@@ -50,3 +50,30 @@ func TestObserveReleaseHonorsAncestorDisableAndSharesLeaf(t *testing.T) {
 		t.Fatalf("disabled release unexpectedly observed: (%d, %d)", obs1Up, obs2Up)
 	}
 }
+
+func TestObserveReleaseRemovesRetiredHosts(t *testing.T) {
+	shown := ui.NewSignal(true)
+	tt := newTester(t, func() {
+		ui.Show(shown, func() {
+			button := ui.ButtonBase().Label("Action")
+			for range 2 {
+				if !ObserveRelease(button, func(ui.InputEvent) {}) {
+					t.Error("failed to bind the release observer")
+				}
+			}
+		})
+	})
+	for range 3 {
+		shown.Set(false)
+		tt.Frame()
+		if got := windowRegistryCount(); got != 0 {
+			t.Fatalf("detached host kept %d windows", got)
+		}
+		shown.Set(true)
+		tt.Frame()
+	}
+	tt.Close()
+	if got := windowRegistryCount(); got != 0 {
+		t.Fatalf("closed host kept %d windows", got)
+	}
+}

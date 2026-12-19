@@ -124,7 +124,9 @@ func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.I
 				}
 				if len(ch.entries) == 0 {
 					delete(wo.inputObservers, el)
-					if ch.releaseHost.Valid() && wo.releaseLeaves[ch.releaseHost] == el {
+					// A detached host is still a map key. Match the leaf so
+					// an old cleanup cannot remove its replacement.
+					if wo.releaseLeaves[ch.releaseHost] == el {
 						delete(wo.releaseLeaves, ch.releaseHost)
 					}
 				}
