@@ -4792,6 +4792,7 @@ pkg ui/markdown
   func RawBlock[S ui.StringValue](source S, scroll *ui.ScrollState, height float32) ui.Element
   func Reader[S ui.StringValue](state *State, source S, o MarkdownReaderOptions) ui.Element
   func ReadingMarkdown() ui/markdown.Options
+  type FlowLayout struct
   type FocusBlock struct
     field Index int
     field Top float32
@@ -4834,6 +4835,7 @@ pkg ui/markdown
     field CopySource bool
     field CopyCode bool
     field HideHeader bool
+    field Flow *FlowLayout
     field TrackHeadings bool
     field FocusRail bool
     field Find bool
@@ -10162,6 +10164,7 @@ pkg x/threadpanel
   type SessionReplyOptions struct
     field Streaming prop.Bool
     field Metadata prop.Text
+    field Flow *markdown.FlowLayout
   type WorkerItem struct
     field ID string
     field Title string

@@ -126,6 +126,25 @@ not map directly to raw syntax, so select again after switching modes.
 Its mode action says “View source” in rendered mode and “View rendered” in
 source mode, so the label describes the available transition.
 
+## Long replies in a scrolling transcript
+
+For a headerless, inline reader, keep a zero-value `markdown.FlowLayout`
+with each message and pass it through `MarkdownReaderOptions.Flow`. Use
+a nil reader state, `HideHeader: true` and zero `Height`. The layout keeps
+section heights when the row leaves the viewport. The host retains the
+source and owns the scroll position.
+
+The reader groups long, mixed documents at top-level block boundaries.
+It builds nearby sections and keeps the ends available for selection.
+Dragging a selection across sections keeps the selected range mounted.
+Select All can build the whole document. A single large table, list or
+code fence stays together.
+
+Documents with link definitions, footnotes or links to headings keep a
+single view. A retained `State`, a bounded viewport, a visible header,
+`Find`, `TrackHeadings`, `FocusRail` or a custom `Theme` also keeps the
+single view and its document-wide controls.
+
 ## Streaming and visibility
 
 `Streaming` reports that more bytes may arrive. Publish accumulated snapshots

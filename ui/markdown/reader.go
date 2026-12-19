@@ -55,6 +55,12 @@ type MarkdownReaderOptions struct {
 	CopyCode bool
 	// HideHeader suppresses the header bar while leaving Find shortcuts available.
 	HideHeader bool
+	// Flow retains section heights across mounts and lets long, mixed
+	// documents build just the sections around the viewport. Use one per
+	// reply with nil State, HideHeader and no height limit. A retained
+	// State, Find, TrackHeadings, FocusRail or a custom Theme keeps the
+	// single native view for the whole document.
+	Flow *FlowLayout
 	// TrackHeadings enables live heading outline measurement via State.Headings.
 	TrackHeadings bool
 	// FocusRail draws a quiet vertical indicator in the leading margin that
@@ -144,6 +150,7 @@ func mountMarkdownReader(state *State, readSource func() string, sourceDyn bool,
 		readSource:    readSource,
 		sourceDyn:     sourceDyn,
 		boundedH:      uimath.FiniteNonNegative(o.Height),
+		inline:        o.Flow != nil && state == nil && o.HideHeader && o.Height == 0 && !o.Find && !o.TrackHeadings && !o.FocusRail && o.Theme == nil,
 	}
 
 	root.Children(func() {
@@ -197,6 +204,7 @@ type readerBodyDeps struct {
 	readSource    func() string
 	sourceDyn     bool
 	boundedH      float32
+	inline        bool
 }
 
 type readerMountKey struct {

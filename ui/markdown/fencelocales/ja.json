@@ -1,5 +1,6 @@
 {
   "@@locale": "ja",
+  "copyAsMarkdown": "Markdown としてコピー",
   "copy": "コピー",
   "copied": "コピーしました",
   "copyCode": "コードをコピー",

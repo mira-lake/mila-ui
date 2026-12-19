@@ -40,7 +40,6 @@ func (st *State) fitTables(p *resolvedReaderPresentation, source string, v table
 	}
 	if p.customMax {
 		fit.source = ""
-		fit.doc = nil
 		fit.cols = fit.cols[:0]
 		return
 	}
@@ -87,18 +86,12 @@ func (st *State) syncTableColumns(source string) {
 	if st.tableFit.source == source {
 		return
 	}
-	prevSource := st.tableFit.source
 	st.tableFit.source = source
 	st.tableFit.cols = st.tableFit.cols[:0]
 	if !strings.Contains(source, "|") {
-		st.tableFit.doc = nil
 		return
 	}
-	if st.tableFit.doc == nil || prevSource == "" || !strings.HasPrefix(source, prevSource) {
-		st.tableFit.doc = parser.New(parser.Default)
-	}
-	st.tableFit.doc.Set(source)
-	doc := st.tableFit.doc
+	doc := st.document(source)
 	for i := 0; i < doc.Len(); i++ {
 		b := doc.Block(i)
 		if b.Kind == parser.Table {

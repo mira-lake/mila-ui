@@ -14,7 +14,6 @@ import (
 
 type tableFitState struct {
 	source     string
-	doc        *parser.Document
 	cols       []int
 	committedW float32
 }
@@ -81,6 +80,7 @@ type State struct {
 	tableFit       tableFitState
 
 	rawSource     string
+	parsed        *parser.Document
 	displaySource string
 	displayCached bool
 
@@ -100,11 +100,25 @@ func (st *State) renderSource(source string) string {
 	if st.displayCached && st.rawSource == source {
 		return st.displaySource
 	}
+	if !strings.HasPrefix(source, st.rawSource) {
+		st.parsed = nil
+	}
 	st.rawSource = source
 	guarded := guardInlineDepth(source)
-	st.displaySource = collapseCJKSoftBreaks(guarded)
+	st.displaySource = st.collapseCJKSoftBreaks(guarded)
 	st.displayCached = true
 	return st.displaySource
+}
+
+// CJK breaks, table fitting and section boundaries usually read exactly
+// the same document. Reuse its parsed prefix as new fragments arrive.
+func (st *State) document(source string) *parser.Document {
+	if st.parsed == nil || !strings.HasPrefix(source, st.parsed.Source()) {
+		st.parsed = parser.Parse(source)
+	} else {
+		st.parsed.Set(source)
+	}
+	return st.parsed
 }
 
 func (st *State) copyRetireSignal() *ui.Signal[uint64] {
@@ -579,6 +593,7 @@ func (st *State) retire() {
 	st.focusRail.retire(st.focusBlockSig, st.focusRangeSig)
 	st.find.retire(st)
 	st.tableFit = tableFitState{}
+	st.parsed = nil
 	st.rawSource = ""
 	st.displaySource = ""
 	st.displayCached = false

@@ -65,6 +65,8 @@ For long histories, use `threadpanel.SessionListCanvas(state, items, key, row, o
 
 Use `threadpanel.SessionReply` in the reading track for an unframed Markdown response. Pass a source string or live reader and bind `SessionReplyOptions.Streaming` to delivery. Pass nil for the reader state to release it with the row. Set streaming to false on completion or cancellation and keep the text already delivered. If the caller provides a `markdown.State`, use one per response and call `Reset()` when retiring the reply.
 
+With nil reader state, long replies containing many blocks render in sections. For rows that can leave and reenter the reading track, retain a zero-value `markdown.FlowLayout` per response and pass its address as `SessionReplyOptions.Flow`. This preserves measured heights without keeping the row's controls alive. The [Markdown reader](markdown-reader.md#long-replies-in-a-scrolling-transcript) describes selection and when a reply needs one view.
+
 Set `SessionCanvasOptions.LatestLabel` to show a jump button while reading earlier content. Call `SessionCanvasState.FollowLatest()` on send or explicit navigation to the bottom of either reading track. Scrolling up suspends following until the user returns to the end. Do not request it for each fragment. Full-bleed hosts manage their own scrolling.
 
 Keep one non-nil `SessionCanvasState` per session and window. Call
