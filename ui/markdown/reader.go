@@ -293,6 +293,22 @@ func cloneNativeOptions(src *nativemd.Options) *nativemd.Options {
 	return dst
 }
 
+// A pane can paint several widths before the posted update runs.
+// Keep any movement across the batch, even if its last paint comes
+// back to the width measured in the preceding batch.
+type readerWidthSample struct {
+	previous, latest float32
+	moving           bool
+}
+
+func (s *readerWidthSample) observe(w float32, pending bool) {
+	if !pending {
+		s.previous, s.moving = s.latest, false
+	}
+	s.latest = w
+	s.moving = s.moving || math.Abs(float64(w-s.previous)) > 0.5
+}
+
 // readerWidth publishes root's painted width after layout so the first pass
 // uses the window estimate while preserving the last usable width across
 // hidden frames.
@@ -303,10 +319,10 @@ func readerWidth(root ui.Element, flow *FlowLayout) ui.Reader[float32] {
 	if !ok {
 		return width
 	}
-	var previous, latest float32
+	var sample readerWidthSample
 	queued := false
 	changed := func() bool {
-		return latest > 0 && math.Abs(float64(latest-width.Peek())) > 0.5
+		return sample.latest > 0 && math.Abs(float64(sample.latest-width.Peek())) > 0.5
 	}
 	publish := func() {
 		queued = false
@@ -316,21 +332,17 @@ func readerWidth(root ui.Element, flow *FlowLayout) ui.Reader[float32] {
 		// Changing the column limit remounts every visible section.
 		// Fit immediately on first layout, then wait for matching widths
 		// across frames so a moving pane doesn't keep rebuilding tables.
-		if flow != nil && flow.sizes != nil && width.Peek() > 0 && math.Abs(float64(latest-previous)) > 0.5 {
+		if flow != nil && flow.sizes != nil && width.Peek() > 0 && sample.moving {
 			probe.Repaint()
 			return
 		}
-		width.Set(latest)
+		width.Set(sample.latest)
 	}
 	probe.Draw(func(_ *ui.Painter, _ ui.Rect) {
 		if !root.Valid() {
 			return
 		}
-		// Multiple paints before the same post runs are one sample.
-		if !queued {
-			previous = latest
-		}
-		latest = root.Bounds().W
+		sample.observe(root.Bounds().W, queued)
 		if !queued && changed() {
 			queued = true
 			c.Post(publish)

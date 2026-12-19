@@ -9,6 +9,21 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
+func TestFlowWidthSampleKeepsMovementUntilPublication(t *testing.T) {
+	var sample readerWidthSample
+	sample.observe(748.75, false)
+	sample.observe(780, false)
+	sample.observe(749, true)
+	if !sample.moving || sample.latest != 749 {
+		t.Fatal("returning to the previous width hid movement within one update")
+	}
+	sample.observe(749.25, false)
+	sample.observe(749, true)
+	if sample.moving || sample.latest != 749 {
+		t.Fatal("subpixel variation prevented the next update from settling")
+	}
+}
+
 func TestFlowPreservesBlockStructure(t *testing.T) {
 	blocks := []string{
 		"## A heading", "  A paragraph and [a link](/guide).", "Indented\n--------",
