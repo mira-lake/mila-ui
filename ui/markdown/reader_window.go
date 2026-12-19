@@ -26,6 +26,12 @@ func (f *flowWindow) height(i int) float32 {
 	if h := f.sizes.heights[i]; h > 0 {
 		return h
 	}
+	// The tail is always mounted. Reserve just its leading gap until
+	// its first measurement. A full section's estimate would push the
+	// preceding text out of the window and immediately bring it back.
+	if i == len(f.sections)-1 {
+		return f.sections[i].gap
+	}
 	return f.sizes.estimate + f.sections[i].gap
 }
 

@@ -39,6 +39,63 @@ func flowReader(t *testing.T, src *ui.Signal[string], o markdown.MarkdownReaderO
 	return h.Tester, scroll
 }
 
+func followingFlowReader(t *testing.T, src *ui.Signal[string]) (*ui.Tester, *ui.ScrollState) {
+	t.Helper()
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().FollowEnd().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Children(func() {
+			markdown.Reader(nil, src, markdown.MarkdownReaderOptions{
+				HideHeader: true, Flow: &markdown.FlowLayout{}, Streaming: func() bool { return true },
+			})
+		})
+	}, testkit.WithSize(740, 860), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	for range 4 {
+		h.Frame()
+	}
+	return h.Tester, scroll
+}
+
+func TestReaderFlowStartsShortTail(t *testing.T) {
+	src := ui.NewSignal(flowSample(60))
+	tt, scroll := followingFlowReader(t, src)
+	before := tt.Stats().Made
+	src.Set(src.Peek() + "### Appendix\n\n")
+	for range 3 {
+		tt.Frame()
+	}
+	if !tt.HasText("Appendix") || tt.HasText("Section 024") || scroll.MaxY()-scroll.Y() > 1 {
+		t.Fatal("lost the end of the windowed document")
+	}
+	// Starting a heading needs a few nodes. Rebuilding even one of the
+	// previous sections with its code and tables takes hundreds.
+	if made := tt.Stats().Made - before; made > 80 {
+		t.Fatalf("a single heading built %d nodes", made)
+	}
+}
+
+func TestReaderFlowReadingInsideGrowingTail(t *testing.T) {
+	src := ui.NewSignal(flowSample(60) +
+		"### Tail\n\n```\n" + strings.Repeat("line\n", 67) +
+		"```\n\n### Still reading\n\n```\n" + strings.Repeat("Next\n", 38))
+	tt, scroll := followingFlowReader(t, src)
+	scroll.ScrollTo(0, scroll.MaxY()-530)
+	for range 3 {
+		tt.Frame()
+	}
+	before, ok := tt.Find("Still reading")
+	if !ok || before.Y < 0 || before.Y+before.H > 860 {
+		t.Fatal("expected a heading inside the last section")
+	}
+	for range 12 {
+		src.Set(src.Peek() + "one more line\n")
+		tt.Frame()
+		if now, ok := tt.Find("Still reading"); !ok || math.Abs(float64(now.Y-before.Y)) > 1 {
+			t.Fatalf("growing code block displaced the reader from %.1f to %.1f", before.Y, now.Y)
+		}
+	}
+}
+
 func TestReaderFlowCopy(t *testing.T) {
 	src := ui.NewSignal(flowSample(96))
 	tt, scroll := flowReader(t, src, markdown.MarkdownReaderOptions{HideHeader: true, CopyCode: true, Flow: &markdown.FlowLayout{}})

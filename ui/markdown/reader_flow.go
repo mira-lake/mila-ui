@@ -168,7 +168,7 @@ func (m *readerBodyMount) mountSections(doc *ui.Memo[*flowDocument], source *ui.
 		if n := len(f.sections) - len(heights); n > 0 {
 			// A previous tail may still have been growing when its
 			// reader went away, even if it is now far above the clip.
-			if len(heights) > 0 {
+			if prev == nil && len(heights) > 0 {
 				heights[len(heights)-1] = 0
 			}
 			heights = append(heights, make([]float32, n)...)
@@ -176,7 +176,10 @@ func (m *readerBodyMount) mountSections(doc *ui.Memo[*flowDocument], source *ui.
 		f.sizes.heights = heights[:len(f.sections)]
 		if prev != nil {
 			for i := range min(len(prev.sections), len(f.sections)) {
-				if f.sections[i] != prev.sections[i] {
+				// Mounted sections are remeasured in Place. Keep their last
+				// height until then so an append cannot shrink the scroll
+				// range under someone reading a tall code block.
+				if f.sections[i] != prev.sections[i] && f.mounted[i] == nil {
 					f.sizes.heights[i] = 0
 				}
 			}
