@@ -39,3 +39,16 @@ func TestMarkdownReaderCJKSoftBreakAndOriginalCopySource(t *testing.T) {
 		t.Fatal("rendered text still contained unwanted CJK soft-break space")
 	}
 }
+
+func TestMarkdownReaderFullwidthPunctuationAfterASCII(t *testing.T) {
+	src := ui.NewSignal("First line\nsecond line")
+	h := testkit.New(t, func() {
+		markdownui.Reader(nil, src, markdownui.MarkdownReaderOptions{HideHeader: true})
+	}, testkit.WithSize(520, 380))
+	h.Frame()
+	src.Set(src.Peek() + "\n\nOne，\ntwo")
+	h.Frame()
+	if !h.HasText("First line second line") || !h.HasText("One，two") {
+		t.Fatalf("mixed punctuation changed soft breaks: %v", h.Texts())
+	}
+}

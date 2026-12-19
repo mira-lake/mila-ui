@@ -126,7 +126,7 @@ func nextInlineRune(inlines []parser.Inline, idx int) (rune, bool) {
 
 func containsCJKBreakRune(s string) bool {
 	for _, r := range s {
-		if isCJKNoSpaceRune(r) || isCJKFullwidthPunct(r) {
+		if r >= utf8.RuneSelf && isCJKNoSpaceRune(r) {
 			return true
 		}
 	}
