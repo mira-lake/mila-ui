@@ -117,6 +117,9 @@ type Options struct {
 	PendingID prop.Text
 	// Height sets the bounded navigator height in DIPs; non-positive values default to 320.
 	Height float32
+	// AvailableHeight optionally limits the tick area to the whole rows that
+	// fit in this many DIPs, up to Height. It excludes the directory button.
+	AvailableHeight prop.Float32
 	// OnNavigate reports the selected anchor's original ID when the user navigates.
 	OnNavigate func(string)
 }

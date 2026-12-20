@@ -381,6 +381,14 @@ func TestRailDimensionsMetricsDrawRectAndPreviewGeometry(t *testing.T) {
 	if h := RailHeight(200, -1, 12); h != 12 {
 		t.Fatalf("RailHeight(-1) = %v, want 12", h)
 	}
+	for _, step := range []struct{ available, pitch, want float32 }{
+		{301, 12, 300}, {500, 12, 360}, {500, 44, 352}, {43, 44, 0},
+		{-1, 12, 0}, {float32(math.NaN()), 12, 0},
+	} {
+		if h := FitRailHeight(360, step.available, step.pitch); h != step.want {
+			t.Errorf("fit %v in %v: got %v, want %v", step.pitch, step.available, h, step.want)
+		}
+	}
 
 	// Exercise all rest distances for Turn, Chapter, and Pending + hover/keyboard/reduced.
 	for _, tc := range []struct {

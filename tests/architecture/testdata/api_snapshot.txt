@@ -5180,6 +5180,7 @@ pkg ui/messagenav
     field ActiveID prop.Text
     field PendingID prop.Text
     field Height float32
+    field AvailableHeight prop.Float32
     field OnNavigate func(string)
   type State struct
     method (*State) Query() string
@@ -10196,6 +10197,7 @@ pkg x/threadpanel
   type SessionCanvasState struct
     field Scroll *ui.ScrollState
     field Companion CompanionState
+    method (*SessionCanvasState) AtEnd() bool
     method (*SessionCanvasState) DismissTransient()
     method (*SessionCanvasState) FollowLatest()
     method (*SessionCanvasState) ScrollBounds() ui.Rect

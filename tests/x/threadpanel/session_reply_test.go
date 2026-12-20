@@ -31,7 +31,7 @@ func TestSessionReplyFollowAndReturn(t *testing.T) {
 	frames := func() { tt.Frame(); tt.Frame(); tt.Frame() }
 	frames()
 	scroll := canvas.Scroll
-	if scroll.MaxY() <= 0 || scroll.Y() != 0 {
+	if scroll.MaxY() <= 0 || scroll.Y() != 0 || canvas.AtEnd() {
 		t.Fatal("initial reading position")
 	}
 	if err := tt.Click("Latest reply"); err != nil {
@@ -44,7 +44,7 @@ func TestSessionReplyFollowAndReturn(t *testing.T) {
 	before := scroll.MaxY()
 	source.Set(source.Peek() + "more text\n\n")
 	frames()
-	if scroll.MaxY() <= before || scroll.Y() != scroll.MaxY() {
+	if scroll.MaxY() <= before || scroll.Y() != scroll.MaxY() || !canvas.AtEnd() {
 		t.Fatalf("follow: %v of %v, previous %v", scroll.Y(), scroll.MaxY(), before)
 	}
 	for _, y := range []float32{42, 0} {

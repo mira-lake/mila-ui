@@ -1412,6 +1412,17 @@
   "messageNavPin": "Pin 目录",
   "messageNavIncludeReverted": "包含回退记录",
   "messageNavLatest": "回到最新",
+  "messageNavPosition": "{round} / {total}",
+  "@messageNavPosition": {
+    "placeholders": {
+      "round": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "messageNavIndex": "{indexed} / {total} 个 Turn · 已保存 {saved} 个 Turn",
   "messageNavIndexed": "已索引 {indexed} 个 Turn",
   "messageNavPartialIndex": "已索引 {indexed} 个 Turn · 部分历史尚未载入",

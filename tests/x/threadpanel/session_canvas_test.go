@@ -513,7 +513,7 @@ func TestSessionCanvasFullBleedMode(t *testing.T) {
 	tt.Frame()
 
 	// No outer ui.ScrollView is mounted in FullBleed mode.
-	if state.ScrollBounds().W != 0 || state.ScrollBounds().H != 0 {
+	if state.ScrollBounds().W != 0 || state.ScrollBounds().H != 0 || state.AtEnd() {
 		t.Fatalf("expected no outer ui.ScrollView in FullBleed mode, got state.ScrollBounds()=%+v", state.ScrollBounds())
 	}
 

@@ -118,7 +118,8 @@ type NavigatorOptions struct {
 	Width float32
 	// PanelHeight bounds the anchored directory popup height in DIPs; non-positive defaults to 500.
 	PanelHeight float32
-	// TotalTurns reactively reports total conversation turns; negative means unknown and nil defaults to 0.
+	// TotalTurns reports the conversation length for the directory and
+	// numbered previews. A negative value means unknown and nil defaults to 0.
 	TotalTurns prop.Int
 	// SavedTurns reactively reports locally saved turns; negative means unknown and nil defaults to 0.
 	SavedTurns prop.Int
@@ -414,7 +415,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 			Discard:  retirePanel,
 		})
 
-		railOpts := o.Options
+		railOpts := o
 		railOpts.Label = resolvedLabel
 		mountRail(&st.Rail, entrySource{
 			readView: readSharedView,

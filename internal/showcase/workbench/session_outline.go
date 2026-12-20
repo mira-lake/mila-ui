@@ -1,12 +1,14 @@
 package workbench
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
@@ -118,6 +120,7 @@ func sampleEntries(locale string) []messagenav.Entry {
 // the session so other navigation controls can use the same anchors.
 func (state *sessionViewState) selectAnchor(id string) {
 	state.activeID.Set(id)
+	state.landing = outlineLanding{id: id, count: state.transcript.count()}
 	// A jump within the existing viewport may need no new row mounts.
 	t := &state.transcript
 	if t.paging != nil && t.anchors[id].Valid() && strings.HasPrefix(id, "extra-user-") {
@@ -139,6 +142,61 @@ func (state *sessionViewState) showLatest(id string) {
 	}
 }
 
+// A chapter can land in the middle of the track and a turn near the end
+// may not reach the top. Keep that exact choice until the reader moves.
+type outlineLanding struct {
+	id     string
+	count  int
+	top    float32
+	placed bool
+}
+
+func (l *outlineLanding) holds(t *sessionTranscriptState, track ui.Rect, atEnd bool) bool {
+	if l.id == "" {
+		return false
+	}
+	// On a short transcript a new turn can arrive at the end without
+	// moving the previously selected prompt.
+	if atEnd && l.count != t.count() {
+		l.id = ""
+		return false
+	}
+	b := t.anchors[l.id].Bounds()
+	top := b.Y - track.Y
+	if !b.Empty() && top < track.H && top+b.H > 0 {
+		if !l.placed {
+			l.placed, l.top = true, top
+		}
+		if top >= l.top-0.5 && top <= l.top+0.5 {
+			return true
+		}
+	}
+	l.id = ""
+	return false
+}
+
+// A prompt stays current through its reply, even when the prompt itself
+// has scrolled above the track. Only mounted rows contribute anchors.
+func (t *sessionTranscriptState) readingAnchor(track ui.Rect) string {
+	line := track.Y + min(track.H/2, threadpanel.CompanionDefaultStackTop+theme.SpaceSection)
+	var id string
+	top := float32(-math.MaxFloat32)
+	for key, anchor := range t.anchors {
+		b := anchor.Bounds()
+		if !b.Empty() && b.Y <= line && b.Y > top {
+			top, id = b.Y, key
+		}
+	}
+	return id
+}
+
+const maxOutlineHeight float32 = 360
+
+func outlineHeight(height float32) float32 {
+	// Keep room for the directory button even on short tracks.
+	return max(0, min(40+height*0.4, height-64, maxOutlineHeight))
+}
+
 func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 	t := &state.transcript
 	index := ui.NewMemo(func() *sessionOutline {
@@ -146,15 +204,25 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 		return t.outlineIndex(locale)
 	})
 	turnCount := func() int { return state.working.turn.Get().round }
-	ui.Watch(func() string {
-		list := index.Get()
-		scroll := state.canvas.Scroll
-		if scroll == nil || scroll.Y() < scroll.MaxY()-0.5 {
-			return ""
+	latest := ui.NewMemo(func() string { return index.Get().lastID() })
+	height := ui.NewSignal(maxOutlineHeight)
+	owner := state.mounted
+	ui.AfterFrame(func() {
+		if t.retired || state.mounted != owner {
+			return
 		}
-		return list.lastID()
-	}, func(id, _ string) {
-		if id != "" {
+		track := state.canvas.ScrollBounds()
+		height.Set(outlineHeight(track.H))
+		if track.Empty() || t.pendingAnchor != "" {
+			return
+		}
+		atEnd := state.canvas.AtEnd()
+		if state.landing.holds(t, track, atEnd) {
+			return
+		}
+		if atEnd {
+			state.activeID.Set(latest.Peek())
+		} else if id := t.readingAnchor(track); id != "" {
 			state.activeID.Set(id)
 		}
 	})
@@ -168,15 +236,16 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 					if id := state.activeID.Get(); id != "" {
 						return id
 					}
-					return index.Get().lastID()
+					return latest.Get()
 				},
-				Height:     260,
-				OnNavigate: state.navigate,
+				Height:          maxOutlineHeight,
+				AvailableHeight: height.Get,
+				OnNavigate:      state.navigate,
 			},
 			Prefs:      state.msgNavPrefs,
 			TotalTurns: turnCount,
 			SavedTurns: turnCount,
-			OnLatest:   func() { state.showLatest(index.Peek().lastID()) },
+			OnLatest:   func() { state.showLatest(latest.Peek()) },
 		}).Key("session-msg-nav")
 	})
 }

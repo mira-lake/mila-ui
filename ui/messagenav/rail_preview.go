@@ -204,6 +204,11 @@ func (p *railPreview) bind(core *messagenavcore.State, view *railViewport, read 
 		}
 		p.anchorTop.Set(target.top)
 		p.anchorHeight.Set(target.height)
+		// A host can index the full prompt as both title and searchable
+		// detail. Present it once without changing the directory's source.
+		if e := &target.entry; e.Label == e.Detail {
+			e.Label, e.Detail, _ = strings.Cut(e.Label, "\n")
+		}
 		if cur := p.entry.Peek(); cur == nil || *cur != target.entry {
 			next := target.entry
 			p.entry.Set(&next)

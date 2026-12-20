@@ -104,7 +104,7 @@ func TestSessionListCanvasReadingPosition(t *testing.T) {
 	}
 	visible.Set(false)
 	settle()
-	if mounted != 0 || state.ScrollToRow(0) || !state.ScrollBounds().Empty() {
+	if mounted != 0 || state.ScrollToRow(0) || !state.ScrollBounds().Empty() || state.AtEnd() {
 		t.Fatal("unmounted list retained rows or commands")
 	}
 	visible.Set(true)
@@ -126,7 +126,7 @@ func TestSessionListCanvasReadingPosition(t *testing.T) {
 	}
 	settle()
 	find("message 10001")
-	if state.Scroll.Y() != state.Scroll.MaxY() || made > 120 {
+	if !state.AtEnd() || state.Scroll.Y() != state.Scroll.MaxY() || made > 120 {
 		t.Fatalf("jump to latest: %v of %v, %d rows built", state.Scroll.Y(), state.Scroll.MaxY(), made)
 	}
 }

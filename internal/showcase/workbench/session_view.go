@@ -29,6 +29,7 @@ type sessionViewState struct {
 	msgNav      messagenav.NavigatorState
 	msgNavPrefs *ui.Signal[messagenav.NavigatorPrefs]
 	activeID    *ui.Signal[string]
+	landing     outlineLanding
 	composer    composer.State
 	files       *dropzone.State
 	context     *meter.ContextCapacityState

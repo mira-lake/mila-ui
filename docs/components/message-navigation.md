@@ -14,6 +14,11 @@ The inspected source is the single wave peak, including beside longer chapter
 marks. Keyboard inspection takes preview precedence over a resting pointer.
 Chapters have longer theme-emphasis marks and their own source identities.
 Hover or keyboard inspection opens a preview beside the inspected tick.
+When the host supplies a positive `TotalTurns`, the preview pairs the
+inspected turn number with that total, including for chapters in the same
+turn. Reverted entries and missing or out-of-range numbers omit the pair.
+If a prompt supplies identical title and detail text, the preview displays
+the first line as its title and the remaining lines as detail.
 If neither side has 80 DIP of usable space, the card opens below the tick,
 aligned to its leading edge. A critically damped spring moves and resizes the
 card together as inspection moves between ticks. Changing state, hiding or
@@ -42,6 +47,14 @@ dark, pure-black OLED and high-contrast themes while staying quieter at rest
 than at the active crest. Coarse pointers retain 44×44 DIP hit targets.
 
 ## Ownership and source identity
+
+`Options.Height` caps the tick area at 320 DIPs by default. For a resizable
+reader, bind `Options.AvailableHeight` to the space available for ticks below
+the directory button. The rail fits whole rows up to both limits and short
+histories keep their natural height. The workbench measures the transcript
+above the composer, allows up to 360 DIPs and tracks the most recent message
+or chapter to cross the reading line near the top of the viewport. An explicit
+jump keeps its highlight until the reader moves.
 
 Supply conversation-order `Entry` values with unique, stable IDs. A chapter is
 an independent anchor: a turn can contain several chapters, and a chapter can

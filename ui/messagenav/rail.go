@@ -64,7 +64,7 @@ func Rail[V ui.ListValue[Entry]](s *State, entries V, o Options) ui.Element {
 	if s == nil {
 		return ui.Element{}
 	}
-	return mountRail(s, listSource(entries), o, nil, nil)
+	return mountRail(s, listSource(entries), NavigatorOptions{Options: o}, nil, nil)
 }
 
 type railDimensions struct {
@@ -78,7 +78,7 @@ type railViewport struct {
 	measuredH float32
 }
 
-func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[bool], dismiss func()) ui.Element {
+func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview ui.Reader[bool], dismiss func()) ui.Element {
 	c := ui.Current()
 	reduced := motion.Reduced()
 	// Available rows must be visible even when ActiveID awaits an Async.
@@ -87,6 +87,9 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 	dimsMemo := ui.NewMemoFunc(func() *railDimensions {
 		w, pitch, inset := messagenavcore.RailDimensions(c.Preferences().Pointer == ui.PointerCoarse)
 		h := messagenavcore.RailHeight(o.Height, rows.Get().EntryCount(), pitch)
+		if o.AvailableHeight != nil {
+			h = messagenavcore.FitRailHeight(h, o.AvailableHeight(), pitch)
+		}
 		return &railDimensions{w, h, pitch, inset}
 	}, func(a, b *railDimensions) bool {
 		return a != nil && b != nil && *a == *b
@@ -138,7 +141,7 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 
 	alive := true
 	var list *entryList
-	selection := newRailSelection(&st.core, src, view.rows, o)
+	selection := newRailSelection(&st.core, src, view.rows, o.Options)
 	keyboardActive := func() bool {
 		return selection.keyboard.Get() && list != nil && list.Valid() && list.Focused()
 	}
@@ -247,12 +250,21 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 		}
 	})
 
-	var rootSz ui.Size
-	mount.WatchSize(root, &rootSz, func(_, heightChanged bool) {
-		if !alive || !heightChanged {
+	size := root.Size()
+	ui.Watch(func() float32 { return size.Get().Height }, func(height, prev float32) {
+		if !alive || height == prev {
 			return
 		}
-		view.measuredH = rootSz.Height
+		view.measuredH = height
+		// A shorter rail can clip a previously visible reading tick.
+		// Leave a reader inspecting a different region where they are.
+		if o.AvailableHeight != nil && height > 0 && (prev == 0 || height < prev) {
+			i, pitch := selection.active.Peek(), view.dims.Peek().pitch
+			top := float32(i)*pitch - ui.Untrack(view.scroll.Y)
+			if i >= 0 && (prev == 0 || (top >= 0 && top < prev && top+pitch > height)) {
+				list.ScrollTo(i, 0)
+			}
+		}
 		stepPreview()
 	})
 
@@ -290,7 +302,7 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 		stepPreview()
 	})
 
-	preview.mount(root, anchor, tokens, rtlReader, o.ActiveID, func() {
+	preview.mount(root, anchor, tokens, rtlReader, o.ActiveID, o.TotalTurns, func() {
 		if !alive || c.FocusTakesText() {
 			return
 		}

@@ -75,6 +75,15 @@ func RailHeight(optHeight float32, entryCount int, pitch float32) float32 {
 	return min(height, max(pitch, float32(entryCount)*pitch))
 }
 
+// FitRailHeight keeps partial ticks out of a changing viewport.
+func FitRailHeight(height, available, pitch float32) float32 {
+	limit := min(height, kernelbase.FiniteOrZero32(available))
+	if limit <= 0 || pitch <= 0 {
+		return 0
+	}
+	return float32(math.Floor(float64(limit/pitch))) * pitch
+}
+
 // ComputeTickMetrics evaluates the resting staircase taper and Gaussian wave
 // response for one rail tick.
 func ComputeTickMetrics(rowIndex, activeIndex, cursor int, kind Kind, current, pending, over, keyboard, reduced bool, pointerY, pitch float32) TickMetrics {

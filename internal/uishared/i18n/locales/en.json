@@ -1237,6 +1237,17 @@
   "messageNavPin": "Pin directory",
   "messageNavIncludeReverted": "Include reverted history",
   "messageNavLatest": "Return to latest",
+  "messageNavPosition": "{round} / {total}",
+  "@messageNavPosition": {
+    "placeholders": {
+      "round": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "messageNavIndex": "{indexed} / {total} turns · {saved} saved",
   "messageNavIndexed": "{indexed} turns indexed",
   "messageNavPartialIndex": "{indexed} turns indexed · partial history",

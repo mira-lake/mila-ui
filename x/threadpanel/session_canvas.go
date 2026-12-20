@@ -348,6 +348,19 @@ func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList f
 // ScrollBounds returns the committed reading viewport, empty in FullBleed.
 func (s *SessionCanvasState) ScrollBounds() ui.Rect { return s.track.Bounds() }
 
+// AtEnd reports whether the mounted reading track shows its end. For a
+// virtual transcript this uses the list's actual placement, even when the
+// total height is estimated. It returns false without a reading track.
+func (s *SessionCanvasState) AtEnd() bool {
+	if s == nil || !s.track.Valid() {
+		return false
+	}
+	if s.list != nil {
+		return s.list.atEnd()
+	}
+	return s.Scroll != nil && s.Scroll.Y() >= s.Scroll.MaxY()
+}
+
 func (s *SessionCanvasState) mountTrack(lane sessionColumn, makeList func(sessionColumn) *sessionList) (ui.Element, *ui.ScrollState) {
 	var scrollEl ui.Element
 	s.list = nil

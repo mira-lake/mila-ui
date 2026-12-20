@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -25,7 +26,7 @@ func (p *railPreview) mountAnchor() ui.Element {
 		AccessHidden(true)
 }
 
-func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.Reader[bool], activeID prop.Text, escape func()) {
+func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.Reader[bool], activeID prop.Text, totalTurns prop.Int, escape func()) {
 	winSize := ui.Current().Size()
 	fading := func() bool { return p.phase.Get() == previewFading }
 	ui.Show(func() bool { return p.phase.Get() != previewHidden }, func() {
@@ -94,15 +95,23 @@ func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tok
 					return s.Of(attrs...)
 				}))
 
-				p.content(tokens, activeID)
+				p.content(tokens, activeID, totalTurns)
 			})
 		})
 	})
 }
 
-func (p *railPreview) content(tokens ui.Reader[*theme.Tokens], activeID prop.Text) {
+func (p *railPreview) content(tokens ui.Reader[*theme.Tokens], activeID prop.Text, totalTurns prop.Int) {
 	// Preview content updates reactively on warm handoff without remounting tip.
-	ui.Show(func() bool { return p.entry.Get().Meta != "" }, func() {
+	position := ui.NewMemo(func() string {
+		e := p.entry.Get()
+		total := readOptionalInt(totalTurns)
+		if e.Round <= 0 || e.Round > total || e.Reverted {
+			return ""
+		}
+		return i18n.Text("messageNavPosition", map[string]any{"round": e.Round, "total": total})
+	})
+	ui.Show(func() bool { return p.entry.Get().Meta != "" || position.Get() != "" }, func() {
 		ui.Row().Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
@@ -146,6 +155,12 @@ func (p *railPreview) content(tokens ui.Reader[*theme.Tokens], activeID prop.Tex
 					return s.Of(s.FontSize(tok.Typography.Micro), s.FontWeight(weight), s.TextColor(col))
 				}),
 			)
+			ui.Show(func() bool { return position.Get() != "" }, func() {
+				ui.Text(position).Style(
+					s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0),
+					s.Shrink(0), s.MaxWidth(s.Percent(100)), paintutil.MicroCaption(tokens),
+				)
+			})
 		})
 	})
 
