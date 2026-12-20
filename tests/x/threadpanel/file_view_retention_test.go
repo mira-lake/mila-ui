@@ -360,6 +360,125 @@ func TestFileViewWorkspaceMoves(t *testing.T) {
 	}
 }
 
+func TestFileViewAutoSaveAfterInterruption(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md", "source.md"} {
+		for _, action := range []string{"hidden", "hiddenMove", "hiddenRemount", "compose", "composeMove"} {
+			t.Run(path+"/"+action, func(t *testing.T) {
+				var state threadpanel.FileViewState
+				t.Cleanup(state.Reset)
+				marked := state.Markdown.Composing
+				if path == "doc.go" {
+					marked = state.Code.Composing
+				} else if path == "source.md" {
+					state.Markdown.SetMode(markdowneditor.ModeSource)
+				}
+				doc := ui.NewSignal(&threadpanel.FileDocument{Path: path, Revision: "1", Content: "saved"})
+				root := ui.NewSignal("first")
+				show := ui.NewSignal(true)
+				prefs := threadpanel.FilesPrefs{AutoSave: true}
+				var saves []string
+				tt := panelTester(t, func() {
+					ui.Show(show.Get, func() {
+						threadpanel.FileView(&state, doc, threadpanel.FileViewOptions{
+							RetainOnUnmount: true, RootPath: root.Get, ScopeKey: "workspace", Prefs: &prefs,
+							OnSave: func(_, text string) { saves = append(saves, text) },
+						})
+					})
+				}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.Frame()
+				clickEditorBody(t, tt, path)
+				tt.Type("draft")
+				tt.Frame()
+				before := fileViewText(&state, path)
+				if !strings.Contains(before, "draft") || tt.Timers() == 0 {
+					t.Fatal("expected a pending save")
+				}
+				composing := strings.HasPrefix(action, "compose")
+				if composing {
+					tt.Compose("wen", 3)
+				} else {
+					tt.SetWindowHidden(true)
+				}
+				tt.Frame()
+				switch action {
+				case "hiddenRemount":
+					show.Set(false)
+					tt.Frame()
+					show.Set(true)
+				case "hiddenMove", "composeMove":
+					root.Set("second")
+				}
+				tt.Frame()
+				tt.Advance(2 * time.Second)
+				if len(saves) > 0 {
+					t.Fatalf("saved while interrupted: %q", saves)
+				}
+				if composing {
+					if !marked() {
+						t.Fatal("the editor lost the active composition")
+					}
+					tt.Compose("", 0)
+				} else {
+					tt.SetWindowHidden(false)
+				}
+				tt.Frame()
+				tt.Advance(2 * time.Second)
+				if action == "hidden" || action == "compose" {
+					if len(saves) != 1 || saves[0] != before {
+						t.Fatalf("expected a single resumed save: %q", saves)
+					}
+					return
+				}
+				if len(saves) != 0 || !state.HasUnsavedChanges() || fileViewText(&state, path) != before {
+					t.Fatalf("owner change replayed or lost a draft: saves=%q draft=%q", saves, fileViewText(&state, path))
+				}
+				clickEditorBody(t, tt, path)
+				tt.Type("next")
+				tt.Frame()
+				tt.Advance(2 * time.Second)
+				if len(saves) != 1 || !strings.Contains(saves[0], "next") {
+					t.Fatalf("a new edit did not start a new save: %q", saves)
+				}
+			})
+		}
+	}
+}
+
+func TestFileViewSaveMovingRoot(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		t.Run(path, func(t *testing.T) {
+			var state threadpanel.FileViewState
+			t.Cleanup(state.Reset)
+			doc := ui.NewSignal(&threadpanel.FileDocument{Path: path, Revision: "1", Content: "saved"})
+			root := ui.NewSignal("first")
+			var saved []string
+			tt := panelTester(t, func() {
+				threadpanel.FileView(&state, doc, threadpanel.FileViewOptions{
+					RootPath: root.Get, ScopeKey: "workspace",
+					OnSave: func(_, _ string) {
+						saved = append(saved, root.Peek())
+						root.Set("second")
+					},
+				})
+			}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.Frame()
+			clickEditorBody(t, tt, path)
+			tt.Type("draft")
+			tt.Frame()
+			tt.Key(ui.Cmd, ui.KeyS)
+			tt.Frame()
+			if len(saved) != 1 || saved[0] != "first" || !state.HasUnsavedChanges() {
+				t.Fatalf("the old directory acknowledged the new draft: %v", saved)
+			}
+			tt.Key(ui.Cmd, ui.KeyS)
+			tt.Frame()
+			if len(saved) != 2 || saved[1] != "second" || state.HasUnsavedChanges() {
+				t.Fatalf("the editor lost focus or saved to the old directory: %v", saved)
+			}
+		})
+	}
+}
+
 func TestFileViewRetainedPreedit(t *testing.T) {
 	for _, path := range []string{"doc.go", "doc.md", "source.md"} {
 		t.Run(path, func(t *testing.T) {

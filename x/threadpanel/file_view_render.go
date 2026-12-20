@@ -54,18 +54,9 @@ func renderFileViewMarkdown(
 
 	var saveMD func(string)
 	if o.OnSave != nil {
-		onSave := o.OnSave
 		saveMD = func(md string) {
-			key := currentKey()
-			rootPath := readers.PeekText(o.RootPath)
-			if !ui.Untrack(readCanSave) || state.composing() || !state.ownsDocument(rootPath, key) {
-				return
-			}
-			state.cancelAutoSave()
-			onSave(docPath, md)
-			if state.ownsDocument(rootPath, key) && readers.UntrackValue(func() string { return state.Markdown.Markdown() }) == md {
-				readers.Untrack(func() { state.Markdown.MarkSaved() })
-				state.draft = key
+			if ui.Untrack(readCanSave) {
+				state.saveMarkdown(&o, currentKey(), md)
 			}
 		}
 	}
@@ -75,11 +66,11 @@ func renderFileViewMarkdown(
 	root.Children(func() {
 		changed := func(md string, edited bool) {
 			key := currentKey()
-			if ui.Untrack(readRO) || state.composing() || !state.ownsDocument(readers.PeekText(o.RootPath), key) {
+			if ui.Untrack(readRO) || state.composing() || !state.ownsDocument(&o, key) {
 				return
 			}
-			if ui.Untrack(readAutoSaveActive) && state.draft == key {
-				state.scheduleAutoSave(prefs.AutoSave, key, ui.Untrack(func() bool { return state.Markdown.Dirty() }), ui.Untrack(readCanSave))
+			if ui.Untrack(readAutoSaveActive) {
+				state.updateAutoSave(key, ui.Untrack(state.Markdown.Dirty), edited)
 			}
 			if edited && o.OnChange != nil {
 				o.OnChange(docPath, md)
@@ -126,7 +117,7 @@ func renderFileViewMarkdown(
 			OnChange: func(md string) { changed(md, true) },
 			OnSave:   saveMD,
 		}).Key("file-view-md").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(fullH))
-		state.watchComposition(state.Markdown.SourceState(), handle, func() { state.cancelAutoSave() }, func(edited bool) {
+		state.watchComposition(state.Markdown.SourceState(), handle, state.pauseAutoSave, func(edited bool) {
 			changed(readers.UntrackValue(func() string { return state.Markdown.Markdown() }), edited)
 		})
 	})
@@ -169,23 +160,9 @@ func renderFileViewStandard(
 
 	var saveCode func()
 	if showCode && o.OnSave != nil {
-		onSave := o.OnSave
 		saveCode = func() {
-			key := currentKey()
-			rootPath := readers.PeekText(o.RootPath)
-			if !ui.Untrack(readCanSave) || state.Code.Buffer == nil || state.composing() || !state.ownsDocument(rootPath, key) {
-				return
-			}
-			buf := state.Code.Buffer
-			ver := buf.Version()
-			body := buf.String()
-			state.cancelAutoSave()
-			onSave(docPath, body)
-			if state.Code.Buffer == buf && buf.Version() == ver && state.ownsDocument(rootPath, key) {
-				buf.MarkSaved()
-				state.draft = key
-				state.syncCodeBuffer(buf)
-				state.Refresh()
+			if ui.Untrack(readCanSave) {
+				state.saveCode(&o, currentKey())
 			}
 		}
 	}
@@ -398,7 +375,7 @@ func renderFileViewStandard(
 				// locale remounts during active IME composition and rebind watchCode per mount.
 				appliedLocale := state.deferredLocale(c)
 				mount.KeyedString(appliedLocale.Get, func(_ string) {
-					renderFileViewCodeEditor(state, prefs, docSig, doc, o, kind, bodyH, readRO, readCanSave, saveCode, prefsRevSig)
+					renderFileViewCodeEditor(state, docPath, o, currentKey, bodyH, readRO, readAutoSaveActive, saveCode, prefsRevSig)
 				})
 			case kind == FileKindImage:
 				renderFilesNoticeCard(icons.Image(),
@@ -418,26 +395,15 @@ func renderFileViewStandard(
 
 func renderFileViewCodeEditor(
 	state *FileViewState,
-	prefs *FilesPrefs,
-	docSig *ui.Signal[*FileDocument],
-	doc *FileDocument,
+	docPath string,
 	o FileViewOptions,
-	kind FileKind,
+	currentKey func() filesDocSyncKey,
 	bodyH func() float32,
 	readRO func() bool,
-	readCanSave func() bool,
+	readAutoSaveActive func() bool,
 	saveCode func(),
 	prefsRevSig *ui.Signal[uint64],
 ) {
-	docPath := doc.Path
-	currentKey := func() filesDocSyncKey {
-		rev := doc.Revision
-		if cur := peekPtr(docSig); cur != nil && cur.Path == docPath {
-			rev = cur.Revision
-		}
-		return filesDocSyncKey{path: docPath, revision: rev, kind: kind}
-	}
-
 	codeEl := codeeditor.CodeEditor(&state.Code, codeeditor.Options{
 		Label:      prop.Str(docPath),
 		Frameless:  true,
@@ -456,12 +422,11 @@ func renderFileViewCodeEditor(
 		}
 	})
 
-	state.watchCode(&state.Code, codeEl, func() { state.cancelAutoSave() }, func(buf *editor.Buffer, edited bool) {
+	state.watchCode(&state.Code, codeEl, state.pauseAutoSave, func(buf *editor.Buffer, edited bool) {
 		key := currentKey()
-		if !ui.Untrack(readRO) && !state.composing() && state.ownsDocument(readers.PeekText(o.RootPath), key) {
-			canSave := ui.Untrack(readCanSave)
-			if prefs.AutoSave && canSave && state.draft == key {
-				state.scheduleAutoSave(prefs.AutoSave, key, buf.Modified(), canSave)
+		if !ui.Untrack(readRO) && !state.composing() && state.ownsDocument(&o, key) {
+			if ui.Untrack(readAutoSaveActive) {
+				state.updateAutoSave(key, buf.Modified(), edited)
 			}
 			if edited && o.OnChange != nil {
 				o.OnChange(docPath, buf.String())

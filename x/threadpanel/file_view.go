@@ -52,7 +52,6 @@ type FileViewState struct {
 	fallbackPrefs FilesPrefs
 	editorMenu    filesEditorMenuBools
 	fileEdits
-	autoSavePending bool
 	autoSaveTarget  filesDocSyncKey
 	autoSaveDue     time.Time
 	lastAutoSave    bool
@@ -136,10 +135,6 @@ func (s *FileViewState) unmount(retain bool) {
 	s.editorChanged()
 }
 
-func (s *FileViewState) ownsDocument(root string, key filesDocSyncKey) bool {
-	return s.documentRoot == root && s.draft.path == key.path && s.draft.kind == key.kind
-}
-
 func (s *FileViewState) discardDocument() {
 	hadMarkdown := s.draft.kind == FileKindMarkdown
 	s.draft = filesDocSyncKey{}
@@ -171,64 +166,6 @@ func (s *FileViewState) applyEditorPrefs(prefs *FilesPrefs) {
 	applyEditorStatePrefs(&s.Code, prefs.Editor)
 	applyEditorStatePrefs(s.Markdown.SourceState(), prefs.Editor)
 	s.prefsRev++
-}
-
-func (s *FileViewState) cancelAutoSave() {
-	s.timer.invalidate()
-	s.autoSavePending = false
-	s.autoSaveTarget = filesDocSyncKey{}
-	s.autoSaveDue = time.Time{}
-}
-
-func (s *FileViewState) scheduleAutoSave(autoSave bool, key filesDocSyncKey, dirty, canSave bool) {
-	c := ui.Current()
-	if c == nil || c.WindowHidden().Peek() || !autoSave || !canSave || key.path == "" || !dirty {
-		s.cancelAutoSave()
-		return
-	}
-	s.autoSavePending = true
-	s.autoSaveTarget = key
-	s.autoSaveDue = c.Now().Add(filesAutoSaveDelay)
-	s.timer.schedule(c, filesAutoSaveDelay, func() { s.Refresh() })
-}
-
-// reconcileAutoSave validates any armed debounce timer against the current
-// snapshot's path, revision, kind, and write capability, cancelling stale
-// intents so an older draft never overwrites a newer host revision.
-func (s *FileViewState) reconcileAutoSave(autoSave bool, key filesDocSyncKey, dirty, canSave bool, flush func()) {
-	c := ui.Current()
-	if c == nil || c.WindowHidden().Peek() || s.composing() {
-		s.cancelAutoSave()
-		s.lastAutoSave = false
-		return
-	}
-	if !autoSave || !canSave {
-		s.cancelAutoSave()
-		s.lastAutoSave = autoSave
-		return
-	}
-	if s.autoSavePending && s.autoSaveTarget != key {
-		// Target path, revision, or mode changed before debounce elapsed: cancel
-		// auto-save while keeping the user's dirty draft intact for explicit save.
-		s.cancelAutoSave()
-	}
-	if !s.lastAutoSave && dirty && !s.autoSavePending {
-		// Turning AutoSave on for an already-dirty document only arms if the
-		// draft matches the current host revision.
-		if s.draft == key {
-			s.scheduleAutoSave(autoSave, key, true, canSave)
-		}
-	} else if s.autoSavePending {
-		if !dirty {
-			s.cancelAutoSave()
-		} else if now := c.Now(); !now.Before(s.autoSaveDue) {
-			s.cancelAutoSave()
-			if flush != nil {
-				flush()
-			}
-		}
-	}
-	s.lastAutoSave = autoSave
 }
 
 // FileViewOptions configures standalone workspace document rendering, persistent
@@ -309,7 +246,6 @@ type fileViewBranchKey struct {
 	kind         FileKind
 	docGen       uint64
 	previewGen   uint64
-	root         string
 	path         string
 	revision     string
 	showsPreview bool
@@ -331,18 +267,18 @@ func (o *FileViewOptions) displayMode(doc *FileDocument, kind FileKind, prefs *F
 	return preview, doc.display(kind).ShowsCodeEditor(preview)
 }
 
-func computeFileViewBranch(state *FileViewState, prefs *FilesPrefs, rootPath string, doc *FileDocument, o FileViewOptions) fileViewBranchKey {
+func computeFileViewBranch(state *FileViewState, prefs *FilesPrefs, doc *FileDocument, o FileViewOptions) fileViewBranchKey {
 	if doc == nil {
-		return fileViewBranchKey{stage: fileViewStageMissing, root: rootPath}
+		return fileViewBranchKey{stage: fileViewStageMissing}
 	}
 	if doc.Loading {
-		return fileViewBranchKey{stage: fileViewStageLoading, root: rootPath}
+		return fileViewBranchKey{stage: fileViewStageLoading}
 	}
 	if doc.Error != "" {
-		return fileViewBranchKey{stage: fileViewStageError, root: rootPath, errText: doc.Error}
+		return fileViewBranchKey{stage: fileViewStageError, errText: doc.Error}
 	}
 	if doc.TooLarge {
-		return fileViewBranchKey{stage: fileViewStageTooLarge, root: rootPath, path: doc.Path, revision: doc.Revision, sizeLabel: doc.SizeLabel}
+		return fileViewBranchKey{stage: fileViewStageTooLarge, path: doc.Path, revision: doc.Revision, sizeLabel: doc.SizeLabel}
 	}
 	kind := resolveDocumentKind(doc)
 	if kind == FileKindMarkdown {
@@ -350,7 +286,6 @@ func computeFileViewBranch(state *FileViewState, prefs *FilesPrefs, rootPath str
 			stage:  fileViewStageMarkdown,
 			kind:   kind,
 			docGen: state.documentGeneration().Peek(),
-			root:   rootPath,
 			path:   doc.Path,
 		}
 	}
@@ -359,7 +294,6 @@ func computeFileViewBranch(state *FileViewState, prefs *FilesPrefs, rootPath str
 		stage:        fileViewStageStandard,
 		kind:         kind,
 		docGen:       state.documentGeneration().Peek(),
-		root:         rootPath,
 		path:         doc.Path,
 		showsPreview: showsPreview,
 		showCode:     showCode,
@@ -428,18 +362,9 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 		key := filesDocSyncKey{path: d.Path, revision: d.Revision, kind: kind}
 		if kind == FileKindMarkdown {
 			dirty := ui.Untrack(func() bool { return state.Markdown.Dirty() })
-			state.reconcileAutoSave(prefs.AutoSave, key, dirty, canSave, func() {
-				if !canSave || state.composing() || !state.ownsDocument(readers.PeekText(o.RootPath), key) {
-					return
-				}
-				md := readers.UntrackValue(func() string { return state.Markdown.Markdown() })
-				state.cancelAutoSave()
-				o.OnSave(d.Path, md)
-				if state.ownsDocument(readers.PeekText(o.RootPath), key) && readers.UntrackValue(func() string { return state.Markdown.Markdown() }) == md {
-					readers.Untrack(func() { state.Markdown.MarkSaved() })
-					state.draft = key
-				}
-			})
+			if state.autoSaveReady(key, prefs.AutoSave, canSave, dirty) {
+				state.saveMarkdown(&o, key, ui.Untrack(state.Markdown.Markdown))
+			}
 			return
 		}
 		_, showCode := o.displayMode(d, kind, prefs)
@@ -448,31 +373,18 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 			return
 		}
 		dirty := state.Code.Buffer != nil && state.Code.Buffer.Modified()
-		state.reconcileAutoSave(prefs.AutoSave, key, dirty, canSave, func() {
-			if !canSave || state.Code.Buffer == nil || state.composing() || !state.ownsDocument(readers.PeekText(o.RootPath), key) {
-				return
-			}
-			buf := state.Code.Buffer
-			ver := buf.Version()
-			body := buf.String()
-			state.cancelAutoSave()
-			o.OnSave(d.Path, body)
-			if state.Code.Buffer == buf && buf.Version() == ver && state.ownsDocument(readers.PeekText(o.RootPath), key) {
-				buf.MarkSaved()
-				state.draft = key
-				state.syncCodeBuffer(buf)
-				state.Refresh()
-			}
-		})
+		if state.autoSaveReady(key, prefs.AutoSave, canSave, dirty) {
+			state.saveCode(&o, key)
+		}
 	}
 
 	hidden := c.WindowHidden()
-	// Observe a mark only when a new revision is waiting. The input method
+	// Observe a mark while a revision or save is waiting. The input method
 	// can clear its mark just before delivering committed text in the same
 	// event. Let the editor finish that edit before retrying the revision.
 	readers.WatchBool(func() bool {
 		d := readDoc()
-		if d == nil || state.draft.path != d.Path || state.draft.revision == d.Revision {
+		if d == nil || state.draft.path != d.Path || state.draft.revision == d.Revision && state.autoSaveTarget.path == "" {
 			return false
 		}
 		if state.draft.kind == FileKindMarkdown {
@@ -482,7 +394,7 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 	}, func(active, prev bool) {
 		if !active && prev {
 			c.Post(func() {
-				if owner.Owner() == state && !state.HasUnsavedChanges() {
+				if owner.Owner() == state && (state.autoSaveTarget.path != "" || !state.HasUnsavedChanges()) {
 					state.Refresh()
 				}
 			})
@@ -506,7 +418,7 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 		d := peekPtr(doc)
 		prepareFileView(state, d, o)
 		prefsRevSig.Set(state.prefsRev)
-		nextBranch := computeFileViewBranch(state, prefs, readers.PeekText(o.RootPath), d, o)
+		nextBranch := computeFileViewBranch(state, prefs, d, o)
 		if !initialized || branchSig.Peek() != nextBranch {
 			initialized = true
 			branchSig.Set(nextBranch)
