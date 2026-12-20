@@ -81,6 +81,7 @@ type c1PanelsState struct {
 	changes           threadpanel.ChangesState
 	artifacts         threadpanel.ArtifactsState
 	filesPanel        threadpanel.FilesState
+	filesMounted      int
 }
 
 func (p *c1PanelsState) close() {

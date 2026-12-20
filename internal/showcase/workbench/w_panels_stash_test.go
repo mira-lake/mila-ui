@@ -230,19 +230,65 @@ func TestStashProtectsRetainedTabDraft(t *testing.T) {
 	}
 }
 
+func TestInspectorDraftSavedFromTab(t *testing.T) {
+	for _, path := range []string{"internal/review/view.go", "docs/review.md"} {
+		t.Run(path, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			tt, step := mountNavWorkspace(t, s, theme.AppearanceLight, "en")
+			p := s.panels()
+			step(func() {
+				p.openFile(path)
+				s.showInspectorPanel(c1PanelFiles)
+			})
+			replace := func() {
+				clickWorkspaceFileEditor(t, tt, path)
+				tt.Key(ui.Ctrl, ui.KeyA)
+				tt.Type("draft")
+				tt.Frame()
+			}
+			replace()
+			draft := p.filesData("en").Document.Draft
+			if draft == nil {
+				t.Fatal("inspector did not retain an edit")
+			}
+			step(func() {
+				s.showInspectorPanel(c1PanelGit)
+				s.openFileInB1Tab("en", path)
+				s.workspaceChanged()
+			})
+			stashMenu(t, p, "stash", false)
+			replace()
+			tt.Key(ui.Ctrl, ui.KeyS)
+			tt.Frame()
+			if p.files[path].content != *draft {
+				t.Fatalf("unexpected saved text: %q", p.files[path].content)
+			}
+			stashMenu(t, p, "stash", true)
+			step(func() {
+				p.gitAction("stash")
+				s.showInspectorPanel(c1PanelFiles)
+			})
+			if p.hasFileDraft(path) || len(p.changeFiles()) != 0 {
+				t.Fatal("the inspector restored a draft already saved by the tab")
+			}
+		})
+	}
+}
+
 func TestInspectorDraftBelongsToOpenFile(t *testing.T) {
 	p := testCheckoutPanels(t)
 	const first, second = "internal/review/view.go", "docs/review.md"
 	p.openFile(first)
-	p.editInspectorFile(first, "draft")
+	p.editInspectorFile(first, func() string { return "draft" })
 	doc := p.filesData("en").Document
 	before, git := p.observeFiles(), p.observeGit()
-	p.editInspectorFile(first, "")
+	p.editInspectorFile(first, func() string { return "" })
 	if doc.Draft == nil || *doc.Draft != "draft" || p.observeFiles() != before || p.observeGit() != git {
 		t.Fatal("typing replaced a published snapshot or refreshed unrelated views")
 	}
 	p.openFile(second)
-	p.editInspectorFile(second, "other draft")
+	p.editInspectorFile(second, func() string { return "other draft" })
 	p.saveFile(first, "saved elsewhere")
 	p.openFile(first)
 	rec := p.files[first]

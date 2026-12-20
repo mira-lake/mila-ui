@@ -24,6 +24,8 @@ func sharedEditorPrefs(p threadpanel.FilesPrefs) panelEditorPrefs {
 
 func (s *State) renderFilesPanel(locale string, _ ui.Reader[float32], reduced ui.Reader[bool]) {
 	p := s.panels()
+	p.filesMounted++
+	ui.OnCleanup(func() { p.filesMounted-- })
 	var data *ui.Signal[*threadpanel.FilesData]
 	ui.Watch(p.observeFiles, func(_, _ uint64) {
 		next := new(p.filesData(locale))
@@ -60,7 +62,15 @@ func (s *State) renderFilesPanel(locale string, _ ui.Reader[float32], reduced ui
 			}
 		},
 		OnSelectFile: func(path string) { p.openFile(path) },
-		OnChange:     p.editInspectorFile,
+		OnDraftChange: func(path string, read func() string) {
+			if p.editInspectorFile(path, read) {
+				// Only the tree marker changed. The editor already has the
+				// live text, so no document snapshot is needed here.
+				next := *data.Peek()
+				next.Tree = p.filesTree
+				data.Set(&next)
+			}
+		},
 		OnCloseFile:  p.closeFile,
 		OnCloseFiles: p.closeFiles,
 		OnCopyPath: func(value string) {

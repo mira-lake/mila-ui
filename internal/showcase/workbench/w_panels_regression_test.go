@@ -109,7 +109,7 @@ func TestInspectorDraftBlocksIndividualDiscard(t *testing.T) {
 	tt.Frame()
 	ask(f.Path)
 	tt.Frame()
-	p.editInspectorFile(f.Path, "pending")
+	p.editInspectorFile(f.Path, func() string { return "pending" })
 	p.openFile("README.md")
 	tt.Frame()
 	confirm, ok := tt.AccessByRole(ui.RoleButton, "Discard changes")

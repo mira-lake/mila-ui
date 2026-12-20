@@ -17,7 +17,7 @@ type wbFileRecord struct {
 	path           string
 	revision       int
 	tabDrafts      int
-	inspectorDraft *string
+	inspectorDraft func() string
 	content        string
 	language       string
 	binarySize     string
@@ -90,28 +90,26 @@ func (p *c1PanelsState) closeFiles(paths []string) {
 
 // FilesPanel keeps one live editor. Retain the other open documents as
 // immutable drafts, separate from the working copy and the standalone tabs.
-func (p *c1PanelsState) editInspectorFile(path, text string) {
+func (p *c1PanelsState) editInspectorFile(path string, read func() string) bool {
 	rec := p.files[path]
 	if rec == nil || rec.readOnly || path != p.activeFilePath {
-		return
+		return false
 	}
-	hadDraft := rec.inspectorDraft != nil
-	if text == rec.content {
-		rec.inspectorDraft = nil
-	} else {
-		rec.inspectorDraft = new(text)
-	}
-	if hadDraft != (rec.inspectorDraft != nil) {
+	changed := (rec.inspectorDraft != nil) != (read != nil)
+	rec.inspectorDraft = read
+	if changed {
 		p.rebuildFilesTree()
-		p.filesChanged()
 		p.gitChanged()
 	}
+	return changed
 }
 
 func (p *c1PanelsState) hasFileDraft(path string) bool {
 	rec := p.files[path]
+	// Only the live inspector can have an edit not yet delivered by
+	// OnDraftChange. Its retained buffer can predate a save from another tab.
 	return rec != nil && (rec.tabDrafts != 0 || rec.inspectorDraft != nil ||
-		p.activeFilePath == path && p.filesPanel.HasUnsavedChanges(path))
+		p.filesMounted != 0 && p.activeFilePath == path && p.filesPanel.HasUnsavedChanges(path))
 }
 
 func (p *c1PanelsState) filePaths() []string {
@@ -189,7 +187,7 @@ func (p *c1PanelsState) saveFile(filePath, content string) {
 		return
 	}
 	before := rec.content
-	savedDraft := rec.inspectorDraft != nil && *rec.inspectorDraft == content
+	savedDraft := rec.inspectorDraft != nil && rec.inspectorDraft() == content
 	if savedDraft {
 		rec.inspectorDraft = nil
 	}
@@ -280,7 +278,9 @@ func (p *c1PanelsState) filesData(locale string) threadpanel.FilesData {
 	var doc *threadpanel.FileDocument
 	if rec := p.files[p.activeFilePath]; rec != nil {
 		doc = rec.document(fmt.Sprintf("r%d", rec.revision))
-		doc.Draft = rec.inspectorDraft
+		if rec.inspectorDraft != nil {
+			doc.Draft = new(rec.inspectorDraft())
+		}
 		if rec.kind == threadpanel.FileKindHTML {
 			captured := *rec
 			doc.RenderPreview = func() {
