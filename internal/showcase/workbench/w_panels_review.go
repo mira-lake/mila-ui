@@ -74,7 +74,7 @@ func (p *c1PanelsState) restoreFile(f threadpanel.ChangeFile) {
 }
 
 func (p *c1PanelsState) discardFileMatching(path, revision string, staged bool) bool {
-	if p.changesScope != threadpanel.ChangeScopeUncommitted {
+	if p.changesScope != threadpanel.ChangeScopeUncommitted || p.hasFileDraft(path) {
 		return false
 	}
 	files := p.changeFiles()

@@ -134,9 +134,16 @@ func (p *c1PanelsState) discardFileDialog(locale string, active func() bool, cha
 			}
 		})
 	}
+	blocked := func() string {
+		p.observeGit()
+		return p.draftBlockReason(locale, target.Get())
+	}
 	surface.AlertDialog(open, surface.DialogOptions{
 		Title: wbProp(locale, "放弃文件改动？", "Discard file changes?"),
 		Description: func() string {
+			if reason := blocked(); reason != "" {
+				return reason
+			}
 			return fmt.Sprintf(wbText(locale, "将还原 %s 中的未提交修改，此操作无法撤销。",
 				"Uncommitted changes in %s will be discarded. This cannot be undone."), target.Get())
 		},
@@ -157,7 +164,7 @@ func (p *c1PanelsState) discardFileDialog(locale string, active func() bool, cha
 		})
 		confirm := button.Button(wbText(locale, "放弃改动", "Discard changes"), button.Options{
 			Style: button.Style{Variant: button.Danger, Size: button.Small},
-		}).Key("confirm-discard")
+		}).Key("confirm-discard").Disabled(func() bool { return blocked() != "" })
 		onProjectClick(confirm, func() {
 			if !open.Peek() || !available() {
 				return

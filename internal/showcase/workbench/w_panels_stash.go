@@ -55,12 +55,19 @@ func (p *c1PanelsState) workingFiles(locale string, restore bool) ([]threadpanel
 			name := path.Base(f.Path)
 			return nil, wbText(locale, name+" 已变化，无法直接替换", name+" has changed")
 		}
-		if rec.tabDrafts != 0 || p.filesPanel.HasUnsavedChanges(f.Path) {
-			name := path.Base(f.Path)
-			return nil, wbText(locale, "请先保存 "+name, "Save edits to "+name+" first")
+		if reason := p.draftBlockReason(locale, f.Path); reason != "" {
+			return nil, reason
 		}
 	}
 	return files, ""
+}
+
+func (p *c1PanelsState) draftBlockReason(locale, filePath string) string {
+	if p.hasFileDraft(filePath) {
+		name := path.Base(filePath)
+		return wbText(locale, "请先保存 "+name, "Save edits to "+name+" first")
+	}
+	return ""
 }
 
 func (p *c1PanelsState) clearWorkingChanges(stash bool) {

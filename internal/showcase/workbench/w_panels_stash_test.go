@@ -134,6 +134,53 @@ func TestStashProtectsFilePanelDraft(t *testing.T) {
 	stashMenu(t, p, "stash-pop", true)
 }
 
+func TestStashProtectsInactiveInspectorFile(t *testing.T) {
+	for _, path := range []string{"internal/review/view.go", "docs/review.md"} {
+		t.Run(path, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			tt, step := mountNavWorkspace(t, s, theme.AppearanceLight, "en")
+			p := s.panels()
+			text := func() string {
+				if path == "docs/review.md" {
+					return p.filesPanel.Markdown.Markdown()
+				}
+				return p.filesPanel.Code.Buffer.String()
+			}
+			step(func() {
+				p.gitAction("stash")
+				p.openFile(path)
+				s.showInspectorPanel(c1PanelFiles)
+			})
+			clickWorkspaceFileEditor(t, tt, path)
+			tt.Type("unfinished")
+			tt.Frame()
+			draft := text()
+			if draft == p.files[path].content || !p.filesPanel.HasUnsavedChanges(path) {
+				t.Fatal("expected an unsaved edit")
+			}
+			step(func() { p.openFile("README.md") })
+			step(func() { s.showInspectorPanel(c1PanelGit) })
+			stashMenu(t, p, "stash-pop", false)
+			step(func() {
+				p.gitAction("stash-pop")
+				p.openFile(path)
+				s.showInspectorPanel(c1PanelFiles)
+			})
+			if text() != draft || !p.filesPanel.HasUnsavedChanges(path) || len(p.changeFiles()) != 0 {
+				t.Fatal("switching inspector files lost a draft or restored over it")
+			}
+			clickWorkspaceFileEditor(t, tt, path)
+			tt.Key(ui.Ctrl, ui.KeyS)
+			tt.Frame()
+			if p.files[path].content != draft || p.filesPanel.HasUnsavedChanges(path) {
+				t.Fatal("saving the restored draft did not update the working copy")
+			}
+			stashMenu(t, p, "stash", true)
+		})
+	}
+}
+
 func TestStashProtectsRetainedTabDraft(t *testing.T) {
 	for _, path := range []string{"internal/review/view.go", "docs/review.md"} {
 		t.Run(path, func(t *testing.T) {
@@ -181,6 +228,35 @@ func TestStashProtectsRetainedTabDraft(t *testing.T) {
 			stashMenu(t, p, "stash", true)
 		})
 	}
+}
+
+func TestInspectorDraftBelongsToOpenFile(t *testing.T) {
+	p := testCheckoutPanels(t)
+	const first, second = "internal/review/view.go", "docs/review.md"
+	p.openFile(first)
+	p.editInspectorFile(first, "draft")
+	doc := p.filesData("en").Document
+	before, git := p.observeFiles(), p.observeGit()
+	p.editInspectorFile(first, "")
+	if doc.Draft == nil || *doc.Draft != "draft" || p.observeFiles() != before || p.observeGit() != git {
+		t.Fatal("typing replaced a published snapshot or refreshed unrelated views")
+	}
+	p.openFile(second)
+	p.editInspectorFile(second, "other draft")
+	p.saveFile(first, "saved elsewhere")
+	p.openFile(first)
+	rec := p.files[first]
+	doc = p.filesData("en").Document
+	if doc.Content != "saved elsewhere" || doc.Draft == nil || *doc.Draft != "" || rec.document("tab").Draft != nil {
+		t.Fatal("an empty draft must survive an external save and stay local to the inspector")
+	}
+	p.closeFile(second)
+	if p.activeFilePath != first || p.hasFileDraft(second) || !p.hasFileDraft(first) {
+		t.Fatal("closing a background file released the wrong draft")
+	}
+	p.closeFiles([]string{first, "README.md"})
+	stashMenu(t, p, "stash", true)
+	checkWorkspaceMarkers(t, p)
 }
 
 func TestStashAfterTabComposition(t *testing.T) {

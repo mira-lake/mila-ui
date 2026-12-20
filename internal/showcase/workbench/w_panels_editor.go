@@ -60,6 +60,7 @@ func (s *State) renderFilesPanel(locale string, _ ui.Reader[float32], reduced ui
 			}
 		},
 		OnSelectFile: func(path string) { p.openFile(path) },
+		OnChange:     p.editInspectorFile,
 		OnCloseFile:  p.closeFile,
 		OnCloseFiles: p.closeFiles,
 		OnCopyPath: func(value string) {

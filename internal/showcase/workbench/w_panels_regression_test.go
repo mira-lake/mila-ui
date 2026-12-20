@@ -95,6 +95,37 @@ func TestWorkbenchCommitScopeRevertBlockedAndDiscardTargetRevalidated(t *testing
 	}
 }
 
+func TestInspectorDraftBlocksIndividualDiscard(t *testing.T) {
+	p := testCheckoutPanels(t)
+	f := p.changeFiles()[0]
+	p.openFile(f.Path)
+	var ask func(string)
+	tt := newWorkbenchTester(t, func() {
+		ui.Column().Style(style.Size(style.Fill)).Children(func() {
+			ask = p.discardFileDialog("en", func() bool { return true }, func() { t.Fatal("discarded a draft") })
+		})
+	}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	ask(f.Path)
+	tt.Frame()
+	p.editInspectorFile(f.Path, "pending")
+	p.openFile("README.md")
+	tt.Frame()
+	confirm, ok := tt.AccessByRole(ui.RoleButton, "Discard changes")
+	if !ok || !confirm.Disabled || !tt.HasText(p.draftBlockReason("en", f.Path)) {
+		t.Fatal("the open dialog did not explain why the file is protected")
+	}
+	if p.discardFileMatching(f.Path, f.Revision, f.Staged) || p.files[f.Path].content != f.NewText {
+		t.Fatal("a late discard replaced a file with an inactive draft")
+	}
+	p.closeFile(f.Path)
+	tt.Frame()
+	if confirm, ok := tt.AccessByRole(ui.RoleButton, "Discard changes"); !ok || confirm.Disabled {
+		t.Fatal("closing the draft did not release the file")
+	}
+}
+
 func TestInspectorAndWorktreeActionsShareStatus(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)

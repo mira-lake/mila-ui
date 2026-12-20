@@ -14,18 +14,19 @@ import (
 )
 
 type wbFileRecord struct {
-	path         string
-	revision     int
-	tabDrafts    int
-	content      string
-	language     string
-	binarySize   string
-	imageCaption string
-	kind         threadpanel.FileKind
-	image        *ui.SVG
-	imageChecked bool
-	binary       bool
-	readOnly     bool
+	path           string
+	revision       int
+	tabDrafts      int
+	inspectorDraft *string
+	content        string
+	language       string
+	binarySize     string
+	imageCaption   string
+	kind           threadpanel.FileKind
+	image          *ui.SVG
+	imageChecked   bool
+	binary         bool
+	readOnly       bool
 }
 
 func (p *c1PanelsState) openFile(filePath string) bool {
@@ -41,31 +42,7 @@ func (p *c1PanelsState) openFile(filePath string) bool {
 }
 
 func (p *c1PanelsState) closeFile(filePath string) {
-	idx := stringSliceIndex(p.openFiles, filePath)
-	if idx < 0 {
-		if p.activeFilePath == filePath {
-			p.activeFilePath = ""
-			p.filesChanged()
-		}
-		return
-	}
-	copy(p.openFiles[idx:], p.openFiles[idx+1:])
-	p.openFiles[len(p.openFiles)-1] = ""
-	p.openFiles = p.openFiles[:len(p.openFiles)-1]
-	if p.activeFilePath != filePath {
-		p.filesChanged()
-		return
-	}
-	if len(p.openFiles) == 0 {
-		p.activeFilePath = ""
-		p.filesChanged()
-		return
-	}
-	if idx >= len(p.openFiles) {
-		idx = len(p.openFiles) - 1
-	}
-	p.activeFilePath = p.openFiles[idx]
-	p.filesChanged()
+	p.closeFiles([]string{filePath})
 }
 
 func (p *c1PanelsState) closeFiles(paths []string) {
@@ -73,8 +50,13 @@ func (p *c1PanelsState) closeFiles(paths []string) {
 		return
 	}
 	drop := make(map[string]bool, len(paths))
+	hadDraft := false
 	for _, fp := range paths {
 		drop[fp] = true
+		if rec := p.files[fp]; rec != nil && rec.inspectorDraft != nil {
+			rec.inspectorDraft = nil
+			hadDraft = true
+		}
 	}
 	activeIdx := stringSliceIndex(p.openFiles, p.activeFilePath)
 	activeDropped := drop[p.activeFilePath]
@@ -90,20 +72,46 @@ func (p *c1PanelsState) closeFiles(paths []string) {
 		kept = append(kept, fp)
 	}
 	p.openFiles = kept
-	if !activeDropped {
-		p.filesChanged()
-		return
-	}
-	if len(kept) == 0 {
+	if activeDropped {
 		p.activeFilePath = ""
-		p.filesChanged()
+		if len(kept) != 0 {
+			if nextIdx < 0 {
+				nextIdx = len(kept) - 1
+			}
+			p.activeFilePath = kept[nextIdx]
+		}
+	}
+	if hadDraft {
+		p.rebuildFilesTree()
+		p.gitChanged()
+	}
+	p.filesChanged()
+}
+
+// FilesPanel keeps one live editor. Retain the other open documents as
+// immutable drafts, separate from the working copy and the standalone tabs.
+func (p *c1PanelsState) editInspectorFile(path, text string) {
+	rec := p.files[path]
+	if rec == nil || rec.readOnly || path != p.activeFilePath {
 		return
 	}
-	if nextIdx < 0 || nextIdx >= len(kept) {
-		nextIdx = len(kept) - 1
+	hadDraft := rec.inspectorDraft != nil
+	if text == rec.content {
+		rec.inspectorDraft = nil
+	} else {
+		rec.inspectorDraft = new(text)
 	}
-	p.activeFilePath = kept[nextIdx]
-	p.filesChanged()
+	if hadDraft != (rec.inspectorDraft != nil) {
+		p.rebuildFilesTree()
+		p.filesChanged()
+		p.gitChanged()
+	}
+}
+
+func (p *c1PanelsState) hasFileDraft(path string) bool {
+	rec := p.files[path]
+	return rec != nil && (rec.tabDrafts != 0 || rec.inspectorDraft != nil ||
+		p.activeFilePath == path && p.filesPanel.HasUnsavedChanges(path))
 }
 
 func (p *c1PanelsState) filePaths() []string {
@@ -134,8 +142,10 @@ func (p *c1PanelsState) rebuildFilesTree() {
 		for {
 			name, tail, directory := strings.Cut(rest, "/")
 			if !directory {
+				rec := p.files[path]
 				node := &filetree.FileNode{
-					ID: path, Name: name, Path: path, ReadOnly: p.files[path].readOnly, ContainsChanges: changed,
+					ID: path, Name: name, Path: path, ReadOnly: rec.readOnly,
+					Modified: rec.inspectorDraft != nil, ContainsChanges: changed,
 				}
 				if changed {
 					node.Status = "M"
@@ -179,10 +189,15 @@ func (p *c1PanelsState) saveFile(filePath, content string) {
 		return
 	}
 	before := rec.content
+	savedDraft := rec.inspectorDraft != nil && *rec.inspectorDraft == content
+	if savedDraft {
+		rec.inspectorDraft = nil
+	}
 	rec.setContent(content)
 	active := p.activeFilePath == filePath
 	track := p.worktree != nil && before != content
-	if track && p.worktree.recordSave(rec, before) {
+	pathsChanged := track && p.worktree.recordSave(rec, before)
+	if pathsChanged || savedDraft {
 		p.syncWorkingFiles()
 	} else {
 		if active {
@@ -265,6 +280,7 @@ func (p *c1PanelsState) filesData(locale string) threadpanel.FilesData {
 	var doc *threadpanel.FileDocument
 	if rec := p.files[p.activeFilePath]; rec != nil {
 		doc = rec.document(fmt.Sprintf("r%d", rec.revision))
+		doc.Draft = rec.inspectorDraft
 		if rec.kind == threadpanel.FileKindHTML {
 			captured := *rec
 			doc.RenderPreview = func() {
