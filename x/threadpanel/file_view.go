@@ -363,7 +363,7 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 		if kind == FileKindMarkdown {
 			dirty := ui.Untrack(func() bool { return state.Markdown.Dirty() })
 			if state.autoSaveReady(key, prefs.AutoSave, canSave, dirty) {
-				state.saveMarkdown(&o, key, ui.Untrack(state.Markdown.Markdown))
+				state.saveMarkdown(&o, key, state.markdownText())
 			}
 			return
 		}

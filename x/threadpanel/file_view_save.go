@@ -13,7 +13,11 @@ func (s *FileViewState) ownsDocument(o *FileViewOptions, key filesDocSyncKey) bo
 }
 
 func (s *FileViewState) inputPending() bool {
-	return s.composing() || s.draft.kind == FileKindMarkdown && ui.Untrack(s.Markdown.Composing)
+	return s.composing() || s.draft.kind == FileKindMarkdown && ui.Untrack(func() bool { return s.Markdown.Composing() })
+}
+
+func (s *FileViewState) markdownText() string {
+	return readers.UntrackValue(func() string { return s.Markdown.Markdown() })
 }
 
 // Both explicit and delayed saves can synchronously update the host. Only
@@ -29,7 +33,7 @@ func (s *FileViewState) saveMarkdown(o *FileViewOptions, key filesDocSyncKey, te
 	if s.inputPending() || !s.ownsDocument(o, key) {
 		return
 	}
-	if s.deliverSave(o, key, text) && ui.Untrack(s.Markdown.Markdown) == text {
+	if s.deliverSave(o, key, text) && s.markdownText() == text {
 		readers.Untrack(func() { s.Markdown.MarkSaved() })
 		s.draft = key
 	}

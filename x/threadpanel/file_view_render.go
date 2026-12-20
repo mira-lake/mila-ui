@@ -70,7 +70,7 @@ func renderFileViewMarkdown(
 				return
 			}
 			if ui.Untrack(readAutoSaveActive) {
-				state.updateAutoSave(key, ui.Untrack(state.Markdown.Dirty), edited)
+				state.updateAutoSave(key, ui.Untrack(func() bool { return state.Markdown.Dirty() }), edited)
 			}
 			if edited && o.OnChange != nil {
 				o.OnChange(docPath, md)
@@ -117,8 +117,8 @@ func renderFileViewMarkdown(
 			OnChange: func(md string) { changed(md, true) },
 			OnSave:   saveMD,
 		}).Key("file-view-md").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(fullH))
-		state.watchComposition(state.Markdown.SourceState(), handle, state.pauseAutoSave, func(edited bool) {
-			changed(readers.UntrackValue(func() string { return state.Markdown.Markdown() }), edited)
+		state.watchComposition(state.Markdown.SourceState(), handle, func() { state.pauseAutoSave() }, func(edited bool) {
+			changed(state.markdownText(), edited)
 		})
 	})
 	return root
@@ -422,7 +422,7 @@ func renderFileViewCodeEditor(
 		}
 	})
 
-	state.watchCode(&state.Code, codeEl, state.pauseAutoSave, func(buf *editor.Buffer, edited bool) {
+	state.watchCode(&state.Code, codeEl, func() { state.pauseAutoSave() }, func(buf *editor.Buffer, edited bool) {
 		key := currentKey()
 		if !ui.Untrack(readRO) && !state.composing() && state.ownsDocument(&o, key) {
 			if ui.Untrack(readAutoSaveActive) {
