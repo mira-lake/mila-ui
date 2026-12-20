@@ -28,7 +28,7 @@ func mountGitHistory(state *GitState, data *ui.Signal[*GitData], detail bool, re
 		size                              float32
 		selected, previewSHA, previewFile string
 	}
-	mount.Keyed(func() historyKey {
+	mount.KeyedAny(func() any {
 		state.changes()
 		key := historyKey{locale: c.Locale()}
 		if detail {
@@ -44,7 +44,7 @@ func mountGitHistory(state *GitState, data *ui.Signal[*GitData], detail bool, re
 			}
 		}
 		return key
-	}, func(key historyKey) { render(key.locale, now.Get) })
+	}, func(key any) { render(key.(historyKey).locale, now.Get) })
 }
 
 // Reuse controls for equivalent choices. Hold a compact copy for mounted
@@ -135,7 +135,7 @@ func mountGitChangesBridge(state *GitState, data *ui.Signal[*GitData], o GitOpti
 		branch, locale, font string
 		size                 float32
 	}
-	mount.Keyed(func() changesKey {
+	mount.KeyedAny(func() any {
 		state.changes()
 		if d := readPtr(data); d != nil && d.ChangedCount > 0 {
 			typography := tokens.Get().Typography
@@ -145,7 +145,8 @@ func mountGitChangesBridge(state *GitState, data *ui.Signal[*GitData], o GitOpti
 			}
 		}
 		return changesKey{}
-	}, func(k changesKey) {
+	}, func(raw any) {
+		k := raw.(changesKey)
 		if k.count > 0 {
 			renderGitChangesBridge(state, k.count, k.added, k.deleted, k.locale, o)
 		}
