@@ -13,6 +13,42 @@ import (
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
+func TestBotListLeavesWorkspaceNavigationReachable(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	tt, _ := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
+	for range 29 {
+		if err := tt.Click("New bot"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, height := range []float32{860, 600} {
+		tt.Resize(1440, height)
+		tt.Frame()
+		tt.Frame()
+		tree, ok := tt.Find("Projects and sessions")
+		footer, found := tt.Find("Archived")
+		if !ok || !found || min(tree.H, footer.Y-tree.Y) < 120 || footer.Y+footer.H > height {
+			t.Fatalf("height %.0f: project tree %+v or footer %+v squeezed out by bots", height, tree, footer)
+		}
+	}
+	last, ok := tt.Find("Bot 32")
+	if !ok || last.Empty() {
+		t.Fatal("missing latest bot")
+	}
+	tt.Scroll(last.Center(), 0, -1600)
+	tt.Frame()
+	if first, ok := tt.Find("Bot 1"); !ok || first.Empty() || tt.HasText("Bot 32") {
+		t.Fatal("the bot list did not scroll independently and release distant rows")
+	}
+	if err := tt.Click("Cross-review and regression check"); err != nil {
+		t.Fatal(err)
+	}
+	if s.nav.selectedID != "wb-sess-review" {
+		t.Fatal("workspace tree no longer receives input")
+	}
+}
+
 func TestNavPaletteKeepsSearchAcrossCatalogChanges(t *testing.T) {
 	var d navState
 	d.init("en")

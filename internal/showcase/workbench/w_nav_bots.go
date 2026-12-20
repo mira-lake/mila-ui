@@ -31,11 +31,18 @@ func (d *navState) renderSidebarBotSection(locale string, reduced bool) {
 			botHeader(locale, reduced, collapsed, botCount.Get, toggle, add)
 		})
 		ui.Show(func() bool { return !collapsed.Get() }, func() {
-			ui.Column().Key("wb-bot-list").Style(full, style.Padding(theme.SpaceTight), style.Gap(theme.SpaceHairline)).Children(func() {
-				ui.For(func() []string { return d.bots[:botCount.Get()] }, stringKey, func(name string) {
-					sidebar.ActionRow(name, icons.Bot(), sidebar.ActionRowOptions{Height: 30})
-				})
-			})
+			const height = 30
+			const stride = height + theme.SpaceHairline
+			size := ui.Current().Size()
+			// Leave room for the project tree and the pinned archive row.
+			// Count complete rows so the last action never straddles the edge.
+			ui.List(func() []string { return d.bots[:botCount.Get()] }, stringKey, func(name string, _ ui.ListRow) {
+				sidebar.ActionRow(name, icons.Bot(), sidebar.ActionRowOptions{Height: height})
+			}).RowHeight(stride).FollowEnd().RowStyle(style.Padding(0, theme.SpaceTight, theme.SpaceHairline)).
+				Style(full, style.Margin(theme.SpaceTight, 0, theme.SpaceTight-theme.SpaceHairline), style.Height(func() float32 {
+					rows := max(1, int(size.Get().Height/(3*stride)))
+					return float32(min(botCount.Get(), rows)) * stride
+				})).Key("wb-bot-list")
 		})
 	})
 }
