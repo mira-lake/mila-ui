@@ -32,6 +32,7 @@ const (
 type FileViewState struct {
 	panelUpdates
 	documentRoot string
+	scopeKey     string
 	draft        filesDocSyncKey
 	docGen       *ui.Signal[uint64]
 	previewKey   fileViewPreviewKey
@@ -143,6 +144,7 @@ func (s *FileViewState) discardDocument() {
 	hadMarkdown := s.draft.kind == FileKindMarkdown
 	s.draft = filesDocSyncKey{}
 	s.documentRoot = ""
+	s.scopeKey = ""
 	s.Code.Buffer = nil
 	if hadMarkdown {
 		s.Markdown.SetMarkdown("")
@@ -245,8 +247,12 @@ type FileViewOptions struct {
 	// OnPrefsChange reports updated persistent FilesPrefs snapshots after user
 	// editor, auto-save, or preview/source preference toggles.
 	OnPrefsChange func(FilesPrefs)
-	// RootPath scopes document identity and supplies the root for Copy Path actions.
+	// RootPath supplies the root for Copy Path actions and scopes documents by default.
 	RootPath prop.Text
+	// ScopeKey identifies a workspace whose root may move. Use a distinct key
+	// per workspace to keep drafts and undo history across RootPath changes.
+	// When empty, a change of RootPath starts a new document.
+	ScopeKey string
 	// MissingPath is shown as secondary context when doc is nil.
 	MissingPath prop.Text
 	// OriginSource optionally tags image lightbox transitions (defaults to "threadpanel-file-view").

@@ -9879,6 +9879,7 @@ pkg x/threadpanel
     field Prefs *FilesPrefs
     field OnPrefsChange func(FilesPrefs)
     field RootPath prop.Text
+    field ScopeKey string
     field MissingPath prop.Text
     field OriginSource string
     field OriginItem string

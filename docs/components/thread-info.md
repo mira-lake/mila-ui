@@ -27,6 +27,8 @@ Set `FileDocument.HasSource` for HTML and text-backed images such as SVG so the 
 
 Set `FileViewOptions.RetainOnUnmount` on `FileView` when a tab switch unmounts the document. The view releases transient UI resources while the state retains its draft, revision and undo history. Call `FileViewState.Reset()` when replacing the source or clearing the tab draft.
 
+By default, changing `RootPath` starts a new document. If the same workspace can move to a new directory, give it a stable, unique `FileViewOptions.ScopeKey`. A move then keeps edits and undo history, cancels any pending auto-save and uses the new directory for Copy Path. Give different workspaces different keys even when they share a directory.
+
 Keep the same immutable `GitData.Commits` slice when updating working files, actions or status. Publish a new slice when a commit or its files change. This lets the timeline and detail view keep focus during unrelated updates.
 
 `GitOptions.ValidateCommitMessage` receives committed text when the commit box is visible and the primary action is available. Return a reason to block the action or an empty string to allow it. Composition text stays in the editor until committed.

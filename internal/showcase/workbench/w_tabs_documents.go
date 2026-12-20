@@ -27,6 +27,7 @@ func (s *State) renderB1FileTab(locale string, tab *b1Tab, reduced bool) {
 					s.workspaceChanged()
 				}
 			},
+			ScopeKey: panels.location.parent.worktreeViewKey(),
 			RootPath: func() string {
 				panels.observeFiles()
 				return panels.location.directory

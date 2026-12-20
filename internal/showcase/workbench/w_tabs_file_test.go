@@ -101,6 +101,49 @@ func TestWorkspaceFileSaveAndReplacement(t *testing.T) {
 	}
 }
 
+func TestWorkspaceTabRetainsDraftAfterRelink(t *testing.T) {
+	for _, path := range []string{"internal/review/view.go", "docs/review.md"} {
+		t.Run(path, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			tt, step := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
+			step(func() { s.openFileInB1Tab("en", path) })
+			p := s.panels()
+			tab := s.findB1Tab("file:wb-sess-shell:" + path)
+			if tab == nil {
+				t.Fatal("missing file tab")
+			}
+			clickWorkspaceFileEditor(t, tt, path)
+			tt.Type("draft")
+			tt.Frame()
+			if !p.hasFileDraft(path) {
+				t.Fatal("edit did not register")
+			}
+			step(func() { s.openProjectsManager("en") })
+			const directory = "~/workspaces/relinked"
+			step(func() {
+				id := p.location.parent.projectID
+				if !upsertProjectNodeBindingWithFS(&s.projectRecords, id, p.location.node, directory, s.nodes, nil) {
+					t.Fatal("could not move project")
+				}
+				project, _ := findProjectRecord(s.projectRecords, id)
+				s.syncSavedProject("en", *project)
+				s.leaveProjectsManager()
+				s.workspaceChanged()
+			})
+			if s.panels() != p || p.location.directory != directory || !p.hasFileDraft(path) || !tab.fileView.HasUnsavedChanges() {
+				t.Fatal("relink replaced the checkout or lost the tab draft")
+			}
+			clickWorkspaceFileEditor(t, tt, path)
+			tt.Key(ui.Cmd, ui.KeyZ)
+			tt.Frame()
+			if p.hasFileDraft(path) || tab.fileView.HasUnsavedChanges() {
+				t.Fatal("undo did not restore the pre-move baseline")
+			}
+		})
+	}
+}
+
 func TestWorkspaceTabsKeepSeparateDrafts(t *testing.T) {
 	for _, path := range []string{"same.go", "same.md"} {
 		t.Run(path, func(t *testing.T) {

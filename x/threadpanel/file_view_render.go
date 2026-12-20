@@ -521,10 +521,13 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 	ready := doc != nil && doc.Error == "" && !doc.Loading && !doc.TooLarge
 	kind := resolveDocumentKind(doc)
 	rootPath := readers.PeekText(o.RootPath)
-	if state.draft.kind != FileKindAuto && (state.documentRoot != rootPath ||
+	rootChanged := state.documentRoot != rootPath
+	scopeChanged := state.scopeKey != o.ScopeKey || o.ScopeKey == "" && rootChanged
+	if state.draft.kind != FileKindAuto && (scopeChanged ||
 		doc != nil && state.draft.path != doc.Path || ready && state.draft.kind != kind) {
 		state.Reset()
-	} else if state.documentRoot != rootPath {
+	} else if rootChanged || scopeChanged {
+		state.cancelAutoSave()
 		state.optionsMenuOpen, state.pathMenuOpen = false, false
 		if state.previewKey.active {
 			state.ImageViewer.Dismiss()
@@ -532,6 +535,7 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 		}
 	}
 	state.documentRoot = rootPath
+	state.scopeKey = o.ScopeKey
 	if !ready {
 		state.cancelAutoSave()
 		retireEditor(state.codeHandle)

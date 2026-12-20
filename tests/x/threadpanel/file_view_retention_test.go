@@ -316,6 +316,50 @@ func TestFileViewRetainedUnmountReleasesHost(t *testing.T) {
 	}
 }
 
+func TestFileViewWorkspaceMoves(t *testing.T) {
+	for _, path := range []string{"same.go", "same.md"} {
+		t.Run(path, func(t *testing.T) {
+			var state threadpanel.FileViewState
+			t.Cleanup(state.Reset)
+			source := ui.NewSignal(&threadpanel.FileDocument{Path: path, Revision: "1", Content: "original"})
+			root := ui.NewSignal("first")
+			show := ui.NewSignal(true)
+			scope := "workspace"
+			prefs := threadpanel.FilesPrefs{AutoSave: true}
+			tt := panelTester(t, func() {
+				ui.Show(show.Get, func() {
+					threadpanel.FileView(&state, source, threadpanel.FileViewOptions{
+						RetainOnUnmount: true, RootPath: root.Get, ScopeKey: scope, Prefs: &prefs,
+						OnSave: func(string, string) { t.Fatal("pending save followed a move") },
+					})
+				})
+			}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.Frame()
+			clickEditorBody(t, tt, path)
+			tt.Type("draft")
+			tt.Frame()
+			draft := fileViewText(&state, path)
+			if !strings.Contains(draft, "draft") || tt.Timers() == 0 {
+				t.Fatal("expected a pending save before the move")
+			}
+			root.Set("second")
+			tt.Frame()
+			tt.Advance(2 * time.Second)
+			if fileViewText(&state, path) != draft || !state.HasUnsavedChanges() {
+				t.Fatal("the move discarded the draft")
+			}
+			show.Set(false)
+			tt.Frame()
+			scope = "other"
+			show.Set(true)
+			tt.Frame()
+			if fileViewText(&state, path) != source.Peek().Content || state.HasUnsavedChanges() {
+				t.Fatal("same path and revision leaked a draft across workspaces")
+			}
+		})
+	}
+}
+
 func TestFileViewRetainedPreedit(t *testing.T) {
 	for _, path := range []string{"doc.go", "doc.md", "source.md"} {
 		t.Run(path, func(t *testing.T) {
