@@ -335,9 +335,7 @@ func (s *State) retireB1Session(sessID string) {
 	}
 }
 
-// retireB1Worktree removes view state for a deleted worktree and permanently
-// retires the tab buckets of its live sessions removed along with it.
-func (s *State) retireB1Worktree(key navParentKey, removedSessionIDs []string) {
+func (s *State) retireB1Worktree(key navParentKey) {
 	if s == nil {
 		return
 	}
@@ -356,9 +354,6 @@ func (s *State) retireB1Worktree(key navParentKey, removedSessionIDs []string) {
 			s.b1.lastRenderedViewKey = ""
 			s.b1.lastRenderedActiveTabID = ""
 		}
-	}
-	for _, sid := range removedSessionIDs {
-		s.retireB1Session(sid)
 	}
 }
 

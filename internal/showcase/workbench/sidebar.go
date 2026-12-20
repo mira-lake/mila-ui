@@ -127,39 +127,7 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduc
 			navClick(createAction, func() { newSession(pid, id) })
 		},
 		OnWorktreeRow: func(p sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
-			pid, id := p.ID, wt.ID
-			s.nav.worktreeRow(row, list, pid, id, reduced, func(action sidebar.WorktreeMenuActionID) {
-				if s.closed {
-					return
-				}
-				switch action {
-				case sidebar.WorktreeActionNewSession:
-					s.openNewSession(locale, pid, id)
-					s.workspaceChanged()
-					return
-				case sidebar.WorktreeActionOpenWorkspace:
-					s.showNavSelection()
-				case sidebar.WorktreeActionCommit:
-					target := list.Peek().parent(pid, id)
-					if target.disabled() || target.wt == nil {
-						return
-					}
-					s.commitWorktree(locale, navParentKey{pid, id})
-					return
-				}
-				if removed, sessIDs := s.nav.handleWorktreeAction(locale, pid, id, action); removed {
-					s.retireB1Worktree(navParentKey{pid, id}, sessIDs)
-					s.syncRemovedWorktree(pid, id)
-				} else if panels := s.checkouts[navParentKey{pid, id}]; panels != nil {
-					switch action {
-					case sidebar.WorktreeActionPush, sidebar.WorktreeActionPublishBranch, sidebar.WorktreeActionSyncBase:
-						panels.gitChanged()
-					}
-				}
-				if action != sidebar.WorktreeActionCopyPath {
-					s.workspaceChanged()
-				}
-			})
+			s.worktreeRow(row, list, navParentKey{p.ID, wt.ID}, reduced)
 		},
 		OnSessionRow: func(p sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
 			wtID := ""

@@ -216,7 +216,7 @@ func TestRetireB1SessionAndWorktreeLifecycle(t *testing.T) {
 		t.Fatalf("activeViewKey = %q, want empty after retiring active view", s.b1.activeViewKey)
 	}
 
-	// Removing clean worktree returns removed=true and retires worktree view state + its live sessions.
+	// Removing a clean worktree retires its view state and live sessions.
 	s.nav.selectWorktree(navParentKey{"wb-proj-ui", "wb-wt-ui-empty"})
 	s.syncB1View("zh-Hans")
 	createdID := s.nav.createSessionInWorktree("zh-Hans", "wb-proj-ui", "wb-wt-ui-empty", false)
@@ -229,11 +229,11 @@ func TestRetireB1SessionAndWorktreeLifecycle(t *testing.T) {
 	if _, ok := s.b1.sessions[createdID]; !ok {
 		t.Fatal("expected session bucket seeded for created worktree session")
 	}
-	removed, sessIDs := s.nav.removeWorktree(navParentKey{"wb-proj-ui", "wb-wt-ui-empty"})
-	if !removed || len(sessIDs) != 1 || sessIDs[0] != createdID {
-		t.Fatalf("removeWorktreeByID = (%v, %v), want (true, [%s])", removed, sessIDs, createdID)
+	key := navParentKey{"wb-proj-ui", "wb-wt-ui-empty"}
+	s.handleWorktreeAction(key, sidebar.WorktreeActionRemove)
+	if s.nav.findWorktree(key) != nil || s.checkouts[key] != nil {
+		t.Fatal("clean worktree or its checkout survived removal")
 	}
-	s.retireB1Worktree(navParentKey{"wb-proj-ui", "wb-wt-ui-empty"}, sessIDs)
 	if _, ok := s.b1.viewActiveTab["wt:wb-proj-ui/wb-wt-ui-empty"]; ok {
 		t.Fatal("expected wt:wb-proj-ui/wb-wt-ui-empty viewActiveTab deleted after removal")
 	}
@@ -242,6 +242,63 @@ func TestRetireB1SessionAndWorktreeLifecycle(t *testing.T) {
 	}
 	if _, ok := s.b1.sessions[createdID]; ok {
 		t.Fatal("expected live session bucket deleted with removed worktree")
+	}
+}
+
+func TestWorktreeRemovalKeepsDraftsAndStashes(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	tt, step := mountNavWorkspace(t, s, theme.AppearanceLight, "en")
+	key := navParentKey{"wb-proj-ui", "wb-wt-ui-empty"}
+	step(func() { s.handleWorktreeAction(key, sidebar.WorktreeActionOpenWorkspace) })
+	p := s.checkouts[key]
+	if p == nil || s.panels() != p {
+		t.Fatal("sandbox checkout did not open")
+	}
+	row, ok := tt.Find("chore/sandbox")
+	if !ok {
+		t.Fatal("missing sandbox worktree")
+	}
+	tt.RightClickAt(row.Center())
+	tt.Frame()
+	checkMenu := func(disabled bool) {
+		t.Helper()
+		item, ok := tt.AccessByRole(ui.RoleMenuItem, "Hold to remove")
+		if !ok || item.Disabled != disabled {
+			t.Fatalf("remove item present=%v disabled=%v, want disabled=%v", ok, item.Disabled, disabled)
+		}
+	}
+	checkMenu(false)
+	const path = "README.md"
+	step(func() { p.editInspectorFile(path, func() string { return "unsaved" }) })
+	checkMenu(true)
+	remove := func() { s.handleWorktreeAction(key, sidebar.WorktreeActionRemove) }
+	step(remove)
+	if s.checkouts[key] != p || !p.hasFileDraft(path) {
+		t.Fatal("a late remove discarded an inspector draft")
+	}
+	step(func() { p.editInspectorFile(path, nil) })
+	checkMenu(false)
+	step(func() {
+		p.saveFile(path, "saved")
+		p.gitAction("stash")
+	})
+	checkMenu(true)
+	step(remove)
+	if s.checkouts[key] != p || len(p.worktree.stashes) != 1 || len(p.changeFiles()) != 0 {
+		t.Fatal("removal lost a stash on a clean worktree")
+	}
+	step(func() {
+		p.gitAction("stash-pop")
+		if p.files[path].content != "saved" {
+			t.Fatal("stash did not restore the saved file")
+		}
+		p.gitAction("discard")
+	})
+	checkMenu(false)
+	step(remove)
+	if s.checkouts[key] != nil || s.nav.findWorktree(key) != nil {
+		t.Fatal("removal stayed blocked after clearing edits")
 	}
 }
 

@@ -235,10 +235,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 							s.nav.disposeSessionState(sess.ID)
 							s.retireB1Session(sess.ID)
 						}
-						s.nav.worktreeMenus[navParentKey{existing.ID, wt.ID}].Dismiss()
-						delete(s.nav.worktreeMeta, navParentKey{existing.ID, wt.ID})
-						s.retirePanels(navParentKey{existing.ID, wt.ID})
-						s.retireB1Worktree(navParentKey{existing.ID, wt.ID}, nil)
+						s.retireWorktree(navParentKey{existing.ID, wt.ID})
 						continue
 					}
 					if wt.Primary {
@@ -339,10 +336,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 		} else if len(existing.Worktrees) > 0 {
 			for _, wt := range existing.Worktrees {
 				existing.Sessions = append(existing.Sessions, wt.Sessions...)
-				s.nav.worktreeMenus[navParentKey{existing.ID, wt.ID}].Dismiss()
-				delete(s.nav.worktreeMeta, navParentKey{existing.ID, wt.ID})
-				s.retirePanels(navParentKey{existing.ID, wt.ID})
-				s.retireB1Worktree(navParentKey{existing.ID, wt.ID}, nil)
+				s.retireWorktree(navParentKey{existing.ID, wt.ID})
 			}
 			existing.Worktrees = nil
 		}
@@ -368,7 +362,7 @@ func (s *State) syncRemovedProject(projectID string) {
 		}
 	}
 	for _, wtID := range removedWTs {
-		s.retireB1Worktree(navParentKey{projectID, wtID}, nil)
+		s.retireB1Worktree(navParentKey{projectID, wtID})
 	}
 	for _, sessID := range removedSessions {
 		s.retireB1Session(sessID)
@@ -379,9 +373,17 @@ func (s *State) syncRemovedProject(projectID string) {
 	}
 }
 
+// Sessions may be moved to another parent. The caller retires only those
+// sessions that are actually being removed.
+func (s *State) retireWorktree(key navParentKey) {
+	s.nav.worktreeMenus[key].Dismiss()
+	delete(s.nav.worktreeMeta, key)
+	s.retireB1Worktree(key)
+	s.retirePanels(key)
+}
+
 func (s *State) syncRemovedWorktree(projectID, wtID string) {
 	defer s.workspaceChanged()
-	s.retirePanels(navParentKey{projectID, wtID})
 	removeProjectWorktreeByID(&s.projectRecords, projectID, wtID)
 	if s.newSession.projectID == projectID && s.newSession.worktreeTarget == wtID {
 		s.newSession.worktreeTarget = launchWorktreeMain

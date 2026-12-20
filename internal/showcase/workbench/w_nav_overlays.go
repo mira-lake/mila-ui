@@ -38,8 +38,9 @@ func (d *navState) rowHover(row ui.Element, id string, state *menu.ActionMenuSta
 	})
 }
 
-func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid, id string, reduced bool, invoke func(sidebar.WorktreeMenuActionID)) {
-	key := navParentKey{pid, id}
+func (s *State) worktreeRow(row ui.Element, list ui.Reader[*navListing], key navParentKey, reduced bool) {
+	d := &s.nav
+	pid, id := key.projectID, key.worktreeID
 	state := mountNavMenu(d.worktreeMenus, key)
 	disabled := func() bool {
 		e := list.Get().parent(pid, id)
@@ -78,7 +79,7 @@ func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid,
 			Locked: prop.Flag(meta.locked), ContextOnly: true,
 			OnAction: func(objectID string, action sidebar.WorktreeMenuActionID) {
 				if objectID == id && !ui.Untrack(disabled) {
-					invoke(action)
+					s.handleWorktreeAction(key, action)
 				}
 			},
 		}
@@ -101,6 +102,11 @@ func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid,
 				items := sidebar.WorktreeMenuItems(*opts.Get())
 				for i := range items {
 					switch sidebar.WorktreeMenuActionID(items[i].ID) {
+					case sidebar.WorktreeActionRemove:
+						if !items[i].Disabled {
+							items[i].Reason = s.worktreeRemovalBlock(key)
+							items[i].Disabled = items[i].Reason != ""
+						}
 					case sidebar.WorktreeActionViewDiff, sidebar.WorktreeActionOpenTerminal,
 						sidebar.WorktreeActionPullRequest, sidebar.WorktreeActionAskAI, sidebar.WorktreeActionRenameBranch:
 						if !items[i].Disabled {

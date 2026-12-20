@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
@@ -437,38 +438,52 @@ func (d *navState) removeSessionByID(id string) {
 	}
 }
 
-func (d *navState) removeWorktree(key navParentKey) (bool, []string) {
-	if p := d.findProjectByID(key.projectID); p != nil {
-		for wi := range p.Worktrees {
-			w := &p.Worktrees[wi]
-			if w.ID != key.worktreeID {
-				continue
+// A clean Git status can still hide edits in a retained tab, an inspector
+// draft or a stash. Check on menu open and again after hold confirmation.
+func (s *State) worktreeRemovalBlock(key navParentKey) string {
+	p := s.checkouts[key]
+	if p != nil {
+		p.gitRev.Get()
+		for _, path := range p.filePaths() {
+			if reason := p.draftBlockReason(s.nav.locale, path); reason != "" {
+				return reason
 			}
-			meta := d.ensureWorktreeMeta(p.ID, *w)
-			if w.Primary || meta.locked || len(meta.changes) > 0 || meta.unmergedCommits > 0 || worktreeRunningCount(*w) > 0 {
-				return false, nil
-			}
-			selInside := d.selectedWorktree(p.ID, w.ID)
-			removedSessions := make([]string, 0, len(w.Sessions))
-			for _, s := range w.Sessions {
-				if d.selectedID == s.ID {
-					selInside = true
-				}
-				removedSessions = append(removedSessions, s.ID)
-				d.disposeSessionState(s.ID)
-			}
-			d.worktreeMenus[key].Dismiss()
-			delete(d.worktreeMeta, key)
-			copy(p.Worktrees[wi:], p.Worktrees[wi+1:])
-			p.Worktrees[len(p.Worktrees)-1] = sidebar.WorkspaceWorktree{}
-			p.Worktrees = p.Worktrees[:len(p.Worktrees)-1]
-			if selInside {
-				d.selectFallback()
-			}
-			return true, removedSessions
 		}
 	}
-	return false, nil
+	if m := s.nav.worktreeMeta[key]; m != nil && len(m.stashes) != 0 {
+		return wbText(s.nav.locale, "请先恢复收起的改动", "Restore stashed changes first")
+	}
+	return ""
+}
+
+func (s *State) removeWorktree(key navParentKey) {
+	d := &s.nav
+	project := d.findProjectByID(key.projectID)
+	if project == nil || project.Disabled {
+		return
+	}
+	i := slices.IndexFunc(project.Worktrees, func(w sidebar.WorkspaceWorktree) bool { return w.ID == key.worktreeID })
+	if i < 0 {
+		return
+	}
+	w := project.Worktrees[i]
+	meta := d.ensureWorktreeMeta(project.ID, w)
+	if w.Disabled || w.Primary || meta.locked || len(meta.changes) > 0 || meta.unmergedCommits > 0 ||
+		worktreeRunningCount(w) > 0 || s.worktreeRemovalBlock(key) != "" {
+		return
+	}
+	selected := d.selectedWorktree(project.ID, w.ID)
+	for _, sess := range w.Sessions {
+		selected = selected || d.selectedID == sess.ID
+		d.disposeSessionState(sess.ID)
+		s.retireB1Session(sess.ID)
+	}
+	s.retireWorktree(key)
+	project.Worktrees = slices.Delete(project.Worktrees, i, i+1)
+	if selected {
+		d.selectFallback()
+	}
+	s.syncRemovedWorktree(key.projectID, key.worktreeID)
 }
 
 func (d *navState) selectFallback() {
@@ -502,32 +517,48 @@ func (m *worktreeMeta) pushBranch() {
 	}
 }
 
-func (d *navState) handleWorktreeAction(locale, projID, wtID string, action sidebar.WorktreeMenuActionID) (bool, []string) {
-	key := navParentKey{projID, wtID}
-	orig := d.findWorktree(key)
-	if orig == nil {
-		return false, nil
+func (s *State) handleWorktreeAction(key navParentKey, action sidebar.WorktreeMenuActionID) {
+	if s.closed {
+		return
 	}
-	meta := d.ensureWorktreeMeta(projID, *orig)
+	if action == sidebar.WorktreeActionRemove {
+		s.removeWorktree(key)
+		return
+	}
+	d := &s.nav
+	wt := d.findWorktree(key)
+	if wt == nil || wt.Disabled {
+		return
+	}
+	meta := d.ensureWorktreeMeta(key.projectID, *wt)
 	switch action {
 	case sidebar.WorktreeActionOpenWorkspace:
 		d.selectWorktree(key)
+		s.showNavSelection()
 	case sidebar.WorktreeActionNewSession:
-		d.createSessionInTarget(locale, projID, orig.ID)
+		s.openNewSession(d.locale, key.projectID, key.worktreeID)
+		return
+	case sidebar.WorktreeActionCommit:
+		s.commitWorktree(d.locale, key)
+		return
 	case sidebar.WorktreeActionCopyPath:
 		if meta.path != "" {
 			ui.Current().WriteClipboard(meta.path)
 		}
+		return
 	case sidebar.WorktreeActionMergeToBase:
 		meta.unmergedCommits = 0
 	case sidebar.WorktreeActionPublishBranch, sidebar.WorktreeActionPush:
 		meta.pushBranch()
 	case sidebar.WorktreeActionSyncBase:
 		meta.behind = 0
-	case sidebar.WorktreeActionRemove:
-		return d.removeWorktree(key)
+	default:
+		return
 	}
-	return false, nil
+	if p := s.checkouts[key]; p != nil && action != sidebar.WorktreeActionOpenWorkspace {
+		p.gitChanged()
+	}
+	s.workspaceChanged()
 }
 
 func (d *navState) handleSessionAction(locale, projID, wtID string, sess sidebar.WorkspaceSession, action sidebar.SessionMenuActionID) bool {

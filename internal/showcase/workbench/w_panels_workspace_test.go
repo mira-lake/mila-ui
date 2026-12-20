@@ -220,7 +220,7 @@ func TestInspectorSameWorktreeIDInTwoProjects(t *testing.T) {
 	}
 	open := func(id string) *c1PanelsState {
 		t.Helper()
-		s.nav.handleWorktreeAction("en", id, "main", sidebar.WorktreeActionOpenWorkspace)
+		s.handleWorktreeAction(navParentKey{id, "main"}, sidebar.WorktreeActionOpenWorkspace)
 		s.syncB1View("en")
 		p := s.panels()
 		if p.location.directory != "~/workspaces/"+id || p.location.parent.projectID != id {

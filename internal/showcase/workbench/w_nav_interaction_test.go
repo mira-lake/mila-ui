@@ -289,25 +289,22 @@ func TestNavSessionActionsWithSameWorktreeID(t *testing.T) {
 }
 
 func TestNavRowOverlaysUseCurrentSessionAndWorktree(t *testing.T) {
-	var d navState
+	s := New()
+	t.Cleanup(s.Close)
+	d := &s.nav
 	d.init("en")
-	t.Cleanup(d.close)
-	changed := ui.NewSignal[uint64](0)
-	notify := func() { bumpRev(changed) }
+	notify := s.workspaceChanged
 	var post func(func())
 	tt := newWorkbenchTester(t, func() {
 		post = ui.Current().Post
 		list := ui.NewMemo(func() *navListing {
-			changed.Get()
+			s.observeWorkspace()
 			return d.listing()
 		})
 		ui.Column().Style(style.Width(320), style.Height(style.Fill)).Children(func() {
 			d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{
 				OnWorktreeRow: func(p sidebar.WorkspaceProject, w sidebar.WorkspaceWorktree, row ui.Element) {
-					d.worktreeRow(row, list, p.ID, w.ID, true, func(action sidebar.WorktreeMenuActionID) {
-						d.handleWorktreeAction(d.locale, p.ID, w.ID, action)
-						notify()
-					})
+					s.worktreeRow(row, list, navParentKey{p.ID, w.ID}, true)
 				},
 				OnSessionRow: func(p sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
 					wtID := ""

@@ -164,8 +164,7 @@ func TestInspectorAndWorktreeActionsShareStatus(t *testing.T) {
 		t.Error("successive commits produced indistinguishable diff titles")
 	}
 	step(func() {
-		s.nav.handleWorktreeAction("en", "wb-proj-ui", "wb-wt-ui-nav", sidebar.WorktreeActionPush)
-		s.workspaceChanged()
+		s.handleWorktreeAction(navParentKey{"wb-proj-ui", "wb-wt-ui-nav"}, sidebar.WorktreeActionPush)
 	})
 	check()
 	if p.gitData("en").Ahead != 0 {
