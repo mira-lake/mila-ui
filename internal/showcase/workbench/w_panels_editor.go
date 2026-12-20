@@ -66,14 +66,14 @@ func (s *State) renderFilesPanel(locale string, _ ui.Reader[float32], reduced ui
 			p.filesFeedback.Set(fmt.Sprintf(wbText(locale, "已复制 %s", "Copied %s"), value))
 		},
 		OnOpenInTab: func(path string) {
-			if s.closed || s.panels() != p {
+			if !s.isActivePanels(p) {
 				return
 			}
 			s.openFileInB1Tab(locale, path)
 			s.workspaceChanged()
 		},
 		OnSave: func(path, content string) {
-			if s.closed || s.panels() != p {
+			if !s.isActivePanels(p) {
 				return
 			}
 			p.saveFile(path, content)

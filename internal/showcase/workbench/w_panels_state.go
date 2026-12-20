@@ -151,28 +151,26 @@ func (p *c1PanelsState) init() {
 	p.initFiles()
 }
 
-func (p *c1PanelsState) folder() bool {
-	return p.location.parent.projectID != "" && p.location.parent.worktreeID == ""
-}
-
 // Publish a location change on the same revisions used by the mounted
 // panels. Switching sessions within one checkout leaves the editors intact.
 func (p *c1PanelsState) setLocation(next workspaceLocation, meta *worktreeMeta) {
 	prev := p.location
-	if next == prev && (meta == nil || meta == p.worktree) {
+	if next == prev && meta == p.worktree {
 		return
 	}
 	p.location = next
-	if meta != nil {
-		p.worktree = meta
+	p.worktree = meta
+	if next.parent.projectID == "" {
+		p.files, p.filesTree, p.sortedFilePaths = nil, nil, nil
+		p.openFiles, p.activeFilePath = nil, ""
 	}
-	if next.parent.worktreeID == "" || p.worktree.dirtyFiles == 0 {
+	if meta == nil || meta.dirtyFiles == 0 {
 		p.replaceChanges(nil)
 	}
-	if next.directory != prev.directory {
+	if next.directory != prev.directory || next.parent.projectID == "" {
 		p.filesChanged()
-		p.changesChanged()
 	}
+	p.changesChanged()
 	p.gitChanged()
 }
 

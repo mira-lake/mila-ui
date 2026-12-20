@@ -48,7 +48,7 @@ func (s *State) renderChangesPanel(locale string, _ ui.Reader[float32], reduced 
 		OnStageFile:   func(path string) { stage(path, true) },
 		OnUnstageFile: func(path string) { stage(path, false) },
 		OnRevertFile: p.discardFileDialog(locale, func() bool {
-			return !s.closed && s.panels() == p && !s.layoutPrefs.ToolClosed && s.c1Panel == c1PanelChanges && s.activeSurface() == wbSurfaceSession
+			return s.isActivePanels(p) && !s.layoutPrefs.ToolClosed && s.c1Panel == c1PanelChanges && s.activeSurface() == wbSurfaceSession
 		}, s.workspaceChanged),
 		OnOpenFileInTab: func(path string) {
 			s.openDiffInB1Tab(locale, path)

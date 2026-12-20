@@ -107,7 +107,7 @@ func (p *c1PanelsState) overviewData(locale string) threadpanel.OverviewData {
 		},
 		Now: p.now,
 	}
-	if loc.parent.worktreeID != "" {
+	if p.worktree != nil && loc.parent.worktreeID != "" {
 		data.BaseOptions = []threadpanel.OverviewSelectOption{{ID: "main", Label: "main"}, {ID: "origin/main", Label: "origin/main"}}
 		data.BaseRevision = "a71c9e2"
 		data.Ahead, data.Behind = p.worktree.ahead, p.worktree.behind

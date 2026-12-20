@@ -33,7 +33,9 @@ func (p *c1PanelsState) setFileStaged(path string, staged bool) {
 
 func (p *c1PanelsState) replaceChanges(files []threadpanel.ChangeFile) {
 	p.changeFiles = files
-	p.worktree.dirtyFiles = len(files)
+	if p.worktree != nil {
+		p.worktree.dirtyFiles = len(files)
+	}
 	for _, file := range files {
 		if file.Path == p.changes.SelectedPath {
 			return
@@ -129,6 +131,9 @@ func commitFilePreviewText(shortSHA, filePath string) (string, string) {
 }
 
 func (p *c1PanelsState) changesData(locale string) threadpanel.ChangesData {
+	if p.worktree == nil {
+		return threadpanel.ChangesData{Scope: p.changesScope}
+	}
 	if p.changesScope == threadpanel.ChangeScopeCommit {
 		sha := p.selectedCommitSHA
 		if sha == "" {

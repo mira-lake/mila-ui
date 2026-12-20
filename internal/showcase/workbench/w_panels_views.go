@@ -59,10 +59,16 @@ func reducedReader(local bool) ui.Reader[bool] {
 // layout and data, so unrelated workspace activity leaves editors in place.
 func (s *State) renderC1Body(locale string, effectiveW float32, reduced bool) {
 	p := s.panels()
-	if p.location.parent.worktreeID == "" && (s.c1Panel == c1PanelGit || s.c1Panel == c1PanelChanges) {
+	var empty string
+	if p.location.parent.projectID == "" {
+		empty = wbText(locale, "未选择项目", "No project selected")
+	} else if p.worktree == nil && (s.c1Panel == c1PanelGit || s.c1Panel == c1PanelChanges) {
+		empty = wbText(locale, "此文件夹未关联 Git 仓库", "No Git repository for this folder")
+	}
+	if empty != "" {
 		ui.Column().Style(style.Size(style.Fill), style.Align(style.Center), style.Justify(style.Center),
 			style.Padding(theme.SpaceSection)).Children(func() {
-			ui.Text(wbText(locale, "此文件夹未关联 Git 仓库", "No Git repository for this folder")).Style(wbStyle(wbRecipeSecondaryBody))
+			ui.Text(empty).Style(wbStyle(wbRecipeSecondaryBody))
 		})
 		return
 	}

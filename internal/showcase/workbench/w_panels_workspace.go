@@ -44,6 +44,10 @@ func (s *State) selectPanels(ctx b1ViewContext) {
 	}
 }
 
+func (s *State) isActivePanels(p *c1PanelsState) bool {
+	return !s.closed && s.activePanels != nil && s.activePanels.Peek() == p
+}
+
 func (s *State) retirePanels(key navParentKey) {
 	if p := s.checkouts[key]; p != nil {
 		delete(s.checkouts, key)
@@ -61,6 +65,9 @@ func (s *State) closePanels() {
 		return
 	}
 	current := s.activePanels.Peek()
+	// The shell can still receive the release of a pressed button after
+	// Close. Retire the entire panel and its transient input trees together.
+	s.activePanels.Set(nil)
 	current.close()
 	for _, p := range s.checkouts {
 		if p != current {

@@ -14,7 +14,7 @@ func (s *State) renderC1Pane(locale string) {
 	tokens, reduced, size := theme.TokensOf(), motion.Reduced(), ui.Current().Size()
 	hasSession := ui.NewMemo(func() bool {
 		s.observeWorkspace()
-		return s.activeSurface() == wbSurfaceSession
+		return panels.Get() != nil && s.activeSurface() == wbSurfaceSession
 	})
 	selected := ui.NewMemo(func() uint8 {
 		s.observeWorkspace()
@@ -34,8 +34,10 @@ func (s *State) renderC1Pane(locale string) {
 				}
 				ui.DynamicOn(func() panelView {
 					return panelView{panels.Get(), selected.Get()}
-				}, func(panelView) {
-					s.renderC1Body(locale, s.c1EffectiveWidth(size.Peek().Width), reduced.Peek())
+				}, func(view panelView) {
+					if s.isActivePanels(view.checkout) {
+						s.renderC1Body(locale, s.c1EffectiveWidth(size.Peek().Width), reduced.Peek())
+					}
 				})
 			}, func() {
 				ui.Box().Key("wb-c1-empty").Style(style.Width(style.Fill), style.Height(style.Fill))

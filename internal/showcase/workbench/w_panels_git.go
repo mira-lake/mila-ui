@@ -37,7 +37,7 @@ func (p *c1PanelsState) commitChanges(locale, message string) {
 
 func (p *c1PanelsState) commitFiles(locale, message string, stagedOnly bool) {
 	subject := strings.TrimSpace(message)
-	if subject == "" || len(p.changeFiles) == 0 {
+	if subject == "" || p.worktree == nil || len(p.changeFiles) == 0 {
 		return
 	}
 	p.ensureCommits(locale)
@@ -174,7 +174,7 @@ func (p *c1PanelsState) ensureCommits(locale string) []threadpanel.GitCommit {
 }
 
 func (p *c1PanelsState) commits(locale string) []threadpanel.GitCommit {
-	if p.folder() {
+	if p.worktree == nil {
 		return nil
 	}
 	return p.ensureCommits(locale)
@@ -215,7 +215,7 @@ func (m *worktreeMeta) remoteActions(locale string) (threadpanel.GitPrimaryActio
 }
 
 func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
-	if p.folder() {
+	if p.worktree == nil {
 		return threadpanel.GitData{}
 	}
 	commits := p.ensureCommits(locale)
@@ -276,6 +276,9 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 }
 
 func (p *c1PanelsState) gitAction(id string) {
+	if p.worktree == nil {
+		return
+	}
 	// Fetch refreshes the panel without integrating any incoming commits.
 	switch id {
 	case "pull":

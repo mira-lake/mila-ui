@@ -295,6 +295,56 @@ func TestWorkbenchRetiresRemovedCheckout(t *testing.T) {
 	}
 }
 
+func TestInspectorEmptyWorkspace(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	tt, step := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
+	step(func() { s.openProjectsManager("en") })
+	step(func() {
+		for _, id := range []string{"wb-proj-ui", "wb-proj-code", "wb-proj-notes"} {
+			s.syncRemovedProject(id)
+		}
+		s.leaveProjectsManager()
+		s.showInspectorPanel(c1PanelFiles)
+	})
+	p := s.panels()
+	if !tt.HasText("No project selected") || tt.HasText("README.md") || len(p.filePaths()) != 0 {
+		t.Error("empty workspace exposed project files")
+	}
+	if g := p.gitData("en"); len(g.Commits)+len(g.MenuActions)+len(g.CommitFiles) != 0 || g.ShowCommitBox {
+		t.Error("empty workspace exposed repository actions or history")
+	}
+	for _, scope := range []threadpanel.ChangeScope{threadpanel.ChangeScopeUncommitted, threadpanel.ChangeScopeCommit} {
+		p.changesScope = scope
+		if len(p.changesData("en").Files) != 0 {
+			t.Errorf("empty workspace exposed %s changes", scope)
+		}
+	}
+}
+
+func TestInspectorReleaseAfterClose(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	tt, step := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
+	step(func() {
+		s.nav.selectID("wb-sess-clip")
+		s.showInspectorPanel(c1PanelGit)
+	})
+	publish, ok := tt.AccessByRole(ui.RoleButton, "Publish branch")
+	if !ok {
+		t.Fatal("missing publish button")
+	}
+	meta := s.panels().worktree
+	ahead := meta.ahead
+	tt.Press(publish.Bounds.Center(), 0)
+	s.Close()
+	tt.Release(publish.Bounds.Center())
+	tt.Frame()
+	if meta.hasUpstream || meta.ahead != ahead || s.activePanels != nil || tt.HasText("Publish branch") {
+		t.Fatal("a closed workbench retained an actionable Git panel")
+	}
+}
+
 func TestInspectorFilesFollowCheckoutAndKeepDrafts(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)

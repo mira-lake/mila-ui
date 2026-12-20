@@ -233,7 +233,7 @@ func (s *State) isActiveB1Tab(key string, tab *b1Tab) bool {
 func (s *State) renderWorkspaceDeck(d *workspaceDeck, locale string, reduced bool) {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
-	current := func() bool { return alive && s.isCurrentB1View(d.ctx.key) && d.panels == s.panels() }
+	current := func() bool { return alive && s.isActivePanels(d.panels) && s.isCurrentB1View(d.ctx.key) }
 	var reorder func(string, int)
 	if !d.ctx.isWorktree && d.ctx.sessionID != "" {
 		reorder = func(id string, toIndex int) {

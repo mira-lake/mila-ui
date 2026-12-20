@@ -10,7 +10,7 @@ import (
 func (s *State) renderB1FileTab(locale string, tab *b1Tab, reduced bool) {
 	panels := s.panels()
 	key, path := s.b1.activeViewKey, tab.filePath
-	current := func() bool { return s.isActiveB1Tab(key, tab) && s.panels() == panels }
+	current := func() bool { return s.isActivePanels(panels) && s.isActiveB1Tab(key, tab) }
 	wbWithReduced(reduced, func() {
 		tab.workspaceFile.view(func() *wbFileRecord {
 			s.observeWorkspace()

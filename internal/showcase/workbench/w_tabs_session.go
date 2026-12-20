@@ -71,18 +71,25 @@ func (s *State) renderB1SessionTab(locale string, ctx b1ViewContext, tab *b1Tab,
 		s.observeWorkspace()
 		return s.tabEnvironment(s.resolveActiveB1View(), tab)
 	}, func(env sessionTabEnvironment) {
+		alive := true
+		ui.OnCleanup(func() { alive = false })
+		current := func() bool { return alive && s.isActivePanels(panels) && s.isActiveB1Tab(ctx.key, tab) }
 		b2Data := defaultSessionB2Data(locale, env.meta, func() {
-			if s.isActiveB1Tab(ctx.key, tab) {
+			if current() {
 				s.c1Panel = c1PanelCollaboration
 				s.setToolClosed(false)
 			}
 		})
 
 		renderSessionView(&tab.sessionView, sessionViewOptions{
-			Locale:        locale,
-			Placeholder:   wbText(locale, "输入指令，或按 @ 引用文件、/ 调用命令…", "Ask anything, type @ for files or / for commands…"),
-			ReduceMotion:  reduced,
-			OnPrefsChange: s.workspaceChanged,
+			Locale:       locale,
+			Placeholder:  wbText(locale, "输入指令，或按 @ 引用文件、/ 调用命令…", "Ask anything, type @ for files or / for commands…"),
+			ReduceMotion: reduced,
+			OnPrefsChange: func() {
+				if current() {
+					s.workspaceChanged()
+				}
+			},
 			WorkspaceFilesFunc: func() []string {
 				s.observeWorkspace()
 				return panels.filePaths()
@@ -104,19 +111,19 @@ func (s *State) renderB1SessionTab(locale string, ctx b1ViewContext, tab *b1Tab,
 				IsPrimaryWorktree: env.primary,
 				HasWorktree:       env.meta.parent.worktreeID != "",
 				OnHide: func() {
-					if s.isActiveB1Tab(ctx.key, tab) {
+					if current() {
 						s.hideSessionEnvFooter = true
 						s.workspaceChanged()
 					}
 				},
 			},
 			OnOpenChanges: func(path string) {
-				if s.isActiveB1Tab(ctx.key, tab) {
+				if current() {
 					s.openChangeInC1Changes(path)
 				}
 			},
 			OnOpenFile: func(path string) {
-				if s.isActiveB1Tab(ctx.key, tab) {
+				if current() {
 					s.openFileInC1Files(path)
 				}
 			},

@@ -159,7 +159,7 @@ func (s *State) renderCollaborationPanel(locale string, reduced ui.Reader[bool])
 		}
 	})
 	current := func() bool {
-		if s.closed || s.panels() != p || data == nil {
+		if !s.isActivePanels(p) || data == nil {
 			return false
 		}
 		cur := data.Peek()
