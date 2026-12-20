@@ -1,10 +1,11 @@
 package workbench
 
 import (
+	"slices"
 	"sort"
+	"sync"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
@@ -113,7 +114,9 @@ var sampleDocuments = [...]struct {
 	}},
 }
 
-func sampleChanges() []threadpanel.ChangeFile {
+// Compute the static line counts once. Each worktree gets its own mutable
+// slice so staging, replacing or discarding a change cannot edit a template.
+var initialSampleChanges = sync.OnceValue(func() []threadpanel.ChangeFile {
 	var changes []threadpanel.ChangeFile
 	for _, doc := range sampleDocuments {
 		if doc.before != "" {
@@ -123,6 +126,10 @@ func sampleChanges() []threadpanel.ChangeFile {
 		}
 	}
 	return changes
+})
+
+func sampleChanges() []threadpanel.ChangeFile {
+	return slices.Clone(initialSampleChanges())
 }
 
 // The launcher can offer paths without opening an editor or selecting a checkout.
@@ -144,9 +151,6 @@ func (p *c1PanelsState) loadSampleWorkspace() {
 	for _, doc := range sampleDocuments {
 		rec := doc.file
 		rec.revision = 1
-		if rec.kind == threadpanel.FileKindImage {
-			rec.image, _ = ui.ParseSVG([]byte(rec.content))
-		}
 		p.files[rec.path] = &rec
 	}
 	p.openFiles = []string{"README.md"}

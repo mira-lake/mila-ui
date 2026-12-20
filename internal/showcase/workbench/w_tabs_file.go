@@ -35,17 +35,6 @@ func (f *workspaceFile) view(source func() *wbFileRecord, o threadpanel.FileView
 	ui.OnCleanup(func() { alive = false })
 	var snapshot *workspaceFileSnapshot
 	var docSig *ui.Signal[*threadpanel.FileDocument]
-	buildDoc := func(rec *wbFileRecord) *threadpanel.FileDocument {
-		if rec == nil {
-			return nil
-		}
-		return &threadpanel.FileDocument{
-			Path: rec.path, Revision: "rev-" + strconv.Itoa(f.bufferRevision),
-			Content: rec.content, Language: rec.language, SizeLabel: rec.sizeLabel,
-			Image: rec.image, ImageCaption: rec.imageCaption, ImageMetadata: rec.imageMetadata,
-			Kind: rec.kind, Binary: rec.binary, ReadOnly: rec.readOnly,
-		}
-	}
 	var cur, prev workspaceFileSnapshot
 	var hasPrev bool
 	wbWatchWhen(func() bool {
@@ -73,7 +62,7 @@ func (f *workspaceFile) view(source func() *wbFileRecord, o threadpanel.FileView
 			f.bufferRevision = next.revision
 		}
 		f.savedRevision = next.revision
-		doc := buildDoc(next.record)
+		doc := next.record.document("rev-" + strconv.Itoa(f.bufferRevision))
 		if snapshot == nil {
 			snapshot = &next
 			docSig = ui.NewSignal(doc)

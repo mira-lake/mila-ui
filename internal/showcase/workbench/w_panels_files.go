@@ -164,10 +164,14 @@ func (p *c1PanelsState) rebuildFilesTree() {
 func (rec *wbFileRecord) setContent(content string) {
 	rec.content = content
 	rec.revision++
-	if strings.HasSuffix(strings.ToLower(rec.path), ".svg") {
-		if parsed, err := ui.ParseSVG([]byte(content)); err == nil && parsed != nil {
-			rec.image = parsed
-		}
+	if rec.image != nil {
+		rec.updateImage()
+	}
+}
+
+func (rec *wbFileRecord) updateImage() {
+	if parsed, err := ui.ParseSVG([]byte(rec.content)); err == nil {
+		rec.image = parsed
 	}
 }
 
@@ -225,29 +229,33 @@ func (rec *wbFileRecord) changeFrom(before string, staged bool) threadpanel.Chan
 	})
 }
 
+// The inspector and tabs share a saved document but track different buffer
+// revisions. Decode image content only when a viewer first opens the file.
+func (rec *wbFileRecord) document(revision string) *threadpanel.FileDocument {
+	if rec == nil {
+		return nil
+	}
+	if rec.kind == threadpanel.FileKindImage && rec.image == nil {
+		rec.updateImage()
+	}
+	return &threadpanel.FileDocument{
+		Path: rec.path, Revision: revision,
+		Content: rec.content, Language: rec.language, SizeLabel: rec.sizeLabel,
+		Image: rec.image, ImageCaption: rec.imageCaption, ImageMetadata: rec.imageMetadata,
+		Kind: rec.kind, Binary: rec.binary, ReadOnly: rec.readOnly,
+	}
+}
+
 func (p *c1PanelsState) filesData(locale string) threadpanel.FilesData {
 	var doc *threadpanel.FileDocument
 	if rec := p.files[p.activeFilePath]; rec != nil {
-		d := &threadpanel.FileDocument{
-			Path:          rec.path,
-			Revision:      fmt.Sprintf("r%d", rec.revision),
-			Content:       rec.content,
-			Language:      rec.language,
-			SizeLabel:     rec.sizeLabel,
-			ImageCaption:  rec.imageCaption,
-			ImageMetadata: rec.imageMetadata,
-			Kind:          rec.kind,
-			Image:         rec.image,
-			ReadOnly:      rec.readOnly,
-			Binary:        rec.binary,
-		}
+		doc = rec.document(fmt.Sprintf("r%d", rec.revision))
 		if rec.kind == threadpanel.FileKindHTML {
 			captured := *rec
-			d.RenderPreview = func() {
+			doc.RenderPreview = func() {
 				p.renderSampleHTMLPreview(locale, &captured)
 			}
 		}
-		doc = d
 	}
 	return threadpanel.FilesData{
 		Tree:      p.filesTree,

@@ -65,6 +65,30 @@ func TestInspectorCommitAndDiscardUpdateFileTree(t *testing.T) {
 	}
 }
 
+func TestInspectorSampleCopiesAndImageLifetime(t *testing.T) {
+	first := testCheckoutPanels(t)
+	change := first.changeFiles()[0]
+	first.setFileStaged(change.Path, false)
+	first.gitAction("discard")
+	next := testCheckoutPanels(t)
+	if got := next.changeFiles(); len(got) != 4 || got[0] != change {
+		t.Fatal("a previous checkout mutated the initial changes")
+	}
+	const path = "assets/diagram.svg"
+	rec := next.files[path]
+	if rec.image != nil || !next.openFile(path) {
+		t.Fatal("expected an unopened diagram")
+	}
+	doc := next.filesData("en").Document
+	if doc.Image == nil || rec.document("tab").Image != doc.Image {
+		t.Fatal("the inspector and file tab did not reuse the first preview")
+	}
+	next.saveFile(path, `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><circle cx="4" cy="4" r="2"/></svg>`)
+	if saved := next.filesData("en").Document; saved.Image == nil || saved.Image == doc.Image || saved.Content == doc.Content {
+		t.Fatal("the saved diagram kept its old preview or modified a published document")
+	}
+}
+
 func checkWorkspaceMarkers(t *testing.T, p *c1PanelsState) {
 	t.Helper()
 	changed := make(map[string]bool)
