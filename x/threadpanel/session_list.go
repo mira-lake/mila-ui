@@ -40,23 +40,42 @@ func newSessionList[T any](lane sessionColumn, read func() []T, key func(T) int,
 			return 0
 		}))
 	}).Style(style.Gap(theme.SpaceSection))
+	// Revealing space above a prompt can put the list's anchor in the
+	// previous row. Hold the prompt while that row finishes measuring.
+	target, targetKey := -1, 0
+	if hasCompanion {
+		list.HoldRow(func() (int, float32, bool) {
+			if target >= 0 {
+				first, last := list.Visible()
+				items := ui.Untrack(read)
+				if target < first || target >= last || target >= len(items) || key(items[target]) != targetKey {
+					target = -1
+				}
+			}
+			return target, 0, target >= 0
+		})
+	}
 	return &sessionList{
 		track:    list.Element,
 		atEnd:    list.AtEnd,
 		scrollBy: list.ScrollBy,
 		follow: func(latest bool) {
+			target = -1
 			list.FollowEnd()
 			if !latest {
 				list.HoldPlace()
 			}
 		},
 		jump: func(index int) bool {
-			if index < 0 || index >= len(ui.Untrack(read)) {
+			items := ui.Untrack(read)
+			if index < 0 || index >= len(items) {
 				return false
 			}
+			target = -1
 			if height := list.Bounds().H; index > 0 && hasCompanion && height > 0 {
 				// Reveal a viewport starting just above the target. This
 				// clears the floating controls even for unmeasured rows.
+				target, targetKey = index, key(items[index])
 				list.Reveal(index, -min(lane.top, height/2), height)
 			} else {
 				list.ScrollTo(index, style.Start)

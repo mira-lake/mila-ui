@@ -295,4 +295,27 @@ func testSessionReportReading(t *testing.T, background bool) {
 	if scroll.MaxY()-scroll.Y() > 1 || !summaryVisible() || !history.anchors[last.anchorID()].Valid() || tt.HasText("Jump to latest") {
 		t.Fatal("replayed report ended out of view")
 	}
+	if background {
+		// Evict the final page. The preceding report will measure its
+		// sections again when the directory jumps to the next prompt.
+		for _, i := range []int{115, 3115, 8115, 4990} {
+			if !history.scrollToAnchor(messageAnchor(i), &v.canvas) {
+				t.Fatal("could not leave the report")
+			}
+			settle()
+		}
+		for i, q := range []string{"#10001", "#10002"} {
+			if err := tt.Click("Open turn directory"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Type(q)
+			tt.Key(0, ui.KeyEnter)
+			settle()
+			target := history.anchors[history.extraMsgs[i].anchorID()].Bounds()
+			if target.Empty() || target.Y < track.Y || target.Y+target.H > track.Y+track.H {
+				t.Fatalf("%s landed outside the viewport after reloading: row=%+v track=%+v", q, target, track)
+			}
+		}
+	}
 }
