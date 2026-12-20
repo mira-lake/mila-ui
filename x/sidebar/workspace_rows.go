@@ -350,10 +350,24 @@ func (r *workspaceRow) showTail() bool {
 	return !r.v.drag.moving.Get() && (r.hot() || r.el.FocusVisible() || r.el.FocusWithin() && !r.el.Focused())
 }
 
+// The summary can cover a hovered action, but must not remove the
+// keyboard's current stop. Both layers use the same visibility decision.
+func (r *workspaceRow) peekSummary() bool {
+	if r.id.Kind != sidebarcore.NodeWorktree {
+		return false
+	}
+	d := r.data.Get()
+	if d.mode != workspaceSpotlightWorktree || d.wt == nil || r.el.FocusWithin() && !r.el.Focused() {
+		return false
+	}
+	shell, workers, running := sidebarcore.WorktreeLabelFlags(d.wt.ActiveShells, d.stats, r.v.o.HideWorkerBadges, d.workers, d.running)
+	return shell || workers || running
+}
+
 func (r *workspaceRow) tail(build func()) {
 	overlay.ShareRowHover(r.el, r.hover)
 	hidden := func() bool {
-		return r.v.drag.moving.Get() || r.id.Kind == sidebarcore.NodeWorktree && r.v.mode.Get() == workspaceSpotlightWorktree
+		return r.v.drag.moving.Get() || r.peekSummary()
 	}
 	ui.Row().Style(s.Height(workspaceTailSlotWidth), s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline), s.Opacity(func() float32 {
 		if hidden() {
@@ -448,7 +462,7 @@ func (r *workspaceRow) worktreeSummary() {
 	}, func(raw any) {
 		b := raw.(stats)
 		renderWorkspaceRollupBadges(b.shells, b.workers, b.running, o.BadgeTint, b.jump, func() bool {
-			return o.OnWorktreeTail != nil && r.showTail() && r.data.Get().mode != workspaceSpotlightWorktree
+			return o.OnWorktreeTail != nil && r.showTail() && !r.peekSummary()
 		})
 	})
 }

@@ -662,6 +662,40 @@ func TestWorkspaceTreePeekKeepsCountsClearOfActions(t *testing.T) {
 	}
 }
 
+func TestWorktreePeekKeepsFocusedActionReachable(t *testing.T) {
+	projects := []sidebar.WorkspaceProject{{
+		ID: "p", Label: "Project", Expanded: true,
+		Worktrees: []sidebar.WorkspaceWorktree{{ID: "w", Branch: "feature", ActiveShells: 1}},
+	}}
+	var clicks int
+	tt := testkit.New(t, func() {
+		sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+			ShowWorktrees: true,
+			WorktreePeek:  sidebar.WorkspaceWorktreePeekOptions{Enabled: prop.True},
+			OnWorktreeTail: func(_ sidebar.WorkspaceProject, _ sidebar.WorkspaceWorktree, row ui.Element) {
+				sidebar.RowAction(row, "New", icons.Plus()).OnClick(func() { clicks++ })
+			},
+		}).Style(style.Width(280), style.Height(120))
+	}, testkit.WithSize(300, 140), testkit.WithReduceMotion(true))
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("New") {
+		t.Fatal("Tab did not reach the action")
+	}
+	tt.HoldModifiers(ui.Alt | ui.Shift)
+	tt.Advance(300 * time.Millisecond)
+	if !tt.Focused("New") {
+		t.Fatal("worktree summary hid the focused action")
+	}
+	tt.HoldModifiers(0)
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if clicks != 1 {
+		t.Fatal("keyboard activation failed after peeking")
+	}
+}
+
 func TestWorkspaceTreeWorktreeNodeSlotAndToggle(t *testing.T) {
 	projects := []sidebar.WorkspaceProject{
 		{
