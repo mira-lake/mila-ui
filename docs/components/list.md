@@ -85,6 +85,8 @@ collections with independent selection and scroll positions.
 
 ## Stable trailing content and independent actions
 
+Use `TrailingWidth` for an aligned metadata column. For short custom content such as a relative date, set `FitTrailing` on `list.Options` or `list.RowOptions` to let the slot follow its content. Changing the date then keeps the row mounted. Plain `Item.Time` values continue to use the reserved width.
+
 ```go
 package example
 

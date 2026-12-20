@@ -42,3 +42,33 @@ func TestEmbeddedRevealUsesRowStart(t *testing.T) {
 		})
 	}
 }
+
+func TestFitTrailingResizesWithoutReplacingRow(t *testing.T) {
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		t.Run(dir.String(), func(t *testing.T) {
+			var state list.State
+			value := ui.NewSignal("now")
+			var mounts, clicks int
+			item := list.Item{ID: "a", Title: "Alpha", Trailing: func() {
+				mounts++
+				ui.Text(value).Key("date").Style(s.SingleLine(true))
+			}}
+			h := testkit.New(t, func() {
+				list.List(&state, []list.Item{item}, list.Options{
+					FitTrailing: true, OnActivate: func(string) { clicks++ },
+				}).Direction(dir).Style(s.Width(360))
+			}, testkit.WithSize(380, 120))
+			before := h.MustFind("now")
+			button := h.MustAccessByRole(ui.RoleButton, "Alpha")
+			pt := button.Bounds.Center()
+			h.Tester.Press(pt, 0)
+			value.Set("a few minutes ago")
+			h.Tester.Frame()
+			after := h.MustFind("a few minutes ago")
+			h.Tester.Release(pt)
+			if mounts != 1 || clicks != 1 || after.W <= before.W || (dir == ui.LeftToRight && after.X >= before.X) || (dir == ui.RightToLeft && after.X != before.X) {
+				t.Fatalf("metadata %v -> %v, mounts=%d clicks=%d", before, after, mounts, clicks)
+			}
+		})
+	}
+}

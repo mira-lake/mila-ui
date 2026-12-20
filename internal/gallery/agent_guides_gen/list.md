@@ -37,6 +37,7 @@ Compact selectable information list and timeline rail built on native `ui.List` 
 
 ## Layout & Sizing
 
+- Set `Options.FitTrailing` or `RowOptions.FitTrailing` for short custom `Item.Trailing` content that should resize in place. Plain `Item.Time` keeps its reserved width.
 - Rows default to 28 DIP height with a 14 DIP icon/marker gutter; `Options.TrailingWidth` defaults to 44 DIP and `Options.ActionsWidth` to 28 DIP when their slots are populated. Set `Height` (or `Grow`) on the returned `ui.Element` for a bounded scrolling viewport.
 
 ## Related & Next Hop

@@ -4761,6 +4761,7 @@ pkg ui/list
     field Bordered bool
     field Flush bool
     field RevealActions bool
+    field FitTrailing bool
     field Limit prop.Int
     field Expanded prop.Bool
     field MoreLabel prop.Text
@@ -4777,6 +4778,7 @@ pkg ui/list
     field ReserveLeading prop.Bool
     field Flush bool
     field RevealActions bool
+    field FitTrailing bool
     field ActionsRevealed prop.Bool
     field Selected prop.Bool
     field TrailingWidth float32

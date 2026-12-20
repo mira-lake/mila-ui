@@ -73,6 +73,9 @@ type RowOptions struct {
 	Flush bool
 	// RevealActions hides action ink until row hover, keyboard focus, or ActionsRevealed is true.
 	RevealActions bool
+	// FitTrailing uses the natural width of custom Item.Trailing content.
+	// Reserve a fixed TrailingWidth instead for long or unbounded content.
+	FitTrailing bool
 	// ActionsRevealed forces action slots visible regardless of pointer hover when RevealActions is true.
 	ActionsRevealed prop.Bool
 	// Selected renders the row in its selected visual state.
@@ -805,13 +808,17 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			if kind == trailingNone {
 				return
 			}
+			width := s.Px(trailingWidth)
+			if o.FitTrailing && kind == trailingCustom {
+				width = s.Auto
+			}
 			ui.Row().
 				Style(
 					s.MinWidth(0),
 					s.Shrink(0),
 					s.Justify(s.End),
 					s.Align(s.Center),
-					s.Width(trailingWidth),
+					s.Width(width),
 				).
 				Disabled(childDisabled).
 				Children(func() {

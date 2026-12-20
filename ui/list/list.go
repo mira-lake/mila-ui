@@ -43,6 +43,9 @@ type Options struct {
 	// RevealActions reveals reserved action slots on row hover or keyboard focus.
 	// Focus inside an action keeps it visible independently of the pointer.
 	RevealActions bool
+	// FitTrailing lets short custom Item.Trailing content size its own slot.
+	// TrailingWidth still applies to plain Item.Time values.
+	FitTrailing bool
 	// Limit caps the collapsed visible window when positive; zero or nil shows all items.
 	Limit prop.Int
 	// Expanded controls whether items beyond Limit are shown.
@@ -516,6 +519,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 							return readSelectedID() == id && native != nil && native.Element.Focused()
 						},
 						TrailingWidth: o.TrailingWidth,
+						FitTrailing:   o.FitTrailing,
 						ActionsWidth:  o.ActionsWidth,
 						OnActivate:    activate,
 					}, true, shared)
