@@ -10,10 +10,15 @@ const (
 	workbenchShowcasePath   = "showcase/workbench"
 	workbenchLongLocation   = "#" + workbenchShowcasePath + "?history=long"
 	workbenchReportLocation = "#" + workbenchShowcasePath + "?history=report"
+	workbenchPagingLocation = "#" + workbenchShowcasePath + "?history=paging"
 )
 
 func isWorkbenchLocation(loc string) bool {
-	return loc == "#"+workbenchShowcasePath || loc == workbenchLongLocation || loc == workbenchReportLocation
+	switch loc {
+	case "#" + workbenchShowcasePath, workbenchLongLocation, workbenchReportLocation, workbenchPagingLocation:
+		return true
+	}
+	return false
 }
 
 // WindowControls wires optional native window actions (minimize, maximize)
@@ -43,13 +48,9 @@ func (s *State) openWorkbenchShowcase() {
 
 func (s *State) enterWorkbench(history string) {
 	s.Mode = "showcase"
-	switch history {
-	case "long":
-		s.workbenchLocation = workbenchLongLocation
-	case "report":
-		s.workbenchLocation = workbenchReportLocation
-	default:
-		s.workbenchLocation = "#" + workbenchShowcasePath
+	s.workbenchLocation = "#" + workbenchShowcasePath
+	if loc := s.workbenchLocation + "?history=" + history; isWorkbenchLocation(loc) {
+		s.workbenchLocation = loc
 	}
 	if s.workbench != nil {
 		s.selectWorkbenchExample()
@@ -70,6 +71,8 @@ func (s *State) selectWorkbenchExample() {
 		s.workbench.OpenLongSession()
 	case workbenchReportLocation:
 		s.workbench.OpenReportSession()
+	case workbenchPagingLocation:
+		s.workbench.OpenPagingSession()
 	}
 }
 

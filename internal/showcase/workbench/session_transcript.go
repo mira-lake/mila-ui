@@ -42,6 +42,7 @@ type sessionTranscriptState struct {
 	saved        savedHistory
 	extraMsgs    []sessionSubmission
 	pages        []sessionPage
+	paging       *pagingDemo
 	expanded     map[int]bool
 
 	// Keep the ordinal keys across mounts, but only bind visible anchors.
@@ -95,6 +96,7 @@ func (t *sessionTranscriptState) close() {
 	t.extraMsgs = nil
 	t.saved = savedHistory{}
 	t.pages = nil
+	t.paging = nil
 	t.expanded = nil
 	if t.messageCount != nil {
 		t.messageCount.Set(0)

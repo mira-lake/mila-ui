@@ -301,8 +301,8 @@ func TestSessionOutlineAndQuestion(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
-	if !tt.Focused("Open turn directory") || state.activeID != "turn-2-qa" || state.canvas.Scroll.Y() == 0 {
-		t.Fatalf("navigate: %q at %v", state.activeID, state.canvas.Scroll.Y())
+	if !tt.Focused("Open turn directory") || state.activeID.Peek() != "turn-2-qa" || state.canvas.Scroll.Y() == 0 {
+		t.Fatalf("navigate: %q at %v", state.activeID.Peek(), state.canvas.Scroll.Y())
 	}
 	if err := tt.Click("Keep all 4 cards with Execution plan folded"); err != nil {
 		t.Fatal(err)

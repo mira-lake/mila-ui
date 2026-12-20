@@ -114,6 +114,30 @@ func sampleEntries(locale string) []messagenav.Entry {
 	}
 }
 
+// The directory can be hidden on narrow canvases. Keep its selection in
+// the session so other navigation controls can use the same anchors.
+func (state *sessionViewState) selectAnchor(id string) {
+	if state.activeID == nil {
+		state.activeID = ui.NewSignal(id)
+	} else {
+		state.activeID.Set(id)
+	}
+}
+
+func (state *sessionViewState) navigate(id string) {
+	if state.transcript.scrollToAnchor(id, &state.canvas) {
+		state.selectAnchor(id)
+	}
+}
+
+func (state *sessionViewState) showLatest(id string) {
+	if id != "" {
+		state.selectAnchor(id)
+		state.transcript.pendingAnchor = ""
+		state.canvas.FollowLatest()
+	}
+}
+
 func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 	t := &state.transcript
 	index := ui.NewMemo(func() *sessionOutline {
@@ -121,10 +145,9 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 		return t.outlineIndex(locale)
 	})
 	turnCount := func() int { return state.working.turn.Get().round }
-	if state.activeID == "" {
-		state.activeID = index.Peek().lastID()
+	if state.activeID == nil || state.activeID.Peek() == "" {
+		state.activeID = ui.NewSignal(index.Peek().lastID())
 	}
-	active := ui.NewSignal(state.activeID)
 	ui.Watch(func() string {
 		list := index.Get()
 		scroll := state.canvas.Scroll
@@ -134,37 +157,23 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 		return list.lastID()
 	}, func(id, _ string) {
 		if id != "" {
-			state.activeID = id
-			active.Set(id)
+			state.selectAnchor(id)
 		}
 	})
-	navigate := func(id string) {
-		if t.scrollToAnchor(id, &state.canvas) {
-			state.activeID = id
-			active.Set(id)
-		}
-	}
 	wbWithReduced(reduced, func() {
 		messagenav.IndexedNavigator(&state.msgNav, func(q messagenav.IndexQuery) messagenav.EntryIndex {
 			return index.Get().project(q)
 		}, messagenav.NavigatorOptions{
 			Options: messagenav.Options{
 				Label:      wbProp(locale, "对话目录", "Conversation outline"),
-				ActiveID:   active.Get,
+				ActiveID:   state.activeID.Get,
 				Height:     260,
-				OnNavigate: navigate,
+				OnNavigate: state.navigate,
 			},
 			Prefs:      state.msgNavPrefs,
 			TotalTurns: turnCount,
 			SavedTurns: turnCount,
-			OnLatest: func() {
-				if id := index.Peek().lastID(); id != "" {
-					state.activeID = id
-					active.Set(state.activeID)
-					t.pendingAnchor = ""
-					state.canvas.FollowLatest()
-				}
-			},
+			OnLatest:   func() { state.showLatest(index.Peek().lastID()) },
 		}).Key("session-msg-nav")
 	})
 }

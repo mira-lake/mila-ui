@@ -124,9 +124,18 @@ func TestBrowserWorkbenchLongHistoryRoute(t *testing.T) {
 	if s.BrowserLocation() != workbenchReportLocation || !tt.HasText("Configuration report · 10,000 turns") {
 		t.Fatalf("report session missing at %q", s.BrowserLocation())
 	}
+	s.RestoreBrowserLocation("#showcase/workbench?history=paging")
+	tt.Frame()
+	tt.Frame()
+	if s.BrowserLocation() != workbenchPagingLocation || !tt.HasText("Lazy loading · 10,000 turns") || !tt.HasText("9953–10000") {
+		t.Fatalf("paging example missing at %q", s.BrowserLocation())
+	}
 	s.RestoreBrowserHistory(workbenchLongLocation)
 	tt.Frame()
 	check()
+	if tt.HasText("9953–10000") {
+		t.Fatal("paging controls appeared in the ordinary long conversation")
+	}
 	s.RestoreBrowserLocation("#showcase/workbench?history=other")
 	if s.BrowserLocation() != "#showcase/workbench" {
 		t.Fatal("unknown history option changed the default route")

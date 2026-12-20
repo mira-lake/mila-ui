@@ -28,7 +28,7 @@ type sessionViewState struct {
 	canvas      threadpanel.SessionCanvasState
 	msgNav      messagenav.NavigatorState
 	msgNavPrefs *ui.Signal[messagenav.NavigatorPrefs]
-	activeID    string
+	activeID    *ui.Signal[string]
 	composer    composer.State
 	files       *dropzone.State
 	context     *meter.ContextCapacityState
@@ -231,12 +231,21 @@ func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element
 			},
 		}).Key("session-view")
 	}
+	build := buildCanvas
+	if demo := state.transcript.paging; demo != nil {
+		build = func() ui.Element {
+			return ui.Column().Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+				demo.render(state, locale, owner)
+				buildCanvas().Style(style.Height(0), style.Grow(1))
+			})
+		}
+	}
 	if o.ReduceMotion {
 		return theme.WithReducedMotion(ui.NewSignal(true), func() {
-			buildCanvas()
+			build()
 		}).Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
 	}
-	return buildCanvas()
+	return build()
 }
 
 func renderSessionEnvFooter(data *sessionEnvFooterData, locale string, reduced bool) {

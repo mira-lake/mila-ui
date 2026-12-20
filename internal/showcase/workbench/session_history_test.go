@@ -84,7 +84,7 @@ func TestSessionLongHistory(t *testing.T) {
 		box := history.anchors[msg.anchorID()].Bounds()
 		track := v.canvas.ScrollBounds()
 		if box.Empty() || box.Y+box.H <= track.Y || box.Y >= track.Y+track.H {
-			t.Fatalf("turn %d not visible: box=%+v track=%+v active=%s at %v/%v", round, box, track, v.activeID, v.canvas.Scroll.Y(), v.canvas.Scroll.MaxY())
+			t.Fatalf("turn %d not visible: box=%+v track=%+v active=%s at %v/%v", round, box, track, v.activeID.Peek(), v.canvas.Scroll.Y(), v.canvas.Scroll.MaxY())
 		}
 		return box.Y - track.Y
 	}

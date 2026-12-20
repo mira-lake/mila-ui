@@ -371,6 +371,7 @@ func (d *navState) relabelBuiltins(locale string) {
 	titles := make(map[string]string)
 	titles[longSessionID] = longSessionTitle(locale)
 	titles[reportSessionID] = reportSessionTitle(locale)
+	titles[pagingSessionID] = pagingSessionTitle(locale)
 	projLabels := make(map[string]string)
 	for _, p := range fresh {
 		projLabels[p.ID] = p.Label

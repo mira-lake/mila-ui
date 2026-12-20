@@ -59,16 +59,23 @@ func (t *sessionTranscriptState) message(i int) sessionRow {
 			t.pages = append(t.pages, sessionPage{})
 		} else {
 			n--
+			if t.paging != nil {
+				t.paging.evicted(t.pages[n])
+			}
 		}
 	}
 	// Most recently used first. An eviction drops the entire backing
 	// array. Mounted rows hold their own values, never the page slice.
 	copy(t.pages[1:n+1], t.pages[:n])
-	if offset := i - start; offset >= len(p.rows) {
+	before := len(p.rows)
+	if i-start >= before {
 		end := min(start+sessionPageSize, t.count())
-		p.rows = t.readRange(p.rows, start+len(p.rows), end)
+		p.rows = t.readRange(p.rows, start+before, end)
 	}
 	t.pages[0] = p
+	if t.paging != nil && (n > 0 || before != len(p.rows)) {
+		t.paging.observe(t.pages, len(p.rows)-before)
+	}
 	return p.rows[i-start]
 }
 

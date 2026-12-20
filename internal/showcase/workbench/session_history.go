@@ -13,6 +13,7 @@ import (
 const (
 	longSessionID    = "wb-sess-history"
 	reportSessionID  = "wb-sess-report"
+	pagingSessionID  = "wb-sess-paging"
 	longSessionTurns = 10000
 )
 
@@ -29,6 +30,11 @@ func (s *State) OpenLongSession() {
 // OpenReportSession opens a long history ending in one large Markdown report.
 func (s *State) OpenReportSession() {
 	s.openExampleSession(reportSessionID)
+}
+
+// OpenPagingSession opens the long example with its page cache visible.
+func (s *State) OpenPagingSession() {
+	s.openExampleSession(pagingSessionID)
 }
 
 func (s *State) openExampleSession(id string) {
@@ -51,8 +57,11 @@ func (s *State) selectExampleSession(id string) {
 	} else {
 		locale := s.nav.locale
 		title := longSessionTitle(locale)
-		if id == reportSessionID {
+		switch id {
+		case reportSessionID:
 			title = reportSessionTitle(locale)
+		case pagingSessionID:
+			title = pagingSessionTitle(locale)
 		}
 		sess := sidebar.WorkspaceSession{
 			ID: id, Title: title,
@@ -64,8 +73,11 @@ func (s *State) selectExampleSession(id string) {
 		}
 		view := &s.ensureSessionBucket(sess).anchor.sessionView
 		view.transcript.saved = savedHistory{locale: locale, count: longSessionTurns - 2}
-		if id == reportSessionID {
+		switch id {
+		case reportSessionID:
 			view.transcript.saved.report = configurationReport(locale)
+		case pagingSessionID:
+			view.transcript.paging = newPagingDemo()
 		}
 		view.canvas.FollowLatest()
 	}
