@@ -158,7 +158,6 @@ func renderFileViewStandard(
 	}
 	showsPreview := branch.showsPreview
 	showCode := branch.showCode
-	dualToggle := branch.dualToggle
 
 	currentKey := func() filesDocSyncKey {
 		rev := doc.Revision
@@ -269,14 +268,12 @@ func renderFileViewStandard(
 						state.Code.Buffer.Redo()
 					}
 				})
-				if dualToggle || showCode {
-					divider.Divider(divider.Options{
-						Orientation: ui.Vertical,
-						Hairline:    true,
-						Length:      16,
-						Decorative:  true,
-					}).Key("code-divider").Style(style.Margin(0, theme.SpaceHairline))
-				}
+				divider.Divider(divider.Options{
+					Orientation: ui.Vertical,
+					Hairline:    true,
+					Length:      16,
+					Decorative:  true,
+				}).Key("code-divider").Style(style.Margin(0, theme.SpaceHairline))
 			})
 
 			if saveCode != nil {
@@ -291,31 +288,37 @@ func renderFileViewStandard(
 				})
 			}
 
-			if dualToggle {
-				previewMode := func() bool { state.changes(); return prefs.PreviewMode() }
-				lbl := func() string {
-					if !previewMode() {
-						return panelTextIn(c, "threadPanelFilesViewPreview", nil)
-					}
-					return panelTextIn(c, "threadPanelFilesViewSource", nil)
-				}
-				bindPanelClick(button.Button(lbl, button.Options{
-					Style: button.Style{
-						Variant:  button.Quiet,
-						Size:     button.Compact,
-						IconOnly: true,
-						Selected: func() bool { return !previewMode() },
-					},
-					Icon: func() *ui.SVG {
+			// A source edit can invalidate a preview without replacing the editor.
+			if kind == FileKindImage || kind == FileKindHTML {
+				ui.Show(func() bool {
+					cur := readPtr(docSig)
+					return cur.hasSource() && o.canPreview(cur, kind)
+				}, func() {
+					previewMode := func() bool { state.changes(); return prefs.PreviewMode() }
+					lbl := func() string {
 						if !previewMode() {
-							return icons.Eye()
+							return panelTextIn(c, "threadPanelFilesViewPreview", nil)
 						}
-						return icons.Code()
-					},
-				}).Key("toggle-preview").KeepFocus().Tooltip(lbl), func() {
-					defer state.Refresh()
-					prefs.DisablePreview = !prefs.DisablePreview
-					notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+						return panelTextIn(c, "threadPanelFilesViewSource", nil)
+					}
+					bindPanelClick(button.Button(lbl, button.Options{
+						Style: button.Style{
+							Variant:  button.Quiet,
+							Size:     button.Compact,
+							IconOnly: true,
+							Selected: func() bool { return !previewMode() },
+						},
+						Icon: func() *ui.SVG {
+							if !previewMode() {
+								return icons.Eye()
+							}
+							return icons.Code()
+						},
+					}).Key("toggle-preview").KeepFocus().Tooltip(lbl), func() {
+						defer state.Refresh()
+						prefs.DisablePreview = !prefs.DisablePreview
+						notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+					})
 				})
 			}
 
@@ -562,8 +565,7 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 		state.applyEditorPrefs(prefs)
 		return
 	}
-	preview := prefs.PreviewMode() && ((kind == FileKindHTML && o.RenderHTML != nil) || (kind == FileKindImage && doc.Image != nil))
-	showCode := doc.display(kind).ShowsCodeEditor(preview)
+	preview, showCode := o.displayMode(doc, kind, prefs)
 	if preview {
 		var htmlDoc *FileDocument
 		var content string

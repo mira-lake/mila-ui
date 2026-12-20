@@ -256,6 +256,7 @@ type filesPreviewKey struct {
 	metadata      string
 	sizeLabel     string
 	content       string
+	noticeSource  bool
 	hasRenderPrev bool
 	htmlDoc       *FileDocument
 }
@@ -551,15 +552,16 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 	switch {
 	case isImagePreview:
 		next := filesPreviewKey{
-			active:    true,
-			root:      rootPath,
-			path:      doc.Path,
-			revision:  doc.Revision,
-			kind:      FileKindImage,
-			image:     doc.Image,
-			caption:   doc.ImageCaption,
-			metadata:  doc.ImageMetadata,
-			sizeLabel: doc.SizeLabel,
+			active:       true,
+			root:         rootPath,
+			path:         doc.Path,
+			revision:     doc.Revision,
+			kind:         FileKindImage,
+			image:        doc.Image,
+			caption:      doc.ImageCaption,
+			metadata:     doc.ImageMetadata,
+			sizeLabel:    doc.SizeLabel,
+			noticeSource: doc.Image == nil && doc.hasSource(),
 		}
 		if state.previewKey != next {
 			if state.previewKey.active && state.previewKey.kind == FileKindImage {
@@ -581,6 +583,7 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 			kind:          FileKindHTML,
 			sizeLabel:     doc.SizeLabel,
 			content:       doc.Content,
+			noticeSource:  doc.RenderPreview == nil && doc.hasSource(),
 			hasRenderPrev: doc.RenderPreview != nil,
 			htmlDoc:       htmlDoc,
 		}

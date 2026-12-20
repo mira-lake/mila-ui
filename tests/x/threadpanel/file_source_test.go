@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
@@ -26,6 +27,108 @@ func TestFilesSourceAvailability(t *testing.T) {
 	if panel.Code.Buffer == nil || panel.Code.Buffer.String() != draft || !panel.Code.Buffer.Modified() {
 		t.Fatal("explicit draft did not open an editor against the empty saved source")
 	}
+}
+
+func TestFilesPreviewNoticeTracksSource(t *testing.T) {
+	for _, path := range []string{"diagram.svg", "page.html"} {
+		t.Run(path, func(t *testing.T) {
+			var panel threadpanel.FilesState
+			doc := threadpanel.FileDocument{Path: path, Revision: "1"}
+			data := threadpanel.FilesData{Document: &doc}
+			opts := threadpanel.FilesOptions{Width: 900, Prefs: &threadpanel.FilesPrefs{TreeClosed: true}}
+			tt := newFilesTester(t, &panel, &data, &opts, theme.AppearanceLight, 900, 560, "en")
+			check := func(next threadpanel.FileDocument, want bool) {
+				t.Helper()
+				data.Document = &next
+				panel.Refresh()
+				tt.Frame()
+				if _, ok := tt.AccessByRole(ui.RoleButton, "View source"); ok != want {
+					t.Fatalf("notice source button present=%v, want %v", ok, want)
+				}
+			}
+			check(doc, false)
+			next := doc
+			next.HasSource = true
+			check(next, true)
+			check(doc, false)
+			next = doc
+			next.Draft = new(string)
+			check(next, true)
+			check(doc, false)
+		})
+	}
+}
+
+func TestFileViewPreviewWithoutSourceIgnoresEditorPreference(t *testing.T) {
+	var state threadpanel.FileViewState
+	source := ui.NewSignal(&threadpanel.FileDocument{Path: "photo.png", Image: icons.Image()})
+	prefs := &threadpanel.FilesPrefs{DisablePreview: true}
+	tt := panelTester(t, func() {
+		threadpanel.FileView(&state, source, threadpanel.FileViewOptions{
+			Prefs:      prefs,
+			RenderHTML: func(threadpanel.FileDocument) { ui.Text("Rendered page") },
+		})
+	}, 760, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Inspect image: photo.png"); !ok {
+		t.Error("source preference hid an image with no source")
+	}
+	source.Set(&threadpanel.FileDocument{Path: "index.html"})
+	tt.Frame()
+	if !tt.HasText("Rendered page") || !prefs.DisablePreview {
+		t.Error("preview-only page was hidden or overwrote shared preferences")
+	}
+}
+
+func TestFileViewSourceKeepsFindWhenPreviewChanges(t *testing.T) {
+	var state threadpanel.FileViewState
+	doc := threadpanel.FileDocument{Path: "diagram.svg", HasSource: true, Image: icons.Image()}
+	source := ui.NewSignal(&doc)
+	prefs := &threadpanel.FilesPrefs{DisablePreview: true}
+	tt := panelTester(t, func() {
+		threadpanel.FileView(&state, source, threadpanel.FileViewOptions{Prefs: prefs})
+	}, 760, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	clickEditorBody(t, tt, doc.Path)
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Frame()
+	tt.Type("shape")
+	tt.Frame()
+	check := func(wantPreview bool) {
+		t.Helper()
+		if field, ok := tt.AccessByRole(ui.RoleTextField, "Find text"); !ok || !field.Focused || field.Value != "shape" {
+			t.Fatalf("find field present=%v focused=%v value=%q", ok, field.Focused, field.Value)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Preview"); ok != wantPreview {
+			t.Fatalf("preview toggle present=%v, want %v", ok, wantPreview)
+		}
+	}
+	check(true)
+	broken := doc
+	broken.Image = nil
+	source.Set(&broken)
+	tt.Frame()
+	check(false)
+	source.Set(&doc)
+	tt.Frame()
+	check(true)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	clickEditorBody(t, tt, doc.Path)
+	tt.Type("draft")
+	tt.Compose("文", 1)
+	tt.Frame()
+	if !state.Code.Composing() {
+		t.Fatal("composition did not start")
+	}
+	source.Set(&broken)
+	tt.Frame()
+	if !state.Code.Composing() {
+		t.Fatal("a change in preview availability interrupted source composition")
+	}
+	tt.Type("文")
 }
 
 func TestEmptyPreviewSourceKeepsUndo(t *testing.T) {

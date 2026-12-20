@@ -271,11 +271,21 @@ type fileViewBranchKey struct {
 	revision     string
 	showsPreview bool
 	showCode     bool
-	dualToggle   bool
 	errText      string
 	sizeLabel    string
 	imgCaption   string
 	imgMetadata  string
+}
+
+func (o *FileViewOptions) canPreview(doc *FileDocument, kind FileKind) bool {
+	return doc != nil && (kind == FileKindImage && doc.Image != nil || kind == FileKindHTML && o.RenderHTML != nil)
+}
+
+// The source preference only applies when there is a choice. Rendering,
+// buffer retention and autosave must all agree on the active mode.
+func (o *FileViewOptions) displayMode(doc *FileDocument, kind FileKind, prefs *FilesPrefs) (preview, code bool) {
+	preview = o.canPreview(doc, kind) && (prefs.PreviewMode() || !doc.hasSource())
+	return preview, doc.display(kind).ShowsCodeEditor(preview)
 }
 
 func computeFileViewBranch(state *FileViewState, prefs *FilesPrefs, rootPath string, doc *FileDocument, o FileViewOptions) fileViewBranchKey {
@@ -301,12 +311,7 @@ func computeFileViewBranch(state *FileViewState, prefs *FilesPrefs, rootPath str
 			path:   doc.Path,
 		}
 	}
-	previewMode := prefs.PreviewMode()
-	canPreviewImage := kind == FileKindImage && doc.Image != nil
-	canPreviewHTML := kind == FileKindHTML && o.RenderHTML != nil
-	showsPreview := (canPreviewImage && previewMode) || (canPreviewHTML && previewMode)
-	showCode := doc.display(kind).ShowsCodeEditor(showsPreview)
-	dualToggle := (canPreviewImage || canPreviewHTML) && doc.hasSource()
+	showsPreview, showCode := o.displayMode(doc, kind, prefs)
 	key := fileViewBranchKey{
 		stage:        fileViewStageStandard,
 		kind:         kind,
@@ -315,7 +320,6 @@ func computeFileViewBranch(state *FileViewState, prefs *FilesPrefs, rootPath str
 		path:         doc.Path,
 		showsPreview: showsPreview,
 		showCode:     showCode,
-		dualToggle:   dualToggle,
 	}
 	if showsPreview {
 		key.previewGen = state.previewGen
@@ -395,9 +399,7 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 			})
 			return
 		}
-		previewMode := prefs.PreviewMode()
-		showsPreview := (kind == FileKindImage && d.Image != nil && previewMode) || (kind == FileKindHTML && o.RenderHTML != nil && previewMode)
-		showCode := d.display(kind).ShowsCodeEditor(showsPreview)
+		_, showCode := o.displayMode(d, kind, prefs)
 		if !showCode {
 			state.cancelAutoSave()
 			return
