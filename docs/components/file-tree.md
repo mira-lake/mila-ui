@@ -232,11 +232,13 @@ and [Composer](composer.md) share these renderers.
 Name/path search paints matching runs without changing original Unicode text
 or paths.
 
-`Ignored`, `Modified`, `ContainsChanges` and `LinkTarget` are host-supplied
-facts. They show muted ignored names, an unsaved dot, a directory change dot
-and a link target respectively. `Status`/`StatusLabel`/`StatusTone` supply
-separate status letters, descriptions and colors. Accessible row labels keep
-the name first, followed by these facts. Trailing status letters use plain
+Set `Modified` for an unsaved edit. For a saved change, set `ContainsChanges`
+on the file and its ancestor directories. The file participates in the
+changed-only filter and each directory shows a change dot. Supply `Status`,
+`StatusLabel` and `StatusTone` for the file's status letter, description and
+color. `Ignored` mutes the name and `LinkTarget` supplies the link destination.
+Accessible row labels keep the name first, followed by these facts.
+Trailing status letters use plain
 12px colored text without a filled badge. Dots, locks, links, status letters and
 retry/loading glyphs share centered 24px trailing slots, aligned with the
 toolbar's last action and its 8px edge inset. No status is inferred from icon color.

@@ -256,10 +256,12 @@ Project and worktree disclosures write through `Open` when supplied or update
 `Expanded` on the retained slice element. Use `WorkspaceTreeOptions.OnProjectToggle`
 and `OnWorktreeToggle` to persist pointer and keyboard changes immediately.
 
-The tree prefixes row keys with `p:`, `w:` and `s:`. Keep raw worktree and
-session IDs unique across the tree because `SelectedID` and `WorkspaceState.Reveal`
-match them directly. Once the target row exists, call `WorkspaceState.Reveal(id)`
-to expand collapsed ancestors and scroll once.
+The tree prefixes row keys with `p:`, `w:` and `s:`. Keep project and session
+IDs unique across the tree. When projects reuse worktree IDs, pair `SelectedID`
+with `SelectedProjectID` and call `WorkspaceState.RevealInProject(projectID, id)`
+to target one project. Without a project scope, selection and
+`WorkspaceState.Reveal(id)` match raw IDs. Once the target row exists, either
+reveal method expands collapsed ancestors and scrolls once.
 `RevealHighlight` (`prop.True` or a `func() bool` getter) adds a 520 ms
 paint-only sweep to the target row. Reduced motion, disabled state, an inactive
 or hidden window, and missing or filtered targets suppress the sweep.
