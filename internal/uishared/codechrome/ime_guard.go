@@ -53,6 +53,15 @@ func (g *CompositionGuard) Active() bool {
 	return g != nil && g.marked != nil
 }
 
+// BeforeComposition returns the committed source snapshot while the live
+// buffer contains provisional input.
+func (g *CompositionGuard) BeforeComposition() (editor.Snapshot, bool) {
+	if !g.Active() {
+		return editor.Snapshot{}, false
+	}
+	return g.marked.before, true
+}
+
 // Buffer returns the last observed editor buffer tracked by g.
 func (g *CompositionGuard) Buffer() *editor.Buffer {
 	if g == nil {

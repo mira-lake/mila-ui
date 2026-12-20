@@ -17,9 +17,9 @@
 
 ## Ownership and boundaries
 
-For `FilesPanel` or `FileView`, keep the last saved text in `FileDocument.Content` and its version in `Revision`. To resume unsaved work, set `FileDocument.Draft` to a pointer to an immutable string. A pointer to `""` restores an empty draft. A nil pointer loads the saved text. The editor reads the draft once on load. Clear it when confirming a save with the new content and revision.
+For `FilesPanel` or `FileView`, keep the last saved text in `FileDocument.Content` and its version in `Revision`. To resume unsaved work, set `FileDocument.Draft` to a pointer to an immutable string. A pointer to `""` restores an empty draft. A nil pointer loads the saved text. The editor reads the draft once on load. Confirm a save with the new content and revision. Clear only the draft that was saved.
 
-For multiple open files, `FilesOptions.OnDraftChange` supplies a reader for the text at each edit. Store the latest reader by path and use it to populate `FileDocument.Draft` on reopen. A nil reader means the text matches the saved version. Release the reader when that edit is saved or the file closes. Leave `OnChange` unset to avoid copying the whole code buffer on each keystroke.
+For multiple open files, keep the latest `FilesOptions.OnDraftChange` reader by path. Use it to populate `FileDocument.Draft` on reopen. Release it on nil or close. Each edit and each acknowledged save of the active file reports the current draft. A nil reader means the text matches the saved version. If a save completes after the user undoes that edit, the earlier text becomes a draft again. Save acknowledgments never trigger `OnChange`. Leave `OnChange` unset to avoid copying the whole code buffer on each keystroke.
 
 Before replacing a file, check `FilesState.HasUnsavedChanges(path)` in the file panel and `FileViewState.HasUnsavedChanges()` in each tab for that file. Both include edits and active input method composition. A tab binding follows its source editor even when the tab opens in preview. With `RetainOnUnmount`, the tab keeps its unsaved edits while hidden. The host owns drafts for other files.
 

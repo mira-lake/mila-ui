@@ -603,6 +603,9 @@ func prepareFiles(c *ui.Context, state *FilesState, data FilesData, prefs *Files
 	}
 	state.documentRoot = data.RootPath
 	confirmed := state.acceptSave(data.Document)
+	if confirmed && o.OnDraftChange != nil {
+		o.OnDraftChange(data.Document.Path, state.draftAfterSave(data.Document.Content))
+	}
 	// Flush pending debounced auto-save before switching away from a dirty file,
 	// or cancel immediately when auto-save / writer eligibility drops.
 	if hidden || !prefs.AutoSave || o.OnSave == nil || readOnlyOpt {

@@ -3,6 +3,7 @@ package threadpanel
 import (
 	"crypto/sha256"
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
@@ -110,6 +111,35 @@ func (s *FilesState) acceptSave(doc *FileDocument) bool {
 		s.syncCodeBaseline()
 	}
 	return true
+}
+
+// A receipt moves the baseline even when the user has undone the submitted
+// edit. Report the latest committed text, excluding provisional input.
+func (s *FilesState) draftAfterSave(saved string) func() string {
+	before, marked := s.ime.BeforeComposition()
+	if s.hasMDSynced {
+		var text string
+		if marked {
+			// Source Markdown preserves the original line endings.
+			var b strings.Builder
+			b.Grow(before.Len())
+			_, _ = before.WriteTo(&b)
+			text = b.String()
+		} else {
+			text = s.Markdown.Markdown()
+		}
+		if text != saved {
+			return func() string { return text }
+		}
+	} else if marked {
+		if !codechrome.SnapshotTextEquals(before, saved) {
+			return before.String
+		}
+	} else if s.codeBaseline != nil {
+		// acceptSave already compared this buffer and cleared a matching baseline.
+		return s.Code.Buffer.Snapshot().String
+	}
+	return nil
 }
 
 // MarkSaved only accepts the live text. Until it catches up, compare the

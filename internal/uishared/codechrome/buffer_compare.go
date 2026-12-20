@@ -13,7 +13,11 @@ func BufferTextEquals(buf *editor.Buffer, want string) bool {
 	if buf == nil {
 		return want == ""
 	}
-	snap := buf.Snapshot()
+	return SnapshotTextEquals(buf.Snapshot(), want)
+}
+
+// SnapshotTextEquals compares normalized LF text without joining the chunks.
+func SnapshotTextEquals(snap editor.Snapshot, want string) bool {
 	if snap.Len() != len(want) {
 		return false
 	}

@@ -98,18 +98,18 @@ func TestFilesDraftSnapshots(t *testing.T) {
 				t.Fatal("provisional input published a draft")
 			}
 			tt.Compose("", 0)
-			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Key(ui.Cmd, ui.KeyA)
 			tt.Key(0, ui.KeyBackspace)
 			tt.Frame()
 			if len(drafts) != 1 || drafts[0] == nil || drafts[0]() != "" {
 				t.Fatal("deleting the text must produce an empty draft")
 			}
-			tt.Key(ui.Ctrl, ui.KeyZ)
+			tt.Key(ui.Cmd, ui.KeyZ)
 			tt.Frame()
 			if len(drafts) != 2 || drafts[1] != nil {
 				t.Fatal("undo to the baseline must release the draft")
 			}
-			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Key(ui.Cmd, ui.KeyA)
 			tt.Type("x")
 			tt.Frame()
 			data.Document = &threadpanel.FileDocument{Path: "other.go", Revision: "1", Content: "other"}
@@ -122,6 +122,108 @@ func TestFilesDraftSnapshots(t *testing.T) {
 				t.Fatalf("unexpected text notifications: %q", texts)
 			}
 		})
+	}
+}
+
+func TestFilesDraftAfterSave(t *testing.T) {
+	for _, mode := range []string{"code", "source", "rich"} {
+		for _, scenario := range []string{"reverted", "overlap", "composing", "replaceSelection"} {
+			t.Run(mode+"/"+scenario, func(t *testing.T) {
+				checkDraftAfterSave(t, mode, scenario)
+			})
+		}
+	}
+}
+
+func checkDraftAfterSave(t *testing.T, mode, scenario string) {
+	var state threadpanel.FilesState
+	path := "doc.go"
+	if mode != "code" {
+		path = "doc.md"
+	}
+	if mode == "source" {
+		state.Markdown.SetMode(markdowneditor.ModeSource)
+	}
+	initial := "A"
+	if mode == "source" && scenario == "composing" {
+		initial = "A\r\nsecond\n"
+	}
+	var draft func() string
+	var edits, saves int
+	data := threadpanel.FilesData{Document: &threadpanel.FileDocument{Path: path, Revision: "1", Content: initial}}
+	opts := threadpanel.FilesOptions{
+		Width: 760, Prefs: &threadpanel.FilesPrefs{TreeClosed: true},
+		OnChange: func(string, string) { edits++ },
+		OnSave:   func(string, string) { saves++ },
+		OnDraftChange: func(p string, read func() string) {
+			if p != path {
+				t.Fatalf("draft assigned to %q", p)
+			}
+			draft = read
+			state.Refresh()
+		},
+	}
+	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 600, "en")
+	publish := func(doc *threadpanel.FileDocument) {
+		data.Document = doc
+		state.Refresh()
+		tt.Frame()
+	}
+	clickEditorBody(t, tt, path)
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("B")
+	tt.Key(ui.Cmd, ui.KeyS)
+	retained, saved := initial, "B"
+	if scenario == "overlap" {
+		tt.Type("C")
+		tt.Key(ui.Cmd, ui.KeyS)
+		tt.Key(0, ui.KeyBackspace)
+		publish(&threadpanel.FileDocument{Path: path, Revision: "2", Content: "B"})
+		if saves != 2 || draft != nil || state.HasUnsavedChanges(path) {
+			t.Fatal("the first receipt should clear the matching draft")
+		}
+		retained, saved = "B", "BC"
+	} else {
+		tt.Key(ui.Cmd, ui.KeyZ)
+		if saves != 1 || draft != nil {
+			t.Fatal("returning to the initial text should clear the draft")
+		}
+	}
+	if scenario == "composing" {
+		tt.Key(0, ui.KeyRight)
+		tt.Compose("pending", 7)
+	}
+	if scenario == "replaceSelection" {
+		tt.Key(ui.Cmd, ui.KeyA)
+		tt.Compose("pending", 7)
+		// The rich editor removes the selection before presenting
+		// provisional text. Source editors commit it on input end.
+		if mode == "rich" {
+			retained = ""
+		}
+	}
+	before := edits
+	doc := &threadpanel.FileDocument{Path: path, Revision: "3", Content: saved}
+	publish(doc)
+	if draft == nil || draft() != retained || edits != before {
+		t.Fatalf("receipt must restore the draft %q without reporting a user edit", retained)
+	}
+	if scenario == "composing" || scenario == "replaceSelection" {
+		tt.Compose("", 0)
+		tt.Frame()
+	}
+	if scenario == "replaceSelection" {
+		retained = ""
+	}
+	if draft == nil || draft() != retained {
+		t.Fatalf("expected draft %q before switching files", retained)
+	}
+	publish(&threadpanel.FileDocument{Path: "other.go", Revision: "1"})
+	doc.Draft = new(draft())
+	publish(doc)
+	if !state.HasUnsavedChanges(path) || mode == "code" && state.Code.Buffer.String() != retained ||
+		mode != "code" && state.Markdown.Markdown() != retained {
+		t.Fatal("reopening the file lost the retained edit")
 	}
 }
 

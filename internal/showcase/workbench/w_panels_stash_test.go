@@ -129,7 +129,7 @@ func TestStashProtectsFilePanelDraft(t *testing.T) {
 		t.Fatal("restore replaced the unmounted file panel's draft")
 	}
 	clickWorkspaceFileEditor(t, tt, path)
-	tt.Key(ui.Ctrl, ui.KeyZ)
+	tt.Key(ui.Cmd, ui.KeyZ)
 	step(func() { s.showInspectorPanel(c1PanelGit) })
 	stashMenu(t, p, "stash-pop", true)
 }
@@ -171,7 +171,7 @@ func TestStashProtectsInactiveInspectorFile(t *testing.T) {
 				t.Fatal("switching inspector files lost a draft or restored over it")
 			}
 			clickWorkspaceFileEditor(t, tt, path)
-			tt.Key(ui.Ctrl, ui.KeyS)
+			tt.Key(ui.Cmd, ui.KeyS)
 			tt.Frame()
 			if p.files[path].content != draft || p.filesPanel.HasUnsavedChanges(path) {
 				t.Fatal("saving the restored draft did not update the working copy")
@@ -202,11 +202,11 @@ func TestStashProtectsRetainedTabDraft(t *testing.T) {
 			tt.Type("draft")
 			tt.Frame()
 			stashMenu(t, p, "stash-pop", false)
-			tt.Key(ui.Ctrl, ui.KeyZ)
+			tt.Key(ui.Cmd, ui.KeyZ)
 			tt.Frame()
 			stashMenu(t, p, "stash-pop", true)
 			tt.Type("saved")
-			tt.Key(ui.Ctrl, ui.KeyS)
+			tt.Key(ui.Cmd, ui.KeyS)
 			tt.Frame()
 			if len(p.changeFiles()) != 1 {
 				t.Fatal("save failed")
@@ -243,7 +243,7 @@ func TestInspectorDraftSavedFromTab(t *testing.T) {
 			})
 			replace := func() {
 				clickWorkspaceFileEditor(t, tt, path)
-				tt.Key(ui.Ctrl, ui.KeyA)
+				tt.Key(ui.Cmd, ui.KeyA)
 				tt.Type("draft")
 				tt.Frame()
 			}
@@ -259,7 +259,7 @@ func TestInspectorDraftSavedFromTab(t *testing.T) {
 			})
 			stashMenu(t, p, "stash", false)
 			replace()
-			tt.Key(ui.Ctrl, ui.KeyS)
+			tt.Key(ui.Cmd, ui.KeyS)
 			tt.Frame()
 			if p.files[path].content != *draft {
 				t.Fatalf("unexpected saved text: %q", p.files[path].content)
@@ -369,7 +369,7 @@ func TestWorkingActionsProtectPreviewSource(t *testing.T) {
 				if rec.revision != before {
 					t.Fatal("delayed action replaced an edited document")
 				}
-				tt.Key(ui.Ctrl, ui.KeyZ)
+				tt.Key(ui.Cmd, ui.KeyZ)
 				tt.Frame()
 				stashMenu(t, p, action, true)
 			})
