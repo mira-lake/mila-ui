@@ -73,7 +73,7 @@ func (t *sessionTranscriptState) message(i int) sessionRow {
 		p.rows = t.readRange(p.rows, start+before, end)
 	}
 	t.pages[0] = p
-	if t.paging != nil && (n > 0 || before != len(p.rows)) {
+	if t.paging != nil {
 		t.paging.observe(t.pages, len(p.rows)-before)
 	}
 	return p.rows[i-start]

@@ -58,23 +58,29 @@ func (d *pagingDemo) evicted(p sessionPage) {
 }
 
 func (d *pagingDemo) observe(pages []sessionPage, loaded int) {
-	d.current.loaded = loaded
+	// More rows of the current page cannot change a pending result or
+	// an already visible cache hit.
+	if loaded == 0 && (d.pending || d.current.loaded == 0) && d.current.spans[0] == spanOf(pages[0]) {
+		return
+	}
+	// One placement can read two pages and then reuse an earlier row.
+	// Count all new rows until publication, including on boundary jumps.
+	if !d.pending {
+		d.current.loaded = 0
+		d.pending = true
+		ui.Current().Post(func() {
+			d.pending = false
+			d.visible.Set(d.current)
+		})
+	}
 	if loaded != 0 {
+		d.current.loaded += loaded
 		d.current.reads++
 	}
 	d.current.cached, d.current.pages = 0, len(pages)
 	for i, p := range pages {
 		d.current.spans[i] = spanOf(p)
 		d.current.cached += len(p.rows)
-	}
-	// The virtual list can mount several rows during layout. Publish once
-	// after placement, without writing signals while building a row.
-	if !d.pending {
-		d.pending = true
-		ui.Current().Post(func() {
-			d.pending = false
-			d.visible.Set(d.current)
-		})
 	}
 }
 
@@ -93,15 +99,15 @@ func (d *pagingDemo) render(state *sessionViewState, locale string, owner *sessi
 	header := ui.Column().Key("session-paging").Style(s.Width(s.Fill), s.NoShrink(true), s.MinWidth(0),
 		s.Gap(theme.SpaceTight), s.Padding(theme.SpaceControl, theme.SpaceGroup))
 	size := header.Size()
+	narrow := ui.NewMemo(func() bool {
+		w := size.Get().Width
+		return w > 0 && w < 2*shellConversationMin
+	})
 	// Change arrangement only on resize. Larger numbers must never bump
 	// controls to another line and move the transcript during a jump.
 	line := func(content func()) {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(theme.SpaceTight), s.Dynamic(func() s.Attr {
-			if size.Get().Width < 600 {
-				return s.Of(s.Direction(s.Vertical), s.Align(s.Start))
-			}
-			return s.Of(s.Align(s.Center), s.Justify(s.SpaceBetween))
-		})).Children(content)
+		ui.Row().Style(s.Width(s.Fill), s.Gap(theme.SpaceTight), s.Align(s.Center), s.Justify(s.SpaceBetween),
+			s.When(narrow, s.Direction(s.Vertical), s.Align(s.Start), s.Justify(s.Start))).Children(content)
 	}
 	header.Children(func() {
 		line(func() {
@@ -153,7 +159,7 @@ func (d *pagingDemo) render(state *sessionViewState, locale string, owner *sessi
 }
 
 func renderPagingShortcuts(state *sessionViewState, locale string, owner *sessionMount) {
-	ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceTight), s.Wrap(true), s.MinWidth(0), s.MaxWidth(s.Percent(100))).Children(func() {
 		ui.Text(wbText(locale, "跳到", "Jump to")).Style(wbStyle(wbRecipeMutedCaption))
 		for _, round := range []int{42, 1024, 8888} {
 			jump := button.Button(fmt.Sprintf("#%d", round), button.Options{Style: button.Style{Size: button.Compact}})

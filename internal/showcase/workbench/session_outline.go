@@ -117,10 +117,11 @@ func sampleEntries(locale string) []messagenav.Entry {
 // The directory can be hidden on narrow canvases. Keep its selection in
 // the session so other navigation controls can use the same anchors.
 func (state *sessionViewState) selectAnchor(id string) {
-	if state.activeID == nil {
-		state.activeID = ui.NewSignal(id)
-	} else {
-		state.activeID.Set(id)
+	state.activeID.Set(id)
+	// A jump within the existing viewport may need no new row mounts.
+	t := &state.transcript
+	if t.paging != nil && t.anchors[id].Valid() && strings.HasPrefix(id, "extra-user-") {
+		t.paging.observe(t.pages, 0)
 	}
 }
 
@@ -145,9 +146,6 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 		return t.outlineIndex(locale)
 	})
 	turnCount := func() int { return state.working.turn.Get().round }
-	if state.activeID == nil || state.activeID.Peek() == "" {
-		state.activeID = ui.NewSignal(index.Peek().lastID())
-	}
 	ui.Watch(func() string {
 		list := index.Get()
 		scroll := state.canvas.Scroll
@@ -157,7 +155,7 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 		return list.lastID()
 	}, func(id, _ string) {
 		if id != "" {
-			state.selectAnchor(id)
+			state.activeID.Set(id)
 		}
 	})
 	wbWithReduced(reduced, func() {
@@ -165,8 +163,13 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 			return index.Get().project(q)
 		}, messagenav.NavigatorOptions{
 			Options: messagenav.Options{
-				Label:      wbProp(locale, "对话目录", "Conversation outline"),
-				ActiveID:   state.activeID.Get,
+				Label: wbProp(locale, "对话目录", "Conversation outline"),
+				ActiveID: func() string {
+					if id := state.activeID.Get(); id != "" {
+						return id
+					}
+					return index.Get().lastID()
+				},
 				Height:     260,
 				OnNavigate: state.navigate,
 			},

@@ -79,6 +79,7 @@ func (s *sessionViewState) ensureReady(locale string) {
 		s.compaction = ui.NewSignal(&meter.ContextCompaction{})
 		s.voice = ui.NewSignalFunc(&sessionVoice{}, func(a, b *sessionVoice) bool { return *a == *b })
 		s.msgNavPrefs = ui.NewSignal(messagenav.NavigatorPrefs{})
+		s.activeID = ui.NewSignal("")
 		s.executionRevision = ui.NewSignal(uint64(0))
 	}
 }
