@@ -449,6 +449,11 @@ func TestFilesPanelGuardrailsOpenInTabAndChangesHook(t *testing.T) {
 
 func TestFilesPanelTreeFilterNonMutating(t *testing.T) {
 	origTree := sampleFilesTree()
+	// A saved working copy and an unsaved buffer should both survive the
+	// filter. Only the buffer should announce unsaved edits.
+	guide := origTree[1].Children[0]
+	guide.Modified = false
+	guide.ContainsChanges = true
 	origRootLen := len(origTree)
 	origDocsChildren := len(origTree[1].Children)
 	origSrcExpanded := origTree[2].Expanded // false initially
@@ -480,6 +485,11 @@ func TestFilesPanelTreeFilterNonMutating(t *testing.T) {
 	}
 	if !tt.HasText("guide.md") || !tt.HasText("main.go") {
 		t.Fatalf("changed files missing after filtering: %v", tt.Texts())
+	}
+	for _, label := range []string{"guide.md · M", "main.go · M · Unsaved changes"} {
+		if _, ok := tt.AccessByRole(ui.RoleTreeItem, label); !ok {
+			t.Errorf("missing filtered row %q", label)
+		}
 	}
 	if tt.HasText("notes.md") || tt.HasText("diagram.svg") {
 		t.Fatalf("unmodified files should be hidden when FilterChangedOnly is true: %v", tt.Texts())

@@ -69,7 +69,7 @@ func (rt *treeRuntime) rowLabelFor(key string) string {
 	if n.LinkTarget != "" {
 		parts = append(parts, rt.text("Link")+": "+n.LinkTarget)
 	}
-	if n.ContainsChanges {
+	if n.Directory && n.ContainsChanges {
 		parts = append(parts, rt.text("ContainsChanges"))
 	}
 	if len(parts) == 1 {

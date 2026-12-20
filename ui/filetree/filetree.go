@@ -43,9 +43,10 @@ type FileNode struct {
 	Icon *ui.SVG
 	// Ignored marks a host-supplied ignored entry (not inferred from filesystem or Git).
 	Ignored bool
-	// Modified marks a host-supplied modified file (not inferred from filesystem or Git).
+	// Modified marks unsaved edits in a file.
 	Modified bool
-	// ContainsChanges marks a host-supplied directory containing modified descendants.
+	// ContainsChanges marks a changed file or a directory with changed descendants.
+	// For a saved file with pending changes, use Status to describe the change.
 	ContainsChanges bool
 	// LinkTarget optionally supplies the symbolic link target path for display.
 	LinkTarget string
