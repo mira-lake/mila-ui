@@ -37,6 +37,7 @@ type sessionTranscriptState struct {
 
 	// Saved and locally submitted messages share stable row positions.
 	fresh        bool
+	retired      bool
 	messageCount *ui.Signal[int]
 	saved        savedHistory
 	extraMsgs    []sessionSubmission
@@ -52,6 +53,9 @@ type sessionTranscriptState struct {
 // A message keeps its index for the lifetime of this append-only session.
 // The two optional example turns precede the live rows.
 func (t *sessionTranscriptState) rows() []uint64 {
+	if t.retired {
+		return nil
+	}
 	count := t.messageCount.Get()
 	if !t.fresh {
 		count += 2
@@ -81,6 +85,7 @@ func (t *sessionTranscriptState) ensureInitialized() {
 }
 
 func (t *sessionTranscriptState) close() {
+	t.retired = true
 	t.t1Group.Dismiss()
 	t.t1Prose.Reset()
 	t.t2Prose.Reset()
@@ -91,6 +96,9 @@ func (t *sessionTranscriptState) close() {
 	t.saved = savedHistory{}
 	t.pages = nil
 	t.expanded = nil
+	if t.messageCount != nil {
+		t.messageCount.Set(0)
+	}
 }
 
 type sessionTranscriptActions struct {
@@ -100,6 +108,10 @@ type sessionTranscriptActions struct {
 }
 
 func renderSessionRow(t *sessionTranscriptState, i int, locale string, reduced bool, act sessionTranscriptActions) {
+	// The list can finish placing a previous frame after permanent removal.
+	if t.retired {
+		return
+	}
 	switch i {
 	case -2:
 		renderSampleReview(t, locale, reduced, act)

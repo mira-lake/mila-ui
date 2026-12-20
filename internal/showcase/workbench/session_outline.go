@@ -32,6 +32,9 @@ func (t *sessionTranscriptState) bindAnchor(el ui.Element, id string) {
 }
 
 func (t *sessionTranscriptState) scrollToAnchor(id string, canvas *threadpanel.SessionCanvasState) bool {
+	if t.retired {
+		return false
+	}
 	t.pendingAnchor = ""
 	if suffix, ok := strings.CutPrefix(id, "extra-user-"); ok {
 		n, err := strconv.Atoi(suffix)

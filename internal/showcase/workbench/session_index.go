@@ -33,6 +33,9 @@ type sessionOutline struct {
 }
 
 func (t *sessionTranscriptState) outlineIndex(locale string) *sessionOutline {
+	if t.retired {
+		return &sessionOutline{}
+	}
 	o := &sessionOutline{locale: locale, saved: t.saved, posted: t.extraMsgs}
 	if !t.fresh {
 		o.samples = sampleEntries(locale)
@@ -107,13 +110,10 @@ func (o *sessionOutline) project(q messagenav.IndexQuery) messagenav.EntryIndex 
 	if n == 0 {
 		return messagenav.EntryIndex{}
 	}
-	index := messagenav.EntryIndex{
-		Keys: o.keys, Lookup: o,
-		IndexedTurns: o.saved.count + len(o.posted), MaxRound: o.round(n - 1),
-	}
-	if len(o.samples) != 0 {
-		index.IndexedTurns += 2
-	}
+	// Rounds are consecutive from one. Merged or immediate follow-ups
+	// add anchors without starting another turn.
+	rounds := o.round(n - 1)
+	index := messagenav.EntryIndex{Keys: o.keys, Lookup: o, IndexedTurns: rounds, MaxRound: rounds}
 	switch {
 	case q.Round > 0:
 		// A turn can include several prompts and chapter anchors.
@@ -166,9 +166,17 @@ func (h savedHistory) matchKeys(dst, keys []uint64, q messagenav.IndexQuery) []u
 	}
 	var labels [savedPromptCount]string
 	var prompts [savedPromptCount]bool
+	common := 0
 	for kind := range prompts {
-		labels[kind] = " · " + strings.ToLower(savedPrompt(kind).text(h.locale))
+		prompt := savedPrompt(kind)
+		if prompt == reportPrompt && h.report == "" {
+			continue
+		}
+		labels[kind] = " · " + strings.ToLower(prompt.text(h.locale))
 		prompts[kind] = strings.Contains(labels[kind], q.Text)
+		if prompts[kind] && prompt != detailedPrompt && prompt != reportPrompt {
+			common++
+		}
 	}
 	multiline := strings.Contains(q.Text, "\n")
 	var clocks [24 * 60]string
@@ -184,9 +192,14 @@ func (h savedHistory) matchKeys(dst, keys []uint64, q messagenav.IndexQuery) []u
 	// span the number, prompt or field boundaries.
 	zeros := strings.Trim(q.Text, "0") == ""
 	joined := multiline || strings.Contains(q.Text, " ·")
-	if slices.Contains(prompts[:], true) || zeros {
-		dst = slices.Grow(dst, len(keys))
-	} else if !joined && !slices.Contains(times[:], true) {
+	// The four regular prompts occur about once every four turns. Grow
+	// sparse results on demand and resolve a lone report by its position.
+	if common > 0 {
+		dst = slices.Grow(dst, common*(len(keys)/4+1))
+	} else if !prompts[detailedPrompt] && !zeros && !joined && !slices.Contains(times[:], true) {
+		if prompts[reportPrompt] {
+			dst = append(dst, keys[len(keys)-1])
+		}
 		return dst
 	}
 	var buf []byte

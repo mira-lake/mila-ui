@@ -43,8 +43,6 @@ func (s *sessionViewState) appendTurn(locale string, messages []sessionExtraMess
 		reply = s.script.reply
 		now := ui.Current().Now()
 		turn = &sessionTurn{round: turn.round + 1, execution: working.ExecutionWorking, startedAt: now, due: now.Add(replyInterval * time.Duration(len(s.script.ends)))}
-		s.working.turn.Set(turn)
-		s.publishProgress()
 	}
 	for i, m := range messages {
 		m.id = t.count() + 1
@@ -56,6 +54,10 @@ func (s *sessionViewState) appendTurn(locale string, messages []sessionExtraMess
 		t.extraMsgs = append(t.extraMsgs, entry)
 	}
 	t.messageCount.Set(t.count())
+	if reply != nil {
+		s.working.turn.Set(turn)
+		s.publishProgress()
+	}
 }
 
 func (s *sessionViewState) requestCompaction(locale string) {

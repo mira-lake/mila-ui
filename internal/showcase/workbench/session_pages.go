@@ -89,7 +89,7 @@ func (t *sessionTranscriptState) readRange(dst []sessionRow, start, end int) []s
 func (t *sessionTranscriptState) expansion(id int) *ui.Signal[bool] {
 	expanded := ui.NewSignal(t.expanded[id])
 	ui.Watch(expanded.Get, func(open, _ bool) {
-		if !open {
+		if !open || t.retired {
 			delete(t.expanded, id)
 			return
 		}

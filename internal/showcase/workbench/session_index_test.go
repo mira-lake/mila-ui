@@ -37,6 +37,9 @@ func TestSessionIndexMatchesCompleteDirectory(t *testing.T) {
 				}
 			}
 			got := index.project(q)
+			if got.IndexedTurns != 1507 || got.MaxRound != 1507 {
+				t.Fatalf("counted prompts in the same turn separately: indexed=%d last=%d", got.IndexedTurns, got.MaxRound)
+			}
 			if !slices.Equal(want, got.Keys) {
 				t.Fatalf("%s query %q: got %d anchors, want %d", locale, q.Text, len(got.Keys), len(want))
 			}
@@ -50,5 +53,27 @@ func TestSessionIndexMatchesCompleteDirectory(t *testing.T) {
 			t.Fatal("directory search materialized transcript pages")
 		}
 		h.close()
+	}
+}
+
+func TestSessionIndexSparseMatches(t *testing.T) {
+	const turns = 100000
+	h := sessionTranscriptState{saved: savedHistory{locale: "en", count: turns - 2}}
+	for _, report := range []string{"", "Configuration report"} {
+		h.saved.report = report
+		index := h.outlineIndex("en")
+		check := func(text string, want int) {
+			t.Helper()
+			match := index.project(messagenav.IndexQuery{Text: text})
+			if len(match.Keys) != want || cap(match.Keys) > 2*want+8 {
+				t.Errorf("query %q with report=%v returned %d/%d keys for %d matches", text, report != "", len(match.Keys), cap(match.Keys), want)
+			}
+		}
+		if report == "" {
+			check("boundary", 0)
+		} else {
+			check("boundary", 1)
+		}
+		check("1. empty", turns/64)
 	}
 }

@@ -54,6 +54,64 @@ func TestSessionPagesReuseAndRelease(t *testing.T) {
 	}
 }
 
+func TestSessionCloseRetiresHistoryBeforeUnmount(t *testing.T) {
+	for _, mounted := range []bool{false, true} {
+		var st sessionViewState
+		h := &st.transcript
+		h.saved = savedHistory{count: longSessionTurns - 2, locale: "en", report: "Last reply"}
+		if !mounted {
+			st.close()
+			if h.saved != (savedHistory{}) {
+				t.Error("retained a report for a view that never mounted")
+			}
+			continue
+		}
+		st.canvas.FollowLatest()
+		tt, shown := sessionTester(t, &st, nil)
+		if len(h.pages) == 0 || len(h.keys) < longSessionTurns {
+			t.Fatal("history was not mounted")
+		}
+		st.close()
+		if h.messageCount.Peek() != 0 || len(h.rows()) != 0 || h.outlineIndex("en").lastID() != "" {
+			t.Errorf("closed view still exposes %d messages", h.messageCount.Peek())
+		}
+		tt.Frame()
+		tt.Frame()
+		if len(h.pages) != 0 || len(h.keys) != 0 || h.saved != (savedHistory{}) {
+			t.Error("late layout retained history")
+		}
+		shown.Set(false)
+		tt.Frame()
+		st.close()
+	}
+}
+
+func TestSessionPublishesCompleteSubmission(t *testing.T) {
+	var st sessionViewState
+	defer st.close()
+	h := &st.transcript
+	h.saved = savedHistory{count: sessionPageSize - 1, locale: "en"}
+	tt, _ := sessionTester(t, &st, nil)
+	observed := false
+	st.progress = func() {
+		if st.script == nil {
+			return
+		}
+		observed = true
+		i := st.script.submission
+		if i != 0 || i >= len(h.extraMsgs) || h.extraMsgs[i].active != st.script.reply ||
+			h.extraMsgs[i].round != st.working.turn.Peek().round || h.messageCount.Peek() != sessionPageSize {
+			t.Errorf("incomplete submission at notification: slot=%d submitted=%d count=%d", i, len(h.extraMsgs), h.messageCount.Peek())
+		}
+	}
+	focusSessionInput(t, tt)
+	tt.Type("first reply")
+	tt.Key(0, ui.KeyEnter)
+	if !observed {
+		t.Fatal("no reply start notification")
+	}
+}
+
 func TestSessionPageBoundaryWhileReading(t *testing.T) {
 	var st sessionViewState
 	defer st.close()

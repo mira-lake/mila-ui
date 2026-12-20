@@ -96,7 +96,7 @@ func (s *sessionViewState) dismissTransient() {
 }
 
 func (s *sessionViewState) close() {
-	if s == nil || s.files == nil {
+	if s == nil || s.transcript.retired {
 		return
 	}
 	if m := s.mounted; m != nil {
@@ -110,6 +110,9 @@ func (s *sessionViewState) close() {
 	s.progress = nil
 	s.script = nil
 	s.transcript.close()
+	if s.files == nil {
+		return
+	}
 	s.composer.Close()
 	s.files.Close()
 	s.files = nil
@@ -153,7 +156,7 @@ type sessionViewOptions struct {
 }
 
 func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element {
-	if state == nil {
+	if state == nil || state.transcript.retired {
 		return ui.Box().Style(style.Size(style.Fill))
 	}
 	locale := o.Locale
