@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"math"
 	"strconv"
 	"strings"
 
@@ -17,15 +16,6 @@ func (t *sessionTranscriptState) bindAnchor(el ui.Element, id string) {
 		t.anchors = make(map[string]ui.Element)
 	}
 	t.anchors[id] = el
-	if t.pendingAnchor == id {
-		// A chapter can only reveal its exact location after its turn mounts.
-		ui.Current().Post(func() {
-			if t.pendingAnchor == id && t.anchors[id] == el && el.Valid() {
-				t.pendingAnchor = ""
-				el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
-			}
-		})
-	}
 	ui.OnCleanup(func() {
 		if t.anchors[id] == el {
 			delete(t.anchors, id)
@@ -179,13 +169,25 @@ func (l *outlineLanding) holds(t *sessionTranscriptState, track ui.Rect, atEnd b
 // has scrolled above the track. Only mounted rows contribute anchors.
 func (t *sessionTranscriptState) readingAnchor(track ui.Rect) string {
 	line := track.Y + min(track.H/2, threadpanel.CompanionDefaultStackTop+theme.SpaceSection)
-	var id string
-	top := float32(-math.MaxFloat32)
+	var id, first string
+	var top float32
+	firstY := track.Y + track.H
 	for key, anchor := range t.anchors {
 		b := anchor.Bounds()
-		if !b.Empty() && b.Y <= line && b.Y > top {
-			top, id = b.Y, key
+		if b.Empty() {
+			continue
 		}
+		if b.Y <= line {
+			if id == "" || b.Y > top {
+				top, id = b.Y, key
+			}
+		} else if b.Y < firstY {
+			firstY, first = b.Y, key
+		}
+	}
+	// On a short track the top padding can reach past the reading line.
+	if id == "" {
+		return first
 	}
 	return id
 }
@@ -197,7 +199,9 @@ func outlineHeight(height float32) float32 {
 	return max(0, min(40+height*0.4, height-64, maxOutlineHeight))
 }
 
-func (state *sessionViewState) renderOutline(locale string, reduced bool) {
+// Track navigation for the lifetime of the canvas, including when a narrow
+// window hides the rail. Only the returned slot mounts the navigator.
+func (state *sessionViewState) outlineRail(locale string, reduced bool) func() {
 	t := &state.transcript
 	index := ui.NewMemo(func() *sessionOutline {
 		t.messageCount.Get()
@@ -213,8 +217,17 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 		}
 		track := state.canvas.ScrollBounds()
 		height.Set(outlineHeight(track.H))
-		if track.Empty() || t.pendingAnchor != "" {
+		if track.Empty() {
 			return
+		}
+		// An unmounted chapter gets one layout to reveal its parent row.
+		// A newer scroll may have replaced that request before it landed.
+		if id := t.pendingAnchor; id != "" {
+			t.pendingAnchor = ""
+			if el := t.anchors[id]; el.Valid() {
+				el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
+				return
+			}
 		}
 		atEnd := state.canvas.AtEnd()
 		if state.landing.holds(t, track, atEnd) {
@@ -226,7 +239,7 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 			state.activeID.Set(id)
 		}
 	})
-	wbWithReduced(reduced, func() {
+	render := func() {
 		messagenav.IndexedNavigator(&state.msgNav, func(q messagenav.IndexQuery) messagenav.EntryIndex {
 			return index.Get().project(q)
 		}, messagenav.NavigatorOptions{
@@ -247,5 +260,6 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 			SavedTurns: turnCount,
 			OnLatest:   func() { state.showLatest(latest.Peek()) },
 		}).Key("session-msg-nav")
-	})
+	}
+	return func() { wbWithReduced(reduced, render) }
 }

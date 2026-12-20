@@ -156,3 +156,53 @@ func TestSessionOutlineChapterLanding(t *testing.T) {
 		t.Fatalf("reading the start kept %q highlighted", id)
 	}
 }
+
+func TestSessionOutlineInterruptedChapter(t *testing.T) {
+	var state sessionViewState
+	defer state.close()
+	h := &state.transcript
+	h.saved = savedHistory{count: longSessionTurns - 2, locale: "en"}
+	state.canvas.FollowLatest()
+	tt, _ := sessionTester(t, &state, nil)
+	state.navigate("turn-2-qa")
+	if h.pendingAnchor == "" {
+		t.Fatal("expected an unmounted chapter")
+	}
+	// The canvas can return to the end before the chapter row is built.
+	state.canvas.FollowLatest()
+	for range 4 {
+		tt.Frame()
+	}
+	if h.pendingAnchor != "" || !state.canvas.AtEnd() || state.activeID.Peek() != messageAnchor(h.count()) {
+		t.Fatalf("interrupted jump: pending %q, at end %v, current %q", h.pendingAnchor, state.canvas.AtEnd(), state.activeID.Peek())
+	}
+	tt.Scroll(state.canvas.ScrollBounds().Center(), 0, -600)
+	if state.activeID.Peek() == messageAnchor(h.count()) {
+		t.Fatal("interrupted chapter blocked subsequent reading")
+	}
+}
+
+func TestSessionOutlineFirstVisiblePrompt(t *testing.T) {
+	var state sessionViewState
+	defer state.close()
+	tt, _ := sessionTester(t, &state, nil)
+	tt.Resize(1280, 930+84-state.canvas.ScrollBounds().H)
+	for range 4 {
+		tt.Frame()
+	}
+	track := state.canvas.ScrollBounds()
+	if track.H != 84 {
+		t.Fatalf("expected a short reading track, got %v", track)
+	}
+	state.navigate("turn-2")
+	for range 4 {
+		tt.Frame()
+	}
+	if state.activeID.Peek() != "turn-2" {
+		t.Fatalf("second turn not current: %q", state.activeID.Peek())
+	}
+	tt.Scroll(track.Center(), 0, -4000)
+	if id := state.activeID.Peek(); id != "turn-1" {
+		t.Fatalf("first visible prompt at %v in %v left %q highlighted", state.transcript.anchors["turn-1"].Bounds(), track, id)
+	}
+}

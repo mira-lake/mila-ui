@@ -212,7 +212,7 @@ func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element
 				renderSessionComposer(state, o, locale)
 				renderSessionEnvFooter(o.EnvFooter, locale, o.ReduceMotion)
 			},
-			LeftRail: func() { state.renderOutline(locale, o.ReduceMotion) },
+			LeftRail: state.outlineRail(locale, o.ReduceMotion),
 			Companion: threadpanel.CompanionOptions{
 				Prefs:         prefs,
 				OnPrefsChange: func(threadpanel.CompanionPrefs) { notify() },

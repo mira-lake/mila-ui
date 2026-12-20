@@ -56,6 +56,37 @@ func TestRailAvailableHeight(t *testing.T) {
 	if rail.Bounds().H != 36 || jumps != 0 {
 		t.Fatalf("short rail height %v, unexpected jumps %d", rail.Bounds().H, jumps)
 	}
+	h.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, AnyPointer: ui.PointerCoarse})
+	h.SettleFrames(4)
+	if rail.Bounds().H != 88 {
+		t.Fatalf("expected two full coarse ticks, got %v", rail.Bounds())
+	}
+}
+
+func TestRailClosesClippedPreview(t *testing.T) {
+	var state messagenav.State
+	var rail ui.Element
+	space := ui.NewSignal[float32](120)
+	entries := railTurns(100)
+	h := testkit.New(t, func() {
+		rail = messagenav.Rail(&state, entries, messagenav.Options{AvailableHeight: space.Get})
+	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true))
+	if err := h.Click("Turn 1"); err != nil {
+		t.Fatal(err)
+	}
+	h.Key(0, ui.KeyUp)
+	h.SettleFrames(3)
+	h.Scroll(rail.Bounds().Center(), 0, 4)
+	h.SettleFrames(3)
+	top := h.MustAccessByRole(ui.RoleButton, "Turn 1").Bounds.Y - rail.Bounds().Y - 12
+	if top != -4 || !h.HasText("Detail 0") {
+		t.Fatalf("expected a partially clipped preview: top %v, texts %v", top, h.Texts())
+	}
+	space.Set(4)
+	h.Frame()
+	if _, open := h.AccessByRole(ui.RoleTooltip, ""); rail.Bounds().H != 0 || open {
+		t.Fatalf("collapsed rail kept its preview: %v, texts %v", rail.Bounds(), h.Texts())
+	}
 }
 
 func TestNavigatorPreviewTurnPosition(t *testing.T) {
@@ -66,9 +97,11 @@ func TestNavigatorPreviewTurnPosition(t *testing.T) {
 		{ID: "b", Label: "Chapter", Round: 1024, Kind: messagenav.Chapter},
 		{ID: "c", Label: "Next\nOriginal prompt", Detail: "Next\nOriginal prompt", Round: 1025},
 		{ID: "d", Label: "Unnumbered", Meta: "13:30"},
+		{ID: "e", Label: "Reverted", Meta: "13:40", Round: 1026, Reverted: true},
 	}
+	prefs := ui.NewSignal(messagenav.NavigatorPrefs{IncludeReverted: true})
 	h := testkit.New(t, func() {
-		messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{TotalTurns: total.Get})
+		messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{TotalTurns: total.Get, Prefs: prefs})
 	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	hover := func(name string) {
@@ -98,8 +131,17 @@ func TestNavigatorPreviewTurnPosition(t *testing.T) {
 	if h.HasText("1,025 / 10,001") || !slices.Contains(h.Texts(), "13:30") {
 		t.Fatal("unnumbered entry retained the previous position")
 	}
-	total.Set(-1)
+	hover("Reverted")
+	if h.HasText("1,026 /") || !slices.Contains(h.Texts(), "13:40") {
+		t.Fatal("reverted entry counted toward the current conversation")
+	}
+	total.Set(1000)
 	hover("Prompt")
+	if h.HasText("1,024 /") || !slices.Contains(h.Texts(), "13:20") {
+		t.Fatal("out-of-range preview showed a turn position")
+	}
+	total.Set(-1)
+	h.Frame()
 	if h.HasText("1,024 /") || !slices.Contains(h.Texts(), "13:20") {
 		t.Fatal("unknown total replaced the original metadata")
 	}

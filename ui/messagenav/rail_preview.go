@@ -31,12 +31,15 @@ func (v *railViewport) target(key entryRowKey) (railPreviewTarget, bool) {
 	if !key.valid {
 		return railPreviewTarget{}, false
 	}
+	d := v.dims.Peek()
+	if d.height <= 0 {
+		return railPreviewTarget{}, false
+	}
 	rows := v.rows.Peek()
 	idx, entry := rows.lookup(key.id)
 	if idx < 0 {
 		return railPreviewTarget{}, false
 	}
-	d := v.dims.Peek()
 	h := d.height
 	if v.measuredH > 0 {
 		h = v.measuredH

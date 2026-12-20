@@ -23,7 +23,7 @@ func (s *sessionViewState) submitMessage(locale string, ev composer.SubmitEvent)
 		return true
 	}
 	s.appendTurn(locale, []sessionExtraMessage{m})
-	s.canvas.FollowLatest()
+	s.showLatest(messageAnchor(s.transcript.count()))
 	return true
 }
 
