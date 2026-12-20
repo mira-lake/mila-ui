@@ -54,8 +54,17 @@ func TestSessionPagingDemo(t *testing.T) {
 	selection := view.activeID
 	tt.SetLocale("en")
 	check(10000, 1, 0, 48, "9953–10000")
-	if view.activeID != selection || !tt.HasText("Cache hit") {
-		t.Error("relabeling the session should reuse its selection and cached tail")
+	if view.activeID != selection || !tt.HasText("Loaded 48") {
+		t.Error("relabeling the session changed its selection or read result")
+	}
+	// A larger viewport mounts more rows of the pinned tail without
+	// asking for a different position.
+	tt.Resize(960, 1626)
+	check(10000, 1, 0, 48, "9953–10000")
+	tt.Resize(1440, 900)
+	check(10000, 1, 0, 48, "9953–10000")
+	if !tt.HasText("Loaded 48") {
+		t.Error("settling the viewport reported a navigation that never happened")
 	}
 	click("Open turn directory")
 	settle()
@@ -139,6 +148,7 @@ func TestSessionPagingDemoReads(t *testing.T) {
 			t.Errorf("jump to #%d: want %d reads, %d loaded, got %+v", round, reads, loaded, v)
 		}
 	}
+	jump(9960, 1, 0)
 	jump(42, 2, 50)
 	jump(5, 2, 0)
 	jump(1024, 3, 50)

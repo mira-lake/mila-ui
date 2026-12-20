@@ -45,6 +45,7 @@ type pagingSnapshot struct {
 type pagingDemo struct {
 	current pagingSnapshot
 	visible *ui.Signal[pagingSnapshot]
+	scroll  *ui.ScrollState
 	pending bool
 }
 
@@ -57,9 +58,15 @@ func (d *pagingDemo) evicted(p sessionPage) {
 	d.current.evictions++
 }
 
+// A direct jump can reuse an already mounted row without a layout pass.
+func (d *pagingDemo) reuse() {
+	if !d.pending && d.current.loaded != 0 {
+		d.current.loaded = 0
+		d.visible.Set(d.current)
+	}
+}
+
 func (d *pagingDemo) observe(pages []sessionPage, loaded int) {
-	// More rows of the current page cannot change a pending result or
-	// an already visible cache hit.
 	if loaded == 0 && (d.pending || d.current.loaded == 0) && d.current.spans[0] == spanOf(pages[0]) {
 		return
 	}
@@ -68,10 +75,7 @@ func (d *pagingDemo) observe(pages []sessionPage, loaded int) {
 	if !d.pending {
 		d.current.loaded = 0
 		d.pending = true
-		ui.Current().Post(func() {
-			d.pending = false
-			d.visible.Set(d.current)
-		})
+		ui.Current().Post(d.publish)
 	}
 	if loaded != 0 {
 		d.current.loaded += loaded
@@ -82,6 +86,19 @@ func (d *pagingDemo) observe(pages []sessionPage, loaded int) {
 		d.current.spans[i] = spanOf(p)
 		d.current.cached += len(p.rows)
 	}
+}
+
+func (d *pagingDemo) publish() {
+	d.pending = false
+	// While following the tail, layout can mount more rows as the window
+	// settles. Keep the read result until the reader moves or a page changes.
+	last := d.visible.Peek()
+	unchanged := d.current.reads == last.reads && d.current.spans == last.spans
+	if unchanged && d.scroll != nil && d.scroll.Y() >= d.scroll.MaxY()-0.5 {
+		d.current.loaded = last.loaded
+		return
+	}
+	d.visible.Set(d.current)
 }
 
 func (v pagingSnapshot) result(locale string) string {
@@ -96,6 +113,7 @@ func (v pagingSnapshot) result(locale string) string {
 
 func (d *pagingDemo) render(state *sessionViewState, locale string, owner *sessionMount) {
 	stats := d.visible.Get
+	d.scroll = state.canvas.Scroll
 	header := ui.Column().Key("session-paging").Style(s.Width(s.Fill), s.NoShrink(true), s.MinWidth(0),
 		s.Gap(theme.SpaceTight), s.Padding(theme.SpaceControl, theme.SpaceGroup))
 	size := header.Size()

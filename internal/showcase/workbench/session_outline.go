@@ -121,7 +121,7 @@ func (state *sessionViewState) selectAnchor(id string) {
 	// A jump within the existing viewport may need no new row mounts.
 	t := &state.transcript
 	if t.paging != nil && t.anchors[id].Valid() && strings.HasPrefix(id, "extra-user-") {
-		t.paging.observe(t.pages, 0)
+		t.paging.reuse()
 	}
 }
 
