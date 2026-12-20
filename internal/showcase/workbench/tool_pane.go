@@ -9,8 +9,7 @@ import (
 )
 
 func (s *State) renderC1Pane(locale string) {
-	s.panels()
-	panels := s.activePanels
+	panels := s.panelSelection()
 	tokens, reduced, size := theme.TokensOf(), motion.Reduced(), ui.Current().Size()
 	hasSession := ui.NewMemo(func() bool {
 		s.observeWorkspace()
@@ -54,10 +53,7 @@ func (s *State) renderPanelHeader(locale string, active bool, selected ui.Reader
 	}
 	var tabs []threadpanel.PanelTab
 	if active {
-		order := s.panels().panelOrder
-		if len(order) == 0 {
-			order = defaultC1PanelOrder()
-		}
+		order := defaultC1PanelOrder()
 		tabs = make([]threadpanel.PanelTab, 0, len(order))
 		panels := make(map[string]c1Panel, len(order))
 		for _, panel := range order {

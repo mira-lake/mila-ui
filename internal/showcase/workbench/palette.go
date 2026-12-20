@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"net/url"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -166,7 +167,7 @@ func (d *navState) buildPaletteItems(locale string) []commandpalette.Item {
 	for _, proj := range d.projects {
 		for _, wt := range proj.Worktrees {
 			items = append(items, commandpalette.Item{
-				ID:       "wt:" + wt.ID,
+				ID:       (navParentKey{proj.ID, wt.ID}).worktreeViewKey(),
 				Label:    wt.Branch,
 				Group:    grpWorktrees,
 				Scope:    wbScopeWorktrees,
@@ -226,8 +227,8 @@ func (s *State) handlePaletteChoice(locale, id string) {
 			if !s.nav.jumpToSession(sessID) {
 				return
 			}
-		} else if wtID, ok := strings.CutPrefix(id, "wt:"); ok {
-			if !s.nav.jumpToWorktree(wtID) {
+		} else if strings.HasPrefix(id, "wt:") {
+			if !s.nav.jumpToWorktree(id) {
 				return
 			}
 		} else {
@@ -295,20 +296,22 @@ func (d *navState) jumpToSession(sessionID string) bool {
 	return false
 }
 
-func (d *navState) jumpToWorktree(worktreeID string) bool {
-	for pi := range d.projects {
-		p := &d.projects[pi]
-		for wi := range p.Worktrees {
-			wt := &p.Worktrees[wi]
-			if !p.Disabled && !wt.Disabled && wt.ID == worktreeID {
-				expandNavParent(&p.Expanded, p.Open)
-				expandNavParent(&wt.Expanded, wt.Open)
-				d.selectID(worktreeID)
-				d.reveal(worktreeID)
-				d.clearCollapsedAndAttention()
-				return true
-			}
-		}
+func (d *navState) jumpToWorktree(viewKey string) bool {
+	project, id, ok := strings.Cut(strings.TrimPrefix(viewKey, "wt:"), "/")
+	pid, err := url.PathUnescape(project)
+	if !ok || err != nil {
+		return false
 	}
-	return false
+	key := navParentKey{pid, id}
+	p := d.findProjectByID(pid)
+	wt := d.findWorktree(key)
+	if p == nil || p.Disabled || wt == nil || wt.Disabled {
+		return false
+	}
+	expandNavParent(&p.Expanded, p.Open)
+	expandNavParent(&wt.Expanded, wt.Open)
+	d.selectWorktree(key)
+	d.revealInProject(pid, id)
+	d.clearCollapsedAndAttention()
+	return true
 }

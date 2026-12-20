@@ -8,13 +8,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/sidebar"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
 type worktreeMeta struct {
 	baseRef         string
 	ahead           int
 	behind          int
-	dirtyFiles      int
+	changes         []threadpanel.ChangeFile
+	gitCommits      []threadpanel.GitCommit
+	gitCommitLocale string
+	gitCommitSeq    int
 	unmergedCommits int
 	hasRemote       bool
 	hasUpstream     bool
@@ -45,12 +49,13 @@ type navState struct {
 	bots          []string
 	botsCollapsed bool
 
-	projects       []sidebar.WorkspaceProject
-	hiddenProjects map[string]bool
-	selectedID     string
-	selectGen      uint64
-	worktreeMeta   map[string]*worktreeMeta
-	sessionMeta    map[string]*sessionMeta
+	projects        []sidebar.WorkspaceProject
+	hiddenProjects  map[string]bool
+	selectedID      string
+	selectedProject string
+	selectGen       uint64
+	worktreeMeta    map[navParentKey]*worktreeMeta
+	sessionMeta     map[string]*sessionMeta
 
 	archivedRecords []archivedSessionRecord
 	archivedCache   []sidebar.ArchivedSession
@@ -72,18 +77,29 @@ type navState struct {
 	archives      map[string]*undobutton.State
 	archived      map[string]bool
 
-	scroll      *ui.ScrollState
-	revealID    string
-	revealSeq   uint64
-	revealedSeq uint64
-	nextSeq     int
-	locale      string
-	initialized bool
+	scroll        *ui.ScrollState
+	revealID      string
+	revealProject string
+	revealSeq     uint64
+	revealedSeq   uint64
+	nextSeq       int
+	locale        string
+	initialized   bool
 }
 
 func (d *navState) selectID(id string) {
 	d.selectedID = id
+	d.selectedProject = ""
 	d.selectGen++
+}
+
+func (d *navState) selectWorktree(key navParentKey) {
+	d.selectID(key.worktreeID)
+	d.selectedProject = key.projectID
+}
+
+func (d *navState) selectedWorktree(projectID, worktreeID string) bool {
+	return d.selectedID == worktreeID && d.selectedProject == projectID
 }
 
 func (d *navState) applyPrefsChange(next sidebar.WorkspacePrefs) {
@@ -159,6 +175,7 @@ func (d *navState) close() {
 	clear(d.sessionMenus)
 	clear(d.hiddenProjects)
 	d.hiddenProjects = nil
+	d.worktreeMeta = nil
 	d.archivedRecords = nil
 	d.archivedCache = nil
 }
@@ -171,6 +188,11 @@ func (d *navState) runtimeTagMode() sidebar.RuntimeTagMode {
 }
 
 func (d *navState) reveal(id string) {
+	d.revealInProject("", id)
+}
+
+func (d *navState) revealInProject(projectID, id string) {
+	d.revealProject = projectID
 	d.revealID = id
 	d.revealSeq++
 }
@@ -268,27 +290,27 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 	}
 }
 
-func initialWorktreeMeta() map[string]*worktreeMeta {
-	return map[string]*worktreeMeta{
-		"wb-wt-ui-main": {
-			baseRef: "origin/main", ahead: 1, dirtyFiles: 4, hasRemote: true, hasUpstream: true,
+func initialWorktreeMeta() map[navParentKey]*worktreeMeta {
+	return map[navParentKey]*worktreeMeta{
+		{"wb-proj-ui", "wb-wt-ui-main"}: {
+			baseRef: "origin/main", ahead: 1, changes: sampleChanges(), hasRemote: true, hasUpstream: true,
 			node: "node-west", path: "~/workspaces/studio-app",
 		},
-		"wb-wt-ui-nav": {
-			baseRef: "main", ahead: 3, behind: 1, dirtyFiles: 4, unmergedCommits: 3,
+		{"wb-proj-ui", "wb-wt-ui-nav"}: {
+			baseRef: "main", ahead: 3, behind: 1, changes: sampleChanges(), unmergedCommits: 3,
 			hasRemote: true, hasUpstream: true,
 			node: "workstation-a", path: "~/worktrees/studio-app/nav-bar",
 			activeShells: []string{"zsh"}, prURL: "PR #142",
 		},
-		"wb-wt-ui-scroll": {
+		{"wb-proj-ui", "wb-wt-ui-scroll"}: {
 			baseRef: "main", ahead: 2, unmergedCommits: 2, hasRemote: true, hasUpstream: false,
 			node: "node-east", path: "~/worktrees/studio-app/scroll-clip",
 		},
-		"wb-wt-ui-empty": {
+		{"wb-proj-ui", "wb-wt-ui-empty"}: {
 			baseRef: "main", hasRemote: true, hasUpstream: true,
 			node: "node-west", path: "~/worktrees/studio-app/sandbox",
 		},
-		"wb-wt-code-main": {
+		{"wb-proj-code", "wb-wt-code-main"}: {
 			baseRef: "origin/main", hasRemote: true, hasUpstream: true,
 			node: "node-west", path: "~/workspaces/docs-site",
 		},

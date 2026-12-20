@@ -51,14 +51,14 @@ func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid,
 			if wt == nil {
 				return
 			}
-			meta := d.ensureWorktreeMeta(*wt)
+			meta := d.ensureWorktreeMeta(pid, *wt)
 			changes := wbText(d.locale, "干净", "Clean")
-			if meta.dirtyFiles > 0 {
-				changes = fmt.Sprintf(wbText(d.locale, "%d 处未提交改动", "%d uncommitted"), meta.dirtyFiles)
+			if len(meta.changes) > 0 {
+				changes = fmt.Sprintf(wbText(d.locale, "%d 处未提交改动", "%d uncommitted"), len(meta.changes))
 			}
 			sidebar.WorktreeHoverCardContent(sidebar.WorktreeHoverCardOptions{
 				Branch: prop.Str(wt.Branch), SyncSummary: prop.Str(fmt.Sprintf("↑%d · ↓%d · %s", meta.ahead, meta.behind, meta.baseRef)),
-				ChangeSummary: prop.Str(changes), Clean: prop.Flag(meta.dirtyFiles == 0),
+				ChangeSummary: prop.Str(changes), Clean: prop.Flag(len(meta.changes) == 0),
 				SessionCount: func() int { return len(wt.Sessions) }, RunningCount: func() int { return worktreeRunningCount(*wt) },
 				ActiveShells: func() []string { return meta.activeShells }, Node: prop.Str(meta.node), Path: prop.Str(meta.path),
 			})
@@ -69,10 +69,10 @@ func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid,
 		if wt == nil {
 			return &sidebar.WorktreeMenuOptions{ObjectID: id}
 		}
-		meta := d.ensureWorktreeMeta(*wt)
+		meta := d.ensureWorktreeMeta(pid, *wt)
 		return &sidebar.WorktreeMenuOptions{
 			ObjectID: id, Branch: prop.Str(wt.Branch), BaseBranch: prop.Str(meta.baseRef), Primary: prop.Flag(wt.Primary),
-			Ahead: func() int { return meta.ahead }, Behind: func() int { return meta.behind }, DirtyFiles: func() int { return meta.dirtyFiles },
+			Ahead: func() int { return meta.ahead }, Behind: func() int { return meta.behind }, DirtyFiles: func() int { return len(meta.changes) },
 			UnmergedCommits: func() int { return meta.unmergedCommits }, RunningSessions: func() int { return worktreeRunningCount(*wt) },
 			HasRemote: prop.Flag(meta.hasRemote), HasUpstream: prop.Flag(meta.hasUpstream), PullRequestLabel: prop.Str(meta.prURL),
 			Locked: prop.Flag(meta.locked), ContextOnly: true,

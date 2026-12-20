@@ -170,7 +170,7 @@ func TestRetireB1SessionAndWorktreeLifecycle(t *testing.T) {
 	if s.b1.sessions["wb-sess-contrast"] == nil {
 		t.Fatal("archiving should stash session bucket for undo/restore, not retire it")
 	}
-	s.nav.selectID("wb-wt-ui-main")
+	s.nav.selectWorktree(navParentKey{"wb-proj-ui", "wb-wt-ui-main"})
 	unionTabs, unionCtx, _ := s.syncB1View("zh-Hans")
 	for _, tab := range unionTabs {
 		if tab.ownerSessionID == "wb-sess-contrast" {
@@ -199,7 +199,7 @@ func TestRetireB1SessionAndWorktreeLifecycle(t *testing.T) {
 	}
 
 	// Permanent deletion retires the bucket and cleans viewActiveTab & wtLastOwner.
-	s.b1.wtLastOwner["wb-wt-ui-main"] = "wb-sess-contrast"
+	s.b1.wtLastOwner[navParentKey{"wb-proj-ui", "wb-wt-ui-main"}] = "wb-sess-contrast"
 	s.nav.selectID("wb-sess-contrast")
 	s.syncB1View("zh-Hans")
 	s.retireB1Session("wb-sess-contrast")
@@ -209,7 +209,7 @@ func TestRetireB1SessionAndWorktreeLifecycle(t *testing.T) {
 	if _, ok := s.b1.viewActiveTab["session:wb-sess-contrast"]; ok {
 		t.Fatal("expected viewActiveTab entry deleted on retire")
 	}
-	if s.b1.wtLastOwner["wb-wt-ui-main"] == "wb-sess-contrast" {
+	if s.b1.wtLastOwner[navParentKey{"wb-proj-ui", "wb-wt-ui-main"}] == "wb-sess-contrast" {
 		t.Fatal("expected wtLastOwner cleared for retired session")
 	}
 	if s.b1.activeViewKey != "" {
@@ -217,27 +217,27 @@ func TestRetireB1SessionAndWorktreeLifecycle(t *testing.T) {
 	}
 
 	// Removing clean worktree returns removed=true and retires worktree view state + its live sessions.
-	s.nav.selectID("wb-wt-ui-empty")
+	s.nav.selectWorktree(navParentKey{"wb-proj-ui", "wb-wt-ui-empty"})
 	s.syncB1View("zh-Hans")
 	createdID := s.nav.createSessionInWorktree("zh-Hans", "wb-proj-ui", "wb-wt-ui-empty", false)
 	if s.nav.selectedID != "wb-wt-ui-empty" {
 		t.Fatalf("creating session with selectCreated=false changed selectedID to %q", s.nav.selectedID)
 	}
-	wt := s.nav.findWorktreeByID("wb-wt-ui-empty")
+	wt := s.nav.findWorktree(navParentKey{"wb-proj-ui", "wb-wt-ui-empty"})
 	wt.Sessions[0].Status.Tone = ""
 	s.syncB1View("zh-Hans")
 	if _, ok := s.b1.sessions[createdID]; !ok {
 		t.Fatal("expected session bucket seeded for created worktree session")
 	}
-	removed, sessIDs := s.nav.removeWorktreeByID("wb-wt-ui-empty")
+	removed, sessIDs := s.nav.removeWorktree(navParentKey{"wb-proj-ui", "wb-wt-ui-empty"})
 	if !removed || len(sessIDs) != 1 || sessIDs[0] != createdID {
 		t.Fatalf("removeWorktreeByID = (%v, %v), want (true, [%s])", removed, sessIDs, createdID)
 	}
-	s.retireB1Worktree("wb-wt-ui-empty", sessIDs)
-	if _, ok := s.b1.viewActiveTab["wt:wb-wt-ui-empty"]; ok {
-		t.Fatal("expected wt:wb-wt-ui-empty viewActiveTab deleted after removal")
+	s.retireB1Worktree(navParentKey{"wb-proj-ui", "wb-wt-ui-empty"}, sessIDs)
+	if _, ok := s.b1.viewActiveTab["wt:wb-proj-ui/wb-wt-ui-empty"]; ok {
+		t.Fatal("expected wt:wb-proj-ui/wb-wt-ui-empty viewActiveTab deleted after removal")
 	}
-	if _, ok := s.b1.wtLastOwner["wb-wt-ui-empty"]; ok {
+	if _, ok := s.b1.wtLastOwner[navParentKey{"wb-proj-ui", "wb-wt-ui-empty"}]; ok {
 		t.Fatal("expected wb-wt-ui-empty wtLastOwner deleted after removal")
 	}
 	if _, ok := s.b1.sessions[createdID]; ok {
@@ -353,7 +353,7 @@ func TestNavStateNodeCodesAreFourCharsAndExcludeLegacy(t *testing.T) {
 			if !allowed[w.Node] {
 				t.Fatalf("unexpected worktree node code %q on %s/%s", w.Node, p.ID, w.ID)
 			}
-			if meta := d.ensureWorktreeMeta(w); !allowed[meta.node] {
+			if meta := d.ensureWorktreeMeta(p.ID, w); !allowed[meta.node] {
 				t.Fatalf("unexpected worktree meta node code %q on %s", meta.node, w.ID)
 			}
 			for _, sess := range w.Sessions {
@@ -372,7 +372,7 @@ func TestNavStateNodeCodesAreFourCharsAndExcludeLegacy(t *testing.T) {
 		}
 	}
 	// Newly created fallback worktree without Node defaults to node-west.
-	if got := d.ensureWorktreeMeta(sidebar.WorkspaceWorktree{ID: "tmp-wt", Branch: "feat/x"}).node; got != "node-west" {
+	if got := d.ensureWorktreeMeta("tmp-project", sidebar.WorkspaceWorktree{ID: "tmp-wt", Branch: "feat/x"}).node; got != "node-west" {
 		t.Fatalf("default fallback worktree node = %q, want node-west", got)
 	}
 }

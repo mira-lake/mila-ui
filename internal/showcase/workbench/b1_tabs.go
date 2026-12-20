@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"fmt"
+	"net/url"
 	"runtime"
 	"sort"
 
@@ -41,43 +42,51 @@ type b1ViewContext struct {
 	sessions     []sidebar.WorkspaceSession
 }
 
+func (ctx b1ViewContext) parentKey() navParentKey {
+	return navParentKey{ctx.projectID, ctx.worktreeID}
+}
+
+func (k navParentKey) worktreeViewKey() string {
+	return "wt:" + url.PathEscape(k.projectID) + "/" + k.worktreeID
+}
+
 // b1ClosedTab stores lightweight metadata only for restoring recently closed
 // child tabs without retaining closed editor buffers or viewer state.
 type b1ClosedTab struct {
-	id              string
-	kind            b1TabKind
-	label           string
-	ownerSessionID  string
-	collabMemberID  string
-	localSeq        int
-	filePath        string
-	diffScope       threadpanel.ChangeScope
-	diffSHA         string
-	artifactID      string
-	shellWorktreeID string
-	shellNode       string
-	shellDir        string
-	shellBranch     string
-	closedSeq       uint64
+	id             string
+	kind           b1TabKind
+	label          string
+	ownerSessionID string
+	collabMemberID string
+	localSeq       int
+	filePath       string
+	diffScope      threadpanel.ChangeScope
+	diffSHA        string
+	artifactID     string
+	shellParent    navParentKey
+	shellNode      string
+	shellDir       string
+	shellBranch    string
+	closedSeq      uint64
 }
 
 type b1Tab struct {
-	id              string
-	kind            b1TabKind
-	label           string
-	closable        bool
-	sessionID       string // bound sidebar anchor session ID; empty for child/local/collab/empty tabs
-	ownerSessionID  string // owning sidebar session ID; empty only for empty-worktree placeholder
-	collabMemberID  string // collaborator member ID for collab aux tabs
-	localSeq        int
-	filePath        string
-	diffScope       threadpanel.ChangeScope
-	diffSHA         string
-	artifactID      string
-	shellWorktreeID string
-	shellNode       string
-	shellDir        string
-	shellBranch     string
+	id             string
+	kind           b1TabKind
+	label          string
+	closable       bool
+	sessionID      string // bound sidebar anchor session ID; empty for child/local/collab/empty tabs
+	ownerSessionID string // owning sidebar session ID; empty only for empty-worktree placeholder
+	collabMemberID string // collaborator member ID for collab aux tabs
+	localSeq       int
+	filePath       string
+	diffScope      threadpanel.ChangeScope
+	diffSHA        string
+	artifactID     string
+	shellParent    navParentKey
+	shellNode      string
+	shellDir       string
+	shellBranch    string
 
 	// Per-tab retained component states (cleaned up on close and workbench Close).
 	cliViewport bool
@@ -172,7 +181,7 @@ type b1TabsState struct {
 	sessions                map[string]*b1SessionBucket
 	emptyTabs               map[string]*b1Tab
 	viewActiveTab           map[string]string
-	wtLastOwner             map[string]string
+	wtLastOwner             map[navParentKey]string
 	closedSeq               uint64
 	activeViewKey           string
 	lastRenderedViewKey     string
@@ -193,7 +202,7 @@ func (b *b1TabsState) ensureInit() {
 		b.viewActiveTab = make(map[string]string)
 	}
 	if b.wtLastOwner == nil {
-		b.wtLastOwner = make(map[string]string)
+		b.wtLastOwner = make(map[navParentKey]string)
 	}
 }
 
@@ -303,8 +312,8 @@ func (s *State) retireB1Session(sessID string) {
 	}
 	if bk := s.b1.sessions[sessID]; bk != nil {
 		for _, child := range bk.children {
-			if child != nil && child.kind == b1TabShell && child.shellWorktreeID != "" {
-				s.adjustWorktreeActiveShells(child.shellWorktreeID, -1)
+			if child != nil && child.kind == b1TabShell && child.shellParent.worktreeID != "" {
+				s.adjustWorktreeActiveShells(child.shellParent, -1)
 			}
 		}
 		bk.close()
@@ -328,18 +337,18 @@ func (s *State) retireB1Session(sessID string) {
 
 // retireB1Worktree removes view state for a deleted worktree and permanently
 // retires the tab buckets of its live sessions removed along with it.
-func (s *State) retireB1Worktree(wtID string, removedSessionIDs []string) {
+func (s *State) retireB1Worktree(key navParentKey, removedSessionIDs []string) {
 	if s == nil {
 		return
 	}
-	if wtID != "" {
-		viewKey := "wt:" + wtID
+	if key.worktreeID != "" {
+		viewKey := key.worktreeViewKey()
 		if empty := s.b1.emptyTabs[viewKey]; empty != nil {
 			empty.close()
 			delete(s.b1.emptyTabs, viewKey)
 		}
 		delete(s.b1.viewActiveTab, viewKey)
-		delete(s.b1.wtLastOwner, wtID)
+		delete(s.b1.wtLastOwner, key)
 		if s.b1.activeViewKey == viewKey {
 			s.b1.activeViewKey = ""
 		}
@@ -470,7 +479,7 @@ func (s *State) activeB1Target() navEntry {
 		p := &d.projects[pi]
 		for wi := range p.Worktrees {
 			wt := &p.Worktrees[wi]
-			if wt.ID == d.selectedID {
+			if d.selectedWorktree(p.ID, wt.ID) {
 				return navEntry{project: p, wt: wt}
 			}
 			if row := find(p, wt, wt.Sessions); row != nil {
@@ -489,7 +498,7 @@ func (e navEntry) viewKey() string {
 		return "session:" + e.session.ID
 	}
 	if e.wt != nil {
-		return "wt:" + e.wt.ID
+		return (navParentKey{e.project.ID, e.wt.ID}).worktreeViewKey()
 	}
 	return "session:default"
 }
@@ -549,7 +558,7 @@ func findProjectedTab(projected []*b1Tab, id string) (*b1Tab, int) {
 // promotions, and '+' tab creation:
 //  1. Session view -> that session (when live).
 //  2. Worktree union view -> active tab's ownerSessionID (if live in wt) ->
-//     wtLastOwner[wtID] (if live in wt) -> first live session in wt -> "".
+//     wtLastOwner[checkout] (if live in wt) -> first live session in wt -> "".
 func (s *State) resolveEffectiveOwner(ctx b1ViewContext) string {
 	if len(ctx.sessions) == 0 {
 		return ""
@@ -565,7 +574,7 @@ func (s *State) resolveEffectiveOwner(ctx b1ViewContext) string {
 			return tab.ownerSessionID
 		}
 	}
-	if last := s.b1.wtLastOwner[ctx.worktreeID]; hasLiveSessionID(ctx.sessions, last) {
+	if last := s.b1.wtLastOwner[ctx.parentKey()]; hasLiveSessionID(ctx.sessions, last) {
 		return last
 	}
 	return ctx.sessions[0].ID
@@ -648,7 +657,7 @@ func (s *State) syncB1View(locale string) ([]*b1Tab, b1ViewContext, string) {
 
 	if !ctx.isWorktree {
 		if ctx.worktreeID != "" && ctx.sessionID != "" && hasLiveSessionID(ctx.sessions, ctx.sessionID) {
-			s.b1.wtLastOwner[ctx.worktreeID] = ctx.sessionID
+			s.b1.wtLastOwner[ctx.parentKey()] = ctx.sessionID
 		}
 		if navChanged && ctx.sessionID != "" {
 			wantID := "sess:" + ctx.sessionID
@@ -661,7 +670,7 @@ func (s *State) syncB1View(locale string) ([]*b1Tab, b1ViewContext, string) {
 	if _, idx := findProjectedTab(projected, activeID); idx < 0 {
 		nextID := projected[0].id
 		if ctx.isWorktree {
-			if last := s.b1.wtLastOwner[ctx.worktreeID]; last != "" {
+			if last := s.b1.wtLastOwner[ctx.parentKey()]; last != "" {
 				if _, sidx := findProjectedTab(projected, "sess:"+last); sidx >= 0 {
 					nextID = "sess:" + last
 				}
@@ -677,8 +686,8 @@ func (s *State) syncB1View(locale string) ([]*b1Tab, b1ViewContext, string) {
 	s.setViewActiveTab(ctx.key, activeID)
 	if ctx.isWorktree {
 		if activeTab, idx := findProjectedTab(projected, activeID); idx >= 0 && hasLiveSessionID(ctx.sessions, activeTab.ownerSessionID) {
-			if _, has := s.b1.wtLastOwner[ctx.worktreeID]; !has || !hasLiveSessionID(ctx.sessions, s.b1.wtLastOwner[ctx.worktreeID]) {
-				s.b1.wtLastOwner[ctx.worktreeID] = activeTab.ownerSessionID
+			if _, has := s.b1.wtLastOwner[ctx.parentKey()]; !has || !hasLiveSessionID(ctx.sessions, s.b1.wtLastOwner[ctx.parentKey()]) {
+				s.b1.wtLastOwner[ctx.parentKey()] = activeTab.ownerSessionID
 			}
 		}
 	}
@@ -728,7 +737,7 @@ func (s *State) resolveOwnerBucket(locale string) (*b1SessionBucket, b1ViewConte
 		if sess.ID == ownerID {
 			bk := s.ensureSessionBucket(sess)
 			if ctx.isWorktree && ctx.worktreeID != "" {
-				s.b1.wtLastOwner[ctx.worktreeID] = ownerID
+				s.b1.wtLastOwner[ctx.parentKey()] = ownerID
 			}
 			return bk, ctx, projected
 		}
@@ -788,7 +797,7 @@ func (s *State) onB1TabSelected(ctx b1ViewContext, projected []*b1Tab, nextID st
 	if ctx.isWorktree {
 		// Never overwrite s.nav.selectedID inside a Worktree union view.
 		if tab.ownerSessionID != "" && hasLiveSessionID(ctx.sessions, tab.ownerSessionID) {
-			s.b1.wtLastOwner[ctx.worktreeID] = tab.ownerSessionID
+			s.b1.wtLastOwner[ctx.parentKey()] = tab.ownerSessionID
 			if tab.kind == b1TabSession && tab.sessionID != "" {
 				s.nav.markSessionRead(tab.sessionID)
 			}

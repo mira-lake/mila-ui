@@ -113,7 +113,7 @@ func (p *c1PanelsState) overviewData(locale string) threadpanel.OverviewData {
 		}
 		data.BaseRevision = "a71c9e2"
 		data.Ahead, data.Behind = p.worktree.ahead, p.worktree.behind
-		data.Commits = p.commits(locale)
+		data.Commits = p.worktree.commits(locale)
 		data.CommittedFiles = []threadpanel.GitCommitFile{
 			{Path: "internal/review/view.go", Added: 88, Deleted: 20},
 			{Path: "internal/review/state/store.go", Added: 46, Deleted: 8},

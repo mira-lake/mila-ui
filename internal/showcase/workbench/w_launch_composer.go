@@ -12,9 +12,13 @@ func (s *State) renderLaunchComposer(f *launchForm, locale string, reduced bool)
 	execution := ui.NewSignal(uint64(0))
 	isChat := func() bool { return f.mode.selected.Get() == launchModeChat }
 	hasExecution := func() bool { return isChat() || f.mode.kind.Get() != launchCLIKindShell }
+	paths := sampleFilePaths()
 	shared := newWBComposerBindings(locale, func() []string {
-		s.observeWorkspace()
-		return s.panels().filePaths()
+		f.observe(s)
+		if _, ok := findProjectRecord(s.projectRecords, ns.projectID); !ok {
+			return nil
+		}
+		return paths
 	}, func() wbUsageSnap {
 		s.observeWorkspace()
 		execution.Get()

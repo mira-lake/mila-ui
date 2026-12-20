@@ -29,7 +29,7 @@ func (s *State) openCollabMemberInB1Tab(locale, memberID string) {
 	if ctx.isWorktree {
 		if _, idx := findProjectedTab(projected, sessTabID); idx >= 0 {
 			s.setViewActiveTab(ctx.key, sessTabID)
-			s.b1.wtLastOwner[ctx.worktreeID] = memberID
+			s.b1.wtLastOwner[ctx.parentKey()] = memberID
 			s.nav.markSessionRead(memberID)
 			s.nav.reveal(memberID)
 			return
@@ -153,7 +153,7 @@ func (s *State) addB1Tab(locale string, ctx b1ViewContext) {
 		if ctx.isWorktree && ctx.worktreeID != "" {
 			if newSessID := s.nav.createSessionInWorktree(locale, ctx.projectID, ctx.worktreeID, false); newSessID != "" {
 				s.b1.ensureInit()
-				s.b1.wtLastOwner[ctx.worktreeID] = newSessID
+				s.b1.wtLastOwner[ctx.parentKey()] = newSessID
 				s.setViewActiveTab(ctx.key, "sess:"+newSessID)
 			}
 		}
@@ -175,7 +175,7 @@ func (s *State) addB1Tab(locale string, ctx b1ViewContext) {
 	}
 	bk.children = append(bk.children, tab)
 	if ctx.isWorktree && ctx.worktreeID != "" {
-		s.b1.wtLastOwner[ctx.worktreeID] = ownerID
+		s.b1.wtLastOwner[ctx.parentKey()] = ownerID
 	}
 	s.setViewActiveTab(ctx.key, id)
 }
@@ -199,27 +199,27 @@ func (s *State) closeB1Tab(ctx b1ViewContext, projected []*b1Tab, id string) {
 	if childIdx < 0 {
 		return
 	}
-	if tab.kind == b1TabShell && tab.shellWorktreeID != "" {
-		s.adjustWorktreeActiveShells(tab.shellWorktreeID, -1)
+	if tab.kind == b1TabShell && tab.shellParent.worktreeID != "" {
+		s.adjustWorktreeActiveShells(tab.shellParent, -1)
 	}
 	if tab.kind != b1TabNew {
 		s.b1.closedSeq++
 		bk.recordClosed(b1ClosedTab{
-			id:              tab.id,
-			kind:            tab.kind,
-			label:           tab.label,
-			ownerSessionID:  tab.ownerSessionID,
-			collabMemberID:  tab.collabMemberID,
-			localSeq:        tab.localSeq,
-			filePath:        tab.filePath,
-			diffScope:       tab.diffScope,
-			diffSHA:         tab.diffSHA,
-			artifactID:      tab.artifactID,
-			shellWorktreeID: tab.shellWorktreeID,
-			shellNode:       tab.shellNode,
-			shellDir:        tab.shellDir,
-			shellBranch:     tab.shellBranch,
-			closedSeq:       s.b1.closedSeq,
+			id:             tab.id,
+			kind:           tab.kind,
+			label:          tab.label,
+			ownerSessionID: tab.ownerSessionID,
+			collabMemberID: tab.collabMemberID,
+			localSeq:       tab.localSeq,
+			filePath:       tab.filePath,
+			diffScope:      tab.diffScope,
+			diffSHA:        tab.diffSHA,
+			artifactID:     tab.artifactID,
+			shellParent:    tab.shellParent,
+			shellNode:      tab.shellNode,
+			shellDir:       tab.shellDir,
+			shellBranch:    tab.shellBranch,
+			closedSeq:      s.b1.closedSeq,
 		})
 	}
 	tab.close()
@@ -238,7 +238,7 @@ func (s *State) closeB1Tab(ctx b1ViewContext, projected []*b1Tab, id string) {
 		s.b1.viewActiveTab[ctx.key] = nextID
 		if ctx.isWorktree && ctx.worktreeID != "" {
 			if nt, nidx := findProjectedTab(projected, nextID); nidx >= 0 && hasLiveSessionID(ctx.sessions, nt.ownerSessionID) {
-				s.b1.wtLastOwner[ctx.worktreeID] = nt.ownerSessionID
+				s.b1.wtLastOwner[ctx.parentKey()] = nt.ownerSessionID
 			}
 		}
 	}
@@ -305,7 +305,7 @@ func (s *State) restoreClosedB1Tab(locale string, ctx b1ViewContext, closedID st
 	if existing, idx := targetBucket.findTab(rec.id); idx >= 0 {
 		s.setViewActiveTab(ctx.key, existing.id)
 		if ctx.isWorktree && ctx.worktreeID != "" {
-			s.b1.wtLastOwner[ctx.worktreeID] = rec.ownerSessionID
+			s.b1.wtLastOwner[ctx.parentKey()] = rec.ownerSessionID
 			s.nav.reveal(rec.ownerSessionID)
 		}
 		if existing.kind == b1TabFile {
@@ -315,30 +315,30 @@ func (s *State) restoreClosedB1Tab(locale string, ctx b1ViewContext, closedID st
 	}
 	label := s.relabelTab(locale, ctx, rec.ownerSessionID, rec.kind, rec.localSeq, rec.shellBranch, rec.artifactID, rec.collabMemberID, rec.label)
 	restored := &b1Tab{
-		id:              rec.id,
-		kind:            rec.kind,
-		label:           label,
-		closable:        true,
-		ownerSessionID:  rec.ownerSessionID,
-		collabMemberID:  rec.collabMemberID,
-		localSeq:        rec.localSeq,
-		filePath:        rec.filePath,
-		diffScope:       rec.diffScope,
-		diffSHA:         rec.diffSHA,
-		artifactID:      rec.artifactID,
-		shellWorktreeID: rec.shellWorktreeID,
-		shellNode:       rec.shellNode,
-		shellDir:        rec.shellDir,
-		shellBranch:     rec.shellBranch,
+		id:             rec.id,
+		kind:           rec.kind,
+		label:          label,
+		closable:       true,
+		ownerSessionID: rec.ownerSessionID,
+		collabMemberID: rec.collabMemberID,
+		localSeq:       rec.localSeq,
+		filePath:       rec.filePath,
+		diffScope:      rec.diffScope,
+		diffSHA:        rec.diffSHA,
+		artifactID:     rec.artifactID,
+		shellParent:    rec.shellParent,
+		shellNode:      rec.shellNode,
+		shellDir:       rec.shellDir,
+		shellBranch:    rec.shellBranch,
 	}
 	if restored.kind == b1TabShell {
 		restored.cli = newCLISessionState(locale, "shell", "Shell", "zsh", icons.Terminal(), "", rec.shellNode, rec.shellDir, rec.shellBranch, "")
-		s.adjustWorktreeActiveShells(rec.shellWorktreeID, +1)
+		s.adjustWorktreeActiveShells(rec.shellParent, +1)
 	}
 	targetBucket.children = append(targetBucket.children, restored)
 	s.setViewActiveTab(ctx.key, restored.id)
 	if ctx.isWorktree && ctx.worktreeID != "" {
-		s.b1.wtLastOwner[ctx.worktreeID] = rec.ownerSessionID
+		s.b1.wtLastOwner[ctx.parentKey()] = rec.ownerSessionID
 		s.nav.reveal(rec.ownerSessionID)
 	}
 	if restored.kind == b1TabFile {

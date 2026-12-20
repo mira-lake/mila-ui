@@ -52,18 +52,12 @@ type panelPreferences struct {
 
 type c1PanelsState struct {
 	*panelPreferences
-	initialized       bool
 	location          workspaceLocation
-	panelOrder        []c1Panel
 	now               time.Time
 	bases             comparisonBases
 	selectedCommitSHA string
-	gitCommits        []threadpanel.GitCommit
-	gitCommitLocale   string
-	gitCommitSeq      int
 	worktree          *worktreeMeta
 	changesScope      threadpanel.ChangeScope
-	changeFiles       []threadpanel.ChangeFile
 	changeNotes       []threadpanel.ChangeReviewNote
 	changeNoteSeq     int
 	changesFeedback   *ui.Signal[string]
@@ -98,87 +92,20 @@ func (p *c1PanelsState) close() {
 	p.filesPanel.Reset()
 }
 
-func (p *c1PanelsState) init() {
-	if p.initialized {
-		return
+func newPanelState(prefs *panelPreferences) *c1PanelsState {
+	return &c1PanelsState{
+		panelPreferences: prefs,
+		filesFeedback:    ui.NewSignal(""),
+		changesFeedback:  ui.NewSignal(""),
+		filesRev:         ui.NewSignal(uint64(0)),
+		filesRevealSig:   ui.NewSignal(uint64(0)),
+		changesRev:       ui.NewSignal(uint64(0)),
+		gitRev:           ui.NewSignal(uint64(0)),
+		collabRev:        ui.NewSignal(uint64(0)),
+		changesScope:     threadpanel.ChangeScopeUncommitted,
+		collabStopped:    make(map[string]bool),
+		collabSubs:       make(map[string]threadpanel.CollabSubscription),
 	}
-	p.initialized = true
-	if p.panelPreferences == nil {
-		p.panelPreferences = new(panelPreferences)
-	}
-	p.panelOrder = defaultC1PanelOrder()
-	p.now = time.Date(2026, 11, 14, 18, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
-	p.bases.local = "main"
-	p.overview.Base = p.bases.local
-	p.filesFeedback = ui.NewSignal("")
-	p.changesFeedback = ui.NewSignal("")
-	p.filesRev = ui.NewSignal(uint64(0))
-	p.filesRevealSig = ui.NewSignal(uint64(0))
-	p.changesRev = ui.NewSignal(uint64(0))
-	p.gitRev = ui.NewSignal(uint64(0))
-	p.collabRev = ui.NewSignal(uint64(0))
-	p.worktree = new(worktreeMeta)
-	p.changesScope = threadpanel.ChangeScopeUncommitted
-	p.changeFiles = []threadpanel.ChangeFile{
-		{
-			Path: "internal/review/view.go", Revision: "rev-1", Staged: true, Added: 14, Deleted: 4, Language: "go",
-			OldText: "package review\n\nfunc MarkViewed(path string) bool {\n\tif path == \"\" {\n\t\treturn false\n\t}\n\treturn store.Set(path, true)\n}\n",
-			NewText: "package review\n\n// MarkViewed binds viewed status to the file's content revision.\nfunc MarkViewed(path, rev string) bool {\n\tif path == \"\" || rev == \"\" {\n\t\treturn false\n\t}\n\treturn store.SetRevision(path, rev)\n}\n",
-		},
-		{
-			Path: "internal/review/state/store.go", Revision: "rev-1", Staged: false, Added: 9, Deleted: 2, Language: "go",
-			OldText: "package state\n\ntype Store struct {\n\tviewed map[string]bool\n}\n\nfunc (s *Store) IsViewed(path string) bool {\n\treturn s.viewed[path]\n}\n",
-			NewText: "package state\n\ntype Store struct {\n\tviewed map[string]string\n}\n\n// IsViewed returns true only while the recorded revision still matches.\nfunc (s *Store) IsViewed(path, rev string) bool {\n\tif rev == \"\" {\n\t\treturn false\n\t}\n\treturn s.viewed[path] == rev\n}\n",
-		},
-		{
-			Path: "internal/review/tests/keyboard_test.go", Revision: "rev-1", Staged: false, IsTest: true, Added: 16, Deleted: 0, Language: "go",
-			OldText: "package review_test\n\nimport \"testing\"\n\nfunc TestFocusOrder(t *testing.T) {}\n",
-			NewText: "package review_test\n\nimport \"testing\"\n\nfunc TestFocusOrder(t *testing.T) {\n\tstate := newFixture()\n\tstate.ToggleViewed(\"internal/review/view.go\", \"rev-1\")\n\tif !state.TreeFocused() {\n\t\tt.Fatal(\"tree lost focus after toggle\")\n\t}\n}\n",
-		},
-		{
-			Path: "docs/review.md", Revision: "rev-1", Staged: false, Added: 6, Deleted: 3, Language: "markdown",
-			OldText: "# Review Workflow\n\nViewed markers stay checked across edits.\n",
-			NewText: "# Review Workflow\n\nViewed markers bind to each file's revision token.\nWhen the working tree updates a file, its marker resets automatically.\n",
-		},
-	}
-	p.changes.SelectedPath = p.changeFiles[0].Path
-	p.worktree.dirtyFiles = len(p.changeFiles)
-	p.git.SelectedSHA = "b74e91a463197e9cc8f422b32ac083beb62cc841"
-	p.selectedCommitSHA = p.git.SelectedSHA
-	p.artifacts.SelectedID = "specification"
-	p.collabStopped = make(map[string]bool)
-	p.collabSubs = make(map[string]threadpanel.CollabSubscription)
-	p.initFiles()
-}
-
-// Publish a location change on the same revisions used by the mounted
-// panels. Switching sessions within one checkout leaves the editors intact.
-func (p *c1PanelsState) setLocation(next workspaceLocation, meta *worktreeMeta, bases comparisonBases) {
-	prev := p.location
-	if next == prev && meta == p.worktree && p.bases == bases {
-		return
-	}
-	p.location = next
-	p.worktree = meta
-	if p.bases != bases {
-		p.bases = bases
-		p.overview.Base = bases.target
-		if p.overview.Base == "" {
-			p.overview.Base = bases.local
-		}
-	}
-	if next.parent.projectID == "" {
-		p.files, p.filesTree, p.sortedFilePaths = nil, nil, nil
-		p.openFiles, p.activeFilePath = nil, ""
-	}
-	if meta == nil || meta.dirtyFiles == 0 {
-		p.replaceChanges(nil)
-	}
-	if next.directory != prev.directory || next.parent.projectID == "" {
-		p.filesChanged()
-	}
-	p.changesChanged()
-	p.gitChanged()
 }
 
 func (p *c1PanelsState) observeFiles() uint64 {

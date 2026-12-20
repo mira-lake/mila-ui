@@ -133,10 +133,14 @@ func TestActiveViewFallsBackToFirstLiveSession(t *testing.T) {
 		{"missing", "session:first", "tree", 1},
 		{"second", "session:second", "tree", 1},
 		{"direct", "session:direct", "", 1},
-		{"empty", "wt:empty", "empty", 0},
-		{"tree", "wt:tree", "tree", 2},
+		{"empty", "wt:p/empty", "empty", 0},
+		{"tree", "wt:p/tree", "tree", 2},
 	} {
-		s.nav.selectID(tc.selected)
+		if tc.selected == tc.tree {
+			s.nav.selectWorktree(navParentKey{"p", tc.tree})
+		} else {
+			s.nav.selectID(tc.selected)
+		}
 		v := s.resolveActiveB1View()
 		if v.key != tc.key || v.worktreeID != tc.tree || len(v.sessions) != tc.count {
 			t.Errorf("selected %q: view=%q worktree=%q sessions=%d", tc.selected, v.key, v.worktreeID, len(v.sessions))

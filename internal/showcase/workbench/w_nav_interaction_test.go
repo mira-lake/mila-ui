@@ -85,7 +85,7 @@ func TestNavPaletteKeepsSearchAcrossCatalogChanges(t *testing.T) {
 	}
 	post(func() {
 		d.archiveSessionByID("en", "wb-sess-contrast")
-		d.findWorktreeByID("wb-wt-ui-scroll").Sessions[0].Title = "OLED preview"
+		d.findWorktree(navParentKey{"wb-proj-ui", "wb-wt-ui-scroll"}).Sessions[0].Title = "OLED preview"
 		notify()
 	})
 	tt.Frame()
@@ -223,7 +223,7 @@ func TestNavSessionActionsWithSameWorktreeID(t *testing.T) {
 		d.projects = append(d.projects, sidebar.WorkspaceProject{
 			ID: id, Label: id, Expanded: true,
 			Worktrees: []sidebar.WorkspaceWorktree{{
-				ID: "main", Branch: "main", Expanded: true,
+				ID: "main", Branch: id + "-main", Expanded: true,
 				Sessions: []sidebar.WorkspaceSession{{ID: id + "-session", Title: id + " task"}},
 			}},
 		})
@@ -239,6 +239,21 @@ func TestNavSessionActionsWithSameWorktreeID(t *testing.T) {
 	}, 960, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
+	for _, id := range []string{"second", "first"} {
+		key := navParentKey{id, "main"}
+		if !d.jumpToWorktree(key.worktreeViewKey()) {
+			t.Fatalf("missing workspace %s", id)
+		}
+		s.workspaceChanged()
+		tt.Frame()
+		tt.Frame()
+		for _, project := range []string{"first", "second"} {
+			row, ok := tt.AccessByRole(ui.RoleTreeItem, project+"-main")
+			if !ok || row.Selected != (project == id) {
+				t.Fatalf("selected %s, worktree in %s: present=%v selected=%v", id, project, ok, row.Selected)
+			}
+		}
+	}
 	for _, id := range []string{"second", "first"} {
 		name, title := id+"-session", id+" task"
 		row, ok := tt.Find(title)
@@ -329,7 +344,7 @@ func TestNavRowOverlaysUseCurrentSessionAndWorktree(t *testing.T) {
 	}
 	post(func() {
 		d.reorderWorktree("wb-proj-ui", "wb-wt-ui-nav", 2)
-		d.worktreeMeta["wb-wt-ui-nav"].path = "updated"
+		d.worktreeMeta[navParentKey{"wb-proj-ui", "wb-wt-ui-nav"}].path = "updated"
 		notify()
 	})
 	tt.Frame()
@@ -406,7 +421,7 @@ func TestNavJumpRetainsScrollAndReselects(t *testing.T) {
 	tt.Frame()
 	post(func() { d.jumpToSession("wb-sess-clip"); notify() })
 	tt.Frame()
-	if d.selectedID != "wb-sess-clip" || d.prefs.AttentionOnly || !d.findWorktreeByID("wb-wt-ui-scroll").Expanded {
+	if d.selectedID != "wb-sess-clip" || d.prefs.AttentionOnly || !d.findWorktree(navParentKey{"wb-proj-ui", "wb-wt-ui-scroll"}).Expanded {
 		t.Fatal("session jump did not reveal the folded worktree")
 	}
 	tt.Frame()
@@ -418,7 +433,7 @@ func TestNavJumpRetainsScrollAndReselects(t *testing.T) {
 	if d.selectGen != gen+1 || d.revealSeq != seq+1 {
 		t.Fatal("reselect was ignored")
 	}
-	if !d.jumpToWorktree("wb-wt-code-main") {
+	if !d.jumpToWorktree("wt:wb-proj-code/wb-wt-code-main") {
 		t.Fatal("missing second project")
 	}
 	post(notify)

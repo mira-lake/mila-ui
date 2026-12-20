@@ -25,39 +25,31 @@ func (b comparisonBases) choices() []string {
 	return refs
 }
 
-// The launcher can ask for file names before the first session is mounted.
-func (s *State) panels() *c1PanelsState {
+func (s *State) panelSelection() *ui.Signal[*c1PanelsState] {
 	if s.activePanels == nil {
-		s.activePanels = ui.NewSignal(new(c1PanelsState))
+		s.activePanels = ui.NewSignal[*c1PanelsState](nil)
 	}
-	p := s.activePanels.Peek()
-	p.init()
-	return p
+	return s.activePanels
 }
 
-// Keep buffers, revisions, reviews and Git actions with their checkout.
-// Sessions in one checkout share the inspector. Preferences follow the user.
-func (s *State) checkoutPanels(ctx b1ViewContext) *c1PanelsState {
-	current := s.panels()
-	loc := s.workspaceLocation(ctx)
-	if s.checkouts == nil {
-		s.checkouts = make(map[navParentKey]*c1PanelsState)
+func (s *State) panels() *c1PanelsState {
+	if s.activePanels == nil {
+		return nil
 	}
-	next := s.checkouts[loc.parent]
-	if next == nil {
-		next = current
-		if s.checkouts[current.location.parent] == current {
-			next = &c1PanelsState{panelPreferences: current.panelPreferences}
-			next.init()
-			// Follow the same relative file on the first visit to a sibling
-			// worktree, using only the destination's document and revision.
-			if current.location.parent.projectID == ctx.projectID {
-				next.openFile(current.activeFilePath)
-			}
+	return s.activePanels.Peek()
+}
+
+// Only selecting a checkout creates its editor and inspector. A worktree
+// outside the visible sidebar may not have had its metadata requested yet.
+func (s *State) selectPanels(ctx b1ViewContext) {
+	key := ctx.parentKey()
+	meta := s.nav.worktreeMeta[key]
+	if meta == nil && key.worktreeID != "" {
+		if wt := s.nav.findWorktree(key); wt != nil {
+			meta = s.nav.ensureWorktreeMeta(key.projectID, *wt)
 		}
-		s.checkouts[loc.parent] = next
 	}
-	meta := s.nav.worktreeMeta[ctx.worktreeID]
+	loc := s.workspaceLocation(ctx)
 	var bases comparisonBases
 	if meta != nil {
 		bases = comparisonBases{local: "main", target: meta.baseRef, remote: meta.hasRemote}
@@ -65,46 +57,78 @@ func (s *State) checkoutPanels(ctx b1ViewContext) *c1PanelsState {
 			bases.local = projectDefaultBranchOnNode(*project, loc.node)
 		}
 	}
-	next.setLocation(loc, meta, bases)
-	return next
+	if p := s.checkouts[key]; p != nil {
+		p.updateLocation(loc, bases)
+		s.panelSelection().Set(p)
+		return
+	}
+
+	p := newPanelState(&s.panelPrefs)
+	p.location = loc
+	if ctx.projectID != "" {
+		p.worktree = meta
+		p.setBases(bases)
+		p.loadSampleWorkspace()
+		// Follow the same relative file on the first visit to a sibling
+		// worktree, using only the destination's document and revision.
+		if current := s.panels(); current != nil && current.location.parent.projectID == ctx.projectID {
+			p.openFile(current.activeFilePath)
+		}
+	}
+	if s.checkouts == nil {
+		s.checkouts = make(map[navParentKey]*c1PanelsState)
+	}
+	s.checkouts[key] = p
+	s.panelSelection().Set(p)
 }
 
-func (s *State) selectPanels(ctx b1ViewContext) {
-	if next := s.checkoutPanels(ctx); next != s.activePanels.Peek() {
-		s.activePanels.Set(next)
+func (p *c1PanelsState) setBases(bases comparisonBases) {
+	p.bases = bases
+	p.overview.Base = bases.target
+	if p.overview.Base == "" {
+		p.overview.Base = bases.local
 	}
 }
 
+// A rename or relink changes the labels and root path, not the open documents.
+func (p *c1PanelsState) updateLocation(loc workspaceLocation, bases comparisonBases) {
+	if p.location == loc && p.bases == bases {
+		return
+	}
+	prev := p.location
+	p.location = loc
+	if p.bases != bases {
+		p.setBases(bases)
+	}
+	if loc.directory != prev.directory {
+		p.filesChanged()
+	}
+	p.changesChanged()
+	p.gitChanged()
+}
+
 func (s *State) isActivePanels(p *c1PanelsState) bool {
-	return !s.closed && s.activePanels != nil && s.activePanels.Peek() == p
+	return !s.closed && p != nil && s.panels() == p
 }
 
 func (s *State) retirePanels(key navParentKey) {
 	if p := s.checkouts[key]; p != nil {
 		delete(s.checkouts, key)
-		if s.activePanels.Peek() == p {
-			// Removal can happen in the project manager, before any
-			// replacement session has been selected.
-			s.activePanels.Set(&c1PanelsState{panelPreferences: p.panelPreferences})
+		if s.panels() == p {
+			s.activePanels.Set(nil)
 		}
 		p.close()
 	}
 }
 
 func (s *State) closePanels() {
-	if s.activePanels == nil {
-		return
+	// Retire transient input trees before a pending press can be released.
+	if s.activePanels != nil {
+		s.activePanels.Set(nil)
+		s.activePanels = nil
 	}
-	current := s.activePanels.Peek()
-	// The shell can still receive the release of a pressed button after
-	// Close. Retire the entire panel and its transient input trees together.
-	s.activePanels.Set(nil)
-	current.close()
 	for _, p := range s.checkouts {
-		if p != current {
-			p.close()
-		}
+		p.close()
 	}
 	s.checkouts = nil
-	s.activePanels = nil
 }

@@ -12,18 +12,17 @@ import (
 )
 
 func TestWorkbenchCommitScopeRevertBlockedAndDiscardTargetRevalidated(t *testing.T) {
-	p := new(c1PanelsState)
-	p.init()
-	defer p.close()
+	p := testCheckoutPanels(t)
 
-	targetPath := p.changeFiles[0].Path
-	initialCount := len(p.changeFiles)
+	target := p.changeFiles()[0]
+	targetPath := target.Path
+	initialCount := len(p.changeFiles())
 
-	// Direct discardFile in commit scope must never mutate uncommitted changeFiles.
+	// Discard in commit scope must leave uncommitted files intact.
 	p.changesScope = threadpanel.ChangeScopeCommit
-	p.discardFile(targetPath)
-	if len(p.changeFiles) != initialCount {
-		t.Fatalf("commit-scope discard mutated changeFiles: len=%d, want %d", len(p.changeFiles), initialCount)
+	p.discardFileMatching(targetPath, target.Revision, target.Staged)
+	if len(p.changeFiles()) != initialCount {
+		t.Fatalf("commit-scope discard mutated changeFiles: len=%d, want %d", len(p.changeFiles()), initialCount)
 	}
 
 	var ask func(string)
@@ -55,33 +54,33 @@ func TestWorkbenchCommitScopeRevertBlockedAndDiscardTargetRevalidated(t *testing
 		t.Fatalf("click confirm: %v", err)
 	}
 	tt.Frame()
-	if notifications != 0 || len(p.changeFiles) != initialCount {
-		t.Fatalf("scope mismatch confirm mutated uncommitted files: notifications=%d len=%d", notifications, len(p.changeFiles))
+	if notifications != 0 || len(p.changeFiles()) != initialCount {
+		t.Fatalf("scope mismatch confirm mutated uncommitted files: notifications=%d len=%d", notifications, len(p.changeFiles()))
 	}
 
 	// Open dialog in uncommitted scope, then flip staged side before confirm -> cancel cleanly.
 	p.changesScope = threadpanel.ChangeScopeUncommitted
 	ask(targetPath)
 	tt.Frame()
-	p.setFileStaged(targetPath, !p.changeFiles[0].Staged)
+	p.setFileStaged(targetPath, !p.changeFiles()[0].Staged)
 	if err := tt.Click("Discard changes"); err != nil {
 		t.Fatalf("click confirm: %v", err)
 	}
 	tt.Frame()
-	if notifications != 0 || len(p.changeFiles) != initialCount {
-		t.Fatalf("staged-side mismatch confirm mutated uncommitted files: notifications=%d len=%d", notifications, len(p.changeFiles))
+	if notifications != 0 || len(p.changeFiles()) != initialCount {
+		t.Fatalf("staged-side mismatch confirm mutated uncommitted files: notifications=%d len=%d", notifications, len(p.changeFiles()))
 	}
 
 	// Open dialog in uncommitted scope, then bump file revision before confirm -> cancel cleanly.
 	ask(targetPath)
 	tt.Frame()
-	p.changeFiles[0].Revision = "rev-mutated"
+	p.changeFiles()[0].Revision = "rev-mutated"
 	if err := tt.Click("Discard changes"); err != nil {
 		t.Fatalf("click confirm: %v", err)
 	}
 	tt.Frame()
-	if notifications != 0 || len(p.changeFiles) != initialCount {
-		t.Fatalf("revision mismatch confirm mutated uncommitted files: notifications=%d len=%d", notifications, len(p.changeFiles))
+	if notifications != 0 || len(p.changeFiles()) != initialCount {
+		t.Fatalf("revision mismatch confirm mutated uncommitted files: notifications=%d len=%d", notifications, len(p.changeFiles()))
 	}
 
 	// Matching scope, path, revision, staged side, and version confirms cleanly.
@@ -91,8 +90,8 @@ func TestWorkbenchCommitScopeRevertBlockedAndDiscardTargetRevalidated(t *testing
 		t.Fatalf("click confirm: %v", err)
 	}
 	tt.Frame()
-	if notifications != 1 || len(p.changeFiles) != initialCount-1 {
-		t.Fatalf("matching confirm failed: notifications=%d len=%d", notifications, len(p.changeFiles))
+	if notifications != 1 || len(p.changeFiles()) != initialCount-1 {
+		t.Fatalf("matching confirm failed: notifications=%d len=%d", notifications, len(p.changeFiles()))
 	}
 }
 
@@ -110,12 +109,14 @@ func TestInspectorAndWorktreeActionsShareStatus(t *testing.T) {
 	first.git.CommitMessage = "unfinished"
 	selectSession("wb-sess-review")
 	p := s.panels()
-	meta := s.nav.worktreeMeta["wb-wt-ui-nav"]
+	meta := s.nav.worktreeMeta[navParentKey{"wb-proj-ui", "wb-wt-ui-nav"}]
 	check := func() {
 		t.Helper()
 		info, git := p.overviewData("en"), p.gitData("en")
-		if info.Ahead != meta.ahead || info.Behind != meta.behind || git.Ahead != meta.ahead || git.Behind != meta.behind || git.ChangedCount != len(p.changeFiles) || len(p.changeFiles) != meta.dirtyFiles {
-			t.Errorf("overview %d/%d, Git %d/%d (%d files), worktree %d/%d (%d files)", info.Ahead, info.Behind, git.Ahead, git.Behind, git.ChangedCount, meta.ahead, meta.behind, meta.dirtyFiles)
+		if p.worktree != meta || info.Ahead != meta.ahead || info.Behind != meta.behind ||
+			git.Ahead != meta.ahead || git.Behind != meta.behind || git.ChangedCount != len(meta.changes) ||
+			len(p.changesData("en").Files) != len(meta.changes) {
+			t.Errorf("overview %d/%d, Git %d/%d (%d files), worktree %d/%d (%d files)", info.Ahead, info.Behind, git.Ahead, git.Behind, git.ChangedCount, meta.ahead, meta.behind, len(meta.changes))
 		}
 	}
 	check()
@@ -125,10 +126,10 @@ func TestInspectorAndWorktreeActionsShareStatus(t *testing.T) {
 	if meta.ahead != before+1 {
 		t.Error("commit did not advance the active worktree")
 	}
-	firstSHA := p.commits("en")[0].ShortSHA
+	firstSHA := p.worktree.commits("en")[0].ShortSHA
 	step(func() { p.commitChanges("en", "Remaining files") })
 	check()
-	if p.commits("en")[0].ShortSHA == firstSHA {
+	if p.worktree.commits("en")[0].ShortSHA == firstSHA {
 		t.Error("successive commits produced indistinguishable diff titles")
 	}
 	step(func() {
@@ -140,7 +141,7 @@ func TestInspectorAndWorktreeActionsShareStatus(t *testing.T) {
 		t.Fatal("worktree push left pending commits")
 	}
 	selectSession("wb-sess-shell")
-	if s.panels() != first || first.git.CommitMessage != "unfinished" || first.gitData("en").Ahead != s.nav.worktreeMeta["wb-wt-ui-main"].ahead {
+	if s.panels() != first || first.git.CommitMessage != "unfinished" || first.gitData("en").Ahead != s.nav.worktreeMeta[navParentKey{"wb-proj-ui", "wb-wt-ui-main"}].ahead {
 		t.Fatal("switching worktrees replaced the original Git state")
 	}
 	selectSession("wb-sess-plan")
@@ -161,7 +162,7 @@ func TestInspectorPublishesUntrackedBranch(t *testing.T) {
 		s.nav.selectID("wb-sess-clip")
 		s.showInspectorPanel(c1PanelGit)
 	})
-	meta := s.nav.worktreeMeta["wb-wt-ui-scroll"]
+	meta := s.nav.worktreeMeta[navParentKey{"wb-proj-ui", "wb-wt-ui-scroll"}]
 	if !meta.hasRemote || meta.hasUpstream || meta.ahead == 0 {
 		t.Fatal("expected an unpublished branch with local commits")
 	}
@@ -198,7 +199,7 @@ func TestSidebarCommitBelongsToItsWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if first != s.panels() || len(first.changeFiles) != 4 {
+	if first != s.panels() || len(first.changeFiles()) != 4 {
 		t.Fatal("sidebar commit affected the foreground worktree")
 	}
 	step(func() {
@@ -241,7 +242,7 @@ func TestInspectorDiscardCannotCrossWorktrees(t *testing.T) {
 	})
 	tt.Release(confirm.Bounds.Center())
 	tt.Frame()
-	if first == s.panels() || tt.HasText("放弃文件改动？") || len(first.changeFiles) != 4 || len(s.panels().changeFiles) != 4 {
+	if first == s.panels() || tt.HasText("放弃文件改动？") || len(first.changeFiles()) != 4 || len(s.panels().changeFiles()) != 4 {
 		t.Fatal("pending discard survived the switch or changed a file")
 	}
 }
@@ -328,7 +329,7 @@ func TestInspectorEmptyWorkspace(t *testing.T) {
 	step(func() {
 		s.projectRecords = []projectRecord{rec}
 		s.syncSavedProject("en", rec)
-		s.nav.selectID(rec.ID + "-wt-main")
+		s.nav.selectWorktree(navParentKey{rec.ID, rec.ID + "-wt-main"})
 		s.workspaceChanged()
 	})
 	if !tt.HasText("README.md") || tt.HasText("No project selected") || s.panels() == p {
@@ -418,7 +419,7 @@ func TestWorkbenchJumpFromHistoricalCommitToUncommittedRefreshesData(t *testing.
 
 	// Enter historical commit diff scope in C1 Changes.
 	p := s.panels()
-	p.selectedCommitSHA = p.commits("en")[0].SHA
+	p.selectedCommitSHA = p.worktree.commits("en")[0].SHA
 	p.changesScope = threadpanel.ChangeScopeCommit
 	p.changesChanged()
 	s.c1Panel = c1PanelChanges

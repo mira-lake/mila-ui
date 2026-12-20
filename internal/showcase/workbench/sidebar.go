@@ -71,7 +71,7 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduc
 		if s.closed || e.disabled() || e.wt == nil {
 			return
 		}
-		s.nav.selectID(id)
+		s.nav.selectWorktree(navParentKey{pid, id})
 		s.showNavSelection()
 		s.workspaceChanged()
 	}
@@ -144,15 +144,11 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduc
 					if target.disabled() || target.wt == nil {
 						return
 					}
-					p := s.checkoutPanels(target.viewContext())
-					p.commitFiles(locale, wbText(locale, "提交当前改动", "Commit changes"), false)
-					p.changesChanged()
-					p.gitChanged()
-					s.workspaceChanged()
+					s.commitWorktree(locale, navParentKey{pid, id})
 					return
 				}
 				if removed, sessIDs := s.nav.handleWorktreeAction(locale, pid, id, action); removed {
-					s.retireB1Worktree(id, sessIDs)
+					s.retireB1Worktree(navParentKey{pid, id}, sessIDs)
 					s.syncRemovedWorktree(pid, id)
 				} else if panels := s.checkouts[navParentKey{pid, id}]; panels != nil {
 					switch action {

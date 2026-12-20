@@ -1,10 +1,18 @@
 package workbench
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
+
+func (p *c1PanelsState) changeFiles() []threadpanel.ChangeFile {
+	if p.worktree == nil {
+		return nil
+	}
+	return p.worktree.changes
+}
 
 func (p *c1PanelsState) findChangeFileForScope(locale string, scope threadpanel.ChangeScope, sha, filePath string) (threadpanel.ChangeFile, bool) {
 	if scope == threadpanel.ChangeScopeCommit {
@@ -15,7 +23,7 @@ func (p *c1PanelsState) findChangeFileForScope(locale string, scope threadpanel.
 		}
 		return threadpanel.ChangeFile{}, false
 	}
-	for _, f := range p.changeFiles {
+	for _, f := range p.changeFiles() {
 		if f.Path == filePath {
 			return f, true
 		}
@@ -24,61 +32,54 @@ func (p *c1PanelsState) findChangeFileForScope(locale string, scope threadpanel.
 }
 
 func (p *c1PanelsState) setFileStaged(path string, staged bool) {
-	for i := range p.changeFiles {
-		if p.changeFiles[i].Path == path {
-			p.changeFiles[i].Staged = staged
+	files := p.changeFiles()
+	for i := range files {
+		if files[i].Path == path {
+			files[i].Staged = staged
 		}
 	}
 }
 
 func (p *c1PanelsState) replaceChanges(files []threadpanel.ChangeFile) {
-	p.changeFiles = files
-	if p.worktree != nil {
-		p.worktree.dirtyFiles = len(files)
-	}
-	for _, file := range files {
-		if file.Path == p.changes.SelectedPath {
-			return
-		}
-	}
-	p.changes.SelectedPath = ""
-}
-
-func (p *c1PanelsState) discardFile(path string) {
-	if p.changesScope != threadpanel.ChangeScopeUncommitted {
+	if p.worktree == nil {
 		return
 	}
-	kept := make([]threadpanel.ChangeFile, 0, len(p.changeFiles))
-	for _, f := range p.changeFiles {
-		if f.Path != path {
-			kept = append(kept, f)
-		}
+	p.worktree.changes = files
+	p.syncWorkingFiles()
+}
+
+func (p *c1PanelsState) syncWorkingFiles() {
+	files := p.changeFiles()
+	if !slices.ContainsFunc(files, func(file threadpanel.ChangeFile) bool { return file.Path == p.changes.SelectedPath }) {
+		p.changes.SelectedPath = ""
 	}
-	p.replaceChanges(kept)
+	p.rebuildFilesTree()
+	p.filesChanged()
+}
+
+func (p *c1PanelsState) restoreFile(f threadpanel.ChangeFile) {
+	if rec := p.files[f.Path]; rec != nil {
+		rec.setContent(f.OldText)
+	}
 }
 
 func (p *c1PanelsState) discardFileMatching(path, revision string, staged bool) bool {
 	if p.changesScope != threadpanel.ChangeScopeUncommitted {
 		return false
 	}
-	removed := false
-	kept := make([]threadpanel.ChangeFile, 0, len(p.changeFiles))
-	for _, f := range p.changeFiles {
-		if !removed && f.Path == path && f.Revision == revision && f.Staged == staged {
-			removed = true
-			continue
+	files := p.changeFiles()
+	for i, file := range files {
+		if file.Path == path && file.Revision == revision && file.Staged == staged {
+			p.restoreFile(file)
+			p.replaceChanges(slices.Delete(files, i, i+1))
+			return true
 		}
-		kept = append(kept, f)
 	}
-	if !removed {
-		return false
-	}
-	p.replaceChanges(kept)
-	return true
+	return false
 }
 
 func (p *c1PanelsState) commitChangeFiles(locale, sha string) []threadpanel.ChangeFile {
-	commits := p.commits(locale)
+	commits := p.worktree.commits(locale)
 	var target *threadpanel.GitCommit
 	for i := range commits {
 		if commits[i].SHA == sha {
@@ -152,7 +153,7 @@ func (p *c1PanelsState) changesData(locale string) threadpanel.ChangesData {
 		BaseLabel:    p.overview.Base,
 		HeadLabel:    wbText(locale, "Worktree", "worktree"),
 		RootPath:     p.location.directory,
-		Files:        append([]threadpanel.ChangeFile(nil), p.changeFiles...),
+		Files:        append([]threadpanel.ChangeFile(nil), p.changeFiles()...),
 		AllowStaging: p.changesScope == threadpanel.ChangeScopeUncommitted,
 		Notes:        append([]threadpanel.ChangeReviewNote(nil), p.changeNotes...),
 	}

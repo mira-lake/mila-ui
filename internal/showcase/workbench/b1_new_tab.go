@@ -12,7 +12,7 @@ func (s *State) resolveB1TabWorkspaceContext(ctx b1ViewContext) (node, dir, bran
 	branch = ctx.branch
 	node = ctx.node
 	if ctx.worktreeID != "" {
-		if m := s.nav.worktreeMeta[ctx.worktreeID]; m != nil && m.path != "" {
+		if m := s.nav.worktreeMeta[ctx.parentKey()]; m != nil && m.path != "" {
 			dir = m.path
 		}
 	}
@@ -45,17 +45,17 @@ func formatB1ShellTabLabel(branch string, seq int) string {
 	return base
 }
 
-func (s *State) adjustWorktreeActiveShells(wtID string, delta int) {
-	if s == nil || wtID == "" || delta == 0 {
+func (s *State) adjustWorktreeActiveShells(key navParentKey, delta int) {
+	if s == nil || key.worktreeID == "" || delta == 0 {
 		return
 	}
-	if wt := s.nav.findWorktreeByID(wtID); wt != nil {
+	if wt := s.nav.findWorktree(key); wt != nil {
 		wt.ActiveShells = max(0, wt.ActiveShells+delta)
 	}
 	if s.nav.worktreeMeta == nil {
 		return
 	}
-	meta := s.nav.worktreeMeta[wtID]
+	meta := s.nav.worktreeMeta[key]
 	if meta == nil {
 		return
 	}
@@ -80,13 +80,13 @@ func (s *State) launchB1ShellTab(locale string, ctx b1ViewContext, tab *b1Tab) {
 	node, dir, branch := s.resolveB1TabWorkspaceContext(ctx)
 	tab.kind = b1TabShell
 	tab.cliViewport = false
-	tab.shellWorktreeID = ctx.worktreeID
+	tab.shellParent = ctx.parentKey()
 	tab.shellNode = node
 	tab.shellDir = dir
 	tab.shellBranch = branch
 	tab.label = formatB1ShellTabLabel(branch, tab.localSeq)
 	tab.cli = newCLISessionState(locale, "shell", "Shell", "zsh", icons.Terminal(), "", node, dir, branch, "")
-	s.adjustWorktreeActiveShells(ctx.worktreeID, +1)
+	s.adjustWorktreeActiveShells(tab.shellParent, +1)
 	s.workspaceChanged()
 }
 

@@ -379,7 +379,7 @@ func TestWorkbenchInspectorPanelOrderMultiFileTabsAndChatLinks(t *testing.T) {
 		t.Fatalf("expected @docs/review.md chat link to open and activate review.md tab alongside README.md; ok=%v selected=%v", ok, revTab.Selected)
 	}
 	// Verify Files docked tree also stays mounted and accessible.
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "review.md · M · Unsaved changes"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "review.md · M"); !ok {
 		t.Fatalf("missing docs/review.md tree item in docked Files tree; texts=%v", tt.Texts())
 	}
 	// Verify FilesPanel receives RootPath via Cmd+Alt+C shortcut.

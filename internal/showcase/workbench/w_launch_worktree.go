@@ -151,7 +151,7 @@ func (s *State) resolveOrCreateLaunchWorktree(proj projectRecord, nodeID, locale
 			Primary:  false,
 			Expanded: true,
 		})
-		s.nav.setWorktreeMeta(wtID, &worktreeMeta{
+		s.nav.setWorktreeMeta(navParentKey{proj.ID, wtID}, &worktreeMeta{
 			baseRef:     baseRef,
 			hasRemote:   hasRemote,
 			hasUpstream: false,
@@ -177,7 +177,7 @@ func (s *State) resolveOrCreateLaunchWorktree(proj projectRecord, nodeID, locale
 		for _, wt := range navProj.Worktrees {
 			if wt.ID == ns.worktreeTarget {
 				p := nodePath
-				if meta := s.nav.worktreeMeta[wt.ID]; meta != nil {
+				if meta := s.nav.worktreeMeta[navParentKey{proj.ID, wt.ID}]; meta != nil {
 					if meta.path != "" {
 						p = meta.path
 					}
@@ -194,7 +194,7 @@ func (s *State) resolveOrCreateLaunchWorktree(proj projectRecord, nodeID, locale
 	for _, wt := range navProj.Worktrees {
 		if wt.Node == nodeID && (wt.Primary || wt.Branch == defaultBranch) {
 			p := nodePath
-			if meta := s.nav.worktreeMeta[wt.ID]; meta != nil {
+			if meta := s.nav.worktreeMeta[navParentKey{proj.ID, wt.ID}]; meta != nil {
 				if meta.path != "" {
 					p = meta.path
 				}
@@ -217,7 +217,7 @@ func (s *State) resolveOrCreateLaunchWorktree(proj projectRecord, nodeID, locale
 		Primary:  isFirst,
 		Expanded: true,
 	})
-	s.nav.setWorktreeMeta(wtID, &worktreeMeta{
+	s.nav.setWorktreeMeta(navParentKey{proj.ID, wtID}, &worktreeMeta{
 		baseRef:     mainBaseRef,
 		hasRemote:   hasRemote,
 		hasUpstream: hasRemote,

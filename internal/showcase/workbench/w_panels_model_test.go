@@ -10,11 +10,19 @@ import (
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
+func testCheckoutPanels(t *testing.T) *c1PanelsState {
+	t.Helper()
+	s := New()
+	t.Cleanup(s.Close)
+	s.nav.init("en")
+	s.selectPanels(s.resolveActiveB1View())
+	return s.panels()
+}
+
 func TestInspectorGitRemoteActions(t *testing.T) {
-	p := new(c1PanelsState)
-	p.init()
-	defer p.close()
+	p := testCheckoutPanels(t)
 	p.replaceChanges(nil)
+	p.worktree.hasRemote, p.worktree.hasUpstream = false, false
 	p.worktree.ahead, p.worktree.behind = 2, 1
 	local := p.gitData("en")
 	if local.PrimaryAction.ID != "" {
@@ -39,9 +47,7 @@ func TestInspectorGitRemoteActions(t *testing.T) {
 }
 
 func TestInspectorRetainsPublishedSnapshots(t *testing.T) {
-	p := new(c1PanelsState)
-	p.init()
-	defer p.close()
+	p := testCheckoutPanels(t)
 
 	p.changeNotes = []threadpanel.ChangeReviewNote{{ID: "first", Body: "initial"}}
 	before := p.changesData("en")
@@ -49,26 +55,25 @@ func TestInspectorRetainsPublishedSnapshots(t *testing.T) {
 	subject := history.Commits[0].Subject
 	files := p.filesData("en")
 	p.setFileStaged(before.Files[0].Path, false)
-	p.discardFile(before.Files[1].Path)
+	discard := before.Files[1]
+	p.discardFileMatching(discard.Path, discard.Revision, discard.Staged)
 	p.changeNotes[0].Body = "edited"
-	p.ensureCommits("zh-Hans")
+	p.worktree.commits("zh-Hans")
 	p.saveFile("README.md", "changed")
 	p.closeFile("README.md")
 	if !before.Files[0].Staged || before.Files[1].Path != "internal/review/state/store.go" || before.Notes[0].Body != "initial" {
 		t.Fatalf("previous review changed in place: %+v", before)
 	}
-	if history.Commits[0].Subject != subject || history.Commits[0].Subject == p.commits("zh-Hans")[0].Subject {
+	if history.Commits[0].Subject != subject || history.Commits[0].Subject == p.worktree.commits("zh-Hans")[0].Subject {
 		t.Fatal("changing locale must only relabel the new snapshot")
 	}
-	if files.OpenFiles[0] != "README.md" || files.Document.Content == "changed" || files.Tree[0].Modified {
+	if files.OpenFiles[0] != "README.md" || files.Document.Content == "changed" || files.Tree[0].ContainsChanges || files.Tree[0].Status != "" {
 		t.Fatal("saving and closing a document mutated the previously published snapshot")
 	}
 }
 
 func TestInspectorCollaborationUpdates(t *testing.T) {
-	p := new(c1PanelsState)
-	p.init()
-	defer p.close()
+	p := testCheckoutPanels(t)
 	context := threadpanel.CollaborationData{
 		Now: p.now, CurrentID: "current",
 		Members: []threadpanel.CollabMember{
@@ -115,9 +120,7 @@ func TestInspectorCollaborationUpdates(t *testing.T) {
 }
 
 func TestInspectorCommitAndReview(t *testing.T) {
-	p := new(c1PanelsState)
-	p.init()
-	defer p.close()
+	p := testCheckoutPanels(t)
 
 	var notifications, opened int
 	tt := newWorkbenchTester(t, func() {
@@ -137,8 +140,8 @@ func TestInspectorCommitAndReview(t *testing.T) {
 	}
 	click("AI Generate")
 	click("Commit changes")
-	if notifications != 1 || len(p.changeFiles) != 3 || scroll == nil || p.git.Scroll != scroll {
-		t.Fatalf("commit notifications=%d, remaining=%d, scroll changed=%v", notifications, len(p.changeFiles), p.git.Scroll != scroll)
+	if notifications != 1 || len(p.changeFiles()) != 3 || scroll == nil || p.git.Scroll != scroll {
+		t.Fatalf("commit notifications=%d, remaining=%d, scroll changed=%v", notifications, len(p.changeFiles()), p.git.Scroll != scroll)
 	}
 	click("Open full diff in Changes")
 	review := p.changesData("en")
@@ -148,9 +151,7 @@ func TestInspectorCommitAndReview(t *testing.T) {
 }
 
 func TestInspectorCommitMessageValidation(t *testing.T) {
-	p := new(c1PanelsState)
-	p.init()
-	defer p.close()
+	p := testCheckoutPanels(t)
 	width := ui.NewSignal(float32(760))
 	var notifications int
 	tt := newWorkbenchTester(t, func() {
@@ -192,15 +193,13 @@ func TestInspectorCommitMessageValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("", true)
-	if notifications != 1 || p.gitCommitSeq != 1 || p.commits("en")[0].Subject != "test" {
+	if notifications != 1 || p.worktree.gitCommitSeq != 1 || p.worktree.commits("en")[0].Subject != "test" {
 		t.Fatal("manual commit must publish one trimmed subject")
 	}
 }
 
 func TestInspectorDiscardGestureAndKeyboard(t *testing.T) {
-	p := new(c1PanelsState)
-	p.init()
-	defer p.close()
+	p := testCheckoutPanels(t)
 	var ask func(string)
 	var notifications int
 	disabled := ui.NewSignal(false)
@@ -211,7 +210,7 @@ func TestInspectorDiscardGestureAndKeyboard(t *testing.T) {
 	}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
-	path := p.changeFiles[0].Path
+	path := p.changeFiles()[0].Path
 	ask(path)
 	tt.Frame()
 	cancel, ok := tt.Find("Cancel")
@@ -227,14 +226,14 @@ func TestInspectorDiscardGestureAndKeyboard(t *testing.T) {
 		tt.PressButton(confirm.Center(), secondary, 1)
 		tt.Release(confirm.Center())
 		tt.ReleaseButton(confirm.Center(), secondary)
-		if notifications != 0 || len(p.changeFiles) != 4 || !tt.HasText("Discard file changes?") {
+		if notifications != 0 || len(p.changeFiles()) != 4 || !tt.HasText("Discard file changes?") {
 			t.Fatalf("button %d stole confirmation", secondary)
 		}
 	}
 	tt.Press(confirm.Center(), 0)
 	disabled.Set(true)
 	tt.Release(confirm.Center())
-	if notifications != 0 || len(p.changeFiles) != 4 {
+	if notifications != 0 || len(p.changeFiles()) != 4 {
 		t.Fatal("disabled owner accepted confirmation")
 	}
 	disabled.Set(false)
@@ -261,8 +260,8 @@ func TestInspectorDiscardGestureAndKeyboard(t *testing.T) {
 	tt.Frame()
 	tt.Release(confirm.Center())
 	tt.Frame()
-	if notifications != 0 || len(p.changeFiles) != 4 || tt.HasText("Discard file changes?") {
-		t.Fatalf("disable/re-enable cycle confirmed stale discard: notifications=%d len=%d open=%v", notifications, len(p.changeFiles), tt.HasText("Discard file changes?"))
+	if notifications != 0 || len(p.changeFiles()) != 4 || tt.HasText("Discard file changes?") {
+		t.Fatalf("disable/re-enable cycle confirmed stale discard: notifications=%d len=%d open=%v", notifications, len(p.changeFiles()), tt.HasText("Discard file changes?"))
 	}
 
 	ask(path)
@@ -272,15 +271,13 @@ func TestInspectorDiscardGestureAndKeyboard(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if notifications != 1 || len(p.changeFiles) != 3 || p.changeFiles[0].Path == path {
-		t.Fatalf("confirmation notifications=%d, remaining=%d", notifications, len(p.changeFiles))
+	if notifications != 1 || len(p.changeFiles()) != 3 || p.changeFiles()[0].Path == path {
+		t.Fatalf("confirmation notifications=%d, remaining=%d", notifications, len(p.changeFiles()))
 	}
 }
 
 func TestInspectorFileInputAndFeedback(t *testing.T) {
-	p := new(c1PanelsState)
-	p.init()
-	defer p.close()
+	p := testCheckoutPanels(t)
 
 	const path = "internal/review/view.go"
 	p.openFile(path)
@@ -353,9 +350,7 @@ func TestInspectorFileInputAndFeedback(t *testing.T) {
 }
 
 func TestInspectorFileSwitchAndExternalSave(t *testing.T) {
-	p := new(c1PanelsState)
-	p.init()
-	defer p.close()
+	p := testCheckoutPanels(t)
 
 	const first, second = "internal/review/view.go", "internal/review/state/store.go"
 	p.openFile(first)

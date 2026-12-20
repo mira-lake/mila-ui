@@ -2,10 +2,12 @@ package workbench
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
@@ -21,109 +23,7 @@ type wbFileRecord struct {
 	kind          threadpanel.FileKind
 	image         ui.ImageSource
 	binary        bool
-	modified      bool
 	readOnly      bool
-}
-
-const sampleDiagramSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160" viewBox="0 0 320 160" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <rect x="16" y="44" width="76" height="72" rx="10"/>
-  <rect x="122" y="28" width="76" height="104" rx="10"/>
-  <rect x="228" y="44" width="76" height="72" rx="10"/>
-  <path d="M92 80h30M198 80h30"/>
-  <path d="M114 72l8 8-8 8M220 72l8 8-8 8"/>
-  <line x1="34" y1="68" x2="74" y2="68"/>
-  <line x1="34" y1="84" x2="66" y2="84"/>
-  <line x1="140" y1="56" x2="180" y2="56"/>
-  <line x1="140" y1="74" x2="180" y2="74"/>
-  <line x1="140" y1="92" x2="170" y2="92"/>
-  <line x1="246" y1="68" x2="286" y2="68"/>
-  <line x1="246" y1="84" x2="278" y2="84"/>
-</svg>`
-
-const sampleSummaryHTML = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>Workspace Overview</title>
-</head>
-<body>
-  <main>
-    <h1>Workspace Overview</h1>
-    <p>Sample HTML preview rendered inside the embedded file viewer.</p>
-    <ul>
-      <li>Embedded Markdown, code, image, and HTML views</li>
-      <li>Responsive single-column and split layouts at 340 and 760 DIP</li>
-    </ul>
-  </main>
-</body>
-</html>
-`
-
-func (p *c1PanelsState) initFiles() {
-	svgImg, _ := ui.ParseSVG([]byte(sampleDiagramSVG))
-	p.files = map[string]*wbFileRecord{
-		"README.md": {
-			path:      "README.md",
-			revision:  1,
-			language:  "markdown",
-			sizeLabel: "1.8 KB",
-			content:   "# Atlas Workspace\n\nDesktop review workspace combining scoped tabs with live inspector panels.\n\n## Highlights\n\n- **Files**: edit Markdown and source code inline beside a collapsible directory tree.\n- **Changes**: review staged and unstaged diffs with revision-bound viewed markers.\n- **Git**: inspect branch status, commit history, and working tree actions.\n\n```go\nfunc MarkViewed(path, rev string) bool {\n\treturn path != \"\" && rev != \"\"\n}\n```\n",
-		},
-		"docs/review.md": {
-			path:      "docs/review.md",
-			revision:  1,
-			language:  "markdown",
-			sizeLabel: "0.6 KB",
-			modified:  true,
-			content:   "# Review Workflow\n\nViewed markers bind to each file's revision token.\nWhen the working tree updates a file, its marker resets automatically.\n",
-		},
-		"internal/review/view.go": {
-			path:      "internal/review/view.go",
-			revision:  1,
-			language:  "go",
-			sizeLabel: "0.4 KB",
-			modified:  true,
-			content:   "package review\n\n// MarkViewed binds viewed status to the file's content revision.\nfunc MarkViewed(path, rev string) bool {\n\tif path == \"\" || rev == \"\" {\n\t\treturn false\n\t}\n\treturn store.SetRevision(path, rev)\n}\n",
-		},
-		"internal/review/state/store.go": {
-			path:      "internal/review/state/store.go",
-			revision:  1,
-			language:  "go",
-			sizeLabel: "0.5 KB",
-			modified:  true,
-			content:   "package state\n\ntype Store struct {\n\tviewed map[string]string\n}\n\n// IsViewed returns true only while the recorded revision still matches.\nfunc (s *Store) IsViewed(path, rev string) bool {\n\tif rev == \"\" {\n\t\treturn false\n\t}\n\treturn s.viewed[path] == rev\n}\n",
-		},
-		"assets/diagram.svg": {
-			path:          "assets/diagram.svg",
-			revision:      1,
-			kind:          threadpanel.FileKindImage,
-			language:      "xml",
-			sizeLabel:     "0.9 KB",
-			imageCaption:  "Three-pane desktop workbench flow",
-			imageMetadata: "320 × 160 · SVG",
-			image:         svgImg,
-			content:       sampleDiagramSVG,
-		},
-		"preview/summary.html": {
-			path:      "preview/summary.html",
-			revision:  1,
-			kind:      threadpanel.FileKindHTML,
-			language:  "html",
-			sizeLabel: "0.5 KB",
-			content:   sampleSummaryHTML,
-		},
-		"assets/snapshot.bin": {
-			path:      "assets/snapshot.bin",
-			revision:  1,
-			kind:      threadpanel.FileKindBinary,
-			sizeLabel: "2.4 MB",
-			binary:    true,
-			readOnly:  true,
-		},
-	}
-	p.openFiles = []string{"README.md"}
-	p.activeFilePath = "README.md"
-	p.rebuildFilesTree()
 }
 
 func (p *c1PanelsState) openFile(filePath string) bool {
@@ -217,77 +117,57 @@ func (p *c1PanelsState) filePaths() []string {
 	return paths
 }
 
+// Build a fresh snapshot from the same paths used by the editor. A marker
+// belongs to the current worktree, never to a shared document template.
 func (p *c1PanelsState) rebuildFilesTree() {
-	fileNode := func(id, name, fullPath string) *filetree.FileNode {
-		rec := p.files[fullPath]
-		n := &filetree.FileNode{
-			ID:   id,
-			Name: name,
-			Path: fullPath,
-		}
-		if rec != nil {
-			n.Modified = rec.modified
-			n.ReadOnly = rec.readOnly
-			if rec.modified {
-				n.Status = "M"
-				n.StatusTone = filetree.FileTreeStatusWarning
-			}
-		}
-		return n
+	modified := make(map[string]bool, len(p.changeFiles()))
+	for _, change := range p.changeFiles() {
+		modified[change.Path] = true
 	}
-	hasChanges := func(paths ...string) bool {
-		for _, fp := range paths {
-			if rec := p.files[fp]; rec != nil && rec.modified {
-				return true
+	var root filetree.FileNode
+	dirs := make(map[string]*filetree.FileNode)
+	for _, path := range p.filePaths() {
+		parent, rest := &root, path
+		changed := modified[path]
+		for {
+			name, tail, directory := strings.Cut(rest, "/")
+			if !directory {
+				node := &filetree.FileNode{
+					ID: path, Name: name, Path: path, ReadOnly: p.files[path].readOnly, ContainsChanges: changed,
+				}
+				if changed {
+					node.Status = "M"
+					node.StatusTone = filetree.FileTreeStatusWarning
+				}
+				parent.Children = append(parent.Children, node)
+				break
 			}
+			prefix := name
+			if parent != &root {
+				prefix = parent.Path + "/" + name
+			}
+			dir := dirs[prefix]
+			if dir == nil {
+				dir = &filetree.FileNode{
+					ID: prefix, Name: name, Path: prefix, Directory: true, Loaded: true, Expanded: true,
+				}
+				dirs[prefix] = dir
+				parent.Children = append(parent.Children, dir)
+			}
+			dir.ContainsChanges = dir.ContainsChanges || changed
+			parent, rest = dir, tail
 		}
-		return false
 	}
+	p.filesTree = root.Children
+}
 
-	p.filesTree = []*filetree.FileNode{
-		fileNode("f-readme", "README.md", "README.md"),
-		{
-			ID: "d-docs", Name: "docs", Path: "docs", Directory: true, Loaded: true, Expanded: true,
-			ContainsChanges: hasChanges("docs/review.md"),
-			Children: []*filetree.FileNode{
-				fileNode("f-docs-review", "review.md", "docs/review.md"),
-			},
-		},
-		{
-			ID: "d-internal", Name: "internal", Path: "internal", Directory: true, Loaded: true, Expanded: true,
-			ContainsChanges: hasChanges("internal/review/view.go", "internal/review/state/store.go"),
-			Children: []*filetree.FileNode{
-				{
-					ID: "d-review", Name: "review", Path: "internal/review", Directory: true, Loaded: true, Expanded: true,
-					ContainsChanges: hasChanges("internal/review/view.go", "internal/review/state/store.go"),
-					Children: []*filetree.FileNode{
-						fileNode("f-review-view", "view.go", "internal/review/view.go"),
-						{
-							ID: "d-state", Name: "state", Path: "internal/review/state", Directory: true, Loaded: true, Expanded: true,
-							ContainsChanges: hasChanges("internal/review/state/store.go"),
-							Children: []*filetree.FileNode{
-								fileNode("f-state-store", "store.go", "internal/review/state/store.go"),
-							},
-						},
-					},
-				},
-			},
-		},
-		{
-			ID: "d-assets", Name: "assets", Path: "assets", Directory: true, Loaded: true, Expanded: true,
-			ContainsChanges: hasChanges("assets/diagram.svg"),
-			Children: []*filetree.FileNode{
-				fileNode("f-diagram", "diagram.svg", "assets/diagram.svg"),
-				fileNode("f-snapshot", "snapshot.bin", "assets/snapshot.bin"),
-			},
-		},
-		{
-			ID: "d-preview", Name: "preview", Path: "preview", Directory: true, Loaded: true, Expanded: true,
-			ContainsChanges: hasChanges("preview/summary.html"),
-			Children: []*filetree.FileNode{
-				fileNode("f-summary-html", "summary.html", "preview/summary.html"),
-			},
-		},
+func (rec *wbFileRecord) setContent(content string) {
+	rec.content = content
+	rec.revision++
+	if strings.HasSuffix(strings.ToLower(rec.path), ".svg") {
+		if parsed, err := ui.ParseSVG([]byte(content)); err == nil && parsed != nil {
+			rec.image = parsed
+		}
 	}
 }
 
@@ -296,22 +176,53 @@ func (p *c1PanelsState) saveFile(filePath, content string) {
 	if rec == nil || rec.readOnly {
 		return
 	}
-	treeChanged := !rec.modified
-	rec.content = content
-	rec.revision++
-	rec.modified = true
-	if strings.HasSuffix(strings.ToLower(rec.path), ".svg") {
-		if parsed, err := ui.ParseSVG([]byte(content)); err == nil && parsed != nil {
-			rec.image = parsed
-		}
-	}
-	if treeChanged {
-		p.rebuildFilesTree()
-	}
-	if treeChanged || p.activeFilePath == filePath {
+	before := rec.content
+	rec.setContent(content)
+	active := p.activeFilePath == filePath
+	track := p.worktree != nil && before != content
+	if track && p.worktree.recordSave(rec, before) {
+		p.syncWorkingFiles()
+	} else if active {
 		p.filesChanged()
+	}
+	if track {
+		p.changesChanged()
+		p.gitChanged()
+	}
+	if active {
 		p.filesPanel.Refresh()
 	}
+}
+
+// Keep the baseline and staging choice across saves. Return whether the
+// changed-only file tree gained or lost a path.
+func (m *worktreeMeta) recordSave(rec *wbFileRecord, before string) bool {
+	files := m.changes
+	i := slices.IndexFunc(files, func(f threadpanel.ChangeFile) bool { return f.Path == rec.path })
+	if i < 0 {
+		m.changes = append(files, rec.changeFrom(before, false))
+		return true
+	}
+	if rec.content == files[i].OldText {
+		m.changes = slices.Delete(files, i, i+1)
+		return true
+	}
+	files[i] = rec.changeFrom(files[i].OldText, files[i].Staged)
+	return false
+}
+
+func (rec *wbFileRecord) changeFrom(before string, staged bool) threadpanel.ChangeFile {
+	// Stats normally tracks live editor buffers. These two only exist for
+	// the duration of this snapshot and must never become view dependencies.
+	return ui.Untrack(func() threadpanel.ChangeFile {
+		diff := editor.DiffState{Old: editor.NewBuffer(before), New: editor.NewBuffer(rec.content)}
+		added, deleted := diff.Stats()
+		return threadpanel.ChangeFile{
+			Path: rec.path, Revision: fmt.Sprintf("rev-%d", rec.revision),
+			Language: rec.language, Staged: staged, IsTest: strings.HasSuffix(rec.path, "_test.go"),
+			OldText: before, NewText: rec.content, Added: uint64(added), Deleted: uint64(deleted),
+		}
+	})
 }
 
 func (p *c1PanelsState) filesData(locale string) threadpanel.FilesData {

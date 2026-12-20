@@ -138,7 +138,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 							Primary:  wt.IsMain,
 							Expanded: true,
 						})
-						s.nav.setWorktreeMeta(wt.ID, &worktreeMeta{
+						s.nav.setWorktreeMeta(navParentKey{rec.ID, wt.ID}, &worktreeMeta{
 							baseRef:     resolveWorktreeBaseRef("", primaryBranch, hasRemote),
 							hasRemote:   hasRemote,
 							hasUpstream: hasRemote,
@@ -155,7 +155,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 						Primary:  true,
 						Expanded: true,
 					})
-					s.nav.setWorktreeMeta(wtID, &worktreeMeta{
+					s.nav.setWorktreeMeta(navParentKey{rec.ID, wtID}, &worktreeMeta{
 						baseRef:     resolveWorktreeBaseRef("", primaryBranch, hasRemote),
 						hasRemote:   hasRemote,
 						hasUpstream: hasRemote,
@@ -192,7 +192,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 				}
 				existing.Worktrees = []sidebar.WorkspaceWorktree{wt}
 				existing.Sessions = nil
-				s.nav.setWorktreeMeta(wtID, &worktreeMeta{
+				s.nav.setWorktreeMeta(navParentKey{rec.ID, wtID}, &worktreeMeta{
 					baseRef:     resolveWorktreeBaseRef("", primaryBranch, hasRemote),
 					hasRemote:   hasRemote,
 					hasUpstream: hasRemote,
@@ -225,7 +225,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 					}
 					binding, ok := boundByNode[nodeID]
 					if !ok {
-						if s.nav.selectedID == wt.ID {
+						if s.nav.selectedWorktree(existing.ID, wt.ID) {
 							selDropped = true
 						}
 						for _, sess := range wt.Sessions {
@@ -236,15 +236,15 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 							s.retireB1Session(sess.ID)
 						}
 						s.nav.worktreeMenus[navParentKey{existing.ID, wt.ID}].Dismiss()
-						delete(s.nav.worktreeMeta, wt.ID)
+						delete(s.nav.worktreeMeta, navParentKey{existing.ID, wt.ID})
 						s.retirePanels(navParentKey{existing.ID, wt.ID})
-						s.retireB1Worktree(wt.ID, nil)
+						s.retireB1Worktree(navParentKey{existing.ID, wt.ID}, nil)
 						continue
 					}
 					if wt.Primary {
 						wasPrimaryByID[wt.ID] = true
 					}
-					meta := s.nav.ensureWorktreeMeta(wt)
+					meta := s.nav.ensureWorktreeMeta(rec.ID, wt)
 					meta.node = nodeID
 					meta.hasRemote = hasRemote
 					if !hasRemote {
@@ -287,7 +287,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 				}
 				if primaryIdx >= 0 {
 					kept[primaryIdx].Primary = true
-					meta := s.nav.ensureWorktreeMeta(kept[primaryIdx])
+					meta := s.nav.ensureWorktreeMeta(rec.ID, kept[primaryIdx])
 					if strings.TrimSpace(primary.Path) != "" {
 						meta.path = primary.Path
 					}
@@ -323,7 +323,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 						Expanded: true,
 					}
 					kept = append([]sidebar.WorkspaceWorktree{mainWT}, kept...)
-					s.nav.setWorktreeMeta(mainID, &worktreeMeta{
+					s.nav.setWorktreeMeta(navParentKey{rec.ID, mainID}, &worktreeMeta{
 						baseRef:     resolveWorktreeBaseRef("", mainBranch, hasRemote),
 						hasRemote:   hasRemote,
 						hasUpstream: hasRemote,
@@ -340,9 +340,9 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 			for _, wt := range existing.Worktrees {
 				existing.Sessions = append(existing.Sessions, wt.Sessions...)
 				s.nav.worktreeMenus[navParentKey{existing.ID, wt.ID}].Dismiss()
-				delete(s.nav.worktreeMeta, wt.ID)
+				delete(s.nav.worktreeMeta, navParentKey{existing.ID, wt.ID})
 				s.retirePanels(navParentKey{existing.ID, wt.ID})
-				s.retireB1Worktree(wt.ID, nil)
+				s.retireB1Worktree(navParentKey{existing.ID, wt.ID}, nil)
 			}
 			existing.Worktrees = nil
 		}
@@ -368,7 +368,7 @@ func (s *State) syncRemovedProject(projectID string) {
 		}
 	}
 	for _, wtID := range removedWTs {
-		s.retireB1Worktree(wtID, nil)
+		s.retireB1Worktree(navParentKey{projectID, wtID}, nil)
 	}
 	for _, sessID := range removedSessions {
 		s.retireB1Session(sessID)
@@ -383,7 +383,7 @@ func (s *State) syncRemovedWorktree(projectID, wtID string) {
 	defer s.workspaceChanged()
 	s.retirePanels(navParentKey{projectID, wtID})
 	removeProjectWorktreeByID(&s.projectRecords, projectID, wtID)
-	if s.newSession.worktreeTarget == wtID {
+	if s.newSession.projectID == projectID && s.newSession.worktreeTarget == wtID {
 		s.newSession.worktreeTarget = launchWorktreeMain
 	}
 }
@@ -451,7 +451,7 @@ func (s *State) reconcileRestoredNavWithSnapshot(navProj *sidebar.WorkspaceProje
 			if baseBranch == "" {
 				baseBranch = snap.defaultBranchName()
 			}
-			s.nav.setWorktreeMeta(wt.ID, &worktreeMeta{
+			s.nav.setWorktreeMeta(navParentKey{navProj.ID, wt.ID}, &worktreeMeta{
 				baseRef:     resolveWorktreeBaseRef("", baseBranch, hasRemote),
 				hasRemote:   hasRemote,
 				hasUpstream: hasRemote,
@@ -478,7 +478,7 @@ func (s *State) reconcileRestoredWorktreesIntoRecord(rec *projectRecord, navProj
 				nodeID = defaultPreferredNodeID(s.nodes)
 			}
 		}
-		meta := s.nav.ensureWorktreeMeta(wt)
+		meta := s.nav.ensureWorktreeMeta(navProj.ID, wt)
 		if _, hasBinding := rec.bindingForNode(nodeID); !hasBinding {
 			rec.Nodes = append(rec.Nodes, projectNodeBinding{
 				NodeID:        nodeID,
@@ -555,7 +555,7 @@ func (s *State) synthesizeRestoredProjectRecord(navProj *sidebar.WorkspaceProjec
 			nodeID = defaultNode
 			wt.Node = nodeID
 		}
-		meta := s.nav.ensureWorktreeMeta(*wt)
+		meta := s.nav.ensureWorktreeMeta(navProj.ID, *wt)
 		branch := wt.Branch
 		if branch == "" {
 			branch = "main"

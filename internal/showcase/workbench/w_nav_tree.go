@@ -126,7 +126,7 @@ func (d *navState) renderWorkspaceTree(list ui.Reader[*navListing], o sidebar.Wo
 		previous := d.revealedSeq
 		if d.revealSeq != previous && d.revealID != "" {
 			d.revealedSeq = d.revealSeq
-			ws.Reveal(d.revealID)
+			ws.RevealInProject(d.revealProject, d.revealID)
 		}
 		ui.Watch(func() uint64 {
 			list.Get()
@@ -134,7 +134,7 @@ func (d *navState) renderWorkspaceTree(list ui.Reader[*navListing], o sidebar.Wo
 		}, func(seq, _ uint64) {
 			d.revealedSeq = seq
 			if seq != previous && d.revealID != "" {
-				ws.Reveal(d.revealID)
+				ws.RevealInProject(d.revealProject, d.revealID)
 			}
 		})
 		type treeDisplayKey struct {
@@ -157,6 +157,7 @@ func (d *navState) renderWorkspaceTree(list ui.Reader[*navListing], o sidebar.Wo
 			}, func(cfg treeDisplayKey) {
 				opts := o
 				opts.SelectedID = func() string { list.Get(); return d.selectedID }
+				opts.SelectedProjectID = func() string { list.Get(); return d.selectedProject }
 				opts.ShowWorktrees = cfg.showWorktrees
 				opts.RuntimeTagMode = cfg.runtimeTagMode
 				opts.HideWorkerBadges = cfg.hideWorkerBadges

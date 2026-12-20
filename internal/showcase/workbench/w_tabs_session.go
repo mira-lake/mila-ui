@@ -25,7 +25,7 @@ func (l workspaceLocation) environment(locale string) string {
 func (s *State) workspaceLocation(ctx b1ViewContext) workspaceLocation {
 	node, directory, branch := s.resolveB1TabWorkspaceContext(ctx)
 	return workspaceLocation{
-		parent:       navParentKey{ctx.projectID, ctx.worktreeID},
+		parent:       ctx.parentKey(),
 		projectLabel: ctx.projectLabel, node: node, directory: directory,
 		branch: branch,
 	}
@@ -35,7 +35,7 @@ func (s *State) tabEnvironment(ctx b1ViewContext, tab *b1Tab) sessionTabEnvironm
 	location := s.workspaceLocation(ctx)
 	isPrimaryWorktree := false
 	if ctx.worktreeID != "" {
-		if wt := s.nav.findWorktreeByID(ctx.worktreeID); wt != nil {
+		if wt := s.nav.findWorktree(ctx.parentKey()); wt != nil {
 			isPrimaryWorktree = wt.Primary
 		}
 	}

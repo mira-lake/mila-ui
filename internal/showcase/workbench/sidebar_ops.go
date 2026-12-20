@@ -10,11 +10,9 @@ import (
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
-func (d *navState) ensureWorktreeMeta(wt sidebar.WorkspaceWorktree) *worktreeMeta {
-	if d.worktreeMeta == nil {
-		d.worktreeMeta = make(map[string]*worktreeMeta)
-	}
-	if m := d.worktreeMeta[wt.ID]; m != nil {
+func (d *navState) ensureWorktreeMeta(projectID string, wt sidebar.WorkspaceWorktree) *worktreeMeta {
+	key := navParentKey{projectID, wt.ID}
+	if m := d.worktreeMeta[key]; m != nil {
 		return m
 	}
 	node := wt.Node
@@ -28,7 +26,7 @@ func (d *navState) ensureWorktreeMeta(wt sidebar.WorkspaceWorktree) *worktreeMet
 		node:        node,
 		path:        "~/worktrees/" + wt.Branch,
 	}
-	d.worktreeMeta[wt.ID] = m
+	d.setWorktreeMeta(key, m)
 	return m
 }
 
@@ -59,11 +57,11 @@ func (d *navState) ensureSessionMeta(locale string, sess sidebar.WorkspaceSessio
 	return m
 }
 
-func (d *navState) findWorktreeByID(wtID string) *sidebar.WorkspaceWorktree {
-	for pi := range d.projects {
-		for wi := range d.projects[pi].Worktrees {
-			if d.projects[pi].Worktrees[wi].ID == wtID {
-				return &d.projects[pi].Worktrees[wi]
+func (d *navState) findWorktree(key navParentKey) *sidebar.WorkspaceWorktree {
+	if p := d.findProjectByID(key.projectID); p != nil {
+		for i := range p.Worktrees {
+			if p.Worktrees[i].ID == key.worktreeID {
+				return &p.Worktrees[i]
 			}
 		}
 	}
@@ -79,14 +77,14 @@ func (d *navState) findProjectByID(projID string) *sidebar.WorkspaceProject {
 	return nil
 }
 
-func (d *navState) setWorktreeMeta(wtID string, meta *worktreeMeta) {
-	if wtID == "" || meta == nil {
+func (d *navState) setWorktreeMeta(key navParentKey, meta *worktreeMeta) {
+	if key.worktreeID == "" || meta == nil {
 		return
 	}
 	if d.worktreeMeta == nil {
-		d.worktreeMeta = make(map[string]*worktreeMeta)
+		d.worktreeMeta = make(map[navParentKey]*worktreeMeta)
 	}
-	d.worktreeMeta[wtID] = meta
+	d.worktreeMeta[key] = meta
 }
 
 func (d *navState) setSessionMeta(sessID string, meta *sessionMeta) {
@@ -146,7 +144,7 @@ func (d *navState) removeProjectByID(projectID string) ([]string, []string) {
 	var removedSessions []string
 	for _, wt := range p.Worktrees {
 		removedWTs = append(removedWTs, wt.ID)
-		if d.selectedID == wt.ID {
+		if d.selectedWorktree(p.ID, wt.ID) {
 			selInside = true
 		}
 		for _, sess := range wt.Sessions {
@@ -157,7 +155,7 @@ func (d *navState) removeProjectByID(projectID string) ([]string, []string) {
 			d.disposeSessionState(sess.ID)
 		}
 		delete(d.worktreeMenus, navParentKey{p.ID, wt.ID})
-		delete(d.worktreeMeta, wt.ID)
+		delete(d.worktreeMeta, navParentKey{p.ID, wt.ID})
 	}
 	for _, sess := range p.Sessions {
 		removedSessions = append(removedSessions, sess.ID)
@@ -190,7 +188,7 @@ func (d *navState) targetProjectAndWorktree() (projectID, worktreeID string) {
 		p := &d.projects[pi]
 		for wi := range p.Worktrees {
 			w := &p.Worktrees[wi]
-			if w.ID == d.selectedID {
+			if d.selectedWorktree(p.ID, w.ID) {
 				return p.ID, w.ID
 			}
 			for si := range w.Sessions {
@@ -439,19 +437,18 @@ func (d *navState) removeSessionByID(id string) {
 	}
 }
 
-func (d *navState) removeWorktreeByID(wtID string) (bool, []string) {
-	for pi := range d.projects {
-		p := &d.projects[pi]
+func (d *navState) removeWorktree(key navParentKey) (bool, []string) {
+	if p := d.findProjectByID(key.projectID); p != nil {
 		for wi := range p.Worktrees {
 			w := &p.Worktrees[wi]
-			if w.ID != wtID {
+			if w.ID != key.worktreeID {
 				continue
 			}
-			meta := d.ensureWorktreeMeta(*w)
-			if w.Primary || meta.locked || meta.dirtyFiles > 0 || meta.unmergedCommits > 0 || worktreeRunningCount(*w) > 0 {
+			meta := d.ensureWorktreeMeta(p.ID, *w)
+			if w.Primary || meta.locked || len(meta.changes) > 0 || meta.unmergedCommits > 0 || worktreeRunningCount(*w) > 0 {
 				return false, nil
 			}
-			selInside := d.selectedID == w.ID
+			selInside := d.selectedWorktree(p.ID, w.ID)
 			removedSessions := make([]string, 0, len(w.Sessions))
 			for _, s := range w.Sessions {
 				if d.selectedID == s.ID {
@@ -460,8 +457,8 @@ func (d *navState) removeWorktreeByID(wtID string) (bool, []string) {
 				removedSessions = append(removedSessions, s.ID)
 				d.disposeSessionState(s.ID)
 			}
-			d.worktreeMenus[navParentKey{p.ID, w.ID}].Dismiss()
-			delete(d.worktreeMeta, w.ID)
+			d.worktreeMenus[key].Dismiss()
+			delete(d.worktreeMeta, key)
 			copy(p.Worktrees[wi:], p.Worktrees[wi+1:])
 			p.Worktrees[len(p.Worktrees)-1] = sidebar.WorkspaceWorktree{}
 			p.Worktrees = p.Worktrees[:len(p.Worktrees)-1]
@@ -475,6 +472,7 @@ func (d *navState) removeWorktreeByID(wtID string) (bool, []string) {
 }
 
 func (d *navState) selectFallback() {
+	d.selectedProject = ""
 	for pi := range d.projects {
 		p := &d.projects[pi]
 		for wi := range p.Worktrees {
@@ -505,14 +503,15 @@ func (m *worktreeMeta) pushBranch() {
 }
 
 func (d *navState) handleWorktreeAction(locale, projID, wtID string, action sidebar.WorktreeMenuActionID) (bool, []string) {
-	orig := d.findWorktreeByID(wtID)
+	key := navParentKey{projID, wtID}
+	orig := d.findWorktree(key)
 	if orig == nil {
 		return false, nil
 	}
-	meta := d.ensureWorktreeMeta(*orig)
+	meta := d.ensureWorktreeMeta(projID, *orig)
 	switch action {
 	case sidebar.WorktreeActionOpenWorkspace:
-		d.selectID(orig.ID)
+		d.selectWorktree(key)
 	case sidebar.WorktreeActionNewSession:
 		d.createSessionInTarget(locale, projID, orig.ID)
 	case sidebar.WorktreeActionCopyPath:
@@ -526,7 +525,7 @@ func (d *navState) handleWorktreeAction(locale, projID, wtID string, action side
 	case sidebar.WorktreeActionSyncBase:
 		meta.behind = 0
 	case sidebar.WorktreeActionRemove:
-		return d.removeWorktreeByID(orig.ID)
+		return d.removeWorktree(key)
 	}
 	return false, nil
 }
