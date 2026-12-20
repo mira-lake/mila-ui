@@ -94,6 +94,37 @@ func (w *fileInputWindow) expect(t *testing.T, changes, saves []string) {
 	}
 }
 
+func TestFilesMarkdownSourceUnmountCancelsMark(t *testing.T) {
+	const path = "doc.md"
+	var state threadpanel.FilesState
+	state.Markdown.SetMode(markdowneditor.ModeSource)
+	data := ui.NewSignal(&threadpanel.FilesData{Document: &threadpanel.FileDocument{Path: path, Revision: "1", Content: "abc"}})
+	visible := ui.NewSignal(true)
+	tt := panelTester(t, func() {
+		ui.Show(visible.Get, func() {
+			threadpanel.FilesPanel(&state, data, threadpanel.FilesOptions{Width: 820, Prefs: &threadpanel.FilesPrefs{TreeClosed: true}})
+		})
+	}, 820, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	clickEditorBody(t, tt, path)
+	tt.Compose("wen", 3)
+	tt.Frame()
+	if !state.HasUnsavedChanges(path) {
+		t.Fatal("missing source mark")
+	}
+	visible.Set(false)
+	tt.Frame()
+	if state.HasUnsavedChanges(path) || state.Markdown.Markdown() != "abc" {
+		t.Errorf("detached file still has a provisional edit: %q", state.Markdown.Markdown())
+	}
+	visible.Set(true)
+	tt.Frame()
+	clickEditorBody(t, tt, path)
+	if state.HasUnsavedChanges(path) || state.Markdown.SourceState().Composing() {
+		t.Fatal("reopening a clean file revived an old composition")
+	}
+}
+
 func TestFilesMarkdownSourceComposition(t *testing.T) {
 	for _, finish := range []string{"replace", "same", "cancel"} {
 		t.Run(finish, func(t *testing.T) {

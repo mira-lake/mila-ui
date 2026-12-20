@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -75,6 +76,7 @@ func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) 
 	mount.Bind(state, func(st *FilesState) {
 		st.revealActiveFn = nil
 		st.Reset()
+		codechrome.ReleaseDetachedMark(&st.Code)
 	})
 
 	panelLabel := propTextOrI18n(c, o.Label, "threadPanelFilesTitle")

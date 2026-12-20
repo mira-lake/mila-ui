@@ -99,7 +99,7 @@ func (s *State) Composing() bool {
 
 func (s *State) richComposition() *ui.Signal[bool] {
 	if s.richMarked == nil {
-		s.richMarked = ui.NewSignal(false)
+		s.richMarked = ui.NewSignal(false).OwnedWrite()
 	}
 	return s.richMarked
 }

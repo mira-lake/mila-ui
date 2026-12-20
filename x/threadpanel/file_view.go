@@ -384,7 +384,7 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	retain := o.RetainOnUnmount
-	mount.Bind(state, func(s *FileViewState) { s.unmount(retain) })
+	owner := mount.Bind(state, func(s *FileViewState) { s.unmount(retain) })
 
 	prefs := o.Prefs
 	if prefs == nil {
@@ -461,6 +461,27 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 	}
 
 	hidden := c.WindowHidden()
+	// Observe a mark only when a new revision is waiting. The input method
+	// can clear its mark just before delivering committed text in the same
+	// event. Let the editor finish that edit before retrying the revision.
+	readers.WatchBool(func() bool {
+		d := readDoc()
+		if d == nil || state.draft.path != d.Path || state.draft.revision == d.Revision {
+			return false
+		}
+		if state.draft.kind == FileKindMarkdown {
+			return state.Markdown.Composing()
+		}
+		return state.Code.Composing()
+	}, func(active, prev bool) {
+		if !active && prev {
+			c.Post(func() {
+				if owner.Owner() == state && !state.HasUnsavedChanges() {
+					state.Refresh()
+				}
+			})
+		}
+	})
 	initialized := false
 	readers.WatchChange(func() any {
 		d := readPtr(doc)

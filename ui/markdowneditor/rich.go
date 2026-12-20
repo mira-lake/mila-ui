@@ -128,10 +128,12 @@ func (v *view) mountRich(cfg richConfig) {
 		return el.Valid() && v.input == el && v.doc == doc && v.Mode() == ModeRich && v.available()
 	}
 	var pressed, hit, open bool
+	mark := v.richComposition()
 	var marking bool
+	var beforeMark int
 	clearMark := func() {
-		if v.State.view == v && v.input == el && v.richMarked != nil && v.richMarked.Peek() {
-			v.richMarked.Set(false)
+		if v.State.view == v && v.input == el && mark.Peek() {
+			mark.Set(false)
 		}
 	}
 	var pressEpoch uint64
@@ -140,11 +142,6 @@ func (v *view) mountRich(cfg richConfig) {
 		ReadOnly: cfg.readOnly, Placeholder: cfg.placeholder,
 		OnChange: func() {
 			if live() && !v.readOnlyPeek() {
-				// Moving the caret can commit a mark without a text event.
-				// Starting a mark over a selection also edits the document.
-				if !marking {
-					clearMark()
-				}
 				v.updateSlash()
 				v.changed()
 			}
@@ -190,6 +187,23 @@ func (v *view) mountRich(cfg richConfig) {
 		Label(func() string { return v.editorLabel("Label") })
 	v.input = el
 	clearMark()
+	// A mark can replace a selection in the same input event. Once the
+	// event settles, any further document or selection change ends that
+	// mark, including native client commands that bypass ObserveInput.
+	readers.WatchFunc(func() bool {
+		active := mark.Get()
+		if active {
+			doc.Selection()
+		}
+		return active
+	}, func(active, prev bool) {
+		// Only a deletion can be the start of a composition over a
+		// selection. A native client can also commit text before the
+		// next frame, without an intervening input event.
+		if active && prev && (!marking || doc.Text().Len() >= beforeMark) {
+			clearMark()
+		}
+	}, nil)
 	ui.OnCleanup(func() {
 		clearMark()
 		if v.input == el {
@@ -199,11 +213,15 @@ func (v *view) mountRich(cfg richConfig) {
 		doc = nil
 	})
 	el.OnFocusLeave(clearMark).ObserveInput(func(ev ui.InputEvent) {
-		marking = ev.Kind == ui.InputCompose && ev.Text != ""
 		switch ev.Kind {
 		case ui.InputCompose, ui.InputText:
-			if marking && !cfg.readOnly && el.Focused() && live() {
-				v.richComposition().Set(true)
+			if ev.Kind == ui.InputCompose && ev.Text != "" && !cfg.readOnly && el.Focused() && live() {
+				beforeMark = doc.Text().Len()
+				if !marking {
+					marking = true
+					ui.Current().Post(func() { marking = false })
+				}
+				mark.Set(true)
 			} else {
 				clearMark()
 			}

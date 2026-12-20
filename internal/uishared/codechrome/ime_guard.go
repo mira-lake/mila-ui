@@ -1,11 +1,32 @@
 package codechrome
 
 import (
+	"reflect"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
+
+// ReleaseDetachedMark forgets a native composition left behind when a
+// focused editor was removed without a blur. Call only after detachment.
+// Keep the buffer, its history and all public options. The native state
+// has no unmark operation after its input client leaves the window.
+func ReleaseDetachedMark(st *editor.State) bool {
+	if st == nil || st.Buffer == nil || !ui.Untrack(st.Composing) {
+		return false
+	}
+	var clean editor.State
+	src, dst := reflect.ValueOf(st).Elem(), reflect.ValueOf(&clean).Elem()
+	for i := range dst.NumField() {
+		if field := dst.Field(i); field.CanSet() {
+			field.Set(src.Field(i))
+		}
+	}
+	*st = clean
+	return true
+}
 
 // CompositionGuard coordinates native editor IME composition tracking,
 // deferred locale refreshes while preedit is active, and buffer version

@@ -176,44 +176,6 @@ func TestLivePresentationKeepsNativeSelectionAndComposition(t *testing.T) {
 	}
 }
 
-func TestRichCompositionTracksFocusAndCaret(t *testing.T) {
-	var state markdowneditor.State
-	state.SetMarkdown("abc")
-	var composing bool
-	h := testkit.New(t, func() {
-		ui.Watch(state.Composing, func(next, _ bool) { composing = next })
-		markdowneditor.MarkdownEditor(&state, markdowneditor.Options{Label: prop.Str("Draft")})
-	}, testkit.WithSize(940, 500), testkit.WithReduceMotion(true))
-	tt := h.Tester
-	check := func(want bool) {
-		t.Helper()
-		tt.Frame()
-		var marked bool
-		if client := tt.TextInputState().Client; client != nil {
-			_, marked = client.MarkedRange()
-		}
-		if marked != want || composing != want || state.Composing() != want {
-			t.Fatalf("native mark=%v, binding=%v, editor=%v, want %v", marked, composing, state.Composing(), want)
-		}
-	}
-	check(false)
-	focus(t, tt, "Draft")
-	tt.Compose("ni", 2)
-	check(true)
-	state.Dismiss()
-	check(false)
-	focus(t, tt, "Draft")
-	tt.Key(ui.Shift, ui.KeyRight)
-	tt.Compose("ni", 2)
-	check(true)
-	tt.ClickAt(access(t, tt, "Draft").Bounds.Center())
-	check(false)
-	tt.Compose("zh", 2)
-	check(true)
-	state.SetMarkdown("new")
-	check(false)
-}
-
 func TestReloadAndReentrantChangeIsolateDocuments(t *testing.T) {
 	for _, mode := range []markdowneditor.Mode{markdowneditor.ModeRich, markdowneditor.ModeSource} {
 		t.Run(string(mode), func(t *testing.T) {

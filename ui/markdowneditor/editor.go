@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -156,6 +157,9 @@ func MarkdownEditor(state *State, o Options) ui.Element {
 				state.resumeSlash = v.slash.Peek() && v.slashLocale != ui.Untrack(ctx.Locale)
 			}
 			state.view = nil
+			if codechrome.ReleaseDetachedMark(&state.sourceState) {
+				state.publish()
+			}
 		}
 		v.root = ui.Element{}
 		v.body = ui.Element{}

@@ -550,12 +550,13 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 	// A newer revision can refresh a clean view. Keep dirty drafts bound to
 	// their original revision, so the new revision cannot arm an old save.
 	key := filesDocSyncKey{path: doc.Path, revision: doc.Revision, kind: kind}
+	reload := state.draft != key && (state.draft.kind == FileKindAuto || !ui.Untrack(func() bool { return state.HasUnsavedChanges() }))
 	if kind == FileKindMarkdown {
 		if state.previewKey.active {
 			state.ImageViewer.Dismiss()
 			state.previewKey = fileViewPreviewKey{}
 		}
-		if state.draft != key && (state.draft.kind == FileKindAuto || !ui.Untrack(func() bool { return state.Markdown.Dirty() })) {
+		if reload {
 			doc.loadMarkdown(&state.Markdown)
 			state.draft = key
 			state.editorChanged()
@@ -605,7 +606,7 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 		state.cancelAutoSave()
 		return
 	}
-	if state.Code.Buffer == nil || state.draft.kind == FileKindAuto || state.draft != key && !state.Code.Buffer.Modified() {
+	if state.Code.Buffer == nil || reload {
 		retireEditor(state.codeHandle)
 		state.Code.Buffer = doc.newCodeBuffer()
 		state.draft = key

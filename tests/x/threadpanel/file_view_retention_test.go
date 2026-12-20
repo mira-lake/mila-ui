@@ -80,6 +80,55 @@ func TestFileViewRetainsSeparateTabDrafts(t *testing.T) {
 	}
 }
 
+func TestFileViewRevisionDuringComposition(t *testing.T) {
+	for _, mode := range []string{"rich", "source", "code"} {
+		for _, finish := range []string{"commit", "cancel"} {
+			t.Run(mode+"/"+finish, func(t *testing.T) {
+				var state threadpanel.FileViewState
+				path := "doc.md"
+				marked := state.Markdown.Composing
+				if mode == "source" {
+					state.Markdown.SetMode(markdowneditor.ModeSource)
+				} else if mode == "code" {
+					path = "doc.go"
+					marked = state.Code.Composing
+				}
+				doc := ui.NewSignal(&threadpanel.FileDocument{Path: path, Revision: "1", Content: "first"})
+				tt := panelTester(t, func() {
+					threadpanel.FileView(&state, doc, threadpanel.FileViewOptions{})
+				}, 800, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.Frame()
+				clickEditorBody(t, tt, path)
+				tt.Compose("wen", 3)
+				tt.Frame()
+				if !marked() || mode == "rich" && state.Markdown.Dirty() {
+					t.Fatal("expected composition on the original document")
+				}
+				doc.Set(&threadpanel.FileDocument{Path: path, Revision: "2", Content: "second"})
+				tt.Frame()
+				if !marked() || fileViewText(&state, path) == "second" {
+					t.Fatal("external revision interrupted the composition")
+				}
+				doc.Set(&threadpanel.FileDocument{Path: path, Revision: "3", Content: "third"})
+				tt.Frame()
+				if finish == "commit" {
+					tt.Type("文")
+					tt.Frame()
+					if !state.HasUnsavedChanges() || !strings.Contains(fileViewText(&state, path), "文") {
+						t.Fatal("external revision replaced the committed input")
+					}
+				} else {
+					tt.Compose("", 0)
+					tt.Frame()
+					if state.HasUnsavedChanges() || fileViewText(&state, path) != "third" {
+						t.Fatal("canceling the composition did not apply the latest revision")
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestFileViewDraftBindingFollowsEditor(t *testing.T) {
 	var state threadpanel.FileViewState
 	t.Cleanup(state.Reset)
