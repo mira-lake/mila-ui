@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"bytes"
 	"slices"
 	"sort"
 	"strconv"
@@ -137,90 +136,4 @@ func (o *sessionOutline) project(q messagenav.IndexQuery) messagenav.EntryIndex 
 		}
 	}
 	return index
-}
-
-// The saved source consists of repeated prompts, a numbered prefix and
-// a minute clock. Match the distinct values once instead of formatting
-// and case-folding the entire directory on each keystroke.
-func (h savedHistory) matchKeys(dst, keys []uint64, q messagenav.IndexQuery) []uint64 {
-	if len(keys) == 0 {
-		return dst
-	}
-	if q.Text == "#" {
-		if len(dst) == 0 {
-			return keys
-		}
-		return append(dst, keys...)
-	}
-	// A copied title starts with its complete numbered prefix. Verify the
-	// remainder against just that turn, including any pasted line breaks.
-	if number, _, ok := strings.Cut(q.Text, " ·"); ok && strings.HasPrefix(number, "#") {
-		round, err := strconv.Atoi(number[1:])
-		if err == nil && round >= 3 && round-3 < len(keys) {
-			m := h.header(round - 3)
-			if q.Matches(messagenav.Entry{Label: m.text, Detail: m.text, Meta: m.sentAt}) {
-				dst = append(dst, keys[round-3])
-			}
-		}
-		return dst
-	}
-	var labels [savedPromptCount]string
-	var prompts [savedPromptCount]bool
-	common := 0
-	for kind := range prompts {
-		prompt := savedPrompt(kind)
-		if prompt == reportPrompt && h.report == "" {
-			continue
-		}
-		labels[kind] = " · " + strings.ToLower(prompt.text(h.locale))
-		prompts[kind] = strings.Contains(labels[kind], q.Text)
-		if prompts[kind] && prompt != detailedPrompt && prompt != reportPrompt {
-			common++
-		}
-	}
-	multiline := strings.Contains(q.Text, "\n")
-	var clocks [24 * 60]string
-	var times [24 * 60]bool
-	if multiline || (len(q.Text) <= len("00:00") && strings.Trim(q.Text, "0123456789:") == "") {
-		for i := range min(len(keys), len(times)) {
-			clocks[i] = historyTimestamp(i)
-			times[i] = strings.Contains(clocks[i], q.Text)
-		}
-	}
-	// Positive numbers have already taken the exact round path. A literal
-	// zero can occur in a prefix. Reuse a single buffer for searches that
-	// span the number, prompt or field boundaries.
-	zeros := strings.Trim(q.Text, "0") == ""
-	joined := multiline || strings.Contains(q.Text, " ·")
-	// The four regular prompts occur about once every four turns. Grow
-	// sparse results on demand and resolve a lone report by its position.
-	if common > 0 {
-		dst = slices.Grow(dst, common*(len(keys)/4+1))
-	} else if !prompts[detailedPrompt] && !zeros && !joined && !slices.Contains(times[:], true) {
-		if prompts[reportPrompt] {
-			dst = append(dst, keys[len(keys)-1])
-		}
-		return dst
-	}
-	var buf []byte
-	for i, key := range keys {
-		kind := h.template(i)
-		found := prompts[kind] || times[i%len(times)]
-		if !found && (zeros || joined) {
-			buf = strconv.AppendInt(append(buf[:0], '#'), int64(i+3), 10)
-			if joined {
-				buf = append(buf, labels[kind]...)
-			}
-			if multiline {
-				n := len(buf)
-				buf = append(append(buf, '\n'), buf[:n]...)
-				buf = append(append(buf, '\n'), clocks[i%len(times)]...)
-			}
-			found = bytes.Contains(buf, []byte(q.Text))
-		}
-		if found {
-			dst = append(dst, key)
-		}
-	}
-	return dst
 }

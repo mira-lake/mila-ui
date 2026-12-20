@@ -21,8 +21,9 @@ func TestSessionIndexMatchesCompleteDirectory(t *testing.T) {
 		all := outlineEntries(index)
 		for _, q := range []messagenav.IndexQuery{
 			{}, {Text: "#"}, {Text: "0"}, {Text: "00"}, {Text: "#0"}, {Text: "1:"}, {Text: "17:29"},
-			{Text: "3:59"}, {Text: "file"}, {Text: "regression"}, {Text: "文件"}, {Text: "配置"},
+			{Text: ":"}, {Text: "00:00"}, {Text: "3:59"}, {Text: "file"}, {Text: "regression"}, {Text: "文件"}, {Text: "配置"},
 			{Text: "1. empty"}, {Text: "·"}, {Text: "#3 ·"}, {Text: "3 ·"}, {Text: "12 · check"},
+			{Text: "3 · check"}, {Text: "4 · check"}, {Text: "04 · check"}, {Text: "64 · 检查"},
 			{Text: "#0064 ·"}, {Text: "#64 · check"}, {Text: "· 检查"}, {Text: "grows?\n#3"},
 			{Text: "grows?\n17:29"}, {Text: strings.ToLower(all[66].Label)},
 			{Text: "image.png"}, {Text: "summary"}, {Text: "boundary checks"}, {Text: "预期结果"},
@@ -75,5 +76,6 @@ func TestSessionIndexSparseMatches(t *testing.T) {
 			check("boundary", 1)
 		}
 		check("1. empty", turns/64)
+		check("000000000", 0)
 	}
 }
