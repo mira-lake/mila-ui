@@ -188,21 +188,24 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 			activeID:  prop.ReadText(o.ActiveID),
 			pendingID: prop.ReadText(o.PendingID),
 			pitch:     view.dims.Get().pitch,
-			over:      visCanHover(vis) && pointer.over.Get(),
 			keyboard:  keyboardActive(),
 			reduced:   reduced.Get(),
 			paused:    visPaused(vis),
 			palette:   makeRailPalette(tokens.Get()),
 		}
-		if w.over {
+		if !w.keyboard && visCanHover(vis) && pointer.over.Get() {
+			w.over = true
 			w.y, w.scrollY = pointer.y.Get(), view.scroll.Y()
 		}
 		return &w
 	}, func(a, b *railWave) bool {
 		return a != nil && b != nil && *a == *b
 	})
+	canHoverNow := func() bool {
+		return alive && visCanHover(visibility.Peek()) && !isDisabledNow()
+	}
 	hover := func(key entryRowKey, k uint64, y float32, move bool) {
-		if !visCanHover(visibility.Peek()) || isDisabledNow() {
+		if !canHoverNow() {
 			return
 		}
 		previous := pointer.hovered
@@ -241,7 +244,7 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		// OnPointer reports moves only during a press. Track free movement
 		// once in viewport coordinates so rows can scroll under a still pointer.
 		list.OnPointerMove(func(_, y float32) {
-			if pointer.over.Peek() {
+			if canHoverNow() && pointer.over.Peek() {
 				pointer.y.Set(y)
 			}
 		})
