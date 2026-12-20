@@ -372,7 +372,7 @@ func renderSampleQuestion(t *sessionTranscriptState, locale string, reduced bool
 									ID:          "three-cards",
 									Label:       wbText(locale, "默认 3 张卡（执行环境 / 上下文 / 协作）", "Default 3 cards (Environment / Context / Collaboration)"),
 									Description: wbText(locale, "执行计划留在面板设置里按需开启，减少与 WorkingBar 重复。", "Keep Execution plan optional in panel settings to avoid duplicating WorkingBar."),
-									Meta:        wbText(locale, "推荐", "Recommended"),
+									Meta:        wbText(locale, "推荐", "Top pick"),
 								},
 								{
 									ID:          "four-cards",
