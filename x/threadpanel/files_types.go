@@ -314,6 +314,13 @@ type FilesOptions struct {
 	OnOpenInTab func(path string)
 	// OnChange reports user edits to Markdown or Code documents with the current text.
 	OnChange func(path, content string)
+	// OnDraftChange reports the same edits as OnChange. Keep the latest
+	// reader per path to restore unfinished work with FileDocument.Draft.
+	// A reader returns the text at the time of the edit, even after the
+	// editor switches files. A nil reader means the edit returned to the
+	// saved text. Release the reader on save or close. Set only this callback
+	// to avoid copying the entire code buffer on each edit.
+	OnDraftChange func(path string, read func() string)
 	// OnLink receives Markdown links for host navigation. With no handler they are inert.
 	OnLink func(target string)
 	// OnSave reports a save intent for editable Markdown or Code documents.

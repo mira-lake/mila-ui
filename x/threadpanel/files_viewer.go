@@ -152,6 +152,28 @@ func resolveFilesViewerWidth(state *FilesState) float32 {
 	return winW
 }
 
+// Capture the edit before invoking either callback. A host may replace
+// the active document synchronously. Code snapshots share unchanged text.
+func (o *FilesOptions) reportEdit(path string, dirty bool, text string, buf *editor.Buffer) {
+	if o.OnChange != nil && buf != nil {
+		text = buf.String()
+	}
+	if o.OnDraftChange != nil {
+		var read func() string
+		if dirty {
+			if buf != nil && o.OnChange == nil {
+				read = buf.Snapshot().String
+			} else {
+				read = func() string { return text }
+			}
+		}
+		o.OnDraftChange(path, read)
+	}
+	if o.OnChange != nil {
+		o.OnChange(path, text)
+	}
+}
+
 func renderFilesMarkdownViewer(
 	state *FilesState,
 	prefs *FilesPrefs,
@@ -176,8 +198,8 @@ func renderFilesMarkdownViewer(
 		if prefs.AutoSave && o.OnSave != nil && (edited || !state.draftSubmitted()) {
 			state.scheduleAutoSave(prefs.AutoSave, docPath, FileKindMarkdown, dirty, ro)
 		}
-		if edited && o.OnChange != nil {
-			o.OnChange(docPath, md)
+		if edited {
+			o.reportEdit(docPath, dirty, md, nil)
 		}
 	}
 	onChange := func(md string) {
@@ -294,8 +316,8 @@ func renderFilesCodeViewer(
 				if prefs.AutoSave && o.OnSave != nil && (edited || !state.draftSubmitted()) {
 					state.scheduleAutoSave(prefs.AutoSave, doc.Path, kind, dirty, ro)
 				}
-				if edited && o.OnChange != nil {
-					o.OnChange(doc.Path, buf.String())
+				if edited {
+					o.reportEdit(doc.Path, dirty, "", buf)
 				}
 			}
 		})

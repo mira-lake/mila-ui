@@ -9928,6 +9928,7 @@ pkg x/threadpanel
     field OnCopyPath func(value string)
     field OnOpenInTab func(path string)
     field OnChange func(path string, content string)
+    field OnDraftChange func(path string, read func() string)
     field OnLink func(target string)
     field OnSave func(path string, content string)
     field OnReadDir func(filetree.FileTreeRead)

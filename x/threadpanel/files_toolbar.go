@@ -435,8 +435,8 @@ func renderFilesMarkdownRow2Actions(
 		if autoSaveActive {
 			state.scheduleAutoSave(prefs.AutoSave, docPath, FileKindMarkdown, dirty, readOnly)
 		}
-		if o.OnChange != nil {
-			o.OnChange(docPath, state.Markdown.Markdown())
+		if o.OnChange != nil || o.OnDraftChange != nil {
+			o.reportEdit(docPath, dirty, state.Markdown.Markdown(), nil)
 		}
 	}
 

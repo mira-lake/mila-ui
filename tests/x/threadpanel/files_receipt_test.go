@@ -64,6 +64,67 @@ func TestFilesRichCompositionProtectsDocument(t *testing.T) {
 	}
 }
 
+func TestFilesDraftSnapshots(t *testing.T) {
+	for _, mode := range []string{"code", "both", "rich", "source"} {
+		t.Run(mode, func(t *testing.T) {
+			var state threadpanel.FilesState
+			path := "doc.go"
+			if mode == "rich" || mode == "source" {
+				path = "doc.md"
+			}
+			if mode == "source" {
+				state.Markdown.SetMode(markdowneditor.ModeSource)
+			}
+			data := threadpanel.FilesData{Document: &threadpanel.FileDocument{Path: path, Revision: "1", Content: "abc"}}
+			var drafts []func() string
+			var texts []string
+			opts := threadpanel.FilesOptions{
+				Width: 760, Prefs: &threadpanel.FilesPrefs{TreeClosed: true},
+				OnDraftChange: func(p string, read func() string) {
+					if p != path {
+						t.Fatalf("edit attributed to %q", p)
+					}
+					drafts = append(drafts, read)
+				},
+			}
+			if mode == "both" {
+				opts.OnChange = func(_ string, text string) { texts = append(texts, text) }
+			}
+			tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 600, "en")
+			clickEditorBody(t, tt, path)
+			tt.Compose("wen", 3)
+			tt.Frame()
+			if len(drafts) != 0 {
+				t.Fatal("provisional input published a draft")
+			}
+			tt.Compose("", 0)
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Key(0, ui.KeyBackspace)
+			tt.Frame()
+			if len(drafts) != 1 || drafts[0] == nil || drafts[0]() != "" {
+				t.Fatal("deleting the text must produce an empty draft")
+			}
+			tt.Key(ui.Ctrl, ui.KeyZ)
+			tt.Frame()
+			if len(drafts) != 2 || drafts[1] != nil {
+				t.Fatal("undo to the baseline must release the draft")
+			}
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type("x")
+			tt.Frame()
+			data.Document = &threadpanel.FileDocument{Path: "other.go", Revision: "1", Content: "other"}
+			state.Refresh()
+			tt.Frame()
+			if len(drafts) != 3 || drafts[2] == nil || drafts[2]() != "x" || drafts[0]() != "" {
+				t.Fatal("edit snapshots changed after navigating away")
+			}
+			if mode == "both" && (len(texts) != 3 || texts[0] != "" || texts[1] != "abc" || texts[2] != "x") {
+				t.Fatalf("unexpected text notifications: %q", texts)
+			}
+		})
+	}
+}
+
 func TestFilesDraftBelongsToEditorKind(t *testing.T) {
 	const path = "doc"
 	for _, pair := range []struct{ from, to threadpanel.FileKind }{
