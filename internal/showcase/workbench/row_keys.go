@@ -33,20 +33,6 @@ func wbWatchChange(track, apply func()) {
 	})
 }
 
-// wbWatchWhen runs apply immediately and whenever probe reports that a derived
-// state changed.
-func wbWatchWhen(probe func() bool, apply func()) {
-	var rev uint64
-	ui.Watch(func() uint64 {
-		if probe() {
-			rev++
-		}
-		return rev
-	}, func(_, _ uint64) {
-		apply()
-	})
-}
-
 func stringSlicesEqual(a, b []string) bool {
 	if len(a) != len(b) {
 		return false

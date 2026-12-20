@@ -50,36 +50,26 @@ func (f *workspaceFile) draftCheckout(p *c1PanelsState) *c1PanelsState {
 }
 
 type workspaceFileSnapshot struct {
-	record                   *wbFileRecord
-	revision                 int
-	readOnly, binary         bool
-	kind                     threadpanel.FileKind
-	editor                   threadpanel.FilesEditorPrefs
-	autoSave, disablePreview bool
+	record           *wbFileRecord
+	revision         int
+	readOnly, binary bool
+	kind             threadpanel.FileKind
+	prefs            panelEditorPrefs
 }
 
 func (f *workspaceFile) view(source func() *wbFileRecord, o threadpanel.FileViewOptions) {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 	var snapshot *workspaceFileSnapshot
-	var docSig *ui.Signal[*threadpanel.FileDocument]
-	var cur, prev workspaceFileSnapshot
-	var hasPrev bool
-	wbWatchWhen(func() bool {
+	docSig := ui.NewSignal[*threadpanel.FileDocument](nil)
+	ui.Watch(func() workspaceFileSnapshot {
 		rec := source()
-		next := workspaceFileSnapshot{record: rec, editor: o.Prefs.Editor, autoSave: o.Prefs.AutoSave, disablePreview: o.Prefs.DisablePreview}
+		next := workspaceFileSnapshot{record: rec, prefs: sharedEditorPrefs(*o.Prefs)}
 		if rec != nil {
 			next.revision, next.readOnly, next.binary, next.kind = rec.revision, rec.readOnly, rec.binary, rec.kind
 		}
-		if !hasPrev || next != prev {
-			hasPrev = true
-			prev = next
-			cur = next
-			return true
-		}
-		return false
-	}, func() {
-		next := cur
+		return next
+	}, func(next, _ workspaceFileSnapshot) {
 		if f.record != next.record {
 			if f.record != nil {
 				f.close()
@@ -90,13 +80,10 @@ func (f *workspaceFile) view(source func() *wbFileRecord, o threadpanel.FileView
 			f.bufferRevision = next.revision
 		}
 		f.savedRevision = next.revision
-		doc := next.record.document("rev-" + strconv.Itoa(f.bufferRevision))
-		if snapshot == nil {
-			snapshot = &next
-			docSig = ui.NewSignal(doc)
-		} else {
-			snapshot = &next
-			docSig.Set(doc)
+		mounted := snapshot != nil
+		snapshot = &next
+		docSig.Set(next.record.document("rev-" + strconv.Itoa(f.bufferRevision)))
+		if mounted {
 			f.fileView.Refresh()
 		}
 	})

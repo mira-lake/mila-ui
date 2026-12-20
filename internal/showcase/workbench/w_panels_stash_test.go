@@ -282,9 +282,9 @@ func TestInspectorDraftBelongsToOpenFile(t *testing.T) {
 	p.openFile(first)
 	p.editInspectorFile(first, func() string { return "draft" })
 	doc := p.filesData("en").Document
-	before, git := p.observeFiles(), p.observeGit()
+	before, git := p.filesRev.Peek(), p.gitRev.Peek()
 	p.editInspectorFile(first, func() string { return "" })
-	if doc.Draft == nil || *doc.Draft != "draft" || p.observeFiles() != before || p.observeGit() != git {
+	if doc.Draft == nil || *doc.Draft != "draft" || p.filesRev.Peek() != before || p.gitRev.Peek() != git {
 		t.Fatal("typing replaced a published snapshot or refreshed unrelated views")
 	}
 	p.openFile(second)

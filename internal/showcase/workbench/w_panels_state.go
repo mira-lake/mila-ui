@@ -64,7 +64,6 @@ type c1PanelsState struct {
 	sortedFilePaths []string
 	openFiles       []string
 	activeFilePath  string
-	filesRevealSeq  uint64
 	filesRevealSig  *ui.Signal[uint64]
 	filesRev        *ui.Signal[uint64]
 	changesRev      *ui.Signal[uint64]
@@ -108,68 +107,17 @@ func newPanelState(prefs *panelPreferences) *c1PanelsState {
 	}
 }
 
-func (p *c1PanelsState) observeFiles() uint64 {
-	if p.filesRev == nil {
-		return 0
-	}
-	return p.filesRev.Get()
+// Each panel publishes an immutable snapshot only when its inputs change.
+// Watch tracks the revision alone, so building a snapshot cannot subscribe
+// the entire panel to a live editor buffer.
+func panelData[T any](revision *ui.Signal[uint64], locale string, build func(string) T) *ui.Signal[*T] {
+	data := ui.NewSignal[*T](nil)
+	ui.Watch(revision.Get, func(_, _ uint64) { data.Set(new(build(locale))) })
+	return data
 }
 
-func (p *c1PanelsState) filesChanged() {
-	if p.filesRev != nil {
-		p.filesRev.Set(p.filesRev.Peek() + 1)
-	}
-}
-
-func (p *c1PanelsState) observeFilesReveal() uint64 {
-	if p.filesRevealSig == nil {
-		return p.filesRevealSeq
-	}
-	return p.filesRevealSig.Get()
-}
-
-func (p *c1PanelsState) requestFilesReveal() {
-	p.filesRevealSeq++
-	if p.filesRevealSig != nil {
-		p.filesRevealSig.Set(p.filesRevealSeq)
-	}
-}
-
-func (p *c1PanelsState) observeChanges() uint64 {
-	if p.changesRev == nil {
-		return 0
-	}
-	return p.changesRev.Get()
-}
-
-func (p *c1PanelsState) changesChanged() {
-	if p.changesRev != nil {
-		p.changesRev.Set(p.changesRev.Peek() + 1)
-	}
-}
-
-func (p *c1PanelsState) observeGit() uint64 {
-	if p.gitRev == nil {
-		return 0
-	}
-	return p.gitRev.Get()
-}
-
-func (p *c1PanelsState) gitChanged() {
-	if p.gitRev != nil {
-		p.gitRev.Set(p.gitRev.Peek() + 1)
-	}
-}
-
-func (p *c1PanelsState) observeCollab() uint64 {
-	if p.collabRev == nil {
-		return 0
-	}
-	return p.collabRev.Get()
-}
-
-func (p *c1PanelsState) collabChanged() {
-	if p.collabRev != nil {
-		p.collabRev.Set(p.collabRev.Peek() + 1)
-	}
-}
+func (p *c1PanelsState) filesChanged()       { bumpRev(p.filesRev) }
+func (p *c1PanelsState) requestFilesReveal() { bumpRev(p.filesRevealSig) }
+func (p *c1PanelsState) changesChanged()     { bumpRev(p.changesRev) }
+func (p *c1PanelsState) gitChanged()         { bumpRev(p.gitRev) }
+func (p *c1PanelsState) collabChanged()      { bumpRev(p.collabRev) }

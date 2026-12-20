@@ -134,24 +134,19 @@ func settingsDragWidth(collapse ui.Reader[bool], demo *settingsDemo) *ui.Animate
 	const minWidth float32 = 92
 	c := ui.Current()
 	width := ui.NewAnimated(minWidth, ui.Animation{Duration: settingsDragDuration, Ease: ui.Linear})
-	var curRun, prevRun *settingsPlayback
-	var curCollapse, prevCollapse, hasPrev bool
-	wbWatchWhen(func() bool {
+	type dragState struct {
+		run       *settingsPlayback
+		collapsed bool
+	}
+	ui.Watch(func() dragState {
 		run := demo.run.Get()
 		if run != nil && run.released.Get() {
 			run = nil
 		}
-		col := collapse.Get()
-		if !hasPrev || run != prevRun || col != prevCollapse {
-			hasPrev = true
-			prevRun, prevCollapse = run, col
-			curRun, curCollapse = run, col
-			return true
-		}
-		return false
-	}, func() {
-		if curRun == nil {
-			if curCollapse {
+		return dragState{run, collapse.Get()}
+	}, func(next, _ dragState) {
+		if next.run == nil {
+			if next.collapsed {
 				width.Jump(0)
 			} else {
 				width.Jump(minWidth)
@@ -159,10 +154,10 @@ func settingsDragWidth(collapse ui.Reader[bool], demo *settingsDemo) *ui.Animate
 			return
 		}
 		target := minWidth
-		if curCollapse {
+		if next.collapsed {
 			target -= 30
 		}
-		elapsed := max(0, c.Now().Sub(curRun.started))
+		elapsed := max(0, c.Now().Sub(next.run.started))
 		if elapsed >= settingsDragDuration {
 			width.Jump(target)
 			return

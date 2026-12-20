@@ -14,15 +14,7 @@ import (
 
 func (s *State) renderChangesPanel(locale string, _ ui.Reader[float32], reduced ui.Reader[bool]) {
 	p := s.panels()
-	var data *ui.Signal[*threadpanel.ChangesData]
-	ui.Watch(p.observeChanges, func(_, _ uint64) {
-		next := new(p.changesData(locale))
-		if data == nil {
-			data = ui.NewSignal(next)
-		} else {
-			data.Set(next)
-		}
-	})
+	data := panelData(p.changesRev, locale, p.changesData)
 	stage := func(path string, staged bool) {
 		p.setFileStaged(path, staged)
 		p.changes.Refresh()
@@ -44,7 +36,6 @@ func (s *State) renderChangesPanel(locale string, _ ui.Reader[float32], reduced 
 		}, s.workspaceChanged),
 		OnOpenFileInTab: func(path string) {
 			s.openDiffInB1Tab(locale, path)
-			s.workspaceChanged()
 		},
 		OnAttachToChat: func(ref threadpanel.ChangeSelectionRef) {
 			path := ref.Path
@@ -128,7 +119,7 @@ func (p *c1PanelsState) discardFileDialog(locale string, active func() bool, cha
 		})
 	}
 	blocked := func() string {
-		p.observeGit()
+		p.gitRev.Get()
 		return p.draftBlockReason(locale, target.Get())
 	}
 	surface.AlertDialog(open, surface.DialogOptions{

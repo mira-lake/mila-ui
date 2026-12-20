@@ -362,7 +362,7 @@ func TestInspectorFileInputAndFeedback(t *testing.T) {
 	tt := newWorkbenchTester(t, func() {
 		ui.Show(show, func() {
 			var data *ui.Signal[*threadpanel.FilesData]
-			ui.Watch(p.observeFiles, func(_, _ uint64) {
+			ui.Watch(p.filesRev.Get, func(_, _ uint64) {
 				next := new(p.filesData("en"))
 				if data == nil {
 					data = ui.NewSignal(next)
@@ -432,7 +432,7 @@ func TestInspectorFileSwitchAndExternalSave(t *testing.T) {
 	p.filesPrefs.AutoSave = true
 	tt := newWorkbenchTester(t, func() {
 		var data *ui.Signal[*threadpanel.FilesData]
-		ui.Watch(p.observeFiles, func(_, _ uint64) {
+		ui.Watch(p.filesRev.Get, func(_, _ uint64) {
 			next := new(p.filesData("en"))
 			if data == nil {
 				data = ui.NewSignal(next)

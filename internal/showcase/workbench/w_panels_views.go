@@ -128,15 +128,7 @@ func (s *State) showInspectorPanel(panel c1Panel) {
 
 func (s *State) renderOverviewPanel(locale string, reduced ui.Reader[bool]) {
 	p := s.panels()
-	var data *ui.Signal[*threadpanel.OverviewData]
-	ui.Watch(p.observeGit, func(_, _ uint64) {
-		next := new(p.overviewData(locale))
-		if data == nil {
-			data = ui.NewSignal(next)
-		} else {
-			data.Set(next)
-		}
-	})
+	data := panelData(p.gitRev, locale, p.overviewData)
 	opts := threadpanel.OverviewOptions{
 		FitViewport: true,
 		OnBaseChange: func(string) {
@@ -162,15 +154,7 @@ func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], 
 	isWide := ui.NewMemo(func() bool {
 		return width.Get() >= threadpanel.WideSplitThreshold
 	})
-	var data *ui.Signal[*threadpanel.GitData]
-	ui.Watch(p.observeGit, func(_, _ uint64) {
-		next := new(p.gitData(locale))
-		if data == nil {
-			data = ui.NewSignal(next)
-		} else {
-			data.Set(next)
-		}
-	})
+	data := panelData(p.gitRev, locale, p.gitData)
 	openCommit := func(sha string) {
 		p.git.SelectedSHA = sha
 		p.changesScope = threadpanel.ChangeScopeCommit

@@ -29,7 +29,7 @@ func (s *State) renderB1FileTab(locale string, tab *b1Tab, reduced bool) {
 			},
 			ScopeKey: panels.location.parent.worktreeViewKey(),
 			RootPath: func() string {
-				panels.observeFiles()
+				panels.filesRev.Get()
 				return panels.location.directory
 			},
 			MissingPath:  prop.Str(path),

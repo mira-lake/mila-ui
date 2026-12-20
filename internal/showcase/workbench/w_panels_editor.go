@@ -26,38 +26,25 @@ func (s *State) renderFilesPanel(locale string, _ ui.Reader[float32], reduced ui
 	p := s.panels()
 	p.filesMounted++
 	ui.OnCleanup(func() { p.filesMounted-- })
-	var data *ui.Signal[*threadpanel.FilesData]
-	ui.Watch(p.observeFiles, func(_, _ uint64) {
-		next := new(p.filesData(locale))
-		if data == nil {
-			data = ui.NewSignal(next)
-		} else {
-			data.Set(next)
-		}
-	})
-	lastShared := sharedEditorPrefs(p.filesPrefs)
-	prefs := ui.NewMemoFunc(func() *panelEditorPrefs {
+	data := panelData(p.filesRev, locale, p.filesData)
+	shared := sharedEditorPrefs(p.filesPrefs)
+	ui.Watch(func() panelEditorPrefs {
 		s.observeWorkspace()
-		cur := sharedEditorPrefs(p.filesPrefs)
-		lastShared = cur
-		return new(cur)
-	}, func(a, b *panelEditorPrefs) bool { return *a == *b })
-	firstPrefs := true
-	ui.Watch(prefs.Get, func(_, _ *panelEditorPrefs) {
-		if firstPrefs {
-			firstPrefs = false
-			return
+		return sharedEditorPrefs(p.filesPrefs)
+	}, func(next, _ panelEditorPrefs) {
+		if next != shared {
+			shared = next
+			p.filesPanel.Refresh()
 		}
-		p.filesPanel.Refresh()
 	})
 	opts := threadpanel.FilesOptions{
 		Prefs: &p.filesPrefs,
 		OnPrefsChange: func(next threadpanel.FilesPrefs) {
-			prev := *prefs.Peek()
-			cur := sharedEditorPrefs(next)
 			p.filesPrefs = next
-			if cur != prev || cur != lastShared {
-				lastShared = cur
+			// The panel already refreshed its own editor. Only notify file
+			// tabs when a preference they share actually changed.
+			if cur := sharedEditorPrefs(next); cur != shared {
+				shared = cur
 				s.workspaceChanged()
 			}
 		},
@@ -81,7 +68,6 @@ func (s *State) renderFilesPanel(locale string, _ ui.Reader[float32], reduced ui
 				return
 			}
 			s.openFileInB1Tab(locale, path)
-			s.workspaceChanged()
 		},
 		OnSave: func(path, content string) {
 			if !s.isActivePanels(p) {
@@ -101,7 +87,7 @@ func (s *State) renderFilesPanel(locale string, _ ui.Reader[float32], reduced ui
 		render()
 	}
 	firstReveal := true
-	ui.Watch(p.observeFilesReveal, func(seq, _ uint64) {
+	ui.Watch(p.filesRevealSig.Get, func(seq, _ uint64) {
 		if firstReveal {
 			firstReveal = false
 			return

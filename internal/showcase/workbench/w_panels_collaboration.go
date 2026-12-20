@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -133,33 +134,20 @@ func (s *State) renderCollaborationPanel(locale string, reduced ui.Reader[bool])
 		ctx := s.resolveActiveB1View()
 		return new(s.collaborationContext(locale, ctx, s.resolveEffectiveOwner(ctx)))
 	}, func(a, b *threadpanel.CollaborationData) bool {
-		if a.CurrentID != b.CurrentID || len(a.Members) != len(b.Members) {
-			return false
-		}
-		for i := range a.Members {
-			if a.Members[i] != b.Members[i] {
-				return false
-			}
-		}
-		return true
+		return a.CurrentID == b.CurrentID && slices.Equal(a.Members, b.Members)
 	})
-	var data *ui.Signal[*threadpanel.CollaborationData]
+	data := ui.NewSignal[*threadpanel.CollaborationData](nil)
 	type collabKey struct {
 		ctx *threadpanel.CollaborationData
 		rev uint64
 	}
 	ui.Watch(func() collabKey {
-		return collabKey{context.Get(), p.observeCollab()}
+		return collabKey{context.Get(), p.collabRev.Get()}
 	}, func(v, _ collabKey) {
-		next := new(p.collaborationSnapshot(locale, *v.ctx))
-		if data == nil {
-			data = ui.NewSignal(next)
-		} else {
-			data.Set(next)
-		}
+		data.Set(new(p.collaborationSnapshot(locale, *v.ctx)))
 	})
 	current := func() bool {
-		if !s.isActivePanels(p) || data == nil {
+		if !s.isActivePanels(p) {
 			return false
 		}
 		cur := data.Peek()
@@ -168,7 +156,6 @@ func (s *State) renderCollaborationPanel(locale string, reduced ui.Reader[bool])
 	open := func(id string) {
 		if current() {
 			s.openCollabMemberInB1Tab(locale, id)
-			s.workspaceChanged()
 		}
 	}
 	opts := threadpanel.CollaborationOptions{
