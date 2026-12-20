@@ -180,6 +180,40 @@ func (p *c1PanelsState) commits(locale string) []threadpanel.GitCommit {
 	return p.ensureCommits(locale)
 }
 
+func (m *worktreeMeta) remoteActions(locale string) (threadpanel.GitPrimaryAction, []threadpanel.GitMenuAction) {
+	var primary threadpanel.GitPrimaryAction
+	if !m.hasRemote {
+		return primary, nil
+	}
+	fetch := threadpanel.GitMenuAction{ID: "fetch", Label: wbText(locale, "获取远端", "Fetch"), Command: "git fetch", Icon: icons.RefreshCw()}
+	if !m.hasUpstream {
+		primary = threadpanel.GitPrimaryAction{ID: "publish", Label: wbText(locale, "发布分支", "Publish branch")}
+		return primary, []threadpanel.GitMenuAction{
+			{ID: primary.ID, Label: primary.Label, Command: "git push -u", Icon: icons.Upload()}, fetch,
+		}
+	}
+	push := threadpanel.GitMenuAction{ID: "push", Label: wbText(locale, "推送分支", "Push branch"), Command: "git push", Icon: icons.Upload()}
+	if m.ahead > 0 {
+		primary = threadpanel.GitPrimaryAction{
+			ID:    "push",
+			Label: wbText(locale, fmt.Sprintf("推送到远端 (%d)", m.ahead), fmt.Sprintf("Push to remote (%d)", m.ahead)),
+		}
+	} else {
+		push.Disabled = true
+		push.Reason = wbText(locale, "没有待推送的提交", "No commits to push")
+		if m.behind > 0 {
+			primary = threadpanel.GitPrimaryAction{
+				ID:    "pull",
+				Label: wbText(locale, fmt.Sprintf("拉取并同步 (%d)", m.behind), fmt.Sprintf("Pull updates (%d)", m.behind)),
+			}
+		}
+	}
+	return primary, []threadpanel.GitMenuAction{
+		push, fetch,
+		{ID: "pull", Label: wbText(locale, "拉取更新", "Pull"), Command: "git pull", Icon: icons.Download()},
+	}
+}
+
 func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 	if p.folder() {
 		return threadpanel.GitData{}
@@ -198,24 +232,12 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 		})
 	}
 
-	var showCommitBox bool
-	var primary threadpanel.GitPrimaryAction
-	switch {
-	case len(p.changeFiles) > 0:
-		showCommitBox = true
+	primary, actions := p.worktree.remoteActions(locale)
+	showCommitBox := len(p.changeFiles) > 0
+	if showCommitBox {
 		primary = threadpanel.GitPrimaryAction{
 			ID:    "commit",
 			Label: wbText(locale, "保存并提交", "Commit changes"),
-		}
-	case p.worktree.ahead > 0:
-		primary = threadpanel.GitPrimaryAction{
-			ID:    "push",
-			Label: wbText(locale, fmt.Sprintf("推送到远端 (%d)", p.worktree.ahead), fmt.Sprintf("Push to remote (%d)", p.worktree.ahead)),
-		}
-	case p.worktree.behind > 0:
-		primary = threadpanel.GitPrimaryAction{
-			ID:    "pull",
-			Label: wbText(locale, fmt.Sprintf("拉取并同步 (%d)", p.worktree.behind), fmt.Sprintf("Pull updates (%d)", p.worktree.behind)),
 		}
 	}
 
@@ -227,10 +249,6 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 	if len(p.changeFiles) == 0 {
 		noChangesReason = wbText(locale, "当前没有未提交改动", "No uncommitted changes")
 	}
-	noAheadReason := ""
-	if p.worktree.ahead == 0 {
-		noAheadReason = wbText(locale, "没有待推送的提交", "No commits to push")
-	}
 
 	return threadpanel.GitData{
 		Branch:     p.location.branch,
@@ -240,7 +258,6 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 			{ID: "origin/main", Label: "origin/main", Meta: "a71c9e2"},
 		},
 		SyncState:     syncState,
-		SyncWarning:   p.gitSyncNote,
 		Ahead:         p.worktree.ahead,
 		Behind:        p.worktree.behind,
 		ChangedCount:  len(p.changeFiles),
@@ -249,26 +266,24 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 		ShowCommitBox: showCommitBox,
 		CommitFiles:   commitFiles,
 		PrimaryAction: primary,
-		MenuActions: []threadpanel.GitMenuAction{
-			{ID: "push", Label: wbText(locale, "推送分支", "Push branch"), Command: "git push", Icon: icons.Upload(), Disabled: p.worktree.ahead == 0, Reason: noAheadReason},
-			{ID: "fetch", Label: wbText(locale, "获取远端", "Fetch"), Command: "git fetch", Icon: icons.RefreshCw()},
-			{ID: "pull", Label: wbText(locale, "拉取更新", "Pull"), Command: "git pull", Icon: icons.Download()},
-			{ID: "stash", Label: wbText(locale, "Stash 变更", "Stash changes"), Command: "git stash", Icon: icons.Archive(), Section: 1, Disabled: len(p.changeFiles) == 0, Reason: noChangesReason},
-			{ID: "discard", Label: wbText(locale, "放弃全部未提交改动", "Discard all changes"), Command: "git checkout -- .", Icon: icons.Trash2(), Section: 2, Danger: true, HoldDuration: 600 * time.Millisecond, Disabled: len(p.changeFiles) == 0, Reason: noChangesReason},
-		},
+		MenuActions: append(actions,
+			threadpanel.GitMenuAction{ID: "stash", Label: wbText(locale, "Stash 变更", "Stash changes"), Command: "git stash", Icon: icons.Archive(), Section: 1, Disabled: !showCommitBox, Reason: noChangesReason},
+			threadpanel.GitMenuAction{ID: "discard", Label: wbText(locale, "放弃全部未提交改动", "Discard all changes"), Command: "git checkout -- .", Icon: icons.Trash2(), Section: 2, Danger: true, HoldDuration: 600 * time.Millisecond, Disabled: !showCommitBox, Reason: noChangesReason},
+		),
 		Commits: commits,
 		Now:     p.now,
 	}
 }
 
 func (p *c1PanelsState) gitAction(id string) {
+	// Fetch refreshes the panel without integrating any incoming commits.
 	switch id {
-	case "fetch", "pull":
-		p.worktree.behind = 0
-		p.gitSyncNote = ""
-	case "push":
-		p.worktree.ahead = 0
-		p.gitSyncNote = ""
+	case "pull":
+		if p.worktree.hasRemote && p.worktree.hasUpstream {
+			p.worktree.behind = 0
+		}
+	case "publish", "push":
+		p.worktree.pushBranch()
 	case "stash", "discard":
 		p.replaceChanges(nil)
 	}

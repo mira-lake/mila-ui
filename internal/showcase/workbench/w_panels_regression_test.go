@@ -153,6 +153,36 @@ func TestInspectorAndWorktreeActionsShareStatus(t *testing.T) {
 	}
 }
 
+func TestInspectorPublishesUntrackedBranch(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	tt, step := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
+	step(func() {
+		s.nav.selectID("wb-sess-clip")
+		s.showInspectorPanel(c1PanelGit)
+	})
+	meta := s.nav.worktreeMeta["wb-wt-ui-scroll"]
+	if !meta.hasRemote || meta.hasUpstream || meta.ahead == 0 {
+		t.Fatal("expected an unpublished branch with local commits")
+	}
+	if err := tt.Click("Publish branch"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !meta.hasUpstream || meta.ahead != 0 || tt.HasText("Publish branch") {
+		t.Fatal("publishing did not update both the worktree and Git panel")
+	}
+	branch, ok := tt.Find("fix/scroll-clip")
+	if !ok {
+		t.Fatal("missing sidebar worktree")
+	}
+	tt.RightClickAt(branch.Center())
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleMenuItem, "Push branch"); !ok || tt.HasText("Publish branch") {
+		t.Fatal("worktree menu still offers to publish the tracked branch")
+	}
+}
+
 func TestSidebarCommitBelongsToItsWorktree(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)

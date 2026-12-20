@@ -62,7 +62,6 @@ type c1PanelsState struct {
 	gitCommitLocale   string
 	gitCommitSeq      int
 	worktree          *worktreeMeta
-	gitSyncNote       string
 	changesScope      threadpanel.ChangeScope
 	changeFiles       []threadpanel.ChangeFile
 	changeNotes       []threadpanel.ChangeReviewNote
@@ -152,12 +151,12 @@ func (p *c1PanelsState) init() {
 	p.initFiles()
 }
 
-// Publish a location change on the same revisions used by the mounted
-// panels. Switching sessions within one checkout leaves the editors intact.
 func (p *c1PanelsState) folder() bool {
 	return p.location.parent.projectID != "" && p.location.parent.worktreeID == ""
 }
 
+// Publish a location change on the same revisions used by the mounted
+// panels. Switching sessions within one checkout leaves the editors intact.
 func (p *c1PanelsState) setLocation(next workspaceLocation, meta *worktreeMeta) {
 	prev := p.location
 	if next == prev && (meta == nil || meta == p.worktree) {

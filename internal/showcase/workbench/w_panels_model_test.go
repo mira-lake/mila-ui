@@ -10,6 +10,34 @@ import (
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
+func TestInspectorGitRemoteActions(t *testing.T) {
+	p := new(c1PanelsState)
+	p.init()
+	defer p.close()
+	p.replaceChanges(nil)
+	p.worktree.ahead, p.worktree.behind = 2, 1
+	local := p.gitData("en")
+	if local.PrimaryAction.ID != "" {
+		t.Errorf("unexpected local action %q", local.PrimaryAction.ID)
+	}
+	for _, a := range local.MenuActions {
+		switch a.ID {
+		case "publish", "push", "pull", "fetch":
+			t.Errorf("offered %q without a remote", a.ID)
+		}
+	}
+	p.worktree.hasRemote = true
+	p.worktree.hasUpstream = true
+	p.gitAction("fetch")
+	if p.worktree.behind != 1 {
+		t.Fatal("fetch applied incoming commits without pulling")
+	}
+	p.gitAction("pull")
+	if p.worktree.behind != 0 {
+		t.Fatal("pull did not synchronize incoming commits")
+	}
+}
+
 func TestInspectorRetainsPublishedSnapshots(t *testing.T) {
 	p := new(c1PanelsState)
 	p.init()

@@ -497,6 +497,13 @@ func (d *navState) selectFallback() {
 	d.selectedID = ""
 }
 
+func (m *worktreeMeta) pushBranch() {
+	if m.hasRemote {
+		m.hasUpstream = true
+		m.ahead = 0
+	}
+}
+
 func (d *navState) handleWorktreeAction(locale, projID, wtID string, action sidebar.WorktreeMenuActionID) (bool, []string) {
 	orig := d.findWorktreeByID(wtID)
 	if orig == nil {
@@ -514,11 +521,8 @@ func (d *navState) handleWorktreeAction(locale, projID, wtID string, action side
 		}
 	case sidebar.WorktreeActionMergeToBase:
 		meta.unmergedCommits = 0
-	case sidebar.WorktreeActionPublishBranch:
-		meta.hasUpstream = true
-		meta.ahead = 0
-	case sidebar.WorktreeActionPush:
-		meta.ahead = 0
+	case sidebar.WorktreeActionPublishBranch, sidebar.WorktreeActionPush:
+		meta.pushBranch()
 	case sidebar.WorktreeActionSyncBase:
 		meta.behind = 0
 	case sidebar.WorktreeActionRemove:
