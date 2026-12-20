@@ -22,6 +22,16 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func gitActionsVisible(d GitData) bool {
+	return d.ShowCommitBox || gitActionRowVisible(d)
+}
+
+func gitActionRowVisible(d GitData) bool {
+	return d.PrimaryAction.Label != "" ||
+		d.SecondaryAction != nil && d.SecondaryAction.Label != "" ||
+		len(filterGitMenuActions(d.MenuActions, d.PrimaryAction.ID)) > 0
+}
+
 func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptions) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -39,12 +49,7 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 		}
 		return GitData{}
 	}
-	showActionsMemo := ui.NewMemo(func() bool {
-		d := readData()
-		menuActions := filterGitMenuActions(d.MenuActions, d.PrimaryAction.ID)
-		hasSecondary := d.SecondaryAction != nil && d.SecondaryAction.Label != ""
-		return d.ShowCommitBox || d.PrimaryAction.Label != "" || hasSecondary || len(menuActions) > 0
-	})
+	showActionsMemo := ui.NewMemo(func() bool { return gitActionsVisible(readData()) })
 
 	readers.WatchChange(func() any {
 		return struct {
@@ -53,10 +58,7 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 		}{readPtr(data), state.changes()}
 	}, func() {
 		d := peekData()
-		menuActions := filterGitMenuActions(d.MenuActions, d.PrimaryAction.ID)
-		hasSecondary := d.SecondaryAction != nil && d.SecondaryAction.Label != ""
-		showActions := d.ShowCommitBox || d.PrimaryAction.Label != "" || hasSecondary || len(menuActions) > 0
-		if !showActions || len(menuActions) == 0 {
+		if len(filterGitMenuActions(d.MenuActions, d.PrimaryAction.ID)) == 0 {
 			state.actionMenu.Dismiss()
 		}
 	})
@@ -127,26 +129,10 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 					MaxLines:    gitCommitMaxLines,
 				}).Disabled(func() bool { return readData().PrimaryAction.Running }).Key("commit-message")
 
-				ui.DynamicOn(func() any {
-					return struct {
-						d      *GitData
-						rev    uint64
-						locale string
-					}{readPtr(data), state.changes(), c.Locale()}
-				}, func(any) {
-					d := peekData()
-					if len(d.CommitFiles) > 0 {
-						renderGitPickFiles(state, d, o)
-					}
-				})
+				mountGitFileChoices(state, data, o)
 			})
 
-			hasActionRow := ui.NewMemo(func() bool {
-				d := readData()
-				menuActions := filterGitMenuActions(d.MenuActions, d.PrimaryAction.ID)
-				hasSecondary := d.SecondaryAction != nil && d.SecondaryAction.Label != ""
-				return d.PrimaryAction.Label != "" || hasSecondary || len(menuActions) > 0
-			})
+			hasActionRow := ui.NewMemo(func() bool { return gitActionRowVisible(readData()) })
 			ui.Show(hasActionRow, func() {
 				var primaryBtn ui.Element
 				hasPrimary := ui.NewMemo(func() bool { return readData().PrimaryAction.Label != "" })
@@ -308,24 +294,24 @@ func gitActionIdentity(id, branch string, running, disabled, showCommitBox bool)
 	return id + "\x00" + branch + "\x00" + string(flags)
 }
 
-func renderGitPickFiles(state *GitState, data GitData, o GitOptions) {
+func renderGitPickFiles(state *GitState, files []GitFileSelection, partial bool, o GitOptions) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 
 	selectedCount := 0
-	for _, f := range data.CommitFiles {
+	for _, f := range files {
 		if f.Staged {
 			selectedCount++
 		}
 	}
 	title := panelTextLive("threadPanelGitPickFiles", map[string]any{
 		"selected": selectedCount,
-		"total":    len(data.CommitFiles),
+		"total":    len(files),
 	})
 
 	forcedOpen := true
 	openPtr := &state.PickFilesOpen
-	if data.ExternalPartialStaging {
+	if partial {
 		openPtr = &forcedOpen
 	}
 
@@ -336,7 +322,7 @@ func renderGitPickFiles(state *GitState, data GitData, o GitOptions) {
 			LeadingDisclosure: true,
 		}, func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
-				if data.ExternalPartialStaging {
+				if partial {
 					ui.Text(i18n.Live(c, "threadPanelGitPartialStagingNote")).Key("partial-note").
 						Style(
 							paintutil.MicroSize(tokens),
@@ -347,7 +333,7 @@ func renderGitPickFiles(state *GitState, data GitData, o GitOptions) {
 						)
 				}
 				onToggle := o.OnToggleCommitFile
-				for i, f := range data.CommitFiles {
+				for i, f := range files {
 					file := f
 					checked := file.Staged
 					name, dir := pathcore.SplitDisplayPath(file.Path)

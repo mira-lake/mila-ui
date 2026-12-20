@@ -12,6 +12,34 @@ import (
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
+func BenchmarkGitPanelWorkingTreeUpdate(b *testing.B) {
+	data := sampleGitData()
+	for i := 0; i < 100; i++ {
+		data.Commits = append(data.Commits, threadpanel.GitCommit{
+			SHA: fmt.Sprintf("%040x", i), Subject: fmt.Sprintf("Change %d", i), Timestamp: data.Now,
+		})
+	}
+	state := threadpanel.GitState{SelectedSHA: data.Commits[0].SHA}
+	snapshots := [2]threadpanel.GitData{data, data}
+	snapshots[1].ChangedCount++
+	sig := ui.NewSignal(&snapshots[0])
+	tt := panelTester(b, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		threadpanel.GitPanel(&state, sig, threadpanel.GitOptions{
+			Width: 760, FitViewport: true, OnOpenChanges: func() {},
+		})
+	}, 760, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := range b.N {
+		sig.Set(&snapshots[1-i%2])
+		tt.Frame()
+	}
+}
+
 func BenchmarkFilesPanelTabsWarmFrame(b *testing.B) {
 	openFiles := make([]string, 24)
 	nodes := make([]*filetree.FileNode, 0, 24)

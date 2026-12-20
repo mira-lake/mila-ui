@@ -210,7 +210,6 @@ func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], 
 		},
 		OnMenuAction: func(id string) {
 			p.gitAction(id)
-			p.git.Refresh()
 			changed()
 		},
 		OnSelectCommit: func(sha string) {

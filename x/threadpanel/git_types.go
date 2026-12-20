@@ -191,6 +191,8 @@ type GitData struct {
 	// are automatically omitted.
 	MenuActions []GitMenuAction
 	// Commits is the linear list of commits displayed in the timeline rail.
+	// Reuse the immutable slice for working tree updates. Publish a new
+	// slice when changing a commit or its files.
 	Commits []GitCommit
 	// Now is the caller-supplied reference clock used to format relative commit
 	// timestamps and running action elapsed duration.

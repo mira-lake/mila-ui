@@ -67,6 +67,21 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 	label := propTextOrI18n(c, o.Label, "threadPanelGitTitle")
 	wide := isFinitePositive(o.Width) && o.Width >= WideSplitThreshold
 
+	renderDetail := func() {
+		mountGitHistory(state, data, func(locale string) {
+			d := peekData()
+			if selected, ok := findGitCommit(d.Commits, state.SelectedSHA); ok {
+				renderGitCommitDetailScroll(state, selected, d.Now, locale, o, wide)
+			} else if wide {
+				renderEmptyPanelState(
+					icons.GitCommitHorizontal(),
+					i18n.Live(c, "threadPanelGitCommitDetail"),
+					i18n.Live(c, "threadPanelGitSelectCommit"),
+				)
+			}
+		})
+	}
+
 	if wide {
 		return ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).
 			Role(ui.RoleGroup).Label(label).Children(func() {
@@ -75,37 +90,7 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 			applyLeadingPaneDivider(tokens, master).Children(func() {
 				renderGitMasterScroll(state, data, o, true)
 			})
-			ui.Column().Key("git-detail").Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
-				ui.DynamicOn(func() any {
-					tok := tokens.Get()
-					return struct {
-						d      *GitData
-						rev    uint64
-						locale string
-						font   string
-						size   float32
-					}{readPtr(data), state.changes(), c.Locale(), tok.Typography.UIFont, tok.Typography.Caption}
-				}, func(raw any) {
-					locale := raw.(struct {
-						d      *GitData
-						rev    uint64
-						locale string
-						font   string
-						size   float32
-					}).locale
-					d := peekData()
-					selected, hasSelected := findGitCommit(d.Commits, state.SelectedSHA)
-					if hasSelected {
-						renderGitCommitDetailScroll(state, selected, d.Now, locale, o, true)
-						return
-					}
-					renderEmptyPanelState(
-						icons.GitCommitHorizontal(),
-						i18n.Live(c, "threadPanelGitCommitDetail"),
-						i18n.Live(c, "threadPanelGitSelectCommit"),
-					)
-				})
-			})
+			ui.Column().Key("git-detail").Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(0)).Children(renderDetail)
 		})
 	}
 
@@ -126,28 +111,7 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 					func() { state.DetailOpen = false; state.Refresh() },
 					nil,
 				)
-				ui.DynamicOn(func() any {
-					tok := tokens.Get()
-					return struct {
-						d      *GitData
-						rev    uint64
-						locale string
-						font   string
-						size   float32
-					}{readPtr(data), state.changes(), c.Locale(), tok.Typography.UIFont, tok.Typography.Caption}
-				}, func(raw any) {
-					locale := raw.(struct {
-						d      *GitData
-						rev    uint64
-						locale string
-						font   string
-						size   float32
-					}).locale
-					d := peekData()
-					if selected, ok := findGitCommit(d.Commits, state.SelectedSHA); ok {
-						renderGitCommitDetailScroll(state, selected, d.Now, locale, o, false)
-					}
-				})
+				renderDetail()
 				return
 			}
 			renderGitMasterScroll(state, data, o, false)
@@ -156,16 +120,6 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 }
 
 func renderGitMasterScroll(state *GitState, data *ui.Signal[*GitData], o GitOptions, wide bool) {
-	c := ui.Current()
-	tokens := theme.TokensOf()
-
-	peekData := func() GitData {
-		if d := peekPtr(data); d != nil {
-			return *d
-		}
-		return GitData{}
-	}
-
 	scrollEl := ui.ScrollView().Key("master-scroll").TrackScroll(scrollState(&state.Scroll)).Ref(&state.viewportHandle).
 		Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
 	ui.OnCleanup(func() {
@@ -177,79 +131,20 @@ func renderGitMasterScroll(state *GitState, data *ui.Signal[*GitData], o GitOpti
 	scrollEl.Children(func() {
 		content := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 0, theme.SpaceControl))
 		content.Children(func() {
-			// Summary section: rebuilds on data/locale changes, styles live on theme changes.
-			ui.DynamicOn(func() any {
-				return struct {
-					d      *GitData
-					rev    uint64
-					locale string
-				}{readPtr(data), state.changes(), c.Locale()}
-			}, func(raw any) {
-				locale := raw.(struct {
-					d      *GitData
-					rev    uint64
-					locale string
-				}).locale
-				renderGitSummary(state, peekData(), locale, o)
-			})
-
-			// Changes bridge row.
-			ui.DynamicOn(func() any {
-				tok := tokens.Get()
-				return struct {
-					d      *GitData
-					rev    uint64
-					locale string
-					font   string
-					size   float32
-				}{readPtr(data), state.changes(), c.Locale(), tok.Typography.UIFont, tok.Typography.Caption}
-			}, func(raw any) {
-				locale := raw.(struct {
-					d      *GitData
-					rev    uint64
-					locale string
-					font   string
-					size   float32
-				}).locale
-				d := peekData()
-				if d.ChangedCount > 0 && o.OnOpenChanges != nil {
-					renderGitChangesBridge(state, d, locale, o)
-				}
-			})
+			mountGitSummary(state, data, o)
+			mountGitChangesBridge(state, data, o)
 
 			// Actions section: keeps commit message TextArea stably mounted.
 			renderGitActionsZone(state, data, o)
 
-			// Commits list section.
-			ui.DynamicOn(func() any {
-				tok := tokens.Get()
-				return struct {
-					d      *GitData
-					rev    uint64
-					locale string
-					font   string
-					size   float32
-				}{readPtr(data), state.changes(), c.Locale(), tok.Typography.UIFont, tok.Typography.Caption}
-			}, func(raw any) {
-				locale := raw.(struct {
-					d      *GitData
-					rev    uint64
-					locale string
-					font   string
-					size   float32
-				}).locale
-				d := peekData()
-				menuActions := filterGitMenuActions(d.MenuActions, d.PrimaryAction.ID)
-				hasSecondary := d.SecondaryAction != nil && d.SecondaryAction.Label != ""
-				showActions := d.ShowCommitBox || d.PrimaryAction.Label != "" || hasSecondary || len(menuActions) > 0
-				showChanges := d.ChangedCount > 0 && o.OnOpenChanges != nil
-				renderGitCommits(state, d, locale, o, content, showChanges, showActions, wide)
+			mountGitHistory(state, data, func(locale string) {
+				renderGitCommits(state, data, locale, o, content, wide)
 			})
 		})
 	})
 }
 
-func renderGitSummary(state *GitState, data GitData, locale string, o GitOptions) {
+func renderGitSummary(state *GitState, data gitSummary, options []GitBranchOption, o GitOptions) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	monoFont := func() string { return tokens.Get().Typography.MonoFont }
@@ -258,9 +153,9 @@ func renderGitSummary(state *GitState, data GitData, locale string, o GitOptions
 	syncLabel := i18n.Live(c, "threadPanelGitSync")
 
 	var choices []picker.SelectOption
-	if !data.OnDefaultBranch && len(data.BaseOptions) > 0 {
-		choices = make([]picker.SelectOption, 0, len(data.BaseOptions))
-		for _, opt := range data.BaseOptions {
+	if len(options) > 0 {
+		choices = make([]picker.SelectOption, 0, len(options))
+		for _, opt := range options {
 			if opt.ID == "" {
 				continue
 			}
@@ -279,7 +174,7 @@ func renderGitSummary(state *GitState, data GitData, locale string, o GitOptions
 	}
 	showBase := len(choices) > 0
 
-	syncText := gitSyncSummary(data, locale)
+	syncText := gitSyncSummary(data, data.locale)
 	syncInk := theme.Color(func(tok *theme.Tokens) s.Color {
 		switch data.SyncState {
 		case GitSyncConflict:
@@ -413,12 +308,12 @@ func renderGitSummary(state *GitState, data GitData, locale string, o GitOptions
 	})
 }
 
-func renderGitChangesBridge(state *GitState, data GitData, locale string, o GitOptions) {
+func renderGitChangesBridge(state *GitState, count int, added, deleted uint64, locale string, o GitOptions) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	tok := *tokens.Peek()
-	changesLabel := panelTextFor(locale, "threadPanelGitOpenChanges", map[string]any{"count": data.ChangedCount})
-	statsWidth := measureDiffStatsWidth(state, tok, data.AddedLines, data.DeletedLines, 0) + theme.SpaceMicro + theme.IconSmall
+	changesLabel := panelTextFor(locale, "threadPanelGitOpenChanges", map[string]any{"count": count})
+	statsWidth := measureDiffStatsWidth(state, tok, added, deleted, 0) + theme.SpaceMicro + theme.IconSmall
 
 	ui.Column().Key("changes-bridge").Style(
 		s.Width(s.Fill),
@@ -437,8 +332,8 @@ func renderGitChangesBridge(state *GitState, data GitData, locale string, o GitO
 				Trailing: func() {
 					ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
 						diffviewer.DiffStats(diffviewer.DiffCounts{
-							Added:   data.AddedLines,
-							Deleted: data.DeletedLines,
+							Added:   added,
+							Deleted: deleted,
 							Status:  diffviewer.StatsComplete,
 						}, diffviewer.DiffStatsOptions{
 							Variant:  diffviewer.StatsNumbers,
@@ -461,7 +356,12 @@ func renderGitChangesBridge(state *GitState, data GitData, locale string, o GitO
 	})
 }
 
-func renderGitCommits(state *GitState, data GitData, locale string, o GitOptions, content ui.Element, showChanges, showActions, wide bool) {
+func renderGitCommits(state *GitState, data *ui.Signal[*GitData], locale string, o GitOptions, content ui.Element, wide bool) {
+	var commits []GitCommit
+	var now time.Time
+	if d := peekPtr(data); d != nil {
+		commits, now = d.Commits, d.Now
+	}
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	tok := *tokens.Peek()
@@ -475,12 +375,12 @@ func renderGitCommits(state *GitState, data GitData, locale string, o GitOptions
 		Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
 				ui.Text(commitsTitle).Style(paintutil.MutedCaption(tokens), s.FontWeight(600), s.MinWidth(0), s.SingleLine(true))
-				if len(data.Commits) > 0 {
-					ui.Text(strconv.Itoa(len(data.Commits))).Style(paintutil.MutedCaption(tokens), s.FontFeatures("tnum"), s.NoShrink(true), s.SingleLine(true))
+				if len(commits) > 0 {
+					ui.Text(strconv.Itoa(len(commits))).Style(paintutil.MutedCaption(tokens), s.FontFeatures("tnum"), s.NoShrink(true), s.SingleLine(true))
 				}
 			})
 
-			if len(data.Commits) == 0 {
+			if len(commits) == 0 {
 				state.autoCommitsLimit = 0
 				ui.Column().Key("commits-empty").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(gitEmptyStateMinHeight)).Children(func() {
 					renderEmptyPanelState(
@@ -492,14 +392,14 @@ func renderGitCommits(state *GitState, data GitData, locale string, o GitOptions
 				return
 			}
 
-			items := make([]list.Item, 0, len(data.Commits))
-			idToSHA := make(map[string]string, len(data.Commits))
-			seenIDs := make(map[string]bool, len(data.Commits))
+			items := make([]list.Item, 0, len(commits))
+			idToSHA := make(map[string]string, len(commits))
+			seenIDs := make(map[string]bool, len(commits))
 			var timeWidth float32
 			hasCopy := false
 			selectedItemID := ""
 
-			for i, commit := range data.Commits {
+			for i, commit := range commits {
 				itemID := threadcore.UniqueCommitItemID(commit.SHA, commit.ShortSHA, i, seenIDs)
 				idToSHA[itemID] = commit.SHA
 				if selectedItemID == "" && state.SelectedSHA != "" && commit.SHA == state.SelectedSHA {
@@ -509,7 +409,6 @@ func renderGitCommits(state *GitState, data GitData, locale string, o GitOptions
 				subject := commitSubject(commit)
 
 				ts := commit.Timestamp
-				now := data.Now
 				timeWidth = max(timeWidth, measureRelativeTimeWidth(state, uiFont, captionSize, locale, ts, now))
 
 				copyValue := commit.SHA
@@ -572,7 +471,10 @@ func renderGitCommits(state *GitState, data GitData, locale string, o GitOptions
 						if vp.Peek().Height <= 0 || listBox.Peek().Height <= 0 {
 							return
 						}
-						applyGitViewportFit(state, total, data, showChanges, showActions)
+						// The commit rows can outlive changes to the controls above them.
+						if d := peekPtr(data); d != nil {
+							applyGitViewportFit(state, total, *d, o.OnOpenChanges != nil)
+						}
 						limit.Set(threadcore.ResolveGitCommitLimit(total, state.autoCommitsLimit, o.FitViewport))
 					})
 				}
@@ -623,7 +525,7 @@ func renderGitCommits(state *GitState, data GitData, locale string, o GitOptions
 		})
 }
 
-func applyGitViewportFit(state *GitState, total int, data GitData, showChanges, showActions bool) {
+func applyGitViewportFit(state *GitState, total int, data GitData, canOpenChanges bool) {
 	c := ui.Current()
 	vpRect := state.viewportHandle.Bounds()
 	listRect := state.commitsListHandle.Bounds()
@@ -639,8 +541,8 @@ func applyGitViewportFit(state *GitState, total int, data GitData, showChanges, 
 		BottomPadH:    theme.SpaceControl + theme.SpaceMicro,
 		SectionPadTop: theme.SpaceControl,
 		HasWarning:    data.SyncWarning != "",
-		ShowChanges:   showChanges,
-		ShowActions:   showActions,
+		ShowChanges:   data.ChangedCount > 0 && canOpenChanges,
+		ShowActions:   gitActionsVisible(data),
 		ShowCommitBox: data.ShowCommitBox,
 	})
 }
@@ -661,7 +563,7 @@ func gitCopyButton(label prop.Text, value string) ui.Element {
 	return btn
 }
 
-func gitSyncSummary(data GitData, locale string) string {
+func gitSyncSummary(data gitSummary, locale string) string {
 	summary := threadcore.ResolveGitSyncSummary(threadcore.GitSyncState(data.SyncState), data.Branch, data.BaseBranch, data.Ahead, data.Behind)
 	switch summary.Kind {
 	case threadcore.GitSyncSummaryAheadBehind:

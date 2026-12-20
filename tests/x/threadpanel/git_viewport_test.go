@@ -102,3 +102,40 @@ func TestGitViewportResizePreservesEditorHistory(t *testing.T) {
 		t.Errorf("cannot undo the draft after resize: %q", state.CommitMessage)
 	}
 }
+
+func TestGitViewportFollowsWorkingTreeControls(t *testing.T) {
+	var state threadpanel.GitState
+	data := sampleGitData()
+	for i := range 40 {
+		data.Commits = append(data.Commits, threadpanel.GitCommit{
+			SHA: fmt.Sprintf("%040x", i), Subject: fmt.Sprintf("Change %d", i), Timestamp: data.Now,
+		})
+	}
+	sig := ui.NewSignal(&data)
+	tt := newGitPanelTester(t, theme.AppearanceLight, "en", 760, 740, func() {
+		threadpanel.GitPanel(&state, sig, threadpanel.GitOptions{
+			Width: 760, FitViewport: true, OnOpenChanges: func() {},
+		})
+	})
+	limit := func() int {
+		t.Helper()
+		tt.Frame()
+		tt.Frame()
+		if state.Scroll.MaxY() > 1 {
+			t.Fatalf("unexpected scroll overflow %v", state.Scroll.MaxY())
+		}
+		return state.GitAutoCommitLimit()
+	}
+	original := limit()
+	clean := data
+	clean.ChangedCount, clean.ShowCommitBox = 0, false
+	clean.MenuActions, clean.PrimaryAction = nil, threadpanel.GitPrimaryAction{}
+	sig.Set(&clean)
+	if n := limit(); n <= original {
+		t.Errorf("hiding the commit controls did not make room for more history: %d to %d", original, n)
+	}
+	sig.Set(&data)
+	if n := limit(); n != original {
+		t.Errorf("restoring the commit controls left a stale row limit: %d to %d", original, n)
+	}
+}
