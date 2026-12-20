@@ -13,6 +13,7 @@ func (s *State) ensureProjectsInit(locale string) {
 	if !s.projectsInitialized {
 		s.projectsInitialized = true
 		s.projectMgr.checkDetach = s.projectDetachReason
+		s.projectMgr.onGitInitialized = s.syncSavedProject
 		s.projectRecords = defaultWorkbenchProjects(locale)
 		s.projectLocale = locale
 		return
@@ -171,7 +172,6 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 		existing.Label = rec.Name
 		if rec.Kind == projectKindGit {
 			if len(existing.Worktrees) == 0 {
-				s.retirePanels(navParentKey{projectID: existing.ID})
 				wtID := rec.ID + "-wt-main"
 				wtPath := primary.Path
 				if len(primary.Worktrees) > 0 {
@@ -193,13 +193,15 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 				}
 				existing.Worktrees = []sidebar.WorkspaceWorktree{wt}
 				existing.Sessions = nil
-				s.nav.setWorktreeMeta(navParentKey{rec.ID, wtID}, &worktreeMeta{
+				key := navParentKey{rec.ID, wtID}
+				s.nav.setWorktreeMeta(key, &worktreeMeta{
 					baseRef:     resolveWorktreeBaseRef("", primaryBranch, hasRemote),
 					hasRemote:   hasRemote,
 					hasUpstream: hasRemote,
 					node:        primary.NodeID,
 					path:        wtPath,
 				})
+				s.attachFolderGit(key, primaryBranch)
 			} else if hasPrimary {
 				boundByNode := make(map[string]projectNodeBinding, len(rec.Nodes))
 				recWTByID := make(map[string]projectWorktreeEntry)
@@ -377,18 +379,20 @@ func (s *State) syncRemovedProject(projectID string) {
 // Only visited checkouts can hold edits. An empty node means the entire
 // project will be detached, including any retained tabs on other nodes.
 func (s *State) projectDetachReason(projectID, nodeID string) string {
+	// Choose a stable worktree without sorting or visiting unopened checkouts.
+	var first, blocked string
 	for key, p := range s.checkouts {
 		if key.projectID != projectID || nodeID != "" && p.location.node != nodeID {
 			continue
 		}
-		if reason := p.detachReason(s.nav.locale); reason != "" {
+		if reason := p.detachReason(s.nav.locale); reason != "" && (blocked == "" || key.worktreeID < first) {
+			first, blocked = key.worktreeID, reason
 			if p.location.branch != "" {
-				return p.location.branch + " · " + reason
+				blocked = p.location.branch + " · " + reason
 			}
-			return reason
 		}
 	}
-	return ""
+	return blocked
 }
 
 // Sessions may be moved to another parent. The caller retires only those

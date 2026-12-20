@@ -50,6 +50,32 @@ func TestProjectChangesProtectOnlyDetachedCheckouts(t *testing.T) {
 	}
 }
 
+func TestProjectDetachReasonStaysWithFirstBlockedCheckout(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.nav.init("en")
+	s.ensureProjectsInit("en")
+	const project = "wb-proj-ui"
+	visit := func(id string) *c1PanelsState {
+		s.nav.selectWorktree(navParentKey{project, id})
+		s.syncB1View("en")
+		p := s.panels()
+		p.editInspectorFile("README.md", func() string { return "draft" })
+		return p
+	}
+	main := visit("wb-wt-ui-main")
+	other := visit("wb-wt-ui-empty")
+	for range 32 {
+		if got := s.projectDetachReason(project, "node-west"); !strings.HasPrefix(got, other.location.branch+" · ") {
+			t.Fatalf("inconsistent checkout order: %q", got)
+		}
+	}
+	other.editInspectorFile("README.md", nil)
+	if got := s.projectDetachReason(project, ""); !strings.HasPrefix(got, main.location.branch+" · ") {
+		t.Fatalf("missing remaining blocker: %q", got)
+	}
+}
+
 func TestProjectRemovalChecksRetainedFolderTabs(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
@@ -70,6 +96,82 @@ func TestProjectRemovalChecksRetainedFolderTabs(t *testing.T) {
 	button, ok := tt.AccessByRole(ui.RoleButton, "Remove from workbench")
 	if !ok || !button.Disabled || !tt.HasText("Save edits to README.md first") {
 		t.Fatalf("folder removal did not explain the draft: present=%v disabled=%v", ok, button.Disabled)
+	}
+	init, ok := tt.AccessByRole(ui.RoleButton, "Initialize as Git repo")
+	if !ok || !init.Disabled {
+		t.Fatalf("Git initialization ignored the draft: present=%v disabled=%v", ok, init.Disabled)
+	}
+	tt.ClickAt(init.Bounds.Center())
+	tt.Frame()
+	manager := &s.projectMgr
+	if manager.upgradeDraftPlainFolderToGit(&s.projectRecords, "en") || manager.Draft.Error == "" {
+		t.Error("Git initialization did not recheck the draft")
+	}
+	project, _ := findProjectRecord(s.projectRecords, "wb-proj-notes")
+	if project.Kind != projectKindFolder || manager.Draft.Kind != projectKindFolder ||
+		manager.ensureFS().inspectDirOnNode("workstation-a", `~\notes\daily`).isGit() ||
+		!s.panels().hasFileDraft("README.md") {
+		t.Fatal("blocked initialization changed the folder or dropped its draft")
+	}
+}
+
+func TestFolderGitInitializationRespectsPendingPath(t *testing.T) {
+	projects := defaultWorkbenchProjects("en")
+	project, _ := findProjectRecord(projects, "wb-proj-notes")
+	var manager projectManagerState
+	t.Cleanup(manager.close)
+	manager.openEditDialog(*project, defaultWorkbenchNodes())
+	manager.ensureFS().nodeFS("workstation-a").ensureDir(`~\notes\pending`)
+	manager.Draft.PendingBindings[0].Path = `~\notes\pending`
+	manager.onGitInitialized = func(string, projectRecord) {
+		t.Fatal("initializing a pending path changed the original checkout")
+	}
+	if !manager.upgradeDraftPlainFolderToGit(&projects, "en") {
+		t.Fatal(manager.Draft.Error)
+	}
+	manager.closeDialog()
+	fs := manager.ensureFS()
+	if project.Kind != projectKindFolder || fs.inspectDirOnNode("workstation-a", `~\notes\daily`).isGit() ||
+		!fs.inspectDirOnNode("workstation-a", `~\notes\pending`).isGit() {
+		t.Fatal("initialization did not stay with the chosen directory")
+	}
+}
+
+func TestFolderGitInitializationKeepsSavedDocuments(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	tt, step := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
+	step(func() {
+		s.nav.selectID("wb-sess-plan")
+		s.workspaceChanged()
+	})
+	step(func() {
+		s.panels().saveFile("README.md", "saved before initialization")
+		s.openProjectsManager("en")
+	})
+	step(func() {
+		project, _ := findProjectRecord(s.projectRecords, "wb-proj-notes")
+		s.projectMgr.openEditDialog(*project, s.nodes)
+	})
+	if err := tt.Click("Initialize as Git repo"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	step(func() {
+		s.leaveProjectsManager()
+		s.workspaceChanged()
+	})
+	p := s.panels()
+	if p.worktree == nil || p.location.parent.worktreeID == "" || p.files["README.md"].content != "saved before initialization" {
+		t.Fatal("initializing the folder did not attach Git to its saved documents")
+	}
+	p.saveFile("README.md", "next change")
+	if changes := p.changeFiles(); len(changes) != 1 || changes[0].OldText != "saved before initialization" {
+		t.Fatal("first Git change lost the original saved text")
 	}
 }
 

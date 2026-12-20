@@ -271,6 +271,8 @@ func configNodeOverrideFlags(state *projectManagerState) (carryMod, hooksMod boo
 
 func (f *projectConfig) general(onRemoved func(string)) {
 	locale, reduced := f.locale, f.reduced
+	projID := f.Draft.EditingID
+	reason := ui.NewMemo(func() string { return f.detachReason(projID, "") })
 	remote := ui.NewSignal(f.Draft.RemoteURL)
 	f.followText(remote, &f.Draft.RemoteURL, f.syncDraftRemoteChange)
 	valid := ui.NewMemo(func() bool {
@@ -287,6 +289,9 @@ func (f *projectConfig) general(onRemoved func(string)) {
 			Title: wbProp(locale, "项目类型", "Project type"),
 			Description: func() string {
 				if projectKind(f.kind.Get()) == projectKindFolder {
+					if blocked := reason.Get(); blocked != "" {
+						return blocked
+					}
 					return wbText(locale, "普通文件夹无 Worktree，可随时原地初始化", "Plain folder without Worktrees; initialize anytime")
 				}
 				return ""
@@ -303,7 +308,7 @@ func (f *projectConfig) general(onRemoved func(string)) {
 					})
 					initialize := button.Button(wbText(locale, "初始化为 Git 仓库", "Initialize as Git repo"), button.Options{
 						Icon: icons.GitBranch, Style: button.Style{Variant: button.Neutral, Size: button.Compact},
-					})
+					}).Disabled(func() bool { return reason.Get() != "" })
 					onProjectClick(initialize, func() {
 						if !f.current() {
 							return
@@ -357,7 +362,7 @@ func (f *projectConfig) general(onRemoved func(string)) {
 		})
 	})
 	f.directories()
-	f.management(onRemoved)
+	f.management(projID, reason, onRemoved)
 }
 
 func (f *projectConfig) keepNode(sec *settings.Scope) {
@@ -453,10 +458,8 @@ func (f *projectConfig) directories() {
 	})
 }
 
-func (f *projectConfig) management(onRemoved func(string)) {
+func (f *projectConfig) management(projID string, reason ui.Reader[string], onRemoved func(string)) {
 	locale := f.locale
-	projID := f.Draft.EditingID
-	reason := ui.NewMemo(func() string { return f.detachReason(projID, "") })
 	settings.Section(settings.SectionOptions{
 		Title: wbProp(locale, "管理", "Manage"), Surface: settings.SurfaceGrouped, Tone: func() settings.Tone { return settings.ToneNeutral },
 	}, func(sec *settings.Scope) {

@@ -659,6 +659,7 @@ type projectManagerState struct {
 	observeWorkspace func()
 	workspaceChanged func()
 	checkDetach      func(projectID, nodeID string) string
+	onGitInitialized func(locale string, rec projectRecord)
 
 	tree        *treetable.State
 	rows        map[string]projectTreeRowMeta

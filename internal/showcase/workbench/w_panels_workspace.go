@@ -129,6 +129,19 @@ func (p *c1PanelsState) detachReason(locale string) string {
 	return ""
 }
 
+// Initializing Git keeps the folder's saved files and open documents. Move
+// the same checkout to its primary worktree instead of seeding a new one.
+func (s *State) attachFolderGit(key navParentKey, branch string) {
+	folder := navParentKey{projectID: key.projectID}
+	if p := s.checkouts[folder]; p != nil {
+		delete(s.checkouts, folder)
+		p.location.parent, p.location.branch = key, branch
+		p.worktree = s.nav.worktreeMeta[key]
+		p.selectHead()
+		s.checkouts[key] = p
+	}
+}
+
 func (s *State) retirePanels(key navParentKey) {
 	if p := s.checkouts[key]; p != nil {
 		delete(s.checkouts, key)

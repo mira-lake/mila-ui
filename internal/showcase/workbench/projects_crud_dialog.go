@@ -712,6 +712,11 @@ func (s *projectManagerState) upgradeDraftPlainFolderToGit(projects *[]projectRe
 	if s.Draft.Kind != projectKindFolder {
 		return false
 	}
+	recID := s.Draft.EditingID
+	if reason := s.detachReason(recID, ""); reason != "" {
+		s.setDraftError("node", reason)
+		return false
+	}
 	nodeID := strings.TrimSpace(s.Draft.NodeID)
 	dirPath := strings.TrimSpace(s.Draft.Path)
 	if len(s.Draft.PendingBindings) > 0 {
@@ -749,37 +754,29 @@ func (s *projectManagerState) upgradeDraftPlainFolderToGit(projects *[]projectRe
 	s.Draft.Error = ""
 	s.Draft.ErrorField = ""
 
-	recID := s.Draft.EditingID
-	for i := range s.Draft.PendingBindings {
-		if s.Draft.PendingBindings[i].NodeID == nodeID {
-			s.Draft.PendingBindings[i].DefaultBranch = branch
-			s.Draft.PendingBindings[i].Unborn = insp.Unborn
-			if len(s.Draft.PendingBindings[i].Worktrees) == 0 {
-				s.Draft.PendingBindings[i].Worktrees = []projectWorktreeEntry{
-					{ID: recID + "-wt-main", Name: branch, Branch: branch, Path: s.Draft.PendingBindings[i].Path, IsMain: true},
+	attach := func(nodes []projectNodeBinding) bool {
+		for i := range nodes {
+			b := &nodes[i]
+			if b.NodeID != nodeID || !fs.samePathOnNode(nodeID, b.Path, dirPath) {
+				continue
+			}
+			b.DefaultBranch, b.Unborn = branch, insp.Unborn
+			if len(b.Worktrees) == 0 {
+				b.Worktrees = []projectWorktreeEntry{
+					{ID: recID + "-wt-main", Name: branch, Branch: branch, Path: b.Path, IsMain: true},
 				}
 			}
-			break
+			return true
 		}
+		return false
 	}
-
-	// Keep the project record consistent with the real .git initialization on fs.
-	if projects != nil && recID != "" {
-		if p, ok := findProjectRecord(*projects, recID); ok {
-			p.Kind = projectKindGit
-			p.DefaultBaseBranch = branch
-			for i := range p.Nodes {
-				if p.Nodes[i].NodeID == nodeID {
-					p.Nodes[i].DefaultBranch = branch
-					p.Nodes[i].Unborn = insp.Unborn
-					if len(p.Nodes[i].Worktrees) == 0 {
-						p.Nodes[i].Worktrees = []projectWorktreeEntry{
-							{ID: recID + "-wt-main", Name: branch, Branch: branch, Path: p.Nodes[i].Path, IsMain: true},
-						}
-					}
-					break
-				}
-			}
+	attach(s.Draft.PendingBindings)
+	// Initialization takes effect immediately at this path. A different
+	// directory picked in the form belongs to the draft until Save.
+	if p, ok := findProjectRecord(projectList(projects), recID); ok && attach(p.Nodes) {
+		p.Kind, p.DefaultBaseBranch = projectKindGit, branch
+		if s.onGitInitialized != nil {
+			s.onGitInitialized(locale, p.clone())
 		}
 	}
 	return true
