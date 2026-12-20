@@ -330,7 +330,9 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 								})
 							}
 							renderOverviewTrailingSlot(trailingContent, func() {
-								bindPanelClick(navrow.RowAction(row, openSessionLabel+": "+item.Title, icons.ArrowUpRight()).Key("open-session").Style(s.Width(overviewRowActionWidth), s.Height(overviewRowActionWidth)), func() { openCollabAndCloseHover(id) })
+								openButton := navrow.RowAction(row, openSessionLabel+": "+item.Title, icons.ArrowUpRight(), navrow.RowActionOptions{Hovered: hovered}).
+									Key("open-session").Style(s.Width(overviewRowActionWidth), s.Height(overviewRowActionWidth))
+								bindPanelClick(openButton, func() { openCollabAndCloseHover(id) })
 							})
 						})
 						if overviewCollaboratorHasHoverMeta(item, runtimeKind) {

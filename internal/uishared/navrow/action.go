@@ -10,10 +10,13 @@ import (
 )
 
 var (
-	rowHoverProbeStyle = s.Of(
+	// InView skips invisible elements. Changing opacity also makes MyGo
+	// refresh visibility after paint without resizing the row.
+	rowHoverMarkerStyle = s.Of(
 		s.Position(s.Absolute),
-		s.Size(0),
-		s.GroupHover(s.Width(1)),
+		s.Insets(0),
+		s.Invisible(true), s.Opacity(0),
+		s.GroupHover(s.Invisible(false), s.Opacity(1)),
 	)
 	actionDisabledProbeStyle = s.Of(
 		s.Position(s.Absolute),
@@ -100,12 +103,13 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 	// Track the whole row even when a button border or a nested control
 	// takes the pointer. A hit target that hides itself on leave can keep
 	// swapping hover with the row under a stationary pointer.
-	var markerSize ui.Reader[ui.Size]
+	var markerInView, windowHidden ui.Reader[bool]
 	if hoveredReader == nil {
-		if marker, ok := paintutil.PassiveLeaf(row, rowHoverProbeStyle); ok {
+		if marker, ok := paintutil.PassiveCanvas(row, rowHoverMarkerStyle); ok {
 			row.Group()
 			ui.OnCleanup(marker.Remove)
-			markerSize = marker.Size()
+			markerInView = marker.InView(ui.InViewOptions{})
+			windowHidden = c.WindowHidden()
 		}
 	}
 
@@ -131,26 +135,17 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 		})
 	}
 
-	visible := ui.NewMemo(func() bool {
-		if readActive() {
-			return true
+	type visibility struct{ shown, marked bool }
+	state := ui.NewMemo(func() visibility {
+		marked := markerInView != nil && markerInView.Get() && !windowHidden.Get()
+		shown := marked || readActive() || hoveredReader != nil && hoveredReader.Get()
+		if !shown {
+			shown = action.Focused() || row.Valid() && (row.FocusVisible() || row.FocusWithin() && !row.Focused())
 		}
-		if hoveredReader != nil && hoveredReader.Get() {
-			return true
-		}
-		if markerSize != nil && markerSize.Get().Width > 0 {
-			return true
-		}
-		if action.Focused() {
-			return true
-		}
-		if row.Valid() && (row.FocusVisible() || (row.FocusWithin() && !row.Focused())) {
-			return true
-		}
-		return false
+		return visibility{shown: shown, marked: marked}
 	})
 
-	inputEnabled := ui.NewSignal(visible.Peek())
+	inputEnabled := ui.NewSignal(state.Peek().shown)
 	returning := ui.NewSignal(false)
 	var group *rowActions
 	pending := false
@@ -159,19 +154,19 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 		if !alive {
 			return
 		}
-		inputEnabled.Set(visible.Peek())
+		inputEnabled.Set(state.Peek().shown)
 		if inputEnabled.Peek() && returning.Peek() {
 			returning.Set(false)
 			group.resumeReverse()
 		}
 	}
-	ui.Watch(visible.Get, func(vis, _ bool) {
-		if !alive || pending || vis == inputEnabled.Peek() {
+	ui.Watch(state.Get, func(now, was visibility) {
+		if !alive || pending || now.shown == inputEnabled.Peek() {
 			return
 		}
-		// An unhovered press still belongs to the row. The group marker
-		// already reports after layout, once that press has been routed.
-		if markerSize != nil {
+		// The marker reports after paint. Other changes can happen during
+		// a press or a focus transfer, which must finish before we retarget.
+		if now.marked != was.marked {
 			syncInput()
 			return
 		}
@@ -184,7 +179,7 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 	})
 	action.PassThrough(func() bool { return !inputEnabled.Get() })
 	action.Style(s.Opacity(func() float32 {
-		if visible.Get() {
+		if state.Get().shown {
 			return 1
 		}
 		return 0

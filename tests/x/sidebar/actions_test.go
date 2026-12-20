@@ -254,3 +254,86 @@ func TestRowActionHoverAcrossBorderAndContent(t *testing.T) {
 		})
 	}
 }
+
+func TestRowActionConcealedPressStaysWithRow(t *testing.T) {
+	for _, scenario := range []string{"active-on-hover", "restore-row", "restore-window"} {
+		t.Run(scenario, func(t *testing.T) {
+			var selections, actions int
+			hidden, active := ui.NewSignal(false), ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				ui.Column().Hidden(hidden).Children(func() {
+					row := ui.Row().Style(s.Width(260), s.Height(38)).OnClick(func() { selections++ })
+					if scenario == "active-on-hover" {
+						row.OnHover(active.Set)
+					}
+					row.Children(func() {
+						ui.Text("Item").Style(s.Grow(1))
+						sidebar.StyleRowAction(row, ui.Button("Archive"), active).OnClick(func() { actions++ })
+					})
+				})
+			}, testkit.WithSize(320, 110), testkit.WithReduceMotion(true)).Tester
+			b, ok := tt.Find("Archive")
+			if !ok {
+				t.Fatal("missing action")
+			}
+			outside := ui.Point{X: 310, Y: 80}
+			switch scenario {
+			case "restore-row":
+				tt.MoveTo(b.Center())
+				hidden.Set(true)
+				tt.Frame()
+				tt.MoveTo(outside)
+				hidden.Set(false)
+			case "restore-window":
+				tt.MoveTo(b.Center())
+				tt.SetWindowHidden(true)
+				tt.MoveTo(outside)
+				tt.SetWindowHidden(false)
+			}
+			// Move and press before the newly revealed action has painted.
+			tt.ClickAt(b.Center())
+			if selections != 1 || actions != 0 {
+				t.Fatalf("concealed: selections=%d actions=%d", selections, actions)
+			}
+			tt.MoveTo(outside)
+			tt.MoveTo(b.Center())
+			tt.ClickAt(b.Center())
+			if selections != 1 || actions != 1 {
+				t.Fatalf("revealed: selections=%d actions=%d", selections, actions)
+			}
+		})
+	}
+}
+
+func TestRowActionReverseTabAfterLastActionUnmounts(t *testing.T) {
+	last := ui.NewSignal(true)
+	focus := ui.NewSignal("")
+	tt := testkit.New(t, func() {
+		ui.Column().FocusGroup(ui.Vertical).Children(func() {
+			row := ui.Row().Label("Row").FocusBind(focus, "Row")
+			row.Children(func() {
+				sidebar.RowAction(row, "Open", icons.AppWindow()).FocusBind(focus, "Open")
+				ui.Show(last.Get, func() {
+					sidebar.RowAction(row, "New", icons.Plus()).FocusBind(focus, "New")
+				})
+			})
+		})
+		ui.Button("After").FocusBind(focus, "After")
+	}, testkit.WithSize(320, 140), testkit.WithReduceMotion(true)).Tester
+	tab := func(mods ui.Modifiers, want string) {
+		t.Helper()
+		tt.Key(mods, ui.KeyTab)
+		if !tt.Focused(want) || focus.Peek() != want {
+			t.Fatalf("want %q focused, focused=%v binding=%q", want, tt.Focused(want), focus.Peek())
+		}
+	}
+	for _, want := range []string{"Row", "Open", "New", "After"} {
+		tab(0, want)
+	}
+	last.Set(false)
+	tt.Frame()
+	tab(ui.Shift, "Open")
+	tab(0, "After")
+	tab(ui.Shift, "Open")
+	tab(ui.Shift, "Row")
+}
