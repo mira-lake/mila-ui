@@ -117,12 +117,12 @@ func FuzzDirectoryProjectionAndFilterSources(f *testing.F) {
 	f.Add([]byte{}, "", uint8(0))
 
 	f.Fuzz(func(t *testing.T, data []byte, rawQuery string, flags uint8) {
-		// Cross-check queryRound against independent stdlib strconv.Atoi oracle.
+		// Cross-check QueryRound against independent stdlib strconv.Atoi oracle.
 		query := normalizeQuery(rawQuery)
-		gotRound, gotNumeric := queryRound(query)
+		gotRound, gotNumeric := QueryRound(query)
 		wantRound, wantNumeric := oracleQueryRound(query)
 		if gotNumeric != wantNumeric || (wantNumeric && gotRound != wantRound) {
-			t.Fatalf("queryRound(%q) = (%d, %v), oracle = (%d, %v)", query, gotRound, gotNumeric, wantRound, wantNumeric)
+			t.Fatalf("QueryRound(%q) = (%d, %v), oracle = (%d, %v)", query, gotRound, gotNumeric, wantRound, wantNumeric)
 		}
 
 		n := min(len(data), 64)

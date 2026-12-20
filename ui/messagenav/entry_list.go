@@ -1,6 +1,8 @@
 package messagenav
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
@@ -36,6 +38,7 @@ func (k entryRowKey) String() string {
 // Both the host slice and the navigator's filter indices may be reused.
 type entrySnapshot struct {
 	items   entryCatalog
+	index   *EntryIndex
 	keys    []uint64
 	lastKey uint64
 	moved   map[uint64]int
@@ -97,20 +100,26 @@ func (r *entrySnapshot) indexOfKey(key uint64) (int, bool) {
 	if key > 0 && key <= uint64(len(r.keys)) && r.keys[key-1] == key {
 		return int(key - 1), true
 	}
+	if r.index != nil {
+		return slices.BinarySearch(r.keys, key)
+	}
 	i, ok := r.moved[key]
 	return i, ok
 }
 
 func snapshotView(current *entrySnapshot, v *entryView) *entrySnapshot {
+	if v.index != nil {
+		return v.index
+	}
 	return snapshotEntries(current, v.EntryCount(), func(i int) Entry { return v.entryAt(i) })
 }
 
 func (r *entrySnapshot) lookup(id string) (int, Entry) {
-	i, ok := r.byID[id]
-	if !ok {
+	i := r.DisplayIndex(id)
+	if i < 0 {
 		return -1, Entry{}
 	}
-	return i, r.items[i]
+	return i, r.item(i)
 }
 
 type entrySelection struct {
@@ -133,7 +142,7 @@ func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row f
 			mount.KeyedAny(func() any {
 				rows := r.rows.Get()
 				if i, ok := rows.indexOfKey(k); ok {
-					return rows.items[i]
+					return rows.item(i)
 				}
 				return Entry{}
 			}, func(v any) {
@@ -153,7 +162,7 @@ func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row f
 			if !ok {
 				return ""
 			}
-			e := rows.items[i]
+			e := rows.item(i)
 			return messagenavcore.RowLabel(e.Meta, e.Label)
 		}).
 		TrackScroll(scroll).
@@ -175,7 +184,7 @@ func (r *entrySelection) syncKey() {
 func (r *entrySelection) previewKey() entryRowKey {
 	rows := r.rows.Peek()
 	if i, ok := rows.indexOfKey(r.key.Peek()); ok {
-		return makeRowKey(rows.items[i].ID)
+		return makeRowKey(rows.item(i).ID)
 	}
 	return entryRowKey{}
 }
@@ -192,11 +201,11 @@ func (r *entrySelection) inspect(activeID string) (int, messagenavcore.ScrollCom
 	// For the same ID Inspect needs the previous index to distinguish a
 	// newly loaded page from manual scrolling.
 	if activeID != "" && activeID != r.core.Revealed {
-		if idx, ok := rows.byID[activeID]; ok {
+		if idx := rows.DisplayIndex(activeID); idx >= 0 {
 			r.core.RevealedIndex = idx
 		}
 	}
-	idx, cmd := r.core.Inspect(&rows.items, activeID)
+	idx, cmd := r.core.Inspect(rows, activeID)
 	r.syncKey()
 	return idx, cmd
 }
@@ -299,7 +308,7 @@ func (r *entrySelection) watchKeys(list *entryList, choose func()) {
 		rows := r.rows.Peek()
 		if idx, ok := rows.indexOfKey(next); ok {
 			r.core.Cursor = idx
-			r.core.Inspected = rows.items[idx].ID
+			r.core.Inspected = rows.item(idx).ID
 			choose()
 		}
 	})

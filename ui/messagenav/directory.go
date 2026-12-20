@@ -89,6 +89,13 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 	project := ui.NewMemoFunc(func() *dirResults {
 		view := cfg.src.readView()
 		query, _ := st.core.SyncQuery(o.Search, querySig.Get())
+		if view.index != nil {
+			snap := view.index
+			if query != "" {
+				snap = view.search(query)
+			}
+			return &dirResults{rows: snap, query: query, maxRound: snap.index.MaxRound}
+		}
 		projection := &st.core.Directory
 		filtered, maxRound := projection.Apply(&view, query, o.Numbered, o.ChaptersOnly)
 		var snap *entrySnapshot
@@ -110,7 +117,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		rows.Set(initial.rows)
 	}
 	selection := newEntrySelection(&st.core, rows)
-	visibleCount := func() int { return len(rows.Get().items) }
+	visibleCount := func() int { return rows.Get().EntryCount() }
 	initMaxRound, initQuery := 0, ""
 	if initial != nil {
 		initMaxRound, initQuery = initial.maxRound, initial.query
@@ -152,13 +159,21 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		return true
 	}
 
+	liveCatalog := func() (messagenavcore.EntryCatalog, bool) {
+		live := readers.UntrackValue(cfg.src.readView)
+		if live.index != nil {
+			// Revalidate against the latest query without resampling the
+			// index or resolving entries before the target.
+			return project.Peek().rows, live.excludeReverted
+		}
+		return live.catalog(), live.excludeReverted
+	}
 	chooseCursor := func() {
 		if !allowAction() {
 			return
 		}
-		live := readers.UntrackValue(cfg.src.readView)
-		full := entryCatalog(live.entries)
-		if navID, ok := st.core.ChooseCursor(&rows.Peek().items, &full, normQuerySig.Peek(), o.Numbered, o.ChaptersOnly, live.excludeReverted); ok {
+		full, exclude := liveCatalog()
+		if navID, ok := st.core.ChooseCursor(rows.Peek(), full, normQuerySig.Peek(), o.Numbered, o.ChaptersOnly, exclude); ok {
 			selection.syncDisplayedCursor(navID)
 			if o.OnNavigate != nil {
 				o.OnNavigate(navID)
@@ -170,9 +185,8 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		if !allowAction() {
 			return
 		}
-		live := readers.UntrackValue(cfg.src.readView)
-		full := entryCatalog(live.entries)
-		if navID, ok := st.core.SelectMatchingByID(&full, id, normQuerySig.Peek(), o.Numbered, o.ChaptersOnly, live.excludeReverted); ok {
+		full, exclude := liveCatalog()
+		if navID, ok := st.core.SelectMatchingByID(full, id, normQuerySig.Peek(), o.Numbered, o.ChaptersOnly, exclude); ok {
 			selection.syncDisplayedCursor(navID)
 			if list != nil && list.Valid() {
 				list.Focus()
@@ -187,9 +201,8 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		if !allowAction() {
 			return
 		}
-		live := readers.UntrackValue(cfg.src.readView)
-		full := entryCatalog(live.entries)
-		navID, _, ok := st.core.SearchEnter(&rows.Peek().items, &full, normQuerySig.Peek(), o.Numbered, o.ChaptersOnly, live.excludeReverted)
+		full, exclude := liveCatalog()
+		navID, _, ok := st.core.SearchEnter(rows.Peek(), full, normQuerySig.Peek(), o.Numbered, o.ChaptersOnly, exclude)
 		if !ok {
 			return
 		}
@@ -598,7 +611,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			if changed && res.query == "" {
 				st.core.TextScratch.Reset()
 			}
-			n := len(res.rows.items)
+			n := res.rows.EntryCount()
 			if o.Numbered && (changed || n == 0) {
 				minH := messagenavcore.DirectoryMinRowHeight(readers.UntrackValue(c.Preferences).Pointer == ui.PointerCoarse)
 				if listH := list.Size().Peek().Height; listH <= 0 || float32(n)*minH <= listH {

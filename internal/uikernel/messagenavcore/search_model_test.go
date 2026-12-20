@@ -120,14 +120,14 @@ func TestDirectoryProjectionSearchAndMutation(t *testing.T) {
 	}
 
 	// Numbered round query (#004, +4, invalid/overflow) + chapter-only switch.
-	if n, ok := queryRound("+4"); !ok || n != 4 {
-		t.Fatalf("queryRound(+4) = (%d, %v)", n, ok)
+	if n, ok := QueryRound("+4"); !ok || n != 4 {
+		t.Fatalf("QueryRound(+4) = (%d, %v)", n, ok)
 	}
-	if _, ok := queryRound("+"); ok {
-		t.Fatal("queryRound(+) should fail")
+	if _, ok := QueryRound("+"); ok {
+		t.Fatal("QueryRound(+) should fail")
 	}
-	if _, ok := queryRound("99999999999999999999999999999"); ok {
-		t.Fatal("queryRound(overflow) should fail")
+	if _, ok := QueryRound("99999999999999999999999999999"); ok {
+		t.Fatal("QueryRound(overflow) should fail")
 	}
 	filt, mr = proj.Apply(&entries, "#004", true, false)
 	if !filt || !slices.Equal(projIDs(&proj), []string{"a", "c"}) || mr != 4 {

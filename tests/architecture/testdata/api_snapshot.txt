@@ -5108,6 +5108,7 @@ pkg ui/messagenav
   const Chapter Kind = 1
   const Turn Kind = 0
   func Directory[V ui.ListValue[Entry]](s *State, entries V, o DirectoryOptions) ui.Element
+  func IndexedNavigator(s *NavigatorState, read func(IndexQuery) EntryIndex, o NavigatorOptions) ui.Element
   func Navigator[V ui.ListValue[Entry]](s *NavigatorState, entries V, o NavigatorOptions) ui.Element
   func Rail[V ui.ListValue[Entry]](s *State, entries V, o Options) ui.Element
   type DirectoryOptions struct
@@ -5126,6 +5127,19 @@ pkg ui/messagenav
     field Kind Kind
     field Round int
     field Reverted bool
+  type EntryIndex struct
+    field Keys []uint64
+    field Lookup EntryLookup
+    field IndexedTurns int
+    field MaxRound int
+  type EntryLookup interface
+    method Entry(key uint64) Entry
+    method Key(id string) uint64
+  type IndexQuery struct
+    field Text string
+    field Round int
+    field IncludeReverted bool
+    method (IndexQuery) Matches(e Entry) bool
   type Kind uint8
   type NavigatorOptions struct
     embedded Options Options

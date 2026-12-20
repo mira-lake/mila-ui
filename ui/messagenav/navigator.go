@@ -153,7 +153,27 @@ func Navigator[V ui.ListValue[Entry]](s *NavigatorState, entries V, o NavigatorO
 		return ui.Element{}
 	}
 	readEntries, _, _ := readers.InitialList[Entry](entries)
-	return mountNavigator(s, readEntries, o)
+	return mountNavigator(s, func(includeReverted bool) *entryProjection {
+		return s.projectEntries(readEntries(), includeReverted)
+	}, o)
+}
+
+func (s *NavigatorState) projectEntries(entries []Entry, includeReverted bool) *entryProjection {
+	src := entryCatalog(entries)
+	rawIndices, filtered, indexed := s.core.FilterSources(&src, includeReverted)
+	var indices []int
+	if filtered && len(rawIndices) > 0 {
+		indices = append([]int(nil), rawIndices...)
+	}
+	return &entryProjection{
+		view: entryView{
+			entries:         entries,
+			indices:         indices,
+			filtered:        filtered,
+			excludeReverted: !includeReverted,
+		},
+		indexed: indexed,
+	}
 }
 
 func readOptionalInt(fn func() int) int {
@@ -163,7 +183,7 @@ func readOptionalInt(fn func() int) int {
 	return fn()
 }
 
-func mountNavigator(st *NavigatorState, readEntries func() []Entry, o NavigatorOptions) ui.Element {
+func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entryProjection, o NavigatorOptions) ui.Element {
 	c := ui.Current()
 	openSig := st.ensureOpen()
 	winSize := c.Size()
@@ -230,23 +250,7 @@ func mountNavigator(st *NavigatorState, readEntries func() []Entry, o NavigatorO
 
 	// Single shared filtered projection consumed by both Rail and Directory.
 	projMemo := ui.NewMemoFunc(func() *entryProjection {
-		entries := readEntries()
-		includeReverted := readIncludeReverted()
-		src := entryCatalog(entries)
-		rawIndices, filtered, indexed := st.core.FilterSources(&src, includeReverted)
-		var indices []int
-		if filtered && len(rawIndices) > 0 {
-			indices = append([]int(nil), rawIndices...)
-		}
-		return &entryProjection{
-			view: entryView{
-				entries:         entries,
-				indices:         indices,
-				filtered:        filtered,
-				excludeReverted: !includeReverted,
-			},
-			indexed: indexed,
-		}
+		return project(readIncludeReverted())
 	}, nil)
 	readSharedView := func() entryView {
 		return projMemo.Get().view

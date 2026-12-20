@@ -33,8 +33,8 @@ func (p *railPointer) clear() {
 // Hover can arrive without a move. Seed the wave at the row center only
 // on entry, preserving the last precise pointer position across rows.
 func (p *railPointer) update(view *railViewport, key entryRowKey, y float32, move bool) bool {
-	idx, ok := view.rows.Peek().byID[key.id]
-	if !ok {
+	idx := view.rows.Peek().DisplayIndex(key.id)
+	if idx < 0 {
 		return false
 	}
 	if move || !p.over.Peek() {

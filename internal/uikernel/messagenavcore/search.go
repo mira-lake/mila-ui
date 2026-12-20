@@ -20,7 +20,8 @@ func normalizeQuery(raw string) string {
 	return strings.ToLower(strings.TrimSpace(raw))
 }
 
-func queryRound(query string) (int, bool) {
+// QueryRound extracts an exact turn number from a normalized search query.
+func QueryRound(query string) (int, bool) {
 	s := strings.TrimPrefix(query, "#")
 	if len(s) == 0 {
 		return 0, false
@@ -46,7 +47,8 @@ func queryRound(query string) (int, bool) {
 	return n, n > 0
 }
 
-func matchesEntry(e Entry, query string, numbered, chapters, excludeReverted bool) bool {
+// MatchesEntry reports whether an anchor satisfies the current directory filters.
+func MatchesEntry(e Entry, query string, numbered, chapters, excludeReverted bool) bool {
 	if excludeReverted && e.Reverted {
 		return false
 	}
@@ -54,7 +56,7 @@ func matchesEntry(e Entry, query string, numbered, chapters, excludeReverted boo
 		return false
 	}
 	if numbered {
-		if round, numeric := queryRound(query); numeric {
+		if round, numeric := QueryRound(query); numeric {
 			return e.Round == round
 		}
 	}
@@ -230,7 +232,7 @@ func (p *DirectoryProjection) Apply(entries EntryCatalog, query string, numbered
 	}
 	matches := p.matchIndices[:0]
 	p.maxRound = 0
-	round, numeric := queryRound(query)
+	round, numeric := QueryRound(query)
 	for i := range p.source.entries {
 		e := &p.source.entries[i]
 		switch {

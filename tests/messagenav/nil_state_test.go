@@ -18,6 +18,15 @@ func TestNilStateOmitsView(t *testing.T) {
 		if messagenav.Navigator(nil, []messagenav.Entry(nil), messagenav.NavigatorOptions{}).Valid() {
 			t.Fatal("Navigator rendered without state")
 		}
+		if messagenav.IndexedNavigator(nil, func(messagenav.IndexQuery) messagenav.EntryIndex {
+			t.Fatal("indexed source read without state")
+			return messagenav.EntryIndex{}
+		}, messagenav.NavigatorOptions{}).Valid() {
+			t.Fatal("IndexedNavigator rendered without state")
+		}
+		if messagenav.IndexedNavigator(&messagenav.NavigatorState{}, nil, messagenav.NavigatorOptions{}).Valid() {
+			t.Fatal("IndexedNavigator rendered without source")
+		}
 	}, testkit.WithSize(320, 240)).Frame()
 }
 

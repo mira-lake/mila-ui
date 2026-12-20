@@ -86,7 +86,7 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 	rows := ui.NewSignal(snapshotView(nil, &initial)).OwnedWrite()
 	dimsMemo := ui.NewMemoFunc(func() *railDimensions {
 		w, pitch, inset := messagenavcore.RailDimensions(c.Preferences().Pointer == ui.PointerCoarse)
-		h := messagenavcore.RailHeight(o.Height, len(rows.Get().items), pitch)
+		h := messagenavcore.RailHeight(o.Height, rows.Get().EntryCount(), pitch)
 		return &railDimensions{w, h, pitch, inset}
 	}, func(a, b *railDimensions) bool {
 		return a != nil && b != nil && *a == *b

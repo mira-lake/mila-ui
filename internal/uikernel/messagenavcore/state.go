@@ -168,10 +168,22 @@ func (s *State) SelectMatchingByID(fullEntries EntryCatalog, id, query string, n
 	if fullEntries == nil {
 		return "", false
 	}
+	if p, ok := fullEntries.(projectedCatalog); ok {
+		i := p.DisplayIndex(id)
+		if i < 0 || i >= p.EntryCount() {
+			return "", false
+		}
+		e := p.EntryAt(i)
+		if e.ID != id || !MatchesEntry(e, query, numbered, chapters, excludeReverted) {
+			return "", false
+		}
+		s.Cursor, s.Inspected, s.hasInspected = i, id, true
+		return id, true
+	}
 	visibleIdx := 0
 	for i := range fullEntries.EntryCount() {
 		e := fullEntries.EntryAt(i)
-		eligible := matchesEntry(e, query, numbered, chapters, excludeReverted)
+		eligible := MatchesEntry(e, query, numbered, chapters, excludeReverted)
 		if e.ID == id {
 			if !eligible {
 				return "", false

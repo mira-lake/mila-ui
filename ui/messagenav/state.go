@@ -160,12 +160,25 @@ type entryView struct {
 	indices         []int
 	filtered        bool
 	excludeReverted bool
+	index           *entrySnapshot
+	search          func(query string) *entrySnapshot
+}
+
+func (v *entryView) catalog() messagenavcore.EntryCatalog {
+	if v.index != nil {
+		return v.index
+	}
+	full := entryCatalog(v.entries)
+	return &full
 }
 
 // EntryCount returns the number of visible entries in the view.
 func (v *entryView) EntryCount() int {
 	if v == nil {
 		return 0
+	}
+	if v.index != nil {
+		return v.index.EntryCount()
 	}
 	if v.filtered {
 		return len(v.indices)
@@ -174,6 +187,9 @@ func (v *entryView) EntryCount() int {
 }
 
 func (v *entryView) entryAt(i int) Entry {
+	if v.index != nil {
+		return v.index.item(i)
+	}
 	if v.filtered {
 		return v.entries[v.indices[i]]
 	}
