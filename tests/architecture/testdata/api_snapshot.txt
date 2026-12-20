@@ -9227,9 +9227,11 @@ pkg x/sidebar
     field Exiting bool
   type WorkspaceState struct
     method (*WorkspaceState) Reveal(id string)
+    method (*WorkspaceState) RevealInProject(projectID string, id string)
   type WorkspaceTreeOptions struct
     field Label prop.Text
     field SelectedID prop.Text
+    field SelectedProjectID prop.Text
     field ShowWorktrees bool
     field RuntimeTagMode RuntimeTagMode
     field HideWorkerBadges bool
