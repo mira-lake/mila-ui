@@ -264,6 +264,8 @@ func renderCountBadge(
 	}
 
 	if glyph != nil {
+		// The indicator owns the neutral surface. Its live wrapper only
+		// coordinates visibility and the tooltip.
 		el := badge.Count(curCount, badge.Options{
 			Max:    limit,
 			Icon:   func() *ui.SVG { return glyph },
@@ -272,13 +274,6 @@ func renderCountBadge(
 			Label:  labelMemo.Get,
 		}).Role(ui.RoleGroup).Tooltip(labelMemo)
 
-		tokens := paintutil.ObserveTheme(el)
-		el.Style(
-			paintutil.ControlRadius(tokens),
-			s.Background(func() s.Color { return toneFn(*tokens.Get()).Surface }),
-			s.BorderWidth(theme.BorderWidthBase),
-			s.BorderColor(func() s.Color { return toneFn(*tokens.Get()).Border }),
-		)
 		if hideOnNonPositive {
 			el.Hidden(func() bool { return curCount() <= 0 })
 		}
@@ -409,19 +404,10 @@ func mountWorktreeBadge(readBranch func() string, o WorktreeOptions) ui.Element 
 	})
 
 	branchIcon := icons.GitBranch()
-	el := badge.Badge(badge.Options{
+	return badge.Badge(badge.Options{
 		Icon:   func() *ui.SVG { return branchIcon },
 		Subtle: true,
 		Tone:   func() badge.Tone { return badge.Neutral },
 		Label:  labelMemo.Get,
 	}).Role(ui.RoleGroup)
-
-	tokens := paintutil.ObserveTheme(el)
-	el.Style(
-		paintutil.ControlRadius(tokens),
-		s.Background(func() s.Color { return tokens.Get().Status.Neutral.Surface }),
-		s.BorderWidth(theme.BorderWidthBase),
-		s.BorderColor(func() s.Color { return tokens.Get().Status.Neutral.Border }),
-	)
-	return el
 }

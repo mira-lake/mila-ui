@@ -456,6 +456,7 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	mygoi18n.Register(cat)
+	t.Cleanup(func() { mygoi18n.Unregister(cat) })
 	data.publish()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 Shells aktiv · 2 Worker aktiv"); !ok {
@@ -569,6 +570,95 @@ func TestWorkspaceTreeOLEDSelectionAndWorktreeHierarchy(t *testing.T) {
 	featBg := collImg.RGBAAt(int(collFeat.Bounds.X+collFeat.Bounds.W-60), int(collFeat.Bounds.Y+collFeat.Bounds.H/2))
 	if featBg != black || mainBg == black || mainBg.R >= wantSel.R {
 		t.Fatalf("OLED collapsed ancestor wash = %v (unselected %v), want strictly between black and %v", mainBg, featBg, wantSel)
+	}
+}
+
+func TestWorkspaceTreeWorktreeIdentityAndTail(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			projects := []sidebar.WorkspaceProject{{
+				ID: "p", Label: "Project", Expanded: true,
+				Worktrees: []sidebar.WorkspaceWorktree{{
+					ID: "w", Branch: "feat/nav-bar", Node: "workstation-a", ActiveShells: 1, Expanded: true,
+					Sessions: []sidebar.WorkspaceSession{{ID: "s", Title: "Session"}},
+				}},
+			}}
+			selected := ui.NewSignal("w")
+			var open, create ui.Element
+			tt := testkit.New(t, func() {
+				sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+					ShowWorktrees: true, SelectedID: selected.Get,
+					OnWorktreeTail: func(_ sidebar.WorkspaceProject, _ sidebar.WorkspaceWorktree, row ui.Element) {
+						open = sidebar.RowAction(row, "Open", icons.AppWindow())
+						create = sidebar.RowAction(row, "New", icons.MessageSquarePlus())
+					},
+				}).Style(style.Width(264), style.Height(160))
+			}, testkit.WithSize(280, 180), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: mode}), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+			branch, okB := tt.Find("feat/nav-bar")
+			node, okN := tt.Find("workstation-a")
+			shell, okS := tt.Find("1 active shells")
+			if !okB || !okN || !okS {
+				t.Fatalf("missing branch=%v node=%v shell=%v", okB, okN, okS)
+			}
+			checkBackground := func(state string) {
+				img := tt.Image()
+				x, y := int(node.X), int(node.Y+node.H/2)
+				if inside, outside := img.RGBAAt(x-2, y), img.RGBAAt(x-6, y); inside != outside {
+					t.Errorf("%s node interrupts the row background: %v vs %v", state, inside, outside)
+				}
+			}
+			checkBackground("selected")
+			selected.Set("")
+			tt.MoveTo(ui.Point{X: branch.X + 1, Y: branch.Y + branch.H/2})
+			tt.Frame()
+			checkBackground("hovered")
+			first, last := open.Bounds(), create.Bounds()
+			if hovered, ok := tt.Find("feat/nav-bar"); !ok || hovered != branch {
+				t.Errorf("hover moved the branch from %v to %v", branch, hovered)
+			}
+			if gap := first.X - (branch.X + branch.W); gap < 0 || gap > theme.SpaceTight {
+				t.Errorf("branch and actions should share the available width: branch=%v actions=%v", branch, first)
+			}
+			if gap := last.X + last.W - (shell.X + shell.W); gap < -2 || gap > 2 {
+				t.Errorf("a lone terminal badge must sit at the end of the row: badge=%v action=%v", shell, last)
+			}
+		})
+	}
+}
+
+func TestWorkspaceTreePeekKeepsCountsClearOfActions(t *testing.T) {
+	projects := []sidebar.WorkspaceProject{{
+		ID: "p", Label: "Project", Expanded: true,
+		Worktrees: []sidebar.WorkspaceWorktree{{ID: "w", Branch: "feature", ActiveShells: 1}},
+	}}
+	peek := ui.NewSignal(false)
+	var clicks int
+	var action ui.Element
+	tt := testkit.New(t, func() {
+		sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+			ShowWorktrees: true,
+			WorktreePeek:  sidebar.WorkspaceWorktreePeekOptions{Enabled: prop.True, ForceActive: peek.Get},
+			OnWorktreeTail: func(_ sidebar.WorkspaceProject, _ sidebar.WorkspaceWorktree, row ui.Element) {
+				action = sidebar.RowAction(row, "New", icons.Plus()).OnClick(func() { clicks++ })
+			},
+		}).Style(style.Width(280), style.Height(120))
+	}, testkit.WithSize(300, 140), testkit.WithReduceMotion(true))
+	tt.Frame()
+	p := action.Bounds().Center()
+	tt.MoveTo(p)
+	peek.Set(true)
+	tt.Frame()
+	tt.ClickAt(p)
+	if clicks != 0 {
+		t.Fatal("worktree summary overlapped a live action")
+	}
+	peek.Set(false)
+	tt.Frame()
+	tt.ClickAt(p)
+	if clicks != 1 {
+		t.Fatal("action did not return under a stationary pointer")
 	}
 }
 

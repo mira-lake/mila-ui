@@ -11,6 +11,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/badge"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/session"
@@ -384,6 +386,39 @@ func TestSessionStatusSemanticPaintAcrossAppearances(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSessionIconBadgesHaveOneSurface(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		icon  *ui.SVG
+		build func() ui.Element
+	}{
+		{"shell", icons.Terminal(), func() ui.Element { return session.ShellBadge(1, session.ShellBadgeOptions{}) }},
+		{"family", icons.Network(), func() ui.Element {
+			return session.WorkerBadge(1, session.WorkerBadgeOptions{Tone: constWorkerTone(session.WorkerFamily)})
+		}},
+		{"worktree", icons.GitBranch(), func() ui.Element { return session.WorktreeBadge("main", session.WorktreeOptions{}) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got, want ui.Element
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Align(s.Start), s.Gap(4)).Children(func() {
+					got = tc.build()
+					o := badge.Options{Icon: func() *ui.SVG { return tc.icon }, Subtle: true, Tone: func() badge.Tone { return badge.Neutral }}
+					if tc.name == "worktree" {
+						want = badge.Badge(o)
+					} else {
+						want = badge.Count(1, o)
+					}
+				})
+			}, testkit.WithSize(100, 60), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			tt.Frame()
+			if got.Bounds().H != 18 || !bytes.Equal(sessionStatusPixels(tt, got.Bounds()), sessionStatusPixels(tt, want.Bounds())) {
+				t.Errorf("session badge should preserve the single neutral badge surface: got %v, want %v", got.Bounds(), want.Bounds())
+			}
+		})
 	}
 }
 

@@ -352,12 +352,15 @@ func (r *workspaceRow) showTail() bool {
 
 func (r *workspaceRow) tail(build func()) {
 	overlay.ShareRowHover(r.el, r.hover)
-	ui.Row().Style(s.Height(workspaceTailSlotWidth), s.NoShrink(true), s.Position(s.Absolute), s.Top(1), s.Bottom(1), s.Align(s.Center), s.Gap(theme.SpaceHairline), s.InsetEnd(theme.SpaceTight), s.Opacity(func() float32 {
-		if r.v.drag.moving.Get() {
+	hidden := func() bool {
+		return r.v.drag.moving.Get() || r.id.Kind == sidebarcore.NodeWorktree && r.v.mode.Get() == workspaceSpotlightWorktree
+	}
+	ui.Row().Style(s.Height(workspaceTailSlotWidth), s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline), s.Opacity(func() float32 {
+		if hidden() {
 			return 0
 		}
 		return 1
-	})).IgnoreInput(r.v.drag.moving).Children(build)
+	})).IgnoreInput(hidden).AccessHidden(hidden).Children(build)
 }
 
 func (r *workspaceRow) project(init *workspaceData) {
@@ -414,21 +417,40 @@ func (r *workspaceRow) worktree(init *workspaceData) {
 		})
 	}, func() { ui.Box().Style(s.Width(12), s.Height(12), s.NoShrink(true)).AccessHidden(true) })
 	r.worktreeIdentity()
+	if cb := v.o.OnWorktreeTail; cb != nil {
+		// Give the branch all space left by the wider of the actions and
+		// the summary. Hovering only changes which layer is visible.
+		ui.ZStack().Style(s.NoShrink(true), s.Justify(s.End)).Children(func() {
+			r.worktreeSummary()
+			r.tail(func() { cb(init.project, *init.wt, r.el) })
+		})
+	} else {
+		r.worktreeSummary()
+	}
+}
+
+func (r *workspaceRow) worktreeSummary() {
+	o := &r.v.o
 	type stats struct {
-		shells, workers, running        int
-		folded, hideWorkers, jump, fade bool
-		tint                            theme.Tint
+		shells, workers, running int
+		jump                     bool
 	}
 	mount.KeyedAny(func() any {
 		d := r.data.Get()
-		return stats{d.wt.ActiveShells, d.workers, d.running, d.stats, v.o.HideWorkerBadges, d.mode == workspaceSpotlightJump, v.o.OnWorktreeTail != nil && r.showTail() && d.mode != workspaceSpotlightWorktree, v.o.BadgeTint}
+		b := stats{shells: d.wt.ActiveShells, jump: d.mode == workspaceSpotlightJump}
+		if d.stats {
+			b.running = d.running
+			if !o.HideWorkerBadges {
+				b.workers = d.workers
+			}
+		}
+		return b
 	}, func(raw any) {
 		b := raw.(stats)
-		renderWorkspaceRollupBadges(b.shells, b.workers, b.running, b.folded, b.hideWorkers, b.tint, b.jump, b.fade)
+		renderWorkspaceRollupBadges(b.shells, b.workers, b.running, o.BadgeTint, b.jump, func() bool {
+			return o.OnWorktreeTail != nil && r.showTail() && r.data.Get().mode != workspaceSpotlightWorktree
+		})
 	})
-	if cb := v.o.OnWorktreeTail; cb != nil {
-		r.tail(func() { cb(init.project, *init.wt, r.el) })
-	}
 }
 
 func (r *workspaceRow) session(init *workspaceData) {
@@ -563,7 +585,7 @@ func (r *workspaceRow) worktreeIdentity() {
 			ui.Box().Style(s.Width(workspaceNodeSlotWidth), s.Height(18), s.NoShrink(true), s.Padding(0, 4), s.Align(s.Center), s.Justify(s.Center), s.Dynamic(func() s.Attr {
 				t := tok.Get()
 				bg := t.Surface.Inset
-				if r.data.Get().node == "" || spotlight() {
+				if r.data.Get().node == "" || prominent() || spotlight() {
 					bg = s.Transparent
 				} else if t.Traits.StrokeElevation {
 					bg = t.Surface.Hover

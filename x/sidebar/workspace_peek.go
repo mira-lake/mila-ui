@@ -143,68 +143,51 @@ func (v *workspaceView) bindSpotlight() {
 	})
 }
 
-// renderWorkspaceRollupBadges renders right-anchored count rollups in strict
-// rarity-to-frequency 3-slot order: [active shells] -> [purple workers] -> [running].
-// Counts above 9 cap at "9+" so single-digit badges share uniform 28-DIP Slot 2
-// and Slot 1 widths with equal inter-pill spacing and zero shift on expand.
+// Keep the visible counts in shell, worker, running order. Empty counts
+// consume no space so a lone badge always reaches the trailing edge.
 func renderWorkspaceRollupBadges(
 	shells, workers, running int,
-	showFoldedStats, hideWorkerBadges bool,
 	tint theme.Tint,
-	dimSpotlight, fadeOut bool,
+	dimSpotlight bool,
+	hidden func() bool,
 ) {
-	if dimSpotlight {
-		tint = theme.TintPercent(0)
-	}
-	showWorkers := showFoldedStats && !hideWorkerBadges && workers > 0
-	showRunning := showFoldedStats && running > 0
-	if shells <= 0 && !showWorkers && !showRunning {
+	if shells <= 0 && workers <= 0 && running <= 0 {
 		return
 	}
-	reserveWorkerSlot := !hideWorkerBadges && (showWorkers || shells > 0)
+	opacity := float32(1)
+	if dimSpotlight {
+		tint = theme.TintPercent(0)
+		opacity = workspaceJumpDimOpacity
+	}
 	width := func(count int, slot float32) s.Attr {
 		if count > workspaceBadgeCountMax {
 			return s.MinWidth(slot)
 		}
 		return s.Width(slot)
 	}
-	badges := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceInline))
-	if fadeOut {
-		badges.Style(s.Opacity(0)).IgnoreInput(true)
-	} else if dimSpotlight {
-		badges.Style(ui.LiveOpacity(workspaceJumpDimOpacity))
-	}
-	badges.Children(func() {
+	ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceInline), s.Opacity(func() float32 {
+		if hidden() {
+			return 0
+		}
+		return opacity
+	})).IgnoreInput(hidden).Children(func() {
 		if shells > 0 {
-			if sb := session.ShellBadge(shells, session.ShellBadgeOptions{
+			session.ShellBadge(shells, session.ShellBadgeOptions{
 				Max: workspaceBadgeCountMax,
-			}); sb.Valid() {
-				sb.Style(width(shells, 35))
-			}
+			}).Style(width(shells, 35))
 		}
-		if reserveWorkerSlot {
-			ui.Row().Style(width(workers, workspaceWorkerSlotWidth), s.NoShrink(true), s.Justify(s.End), s.Align(s.Center)).Children(func() {
-				if showWorkers {
-					if wb := session.WorkerBadge(workers, session.WorkerBadgeOptions{
-						Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
-						Max:  workspaceBadgeCountMax,
-						Tint: func() theme.Tint { return tint },
-					}); wb.Valid() {
-						wb.Style(width(workers, workspaceWorkerSlotWidth))
-					}
-				}
-			})
+		if workers > 0 {
+			session.WorkerBadge(workers, session.WorkerBadgeOptions{
+				Max:  workspaceBadgeCountMax,
+				Tint: func() theme.Tint { return tint },
+			}).Style(width(workers, workspaceWorkerSlotWidth))
 		}
-		ui.Row().Style(width(running, workspaceTailSlotWidth), s.NoShrink(true), s.Justify(s.End), s.Align(s.Center)).Children(func() {
-			if showRunning {
-				if rb := session.RunningBadge(running, session.RunningBadgeOptions{
-					Max:  workspaceBadgeCountMax,
-					Tint: func() theme.Tint { return tint },
-				}); rb.Valid() {
-					rb.Style(width(running, workspaceTailSlotWidth))
-				}
-			}
-		})
+		if running > 0 {
+			session.RunningBadge(running, session.RunningBadgeOptions{
+				Max:  workspaceBadgeCountMax,
+				Tint: func() theme.Tint { return tint },
+			}).Style(width(running, workspaceTailSlotWidth))
+		}
 	})
 }
 
