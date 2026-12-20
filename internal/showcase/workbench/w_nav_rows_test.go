@@ -111,6 +111,64 @@ func TestNavSessionLookupAfterReverseJump(t *testing.T) {
 	}
 }
 
+func TestActiveViewFallsBackToFirstLiveSession(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.nav.projects = []sidebar.WorkspaceProject{{
+		ID: "p", Worktrees: []sidebar.WorkspaceWorktree{
+			{ID: "empty"},
+			{ID: "tree", Branch: "feature", Sessions: []sidebar.WorkspaceSession{
+				{ID: "leaving", Exiting: true}, {ID: "archived"}, {ID: "first"}, {ID: "second"},
+			}},
+		},
+		Sessions: []sidebar.WorkspaceSession{{ID: "direct"}},
+	}}
+	s.nav.archived = map[string]bool{"archived": true}
+	for _, tc := range []struct {
+		selected, key, tree string
+		count               int
+	}{
+		{"archived", "session:first", "tree", 1},
+		{"leaving", "session:first", "tree", 1},
+		{"missing", "session:first", "tree", 1},
+		{"second", "session:second", "tree", 1},
+		{"direct", "session:direct", "", 1},
+		{"empty", "wt:empty", "empty", 0},
+		{"tree", "wt:tree", "tree", 2},
+	} {
+		s.nav.selectID(tc.selected)
+		v := s.resolveActiveB1View()
+		if v.key != tc.key || v.worktreeID != tc.tree || len(v.sessions) != tc.count {
+			t.Errorf("selected %q: view=%q worktree=%q sessions=%d", tc.selected, v.key, v.worktreeID, len(v.sessions))
+		}
+	}
+	s.nav.projects = nil
+	if v := s.resolveActiveB1View(); v.key != "session:default" || len(v.sessions) != 0 {
+		t.Fatal("empty navigation kept an old session")
+	}
+}
+
+func BenchmarkSingleSessionView(b *testing.B) {
+	rows := make([]sidebar.WorkspaceSession, 100000)
+	for i := range rows {
+		rows[i].ID = fmt.Sprintf("row-%d", i)
+	}
+	s := New()
+	b.Cleanup(s.Close)
+	s.nav.projects = []sidebar.WorkspaceProject{{ID: "p", Worktrees: []sidebar.WorkspaceWorktree{{ID: "w", Sessions: rows}}}}
+	for _, i := range []int{0, len(rows) - 1} {
+		b.Run(rows[i].ID, func(b *testing.B) {
+			s.nav.selectID(rows[i].ID)
+			b.ReportAllocs()
+			for b.Loop() {
+				if v := s.resolveActiveB1View(); len(v.sessions) != 1 || v.sessions[0].ID != rows[i].ID {
+					b.Fatal("wrong session")
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkNavSessionSparseJump(b *testing.B) {
 	rows := make([]sidebar.WorkspaceSession, 100000)
 	for i := range rows {

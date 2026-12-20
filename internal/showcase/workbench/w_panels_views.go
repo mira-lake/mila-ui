@@ -11,24 +11,24 @@ import (
 )
 
 func (s *State) openFileInC1Files(filePath string) {
-	s.c1.init()
-	if !s.c1.openFile(filePath) {
+	p := s.panels()
+	if !p.openFile(filePath) {
 		return
 	}
 	s.c1Panel = c1PanelFiles
-	s.c1.requestFilesReveal()
+	p.requestFilesReveal()
 	s.setToolClosed(false)
 }
 
 func (s *State) openChangeInC1Changes(filePath string) {
-	s.c1.init()
-	s.c1.changesScope = threadpanel.ChangeScopeUncommitted
-	s.c1.changesChanged()
+	p := s.panels()
+	p.changesScope = threadpanel.ChangeScopeUncommitted
+	p.changesChanged()
 	if filePath != "" {
-		s.c1.changes.SelectedPath = filePath
-		s.c1.changes.SetExpanded(filePath, true)
+		p.changes.SelectedPath = filePath
+		p.changes.SetExpanded(filePath, true)
 	} else {
-		s.c1.changes.Refresh()
+		p.changes.Refresh()
 	}
 	s.c1Panel = c1PanelChanges
 	s.setToolClosed(false)
@@ -58,14 +58,14 @@ func reducedReader(local bool) ui.Reader[bool] {
 // The pane owns the selection boundary. Only the mounted panel reads its
 // layout and data, so unrelated workspace activity leaves editors in place.
 func (s *State) renderC1Body(locale string, effectiveW float32, reduced bool) {
-	s.c1.init()
+	p := s.panels()
 	motionPolicy := reducedReader(reduced)
 	switch s.c1Panel {
 	case c1PanelCollaboration:
 		s.renderCollaborationPanel(locale, motionPolicy)
 	case c1PanelGit:
 		panelBody("wb-c1-git-wrap", effectiveW, func(width ui.Reader[float32]) {
-			s.c1.renderGitPanel(locale, width, motionPolicy, s.workspaceChanged, func() {
+			p.renderGitPanel(locale, width, motionPolicy, s.workspaceChanged, func() {
 				s.showInspectorPanel(c1PanelChanges)
 			})
 		})
@@ -114,12 +114,9 @@ func (s *State) showInspectorPanel(panel c1Panel) {
 }
 
 func (s *State) renderOverviewPanel(locale string, reduced ui.Reader[bool]) {
-	p := &s.c1
+	p := s.panels()
 	var data *ui.Signal[*threadpanel.OverviewData]
-	ui.Watch(func() uint64 {
-		s.observeWorkspace()
-		return p.observeGit()
-	}, func(_, _ uint64) {
+	ui.Watch(p.observeGit, func(_, _ uint64) {
 		next := new(p.overviewData(locale))
 		if data == nil {
 			data = ui.NewSignal(next)

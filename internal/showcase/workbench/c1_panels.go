@@ -10,22 +10,17 @@ import (
 )
 
 func (p *c1PanelsState) overviewData(locale string) threadpanel.OverviewData {
-	commits := p.commits(locale)
-	return threadpanel.OverviewData{
+	loc := p.location
+	data := threadpanel.OverviewData{
 		ParentOptions: []threadpanel.OverviewSelectOption{
 			{ID: "none", Label: wbText(locale, "无", "None")},
 			{ID: "review", Label: wbText(locale, "完善变更审阅工作流", "Improve the change review workflow")},
 		},
-		Project:      "atlas-workspace",
-		Environment:  "Worktree",
-		Machine:      "node-west",
-		Directory:    "/workspace/atlas/worktrees/review-markers",
-		RootPath:     "/workspace/atlas",
-		Branch:       "feature/review-markers",
-		BaseOptions:  []threadpanel.OverviewSelectOption{{ID: "main", Label: "main"}, {ID: "origin/main", Label: "origin/main"}},
-		BaseRevision: "a71c9e2",
-		Ahead:        p.gitAhead,
-		Behind:       p.gitBehind,
+		Project:     loc.projectLabel,
+		Environment: loc.environment(locale),
+		Machine:     loc.node,
+		Directory:   loc.directory,
+		Branch:      loc.branch,
 		Collaborators: []threadpanel.OverviewCollaborator{
 			{
 				ID:           "revision",
@@ -110,8 +105,14 @@ func (p *c1PanelsState) overviewData(locale string) threadpanel.OverviewData {
 				UpdatedText:   wbText(locale, "完成 · 9m", "Finished · 9m"),
 			},
 		},
-		Commits: commits,
-		CommittedFiles: []threadpanel.GitCommitFile{
+		Now: p.now,
+	}
+	if loc.parent.worktreeID != "" {
+		data.BaseOptions = []threadpanel.OverviewSelectOption{{ID: "main", Label: "main"}, {ID: "origin/main", Label: "origin/main"}}
+		data.BaseRevision = "a71c9e2"
+		data.Ahead, data.Behind = p.worktree.ahead, p.worktree.behind
+		data.Commits = p.commits(locale)
+		data.CommittedFiles = []threadpanel.GitCommitFile{
 			{Path: "internal/review/view.go", Added: 88, Deleted: 20},
 			{Path: "internal/review/state/store.go", Added: 46, Deleted: 8},
 			{Path: "internal/review/state/revision.go", Added: 39, Deleted: 6},
@@ -119,9 +120,9 @@ func (p *c1PanelsState) overviewData(locale string) threadpanel.OverviewData {
 			{Path: "internal/review/tests/review_test.go", Added: 65, Deleted: 0},
 			{Path: "internal/review/legacy.go", Added: 0, Deleted: 18},
 			{Path: "docs/review.md", Added: 58, Deleted: 12},
-		},
-		Now: p.now,
+		}
 	}
+	return data
 }
 
 type collabBrand uint8

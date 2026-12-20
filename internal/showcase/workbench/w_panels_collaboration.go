@@ -12,14 +12,13 @@ import (
 )
 
 func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, ownerID string) threadpanel.CollaborationData {
-	return s.c1.collaborationSnapshot(locale, s.collaborationContext(locale, ctx, ownerID))
+	return s.panels().collaborationSnapshot(locale, s.collaborationContext(locale, ctx, ownerID))
 }
 
 // Keep the live workspace projection small. An unrelated navigation change
 // must not rebuild the search field or the sample portion of the tree.
 func (s *State) collaborationContext(locale string, ctx b1ViewContext, ownerID string) threadpanel.CollaborationData {
-	s.c1.init()
-	now := s.c1.now
+	now := s.panels().now
 
 	currentID := ownerID
 	currentTitle := wbText(locale, "当前 Workspace 会话", "Current workspace session")
@@ -128,7 +127,7 @@ func (p *c1PanelsState) collaborationSnapshot(locale string, context threadpanel
 }
 
 func (s *State) renderCollaborationPanel(locale string, reduced ui.Reader[bool]) {
-	p := &s.c1
+	p := s.panels()
 	context := ui.NewMemoFunc(func() *threadpanel.CollaborationData {
 		s.observeWorkspace()
 		ctx := s.resolveActiveB1View()
@@ -160,7 +159,7 @@ func (s *State) renderCollaborationPanel(locale string, reduced ui.Reader[bool])
 		}
 	})
 	current := func() bool {
-		if s.closed || data == nil {
+		if s.closed || s.panels() != p || data == nil {
 			return false
 		}
 		cur := data.Peek()

@@ -271,7 +271,7 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 func initialWorktreeMeta() map[string]*worktreeMeta {
 	return map[string]*worktreeMeta{
 		"wb-wt-ui-main": {
-			baseRef: "origin/main", ahead: 1, hasRemote: true, hasUpstream: true,
+			baseRef: "origin/main", ahead: 1, dirtyFiles: 4, hasRemote: true, hasUpstream: true,
 			node: "node-west", path: "~/workspaces/studio-app",
 		},
 		"wb-wt-ui-nav": {

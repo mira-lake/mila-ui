@@ -9,7 +9,8 @@ import (
 )
 
 func (s *State) renderC1Pane(locale string) {
-	s.c1.init()
+	s.panels()
+	panels := s.activePanels
 	tokens, reduced, size := theme.TokensOf(), motion.Reduced(), ui.Current().Size()
 	hasSession := ui.NewMemo(func() bool {
 		s.observeWorkspace()
@@ -27,7 +28,13 @@ func (s *State) renderC1Pane(locale string) {
 		})
 		ui.Column().Key("wb-c1-body").Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 			ui.Show(hasSession, func() {
-				ui.DynamicOn(selected.Get, func(uint8) {
+				type panelView struct {
+					checkout *c1PanelsState
+					tab      uint8
+				}
+				ui.DynamicOn(func() panelView {
+					return panelView{panels.Get(), selected.Get()}
+				}, func(panelView) {
 					s.renderC1Body(locale, s.c1EffectiveWidth(size.Peek().Width), reduced.Peek())
 				})
 			}, func() {
@@ -45,7 +52,7 @@ func (s *State) renderPanelHeader(locale string, active bool, selected ui.Reader
 	}
 	var tabs []threadpanel.PanelTab
 	if active {
-		order := s.c1.panelOrder
+		order := s.panels().panelOrder
 		if len(order) == 0 {
 			order = defaultC1PanelOrder()
 		}

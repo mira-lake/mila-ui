@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
@@ -95,6 +96,213 @@ func TestWorkbenchCommitScopeRevertBlockedAndDiscardTargetRevalidated(t *testing
 	}
 }
 
+func TestInspectorAndWorktreeActionsShareStatus(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	_, step := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
+	selectSession := func(id string) {
+		step(func() {
+			s.nav.selectID(id)
+			s.workspaceChanged()
+		})
+	}
+	first := s.panels()
+	first.git.CommitMessage = "unfinished"
+	selectSession("wb-sess-review")
+	p := s.panels()
+	meta := s.nav.worktreeMeta["wb-wt-ui-nav"]
+	check := func() {
+		t.Helper()
+		info, git := p.overviewData("en"), p.gitData("en")
+		if info.Ahead != meta.ahead || info.Behind != meta.behind || git.Ahead != meta.ahead || git.Behind != meta.behind || git.ChangedCount != len(p.changeFiles) || len(p.changeFiles) != meta.dirtyFiles {
+			t.Errorf("overview %d/%d, Git %d/%d (%d files), worktree %d/%d (%d files)", info.Ahead, info.Behind, git.Ahead, git.Behind, git.ChangedCount, meta.ahead, meta.behind, meta.dirtyFiles)
+		}
+	}
+	check()
+	before := meta.ahead
+	step(func() { p.commitChanges("en", "Update") })
+	check()
+	if meta.ahead != before+1 {
+		t.Error("commit did not advance the active worktree")
+	}
+	firstSHA := p.commits("en")[0].ShortSHA
+	step(func() { p.commitChanges("en", "Remaining files") })
+	check()
+	if p.commits("en")[0].ShortSHA == firstSHA {
+		t.Error("successive commits produced indistinguishable diff titles")
+	}
+	step(func() {
+		s.nav.handleWorktreeAction("en", "wb-proj-ui", "wb-wt-ui-nav", sidebar.WorktreeActionPush)
+		s.workspaceChanged()
+	})
+	check()
+	if p.gitData("en").Ahead != 0 {
+		t.Fatal("worktree push left pending commits")
+	}
+	selectSession("wb-sess-shell")
+	if s.panels() != first || first.git.CommitMessage != "unfinished" || first.gitData("en").Ahead != s.nav.worktreeMeta["wb-wt-ui-main"].ahead {
+		t.Fatal("switching worktrees replaced the original Git state")
+	}
+	selectSession("wb-sess-plan")
+	if git := s.panels().gitData("en"); git.Branch != "" || git.ShowCommitBox || len(git.Commits) > 0 {
+		t.Fatal("folder project showed repository actions or history")
+	}
+	s.panels().changesScope = threadpanel.ChangeScopeCommit
+	if len(s.panels().changesData("en").Files) != 0 {
+		t.Fatal("folder project showed changes from a sample commit")
+	}
+}
+
+func TestSidebarCommitBelongsToItsWorktree(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	tt, step := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
+	first := s.panels()
+	branch, ok := tt.Find("feat/nav-bar")
+	if !ok {
+		t.Fatal("missing sibling worktree")
+	}
+	tt.RightClickAt(branch.Center())
+	tt.Frame()
+	if err := tt.Click("Commit changes"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if first != s.panels() || len(first.changeFiles) != 4 {
+		t.Fatal("sidebar commit affected the foreground worktree")
+	}
+	step(func() {
+		s.nav.selectID("wb-sess-review")
+		s.workspaceChanged()
+	})
+	git := s.panels().gitData("en")
+	if git.Ahead != 4 || git.ChangedCount != 0 || len(git.Commits) == 0 || len(git.Commits[0].Files) != 4 {
+		t.Fatalf("sidebar commit missing from history, ahead=%d changed=%d commits=%d", git.Ahead, git.ChangedCount, len(git.Commits))
+	}
+}
+
+func TestInspectorDiscardCannotCrossWorktrees(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	tt, step := mountNavWorkspace(t, s, theme.AppearanceDark, "zh-Hans")
+	const path = "internal/review/view.go"
+	step(func() { s.openChangeInC1Changes(path); s.workspaceChanged() })
+	first := s.panels()
+	row, ok := tt.AccessByRole(ui.RoleButton, path)
+	if !ok {
+		t.Fatal("missing changed file")
+	}
+	tt.MoveTo(ui.Point{X: row.Bounds.X + 40, Y: row.Bounds.Center().Y})
+	tt.Frame()
+	for _, label := range []string{"文件操作: " + path, "还原文件"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	confirm, ok := tt.AccessByRole(ui.RoleButton, "放弃改动")
+	if !ok {
+		t.Fatal("missing discard confirmation")
+	}
+	tt.Press(confirm.Bounds.Center(), 0)
+	step(func() {
+		s.nav.selectID("wb-sess-review")
+		s.workspaceChanged()
+	})
+	tt.Release(confirm.Bounds.Center())
+	tt.Frame()
+	if first == s.panels() || tt.HasText("放弃文件改动？") || len(first.changeFiles) != 4 || len(s.panels().changeFiles) != 4 {
+		t.Fatal("pending discard survived the switch or changed a file")
+	}
+}
+
+func TestWorkbenchFileTabTracksProjectKindChange(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	_, step := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
+	const path = "internal/review/view.go"
+	step(func() { s.openFileInB1Tab("en", path) })
+	tab := s.findB1Tab(s.b1.lastRenderedActiveTabID)
+	if tab == nil || tab.record == nil || tab.record != s.panels().files[path] {
+		t.Fatal("file tab did not open in the selected worktree")
+	}
+	original := tab.record
+	step(func() {
+		s.ensureProjectsInit("en")
+		rec, _ := findProjectRecord(s.projectRecords, "wb-proj-ui")
+		rec.Kind = projectKindFolder
+		s.syncSavedProject("en", *rec)
+		s.workspaceChanged()
+	})
+	if tab.record == original || tab.record != s.panels().files[path] {
+		t.Fatal("file tab still points at a removed worktree")
+	}
+}
+
+func TestWorkbenchRetiresRemovedCheckout(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	tt, step := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
+	first := s.panels()
+	step(func() {
+		s.nav.selectID("wb-sess-review")
+		s.workspaceChanged()
+	})
+	second := s.panels()
+	step(func() { s.openProjectsManager("en") })
+	step(func() { s.syncRemovedProject("wb-proj-ui"); s.workspaceChanged() })
+	if first == second || len(s.checkouts) != 0 || s.panels() == second {
+		t.Fatal("removing a project kept the inspector of a deleted checkout")
+	}
+	step(func() { s.leaveProjectsManager(); s.workspaceChanged() })
+	if s.panels() == first || s.panels() == second {
+		t.Fatal("fallback selected a removed checkout")
+	}
+	step(s.Close)
+	tt.Frame()
+	if s.activePanels != nil || len(s.checkouts) != 0 {
+		t.Fatal("workbench close retained a checkout")
+	}
+}
+
+func TestInspectorFilesFollowCheckoutAndKeepDrafts(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	tt, step := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
+	const file = "internal/review/view.go"
+	open := func() {
+		step(func() { s.openFileInC1Files(file) })
+		clickWorkspaceFileEditor(t, tt, file)
+	}
+	selectSession := func(id string) {
+		step(func() {
+			s.nav.selectID(id)
+			s.workspaceChanged()
+		})
+	}
+	open()
+	initial := s.panels().files[file].content
+	tt.Type("draft")
+	draft := s.panels().filesPanel.Code.Buffer.String()
+	if draft == initial {
+		t.Fatal("edit did not reach the active document")
+	}
+	selectSession("wb-sess-contrast")
+	if s.panels().filesPanel.Code.Buffer.String() != draft {
+		t.Fatal("swapping sessions in the same worktree lost the draft")
+	}
+	selectSession("wb-sess-review")
+	open()
+	if s.panels().filesPanel.Code.Buffer.String() != initial {
+		t.Fatal("a different worktree inherited the draft")
+	}
+	step(func() { s.panels().saveFile(file, "package other\n") })
+	selectSession("wb-sess-shell")
+	if s.panels().files[file].content != initial || s.panels().filesPanel.Code.Buffer.String() != draft {
+		t.Fatal("switching back lost the draft or imported another worktree's save")
+	}
+}
+
 func TestWorkbenchJumpFromHistoricalCommitToUncommittedRefreshesData(t *testing.T) {
 	s := New()
 	defer s.Close()
@@ -109,18 +317,18 @@ func TestWorkbenchJumpFromHistoricalCommitToUncommittedRefreshesData(t *testing.
 	tt.Frame()
 
 	// Enter historical commit diff scope in C1 Changes.
-	s.c1.init()
-	s.c1.selectedCommitSHA = s.c1.commits("en")[0].SHA
-	s.c1.changesScope = threadpanel.ChangeScopeCommit
-	s.c1.changesChanged()
+	p := s.panels()
+	p.selectedCommitSHA = p.commits("en")[0].SHA
+	p.changesScope = threadpanel.ChangeScopeCommit
+	p.changesChanged()
 	s.c1Panel = c1PanelChanges
 	s.setToolClosed(false)
 	s.workspaceChanged()
 	tt.Frame()
 	tt.Frame()
 
-	if s.c1.changesScope != threadpanel.ChangeScopeCommit {
-		t.Fatalf("expected commit scope, got %v", s.c1.changesScope)
+	if p.changesScope != threadpanel.ChangeScopeCommit {
+		t.Fatalf("expected commit scope, got %v", p.changesScope)
 	}
 	if !tt.HasText("Selected commit") {
 		t.Fatalf("expected Selected commit scope indicator in C1 Changes; texts=%v", tt.Texts())
@@ -132,8 +340,8 @@ func TestWorkbenchJumpFromHistoricalCommitToUncommittedRefreshesData(t *testing.
 	tt.Frame()
 	tt.Frame()
 
-	if s.c1.changesScope != threadpanel.ChangeScopeUncommitted {
-		t.Fatalf("expected uncommitted scope after jump, got %v", s.c1.changesScope)
+	if p.changesScope != threadpanel.ChangeScopeUncommitted {
+		t.Fatalf("expected uncommitted scope after jump, got %v", p.changesScope)
 	}
 	if !tt.HasText("main → worktree") {
 		t.Fatalf("C1 Changes kept stale commit scope after jump; texts=%v", tt.Texts())

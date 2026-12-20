@@ -14,7 +14,7 @@ func (s *State) renderLaunchComposer(f *launchForm, locale string, reduced bool)
 	hasExecution := func() bool { return isChat() || f.mode.kind.Get() != launchCLIKindShell }
 	shared := newWBComposerBindings(locale, func() []string {
 		s.observeWorkspace()
-		return s.c1.filePaths()
+		return s.panels().filePaths()
 	}, func() wbUsageSnap {
 		s.observeWorkspace()
 		execution.Get()

@@ -25,11 +25,6 @@ func (p *c1PanelsState) resolvedCommitSHA(locale, sha string) string {
 }
 
 func (p *c1PanelsState) commitChanges(locale, message string) {
-	subject := strings.TrimSpace(message)
-	if subject == "" || len(p.changeFiles) == 0 {
-		return
-	}
-	p.ensureCommits(locale)
 	hasStaged := false
 	for _, f := range p.changeFiles {
 		if f.Staged {
@@ -37,10 +32,19 @@ func (p *c1PanelsState) commitChanges(locale, message string) {
 			break
 		}
 	}
+	p.commitFiles(locale, message, hasStaged)
+}
+
+func (p *c1PanelsState) commitFiles(locale, message string, stagedOnly bool) {
+	subject := strings.TrimSpace(message)
+	if subject == "" || len(p.changeFiles) == 0 {
+		return
+	}
+	p.ensureCommits(locale)
 	var committed []threadpanel.GitCommitFile
 	var remaining []threadpanel.ChangeFile
 	for _, f := range p.changeFiles {
-		if !hasStaged || f.Staged {
+		if !stagedOnly || f.Staged {
 			committed = append(committed, threadpanel.GitCommitFile{
 				Path:     f.Path,
 				Added:    f.Added,
@@ -54,7 +58,9 @@ func (p *c1PanelsState) commitChanges(locale, message string) {
 		}
 	}
 	p.gitCommitSeq++
-	sha := fmt.Sprintf("e9%038x", p.gitCommitSeq)
+	// Keep the first sample ID stable and distinguish later diffs by
+	// the seven-character revision shown on tabs.
+	sha := fmt.Sprintf("e9%05x%033x", p.gitCommitSeq-1, p.gitCommitSeq)
 	entry := threadpanel.GitCommit{
 		SHA:       sha,
 		ShortSHA:  sha[:7],
@@ -64,14 +70,12 @@ func (p *c1PanelsState) commitChanges(locale, message string) {
 		Files:     committed,
 	}
 	p.gitCommits = append([]threadpanel.GitCommit{entry}, p.gitCommits...)
-	p.changeFiles = remaining
-	p.gitAhead++
+	p.replaceChanges(remaining)
+	p.worktree.ahead++
+	p.worktree.unmergedCommits++
 	p.git.CommitMessage = ""
 	p.git.SelectedSHA = sha
 	p.selectedCommitSHA = sha
-	if len(p.changeFiles) == 0 {
-		p.changes.SelectedPath = ""
-	}
 }
 
 type seedCommitSpec struct {
@@ -170,10 +174,16 @@ func (p *c1PanelsState) ensureCommits(locale string) []threadpanel.GitCommit {
 }
 
 func (p *c1PanelsState) commits(locale string) []threadpanel.GitCommit {
+	if p.folder() {
+		return nil
+	}
 	return p.ensureCommits(locale)
 }
 
 func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
+	if p.folder() {
+		return threadpanel.GitData{}
+	}
 	commits := p.ensureCommits(locale)
 	var added, deleted uint64
 	commitFiles := make([]threadpanel.GitFileSelection, 0, len(p.changeFiles))
@@ -197,20 +207,20 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 			ID:    "commit",
 			Label: wbText(locale, "保存并提交", "Commit changes"),
 		}
-	case p.gitAhead > 0:
+	case p.worktree.ahead > 0:
 		primary = threadpanel.GitPrimaryAction{
 			ID:    "push",
-			Label: wbText(locale, fmt.Sprintf("推送到远端 (%d)", p.gitAhead), fmt.Sprintf("Push to remote (%d)", p.gitAhead)),
+			Label: wbText(locale, fmt.Sprintf("推送到远端 (%d)", p.worktree.ahead), fmt.Sprintf("Push to remote (%d)", p.worktree.ahead)),
 		}
-	case p.gitBehind > 0:
+	case p.worktree.behind > 0:
 		primary = threadpanel.GitPrimaryAction{
 			ID:    "pull",
-			Label: wbText(locale, fmt.Sprintf("拉取并同步 (%d)", p.gitBehind), fmt.Sprintf("Pull updates (%d)", p.gitBehind)),
+			Label: wbText(locale, fmt.Sprintf("拉取并同步 (%d)", p.worktree.behind), fmt.Sprintf("Pull updates (%d)", p.worktree.behind)),
 		}
 	}
 
 	syncState := threadpanel.GitSyncAheadBehind
-	if p.gitAhead == 0 && p.gitBehind == 0 {
+	if p.worktree.ahead == 0 && p.worktree.behind == 0 {
 		syncState = threadpanel.GitSyncEven
 	}
 	noChangesReason := ""
@@ -218,12 +228,12 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 		noChangesReason = wbText(locale, "当前没有未提交改动", "No uncommitted changes")
 	}
 	noAheadReason := ""
-	if p.gitAhead == 0 {
+	if p.worktree.ahead == 0 {
 		noAheadReason = wbText(locale, "没有待推送的提交", "No commits to push")
 	}
 
 	return threadpanel.GitData{
-		Branch:     "feature/review-markers",
+		Branch:     p.location.branch,
 		BaseBranch: p.baseBranch,
 		BaseOptions: []threadpanel.GitBranchOption{
 			{ID: "main", Label: "main", Meta: "a71c9e2"},
@@ -231,8 +241,8 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 		},
 		SyncState:     syncState,
 		SyncWarning:   p.gitSyncNote,
-		Ahead:         p.gitAhead,
-		Behind:        p.gitBehind,
+		Ahead:         p.worktree.ahead,
+		Behind:        p.worktree.behind,
 		ChangedCount:  len(p.changeFiles),
 		AddedLines:    added,
 		DeletedLines:  deleted,
@@ -240,7 +250,7 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 		CommitFiles:   commitFiles,
 		PrimaryAction: primary,
 		MenuActions: []threadpanel.GitMenuAction{
-			{ID: "push", Label: wbText(locale, "推送分支", "Push branch"), Command: "git push", Icon: icons.Upload(), Disabled: p.gitAhead == 0, Reason: noAheadReason},
+			{ID: "push", Label: wbText(locale, "推送分支", "Push branch"), Command: "git push", Icon: icons.Upload(), Disabled: p.worktree.ahead == 0, Reason: noAheadReason},
 			{ID: "fetch", Label: wbText(locale, "获取远端", "Fetch"), Command: "git fetch", Icon: icons.RefreshCw()},
 			{ID: "pull", Label: wbText(locale, "拉取更新", "Pull"), Command: "git pull", Icon: icons.Download()},
 			{ID: "stash", Label: wbText(locale, "Stash 变更", "Stash changes"), Command: "git stash", Icon: icons.Archive(), Section: 1, Disabled: len(p.changeFiles) == 0, Reason: noChangesReason},
@@ -254,13 +264,12 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 func (p *c1PanelsState) gitAction(id string) {
 	switch id {
 	case "fetch", "pull":
-		p.gitBehind = 0
+		p.worktree.behind = 0
 		p.gitSyncNote = ""
 	case "push":
-		p.gitAhead = 0
+		p.worktree.ahead = 0
 		p.gitSyncNote = ""
 	case "stash", "discard":
-		p.changeFiles = nil
-		p.changes.SelectedPath = ""
+		p.replaceChanges(nil)
 	}
 }

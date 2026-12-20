@@ -12,7 +12,6 @@ import (
 )
 
 func (s *State) renderB1Workspace(locale string, canvasBg style.Color, reduced bool) {
-	s.c1.init()
 	switch s.activeSurface() {
 	case wbSurfaceProjects:
 		renderProjectsManagerView(&s.projectMgr, &s.projectRecords, s.nodes, locale, reduced, projectManagerActions{
@@ -80,6 +79,7 @@ func (s *State) renderB1Workspace(locale string, canvasBg style.Color, reduced b
 // surviving tab so renames and reorders leave the editor and its focus intact.
 type workspaceDeck struct {
 	ctx       b1ViewContext
+	panels    *c1PanelsState
 	projected []*b1Tab
 	selected  *ui.Signal[string]
 	items     *ui.Signal[*[]tabs.Item]
@@ -90,7 +90,6 @@ func (s *State) renderB1WorkspaceTabs(locale string, canvasBg style.Color, reduc
 	if s.closed {
 		return
 	}
-	s.c1.init()
 	tokens := theme.TokensOf()
 	background := style.Background(canvasBg)
 	if canvasBg == tokens.Peek().Surface.Canvas {
@@ -121,8 +120,9 @@ func (s *State) renderB1WorkspaceTabs(locale string, canvasBg style.Color, reduc
 			if current != nil {
 				deck = current.Peek()
 			}
-			if deck == nil || deck.ctx.key != ctx.key {
-				deck = new(workspaceDeck)
+			// Rebinding a project can move a session without changing its ID.
+			if panels := s.panels(); deck == nil || deck.ctx.key != ctx.key || deck.panels != panels {
+				deck = &workspaceDeck{panels: panels}
 			}
 			deck.update(s, locale, ctx, projected, activeID, reduced)
 			if current == nil {
@@ -222,7 +222,7 @@ func (s *State) isCurrentB1View(key string) bool {
 	}
 	surface := s.activeSurface()
 	return (surface == wbSurfaceSession || surface == wbSurfaceNewSession && s.newSession.active) &&
-		s.resolveActiveB1View().key == key
+		s.activeB1Target().viewKey() == key
 }
 
 func (s *State) isActiveB1Tab(key string, tab *b1Tab) bool {
@@ -233,7 +233,7 @@ func (s *State) isActiveB1Tab(key string, tab *b1Tab) bool {
 func (s *State) renderWorkspaceDeck(d *workspaceDeck, locale string, reduced bool) {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
-	current := func() bool { return alive && s.isCurrentB1View(d.ctx.key) }
+	current := func() bool { return alive && s.isCurrentB1View(d.ctx.key) && d.panels == s.panels() }
 	var reorder func(string, int)
 	if !d.ctx.isWorktree && d.ctx.sessionID != "" {
 		reorder = func(id string, toIndex int) {

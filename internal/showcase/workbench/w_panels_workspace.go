@@ -1,0 +1,72 @@
+package workbench
+
+import "github.com/egoist/mygo/ui"
+
+// The launcher can ask for file names before the first session is mounted.
+func (s *State) panels() *c1PanelsState {
+	if s.activePanels == nil {
+		s.activePanels = ui.NewSignal(new(c1PanelsState))
+	}
+	p := s.activePanels.Peek()
+	p.init()
+	return p
+}
+
+// Keep buffers, revisions, reviews and Git actions with their checkout.
+// Sessions in one checkout share the inspector. Preferences follow the user.
+func (s *State) checkoutPanels(ctx b1ViewContext) *c1PanelsState {
+	current := s.panels()
+	loc := s.workspaceLocation(ctx)
+	if s.checkouts == nil {
+		s.checkouts = make(map[navParentKey]*c1PanelsState)
+	}
+	next := s.checkouts[loc.parent]
+	if next == nil {
+		next = current
+		if s.checkouts[current.location.parent] == current {
+			next = &c1PanelsState{panelPreferences: current.panelPreferences}
+			next.init()
+			// Follow the same relative file on the first visit to a sibling
+			// worktree, using only the destination's document and revision.
+			if current.location.parent.projectID == ctx.projectID {
+				next.openFile(current.activeFilePath)
+			}
+		}
+		s.checkouts[loc.parent] = next
+	}
+	next.setLocation(loc, s.nav.worktreeMeta[ctx.worktreeID])
+	return next
+}
+
+func (s *State) selectPanels(ctx b1ViewContext) {
+	if next := s.checkoutPanels(ctx); next != s.activePanels.Peek() {
+		s.activePanels.Set(next)
+	}
+}
+
+func (s *State) retirePanels(key navParentKey) {
+	if p := s.checkouts[key]; p != nil {
+		delete(s.checkouts, key)
+		if s.activePanels.Peek() == p {
+			// Removal can happen in the project manager, before any
+			// replacement session has been selected.
+			s.activePanels.Set(&c1PanelsState{panelPreferences: p.panelPreferences})
+		}
+		p.close()
+	}
+}
+
+func (s *State) closePanels() {
+	if s.activePanels == nil {
+		return
+	}
+	current := s.activePanels.Peek()
+	current.close()
+	for _, p := range s.checkouts {
+		if p != current {
+			p.close()
+		}
+	}
+	s.checkouts = nil
+	s.activePanels = nil
+}

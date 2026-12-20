@@ -12,6 +12,52 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestWorkbenchInspectorTracksWorkspace(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+	tt := workbench.NewWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1400, 960, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("click %q: %v", label, err)
+		}
+		tt.Frame()
+	}
+	copyValue := func(label, want string) {
+		t.Helper()
+		tt.SetClipboard("")
+		if err := tt.Hover(label); err != nil {
+			t.Fatal(err)
+		}
+		click(label)
+		if got := tt.Clipboard(); got != want {
+			t.Errorf("%s copied %q, want %q", label, got, want)
+		}
+	}
+	copyValue("Copy directory", "~/workspaces/studio-app")
+	copyValue("Copy branch", "main")
+	click("Cross-review and regression check")
+	copyValue("Copy directory", "~/worktrees/studio-app/nav-bar")
+	copyValue("Copy branch", "feat/nav-bar")
+	click("Git")
+	copyValue("Branch", "feat/nav-bar")
+	click("Component guide and example sync")
+	copyValue("Branch", "main")
+	click("Overview")
+	copyValue("Copy directory", "~/workspaces/docs-site")
+	copyValue("Copy branch", "main")
+	click("Pre-release checklist")
+	copyValue("Copy directory", "~\\notes\\daily")
+	if _, ok := tt.Find("Copy branch"); ok {
+		t.Fatal("a folder project kept the previous worktree branch")
+	}
+}
+
 func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 	wb := workbench.New()
 	defer wb.Close()
@@ -27,7 +73,7 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 	tt.Frame()
 
 	// Default inspector panel renders live threadpanel.Overview with active text+icon button and inactive icon-only sibling buttons.
-	if !tt.HasText("atlas-workspace") || !tt.HasText("feature/review-markers") {
+	if !tt.HasText("studio-app") || !tt.HasText("node-west") || !tt.HasText("main") {
 		t.Fatal("default inspector panel did not render live threadpanel.Overview")
 	}
 	infoBtn, okI := tt.AccessByRole(ui.RoleButton, "会话信息")
@@ -120,10 +166,17 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 
 	// In wide GitPanel, clicking an enabled menu action ("拉取更新") updates live Behind count,
 	// and clicking a commit file opens ChangesPanel in Commit scope (non-staging) with that commit's files.
+	if err := tt.Click("异源审阅与回归检查"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("Git"); err != nil {
 		t.Fatalf("switch back to Git: %v", err)
 	}
 	tt.Frame()
+	if !tt.HasText("领先 3、落后 1") {
+		t.Fatal("Git panel did not open the selected branch with pending remote changes")
+	}
 	if err := tt.Click("更多 Git 操作"); err != nil {
 		t.Fatalf("open Git overflow menu: %v", err)
 	}
@@ -132,7 +185,7 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 		t.Fatalf("click 拉取更新 menu action: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("领先 7、落后 0") {
+	if !tt.HasText("领先 3、落后 0") {
 		t.Fatal("Git menu action 拉取更新 did not update live Behind count to 0")
 	}
 
@@ -193,6 +246,10 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 		}
 
 		// Drag inspector wide to verify Git stage progression + OnOpenCommitDiff side-by-side.
+		if err := tt.Click("异源审阅与回归检查"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
 		toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
 		if !ok {
 			t.Fatal("missing Tool divider")
@@ -227,24 +284,24 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 			t.Fatalf("commit remaining files: %v", err)
 		}
 		tt.Frame()
-		if _, ok := tt.AccessByRole(ui.RoleButton, "推送到远端 (9)"); !ok {
-			t.Fatal("expected Push stage primary action 推送到远端 (9)")
+		if _, ok := tt.AccessByRole(ui.RoleButton, "推送到远端 (5)"); !ok {
+			t.Fatal("expected Push stage primary action 推送到远端 (5)")
 		}
 		if tt.HasText("AI 生成") {
 			t.Fatal("commit box should hide once all uncommitted files are committed")
 		}
 
 		// Stage 2: Push -> transitions to Behind (pull) stage.
-		if err := tt.Click("推送到远端 (9)"); err != nil {
+		if err := tt.Click("推送到远端 (5)"); err != nil {
 			t.Fatalf("click push: %v", err)
 		}
 		tt.Frame()
-		if _, ok := tt.AccessByRole(ui.RoleButton, "拉取并同步 (2)"); !ok {
-			t.Fatal("expected Pull stage primary action 拉取并同步 (2)")
+		if _, ok := tt.AccessByRole(ui.RoleButton, "拉取并同步 (1)"); !ok {
+			t.Fatal("expected Pull stage primary action 拉取并同步 (1)")
 		}
 
 		// Stage 3: Pull -> transitions to Even (synced) stage with no primary CTA.
-		if err := tt.Click("拉取并同步 (2)"); err != nil {
+		if err := tt.Click("拉取并同步 (1)"); err != nil {
 			t.Fatalf("click pull: %v", err)
 		}
 		tt.Frame()
@@ -602,8 +659,8 @@ func TestWorkbenchC1EmptyOnNonSessionSurfaces(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, "会话信息"); !ok {
 		t.Fatal("expected inspector 会话信息 tab in active session")
 	}
-	if !tt.HasText("feature/review-markers") {
-		t.Fatal("expected active session branch inside inspector Overview")
+	if _, ok := tt.Find("复制分支名"); !ok {
+		t.Fatal("expected the branch copy action inside inspector Overview")
 	}
 
 	assertEmptyC1 := func(surfaceName string) {
@@ -620,7 +677,7 @@ func TestWorkbenchC1EmptyOnNonSessionSurfaces(t *testing.T) {
 				t.Fatalf("%s: stale inspector tab %q leaked onto non-session surface", surfaceName, staleTab)
 			}
 		}
-		if tt.HasText("feature/review-markers") || tt.HasText("提交记录") {
+		if _, ok := tt.Find("复制分支名"); ok || tt.HasText("提交记录") {
 			t.Fatalf("%s: stale previous-session data leaked into inspector", surfaceName)
 		}
 	}

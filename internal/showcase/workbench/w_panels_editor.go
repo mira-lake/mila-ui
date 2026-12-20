@@ -23,7 +23,7 @@ func sharedEditorPrefs(p threadpanel.FilesPrefs) panelEditorPrefs {
 }
 
 func (s *State) renderFilesPanel(locale string, _ ui.Reader[float32], reduced ui.Reader[bool]) {
-	p := &s.c1
+	p := s.panels()
 	var data *ui.Signal[*threadpanel.FilesData]
 	ui.Watch(p.observeFiles, func(_, _ uint64) {
 		next := new(p.filesData(locale))
@@ -66,11 +66,14 @@ func (s *State) renderFilesPanel(locale string, _ ui.Reader[float32], reduced ui
 			p.filesFeedback.Set(fmt.Sprintf(wbText(locale, "已复制 %s", "Copied %s"), value))
 		},
 		OnOpenInTab: func(path string) {
+			if s.closed || s.panels() != p {
+				return
+			}
 			s.openFileInB1Tab(locale, path)
 			s.workspaceChanged()
 		},
 		OnSave: func(path, content string) {
-			if s.closed {
+			if s.closed || s.panels() != p {
 				return
 			}
 			p.saveFile(path, content)

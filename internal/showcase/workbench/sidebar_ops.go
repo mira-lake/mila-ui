@@ -512,10 +512,6 @@ func (d *navState) handleWorktreeAction(locale, projID, wtID string, action side
 		if meta.path != "" {
 			ui.Current().WriteClipboard(meta.path)
 		}
-	case sidebar.WorktreeActionCommit:
-		meta.dirtyFiles = 0
-		meta.ahead++
-		meta.unmergedCommits++
 	case sidebar.WorktreeActionMergeToBase:
 		meta.unmergedCommits = 0
 	case sidebar.WorktreeActionPublishBranch:

@@ -445,78 +445,80 @@ func (s *State) liveSession(id string) *sidebar.WorkspaceSession {
 	return nil
 }
 
-func makeSessionViewContext(proj *sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession) b1ViewContext {
-	ctx := b1ViewContext{
-		key:          "session:" + sess.ID,
-		isWorktree:   false,
-		projectID:    proj.ID,
-		projectLabel: proj.Label,
-		sessionID:    sess.ID,
-		sessions:     []sidebar.WorkspaceSession{sess},
+// Find the selected item before taking a snapshot. A single-session view
+// and a check for a stale action do not need a copy of every sibling.
+func (s *State) activeB1Target() navEntry {
+	d := &s.nav
+	var fallback navEntry
+	find := func(p *sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, rows []sidebar.WorkspaceSession) *sidebar.WorkspaceSession {
+		for i := range rows {
+			row := &rows[i]
+			if row.ID != d.selectedID && fallback.session != nil {
+				continue
+			}
+			if row.Exiting || d.archived[row.ID] {
+				continue
+			}
+			if row.ID == d.selectedID {
+				return row
+			}
+			fallback = navEntry{project: p, wt: wt, session: row}
+		}
+		return nil
 	}
-	if wt != nil {
-		ctx.worktreeID = wt.ID
-		ctx.branch = wt.Branch
-		ctx.node = wt.Node
+	for pi := range d.projects {
+		p := &d.projects[pi]
+		for wi := range p.Worktrees {
+			wt := &p.Worktrees[wi]
+			if wt.ID == d.selectedID {
+				return navEntry{project: p, wt: wt}
+			}
+			if row := find(p, wt, wt.Sessions); row != nil {
+				return navEntry{project: p, wt: wt, session: row}
+			}
+		}
+		if row := find(p, nil, p.Sessions); row != nil {
+			return navEntry{project: p, session: row}
+		}
+	}
+	return fallback
+}
+
+func (e navEntry) viewKey() string {
+	if e.session != nil {
+		return "session:" + e.session.ID
+	}
+	if e.wt != nil {
+		return "wt:" + e.wt.ID
+	}
+	return "session:default"
+}
+
+func (e navEntry) viewContext() b1ViewContext {
+	ctx := b1ViewContext{key: e.viewKey()}
+	if e.project == nil {
+		return ctx
+	}
+	ctx.projectID, ctx.projectLabel = e.project.ID, e.project.Label
+	if e.wt != nil {
+		ctx.worktreeID, ctx.branch, ctx.node = e.wt.ID, e.wt.Branch, e.wt.Node
 	}
 	return ctx
 }
 
-func makeWorktreeViewContext(proj *sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, live []sidebar.WorkspaceSession) b1ViewContext {
-	return b1ViewContext{
-		key:          "wt:" + wt.ID,
-		isWorktree:   true,
-		projectID:    proj.ID,
-		projectLabel: proj.Label,
-		worktreeID:   wt.ID,
-		branch:       wt.Branch,
-		node:         wt.Node,
-		sessions:     live,
-	}
-}
-
-// resolveActiveB1View projects strictly from sidebar selection:
-//   - Selecting any worktree row (primary or independent) opens its live union view.
-//   - Selecting any session row (primary checkout, independent worktree, or non-git project)
-//     opens that single session's isolated view.
+// Only selecting a worktree projects all its live sessions. A session
+// selected directly has its own tab strip, even in an independent worktree.
 func (s *State) resolveActiveB1View() b1ViewContext {
-	d := &s.nav
-	sel := d.selectedID
-
-	var firstFallback *b1ViewContext
-	for pi := range d.projects {
-		proj := &d.projects[pi]
-		for wi := range proj.Worktrees {
-			wt := &proj.Worktrees[wi]
-			live := liveWorktreeSessions(wt.Sessions, d.archived)
-			if firstFallback == nil && len(live) > 0 {
-				fb := makeSessionViewContext(proj, wt, live[0])
-				firstFallback = &fb
-			}
-			if wt.ID == sel {
-				return makeWorktreeViewContext(proj, wt, live)
-			}
-			for _, sess := range live {
-				if sess.ID == sel {
-					return makeSessionViewContext(proj, wt, sess)
-				}
-			}
-		}
-		liveProj := liveWorktreeSessions(proj.Sessions, d.archived)
-		if firstFallback == nil && len(liveProj) > 0 {
-			fb := makeSessionViewContext(proj, nil, liveProj[0])
-			firstFallback = &fb
-		}
-		for _, sess := range liveProj {
-			if sess.ID == sel {
-				return makeSessionViewContext(proj, nil, sess)
-			}
-		}
+	e := s.activeB1Target()
+	ctx := e.viewContext()
+	if e.session != nil {
+		ctx.sessionID = e.session.ID
+		ctx.sessions = []sidebar.WorkspaceSession{*e.session}
+	} else if e.wt != nil {
+		ctx.isWorktree = true
+		ctx.sessions = liveWorktreeSessions(e.wt.Sessions, s.nav.archived)
 	}
-	if firstFallback != nil {
-		return *firstFallback
-	}
-	return b1ViewContext{key: "session:default"}
+	return ctx
 }
 
 func hasLiveSessionID(sessions []sidebar.WorkspaceSession, id string) bool {
@@ -583,7 +585,7 @@ func (s *State) relabelTab(
 	case kind == b1TabShell:
 		return formatB1ShellTabLabel(shellBranch, localSeq)
 	case kind == b1TabArtifact:
-		if art, ok := s.c1.findArtifact(locale, artifactID); ok && art.Title != "" {
+		if art, ok := s.panels().findArtifact(locale, artifactID); ok && art.Title != "" {
 			return art.Title
 		}
 	case collabMemberID != "":
@@ -614,6 +616,7 @@ func (s *State) relabelTabs(locale string, ctx b1ViewContext) {
 func (s *State) syncB1View(locale string) ([]*b1Tab, b1ViewContext, string) {
 	s.b1.ensureInit()
 	ctx := s.resolveActiveB1View()
+	s.selectPanels(ctx)
 
 	if s.b1.activeViewKey != "" && s.b1.activeViewKey != ctx.key {
 		s.closeB1ImageViewer(s.b1.viewActiveTab[s.b1.activeViewKey])
@@ -770,10 +773,10 @@ func (s *State) syncC1FileReveal(filePath string) {
 	if filePath == "" || s.layoutPrefs.ToolClosed || s.c1Panel != c1PanelFiles {
 		return
 	}
-	if !s.c1.openFile(filePath) {
+	if !s.panels().openFile(filePath) {
 		return
 	}
-	s.c1.requestFilesReveal()
+	s.panels().requestFilesReveal()
 }
 
 func (s *State) onB1TabSelected(ctx b1ViewContext, projected []*b1Tab, nextID string) {

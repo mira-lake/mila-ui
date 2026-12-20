@@ -8,26 +8,35 @@ type sessionTabEnvironment struct {
 	workingMinimal, hideActivity, planTint, hideUsageBorder bool
 }
 
+// workspaceLocation is the shared identity for the session, the inspector
+// and file actions. A project folder has a directory but no Git branch.
+type workspaceLocation struct {
+	parent                                navParentKey
+	projectLabel, node, directory, branch string
+}
+
+func (l workspaceLocation) environment(locale string) string {
+	if l.parent.worktreeID != "" {
+		return "Worktree"
+	}
+	return wbText(locale, "本地", "Local")
+}
+
+func (s *State) workspaceLocation(ctx b1ViewContext) workspaceLocation {
+	node, directory, branch := s.resolveB1TabWorkspaceContext(ctx)
+	return workspaceLocation{
+		parent:       navParentKey{ctx.projectID, ctx.worktreeID},
+		projectLabel: ctx.projectLabel, node: node, directory: directory,
+		branch: branch,
+	}
+}
+
 func (s *State) tabEnvironment(ctx b1ViewContext, tab *b1Tab) sessionTabEnvironment {
-	var wtPath string
-	hasWorktree := ctx.worktreeID != ""
+	location := s.workspaceLocation(ctx)
 	isPrimaryWorktree := false
-	if hasWorktree {
-		if m := s.nav.worktreeMeta[ctx.worktreeID]; m != nil {
-			wtPath = m.path
-		}
+	if ctx.worktreeID != "" {
 		if wt := s.nav.findWorktreeByID(ctx.worktreeID); wt != nil {
 			isPrimaryWorktree = wt.Primary
-		}
-	}
-	envNode := ctx.node
-	if envNode == "" && ctx.projectID != "" {
-		if proj, ok := findProjectRecord(s.projectRecords, ctx.projectID); ok {
-			if primary, ok := proj.primaryBinding(); ok && primary.NodeID != "" {
-				envNode = primary.NodeID
-			} else if proj.PinnedNodeID != "" {
-				envNode = proj.PinnedNodeID
-			}
 		}
 	}
 	hasActiveWorkers := false
@@ -40,12 +49,8 @@ func (s *State) tabEnvironment(ctx b1ViewContext, tab *b1Tab) sessionTabEnvironm
 
 	return sessionTabEnvironment{
 		meta: b2ContextMeta{
-			projectLabel:     ctx.projectLabel,
-			branch:           ctx.branch,
-			node:             envNode,
-			directory:        wtPath,
-			hasWorktree:      hasWorktree,
-			hasActiveWorkers: hasActiveWorkers,
+			workspaceLocation: location,
+			hasActiveWorkers:  hasActiveWorkers,
 		},
 		primary:         isPrimaryWorktree,
 		workingMinimal:  s.uiPrefs.workingMinimal,
@@ -60,7 +65,7 @@ func (s *State) renderB1SessionTab(locale string, ctx b1ViewContext, tab *b1Tab,
 		renderCLISessionViewport(&tab.cli, locale, reduced)
 		return
 	}
-	s.c1.init()
+	panels := s.panels()
 
 	ui.DynamicOn(func() sessionTabEnvironment {
 		s.observeWorkspace()
@@ -80,7 +85,7 @@ func (s *State) renderB1SessionTab(locale string, ctx b1ViewContext, tab *b1Tab,
 			OnPrefsChange: s.workspaceChanged,
 			WorkspaceFilesFunc: func() []string {
 				s.observeWorkspace()
-				return s.c1.filePaths()
+				return panels.filePaths()
 			},
 			B2Prefs:         &s.b2Prefs,
 			B2Data:          b2Data,
@@ -97,7 +102,7 @@ func (s *State) renderB1SessionTab(locale string, ctx b1ViewContext, tab *b1Tab,
 				ProjectLabel:      env.meta.projectLabel,
 				Branch:            env.meta.branch,
 				IsPrimaryWorktree: env.primary,
-				HasWorktree:       env.meta.hasWorktree,
+				HasWorktree:       env.meta.parent.worktreeID != "",
 				OnHide: func() {
 					if s.isActiveB1Tab(ctx.key, tab) {
 						s.hideSessionEnvFooter = true

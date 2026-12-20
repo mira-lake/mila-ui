@@ -297,9 +297,7 @@ func TestInspectorFileInputAndFeedback(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Key(0, ui.KeyBackspace)
-	if err := tt.Focus(path); err != nil {
-		t.Fatal(err)
-	}
+	clickWorkspaceFileEditor(t, tt, path)
 	buf := p.filesPanel.Code.Buffer
 	content := buf.String()
 	tt.Compose("wen", 3)
@@ -351,9 +349,7 @@ func TestInspectorFileSwitchAndExternalSave(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 	tt.Frame()
-	if err := tt.Focus(first); err != nil {
-		t.Fatal(err)
-	}
+	clickWorkspaceFileEditor(t, tt, first)
 	tt.Type("draft")
 	draft := p.filesPanel.Code.Buffer.String()
 	p.openFile(second)
@@ -362,9 +358,7 @@ func TestInspectorFileSwitchAndExternalSave(t *testing.T) {
 	if p.files[first].revision != 2 || p.files[first].content != draft || p.filesPanel.Code.Buffer.String() != p.files[second].content {
 		t.Fatal("switching away must save the first file exactly once and load the second")
 	}
-	if err := tt.Focus(second); err != nil {
-		t.Fatal(err)
-	}
+	clickWorkspaceFileEditor(t, tt, second)
 	tt.Type("obsolete")
 	const replacement = "package state\n"
 	p.saveFile(second, replacement)

@@ -169,6 +169,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 		existing.Label = rec.Name
 		if rec.Kind == projectKindGit {
 			if len(existing.Worktrees) == 0 {
+				s.retirePanels(navParentKey{projectID: existing.ID})
 				wtID := rec.ID + "-wt-main"
 				wtPath := primary.Path
 				if len(primary.Worktrees) > 0 {
@@ -236,6 +237,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 						}
 						s.nav.worktreeMenus[navParentKey{existing.ID, wt.ID}].Dismiss()
 						delete(s.nav.worktreeMeta, wt.ID)
+						s.retirePanels(navParentKey{existing.ID, wt.ID})
 						s.retireB1Worktree(wt.ID, nil)
 						continue
 					}
@@ -335,6 +337,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 				existing.Sessions = append(existing.Sessions, wt.Sessions...)
 				s.nav.worktreeMenus[navParentKey{existing.ID, wt.ID}].Dismiss()
 				delete(s.nav.worktreeMeta, wt.ID)
+				s.retirePanels(navParentKey{existing.ID, wt.ID})
 				s.retireB1Worktree(wt.ID, nil)
 			}
 			existing.Worktrees = nil
@@ -355,6 +358,11 @@ func (s *State) syncRemovedProject(projectID string) {
 		return
 	}
 	removedWTs, removedSessions := s.nav.removeProjectByID(projectID)
+	for key := range s.checkouts {
+		if key.projectID == projectID {
+			s.retirePanels(key)
+		}
+	}
 	for _, wtID := range removedWTs {
 		s.retireB1Worktree(wtID, nil)
 	}
@@ -369,6 +377,7 @@ func (s *State) syncRemovedProject(projectID string) {
 
 func (s *State) syncRemovedWorktree(projectID, wtID string) {
 	defer s.workspaceChanged()
+	s.retirePanels(navParentKey{projectID, wtID})
 	removeProjectWorktreeByID(&s.projectRecords, projectID, wtID)
 	if s.newSession.worktreeTarget == wtID {
 		s.newSession.worktreeTarget = launchWorktreeMain

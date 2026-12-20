@@ -111,7 +111,8 @@ type State struct {
 	uiPrefs              wbUIPrefs
 	hideSessionEnvFooter bool
 	c1Panel              c1Panel
-	c1                   c1PanelsState
+	activePanels         *ui.Signal[*c1PanelsState]
+	checkouts            map[navParentKey]*c1PanelsState
 	settings             wbSettingsState
 }
 
@@ -204,7 +205,7 @@ func (s *State) Close() {
 	s.newSession.close()
 	s.archivedView.Close()
 	s.b1.close()
-	s.c1.close()
+	s.closePanels()
 	s.settings.close()
 	s.dismissCommandPalette()
 }

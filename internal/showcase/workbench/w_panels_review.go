@@ -31,6 +31,17 @@ func (p *c1PanelsState) setFileStaged(path string, staged bool) {
 	}
 }
 
+func (p *c1PanelsState) replaceChanges(files []threadpanel.ChangeFile) {
+	p.changeFiles = files
+	p.worktree.dirtyFiles = len(files)
+	for _, file := range files {
+		if file.Path == p.changes.SelectedPath {
+			return
+		}
+	}
+	p.changes.SelectedPath = ""
+}
+
 func (p *c1PanelsState) discardFile(path string) {
 	if p.changesScope != threadpanel.ChangeScopeUncommitted {
 		return
@@ -41,10 +52,7 @@ func (p *c1PanelsState) discardFile(path string) {
 			kept = append(kept, f)
 		}
 	}
-	p.changeFiles = kept
-	if p.changes.SelectedPath == path {
-		p.changes.SelectedPath = ""
-	}
+	p.replaceChanges(kept)
 }
 
 func (p *c1PanelsState) discardFileMatching(path, revision string, staged bool) bool {
@@ -63,10 +71,7 @@ func (p *c1PanelsState) discardFileMatching(path, revision string, staged bool) 
 	if !removed {
 		return false
 	}
-	p.changeFiles = kept
-	if p.changes.SelectedPath == path {
-		p.changes.SelectedPath = ""
-	}
+	p.replaceChanges(kept)
 	return true
 }
 
@@ -132,7 +137,7 @@ func (p *c1PanelsState) changesData(locale string) threadpanel.ChangesData {
 		return threadpanel.ChangesData{
 			Scope:        threadpanel.ChangeScopeCommit,
 			BaseLabel:    p.baseBranch,
-			RootPath:     wbWorkspaceRootPath,
+			RootPath:     p.location.directory,
 			Files:        p.commitChangeFiles(locale, sha),
 			AllowStaging: false,
 		}
@@ -141,7 +146,7 @@ func (p *c1PanelsState) changesData(locale string) threadpanel.ChangesData {
 		Scope:        p.changesScope,
 		BaseLabel:    p.baseBranch,
 		HeadLabel:    wbText(locale, "Worktree", "worktree"),
-		RootPath:     wbWorkspaceRootPath,
+		RootPath:     p.location.directory,
 		Files:        append([]threadpanel.ChangeFile(nil), p.changeFiles...),
 		AllowStaging: p.changesScope == threadpanel.ChangeScopeUncommitted,
 		Notes:        append([]threadpanel.ChangeReviewNote(nil), p.changeNotes...),

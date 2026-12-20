@@ -10,7 +10,6 @@ import (
 )
 
 func (s *State) prepareB1SessionSurface() {
-	s.c1.init()
 	s.showArchived = false
 	s.leaveProjectsManager()
 	s.closeNewSession()
@@ -111,7 +110,7 @@ func (s *State) openDiffInB1Tab(locale, filePath string) {
 	if bk == nil {
 		return
 	}
-	scope := s.c1.changesScope
+	scope := s.panels().changesScope
 	if scope == "" {
 		scope = threadpanel.ChangeScopeUncommitted
 	}
@@ -119,7 +118,7 @@ func (s *State) openDiffInB1Tab(locale, filePath string) {
 	base := path.Base(strings.ReplaceAll(filePath, `\`, "/"))
 	label := base + " · Diff"
 	if scope == threadpanel.ChangeScopeCommit {
-		sha = s.c1.resolvedCommitSHA(locale, "")
+		sha = s.panels().resolvedCommitSHA(locale, "")
 		if sha != "" {
 			short := sha
 			if len(short) > 7 {

@@ -340,7 +340,7 @@ func (p *c1PanelsState) filesData(locale string) threadpanel.FilesData {
 	}
 	return threadpanel.FilesData{
 		Tree:      p.filesTree,
-		RootPath:  wbWorkspaceRootPath,
+		RootPath:  p.location.directory,
 		OpenFiles: append([]string(nil), p.openFiles...),
 		Document:  doc,
 	}

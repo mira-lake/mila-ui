@@ -349,8 +349,8 @@ func TestWorkbenchInspectorPanelOrderMultiFileTabsAndChatLinks(t *testing.T) {
 		t.Fatalf("click Changes Copy > Absolute Path: %v", err)
 	}
 	tt.Frame()
-	if got := tt.Clipboard(); got != "/workspace/atlas/internal/review/view.go" {
-		t.Fatalf("Changes Copy > Absolute Path = %q, want /workspace/atlas/internal/review/view.go", got)
+	if got := tt.Clipboard(); got != "~/workspaces/studio-app/internal/review/view.go" {
+		t.Fatalf("Changes Copy > Absolute Path = %q, want the active worktree path", got)
 	}
 
 	// Widen inspector past WideSplitThreshold (520 DIP) so Files docked tree is visible, then collapse inspector.
@@ -387,8 +387,8 @@ func TestWorkbenchInspectorPanelOrderMultiFileTabsAndChatLinks(t *testing.T) {
 	tt.Frame()
 	tt.Key(ui.Cmd|ui.Alt, ui.KeyC)
 	tt.Frame()
-	if got := tt.Clipboard(); got != "/workspace/atlas/docs/review.md" {
-		t.Fatalf("Files Cmd+Alt+C clipboard = %q, want /workspace/atlas/docs/review.md", got)
+	if got := tt.Clipboard(); got != "~/workspaces/studio-app/docs/review.md" {
+		t.Fatalf("Files Cmd+Alt+C clipboard = %q, want the active worktree path", got)
 	}
 
 	// Close active review.md tab -> activates adjacent README.md tab.

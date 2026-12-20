@@ -139,10 +139,26 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduc
 					return
 				case sidebar.WorktreeActionOpenWorkspace:
 					s.showNavSelection()
+				case sidebar.WorktreeActionCommit:
+					target := list.Peek().parent(pid, id)
+					if target.disabled() || target.wt == nil {
+						return
+					}
+					p := s.checkoutPanels(target.viewContext())
+					p.commitFiles(locale, wbText(locale, "提交当前改动", "Commit changes"), false)
+					p.changesChanged()
+					p.gitChanged()
+					s.workspaceChanged()
+					return
 				}
 				if removed, sessIDs := s.nav.handleWorktreeAction(locale, pid, id, action); removed {
 					s.retireB1Worktree(id, sessIDs)
 					s.syncRemovedWorktree(pid, id)
+				} else if panels := s.checkouts[navParentKey{pid, id}]; panels != nil {
+					switch action {
+					case sidebar.WorktreeActionPush, sidebar.WorktreeActionPublishBranch, sidebar.WorktreeActionSyncBase:
+						panels.gitChanged()
+					}
 				}
 				if action != sidebar.WorktreeActionCopyPath {
 					s.workspaceChanged()

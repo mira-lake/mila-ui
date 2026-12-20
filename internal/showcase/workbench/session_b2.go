@@ -44,11 +44,7 @@ func (s *b2SessionState) ensureInitialized() {
 
 // b2ContextMeta carries resolved session/worktree identity from B1 into B2.
 type b2ContextMeta struct {
-	projectLabel     string
-	branch           string
-	node             string
-	directory        string
-	hasWorktree      bool
+	workspaceLocation
 	hasActiveWorkers bool
 }
 
@@ -65,22 +61,10 @@ type b2Data struct {
 }
 
 func defaultSessionB2Data(locale string, meta b2ContextMeta, onOpenCollab func()) b2Data {
-	env := wbText(locale, "本地", "Local")
-	if meta.hasWorktree {
-		env = "Worktree"
-	}
-	machine := meta.node
-	if machine == "" && meta.hasWorktree {
-		machine = "node-west"
-	}
-	dir := meta.directory
-	if dir == "" && meta.projectLabel != "" {
-		dir = "~/workspaces/" + meta.projectLabel
-	}
 	var activeWorkers []threadpanel.WorkerItem
 	if meta.hasActiveWorkers {
 		layoutWorktree := ""
-		if meta.hasWorktree {
+		if meta.parent.worktreeID != "" {
 			layoutWorktree = meta.branch
 		}
 		activeWorkers = []threadpanel.WorkerItem{
@@ -121,9 +105,9 @@ func defaultSessionB2Data(locale string, meta b2ContextMeta, onOpenCollab func()
 		},
 		ActiveWorkers: activeWorkers,
 		TotalWorkers:  6,
-		Environment:   env,
-		Machine:       machine,
-		Directory:     dir,
+		Environment:   meta.environment(locale),
+		Machine:       meta.node,
+		Directory:     meta.directory,
 		Branch:        meta.branch,
 		OnOpenCollab:  onOpenCollab,
 	}

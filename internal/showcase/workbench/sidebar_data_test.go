@@ -309,8 +309,8 @@ func TestB1SharedFileDirtyDraftIsolationAndReorderAnchorClamp(t *testing.T) {
 
 	// Session A saves new revisions of both README.md and view.go.
 	step(func() {
-		s.c1.saveFile("README.md", "# Saved By Session A\n")
-		s.c1.saveFile("internal/review/view.go", "package review // saved by A\n")
+		s.panels().saveFile("README.md", "# Saved By Session A\n")
+		s.panels().saveFile("internal/review/view.go", "package review // saved by A\n")
 	})
 
 	// Render Session B's dirty README.md: unsaved draft MUST be preserved!

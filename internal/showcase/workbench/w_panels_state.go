@@ -9,8 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
-const wbWorkspaceRootPath = "/workspace/atlas"
-
 type c1Panel uint8
 
 const (
@@ -46,8 +44,16 @@ func c1PanelMeta(panel c1Panel, locale string) (key, label string, icon *ui.SVG)
 	}
 }
 
+type panelPreferences struct {
+	collabPrefs  threadpanel.CollaborationPrefs
+	changesPrefs threadpanel.ChangesPrefs
+	filesPrefs   threadpanel.FilesPrefs
+}
+
 type c1PanelsState struct {
+	*panelPreferences
 	initialized       bool
+	location          workspaceLocation
 	panelOrder        []c1Panel
 	now               time.Time
 	baseBranch        string
@@ -55,8 +61,7 @@ type c1PanelsState struct {
 	gitCommits        []threadpanel.GitCommit
 	gitCommitLocale   string
 	gitCommitSeq      int
-	gitAhead          int
-	gitBehind         int
+	worktree          *worktreeMeta
 	gitSyncNote       string
 	changesScope      threadpanel.ChangeScope
 	changeFiles       []threadpanel.ChangeFile
@@ -79,13 +84,10 @@ type c1PanelsState struct {
 	collabSubs        map[string]threadpanel.CollabSubscription
 	overview          threadpanel.OverviewState
 	collab            threadpanel.CollaborationState
-	collabPrefs       threadpanel.CollaborationPrefs
 	git               threadpanel.GitState
 	changes           threadpanel.ChangesState
-	changesPrefs      threadpanel.ChangesPrefs
 	artifacts         threadpanel.ArtifactsState
 	filesPanel        threadpanel.FilesState
-	filesPrefs        threadpanel.FilesPrefs
 }
 
 func (p *c1PanelsState) close() {
@@ -93,6 +95,7 @@ func (p *c1PanelsState) close() {
 		return
 	}
 	p.collab.Reset()
+	p.git.Reset()
 	p.filesPanel.Reset()
 }
 
@@ -101,6 +104,9 @@ func (p *c1PanelsState) init() {
 		return
 	}
 	p.initialized = true
+	if p.panelPreferences == nil {
+		p.panelPreferences = new(panelPreferences)
+	}
 	p.panelOrder = defaultC1PanelOrder()
 	p.now = time.Date(2026, 11, 14, 18, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
 	p.baseBranch = "main"
@@ -112,8 +118,7 @@ func (p *c1PanelsState) init() {
 	p.changesRev = ui.NewSignal(uint64(0))
 	p.gitRev = ui.NewSignal(uint64(0))
 	p.collabRev = ui.NewSignal(uint64(0))
-	p.gitAhead = 7
-	p.gitBehind = 2
+	p.worktree = new(worktreeMeta)
 	p.changesScope = threadpanel.ChangeScopeUncommitted
 	p.changeFiles = []threadpanel.ChangeFile{
 		{
@@ -138,12 +143,38 @@ func (p *c1PanelsState) init() {
 		},
 	}
 	p.changes.SelectedPath = p.changeFiles[0].Path
+	p.worktree.dirtyFiles = len(p.changeFiles)
 	p.git.SelectedSHA = "b74e91a463197e9cc8f422b32ac083beb62cc841"
 	p.selectedCommitSHA = p.git.SelectedSHA
 	p.artifacts.SelectedID = "specification"
 	p.collabStopped = make(map[string]bool)
 	p.collabSubs = make(map[string]threadpanel.CollabSubscription)
 	p.initFiles()
+}
+
+// Publish a location change on the same revisions used by the mounted
+// panels. Switching sessions within one checkout leaves the editors intact.
+func (p *c1PanelsState) folder() bool {
+	return p.location.parent.projectID != "" && p.location.parent.worktreeID == ""
+}
+
+func (p *c1PanelsState) setLocation(next workspaceLocation, meta *worktreeMeta) {
+	prev := p.location
+	if next == prev && (meta == nil || meta == p.worktree) {
+		return
+	}
+	p.location = next
+	if meta != nil {
+		p.worktree = meta
+	}
+	if next.parent.worktreeID == "" || p.worktree.dirtyFiles == 0 {
+		p.replaceChanges(nil)
+	}
+	if next.directory != prev.directory {
+		p.filesChanged()
+		p.changesChanged()
+	}
+	p.gitChanged()
 }
 
 func (p *c1PanelsState) observeFiles() uint64 {

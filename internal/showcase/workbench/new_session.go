@@ -135,7 +135,6 @@ func (s *State) openNewSession(locale, projectID, worktreeID string) {
 	ns.composer.ClearDraft()
 	ns.exec.ensureSeeded()
 	ns.ensureModeDefaults()
-	s.c1.init()
 	ns.form = newLaunchForm(ns)
 	defer s.workspaceChanged()
 
