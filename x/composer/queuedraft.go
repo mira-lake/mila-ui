@@ -8,6 +8,21 @@ import (
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
 
+// FileSummary returns a queued file's metadata without copying its bytes.
+// The summary has no thumbnail. Use File to read the file data.
+func (a QueuedAttachment) FileSummary() (dropzone.ItemSummary, bool) {
+	file, ok := a.content.(*dropzone.Item)
+	if !ok {
+		return dropzone.ItemSummary{}, false
+	}
+	return dropzone.ItemSummary{
+		ID: file.ID, Name: file.Name, Path: file.Path, Size: file.Size, MIMEType: file.MIMEType,
+		Category: dropzone.ClassifyFile(file.Name, file.MIMEType), Source: file.Source,
+		Status: file.Status, Progress: file.Progress, Error: file.Error, Retryable: file.Retryable,
+		HasData: len(file.Data) > 0,
+	}, true
+}
+
 // File returns an independent copy of a queued file, including in-memory
 // bytes or the original path. Preview bitmaps belong to the active editor.
 func (a QueuedAttachment) File() (dropzone.Item, bool) {

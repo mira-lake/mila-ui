@@ -1,6 +1,8 @@
 package messagenav
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
@@ -9,7 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
-type entryList = ui.ListElement[string, string]
+type entryList = ui.ListElement[uint64, uint64]
 
 type entrySource struct {
 	readView func() entryView
@@ -35,10 +37,12 @@ func (k entryRowKey) String() string {
 // Only published rows and their displayed positions survive a projection.
 // Both the host slice and the navigator's filter indices may be reused.
 type entrySnapshot struct {
-	items entryCatalog
-	keys  []string
-	byKey map[string]int
-	byID  map[string]int
+	items   entryCatalog
+	index   *EntryIndex
+	keys    []uint64
+	lastKey uint64
+	moved   map[uint64]int
+	byID    map[string]int
 }
 
 func snapshotEntries(current *entrySnapshot, n int, at func(int) Entry) *entrySnapshot {
@@ -56,81 +60,130 @@ func snapshotEntries(current *entrySnapshot, n int, at func(int) Entry) *entrySn
 	}
 	rows := &entrySnapshot{
 		items: make(entryCatalog, n), byID: make(map[string]int, n),
-		keys: make([]string, n), byKey: make(map[string]int, n),
+		keys: make([]uint64, n),
+	}
+	// Keep list identity independent of labels and position. A row that
+	// disappears cannot donate its pending gesture to a later arrival.
+	if current != nil {
+		rows.lastKey = current.lastKey
 	}
 	for i := range n {
 		e := at(i)
-		var key string
+		var key uint64
 		if current != nil {
-			if j, ok := current.byID[e.ID]; ok {
+			if i < len(current.items) && current.items[i].ID == e.ID {
+				key = current.keys[i]
+			} else if j, ok := current.byID[e.ID]; ok {
 				key = current.keys[j]
 			}
 		}
-		if key == "" {
-			key = makeRowKey(e.ID).String()
+		if key == 0 {
+			rows.lastKey++
+			key = rows.lastKey
 		}
-		rows.keys[i], rows.byKey[key] = key, i
+		rows.keys[i] = key
+		if key != uint64(i+1) {
+			if rows.moved == nil {
+				rows.moved = make(map[uint64]int)
+			}
+			rows.moved[key] = i
+		}
 		rows.items[i] = e
 		rows.byID[e.ID] = i
 	}
 	return rows
 }
 
+// Appending to a conversation keeps every key in its original slot, so
+// only filtering or reordering requires a separate reverse index.
+func (r *entrySnapshot) indexOfKey(key uint64) (int, bool) {
+	if key == 0 {
+		return -1, false
+	}
+	if key <= uint64(len(r.keys)) && r.keys[key-1] == key {
+		return int(key - 1), true
+	}
+	if r.index != nil {
+		if i, ok := slices.BinarySearch(r.keys, key); ok {
+			return i, true
+		}
+	} else if i, ok := r.moved[key]; ok {
+		return i, true
+	}
+	return -1, false
+}
+
 func snapshotView(current *entrySnapshot, v *entryView) *entrySnapshot {
+	if v.index != nil {
+		return v.index
+	}
 	return snapshotEntries(current, v.EntryCount(), func(i int) Entry { return v.entryAt(i) })
 }
 
 func (r *entrySnapshot) lookup(id string) (int, Entry) {
-	i, ok := r.byID[id]
-	if !ok {
-		return -1, Entry{}
+	if r.index != nil && len(r.keys) > 0 {
+		if i, ok := r.indexOfKey(r.index.Lookup.Key(id)); ok {
+			if e := r.item(i); e.ID == id {
+				return i, e
+			}
+		}
+	} else if i, ok := r.byID[id]; ok {
+		return i, r.items[i]
 	}
-	return i, r.items[i]
+	return -1, Entry{}
 }
 
 type entrySelection struct {
 	core       *messagenavcore.State
 	rows       *ui.Signal[*entrySnapshot]
-	key        *ui.Signal[string]
-	lastSynced string
+	key        *ui.Signal[uint64]
+	lastSynced uint64
 	pressedBy  uint64
 }
 
 func newEntrySelection(core *messagenavcore.State, rows *ui.Signal[*entrySnapshot]) entrySelection {
-	return entrySelection{core: core, rows: rows, key: ui.NewSignal("").OwnedWrite()}
+	return entrySelection{core: core, rows: rows, key: ui.NewSignal(uint64(0)).OwnedWrite()}
 }
 
-func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row func(id, key string)) *entryList {
-	list := ui.List[string, string](func() []string { return r.rows.Get().keys },
-		func(k string) string { return k },
-		func(k string, _ ui.ListRow) {
+func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row func(Entry, uint64)) *entryList {
+	indexed := r.rows.Peek().index != nil
+	list := ui.List[uint64, uint64](func() []uint64 { return r.rows.Get().keys },
+		func(k uint64) uint64 { return k },
+		func(k uint64, item ui.ListRow) {
 			// Replacing a pressed entry retires its gesture even if the ID stays.
 			mount.KeyedAny(func() any {
 				rows := r.rows.Get()
-				if i, ok := rows.byKey[k]; ok {
-					return rows.items[i]
+				if i, ok := rows.indexOfKey(k); ok {
+					return rows.item(i)
 				}
 				return Entry{}
 			}, func(v any) {
 				e := v.(Entry)
-				if _, ok := r.rows.Peek().byKey[k]; ok {
-					row(e.ID, k)
+				if _, ok := r.rows.Peek().indexOfKey(k); ok {
+					if indexed {
+						item.Element().Label(messagenavcore.RowLabel(e.Meta, e.Label))
+					}
+					row(e, k)
 				}
 			})
 		})
+	// RowLabel also enables native prefix search across every item. Give
+	// indexed rows their accessible names only when they are mounted.
+	if !indexed {
+		list.RowLabel(func(k uint64) string {
+			rows := r.rows.Peek()
+			i, ok := rows.indexOfKey(k)
+			if !ok {
+				return ""
+			}
+			e := rows.item(i)
+			return messagenavcore.RowLabel(e.Meta, e.Label)
+		})
+	}
 	list.Select(r.key).
 		SelectionColor(s.Transparent).
 		SelectionTextColor(s.Palette.Text).
 		RowStyle(s.Of(s.Hover(s.Background(s.Transparent)), s.Pressed(s.Background(s.Transparent)))).
-		RowLabel(func(k string) string {
-			rows := r.rows.Peek()
-			i, ok := rows.byKey[k]
-			if !ok {
-				return ""
-			}
-			e := rows.items[i]
-			return messagenavcore.RowLabel(e.Meta, e.Label)
-		}).
 		TrackScroll(scroll).
 		Label(label).
 		Style(s.Width(s.Fill), s.MinHeight(0), s.Background(s.Transparent))
@@ -138,7 +191,7 @@ func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row f
 }
 
 func (r *entrySelection) syncKey() {
-	var key string
+	var key uint64
 	keys := r.rows.Peek().keys
 	if i := r.core.Cursor; i >= 0 && i < len(keys) {
 		key = keys[i]
@@ -149,8 +202,8 @@ func (r *entrySelection) syncKey() {
 
 func (r *entrySelection) previewKey() entryRowKey {
 	rows := r.rows.Peek()
-	if i, ok := rows.byKey[r.key.Peek()]; ok {
-		return makeRowKey(rows.items[i].ID)
+	if i, ok := rows.indexOfKey(r.key.Peek()); ok {
+		return makeRowKey(rows.item(i).ID)
 	}
 	return entryRowKey{}
 }
@@ -163,15 +216,7 @@ func (r *entrySelection) syncDisplayedCursor(id string) {
 }
 
 func (r *entrySelection) inspect(activeID string) (int, messagenavcore.ScrollCommand) {
-	rows := r.rows.Peek()
-	// For the same ID Inspect needs the previous index to distinguish a
-	// newly loaded page from manual scrolling.
-	if activeID != "" && activeID != r.core.Revealed {
-		if idx, ok := rows.byID[activeID]; ok {
-			r.core.RevealedIndex = idx
-		}
-	}
-	idx, cmd := r.core.Inspect(&rows.items, activeID)
+	idx, cmd := r.core.Inspect(r.rows.Peek(), activeID)
 	r.syncKey()
 	return idx, cmd
 }
@@ -263,18 +308,18 @@ func (r *entrySelection) bindPress(b ui.Element) func() bool {
 // Only keyboard and typeahead selection should navigate here. Clicks and
 // programmatic cursor changes already have their own activation semantics.
 func (r *entrySelection) watchKeys(list *entryList, choose func()) {
-	ui.Watch(r.key.Get, func(next, _ string) {
+	ui.Watch(r.key.Get, func(next, _ uint64) {
 		if !list.Valid() || next == r.lastSynced {
 			return
 		}
 		r.lastSynced = next
-		if r.pressedBy != 0 || next == "" {
+		if r.pressedBy != 0 || next == 0 {
 			return
 		}
 		rows := r.rows.Peek()
-		if idx, ok := rows.byKey[next]; ok {
+		if idx, ok := rows.indexOfKey(next); ok {
 			r.core.Cursor = idx
-			r.core.Inspected = rows.items[idx].ID
+			r.core.Inspected = rows.item(idx).ID
 			choose()
 		}
 	})

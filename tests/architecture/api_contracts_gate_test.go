@@ -740,6 +740,7 @@ var optionalNilStateRenderers = map[string]string{
 	"markdown.Reader":                    "Keeps fallback reading state on the mounted reader.",
 	"menu.ActionMenu":                    "Skips menu registration until there is anchor state.",
 	"messagenav.Directory":               "Omits the navigation list while there is no directory state.",
+	"messagenav.IndexedNavigator":        "Omits the rail and directory until the host supplies navigation state.",
 	"messagenav.Navigator":               "Omits navigation until there is a reading index.",
 	"messagenav.Rail":                    "Omits the navigation rail until there is a reading state.",
 	"meter.ContextCapacity":              "Omits the capacity trigger without a snapshot owner.",

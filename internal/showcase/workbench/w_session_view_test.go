@@ -71,7 +71,15 @@ func TestSessionInputThroughTurnAndWorkspaceUpdates(t *testing.T) {
 	quota.Set(0.35)
 	files.Set("src/second.go")
 	visible.Set(false)
-	tt.Advance(2 * time.Second)
+	r := state.script
+	tt.Advance(300 * time.Millisecond)
+	if !r.reply.streaming.Peek() || r.reply.source.Peek() == "" || !strings.HasPrefix(r.text, r.reply.source.Peek()) || r.reply.source.Peek() == r.text {
+		t.Fatal("missing partial reply during composition")
+	}
+	tt.Advance(10 * time.Second)
+	if r.reply.source.Peek() != r.text || r.reply.streaming.Peek() {
+		t.Fatal("missing final reply")
+	}
 	if !tt.HasText("Completed") || !tt.Focused("Message composer") {
 		t.Fatal("completion lost status or focus")
 	}
@@ -110,8 +118,8 @@ func unmountFocusedSession(t *testing.T, tt *ui.Tester, shown *ui.Signal[bool], 
 	if tt.Focused(label) {
 		t.Fatalf("%s retained focus", label)
 	}
-	if after, pending := tt.NextTimer(); pending && (tt.Timers() != 1 || after != next) {
-		t.Fatalf("unexpected timer after removal: %d timers due in %v, want only %v", tt.Timers(), after, next)
+	if after, pending := tt.NextTimer(); pending && (tt.Timers() != 1 || after < next || after > 530*time.Millisecond) {
+		t.Fatalf("unexpected timer after removal: %d timers due in %v, earliest was %v", tt.Timers(), after, next)
 	}
 	tt.Frame()
 	tt.Frame()
@@ -160,13 +168,14 @@ func TestSessionCommandsAndDeadlines(t *testing.T) {
 		t.Fatal("turn did not start")
 	}
 	tt.Type("next draft")
+	state.queuePaused.Set(true)
 	state.composer.EnqueueSubmission(composer.SubmitEvent{Text: "queued", DraftAttachments: []composer.QueuedAttachment{{ID: "one", Name: "note"}}})
 	unmountFocusedSession(t, tt, shown, "Message composer")
 	tt.Frame()
 	if state.mounted != nil || tt.Timers() != 0 || len(state.transcript.anchors) > 0 {
 		t.Fatalf("pending after unmount: %d timers, %d anchors", tt.Timers(), len(state.transcript.anchors))
 	}
-	tt.Advance(2 * time.Second)
+	tt.Advance(10 * time.Second)
 	if !state.working.turn.Peek().running() {
 		t.Fatal("unmounted session took a timer callback")
 	}
@@ -194,6 +203,9 @@ func TestSessionPasteAndStop(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("14 lines") || !state.working.turn.Peek().running() {
 		t.Fatal("missing submitted paste")
+	}
+	if label, ok := tt.AccessNamed("14 lines"); !ok || label.Bounds.W < 48 || label.Bounds.H <= 0 {
+		t.Fatalf("paste-only message left no room for metadata: %+v", label.Bounds)
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Key(0, ui.KeyEscape)
@@ -445,7 +457,7 @@ func TestSessionAppearanceAndIdle(t *testing.T) {
 	if !tt.Command("undo") || state.composer.Text != "" {
 		t.Fatalf("lost undo after appearance change: %q", state.composer.Text)
 	}
-	tt.Advance(2 * time.Second)
+	tt.Advance(10 * time.Second)
 	tt.SetFocused(false)
 	tt.Advance(time.Second)
 	tt.Frame()

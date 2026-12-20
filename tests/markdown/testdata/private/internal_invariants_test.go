@@ -292,7 +292,7 @@ func TestReaderHostPublishesLastLayoutAndAvailability(t *testing.T) {
 	tt := ui.NewTester(func() {
 		root := ui.Box().Style(s.Width(width), s.Height(height)).Disabled(disabled)
 		dis = watchDisabled(root)
-		measured = readerWidth(root)
+		measured = readerWidth(root, nil)
 		ui.Watch(measured.Get, func(w, _ float32) { widths = append(widths, w) })
 		ui.Watch(root.Size().Get, func(sz, _ ui.Size) { sizes = append(sizes, sz) })
 		ui.Watch(dis.get, func(v, _ bool) { states = append(states, v) })

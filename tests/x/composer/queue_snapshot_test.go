@@ -123,7 +123,7 @@ func TestPolicySubmissionRetainsAttachments(t *testing.T) {
 	paste := composer.PastedSnippet{ID: "paste", Preview: "first", Text: "first\nsecond"}
 	ev := composer.SubmitEvent{
 		Text:             "review",
-		DraftAttachments: []composer.QueuedAttachment{{ID: "doc", Name: "document"}},
+		DraftAttachments: []composer.QueuedAttachment{{ID: "doc", Kind: "file", Name: "document"}},
 		Attachments:      []dropzone.ItemSummary{{ID: "file", Name: "note.txt", Path: "docs/note.txt"}},
 		PastedSnippets:   []composer.PastedSnippet{paste},
 	}
@@ -131,6 +131,14 @@ func TestPolicySubmissionRetainsAttachments(t *testing.T) {
 	atts := block.Messages[0].Attachments
 	if len(atts) != 3 || atts[0].ID != "doc" {
 		t.Fatalf("queued attachments = %+v, want draft, file, and paste", atts)
+	}
+	for _, a := range []composer.QueuedAttachment{atts[0], atts[2]} {
+		if _, ok := a.FileSummary(); ok {
+			t.Fatalf("unexpected file payload for %q", a.ID)
+		}
+	}
+	if summary, ok := atts[1].FileSummary(); !ok || summary.Path != "docs/note.txt" || summary.HasData {
+		t.Fatalf("queued path summary = %+v (%v)", summary, ok)
 	}
 	if file, ok := atts[1].File(); !ok || file.Path != "docs/note.txt" {
 		t.Fatalf("queued file = %+v", file)

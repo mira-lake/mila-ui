@@ -67,7 +67,7 @@ type navState struct {
 	onWorktreeToggle func(projectID, worktreeID string, expanded bool)
 
 	hoverScope    hovercard.Scope
-	worktreeMenus map[string]*menu.ActionMenuState
+	worktreeMenus map[navParentKey]*menu.ActionMenuState
 	sessionMenus  map[string]*menu.ActionMenuState
 	archives      map[string]*undobutton.State
 	archived      map[string]bool
@@ -117,7 +117,7 @@ func (d *navState) init(locale string) {
 		d.bots = []string{"Bot 1", "Bot 2", "Bot 3"}
 		d.prefs = sidebar.WorkspacePrefs{}
 		d.scroll = ui.NewScrollState()
-		d.worktreeMenus = make(map[string]*menu.ActionMenuState)
+		d.worktreeMenus = make(map[navParentKey]*menu.ActionMenuState)
 		d.sessionMenus = make(map[string]*menu.ActionMenuState)
 		d.archives = make(map[string]*undobutton.State)
 		d.archived = make(map[string]bool)
@@ -346,6 +346,8 @@ func (d *navState) relabelBuiltins(locale string) {
 	}
 	fresh := initialProjects(locale)
 	titles := make(map[string]string)
+	titles[longSessionID] = longSessionTitle(locale)
+	titles[reportSessionID] = reportSessionTitle(locale)
 	projLabels := make(map[string]string)
 	for _, p := range fresh {
 		projLabels[p.ID] = p.Label

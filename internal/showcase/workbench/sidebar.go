@@ -67,32 +67,29 @@ func (s *State) showNavSelection() {
 
 func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduced bool) sidebar.WorkspaceTreeOptions {
 	selectWorktree := func(pid, id string) {
-		e := list.Peek().entries[id]
-		if s.closed || e.disabled() || e.wt == nil || e.project.ID != pid {
+		e := list.Peek().parent(pid, id)
+		if s.closed || e.disabled() || e.wt == nil {
 			return
 		}
 		s.nav.selectID(id)
 		s.showNavSelection()
 		s.workspaceChanged()
 	}
-	newSession := func(id string) {
-		e := list.Peek().entries[id]
+	newSession := func(pid, wtID string) {
+		e := list.Peek().parent(pid, wtID)
 		if s.closed || e.disabled() {
 			return
 		}
-		wtID := ""
-		if e.wt != nil {
-			wtID = e.wt.ID
-		}
-		s.openNewSession(locale, e.project.ID, wtID)
+		s.openNewSession(locale, pid, wtID)
 		s.workspaceChanged()
 	}
 	return sidebar.WorkspaceTreeOptions{
 		Label:            wbProp(locale, "项目与会话", "Projects and sessions"),
 		OnSelectWorktree: selectWorktree,
 		OnSelectSession: func(pid, wtID, id string) {
-			e := list.Peek().entries[id]
-			if s.closed || e.disabled() || e.session == nil || e.project.ID != pid || e.worktreeID() != wtID {
+			ref := navSessionRef{projectID: pid, worktreeID: wtID, id: id}
+			e := ref.entry(list.Peek())
+			if s.closed || e.disabled() || e.session == nil {
 				return
 			}
 			// Reselecting the same row returns to its anchor tab.
@@ -105,18 +102,18 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduc
 			id := project.ID
 			label := wbText(locale, "新建会话", "New session")
 			action := sidebar.RowAction(row, label, icons.MessageSquarePlus()).Key("proj-new").Label(func() string {
-				if p := list.Get().entries[id].project; p != nil {
+				if p := list.Get().parent(id, "").project; p != nil {
 					return label + " · " + p.Label
 				}
 				return label
 			})
-			navClick(action, func() { newSession(id) })
+			navClick(action, func() { newSession(id, "") })
 		},
 		OnWorktreeTail: func(project sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
 			pid, id := project.ID, wt.ID
 			label := func(text string) func() string {
 				return func() string {
-					if w := list.Get().entries[id].wt; w != nil {
+					if w := list.Get().parent(pid, id).wt; w != nil {
 						return text + " · " + w.Branch
 					}
 					return text
@@ -127,7 +124,7 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduc
 			navClick(openAction, func() { selectWorktree(pid, id) })
 			create := wbText(locale, "新建会话", "New session")
 			createAction := sidebar.RowAction(row, create, icons.MessageSquarePlus()).Key("wt-new").Label(label(create))
-			navClick(createAction, func() { newSession(id) })
+			navClick(createAction, func() { newSession(pid, id) })
 		},
 		OnWorktreeRow: func(p sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
 			pid, id := p.ID, wt.ID

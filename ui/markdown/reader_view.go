@@ -48,9 +48,8 @@ func (m *readerBodyMount) mountNativeView() {
 	}
 	st := m.d.st
 	wrapSig := st.wrapSignal()
-	viewSig := st.viewSignal()
 	readDisplaySource := m.readDisplaySource
-	readPaused, readStreaming := m.readPaused, m.readStreaming
+	readPaused := m.readPaused
 	winHidden, reducedMotion := m.winHidden, m.d.reducedMotion
 
 	m.tracker.hasRailSnap = false
@@ -78,6 +77,16 @@ func (m *readerBodyMount) mountNativeView() {
 		return readDisplaySource()
 	})
 
+	if m.d.inline {
+		m.mountInline(streamSrc, viewOpts)
+		return
+	}
+	m.mountSingleView(streamSrc, viewOpts)
+}
+
+func (m *readerBodyMount) mountSingleView(streamSrc *ui.Memo[string], viewOpts *nativemd.Options) {
+	viewSig := m.d.st.viewSignal()
+	readStreaming := m.readStreaming
 	var v *nativemd.ViewElement
 	if m.d.o.Streaming != nil {
 		doneMemo := ui.NewMemo(func() bool { return !readStreaming() })
@@ -87,21 +96,31 @@ func (m *readerBodyMount) mountNativeView() {
 	}
 
 	viewSig.Set(v)
-	if m.view.restoreFocus && !winHidden.Peek() {
-		m.view.restoreFocus = false
-		if m.gate.alive && !m.d.dis.sync() {
-			v.Element.Focus()
-		}
-	}
-	view := m.view
+	m.bindViewInput(v.Element)
 	ui.OnCleanup(func() {
 		if viewSig.Peek() == v {
-			view.updateReveal = nil
 			viewSig.Set(nil)
 		}
 	})
 
 	m.bindNativeViewElement(v)
+}
+
+func (m *readerBodyMount) bindViewInput(root ui.Element) {
+	view := m.view
+	if view.restoreFocus && !m.winHidden.Peek() {
+		view.restoreFocus = false
+		if m.gate.alive && !m.d.dis.sync() {
+			// Restoring keyboard ownership must not scroll a tall reply
+			// back to its first block.
+			root.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+	}
+	root.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown {
+			view.selection = ""
+		}
+	})
 }
 
 func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func()) {
@@ -299,14 +318,8 @@ func (m *readerBodyMount) bindNativeViewElement(v *nativemd.ViewElement) {
 	gate, tracker, find := m.gate, m.tracker, m.find
 	presMemo, dirReader := m.presMemo, m.d.dirReader
 	winHidden, winActive := m.winHidden, m.winActive
-	readFocusRail, view := m.readFocusRail, m.view
+	readFocusRail := m.readFocusRail
 	scroll, wrapSig, findCurrentSig := st.Scroll(), st.wrapSignal(), st.findCurrentSignal()
-
-	v.Element.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerDown {
-			view.selection = ""
-		}
-	})
 
 	v.Element.Style(
 		s.Width(s.Fill),

@@ -86,7 +86,7 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 	rows := ui.NewSignal(snapshotView(nil, &initial)).OwnedWrite()
 	dimsMemo := ui.NewMemoFunc(func() *railDimensions {
 		w, pitch, inset := messagenavcore.RailDimensions(c.Preferences().Pointer == ui.PointerCoarse)
-		h := messagenavcore.RailHeight(o.Height, len(rows.Get().items), pitch)
+		h := messagenavcore.RailHeight(o.Height, rows.Get().EntryCount(), pitch)
 		return &railDimensions{w, h, pitch, inset}
 	}, func(a, b *railDimensions) bool {
 		return a != nil && b != nil && *a == *b
@@ -198,12 +198,12 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 	}, func(a, b *railWave) bool {
 		return a != nil && b != nil && *a == *b
 	})
-	hover := func(key entryRowKey, y float32, move bool) {
+	hover := func(key entryRowKey, k uint64, y float32, move bool) {
 		if !visCanHover(visibility.Peek()) || isDisabledNow() {
 			return
 		}
 		previous := pointer.hovered
-		if !pointer.update(view, key, y, move) {
+		if !pointer.update(view, key, k, y, move) {
 			return
 		}
 		st.core.NoteHoveredID(encodePreviewID(key.id))
@@ -215,17 +215,21 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 	var anchor ui.Element
 	root.Children(func() {
 		anchor = preview.mountAnchor()
-		list = selection.list(view.scroll, readLabel, func(id, _ string) {
-			b := mountRailButton(id, view, o.ActiveID, o.PendingID)
+		list = selection.list(view.scroll, readLabel, func(entry Entry, k uint64) {
+			id := entry.ID
+			key := makeRowKey(id)
+			b := mountRailButton(entry, view, o.ActiveID, o.PendingID).Key(key.String())
 			hijacked := selection.bindPress(b)
-			pressed := pointer.bindRow(b, makeRowKey(id), hover, stepPreview)
+			pressed := pointer.bindRow(b, key, func(y float32, move bool) {
+				hover(key, k, y, move)
+			}, stepPreview)
 			mount.BindGuardedClick(b, func() bool {
 				return alive && !hijacked() && !effDis.Peek() && !isDisabledNow()
 			}, func() {
 				selection.click(list, id, stepPreview)
 			})
 			mountRailTick(b, tokens, rtlReader, view.dims, func() tickDrive {
-				i, entry := view.rows.Get().lookup(id)
+				i, _ := view.rows.Get().indexOfKey(k)
 				return wave.Get().drive(i, entry.Kind, id, pressed.Get())
 			})
 		})

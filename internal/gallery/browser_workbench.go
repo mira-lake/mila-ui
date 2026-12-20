@@ -6,7 +6,15 @@ import (
 	"github.com/mira-lake/mila-ui/ui/appearance"
 )
 
-const workbenchShowcasePath = "showcase/workbench"
+const (
+	workbenchShowcasePath   = "showcase/workbench"
+	workbenchLongLocation   = "#" + workbenchShowcasePath + "?history=long"
+	workbenchReportLocation = "#" + workbenchShowcasePath + "?history=report"
+)
+
+func isWorkbenchLocation(loc string) bool {
+	return loc == "#"+workbenchShowcasePath || loc == workbenchLongLocation || loc == workbenchReportLocation
+}
 
 // WindowControls wires optional native window actions (minimize, maximize)
 // from the host application into fullscreen showcase routes.
@@ -29,12 +37,23 @@ func (s *State) openWorkbenchShowcase() {
 	}
 	s.leaveCurrentView()
 	s.browserRemember(true)
-	s.enterWorkbench()
+	s.enterWorkbench("")
 	s.browserRemember(false)
 }
 
-func (s *State) enterWorkbench() {
+func (s *State) enterWorkbench(history string) {
 	s.Mode = "showcase"
+	switch history {
+	case "long":
+		s.workbenchLocation = workbenchLongLocation
+	case "report":
+		s.workbenchLocation = workbenchReportLocation
+	default:
+		s.workbenchLocation = "#" + workbenchShowcasePath
+	}
+	if s.workbench != nil {
+		s.selectWorkbenchExample()
+	}
 	b := &s.Browser
 	b.AppearanceDrawerOpen = false
 	s.drawerChanged()
@@ -45,10 +64,19 @@ func (s *State) enterWorkbench() {
 	b.original.Set(false)
 }
 
+func (s *State) selectWorkbenchExample() {
+	switch s.workbenchLocation {
+	case workbenchLongLocation:
+		s.workbench.OpenLongSession()
+	case workbenchReportLocation:
+		s.workbench.OpenReportSession()
+	}
+}
+
 func (s *State) closeWorkbenchShowcase() {
 	target := s.workbenchReturnLoc
 	s.workbenchReturnLoc = ""
-	if target == "" || target == "#"+workbenchShowcasePath {
+	if target == "" || isWorkbenchLocation(target) {
 		s.browserNavigate(-1, "~")
 		return
 	}
@@ -59,6 +87,7 @@ func (s *State) closeWorkbenchShowcase() {
 func (s *State) renderWorkbenchShowcase() {
 	if s.workbench == nil {
 		s.workbench = workbench.New()
+		s.selectWorkbenchExample()
 	}
 	var onMinimize, onToggleMax func()
 	if s.windowControls.Minimize != nil && (s.windowControls.CanMinimize == nil || s.windowControls.CanMinimize()) {

@@ -71,7 +71,7 @@ func (r *railSelection) inspect(activeID string) messagenavcore.ScrollCommand {
 	idx, cmd := r.entrySelection.inspect(activeID)
 	r.active.Set(idx)
 	r.cursor.Set(r.core.Cursor)
-	if r.lastSynced == "" {
+	if r.lastSynced == 0 {
 		r.core.Preview = false
 		r.keyboard.Set(false)
 	}
@@ -80,8 +80,7 @@ func (r *railSelection) inspect(activeID string) messagenavcore.ScrollCommand {
 
 func (r *railSelection) chooseCursor() {
 	live := readers.UntrackValue(r.source.readView)
-	full := entryCatalog(live.entries)
-	if id, ok := r.core.ChooseCursor(&r.rows.Peek().items, &full, "", false, false, live.excludeReverted); ok {
+	if id, ok := r.core.ChooseCursor(r.rows.Peek(), live.catalog(), "", false, false, live.excludeReverted); ok {
 		r.syncDisplayedCursor(id)
 		r.cursor.Set(r.core.Cursor)
 		r.fireNavigate(id)
@@ -90,8 +89,7 @@ func (r *railSelection) chooseCursor() {
 
 func (r *railSelection) click(list *entryList, id string, stepPreview func()) {
 	live := readers.UntrackValue(r.source.readView)
-	full := entryCatalog(live.entries)
-	navID, ok := r.core.HandleRailClick(&full, id, live.excludeReverted)
+	navID, ok := r.core.HandleRailClick(live.catalog(), id, live.excludeReverted)
 	r.core.DismissedHover = encodePreviewID(id)
 	r.keyboard.Set(false)
 	r.focusVer.Set(r.focusVer.Peek() + 1)
@@ -192,7 +190,7 @@ func (r *railSelection) bindKeys(list *entryList, isDisabledNow func() bool, poi
 		return false
 	})
 
-	list.OnActivate(func(_ string) {
+	list.OnActivate(func(_ uint64) {
 		if !list.Valid() || isDisabledNow() || !ui.Untrack(list.Focused) {
 			return
 		}

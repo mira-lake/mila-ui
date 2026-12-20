@@ -44,9 +44,9 @@ func initialSessionTurn() sessionTurn {
 	}
 }
 
-func (w *sessionWorkingState) ensureSeeded(locale string) {
+func (w *sessionWorkingState) ensureSeeded(locale string, turn sessionTurn) {
 	if w.turn == nil {
-		w.turn = ui.NewSignalFunc(new(initialSessionTurn()), func(a, b *sessionTurn) bool { return *a == *b })
+		w.turn = ui.NewSignalFunc(&turn, func(a, b *sessionTurn) bool { return *a == *b })
 		w.goalStatus = ui.NewSignal(uint8(composer.GoalActive))
 		w.taskItems = ui.NewSignalFunc(new(defaultSessionBackgroundTasks(locale)), func(a, b *[]taskmonitor.Task) bool {
 			la, lb := *a, *b
@@ -61,39 +61,6 @@ func (w *sessionWorkingState) ensureSeeded(locale string) {
 			return true
 		})
 	}
-}
-
-func (w *sessionWorkingState) startTurn() {
-	now := ui.Current().Now()
-	w.turn.Set(&sessionTurn{
-		round: w.turn.Peek().round + 1, execution: working.ExecutionWorking,
-		startedAt: now, due: now.Add(4 * theme.DurationSlow),
-	})
-}
-
-func (w *sessionWorkingState) stopTurn(now time.Time) {
-	t := *w.turn.Peek()
-	if t.running() {
-		t.elapsed = max(100*time.Millisecond, now.Sub(t.startedAt))
-		t.due = time.Time{}
-		t.execution = working.ExecutionStopped
-		w.turn.Set(new(t))
-	}
-}
-
-func (w *sessionWorkingState) advance(now time.Time) {
-	t := *w.turn.Peek()
-	if !t.running() {
-		return
-	}
-	if !now.Before(t.due) {
-		t.elapsed = t.due.Sub(t.startedAt)
-		t.due = time.Time{}
-		t.execution = working.ExecutionCompleted
-	} else {
-		t.elapsed = max(0, now.Sub(t.startedAt)).Truncate(time.Second)
-	}
-	w.turn.Set(new(t))
 }
 
 func (w *sessionWorkingState) dismissTransient() {

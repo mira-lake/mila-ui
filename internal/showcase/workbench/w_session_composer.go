@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 
 type wbUsageSnap struct {
@@ -90,7 +91,7 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 	running := ui.NewMemo(func() bool { return state.working.turn.Get().running() })
 	compact := func() {
 		if current() {
-			state.startCompaction(locale)
+			state.requestCompaction(locale)
 		}
 	}
 	opts := composer.Options{
@@ -124,7 +125,8 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 		TopTray: func() { renderSessionWorkingTray(state, o, locale) },
 		OnStop: func() {
 			if current() {
-				state.working.stopTurn(ui.Current().Now())
+				state.queuePaused.Set(true)
+				state.endReply(ui.Current().Now(), working.ExecutionStopped)
 			}
 		},
 		DraftBox:    composer.DraftBoxOptions{Slots: 2},
@@ -155,8 +157,28 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 				OnCompact:    compact,
 			},
 		},
-		UsageBorder:   shared.usageBorder(!o.HideUsageBorder && o.ProviderRemaining != nil),
-		Orchestration: composer.OrchestrationOptions{Enabled: true, Placement: composer.OrchestrationAboveTopTray},
+		UsageBorder: shared.usageBorder(!o.HideUsageBorder && o.ProviderRemaining != nil),
+		Orchestration: composer.OrchestrationOptions{
+			Enabled: true, Placement: composer.OrchestrationAboveTopTray,
+			Paused: state.queuePaused.Get,
+			OnPausedChange: func(paused bool) {
+				if current() {
+					state.queuePaused.Set(paused)
+					state.publishProgress()
+					state.dispatchNext(locale)
+				}
+			},
+			OnChange: func() {
+				if current() {
+					state.dispatchNext(locale)
+				}
+			},
+			OnSteer: func(block composer.TurnBlock) {
+				if current() {
+					state.dispatchBlock(locale, block)
+				}
+			},
+		},
 		OnSubmit: func(ev composer.SubmitEvent) {
 			if current() {
 				handleSessionSubmit(state, locale, ev)
@@ -179,7 +201,7 @@ func handleSessionSubmit(state *sessionViewState, locale string, ev composer.Sub
 	if !hasAttachments {
 		if cmd, args := splitSessionCommand(ev.Text); cmd == "/compact" && args == "" {
 			state.clearSubmittedDraft()
-			state.startCompaction(locale)
+			state.requestCompaction(locale)
 			return
 		} else if cmd == "/plan" && args == "" {
 			state.clearSubmittedDraft()
@@ -187,10 +209,10 @@ func handleSessionSubmit(state *sessionViewState, locale string, ev composer.Sub
 			return
 		}
 	}
-	if !state.transcript.appendSubmitEvent(ev) {
+	if !state.submitMessage(locale, ev) {
 		return
 	}
-	state.working.startTurn()
+
 	state.clearSubmittedDraft()
 	if state.files != nil {
 		state.files.Clear()

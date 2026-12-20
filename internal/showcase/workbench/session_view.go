@@ -24,6 +24,7 @@ const (
 // execution selector, context capacity, and voice dictation state for one
 // mounted session view. Call close when retiring the owning session tab.
 type sessionViewState struct {
+	progress    func()
 	canvas      threadpanel.SessionCanvasState
 	msgNav      messagenav.NavigatorState
 	msgNavPrefs *ui.Signal[messagenav.NavigatorPrefs]
@@ -50,6 +51,8 @@ type sessionViewState struct {
 	fallbackB2Prefs  threadpanel.CompanionPrefs
 	cachePolicyState threadpanel.CachePolicyState
 	cachePolicyMode  threadpanel.CachePolicyMode
+	script           *replyScript
+	queuePaused      *ui.Signal[bool]
 	working          sessionWorkingState
 	transcript       sessionTranscriptState
 }
@@ -57,9 +60,19 @@ type sessionViewState struct {
 func (s *sessionViewState) ensureReady(locale string) {
 	s.exec.ensureSeeded()
 	s.b2.ensureInitialized()
-	s.working.ensureSeeded(locale)
 	s.transcript.ensureInitialized()
 	if s.files == nil {
+		s.queuePaused = ui.NewSignal(false)
+		turn := initialSessionTurn()
+		if s.transcript.fresh {
+			turn = sessionTurn{}
+		}
+		if n := len(s.transcript.extraMsgs); n > 0 {
+			turn.round = s.transcript.extraMsgs[n-1].round
+		} else if s.transcript.saved.count > 0 {
+			turn.round = s.transcript.saved.count + 2
+		}
+		s.working.ensureSeeded(locale, turn)
 		s.files = dropzone.NewState()
 		s.context = newSessionContextState(locale, s.exec.activeModelShortLabel(), s.exec.activeModelIcon())
 		s.contextLocale = locale
@@ -83,7 +96,7 @@ func (s *sessionViewState) dismissTransient() {
 }
 
 func (s *sessionViewState) close() {
-	if s == nil || s.files == nil {
+	if s == nil || s.transcript.retired {
 		return
 	}
 	if m := s.mounted; m != nil {
@@ -94,7 +107,12 @@ func (s *sessionViewState) close() {
 		}
 	}
 	s.dismissTransient()
+	s.progress = nil
+	s.script = nil
 	s.transcript.close()
+	if s.files == nil {
+		return
+	}
 	s.composer.Close()
 	s.files.Close()
 	s.files = nil
@@ -138,7 +156,7 @@ type sessionViewOptions struct {
 }
 
 func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element {
-	if state == nil {
+	if state == nil || state.transcript.retired {
 		return ui.Box().Style(style.Size(style.Fill))
 	}
 	locale := o.Locale
@@ -165,22 +183,28 @@ func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element
 	}
 	policy := ui.NewSignal(string(state.cachePolicyMode))
 	buildCanvas := func() ui.Element {
-		return threadpanel.SessionCanvas(&state.canvas, threadpanel.SessionCanvasOptions{
+		renderRow := func(key uint64) {
+			renderSessionRow(&state.transcript, state.transcript.rowIndex(key), locale, o.ReduceMotion, sessionTranscriptActions{
+				OnOpenChanges: o.OnOpenChanges,
+				OnOpenFile:    o.OnOpenFile,
+				OnApplyB2Mode: func(showPlan bool) {
+					if state.mounted != owner || prefs.IsVisible(b2CardPlanID) == showPlan {
+						return
+					}
+					prefs.SetVisible(b2CardPlanID, showPlan)
+					state.canvas.Companion.Refresh()
+					notify()
+				},
+			})
+		}
+		return threadpanel.SessionListCanvas(&state.canvas, state.transcript.rows, state.transcript.rowIndex, renderRow, threadpanel.SessionCanvasOptions{
 			Label:    wbProp(locale, "会话画布", "Session canvas"),
 			MaxWidth: sessionReadingMaxWidth,
-			Body: func() {
-				renderSessionTranscript(&state.transcript, locale, o.ReduceMotion, sessionTranscriptActions{
-					OnOpenChanges: o.OnOpenChanges,
-					OnOpenFile:    o.OnOpenFile,
-					OnApplyB2Mode: func(showPlan bool) {
-						if state.mounted != owner || prefs.IsVisible(b2CardPlanID) == showPlan {
-							return
-						}
-						prefs.SetVisible(b2CardPlanID, showPlan)
-						state.canvas.Companion.Refresh()
-						notify()
-					},
-				})
+			LatestLabel: func() string {
+				if state.transcript.messageCount.Get() == 0 {
+					return ""
+				}
+				return wbText(locale, "回到最新", "Jump to latest")
 			},
 			BottomDock: func() {
 				renderSessionComposer(state, o, locale)
@@ -213,43 +237,6 @@ func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element
 		}).Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
 	}
 	return buildCanvas()
-}
-
-func (state *sessionViewState) renderOutline(locale string, reduced bool) {
-	t := &state.transcript
-	entries := ui.NewMemo(func() *[]messagenav.Entry {
-		t.messageCount.Get()
-		return new(t.navEntries(locale))
-	})
-	turnCount := func() int { return 2 + t.messageCount.Get() }
-	if list := *entries.Peek(); state.activeID == "" && len(list) > 0 {
-		state.activeID = list[len(list)-1].ID
-	}
-	active := ui.NewSignal(state.activeID)
-	navigate := func(id string) {
-		if t.scrollToAnchor(id) {
-			state.activeID = id
-			active.Set(id)
-		}
-	}
-	wbWithReduced(reduced, func() {
-		messagenav.Navigator(&state.msgNav, func() []messagenav.Entry { return *entries.Get() }, messagenav.NavigatorOptions{
-			Options: messagenav.Options{
-				Label:      wbProp(locale, "对话目录", "Conversation outline"),
-				ActiveID:   active.Get,
-				Height:     260,
-				OnNavigate: navigate,
-			},
-			Prefs:      state.msgNavPrefs,
-			TotalTurns: turnCount,
-			SavedTurns: turnCount,
-			OnLatest: func() {
-				if list := *entries.Peek(); len(list) > 0 {
-					navigate(list[len(list)-1].ID)
-				}
-			},
-		}).Key("session-msg-nav")
-	})
 }
 
 func renderSessionEnvFooter(data *sessionEnvFooterData, locale string, reduced bool) {

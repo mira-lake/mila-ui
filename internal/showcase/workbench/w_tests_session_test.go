@@ -38,8 +38,11 @@ func TestWorkbenchReviewRegressions(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleStatus, "Working"); !ok || !tt.HasText("Working") {
 			t.Fatalf("expected WorkingBar to enter Working state on submit; texts=%v", tt.Texts())
 		}
-		// Advance past finite simulated turn completion (4 * DurationSlow = 1120ms).
-		tt.Advance(2 * time.Second)
+		tt.Advance(time.Second)
+		if !tt.HasText("Simulated reply") || !tt.HasText("Working") {
+			t.Fatal("missing live response")
+		}
+		tt.Advance(10 * time.Second)
 		tt.Frame()
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleStatus, "Completed"); !ok || !tt.HasText("Completed") {

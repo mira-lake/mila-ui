@@ -93,6 +93,63 @@ func TestBrowserWorkbenchShowcaseFullscreenRouteAndLazyMount(t *testing.T) {
 	}
 }
 
+func TestBrowserWorkbenchLongHistoryRoute(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.RestoreBrowserLocation("#showcase/workbench?history=long")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	check := func() {
+		t.Helper()
+		if s.BrowserLocation() != workbenchLongLocation || !tt.HasText("Project checks · 10,000 turns") {
+			t.Fatalf("long session missing at %q", s.BrowserLocation())
+		}
+	}
+	check()
+	if err := tt.Click("Close"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if s.Mode != "catalog" {
+		t.Fatalf("exit from long session returned to %q", s.Mode)
+	}
+	s.RestoreBrowserHistory(workbenchLongLocation)
+	tt.Frame()
+	check()
+	s.RestoreBrowserLocation(workbenchReportLocation)
+	tt.Frame()
+	tt.Frame()
+	if s.BrowserLocation() != workbenchReportLocation || !tt.HasText("Configuration report · 10,000 turns") {
+		t.Fatalf("report session missing at %q", s.BrowserLocation())
+	}
+	s.RestoreBrowserHistory(workbenchLongLocation)
+	tt.Frame()
+	check()
+	s.RestoreBrowserLocation("#showcase/workbench?history=other")
+	if s.BrowserLocation() != "#showcase/workbench" {
+		t.Fatal("unknown history option changed the default route")
+	}
+}
+
+func TestBrowserWorkbenchSkipsSupersededReport(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.RestoreBrowserLocation(workbenchReportLocation)
+	s.RestoreBrowserLocation("#showcase/workbench")
+	if s.workbench != nil {
+		t.Fatal("allocated a workbench before its route was mounted")
+	}
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	if s.workbench == nil || tt.HasText("Report summary") || tt.HasText("Configuration report · 10,000 turns") {
+		t.Fatal("the standard workbench should start without the report example")
+	}
+}
+
 func TestBrowserWorkbenchAppearancePreviewTracksCenterWidth(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)

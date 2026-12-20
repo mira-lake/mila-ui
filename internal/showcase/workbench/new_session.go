@@ -299,13 +299,10 @@ func (s *State) commitNewSessionLaunch(locale string, ev composer.SubmitEvent) {
 		bk.anchor.cliViewport = false
 		bk.anchor.sessionView.exec = copySessionExecutionState(ns.exec)
 		bk.anchor.sessionView.cachePolicyMode = s.uiPrefs.defaultCachePolicy
-		bk.anchor.sessionView.ensureReady(locale)
-		bk.anchor.sessionView.transcript.appendSubmitEvent(ev)
-		bk.anchor.sessionView.working.startTurn()
-		if n := len(bk.anchor.sessionView.transcript.extraMsgs); n > 0 {
-			last := bk.anchor.sessionView.transcript.extraMsgs[n-1]
-			bk.anchor.sessionView.activeID = fmt.Sprintf("extra-user-%d", last.id)
-		}
+		view := &bk.anchor.sessionView
+		view.transcript.fresh = true
+		view.ensureReady(locale)
+		view.submitMessage(locale, ev)
 
 		ns.composer.ClearDraft()
 		ns.launchedSessionID = sessID

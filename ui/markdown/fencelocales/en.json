@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "copyAsMarkdown": "Copy as Markdown",
   "copy": "Copy",
   "copied": "Copied",
   "copyCode": "Copy code",

@@ -34,6 +34,13 @@ type EntryCatalog interface {
 	EntryAt(i int) Entry
 }
 
+// A projected catalog already contains exactly the eligible entries in
+// display order. Resolve an anchor without decoding all earlier labels.
+type projectedCatalog interface {
+	EntryCatalog
+	DisplayEntry(id string) (int, Entry)
+}
+
 // Prefs stores persistent user preferences for Navigator: pinned panel mode
 // and reverted-turn inclusion. Its zero value marshals to "{}".
 type Prefs struct {
@@ -62,6 +69,10 @@ func ToggleIncludeReverted(current Prefs, next bool) (Prefs, bool) {
 func findIndexByID(entries EntryCatalog, id string) int {
 	if entries == nil {
 		return -1
+	}
+	if p, ok := entries.(projectedCatalog); ok {
+		i, _ := p.DisplayEntry(id)
+		return i
 	}
 	for i := range entries.EntryCount() {
 		if entries.EntryAt(i).ID == id {

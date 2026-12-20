@@ -4801,6 +4801,7 @@ pkg ui/markdown
   func RawBlock[S ui.StringValue](source S, scroll *ui.ScrollState, height float32) ui.Element
   func Reader[S ui.StringValue](state *State, source S, o MarkdownReaderOptions) ui.Element
   func ReadingMarkdown() ui/markdown.Options
+  type FlowLayout struct
   type FocusBlock struct
     field Index int
     field Top float32
@@ -4843,6 +4844,7 @@ pkg ui/markdown
     field CopySource bool
     field CopyCode bool
     field HideHeader bool
+    field Flow *FlowLayout
     field TrackHeadings bool
     field FocusRail bool
     field Find bool
@@ -5115,6 +5117,7 @@ pkg ui/messagenav
   const Chapter Kind = 1
   const Turn Kind = 0
   func Directory[V ui.ListValue[Entry]](s *State, entries V, o DirectoryOptions) ui.Element
+  func IndexedNavigator(s *NavigatorState, read func(IndexQuery) EntryIndex, o NavigatorOptions) ui.Element
   func Navigator[V ui.ListValue[Entry]](s *NavigatorState, entries V, o NavigatorOptions) ui.Element
   func Rail[V ui.ListValue[Entry]](s *State, entries V, o Options) ui.Element
   type DirectoryOptions struct
@@ -5133,6 +5136,19 @@ pkg ui/messagenav
     field Kind Kind
     field Round int
     field Reverted bool
+  type EntryIndex struct
+    field Keys []uint64
+    field Lookup EntryLookup
+    field IndexedTurns int
+    field MaxRound int
+  type EntryLookup interface
+    method Entry(key uint64) Entry
+    method Key(id string) uint64
+  type IndexQuery struct
+    field Text string
+    field Round int
+    field IncludeReverted bool
+    method (IndexQuery) Matches(e Entry) bool
   type Kind uint8
   type NavigatorOptions struct
     embedded Options Options
@@ -8300,6 +8316,7 @@ pkg x/composer
     field Name string
     field Subtitle string
     method (QueuedAttachment) File() (dropzone.Item, bool)
+    method (QueuedAttachment) FileSummary() (dropzone.ItemSummary, bool)
     method (QueuedAttachment) PastedSnippet() (PastedSnippet, bool)
   type QueuedMessage struct
     field ID string
@@ -9513,6 +9530,8 @@ pkg x/threadpanel
   func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
   func SessionEnvFooter(o SessionEnvFooterOptions) ui.Element
   func SessionEnvRestoreButton(o SessionEnvRestoreOptions) ui.Element
+  func SessionListCanvas[T any, V ui.ListValue[T]](state *SessionCanvasState, items V, key func(T) int, row func(T), o SessionCanvasOptions) ui.Element
+  func SessionReply[S ui.StringValue](state *markdown.State, source S, o SessionReplyOptions) ui.Element
   type Artifact struct
     field ID string
     field Title string
@@ -10150,6 +10169,7 @@ pkg x/threadpanel
     field Label string
     field Icon *ui.SVG
   type SessionCanvasOptions struct
+    field LatestLabel prop.Text
     field Body func()
     field BottomDock func()
     field LeftRail func()
@@ -10168,7 +10188,9 @@ pkg x/threadpanel
     field Scroll *ui.ScrollState
     field Companion CompanionState
     method (*SessionCanvasState) DismissTransient()
+    method (*SessionCanvasState) FollowLatest()
     method (*SessionCanvasState) ScrollBounds() ui.Rect
+    method (*SessionCanvasState) ScrollToRow(index int) bool
   type SessionEnvFooterOptions struct
     field Label prop.Text
     field Node prop.Text
@@ -10182,6 +10204,10 @@ pkg x/threadpanel
   type SessionEnvRestoreOptions struct
     field Label prop.Text
     field OnRestore func()
+  type SessionReplyOptions struct
+    field Streaming prop.Bool
+    field Metadata prop.Text
+    field Flow *markdown.FlowLayout
   type WorkerItem struct
     field ID string
     field Title string

@@ -175,6 +175,9 @@ func TestWorkbenchNewSessionHoneycombPreviewAndChatLaunch(t *testing.T) {
 	if !tt.HasText("sa-launch-flow") {
 		t.Fatalf("newly created worktree sa-launch-flow missing from sidebar; texts=%v", tt.Texts())
 	}
+	if tt.HasText("17:12") || tt.HasText("17:28") || !tt.HasText("模拟回复") {
+		t.Fatal("new session must start with its own reply and no sample turns")
+	}
 	tabPost, ok := tt.AccessByRole(ui.RoleTab, "蜂巢新会话新建分支验证")
 	if !ok || !tabPost.Selected || tabPost.Bounds.Empty() {
 		t.Fatalf("launched chat session tab not active after handoff: ok=%v selected=%v", ok, tabPost.Selected)

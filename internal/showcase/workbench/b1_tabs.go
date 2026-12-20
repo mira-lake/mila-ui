@@ -373,6 +373,9 @@ func (s *State) ensureSessionBucket(sess sidebar.WorkspaceSession) *b1SessionBuc
 			sessionID:      sess.ID,
 			ownerSessionID: sess.ID,
 		}
+		id := sess.ID
+		view := &bk.anchor.sessionView
+		view.progress = func() { s.publishSessionProgress(id, view) }
 	} else {
 		bk.anchor.label = title
 		bk.anchor.closable = false
@@ -414,26 +417,32 @@ func liveWorktreeSessions(in []sidebar.WorkspaceSession, archived map[string]boo
 	return out
 }
 
-func (s *State) isLiveSession(sessID string) bool {
-	if s == nil || sessID == "" || s.nav.archived[sessID] {
-		return false
+func (s *State) isLiveSession(id string) bool { return s.liveSession(id) != nil }
+
+func (s *State) liveSession(id string) *sidebar.WorkspaceSession {
+	if s == nil || id == "" || s.nav.archived[id] {
+		return nil
 	}
-	for pi := range s.nav.projects {
-		proj := &s.nav.projects[pi]
-		for wi := range proj.Worktrees {
-			for _, sess := range proj.Worktrees[wi].Sessions {
-				if sess.ID == sessID {
-					return !sess.Exiting
-				}
+	find := func(rows []sidebar.WorkspaceSession) *sidebar.WorkspaceSession {
+		for i := range rows {
+			if rows[i].ID == id && !rows[i].Exiting {
+				return &rows[i]
 			}
 		}
-		for _, sess := range proj.Sessions {
-			if sess.ID == sessID {
-				return !sess.Exiting
+		return nil
+	}
+	for i := range s.nav.projects {
+		p := &s.nav.projects[i]
+		for j := range p.Worktrees {
+			if row := find(p.Worktrees[j].Sessions); row != nil {
+				return row
 			}
 		}
+		if row := find(p.Sessions); row != nil {
+			return row
+		}
 	}
-	return false
+	return nil
 }
 
 func makeSessionViewContext(proj *sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession) b1ViewContext {

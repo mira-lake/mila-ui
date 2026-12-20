@@ -141,6 +141,7 @@ type readerBodyMount struct {
 // Native view callbacks share just the state needed across remounts.
 type readerViewState struct {
 	updateReveal func()
+	flow         *flowWindow
 	selection    string
 	restoreFocus bool
 }
@@ -190,6 +191,11 @@ func newReaderBodyMount(d readerBodyDeps, gate *readerOwnerGate) *readerBodyMoun
 	readers.Untrack(func() {
 		initialViewport = resolveTableViewport(c, d.width.Peek(), d.boundedH > 0, readFocusRail(), false)
 	})
+	if d.inline && o.Flow.sizes != nil {
+		// A returning row can fit its first tables before the host paints.
+		// The first measured width takes precedence if the pane changed.
+		st.tableFit.committedW = o.Flow.sizes.width
+	}
 	st.fitTables(initPres, displaySource, initialViewport)
 
 	hostInactive := ui.NewMemo(func() bool {
@@ -252,16 +258,28 @@ func (m *readerBodyMount) detach() {
 	m.readDisplaySource = nil
 }
 
-func (m *readerBodyMount) captureRetainedSelection(v *nativemd.ViewElement) {
-	if v == nil || !v.Element.Valid() {
+// The selection owner and the live tail coincide for a single view.
+func (m *readerBodyMount) currentView() (ui.Element, *nativemd.ViewElement) {
+	if f := m.view.flow; f != nil {
+		return f.el, f.mounted[len(f.sections)-1]
+	}
+	if v := m.d.st.viewSignal().Peek(); v != nil {
+		return v.Element, v
+	}
+	return ui.Element{}, nil
+}
+
+func (m *readerBodyMount) captureRetainedSelection() {
+	root, _ := m.currentView()
+	if !root.Valid() {
 		return
 	}
-	if parts := selectedTexts(v.Element); len(parts) > 0 {
+	if parts := selectedTexts(root); len(parts) > 0 {
 		if txt := joinSelectedTexts(parts); txt != "" {
 			m.view.selection = txt
 		}
 	}
-	if ui.Untrack(v.Element.FocusWithin) {
+	if ui.Untrack(root.FocusWithin) {
 		m.view.restoreFocus = true
 	}
 }
@@ -276,8 +294,8 @@ func (m *readerBodyMount) handleKey(k ui.KeyEvent) bool {
 		return true
 	}
 	if k.Key == ui.KeyC && k.Mods == ui.Cmd && m.view.selection != "" && !c.FocusTakesText() {
-		v := st.viewSignal().Peek()
-		if v == nil || !v.Element.Valid() || len(selectedTexts(v.Element)) == 0 {
+		root, _ := m.currentView()
+		if !root.Valid() || len(selectedTexts(root)) == 0 {
 			c.WriteClipboard(m.view.selection)
 			return true
 		}
@@ -420,7 +438,6 @@ func (m *readerBodyMount) buildViewportSection() {
 // WindowHidden, or ReduceMotion engages so Timers() drops to 0 immediately.
 func (m *readerBodyMount) watchRevealStop() {
 	c, st := m.d.c, m.d.st
-	viewSig := st.viewSignal()
 	readers.WatchInt(func() int {
 		mask := 0
 		if m.readPaused() {
@@ -442,14 +459,14 @@ func (m *readerBodyMount) watchRevealStop() {
 		}
 		if prev&2 != 0 && next&2 == 0 && m.view.restoreFocus {
 			m.view.restoreFocus = false
-			if v := viewSig.Peek(); v != nil && v.Element.Valid() && !m.d.dis.sync() && !ui.Untrack(c.Root().FocusWithin) {
-				v.Element.Focus()
+			if root, _ := m.currentView(); root.Valid() && !m.d.dis.sync() && !ui.Untrack(c.Root().FocusWithin) {
+				root.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 		}
 		if next != 0 {
 			st.clearPendingAnchor()
-			if v := viewSig.Peek(); v != nil && v.Revealed() != nil && !v.Revealed().Peek() {
-				m.captureRetainedSelection(v)
+			if _, v := m.currentView(); v != nil && v.Revealed() != nil && !v.Revealed().Peek() {
+				m.captureRetainedSelection()
 				m.revealStopEpoch.Set(m.revealStopEpoch.Peek() + 1)
 			}
 		}
@@ -494,7 +511,7 @@ func (m *readerBodyMount) watchPresentationAndSource(previous *readerHandoff) {
 		st.fitTables(snap.pres, snap.displaySrc, snap.viewport)
 		if m.hasMountedTheme && (!sameNativeMarkdownTheme(st.effectiveTheme, m.mountedTheme) ||
 			st.needsTableLayout(m.mountedTheme.TableMaxColumn, snap.pres.customMax)) {
-			m.captureRetainedSelection(st.viewSignal().Peek())
+			m.captureRetainedSelection()
 			m.themeEpoch.Set(m.themeEpoch.Peek() + 1)
 		}
 		if snap.source != prev.source {
