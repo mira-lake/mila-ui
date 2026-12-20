@@ -69,11 +69,16 @@ func resolveDocumentKind(doc *FileDocument) FileKind {
 	return FileKind(threadcore.ResolveDocumentKind(true, pathcore.LiteralBase(doc.Path), threadcore.FileKind(doc.Kind), doc.Binary))
 }
 
-func supportsDualPreviewSource(doc *FileDocument, kind FileKind) bool {
-	if doc == nil {
-		return false
+func (doc *FileDocument) hasSource() bool {
+	return doc != nil && (doc.HasSource || doc.Content != "" || doc.Draft != nil)
+}
+
+func (doc *FileDocument) display(kind FileKind) threadcore.FileDisplay {
+	return threadcore.FileDisplay{
+		Kind:      threadcore.FileKind(kind),
+		Ready:     doc != nil && !doc.Loading && doc.Error == "" && !doc.TooLarge && !doc.Binary,
+		HasSource: doc.hasSource(),
 	}
-	return threadcore.SupportsDualPreviewSource(true, threadcore.FileKind(kind), doc.Content, doc.Loading, doc.Error != "", doc.TooLarge, doc.Binary)
 }
 
 // FileDocument holds the caller-supplied snapshot for the currently open file
@@ -90,6 +95,9 @@ type FileDocument struct {
 	// Content holds the UTF-8 document text for Markdown, Code, HTML, or text-backed
 	// image files (such as SVG).
 	Content string
+	// HasSource keeps the source editor available for empty HTML and text-backed
+	// images. Non-empty Content or an explicit Draft already implies a source.
+	HasSource bool
 	// Draft optionally restores unsaved editor text against Content, including
 	// an empty draft. Supply an immutable value. It is read only when loading
 	// a document, never to replace live edits or acknowledge a save.
@@ -537,8 +545,9 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 	}
 	previewMode := prefs == nil || prefs.PreviewMode()
 	ready := !doc.Loading && doc.Error == "" && !doc.TooLarge
-	isImagePreview := ready && kind == FileKindImage && (previewMode || doc.Content == "")
-	isHTMLPreview := ready && kind == FileKindHTML && (previewMode || doc.Content == "")
+	showCode := doc.display(kind).ShowsCodeEditor(previewMode)
+	isImagePreview := ready && kind == FileKindImage && !showCode
+	isHTMLPreview := ready && kind == FileKindHTML && !showCode
 	switch {
 	case isImagePreview:
 		next := filesPreviewKey{
@@ -609,17 +618,10 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 		}
 		return kind
 	}
-	if showsCodeEditor(doc, kind, previewMode) {
+	if showCode {
 		ensureFilesCodeBuffer(state, doc, key)
 	}
 	return kind
-}
-
-func showsCodeEditor(doc *FileDocument, kind FileKind, previewMode bool) bool {
-	if doc == nil {
-		return false
-	}
-	return threadcore.ShowsCodeEditor(true, threadcore.FileKind(kind), doc.Content, doc.Loading, doc.Error != "", doc.TooLarge, doc.Binary, previewMode)
 }
 
 func (doc *FileDocument) loadMarkdown(state *markdowneditor.State) {
@@ -684,7 +686,7 @@ func filesDocDirty(state *FilesState, prefs *FilesPrefs, doc *FileDocument, kind
 		return ui.Untrack(func() bool { return state.Markdown.Dirty() })
 	}
 	previewMode := prefs == nil || prefs.PreviewMode()
-	if showsCodeEditor(doc, kind, previewMode) && state.Code.Buffer != nil {
+	if doc.display(kind).ShowsCodeEditor(previewMode) && state.Code.Buffer != nil {
 		return state.codeDirty()
 	}
 	return false

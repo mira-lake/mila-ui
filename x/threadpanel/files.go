@@ -480,12 +480,12 @@ func computeFilesViewerKey(state *FilesState, prefs *FilesPrefs, rootPath string
 	case FileKindMarkdown:
 		return fmt.Sprintf("md:%d", state.mdLoadGen)
 	case FileKindImage:
-		if previewMode || doc.Content == "" {
+		if !doc.display(kind).ShowsCodeEditor(previewMode) {
 			return fmt.Sprintf("img:%d:%s\x00%s\x00%s", state.previewGen, rootPath, doc.Path, doc.Revision)
 		}
 		return fmt.Sprintf("code:%d", state.codeLoadGen)
 	case FileKindHTML:
-		if previewMode || doc.Content == "" {
+		if !doc.display(kind).ShowsCodeEditor(previewMode) {
 			return fmt.Sprintf("html:%d:%s\x00%s\x00%s", state.previewGen, rootPath, doc.Path, doc.Revision)
 		}
 		return fmt.Sprintf("code:%d", state.codeLoadGen)
@@ -633,7 +633,7 @@ func prepareFiles(c *ui.Context, state *FilesState, data FilesData, prefs *Files
 	if doc == nil || doc.Loading || doc.Error != "" || doc.TooLarge || state.lastDocPath != doc.Path || resolveDocumentKind(doc) != FileKindMarkdown {
 		state.Markdown.Dismiss()
 	}
-	if doc == nil || !showsCodeEditor(doc, resolveDocumentKind(doc), prefs.PreviewMode()) || state.codeSyncedKey.path != doc.Path || state.codeSyncedKey.revision != doc.Revision {
+	if doc == nil || !doc.display(resolveDocumentKind(doc)).ShowsCodeEditor(prefs.PreviewMode()) || state.codeSyncedKey.path != doc.Path || state.codeSyncedKey.revision != doc.Revision {
 		retireEditor(state.codeHandle)
 	}
 	kind := syncFilesDocument(state, prefs, data.RootPath, data.Document)

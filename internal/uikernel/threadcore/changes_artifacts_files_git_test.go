@@ -627,18 +627,21 @@ func TestFilesKindTabsAndTreeSignatureZeroAlloc(t *testing.T) {
 	if got := ResolveDocumentKind(true, "a.md", FileKindAuto, false); got != FileKindMarkdown {
 		t.Fatalf("non-binary md should return markdown, got %v", got)
 	}
-	if !SupportsDualPreviewSource(true, FileKindHTML, "<p>hi</p>", false, false, false, false) {
-		t.Fatal("HTML with content should support dual preview")
-	}
-	if SupportsDualPreviewSource(true, FileKindCode, "x", false, false, false, false) ||
-		SupportsDualPreviewSource(false, FileKindHTML, "<p>hi</p>", false, false, false, false) ||
-		SupportsDualPreviewSource(true, FileKindHTML, "", false, false, false, false) {
-		t.Fatal("non-dual or empty HTML content should not support dual preview")
-	}
-	if !ShowsCodeEditor(true, FileKindCode, "", false, false, false, false, true) ||
-		ShowsCodeEditor(false, FileKindCode, "", false, false, false, false, true) ||
-		!ShowsCodeEditor(true, FileKindImage, "<svg/>", false, false, false, false, false) {
-		t.Fatal("ShowsCodeEditor mismatch")
+	for _, tc := range []struct {
+		display                         FileDisplay
+		toggle, editor, editorInPreview bool
+	}{
+		{FileDisplay{Kind: FileKindHTML, Ready: true, HasSource: true}, true, true, false},
+		{FileDisplay{Kind: FileKindImage, Ready: true, HasSource: true}, true, true, false},
+		{FileDisplay{Kind: FileKindImage, Ready: true}, false, false, false},
+		{FileDisplay{Kind: FileKindHTML, HasSource: true}, false, false, false},
+		{FileDisplay{Kind: FileKindCode, Ready: true}, false, true, true},
+		{FileDisplay{Kind: FileKindCode}, false, false, false},
+	} {
+		d := tc.display
+		if d.SupportsDualPreviewSource() != tc.toggle || d.ShowsCodeEditor(false) != tc.editor || d.ShowsCodeEditor(true) != tc.editorInPreview {
+			t.Errorf("unexpected source display for %+v", d)
+		}
 	}
 	if open := ResolveOpenFiles(nil, ""); open != nil {
 		t.Fatalf("ResolveOpenFiles empty = %v", open)

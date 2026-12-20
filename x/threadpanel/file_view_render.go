@@ -563,7 +563,7 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 		return
 	}
 	preview := prefs.PreviewMode() && ((kind == FileKindHTML && o.RenderHTML != nil) || (kind == FileKindImage && doc.Image != nil))
-	showCode := kind == FileKindCode || (!preview && (kind == FileKindHTML || kind == FileKindImage) && doc.Content != "")
+	showCode := doc.display(kind).ShowsCodeEditor(preview)
 	if preview {
 		var htmlDoc *FileDocument
 		var content string

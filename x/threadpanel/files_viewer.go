@@ -43,7 +43,7 @@ func renderFilesViewerPane(
 		}
 		snap := snapReader.Peek()
 		if (wChanged || hChanged) && snap != nil && snap.kind == FileKindImage &&
-			(prefs.PreviewMode() || (snap.data.Document != nil && snap.data.Document.Content == "")) {
+			!snap.data.Document.display(snap.kind).ShowsCodeEditor(prefs.PreviewMode()) {
 			imageSizeRev.Set(imageSizeRev.Peek() + 1)
 		}
 	})
@@ -92,7 +92,7 @@ func renderFilesViewerPane(
 			case FileKindMarkdown:
 				renderFilesMarkdownViewer(state, prefs, snapReader, doc, o, viewer, viewerH)
 			case FileKindImage:
-				if prefs.PreviewMode() || doc.Content == "" {
+				if !doc.display(kind).ShowsCodeEditor(prefs.PreviewMode()) {
 					mount.KeyedUint64(imageSizeRev.Get, func(uint64) {
 						cur := snapReader.Peek()
 						if cur.data.Document == nil {
@@ -104,7 +104,7 @@ func renderFilesViewerPane(
 					renderFilesCodeViewer(state, prefs, snapReader, doc, o, kind, viewer, viewerH)
 				}
 			case FileKindHTML:
-				if prefs.PreviewMode() || doc.Content == "" {
+				if !doc.display(kind).ShowsCodeEditor(prefs.PreviewMode()) {
 					renderFilesHTMLViewer(state, prefs, doc, o)
 				} else {
 					renderFilesCodeViewer(state, prefs, snapReader, doc, o, kind, viewer, viewerH)
@@ -317,7 +317,7 @@ func renderFilesImageViewer(
 	if doc.Image == nil {
 		var viewSource func()
 		var actionLabel prop.Text
-		if doc.Content != "" {
+		if doc.hasSource() {
 			actionLabel = i18n.Live(c, "threadPanelFilesViewSource")
 			viewSource = func() {
 				if !prefs.DisablePreview {
@@ -391,7 +391,7 @@ func renderFilesHTMLViewer(
 	}
 	var viewSource func()
 	var actionLabel prop.Text
-	if doc.Content != "" {
+	if doc.hasSource() {
 		actionLabel = i18n.Live(c, "threadPanelFilesViewSource")
 		viewSource = func() {
 			if !prefs.DisablePreview {

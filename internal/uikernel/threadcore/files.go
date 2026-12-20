@@ -78,29 +78,21 @@ func ResolveDocumentKind(hasDoc bool, filePath string, kind FileKind, binary boo
 	return ResolveFileKind(filePath, kind)
 }
 
-// SupportsDualPreviewSource reports whether a document can toggle between
-// rendered preview and raw source code.
-func SupportsDualPreviewSource(hasDoc bool, kind FileKind, content string, loading, hasError, tooLarge, binary bool) bool {
-	if !hasDoc || loading || hasError || tooLarge || binary {
-		return false
-	}
-	switch kind {
-	case FileKindHTML, FileKindImage:
-		return content != ""
-	default:
-		return false
-	}
+// FileDisplay captures whether a loaded document can show a source editor.
+// An editable source can be empty, while an image may have no source at all.
+type FileDisplay struct {
+	Kind             FileKind
+	Ready, HasSource bool
 }
 
-// ShowsCodeEditor reports whether a document renders inside the code editor.
-func ShowsCodeEditor(hasDoc bool, kind FileKind, content string, loading, hasError, tooLarge, binary, previewMode bool) bool {
-	if !hasDoc || loading || hasError || tooLarge || binary {
-		return false
-	}
-	if kind == FileKindCode {
-		return true
-	}
-	return (kind == FileKindHTML || kind == FileKindImage) && !previewMode && content != ""
+// SupportsDualPreviewSource reports whether the host supplied both modes.
+func (d FileDisplay) SupportsDualPreviewSource() bool {
+	return d.Ready && d.HasSource && (d.Kind == FileKindHTML || d.Kind == FileKindImage)
+}
+
+// ShowsCodeEditor reports whether to mount and retain the code editor.
+func (d FileDisplay) ShowsCodeEditor(preview bool) bool {
+	return d.Ready && (d.Kind == FileKindCode || (!preview && d.SupportsDualPreviewSource()))
 }
 
 // NormalizeFilesTabSize clamps explicit tab widths to supported values (2, 4,

@@ -9855,6 +9855,7 @@ pkg x/threadpanel
     field Path string
     field Revision string
     field Content string
+    field HasSource bool
     field Draft *string
     field Language string
     field SizeLabel string

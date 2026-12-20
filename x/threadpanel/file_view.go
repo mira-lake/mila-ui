@@ -305,8 +305,8 @@ func computeFileViewBranch(state *FileViewState, prefs *FilesPrefs, rootPath str
 	canPreviewImage := kind == FileKindImage && doc.Image != nil
 	canPreviewHTML := kind == FileKindHTML && o.RenderHTML != nil
 	showsPreview := (canPreviewImage && previewMode) || (canPreviewHTML && previewMode)
-	showCode := kind == FileKindCode || (!showsPreview && (kind == FileKindImage || kind == FileKindHTML) && doc.Content != "")
-	dualToggle := (canPreviewImage || canPreviewHTML) && doc.Content != ""
+	showCode := doc.display(kind).ShowsCodeEditor(showsPreview)
+	dualToggle := (canPreviewImage || canPreviewHTML) && doc.hasSource()
 	key := fileViewBranchKey{
 		stage:        fileViewStageStandard,
 		kind:         kind,
@@ -397,7 +397,7 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 		}
 		previewMode := prefs.PreviewMode()
 		showsPreview := (kind == FileKindImage && d.Image != nil && previewMode) || (kind == FileKindHTML && o.RenderHTML != nil && previewMode)
-		showCode := kind == FileKindCode || (!showsPreview && (kind == FileKindImage || kind == FileKindHTML) && d.Content != "")
+		showCode := d.display(kind).ShowsCodeEditor(showsPreview)
 		if !showCode {
 			state.cancelAutoSave()
 			return

@@ -221,9 +221,10 @@ func renderFilesRow2Header(
 			}
 			docReady := !doc.Loading && doc.Error == "" && !doc.TooLarge && snap.kind != FileKindBinary
 			isMarkdown := docReady && snap.kind == FileKindMarkdown
-			showDualToggle := supportsDualPreviewSource(doc, snap.kind)
+			display := doc.display(snap.kind)
+			showDualToggle := display.SupportsDualPreviewSource()
 			previewMode := prefs.PreviewMode()
-			editableCode := showsCodeEditor(doc, snap.kind, previewMode) && !snap.readOnly
+			editableCode := display.ShowsCodeEditor(previewMode) && !snap.readOnly
 			showCodeSave := editableCode && o.OnSave != nil && !prefs.AutoSave && tools.dirty
 			compactSwitch := isFinitePositive(snap.panelWidth) && snap.panelWidth < filesCompactSwitchW
 			return &filesRow2ActionsSnap{
