@@ -59,6 +59,13 @@ func reducedReader(local bool) ui.Reader[bool] {
 // layout and data, so unrelated workspace activity leaves editors in place.
 func (s *State) renderC1Body(locale string, effectiveW float32, reduced bool) {
 	p := s.panels()
+	if p.location.parent.worktreeID == "" && (s.c1Panel == c1PanelGit || s.c1Panel == c1PanelChanges) {
+		ui.Column().Style(style.Size(style.Fill), style.Align(style.Center), style.Justify(style.Center),
+			style.Padding(theme.SpaceSection)).Children(func() {
+			ui.Text(wbText(locale, "此文件夹未关联 Git 仓库", "No Git repository for this folder")).Style(wbStyle(wbRecipeSecondaryBody))
+		})
+		return
+	}
 	motionPolicy := reducedReader(reduced)
 	switch s.c1Panel {
 	case c1PanelCollaboration:

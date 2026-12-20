@@ -56,6 +56,14 @@ func TestWorkbenchInspectorTracksWorkspace(t *testing.T) {
 	if _, ok := tt.Find("Copy branch"); ok {
 		t.Fatal("a folder project kept the previous worktree branch")
 	}
+	for _, tab := range []string{"Changes", "Git"} {
+		click(tab)
+		if !tt.HasText("No Git repository for this folder") {
+			t.Fatalf("%s did not explain the missing repository", tab)
+		}
+	}
+	click("Cross-review and regression check")
+	copyValue("Branch", "feat/nav-bar")
 }
 
 func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
