@@ -187,14 +187,16 @@ func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
 	c := ui.Current()
 	d.init()
 	width := float32(460)
-	if index == 2 {
+	switch index {
+	case 2:
 		width = 300
-	}
-	if index == 6 {
+	case 6:
 		width = 360
-	}
-	if index == 8 || index == 11 {
+	case 8, 11:
 		width = 520
+	case 16:
+		// Keep the caption and four capped tiles on the same centered measure.
+		width = 400
 	}
 	root := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 	if index != 9 && index != 12 {
