@@ -141,7 +141,7 @@ func (p *c1PanelsState) changesData(locale string) threadpanel.ChangesData {
 		}
 		return threadpanel.ChangesData{
 			Scope:        threadpanel.ChangeScopeCommit,
-			BaseLabel:    p.baseBranch,
+			BaseLabel:    p.overview.Base,
 			RootPath:     p.location.directory,
 			Files:        p.commitChangeFiles(locale, sha),
 			AllowStaging: false,
@@ -149,7 +149,7 @@ func (p *c1PanelsState) changesData(locale string) threadpanel.ChangesData {
 	}
 	return threadpanel.ChangesData{
 		Scope:        p.changesScope,
-		BaseLabel:    p.baseBranch,
+		BaseLabel:    p.overview.Base,
 		HeadLabel:    wbText(locale, "Worktree", "worktree"),
 		RootPath:     p.location.directory,
 		Files:        append([]threadpanel.ChangeFile(nil), p.changeFiles...),

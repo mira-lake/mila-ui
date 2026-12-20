@@ -21,7 +21,7 @@ func (s *State) renderChangesPanel(locale string, _ ui.Reader[float32], reduced 
 		if sha == "" {
 			sha = p.git.SelectedSHA
 		}
-		return fmt.Sprintf("%d:%s:%s:%s", p.observeChanges(), p.changesScope, sha, p.baseBranch)
+		return fmt.Sprintf("%d:%s:%s:%s", p.observeChanges(), p.changesScope, sha, p.overview.Base)
 	}, func(_, _ string) {
 		next := new(p.changesData(locale))
 		if data == nil {

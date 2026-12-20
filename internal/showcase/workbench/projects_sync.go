@@ -109,10 +109,11 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 	s.ensureProjectsInit(locale)
 
 	existing := s.nav.findProjectByID(rec.ID)
+	hasRemote := strings.TrimSpace(rec.RemoteURL) != ""
 	primary, hasPrimary := rec.primaryBinding()
 	primaryBranch := primary.DefaultBranch
 	if primaryBranch == "" {
-		primaryBranch = "main"
+		primaryBranch = rec.defaultBranchName()
 	}
 
 	if existing == nil {
@@ -138,9 +139,9 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 							Expanded: true,
 						})
 						s.nav.setWorktreeMeta(wt.ID, &worktreeMeta{
-							baseRef:     "origin/" + primaryBranch,
-							hasRemote:   strings.TrimSpace(rec.RemoteURL) != "",
-							hasUpstream: strings.TrimSpace(rec.RemoteURL) != "",
+							baseRef:     resolveWorktreeBaseRef("", primaryBranch, hasRemote),
+							hasRemote:   hasRemote,
+							hasUpstream: hasRemote,
 							node:        primary.NodeID,
 							path:        wt.Path,
 						})
@@ -155,9 +156,9 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 						Expanded: true,
 					})
 					s.nav.setWorktreeMeta(wtID, &worktreeMeta{
-						baseRef:     "origin/" + primaryBranch,
-						hasRemote:   strings.TrimSpace(rec.RemoteURL) != "",
-						hasUpstream: strings.TrimSpace(rec.RemoteURL) != "",
+						baseRef:     resolveWorktreeBaseRef("", primaryBranch, hasRemote),
+						hasRemote:   hasRemote,
+						hasUpstream: hasRemote,
 						node:        primary.NodeID,
 						path:        primary.Path,
 					})
@@ -192,14 +193,13 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 				existing.Worktrees = []sidebar.WorkspaceWorktree{wt}
 				existing.Sessions = nil
 				s.nav.setWorktreeMeta(wtID, &worktreeMeta{
-					baseRef:     "origin/" + primaryBranch,
-					hasRemote:   strings.TrimSpace(rec.RemoteURL) != "",
-					hasUpstream: strings.TrimSpace(rec.RemoteURL) != "",
+					baseRef:     resolveWorktreeBaseRef("", primaryBranch, hasRemote),
+					hasRemote:   hasRemote,
+					hasUpstream: hasRemote,
 					node:        primary.NodeID,
 					path:        wtPath,
 				})
 			} else if hasPrimary {
-				hasRemote := strings.TrimSpace(rec.RemoteURL) != ""
 				boundByNode := make(map[string]projectNodeBinding, len(rec.Nodes))
 				recWTByID := make(map[string]projectWorktreeEntry)
 				for _, b := range rec.Nodes {
@@ -247,6 +247,10 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 					meta := s.nav.ensureWorktreeMeta(wt)
 					meta.node = nodeID
 					meta.hasRemote = hasRemote
+					if !hasRemote {
+						meta.hasUpstream = false
+						meta.baseRef = strings.TrimPrefix(meta.baseRef, "origin/")
+					}
 					if rw, hasRecWT := recWTByID[wt.ID]; hasRecWT {
 						if strings.TrimSpace(rw.Path) != "" {
 							meta.path = rw.Path
@@ -320,7 +324,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 					}
 					kept = append([]sidebar.WorkspaceWorktree{mainWT}, kept...)
 					s.nav.setWorktreeMeta(mainID, &worktreeMeta{
-						baseRef:     "origin/" + mainBranch,
+						baseRef:     resolveWorktreeBaseRef("", mainBranch, hasRemote),
 						hasRemote:   hasRemote,
 						hasUpstream: hasRemote,
 						node:        primary.NodeID,
@@ -448,7 +452,7 @@ func (s *State) reconcileRestoredNavWithSnapshot(navProj *sidebar.WorkspaceProje
 				baseBranch = snap.defaultBranchName()
 			}
 			s.nav.setWorktreeMeta(wt.ID, &worktreeMeta{
-				baseRef:     "origin/" + baseBranch,
+				baseRef:     resolveWorktreeBaseRef("", baseBranch, hasRemote),
 				hasRemote:   hasRemote,
 				hasUpstream: hasRemote,
 				node:        wt.Node,

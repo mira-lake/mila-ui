@@ -250,13 +250,14 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 		noChangesReason = wbText(locale, "当前没有未提交改动", "No uncommitted changes")
 	}
 
+	var options []threadpanel.GitBranchOption
+	for _, ref := range p.bases.choices() {
+		options = append(options, threadpanel.GitBranchOption{ID: ref, Label: ref, Meta: "a71c9e2"})
+	}
 	return threadpanel.GitData{
-		Branch:     p.location.branch,
-		BaseBranch: p.baseBranch,
-		BaseOptions: []threadpanel.GitBranchOption{
-			{ID: "main", Label: "main", Meta: "a71c9e2"},
-			{ID: "origin/main", Label: "origin/main", Meta: "a71c9e2"},
-		},
+		Branch:        p.location.branch,
+		BaseBranch:    p.overview.Base,
+		BaseOptions:   options,
 		SyncState:     syncState,
 		Ahead:         p.worktree.ahead,
 		Behind:        p.worktree.behind,

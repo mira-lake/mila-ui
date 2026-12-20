@@ -320,6 +320,26 @@ func TestInspectorEmptyWorkspace(t *testing.T) {
 			t.Errorf("empty workspace exposed %s changes", scope)
 		}
 	}
+
+	rec := projectRecord{
+		ID: "new-project", Name: "demo", Kind: projectKindGit, Scope: projectScopeGlobal,
+		Nodes: []projectNodeBinding{{NodeID: "node-west", Path: "~/workspaces/demo", DefaultBranch: "trunk", Materialized: true}},
+	}
+	step(func() {
+		s.projectRecords = []projectRecord{rec}
+		s.syncSavedProject("en", rec)
+		s.nav.selectID(rec.ID + "-wt-main")
+		s.workspaceChanged()
+	})
+	if !tt.HasText("README.md") || tt.HasText("No project selected") || s.panels() == p {
+		t.Fatal("a new checkout did not replace the empty inspector")
+	}
+	next := s.panels()
+	git, info := next.gitData("en"), next.overviewData("en")
+	if git.BaseBranch != "trunk" || next.changesData("en").BaseLabel != "trunk" || next.worktree.baseRef != "trunk" ||
+		len(git.BaseOptions) != 1 || git.BaseOptions[0].ID != "trunk" || len(info.BaseOptions) != 1 || info.BaseOptions[0].ID != "trunk" {
+		t.Fatalf("local checkout uses unrelated comparison branches: %q, %v, %v", git.BaseBranch, git.BaseOptions, info.BaseOptions)
+	}
 }
 
 func TestInspectorReleaseAfterClose(t *testing.T) {

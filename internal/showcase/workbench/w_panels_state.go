@@ -56,7 +56,7 @@ type c1PanelsState struct {
 	location          workspaceLocation
 	panelOrder        []c1Panel
 	now               time.Time
-	baseBranch        string
+	bases             comparisonBases
 	selectedCommitSHA string
 	gitCommits        []threadpanel.GitCommit
 	gitCommitLocale   string
@@ -108,8 +108,8 @@ func (p *c1PanelsState) init() {
 	}
 	p.panelOrder = defaultC1PanelOrder()
 	p.now = time.Date(2026, 11, 14, 18, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
-	p.baseBranch = "main"
-	p.overview.Base = p.baseBranch
+	p.bases.local = "main"
+	p.overview.Base = p.bases.local
 	p.filesFeedback = ui.NewSignal("")
 	p.changesFeedback = ui.NewSignal("")
 	p.filesRev = ui.NewSignal(uint64(0))
@@ -153,13 +153,20 @@ func (p *c1PanelsState) init() {
 
 // Publish a location change on the same revisions used by the mounted
 // panels. Switching sessions within one checkout leaves the editors intact.
-func (p *c1PanelsState) setLocation(next workspaceLocation, meta *worktreeMeta) {
+func (p *c1PanelsState) setLocation(next workspaceLocation, meta *worktreeMeta, bases comparisonBases) {
 	prev := p.location
-	if next == prev && meta == p.worktree {
+	if next == prev && meta == p.worktree && p.bases == bases {
 		return
 	}
 	p.location = next
 	p.worktree = meta
+	if p.bases != bases {
+		p.bases = bases
+		p.overview.Base = bases.target
+		if p.overview.Base == "" {
+			p.overview.Base = bases.local
+		}
+	}
 	if next.parent.projectID == "" {
 		p.files, p.filesTree, p.sortedFilePaths = nil, nil, nil
 		p.openFiles, p.activeFilePath = nil, ""

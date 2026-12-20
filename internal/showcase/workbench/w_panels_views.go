@@ -139,8 +139,7 @@ func (s *State) renderOverviewPanel(locale string, reduced ui.Reader[bool]) {
 	})
 	opts := threadpanel.OverviewOptions{
 		FitViewport: true,
-		OnBaseChange: func(ref string) {
-			p.baseBranch = ref
+		OnBaseChange: func(string) {
 			s.workspaceChanged()
 		},
 		OnOpenCollaboration: func() { s.showInspectorPanel(c1PanelCollaboration) },
@@ -187,7 +186,6 @@ func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], 
 			return ""
 		},
 		OnSelectBase: func(ref string) {
-			p.baseBranch = ref
 			p.overview.Base = ref
 			p.gitChanged()
 			changed()

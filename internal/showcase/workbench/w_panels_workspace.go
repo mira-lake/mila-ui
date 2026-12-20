@@ -1,6 +1,29 @@
 package workbench
 
-import "github.com/egoist/mygo/ui"
+import (
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// The checkout's base may be a branch on another node. Keep it available
+// alongside the project's local default and its optional remote counterpart.
+type comparisonBases struct {
+	local, target string
+	remote        bool
+}
+
+func (b comparisonBases) choices() []string {
+	refs := make([]string, 1, 3)
+	refs[0] = b.local
+	if b.remote {
+		refs = append(refs, "origin/"+b.local)
+	}
+	if b.target != "" && !slices.Contains(refs, b.target) {
+		refs = append(refs, b.target)
+	}
+	return refs
+}
 
 // The launcher can ask for file names before the first session is mounted.
 func (s *State) panels() *c1PanelsState {
@@ -34,7 +57,15 @@ func (s *State) checkoutPanels(ctx b1ViewContext) *c1PanelsState {
 		}
 		s.checkouts[loc.parent] = next
 	}
-	next.setLocation(loc, s.nav.worktreeMeta[ctx.worktreeID])
+	meta := s.nav.worktreeMeta[ctx.worktreeID]
+	var bases comparisonBases
+	if meta != nil {
+		bases = comparisonBases{local: "main", target: meta.baseRef, remote: meta.hasRemote}
+		if project, ok := findProjectRecord(s.projectRecords, ctx.projectID); ok {
+			bases.local = projectDefaultBranchOnNode(*project, loc.node)
+		}
+	}
+	next.setLocation(loc, meta, bases)
 	return next
 }
 
