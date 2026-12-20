@@ -631,52 +631,54 @@ func TestGlobalWinTablesReleaseUnclosedWindowOnGC(t *testing.T) {
 
 func TestRowHoverSharesOnlyWhileMountedInOneWindow(t *testing.T) {
 	ui.TakeTurn(t)
-	first, second := ui.NewSignal(true), ui.NewSignal(true)
-	var a, b, other *HoverHub
+	mounted, first := ui.NewSignal(true), ui.NewSignal(true)
+	var a, b, other ui.Reader[bool]
 	before := winTableCount()
 	tt := ui.NewTester(func() {
-		row := ui.Row()
-		row.Children(func() {
-			ui.DynamicOn(first.Get, func(show bool) {
-				if show {
-					a = RowHover(row)
-				}
-			})
-			ui.DynamicOn(second.Get, func(show bool) {
-				if show {
-					b = RowHover(row)
-				}
+		ui.Show(mounted.Get, func() {
+			hover := ui.NewSignal(false)
+			row := ui.Row().Style(s.Width(100), s.Height(30)).OnHover(hover.Set)
+			ShareRowHover(row, hover)
+			row.Children(func() {
+				ui.Show(first.Get, func() { a = RowHover(row) })
+				b = RowHover(row)
 			})
 		})
 	}, 120, 80)
 	defer tt.Close()
 	tt.Frame()
-	peer := ui.NewTester(func() { other = RowHover(ui.Row()) }, 120, 80)
+	peer := ui.NewTester(func() {
+		row := ui.Row()
+		ShareRowHover(row, ui.NewSignal(false))
+		other = RowHover(row)
+	}, 120, 80)
 	defer peer.Close()
 	peer.Frame()
 	if a == nil || b != a || other == nil || other == a {
-		t.Fatal("each row must share one hub only within its window")
+		t.Fatal("each row must share one hover signal only within its window")
 	}
 	first.Set(false)
 	tt.Frame()
-	b.Dispatch(true)
-	if other.Hovered().Peek() {
-		t.Fatal("hover crossed windows")
+	tt.MoveTo(ui.Point{X: 10, Y: 10})
+	if !b.Peek() || other.Peek() {
+		t.Fatal("hover did not stay with the mounted row")
 	}
+	a = nil
 	first.Set(true)
 	tt.Frame()
-	if a != b || !a.Hovered().Peek() {
+	if a != b || !a.Peek() {
 		t.Fatal("replacing one control disconnected its sibling")
 	}
-	first.Set(false)
-	second.Set(false)
+	previous := b
+	mounted.Set(false)
 	tt.Frame()
 	if got := winTableCount(); got != before+1 {
-		t.Fatalf("after the last control unmounted, got %d window entries, want %d", got, before+1)
+		t.Fatalf("after the row unmounted, got %d window entries, want %d", got, before+1)
 	}
-	first.Set(true)
+	tt.MoveTo(ui.Point{X: 110, Y: 70})
+	mounted.Set(true)
 	tt.Frame()
-	if a == b || a.Hovered().Peek() {
+	if a == nil || a != b || a == previous || a.Peek() {
 		t.Fatal("a fresh row registration inherited stale hover")
 	}
 }

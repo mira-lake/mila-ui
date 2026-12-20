@@ -161,6 +161,7 @@ func mountActionRow(label func() string, icon *ui.SVG, o ActionRowOptions) ui.El
 
 // RowAction builds a quiet icon button that appears while its current-build
 // row is hovered or keyboard-focused, or the button has focus.
+// On a custom container row it calls row.Group() so hover includes descendants.
 // It retains its 28-DIP layout slot at rest without intercepting row presses.
 // Tab visits actions in reading order from the focused row. Shift+Tab
 // retraces that order, preserving the tree's other navigation keys.
@@ -169,8 +170,8 @@ func RowAction[L ui.StringValue](row ui.Element, label L, icon *ui.SVG) ui.Eleme
 	return navrow.RowAction(row, label, icon)
 }
 
-// StyleRowAction applies RowAction's hover reveal and keyboard navigation to an
-// existing action. Keep its layout slot allocated at rest.
+// StyleRowAction applies [RowAction]'s hover grouping, reveal and keyboard
+// navigation to an existing action. Keep its layout slot allocated at rest.
 // Set active while feedback or an undo window must remain visible after hover.
 // The supplied control owns activation; do not add an OnClick to an undobutton.Button.
 func StyleRowAction[B ui.BoolValue](row, action ui.Element, active B) ui.Element {

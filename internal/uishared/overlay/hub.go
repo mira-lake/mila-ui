@@ -23,7 +23,7 @@ type submenuSlotKey struct {
 }
 
 type winTable struct {
-	rowHovers  map[uint64]*rowHover
+	rowHovers  map[uint64]*ui.Signal[bool]
 	probes     map[uint64]*anchorProbe
 	keyHubs    map[uint64]weak.Pointer[scopeKeyHub]
 	lifecycles map[uint64]*ui.Signal[bool]
@@ -188,44 +188,47 @@ func (h *InputHub) Observe(fn func(ui.InputEvent)) (unregister func()) {
 
 // --- Non-clobbering HoverHub ---
 
-type rowHover struct {
-	hub   *HoverHub
-	users int
-}
-
-// RowHover shares hover between inline controls on the same row. Each
-// control registers its own lifetime so removing or replacing the first
-// control does not disconnect the others. The row retains its OnHover slot.
-func RowHover(row ui.Element) *HoverHub {
-	if !row.Valid() {
-		return NewHoverHub()
+// ShareRowHover exposes a row's native hover signal to its inline controls.
+// The row owns the registration, so actions can come and go independently.
+func ShareRowHover(row ui.Element, hovered *ui.Signal[bool]) {
+	if !row.Valid() || hovered == nil {
+		return
 	}
 	c, id := ui.Current(), row.ID()
 	wp := weak.Make(c)
 	winMu.Lock()
 	tbl := getOrCreateWinTableLocked(c, wp)
 	if tbl.rowHovers == nil {
-		tbl.rowHovers = make(map[uint64]*rowHover)
+		tbl.rowHovers = make(map[uint64]*ui.Signal[bool])
 	}
-	h := tbl.rowHovers[id]
-	if h == nil {
-		h = &rowHover{hub: NewHoverHub()}
-		tbl.rowHovers[id] = h
-	}
-	h.users++
+	tbl.rowHovers[id] = hovered
 	winMu.Unlock()
 	ui.OnCleanup(func() {
 		var stop runtime.Cleanup
 		winMu.Lock()
-		h.users--
-		if h.users == 0 {
+		if tbl.rowHovers[id] == hovered {
 			delete(tbl.rowHovers, id)
 			stop = pruneWinTableLocked(wp, tbl)
 		}
 		winMu.Unlock()
 		stop.Stop()
 	})
-	return h.hub
+}
+
+// RowHover returns the hover source shared by this row, if any.
+func RowHover(row ui.Element) ui.Reader[bool] {
+	if !row.Valid() {
+		return nil
+	}
+	wp, id := weak.Make(ui.Current()), row.ID()
+	winMu.Lock()
+	defer winMu.Unlock()
+	if tbl := lookupWinTableLocked(wp); tbl != nil {
+		if hovered := tbl.rowHovers[id]; hovered != nil {
+			return hovered
+		}
+	}
+	return nil
 }
 
 type hoverObserverEntry struct {
@@ -235,8 +238,7 @@ type hoverObserverEntry struct {
 
 // HoverHub multiplexes pointer hover transitions without overwriting native
 // OnHover slots on caller elements. Wire Dispatch explicitly onto a host
-// element that owns its single OnHover slot, or use RowHover to share one hub
-// across subscribers on a row.
+// element that owns its single OnHover slot.
 type HoverHub struct {
 	entries    []*hoverObserverEntry
 	hovered    bool

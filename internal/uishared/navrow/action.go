@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 )
@@ -11,8 +12,8 @@ import (
 var (
 	rowHoverProbeStyle = s.Of(
 		s.Position(s.Absolute),
-		s.Insets(0),
-		s.ZIndex(-1),
+		s.Size(0),
+		s.GroupHover(s.Width(1)),
 	)
 	actionDisabledProbeStyle = s.Of(
 		s.Position(s.Absolute),
@@ -63,9 +64,8 @@ func RowAction[S ui.StringValue](row ui.Element, label S, icon *ui.SVG, opts ...
 // allocated at rest. Set active (or opts.Active) while feedback or an undo
 // window must remain visible after hover leaves.
 //
-// When row or action is a leaf element (such as ui.Text) that cannot host child
-// hover probes, StyleRowAction does not panic and falls back to focus or any
-// explicit Hovered/HoverHub source.
+// Rows without a shared hover source become hover groups. Leaf rows that
+// cannot host a group marker use focus or an explicit Hovered/HoverHub source.
 func StyleRowAction[B ui.BoolValue](row, action ui.Element, active B, opts ...RowActionOptions) ui.Element {
 	if !action.Valid() {
 		return action
@@ -89,24 +89,24 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 	ui.OnCleanup(func() { alive = false })
 
 	var hoveredReader ui.Reader[bool]
-	var actionProbe ui.Element
 	switch {
 	case !readers.IsNil(o.Hovered):
 		hoveredReader = o.Hovered
 	case o.HoverHub != nil:
 		hoveredReader = o.HoverHub.Hovered()
 	default:
-		// Only the topmost probe receives hover. Share that observation
-		// across all the row's actions, including their own hit areas.
-		hub := overlay.RowHover(row)
-		observe := func(in bool) {
-			if alive {
-				hub.Dispatch(in)
-			}
+		hoveredReader = overlay.RowHover(row)
+	}
+	// Track the whole row even when a button border or a nested control
+	// takes the pointer. A hit target that hides itself on leave can keep
+	// swapping hover with the row under a stationary pointer.
+	var markerSize ui.Reader[ui.Size]
+	if hoveredReader == nil {
+		if marker, ok := paintutil.PassiveLeaf(row, rowHoverProbeStyle); ok {
+			row.Group()
+			ui.OnCleanup(marker.Remove)
+			markerSize = marker.Size()
 		}
-		attachHoverProbe(row, observe)
-		actionProbe = attachHoverProbe(action, observe)
-		hoveredReader = hub.Hovered()
 	}
 
 	disabled := o.Disabled
@@ -138,6 +138,9 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 		if hoveredReader != nil && hoveredReader.Get() {
 			return true
 		}
+		if markerSize != nil && markerSize.Get().Width > 0 {
+			return true
+		}
 		if action.Focused() {
 			return true
 		}
@@ -151,31 +154,35 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 	returning := ui.NewSignal(false)
 	var group *rowActions
 	pending := false
+	syncInput := func() {
+		pending = false
+		if !alive {
+			return
+		}
+		inputEnabled.Set(visible.Peek())
+		if inputEnabled.Peek() && returning.Peek() {
+			returning.Set(false)
+			group.resumeReverse()
+		}
+	}
 	ui.Watch(visible.Get, func(vis, _ bool) {
 		if !alive || pending || vis == inputEnabled.Peek() {
 			return
 		}
-		// An unhovered press still belongs to the row. Settle both
-		// hover probes before changing the pointer target.
+		// An unhovered press still belongs to the row. The group marker
+		// already reports after layout, once that press has been routed.
+		if markerSize != nil {
+			syncInput()
+			return
+		}
 		pending = true
-		c.Post(func() {
-			pending = false
-			if alive {
-				inputEnabled.Set(visible.Peek())
-				if inputEnabled.Peek() && returning.Peek() {
-					returning.Set(false)
-					group.resumeReverse()
-				}
-			}
-		})
+		c.Post(syncInput)
 	})
 
 	action.IgnoreInput(func() bool {
 		return disabled != nil && disabled.Get() || !inputEnabled.Get() && !returning.Get()
 	})
-	concealed := func() bool { return !inputEnabled.Get() }
-	action.PassThrough(concealed)
-	actionProbe.IgnoreInput(concealed)
+	action.PassThrough(func() bool { return !inputEnabled.Get() })
 	action.Style(s.Opacity(func() float32 {
 		if visible.Get() {
 			return 1
@@ -304,20 +311,4 @@ func (g *actionReleaseGuard) consumeBlocked() bool {
 		return true
 	}
 	return false
-}
-
-func attachHoverProbe(target ui.Element, onHover func(bool)) (probe ui.Element) {
-	if !target.Valid() {
-		return
-	}
-	defer func() { _ = recover() }()
-	target.Children(func() {
-		probe = ui.Box().
-			Style(rowHoverProbeStyle).
-			AccessHidden(true).
-			DimDisabled(false).
-			OnHover(onHover)
-	})
-	ui.OnCleanup(probe.Remove)
-	return probe
 }

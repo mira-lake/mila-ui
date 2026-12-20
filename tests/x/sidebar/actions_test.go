@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -182,6 +183,73 @@ func TestRowActionsShareHoverAndKeepTheirOwnTargets(t *testing.T) {
 			}
 			if !slices.Equal(calls, []string{"row", "Open", "New", "Open"}) {
 				t.Fatalf("row actions misrouted clicks: %v", calls)
+			}
+		})
+	}
+}
+
+func TestRowActionHoverAcrossBorderAndContent(t *testing.T) {
+	for _, workspace := range []bool{false, true} {
+		t.Run(map[bool]string{false: "plain", true: "workspace"}[workspace], func(t *testing.T) {
+			var enters, leaves, clicks, selections int
+			held := ui.NewSignal(false)
+			tail := func(row ui.Element) {
+				action := button.IconButton("Archive", icons.Archive(), button.Style{Variant: button.Quiet, Size: button.Small})
+				action.Style(s.BorderWidth(2)).OnClick(func() { clicks++ }).OnHover(func(in bool) {
+					if in {
+						enters++
+					} else {
+						leaves++
+					}
+					// A second entry without a pointer move used to repeat forever.
+					if enters > 1 {
+						held.Set(true)
+					}
+				})
+				action.Children(func() {
+					ui.Box().Style(s.Position(s.Absolute), s.Insets(4)).OnHover(func(bool) {})
+				})
+				sidebar.StyleRowAction(row, action, held)
+			}
+			tt := testkit.New(t, func() {
+				if workspace {
+					projects := []sidebar.WorkspaceProject{{
+						ID: "project", Label: "Project", Expanded: true,
+						Sessions: []sidebar.WorkspaceSession{{ID: "session", Title: "Session"}},
+					}}
+					sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject { return projects }, sidebar.WorkspaceTreeOptions{
+						OnSessionTail: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, _ sidebar.WorkspaceSession, row ui.Element) bool {
+							tail(row)
+							return false
+						},
+						OnSelectSession: func(_, _, _ string) { selections++ },
+					}).Style(s.Width(320), s.Height(140))
+					return
+				}
+				row := ui.Row().Style(s.Width(320), s.Height(36), s.Align(s.Center)).OnClick(func() { selections++ })
+				row.Children(func() {
+					ui.Text("Session").Style(s.Grow(1))
+					tail(row)
+				})
+			}, testkit.WithSize(360, 160), testkit.WithReduceMotion(true)).Tester
+			b, ok := tt.Find("Archive")
+			if !ok || b.W <= 0 || b.H <= 0 {
+				t.Fatal("missing action")
+			}
+			c := b.Center()
+			for _, p := range []ui.Point{
+				{X: b.X + 0.5, Y: c.Y}, {X: c.X, Y: b.Y + 1.5}, c,
+				{X: b.X + b.W - 0.5, Y: c.Y}, {X: c.X, Y: b.Y + b.H - 0.5},
+			} {
+				tt.MoveTo(p)
+				if enters != 1 || leaves != 0 {
+					t.Fatalf("at %v, got %d entries and %d exits", p, enters, leaves)
+				}
+			}
+			tt.ClickAt(ui.Point{X: b.X + 0.5, Y: c.Y})
+			tt.MoveTo(ui.Point{X: 345, Y: 150})
+			if clicks != 1 || selections != 0 || leaves != 1 {
+				t.Fatalf("clicks=%d selections=%d exits=%d", clicks, selections, leaves)
 			}
 		})
 	}

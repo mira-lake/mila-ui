@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -152,6 +153,7 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 			renderNavigationBadges(it.node(), t, it.selected, it.disabled || v.disReader.Get(), t.Traits.StrokeElevation)
 		})
 		if v.o.Trailing != nil {
+			overlay.ShareRowHover(row, hover)
 			row.Label(func() string {
 				n := item().node()
 				if label := sidebarRowAccessibleLabel(c, n); label != "" {

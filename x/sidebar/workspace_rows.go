@@ -351,6 +351,7 @@ func (r *workspaceRow) showTail() bool {
 }
 
 func (r *workspaceRow) tail(build func()) {
+	overlay.ShareRowHover(r.el, r.hover)
 	ui.Row().Style(s.Height(workspaceTailSlotWidth), s.NoShrink(true), s.Position(s.Absolute), s.Top(1), s.Bottom(1), s.Align(s.Center), s.Gap(theme.SpaceHairline), s.InsetEnd(theme.SpaceTight), s.Opacity(func() float32 {
 		if r.v.drag.moving.Get() {
 			return 0
@@ -503,6 +504,7 @@ func (r *workspaceRow) session(init *workspaceData) {
 			return active
 		}
 		if cb := v.o.OnSessionTail; cb != nil {
+			overlay.ShareRowHover(r.el, r.hover)
 			tail := ui.Box().Style(layer)
 			tail.Children(func() { active = cb(init.project, init.wt, init.session, r.el) })
 			hide := func() bool { return (jump() || v.drag.moving.Get()) && !tailActive() }
