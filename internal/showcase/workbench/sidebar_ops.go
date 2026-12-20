@@ -438,24 +438,6 @@ func (d *navState) removeSessionByID(id string) {
 	}
 }
 
-// A clean Git status can still hide edits in a retained tab, an inspector
-// draft or a stash. Check on menu open and again after hold confirmation.
-func (s *State) worktreeRemovalBlock(key navParentKey) string {
-	p := s.checkouts[key]
-	if p != nil {
-		p.gitRev.Get()
-		for _, path := range p.filePaths() {
-			if reason := p.draftBlockReason(s.nav.locale, path); reason != "" {
-				return reason
-			}
-		}
-	}
-	if m := s.nav.worktreeMeta[key]; m != nil && len(m.stashes) != 0 {
-		return wbText(s.nav.locale, "请先恢复收起的改动", "Restore stashed changes first")
-	}
-	return ""
-}
-
 func (s *State) removeWorktree(key navParentKey) {
 	d := &s.nav
 	project := d.findProjectByID(key.projectID)
@@ -469,7 +451,7 @@ func (s *State) removeWorktree(key navParentKey) {
 	w := project.Worktrees[i]
 	meta := d.ensureWorktreeMeta(project.ID, w)
 	if w.Disabled || w.Primary || meta.locked || len(meta.changes) > 0 || meta.unmergedCommits > 0 ||
-		worktreeRunningCount(w) > 0 || s.worktreeRemovalBlock(key) != "" {
+		worktreeRunningCount(w) > 0 || s.checkouts[key].detachReason(d.locale) != "" {
 		return
 	}
 	selected := d.selectedWorktree(project.ID, w.ID)

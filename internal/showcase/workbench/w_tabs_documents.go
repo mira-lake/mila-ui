@@ -46,13 +46,11 @@ func (s *State) renderB1FileTab(locale string, tab *b1Tab, reduced bool) {
 				}
 			},
 		})
-		if panels.worktree != nil {
-			ui.Watch(func() *c1PanelsState {
-				return tab.draftCheckout(panels)
-			}, func(owner, _ *c1PanelsState) {
-				tab.setDraftOwner(owner)
-			})
-		}
+		ui.Watch(func() *c1PanelsState {
+			return tab.draftCheckout(panels)
+		}, func(owner, _ *c1PanelsState) {
+			tab.setDraftOwner(owner)
+		})
 	}, style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
 }
 

@@ -568,12 +568,25 @@ func renderProjectActionsCell(
 					}
 				}
 			})
-			unbindTip := wbText(locale, "解绑节点 · "+nodeID, "Unbind node · "+nodeID)
+			blocked := ui.NewMemo(func() string {
+				rows.Get()
+				return state.detachReason(projID, nodeID)
+			})
+			unbindTip := func() string {
+				label := wbText(locale, "解绑节点 · "+nodeID, "Unbind node · "+nodeID)
+				if reason := blocked.Get(); reason != "" {
+					return label + " · " + reason
+				}
+				return label
+			}
 			unbind := button.IconButton(unbindTip, icons.Unlink(), button.Style{
 				Variant: button.Quiet, Size: button.Small,
-			}).Disabled(func() bool { rows.Get(); return state.rows[id].materializedCount <= 1 })
+			}).Disabled(func() bool {
+				rows.Get()
+				return state.rows[id].materializedCount <= 1 || blocked.Get() != ""
+			})
 			onProjectClick(unbind, func() {
-				if unbindProjectNode(projects, projID, nodeID) {
+				if state.unbindProjectNode(projects, projID, nodeID) {
 					if p := current(); p != nil && actions.OnSaved != nil {
 						actions.OnSaved(p.clone())
 					}

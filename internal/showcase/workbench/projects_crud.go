@@ -388,6 +388,10 @@ func (s *projectManagerState) saveEditDraft(projects *[]projectRecord, nodes []n
 	rec := s.buildProjectRecordFromDraft(s.Draft.EditingID, name, slug, kind, scope, remoteURL, pinnedNodeID, defaultBranch, nextNodes, hidden)
 
 	if projects != nil && existingIdx >= 0 {
+		if reason := s.projectChangeBlock(*existing, rec); reason != "" {
+			s.setDraftError("node", reason)
+			return projectRecord{}, false
+		}
 		(*projects)[existingIdx] = rec
 	}
 	s.SelectedID = rec.ID
@@ -588,8 +592,33 @@ func setProjectHiddenByID(projects *[]projectRecord, id string, hidden bool) boo
 	return false
 }
 
-func unbindProjectNode(projects *[]projectRecord, projectID, nodeID string) bool {
+func (s *projectManagerState) detachReason(projectID, nodeID string) string {
+	if s.checkDetach == nil {
+		return ""
+	}
+	return s.checkDetach(projectID, nodeID)
+}
+
+func (s *projectManagerState) projectChangeBlock(prev, next projectRecord) string {
+	if prev.Kind != next.Kind {
+		return s.detachReason(prev.ID, "")
+	}
+	for _, b := range prev.Nodes {
+		if target, ok := next.bindingForNode(b.NodeID); ok && target.Materialized && strings.TrimSpace(target.Path) != "" {
+			continue
+		}
+		if reason := s.detachReason(prev.ID, b.NodeID); reason != "" {
+			return reason
+		}
+	}
+	return ""
+}
+
+func (s *projectManagerState) unbindProjectNode(projects *[]projectRecord, projectID, nodeID string) bool {
 	if projects == nil || projectID == "" || nodeID == "" {
+		return false
+	}
+	if s.detachReason(projectID, nodeID) != "" {
 		return false
 	}
 	for i := range *projects {

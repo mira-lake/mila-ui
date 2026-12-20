@@ -43,7 +43,7 @@ func (f *workspaceFile) setDraftOwner(owner *c1PanelsState) {
 }
 
 func (f *workspaceFile) draftCheckout(p *c1PanelsState) *c1PanelsState {
-	if f.fileView.HasUnsavedChanges() && f.record != nil && p.worktree != nil {
+	if f.fileView.HasUnsavedChanges() && f.record != nil {
 		return p
 	}
 	return nil

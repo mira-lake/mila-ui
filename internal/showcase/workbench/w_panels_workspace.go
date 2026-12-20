@@ -111,6 +111,24 @@ func (s *State) isActivePanels(p *c1PanelsState) bool {
 	return !s.closed && p != nil && s.panels() == p
 }
 
+// A clean Git status can still hide edits in a retained tab, an inspector
+// draft or a stash. Unvisited checkouts cannot hold any of these.
+func (p *c1PanelsState) detachReason(locale string) string {
+	if p == nil {
+		return ""
+	}
+	p.gitRev.Get()
+	for _, path := range p.filePaths() {
+		if reason := p.draftBlockReason(locale, path); reason != "" {
+			return reason
+		}
+	}
+	if p.worktree != nil && len(p.worktree.stashes) != 0 {
+		return wbText(locale, "请先恢复收起的改动", "Restore stashed changes first")
+	}
+	return ""
+}
+
 func (s *State) retirePanels(key navParentKey) {
 	if p := s.checkouts[key]; p != nil {
 		delete(s.checkouts, key)

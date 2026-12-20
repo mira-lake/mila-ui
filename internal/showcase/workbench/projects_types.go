@@ -658,6 +658,7 @@ type projectManagerState struct {
 	records          *ui.Signal[uint64]
 	observeWorkspace func()
 	workspaceChanged func()
+	checkDetach      func(projectID, nodeID string) string
 
 	tree        *treetable.State
 	rows        map[string]projectTreeRowMeta

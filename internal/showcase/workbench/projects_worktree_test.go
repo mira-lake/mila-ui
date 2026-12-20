@@ -11,6 +11,68 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestProjectChangesProtectOnlyDetachedCheckouts(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.nav.init("en")
+	s.ensureProjectsInit("en")
+	key := navParentKey{"wb-proj-ui", "wb-wt-ui-empty"}
+	s.nav.selectWorktree(key)
+	s.syncB1View("en")
+	p := s.panels()
+	p.saveFile("README.md", "saved")
+	p.gitAction("stash")
+	manager := &s.projectMgr
+	rec, _ := findProjectRecord(s.projectRecords, key.projectID)
+	if manager.unbindProjectNode(&s.projectRecords, rec.ID, p.location.node) ||
+		!manager.unbindProjectNode(&s.projectRecords, rec.ID, "node-east") {
+		t.Fatal("unbind did not distinguish the node holding a stash")
+	}
+	manager.openEditDialog(*rec, s.nodes)
+	manager.Draft.Scope = projectScopeSingleNode
+	manager.Draft.KeepNodeID = "workstation-a"
+	if _, ok := manager.saveDraft(&s.projectRecords, s.nodes, "en"); ok || manager.Draft.Error == "" {
+		t.Fatal("scope change dropped a stash")
+	}
+	manager.Draft.KeepNodeID = p.location.node
+	manager.Draft.Kind = projectKindFolder
+	if _, ok := manager.saveDraft(&s.projectRecords, s.nodes, "en"); ok || manager.Draft.Error == "" {
+		t.Fatal("changing the project type dropped a stash")
+	}
+	manager.Draft.Kind = projectKindGit
+	saved, ok := manager.saveDraft(&s.projectRecords, s.nodes, "en")
+	if !ok {
+		t.Fatalf("keeping the affected node failed: %s", manager.Draft.Error)
+	}
+	s.syncSavedProject("en", saved)
+	if s.checkouts[key] != p || len(p.worktree.stashes) != 1 {
+		t.Fatal("kept checkout lost its stash")
+	}
+}
+
+func TestProjectRemovalChecksRetainedFolderTabs(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	tt, step := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
+	step(func() {
+		s.nav.selectID("wb-sess-plan")
+		s.workspaceChanged()
+	})
+	step(func() { s.openFileInB1Tab("en", "README.md") })
+	clickWorkspaceFileEditor(t, tt, "README.md")
+	tt.Type("draft")
+	tt.Frame()
+	step(func() { s.openProjectsManager("en") })
+	step(func() {
+		project, _ := findProjectRecord(s.projectRecords, "wb-proj-notes")
+		s.projectMgr.openEditDialog(*project, s.nodes)
+	})
+	button, ok := tt.AccessByRole(ui.RoleButton, "Remove from workbench")
+	if !ok || !button.Disabled || !tt.HasText("Save edits to README.md first") {
+		t.Fatalf("folder removal did not explain the draft: present=%v disabled=%v", ok, button.Disabled)
+	}
+}
+
 func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testing.T) {
 	nodes := defaultWorkbenchNodes()
 	projects := defaultWorkbenchProjects("zh-Hans")

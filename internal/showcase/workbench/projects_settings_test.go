@@ -211,7 +211,7 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 
 	// Canonical Remote Deduplication in Existing mode:
 	// Unbind node-east from studio-app (which uses SSH on node-west), then add node-east -> ~/workspaces/studio-app (HTTPS).
-	unbindProjectNode(&projects, "wb-proj-ui", "node-east")
+	state.unbindProjectNode(&projects, "wb-proj-ui", "node-east")
 	beforeCount := len(projects)
 	state.openNewDialog(nodes)
 	tt.Frame()

@@ -456,19 +456,27 @@ func (f *projectConfig) directories() {
 func (f *projectConfig) management(onRemoved func(string)) {
 	locale := f.locale
 	projID := f.Draft.EditingID
+	reason := ui.NewMemo(func() string { return f.detachReason(projID, "") })
 	settings.Section(settings.SectionOptions{
 		Title: wbProp(locale, "管理", "Manage"), Surface: settings.SurfaceGrouped, Tone: func() settings.Tone { return settings.ToneNeutral },
 	}, func(sec *settings.Scope) {
 		sec.Row(settings.RowOptions{
-			Title:       wbProp(locale, "从工作台移除项目", "Remove from workbench"),
-			Description: wbProp(locale, "仅移出列表并停止跟踪，绝不删除磁盘上的源代码与目录", "Removes from the workbench list only; never deletes source files on disk"),
+			Title: wbProp(locale, "从工作台移除项目", "Remove from workbench"),
+			Description: func() string {
+				if blocked := reason.Get(); blocked != "" {
+					return blocked
+				}
+				return wbText(locale, "仅移出列表并停止跟踪，绝不删除磁盘上的源代码与目录", "Removing a project from the workbench leaves its files on disk")
+			},
 		}, func() {
-			holdbutton.Button(ui.NewSignal(f.Draft.DangerRemoveConfirmed), wbText(locale, "移出工作台列表", "Remove from workbench"), holdbutton.Options{
+			confirmed := ui.NewSignal(f.Draft.DangerRemoveConfirmed)
+			holdbutton.Button(confirmed, wbText(locale, "移出工作台列表", "Remove from workbench"), holdbutton.Options{
 				Style: button.Style{Variant: button.Danger, Size: button.Small},
 				Icon:  icons.Trash2, ConfirmedLabel: wbProp(locale, "已移出", "Removed"),
 				OnConfirm: func() {
 					p, ok := findProjectRecord(projectList(f.projects), projID)
-					if !ok || !f.current() {
+					if !ok || !f.current() || f.detachReason(projID, "") != "" {
+						confirmed.Set(false)
 						return
 					}
 					f.rememberRemovedProject(*p)
@@ -484,7 +492,7 @@ func (f *projectConfig) management(onRemoved func(string)) {
 					}
 					f.recordsChanged()
 				},
-			})
+			}).Disabled(func() bool { return reason.Get() != "" })
 		})
 	})
 }

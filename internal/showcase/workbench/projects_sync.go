@@ -12,6 +12,7 @@ func (s *State) ensureProjectsInit(locale string) {
 	}
 	if !s.projectsInitialized {
 		s.projectsInitialized = true
+		s.projectMgr.checkDetach = s.projectDetachReason
 		s.projectRecords = defaultWorkbenchProjects(locale)
 		s.projectLocale = locale
 		return
@@ -371,6 +372,23 @@ func (s *State) syncRemovedProject(projectID string) {
 	if s.newSession.projectID == projectID {
 		s.reconcileNewSessionAfterProjectRemoved()
 	}
+}
+
+// Only visited checkouts can hold edits. An empty node means the entire
+// project will be detached, including any retained tabs on other nodes.
+func (s *State) projectDetachReason(projectID, nodeID string) string {
+	for key, p := range s.checkouts {
+		if key.projectID != projectID || nodeID != "" && p.location.node != nodeID {
+			continue
+		}
+		if reason := p.detachReason(s.nav.locale); reason != "" {
+			if p.location.branch != "" {
+				return p.location.branch + " · " + reason
+			}
+			return reason
+		}
+	}
+	return ""
 }
 
 // Sessions may be moved to another parent. The caller retires only those

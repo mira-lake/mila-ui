@@ -104,7 +104,7 @@ func (s *State) worktreeRow(row ui.Element, list ui.Reader[*navListing], key nav
 					switch sidebar.WorktreeMenuActionID(items[i].ID) {
 					case sidebar.WorktreeActionRemove:
 						if !items[i].Disabled {
-							items[i].Reason = s.worktreeRemovalBlock(key)
+							items[i].Reason = s.checkouts[key].detachReason(d.locale)
 							items[i].Disabled = items[i].Reason != ""
 						}
 					case sidebar.WorktreeActionViewDiff, sidebar.WorktreeActionOpenTerminal,

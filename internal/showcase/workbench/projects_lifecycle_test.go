@@ -261,7 +261,7 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		}
 
 		// Unbind cleans up stale NodeOverrides for the removed node.
-		if !unbindProjectNode(&projects, "wb-proj-ui", "node-west") {
+		if !st.unbindProjectNode(&projects, "wb-proj-ui", "node-west") {
 			t.Fatal("unbindProjectNode(node-west) failed")
 		}
 		if _, stillHasOverride := projects[0].NodeOverrides["node-west"]; stillHasOverride {
