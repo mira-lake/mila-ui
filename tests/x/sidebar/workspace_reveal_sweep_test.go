@@ -46,6 +46,45 @@ func maxChannelDiff(a, b []byte) int {
 	return best
 }
 
+func TestWorkspaceTreeScopedRevealAcrossProjects(t *testing.T) {
+	projects := []sidebar.WorkspaceProject{
+		{ID: "first", Label: "First", Expanded: true, Worktrees: []sidebar.WorkspaceWorktree{{ID: "main", Branch: "one"}}},
+		{ID: "middle", Label: "Middle", Expanded: true},
+		{ID: "last", Label: "Last", Worktrees: []sidebar.WorkspaceWorktree{{ID: "main", Branch: "two"}}},
+	}
+	for i := range 90 {
+		name := fmt.Sprintf("session-%d", i)
+		projects[1].Sessions = append(projects[1].Sessions, sidebar.WorkspaceSession{ID: name, Title: name})
+	}
+	var ws sidebar.WorkspaceState
+	current := ui.NewSignal("last")
+	tt := testkit.New(t, func() {
+		sidebar.WorkspaceTree(&ws, projects, sidebar.WorkspaceTreeOptions{
+			Label: prop.Str("Projects"), ShowWorktrees: true,
+			SelectedID: prop.Str("main"), SelectedProjectID: current.Get,
+		}).Style(s.Width(320), s.Height(260))
+	}, testkit.WithSize(340, 280)).Tester
+	tt.Frame()
+	check := func(name string, selected bool) {
+		t.Helper()
+		tt.Frame()
+		tree, hasTree := tt.AccessByRole(ui.RoleTree, "Projects")
+		row, ok := tt.AccessByRole(ui.RoleTreeItem, name)
+		if !hasTree || !ok || row.Selected != selected || row.Bounds.Y < tree.Bounds.Y-1 ||
+			row.Bounds.Y+row.Bounds.H > tree.Bounds.Y+tree.Bounds.H+1 {
+			t.Fatalf("row %q visible=%t selected=%t in %v at %v", name, ok, row.Selected, tree.Bounds, row.Bounds)
+		}
+	}
+	check("one", false)
+	ws.RevealInProject("last", "main")
+	check("two", true)
+	ws.RevealInProject("missing", "main")
+	check("two", true)
+	current.Set("first")
+	ws.Reveal("main")
+	check("one", true)
+}
+
 func TestWorkspaceTreeRevealSweepExpandsPaintsAndSettles(t *testing.T) {
 	projects := []sidebar.WorkspaceProject{{
 		ID: "p1", Label: "alpha", Expanded: false,

@@ -40,7 +40,7 @@ func TestVirtualTreeInspectWindowAndCollect(t *testing.T) {
 	openGroups := make(map[NodeID]bool)
 	focusKey := SessionNodeID("p2", "", false, "c-005")
 	dragKey := SessionNodeID("p1", "w2", true, "b-003")
-	plan := InspectVirtualTree(tree, false, true, testMetrics, openGroups, "b-002", focusKey, dragKey)
+	plan := InspectVirtualTree(tree, false, true, testMetrics, openGroups, Reveal{ID: "b-002"}, focusKey, dragKey)
 	if plan.TotalRows != 96 || plan.JumpCount != 9 {
 		t.Fatalf("VirtualPlan = (rows=%d, jumps=%d), want (96, 9)", plan.TotalRows, plan.JumpCount)
 	}
@@ -111,7 +111,7 @@ func TestVirtualTreeInspectWindowAndCollect(t *testing.T) {
 		t.Fatalf("empty ranges mounted = %d", len(empty))
 	}
 	// Flattened CollectVirtualRows & InspectVirtualTree (including direct & disabled worktree rows).
-	flatPlan := InspectVirtualTree(tree, false, false, testMetrics, nil, "c-001", ProjectNodeID("p1"), ProjectNodeID("p2"))
+	flatPlan := InspectVirtualTree(tree, false, false, testMetrics, nil, Reveal{ID: "c-001"}, ProjectNodeID("p1"), ProjectNodeID("p2"))
 	flatMounted := CollectVirtualRows(rowBuf[:0], tree, false, false, true, true, testMetrics, &flatPlan, []RowRange{{Start: 0, End: 4}, {Start: 73, End: 76}})
 	if len(flatMounted) != 7 || flatMounted[1].Indent != testMetrics.FlatIndent {
 		t.Fatalf("flattened mounted = %+v", flatMounted)
@@ -145,25 +145,25 @@ func TestNavigationRevealAndFocusFallback(t *testing.T) {
 	// RevealTarget expands collapsed worktree and rejects exiting/empty/missing targets.
 	tree[0].open = false
 	tree[0].worktrees[1].open = false
-	if found, sweep := RevealTarget(tree, true, "s-wait"); !found || !sweep || !tree[0].open || !tree[0].worktrees[1].open {
+	if found, sweep := RevealTarget(tree, true, Reveal{ID: "s-wait"}); !found || !sweep || !tree[0].open || !tree[0].worktrees[1].open {
 		t.Fatalf("RevealTarget(s-wait) = (%v, %v)", found, sweep)
 	}
-	if found, _ := RevealTarget(tree, true, "s-exit"); found {
+	if found, _ := RevealTarget(tree, true, Reveal{ID: "s-exit"}); found {
 		t.Fatal("RevealTarget should reject exiting session")
 	}
-	if found, _ := RevealTarget(tree, true, ""); found {
+	if found, _ := RevealTarget(tree, true, Reveal{}); found {
 		t.Fatal("RevealTarget should reject empty ID")
 	}
 	tree[0].open = false
-	if found, sweep := RevealTarget(tree, true, "wt-empty"); !found || !sweep || !tree[0].open {
+	if found, sweep := RevealTarget(tree, true, Reveal{ID: "wt-empty"}); !found || !sweep || !tree[0].open {
 		t.Fatalf("RevealTarget(wt-empty) = (%v, %v)", found, sweep)
 	}
 	tree[0].open = false
-	if found, sweep := RevealTarget(tree, false, "s-wait"); !found || !sweep || !tree[0].open {
+	if found, sweep := RevealTarget(tree, false, Reveal{ID: "s-wait"}); !found || !sweep || !tree[0].open {
 		t.Fatalf("flattened RevealTarget(s-wait) = (%v, %v)", found, sweep)
 	}
 	tree[1].open = false
-	if found, sweep := RevealTarget(tree, true, "s-idle"); !found || !sweep || !tree[1].open {
+	if found, sweep := RevealTarget(tree, true, Reveal{ID: "s-idle"}); !found || !sweep || !tree[1].open {
 		t.Fatalf("direct RevealTarget(s-idle) = (%v, %v)", found, sweep)
 	}
 
@@ -407,7 +407,7 @@ func TestSteadyStateZeroAllocs(t *testing.T) {
 	var overrides map[string]*bool
 	openGroups := make(map[NodeID]bool, 8)
 	// Warm map capacity before measuring steady-state zero allocs.
-	plan := InspectVirtualTree(tree, false, true, testMetrics, openGroups, "", NodeID{}, NodeID{})
+	plan := InspectVirtualTree(tree, false, true, testMetrics, openGroups, Reveal{}, NodeID{}, NodeID{})
 
 	scope := DragScope{Kind: NodeSession, ProjectID: "p1", WorktreeID: "w1", HasWorktree: true}
 	snap, _, _ := CaptureSiblingSnapshot(make([]string, 0, 64), tree, false, true, scope, "a-005")
@@ -442,7 +442,7 @@ func TestSteadyStateZeroAllocs(t *testing.T) {
 	})
 	checkZero("InspectVirtualTree+VirtualWindowRange+CollectVirtualRows", func() {
 		clear(openGroups)
-		p := InspectVirtualTree(tree, false, true, testMetrics, openGroups, "a-030", SessionNodeID("p1", "w1", true, "a-020"), NodeID{})
+		p := InspectVirtualTree(tree, false, true, testMetrics, openGroups, Reveal{ID: "a-030"}, SessionNodeID("p1", "w1", true, "a-020"), NodeID{})
 		s, e := VirtualWindowRange(tree, true, p.TotalRows, testMetrics, 400, 900)
 		rs := AddRowRange(rangeBuf[:0], s, e, p.TotalRows)
 		_ = CollectVirtualRows(rowBuf[:0], tree, false, true, false, false, testMetrics, &p, rs)
@@ -458,7 +458,7 @@ func TestSteadyStateZeroAllocs(t *testing.T) {
 		k, _ := FirstNavigableKey(tree, false)
 		_, _, _ = ApplyVirtualNavMove(tree, false, true, k, NavNext)
 		_, _ = ResolveFocusKey(tree, false, true, SessionNodeID("p1", "w1", true, "a-010"), 12)
-		_, _ = RevealTarget(tree, true, "a-010")
+		_, _ = RevealTarget(tree, true, Reveal{ID: "a-010"})
 	})
 	checkZero("ArchivedMatchesQuery+CompareArchivedRows", func() {
 		_ = ArchivedMatchesQuery(archRecs[0], "alpha")

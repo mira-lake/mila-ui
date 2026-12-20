@@ -336,7 +336,7 @@ func TestSlotGeometryCalibrationAndRanges(t *testing.T) {
 		t.Fatal("disjoint query should return (0,0)")
 	}
 
-	totalRows := InspectVirtualTree(tree, false, true, testMetrics, nil, "", NodeID{}, NodeID{}).TotalRows
+	totalRows := InspectVirtualTree(tree, false, true, testMetrics, nil, Reveal{}, NodeID{}, NodeID{}).TotalRows
 	dragRanges := AppendActiveVirtualRanges(nil, tree, true, totalRows, &pModel, testMetrics, 0, 1, pModel.LandingY(0, 1), 0, 300)
 	if len(dragRanges) == 0 {
 		t.Fatal("AppendActiveVirtualRanges project returned empty")

@@ -16,17 +16,30 @@ const (
 	NavBack
 )
 
-// RevealTarget locates revealID (a worktree or non-exiting session) in tree,
+// Reveal identifies a worktree or session with an optional project scope.
+type Reveal struct {
+	ProjectID, ID string
+}
+
+func (r Reveal) inProject(id string) bool {
+	return r.ID != "" && (r.ProjectID == "" || r.ProjectID == id)
+}
+
+// RevealTarget locates a worktree or non-exiting session in tree,
 // expands any collapsed ancestor containers via tree.SetProjectOpen /
 // SetWorktreeOpen, and reports whether the target was found and whether it is
 // enabled for a reveal highlight sweep.
-func RevealTarget(tree MutableTree, showWorktrees bool, revealID string) (found, canSweep bool) {
-	if tree == nil || revealID == "" {
+func RevealTarget(tree MutableTree, showWorktrees bool, target Reveal) (found, canSweep bool) {
+	if tree == nil || target.ID == "" {
 		return false, false
 	}
+	revealID := target.ID
 	pCount := tree.ProjectCount()
 	for pi := range pCount {
 		proj := tree.ProjectMeta(pi)
+		if !target.inProject(proj.ID) {
+			continue
+		}
 		if showWorktrees && proj.WorktreeCount > 0 {
 			for wi := range proj.WorktreeCount {
 				wt := tree.WorktreeMeta(pi, wi)

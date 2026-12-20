@@ -19,7 +19,7 @@ import (
 // [WorkspaceTree]. A zero WorkspaceState is ready to use; callers may pass nil
 // when programmatic reveal commands are unnecessary.
 type WorkspaceState struct {
-	revealID    string
+	reveal      sidebarcore.Reveal
 	revealSeq   uint64
 	consumedSeq uint64
 	sig         *ui.Signal[uint64]
@@ -39,10 +39,16 @@ func (st *WorkspaceState) ensureSig() *ui.Signal[uint64] {
 // same id re-trigger reveal, and a missing target is consumed without
 // lingering. Safe to call on nil or outside a window.
 func (st *WorkspaceState) Reveal(id string) {
+	st.RevealInProject("", id)
+}
+
+// RevealInProject limits [WorkspaceState.Reveal] to a project. Use it when
+// projects reuse worktree IDs. An empty projectID searches the entire tree.
+func (st *WorkspaceState) RevealInProject(projectID, id string) {
 	if st == nil {
 		return
 	}
-	st.revealID = id
+	st.reveal = sidebarcore.Reveal{ProjectID: projectID, ID: id}
 	st.revealSeq++
 	if st.sig != nil {
 		st.sig.Set(st.revealSeq)
@@ -166,6 +172,9 @@ type WorkspaceTreeOptions struct {
 	Label prop.Text
 	// SelectedID highlights the active session or worktree row matching this ID.
 	SelectedID prop.Text
+	// SelectedProjectID optionally scopes SelectedID to one project when
+	// worktree IDs repeat across projects.
+	SelectedProjectID prop.Text
 	// ShowWorktrees switches between flattened 2-level sessions (the zero value,
 	// Project -> Session, attaching a compact worktree icon badge to standalone
 	// worktree sessions) and a 3-level Git worktree tree (Project -> Worktree ->
@@ -443,7 +452,7 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 				if !focus.Valid() || m == nil {
 					return &sidebarcore.VirtualPlan{}
 				}
-				plan := sidebarcore.InspectVirtualTree(m.src.projects, false, v.o.ShowWorktrees, workspaceLayoutMetrics, nil, "", focus, sidebarcore.NodeID{})
+				plan := sidebarcore.InspectVirtualTree(m.src.projects, false, v.o.ShowWorktrees, workspaceLayoutMetrics, nil, sidebarcore.Reveal{}, focus, sidebarcore.NodeID{})
 				return &plan
 			}, nil)
 			v.bindModel()

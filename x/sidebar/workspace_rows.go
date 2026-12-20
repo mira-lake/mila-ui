@@ -58,6 +58,9 @@ func (r *workspaceRow) read() *workspaceData {
 	selectedID := prop.ReadText(o.SelectedID)
 	d := &workspaceData{project: src.projects[ref.PI], mode: r.v.mode.Get()}
 	p := &d.project
+	if projectID := prop.ReadText(o.SelectedProjectID); projectID != "" && projectID != p.ID {
+		selectedID = ""
+	}
 	d.ownDisabled = ref.ParentDisabled || p.Disabled
 	if ref.WI >= 0 {
 		if ref.WI >= len(p.Worktrees) {

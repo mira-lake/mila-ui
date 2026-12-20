@@ -91,17 +91,14 @@ func (v *workspaceView) bindModel() {
 				v.focused.Set(next)
 			}
 		}
-		reveal := ""
+		var reveal sidebarcore.Reveal
 		canSweep := false
 		hadRevealCmd := v.state.revealSeq > v.state.consumedSeq
 		if hadRevealCmd {
 			v.state.consumedSeq = v.state.revealSeq
-			targetID := v.state.revealID
-			if targetID != "" {
-				if found, allowed := sidebarcore.RevealTarget(tree, o.ShowWorktrees, targetID); found {
-					reveal = targetID
-					canSweep = allowed
-				}
+			if found, allowed := sidebarcore.RevealTarget(tree, o.ShowWorktrees, v.state.reveal); found {
+				reveal = v.state.reveal
+				canSweep = allowed
 			}
 		}
 		plan := sidebarcore.InspectVirtualTree(tree, false, o.ShowWorktrees, workspaceLayoutMetrics, nil, reveal, sidebarcore.NodeID{}, sidebarcore.NodeID{})
@@ -130,7 +127,7 @@ func (v *workspaceView) bindModel() {
 			refs := sidebarcore.CollectVirtualRows(nil, tree, false, o.ShowWorktrees, o.HideWorktreeNodes, o.HideWorktreeGuides, workspaceLayoutMetrics, &plan, []sidebarcore.RowRange{{Start: plan.RevealRowIdx, End: plan.RevealRowIdx + 1}})
 			if len(refs) > 0 {
 				v.sweepID = workspaceID(tree, refs[0])
-				v.sweep.Trigger(reveal, c.Now())
+				v.sweep.Trigger(v.sweepID.ItemID, c.Now())
 				v.sweepStart = true
 				v.sweepLoop.Start()
 			}

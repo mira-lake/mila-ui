@@ -23,7 +23,7 @@ Experimental workspace navigation for projects, Git worktrees, and sessions with
 
 ## State, Identity & Host Ownership
 
-- Use unique IDs across `WorkspaceProject`, `WorkspaceWorktree`, and `WorkspaceSession` (internal keys prefix `p:`, `w:`, `s:`; `SelectedID` and `WorkspaceState.Reveal` match raw IDs). Wrap `WorkspaceTree` in `ui.DynamicOn` when switching independent workspaces or mount-time display flags (`ShowWorktrees`, `HideWorkerBadges`, `RuntimeTagMode`).
+- Keep project and session IDs unique. When projects reuse worktree IDs, pair `SelectedID` with `SelectedProjectID` and call `WorkspaceState.RevealInProject(projectID, id)` to target one project. Without a project scope, selection and `Reveal` match raw IDs. Wrap `WorkspaceTree` in `ui.DynamicOn` when switching independent workspaces or mount-time display flags (`ShowWorktrees`, `HideWorkerBadges`, `RuntimeTagMode`).
 - Pass a reactive `projects` getter or signal to `sidebar.WorkspaceTree` and call `WorkspaceFilterState.Track()` before `FilterProjects`; call `WorkspaceFilterState.Invalidate()` after direct search/preference edits and `ArchivedSessionsState.Invalidate()` after direct `Query`/`BatchMode` edits.
 - Row and tail callbacks (`OnProjectRow`, `OnWorktreeRow`, `OnSessionRow`, `OnProjectTail`, `OnWorktreeTail`, `OnSessionTail`) mount once per row; bind live overlay data by ID via reactive getters on menu/hover-card options and attach overlays to the supplied `row ui.Element`.
 - Retain one `*hovercard.Scope` per navigation container and call `hovercard.Scope.Dismiss()` to close active hover previews; call `ArchivedSessionsState.Close()` when permanently retiring `sidebar.ArchivedSessionsView` (a closed `ArchivedSessionsState` cannot be reused).

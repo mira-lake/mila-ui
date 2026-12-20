@@ -316,7 +316,7 @@ func TestArchivedProjectionResolutionAndOrderEdges(t *testing.T) {
 
 func TestNavigationRevealAndFocusFallbackEdges(t *testing.T) {
 	// Nil / empty / disabled guards.
-	if found, sweep := RevealTarget(nil, true, "s1"); found || sweep {
+	if found, sweep := RevealTarget(nil, true, Reveal{ID: "s1"}); found || sweep {
 		t.Fatal("nil RevealTarget should return false, false")
 	}
 	if r, w := WorktreeSummary(nil, 0, 0); r != 0 || w != 0 {
@@ -379,19 +379,19 @@ func TestNavigationRevealAndFocusFallbackEdges(t *testing.T) {
 	}
 
 	// RevealTarget: exiting session rejected across 3-level, flattened, and direct; worktree ID expands project.
-	if found, _ := RevealTarget(tree, true, "s-exit"); found {
+	if found, _ := RevealTarget(tree, true, Reveal{ID: "s-exit"}); found {
 		t.Fatal("exiting worktree session should not be revealed (3-level)")
 	}
-	if found, _ := RevealTarget(tree, false, "s-exit"); found {
+	if found, _ := RevealTarget(tree, false, Reveal{ID: "s-exit"}); found {
 		t.Fatal("exiting worktree session should not be revealed (flattened)")
 	}
-	if found, _ := RevealTarget(tree, true, "d-exit"); found {
+	if found, _ := RevealTarget(tree, true, Reveal{ID: "d-exit"}); found {
 		t.Fatal("exiting direct session should not be revealed")
 	}
-	if found, sweep := RevealTarget(tree, true, "w-dis"); !found || sweep {
+	if found, sweep := RevealTarget(tree, true, Reveal{ID: "w-dis"}); !found || sweep {
 		t.Fatalf("disabled worktree reveal = (%t, %t), want (true, false)", found, sweep)
 	}
-	if found, sweep := RevealTarget(tree, false, "s-int"); !found || !sweep {
+	if found, sweep := RevealTarget(tree, false, Reveal{ID: "s-int"}); !found || !sweep {
 		t.Fatalf("flattened live session reveal = (%t, %t), want (true, true)", found, sweep)
 	}
 

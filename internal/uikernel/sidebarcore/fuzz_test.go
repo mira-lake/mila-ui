@@ -128,7 +128,7 @@ func FuzzVirtualWindowAndGeometry(f *testing.F) {
 		}
 		metrics.VirtualOverscan = int(overscan)
 
-		plan := InspectVirtualTree(tree, false, showWorktrees, metrics, nil, "a-005", SessionNodeID("p2", "", false, "c-002"), ProjectNodeID("p1"))
+		plan := InspectVirtualTree(tree, false, showWorktrees, metrics, nil, Reveal{ID: "a-005"}, SessionNodeID("p2", "", false, "c-002"), ProjectNodeID("p1"))
 		if plan.TotalRows <= 0 {
 			t.Fatalf("non-empty tree yielded TotalRows=%d", plan.TotalRows)
 		}
@@ -203,7 +203,7 @@ func FuzzTreeNavigationSequence(f *testing.F) {
 				cur = resolved
 			}
 		}
-		_, _ = RevealTarget(tree, showWorktrees, "s-run")
+		_, _ = RevealTarget(tree, showWorktrees, Reveal{ID: "s-run"})
 	})
 }
 

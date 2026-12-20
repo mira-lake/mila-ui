@@ -72,7 +72,7 @@ func InspectVirtualTree(
 	treeDisabled, showWorktrees bool,
 	metrics LayoutMetrics,
 	openGroups map[NodeID]bool,
-	wantRevealID string,
+	reveal Reveal,
 	wantFocusKey, wantDragID NodeID,
 ) VirtualPlan {
 	var plan VirtualPlan
@@ -109,7 +109,7 @@ func InspectVirtualTree(
 		rowIdx += n
 
 		needJump := !parentDisabled && plan.JumpCount < len(plan.JumpLocs)
-		needReveal := wantRevealID != "" && !plan.RevealFound
+		needReveal := reveal.inProject(projID) && !plan.RevealFound
 		needFocus := wantFocusKey.Kind == NodeSession && !plan.FocusFound &&
 			wantFocusKey.ProjectID == projID && wantFocusKey.HasWorktree == hasWorktree && wantFocusKey.WorktreeID == wtID
 		needDrag := wantDragID.Kind == NodeSession && !plan.DragFound &&
@@ -119,7 +119,7 @@ func InspectVirtualTree(
 			if needReveal || needDrag {
 				for si := range n {
 					s := tree.SessionMeta(pi, wi, si)
-					if needReveal && s.ID == wantRevealID {
+					if needReveal && s.ID == reveal.ID {
 						plan.RevealFound = true
 						plan.RevealRowIdx = runStart + si
 						plan.RevealY = firstY + float32(si)*pitch
@@ -162,7 +162,7 @@ func InspectVirtualTree(
 					needFocus = false
 				}
 			}
-			if needReveal && s.ID == wantRevealID {
+			if needReveal && s.ID == reveal.ID {
 				plan.RevealFound = true
 				plan.RevealRowIdx = runStart + si
 				plan.RevealY = firstY + float32(si)*pitch
@@ -234,7 +234,7 @@ func InspectVirtualTree(
 					plan.DragFound = true
 					plan.DragRowIdx = wIdx
 				}
-				if wantRevealID != "" && !plan.RevealFound && wt.ID == wantRevealID {
+				if reveal.inProject(proj.ID) && !plan.RevealFound && wt.ID == reveal.ID {
 					plan.RevealFound = true
 					plan.RevealRowIdx = wIdx
 					plan.RevealY = wy
