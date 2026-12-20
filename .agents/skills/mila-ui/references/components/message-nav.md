@@ -32,9 +32,8 @@ Compact wave-tick conversation turn and chapter rail with an anchored, searchabl
 
 ## Key Contracts & Pitfalls
 
-- `TotalTurns` and `SavedTurns` are independent host facts (negative means unknown); filtering or changing `ActiveID` never alters those counts.
-- Set `Options.AvailableHeight` to a reactive height in DIPs to fit whole ticks below the directory button. Leave it nil for a fixed limit. `Options.Height` caps the tick area in both cases (default 320). Short histories use only the rows they need.
-- `Navigator` and `IndexedNavigator` show the inspected `Entry.Round` against `TotalTurns` in previews when both are known and the round is in range. Set `ActiveID` from the reading viewport, keeping an explicit jump selected until the reader moves.
+- `TotalTurns` and `SavedTurns` come from the host (negative means unknown). Filtering and `ActiveID` leave them unchanged. Previews show `Entry.Round` against `TotalTurns` for a known, in-range turn.
+- Supply a reactive `Options.AvailableHeight` in DIPs to fit whole ticks below the directory button. `Options.Height` caps the tick area (default 320). Drive `ActiveID` from the reading viewport, keeping explicit jumps selected until the reader moves.
 - Typing in the directory search box filters supplied entries (including exact `#N` or `N` queries against `Entry.Round`) without scrolling; `Enter` or `Down` activates the first matching anchor.
 - In indexed mode use the search box to find text. Focused list rows support arrows and activation without scanning offscreen names on letter keys.
 - An unpinned directory selection closes the panel and returns focus to the trigger; pinned panels stay open across navigation until `Escape` or Close.
