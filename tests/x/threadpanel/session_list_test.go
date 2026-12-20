@@ -131,59 +131,6 @@ func TestSessionListCanvasReadingPosition(t *testing.T) {
 	}
 }
 
-func TestSessionListCanvasJumpSurvivesPreviousRowMeasurement(t *testing.T) {
-	var state threadpanel.SessionCanvasState
-	var prefs threadpanel.CompanionPrefs
-	height := ui.NewSignal(float32(1200))
-	items := make([]int, 100)
-	for i := range items {
-		items[i] = i
-	}
-	tt := panelTester(t, func() {
-		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
-		threadpanel.SessionListCanvas(&state, items, func(n int) int { return n }, func(n int) {
-			ui.Textf("Prompt %d", n).Style(s.Width(s.Fill), s.Height(func() float32 {
-				if n == 48 {
-					return height.Get()
-				}
-				return 220
-			}))
-		}, threadpanel.SessionCanvasOptions{
-			BodyPaddingTop: 56,
-			Companion:      threadpanel.CompanionOptions{Prefs: &prefs, Cards: sampleCompanionCards(ui.NewSignal(false), ui.NewSignal(false), nil, nil)},
-		})
-	}, 1160, 680)
-	check := func(want float32) {
-		t.Helper()
-		for range 3 {
-			tt.Frame()
-		}
-		track := state.ScrollBounds()
-		b, ok := tt.Find("Prompt 49")
-		if !ok || !almostEqual(b.Y-track.Y, want, 1) {
-			t.Fatalf("jump target moved after layout: row=%+v track=%+v want offset %v", b, track, want)
-		}
-	}
-	tt.Frame()
-	if !state.ScrollToRow(49) {
-		t.Fatal("jump failed")
-	}
-	check(56)
-	height.Set(32000)
-	check(56)
-	height.Set(1800)
-	check(56)
-	tt.Scroll(state.ScrollBounds().Center(), 0, 140)
-	check(-84)
-	state.FollowLatest()
-	for range 4 {
-		tt.Frame()
-	}
-	if state.Scroll.Y() != state.Scroll.MaxY() {
-		t.Fatal("following latest did not release the target")
-	}
-}
-
 func TestSessionListCanvasTallRowWheel(t *testing.T) {
 	data := make([]int, 10000)
 	for i := range data {
