@@ -85,6 +85,25 @@ func (s *State) Markdown() string {
 	return s.exportRichMarkdown()
 }
 
+// Composing reports whether the active editor holds uncommitted input method
+// text. In rich mode this can be true before the document becomes dirty.
+func (s *State) Composing() bool {
+	if s == nil {
+		return false
+	}
+	if s.Mode() == ModeSource {
+		return s.sourceState.Composing()
+	}
+	return s.richComposition().Get()
+}
+
+func (s *State) richComposition() *ui.Signal[bool] {
+	if s.richMarked == nil {
+		s.richMarked = ui.NewSignal(false)
+	}
+	return s.richMarked
+}
+
 // Dirty reports whether the current Markdown differs from the baseline loaded
 // by SetMarkdown or RestoreDraft, or confirmed by MarkSaved.
 func (s *State) Dirty() bool {

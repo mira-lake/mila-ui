@@ -128,12 +128,23 @@ func (v *view) mountRich(cfg richConfig) {
 		return el.Valid() && v.input == el && v.doc == doc && v.Mode() == ModeRich && v.available()
 	}
 	var pressed, hit, open bool
+	var marking bool
+	clearMark := func() {
+		if v.State.view == v && v.input == el && v.richMarked != nil && v.richMarked.Peek() {
+			v.richMarked.Set(false)
+		}
+	}
 	var pressEpoch uint64
 	el = richtext.EditorBase(doc, richtext.EditorOptions{
 		Font: cfg.family, FontSize: cfg.size, LineHeight: theme.LineHeightReading, Theme: buildRichTheme(cfg.mono),
 		ReadOnly: cfg.readOnly, Placeholder: cfg.placeholder,
 		OnChange: func() {
 			if live() && !v.readOnlyPeek() {
+				// Moving the caret can commit a mark without a text event.
+				// Starting a mark over a selection also edits the document.
+				if !marking {
+					clearMark()
+				}
 				v.updateSlash()
 				v.changed()
 			}
@@ -178,15 +189,24 @@ func (v *view) mountRich(cfg richConfig) {
 	}).Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0)).FocusRing(false).
 		Label(func() string { return v.editorLabel("Label") })
 	v.input = el
+	clearMark()
 	ui.OnCleanup(func() {
+		clearMark()
 		if v.input == el {
 			v.input = ui.Element{}
 		}
 		el = ui.Element{}
 		doc = nil
 	})
-	el.ObserveInput(func(ev ui.InputEvent) {
+	el.OnFocusLeave(clearMark).ObserveInput(func(ev ui.InputEvent) {
+		marking = ev.Kind == ui.InputCompose && ev.Text != ""
 		switch ev.Kind {
+		case ui.InputCompose, ui.InputText:
+			if marking && !cfg.readOnly && el.Focused() && live() {
+				v.richComposition().Set(true)
+			} else {
+				clearMark()
+			}
 		case ui.InputPointerDown:
 			pressed = ev.Button == 0
 		case ui.InputPointerUp:

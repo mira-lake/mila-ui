@@ -524,7 +524,6 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 	if state.draft.kind != FileKindAuto && (state.documentRoot != rootPath ||
 		doc != nil && state.draft.path != doc.Path || ready && state.draft.kind != kind) {
 		state.Reset()
-		state.docGen++
 	} else if state.documentRoot != rootPath {
 		state.optionsMenuOpen, state.pathMenuOpen = false, false
 		if state.previewKey.active {
@@ -559,7 +558,7 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 		if state.draft != key && (state.draft.kind == FileKindAuto || !ui.Untrack(func() bool { return state.Markdown.Dirty() })) {
 			doc.loadMarkdown(&state.Markdown)
 			state.draft = key
-			state.docGen++
+			state.editorChanged()
 			state.cancelAutoSave()
 		}
 		state.applyEditorPrefs(prefs)
@@ -610,7 +609,7 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 		retireEditor(state.codeHandle)
 		state.Code.Buffer = doc.newCodeBuffer()
 		state.draft = key
-		state.docGen++
+		state.editorChanged()
 		state.cancelAutoSave()
 	}
 	state.ensureCodeBuffer(state.Code.Buffer)

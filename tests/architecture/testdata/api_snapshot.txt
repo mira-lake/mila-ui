@@ -4941,6 +4941,7 @@ pkg ui/markdowneditor
     method (*State) CharCount() int
     method (*State) CodeStyle() codeblock.CodeStyle
     method (*State) ColorMode() codeblock.CodeColorMode
+    method (*State) Composing() bool
     method (*State) Dirty() bool
     method (*State) Dismiss()
     method (*State) Document() *ui/richtext.Document
@@ -9891,6 +9892,7 @@ pkg x/threadpanel
     field Code ui/editor.State
     field ImageViewer imageviewer.State
     field Scroll *ui.ScrollState
+    method (*FileViewState) HasUnsavedChanges() bool
     method (*FileViewState) Reset()
   type FilesData struct
     field Tree []*filetree.FileNode

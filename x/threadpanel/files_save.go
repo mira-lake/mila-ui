@@ -21,11 +21,11 @@ type filesSaves struct {
 // edit or an active composition. Check before replacing a document from
 // outside FilesPanel, including while the panel is unmounted.
 func (s *FilesState) HasUnsavedChanges(path string) bool {
-	if s == nil || !s.hasLastDocPath || s.lastDocPath != path {
+	if s == nil || s.lastDocKind == FileKindAuto || s.lastDocPath != path {
 		return false
 	}
 	return s.composing() || s.hasCodeSynced && s.codeDirty() ||
-		s.hasMDSynced && ui.Untrack(s.Markdown.Dirty)
+		s.hasMDSynced && ui.Untrack(func() bool { return s.Markdown.Composing() || s.Markdown.Dirty() })
 }
 
 func (s *FilesState) saveDocument(key filesDocSyncKey, content string, send func(string, string)) {

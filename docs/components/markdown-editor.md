@@ -94,5 +94,6 @@ markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
 - `MarkdownEditor` panics if `state` is `nil`.
 - Retain one `markdowneditor.State` per mounted document and window; do not copy it after first use.
 - Call `State.Dismiss()` to close open toolbar overflow, link, and slash-command popovers and release editing focus while keeping the document reusable. Unmounting also closes them automatically.
+- Before replacing the document, check `State.Composing()` as well as `State.Dirty()`. A rich editor can show text from an input method before the document changes.
 - `Options.OnSave` emits a user save intent (never an automatic persistence receipt); confirm completion by calling `State.MarkSaved()`.
 - `State.WordCount()` and `State.CharCount()` cache counts for the active editing surface (counting each CJK ideograph, kana, or Hangul syllable individually alongside contiguous Latin/numeric tokens).

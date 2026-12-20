@@ -192,6 +192,7 @@ type State struct {
 	// The document and native editor publish their own edits. revision
 	// publishes host operations that can leave both versions unchanged.
 	revision         *ui.Signal[uint64]
+	richMarked       *ui.Signal[bool]
 	generation       uint64
 	formatting       *ui.Signal[bool]
 	formattingInited bool

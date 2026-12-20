@@ -33,7 +33,7 @@ type FileViewState struct {
 	panelUpdates
 	documentRoot string
 	draft        filesDocSyncKey
-	docGen       uint64
+	docGen       *ui.Signal[uint64]
 	previewKey   fileViewPreviewKey
 	previewGen   uint64
 	prefsRev     uint64
@@ -60,6 +60,41 @@ type FileViewState struct {
 	bodyHandle      ui.Element
 	lastBodyW       float32
 	lastBodyH       float32
+}
+
+// HasUnsavedChanges reports whether the retained document has local edits or
+// uncommitted input method text. A binding follows the current editor even
+// when opening a source view creates its buffer after the initial preview.
+func (s *FileViewState) HasUnsavedChanges() bool {
+	if s == nil {
+		return false
+	}
+	s.documentGeneration().Get()
+	if s.draft.kind == FileKindMarkdown {
+		return s.Markdown.Composing() || s.Markdown.Dirty()
+	}
+	if s.Code.Buffer == nil {
+		return false
+	}
+	s.changes() // Saving can mark the same version clean.
+	if s.codeHandle.Valid() {
+		s.Code.Version()
+	}
+	return s.Code.Composing() || s.Code.Buffer.Modified()
+}
+
+func (s *FileViewState) documentGeneration() *ui.Signal[uint64] {
+	if s.docGen == nil {
+		s.docGen = ui.NewSignal(uint64(0))
+	}
+	return s.docGen
+}
+
+// Rebind draft observers when the editor changes, even if a retained tab
+// reconnects the same text buffer to a new native editor.
+func (s *FileViewState) editorChanged() {
+	gen := s.documentGeneration()
+	gen.Set(gen.Peek() + 1)
 }
 
 // releaseView cancels work belonging to the old host without saving the draft.
@@ -97,6 +132,7 @@ func (s *FileViewState) unmount(retain bool) {
 		source := s.Markdown.SourceState()
 		*source = editor.State{Buffer: source.Buffer, KeepScrollbars: source.KeepScrollbars, NoScrollPastEnd: source.NoScrollPastEnd}
 	}
+	s.editorChanged()
 }
 
 func (s *FileViewState) ownsDocument(root string, key filesDocSyncKey) bool {
@@ -112,6 +148,7 @@ func (s *FileViewState) discardDocument() {
 		s.Markdown.SetMarkdown("")
 	}
 	s.lastAutoSave = false
+	s.editorChanged()
 }
 
 // Reset cancels pending auto-save timers, dismisses embedded editor and viewer
@@ -306,7 +343,7 @@ func computeFileViewBranch(state *FileViewState, prefs *FilesPrefs, rootPath str
 		return fileViewBranchKey{
 			stage:  fileViewStageMarkdown,
 			kind:   kind,
-			docGen: state.docGen,
+			docGen: state.documentGeneration().Peek(),
 			root:   rootPath,
 			path:   doc.Path,
 		}
@@ -315,7 +352,7 @@ func computeFileViewBranch(state *FileViewState, prefs *FilesPrefs, rootPath str
 	key := fileViewBranchKey{
 		stage:        fileViewStageStandard,
 		kind:         kind,
-		docGen:       state.docGen,
+		docGen:       state.documentGeneration().Peek(),
 		root:         rootPath,
 		path:         doc.Path,
 		showsPreview: showsPreview,

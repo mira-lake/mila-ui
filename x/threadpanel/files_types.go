@@ -231,14 +231,14 @@ type FilesState struct {
 	savedExpanded      map[string]bool
 	hasSyncedTree      bool
 
-	lastDocPath    string
-	hasLastDocPath bool
-	mdSyncedKey    filesDocSyncKey
-	hasMDSynced    bool
-	mdLoadGen      uint64
-	codeSyncedKey  filesDocSyncKey
-	hasCodeSynced  bool
-	codeLoadGen    uint64
+	lastDocPath   string
+	lastDocKind   FileKind
+	mdSyncedKey   filesDocSyncKey
+	hasMDSynced   bool
+	mdLoadGen     uint64
+	codeSyncedKey filesDocSyncKey
+	hasCodeSynced bool
+	codeLoadGen   uint64
 	fileEdits
 	previewKey    filesPreviewKey
 	previewGen    uint64
@@ -518,6 +518,24 @@ func resolveDockedTreeWidth(prefs *FilesPrefs, panelWidth float32) (shown, minW,
 }
 
 func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, doc *FileDocument) FileKind {
+	kind := resolveDocumentKind(doc)
+	ready := doc != nil && !doc.Loading && doc.Error == "" && !doc.TooLarge
+	var path string
+	if doc != nil {
+		path = doc.Path
+	}
+	// A path can change its editor kind. Retain a source draft across a
+	// preview toggle or a load with an unknown kind. Only a ready document
+	// at this path can replace the previous editor.
+	if state.lastDocPath != path || (ready || doc == nil) && state.lastDocKind != kind {
+		state.clearComposition()
+		state.hasMDSynced = false
+		state.mdSyncedKey = filesDocSyncKey{}
+		state.hasCodeSynced = false
+		state.codeSyncedKey = filesDocSyncKey{}
+		state.codeBaseline = nil
+		state.lastDocPath, state.lastDocKind = path, kind
+	}
 	if doc == nil {
 		if state.previewKey.active {
 			if state.previewKey.kind == FileKindImage {
@@ -525,27 +543,9 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 			}
 			state.previewKey = filesPreviewKey{}
 		}
-		state.hasLastDocPath = false
-		state.lastDocPath = ""
-		state.hasMDSynced = false
-		state.mdSyncedKey = filesDocSyncKey{}
-		state.hasCodeSynced = false
-		state.codeSyncedKey = filesDocSyncKey{}
-		state.codeBaseline = nil
 		return FileKindAuto
 	}
-	kind := resolveDocumentKind(doc)
-	if !state.hasLastDocPath || state.lastDocPath != doc.Path {
-		state.hasMDSynced = false
-		state.mdSyncedKey = filesDocSyncKey{}
-		state.hasCodeSynced = false
-		state.codeSyncedKey = filesDocSyncKey{}
-		state.codeBaseline = nil
-		state.lastDocPath = doc.Path
-		state.hasLastDocPath = true
-	}
 	previewMode := prefs == nil || prefs.PreviewMode()
-	ready := !doc.Loading && doc.Error == "" && !doc.TooLarge
 	showCode := doc.display(kind).ShowsCodeEditor(previewMode)
 	isImagePreview := ready && kind == FileKindImage && !showCode
 	isHTMLPreview := ready && kind == FileKindHTML && !showCode

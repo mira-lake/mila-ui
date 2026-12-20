@@ -142,18 +142,18 @@ func TestLivePresentationKeepsNativeSelectionAndComposition(t *testing.T) {
 			}
 			tt.Key(0, ui.KeyRight)
 			tt.Compose("zh", 2)
-			if _, ok := client.MarkedRange(); !ok {
+			if _, ok := client.MarkedRange(); !ok || !state.Composing() {
 				t.Fatal("composition did not start")
 			}
 			autoSave.Set(false)
 			h.SetMode(theme.AppearanceBlack)
 			state.SetFormattingOpen(true)
 			tt.Frame()
-			if _, ok := client.MarkedRange(); !ok || tt.TextInputState().Client != client {
+			if _, ok := client.MarkedRange(); !ok || !state.Composing() || tt.TextInputState().Client != client {
 				t.Fatal("lost active composition on presentation change")
 			}
 			tt.Type("中")
-			if got := state.Markdown(); got != "ab中c" {
+			if got := state.Markdown(); got != "ab中c" || state.Composing() {
 				t.Fatalf("commit got %q", got)
 			}
 			tt.Key(ui.Cmd, ui.KeyZ)
@@ -169,11 +169,49 @@ func TestLivePresentationKeepsNativeSelectionAndComposition(t *testing.T) {
 			tt.Frame()
 			committed := state.Markdown()
 			tt.Type("late")
-			if active, _ := tt.TextInputActive(); active || state.Markdown() != committed {
+			if active, _ := tt.TextInputActive(); active || state.Composing() || state.Markdown() != committed {
 				t.Fatalf("focus or composition crossed mode switch: %q -> %q", committed, state.Markdown())
 			}
 		})
 	}
+}
+
+func TestRichCompositionTracksFocusAndCaret(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("abc")
+	var composing bool
+	h := testkit.New(t, func() {
+		ui.Watch(state.Composing, func(next, _ bool) { composing = next })
+		markdowneditor.MarkdownEditor(&state, markdowneditor.Options{Label: prop.Str("Draft")})
+	}, testkit.WithSize(940, 500), testkit.WithReduceMotion(true))
+	tt := h.Tester
+	check := func(want bool) {
+		t.Helper()
+		tt.Frame()
+		var marked bool
+		if client := tt.TextInputState().Client; client != nil {
+			_, marked = client.MarkedRange()
+		}
+		if marked != want || composing != want || state.Composing() != want {
+			t.Fatalf("native mark=%v, binding=%v, editor=%v, want %v", marked, composing, state.Composing(), want)
+		}
+	}
+	check(false)
+	focus(t, tt, "Draft")
+	tt.Compose("ni", 2)
+	check(true)
+	state.Dismiss()
+	check(false)
+	focus(t, tt, "Draft")
+	tt.Key(ui.Shift, ui.KeyRight)
+	tt.Compose("ni", 2)
+	check(true)
+	tt.ClickAt(access(t, tt, "Draft").Bounds.Center())
+	check(false)
+	tt.Compose("zh", 2)
+	check(true)
+	state.SetMarkdown("new")
+	check(false)
 }
 
 func TestReloadAndReentrantChangeIsolateDocuments(t *testing.T) {

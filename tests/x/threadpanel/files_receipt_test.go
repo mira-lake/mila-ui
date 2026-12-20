@@ -39,6 +39,60 @@ func TestFilesSearchUndoFollowsQuery(t *testing.T) {
 	}
 }
 
+func TestFilesRichCompositionProtectsDocument(t *testing.T) {
+	var state threadpanel.FilesState
+	const path = "docs/review.md"
+	data := threadpanel.FilesData{Document: &threadpanel.FileDocument{Path: path, Revision: "1", Content: "# Title\n"}}
+	opts := threadpanel.FilesOptions{Width: 760, Prefs: &threadpanel.FilesPrefs{TreeClosed: true}, OnSave: func(string, string) { t.Fatal("unexpected save") }}
+	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 600, "en")
+	clickEditorBody(t, tt, path)
+	tt.Compose("wen", 3)
+	tt.Frame()
+	if state.Markdown.Dirty() || !state.HasUnsavedChanges(path) {
+		t.Fatal("the provisional mark should protect the document without changing its text")
+	}
+	tt.Compose("", 0)
+	tt.Frame()
+	if state.HasUnsavedChanges(path) {
+		t.Fatal("a canceled composition kept the clean document locked")
+	}
+	tt.Compose("wen", 3)
+	tt.Type("文")
+	tt.Frame()
+	if !state.Markdown.Dirty() || !state.HasUnsavedChanges(path) {
+		t.Fatal("committed text lost its draft protection")
+	}
+}
+
+func TestFilesDraftBelongsToEditorKind(t *testing.T) {
+	const path = "doc"
+	for _, pair := range []struct{ from, to threadpanel.FileKind }{
+		{threadpanel.FileKindMarkdown, threadpanel.FileKindCode},
+		{threadpanel.FileKindCode, threadpanel.FileKindMarkdown},
+		{threadpanel.FileKindCode, threadpanel.FileKindBinary},
+	} {
+		var state threadpanel.FilesState
+		data := threadpanel.FilesData{Document: &threadpanel.FileDocument{Path: path, Revision: "1", Kind: pair.from, Content: "original", Draft: new("unsaved")}}
+		opts := threadpanel.FilesOptions{Width: 760, Prefs: &threadpanel.FilesPrefs{TreeClosed: true}}
+		tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 600, "en")
+		if !state.HasUnsavedChanges(path) {
+			t.Fatalf("missing initial draft for kind %v", pair.from)
+		}
+		data.Document = &threadpanel.FileDocument{Path: path, Loading: true}
+		state.Refresh()
+		tt.Frame()
+		if !state.HasUnsavedChanges(path) {
+			t.Errorf("loading with unknown kind lost draft for kind %v", pair.from)
+		}
+		data.Document = &threadpanel.FileDocument{Path: path, Revision: "2", Kind: pair.to, Content: "replacement"}
+		state.Refresh()
+		tt.Frame()
+		if state.HasUnsavedChanges(path) {
+			t.Errorf("kind %v still reports the previous kind %v draft", pair.to, pair.from)
+		}
+	}
+}
+
 func TestFilesSaveAcknowledgement(t *testing.T) {
 	for _, marked := range []string{"文", "wen"} {
 		t.Run(marked, func(t *testing.T) {

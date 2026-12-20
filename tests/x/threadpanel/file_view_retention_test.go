@@ -80,6 +80,67 @@ func TestFileViewRetainsSeparateTabDrafts(t *testing.T) {
 	}
 }
 
+func TestFileViewDraftBindingFollowsEditor(t *testing.T) {
+	var state threadpanel.FileViewState
+	t.Cleanup(state.Reset)
+	show := ui.NewSignal(true)
+	const path = "diagram.svg"
+	doc := ui.NewSignal(&threadpanel.FileDocument{Path: path, Revision: "1", Content: "<svg/>", Image: icons.Image()})
+	var dirty bool
+	var saved string
+	tt := panelTester(t, func() {
+		ui.Watch(state.HasUnsavedChanges, func(next, _ bool) { dirty = next })
+		ui.Show(show.Get, func() {
+			threadpanel.FileView(&state, doc, threadpanel.FileViewOptions{
+				RetainOnUnmount: true,
+				OnSave:          func(_ string, text string) { saved = text },
+			})
+		})
+	}, 800, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	check := func(want bool) {
+		t.Helper()
+		tt.Frame()
+		if got := state.HasUnsavedChanges(); dirty != want || got != want {
+			t.Fatalf("dirty binding=%v, direct=%v, want %v", dirty, got, want)
+		}
+	}
+	check(false)
+	if err := tt.Click("View source"); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	clickEditorBody(t, tt, path)
+	tt.Compose("ni", 2)
+	check(true)
+	tt.Compose("", 0)
+	check(false)
+	tt.Type("draft")
+	check(true)
+	show.Set(false)
+	check(true)
+	show.Set(true)
+	check(true)
+	// A save in another control can acknowledge the same buffer version.
+	state.Code.Buffer.MarkSaved()
+	state.Refresh()
+	check(false)
+	clickEditorBody(t, tt, path)
+	tt.Type("more")
+	check(true)
+	tt.Key(ui.Cmd, ui.KeyS)
+	if !strings.Contains(saved, "more") {
+		t.Fatal("save missed the retained source")
+	}
+	check(false)
+	tt.Key(ui.Cmd, ui.KeyZ)
+	check(true)
+	show.Set(false)
+	check(true)
+	state.Reset()
+	check(false)
+}
+
 func TestFileViewDefaultUnmountDiscardsDraft(t *testing.T) {
 	for _, path := range []string{"doc.go", "doc.md"} {
 		t.Run(path, func(t *testing.T) {

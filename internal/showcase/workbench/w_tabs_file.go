@@ -43,14 +43,7 @@ func (f *workspaceFile) setDraftOwner(owner *c1PanelsState) {
 }
 
 func (f *workspaceFile) draftCheckout(p *c1PanelsState) *c1PanelsState {
-	if f.record == nil || p.worktree == nil {
-		return nil
-	}
-	if threadpanel.ResolveFileKind(f.record.path, f.record.kind) == threadpanel.FileKindMarkdown {
-		if f.fileView.Markdown.Dirty() {
-			return p
-		}
-	} else if buf := f.fileView.Code.Buffer; buf != nil && buf.Modified() {
+	if f.fileView.HasUnsavedChanges() && f.record != nil && p.worktree != nil {
 		return p
 	}
 	return nil

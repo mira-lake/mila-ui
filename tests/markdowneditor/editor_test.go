@@ -50,7 +50,7 @@ func mountEditor(t *testing.T, mode theme.AppearanceMode, state *markdowneditor.
 
 func TestNilStatePanicsAndZeroValueSafe(t *testing.T) {
 	var nilState *markdowneditor.State
-	if nilState.Markdown() != "" || nilState.Dirty() || nilState.Mode() != markdowneditor.ModeRich ||
+	if nilState.Markdown() != "" || nilState.Dirty() || nilState.Composing() || nilState.Mode() != markdowneditor.ModeRich ||
 		nilState.FormattingOpen() || nilState.CodeStyle() != codeblock.CodeStyleAuto || nilState.ColorMode() != codeblock.CodeColorAuto ||
 		nilState.CanUndo() || nilState.CanRedo() || nilState.WordCount() != 0 || nilState.CharCount() != 0 ||
 		nilState.Info().HasLossyBlocks() || nilState.Document() != nil {

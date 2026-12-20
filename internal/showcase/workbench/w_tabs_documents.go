@@ -47,10 +47,6 @@ func (s *State) renderB1FileTab(locale string, tab *b1Tab, reduced bool) {
 		})
 		if panels.worktree != nil {
 			ui.Watch(func() *c1PanelsState {
-				s.observeWorkspace()
-				if code := &tab.fileView.Code; code.Buffer != nil {
-					code.Version()
-				}
 				return tab.draftCheckout(panels)
 			}, func(owner, _ *c1PanelsState) {
 				tab.setDraftOwner(owner)

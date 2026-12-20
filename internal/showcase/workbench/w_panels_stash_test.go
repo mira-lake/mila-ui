@@ -215,6 +215,72 @@ func TestStashAfterTabComposition(t *testing.T) {
 	}
 }
 
+func TestWorkingActionsProtectPreviewSource(t *testing.T) {
+	for _, path := range []string{"assets/diagram.svg", "preview/summary.html"} {
+		for _, action := range []string{"stash", "stash-pop", "discard"} {
+			t.Run(path+"/"+action, func(t *testing.T) {
+				s := New()
+				t.Cleanup(s.Close)
+				tt, step := mountNavWorkspace(t, s, theme.AppearanceLight, "en")
+				p := s.panels()
+				rec := p.files[path]
+				step(func() {
+					p.saveFile(path, rec.content+"\n")
+					if action == "stash-pop" {
+						p.gitAction("stash")
+					}
+					s.showInspectorPanel(c1PanelGit)
+					s.openFileInB1Tab("en", path)
+					s.workspaceChanged()
+				})
+				if err := tt.Click("View source"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				stashMenu(t, p, action, true)
+				clickWorkspaceFileEditor(t, tt, path)
+				tt.Type("unsaved")
+				tt.Frame()
+				stashMenu(t, p, action, false)
+				before := rec.revision
+				step(func() { p.gitAction(action) })
+				if rec.revision != before {
+					t.Fatal("delayed action replaced an edited document")
+				}
+				tt.Key(ui.Ctrl, ui.KeyZ)
+				tt.Frame()
+				stashMenu(t, p, action, true)
+			})
+		}
+	}
+}
+
+func TestStashDuringRichComposition(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	tt, step := mountNavWorkspace(t, s, theme.AppearanceLight, "en")
+	p := s.panels()
+	const path = "docs/review.md"
+	step(func() {
+		s.openFileInB1Tab("en", path)
+		s.workspaceChanged()
+	})
+	clickWorkspaceFileEditor(t, tt, path)
+	tt.Compose("wen", 3)
+	tt.Frame()
+	stashMenu(t, p, "stash", false)
+	tt.Compose("", 0)
+	tt.Frame()
+	stashMenu(t, p, "stash", true)
+	tt.Compose("wen", 3)
+	tt.Frame()
+	step(func() {
+		s.openFileInB1Tab("en", "README.md")
+		s.workspaceChanged()
+	})
+	stashMenu(t, p, "stash", true)
+}
+
 func TestStashSkipsUnrelatedDraft(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
