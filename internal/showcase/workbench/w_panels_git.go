@@ -46,8 +46,6 @@ func (s *State) commitWorktree(locale string, key navParentKey) {
 	}
 	if p := s.checkouts[key]; p != nil {
 		p.didCommit()
-		p.changesChanged()
-		p.gitChanged()
 	}
 	s.workspaceChanged()
 }
@@ -64,6 +62,8 @@ func (p *c1PanelsState) selectHead() {
 func (p *c1PanelsState) didCommit() {
 	p.git.CommitMessage = ""
 	p.selectHead()
+	// A sidebar commit bypasses the panel's own button and its input refresh.
+	p.git.Refresh()
 	p.syncWorkingFiles()
 }
 
@@ -247,10 +247,13 @@ func (p *c1PanelsState) gitAction(id string) {
 		p.worktree.pushBranch()
 	case "stash":
 		p.replaceChanges(nil)
+		return
 	case "discard":
 		for _, file := range p.worktree.changes {
 			p.restoreFile(file)
 		}
 		p.replaceChanges(nil)
+		return
 	}
+	p.gitChanged()
 }

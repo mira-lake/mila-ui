@@ -196,8 +196,6 @@ func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], 
 			} else {
 				p.gitAction(id)
 			}
-			p.gitChanged()
-			p.changesChanged()
 			changed()
 		},
 		OnGenerateCommitMessage: func() {
@@ -208,13 +206,10 @@ func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], 
 		},
 		OnToggleCommitFile: func(path string, included bool) {
 			p.setFileStaged(path, included)
-			p.gitChanged()
-			p.changesChanged()
 			changed()
 		},
 		OnMenuAction: func(id string) {
 			p.gitAction(id)
-			p.gitChanged()
 			p.git.Refresh()
 			changed()
 		},

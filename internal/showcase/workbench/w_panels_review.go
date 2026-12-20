@@ -34,8 +34,10 @@ func (p *c1PanelsState) findChangeFileForScope(locale string, scope threadpanel.
 func (p *c1PanelsState) setFileStaged(path string, staged bool) {
 	files := p.changeFiles()
 	for i := range files {
-		if files[i].Path == path {
+		if files[i].Path == path && files[i].Staged != staged {
 			files[i].Staged = staged
+			p.publishWorkingChanges()
+			return
 		}
 	}
 }
@@ -55,6 +57,14 @@ func (p *c1PanelsState) syncWorkingFiles() {
 	}
 	p.rebuildFilesTree()
 	p.filesChanged()
+	p.publishWorkingChanges()
+}
+
+// The review and Git panels both project the same working changes. Publish
+// from the edit itself, regardless of which view initiated it.
+func (p *c1PanelsState) publishWorkingChanges() {
+	p.changesChanged()
+	p.gitChanged()
 }
 
 func (p *c1PanelsState) restoreFile(f threadpanel.ChangeFile) {

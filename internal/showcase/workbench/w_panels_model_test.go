@@ -150,6 +150,29 @@ func TestInspectorCommitAndReview(t *testing.T) {
 	}
 }
 
+func TestWorkingChangesNotifyBothPanels(t *testing.T) {
+	p := testCheckoutPanels(t)
+	check := func(name string, edit func()) {
+		t.Helper()
+		git, changes := p.gitRev.Peek(), p.changesRev.Peek()
+		edit()
+		if p.gitRev.Peek() != git+1 || p.changesRev.Peek() != changes+1 {
+			t.Errorf("%s did not update Git and Changes together exactly once", name)
+		}
+	}
+	const path = "README.md"
+	check("first save", func() { p.saveFile(path, "one") })
+	check("next save", func() { p.saveFile(path, "two") })
+	check("stage", func() { p.setFileStaged(path, true) })
+	check("unstage", func() { p.setFileStaged(path, false) })
+	check("commit staged", func() { p.commitChanges("en", "staged") })
+	check("discard file", func() {
+		f := p.changeFiles()[0]
+		p.discardFileMatching(f.Path, f.Revision, f.Staged)
+	})
+	check("discard all", func() { p.gitAction("discard") })
+}
+
 func TestInspectorCommitMessageValidation(t *testing.T) {
 	p := testCheckoutPanels(t)
 	width := ui.NewSignal(float32(760))
@@ -195,6 +218,56 @@ func TestInspectorCommitMessageValidation(t *testing.T) {
 	check("", true)
 	if notifications != 1 || p.worktree.gitCommitSeq != 1 || p.worktree.commits("en")[0].Subject != "test" {
 		t.Fatal("manual commit must publish one trimmed subject")
+	}
+}
+
+func TestSidebarCommitClearsMountedGitDraft(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.nav.init("en")
+	s.selectPanels(s.resolveActiveB1View())
+	p := s.panels()
+	tt := newWorkbenchTester(t, func() {
+		p.renderGitPanel("en", ui.NewSignal(float32(760)), ui.NewSignal(true),
+			s.workspaceChanged, func() { t.Fatal("unexpected navigation") })
+	}, 760, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	field := func() ui.AccessInfo {
+		t.Helper()
+		input, ok := tt.AccessByRole(ui.RoleTextField, "Commit message")
+		if !ok {
+			t.Fatal("missing commit message field")
+		}
+		return input
+	}
+	tt.ClickAt(field().Bounds.Center())
+	tt.Type("earlier draft")
+	tt.Frame()
+	if p.git.CommitMessage != "earlier draft" {
+		t.Fatal("draft was not published")
+	}
+	s.commitWorktree("en", p.location.parent)
+	tt.Frame()
+	if len(p.changeFiles()) != 0 || p.git.CommitMessage != "" {
+		t.Fatal("sidebar commit left pending changes or a draft")
+	}
+	p.saveFile("README.md", "another change")
+	tt.Frame()
+	action, ok := tt.AccessByRole(ui.RoleButton, "Commit changes")
+	if text := field().Value; text != "" || !ok || !action.Disabled || !tt.HasText("Enter a commit message first") {
+		t.Fatalf("new changes recovered a stale commit draft %q or enabled an empty commit", text)
+	}
+	tt.ClickAt(field().Bounds.Center())
+	tt.Type("new subject")
+	tt.Frame()
+	if err := tt.Click("Commit changes"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(p.changeFiles()) != 0 || p.gitData("en").Commits[0].Subject != "new subject" {
+		t.Fatal("the next commit was not submitted with its own message")
 	}
 }
 

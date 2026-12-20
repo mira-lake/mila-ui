@@ -179,12 +179,13 @@ func (p *c1PanelsState) saveFile(filePath, content string) {
 	track := p.worktree != nil && before != content
 	if track && p.worktree.recordSave(rec, before) {
 		p.syncWorkingFiles()
-	} else if active {
-		p.filesChanged()
-	}
-	if track {
-		p.changesChanged()
-		p.gitChanged()
+	} else {
+		if active {
+			p.filesChanged()
+		}
+		if track {
+			p.publishWorkingChanges()
+		}
 	}
 	if active {
 		p.filesPanel.Refresh()

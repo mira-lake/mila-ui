@@ -32,7 +32,6 @@ func (s *State) renderChangesPanel(locale string, _ ui.Reader[float32], reduced 
 	})
 	stage := func(path string, staged bool) {
 		p.setFileStaged(path, staged)
-		p.changesChanged()
 		p.changes.Refresh()
 		s.workspaceChanged()
 	}
@@ -172,7 +171,6 @@ func (p *c1PanelsState) discardFileDialog(locale string, active func() bool, cha
 				return
 			}
 			if p.discardFileMatching(req.path, req.revision, req.staged) {
-				p.changesChanged()
 				p.changes.Refresh()
 				changed()
 			}
