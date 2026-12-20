@@ -55,14 +55,13 @@ var sampleDocuments = [...]struct {
 	staged bool
 }{
 	{file: wbFileRecord{
-		path:      "README.md",
-		language:  "markdown",
-		sizeLabel: "1.8 KB",
-		content:   "# Atlas Workspace\n\nDesktop review workspace combining scoped tabs with live inspector panels.\n\n## Highlights\n\n- **Files**: edit Markdown and source code inline beside a collapsible directory tree.\n- **Changes**: review staged and unstaged diffs with revision-bound viewed markers.\n- **Git**: inspect branch status, commit history, and working tree actions.\n\n```go\nfunc MarkViewed(path, rev string) bool {\n\treturn path != \"\" && rev != \"\"\n}\n```\n",
+		path:     "README.md",
+		language: "markdown",
+		content:  "# Atlas Workspace\n\nDesktop review workspace combining scoped tabs with live inspector panels.\n\n## Highlights\n\n- **Files**: edit Markdown and source code inline beside a collapsible directory tree.\n- **Changes**: review staged and unstaged diffs with revision-bound viewed markers.\n- **Git**: inspect branch status, commit history, and working tree actions.\n\n```go\nfunc MarkViewed(path, rev string) bool {\n\treturn path != \"\" && rev != \"\"\n}\n```\n",
 	}},
 	{
 		file: wbFileRecord{
-			path: "internal/review/view.go", language: "go", sizeLabel: "0.4 KB",
+			path: "internal/review/view.go", language: "go",
 			content: "package review\n\n// MarkViewed binds viewed status to the file's content revision.\nfunc MarkViewed(path, rev string) bool {\n\tif path == \"\" || rev == \"\" {\n\t\treturn false\n\t}\n\treturn store.SetRevision(path, rev)\n}\n",
 		},
 		before: "package review\n\nfunc MarkViewed(path string) bool {\n\tif path == \"\" {\n\t\treturn false\n\t}\n\treturn store.Set(path, true)\n}\n",
@@ -70,47 +69,44 @@ var sampleDocuments = [...]struct {
 	},
 	{
 		file: wbFileRecord{
-			path: "internal/review/state/store.go", language: "go", sizeLabel: "0.5 KB",
+			path: "internal/review/state/store.go", language: "go",
 			content: "package state\n\ntype Store struct {\n\tviewed map[string]string\n}\n\n// IsViewed returns true only while the recorded revision still matches.\nfunc (s *Store) IsViewed(path, rev string) bool {\n\tif rev == \"\" {\n\t\treturn false\n\t}\n\treturn s.viewed[path] == rev\n}\n",
 		},
 		before: "package state\n\ntype Store struct {\n\tviewed map[string]bool\n}\n\nfunc (s *Store) IsViewed(path string) bool {\n\treturn s.viewed[path]\n}\n",
 	},
 	{
 		file: wbFileRecord{
-			path: "internal/review/tests/keyboard_test.go", language: "go", sizeLabel: "0.3 KB",
+			path: "internal/review/tests/keyboard_test.go", language: "go",
 			content: "package review_test\n\nimport \"testing\"\n\nfunc TestFocusOrder(t *testing.T) {\n\tstate := newFixture()\n\tstate.ToggleViewed(\"internal/review/view.go\", \"rev-1\")\n\tif !state.TreeFocused() {\n\t\tt.Fatal(\"tree lost focus after toggle\")\n\t}\n}\n",
 		},
 		before: "package review_test\n\nimport \"testing\"\n\nfunc TestFocusOrder(t *testing.T) {}\n",
 	},
 	{
 		file: wbFileRecord{
-			path: "docs/review.md", language: "markdown", sizeLabel: "0.6 KB",
+			path: "docs/review.md", language: "markdown",
 			content: "# Review Workflow\n\nViewed markers bind to each file's revision token.\nWhen the working tree updates a file, its marker resets automatically.\n",
 		},
 		before: "# Review Workflow\n\nViewed markers stay checked across edits.\n",
 	},
 	{file: wbFileRecord{
-		path:          "assets/diagram.svg",
-		kind:          threadpanel.FileKindImage,
-		language:      "xml",
-		sizeLabel:     "0.9 KB",
-		imageCaption:  "Three-pane desktop workbench flow",
-		imageMetadata: "320 × 160 · SVG",
-		content:       sampleDiagramSVG,
+		path:         "assets/diagram.svg",
+		kind:         threadpanel.FileKindImage,
+		language:     "xml",
+		imageCaption: "Three-pane desktop workbench flow",
+		content:      sampleDiagramSVG,
 	}},
 	{file: wbFileRecord{
-		path:      "preview/summary.html",
-		kind:      threadpanel.FileKindHTML,
-		language:  "html",
-		sizeLabel: "0.5 KB",
-		content:   sampleSummaryHTML,
+		path:     "preview/summary.html",
+		kind:     threadpanel.FileKindHTML,
+		language: "html",
+		content:  sampleSummaryHTML,
 	}},
 	{file: wbFileRecord{
-		path:      "assets/snapshot.bin",
-		kind:      threadpanel.FileKindBinary,
-		sizeLabel: "2.4 MB",
-		binary:    true,
-		readOnly:  true,
+		path:       "assets/snapshot.bin",
+		kind:       threadpanel.FileKindBinary,
+		binarySize: "2.4 MB",
+		binary:     true,
+		readOnly:   true,
 	}},
 }
 

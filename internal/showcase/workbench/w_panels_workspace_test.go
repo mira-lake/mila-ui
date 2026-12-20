@@ -6,6 +6,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/x/sidebar"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
 func TestInspectorCheckoutInputs(t *testing.T) {
@@ -65,7 +66,7 @@ func TestInspectorCommitAndDiscardUpdateFileTree(t *testing.T) {
 	}
 }
 
-func TestInspectorSampleCopiesAndImageLifetime(t *testing.T) {
+func TestInspectorSampleChangesAreIndependent(t *testing.T) {
 	first := testCheckoutPanels(t)
 	change := first.changeFiles()[0]
 	first.setFileStaged(change.Path, false)
@@ -74,18 +75,38 @@ func TestInspectorSampleCopiesAndImageLifetime(t *testing.T) {
 	if got := next.changeFiles(); len(got) != 4 || got[0] != change {
 		t.Fatal("a previous checkout mutated the initial changes")
 	}
+}
+
+func TestInspectorPreviewFollowsSavedContent(t *testing.T) {
+	p := testCheckoutPanels(t)
 	const path = "assets/diagram.svg"
-	rec := next.files[path]
-	if rec.image != nil || !next.openFile(path) {
+	rec := p.files[path]
+	if rec.image != nil || !p.openFile(path) {
 		t.Fatal("expected an unopened diagram")
 	}
-	doc := next.filesData("en").Document
+	doc := p.filesData("en").Document
 	if doc.Image == nil || rec.document("tab").Image != doc.Image {
 		t.Fatal("the inspector and file tab did not reuse the first preview")
 	}
-	next.saveFile(path, `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><circle cx="4" cy="4" r="2"/></svg>`)
-	if saved := next.filesData("en").Document; saved.Image == nil || saved.Image == doc.Image || saved.Content == doc.Content {
-		t.Fatal("the saved diagram kept its old preview or modified a published document")
+	p.saveFile(path, "<svg")
+	broken := rec.document("tab")
+	if broken.Image != nil || broken.ImageMetadata != "" || broken.SizeLabel != "4 B" || broken.Content != "<svg" {
+		t.Error("invalid source retained a preview or metadata from the previous revision")
+	}
+	p.saveFile(path, "")
+	if empty := p.filesData("en").Document; !empty.HasSource || empty.Kind != threadpanel.FileKindImage || empty.Image != nil || empty.SizeLabel != "0 B" {
+		t.Error("clearing the diagram did not leave an editable source")
+	}
+	p.saveFile(path, `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><circle cx="4" cy="4" r="2"/></svg>`)
+	saved := p.filesData("en").Document
+	if saved.Image == nil || saved.Image == doc.Image || saved.ImageMetadata != "8 × 8 · SVG" || saved.SizeLabel != "96 B" {
+		t.Error("the saved diagram did not refresh its preview, dimensions and byte count")
+	}
+	p.gitAction("discard")
+	restored := rec.document("tab")
+	if doc.Content != sampleDiagramSVG || doc.ImageMetadata != "320 × 160 · SVG" || restored.Content != doc.Content ||
+		restored.ImageMetadata != doc.ImageMetadata || restored.SizeLabel != doc.SizeLabel || restored.Image == saved.Image {
+		t.Error("discard did not restore the diagram or modified a published snapshot")
 	}
 }
 

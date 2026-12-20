@@ -8,22 +8,23 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
 type wbFileRecord struct {
-	path          string
-	revision      int
-	content       string
-	language      string
-	sizeLabel     string
-	imageCaption  string
-	imageMetadata string
-	kind          threadpanel.FileKind
-	image         ui.ImageSource
-	binary        bool
-	readOnly      bool
+	path         string
+	revision     int
+	content      string
+	language     string
+	binarySize   string
+	imageCaption string
+	kind         threadpanel.FileKind
+	image        *ui.SVG
+	imageChecked bool
+	binary       bool
+	readOnly     bool
 }
 
 func (p *c1PanelsState) openFile(filePath string) bool {
@@ -164,15 +165,7 @@ func (p *c1PanelsState) rebuildFilesTree() {
 func (rec *wbFileRecord) setContent(content string) {
 	rec.content = content
 	rec.revision++
-	if rec.image != nil {
-		rec.updateImage()
-	}
-}
-
-func (rec *wbFileRecord) updateImage() {
-	if parsed, err := ui.ParseSVG([]byte(rec.content)); err == nil {
-		rec.image = parsed
-	}
+	rec.image, rec.imageChecked = nil, false
 }
 
 func (p *c1PanelsState) saveFile(filePath, content string) {
@@ -235,15 +228,31 @@ func (rec *wbFileRecord) document(revision string) *threadpanel.FileDocument {
 	if rec == nil {
 		return nil
 	}
-	if rec.kind == threadpanel.FileKindImage && rec.image == nil {
-		rec.updateImage()
-	}
-	return &threadpanel.FileDocument{
+	doc := &threadpanel.FileDocument{
 		Path: rec.path, Revision: revision,
-		Content: rec.content, Language: rec.language, SizeLabel: rec.sizeLabel,
-		Image: rec.image, ImageCaption: rec.imageCaption, ImageMetadata: rec.imageMetadata,
+		Content: rec.content, Language: rec.language,
 		Kind: rec.kind, Binary: rec.binary, ReadOnly: rec.readOnly,
 	}
+	if rec.binary {
+		doc.SizeLabel = rec.binarySize
+		return doc
+	}
+	doc.SizeLabel = dropzone.FormatFileSize(int64(len(rec.content)))
+	doc.HasSource = rec.kind == threadpanel.FileKindImage || rec.kind == threadpanel.FileKindHTML
+	if doc.Kind == threadpanel.FileKindImage {
+		// Cache failures too, so a broken source is parsed once per save.
+		if !rec.imageChecked {
+			rec.image, _ = ui.ParseSVG([]byte(rec.content))
+			rec.imageChecked = true
+		}
+		if rec.image != nil {
+			w, h := rec.image.Size()
+			doc.Image = rec.image
+			doc.ImageCaption = rec.imageCaption
+			doc.ImageMetadata = fmt.Sprintf("%g × %g · SVG", w, h)
+		}
+	}
+	return doc
 }
 
 func (p *c1PanelsState) filesData(locale string) threadpanel.FilesData {
