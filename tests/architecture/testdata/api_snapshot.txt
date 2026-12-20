@@ -9950,6 +9950,7 @@ pkg x/threadpanel
     field Code ui/editor.State
     field ImageViewer imageviewer.State
     field Scroll *ui.ScrollState
+    method (*FilesState) HasUnsavedChanges(path string) bool
     method (*FilesState) Reset()
     method (*FilesState) RevealActive(highlight bool)
   type FilesTreePosition string

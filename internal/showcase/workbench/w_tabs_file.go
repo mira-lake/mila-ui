@@ -13,12 +13,47 @@ import (
 type workspaceFile struct {
 	fileView                      threadpanel.FileViewState
 	record                        *wbFileRecord
+	draftOwner                    *c1PanelsState
 	savedRevision, bufferRevision int
 }
 
 func (f *workspaceFile) close() {
+	f.setDraftOwner(nil)
 	f.fileView.Reset()
 	f.record = nil
+}
+
+// A retained tab can be unmounted while another session edits the same
+// checkout. Count drafts until save, undo or close, without scanning sessions
+// or copying the editor text on each keystroke.
+func (f *workspaceFile) setDraftOwner(owner *c1PanelsState) {
+	if owner == f.draftOwner {
+		return
+	}
+	prev := f.draftOwner
+	f.draftOwner = owner
+	if prev != nil {
+		f.record.tabDrafts--
+		prev.gitChanged()
+	}
+	if owner != nil {
+		f.record.tabDrafts++
+		owner.gitChanged()
+	}
+}
+
+func (f *workspaceFile) draftCheckout(p *c1PanelsState) *c1PanelsState {
+	if f.record == nil || p.worktree == nil {
+		return nil
+	}
+	if threadpanel.ResolveFileKind(f.record.path, f.record.kind) == threadpanel.FileKindMarkdown {
+		if f.fileView.Markdown.Dirty() {
+			return p
+		}
+	} else if buf := f.fileView.Code.Buffer; buf != nil && buf.Modified() {
+		return p
+	}
+	return nil
 }
 
 type workspaceFileSnapshot struct {

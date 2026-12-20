@@ -16,6 +16,7 @@ type worktreeMeta struct {
 	ahead           int
 	behind          int
 	changes         []threadpanel.ChangeFile
+	stashes         [][]threadpanel.ChangeFile
 	gitCommits      []threadpanel.GitCommit
 	gitCommitLocale string
 	gitCommitSeq    int

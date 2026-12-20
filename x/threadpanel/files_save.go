@@ -17,6 +17,17 @@ type filesSaves struct {
 	pending [][sha256.Size]byte
 }
 
+// HasUnsavedChanges reports whether the retained editor for path has a local
+// edit or an active composition. Check before replacing a document from
+// outside FilesPanel, including while the panel is unmounted.
+func (s *FilesState) HasUnsavedChanges(path string) bool {
+	if s == nil || !s.hasLastDocPath || s.lastDocPath != path {
+		return false
+	}
+	return s.composing() || s.hasCodeSynced && s.codeDirty() ||
+		s.hasMDSynced && ui.Untrack(s.Markdown.Dirty)
+}
+
 func (s *FilesState) saveDocument(key filesDocSyncKey, content string, send func(string, string)) {
 	s.cancelAutoSave()
 	if s.composing() {

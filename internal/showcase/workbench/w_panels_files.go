@@ -16,6 +16,7 @@ import (
 type wbFileRecord struct {
 	path         string
 	revision     int
+	tabDrafts    int
 	content      string
 	language     string
 	binarySize   string
@@ -168,6 +169,10 @@ func (rec *wbFileRecord) setContent(content string) {
 	rec.image, rec.imageChecked = nil, false
 }
 
+func (rec *wbFileRecord) changeRevision() string {
+	return fmt.Sprintf("rev-%d", rec.revision)
+}
+
 func (p *c1PanelsState) saveFile(filePath, content string) {
 	rec := p.files[filePath]
 	if rec == nil || rec.readOnly {
@@ -216,7 +221,7 @@ func (rec *wbFileRecord) changeFrom(before string, staged bool) threadpanel.Chan
 		diff := editor.DiffState{Old: editor.NewBuffer(before), New: editor.NewBuffer(rec.content)}
 		added, deleted := diff.Stats()
 		return threadpanel.ChangeFile{
-			Path: rec.path, Revision: fmt.Sprintf("rev-%d", rec.revision),
+			Path: rec.path, Revision: rec.changeRevision(),
 			Language: rec.language, Staged: staged, IsTest: strings.HasSuffix(rec.path, "_test.go"),
 			OldText: before, NewText: rec.content, Added: uint64(added), Deleted: uint64(deleted),
 		}

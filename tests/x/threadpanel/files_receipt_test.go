@@ -62,6 +62,9 @@ func TestFilesSaveAcknowledgement(t *testing.T) {
 			clickEditorBody(t, tt, doc.Path)
 			buf := state.Code.Buffer
 			tt.Compose(marked, len([]rune(marked)))
+			if !state.HasUnsavedChanges(doc.Path) || state.HasUnsavedChanges("other.go") {
+				t.Fatal("marked text should protect just the active file")
+			}
 			tt.Advance(time.Second)
 			if len(edits) != 0 || len(saves) != 0 {
 				t.Fatalf("marked text published: %v %v", edits, saves)
@@ -137,6 +140,9 @@ func TestFilesLateSaveBaseline(t *testing.T) {
 			buf := w.source.Buffer
 			check := func(text string, dirty bool) {
 				t.Helper()
+				if w.panel.HasUnsavedChanges(path) != dirty || w.panel.HasUnsavedChanges("other.md") {
+					t.Fatalf("wrong saved state for %q after a late acknowledgement", text)
+				}
 				if w.source.Buffer != buf || buf.String() != text || !buf.CanUndo() || !w.source.Focused() {
 					t.Fatalf("lost editing state at %q", text)
 				}

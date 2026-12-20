@@ -12,6 +12,9 @@ func (s *State) renderB1FileTab(locale string, tab *b1Tab, reduced bool) {
 	key, path := s.b1.activeViewKey, tab.filePath
 	current := func() bool { return s.isActivePanels(panels) && s.isActiveB1Tab(key, tab) }
 	wbWithReduced(reduced, func() {
+		// FileView cancels composition when it detaches. Recheck the retained
+		// buffer after its cleanup, including text that predates the mark.
+		ui.OnCleanup(func() { tab.setDraftOwner(tab.draftCheckout(panels)) })
 		tab.workspaceFile.view(func() *wbFileRecord {
 			s.observeWorkspace()
 			return panels.files[path]
@@ -42,6 +45,17 @@ func (s *State) renderB1FileTab(locale string, tab *b1Tab, reduced bool) {
 				}
 			},
 		})
+		if panels.worktree != nil {
+			ui.Watch(func() *c1PanelsState {
+				s.observeWorkspace()
+				if code := &tab.fileView.Code; code.Buffer != nil {
+					code.Version()
+				}
+				return tab.draftCheckout(panels)
+			}, func(owner, _ *c1PanelsState) {
+				tab.setDraftOwner(owner)
+			})
+		}
 	}, style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
 }
 

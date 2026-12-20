@@ -19,6 +19,8 @@
 
 For `FilesPanel` or `FileView`, keep the last saved text in `FileDocument.Content` and its version in `Revision`. To resume unsaved work, set `FileDocument.Draft` to a pointer to an immutable string. A pointer to `""` restores an empty draft. A nil pointer loads the saved text. The editor reads the draft once on load. Clear it when confirming a save with the new content and revision.
 
+Before replacing a file from another panel, check `FilesState.HasUnsavedChanges(path)`. It reports edits and active text composition for the retained document, including edits kept while the file panel is closed. The host owns drafts for other files.
+
 Set `FileDocument.HasSource` for HTML and text-backed images such as SVG so the source editor stays available after saving an empty file. Non-empty `Content` or an explicit `Draft` already indicates that source is available. Leave the flag unset for a preview-only image.
 
 Set `FileViewOptions.RetainOnUnmount` on `FileView` when a tab switch unmounts the document. The view releases transient UI resources while the state retains its draft, revision and undo history. Call `FileViewState.Reset()` when replacing the source or clearing the tab draft.

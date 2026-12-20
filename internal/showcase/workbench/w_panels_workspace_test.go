@@ -230,11 +230,17 @@ func TestInspectorSameWorktreeIDInTwoProjects(t *testing.T) {
 	}
 	first := open("alpha")
 	first.saveFile("README.md", "saved in first")
+	first.gitAction("stash")
 	second := open("beta")
+	second.gitAction("stash-pop")
 	if first == second || first.worktree == second.worktree || len(second.changeFiles()) != 0 {
 		t.Error("an equal worktree ID shared changes between projects")
 	}
 	second.saveFile("README.md", "saved in second")
+	open("alpha").gitAction("stash-pop")
+	if first.files["README.md"].content != "saved in first" || len(first.changeFiles()) != 1 {
+		t.Fatal("an equal worktree ID consumed a different project's stash")
+	}
 	s.syncRemovedProject("alpha")
 	if got := open("beta"); got != second || len(got.changeFiles()) != 1 || got.files["README.md"].content != "saved in second" {
 		t.Fatal("removing one project affected the other checkout")

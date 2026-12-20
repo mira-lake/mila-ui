@@ -157,13 +157,15 @@ func TestWorkingChangesNotifyBothPanels(t *testing.T) {
 		git, changes := p.gitRev.Peek(), p.changesRev.Peek()
 		edit()
 		if p.gitRev.Peek() != git+1 || p.changesRev.Peek() != changes+1 {
-			t.Errorf("%s did not update Git and Changes together exactly once", name)
+			t.Fatalf("%s did not update Git and Changes together exactly once", name)
 		}
 	}
 	const path = "README.md"
 	check("first save", func() { p.saveFile(path, "one") })
 	check("next save", func() { p.saveFile(path, "two") })
 	check("stage", func() { p.setFileStaged(path, true) })
+	check("stash", func() { p.gitAction("stash") })
+	check("restore", func() { p.gitAction("stash-pop") })
 	check("unstage", func() { p.setFileStaged(path, false) })
 	check("commit staged", func() { p.commitChanges("en", "staged") })
 	check("discard file", func() {

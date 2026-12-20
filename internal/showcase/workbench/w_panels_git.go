@@ -3,7 +3,6 @@ package workbench
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
@@ -202,10 +201,6 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 	if p.worktree.ahead == 0 && p.worktree.behind == 0 {
 		syncState = threadpanel.GitSyncEven
 	}
-	noChangesReason := ""
-	if !showCommitBox {
-		noChangesReason = wbText(locale, "当前没有未提交改动", "No uncommitted changes")
-	}
 
 	var options []threadpanel.GitBranchOption
 	for _, ref := range p.bases.choices() {
@@ -224,12 +219,9 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 		ShowCommitBox: showCommitBox,
 		CommitFiles:   commitFiles,
 		PrimaryAction: primary,
-		MenuActions: append(actions,
-			threadpanel.GitMenuAction{ID: "stash", Label: wbText(locale, "Stash 变更", "Stash changes"), Command: "git stash", Icon: icons.Archive(), Section: 1, Disabled: !showCommitBox, Reason: noChangesReason},
-			threadpanel.GitMenuAction{ID: "discard", Label: wbText(locale, "放弃全部未提交改动", "Discard all changes"), Command: "git checkout -- .", Icon: icons.Trash2(), Section: 2, Danger: true, HoldDuration: 600 * time.Millisecond, Disabled: !showCommitBox, Reason: noChangesReason},
-		),
-		Commits: commits,
-		Now:     p.now,
+		MenuActions:   p.appendWorkingActions(actions, locale),
+		Commits:       commits,
+		Now:           p.now,
 	}
 }
 
@@ -245,14 +237,11 @@ func (p *c1PanelsState) gitAction(id string) {
 		}
 	case "publish", "push":
 		p.worktree.pushBranch()
-	case "stash":
-		p.replaceChanges(nil)
+	case "stash", "discard":
+		p.clearWorkingChanges(id == "stash")
 		return
-	case "discard":
-		for _, file := range p.worktree.changes {
-			p.restoreFile(file)
-		}
-		p.replaceChanges(nil)
+	case "stash-pop":
+		p.restoreStash()
 		return
 	}
 	p.gitChanged()
