@@ -1,8 +1,6 @@
 package messagenav
 
 import (
-	"slices"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 )
@@ -19,8 +17,12 @@ type IndexQuery struct {
 	IncludeReverted bool
 }
 
-// Matches tests an entry using the same search rules as Navigator.
+// Matches checks history visibility, then the exact round or the default
+// text fields (Label, Detail and Meta). Hosts can index additional text.
 func (q IndexQuery) Matches(e Entry) bool {
+	if q.Round > 0 {
+		return e.Round == q.Round && (q.IncludeReverted || !e.Reverted)
+	}
 	return messagenavcore.MatchesEntry(toCoreEntry(e), q.Text, true, false, !q.IncludeReverted)
 }
 
@@ -46,10 +48,11 @@ type EntryIndex struct {
 }
 
 // IndexedNavigator is Navigator for a host with a searchable history index.
-// Read supplies the matching keys reactively. The navigator resolves entries
-// only for displayed rows, navigation and accessibility. Keep read and the
-// index callbacks fast and synchronous. For external data, fetch outside the
-// view and publish a new immutable index when it arrives. A nil state or
+// The reader supplies matching keys reactively. Text matches can include
+// content such as attachment names. Use the search field to find entries.
+// List navigation resolves only displayed, selected or requested entries.
+// Keep callbacks synchronous. Fetch external data outside the view and
+// publish an immutable result for the current query only. A nil state or
 // reader returns an empty element.
 func IndexedNavigator(s *NavigatorState, read func(IndexQuery) EntryIndex, o NavigatorOptions) ui.Element {
 	if s == nil || read == nil {
@@ -91,17 +94,8 @@ func (r *entrySnapshot) EntryAt(i int) messagenavcore.Entry {
 	return toCoreEntry(r.item(i))
 }
 
-// DisplayIndex returns an anchor's current result position or -1.
-func (r *entrySnapshot) DisplayIndex(id string) int {
-	if r.index != nil && len(r.keys) > 0 {
-		k := r.index.Lookup.Key(id)
-		if k != 0 {
-			if i, found := slices.BinarySearch(r.keys, k); found && r.item(i).ID == id {
-				return i
-			}
-		}
-	} else if i, ok := r.byID[id]; ok {
-		return i
-	}
-	return -1
+// DisplayEntry resolves the anchor and its position together.
+func (r *entrySnapshot) DisplayEntry(id string) (int, messagenavcore.Entry) {
+	i, e := r.lookup(id)
+	return i, toCoreEntry(e)
 }

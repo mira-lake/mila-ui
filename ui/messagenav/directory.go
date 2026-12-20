@@ -370,12 +370,8 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		})
 
 		// Virtualized entry list.
-		list = selection.list(viewport, readLabel, func(entryID string, key uint64) {
-			readRow := func() (int, Entry, bool) {
-				i, e := rows.Get().lookup(entryID)
-				return i, e, i >= 0
-			}
-
+		list = selection.list(viewport, readLabel, func(e Entry, key uint64) {
+			entryID := e.ID
 			isCurrent := func() bool {
 				return entryID != "" && activeSel.Is(entryID)
 			}
@@ -387,12 +383,8 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 				Key(makeRowKey(entryID).String()).
 				TabStop(false).
 				KeepFocus().
-				Label(func() string {
-					_, e, _ := readRow()
-					return e.Label
-				}).
+				Label(e.Label).
 				Description(func() string {
-					_, e, _ := readRow()
 					revertedText := ""
 					if e.Reverted {
 						revertedText = i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavReverted", nil)
@@ -514,9 +506,9 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 
 			b.Children(func() {
 				if o.Numbered {
-					renderSourceRow(c, &st.core.TextScratch, tokens, cfg.floating, readRow, normQuerySig.Get, isCurrent, isSelected, numberWidthMemo.Get, revertedWidthMemo.Get, listWidthSig.Get)
+					renderSourceRow(c, &st.core.TextScratch, tokens, cfg.floating, e, normQuerySig.Get, isCurrent, isSelected, numberWidthMemo.Get, revertedWidthMemo.Get, listWidthSig.Get)
 				} else {
-					renderFullDirectoryRow(c, &st.core.TextScratch, tokens, cfg.floating, readRow, normQuerySig.Get, isCurrent, isSelected, listWidthSig.Get)
+					renderFullDirectoryRow(c, &st.core.TextScratch, tokens, cfg.floating, e, normQuerySig.Get, isCurrent, isSelected, listWidthSig.Get)
 				}
 			})
 		})
@@ -657,7 +649,7 @@ func renderFullDirectoryRow(
 	scratch *messagenavcore.TextScratch,
 	tokens ui.Reader[*theme.Tokens],
 	floating bool,
-	readRow func() (int, Entry, bool),
+	e Entry,
 	readQuery func() string,
 	isCurrent func() bool,
 	isSelected func() bool,
@@ -686,21 +678,15 @@ func renderFullDirectoryRow(
 			s.Gap(6),
 			s.Align(s.Center),
 		).Children(func() {
-			ui.Show(func() bool {
-				_, e, _ := readRow()
-				return e.Kind == Chapter
-			}, func() {
+			if e.Kind == Chapter {
 				ui.Box().Style(
 					s.Size(s.Px(5), s.Px(5)),
 					s.NoShrink(true),
 					paintutil.MicroRadius(tokens),
 					s.Background(func() s.Color { return tokens.Get().Action.InlineText }),
 				)
-			})
-			highlightSpans(c, scratch, tokens, func() string {
-				_, e, _ := readRow()
-				return e.Meta
-			}, readQuery, spanDisplayConfig{
+			}
+			highlightSpans(c, scratch, tokens, func() string { return e.Meta }, readQuery, spanDisplayConfig{
 				readColors: mutedColors,
 			}).Style(
 				s.Grow(1),
@@ -711,10 +697,7 @@ func renderFullDirectoryRow(
 			)
 		})
 
-		highlightSpans(c, scratch, tokens, func() string {
-			_, e, _ := readRow()
-			return e.Label
-		}, readQuery, spanDisplayConfig{
+		highlightSpans(c, scratch, tokens, func() string { return e.Label }, readQuery, spanDisplayConfig{
 			excerpt:    true,
 			maxLines:   1,
 			readAvailW: rowTextWidth,
@@ -738,10 +721,7 @@ func renderFullDirectoryRow(
 			paintutil.LabelSize(tokens),
 		)
 
-		highlightSpans(c, scratch, tokens, func() string {
-			_, e, _ := readRow()
-			return e.Detail
-		}, readQuery, spanDisplayConfig{
+		highlightSpans(c, scratch, tokens, func() string { return e.Detail }, readQuery, spanDisplayConfig{
 			excerpt:    true,
 			maxLines:   1,
 			readAvailW: rowTextWidth,
@@ -805,7 +785,7 @@ func renderSourceRow(
 	scratch *messagenavcore.TextScratch,
 	tokens ui.Reader[*theme.Tokens],
 	floating bool,
-	readRow func() (int, Entry, bool),
+	e Entry,
 	readQuery func() string,
 	isCurrent func() bool,
 	isSelected func() bool,
@@ -814,7 +794,6 @@ func renderSourceRow(
 	readListWidth func() float32,
 ) {
 	sourceTextWidth := func() float32 {
-		_, e, _ := readRow()
 		avail := readListWidth() - 19 - 2*theme.BorderWidthBase - readNumWidth() - 8
 		if e.Kind == Chapter {
 			avail -= 5 + 8
@@ -824,7 +803,7 @@ func renderSourceRow(
 		}
 		return max(0, avail)
 	}
-	sourceWeight := func(e Entry, cur bool, query string) s.Weight {
+	sourceWeight := func(cur bool, query string) s.Weight {
 		if e.Reverted {
 			return s.Regular
 		}
@@ -842,17 +821,13 @@ func renderSourceRow(
 		s.Gap(8),
 		s.Align(s.Start),
 	).Children(func() {
-		ui.Text(func() string {
-			_, e, _ := readRow()
-			return messagenavcore.TurnNumberText(e.Round)
-		}).Style(
+		ui.Text(messagenavcore.TurnNumberText(e.Round)).Style(
 			s.TextAlign(s.End),
 			s.Padding(3, 0, 0, 0),
 			s.SingleLine(true),
 			s.NoShrink(true),
 			s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
-				_, e, _ := readRow()
 				cur := isCurrent()
 				sel := isSelected()
 				numColor := tok.Text.Muted
@@ -877,10 +852,7 @@ func renderSourceRow(
 			}),
 		)
 
-		ui.Show(func() bool {
-			_, e, _ := readRow()
-			return e.Kind == Chapter
-		}, func() {
+		if e.Kind == Chapter {
 			ui.Box().Style(
 				s.Size(s.Px(5), s.Px(5)),
 				s.Margin(6.5, 0, 0, 0),
@@ -888,11 +860,10 @@ func renderSourceRow(
 				paintutil.MicroRadius(tokens),
 				s.Background(func() s.Color { return tokens.Get().Action.InlineText }),
 			)
-		})
+		}
 
 		isActive := ui.NewMemo(func() bool { return isCurrent() || isSelected() })
 		highlightSpans(c, scratch, tokens, func() string {
-			_, e, _ := readRow()
 			return messagenavcore.SourceText(e.Label, e.Detail, readQuery())
 		}, readQuery, spanDisplayConfig{
 			excerpt:    true,
@@ -900,11 +871,9 @@ func renderSourceRow(
 			lineHeight: 1.46,
 			readAvailW: sourceTextWidth,
 			readFont: func(tok *theme.Tokens) (string, float32, s.Weight) {
-				_, e, _ := readRow()
-				return tok.Typography.UIFont, tok.Typography.Label, sourceWeight(e, isCurrent(), readQuery())
+				return tok.Typography.UIFont, tok.Typography.Label, sourceWeight(isCurrent(), readQuery())
 			},
 			readColors: func(tok *theme.Tokens) (s.Color, s.Color) {
-				_, e, _ := readRow()
 				active := isActive.Get()
 				ink := tok.Text.Primary
 				if e.Kind == Chapter {
@@ -930,18 +899,14 @@ func renderSourceRow(
 			s.Ellipsis("…"),
 			s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
-				_, e, _ := readRow()
 				return s.Of(
 					s.FontSize(tok.Typography.Label),
-					s.FontWeight(sourceWeight(e, isCurrent(), readQuery())),
+					s.FontWeight(sourceWeight(isCurrent(), readQuery())),
 				)
 			}),
 		)
 
-		ui.Show(func() bool {
-			_, e, _ := readRow()
-			return e.Reverted
-		}, func() {
+		if e.Reverted {
 			ui.Box().Style(
 				s.Padding(1, 5),
 				s.Margin(2, 0, 0, 0),
@@ -954,6 +919,6 @@ func renderSourceRow(
 					paintutil.MicroCaption(tokens),
 				)
 			})
-		})
+		}
 	})
 }

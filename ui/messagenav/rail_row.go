@@ -32,9 +32,9 @@ func (p *railPointer) clear() {
 
 // Hover can arrive without a move. Seed the wave at the row center only
 // on entry, preserving the last precise pointer position across rows.
-func (p *railPointer) update(view *railViewport, key entryRowKey, y float32, move bool) bool {
-	idx := view.rows.Peek().DisplayIndex(key.id)
-	if idx < 0 {
+func (p *railPointer) update(view *railViewport, key entryRowKey, k uint64, y float32, move bool) bool {
+	idx, ok := view.rows.Peek().indexOfKey(k)
+	if !ok {
 		return false
 	}
 	if move || !p.over.Peek() {
@@ -49,12 +49,12 @@ func (p *railPointer) update(view *railViewport, key entryRowKey, y float32, mov
 	return true
 }
 
-func (p *railPointer) bindRow(b ui.Element, key entryRowKey, hover func(entryRowKey, float32, bool), stepPreview func()) *ui.Signal[bool] {
+func (p *railPointer) bindRow(b ui.Element, key entryRowKey, hover func(float32, bool), stepPreview func()) *ui.Signal[bool] {
 	pressed := ui.NewSignal(false).OwnedWrite()
 	b.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerMove:
-			hover(key, ev.Y, true)
+			hover(ev.Y, true)
 		case ui.PointerPress:
 			pressed.Set(ev.Button == 0)
 		case ui.PointerRelease, ui.PointerCancel:
@@ -63,7 +63,7 @@ func (p *railPointer) bindRow(b ui.Element, key entryRowKey, hover func(entryRow
 	})
 	b.OnHover(func(in bool) {
 		if in {
-			hover(key, 0, false)
+			hover(0, false)
 		} else if p.hovered == key {
 			p.hovered = entryRowKey{}
 			stepPreview()
@@ -72,21 +72,15 @@ func (p *railPointer) bindRow(b ui.Element, key entryRowKey, hover func(entryRow
 	return pressed
 }
 
-func mountRailButton(entryID string, view *railViewport, activeID, pendingID prop.Text) ui.Element {
+func mountRailButton(entry Entry, view *railViewport, activeID, pendingID prop.Text) ui.Element {
 	b := ui.ButtonBase().
 		TabStop(false).
 		KeepFocus().
-		Label(func() string {
-			_, e := view.rows.Get().lookup(entryID)
-			return e.Label
-		}).
-		Description(func() string {
-			_, e := view.rows.Get().lookup(entryID)
-			return e.Meta + " · " + e.Detail
-		}).
+		Label(entry.Label).
+		Description(entry.Meta+" · "+entry.Detail).
 		Busy(func() bool {
 			pid := prop.ReadText(pendingID)
-			return pid != "" && entryID == pid
+			return pid != "" && entry.ID == pid
 		}).
 		Style(
 			s.Width(s.Fill),
@@ -97,7 +91,7 @@ func mountRailButton(entryID string, view *railViewport, activeID, pendingID pro
 		ui.Watch(func() bool {
 			_ = view.rows.Get()
 			aid := activeID()
-			return aid != "" && entryID == aid
+			return aid != "" && entry.ID == aid
 		}, func(cur, _ bool) {
 			if !b.Valid() {
 				return

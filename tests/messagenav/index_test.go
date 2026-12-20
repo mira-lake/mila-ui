@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
@@ -12,27 +13,35 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-type numberedLookup map[uint64]bool
-
-func (seen numberedLookup) Entry(key uint64) messagenav.Entry {
-	seen[key] = true
-	round := int(key / 3)
-	return messagenav.Entry{ID: strconv.Itoa(round), Round: round, Label: fmt.Sprintf("Prompt %d", round)}
+type numberedLookup struct {
+	seen  map[uint64]bool
+	calls int
 }
 
-func (numberedLookup) Key(id string) uint64 {
+func (l *numberedLookup) Entry(key uint64) messagenav.Entry {
+	l.seen[key] = true
+	l.calls++
+	round := int(key / 3)
+	return messagenav.Entry{ID: strconv.Itoa(round), Round: round, Meta: "Turn", Label: fmt.Sprintf("Prompt %d", round)}
+}
+
+func (*numberedLookup) Key(id string) uint64 {
 	num, _ := strconv.ParseUint(id, 10, 64)
 	return num * 3
 }
 
-func TestIndexedNavigatorOnlyResolvesRequestedRows(t *testing.T) {
-	const n = 100000
+func numberedIndex(n int) ([]uint64, *numberedLookup) {
 	keys := make([]uint64, n)
 	for i := range keys {
 		keys[i] = uint64(i+1) * 3
 	}
+	return keys, &numberedLookup{seen: make(map[uint64]bool)}
+}
+
+func TestIndexedNavigatorOnlyResolvesRequestedRows(t *testing.T) {
+	const n = 100000
+	keys, lookup := numberedIndex(n)
 	var state messagenav.NavigatorState
-	seen := numberedLookup{}
 	var jumps []string
 	read := func(q messagenav.IndexQuery) messagenav.EntryIndex {
 		matches := keys
@@ -43,7 +52,7 @@ func TestIndexedNavigatorOnlyResolvesRequestedRows(t *testing.T) {
 			}
 		}
 		return messagenav.EntryIndex{
-			Keys: matches, Lookup: seen, IndexedTurns: n, MaxRound: n,
+			Keys: matches, Lookup: lookup, IndexedTurns: n, MaxRound: n,
 		}
 	}
 	h := testkit.New(t, func() {
@@ -67,8 +76,157 @@ func TestIndexedNavigatorOnlyResolvesRequestedRows(t *testing.T) {
 	if !slices.Equal(jumps, []string{"45000"}) || state.Open() {
 		t.Fatalf("selection=%q, open=%v", jumps, state.Open())
 	}
-	if !seen[135000] || len(seen) > 200 {
-		t.Fatalf("resolved %d distinct entries for one jump", len(seen))
+	if !lookup.seen[135000] || len(lookup.seen) > 200 {
+		t.Fatalf("resolved %d distinct entries for one jump", len(lookup.seen))
+	}
+}
+
+func TestIndexedNavigatorBoundsFocusedKeysAndHover(t *testing.T) {
+	const n = 100000
+	keys, lookup := numberedIndex(n)
+	var state messagenav.NavigatorState
+	var jumps []string
+	h := testkit.New(t, func() {
+		messagenav.IndexedNavigator(&state, func(messagenav.IndexQuery) messagenav.EntryIndex {
+			return messagenav.EntryIndex{Keys: keys, Lookup: lookup, IndexedTurns: n, MaxRound: n}
+		}, messagenav.NavigatorOptions{
+			Options: messagenav.Options{ActiveID: prop.Str("1"), OnNavigate: func(id string) { jumps = append(jumps, id) }},
+		})
+	}, testkit.WithSize(900, 700))
+	h.SetLocale("en")
+	row, ok := h.AccessByRole(ui.RoleButton, "Prompt 2")
+	if !ok {
+		t.Fatal("missing rail button")
+	}
+	if _, ok := h.AccessByRole(ui.RoleListItem, "Turn · Prompt 2"); !ok {
+		t.Error("missing accessible row name")
+	}
+	pt := row.Bounds.Center()
+	h.MoveTo(pt)
+	h.Advance(300 * time.Millisecond)
+	if !h.HasText("Prompt 2") {
+		t.Error("rail preview did not open")
+	}
+	next, ok := h.AccessByRole(ui.RoleButton, "Prompt 3")
+	if !ok {
+		t.Fatal("missing adjacent rail button")
+	}
+	positions := []ui.Point{next.Bounds.Center(), pt}
+	before := lookup.calls
+	for i := range 8 {
+		h.MoveTo(positions[i%2])
+		h.Advance(16 * time.Millisecond)
+	}
+	t.Logf("resolutions during movement = %d", lookup.calls-before)
+	if calls := lookup.calls - before; calls > 48 {
+		t.Errorf("eight moves between rail buttons resolved %d entries", calls)
+	}
+	h.ClickAt(pt)
+	before = lookup.calls
+	h.Key(0, ui.KeyZ)
+	t.Logf("resolutions for one unmatched letter = %d", lookup.calls-before)
+	if calls := lookup.calls - before; calls > 8 {
+		t.Errorf("one unmatched letter resolved %d entries", calls)
+	}
+	h.Key(0, ui.KeyDown)
+	if !slices.Equal(jumps, []string{"2", "3"}) {
+		t.Errorf("rail click and arrow selections = %q", jumps)
+	}
+}
+
+func TestIndexQueryMatchesExactRound(t *testing.T) {
+	q := messagenav.IndexQuery{Round: 5}
+	if q.Matches(messagenav.Entry{Round: 1}) || !q.Matches(messagenav.Entry{Round: 5, Kind: messagenav.Chapter}) ||
+		q.Matches(messagenav.Entry{Round: 5, Reverted: true}) {
+		t.Fatal("exact round and history filters did not apply together")
+	}
+	q.IncludeReverted = true
+	if !q.Matches(messagenav.Entry{Round: 5, Reverted: true}) {
+		t.Fatal("reverted turn missing after opting in")
+	}
+}
+
+func TestIndexedNavigatorPinnedDirectoryKeys(t *testing.T) {
+	const n = 100000
+	keys, lookup := numberedIndex(n)
+	var state messagenav.NavigatorState
+	state.SetOpen(true)
+	prefs := ui.NewSignal(messagenav.NavigatorPrefs{Pinned: true})
+	var jumps []string
+	h := testkit.New(t, func() {
+		messagenav.IndexedNavigator(&state, func(messagenav.IndexQuery) messagenav.EntryIndex {
+			return messagenav.EntryIndex{Keys: keys, Lookup: lookup, IndexedTurns: n, MaxRound: n}
+		}, messagenav.NavigatorOptions{
+			Options: messagenav.Options{OnNavigate: func(id string) { jumps = append(jumps, id) }},
+			Prefs:   prefs,
+		})
+	}, testkit.WithSize(900, 700), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	if err := h.Click("Search conversation"); err != nil {
+		t.Fatal(err)
+	}
+	h.Key(0, ui.KeyEnter)
+	before := lookup.calls
+	h.Key(0, ui.KeyZ)
+	if calls := lookup.calls - before; calls > 8 {
+		t.Errorf("focused directory resolved %d entries for one letter", calls)
+	}
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	if !state.Open() || !slices.Equal(jumps, []string{"1", "2", "2"}) {
+		t.Fatalf("pinned selection and activation = %q, open=%v", jumps, state.Open())
+	}
+}
+
+func TestDirectorySliceRetainsPrefixSearch(t *testing.T) {
+	var state messagenav.State
+	entries := []messagenav.Entry{{ID: "a", Meta: "A", Label: "First"}, {ID: "z", Meta: "Z", Label: "Last"}}
+	var jumps []string
+	h := testkit.New(t, func() {
+		messagenav.Directory(&state, entries, messagenav.DirectoryOptions{
+			Options: messagenav.Options{OnNavigate: func(id string) { jumps = append(jumps, id) }},
+		})
+	}, testkit.WithSize(500, 400))
+	if err := h.Click("First"); err != nil {
+		t.Fatal(err)
+	}
+	h.Key(0, ui.KeyZ)
+	if !slices.Equal(jumps, []string{"a", "z"}) {
+		t.Fatalf("slice prefix selection = %q", jumps)
+	}
+}
+
+func TestIndexedNavigatorAcceptsHostTextMatches(t *testing.T) {
+	var state messagenav.NavigatorState
+	state.SetOpen(true)
+	prefs := ui.NewSignal(messagenav.NavigatorPrefs{Pinned: true})
+	var jumps []string
+	h := testkit.New(t, func() {
+		messagenav.IndexedNavigator(&state, func(q messagenav.IndexQuery) messagenav.EntryIndex {
+			var keys []uint64
+			if q.Text == "" || q.Text == "attachment" {
+				keys = []uint64{10}
+			}
+			return messagenav.EntryIndex{
+				Keys: keys, Lookup: sampleLookup{{ID: "first", Label: "Prompt", Round: 1}},
+				IndexedTurns: 1, MaxRound: 1,
+			}
+		}, messagenav.NavigatorOptions{
+			Options: messagenav.Options{OnNavigate: func(id string) { jumps = append(jumps, id) }},
+			Prefs:   prefs,
+		})
+	}, testkit.WithSize(900, 700), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	if err := h.Click("Search conversation"); err != nil {
+		t.Fatal(err)
+	}
+	h.Type("attachment")
+	h.Key(0, ui.KeyEnter)
+	if err := h.Click("Prompt"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(jumps, []string{"first", "first"}) {
+		t.Fatalf("enter and click on host search results = %q", jumps)
 	}
 }
 

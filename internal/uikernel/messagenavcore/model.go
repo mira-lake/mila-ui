@@ -38,7 +38,7 @@ type EntryCatalog interface {
 // display order. Resolve an anchor without decoding all earlier labels.
 type projectedCatalog interface {
 	EntryCatalog
-	DisplayIndex(id string) int
+	DisplayEntry(id string) (int, Entry)
 }
 
 // Prefs stores persistent user preferences for Navigator: pinned panel mode
@@ -71,7 +71,8 @@ func findIndexByID(entries EntryCatalog, id string) int {
 		return -1
 	}
 	if p, ok := entries.(projectedCatalog); ok {
-		return p.DisplayIndex(id)
+		i, _ := p.DisplayEntry(id)
+		return i
 	}
 	for i := range entries.EntryCount() {
 		if entries.EntryAt(i).ID == id {

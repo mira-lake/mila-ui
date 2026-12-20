@@ -17,7 +17,7 @@ Compact wave-tick conversation turn and chapter rail with an anchored, searchabl
 
 - Import `github.com/mira-lake/mila-ui/ui/messagenav`.
 - Primary calls: `messagenav.Navigator(s, entries, navOpts)`, `messagenav.Rail(s, entries, opts)`, `messagenav.Directory(s, entries, dirOpts)` (generic over a `ui.ListValue` of `messagenav.Entry`: `[]Entry`, `func() []Entry`, `*ui.Signal[[]Entry]`, `*ui.Memo[[]Entry]`, or `*ui.Async[[]Entry]`).
-- `messagenav.IndexedNavigator(s, read, navOpts)` takes a reactive `func(messagenav.IndexQuery) messagenav.EntryIndex`. Supply all eligible keys for an empty query. For a search, honor `IncludeReverted`, exact positive `Round` or trimmed lowercase `Text`. Use `messagenav.IndexQuery.Matches` for the default predicate.
+- `messagenav.IndexedNavigator(s, read, navOpts)` takes a reactive `func(messagenav.IndexQuery) messagenav.EntryIndex`. Supply all eligible keys for an empty query. Honor `IncludeReverted` and exact positive `Round`. For lowercase trimmed `Text`, use `messagenav.IndexQuery.Matches` for label, detail and metadata or search extra fields such as attachment names. Publish results only for the current query.
 - Types: `messagenav.NavigatorState` (`Open()`, `SetOpen(open)`, `OpenSignal()`), `messagenav.NavigatorPrefs`, `messagenav.State` (`Query()`, `SetQuery(q)`, `QuerySignal()`), `messagenav.NavigatorOptions`, `messagenav.DirectoryOptions`, `messagenav.Options`, `messagenav.Entry`, `messagenav.Kind` (`messagenav.Turn`, `messagenav.Chapter`).
 - Forms: `MessageNavigation-01..MessageNavigation-02` (Wave Message Rail; Message and Chapter Rail with anchored searchable directory).
 
@@ -34,6 +34,7 @@ Compact wave-tick conversation turn and chapter rail with an anchored, searchabl
 
 - `TotalTurns` and `SavedTurns` are independent host facts (negative means unknown); filtering or changing `ActiveID` never alters those counts.
 - Typing in the directory search box filters supplied entries (including exact `#N` or `N` queries against `Entry.Round`) without scrolling; `Enter` or `Down` activates the first matching anchor.
+- In indexed mode use the search box to find text. Focused list rows support arrows and activation without scanning offscreen names on letter keys.
 - An unpinned directory selection closes the panel and returns focus to the trigger; pinned panels stay open across navigation until `Escape` or Close.
 - `theme.WithReducedMotion` (converged with system `ReduceMotion`) disables wave crest and floating preview motion while keeping zero idle animation frames at rest.
 

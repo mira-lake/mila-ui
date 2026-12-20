@@ -140,7 +140,7 @@ func (s *State) Inspect(entries EntryCatalog, active string) (activeIndex int, s
 	}
 	if active == "" {
 		index = -1
-	} else if index < 0 || index >= n || entries.EntryAt(index).ID != active {
+	} else if active != s.Revealed || index < 0 || index >= n || entries.EntryAt(index).ID != active {
 		index = findIndexByID(entries, active)
 	}
 	if index >= 0 && (s.CenterActive || active != s.Revealed || s.RevealedIndex < 0) {
@@ -160,22 +160,25 @@ func (s *State) Inspect(entries EntryCatalog, active string) (activeIndex int, s
 	return index, scroll
 }
 
-// SelectMatchingByID resolves an immutable entry ID against live fullEntries,
-// re-verifies that the live entry still satisfies the active query/chapter/
-// reverted filter criteria, updates Cursor and Inspected, and returns the
-// resolved anchor ID.
+// SelectMatchingByID resolves an anchor against the live results before
+// updating Cursor and Inspected. A projected catalog owns text matching:
+// its index may cover more than the fields displayed in the directory.
 func (s *State) SelectMatchingByID(fullEntries EntryCatalog, id, query string, numbered, chapters, excludeReverted bool) (string, bool) {
 	if fullEntries == nil {
 		return "", false
 	}
 	if p, ok := fullEntries.(projectedCatalog); ok {
-		i := p.DisplayIndex(id)
-		if i < 0 || i >= p.EntryCount() {
+		i, e := p.DisplayEntry(id)
+		if i < 0 || i >= p.EntryCount() || e.ID != id {
 			return "", false
 		}
-		e := p.EntryAt(i)
-		if e.ID != id || !MatchesEntry(e, query, numbered, chapters, excludeReverted) {
+		if (excludeReverted && e.Reverted) || (chapters && e.Kind != KindChapter) {
 			return "", false
+		}
+		if numbered {
+			if round, exact := QueryRound(query); exact && e.Round != round {
+				return "", false
+			}
 		}
 		s.Cursor, s.Inspected, s.hasInspected = i, id, true
 		return id, true

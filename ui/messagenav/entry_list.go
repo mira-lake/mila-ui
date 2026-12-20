@@ -97,14 +97,20 @@ func snapshotEntries(current *entrySnapshot, n int, at func(int) Entry) *entrySn
 // Appending to a conversation keeps every key in its original slot, so
 // only filtering or reordering requires a separate reverse index.
 func (r *entrySnapshot) indexOfKey(key uint64) (int, bool) {
-	if key > 0 && key <= uint64(len(r.keys)) && r.keys[key-1] == key {
+	if key == 0 {
+		return -1, false
+	}
+	if key <= uint64(len(r.keys)) && r.keys[key-1] == key {
 		return int(key - 1), true
 	}
 	if r.index != nil {
-		return slices.BinarySearch(r.keys, key)
+		if i, ok := slices.BinarySearch(r.keys, key); ok {
+			return i, true
+		}
+	} else if i, ok := r.moved[key]; ok {
+		return i, true
 	}
-	i, ok := r.moved[key]
-	return i, ok
+	return -1, false
 }
 
 func snapshotView(current *entrySnapshot, v *entryView) *entrySnapshot {
@@ -115,11 +121,16 @@ func snapshotView(current *entrySnapshot, v *entryView) *entrySnapshot {
 }
 
 func (r *entrySnapshot) lookup(id string) (int, Entry) {
-	i := r.DisplayIndex(id)
-	if i < 0 {
-		return -1, Entry{}
+	if r.index != nil && len(r.keys) > 0 {
+		if i, ok := r.indexOfKey(r.index.Lookup.Key(id)); ok {
+			if e := r.item(i); e.ID == id {
+				return i, e
+			}
+		}
+	} else if i, ok := r.byID[id]; ok {
+		return i, r.items[i]
 	}
-	return i, r.item(i)
+	return -1, Entry{}
 }
 
 type entrySelection struct {
@@ -134,10 +145,11 @@ func newEntrySelection(core *messagenavcore.State, rows *ui.Signal[*entrySnapsho
 	return entrySelection{core: core, rows: rows, key: ui.NewSignal(uint64(0)).OwnedWrite()}
 }
 
-func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row func(id string, key uint64)) *entryList {
+func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row func(Entry, uint64)) *entryList {
+	indexed := r.rows.Peek().index != nil
 	list := ui.List[uint64, uint64](func() []uint64 { return r.rows.Get().keys },
 		func(k uint64) uint64 { return k },
-		func(k uint64, _ ui.ListRow) {
+		func(k uint64, item ui.ListRow) {
 			// Replacing a pressed entry retires its gesture even if the ID stays.
 			mount.KeyedAny(func() any {
 				rows := r.rows.Get()
@@ -148,15 +160,17 @@ func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row f
 			}, func(v any) {
 				e := v.(Entry)
 				if _, ok := r.rows.Peek().indexOfKey(k); ok {
-					row(e.ID, k)
+					if indexed {
+						item.Element().Label(messagenavcore.RowLabel(e.Meta, e.Label))
+					}
+					row(e, k)
 				}
 			})
 		})
-	list.Select(r.key).
-		SelectionColor(s.Transparent).
-		SelectionTextColor(s.Palette.Text).
-		RowStyle(s.Of(s.Hover(s.Background(s.Transparent)), s.Pressed(s.Background(s.Transparent)))).
-		RowLabel(func(k uint64) string {
+	// RowLabel also enables native prefix search across every item. Give
+	// indexed rows their accessible names only when they are mounted.
+	if !indexed {
+		list.RowLabel(func(k uint64) string {
 			rows := r.rows.Peek()
 			i, ok := rows.indexOfKey(k)
 			if !ok {
@@ -164,7 +178,12 @@ func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row f
 			}
 			e := rows.item(i)
 			return messagenavcore.RowLabel(e.Meta, e.Label)
-		}).
+		})
+	}
+	list.Select(r.key).
+		SelectionColor(s.Transparent).
+		SelectionTextColor(s.Palette.Text).
+		RowStyle(s.Of(s.Hover(s.Background(s.Transparent)), s.Pressed(s.Background(s.Transparent)))).
 		TrackScroll(scroll).
 		Label(label).
 		Style(s.Width(s.Fill), s.MinHeight(0), s.Background(s.Transparent))
@@ -197,15 +216,7 @@ func (r *entrySelection) syncDisplayedCursor(id string) {
 }
 
 func (r *entrySelection) inspect(activeID string) (int, messagenavcore.ScrollCommand) {
-	rows := r.rows.Peek()
-	// For the same ID Inspect needs the previous index to distinguish a
-	// newly loaded page from manual scrolling.
-	if activeID != "" && activeID != r.core.Revealed {
-		if idx := rows.DisplayIndex(activeID); idx >= 0 {
-			r.core.RevealedIndex = idx
-		}
-	}
-	idx, cmd := r.core.Inspect(rows, activeID)
+	idx, cmd := r.core.Inspect(r.rows.Peek(), activeID)
 	r.syncKey()
 	return idx, cmd
 }
