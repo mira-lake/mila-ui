@@ -65,12 +65,6 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 
 	ui.Show(showActionsMemo, func() {
 		message := state.bindString(&state.CommitMessage)
-		readers.WatchUint64(func() uint64 { return state.changes() }, func(_, _ uint64) {
-			if state.CommitMessage != message.Peek() {
-				message.Set(state.CommitMessage)
-			}
-		})
-
 		showCommitBox := ui.NewMemo(func() bool { return readData().ShowCommitBox })
 		validation := ui.NewMemo(func() string {
 			d := readData()
@@ -341,13 +335,16 @@ func renderGitPickFiles(state *GitState, files []GitFileSelection, partial bool,
 						name = file.Path
 					}
 					ui.Row().Key(threadPanelSafeKey(fmt.Sprintf("pick-%d-", i), file.Path)).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(24), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
-						checkbox.Checkbox(ui.NewSignal(checked), checkbox.Options{
+						value := ui.NewSignal(checked)
+						checkbox.Checkbox(value, checkbox.Options{
 							Label:     prop.Str(file.Path),
 							HideLabel: true,
 						}).Disabled(onToggle == nil).Key("include").Style(s.NoShrink(true)).OnChange(func() {
+							// The host owns staging. Wait for the next snapshot
+							// even if it declines or defers this request.
+							value.Set(checked)
 							if onToggle != nil {
 								onToggle(file.Path, !checked)
-								state.Refresh()
 							}
 						})
 						icons.DrawFileType(file.Path, theme.IconSmall, theme.Tint{})

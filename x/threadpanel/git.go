@@ -25,7 +25,6 @@ import (
 
 const (
 	gitMasterPaneWidth     float32 = 280
-	gitRelativeTimeInset   float32 = 5
 	gitEmptyStateMinHeight float32 = 120
 	gitMinLabelWidth       float32 = 64
 	gitCommitMinLines              = 2
@@ -68,10 +67,10 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 	wide := isFinitePositive(o.Width) && o.Width >= WideSplitThreshold
 
 	renderDetail := func() {
-		mountGitHistory(state, data, func(locale string) {
+		mountGitHistory(state, data, true, func(locale string, now func() time.Time) {
 			d := peekData()
 			if selected, ok := findGitCommit(d.Commits, state.SelectedSHA); ok {
-				renderGitCommitDetailScroll(state, selected, d.Now, locale, o, wide)
+				renderGitCommitDetailScroll(state, selected, now, locale, o, wide)
 			} else if wide {
 				renderEmptyPanelState(
 					icons.GitCommitHorizontal(),
@@ -137,8 +136,8 @@ func renderGitMasterScroll(state *GitState, data *ui.Signal[*GitData], o GitOpti
 			// Actions section: keeps commit message TextArea stably mounted.
 			renderGitActionsZone(state, data, o)
 
-			mountGitHistory(state, data, func(locale string) {
-				renderGitCommits(state, data, locale, o, content, wide)
+			mountGitHistory(state, data, false, func(locale string, now func() time.Time) {
+				renderGitCommits(state, data, now, o, content, wide)
 			})
 		})
 	})
@@ -356,17 +355,13 @@ func renderGitChangesBridge(state *GitState, count int, added, deleted uint64, l
 	})
 }
 
-func renderGitCommits(state *GitState, data *ui.Signal[*GitData], locale string, o GitOptions, content ui.Element, wide bool) {
+func renderGitCommits(state *GitState, data *ui.Signal[*GitData], now func() time.Time, o GitOptions, content ui.Element, wide bool) {
 	var commits []GitCommit
-	var now time.Time
 	if d := peekPtr(data); d != nil {
-		commits, now = d.Commits, d.Now
+		commits = d.Commits
 	}
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	tok := *tokens.Peek()
-	uiFont := tok.Typography.UIFont
-	captionSize := tok.Typography.Caption
 	commitsTitle := i18n.Live(c, "threadPanelGitCommits")
 	dateLabel := i18n.Live(c, "threadPanelGitDate")
 	copySHALabel := i18n.Live(c, "threadPanelCopySHA")
@@ -395,21 +390,19 @@ func renderGitCommits(state *GitState, data *ui.Signal[*GitData], locale string,
 			items := make([]list.Item, 0, len(commits))
 			idToSHA := make(map[string]string, len(commits))
 			seenIDs := make(map[string]bool, len(commits))
-			var timeWidth float32
+			firstID := make(map[string]string, len(commits))
 			hasCopy := false
-			selectedItemID := ""
 
 			for i, commit := range commits {
 				itemID := threadcore.UniqueCommitItemID(commit.SHA, commit.ShortSHA, i, seenIDs)
 				idToSHA[itemID] = commit.SHA
-				if selectedItemID == "" && state.SelectedSHA != "" && commit.SHA == state.SelectedSHA {
-					selectedItemID = itemID
+				if commit.SHA != "" && firstID[commit.SHA] == "" {
+					firstID[commit.SHA] = itemID
 				}
 
 				subject := commitSubject(commit)
 
 				ts := commit.Timestamp
-				timeWidth = max(timeWidth, measureRelativeTimeWidth(state, uiFont, captionSize, locale, ts, now))
 
 				copyValue := commit.SHA
 				if copyValue == "" {
@@ -430,7 +423,7 @@ func renderGitCommits(state *GitState, data *ui.Signal[*GitData], locale string,
 					Trailing: func() {
 						timer.RelativeTime(
 							func() time.Time { return ts },
-							func() time.Time { return now },
+							now,
 							timer.RelativeTimeOptions{
 								Label: dateLabel,
 							},
@@ -479,12 +472,22 @@ func renderGitCommits(state *GitState, data *ui.Signal[*GitData], locale string,
 					})
 				}
 
+				selected := ui.NewMemo(func() string {
+					state.changes()
+					readPtr(data)
+					return firstID[state.SelectedSHA]
+				})
+				expanded := ui.NewMemo(func() bool {
+					state.changes()
+					readPtr(data)
+					return state.CommitsExpanded
+				})
 				list.List(&state.List, items, list.Options{
 					Label:      commitsTitle,
-					SelectedID: prop.Str(selectedItemID),
+					SelectedID: selected.Get,
 					Timeline:   true,
 					Limit:      limit.Get,
-					Expanded:   prop.Flag(state.CommitsExpanded),
+					Expanded:   expanded.Get,
 					MoreLabel: func() string {
 						if n := limit.Get(); n > 0 {
 							return panelTextIn(c, "threadPanelMoreItems", map[string]any{"count": total - n})
@@ -492,7 +495,7 @@ func renderGitCommits(state *GitState, data *ui.Signal[*GitData], locale string,
 						return ""
 					},
 					LessLabel:     panelTextLive("threadPanelLessItems", nil),
-					TrailingWidth: timeWidth,
+					FitTrailing:   true,
 					ActionsWidth:  actionsWidth,
 					RevealActions: true,
 					OnSelect: func(id string) {
@@ -613,25 +616,6 @@ func measureDescriptionLabelWidth(tok theme.Tokens, labels []string) float32 {
 		widest = max(widest, float32(math.Ceil(float64(w))))
 	}
 	return max(gitMinLabelWidth, widest+theme.SpaceControl+theme.SpaceMicro)
-}
-
-func measureRelativeTimeWidth(state *GitState, font string, size float32, locale string, event, now time.Time) float32 {
-	c := ui.Current()
-	value := timer.FormatRelativeTime(event, now, locale)
-	var cache *textmeasure.Table
-	if state != nil {
-		cache = &state.relTimeWidthCache
-	}
-	w := ui.Untrack(func() float32 {
-		return cache.MeasureIn(c, textmeasure.Key{
-			Text:     value,
-			Font:     font,
-			Size:     size,
-			Weight:   500,
-			Features: "tnum",
-		})
-	})
-	return float32(math.Ceil(float64(w))) + 2*gitRelativeTimeInset + 2
 }
 
 func resolveGitTnumMetrics(cache *gitTnumMetricsCache, tok theme.Tokens) gitTnumMetricsCache {

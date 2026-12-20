@@ -9,55 +9,71 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// The immutable commit slice can be shared across working tree snapshots.
-// Its start and length identify the timeline in constant time. Keep an
-// explicit Refresh effective for edits to the panel's retained state.
-func mountGitHistory(state *GitState, data *ui.Signal[*GitData], render func(string)) {
+// An immutable commit slice can be shared across working tree snapshots.
+// Read the clock independently so a tick only updates mounted timestamps.
+func mountGitHistory(state *GitState, data *ui.Signal[*GitData], detail bool, render func(string, func() time.Time)) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
+	now := ui.NewMemo(func() time.Time {
+		state.changes()
+		if d := readPtr(data); d != nil {
+			return d.Now
+		}
+		return time.Time{}
+	})
 	type historyKey struct {
-		first        *GitCommit
-		count        int
-		now          time.Time
-		branch       string
-		revision     uint64
-		locale, font string
-		size         float32
+		first                             *GitCommit
+		count                             int
+		branch, locale, font              string
+		size                              float32
+		selected, previewSHA, previewFile string
 	}
 	mount.Keyed(func() historyKey {
-		typography := tokens.Get().Typography
-		key := historyKey{
-			revision: state.changes(), locale: c.Locale(),
-			font: typography.UIFont, size: typography.Caption,
+		state.changes()
+		key := historyKey{locale: c.Locale()}
+		if detail {
+			typography := tokens.Get().Typography
+			key.font, key.size = typography.UIFont, typography.Caption
+			key.selected = state.SelectedSHA
+			key.previewSHA, key.previewFile = state.previewSHA, state.previewFile
 		}
 		if d := readPtr(data); d != nil {
-			key.branch, key.now, key.count = d.Branch, d.Now, len(d.Commits)
+			key.branch, key.count = d.Branch, len(d.Commits)
 			if key.count != 0 {
 				key.first = &d.Commits[0]
 			}
 		}
 		return key
-	}, func(key historyKey) { render(key.locale) })
+	}, func(key historyKey) { render(key.locale, now.Get) })
 }
 
-// A menu update may publish fresh copies of the same branch choices or
-// staged paths. Keep the controls, including focus and pending presses, as
-// long as both the section settings and the items are unchanged.
-func mountGitItems[K, T comparable](read func() (K, []T), render func(K, []T)) {
-	type snapshot struct {
-		key   K
-		items []T
-	}
-	view := ui.NewMemoFunc(func() *snapshot {
-		key, items := read()
-		return &snapshot{key, items}
-	}, func(a, b *snapshot) bool {
-		if a.key != b.key || len(a.items) != len(b.items) {
-			return false
+// Reuse controls for equivalent choices. Hold a compact copy for mounted
+// callbacks so a short subslice cannot retain a previous large snapshot.
+// Refresh also checks for a change to the existing slice.
+func mountGitItems[K, T comparable](state *GitState, read func() (K, []T), render func(K, []T)) {
+	var key K
+	var items []T
+	var first *T
+	var refresh, version uint64
+	mount.Keyed(func() uint64 {
+		rev := state.changes()
+		nextKey, next := read()
+		var start *T
+		if len(next) > 0 {
+			start = &next[0]
 		}
-		return len(a.items) == 0 || &a.items[0] == &b.items[0] || slices.Equal(a.items, b.items)
-	})
-	mount.Keyed(view.Get, func(v *snapshot) { render(v.key, v.items) })
+		shared := start == first && len(items) == len(next) && rev == refresh
+		first, refresh = start, rev
+		if !shared && !slices.Equal(items, next) {
+			items = slices.Clone(next)
+			version++
+		}
+		if key != nextKey {
+			key = nextKey
+			version++
+		}
+		return version
+	}, func(uint64) { render(key, items) })
 }
 
 type gitSummary struct {
@@ -66,13 +82,12 @@ type gitSummary struct {
 	SyncState                              GitSyncState
 	Ahead, Behind                          int
 	locale                                 string
-	revision                               uint64
 }
 
 func mountGitSummary(state *GitState, data *ui.Signal[*GitData], o GitOptions) {
 	c := ui.Current()
-	mountGitItems(func() (gitSummary, []GitBranchOption) {
-		key := gitSummary{locale: c.Locale(), revision: state.changes()}
+	mountGitItems(state, func() (gitSummary, []GitBranchOption) {
+		key := gitSummary{locale: c.Locale()}
 		d := readPtr(data)
 		if d == nil {
 			return key, nil
@@ -93,10 +108,9 @@ func mountGitFileChoices(state *GitState, data *ui.Signal[*GitData], o GitOption
 	type choicesKey struct {
 		branch, locale string
 		partial        bool
-		revision       uint64
 	}
-	mountGitItems(func() (choicesKey, []GitFileSelection) {
-		key := choicesKey{locale: c.Locale(), revision: state.changes()}
+	mountGitItems(state, func() (choicesKey, []GitFileSelection) {
+		key := choicesKey{locale: c.Locale()}
 		if d := readPtr(data); d != nil {
 			key.branch, key.partial = d.Branch, d.ExternalPartialStaging
 			return key, d.CommitFiles

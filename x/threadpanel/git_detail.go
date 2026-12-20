@@ -21,7 +21,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
-func renderGitCommitDetailScroll(state *GitState, commit GitCommit, now time.Time, locale string, o GitOptions, showEyebrow bool) {
+func renderGitCommitDetailScroll(state *GitState, commit GitCommit, now func() time.Time, locale string, o GitOptions, showEyebrow bool) {
 	c := ui.Current()
 	detailLabel := i18n.Live(c, "threadPanelGitCommitDetail")
 	ui.ScrollView().Key("detail-scroll").TrackScroll(scrollState(&state.DetailScroll)).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
@@ -64,7 +64,7 @@ func renderGitCommitHeader(commit GitCommit, detailLabel prop.Text, onOpenDiff f
 		})
 }
 
-func renderGitCommitMeta(commit GitCommit, now time.Time, locale string, detailLabel prop.Text) {
+func renderGitCommitMeta(commit GitCommit, now func() time.Time, locale string, detailLabel prop.Text) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	tok := *tokens.Peek()
@@ -108,15 +108,15 @@ func renderGitCommitMeta(commit GitCommit, now time.Time, locale string, detailL
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center), s.Wrap(true)).Children(func() {
 					ui.Text(commit.Timestamp.Format("2006-01-02 15:04")).
 						Style(paintutil.LabelSize(tokens), s.LineHeight(theme.LineHeightCompact), s.FontFeatures("tnum"), paintutil.PrimaryText(tokens)).Selectable()
-					if !now.IsZero() {
+					ui.Show(func() bool { return !now().IsZero() }, func() {
 						timer.RelativeTime(
 							func() time.Time { return commit.Timestamp },
-							func() time.Time { return now },
+							now,
 							timer.RelativeTimeOptions{
 								Label: prop.Str(dateLabel),
 							},
 						).Key("detail-time")
-					}
+					})
 				})
 			},
 		},
