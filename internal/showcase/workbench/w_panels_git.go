@@ -8,21 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
-func (p *c1PanelsState) resolvedCommitSHA(locale, sha string) string {
-	if sha == "" {
-		sha = p.selectedCommitSHA
-	}
-	if sha == "" {
-		sha = p.git.SelectedSHA
-	}
-	if sha == "" {
-		if commits := p.worktree.commits(locale); len(commits) > 0 {
-			sha = commits[0].SHA
-		}
-	}
-	return sha
-}
-
 func (p *c1PanelsState) commitChanges(locale, message string) {
 	hasStaged := false
 	for _, f := range p.changeFiles() {
@@ -55,7 +40,6 @@ func (p *c1PanelsState) selectHead() {
 		sha = commits[0].SHA
 	}
 	p.git.SelectedSHA = sha
-	p.selectedCommitSHA = sha
 }
 
 func (p *c1PanelsState) didCommit() {

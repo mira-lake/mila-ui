@@ -56,21 +56,13 @@ func (s *State) renderB1FileTab(locale string, tab *b1Tab, reduced bool) {
 
 func (s *State) renderB1DiffTab(locale string, tab *b1Tab, reduced bool) {
 	panels := s.panels()
-	change := ui.NewMemoFunc(func() *threadpanel.ChangeFile {
-		s.observeWorkspace()
-		file, _ := panels.findChangeFileForScope(locale, tab.diffScope, tab.diffSHA, tab.filePath)
-		return &file
-	}, func(a, b *threadpanel.ChangeFile) bool { return *a == *b })
-	var fileSig *ui.Signal[*threadpanel.ChangeFile]
-	ui.Watch(change.Get, func(file, _ *threadpanel.ChangeFile) {
-		var next *threadpanel.ChangeFile
-		if file != nil && file.Path != "" {
-			next = file
-		}
-		if fileSig == nil {
-			fileSig = ui.NewSignal(next)
-		} else {
-			fileSig.Set(next)
+	fileSig := ui.NewSignal[*threadpanel.ChangeFile](nil)
+	ui.Watch(panels.changesRev.Get, func(_, _ uint64) {
+		file, ok := panels.findChangeFileForScope(locale, tab.diffScope, tab.diffSHA, tab.filePath)
+		if !ok {
+			fileSig.Set(nil)
+		} else if prev := fileSig.Peek(); prev == nil || *prev != file {
+			fileSig.Set(&file)
 		}
 	})
 	wbWithReduced(reduced, func() {

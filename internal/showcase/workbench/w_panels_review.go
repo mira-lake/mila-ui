@@ -15,15 +15,11 @@ func (p *c1PanelsState) changeFiles() []threadpanel.ChangeFile {
 }
 
 func (p *c1PanelsState) findChangeFileForScope(locale string, scope threadpanel.ChangeScope, sha, filePath string) (threadpanel.ChangeFile, bool) {
+	files := p.changeFiles()
 	if scope == threadpanel.ChangeScopeCommit {
-		for _, f := range p.commitChangeFiles(locale, sha) {
-			if f.Path == filePath {
-				return f, true
-			}
-		}
-		return threadpanel.ChangeFile{}, false
+		files = p.commitChangeFiles(locale, sha)
 	}
-	for _, f := range p.changeFiles() {
+	for _, f := range files {
 		if f.Path == filePath {
 			return f, true
 		}
@@ -90,19 +86,13 @@ func (p *c1PanelsState) discardFileMatching(path, revision string, staged bool) 
 
 func (p *c1PanelsState) commitChangeFiles(locale, sha string) []threadpanel.ChangeFile {
 	commits := p.worktree.commits(locale)
-	var target *threadpanel.GitCommit
-	for i := range commits {
-		if commits[i].SHA == sha {
-			target = &commits[i]
-			break
-		}
-	}
-	if target == nil && len(commits) > 0 {
-		target = &commits[0]
-	}
-	if target == nil {
+	// Only an unspecified revision follows HEAD. A pinned diff must never
+	// show a different commit under its original title.
+	i := slices.IndexFunc(commits, func(c threadpanel.GitCommit) bool { return sha == "" || c.SHA == sha })
+	if i < 0 {
 		return nil
 	}
+	target := &commits[i]
 	rev := target.SHA
 	if len(rev) > 7 {
 		rev = rev[:7]
@@ -146,15 +136,11 @@ func (p *c1PanelsState) changesData(locale string) threadpanel.ChangesData {
 		return threadpanel.ChangesData{Scope: p.changesScope}
 	}
 	if p.changesScope == threadpanel.ChangeScopeCommit {
-		sha := p.selectedCommitSHA
-		if sha == "" {
-			sha = p.git.SelectedSHA
-		}
 		return threadpanel.ChangesData{
 			Scope:        threadpanel.ChangeScopeCommit,
 			BaseLabel:    p.overview.Base,
 			RootPath:     p.location.directory,
-			Files:        p.commitChangeFiles(locale, sha),
+			Files:        p.commitChangeFiles(locale, p.git.SelectedSHA),
 			AllowStaging: false,
 		}
 	}

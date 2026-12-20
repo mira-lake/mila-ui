@@ -15,14 +15,7 @@ import (
 func (s *State) renderChangesPanel(locale string, _ ui.Reader[float32], reduced ui.Reader[bool]) {
 	p := s.panels()
 	var data *ui.Signal[*threadpanel.ChangesData]
-	ui.Watch(func() string {
-		s.observeWorkspace()
-		sha := p.selectedCommitSHA
-		if sha == "" {
-			sha = p.git.SelectedSHA
-		}
-		return fmt.Sprintf("%d:%s:%s:%s", p.observeChanges(), p.changesScope, sha, p.overview.Base)
-	}, func(_, _ string) {
+	ui.Watch(p.observeChanges, func(_, _ uint64) {
 		next := new(p.changesData(locale))
 		if data == nil {
 			data = ui.NewSignal(next)

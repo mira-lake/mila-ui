@@ -52,36 +52,35 @@ type panelPreferences struct {
 
 type c1PanelsState struct {
 	*panelPreferences
-	location          workspaceLocation
-	now               time.Time
-	bases             comparisonBases
-	selectedCommitSHA string
-	worktree          *worktreeMeta
-	changesScope      threadpanel.ChangeScope
-	changeNotes       []threadpanel.ChangeReviewNote
-	changeNoteSeq     int
-	changesFeedback   *ui.Signal[string]
-	files             map[string]*wbFileRecord
-	sortedFilePaths   []string
-	openFiles         []string
-	activeFilePath    string
-	filesRevealSeq    uint64
-	filesRevealSig    *ui.Signal[uint64]
-	filesRev          *ui.Signal[uint64]
-	changesRev        *ui.Signal[uint64]
-	gitRev            *ui.Signal[uint64]
-	collabRev         *ui.Signal[uint64]
-	filesTree         []*filetree.FileNode
-	filesFeedback     *ui.Signal[string]
-	collabStopped     map[string]bool
-	collabSubs        map[string]threadpanel.CollabSubscription
-	overview          threadpanel.OverviewState
-	collab            threadpanel.CollaborationState
-	git               threadpanel.GitState
-	changes           threadpanel.ChangesState
-	artifacts         threadpanel.ArtifactsState
-	filesPanel        threadpanel.FilesState
-	filesMounted      int
+	location        workspaceLocation
+	now             time.Time
+	bases           comparisonBases
+	worktree        *worktreeMeta
+	changesScope    threadpanel.ChangeScope
+	changeNotes     []threadpanel.ChangeReviewNote
+	changeNoteSeq   int
+	changesFeedback *ui.Signal[string]
+	files           map[string]*wbFileRecord
+	sortedFilePaths []string
+	openFiles       []string
+	activeFilePath  string
+	filesRevealSeq  uint64
+	filesRevealSig  *ui.Signal[uint64]
+	filesRev        *ui.Signal[uint64]
+	changesRev      *ui.Signal[uint64]
+	gitRev          *ui.Signal[uint64]
+	collabRev       *ui.Signal[uint64]
+	filesTree       []*filetree.FileNode
+	filesFeedback   *ui.Signal[string]
+	collabStopped   map[string]bool
+	collabSubs      map[string]threadpanel.CollabSubscription
+	overview        threadpanel.OverviewState
+	collab          threadpanel.CollaborationState
+	git             threadpanel.GitState
+	changes         threadpanel.ChangesState
+	artifacts       threadpanel.ArtifactsState
+	filesPanel      threadpanel.FilesState
+	filesMounted    int
 }
 
 func (p *c1PanelsState) close() {

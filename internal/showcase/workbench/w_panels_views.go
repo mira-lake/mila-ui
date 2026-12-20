@@ -172,7 +172,7 @@ func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], 
 		}
 	})
 	openCommit := func(sha string) {
-		p.selectedCommitSHA = sha
+		p.git.SelectedSHA = sha
 		p.changesScope = threadpanel.ChangeScopeCommit
 		p.changesChanged()
 		showChanges()
@@ -210,11 +210,6 @@ func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], 
 		},
 		OnMenuAction: func(id string) {
 			p.gitAction(id)
-			changed()
-		},
-		OnSelectCommit: func(sha string) {
-			p.selectedCommitSHA = sha
-			p.gitChanged()
 			changed()
 		},
 		OnOpenChanges: func() {

@@ -118,7 +118,7 @@ func (s *State) openDiffInB1Tab(locale, filePath string) {
 	base := path.Base(strings.ReplaceAll(filePath, `\`, "/"))
 	label := base + " · Diff"
 	if scope == threadpanel.ChangeScopeCommit {
-		sha = s.panels().resolvedCommitSHA(locale, "")
+		sha = s.panels().git.SelectedSHA
 		if sha != "" {
 			short := sha
 			if len(short) > 7 {

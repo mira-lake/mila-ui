@@ -39,7 +39,7 @@ func TestInspectorCheckoutInputs(t *testing.T) {
 		if p.filesData("en").Document == nil || (len(got.Commits) > 0) != tc.git || got.ChangedCount != tc.changed {
 			t.Errorf("%s: unexpected initial files or Git state", tc.id)
 		}
-		if !tc.git && (p.git.SelectedSHA != "" || p.selectedCommitSHA != "" || p.overview.Base != "") {
+		if !tc.git && (p.git.SelectedSHA != "" || p.overview.Base != "") {
 			t.Error("plain folder inherited a Git selection")
 		}
 		if p.location.parent == target && (len(got.Commits) == 0 || got.Commits[0].Subject != "Commit changes" ||

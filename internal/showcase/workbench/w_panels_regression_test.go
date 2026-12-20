@@ -11,6 +11,38 @@ import (
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
+func TestPinnedDiffNeverFallsBackToAnotherCommit(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	tt, step := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
+	p := s.panels()
+	const path = "internal/review/view.go"
+	original := p.worktree.commits("en")
+	step(func() {
+		p.commitChanges("en", "Update the view")
+		p.changesScope = threadpanel.ChangeScopeCommit
+		s.openDiffInB1Tab("en", path)
+	})
+	pinned := p.git.SelectedSHA
+	const missing = "No diff available for this file"
+	if _, ok := tt.AccessByRole(ui.RoleTab, "view.go · Diff ("+pinned[:7]+")"); !ok || tt.HasText(missing) {
+		t.Fatal("new commit diff did not open")
+	}
+	// The previous head also changed this path. Refreshing history must
+	// not show that file under the missing revision's title.
+	step(func() {
+		p.worktree.gitCommits = original
+		p.selectHead()
+		p.changesChanged()
+	})
+	if _, ok := p.findChangeFileForScope("en", threadpanel.ChangeScopeCommit, p.git.SelectedSHA, path); !ok {
+		t.Fatal("expected the same file in the remaining commit")
+	}
+	if !tt.HasText(missing) {
+		t.Fatal("pinned diff displayed a different commit")
+	}
+}
+
 func TestWorkbenchCommitScopeRevertBlockedAndDiscardTargetRevalidated(t *testing.T) {
 	p := testCheckoutPanels(t)
 
@@ -449,7 +481,7 @@ func TestWorkbenchJumpFromHistoricalCommitToUncommittedRefreshesData(t *testing.
 
 	// Enter historical commit diff scope in C1 Changes.
 	p := s.panels()
-	p.selectedCommitSHA = p.worktree.commits("en")[0].SHA
+	p.git.SelectedSHA = p.worktree.commits("en")[0].SHA
 	p.changesScope = threadpanel.ChangeScopeCommit
 	p.changesChanged()
 	s.c1Panel = c1PanelChanges

@@ -279,7 +279,7 @@ func TestWorkbenchB1DiffTabScopeAndCommitIsolation(t *testing.T) {
 	tt.ClickAt(tabViewA.Bounds.Center())
 	tt.Frame()
 	if tt.HasText("该文件当前没有可展示的 Diff") || !tt.HasText("+88") || !tt.HasText("−20") || !hasAccessSubstr("PreserveLayout") {
-		t.Fatal("Commit A view.go diff tab mutated when global selectedCommitSHA switched to Commit B")
+		t.Fatal("Commit A view.go diff tab changed after selecting Commit B")
 	}
 
 	// Promoting internal/review/view.go from Commit B opens a distinct second commit diff tab.
