@@ -69,6 +69,8 @@ func (s *sessionViewState) ensureReady(locale string) {
 		}
 		if n := len(s.transcript.extraMsgs); n > 0 {
 			turn.round = s.transcript.extraMsgs[n-1].round
+		} else if s.transcript.saved.count > 0 {
+			turn.round = s.transcript.saved.count + 2
 		}
 		s.working.ensureSeeded(locale, turn)
 		s.files = dropzone.NewState()
@@ -178,8 +180,8 @@ func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element
 	}
 	policy := ui.NewSignal(string(state.cachePolicyMode))
 	buildCanvas := func() ui.Element {
-		renderRow := func(index int) {
-			renderSessionRow(&state.transcript, index, locale, o.ReduceMotion, sessionTranscriptActions{
+		renderRow := func(key uint64) {
+			renderSessionRow(&state.transcript, state.transcript.rowIndex(key), locale, o.ReduceMotion, sessionTranscriptActions{
 				OnOpenChanges: o.OnOpenChanges,
 				OnOpenFile:    o.OnOpenFile,
 				OnApplyB2Mode: func(showPlan bool) {
@@ -192,7 +194,7 @@ func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element
 				},
 			})
 		}
-		return threadpanel.SessionListCanvas(&state.canvas, state.transcript.rows, intKey, renderRow, threadpanel.SessionCanvasOptions{
+		return threadpanel.SessionListCanvas(&state.canvas, state.transcript.rows, state.transcript.rowIndex, renderRow, threadpanel.SessionCanvasOptions{
 			Label:    wbProp(locale, "会话画布", "Session canvas"),
 			MaxWidth: sessionReadingMaxWidth,
 			LatestLabel: func() string {

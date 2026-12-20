@@ -35,33 +35,42 @@ type sessionTranscriptState struct {
 	t2SyncOpen  *ui.Signal[bool]
 	t2Prose     markdown.State
 
-	// Saved messages and live submissions share the same append-only history.
+	// Saved and locally submitted messages share stable row positions.
 	fresh        bool
 	messageCount *ui.Signal[int]
-	extraMsgs    []sessionExtraMessage
-	report       string
+	saved        savedHistory
+	extraMsgs    []sessionSubmission
+	pages        []sessionPage
+	expanded     map[int]bool
 
-	// Keep the directory across mounts, but only bind visible anchors.
-	outline       sessionOutline
+	// Keep the ordinal keys across mounts, but only bind visible anchors.
+	keys          []uint64
 	anchors       map[string]ui.Element
 	pendingAnchor string
 }
 
 // A message keeps its index for the lifetime of this append-only session.
 // The two optional example turns precede the live rows.
-func (t *sessionTranscriptState) rows() []int {
+func (t *sessionTranscriptState) rows() []uint64 {
 	count := t.messageCount.Get()
-	if t.fresh {
-		return rowIndices(0, count)
+	if !t.fresh {
+		count += 2
 	}
-	return rowIndices(-2, count+2)
+	return t.ordinals(count)
+}
+
+func (t *sessionTranscriptState) rowIndex(key uint64) int {
+	if t.fresh {
+		return int(key) - 1
+	}
+	return int(key) - 3
 }
 
 func (t *sessionTranscriptState) ensureInitialized() {
 	if t.messageCount != nil {
 		return
 	}
-	t.messageCount = ui.NewSignal(len(t.extraMsgs))
+	t.messageCount = ui.NewSignal(t.count())
 	for i := range t.t1Rows {
 		t.t1Rows[i] = ui.NewSignal(false)
 	}
@@ -75,11 +84,13 @@ func (t *sessionTranscriptState) close() {
 	t.t1Group.Dismiss()
 	t.t1Prose.Reset()
 	t.t2Prose.Reset()
-	t.outline = sessionOutline{}
+	t.keys = nil
 	t.anchors = nil
 	t.pendingAnchor = ""
 	t.extraMsgs = nil
-	t.report = ""
+	t.saved = savedHistory{}
+	t.pages = nil
+	t.expanded = nil
 }
 
 type sessionTranscriptActions struct {
@@ -96,10 +107,7 @@ func renderSessionRow(t *sessionTranscriptState, i int, locale string, reduced b
 		renderSampleQuestion(t, locale, reduced, act)
 	default:
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceSection)).Children(func() {
-			m := &t.extraMsgs[i]
-			if m.expanded == nil {
-				m.expanded = ui.NewSignal(false)
-			}
+			m := t.message(i)
 			anchorID := m.anchorID()
 			var attFn func()
 			if len(m.attachments) > 0 {
@@ -121,7 +129,7 @@ func renderSessionRow(t *sessionTranscriptState, i int, locale string, reduced b
 				Alignment:       speechbubble.End,
 				Metadata:        prop.Str(m.timestamp(locale)),
 				Attachments:     attFn,
-				Expanded:        m.expanded,
+				Expanded:        t.expansion(m.id),
 				AttachmentCount: len(m.attachments),
 			})
 			t.bindAnchor(bubbleEl.Key(anchorID), anchorID)

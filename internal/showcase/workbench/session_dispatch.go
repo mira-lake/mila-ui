@@ -34,22 +34,28 @@ func (s *sessionViewState) appendTurn(locale string, messages []sessionExtraMess
 		return
 	}
 	turn := s.working.turn.Peek()
+	t := &s.transcript
+	var reply *sessionReply
 	if s.script == nil {
 		last := &messages[len(messages)-1]
 		s.script = s.transcript.replyFor(locale, *last, turn.round+1)
-		last.reply = s.script.reply
+		s.script.submission = len(t.extraMsgs) + len(messages) - 1
+		reply = s.script.reply
 		now := ui.Current().Now()
 		turn = &sessionTurn{round: turn.round + 1, execution: working.ExecutionWorking, startedAt: now, due: now.Add(replyInterval * time.Duration(len(s.script.ends)))}
 		s.working.turn.Set(turn)
 		s.publishProgress()
 	}
-	t := &s.transcript
-	for _, m := range messages {
-		m.id = len(t.extraMsgs) + 1
+	for i, m := range messages {
+		m.id = t.count() + 1
 		m.round = turn.round
-		t.extraMsgs = append(t.extraMsgs, m)
+		entry := sessionSubmission{sessionExtraMessage: m}
+		if i == len(messages)-1 {
+			entry.active = reply
+		}
+		t.extraMsgs = append(t.extraMsgs, entry)
 	}
-	t.messageCount.Set(len(t.extraMsgs))
+	t.messageCount.Set(t.count())
 }
 
 func (s *sessionViewState) requestCompaction(locale string) {
@@ -88,6 +94,11 @@ func (s *sessionViewState) endReply(now time.Time, result working.ExecutionState
 		return
 	}
 	r := s.script.reply
+	// A follow-up may have been submitted since the reply began.
+	m := &s.transcript.extraMsgs[s.script.submission]
+	m.answer = r.source.Peek()
+	m.result = result
+	m.active = nil
 	s.script = nil
 	r.stopped.Set(result == working.ExecutionStopped)
 	r.streaming.Set(false)

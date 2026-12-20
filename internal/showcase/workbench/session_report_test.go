@@ -13,14 +13,14 @@ import (
 
 func TestReportExampleReplay(t *testing.T) {
 	for _, locale := range []string{"en", "zh-Hans"} {
-		history := sessionTranscriptState{extraMsgs: []sessionExtraMessage{{round: longSessionTurns}}}
+		history := sessionTranscriptState{}
 		request := sessionExtraMessage{text: wbText(locale, "报告", "Report")}
 		if len(history.replyFor(locale, request, 1).text) >= 4096 {
 			t.Fatal("regular conversation received the report example")
 		}
-		history.seedReport(locale)
+		history.saved = savedHistory{locale: locale, count: longSessionTurns - 2, report: configurationReport(locale)}
 		r := history.replyFor(locale, request, longSessionTurns+1)
-		if len(r.text) < 128<<10 || r.text != history.extraMsgs[0].reply.source.Peek() || len(r.ends) < 2 || len(r.ends) > 120 {
+		if len(r.text) < 128<<10 || r.text != history.message(history.count()-1).reply.source.Peek() || len(r.ends) < 2 || len(r.ends) > 120 {
 			t.Fatalf("%s: %d bytes in %d fragments", locale, len(r.text), len(r.ends))
 		}
 		prev := 0
@@ -203,8 +203,8 @@ func testSessionReportReading(t *testing.T, background bool) {
 		}
 		return false
 	}
-	if len(history.extraMsgs) != longSessionTurns-2 || scroll.MaxY()-scroll.Y() > 1 || !summaryVisible() {
-		t.Fatalf("missing report at end of %d messages, %.1f / %.1f", len(history.extraMsgs), scroll.Y(), scroll.MaxY())
+	if history.count() != longSessionTurns-2 || scroll.MaxY()-scroll.Y() > 1 || !summaryVisible() {
+		t.Fatalf("missing report at end of %d messages, %.1f / %.1f", history.count(), scroll.Y(), scroll.MaxY())
 	}
 	// Read a named section, not just the estimated scroll offset.
 	for range 32 {
@@ -229,7 +229,7 @@ func testSessionReportReading(t *testing.T, background bool) {
 	tt.Type("report")
 	tt.Key(0, ui.KeyEnter)
 	r := v.script
-	if r == nil || r.text != history.report {
+	if r == nil || r.text != history.saved.report {
 		t.Fatal("report didn't replay through the composer")
 	}
 	for range 50 {
@@ -262,7 +262,7 @@ func testSessionReportReading(t *testing.T, background bool) {
 		if len(history.extraMsgs) != before+1 || v.script != nil || v.composer.OrchestrationMessageCount() != 0 {
 			t.Fatal("queued report did not finish once in the background")
 		}
-		if last := history.extraMsgs[before].reply; last == nil || last == r.reply || last.source.Peek() != history.report {
+		if last := history.message(history.saved.count + before).reply; last == nil || last == r.reply || last.source.Peek() != history.saved.report {
 			t.Fatal("missing second report")
 		}
 		s.OpenReportSession()
@@ -275,7 +275,7 @@ func testSessionReportReading(t *testing.T, background bool) {
 		}
 	}
 	settle()
-	if v.script != nil || r.reply.source.Peek() != history.report || r.reply.streaming.Peek() || v.composer.Text != "next question" {
+	if v.script != nil || r.reply.source.Peek() != history.saved.report || r.reply.streaming.Peek() || v.composer.Text != "next question" {
 		t.Fatal("lost a fragment or the pending draft")
 	}
 	held := false

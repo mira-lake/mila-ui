@@ -10,24 +10,14 @@ func reportSessionTitle(locale string) string {
 	return wbText(locale, "万轮会话 · 配置检查报告", "Configuration report · 10,000 turns")
 }
 
-func (t *sessionTranscriptState) seedReport(locale string) {
-	t.report = configurationReport(locale)
-	last := &t.extraMsgs[len(t.extraMsgs)-1]
-	last.text = fmt.Sprintf("#%d · %s", last.round, wbText(locale,
-		"汇总各个配置文件的边界检查，列出样例、预期结果和复测方法。",
-		"Show the boundary checks for each configuration file, with examples, expected results and steps to reproduce."))
-	last.attachments = nil
-	last.reply = newSessionReply(t.report, false)
-}
-
 // Replaying the saved report uses the same clock, queue and stop action as
 // any other reply. Only this example recognizes a request for the report.
 func (t *sessionTranscriptState) replyFor(locale string, m sessionExtraMessage, round int) *replyScript {
-	if t.report != "" && len(m.attachments) == 0 {
+	if report := t.saved.report; report != "" && len(m.attachments) == 0 {
 		request := strings.TrimSpace(m.text)
 		if request == "报告" || strings.EqualFold(request, "report") {
 			const fragments = 120
-			return streamText(t.report, (utf8.RuneCountInString(t.report)+fragments-1)/fragments)
+			return streamText(report, (utf8.RuneCountInString(report)+fragments-1)/fragments)
 		}
 	}
 	return scriptedReply(locale, m, round)

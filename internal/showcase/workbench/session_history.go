@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/sidebar"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 
 const (
@@ -62,9 +63,9 @@ func (s *State) selectExampleSession(id string) {
 			return
 		}
 		view := &s.ensureSessionBucket(sess).anchor.sessionView
-		view.transcript.extraMsgs = longSessionMessages(locale)
+		view.transcript.saved = savedHistory{locale: locale, count: longSessionTurns - 2}
 		if id == reportSessionID {
-			view.transcript.seedReport(locale)
+			view.transcript.saved.report = configurationReport(locale)
 		}
 		view.canvas.FollowLatest()
 	}
@@ -72,35 +73,85 @@ func (s *State) selectExampleSession(id string) {
 	s.showNavSelection()
 }
 
-// The two interactive sample turns precede the saved conversation. Completed
-// replies only need their text, without a live script or delivery schedule.
-func longSessionMessages(locale string) []sessionExtraMessage {
-	msgs := make([]sessionExtraMessage, longSessionTurns-2)
-	for i := range msgs {
-		round := i + 3
-		minutes := 17*60 + 28 + round - 2
-		m := &msgs[i]
-		m.id, m.round = i+1, round
-		m.sentAt = fmt.Sprintf("%02d:%02d", minutes/60%24, minutes%60)
-		var prompt string
-		switch {
-		case round%4 == 0:
-			prompt = wbText(locale, "检查这个配置文件的边界条件。", "Check this configuration file for edge cases.")
-			m.attachments = []sessionExtraAttachment{{name: fmt.Sprintf("config-%d.json", round), metadata: dropzone.FormatFileSize(4096)}}
-			if round%64 == 0 {
-				prompt += wbText(locale,
-					"\n请逐项列出预期结果。\n1. 空文件\n2. 只有空白\n3. 缺少必填项\n4. 多余字段\n5. 重复的键\n6. 无效的编码\n附上最小的回归测试。",
-					"\nList the expected outcome for each input.\n1. Empty file\n2. Whitespace only\n3. Required field missing\n4. Extra fields\n5. Duplicate keys\n6. Invalid encoding\nInclude a minimal regression test.")
-			}
-		case round%3 == 0:
-			prompt = wbText(locale, "回复还在继续，怎样保留阅读位置？", "How do we keep the reading position as the reply grows?")
-		case round%3 == 2:
-			prompt = wbText(locale, "给停止回复写个回归测试。", "Write a regression test for stopping a reply.")
-		default:
-			prompt = wbText(locale, "演示一下分段输出和排队。", "Show how streaming and queuing work.")
-		}
-		m.text = fmt.Sprintf("#%d · %s", round, prompt)
-		m.reply = newSessionReply(sampleReplyText(locale, *m, round), false)
+// savedHistory is a random-access example source. The two interactive turns
+// come first. A prompt can be searched without opening its attachments or reply.
+type savedHistory struct {
+	locale string
+	count  int
+	report string
+}
+
+type savedPrompt int
+
+const (
+	configurationPrompt savedPrompt = iota
+	detailedPrompt
+	readingPrompt
+	stoppingPrompt
+	streamingPrompt
+	reportPrompt
+	savedPromptCount
+)
+
+func (h savedHistory) template(i int) savedPrompt {
+	round := i + 3
+	switch {
+	case i == h.count-1 && h.report != "":
+		return reportPrompt
+	case round%64 == 0:
+		return detailedPrompt
+	case round%4 == 0:
+		return configurationPrompt
+	case round%3 == 0:
+		return readingPrompt
+	case round%3 == 2:
+		return stoppingPrompt
+	default:
+		return streamingPrompt
 	}
-	return msgs
+}
+
+func (k savedPrompt) text(locale string) string {
+	switch k {
+	case reportPrompt:
+		return wbText(locale,
+			"汇总各个配置文件的边界检查，列出样例、预期结果和复测方法。",
+			"Show the boundary checks for each configuration file, with examples, expected results and steps to reproduce.")
+	case configurationPrompt:
+		return wbText(locale, "检查这个配置文件的边界条件。", "Check this configuration file for edge cases.")
+	case detailedPrompt:
+		return configurationPrompt.text(locale) + wbText(locale,
+			"\n请逐项列出预期结果。\n1. 空文件\n2. 只有空白\n3. 缺少必填项\n4. 多余字段\n5. 重复的键\n6. 无效的编码\n附上最小的回归测试。",
+			"\nList the expected outcome for each input.\n1. Empty file\n2. Whitespace only\n3. Required field missing\n4. Extra fields\n5. Duplicate keys\n6. Invalid encoding\nInclude a minimal regression test.")
+	case readingPrompt:
+		return wbText(locale, "回复还在继续，怎样保留阅读位置？", "How do we keep the reading position as the reply grows?")
+	case stoppingPrompt:
+		return wbText(locale, "给停止回复写个回归测试。", "Write a regression test for stopping a reply.")
+	default:
+		return wbText(locale, "演示一下分段输出和排队。", "Show how streaming and queuing work.")
+	}
+}
+
+func historyTimestamp(i int) string {
+	minutes := 17*60 + 29 + i
+	return fmt.Sprintf("%02d:%02d", minutes/60%24, minutes%60)
+}
+
+func (h savedHistory) header(i int) sessionExtraMessage {
+	return sessionExtraMessage{
+		id: i + 1, round: i + 3,
+		text:   fmt.Sprintf("#%d · %s", i+3, h.template(i).text(h.locale)),
+		sentAt: historyTimestamp(i),
+	}
+}
+
+func (h savedHistory) read(i int) sessionRow {
+	m := h.header(i)
+	if h.template(i) == reportPrompt {
+		return sessionRow{m, newSessionReply(h.report, working.ExecutionCompleted)}
+	}
+	if m.round%4 == 0 {
+		m.attachments = []sessionExtraAttachment{{name: fmt.Sprintf("config-%d.json", m.round), metadata: dropzone.FormatFileSize(4096)}}
+	}
+	return sessionRow{m, newSessionReply(sampleReplyText(h.locale, m, m.round), working.ExecutionCompleted)}
 }

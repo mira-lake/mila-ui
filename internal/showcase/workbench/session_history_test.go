@@ -8,33 +8,44 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
+func outlineEntries(index *sessionOutline) []messagenav.Entry {
+	view := index.project(messagenav.IndexQuery{})
+	var rows []messagenav.Entry
+	for _, key := range view.Keys {
+		rows = append(rows, view.Lookup.Entry(key))
+	}
+	return rows
+}
+
 func TestSessionOutlineAppendAndRelabel(t *testing.T) {
 	for _, fresh := range []bool{false, true} {
 		history := sessionTranscriptState{fresh: fresh}
-		history.extraMsgs = []sessionExtraMessage{{id: 1, round: 3, text: "first"}}
-		first := history.navEntries("en")
+		history.extraMsgs = []sessionSubmission{{sessionExtraMessage: sessionExtraMessage{id: 1, round: 3, text: "first"}}}
+		old := history.outlineIndex("en")
+		first := outlineEntries(old)
 		saved := slices.Clone(first)
 		index := len(first) - 1
 		if fresh != (index == 0) || first[index].Label != "first" {
 			t.Fatalf("wrong starting row in fresh=%v: %+v", fresh, first)
 		}
-		history.extraMsgs = append(history.extraMsgs, sessionExtraMessage{
+		history.extraMsgs = append(history.extraMsgs, sessionSubmission{sessionExtraMessage: sessionExtraMessage{
 			id: 2, round: 3, attachments: []sessionExtraAttachment{{name: "config.json"}},
-		})
-		next := history.navEntries("en")
+		}})
+		next := outlineEntries(history.outlineIndex("en"))
 		if len(next) != len(first)+1 || !slices.Equal(next[:len(first)], saved) || next[index].ID == next[index+1].ID || next[index+1].Label != "config.json" {
 			t.Fatalf("appending a follow-up changed the original turn: %+v", next)
 		}
-		zh := history.navEntries("zh")
-		if zh[index].ID != first[index].ID || zh[index].Meta != "刚刚" || !slices.Equal(first, saved) {
+		zh := outlineEntries(history.outlineIndex("zh"))
+		if zh[index].ID != first[index].ID || zh[index].Meta != "刚刚" || !slices.Equal(outlineEntries(old), saved) {
 			t.Fatal("locale change lost the anchor or edited a published directory")
 		}
 		history.close()
-		if history.outline.entries != nil {
+		if history.keys != nil {
 			t.Fatal("closed history retained its directory")
 		}
 	}
@@ -61,12 +72,15 @@ func TestSessionLongHistory(t *testing.T) {
 		}
 	}
 	settle()
-	if n := len(history.extraMsgs); n != longSessionTurns-2 || v.working.turn.Peek().round != longSessionTurns {
+	if n := history.count(); n != longSessionTurns-2 || v.working.turn.Peek().round != longSessionTurns {
 		t.Fatalf("incomplete history: %d saved messages", n)
+	}
+	if len(history.extraMsgs) != 0 || !slices.Equal(pageStarts(history), []int{9950}) || len(history.pages[0].rows) != 48 {
+		t.Fatalf("opening read more than the tail: %v", pageStarts(history))
 	}
 	position := func(round int) float32 {
 		t.Helper()
-		msg := &history.extraMsgs[round-3]
+		msg := sessionExtraMessage{id: round - 2}
 		box := history.anchors[msg.anchorID()].Bounds()
 		track := v.canvas.ScrollBounds()
 		if box.Empty() || box.Y+box.H <= track.Y || box.Y >= track.Y+track.H {
@@ -91,6 +105,11 @@ func TestSessionLongHistory(t *testing.T) {
 		}
 	}
 	search("#5000")
+	for _, start := range pageStarts(history) {
+		if start != 4950 && start != 5000 && start != 9950 {
+			t.Fatalf("jump fetched an intermediate page at %d", start)
+		}
+	}
 	if offset := position(5000); offset < threadpanel.CompanionDefaultStackTop {
 		t.Fatalf("jump hid the message under the floating controls: %v", offset)
 	}
@@ -147,6 +166,12 @@ func TestSessionLongHistory(t *testing.T) {
 	}
 	tt.Resize(1440, 900)
 	settle()
+	for _, query := range []string{"#117", "#3117", "#8117"} {
+		search(query)
+	}
+	if slices.Contains(pageStarts(history), 4950) {
+		t.Fatal("expected expanded row to leave the cache")
+	}
 	search("Confirm default companion cards")
 	qa := history.anchors["turn-2-qa"].Bounds()
 	track := v.canvas.ScrollBounds()
@@ -156,7 +181,7 @@ func TestSessionLongHistory(t *testing.T) {
 	focusSessionInput(t, tt)
 	tt.Key(0, ui.KeyEnter)
 	settle()
-	if v.script == nil || len(history.extraMsgs) != longSessionTurns-1 || v.working.turn.Peek().round != longSessionTurns+1 {
+	if v.script == nil || history.count() != longSessionTurns-1 || len(history.extraMsgs) != 1 || history.extraMsgs[0].id != longSessionTurns-1 || v.working.turn.Peek().round != longSessionTurns+1 {
 		t.Fatal("expected one new live turn after the saved conversation")
 	}
 	position(10001)

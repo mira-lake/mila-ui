@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 
@@ -10,42 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
-
-// A delivered prompt never changes. Grow the directory with new messages
-// and keep published prefixes intact when the user switches sessions.
-type sessionOutline struct {
-	locale  string
-	indexed int
-	entries []messagenav.Entry
-}
-
-func (t *sessionTranscriptState) navEntries(locale string) []messagenav.Entry {
-	o := &t.outline
-	if o.entries == nil || o.locale != locale {
-		*o = sessionOutline{locale: locale}
-		if !t.fresh {
-			o.entries = sampleEntries(locale)
-		}
-	}
-	entries := slices.Grow(o.entries, len(t.extraMsgs)-o.indexed)
-	for i := o.indexed; i < len(t.extraMsgs); i++ {
-		msg := &t.extraMsgs[i]
-		label := msg.text
-		if label == "" && len(msg.attachments) > 0 {
-			label = msg.attachments[0].name
-		}
-		entries = append(entries, messagenav.Entry{
-			ID:     msg.anchorID(),
-			Round:  msg.round,
-			Kind:   messagenav.Turn,
-			Label:  label,
-			Detail: msg.text,
-			Meta:   msg.timestamp(locale),
-		})
-	}
-	o.entries, o.indexed = entries, len(t.extraMsgs)
-	return entries
-}
 
 func (t *sessionTranscriptState) bindAnchor(el ui.Element, id string) {
 	if t.anchors == nil {
@@ -72,7 +35,7 @@ func (t *sessionTranscriptState) scrollToAnchor(id string, canvas *threadpanel.S
 	t.pendingAnchor = ""
 	if suffix, ok := strings.CutPrefix(id, "extra-user-"); ok {
 		n, err := strconv.Atoi(suffix)
-		if err != nil || n < 1 || n > len(t.extraMsgs) {
+		if err != nil || n < 1 || n > t.count() {
 			return false
 		}
 		if !t.fresh {
@@ -150,22 +113,22 @@ func sampleEntries(locale string) []messagenav.Entry {
 
 func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 	t := &state.transcript
-	entries := ui.NewMemo(func() *[]messagenav.Entry {
+	index := ui.NewMemo(func() *sessionOutline {
 		t.messageCount.Get()
-		return new(t.navEntries(locale))
+		return t.outlineIndex(locale)
 	})
 	turnCount := func() int { return state.working.turn.Get().round }
-	if list := *entries.Peek(); state.activeID == "" && len(list) > 0 {
-		state.activeID = list[len(list)-1].ID
+	if state.activeID == "" {
+		state.activeID = index.Peek().lastID()
 	}
 	active := ui.NewSignal(state.activeID)
 	ui.Watch(func() string {
-		list := *entries.Get()
+		list := index.Get()
 		scroll := state.canvas.Scroll
-		if len(list) == 0 || scroll == nil || scroll.Y() < scroll.MaxY()-0.5 {
+		if scroll == nil || scroll.Y() < scroll.MaxY()-0.5 {
 			return ""
 		}
-		return list[len(list)-1].ID
+		return list.lastID()
 	}, func(id, _ string) {
 		if id != "" {
 			state.activeID = id
@@ -179,7 +142,9 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 		}
 	}
 	wbWithReduced(reduced, func() {
-		messagenav.Navigator(&state.msgNav, func() []messagenav.Entry { return *entries.Get() }, messagenav.NavigatorOptions{
+		messagenav.IndexedNavigator(&state.msgNav, func(q messagenav.IndexQuery) messagenav.EntryIndex {
+			return index.Get().project(q)
+		}, messagenav.NavigatorOptions{
 			Options: messagenav.Options{
 				Label:      wbProp(locale, "对话目录", "Conversation outline"),
 				ActiveID:   active.Get,
@@ -190,8 +155,8 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 			TotalTurns: turnCount,
 			SavedTurns: turnCount,
 			OnLatest: func() {
-				if list := *entries.Peek(); len(list) > 0 {
-					state.activeID = list[len(list)-1].ID
+				if id := index.Peek().lastID(); id != "" {
+					state.activeID = id
 					active.Set(state.activeID)
 					t.pendingAnchor = ""
 					state.canvas.FollowLatest()

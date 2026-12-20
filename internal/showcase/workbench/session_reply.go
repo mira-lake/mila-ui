@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 
 // Only the current response changes during delivery. Earlier replies and
@@ -20,17 +21,20 @@ type sessionReply struct {
 // A script is local to the showcase. Its immutable source and byte offsets
 // make replay independent of the display frame rate and safe for UTF-8.
 type replyScript struct {
-	reply     *sessionReply
-	text      string
-	ends      []int
-	delivered int
+	reply      *sessionReply
+	submission int
+	text       string
+	ends       []int
+	delivered  int
 }
 
 const replyInterval = theme.DurationFast / 2
 
-func newSessionReply(source string, streaming bool) *sessionReply {
+func newSessionReply(source string, state working.ExecutionState) *sessionReply {
 	return &sessionReply{
-		source: ui.NewSignal(source), streaming: ui.NewSignal(streaming), stopped: ui.NewSignal(false),
+		source:    ui.NewSignal(source),
+		streaming: ui.NewSignal(state == working.ExecutionWorking),
+		stopped:   ui.NewSignal(state == working.ExecutionStopped),
 	}
 }
 
@@ -67,7 +71,7 @@ func scriptedReply(locale string, m sessionExtraMessage, round int) *replyScript
 }
 
 func streamText(text string, stride int) *replyScript {
-	r := &replyScript{reply: newSessionReply("", true), text: text}
+	r := &replyScript{reply: newSessionReply("", working.ExecutionWorking), text: text}
 	n := 0
 	for i := range r.text {
 		if n > 0 && n%stride == 0 {

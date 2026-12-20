@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/x/composer"
 )
@@ -19,11 +18,9 @@ type sessionExtraAttachment struct {
 type sessionExtraMessage struct {
 	id          int
 	round       int
-	reply       *sessionReply
 	text        string
 	sentAt      string
 	attachments []sessionExtraAttachment
-	expanded    *ui.Signal[bool]
 }
 
 func (m *sessionExtraMessage) timestamp(locale string) string {
@@ -34,7 +31,11 @@ func (m *sessionExtraMessage) timestamp(locale string) string {
 }
 
 func (m *sessionExtraMessage) anchorID() string {
-	return "extra-user-" + strconv.Itoa(m.id)
+	return messageAnchor(m.id)
+}
+
+func messageAnchor(id int) string {
+	return "extra-user-" + strconv.Itoa(id)
 }
 
 func (a sessionExtraAttachment) detail(locale string) string {
