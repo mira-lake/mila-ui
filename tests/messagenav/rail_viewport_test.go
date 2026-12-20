@@ -63,6 +63,45 @@ func TestRailAvailableHeight(t *testing.T) {
 	}
 }
 
+func TestRailWaveFollowsPointerThroughScroll(t *testing.T) {
+	var state messagenav.State
+	entries := railTurns(10000)
+	h := testkit.New(t, func() {
+		messagenav.Rail(&state, entries, messagenav.Options{Height: 240})
+	}, testkit.WithSize(600, 400))
+	row := func(i int) ui.Rect {
+		return h.MustAccessByRole(ui.RoleButton, entries[i].Label).Bounds
+	}
+	// The card can follow the hovered row even when the painted wave is stuck.
+	check := func(peak, near, far int) {
+		t.Helper()
+		h.Advance(400 * time.Millisecond)
+		_, _, crest := tickSpan(t, h.Tester, entries[peak].Label, 590)
+		_, _, closer := tickSpan(t, h.Tester, entries[near].Label, 590)
+		_, _, farther := tickSpan(t, h.Tester, entries[far].Label, 590)
+		if !h.HasText(entries[peak].Detail) {
+			t.Errorf("missing preview for turn %d", peak)
+		}
+		if crest <= closer || closer <= farther {
+			t.Errorf("expected decreasing tick widths at %d, %d, %d, got %d, %d, %d",
+				peak, near, far, crest, closer, farther)
+		}
+	}
+
+	h.MoveTo(row(3).Center())
+	h.Advance(400 * time.Millisecond)
+	r := row(6)
+	p := r.Center()
+	p.Y += r.H / 3
+	h.MoveTo(p)
+	check(6, 7, 5)
+	h.Scroll(p, 0, 9000*r.H)
+	check(9006, 9007, 9005)
+	p.Y -= 2 * r.H / 3
+	h.MoveTo(p)
+	check(9006, 9005, 9007)
+}
+
 func TestRailClosesClippedPreview(t *testing.T) {
 	var state messagenav.State
 	var rail ui.Element

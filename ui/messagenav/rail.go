@@ -238,6 +238,13 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		})
 
 		list.Style(s.Height(s.Fill))
+		// OnPointer reports moves only during a press. Track free movement
+		// once in viewport coordinates so rows can scroll under a still pointer.
+		list.OnPointerMove(func(_, y float32) {
+			if pointer.over.Peek() {
+				pointer.y.Set(y)
+			}
+		})
 		selection.bindFocus(list, tokens)
 		ui.Watch(func() float32 { return view.dims.Get().pitch }, func(pitch, _ float32) {
 			if alive && list.Valid() {
