@@ -107,7 +107,8 @@ type WorktreeMenuOptions struct {
 	// "View PR #142").
 	PullRequestLabel prop.Text
 	// SyncCommand overrides the monospace command subtitle for syncing with
-	// BaseBranch (default "git rebase").
+	// BaseBranch. Defaults to "git pull" for a primary checkout tracking a
+	// remote branch, and "git rebase" otherwise.
 	SyncCommand prop.Text
 	// Detail optionally overrides the localized header summary line.
 	Detail prop.Text
@@ -147,11 +148,15 @@ func worktreeMenuHeaderDetailIn(c *ui.Context, o WorktreeMenuOptions) string {
 	}
 	loc := i18n.ResolveLocaleIn(c)
 	parts := make([]string, 0, 5)
-	if prop.ReadBool(o.Primary) {
+	primary := prop.ReadBool(o.Primary)
+	if primary {
 		parts = append(parts, i18n.TextFor(loc, "worktreeMenuDetailPrimary", nil))
 	}
 	if base := strings.TrimSpace(prop.ReadText(o.BaseBranch)); base != "" {
-		parts = append(parts, i18n.TextFor(loc, "worktreeMenuDetailBase", map[string]any{"base": base}))
+		if !primary {
+			base = i18n.TextFor(loc, "worktreeMenuDetailBase", map[string]any{"base": base})
+		}
+		parts = append(parts, base)
 	}
 	ahead, behind := readIntFunc(o.Ahead), readIntFunc(o.Behind)
 	if ahead > 0 || behind > 0 {
@@ -199,8 +204,20 @@ func worktreeMenuItemsIn(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem
 	}
 	items := make([]menu.ActionItem, 0, 14+len(extra))
 	items = appendWorktreeEntryItems(items, loc, o, invoke)
-	items = appendWorktreeSyncItems(items, loc, o, invoke)
+	remote, upstream := prop.ReadBool(o.HasRemote), prop.ReadBool(o.HasUpstream)
+	items = appendWorktreeGitItems(items, loc, o, invoke, remote, upstream)
+	items = appendWorktreeCollaborationItems(items, loc, o, invoke, remote, upstream)
 	items = appendWorktreeLifecycleItems(items, loc, o, invoke)
+	// Built-in command rows describe Git actions. The other leaves belong
+	// to the host. Submenus use this slot for their disclosure indicator.
+	for i := range items {
+		switch {
+		case items[i].Command != "":
+			items[i].TrailingIcon = icons.GitBranch()
+		case len(items[i].Children) == 0:
+			items[i].TrailingIcon = icons.AppWindow()
+		}
+	}
 	if len(extra) > 0 {
 		items = append(items, extra...)
 	}
@@ -213,7 +230,7 @@ func appendWorktreeEntryItems(items []menu.ActionItem, loc string, o WorktreeMen
 			ID:       string(WorktreeActionOpenWorkspace),
 			Label:    i18n.TextFor(loc, "worktreeMenuOpenWorkspace", nil),
 			Section:  0,
-			Icon:     icons.AppWindow(),
+			Icon:     icons.PanelsTopLeft(),
 			OnInvoke: invoke(WorktreeActionOpenWorkspace),
 		},
 		menu.ActionItem{
@@ -222,14 +239,6 @@ func appendWorktreeEntryItems(items []menu.ActionItem, loc string, o WorktreeMen
 			Section:  0,
 			Icon:     icons.MessageSquarePlus(),
 			OnInvoke: invoke(WorktreeActionNewSession),
-		},
-		menu.ActionItem{
-			ID:       string(WorktreeActionViewDiff),
-			Label:    i18n.TextFor(loc, "worktreeMenuViewDiff", nil),
-			Command:  "git diff",
-			Section:  0,
-			Icon:     icons.FileDiff(),
-			OnInvoke: invoke(WorktreeActionViewDiff),
 		},
 		menu.ActionItem{
 			ID:       string(WorktreeActionOpenTerminal),
@@ -276,16 +285,25 @@ func appendWorktreeEntryItems(items []menu.ActionItem, loc string, o WorktreeMen
 	return items
 }
 
-func appendWorktreeSyncItems(items []menu.ActionItem, loc string, o WorktreeMenuOptions, invoke func(WorktreeMenuActionID) func(string)) []menu.ActionItem {
+func appendWorktreeGitItems(items []menu.ActionItem, loc string, o WorktreeMenuOptions, invoke func(WorktreeMenuActionID) func(string), remote, upstream bool) []menu.ActionItem {
 	dirty := readIntFunc(o.DirtyFiles)
 	primary := prop.ReadBool(o.Primary)
-	hasRemote := prop.ReadBool(o.HasRemote)
-	hasUpstream := prop.ReadBool(o.HasUpstream)
 	syncCmd := strings.TrimSpace(prop.ReadText(o.SyncCommand))
 	if syncCmd == "" {
 		syncCmd = "git rebase"
+		if primary && remote && upstream {
+			syncCmd = "git pull"
+		}
 	}
 
+	items = append(items, menu.ActionItem{
+		ID:       string(WorktreeActionViewDiff),
+		Label:    i18n.TextFor(loc, "worktreeMenuViewDiff", nil),
+		Command:  "git diff",
+		Section:  1,
+		Icon:     icons.FileDiff(),
+		OnInvoke: invoke(WorktreeActionViewDiff),
+	})
 	if dirty > 0 {
 		items = append(items, menu.ActionItem{
 			ID:       string(WorktreeActionCommit),
@@ -325,60 +343,48 @@ func appendWorktreeSyncItems(items []menu.ActionItem, loc string, o WorktreeMenu
 	}
 	items = append(items, syncItem)
 
-	if hasRemote {
-		prLabel := strings.TrimSpace(prop.ReadText(o.PullRequestLabel))
-		if prLabel == "" {
-			prLabel = i18n.TextFor(loc, "worktreeMenuPR", nil)
+	if remote {
+		action, key, command := WorktreeActionPush, "worktreeMenuPush", "git push"
+		if !upstream {
+			action, key, command = WorktreeActionPublishBranch, "worktreeMenuPublish", "git push -u"
 		}
-		if !hasUpstream {
-			items = append(items,
-				menu.ActionItem{
-					ID:       string(WorktreeActionPublishBranch),
-					Label:    i18n.TextFor(loc, "worktreeMenuPublish", nil),
-					Command:  "git push -u",
-					Section:  1,
-					Icon:     icons.Upload(),
-					OnInvoke: invoke(WorktreeActionPublishBranch),
-				},
-				menu.ActionItem{
-					ID:       string(WorktreeActionPullRequest),
-					Label:    prLabel,
-					Section:  1,
-					Disabled: true,
-					Reason:   i18n.TextFor(loc, "worktreeMenuPRNoUpstreamReason", nil),
-					Icon:     icons.GitPullRequest(),
-					OnInvoke: invoke(WorktreeActionPullRequest),
-				},
-			)
-		} else {
-			items = append(items,
-				menu.ActionItem{
-					ID:       string(WorktreeActionPush),
-					Label:    i18n.TextFor(loc, "worktreeMenuPush", nil),
-					Command:  "git push",
-					Section:  1,
-					Icon:     icons.Upload(),
-					OnInvoke: invoke(WorktreeActionPush),
-				},
-				menu.ActionItem{
-					ID:       string(WorktreeActionPullRequest),
-					Label:    prLabel,
-					Section:  1,
-					Icon:     icons.GitPullRequest(),
-					OnInvoke: invoke(WorktreeActionPullRequest),
-				},
-			)
-		}
+		items = append(items, menu.ActionItem{
+			ID:       string(action),
+			Label:    i18n.TextFor(loc, key, nil),
+			Command:  command,
+			Section:  1,
+			Icon:     icons.Upload(),
+			OnInvoke: invoke(action),
+		})
 	}
+	return items
+}
 
-	items = append(items, menu.ActionItem{
+func appendWorktreeCollaborationItems(items []menu.ActionItem, loc string, o WorktreeMenuOptions, invoke func(WorktreeMenuActionID) func(string), remote, upstream bool) []menu.ActionItem {
+	if remote {
+		pr := menu.ActionItem{
+			ID:       string(WorktreeActionPullRequest),
+			Label:    strings.TrimSpace(prop.ReadText(o.PullRequestLabel)),
+			Section:  2,
+			Icon:     icons.GitPullRequest(),
+			OnInvoke: invoke(WorktreeActionPullRequest),
+		}
+		if pr.Label == "" {
+			pr.Label = i18n.TextFor(loc, "worktreeMenuPR", nil)
+		}
+		if !upstream {
+			pr.Disabled = true
+			pr.Reason = i18n.TextFor(loc, "worktreeMenuPRNoUpstreamReason", nil)
+		}
+		items = append(items, pr)
+	}
+	return append(items, menu.ActionItem{
 		ID:       string(WorktreeActionAskAI),
 		Label:    i18n.TextFor(loc, "worktreeMenuAskAI", nil),
-		Section:  1,
+		Section:  2,
 		Icon:     icons.Sparkles(),
 		OnInvoke: invoke(WorktreeActionAskAI),
 	})
-	return items
 }
 
 func appendWorktreeLifecycleItems(items []menu.ActionItem, loc string, o WorktreeMenuOptions, invoke func(WorktreeMenuActionID) func(string)) []menu.ActionItem {
@@ -398,7 +404,7 @@ func appendWorktreeLifecycleItems(items []menu.ActionItem, loc string, o Worktre
 		ID:       string(WorktreeActionRenameBranch),
 		Label:    i18n.TextFor(loc, "worktreeMenuRename", nil),
 		Command:  "git branch -m",
-		Section:  2,
+		Section:  3,
 		Icon:     icons.Pencil(),
 		OnInvoke: invoke(WorktreeActionRenameBranch),
 	})
@@ -406,7 +412,7 @@ func appendWorktreeLifecycleItems(items []menu.ActionItem, loc string, o Worktre
 		ID:           string(WorktreeActionRemove),
 		Label:        i18n.TextFor(loc, "worktreeMenuRemove", nil),
 		Command:      "git worktree remove",
-		Section:      2,
+		Section:      3,
 		Danger:       true,
 		HoldDuration: holdDur,
 		Icon:         icons.Trash2(),

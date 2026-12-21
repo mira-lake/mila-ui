@@ -458,23 +458,23 @@ confirmations.
 header identity bar, aligned monospace command column, inline disabled reasons,
 chained `.Disabled(...)` trigger/context-menu guard (shared with
 `sidebar.SessionActionMenu`), and `600ms` continuous hold-to-confirm danger fill
-as `SessionMenu-01`:
+as `SessionMenu-01`. The trailing icon distinguishes Git commands from host
+actions. A submenu keeps its disclosure arrow.
 
-- **Comparison-base header identity**: `sidebar.WorktreeMenuHeaderDetail`
-  summarizes primary checkout status, comparison base (`BaseBranch`),
-  ahead/behind commit counts, missing upstream state, working tree cleanliness,
-  and lock state directly in the menu header.
-- **Three-section capability structure**:
-  - **Section 0 (Workspace & daily work)**: open worktree workspace, new
-    session, view changes (`git diff`), open terminal, copy path, and optional
-    external-app submenu (`ExternalApps`).
-  - **Section 1 (Sync & delivery)**: conditional `git commit` when dirty,
-    merge into base (`git merge`, omitted on primary checkouts), sync with base
-    (`SyncCommand`, default `git rebase`), upstream-aware `Publish branch`
-    (`git push -u`) or `Push branch` (`git push`), Pull Request (guarded until
-    upstream is published), and an AI wrap-up/conflict action that requires `OnAction`. Dirty files disable merge and sync. Without a remote, publish, push and pull request actions are omitted.
-  - **Section 2 (Standalone lifecycle)**: `Rename branch` (`git branch -m`) and
-    `Hold to remove worktree` (`git worktree remove`, `600ms` hold), both
-    omitted on primary checkouts. Removal enforces prioritized safety guards
-    for locked worktrees, active running sessions, uncommitted dirty files, and
-    unmerged commits.
+`sidebar.WorktreeMenuHeaderDetail` summarizes the primary checkout, comparison
+base, ahead and behind counts, missing upstream, local changes, and lock state.
+The menu groups actions into four sections, omitting any empty sections.
+
+- **Section 0** opens the workspace, starts a session, opens a terminal, copies
+  the path, or launches an app from the optional `ExternalApps` submenu.
+- **Section 1** starts with `git diff`. Local changes add `git commit` and
+  disable merge and sync. Only standalone checkouts offer `git merge`.
+  Sync displays `git pull` for a primary checkout tracking a remote branch
+  and `git rebase` otherwise. Set `SyncCommand` to match the host's operation.
+  With a remote, users can publish (`git push -u`) or push (`git push`).
+- **Section 2** offers a pull request when a remote exists and an AI action
+  for finishing work or resolving conflicts. A pull request needs an upstream.
+- **Section 3** lets users rename the branch (`git branch -m`) or hold for
+  600 ms to remove a standalone checkout (`git worktree remove`). Primary
+  checkouts omit both actions. Locks, running sessions, local changes, and
+  unmerged commits block removal in that order of priority.

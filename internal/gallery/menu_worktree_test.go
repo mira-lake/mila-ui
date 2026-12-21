@@ -59,7 +59,7 @@ func TestWorktreeMenu01RegistrationAndScenarios(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	prBlocked, okPR := tt.AccessByRole(ui.RoleMenuItem, "创建 / 查看 PR")
-	if !okPR || !prBlocked.Disabled || !tt.HasText("请先发布分支以配置远程上游") {
+	if !okPR || !prBlocked.Disabled || !tt.HasText("先发布分支再创建 PR") {
 		t.Fatalf("no-upstream preset did not guard PR: ok=%v disabled=%v", okPR, prBlocked.Disabled)
 	}
 	pubBtn, okPub := tt.AccessByRole(ui.RoleMenuItem, "发布分支")
@@ -102,6 +102,9 @@ func TestWorktreeMenu01RegistrationAndScenarios(t *testing.T) {
 	s.WorktreeMenus.Form.Menu.Open.Set(true)
 	tt.Frame()
 	tt.Frame()
+	if !tt.HasText("git pull") || tt.HasText("git rebase") {
+		t.Fatal("primary checkout should pull from its upstream")
+	}
 	for _, hidden := range []string{"本地合回主线", "重命名分支", "长按移除"} {
 		if _, ok := tt.AccessByRole(ui.RoleMenuItem, hidden); ok {
 			t.Fatalf("primary main preset unexpectedly exposed %q", hidden)

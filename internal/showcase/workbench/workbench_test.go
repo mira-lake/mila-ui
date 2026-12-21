@@ -305,7 +305,7 @@ func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 	}
 	tt.RightClickAt(wtBox.Center())
 	tt.Advance(200 * time.Millisecond)
-	for _, label := range []string{"查看 Diff", "打开终端", "PR #142", "交给 AI 收口 / 处理冲突", "重命名分支"} {
+	for _, label := range []string{"查看改动", "打开终端", "PR #142", "交给 AI 收口 / 处理冲突", "重命名分支"} {
 		if item, ok := tt.AccessByRole(ui.RoleMenuItem, label); !ok || item.Disabled {
 			t.Fatalf("expected enabled action %q on feat/nav-bar, found=%v disabled=%v", label, ok, item.Disabled)
 		}

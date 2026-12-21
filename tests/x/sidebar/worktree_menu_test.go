@@ -216,10 +216,10 @@ func TestWorktreeActionMenuContextTargetAndLocalesAppearances(t *testing.T) {
 	if selected {
 		t.Fatal("right-clicking worktree row unexpectedly selected it")
 	}
-	if !state.ContextOpen.Peek() || !tt.HasText("打开 Worktree Workspace") || !tt.HasText("git diff") {
+	if !state.ContextOpen.Peek() || !tt.HasText("打开 Workspace") || !tt.HasText("git diff") {
 		t.Fatalf("Chinese context menu failed to open cleanly: contextOpen=%v", state.ContextOpen)
 	}
-	openItem, okOpen := tt.AccessByRole(ui.RoleMenuItem, "打开 Worktree Workspace")
+	openItem, okOpen := tt.AccessByRole(ui.RoleMenuItem, "打开 Workspace")
 	if !okOpen {
 		t.Fatal("missing Open worktree workspace item")
 	}
@@ -416,7 +416,7 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 	tt.Frame()
 
 	headerBefore, okH := tt.Find("feat/session-nav")
-	firstBefore, okF := tt.Find("Open worktree workspace")
+	firstBefore, okF := tt.Find("Open workspace")
 	if !okH || !okF {
 		t.Fatalf("missing header or first item before scroll: header=%v first=%v", okH, okF)
 	}
@@ -434,7 +434,53 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 	if diff := headerAfter.Y - headerBefore.Y; diff < -0.5 || diff > 0.5 {
 		t.Fatalf("menu header scrolled away instead of staying pinned: before=%.1f after=%.1f", headerBefore.Y, headerAfter.Y)
 	}
-	if firstAfter, okFA := tt.Find("Open worktree workspace"); okFA && firstAfter.Y >= firstBefore.Y-1 {
+	if firstAfter, okFA := tt.Find("Open workspace"); okFA && firstAfter.Y >= firstBefore.Y-1 {
 		t.Fatalf("menu body did not scroll beneath pinned header: before=%.1f after=%.1f", firstBefore.Y, firstAfter.Y)
+	}
+}
+
+func TestWorktreeMenuCommandSectionsAndSources(t *testing.T) {
+	type row struct {
+		id      sidebar.WorktreeMenuActionID
+		section int
+		command string
+	}
+	want := []row{
+		{sidebar.WorktreeActionOpenWorkspace, 0, ""},
+		{sidebar.WorktreeActionNewSession, 0, ""},
+		{sidebar.WorktreeActionOpenTerminal, 0, ""},
+		{sidebar.WorktreeActionCopyPath, 0, ""},
+		{sidebar.WorktreeActionViewDiff, 1, "git diff"},
+		{sidebar.WorktreeActionCommit, 1, "git commit"},
+		{sidebar.WorktreeActionMergeToBase, 1, "git merge"},
+		{sidebar.WorktreeActionSyncBase, 1, "git rebase"},
+		{sidebar.WorktreeActionPush, 1, "git push"},
+		{sidebar.WorktreeActionPullRequest, 2, ""},
+		{sidebar.WorktreeActionAskAI, 2, ""},
+		{sidebar.WorktreeActionRenameBranch, 3, "git branch -m"},
+		{sidebar.WorktreeActionRemove, 3, "git worktree remove"},
+	}
+	var items []menu.ActionItem
+	h := testkit.New(t, func() {
+		items = sidebar.WorktreeMenuItems(sidebar.WorktreeMenuOptions{
+			HasRemote: prop.True, HasUpstream: prop.True, DirtyFiles: func() int { return 2 },
+		})
+	})
+	h.Frame()
+	if len(items) != len(want) {
+		t.Fatalf("got %d worktree actions, want %d", len(items), len(want))
+	}
+	for i, item := range items {
+		got := row{sidebar.WorktreeMenuActionID(item.ID), item.Section, item.Command}
+		if got != want[i] {
+			t.Errorf("row %d = %+v, want %+v", i, got, want[i])
+		}
+		source := icons.AppWindow()
+		if want[i].command != "" {
+			source = icons.GitBranch()
+		}
+		if item.TrailingIcon != source || item.Icon == nil {
+			t.Errorf("wrong action or source icon for %s", item.ID)
+		}
 	}
 }

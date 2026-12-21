@@ -81,10 +81,9 @@ func (d *worktreeMenuDemo) applyPreset(p worktreeMenuPreset) {
 	d.Unmerged.Set(unmerged)
 }
 
-func (d *worktreeMenuDemo) presetMeta(p worktreeMenuPreset, unmerged int) (branch, baseBranch, syncCmd string, ahead, behind, running int, primary bool) {
+func worktreePresetMeta(p worktreeMenuPreset) (branch, baseBranch string, behind, running int, primary bool) {
 	branch = "feat/session-nav"
 	baseBranch = "main"
-	ahead = unmerged
 	behind = 1
 	switch p {
 	case wtPresetNoUpstream:
@@ -101,15 +100,13 @@ func (d *worktreeMenuDemo) presetMeta(p worktreeMenuPreset, unmerged int) (branc
 		branch = "main"
 		baseBranch = "origin/main"
 		primary = true
-		ahead = 1
 		behind = 0
-		syncCmd = "git pull"
 	}
 	return
 }
 
 func (d *worktreeMenuDemo) menuOptions(locale string, preset worktreeMenuPreset) sidebar.WorktreeMenuOptions {
-	branch, baseBranch, syncCmd, _, behind, running, primary := d.presetMeta(preset, 0)
+	branch, baseBranch, behind, running, primary := worktreePresetMeta(preset)
 	aheadFn := d.Unmerged.Get
 	if primary {
 		aheadFn = func() int { return 1 }
@@ -127,7 +124,6 @@ func (d *worktreeMenuDemo) menuOptions(locale string, preset worktreeMenuPreset)
 		Locked:          d.Locked.Get,
 		HasRemote:       d.HasRemote.Get,
 		HasUpstream:     d.HasUpstream.Get,
-		SyncCommand:     prop.Str(syncCmd),
 		Outcome:         d.Outcome.Get,
 		ExternalApps: func() []sidebar.WorktreeExternalApp {
 			if !d.ExternalApps.Get() {

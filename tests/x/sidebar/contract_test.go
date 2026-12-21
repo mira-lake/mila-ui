@@ -262,7 +262,7 @@ func TestSidebarDisabledContractCoverage(t *testing.T) {
 				if trig, ok := h.AccessByRole(ui.RoleMenuButton, "Worktree actions"); ok {
 					h.ClickAt(testkit.AccessCenter(trig))
 					h.Frame()
-					if item, ok := h.AccessByRole(ui.RoleMenuItem, "打开 Worktree Workspace"); ok {
+					if item, ok := h.AccessByRole(ui.RoleMenuItem, "打开 Workspace"); ok {
 						h.ClickAt(testkit.AccessCenter(item))
 					}
 				}
