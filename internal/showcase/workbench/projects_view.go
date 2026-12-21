@@ -224,90 +224,90 @@ func renderProjectCollection(
 			renderProjectActionsCell(state, projects, id, rows, nodes, locale, actions)
 			return
 		}
-			ui.DynamicOn(func() *projectRecord {
-				rows.Get()
-				return state.rows[id].project
-			}, func(p *projectRecord) {
-				if p == nil {
-					return
-				}
-				meta := state.rows[id]
-				switch col {
-				case 0:
-					renderProjectNameCell(meta, locale)
-				case 1:
-					renderProjectScopeCell(meta, locale)
-				case 2:
-					renderProjectSyncCell(meta, locale)
-				case 3:
-					renderProjectWorktreesCell(meta)
-				}
-			})
-		}, treetable.CollectionOptions{
-			Title:             prop.Str(title),
-			Subtitle:          func() string { rows.Get(); return formatProjectsSubtitle(projectList(projects), locale) },
-			MaxWidth:          projectsCollectionMaxWidth,
-			Boxed:             false,
-			Query:             query,
-			SearchPlaceholder: wbProp(locale, "筛选项目…", "Filter projects…"),
-			SearchLabel:       wbProp(locale, "搜索项目", "Search projects"),
-			SearchWidth:       projectsCollectionSearchW,
-			HeaderActions:     headerActions,
-			Tree: treetable.Options{
-				RetainCells:           true,
-				Label:                 prop.Str(title),
-				ExpandMode:            treetable.ExpandOnChevronOrDoubleClick,
-				Borderless:            true,
-				HideSortColumnSurface: true,
-				Compare: func(col, a, b string) int {
-					ma, mb := state.rows[a], state.rows[b]
-					switch col {
-					case "scope":
-						if ma.scopeRank != mb.scopeRank {
-							return ma.scopeRank - mb.scopeRank
-						}
-						if ma.materializedCount != mb.materializedCount {
-							return mb.materializedCount - ma.materializedCount
-						}
-					case "sync":
-						if ma.syncRank != mb.syncRank {
-							return ma.syncRank - mb.syncRank
-						}
-					case "worktrees":
-						if ma.worktreeCount != mb.worktreeCount {
-							return ma.worktreeCount - mb.worktreeCount
-						}
-					}
-					return strings.Compare(ma.sortName, mb.sortName)
-				},
-				OnActivate: func(id string) {
-					meta, ok := state.rows[id]
-					if !ok {
-						return
-					}
-					if meta.project == nil {
-						return
-					}
-					if meta.kind == projectTreeRowProject {
-						state.openEditDialog(*meta.project, nodes)
-						return
-					}
-					state.openRelinkDialog(*meta.project, meta.binding.NodeID, meta.binding.Path, false, nodes)
-				},
-			},
-			Empty:            func() bool { rows.Get(); return len(state.rows) == 0 },
-			EmptyIcon:        func() *ui.SVG { return empty.Get().icon },
-			EmptyTitle:       func() string { return empty.Get().title },
-			EmptyActionLabel: func() string { return empty.Get().action },
-			OnEmptyAction: func() {
-				if len(projectList(projects)) == 0 {
-					state.openNewDialog(nodes)
-					return
-				}
-				query.Set("")
-				scope.Set(projectFilterAll)
-			},
+		ui.DynamicOn(func() *projectRecord {
+			rows.Get()
+			return state.rows[id].project
+		}, func(p *projectRecord) {
+			if p == nil {
+				return
+			}
+			meta := state.rows[id]
+			switch col {
+			case 0:
+				renderProjectNameCell(meta, locale)
+			case 1:
+				renderProjectScopeCell(meta, locale)
+			case 2:
+				renderProjectSyncCell(meta, locale)
+			case 3:
+				renderProjectWorktreesCell(meta)
+			}
 		})
+	}, treetable.CollectionOptions{
+		Title:             prop.Str(title),
+		Subtitle:          func() string { rows.Get(); return formatProjectsSubtitle(projectList(projects), locale) },
+		MaxWidth:          projectsCollectionMaxWidth,
+		Boxed:             false,
+		Query:             query,
+		SearchPlaceholder: wbProp(locale, "筛选项目…", "Filter projects…"),
+		SearchLabel:       wbProp(locale, "搜索项目", "Search projects"),
+		SearchWidth:       projectsCollectionSearchW,
+		HeaderActions:     headerActions,
+		Tree: treetable.Options{
+			RetainCells:           true,
+			Label:                 prop.Str(title),
+			ExpandMode:            treetable.ExpandOnChevronOrDoubleClick,
+			Borderless:            true,
+			HideSortColumnSurface: true,
+			Compare: func(col, a, b string) int {
+				ma, mb := state.rows[a], state.rows[b]
+				switch col {
+				case "scope":
+					if ma.scopeRank != mb.scopeRank {
+						return ma.scopeRank - mb.scopeRank
+					}
+					if ma.materializedCount != mb.materializedCount {
+						return mb.materializedCount - ma.materializedCount
+					}
+				case "sync":
+					if ma.syncRank != mb.syncRank {
+						return ma.syncRank - mb.syncRank
+					}
+				case "worktrees":
+					if ma.worktreeCount != mb.worktreeCount {
+						return ma.worktreeCount - mb.worktreeCount
+					}
+				}
+				return strings.Compare(ma.sortName, mb.sortName)
+			},
+			OnActivate: func(id string) {
+				meta, ok := state.rows[id]
+				if !ok {
+					return
+				}
+				if meta.project == nil {
+					return
+				}
+				if meta.kind == projectTreeRowProject {
+					state.openEditDialog(*meta.project, nodes)
+					return
+				}
+				state.openRelinkDialog(*meta.project, meta.binding.NodeID, meta.binding.Path, false, nodes)
+			},
+		},
+		Empty:            func() bool { rows.Get(); return len(state.rows) == 0 },
+		EmptyIcon:        func() *ui.SVG { return empty.Get().icon },
+		EmptyTitle:       func() string { return empty.Get().title },
+		EmptyActionLabel: func() string { return empty.Get().action },
+		OnEmptyAction: func() {
+			if len(projectList(projects)) == 0 {
+				state.openNewDialog(nodes)
+				return
+			}
+			query.Set("")
+			scope.Set(projectFilterAll)
+		},
+	})
 }
 
 func renderProjectNameCell(meta projectTreeRowMeta, locale string) {

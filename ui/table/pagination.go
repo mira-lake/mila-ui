@@ -191,18 +191,7 @@ func Pagination(o PageOptions) ui.Element {
 	effDis := observeTableDisabled(root)
 	disProbe := paintutil.DisabledProbe(root)
 	isDisabledNow := func() bool {
-		ui.Flush()
-		if !root.Valid() {
-			return true
-		}
-		if disProbe.Valid() {
-			if !paintutil.DisabledNow(root, disProbe) {
-				return false
-			}
-			_, _, ok := root.WindowToLocal(0, 0)
-			return ok || effDis.Peek()
-		}
-		return effDis.Peek()
+		return mount.DisabledSync(root, disProbe) || effDis.Peek()
 	}
 
 	planFor := func(inheritedDis bool, peek bool) tablecore.PaginationPlan {
@@ -366,18 +355,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 	effDis := observeTableDisabled(root)
 	disProbe := paintutil.DisabledProbe(root)
 	isDisabledNow := func() bool {
-		ui.Flush()
-		if !root.Valid() {
-			return true
-		}
-		if disProbe.Valid() {
-			if !paintutil.DisabledNow(root, disProbe) {
-				return false
-			}
-			_, _, ok := root.WindowToLocal(0, 0)
-			return ok || effDis.Peek()
-		}
-		return effDis.Peek()
+		return mount.DisabledSync(root, disProbe) || effDis.Peek()
 	}
 	if o.Busy != nil {
 		root.Style(s.Opacity(func() float32 {

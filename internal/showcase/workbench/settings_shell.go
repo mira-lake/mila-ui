@@ -459,59 +459,59 @@ func (s *State) renderSettingsNavSidebar(locale string) {
 	ui.Column().Key("wb-settings-nav").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), wbChromeBackground()).
 		Label(wbText(locale, "设置导航", "Settings Navigation")).Children(func() {
 		sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return *nodes.Get() }, sidebar.Options{
-				Label:          wbProp(locale, "设置分类", "Settings categories"),
-				SelectedID:     selected.Get,
-				SelectOnFocus:  true,
-				RevealSelected: true,
-				Scroll:         s.settings.navScroll,
-				ContentPadding: [4]float32{4, 8, 12, 8},
-				Header: func() {
-					// 36-DIP header aligned with the rest of the workbench chrome.
-					ui.Row().Key("settings-nav-head").Style(settingsHeader(12)).Children(func() {
-						ui.Text(wbText(locale, "设置", "Settings")).
-							Style(settingsHeading())
-						backLabel := wbText(locale, "返回工作台", "Back to workbench")
+			Label:          wbProp(locale, "设置分类", "Settings categories"),
+			SelectedID:     selected.Get,
+			SelectOnFocus:  true,
+			RevealSelected: true,
+			Scroll:         s.settings.navScroll,
+			ContentPadding: [4]float32{4, 8, 12, 8},
+			Header: func() {
+				// 36-DIP header aligned with the rest of the workbench chrome.
+				ui.Row().Key("settings-nav-head").Style(settingsHeader(12)).Children(func() {
+					ui.Text(wbText(locale, "设置", "Settings")).
+						Style(settingsHeading())
+					backLabel := wbText(locale, "返回工作台", "Back to workbench")
 
-						button.IconButton(backLabel, icons.ArrowLeft(), button.Style{
-							Variant: button.Quiet,
-							Size:    button.Compact,
-						}).Key("settings-back-home").Tooltip(backLabel).OnClick(func() {
-							s.returnToWorkspaceHome()
-							s.workspaceChanged()
-						})
-					})
-					ui.Box().Key("settings-nav-search").Style(style.Width(style.Fill), style.Padding(8, 8, 4, 8)).Children(func() {
-						input.SearchInput(query, input.SearchOptions{
-							Label:       wbProp(locale, "搜索设置", "Search settings"),
-							Placeholder: wbProp(locale, "搜索设置项…", "Search settings…"),
-							Size:        button.Small,
-						}).Element.Key("settings-search-input")
-					})
-					ui.Show(func() bool { return len(*nodes.Get()) == 0 && strings.TrimSpace(query.Get()) != "" }, func() {
-						ui.Column().Key("settings-search-empty").Style(style.Width(style.Fill), style.Padding(14, 12), style.Gap(4)).Children(func() {
-							ui.Text(wbText(locale, "未找到匹配分类", "No matching section")).
-								Style(wbStyle(wbRecipeSecondaryCaption), style.FontWeight(500))
-							ui.Text(wbText(locale, "试试搜索「Worktree」「外观」「快捷键」或「WorkingBar」。", "Try Worktree, appearance, keybindings, or WorkingBar.")).
-								Style(wbStyle(wbRecipeMutedMicro), style.LineHeight(1.45))
-						})
-					})
-				},
-				Footer: func() {
-					ui.Row().Key("settings-nav-footer").Style(style.Width(style.Fill), style.Height(shellFooterHeight), style.NoShrink(true),
-						style.Padding(0, 12), style.Gap(6), style.Align(style.Center), style.BorderWidth(1, 0, 0, 0), wbStyle(wbRecipeHairlineBorder)).Children(func() {
-						ui.Icon(icons.Cloud()).Style(style.Size(13), wbStyle(wbRecipeMutedInk), style.NoShrink(true)).AccessHidden(true)
-						ui.Text(wbText(locale, "桌面形态 · 主节点同步", "Desktop · Primary node sync")).
-							Style(wbStyle(wbRecipeMutedMicro), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
-					})
-				},
-				OnSelect: func(id string) {
-					next := settingsPageID(id)
-					if s.settings.activePage != next {
-						s.settings.dismissTransient()
-						s.settings.activePage = next
+					button.IconButton(backLabel, icons.ArrowLeft(), button.Style{
+						Variant: button.Quiet,
+						Size:    button.Compact,
+					}).Key("settings-back-home").Tooltip(backLabel).OnClick(func() {
+						s.returnToWorkspaceHome()
 						s.workspaceChanged()
-					}
-				},
-			}).Key("wb-settings-sidebar").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
+					})
+				})
+				ui.Box().Key("settings-nav-search").Style(style.Width(style.Fill), style.Padding(8, 8, 4, 8)).Children(func() {
+					input.SearchInput(query, input.SearchOptions{
+						Label:       wbProp(locale, "搜索设置", "Search settings"),
+						Placeholder: wbProp(locale, "搜索设置项…", "Search settings…"),
+						Size:        button.Small,
+					}).Element.Key("settings-search-input")
+				})
+				ui.Show(func() bool { return len(*nodes.Get()) == 0 && strings.TrimSpace(query.Get()) != "" }, func() {
+					ui.Column().Key("settings-search-empty").Style(style.Width(style.Fill), style.Padding(14, 12), style.Gap(4)).Children(func() {
+						ui.Text(wbText(locale, "未找到匹配分类", "No matching section")).
+							Style(wbStyle(wbRecipeSecondaryCaption), style.FontWeight(500))
+						ui.Text(wbText(locale, "试试搜索「Worktree」「外观」「快捷键」或「WorkingBar」。", "Try Worktree, appearance, keybindings, or WorkingBar.")).
+							Style(wbStyle(wbRecipeMutedMicro), style.LineHeight(1.45))
+					})
+				})
+			},
+			Footer: func() {
+				ui.Row().Key("settings-nav-footer").Style(style.Width(style.Fill), style.Height(shellFooterHeight), style.NoShrink(true),
+					style.Padding(0, 12), style.Gap(6), style.Align(style.Center), style.BorderWidth(1, 0, 0, 0), wbStyle(wbRecipeHairlineBorder)).Children(func() {
+					ui.Icon(icons.Cloud()).Style(style.Size(13), wbStyle(wbRecipeMutedInk), style.NoShrink(true)).AccessHidden(true)
+					ui.Text(wbText(locale, "桌面形态 · 主节点同步", "Desktop · Primary node sync")).
+						Style(wbStyle(wbRecipeMutedMicro), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+				})
+			},
+			OnSelect: func(id string) {
+				next := settingsPageID(id)
+				if s.settings.activePage != next {
+					s.settings.dismissTransient()
+					s.settings.activePage = next
+					s.workspaceChanged()
+				}
+			},
+		}).Key("wb-settings-sidebar").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
 	})
 }

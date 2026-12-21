@@ -145,12 +145,12 @@ var motionOwners = map[string]int{
 	"ui/table/valuebar.go mountValueBarCell AnimationFrame":                                       1,
 
 	// Layout confirmation, anchor retirement and pending input feedback.
-	"internal/uishared/overlay/timing.go (*HoverDwell).ConfirmAnchorWith OnFrame": 2,
-	"internal/uishared/overlay/watch.go WatchAnchorWith OnFrame":                  1,
-	"ui/dropzone/interaction.go (*dropzoneView).queuePendingFeedback OnFrame":     1,
-	"ui/editabletext/editor.go mountText OnFrame":                                 1,
-	"ui/inlineedit/view.go (*documentView).mount OnFrame":                         1,
-	"ui/markdowneditor/overlays.go (*view).overlays OnFrame":                      1,
+	"internal/uishared/overlay/timing.go (*HoverDwell).ConfirmAnchorWith OnFrame":  2,
+	"internal/uishared/overlay/watch.go WatchAnchorWith OnFrame":                   1,
+	"ui/dropzone/interaction.go (*dropzoneView).watchLifecycleAndFeedback OnFrame": 1,
+	"ui/editabletext/editor.go mountText OnFrame":                                  1,
+	"ui/inlineedit/view.go (*documentView).mount OnFrame":                          1,
+	"ui/markdowneditor/overlays.go (*view).overlays OnFrame":                       1,
 
 	// Pre-layout updates while disabled-state probes, scroll or motion run.
 	"ui/codeblock/codeblock.go mountBlockBody OnFrame":                    1,
@@ -170,6 +170,8 @@ var motionOwners = map[string]int{
 
 	// A restart has its own caller and must retain a matching Stop.
 	"internal/uishared/overlay/watch.go WatchAnchorWith FrameLoop.Start":                      1,
+	"ui/codeblock/codeblock.go mountBlockBody FrameLoop.Start":                                1,
+	"ui/dropzone/interaction.go (*dropzoneView).queuePendingFeedback FrameLoop.Start":         1,
 	"ui/inlineedit/view.go (*documentView).mount FrameLoop.Start":                             1,
 	"ui/markdown/focus_rail.go (*focusRailState).syncGeometry FrameLoop.Start":                1,
 	"ui/markdowneditor/overlays.go (*view).overlays FrameLoop.Start":                          1,
@@ -181,6 +183,7 @@ var motionOwners = map[string]int{
 	"x/sidebar/workspace_reorder.go (*workspaceView).moveDrag FrameLoop.Start":                1,
 	"x/sidebar/workspace_virtual.go (*workspaceView).bindModel FrameLoop.Start":               1,
 	"ui/slider/bubble.go (*sliderBubbleController).startVelLoop FrameLoop.Start":              1,
+	"ui/table/valuebar_entrance.go mountValueBarEntranceProgress FrameLoop.Start":             1,
 	"ui/tableofcontents/navigation.go mountNavigation FrameLoop.Start":                        5,
 	"x/threadpanel/launch_canvas.go LaunchCanvas FrameLoop.Start":                             1,
 	"x/working/motion.go bindPaint FrameLoop.Start":                                           1,
