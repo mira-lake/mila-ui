@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
@@ -326,10 +327,11 @@ func (rows *sessionRows) row(index int, id string, depth int, open *bool, refres
 // bindPanelClick wires guarded click delivery onto an internal button or
 // interactive row container without clobbering el.ObserveInput (needed by
 // ScrollView overlays, HoverCard, ContextMenu, and double-click observers) and
-// without mounting a hit-testable ZIndex overlay that could block children or
-// be shadowed by an ancestor ContextMenu catcher. It enforces primary-press
-// ownership, secondary-button hijack veto, and no-layout double-Flush
-// ancestor/self disable invalidation for both pointer and Space presses.
+// without mounting a ZIndex(100) release leaf that would intercept pointer
+// input on interactive child controls (such as holdbutton inside collab rows).
+// It delegates synchronous disable checks to mount.DisabledSync and enforces
+// primary-press ownership, secondary-button hijack veto, and no-layout
+// double-Flush disable invalidation across pointer and Space presses.
 func bindPanelClick(el ui.Element, action func()) ui.Element {
 	if !el.Valid() || action == nil {
 		return el
@@ -344,43 +346,19 @@ func bindPanelClick(el ui.Element, action func()) ui.Element {
 		probe = ui.Element{}
 	})
 
-	disabledNow := func() bool {
-		if !el.Valid() {
-			return true
+	var primaryOwned, pressCanceled, spaceOwned, spaceCanceled, blockClick bool
+	cancelActive := func() {
+		if primaryOwned {
+			pressCanceled, primaryOwned = true, false
 		}
-		if !probe.Valid() || !paintutil.DisabledNow(el, probe) {
-			return false
+		if spaceOwned {
+			spaceCanceled, spaceOwned = true, false
 		}
-		_, _, ok := el.WindowToLocal(0, 0)
-		return ok
 	}
-
-	var (
-		primaryOwned  bool
-		pressCanceled bool
-		spaceOwned    bool
-		spaceCanceled bool
-		blockClick    bool
-	)
-	// When an ancestor or el itself disables mid-press (including a no-layout
-	// double-Flush disable/re-enable), MyGo clears statePressed during
-	// inheritDisabled BEFORE restyling probe. Bumping pressLossCheck schedules a
-	// reactive check that runs at the end of the SAME ui.Flush(), after probe
-	// has inherited stateDisabled.
 	pressLossCheck := ui.NewSignal(uint64(0))
 	readers.WatchUint64(pressLossCheck.Get, func(_, _ uint64) {
-		if !alive {
-			return
-		}
-		if (primaryOwned || spaceOwned) && disabledNow() {
-			if primaryOwned {
-				pressCanceled = true
-				primaryOwned = false
-			}
-			if spaceOwned {
-				spaceCanceled = true
-				spaceOwned = false
-			}
+		if alive && (primaryOwned || spaceOwned) && mount.DisabledSync(el, probe) {
+			cancelActive()
 		}
 	})
 	mount.ObservePress(el, func(down bool) {
@@ -390,21 +368,14 @@ func bindPanelClick(el ui.Element, action func()) ui.Element {
 		if down {
 			blockClick = false
 			if !primaryOwned {
-				spaceOwned = !disabledNow()
+				spaceOwned = !mount.DisabledSync(el, probe)
 				spaceCanceled = !spaceOwned
 			}
 			return
 		}
 		if primaryOwned || spaceOwned {
-			if disabledNow() {
-				if primaryOwned {
-					pressCanceled = true
-					primaryOwned = false
-				}
-				if spaceOwned {
-					spaceCanceled = true
-					spaceOwned = false
-				}
+			if mount.DisabledSync(el, probe) {
+				cancelActive()
 			} else {
 				pressLossCheck.Set(pressLossCheck.Peek() + 1)
 			}
@@ -412,47 +383,31 @@ func bindPanelClick(el ui.Element, action func()) ui.Element {
 		if spaceOwned {
 			c.Post(func() {
 				if alive {
-					spaceOwned = false
-					spaceCanceled = false
+					spaceOwned, spaceCanceled = false, false
 				}
 			})
 		}
 	})
-	el.OnFocusLeave(func() {
-		spaceOwned = false
-		spaceCanceled = false
-	})
+	el.OnFocusLeave(func() { spaceOwned, spaceCanceled = false, false })
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			blockClick = false
-			spaceOwned = false
-			spaceCanceled = false
-			if ev.Button == 0 {
-				primaryOwned = !disabledNow()
-				pressCanceled = !primaryOwned
-			} else {
-				primaryOwned = false
-				pressCanceled = true
-			}
+			blockClick, spaceOwned, spaceCanceled = false, false, false
+			primaryOwned = ev.Button == 0 && !mount.DisabledSync(el, probe)
+			pressCanceled = !primaryOwned
 		case ui.PointerCancel:
-			primaryOwned = false
-			pressCanceled = false
-			blockClick = false
+			primaryOwned, pressCanceled, blockClick = false, false, false
 		case ui.PointerRelease:
 			if ev.Button != 0 {
 				primaryOwned = false
 				return
 			}
 			ui.Flush()
-			wasOwned := primaryOwned
-			wasCanceled := pressCanceled
-			primaryOwned = false
-			pressCanceled = false
-			blocked := !wasOwned || wasCanceled || disabledNow()
+			wasOwned, wasCanceled := primaryOwned, pressCanceled
+			primaryOwned, pressCanceled = false, false
 			r := el.LayoutBounds()
 			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
-			if blocked && inBox {
+			if (!wasOwned || wasCanceled || mount.DisabledSync(el, probe)) && inBox {
 				blockClick = true
 				c.Post(func() {
 					if alive {
@@ -466,13 +421,11 @@ func bindPanelClick(el ui.Element, action func()) ui.Element {
 	})
 	el.OnClick(func() {
 		if blockClick || spaceCanceled {
-			blockClick = false
-			spaceCanceled = false
-			spaceOwned = false
+			blockClick, spaceCanceled, spaceOwned = false, false, false
 			return
 		}
 		ui.Flush()
-		if !alive || !el.Valid() || hidden.Peek() || disabledNow() {
+		if !alive || !el.Valid() || hidden.Peek() || mount.DisabledSync(el, probe) {
 			return
 		}
 		action()
@@ -481,14 +434,13 @@ func bindPanelClick(el ui.Element, action func()) ui.Element {
 }
 
 // bindGuardedPanelAction guards a leaf button (with optional Busy state and
-// operation identity) across pointer and Space presses, rejecting cross-button
-// secondary hijack, no-layout double-Flush disable/re-enable, hidden windows,
-// busy transitions, and A -> B -> A action swaps during a held press.
+// operation identity) across pointer and Space presses via button.BindClick,
+// rejecting cross-button secondary hijack, no-layout double-Flush disable,
+// hidden windows, busy transitions, and A -> B -> A action swaps during a held press.
 func bindGuardedPanelAction(el ui.Element, busy func() bool, identity func() string, action func()) ui.Element {
 	if !el.Valid() || action == nil {
 		return el
 	}
-	hidden := ui.Current().WindowHidden()
 	var opGen uint64
 	readID := func() string {
 		var id string
@@ -503,20 +455,19 @@ func bindGuardedPanelAction(el ui.Element, busy func() bool, identity func() str
 	readers.WatchString(readID, func(_, _ string) {
 		opGen++
 	})
-	blocked := mount.GuardTargetRelease(el, func() func() bool {
+	button.BindClick(el, func() func() bool {
 		ui.Flush()
-		if hidden.Peek() || (busy != nil && ui.Untrack(busy)) {
-			return func() bool { return false }
+		if busy != nil && ui.Untrack(busy) {
+			return readers.False
 		}
 		gen := opGen
 		snap := ui.Untrack(readID)
 		return func() bool {
 			ui.Flush()
-			return !hidden.Peek() && (busy == nil || !ui.Untrack(busy)) && opGen == gen && ui.Untrack(readID) == snap
+			return (busy == nil || !ui.Untrack(busy)) && opGen == gen && ui.Untrack(readID) == snap
 		}
-	})
-	el.OnClick(func() {
-		if blocked() || hidden.Peek() || (busy != nil && ui.Untrack(busy)) {
+	}, func() {
+		if busy != nil && ui.Untrack(busy) {
 			return
 		}
 		action()

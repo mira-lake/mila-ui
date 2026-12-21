@@ -1,6 +1,8 @@
 package threadpanel
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
@@ -571,19 +573,7 @@ func CompanionPane(state *CompanionState, o CompanionOptions) ui.Element {
 	}
 
 	return layer.Children(func() {
-		var dockRev uint64
-		ui.DynamicOn(func() uint64 {
-			isDocked := docked.Get()
-			rev := state.changes() + state.content.changes()
-			if !isDocked {
-				return 0
-			}
-			dockRev = rev + 1
-			return dockRev
-		}, func(v uint64) {
-			if v == 0 {
-				return
-			}
+		ui.Show(docked, func() {
 			// True floating docked stack: sized to natural content height capped
 			// at maxStackH so empty space below the cards stays completely open
 			// for pointer and wheel events on the underlying full-width canvas.
@@ -609,7 +599,7 @@ func CompanionPane(state *CompanionState, o CompanionOptions) ui.Element {
 							ui.Column().Key("companion-docked-cards").
 								Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).
 								Children(func() {
-									renderCompanionCards(getOrdered(), prefs, o.Labels)
+									renderCompanionCards(state, getOrdered, prefs, o.Labels)
 								})
 						})
 				})
@@ -713,6 +703,62 @@ func renderCompanionAnchorAndPopovers(
 		}
 	}
 
+	mountCapsuleButton := func(
+		key string,
+		labelFn func() string,
+		icon *ui.SVG,
+		selected func() bool,
+		tipSuppressed *ui.Signal[bool],
+		ref *ui.Element,
+		onClick func(),
+	) ui.Element {
+		labelMemo := ui.NewMemo(labelFn)
+		tip := func() string {
+			text := labelMemo.Get()
+			if tipSuppressed.Get() || peek.Get() || config.Get() {
+				return ""
+			}
+			return text
+		}
+		btn := button.IconButton(labelMemo, icon, button.Style{
+			Variant:  button.Quiet,
+			Size:     button.Compact,
+			Pill:     true,
+			Selected: selected,
+		}).Key(key).Tooltip(tip).Ref(ref)
+		over := false
+		btn.OnHover(func(in bool) {
+			over = in
+			if !in && !ui.Untrack(btn.Focused) && !peek.Peek() && !config.Peek() && tipSuppressed.Peek() {
+				tipSuppressed.Set(false)
+			}
+		})
+		btn.OnFocus(func(on bool) {
+			if !on && !over && !peek.Peek() && !config.Peek() && tipSuppressed.Peek() {
+				tipSuppressed.Set(false)
+			}
+		})
+		ui.OnCleanup(func() {
+			if *ref == btn {
+				*ref = ui.Element{}
+			}
+		})
+		btn.Style(style.Dynamic(func() style.Attr {
+			if selected() {
+				return style.Attr{}
+			}
+			tok := tokens.Get()
+			ink := tok.Text.Faint
+			if pillHovered.Get() {
+				ink = tok.Text.Muted
+			}
+			hot := style.TextColor(tok.Text.Primary)
+			return style.Of(style.TextColor(ink), style.Hover(hot), style.Focused(hot))
+		}))
+		bindPanelClick(btn, onClick)
+		return btn
+	}
+
 	pill.Children(func() {
 		if leadingActions != nil {
 			ui.Row().Key("companion-leading").Style(style.Align(style.Center), style.Gap(2), style.NoShrink(true)).Children(leadingActions)
@@ -724,51 +770,7 @@ func renderCompanionAnchorAndPopovers(
 		}
 
 		toggleSelected := func() bool { return docked.Get() || peek.Get() }
-		labelMemo := ui.NewMemo(label)
-		anchorTip := func() string {
-			text := labelMemo.Get()
-			if anchorTipSuppressed.Get() || peek.Get() || config.Get() {
-				return ""
-			}
-			return text
-		}
-		btn := button.IconButton(labelMemo, icons.Layers(), button.Style{
-			Variant:  button.Quiet,
-			Size:     button.Compact,
-			Pill:     true,
-			Selected: toggleSelected,
-		}).Key("companion-anchor").Tooltip(anchorTip).Ref(&state.anchorHandle)
-		btnOver := false
-		btn.OnHover(func(over bool) {
-			btnOver = over
-			if !over && !ui.Untrack(btn.Focused) && !peek.Peek() && !config.Peek() && anchorTipSuppressed.Peek() {
-				anchorTipSuppressed.Set(false)
-			}
-		})
-		btn.OnFocus(func(on bool) {
-			if !on && !btnOver && !peek.Peek() && !config.Peek() && anchorTipSuppressed.Peek() {
-				anchorTipSuppressed.Set(false)
-			}
-		})
-		ui.OnCleanup(func() {
-			if state.anchorHandle == btn {
-				state.anchorHandle = ui.Element{}
-			}
-		})
-
-		btn.Style(style.Dynamic(func() style.Attr {
-			if toggleSelected() {
-				return style.Attr{}
-			}
-			tok := tokens.Get()
-			ink := tok.Text.Faint
-			if pillHovered.Get() {
-				ink = tok.Text.Muted
-			}
-			hot := style.TextColor(tok.Text.Primary)
-			return style.Of(style.TextColor(ink), style.Hover(hot), style.Focused(hot))
-		}))
-		bindPanelClick(btn, func() {
+		btn := mountCapsuleButton("companion-anchor", label, icons.Layers(), toggleSelected, anchorTipSuppressed, &state.anchorHandle, func() {
 			config.Set(false)
 			state.ConfigOpen = false
 			state.configOpenedBySettings = false
@@ -801,51 +803,7 @@ func renderCompanionAnchorAndPopovers(
 		})
 		btn.OnShortcut(ui.Shift, ui.KeyF10, func() { toggleConfig(false) })
 
-		settingsTitleMemo := ui.NewMemo(settingsTitle)
-		cfgTip := func() string {
-			text := settingsTitleMemo.Get()
-			if cfgTipSuppressed.Get() || peek.Get() || config.Get() {
-				return ""
-			}
-			return text
-		}
-		cfgBtn := button.IconButton(settingsTitleMemo, icons.Settings(), button.Style{
-			Variant:  button.Quiet,
-			Size:     button.Compact,
-			Pill:     true,
-			Selected: config.Get,
-		}).Key("companion-settings").Tooltip(cfgTip).Ref(&state.settingsHandle)
-		cfgOver := false
-		cfgBtn.OnHover(func(over bool) {
-			cfgOver = over
-			if !over && !ui.Untrack(cfgBtn.Focused) && !peek.Peek() && !config.Peek() && cfgTipSuppressed.Peek() {
-				cfgTipSuppressed.Set(false)
-			}
-		})
-		cfgBtn.OnFocus(func(on bool) {
-			if !on && !cfgOver && !peek.Peek() && !config.Peek() && cfgTipSuppressed.Peek() {
-				cfgTipSuppressed.Set(false)
-			}
-		})
-		ui.OnCleanup(func() {
-			if state.settingsHandle == cfgBtn {
-				state.settingsHandle = ui.Element{}
-			}
-		})
-
-		cfgBtn.Style(style.Dynamic(func() style.Attr {
-			if config.Get() {
-				return style.Attr{}
-			}
-			tok := tokens.Get()
-			ink := tok.Text.Faint
-			if pillHovered.Get() {
-				ink = tok.Text.Muted
-			}
-			hot := style.TextColor(tok.Text.Primary)
-			return style.Of(style.TextColor(ink), style.Hover(hot), style.Focused(hot))
-		}))
-		bindPanelClick(cfgBtn, func() {
+		mountCapsuleButton("companion-settings", settingsTitle, icons.Settings(), config.Get, cfgTipSuppressed, &state.settingsHandle, func() {
 			toggleConfig(true)
 		})
 	})
@@ -888,38 +846,75 @@ func renderCompanionAnchorAndPopovers(
 				ui.Column().Key("companion-overlay-cards").
 					Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceTight), style.Gap(theme.SpaceTight)).
 					Children(func() {
-						ui.DynamicOn(func() uint64 { return state.changes() + state.content.changes() }, func(_ uint64) {
-							renderCompanionCards(getOrdered(), prefs, labels)
-						})
+						renderCompanionCards(state, getOrdered, prefs, labels)
 					})
 			})
 	})
 }
 
+type companionCardsSnap struct {
+	anyVisible bool
+	visibleIDs []string
+	renderByID map[string]func()
+}
+
+func sameCompanionCardsSnap(a, b *companionCardsSnap) bool {
+	return a.anyVisible == b.anyVisible && slices.Equal(a.visibleIDs, b.visibleIDs)
+}
+
 func renderCompanionCards(
-	ordered []CompanionCard,
+	state *CompanionState,
+	getOrdered func() []CompanionCard,
 	prefs *CompanionPrefs,
 	labels CompanionLabels,
 ) {
 	tokens := theme.TokensOf()
-	if !prefs.AnyVisible(ordered) {
+	cardsSnap := ui.NewMemoFunc(func() *companionCardsSnap {
+		_ = state.changes()
+		_ = state.content.changes()
+		ordered := getOrdered()
+		anyVis := prefs.AnyVisible(ordered)
+		var ids []string
+		var byID map[string]func()
+		if anyVis {
+			ids = make([]string, 0, len(ordered))
+			byID = make(map[string]func(), len(ordered))
+			for _, cardItem := range ordered {
+				if !prefs.IsVisible(cardItem.ID) || cardItem.Render == nil {
+					continue
+				}
+				ids = append(ids, cardItem.ID)
+				byID[cardItem.ID] = cardItem.Render
+			}
+		}
+		return &companionCardsSnap{
+			anyVisible: anyVis,
+			visibleIDs: ids,
+			renderByID: byID,
+		}
+	}, sameCompanionCardsSnap)
+
+	anyVis := ui.NewMemo(func() bool { return cardsSnap.Get().anyVisible })
+	visibleIDs := ui.NewMemoFunc(func() []string { return cardsSnap.Get().visibleIDs }, slices.Equal)
+
+	ui.Show(anyVis, func() {
+		ui.For(visibleIDs.Get, func(id string) string { return id }, func(id string) {
+			cardFn := cardsSnap.Peek().renderByID[id]
+			if cardFn == nil {
+				return
+			}
+			ui.Box().Key(threadPanelSafeKey("companion-card-", id)).
+				Style(style.Width(style.Fill), style.MinWidth(0)).
+				Children(func() {
+					cardFn()
+				})
+		})
+	}, func() {
 		ui.Column().Key("companion-all-hidden").
 			Style(style.Width(style.Fill), style.Padding(theme.SpaceControl), style.Gap(theme.SpaceMicro)).
 			Children(func() {
 				ui.Text(propTextOr(labels.AllHiddenMessage, "All cards hidden. Click the top-right settings button to enable.")).
 					Style(paintutil.MutedCaption(tokens))
 			})
-		return
-	}
-	for _, cardItem := range ordered {
-		if !prefs.IsVisible(cardItem.ID) || cardItem.Render == nil {
-			continue
-		}
-		cardFn := cardItem.Render
-		ui.Box().Key(threadPanelSafeKey("companion-card-", cardItem.ID)).
-			Style(style.Width(style.Fill), style.MinWidth(0)).
-			Children(func() {
-				cardFn()
-			})
-	}
+	})
 }

@@ -1,7 +1,9 @@
 package meter
 
 import (
+	"maps"
 	"math"
+	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -145,11 +147,11 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 	planMemo := ui.NewMemoFunc(func() *contextUsagePlanResult {
 		snapshot := computeContextUsagePlan(c, *tokens.Get(), *readSnap(), prop.ReadText(o.ReserveLabel), "windowMismatch", "windowOver")
 		return &snapshot
-	}, nil)
+	}, sameContextUsagePlanResult)
 	targetIdxMemo := ui.NewMemoFunc(func() *compactionTargetIndex {
 		snapshot := buildCompactionTargetIndex(planMemo.Get().plan.Items, readComp().Targets)
 		return &snapshot
-	}, nil)
+	}, sameCompactionTargetIndex)
 
 	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, avail.disabled)
 
@@ -295,7 +297,7 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 			keyboard:    false,
 			saturate:    false,
 		}
-	}, nil)
+	}, sameUsageTrackData)
 
 	cardOpts := card.ExpandableCardOptions{
 		Title:   i18n.Live(c, "usageContext"),
@@ -590,6 +592,40 @@ type compactionTargetIndex struct {
 	hasTargets bool
 	byID       map[string]float64
 	byKey      map[metercore.ItemKey]float64
+}
+
+func sameFloat64(a, b float64) bool { return a == b || (math.IsNaN(a) && math.IsNaN(b)) }
+
+func sameMeterAmount(a, b metercore.Amount) bool {
+	return a.Known == b.Known && sameFloat64(a.Amount, b.Amount) && a.Text == b.Text && a.Quality == b.Quality
+}
+
+func sameTrackItem(a, b metercore.TrackItem) bool {
+	return a.Key == b.Key && a.Label == b.Label && sameFloat64(a.Value, b.Value) &&
+		a.AmountLabel == b.AmountLabel && a.ColorSlot == b.ColorSlot && a.SourceIndex == b.SourceIndex
+}
+
+func sameUsageTrackData(a, b *usageTrackData) bool {
+	return sameFloat64(a.denominator, b.denominator) && sameFloat64(a.used, b.used) && sameFloat64(a.limit, b.limit) &&
+		a.label == b.label && a.unit == b.unit && a.keyboard == b.keyboard && a.saturate == b.saturate &&
+		slices.EqualFunc(a.items, b.items, sameTrackItem) && slices.Equal(a.colors, b.colors)
+}
+
+func sameCompactionTargetIndex(a, b *compactionTargetIndex) bool {
+	return a.hasTargets == b.hasTargets && maps.EqualFunc(a.byID, b.byID, sameFloat64) && maps.EqualFunc(a.byKey, b.byKey, sameFloat64)
+}
+
+func sameContextUsageRow(a, b metercore.ContextUsageRow) bool {
+	return a.Key == b.Key && a.Label == b.Label && sameMeterAmount(a.Value, b.Value) &&
+		a.Percent == b.Percent && a.TrackIndex == b.TrackIndex && a.ColorSlot == b.ColorSlot && a.SourceIndex == b.SourceIndex
+}
+
+func sameContextUsagePlanResult(a, b *contextUsagePlanResult) bool {
+	return a.plan.Notices == b.plan.Notices && sameFloat64(a.plan.Used, b.plan.Used) &&
+		sameFloat64(a.plan.Limit, b.plan.Limit) && a.plan.Known == b.plan.Known && a.notices == b.notices &&
+		slices.EqualFunc(a.plan.Rows, b.plan.Rows, sameContextUsageRow) &&
+		slices.EqualFunc(a.plan.Items, b.plan.Items, sameTrackItem) &&
+		slices.Equal(a.itemCols, b.itemCols) && slices.Equal(a.rowCols, b.rowCols)
 }
 
 func buildCompactionTargetIndex(items []metercore.TrackItem, targets []ContextCompactionTarget) compactionTargetIndex {

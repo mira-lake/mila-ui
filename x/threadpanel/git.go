@@ -64,9 +64,8 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 	}
 
 	label := propTextOrI18n(c, o.Label, "threadPanelGitTitle")
-	wide := isFinitePositive(o.Width) && o.Width >= WideSplitThreshold
 
-	renderDetail := func() {
+	renderDetail := func(wide bool) {
 		mountGitHistory(state, data, true, func(locale string, now func() time.Time) {
 			d := peekData()
 			if selected, ok := findGitCommit(d.Commits, state.SelectedSHA); ok {
@@ -81,20 +80,18 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 		})
 	}
 
-	if wide {
-		return ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).
-			Role(ui.RoleGroup).Label(label).Children(func() {
-			master := ui.Column().Key("git-master").
-				Style(s.Width(gitMasterPaneWidth), s.NoShrink(true), s.Height(s.Fill), s.MinHeight(0))
-			applyLeadingPaneDivider(tokens, master).Children(func() {
-				renderGitMasterScroll(state, data, o, true)
-			})
-			ui.Column().Key("git-detail").Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(0)).Children(renderDetail)
+	renderWideChildren := func() {
+		master := ui.Column().Key("git-master").
+			Style(s.Width(gitMasterPaneWidth), s.NoShrink(true), s.Height(s.Fill), s.MinHeight(0))
+		applyLeadingPaneDivider(tokens, master).Children(func() {
+			renderGitMasterScroll(state, data, o, true)
+		})
+		ui.Column().Key("git-detail").Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
+			renderDetail(true)
 		})
 	}
 
-	return ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).
-		Role(ui.RoleGroup).Label(label).Children(func() {
+	renderNarrowChildren := func() {
 		mount.KeyedBool(func() bool {
 			d := readData()
 			if !state.DetailOpen {
@@ -110,10 +107,42 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 					func() { state.DetailOpen = false; state.Refresh() },
 					nil,
 				)
-				renderDetail()
+				renderDetail(false)
 				return
 			}
 			renderGitMasterScroll(state, data, o, false)
+		})
+	}
+
+	if isFinitePositive(o.Width) {
+		if o.Width >= WideSplitThreshold {
+			return ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).
+				Role(ui.RoleGroup).Label(label).Children(renderWideChildren)
+		}
+		return ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).
+			Role(ui.RoleGroup).Label(label).Children(renderNarrowChildren)
+	}
+
+	root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).
+		Role(ui.RoleGroup).Label(label)
+	panelWidthSig := ui.NewSignal(float32(0))
+	var lastSize ui.Size
+	mount.WatchSize(root, &lastSize, func(wChanged, _ bool) {
+		if wChanged {
+			panelWidthSig.Set(lastSize.Width)
+		}
+	})
+	wideMemo := ui.NewMemo(func() bool {
+		return panelWidthSig.Get() >= WideSplitThreshold
+	})
+	return root.Children(func() {
+		mount.KeyedBool(wideMemo.Get, func(wide bool) {
+			if wide {
+				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).
+					Children(renderWideChildren)
+				return
+			}
+			renderNarrowChildren()
 		})
 	})
 }

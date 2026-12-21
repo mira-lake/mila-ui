@@ -1,7 +1,9 @@
 package meter
 
 import (
+	"maps"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -361,6 +363,20 @@ type capacityDetailRows struct {
 	byKey map[string]capacityDetailRow
 }
 
+func sameCapacityPlanSnap(a, b *capacityPlanSnap) bool {
+	return a.ratioText == b.ratioText && sameMeterAmount(a.snap.Used, b.snap.Used) &&
+		sameMeterAmount(a.snap.Window, b.snap.Window) && sameMeterAmount(a.snap.Remaining, b.snap.Remaining) &&
+		a.snap.CategoriesEstimated == b.snap.CategoriesEstimated && a.snap.CategoriesComparable == b.snap.CategoriesComparable &&
+		sameFloat64(a.plan.Denominator, b.plan.Denominator) && a.plan.HasDetails == b.plan.HasDetails &&
+		a.plan.BufRow == b.plan.BufRow && a.plan.RemRow == b.plan.RemRow &&
+		slices.EqualFunc(a.plan.Items, b.plan.Items, sameTrackItem) &&
+		slices.Equal(a.plan.CatRows, b.plan.CatRows) && slices.Equal(a.colors, b.colors)
+}
+
+func sameCapacityDetailRows(a, b *capacityDetailRows) bool {
+	return slices.Equal(a.keys, b.keys) && maps.Equal(a.byKey, b.byKey)
+}
+
 func mountContextCapacityPopover(pv *capacityPopoverView) {
 	popAlive := true
 	ui.OnCleanup(func() {
@@ -377,8 +393,7 @@ func mountContextCapacityPopover(pv *capacityPopoverView) {
 		rk := pv.ratioMemo.Get()
 		coreSnap, _ := toCoreSnapshot(*v, nil)
 		resLabel := prop.TextOr(pv.o.ReserveLabel, i18n.TextFor(loc, "usageBuffer", nil))
-		var scratch metercore.CapacityScratch
-		plan := metercore.PlanContextCapacity(&scratch, coreSnap, toCoreAmountPtr(v.Buffer), rk.ratio, rk.known, metercore.CapacityLabels{
+		plan := metercore.PlanContextCapacity(nil, coreSnap, toCoreAmountPtr(v.Buffer), rk.ratio, rk.known, metercore.CapacityLabels{
 			Used:      i18n.TextFor(loc, "capacityUsed", nil),
 			Available: i18n.TextFor(loc, "capacityAvailable", nil),
 			Reserve:   resLabel,
@@ -392,7 +407,7 @@ func mountContextCapacityPopover(pv *capacityPopoverView) {
 			colors:    cols,
 			ratioText: ratioText,
 		}
-	}, nil)
+	}, sameCapacityPlanSnap)
 
 	activeIdxMemo := pv.ic.follow(&popAlive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, pv.avail.disabled)
 
@@ -586,11 +601,11 @@ func (pv *capacityPopoverView) mountTrackSection(
 						keyboard:    false,
 						saturate:    true,
 					}
-				}, nil)
+				}, sameUsageTrackData)
 				targetIdxMemo := ui.NewMemoFunc(func() *compactionTargetIndex {
 					snapshot := buildCompactionTargetIndex(planMemo.Get().plan.Items, pv.readComp().Targets)
 					return &snapshot
-				}, nil)
+				}, sameCompactionTargetIndex)
 				runningMemo := ui.NewMemo(func() bool { return pv.readComp().Phase == ContextCompactionRunning })
 				track := mountUsageTrack(pv.c, popAlive, trackData, pv.ic, activeIdxMemo, pv.tokens, pv.avail, usageTrackConfig{
 					height:             contextCapacityTrackHeight,
@@ -676,7 +691,7 @@ func (pv *capacityPopoverView) mountDetailRows(planMemo ui.Reader[*capacityPlanS
 					separate = false
 				}
 				return &out
-			}, nil)
+			}, sameCapacityDetailRows)
 
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
 				forMeterRows(func() []string { return rows.Get().keys }, func(k string) {

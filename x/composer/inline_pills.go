@@ -717,9 +717,37 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 		state.ed.inlinePills.renderedScrollY = scrollY
 		state.ed.inlinePills.renderedViewH = r.H
 	})
-	ui.Dynamic(func() {
+	type inlineRefTooltipSnap struct {
+		tip      string
+		anchor   ui.Rect
+		tokStamp uint64
+	}
+	inlineTooltipMemo := ui.NewMemo(func() inlineRefTooltipSnap {
 		f := b.frame.Get()
 		hover.Get()
+		if !state.ed.inlinePills.hoverValid || editor.Composing() || f.session.open || f.o.disabled || state.tray.draftBox.previewVisible {
+			return inlineRefTooltipSnap{}
+		}
+		idx := state.ed.inlinePills.hoveredRef
+		if idx < 0 || idx >= len(state.ed.refs) {
+			state.ed.inlinePills.clearHover()
+			return inlineRefTooltipSnap{}
+		}
+		tip := inlinePillTooltipText(state.ed.refs[idx])
+		if tip == "" {
+			return inlineRefTooltipSnap{}
+		}
+		return inlineRefTooltipSnap{
+			tip:      tip,
+			anchor:   state.ed.inlinePills.hoveredRect,
+			tokStamp: visualTokenStamp(f.tok),
+		}
+	})
+	ui.DynamicOn(inlineTooltipMemo.Get, func(snap inlineRefTooltipSnap) {
+		if snap.tip == "" {
+			return
+		}
+		f := b.frame.Peek()
 		renderInlineRefHoverTooltip(editor.Element, wrap, state, f.o, *f.tok, editor.Composing(), f.session.open)
 	})
 }

@@ -358,7 +358,7 @@ func listTrailingWidth(hasMultiVersion, hasTimestamps bool, measuredTimeWidth fl
 type artifactsPreviewSnap struct {
 	hasSelected    bool
 	item           Artifact
-	byID           map[string]Artifact
+	siblings       []Artifact
 	activeRev      ArtifactRevision
 	activeIdx      int
 	isLatest       bool
@@ -369,9 +369,88 @@ type artifactsPreviewSnap struct {
 	currentSession string
 }
 
+func sameArtifactRevision(a, b ArtifactRevision) bool {
+	return a.ID == b.ID &&
+		a.Path == b.Path &&
+		a.SizeLabel == b.SizeLabel &&
+		a.UpdatedAt.Equal(b.UpdatedAt) &&
+		a.Content == b.Content &&
+		a.Language == b.Language &&
+		a.Summary == b.Summary
+}
+
+func sameArtifactRevisionList(a, b []ArtifactRevision) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !sameArtifactRevision(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameArtifactSiblings(a, b []Artifact) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID || a[i].Kind != b[i].Kind || a[i].Title != b[i].Title {
+			return false
+		}
+	}
+	return true
+}
+
+func sameArtifactsPreviewBody(a, b *artifactsPreviewSnap) bool {
+	if a.hasSelected != b.hasSelected {
+		return false
+	}
+	if !a.hasSelected {
+		return true
+	}
+	return a.item.ID == b.item.ID &&
+		a.activeID == b.activeID &&
+		a.item.Kind == b.item.Kind &&
+		a.hasRev == b.hasRev &&
+		a.item.Title == b.item.Title &&
+		a.item.SourceAgent == b.item.SourceAgent &&
+		a.item.SourceTurnID == b.item.SourceTurnID &&
+		a.item.TurnExcerpt == b.item.TurnExcerpt &&
+		a.currentSession == b.currentSession &&
+		sameArtifactRevision(a.activeRev, b.activeRev) &&
+		sameArtifactSiblings(a.siblings, b.siblings)
+}
+
+func sameArtifactsPreviewHeader(a, b *artifactsPreviewSnap) bool {
+	if a.hasSelected != b.hasSelected {
+		return false
+	}
+	if !a.hasSelected {
+		return true
+	}
+	return a.item.ID == b.item.ID &&
+		a.activeID == b.activeID &&
+		a.item.Kind == b.item.Kind &&
+		a.hasRev == b.hasRev &&
+		a.isLatest == b.isLatest &&
+		a.activeIdx == b.activeIdx &&
+		a.item.Title == b.item.Title &&
+		a.activeRev.Path == b.activeRev.Path &&
+		a.activeRev.ID == b.activeRev.ID &&
+		a.now.Equal(b.now) &&
+		a.locale == b.locale &&
+		sameArtifactRevisionList(a.item.Revisions, b.item.Revisions)
+}
+
+func sameArtifactsPreviewSnap(a, b *artifactsPreviewSnap) bool {
+	return sameArtifactsPreviewHeader(a, b) && sameArtifactsPreviewBody(a, b)
+}
+
 func renderArtifactsPreviewPane(state *ArtifactsState, data *ui.Signal[*ArtifactsData], wide bool, o ArtifactsOptions) {
 	c := ui.Current()
-	previewSnap := ui.NewMemo(func() *artifactsPreviewSnap {
+	previewSnap := ui.NewMemoFunc(func() *artifactsPreviewSnap {
 		dPtr := readPtr(data)
 		_ = state.changes()
 		locale := c.Locale()
@@ -403,7 +482,7 @@ func renderArtifactsPreviewPane(state *ArtifactsState, data *ui.Signal[*Artifact
 		return &artifactsPreviewSnap{
 			hasSelected:    true,
 			item:           selectedItem,
-			byID:           byID,
+			siblings:       resolveSiblings(selectedItem, byID),
 			activeRev:      activeRev,
 			activeIdx:      activeIdx,
 			isLatest:       isLatest,
@@ -413,7 +492,13 @@ func renderArtifactsPreviewPane(state *ArtifactsState, data *ui.Signal[*Artifact
 			locale:         locale,
 			currentSession: panelTextFor(locale, "threadPanelArtifactsCurrentSession", nil),
 		}
-	})
+	}, sameArtifactsPreviewSnap)
+	headerSnap := ui.NewMemoFunc(func() *artifactsPreviewSnap {
+		return previewSnap.Get()
+	}, sameArtifactsPreviewHeader)
+	bodySnap := ui.NewMemoFunc(func() *artifactsPreviewSnap {
+		return previewSnap.Get()
+	}, sameArtifactsPreviewBody)
 
 	syncPreviewKey := func(ps *artifactsPreviewSnap) {
 		if ps == nil || !ps.hasSelected {
@@ -432,6 +517,7 @@ func renderArtifactsPreviewPane(state *ArtifactsState, data *ui.Signal[*Artifact
 	})
 
 	hasSelected := ui.NewMemo(func() bool { return previewSnap.Get().hasSelected })
+	readNow := func() time.Time { return previewSnap.Get().now }
 	ui.Show(hasSelected, func() {
 		if !wide {
 			renderDrillBackBar(i18n.Live(c, "threadPanelArtifactsTitle"), func() {
@@ -440,7 +526,7 @@ func renderArtifactsPreviewPane(state *ArtifactsState, data *ui.Signal[*Artifact
 			}, nil)
 		}
 
-		ui.DynamicOn(previewSnap.Get, func(ps *artifactsPreviewSnap) {
+		ui.DynamicOn(headerSnap.Get, func(ps *artifactsPreviewSnap) {
 			if !ps.hasSelected {
 				return
 			}
@@ -452,13 +538,12 @@ func renderArtifactsPreviewPane(state *ArtifactsState, data *ui.Signal[*Artifact
 
 		ui.ScrollView().Key("preview-scroll").TrackScroll(scrollState(&state.PreviewScroll)).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Grow(1)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceGroup), s.Gap(theme.SpaceGroup)).Children(func() {
-				ui.DynamicOn(previewSnap.Get, func(ps *artifactsPreviewSnap) {
+				ui.DynamicOn(bodySnap.Get, func(ps *artifactsPreviewSnap) {
 					if !ps.hasSelected {
 						return
 					}
-					siblings := resolveSiblings(ps.item, ps.byID)
 					renderArtifactsPreviewBody(state, ps.item, ps.activeRev, ps.activeID, ps.hasRev, o)
-					renderArtifactsProvenance(state, ps.item, ps.activeRev, ps.activeID, ps.hasRev, siblings, ps.now, ps.currentSession, o)
+					renderArtifactsProvenance(state, ps.item, ps.activeRev, ps.activeID, ps.hasRev, ps.siblings, readNow, ps.currentSession, o)
 				})
 			})
 		})
@@ -723,7 +808,7 @@ func renderArtifactsMediaCard(item Artifact, rev ArtifactRevision, o ArtifactsOp
 	})
 }
 
-func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev ArtifactRevision, activeID string, hasRev bool, siblings []Artifact, now time.Time, currentSession string, o ArtifactsOptions) {
+func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev ArtifactRevision, activeID string, hasRev bool, siblings []Artifact, readNow func() time.Time, currentSession string, o ArtifactsOptions) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	sourceHeading := i18n.Live(c, "threadPanelArtifactsSource")
@@ -752,15 +837,15 @@ func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev Artifac
 			Content: func() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
 					ui.Text(updatedAt.Format("2006-01-02 15:04")).Style(paintutil.PrimaryLabel(tokens), s.FontFeatures("tnum"), s.SingleLine(true))
-					if !now.IsZero() {
+					ui.Show(func() bool { return !readNow().IsZero() }, func() {
 						timer.RelativeTime(
 							func() time.Time { return updatedAt },
-							func() time.Time { return now },
+							readNow,
 							timer.RelativeTimeOptions{
 								Label: updatedLabel,
 							},
 						).Key("prov-reltime").Style(s.AlignSelf(s.Center))
-					}
+					})
 				})
 			},
 		})

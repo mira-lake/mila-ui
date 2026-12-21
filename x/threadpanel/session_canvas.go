@@ -313,7 +313,8 @@ func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList f
 								style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(theme.SpaceGroup),
 								style.PaddingStart(bodyPadLeft), style.PaddingEnd(bodyPadRight), style.Justify(style.Center), style.ZIndex(3),
 							).PassThrough(true).Children(func() {
-								button.Button(o.LatestLabel, button.Options{Icon: icons.ArrowDown, Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Key("session-latest").KeepFocus().OnClick(func() { state.FollowLatest() })
+								btn := button.Button(o.LatestLabel, button.Options{Icon: icons.ArrowDown, Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Key("session-latest").KeepFocus()
+								button.BindClick(btn, nil, func() { state.FollowLatest() })
 							})
 						})
 					}

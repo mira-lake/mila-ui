@@ -140,6 +140,11 @@ type toolbarControls struct {
 	actions                             *toolbarActionSnap
 }
 
+type escapeStopSnap struct {
+	armed   bool
+	armedAt time.Time
+}
+
 func sameToolbarControls(a, b *toolbarControls) bool {
 	return a.narrow == b.narrow &&
 		a.disabled == b.disabled &&
@@ -227,14 +232,30 @@ func toolbar(b *composerBinding) {
 					Disabled(func() bool { return prop.ReadBool(o.ReadOnly) })
 			})
 			renderContextCapacity(o.Toolbar.Context)
-			ui.Dynamic(func() {
+			escapeStopMemo := ui.NewMemoFunc(func() escapeStopSnap {
 				f := view()
 				c := ui.Current()
 				if !f.o.disabled && f.o.status == StatusStreaming && f.empty && f.o.EscapeStop == EscapeStopDouble && st.EscapeStopArmed(c.Now()) {
-					left := max(time.Millisecond, escapeStopDoubleWindow+time.Nanosecond-c.Now().Sub(st.tray.lastEscapeStopAt))
-					ui.OnCleanup(c.After(left, func() { st.tray.lastEscapeStopAt = time.Time{}; st.Refresh() }))
-					ui.Text(i18n.Text("composerEscapeStopArmedHint", nil)).Role(ui.RoleStatus).Style(s.FontSize(f.tok.Typography.Caption), s.TextColor(f.tok.Accent.Amber.Text), s.SingleLine(true))
+					return escapeStopSnap{armed: true, armedAt: st.tray.lastEscapeStopAt}
 				}
+				return escapeStopSnap{}
+			}, func(a, b escapeStopSnap) bool {
+				return a.armed == b.armed && a.armedAt.Equal(b.armedAt)
+			})
+			ui.DynamicOn(escapeStopMemo.Get, func(snap escapeStopSnap) {
+				if !snap.armed {
+					return
+				}
+				c := ui.Current()
+				left := max(time.Millisecond, escapeStopDoubleWindow+time.Nanosecond-c.Now().Sub(snap.armedAt))
+				ui.OnCleanup(c.After(left, func() { st.tray.lastEscapeStopAt = time.Time{}; st.Refresh() }))
+				ui.Text(func() string {
+					return i18n.Text("composerEscapeStopArmedHint", nil)
+				}).Role(ui.RoleStatus).Style(
+					s.SingleLine(true),
+					s.FontSize(func() float32 { return b.gate.tokens.Get().Typography.Caption }),
+					s.TextColor(func() s.Color { return b.gate.tokens.Get().Accent.Amber.Text }),
+				)
 			})
 			ui.DynamicOn(key, func(k *toolbarTools) {
 				f := b.frame.Peek()
@@ -246,16 +267,20 @@ func toolbar(b *composerBinding) {
 				renderVoiceButton(b)
 			}
 			ui.Show(func() bool { return view().checkout }, func() {
-				ui.Dynamic(func() {
-					f := view()
-					label := checkoutCommitLabel(f.o.SubmitShortcut, false)
-					btn := button.IconButton(label, icons.Check(), button.Style{Variant: button.Primary, Size: button.Small, IconOnly: true}).Disabled(f.o.disabled || f.o.readOnly || f.preparing).
-						Style(s.Width(toolbarControlHeight), s.Height(toolbarControlHeight), s.Radius(theme.RadiusPill)).
-						Tooltip(label)
-					mount.BindGuardedClick(btn, func() bool {
-						return b.inputEnabled() && st.HasActiveCheckout()
-					}, func() { b.submit(st.Text, nil) })
+				label := ui.NewMemo(func() string {
+					return checkoutCommitLabel(view().o.SubmitShortcut, false)
 				})
+				disabled := ui.NewMemo(func() bool {
+					f := view()
+					return f.o.disabled || f.o.readOnly || f.preparing
+				})
+				btn := button.IconButton(label.Get, icons.Check(), button.Style{Variant: button.Primary, Size: button.Small, IconOnly: true}).
+					Disabled(disabled.Get).
+					Style(s.Width(toolbarControlHeight), s.Height(toolbarControlHeight), s.Radius(theme.RadiusPill)).
+					Tooltip(label.Get)
+				mount.BindGuardedClick(btn, func() bool {
+					return b.inputEnabled() && st.HasActiveCheckout()
+				}, func() { b.submit(st.Text, nil) })
 			}, func() { b.send() })
 		})
 	})

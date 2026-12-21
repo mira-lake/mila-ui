@@ -12,6 +12,19 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type draftIndicatorSnap struct {
+	visible     bool
+	slots       int
+	active      int
+	contentMask uint8
+	plan        bool
+	planTint    theme.Tint
+	tagTint     theme.Tint
+	tokStamp    uint64
+	reduced     bool
+	locale      string
+}
+
 func (b *composerBinding) editorRegion(shell ui.Element) {
 	view := func() *composerFrame { return b.frame.Get() }
 	target := func() float32 {
@@ -57,7 +70,40 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 		if !b.o.DisableExpand {
 			b.expandButton()
 		}
-		ui.Dynamic(func() { f := view(); renderDraftSlotIndicator(b.state, f.o, *f.tok, f.palette, b.hovered, f.reduced) })
+		draftIndicatorMemo := ui.NewMemo(func() draftIndicatorSnap {
+			f := view()
+			if !draftSlotIndicatorVisible(b.state, f.o) {
+				return draftIndicatorSnap{}
+			}
+			slots := resolveDraftBoxSlots(f.o.DraftBox)
+			var mask uint8
+			if slots <= maxDraftBoxBarSlots {
+				for i := range slots {
+					if b.state.draftSlotHasContent(i) {
+						mask |= 1 << uint(i)
+					}
+				}
+			}
+			return draftIndicatorSnap{
+				visible:     true,
+				slots:       slots,
+				active:      b.state.DraftSlotIndex(),
+				contentMask: mask,
+				plan:        f.plan,
+				planTint:    f.o.planTint,
+				tagTint:     f.o.TagTint,
+				tokStamp:    visualTokenStamp(f.tok),
+				reduced:     f.reduced,
+				locale:      b.ctx.Locale(),
+			}
+		})
+		ui.Dynamic(func() {
+			if !draftIndicatorMemo.Get().visible {
+				return
+			}
+			f := b.frame.Peek()
+			renderDraftSlotIndicator(b.state, f.o, *f.tok, f.palette, b.hovered, f.reduced)
+		})
 	})
 	ui.Watch(extent.Get, func(v, prev float32) {
 		if v < prev && b.editor != nil && b.editor.Focused() && !b.editor.Composing() {
