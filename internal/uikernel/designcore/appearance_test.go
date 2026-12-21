@@ -13,8 +13,8 @@ func TestAppearanceTraits(t *testing.T) {
 		standard AppearanceTraits
 		enhanced AppearanceTraits
 	}{
-		{lightMode, AppearanceTraits{}, enhanced},
-		{darkMode, AppearanceTraits{}, enhanced},
+		{AppearanceMode("light"), AppearanceTraits{}, enhanced},
+		{AppearanceMode("dark"), AppearanceTraits{}, enhanced},
 		{Black, flat, flat},
 		{"", AppearanceTraits{}, enhanced},
 		{"unknown", AppearanceTraits{}, enhanced},

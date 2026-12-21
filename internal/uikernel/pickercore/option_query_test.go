@@ -315,7 +315,7 @@ func TestQueryMatchingCacheAndHighlightSpans(t *testing.T) {
 
 	// Empty / whitespace query matches everything.
 	emptyQ := CompileQuery("   \t\n ")
-	if !emptyQ.Empty() || !emptyQ.matchText("anything") || !emptyQ.MatchOption(opt) {
+	if !emptyQ.Empty() || !emptyQ.MatchOption(opt) {
 		t.Fatal("empty query failed to match")
 	}
 
@@ -331,8 +331,8 @@ func TestQueryMatchingCacheAndHighlightSpans(t *testing.T) {
 			t.Fatalf("query %q unexpectedly matched option", miss)
 		}
 	}
-	if CompileQuery("a").matchText("") {
-		t.Fatal("non-empty query matched empty text")
+	if CompileQuery("a").MatchOption(Option{}) {
+		t.Fatal("non-empty query matched empty option")
 	}
 
 	// QueryCache reuses compiled matcher on repeated identical text and clears on empty/blank.
@@ -375,7 +375,7 @@ func TestQueryMatchingCacheAndHighlightSpans(t *testing.T) {
 		t.Fatalf("FilterOptions(beta) = %v, want [1]", got)
 	}
 	// Unicode SimpleFold (Kelvin sign).
-	if !CompileQuery("k").matchText("\u212Aelvin") {
+	if !CompileQuery("k").MatchOption(Option{Label: "\u212Aelvin"}) {
 		t.Fatal("Kelvin sign did not fold to k")
 	}
 }
@@ -424,9 +424,6 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 	})
 	checkZero("non-empty-query-match-option", func() {
 		_ = nonEmptyQ.MatchOption(opts[1])
-	})
-	checkZero("non-empty-query-match-text", func() {
-		_ = nonEmptyQ.matchText(opts[1].Label)
 	})
 	checkZero("unique-indices-steady-state", func() {
 		_ = idx.UniqueIndices(&scratch)

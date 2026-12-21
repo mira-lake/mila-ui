@@ -53,14 +53,6 @@ func (k Key) Attr() s.Attr {
 	return s.Of(attrs[:n]...)
 }
 
-// span converts k into a MyGo rich-text span.
-func (k Key) span() ui.Span {
-	return ui.Span{
-		Text:  k.Text,
-		Style: k.Attr(),
-	}
-}
-
 // MeasureWidth shapes key once in the current window and returns its intrinsic
 // single-line width without caching, honoring the active theme subtree's font
 // and size when key omits them.
@@ -127,12 +119,6 @@ type Single struct {
 	width float32
 }
 
-// measureCurrent returns the intrinsic single-line width of key in the current window,
-// reusing the cached width when key and the typography environment are unchanged.
-func (m *Single) measureCurrent(key Key) float32 {
-	return m.MeasureIn(ui.Current(), key)
-}
-
 // MeasureIn returns the intrinsic single-line width of key in c, reusing the
 // cached width when key and the window typography environment are unchanged.
 func (m *Single) MeasureIn(c *ui.Context, key Key) float32 {
@@ -159,14 +145,6 @@ func (m *Single) measure(c *ui.Context, key Key, fn func(*ui.Context, Key) float
 	m.key = eff
 	m.width = w
 	return w
-}
-
-// reset discards the cached measurement.
-func (m *Single) reset() {
-	if m == nil {
-		return
-	}
-	*m = Single{}
 }
 
 // Table caches single-line measured widths in a bounded map. When the table
@@ -241,14 +219,6 @@ func (t *Table) Clear() {
 	clear(t.entries)
 	t.hasEnv = false
 	t.env = envKey{}
-}
-
-// lenEntries reports the number of currently cached measurements.
-func (t *Table) lenEntries() int {
-	if t == nil {
-		return 0
-	}
-	return len(t.entries)
 }
 
 // WidthIn measures styled text, using the supplied cache when present.

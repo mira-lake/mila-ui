@@ -63,25 +63,6 @@ func (f *AxisFitState) NeedsTrendXMeasure(key AxisMeasureKey, pointCount int) bo
 	return pointCount > 1 && (f.MeasureKey != key || len(f.Widths) != pointCount)
 }
 
-// estimatedWidth predicts the plot width before the current frame's layout settles.
-func (f *AxisFitState) estimatedWidth(winW, rootW float32, horizontal bool) float32 {
-	if f.PlotW > 0 && f.WinW == winW && f.PlotHoriz == horizontal {
-		return f.PlotW
-	}
-	w := rootW
-	if w <= 0 || f.WinW != winW {
-		w = winW
-	}
-	if w <= 0 {
-		return 600
-	}
-	leftEstimate := float32(40)
-	if horizontal {
-		leftEstimate = 108
-	}
-	return max(float32(60), w-leftEstimate)
-}
-
 // FitCategories measures category ticks on key changes and returns the thinned
 // tick slice fitting plotW along with the immutable width snapshot.
 func (f *AxisFitState) FitCategories(key AxisMeasureKey, ticks []Tick, plotW float32, measure func(string) float32) ([]Tick, []float32) {
@@ -177,19 +158,6 @@ func (f *AxisFitState) FitTrendX(key AxisMeasureKey, points []TrendPoint, xs []f
 	f.FittedW = plotW
 	f.FittedGen++
 	return f.Fitted, f.Widths, f.MaxW
-}
-
-// observePlotWidth records an observed paint rect width and reports whether the
-// rendered tick selection differs from what the actual width would choose.
-func (f *AxisFitState) observePlotWidth(r Rect, winW float32, horizontal bool, rendered []Tick, next func(float32) []Tick) bool {
-	if r.W <= 0 {
-		return false
-	}
-	if f.PlotW == r.W && f.WinW == winW && f.PlotHoriz == horizontal {
-		return false
-	}
-	f.PlotW, f.WinW, f.PlotHoriz = r.W, winW, horizontal
-	return !SameTickSlice(rendered, next(r.W))
 }
 
 // SelectCategoryTicks picks the smallest uniform stride across ticks so no two

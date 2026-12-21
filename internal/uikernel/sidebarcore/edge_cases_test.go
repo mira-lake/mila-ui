@@ -145,37 +145,8 @@ func TestPrefsNormalizationCloningJSONAndMenuEdges(t *testing.T) {
 }
 
 func TestFilterDuplicateIDsUncategorizedTonesAndUnicode(t *testing.T) {
-	// AttentionCount and HasUnreadSessions on nil, empty, exiting, direct, and worktree sessions.
-	if attentionCount(nil) != 0 || hasUnreadSessions(nil) {
-		t.Fatal("nil tree attention/unread should be 0/false")
-	}
-	exitingOnly := testTree{
-		{
-			id: "p1", label: "P1", open: true,
-			sessions: []testSession{
-				{id: "s1", title: "Exiting error", tone: ToneError, unread: true, exiting: true},
-				{id: "s2", title: "Live waiting", tone: ToneWaiting},
-			},
-			worktrees: []testWorktree{
-				{id: "w1", branch: "b", open: true, sessions: []testSession{
-					{id: "s3", title: "Unread worktree", tone: ToneUnread},
-				}},
-			},
-		},
-	}
-	if got := attentionCount(exitingOnly); got != 2 {
-		t.Fatalf("AttentionCount = %d, want 2", got)
-	}
-	if !hasUnreadSessions(exitingOnly) {
-		t.Fatal("HasUnreadSessions should find worktree unread session")
-	}
-	noUnread := testTree{{id: "p1", open: true, sessions: []testSession{{id: "s1", tone: ToneIdle}}}}
-	if hasUnreadSessions(noUnread) {
-		t.Fatal("HasUnreadSessions should be false when none unread")
-	}
-
-	// SessionMatches: uncategorized tones (toneOffline, ToneUnknown, zero), all statuses/runtimes/unread/workers.
-	uncat := SessionMeta{ID: "u", Title: "Offline", Tone: toneOffline, Runtime: runtimeKindAgent}
+	// SessionMatches: uncategorized tones (offline, unknown, zero), all statuses/runtimes/unread/workers.
+	uncat := SessionMeta{ID: "u", Title: "Offline", Tone: SessionTone("offline"), Runtime: SessionRuntime("agent")}
 	var allOpen Prefs
 	if !SessionMatches(allOpen, uncat, "proj", "main", "") {
 		t.Fatal("uncategorized tone should pass when all 4 status facets enabled")
@@ -476,9 +447,6 @@ func TestGeometryOverridesVirtualRangesAndSiblingsEdges(t *testing.T) {
 	if lo, hi := nilModel.Span(); lo != 0 || hi != 0 {
 		t.Fatalf("nil SlotModel.Span = (%v, %v)", lo, hi)
 	}
-	if clone := nilModel.cloneForCommit(); clone.Count != 0 {
-		t.Fatalf("nil CloneForCommit = %+v", clone)
-	}
 
 	// Uniform SlotModel with unsorted overrides (linear findOverride path), Pitch<=0 linear NearestLanding, and Span override bounds.
 	um := &SlotModel{
@@ -501,13 +469,9 @@ func TestGeometryOverridesVirtualRangesAndSiblingsEdges(t *testing.T) {
 	if got := um.NearestLanding(0, 0, 110); got != 3 {
 		t.Fatalf("Pitch<=0 NearestLanding = %d, want 3", got)
 	}
-	cloneU := um.cloneForCommit()
-	if len(cloneU.Overrides) != 2 {
-		t.Fatalf("CloneForCommit uniform overrides = %d", len(cloneU.Overrides))
-	}
-	// Non-uniform SlotModel with out-of-range SlotAt and empty CloneForCommit.
+	// Non-uniform SlotModel with out-of-range SlotAt.
 	nu := &SlotModel{Uniform: false, Count: 2, Slots: nil}
-	if nu.SlotAt(1) != (DragSlot{}) || nu.cloneForCommit().Slots != nil {
+	if nu.SlotAt(1) != (DragSlot{}) {
 		t.Fatal("non-uniform empty Slots guard failed")
 	}
 
@@ -580,9 +544,6 @@ func TestGeometryOverridesVirtualRangesAndSiblingsEdges(t *testing.T) {
 	}
 
 	// Siblings duplicate project ID, duplicate worktree ID, empty worktree ID, and NodeNone scope.
-	if (DragScope{}).matchesSibling(NodeNone, "", "", false) {
-		t.Fatal("NodeNone MatchesSibling should be false")
-	}
 	dupSib := testTree{
 		{id: "dup", open: true, worktrees: []testWorktree{{id: "w1", open: true, sessions: []testSession{{id: "a"}, {id: "b"}}}, {id: "w2", open: true}}},
 		{id: "dup", open: true, worktrees: []testWorktree{{id: "w3", open: true}, {id: "w4", open: true}}},

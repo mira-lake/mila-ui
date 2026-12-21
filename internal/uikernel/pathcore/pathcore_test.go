@@ -106,7 +106,7 @@ func FuzzPathContracts(f *testing.F) {
 				t.Fatalf("style %d: suffix %q below %q did not restore %q", style, tail, parent, child)
 			}
 		}
-		_, spans, _ := fuzzyMatch(raw, query)
+		_, spans, _ := fuzzyMatchPreparedInto(raw, "", prepareQuery(query), nil)
 		prev, n := 0, utf8.RuneCountInString(raw)
 		for _, s := range spans {
 			if s.Start < prev || s.Start >= s.End || s.End > n {
@@ -197,13 +197,13 @@ func TestBreadcrumbsAndHomeCollapsing(t *testing.T) {
 }
 
 func TestFuzzyMatchAndSpans(t *testing.T) {
-	scoreExact, spansExact, ok := fuzzyMatch("pathpicker", "pathpicker")
+	scoreExact, spansExact, ok := fuzzyMatchPreparedInto("pathpicker", "", prepareQuery("pathpicker"), nil)
 	if !ok || scoreExact < 900 || !slices.Equal(spansExact, []MatchSpan{{0, 10}}) {
 		t.Fatalf("exact match failed: score=%d spans=%v ok=%v", scoreExact, spansExact, ok)
 	}
 
-	scorePrefix, _, ok := fuzzyMatch("pathpicker", "path")
-	scoreSub, spansSub, ok2 := fuzzyMatch("my-path-picker", "pp")
+	scorePrefix, _, ok := fuzzyMatchPreparedInto("pathpicker", "", prepareQuery("path"), nil)
+	scoreSub, spansSub, ok2 := fuzzyMatchPreparedInto("my-path-picker", "", prepareQuery("pp"), nil)
 	if !ok || !ok2 || scorePrefix <= scoreSub {
 		t.Fatalf("ranking broken: prefix=%d sub=%d", scorePrefix, scoreSub)
 	}
@@ -211,7 +211,7 @@ func TestFuzzyMatchAndSpans(t *testing.T) {
 		t.Fatalf("expected non-empty fuzzy spans for 'pp' in 'my-path-picker'")
 	}
 
-	if _, _, matched := fuzzyMatch("README.md", "xyz"); matched {
+	if _, _, matched := fuzzyMatchPreparedInto("README.md", "", prepareQuery("xyz"), nil); matched {
 		t.Fatal("unexpected match for non-matching query")
 	}
 }
@@ -350,11 +350,11 @@ func TestPOSIXTrailingSpacePreservation(t *testing.T) {
 	if prob := ValidateEntryName("log ", []string{"log"}, StyleWindows); prob != NameReserved {
 		t.Fatalf("Windows trailing space should remain NameReserved, got %v", prob)
 	}
-	if score, _, ok := fuzzyMatch("log ", "log "); !ok || score != 1000 {
-		t.Fatalf("fuzzyMatch('log ', 'log ') = (%d, %v)", score, ok)
+	if score, _, ok := fuzzyMatchPreparedInto("log ", "", prepareQuery("log "), nil); !ok || score != 1000 {
+		t.Fatalf("fuzzyMatchPreparedInto('log ', 'log ') = (%d, %v)", score, ok)
 	}
-	if _, _, ok := fuzzyMatch("log", "log "); ok {
-		t.Fatal("fuzzyMatch('log', 'log ') should not match")
+	if _, _, ok := fuzzyMatchPreparedInto("log", "", prepareQuery("log "), nil); ok {
+		t.Fatal("fuzzyMatchPreparedInto('log', 'log ') should not match")
 	}
 }
 
@@ -395,7 +395,7 @@ func TestUnicodeMatchKeepsOriginalRuneIndices(t *testing.T) {
 			t.Fatalf("cached %q: spans %v, matched %v", cached, spans, ok)
 		}
 	}
-	if _, _, ok := fuzzyMatch("istanbul", "İST"); !ok {
+	if _, _, ok := fuzzyMatchPreparedInto("istanbul", "", prepareQuery("İST"), nil); !ok {
 		t.Fatal("dotted query did not match")
 	}
 }

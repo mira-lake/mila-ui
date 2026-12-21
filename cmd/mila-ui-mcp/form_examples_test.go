@@ -152,6 +152,14 @@ func TestFormAssetCoversCurrentCatalog(t *testing.T) {
 	}
 }
 
+func readTestExampleAsset(source fs.FS) exampleAsset {
+	data, err := fs.ReadFile(source, galleryExamplesPath)
+	if status := exampleAssetStatus(err); status != "" {
+		return exampleAsset{status: status}
+	}
+	return exampleAsset{data: data}
+}
+
 func TestFormSourcesSurviveUnavailableAsset(t *testing.T) {
 	f := form{Code: "Button-18", sources: []sourceLocation{{Kind: "registration", Line: 1}}}
 	for _, tc := range []struct {
@@ -163,7 +171,7 @@ func TestFormSourcesSurviveUnavailableAsset(t *testing.T) {
 		{"stale", fstest.MapFS{galleryExamplesPath: {Data: []byte(`{"Button-01":["button.Button()"]}`)}}},
 	} {
 		t.Run(tc.status, func(t *testing.T) {
-			f.readUsage(&gallerySource{}, nil, publicPackages{}, readExampleAsset(tc.source).decode())
+			f.readUsage(&gallerySource{}, nil, publicPackages{}, readTestExampleAsset(tc.source).decode())
 			got := f.example(publicPackages{}, guideCatalog{})
 			if got.AssetStatus != tc.status || len(got.Examples) != 0 || !slices.Equal(got.Sources, f.sources) {
 				t.Fatalf("unexpected fallback: %+v", got)

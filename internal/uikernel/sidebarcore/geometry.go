@@ -227,33 +227,6 @@ func (m *SlotModel) NearestLanding(from, currentTo int, dragTop float32) int {
 	return nearest
 }
 
-// cloneForCommit returns a detached copy of m suitable for post-release commit
-// reconciliation, normalizing empty slices to nil.
-func (m *SlotModel) cloneForCommit() SlotModel {
-	if m == nil {
-		return SlotModel{}
-	}
-	out := *m
-	if m.Uniform {
-		out.Slots = nil
-		if len(m.Overrides) > 0 {
-			out.Overrides = make([]SlotOverride, len(m.Overrides))
-			copy(out.Overrides, m.Overrides)
-		} else {
-			out.Overrides = nil
-		}
-		return out
-	}
-	out.Overrides = nil
-	if len(m.Slots) > 0 {
-		out.Slots = make([]DragSlot, len(m.Slots))
-		copy(out.Slots, m.Slots)
-	} else {
-		out.Slots = nil
-	}
-	return out
-}
-
 // SlotLandingY computes the leading Y coordinate for moving slot from to to in
 // a variable-height slice.
 func SlotLandingY(slots []DragSlot, from, to int) float32 {

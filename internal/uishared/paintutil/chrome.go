@@ -9,58 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// selectionRing paints an inset 1.5-DIP highlight or focus ring via DrawOver on
-// a passive overlay child whenever active reports true, avoiding layout shifts
-// or border-width jitter.
-func selectionRing(el ui.Element, tokens ui.Reader[*theme.Tokens], active ui.Reader[bool], radius func(*theme.Tokens) float32) {
-	if !el.Valid() || readers.IsNil(tokens) || readers.IsNil(active) {
-		return
-	}
-	layer, ok := PassiveCanvas(el, OverlayStyle)
-	if !ok {
-		return
-	}
-	const ringWidth float32 = 1.5
-	layer.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if p.Disabled() || !active.Peek() || r.W <= 0 || r.H <= 0 {
-			return
-		}
-		tok := PaintTokens(tokens.Peek(), p.Theme())
-		rad := tok.Radius.Control
-		if radius != nil {
-			rad = radius(tok)
-		}
-		inset := ringWidth / 2
-		box := ui.Rect{
-			X: r.X + inset,
-			Y: r.Y + inset,
-			W: max(0, r.W-ringWidth),
-			H: max(0, r.H-ringWidth),
-		}
-		p.Border(box, PainterColor(p, tok, tok.Focus.Ring), ringWidth, max(0, rad-inset))
-	})
-	type selectionRingSnap struct {
-		tokStamp uint64
-		active   bool
-		radBits  uint32
-	}
-	RepaintOn(func() any {
-		tok := tokens.Get()
-		rad := float32(0)
-		if tok != nil {
-			rad = tok.Radius.Control
-			if radius != nil {
-				rad = radius(tok)
-			}
-		}
-		return selectionRingSnap{
-			tokStamp: TokenStamp(tok),
-			active:   active.Get(),
-			radBits:  math.Float32bits(rad),
-		}
-	}, layer)
-}
-
 // SelectionMark configures the leading selection accent bar painted by
 // PaintSelectionMark. Zero fields resolve to standard defaults.
 type SelectionMark struct {

@@ -94,8 +94,6 @@ type panelDispatcher struct {
 	origLine func(ui.Element, *editor.GoToLineBar)
 	findFn   func(ui.Element, *editor.FindBar)
 	lineFn   func(ui.Element, *editor.GoToLineBar)
-	findPtr  uintptr
-	linePtr  uintptr
 	active   *PanelParts
 }
 
@@ -104,15 +102,8 @@ var (
 	panelDispatchers = map[*editor.State]*panelDispatcher{}
 )
 
-func funcPtr(fn any) uintptr {
-	if fn == nil {
-		return 0
-	}
-	v := reflect.ValueOf(fn)
-	if v.Kind() != reflect.Func || v.IsNil() {
-		return 0
-	}
-	return v.Pointer()
+func isNilFuncValue(v reflect.Value) bool {
+	return !v.IsValid() || (v.Kind() == reflect.Func && v.IsNil())
 }
 
 // SameFunc reports whether two callback values refer to the same function or
@@ -120,7 +111,12 @@ func funcPtr(fn any) uintptr {
 // closures created from the same literal so wrapper mounts detect host hook
 // replacements accurately.
 func SameFunc(a, b any) bool {
-	return reflect.ValueOf(a) == reflect.ValueOf(b)
+	va, vb := reflect.ValueOf(a), reflect.ValueOf(b)
+	aNil, bNil := isNilFuncValue(va), isNilFuncValue(vb)
+	if aNil || bNil {
+		return aNil && bNil
+	}
+	return va == vb
 }
 
 // ViewWithPanels mounts editor.View while observing the editor's native find
@@ -197,18 +193,16 @@ func ViewWithPanels(st *editor.State) (ui.Element, *PanelParts) {
 				editor.DefaultGoToLine(bar, g)
 			}
 		}
-		d.findPtr = funcPtr(d.findFn)
-		d.linePtr = funcPtr(d.lineFn)
 		st.RenderFindBar = d.findFn
 		st.RenderGoToLine = d.lineFn
 		panelDispatchers[st] = d
 	} else {
 		// Preserve any new host renderer installed between mounts.
-		if funcPtr(st.RenderFindBar) != d.findPtr {
+		if !SameFunc(st.RenderFindBar, d.findFn) {
 			d.origFind = st.RenderFindBar
 			st.RenderFindBar = d.findFn
 		}
-		if funcPtr(st.RenderGoToLine) != d.linePtr {
+		if !SameFunc(st.RenderGoToLine, d.lineFn) {
 			d.origLine = st.RenderGoToLine
 			st.RenderGoToLine = d.lineFn
 		}
@@ -225,10 +219,10 @@ func ViewWithPanels(st *editor.State) (ui.Element, *PanelParts) {
 		panelDispatchMu.Lock()
 		if cur, ok := panelDispatchers[st]; ok && cur == d && cur.active == p {
 			cur.active = nil
-			if funcPtr(st.RenderFindBar) == cur.findPtr {
+			if SameFunc(st.RenderFindBar, cur.findFn) {
 				st.RenderFindBar = cur.origFind
 			}
-			if funcPtr(st.RenderGoToLine) == cur.linePtr {
+			if SameFunc(st.RenderGoToLine, cur.lineFn) {
 				st.RenderGoToLine = cur.origLine
 			}
 			delete(panelDispatchers, st)

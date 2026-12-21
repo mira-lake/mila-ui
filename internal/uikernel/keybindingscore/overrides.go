@@ -20,16 +20,6 @@ func IsModified(custom bool, chord, def shortcutcore.Chord, scope, defaultScope 
 	return custom || !chord.Equal(def) || scope != defaultScope
 }
 
-// isModified reports whether it is custom or differs from its default chord or scope.
-func (it item) isModified() bool {
-	return IsModified(it.Custom, it.Chord, it.Default, it.Scope, it.DefaultScope)
-}
-
-// modifiedCount returns the number of custom or modified bindings in items.
-func modifiedCount(items []item) int {
-	return ModifiedCountFunc(len(items), func(i int) bool { return items[i].isModified() })
-}
-
 // ModifiedCountFunc counts modified entries in an indexed collection.
 func ModifiedCountFunc(n int, modified func(int) bool) int {
 	count := 0
@@ -67,15 +57,6 @@ func OverrideEntriesFunc(n int, read func(int) (id string, custom bool, defChord
 		}
 	}
 	return entries
-}
-
-// formatOverridesJSON formats modified and custom items as an indented JSON
-// array of JSONEntry unbind and bind records.
-func formatOverridesJSON(items []item) string {
-	return FormatOverridesJSONFunc(len(items), func(i int) (string, bool, shortcutcore.Chord, shortcutcore.Chord, string, string) {
-		it := items[i]
-		return it.ID, it.Custom, it.Default, it.Chord, it.DefaultScope, it.Scope
-	})
 }
 
 // FormatOverridesJSONFunc formats caller-owned override rows as indented JSON.

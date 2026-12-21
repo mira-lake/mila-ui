@@ -154,7 +154,7 @@ func TestSlotDelayedCleanupDoesNotClobberReplacement(t *testing.T) {
 	}
 }
 
-func TestSlotsRegistryLifecyclePruneAndFocusCancellation(t *testing.T) {
+func TestSlotsRegistryLifecycleAndFocusCancellation(t *testing.T) {
 	var slots Slots[string]
 	items := ui.NewSignalFunc([]string{"alpha", "beta"}, nil)
 
@@ -167,7 +167,7 @@ func TestSlotsRegistryLifecyclePruneAndFocusCancellation(t *testing.T) {
 			ui.Button("AddAndCancelDelta").OnClick(func() {
 				items.Set([]string{"alpha", "beta", "gamma", "delta"})
 				slots.RequestFocus("delta")
-				slots.deleteKey("delta")
+				slots.CancelFocus()
 			})
 			ui.For(items, func(id string) string { return id }, func(id string) {
 				slots.Bind(id, ui.Button(id).Key(id))
@@ -175,8 +175,8 @@ func TestSlotsRegistryLifecyclePruneAndFocusCancellation(t *testing.T) {
 		})
 	}, 260, 220)
 
-	if slots.lenSlots() != 2 {
-		t.Fatalf("initial Len = %d, want 2", slots.lenSlots())
+	if len(slots.entries) != 2 {
+		t.Fatalf("initial Len = %d, want 2", len(slots.entries))
 	}
 	if !slots.Focus("beta") || !tt.Focused("beta") {
 		t.Fatal("Focus(beta) failed")
@@ -185,38 +185,29 @@ func TestSlotsRegistryLifecyclePruneAndFocusCancellation(t *testing.T) {
 	if err := tt.Click("AddAndFocusGamma"); err != nil {
 		t.Fatal(err)
 	}
-	if slots.lenSlots() != 3 || !tt.Focused("gamma") {
-		t.Fatalf("RequestFocus(gamma) failed: len=%d focused=%v", slots.lenSlots(), tt.Focused("gamma"))
+	if len(slots.entries) != 3 || !tt.Focused("gamma") {
+		t.Fatalf("RequestFocus(gamma) failed: len=%d focused=%v", len(slots.entries), tt.Focused("gamma"))
 	}
 
 	if err := tt.Click("AddAndCancelDelta"); err != nil {
 		t.Fatal(err)
 	}
 	if tt.Focused("delta") {
-		t.Fatal("deleted pending focus target still took focus")
-	}
-
-	// Prune removes non-kept keys without touching kept keys.
-	slots.prune(func(k string) bool { return k == "alpha" })
-	if slots.lenSlots() != 1 {
-		t.Fatalf("Len after Prune = %d, want 1", slots.lenSlots())
-	}
-	if _, ok := slots.Get("alpha"); !ok {
-		t.Fatal("kept key alpha missing after Prune")
+		t.Fatal("canceled pending focus target still took focus")
 	}
 
 	// Unmounting all items clears remaining entries cleanly.
 	items.Set(nil)
 	tt.Frame()
-	if slots.lenSlots() != 0 {
-		t.Fatalf("Len after unmount = %d, want 0", slots.lenSlots())
+	if len(slots.entries) != 0 {
+		t.Fatalf("Len after unmount = %d, want 0", len(slots.entries))
 	}
 	slots.Clear()
 }
 
 func TestSlotAndSlotsNilReceiverSafe(t *testing.T) {
 	var s *Slot
-	if s.Valid() || s.Focused() || s.focusWithin() || s.Focus() || s.Bounds() != (ui.Rect{}) || s.layoutBounds() != (ui.Rect{}) {
+	if s.Valid() || s.Focused() || s.Focus() || s.Bounds() != (ui.Rect{}) {
 		t.Fatal("nil *Slot returned unexpected non-zero values")
 	}
 	s.RequestFocus()
@@ -224,13 +215,11 @@ func TestSlotAndSlotsNilReceiverSafe(t *testing.T) {
 	s.Release()
 
 	var m *Slots[string]
-	if m.lenSlots() != 0 || m.Focused("x") || m.focusWithin("x") || m.Focus("x") || m.bounds("x") != (ui.Rect{}) || m.layoutBounds("x") != (ui.Rect{}) {
+	if m.Focused("x") || m.Focus("x") {
 		t.Fatal("nil *Slots returned unexpected non-zero values")
 	}
 	m.RequestFocus("x")
 	m.CancelFocus()
-	m.deleteKey("x")
-	m.prune(nil)
 	m.Clear()
 }
 
@@ -376,12 +365,11 @@ func TestSlotsAfterExitsFocusCancellation(t *testing.T) {
 
 	for _, tc := range []struct {
 		name      string
-		cancelHow string // "", "cancel", "delete", "clear", "supersede"
+		cancelHow string // "", "cancel", "clear", "supersede"
 		wantFocus bool
 	}{
 		{name: "delivers when not canceled", wantFocus: true},
 		{name: "CancelFocus suppresses after post", cancelHow: "cancel", wantFocus: false},
-		{name: "Delete suppresses after post", cancelHow: "delete", wantFocus: false},
 		{name: "Clear suppresses after post", cancelHow: "clear", wantFocus: false},
 		{name: "superseding RequestFocus for unmounted key suppresses old held target", cancelHow: "supersede", wantFocus: false},
 	} {
@@ -425,8 +413,6 @@ func TestSlotsAfterExitsFocusCancellation(t *testing.T) {
 			switch tc.cancelHow {
 			case "cancel":
 				slots.CancelFocus()
-			case "delete":
-				slots.deleteKey("confirm")
 			case "clear":
 				slots.Clear()
 			case "supersede":

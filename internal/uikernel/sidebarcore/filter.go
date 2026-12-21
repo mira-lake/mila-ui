@@ -166,65 +166,6 @@ func ExpandAllOverrides(overrides map[string]*bool) {
 	}
 }
 
-// attentionCount counts non-exiting sessions across tree that currently need
-// user attention.
-func attentionCount(tree Tree) int {
-	if tree == nil {
-		return 0
-	}
-	n := 0
-	pCount := tree.ProjectCount()
-	for pi := range pCount {
-		directCount := tree.SessionCount(pi, -1)
-		for si := range directCount {
-			s := tree.SessionMeta(pi, -1, si)
-			if s.Tone.NeedsAttention(s.Exiting, s.Unread) {
-				n++
-			}
-		}
-		wCount := tree.WorktreeCount(pi)
-		for wi := range wCount {
-			sCount := tree.SessionCount(pi, wi)
-			for si := range sCount {
-				s := tree.SessionMeta(pi, wi, si)
-				if s.Tone.NeedsAttention(s.Exiting, s.Unread) {
-					n++
-				}
-			}
-		}
-	}
-	return n
-}
-
-// hasUnreadSessions reports whether any non-exiting session in tree has unread
-// activity.
-func hasUnreadSessions(tree Tree) bool {
-	if tree == nil {
-		return false
-	}
-	pCount := tree.ProjectCount()
-	for pi := range pCount {
-		directCount := tree.SessionCount(pi, -1)
-		for si := range directCount {
-			s := tree.SessionMeta(pi, -1, si)
-			if !s.Exiting && s.Tone.HasUnread(s.Unread) {
-				return true
-			}
-		}
-		wCount := tree.WorktreeCount(pi)
-		for wi := range wCount {
-			sCount := tree.SessionCount(pi, wi)
-			for si := range sCount {
-				s := tree.SessionMeta(pi, wi, si)
-				if !s.Exiting && s.Tone.HasUnread(s.Unread) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
 func (s SessionMeta) statusFacet() string {
 	switch s.Tone {
 	case ToneRunning, ToneAgents:

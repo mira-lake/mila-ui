@@ -153,7 +153,7 @@ var peerComposition = map[string]map[string]bool{
 	"internal/uishared/choiceinput":     {"internal/uishared/readers": true},
 	"internal/uishared/clipboard":       {"internal/uishared/mount": true, "internal/uishared/paintutil": true},
 	"internal/uishared/diffspans":       {"internal/uikernel/textdiffcore": true, "internal/uishared/paintutil": true, "ui/theme": true},
-	"internal/uishared/disclosure":      {"internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/prop": true, "ui/theme": true},
+	"internal/uishared/disclosure":      {"internal/uishared/paintutil": true},
 	"internal/uishared/i18n":            {"ui/prop": true},
 	"internal/uishared/inputframe":      {"internal/uishared/i18n": true, "internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/icons": true, "ui/prop": true, "ui/theme": true},
 	"internal/uishared/mount":           {"internal/uishared/paintutil": true, "ui/motion": true, "internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},

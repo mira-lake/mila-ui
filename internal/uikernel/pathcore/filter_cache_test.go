@@ -95,7 +95,7 @@ func TestFilterCacheIndexSiblingValidationAndZeroAllocHit(t *testing.T) {
 	nilCache.UseIndex(EntryIndex{})
 	nilCache.Reset()
 	nilCache.InvalidateCreateValidation()
-	if nilCache.entryCount() != 0 || nilCache.entryNames() != nil || nilCache.EntryStyle() != StyleAuto ||
+	if nilCache.EntryStyle() != StyleAuto ||
 		nilCache.ValidateCreateName("ok", StylePOSIX) != NameOK {
 		t.Fatal("nil FilterCache accessors failed")
 	}
@@ -105,8 +105,8 @@ func TestFilterCacheIndexSiblingValidationAndZeroAllocHit(t *testing.T) {
 	if rows, hidden := nilCache.Filter("/p", FilterOptions{}, StylePOSIX, 0, nil, nil); rows != nil || hidden != 0 {
 		t.Fatal("nil Filter returned results")
 	}
-	if nilCache.findRowByPath(nil, "/p/a", StylePOSIX, nil) != -1 {
-		t.Fatal("nil findRowByPath matched")
+	if idx, indexed := nilCache.FindIndexedRow("/p/a", StylePOSIX, 1); idx != -1 || indexed {
+		t.Fatalf("nil FindIndexedRow = (%d, %v), want (-1, false)", idx, indexed)
 	}
 
 	entries := []testEntry{
@@ -119,12 +119,11 @@ func TestFilterCacheIndexSiblingValidationAndZeroAllocHit(t *testing.T) {
 		{name: "locked", path: "/p/locked", isDir: true, disabled: true},
 	}
 	readAt := func(i int) EntryDescriptor { return describeTestEntry(entries[i]) }
-	pathAt := func(i int) string { return entries[i].path }
 
 	var cache FilterCache
 	cache.SetEntries(len(entries), StylePOSIX, readAt)
-	if cache.Index().len() != len(entries) || cache.EntryStyle() != StylePOSIX || len(cache.entryNames()) != len(entries) {
-		t.Fatalf("index metadata mismatch: len=%d style=%v", cache.Index().len(), cache.EntryStyle())
+	if len(cache.Index().meta) != len(entries) || cache.EntryStyle() != StylePOSIX || len(cache.Index().names) != len(entries) {
+		t.Fatalf("index metadata mismatch: len=%d style=%v", len(cache.Index().meta), cache.EntryStyle())
 	}
 
 	// Cached create-name validation.
@@ -163,18 +162,18 @@ func TestFilterCacheIndexSiblingValidationAndZeroAllocHit(t *testing.T) {
 		t.Fatalf("second row = %+v, want favorite zeta", rows[1])
 	}
 	// Empty-path entry "beta" is indexed by its synthesized path.
-	betaIdx := cache.findRowByPath(rows, "/p/beta", StylePOSIX, pathAt)
-	if betaIdx != 0 || rows[betaIdx].ResolvedPath != "/p/beta" || !rows[betaIdx].Favorite {
-		t.Fatalf("synthesized beta row idx=%d rows=%+v", betaIdx, rows)
+	betaIdx, ok := cache.FindIndexedRow("/p/beta", StylePOSIX, len(rows))
+	if !ok || betaIdx != 0 || rows[betaIdx].ResolvedPath != "/p/beta" || !rows[betaIdx].Favorite {
+		t.Fatalf("synthesized beta row idx=%d ok=%v rows=%+v", betaIdx, ok, rows)
 	}
 
 	// Changing loadedDir must invalidate cached synthesized paths and path index.
 	rowsOther, _ := cache.Filter("/other", opts, StylePOSIX, len(favs), func(i int) string { return favs[i] }, readAt)
-	otherBetaIdx := cache.findRowByPath(rowsOther, "/other/beta", StylePOSIX, pathAt)
-	if otherBetaIdx < 0 || rowsOther[otherBetaIdx].ResolvedPath != "/other/beta" {
-		t.Fatalf("loadedDir switch did not update synthesized path: idx=%d rows=%+v", otherBetaIdx, rowsOther)
+	otherBetaIdx, ok := cache.FindIndexedRow("/other/beta", StylePOSIX, len(rowsOther))
+	if !ok || otherBetaIdx < 0 || rowsOther[otherBetaIdx].ResolvedPath != "/other/beta" {
+		t.Fatalf("loadedDir switch did not update synthesized path: idx=%d ok=%v rows=%+v", otherBetaIdx, ok, rowsOther)
 	}
-	if staleIdx := cache.findRowByPath(rowsOther, "/p/beta", StylePOSIX, pathAt); staleIdx != -1 {
+	if staleIdx, _ := cache.FindIndexedRow("/p/beta", StylePOSIX, len(rowsOther)); staleIdx != -1 {
 		t.Fatalf("stale loadedDir path remained indexed at %d", staleIdx)
 	}
 	// Restore /p cache before steady-state allocation check below.
@@ -186,17 +185,11 @@ func TestFilterCacheIndexSiblingValidationAndZeroAllocHit(t *testing.T) {
 	if gotRows, _ := nilReadCache.Filter("/p", opts, StylePOSIX, 0, nil, readAt); len(gotRows) != 0 {
 		t.Fatalf("nil-read index returned %d rows, want 0", len(gotRows))
 	}
-	if idx := cache.findRowByPath(rows, "", StylePOSIX, pathAt); idx != -1 {
-		t.Fatalf("findRowByPath(\"\") = %d, want -1", idx)
+	if idx, _ := cache.FindIndexedRow("", StylePOSIX, len(rows)); idx != -1 {
+		t.Fatalf("FindIndexedRow(\"\") = %d, want -1", idx)
 	}
-	if idx := cache.findRowByPath(rows, "/p/missing", StylePOSIX, pathAt); idx != -1 {
-		t.Fatalf("findRowByPath(missing) = %d, want -1", idx)
-	}
-	if first := firstSelectableIndex(rows); first != 0 {
-		t.Fatalf("firstSelectableIndex = %d, want 0", first)
-	}
-	if first := firstSelectableIndex([]CachedRow{{Selectable: false}}); first != -1 {
-		t.Fatalf("firstSelectableIndex(none) = %d, want -1", first)
+	if idx, _ := cache.FindIndexedRow("/p/missing", StylePOSIX, len(rows)); idx != -1 {
+		t.Fatalf("FindIndexedRow(missing) = %d, want -1", idx)
 	}
 
 	// Steady-state cache hit must allocate 0 bytes.
@@ -221,20 +214,20 @@ func TestFilterCacheIndexSiblingValidationAndZeroAllocHit(t *testing.T) {
 		t.Fatalf("extension mutation did not refresh cache: %v", names)
 	}
 
-	// Fallback linear lookup when cachedIndexByPath is empty.
+	// Unindexed cache reports indexed=false.
 	var unindexed FilterCache
-	if idx := unindexed.findRowByPath(rows2, "/p/main.go", StylePOSIX, pathAt); idx < 0 {
-		t.Fatal("unindexed linear findRowByPath failed")
+	if _, indexed := unindexed.FindIndexedRow("/p/main.go", StylePOSIX, len(rows2)); indexed {
+		t.Fatal("unindexed FindIndexedRow unexpectedly reported indexed")
 	}
 
 	// Index sharing into a second cache (dialog draft reuse).
 	var draft FilterCache
 	draft.UseIndex(cache.Index())
-	if draft.Index().len() != len(entries) {
+	if len(draft.Index().meta) != len(entries) {
 		t.Fatal("draft failed to adopt shared index")
 	}
 	draft.Reset()
-	if draft.Index().len() != 0 {
+	if len(draft.Index().meta) != 0 {
 		t.Fatal("Reset left index entries")
 	}
 }

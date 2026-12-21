@@ -172,7 +172,6 @@ func TestObserveThemeOnAndHelpers(t *testing.T) {
 		hoverIn  int
 		moved    int
 		box      ui.Element
-		ringOn   = ui.NewSignal(false)
 		invalid  = ui.NewSignal(false)
 	)
 
@@ -197,7 +196,6 @@ func TestObserveThemeOnAndHelpers(t *testing.T) {
 				moved++
 			})
 			BindFocusRing(box, observed, invalid.Get)
-			selectionRing(box, observed, ringOn, nil)
 		})
 	}, 120, 80)
 	t.Cleanup(tt.Close)
@@ -235,7 +233,6 @@ func TestObserveThemeOnAndHelpers(t *testing.T) {
 
 	// Native theme switch updates ObserveThemeOn.
 	useDark.Set(true)
-	ringOn.Set(true)
 	invalid.Set(true)
 	tt.Frame()
 	tt.Frame()

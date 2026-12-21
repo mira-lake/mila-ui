@@ -253,8 +253,8 @@ func CategoryKey(index int, id string, counts map[string]int) (ItemKey, bool) {
 type NoticeKind uint8
 
 const (
-	// noticeNone indicates no notice is needed.
-	noticeNone NoticeKind = iota
+	// Zero value indicates no notice is needed.
+	_ NoticeKind = iota
 	// NoticeObservedOver indicates observed usage exceeds the window while plotting readable estimates.
 	NoticeObservedOver
 	// NoticeOver indicates observed usage exceeds the window.

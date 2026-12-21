@@ -64,28 +64,6 @@ func InsideStrokeStyle(width float32, color s.Color) s.Attr {
 	return theme.InsideStrokeStyle(width, color)
 }
 
-// insideStroke paints a rounded stroke strictly inside e's bounds by insetting
-// the stroke rectangle and radius by half the stroke width. Non-positive widths
-// or fully transparent colors are ignored.
-func insideStroke(e ui.Element, width float32, color s.Color, radius float32) {
-	if width <= 0 || color.A == 0 {
-		return
-	}
-	e.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 0 {
-			return
-		}
-		inset := width / 2
-		box := ui.Rect{
-			X: r.X + inset,
-			Y: r.Y + inset,
-			W: max(0, r.W-width),
-			H: max(0, r.H-width),
-		}
-		p.Border(box, color, width, max(0, radius-inset))
-	})
-}
-
 // StrokeArc strokes a circular arc from startAngle to endAngle (in radians,
 // clockwise in screen coordinates) centered at (cx, cy) with the given radius
 // and stroke width. Degenerate, transparent, non-finite, or non-positive spans

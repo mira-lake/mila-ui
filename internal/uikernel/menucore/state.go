@@ -1,27 +1,5 @@
 package menucore
 
-// targetTracker tracks a UI element ID for context-menu attachments so swapping
-// the target element closes any open popup belonging to the previous target.
-type targetTracker struct {
-	initialized bool
-	targetID    uint64
-}
-
-// sync records targetID and reports whether it changed from the previously
-// observed target ID.
-func (t *targetTracker) sync(targetID uint64) bool {
-	if !t.initialized {
-		t.initialized = true
-		t.targetID = targetID
-		return false
-	}
-	if t.targetID != targetID {
-		t.targetID = targetID
-		return true
-	}
-	return false
-}
-
 // NavKey abstracts keyboard keys relevant to menu hover-session handoff and
 // submenu search focus release.
 type NavKey uint8
@@ -231,29 +209,6 @@ func (s *ActionState) Close(open, contextOpen *bool) {
 		*contextOpen = false
 	}
 	s.clearIntent()
-}
-
-// beginFrame reconciles window/disabled/object/target changes before building
-// ActionMenu's trigger and context base.
-func (s *ActionState) beginFrame(open, contextOpen *bool, objectID string, targetID uint64, windowHidden, disabled, contextUnavailable, contextOnly bool) ActionFramePlan {
-	if windowHidden || disabled || (s.hasObject && s.objectID != objectID) {
-		s.Close(open, contextOpen)
-	}
-	s.objectID, s.hasObject = objectID, true
-	contextEnabled := !disabled && !windowHidden && !contextUnavailable
-	if !contextEnabled || (s.contextTargetID != 0 && s.contextTargetID != targetID) {
-		// Context confirmation belongs to the native opener that received
-		// the original press. A different target needs its own opening.
-		*contextOpen = false
-	}
-	s.contextTargetID = targetID
-	hasContext := targetID != 0
-	return ActionFramePlan{
-		ShowTrigger:    !contextOnly || !hasContext,
-		ContextEnabled: contextEnabled,
-		ButtonWasOpen:  *open,
-		ContextWasOpen: *contextOpen,
-	}
 }
 
 // ReconcileOpen ensures only one entry point (trigger or context) stays open

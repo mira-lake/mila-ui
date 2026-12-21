@@ -265,7 +265,6 @@ var boundedGlobalMaps = map[string]int{
 var transientGlobalMaps = map[string]int{
 	"internal/uishared/overlay/hub.go:winTables":                                1, // Both references are weak. The final slot removes the window.
 	"internal/uishared/codechrome/chrome.go:panelDispatchers":                   1, // The active mount restores the editor hooks.
-	"internal/uishared/codechrome/panel_dispatcher.go:mountedEditorDispatchers": 1, // Active mount retires prior dispatcher and Release deletes on cleanup.
 	"internal/uishared/handlepool/pool.go:heldFocusByWin":                       1, // Consuming a ticket or retiring the window drops it.
 	"internal/uishared/hold/hold.go:contextHubs":                                1, // Window cleanup drops the weak key.
 	"internal/uishared/mount/mount.go:windows":                                  1, // The last binding prunes the window.

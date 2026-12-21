@@ -54,14 +54,6 @@ func exampleAssetStatus(err error) string {
 	}
 }
 
-func readExampleAsset(source fs.FS) exampleAsset {
-	data, err := fs.ReadFile(source, galleryExamplesPath)
-	if status := exampleAssetStatus(err); status != "" {
-		return exampleAsset{status: status}
-	}
-	return exampleAsset{data: data}
-}
-
 func (asset exampleAsset) decode() galleryExamples {
 	if asset.status != "" {
 		return galleryExamples{status: asset.status}

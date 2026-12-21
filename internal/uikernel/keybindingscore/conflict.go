@@ -6,35 +6,10 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 )
 
-// item describes a caller-owned keyboard shortcut binding row.
-type item struct {
-	ID           string
-	Group        string
-	Title        string
-	DefaultScope string
-	Scope        string
-	Default      shortcutcore.Chord
-	Chord        shortcutcore.Chord
-	Custom       bool
-	SearchTerms  []string
-}
-
 // ConflictIdentity uniquely identifies one conflicting binding in a given scope.
 type ConflictIdentity struct {
 	ID    string
 	Scope string
-}
-
-// isGlobalScope reports whether scope applies globally ("", "*", "Always", "global").
-func isGlobalScope(scope string) bool {
-	return shortcutcore.IsGlobalScope(scope)
-}
-
-// scopesCollide reports whether two "When" scope expressions can be active at
-// the same time. Global scopes collide with all scopes; non-global scopes
-// collide when equal case-insensitively after trimming.
-func scopesCollide(scopeA, scopeB string) bool {
-	return shortcutcore.ScopesCollide(scopeA, scopeB)
 }
 
 // NormalizeWhenJSON normalizes a scope expression for JSON export, returning an
@@ -45,25 +20,6 @@ func NormalizeWhenJSON(scope string) string {
 		return ""
 	}
 	return s
-}
-
-// findConflicts returns every item in items whose ID differs from excludeID
-// (or every item when excludeID is empty), whose non-zero Chord equals chord,
-// and whose Scope overlaps scope under scopesOverlap (defaulting to
-// scopesCollide when nil).
-func findConflicts(items []item, excludeID, scope string, chord shortcutcore.Chord, scopesOverlap func(a, b string) bool) []item {
-	indices := FindConflictIndices(len(items), excludeID, scope, chord, scopesOverlap, func(i int) (string, string, shortcutcore.Chord) {
-		it := items[i]
-		return it.ID, it.Scope, it.Chord
-	})
-	if len(indices) == 0 {
-		return nil
-	}
-	out := make([]item, len(indices))
-	for i, idx := range indices {
-		out[i] = items[idx]
-	}
-	return out
 }
 
 // FindConflictIndices returns indices of overlapping bindings from an indexed

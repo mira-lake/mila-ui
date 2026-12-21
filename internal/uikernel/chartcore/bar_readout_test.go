@@ -166,24 +166,15 @@ func TestBarStateGeometryCornersAndMotion(t *testing.T) {
 	if bm.SettlingRemaining(t0.Add(time.Second)) != 0 {
 		t.Fatal("settling should expire")
 	}
-	if d, ok := bm.transitionDuration(280 * time.Millisecond); !ok || d != 280*time.Millisecond {
-		t.Fatalf("active TransitionDuration = (%v, %v)", d, ok)
-	}
 	// Transition to paused -> Stop=true, needsInvalidate=true.
 	_, inv = bm.Prepare(t0, spring, k2, true, false, false)
-	if !inv {
-		t.Fatal("entering pause should request invalidate")
+	if !inv || !bm.Stop {
+		t.Fatalf("entering pause should request invalidate and stop: inv=%v stop=%v", inv, bm.Stop)
 	}
-	if _, ok := bm.transitionDuration(280 * time.Millisecond); ok {
-		t.Fatal("Stop frame should skip transition")
-	}
-	// Steady paused -> -1 duration.
+	// Steady paused -> no further invalidate.
 	_, inv = bm.Prepare(t0, spring, k2, true, false, false)
-	if inv {
-		t.Fatal("steady pause should not invalidate again")
-	}
-	if d, ok := bm.transitionDuration(280 * time.Millisecond); !ok || d != -1 {
-		t.Fatalf("paused TransitionDuration = (%v, %v)", d, ok)
+	if inv || !bm.Paused {
+		t.Fatalf("steady pause unexpected state: inv=%v paused=%v", inv, bm.Paused)
 	}
 }
 
@@ -233,7 +224,6 @@ func TestBarSegmentedLayoutAndWaterFilling(t *testing.T) {
 	if spans2 := layout.Categories(&st, &st, g, BarStacked, false, scale); &spans2[0] != &spans[0] {
 		t.Fatal("Categories cache was not reused")
 	}
-	layout.clearCache()
 
 	// Negative + positive signed segmented bar + extreme [1e307, 1] + tight extent compression + pre-layout fallback.
 	var signedSt BarState
@@ -420,10 +410,5 @@ func TestReadoutOrderingFormattingAndPlacement(t *testing.T) {
 	fitH := PlaceBarFloatingReadout(Rect{W: 400, H: 240}, 400, Span{Lo: 0.1, Hi: 0.2}, true, 160, func(float32) float32 { return 70 }, nil)
 	if !fitH.Fits || fitH.VAlign != AlignEnd {
 		t.Fatalf("horizontal bar readout should float below top band: %+v", fitH)
-	}
-	var rl barReadoutLayoutState
-	rl.Active, rl.UsedW, rl.UsedH = true, 200, 100
-	if rl.observe(Rect{W: 200.2, H: 100}) || !rl.observe(Rect{W: 220, H: 100}) {
-		t.Fatal("barReadoutLayoutState.Observe mismatch")
 	}
 }

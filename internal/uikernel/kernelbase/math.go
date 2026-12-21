@@ -232,12 +232,6 @@ func EaseOutCubic(t float32) float32 {
 	return 1 - u*u*u
 }
 
-// easeOutCubic64 evaluates the cubic ease-out curve in float64 for t clamped to [0, 1].
-func easeOutCubic64(t float64) float64 {
-	u := 1 - Clamp01_64(t)
-	return 1 - u*u*u
-}
-
 // EaseInOutCubic64 evaluates the symmetric cubic ease-in-out curve for t clamped to [0, 1].
 func EaseInOutCubic64(t float64) float64 {
 	t = Clamp01_64(t)

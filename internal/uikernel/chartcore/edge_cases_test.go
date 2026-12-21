@@ -73,18 +73,6 @@ func TestScaleAndAxisExtremesAndZeroViewport(t *testing.T) {
 		t.Fatalf("Nearest tie = %d, want 0 (lower index)", got)
 	}
 
-	// AxisFitState, SelectCategoryTicks, LineXPositionsInto, SelectTrendXTicks, SameTickSlice, PaletteIndex.
-	var fit AxisFitState
-	if w := fit.estimatedWidth(0, 0, false); w != 600 {
-		t.Fatalf("EstimatedWidth zero = %v, want 600", w)
-	}
-	if w := fit.estimatedWidth(120, 0, true); w != 60 {
-		t.Fatalf("EstimatedWidth horizontal narrow = %v, want 60", w)
-	}
-	if fit.observePlotWidth(Rect{W: 0, H: 100}, 400, false, nil, nil) {
-		t.Fatal("ObservePlotWidth zero width should return false")
-	}
-
 	// SelectCategoryTicks with NaN width falls back to 1 tick; zero plotW returns original slice.
 	catTicks := []Tick{{At: 0.2, Label: "A"}, {At: 0.5, Label: "B"}, {At: 0.8, Label: "C"}}
 	if got := SelectCategoryTicks(catTicks, []float32{20, 20, 20}, 0); len(got) != 3 {
@@ -243,19 +231,6 @@ func TestBarAndSegmentedBarBoundaries(t *testing.T) {
 	}
 	cache.Clear()
 
-	// barReadoutLayoutState.Observe boundaries.
-	var lay barReadoutLayoutState
-	if lay.observe(Rect{W: 100, H: 100}) {
-		t.Fatal("inactive barReadoutLayoutState should return false")
-	}
-	lay = barReadoutLayoutState{Active: true, UsedW: 200, UsedH: 100}
-	if lay.observe(Rect{W: 0, H: 100}) || lay.observe(Rect{W: 200.3, H: 100.2}) {
-		t.Fatal("zero or sub-0.5 delta should return false")
-	}
-	if !lay.observe(Rect{W: 205, H: 100}) {
-		t.Fatal("meaningful width change should return true")
-	}
-
 	// BarReadoutSharesEligible & FormatBarSeriesValue edge cases.
 	if BarReadoutSharesEligible(&st.Trend, g, 0, BarStacked, true) {
 		t.Fatal("negative series should disqualify percentage shares")
@@ -271,9 +246,8 @@ func TestBarAndSegmentedBarBoundaries(t *testing.T) {
 		t.Fatalf("nil-geom normalized FormatBarSeriesValue = %q", disp)
 	}
 
-	// BarSegmentedLayout: Observe non-finite, sub-0.5, orientation flip, ClearCache, pre-layout, tiny extent, all-zero.
+	// BarSegmentedLayout: Observe non-finite, sub-0.5, orientation flip, pre-layout, tiny extent, all-zero.
 	var seg BarSegmentedLayout
-	seg.clearCache() // no-op
 	if seg.Observe(float32(math.NaN()), false) || seg.Observe(0, false) {
 		t.Fatal("Observe non-positive/NaN should return false")
 	}
@@ -291,7 +265,6 @@ func TestBarAndSegmentedBarBoundaries(t *testing.T) {
 	if len(preSpans) != 2 || !preSpans[0].Visible[0] || !preSpans[0].Visible[1] || !preSpans[1].ZeroSlot {
 		t.Fatalf("pre-layout segmented spans = %+v", preSpans)
 	}
-	seg.clearCache()
 }
 
 func TestPieCompositionSectorAndMotionBoundaries(t *testing.T) {

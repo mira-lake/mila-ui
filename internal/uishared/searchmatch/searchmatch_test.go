@@ -67,14 +67,11 @@ func TestMatchSpansEmptyAndWhitespaceQueries(t *testing.T) {
 	assertSpans(t, "", "", nil)
 	assertSpans(t, "Appearance", "", []spanSpec{{"Appearance", false}})
 	assertSpans(t, "Appearance", "   \t\n  ", []spanSpec{{"Appearance", false}})
-	if hasMatch("Appearance", "") || hasMatch("Appearance", "  ") {
-		t.Fatal("blank query must not report HasMatch")
+	if !Compile("", ModeTokens).MatchAll("Appearance") || !Compile("   ", ModeTokens).MatchAll("") {
+		t.Fatal("blank query must satisfy MatchAll")
 	}
-	if !matchAllTokens("Appearance", "") || !matchAllTokens("", "   ") {
-		t.Fatal("blank query must satisfy MatchAllTokens")
-	}
-	if !containsSubstring("Appearance", "   ") {
-		t.Fatal("blank query must satisfy ContainsSubstring")
+	if !Compile("   ", ModeSubstring).MatchAll("Appearance") {
+		t.Fatal("blank substring query must satisfy MatchAll")
 	}
 }
 
@@ -103,14 +100,11 @@ func TestMatchSpansCaseInsensitiveAndMultiToken(t *testing.T) {
 	})
 	// No hit returns a single unmatched span.
 	assertSpans(t, "Settings", "xyz", []spanSpec{{"Settings", false}})
-	if hasMatch("Settings", "xyz") {
-		t.Fatal("unexpected HasMatch for missing token")
+	if Compile("dark missing", ModeTokens).MatchAll("Toggle Dark Theme") {
+		t.Fatal("MatchAll must require every token")
 	}
-	if matchAllTokens("Toggle Dark Theme", "dark missing") {
-		t.Fatal("MatchAllTokens must require every token")
-	}
-	if !matchAllTokens("Toggle Dark Theme", "theme DARK") {
-		t.Fatal("MatchAllTokens failed on case-insensitive multi-token query")
+	if !Compile("theme DARK", ModeTokens).MatchAll("Toggle Dark Theme") {
+		t.Fatal("MatchAll failed on case-insensitive multi-token query")
 	}
 }
 
@@ -118,15 +112,12 @@ func TestModeSubstringVsModeTokensSemantics(t *testing.T) {
 	qSub := Compile("  foo bar  ", ModeSubstring)
 	qTok := Compile("  foo bar  ", ModeTokens)
 
-	if qSub.queryMode() != ModeSubstring || qTok.queryMode() != ModeTokens {
-		t.Fatalf("unexpected modes: sub=%v tok=%v", qSub.queryMode(), qTok.queryMode())
-	}
 	if qSub.Empty() || qTok.Empty() {
 		t.Fatal("non-blank queries must not report Empty")
 	}
 
 	// Out-of-order path matches ModeTokens (CommandPalette) but NOT ModeSubstring (FileTree/Picker).
-	if qSub.MatchAll("bar/foo") || qSub.matchAny("bar/foo") {
+	if qSub.MatchAll("bar/foo") {
 		t.Fatal("ModeSubstring must not match out-of-order tokens in bar/foo")
 	}
 	if !qTok.MatchAll("bar/foo") {
@@ -140,7 +131,7 @@ func TestModeSubstringVsModeTokensSemantics(t *testing.T) {
 	})
 
 	// Contiguous substring matches identically in both filter and span generation.
-	if !qSub.MatchAll("src/FOO BAR/index.go") || !containsSubstring("src/FOO BAR/index.go", "foo bar") {
+	if !qSub.MatchAll("src/FOO BAR/index.go") {
 		t.Fatal("ModeSubstring failed to match contiguous substring")
 	}
 	assertSpansForQuery(t, "src/FOO BAR/index.go", qSub, "ModeSubstring", []spanSpec{
@@ -148,9 +139,6 @@ func TestModeSubstringVsModeTokensSemantics(t *testing.T) {
 		{"FOO BAR", true},
 		{"/index.go", false},
 	})
-	if got := matchSubstringSpans("a foo bar b", "foo bar"); len(got) != 3 || !got[1].Matched {
-		t.Fatalf("matchSubstringSpans unexpected result: %+v", got)
-	}
 }
 
 func TestMatchSpansUnicodeSimpleFoldAndVariableUTF8(t *testing.T) {
@@ -178,7 +166,7 @@ func TestMatchSpansUnicodeSimpleFoldAndVariableUTF8(t *testing.T) {
 		{"ΛΌΓ", false},
 		{"ΟΣ", true},
 	})
-	if !containsSubstring("λόγος", "ΟΣ") || !hasMatch("ΛΌΓΟΣ", "ος") {
+	if !Compile("ΟΣ", ModeSubstring).MatchAll("λόγος") || !Compile("ος", ModeTokens).MatchAll("ΛΌΓΟΣ") {
 		t.Fatal("Greek final sigma equivalence failed in predicate helpers")
 	}
 	// Long s (ſ U+017F) <-> ASCII s/S.
@@ -186,7 +174,7 @@ func TestMatchSpansUnicodeSimpleFoldAndVariableUTF8(t *testing.T) {
 		{"Congre", false},
 		{"ſs", true},
 	})
-	if !containsSubstring("Congreſs", "SS") || !containsSubstring("Congress", "ſ") {
+	if !Compile("SS", ModeSubstring).MatchAll("Congreſs") || !Compile("ſ", ModeSubstring).MatchAll("Congress") {
 		t.Fatal("long s simple-fold equivalence failed")
 	}
 	// Accented Latin & Cyrillic case-folding.
@@ -312,9 +300,12 @@ func TestWrapAndMaxLinesPrecedencePlainAndRich(t *testing.T) {
 		tt := ui.NewTester(func() {
 			theme.Adopt(modeSig)
 			ui.Column().Style(s.Width(140)).Children(func() {
-				renderText(longText, query, Options{
-					Wrap:     wrap,
-					MaxLines: maxLines,
+				q := Compile(query, ModeTokens)
+				TextFunc(func() (string, Query, Options) {
+					return longText, q, Options{
+						Wrap:     wrap,
+						MaxLines: maxLines,
+					}
 				})
 			})
 		}, 160, 400)
@@ -372,8 +363,9 @@ func TestBuildSpansRespectsStyleAndThemeMicroRadius(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tok := theme.ResolveOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark, Radius: tc.radius}, false)
 			wantRadius := tok.Radius.Micro
-			defaultSpans := buildSpans(tok, "Filter files", "file", Options{})
-			weightOnlySpans := buildSpans(tok, "Filter files", "file", Options{
+			q := Compile("file", ModeTokens)
+			defaultSpans := BuildSpansWithQuery(tok, "Filter files", q, Options{})
+			weightOnlySpans := BuildSpansWithQuery(tok, "Filter files", q, Options{
 				Style: HighlightWeightOnly,
 			})
 

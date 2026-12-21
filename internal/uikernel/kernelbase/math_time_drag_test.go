@@ -126,9 +126,6 @@ func TestSmoothstepEasingOverflowAndPointerMoved(t *testing.T) {
 	if EaseOutCubic(0) != 0 || EaseOutCubic(1) != 1 || math.Abs(float64(EaseOutCubic(0.5))-0.875) > 1e-6 || EaseOutCubic(float32(math.NaN())) != 0 {
 		t.Fatal("EaseOutCubic mismatch")
 	}
-	if easeOutCubic64(0) != 0 || easeOutCubic64(1) != 1 || math.Abs(easeOutCubic64(0.5)-0.875) > 1e-12 {
-		t.Fatal("easeOutCubic64 mismatch")
-	}
 	if EaseInOutCubic64(0) != 0 || EaseInOutCubic64(0.5) != 0.5 || EaseInOutCubic64(1) != 1 || math.Abs(EaseInOutCubic64(0.25)-0.0625) > 1e-12 || math.Abs(EaseInOutCubic64(0.75)-0.9375) > 1e-12 {
 		t.Fatal("EaseInOutCubic64 mismatch")
 	}
@@ -187,12 +184,6 @@ func TestCycleAndElapsedLoopPhase(t *testing.T) {
 	if got := CyclePhase64(time.Unix(10_000_000, 123_456_789), longPeriod); !(got > 0 && got < 1) {
 		t.Fatalf("CyclePhase64 long period = %v", got)
 	}
-	// Near-boundary nanosecond before period wrap stays strictly < 1 in float32 too.
-	almostWrap := time.Unix(9, 999_999_999)
-	if got := cyclePhase(almostWrap, 10*time.Second); !(got > 0.999 && got < 1) {
-		t.Fatalf("cyclePhase near wrap = %v, want strictly in (0.999, 1)", got)
-	}
-
 	// ElapsedLoopPhase normal, backwards clock, and >292-year overflow spans.
 	start := time.Unix(100, 250_000_000)
 	if got := ElapsedLoopPhase(start, start, time.Second); got != 0 {

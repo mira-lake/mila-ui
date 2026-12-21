@@ -48,7 +48,6 @@ func sampleTree() []testTreeNode {
 
 func TestTreeIndexDedupCyclesDepthAndLabels(t *testing.T) {
 	BuildTreeIndex[testTreeNode](nil, sampleTree(), nil, nil)
-	(*TreeIndex)(nil).reset()
 
 	// Empty IDs, duplicate branches (and hidden children inside duplicates), and parent whose children all drop.
 	nodes := append(sampleTree(),
@@ -72,7 +71,7 @@ func TestTreeIndexDedupCyclesDepthAndLabels(t *testing.T) {
 		t.Fatalf("empty-parent should become leaf after children drop: ok=%v hasChildren=%v", ok, idx.Nodes[epIdx].HasChildren)
 	}
 
-	// Label lookup & FillTagLabels.
+	// Label lookup.
 	missing := map[string]string{"gone": "Archived"}
 	if lbl, fi := idx.FindLabel("b", missing); lbl != "Beta" || fi < 0 {
 		t.Fatalf("FindLabel(b) = %q %d", lbl, fi)
@@ -82,17 +81,6 @@ func TestTreeIndexDedupCyclesDepthAndLabels(t *testing.T) {
 	}
 	if lbl, fi := idx.FindLabel("gone", missing); lbl != "Archived" || fi != -1 {
 		t.Fatalf("FindLabel(gone) = %q %d", lbl, fi)
-	}
-	tags := idx.fillTagLabels([]string{"b", "gone", "hidden-dup"}, missing, nil)
-	if tags["b"] != "Beta" || tags["gone"] != "Archived" || tags["hidden-dup"] != "hidden-dup" {
-		t.Fatalf("FillTagLabels = %v", tags)
-	}
-	if idx.fillTagLabels(nil, missing, tags) != nil {
-		t.Fatal("empty FillTagLabels should return nil")
-	}
-	tags = idx.fillTagLabels([]string{"a"}, missing, tags)
-	if len(tags) != 1 || tags["a"] != "Alpha" {
-		t.Fatalf("reused FillTagLabels = %v", tags)
 	}
 
 	// Cyclic slice references terminate cleanly without stack overflow.
@@ -111,12 +99,6 @@ func TestTreeIndexDedupCyclesDepthAndLabels(t *testing.T) {
 	BuildTreeIndex(&idx, deep, inspectTestTree, nil)
 	if len(idx.Nodes) != 1501 || idx.Nodes[1500].Depth != 1500 {
 		t.Fatalf("deep chain len=%d depth=%d", len(idx.Nodes), idx.Nodes[len(idx.Nodes)-1].Depth)
-	}
-
-	// Reset releases all backing storage (slices and maps become nil).
-	idx.reset()
-	if idx.Nodes != nil || idx.ByID != nil || idx.counts != nil || idx.selectedSet != nil {
-		t.Fatal("Reset did not release backing storage")
 	}
 }
 

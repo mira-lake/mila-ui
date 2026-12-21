@@ -71,49 +71,9 @@ func StyleActiveToolWhen[V ui.BoolValue](b ui.Element, active V, alpha float32) 
 	return b
 }
 
-func constEmptyString() string { return "" }
-
 func resolveColor(t *ui.Theme, c s.Color) s.Color {
 	if t != nil && c.Themed() {
 		return t.Resolve(c)
 	}
 	return c
-}
-
-var disabledSentinelStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Left(0),
-	s.Top(0),
-	s.Width(0),
-	s.Height(0),
-	s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
-)
-
-func mountDisabledSentinel(host ui.Element) ui.Element {
-	if !host.Valid() {
-		return ui.Element{}
-	}
-	var sentinel ui.Element
-	func() {
-		defer func() { _ = recover() }()
-		host.Children(func() {
-			sentinel = ui.Box().
-				Style(disabledSentinelStyle).
-				PassThrough(true).
-				IgnoreInput(true).
-				AccessHidden(true).
-				DimDisabled(false)
-		})
-	}()
-	return sentinel
-}
-
-// sentinelDisabledNow reports whether host or any ancestor currently has native
-// Disabled applied synchronously (before the next paint), without moving focus.
-func sentinelDisabledNow(host, sentinel ui.Element) bool {
-	if !host.Valid() || !sentinel.Valid() {
-		return false
-	}
-	_, _, ok := sentinel.WindowToLocal(0, 0)
-	return !ok
 }

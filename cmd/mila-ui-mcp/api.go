@@ -13,22 +13,17 @@ import (
 type declaration struct {
 	Name string `json:"name"`
 	declarationForm
-	Alternatives []declarationForm `json:"alternatives,omitempty"`
-
-	receiverBase string // Go method identity excludes pointer indirection and type parameter names.
 }
 
 // Each form describes one source declaration under its own build conditions.
-// Keep the default SDK's form inline for clients reading signature and doc.
 type declarationForm struct {
-	Signature        string            `json:"signature"`
-	Doc              string            `json:"doc,omitempty"`
-	Receiver         string            `json:"receiver,omitempty"`
-	Type             string            `json:"type,omitempty"`
-	Value            string            `json:"value,omitempty"`
-	Iota             *int              `json:"iota,omitempty"`
-	Build            *declarationBuild `json:"build,omitempty"`
-	ReturnExpression string            `json:"return_expression,omitempty"`
+	Signature string            `json:"signature"`
+	Doc       string            `json:"doc,omitempty"`
+	Receiver  string            `json:"receiver,omitempty"`
+	Type      string            `json:"type,omitempty"`
+	Value     string            `json:"value,omitempty"`
+	Iota      *int              `json:"iota,omitempty"`
+	Build     *declarationBuild `json:"build,omitempty"`
 }
 
 type packageAPI struct {
@@ -43,7 +38,6 @@ type packageAPI struct {
 
 func (api *packageAPI) organizeDeclarations() {
 	for _, group := range []*[]declaration{&api.Functions, &api.Types, &api.Methods, &api.Constants, &api.Variables} {
-		*group = pairSDKDeclarations(*group)
 		slices.SortStableFunc(*group, func(a, b declaration) int {
 			if cmp := strings.Compare(a.Receiver, b.Receiver); cmp != 0 {
 				return cmp
@@ -140,8 +134,7 @@ func readPackageAPIFromFiles(pkg string, fset *token.FileSet, files []*ast.File)
 						continue
 					}
 					receiver := node.Recv.List[0].Type
-					d.receiverBase = embeddedTypeName(receiver)
-					if !ast.IsExported(d.receiverBase) {
+					if !ast.IsExported(embeddedTypeName(receiver)) {
 						continue
 					}
 					d.Receiver = goText(fset, receiver)
@@ -150,9 +143,6 @@ func readPackageAPIFromFiles(pkg string, fset *token.FileSet, files []*ast.File)
 				fn.Body, fn.Doc = nil, nil
 				d.Signature, d.Doc = goText(fset, &fn), node.Doc.Text()
 				d.Build = build
-				if build != nil {
-					d.ReturnExpression = literalReturn(node.Body)
-				}
 				if fn.Recv == nil {
 					api.Functions = append(api.Functions, d)
 				} else {

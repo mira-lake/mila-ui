@@ -114,28 +114,6 @@ func StepHighlight(catalog OptionCatalog, indices []int, from, delta int) int {
 	})
 }
 
-// stepHighlightRepeat applies steps single-row highlight steps in sequence
-// (positive steps advance forward; negative steps move backward).
-func stepHighlightRepeat(catalog OptionCatalog, indices []int, from, steps int) int {
-	if steps == 0 {
-		return from
-	}
-	delta := 1
-	count := steps
-	if count < 0 {
-		delta, count = -1, -count
-	}
-	cur := from
-	for range count {
-		next := StepHighlight(catalog, indices, cur, delta)
-		if next < 0 || next == cur {
-			break
-		}
-		cur = next
-	}
-	return cur
-}
-
 // NavigateHighlight applies action to the active position within indices,
 // skipping disabled options. pageSize controls the stride for NavPageDown and
 // NavPageUp (clamped to at least 1).
@@ -185,12 +163,6 @@ func NavigateHighlight(catalog OptionCatalog, indices []int, from int, action Na
 	default:
 		return from
 	}
-}
-
-// pointerMoved reports whether (x, y) differs from (prevX, prevY) by more than
-// tolerance on either axis.
-func pointerMoved(x, y, prevX, prevY float32, tolerance float64) bool {
-	return kernelbase.PointerMoved(x, y, prevX, prevY, tolerance)
 }
 
 // PopupRoom computes the inner scrollable viewport height available for an

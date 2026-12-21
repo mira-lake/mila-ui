@@ -14,7 +14,6 @@ import (
 type declarationBuild struct {
 	Constraint string `json:"constraint"`
 	Source     string `json:"source"`
-	SDK        string `json:"sdk,omitempty"`
 }
 
 func fileDeclarationBuild(tf *token.File, file *ast.File) (*declarationBuild, error) {
@@ -32,14 +31,7 @@ func fileDeclarationBuild(tf *token.File, file *ast.File) (*declarationBuild, er
 	if expr == nil {
 		return nil, nil
 	}
-	build := &declarationBuild{Constraint: expr.String(), Source: tf.Name()}
-	switch build.Constraint {
-	case "!mila_enhanced":
-		build.SDK = "official"
-	case "mila_enhanced":
-		build.SDK = "enhanced"
-	}
-	return build, nil
+	return &declarationBuild{Constraint: expr.String(), Source: tf.Name()}, nil
 }
 
 func headerConstraint(tf *token.File, file *ast.File) (constraint.Expr, error) {
@@ -117,57 +109,4 @@ func andConstraint(x, y constraint.Expr) constraint.Expr {
 		return x
 	}
 	return &constraint.AndExpr{X: x, Y: y}
-}
-
-// Pair only unambiguous opposite SDK builds of the same Go symbol. Other
-// conditions remain separate, qualified declarations, including platform-only
-// exports and incomplete pairs in a working checkout.
-func pairSDKDeclarations(decls []declaration) []declaration {
-	type symbol struct{ receiver, name string }
-	candidates := make(map[symbol][]int)
-	for i, d := range decls {
-		if d.Build != nil && d.Build.SDK != "" {
-			key := symbol{d.receiverBase, d.Name}
-			candidates[key] = append(candidates[key], i)
-		}
-	}
-	if len(candidates) == 0 {
-		return decls
-	}
-	for _, indices := range candidates {
-		if len(indices) != 2 {
-			continue
-		}
-		first, second := indices[0], indices[1]
-		if decls[first].Build.SDK == decls[second].Build.SDK {
-			continue
-		}
-		if decls[first].Build.SDK == "enhanced" {
-			first, second = second, first
-		}
-		decls[first].Alternatives = []declarationForm{decls[second].declarationForm}
-		decls[second] = declaration{}
-	}
-	return slices.DeleteFunc(decls, func(d declaration) bool { return d.Name == "" })
-}
-
-// Retain the source expression for direct literal returns, such as build
-// availability probes with identical signatures and GoDoc on both SDKs.
-func literalReturn(body *ast.BlockStmt) string {
-	if body == nil || len(body.List) != 1 {
-		return ""
-	}
-	ret, ok := body.List[0].(*ast.ReturnStmt)
-	if !ok || len(ret.Results) != 1 {
-		return ""
-	}
-	switch x := ast.Unparen(ret.Results[0]).(type) {
-	case *ast.BasicLit:
-		return x.Value
-	case *ast.Ident:
-		if x.Name == "true" || x.Name == "false" || x.Name == "nil" {
-			return x.Name
-		}
-	}
-	return ""
 }

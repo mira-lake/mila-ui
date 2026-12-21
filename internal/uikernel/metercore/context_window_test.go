@@ -190,10 +190,10 @@ func TestCompactionStatusAndContextPlanners(t *testing.T) {
 		t.Fatalf("overage capacity plan = %+v", overCap)
 	}
 
-	if tp := PlanContextCapacityTrack(snap.Used, snap.Window, true); tp.Mode != CapacityTrackCategories || tp.Notice != noticeNone {
+	if tp := PlanContextCapacityTrack(snap.Used, snap.Window, true); tp.Mode != CapacityTrackCategories || tp.Notice != 0 {
 		t.Fatalf("track plan categories = %+v", tp)
 	}
-	if tp := PlanContextCapacityTrack(snap.Used, snap.Window, false); tp.Mode != CapacityTrackUsed || tp.Notice != noticeNone {
+	if tp := PlanContextCapacityTrack(snap.Used, snap.Window, false); tp.Mode != CapacityTrackUsed || tp.Notice != 0 {
 		t.Fatalf("track plan used = %+v", tp)
 	}
 	if tp := PlanContextCapacityTrack(overSnap.Used, overSnap.Window, true); tp.Mode != CapacityTrackOver || tp.Notice != NoticeOver {
@@ -276,17 +276,10 @@ func TestWindowGridInterpolationAndRing(t *testing.T) {
 	if m := geom.ThresholdMarker(bounds, 0.73); m.Kind != ThresholdMarkerCellTick {
 		t.Fatalf("0.73 threshold marker = %+v, want cell tick", m)
 	}
-	if m := geom.ThresholdMarker(bounds, 0); m.Kind != thresholdMarkerNone {
+	if m := geom.ThresholdMarker(bounds, 0); m.Kind != 0 {
 		t.Fatalf("0 threshold marker = %+v, want none", m)
 	}
 
-	// Compaction targets & affected cells.
-	targets := []CompactionTarget{{CategoryID: "a", Amount: 25}}
-	var affected [WindowCells]bool
-	projectCompactionAffected(Amount{Known: true, Amount: 100}, items, targets, &affected)
-	if !affected[0] || !affected[49] || affected[50] {
-		t.Fatalf("unexpected compaction affected cells: 0=%v 49=%v 50=%v", affected[0], affected[49], affected[50])
-	}
 	if p := CompactionPulse(0.3125); p < 0.69 || p > 0.71 {
 		t.Fatalf("CompactionPulse peak = %v, want ~0.7", p)
 	}

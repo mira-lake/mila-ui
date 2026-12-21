@@ -192,12 +192,6 @@ func assembleSpans(text string, segments []Span, st resolvedStyle) []ui.Span {
 	return spans
 }
 
-// buildSpans converts text and query into styled MyGo spans using semantic
-// theme tokens and o.Mode. A nil tok falls back to the default light tokens.
-func buildSpans(tok *theme.Tokens, text, query string, o Options) []ui.Span {
-	return BuildSpansWithQuery(tok, text, Compile(query, o.Mode), o)
-}
-
 // BuildSpansWithQuery converts text and a pre-compiled Query into styled MyGo
 // spans using semantic theme tokens. A nil tok falls back to the default light
 // tokens.
@@ -207,40 +201,6 @@ func BuildSpansWithQuery(tok *theme.Tokens, text string, q Query, o Options) []u
 		return nil
 	}
 	return assembleSpans(text, segments, resolveStyle(tok, o))
-}
-
-// renderText renders text with restrained inline highlighting for query using o.Mode,
-// following theme.TokensOf() reactively. When query is empty or matches nothing,
-// it emits a plain ui.Text with identical typography and wrapping configuration.
-func renderText(text, query string, o Options) ui.Element {
-	return renderTextWithQuery(text, Compile(query, o.Mode), o)
-}
-
-// renderTextWithQuery renders text with restrained inline highlighting for a
-// pre-compiled Query so filtering and rendering share identical match rules,
-// following theme.TokensOf() reactively.
-func renderTextWithQuery(text string, q Query, o Options) ui.Element {
-	tokens := theme.TokensOf()
-	segments := q.Spans(text)
-	hasMatch := false
-	for _, seg := range segments {
-		if seg.Matched {
-			hasMatch = true
-			break
-		}
-	}
-	layout := layoutAttr(o)
-	if !hasMatch {
-		return ui.Text(text).Style(
-			layout,
-			s.Dynamic(func() s.Attr {
-				return spanBaseAttr(resolveStyle(tokens.Get(), o))
-			}),
-		)
-	}
-	return ui.Spans(func() []ui.Span {
-		return assembleSpans(text, segments, resolveStyle(tokens.Get(), o))
-	}).Style(layout)
 }
 
 type dynamicTextInput struct {

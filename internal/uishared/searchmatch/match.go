@@ -42,7 +42,6 @@ type compiledToken struct {
 // across both candidate filtering and highlight span generation with identical
 // matching semantics. Its zero value represents an empty query.
 type Query struct {
-	mode   MatchMode
 	tokens []compiledToken
 }
 
@@ -50,7 +49,7 @@ type Query struct {
 // and rendering a list should compile once per query change and reuse the
 // resulting Query across MatchAll and Spans.
 func Compile(query string, mode MatchMode) Query {
-	q := Query{mode: mode}
+	var q Query
 	switch mode {
 	case ModeSubstring:
 		trimmed := strings.TrimSpace(query)
@@ -82,26 +81,6 @@ func Compile(query string, mode MatchMode) Query {
 // Empty reports whether q contains no searchable tokens.
 func (q Query) Empty() bool {
 	return len(q.tokens) == 0
-}
-
-// queryMode returns the MatchMode used when compiling q.
-func (q Query) queryMode() MatchMode {
-	return q.mode
-}
-
-// matchAny reports whether at least one token in q matches text. Returns false
-// when q is empty or text is empty.
-func (q Query) matchAny(text string) bool {
-	if len(q.tokens) == 0 || text == "" {
-		return false
-	}
-	runes := foldStringToRunes(text)
-	for i := range q.tokens {
-		if kmpContains(runes, &q.tokens[i]) {
-			return true
-		}
-	}
-	return false
 }
 
 // MatchAll reports whether every token in q matches text. An empty query always
@@ -165,30 +144,6 @@ func (q Query) Spans(text string) []Span {
 		spans = append(spans, Span{Start: cursor, End: len(text), Matched: false})
 	}
 	return spans
-}
-
-// matchSubstringSpans partitions text into contiguous spans matching trimmed
-// query as a single contiguous substring (ModeSubstring).
-func matchSubstringSpans(text, query string) []Span {
-	return Compile(query, ModeSubstring).Spans(text)
-}
-
-// hasMatch reports whether at least one whitespace-separated token in query
-// matches text case-insensitively. Returns false when text or query is blank.
-func hasMatch(text, query string) bool {
-	return Compile(query, ModeTokens).matchAny(text)
-}
-
-// matchAllTokens reports whether every whitespace-separated token in query
-// appears in text case-insensitively. A blank query always matches.
-func matchAllTokens(text, query string) bool {
-	return Compile(query, ModeTokens).MatchAll(text)
-}
-
-// containsSubstring reports whether trimmed query appears as a contiguous
-// case-insensitive substring of text. A blank query always matches.
-func containsSubstring(text, query string) bool {
-	return Compile(query, ModeSubstring).MatchAll(text)
 }
 
 // canonicalFoldRune maps r to a canonical representative of its Unicode

@@ -68,14 +68,6 @@ func isWordBoundaryASCII(raw string, i int) bool {
 	return prev >= 'a' && prev <= 'z' && cur >= 'A' && cur <= 'Z'
 }
 
-// fuzzyMatch matches query against name (case-insensitive) and returns a score,
-// merged rune highlight spans, and whether name matched. Whitespace-only query
-// always matches with score 0 and no spans.
-func fuzzyMatch(name, query string) (int, []MatchSpan, bool) {
-	pq := prepareQuery(query)
-	return fuzzyMatchPreparedInto(name, "", pq, nil)
-}
-
 func fuzzyMatchPreparedInto(name, lowerName string, pq preparedQuery, dst []MatchSpan) (int, []MatchSpan, bool) {
 	if pq.empty {
 		return 0, dst, true

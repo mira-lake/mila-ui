@@ -257,24 +257,11 @@ func (s *Slot) Bounds() ui.Rect {
 	return s.Element().Bounds()
 }
 
-// layoutBounds returns the layout bounds of the bound element, or the zero
-// rect when unbound.
-func (s *Slot) layoutBounds() ui.Rect {
-	return s.Element().LayoutBounds()
-}
-
 // Focused reports whether the bound element has keyboard focus. When called
 // inside a binding, memo, or effect while bound, it subscribes to focus
 // changes.
 func (s *Slot) Focused() bool {
 	return s.Element().Focused()
-}
-
-// focusWithin reports whether the bound element or a descendant has keyboard
-// focus. When called inside a binding, memo, or effect while bound, it
-// subscribes to focus changes.
-func (s *Slot) focusWithin() bool {
-	return s.Element().FocusWithin()
 }
 
 // Focus cancels any pending deferred focus request and immediately focuses the
@@ -517,20 +504,6 @@ func (s *Slots[K]) Get(key K) (ui.Element, bool) {
 	return entry.el, true
 }
 
-// bounds returns the visual window bounds of the element bound to key, or the
-// zero rect when unbound.
-func (s *Slots[K]) bounds(key K) ui.Rect {
-	el, _ := s.Get(key)
-	return el.Bounds()
-}
-
-// layoutBounds returns the layout bounds of the element bound to key, or the
-// zero rect when unbound.
-func (s *Slots[K]) layoutBounds(key K) ui.Rect {
-	el, _ := s.Get(key)
-	return el.LayoutBounds()
-}
-
 // Focused reports whether the element bound to key has keyboard focus. When
 // called inside a binding, memo, or effect while bound, it subscribes to focus
 // changes.
@@ -539,19 +512,11 @@ func (s *Slots[K]) Focused(key K) bool {
 	return el.Focused()
 }
 
-// focusWithin reports whether the element bound to key or a descendant has
-// keyboard focus. When called inside a binding, memo, or effect while bound,
-// it subscribes to focus changes.
-func (s *Slots[K]) focusWithin(key K) bool {
-	el, _ := s.Get(key)
-	return el.FocusWithin()
-}
-
 // Focus cancels any pending deferred focus request and immediately focuses the
 // element bound to key if valid. It reports whether the element holds focus
 // afterward. If the element is held back by Transition.AfterExits, Focus
-// returns false and the pending handoff remains cancellable via CancelFocus,
-// Delete, Prune, or Clear until the exit transition finishes.
+// returns false and the pending handoff remains cancellable via CancelFocus or
+// Clear until the exit transition finishes.
 func (s *Slots[K]) Focus(key K, opts ...ui.FocusOptions) bool {
 	if len(opts) > 1 {
 		panic("handlepool: Focus takes at most one ui.FocusOptions")
@@ -621,52 +586,6 @@ func (s *Slots[K]) CancelFocus() {
 	s.disarmPendingHeld()
 }
 
-// deleteKey detaches key and cancels any pending or AfterExits-held focus request
-// targeting key.
-func (s *Slots[K]) deleteKey(key K) {
-	if s == nil {
-		return
-	}
-	if s.hasFocusTarget && s.focusKey == key {
-		s.CancelFocus()
-	} else if s.heldTicket != 0 && s.hasHeldKey && s.heldKey == key {
-		s.disarmPendingHeld()
-	}
-	if len(s.entries) == 0 {
-		return
-	}
-	delete(s.entries, key)
-	if len(s.entries) == 0 {
-		s.entries = nil
-	}
-}
-
-// prune removes every entry that is no longer valid or for which keep returns
-// false, canceling any pending or AfterExits-held focus targeting a removed
-// key. If keep is nil, only invalid entries are removed.
-func (s *Slots[K]) prune(keep func(K) bool) {
-	if s == nil {
-		return
-	}
-	if s.hasFocusTarget && keep != nil && !keep(s.focusKey) {
-		s.CancelFocus()
-	}
-	if s.heldTicket != 0 && s.hasHeldKey && (!s.heldEl.Valid() || (keep != nil && !keep(s.heldKey))) {
-		s.disarmPendingHeld()
-	}
-	for k, entry := range s.entries {
-		if !entry.el.Valid() || (keep != nil && !keep(k)) {
-			if s.hasFocusTarget && s.focusKey == k {
-				s.CancelFocus()
-			}
-			delete(s.entries, k)
-		}
-	}
-	if len(s.entries) == 0 {
-		s.entries = nil
-	}
-}
-
 // Clear cancels any pending focus request and removes all bound entries so s
 // retains no window contexts or stale keys.
 func (s *Slots[K]) Clear() {
@@ -675,14 +594,4 @@ func (s *Slots[K]) Clear() {
 	}
 	s.CancelFocus()
 	s.entries = nil
-}
-
-// lenSlots returns the number of currently valid bound entries, pruning stale
-// entries first.
-func (s *Slots[K]) lenSlots() int {
-	if s == nil {
-		return 0
-	}
-	s.prune(nil)
-	return len(s.entries)
 }

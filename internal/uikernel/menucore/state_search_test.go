@@ -6,16 +6,6 @@ import (
 	"testing"
 )
 
-func TestTargetTracker(t *testing.T) {
-	var tt targetTracker
-	if tt.sync(100) || tt.sync(100) {
-		t.Fatal("initial or identical targetID must not report change")
-	}
-	if !tt.sync(200) {
-		t.Fatal("different targetID must report change")
-	}
-}
-
 func TestHoverSessionLifecycle(t *testing.T) {
 	var h HoverSession
 	if h.SessionActive() {
@@ -112,11 +102,6 @@ func TestActionStateAndConfirmRepeat(t *testing.T) {
 		return false, s.Activate(id, path, needsConfirm)
 	}
 
-	plan := s.beginFrame(&open, &ctxOpen, "obj-1", 10, false, false, false, false)
-	if !plan.ShowTrigger || !plan.ContextEnabled || !plan.ButtonWasOpen {
-		t.Fatalf("initial plan = %+v", plan)
-	}
-
 	// First activation arms confirmation and records ArmedPath.
 	if suppressed, act := dispatch("del", delPath, true); suppressed || act != ActionArm || s.ArmedID() != "del" || s.ArmedPath().Root != delPath.Root {
 		t.Fatalf("first activate = (suppressed=%v, act=%v, armed=%q, path=%+v)", suppressed, act, s.ArmedID(), s.ArmedPath())
@@ -152,14 +137,14 @@ func TestActionStateAndConfirmRepeat(t *testing.T) {
 
 	// Entry switch: context opening replaces button opening and requests trigger focus.
 	open, ctxOpen = true, false
-	plan = s.beginFrame(&open, &ctxOpen, "obj-1", 10, false, false, false, false)
+	plan := ActionFramePlan{ShowTrigger: true, ContextEnabled: true, ButtonWasOpen: open, ContextWasOpen: ctxOpen}
 	ctxOpen = true
 	if focus := s.ReconcileOpen(&open, &ctxOpen, plan, false); !focus || open || !ctxOpen {
 		t.Fatalf("context replace button = (focus=%v, open=%v, ctx=%v)", focus, open, ctxOpen)
 	}
 
 	// Entry switch: button opening replaces context opening and requests trigger focus.
-	plan = s.beginFrame(&open, &ctxOpen, "obj-1", 10, false, false, false, false)
+	plan = ActionFramePlan{ShowTrigger: true, ContextEnabled: true, ButtonWasOpen: open, ContextWasOpen: ctxOpen}
 	open = true
 	if focus := s.ReconcileOpen(&open, &ctxOpen, plan, false); !focus || !open || ctxOpen {
 		t.Fatalf("button replace context = (focus=%v, open=%v, ctx=%v)", focus, open, ctxOpen)
@@ -167,7 +152,7 @@ func TestActionStateAndConfirmRepeat(t *testing.T) {
 
 	// Obsolete armed ID & path are cleared while menu remains open.
 	s.Activate("del", delPath, true)
-	plan = s.beginFrame(&open, &ctxOpen, "obj-1", 10, false, false, false, false)
+	plan = ActionFramePlan{ShowTrigger: true, ContextEnabled: true, ButtonWasOpen: open, ContextWasOpen: ctxOpen}
 	s.ReconcileOpen(&open, &ctxOpen, plan, false)
 	if s.ArmedID() != "" || s.ArmedPath().Root.Key.Valid() {
 		t.Fatalf("obsolete armed state kept: id=%q path=%+v", s.ArmedID(), s.ArmedPath())
@@ -183,18 +168,6 @@ func TestActionStateAndConfirmRepeat(t *testing.T) {
 	s.CompleteHold(&open, &ctxOpen, "purge")
 	if open || ctxOpen || s.ArmedID() != "" || s.ArmedPath().Root.Key.Valid() || s.DispatchedID() != "purge" {
 		t.Fatalf("CompleteHold = (open=%v, ctx=%v, armed=%q, disp=%q)", open, ctxOpen, s.ArmedID(), s.DispatchedID())
-	}
-
-	// Context target switch closes ContextOpen; object switch closes both.
-	ctxOpen = true
-	s.beginFrame(&open, &ctxOpen, "obj-1", 20, false, false, false, true)
-	if ctxOpen {
-		t.Fatal("context target change did not close ContextOpen")
-	}
-	open = true
-	s.beginFrame(&open, &ctxOpen, "obj-2", 20, false, false, false, false)
-	if open {
-		t.Fatal("object change did not close Open")
 	}
 }
 

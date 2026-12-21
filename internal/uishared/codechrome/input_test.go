@@ -8,7 +8,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -381,40 +380,6 @@ func TestViewWithPanelsBindAndReopenLifecycle(t *testing.T) {
 	}
 }
 
-func TestCopyToolAndCopyBufferToolReceiptsAndRetirement(t *testing.T) {
-	buf := editor.NewBuffer("first line\nsecond line")
-	version := ui.NewSignal(buf.Version())
-	var copyStatus ui.Reader[clipboard.Status]
-	var bufStatus ui.Reader[clipboard.Status]
-
-	tt := newChromeTester(t, 320, 80, theme.AppearanceLight, func() {
-		ui.Row().Style(s.Gap(8), s.Padding(8)).Children(func() {
-			_, copyStatus = copyTool[uint64](nil, func() string { return "plain-snippet" }, "codeBlockCopy", "codeBlockCopied", " (Go)")
-			_, bufStatus = copyBufferTool(func() *editor.Buffer { return buf }, version, "codeEditorCopy", "codeEditorCopied")
-		})
-	})
-	tt.SetLocale("en")
-
-	mustClick(t, tt, "Copy original source (Go)")
-	if copyStatus.Peek() != clipboard.Succeeded || tt.Clipboard() != "plain-snippet" {
-		t.Fatalf("CopyTool failed: status=%v clip=%q", copyStatus.Peek(), tt.Clipboard())
-	}
-	mustAccessByRole(t, tt, ui.RoleButton, "Original source copied (Go)")
-
-	mustClick(t, tt, "Copy edited text")
-	if bufStatus.Peek() != clipboard.Succeeded || tt.Clipboard() != "first line\nsecond line" {
-		t.Fatalf("CopyBufferTool failed: status=%v clip=%q", bufStatus.Peek(), tt.Clipboard())
-	}
-
-	// Editing the buffer & advancing source retires the receipt immediately.
-	buf.Set("updated")
-	version.Set(buf.Version())
-	tt.Frame()
-	if bufStatus.Peek() != clipboard.Idle {
-		t.Fatalf("CopyBufferTool receipt did not retire on source change: %v", bufStatus.Peek())
-	}
-}
-
 func TestFindBarTabNavigationAndIMEPredictSuppression(t *testing.T) {
 	st := editor.State{Buffer: editor.NewBuffer("alpha alpha"), RenderFindBar: FindBar}
 	tt := newChromeTester(t, 720, 320, theme.AppearanceLight, func() {
@@ -447,115 +412,22 @@ func TestFindBarTabNavigationAndIMEPredictSuppression(t *testing.T) {
 	}
 }
 
-func TestCopyToolTypedNilAndStyleActiveToolAcrossModes(t *testing.T) {
-	var typedNil *ui.Signal[uint64]
+func TestStyleActiveToolAcrossModes(t *testing.T) {
 	active := ui.NewSignal(true)
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			tt := newChromeTester(t, 260, 80, mode, func() {
 				ui.Row().Style(s.Gap(8), s.Padding(8)).Children(func() {
-					_, _ = copyTool[uint64](typedNil, nil, "codeBlockCopy", "codeBlockCopied", "")
 					btn := QuietTool("Toggle", icons.Search())
 					StyleActiveToolWhen(btn, active, .12)
 				})
 			})
 			tt.SetLocale("en")
-			mustClick(t, tt, "Copy original source")
 			active.Set(false)
 			tt.Frame()
 			active.Set(true)
 			tt.Frame()
 		})
-	}
-}
-
-func TestCopyToolPendingDoesNotClearCallerDisabled(t *testing.T) {
-	calls := 0
-	var copyBtn ui.Element
-	var status ui.Reader[clipboard.Status]
-
-	tt := newChromeTester(t, 260, 80, theme.AppearanceLight, func() {
-		ui.Row().Style(s.Padding(8)).Children(func() {
-			copyBtn, status = copyTool[uint64](nil, func() string {
-				calls++
-				return "secret"
-			}, "codeBlockCopy", "codeBlockCopied", "")
-			// Lock caller Disabled(true) right when status enters Pending,
-			// before the async clipboard receipt settles to Succeeded.
-			ui.Watch(status.Get, func(next, _ clipboard.Status) {
-				if next == clipboard.Pending {
-					copyBtn.Disabled(true)
-				}
-			})
-		})
-	})
-	tt.SetLocale("en")
-	mustClick(t, tt, "Copy original source")
-	tt.Frame()
-
-	if status.Peek() != clipboard.Succeeded || calls != 1 {
-		t.Fatalf("first copy failed: status=%v calls=%d", status.Peek(), calls)
-	}
-	info, ok := tt.AccessByRole(ui.RoleButton, "Original source copied")
-	if !ok || !info.Disabled {
-		t.Fatalf("caller Disabled(true) applied during Pending was cleared on Succeeded: ok=%t info=%+v", ok, info)
-	}
-	// Clicking again while caller-locked must not evaluate payload or copy.
-	tt.ClickAt(info.Bounds.Center())
-	tt.Frame()
-	if calls != 1 {
-		t.Fatalf("caller-disabled copy button still executed payload: calls=%d", calls)
-	}
-
-	// Unlocking caller Disabled restores copy activation.
-	copyBtn.Disabled(false)
-	tt.Frame()
-	info2, ok := tt.AccessByRole(ui.RoleButton, "Original source copied")
-	if !ok || info2.Disabled {
-		t.Fatalf("copy button stayed disabled after caller unlocked: ok=%t info=%+v", ok, info2)
-	}
-	tt.ClickAt(info2.Bounds.Center())
-	tt.Frame()
-	if calls != 2 {
-		t.Fatalf("unlocked copy button did not execute payload: calls=%d, want 2", calls)
-	}
-}
-
-func TestCopyToolZeroFrameAncestorDisableBlocksCopy(t *testing.T) {
-	parentDisabled := ui.NewSignal(false)
-	payload := "initial"
-	evals := 0
-
-	tt := newChromeTester(t, 260, 80, theme.AppearanceLight, func() {
-		ui.Row().Disabled(parentDisabled).Style(s.Padding(8)).Children(func() {
-			_, _ = copyTool[uint64](nil, func() string {
-				evals++
-				return payload
-			}, "codeBlockCopy", "codeBlockCopied", "")
-		})
-	})
-	tt.SetLocale("en")
-	tt.SetClipboard("previous")
-
-	r, ok := tt.Find("Copy original source")
-	if !ok {
-		t.Fatal("copy button not found")
-	}
-	center := r.Center()
-
-	// Press copy button, then disable ancestor and mutate payload WITHOUT an
-	// intervening Frame before releasing at the same position.
-	tt.PressButton(center, 0, 1)
-	parentDisabled.Set(true)
-	payload = "should-not-leak"
-	tt.ReleaseButton(center, 0)
-	tt.Frame()
-
-	if evals != 0 {
-		t.Fatalf("zero-frame ancestor disable still evaluated copy payload %d time(s)", evals)
-	}
-	if got := tt.Clipboard(); got != "previous" {
-		t.Fatalf("zero-frame ancestor disable wrote %q to clipboard, want %q", got, "previous")
 	}
 }
 
@@ -647,7 +519,7 @@ func TestViewWithPanelsRemountBoundedDepthAndHostRenderer(t *testing.T) {
 	st.RenderFindBar = newHostFind
 	show.Set(false)
 	tt.Frame()
-	if funcPtr(st.RenderFindBar) != funcPtr(newHostFind) {
+	if !SameFunc(st.RenderFindBar, newHostFind) {
 		t.Fatal("unmount clobbered newly installed host RenderFindBar")
 	}
 	panelDispatchMu.Lock()

@@ -1,17 +1,6 @@
 package keybindingscore
 
-import (
-	"strings"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
-)
-
-// group defines a section header for organizing related keybinding items.
-type group struct {
-	ID          string
-	Title       string
-	SearchTerms []string
-}
+import "strings"
 
 // RowSlotKey uniquely identifies a per-row slot even when an item has an empty
 // or duplicate ID (which falls back to its slice index).
@@ -105,28 +94,6 @@ func MatchesQueryNormalized(id, scope, title, groupTitle string, itemTerms, grou
 		}
 	}
 	return false
-}
-
-// matchesQuery reports whether it matches query across its ID, scope, title,
-// group title, search terms, canonical chord string, and any extra chord labels.
-func matchesQuery(it item, groupTitle string, groupSearchTerms, extraChordLabels []string, query string) bool {
-	q, compactQ := NormalizeQuery(query)
-	if q == "" {
-		return true
-	}
-	var chordLabels []string
-	if canon := it.Chord.String(shortcutcore.HostEnv{}); canon != "" {
-		if len(extraChordLabels) == 0 {
-			chordLabels = []string{canon}
-		} else {
-			chordLabels = make([]string, 0, 1+len(extraChordLabels))
-			chordLabels = append(chordLabels, canon)
-			chordLabels = append(chordLabels, extraChordLabels...)
-		}
-	} else {
-		chordLabels = extraChordLabels
-	}
-	return MatchesQueryNormalized(it.ID, it.Scope, it.Title, groupTitle, it.SearchTerms, groupSearchTerms, chordLabels, q, compactQ)
 }
 
 // GroupIndex reuses per-group matched-item index slices across filter passes.

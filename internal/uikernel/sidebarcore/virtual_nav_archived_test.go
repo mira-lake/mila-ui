@@ -14,7 +14,7 @@ func largeVirtualTree(sessionsPerWT int) testTree {
 				id:      fmt.Sprintf("%s-%03d", prefix, i),
 				title:   fmt.Sprintf("Session %s %03d", prefix, i),
 				tone:    ToneIdle,
-				runtime: runtimeKindAgent,
+				runtime: SessionRuntime("agent"),
 			}
 		}
 		return out
@@ -435,9 +435,7 @@ func TestSteadyStateZeroAllocs(t *testing.T) {
 	checkZero("FilterTree pass-through", func() {
 		_, _ = FilterTree(tree, "", Prefs{}, &overrides, &lastSig)
 	})
-	checkZero("AttentionCount+HasUnreadSessions+SessionMatches", func() {
-		_ = attentionCount(tree)
-		_ = hasUnreadSessions(tree)
+	checkZero("SessionMatches", func() {
 		_ = SessionMatches(Prefs{}, tree.SessionMeta(0, 0, 0), "alpha", "main", "session")
 	})
 	checkZero("InspectVirtualTree+VirtualWindowRange+CollectVirtualRows", func() {

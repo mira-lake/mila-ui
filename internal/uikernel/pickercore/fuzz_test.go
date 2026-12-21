@@ -166,9 +166,12 @@ func FuzzUnicodeQueryMatchingAndSpans(f *testing.F) {
 			joined += " " + meta
 		}
 		gotOpt := q.MatchOption(opt)
-		gotJoined := q.matchText(joined)
+		gotJoined := q.Empty()
+		if !gotJoined && joined != "" {
+			_, gotJoined = q.inner.FeedString(0, joined)
+		}
 		if gotOpt != gotJoined {
-			t.Fatalf("MatchOption(%q)=%v != matchText(%q)=%v for query %q", opt.ID, gotOpt, joined, gotJoined, rawQuery)
+			t.Fatalf("MatchOption(%q)=%v != joined(%q)=%v for query %q", opt.ID, gotOpt, joined, gotJoined, rawQuery)
 		}
 	})
 }
@@ -317,7 +320,6 @@ func FuzzPopupSearchSyncAndNavigation(f *testing.F) {
 		unique := index.UniqueIndices(&scratch)
 		var st PopupSearchState
 		query := ""
-		hadFocus := false
 
 		// Consume independent (op, flags) byte pairs so op selection and
 		// focus/press/action flags vary independently.
@@ -329,7 +331,6 @@ func FuzzPopupSearchSyncAndNavigation(f *testing.F) {
 				st.Open(opts, unique, opts[int(flags)%len(opts)].ID, query, flags&1 != 0, float32(i), 0)
 			case 1:
 				st.Close()
-				hadFocus = false
 				query = ""
 				if st.IsOpen() || st.ActiveID() != "" {
 					t.Fatal("Close left open or active state")
@@ -340,7 +341,6 @@ func FuzzPopupSearchSyncAndNavigation(f *testing.F) {
 				query = ""
 				st.ResetAfterClearQuery(opts, unique)
 			case 4:
-				st.trackPointer(flags&1 != 0, flags&2 != 0, float32(i*2), float32(flags))
 				if st.IsOpen() {
 					filtered := FilterOptions(opts, unique, CompileQuery(query), &scratch)
 					hl := st.SyncFilter(opts, filtered, query)
@@ -357,18 +357,8 @@ func FuzzPopupSearchSyncAndNavigation(f *testing.F) {
 					st.ConfirmMulti("b")
 					query = ""
 				}
-			case 6:
+			case 6, 7:
 				st.Hover("c")
-			case 7:
-				hadFocus = flags&1 != 0
-				popupFocus := flags&2 != 0
-				framePressed := flags&4 != 0
-				st.setHadPopupFocus(hadFocus)
-				got := st.shouldDismissOnBlur(popupFocus, framePressed)
-				want := hadFocus && !popupFocus && !framePressed
-				if got != want {
-					t.Fatalf("ShouldDismissOnBlur(had=%v popup=%v pressed=%v) = %v, want %v", hadFocus, popupFocus, framePressed, got, want)
-				}
 			}
 		}
 	})

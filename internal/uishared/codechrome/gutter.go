@@ -46,32 +46,6 @@ func EditorFontAttr(font editor.Font) s.Attr {
 	return s.Of(attrs[:n]...)
 }
 
-// editorFontStyle returns a reactive monospace font attribute derived from tok
-// and scale. Non-positive scale defaults to 1.
-func editorFontStyle(tok ui.Reader[*theme.Tokens], scale float32) s.Attr {
-	tokens := tok
-	if tokens == nil {
-		tokens = theme.TokensOf()
-	}
-	if !(scale > 0) {
-		scale = 1
-	}
-	return s.Dynamic(func() s.Attr {
-		t := tokens.Get()
-		family := theme.DefaultMonoFont
-		size := float32(13)
-		if t != nil {
-			if t.Typography.MonoFont != "" {
-				family = t.Typography.MonoFont
-			}
-			if t.Typography.Label > 0 {
-				size = t.Typography.Label
-			}
-		}
-		return s.Of(s.Font(family), s.FontSize(size*scale))
-	})
-}
-
 // LineHeight returns the pixel-snapped row height matching the native editor layout.
 func LineHeight(font editor.Font, lineHeight, scale float32) float32 {
 	font = EditorFont(font)

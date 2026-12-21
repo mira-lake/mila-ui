@@ -53,8 +53,6 @@ func BuildEntryIndex(count int, style Style, read func(int) EntryDescriptor) Ent
 	return idx
 }
 
-func (s EntryIndex) len() int { return len(s.meta) }
-
 // CanonicalPathKey normalizes path under style and folds Unicode/ASCII case on
 // Windows so map keys agree with EqualPath semantics without collapsing
 // distinct non-equivalent characters.
@@ -242,20 +240,6 @@ func (c *FilterCache) Index() EntryIndex {
 	return c.index
 }
 
-func (c *FilterCache) entryCount() int {
-	if c == nil {
-		return 0
-	}
-	return len(c.index.meta)
-}
-
-func (c *FilterCache) entryNames() []string {
-	if c == nil {
-		return nil
-	}
-	return c.index.names
-}
-
 // EntryStyle returns the style under which the current index was built.
 func (c *FilterCache) EntryStyle() Style {
 	if c == nil {
@@ -391,32 +375,4 @@ func (c *FilterCache) FindIndexedRow(target string, style Style, rowCount int) (
 		return idx, true
 	}
 	return -1, true
-}
-
-func (c *FilterCache) findRowByPath(rows []CachedRow, target string, style Style, pathAt func(int) string) int {
-	if idx, indexed := c.FindIndexedRow(target, style, len(rows)); indexed {
-		return idx
-	}
-	if pathAt == nil {
-		return -1
-	}
-	for i := range rows {
-		p := rows[i].ResolvedPath
-		if p == "" {
-			p = pathAt(rows[i].Index)
-		}
-		if EqualPath(p, target, style) {
-			return i
-		}
-	}
-	return -1
-}
-
-func firstSelectableIndex(rows []CachedRow) int {
-	for i := range rows {
-		if rows[i].Selectable {
-			return i
-		}
-	}
-	return -1
 }

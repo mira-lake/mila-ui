@@ -24,43 +24,12 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		}
 	})
 
-	t.Run("DividerGeometryAndStateMachine", func(t *testing.T) {
-		var st dividerState
+	t.Run("DividerGeometry", func(t *testing.T) {
 		allocs := testing.AllocsPerRun(50, func() {
-			geom := ComputeDividerGeometry(240, true, 240, 40, 800, 6, true)
-			_, _ = st.stepKey(dividerKeyLeft, 240, 40, 10, geom)
-			_ = st.stepPointer(dividerPointerInput{
-				Held: true, DX: -15, Current: 240, Geometry: geom, MinPane: 40,
-			})
-			_ = st.stepPointer(dividerPointerInput{
-				Ended: true, Current: 255, Geometry: geom, MinPane: 40,
-			})
-			_, _, _ = st.doubleClickReset(255, 40, 240)
+			_ = ComputeDividerGeometry(240, true, 240, 40, 800, 6, true)
 		})
 		if allocs != 0 {
-			t.Fatalf("dividerState hot path allocs = %v, want 0", allocs)
-		}
-	})
-
-	t.Run("planWorkbenchBoundedAndUnbounded", func(t *testing.T) {
-		unbounded := workbenchInput{
-			Width: 1280, MinPane: 40, Gutter: 14, Pane: WorkbenchAll,
-			NavSaved: 260, HasNavSaved: true, ToolSaved: 340, HasToolSaved: true,
-		}
-		bounded := unbounded
-		bounded.Bounds = WorkbenchBoundsInput{
-			NavigationMin: 220, NavigationMax: 420, NavigationMaxRatio: 0.35,
-			ToolMin: 280, ToolMax: 600, ToolMaxRatio: 0.55,
-			ConversationMin: 420, DragCollapse: true,
-		}
-		allocs := testing.AllocsPerRun(50, func() {
-			p1 := planWorkbench(unbounded)
-			p2 := planWorkbench(bounded)
-			_, _ = p1.Target.SeamPositions()
-			_, _ = p2.Target.SeamPositions()
-		})
-		if allocs != 0 {
-			t.Fatalf("planWorkbench allocs = %v, want 0", allocs)
+			t.Fatalf("ComputeDividerGeometry allocs = %v, want 0", allocs)
 		}
 	})
 

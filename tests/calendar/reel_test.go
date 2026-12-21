@@ -2,9 +2,6 @@ package calendar_test
 
 import (
 	"fmt"
-	"image/png"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -528,58 +525,6 @@ func TestDateReelConstraintsNeverMutateCommittedValue(t *testing.T) {
 	// Draft is clamped into the valid window preserving 14:20!
 	if state.Draft().Before(today) || state.Draft().Hour() != 14 || state.Draft().Minute() != 20 {
 		t.Fatalf("draft did not clamp cleanly into valid window: %v", state.Draft())
-	}
-}
-
-func TestDateReelRenderEvidence(t *testing.T) {
-	dir := os.Getenv("MILA_CALENDAR_EVIDENCE")
-	if dir == "" {
-		t.Skip("set MILA_CALENDAR_EVIDENCE to capture native DateReel PNGs")
-	}
-	loc := time.FixedZone("UTC+08", 8*3600)
-	today := reelMoment(2026, time.November, 12, 9, 0, loc)
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
-		for _, width := range []float32{360, 1000} {
-			val := ui.NewSignal(reelMoment(2026, time.November, 13, 9, 0, loc))
-			var state calendar.DateReelState
-			tt := testkit.New(t, func() {
-				tok := theme.TokensOf()
-				ui.Column().Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.Size(s.Fill, s.Fill), s.Background(tok.Get().Surface.Canvas), s.Padding(16))
-				})).Children(func() {
-					calendar.DateReel(&state, val, calendar.DateReelOptions{
-						Title:        prop.Str("Send later"),
-						Today:        constTime(today),
-						Clock:        calendar.DateReelClock12,
-						ConfirmLabel: prop.Str("Schedule"),
-						Presets: constReelPresets([]calendar.DateReelPreset{
-							{ID: "eve", Label: "This evening", Time: reelMoment(2026, time.November, 12, 18, 0, loc)},
-							{ID: "tom", Label: "Tomorrow", Time: reelMoment(2026, time.November, 13, 9, 0, loc)},
-							{ID: "mon", Label: "Monday", Time: reelMoment(2026, time.November, 16, 9, 30, loc)},
-						}),
-					})
-				})
-			}, testkit.WithSize(width, 560), testkit.WithMode(mode))
-			tt.SetLocale("en")
-			tt.Frame()
-			modeName := "light"
-			if mode == theme.AppearanceDark {
-				modeName = "dark"
-			}
-			sz := "wide"
-			if width == 360 {
-				sz = "narrow"
-			}
-			f, err := os.Create(filepath.Join(dir, "date-reel-"+modeName+"-"+sz+".png"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			err = png.Encode(f, tt.Image())
-			f.Close()
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
 	}
 }
 

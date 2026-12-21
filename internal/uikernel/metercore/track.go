@@ -67,11 +67,6 @@ func (s *InspectionState) HasPinned() bool {
 	return s.hasPinned
 }
 
-// pinnedItem returns the currently pinned item key and true, or the zero key and false.
-func (s *InspectionState) pinnedItem() (ItemKey, bool) {
-	return s.pinned, s.hasPinned
-}
-
 // IsPinned reports whether key is currently pinned.
 func (s *InspectionState) IsPinned(key ItemKey) bool {
 	return s.hasPinned && s.pinned == key
@@ -303,26 +298,6 @@ func ResolveSegmentBox(rail, span Rect, amount, rest float64, gapDIP, scale floa
 		H: (y1 - y0) / scale,
 	}
 	return box, nextLeadingGap, box.W > 0
-}
-
-// reserveHatchLines computes diagonal hatch segments inside r, reusing dst.
-func reserveHatchLines(dst [][2][2]float32, r Rect) [][2][2]float32 {
-	dst = dst[:0]
-	if !IsFinite32(r.X) || !IsFinite32(r.Y) || !FinitePositive32(r.W) || !FinitePositive32(r.H) {
-		return dst
-	}
-	left, right, top, bottom := r.X+1, r.X+r.W-1, r.Y+1, r.Y+r.H-1
-	height := bottom - top
-	if height <= 0 || right <= left {
-		return dst
-	}
-	for x := left - height; x < right; x += 5 {
-		from, to := max(float32(0), left-x), min(height, right-x)
-		if to > from {
-			dst = append(dst, [2][2]float32{{x + from, bottom - from}, {x + to, bottom - to}})
-		}
-	}
-	return dst
 }
 
 // UsageSegmentInput is the UI-independent input for one UsageMeter segment.

@@ -153,47 +153,6 @@ func TestPaintActiveAndRepaintOnWindowState(t *testing.T) {
 	}
 }
 
-func TestInsideStrokePaintsInsideBoundsAndIgnoresZero(t *testing.T) {
-	ui.TakeTurn(t)
-	strokeColor := s.RGB(0xFF, 0x00, 0x00)
-	bgColor := s.RGB(0x00, 0x00, 0x00)
-	var boxEl, noopEl ui.Element
-	tt := ui.NewTester(func() {
-		ui.Row().Style(s.Size(s.Fill), s.Background(bgColor), s.Padding(10), s.Gap(10), s.Align(s.Start)).Children(func() {
-			boxEl = ui.Box().Style(s.Size(20), s.Background(bgColor))
-			insideStroke(boxEl, 2, strokeColor, 4)
-
-			noopEl = ui.Box().Style(s.Size(20), s.Background(bgColor))
-			insideStroke(noopEl, 0, strokeColor, 4)
-			insideStroke(noopEl, 2, s.Transparent, 4)
-		})
-	}, 80, 60)
-	t.Cleanup(tt.Close)
-	tt.Frame()
-	img := tt.Image()
-	if img == nil {
-		t.Fatal("expected rendered image")
-	}
-	boxBounds := boxEl.Bounds()
-	noopBounds := noopEl.Bounds()
-	if boxBounds.W != 20 || boxBounds.H != 20 {
-		t.Fatalf("unexpected box bounds: %+v", boxBounds)
-	}
-	cx := int(boxBounds.X + boxBounds.W/2)
-	inside := img.RGBAAt(cx, int(boxBounds.Y+1))
-	outside := img.RGBAAt(cx, int(boxBounds.Y-2))
-	noopPixel := img.RGBAAt(int(noopBounds.X+noopBounds.W/2), int(noopBounds.Y+1))
-	if inside.R < 200 {
-		t.Fatalf("expected inside stroke pixel at (%d,%d) for bounds %+v, got %+v", cx, int(boxBounds.Y+1), boxBounds, inside)
-	}
-	if outside.R > 10 {
-		t.Fatalf("expected outside pixel at (%d,%d) to stay background, got %+v", cx, int(boxBounds.Y-2), outside)
-	}
-	if noopPixel.R > 10 {
-		t.Fatalf("expected zero/transparent stroke box to stay background, got %+v", noopPixel)
-	}
-}
-
 func TestInsideStrokeStylePaintsInsideBounds(t *testing.T) {
 	ui.TakeTurn(t)
 	strokeColor := s.RGB(0xFF, 0x00, 0x00)

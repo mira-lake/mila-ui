@@ -246,8 +246,8 @@ func (g WindowGridGeometry) CellAt(x, y float32) int {
 type WindowThresholdKind uint8
 
 const (
-	// thresholdMarkerNone indicates no threshold marker should be drawn.
-	thresholdMarkerNone WindowThresholdKind = iota
+	// Zero value indicates no threshold marker should be drawn.
+	_ WindowThresholdKind = iota
 	// ThresholdMarkerRowDivider indicates a horizontal dashed divider across the grid.
 	ThresholdMarkerRowDivider
 	// ThresholdMarkerCellTick indicates a vertical marker inside one cell.
@@ -308,53 +308,6 @@ func WindowCellProgress(index int, progress float32) float32 {
 		return Clamp01Float32(progress)
 	}
 	return Clamp01Float32((progress - lag) / (1 - lag))
-}
-
-// compactionTargetAmount returns the largest valid target prefix amount for a
-// category item, or 0 when the item is untargeted or invalid.
-func compactionTargetAmount(key ItemKey, itemValue float64, targets []CompactionTarget) float64 {
-	if key.Kind != ItemCategory || key.ID == "" || !FinitePositive(itemValue) {
-		return 0
-	}
-	var amount float64
-	for i := range targets {
-		t := targets[i]
-		if t.CategoryID == key.ID && IsFinite(t.Amount) && t.Amount > 0 && t.Amount <= itemValue {
-			amount = max(amount, t.Amount)
-		}
-	}
-	return amount
-}
-
-// projectCompactionAffected marks which of the 200 occupancy cells fall within
-// any valid compaction target prefix without allocating.
-func projectCompactionAffected(window Amount, items []TrackItem, targets []CompactionTarget, out *[WindowCells]bool) {
-	*out = [WindowCells]bool{}
-	if !AmountValid(window) || window.Amount <= 0 || len(targets) == 0 {
-		return
-	}
-	winAmt := window.Amount
-	start := 0.0
-	for idx := range items {
-		item := items[idx]
-		if item.Key.Kind != ItemCategory {
-			continue
-		}
-		val := item.Value
-		if !IsFinite(val) || val < 0 {
-			val = 0
-		}
-		amount := compactionTargetAmount(item.Key, val, targets)
-		if amount > 0 {
-			for i := range out {
-				at := (float64(i) + 0.5) / WindowCells * winAmt
-				if at >= start && at < start+amount {
-					out[i] = true
-				}
-			}
-		}
-		start += val
-	}
 }
 
 // CompactionPulse evaluates the periodic shimmer blend factor for running compaction.

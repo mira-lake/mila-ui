@@ -19,9 +19,6 @@ func (s *PopupSearchState) IsOpen() bool { return s.open }
 // ActiveID returns the currently highlighted enabled option ID, or "".
 func (s *PopupSearchState) ActiveID() string { return s.activeID }
 
-// setHadPopupFocus records whether the popup held focus at the end of a frame.
-func (s *PopupSearchState) setHadPopupFocus(focused bool) { s.hadPopupFocus = focused }
-
 // Open transitions the popup to open, initializes active highlight from
 // singleID and query against unique catalog indices, and records the window
 // pointer position so initial hover under a stationary cursor does not hijack
@@ -53,22 +50,6 @@ func (s *PopupSearchState) Close() bool {
 	s.hasPointer = false
 	s.scrollToHL = false
 	return wasOpen
-}
-
-// shouldDismissOnBlur reports whether focus left the popup without a pointer
-// press inside the trigger frame.
-func (s *PopupSearchState) shouldDismissOnBlur(popupFocusWithin, framePressedInside bool) bool {
-	return s.hadPopupFocus && !popupFocusWithin && !framePressedInside
-}
-
-// trackPointer updates window pointer coordinates and reports whether the
-// pointer moved beyond tolerance while over the popup panel.
-func (s *PopupSearchState) trackPointer(hasPtr, inWindow bool, wx, wy float32) bool {
-	moved := hasPtr && inWindow && s.hasPointer && pointerMoved(wx, wy, s.pointer[0], s.pointer[1], 1e-3)
-	if inWindow {
-		s.pointer, s.hasPointer = [2]float32{wx, wy}, true
-	}
-	return moved
 }
 
 // SyncFilter reconciles activeID with the current query and filtered catalog
@@ -130,10 +111,3 @@ func (s *PopupSearchState) ConfirmMulti(id string) {
 	s.activeID = id
 	s.scrollToHL = true
 }
-
-// scrollToHighlight reports whether the active row should scroll into view on
-// this frame.
-func (s *PopupSearchState) scrollToHighlight() bool { return s.scrollToHL }
-
-// clearScrollToHighlight clears the scroll-into-view flag after rendering.
-func (s *PopupSearchState) clearScrollToHighlight() { s.scrollToHL = false }

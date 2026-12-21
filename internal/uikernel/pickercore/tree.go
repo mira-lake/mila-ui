@@ -89,23 +89,6 @@ type TreeIndex struct {
 	selectedSet map[string]struct{}
 }
 
-// reset clears and releases all indexed nodes, maps, and scratch slices so
-// closed or unmounted tree pickers do not retain host catalog data or peak
-// backing capacity.
-func (idx *TreeIndex) reset() {
-	if idx == nil {
-		return
-	}
-	clear(idx.Nodes)
-	clear(idx.ByID)
-	clear(idx.counts)
-	clear(idx.selectedSet)
-	idx.Nodes = nil
-	idx.ByID = nil
-	idx.counts = nil
-	idx.selectedSet = nil
-}
-
 // BuildTreeIndex indexes roots into dst in iterative preorder, keeping only the
 // first occurrence of each non-empty ID and dropping empty or duplicate
 // branches (including cyclic references) without recursion. When non-nil,
@@ -398,24 +381,6 @@ func (idx *TreeIndex) FindLabel(id string, missing map[string]string) (string, i
 		}
 	}
 	return ResolveLabel(id, false, "", missing), -1
-}
-
-// fillTagLabels populates dst with resolved labels for every ID in ids, using
-// kept tree labels when present and falling back to missing[id] or id.
-func (idx *TreeIndex) fillTagLabels(ids []string, missing, dst map[string]string) map[string]string {
-	if len(ids) == 0 {
-		return nil
-	}
-	if dst == nil {
-		dst = make(map[string]string, len(ids))
-	} else {
-		clear(dst)
-	}
-	for _, id := range ids {
-		label, _ := idx.FindLabel(id, missing)
-		dst[id] = label
-	}
-	return dst
 }
 
 // ResolveFocus picks the next focus target in the tree: it prefers the active

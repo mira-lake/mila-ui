@@ -207,8 +207,6 @@ func FuzzContextWindowAndCapacity(f *testing.F) {
 				t.Fatalf("slot[%d].ItemIndex=%d out of range", i, sl.ItemIndex)
 			}
 		}
-		var affected [WindowCells]bool
-		projectCompactionAffected(snap.Window, uPlan.Items, []CompactionTarget{{CategoryID: "msg", Amount: 15}}, &affected)
 
 		geom := ComputeWindowGridGeometry(Rect{X: 0, Y: 0, W: 320, H: 160}, 2)
 		if geom.Side > 0 {

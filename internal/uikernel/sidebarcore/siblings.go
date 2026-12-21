@@ -11,48 +11,6 @@ type DragScope struct {
 	HasWorktree bool
 }
 
-// matchesSibling reports whether an entry with the given container attributes
-// is a direct sibling inside s.
-func (s DragScope) matchesSibling(kind NodeKind, projectID, worktreeID string, hasWorktree bool) bool {
-	if kind != s.Kind {
-		return false
-	}
-	switch s.Kind {
-	case NodeProject:
-		return true
-	case NodeWorktree:
-		return projectID == s.ProjectID && hasWorktree
-	case NodeSession:
-		return projectID == s.ProjectID && hasWorktree == s.HasWorktree && worktreeID == s.WorktreeID
-	default:
-		return false
-	}
-}
-
-// virtualUnitID maps a mounted virtual row to the draggable unit NodeID it
-// belongs to inside s, reporting false when the row is outside s.
-func (s DragScope) virtualUnitID(kind NodeKind, nodeID NodeID, projectID, worktreeID string, hasWorktree bool) (NodeID, bool) {
-	switch s.Kind {
-	case NodeProject:
-		if projectID == "" {
-			return NodeID{}, false
-		}
-		return ProjectNodeID(projectID), true
-	case NodeWorktree:
-		if projectID != s.ProjectID || !hasWorktree || worktreeID == "" {
-			return NodeID{}, false
-		}
-		return WorktreeNodeID(projectID, worktreeID), true
-	case NodeSession:
-		if kind == NodeSession && projectID == s.ProjectID && hasWorktree == s.HasWorktree && worktreeID == s.WorktreeID {
-			return nodeID, true
-		}
-		return NodeID{}, false
-	default:
-		return NodeID{}, false
-	}
-}
-
 // SlotIndex returns the sibling slot index of a row inside s, or -1 if the row
 // does not belong to s.
 func (s DragScope) SlotIndex(kind NodeKind, projectID, worktreeID string, hasWorktree bool, projectIdx, worktreeIdx, sessionIdx int) int {
@@ -71,20 +29,6 @@ func (s DragScope) SlotIndex(kind NodeKind, projectID, worktreeID string, hasWor
 		return -1
 	default:
 		return -1
-	}
-}
-
-// containsNode reports whether candidate belongs to the lifted unit within s.
-func (s DragScope) containsNode(lifted, candidate NodeID) bool {
-	switch s.Kind {
-	case NodeProject:
-		return candidate.ProjectID == lifted.ProjectID
-	case NodeWorktree:
-		return candidate.ProjectID == s.ProjectID && candidate.HasWorktree && candidate.WorktreeID == lifted.WorktreeID
-	case NodeSession:
-		return candidate == lifted
-	default:
-		return false
 	}
 }
 

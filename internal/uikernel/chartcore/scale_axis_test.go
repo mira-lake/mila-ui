@@ -277,12 +277,6 @@ func TestAxisFitAndTickSelection(t *testing.T) {
 	}
 
 	var fit AxisFitState
-	if w := fit.estimatedWidth(0, 0, false); w != 600 {
-		t.Fatalf("EstimatedWidth fallback = %g", w)
-	}
-	if w := fit.estimatedWidth(400, 0, true); w != 292 {
-		t.Fatalf("EstimatedWidth horiz = %g", w)
-	}
 	measureCalls := 0
 	measure := func(s string) float32 {
 		measureCalls++
@@ -357,20 +351,5 @@ func TestAxisFitAndTickSelection(t *testing.T) {
 	}
 	if emptyTx, _, _ := fit.FitTrendX(key, nil, nil, true, 100, measure); emptyTx != nil {
 		t.Fatal("empty FitTrendX should return nil")
-	}
-	// ObservePlotWidth.
-	if fit.observePlotWidth(Rect{W: 0}, 500, false, tx, func(w float32) []Tick { return tx }) {
-		t.Fatal("zero width should not invalidate")
-	}
-	if !fit.observePlotWidth(Rect{W: 500}, 600, false, tx, func(w float32) []Tick {
-		return SelectTrendXTicks(pts, xs, tw, maxW, true, w)
-	}) {
-		t.Fatal("widening plot should trigger tick rebuild")
-	}
-	if fit.observePlotWidth(Rect{W: 500}, 600, false, tx, func(w float32) []Tick { return nil }) {
-		t.Fatal("unchanged observed plot width should not invalidate")
-	}
-	if w := fit.estimatedWidth(600, 300, false); w != 500 {
-		t.Fatalf("EstimatedWidth after observe = %g, want 500", w)
 	}
 }

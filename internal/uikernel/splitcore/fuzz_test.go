@@ -79,98 +79,6 @@ func FuzzSplitLayoutAndDividerGeometry(f *testing.F) {
 	})
 }
 
-func FuzzWorkbenchBoundedAndUnboundedAlloc(f *testing.F) {
-	f.Add(float32(1400), float32(1400), float32(40), float32(14), float32(260), float32(340), float32(220), float32(420), float32(0.35), float32(280), float32(800), float32(0.55), float32(420), uint8(0))
-	f.Add(float32(520), float32(520), float32(40), float32(14), float32(260), float32(340), float32(220), float32(420), float32(0.35), float32(280), float32(800), float32(0.55), float32(420), uint8(0))
-	f.Add(float32(1000), float32(1000), float32(40), float32(14), float32(260), float32(340), float32(1e30), float32(0), float32(0), float32(0), float32(0), float32(0), float32(420), uint8(4))
-	f.Add(float32(math.NaN()), float32(800), float32(40), float32(14), float32(math.NaN()), float32(math.Inf(1)), float32(-10), float32(math.Inf(1)), float32(2.0), float32(math.NaN()), float32(-5), float32(-0.5), float32(math.Inf(1)), uint8(7))
-
-	f.Fuzz(func(t *testing.T, width, viewportW, minPane, gutter, navW, toolW, navMin, navMax, navRatio, toolMin, toolMax, toolRatio, convMin float32, flags uint8) {
-		pane := WorkbenchPane(flags & 3)
-		navClosed := flags&4 != 0
-		toolClosed := flags&8 != 0
-		hasNav := flags&16 != 0
-		hasTool := flags&32 != 0
-		dragCollapse := flags&64 != 0
-
-		plan := planWorkbench(workbenchInput{
-			Width:            width,
-			ViewportWidth:    viewportW,
-			MinPane:          minPane,
-			Gutter:           gutter,
-			Pane:             pane,
-			NavigationClosed: navClosed,
-			ToolClosed:       toolClosed,
-			NavSaved:         navW,
-			HasNavSaved:      hasNav,
-			ToolSaved:        toolW,
-			HasToolSaved:     hasTool,
-			Bounds: WorkbenchBoundsInput{
-				NavigationMin:      navMin,
-				NavigationMax:      navMax,
-				NavigationMaxRatio: navRatio,
-				ToolMin:            toolMin,
-				ToolMax:            toolMax,
-				ToolMaxRatio:       toolRatio,
-				ConversationMin:    convMin,
-				DragCollapse:       dragCollapse,
-			},
-		})
-
-		a := plan.Target
-		for name, v := range map[string]float32{
-			"Width": plan.Width, "AW": a.AW, "AGap": a.AGap, "BW": a.BW, "CGap": a.CGap, "CW": a.CW,
-			"NavFitted": plan.NavFitted, "ToolFitted": plan.ToolFitted,
-		} {
-			if !isFinite32(v) || v < 0 {
-				t.Fatalf("planWorkbench invalid %s=%v (%+v)", name, v, plan)
-			}
-		}
-
-		// Collapse thresholds never exceed resolved minimums.
-		if plan.Bounds.NavCollapseAt > plan.Bounds.NavMin || plan.Bounds.ToolCollapseAt > plan.Bounds.ToolMin {
-			t.Fatalf("collapse threshold exceeded min: %+v", plan.Bounds)
-		}
-
-		// Bounded invariants: exact width conservation, >= nativeMin when draggable, ordered drag ranges.
-		if plan.Bounds.Custom {
-			b := plan.Bounded
-			sum := float64(a.AW) + float64(a.AGap) + float64(a.BW) + float64(a.CGap) + float64(a.CW)
-			tol := max(1e-2, float64(plan.Width)*1e-5)
-			if math.Abs(sum-float64(plan.Width)) > tol {
-				t.Fatalf("bounded width conservation violated: sum=%v width=%v (%+v)", sum, plan.Width, a)
-			}
-			if b.ADragMin > b.ADragMax || b.CDragMin > b.CDragMax {
-				t.Fatalf("inverted drag range: A=[%v,%v] C=[%v,%v]", b.ADragMin, b.ADragMax, b.CDragMin, b.CDragMax)
-			}
-			effMin := float32(0)
-			if isFinite32(minPane) && minPane > 0 {
-				effMin = minPane
-			}
-			if a.Draggable {
-				if a.ShowA && a.AW+tol32(plan.Width) < effMin {
-					t.Fatalf("draggable bounded A=%v < nativeMin=%v", a.AW, effMin)
-				}
-				if a.ShowC && a.CW+tol32(plan.Width) < effMin {
-					t.Fatalf("draggable bounded C=%v < nativeMin=%v", a.CW, effMin)
-				}
-				if a.BW+tol32(plan.Width) < effMin {
-					t.Fatalf("draggable bounded B=%v < nativeMin=%v", a.BW, effMin)
-				}
-			}
-		}
-
-		navX, toolX := a.SeamPositions()
-		if !isFinite32(navX) || !isFinite32(toolX) || navX < 0 || toolX < navX {
-			t.Fatalf("invalid SeamPositions: navX=%v toolX=%v", navX, toolX)
-		}
-	})
-}
-
-func tol32(w float32) float32 {
-	return max(float32(1e-2), w*1e-5)
-}
-
 func FuzzShellSkeletonAndTitleBarPlatforms(f *testing.F) {
 	f.Add(float32(1440), float32(1440), float32(34), float32(52), float32(38), float32(76), float32(12), float32(46), float32(260), float32(340), uint8(0), "darwin")
 	f.Add(float32(390), float32(390), float32(0), float32(44), float32(0), float32(0), float32(0), float32(0), float32(220), float32(300), uint8(15), "windows")
@@ -308,240 +216,6 @@ func FuzzShellSkeletonAndTitleBarPlatforms(f *testing.F) {
 	})
 }
 
-func FuzzDividerDragAndKeySequences(f *testing.F) {
-	f.Add(float32(600), float32(200), float32(240), false, []byte{0, 1, 1, 2, 5, 6, 7, 8, 9, 10})
-	f.Add(float32(800), float32(math.NaN()), float32(200), true, []byte{1, 3, 4, 1, 2, 11, 1, 12})
-	f.Add(float32(400), float32(math.Inf(1)), float32(760), true, []byte{6, 7, 8, 9, 10, 1, 13})
-
-	f.Fuzz(func(t *testing.T, room, initW, reset float32, rtl bool, ops []byte) {
-		const minPane = float32(40)
-		if !isFinite32(room) || room < 2*minPane+1 || room > 1e5 {
-			room = 600
-		}
-		var st dividerState
-		cur := initW
-
-		// Independent state-machine oracle derived strictly from input events
-		// (never copies st.isDragging() from the system under test).
-		var oracleDragging bool
-		var oracleDragChanged bool
-		var oracleSuppressed bool
-		var oracleStart float32
-		var oracleOvershoot float32
-
-		clamp64To32 := func(v float64) float32 {
-			if math.IsNaN(v) {
-				return 0
-			}
-			if v > math.MaxFloat32 {
-				return math.MaxFloat32
-			}
-			if v < -math.MaxFloat32 {
-				return -math.MaxFloat32
-			}
-			return float32(v)
-		}
-
-		for i := 0; i < len(ops) && i < 64; i++ {
-			op := ops[i]
-			geom := ComputeDividerGeometry(cur, true, reset, minPane, room, 6, rtl)
-			switch op % 12 {
-			case 0: // Held drag with finite dx
-				dx := float32(int(op)-128) * 3
-				res := st.stepPointer(dividerPointerInput{
-					Held: true, DX: dx, Current: cur, Geometry: geom, MinPane: minPane,
-				})
-				if oracleSuppressed {
-					if res != (dividerPointerResult{}) {
-						t.Fatalf("step %d: post-Escape suppressed Held returned %+v", i, res)
-					}
-				} else {
-					if !res.Focus || res.Commit {
-						t.Fatalf("step %d: active Held flags wrong: %+v", i, res)
-					}
-					if !oracleDragging {
-						oracleDragging = true
-						oracleDragChanged = false
-						oracleStart = cur
-						oracleOvershoot = 0
-					}
-					if dx != 0 {
-						want64 := float64(geom.Shown) + float64(geom.Sign)*float64(dx) + float64(oracleOvershoot)
-						var wantClamped float32
-						switch {
-						case want64 <= float64(minPane):
-							wantClamped = minPane
-						case want64 >= float64(geom.MaxShown):
-							wantClamped = geom.MaxShown
-						default:
-							wantClamped = float32(want64)
-							if wantClamped < minPane {
-								wantClamped = minPane
-							} else if wantClamped > geom.MaxShown {
-								wantClamped = geom.MaxShown
-							}
-						}
-						oracleOvershoot = clamp64To32(want64 - float64(wantClamped))
-						wantWrite := cur != wantClamped
-						if res.WriteWidth != wantWrite {
-							t.Fatalf("step %d: Held WriteWidth=%v want %v (cur=%v wantClamped=%v)", i, res.WriteWidth, wantWrite, cur, wantClamped)
-						}
-						if wantWrite {
-							if res.NextWidth != wantClamped {
-								t.Fatalf("step %d: Held NextWidth=%v want %v", i, res.NextWidth, wantClamped)
-							}
-							cur = res.NextWidth
-							oracleDragChanged = true
-						}
-					} else if res.WriteWidth {
-						t.Fatalf("step %d: zero-dx Held wrote %+v", i, res)
-					}
-				}
-			case 1: // Drag release (End)
-				res := st.stepPointer(dividerPointerInput{
-					Ended: true, Current: cur, Geometry: geom, MinPane: minPane,
-				})
-				if oracleSuppressed {
-					oracleSuppressed = false
-					if res != (dividerPointerResult{}) {
-						t.Fatalf("step %d: suppressed End returned %+v", i, res)
-					}
-				} else {
-					wantCommit := oracleDragging && oracleDragChanged && isFinite32(cur) && cur != oracleStart
-					if res.WriteWidth || res.Focus || res.Commit != wantCommit {
-						t.Fatalf("step %d: End=%+v wantCommit=%v (dragging=%v changed=%v cur=%v start=%v)", i, res, wantCommit, oracleDragging, oracleDragChanged, cur, oracleStart)
-					}
-					if wantCommit && res.CommitWidth != cur {
-						t.Fatalf("step %d: CommitWidth=%v want %v", i, res.CommitWidth, cur)
-					}
-					oracleDragging = false
-					oracleDragChanged = false
-					oracleOvershoot = 0
-				}
-			case 2: // Cancel press -> restores exact dragStart bitwise if dragging
-				res := st.stepPointer(dividerPointerInput{
-					Canceled: true, Current: cur, Geometry: geom, MinPane: minPane,
-				})
-				if oracleSuppressed {
-					oracleSuppressed = false
-					if res != (dividerPointerResult{}) {
-						t.Fatalf("step %d: suppressed Cancel returned %+v", i, res)
-					}
-				} else {
-					if res.Commit || res.Focus || res.WriteWidth != oracleDragging {
-						t.Fatalf("step %d: Cancel=%+v wantWrite=%v", i, res, oracleDragging)
-					}
-					if oracleDragging {
-						if math.Float32bits(res.NextWidth) != math.Float32bits(oracleStart) {
-							t.Fatalf("step %d: Cancel rollback %v != dragStart %v", i, res.NextWidth, oracleStart)
-						}
-						cur = res.NextWidth
-					}
-					oracleDragging = false
-					oracleDragChanged = false
-					oracleOvershoot = 0
-				}
-			case 3: // Escape cancel
-				val, ok := st.cancelByEscape()
-				if ok != oracleDragging {
-					t.Fatalf("step %d: CancelByEscape ok=%v want %v", i, ok, oracleDragging)
-				}
-				if oracleDragging {
-					if math.Float32bits(val) != math.Float32bits(oracleStart) {
-						t.Fatalf("step %d: escape rollback %v != dragStart %v", i, val, oracleStart)
-					}
-					cur = val
-					oracleDragging = false
-					oracleDragChanged = false
-					oracleOvershoot = 0
-					oracleSuppressed = true
-				}
-			case 4: // DoubleClickReset
-				w, shouldWrite, shouldCommit := st.doubleClickReset(cur, minPane, geom.Reset)
-				before := cur
-				if oracleDragging {
-					before = oracleStart
-				}
-				wantTarget := max(geom.Reset, minPane)
-				wantWrite := oracleDragging || cur != wantTarget
-				wantCommit := before != wantTarget
-				if w != wantTarget || shouldWrite != wantWrite || shouldCommit != wantCommit {
-					t.Fatalf("step %d: DoubleClickReset=(%v,%v,%v) want (%v,%v,%v)", i, w, shouldWrite, shouldCommit, wantTarget, wantWrite, wantCommit)
-				}
-				if shouldWrite {
-					cur = w
-				}
-				oracleDragging = false
-				oracleDragChanged = false
-				oracleOvershoot = 0
-				oracleSuppressed = false
-			case 5, 6, 7, 8, 9: // Keyboard steps
-				action := dividerKeyAction((op % 12) - 5)
-				next, changed := st.stepKey(action, cur, minPane, 10, geom)
-				var wantTarget float32
-				switch action {
-				case dividerKeyLeft:
-					wantTarget = min(max(geom.Shown-geom.Sign*10, minPane), geom.MaxShown)
-				case dividerKeyRight:
-					wantTarget = min(max(geom.Shown+geom.Sign*10, minPane), geom.MaxShown)
-				case dividerKeyHome:
-					wantTarget = minPane
-				case dividerKeyEnd:
-					wantTarget = geom.MaxShown
-				case dividerKeyEnter:
-					wantTarget = max(geom.Reset, minPane)
-				}
-				if next != wantTarget || changed != (cur != wantTarget) {
-					t.Fatalf("step %d: StepKey(%v)=(%v,%v) want (%v,%v)", i, action, next, changed, wantTarget, cur != wantTarget)
-				}
-				if changed {
-					cur = next
-				}
-			case 10: // Unmount CancelDrag
-				val, ok := st.cancelDrag()
-				if ok != oracleDragging {
-					t.Fatalf("step %d: CancelDrag ok=%v want %v", i, ok, oracleDragging)
-				}
-				if oracleDragging {
-					if math.Float32bits(val) != math.Float32bits(oracleStart) {
-						t.Fatalf("step %d: CancelDrag rollback %v != %v", i, val, oracleStart)
-					}
-					cur = val
-				}
-				oracleDragging = false
-				oracleDragChanged = false
-				oracleOvershoot = 0
-			case 11: // Default (no held/ended/canceled)
-				res := st.stepPointer(dividerPointerInput{
-					Current: cur, Geometry: geom, MinPane: minPane,
-				})
-				if oracleSuppressed {
-					oracleSuppressed = false
-					if res != (dividerPointerResult{}) {
-						t.Fatalf("step %d: suppressed default returned %+v", i, res)
-					}
-				} else {
-					if res.Commit || res.Focus || res.WriteWidth != oracleDragging {
-						t.Fatalf("step %d: default=%+v wantWrite=%v", i, res, oracleDragging)
-					}
-					if oracleDragging {
-						if math.Float32bits(res.NextWidth) != math.Float32bits(oracleStart) {
-							t.Fatalf("step %d: default rollback %v != %v", i, res.NextWidth, oracleStart)
-						}
-						cur = res.NextWidth
-					}
-					oracleDragging = false
-					oracleDragChanged = false
-					oracleOvershoot = 0
-				}
-			}
-			if st.isDragging() != oracleDragging {
-				t.Fatalf("step %d (op=%d): Dragging()=%v, oracle=%v", i, op%12, st.isDragging(), oracleDragging)
-			}
-		}
-	})
-}
-
 func FuzzRevealChoreographyAndSidePane(f *testing.F) {
 	f.Add(float32(1000), float32(220), float32(300), []byte{0, 1, 2, 3, 4, 5, 6, 7})
 	f.Add(float32(220), float32(100), float32(100), []byte{1, 1, 2, 3, 0, 2, 4, 5})
@@ -559,18 +233,17 @@ func FuzzRevealChoreographyAndSidePane(f *testing.F) {
 			navActive := !reduce && !forceSnap && (b&64 != 0)
 			toolActive := !reduce && !forceSnap && (b&128 != 0)
 
-			wb := planWorkbench(workbenchInput{
-				Width:            width,
-				ViewportWidth:    1000,
-				MinPane:          40,
-				Gutter:           14,
-				Pane:             pane,
-				NavigationClosed: navClosed,
-				ToolClosed:       toolClosed,
-				NavSaved:         navW,
-				HasNavSaved:      true,
-				ToolSaved:        toolW,
-				HasToolSaved:     true,
+			wb := PlanShell(ShellInput{
+				Width:         width,
+				ViewportWidth: 1000,
+				MinPane:       40,
+				Pane:          pane,
+				NavClosed:     navClosed,
+				ToolClosed:    toolClosed,
+				NavSaved:      navW,
+				HasNavSaved:   true,
+				ToolSaved:     toolW,
+				HasToolSaved:  true,
 				Bounds: WorkbenchBoundsInput{
 					NavigationMin:   120,
 					ToolMin:         160,
@@ -579,10 +252,10 @@ func FuzzRevealChoreographyAndSidePane(f *testing.F) {
 			})
 
 			p := st.Prepare(RevealPrepareInput{
-				Width:        wb.Width,
+				Width:        wb.WorkspaceWidth,
 				Pane:         pane,
-				NavFitted:    wb.NavFitted,
-				ToolFitted:   wb.ToolFitted,
+				NavFitted:    wb.Bounded.NavIndependentFitted,
+				ToolFitted:   wb.Bounded.ToolIndependentFitted,
 				ShowA:        wb.ShowA,
 				ShowC:        wb.ShowC,
 				ReduceMotion: reduce,
@@ -621,12 +294,12 @@ func FuzzRevealChoreographyAndSidePane(f *testing.F) {
 				}
 			}
 			sum := float64(c.AW) + float64(c.AGap) + float64(c.BW) + float64(c.CGap) + float64(c.CW)
-			tol := max(0.5, float64(wb.Width)*1e-4)
-			if sum > float64(wb.Width)+tol {
-				t.Fatalf("step %d animated sum=%v exceeded width=%v (%+v)", i, sum, wb.Width, c)
+			tol := max(0.5, float64(wb.WorkspaceWidth)*1e-4)
+			if sum > float64(wb.WorkspaceWidth)+tol {
+				t.Fatalf("step %d animated sum=%v exceeded width=%v (%+v)", i, sum, wb.WorkspaceWidth, c)
 			}
-			if !navActive && !toolActive && math.Abs(sum-float64(wb.Width)) > tol {
-				t.Fatalf("step %d settled sum=%v != width=%v (%+v)", i, sum, wb.Width, c)
+			if !navActive && !toolActive && math.Abs(sum-float64(wb.WorkspaceWidth)) > tol {
+				t.Fatalf("step %d settled sum=%v != width=%v (%+v)", i, sum, wb.WorkspaceWidth, c)
 			}
 
 			sp := PlanSidePane(SidePaneInput{

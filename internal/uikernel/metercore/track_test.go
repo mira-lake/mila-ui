@@ -20,8 +20,8 @@ func TestInspectionStateTransitions(t *testing.T) {
 
 	// Toggle pin on/off and check pinned fallback.
 	st.Toggle(items[1].Key)
-	if k, ok := st.pinnedItem(); !ok || k != items[1].Key || !st.IsPinned(items[1].Key) {
-		t.Fatalf("expected item b pinned, got (%+v, %v)", k, ok)
+	if !st.HasPinned() || !st.IsPinned(items[1].Key) {
+		t.Fatal("expected item b pinned")
 	}
 	if idx := st.Active(items, -1, -1); idx != 1 {
 		t.Fatalf("pinned active = %d, want 1", idx)
@@ -171,15 +171,6 @@ func TestProjectTrackLayoutAndSegmentGutter(t *testing.T) {
 		if !vis || lead || math.Abs(float64(box.W-wantW)) > 1e-5 {
 			t.Fatalf("zero-gap floor at scale %v: box=%+v lead=%v vis=%v, want W=%v", scale, box, lead, vis, wantW)
 		}
-	}
-
-	// Reserve hatch lines.
-	lines := reserveHatchLines(nil, Rect{X: 0, Y: 0, W: 20, H: 10})
-	if len(lines) == 0 {
-		t.Fatal("expected non-empty hatch lines")
-	}
-	if empty := reserveHatchLines(lines, Rect{X: 0, Y: 0, W: 1, H: 1}); len(empty) != 0 {
-		t.Fatalf("tiny rect produced %d hatch lines", len(empty))
 	}
 }
 

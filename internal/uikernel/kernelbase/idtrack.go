@@ -3,7 +3,6 @@ package kernelbase
 import (
 	"hash/fnv"
 	"strconv"
-	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -193,52 +192,6 @@ func HashKeyParts(parts ...string) string {
 		_, _ = h.Write(nul[:])
 	}
 	return formatHex64(h.Sum64())
-}
-
-// encodeScopedKey encodes (prefix, k) with a length-framed prefix and
-// CleanKeyPart-encoded ID so distinct (prefix, ID) boundaries never alias and
-// embedded NUL bytes, delimiters, or oversized IDs stay compact and safe.
-func encodeScopedKey(prefix string, k IdentityKey) string {
-	part := CleanKeyPart(k.ID)
-	var preLenBuf [20]byte
-	preLen := strconv.AppendInt(preLenBuf[:0], int64(len(prefix)), 10)
-	var occBuf [20]byte
-	occ := strconv.AppendInt(occBuf[:0], int64(k.Occurrence), 10)
-	var b strings.Builder
-	b.Grow(len(preLen) + 1 + len(prefix) + 1 + len(part) + 1 + len(occ))
-	b.Write(preLen)
-	b.WriteByte(':')
-	b.WriteString(prefix)
-	b.WriteByte('|')
-	b.WriteString(part)
-	b.WriteByte('|')
-	b.Write(occ)
-	return b.String()
-}
-
-// encodeOccurrence encodes an explicit or implicit/positional occurrence key
-// with a length-framed prefix and CleanKeyPart-encoded ID so distinct
-// (prefix, explicit, id, occurrence) tuples stay separated across boundaries.
-func encodeOccurrence(prefix, id string, explicit bool, occurrence int) string {
-	part := CleanKeyPart(id)
-	var preLenBuf [20]byte
-	preLen := strconv.AppendInt(preLenBuf[:0], int64(len(prefix)), 10)
-	var occBuf [20]byte
-	occ := strconv.AppendInt(occBuf[:0], int64(occurrence), 10)
-	var b strings.Builder
-	b.Grow(len(preLen) + 1 + len(prefix) + 3 + len(part) + 1 + len(occ))
-	b.Write(preLen)
-	b.WriteByte(':')
-	b.WriteString(prefix)
-	if explicit {
-		b.WriteString("|e|")
-	} else {
-		b.WriteString("|a|")
-	}
-	b.WriteString(part)
-	b.WriteByte('|')
-	b.Write(occ)
-	return b.String()
 }
 
 func fnv64a(s string) uint64 {

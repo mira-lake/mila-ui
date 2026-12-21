@@ -5,8 +5,6 @@ import (
 	"math"
 	"sort"
 	"time"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // BarMode chooses grouped side-by-side bars, signed stacks, or 0..1 normalized stacks.
@@ -444,18 +442,6 @@ func (m *BarMarkMotionState) SettlingRemaining(now time.Time) time.Duration {
 	return 0
 }
 
-// transitionDuration resolves the effective transition duration for a bar mark.
-// Returns apply=false when the transition should be temporarily omitted to cancel flight.
-func (m *BarMarkMotionState) transitionDuration(base time.Duration) (duration time.Duration, apply bool) {
-	if m.Stop {
-		return 0, false
-	}
-	if m.Paused || m.Snap {
-		return -1, true
-	}
-	return base, true
-}
-
 // BarReadoutOrderKey identifies a cached readout series ordering for one category.
 type BarReadoutOrderKey struct {
 	Owner        any
@@ -535,22 +521,6 @@ func (cache *BarReadoutOrderCache) SeriesIndices(
 	cache.Key = key
 	cache.Indices = out
 	return out
-}
-
-// barReadoutLayoutState detects when observed plot dimensions diverge from those
-// used to decide between floating and docked bar readouts.
-type barReadoutLayoutState struct {
-	Active bool
-	UsedW  float32
-	UsedH  float32
-}
-
-// observe reports whether r differs meaningfully from the dimensions last used.
-func (l *barReadoutLayoutState) observe(r Rect) bool {
-	if !l.Active || r.W <= 0 || r.H <= 0 {
-		return false
-	}
-	return kernelbase.Abs32(r.W-l.UsedW) > 0.5 || kernelbase.Abs32(r.H-l.UsedH) > 0.5
 }
 
 // BarReadoutSharesEligible reports whether stacked bar percentage shares can be

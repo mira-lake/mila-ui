@@ -439,7 +439,6 @@ func FuzzStateAndHoldColorLifecycle(f *testing.F) {
 		var hov HoverSession
 		var sub SubmenuSearchState
 		open, ctxOpen := false, false
-		objID := "obj-0"
 		targetID := uint64(1)
 
 		// Independent shadow model for SubmenuSearchState focus ownership.
@@ -451,7 +450,15 @@ func FuzzStateAndHoldColorLifecycle(f *testing.F) {
 			op, arg := ops[i], ops[i+1]
 			switch op % 10 {
 			case 0:
-				plan := act.beginFrame(&open, &ctxOpen, objID, targetID, arg&1 != 0, arg&2 != 0, arg&4 != 0, arg&8 != 0)
+				plan := ActionFramePlan{
+					ShowTrigger:    arg&8 == 0 || targetID == 0,
+					ContextEnabled: arg&1 == 0 && arg&2 == 0 && arg&4 == 0,
+					ButtonWasOpen:  open,
+					ContextWasOpen: ctxOpen,
+				}
+				if arg&1 != 0 || arg&2 != 0 {
+					act.Close(&open, &ctxOpen)
+				}
 				if arg&16 != 0 {
 					open = !open
 				}
@@ -494,11 +501,7 @@ func FuzzStateAndHoldColorLifecycle(f *testing.F) {
 					t.Fatal("CompleteHold left menu open or armed")
 				}
 			case 5:
-				if arg&1 != 0 {
-					objID = "obj-" + string('0'+arg%3)
-				} else {
-					targetID = uint64(arg%4) + 1
-				}
+				targetID = uint64(arg%4) + 1
 			case 6:
 				over := hov.ApplySuppression(arg&1 != 0, arg&2 != 0, arg&4 != 0)
 				if hov.Before(arg&1 != 0, over, open, arg&8 != 0, arg&16 != 0, arg&32 != 0) == HoverCheckDwell {

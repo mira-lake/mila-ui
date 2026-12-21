@@ -109,15 +109,15 @@ func sampleTree() testTree {
 				{
 					id: "wt-main", branch: "main", node: "west1", open: true,
 					sessions: []testSession{
-						{id: "s-run", title: "Build pipeline", tone: ToneRunning, runtime: runtimeKindAgent, activeWorkers: 2},
+						{id: "s-run", title: "Build pipeline", tone: ToneRunning, runtime: SessionRuntime("agent"), activeWorkers: 2},
 						{id: "s-unread", title: "Release notes", tone: ToneIdle, runtime: RuntimeKindCLI, unread: true},
-						{id: "s-hib", title: "Old draft", tone: ToneHibernated, runtime: runtimeKindAgent},
+						{id: "s-hib", title: "Old draft", tone: ToneHibernated, runtime: SessionRuntime("agent")},
 					},
 				},
 				{
 					id: "wt-feat", branch: "feat/search", open: false,
 					sessions: []testSession{
-						{id: "s-wait", title: "Needs approval", tone: ToneWaiting, runtime: runtimeKindAgent},
+						{id: "s-wait", title: "Needs approval", tone: ToneWaiting, runtime: SessionRuntime("agent")},
 						{id: "s-err", title: "Broken compile", tone: ToneError, runtime: RuntimeKindCLI, activeWorkers: 1},
 						{id: "s-exit", title: "Exiting error", tone: ToneError, exiting: true},
 					},
@@ -130,7 +130,7 @@ func sampleTree() testTree {
 		{
 			id: "p-notes", label: "notes", open: true,
 			sessions: []testSession{
-				{id: "s-idle", title: "Scratch pad", tone: ToneIdle, runtime: runtimeKindAgent},
+				{id: "s-idle", title: "Scratch pad", tone: ToneIdle, runtime: SessionRuntime("agent")},
 				{id: "s-legacy", title: "Legacy unread", tone: ToneUnread, runtime: RuntimeKindCLI},
 			},
 		},
@@ -158,8 +158,8 @@ func TestModelTonesKeysAndMetrics(t *testing.T) {
 		ToneIdle.Rank(true),
 		ToneIdle.Rank(false),
 		ToneHibernated.Rank(false),
-		toneOffline.Rank(false),
-		toneUnknown.Rank(false),
+		SessionTone("offline").Rank(false),
+		SessionTone("unknown").Rank(false),
 	}
 	wantRanks := []int{0, 1, 1, 2, 3, 4, 4, 5, 6, 7, 7}
 	if !slices.Equal(ranks, wantRanks) {
@@ -401,16 +401,6 @@ func TestPrefsCloneAndActions(t *testing.T) {
 
 func TestFilterTreeAndSignatureInvalidation(t *testing.T) {
 	tree := sampleTree()
-	if got := attentionCount(tree); got != 4 {
-		t.Fatalf("AttentionCount = %d, want 4", got)
-	}
-	if !hasUnreadSessions(tree) {
-		t.Fatal("HasUnreadSessions = false, want true")
-	}
-	noUnread := testTree{{id: "p", sessions: []testSession{{id: "s", tone: ToneIdle}, {id: "e", tone: ToneUnread, exiting: true}}}}
-	if hasUnreadSessions(noUnread) {
-		t.Fatal("HasUnreadSessions should ignore exiting sessions")
-	}
 
 	// Unfiltered pass-through.
 	var overrides map[string]*bool
@@ -579,7 +569,7 @@ func TestFilterTreeAndSignatureInvalidation(t *testing.T) {
 	}
 	var exclAgent Prefs
 	exclAgent.SetRuntimeIncluded(RuntimeAgent, false)
-	if SessionMatches(exclAgent, SessionMeta{Tone: ToneIdle, Runtime: runtimeKindAgent}, "", "", "") {
+	if SessionMatches(exclAgent, SessionMeta{Tone: ToneIdle, Runtime: SessionRuntime("agent")}, "", "", "") {
 		t.Fatal("excluded Agent runtime matched")
 	}
 	var exclCLI Prefs
@@ -589,10 +579,10 @@ func TestFilterTreeAndSignatureInvalidation(t *testing.T) {
 	}
 	var exclRun Prefs
 	exclRun.SetStatusIncluded(StatusRunning, false)
-	if SessionMatches(exclRun, SessionMeta{Tone: toneUnknown}, "", "", "") {
+	if SessionMatches(exclRun, SessionMeta{Tone: SessionTone("unknown")}, "", "", "") {
 		t.Fatal("uncategorized tone matched while status facet narrowed")
 	}
-	if !SessionMatches(Prefs{}, SessionMeta{Tone: toneOffline}, "", "", "") {
+	if !SessionMatches(Prefs{}, SessionMeta{Tone: SessionTone("offline")}, "", "", "") {
 		t.Fatal("uncategorized tone failed when all status facets included")
 	}
 	if CompareSessions(SessionMeta{Title: "A"}, SessionMeta{Title: "B"}, SortRecent) != 0 {

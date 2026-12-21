@@ -18,13 +18,13 @@ func TestShapeRichTextSelectionLTRAndRTL(t *testing.T) {
 		ltr := ShapeRichText(c, spans, base, 200, false)
 		rtl := ShapeRichText(c, spans, base, 200, true)
 		ltrRects = [][]ui.Rect{
-			selectionRects(ltr, text, 0, 5),
-			selectionRects(ltr, text, 6, 11),
-			selectionRects(ltr, text, 10, 5),
+			SelectionRectsForRunes(ltr, 0, 5),
+			SelectionRectsForRunes(ltr, 6, 11),
+			SelectionRectsForRunes(ltr, 10, 5),
 		}
 		rtlRects = [][]ui.Rect{
-			selectionRects(rtl, text, 0, 5),
-			selectionRects(rtl, text, 6, 11),
+			SelectionRectsForRunes(rtl, 0, 5),
+			SelectionRectsForRunes(rtl, 6, 11),
 		}
 	}, 260, 80)
 	defer tt.Close()
@@ -47,113 +47,51 @@ func TestShapeRichTextSelectionLTRAndRTL(t *testing.T) {
 	}
 }
 
-func TestSelectionRectsUTF8ByteOffsetsASCII_CJK_Emoji(t *testing.T) {
+func TestSelectionRectsForRunesCJKAndClamping(t *testing.T) {
 	ui.TakeTurn(t)
 	var (
 		cjkRects   [][]ui.Rect
-		emojiRects [][]ui.Rect
-		multiSpan  [][]ui.Rect
 		clampRects [][]ui.Rect
-		runeRects  []ui.Rect
 		fullCJK    *ui.TextLayout
-		fullEmoji  *ui.TextLayout
 	)
 	tt := ui.NewTester(func() {
 		c := ui.Current()
 		base := s.FontSize(14)
-
-		// CJK: "你好世界" (each rune is 3 UTF-8 bytes, total 12 bytes / 4 runes).
-		cjkText := "你好世界"
-		cjkSpans := []ui.Span{{Text: cjkText}}
+		cjkSpans := []ui.Span{{Text: "你好世界"}}
 		fullCJK = ShapeRichText(c, cjkSpans, base, 300, false)
 		cjkRects = [][]ui.Rect{
-			selectionRects(fullCJK, cjkText, 0, 3),  // "你"
-			selectionRects(fullCJK, cjkText, 3, 6),  // "好"
-			selectionRects(fullCJK, cjkText, 6, 12), // "世界"
-			selectionRects(fullCJK, cjkText, 0, 12), // full string
+			SelectionRectsForRunes(fullCJK, 0, 1), // "你"
+			SelectionRectsForRunes(fullCJK, 1, 2), // "好"
+			SelectionRectsForRunes(fullCJK, 2, 4), // "世界"
+			SelectionRectsForRunes(fullCJK, 0, 4), // full string
 		}
-		runeRects = SelectionRectsForRunes(fullCJK, 2, 4) // "世界"
-
-		// Emoji (4-byte UTF-8) mixed with ASCII: "a😀b🚀c"
-		// byte offsets: 'a'[0,1), '😀'[1,5), 'b'[5,6), '🚀'[6,10), 'c'[10,11)
-		emojiText := "a😀b🚀c"
-		emojiSpans := []ui.Span{{Text: emojiText}}
-		fullEmoji = ShapeRichText(c, emojiSpans, base, 300, false)
-		emojiRects = [][]ui.Rect{
-			selectionRects(fullEmoji, emojiText, 0, 1),   // "a"
-			selectionRects(fullEmoji, emojiText, 1, 5),   // "😀"
-			selectionRects(fullEmoji, emojiText, 5, 6),   // "b"
-			selectionRects(fullEmoji, emojiText, 6, 10),  // "🚀"
-			selectionRects(fullEmoji, emojiText, 10, 11), // "c"
-		}
-
-		// Multi-span UTF-8 concatenation across span boundaries.
-		spans := []ui.Span{{Text: "你"}, {Text: "好😀"}, {Text: "ok"}}
-		// bytes: "你"[0,3), "好"[3,6), "😀"[6,10), "ok"[10,12)
-		joined := joinSpanText(spans)
-		multiLay := ShapeRichText(c, spans, base, 300, false)
-		multiSpan = [][]ui.Rect{
-			selectionRects(multiLay, joined, 3, 10),  // "好😀"
-			selectionRects(multiLay, joined, 10, 12), // "ok"
-		}
-
-		// Mid-rune and out-of-bounds byte clamping must never panic or overshoot.
 		clampRects = [][]ui.Rect{
-			selectionRects(fullCJK, cjkText, -4, 3),   // clamps start to 0 -> "你"
-			selectionRects(fullCJK, cjkText, 1, 2),    // mid-rune inside "你" -> covers "你"
-			selectionRects(fullCJK, cjkText, 9, 99),   // clamps end to len -> "界"
-			selectionRects(fullCJK, cjkText, 99, 120), // completely past end -> nil
+			SelectionRectsForRunes(fullCJK, -4, 1),
+			SelectionRectsForRunes(fullCJK, 3, 99),
+			SelectionRectsForRunes(fullCJK, 99, 120),
 		}
 	}, 360, 120)
 	defer tt.Close()
 	tt.Frame()
 
-	// Verify CJK slices are distinct, monotonic, and strictly within layout width.
 	for i, rs := range cjkRects {
 		if len(rs) == 0 || rs[0].W <= 0 {
 			t.Fatalf("cjkRects[%d] empty or zero-width: %+v", i, rs)
 		}
 	}
-	if len(runeRects) == 0 || runeRects[0] != cjkRects[2][0] {
-		t.Fatalf("rune selection [2,4) = %+v, want %+v", runeRects, cjkRects[2])
-	}
 	if cjkRects[1][0].X <= cjkRects[0][0].X || cjkRects[2][0].X <= cjkRects[1][0].X {
 		t.Fatalf("CJK selection rects did not advance monotonically: %+v", cjkRects)
-	}
-	if cjkRects[0][0].W >= cjkRects[3][0].W-1 {
-		t.Fatalf("first CJK rune selection (%g) unexpectedly covered entire string (%g); byte offsets likely not converted to runes",
-			cjkRects[0][0].W, cjkRects[3][0].W)
 	}
 	if fullCJK != nil && fullCJK.Width > 0 && cjkRects[3][0].W > fullCJK.Width+2 {
 		t.Fatalf("full CJK selection width %g exceeds shaped width %g", cjkRects[3][0].W, fullCJK.Width)
 	}
-
-	// Verify 4-byte emoji + ASCII slices advance cleanly across all 5 runes.
-	for i, rs := range emojiRects {
-		if len(rs) == 0 || rs[0].W <= 0 {
-			t.Fatalf("emojiRects[%d] empty or zero-width: %+v", i, rs)
-		}
-		if i > 0 && rs[0].X <= emojiRects[i-1][0].X {
-			t.Fatalf("emojiRects[%d] did not advance past [%d]: %+v vs %+v", i, i-1, rs[0], emojiRects[i-1][0])
-		}
+	if len(clampRects[0]) == 0 || clampRects[0][0] != cjkRects[0][0] {
+		t.Fatalf("negative start clamp did not match first CJK rune rect: %+v vs %+v", clampRects[0], cjkRects[0])
 	}
-	if fullEmoji != nil && fullEmoji.Width > 0 && emojiRects[4][0].X+emojiRects[4][0].W > fullEmoji.Width+2 {
-		t.Fatalf("trailing ASCII rune selection exceeds shaped width %g: %+v", fullEmoji.Width, emojiRects[4][0])
+	if len(clampRects[1]) == 0 {
+		t.Fatalf("clamped tail range returned empty: %+v", clampRects[1])
 	}
-
-	// Verify multi-span UTF-8 byte range selection.
-	if len(multiSpan[0]) == 0 || len(multiSpan[1]) == 0 || multiSpan[1][0].X <= multiSpan[0][0].X {
-		t.Fatalf("multi-span UTF-8 rects invalid: %+v", multiSpan)
-	}
-
-	// Verify clamping behavior.
-	if len(clampRects[0]) == 0 || len(clampRects[1]) == 0 || len(clampRects[2]) == 0 {
-		t.Fatalf("clamped valid ranges returned empty: %+v", clampRects)
-	}
-	if clampRects[0][0] != cjkRects[0][0] || clampRects[1][0] != cjkRects[0][0] {
-		t.Fatalf("mid-rune/negative clamp did not match first CJK rune rect: %+v vs %+v", clampRects[:2], cjkRects[0])
-	}
-	if len(clampRects[3]) != 0 {
-		t.Fatalf("out-of-bounds range expected nil, got %+v", clampRects[3])
+	if len(clampRects[2]) != 0 {
+		t.Fatalf("out-of-bounds range expected nil, got %+v", clampRects[2])
 	}
 }

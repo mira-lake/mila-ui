@@ -71,17 +71,6 @@ func (q Query) Equal(other Query) bool {
 	return q.inner.Equal(other.inner)
 }
 
-func (q Query) matchText(text string) bool {
-	if q.inner.Empty() {
-		return true
-	}
-	if text == "" {
-		return false
-	}
-	_, matched := q.inner.FeedString(0, text)
-	return matched
-}
-
 // MatchOption reports whether q matches opt across its ID, label, group,
 // description, and optional meta fields using case-insensitive substring
 // matching identical to space-joined field concatenation without allocating.

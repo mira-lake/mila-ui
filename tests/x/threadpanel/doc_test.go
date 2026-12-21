@@ -17,8 +17,14 @@ func panelTester(t testing.TB, view func(), w, h float32, options ...ui.TesterOp
 	return testkit.New(t, view, opts...).Tester
 }
 
-func TestWideSplitThresholdPositive(t *testing.T) {
-	if threadpanel.WideSplitThreshold <= 0 {
-		t.Fatalf("WideSplitThreshold = %v, want > 0", threadpanel.WideSplitThreshold)
+func TestOverviewNilDataMountsCleanly(t *testing.T) {
+	var st threadpanel.OverviewState
+	var el ui.Element
+	tt := panelTester(t, func() {
+		el = threadpanel.Overview(&st, nil, threadpanel.OverviewOptions{})
+	}, 360, 240)
+	tt.Frame()
+	if !el.Valid() {
+		t.Fatal("Overview(&st, nil, zero) returned invalid element")
 	}
 }

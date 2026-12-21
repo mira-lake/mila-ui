@@ -15,8 +15,26 @@ const (
 	testKeyU = shortcutcore.KeyA + ('U' - 'A')
 )
 
-func sampleitems() []item {
-	return []item{
+type testItem struct {
+	ID           string
+	Group        string
+	Title        string
+	DefaultScope string
+	Scope        string
+	Default      shortcutcore.Chord
+	Chord        shortcutcore.Chord
+	Custom       bool
+	SearchTerms  []string
+}
+
+type testGroup struct {
+	ID          string
+	Title       string
+	SearchTerms []string
+}
+
+func sampleItems() []testItem {
+	return []testItem{
 		{
 			ID: "nav.palette", Group: "nav", Title: "Command Palette",
 			DefaultScope: "Always", Scope: "Always",
@@ -39,40 +57,29 @@ func sampleitems() []item {
 	}
 }
 
-func TestScopesCollideConflictsAndAddConfirmation(t *testing.T) {
-	if !isGlobalScope("") || !isGlobalScope(" * ") ||
-		!isGlobalScope("Always") || !isGlobalScope("GLOBAL") ||
-		isGlobalScope("editorFocus") {
-		t.Fatal("isGlobalScope mismatch")
-	}
-	if !scopesCollide("Always", "editorFocus") ||
-		!scopesCollide("editorFocus", "global") ||
-		!scopesCollide("editorFocus", "EDITORFOCUS") ||
-		scopesCollide("editorFocus", "terminalFocus") {
-		t.Fatal("scopesCollide mismatch")
-	}
+func TestConflictsAndAddConfirmation(t *testing.T) {
 	if NormalizeWhenJSON("Always") != "" || NormalizeWhenJSON("  editorFocus ") != "editorFocus" {
 		t.Fatal("NormalizeWhenJSON mismatch")
 	}
 
-	items := sampleitems()
+	items := sampleItems()
+	itemAt := func(i int) (string, string, shortcutcore.Chord) {
+		return items[i].ID, items[i].Scope, items[i].Chord
+	}
 	ctrlF := shortcutcore.NewChord(shortcutcore.ModCtrl, testKeyF)
-	if got := findConflicts(items, "", "Always", shortcutcore.Chord{}, nil); got != nil {
+	if got := FindConflictIndices(len(items), "", "Always", shortcutcore.Chord{}, nil, itemAt); got != nil {
 		t.Fatalf("zero chord should return nil conflicts: %+v", got)
 	}
-	hits := findConflicts(items, "", "Always", ctrlF, nil)
-	if len(hits) != 2 || hits[0].ID != "editor.find" || hits[1].ID != "terminal.find" {
+	hits := FindConflictIndices(len(items), "", "Always", ctrlF, nil, itemAt)
+	if len(hits) != 2 || items[hits[0]].ID != "editor.find" || items[hits[1]].ID != "terminal.find" {
 		t.Fatalf("global Ctrl+F conflicts = %+v", hits)
 	}
-	hits = findConflicts(items, "editor.find", "editorFocus", ctrlF, nil)
+	hits = FindConflictIndices(len(items), "editor.find", "editorFocus", ctrlF, nil, itemAt)
 	if len(hits) != 0 {
 		t.Fatalf("self-excluded non-overlapping conflicts = %+v", hits)
 	}
 
 	// FindNewScopeConflict detects newly introduced overlap only.
-	itemAt := func(i int) (string, string, shortcutcore.Chord) {
-		return items[i].ID, items[i].Scope, items[i].Chord
-	}
 	if idx := FindNewScopeConflict(len(items), "editor.find", "editorFocus", "terminalFocus", ctrlF, nil, itemAt); idx != 2 {
 		t.Fatalf("FindNewScopeConflict to terminalFocus = %d, want 2", idx)
 	}
@@ -116,7 +123,7 @@ func TestScopesCollideConflictsAndAddConfirmation(t *testing.T) {
 }
 
 func TestFiltergroupingSlotsAndDefaults(t *testing.T) {
-	groups := []group{
+	groups := []testGroup{
 		{ID: "nav", Title: "Navigation", SearchTerms: []string{"导航"}},
 		{ID: "nav", Title: "Duplicate Ignored"},
 		{ID: "editor", Title: "Editor", SearchTerms: []string{"编辑器"}},
@@ -135,25 +142,34 @@ func TestFiltergroupingSlotsAndDefaults(t *testing.T) {
 		t.Fatalf("ResolveRowSlots = %+v invalid=%v", slots, invalid)
 	}
 
-	items := sampleitems()
-	if !matchesQuery(items[0], "Navigation", []string{"导航"}, nil, "") {
+	items := sampleItems()
+	matchItem := func(it testItem, groupTitle string, groupTerms, extraLabels []string, query string) bool {
+		q, compactQ := NormalizeQuery(query)
+		var labels []string
+		if canon := it.Chord.String(shortcutcore.HostEnv{}); canon != "" {
+			labels = append(labels, canon)
+		}
+		labels = append(labels, extraLabels...)
+		return MatchesQueryNormalized(it.ID, it.Scope, it.Title, groupTitle, it.SearchTerms, groupTerms, labels, q, compactQ)
+	}
+	if !matchItem(items[0], "Navigation", []string{"导航"}, nil, "") {
 		t.Fatal("empty query should match")
 	}
-	if !matchesQuery(items[0], "Navigation", []string{"导航"}, nil, "ctrl k") {
+	if !matchItem(items[0], "Navigation", []string{"导航"}, nil, "ctrl k") {
 		t.Fatal("compact chord query should match")
 	}
-	if !matchesQuery(items[0], "Navigation", []string{"导航"}, nil, "命令面板") {
+	if !matchItem(items[0], "Navigation", []string{"导航"}, nil, "命令面板") {
 		t.Fatal("item search term should match")
 	}
-	if !matchesQuery(items[0], "Navigation", []string{"导航"}, nil, "导航") {
+	if !matchItem(items[0], "Navigation", []string{"导航"}, nil, "导航") {
 		t.Fatal("group search term should match")
 	}
-	if !matchesQuery(items[0], "Navigation", nil, []string{"⌘K"}, "⌘k") {
+	if !matchItem(items[0], "Navigation", nil, []string{"⌘K"}, "⌘k") {
 		t.Fatal("extra chord label should match")
 	}
 	unassigned := items[0]
 	unassigned.Chord = shortcutcore.Chord{}
-	if matchesQuery(unassigned, "Navigation", nil, nil, "zzzz") {
+	if matchItem(unassigned, "Navigation", nil, nil, "zzzz") {
 		t.Fatal("unrelated query matched")
 	}
 
@@ -204,11 +220,17 @@ func TestFiltergroupingSlotsAndDefaults(t *testing.T) {
 }
 
 func TestOverridesExportJSON(t *testing.T) {
-	if got := formatOverridesJSON(nil); got != "[]" {
-		t.Fatalf("formatOverridesJSON(nil) = %q, want []", got)
+	readItems := func(list []testItem) func(int) (string, bool, shortcutcore.Chord, shortcutcore.Chord, string, string) {
+		return func(i int) (string, bool, shortcutcore.Chord, shortcutcore.Chord, string, string) {
+			it := list[i]
+			return it.ID, it.Custom, it.Default, it.Chord, it.DefaultScope, it.Scope
+		}
+	}
+	if got := FormatOverridesJSONFunc(0, readItems(nil)); got != "[]" {
+		t.Fatalf("FormatOverridesJSONFunc(0) = %q, want []", got)
 	}
 
-	items := []item{
+	items := []testItem{
 		{
 			ID: "unchanged", DefaultScope: "Always", Scope: "Always",
 			Default: shortcutcore.NewChord(shortcutcore.ModCtrl, shortcutcore.KeyA),
@@ -233,11 +255,14 @@ func TestOverridesExportJSON(t *testing.T) {
 		},
 	}
 
-	if got := modifiedCount(items); got != 4 {
-		t.Fatalf("modifiedCount = %d, want 4", got)
+	if got := ModifiedCountFunc(len(items), func(i int) bool {
+		it := items[i]
+		return IsModified(it.Custom, it.Chord, it.Default, it.Scope, it.DefaultScope)
+	}); got != 4 {
+		t.Fatalf("ModifiedCountFunc = %d, want 4", got)
 	}
 
-	raw := formatOverridesJSON(items)
+	raw := FormatOverridesJSONFunc(len(items), readItems(items))
 	var entries []JSONEntry
 	if err := json.Unmarshal([]byte(raw), &entries); err != nil {
 		t.Fatalf("unmarshal JSON failed: %v\nraw:\n%s", err, raw)
@@ -256,26 +281,23 @@ func TestOverridesExportJSON(t *testing.T) {
 		t.Fatalf("json.MarshalIndent: %v", err)
 	}
 	if raw != string(stdlibJSON) {
-		t.Fatalf("formatOverridesJSON output differs from encoding/json:\ngot:\n%s\nwant:\n%s", raw, string(stdlibJSON))
+		t.Fatalf("FormatOverridesJSONFunc output differs from encoding/json:\ngot:\n%s\nwant:\n%s", raw, string(stdlibJSON))
 	}
 
 	// Verify control characters (\b, \f, \t, \n, \r), HTML chars, and U+2028/U+2029 match encoding/json byte-for-byte.
-	tricky := []item{{
+	tricky := []testItem{{
 		ID:      "cmd.\b\f\t\n\r\"\\<>&\u2028\u2029",
 		Custom:  true,
 		Chord:   shortcutcore.NewChord(shortcutcore.ModCtrl, testKeyK),
 		Scope:   "scope\b\f",
 		Default: shortcutcore.Chord{},
 	}}
-	gotTricky := formatOverridesJSON(tricky)
-	wantTricky, err := json.MarshalIndent(OverrideEntriesFunc(len(tricky), func(i int) (string, bool, shortcutcore.Chord, shortcutcore.Chord, string, string) {
-		it := tricky[i]
-		return it.ID, it.Custom, it.Default, it.Chord, it.DefaultScope, it.Scope
-	}), "", "  ")
+	gotTricky := FormatOverridesJSONFunc(len(tricky), readItems(tricky))
+	wantTricky, err := json.MarshalIndent(OverrideEntriesFunc(len(tricky), readItems(tricky)), "", "  ")
 	if err != nil {
 		t.Fatalf("json.MarshalIndent tricky: %v", err)
 	}
 	if gotTricky != string(wantTricky) {
-		t.Fatalf("formatOverridesJSON tricky differs from encoding/json:\ngot:\n%s\nwant:\n%s", gotTricky, string(wantTricky))
+		t.Fatalf("FormatOverridesJSONFunc tricky differs from encoding/json:\ngot:\n%s\nwant:\n%s", gotTricky, string(wantTricky))
 	}
 }

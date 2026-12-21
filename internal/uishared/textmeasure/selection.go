@@ -1,72 +1,9 @@
 package textmeasure
 
 import (
-	"strings"
-	"unicode/utf8"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
-
-// joinSpanText concatenates the text of spans into a single UTF-8 string.
-func joinSpanText(spans []ui.Span) string {
-	if len(spans) == 1 {
-		return spans[0].Text
-	}
-	var total int
-	for i := range spans {
-		total += len(spans[i].Text)
-	}
-	if total == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.Grow(total)
-	for i := range spans {
-		b.WriteString(spans[i].Text)
-	}
-	return b.String()
-}
-
-// byteRangeToRunes converts a half-open UTF-8 byte interval [start, end) in text
-// into the covering half-open rune interval [rStart, rEnd), clamping safely to
-// string bounds and enclosing UTF-8 rune boundaries.
-func byteRangeToRunes(text string, start, end int) (int, int) {
-	n := len(text)
-	if start < 0 {
-		start = 0
-	}
-	if end > n {
-		end = n
-	}
-	if end <= start {
-		return 0, 0
-	}
-	rStart, rEnd := -1, -1
-	runeIdx := 0
-	for off := 0; off < n; {
-		size := 1
-		if text[off] >= utf8.RuneSelf {
-			_, size = utf8.DecodeRuneInString(text[off:])
-		}
-		if rStart < 0 && off+size > start {
-			rStart = runeIdx
-		}
-		off += size
-		runeIdx++
-		if rEnd < 0 && off >= end {
-			rEnd = runeIdx
-			break
-		}
-	}
-	if rStart < 0 {
-		rStart = runeIdx
-	}
-	if rEnd < 0 {
-		rEnd = runeIdx
-	}
-	return rStart, rEnd
-}
 
 // ShapeRichText shapes spans under base at width (clamping negative widths to 0
 // for unbounded single-line shaping) and returns MyGo's *ui.TextLayout.
@@ -107,14 +44,4 @@ func SelectionRectsForRunes(lay *ui.TextLayout, start, end int) []ui.Rect {
 		out[i] = ui.Rect{X: rr.X, Y: rr.Y, W: rr.W, H: rr.H}
 	}
 	return out
-}
-
-// selectionRects returns the selection rectangles covering the half-open UTF-8
-// byte interval [start, end) in text within lay.
-func selectionRects(lay *ui.TextLayout, text string, start, end int) []ui.Rect {
-	if lay == nil || end <= start {
-		return nil
-	}
-	rStart, rEnd := byteRangeToRunes(text, start, end)
-	return SelectionRectsForRunes(lay, rStart, rEnd)
 }

@@ -33,7 +33,6 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		}
 		rail := Rect{X: 0, Y: 0, W: 300, H: 8}
 		layouts := make([]TrackSegmentLayout, 0, 8)
-		hatch := make([][2][2]float32, 0, 32)
 		allocs := testing.AllocsPerRun(50, func() {
 			layouts = ProjectTrackLayout(layouts, items, 100, true, true)
 			x := rail.X
@@ -43,14 +42,13 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 				_, lead, _ = ResolveSegmentBox(rail, Rect{X: x, Y: rail.Y, W: w, H: rail.H}, items[i].Value, layouts[i].RestAfter, 1.5, 2, lead)
 				x += w
 			}
-			hatch = reserveHatchLines(hatch, Rect{X: 0, Y: 0, W: 30, H: 8})
 		})
 		if allocs != 0 {
 			t.Fatalf("track projection steady-state allocs = %v, want 0", allocs)
 		}
 	})
 
-	t.Run("ProjectWindowCellsAndCompactionAffected", func(t *testing.T) {
+	t.Run("ProjectWindowCells", func(t *testing.T) {
 		items := []TrackItem{
 			{Key: ItemKey{ID: "a", Kind: ItemCategory}, Value: 20},
 			{Key: ItemKey{ID: "b", Kind: ItemCategory}, Value: 40},
@@ -58,15 +56,12 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 			{Key: ItemKey{Kind: ItemReserve}, Value: 15},
 		}
 		win := Amount{Known: true, Amount: 100}
-		targets := []CompactionTarget{{CategoryID: "b", Amount: 10}}
 		var slots [WindowCells]WindowCellSlot
-		var affected [WindowCells]bool
 		allocs := testing.AllocsPerRun(50, func() {
 			ProjectWindowCells(win, items, &slots)
-			projectCompactionAffected(win, items, targets, &affected)
 		})
 		if allocs != 0 {
-			t.Fatalf("grid/compaction projection steady-state allocs = %v, want 0", allocs)
+			t.Fatalf("grid projection steady-state allocs = %v, want 0", allocs)
 		}
 	})
 

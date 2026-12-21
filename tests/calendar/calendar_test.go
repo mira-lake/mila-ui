@@ -1,9 +1,6 @@
 package calendar_test
 
 import (
-	"image/png"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -225,51 +222,6 @@ func TestCalendarUnitSelection(t *testing.T) {
 	}
 }
 
-func TestCalendarRenderEvidence(t *testing.T) {
-	dir := os.Getenv("MILA_CALENDAR_EVIDENCE")
-	if dir == "" {
-		t.Skip("set MILA_CALENDAR_EVIDENCE to render actual native date controls")
-	}
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
-		for _, width := range []float32{390, 1000} {
-			today := calDay(2026, 11, 12)
-			value := ui.NewSignal(calendar.DateRange{Start: today.AddDate(0, 0, -6), End: today})
-			var state calendar.DateFieldState
-			tt := testkit.New(t, func() {
-				ui.Column().Style(s.Padding(20)).Children(func() {
-					calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
-						Label:     prop.Str("Report period"),
-						Today:     constTime(today),
-						Clearable: true,
-						ShowToday: true,
-						Months:    2,
-					})
-				})
-			}, testkit.WithSize(width, 620), testkit.WithMode(mode))
-			calClick(t, tt.Tester, "Report period")
-			tt.Frame()
-			name := "light"
-			if mode == theme.AppearanceDark {
-				name = "dark"
-			}
-			if width == 390 {
-				name += "-narrow"
-			} else {
-				name += "-wide"
-			}
-			f, err := os.Create(filepath.Join(dir, name+".png"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			err = png.Encode(f, tt.Image())
-			f.Close()
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-}
-
 func TestCalendarDisabledDaysAndFieldAvailability(t *testing.T) {
 	today := calDay(2026, 11, 13) // Friday.
 	day := ui.NewSignal(today)
@@ -307,40 +259,6 @@ func TestCalendarDisabledDaysAndFieldAvailability(t *testing.T) {
 	_ = tt.Click("Due")
 	if state.Open() {
 		t.Fatal("disabled field opened")
-	}
-}
-
-func TestCalendarUnitRenderEvidence(t *testing.T) {
-	dir := os.Getenv("MILA_CALENDAR_EVIDENCE")
-	if dir == "" {
-		t.Skip("optional native render evidence")
-	}
-	for _, item := range []struct {
-		name string
-		mode calendar.CalendarMode
-	}{{"week", calendar.Week}, {"month", calendar.Month}, {"quarter", calendar.Quarter}, {"year", calendar.Year}} {
-		value := ui.NewSignal(calDay(2026, 11, 12))
-		var state calendar.DateFieldState
-		tt := testkit.New(t, func() {
-			ui.Column().Style(s.Padding(20)).Children(func() {
-				calendar.DatePicker(&state, value, calendar.DatePickerOptions{
-					Label: prop.Str("Unit"),
-					Mode:  item.mode,
-					Today: constTime(calDay(2026, 11, 12)),
-				})
-			})
-		}, testkit.WithSize(390, 620), testkit.WithMode(theme.AppearanceLight))
-		calClick(t, tt.Tester, "Unit")
-		tt.Frame()
-		f, err := os.Create(filepath.Join(dir, item.name+".png"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		err = png.Encode(f, tt.Image())
-		f.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
 	}
 }
 

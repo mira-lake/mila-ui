@@ -85,19 +85,6 @@ func (q FoldQuery) Equal(other FoldQuery) bool {
 	return true
 }
 
-// match reports whether s contains q using canonical Unicode simple case folding.
-// An empty query matches every string.
-func (q FoldQuery) match(s string) bool {
-	if len(q.runes) == 0 {
-		return true
-	}
-	if s == "" {
-		return false
-	}
-	_, matched := q.FeedString(0, s)
-	return matched
-}
-
 // FeedRune advances the KMP matcher by one rune from state and returns the next
 // state and whether a full match completed on r.
 func (q FoldQuery) FeedRune(state int, r rune) (int, bool) {
@@ -160,95 +147,6 @@ func (q FoldQuery) FeedString(state int, s string) (int, bool) {
 		}
 	}
 	return state, false
-}
-
-// highlightSpans partitions text into contiguous, non-overlapping UTF-8 byte
-// spans marking all case-insensitive occurrences of q. Adjacent or overlapping
-// matched ranges are coalesced. Empty text returns nil; an empty or non-matching
-// query returns one unmatched span covering all of text. Results append into
-// dst[:0] so callers can reuse backing storage.
-func (q FoldQuery) highlightSpans(text string, dst []HighlightSpan) []HighlightSpan {
-	dst = dst[:0]
-	if text == "" {
-		return nil
-	}
-	if len(q.runes) == 0 {
-		return append(dst, HighlightSpan{Start: 0, End: len(text), Matched: false})
-	}
-	m := len(q.runes)
-	// Keep short labels stack-resident so steady-state highlighting avoids heap
-	// allocations when callers reuse dst.
-	var startsBuf [65]int
-	var foldedBuf [64]rune
-	starts := startsBuf[:0]
-	folded := foldedBuf[:0]
-	if len(text) > len(foldedBuf) {
-		starts = make([]int, 0, len(text)+1)
-		folded = make([]rune, 0, len(text))
-	}
-	for i, r := range text {
-		folded = append(folded, CanonicalFoldRune(r))
-		starts = append(starts, i)
-	}
-	starts = append(starts, len(text))
-	if m > len(folded) {
-		return append(dst, HighlightSpan{Start: 0, End: len(text), Matched: false})
-	}
-
-	type interval struct{ start, end int }
-	var intervalBuf [16]interval
-	intervals := intervalBuf[:0]
-	appendInterval := func(start, end int) {
-		if len(intervals) > 0 && start <= intervals[len(intervals)-1].end {
-			if end > intervals[len(intervals)-1].end {
-				intervals[len(intervals)-1].end = end
-			}
-			return
-		}
-		intervals = append(intervals, interval{start: start, end: end})
-	}
-
-	if m == 1 {
-		target := q.runes[0]
-		for i, r := range folded {
-			if r == target {
-				appendInterval(i, i+1)
-			}
-		}
-	} else {
-		j := 0
-		for i, r := range folded {
-			for j > 0 && r != q.runes[j] {
-				j = q.lps[j-1]
-			}
-			if r == q.runes[j] {
-				j++
-				if j == m {
-					appendInterval(i-m+1, i+1)
-					j = q.lps[j-1]
-				}
-			}
-		}
-	}
-
-	if len(intervals) == 0 {
-		return append(dst, HighlightSpan{Start: 0, End: len(text), Matched: false})
-	}
-
-	cursor := 0
-	for _, iv := range intervals {
-		byteStart := starts[iv.start]
-		byteEnd := starts[iv.end]
-		if byteStart > cursor {
-			dst = append(dst, HighlightSpan{Start: cursor, End: byteStart, Matched: false})
-		}
-		dst = append(dst, HighlightSpan{Start: byteStart, End: byteEnd, Matched: true})
-		cursor = byteEnd
-	}
-	if cursor < len(text) {
-		dst = append(dst, HighlightSpan{Start: cursor, End: len(text), Matched: false})
-	}
-	return dst
 }
 
 // CanonicalFoldRune maps r to a canonical representative of its Unicode
@@ -515,22 +413,6 @@ func ContainsLower(haystack, lowerNeedle string) bool {
 	return strings.Contains(strings.ToLower(haystack), strings.ToLower(lowerNeedle))
 }
 
-// containsFold reports whether haystack contains normalizedNeedle under
-// CanonicalFoldRune / SimpleFold semantics. Pure-ASCII inputs up to 256 bytes
-// run in linear time with zero heap allocations.
-func containsFold(haystack, normalizedNeedle string) bool {
-	if normalizedNeedle == "" {
-		return true
-	}
-	if haystack == "" {
-		return false
-	}
-	if IsASCII(haystack) && IsASCII(normalizedNeedle) {
-		return containsASCIILower(haystack, normalizedNeedle)
-	}
-	return compileFoldRunes(normalizedNeedle).match(haystack)
-}
-
 // CompareLower orders a and b using unicode.ToLower lexicographical comparison
 // consistently across both pure-ASCII and non-ASCII inputs so strict weak
 // ordering (including transitivity across mixed ASCII/Unicode keys) always
@@ -560,58 +442,6 @@ func CompareLower(a, b string) int {
 		ra, sa := utf8.DecodeRuneInString(a)
 		rb, sb := utf8.DecodeRuneInString(b)
 		fa, fb := LowerRune(ra), LowerRune(rb)
-		if fa < fb {
-			return -1
-		}
-		if fa > fb {
-			return 1
-		}
-		a = a[sa:]
-		b = b[sb:]
-	}
-	if len(a) < len(b) {
-		return -1
-	}
-	if len(a) > len(b) {
-		return 1
-	}
-	return 0
-}
-
-// compareFold orders a and b using CanonicalFoldRune (SimpleFold) consistently
-// across both pure-ASCII and non-ASCII inputs so strict weak ordering always
-// holds with zero heap allocations.
-func compareFold(a, b string) int {
-	if IsASCII(a) && IsASCII(b) {
-		n := min(len(a), len(b))
-		for i := range n {
-			ca := a[i]
-			if ca >= 'a' && ca <= 'z' {
-				ca -= 'a' - 'A'
-			}
-			cb := b[i]
-			if cb >= 'a' && cb <= 'z' {
-				cb -= 'a' - 'A'
-			}
-			if ca < cb {
-				return -1
-			}
-			if ca > cb {
-				return 1
-			}
-		}
-		if len(a) < len(b) {
-			return -1
-		}
-		if len(a) > len(b) {
-			return 1
-		}
-		return 0
-	}
-	for len(a) > 0 && len(b) > 0 {
-		ra, sa := utf8.DecodeRuneInString(a)
-		rb, sb := utf8.DecodeRuneInString(b)
-		fa, fb := CanonicalFoldRune(ra), CanonicalFoldRune(rb)
 		if fa < fb {
 			return -1
 		}

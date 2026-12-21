@@ -13,40 +13,6 @@ func TestDragScopeAndSiblingsVerification(t *testing.T) {
 	sScope := DragScope{Kind: NodeSession, ProjectID: "p1", WorktreeID: "w1", HasWorktree: true}
 	noneScope := DragScope{}
 
-	pNode := ProjectNodeID("p1")
-	wNode := WorktreeNodeID("p1", "w1")
-	sNode := SessionNodeID("p1", "w1", true, "s1")
-
-	if !pScope.matchesSibling(NodeProject, "p1", "", false) ||
-		pScope.matchesSibling(NodeWorktree, "p1", "w1", true) ||
-		!wScope.matchesSibling(NodeWorktree, "p1", "w1", true) ||
-		!sScope.matchesSibling(NodeSession, "p1", "w1", true) ||
-		noneScope.matchesSibling(NodeProject, "p1", "", false) {
-		t.Fatal("DragScope.MatchesSibling mismatch")
-	}
-
-	if id, ok := pScope.virtualUnitID(NodeSession, sNode, "p1", "w1", true); !ok || id != pNode {
-		t.Fatalf("project VirtualUnitID = (%+v, %v)", id, ok)
-	}
-	if _, ok := pScope.virtualUnitID(NodeProject, pNode, "", "", false); ok {
-		t.Fatal("empty projectID should fail VirtualUnitID")
-	}
-	if id, ok := wScope.virtualUnitID(NodeSession, sNode, "p1", "w1", true); !ok || id != wNode {
-		t.Fatalf("worktree VirtualUnitID = (%+v, %v)", id, ok)
-	}
-	if _, ok := wScope.virtualUnitID(NodeWorktree, wNode, "p1", "", true); ok {
-		t.Fatal("empty worktreeID should fail VirtualUnitID")
-	}
-	if id, ok := sScope.virtualUnitID(NodeSession, sNode, "p1", "w1", true); !ok || id != sNode {
-		t.Fatalf("session VirtualUnitID = (%+v, %v)", id, ok)
-	}
-	if _, ok := sScope.virtualUnitID(NodeWorktree, wNode, "p1", "w1", true); ok {
-		t.Fatal("wrong kind matched session VirtualUnitID")
-	}
-	if _, ok := noneScope.virtualUnitID(NodeProject, pNode, "p1", "", false); ok {
-		t.Fatal("NodeNone should fail VirtualUnitID")
-	}
-
 	if pScope.SlotIndex(NodeProject, "p1", "", false, 2, -1, -1) != 2 ||
 		wScope.SlotIndex(NodeWorktree, "p1", "w1", true, 0, 3, -1) != 3 ||
 		wScope.SlotIndex(NodeWorktree, "p2", "w1", true, 0, 3, -1) != -1 ||
@@ -54,11 +20,6 @@ func TestDragScopeAndSiblingsVerification(t *testing.T) {
 		sScope.SlotIndex(NodeWorktree, "p1", "w1", true, 0, 1, 4) != -1 ||
 		noneScope.SlotIndex(NodeProject, "p1", "", false, 0, -1, -1) != -1 {
 		t.Fatal("DragScope.SlotIndex mismatch")
-	}
-
-	if !pScope.containsNode(pNode, sNode) || !wScope.containsNode(wNode, sNode) || !sScope.containsNode(sNode, sNode) ||
-		sScope.containsNode(sNode, wNode) || noneScope.containsNode(pNode, pNode) {
-		t.Fatal("DragScope.ContainsNode mismatch")
 	}
 
 	// Sibling resolution, capture, verification, and post-commit matching.
@@ -251,17 +212,8 @@ func TestSlotGeometryCalibrationAndRanges(t *testing.T) {
 	if clamped := sWithOv.ClampDragVisualY(0, -500, 0); clamped != minY-4 {
 		t.Fatalf("ClampDragVisualY top = %v, want %v", clamped, minY-4)
 	}
-	clonedUniform := sWithOv.cloneForCommit()
-	if clonedUniform.Slots != nil || len(clonedUniform.Overrides) != 1 {
-		t.Fatalf("CloneForCommit uniform = %+v", clonedUniform)
-	}
-	calNoOv := sModel
-	calNoOv.Overrides = make([]SlotOverride, 0, 8)
-	if c := calNoOv.cloneForCommit(); c.Overrides != nil {
-		t.Fatal("CloneForCommit did not nil empty Overrides")
-	}
 
-	// Non-uniform Span, NearestLanding, CloneForCommit.
+	// Non-uniform Span and NearestLanding.
 	if pMin, pMax := pModel.Span(); pMin != 0 || pMax <= 0 {
 		t.Fatalf("non-uniform Span = (%v, %v)", pMin, pMax)
 	}
@@ -270,10 +222,6 @@ func TestSlotGeometryCalibrationAndRanges(t *testing.T) {
 	}
 	if got := pModel.NearestLanding(0, 0, pModel.LandingY(0, 1)); got != 1 {
 		t.Fatalf("non-uniform NearestLanding = %d, want 1", got)
-	}
-	clonedP := pModel.cloneForCommit()
-	if clonedP.Overrides != nil || len(clonedP.Slots) != 2 {
-		t.Fatalf("CloneForCommit non-uniform = %+v", clonedP)
 	}
 
 	// Edge guards: nil SlotModel, zero Pitch, NaN dragTop.

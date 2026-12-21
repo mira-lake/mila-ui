@@ -49,9 +49,9 @@ func FuzzFilterQueryAndTree(f *testing.F) {
 					{
 						id: "w1", branch: branch, node: "n1", open: true,
 						sessions: []testSession{
-							{id: "s1", title: label, tone: ToneRunning, runtime: runtimeKindAgent, activeWorkers: 1},
+							{id: "s1", title: label, tone: ToneRunning, runtime: SessionRuntime("agent"), activeWorkers: 1},
 							{id: "s2", title: branch, tone: ToneIdle, runtime: RuntimeKindCLI, unread: true},
-							{id: "s3", title: rawQuery, tone: ToneHibernated, runtime: runtimeKindAgent},
+							{id: "s3", title: rawQuery, tone: ToneHibernated, runtime: SessionRuntime("agent")},
 						},
 					},
 					{id: "w2", branch: "", open: false},

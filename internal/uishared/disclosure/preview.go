@@ -1,3 +1,5 @@
+// Package disclosure provides clipped preview measurement and fade-overlay
+// helpers for line-clamped text disclosures.
 package disclosure
 
 import (
