@@ -533,6 +533,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		})
 
 		// Apply top/bottom scroll edge fade mask reactively for numbered source lists.
+		var lastEdgeMask sourceEdgeMask
 		if o.Numbered {
 			var listSz ui.Size
 			listHeightSig := ui.NewSignal[float32](0).OwnedWrite()
@@ -550,7 +551,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 					if !alive || list == nil || !list.Valid() {
 						return
 					}
-					applySourceEdges(list.Element, true, viewport, h, col)
+					applySourceEdges(list.Element, true, viewport, h, col, &lastEdgeMask)
 				})
 			})
 		}
@@ -607,7 +608,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			if o.Numbered && (changed || n == 0) {
 				minH := messagenavcore.DirectoryMinRowHeight(readers.UntrackValue(c.Preferences).Pointer == ui.PointerCoarse)
 				if listH := list.Size().Peek().Height; listH <= 0 || float32(n)*minH <= listH {
-					list.Mask()
+					clearSourceEdges(list.Element, &lastEdgeMask)
 				}
 			}
 			if changed && res.query != "" && n > 0 {
@@ -739,21 +740,53 @@ func renderFullDirectoryRow(
 	})
 }
 
-func applySourceEdges(list ui.Element, numbered bool, viewport *ui.ScrollState, listH float32, opaque s.Color) {
-	if !numbered {
-		list.Mask()
-		return
+type sourceEdgeMask struct {
+	applied    bool
+	active     bool
+	topFade    bool
+	bottomFade bool
+	edge       float32
+	opaque     s.Color
+}
+
+func clearSourceEdges(list ui.Element, last *sourceEdgeMask) {
+	next := sourceEdgeMask{applied: true}
+	if last != nil {
+		if *last == next {
+			return
+		}
+		*last = next
 	}
-	topFade, bottomFade, edge, active := messagenavcore.ScrollEdgeStops(ui.Untrack(viewport.Y), ui.Untrack(viewport.MaxY), listH)
-	if !active {
+	list.Mask()
+}
+
+func applySourceEdges(list ui.Element, numbered bool, viewport *ui.ScrollState, listH float32, opaque s.Color, last *sourceEdgeMask) {
+	next := sourceEdgeMask{applied: true}
+	if numbered {
+		topFade, bottomFade, edge, active := messagenavcore.ScrollEdgeStops(ui.Untrack(viewport.Y), ui.Untrack(viewport.MaxY), listH)
+		if active {
+			next.active = true
+			next.topFade = topFade
+			next.bottomFade = bottomFade
+			next.edge = edge
+			next.opaque = opaque
+		}
+	}
+	if last != nil {
+		if *last == next {
+			return
+		}
+		*last = next
+	}
+	if !next.active {
 		list.Mask()
 		return
 	}
 	top, bottom := opaque, opaque
-	if topFade {
+	if next.topFade {
 		top = s.Transparent
 	}
-	if bottomFade {
+	if next.bottomFade {
 		bottom = s.Transparent
 	}
 	list.Mask(ui.Mask{
@@ -761,8 +794,8 @@ func applySourceEdges(list ui.Element, numbered bool, viewport *ui.ScrollState, 
 			Angle: 180,
 			Stops: []ui.GradientStop{
 				{Color: top, At: 0},
-				{Color: opaque, At: edge},
-				{Color: opaque, At: 1 - edge},
+				{Color: opaque, At: next.edge},
+				{Color: opaque, At: 1 - next.edge},
 				{Color: bottom, At: 1},
 			},
 		},

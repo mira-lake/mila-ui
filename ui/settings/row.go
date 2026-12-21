@@ -172,6 +172,10 @@ func attachModifiedGutter(
 	if modified == nil {
 		return
 	}
+	gutter, ok := paintutil.PassiveCanvas(el, paintutil.OverlayStyle)
+	if !ok {
+		return
+	}
 	var gutterMod, gutterRTL bool
 	readers.WatchInt(func() int {
 		v := 0
@@ -185,16 +189,16 @@ func attachModifiedGutter(
 	}, func(next, _ int) {
 		gutterMod = next&1 != 0
 		gutterRTL = next&2 != 0
-		if el.Valid() {
-			el.Repaint()
+		if gutter.Valid() {
+			gutter.Repaint()
 		}
 	})
 	ui.OnCleanup(func() {
-		el = ui.Element{}
+		gutter = ui.Element{}
 	})
 
 	pv, _, _ := rowPadding(surface, false)
-	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
+	gutter.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if !gutterMod || r.W <= 0 || r.H <= 0 {
 			return
 		}

@@ -123,19 +123,11 @@ func AnimatedByName(name string) (*Animated, bool) {
 // AnimatedFor returns the animated recipe matching a shared *ui.SVG returned
 // by this package, or (nil, false) when the glyph has no dedicated motion.
 func AnimatedFor(svg *ui.SVG) (*Animated, bool) {
-	if svg == nil {
+	name, ok := NameOf(svg)
+	if !ok {
 		return nil, false
 	}
-	cacheMu.RLock()
-	for i := range animatedRegistry {
-		if cache[animatedRegistry[i].name] == svg {
-			anim := animatedRegistry[i]
-			cacheMu.RUnlock()
-			return anim, true
-		}
-	}
-	cacheMu.RUnlock()
-	return nil, false
+	return AnimatedByName(name)
 }
 
 // AnimatedNames returns a sorted copy of all canonical kebab-case icon names

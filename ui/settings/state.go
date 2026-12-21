@@ -6,6 +6,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -58,11 +60,11 @@ func (d *settingsDisabled) Peek() bool {
 		return true
 	}
 	if d.leaf.Valid() {
-		if !paintutil.DisabledNow(d.host, d.leaf) {
-			return false
+		if mount.DisabledSync(d.host, d.leaf) {
+			return true
 		}
 		if _, _, ok := d.host.WindowToLocal(0, 0); ok {
-			return true
+			return false
 		}
 	}
 	if d.size != nil {
@@ -81,10 +83,43 @@ func (d *settingsDisabled) syncNow() bool {
 	return d.Peek()
 }
 
+var rowHoverMarkerStyle = s.Of(
+	s.Position(s.Absolute),
+	s.Insets(0),
+	s.Invisible(true), s.Opacity(0),
+	s.GroupHover(s.Invisible(false), s.Opacity(1)),
+)
+
 func rowActivity(row ui.Element, disabled ui.Reader[bool]) func() bool {
-	hovered := ui.NewSignal(false).OwnedWrite()
-	row.OnHover(hovered.Set)
-	return func() bool { return !disabled.Get() && (hovered.Get() || row.FocusWithin()) }
+	if shared := overlay.RowHover(row); shared != nil {
+		return func() bool { return !disabled.Get() && (shared.Get() || (row.Valid() && row.FocusWithin())) }
+	}
+	var markerInView, windowHidden ui.Reader[bool]
+	if marker, ok := paintutil.PassiveCanvas(row, rowHoverMarkerStyle); ok {
+		row.Group()
+		ui.OnCleanup(func() {
+			if marker.Valid() {
+				marker.Remove()
+			}
+			marker = ui.Element{}
+			row = ui.Element{}
+		})
+		markerInView = marker.InView(ui.InViewOptions{})
+		windowHidden = ui.Current().WindowHidden()
+	} else {
+		ui.OnCleanup(func() {
+			row = ui.Element{}
+		})
+	}
+	return func() bool {
+		if disabled.Get() {
+			return false
+		}
+		if markerInView != nil && markerInView.Get() && !windowHidden.Get() {
+			return true
+		}
+		return row.Valid() && row.FocusWithin()
+	}
 }
 
 func readTone(fn func() Tone) Tone {

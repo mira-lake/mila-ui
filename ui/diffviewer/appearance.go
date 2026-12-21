@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -40,7 +41,8 @@ func (v *viewer) appearance() *ui.Memo[*appearance] {
 		app, syntax := cache.ResolveFor(parent, style, o.ColorMode, custom)
 		tok := app.Tokens()
 		muted := tok.Text.Muted
-		if custom != nil || codeblock.ResolveStyleFor(style, tok.Preset) != codeblock.CodeStyleMila {
+		effStyle := codeblock.CodeStyle(codeblockcore.ResolveStyleForScheme(codeblockcore.Style(style), codeblockcore.SyntaxScheme(tok.SyntaxScheme)))
+		if custom != nil || effStyle != codeblock.CodeStyleMila {
 			muted = app.Theme.TextMuted
 		}
 		diff := theme.DiffTokensFor(syntax.Background, tok.Mode, nil)

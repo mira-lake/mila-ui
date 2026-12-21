@@ -806,3 +806,84 @@ func TestFindPartialThemeHeadingInlineHTMLAndFootnoteAlignment(t *testing.T) {
 		}
 	})
 }
+
+func TestFindManyCodeBlocksAccurateLineNumbersAndMatches(t *testing.T) {
+	const numBlocks = 60
+	buildDoc := func(prefixLines int, editedTail string) string {
+		var b strings.Builder
+		for i := range prefixLines {
+			fmt.Fprintf(&b, "Intro line %d with plain prose.\n\n", i)
+		}
+		for i := range numBlocks {
+			fmt.Fprintf(&b, "Section %02d intro paragraph.\n\n```go\nfunc block%02d() {\n\t_ = \"shared_code_needle\"\n\t_ = \"unique_needle_%02d\"\n}\n```\n\n", i, i, i)
+		}
+		b.WriteString(editedTail)
+		return b.String()
+	}
+
+	srcSig := ui.NewSignal(buildDoc(0, "Tail baseline paragraph.\n"))
+	var st markdownui.State
+	h := testkit.New(t, func() {
+		markdownui.Reader(&st, srcSig.Get, markdownui.MarkdownReaderOptions{
+			Find:   true,
+			Height: 240,
+		})
+	}, testkit.WithSize(560, 320))
+	defer h.Close()
+	h.SetLocale("en")
+	h.Frame()
+	h.Frame()
+
+	st.SetFindOpen(true)
+	st.SetFindQuery("shared_code_needle")
+	h.Frame()
+	h.Frame()
+
+	if got := ui.Untrack(st.FindCount); got != numBlocks {
+		t.Fatalf("FindCount(shared_code_needle) = %d, want %d", got, numBlocks)
+	}
+
+	// Jump to the final code block via unique needle; accurate sourceLine mapping
+	// must resolve codeBodies[sourceLine] and scroll the viewport well past y=0.
+	st.SetFindQuery("unique_needle_59")
+	h.Frame()
+	h.Frame()
+	if got := ui.Untrack(st.FindCount); got != 1 {
+		t.Fatalf("FindCount(unique_needle_59) = %d, want 1", got)
+	}
+	scrollY1 := ui.Untrack(st.Scroll().Y)
+	if scrollY1 <= 200 {
+		t.Fatalf("expected find to scroll down to final code block, got scrollY=%.1f", scrollY1)
+	}
+
+	// Prepend lines before all code blocks (shifting every code block's sourceLine)
+	// and edit the tail paragraph; find must keep accurate line lookup and reflect both updates.
+	srcSig.Set(buildDoc(12, "Tail updated_tail_token paragraph.\n"))
+	h.Frame()
+	h.Frame()
+
+	st.SetFindQuery("shared_code_needle")
+	h.Frame()
+	h.Frame()
+	if got := ui.Untrack(st.FindCount); got != numBlocks {
+		t.Fatalf("after prepend FindCount(shared_code_needle) = %d, want %d", got, numBlocks)
+	}
+
+	st.SetFindQuery("unique_needle_59")
+	h.Frame()
+	h.Frame()
+	if got := ui.Untrack(st.FindCount); got != 1 {
+		t.Fatalf("after prepend FindCount(unique_needle_59) = %d, want 1", got)
+	}
+	scrollY2 := ui.Untrack(st.Scroll().Y)
+	if scrollY2 <= scrollY1 {
+		t.Fatalf("expected shifted final code block scrollY > %.1f, got %.1f", scrollY1, scrollY2)
+	}
+
+	st.SetFindQuery("updated_tail_token")
+	h.Frame()
+	h.Frame()
+	if got := ui.Untrack(st.FindCount); got != 1 {
+		t.Fatalf("FindCount(updated_tail_token) = %d, want 1", got)
+	}
+}

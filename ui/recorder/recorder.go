@@ -258,11 +258,17 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		}
 	})
 
+	type placementSnap struct {
+		right          bool
+		extent         float32
+		hideUnmeasured bool
+	}
+
 	var (
 		ringStopFn func()
 		expandAnim *ui.Animated
 		curShowStr bool
-		curSigW    float32
+		placeSig   *ui.Signal[placementSnap]
 	)
 
 	// A transformed clip keeps the measured bounds current when an ancestor moves.
@@ -283,13 +289,19 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 					}
 				})
 			}
-		} else if curShowStr && r.W > 0 && recordercore.CrossedStripThresholds(curSigW, r.W, metrics.Metrics) {
-			nextW := r.W
-			c.Post(func() {
-				if alive {
-					committedWidthSig.Set(nextW)
-				}
-			})
+		} else if curShowStr && r.W > 0 && placeSig != nil {
+			sigW := placeSig.Peek().extent
+			if cw := committedWidthSig.Peek(); cw > 0 {
+				sigW = min(sigW, cw)
+			}
+			if recordercore.CrossedStripThresholds(sigW, r.W, metrics.Metrics) {
+				nextW := r.W
+				c.Post(func() {
+					if alive {
+						committedWidthSig.Set(nextW)
+					}
+				})
+			}
 		}
 	})
 
@@ -368,11 +380,6 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		})
 	}
 
-	type placementSnap struct {
-		right          bool
-		extent         float32
-		hideUnmeasured bool
-	}
 	computePlacement := func(ph recordercore.Phase, sb ui.Rect, amt float32, winW float32, anchorR ui.Rect) placementSnap {
 		width := recordercore.NormalizeWidth(o.Width, metrics.Metrics)
 		if !sliding {
@@ -389,9 +396,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		}
 	}
 	initPlace := computePlacement(initCorePhase, initSlideBounds, initAmount, winSize.Peek().Width, ui.Rect{})
-	placeSig := ui.NewSignal(initPlace).OwnedWrite()
-
-	curSigW = initPlace.extent
+	placeSig = ui.NewSignal(initPlace).OwnedWrite()
 
 	// Register the primary phase & state watcher BEFORE binding child button
 	// Disabled properties so FocusWithin is inspected while the old control still
@@ -412,7 +417,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		commW       float32
 	}
 	firstStripWatch := true
-	readers.WatchAny(func() any {
+	readers.WatchFunc(func() stripWatchSnap {
 		ns, nc := recordercore.NormalizeSamples(readSamples())
 		return stripWatchSnap{
 			phase:       readPhase(),
@@ -429,12 +434,11 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 			anchorR:     anchorBoundsSig.Get(),
 			commW:       committedWidthSig.Get(),
 		}
-	}, func(nextAny, _ any) {
+	}, func(next, _ stripWatchSnap) {
 		if firstStripWatch {
 			firstStripWatch = false
 			return
 		}
-		next := nextAny.(stripWatchSnap)
 		ph := next.phase
 		dis := next.ancDis
 		if dis {
@@ -481,7 +485,10 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		if frame.ResetWaveform {
 			resetSeq++
 		}
-		ns, nc := recordercore.NormalizeSamples(visSamples)
+		ns, nc := next.samples, next.sampleCount
+		if ph == recordercore.PhaseIdle && showStrip {
+			ns, nc = recordercore.NormalizeSamples(visSamples)
+		}
 		setWaveInput(waveformInput{
 			samples:  ns,
 			count:    nc,
@@ -516,6 +523,8 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		}
 
 		m.core.CommitPhase(ph)
+	}, func(a, b stripWatchSnap) bool {
+		return a == b
 	})
 
 	// Mirror expandAnim settlement into showStripSig and exit snapshot cleanup
@@ -572,7 +581,6 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 				sigW = min(pl.extent, cw)
 			}
 		}
-		curSigW = sigW
 		layout := recordercore.ResolveStripLayout(ph != recordercore.PhaseIdle, visPhaseSig.Get(), sigW, amt, metrics.Metrics)
 		return layout, pl, amt
 	}

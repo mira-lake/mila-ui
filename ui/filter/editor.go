@@ -357,17 +357,19 @@ func Editor[C ui.ListValue[Condition], F ui.ListValue[Field]](st *State, conditi
 	if st == nil {
 		panic("filter: Editor requires a non-nil *State")
 	}
-	readConds, condsDyn, _ := readers.InitialList[Condition](conditions)
-	readFields, fieldsDyn, _ := readers.InitialList[Field](fields)
-	return mountEditor(st, readConds, condsDyn, readFields, fieldsDyn, o)
+	readConds, condsDyn, initConds := readers.InitialList[Condition](conditions)
+	readFields, fieldsDyn, initFields := readers.InitialList[Field](fields)
+	return mountEditor(st, readConds, condsDyn, initConds, readFields, fieldsDyn, initFields, o)
 }
 
 func mountEditor(
 	st *State,
 	readConds func() []Condition,
 	condsDyn bool,
+	initConds []Condition,
 	readFields func() []Field,
 	fieldsDyn bool,
+	initFields []Field,
 	o Options,
 ) ui.Element {
 	c := ui.Current()
@@ -375,8 +377,6 @@ func mountEditor(
 	winHidden := c.WindowHidden()
 	reduced := motion.Reduced()
 
-	initConds := readers.UntrackValue(readConds)
-	initFields := readers.UntrackValue(readFields)
 	initCC := conditionCatalog(initConds)
 	st.core.Sync("", st.dismissGen, &initCC)
 	st.core.SyncMenuStyle(filtercore.MenuStyle(o.MenuStyle), winSize.Peek().Width, false)
@@ -547,16 +547,21 @@ func mountEditor(
 
 	// Synchronize reactive host conditions and fields.
 	if condsDyn || fieldsDyn {
-		var (
-			firstSync = true
-			syncRev   uint64
-		)
-		readers.WatchUint64(func() uint64 {
-			_ = readConds()
-			_ = readFields()
-			syncRev++
-			return syncRev
-		}, func(_, _ uint64) {
+		type dataSnap struct {
+			conds  []Condition
+			fields []Field
+		}
+		firstSync := true
+		readers.WatchFunc(func() dataSnap {
+			var snap dataSnap
+			if condsDyn {
+				snap.conds = readConds()
+			}
+			if fieldsDyn {
+				snap.fields = readFields()
+			}
+			return snap
+		}, func(next, _ dataSnap) {
 			if !env.alive {
 				return
 			}
@@ -564,8 +569,14 @@ func mountEditor(
 				firstSync = false
 				return
 			}
-			nextConds := readers.UntrackValue(readConds)
-			nextFields := readers.UntrackValue(readFields)
+			nextConds := next.conds
+			if !condsDyn {
+				nextConds = env.condsSnap
+			}
+			nextFields := next.fields
+			if !fieldsDyn {
+				nextFields = env.fieldsSnap
+			}
 
 			wasOpen := env.openSig.Peek()
 			wasFocusInRoot := ui.Untrack(root.FocusWithin)
@@ -582,8 +593,12 @@ func mountEditor(
 
 			cc := conditionCatalog(nextConds)
 			conditionsEdited, sourceChanged := env.s.core.Sync("", env.s.dismissGen, &cc)
-			env.condsSnap = cloneConditions(nextConds)
-			env.fieldsSnap = cloneFields(nextFields)
+			if condsDyn {
+				env.condsSnap = cloneConditions(nextConds)
+			}
+			if fieldsDyn {
+				env.fieldsSnap = cloneFields(nextFields)
+			}
 
 			if sourceChanged || conditionsEdited {
 				if wasOpen {
@@ -622,7 +637,7 @@ func mountEditor(
 				}
 				env.s.core.FocusAdd = false
 			}
-		})
+		}, nil)
 	}
 
 	// Render chips + trailing action buttons (Add trigger + optional Clear all).
