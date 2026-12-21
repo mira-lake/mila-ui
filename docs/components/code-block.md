@@ -178,7 +178,7 @@ These presets map colors onto MyGo's
 25 token classes; they do not import TextMate scope rules or language-service
 semantic coloring. Some light palette colors are darkened to maintain 4.5:1
 small-text contrast on the normal code surface; emphasis/selection use their
-native overlay colors. See [attribution](../architecture/sources.md#code-palette-adaptations).
+native overlay colors.
 
 An explicit `Theme` remains a native editor override. Its nonzero background,
 text, line number, cursor and selection colors also scope the block's chrome;
