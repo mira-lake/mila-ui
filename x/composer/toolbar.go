@@ -399,6 +399,7 @@ func renderVoiceButton(b *composerBinding) {
 	v := b.o.Voice
 	opts := recorder.Options{
 		Expansion:  recorder.InPlace,
+		StartLabel: v.Unavailable,
 		Size:       recorder.SizeSmall,
 		Appearance: recorder.Quiet,
 		Phase:      v.Phase,
@@ -409,13 +410,10 @@ func renderVoiceButton(b *composerBinding) {
 		OnCancel:   v.OnCancel,
 	}
 	theme.WithReducedMotion(readers.Func[bool](func() bool { return b.frame.Get().reduced }), func() {
-		mic := recorder.Recorder(opts).Disabled(func() bool {
+		recorder.Recorder(opts).Disabled(func() bool {
 			f := b.frame.Get()
 			return f.o.disabled || f.o.readOnly || prop.ReadText(v.Unavailable) != ""
 		})
-		if v.Unavailable != nil {
-			mic.Tooltip(v.Unavailable)
-		}
 	}).Style(s.NoShrink(true))
 }
 
@@ -551,8 +549,14 @@ func (b *composerBinding) send() {
 			}).Disabled(func() bool { return face.Get().disabled })
 			btn.Tooltip(func() string {
 				v := face.Get()
-				if v.status != sendbutton.Idle || b.frame.Get().preparing {
+				if b.frame.Get().preparing {
 					return ""
+				}
+				switch v.status {
+				case sendbutton.Streaming:
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "sendButtonStop", nil)
+				case sendbutton.Submitting:
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "sendButtonSubmitting", nil)
 				}
 				label := v.sendLabel
 				if label == "" {

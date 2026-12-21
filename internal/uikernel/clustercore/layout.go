@@ -308,6 +308,14 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 		loY, hiY = mid, mid
 	}
 
+	// Keep index conversions safe even on 32-bit platforms. Limit the
+	// exclusion radius in cells as well so the search can reach past it.
+	span := max(hiX-loX, hiY-loY)
+	minTrig := r0 + r1 + gap*0.5
+	step = max(step, span/(1<<30), minTrig/16, math.SmallestNonzeroFloat64)
+	if !isFinite(step) {
+		step = math.MaxFloat64
+	}
 	cols := max(1, int(math.Floor((hiX-loX)/step))+1)
 	rows := max(1, int(math.Floor((hiY-loY)/step))+1)
 
@@ -318,16 +326,25 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 	originY := clamp(anchor.Y-math.Round((anchor.Y-loY)/step)*step, loY, math.Max(loY, hiY-gridH))
 
 	prefX, prefY := layoutPreferredDir(kind)
-	minTrig := r0 + r1 + gap*0.5
+	// Search near the anchor. A thin viewport needs more cells along
+	// its long axis to hold the same number of items.
+	radius := int(math.Ceil(math.Sqrt(float64(n))))
+	window := func(anchor, origin float64, count, cross int) (int, int) {
+		center := int(clamp(math.Round((anchor-origin)/step), 0, float64(count-1)))
+		reach := 20 + 2*max(radius, 1+(n-1)/cross)
+		return max(0, center-reach), min(count, center+reach+1)
+	}
+	left, right := window(anchor.X, originX, cols, rows)
+	top, bottom := window(anchor.Y, originY, rows, cols)
 
 	selected := make(slotHeap, 0, min(n, max(cols, rows)))
-	for row := range rows {
+	for row := top; row < bottom; row++ {
 		y := originY + float64(row)*step
 		if y > hiY+0.5 {
 			continue
 		}
 		y = clamp(y, loY, hiY)
-		for col := range cols {
+		for col := left; col < right; col++ {
 			x := originX + float64(col)*step
 			if x > hiX+0.5 {
 				continue

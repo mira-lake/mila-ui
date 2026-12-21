@@ -2,7 +2,6 @@
 package clipboard
 
 import (
-	"reflect"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -62,23 +61,10 @@ type Options[T comparable] struct {
 
 type rawOptions struct {
 	duration time.Duration
-	disabled ui.Reader[bool]
+	disabled func() bool
 	busy     func() bool
 	allow    func() bool
 	onCopied func(string)
-}
-
-func isNilReader(r any) bool {
-	if r == nil {
-		return true
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
 }
 
 func watchClipboardSource(sample func() bool, retire func()) {
@@ -99,12 +85,11 @@ func watchClipboardSource(sample func() bool, retire func()) {
 // Source change or unmount, and cancels feedback timers cleanly on cleanup.
 func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Reader[Status] {
 	var watchSource func(func())
-	if !isNilReader(opts.Source) {
-		src := opts.Source
+	if src := mount.OptionalGetter(opts.Source); src != nil {
 		watchSource = func(retire func()) {
 			var next, prev T
 			watchClipboardSource(func() bool {
-				next = src.Get()
+				next = src()
 				return prev == next
 			}, func() {
 				retire()
@@ -114,7 +99,7 @@ func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Re
 	}
 	return bind(b, text, watchSource, rawOptions{
 		duration: opts.Duration,
-		disabled: opts.Disabled,
+		disabled: mount.OptionalGetter(opts.Disabled),
 		busy:     opts.Busy,
 		allow:    opts.Allow,
 		onCopied: opts.OnCopied,
@@ -149,119 +134,19 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 		})
 	}
 
-	disSentinel := paintutil.DisabledProbe(b)
-	disabledNow := func() bool {
-		if !b.Valid() {
-			return true
-		}
-		if !disSentinel.Valid() || !paintutil.DisabledNow(b, disSentinel) {
-			return false
-		}
-		_, _, ok := b.WindowToLocal(0, 0)
-		return ok
-	}
-
 	ui.OnCleanup(func() {
 		unmounted = true
 		attempt++
 		cancelPendingTimer()
-		disSentinel = ui.Element{}
+		b = ui.Element{}
 	})
 
-	busy := func() bool {
-		return status.Get() == Pending || (opts.busy != nil && opts.busy())
-	}
-	blocked := func() bool {
-		return busy() || (opts.disabled != nil && opts.disabled.Get())
-	}
-
-	var (
-		sawInputDown   bool
-		obsActive      bool
-		primaryPressed bool
-		pressCanceled  bool
-		releaseEnabled bool
-		blockClick     bool
-	)
-	obsMounted := mount.ObserveRelease(b, func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				sawInputDown = true
-				releaseEnabled = false
-				blockClick = false
-			}
-		case ui.InputPointerUp:
-			if ev.Button == 0 {
-				sawInputDown = false
-				if !ev.Canceled {
-					releaseEnabled = true
-				}
-			}
-		}
-	})
-	b.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			obsActive = sawInputDown
-			sawInputDown = false
-			releaseEnabled = false
-			blockClick = false
-			if ev.Button == 0 {
-				primaryPressed = !ui.Untrack(blocked) && !disabledNow()
-				pressCanceled = !primaryPressed
-			} else {
-				primaryPressed = false
-				pressCanceled = true
-			}
-		case ui.PointerCancel:
-			sawInputDown = false
-			obsActive = false
-			primaryPressed = false
-			pressCanceled = false
-			releaseEnabled = false
-			blockClick = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				primaryPressed = false
-				return
-			}
-			ui.Flush()
-			wasObs := obsActive
-			wasPrimary := primaryPressed
-			wasCanceled := pressCanceled
-			wasEnabled := releaseEnabled
-			sawInputDown = false
-			obsActive = false
-			primaryPressed = false
-			pressCanceled = false
-			releaseEnabled = false
-			r := b.LayoutBounds()
-			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
-			reject := !wasPrimary || wasCanceled || ui.Untrack(blocked) || (obsMounted && !wasEnabled && inBox && wasObs)
-			if reject && (inBox || wasEnabled) {
-				blockClick = true
-				c.Post(func() {
-					if !unmounted {
-						blockClick = false
-					}
-				})
-			} else {
-				blockClick = false
-			}
-		}
-	})
-	b.OnKey(func(ui.KeyEvent) bool {
-		pressCanceled = false
-		blockClick = false
-		return false
-	})
+	externalBusy := func() bool { return opts.busy != nil && opts.busy() }
+	externalLock := func() bool { return externalBusy() || (opts.disabled != nil && opts.disabled()) }
+	busy := func() bool { return status.Get() == Pending || externalBusy() }
+	blocked := func() bool { return status.Get() == Pending || externalLock() }
 
 	start := func(requireFocus bool) {
-		if !requireFocus && blockClick {
-			blockClick = false
-			return
-		}
 		ui.Flush()
 		if unmounted || !b.Valid() || ui.Untrack(blocked) || (requireFocus && !b.Focused()) {
 			return
@@ -312,37 +197,36 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 		})
 	}
 
-	b.OnClick(func() { start(false) }).OnShortcut(0, ui.KeyEnter, func() { start(true) })
+	mount.BindAvailableClick(b, blocked, func() { start(false) })
+	b.OnShortcut(0, ui.KeyEnter, func() { start(true) })
 	// Keep the caller's native Disabled flag entirely independent. The
 	// shield takes pointer hits so a blocked press cannot reach a parent.
 	b.Busy(busy).AccessDisabled(blocked)
-	b.Children(func() {
-		ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(100), s.Dynamic(func() s.Attr {
-			if busy() {
-				return s.Cursor(s.CursorProgress)
+	shield, ok := paintutil.PassiveLeaf(b, s.Of(s.Position(s.Absolute), s.Insets(0), s.ZIndex(100), s.Dynamic(func() s.Attr {
+		if busy() {
+			return s.Cursor(s.CursorProgress)
+		}
+		return s.Cursor(s.CursorDefault)
+	})))
+	if ok {
+		shield.Disabled(true).Hidden(func() bool { return !blocked() })
+	}
+	// Release focus only for external locks. Pending writes keep keyboard
+	// focus for retries, and the caller owns IgnoreInput and Disabled.
+	if opts.disabled != nil || opts.busy != nil {
+		focused := ui.NewSignal(false).OwnedWrite()
+		b.FocusBind(focused, true)
+		ui.Watch(func() bool {
+			return focused.Get() && externalLock()
+		}, func(blur, _ bool) {
+			if blur {
+				c.Post(func() {
+					if !unmounted && b.Valid() && ui.Untrack(b.Focused) && ui.Untrack(externalLock) {
+						focused.Set(false)
+					}
+				})
 			}
-			return s.Cursor(s.CursorDefault)
-		})).
-			Disabled(true).AccessHidden(true).Hidden(func() bool { return !blocked() })
-	})
-	ui.Watch(blocked, func(off, _ bool) {
-		if !unmounted && off && primaryPressed {
-			pressCanceled = true
-			primaryPressed = false
-		}
-	})
-	// Keep focus for consecutive copies. A receipt cannot tell
-	// whether another control has taken focus, so it never requests it.
-	ui.Watch(func() bool {
-		if !b.Focused() {
-			return false
-		}
-		return (opts.disabled != nil && opts.disabled.Get()) || (opts.busy != nil && opts.busy())
-	}, func(blur, _ bool) {
-		if blur && b.Valid() && b.Focused() {
-			b.IgnoreInput(true)
-			b.IgnoreInput(false)
-		}
-	})
+		})
+	}
 	return status
 }

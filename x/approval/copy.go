@@ -9,109 +9,96 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 )
 
-func isChinese(c *ui.Context) bool {
-	return i18n.IsChineseLocale(i18n.ResolveLocaleIn(c))
-}
-
-func localizedText(c *ui.Context, zh, en string) string {
-	if isChinese(c) {
-		return zh
-	}
-	return en
-}
-
 func sharedText(c *ui.Context, key string) string {
 	return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
 }
 
 func copyFileCount(c *ui.Context, n int) string {
-	if isChinese(c) {
-		return strconv.Itoa(n) + " 个文件"
-	}
+	key := "approvalFileCount"
 	if n == 1 {
-		return "1 file"
+		key = "approvalSingleFile"
 	}
-	return strconv.Itoa(n) + " files"
+	return i18n.TextFor(i18n.ResolveLocaleIn(c), key, map[string]any{"count": n})
 }
 
 func copyFilesRegionLabel(c *ui.Context) string {
-	return localizedText(c, "待核对文件", "Files to review")
+	return sharedText(c, "approvalFilesRegionLabel")
 }
 
 func copyUnnamedFile(c *ui.Context) string {
-	return localizedText(c, "未命名文件", "Unnamed file")
+	return sharedText(c, "approvalUnnamedFile")
 }
 
 func copyRawTab(c *ui.Context) string {
-	return localizedText(c, "原文", "Source")
+	return sharedText(c, "approvalRawTab")
 }
 
 func copyViewModeLabel(c *ui.Context) string {
-	return localizedText(c, "文件视图模式", "File view mode")
+	return sharedText(c, "approvalViewModeLabel")
 }
 
 func copyCopyDiffLabel(c *ui.Context) string {
-	return localizedText(c, "复制 Diff", "Copy diff")
+	return sharedText(c, "approvalCopyDiffLabel")
 }
 
 func copyCopyCWDLabel(c *ui.Context) string {
-	return localizedText(c, "复制目录", "Copy directory")
+	return sharedText(c, "approvalCopyCWDLabel")
 }
 
 func copyWorkingDirectoryLabel(c *ui.Context) string {
-	return localizedText(c, "工作目录", "Working directory")
+	return sharedText(c, "approvalWorkingDirectoryLabel")
 }
 
 func copyWorkingDirectoryMissing(c *ui.Context) string {
-	return localizedText(c, "未提供工作目录，请核对执行范围。", "Working directory not specified. Verify execution scope.")
+	return sharedText(c, "approvalWorkingDirectoryMissing")
 }
 
 func copyCommandLabel(c *ui.Context) string {
-	return localizedText(c, "执行命令", "Command")
+	return sharedText(c, "approvalCommandLabel")
 }
 
 func copyCommandMissing(c *ui.Context) string {
-	return localizedText(c, "缺少完整命令内容，请核对后再继续。", "Command text is missing. Verify full scope before continuing.")
+	return sharedText(c, "approvalCommandMissing")
 }
 
 func copyMissingDetailDefault(c *ui.Context) string {
-	return localizedText(c, "缺少审批详情，请核对完整范围后再决定。", "Details are unavailable. Verify full scope before deciding.")
+	return sharedText(c, "approvalMissingDetailDefault")
 }
 
 func copyMissingFileContent(c *ui.Context) string {
-	return localizedText(c, "该文件缺少 Diff 与原文内容。", "No diff or file text is available for this file.")
+	return sharedText(c, "approvalMissingFileContent")
 }
 
 func copyBinaryPatchNotice(c *ui.Context) string {
-	return localizedText(c, "二进制文件变更（无文本 Diff）。", "Binary file change (line diff unavailable).")
+	return sharedText(c, "approvalBinaryPatchNotice")
 }
 
 func copyOtherLabel(c *ui.Context) string {
-	return localizedText(c, "其他", "Other")
+	return sharedText(c, "approvalOtherLabel")
 }
 
 func copyOtherDescription(c *ui.Context) string {
-	return localizedText(c, "输入自定义回答", "Enter a custom answer")
+	return sharedText(c, "approvalOtherDescription")
 }
 
 func copyOtherInputLabel(c *ui.Context) string {
-	return localizedText(c, "自定义回答", "Custom answer")
+	return sharedText(c, "approvalOtherInputLabel")
 }
 
 func copyOtherPlaceholder(c *ui.Context) string {
-	return localizedText(c, "输入回答…", "Type your answer…")
+	return sharedText(c, "approvalOtherPlaceholder")
 }
 
 func copyQuestionAnswerLabel(c *ui.Context) string {
-	return localizedText(c, "回答", "Answer")
+	return sharedText(c, "approvalQuestionAnswerLabel")
 }
 
 func copyQuestionMissing(c *ui.Context) string {
-	return localizedText(c, "缺少提问详情。", "Question details are unavailable.")
+	return sharedText(c, "approvalQuestionMissing")
 }
 
 func copyActionsLabel(c *ui.Context) string {
-	return localizedText(c, "审批操作", "Approval actions")
+	return sharedText(c, "approvalActionsLabel")
 }
 
 // formatBytes renders a non-negative byte size compactly using IEC/SI-style

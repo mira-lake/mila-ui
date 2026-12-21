@@ -576,3 +576,47 @@ func TestSendButtonKeyDoesNotLeakToFollowingSibling(t *testing.T) {
 		t.Fatalf("sibling clicks = (%d, %d), want (1, 1)", firstClicks, secondClicks)
 	}
 }
+
+func TestKeyboardActivationGuards(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		var sends, checks int
+		var allow, disableOnKey bool
+		h := testkit.New(t, func() {
+			parent := ui.Column()
+			parent.ObserveInput(func(ev ui.InputEvent) {
+				if disableOnKey && ev.Kind == ui.InputKeyDown {
+					parent.Disabled(true)
+				}
+			})
+			parent.Children(func() {
+				sendbutton.Button(sendbutton.Options{Labels: sendLabels(), OnSend: func() { sends++ }, CaptureTarget: func() func() bool { return func() bool { checks++; return allow } }})
+			})
+		}, testkit.WithSize(200, 100))
+		h.MustFocus("Send message")
+		h.Key(0, key)
+		if sends != 0 || checks != 1 {
+			t.Fatalf("%v rejected target: sends=%d checks=%d", key, sends, checks)
+		}
+		allow = true
+		h.KeyPress(0, key)
+		if sends != 1 {
+			t.Fatalf("%v did not send on key down", key)
+		}
+		h.KeyRelease(0, key)
+		h.SetWindowHidden(true)
+		h.Key(0, key)
+		if sends != 1 {
+			t.Fatalf("%v sent while hidden", key)
+		}
+		h.SetWindowHidden(false)
+		h.Frame()
+		if !h.Focused("Send message") {
+			h.MustFocus("Send message")
+		}
+		disableOnKey = true
+		h.Key(0, key)
+		if sends != 1 {
+			t.Fatalf("%v sent under disabled ancestor", key)
+		}
+	}
+}

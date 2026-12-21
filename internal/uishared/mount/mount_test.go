@@ -42,7 +42,8 @@ func TestBindWithoutRetire(t *testing.T) {
 			tt := newTester(t, func() {
 				winCtx = ui.Current()
 				ui.Show(mounted, func() {
-					bindReader(current, nil)
+					b := Bind(current.Peek(), nil)
+					ui.Watch(current.Get, func(next, _ int) { b.Set(next, nil) })
 				})
 			})
 			active := activeOwners[int](winCtx, false)
@@ -67,49 +68,6 @@ func TestBindWithoutRetire(t *testing.T) {
 				t.Fatalf("owner map after unmount = %v (windows=%d)", got, windowRegistryCount())
 			}
 		})
-	}
-}
-
-func TestBindReaderRetiresReplacedOwner(t *testing.T) {
-	mounted := ui.NewSignal(true)
-	current := ui.NewSignal(1)
-	var retired []int
-	var winCtx *ui.Context
-
-	tt := newTester(t, func() {
-		winCtx = ui.Current()
-		ui.Show(mounted, func() {
-			bindReader(current, func(owner int) {
-				retired = append(retired, owner)
-			})
-		})
-	})
-
-	current.Set(2)
-	tt.Frame()
-	if !slices.Equal(retired, []int{1}) {
-		t.Fatalf("retired after replacement = %v, want [1]", retired)
-	}
-	active := activeOwners[int](winCtx, false)
-	if active[1] != nil || active[2] == nil {
-		t.Fatalf("active owners after replacement = %v, want only 2", active)
-	}
-
-	current.Set(0)
-	tt.Frame()
-	if !slices.Equal(retired, []int{1, 2}) {
-		t.Fatalf("retired after detach = %v, want [1 2]", retired)
-	}
-	if got := activeOwners[int](winCtx, false); len(got) != 0 || windowRegistryCount() != 0 {
-		t.Fatalf("owner map after detach = %v (windows=%d)", got, windowRegistryCount())
-	}
-
-	current.Set(3)
-	tt.Frame()
-	mounted.Set(false)
-	tt.Frame()
-	if !slices.Equal(retired, []int{1, 2, 3}) {
-		t.Fatalf("retired after unmount = %v, want [1 2 3]", retired)
 	}
 }
 
@@ -184,49 +142,11 @@ func TestBindSupersededMountRetiresOnlyActiveOwner(t *testing.T) {
 	}
 }
 
-func TestBindFuncSwitchesOwnersAndAllowsSignalWritesInRetire(t *testing.T) {
-	mounted := ui.NewSignal(true)
-	ownerSig := ui.NewSignal("first")
-	lastRetired := ui.NewSignal("")
-	var log []string
-
-	tt := newTester(t, func() {
-		ui.Show(mounted, func() {
-			bindFunc(ownerSig.Get, func(owner string) {
-				log = append(log, owner)
-				lastRetired.Set(owner)
-			})
-		})
-	})
-
-	ownerSig.Set("second")
-	tt.Frame()
-	if !slices.Equal(log, []string{"first"}) || lastRetired.Peek() != "first" {
-		t.Fatalf("after switch: log=%v lastRetired=%q", log, lastRetired.Peek())
-	}
-	ownerSig.Set("")
-	tt.Frame()
-	if !slices.Equal(log, []string{"first", "second"}) || lastRetired.Peek() != "second" {
-		t.Fatalf("after detach: log=%v lastRetired=%q", log, lastRetired.Peek())
-	}
-	mounted.Set(false)
-	tt.Frame()
-	if len(log) != 2 {
-		t.Fatalf("unmounting detached binding retired again: %v", log)
-	}
-}
-
-func TestBindNilReaderAndCloseIdempotent(t *testing.T) {
-	var nilSig *ui.Signal[int]
-	var b1, b2 *Binding[int]
-	_ = newTester(t, func() {
-		b1 = bindReader[int](nil, nil)
-		b2 = bindReader[int](nilSig, nil)
-		_ = bindFunc[int](nil, nil)
-	})
+func TestBindCloseIdempotent(t *testing.T) {
+	var b1 *Binding[int]
+	newTester(t, func() { b1 = Bind(0, nil) })
 	b1.Close()
 	b1.Close()
-	b2.Close()
 	var nilBinding *Binding[int]
 	nilBinding.Set(1, nil)
 	nilBinding.Close()

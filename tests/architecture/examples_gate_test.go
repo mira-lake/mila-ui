@@ -48,6 +48,7 @@ func TestExamplesBlackBoxImports(t *testing.T) {
 
 	fset := token.NewFileSet()
 	checkedFiles := 0
+	hasTests := make(map[string]bool)
 	err := filepath.WalkDir(examplesRoot, func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -56,6 +57,8 @@ func TestExamplesBlackBoxImports(t *testing.T) {
 			return nil
 		}
 		checkedFiles++
+		dir := filepath.Dir(path)
+		hasTests[dir] = hasTests[dir] || strings.HasSuffix(d.Name(), "_test.go")
 		file, parseErr := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
 		if parseErr != nil {
 			t.Errorf("parse %s: %v", path, parseErr)
@@ -80,6 +83,11 @@ func TestExamplesBlackBoxImports(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("walk %s: %v", examplesRoot, err)
+	}
+	for dir, found := range hasTests {
+		if !found {
+			t.Errorf("%s needs a *_test.go file", dir)
+		}
 	}
 	if checkedFiles == 0 {
 		t.Fatalf("expected at least one Go file under %s", examplesRoot)

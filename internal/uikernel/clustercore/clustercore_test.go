@@ -589,3 +589,19 @@ func TestSpringTrackNonFiniteParamsFallBackAndSettle(t *testing.T) {
 		_ = i
 	}
 }
+
+func TestGridExtremeViewport(t *testing.T) {
+	for _, height := range []float64{1e9, 2e-4} {
+		got := reflowGridInViewport(LayoutLineRight, 64, 1e-4, 1e-4, 0, Point{5e8, height / 2}, 1e9, height, 0)
+		seen := map[Point]bool{}
+		for _, p := range got {
+			if !isFinite(p.X) || !isFinite(p.Y) || p.X < 0 || p.X > 1e9 || p.Y < 0 || p.Y > height || seen[p] {
+				t.Fatalf("invalid or duplicate point %+v", p)
+			}
+			seen[p] = true
+		}
+		if len(seen) != 64 {
+			t.Fatalf("got %d grid points", len(seen))
+		}
+	}
+}

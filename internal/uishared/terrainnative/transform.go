@@ -78,7 +78,7 @@ func (m mat4) flat() ui.Matrix {
 		m[12] / k, m[13] / k,
 	}
 	for _, n := range v {
-		if math.IsNaN(n) || math.IsInf(n, 0) {
+		if math.IsNaN(n) || math.Abs(n) > math.MaxFloat32 {
 			return ui.Matrix{}
 		}
 	}
@@ -152,6 +152,10 @@ func Faces(dst []ui.Matrix, view ViewMatrix, faces []terraincore.Face, heights *
 		dst = dst[:len(faces)]
 	}
 	for i, face := range faces {
+		if heights == nil || face.Cell < 0 || face.Cell >= len(heights) || face.Side < 0 || face.Side >= len(faceRotation) {
+			dst[i] = ui.Matrix{}
+			continue
+		}
 		x, z := float32(face.Cell%24)-11.5, float32(face.Cell/24)-3
 		h := heights[face.Cell]
 		const half = terraincore.Half

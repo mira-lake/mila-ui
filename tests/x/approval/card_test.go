@@ -564,3 +564,106 @@ func TestStaleReleaseNeverActsOnReplacement(t *testing.T) {
 		t.Fatalf("wrong current target %v", hits)
 	}
 }
+
+func TestCompositionRetiresWithEditor(t *testing.T) {
+	for _, mode := range []string{"collapse", "preset"} {
+		t.Run(mode, func(t *testing.T) {
+			var st approval.State
+			st.SetOpen(true)
+			hits := 0
+			h := testkit.New(t, func() {
+				approval.Card(&st, approval.Options{Name: prop.Str("Review"),
+					Questions: []approval.Question{{Header: "Target", Other: true, Options: []approval.Option{{Label: "Preset"}}}},
+					Actions:   []approval.Action{{Label: "Approve", OnClick: func() { hits++ }}}})
+			}, testkit.WithSize(540, 520), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.MustClick("Other")
+			h.MustFocus("Custom answer")
+			h.Compose("ni", 2)
+			if mode == "collapse" {
+				st.SetOpen(false)
+				h.Frame()
+				st.SetOpen(true)
+			} else {
+				st.SetAnswer(0, "Preset")
+			}
+			h.Frame()
+			h.MustClick("Approve")
+			if hits != 1 {
+				t.Fatal("retired composition blocked the next decision")
+			}
+		})
+	}
+}
+
+func TestActionShortcutAndDragOff(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+	hits, shortcuts := 0, 0
+	disable := false
+	h := testkit.New(t, func() {
+		parent := ui.Column()
+		parent.OnKey(func(ev ui.KeyEvent) bool {
+			if ev.Key == ui.KeySpace && ev.Mods == ui.Ctrl {
+				shortcuts++
+				return true
+			}
+			return false
+		})
+		parent.ObserveInput(func(ev ui.InputEvent) {
+			if disable && ev.Kind == ui.InputKeyDown {
+				parent.Disabled(true)
+			}
+		})
+		parent.Children(func() {
+			approval.Card(&st, approval.Options{Name: prop.Str("Review"), Command: &approval.Command{Text: "echo ok", CWD: "."},
+				OnConfirmKey: func(ev ui.KeyEvent) bool { return ev.Mods == ui.Ctrl && ev.Key == ui.KeyEnter },
+				Actions:      []approval.Action{{Label: "Approve", OnClick: func() { hits++ }}}})
+		})
+	}, testkit.WithSize(520, 480), testkit.WithReduceMotion(true))
+	h.MustFocus("Approve")
+	h.Key(ui.Ctrl, ui.KeySpace)
+	if shortcuts != 1 || hits != 0 {
+		t.Fatalf("shortcuts=%d actions=%d", shortcuts, hits)
+	}
+	pt := h.MustFind("Approve").Center()
+	h.Press(pt, 0)
+	h.Release(ui.Point{X: 1, Y: 1})
+	h.Frame()
+	h.Key(0, ui.KeySpace)
+	if hits != 0 {
+		t.Fatal("drag-off release leaked into keyboard action")
+	}
+	h.MustClick("Approve")
+	if hits != 1 {
+		t.Fatal("fresh click was lost")
+	}
+	h.MustFocus("Approve")
+	disable = true
+	h.Key(ui.Ctrl, ui.KeyEnter)
+	if hits != 1 {
+		t.Fatal("disabled ancestor allowed confirmation")
+	}
+}
+
+func TestMissingCommandBinaryAndRecordedAnswer(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{Name: prop.Str("Review"), Command: &approval.Command{},
+			Files:     []approval.File{{Name: "data.bin", Patch: &editor.FilePatch{Binary: true}}},
+			Questions: []approval.Question{{Header: "Choice", Options: []approval.Option{{Label: "Preset"}}}}})
+	}, testkit.WithSize(720, 860), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	st.SetAnswer(0, "Previously recorded")
+	h.Frame()
+	for _, label := range []string{"Working directory not specified. Verify execution scope.", "Command text is missing. Verify full scope before continuing.", "Binary file change (line diff unavailable).", "Previously recorded"} {
+		if !h.HasText(label) {
+			t.Fatalf("missing %q in %v", label, h.Texts())
+		}
+	}
+	if h.MustAccessByRole(ui.RoleRadio, "Preset").Checked || h.HasText("Other") {
+		t.Fatal("unmatched answer changed available choices")
+	}
+}

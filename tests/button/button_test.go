@@ -185,3 +185,67 @@ func TestStyleButtonPreservesNativeDisabled(t *testing.T) {
 		})
 	}
 }
+
+func TestBindClickPreservesHostCallbacks(t *testing.T) {
+	for _, withTarget := range []bool{false, true} {
+		t.Run(fmt.Sprint(withTarget), func(t *testing.T) {
+			var capture func() func() bool
+			if withTarget {
+				capture = func() func() bool { return func() bool { return true } }
+			}
+			var inputs, leaves, hits int
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					b := button.Button("Action", button.Options{})
+					b.ObserveInput(func(ev ui.InputEvent) {
+						if ev.Kind == ui.InputPointerUp {
+							inputs++
+						}
+					})
+					b.OnFocusLeave(func() { leaves++ })
+					button.BindClick(b, capture, func() { hits++ })
+					ui.Button("Other")
+				})
+			})
+			h.MustClick("Action")
+			h.MustFocus("Other")
+			h.Frame()
+			if inputs != 1 || leaves != 1 || hits != 1 {
+				t.Fatalf("inputs=%d leaves=%d hits=%d", inputs, leaves, hits)
+			}
+		})
+	}
+}
+
+func TestBindClickCapturedWithOverlayAndHitSlop(t *testing.T) {
+	for _, overlay := range []bool{true, false} {
+		t.Run(fmt.Sprint(overlay), func(t *testing.T) {
+			var hits, target int
+			var b ui.Element
+			h := testkit.New(t, func() {
+				ui.Row().Style(s.Size(180, 70), s.Padding(16)).Children(func() {
+					b = ui.ButtonBase().Label("Act").Style(s.Size(100, 30), s.HitSlop(10))
+					button.BindClick(b, func() func() bool { at := target; return func() bool { return at == target } }, func() { hits++ })
+					if overlay {
+						ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(32767)).PassThrough(false)
+					}
+				})
+			})
+			r := b.Bounds()
+			pt := r.Center()
+			if !overlay {
+				pt.X = r.X - 4
+			}
+			h.ClickAt(pt)
+			if hits != 1 {
+				t.Fatalf("valid activation count=%d", hits)
+			}
+			h.Press(pt, 0)
+			target++
+			h.Release(pt)
+			if hits != 1 {
+				t.Fatal("stale activation")
+			}
+		})
+	}
+}

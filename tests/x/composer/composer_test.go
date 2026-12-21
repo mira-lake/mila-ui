@@ -955,3 +955,42 @@ func TestComposerVisibleMountAfterSizeWatcherKeepsFirstFrameToolbarLayout(t *tes
 		t.Fatalf("first-frame More actions click failed after earlier Size watcher: %v", err)
 	}
 }
+
+func TestReactiveVoiceAndSendTooltips(t *testing.T) {
+	reason := ui.NewSignal("Microphone unavailable")
+	status := ui.NewSignal(composer.StatusIdle)
+	state := composer.NewState()
+	starts := 0
+	h := testkit.New(t, func() {
+		composer.Composer(state, composer.Options{
+			Status: status.Get, OnStop: func() {}, OnSubmit: func(composer.SubmitEvent) {},
+			Voice: composer.VoiceOptions{Enabled: true, Unavailable: reason.Get, OnStart: func() { starts++ }},
+		})
+	}, testkit.WithSize(820, 380), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	check := func(label string, disabled bool) {
+		t.Helper()
+		h.MoveTo(ui.Point{X: 1, Y: 370})
+		h.Frame()
+		info := h.MustAccessByRole(ui.RoleButton, label)
+		if info.Disabled != disabled {
+			t.Fatalf("%s disabled=%v", label, info.Disabled)
+		}
+		h.MoveTo(testkit.AccessCenter(info))
+		h.Advance(time.Second)
+		if _, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok || !h.HasText(label) {
+			t.Fatalf("missing tooltip %q: %v", label, h.Texts())
+		}
+	}
+	check(reason.Peek(), true)
+	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, reason.Peek())))
+	if starts != 0 {
+		t.Fatal("unavailable microphone started")
+	}
+	reason.Set("")
+	check("Start recording", false)
+	status.Set(composer.StatusStreaming)
+	check("Stop", false)
+	status.Set(composer.StatusSubmitting)
+	check("Sending", true)
+}

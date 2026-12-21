@@ -15,7 +15,12 @@ func BindClick(b ui.Element, capture func() func() bool, action func()) {
 	if !b.Valid() || action == nil {
 		return
 	}
-	hidden := ui.Current().WindowHidden()
+	c := ui.Current()
+	if c == nil {
+		return
+	}
+	hidden := c.WindowHidden()
+	ui.OnCleanup(func() { b = ui.Element{} })
 	if capture == nil {
 		mount.BindFocusedClick(b, func() bool { return b.Valid() && !hidden.Peek() }, action)
 		return

@@ -3,8 +3,18 @@ package mount
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
+
+// OptionalGetter adapts a mounted reader to a property binding. Absent
+// readers, including typed nils, leave the property unbound.
+func OptionalGetter[T any](source ui.Reader[T]) func() T {
+	if readers.IsNil(source) {
+		return nil
+	}
+	return source.Get
+}
 
 // Alive returns a pointer to a bool that stays true until the current reactive
 // owner cleans up, avoiding a per-callsite cleanup closure.
@@ -49,13 +59,6 @@ func OptionalText(t prop.Text, attrs ...s.Attr) {
 func BindDisabled(el ui.Element, b prop.Bool) {
 	if b != nil {
 		el.Disabled(b)
-	}
-}
-
-// bindHidden binds el's hidden state when b is non-nil.
-func bindHidden(el ui.Element, b prop.Bool) {
-	if b != nil {
-		el.Hidden(b)
 	}
 }
 

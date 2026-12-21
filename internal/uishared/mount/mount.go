@@ -5,11 +5,11 @@ package mount
 import (
 	"reflect"
 	"runtime"
+	"slices"
 	"sync"
 	"weak"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type windowOwners struct {
@@ -20,55 +20,42 @@ type windowOwners struct {
 	cleanup        runtime.Cleanup
 }
 
-type pressObserverEntry struct {
-	id uint64
-	fn func(bool)
+type observer[T any] struct {
+	active bool
+	fn     func(T)
 }
 
-type pressObserverChain struct {
-	nextID  uint64
-	entries []pressObserverEntry
+type observerChain[T any] struct {
+	entries []*observer[T]
 }
 
-func (ch *pressObserverChain) dispatch(down bool) {
-	if ch == nil || len(ch.entries) == 0 {
-		return
-	}
-	if len(ch.entries) == 1 {
-		ch.entries[0].fn(down)
-		return
-	}
-	snapshot := make([]pressObserverEntry, len(ch.entries))
-	copy(snapshot, ch.entries)
-	for _, entry := range snapshot {
-		entry.fn(down)
+func (ch *observerChain[T]) add(fn func(T)) *observer[T] {
+	entry := &observer[T]{active: true, fn: fn}
+	ch.entries = append(ch.entries, entry)
+	return entry
+}
+
+func (ch *observerChain[T]) remove(entry *observer[T]) {
+	entry.active = false
+	if i := slices.Index(ch.entries, entry); i >= 0 {
+		ch.entries = slices.Delete(ch.entries, i, i+1)
 	}
 }
 
-type inputObserverEntry struct {
-	id uint64
-	fn func(ui.InputEvent)
+func (ch *observerChain[T]) dispatch(ev T) {
+	// Cleanup can retire a later listener during this dispatch.
+	var local [8]*observer[T]
+	for _, entry := range append(local[:0], ch.entries...) {
+		if entry.active {
+			entry.fn(ev)
+		}
+	}
 }
 
+type pressObserverChain = observerChain[bool]
 type inputObserverChain struct {
-	nextID      uint64
+	observerChain[ui.InputEvent]
 	releaseHost ui.Element
-	entries     []inputObserverEntry
-}
-
-func (ch *inputObserverChain) dispatch(ev ui.InputEvent) {
-	if ch == nil || len(ch.entries) == 0 {
-		return
-	}
-	if len(ch.entries) == 1 {
-		ch.entries[0].fn(ev)
-		return
-	}
-	snapshot := make([]inputObserverEntry, len(ch.entries))
-	copy(snapshot, ch.entries)
-	for _, entry := range snapshot {
-		entry.fn(ev)
-	}
 }
 
 func getOrCreateWindowOwnersLocked(c *ui.Context, wp weak.Pointer[ui.Context]) *windowOwners {
@@ -103,31 +90,26 @@ func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.I
 	} else if !ch.releaseHost.Valid() && releaseHost.Valid() {
 		ch.releaseHost = releaseHost
 	}
-	ch.nextID++
-	id := ch.nextID
-	ch.entries = append(ch.entries, inputObserverEntry{id: id, fn: fn})
+	entry := ch.add(fn)
 	windowsMu.Unlock()
 
 	if first {
 		el.ObserveInput(func(ev ui.InputEvent) { ch.dispatch(ev) })
 	}
 	ui.OnCleanup(func() {
+		var removeLeaf bool
 		var cleanup runtime.Cleanup
 		windowsMu.Lock()
 		if wo := windows[wp]; wo != nil {
 			if cur := wo.inputObservers[el]; cur == ch {
-				for i, entry := range ch.entries {
-					if entry.id == id {
-						ch.entries = append(ch.entries[:i], ch.entries[i+1:]...)
-						break
-					}
-				}
+				ch.remove(entry)
 				if len(ch.entries) == 0 {
 					delete(wo.inputObservers, el)
 					// A detached host is still a map key. Match the leaf so
 					// an old cleanup cannot remove its replacement.
 					if wo.releaseLeaves[ch.releaseHost] == el {
 						delete(wo.releaseLeaves, ch.releaseHost)
+						removeLeaf = true
 					}
 				}
 			}
@@ -138,6 +120,9 @@ func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.I
 		}
 		windowsMu.Unlock()
 		cleanup.Stop()
+		if removeLeaf && el.Valid() {
+			el.Remove()
+		}
 	})
 }
 
@@ -163,9 +148,7 @@ func observePress(c *ui.Context, el ui.Element, fn func(bool)) {
 		ch = &pressObserverChain{}
 		wo.pressObservers[el] = ch
 	}
-	ch.nextID++
-	id := ch.nextID
-	ch.entries = append(ch.entries, pressObserverEntry{id: id, fn: fn})
+	entry := ch.add(fn)
 	windowsMu.Unlock()
 
 	if first {
@@ -176,12 +159,7 @@ func observePress(c *ui.Context, el ui.Element, fn func(bool)) {
 		windowsMu.Lock()
 		if wo := windows[wp]; wo != nil {
 			if cur := wo.pressObservers[el]; cur == ch {
-				for i, entry := range ch.entries {
-					if entry.id == id {
-						ch.entries = append(ch.entries[:i], ch.entries[i+1:]...)
-						break
-					}
-				}
+				ch.remove(entry)
 				if len(ch.entries) == 0 {
 					delete(wo.pressObservers, el)
 				}
@@ -408,37 +386,6 @@ func newBinding[T comparable](c *ui.Context) *Binding[T] {
 func Bind[T comparable](owner T, retire func(T)) *Binding[T] {
 	b := newBinding[T](ui.Current())
 	b.Set(owner, retire)
-	return b
-}
-
-// bindReader tracks a reactive owner reader for the active reactive owner's
-// lifetime. Replacing the owner retires the previous owner, a zero owner
-// detaches the current binding, and unmounting retires the active owner unless
-// superseded. A nil or typed-nil reader starts detached without creating a
-// watch.
-func bindReader[T comparable](owner ui.Reader[T], retire func(T)) *Binding[T] {
-	b := newBinding[T](ui.Current())
-	if readers.IsNil(owner) {
-		return b
-	}
-	readers.WatchSnapshot(owner.Get, func(next, _ T) {
-		b.Set(next, retire)
-	})
-	return b
-}
-
-// bindFunc tracks a reactive owner getter for the active reactive owner's
-// lifetime. The owner function must read at least one reactive signal; use
-// Bind for static owners. A nil getter starts detached without creating a
-// watch.
-func bindFunc[T comparable](owner func() T, retire func(T)) *Binding[T] {
-	b := newBinding[T](ui.Current())
-	if owner == nil {
-		return b
-	}
-	readers.WatchSnapshot(owner, func(next, _ T) {
-		b.Set(next, retire)
-	})
 	return b
 }
 

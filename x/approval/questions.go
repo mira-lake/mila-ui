@@ -165,6 +165,7 @@ func mountQuestionItem(
 
 		a := st.answer(index)
 		input := func(key string, label func() string) {
+			ui.OnCleanup(func() { ime.composing = false })
 			editor := textarea.TextArea(a.text, textarea.Options{Label: label, Placeholder: func() string { return copyOtherPlaceholder(c) }, Size: theme.ControlSmall, MinLines: 2, MaxLines: 6, ReadOnly: readOnly})
 			editor.Element.Key(key).OnFocusLeave(func() { ime.composing = false })
 		}

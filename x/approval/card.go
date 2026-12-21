@@ -45,7 +45,10 @@ func Card(state *State, options Options) ui.Element {
 	)
 	tokens := paintutil.ObserveTheme(root)
 	hostDis := paintutil.EffectiveDisabled(root)
-	inactive := func() bool { return !*alive || winHidden.Peek() || hostDis.Peek() }
+	probe := paintutil.DisabledProbe(root)
+	inactive := func() bool {
+		return !*alive || winHidden.Peek() || hostDis.Peek() || mount.DisabledSync(root, probe)
+	}
 	ime := &imeTracker{}
 	readers.WatchBool(func() bool {
 		return winHidden.Get() || !winActive.Get() || hostDis.Get()
@@ -288,12 +291,24 @@ func mountActionButton(act Action, key string, readOnly func() bool, confirmKey 
 	b := button.Button(act.Label, button.Options{Style: button.Style{Variant: variant, Size: button.Small}}).Key(key).Disabled(disabled)
 	// Only a primary press on this button can arm the following click.
 	// A native keyboard activation must never reuse a previous pointer press.
+	c := ui.Current()
+	var generation uint64
 	released := false
 	blocked := mount.GuardTargetRelease(b, func() func() bool {
+		generation++
+		at := generation
 		released = false
 		armed := ime.primary && enabled()
 		return func() bool {
-			released = armed && ime.primary && enabled()
+			released = at == generation && armed && ime.primary && enabled()
+			if released {
+				// Dragging off the button can leave a release without a click.
+				c.Post(func() {
+					if generation == at {
+						released = false
+					}
+				})
+			}
 			return released
 		}
 	})
@@ -306,8 +321,10 @@ func mountActionButton(act Action, key string, readOnly func() bool, confirmKey 
 	})
 	b.OnKey(func(ev ui.KeyEvent) bool {
 		switch ev.Key {
-		case ui.KeySpace, ui.KeyEscape:
-			return true
+		case ui.KeySpace:
+			return ev.Mods == 0 || ev.Mods == ui.Shift
+		case ui.KeyEscape:
+			return ev.Mods == 0
 		case ui.KeyEnter:
 			if ev.Mods != 0 && !ev.Repeat && confirmKey != nil && enabled() && b.Valid() && ui.Untrack(b.Focused) && confirmKey(ev) {
 				act.OnClick()

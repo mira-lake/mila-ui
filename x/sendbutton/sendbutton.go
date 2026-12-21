@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -239,9 +240,16 @@ func Button(o Options) ui.Element {
 			return generation == at && peekAction() == armed && (current == nil || current())
 		}
 	}, func() { dispatchAction(peekAction()) })
+	winHidden := c.WindowHidden()
+	probe := paintutil.DisabledProbe(b)
 	b.OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
-			if !ev.Repeat {
+			if !ev.Repeat && !winHidden.Peek() && !mount.DisabledSync(b, probe) {
+				if o.CaptureTarget != nil {
+					if check := o.CaptureTarget(); check != nil && !check() {
+						return true
+					}
+				}
 				dispatchAction(peekAction())
 			}
 			return true

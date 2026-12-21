@@ -14,7 +14,6 @@ import (
 func TestHelpersSingleArgPropBindings(t *testing.T) {
 	ui.TakeTurn(t)
 	optText := ui.NewSignal("")
-	hidden := ui.NewSignal(false)
 	dis := ui.NewSignal(false)
 
 	tt := ui.NewTester(func() {
@@ -27,8 +26,6 @@ func TestHelpersSingleArgPropBindings(t *testing.T) {
 			child := ui.ButtonBase().Style(s.Size(40, 20))
 			BindDisabled(child, nil)
 			BindDisabled(child, dis.Get)
-			bindHidden(child, nil)
-			bindHidden(child, hidden.Get)
 			BindLabel(child, nil)
 			BindLabel(child, prop.Str("ChildBtn"))
 			BindDescription(child, nil)

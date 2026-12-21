@@ -239,7 +239,7 @@ func fileTools(c *ui.Context, st *State, f File, showingRaw func() bool) {
 				Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true, Selected: st.wrap.Get},
 				Icon:  func() *ui.SVG { return icons.WrapText() },
 			}).Key("approval-file-wrap")
-			mount.BindGuardedClick(wrap, nil, func() { st.wrap.Set(!st.wrap.Peek()) })
+			button.BindClick(wrap, nil, func() { st.wrap.Set(!st.wrap.Peek()) })
 		}
 		if f.Name != "" {
 			button.CopyButton(func() string { return sharedText(c, "fileTreeCopyPath") }, f.Name, copyOptions()).Key("approval-file-copy-path")

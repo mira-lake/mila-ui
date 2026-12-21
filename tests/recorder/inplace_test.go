@@ -2,12 +2,8 @@ package recorder_test
 
 import (
 	"bytes"
-	"fmt"
 	"image"
-	"image/png"
 	"math"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -15,7 +11,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/sendbutton"
@@ -600,201 +595,6 @@ func TestRecorderInPlaceQuietHighContrastBorders(t *testing.T) {
 				t.Fatalf("%s: Quiet press border did not change from hover border (%+v)", tc.name, pressEdge)
 			}
 		})
-	}
-}
-
-// TestRecorderInPlaceVisualEvidence renders three-theme contact sheets
-// (Moon Light, Moon Dark, OLED Pure Black) when MILA_RECORDER_SHOTS is set.
-func TestRecorderInPlaceVisualEvidence(t *testing.T) {
-	outDir := os.Getenv("MILA_RECORDER_SHOTS")
-	if outDir == "" {
-		return
-	}
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	modes := []struct {
-		slug string
-		name string
-		mode theme.AppearanceMode
-	}{
-		{"light", "Moon Light", theme.AppearanceLight},
-		{"dark", "Moon Dark", theme.AppearanceDark},
-		{"oled", "OLED Pure Black", theme.AppearanceBlack},
-	}
-
-	for _, tm := range modes {
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: tm.mode})
-		tok := app.Tokens()
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Size(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20), s.Gap(16)).Children(func() {
-				ui.Text(fmt.Sprintf("In-Place Recorder · %s (28x28 pairing + Appearances & Sizes)", tm.name)).
-					Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(tok.Text.Primary))
-
-				ui.Text("1. Beside SendButton on Composer surface (28 DIP Quiet)").
-					Style(s.FontSize(11), s.TextColor(tok.Text.Muted))
-				ui.Row().Style(s.Gap(12), s.Wrap(true)).Children(func() {
-					type cell struct {
-						key      string
-						title    string
-						phase    recorder.Phase
-						disabled bool
-						sendEmp  bool
-					}
-					cells := []cell{
-						{"idle-ready", "Idle + Send", recorder.Idle, false, false},
-						{"idle-focus", "Idle Focus", recorder.Idle, false, false},
-						{"rec-ready", "Recording + Send", recorder.Recording, false, false},
-						{"rec-focus", "Rec Focus", recorder.Recording, false, false},
-						{"proc-ready", "Processing + Send", recorder.Processing, false, false},
-						{"proc-focus", "Proc Focus", recorder.Processing, false, false},
-						{"proc-empty", "Proc + Empty Send", recorder.Processing, false, true},
-						{"disabled", "Disabled", recorder.Idle, true, true},
-					}
-					for _, cl := range cells {
-						ui.Column().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-							ui.Row().Style(
-								s.Height(44), s.Padding(0, 10), s.Gap(6), s.Align(s.Center),
-								s.Radius(12), s.Background(tok.Surface.Raised), s.BorderWidth(1), s.BorderColor(tok.Border.Control),
-							).Children(func() {
-								recorder.Recorder(recorder.Options{
-									Expansion:    recorder.InPlace,
-									Size:         recorder.SizeSmall,
-									Appearance:   recorder.Quiet,
-									Phase:        constPhase(cl.phase),
-									Elapsed:      constDur(9 * time.Second),
-									StartLabel:   prop.Str("start-" + cl.key),
-									ConfirmLabel: prop.Str("confirm-" + cl.key),
-									BusyLabel:    prop.Str("busy-" + cl.key),
-									OnStart:      func() {},
-									OnConfirm:    func() {},
-									OnCancel:     func() {},
-								}).Disabled(cl.disabled)
-								sendbutton.Button(sendbutton.Options{
-									Status: func() sendbutton.Status { return sendbutton.Idle }, Empty: prop.Flag(cl.sendEmp),
-									Size: button.Small, Shape: sendbutton.Round,
-									OnSend: func() {},
-								})
-							})
-							ui.Text(cl.title).Style(s.FontSize(11), s.TextColor(tok.Text.Muted))
-						})
-					}
-				})
-
-				ui.Text("2. Appearances (Quiet / Outline / Soft) × Phases (Idle / Recording / Processing) at 36 DIP").
-					Style(s.FontSize(11), s.TextColor(tok.Text.Muted))
-				ui.Row().Style(s.Gap(18)).Children(func() {
-					for _, ap := range []struct {
-						name string
-						val  recorder.Appearance
-					}{
-						{"Quiet", recorder.Quiet},
-						{"Outline", recorder.Outline},
-						{"Soft", recorder.Soft},
-					} {
-						ui.Column().Style(s.Gap(6)).Children(func() {
-							ui.Text(ap.name).Style(s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(tok.Text.Secondary))
-							ui.Row().Style(
-								s.Gap(10), s.Align(s.Center), s.Padding(8, 12), s.Radius(12),
-								s.Background(tok.Surface.Raised), s.BorderWidth(1), s.BorderColor(tok.Border.Subtle),
-							).Children(func() {
-								for _, ph := range []recorder.Phase{recorder.Idle, recorder.Recording, recorder.Processing} {
-									recorder.Recorder(recorder.Options{
-										Expansion:  recorder.InPlace,
-										Size:       recorder.SizeMedium,
-										Appearance: ap.val,
-										Phase:      constPhase(ph),
-										Elapsed:    constDur(14 * time.Second),
-										OnStart:    func() {},
-										OnConfirm:  func() {},
-										OnCancel:   func() {},
-									})
-								}
-							})
-						})
-					}
-				})
-
-				ui.Text("3. Sizes (Small 28 / Medium 36 / Default 40 DIP)").
-					Style(s.FontSize(11), s.TextColor(tok.Text.Muted))
-				ui.Row().Style(s.Gap(18), s.Align(s.Center)).Children(func() {
-					for _, sz := range []struct {
-						name string
-						val  recorder.Size
-						bs   button.Size
-						d    float32
-					}{
-						{"Small 28", recorder.SizeSmall, button.Small, 28},
-						{"Medium 36", recorder.SizeMedium, button.Medium, 36},
-						{"Default 40", recorder.SizeDefault, button.Medium, 40},
-					} {
-						ui.Column().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-							ui.Row().Style(
-								s.Gap(8), s.Align(s.Center), s.Padding(8, 12), s.Radius(12),
-								s.Background(tok.Surface.Raised), s.BorderWidth(1), s.BorderColor(tok.Border.Subtle),
-							).Children(func() {
-								recorder.Recorder(recorder.Options{
-									Expansion: recorder.InPlace, Size: sz.val, Appearance: recorder.Outline,
-									Phase: constPhase(recorder.Idle), OnStart: func() {},
-								})
-								recorder.Recorder(recorder.Options{
-									Expansion: recorder.InPlace, Size: sz.val, Appearance: recorder.Outline,
-									Phase: constPhase(recorder.Recording), Elapsed: constDur(7 * time.Second), OnConfirm: func() {}, OnCancel: func() {},
-								})
-								recorder.Recorder(recorder.Options{
-									Expansion: recorder.InPlace, Size: sz.val, Appearance: recorder.Outline,
-									Phase: constPhase(recorder.Processing), Elapsed: constDur(7 * time.Second), OnCancel: func() {},
-								})
-								sb := sendbutton.Button(sendbutton.Options{
-									Status: func() sendbutton.Status { return sendbutton.Idle }, Size: sz.bs, Shape: sendbutton.Round, OnSend: func() {},
-								})
-								if sz.d == 40 {
-									sb.Style(s.Width(40), s.Height(40), s.Radius(20))
-								}
-							})
-							ui.Text(sz.name).Style(s.FontSize(11), s.TextColor(tok.Text.Muted))
-						})
-					}
-				})
-			})
-		}, testkit.WithSize(920, 420), testkit.WithMode(tm.mode))
-		h.SetLocale("en")
-		h.Advance(700 * time.Millisecond)
-
-		save := func(suffix string) {
-			t.Helper()
-			dst := filepath.Join(outDir, fmt.Sprintf("inplace-%s-%s.png", tm.slug, suffix))
-			f, err := os.Create(dst)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer f.Close()
-			if err := png.Encode(f, h.Image()); err != nil {
-				t.Fatal(err)
-			}
-		}
-
-		save("sheet")
-		for _, target := range []struct {
-			suffix string
-			label  string
-		}{
-			{"focus-idle", "start-idle-focus"},
-			{"focus-recording", "confirm-rec-focus"},
-			{"focus-processing", "busy-proc-focus"},
-		} {
-			for range 20 {
-				if h.Focused(target.label) {
-					break
-				}
-				h.Key(0, ui.KeyTab)
-			}
-			if !h.Focused(target.label) {
-				t.Fatalf("%s: could not Tab to %s", tm.slug, target.label)
-			}
-			save(target.suffix)
-		}
 	}
 }
 

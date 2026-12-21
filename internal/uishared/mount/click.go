@@ -6,7 +6,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
-func disabledSync(el, sentinel ui.Element) bool {
+// DisabledSync checks inherited disablement before the next paint. A
+// singular host transform alone does not indicate a disabled control.
+func DisabledSync(el, sentinel ui.Element) bool {
 	if !el.Valid() {
 		return true
 	}
@@ -52,115 +54,28 @@ func bindGuardedClick(el ui.Element, mode clickMode, allow func() bool, onClick 
 	if !el.Valid() || onClick == nil {
 		return
 	}
-	useLeaf := mode == rootClick
-	c := ui.Current()
-	alive := true
-	disSentinel := paintutil.DisabledProbe(el)
-	ui.OnCleanup(func() {
-		alive = false
-		el = ui.Element{}
-		disSentinel = ui.Element{}
-	})
-
-	var (
-		sawInputDown   bool
-		obsActive      bool
-		primaryOwned   bool
-		checkFocus     bool
-		releaseEnabled bool
-		blockClick     bool
-		leaf           ui.Element
-		obsMounted     bool
-	)
-
-	onInput := func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				sawInputDown = true
-				releaseEnabled = false
-				blockClick = false
-			}
-		case ui.InputPointerUp:
-			if ev.Button == 0 {
-				sawInputDown = false
-				if !ev.Canceled {
-					releaseEnabled = true
-				}
-			}
-		case ui.InputKeyDown, ui.InputKeyUp:
-			blockClick = false
-		}
-	}
-	if useLeaf {
-		leaf, obsMounted = observeReleaseWithLeaf(el, onInput)
-	} else {
-		observeInput(c, el, onInput)
-	}
-
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			obsActive = sawInputDown
-			sawInputDown = false
-			releaseEnabled = false
-			blockClick = false
-			primaryOwned = ev.Button == 0 && !disabledSync(el, disSentinel)
-			checkFocus = mode == focusClick && ui.Untrack(el.Focused)
-		case ui.PointerCancel:
-			sawInputDown = false
-			obsActive = false
-			primaryOwned = false
-			releaseEnabled = false
-			blockClick = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				primaryOwned = false
-				return
-			}
-			r := el.LayoutBounds()
-			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
-			inObs := inBox
-			if useLeaf {
-				inObs = false
-				if obsMounted && leaf.Valid() {
-					lr := leaf.LayoutBounds()
-					lx, ly := r.X+ev.X, r.Y+ev.Y
-					inObs = lr.W > 0 && lr.H > 0 && lx >= lr.X && ly >= lr.Y && lx < lr.X+lr.W && ly < lr.Y+lr.H
-				}
-			}
-			ui.Flush()
-			wasObs := obsActive
-			wasOwned := primaryOwned && (!checkFocus || ui.Untrack(el.Focused))
-			wasEnabled := releaseEnabled
-			sawInputDown = false
-			obsActive = false
-			primaryOwned = false
-			releaseEnabled = false
-
-			blocked := !wasOwned || (!wasEnabled && inObs && (useLeaf || wasObs))
-			if blocked && (inBox || wasEnabled) {
-				blockClick = true
-				c.Post(func() {
-					if alive {
-						blockClick = false
-					}
-				})
-			} else {
-				blockClick = false
-			}
-		}
-	})
-
+	guard := newPressGuard(el, mode, nil, nil)
 	el.OnClick(func() {
-		if blockClick {
-			blockClick = false
-			return
+		if !guard.consumeBlocked() && (allow == nil || allow()) {
+			onClick()
 		}
-		if allow != nil && !allow() {
-			return
+	})
+}
+
+// BindAvailableClick cancels a pending press if the control becomes unavailable
+// while its native Disabled property remains under the caller's control.
+func BindAvailableClick(el ui.Element, unavailable func() bool, onClick func()) {
+	guard := newPressGuard(el, focusClick, nil, unavailable)
+	ui.Watch(unavailable, func(off, _ bool) {
+		if off {
+			guard.pointer.active = false
+			guard.space.active = false
 		}
-		onClick()
+	})
+	el.OnClick(func() {
+		if !guard.consumeBlocked() && !ui.Untrack(unavailable) {
+			onClick()
+		}
 	})
 }
 
@@ -177,18 +92,6 @@ func GuardTargetRelease(el ui.Element, capture func() func() bool) func() bool {
 	if !el.Valid() {
 		return readers.False
 	}
-	sentinel := paintutil.DisabledProbe(el)
-	ui.OnCleanup(func() {
-		el = ui.Element{}
-		sentinel = ui.Element{}
-	})
-	guard := newPressGuard(el, func() bool {
-		return disabledSync(el, sentinel)
-	})
-	if capture != nil {
-		guard.capture = capture
-		// After focus moves, Space is canceled and its key-up goes elsewhere.
-		el.OnFocusLeave(func() { guard.space = press{} })
-	}
+	guard := newPressGuard(el, focusClick, capture, nil)
 	return func() bool { return guard.consumeBlocked() }
 }

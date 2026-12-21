@@ -2,6 +2,7 @@ package mount
 
 import (
 	"testing"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -75,5 +76,78 @@ func TestObserveReleaseRemovesRetiredHosts(t *testing.T) {
 	tt.Close()
 	if got := windowRegistryCount(); got != 0 {
 		t.Fatalf("closed host kept %d windows", got)
+	}
+}
+
+func TestCleanupDuringDispatch(t *testing.T) {
+	visible := ui.NewSignal(true)
+	var host, leaf ui.Element
+	var ch *inputObserverChain
+	var press *pressObserverChain
+	var c *ui.Context
+	hide := func() { visible.Set(false); ui.Flush() }
+	tt := newTester(t, func() {
+		c = ui.Current()
+		host = ui.ButtonBase().Style(s.Size(50, 30))
+		ObserveRelease(host, func(ui.InputEvent) { hide() })
+		ObservePress(host, func(bool) { hide() })
+		ui.Show(visible, func() {
+			leaf, _ = observeReleaseWithLeaf(host, func(ui.InputEvent) { t.Error("retired input observer ran") })
+			ObservePress(host, func(bool) { t.Error("retired press observer ran") })
+		})
+	})
+	windowsMu.Lock()
+	wo := windows[weak.Make(c)]
+	ch = wo.inputObservers[leaf]
+	press = wo.pressObservers[host]
+	windowsMu.Unlock()
+	ch.dispatch(ui.InputEvent{})
+	if len(ch.entries) != 1 || ch.entries[:2][1] != nil {
+		t.Fatal("input observer retained")
+	}
+	if !leaf.Valid() {
+		t.Fatal("shared leaf retired too early")
+	}
+	visible.Set(true)
+	tt.Frame()
+	press.dispatch(true)
+	if len(press.entries) != 1 || press.entries[:2][1] != nil {
+		t.Fatal("press observer retained")
+	}
+}
+
+func TestReleaseLeafRemovedFromSurvivingHost(t *testing.T) {
+	visible := ui.NewSignal(true)
+	var host, leaf ui.Element
+	tt := newTester(t, func() {
+		host = ui.ButtonBase()
+		ui.Show(visible, func() { leaf, _ = observeReleaseWithLeaf(host, func(ui.InputEvent) {}) })
+	})
+	if !leaf.Valid() {
+		t.Fatal("missing observer leaf")
+	}
+	visible.Set(false)
+	tt.Frame()
+	if !host.Valid() || leaf.Valid() {
+		t.Fatal("observer cleanup must remove only the leaf")
+	}
+}
+
+func TestBlockedPostsAreIsolated(t *testing.T) {
+	var c *ui.Context
+	tt := newTester(t, func() { c = ui.Current(); ui.Box() })
+	g := &pressGuard{alive: true}
+	g.finish(c, false)
+	checked := false
+	c.Post(func() {
+		checked = true
+		if !g.blocked {
+			t.Error("old post cleared newer rejection")
+		}
+	})
+	g.finish(c, false)
+	tt.Frame()
+	if !checked || g.blocked {
+		t.Fatal("newest post did not expire rejection")
 	}
 }
