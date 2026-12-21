@@ -57,7 +57,7 @@ rows := ui.NewMemoFunc(func() []run {
 cols := []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}
 table.Table(rows, func(r run) string { return r.ID }, cols, func(r run, col int) {
     ui.Text(r.Name)
-}, table.Options{Label: "Runs", Layout: layout, Sort: order}).Style(s.Height(320))
+}, table.Options{Label: prop.Str("Runs"), Layout: layout, Sort: order}).Style(s.Height(320))
 ```
 
 Publish new data through `source.Set`. For column visibility, retain a `table.ColumnLayout` and use its `Project` method with the complete catalog, the current layout and the hidden-ID map. See the [table guide](components/table.md) for projection and custom headers.
@@ -66,7 +66,7 @@ For a hierarchy, create `w.treeState` with `treetable.NewTreeTableState(rows)`, 
 
 ```go
 treetable.TreeTable(w.treeState, cols, w.renderCell, treetable.Options{
-    Label: "Resources", Selectable: true, OnLoad: w.loadChildren,
+    Label: prop.Str("Resources"), Selectable: prop.True, OnLoad: w.loadChildren,
 }).Style(s.Grow(1))
 ```
 
@@ -84,9 +84,7 @@ meter.ReadingRow(64, 100, meter.ReadingRowOptions{
 // Use a live cutout color and unread count on a tinted card.
 tokens := theme.TokensOf()
 badge.WithCutoutColor(func() s.Color { return tokens.Get().Surface.Base }, func() {
-    badge.Box(func() badge.Options {
-        return badge.Options{Count: w.unread.Get()}
-    }, w.icon)
+    badge.Box(w.unread.Get, badge.Options{}, w.icon)
 })
 ```
 

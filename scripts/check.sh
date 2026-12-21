@@ -86,7 +86,7 @@ while IFS= read -r pkg; do
     */tests/architecture|*/cmd/mila-ui-mcp) uncached_pkgs+=("$pkg") ;;
     # Official mode also runs tests/markdown and cmd/gallery uncached; fast mode
     # lets Go's content-addressed test cache skip unchanged packages.
-    */tests/markdown|*/tests/x/markdown|*/cmd/gallery)
+    */tests/markdown|*/cmd/gallery)
       if [[ "$mode" == fast ]]; then
         cached_pkgs+=("$pkg")
       else

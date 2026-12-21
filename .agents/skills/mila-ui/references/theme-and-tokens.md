@@ -66,4 +66,4 @@ Read `tok.InteractiveStyle(selected, hovered, pressed)` or `tok.DisabledStyle()`
 | `codeblock.CodeStyleTokyoNight` | `"tokyo-night"` | Tokyo Night / Tokyo Night Day |
 | `codeblock.CodeStyleDracula` | `"dracula"` | Dracula Classic / Alucard |
 
-Resolve an `*editor.Theme` for `codeblock`, `codeeditor`, or `diffviewer` with `codeblock.CodeThemeFor(c.Theme(), codeblock.CodeStyleTokyoNight)`.
+Resolve an `*editor.Theme` for `codeblock`, `codeeditor`, or `diffviewer` with `codeblock.CodeThemeFor(app.Theme, codeblock.CodeStyleTokyoNight)` (or pass `theme.TokensOf().Get().Native` from the active scope).

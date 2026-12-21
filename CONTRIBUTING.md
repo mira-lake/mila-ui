@@ -116,7 +116,7 @@ The [architecture test suite](tests/architecture) enforces long-term repository 
 - **`forbidden_zh_patterns`** and **`conditional_zh_rules`**: disallowed over-translations, colloquialisms, and verbose unit expansions, each paired with concrete `bad` / `good` examples that `scripts/test_check_locales.py` self-verifies.
 - **`preserved_format_tokens`** and **`required_verbatim_keys`**: exact tokens and labels kept verbatim in both languages.
 
-Before adding or revising UI copy, check `scripts/locale_glossary.json` and run `python3 scripts/check-locales.py`. The checker validates both locale catalogs (`internal/uishared/i18n/locales` and `internal/gallery/locales`) and hardcoded Chinese string literals in non-test Go files under `ui/`, `internal/gallery/`, and `internal/showcase/`. Whenever a new awkward translation is corrected, add a rule and its `bad` / `good` example to `scripts/locale_glossary.json` and re-run `python3 scripts/check-locales.py` to sweep the repository.
+Before adding or revising UI copy, check `scripts/locale_glossary.json` and run `python3 scripts/check-locales.py`. The checker validates both locale catalogs (`internal/uishared/i18n/locales` and `internal/gallery/locales`) and hardcoded Chinese string literals in non-test Go files under `ui/`, `x/`, `internal/gallery/`, and `internal/showcase/`. Whenever a new awkward translation is corrected, add a rule and its `bad` / `good` example to `scripts/locale_glossary.json` and re-run `python3 scripts/check-locales.py` to sweep the repository.
 
 ## Pre-Merge & Stage-Review Verification
 
@@ -154,17 +154,20 @@ The verifier runs in a fresh checkout of the outgoing commit. It stores logs
 and passing receipts under `mila-checks/` in the shared Git directory.
 
 - The default pre-push check (`scripts/check.sh pre-push`) runs the script
-  tests, locale and generated-file checks, formatting and SDK verification,
-  Go vet, package tests, the Gallery catalog tests and a native Gallery build.
+  tests (when applicable), locale and hygiene (`--strict`) checks, formatting
+  and SDK verification, generated-file checks, Wasm probe size gate
+  (`size_gate.py --profile probe`), Go vet, package tests, Gallery catalog
+  tests (when applicable), `go tool mygo vet .`, and a native Gallery build.
 - The full check (`scripts/check.sh full` or `MILA_FULL_VERIFY=1 git push`)
-  also runs the documentation examples, full Gallery tests, Wasm build and
-  Node Wasm tests. Use it for releases and SDK upgrades.
+  also runs the documentation examples, visual regression tests, full sharded
+  Gallery tests, Gallery Wasm build and Node Wasm tests. Use it for releases
+  and SDK upgrades.
 
 A matching full receipt also covers the fast check. A failed check blocks the
 push and leaves its log available. To check the current working tree directly,
 use `scripts/check.sh official`. Both checks load package-private tests from
-`tests/<package>/testdata/private` through `scripts/private_tests.py`. Plain
-`go test ./...` skips those files.
+`tests/<package>/testdata/private` and `tests/x/<package>/testdata/private`
+through `scripts/private_tests.py`. Plain `go test ./...` skips those files.
 
 For an interactive UI change, prefer verifying locally with the native Gallery
 (`go build -tags e2e ./cmd/gallery` with native UI automation, or

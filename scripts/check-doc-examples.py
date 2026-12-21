@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main():
     args = sys.argv[1:]
+    # Retain optional "official" positional argument for backward compatibility
+    # with existing callers, docs, and verifier tests.
     if args and args != ["official"]:
         raise SystemExit(f"unsupported arguments: {' '.join(args)}\nusage: check-doc-examples.py [official]")
     if not active_job():

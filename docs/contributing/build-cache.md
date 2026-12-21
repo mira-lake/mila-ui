@@ -31,8 +31,10 @@ persistent cache; no active job migration or process restart is required.
 Each job leases the persistent cache independently of its scratch lock. Concurrent
 jobs with different scratch roots can share it. Both locks pass to the command
 process, so killing the supervisor does not make live compiler work eligible for
-recovery or project-owned cache pruning. Default compiler parallelism remains
-`-p=2` and `GOMAXPROCS=2`, unless explicitly configured. These are per-job limits,
+recovery or project-owned cache pruning. Default compiler parallelism (`-p` and
+`GOMAXPROCS`) resolves to `min(4, cpu_count)` (falling back to `2` when CPU count
+is unavailable), capped by `MILA_BUILD_PROCS` when set (which also clamps larger
+explicit `-p` and `GOMAXPROCS` values). These are per-job limits,
 not a host-wide scheduler. Jobs require at least 3 GiB free on both filesystems
 at entry; that guard does not guarantee peak usage.
 

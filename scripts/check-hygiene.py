@@ -308,7 +308,7 @@ def scan_tracking_and_build_tags(root, rel_paths):
     findings = []
     synthetic_self = frozenset({
         "scripts/check-hygiene.py",
-        "scripts/test_wasm_build.py",
+        "scripts/test_check_hygiene.py",
     })
     for rel in rel_paths:
         if rel.startswith("licenses/") or rel in synthetic_self or "testdata" in Path(rel).parts:

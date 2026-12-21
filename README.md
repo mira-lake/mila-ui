@@ -134,9 +134,16 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/prop](ui/prop) | Zero-cost reactive `Options` aliases (`Text`, `Bool`, `Int`, `Float32`, `Float64`), `IntValue`, and static value helpers |
 | | [ui/icons](ui/icons), [ui/icons/brands](ui/icons/brands) | 24×24 vector UI icons, animated semantic recipes, two-state morphing icons (`Morph`), and brand marks |
 | | [ui/motion](ui/motion) | Finite row transitions, native text motion primitives (`BlurOutUp`, `TextShimmer`, `TextSwap`, `NumericText`), and push/overlay panel reveals (`PanelReveal`) |
-| **Atomic Controls** | [ui/button](ui/button) | Primary/secondary/quiet/danger, icon, toggle, multi-select `ToggleGroup`, mode, menu, split, loading, send/stop, pixel field, hold-to-confirm, slide-to-confirm, timed undo |
+| **Atomic Controls** | [ui/button](ui/button) | Primary/neutral/quiet/danger, icon, expanding icon, toggle, multi-select `ToggleGroup`, mode, menu, split, loading, copy |
+| | [ui/holdbutton](ui/holdbutton) | Hold-to-confirm action buttons requiring an uninterrupted press or key hold |
+| | [ui/slideconfirm](ui/slideconfirm) | Deliberate horizontal slide-to-confirm controls for irreversible and high-impact actions |
+| | [ui/undobutton](ui/undobutton) | Delayed action buttons with a reversible countdown window and explicit host completion receipts |
+| | [ui/pixelbutton](ui/pixelbutton) | Action buttons with quiet pixel-field faces and attachable pixel-field overlays |
 | | [ui/editabletext](ui/editabletext) | Ordinary names and descriptions edited in place, with stable identity and host adoption |
-| | [ui/input](ui/input) | Text, floating-label, icon, prefix/affix, password, segmented, verification code, number, preference inputs |
+| | [ui/input](ui/input) | Text, icon, prefix/affix, password, search, query, action/select/segmented groups, preference inputs |
+| | [ui/floatinput](ui/floatinput) | Single-line native text inputs with animated notched or contained floating labels |
+| | [ui/codeinput](ui/codeinput) | Multi-cell verification and OTP code inputs backed by native text editors |
+| | [ui/numberinput](ui/numberinput) | Exact-decimal numeric inputs, rolling-digit scrubbers, and click-to-edit auto-value inputs |
 | | [ui/textarea](ui/textarea) | Multi-line text input, auto-grow, character counters, validation |
 | | [ui/checkbox](ui/checkbox) | Single checkbox, indeterminate select-all, vertical/horizontal groups |
 | | [ui/checkboxcard](ui/checkboxcard) | Independent checkbox cards with icons, metadata and list layout |

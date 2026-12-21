@@ -7,9 +7,11 @@ on:
 #  pull_request:
 #    paths:
 #      - 'ui/**'
+#      - 'x/**'
 #      - '.agents/skills/**'
 #      - 'cmd/mila-ui-mcp/**'
 #      - 'internal/gallery/**'
+#      - 'scripts/generate-agent-guides.py'
 #      - 'scripts/generate-skill-index.py'
 #      - 'scripts/generate-gallery-examples.py'
 #      - 'tests/architecture/skill_drift_test.go'
@@ -18,9 +20,11 @@ on:
 #    branches: [main]
 #    paths:
 #      - 'ui/**'
+#      - 'x/**'
 #      - '.agents/skills/**'
 #      - 'cmd/mila-ui-mcp/**'
 #      - 'internal/gallery/**'
+#      - 'scripts/generate-agent-guides.py'
 #      - 'scripts/generate-skill-index.py'
 #      - 'scripts/generate-gallery-examples.py'
 #      - 'tests/architecture/skill_drift_test.go'
@@ -43,6 +47,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - name: Verify embedded Gallery agent guides
+        run: python3 scripts/generate-agent-guides.py --check
       - name: Verify Skill catalog index
         run: python3 scripts/generate-skill-index.py --check
       - name: Verify Gallery usage for MCP

@@ -45,7 +45,7 @@ declarations, parameters, and composite literals. For example,
 `button.Options{Style: button.Style{}}`. Keep retained state on its existing
 owner when changing its type name.
 
-| Package under `ui/` | Previous name → current name |
+| Package (`ui/` or `x/`) | Previous name → current name |
 | --- | --- |
 | `badge` | `BadgeTone` → `Tone`, `BadgeSize` → `Size`, `BadgeOptions` → `Options` |
 | `breadcrumb` | `BreadcrumbItem` → `Item`, `BreadcrumbOptions` → `Options` |
@@ -67,7 +67,7 @@ owner when changing its type name.
 | `notification` | `NotificationTone` → `Tone`, `NotificationOptions` → `Options`, `NotificationState` → `State` |
 | `recorder` | `RecorderOptions` → `Options` |
 | `segmented` | `SegmentedOptions` → `Options` |
-| `sidebar` | `SidebarOptions` → `Options` |
+| `x/sidebar` | `SidebarOptions` → `Options` |
 | `slider` | `SliderOptions` → `Options` |
 | `split` | `SplitOptions` → `Options` |
 | `status` | `StatusState` → `State` |
@@ -90,8 +90,8 @@ Run your app's build and interaction tests after upgrading. The
 | --- | --- |
 | `theme.go` | `ui/theme/theme.go` |
 | `icons/` | `ui/icons/` and `ui/icons/brands/` |
-| `button*.go` | `ui/button/{button.go, content.go, choice.go, menu.go, progress.go, hold.go, copy.go, expand.go}` |
-| `fields.go`, `input_*.go`, `number_input.go`, `otp_input.go` | `ui/input/{input.go, field.go, group.go, number.go, code.go}` |
+| `button*.go` | `ui/button/{button.go, content.go, choice.go, menu.go, copy.go, expand.go, group.go}`, plus sibling packages `ui/holdbutton/`, `ui/slideconfirm/`, `ui/undobutton/`, `ui/pixelbutton/` (and `x/sendbutton/`) |
+| `fields.go`, `input_*.go`, `number_input.go`, `otp_input.go` | `ui/input/{input.go, field.go, group.go, query.go, search.go, slots.go}`, plus sibling packages `ui/floatinput/`, `ui/numberinput/`, `ui/codeinput/` |
 | `switch*.go` | `ui/toggle/toggle.go` |
 | `select*.go`, `selection.go` | `ui/picker/{picker.go, single.go, multi.go, search.go}` |
 | `panels.go`, `overlays.go` | `ui/surface/{surface.go, dialog.go, drawer.go}` |
@@ -103,7 +103,7 @@ Run your app's build and interaction tests after upgrading. The
 
 ## v1.0 five-channel API and identifier unification
 
-Mila UI 1.0 unifies every public package under `ui/*` around the [Five-Channel API](../guides/five-channel-api.md) and removes package-stuttering constants and constructors:
+Mila UI 1.0 unifies every public package under `ui/*` and `x/*` around the [Five-Channel API](../guides/five-channel-api.md) and removes package-stuttering constants and constructors:
 
 - **Reactive options via `ui/prop`**: Optional reactive string, boolean, and numeric fields on `Options` structs use zero-cost type aliases (`prop.Text`, `prop.Bool`, `prop.Int`, `prop.Float32`, `prop.Float64`) instead of paired `*Func` fields or `OptionsValue` unions. Pass `prop.Str(...)`, `prop.True` / `prop.False` / `prop.Flag(...)`, `prop.IntVal(...)`, `prop.Float32Val(...)`, `prop.Float64Val(...)`, or a live `sig.Get` getter directly.
 - **Native `.Disabled(...)` chaining**: Per-component `Options.Disabled` fields were removed so components never write `.Disabled` on their returned root element. Chain `.Disabled(...)` on the returned `ui.Element` (or an ancestor container) instead.
@@ -123,7 +123,7 @@ Mila UI 1.0 unifies every public package under `ui/*` around the [Five-Channel A
   - `status`: `StatusDone`/`Failed`/`Pending`/`Running`/`Unknown` → `status.Done`..`Unknown`, `StatusIndicator` → `status.Indicator`
   - `stepper`: `StepperDots`/`Icons`/`Numbers` → `stepper.Dots`/`Icons`/`Numbers`
   - `tag`: `TagBrand`/`Danger`/`Medium`/`Micro`/`Neutral`/`Processing`/`Success`/`Warning` → `tag.Brand`..`Warning`
-  - `working`: `WorkingActivity` → `working.Activity`, `WorkingBar` → `working.Bar`
+  - `x/working`: `WorkingActivity` → `working.Activity`, `WorkingBar` → `working.Bar`
 
 ## Retained Instance & Lazy-Construction Rules
 
@@ -133,7 +133,7 @@ Mila UI 1.0 unifies every public package under `ui/*` around the [Five-Channel A
 
 ## Component Implementation Ownership and Filetree Model Migration
 
-`filetree`, `gauge`, `terrain` and `working` now define their public state/options and render directly in their `ui/<component>` packages. Existing public component functions, options, semantic constants and retained host state keep their names and behavior. Internal implementation imports are unsupported. Only independent numeric algorithms remain in `internal/uikernel`; no UI component should use a full internal implementation plus alias facade.
+`filetree`, `gauge`, `terrain` (`ui/<component>`) and `working` (`x/working`) now define their public state/options and render directly in their public component packages. Existing public component functions, options, semantic constants and retained host state keep their names and behavior. Internal implementation imports are unsupported. Only independent numeric algorithms remain in `internal/uikernel`; no UI component should use a full internal implementation plus alias facade.
 
 The file-tree state's `Model()` and `Prepare()` methods previously escaped through a public alias even though they returned a private rendering model. Those methods are now private. No application or gallery consumer in this repository uses them. This is an intentional source compatibility change for callers that relied on inferred access to `Rows`, `Outline`, `Chosen`, `Edit` or `Name`.
 

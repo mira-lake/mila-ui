@@ -53,12 +53,12 @@ w.renameAnchor.Bind(trigger).OnClick(func() {
     w.renameState.Open(&w.renameAnchor)
 })
 floatingpanel.Panel(&w.renameState, floatingpanel.PanelOptions{
-    Title:      "Rename Session",
+    Title:      prop.Str("Rename Session"),
     Width:      360,
     Backdrop:   floatingpanel.BackdropScrim,
     OnClose:    func() { w.draftErr.Set("") },
 }, func() {
-    input.Input(w.draftName, input.Options{Placeholder: "Session name"}).AutoFocus()
+    input.Input(w.draftName, input.Options{Placeholder: prop.Str("Session name")}).AutoFocus()
 }, func() {
     button.Button("Cancel", button.Options{}).OnClick(func() { w.renameState.Dismiss() })
     button.Button("Save", button.Options{Style: button.Style{Variant: button.Primary}}).OnClick(w.commitRename)

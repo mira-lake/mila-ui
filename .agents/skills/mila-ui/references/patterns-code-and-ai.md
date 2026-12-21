@@ -59,15 +59,16 @@ codeblock.CodeBlock(&w.codeState, src, codeblock.Options{
 - **Context (`x/meter`)**: `meter.ContextPercent`, `meter.ContextUsage`, and `meter.ContextWindow` (`Context-01`..`03`) report observed token usage and emit `OnCompact` intents without mutating host state.
 
 ```go
-working.Bar(func() working.BarOptions {
-    return working.BarOptions{
+working.Bar(func() working.BarData {
+    return working.BarData{
         Visible:         w.running.Get(),
-        Docked:          true,
         Execution:       working.ExecutionWorking,
         AnimateActivity: true,
-        Activity:        working.ActivityOrb,
         Status:          "Running tests",
     }
+}, working.BarOptions{
+    Docked:   true,
+    Activity: working.ActivityOrb,
 })
 composer.Composer(&w.composerState, composer.Options{
     Placeholder: prop.Str("Ask anything..."),

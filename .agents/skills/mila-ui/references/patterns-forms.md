@@ -4,7 +4,7 @@ Packages covered include `ui/button` ([button](components/button.md)), `ui/input
 
 ## 1. Choosing Input & Choice Controls
 
-- **Buttons (`ui/button`)**: `Button` (`Variant`: `Neutral`, `Primary`, `Quiet`, `Danger`; `Size`: `Mini`, `Compact`, `Small`, `Medium`, `Large`), `IconButton`, `ToggleButton`, `ModeButton`, `MenuButton`, `SplitButton`, `LoadingButton`, `CopyButton`, `HoldButton` (600 ms deliberate press), `SlideConfirm` (`Button-19`, horizontal slide-to-confirm), `UndoButton` (reversible wait window), and `PixelButton`. For chat submit/stop triggers, use experimental `sendbutton.Button` (`x/sendbutton`, `SendButton-01`).
+- **Buttons (`ui/button`, `ui/holdbutton`, `ui/slideconfirm`, `ui/undobutton`, `ui/pixelbutton`)**: `button.Button` (`Variant`: `Neutral`, `Primary`, `Quiet`, `Danger`; `Size`: `Mini`, `Compact`, `Small`, `Medium`, `Large`), `IconButton`, `ToggleButton`, `ModeButton`, `MenuButton`, `SplitButton`, `LoadingButton`, `CopyButton`, `holdbutton.Button` (`ui/holdbutton`, 600 ms deliberate press), `slideconfirm.Confirm` (`ui/slideconfirm`, `Button-19`, horizontal slide-to-confirm), `undobutton.Button` (`ui/undobutton`, reversible wait window), and `pixelbutton.Button` (`ui/pixelbutton`). For chat submit/stop triggers, use experimental `sendbutton.Button` (`x/sendbutton`, `SendButton-01`).
 - **Text & structured fields**:
   - `input.Input` / `floatinput.Input` (`floatinput.Notch` default 36 DIP, `floatinput.Inside` 52 DIP) / `numberinput.AutoValue` / `input.PasswordInput` / `input.ActionInput` / `numberinput.DecimalInput` / `numberinput.NumberInput` / `codeinput.Input` / `input.Group` (`Input-01`..`11`, `CodeInput-01`, `NumberInput-01`).
   - `textarea.TextArea` for multi-line plain prose (`TextArea-01`..`02`); Enter inserts newlines.
@@ -83,7 +83,7 @@ Retain one value signal per model parameter. Here `w.temperature` is a `*ui.Sign
 
 ```go
 slider.Slider(w.temperature, 0, 2, slider.Options{
-    Label:    "Temperature",
+    Label:    prop.Str("Temperature"),
     Step:     0.1,
     Marks:    []slider.SliderMark{{Value: 0, Label: "0"}, {Value: 1, Label: "1"}, {Value: 2, Label: "2"}},
     OnChange: w.onModelParamChange,
@@ -98,19 +98,19 @@ Here `w.activeTab` holds a string signal, `w.autoSave` holds a boolean signal an
 
 ```go
 settings.Page(settings.PageOptions{}, func() {
-    settings.PageHeader(settings.PageHeaderOptions{Title: "Preferences"})
+    settings.PageHeader(settings.PageHeaderOptions{Title: prop.Str("Preferences")})
     settings.SubNavLayout(w.activeTab, navItems, settings.SubNavOptions{}, func(id string) {
         settings.Section(settings.SectionOptions{
-            Title:         "Behavior",
-            ModifiedCountFunc: w.dirtyCount,
+            Title:         prop.Str("Behavior"),
+            ModifiedCount: w.dirtyCount,
             OnReset:       w.resetBehavior,
         }, func(s *settings.Scope) {
             s.Row(settings.RowOptions{
-                Title:    "Auto-save drafts",
-                ModifiedFunc: func() bool { return w.autoSave.Get() != w.defaultAutoSave },
+                Title:    prop.Str("Auto-save drafts"),
+                Modified: func() bool { return w.autoSave.Get() != w.defaultAutoSave },
                 OnReset:  func() { w.autoSave.Set(w.defaultAutoSave) },
             }, func() {
-                toggle.Switch(w.autoSave, toggle.SwitchOptions{Label: "Auto-save drafts"})
+                toggle.Switch(w.autoSave, toggle.SwitchOptions{Label: prop.Str("Auto-save drafts")})
             })
         })
     })

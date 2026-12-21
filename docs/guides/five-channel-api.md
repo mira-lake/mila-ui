@@ -1,6 +1,6 @@
 # Mila UI 1.0 Five-Channel API Guide
 
-Every public component in `github.com/mira-lake/mila-ui/ui/*` routes inputs, modifiers, configuration, lifecycle commands, and motion policy through five distinct channels. Keeping each concern on its own channel eliminates duplicate option fields, prevents native slot collisions, and keeps Go call sites small and predictable.
+Every public component in `github.com/mira-lake/mila-ui/ui/*` and `github.com/mira-lake/mila-ui/x/*` routes inputs, modifiers, configuration, lifecycle commands, and motion policy through five distinct channels. Keeping each concern on its own channel eliminates duplicate option fields, prevents native slot collisions, and keeps Go call sites small and predictable.
 
 | Channel | Mechanism | Owns |
 | --- | --- | --- |

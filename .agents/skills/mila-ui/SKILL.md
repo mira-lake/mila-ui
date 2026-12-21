@@ -5,7 +5,7 @@ description: Choose and compose Mila UI themes, native MyGo controls, shared lay
 
 # Mila UI Skill
 
-Import stable components from `github.com/mira-lake/mila-ui/ui/<component>` and experimental domain/shell packages from `github.com/mira-lake/mila-ui/x/<component>`. Use the MyGo version pinned by this checkout’s `go.mod` (`v1.0.0-beta.14`). See `docs/architecture/sdk-enhancements.md` for the supported build path.
+Import stable components from `github.com/mira-lake/mila-ui/ui/<component>` and experimental domain/shell packages from `github.com/mira-lake/mila-ui/x/<component>`. Use the MyGo version pinned in `go.mod` (`v1.0.0-beta.14`) and build with `CGO_ENABLED=0` without local SDK `replace` overrides.
 
 ## 1. Quick Setup
 
@@ -46,7 +46,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 
 | Need | Choose | Key Contract |
 | --- | --- | --- |
-| Single-line text, floating-label, password or number | `input.Input` / `FloatInput` / `PasswordInput` / `NumberInput` | Bind `*ui.Signal[string]` and keep it stable |
+| Single-line text, floating-label, password or number | `input.Input` / `input.PasswordInput` (`ui/input`), `floatinput.Input` (`ui/floatinput`), `numberinput.NumberInput` / `DecimalInput` / `AutoValue` (`ui/numberinput`) | Bind `*ui.Signal[string]` and keep it stable |
 | Verification code (OTP) | `codeinput.Input` | Retain the `*codeinput.State` returned by `codeinput.NewState(length)` |
 | Multi-line prose or notes | `textarea.TextArea` | Enter inserts newline; host actions outside |
 | Click/F2 in-place object rename | `editabletext.Text` | Bind `Source` ID/revision + retained `State` |
@@ -103,8 +103,8 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 1. **Zero-value `Options` structs & `ui/prop` aliases**: Use keyed struct literals (`pkg.Options{...}`). Optional reactive fields use `ui/prop` aliases (`prop.Text`, `prop.Bool`, `prop.Int`, `prop.Float32`, `prop.Float64`) with static helpers (`prop.Str`, `prop.True`, `prop.False`, `prop.Flag`, `prop.IntVal`, `prop.Float32Val`, `prop.Float64Val`) or direct `sig.Get` readers. Omitted fields resolve to documented defaults or disable optional behavior.
 2. **Host-owned `State` & explicit lifecycle verbs (`Close()`, `Dismiss()`, `Reset()`)**: Store mutable `State` on the window/object model—never in build closures. All lifecycle methods are nil-safe and idempotent:
    - **`Close()` (permanent disposal, not reusable)**: Call on retirement for every resource/terminal owner (`codeeditor.FileDocument`, `composer.State`, `dropzone.State`, `pathpicker.State`, `sidebar.ArchivedSessionsState`, `status.PreferenceField[T]`, `treetable.State`). Closed owners reject subsequent mounts and mutations.
-   - **`Dismiss()` (close transient UI, reusable)**: Call to close popovers, menus, panels, or lightboxes without retiring the owner (`card.ToolGroupState`, `checklist.TodoState`, `colorpicker.State`, `composer.ExecutionState`, `composer.GoalState`, `floatingpanel.State`, `hovercard.Scope`, `iconpicker.State`, `imageviewer.State`, `markdown.ImagePreview`, `markdowneditor.State`, `menu.ActionMenuState`, `meter.ContextCapacityState`, `quotapool.RailState`, `taskmonitor.State`, `toolbar.State`).
-   - **`Reset()` (clear transient state/timers/caches, reusable)**: Call to detach mounts, stop transient timers/animations, or clear cached batches while keeping the state reusable (`keybindings.State`, `markdown.FocusRailState`, `markdown.State`, `quotapool.RailState`, `searchresults.State`, `shortcut.RecorderState`, `tableofcontents.State`, `threadpanel.ArtifactViewState`, `threadpanel.ArtifactsState`, `threadpanel.CollaborationState`, `threadpanel.FileViewState`, `threadpanel.FilesState`, `threadpanel.GitState`, `threadpanel.LaunchState`, `undobutton.State`).
+   - **`Dismiss()` (close transient UI, reusable)**: Call to close popovers, menus, panels, or lightboxes without retiring the owner (`card.ToolGroupState`, `checklist.TodoState`, `colorpicker.State`, `composer.ExecutionState`, `composer.GoalState`, `filter.State`, `floatingpanel.State`, `hovercard.Scope`, `iconpicker.State`, `imageviewer.State`, `markdown.ImagePreview`, `markdowneditor.State`, `menu.ActionMenuState`, `meter.ContextCapacityState`, `quotapool.RailState`, `taskmonitor.State`, `toolbar.State`).
+   - **`Reset()` (clear transient state/timers/caches, reusable)**: Call to detach mounts, stop transient timers/animations, or clear cached batches while keeping the state reusable (`imageviewer.State`, `keybindings.State`, `markdown.FocusRailState`, `markdown.State`, `quotapool.RailState`, `searchresults.State`, `shortcut.RecorderState`, `sidebar.WorkspaceFilterState`, `spoiler.State`, `tableofcontents.State`, `threadpanel.ArtifactViewState`, `threadpanel.ArtifactsState`, `threadpanel.CollaborationState`, `threadpanel.FileViewState`, `threadpanel.FilesState`, `threadpanel.GitState`, `threadpanel.LaunchState`, `undobutton.State`).
 3. Bind the window appearance with `theme.AdoptAppearance(app)`. Resolve the current scope in bindings with `theme.TokensOf().Get()` or use `theme.Style`, `theme.Color` and `theme.TextRoleStyle`.
 4. Use stable keys in keyed collections and keep input signals on the owning model. Read signals with `Get()` in reactive bindings and `Peek()` for a one-time sample in a handler. Assign updates with `Set(value)`.
 5. Keep I/O, persistence and cancellation in the host. Post asynchronous results with `Window.Update`. Check `ui.Element.Valid()` before using a retained element after a deferred boundary.

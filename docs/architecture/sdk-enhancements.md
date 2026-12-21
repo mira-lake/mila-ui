@@ -27,7 +27,7 @@ When the values coincide, the first effective drag direction disambiguates the e
 
 ## Unknown-refresh repaint pacing
 
-Use `motion.PaceOf` for the mounted drawing's cadence. `motion.FramePace.EffectiveFPS` resolves the rate for the actual rendering path. A positive rate caps redraws. A zero rate follows the display. Stop requesting paints once the animation settles or leaves the viewport. See [animation pacing](performance.md#animation-pacing).
+Use `motion.PaceOf` for the mounted drawing's cadence. `motion.FramePace.EffectiveFPS` resolves the rate for the actual rendering path. A positive rate caps redraws. A zero rate follows the display. Stop requesting paints once the animation settles or leaves the viewport, and cancel any `ui.Context.After` handle on hide and cleanup.
 
 ## Frame-scoped layout observation
 
