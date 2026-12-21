@@ -646,15 +646,14 @@ func (p *PluckedState) EndFrame(itemCount int, anyArmed, stripHovered bool) {
 
 // Prune removes string entries not visited during the current frame generation
 // and shrinks map capacity after large transient tab spikes.
-func (p *PluckedState) Prune(itemCount int) {
+func (p *PluckedState) Prune(_ int) {
 	if p == nil || len(p.strings) == 0 {
 		return
 	}
-	if len(p.strings) > itemCount {
-		for id, st := range p.strings {
-			if st.gen != p.gen {
-				delete(p.strings, id)
-			}
+	// Duplicate IDs can keep the item count high even after a tab vanishes.
+	for id, st := range p.strings {
+		if st.gen != p.gen {
+			delete(p.strings, id)
 		}
 	}
 	if len(p.strings) == 0 {

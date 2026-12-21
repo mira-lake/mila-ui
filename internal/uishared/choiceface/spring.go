@@ -3,6 +3,7 @@ package choiceface
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -175,14 +176,14 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 			lastToken = next.token
 			if snap || !next.pressed {
 				popRising.Set(false)
-				snapAnimated(val, 0)
+				paintutil.Snap(val, 0)
 				return
 			}
 		}
 		if snap {
 			lastToken = next.token
 			popRising.Set(false)
-			snapAnimated(val, 0)
+			paintutil.Snap(val, 0)
 			return
 		}
 
@@ -227,15 +228,7 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 	return val
 }
 
-func snapAnimated(x *ui.Animated, v float32) {
-	if x == nil {
-		return
-	}
-	if x.Peek() != v || !ui.Untrack(x.Settled) || x.Velocity() != 0 {
-		x.Jump(v)
-		x.Stop()
-	}
-}
+func snapAnimated(x *ui.Animated, v float32) { paintutil.Snap(x, v) }
 
 func mountDisabledProbe(host ui.Element, out *ui.Signal[bool]) {
 	if !host.Valid() || out == nil {

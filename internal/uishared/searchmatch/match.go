@@ -4,12 +4,9 @@
 package searchmatch
 
 import (
-	"cmp"
-	"slices"
-	"sort"
 	"strings"
-	"unicode"
-	"unicode/utf8"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // MatchMode controls how a query string is parsed and matched against text.
@@ -27,53 +24,38 @@ const (
 
 // Span describes one contiguous byte range [Start, End) within the original
 // text. Start and End always align to valid UTF-8 rune boundaries.
-type Span struct {
-	Start   int
-	End     int
-	Matched bool
-}
-
-type compiledToken struct {
-	runes []rune
-	lps   []int
-}
+type Span = kernelbase.HighlightSpan
 
 // Query holds a pre-parsed, canonically case-folded search query reusable
 // across both candidate filtering and highlight span generation with identical
 // matching semantics. Its zero value represents an empty query.
 type Query struct {
-	tokens []compiledToken
+	tokens []kernelbase.FoldQuery
 }
 
 // Compile parses and canonically case-folds query using mode. Callers filtering
 // and rendering a list should compile once per query change and reuse the
 // resulting Query across MatchAll and Spans.
 func Compile(query string, mode MatchMode) Query {
-	var q Query
-	switch mode {
-	case ModeSubstring:
-		trimmed := strings.TrimSpace(query)
-		if trimmed == "" {
-			return q
+	var fields []string
+	if mode == ModeSubstring {
+		fields = []string{query}
+	} else {
+		fields = strings.Fields(query)
+	}
+	q := Query{tokens: make([]kernelbase.FoldQuery, 0, len(fields))}
+next:
+	for _, field := range fields {
+		token := kernelbase.CompileFoldQuery(field)
+		if token.Empty() {
+			continue
 		}
-		tok := foldStringToRunes(trimmed)
-		if len(tok) > 0 {
-			q.tokens = []compiledToken{compileToken(tok)}
-		}
-	default:
-		fields := strings.Fields(query)
-		if len(fields) == 0 {
-			return q
-		}
-		tokens := make([]compiledToken, 0, len(fields))
-		for _, field := range fields {
-			tok := foldStringToRunes(field)
-			if len(tok) == 0 || containsCompiledToken(tokens, tok) {
-				continue
+		for _, prev := range q.tokens {
+			if prev.Equal(token) {
+				continue next
 			}
-			tokens = append(tokens, compileToken(tok))
 		}
-		q.tokens = tokens
+		q.tokens = append(q.tokens, token)
 	}
 	return q
 }
@@ -86,24 +68,12 @@ func (q Query) Empty() bool {
 // MatchAll reports whether every token in q matches text. An empty query always
 // returns true. In ModeSubstring, MatchAll tests contiguous substring inclusion.
 func (q Query) MatchAll(text string) bool {
-	if len(q.tokens) == 0 {
-		return true
-	}
-	if text == "" {
-		return false
-	}
-	runes := foldStringToRunes(text)
-	for i := range q.tokens {
-		if !kmpContains(runes, &q.tokens[i]) {
+	for _, token := range q.tokens {
+		if _, ok := token.FeedString(0, text); !ok {
 			return false
 		}
 	}
 	return true
-}
-
-type runeInterval struct {
-	start int
-	end   int
 }
 
 // Spans partitions text into contiguous, non-overlapping spans marking all
@@ -114,192 +84,39 @@ func (q Query) Spans(text string) []Span {
 	if text == "" {
 		return nil
 	}
-	if len(q.tokens) == 0 {
-		return []Span{{Start: 0, End: len(text), Matched: false}}
-	}
-	runes, starts := foldTextWithOffsets(text)
-	var intervals []runeInterval
-	for i := range q.tokens {
-		intervals = kmpCollectIntervals(runes, &q.tokens[i], intervals)
-	}
-	if len(intervals) == 0 {
-		return []Span{{Start: 0, End: len(text), Matched: false}}
-	}
-	if len(q.tokens) > 1 && len(intervals) > 1 {
-		intervals = mergeIntervals(intervals)
-	}
-
-	spans := make([]Span, 0, len(intervals)*2+1)
-	cursor := 0
-	for _, iv := range intervals {
-		byteStart := starts[iv.start]
-		byteEnd := starts[iv.end]
-		if byteStart > cursor {
-			spans = append(spans, Span{Start: cursor, End: byteStart, Matched: false})
-		}
-		spans = append(spans, Span{Start: byteStart, End: byteEnd, Matched: true})
-		cursor = byteEnd
-	}
-	if cursor < len(text) {
-		spans = append(spans, Span{Start: cursor, End: len(text), Matched: false})
-	}
-	return spans
-}
-
-// canonicalFoldRune maps r to a canonical representative of its Unicode
-// simple-folding equivalence class (via unicode.SimpleFold), while also folding
-// U+0130 ('İ') to 'I' so Turkish dotted I matches ASCII I/i while remaining 1:1
-// in rune count for exact UTF-8 byte-offset mapping.
-func canonicalFoldRune(r rune) rune {
-	if r < utf8.RuneSelf {
-		if r >= 'a' && r <= 'z' {
-			return r - ('a' - 'A')
-		}
-		return r
-	}
-	if r == '\u0130' {
-		return 'I'
-	}
-	minR := r
-	for cur := unicode.SimpleFold(r); cur != r; cur = unicode.SimpleFold(cur) {
-		if cur < minR {
-			minR = cur
-		}
-	}
-	return minR
-}
-
-func foldStringToRunes(s string) []rune {
-	runes := make([]rune, 0, len(s))
-	for _, r := range s {
-		runes = append(runes, canonicalFoldRune(r))
-	}
-	return runes
-}
-
-func foldTextWithOffsets(text string) (runes []rune, starts []int) {
-	runes = make([]rune, 0, len(text))
-	starts = make([]int, 0, len(text)+1)
-	for i, r := range text {
-		runes = append(runes, canonicalFoldRune(r))
-		starts = append(starts, i)
-	}
-	starts = append(starts, len(text))
-	return runes, starts
-}
-
-func containsCompiledToken(list []compiledToken, target []rune) bool {
-	for i := range list {
-		if slices.Equal(list[i].runes, target) {
-			return true
-		}
-	}
-	return false
-}
-
-func compileToken(runes []rune) compiledToken {
-	if len(runes) <= 1 {
-		return compiledToken{runes: runes}
-	}
-	lps := make([]int, len(runes))
-	for i, length := 1, 0; i < len(runes); {
-		if runes[i] == runes[length] {
-			length++
-			lps[i] = length
+	// Count open matches at each rune boundary. Overlaps and adjacent
+	// matches coalesce without sorting or retaining individual intervals.
+	var delta []int
+	for _, token := range q.tokens {
+		state, i := 0, 0
+		for _, r := range text {
 			i++
-		} else if length > 0 {
-			length = lps[length-1]
-		} else {
-			lps[i] = 0
-			i++
-		}
-	}
-	return compiledToken{runes: runes, lps: lps}
-}
-
-func kmpContains(haystack []rune, tok *compiledToken) bool {
-	m := len(tok.runes)
-	if m == 0 || m > len(haystack) {
-		return false
-	}
-	if m == 1 {
-		return slices.Contains(haystack, tok.runes[0])
-	}
-	j := 0
-	for _, r := range haystack {
-		for j > 0 && r != tok.runes[j] {
-			j = tok.lps[j-1]
-		}
-		if r == tok.runes[j] {
-			j++
-			if j == m {
-				return true
+			var hit bool
+			state, hit = token.FeedRune(state, r)
+			if hit {
+				if delta == nil {
+					delta = make([]int, len(text)+1)
+				}
+				delta[i-token.RuneCount()]++
+				delta[i]--
 			}
 		}
 	}
-	return false
-}
-
-func kmpCollectIntervals(haystack []rune, tok *compiledToken, dst []runeInterval) []runeInterval {
-	m := len(tok.runes)
-	if m == 0 || m > len(haystack) {
-		return dst
+	if delta == nil {
+		return []Span{{End: len(text)}}
 	}
-	base := len(dst)
-	appendCoalesced := func(start, end int) {
-		if len(dst) > base && start <= dst[len(dst)-1].end {
-			if end > dst[len(dst)-1].end {
-				dst[len(dst)-1].end = end
+	var spans []Span
+	start, depth, i := 0, 0, 0
+	for offset := range text {
+		matched := depth > 0
+		depth += delta[i]
+		i++
+		if matched != (depth > 0) {
+			if offset > start {
+				spans = append(spans, Span{Start: start, End: offset, Matched: matched})
 			}
-			return
-		}
-		dst = append(dst, runeInterval{start: start, end: end})
-	}
-	if m == 1 {
-		target := tok.runes[0]
-		for i, r := range haystack {
-			if r == target {
-				appendCoalesced(i, i+1)
-			}
-		}
-		return dst
-	}
-	j := 0
-	for i, r := range haystack {
-		for j > 0 && r != tok.runes[j] {
-			j = tok.lps[j-1]
-		}
-		if r == tok.runes[j] {
-			j++
-			if j == m {
-				appendCoalesced(i-m+1, i+1)
-				j = tok.lps[j-1]
-			}
+			start = offset
 		}
 	}
-	return dst
-}
-
-func mergeIntervals(intervals []runeInterval) []runeInterval {
-	sort.Slice(intervals, func(_i, _j int) bool {
-		return func(a, b runeInterval) int {
-			if d := cmp.Compare(a.start, b.start); d != 0 {
-				return d
-			}
-			return cmp.Compare(a.end, b.end)
-		}(intervals[_i], intervals[_j]) < 0
-	},
-	)
-	out := intervals[:1]
-	for _, iv := range intervals[1:] {
-		last := &out[len(out)-1]
-		if iv.start <= last.end {
-			if iv.end > last.end {
-				last.end = iv.end
-			}
-		} else {
-			out = append(out, iv)
-		}
-	}
-	return out
+	return append(spans, Span{Start: start, End: len(text), Matched: depth > 0})
 }

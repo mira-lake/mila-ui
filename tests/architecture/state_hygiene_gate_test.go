@@ -252,7 +252,8 @@ func callerEditorWrites(f productionFile, fn *ast.FuncDecl) []string {
 }
 
 // Fixed catalogs cannot grow with the number of windows or mounted views.
-var boundedGlobalMaps = map[string]int{
+var boundedGlobals = map[string]int{
+	"ui/icons/animated_recipes.go:animatedNames":  2, // Allocated and populated once from the embedded registry.
 	"ui/icons/animated_recipes.go:animatedByName": 1, // Built once from the embedded animation registry.
 	"ui/icons/icons.go:cache":                     1, // Keys are names from the embedded icon set.
 	"ui/icons/icons.go:byGlyph":                   1, // Reverse lookup 1:1 with the embedded icon set.
@@ -260,9 +261,12 @@ var boundedGlobalMaps = map[string]int{
 	"ui/icons/brands/brands.go:byGlyph":           1, // Reverse lookup 1:1 with the embedded brand set.
 }
 
-// Each entry names the declaration that owns the single insertion site.
+// Budgets count indexed writes and slice assignments, including compaction.
 // Registries tied to live objects also need a matching removal site.
-var transientGlobalMaps = map[string]int{
+var transientGlobals = map[string]int{
+	"ui/badge/box.go:cutoutStack":                             4, // Each builder defers a matching pop and releases the empty stack.
+	"ui/hovercard/hovercard.go:parentCardStack":               4, // Nested cards pop their parent on return.
+	"internal/uishared/navrow/action_keys.go:actionWindows":   3, // Compact weak references before appending a window.
 	"internal/uishared/overlay/hub.go:winTables":              1, // Both references are weak. The final slot removes the window.
 	"internal/uishared/codechrome/chrome.go:panelDispatchers": 1, // The active mount restores the editor hooks.
 	"internal/uishared/handlepool/pool.go:heldFocusByWin":     1, // Consuming a ticket or retiring the window drops it.
@@ -280,15 +284,16 @@ var transientGlobalMaps = map[string]int{
 	"ui/theme/scope.go:scopes":                                1, // The final provider releases the scoped theme.
 }
 
-type globalMap struct {
+type globalRegistry struct {
 	key    string
 	object any
 	typed  bool
 	sync   bool
+	slice  bool
 }
 
-func globalMapDeclarations(name string, f productionFile) map[string]globalMap {
-	out := map[string]globalMap{}
+func globalRegistryDeclarations(name string, f productionFile) map[string]globalRegistry {
+	out := map[string]globalRegistry{}
 	imports := f.importNames()
 	for _, decl := range f.file.Decls {
 		group, ok := decl.(*ast.GenDecl)
@@ -298,7 +303,7 @@ func globalMapDeclarations(name string, f productionFile) map[string]globalMap {
 		for _, spec := range group.Specs {
 			v := spec.(*ast.ValueSpec)
 			for i, id := range v.Names {
-				method := globalMap{key: name + ":" + id.Name, object: gateBinding(f, id), typed: f.info != nil}
+				method := globalRegistry{key: name + ":" + id.Name, object: gateBinding(f, id), typed: f.info != nil}
 				isMap := false
 				if f.info != nil {
 					if obj := f.info.Defs[id]; obj != nil {
@@ -309,6 +314,7 @@ func globalMapDeclarations(name string, f productionFile) map[string]globalMap {
 						}
 						method.sync = namedType(candidate, "sync", "Map")
 						_, isMap = typ.Underlying().(*types.Map)
+						_, method.slice = typ.Underlying().(*types.Slice)
 					}
 				} else {
 					e := v.Type
@@ -316,13 +322,16 @@ func globalMapDeclarations(name string, f productionFile) map[string]globalMap {
 						e = syntaxGlobalValueType(v.Values[i])
 					}
 					_, isMap = syntaxDeclType(e).(*ast.MapType)
+					if array, ok := syntaxDeclType(e).(*ast.ArrayType); ok {
+						method.slice = array.Len == nil
+					}
 					alias := syntaxAliasTarget(e)
 					if ptr, ok := alias.(*ast.StarExpr); ok {
 						alias = syntaxAliasTarget(ptr.X)
 					}
 					method.sync = syntaxImportMember(alias, imports, "sync") == "Map"
 				}
-				if isMap || method.sync {
+				if isMap || method.sync || method.slice {
 					out[id.Name] = method
 				}
 			}
@@ -355,16 +364,16 @@ func syntaxGlobalValueType(expr ast.Expr) ast.Expr {
 }
 
 func globalCacheWrites(files map[string]productionFile) (map[string]int, []string) {
-	globals := map[string]map[string]globalMap{}
-	declared := map[string]map[string]globalMap{}
+	globals := map[string]map[string]globalRegistry{}
+	declared := map[string]map[string]globalRegistry{}
 	var syncMaps []string
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		f := files[name]
 		pkg := path.Dir(name)
 		if globals[pkg] == nil {
-			globals[pkg] = map[string]globalMap{}
+			globals[pkg] = map[string]globalRegistry{}
 		}
-		declared[name] = globalMapDeclarations(name, f)
+		declared[name] = globalRegistryDeclarations(name, f)
 		for n, m := range declared[name] {
 			if m.sync {
 				syncMaps = append(syncMaps, m.key)
@@ -387,15 +396,15 @@ func globalCacheWrites(files map[string]productionFile) (map[string]int, []strin
 				continue
 			}
 			check := func(e ast.Expr) {
-				index, ok := ast.Unparen(e).(*ast.IndexExpr)
+				index, indexed := ast.Unparen(e).(*ast.IndexExpr)
+				if indexed {
+					e = index.X
+				}
+				id, ok := ast.Unparen(e).(*ast.Ident)
 				if !ok {
 					return
 				}
-				id, ok := ast.Unparen(index.X).(*ast.Ident)
-				if !ok {
-					return
-				}
-				if m, ok := names[id.Name]; ok {
+				if m, ok := names[id.Name]; ok && (indexed || m.slice) {
 					key := gateBinding(f, id)
 					syntaxMatch := false
 					if f.info == nil {
@@ -443,24 +452,42 @@ func TestNoUnrestoredCallerStateOrUnboundedGlobals(t *testing.T) {
 	for _, global := range syncMaps {
 		t.Errorf("%s uses a package-level sync.Map", global)
 	}
-	limits := maps.Clone(boundedGlobalMaps)
-	maps.Copy(limits, transientGlobalMaps)
+	limits := maps.Clone(boundedGlobals)
+	maps.Copy(limits, transientGlobals)
 	checkGateBudget(t, writes, limits)
-	for key := range transientGlobalMaps {
+	for key := range transientGlobals {
 		name, target, _ := strings.Cut(key, ":")
 		f, ok := files[name]
 		if !ok || !hasRegistryRemoval(f, target) {
-			t.Errorf("%s needs a matching delete for retired owners", key)
+			t.Errorf("%s needs a matching removal for retired owners", key)
 		}
 	}
 }
 
 func hasRegistryRemoval(f productionFile, target string) bool {
-	m, ok := globalMapDeclarations("", f)[target]
+	m, ok := globalRegistryDeclarations("", f)[target]
 	if !ok {
 		return false
 	}
 	for n := range ast.Preorder(f.file) {
+		if m.slice {
+			a, ok := n.(*ast.AssignStmt)
+			if !ok || len(a.Lhs) != 1 || len(a.Rhs) != 1 {
+				continue
+			}
+			dst, ok := ast.Unparen(a.Lhs[0]).(*ast.Ident)
+			if !ok || gateBinding(f, dst) != m.object {
+				continue
+			}
+			sub, ok := ast.Unparen(a.Rhs[0]).(*ast.SliceExpr)
+			if !ok || sub.High == nil {
+				continue
+			}
+			if src, ok := ast.Unparen(sub.X).(*ast.Ident); ok && gateBinding(f, src) == m.object {
+				return true
+			}
+			continue
+		}
 		call, ok := n.(*ast.CallExpr)
 		if !ok || len(call.Args) != 2 || !identifierIs(call.Fun, "delete") {
 			continue
@@ -494,6 +521,12 @@ func TestStateHygieneFixtures(t *testing.T) {
  var cache=make(map[string]int)
  var seeded=make(map[string]int)
  var once syncpkg.Once
+ type registry []int
+ var rows registry
+ var slots = make([]int,0)
+ var fixed [1]int
+ func grow(){rows=append(rows,1);slots=append(slots,2);fixed[0]=1}
+ func local(rows []int){rows=append(rows,1)}
  func init(){seeded["x"]=2}
  func f(s *ed.State,d *ed.DiffState){
   _=table["a"]
@@ -548,7 +581,7 @@ func TestStateHygieneFixtures(t *testing.T) {
 		}
 		const name = "ui/example/cache.go"
 		writes, syncMaps := globalCacheWrites(map[string]productionFile{name: f})
-		checkGateBudget(t, writes, map[string]int{name + ":cache": 1})
+		checkGateBudget(t, writes, map[string]int{name + ":cache": 1, name + ":rows": 1, name + ":slots": 1})
 		if !slices.Equal(syncMaps, []string{name + ":declaredPtr", name + ":forbidden", name + ":newCache", name + ":ptrCache"}) {
 			t.Errorf("sync maps = %v", syncMaps)
 		}

@@ -649,7 +649,7 @@ func TestStrictLayerDAG(t *testing.T) {
 			if _, ok := xDependencies[xPkg]; !ok {
 				t.Errorf("unregistered experimental x package: %s", pkg)
 			}
-		} else if _, ok := responsibilityLayer[pkg]; !ok {
+		} else if _, ok := layerOf(responsibilityLayer, pkg); !ok {
 			t.Errorf("unregistered library responsibility: %s", pkg)
 		}
 		for _, dependency := range fileImports(f) {

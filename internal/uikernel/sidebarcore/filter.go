@@ -1,6 +1,7 @@
 package sidebarcore
 
 import (
+	"maps"
 	"sort"
 	"strconv"
 
@@ -345,37 +346,6 @@ func countWorktreeIDs(tree Tree, pi, wCount int) map[string]int {
 	return counts
 }
 
-// pruneStaleOverrides removes disclosure overrides whose project or worktree
-// identity is no longer uniquely present in the source tree while retaining
-// manual folds for groups that still exist in tree.
-func pruneStaleOverrides(tree Tree, pCount int, projCounts map[string]int, overrides map[string]*bool) {
-	if len(overrides) == 0 {
-		return
-	}
-	live := make(map[string]struct{}, len(overrides))
-	for pi := range pCount {
-		proj := tree.ProjectMeta(pi)
-		if proj.ID == "" || projCounts[proj.ID] != 1 {
-			continue
-		}
-		live[projectOverrideKey(proj.ID)] = struct{}{}
-		if proj.WorktreeCount > 0 {
-			wtCounts := countWorktreeIDs(tree, pi, proj.WorktreeCount)
-			for wi := range proj.WorktreeCount {
-				wtID := tree.WorktreeMeta(pi, wi).ID
-				if wtID != "" && wtCounts[wtID] == 1 {
-					live[worktreeOverrideKey(proj.ID, wtID)] = struct{}{}
-				}
-			}
-		}
-	}
-	for k := range overrides {
-		if _, ok := live[k]; !ok {
-			delete(overrides, k)
-		}
-	}
-}
-
 func sortSessionIndices(tree Tree, pi, wi int, indices []int, mode string) {
 	if mode == "" || mode == SortRecent || mode == SortManual || len(indices) <= 1 {
 		return
@@ -407,20 +377,29 @@ func FilterTree(
 	}
 
 	pCount := tree.ProjectCount()
+	// Remove live keys from a snapshot, including keys for hidden or
+	// unmatched rows. Only entries left in the snapshot are stale.
+	var stale map[string]*bool
 	var projCounts map[string]int
 	if dec.RevealMatches {
 		projCounts = countProjectIDs(tree, pCount)
 		if overrides != nil && len(*overrides) > 0 {
-			pruneStaleOverrides(tree, pCount, projCounts, *overrides)
+			stale = maps.Clone(*overrides)
 		}
 	}
 	out := make([]FilteredProject, 0, pCount)
 	for pi := range pCount {
 		proj := tree.ProjectMeta(pi)
-		if !prefs.IsProjectVisible(proj.ID) {
+		visible := prefs.IsProjectVisible(proj.ID)
+		projUnique := dec.RevealMatches && proj.ID != "" && projCounts[proj.ID] == 1
+		if !visible && (!projUnique || len(stale) == 0) {
 			continue
 		}
-		projUnique := dec.RevealMatches && proj.ID != "" && projCounts[proj.ID] == 1
+		var projKey string
+		if projUnique {
+			projKey = projectOverrideKey(proj.ID)
+			delete(stale, projKey)
+		}
 		if proj.WorktreeCount > 0 {
 			var wtCounts map[string]int
 			if projUnique {
@@ -429,6 +408,14 @@ func FilterTree(
 			var fWorktrees []FilteredWorktree
 			for wi := range proj.WorktreeCount {
 				wt := tree.WorktreeMeta(pi, wi)
+				var wtKey string
+				if wt.ID != "" && wtCounts[wt.ID] == 1 {
+					wtKey = worktreeOverrideKey(proj.ID, wt.ID)
+					delete(stale, wtKey)
+				}
+				if !visible {
+					continue
+				}
 				if dec.HideEmpty && wt.SessionCount == 0 {
 					continue
 				}
@@ -449,8 +436,8 @@ func FilterTree(
 						SessionIndices: matched,
 					}
 					if dec.RevealMatches && len(matched) > 0 {
-						if projUnique && wt.ID != "" && wtCounts[wt.ID] == 1 {
-							fw.OpenOverride = FilterOverridePtr(overrides, worktreeOverrideKey(proj.ID, wt.ID))
+						if wtKey != "" {
+							fw.OpenOverride = FilterOverridePtr(overrides, wtKey)
 						} else {
 							fw.OpenOverride = freshOpenOverride()
 						}
@@ -458,14 +445,14 @@ func FilterTree(
 					fWorktrees = append(fWorktrees, fw)
 				}
 			}
-			if !dec.Filtering || len(fWorktrees) > 0 {
+			if visible && (!dec.Filtering || len(fWorktrees) > 0) {
 				fp := FilteredProject{
 					Index:     pi,
 					Worktrees: fWorktrees,
 				}
 				if dec.RevealMatches {
 					if projUnique {
-						fp.OpenOverride = FilterOverridePtr(overrides, projectOverrideKey(proj.ID))
+						fp.OpenOverride = FilterOverridePtr(overrides, projKey)
 					} else {
 						fp.OpenOverride = freshOpenOverride()
 					}
@@ -475,6 +462,9 @@ func FilterTree(
 			continue
 		}
 
+		if !visible {
+			continue
+		}
 		var matched []int
 		for si := range proj.SessionCount {
 			if !dec.SessionFilter || SessionMatches(prefs, tree.SessionMeta(pi, -1, si), proj.Label, "", dec.Query) {
@@ -489,13 +479,16 @@ func FilterTree(
 			}
 			if dec.RevealMatches {
 				if projUnique {
-					fp.OpenOverride = FilterOverridePtr(overrides, projectOverrideKey(proj.ID))
+					fp.OpenOverride = FilterOverridePtr(overrides, projKey)
 				} else {
 					fp.OpenOverride = freshOpenOverride()
 				}
 			}
 			out = append(out, fp)
 		}
+	}
+	for key := range stale {
+		delete(*overrides, key)
 	}
 	return out, dec
 }

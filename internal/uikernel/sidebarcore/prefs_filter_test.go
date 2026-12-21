@@ -641,3 +641,33 @@ func TestLabelsFormatting(t *testing.T) {
 	// Ensure fmt import used cleanly for formatting checks.
 	_ = fmt.Sprint(Prefs{})
 }
+
+type countingFilterTree struct {
+	testTree
+	reads int
+}
+
+func (t *countingFilterTree) WorktreeMeta(pi, wi int) WorktreeMeta {
+	t.reads++
+	return t.testTree.WorktreeMeta(pi, wi)
+}
+
+func TestFilterTreeSharesWorktreeCountsWithOverridePruning(t *testing.T) {
+	tree := &countingFilterTree{testTree: sampleTree()[:1]}
+	var overrides map[string]*bool
+	key := worktreeOverrideKey("p-main", "wt-main")
+	folded := FilterOverridePtr(&overrides, key)
+	*folded = false
+	for _, hidden := range []bool{false, true} {
+		tree.reads = 0
+		overrides["stale"] = new(bool)
+		prefs := Prefs{HiddenProjects: map[string]bool{"p-main": hidden}}
+		FilterTree(tree, "pipeline", prefs, &overrides, nil)
+		if overrides[key] != folded || *folded || overrides["stale"] != nil {
+			t.Fatalf("hidden=%t: stale or lost overrides %v", hidden, overrides)
+		}
+		if tree.reads > 2*tree.WorktreeCount(0) {
+			t.Fatalf("visited %d worktrees %d times", tree.WorktreeCount(0), tree.reads)
+		}
+	}
+}

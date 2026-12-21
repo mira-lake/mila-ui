@@ -302,9 +302,9 @@ func TestWatchAnchorLayoutStableBoundsRecoveryAndTypedNil(t *testing.T) {
 	tt := ui.NewTester(func() {
 		winCtx = ui.Current()
 		// Typed-nil reader must never panic.
-		nilLayout := watchAnchorLayoutReader(nilSrc)
+		nilLayout := WatchAnchorLayoutWith(nilSrc, nil)
 		if nilLayout.Ready().Peek() || nilLayout.Bounds().Peek() != (ui.Rect{}) {
-			t.Error("typed-nil watchAnchorLayoutReader unexpectedly ready")
+			t.Error("typed-nil WatchAnchorLayoutWith unexpectedly ready")
 		}
 
 		ui.Column().Style(s.Padding(10)).Children(func() {
@@ -321,7 +321,7 @@ func TestWatchAnchorLayoutStableBoundsRecoveryAndTypedNil(t *testing.T) {
 					}
 				})
 			})
-			layout = watchAnchorLayoutReader(sourceSig)
+			layout = WatchAnchorLayoutWith(sourceSig, nil)
 		})
 	}, 200, 100)
 	t.Cleanup(func() {
@@ -395,7 +395,7 @@ func TestWindowScopedWatchAnchorAndLayoutRetireWhenShowRemovesAnchor(t *testing.
 				Open:    open,
 				Discard: func() { discards++ },
 			})
-			layout = watchAnchorLayoutReader(slot)
+			layout = WatchAnchorLayoutWith(slot, nil)
 
 			ui.Column().Style(s.Padding(8)).Children(func() {
 				ui.Show(mounted, func() {

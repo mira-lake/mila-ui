@@ -65,56 +65,13 @@ func mirrorImportProblems(f *ast.File, target string) []string {
 // pickers own surfaces (L2).
 var responsibilityLayer = map[string]int{
 	"ui/prop": 0, "ui/theme": 0, "ui/icons": 0, "ui/icons/brands": 0, "ui/motion": 0,
-	"internal/uikernel/kernelbase": -1,
-	"internal/uishared/buttonface": 0, "internal/uishared/choiceface": 0, "internal/uishared/choiceinput": 0, "internal/uishared/clipboard": 0, "internal/uishared/dashpath": 0, "internal/uishared/diffspans": 0, "internal/uishared/disclosure": 0, "internal/uishared/filedrag": 0, "internal/uishared/i18n": 0, "internal/uishared/hold": 0,
+	"internal/uishared/buttonface": 0, "internal/uishared/choiceface": 0, "internal/uishared/choiceinput": 0, "internal/uishared/clipboard": 0, "internal/uishared/dashpath": 0, "internal/uishared/diffspans": 0, "internal/uishared/filedrag": 0, "internal/uishared/i18n": 0, "internal/uishared/hold": 0,
 	"internal/uishared/handlepool": 0, "internal/uishared/inputframe": 0, "internal/uishared/mount": 0, "internal/uishared/overlay": 0, "internal/uishared/overlaychrome": 1,
-	"internal/uishared/draggeom": 0, "internal/uishared/dragmotion": 0, "internal/uishared/keyutil": 0, "internal/uishared/uimath": 0,
-	"internal/uishared/paintutil": 0, "internal/uishared/perimeterbar": 0, "internal/uishared/readers": 0, "internal/uishared/seamdivider": 0, "internal/uishared/searchmatch": 0,
+	"internal/uishared/dragmotion": 0, "internal/uishared/keyutil": 0, "internal/uishared/uimath": 0,
+	"internal/uishared/paintutil": 0, "internal/uishared/readers": 0, "internal/uishared/seamdivider": 0, "internal/uishared/searchmatch": 0,
 	"internal/uishared/spinnerpaint": 0, "internal/uishared/tablecolumns": 0, "internal/uishared/terrainnative": 0, "internal/uishared/textmeasure": 0,
-	"internal/uishared/navrow":            2,
-	"internal/uikernel/annotationcore":    0,
-	"internal/uikernel/filetreecore":      0,
-	"internal/uikernel/statuscore":        0,
-	"internal/uikernel/treetablecore":     0,
-	"internal/uikernel/envcore":           0,
-	"internal/uikernel/imagecore":         0,
-	"internal/uikernel/inputcore":         0,
-	"internal/uikernel/keybindingscore":   0,
-	"internal/uikernel/backdropcore":      0,
-	"internal/uikernel/bellcore":          0,
-	"internal/uikernel/cardcore":          0,
-	"internal/uikernel/clustercore":       0,
-	"internal/uikernel/codeblockcore":     0,
-	"internal/uikernel/colorcore":         0,
-	"internal/uikernel/comparecore":       0,
-	"internal/uikernel/designcore":        0,
-	"internal/uikernel/dropzonecore":      0,
-	"internal/uikernel/composercore":      0,
-	"internal/uikernel/helptipcore":       0,
-	"internal/uikernel/mdroundtrip":       0,
-	"internal/uikernel/menucore":          0,
-	"internal/uikernel/pathcore":          0,
-	"internal/uikernel/pickercore":        0,
-	"internal/uikernel/recordercore":      0,
-	"internal/uikernel/tablecore":         0,
-	"internal/uikernel/tabscore":          0,
-	"internal/uikernel/textdiffcore":      0,
-	"internal/uikernel/shortcutcore":      0,
-	"internal/uikernel/sidebarcore":       0,
-	"internal/uikernel/reordercore":       0,
-	"internal/uikernel/slidercore":        0,
-	"internal/uikernel/splitcore":         0,
-	"internal/uikernel/diffviewercore":    0,
-	"internal/uikernel/threadcore":        0,
-	"internal/uikernel/toolbarcore":       0,
-	"internal/uikernel/calendarcore":      0,
-	"internal/uikernel/metercore":         0,
-	"internal/uikernel/chartcore":         0,
-	"internal/uikernel/filtercore":        0,
-	"internal/uikernel/messagenavcore":    0,
-	"internal/uikernel/floatingpanelcore": 0,
-	"internal/uikernel/gaugecore":         0, "internal/uikernel/terraincore": 0, "internal/uikernel/workingcore": 0,
-	"ui/backdrop": 1, "ui/divider": 1, "ui/editabletext": 1, "ui/badge": 1, "ui/button": 1, "ui/checkbox": 1, "ui/codeinput": 1, "ui/floatinput": 1, "ui/holdbutton": 1, "ui/input": 1, "ui/link": 1, "ui/numberinput": 1, "ui/pixelbutton": 1, "ui/slideconfirm": 1, "ui/undobutton": 1,
+	"internal/uishared/navrow": 2,
+	"ui/backdrop":              1, "ui/divider": 1, "ui/editabletext": 1, "ui/badge": 1, "ui/button": 1, "ui/checkbox": 1, "ui/codeinput": 1, "ui/floatinput": 1, "ui/holdbutton": 1, "ui/input": 1, "ui/link": 1, "ui/numberinput": 1, "ui/pixelbutton": 1, "ui/slideconfirm": 1, "ui/undobutton": 1,
 	"ui/checkboxcard": 1, "ui/progressring": 1, "ui/radiocard": 1, "ui/scrollprogress": 1, "ui/segmented": 1, "ui/shortcut": 1, "ui/skeleton": 1, "ui/spinner": 1, "ui/slider": 1, "ui/status": 1,
 	"ui/expandabletext": 1, "ui/taginput": 2, "ui/spoiler": 1, "ui/tag": 1, "ui/textarea": 1, "ui/toggle": 1,
 	"ui/breadcrumb": 2, "ui/card": 2, "ui/checklist": 2, "ui/colorpicker": 2, "ui/descriptions": 2,
@@ -153,15 +110,13 @@ var peerComposition = map[string]map[string]bool{
 	"internal/uishared/choiceinput":     {"internal/uishared/readers": true},
 	"internal/uishared/clipboard":       {"internal/uishared/mount": true, "internal/uishared/paintutil": true},
 	"internal/uishared/diffspans":       {"internal/uikernel/textdiffcore": true, "internal/uishared/paintutil": true, "ui/theme": true},
-	"internal/uishared/disclosure":      {"internal/uishared/paintutil": true},
 	"internal/uishared/i18n":            {"ui/prop": true},
 	"internal/uishared/inputframe":      {"internal/uishared/i18n": true, "internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/icons": true, "ui/prop": true, "ui/theme": true},
 	"internal/uishared/mount":           {"internal/uishared/paintutil": true, "ui/motion": true, "internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},
 	"internal/uishared/hold":            {"ui/theme": true},
-	"internal/uishared/overlay":         {"internal/uishared/readers": true, "ui/motion": true, "ui/theme": true},
+	"internal/uishared/overlay":         {"internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/theme": true},
 	"internal/uishared/overlaychrome":   {"ui/button": true},
 	"internal/uishared/paintutil":       {"internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},
-	"internal/uishared/perimeterbar":    {"internal/uishared/paintutil": true, "internal/uishared/readers": true, "internal/uishared/uimath": true, "ui/theme": true},
 	"internal/uishared/readers":         {"ui/prop": true},
 	"internal/uishared/seamdivider":     {"internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/theme": true},
 	"internal/uishared/searchmatch":     {"ui/theme": true},
@@ -280,9 +235,20 @@ func libraryImportProblemWith(source, dependency string, layers map[string]int, 
 	return libraryImportProblemWithX(source, dependency, layers, peers, xDependencies)
 }
 
+func layerOf(layers map[string]int, pkg string) (int, bool) {
+	if pkg == "internal/uikernel/kernelbase" {
+		return -1, true
+	}
+	if strings.HasPrefix(pkg, "internal/uikernel/") {
+		return 0, true
+	}
+	layer, ok := layers[pkg]
+	return layer, ok
+}
+
 func libraryImportProblemWithX(source, dependency string, layers map[string]int, peers map[string]map[string]bool, xDeps map[string][]string) string {
 	kernel := strings.HasPrefix(source, "internal/uikernel/")
-	srcLayer, srcKnown := layers[source]
+	srcLayer, srcKnown := layerOf(layers, source)
 	if srcKnown && srcLayer < 0 {
 		if !kernel {
 			return fmt.Sprintf("only internal/uikernel packages may occupy layer %d: %s", srcLayer, source)
@@ -321,7 +287,7 @@ func libraryImportProblemWithX(source, dependency string, layers map[string]int,
 			}
 			return ""
 		}
-		if _, ok := layers[dep]; !ok {
+		if _, ok := layerOf(layers, dep); !ok {
 			return "unregistered library dependency: " + source + " -> " + dep
 		}
 		return ""
@@ -332,7 +298,7 @@ func libraryImportProblemWithX(source, dependency string, layers map[string]int,
 		}
 		return "shared library package cannot import experimental x package: " + source + " -> " + dep
 	}
-	depLayer, depKnown := layers[dep]
+	depLayer, depKnown := layerOf(layers, dep)
 	if !srcKnown || !depKnown {
 		return "unregistered library dependency: " + source + " -> " + dep
 	}
@@ -344,7 +310,6 @@ func libraryImportProblemWithX(source, dependency string, layers map[string]int,
 
 func TestLayerMinusOneKernelFoundationRules(t *testing.T) {
 	layers := maps.Clone(responsibilityLayer)
-	layers["internal/uikernel/kernelbase"] = -1
 	layers["internal/uishared/badbase"] = -1
 
 	allowed := [][2]string{

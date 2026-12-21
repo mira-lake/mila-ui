@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
@@ -211,31 +212,6 @@ func (d *HoverDwell) Close() {
 	d.Reset()
 }
 
-// ready synchronously advances a pure time-based dwell countdown of duration
-// delay at now without scheduling window timers. It returns true once delay has
-// elapsed (or delay <= 0), resetting the countdown so the caller can open
-// cleanly.
-func (d *HoverDwell) ready(now time.Time, delay time.Duration) bool {
-	if d == nil {
-		return true
-	}
-	if d.suppressed {
-		return false
-	}
-	if delay <= 0 {
-		d.since = time.Time{}
-		return true
-	}
-	if d.since.IsZero() {
-		d.since = now
-	}
-	if now.Sub(d.since) < delay {
-		return false
-	}
-	d.since = time.Time{}
-	return true
-}
-
 // Start begins a timer-driven dwell countdown of duration delay and invokes
 // onReady once delay elapses. If delay <= 0, onReady runs immediately and Start
 // returns true. While a countdown is already active, Start preserves its
@@ -385,15 +361,6 @@ func (d *HoverDwell) StartOnWith(anchor ui.Element, delay time.Duration, opts Ho
 	return false
 }
 
-// confirmAnchor verifies via a completed display frame that anchor remains
-// mounted, enabled (including ancestors), and painted in view before invoking
-// onReady. Container anchors sample ancestor Disabled via an inert paint probe;
-// leaf anchors without a probe require ConfirmAnchorWith and a non-nil Disabled
-// reader and otherwise fail closed.
-func (d *HoverDwell) confirmAnchor(anchor ui.Element, onReady func()) bool {
-	return d.ConfirmAnchorWith(anchor, HoverDwellOptions{}, onReady)
-}
-
 // ConfirmAnchorWith performs frame-gated anchor confirmation with opts.
 // Confirmation waits for the next layout/paint frame to complete rather than
 // racing against a wall-clock timeout, so 60 Hz display refresh intervals never
@@ -485,20 +452,20 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 		if d.gen != myGen || !d.confirming {
 			return
 		}
-		d.stopTimers()
-		d.confirming = false
 		if disabled || !anchor.Valid() || c.WindowHidden().Peek() || (!readers.IsNil(opts.Disabled) && opts.Disabled.Peek()) {
-			d.suppressed = true
+			d.cancelAsSuppressed()
 			return
 		}
 		if life := lookupAnchorLifecycle(c, anchor); life != nil && !life.Peek() {
-			d.suppressed = true
+			d.cancelAsSuppressed()
 			return
 		}
+		d.stopTimers()
 		c.Post(func() {
 			if d.gen != myGen || d.suppressed {
 				return
 			}
+			d.confirming = false
 			if !anchor.Valid() || c.WindowHidden().Peek() || probe.disabled || (!readers.IsNil(opts.Disabled) && opts.Disabled.Peek()) {
 				d.suppressed = true
 				return
@@ -714,7 +681,7 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 		}
 		if !initialized {
 			initialized = true
-			snapAnimated(opacityAnim, target)
+			paintutil.Snap(opacityAnim, target)
 			return
 		}
 		if shieldHidden != nil {
@@ -733,7 +700,7 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 			}
 		}
 		if next.snap {
-			snapAnimated(opacityAnim, target)
+			paintutil.Snap(opacityAnim, target)
 			return
 		}
 		if opacityAnim.Target() != target || (ui.Untrack(opacityAnim.Settled) && opacityAnim.Peek() != target) {
@@ -759,16 +726,6 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 		})
 	}
 	return visible
-}
-
-func snapAnimated(x *ui.Animated, v float32) {
-	if x == nil {
-		return
-	}
-	if x.Peek() != v || !ui.Untrack(x.Settled) || x.Velocity() != 0 {
-		x.Jump(v)
-		x.Stop()
-	}
 }
 
 // LeaveGrace tracks a bounded pointer-leave grace period so floating hover
@@ -861,18 +818,6 @@ func (g *LeaveGrace) Hold(now time.Time, delay time.Duration) bool {
 	}
 	g.since = time.Time{}
 	return false
-}
-
-// expired reports whether an already-started grace countdown has reached or
-// passed delay at now, without starting a new countdown or scheduling a timer.
-func (g *LeaveGrace) expired(now time.Time, delay time.Duration) bool {
-	if g == nil || g.since.IsZero() {
-		return false
-	}
-	if delay <= 0 {
-		return true
-	}
-	return now.Sub(g.since) >= delay
 }
 
 // HoverDelay scales a default pointer dwell against the active window theme's

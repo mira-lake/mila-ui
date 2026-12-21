@@ -695,22 +695,13 @@ func TestPreeditAndTextKeyComposingState(t *testing.T) {
 			enter.Mods = 0
 			escape := enter
 			escape.Key = ui.KeyEscape
-			shiftEscape := escape
-			shiftEscape.Mods = ui.Shift
-			for _, snap := range []preedit{false, true} {
-				want := bool(snap)
-				pending := snap.enter(enter)
+			for _, want := range []bool{false, true} {
+				pending := TextKeyComposing(enter, want)
 				if TakePreeditSubmit(&pending) != want || TakePreeditSubmit(&pending) {
-					t.Errorf("snapshot=%t: Enter suppression should be %t, then false", snap, want)
+					t.Errorf("snapshot=%t: incorrect Enter suppression", want)
 				}
-				if got := snap.enter(chord); got != want {
-					t.Errorf("snapshot=%t: Ctrl+Enter = %t, want %t", snap, got, want)
-				}
-				if got := snap.escape(escape); got != want {
-					t.Errorf("snapshot=%t: Escape = %t, want %t", snap, got, want)
-				}
-				if snap.escape(enter) || snap.escape(shiftEscape) || snap.enter(escape) {
-					t.Error("preedit matched a different key or modified Escape")
+				if TextKeyComposing(chord, want) != want || TextKeyComposing(escape, want) != want {
+					t.Errorf("snapshot=%t: inconsistent composition fallback", want)
 				}
 			}
 			return true
@@ -889,4 +880,19 @@ func TestEditSourceAfterCompositionEnd(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestEditSourceUsesOnePreeditProbe(t *testing.T) {
+	ui.TakeTurn(t)
+	tt := ui.NewTester(func() {
+		field := ui.Box().Style(s.Width(60), s.Height(24))
+		TrackEditSourceOn(field, NewInputHub(), nil)
+		probe := ensureAnchorProbe(ui.Current(), field)
+		if probe == nil || len(probe.listeners) != 1 {
+			t.Error("edit source must share the preedit probe listener")
+		}
+	}, 120, 60)
+	defer tt.Close()
+	tt.Frame()
+	internaltest.AssertClean(t, tt)
 }

@@ -96,13 +96,6 @@ func pruneWinTableLocked(wp weak.Pointer[ui.Context], tbl *winTable) runtime.Cle
 	return tbl.cleanup
 }
 
-func winTableCount() int {
-	winMu.Lock()
-	n := len(winTables)
-	winMu.Unlock()
-	return n
-}
-
 // --- Non-clobbering InputHub ---
 
 type inputObserverEntry struct {
@@ -248,20 +241,6 @@ type HoverHub struct {
 // NewHoverHub creates a reusable hover state multiplexer.
 func NewHoverHub() *HoverHub {
 	return &HoverHub{hoveredSig: ui.NewSignal(false)}
-}
-
-// wrap mounts a tracker-owned container that exclusively owns its own OnHover
-// slot around build. Child host elements inside wrap remain free to install
-// native OnHover callbacks in any order without clobbering h.
-func (h *HoverHub) wrap(build func()) ui.Element {
-	box := ui.Box()
-	if h != nil {
-		box.OnHover(func(in bool) { h.Dispatch(in) })
-	}
-	if build != nil {
-		box.Children(build)
-	}
-	return box
 }
 
 // Dispatch updates the hub's hover state and notifies all currently active
@@ -422,25 +401,6 @@ func registerScopeKey(c *ui.Context, scope ui.Element, fn func(ui.KeyEvent) bool
 	}
 	ui.OnCleanup(remove)
 	return remove
-}
-
-func scopeKeyEntryCount(c *ui.Context, scope ui.Element) int {
-	if c == nil || !scope.Valid() {
-		return 0
-	}
-	wp := weak.Make(c)
-	id := scope.ID()
-	winMu.Lock()
-	var n int
-	if tbl := lookupWinTableLocked(wp); tbl != nil {
-		if kh, ok := tbl.keyHubs[id]; ok {
-			if hub := kh.Value(); hub != nil {
-				n = len(hub.entries)
-			}
-		}
-	}
-	winMu.Unlock()
-	return n
 }
 
 // --- Anchor branch lifecycle notification & AnchorSlot ---
@@ -761,30 +721,4 @@ func (p *anchorProbe) listen(c *ui.Context, fn func(disabled bool)) (unregister 
 			}
 		})
 	}
-}
-
-func probeWindowCount() int {
-	winMu.Lock()
-	n := 0
-	for _, wt := range winTables {
-		if tbl := wt.Value(); tbl != nil && len(tbl.probes) > 0 {
-			n++
-		}
-	}
-	winMu.Unlock()
-	return n
-}
-
-func probeCountFor(c *ui.Context) int {
-	if c == nil {
-		return 0
-	}
-	wp := weak.Make(c)
-	winMu.Lock()
-	var n int
-	if tbl := lookupWinTableLocked(wp); tbl != nil {
-		n = len(tbl.probes)
-	}
-	winMu.Unlock()
-	return n
 }

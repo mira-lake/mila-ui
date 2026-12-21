@@ -1,10 +1,9 @@
 package overlay
 
 import (
-	"math"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -168,16 +167,13 @@ func ApplySearchRowFocus(row ui.Element, radius float32) ui.Element {
 // PointerMoved compares two window-space samples with a per-axis tolerance.
 // Callers decide when layout permits recording a sample and who owns hover.
 func PointerMoved(x, y, previousX, previousY float32, tolerance float64) bool {
-	if tolerance == 0 {
-		return x != previousX || y != previousY
-	}
-	return math.Abs(float64(x-previousX)) > tolerance || math.Abs(float64(y-previousY)) > tolerance
+	return kernelbase.PointerMoved(x, y, previousX, previousY, tolerance)
 }
 
 // PointerMotionGate suppresses hover-focus stealing when a list scrolls,
 // filters, or opens underneath a stationary cursor. The zero value is ready to
 // use; call Reset whenever the overlay opens or keyboard focus moves, then pass
-// pointer samples to Move, MoveWithin, or Record before honoring hover updates.
+// pointer samples to MoveWithin before honoring hover updates.
 type PointerMotionGate struct {
 	has   bool
 	moved bool
@@ -194,13 +190,6 @@ func (g *PointerMotionGate) Reset() {
 	g.moved = false
 	g.x = 0
 	g.y = 0
-}
-
-// move records pointer coordinates (x, y) using the default 1-DIP stationary
-// tolerance and reports whether pointer motion has passed the gate since the
-// last Reset.
-func (g *PointerMotionGate) move(x, y float32) bool {
-	return g.MoveWithin(x, y, 1)
 }
 
 // MoveWithin records pointer coordinates (x, y) using per-axis tolerance and
@@ -223,19 +212,6 @@ func (g *PointerMotionGate) MoveWithin(x, y float32, tolerance float64) bool {
 		g.moved = true
 	}
 	return g.moved
-}
-
-// record inspects a pointer InputEvent and reports whether pointer coordinates
-// have exceeded the 1-DIP stationary tolerance since the last Reset. Non-pointer
-// input events leave the gate unchanged and return Moved().
-func (g *PointerMotionGate) record(ev ui.InputEvent) bool {
-	if g == nil {
-		return false
-	}
-	if ev.Kind != ui.InputPointerDown && ev.Kind != ui.InputPointerUp {
-		return g.moved
-	}
-	return g.move(ev.X, ev.Y)
 }
 
 // Moved reports whether pointer motion has passed the gate since the last Reset.
@@ -289,17 +265,20 @@ func TrackPreedit[F TextField](field F, hub *InputHub) *PreeditTracker {
 // after receives each event with the updated marked state for that event.
 func TrackPreeditOn[F TextField](field F, hub *InputHub, after func(ui.InputEvent, bool)) *PreeditTracker {
 	el, cr := unwrapTextField(field)
-	return trackPreeditOn(el, cr, hub, after)
+	return trackPreeditOn(el, cr, hub, nil, func(ev ui.InputEvent, _, marked bool) {
+		if after != nil {
+			after(ev, marked)
+		}
+	})
 }
 
-func trackPreeditOn(el ui.Element, cr composingReader, hub *InputHub, after func(ui.InputEvent, bool)) *PreeditTracker {
-	markedSig := ui.NewSignal(false)
+func trackPreeditOn(el ui.Element, cr composingReader, hub *InputHub, state *editSourceState, after func(ui.InputEvent, bool, bool)) *PreeditTracker {
 	if !el.Valid() {
-		return &PreeditTracker{markedSig: markedSig}
+		return &PreeditTracker{markedSig: ui.NewSignal(false)}
 	}
 	c := ui.Current()
 	initMarked := cr != nil && ui.Untrack(func() bool { return cr.Composing() })
-	markedSig = ui.NewSignal(initMarked)
+	markedSig := ui.NewSignal(initMarked)
 	p := &PreeditTracker{
 		fieldEl:   el,
 		composer:  cr,
@@ -338,7 +317,13 @@ func trackPreeditOn(el ui.Element, cr composingReader, hub *InputHub, after func
 		if !p.alive {
 			return
 		}
+		if state != nil && (next.composing || !next.focused || next.disabled) {
+			state.endedCompose = false
+		}
 		if !next.focused || next.disabled {
+			if state != nil {
+				state.typed, state.pasted = false, false
+			}
 			p.setMarked(false)
 			return
 		}
@@ -352,6 +337,7 @@ func trackPreeditOn(el ui.Element, cr composingReader, hub *InputHub, after func
 			if !p.alive {
 				return
 			}
+			previous := p.marked
 			switch ev.Kind {
 			case ui.InputCompose:
 				p.setMarked(ev.Text != "")
@@ -365,9 +351,7 @@ func trackPreeditOn(el ui.Element, cr composingReader, hub *InputHub, after func
 					p.setMarked(false)
 				}
 			}
-			if after != nil {
-				after(ev, p.marked)
-			}
+			after(ev, previous, p.marked)
 		})
 	}
 
@@ -476,60 +460,7 @@ func TrackEditSourceOn[F TextField](field F, hub *InputHub, after func(ev ui.Inp
 
 func trackEditSourceOn(el ui.Element, cr composingReader, hub *InputHub, after func(ev ui.InputEvent, marked, directChar bool)) *EditSource {
 	state := &editSourceState{}
-	if !el.Valid() {
-		return &EditSource{preedit: &PreeditTracker{markedSig: ui.NewSignal(false)}, state: state}
-	}
-	c := ui.Current()
-	marked := false
-	if cr != nil {
-		marked = ui.Untrack(func() bool { return cr.Composing() })
-	}
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	probe := ensureAnchorProbe(c, el)
-	paintDisSig := ui.NewSignal(probe != nil && probe.disabled)
-	if probe != nil {
-		unlisten := probe.listen(c, func(d bool) {
-			if !alive || d == paintDisSig.Peek() {
-				return
-			}
-			c.Post(func() {
-				if alive {
-					paintDisSig.Set(d)
-				}
-			})
-		})
-		ui.OnCleanup(unlisten)
-	}
-
-	ui.Watch(func() preeditWatchSnap {
-		foc := el.Focused()
-		dis := paintDisSig.Get()
-		comp := false
-		if cr != nil {
-			comp = cr.Composing()
-		}
-		return preeditWatchSnap{focused: foc, disabled: dis, composing: comp}
-	}, func(next, prev preeditWatchSnap) {
-		if !alive {
-			return
-		}
-		// A pending commit belongs to an unmarked, focused, enabled field.
-		// Focus loss, disable, or a new native mark clears it even if the
-		// surface observer missed an intermediate composition event.
-		if next.composing || !next.focused || next.disabled {
-			state.endedCompose = false
-		}
-		if !next.focused || next.disabled {
-			state.typed, state.pasted = false, false
-			marked = false
-		} else if cr != nil && next.composing != prev.composing {
-			marked = next.composing
-		}
-	})
-
-	preedit := trackPreeditOn(el, cr, hub, func(ev ui.InputEvent, nextMarked bool) {
+	preedit := trackPreeditOn(el, cr, hub, state, func(ev ui.InputEvent, marked, nextMarked bool) {
 		directChar := false
 		switch ev.Kind {
 		case ui.InputText:
@@ -552,7 +483,6 @@ func trackEditSourceOn(el ui.Element, cr composingReader, hub *InputHub, after f
 			state.endedCompose = !nextMarked && (marked || state.endedCompose)
 			state.typed = false
 		}
-		marked = nextMarked
 		if after != nil {
 			after(ev, nextMarked, directChar)
 		}
@@ -578,19 +508,6 @@ func (e *EditSource) ConsumeDirectChar() bool {
 	direct := e.state.typed && !e.state.pasted && (e.preedit == nil || !e.preedit.Marked())
 	e.state.typed, e.state.pasted = false, false
 	return direct
-}
-
-// preedit holds the fallback snapshot for use inside the editor's active OnTextKey callback.
-type preedit bool
-
-// enter reports whether the key confirms the active composition.
-func (p preedit) enter(k ui.TextKey) bool {
-	return k.Key == ui.KeyEnter && TextKeyComposing(k, bool(p))
-}
-
-// escape reports whether an unmodified Escape belongs to the active composition.
-func (p preedit) escape(k ui.TextKey) bool {
-	return k.Key == ui.KeyEscape && k.Mods == 0 && TextKeyComposing(k, bool(p))
 }
 
 // TakePreeditSubmit consumes the previous editor event's submit suppression.

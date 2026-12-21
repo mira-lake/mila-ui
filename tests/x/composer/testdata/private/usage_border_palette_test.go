@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	s "github.com/egoist/mygo/style"
-	"github.com/mira-lake/mila-ui/internal/uishared/perimeterbar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -12,7 +11,7 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 	// Pin standard OLED unknown-static border to #3D3D3D (tok.Border.Hairline).
 	oledTok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
 	oledPal := resolveComposerPalette(oledTok, false, theme.Tint{}, theme.Tint{})
-	oledUnknown := resolveUsageBorderSpec(oledTok, oledPal, UsageBorderMonochrome, perimeterbar.TierUnknown, false, 0, false, false, false)
+	oledUnknown := resolveUsageBorderSpec(oledTok, oledPal, UsageBorderMonochrome, usageUnknown, false, 0, false, false, false)
 	if want := s.Hex("#3D3D3D"); oledUnknown.TrackColor != want || oledUnknown.TrackColor != oledTok.Border.Hairline {
 		t.Fatalf("OLED unknown-static track = %v, want #3D3D3D (%v)", oledUnknown.TrackColor, want)
 	}
@@ -51,14 +50,14 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 
 	tiers := []struct {
 		name     string
-		tier     perimeterbar.Tier
+		tier     usageTier
 		depleted bool
 	}{
-		{"unknown", perimeterbar.TierUnknown, false},
-		{"normal", perimeterbar.TierNormal, false},
-		{"warn", perimeterbar.TierWarn, false},
-		{"danger", perimeterbar.TierDanger, false},
-		{"depleted", perimeterbar.TierDanger, true},
+		{"unknown", usageUnknown, false},
+		{"normal", usageNormal, false},
+		{"warn", usageWarn, false},
+		{"danger", usageDanger, false},
+		{"depleted", usageDanger, true},
 	}
 
 	styles := []struct {
@@ -97,7 +96,7 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 
 							var wantTrack s.Color
 							wantTrackW := theme.BorderWidthBase
-							if tc.tier == perimeterbar.TierUnknown {
+							if tc.tier == usageUnknown {
 								switch {
 								case app.stroked && isFocus && app.highContrast:
 									wantTrack, wantTrackW = tok.Text.Primary, focusW
@@ -114,7 +113,7 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 								default:
 									wantTrack = tok.Border.Base
 								}
-								want := perimeterbar.Spec{TrackColor: wantTrack, TrackWidth: wantTrackW}
+								want := usageSpec{TrackColor: wantTrack, TrackWidth: wantTrackW}
 								if got != want {
 									t.Fatalf("%s/%s/%s/plan=%.1f: got %+v, want %+v", inter.name, tc.name, st.name, planAmt, got, want)
 								}
@@ -157,9 +156,9 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 							if st.style == UsageBorderSemantic {
 								tone := tok.Status.Success
 								switch tc.tier {
-								case perimeterbar.TierWarn:
+								case usageWarn:
 									tone = tok.Status.Warning
-								case perimeterbar.TierDanger:
+								case usageDanger:
 									tone = tok.Status.Danger
 								}
 								switch {
@@ -213,7 +212,7 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 								}
 							}
 
-							want := perimeterbar.Spec{
+							want := usageSpec{
 								TrackColor:  wantTrack,
 								TrackWidth:  wantTrackW,
 								ActiveColor: wantActive,

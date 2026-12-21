@@ -252,7 +252,7 @@ type Binding struct {
 	key           ui.Key
 	pointer       bool
 	pointerDown   bool
-	blocked       bool
+	blocked       *ui.Signal[bool]
 	interrupted   bool
 	paintDisabled bool
 	unmounted     bool
@@ -303,19 +303,19 @@ func (h *Binding) cancelHold() {
 
 func (h *Binding) interrupt() {
 	h.cancelHold()
-	h.blocked = true
+	h.blocked.Set(true)
 	h.interrupted = true
 	h.rearmIfReleased()
 }
 
 func (h *Binding) rearmIfReleased() {
-	if !h.blocked {
+	if !h.blocked.Peek() {
 		return
 	}
 	keyHeld := h.key != ui.KeyUnknown && ((h.key == ui.KeySpace && h.env.spaceDown) || (h.key == ui.KeyEnter && h.env.enterDown))
 	if !h.pointerDown && !keyHeld {
-		h.blocked = h.interrupted && (h.env.spaceDown || h.env.enterDown)
-		if !h.blocked {
+		h.blocked.Set(h.interrupted && (h.env.spaceDown || h.env.enterDown))
+		if !h.blocked.Peek() {
 			h.interrupted = false
 			h.key = ui.KeyUnknown
 		}
@@ -369,7 +369,7 @@ func (h *Binding) begin(at time.Time, dur time.Duration, key ui.Key) {
 		}
 		h.duration = 0
 		h.startSig.Set(time.Time{})
-		h.blocked = true
+		h.blocked.Set(true)
 		h.interrupted = false
 		h.rearmIfReleased()
 		if h.onConfirm != nil {
@@ -379,7 +379,8 @@ func (h *Binding) begin(at time.Time, dur time.Duration, key ui.Key) {
 }
 
 type ctxHubs struct {
-	byID map[uint64]*panelHub
+	cleanup runtime.Cleanup
+	byID    map[uint64]*panelHub
 }
 
 type panelHub struct {
@@ -404,7 +405,7 @@ func getCtxHubs(c *ui.Context, create bool) *ctxHubs {
 	if ch == nil && create {
 		ch = &ctxHubs{byID: map[uint64]*panelHub{}}
 		contextHubs[wp] = ch
-		runtime.AddCleanup(c, deleteCtxHubs, wp)
+		ch.cleanup = runtime.AddCleanup(c, deleteCtxHubs, wp)
 	}
 	hubsMu.Unlock()
 	return ch
@@ -471,15 +472,22 @@ func unregisterHub(c *ui.Context, kb ui.Element, h *Binding) {
 	}
 	if len(hub.entries) == 0 {
 		hub.entries = nil
-		if !kb.Valid() {
+		prune := func() {
 			delete(ch.byID, id)
+			if len(ch.byID) == 0 {
+				ch.cleanup.Stop()
+				deleteCtxHubs(weak.Make(c))
+			}
+		}
+		if !kb.Valid() {
+			prune()
 			return
 		}
 		// If kb is being retired in the same pass, prune once retire finishes
 		// without storing kb inside panelHub (which would pin Context).
 		c.Post(func() {
 			if ch.byID[id] == hub && len(hub.entries) == 0 && !kb.Valid() {
-				delete(ch.byID, id)
+				prune()
 			}
 		})
 	}
@@ -499,7 +507,7 @@ func (h *Binding) handleKey(ev ui.KeyEvent) bool {
 	if h.menuKeys && !active {
 		return false
 	}
-	if active && !ev.Repeat && !h.blocked && h.startSig.Peek().IsZero() && !h.hiddenSrc.Peek() && (!h.seenInView || h.inViewSrc.Peek()) {
+	if active && !ev.Repeat && !h.blocked.Peek() && h.startSig.Peek().IsZero() && !h.hiddenSrc.Peek() && (!h.seenInView || h.inViewSrc.Peek()) {
 		if dur := h.readDurationNow(); dur > 0 {
 			h.begin(h.c.Now(), dur, ev.Key)
 		}
@@ -547,7 +555,7 @@ func (h *Binding) handleObserve(ev ui.InputEvent) {
 func Bind(b ui.Element, opts Options) *Binding {
 	startSig := ui.NewSignal(time.Time{})
 	if !b.Valid() {
-		return &Binding{startSig: startSig}
+		return &Binding{startSig: startSig, unmounted: true}
 	}
 	c := ui.Current()
 	kb := opts.KeyboardTarget
@@ -558,6 +566,7 @@ func Bind(b ui.Element, opts Options) *Binding {
 	inView := b.InView(ui.InViewOptions{})
 	h := &Binding{
 		startSig:    startSig,
+		blocked:     ui.NewSignal(false),
 		c:           c,
 		b:           b,
 		kb:          kb,
@@ -577,7 +586,10 @@ func Bind(b ui.Element, opts Options) *Binding {
 	})
 
 	ui.Watch(func() holdEnv {
-		keys := c.KeysDown()
+		var keys []ui.Key
+		if (!h.startSig.Get().IsZero() && !h.pointer) || h.blocked.Get() {
+			keys = c.KeysDown()
+		}
 		active := kb.Focused()
 		if opts.Active != nil {
 			active = opts.Active()
@@ -681,7 +693,7 @@ func Bind(b ui.Element, opts Options) *Binding {
 				return
 			}
 			h.pointerDown = true
-			if !h.blocked && !h.isDisabledNow() && h.isActiveNow() && h.startSig.Peek().IsZero() && !hidden.Peek() && (!h.seenInView || inView.Peek()) {
+			if !h.blocked.Peek() && !h.isDisabledNow() && h.isActiveNow() && h.startSig.Peek().IsZero() && !hidden.Peek() && (!h.seenInView || inView.Peek()) {
 				if dur := h.readDurationNow(); dur > 0 {
 					h.begin(c.Now(), dur, ui.KeyUnknown)
 				}

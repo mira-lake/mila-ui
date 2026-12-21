@@ -4,8 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/perimeterbar"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -27,10 +27,10 @@ const (
 const (
 	// DefaultUsageWarnAt is the default remaining percentage threshold (25%) at
 	// or below which UsageBorderSemantic switches to warning amber.
-	DefaultUsageWarnAt float64 = perimeterbar.DefaultWarnAt
+	DefaultUsageWarnAt float64 = 25
 	// DefaultUsageDangerAt is the default remaining percentage threshold (10%)
 	// at or below which UsageBorderSemantic switches to danger red.
-	DefaultUsageDangerAt float64 = perimeterbar.DefaultDangerAt
+	DefaultUsageDangerAt float64 = 10
 
 	usageBorderFocusedStroke float32 = 1.5
 )
@@ -158,11 +158,11 @@ func resolveUsageBorderSpec(
 	tok theme.Tokens,
 	palette composerPalette,
 	style UsageBorderStyle,
-	tier perimeterbar.Tier,
+	tier usageTier,
 	depleted bool,
 	planTintAmount float32,
 	hovered, focused, disabled bool,
-) perimeterbar.Spec {
+) usageSpec {
 	active := !disabled
 	isHover := active && hovered
 	isFocus := active && focused
@@ -172,10 +172,10 @@ func resolveUsageBorderSpec(
 		focusWidth = max(focusWidth, compactFocusWidth(tok))
 	}
 
-	unknown := tier == perimeterbar.TierUnknown
+	unknown := tier == usageUnknown
 	track, trackWidth := resolveUsageTrack(tok, unknown, depleted, isHover, isFocus, focusWidth)
 	if unknown {
-		return perimeterbar.Spec{
+		return usageSpec{
 			TrackColor: track,
 			TrackWidth: trackWidth,
 		}
@@ -192,11 +192,11 @@ func resolveUsageBorderSpec(
 	case UsageBorderSemantic:
 		tone := tok.Status.Success
 		switch tier {
-		case perimeterbar.TierNormal:
+		case usageNormal:
 			tone = tok.Status.Success
-		case perimeterbar.TierWarn:
+		case usageWarn:
 			tone = tok.Status.Warning
-		case perimeterbar.TierDanger:
+		case usageDanger:
 			tone = tok.Status.Danger
 		}
 		if stroked {
@@ -266,7 +266,7 @@ func resolveUsageBorderSpec(
 		}
 	}
 
-	return perimeterbar.Spec{
+	return usageSpec{
 		TrackColor:  track,
 		TrackWidth:  trackWidth,
 		ActiveColor: activeColor,
@@ -275,22 +275,9 @@ func resolveUsageBorderSpec(
 }
 
 func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[bool]) {
-	progress := perimeterbar.WatchProgress(func() perimeterbar.Sample {
-		f := view()
-		u := f.o.UsageBorder
-		var frac float32
-		tier := perimeterbar.TierUnknown
-		if u.Enabled {
-			rem, unk := readUsageBorder(u)
-			frac, tier = perimeterbar.Classify(rem, unk, u.WarnAt, u.DangerAt)
-		}
-		return perimeterbar.Sample{
-			Fraction: frac,
-			Tier:     tier,
-			Enabled:  u.Enabled,
-			Reduced:  f.reduced,
-		}
-	})
+	c := ui.Current()
+	pace := motion.PaceOf(motion.CadenceInteractive)
+	var progress usageProgress
 	card.Style(s.Dynamic(func() s.Attr {
 		f := view()
 		tok := f.tok
@@ -332,9 +319,14 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 	ui.Effect(func() {
 		f := view()
 		if f.o.UsageBorder.Enabled {
-			_, _ = readUsageBorder(f.o.UsageBorder)
-			progress.Get()
+			u := f.o.UsageBorder
+			rem, unk := readUsageBorder(u)
+			frac, tier := classifyUsage(rem, unk, u.WarnAt, u.DangerAt)
+			progress.update(c.Now(), frac, tier != usageUnknown, f.reduced)
+			pace.Get()
 			hover.Get()
+		} else {
+			progress = usageProgress{}
 		}
 		card.Repaint()
 	})
@@ -347,10 +339,20 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 		}
 		tok := composerTokens(p)
 		rem, unk := peekUsageBorder(u)
-		_, tier := perimeterbar.Classify(rem, unk, u.WarnAt, u.DangerAt)
-		v := progress.Peek()
-		known := tier != perimeterbar.TierUnknown
+		_, tier := classifyUsage(rem, unk, u.WarnAt, u.DangerAt)
+		v, moving := progress.value(p.Now())
+		if moving {
+			rate := pace.Peek()
+			// At automatic speed, request the first visible step on the next
+			// display refresh. Pace subsequent paints and honor explicit caps.
+			if progress.firstPaint && rate.FPS == motion.FPSAuto {
+				rate.SoftwareFPS = 0
+			}
+			motion.RequestFrame(p, rate)
+			progress.firstPaint = false
+		}
+		known := tier != usageUnknown
 		spec := resolveUsageBorderSpec(*tok, f.palette, u.Style, tier, known && v <= 0, resolvePlanTintAmount(f.plan, f.o.planTint), hover.Peek() && !p.Disabled(), f.focused, p.Disabled())
-		perimeterbar.Paint(p, &path, r, tok.Radius.Panel, spec, known, v)
+		paintPerimeter(p, &path, r, tok.Radius.Panel, spec, known, v)
 	})
 }

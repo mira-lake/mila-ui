@@ -1,7 +1,6 @@
 package kernelbase
 
 import (
-	"hash/fnv"
 	"strconv"
 	"unicode"
 	"unicode/utf8"
@@ -173,7 +172,7 @@ func CleanKeyPart(s string) string {
 			return s
 		}
 	}
-	return "~" + strconv.Itoa(len(s)) + "-" + strconv.FormatUint(fnv64a(s), 36)
+	return "~" + strconv.Itoa(len(s)) + "-" + strconv.FormatUint(appendFNV64a(fnvOffset, s), 36)
 }
 
 // HashKeyParts returns a 16-character lowercase hexadecimal FNV-64a digest of
@@ -181,23 +180,30 @@ func CleanKeyPart(s string) string {
 // FNV-64a is a compact non-cryptographic 64-bit hash, not a mathematical
 // bijection.
 func HashKeyParts(parts ...string) string {
-	h := fnv.New64a()
-	var lenBuf [20]byte
-	var colon [1]byte = [1]byte{':'}
-	var nul [1]byte
+	h := uint64(fnvOffset)
+	var buf [20]byte
 	for _, part := range parts {
-		_, _ = h.Write(strconv.AppendInt(lenBuf[:0], int64(len(part)), 10))
-		_, _ = h.Write(colon[:])
-		_, _ = h.Write([]byte(part))
-		_, _ = h.Write(nul[:])
+		size := strconv.AppendInt(buf[:0], int64(len(part)), 10)
+		h = appendFNV64a(h, string(size))
+		h = appendFNV64a(h, ":")
+		h = appendFNV64a(h, part)
+		h = appendFNV64a(h, "\x00")
 	}
-	return formatHex64(h.Sum64())
+	return formatHex64(h)
 }
 
-func fnv64a(s string) uint64 {
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(s))
-	return h.Sum64()
+const fnvOffset = 14695981039346656037
+
+func appendFNV64a(h uint64, s string) uint64 {
+	for i := 0; i < len(s); i++ {
+		h = (h ^ uint64(s[i])) * 1099511628211
+	}
+	return h
+}
+
+// HashKeyString formats the raw bytes of s as a lowercase FNV-64a digest.
+func HashKeyString(s string) string {
+	return formatHex64(appendFNV64a(fnvOffset, s))
 }
 
 func formatHex64(v uint64) string {

@@ -229,6 +229,30 @@
     "internal_unused_exports": {
       "locked_zero": true
     },
+    "internal_unused_functions": {
+      "packages": {
+        "internal/uikernel/chartcore": 2,
+        "internal/uikernel/composercore": 9,
+        "internal/uikernel/diffviewercore": 2,
+        "internal/uikernel/dropzonecore": 1,
+        "internal/uikernel/envcore": 1,
+        "internal/uikernel/filetreecore": 1,
+        "internal/uikernel/helptipcore": 1,
+        "internal/uikernel/inputcore": 8,
+        "internal/uikernel/mdroundtrip": 1,
+        "internal/uikernel/recordercore": 1,
+        "internal/uikernel/reordercore": 1,
+        "internal/uikernel/slidercore": 6,
+        "internal/uikernel/statuscore": 1,
+        "internal/uikernel/tabscore": 3,
+        "internal/uikernel/toolbarcore": 1,
+        "internal/uikernel/treetablecore": 2,
+        "internal/uishared/buttonface": 1,
+        "internal/uishared/diffspans": 1,
+        "internal/uishared/mount": 3,
+        "internal/uishared/readers": 2
+      }
+    },
     "manual_watch_diff_boilerplate": {
       "locked_zero": true
     },

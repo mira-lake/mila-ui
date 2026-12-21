@@ -3,6 +3,8 @@ package choiceface
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -129,12 +131,12 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 	active := c.WindowActive()
 	reduced := reduceReader(o.ReduceMotion, o.ReduceMotionReader)
 	paintDisabled := ui.NewSignal(false)
-	rtlSig := ui.NewSignal(false)
 
 	track := ui.Box().
 		Style(s.Width(o.Width), s.Height(o.Height), s.NoShrink(true)).
 		AccessHidden(true)
 
+	rtlSig := mount.WatchRTL(c, track)
 	inViewTarget := owner
 	if !inViewTarget.Valid() {
 		inViewTarget = track
@@ -190,18 +192,18 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		if !initialized {
 			initialized = true
 			if next.dragging && !next.disabled && !next.busy && !next.hidden && next.active && next.inView {
-				snapAnimated(posAnim, next.dragPos)
+				paintutil.Snap(posAnim, next.dragPos)
 			} else {
-				snapAnimated(posAnim, target)
+				paintutil.Snap(posAnim, target)
 			}
 			return
 		}
 		switch {
 		case snap:
 			if next.dragging && !next.disabled && !next.busy && !next.hidden && next.active && next.inView {
-				snapAnimated(posAnim, next.dragPos)
+				paintutil.Snap(posAnim, next.dragPos)
 			} else {
-				snapAnimated(posAnim, target)
+				paintutil.Snap(posAnim, target)
 			}
 		case next.dragging && !next.busy:
 			posAnim.Animate(next.dragPos, SwitchDragFollowSpring)
@@ -251,7 +253,7 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 	}, func(goalRaw, _ any) {
 		goal := goalRaw.(switchLevitateGoal)
 		if goal.snap {
-			snapAnimated(swellAnim, 0)
+			paintutil.Snap(swellAnim, 0)
 			return
 		}
 		if goal.target > 0 {
@@ -343,26 +345,6 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 				AccessHidden(true).
 				Children(func() { o.ThumbContent(thumbInk) })
 		}
-	})
-
-	// Track effective subtree direction so explicit Direction overrides stay
-	// honored across live window direction switches.
-	dirInit := false
-	readers.WatchAny(func() any {
-		dir := c.Direction()
-		if track.Valid() {
-			track.Children(func() {
-				dir = ui.Untrack(c.Direction)
-			})
-		}
-		return dir
-	}, func(nextRaw, _ any) {
-		next := nextRaw.(ui.Direction)
-		rtlSig.Set(next == ui.RightToLeft)
-		if dirInit {
-			thumbFace.Repaint()
-		}
-		dirInit = true
 	})
 
 	paintInit := false

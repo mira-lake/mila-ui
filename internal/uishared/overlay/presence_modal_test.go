@@ -13,31 +13,21 @@ func TestPointerMotionGate(t *testing.T) {
 		t.Fatal("zero gate reported Moved()=true")
 	}
 	// First sample establishes origin without unlocking.
-	if g.move(10, 20) || g.Moved() {
+	if g.MoveWithin(10, 20, 1) || g.Moved() {
 		t.Fatal("initial sample unlocked gate")
 	}
 	// Sub-tolerance jitter stays gated.
-	if g.move(10.5, 20.5) || g.Moved() {
+	if g.MoveWithin(10.5, 20.5, 1) || g.Moved() {
 		t.Fatal("sub-tolerance jitter unlocked gate")
 	}
 	// Cumulative drift beyond 1 DIP unlocks.
-	if !g.move(11.5, 20.5) || !g.Moved() {
+	if !g.MoveWithin(11.5, 20.5, 1) || !g.Moved() {
 		t.Fatal("movement beyond 1 DIP failed to unlock gate")
 	}
 	// Reset re-arms the gate.
 	g.Reset()
 	if g.Moved() {
 		t.Fatal("Reset left gate moved")
-	}
-	// Non-pointer InputEvent leaves gate unchanged.
-	if g.record(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyDown}) {
-		t.Fatal("key event unlocked gate")
-	}
-	if g.record(ui.InputEvent{Kind: ui.InputPointerDown, X: 50, Y: 60}) {
-		t.Fatal("initial pointer InputEvent unlocked gate")
-	}
-	if !g.record(ui.InputEvent{Kind: ui.InputPointerUp, X: 53, Y: 60}) {
-		t.Fatal("pointer movement InputEvent failed to unlock gate")
 	}
 	// Zero tolerance unlocks on any change.
 	g.Reset()

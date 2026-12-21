@@ -91,17 +91,11 @@ func TestLeaveGraceZeroAndNegativeDelay(t *testing.T) {
 	if g.Hold(now, -10*time.Millisecond) || g.Active() {
 		t.Fatal("negative delay should expire immediately")
 	}
-	if g.expired(now, HoverPreviewCloseDelay) {
-		t.Fatal("inactive grace reported expired")
+	if !g.Hold(now, HoverPreviewCloseDelay) || !g.Hold(now.Add(HoverPreviewCloseDelay-time.Millisecond), HoverPreviewCloseDelay) {
+		t.Fatal("grace ended early")
 	}
-	if !g.Hold(now, HoverPreviewCloseDelay) {
-		t.Fatal("positive delay should hold")
-	}
-	if g.expired(now.Add(HoverPreviewCloseDelay-time.Millisecond), HoverPreviewCloseDelay) {
-		t.Fatal("reported expired before delay")
-	}
-	if !g.expired(now.Add(HoverPreviewCloseDelay), HoverPreviewCloseDelay) {
-		t.Fatal("did not report expired at delay")
+	if g.Hold(now.Add(HoverPreviewCloseDelay), HoverPreviewCloseDelay) || g.Active() {
+		t.Fatal("grace did not expire at deadline")
 	}
 }
 
@@ -315,7 +309,7 @@ func TestHoverDwellConfirmAnchorSurvivesDelayedPaintBeyondOneMillisecond(t *test
 	// where >1ms elapses BEFORE the next display frame paints).
 	var otherFired time.Time
 	winCtx.Post(func() {
-		dwell.confirmAnchor(anchor, func() { opened++ })
+		dwell.ConfirmAnchorWith(anchor, HoverDwellOptions{}, func() { opened++ })
 		// ConfirmAnchor must NOT arm a 1ms wall-clock timeout timer.
 		if tt.Timers() != 0 {
 			t.Errorf("ConfirmAnchor scheduled %d wall-clock timers, want 0", tt.Timers())
@@ -442,19 +436,12 @@ func TestHoverDwellStartOnOpensOnTimeDuringConcurrentAnimation(t *testing.T) {
 }
 
 func TestHoverDwellZeroAndNegativeDelay(t *testing.T) {
-	now := time.Unix(200, 0)
 	var d HoverDwell
-	if !d.ready(now, 0) || d.Active() {
-		t.Fatal("zero delay should be ready immediately")
-	}
-	if !d.ready(now, -5*time.Millisecond) || d.Active() {
-		t.Fatal("negative delay should be ready immediately")
-	}
-	if d.ready(now, HoverOpenDelay) || !d.Active() {
-		t.Fatal("positive delay should wait and remain active")
-	}
-	if !d.ready(now.Add(HoverOpenDelay), HoverOpenDelay) || d.Active() {
-		t.Fatal("should become ready and inactive at deadline")
+	for _, delay := range []time.Duration{0, -5 * time.Millisecond} {
+		opened := 0
+		if !d.Start(delay, func() { opened++ }) || d.Active() || opened != 1 {
+			t.Errorf("delay %v did not open immediately", delay)
+		}
 	}
 }
 
@@ -468,7 +455,7 @@ func TestHoverHubAndActionRevealCoexistWithNativeOnHoverInBothOrders(t *testing.
 			tt := ui.NewTester(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
 					hover := NewHoverHub()
-					hover.wrap(func() {
+					ui.Box().OnHover(hover.Dispatch).Children(func() {
 						row := ui.Row().Style(s.Width(200), s.Height(32), s.Align(s.Center))
 						if order == "native-first" {
 							row.OnHover(func(in bool) { nativeLog = append(nativeLog, in) })
@@ -526,7 +513,7 @@ func TestApplyActionRevealHoverFocusDisabledReducedMotionAndCoexistence(t *testi
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
 				ui.Button("Before")
 				hover := NewHoverHub()
-				hover.wrap(func() {
+				ui.Box().OnHover(hover.Dispatch).Children(func() {
 					row := ui.Row().Style(
 						s.Width(220), s.Height(32), s.Padding(0, 8), s.Align(s.Center),
 					).Disabled(disabled)
@@ -787,4 +774,34 @@ func TestHoverDelayScalesAndClampsTheNativeWait(t *testing.T) {
 			t.Errorf("HoverDelay native=%s: got %s, want %s", test.native, got, test.want)
 		}
 	}
+}
+
+func TestHoverDwellActiveUntilPostedCallback(t *testing.T) {
+	ui.TakeTurn(t)
+	var dwell *HoverDwell
+	var probe *anchorProbe
+	var anchor ui.Element
+	var c *ui.Context
+	tt := ui.NewTester(func() {
+		c = ui.Current()
+		anchor = ui.Box().Style(s.Width(40), s.Height(40))
+		dwell = NewHoverDwell()
+		probe = ensureAnchorProbe(c, anchor)
+	}, 100, 100)
+	defer tt.Close()
+	opened := 0
+	c.Post(func() {
+		dwell.ConfirmAnchorWith(anchor, HoverDwellOptions{}, func() { opened++ })
+		probe.notify(false)
+		if !dwell.Active() {
+			t.Error("queued confirmation reported idle")
+		}
+		dwell.Reset()
+	})
+	tt.Frame()
+	tt.Frame()
+	if opened != 0 || dwell.Active() {
+		t.Fatalf("reset left opened=%d active=%v", opened, dwell.Active())
+	}
+	internaltest.AssertClean(t, tt)
 }

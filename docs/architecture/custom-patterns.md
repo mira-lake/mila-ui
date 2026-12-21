@@ -4,7 +4,7 @@ Use [theme](../../ui/theme) for semantic colors, type scales, elevation and cont
 
 | Behavior | Implementation |
 | --- | --- |
-| Drag landing positions for tabs and reorderable lists | [Drag geometry](../../internal/uishared/draggeom) computes slot displacements. Each caller supplies its axis, bounds and scrolling. |
+| Drag landing positions for tabs and reorderable lists | [Drag geometry](../../internal/uikernel/kernelbase/draggeom.go) computes slot displacements and clamps release velocity. Each caller supplies its axis, bounds and scrolling.
 | Hover dwell, leave grace, floating entry and action reveal | [Overlay](../../internal/uishared/overlay) owns timing and cancellation. [Hover card](../../ui/hovercard) owns the handoff between sibling anchors. |
 | Numeric changes and bounded animation | [Motion](../../ui/motion) supplies the shared numeric transitions. [Timer](../../ui/timer) formats elapsed values supplied by the host. |
 | Chart series, voice waveforms and terrain | [Charts](../../ui/chart), [recorder](../../ui/recorder) and [terrain](../../ui/terrain) own the geometry and motion that depend on their data. |

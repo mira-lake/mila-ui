@@ -5,7 +5,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/disclosure"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -51,9 +50,9 @@ func (m *message) composite(custom func()) {
 			p.limit = float32(n) * p.line
 			p.overflow = p.full > p.limit+.5
 			if p.overflow && custom == nil && !m.hasInlineTags() && m.text.Get() != "" && p.width > 0 {
-				pm := disclosure.MeasurePreview(c, m.text.Get(), font, p.width, n)
-				if pm.Trimmed && pm.PreviewHeight < p.limit-.5 {
-					p.limit = pm.PreviewHeight
+				height, trimmed := measurePreview(c, m.text.Get(), font, p.width, n)
+				if trimmed && height < p.limit-.5 {
+					p.limit = height
 					p.trimmed = true
 				}
 			}
@@ -159,7 +158,7 @@ func (m *message) composite(custom func()) {
 				}
 				var bg s.Color
 				readers.Untrack(func() { bg = m.background(theme.TokensPtrFor(p.Theme())) })
-				disclosure.PaintFadeOverlay(p, r, bg, 1, h)
+				paintFadeOverlay(p, r, bg, 1, h)
 			})
 		}
 		ui.Show(func() bool { return geometry.Get().overflow }, func() { toggle = m.disclosure() })

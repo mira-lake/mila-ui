@@ -4,8 +4,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/draggeom"
 	"github.com/mira-lake/mila-ui/internal/uishared/dragmotion"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
@@ -256,7 +256,7 @@ func (v *workspaceView) moveDrag(row *workspaceRow, ev ui.PointerEvent) bool {
 	d.pointer = ev.Window
 	now := ui.Current().Now()
 	if dt := now.Sub(d.lastTime); dt > 0 {
-		d.velocity = draggeom.ClampVelocity((y-d.lastY)/float32(dt.Seconds()), workspaceDragMaxVelocity)
+		d.velocity = kernelbase.ClampVelocity((y-d.lastY)/float32(dt.Seconds()), workspaceDragMaxVelocity)
 	}
 	d.lastTime = now
 	d.lastY = y

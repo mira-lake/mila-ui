@@ -63,15 +63,3 @@ func WithSubmenuSource[G any](trigger ui.Element, source SubmenuSource[G], fn fu
 	defer func() { *slot = prev }()
 	fn()
 }
-
-func submenuWindowCount() int {
-	winMu.Lock()
-	n := 0
-	for _, wt := range winTables {
-		if tbl := wt.Value(); tbl != nil && len(tbl.submenus) > 0 {
-			n++
-		}
-	}
-	winMu.Unlock()
-	return n
-}

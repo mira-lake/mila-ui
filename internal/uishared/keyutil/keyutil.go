@@ -2,17 +2,13 @@
 package keyutil
 
 import (
-	"hash/fnv"
 	"strconv"
 	"strings"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
-const (
-	maxSafeRaw     = 48
-	lowerHexDigits = "0123456789abcdef"
-)
+const maxSafeRaw = 48
 
 // KeyPart returns id unchanged when it is at most 40 bytes of valid printable
 // UTF-8 without '~' or '|'. Other IDs become '~', their byte length, and an
@@ -43,7 +39,7 @@ func SafeKeyMax(prefix, raw string, maxLen int) string {
 	if clean {
 		return prefix + "k-" + raw
 	}
-	return prefix + "h-" + formatHex64(fnv64a(raw))
+	return prefix + "h-" + kernelbase.HashKeyString(raw)
 }
 
 // HashKey returns a length-prefixed FNV-64a digest of parts with prefix.
@@ -52,21 +48,6 @@ func SafeKeyMax(prefix, raw string, maxLen int) string {
 // distinct stable prefixes.
 func HashKey(prefix string, parts ...string) string {
 	return prefix + "h-" + kernelbase.HashKeyParts(parts...)
-}
-
-func fnv64a(s string) uint64 {
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(s))
-	return h.Sum64()
-}
-
-func formatHex64(v uint64) string {
-	var buf [16]byte
-	for i := 15; i >= 0; i-- {
-		buf[i] = lowerHexDigits[v&0x0f]
-		v >>= 4
-	}
-	return string(buf[:])
 }
 
 // Indexed pairs a host ID with its position or occurrence. Rows use the

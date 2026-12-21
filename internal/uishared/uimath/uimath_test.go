@@ -155,13 +155,13 @@ func TestClamp01(t *testing.T) {
 		{"negative", -1, 0},
 		{"one", 1, 1},
 		{"above", 2, 1},
-		{"nan", math.NaN(), math.NaN()},
+		{"nan", math.NaN(), 0},
 		{"positive infinity", math.Inf(1), 1},
 		{"negative infinity", math.Inf(-1), 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := Clamp01(tc.v)
-			if math.Float64bits(got) != math.Float64bits(tc.want) && !(math.IsNaN(got) && math.IsNaN(tc.want)) {
+			if got != tc.want {
 				t.Errorf("Clamp01(%v) = %v, want %v", tc.v, got, tc.want)
 			}
 		})

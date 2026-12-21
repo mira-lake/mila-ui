@@ -17,6 +17,7 @@ import (
 )
 
 const ruleInternalUnusedExports = "internal_unused_exports"
+const ruleInternalUnusedFunctions = "internal_unused_functions"
 
 func isInternalLibraryPkgPath(relPkg string) bool {
 	return strings.HasPrefix(relPkg, "internal/uikernel/") || strings.HasPrefix(relPkg, "internal/uishared/")
@@ -134,11 +135,11 @@ func collectObservedInterfaces(t types.Type, seen map[types.Type]bool, out map[s
 	}
 }
 
-type internalExportDecl struct {
+type internalSymbol struct {
 	pkg          string
 	key          string // unique object key within pkg, e.g. "Func", "Type", "Type.Method"
 	display      string
-	receiverType string // non-empty for methods on exported receiver types
+	receiverType string // non-empty for methods
 	methodName   string // non-empty for methods
 	pos          token.Pos
 	relPath      string
@@ -248,7 +249,7 @@ func collectNamedTypesInType(t types.Type, seen map[types.Type]bool, visit func(
 	}
 }
 
-func declKeyAndExport(f productionFile, relPath string, decl ast.Decl) (keys []string, exports []internalExportDecl) {
+func declKeyAndExport(f productionFile, relPath string, decl ast.Decl) (keys []string, exports []internalSymbol) {
 	pkg := path.Dir(relPath)
 	switch d := decl.(type) {
 	case *ast.FuncDecl:
@@ -261,7 +262,7 @@ func declKeyAndExport(f productionFile, relPath string, decl ast.Decl) (keys []s
 			}
 			keys = append(keys, d.Name.Name)
 			if d.Name.IsExported() {
-				exports = append(exports, internalExportDecl{
+				exports = append(exports, internalSymbol{
 					pkg:     pkg,
 					key:     d.Name.Name,
 					display: d.Name.Name,
@@ -286,7 +287,7 @@ func declKeyAndExport(f productionFile, relPath string, decl ast.Decl) (keys []s
 		key := recvName + "." + d.Name.Name
 		keys = append(keys, key)
 		if d.Name.IsExported() && token.IsExported(recvName) {
-			exports = append(exports, internalExportDecl{
+			exports = append(exports, internalSymbol{
 				pkg:          pkg,
 				key:          key,
 				display:      key,
@@ -305,7 +306,7 @@ func declKeyAndExport(f productionFile, relPath string, decl ast.Decl) (keys []s
 				}
 				keys = append(keys, s.Name.Name)
 				if s.Name.IsExported() {
-					exports = append(exports, internalExportDecl{
+					exports = append(exports, internalSymbol{
 						pkg:     pkg,
 						key:     s.Name.Name,
 						display: s.Name.Name,
@@ -320,7 +321,7 @@ func declKeyAndExport(f productionFile, relPath string, decl ast.Decl) (keys []s
 					}
 					keys = append(keys, id.Name)
 					if id.IsExported() {
-						exports = append(exports, internalExportDecl{
+						exports = append(exports, internalSymbol{
 							pkg:     pkg,
 							key:     id.Name,
 							display: id.Name,
@@ -340,12 +341,23 @@ func scanInternalUnusedExports(
 	typedFiles map[string]productionFile,
 	extraSyntaxFiles map[string]*ast.File,
 ) (counts map[string]int, details map[string][]string) {
+	exports, _ := scanInternalReachability(fset, typedFiles, extraSyntaxFiles)
+	return exports.counts, exports.details
+}
+
+type unusedSymbols struct {
+	counts  map[string]int
+	details map[string][]string
+}
+
+func scanInternalReachability(fset *token.FileSet, typedFiles map[string]productionFile, extraSyntaxFiles map[string]*ast.File) (unusedSymbols, unusedSymbols) {
 	// 1. Build a unified declaration-level dependency graph across all
 	// internal/uikernel/* and internal/uishared/* packages. External roots are
 	// seeded strictly from non-internal production packages so dead internal
 	// declarations cannot keep other internal packages' exports alive.
-	exportsByPkg := map[string][]internalExportDecl{}
-	methodsByRecv := map[internalNodeID][]internalExportDecl{}
+	var exports, privateFuncs []internalSymbol
+	var packageRoots []internalNodeID
+	methodsByRecv := map[internalNodeID][]internalSymbol{}
 	namedTypeByNode := map[internalNodeID]types.Type{}
 	instantiatedRecvTypes := map[internalNodeID][]types.Type{}
 	seenInstRecv := map[internalNodeID]map[string][]*types.Named{}
@@ -524,9 +536,10 @@ func scanInternalUnusedExports(
 			}
 		}
 
-		registerExports := func(exps []internalExportDecl) {
+		registerExports := func(exps []internalSymbol) {
 			for _, exp := range exps {
-				exportsByPkg[callerPkg] = append(exportsByPkg[callerPkg], exp)
+				packageRoots = append(packageRoots, internalNodeID{callerPkg, exp.key})
+				exports = append(exports, exp)
 				if exp.receiverType != "" {
 					rk := internalNodeID{pkg: callerPkg, key: exp.receiverType}
 					methodsByRecv[rk] = append(methodsByRecv[rk], exp)
@@ -534,6 +547,7 @@ func scanInternalUnusedExports(
 			}
 		}
 
+		packageRoots = append(packageRoots, internalNodeID{callerPkg, "init"})
 		for _, decl := range pf.file.Decls {
 			if gd, ok := decl.(*ast.GenDecl); ok {
 				for _, spec := range gd.Specs {
@@ -545,6 +559,10 @@ func scanInternalUnusedExports(
 					single := &ast.GenDecl{Tok: gd.Tok, Specs: []ast.Spec{spec}}
 					keys, exps := declKeyAndExport(pf, rel, single)
 					registerExports(exps)
+					// Package variable initializers run as part of init, even for blank identifiers.
+					if v, ok := spec.(*ast.ValueSpec); ok && gd.Tok == token.VAR && len(v.Values) > 0 {
+						keys = append(keys, "init")
+					}
 					if len(keys) > 0 {
 						recordNodeEdges(spec, keys)
 					}
@@ -555,6 +573,20 @@ func scanInternalUnusedExports(
 			registerExports(exps)
 			if len(keys) > 0 {
 				recordNodeEdges(decl, keys)
+				if fn, ok := decl.(*ast.FuncDecl); ok && len(exps) == 0 && keys[0] != "init" {
+					key := keys[0]
+					if fn.Name.IsExported() {
+						packageRoots = append(packageRoots, internalNodeID{callerPkg, key})
+						continue
+					}
+					d := internalSymbol{pkg: callerPkg, key: key, display: key, pos: fn.Name.Pos(), relPath: rel}
+					privateFuncs = append(privateFuncs, d)
+					if recv, method, found := strings.Cut(key, "."); found {
+						d.receiverType, d.methodName = recv, method
+						id := internalNodeID{callerPkg, recv}
+						methodsByRecv[id] = append(methodsByRecv[id], d)
+					}
+				}
 			}
 		}
 	}
@@ -595,16 +627,14 @@ func scanInternalUnusedExports(
 		enqueue(internalNodeID{pkg: pkg, key: "init"})
 	}
 
-	checkedRecvIfaces := map[internalNodeID]bool{}
-	for len(queue) > 0 {
-		cur := queue[0]
-		queue = queue[1:]
+	drain := func() {
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
 
-		// When a receiver type becomes reachable, enqueue any exported methods on it
-		// that satisfy a real interface signature or are invoked by syntax-only callers.
-		if !checkedRecvIfaces[cur] {
+			// When a receiver type becomes reachable, enqueue any methods on it
+			// that satisfy a real interface signature or are invoked by syntax-only callers.
 			if methods := methodsByRecv[cur]; len(methods) > 0 {
-				checkedRecvIfaces[cur] = true
 				recvType := namedTypeByNode[cur]
 				var candidateRecvs []types.Type
 				if recvType != nil && !containsTypeParam(recvType) {
@@ -646,31 +676,32 @@ func scanInternalUnusedExports(
 					}
 				}
 			}
-		}
 
-		for dst := range edges[cur] {
-			enqueue(dst)
+			for dst := range edges[cur] {
+				enqueue(dst)
+			}
 		}
 	}
-
-	counts = map[string]int{}
-	details = map[string][]string{}
-	pkgs := make([]string, 0, len(exportsByPkg))
-	for pkg := range exportsByPkg {
-		pkgs = append(pkgs, pkg)
-	}
-	slices.Sort(pkgs)
-
-	for _, pkg := range pkgs {
-		for _, exp := range exportsByPkg[pkg] {
-			if reachable[internalNodeID{pkg: pkg, key: exp.key}] {
+	drain()
+	collect := func(decls []internalSymbol) unusedSymbols {
+		unused := unusedSymbols{map[string]int{}, map[string][]string{}}
+		for _, d := range decls {
+			if reachable[internalNodeID{d.pkg, d.key}] {
 				continue
 			}
-			counts[pkg]++
-			details[pkg] = append(details[pkg], fmt.Sprintf("%s %s", posLabel(fset, exp.relPath, exp.pos), exp.display))
+			unused.counts[d.pkg]++
+			unused.details[d.pkg] = append(unused.details[d.pkg], fmt.Sprintf("%s %s", posLabel(fset, d.relPath, d.pos), d.display))
 		}
+		return unused
 	}
-	return counts, details
+	// Freeze the external result before expanding the roots. A private
+	// helper used by an unused export belongs to that export's diagnostic.
+	unusedExports := collect(exports)
+	for _, root := range packageRoots {
+		enqueue(root)
+	}
+	drain()
+	return unusedExports, collect(privateFuncs)
 }
 
 func recordSyntaxCallerRefs(
@@ -765,8 +796,11 @@ func TestInternalUnusedExports(t *testing.T) {
 		extra[rel] = f
 	}
 
-	counts, details := scanInternalUnusedExports(fset, prod, extra)
-	checkCountRatchet(t, ruleInternalUnusedExports, counts, details)
+	exports, private := scanInternalReachability(fset, prod, extra)
+	checkCountRatchet(t, ruleInternalUnusedExports, exports.counts, exports.details)
+	t.Run("unexported", func(t *testing.T) {
+		checkCountRatchet(t, ruleInternalUnusedFunctions, private.counts, private.details)
+	})
 }
 
 func TestCollectObservedInterfacesPreservesDistinctPackageIdentities(t *testing.T) {
@@ -915,4 +949,34 @@ func (i fixturePkgImporter) Import(path string) (*types.Package, error) {
 		return pkg, nil
 	}
 	return nil, fmt.Errorf("unexpected import %q", path)
+}
+
+func TestInternalPrivateReachability(t *testing.T) {
+	const pkg = "internal/uishared/fixture"
+	const file = pkg + "/sample.go"
+	const src = `package fixture
+type item struct{}
+func (item) live(){}
+func (item) dead(){cycle()}
+func cycle(){item{}.dead()}
+func Exported(){item{}.live()}
+func init(){initialize()}
+func initialize(){}
+func seed()int{return 0}
+var _=seed()
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, file, src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info := newTypeInfo()
+	if _, err := (&types.Config{}).Check(modulePath+"/"+pkg, fset, []*ast.File{f}, info); err != nil {
+		t.Fatal(err)
+	}
+	exports, private := scanInternalReachability(fset, map[string]productionFile{file: newProductionFile(f, info)}, nil)
+	got := strings.Join(private.details[pkg], " ")
+	if exports.counts[pkg] != 1 || private.counts[pkg] != 2 || !strings.Contains(got, "item.dead") || !strings.Contains(got, "cycle") {
+		t.Fatalf("unused exports %v, private %v", exports.details, private.details)
+	}
 }

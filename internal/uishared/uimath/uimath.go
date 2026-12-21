@@ -40,10 +40,9 @@ func Clamp[T ~float32 | ~float64](v, lo, hi T) T {
 	return T(kernelbase.Clamp64(float64(v), float64(lo), float64(hi)))
 }
 
-// Clamp01 limits v to [0, 1]. NaN is returned unchanged; use Clamp01Finite
-// when nonfinite input must normalize to zero.
+// Clamp01 limits v to [0, 1], mapping NaN to zero.
 func Clamp01[T ~float32 | ~float64](v T) T {
-	if v <= 0 {
+	if !(v > 0) {
 		return 0
 	}
 	if v >= 1 {

@@ -85,6 +85,9 @@ func (q FoldQuery) Equal(other FoldQuery) bool {
 	return true
 }
 
+// RuneCount returns the number of runes in a full match.
+func (q FoldQuery) RuneCount() int { return len(q.runes) }
+
 // FeedRune advances the KMP matcher by one rune from state and returns the next
 // state and whether a full match completed on r.
 func (q FoldQuery) FeedRune(state int, r rune) (int, bool) {

@@ -127,8 +127,8 @@ func TestStyleNavigationRowStaticAndConstantClosureNoStaticEffects(t *testing.T)
 			r3 := ui.Row().Label("TypedNil")
 			StyleNavigationRow(r3, 0, nilSig).Children(func() { ui.Text("TypedNil") })
 
-			r4 := ui.Row().Label("BlackHelper")
-			styleBlack(r4, 0, func() bool { return true }).Children(func() { ui.Text("BlackHelper") })
+			r4 := ui.Row().Label("SelectedClosure")
+			StyleNavigationRow(r4, 0, func() bool { return true }).Children(func() { ui.Text("SelectedClosure") })
 		})
 	}, 320, 200)
 	t.Cleanup(func() {
@@ -464,4 +464,24 @@ func TestRowActionReleaseGuardAncestorDisabledAndFocusShift(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRowActionsFollowLocalRTL(t *testing.T) {
+	ui.TakeTurn(t)
+	tt := ui.NewTester(func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		row := ui.Row().Direction(ui.RightToLeft).Focusable().Label("Actions")
+		StyleNavigationRow(row, 0, false).Children(func() {
+			RowAction(row, "Pin", icons.Pin())
+			RowAction(row, "Open", icons.ArrowUpRight())
+		})
+	}, 300, 80)
+	defer tt.Close()
+	for _, label := range []string{"Actions", "Pin", "Open"} {
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused(label) {
+			t.Fatalf("Tab did not reach %s in local reading order", label)
+		}
+	}
+	internaltest.AssertClean(t, tt)
 }

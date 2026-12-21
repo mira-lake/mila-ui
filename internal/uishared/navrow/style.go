@@ -295,37 +295,3 @@ func StyleIndented[S ui.BoolValue](row ui.Element, indent float32, selected S) u
 	}
 	return row
 }
-
-// styleBlack attaches a non-clobbering overlay to row that paints the focus
-// ring or OLED high-contrast selection outline without occupying row's DrawOver
-// slot. When radius <= 0, the active theme's control radius is used.
-func styleBlack[S ui.BoolValue](row ui.Element, radius float32, selected S) ui.Element {
-	if !row.Valid() {
-		return row
-	}
-	readSel, _, _ := boolSource(selected)
-	overlayCanvas, ok := tryMountPassiveCanvas(row, navRowOverlayStyle)
-	if !ok {
-		return row
-	}
-	tokens := attachThemeProbe(row, overlayCanvas, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens) {
-		rad := radius
-		if rad <= 0 {
-			rad = tok.Radius.Control
-		}
-		PaintBlack(p, r, *tok, rad, ui.Untrack(row.FocusVisible), ui.Untrack(readSel))
-	})
-	type blackSnap struct {
-		tok      *theme.Tokens
-		focusVis bool
-		sel      bool
-	}
-	paintutil.RepaintOn(func() any {
-		return blackSnap{
-			tok:      tokens.Get(),
-			focusVis: row.FocusVisible(),
-			sel:      readSel(),
-		}
-	}, overlayCanvas)
-	return row
-}

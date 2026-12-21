@@ -151,3 +151,14 @@ func MovedSourceIndex(slot, from, to int) int {
 	}
 	return slot
 }
+
+// ClampVelocity limits a drag release velocity v to [-maxAbs, maxAbs] for
+// spring settlement. NaN velocities normalize to 0 so non-finite input cannot
+// poison a spring integrator; ±Inf clamps to ±maxAbs when maxAbs is finite and
+// positive. A nonpositive or NaN bound returns 0, and a +Inf bound preserves v.
+func ClampVelocity(v, maxAbs float32) float32 {
+	if math.IsNaN(float64(v)) || math.IsNaN(float64(maxAbs)) || maxAbs <= 0 {
+		return 0
+	}
+	return Clamp32(v, -maxAbs, maxAbs)
+}

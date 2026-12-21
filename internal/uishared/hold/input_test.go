@@ -196,6 +196,9 @@ func TestUnmountMidHoldCancelsTimerWithoutConfirm(t *testing.T) {
 		t.Fatalf("unmount mid-hold left %d active timers", tt.Timers())
 	}
 	tt.Advance(2 * time.Second)
+	if ch := getCtxHubs(binding.c, false); ch != nil {
+		t.Fatalf("unmount retained window hub with %d targets", len(ch.byID))
+	}
 	if fired != 0 {
 		t.Fatalf("unmounted hold fired %d times, want 0", fired)
 	}
@@ -438,4 +441,22 @@ func TestPointerHoldRequiresActiveAtPressStart(t *testing.T) {
 	if fired != 1 {
 		t.Fatalf("fresh active press fired %d times, want 1", fired)
 	}
+}
+
+func TestIdleHoldDoesNotSubscribeToKeys(t *testing.T) {
+	ui.TakeTurn(t)
+	reads := 0
+	tt := ui.NewTester(func() {
+		b := ui.ButtonBase().Style(s.Width(80), s.Height(40))
+		Bind(b, Options{Duration: func() time.Duration { reads++; return time.Second }})
+	}, 120, 60)
+	defer tt.Close()
+	tt.Frame()
+	before := reads
+	tt.KeyPress(0, ui.KeyA)
+	tt.KeyRelease(0, ui.KeyA)
+	if reads != before {
+		t.Fatalf("idle key changed duration reads from %d to %d", before, reads)
+	}
+	internaltest.AssertClean(t, tt)
 }

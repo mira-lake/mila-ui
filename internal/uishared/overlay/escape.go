@@ -2,18 +2,6 @@ package overlay
 
 import "github.com/egoist/mygo/ui"
 
-// holdEscapeUntilRelease reports whether the caller should consume Escape in
-// its own shortcut scope. Set held to true when mounting a replacement or
-// handling the press that closed an inner control. The first key-up sample
-// clears held, as does a nil keyDown. An inactive or nil guard skips sampling.
-func holdEscapeUntilRelease(held *bool, keyDown func() bool) bool {
-	if held == nil || !*held {
-		return false
-	}
-	*held = keyDown != nil && keyDown()
-	return *held
-}
-
 // EscapeGuard suppresses Escape shortcuts on a retained overlay until the
 // Escape key that dismissed an inner control is released. Call Hold when
 // arming suppression and Suppressed inside the Escape shortcut handler.

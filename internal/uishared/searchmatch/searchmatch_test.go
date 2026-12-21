@@ -392,3 +392,15 @@ func TestBuildSpansRespectsStyleAndThemeMicroRadius(t *testing.T) {
 		})
 	}
 }
+
+func TestMatchAllStreamsUTF8WithoutAllocation(t *testing.T) {
+	q := Compile("kelvin istanbul 世界", ModeTokens)
+	text := strings.Repeat("界", 256) + " İstanbul Kelvin 世界"
+	if n := testing.AllocsPerRun(100, func() {
+		if !q.MatchAll(text) {
+			t.Fatal("missing match")
+		}
+	}); n != 0 {
+		t.Fatalf("MatchAll allocated %g times", n)
+	}
+}
