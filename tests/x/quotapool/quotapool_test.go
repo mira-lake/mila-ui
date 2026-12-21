@@ -394,8 +394,11 @@ func TestDetailCardNarrowWidthAccessibilityAndReduceMotion(t *testing.T) {
 	}
 }
 
-func assertModeDotCentered(t *testing.T, img *image.RGBA, bounds ui.Rect) {
+func assertModeButtonGeometry(t *testing.T, img *image.RGBA, bounds ui.Rect) {
 	t.Helper()
+	if bounds.H != 22 {
+		t.Fatalf("display mode button height = %v DIP, want 22", bounds.H)
+	}
 	// Sample through the middle of the 5 DIP dot, inside the button border.
 	x := int(bounds.X + 9)
 	y := int(bounds.Y + bounds.H/2)
@@ -440,8 +443,8 @@ func TestDetailCardDisplayModeUsedAndRemainingToggle(t *testing.T) {
 	tt.Frame()
 
 	// Zero-value DisplayMode defaults to DisplayUsed: 92% text, Now=92, elapsed tick at 42%.
-	if _, ok := tt.AccessByRole(ui.RoleText, "92%"); !ok {
-		t.Fatal("expected default DisplayUsed mode to display 92%")
+	if _, ok := tt.AccessByRole(ui.RoleText, "92%"); !ok || !tt.HasExactText("Used") {
+		t.Fatal("expected default DisplayUsed mode to display Used and 92%")
 	}
 	usedMeter, ok := tt.AccessByRole(ui.RoleMeter, "5-hour window · 92.0% · used · 8% left · 42% elapsed")
 	if !ok || usedMeter.Now != 92 {
@@ -454,13 +457,13 @@ func TestDetailCardDisplayModeUsedAndRemainingToggle(t *testing.T) {
 	if !ok {
 		t.Fatal("missing header display mode toggle tag in DisplayUsed mode")
 	}
-	assertModeDotCentered(t, usedImg, tagBtn.Bounds)
+	assertModeButtonGeometry(t, usedImg, tagBtn.Bounds)
 	tt.ClickAt(tagBtn.Bounds.Center())
 	if mode.Peek() != quotapool.DisplayRemaining || len(changes) != 1 || changes[0] != quotapool.DisplayRemaining {
 		t.Fatalf("clicking mode tag did not switch to DisplayRemaining: mode=%v changes=%v", mode.Peek(), changes)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleText, "8%"); !ok {
-		t.Fatal("expected DisplayRemaining mode to display 8%")
+	if _, ok := tt.AccessByRole(ui.RoleText, "8%"); !ok || !tt.HasExactText("Left") {
+		t.Fatal("expected DisplayRemaining mode to display Left and 8%")
 	}
 	remMeter, ok := tt.AccessByRole(ui.RoleMeter, "5-hour window · 8.0% · Left · 92% used · 42% elapsed")
 	if !ok || remMeter.Now != 8 {
@@ -476,13 +479,13 @@ func TestDetailCardDisplayModeUsedAndRemainingToggle(t *testing.T) {
 	if !ok {
 		t.Fatal("missing header display mode toggle tag in DisplayRemaining mode")
 	}
-	assertModeDotCentered(t, remImg, tagBtn.Bounds)
+	assertModeButtonGeometry(t, remImg, tagBtn.Bounds)
 	tt.ClickAt(tagBtn.Bounds.Center())
 	if mode.Peek() != quotapool.DisplayUsed || len(changes) != 2 || changes[1] != quotapool.DisplayUsed {
 		t.Fatalf("second click did not switch back to DisplayUsed: mode=%v changes=%v", mode.Peek(), changes)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleText, "92%"); !ok {
-		t.Fatal("expected returning to DisplayUsed mode to display 92%")
+	if _, ok := tt.AccessByRole(ui.RoleText, "92%"); !ok || !tt.HasExactText("Used") {
+		t.Fatal("expected returning to DisplayUsed mode to display Used and 92%")
 	}
 }
 
