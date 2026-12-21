@@ -1003,3 +1003,49 @@ func TestReactiveVoiceAndSendTooltips(t *testing.T) {
 	status.Set(composer.StatusSubmitting)
 	check("Sending", true)
 }
+
+func TestComposerOnTextChangeTracksTypingUndoRedoAndIgnoresReplaceDraft(t *testing.T) {
+	st := composer.NewState()
+	var seen []string
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(theme.SpacePanel)).Children(func() {
+			composer.Composer(st, composer.Options{
+				Label:        func() string { return "Draft" },
+				OnTextChange: func(text string) { seen = append(seen, text) },
+			})
+		})
+	}, testkit.WithSize(720, 320), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	// Programmatic ReplaceDraft and ClearDraft must not fire OnTextChange.
+	st.ReplaceDraft("loaded")
+	h.Frame()
+	st.ClearDraft()
+	h.Frame()
+	if len(seen) != 0 {
+		t.Fatalf("programmatic draft updates fired OnTextChange: %v", seen)
+	}
+
+	// Typing fires OnTextChange once per user edit.
+	input := h.MustAccessByRole(ui.RoleTextField, "Draft")
+	h.ClickAt(testkit.AccessCenter(input))
+	h.Type("hello")
+	h.Frame()
+	if len(seen) == 0 || seen[len(seen)-1] != "hello" {
+		t.Fatalf("expected OnTextChange to receive %q, got %v", "hello", seen)
+	}
+
+	// Native undo and redo fire OnTextChange even without Element.OnChange.
+	beforeUndo := len(seen)
+	h.Key(ui.Cmd, ui.KeyZ)
+	h.Frame()
+	if len(seen) <= beforeUndo || seen[len(seen)-1] != "" {
+		t.Fatalf("expected undo OnTextChange to clear text, got %v", seen)
+	}
+	beforeRedo := len(seen)
+	h.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	h.Frame()
+	if len(seen) <= beforeRedo || seen[len(seen)-1] != "hello" {
+		t.Fatalf("expected redo OnTextChange to restore %q, got %v", "hello", seen)
+	}
+}

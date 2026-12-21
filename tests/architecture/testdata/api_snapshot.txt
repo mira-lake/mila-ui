@@ -8360,6 +8360,7 @@ pkg x/composer
     field TrailingToolbar func()
     field Footer func()
     field CaptureTarget func() func() bool
+    field OnTextChange func(string)
     field OnSubmit func(SubmitEvent)
     field OnStop func()
     field OnPlanModeChange func(bool)

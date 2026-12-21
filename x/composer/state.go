@@ -811,6 +811,10 @@ type Options struct {
 	// CaptureTarget optionally snapshots application state on send or stop
 	// button press. Its predicate must still hold when the pointer is released.
 	CaptureTarget func() func() bool
+	// OnTextChange is invoked whenever user input, paste, undo or redo changes
+	// canonical State.Text. Programmatic ReplaceDraft and ClearDraft calls do
+	// not invoke OnTextChange.
+	OnTextChange func(string)
 	// OnSubmit is invoked with the assembled SubmitEvent when the user submits the draft.
 	OnSubmit func(SubmitEvent)
 	// OnStop is invoked when the user activates the stop button or EscapeStop shortcut during streaming.

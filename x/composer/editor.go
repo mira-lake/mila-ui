@@ -192,8 +192,12 @@ func syncCanonicalFromEditor(state *State, files *dropzone.State, o resolvedOpti
 		return
 	}
 	rawDisplay := state.ed.editorText
+	prevText := state.Text
 	if state.restoreArchivedDisplaySnapshot(rawDisplay) {
 		shrinkShortRefsIfNeeded(state, o.Options, state.ed.lastSelStart, state.ed.lastSelEnd)
+		if o.OnTextChange != nil && state.Text != prevText {
+			o.OnTextChange(state.Text)
+		}
 		return
 	}
 	decoded, caretStart, _ := state.ed.pillProj.DecodeDisplayEdit(rawDisplay, -1, -1)
@@ -202,6 +206,9 @@ func syncCanonicalFromEditor(state *State, files *dropzone.State, o resolvedOpti
 		state.ed.interceptAction = true
 		state.ed.keyTextPending = true
 		state.invalidateDisplaySync()
+		if o.OnTextChange != nil && state.Text != prevText {
+			o.OnTextChange(state.Text)
+		}
 		return
 	}
 	shrinkShortRefsIfNeeded(state, o.Options, caretStart, caretStart)
@@ -215,6 +222,9 @@ func syncCanonicalFromEditor(state *State, files *dropzone.State, o resolvedOpti
 		if nextProj.Display != rawDisplay {
 			state.setPendingCaret(caretStart)
 		}
+	}
+	if o.OnTextChange != nil && state.Text != prevText {
+		o.OnTextChange(state.Text)
 	}
 }
 
