@@ -676,3 +676,29 @@ func TestMissingCommandBinaryAndRecordedAnswer(t *testing.T) {
 		t.Fatal("unmatched answer changed available choices")
 	}
 }
+
+func TestActionKeysPreserveUniqueExplicitKeys(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+	var hits []string
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name:    prop.Str("Review"),
+			Command: &approval.Command{Text: "echo ok", CWD: "/work"},
+			Actions: []approval.Action{
+				{Key: "decide-accept-1234", Label: "Approve", Primary: true, OnClick: func() { hits = append(hits, "accept") }},
+				{Key: "decide-accept-1234", Label: "Approve duplicate", OnClick: func() { hits = append(hits, "dup") }},
+				{Key: "", Label: "Empty key", OnClick: func() { hits = append(hits, "empty") }},
+			},
+		})
+	}, testkit.WithSize(720, 480), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	h.MustClick("Approve")
+	h.MustClick("Approve duplicate")
+	h.MustClick("Empty key")
+	if len(hits) != 3 || hits[0] != "accept" || hits[1] != "dup" || hits[2] != "empty" {
+		t.Fatalf("unexpected action hits: %v", hits)
+	}
+}

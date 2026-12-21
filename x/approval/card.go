@@ -126,7 +126,11 @@ func Card(state *State, options Options) ui.Element {
 							rawKey = "idx-" + strconv.Itoa(i)
 						}
 						occ := seen.Next(rawKey)
-						mountActionButton(act, occ.Label("act-"), readOnly, confirmKey, ime, inactive)
+						actionKey := occ.Label("act-")
+						if occ.Index == 0 && isExplicitActionKey(act.Key) {
+							actionKey = act.Key
+						}
+						mountActionButton(act, actionKey, readOnly, confirmKey, ime, inactive)
 					}
 				})
 		}
@@ -277,6 +281,21 @@ func mountAlertBanner(text func() string, danger func() bool) {
 			return surface.BannerWarning
 		},
 	})
+}
+
+func isExplicitActionKey(key string) bool {
+	if key == "" || len(key) > 128 {
+		return false
+	}
+	if len(key) >= 6 && key[:6] == "act-h-" {
+		return false
+	}
+	for i := range len(key) {
+		if key[i] <= 0x20 || key[i] >= 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 func mountActionButton(act Action, key string, readOnly func() bool, confirmKey func(ui.KeyEvent) bool, ime *imeTracker, inactive func() bool) {
