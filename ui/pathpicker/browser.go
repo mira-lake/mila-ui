@@ -107,7 +107,7 @@ func browserNavigation(h *binding) ui.Reader[*view] {
 	return ui.NewMemo(func() *view {
 		v := h.view.Get()
 		next := navigation{
-			dir: v.sess.parts.Dir, home: v.homePath, title: v.title, subtitle: v.contextSubtitle, locale: h.c.Locale(),
+			dir: v.sess.parts.Dir, home: v.homePath, title: v.title, subtitle: v.contextSubtitle, locale: i18n.ResolveLocaleIn(h.c),
 			style: v.sess.style, status: h.state.dir.Status,
 			direction: h.c.Direction(), tokStamp: paintutil.TokenStamp(h.gate.tokens.Get()),
 			disabled: v.disabled,

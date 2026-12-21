@@ -340,7 +340,7 @@ func (rt *treeRuntime) mountRowLabels(
 					MatchBackground: matchBg,
 					Style:           matchStyle,
 				}
-			}).Style(s.Width(s.Fill))
+			}).TruncateMiddle().Style(s.Width(s.Fill))
 		})
 
 		// Inline directory/file error caption.

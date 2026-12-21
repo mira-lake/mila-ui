@@ -398,11 +398,11 @@ func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element {
 	seenVisible := false
 	escGuard := overlay.NewEscapeGuard()
 
-	var onBeforePaint func()
+	var onBeforePaint func(disabled bool)
 	if paintLeaf, ok := paintutil.PassiveLeaf(owner, paintutil.ProbeStyle); ok {
-		paintLeaf.Draw(func(_ *ui.Painter, _ ui.Rect) {
+		paintLeaf.Draw(func(p *ui.Painter, _ ui.Rect) {
 			if fn := onBeforePaint; fn != nil {
-				fn()
+				fn(p.Disabled())
 			}
 		})
 	}
@@ -527,7 +527,7 @@ func mountImagePreviewDialog(
 	winSize ui.Reader[ui.Size],
 	escGuard *overlay.EscapeGuard,
 	isDisabledNow func() bool,
-	onBeforePaint *func(),
+	onBeforePaint *func(bool),
 	revSig *ui.Signal[uint64],
 	scaleSig *ui.Signal[float32],
 	actions []func(),
@@ -597,8 +597,8 @@ func mountImagePreviewDialog(
 	})
 	// A disabled release can be reversed before the probe publishes a
 	// change. Recover the suppressed slot on the next enabled paint too.
-	*onBeforePaint = func() {
-		if alive && !slotLive.Peek() && !isDisabledNow() {
+	*onBeforePaint = func(disabled bool) {
+		if alive && !slotLive.Peek() && !disabled {
 			scheduleSlotRestore()
 		}
 	}

@@ -66,10 +66,11 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind, nav ui.Reader[*
 		frame := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Height(theme.ControlHeightMedium), s.Padding(0, 6, 0, 10), s.Align(s.Center), s.Gap(8))
 		h.control(frame)
 		frame.Children(func() {
-			type pathStatus struct{ create, missing, filter bool }
+			type pathStatus struct{ disabled, create, missing, filter bool }
 			ui.DynamicOn(func() pathStatus {
-				sess := &h.view.Get().sess
-				return pathStatus{sess.target.WillCreate, sess.target.NotFound, sess.parts.Query != ""}
+				v := h.view.Get()
+				sess := &v.sess
+				return pathStatus{v.disabled, sess.target.WillCreate, sess.target.NotFound, sess.parts.Query != ""}
 			}, func(status pathStatus) {
 				leadIcon := icons.FolderOpen()
 				switch {
@@ -87,6 +88,8 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind, nav ui.Reader[*
 				ui.Icon(leadIcon).Style(s.Width(15), s.Height(15), s.TextColor(func() s.Color {
 					tok := tokens.Get()
 					switch {
+					case status.disabled:
+						return tok.Disabled.Icon
 					case status.create:
 						return tok.Status.Info.Mark
 					case status.missing:

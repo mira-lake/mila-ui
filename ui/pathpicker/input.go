@@ -40,7 +40,7 @@ func PathInput(value *ui.Signal[string], state *State, o InputOptions) ui.Elemen
 }
 
 func (h *binding) mountField(frame ui.Element, controlH float32) {
-	c, state, value := h.c, h.state, h.value
+	c, state := h.c, h.state
 	tokens := h.gate.tokens
 	frame.Children(func() {
 		type fieldStatus struct {
@@ -50,7 +50,7 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 		status := ui.NewMemo(func() fieldStatus {
 			v := h.view.Get()
 			locale := i18n.ResolveLocaleIn(c)
-			if v.disabled || value.Get() == "" {
+			if v.disabled || v.sess.buildText == "" {
 				return fieldStatus{disabled: v.disabled, locale: locale}
 			}
 			t := v.sess.target
@@ -112,13 +112,11 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 			divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: controlH - 12, Decorative: true}).
 				Style(s.Background(func() s.Color { return tokens.Get().Border.Separator }))
 
-			ui.DynamicOn(func() string { return status.Get().locale }, func(locale string) {
-				browseLabel := i18n.TextFor(locale, "pathPickerBrowse", nil)
-				btn := button.Button(browseLabel, button.Options{Icon: icons.FolderOpen, Style: button.Style{
-					Size: button.Compact, Variant: button.Quiet, IconOnly: h.opts.Compact,
-				}}).Disabled(func() bool { return status.Get().disabled }).Tooltip(browseLabel).Style(s.Height(controlH - 2))
-				h.click(btn, func() { state.OpenDialog() })
-			})
+			browseLabel := i18n.Live(c, "pathPickerBrowse")
+			btn := button.Button(browseLabel, button.Options{Icon: icons.FolderOpen, Style: button.Style{
+				Size: button.Compact, Variant: button.Quiet, IconOnly: h.opts.Compact,
+			}}).Disabled(func() bool { return status.Get().disabled }).Tooltip(browseLabel).Style(s.Height(controlH - 2))
+			h.click(btn, func() { state.OpenDialog() })
 		}
 		renderPathCompletionPopover(h, frame)
 		h.attached()

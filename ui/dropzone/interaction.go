@@ -219,6 +219,20 @@ func (v *dropzoneView) mountPasteShortcut() {
 }
 
 func (v *dropzoneView) watchLifecycleAndFeedback() {
+	// Allocate one mount-scoped FrameLoop (initially stopped) so
+	// queuePendingFeedback only starts/stops it without appending cleanup
+	// closures inside watch callbacks.
+	pendingLoop := ui.OnFrame(func(f ui.Frame) bool {
+		if !v.alive || !v.pending.active {
+			return false
+		}
+		v.pending.frameTime = f.Now
+		v.pending.hasFrameTime = true
+		return false
+	})
+	pendingLoop.Stop()
+	v.pending.loop = pendingLoop
+
 	// Track whether keyboard focus was inside the dropzone so removing a focused
 	// row restores focus to the neighbor or prompt while never stealing focus
 	// from outside controls.
@@ -334,11 +348,12 @@ func (v *dropzoneView) watchLifecycleAndFeedback() {
 }
 
 func (v *dropzoneView) clearPendingFeedback() {
-	if v.pending.loop != nil {
-		v.pending.loop.Stop()
+	loop := v.pending.loop
+	if loop != nil {
+		loop.Stop()
 	}
 	v.pendingSeq++
-	v.pending = pendingFeedback{}
+	v.pending = pendingFeedback{loop: loop}
 }
 
 func (v *dropzoneView) queuePendingFeedback(
@@ -351,7 +366,6 @@ func (v *dropzoneView) queuePendingFeedback(
 ) {
 	if v.pending.loop != nil {
 		v.pending.loop.Stop()
-		v.pending.loop = nil
 	}
 	v.pendingSeq++
 	seq := v.pendingSeq
@@ -375,15 +389,9 @@ func (v *dropzoneView) queuePendingFeedback(
 	if v.firstFrameDone && v.zone.Valid() {
 		v.zone.Repaint()
 	}
-	v.pending.loop = ui.OnFrame(func(f ui.Frame) bool {
-		if !v.alive || !v.pending.active || v.pending.seq != seq {
-			return false
-		}
-		v.pending.frameTime = f.Now
-		v.pending.hasFrameTime = true
-		v.pending.loop = nil
-		return false
-	})
+	if v.pending.loop != nil {
+		v.pending.loop.Start()
+	}
 }
 
 // observeZonePaint runs inside zone.DrawOver to confirm live visibility and
@@ -412,7 +420,6 @@ func (v *dropzoneView) observeZonePaint(pt *ui.Painter, r ui.Rect) {
 	}
 	if v.pending.loop != nil {
 		v.pending.loop.Stop()
-		v.pending.loop = nil
 	}
 	v.pending.verified = true
 	if v.pendingFlushScheduled {

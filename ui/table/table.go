@@ -507,11 +507,14 @@ func ApplySelectionStyle[T any, K comparable](list *ui.ListElement[T, K], tok th
 	}
 	if !subtle {
 		motion.ApplyListSelectionColors(list, s.Color{}, s.Color{})
+		list.RowStyle(s.Checked(s.Shadow(s.BoxShadow{}), s.BorderWidth(0)))
 		return false
 	}
 	motion.ApplyListSelectionColors(list, tok.Selection.Surface, tok.Selection.Text)
 	if theme.TraitsFor(tok.Mode, false).StrokeElevation && tok.Selection.Border.A > 0 {
 		list.RowStyle(s.Checked(theme.InsideStrokeStyle(1, tok.Selection.Border)))
+	} else {
+		list.RowStyle(s.Checked(s.Shadow(s.BoxShadow{}), s.BorderWidth(0)))
 	}
 	return true
 }

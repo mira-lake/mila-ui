@@ -116,29 +116,33 @@ func CollectionNotice(o CollectionNoticeOptions) ui.Element {
 		}).Role(ui.RoleStatus).Style(paintutil.MutedText(tokens))
 	}
 
-	var out ui.Element
-	ui.Show(func() bool {
-		_ = c.Locale()
+	root := ui.Box().Hidden(func() bool {
 		kind, _ := resolveKind()
-		return kind != tablecore.NoticeNone
-	}, func() {
-		out = ui.Text(func() string {
-			kind, errText := resolveKind()
-			return noticeText(errText, kind)
-		}).Role(ui.RoleStatus).Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			kind, _ := resolveKind()
-			switch kind {
-			case tablecore.NoticeError, tablecore.NoticeErrorRetained:
-				return s.TextColor(tok.Status.Danger.Text)
-			case tablecore.NoticeEmpty:
-				return s.TextColor(tok.Text.Muted)
-			default:
-				return s.Attr{}
-			}
-		}))
+		return kind == tablecore.NoticeNone
 	})
-	return out
+	root.Children(func() {
+		ui.Show(func() bool {
+			kind, _ := resolveKind()
+			return kind != tablecore.NoticeNone
+		}, func() {
+			ui.Text(func() string {
+				kind, errText := resolveKind()
+				return noticeText(errText, kind)
+			}).Role(ui.RoleStatus).Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				kind, _ := resolveKind()
+				switch kind {
+				case tablecore.NoticeError, tablecore.NoticeErrorRetained:
+					return s.TextColor(tok.Status.Danger.Text)
+				case tablecore.NoticeEmpty:
+					return s.TextColor(tok.Text.Muted)
+				default:
+					return s.Attr{}
+				}
+			}))
+		})
+	})
+	return root
 }
 
 // PageOptions describes a caller-owned page (one-based). Total < 0 is unknown,
@@ -185,6 +189,21 @@ func Pagination(o PageOptions) ui.Element {
 
 	tokens := paintutil.ObserveTheme(root)
 	effDis := observeTableDisabled(root)
+	disProbe := paintutil.DisabledProbe(root)
+	isDisabledNow := func() bool {
+		ui.Flush()
+		if !root.Valid() {
+			return true
+		}
+		if disProbe.Valid() {
+			if !paintutil.DisabledNow(root, disProbe) {
+				return false
+			}
+			_, _, ok := root.WindowToLocal(0, 0)
+			return ok || effDis.Peek()
+		}
+		return effDis.Peek()
+	}
 
 	planFor := func(inheritedDis bool, peek bool) tablecore.PaginationPlan {
 		var page, total int
@@ -256,9 +275,10 @@ func Pagination(o PageOptions) ui.Element {
 						},
 					},
 				).Disabled(func() bool { return planMemo.Get().PreviousDisabled })
-				prev.OnClick(func() {
-					plan := planFor(false, true)
-					if plan.CanPrevious && o.OnPrevious != nil {
+				mount.BindGuardedClick(prev, func() bool {
+					return planFor(isDisabledNow(), true).CanPrevious
+				}, func() {
+					if o.OnPrevious != nil {
 						o.OnPrevious()
 					}
 				})
@@ -278,9 +298,10 @@ func Pagination(o PageOptions) ui.Element {
 					},
 				},
 			).Disabled(func() bool { return planMemo.Get().NextDisabled })
-			next.OnClick(func() {
-				plan := planFor(false, true)
-				if plan.CanNext && o.OnNext != nil {
+			mount.BindGuardedClick(next, func() bool {
+				return planFor(isDisabledNow(), true).CanNext
+			}, func() {
+				if o.OnNext != nil {
 					o.OnNext()
 				}
 			})
@@ -343,6 +364,21 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 
 	tokens := paintutil.ObserveTheme(root)
 	effDis := observeTableDisabled(root)
+	disProbe := paintutil.DisabledProbe(root)
+	isDisabledNow := func() bool {
+		ui.Flush()
+		if !root.Valid() {
+			return true
+		}
+		if disProbe.Valid() {
+			if !paintutil.DisabledNow(root, disProbe) {
+				return false
+			}
+			_, _, ok := root.WindowToLocal(0, 0)
+			return ok || effDis.Peek()
+		}
+		return effDis.Peek()
+	}
 	if o.Busy != nil {
 		root.Style(s.Opacity(func() float32 {
 			if o.Busy() && !effDis.Get() {
@@ -527,7 +563,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 	}, slices.Equal)
 
 	dispatchAction := func(kind tablecore.PageNavActionKind, target int) {
-		plan := planFor(false, true)
+		plan := planFor(isDisabledNow(), true)
 		if next, ok := tablecore.ResolvePageNavAction(plan, kind, target); ok && o.OnPageChange != nil {
 			o.OnPageChange(next)
 		}
@@ -546,6 +582,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 				},
 				func() bool { return planMemo.Get().PrevDisabled },
 				func() bool { return planMemo.Get().PrevDim },
+				isDisabledNow,
 				func() { dispatchAction(tablecore.PageNavPrevious, 0) },
 			)
 
@@ -600,36 +637,50 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 					s.Overflow(s.Clip),
 				).HitTest(pageNavNoHitTest).Children(func() {
 					ui.For(transitPages.Get, func(p int) int { return p }, func(page int) {
-						slotMemo := ui.NewMemoFunc(func() *tablecore.PageNavTransitSlot {
-							l := layoutMemo.Get()
+						findTransit := func(l *layoutSnap) tablecore.PageNavTransitSlot {
 							for i := range l.transitN {
 								if l.transit[i].Page == page {
-									cp := l.transit[i]
-									return &cp
+									return l.transit[i]
 								}
 							}
-							return &tablecore.PageNavTransitSlot{Page: page}
-						}, func(a, b *tablecore.PageNavTransitSlot) bool { return *a == *b })
+							return tablecore.PageNavTransitSlot{Page: page}
+						}
+						fontTierMemo := ui.NewMemo(func() tablecore.PageNavFontTier {
+							return findTransit(layoutMemo.Get()).FontTier
+						})
+						type transitPose struct {
+							startX float32
+							alpha  float32
+							rtl    bool
+						}
+						readTransitPose := func(peek bool) transitPose {
+							var l *layoutSnap
+							var rtl bool
+							if peek {
+								l = layoutMemo.Peek()
+								rtl = rtlReader.Peek()
+							} else {
+								l = layoutMemo.Get()
+								rtl = rtlReader.Get()
+							}
+							sl := findTransit(l)
+							return transitPose{startX: sl.StartX, alpha: sl.Alpha, rtl: rtl}
+						}
 						posX := ui.NewAnimated(0, ui.Animation{Duration: time.Nanosecond, NonMotion: true})
 						opAnim := ui.NewAnimated(1, ui.Animation{Duration: time.Nanosecond, NonMotion: true})
-						syncTransit := func(slot tablecore.PageNavTransitSlot, rtl bool) {
-							if rtl {
-								posX.Jump(-slot.StartX)
+						syncTransit := func(p transitPose) {
+							if p.rtl {
+								posX.Jump(-p.startX)
 							} else {
-								posX.Jump(slot.StartX)
+								posX.Jump(p.startX)
 							}
-							opAnim.Jump(slot.Alpha)
+							opAnim.Jump(p.alpha)
 						}
-						syncTransit(*slotMemo.Peek(), rtlReader.Peek())
-						type transitPose struct {
-							slot tablecore.PageNavTransitSlot
-							rtl  bool
-						}
-						readers.WatchAny(func() any {
-							return transitPose{slot: *slotMemo.Get(), rtl: rtlReader.Get()}
-						}, func(raw, _ any) {
-							next := raw.(transitPose)
-							syncTransit(next.slot, next.rtl)
+						syncTransit(readTransitPose(true))
+						ui.Watch(func() transitPose {
+							return readTransitPose(false)
+						}, func(next, _ transitPose) {
+							syncTransit(next)
 						})
 
 						ui.Box().Style(
@@ -645,10 +696,10 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 						).AccessHidden(true).HitTest(pageNavNoHitTest).Children(func() {
 							ui.Text(strconv.Itoa(page)).Style(s.Dynamic(func() s.Attr {
 								tok := tokens.Get()
-								slot := slotMemo.Get()
+								tier := fontTierMemo.Get()
 								return s.Of(
 									s.SingleLine(true),
-									s.FontSize(pageNavFontSize(slot.FontTier, tok.Typography)),
+									s.FontSize(pageNavFontSize(tier, tok.Typography)),
 									s.FontWeight(s.Regular),
 									s.FontFeatures("tnum"),
 									s.TextColor(tok.Text.Muted),
@@ -658,40 +709,70 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 					})
 
 					ui.For(windowPages.Get, func(p int) int { return p }, func(page int) {
-						slotMemo := ui.NewMemoFunc(func() *tablecore.PageNavWindowSlot {
-							l := layoutMemo.Get()
+						findWindow := func(l *layoutSnap) tablecore.PageNavWindowSlot {
 							for i := range l.windowN {
 								if l.window[i].Page == page {
-									cp := l.window[i]
-									return &cp
+									return l.window[i]
 								}
 							}
-							return &tablecore.PageNavWindowSlot{Page: page}
-						}, func(a, b *tablecore.PageNavWindowSlot) bool { return *a == *b })
+							return tablecore.PageNavWindowSlot{Page: page}
+						}
+						// Separate layout/accessibility fields from per-frame pose so
+						// beltAnim spring ticks only drive posX/opAnim without re-running
+						// button style/accessibility bindings every frame.
+						type windowSlotMeta struct {
+							active       bool
+							fontTier     tablecore.PageNavFontTier
+							ignoreInput  bool
+							accessHidden bool
+						}
+						slotMemo := ui.NewMemo(func() windowSlotMeta {
+							sl := findWindow(layoutMemo.Get())
+							return windowSlotMeta{
+								active:       sl.Active,
+								fontTier:     sl.FontTier,
+								ignoreInput:  sl.IgnoreInput,
+								accessHidden: sl.AccessHidden,
+							}
+						})
+						type slotPose struct {
+							startX     float32
+							alpha      float32
+							hasOpacity bool
+							rtl        bool
+						}
+						readSlotPose := func(peek bool) slotPose {
+							var l *layoutSnap
+							var rtl bool
+							if peek {
+								l = layoutMemo.Peek()
+								rtl = rtlReader.Peek()
+							} else {
+								l = layoutMemo.Get()
+								rtl = rtlReader.Get()
+							}
+							sl := findWindow(l)
+							return slotPose{startX: sl.StartX, alpha: sl.Alpha, hasOpacity: sl.HasOpacity, rtl: rtl}
+						}
 						posX := ui.NewAnimated(0, ui.Animation{Duration: time.Nanosecond, NonMotion: true})
 						opAnim := ui.NewAnimated(1, ui.Animation{Duration: time.Nanosecond, NonMotion: true})
-						syncSlot := func(slot tablecore.PageNavWindowSlot, rtl bool) {
-							if rtl {
-								posX.Jump(-slot.StartX)
+						syncSlot := func(p slotPose) {
+							if p.rtl {
+								posX.Jump(-p.startX)
 							} else {
-								posX.Jump(slot.StartX)
+								posX.Jump(p.startX)
 							}
-							if slot.HasOpacity {
-								opAnim.Jump(slot.Alpha)
+							if p.hasOpacity {
+								opAnim.Jump(p.alpha)
 							} else {
 								opAnim.Jump(1)
 							}
 						}
-						syncSlot(*slotMemo.Peek(), rtlReader.Peek())
-						type slotPose struct {
-							slot tablecore.PageNavWindowSlot
-							rtl  bool
-						}
-						readers.WatchAny(func() any {
-							return slotPose{slot: *slotMemo.Get(), rtl: rtlReader.Get()}
-						}, func(raw, _ any) {
-							next := raw.(slotPose)
-							syncSlot(next.slot, next.rtl)
+						syncSlot(readSlotPose(true))
+						ui.Watch(func() slotPose {
+							return readSlotPose(false)
+						}, func(next, _ slotPose) {
+							syncSlot(next)
 						})
 
 						btn := button.Button(strconv.Itoa(page), button.Options{
@@ -699,7 +780,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 								Size:     button.Small,
 								Variant:  button.Quiet,
 								Pill:     true,
-								Selected: func() bool { return slotMemo.Get().Active },
+								Selected: func() bool { return slotMemo.Get().active },
 							},
 						}).Disabled(func() bool { return !planMemo.Get().Interactive })
 						btn.Style(
@@ -717,8 +798,8 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 								slot := slotMemo.Get()
 								dis := effDis.Get()
 								interactive := planMemo.Get().Interactive
-								base := s.FontSize(pageNavFontSize(slot.FontTier, tok.Typography))
-								if slot.Active {
+								base := s.FontSize(pageNavFontSize(slot.fontTier, tok.Typography))
+								if slot.active {
 									ink := tok.Text.Primary
 									if dis {
 										ink = tok.Disabled.Text
@@ -732,7 +813,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 										s.Disabled(s.TextColor(tok.Disabled.Text)),
 									)
 								}
-								if interactive && !dis && !slot.IgnoreInput {
+								if interactive && !dis && !slot.ignoreInput {
 									return s.Of(
 										base,
 										s.FontWeight(s.Regular),
@@ -751,9 +832,9 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 						btn.Label(func() string {
 							return i18n.TextFor(i18n.ResolveLocaleIn(c), "paginationPage", map[string]any{"page": page})
 						})
-						btn.IgnoreInput(func() bool { return slotMemo.Get().IgnoreInput })
-						btn.AccessHidden(func() bool { return slotMemo.Get().AccessHidden })
-						ui.Watch(func() bool { return slotMemo.Get().Active }, func(active, _ bool) {
+						btn.IgnoreInput(func() bool { return slotMemo.Get().ignoreInput })
+						btn.AccessHidden(func() bool { return slotMemo.Get().accessHidden })
+						ui.Watch(func() bool { return slotMemo.Get().active }, func(active, _ bool) {
 							if !btn.Valid() {
 								return
 							}
@@ -764,11 +845,13 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 							}
 						})
 
-						btn.OnClick(func() {
-							slot := slotMemo.Peek()
-							if slot.Active || slot.IgnoreInput {
-								return
+						mount.BindGuardedClick(btn, func() bool {
+							if isDisabledNow() {
+								return false
 							}
+							slot := slotMemo.Peek()
+							return !slot.active && !slot.ignoreInput
+						}, func() {
 							dispatchAction(tablecore.PageNavJump, page)
 						})
 					})
@@ -786,6 +869,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 				},
 				func() bool { return planMemo.Get().NextDisabled },
 				func() bool { return planMemo.Get().NextDim },
+				isDisabledNow,
 				func() { dispatchAction(tablecore.PageNavNext, 0) },
 			)
 		})
@@ -799,6 +883,7 @@ func pageNavArrowButton(
 	icon func() *ui.SVG,
 	disabled func() bool,
 	dim func() bool,
+	isDisabledNow func() bool,
 	onClick func(),
 ) ui.Element {
 	btn := button.Button(label, button.Options{
@@ -828,12 +913,9 @@ func pageNavArrowButton(
 			return s.Of(attrs...)
 		}),
 	)
-	btn.OnClick(func() {
-		if ui.Untrack(disabled) {
-			return
-		}
-		onClick()
-	})
+	mount.BindGuardedClick(btn, func() bool {
+		return !isDisabledNow() && !ui.Untrack(disabled)
+	}, onClick)
 	return btn
 }
 

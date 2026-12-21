@@ -61,6 +61,10 @@ func (h *binding) mountEditor(auto bool) {
 	// Undo and redo restore the editor signal without an OnChange notice.
 	ui.Watch(h.text.Get, func(text, _ string) {
 		if text != h.state.inputText && h.allowed() {
+			if readers.PeekBool(h.opts.ReadOnly) {
+				h.text.Set(h.state.inputText)
+				return
+			}
 			h.state.inputText = text
 			h.state.resolveLiteralEdit(inline)
 			h.commit()
@@ -95,12 +99,14 @@ func (h *binding) mountEditor(auto bool) {
 		h.state.inputText = h.text.Peek()
 		v.sess.resolveEditorEdit(ed, h.state, h.opts.Options, inline, direct && (!inline || h.popup.Peek()))
 		h.commit()
+	}, func() {
+		h.text.Set(h.state.inputText)
 	})
 }
 
 // Observe the target editor itself. Preedit can begin between capture and
 // key delivery, even in a single dispatch.
-func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submit func(), edit func(bool)) {
+func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submit func(), edit func(bool), revert func()) {
 	hub := overlay.NewInputHub()
 	ed.ObserveInput(func(ev ui.InputEvent) { hub.Dispatch(ev) })
 	src := overlay.TrackEditSourceOn(ed, hub, nil)
@@ -150,8 +156,8 @@ func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submi
 		direct := src.ConsumeDirectChar()
 		if available() {
 			edit(direct)
-		} else if ed == h.editor {
-			h.text.Set(h.state.inputText)
+		} else if revert != nil {
+			revert()
 		}
 	})
 }

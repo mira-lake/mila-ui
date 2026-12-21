@@ -245,7 +245,6 @@ func mountBlockBody(d blockBodyDeps) {
 		}
 		if pulseLoop != nil {
 			pulseLoop.Stop()
-			pulseLoop = nil
 		}
 	}
 	st.dockMounts++
@@ -747,7 +746,71 @@ func mountBlockBody(d blockBodyDeps) {
 			sourceRev:   sourceSig.Get(),
 			locateRev:   locateSig.Get(),
 		}
-	}, nil)
+	}, func(a, b *blockHighlightSyncSnap) bool {
+		if a == b {
+			return true
+		}
+		if a == nil || b == nil {
+			return false
+		}
+		return a.app == b.app &&
+			slices.Equal(a.highlights, b.highlights) &&
+			a.lineNumbers == b.lineNumbers &&
+			a.collapsed == b.collapsed &&
+			a.reduced == b.reduced &&
+			a.disabled == b.disabled &&
+			a.winHidden == b.winHidden &&
+			a.winActive == b.winActive &&
+			a.inView == b.inView &&
+			a.focused == b.focused &&
+			a.language == b.language &&
+			a.sourceRev == b.sourceRev &&
+			a.locateRev == b.locateRev
+	})
+
+	// Allocate one mount-scoped FrameLoop (initially stopped) so syncHighlights
+	// and c.After timers only start or stop the existing loop.
+	pulseLoop = ui.OnFrame(func(_ ui.Frame) bool {
+		if !alive {
+			return false
+		}
+		curSnap := highlightSnapMemo.Peek()
+		if curSnap.collapsed || curSnap.winHidden || !curSnap.inView || !curSnap.winActive || curSnap.disabled || d.isDisabledNow() || !st.pulse.Active() {
+			if !d.isDisabledNow() {
+				syncHighlights(curSnap, true)
+			}
+			return false
+		}
+		eff := resolveEffectiveSyntax(st, curSnap.app, curSnap.language, curSnap.focused)
+		cs := eff
+		if curSnap.app.hasCustom {
+			resolved := codeHighlightPalette(curSnap.app.app.Theme, eff, curSnap.app.parentTok.Surface.Canvas)
+			cs = &resolved
+		}
+		r := applyCodeHighlights(c.Now(), st, curSnap.highlights, curSnap.app.hasCustom, curSnap.app.colorMode, curSnap.app.tok, curSnap.app.style, cs, false, curSnap.reduced)
+		paintState.pulseBase = r.pulseBase
+		paintState.pulseLine = r.pulseLine
+		paintState.pulseStrength = r.pulseStrength
+		if r.changed {
+			st.view.Refresh()
+		}
+		if viewEl.Valid() {
+			viewEl.Repaint()
+		}
+		if r.step.NeedsFrame {
+			return true
+		}
+		if r.step.WakeAfter > 0 {
+			cancelPulseTimer = c.After(r.step.WakeAfter, func() {
+				cancelPulseTimer = nil
+				if alive {
+					syncHighlights(highlightSnapMemo.Peek(), true)
+				}
+			})
+		}
+		return false
+	})
+	pulseLoop.Stop()
 
 	syncHighlights = func(snap *blockHighlightSyncSnap, refresh bool) {
 		stopPulse()
@@ -810,50 +873,9 @@ func mountBlockBody(d blockBodyDeps) {
 				syncHighlights(highlightSnapMemo.Peek(), true)
 			})
 		} else if res.step.NeedsFrame {
-			var loop *ui.FrameLoop
-			loop = ui.OnFrame(func(_ ui.Frame) bool {
-				if !alive || pulseLoop != loop {
-					return false
-				}
-				curSnap := highlightSnapMemo.Peek()
-				if curSnap.collapsed || curSnap.winHidden || !curSnap.inView || !curSnap.winActive || curSnap.disabled || d.isDisabledNow() || !st.pulse.Active() {
-					pulseLoop = nil
-					if !d.isDisabledNow() {
-						syncHighlights(curSnap, true)
-					}
-					return false
-				}
-				eff := resolveEffectiveSyntax(st, curSnap.app, curSnap.language, curSnap.focused)
-				cs := eff
-				if curSnap.app.hasCustom {
-					resolved := codeHighlightPalette(curSnap.app.app.Theme, eff, curSnap.app.parentTok.Surface.Canvas)
-					cs = &resolved
-				}
-				r := applyCodeHighlights(c.Now(), st, curSnap.highlights, curSnap.app.hasCustom, curSnap.app.colorMode, curSnap.app.tok, curSnap.app.style, cs, false, curSnap.reduced)
-				paintState.pulseBase = r.pulseBase
-				paintState.pulseLine = r.pulseLine
-				paintState.pulseStrength = r.pulseStrength
-				if r.changed {
-					st.view.Refresh()
-				}
-				if viewEl.Valid() {
-					viewEl.Repaint()
-				}
-				if r.step.NeedsFrame {
-					return true
-				}
-				pulseLoop = nil
-				if r.step.WakeAfter > 0 {
-					cancelPulseTimer = c.After(r.step.WakeAfter, func() {
-						cancelPulseTimer = nil
-						if alive {
-							syncHighlights(highlightSnapMemo.Peek(), true)
-						}
-					})
-				}
-				return false
-			})
-			pulseLoop = loop
+			if pulseLoop != nil {
+				pulseLoop.Start()
+			}
 		}
 	}
 

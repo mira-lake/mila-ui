@@ -203,7 +203,6 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 		}
 		if loop != nil {
 			loop.Stop()
-			loop = nil
 		}
 	}
 
@@ -242,52 +241,42 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 
 	var step func(now time.Time, fromFrame bool)
 
-	startLoop := func() {
+	// Allocate one mount-scoped FrameLoop (initially stopped) so Watch and
+	// c.After callbacks only start/stop it without appending cleanup closures.
+	loop = ui.OnFrame(func(f ui.Frame) bool {
 		if !alive {
+			return false
+		}
+		winInst := windowInstantNow(curSnap.winRed, curSnap.winHidden, curSnap.winActive)
+		offAfterSeen := seenInView && !curSnap.inView
+		cellInst := (!winInst && curSnap.cellRed) || isDisabledNow() || offAfterSeen
+		p, d := sampleClock(f.Now, cellInst, winInst)
+		curProgress = p
+		progSig.Set(p)
+		if p >= 1 || o.Static || winInst || cellInst || !curSnap.inView {
+			return false
+		}
+		if d > 0 {
+			if cancelTimer != nil {
+				cancelTimer()
+			}
+			cancelTimer = c.After(d, func() {
+				cancelTimer = nil
+				if alive {
+					step(c.Now(), true)
+				}
+			})
+			return false
+		}
+		return true
+	})
+	loop.Stop()
+
+	startLoop := func() {
+		if !alive || loop == nil || loop.Running() {
 			return
 		}
-		if loop != nil && loop.Running() {
-			return
-		}
-		if loop != nil {
-			loop.Stop()
-			loop = nil
-		}
-		var l *ui.FrameLoop
-		l = ui.OnFrame(func(f ui.Frame) bool {
-			if !alive {
-				return false
-			}
-			winInst := windowInstantNow(curSnap.winRed, curSnap.winHidden, curSnap.winActive)
-			offAfterSeen := seenInView && !curSnap.inView
-			cellInst := (!winInst && curSnap.cellRed) || isDisabledNow() || offAfterSeen
-			p, d := sampleClock(f.Now, cellInst, winInst)
-			curProgress = p
-			progSig.Set(p)
-			if p >= 1 || o.Static || winInst || cellInst || !curSnap.inView {
-				if loop == l {
-					loop = nil
-				}
-				return false
-			}
-			if d > 0 {
-				if loop == l {
-					loop = nil
-				}
-				if cancelTimer != nil {
-					cancelTimer()
-				}
-				cancelTimer = c.After(d, func() {
-					cancelTimer = nil
-					if alive {
-						step(c.Now(), true)
-					}
-				})
-				return false
-			}
-			return true
-		})
-		loop = l
+		loop.Start()
 	}
 
 	step = func(now time.Time, fromFrame bool) {
@@ -315,7 +304,6 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 		if delay > 0 {
 			if loop != nil {
 				loop.Stop()
-				loop = nil
 			}
 			if cancelTimer != nil {
 				cancelTimer()
@@ -366,7 +354,6 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 					if delay > 0 {
 						if loop != nil {
 							loop.Stop()
-							loop = nil
 						}
 						if cancelTimer != nil {
 							cancelTimer()
@@ -508,17 +495,12 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 				cancelTimer()
 				cancelTimer = nil
 			}
-			// Do not reuse a Watch-disposed FrameLoop; start fresh for the
-			// upcoming frame which will stamp origin at f.Now.
+			// Start the mount-scoped FrameLoop for the upcoming frame which
+			// will stamp origin at f.Now.
 			startLoop()
 			return
 		}
 
-		// When a watch reruns while a loop was previously created inside Watch,
-		// reactive cleanup disposes that loop; clear the reference before step.
-		if loop != nil && !loop.Running() {
-			loop = nil
-		}
 		// Do not sample before first paint if still waiting for initial frame.
 		if origin.needStamp && !winInst && !cellInst && !next.inView {
 			return

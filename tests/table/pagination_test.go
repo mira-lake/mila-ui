@@ -1154,6 +1154,138 @@ func TestTableStaticNilConstantClosuresAndStyleTreeRow(t *testing.T) {
 	}
 }
 
+func TestCollectionNoticeNonZeroHandleWhenInitiallyNone(t *testing.T) {
+	countSig := ui.NewSignal(5)
+	errSig := ui.NewSignal("")
+	var noticeEl ui.Element
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			noticeEl = table.CollectionNotice(table.CollectionNoticeOptions{
+				Count: countSig.Get,
+				Error: errSig.Get,
+			})
+		})
+	}, testkit.WithSize(400, 160), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
+	h.Frame()
+
+	if !noticeEl.Valid() {
+		t.Fatal("CollectionNotice returned a zero/invalid ui.Element when initially NoticeNone")
+	}
+	if _, ok := h.AccessByRole(ui.RoleStatus, ""); ok {
+		t.Fatal("CollectionNotice should not expose a status role while NoticeNone")
+	}
+
+	// Transition from NoticeNone to NoticeErrorRetained and verify notice renders cleanly.
+	errSig.Set("timeout")
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleStatus, "Couldn’t refresh results: timeout. Previous results are still available."); !ok {
+		t.Fatalf("CollectionNotice did not appear after transitioning from NoticeNone; texts=%v", h.Texts())
+	}
+
+	// Transition back to NoticeNone.
+	errSig.Set("")
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleStatus, ""); ok {
+		t.Fatal("CollectionNotice status role remained mounted after returning to NoticeNone")
+	}
+}
+
+func TestPaginationAndPageNavBlockSynchronousAncestorDisable(t *testing.T) {
+	t.Run("Pagination", func(t *testing.T) {
+		disabledSig := ui.NewSignal(false)
+		pageSig := ui.NewSignal(2)
+		prevCalls, nextCalls := 0, 0
+
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill)).Disabled(disabledSig).Children(func() {
+				table.Pagination(table.PageOptions{
+					Page:       pageSig.Get,
+					PageSize:   func() int { return 10 },
+					Loaded:     func() int { return 10 },
+					Total:      func() int { return 30 },
+					HasMore:    func() bool { return true },
+					OnPrevious: func() { prevCalls++ },
+					OnNext:     func() { nextCalls++ },
+				})
+			})
+		}, testkit.WithSize(500, 140), testkit.WithMode(theme.AppearanceLight))
+		h.SetLocale("en")
+		h.Frame()
+
+		// Zero-frame synchronous disable between press and release must block click.
+		prevBtn := h.MustAccessByRole(ui.RoleButton, "Previous page")
+		prevPt := testkit.AccessCenter(prevBtn)
+		h.Press(prevPt, 0)
+		disabledSig.Set(true)
+		h.Release(prevPt)
+		h.Frame()
+		if prevCalls != 0 {
+			t.Fatalf("Pagination Previous fired %d times while ancestor was synchronously disabled", prevCalls)
+		}
+
+		// Re-enable and verify next button also blocks zero-frame disable on release.
+		disabledSig.Set(false)
+		h.Frame()
+		nextBtn := h.MustAccessByRole(ui.RoleButton, "Next page")
+		nextPt := testkit.AccessCenter(nextBtn)
+		h.Press(nextPt, 0)
+		disabledSig.Set(true)
+		h.Release(nextPt)
+		h.Frame()
+		if nextCalls != 0 {
+			t.Fatalf("Pagination Next fired %d times while ancestor was synchronously disabled", nextCalls)
+		}
+
+		// Re-enable and verify normal clicks still work.
+		disabledSig.Set(false)
+		h.Frame()
+		h.MustClick("Previous page")
+		h.MustClick("Next page")
+		if prevCalls != 1 || nextCalls != 1 {
+			t.Fatalf("Pagination did not recover after re-enabling: prev=%d next=%d", prevCalls, nextCalls)
+		}
+	})
+
+	t.Run("PageNav", func(t *testing.T) {
+		disabledSig := ui.NewSignal(false)
+		pageSig := ui.NewSignal(2)
+		var changes []int
+
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill)).Disabled(disabledSig).Children(func() {
+				table.PageNav(pageSig.Get, 5, table.PageNavOptions{
+					OnPageChange: func(p int) { changes = append(changes, p) },
+				})
+			})
+		}, testkit.WithSize(500, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		// Test arrow button and numbered page button under zero-frame synchronous ancestor disable.
+		for _, label := range []string{"Previous page", "Next page", "Page 3"} {
+			btn := h.MustAccessByRole(ui.RoleButton, label)
+			center := testkit.AccessCenter(btn)
+			h.Press(center, 0)
+			disabledSig.Set(true)
+			h.Release(center)
+			h.Frame()
+			disabledSig.Set(false)
+			h.Frame()
+		}
+		if len(changes) != 0 {
+			t.Fatalf("PageNav emitted %v while ancestor was synchronously disabled", changes)
+		}
+
+		// Normal click after re-enabling still works.
+		h.MustClick("Page 3")
+		if len(changes) != 1 || changes[0] != 3 {
+			t.Fatalf("PageNav did not recover after re-enabling: changes=%v", changes)
+		}
+	})
+}
+
 func TestPaginationAndPageNavOffElementReleaseDoesNotSwallowKeyboard(t *testing.T) {
 	t.Run("pagination next button", func(t *testing.T) {
 		nextCalls := 0

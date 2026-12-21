@@ -76,7 +76,7 @@ func renderInlineCreateRow(h *binding) {
 					return true
 				}
 				return false
-			}, submit, func(bool) { state.create.Draft = draft.Peek(); state.create.Error = ""; state.changed() })
+			}, submit, func(bool) { state.create.Draft = draft.Peek(); state.create.Error = ""; state.changed() }, func() { draft.Set(state.create.Draft) })
 			ui.DynamicOn(h.view.Get, func(v *view) {
 				canSubmit := !state.create.Pending && state.validateCreateName(state.create.Draft, v.sess.style) == pathcore.NameOK && h.opts.OnCreateDirectory != nil
 				createButton := button.Button(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateConfirm", nil), button.Options{

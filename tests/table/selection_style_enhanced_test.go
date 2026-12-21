@@ -80,3 +80,82 @@ func TestApplySelectionStyleHandlesMutatedAndManualTokens(t *testing.T) {
 		t.Fatal("ApplySelectionStyle(nil, black, false) returned true")
 	}
 }
+
+func TestApplySelectionStyleClearsOLEDBorderOnThemeSwitchAndSubtleOff(t *testing.T) {
+	black := *theme.Resolve(theme.AppearanceBlack, false)
+	dark := *theme.Resolve(theme.AppearanceDark, false)
+	light := *theme.Resolve(theme.AppearanceLight, false)
+	oledBorderRGBA := tableRGBA(black.Selection.Border)
+
+	t.Run("theme-switch-OLED-to-Dark-and-Light", func(t *testing.T) {
+		sel := ui.NewSignal("row-0")
+		modeSig := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+		h := testkit.New(t, func() {
+			theme.AdoptOptions(modeSig)
+			table.Table([]string{"row-0", "row-1"}, func(r string) string { return r }, []ui.TableColumn{
+				{ID: "name", Title: "Name", Width: 200},
+			}, func(r string, _ int) {
+				ui.Text(r)
+			}, table.Options{
+				SubtleSelection: func() bool { return true },
+			}).Select(sel).RowLabel(func(r string) string { return r }).Style(s.Size(s.Fill))
+		}, testkit.WithSize(260, 140), testkit.WithMode(theme.AppearanceBlack))
+		h.Frame()
+
+		row0 := h.MustAccessByRole(ui.RoleRow, "row-0")
+		if got := h.Image().RGBAAt(int(row0.Bounds.X+10), int(row0.Bounds.Y)); !tablePixelWithinRounding(got, oledBorderRGBA) {
+			t.Fatalf("OLED selected row top edge = %v, want border %v", got, oledBorderRGBA)
+		}
+
+		// Switch to Dark and select row-1: OLED inset border must be cleared.
+		modeSig.Set(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+		h.Frame()
+		sel.Set("row-1")
+		h.Frame()
+		row1 := h.MustAccessByRole(ui.RoleRow, "row-1")
+		darkWantFill := tableRGBA(theme.Composite(dark.Selection.Surface, dark.Surface.Canvas))
+		if got := h.Image().RGBAAt(int(row1.Bounds.X+10), int(row1.Bounds.Y)); !tablePixelWithinRounding(got, darkWantFill) {
+			t.Fatalf("after OLED->Dark switch, selected row top edge = %v, want fill %v (OLED border leaked)", got, darkWantFill)
+		}
+
+		// Switch to Light and select row-0: OLED inset border must remain cleared.
+		modeSig.Set(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+		h.Frame()
+		sel.Set("row-0")
+		h.Frame()
+		row0 = h.MustAccessByRole(ui.RoleRow, "row-0")
+		lightWantFill := tableRGBA(theme.Composite(light.Selection.Surface, light.Surface.Canvas))
+		if got := h.Image().RGBAAt(int(row0.Bounds.X+10), int(row0.Bounds.Y)); !tablePixelWithinRounding(got, lightWantFill) {
+			t.Fatalf("after Dark->Light switch, selected row top edge = %v, want fill %v", got, lightWantFill)
+		}
+	})
+
+	t.Run("turn-SubtleSelection-off-in-OLED", func(t *testing.T) {
+		sel := ui.NewSignal("row-0")
+		subtleSig := ui.NewSignal(true)
+		h := testkit.New(t, func() {
+			table.Table([]string{"row-0", "row-1"}, func(r string) string { return r }, []ui.TableColumn{
+				{ID: "name", Title: "Name", Width: 200},
+			}, func(r string, _ int) {
+				ui.Text(r)
+			}, table.Options{
+				SubtleSelection: subtleSig.Get,
+			}).Select(sel).RowLabel(func(r string) string { return r }).Style(s.Size(s.Fill))
+		}, testkit.WithSize(260, 140), testkit.WithMode(theme.AppearanceBlack))
+		h.Frame()
+
+		row0 := h.MustAccessByRole(ui.RoleRow, "row-0")
+		if got := h.Image().RGBAAt(int(row0.Bounds.X+10), int(row0.Bounds.Y)); !tablePixelWithinRounding(got, oledBorderRGBA) {
+			t.Fatalf("OLED subtle selected row top edge = %v, want border %v", got, oledBorderRGBA)
+		}
+
+		subtleSig.Set(false)
+		h.Frame()
+		sel.Set("row-1")
+		h.Frame()
+		row1 := h.MustAccessByRole(ui.RoleRow, "row-1")
+		if got := h.Image().RGBAAt(int(row1.Bounds.X+10), int(row1.Bounds.Y)); tablePixelWithinRounding(got, oledBorderRGBA) {
+			t.Fatalf("turning SubtleSelection off in OLED left inset border %v on top edge", got)
+		}
+	})
+}

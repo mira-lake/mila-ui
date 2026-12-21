@@ -403,3 +403,95 @@ func TestPreviewRetiresWhenSurfaceBecomesInactive(t *testing.T) {
 		})
 	}
 }
+
+func TestMediaAndPreviewNeverFlushDuringDraw(t *testing.T) {
+	pic := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 128, 64)))
+	var p markdown.ImagePreview
+	item := markdown.MediaItem{
+		Ref:        markdown.MediaRef{Position: "p-draw"},
+		Name:       "Diagram.png",
+		Picture:    pic,
+		Preview:    func(markdown.MediaRef) {},
+		OnDownload: func(markdown.MediaRef) {},
+	}
+	p.Open(item)
+
+	disSig := ui.NewSignal(false)
+	probeSig := ui.NewSignal(0)
+	inPaint := false
+	armProbe := false
+	flushedInDraw := 0
+	watchRuns := 0
+	slotClicks := 0
+	var (
+		batchAsync *ui.Async[int]
+		batchSrc   *ui.AsyncSource[int]
+		beforeBox  ui.Element
+		afterBox   ui.Element
+	)
+
+	h := testkit.New(t, func() {
+		batchAsync, batchSrc = ui.NewAsyncSource[int]()
+		batchSrc.Resolve(1)
+		ui.Watch(probeSig.Get, func(_, _ int) {
+			watchRuns++
+			if inPaint {
+				flushedInDraw++
+			}
+		})
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(disSig).Children(func() {
+			beforeBox = ui.Box().Style(s.Width(1), s.Height(1)).Draw(func(_ *ui.Painter, _ ui.Rect) {
+				inPaint = true
+				if armProbe {
+					probeSig.Set(probeSig.Peek() + 1)
+				}
+			})
+			markdown.MediaCard(item)
+			markdown.ImagePreviewSurface(&p, func() {
+				ui.Button("Inspect asset").OnClick(func() { slotClicks++ })
+			})
+			afterBox = ui.Box().Style(s.Width(1), s.Height(1)).Draw(func(_ *ui.Painter, _ ui.Rect) {
+				inPaint = false
+			})
+		})
+	}, testkit.WithSize(900, 850), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	// Exercise the suppressed-slot recovery path inside ImagePreviewSurface's paint callback:
+	// press the caller action, synchronously disable the ancestor before release, then
+	// re-enable and paint inside an outer reactive batch so any ui.Flush() called
+	// mid-Draw would immediately drain probeSig's watcher while inPaint is true.
+	pt := previewButtonCenter(t, h, "Inspect asset")
+	h.Press(pt, 0)
+	disSig.Set(true)
+	h.Release(pt)
+	disSig.Set(false)
+
+	runsBefore := watchRuns
+	batchSrc.OnRetry(func() {
+		armProbe = true
+		if beforeBox.Valid() {
+			beforeBox.Repaint()
+		}
+		if afterBox.Valid() {
+			afterBox.Repaint()
+		}
+		h.Frame()
+		inPaint = false
+		armProbe = false
+	})
+	ui.Refresh(batchAsync)
+	h.Frame()
+
+	if watchRuns <= runsBefore {
+		t.Fatalf("probe watcher did not run after batched paint (before=%d after=%d)", runsBefore, watchRuns)
+	}
+	if flushedInDraw != 0 {
+		t.Fatalf("MediaCard / ImagePreviewSurface triggered %d reactive flushes during Draw", flushedInDraw)
+	}
+	h.MustClick("Inspect asset")
+	if slotClicks != 1 {
+		t.Fatalf("caller slot did not recover after re-enabling: clicks=%d", slotClicks)
+	}
+}
