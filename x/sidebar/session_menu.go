@@ -47,7 +47,8 @@ type SessionMenuOptions struct {
 	// Title is the session heading rendered in the menu header.
 	Title prop.Text
 	// Detail optionally overrides the localized status subtitle in the header.
-	// When empty, it derives from Tone via [session.StatusText].
+	// When empty, it derives from Tone via [session.StatusText]. A command
+	// menu without a tone or detail shows only the title.
 	Detail prop.Text
 	// HeaderIcon optionally displays the session provider glyph in the header.
 	HeaderIcon func() *ui.SVG
@@ -199,6 +200,9 @@ func SessionActionMenu(state *menu.ActionMenuState, o SessionMenuOptions, contex
 	detail := func() string {
 		if t := strings.TrimSpace(prop.ReadText(o.Detail)); t != "" {
 			return t
+		}
+		if o.CommandMode && o.Tone == nil {
+			return ""
 		}
 		return i18n.SessionStatusTextIn(c, string(readSessionTone(o.Tone)))
 	}

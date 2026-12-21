@@ -66,6 +66,15 @@ func mountActionMenuHost(state *menu.ActionMenuState, opts menu.ActionMenuOption
 		return ui.Element{}
 	}
 	if opts.ContextOnly && contextTarget.Valid() {
+		// ContextOpen is published before the popup measures its rows. Keep
+		// closed rows independent of the host's reactive action sources.
+		actions := opts.Actions
+		opts.Actions = func() []menu.ActionItem {
+			if !state.IsContextOpen() || actions == nil {
+				return nil
+			}
+			return actions()
+		}
 		host := paintutil.InertOwner()
 		probe, _ := paintutil.PassiveLeaf(host, paintutil.WatchDisabledStyle)
 		disSize := probe.Size()

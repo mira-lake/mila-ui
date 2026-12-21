@@ -507,3 +507,15 @@ func TestProjectNavigationWorkbenchRowActionsRejectSecondaryHijack(t *testing.T)
 		t.Fatalf("normal click on project tail action did not create session: seq=%d->%d", seqBefore, d.NextSeq)
 	}
 }
+
+func TestProjectNavigationWorkbenchNewSessionMenuProgram(t *testing.T) {
+	var d navWorkbenchDemo
+	d.init("en")
+	for _, want := range []string{"Codex", "Claude", "Gemini"} {
+		d.createSessionInTarget("en", d.Projects[0].ID, d.Projects[0].Worktrees[0].ID)
+		wt := &d.Projects[0].Worktrees[0]
+		if got := d.ensureSessionMeta(wt.Sessions[0], wt).Program; got != want {
+			t.Fatalf("session %q menu program = %q, want %q", wt.Sessions[0].ID, got, want)
+		}
+	}
+}

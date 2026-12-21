@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -225,5 +226,47 @@ func TestSessionCommandMenu(t *testing.T) {
 	}
 	if del := items[13]; !del.Danger || del.HoldDuration != sidebar.DefaultSessionDeleteHoldDuration {
 		t.Fatal("missing hold confirmation")
+	}
+}
+
+func TestSessionCommandsReadSourcesOnlyWhileContextOpen(t *testing.T) {
+	var state menu.ActionMenuState
+	reads := 0
+	queue := ui.NewSignal("first queue")
+	h := testkit.New(t, func() {
+		row := ui.Row().Style(s.Width(240), s.Height(34)).OnClick(func() {}).Label("Session row")
+		row.Children(func() { ui.Text("Session row") })
+		sidebar.SessionActionMenu(&state, sidebar.SessionMenuOptions{
+			ObjectID: "s", Title: prop.Str("Session title"),
+			CommandMode: true, ContextOnly: true,
+			QueueCommand: func() string {
+				reads++
+				return queue.Get()
+			},
+			OnAction: func(string, sidebar.SessionMenuActionID) {},
+		}, row)
+	}, testkit.WithSize(640, 800), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	if reads != 0 {
+		t.Fatalf("closed menu read its command source %d times", reads)
+	}
+	h.RightClickAt(h.MustFind("Session row").Center())
+	h.Frame()
+	if !state.IsContextOpen() || !h.HasText("first queue") || !h.HasText("Session title") || h.HasText("Unknown") {
+		t.Fatalf("unexpected command menu without a tone: %v", h.Texts())
+	}
+	queue.Set("second queue")
+	h.Frame()
+	if !h.HasText("second queue") {
+		t.Fatal("open menu did not track the command source")
+	}
+	state.Dismiss()
+	h.Frame()
+	closedReads := reads
+	queue.Set("third queue")
+	h.Frame()
+	if reads != closedReads {
+		t.Fatalf("dismissed menu kept reading commands: %d -> %d", closedReads, reads)
 	}
 }

@@ -246,7 +246,14 @@ func (d *navWorkbenchDemo) ensureSessionMeta(sess sidebar.WorkspaceSession, wt *
 	if wt != nil && wt.Branch != "" {
 		vals["worktree"] = wt.Branch
 	}
-	m := &navWorkbenchSessionMeta{Program: "Codex", Values: vals}
+	program := "Codex"
+	switch sess.ProviderIcon {
+	case brands.Claude():
+		program = "Claude"
+	case brands.Gemini():
+		program = "Gemini"
+	}
+	m := &navWorkbenchSessionMeta{Program: program, Values: vals}
 	d.SessionMeta[sess.ID] = m
 	return m
 }
