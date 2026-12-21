@@ -450,6 +450,7 @@ func TestWorktreeMenuCommandSectionsAndSources(t *testing.T) {
 		{sidebar.WorktreeActionNewSession, 0, ""},
 		{sidebar.WorktreeActionOpenTerminal, 0, ""},
 		{sidebar.WorktreeActionCopyPath, 0, ""},
+		{sidebar.WorktreeActionOpenExternal, 0, ""},
 		{sidebar.WorktreeActionViewDiff, 1, "git diff"},
 		{sidebar.WorktreeActionCommit, 1, "git commit"},
 		{sidebar.WorktreeActionMergeToBase, 1, "git merge"},
@@ -459,11 +460,22 @@ func TestWorktreeMenuCommandSectionsAndSources(t *testing.T) {
 		{sidebar.WorktreeActionAskAI, 2, ""},
 		{sidebar.WorktreeActionRenameBranch, 3, "git branch -m"},
 		{sidebar.WorktreeActionRemove, 3, "git worktree remove"},
+		{"custom", 3, "git status"},
 	}
+	customIcon := icons.FolderOpen()
 	var items []menu.ActionItem
 	h := testkit.New(t, func() {
 		items = sidebar.WorktreeMenuItems(sidebar.WorktreeMenuOptions{
 			HasRemote: prop.True, HasUpstream: prop.True, DirtyFiles: func() int { return 2 },
+			ExternalApps: func() []sidebar.WorktreeExternalApp {
+				return []sidebar.WorktreeExternalApp{{ID: "editor", Label: "Editor"}}
+			},
+			ExtraActions: func() []menu.ActionItem {
+				return []menu.ActionItem{{
+					ID: "custom", Label: "Status", Command: "git status", Section: 3,
+					Icon: icons.Terminal(), TrailingIcon: customIcon,
+				}}
+			},
 		})
 	})
 	h.Frame()
@@ -476,11 +488,54 @@ func TestWorktreeMenuCommandSectionsAndSources(t *testing.T) {
 			t.Errorf("row %d = %+v, want %+v", i, got, want[i])
 		}
 		source := icons.AppWindow()
-		if want[i].command != "" {
+		switch {
+		case got.id == sidebar.WorktreeActionOpenExternal:
+			if len(item.Children) != 1 {
+				t.Errorf("expected one external app, got %d", len(item.Children))
+			}
+			source = nil // Leave the trailing slot for the disclosure arrow.
+		case got.id == "custom":
+			source = customIcon
+		case want[i].command != "":
 			source = icons.GitBranch()
 		}
 		if item.TrailingIcon != source || item.Icon == nil {
 			t.Errorf("wrong action or source icon for %s", item.ID)
 		}
+	}
+}
+
+func TestWorktreeMenuPrimarySyncCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		remote, upstream bool
+		override, want   string
+	}{
+		{"tracking", true, true, "", "git pull"},
+		{"unpublished", true, false, "", "git rebase"},
+		{"no remote", false, true, "", "git rebase"},
+		{"local only", false, false, "", "git rebase"},
+		{"blank override", true, true, "  ", "git pull"},
+		{"host command", true, true, "git pull --ff-only", "git pull --ff-only"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var items []menu.ActionItem
+			h := testkit.New(t, func() {
+				items = sidebar.WorktreeMenuItems(sidebar.WorktreeMenuOptions{
+					Primary: prop.True, HasRemote: prop.Flag(tc.remote),
+					HasUpstream: prop.Flag(tc.upstream), SyncCommand: prop.Str(tc.override),
+				})
+			})
+			h.Frame()
+			for _, item := range items {
+				if item.ID == string(sidebar.WorktreeActionSyncBase) {
+					if item.Command != tc.want {
+						t.Errorf("sync command = %q, want %q", item.Command, tc.want)
+					}
+					return
+				}
+			}
+			t.Fatal("missing sync action")
+		})
 	}
 }
