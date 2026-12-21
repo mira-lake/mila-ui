@@ -106,7 +106,6 @@
     "disabled_probe_now": {
       "packages": {
         "internal/uishared/choiceface": 1,
-        "internal/uishared/clipboard": 1,
         "internal/uishared/mount": 2,
         "ui/actioncluster": 5,
         "ui/annotation": 2,
@@ -132,7 +131,6 @@
         "ui/imageviewer": 1,
         "ui/inlineedit": 1,
         "ui/keybindings": 1,
-        "ui/list": 1,
         "ui/markdown": 2,
         "ui/markdowneditor": 1,
         "ui/menu": 3,
@@ -146,16 +144,14 @@
         "ui/reorderlist": 1,
         "ui/scrollprogress": 1,
         "ui/searchresults": 1,
-        "ui/settings": 2,
+        "ui/settings": 1,
         "ui/shortcut": 2,
         "ui/slider": 1,
         "ui/speechbubble": 1,
-        "ui/split": 1,
         "ui/spoiler": 1,
         "ui/status": 4,
         "ui/surface": 2,
         "ui/table": 2,
-        "ui/tabs": 1,
         "ui/tag": 1,
         "ui/taginput": 1,
         "ui/timer": 1,
@@ -169,7 +165,7 @@
         "x/sidebar": 2,
         "x/taskcard": 1,
         "x/taskmonitor": 1,
-        "x/threadpanel": 11,
+        "x/threadpanel": 10,
         "x/working": 1
       }
     },
@@ -179,7 +175,7 @@
     "event_handler_flush": {
       "packages": {
         "internal/uishared/choiceface": 1,
-        "internal/uishared/clipboard": 2,
+        "internal/uishared/clipboard": 1,
         "internal/uishared/mount": 2,
         "ui/actioncluster": 1,
         "ui/annotation": 2,
@@ -208,7 +204,7 @@
         "ui/reorderlist": 7,
         "ui/searchresults": 4,
         "ui/settings": 2,
-        "ui/split": 2,
+        "ui/split": 1,
         "ui/stepper": 1,
         "ui/tabs": 5,
         "ui/tag": 1,
