@@ -47,8 +47,15 @@ func (d *navState) ensureSessionMeta(locale string, sess sidebar.WorkspaceSessio
 			branch = wt.Branch
 		}
 	}
+	program := "Agent"
+	for _, provider := range sessionExecutionProviders() {
+		if provider.Icon == sess.ProviderIcon {
+			program = provider.Label
+			break
+		}
+	}
 	m := &sessionMeta{
-		program: "Agent",
+		program: program,
 		fields: []sidebar.SessionHoverField{
 			{Label: wbText(locale, "节点", "Node"), Value: node},
 			{Label: wbText(locale, "分支", "Branch"), Value: branch},
@@ -514,9 +521,15 @@ func (s *State) handleWorktreeAction(key navParentKey, action sidebar.WorktreeMe
 	}
 	meta := d.ensureWorktreeMeta(key.projectID, *wt)
 	switch action {
-	case sidebar.WorktreeActionOpenWorkspace:
+	case sidebar.WorktreeActionOpenWorkspace, sidebar.WorktreeActionViewDiff:
 		d.selectWorktree(key)
 		s.showNavSelection()
+		if action == sidebar.WorktreeActionViewDiff {
+			s.c1Panel = c1PanelChanges
+			s.setToolClosed(false)
+		}
+		s.workspaceChanged()
+		return
 	case sidebar.WorktreeActionNewSession:
 		s.openNewSession(d.locale, key.projectID, key.worktreeID)
 		return
@@ -537,7 +550,7 @@ func (s *State) handleWorktreeAction(key navParentKey, action sidebar.WorktreeMe
 	default:
 		return
 	}
-	if p := s.checkouts[key]; p != nil && action != sidebar.WorktreeActionOpenWorkspace {
+	if p := s.checkouts[key]; p != nil {
 		p.gitChanged()
 	}
 	s.workspaceChanged()
@@ -545,7 +558,7 @@ func (s *State) handleWorktreeAction(key navParentKey, action sidebar.WorktreeMe
 
 func (d *navState) handleSessionAction(locale, projID, wtID string, sess sidebar.WorkspaceSession, action sidebar.SessionMenuActionID) bool {
 	switch action {
-	case sidebar.SessionActionOpen:
+	case sidebar.SessionActionDetails:
 		d.selectID(sess.ID)
 		d.markSessionRead(sess.ID)
 	case sidebar.SessionActionFork:
@@ -554,15 +567,19 @@ func (d *navState) handleSessionAction(locale, projID, wtID string, sess sidebar
 			d.notifyPrefsChange()
 		}
 		d.createSessionInTarget(locale, projID, wtID)
-	case sidebar.SessionActionHibernate:
-		d.toggleHibernateByID(sess.ID)
-	case sidebar.SessionActionMarkRead:
-		d.markSessionRead(sess.ID)
+	case sidebar.SessionActionQuit, sidebar.SessionActionResume:
+		if (action == sidebar.SessionActionResume) == (sess.Status.Tone == session.Hibernated) {
+			d.toggleHibernateByID(sess.ID)
+		} else {
+			d.menuFeedback(action.CommandLabel(), sess.Title)
+		}
 	case sidebar.SessionActionArchive:
 		d.archiveSessionByID(locale, sess.ID)
 	case sidebar.SessionActionDelete:
 		d.removeSessionByID(sess.ID)
 		return true
+	default:
+		d.menuFeedback(action.CommandLabel(), sess.Title)
 	}
 	return false
 }

@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 	"github.com/mira-lake/mila-ui/x/quotapool"
+	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
@@ -336,7 +338,7 @@ func TestNavRowOverlaysUseCurrentSessionAndWorktree(t *testing.T) {
 	if d.hoverScope.IsOpen() {
 		t.Errorf("hover survived opening the row menu, active=%q, menu=%v, texts=%v", d.hoverScope.ActiveID(), d.worktreeMenus[navParentKey{"wb-proj-ui", "wb-wt-ui-nav"}].IsContextOpen(), tt.Texts())
 	}
-	if item, ok := tt.AccessByRole(ui.RoleMenuItem, "View changes"); !ok || !item.Disabled {
+	if item, ok := tt.AccessByRole(ui.RoleMenuItem, "View changes"); !ok || item.Disabled {
 		t.Fatalf("unexpected diff action, present=%v disabled=%v", ok, item.Disabled)
 	}
 	post(func() {
@@ -362,15 +364,25 @@ func TestNavRowOverlaysUseCurrentSessionAndWorktree(t *testing.T) {
 	}
 	tt.RightClickAt(sess.Center())
 	tt.Advance(200 * time.Millisecond)
-	if err := tt.Click("Hibernate session"); err != nil {
+	if err := tt.Click("Release runtime resources"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	tt.RightClickAt(sess.Center())
 	tt.Advance(200 * time.Millisecond)
-	if !tt.HasText("Resume session") {
-		t.Fatalf("stale session status: %v", tt.Texts())
+	target := &d.findWorktree(navParentKey{"wb-proj-ui", "wb-wt-ui-main"}).Sessions[1]
+	if target.ID != "wb-sess-contrast" || target.Status.Tone != session.Hibernated {
+		t.Fatal("release did not hibernate the target session")
 	}
+	if err := tt.Click("Resume session"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if target.Status.Tone != session.Running {
+		t.Fatal("resume did not wake the target session")
+	}
+	tt.RightClickAt(sess.Center())
+	tt.Advance(200 * time.Millisecond)
 	post(d.dismissTransient)
 	tt.Frame()
 	if tt.HasText("Resume session") {
@@ -455,5 +467,50 @@ func TestNavJumpRetainsScrollAndReselects(t *testing.T) {
 	tt.Frame()
 	if d.scroll.Y() != offset {
 		t.Fatalf("scroll changed on remount from %v to %v", offset, d.scroll.Y())
+	}
+}
+
+func TestNavMenuTargetsOriginalRow(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	tt, _ := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
+	open := func(title string) {
+		t.Helper()
+		for _, row := range tt.AccessAll() {
+			if row.Role == ui.RoleTreeItem && strings.HasPrefix(row.Name, title+" · ") {
+				tt.RightClickAt(row.Bounds.Center())
+				tt.Advance(200 * time.Millisecond)
+				return
+			}
+		}
+		t.Fatalf("missing tree row %q", title)
+	}
+	click := func(label string) {
+		t.Helper()
+		item, ok := tt.AccessByRole(ui.RoleMenuItem, label)
+		if !ok || item.Disabled {
+			t.Fatalf("missing enabled menu item %q", label)
+		}
+		tt.ClickAt(item.Bounds.Center())
+		tt.Frame()
+	}
+	const title = "OLED contrast verification"
+	open(title)
+	if !tt.HasText("Gemini · studio-app") || !tt.HasText("/queue") || tt.HasText("codex queue") {
+		t.Fatal("unexpected provider for the Gemini session")
+	}
+	click("Rename")
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Rename"); !ok || s.nav.selectedID != "wb-sess-shell" {
+		t.Fatal("command feedback missing or selection changed")
+	}
+	open("feat/nav-bar")
+	click("View changes")
+	if !s.nav.selectedWorktree("wb-proj-ui", "wb-wt-ui-nav") || s.c1Panel != c1PanelChanges || s.panels().location.parent.worktreeID != "wb-wt-ui-nav" {
+		t.Fatal("changes did not follow the targeted checkout")
+	}
+	open(title)
+	click("Session details")
+	if s.nav.selectedID != "wb-sess-contrast" || s.c1Panel != c1PanelThreadInfo || s.panels().location.parent.worktreeID != "wb-wt-ui-main" {
+		t.Fatal("details did not follow the targeted session")
 	}
 }

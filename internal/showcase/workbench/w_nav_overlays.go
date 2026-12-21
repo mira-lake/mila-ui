@@ -6,7 +6,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/notification"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/sidebar"
@@ -104,11 +106,13 @@ func (s *State) worktreeRow(row ui.Element, list ui.Reader[*navListing], key nav
 						items[i].Reason = s.checkouts[key].detachReason(d.locale)
 						items[i].Disabled = items[i].Reason != ""
 					}
-				case sidebar.WorktreeActionViewDiff, sidebar.WorktreeActionOpenTerminal,
+				case sidebar.WorktreeActionOpenTerminal,
 					sidebar.WorktreeActionPullRequest, sidebar.WorktreeActionAskAI, sidebar.WorktreeActionRenameBranch:
-					if !items[i].Disabled {
-						items[i].Disabled = true
-						items[i].Reason = wbText(d.locale, "暂未开放", "Unavailable in this view")
+					label := items[i].Label
+					items[i].OnInvoke = func(objectID string) {
+						if objectID == id && !s.closed && !ui.Untrack(disabled) {
+							d.menuFeedback(label, list.Peek().parent(pid, id).wt.Branch)
+						}
 					}
 				}
 			}
@@ -147,30 +151,44 @@ func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, 
 			sidebar.SessionHoverCardContent(opts)
 		})
 	})
-	type sessionInfo struct {
-		title            string
-		icon             *ui.SVG
-		tone             session.Tone
-		unread, disabled bool
-	}
-	info := ui.NewMemoFunc(func() *sessionInfo {
-		e := current()
-		if sess := e.session; sess != nil {
-			return &sessionInfo{sess.Title, sess.ProviderIcon, sess.Status.Tone, sess.Status.Unread, e.disabled()}
+	dispatch := func(objectID string, action sidebar.SessionMenuActionID) {
+		if e := ui.Untrack(current); objectID == id && e.session != nil && !e.disabled() {
+			invoke(*e.session, action)
 		}
-		return &sessionInfo{disabled: true}
-	}, func(a, b *sessionInfo) bool { return *a == *b })
+	}
+	row.OnShortcut(0, ui.KeyF2, func() { dispatch(id, sidebar.SessionActionRename) })
+	row.OnShortcut(ui.Alt, ui.KeyE, func() { dispatch(id, sidebar.SessionActionExport) })
 	sidebar.SessionActionMenu(state, sidebar.SessionMenuOptions{
-		ObjectID:    id,
-		Title:       func() string { return info.Get().title },
-		HeaderIcon:  func() *ui.SVG { return info.Get().icon },
-		Tone:        func() session.Tone { return info.Get().tone },
-		Unread:      func() bool { return info.Get().unread },
-		ContextOnly: true,
-		OnAction: func(objectID string, action sidebar.SessionMenuActionID) {
-			if e := ui.Untrack(current); objectID == id && e.session != nil && !e.disabled() {
-				invoke(*e.session, action)
+		ObjectID: id, CommandMode: true, ContextOnly: true,
+		Title: func() string {
+			if sess := current().session; sess != nil {
+				return sess.Title
 			}
+			return ""
 		},
-	}, row).Disabled(func() bool { return info.Get().disabled })
+		HeaderIcon: func() *ui.SVG {
+			if sess := current().session; sess != nil {
+				return sess.ProviderIcon
+			}
+			return nil
+		},
+		QueueCommand: func() string {
+			if sess := current().session; sess != nil && sess.ProviderIcon == brands.OpenAI() {
+				return "codex queue"
+			}
+			return "/queue"
+		},
+		Detail: func() string {
+			e := current()
+			if e.session == nil {
+				return ""
+			}
+			return d.ensureSessionMeta(d.locale, *e.session, e.wt).program + " · " + e.project.Label
+		},
+		OnAction: dispatch,
+	}, row).Disabled(disabled)
+}
+
+func (d *navState) menuFeedback(label, target string) {
+	d.notices.Show(notification.Notice{ID: "nav-command", Title: label, Description: target})
 }

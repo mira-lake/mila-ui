@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"strings"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -83,14 +81,21 @@ func renderSessionContextMenu(d *menuDemo) {
 					ui.Text(name).Style(s.MinWidth(0), s.Grow(1), s.SingleLine(true))
 					getActions, peekActions := memoMenuActions(func() []menu.ActionItem {
 						var actions []menu.ActionItem
-						for _, spec := range sessionMenuSpecs(d, language) {
-							if !strings.Contains(" rename export delete details ", " "+spec.entry.ID+" ") {
+						for _, item := range sessionDemoItems(d) {
+							switch item.ID {
+							case "rename", "export", "details":
+							case "delete":
+								item.HoldDuration = 0
+								item.Label = menuCopy(language, "Delete")
+								item.ConfirmLabel = menuCopy(language, "DeleteConfirm")
+							default:
 								continue
 							}
-							e := spec.entry
-							actions = append(actions, menu.ActionItem{ID: e.ID, Label: e.Label, Command: e.Prefix, Section: spec.section, Danger: e.Danger, ConfirmLabel: spec.confirm, Shortcut: e.Shortcut, TrailingIcon: e.TrailingIcon, Icon: e.Icon, OnInvoke: func(originalID string) {
-								d.Last.Set(galleryText(language, "menuContextObjectIntent", map[string]any{"action": e.Label, "name": contextSessionName(language, originalID)}))
-							}})
+							label := item.Label
+							item.OnInvoke = func(originalID string) {
+								d.Last.Set(galleryText(language, "menuContextObjectIntent", map[string]any{"action": label, "name": contextSessionName(language, originalID)}))
+							}
+							actions = append(actions, item)
 						}
 						return actions
 					})

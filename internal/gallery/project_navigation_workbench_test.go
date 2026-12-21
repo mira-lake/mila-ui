@@ -30,6 +30,21 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	if !tt.HasText("chore/sandbox") {
 		t.Fatal("empty 0-session worktree chore/sandbox missing")
 	}
+	// A command belongs to the clicked session, even when a sibling is selected.
+	title := navWorkbenchCopy("zh-Hans", "SessAudit")
+	row, found := tt.Find(title)
+	if !found {
+		t.Fatal("missing audit session")
+	}
+	tt.RightClickAt(row.Center())
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("Gemini · mila-ui") || !tt.HasText("/tag") || !tt.HasText("/info") {
+		t.Fatal("missing session command groups or provider header")
+	}
+	mustClick(t, tt, menuCopy("zh-Hans", "Export"))
+	if d := &s.NavWorkbench.Form; d.SelectedID != "wb-sess-routing" || d.LastEvent.Peek() != "导出会话 · "+title {
+		t.Fatalf("export changed selection or missed the target: %q, %q", d.SelectedID, d.LastEvent.Peek())
+	}
 	// Debug lab controls sit above quick display toggles under the Debug & Controls heading.
 	debugHeading, okDbg := tt.Find(navWorkbenchCopy("zh-Hans", "DebugControlsTitle"))
 	labBtn, okLab := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActNewWorktreeSession"))

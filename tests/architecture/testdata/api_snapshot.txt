@@ -8967,12 +8967,24 @@ pkg x/sidebar
   const RuntimeTagAlways RuntimeTagMode = 1
   const RuntimeTagHidden RuntimeTagMode = 2
   const RuntimeTagHover RuntimeTagMode = 0
+  const SessionActionAddDir SessionMenuActionID = "add-dir"
   const SessionActionArchive SessionMenuActionID = "archive"
+  const SessionActionConfig SessionMenuActionID = "config"
+  const SessionActionCwd SessionMenuActionID = "cwd"
   const SessionActionDelete SessionMenuActionID = "delete"
+  const SessionActionDetails SessionMenuActionID = "details"
+  const SessionActionExport SessionMenuActionID = "export"
   const SessionActionFork SessionMenuActionID = "fork"
   const SessionActionHibernate SessionMenuActionID = "hibernate"
+  const SessionActionLabel SessionMenuActionID = "label"
   const SessionActionMarkRead SessionMenuActionID = "mark-read"
+  const SessionActionMove SessionMenuActionID = "move"
   const SessionActionOpen SessionMenuActionID = "open"
+  const SessionActionPin SessionMenuActionID = "pin"
+  const SessionActionQueue SessionMenuActionID = "queue"
+  const SessionActionQuit SessionMenuActionID = "quit"
+  const SessionActionRename SessionMenuActionID = "rename"
+  const SessionActionResume SessionMenuActionID = "resume"
   const WorkspaceReadOnly untyped string = "read"
   const WorkspaceRuntimeAgent untyped string = "agent"
   const WorkspaceRuntimeCLI untyped string = "cli"
@@ -9150,11 +9162,14 @@ pkg x/sidebar
     field Tone x/session.Tone
     field Detail string
   type SessionMenuActionID string
+    method (SessionMenuActionID) CommandLabel() string
   type SessionMenuOptions struct
     field ObjectID string
     field Title prop.Text
     field Detail prop.Text
     field HeaderIcon func() *ui.SVG
+    field CommandMode bool
+    field QueueCommand prop.Text
     field Tone func() x/session.Tone
     field Unread prop.Bool
     field TriggerLabel prop.Text

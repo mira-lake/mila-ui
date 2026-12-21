@@ -19,6 +19,7 @@ Experimental workspace navigation for projects, Git worktrees, and sessions with
 - Render projects with `sidebar.WorkspaceTree(state, projects, treeOpts)` (`ui.ListValue[WorkspaceProject]`; pass `nil` `state` when reveal is unneeded). `SelectedID`/`Label` are `prop.Text`; `DisableReorder`, `RevealHighlight`, and spotlight `Enabled`/`ForceActive` are `prop.Bool`. `sidebar.RowAction` also works with `sidebar.Sidebar`.
 - `sidebar.WorkspaceSectionBar(state, projects, o)` pairs `sidebar.WorkspaceFilterState` and `sidebar.WorkspacePrefs`, with `AttentionCount`/`CollapsedCount` as `func() int` (negative hides) and `Title`/`ManageLabel` as `prop.Text`. Persist via `OnPrefsChange`; recover empty results with `sidebar.WorkspaceEmptyFilterFooter` (`ClearFilters` keeps display prefs; `ResetView` restores defaults).
 - Attach `sidebar.SessionHoverCard(anchor, o)` or `sidebar.WorktreeHoverCard(anchor, o)` (reactive fields + `SuppressPreview`) and `sidebar.SessionActionMenu` / `sidebar.WorktreeActionMenu` to row anchors. Retain `sidebar.ArchivedSessionsState` for `sidebar.ArchivedSessionsView(state, entries, o)`, calling `DismissTransient` on leave and `Close` on retirement.
+- Set `sidebar.SessionMenuOptions.CommandMode` for four command groups. Supply `HeaderIcon` and `QueueCommand`, bind F2 and Alt+E on the row, and route `OnAction` by object ID.
 - Forms: `ProjectNavigation-01..05` (navigation, row elements, hover cards, workbench, settings).
 
 ## State, Identity & Host Ownership

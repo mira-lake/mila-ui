@@ -727,19 +727,22 @@ func (d *navWorkbenchDemo) handleWorktreeAction(locale, projID string, wt sideba
 func (d *navWorkbenchDemo) handleSessionAction(locale, projID, wtID string, sess sidebar.WorkspaceSession, action sidebar.SessionMenuActionID) {
 	defer d.Filter.Invalidate()
 	switch action {
-	case sidebar.SessionActionOpen:
+	case sidebar.SessionActionDetails:
 		d.SelectedID = sess.ID
 		d.markSessionRead(sess.ID)
 		d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedSession"), sess.Title))
 	case sidebar.SessionActionFork:
 		d.createSessionInTarget(locale, projID, wtID)
-	case sidebar.SessionActionHibernate:
-		d.toggleHibernateByID(locale, sess.ID)
-	case sidebar.SessionActionMarkRead:
-		d.markSessionRead(sess.ID)
-		d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventMarkedRead"), sess.Title))
+	case sidebar.SessionActionQuit, sidebar.SessionActionResume:
+		if (action == sidebar.SessionActionResume) == (sess.Status.Tone == session.Hibernated) {
+			d.toggleHibernateByID(locale, sess.ID)
+		} else {
+			d.LastEvent.Set(action.CommandLabel() + " · " + sess.Title)
+		}
 	case sidebar.SessionActionArchive, sidebar.SessionActionDelete:
 		d.removeSessionByID(locale, sess.ID)
+	default:
+		d.LastEvent.Set(action.CommandLabel() + " · " + sess.Title)
 	}
 }
 

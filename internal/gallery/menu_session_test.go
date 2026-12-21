@@ -284,10 +284,11 @@ func TestSessionMenuUsesAvailableHeight(t *testing.T) {
 					t.Fatalf("menu escaped the window edge margin: %+v", panel.Bounds)
 				}
 				if height == 1100 {
-					for _, spec := range sessionCommandSpecs(&s.Menus.Forms[8], language) {
-						row, ok := tt.AccessByRole(ui.RoleMenuItem, spec.entry.Label)
+					for _, key := range []string{"SessionLabel", "Pin", "Rename", "Move", "Cwd", "AddDir", "Fork", "Config", "Queue", "Export", "Resume", "Quit", "Archive", "HoldDelete", "Details"} {
+						label := menuCopy(language, key)
+						row, ok := tt.AccessByRole(ui.RoleMenuItem, label)
 						if !ok || row.Offscreen || row.Bounds.H < 36 {
-							t.Fatalf("roomy window clipped %q: %+v", spec.entry.Label, row)
+							t.Fatalf("roomy window clipped %q: %+v", label, row)
 						}
 					}
 				} else {

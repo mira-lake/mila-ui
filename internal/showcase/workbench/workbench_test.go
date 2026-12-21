@@ -298,16 +298,20 @@ func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 		t.Fatal("New Session launch canvas did not hand off to the active session after submit")
 	}
 
-	// Right-clicking a worktree row exposes real CopyPath clipboard action and disables unmounted-panel actions.
+	// The demo exposes the worktree actions while retaining checkout guards.
 	wtBox, ok := tt.Find("feat/nav-bar")
 	if !ok {
 		t.Fatal("missing seeded worktree row feat/nav-bar")
 	}
 	tt.RightClickAt(wtBox.Center())
 	tt.Advance(200 * time.Millisecond)
-	diffItem, ok := tt.AccessByRole(ui.RoleMenuItem, "查看 Diff")
-	if !ok || !diffItem.Disabled {
-		t.Fatalf("unmounted-panel worktree action 查看 Diff: ok=%v disabled=%v, want (true, true)", ok, diffItem.Disabled)
+	for _, label := range []string{"查看 Diff", "打开终端", "PR #142", "交给 AI 收口 / 处理冲突", "重命名分支"} {
+		if item, ok := tt.AccessByRole(ui.RoleMenuItem, label); !ok || item.Disabled {
+			t.Fatalf("expected enabled action %q on feat/nav-bar, found=%v disabled=%v", label, ok, item.Disabled)
+		}
+	}
+	if item, ok := tt.AccessByRole(ui.RoleMenuItem, "长按移除"); !ok || !item.Disabled {
+		t.Fatal("active checkout should still be protected")
 	}
 	copyItem, ok := tt.AccessByRole(ui.RoleMenuItem, "复制路径")
 	if !ok || copyItem.Disabled {
@@ -326,8 +330,13 @@ func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 	}
 	tt.RightClickAt(sessBox.Center())
 	tt.Advance(200 * time.Millisecond)
-	if !tt.HasText("Fork 会话") || !tt.HasText("长按删除") {
-		t.Fatal("right-clicking session row did not open SessionActionMenu")
+	for _, label := range []string{"会话标记", "Pin 会话", "重命名", "移到项目", "切换工作目录", "附加目录", "Fork 会话", "会话原生偏好", "原生队列", "导出会话", "接回会话", "释放运行资源", "归档会话", "长按删除", "会话详情"} {
+		if item, ok := tt.AccessByRole(ui.RoleMenuItem, label); !ok || item.Disabled {
+			t.Fatalf("missing enabled session command %q", label)
+		}
+	}
+	if !tt.HasText("Codex · studio-app") {
+		t.Fatal("missing provider and project in the session menu header")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()

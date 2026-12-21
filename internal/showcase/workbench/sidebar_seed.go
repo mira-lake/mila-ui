@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/notification"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/sidebar"
@@ -47,6 +48,7 @@ type archivedSessionRecord struct {
 }
 
 type navState struct {
+	notices       notification.State
 	bots          []string
 	botsCollapsed bool
 
@@ -150,6 +152,7 @@ func (d *navState) init(locale string) {
 }
 
 func (d *navState) dismissTransient() {
+	d.notices.DismissAll()
 	d.hoverScope.Dismiss()
 	if d.filter.ViewMenuOpen {
 		d.filter.ViewMenuOpen = false

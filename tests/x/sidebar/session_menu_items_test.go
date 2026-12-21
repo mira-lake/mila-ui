@@ -183,3 +183,47 @@ func TestSessionMenuItemsReflectsSessionStatesAndExtensions(t *testing.T) {
 		t.Errorf("ExtraActions not appended cleanly: len=%d last=%+v", len(custom), custom[len(custom)-1])
 	}
 }
+
+func TestSessionCommandMenu(t *testing.T) {
+	var items []menu.ActionItem
+	var target string
+	var action sidebar.SessionMenuActionID
+	h := testkit.New(t, func() {
+		ui.Effect(func() {
+			items = sidebar.SessionMenuItems(sidebar.SessionMenuOptions{
+				CommandMode: true, HeaderIcon: icons.Terminal, QueueCommand: prop.Str("codex queue"),
+				OnAction: func(id string, a sidebar.SessionMenuActionID) { target, action = id, a },
+			})
+		})
+	}, testkit.WithSize(320, 120))
+	h.SetLocale("en")
+	h.Frame()
+	want := []string{"/tag", "/pin", "/rename", "/move", "/cd", "--add-dir", "/fork", "--config", "codex queue", "/export", "/resume", "/quit", "/archive", "/delete", "/info"}
+	if len(items) != len(want) {
+		t.Fatalf("got %d commands, want %d", len(items), len(want))
+	}
+	for i, item := range items {
+		section := []int{0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3}[i]
+		source := icons.Terminal()
+		if i == 0 || i == 1 || i == 3 || i == 14 {
+			source = icons.AppWindow()
+		}
+		if item.Command != want[i] || item.Section != section || item.TrailingIcon != source || item.Icon == nil || item.Label == "" || item.Disabled || item.OnInvoke == nil {
+			t.Fatalf("unexpected command %d: %+v", i, item)
+		}
+		target, action = "", ""
+		item.OnInvoke("original")
+		if target != "original" || string(action) != item.ID {
+			t.Fatalf("%s invoked %s on %q", item.ID, action, target)
+		}
+	}
+	if hint := items[2].Shortcut; hint == nil || hint.Key != ui.KeyF2 || hint.Modifiers != 0 {
+		t.Fatal("missing F2 rename")
+	}
+	if hint := items[9].Shortcut; hint == nil || hint.Key != ui.KeyE || hint.Modifiers != ui.Alt {
+		t.Fatal("missing Alt+E export")
+	}
+	if del := items[13]; !del.Danger || del.HoldDuration != sidebar.DefaultSessionDeleteHoldDuration {
+		t.Fatal("missing hold confirmation")
+	}
+}

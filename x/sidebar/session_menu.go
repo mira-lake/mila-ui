@@ -51,6 +51,13 @@ type SessionMenuOptions struct {
 	Detail prop.Text
 	// HeaderIcon optionally displays the session provider glyph in the header.
 	HeaderIcon func() *ui.SVG
+	// CommandMode shows the four-section command list with provider icons,
+	// F2 and Alt+E hints, and separate resume and release actions.
+	// The host binds shortcuts in its own focus scope.
+	CommandMode bool
+	// QueueCommand supplies the provider-specific native queue command
+	// in CommandMode. Leave it empty to show only the action label.
+	QueueCommand prop.Text
 	// Tone reports the session's current lifecycle state. Hibernated sessions
 	// switch the hibernate action label and icon to resume.
 	Tone func() session.Tone
@@ -95,24 +102,38 @@ func SessionMenuItems(o SessionMenuOptions) []menu.ActionItem {
 
 func sessionMenuItemsIn(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 	loc := i18n.ResolveLocaleIn(c)
-	invoke := func(action SessionMenuActionID) func(string) {
-		if o.OnAction == nil {
-			return nil
-		}
-		return func(id string) { o.OnAction(id, action) }
+	if o.HoldDuration <= 0 {
+		o.HoldDuration = DefaultSessionDeleteHoldDuration
 	}
-	holdDur := o.HoldDuration
-	if holdDur <= 0 {
-		holdDur = DefaultSessionDeleteHoldDuration
-	}
-
-	tone := readSessionTone(o.Tone)
-	unread := prop.ReadBool(o.Unread)
 	var extra []menu.ActionItem
 	if o.ExtraActions != nil {
 		extra = o.ExtraActions()
 	}
+	var items []menu.ActionItem
+	if o.CommandMode {
+		items = sessionCommandItems(loc, o, len(extra))
+	} else {
+		items = sessionStatusItems(loc, o, len(extra))
+	}
+	for i := range items {
+		action := SessionMenuActionID(items[i].ID)
+		if o.DisabledReason != nil {
+			if why := o.DisabledReason(action); why != "" {
+				items[i].Disabled = true
+				items[i].Reason = why
+				continue
+			}
+		}
+		if o.OnAction != nil {
+			items[i].OnInvoke = func(id string) { o.OnAction(id, action) }
+		}
+	}
+	return append(items, extra...)
+}
 
+func sessionStatusItems(loc string, o SessionMenuOptions, extra int) []menu.ActionItem {
+	tone := readSessionTone(o.Tone)
+	unread := prop.ReadBool(o.Unread)
 	hibLabel := i18n.TextFor(loc, "sessionMenuHibernate", nil)
 	hibIcon := icons.Moon()
 	if tone == session.Hibernated {
@@ -120,29 +141,26 @@ func sessionMenuItemsIn(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 		hibIcon = icons.Play()
 	}
 
-	items := make([]menu.ActionItem, 0, 6+len(extra))
+	items := make([]menu.ActionItem, 0, 6+extra)
 	items = append(items,
 		menu.ActionItem{
-			ID:       string(SessionActionOpen),
-			Label:    i18n.TextFor(loc, "sessionMenuOpen", nil),
-			Section:  0,
-			Icon:     icons.AppWindow(),
-			OnInvoke: invoke(SessionActionOpen),
+			ID:      string(SessionActionOpen),
+			Label:   i18n.TextFor(loc, "sessionMenuOpen", nil),
+			Section: 0,
+			Icon:    icons.AppWindow(),
 		},
 		menu.ActionItem{
-			ID:       string(SessionActionFork),
-			Label:    i18n.TextFor(loc, "sessionMenuFork", nil),
-			Command:  "/fork",
-			Section:  0,
-			Icon:     icons.GitFork(),
-			OnInvoke: invoke(SessionActionFork),
+			ID:      string(SessionActionFork),
+			Label:   i18n.TextFor(loc, "sessionMenuFork", nil),
+			Command: "/fork",
+			Section: 0,
+			Icon:    icons.GitFork(),
 		},
 		menu.ActionItem{
-			ID:       string(SessionActionHibernate),
-			Label:    hibLabel,
-			Section:  1,
-			Icon:     hibIcon,
-			OnInvoke: invoke(SessionActionHibernate),
+			ID:      string(SessionActionHibernate),
+			Label:   hibLabel,
+			Section: 1,
+			Icon:    hibIcon,
 		},
 		menu.ActionItem{
 			ID:       string(SessionActionMarkRead),
@@ -150,15 +168,13 @@ func sessionMenuItemsIn(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 			Section:  1,
 			Icon:     icons.Check(),
 			Disabled: !session.HasUnread(tone, unread),
-			OnInvoke: invoke(SessionActionMarkRead),
 		},
 		menu.ActionItem{
-			ID:       string(SessionActionArchive),
-			Label:    i18n.TextFor(loc, "sessionMenuArchive", nil),
-			Command:  "/archive",
-			Section:  2,
-			Icon:     icons.Archive(),
-			OnInvoke: invoke(SessionActionArchive),
+			ID:      string(SessionActionArchive),
+			Label:   i18n.TextFor(loc, "sessionMenuArchive", nil),
+			Command: "/archive",
+			Section: 2,
+			Icon:    icons.Archive(),
 		},
 		menu.ActionItem{
 			ID:           string(SessionActionDelete),
@@ -166,27 +182,14 @@ func sessionMenuItemsIn(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 			Command:      "/delete",
 			Section:      2,
 			Danger:       true,
-			HoldDuration: holdDur,
+			HoldDuration: o.HoldDuration,
 			Icon:         icons.Trash2(),
-			OnInvoke:     invoke(SessionActionDelete),
 		},
 	)
-	if o.DisabledReason != nil {
-		for i := range items {
-			if why := o.DisabledReason(SessionMenuActionID(items[i].ID)); why != "" {
-				items[i].Disabled = true
-				items[i].Reason = why
-				items[i].OnInvoke = nil
-			}
-		}
-	}
-	if len(extra) > 0 {
-		items = append(items, extra...)
-	}
 	return items
 }
 
-// SessionActionMenu attaches a canonical three-section contextual menu to a
+// SessionActionMenu attaches a contextual action menu to a
 // persistent session row using [menu.ActionMenu]. Callers retain one
 // *menu.ActionMenuState per session ID in each window. Even with ContextOnly,
 // SessionActionMenu returns a valid chainable host element so chaining

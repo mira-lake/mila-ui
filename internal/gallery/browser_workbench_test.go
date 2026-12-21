@@ -230,6 +230,27 @@ func TestBrowserWorkbenchPausesPlaybackAndIsolatesGalleryToasts(t *testing.T) {
 		}
 	})
 
+	t.Run("session feedback closes on return to the gallery", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#showcase/workbench")
+		tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		mustClick(t, tt, "桌面壳层与侧栏装配")
+		tt.Key(ui.Alt, ui.KeyE)
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleStatus, "导出会话"); !ok {
+			t.Fatal("missing export feedback")
+		}
+		mustClick(t, tt, "MilaCode")
+		tt.Frame()
+		if s.Mode == "showcase" || tt.HasText("导出会话") {
+			t.Fatal("session command feedback remained visible outside the workbench")
+		}
+	})
+
 	t.Run("gallery toast does not overlay showcase", func(t *testing.T) {
 		s := New()
 		defer s.Close()

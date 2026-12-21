@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/sidebar"
@@ -189,8 +190,16 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 		}
 		return s
 	}
+	invoke := func(objectID string, action sidebar.SessionMenuActionID) {
+		if s := current(); objectID == id && s != nil {
+			d.handleSessionAction(locale, pid, wid, *s, action)
+		}
+	}
+	row.OnShortcut(0, ui.KeyF2, func() { invoke(id, sidebar.SessionActionRename) })
+	row.OnShortcut(ui.Alt, ui.KeyE, func() { invoke(id, sidebar.SessionActionExport) })
 	sidebar.SessionActionMenu(m, sidebar.SessionMenuOptions{
-		ObjectID: id,
+		CommandMode: true,
+		ObjectID:    id,
 		Title: func() string {
 			if s := objects.Get().sessions[id]; s != nil {
 				return s.Title
@@ -203,24 +212,28 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 			}
 			return nil
 		},
-		Tone: func() session.Tone {
-			if s := objects.Get().sessions[id]; s != nil {
-				return s.Status.Tone
+		QueueCommand: func() string {
+			if s := objects.Get().sessions[id]; s != nil && s.ProviderIcon == brands.OpenAI() {
+				return "codex queue"
 			}
-			return session.Idle
+			return "/queue"
 		},
-		Unread: func() bool {
-			if s := objects.Get().sessions[id]; s != nil {
-				return s.Status.Unread
+		Detail: func() string {
+			idx := objects.Get()
+			s := idx.sessions[id]
+			if s == nil {
+				return ""
 			}
-			return false
+			program := d.ensureSessionMeta(*s, idx.worktrees[wid]).Program
+			for i := range d.Projects {
+				if d.Projects[i].ID == pid {
+					return program + " · " + d.Projects[i].Label
+				}
+			}
+			return program
 		},
 		ContextOnly: true,
-		OnAction: func(_ string, action sidebar.SessionMenuActionID) {
-			if s := current(); s != nil {
-				d.handleSessionAction(locale, pid, wid, *s, action)
-			}
-		},
+		OnAction:    invoke,
 	}, row).Disabled(func() bool {
 		s := objects.Get().sessions[id]
 		return s == nil || s.Disabled || s.Exiting

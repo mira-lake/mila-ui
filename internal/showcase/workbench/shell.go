@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/ui/notification"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -21,6 +22,7 @@ func (s *State) View(host Host) {
 		s.projectMgr.workspaceChanged = s.workspaceChanged
 	}
 	s.panePrefs = ui.NewSignal(s.layoutPrefs)
+	notification.Viewport(&s.nav.notices, notification.NotificationViewportOptions{Placement: notification.BottomEnd})
 	tokens := theme.TokensOf()
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill),
 		style.MinWidth(0), style.MinHeight(0),

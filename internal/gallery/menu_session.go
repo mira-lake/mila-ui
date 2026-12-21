@@ -2,73 +2,25 @@ package gallery
 
 import (
 	"math"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
-type sessionMenuSpec struct {
-	entry        menu.Entry
-	section      int
-	confirm      string
-	holdDuration time.Duration
-}
-
-func sessionMenuSpecs(d *menuDemo, language string) []sessionMenuSpec {
-	specs := []sessionMenuSpec{}
-	add := func(id, key, prefix string, icon, sourceIcon *ui.SVG, section int) {
-		specs = append(specs, sessionMenuSpec{entry: menu.Entry{ID: id, Label: menuCopy(language, key), Prefix: prefix, Icon: icon, TrailingIcon: sourceIcon}, section: section})
-	}
-	hostBadge := icons.AppWindow()
-	cliBadge := brands.OpenAI()
-	add("label", "SessionLabel", "/tag", icons.Smile(), hostBadge, 0)
-	add("pin", "Pin", "/pin", icons.Pin(), hostBadge, 0)
-	add("rename", "Rename", "/rename", icons.Pencil(), cliBadge, 0)
-	add("move", "Move", "/move", icons.Folder(), hostBadge, 0)
-	add("cwd", "Cwd", "/cd", icons.FolderOpen(), cliBadge, 1)
-	add("add-dir", "AddDir", "--add-dir", icons.Folder(), cliBadge, 1)
-	add("fork", "Fork", "/fork", icons.GitBranch(), cliBadge, 1)
-	add("config", "Config", "--config", icons.SlidersHorizontal(), cliBadge, 1)
-	add("queue", "Queue", "codex queue", icons.ListOrdered(), cliBadge, 1)
-	add("export", "Export", "/export", icons.Download(), cliBadge, 1)
-	add("resume", "Resume", "/resume", icons.RotateCcw(), cliBadge, 2)
-	add("quit", "Quit", "/quit", icons.Square(), cliBadge, 2)
-	add("archive", "Archive", "/archive", icons.Archive(), cliBadge, 2)
-	add("delete", "Delete", "/delete", icons.Trash2(), cliBadge, 2)
-	add("details", "Details", "/info", icons.Info(), hostBadge, 3)
-	for i := range specs {
-		e := &specs[i].entry
-		if e.ID == "rename" && d.ShowHints.Get() {
-			e.Shortcut = menuShortcut("F2", 0, ui.KeyF2)
-		}
-		if e.ID == "export" && d.ShowHints.Get() {
-			e.Shortcut = menuShortcut("Alt+E", ui.Alt, ui.KeyE)
-		}
-		if e.ID == "delete" {
-			e.Danger = true
-			specs[i].confirm = menuCopy(language, "DeleteConfirm")
+func sessionDemoItems(d *menuDemo) []menu.ActionItem {
+	items := sidebar.SessionMenuItems(sidebar.SessionMenuOptions{CommandMode: true, HeaderIcon: brands.OpenAI, QueueCommand: prop.Str("codex queue")})
+	if !d.ShowHints.Get() {
+		for i := range items {
+			items[i].Shortcut = nil
 		}
 	}
-	return specs
-}
-
-func sessionCommandSpecs(d *menuDemo, language string) []sessionMenuSpec {
-	specs := sessionMenuSpecs(d, language)
-	for i := range specs {
-		if specs[i].entry.ID == "delete" {
-			specs[i].entry.Label = menuCopy(language, "HoldDelete")
-			specs[i].confirm = ""
-			specs[i].holdDuration = 600 * time.Millisecond
-		}
-	}
-	return specs
+	return items
 }
 
 func memoMenuActions(fn func() []menu.ActionItem) (get, peek func() []menu.ActionItem) {
@@ -98,20 +50,17 @@ func renderSessionMenu(d *menuDemo) {
 	language := c.Locale()
 	const objectID = "example-session"
 	getActions, peekActions := memoMenuActions(func() []menu.ActionItem {
-		specs := sessionCommandSpecs(d, language)
-		result := make([]menu.ActionItem, 0, len(specs))
-		for _, x := range specs {
-			e := x.entry
-			result = append(result, menu.ActionItem{ID: e.ID, Label: e.Label, Command: e.Prefix, Section: x.section, Danger: e.Danger, HoldDuration: x.holdDuration, Shortcut: e.Shortcut, TrailingIcon: e.TrailingIcon, Icon: e.Icon, OnInvoke: func(originalID string) {
-				if originalID != objectID {
-					return
+		result := sessionDemoItems(d)
+		for i := range result {
+			label := result[i].Label
+			if result[i].ID == string(sidebar.SessionActionDelete) {
+				label = menuCopy(language, "Delete")
+			}
+			result[i].OnInvoke = func(originalID string) {
+				if originalID == objectID {
+					d.Last.Set(label)
 				}
-				if e.ID == "delete" {
-					d.Last.Set(menuCopy(language, "Delete"))
-				} else {
-					d.Last.Set(e.Label)
-				}
-			}})
+			}
 		}
 		return result
 	})

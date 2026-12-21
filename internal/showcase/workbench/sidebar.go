@@ -128,7 +128,9 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing]) sideb
 				if s.closed {
 					return
 				}
-				if action == sidebar.SessionActionOpen {
+				if action == sidebar.SessionActionDetails {
+					s.c1Panel = c1PanelThreadInfo
+					s.setToolClosed(false)
 					s.showNavSelection()
 				}
 				if s.nav.handleSessionAction(locale, pid, wtID, current, action) {

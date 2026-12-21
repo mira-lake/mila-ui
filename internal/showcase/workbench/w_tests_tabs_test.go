@@ -334,7 +334,7 @@ func TestWorkbenchB1SessionTabReconciliationAndEmptyPlaceholder(t *testing.T) {
 	}
 	tt.RightClickAt(ui.Point{X: sessRow.X + 24, Y: sessRow.Y + sessRow.H/2})
 	tt.Advance(200 * time.Millisecond)
-	archItem, ok := tt.AccessByRole(ui.RoleMenuItem, "归档")
+	archItem, ok := tt.AccessByRole(ui.RoleMenuItem, "归档会话")
 	if !ok {
 		t.Fatal("missing 归档 menu item on session context menu")
 	}
@@ -536,9 +536,9 @@ func TestWorkbenchB1RetireScopesOnPermanentDeletion(t *testing.T) {
 	}
 	tt.RightClickAt(ui.Point{X: newSessRect.X + 24, Y: newSessRect.Y + newSessRect.H/2})
 	tt.Advance(200 * time.Millisecond)
-	hibItem, ok := tt.AccessByRole(ui.RoleMenuItem, "休眠会话")
+	hibItem, ok := tt.AccessByRole(ui.RoleMenuItem, "释放运行资源")
 	if !ok {
-		t.Fatal("missing 休眠会话 action on session context menu")
+		t.Fatal("missing 释放运行资源 action on session context menu")
 	}
 	tt.ClickAt(hibItem.Bounds.Center())
 	tt.Frame()
