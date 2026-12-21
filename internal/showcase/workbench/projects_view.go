@@ -97,7 +97,6 @@ func renderProjectsManagerView(
 	projects *[]projectRecord,
 	nodes []nodeHostInfo,
 	locale string,
-	reduced bool,
 	actions projectManagerActions,
 ) ui.Element {
 	if state == nil {
@@ -106,16 +105,16 @@ func renderProjectsManagerView(
 	return ui.Column().Style(s.Size(s.Fill, s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 		ui.DynamicOn(state.editOwner, func(owner *ui.ScrollState) {
 			if owner != nil {
-				renderProjectConfigView(state, projects, nodes, locale, reduced, actions.OnSaved, actions.OnRemoved)
+				renderProjectConfigView(state, projects, nodes, locale, actions.OnSaved, actions.OnRemoved)
 				return
 			}
-			renderProjectCollection(state, projects, nodes, locale, reduced, actions)
+			renderProjectCollection(state, projects, nodes, locale, actions)
 			if !actions.ExternalDialog {
-				renderProjectAddDialog(state, projects, nodes, locale, reduced, actions.OnSaved)
+				renderProjectAddDialog(state, projects, nodes, locale, actions.OnSaved)
 			}
 		})
 		if !actions.ExternalDialog {
-			renderProjectRelinkDialog(state, projects, nodes, locale, reduced, actions.OnSaved)
+			renderProjectRelinkDialog(state, projects, nodes, locale, actions.OnSaved)
 		}
 	})
 }
@@ -125,7 +124,6 @@ func renderProjectCollection(
 	projects *[]projectRecord,
 	nodes []nodeHostInfo,
 	locale string,
-	reduced bool,
 	actions projectManagerActions,
 ) {
 	query := ui.NewSignal(state.Query)
@@ -176,17 +174,15 @@ func renderProjectCollection(
 		}
 	}, func(a, b *emptyState) bool { return *a == *b })
 	headerActions := func() {
-		wbWithReduced(reduced, func() {
-			segmented.Segmented(scope, []segmented.SegmentOption{
-				{ID: projectFilterAll, Label: wbText(locale, "全部", "All")},
-				{ID: projectFilterGlobal, Label: wbText(locale, "全局", "Global")},
-				{ID: projectFilterSingle, Label: wbText(locale, "单节点", "Single")},
-				{ID: projectFilterHidden, Label: wbText(locale, "已隐藏", "Hidden")},
-			}, segmented.Options{
-				Label: wbProp(locale, "筛选范围", "Filter scope"),
-				Size:  button.Small,
-			})
-		}, s.NoShrink(true))
+		segmented.Segmented(scope, []segmented.SegmentOption{
+			{ID: projectFilterAll, Label: wbText(locale, "全部", "All")},
+			{ID: projectFilterGlobal, Label: wbText(locale, "全局", "Global")},
+			{ID: projectFilterSingle, Label: wbText(locale, "单节点", "Single")},
+			{ID: projectFilterHidden, Label: wbText(locale, "已隐藏", "Hidden")},
+		}, segmented.Options{
+			Label: wbProp(locale, "筛选范围", "Filter scope"),
+			Size:  button.Small,
+		})
 
 		addButton := button.Button(wbText(locale, "新增项目", "New project"), button.Options{
 			Style: button.Style{
@@ -195,7 +191,7 @@ func renderProjectCollection(
 			},
 			Icon: icons.Plus,
 		})
-		onProjectClick(addButton, func() {
+		wbGuardedClick(addButton, func() {
 			state.openNewDialog(nodes)
 		})
 
@@ -206,7 +202,7 @@ func renderProjectCollection(
 				Variant: button.Quiet,
 				Size:    button.Small,
 			})
-			onProjectClick(closeButton, actions.OnClose)
+			wbGuardedClick(closeButton, actions.OnClose)
 			// Save and Close can share a position. Let the table finish mounting
 			// before a stationary pointer can open a tooltip on the new header.
 			inView := closeButton.InView(ui.InViewOptions{})
@@ -223,12 +219,11 @@ func renderProjectCollection(
 		}
 	}
 
-	wbWithReduced(reduced, func() {
-		treetable.CollectionView(state.tree, columns, func(id string, col int) {
-			if col == 4 {
-				renderProjectActionsCell(state, projects, id, rows, nodes, locale, reduced, actions)
-				return
-			}
+	treetable.CollectionView(state.tree, columns, func(id string, col int) {
+		if col == 4 {
+			renderProjectActionsCell(state, projects, id, rows, nodes, locale, actions)
+			return
+		}
 			ui.DynamicOn(func() *projectRecord {
 				rows.Get()
 				return state.rows[id].project
@@ -313,7 +308,6 @@ func renderProjectCollection(
 				scope.Set(projectFilterAll)
 			},
 		})
-	}, s.Width(s.Fill), s.MinWidth(0))
 }
 
 func renderProjectNameCell(meta projectTreeRowMeta, locale string) {
@@ -542,7 +536,6 @@ func renderProjectActionsCell(
 	rows *ui.Signal[uint64],
 	nodes []nodeHostInfo,
 	locale string,
-	reduced bool,
 	actions projectManagerActions,
 ) {
 	meta := state.rows[id]
@@ -561,7 +554,7 @@ func renderProjectActionsCell(
 			relink := button.IconButton(relinkTip, icons.FolderOpen(), button.Style{
 				Variant: button.Quiet, Size: button.Small,
 			})
-			onProjectClick(relink, func() {
+			wbGuardedClick(relink, func() {
 				if p := current(); p != nil {
 					if b, ok := p.bindingForNode(nodeID); ok {
 						state.openRelinkDialog(*p, nodeID, b.Path, false, nodes)
@@ -585,7 +578,7 @@ func renderProjectActionsCell(
 				rows.Get()
 				return state.rows[id].materializedCount <= 1 || blocked.Get() != ""
 			})
-			onProjectClick(unbind, func() {
+			wbGuardedClick(unbind, func() {
 				if state.unbindProjectNode(projects, projID, nodeID) {
 					if p := current(); p != nil && actions.OnSaved != nil {
 						actions.OnSaved(p.clone())
@@ -606,7 +599,7 @@ func renderProjectActionsCell(
 		configure := button.IconButton(configTip, icons.SlidersHorizontal(), button.Style{
 			Variant: button.Quiet, Size: button.Small,
 		})
-		onProjectClick(configure, func() {
+		wbGuardedClick(configure, func() {
 			if p := current(); p != nil {
 				state.openEditDialog(*p, nodes)
 			}

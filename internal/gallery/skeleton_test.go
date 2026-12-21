@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +12,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/skeleton"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestSkeletonGalleryFormsAndReplacement(t *testing.T) {
@@ -104,36 +102,6 @@ func TestSkeletonCopiedUsageMatchesNativeComposition(t *testing.T) {
 		}
 		if !strings.Contains(snippet, "skeleton.Group(") {
 			t.Fatalf("%s compiled snippet missing skeleton.Group:\n%s", code, snippet)
-		}
-	}
-}
-
-func TestSkeletonNativeSpecimens(t *testing.T) {
-	if os.Getenv("MILA_EVIDENCE") == "" {
-		t.Skip("explicit screenshot capture only")
-	}
-	for _, dark := range []bool{false, true} {
-		for page := range 2 {
-			tt := newGalleryTester(t, func() {
-				c := ui.Current()
-				c.SetTheme(theme.Theme(dark))
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24), style.Gap(24)).Children(func() {
-					ui.Text("Skeleton").Style(style.FontSize(28), style.FontWeight(600))
-					for row := range 2 {
-						ui.Row().Style(style.Width(style.Fill), style.Gap(28), style.Align(style.Start)).Children(func() {
-							for col := range 2 {
-								index := page*4 + row*2 + col
-
-								ui.Column().Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Gap(16)).Children(func() {
-									ui.Textf("%02d  %s", index+1, skeletonCatalogCopy("zh-Hans", index, "name")).Style(style.FontSize(16), style.FontWeight(600))
-									renderSkeleton(index, &skeletonDemo{Style: skeleton.Style{Animation: skeleton.Static}}, false)
-								})
-							}
-						})
-					}
-				})
-			}, 860, 850)
-			shot(t, tt, fmt.Sprintf("skeleton-specimens-%d-dark-%t", page, dark))
 		}
 	}
 }

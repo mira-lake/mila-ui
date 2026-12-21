@@ -5,12 +5,11 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
-func (s *State) renderExpandToolButton(locale string, reduced bool) {
+func (s *State) renderExpandToolButton(locale string) {
 	ui.Show(func() bool {
 		s.observeWorkspace()
 		return s.layoutPrefs.ToolClosed
@@ -24,24 +23,22 @@ func (s *State) renderExpandToolButton(locale string, reduced bool) {
 	})
 }
 
-func (s *State) renderRestoreEnvFooterButton(locale string, reduced bool) {
+func (s *State) renderRestoreEnvFooterButton(locale string) {
 	ui.Show(func() bool {
 		s.observeWorkspace()
 		return s.hideSessionEnvFooter
 	}, func() {
-		wbWithReduced(reduced, func() {
-			threadpanel.SessionEnvRestoreButton(threadpanel.SessionEnvRestoreOptions{
-				Label: wbProp(locale, "显示底部环境条", "Show environment bar"),
-				OnRestore: func() {
-					s.hideSessionEnvFooter = false
-					s.workspaceChanged()
-				},
-			}).Key("wb-show-env-footer")
-		})
+		threadpanel.SessionEnvRestoreButton(threadpanel.SessionEnvRestoreOptions{
+			Label: wbProp(locale, "显示底部环境条", "Show environment bar"),
+			OnRestore: func() {
+				s.hideSessionEnvFooter = false
+				s.workspaceChanged()
+			},
+		}).Key("wb-show-env-footer")
 	})
 }
 
-func (s *State) renderSidebarToggleButton(locale string, size button.Size, reduced bool) {
+func (s *State) renderSidebarToggleButton(locale string, size button.Size) {
 	settings := s.activeRailID == railIDSettings
 	key := "wb-rail-toggle-nav"
 	if settings {
@@ -84,12 +81,11 @@ func (s *State) renderTitleBar(locale string, chrome ChromeStyle, host Host) {
 			controls.Maximized = host.IsMaximized
 		}
 	}
-	reduced := motion.Reduced()
 	split.TitleBar(split.TitleBarOptions{
 		Chrome:         chrome,
 		Height:         shellTitleBarHeight,
 		RailWidth:      shellRailWidth,
 		WindowControls: controls,
-		Leading:        func() { s.renderSidebarToggleButton(locale, button.Compact, reduced.Peek()) },
+		Leading:        func() { s.renderSidebarToggleButton(locale, button.Compact) },
 	}).Key("wb-titlebar")
 }

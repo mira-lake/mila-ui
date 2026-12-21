@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
@@ -197,39 +197,38 @@ func (w sessionTurn) metricsSnapshot(locale string, ref working.MetricsRef, mode
 func renderSessionWorkingTray(state *sessionViewState, o sessionViewOptions, locale string) {
 	w := &state.working
 	window := fmt.Sprintf("wb-%p", state)
-	trailing := func() { w.renderActions(o.B2Data.PlanItems, locale, o.ReduceMotion) }
-	wbWithReduced(o.ReduceMotion, func() {
-		working.Bar(func() working.BarData {
-			turn := *w.turn.Get()
-			ref := working.MetricsRef{
-				Session: "wb-session",
-				Thread:  "main",
-				Round:   strconv.Itoa(turn.round),
-				Window:  window,
-			}
-			return working.BarData{
-				Snapshot:        turn.metricsSnapshot(locale, ref, state.modelLabel()),
-				Slot:            ref,
-				Visible:         true,
-				Execution:       turn.execution,
-				AnimateActivity: turn.running(),
-			}
-		}, working.BarOptions{
-			Docked:        true,
-			ShoulderInset: true,
-			Minimal:       o.WorkingMinimal,
-			HideActivity:  o.WorkingHideAct,
-			MetricsOptions: working.MetricsOptions{
-				IDs: []string{working.MetricIDElapsed, working.MetricIDTotal, working.MetricIDSpeed},
-			},
-			Trailing: trailing,
-		}).Key("session-working-bar")
-	}, style.Width(style.Fill), style.MinWidth(0))
+	trailing := func() { w.renderActions(o.B2Data.PlanItems, locale) }
+	working.Bar(func() working.BarData {
+		turn := *w.turn.Get()
+		ref := working.MetricsRef{
+			Session: "wb-session",
+			Thread:  "main",
+			Round:   strconv.Itoa(turn.round),
+			Window:  window,
+		}
+		return working.BarData{
+			Snapshot:        turn.metricsSnapshot(locale, ref, state.modelLabel()),
+			Slot:            ref,
+			Visible:         true,
+			Execution:       turn.execution,
+			AnimateActivity: turn.running(),
+		}
+	}, working.BarOptions{
+		Docked:        true,
+		ShoulderInset: true,
+		Minimal:       o.WorkingMinimal,
+		HideActivity:  o.WorkingHideAct,
+		MetricsOptions: working.MetricsOptions{
+			IDs: []string{working.MetricIDElapsed, working.MetricIDTotal, working.MetricIDSpeed},
+		},
+		Trailing: trailing,
+	}).Key("session-working-bar")
 }
 
-func (w *sessionWorkingState) renderActions(planItems []checklist.TodoItem, locale string, reduced bool) {
+func (w *sessionWorkingState) renderActions(planItems []checklist.TodoItem, locale string) {
 	if len(planItems) > 0 {
-		todoReduced := ui.NewMemo(func() bool { return reduced || !w.turn.Get().running() })
+		ambientReduced := motion.Reduced()
+		todoReduced := ui.NewMemo(func() bool { return ambientReduced.Get() || !w.turn.Get().running() })
 		theme.WithReducedMotion(todoReduced, func() {
 			checklist.TodoPopover(&w.todo, planItems, checklist.TodoOptions{
 				Title:     wbProp(locale, "执行计划", "Execution plan"),
@@ -237,50 +236,46 @@ func (w *sessionWorkingState) renderActions(planItems []checklist.TodoItem, loca
 			}).Key("wb-tray-todo")
 		})
 	}
-	wbWithReduced(reduced, func() {
-		composer.GoalPopover(&w.goal, composer.GoalOptions{
-			Status:      func() composer.GoalStatus { return composer.GoalStatus(w.goalStatus.Get()) },
-			Title:       wbProp(locale, "工作台壳层与辅助面板整理", "Workbench shell & companion layout"),
-			Summary:     wbProp(locale, "对齐多栏顶底栏并核对亮/暗/纯黑外观", "Align multi-pane chrome across light, dark, and OLED modes"),
-			Elapsed:     prop.Str("6m 12s"),
-			Rounds:      prop.Str("2 / 4"),
-			Usage:       prop.Str("36.8k tokens"),
-			BudgetRatio: func() float64 { return 0.42 },
-			OnPause:     func() { w.goalStatus.Set(uint8(composer.GoalPaused)) },
-			OnResume:    func() { w.goalStatus.Set(uint8(composer.GoalActive)) },
-			OnCancel:    func() { w.goalStatus.Set(uint8(composer.GoalInactive)) },
-			OnClear:     func() { w.goalStatus.Set(uint8(composer.GoalInactive)) },
-		}).Key("wb-tray-goal")
-	})
-	wbWithReduced(reduced, func() {
-		taskmonitor.Popover(&w.tasks, func() []taskmonitor.Task {
-			items := append([]taskmonitor.Task(nil), (*w.taskItems.Get())...)
-			localizeSessionBackgroundTasks(items, locale)
-			return items
-		}, taskmonitor.Options{
-			HideWhenEmpty: true,
-			OnStop: func(id string) {
-				items := append([]taskmonitor.Task(nil), (*w.taskItems.Peek())...)
-				for i, t := range items {
-					if t.ID == id && t.CanStop {
-						items[i].Status = taskmonitor.TaskCanceled
-						items[i].CanStop = false
-						items[i].CanDismiss = true
-						w.taskItems.Set(new(items))
-						return
-					}
+	composer.GoalPopover(&w.goal, composer.GoalOptions{
+		Status:      func() composer.GoalStatus { return composer.GoalStatus(w.goalStatus.Get()) },
+		Title:       wbProp(locale, "工作台壳层与辅助面板整理", "Workbench shell & companion layout"),
+		Summary:     wbProp(locale, "对齐多栏顶底栏并核对亮/暗/纯黑外观", "Align multi-pane chrome across light, dark, and OLED modes"),
+		Elapsed:     prop.Str("6m 12s"),
+		Rounds:      prop.Str("2 / 4"),
+		Usage:       prop.Str("36.8k tokens"),
+		BudgetRatio: func() float64 { return 0.42 },
+		OnPause:     func() { w.goalStatus.Set(uint8(composer.GoalPaused)) },
+		OnResume:    func() { w.goalStatus.Set(uint8(composer.GoalActive)) },
+		OnCancel:    func() { w.goalStatus.Set(uint8(composer.GoalInactive)) },
+		OnClear:     func() { w.goalStatus.Set(uint8(composer.GoalInactive)) },
+	}).Key("wb-tray-goal")
+	taskmonitor.Popover(&w.tasks, func() []taskmonitor.Task {
+		items := append([]taskmonitor.Task(nil), (*w.taskItems.Get())...)
+		localizeSessionBackgroundTasks(items, locale)
+		return items
+	}, taskmonitor.Options{
+		HideWhenEmpty: true,
+		OnStop: func(id string) {
+			items := append([]taskmonitor.Task(nil), (*w.taskItems.Peek())...)
+			for i, t := range items {
+				if t.ID == id && t.CanStop {
+					items[i].Status = taskmonitor.TaskCanceled
+					items[i].CanStop = false
+					items[i].CanDismiss = true
+					w.taskItems.Set(new(items))
+					return
 				}
-			},
-			OnDismiss: func(id string) {
-				src := *w.taskItems.Peek()
-				kept := make([]taskmonitor.Task, 0, len(src))
-				for _, t := range src {
-					if !(t.ID == id && t.CanDismiss) {
-						kept = append(kept, t)
-					}
+			}
+		},
+		OnDismiss: func(id string) {
+			src := *w.taskItems.Peek()
+			kept := make([]taskmonitor.Task, 0, len(src))
+			for _, t := range src {
+				if !(t.ID == id && t.CanDismiss) {
+					kept = append(kept, t)
 				}
-				w.taskItems.Set(new(kept))
-			},
-		}).Key("wb-tray-tasks")
-	})
+			}
+			w.taskItems.Set(new(kept))
+		},
+	}).Key("wb-tray-tasks")
 }

@@ -189,7 +189,7 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 
 	tt := newWorkbenchTester(t, func() {
 		theme.Adopt(mode)
-		renderProjectsManagerView(&state, &projects, nodes, ui.Current().Locale(), true, projectManagerActions{
+		renderProjectsManagerView(&state, &projects, nodes, ui.Current().Locale(), projectManagerActions{
 			OnClose: func() { closedCount++ },
 			OnSaved: func(rec projectRecord) { saved = append(saved, rec) },
 			OnToggleHidden: func(id string, hidden bool) {

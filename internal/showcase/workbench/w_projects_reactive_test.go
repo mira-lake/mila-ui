@@ -20,7 +20,7 @@ func TestProjectFormDraftStaysLocalUntilSave(t *testing.T) {
 	tt := newWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
 		wbWatchChange(state.observe, func() { routes++ })
-		renderProjectFormDialog(&state, &projects, nodes, "en", true, nil, nil)
+		renderProjectFormDialog(&state, &projects, nodes, "en", nil, nil)
 	}, 900, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -103,7 +103,7 @@ func TestProjectManagerObservesRelinkAndRecordChanges(t *testing.T) {
 	tt := newWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
 		ui.Watch(func() string { state.observe(); return state.relinkNodeID }, func(id, _ string) { target = id })
-		renderProjectsManagerView(&state, &projects, nodes, "en", true, projectManagerActions{})
+		renderProjectsManagerView(&state, &projects, nodes, "en", projectManagerActions{})
 	}, 1100, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -177,7 +177,7 @@ func TestProjectManagerActionsRequireMatchingPress(t *testing.T) {
 	closed := 0
 	tt := newWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceBlack))
-		renderProjectsManagerView(&state, &projects, nodes, "en", true, projectManagerActions{
+		renderProjectsManagerView(&state, &projects, nodes, "en", projectManagerActions{
 			OnClose: func() { closed++ },
 		}).Disabled(disabled)
 	}, 1100, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

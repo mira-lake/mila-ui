@@ -145,7 +145,7 @@ func (st *cliSessionState) appendCommand(locale, rawCmd string) {
 	st.lineEnd.Set(st.lineEnd.Peek() + len(lines) - first)
 }
 
-func renderCLISessionViewport(state *cliSessionState, locale string, reduced bool) ui.Element {
+func renderCLISessionViewport(state *cliSessionState, locale string) ui.Element {
 	if state == nil {
 		return ui.Box().Style(s.Size(s.Fill))
 	}
@@ -164,7 +164,7 @@ func renderCLISessionViewport(state *cliSessionState, locale string, reduced boo
 	root.Children(func() {
 		ui.Row().Key("wb-cli-header").Style(bar, s.Height(shellHeaderHeight),
 			s.Padding(0, theme.SpaceControl), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
-			state.renderHeader(locale, reduced)
+			state.renderHeader(locale)
 		})
 		ui.ScrollView().Key("wb-cli-scroll").TrackScroll(state.scroll).
 			Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
@@ -186,13 +186,13 @@ func renderCLISessionViewport(state *cliSessionState, locale string, reduced boo
 		})
 		ui.Row().Key("wb-cli-input-bar").Style(bar, s.Padding(theme.SpaceTight, theme.SpaceControl),
 			s.BorderWidth(theme.BorderWidthBase, 0, 0, 0)).Children(func() {
-			state.renderCommandInput(locale, reduced)
+			state.renderCommandInput(locale)
 		})
 	})
 	return root
 }
 
-func (st *cliSessionState) renderHeader(locale string, reduced bool) {
+func (st *cliSessionState) renderHeader(locale string) {
 	icon, name := st.toolIcon, st.toolName
 	if icon == nil {
 		icon = icons.Terminal()
@@ -204,26 +204,20 @@ func (st *cliSessionState) renderHeader(locale string, reduced bool) {
 	ui.Icon(icon).Style(s.Size(theme.IconSmall), s.TextColor(primary), s.NoShrink(true)).AccessHidden(true)
 	ui.Text(name).Style(theme.TextRoleStyle(theme.TextLabel), s.FontWeight(600), s.TextColor(primary), s.SingleLine(true), s.NoShrink(true))
 	if st.modelLabel != "" {
-		wbWithReduced(reduced, func() {
-			tag.Tag(st.modelLabel, tag.Options{
-				Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle,
-			}).Key("wb-cli-model")
-		}, s.NoShrink(true))
+		tag.Tag(st.modelLabel, tag.Options{
+			Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle,
+		}).Key("wb-cli-model")
 	}
 	if st.node != "" {
 		nodeName := st.node
-		wbWithReduced(reduced, func() {
-			tag.Tag(nodeName, tag.Options{
-				Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle, Icon: func() *ui.SVG { return nodeHostIcon(nodeName) },
-			}).Key("wb-cli-node")
-		}, s.NoShrink(true))
+		tag.Tag(nodeName, tag.Options{
+			Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle, Icon: func() *ui.SVG { return nodeHostIcon(nodeName) },
+		}).Key("wb-cli-node")
 	}
 	if st.branch != "" {
-		wbWithReduced(reduced, func() {
-			tag.Tag(st.branch, tag.Options{
-				Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Outline, Icon: icons.GitBranch,
-			}).Key("wb-cli-branch")
-		}, s.NoShrink(true))
+		tag.Tag(st.branch, tag.Options{
+			Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Outline, Icon: icons.GitBranch,
+		}).Key("wb-cli-branch")
 	}
 	if st.dir != "" {
 		ui.Text(st.dir).Style(s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0),
@@ -231,11 +225,9 @@ func (st *cliSessionState) renderHeader(locale string, reduced bool) {
 	} else {
 		ui.Box().Style(s.Grow(1), s.MinWidth(0))
 	}
-	wbWithReduced(reduced, func() {
-		tag.Tag(wbText(locale, "运行中", "Running"), tag.Options{
-			Tone: func() tag.Tone { return tag.Success }, Variant: tag.Subtle,
-		}).Key("wb-cli-status")
-	}, s.NoShrink(true))
+	tag.Tag(wbText(locale, "运行中", "Running"), tag.Options{
+		Tone: func() tag.Tone { return tag.Success }, Variant: tag.Subtle,
+	}).Key("wb-cli-status")
 }
 
 func cliLineStyle(tok *theme.Tokens, kind cliTerminalLineKind) s.Attr {
@@ -256,7 +248,7 @@ func cliLineStyle(tok *theme.Tokens, kind cliTerminalLineKind) s.Attr {
 	return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Label), s.FontWeight(weight), s.TextColor(ink))
 }
 
-func (st *cliSessionState) renderCommandInput(locale string, reduced bool) {
+func (st *cliSessionState) renderCommandInput(locale string) {
 	ui.Text("$").Style(s.NoShrink(true), s.FontWeight(600), wbStyle(wbRecipeMonoFont), wbStyle(wbRecipeLabelSize),
 		s.TextColor(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Accent.Brand.Text }))).AccessHidden(true)
 
@@ -285,5 +277,5 @@ func (st *cliSessionState) renderCommandInput(locale string, reduced bool) {
 		Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 		Icon:  icons.Terminal,
 	}).Key("wb-cli-cmd-run")
-	onLaunchClick(action, run)
+	wbGuardedClick(action, run)
 }

@@ -3,12 +3,13 @@ package workbench
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
-func (s *State) renderSidebarStageContent(locale string, leftBg style.Color, reduced, compact bool) {
+func (s *State) renderSidebarStageContent(locale string, compact bool) {
 	st := &s.settings.iface
 	playing := func() bool { return st.sidebarDemo.run.Get() != nil }
 	topicTitle := func() string { title, _ := sidebarTopicCopy(locale, st.sidebarTopic.Get()); return title }
@@ -46,7 +47,7 @@ func (s *State) renderSidebarStageContent(locale string, leftBg style.Color, red
 				treeHeight = 224
 			}
 			frame := ui.Column().Key("stage-tree-frame").Style(style.Width(style.Fill), style.Height(treeHeight), style.MinWidth(0), style.Overflow(style.Clip), wbStyle(wbRecipeHairlineFrame))
-			frame.Style(settingsBackground(leftBg, true)).Children(func() {
+			frame.Style(wbChromeBackground()).Children(func() {
 				var ws sidebar.WorkspaceState
 				if st.sidebarRevealSeq.Peek() > 0 {
 					ws.Reveal("demo-sess-review")
@@ -56,12 +57,10 @@ func (s *State) renderSidebarStageContent(locale string, leftBg style.Color, red
 						ws.Reveal("demo-sess-review")
 					}
 				})
-				wbWithReduced(reduced, func() {
-					ui.DynamicOn(func() sidebarPreviewDisplayConfig { return s.sidebarPreviewConfig() }, func(cfg sidebarPreviewDisplayConfig) {
-						sidebar.WorkspaceTree(&ws, st.sidebarDemoProjects, s.sidebarPreviewOptions(locale, reduced, cfg)).
-							Key("stage-live-tree").Style(style.Width(style.Fill), style.Height(style.Fill))
-					})
-				}, style.Width(style.Fill), style.Height(style.Fill))
+				ui.DynamicOn(func() sidebarPreviewDisplayConfig { return s.sidebarPreviewConfig() }, func(cfg sidebarPreviewDisplayConfig) {
+					sidebar.WorkspaceTree(&ws, st.sidebarDemoProjects, s.sidebarPreviewOptions(locale, cfg)).
+						Key("stage-live-tree").Style(style.Width(style.Fill), style.Height(style.Fill))
+				})
 			})
 		})
 		// Contextual callout when inspecting HoverCard toggle so the user sees what it controls.
@@ -150,15 +149,16 @@ func (s *State) sidebarPreviewConfig() sidebarPreviewDisplayConfig {
 	}
 }
 
-func (s *State) sidebarPreviewOptions(locale string, reduced bool, cfg sidebarPreviewDisplayConfig) sidebar.WorkspaceTreeOptions {
+func (s *State) sidebarPreviewOptions(locale string, cfg sidebarPreviewDisplayConfig) sidebar.WorkspaceTreeOptions {
 	st := &s.settings.iface
+	reduced := motion.Reduced()
 	jumpActive := func() bool {
 		s.observeWorkspace()
 		topic := st.sidebarTopic.Get()
 		run := st.sidebarDemo.run.Get()
 		playing := run != nil
 		inPulseWindow := playing && run.pulse.Get()
-		return !s.uiPrefs.sidebarJumpDisabled && topic == ifaceTopicJump && (reduced || !playing || inPulseWindow)
+		return !s.uiPrefs.sidebarJumpDisabled && topic == ifaceTopicJump && (reduced.Get() || !playing || inPulseWindow)
 	}
 	peekActive := func() bool {
 		s.observeWorkspace()
@@ -167,7 +167,7 @@ func (s *State) sidebarPreviewOptions(locale string, reduced bool, cfg sidebarPr
 		playing := run != nil
 		inPulseWindow := playing && run.pulse.Get()
 		return !s.uiPrefs.sidebarWorktreePeekDisabled && cfg.showWorktrees &&
-			topic == ifaceTopicWorktreePeek && (reduced || !playing || inPulseWindow)
+			topic == ifaceTopicWorktreePeek && (reduced.Get() || !playing || inPulseWindow)
 	}
 
 	return sidebar.WorkspaceTreeOptions{
@@ -189,7 +189,7 @@ func (s *State) sidebarPreviewOptions(locale string, reduced bool, cfg sidebarPr
 			ForceActive: peekActive,
 		},
 		RevealHighlight: func() bool { s.observeWorkspace(); return s.nav.prefs.RevealHighlight() },
-		AnimateChanges:  !reduced,
+		AnimateChanges:  true,
 		DisableReorder:  prop.True,
 		Scroll:          st.sidebarDemoScroll,
 		ContentPadding:  [4]float32{6, 6, 8, 6},

@@ -27,17 +27,17 @@ func (f *launchForm) selection(s *State, id *string) *ui.Signal[string] {
 	return selected
 }
 
-func (s *State) renderLaunchContextBar(f *launchForm, locale string, reduced bool) {
+func (s *State) renderLaunchContextBar(f *launchForm, locale string) {
 	ns := &s.newSession
 	row := style.Of(style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceTight), style.Wrap(true))
 	ui.Column().Key("wb-launch-ctx-col").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
 		ui.Row().Key("wb-launch-ctx-row").Style(row, style.Width(style.Fill)).Children(func() {
 			ui.Row().Key("wb-launch-ctx-where").Style(row).Children(func() {
-				s.renderLaunchLocation(f, locale, reduced)
+				s.renderLaunchLocation(f, locale)
 			})
 			ui.Box().Style(style.Grow(1), style.MinWidth(theme.SpaceTight))
 			ui.Row().Key("wb-launch-ctx-how").Style(style.MinWidth(0), style.NoShrink(true), style.Align(style.Center)).Children(func() {
-				f.mode.render(locale, reduced, func(mode, kind string) {
+				f.mode.render(locale, func(mode, kind string) {
 					if f.editable(s) {
 						ns.launchMode, ns.cliKind = mode, kind
 					}
@@ -51,41 +51,39 @@ func (s *State) renderLaunchContextBar(f *launchForm, locale string, reduced boo
 			return ns.branchOwner(s.projectRecords)
 		}, func(owner launchBranchOwner) {
 			if owner.project != "" {
-				s.renderLaunchBranch(f, owner, locale, reduced)
+				s.renderLaunchBranch(f, owner, locale)
 			}
 		})
 	})
 }
 
-func (s *State) renderLaunchLocation(f *launchForm, locale string, reduced bool) {
+func (s *State) renderLaunchLocation(f *launchForm, locale string) {
 	ns := &s.newSession
 	project := f.selection(s, &ns.projectID)
-	wbWithReduced(reduced, func() {
-		picker.Select(project, func() []picker.SelectOption {
-			s.observeWorkspace()
-			return s.launchProjectSelectOptions(locale)
-		}, picker.SelectOptions{
-			Variant: picker.SelectMinimal, PopupSearch: true, Query: f.query, PopupWidth: 260,
-			Label:             wbProp(locale, "项目", "Project"),
-			Placeholder:       wbProp(locale, "选择项目", "Select project"),
-			SearchPlaceholder: wbProp(locale, "搜索项目…", "Search projects…"),
-			OnChange: func() {
-				if !f.editable(s) {
-					return
-				}
-				if project.Peek() == launchProjectActionNew {
-					project.Set(ns.projectID)
-					ns.selectCreatedProject = true
-					s.openNewProjectDialog(locale)
-					s.workspaceChanged()
-					return
-				}
-				ns.projectID = project.Peek()
-				s.onLaunchProjectChanged(locale)
-				f.changed()
-			},
-		}).Key("wb-launch-project")
-	})
+	picker.Select(project, func() []picker.SelectOption {
+		s.observeWorkspace()
+		return s.launchProjectSelectOptions(locale)
+	}, picker.SelectOptions{
+		Variant: picker.SelectMinimal, PopupSearch: true, Query: f.query, PopupWidth: 260,
+		Label:             wbProp(locale, "项目", "Project"),
+		Placeholder:       wbProp(locale, "选择项目", "Select project"),
+		SearchPlaceholder: wbProp(locale, "搜索项目…", "Search projects…"),
+		OnChange: func() {
+			if !f.editable(s) {
+				return
+			}
+			if project.Peek() == launchProjectActionNew {
+				project.Set(ns.projectID)
+				ns.selectCreatedProject = true
+				s.openNewProjectDialog(locale)
+				s.workspaceChanged()
+				return
+			}
+			ns.projectID = project.Peek()
+			s.onLaunchProjectChanged(locale)
+			f.changed()
+		},
+	}).Key("wb-launch-project")
 
 	readProject := func() *projectRecord {
 		f.observe(s)
@@ -109,33 +107,29 @@ func (s *State) renderLaunchLocation(f *launchForm, locale string, reduced bool)
 				}
 				return ns.nodeID
 			})
-			wbWithReduced(reduced, func() {
-				tag.Tag(func() string { return node.Get() + " · " + wbText(locale, "单节点", "Single-node") }, tag.Options{
-					Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle,
-					Icon: func() *ui.SVG { return nodeHostIcon(node.Get()) },
-				}).Key("wb-launch-node-locked").Tooltip(wbText(locale, "该项目绑定到单节点，不可跨节点切换", "Bound strictly to this single node"))
-			})
+			tag.Tag(func() string { return node.Get() + " · " + wbText(locale, "单节点", "Single-node") }, tag.Options{
+				Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle,
+				Icon: func() *ui.SVG { return nodeHostIcon(node.Get()) },
+			}).Key("wb-launch-node-locked").Tooltip(wbText(locale, "该项目绑定到单节点，不可跨节点切换", "Bound strictly to this single node"))
 		default:
 			node := f.selection(s, &ns.nodeID)
-			wbWithReduced(reduced, func() {
-				picker.Select(node, func() []picker.SelectOption {
-					if proj := readProject(); proj != nil {
-						return s.launchNodeOptions(*proj, locale)
+			picker.Select(node, func() []picker.SelectOption {
+				if proj := readProject(); proj != nil {
+					return s.launchNodeOptions(*proj, locale)
+				}
+				return nil
+			}, picker.SelectOptions{
+				Variant: picker.SelectMinimal, PopupWidth: 280,
+				Label:       wbProp(locale, "服务器", "Node"),
+				Placeholder: wbProp(locale, "选择节点", "Select node"),
+				OnChange: func() {
+					if f.editable(s) {
+						ns.nodeID = node.Peek()
+						s.onLaunchNodeChanged(locale)
+						f.changed()
 					}
-					return nil
-				}, picker.SelectOptions{
-					Variant: picker.SelectMinimal, PopupWidth: 280,
-					Label:       wbProp(locale, "服务器", "Node"),
-					Placeholder: wbProp(locale, "选择节点", "Select node"),
-					OnChange: func() {
-						if f.editable(s) {
-							ns.nodeID = node.Peek()
-							s.onLaunchNodeChanged(locale)
-							f.changed()
-						}
-					},
-				}).Key("wb-launch-node")
-			})
+				},
+			}).Key("wb-launch-node")
 		}
 	})
 	ui.Show(func() bool {
@@ -143,26 +137,24 @@ func (s *State) renderLaunchLocation(f *launchForm, locale string, reduced bool)
 		return proj != nil && proj.Kind == projectKindGit
 	}, func() {
 		target := f.selection(s, &ns.worktreeTarget)
-		wbWithReduced(reduced, func() {
-			picker.Select(target, func() []picker.SelectOption {
-				if proj := readProject(); proj != nil {
-					return s.launchWorktreeOptions(*proj, locale)
+		picker.Select(target, func() []picker.SelectOption {
+			if proj := readProject(); proj != nil {
+				return s.launchWorktreeOptions(*proj, locale)
+			}
+			return nil
+		}, picker.SelectOptions{
+			Variant: picker.SelectMinimal, PopupWidth: 280, Label: prop.Str("Worktree"), Placeholder: prop.Str("Worktree"),
+			OnChange: func() {
+				if f.editable(s) {
+					ns.worktreeTarget = target.Peek()
+					s.onLaunchWorktreeChanged(locale)
+					f.changed()
 				}
-				return nil
-			}, picker.SelectOptions{
-				Variant: picker.SelectMinimal, PopupWidth: 280, Label: prop.Str("Worktree"), Placeholder: prop.Str("Worktree"),
-				OnChange: func() {
-					if f.editable(s) {
-						ns.worktreeTarget = target.Peek()
-						s.onLaunchWorktreeChanged(locale)
-						f.changed()
-					}
-				},
-			}).Disabled(func() bool {
-				proj := readProject()
-				return proj == nil || proj.Kind != projectKindGit || projectNodeUnborn(*proj, ns.nodeID)
-			}).Key("wb-launch-worktree")
-		})
+			},
+		}).Disabled(func() bool {
+			proj := readProject()
+			return proj == nil || proj.Kind != projectKindGit || projectNodeUnborn(*proj, ns.nodeID)
+		}).Key("wb-launch-worktree")
 	})
 }
 
@@ -180,7 +172,7 @@ func (ns *newSessionState) branchOwner(records []projectRecord) launchBranchOwne
 	return launchBranchOwner{}
 }
 
-func (s *State) renderLaunchBranch(f *launchForm, owner launchBranchOwner, locale string, reduced bool) {
+func (s *State) renderLaunchBranch(f *launchForm, owner launchBranchOwner, locale string) {
 	ns := &s.newSession
 	proj, _ := findProjectRecord(s.projectRecords, owner.project)
 	prefix := normalizeProjectPrefix(proj.Prefix, proj.Name)
@@ -221,31 +213,29 @@ func (s *State) renderLaunchBranch(f *launchForm, owner launchBranchOwner, local
 		})
 		ui.Text(wbText(locale, "基准", "Base")).Style(caption, wbStyle(wbRecipeMutedInk))
 		base := f.selection(s, &ns.newWorktreeBase)
-		wbWithReduced(reduced, func() {
-			picker.Select(base, func() []picker.SelectOption {
-				s.observeWorkspace()
-				if p, ok := findProjectRecord(s.projectRecords, owner.project); ok {
-					_, sources := p.versionDriftSummary(owner.node, locale)
-					return launchBaselineOptions(*p, owner.node, locale, sources)
+		picker.Select(base, func() []picker.SelectOption {
+			s.observeWorkspace()
+			if p, ok := findProjectRecord(s.projectRecords, owner.project); ok {
+				_, sources := p.versionDriftSummary(owner.node, locale)
+				return launchBaselineOptions(*p, owner.node, locale, sources)
+			}
+			return nil
+		}, picker.SelectOptions{
+			Variant: picker.SelectMinimal, PopupWidth: 260,
+			Label: wbProp(locale, "Worktree 基准", "Worktree baseline"),
+			OnChange: func() {
+				if current() {
+					ns.newWorktreeBase = base.Peek()
+					f.changed()
 				}
-				return nil
-			}, picker.SelectOptions{
-				Variant: picker.SelectMinimal, PopupWidth: 260,
-				Label: wbProp(locale, "Worktree 基准", "Worktree baseline"),
-				OnChange: func() {
-					if current() {
-						ns.newWorktreeBase = base.Peek()
-						f.changed()
-					}
-				},
-			}).Key("wb-launch-new-wt-base")
-		})
+			},
+		}).Key("wb-launch-new-wt-base")
 		ui.Box().Style(style.Grow(1), style.MinWidth(0))
 		cancel := wbText(locale, "取消新建 Worktree", "Cancel new Worktree")
 		action := button.IconButton(cancel, icons.X(), button.Style{
 			Variant: button.Quiet, Size: button.Compact,
 		}).Key("wb-launch-new-wt-cancel").Tooltip(cancel)
-		onLaunchClick(action, func() {
+		wbGuardedClick(action, func() {
 			if current() {
 				ns.worktreeTarget = launchWorktreeMain
 				f.changed()

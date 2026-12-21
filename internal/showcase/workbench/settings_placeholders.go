@@ -13,7 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (s *State) renderSettingsGeneralPage(locale string, reduced bool) {
+func (s *State) renderSettingsGeneralPage(locale string) {
 	langLabel := wbText(locale, "简体中文 (zh-Hans)", "English ("+locale+")")
 
 	ui.ScrollView().Key("settings-page-general").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
@@ -74,7 +74,7 @@ type settingsPlaceholderSpec struct {
 	onAction    func()
 }
 
-func (s *State) renderSettingsPlaceholderPage(locale string, page settingsPageID, reduced bool) {
+func (s *State) renderSettingsPlaceholderPage(locale string, page settingsPageID) {
 	var spec settingsPlaceholderSpec
 	switch page {
 	case settingsPageRuntimes:

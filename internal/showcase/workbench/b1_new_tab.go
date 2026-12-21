@@ -160,7 +160,7 @@ func (s *State) b1NewTabActions(locale string, ctx b1ViewContext, tab *b1Tab) []
 	}
 }
 
-func (s *State) renderB1NewTabPage(locale string, ctx b1ViewContext, tab *b1Tab, reduced bool) {
+func (s *State) renderB1NewTabPage(locale string, ctx b1ViewContext, tab *b1Tab) {
 	line := ui.NewMemo(func() string {
 		s.observeWorkspace()
 		current := s.resolveActiveB1View()
@@ -173,11 +173,11 @@ func (s *State) renderB1NewTabPage(locale string, ctx b1ViewContext, tab *b1Tab,
 		}
 		return strings.Join(parts, " · ")
 	})
-	renderNewTabPage(wbText(locale, "新标签页", "New tab"), line, s.b1NewTabActions(locale, ctx, tab), reduced)
+	renderNewTabPage(wbText(locale, "新标签页", "New tab"), line, s.b1NewTabActions(locale, ctx, tab))
 }
 
-func (s *State) renderB1ShellTab(locale string, tab *b1Tab, reduced bool) {
+func (s *State) renderB1ShellTab(locale string, tab *b1Tab) {
 	if tab != nil {
-		renderCLISessionViewport(&tab.cli, locale, reduced)
+		renderCLISessionViewport(&tab.cli, locale)
 	}
 }

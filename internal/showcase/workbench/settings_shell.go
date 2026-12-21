@@ -11,8 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/keybindings"
-	"github.com/mira-lake/mila-ui/ui/split"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
@@ -260,32 +258,16 @@ func (s *State) settingsCenterAvailWidth(windowW float32, canMountStage bool) fl
 	return max(0, rem)
 }
 
-// Concrete shell colors are samples taken before the settings page mounts.
-// Read the live surface for nested previews opened after a theme change.
-func settingsBackground(bg style.Color, chrome bool) style.Attr {
-	if bg.Themed() {
-		return style.Background(bg)
-	}
-	return style.Background(theme.Color(func(t *theme.Tokens) style.Color {
-		if chrome {
-			return split.ChromeSurface(t)
-		}
-		return t.Surface.Canvas
-	}))
-}
-
 func (s *State) renderSettingsCenterCanvas(
 	locale string,
 	windowW float32,
 	canMountStage bool,
-	leftBg, canvasBg style.Color,
-	reduced bool,
 	host Host,
 ) {
 	s.settings.ensureInit(locale)
 	size := ui.Current().Size()
 	side := s.settingsSideStage(canMountStage)
-	ui.Column().Key("wb-settings-canvas").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), settingsBackground(canvasBg, false)).
+	ui.Column().Key("wb-settings-canvas").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), wbCanvasBackground()).
 		Label(wbText(locale, "设置中心", "Settings")).Children(func() {
 		ui.DynamicOn(func() settingsPageID {
 			s.observeWorkspace()
@@ -298,15 +280,15 @@ func (s *State) renderSettingsCenterCanvas(
 			contentW := s.settingsCenterAvailWidth(width, side.Peek())
 			switch page {
 			case settingsPageAppearance:
-				s.renderSettingsAppearancePage(locale, contentW, reduced, host)
+				s.renderSettingsAppearancePage(locale, contentW, host)
 			case settingsPageInterface:
-				s.renderSettingsInterfacePage(locale, side.Peek(), leftBg, reduced)
+				s.renderSettingsInterfacePage(locale, side.Peek())
 			case settingsPageKeybindings:
-				s.renderSettingsKeybindingsPage(locale, contentW, reduced)
+				s.renderSettingsKeybindingsPage(locale, contentW)
 			case settingsPageGeneral:
-				s.renderSettingsGeneralPage(locale, reduced)
+				s.renderSettingsGeneralPage(locale)
 			default:
-				s.renderSettingsPlaceholderPage(locale, page, reduced)
+				s.renderSettingsPlaceholderPage(locale, page)
 			}
 		})
 		ui.Show(func() bool {
@@ -330,8 +312,6 @@ func (s *State) renderSettingsStagePane(
 	locale string,
 	mounted bool,
 	hasContent bool,
-	leftBg, canvasBg style.Color,
-	reduced bool,
 ) {
 	size := ui.Current().Size()
 	ui.Show(func() bool {
@@ -357,7 +337,7 @@ func (s *State) renderSettingsStagePane(
 			return sub
 		})
 		visible := func() bool { return section.Get() != "" }
-		ui.Column().Key("wb-settings-stage-pane").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), settingsBackground(canvasBg, false)).
+		ui.Column().Key("wb-settings-stage-pane").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), wbCanvasBackground()).
 			Label(wbText(locale, "实时演示面板", "Live Preview Panel")).Children(func() {
 			// Keep the header and collapse action mounted on pages without a preview.
 			ui.Row().Key("settings-stage-head").Style(settingsHeader(14)).Children(func() {
@@ -369,7 +349,7 @@ func (s *State) renderSettingsStagePane(
 						button.Button(wbText(locale, "重播演示", "Replay"), button.Options{
 							Icon:  icons.Play,
 							Style: button.Style{Variant: button.Quiet, Size: button.Mini},
-						}).Key("stage-pane-replay").OnClick(func() { st.triggerSidebarDemo(st.sidebarTopic.Peek(), reduced) })
+						}).Key("stage-pane-replay").OnClick(func() { st.triggerSidebarDemo(st.sidebarTopic.Peek()) })
 					})
 					collapseLabel := wbText(locale, "收起右侧面板", "Collapse preview panel")
 					button.IconButton(collapseLabel, icons.PanelRight(), button.Style{
@@ -387,7 +367,7 @@ func (s *State) renderSettingsStagePane(
 						if sub == ifaceSubCompanion {
 							s.renderCompanionStageContent(locale)
 						} else {
-							s.renderSidebarStageContent(locale, leftBg, reduced, false)
+							s.renderSidebarStageContent(locale, false)
 						}
 					})
 				})
@@ -463,7 +443,7 @@ func (s *State) settingsNavNodes(locale, query string, modified settingsNavChang
 	return nodes
 }
 
-func (s *State) renderSettingsNavSidebar(locale string, bg style.Color, reduced bool) {
+func (s *State) renderSettingsNavSidebar(locale string) {
 	query := s.settings.searchQuery
 	selected := ui.NewMemo(func() string {
 		s.observeWorkspace()
@@ -476,10 +456,9 @@ func (s *State) renderSettingsNavSidebar(locale string, bg style.Color, reduced 
 	nodes := ui.NewMemo(func() *[]sidebar.SidebarNode {
 		return new(s.settingsNavNodes(locale, query.Get(), *modified.Get()))
 	})
-	ui.Column().Key("wb-settings-nav").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), settingsBackground(bg, true)).
+	ui.Column().Key("wb-settings-nav").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), wbChromeBackground()).
 		Label(wbText(locale, "设置导航", "Settings Navigation")).Children(func() {
-		wbWithReduced(reduced, func() {
-			sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return *nodes.Get() }, sidebar.Options{
+		sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return *nodes.Get() }, sidebar.Options{
 				Label:          wbProp(locale, "设置分类", "Settings categories"),
 				SelectedID:     selected.Get,
 				SelectOnFocus:  true,
@@ -534,6 +513,5 @@ func (s *State) renderSettingsNavSidebar(locale string, bg style.Color, reduced 
 					}
 				},
 			}).Key("wb-settings-sidebar").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
-		}, style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0))
 	})
 }

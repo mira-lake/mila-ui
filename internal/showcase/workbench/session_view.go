@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/meter"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
@@ -141,7 +140,6 @@ type sessionEnvFooterData struct {
 type sessionViewOptions struct {
 	Locale             string
 	Placeholder        string
-	ReduceMotion       bool
 	WorkspaceFiles     []string
 	WorkspaceFilesFunc func() []string
 	OnPrefsChange      func()
@@ -186,7 +184,7 @@ func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element
 	policy := ui.NewSignal(string(state.cachePolicyMode))
 	buildCanvas := func() ui.Element {
 		renderRow := func(key uint64) {
-			renderSessionRow(&state.transcript, state.transcript.rowIndex(key), locale, o.ReduceMotion, sessionTranscriptActions{
+			renderSessionRow(&state.transcript, state.transcript.rowIndex(key), locale, sessionTranscriptActions{
 				OnOpenChanges: o.OnOpenChanges,
 				OnOpenFile:    o.OnOpenFile,
 				OnApplyB2Mode: func(showPlan bool) {
@@ -210,13 +208,13 @@ func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element
 			},
 			BottomDock: func() {
 				renderSessionComposer(state, o, locale)
-				renderSessionEnvFooter(o.EnvFooter, locale, o.ReduceMotion)
+				renderSessionEnvFooter(o.EnvFooter, locale)
 			},
-			LeftRail: state.outlineRail(locale, o.ReduceMotion),
+			LeftRail: state.outlineRail(locale),
 			Companion: threadpanel.CompanionOptions{
 				Prefs:         prefs,
 				OnPrefsChange: func(threadpanel.CompanionPrefs) { notify() },
-				Cards:         sessionB2CompanionCards(state, o.B2Data, locale, o.ReduceMotion),
+				Cards:         sessionB2CompanionCards(state, o.B2Data, locale),
 				LeadingActions: func() {
 					threadpanel.CachePolicyControl(&state.cachePolicyState, threadpanel.CachePolicyOptions{
 						Mode:   func() threadpanel.CachePolicyMode { return threadpanel.CachePolicyMode(policy.Get()) },
@@ -242,15 +240,10 @@ func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element
 			})
 		}
 	}
-	if o.ReduceMotion {
-		return theme.WithReducedMotion(ui.NewSignal(true), func() {
-			build()
-		}).Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
-	}
 	return build()
 }
 
-func renderSessionEnvFooter(data *sessionEnvFooterData, locale string, reduced bool) {
+func renderSessionEnvFooter(data *sessionEnvFooterData, locale string) {
 	if data == nil || data.VisibleFunc == nil && !data.Visible {
 		return
 	}

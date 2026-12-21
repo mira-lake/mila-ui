@@ -12,7 +12,7 @@ import (
 func TestLaunchModeMenuSelectsShellAndRetainsChoice(t *testing.T) {
 	var mode, kind string
 	tt := newWorkbenchTester(t, func() {
-		newLaunchModeControl(launchModeChat, launchCLIKindAgent).render("en", true, func(m, k string) {
+		newLaunchModeControl(launchModeChat, launchCLIKindAgent).render("en", func(m, k string) {
 			mode, kind = m, k
 		})
 	}, 480, 320)
@@ -67,7 +67,7 @@ func TestLaunchPromptSwitchKeepsNativeDraft(t *testing.T) {
 				mounts++
 			}
 			composer.Composer(&draft, opts)
-			mode.render("en", true, func(_, _ string) {})
+			mode.render("en", func(_, _ string) {})
 		})
 	}, 760, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
@@ -124,7 +124,7 @@ func TestLaunchPromptSwitchToCLIDisablesPasteFoldingAndKeepsEditor(t *testing.T)
 				mounts++
 			}
 			composer.Composer(&draft, opts)
-			mode.render("en", true, func(_, _ string) {})
+			mode.render("en", func(_, _ string) {})
 		})
 	}, 760, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")

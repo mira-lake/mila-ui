@@ -111,7 +111,7 @@ func TestNavBotButtonsRespectPointerOwnership(t *testing.T) {
 	tt := newWorkbenchTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
 		ui.Column().Disabled(disabled).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-			ui.Show(mounted, func() { d.renderSidebarBotSection("en", false) })
+			ui.Show(mounted, func() { d.renderSidebarBotSection("en") })
 		})
 	}, 320, 320)
 	tt.SetDirection(ui.RightToLeft)
@@ -234,7 +234,7 @@ func TestNavSessionActionsWithSameWorktreeID(t *testing.T) {
 			return d.listing()
 		})
 		ui.Column().Style(style.Width(320), style.Height(style.Fill)).Children(func() {
-			d.renderWorkspaceTree(list, s.navTreeActions("en", list, true), true, s.workspaceChanged)
+			d.renderWorkspaceTree(list, s.navTreeActions("en", list), s.workspaceChanged)
 		})
 	}, 960, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
@@ -304,19 +304,19 @@ func TestNavRowOverlaysUseCurrentSessionAndWorktree(t *testing.T) {
 		ui.Column().Style(style.Width(320), style.Height(style.Fill)).Children(func() {
 			d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{
 				OnWorktreeRow: func(p sidebar.WorkspaceProject, w sidebar.WorkspaceWorktree, row ui.Element) {
-					s.worktreeRow(row, list, navParentKey{p.ID, w.ID}, true)
+					s.worktreeRow(row, list, navParentKey{p.ID, w.ID})
 				},
 				OnSessionRow: func(p sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
 					wtID := ""
 					if wt != nil {
 						wtID = wt.ID
 					}
-					d.sessionRow(row, list, p.ID, wtID, sess.ID, true, func(current sidebar.WorkspaceSession, action sidebar.SessionMenuActionID) {
+					d.sessionRow(row, list, p.ID, wtID, sess.ID, func(current sidebar.WorkspaceSession, action sidebar.SessionMenuActionID) {
 						d.handleSessionAction(d.locale, p.ID, wtID, current, action)
 						notify()
 					})
 				},
-			}, true, notify)
+			}, notify)
 		})
 	}, 960, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
@@ -408,7 +408,7 @@ func TestNavJumpRetainsScrollAndReselects(t *testing.T) {
 			return d.listing()
 		})
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-			d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{}, true, notify)
+			d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{}, notify)
 		})
 	}, 320, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()

@@ -420,7 +420,7 @@ func selectCatalogPreview(e CatalogEntry) previewSpec {
 func (s *State) renderNamedPreview(id string) {
 	switch id {
 	case "request-review":
-		s.showApprovalExample(true)
+		renderApprovalExample(&s.Approvals[1], true)
 	case speechBubbleInlineTagsID:
 		renderSpeechBubbleInlinePreview()
 	case composerShellID:

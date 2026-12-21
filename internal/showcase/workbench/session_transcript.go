@@ -109,16 +109,16 @@ type sessionTranscriptActions struct {
 	OnApplyB2Mode func(showPlan bool)
 }
 
-func renderSessionRow(t *sessionTranscriptState, i int, locale string, reduced bool, act sessionTranscriptActions) {
+func renderSessionRow(t *sessionTranscriptState, i int, locale string, act sessionTranscriptActions) {
 	// The list can finish placing a previous frame after permanent removal.
 	if t.retired {
 		return
 	}
 	switch i {
 	case -2:
-		renderSampleReview(t, locale, reduced, act)
+		renderSampleReview(t, locale, act)
 	case -1:
-		renderSampleQuestion(t, locale, reduced, act)
+		renderSampleQuestion(t, locale, act)
 	default:
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceSection)).Children(func() {
 			m := t.message(i)
@@ -148,25 +148,23 @@ func renderSessionRow(t *sessionTranscriptState, i int, locale string, reduced b
 			})
 			t.bindAnchor(bubbleEl.Key(anchorID), anchorID)
 			if r := m.reply; r != nil {
-				wbWithReduced(reduced, func() {
-					// The reply owns its text and measurements across mounts.
-					threadpanel.SessionReply(nil, r.source, threadpanel.SessionReplyOptions{
-						Streaming: r.streaming.Get,
-						Flow:      &r.layout,
-						Metadata: func() string {
-							if r.stopped.Get() {
-								return wbText(locale, "模拟回复 · 已停止", "Simulated reply · Stopped")
-							}
-							return wbText(locale, "模拟回复", "Simulated reply")
-						},
-					}).Key(fmt.Sprintf("reply-%d", m.id))
-				}, s.Width(s.Fill), s.MinWidth(0))
+				// The reply owns its text and measurements across mounts.
+				threadpanel.SessionReply(nil, r.source, threadpanel.SessionReplyOptions{
+					Streaming: r.streaming.Get,
+					Flow:      &r.layout,
+					Metadata: func() string {
+						if r.stopped.Get() {
+							return wbText(locale, "模拟回复 · 已停止", "Simulated reply · Stopped")
+						}
+						return wbText(locale, "模拟回复", "Simulated reply")
+					},
+				}).Key(fmt.Sprintf("reply-%d", m.id))
 			}
 		})
 	}
 }
 
-func renderSampleReview(t *sessionTranscriptState, locale string, reduced bool, act sessionTranscriptActions) {
+func renderSampleReview(t *sessionTranscriptState, locale string, act sessionTranscriptActions) {
 	mutedCaption := wbStyle(wbRecipeMutedCaption)
 	mono := wbStyle(wbRecipeMonoFont)
 	// ---- Turn 1: User request -> ToolGroup (3 calls) -> Markdown reply -> TurnChanges ----
@@ -209,73 +207,71 @@ func renderSampleReview(t *sessionTranscriptState, locale string, reduced bool, 
 
 		// Collapsed ToolGroup (FollowingText: true folds cleanly until clicked open).
 		const toolNameW float32 = 68
-		wbWithReduced(reduced, func() {
-			t1Tools := card.ToolGroup(&t.t1Group, card.ToolGroupOptions{
-				Style:         card.ToolGroupContained,
-				FollowingText: prop.True,
-				Reading:       func() bool { return t.t1Rows[0].Get() || t.t1Rows[1].Get() || t.t1Rows[2].Get() },
-				Header: card.ToolCallOptions{
-					Name:      wbProp(locale, "执行", "Tools"),
-					Summary:   wbProp(locale, "3 次工具调用 · 读取、编辑与回归测试", "3 tool calls · read, edit, and tests"),
+		t1Tools := card.ToolGroup(&t.t1Group, card.ToolGroupOptions{
+			Style:         card.ToolGroupContained,
+			FollowingText: prop.True,
+			Reading:       func() bool { return t.t1Rows[0].Get() || t.t1Rows[1].Get() || t.t1Rows[2].Get() },
+			Header: card.ToolCallOptions{
+				Name:      wbProp(locale, "执行", "Tools"),
+				Summary:   wbProp(locale, "3 次工具调用 · 读取、编辑与回归测试", "3 tool calls · read, edit, and tests"),
+				Status:    wbProp(locale, "已完成", "Done"),
+				Elapsed:   prop.Str("2.4s"),
+				NameWidth: toolNameW,
+				Icon:      icons.Layers(),
+				IconTone:  card.ToolIconInspect,
+				Succeeded: prop.True,
+			},
+			Rows: func() {
+				card.ToolCall(t.t1Rows[0], card.ToolCallOptions{
+					Name:      wbProp(locale, "读取", "Read"),
+					Summary:   prop.Str("internal/showcase/workbench/rail.go"),
 					Status:    wbProp(locale, "已完成", "Done"),
-					Elapsed:   prop.Str("2.4s"),
+					Elapsed:   prop.Str("0.2s"),
 					NameWidth: toolNameW,
-					Icon:      icons.Layers(),
+					Icon:      icons.FileText(),
 					IconTone:  card.ToolIconInspect,
 					Succeeded: prop.True,
-				},
-				Rows: func() {
-					card.ToolCall(t.t1Rows[0], card.ToolCallOptions{
-						Name:      wbProp(locale, "读取", "Read"),
-						Summary:   prop.Str("internal/showcase/workbench/rail.go"),
-						Status:    wbProp(locale, "已完成", "Done"),
-						Elapsed:   prop.Str("0.2s"),
-						NameWidth: toolNameW,
-						Icon:      icons.FileText(),
-						IconTone:  card.ToolIconInspect,
-						Succeeded: prop.True,
-						Detail: func() {
-							ui.Text("shellRailWidth = 44 · shellHeaderHeight = 36 · shellFooterHeight = 36").
-								Style(mono, mutedCaption).Selectable()
-						},
-					}).Key("t1-call-read")
+					Detail: func() {
+						ui.Text("shellRailWidth = 44 · shellHeaderHeight = 36 · shellFooterHeight = 36").
+							Style(mono, mutedCaption).Selectable()
+					},
+				}).Key("t1-call-read")
 
-					card.ToolCall(t.t1Rows[1], card.ToolCallOptions{
-						Name:      wbProp(locale, "编辑", "Edit"),
-						Summary:   prop.Str("internal/showcase/workbench/session_view.go"),
-						Status:    wbProp(locale, "已完成", "Done"),
-						Elapsed:   prop.Str("0.6s"),
-						NameWidth: toolNameW,
-						Icon:      icons.FilePen(),
-						IconTone:  card.ToolIconMutate,
-						DiffStats: func() *card.ToolCallDiffStats { return &card.ToolCallDiffStats{Added: 86, Deleted: 14} },
-						Succeeded: prop.True,
-						Detail: func() {
-							ui.Text(wbText(locale,
-								"接通主对话区与无边框右侧伴随列；画布窄于 880\u00a0DIP 时自动切换为右对齐悬浮浮层。",
-								"Wired the main conversation column with a borderless companion lane; switches to a right-aligned overlay below 880\u00a0DIP.")).
-								Style(mutedCaption).Selectable()
-						},
-					}).Key("t1-call-edit")
+				card.ToolCall(t.t1Rows[1], card.ToolCallOptions{
+					Name:      wbProp(locale, "编辑", "Edit"),
+					Summary:   prop.Str("internal/showcase/workbench/session_view.go"),
+					Status:    wbProp(locale, "已完成", "Done"),
+					Elapsed:   prop.Str("0.6s"),
+					NameWidth: toolNameW,
+					Icon:      icons.FilePen(),
+					IconTone:  card.ToolIconMutate,
+					DiffStats: func() *card.ToolCallDiffStats { return &card.ToolCallDiffStats{Added: 86, Deleted: 14} },
+					Succeeded: prop.True,
+					Detail: func() {
+						ui.Text(wbText(locale,
+							"接通主对话区与无边框右侧伴随列；画布窄于 880\u00a0DIP 时自动切换为右对齐悬浮浮层。",
+							"Wired the main conversation column with a borderless companion lane; switches to a right-aligned overlay below 880\u00a0DIP.")).
+							Style(mutedCaption).Selectable()
+					},
+				}).Key("t1-call-edit")
 
-					card.ToolCall(t.t1Rows[2], card.ToolCallOptions{
-						Name:      wbProp(locale, "终端", "Shell"),
-						Summary:   prop.Str("go test ./internal/showcase/workbench/..."),
-						Status:    wbProp(locale, "通过", "Passed"),
-						Elapsed:   prop.Str("1.6s"),
-						NameWidth: toolNameW,
-						Icon:      icons.Terminal(),
-						IconTone:  card.ToolIconExecute,
-						Succeeded: prop.True,
-						Detail: func() {
-							ui.Text("ok  github.com/mira-lake/mila-ui/internal/showcase/workbench  1.58s").
-								Style(mono, mutedCaption).Selectable()
-						},
-					}).Key("t1-call-shell")
-				},
-			}).Key("turn-1-tools")
-			t.bindAnchor(t1Tools, "turn-1-tools")
-		}, s.Width(s.Fill), s.MinWidth(0))
+				card.ToolCall(t.t1Rows[2], card.ToolCallOptions{
+					Name:      wbProp(locale, "终端", "Shell"),
+					Summary:   prop.Str("go test ./internal/showcase/workbench/..."),
+					Status:    wbProp(locale, "通过", "Passed"),
+					Elapsed:   prop.Str("1.6s"),
+					NameWidth: toolNameW,
+					Icon:      icons.Terminal(),
+					IconTone:  card.ToolIconExecute,
+					Succeeded: prop.True,
+					Detail: func() {
+						ui.Text("ok  github.com/mira-lake/mila-ui/internal/showcase/workbench  1.58s").
+							Style(mono, mutedCaption).Selectable()
+					},
+				}).Key("t1-call-shell")
+			},
+		}).Key("turn-1-tools")
+		t.bindAnchor(t1Tools, "turn-1-tools")
 
 		// Assistant prose via genuine MarkdownReader (unframed directly on canvas).
 		prose1 := wbText(locale,
@@ -293,34 +289,30 @@ func renderSampleReview(t *sessionTranscriptState, locale string, reduced bool, 
 				"canDock := availW >= 880 && !disabled\n"+
 				"docked := canDock && !prefs.UserClosed\n"+
 				"```")
-		wbWithReduced(reduced, func() {
-			threadpanel.SessionReply(&t.t1Prose, prose1, threadpanel.SessionReplyOptions{}).Key("turn-1-assistant")
-		}, s.Width(s.Fill), s.MinWidth(0))
+		threadpanel.SessionReply(&t.t1Prose, prose1, threadpanel.SessionReplyOptions{}).Key("turn-1-assistant")
 
 		// Compact TurnChanges summary bar (starts collapsed, opens on click).
-		wbWithReduced(reduced, func() {
-			t1Changes := diffviewer.TurnChanges(&t.t1Changes, []diffviewer.FileChange{
-				{ID: "tc-review-view", Path: "internal/review/view.go", Kind: diffviewer.FileModified, Stats: diffviewer.DiffCounts{Added: 88, Deleted: 20, Status: diffviewer.StatsComplete}},
-				{ID: "tc-review-store", Path: "internal/review/state/store.go", Kind: diffviewer.FileModified, Stats: diffviewer.DiffCounts{Added: 46, Deleted: 8, Status: diffviewer.StatsComplete}},
-				{ID: "tc-review-doc", Path: "docs/review.md", Kind: diffviewer.FileModified, Stats: diffviewer.DiffCounts{Added: 18, Deleted: 4, Status: diffviewer.StatsComplete}},
-			}, diffviewer.TurnChangesOptions{
-				OnOpenDiff: func(fc diffviewer.FileChange) {
-					if act.OnOpenChanges != nil {
-						act.OnOpenChanges(fc.Path)
-					}
-				},
-				OnOpenAll: func() {
-					if act.OnOpenChanges != nil {
-						act.OnOpenChanges("")
-					}
-				},
-			}).Key("turn-1-changes")
-			t.bindAnchor(t1Changes, "turn-1-changes")
-		}, s.Width(s.Fill), s.MinWidth(0))
+		t1Changes := diffviewer.TurnChanges(&t.t1Changes, []diffviewer.FileChange{
+			{ID: "tc-review-view", Path: "internal/review/view.go", Kind: diffviewer.FileModified, Stats: diffviewer.DiffCounts{Added: 88, Deleted: 20, Status: diffviewer.StatsComplete}},
+			{ID: "tc-review-store", Path: "internal/review/state/store.go", Kind: diffviewer.FileModified, Stats: diffviewer.DiffCounts{Added: 46, Deleted: 8, Status: diffviewer.StatsComplete}},
+			{ID: "tc-review-doc", Path: "docs/review.md", Kind: diffviewer.FileModified, Stats: diffviewer.DiffCounts{Added: 18, Deleted: 4, Status: diffviewer.StatsComplete}},
+		}, diffviewer.TurnChangesOptions{
+			OnOpenDiff: func(fc diffviewer.FileChange) {
+				if act.OnOpenChanges != nil {
+					act.OnOpenChanges(fc.Path)
+				}
+			},
+			OnOpenAll: func() {
+				if act.OnOpenChanges != nil {
+					act.OnOpenChanges("")
+				}
+			},
+		}).Key("turn-1-changes")
+		t.bindAnchor(t1Changes, "turn-1-changes")
 	})
 
 }
-func renderSampleQuestion(t *sessionTranscriptState, locale string, reduced bool, act sessionTranscriptActions) {
+func renderSampleQuestion(t *sessionTranscriptState, locale string, act sessionTranscriptActions) {
 	mutedCaption := wbStyle(wbRecipeMutedCaption)
 	mono := wbStyle(wbRecipeMonoFont)
 	// ---- Turn 2: Follow-up -> Interactive Q&A Card ("一问一答") -> Standalone ToolCall -> Concise answer ----
@@ -351,100 +343,92 @@ func renderSampleQuestion(t *sessionTranscriptState, locale string, reduced bool
 			}
 			return wbText(locale, "待确认", "Needs answer")
 		}
-		wbWithReduced(reduced, func() {
-			qaCard := card.ToolCall(t.qaOpen, card.ToolCallOptions{
-				Name:          wbProp(locale, "提问", "Question"),
-				Summary:       qaSummary,
-				Status:        qaStatus,
-				NameWidth:     68,
-				Icon:          icons.MessageCircleQuestionMark(),
-				IconTone:      card.ToolIconSand,
-				SoftAttention: func() bool { return !t.qaConfirmed.Get() },
-				Succeeded:     t.qaConfirmed.Get,
-				Detail: func() {
-					ui.Column().Key("qa-body").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
-						ui.Text(wbText(locale,
-							"WorkingBar 右侧已经自带 Todo 快捷按钮，右侧辅助面板默认展示哪一组卡片更合适？",
-							"WorkingBar already includes a quick Todo trigger. Which default card set should the companion panel show?")).
-							Style(wbStyle(wbRecipePrimaryLabel), s.FontWeight(500))
+		qaCard := card.ToolCall(t.qaOpen, card.ToolCallOptions{
+			Name:          wbProp(locale, "提问", "Question"),
+			Summary:       qaSummary,
+			Status:        qaStatus,
+			NameWidth:     68,
+			Icon:          icons.MessageCircleQuestionMark(),
+			IconTone:      card.ToolIconSand,
+			SoftAttention: func() bool { return !t.qaConfirmed.Get() },
+			Succeeded:     t.qaConfirmed.Get,
+			Detail: func() {
+				ui.Column().Key("qa-body").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
+					ui.Text(wbText(locale,
+						"WorkingBar 右侧已经自带 Todo 快捷按钮，右侧辅助面板默认展示哪一组卡片更合适？",
+						"WorkingBar already includes a quick Todo trigger. Which default card set should the companion panel show?")).
+						Style(wbStyle(wbRecipePrimaryLabel), s.FontWeight(500))
 
-						wbWithReduced(reduced, func() {
-							radiocard.RadioCards(t.qaChoice, []radiocard.Option{
-								{
-									ID:          "three-cards",
-									Label:       wbText(locale, "默认 3 张卡（执行环境 / 上下文 / 协作）", "Default 3 cards (Environment / Context / Collaboration)"),
-									Description: wbText(locale, "执行计划留在面板设置里按需开启，减少与 WorkingBar 重复。", "Keep Execution plan optional in panel settings to avoid duplicating WorkingBar."),
-									Meta:        wbText(locale, "推荐", "Top pick"),
-								},
-								{
-									ID:          "four-cards",
-									Label:       wbText(locale, "保留全部 4 张卡，执行计划默认折起", "Keep all 4 cards with Execution plan folded"),
-									Description: wbText(locale, "在右侧始终露出单行进度摘要，点击即可展开完整清单。", "Always show a single-line plan summary in the companion pane that expands on click."),
-								},
-							}, radiocard.Options{
-								Label:   wbProp(locale, "辅助面板默认卡片配置", "Companion default cards"),
-								Layout:  radiocard.List,
-								Compact: true,
-								OnChange: func(_ string) {
-									t.qaConfirmed.Set(false)
-								},
-							}).Key("qa-options")
-						}, s.Width(s.Fill), s.MinWidth(0))
+					radiocard.RadioCards(t.qaChoice, []radiocard.Option{
+						{
+							ID:          "three-cards",
+							Label:       wbText(locale, "默认 3 张卡（执行环境 / 上下文 / 协作）", "Default 3 cards (Environment / Context / Collaboration)"),
+							Description: wbText(locale, "执行计划留在面板设置里按需开启，减少与 WorkingBar 重复。", "Keep Execution plan optional in panel settings to avoid duplicating WorkingBar."),
+							Meta:        wbText(locale, "推荐", "Top pick"),
+						},
+						{
+							ID:          "four-cards",
+							Label:       wbText(locale, "保留全部 4 张卡，执行计划默认折起", "Keep all 4 cards with Execution plan folded"),
+							Description: wbText(locale, "在右侧始终露出单行进度摘要，点击即可展开完整清单。", "Always show a single-line plan summary in the companion pane that expands on click."),
+						},
+					}, radiocard.Options{
+						Label:   wbProp(locale, "辅助面板默认卡片配置", "Companion default cards"),
+						Layout:  radiocard.List,
+						Compact: true,
+						OnChange: func(_ string) {
+							t.qaConfirmed.Set(false)
+						},
+					}).Key("qa-options")
 
-						ui.Row().Key("qa-actions").Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.End), s.Gap(theme.SpaceTight)).Children(func() {
-							confirmLabel := func() string {
-								if t.qaConfirmed.Get() {
-									return wbText(locale, "已应用", "Applied")
-								}
-								return wbText(locale, "应用并确认", "Apply & confirm")
+					ui.Row().Key("qa-actions").Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.End), s.Gap(theme.SpaceTight)).Children(func() {
+						confirmLabel := func() string {
+							if t.qaConfirmed.Get() {
+								return wbText(locale, "已应用", "Applied")
 							}
-							confirm := button.Button(confirmLabel, button.Options{
-								Style: button.Style{
-									Variant: button.Primary,
-									Size:    button.Small,
-								},
-							}).Disabled(t.qaConfirmed.Get).Key("qa-confirm-btn")
-							onLaunchClick(confirm, func() {
-								if t.qaConfirmed.Peek() {
-									return
-								}
-								t.qaConfirmed.Set(true)
-								if act.OnApplyB2Mode != nil {
-									act.OnApplyB2Mode(t.qaChoice.Peek() == "four-cards")
-								}
-							})
+							return wbText(locale, "应用并确认", "Apply & confirm")
+						}
+						confirm := button.Button(confirmLabel, button.Options{
+							Style: button.Style{
+								Variant: button.Primary,
+								Size:    button.Small,
+							},
+						}).Disabled(t.qaConfirmed.Get).Key("qa-confirm-btn")
+						wbGuardedClick(confirm, func() {
+							if t.qaConfirmed.Peek() {
+								return
+							}
+							t.qaConfirmed.Set(true)
+							if act.OnApplyB2Mode != nil {
+								act.OnApplyB2Mode(t.qaChoice.Peek() == "four-cards")
+							}
 						})
 					})
-				},
-			}).Key("turn-2-qa")
-			t.bindAnchor(qaCard, "turn-2-qa")
-		}, s.Width(s.Fill), s.MinWidth(0))
+				})
+			},
+		}).Key("turn-2-qa")
+		t.bindAnchor(qaCard, "turn-2-qa")
 
 		// Standalone settled ToolCall showing config sync.
-		wbWithReduced(reduced, func() {
-			card.ToolCall(t.t2SyncOpen, card.ToolCallOptions{
-				Name:      wbProp(locale, "配置", "Config"),
-				Summary:   wbProp(locale, "WorkingBar 顶部挂件 · 辅助面板默认 3 卡与拖拽排序", "WorkingBar TopTray · Companion 3-card defaults & drag reorder"),
-				Status:    wbProp(locale, "已完成", "Done"),
-				Elapsed:   prop.Str("0.3s"),
-				NameWidth: 68,
-				Icon:      icons.SlidersHorizontal(),
-				IconTone:  card.ToolIconIndigo,
-				Succeeded: prop.True,
-				Detail: func() {
-					ui.Text("TopTray: WorkingBar(Docked) + TodoPopover + GoalPopover + TaskMonitor\nCompanion order: [env, context, collab, plan] · default visible: 3").
-						Style(mono, mutedCaption).Selectable()
-				},
-			}).Key("turn-2-sync")
-		}, s.Width(s.Fill), s.MinWidth(0))
+		card.ToolCall(t.t2SyncOpen, card.ToolCallOptions{
+			Name:      wbProp(locale, "配置", "Config"),
+			Summary:   wbProp(locale, "WorkingBar 顶部挂件 · 辅助面板默认 3 卡与拖拽排序", "WorkingBar TopTray · Companion 3-card defaults & drag reorder"),
+			Status:    wbProp(locale, "已完成", "Done"),
+			Elapsed:   prop.Str("0.3s"),
+			NameWidth: 68,
+			Icon:      icons.SlidersHorizontal(),
+			IconTone:  card.ToolIconIndigo,
+			Succeeded: prop.True,
+			Detail: func() {
+				ui.Text("TopTray: WorkingBar(Docked) + TodoPopover + GoalPopover + TaskMonitor\nCompanion order: [env, context, collab, plan] · default visible: 3").
+					Style(mono, mutedCaption).Selectable()
+			},
+		}).Key("turn-2-sync")
 
 		// Concise final Markdown answer.
 		prose2 := wbText(locale,
 			"配置已生效：输入框上方常驻 **Docked WorkingBar**（静默态继续保留读数与快捷挂件），右侧辅助面板默认展示 **执行环境 / 上下文 / 协作** 三张卡，右键右上角图标可随时拖拽重排或开启执行计划。",
 			"Configuration updated: the **Docked WorkingBar** stays visible in its quiet settled face above the composer with quick Todo/Goal/Task triggers, while the companion panel defaults to **Environment / Context / Collaboration** and lets you toggle or reorder all four cards from the top-right context popover.")
-		wbWithReduced(reduced, func() {
-			threadpanel.SessionReply(&t.t2Prose, prose2, threadpanel.SessionReplyOptions{}).Key("turn-2-assistant")
-		}, s.Width(s.Fill), s.MinWidth(0))
+		threadpanel.SessionReply(&t.t2Prose, prose2, threadpanel.SessionReplyOptions{}).Key("turn-2-assistant")
 	})
 
 }

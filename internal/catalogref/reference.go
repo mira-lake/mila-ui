@@ -1,4 +1,6 @@
-// Package catalogref recognizes registered form references copied into search.
+// Package catalogref recognizes registered form references copied into search,
+// matches CJK compound search terms, and parses and validates the canonical
+// component guide registry.
 package catalogref
 
 import (

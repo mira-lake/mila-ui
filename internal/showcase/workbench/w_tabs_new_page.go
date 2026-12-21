@@ -27,7 +27,7 @@ type b1NewTabAction struct {
 	OnLaunch    func()
 }
 
-func renderNewTabPage(title string, contextLine ui.Reader[string], actions []b1NewTabAction, reduced bool) {
+func renderNewTabPage(title string, contextLine ui.Reader[string], actions []b1NewTabAction) {
 	tokens := theme.TokensOf()
 	ui.Column().Key("wb-new-tab-page").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0),
 		wbStyle(wbRecipeSurfaceCanvas),
@@ -45,14 +45,14 @@ func renderNewTabPage(title string, contextLine ui.Reader[string], actions []b1N
 			ui.Row().Key("wb-new-tab-actions").Style(style.Width(style.Fill), style.MinWidth(0),
 				style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Stretch)).Children(func() {
 				for _, action := range actions {
-					renderNewTabAction(action, reduced)
+					renderNewTabAction(action)
 				}
 			})
 		})
 	})
 }
 
-func renderNewTabAction(action b1NewTabAction, reduced bool) {
+func renderNewTabAction(action b1NewTabAction) {
 	tokens := theme.TokensOf()
 	direction := ui.Current().Direction
 	card := button.Button(action.Title, button.Options{
@@ -90,6 +90,6 @@ func renderNewTabAction(action b1NewTabAction, reduced bool) {
 		style.Height(b1NewTabCardHeight), style.Align(style.Start), style.Justify(style.Start), style.Padding(theme.SpaceControl),
 		style.Radius(func() float32 { return tokens.Get().Radius.Card })).Description(action.Description)
 	if action.OnLaunch != nil {
-		onLaunchClick(card, action.OnLaunch)
+		wbGuardedClick(card, action.OnLaunch)
 	}
 }

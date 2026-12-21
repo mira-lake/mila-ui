@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/x/meter"
 	"github.com/mira-lake/mila-ui/x/session"
 )
 
@@ -98,12 +99,19 @@ func (s *State) watchReplyDeadlines(locale string) {
 // The host only tracks transitions. A mounted view schedules the fragments
 // between them independently.
 func (s *sessionViewState) sessionDeadline() time.Time {
-	if s.script != nil {
-		return s.working.turn.Peek().due
+	var next time.Time
+	include := func(at time.Time) {
+		if !at.IsZero() && (next.IsZero() || at.Before(next)) {
+			next = at
+		}
+	}
+	if s.script != nil && s.working.turn != nil {
+		include(s.working.turn.Peek().due)
 	}
 	if s.compaction != nil {
-		s.compaction.Get()
-		return s.compactDue
+		if s.compaction.Get().Phase == meter.ContextCompactionRunning && s.compactReqID != "" {
+			include(s.compactDue)
+		}
 	}
-	return time.Time{}
+	return next
 }

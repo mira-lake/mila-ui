@@ -119,7 +119,7 @@ func (f *projectConfig) scopeCard() {
 					reset := button.Button(wbText(locale, "恢复继承", "Reset to inherited"), button.Options{
 						Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 					})
-					onProjectClick(reset, func() {
+					wbGuardedClick(reset, func() {
 						if !f.current() {
 							return
 						}
@@ -128,18 +128,16 @@ func (f *projectConfig) scopeCard() {
 						bumpRev(f.automation)
 					})
 				})
-				wbWithReduced(f.reduced, func() {
-					picker.Select(f.nodeScope, choices, picker.SelectOptions{
-						Label: wbProp(locale, "配置作用域", "Configuration scope"), PopupWidth: projectsConfigScopePopupW,
-						OnChange: func() {
-							if !f.current() {
-								return
-							}
-							f.Draft.ConfigNodeScope = f.nodeScope.Peek()
-							f.Draft.clearInlineInputs()
-						},
-					}).Style(s.Width(projectsConfigScopePickerW), s.NoShrink(true))
-				}, s.NoShrink(true))
+				picker.Select(f.nodeScope, choices, picker.SelectOptions{
+					Label: wbProp(locale, "配置作用域", "Configuration scope"), PopupWidth: projectsConfigScopePopupW,
+					OnChange: func() {
+						if !f.current() {
+							return
+						}
+						f.Draft.ConfigNodeScope = f.nodeScope.Peek()
+						f.Draft.clearInlineInputs()
+					},
+				}).Style(s.Width(projectsConfigScopePickerW), s.NoShrink(true))
 			})
 		})
 	})
@@ -185,24 +183,22 @@ func (e projectAutomationEditor) hookRow(sec *settings.Scope, setup bool) {
 	var trailing func()
 	if e.node != "" {
 		trailing = func() {
-			wbWithReduced(e.reduced, func() {
-				picker.Select(policy, []picker.SelectOption{
-					{ID: string(hookPolicyInherit), Label: wbText(locale, "继承通用", "Inherit")},
-					{ID: string(hookPolicyAppend), Label: wbText(locale, "追加执行", "Append")},
-					{ID: string(hookPolicyLocal), Label: wbText(locale, "仅此节点", "Local only")},
-					{ID: string(hookPolicyDisable), Label: wbText(locale, "跳过脚本", "Disable")},
-				}, picker.SelectOptions{
-					Label: prop.Str(label), PopupWidth: projectsConfigPolicyPopupW,
-					OnChange: func() {
-						*field = projectHookPolicy(policy.Peek())
-						if *field != hookPolicyInherit {
-							e.edited()
-						} else {
-							bumpRev(e.automation)
-						}
-					},
-				}).Style(s.Width(projectsConfigPolicyW), s.NoShrink(true))
-			}, s.NoShrink(true))
+			picker.Select(policy, []picker.SelectOption{
+				{ID: string(hookPolicyInherit), Label: wbText(locale, "继承通用", "Inherit")},
+				{ID: string(hookPolicyAppend), Label: wbText(locale, "追加执行", "Append")},
+				{ID: string(hookPolicyLocal), Label: wbText(locale, "仅此节点", "Local only")},
+				{ID: string(hookPolicyDisable), Label: wbText(locale, "跳过脚本", "Disable")},
+			}, picker.SelectOptions{
+				Label: prop.Str(label), PopupWidth: projectsConfigPolicyPopupW,
+				OnChange: func() {
+					*field = projectHookPolicy(policy.Peek())
+					if *field != hookPolicyInherit {
+						e.edited()
+					} else {
+						bumpRev(e.automation)
+					}
+				},
+			}).Style(s.Width(projectsConfigPolicyW), s.NoShrink(true))
 		}
 	}
 	sec.StackedRow(settings.StackedRowOptions{
@@ -256,11 +252,9 @@ func (e projectAutomationEditor) setup() {
 		input.Input(text, input.Options{
 			Label: wbProp(locale, "建树后脚本", "Setup command"), Placeholder: prop.Str("pnpm install"), Size: button.Small,
 		}).Style(wbStyle(wbRecipeMonoFont))
-		wbWithReduced(e.reduced, func() {
-			checkbox.Checkbox(wait, checkbox.Options{
-				Label: wbProp(locale, "等前置脚本完成后再启动 Agent", "Wait for setup before starting Agent"),
-			}).OnChange(func() { h.WaitBeforeAgent = wait.Peek(); e.edited() })
-		})
+		checkbox.Checkbox(wait, checkbox.Options{
+			Label: wbProp(locale, "等前置脚本完成后再启动 Agent", "Wait for setup before starting Agent"),
+		}).OnChange(func() { h.WaitBeforeAgent = wait.Peek(); e.edited() })
 	})
 }
 
@@ -276,18 +270,15 @@ func (e projectAutomationEditor) teardown() {
 				Label: wbProp(locale, "删树前脚本", "Teardown command"), Placeholder: prop.Str("docker compose down"), Size: button.Small,
 			}).Style(wbStyle(wbRecipeMonoFont))
 		})
-		wbWithReduced(e.reduced, func() {
-			picker.Select(timeout, []picker.SelectOption{{ID: "60", Label: "60s"}, {ID: "120", Label: "120s"}, {ID: "300", Label: "300s"}}, picker.SelectOptions{
-				Label: wbProp(locale, "删树超时", "Teardown timeout"), PopupWidth: projectsConfigTimeoutPopupW,
-				OnChange: func() {
-					if n, err := strconv.Atoi(timeout.Peek()); err == nil && n > 0 {
-						e.Draft.TeardownTimeoutID = timeout.Peek()
-						h.TeardownTimeoutSec = n
-						e.edited()
-					}
-				},
-			}).Style(s.Width(projectsConfigTimeoutWidth), s.NoShrink(true))
-		}, s.NoShrink(true))
+		picker.Select(timeout, []picker.SelectOption{{ID: "60", Label: "60s"}, {ID: "120", Label: "120s"}, {ID: "300", Label: "300s"}}, picker.SelectOptions{
+			Label: wbProp(locale, "删树超时", "Teardown timeout"), PopupWidth: projectsConfigTimeoutPopupW,
+			OnChange: func() {
+				if n, err := strconv.Atoi(timeout.Peek()); err == nil && n > 0 {
+					h.TeardownTimeoutSec = n
+					e.edited()
+				}
+			},
+		}).Style(s.Width(projectsConfigTimeoutWidth), s.NoShrink(true))
 	})
 }
 
@@ -324,9 +315,7 @@ func (e projectAutomationEditor) text(field *string) *ui.Signal[string] {
 
 func (e projectAutomationEditor) check(field *bool, label string) *ui.Signal[bool] {
 	v := ui.NewSignal(*field)
-	wbWithReduced(e.reduced, func() {
-		checkbox.Checkbox(v, checkbox.Options{Label: prop.Str(label)}).OnChange(func() { *field = v.Peek() })
-	})
+	checkbox.Checkbox(v, checkbox.Options{Label: prop.Str(label)}).OnChange(func() { *field = v.Peek() })
 	return v
 }
 
@@ -338,14 +327,14 @@ func (e projectAutomationEditor) addButton(label string, a, b *ui.Signal[string]
 			Variant: button.Neutral, Size: button.Compact,
 		},
 	}).Disabled(func() bool { return strings.TrimSpace(a.Get()) == "" || strings.TrimSpace(b.Get()) == "" })
-	onProjectClick(addButton, add)
+	wbGuardedClick(addButton, add)
 }
 
 func (e projectAutomationEditor) removeButton(label string, remove func()) {
 	removeButton := button.IconButton(label, icons.X(), button.Style{
 		Variant: button.Quiet, Size: button.Compact,
 	})
-	onProjectClick(removeButton, func() {
+	wbGuardedClick(removeButton, func() {
 		remove()
 		bumpRev(e.automation)
 	})
@@ -467,18 +456,14 @@ func (e projectAutomationEditor) copies() {
 						if e.node != "" {
 							for _, pat := range d.Automation.CopyPatterns {
 								p := pat
-								wbWithReduced(e.reduced, func() {
-									tag.Tag(p+" · "+wbText(locale, "通用", "shared"), tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle})
-								})
+								tag.Tag(p+" · "+wbText(locale, "通用", "shared"), tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle})
 							}
 						}
 						ui.For(func() []string { e.automation.Get(); return e.cfg.CopyPatterns }, stringKey, func(pattern string) {
-							wbWithReduced(e.reduced, func() {
-								tag.Tag(pattern, tag.Options{
-									Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Outline,
-									CloseLabel: wbProp(locale, "移除复制规则 · "+pattern, "Remove copy pattern · "+pattern),
-									OnClose:    func() { d.removeCopyPattern(pattern); bumpRev(e.automation) },
-								})
+							tag.Tag(pattern, tag.Options{
+								Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Outline,
+								CloseLabel: wbProp(locale, "移除复制规则 · "+pattern, "Remove copy pattern · "+pattern),
+								OnClose:    func() { d.removeCopyPattern(pattern); bumpRev(e.automation) },
 							})
 						})
 					})

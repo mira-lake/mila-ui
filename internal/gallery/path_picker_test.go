@@ -1,16 +1,13 @@
 package gallery
 
 import (
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/galleryfont"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestPathPickerCatalogRegistrationAndRoutes(t *testing.T) {
@@ -116,115 +113,6 @@ func TestPathPickerGalleryLoadingScenarioToggle(t *testing.T) {
 	}
 	if _, ok := tt.AccessByRole(ui.RoleListItem, "atlas-api"); !ok || tt.HasText("Loading directory") {
 		t.Fatal("leaving the scenario did not restore the repository row")
-	}
-}
-
-func TestPathPickerVisualEvidence(t *testing.T) {
-	if os.Getenv("MILA_EVIDENCE") == "" {
-		return
-	}
-	_ = galleryfont.Register()
-
-	modes := []struct {
-		name string
-		mode theme.AppearanceMode
-	}{
-		{"light", theme.AppearanceLight},
-		{"dark", theme.AppearanceDark},
-		{"oled", theme.AppearanceBlack},
-	}
-
-	for _, m := range modes {
-		s := New()
-		s.fontFamily = galleryfont.Family
-		s.ComponentsOnly = true
-		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
-		s.RestoreBrowserLocation("#components/PathPicker-01")
-		tt := newGalleryTester(t, s.View, 1280, 860)
-		tt.SetLocale("zh-Hans")
-		tt.Frame()
-		// Highlight first folder so active row + Tab▸ drill pill + settled footer CTA are visible.
-		if cb, ok := tt.AccessByRole(ui.RoleComboBox, ""); ok {
-			tt.ClickAt(ui.Point{X: cb.Bounds.X + cb.Bounds.W - 16, Y: cb.Bounds.Y + cb.Bounds.H/2})
-			tt.Key(0, ui.KeyDown)
-			tt.Frame()
-			tt.Advance(200 * time.Millisecond)
-		}
-		shot(t, tt, "pathpicker-01-"+m.name)
-
-		// Open real modal dialog.
-		if btn, ok := tt.AccessByRole(ui.RoleButton, "以模态对话框打开"); ok {
-			tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
-			tt.Frame()
-			tt.Key(0, ui.KeyDown)
-			tt.Frame()
-			tt.Advance(200 * time.Millisecond)
-			shot(t, tt, "pathpicker-01-dialog-"+m.name)
-		}
-		s.Close()
-	}
-
-	// Capture key states: CreateAuto, Inline Create, Permission Denied + Narrow.
-	{
-		s := New()
-		s.fontFamily = galleryfont.Family
-		s.ComponentsOnly = true
-		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		s.RestoreBrowserLocation("#components/PathPicker-01")
-		tt := newGalleryTester(t, s.View, 1280, 860)
-		tt.SetLocale("zh-Hans")
-		tt.Frame()
-		s.PathPickers.BrowserForm.PolicyKey.Set("auto")
-		tt.Frame()
-		if cb, ok := tt.AccessByRole(ui.RoleComboBox, ""); ok {
-			tt.ClickAt(ui.Point{X: cb.Bounds.X + cb.Bounds.W - 16, Y: cb.Bounds.Y + cb.Bounds.H/2})
-			tt.Type("sandbox-v2")
-			tt.Frame()
-			tt.Advance(200 * time.Millisecond)
-		}
-		shot(t, tt, "pathpicker-01-create-auto")
-
-		s.PathPickers.BrowserForm.PolicyKey.Set("explicit")
-		s.PathPickers.BrowserForm.applyScenario("ready")
-		tt.Frame()
-		s.PathPickers.BrowserForm.main().BeginCreateFolder("mila-ui")
-		tt.Frame()
-		tt.Advance(200 * time.Millisecond)
-		shot(t, tt, "pathpicker-01-inline-create")
-
-		s.PathPickers.BrowserForm.main().CancelCreateFolder()
-		s.PathPickers.BrowserForm.Narrow.Set(true)
-		s.PathPickers.BrowserForm.applyScenario("denied")
-		tt.Frame()
-		tt.Advance(200 * time.Millisecond)
-		shot(t, tt, "pathpicker-01-denied-narrow")
-		s.Close()
-	}
-
-	// Capture PathPicker-02 PathInput completion popover across Light, Dark, and OLED,
-	// plus CreateAuto inline indicator + popover card.
-	for _, m := range modes {
-		s := New()
-		s.fontFamily = galleryfont.Family
-		s.ComponentsOnly = true
-		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
-		s.RestoreBrowserLocation("#components/PathPicker-02")
-		tt := newGalleryTester(t, s.View, 1280, 860)
-		tt.SetLocale("zh-Hans")
-		tt.Frame()
-		if cb, ok := tt.AccessByRole(ui.RoleComboBox, "Workspace 目录"); ok {
-			tt.ClickAt(ui.Point{X: cb.Bounds.X + cb.Bounds.W - 16, Y: cb.Bounds.Y + cb.Bounds.H/2})
-			tt.Frame()
-			tt.Type("mi")
-			tt.Frame()
-		}
-		shot(t, tt, "pathpicker-02-popover-"+m.name)
-		if m.name == "dark" {
-			tt.Type("ssing-app")
-			tt.Frame()
-			shot(t, tt, "pathpicker-02-create-auto-dark")
-		}
-		s.Close()
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -26,7 +27,7 @@ type settingsSwitch struct {
 	change                         func(bool)
 }
 
-func (sw settingsSwitch) mount(sc *settings.Scope, reduced bool) ui.Element {
+func (sw settingsSwitch) mount(sc *settings.Scope) ui.Element {
 	value := ui.NewSignal(ui.Untrack(sw.read))
 	ui.Watch(sw.read, func(next, _ bool) { value.Set(next) })
 	label := sw.label
@@ -37,21 +38,19 @@ func (sw settingsSwitch) mount(sc *settings.Scope, reduced bool) ui.Element {
 		Title: prop.Str(sw.title), Description: prop.Str(sw.description), Leading: sw.leading,
 		Modified: func() bool { return value.Get() != sw.defaultOn },
 	}, func() {
-		wbWithReduced(reduced, func() {
-			el := toggle.Switch(value, toggle.SwitchOptions{
-				Label: prop.Str(label),
-			}).Key("sw-" + sw.key).OnChange(func() {
-				sw.change(value.Peek())
-				// A synchronous host callback may restore the previous preference.
-				// The projection then compares equal and the watch will not fire.
-				if committed := sw.read(); committed != value.Peek() {
-					value.Set(committed)
-				}
-			})
-			if sw.disabled != nil {
-				el.Disabled(sw.disabled)
+		el := toggle.Switch(value, toggle.SwitchOptions{
+			Label: prop.Str(label),
+		}).Key("sw-" + sw.key).OnChange(func() {
+			sw.change(value.Peek())
+			// A synchronous host callback may restore the previous preference.
+			// The projection then compares equal and the watch will not fire.
+			if committed := sw.read(); committed != value.Peek() {
+				value.Set(committed)
 			}
 		})
+		if sw.disabled != nil {
+			el.Disabled(sw.disabled)
+		}
 	}).Key("row-" + sw.key)
 	if sw.disabled != nil {
 		row.Disabled(sw.disabled)
@@ -85,18 +84,18 @@ func (d *settingsDemo) stop() {
 	}
 }
 
-func (d *settingsDemo) play(reduced bool) {
+func (d *settingsDemo) play() {
 	c := ui.Current()
-	if reduced || c.WindowHidden().Peek() {
+	if motion.Reduced().Peek() || c.WindowHidden().Peek() {
 		d.stop()
 		return
 	}
 	d.run.Set(&settingsPlayback{started: c.Now(), pulse: ui.NewSignal(false), released: ui.NewSignal(false)})
 }
 
-func (d *settingsDemo) bind(reduced bool, sidebar bool) {
+func (d *settingsDemo) bind(sidebar bool) {
 	c := ui.Current()
-	hidden, reduce := c.WindowHidden(), reducedReader(reduced)
+	hidden, reduce := c.WindowHidden(), motion.Reduced()
 	ui.OnCleanup(d.stop)
 	ui.Watch(func() bool { return hidden.Get() || reduce.Get() }, func(blocked, _ bool) {
 		if blocked {

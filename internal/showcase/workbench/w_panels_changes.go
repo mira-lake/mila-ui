@@ -8,11 +8,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
-func (s *State) renderChangesPanel(locale string, _ ui.Reader[float32], reduced ui.Reader[bool]) {
+func (s *State) renderChangesPanel(locale string) {
 	p := s.panels()
 	data := panelData(p.changesRev, locale, p.changesData)
 	stage := func(path string, staged bool) {
@@ -76,14 +75,7 @@ func (s *State) renderChangesPanel(locale string, _ ui.Reader[float32], reduced 
 			p.changes.Refresh()
 		},
 	}
-	render := func() {
-		threadpanel.ChangesPanel(&p.changes, data, opts).Key("wb-c1-changes-panel").Style(style.Grow(1), style.MinHeight(0))
-	}
-	if reduced != nil {
-		theme.WithReducedMotion(reduced, render).Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0))
-	} else {
-		render()
-	}
+	threadpanel.ChangesPanel(&p.changes, data, opts).Key("wb-c1-changes-panel").Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0))
 	panelFeedback("wb-c1-changes-feedback", locale, p.changesFeedback)
 }
 
@@ -141,7 +133,7 @@ func (p *c1PanelsState) discardFileDialog(locale string, active func() bool, cha
 		cancel := button.Button(wbText(locale, "取消", "Cancel"), button.Options{
 			Style: button.Style{Variant: button.Neutral, Size: button.Small},
 		}).Key("cancel-discard").AutoFocus()
-		onProjectClick(cancel, func() {
+		wbGuardedClick(cancel, func() {
 			if available() {
 				closeDialog()
 			}
@@ -149,7 +141,7 @@ func (p *c1PanelsState) discardFileDialog(locale string, active func() bool, cha
 		confirm := button.Button(wbText(locale, "放弃改动", "Discard changes"), button.Options{
 			Style: button.Style{Variant: button.Danger, Size: button.Small},
 		}).Key("confirm-discard").Disabled(func() bool { return blocked() != "" })
-		onProjectClick(confirm, func() {
+		wbGuardedClick(confirm, func() {
 			if !open.Peek() || !available() {
 				return
 			}

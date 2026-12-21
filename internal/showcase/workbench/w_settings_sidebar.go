@@ -17,15 +17,15 @@ func isDynamicSidebarTopic(topic string) bool {
 	}
 }
 
-func (st *settingsInterfaceState) triggerSidebarDemo(topic string, reduced bool) {
+func (st *settingsInterfaceState) triggerSidebarDemo(topic string) {
 	st.sidebarTopic.Set(topic)
 	if topic == ifaceTopicReveal {
 		st.sidebarRevealSeq.Update(func(seq uint64) uint64 { return seq + 1 })
 	}
-	st.sidebarDemo.play(reduced)
+	st.sidebarDemo.play()
 }
 
-func (s *State) renderInterfaceSidebarTab(locale string, useSidePane bool, leftBg style.Color, reduced bool) {
+func (s *State) renderInterfaceSidebarTab(locale string, useSidePane bool) {
 	st := &s.settings.iface
 	hidden := ui.NewMemo(func() bool {
 		s.observeWorkspace()
@@ -40,7 +40,7 @@ func (s *State) renderInterfaceSidebarTab(locale string, useSidePane bool, leftB
 	}
 	preview := func(topic string) {
 		if isDynamicSidebarTopic(topic) && !(useSidePane && s.settings.stageClosed) {
-			st.triggerSidebarDemo(topic, reduced)
+			st.triggerSidebarDemo(topic)
 		} else {
 			st.sidebarDemo.stop()
 			st.sidebarTopic.Set(topic)
@@ -55,7 +55,7 @@ func (s *State) renderInterfaceSidebarTab(locale string, useSidePane bool, leftB
 				s.nav.notifyPrefsChange()
 			}
 		}
-		el := s.preferenceSwitch(sc, reduced, sw)
+		el := s.preferenceSwitch(sc, sw)
 		selectTopic := func(active bool) {
 			if active && st.sidebarTopic.Peek() != topic {
 				preview(topic)
@@ -169,11 +169,11 @@ func (s *State) renderInterfaceSidebarTab(locale string, useSidePane bool, leftB
 						Size:    button.Mini,
 					},
 				}).Key("narrow-replay-btn").OnClick(func() {
-					st.triggerSidebarDemo(st.sidebarTopic.Peek(), reduced)
+					st.triggerSidebarDemo(st.sidebarTopic.Peek())
 				})
 			},
 		}, func() {
-			s.renderSidebarStageContent(locale, leftBg, reduced, true)
+			s.renderSidebarStageContent(locale, true)
 		}, func() {
 			ui.Column().Key("iface-sidebar-narrow-body").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(renderControls)
 		}).Key("iface-sidebar-pinned")

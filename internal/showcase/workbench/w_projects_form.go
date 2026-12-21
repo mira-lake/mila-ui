@@ -24,12 +24,11 @@ type projectForm struct {
 	projects                          *[]projectRecord
 	nodes                             []nodeHostInfo
 	locale                            string
-	reduced                           bool
 	name, prefix, tab, message, field *ui.Signal[string]
 	scope                             *ui.Signal[string]
 }
 
-func newProjectForm(state *projectManagerState, projects *[]projectRecord, nodes []nodeHostInfo, locale string, reduced bool) *projectForm {
+func newProjectForm(state *projectManagerState, projects *[]projectRecord, nodes []nodeHostInfo, locale string) *projectForm {
 	d := &state.Draft
 	f := &projectForm{
 		projectManagerState: state,
@@ -37,7 +36,6 @@ func newProjectForm(state *projectManagerState, projects *[]projectRecord, nodes
 		projects:            projects,
 		nodes:               nodes,
 		locale:              locale,
-		reduced:             reduced,
 		name:                ui.NewSignal(d.Name),
 		prefix:              ui.NewSignal(d.Prefix),
 		tab:                 ui.NewSignal(d.ConfigTab),
@@ -90,7 +88,7 @@ func (f *projectForm) cancel() {
 }
 
 func (f *projectForm) actions(label func() string, onSaved func(projectRecord)) {
-	projectDialogButtons(f.locale, f.reduced, label, f.cancel, func() {
+	projectDialogButtons(f.locale, label, f.cancel, func() {
 		if !f.current() {
 			return
 		}
@@ -106,34 +104,32 @@ func (f *projectForm) actions(label func() string, onSaved func(projectRecord)) 
 	})
 }
 
-func projectDialogButtons(locale string, reduced bool, label func() string, cancel, submit func()) {
+func projectDialogButtons(locale string, label func() string, cancel, submit func()) {
 	cancelButton := button.Button(wbText(locale, "取消", "Cancel"), button.Options{
 		Style: button.Style{Variant: button.Neutral, Size: button.Small},
 	})
-	onProjectClick(cancelButton, cancel)
+	wbGuardedClick(cancelButton, cancel)
 	submitButton := button.Button(label, button.Options{
 		Style: button.Style{Variant: button.Primary, Size: button.Small},
 	})
-	onProjectClick(submitButton, submit)
+	wbGuardedClick(submitButton, submit)
 }
 
 func (f *projectForm) scopePicker(disableGlobal func() bool) {
 	locale := f.locale
-	wbWithReduced(f.reduced, func() {
-		segmented.Segmented(f.scope, func() []segmented.SegmentOption {
-			return []segmented.SegmentOption{
-				{ID: string(projectScopeGlobal), Label: wbText(locale, "全局节点", "Global"), Icon: icons.Globe(), Disabled: disableGlobal()},
-				{ID: string(projectScopeSingleNode), Label: wbText(locale, "单节点", "Single-node"), Icon: icons.Laptop()},
+	segmented.Segmented(f.scope, func() []segmented.SegmentOption {
+		return []segmented.SegmentOption{
+			{ID: string(projectScopeGlobal), Label: wbText(locale, "全局节点", "Global"), Icon: icons.Globe(), Disabled: disableGlobal()},
+			{ID: string(projectScopeSingleNode), Label: wbText(locale, "单节点", "Single-node"), Icon: icons.Laptop()},
+		}
+	}, segmented.Options{
+		Label: wbProp(locale, "节点范围", "Node scope"), Size: button.Small,
+		OnChange: func(id string) {
+			if f.current() {
+				f.syncDraftScopeChange(projectScope(id))
+				f.refresh()
 			}
-		}, segmented.Options{
-			Label: wbProp(locale, "节点范围", "Node scope"), Size: button.Small,
-			OnChange: func(id string) {
-				if f.current() {
-					f.syncDraftScopeChange(projectScope(id))
-					f.refresh()
-				}
-			},
-		})
+		},
 	})
 }
 
@@ -167,20 +163,19 @@ func renderProjectFormDialog(
 	projects *[]projectRecord,
 	nodes []nodeHostInfo,
 	locale string,
-	reduced bool,
 	onSaved func(projectRecord),
 	onRemoved func(string),
 ) {
 	if state == nil {
 		return
 	}
-	renderProjectAddDialog(state, projects, nodes, locale, reduced, onSaved)
+	renderProjectAddDialog(state, projects, nodes, locale, onSaved)
 	ui.DynamicOn(state.editOwner, func(owner *ui.ScrollState) {
 		if owner != nil {
-			renderProjectConfigDialog(state, projects, nodes, locale, reduced, onSaved, onRemoved)
+			renderProjectConfigDialog(state, projects, nodes, locale, onSaved, onRemoved)
 		}
 	})
-	renderProjectRelinkDialog(state, projects, nodes, locale, reduced, onSaved)
+	renderProjectRelinkDialog(state, projects, nodes, locale, onSaved)
 }
 
 func renderProjectRelinkDialog(
@@ -188,7 +183,6 @@ func renderProjectRelinkDialog(
 	projects *[]projectRecord,
 	nodes []nodeHostInfo,
 	locale string,
-	reduced bool,
 	onSaved func(projectRecord),
 ) {
 	if state == nil {
@@ -219,19 +213,17 @@ func renderProjectRelinkDialog(
 			fs := state.ensureFS()
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
-					wbWithReduced(reduced, func() {
-						picker.Select(node, projectNodeSelectOptions(nodes, locale), picker.SelectOptions{
-							Label: wbProp(locale, "目标节点", "Target node"), Placeholder: wbProp(locale, "选择节点", "Select node"),
-							PopupWidth: projectsNodePopupWidth,
-							OnChange: func() {
-								if !current() {
-									return
-								}
-								state.switchRelinkNode(node.Peek(), projectList(projects))
-								message.Set("")
-							},
-						}).Disabled(!state.relinkAllowNodePick).Style(s.Width(projectsNodeSelectWidth), s.NoShrink(true))
-					}, s.NoShrink(true))
+					picker.Select(node, projectNodeSelectOptions(nodes, locale), picker.SelectOptions{
+						Label: wbProp(locale, "目标节点", "Target node"), Placeholder: wbProp(locale, "选择节点", "Select node"),
+						PopupWidth: projectsNodePopupWidth,
+						OnChange: func() {
+							if !current() {
+								return
+							}
+							state.switchRelinkNode(node.Peek(), projectList(projects))
+							message.Set("")
+						},
+					}).Disabled(!state.relinkAllowNodePick).Style(s.Width(projectsNodeSelectWidth), s.NoShrink(true))
 					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 						ui.DynamicOn(func() *pathpicker.State {
 							state.observe()
@@ -252,7 +244,7 @@ func renderProjectRelinkDialog(
 									message.Set("")
 								}
 							}
-							opts := fs.pickerOptions(id, st, locale, reduced, "", func(pathpicker.ConfirmEvent) { change() })
+							opts := fs.pickerOptions(id, st, locale, "", func(pathpicker.ConfirmEvent) { change() })
 							opts.Placeholder = func() string {
 								state.observeRecords()
 								slug := "project"
@@ -261,22 +253,20 @@ func renderProjectRelinkDialog(
 								}
 								return joinNodeStylePath(fs.defaultStartPath(id), slug, fs.styleForNode(id))
 							}
-							wbWithReduced(reduced, func() {
-								pathpicker.PathInput(path, st, pathpicker.InputOptions{
-									Label:       wbProp(locale, "节点目录路径", "Node directory path"),
-									DialogTitle: prop.Str(wbText(locale, "选择节点目录 · ", "Select node directory · ") + id),
-									Invalid:     func() bool { return message.Get() != "" },
-									OnChange:    func(string) { change() },
-									Options:     opts,
-								})
-							}, s.Width(s.Fill), s.MinWidth(0))
+							pathpicker.PathInput(path, st, pathpicker.InputOptions{
+								Label:       wbProp(locale, "节点目录路径", "Node directory path"),
+								DialogTitle: prop.Str(wbText(locale, "选择节点目录 · ", "Select node directory · ") + id),
+								Invalid:     func() bool { return message.Get() != "" },
+								OnChange:    func(string) { change() },
+								Options:     opts,
+							})
 						})
 					})
 				})
 				ui.Show(func() bool { return message.Get() != "" }, func() { ui.Text(message).Style(wbStyle(wbRecipeCaptionRoleDanger)) })
 			})
 		}, func() {
-			projectDialogButtons(locale, reduced, func() string { return wbText(locale, "保存路径", "Save path") }, cancel, func() {
+			projectDialogButtons(locale, func() string { return wbText(locale, "保存路径", "Save path") }, cancel, func() {
 				if !current() {
 					return
 				}

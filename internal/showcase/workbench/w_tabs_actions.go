@@ -214,7 +214,6 @@ func (s *State) closeB1Tab(ctx b1ViewContext, projected []*b1Tab, id string) {
 			filePath:       tab.filePath,
 			diffScope:      tab.diffScope,
 			diffSHA:        tab.diffSHA,
-			artifactID:     tab.artifactID,
 			shellParent:    tab.shellParent,
 			shellNode:      tab.shellNode,
 			shellDir:       tab.shellDir,
@@ -313,7 +312,7 @@ func (s *State) restoreClosedB1Tab(locale string, ctx b1ViewContext, closedID st
 		}
 		return
 	}
-	label := s.relabelTab(locale, ctx, rec.ownerSessionID, rec.kind, rec.localSeq, rec.shellBranch, rec.artifactID, rec.collabMemberID, rec.label)
+	label := s.relabelTab(locale, ctx, rec.ownerSessionID, rec.kind, rec.localSeq, rec.shellBranch, rec.collabMemberID, rec.label)
 	restored := &b1Tab{
 		id:             rec.id,
 		kind:           rec.kind,
@@ -325,7 +324,6 @@ func (s *State) restoreClosedB1Tab(locale string, ctx b1ViewContext, closedID st
 		filePath:       rec.filePath,
 		diffScope:      rec.diffScope,
 		diffSHA:        rec.diffSHA,
-		artifactID:     rec.artifactID,
 		shellParent:    rec.shellParent,
 		shellNode:      rec.shellNode,
 		shellDir:       rec.shellDir,

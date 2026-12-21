@@ -156,6 +156,7 @@ func (s *State) Close() {
 	s.moduleSettingsPrimitives.previewApp = nil
 	s.appearanceSettings = appearance.SettingsState{}
 	s.moduleAppearanceSettings = appearance.SettingsState{}
+	s.drawerAppearanceSettings = appearance.SettingsState{}
 	s.RadioCards.Forms[6].ThemePicker = appearance.ThemePickerState{}
 	s.RadioCards.Modules[6].ThemePicker = appearance.ThemePickerState{}
 	s.RadioCards.Previews[6].ThemePicker = appearance.ThemePickerState{}
@@ -166,10 +167,17 @@ func (s *State) Close() {
 	s.moduleTableOfContents = nil
 	clear(s.taskCards[:])
 	clear(s.moduleTaskCards[:])
+	clear(s.Approvals[:])
 	s.TreeTables.close()
 	s.Timers = timerFamily{}
 	s.CodeEditors.close()
 	s.MarkdownEditors.close()
+	for i := range s.ThreadInfoGits {
+		s.ThreadInfoGits[i].State.Reset()
+	}
+	for i := range s.ThreadInfoArtifacts {
+		s.ThreadInfoArtifacts[i].State.Reset()
+	}
 	for i := range s.ThreadInfoFiles {
 		s.ThreadInfoFiles[i].close()
 	}

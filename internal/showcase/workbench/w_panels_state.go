@@ -77,7 +77,6 @@ type c1PanelsState struct {
 	collab          threadpanel.CollaborationState
 	git             threadpanel.GitState
 	changes         threadpanel.ChangesState
-	artifacts       threadpanel.ArtifactsState
 	filesPanel      threadpanel.FilesState
 	filesMounted    int
 }

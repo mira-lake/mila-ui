@@ -87,29 +87,9 @@ func TestWorkbenchB1ScopedTabsAndC1TabPromotion(t *testing.T) {
 		t.Fatal("expected view.go · Diff promoted into workspace diff tab")
 	}
 
-	// Artifacts is removed from the inspector tab bar; Overview promotes artifact rows straight into workspace tabs.
+	// Artifacts is removed from the inspector tab bar.
 	if _, hasArtTab := tt.AccessByRole(ui.RoleButton, "产物"); hasArtTab {
 		t.Fatal("Artifacts tab must be removed from inspector tab bar")
-	}
-	if err := tt.Click("会话信息"); err != nil {
-		t.Fatalf("click 会话信息: %v", err)
-	}
-	tt.Frame()
-	if !tt.HasText("审阅标记设计") {
-		if btn, ok := tt.AccessByRole(ui.RoleButton, "产物"); ok {
-			tt.ClickAt(btn.Bounds.Center())
-			tt.Frame()
-		}
-	}
-	if tt.HasText("审阅标记设计") {
-		if err := tt.Click("审阅标记设计"); err != nil {
-			t.Fatalf("select Overview artifact: %v", err)
-		}
-		tt.Key(0, ui.KeyEnter)
-		tt.Frame()
-		if _, ok := tt.AccessByRole(ui.RoleTab, "审阅标记设计"); !ok {
-			t.Fatal("expected artifact promoted into workspace artifact tab from Overview")
-		}
 	}
 
 	// Close the local '新标签 1' tab via its close button.

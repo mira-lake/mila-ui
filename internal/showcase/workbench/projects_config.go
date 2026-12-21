@@ -45,10 +45,10 @@ type projectConfig struct {
 	reset           *ui.Signal[uint64]
 }
 
-func newProjectConfig(state *projectManagerState, projects *[]projectRecord, nodes []nodeHostInfo, locale string, reduced bool) *projectConfig {
+func newProjectConfig(state *projectManagerState, projects *[]projectRecord, nodes []nodeHostInfo, locale string) *projectConfig {
 	d := &state.Draft
 	return &projectConfig{
-		projectForm: newProjectForm(state, projects, nodes, locale, reduced),
+		projectForm: newProjectForm(state, projects, nodes, locale),
 		kind:        ui.NewSignal(string(d.Kind)),
 		keep:        ui.NewSignal(d.KeepNodeID),
 		nodeScope:   ui.NewSignal(d.ConfigNodeScope),
@@ -101,14 +101,13 @@ func renderProjectConfigView(
 	projects *[]projectRecord,
 	nodes []nodeHostInfo,
 	locale string,
-	reduced bool,
 	onSaved func(projectRecord),
 	onRemoved func(string),
 ) ui.Element {
 	if state == nil {
 		return ui.Element{}
 	}
-	f := newProjectConfig(state, projects, nodes, locale, reduced)
+	f := newProjectConfig(state, projects, nodes, locale)
 	return ui.Column().Style(s.Size(s.Fill, s.Fill), s.MinWidth(0), s.MinHeight(0), s.Align(s.Center)).Children(func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.MaxWidth(projectsCollectionMaxWidth), s.MinWidth(0), s.MinHeight(0),
 			s.Padding(theme.SpaceSection, theme.SpaceSection, theme.SpaceControl, theme.SpaceSection), s.Gap(theme.SpaceSection)).Children(func() {
@@ -116,9 +115,7 @@ func renderProjectConfigView(
 				BackLabel: wbProp(locale, "项目管理", "Projects"), OnBack: f.cancel,
 				Title: f.title, Divider: true,
 				ContextSlot: func() {
-					wbWithReduced(reduced, func() {
-						tag.Tag(f.scopeLabel, tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle})
-					})
+					tag.Tag(f.scopeLabel, tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle})
 				},
 				Actions: func() { f.actions(f.saveLabel, onSaved) },
 			})
@@ -132,11 +129,10 @@ func renderProjectConfigDialog(
 	projects *[]projectRecord,
 	nodes []nodeHostInfo,
 	locale string,
-	reduced bool,
 	onSaved func(projectRecord),
 	onRemoved func(string),
 ) {
-	f := newProjectConfig(state, projects, nodes, locale, reduced)
+	f := newProjectConfig(state, projects, nodes, locale)
 	surface.Dialog(ui.NewSignal(true), surface.DialogOptions{
 		Title: f.title, Icon: icons.SlidersHorizontal(), Width: projectsConfigFallbackWidth, OnDismiss: f.cancel,
 	}, func() { f.sections(false, onRemoved) }, func() { f.actions(f.saveLabel, onSaved) }, f.owner)
@@ -166,26 +162,19 @@ func (f *projectConfig) sections(fillHeight bool, onRemoved func(string)) {
 		ui.Show(func() bool { return f.message.Get() != "" }, func() {
 			surface.Banner(surface.BannerOptions{Tone: wbBannerTone(surface.BannerDanger), Icon: icons.TriangleAlert, Message: f.message.Get})
 		})
-		var navWrapAttrs []s.Attr
-		navWrapAttrs = append(navWrapAttrs, s.Width(s.Fill), s.MinWidth(0))
-		if fillHeight {
-			navWrapAttrs = append(navWrapAttrs, s.Grow(1), s.MinHeight(0))
-		}
-		wbWithReduced(f.reduced, func() {
-			nav := settings.SubNavLayout(f.tab, f.navItems, subOpts, func(activeID string) {
-				settings.Page(settings.PageOptions{MaxWidth: projectsConfigPageMaxWidth, Gap: 20}, func() {
-					switch activeID {
-					case projectConfigTabCarryOver, projectConfigTabHooks:
-						f.automationSection(activeID)
-					default:
-						f.general(onRemoved)
-					}
-				})
+		nav := settings.SubNavLayout(f.tab, f.navItems, subOpts, func(activeID string) {
+			settings.Page(settings.PageOptions{MaxWidth: projectsConfigPageMaxWidth, Gap: 20}, func() {
+				switch activeID {
+				case projectConfigTabCarryOver, projectConfigTabHooks:
+					f.automationSection(activeID)
+				default:
+					f.general(onRemoved)
+				}
 			})
-			if fillHeight {
-				nav.Style(s.Grow(1), s.MinHeight(0))
-			}
-		}, navWrapAttrs...)
+		})
+		if fillHeight {
+			nav.Style(s.Grow(1), s.MinHeight(0))
+		}
 	})
 }
 
@@ -270,7 +259,7 @@ func configNodeOverrideFlags(state *projectManagerState) (carryMod, hooksMod boo
 }
 
 func (f *projectConfig) general(onRemoved func(string)) {
-	locale, reduced := f.locale, f.reduced
+	locale := f.locale
 	projID := f.Draft.EditingID
 	reason := ui.NewMemo(func() string { return f.detachReason(projID, "") })
 	remote := ui.NewSignal(f.Draft.RemoteURL)
@@ -298,18 +287,14 @@ func (f *projectConfig) general(onRemoved func(string)) {
 			},
 		}, func() {
 			ui.Show(func() bool { return projectKind(f.kind.Get()) == projectKindGit }, func() {
-				wbWithReduced(reduced, func() {
-					tag.Tag(wbText(locale, "Git 仓库", "Git repo"), tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle, Icon: icons.GitBranch})
-				})
+				tag.Tag(wbText(locale, "Git 仓库", "Git repo"), tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle, Icon: icons.GitBranch})
 			}, func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceTight), s.NoShrink(true)).Children(func() {
-					wbWithReduced(reduced, func() {
-						tag.Tag(wbText(locale, "普通文件夹", "Plain folder"), tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle, Icon: icons.Folder})
-					})
+					tag.Tag(wbText(locale, "普通文件夹", "Plain folder"), tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle, Icon: icons.Folder})
 					initialize := button.Button(wbText(locale, "初始化为 Git 仓库", "Initialize as Git repo"), button.Options{
 						Icon: icons.GitBranch, Style: button.Style{Variant: button.Neutral, Size: button.Compact},
 					}).Disabled(func() bool { return reason.Get() != "" })
-					onProjectClick(initialize, func() {
+					wbGuardedClick(initialize, func() {
 						if !f.current() {
 							return
 						}
@@ -379,22 +364,20 @@ func (f *projectConfig) keepNode(sec *settings.Scope) {
 		Title:       wbProp(locale, "保留节点", "Keep node"),
 		Description: wbProp(locale, "仅保留所选节点，其余节点将移出此项目（不删磁盘文件）", "Only the selected node is kept; other nodes are detached without deleting disk files"),
 	}, func() {
-		wbWithReduced(f.reduced, func() {
-			picker.Select(f.keep, choices, picker.SelectOptions{
-				Label: wbProp(locale, "保留节点", "Keep node"), PopupWidth: projectsConfigKeepNodePopW,
-				OnChange: func() {
-					if !f.current() {
-						return
-					}
-					id := f.keep.Peek()
-					f.Draft.KeepNodeID = id
-					f.Draft.NodeID = id
-					if b, ok := f.Draft.pendingBindingForNode(id); ok {
-						f.Draft.Path = b.Path
-					}
-				},
-			}).Style(s.Width(projectsConfigKeepNodeW), s.NoShrink(true))
-		}, s.NoShrink(true))
+		picker.Select(f.keep, choices, picker.SelectOptions{
+			Label: wbProp(locale, "保留节点", "Keep node"), PopupWidth: projectsConfigKeepNodePopW,
+			OnChange: func() {
+				if !f.current() {
+					return
+				}
+				id := f.keep.Peek()
+				f.Draft.KeepNodeID = id
+				f.Draft.NodeID = id
+				if b, ok := f.Draft.pendingBindingForNode(id); ok {
+					f.Draft.Path = b.Path
+				}
+			},
+		}).Style(s.Width(projectsConfigKeepNodeW), s.NoShrink(true))
 	})
 }
 
@@ -415,7 +398,7 @@ func (f *projectConfig) directories() {
 				bind := button.Button(wbText(locale, "绑定节点路径", "Bind node path"), button.Options{
 					Icon: icons.Plus, Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 				})
-				onProjectClick(bind, func() { relink("", "", true) })
+				wbGuardedClick(bind, func() { relink("", "", true) })
 			}
 		} else if len(bound) > 1 {
 			id := f.keep.Get()
@@ -451,7 +434,7 @@ func (f *projectConfig) directories() {
 					change := button.Button(label, button.Options{
 						Icon: icons.FolderOpen, Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 					}).Label(label + " · " + b.NodeID)
-					onProjectClick(change, func() { relink(b.NodeID, b.Path, false) })
+					wbGuardedClick(change, func() { relink(b.NodeID, b.Path, false) })
 				})
 			}
 		})

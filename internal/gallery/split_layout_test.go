@@ -2,9 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"image/png"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -342,67 +339,6 @@ func BenchmarkShellLayoutSoftware(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		tt.Frame()
-	}
-}
-
-// Rebuildable software-rendered layout evidence and static directory excerpts.
-func TestLayoutEvidence(t *testing.T) {
-	dir := os.Getenv("MILA_LAYOUT_EVIDENCE")
-	if dir == "" {
-		t.Skip("explicit layout capture only")
-	}
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	save := func(tt *ui.Tester, path string) {
-		file, err := os.Create(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := png.Encode(file, tt.Image()); err != nil {
-			file.Close()
-			t.Fatal(err)
-		}
-		if err := file.Close(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, dark := range []bool{false, true} {
-		mode := "light"
-		if dark {
-			mode = "dark"
-		}
-		for index := range resizableIDs {
-			d := newLayoutFamily().Splits[index]
-			tt := newGalleryTester(t, func() {
-				c := ui.Current()
-				c.SetTheme(theme.Theme(dark))
-				renderResizable(index, &d, func() float32 { return 720 })
-			}, 720, 300)
-			save(tt, filepath.Join(dir, fmt.Sprintf("%s-resizable-%d.png", mode, index+1)))
-			if os.Getenv("MILA_LAYOUT_PREVIEWS") != "" {
-				save(tt, fmt.Sprintf("preview-assets/%s-%02d.png", mode, 264+index))
-			}
-			tt.Close()
-		}
-		for _, width := range []int{1400, 900, 390} {
-			d := newLayoutFamily().Code
-			tt := newGalleryTester(t, func() { c := ui.Current(); c.SetTheme(theme.Theme(dark)); renderWindowShell(shellPlatformWindows, &d) }, float32(width), 600)
-			save(tt, filepath.Join(dir, fmt.Sprintf("%s-shell-layout-%d.png", mode, width)))
-			if width == 1400 && os.Getenv("MILA_LAYOUT_PREVIEWS") != "" {
-				save(tt, fmt.Sprintf("preview-assets/%s-270.png", mode))
-			}
-			tt.Close()
-		}
-		for _, width := range []int{1440, 390} {
-			s := New()
-			s.ComponentsOnly, s.Dark = true, dark
-			s.RestoreBrowserLocation("#components/shell-layout")
-			tt := newGalleryTester(t, s.View, float32(width), 900)
-			save(tt, filepath.Join(dir, fmt.Sprintf("%s-gallery-%d.png", mode, width)))
-			tt.Close()
-			s.Close()
-		}
 	}
 }
 

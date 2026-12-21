@@ -74,14 +74,14 @@ func (s *State) renderCompanionStageContent(locale string) {
 	})
 }
 
-func (s *State) renderInterfaceCompanionTab(locale string, useSidePane, reduced bool) {
+func (s *State) renderInterfaceCompanionTab(locale string, useSidePane bool) {
 	cards := companionCardEntries(locale)
 	renderControls := func() {
 		settings.Section(settings.SectionOptions{
 			Title:   wbProp(locale, "停靠与展示模式", "Docking Behavior"),
 			Surface: settings.SurfaceFlat,
 		}, func(sc *settings.Scope) {
-			s.preferenceSwitch(sc, reduced, settingsSwitch{
+			s.preferenceSwitch(sc, settingsSwitch{
 				key:         "b2-global-off",
 				title:       wbText(locale, "全局关闭右侧常驻停靠", "Disable docked companion globally"),
 				description: wbText(locale, "开启后即使宽屏也不再常驻展开辅助卡片，仅保留右上角轻量图标入口按需浮层查看。", "Keep companion cards folded into the top-right capsule even on wide viewports."),
@@ -95,7 +95,7 @@ func (s *State) renderInterfaceCompanionTab(locale string, useSidePane, reduced 
 			Surface:     settings.SurfaceFlat,
 		}, func(sc *settings.Scope) {
 			for _, item := range cards {
-				s.preferenceSwitch(sc, reduced, settingsSwitch{
+				s.preferenceSwitch(sc, settingsSwitch{
 					key: "b2-card-" + item.id, title: item.title, description: item.desc,
 					defaultOn: item.id != b2CardPlanID,
 					leading: func() {

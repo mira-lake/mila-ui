@@ -17,35 +17,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
-func TestBrowserScreenshots(t *testing.T) {
-	if os.Getenv("MILA_EVIDENCE") == "" {
-		t.Skip("explicit screenshot capture only")
-	}
-	for _, dark := range []bool{false, true} {
-		for _, width := range []int{1440, 1180, 768, 390} {
-			s := New()
-			s.ComponentsOnly = true
-			s.Mode = "catalog"
-			s.Dark = dark
-			height := 900
-			if width == 390 {
-				height = 844
-			}
-			tt := newGalleryTester(t, s.View, float32(width), float32(height))
-			prefix := fmt.Sprintf("browser-dark%v-%d", dark, width)
-			shot(t, tt, prefix+"-top")
-			x := float32(width) / 2
-			tt.Scroll(ui.Point{X: x, Y: 600}, 0, 850)
-			tt.Frame()
-			shot(t, tt, prefix+"-middle")
-			tt.Scroll(ui.Point{X: x, Y: 600}, 0, 1800)
-			tt.Frame()
-			shot(t, tt, prefix+"-end")
-			s.Close()
-		}
-	}
-}
-
 // Static directory excerpts are generated offline from the original consumer.
 func TestGenerateBrowserPreviews(t *testing.T) {
 	if os.Getenv("MILA_GENERATE_PREVIEWS") != "1" {

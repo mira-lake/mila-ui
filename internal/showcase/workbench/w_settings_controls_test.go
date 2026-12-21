@@ -28,9 +28,9 @@ func TestSettingsSwitchRetainsDragAcrossPresetNotifications(t *testing.T) {
 					}
 					revision.Set(changes)
 				},
-			}.mount(sc, true)
+			}.mount(sc)
 		})
-	}, 540, 180)
+	}, 540, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	sw := func() ui.AccessInfo {
 		t.Helper()
 		info, ok := tt.AccessByRole(ui.RoleSwitch, "Tree")
@@ -101,9 +101,9 @@ func TestSettingsPreviewPlaybackLifetime(t *testing.T) {
 		theme.Adopt(mode)
 		ui.DynamicOn(direction.Get, func(dir ui.Direction) {
 			ui.Column().Direction(dir).Children(func() {
-				ui.Button("Play").OnClick(func() { demo.play(false) })
+				ui.Button("Play").OnClick(func() { demo.play() })
 				ui.Show(mounted, func() {
-					demo.bind(false, true)
+					demo.bind(true)
 					renderDragCollapseMicroDemo(func(_, en string) string { return en }, collapse, &demo)
 				})
 			})

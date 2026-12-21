@@ -39,10 +39,10 @@ func (f *launchForm) observe(s *State) {
 	f.contextRevision.Get()
 }
 
-func (s *State) renderNewSessionView(locale string, canvasBg style.Color, reduced bool) {
+func (s *State) renderNewSessionView(locale string) {
 	ns := &s.newSession
 	ui.Column().Key("wb-new-session-root").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0),
-		style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Surface.Canvas }))).Label(wbText(locale, "新建会话", "New session")).Children(func() {
+		wbCanvasBackground()).Label(wbText(locale, "新建会话", "New session")).Children(func() {
 		ui.DynamicOn(func() *launchForm {
 			s.observeWorkspace()
 			return ns.form
@@ -54,44 +54,42 @@ func (s *State) renderNewSessionView(locale string, canvasBg style.Color, reduce
 			if !ns.isChatMode() {
 				mode = threadpanel.LaunchModeCLI
 			}
-			wbWithReduced(reduced, func() {
-				threadpanel.LaunchCanvas(&f.launch, threadpanel.LaunchCanvasOptions{
-					Label: wbProp(locale, "新建会话画布", "New session launch canvas"),
-					Active: func() bool {
-						s.observeWorkspace()
-						return ns.form == f && ns.active
-					},
-					Mode:        mode,
-					ExitStyle:   backdrop.HexagonExitZoomFade,
-					MaxWidth:    threadpanel.LaunchCanvasDefaultMaxWidth,
-					Header:      func() { s.renderLaunchHeaderBar(f, locale, reduced) },
-					Composer:    func() { s.renderLaunchComposer(f, locale, reduced) },
-					Notice:      func() { s.renderLaunchContextBar(f, locale, reduced) },
-					Footer:      func() { s.renderLaunchNotice(f, locale, reduced) },
-					SessionView: func() { s.renderB1WorkspaceTabs(locale, canvasBg, reduced) },
-					OnTransitionEnd: func() {
-						if ns.form == f {
-							s.finishNewSessionTransition()
-						}
-					},
-				}).Key("wb-launch-canvas")
-			}, style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
+			threadpanel.LaunchCanvas(&f.launch, threadpanel.LaunchCanvasOptions{
+				Label: wbProp(locale, "新建会话画布", "New session launch canvas"),
+				Active: func() bool {
+					s.observeWorkspace()
+					return ns.form == f && ns.active
+				},
+				Mode:        mode,
+				ExitStyle:   backdrop.HexagonExitZoomFade,
+				MaxWidth:    threadpanel.LaunchCanvasDefaultMaxWidth,
+				Header:      func() { s.renderLaunchHeaderBar(f, locale) },
+				Composer:    func() { s.renderLaunchComposer(f, locale) },
+				Notice:      func() { s.renderLaunchContextBar(f, locale) },
+				Footer:      func() { s.renderLaunchNotice(f, locale) },
+				SessionView: func() { s.renderB1WorkspaceTabs(locale) },
+				OnTransitionEnd: func() {
+					if ns.form == f {
+						s.finishNewSessionTransition()
+					}
+				},
+			}).Key("wb-launch-canvas")
 		})
 	})
 }
 
-func (s *State) renderLaunchHeaderBar(f *launchForm, locale string, reduced bool) {
+func (s *State) renderLaunchHeaderBar(f *launchForm, locale string) {
 	ui.Row().Key("wb-launch-header-bar").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(shellHeaderHeight),
 		style.NoShrink(true), style.Align(style.Center), style.Padding(0, theme.SpaceControl), style.Gap(theme.SpaceTight)).Children(func() {
 		ui.Box().Style(style.Grow(1), style.MinWidth(0))
 		action := button.IconButton(wbText(locale, "关闭", "Close"), icons.X(), button.Style{
 			Variant: button.Quiet, Size: button.Compact,
 		}).Key("wb-launch-close").Tooltip(wbText(locale, "关闭新建会话", "Close new session"))
-		onLaunchClick(action, func() {
+		wbGuardedClick(action, func() {
 			if f.editable(s) {
 				s.closeNewSession()
 			}
 		})
-		s.renderExpandToolButton(locale, reduced)
+		s.renderExpandToolButton(locale)
 	})
 }

@@ -2,15 +2,11 @@ package gallery
 
 import (
 	"fmt"
-	"image/png"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 	"github.com/mira-lake/mila-ui/x/session"
 )
@@ -229,107 +225,6 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	}
 	if settingsDetail := s.projectNavigationSettingsSections(); settingsDetail.BuildCode != nil || settingsDetail.resolveCode() != compiledExample("ProjectNavigation-05") {
 		t.Fatalf("ProjectNavigation-05 expected static compiled example, dynamic=%v", settingsDetail.BuildCode != nil)
-	}
-}
-
-func TestProjectNavigationWorkbenchEvidence(t *testing.T) {
-	dir := os.Getenv("MILA_WORKBENCH_EVIDENCE")
-	if dir == "" {
-		return
-	}
-	for _, m := range []struct {
-		name string
-		mode theme.AppearanceMode
-	}{
-		{"light", theme.AppearanceLight},
-		{"dark", theme.AppearanceDark},
-		{"black", theme.AppearanceBlack},
-	} {
-		s := New()
-		s.ComponentsOnly = true
-		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
-		s.RestoreBrowserLocation("#components/ProjectNavigation-04")
-		var post func(func())
-		tt := newGalleryTester(t, func() { post = ui.Current().Post; s.View() }, 1280, 1900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-		tt.Advance(300 * time.Millisecond)
-
-		capture := func(suffix string) {
-			f, err := os.Create(filepath.Join(dir, fmt.Sprintf("wb-%s-%s.png", m.name, suffix)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			err, closeErr := png.Encode(f, tt.Image()), f.Close()
-			if err != nil || closeErr != nil {
-				t.Fatalf("capture %s-%s failed: %v %v", m.name, suffix, err, closeErr)
-			}
-		}
-		capture("worktrees")
-
-		// Capture Shortcut A (1..9 jump spotlight) and Shortcut B (worktree perspective spotlight)
-		// across Light, Dark, and OLED Pure Black.
-		if jumpBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActSimulateJump")); ok {
-			tt.ClickAt(ui.Point{X: jumpBtn.Bounds.X + jumpBtn.Bounds.W/2, Y: jumpBtn.Bounds.Y + jumpBtn.Bounds.H/2})
-			tt.Advance(200 * time.Millisecond)
-			capture("jump-spotlight")
-		}
-		if wtPeekBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActSimulateWorktreePeek")); ok {
-			tt.ClickAt(ui.Point{X: wtPeekBtn.Bounds.X + wtPeekBtn.Bounds.W/2, Y: wtPeekBtn.Bounds.Y + wtPeekBtn.Bounds.H/2})
-			tt.Advance(200 * time.Millisecond)
-			capture("wt-spotlight")
-			tt.ClickAt(ui.Point{X: wtPeekBtn.Bounds.X + wtPeekBtn.Bounds.W/2, Y: wtPeekBtn.Bounds.Y + wtPeekBtn.Bounds.H/2})
-			tt.Advance(200 * time.Millisecond)
-		}
-
-		if m.mode == theme.AppearanceDark {
-			// Capture hovered CLI row (0 workers) vs Agent row (3 workers) to verify Slot 3 vertical alignment!
-			if cliBox, ok := tt.Find(navWorkbenchCopy("zh-Hans", "SessCLI")); ok {
-				tt.MoveTo(ui.Point{X: cliBox.X + cliBox.W/2, Y: cliBox.Y + cliBox.H/2})
-				tt.Advance(200 * time.Millisecond)
-				capture("hover-cli")
-			}
-			// Capture hovered worktree tail ([Open workspace] [+]) and hovered session ([Agent] reveal).
-			if wtBox, ok := tt.Find("feat/session-nav"); ok {
-				tt.MoveTo(ui.Point{X: wtBox.X + wtBox.W/2, Y: wtBox.Y + wtBox.H/2})
-				tt.Advance(200 * time.Millisecond)
-				capture("hover-wt")
-			}
-			if sBox, ok := tt.Find(navWorkbenchCopy("zh-Hans", "SessRouting")); ok {
-				tt.MoveTo(ui.Point{X: sBox.X + sBox.W/2, Y: sBox.Y + sBox.H/2})
-				tt.Advance(200 * time.Millisecond)
-				capture("hover-session")
-			}
-			tt.MoveTo(ui.Point{X: 0, Y: 0})
-			// Capture 0% pure monochrome pill badges (status dots keep full semantic color).
-			post(func() { s.NavWorkbench.Form.BadgeTint.Set(theme.TintPercent(0)) })
-			tt.Frame()
-			capture("monochrome")
-			post(func() { s.NavWorkbench.Form.BadgeTint.Set(theme.TintPercent(60)) })
-			tt.Frame()
-			// Stress-test heavy concurrency (+ Batch create 3) under BOTH spotlight shortcuts!
-			if batchBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActBatchThree")); ok {
-				tt.ClickAt(ui.Point{X: batchBtn.Bounds.X + batchBtn.Bounds.W/2, Y: batchBtn.Bounds.Y + batchBtn.Bounds.H/2})
-				tt.Advance(300 * time.Millisecond)
-				if jumpBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActSimulateJump")); ok {
-					tt.ClickAt(ui.Point{X: jumpBtn.Bounds.X + jumpBtn.Bounds.W/2, Y: jumpBtn.Bounds.Y + jumpBtn.Bounds.H/2})
-					tt.Advance(200 * time.Millisecond)
-					capture("batch-jump-spotlight")
-				}
-				if wtPeekBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActSimulateWorktreePeek")); ok {
-					tt.ClickAt(ui.Point{X: wtPeekBtn.Bounds.X + wtPeekBtn.Bounds.W/2, Y: wtPeekBtn.Bounds.Y + wtPeekBtn.Bounds.H/2})
-					tt.Advance(200 * time.Millisecond)
-					capture("batch-wt-spotlight")
-					tt.ClickAt(ui.Point{X: wtPeekBtn.Bounds.X + wtPeekBtn.Bounds.W/2, Y: wtPeekBtn.Bounds.Y + wtPeekBtn.Bounds.H/2})
-					tt.Advance(200 * time.Millisecond)
-				}
-			}
-			if sw, ok := tt.AccessByRole(ui.RoleSwitch, navWorkbenchCopy("zh-Hans", "ShowWorktreesToggle")); ok {
-				tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
-				tt.Advance(300 * time.Millisecond)
-				capture("flattened")
-			}
-		}
-		tt.Close()
-		s.Close()
 	}
 }
 

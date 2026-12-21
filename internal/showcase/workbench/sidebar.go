@@ -10,22 +10,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
-// The shell supplies its current chrome fill at mount. Follow subsequent
-// appearance edits in place while preserving a custom surface override.
-func navSurface(bg style.Color) style.Attr {
-	tok := theme.TokensOf()
-	if bg != split.ChromeSurface(tok.Peek()) {
-		return style.Background(bg)
-	}
-	return style.Background(func() style.Color { return split.ChromeSurface(tok.Get()) })
-}
-
-func (s *State) renderNavSidebar(locale string, bg style.Color, reduced bool, host Host) {
+func (s *State) renderNavSidebar(locale string, host Host) {
 	d := &s.nav
 	s.ensurePalette()
 	list := ui.NewMemo(func() *navListing {
@@ -35,11 +24,11 @@ func (s *State) renderNavSidebar(locale string, bg style.Color, reduced bool, ho
 		l.peekDisabled = s.uiPrefs.sidebarWorktreePeekDisabled
 		return l
 	})
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), navSurface(bg)).
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), wbChromeBackground()).
 		Label(wbText(locale, "左侧栏", "Navigation Sidebar")).
 		Children(func() {
-			s.renderSidebarTopRow(locale, list, reduced, host)
-			d.renderSidebarBotSection(locale, reduced)
+			s.renderSidebarTopRow(locale, list, host)
+			d.renderSidebarBotSection(locale)
 			d.renderProjectsHeader(list, sidebar.WorkspaceSectionBarOptions{
 				OnManage: func() {
 					s.openProjectsManager(locale)
@@ -53,8 +42,8 @@ func (s *State) renderNavSidebar(locale string, bg style.Color, reduced bool, ho
 					s.openNewSession(locale, "", "")
 					s.workspaceChanged()
 				},
-			}, reduced, s.workspaceChanged)
-			d.renderWorkspaceTree(list, s.navTreeActions(locale, list, reduced), reduced, s.workspaceChanged)
+			}, s.workspaceChanged)
+			d.renderWorkspaceTree(list, s.navTreeActions(locale, list), s.workspaceChanged)
 			s.renderSidebarArchivedRow(locale)
 		})
 }
@@ -65,7 +54,7 @@ func (s *State) showNavSelection() {
 	s.closeNewSession()
 }
 
-func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduced bool) sidebar.WorkspaceTreeOptions {
+func (s *State) navTreeActions(locale string, list ui.Reader[*navListing]) sidebar.WorkspaceTreeOptions {
 	selectWorktree := func(pid, id string) {
 		e := list.Peek().parent(pid, id)
 		if s.closed || e.disabled() || e.wt == nil {
@@ -107,7 +96,7 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduc
 				}
 				return label
 			})
-			navClick(action, func() { newSession(id, "") })
+			wbGuardedClick(action, func() { newSession(id, "") })
 		},
 		OnWorktreeTail: func(project sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
 			pid, id := project.ID, wt.ID
@@ -121,13 +110,13 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduc
 			}
 			open := wbText(locale, "打开现场", "Open workspace")
 			openAction := sidebar.RowAction(row, open, icons.AppWindow()).Key("wt-open").Label(label(open))
-			navClick(openAction, func() { selectWorktree(pid, id) })
+			wbGuardedClick(openAction, func() { selectWorktree(pid, id) })
 			create := wbText(locale, "新建会话", "New session")
 			createAction := sidebar.RowAction(row, create, icons.MessageSquarePlus()).Key("wt-new").Label(label(create))
-			navClick(createAction, func() { newSession(pid, id) })
+			wbGuardedClick(createAction, func() { newSession(pid, id) })
 		},
 		OnWorktreeRow: func(p sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
-			s.worktreeRow(row, list, navParentKey{p.ID, wt.ID}, reduced)
+			s.worktreeRow(row, list, navParentKey{p.ID, wt.ID})
 		},
 		OnSessionRow: func(p sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
 			wtID := ""
@@ -135,7 +124,7 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduc
 				wtID = wt.ID
 			}
 			pid := p.ID
-			s.nav.sessionRow(row, list, pid, wtID, sess.ID, reduced, func(current sidebar.WorkspaceSession, action sidebar.SessionMenuActionID) {
+			s.nav.sessionRow(row, list, pid, wtID, sess.ID, func(current sidebar.WorkspaceSession, action sidebar.SessionMenuActionID) {
 				if s.closed {
 					return
 				}
@@ -195,7 +184,7 @@ func (s *State) renderSidebarArchivedRow(locale string) {
 	}).Key("wb-nav-footer")
 }
 
-func (s *State) renderSidebarTopRow(locale string, list ui.Reader[*navListing], reduced bool, host Host) {
+func (s *State) renderSidebarTopRow(locale string, list ui.Reader[*navListing], host Host) {
 	count := ui.NewMemo(func() int { return list.Get().attention })
 	sidebar.Header(sidebar.HeaderOptions{
 		Height: shellHeaderHeight,
@@ -210,39 +199,37 @@ func (s *State) renderSidebarTopRow(locale string, list ui.Reader[*navListing], 
 			}).Key("wb-brand-logo")
 			if host.OnExit != nil {
 				brand.Tooltip(wbText(locale, "返回 Mila UI 展厅", "Back to Mila UI gallery"))
-				navClick(brand, host.OnExit)
+				wbGuardedClick(brand, host.OnExit)
 			}
 		},
 		Trailing: func() {
 			label := wbText(locale, "待关注", "Priority")
-			wbWithReduced(reduced, func() {
-				notificationcenter.BellButton(count.Get, notificationcenter.BellButtonOptions{
-					Active: func() bool {
-						list.Get()
-						return s.nav.prefs.AttentionOnly
-					},
-					Label: prop.Str(label),
-					Tooltip: func() string {
-						if n := count.Get(); n > 0 {
-							return fmt.Sprintf("%s (%d)", label, n)
-						}
-						return label
-					},
-					Size:    button.Small,
-					Variant: button.Quiet,
-					OnClick: func() {
-						s.nav.toggleAttention()
-						s.workspaceChanged()
-					},
-				}).Key("wb-nav-attention")
-			})
+			notificationcenter.BellButton(count.Get, notificationcenter.BellButtonOptions{
+				Active: func() bool {
+					list.Get()
+					return s.nav.prefs.AttentionOnly
+				},
+				Label: prop.Str(label),
+				Tooltip: func() string {
+					if n := count.Get(); n > 0 {
+						return fmt.Sprintf("%s (%d)", label, n)
+					}
+					return label
+				},
+				Size:    button.Small,
+				Variant: button.Quiet,
+				OnClick: func() {
+					s.nav.toggleAttention()
+					s.workspaceChanged()
+				},
+			}).Key("wb-nav-attention")
 
 			search := button.IconButton(wbText(locale, "搜索", "Search"), icons.Search(), button.Style{
 				Variant:  button.Quiet,
 				Size:     button.Small,
 				Selected: s.palette.Open.Get,
 			}).Key("wb-nav-search").Tooltip(wbText(locale, "搜索 (Ctrl+K)", "Search (Ctrl+K)"))
-			navClick(search, s.openCommandPalette)
+			wbGuardedClick(search, s.openCommandPalette)
 		},
 	}).Key("wb-nav-header")
 }

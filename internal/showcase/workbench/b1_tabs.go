@@ -22,7 +22,6 @@ const (
 	b1TabShell
 	b1TabFile
 	b1TabDiff
-	b1TabArtifact
 )
 
 const (
@@ -62,7 +61,6 @@ type b1ClosedTab struct {
 	filePath       string
 	diffScope      threadpanel.ChangeScope
 	diffSHA        string
-	artifactID     string
 	shellParent    navParentKey
 	shellNode      string
 	shellDir       string
@@ -82,7 +80,6 @@ type b1Tab struct {
 	filePath       string
 	diffScope      threadpanel.ChangeScope
 	diffSHA        string
-	artifactID     string
 	shellParent    navParentKey
 	shellNode      string
 	shellDir       string
@@ -93,8 +90,7 @@ type b1Tab struct {
 	cli         cliSessionState
 	sessionView sessionViewState
 	workspaceFile
-	diffView     threadpanel.DiffViewState
-	artifactView threadpanel.ArtifactViewState
+	diffView threadpanel.DiffViewState
 }
 
 func (t *b1Tab) close() {
@@ -581,17 +577,13 @@ func (s *State) relabelTab(
 	ownerID string,
 	kind b1TabKind,
 	localSeq int,
-	shellBranch, artifactID, collabMemberID, fallback string,
+	shellBranch, collabMemberID, fallback string,
 ) string {
 	switch {
 	case (kind == b1TabNew || kind == b1TabSession) && localSeq > 0:
 		return fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), localSeq)
 	case kind == b1TabShell:
 		return formatB1ShellTabLabel(shellBranch, localSeq)
-	case kind == b1TabArtifact:
-		if art, ok := s.panels().findArtifact(locale, artifactID); ok && art.Title != "" {
-			return art.Title
-		}
 	case collabMemberID != "":
 		for _, m := range s.collaborationDataForOwner(locale, ctx, ownerID).Members {
 			if m.ID == collabMemberID && m.Title != "" {
@@ -608,11 +600,11 @@ func (s *State) relabelTabs(locale string, ctx b1ViewContext) {
 			continue
 		}
 		for _, tab := range bk.children {
-			tab.label = s.relabelTab(locale, ctx, bk.sessionID, tab.kind, tab.localSeq, tab.shellBranch, tab.artifactID, tab.collabMemberID, tab.label)
+			tab.label = s.relabelTab(locale, ctx, bk.sessionID, tab.kind, tab.localSeq, tab.shellBranch, tab.collabMemberID, tab.label)
 		}
 		for i := range bk.recentlyClosed {
 			rec := &bk.recentlyClosed[i]
-			rec.label = s.relabelTab(locale, ctx, bk.sessionID, rec.kind, rec.localSeq, rec.shellBranch, rec.artifactID, rec.collabMemberID, rec.label)
+			rec.label = s.relabelTab(locale, ctx, bk.sessionID, rec.kind, rec.localSeq, rec.shellBranch, rec.collabMemberID, rec.label)
 		}
 	}
 }
@@ -830,8 +822,6 @@ func b1KindIcon(kind b1TabKind, filePath string) *ui.SVG {
 		}
 	case b1TabDiff:
 		return icons.FileDiff()
-	case b1TabArtifact:
-		return icons.Layers()
 	default:
 		return icons.MessageSquare()
 	}

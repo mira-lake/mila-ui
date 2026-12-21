@@ -1,16 +1,11 @@
 package gallery
 
 import (
-	"fmt"
-	"image/png"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestWorktreeMenu01RegistrationAndScenarios(t *testing.T) {
@@ -121,50 +116,6 @@ func TestWorktreeMenu01RegistrationAndScenarios(t *testing.T) {
 	}
 	if allocs := testing.AllocsPerRun(20, func() { _ = detail.resolveCode() }); allocs != 0 {
 		t.Fatalf("steady worktree menu source allocated %.1f times", allocs)
-	}
-}
-
-func TestWorktreeMenu01Evidence(t *testing.T) {
-	dir := os.Getenv("MILA_WORKTREE_MENU_EVIDENCE")
-	if dir == "" {
-		return
-	}
-	for _, m := range []struct {
-		name string
-		mode theme.AppearanceMode
-	}{
-		{"light", theme.AppearanceLight},
-		{"dark", theme.AppearanceDark},
-		{"black", theme.AppearanceBlack},
-	} {
-		s := New()
-		s.ComponentsOnly = true
-		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
-		s.RestoreBrowserLocation("#components/WorktreeMenu-01")
-		tt := newGalleryTester(t, s.View, 1280, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-		capture := func(preset worktreeMenuPreset, suffix string) {
-			s.WorktreeMenus.Form.applyPreset(preset)
-			tt.Frame()
-			s.WorktreeMenus.Form.Menu.Open.Set(true)
-			tt.Frame()
-			tt.Frame()
-			f, err := os.Create(filepath.Join(dir, fmt.Sprintf("wtmenu-%s-%s.png", m.name, suffix)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			err, closeErr := png.Encode(f, tt.Image()), f.Close()
-			if err != nil || closeErr != nil {
-				t.Fatalf("capture %s-%s failed: %v %v", m.name, suffix, err, closeErr)
-			}
-		}
-		capture(wtPresetClean, "clean")
-		if m.mode == theme.AppearanceDark {
-			capture(wtPresetNoUpstream, "no-upstream")
-			capture(wtPresetDirty, "dirty")
-			capture(wtPresetRunning, "running")
-			capture(wtPresetPrimary, "primary")
-		}
-		s.Close()
 	}
 }
 

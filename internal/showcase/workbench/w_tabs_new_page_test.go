@@ -21,7 +21,7 @@ func TestWorkspaceLauncherLiveContextAndActions(t *testing.T) {
 			renderNewTabPage("New tab", context, []b1NewTabAction{
 				{ID: "shell", Title: "Shell terminal", Description: "Run commands", Icon: icons.Terminal(), OnLaunch: func() { shell++ }},
 				{ID: "session", Title: "New session", Description: "Start a session", Icon: icons.MessageSquarePlus(), OnLaunch: func() { session++ }},
-			}, true)
+			})
 		})
 	}, 740, 450, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()

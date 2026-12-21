@@ -97,10 +97,6 @@ type State struct {
 	HighContrastDiff         bool
 	Dark                     bool
 	Page                     int
-	Size                     button.Size
-	Disabled, Busy, Reduced  bool
-	Count                    int
-	Last                     string
 	Scroll                   []*ui.ScrollState
 	sidebarForms             *sidebarDemo
 	projectNavigation        projectNavigationExamples
@@ -184,6 +180,7 @@ type State struct {
 	InlineReadouts           inlineReadoutFamily
 	NoticeFamily             notificationFamily
 	NotificationCenter       [3]notificationCenterDemo
+	Approvals                [3]approvalDemo
 	PieCharts                pieChartFamily
 	BarCharts                barChartFamily
 	BarSegmented             barSegmentedFamily

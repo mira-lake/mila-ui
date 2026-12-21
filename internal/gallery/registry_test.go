@@ -1,64 +1,11 @@
 package gallery
 
 import (
-	"crypto/sha256"
-	"encoding/json"
 	"fmt"
-	"image/png"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 )
-
-// Record rendered output hashes across standard viewport sizes and themes for
-// structural regression checks when MILA_REGISTRY_EVIDENCE is set.
-func TestRegistryRenderEvidence(t *testing.T) {
-	dir := os.Getenv("MILA_REGISTRY_EVIDENCE")
-	if dir == "" {
-		t.Skip("explicit structural comparison only")
-	}
-	results := map[string]string{}
-	for _, dark := range []bool{false, true} {
-		for _, width := range []int{1440, 1180, 768, 390} {
-			for _, page := range []int{0, 86, 96, 111, 156, 222, 270} {
-				key := fmt.Sprintf("page-%02d-width-%d-dark-%v", page, width, dark)
-				t.Run(key, func(t *testing.T) {
-					s := New()
-					t.Cleanup(s.Close)
-					s.ComponentsOnly = true
-					s.Dark = dark
-					s.Page = page
-					tt := newGalleryTester(t, s.View, float32(width), 844)
-					img := tt.Image()
-					results[key] = fmt.Sprintf("%x", sha256.Sum256(img.Pix))
-					if !dark && (width == 1440 || width == 390) && (page == 86 || page == 96) {
-						f, err := os.Create(filepath.Join(dir, key+".png"))
-						if err != nil {
-							t.Fatal(err)
-						}
-						err = png.Encode(f, img)
-						closeErr := f.Close()
-						if err != nil {
-							t.Fatal(err)
-						}
-						if closeErr != nil {
-							t.Fatal(closeErr)
-						}
-					}
-				})
-			}
-		}
-	}
-	raw, err := json.MarshalIndent(results, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "pixels.json"), append(raw, '\n'), 0644); err != nil {
-		t.Fatal(err)
-	}
-}
 
 func TestRegistryIdentityAndCompatibility(t *testing.T) {
 	ids := map[string]bool{}

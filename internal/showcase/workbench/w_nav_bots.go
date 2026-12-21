@@ -7,13 +7,14 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 // Bot is the workbench's local preview section. Its disclosure and additions
 // have no effect on the workspace selection or project filters.
-func (d *navState) renderSidebarBotSection(locale string, reduced bool) {
+func (d *navState) renderSidebarBotSection(locale string) {
 	collapsed := ui.NewSignal(d.botsCollapsed)
 	botCount := ui.NewSignal(len(d.bots))
 	add := func() {
@@ -28,7 +29,7 @@ func (d *navState) renderSidebarBotSection(locale string, reduced bool) {
 	full := style.Of(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true))
 	ui.Column().Key("wb-nav-bots").Style(full).Children(func() {
 		ui.Column().Style(full, style.Padding(theme.SpaceMicro, theme.SpaceTight, theme.SpaceHairline, theme.SpaceTight)).Children(func() {
-			botHeader(locale, reduced, collapsed, botCount.Get, toggle, add)
+			botHeader(locale, collapsed, botCount.Get, toggle, add)
 		})
 		ui.Show(func() bool { return !collapsed.Get() }, func() {
 			const height = 30
@@ -47,7 +48,7 @@ func (d *navState) renderSidebarBotSection(locale string, reduced bool) {
 	})
 }
 
-func botHeader(locale string, reduced bool, collapsed ui.Reader[bool], count func() int, toggle, add func()) {
+func botHeader(locale string, collapsed ui.Reader[bool], count func() int, toggle, add func()) {
 	tok := theme.TokensOf()
 	hover := ui.NewSignal(false).OwnedWrite()
 	row := ui.Box().Key("wb-bot-header").OnHover(hover.Set).Style(
@@ -59,7 +60,7 @@ func botHeader(locale string, reduced bool, collapsed ui.Reader[bool], count fun
 	row.Children(func() {
 		head := button.Button("Bot", button.Options{Style: quiet, Content: func() {}}).
 			Key("wb-bot-collapse").Style(layer, style.Padding(0)).Expanded(func() bool { return !collapsed.Get() })
-		navClick(head, toggle)
+		wbGuardedClick(head, toggle)
 		headHover := ui.NewSignal(false).OwnedWrite()
 		head.OnHover(headHover.Set)
 		row.Style(style.Dynamic(func() style.Attr {
@@ -90,7 +91,7 @@ func botHeader(locale string, reduced bool, collapsed ui.Reader[bool], count fun
 					}
 					return tok.Get().Text.Faint
 				})
-				chevron := botChevron(collapsed, reduced).Style(ink)
+				chevron := botChevron(collapsed).Style(ink)
 				ui.Show(func() bool { return collapsed.Get() && count() > 0 }, func() {
 					ui.Text(func() string { return strconv.Itoa(count()) }).Style(caption, ink, style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true)).IgnoreInput(true).AccessHidden(true)
 				})
@@ -116,7 +117,7 @@ func botHeader(locale string, reduced bool, collapsed ui.Reader[bool], count fun
 			ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(theme.SpaceHairline)).HitTest(pass).Children(func() {
 				label := wbText(locale, "新建 Bot", "New bot")
 				newBot := button.IconButton(label, icons.Plus(), quiet).Key("wb-bot-new").Tooltip(label).Style(botButtonInk())
-				navClick(newBot, add)
+				wbGuardedClick(newBot, add)
 			})
 		})
 	})
@@ -131,9 +132,9 @@ func botButtonInk() style.Attr {
 	})
 }
 
-func botChevron(collapsed ui.Reader[bool], reduced bool) ui.Element {
+func botChevron(collapsed ui.Reader[bool]) ui.Element {
 	c := ui.Current()
-	still := reducedReader(reduced)
+	still := motion.Reduced()
 	angle := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationNormal})
 	first := true
 	ui.Watch(func() uint8 {

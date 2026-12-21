@@ -1,13 +1,12 @@
 package workbench
 
 import (
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/x/composer"
 )
 
 // Keep a single native editor through mode and execution changes.
-func (s *State) renderLaunchComposer(f *launchForm, locale string, reduced bool) {
+func (s *State) renderLaunchComposer(f *launchForm, locale string) {
 	ns := &s.newSession
 	execution := ui.NewSignal(uint64(0))
 	isChat := func() bool { return f.mode.selected.Get() == launchModeChat }
@@ -85,9 +84,7 @@ func (s *State) renderLaunchComposer(f *launchForm, locale string, reduced bool)
 			}
 		},
 	}
-	wbWithReduced(reduced, func() {
-		composer.Composer(&ns.composer, opts).Key("wb-launch-composer")
-	}, style.Width(style.Fill), style.MinWidth(0))
+	composer.Composer(&ns.composer, opts).Key("wb-launch-composer")
 }
 
 func (s *State) providerRemaining(providerID string) (float64, bool) {

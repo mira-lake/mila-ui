@@ -279,7 +279,7 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 
 		tt := newWorkbenchTester(t, func() {
 			theme.Adopt(ui.NewSignal(theme.AppearanceDark))
-			renderProjectFormDialog(&st, &projects, nodes, ui.Current().Locale(), true, nil, nil)
+			renderProjectFormDialog(&st, &projects, nodes, ui.Current().Locale(), nil, nil)
 		}, 900, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 		before := st.ensureFS().inspectCount

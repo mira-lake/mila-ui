@@ -10741,6 +10741,7 @@
   "workingRoundDangerNote": "上轮输入 24.8k → 本轮缓存读取 520 · 模型切换",
   "workingRoundFeedbackCopied": "已复制本轮回复正文",
   "workingRoundFeedbackForked": "已从第 4 轮 Fork 新对话",
+  "requestReviewName": "审批卡片",
   "requestReviewTitle": "单次命令审批",
   "requestReviewPurpose": "核对目录和命令后选择是否允许。本例仅记录选择。",
   "requestReviewCommand": "命令",

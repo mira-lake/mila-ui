@@ -29,7 +29,7 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 	tt := newWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		ui.Column().Style(style.Size(style.Fill, style.Fill)).Children(func() {
-			renderProjectFormDialog(&state, &projects, nodes, ui.Current().Locale(), true, func(rec projectRecord) {
+			renderProjectFormDialog(&state, &projects, nodes, ui.Current().Locale(), func(rec projectRecord) {
 				saved = append(saved, rec)
 			}, nil)
 		})
@@ -414,7 +414,7 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 	tt := newWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		ui.Column().Style(style.Size(style.Fill, style.Fill)).Children(func() {
-			renderProjectFormDialog(&state, &projects, nodes, ui.Current().Locale(), true, func(rec projectRecord) {
+			renderProjectFormDialog(&state, &projects, nodes, ui.Current().Locale(), func(rec projectRecord) {
 				saved = append(saved, rec)
 			}, nil)
 		})

@@ -17,6 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/searchresults"
 	"github.com/mira-lake/mila-ui/ui/settings"
@@ -206,10 +207,14 @@ func (d *searchResultsDemo) open(result searchresults.Result) {
 	d.Opened.Set(doc)
 }
 func renderSearchResults(d *searchResultsDemo, width float32, reduced bool) {
-	renderSearchResultsWithStyle(d, width, reduced, codeblock.CodeStyleAuto)
+	var policy ui.Reader[bool]
+	if reduced {
+		policy = ui.NewSignal(true)
+	}
+	renderSearchResultsWithStyle(d, width, policy, codeblock.CodeStyleAuto)
 }
 
-func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced bool, codeStyle codeblock.CodeStyle) {
+func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced ui.Reader[bool], codeStyle codeblock.CodeStyle) {
 	c := ui.Current()
 	text := func(key string) string { return searchResultsCopy(c.Locale(), key) }
 	panelWidth := func() float32 {
@@ -245,7 +250,7 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced b
 				}
 				return 1 | uint64(math.Float32bits(t.Amount(0)))<<1
 			}
-			galleryReduced(reduced, func() {
+			buildPanel := func() {
 				ui.DynamicOn(tintKey, func(k uint64) {
 					var iconTint theme.Tint
 					if k&1 != 0 {
@@ -304,7 +309,12 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced b
 						},
 					})
 				})
-			}, style.Width(style.Fill), style.MinWidth(0))
+			}
+			if reduced != nil {
+				theme.WithReducedMotion(reduced, buildPanel).Style(style.Width(style.Fill), style.MinWidth(0))
+			} else {
+				buildPanel()
+			}
 		})
 		ui.DynamicOn(d.Opened.Get, func(doc *searchresults.Document) {
 			if doc == nil {
@@ -348,7 +358,7 @@ func (s *State) searchResultsSections() documentDetail {
 				if !module {
 					stageWidth -= 2 * documentExampleInset
 				}
-				renderSearchResultsWithStyle(d, max(0, stageWidth), s.Reduced, s.codeStyle)
+				renderSearchResultsWithStyle(d, max(0, stageWidth), motion.Reduced(), s.codeStyle)
 			},
 			Settings: func() {
 				c := ui.Current()

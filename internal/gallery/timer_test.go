@@ -6,14 +6,11 @@ import (
 	"go/token"
 	"math"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
@@ -198,37 +195,6 @@ func TestTimerOwnersAndHiddenClocks(t *testing.T) {
 	tt.Frame()
 	if s.Timers.Forms[6].clock.Peek().Elapsed != paused {
 		t.Fatal("paused clock changed after route visit")
-	}
-}
-
-func TestTimerVisualSpecimen(t *testing.T) {
-	dir := os.Getenv("MILA_EVIDENCE")
-	if dir == "" {
-		t.Skip("visual evidence requested explicitly")
-	}
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	for _, dark := range []bool{false, true} {
-		tt := newGalleryTester(t, func() {
-			c := ui.Current()
-			c.SetTheme(theme.Theme(dark))
-			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(32), style.Gap(24), style.Background(style.Palette.Background)).Children(func() {
-				ui.Text("Timer").Style(style.FontSize(28), style.FontWeight(600))
-				for _, index := range []int{0, 1, 2, 3, 4, 6} {
-					ui.Column().Style(style.Gap(10)).Children(func() {
-						ui.Text(timerCopy("en", fmt.Sprintf("Title%d", index))).Style(style.FontSize(14), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
-						d := timerDemo{}
-						renderTimer(index, &d, false, true)
-					})
-				}
-			})
-		}, 640, 790)
-		tt.SetLocale("en")
-		shot(t, tt, fmt.Sprintf("timer-specimen-dark-%t", dark))
-	}
-	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("Timer native MyGo Tester render evidence. Component specimen and real gallery routes at narrow/wide widths in both themes. Generated during Timer component verification; review artifacts, not implementation sources.\n"), 0644); err != nil {
-		t.Fatal(err)
 	}
 }
 

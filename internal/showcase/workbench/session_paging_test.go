@@ -169,7 +169,7 @@ func TestSessionPagingDemoScroll(t *testing.T) {
 		theme.AdoptOptions(ui.NewSignal(theme.AppearanceOptions{
 			Mode: theme.AppearanceDark, Typography: theme.TypographyOptions{BaseSize: theme.BaseSizeMax},
 		}))
-		renderSessionView(&state, sessionViewOptions{Locale: "en", ReduceMotion: true})
+		renderSessionView(&state, sessionViewOptions{Locale: "en"})
 	}, shellConversationMin, 760, ui.TesterOptions{ReduceMotion: true})
 	for range 4 {
 		tt.Frame()

@@ -60,9 +60,9 @@ func (s *State) tabEnvironment(ctx b1ViewContext, tab *b1Tab) sessionTabEnvironm
 	}
 }
 
-func (s *State) renderB1SessionTab(locale string, ctx b1ViewContext, tab *b1Tab, reduced bool) {
+func (s *State) renderB1SessionTab(locale string, ctx b1ViewContext, tab *b1Tab) {
 	if tab.cliViewport {
-		renderCLISessionViewport(&tab.cli, locale, reduced)
+		renderCLISessionViewport(&tab.cli, locale)
 		return
 	}
 	panels := s.panels()
@@ -82,9 +82,8 @@ func (s *State) renderB1SessionTab(locale string, ctx b1ViewContext, tab *b1Tab,
 		})
 
 		renderSessionView(&tab.sessionView, sessionViewOptions{
-			Locale:       locale,
-			Placeholder:  wbText(locale, "输入指令，或按 @ 引用文件、/ 调用命令…", "Ask anything, type @ for files or / for commands…"),
-			ReduceMotion: reduced,
+			Locale:      locale,
+			Placeholder: wbText(locale, "输入指令，或按 @ 引用文件、/ 调用命令…", "Ask anything, type @ for files or / for commands…"),
 			OnPrefsChange: func() {
 				if current() {
 					s.workspaceChanged()

@@ -28,7 +28,7 @@ func newLaunchModeControl(mode, kind string) launchModeControl {
 	return launchModeControl{ui.NewSignal(mode), ui.NewSignal(kind), ui.NewSignal(false)}
 }
 
-func (m launchModeControl) render(locale string, reduced bool, changed func(mode, kind string)) {
+func (m launchModeControl) render(locale string, changed func(mode, kind string)) {
 	menuLabel := wbText(locale, "CLI 运行模式", "CLI mode")
 	renderMenu := func(parts *ui.MenuParts) {
 		agent := ui.NewMemo(func() bool { return m.kind.Get() == launchCLIKindAgent })
@@ -49,21 +49,19 @@ func (m launchModeControl) render(locale string, reduced bool, changed func(mode
 			},
 		}, true)
 	}
-	wbWithReduced(reduced, func() {
-		segmented.Segmented(m.selected, func() []segmented.SegmentOption {
-			label := "CLI"
-			if m.kind.Get() == launchCLIKindShell {
-				label = "Shell"
-			}
-			return []segmented.SegmentOption{
-				{ID: launchModeChat, Label: wbText(locale, "对话", "Chat"), Width: 60},
-				{ID: launchModeCLI, Label: label, Width: 60, MenuOpen: m.menuOpen, MenuLabel: menuLabel, RenderMenu: renderMenu},
-			}
-		}, segmented.Options{
-			Label: wbProp(locale, "启动方式", "Launch mode"), Size: button.Compact,
-			OnChange: func(id string) { changed(id, m.kind.Peek()) },
-		}).Key("wb-launch-mode")
-	})
+	segmented.Segmented(m.selected, func() []segmented.SegmentOption {
+		label := "CLI"
+		if m.kind.Get() == launchCLIKindShell {
+			label = "Shell"
+		}
+		return []segmented.SegmentOption{
+			{ID: launchModeChat, Label: wbText(locale, "对话", "Chat"), Width: 60},
+			{ID: launchModeCLI, Label: label, Width: 60, MenuOpen: m.menuOpen, MenuLabel: menuLabel, RenderMenu: renderMenu},
+		}
+	}, segmented.Options{
+		Label: wbProp(locale, "启动方式", "Launch mode"), Size: button.Compact,
+		OnChange: func(id string) { changed(id, m.kind.Peek()) },
+	}).Key("wb-launch-mode")
 }
 
 func (m launchModeControl) prompt(locale string) composer.Options {

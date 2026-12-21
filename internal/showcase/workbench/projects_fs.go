@@ -824,18 +824,16 @@ func (f *workbenchNodeFS) pickerOptions(
 	nodeID string,
 	state *pathpicker.State,
 	locale string,
-	reduced bool,
 	placeholder string,
 	onConfirm func(pathpicker.ConfirmEvent),
 ) pathpicker.Options {
-	return f.pickerOptionsWithPolicy(nodeID, state, locale, reduced, placeholder, pathpicker.CreateExplicit, onConfirm)
+	return f.pickerOptionsWithPolicy(nodeID, state, locale, placeholder, pathpicker.CreateExplicit, onConfirm)
 }
 
 func (f *workbenchNodeFS) pickerOptionsWithPolicy(
 	nodeID string,
 	state *pathpicker.State,
 	locale string,
-	reduced bool,
 	placeholder string,
 	policy pathpicker.CreatePolicy,
 	onConfirm func(pathpicker.ConfirmEvent),

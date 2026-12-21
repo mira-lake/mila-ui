@@ -303,7 +303,6 @@ type projectEditorDraft struct {
 	NewActionCommand       string
 	NewActionAutoRun       bool
 	NewActionStopOnArchive bool
-	TeardownTimeoutID      string
 	DangerRemoveConfirmed  bool
 	itemSeq                int
 }
@@ -664,7 +663,6 @@ type projectManagerState struct {
 	tree        *treetable.State
 	rows        map[string]projectTreeRowMeta
 	filterScope string
-	batchMode   bool
 
 	pathPicker     *pathpicker.State
 	pathPickerNode string

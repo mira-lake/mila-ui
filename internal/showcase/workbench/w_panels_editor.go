@@ -22,7 +22,7 @@ func sharedEditorPrefs(p threadpanel.FilesPrefs) panelEditorPrefs {
 	return panelEditorPrefs{p.AutoSave, p.DisablePreview, p.Editor}
 }
 
-func (s *State) renderFilesPanel(locale string, _ ui.Reader[float32], reduced ui.Reader[bool]) {
+func (s *State) renderFilesPanel(locale string) {
 	p := s.panels()
 	p.filesMounted++
 	ui.OnCleanup(func() { p.filesMounted-- })
@@ -78,14 +78,7 @@ func (s *State) renderFilesPanel(locale string, _ ui.Reader[float32], reduced ui
 			s.workspaceChanged()
 		},
 	}
-	render := func() {
-		threadpanel.FilesPanel(&p.filesPanel, data, opts).Key("wb-c1-files-panel").Style(style.Grow(1), style.MinHeight(0))
-	}
-	if reduced != nil {
-		theme.WithReducedMotion(reduced, render).Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0))
-	} else {
-		render()
-	}
+	threadpanel.FilesPanel(&p.filesPanel, data, opts).Key("wb-c1-files-panel").Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0))
 	firstReveal := true
 	ui.Watch(p.filesRevealSig.Get, func(seq, _ uint64) {
 		if firstReveal {

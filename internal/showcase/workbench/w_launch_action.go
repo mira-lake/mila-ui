@@ -77,7 +77,3 @@ func wbGuardedClick(control ui.Element, action func()) {
 		action()
 	})
 }
-
-func onLaunchClick(control ui.Element, action func()) {
-	wbGuardedClick(control, action)
-}

@@ -9,10 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
-func navClick(el ui.Element, action func()) {
-	wbGuardedClick(el, action)
-}
-
 // A filtered worktree may omit running sessions. Resolve row actions, menu
 // permissions and hover details against the original objects. Index just the
 // parents on workspace changes. Rows resolve sessions by stable ID.
@@ -128,7 +124,7 @@ func (d *navState) sessionTailActive(_, _, id string) bool {
 	return d.archives[id].Phase() != undobutton.Idle
 }
 
-func (d *navState) archiveAction(row ui.Element, ref navSessionRef, list ui.Reader[*navListing], reduced bool, changed func()) {
+func (d *navState) archiveAction(row ui.Element, ref navSessionRef, list ui.Reader[*navListing], changed func()) {
 	id := ref.id
 	st := new(undobutton.State)
 	d.archives[id] = st

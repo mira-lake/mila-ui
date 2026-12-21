@@ -124,7 +124,7 @@ func TestInspectorCommitAndReview(t *testing.T) {
 
 	var notifications, opened int
 	tt := newWorkbenchTester(t, func() {
-		p.renderGitPanel("en", ui.NewSignal(float32(760)), ui.NewSignal(true),
+		p.renderGitPanel("en", ui.NewSignal(float32(760)),
 			func() { notifications++ }, func() { opened++ })
 	}, 760, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
@@ -180,7 +180,7 @@ func TestInspectorCommitMessageValidation(t *testing.T) {
 	width := ui.NewSignal(float32(760))
 	var notifications int
 	tt := newWorkbenchTester(t, func() {
-		p.renderGitPanel("en", width, ui.NewSignal(true),
+		p.renderGitPanel("en", width,
 			func() { notifications++ }, func() { t.Fatal("unexpected navigation") })
 	}, 760, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
@@ -230,7 +230,7 @@ func TestSidebarCommitClearsMountedGitDraft(t *testing.T) {
 	s.selectPanels(s.resolveActiveB1View())
 	p := s.panels()
 	tt := newWorkbenchTester(t, func() {
-		p.renderGitPanel("en", ui.NewSignal(float32(760)), ui.NewSignal(true),
+		p.renderGitPanel("en", ui.NewSignal(float32(760)),
 			s.workspaceChanged, func() { t.Fatal("unexpected navigation") })
 	}, 760, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")

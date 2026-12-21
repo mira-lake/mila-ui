@@ -25,20 +25,18 @@ func mountNavMenu[K comparable](menus map[K]*menu.ActionMenuState, id K) *menu.A
 
 // Keep the anchor and warm handoff alive. The detail subtree only exists
 // while the card is shown, and reads the current row instead of its first copy.
-func (d *navState) rowHover(row ui.Element, id string, state *menu.ActionMenuState, reduced bool, maxHeight float32, disabled func() bool, content func()) {
-	wbWithReducedOverlay(reduced, func() {
-		hovercard.HoverCard(row, hovercard.Options{
-			ID: id, Scope: &d.hoverScope, Placement: hovercard.EndStart,
-			OpenDelay: hovercard.SlowOpenDelay, WarmDelay: hovercard.SlowWarmDelay,
-			Width: 352, MaxHeight: maxHeight,
-			Disabled: func() bool {
-				return disabled() || !d.prefs.HoverEnabled() || state.IsContextOpen() || state.IsOpen()
-			},
-		}, content)
-	})
+func (d *navState) rowHover(row ui.Element, id string, state *menu.ActionMenuState, maxHeight float32, disabled func() bool, content func()) {
+	hovercard.HoverCard(row, hovercard.Options{
+		ID: id, Scope: &d.hoverScope, Placement: hovercard.EndStart,
+		OpenDelay: hovercard.SlowOpenDelay, WarmDelay: hovercard.SlowWarmDelay,
+		Width: 352, MaxHeight: maxHeight,
+		Disabled: func() bool {
+			return disabled() || !d.prefs.HoverEnabled() || state.IsContextOpen() || state.IsOpen()
+		},
+	}, content)
 }
 
-func (s *State) worktreeRow(row ui.Element, list ui.Reader[*navListing], key navParentKey, reduced bool) {
+func (s *State) worktreeRow(row ui.Element, list ui.Reader[*navListing], key navParentKey) {
 	d := &s.nav
 	pid, id := key.projectID, key.worktreeID
 	state := mountNavMenu(d.worktreeMenus, key)
@@ -46,7 +44,7 @@ func (s *State) worktreeRow(row ui.Element, list ui.Reader[*navListing], key nav
 		e := list.Get().parent(pid, id)
 		return e.disabled() || e.wt == nil || d.worktreeMenus[key] != state
 	}
-	d.rowHover(row, id, state, reduced, 0, disabled, func() {
+	d.rowHover(row, id, state, 0, disabled, func() {
 		ui.Dynamic(func() {
 			wt := list.Get().parent(pid, id).wt
 			if wt == nil {
@@ -84,44 +82,42 @@ func (s *State) worktreeRow(row ui.Element, list ui.Reader[*navListing], key nav
 			},
 		}
 	})
-	wbWithReducedOverlay(reduced, func() {
-		menu.ActionMenu(state, menu.ActionMenuOptions{
-			ObjectID: prop.Str(id), HeaderIcon: icons.GitBranch, ContextOnly: true,
-			Disabled: disabled,
-			Title: func() string {
-				if b := opts.Get().Branch; b != nil {
-					return b()
-				}
-				return ""
-			},
-			Detail: func() string { return sidebar.WorktreeMenuHeaderDetail(*opts.Get()) },
-			Actions: func() []menu.ActionItem {
-				if !state.IsContextOpen() {
-					return nil
-				}
-				items := sidebar.WorktreeMenuItems(*opts.Get())
-				for i := range items {
-					switch sidebar.WorktreeMenuActionID(items[i].ID) {
-					case sidebar.WorktreeActionRemove:
-						if !items[i].Disabled {
-							items[i].Reason = s.checkouts[key].detachReason(d.locale)
-							items[i].Disabled = items[i].Reason != ""
-						}
-					case sidebar.WorktreeActionViewDiff, sidebar.WorktreeActionOpenTerminal,
-						sidebar.WorktreeActionPullRequest, sidebar.WorktreeActionAskAI, sidebar.WorktreeActionRenameBranch:
-						if !items[i].Disabled {
-							items[i].Disabled = true
-							items[i].Reason = wbText(d.locale, "暂未开放", "Unavailable in this view")
-						}
+	menu.ActionMenu(state, menu.ActionMenuOptions{
+		ObjectID: prop.Str(id), HeaderIcon: icons.GitBranch, ContextOnly: true,
+		Disabled: disabled,
+		Title: func() string {
+			if b := opts.Get().Branch; b != nil {
+				return b()
+			}
+			return ""
+		},
+		Detail: func() string { return sidebar.WorktreeMenuHeaderDetail(*opts.Get()) },
+		Actions: func() []menu.ActionItem {
+			if !state.IsContextOpen() {
+				return nil
+			}
+			items := sidebar.WorktreeMenuItems(*opts.Get())
+			for i := range items {
+				switch sidebar.WorktreeMenuActionID(items[i].ID) {
+				case sidebar.WorktreeActionRemove:
+					if !items[i].Disabled {
+						items[i].Reason = s.checkouts[key].detachReason(d.locale)
+						items[i].Disabled = items[i].Reason != ""
+					}
+				case sidebar.WorktreeActionViewDiff, sidebar.WorktreeActionOpenTerminal,
+					sidebar.WorktreeActionPullRequest, sidebar.WorktreeActionAskAI, sidebar.WorktreeActionRenameBranch:
+					if !items[i].Disabled {
+						items[i].Disabled = true
+						items[i].Reason = wbText(d.locale, "暂未开放", "Unavailable in this view")
 					}
 				}
-				return items
-			},
-		}, row)
-	})
+			}
+			return items
+		},
+	}, row)
 }
 
-func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, wtID, id string, reduced bool, invoke func(sidebar.WorkspaceSession, sidebar.SessionMenuActionID)) {
+func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, wtID, id string, invoke func(sidebar.WorkspaceSession, sidebar.SessionMenuActionID)) {
 	ref := navSessionRef{projectID: pid, worktreeID: wtID, id: id}
 	state := mountNavMenu(d.sessionMenus, id)
 	current := func() navEntry {
@@ -132,7 +128,7 @@ func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, 
 		return e
 	}
 	disabled := func() bool { return current().disabled() }
-	d.rowHover(row, id, state, reduced, 420, disabled, func() {
+	d.rowHover(row, id, state, 420, disabled, func() {
 		ui.Dynamic(func() {
 			e := current()
 			sess := e.session
@@ -164,19 +160,17 @@ func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, 
 		}
 		return &sessionInfo{disabled: true}
 	}, func(a, b *sessionInfo) bool { return *a == *b })
-	wbWithReducedOverlay(reduced, func() {
-		sidebar.SessionActionMenu(state, sidebar.SessionMenuOptions{
-			ObjectID:    id,
-			Title:       func() string { return info.Get().title },
-			HeaderIcon:  func() *ui.SVG { return info.Get().icon },
-			Tone:        func() session.Tone { return info.Get().tone },
-			Unread:      func() bool { return info.Get().unread },
-			ContextOnly: true,
-			OnAction: func(objectID string, action sidebar.SessionMenuActionID) {
-				if e := ui.Untrack(current); objectID == id && e.session != nil && !e.disabled() {
-					invoke(*e.session, action)
-				}
-			},
-		}, row).Disabled(func() bool { return info.Get().disabled })
-	})
+	sidebar.SessionActionMenu(state, sidebar.SessionMenuOptions{
+		ObjectID:    id,
+		Title:       func() string { return info.Get().title },
+		HeaderIcon:  func() *ui.SVG { return info.Get().icon },
+		Tone:        func() session.Tone { return info.Get().tone },
+		Unread:      func() bool { return info.Get().unread },
+		ContextOnly: true,
+		OnAction: func(objectID string, action sidebar.SessionMenuActionID) {
+			if e := ui.Untrack(current); objectID == id && e.session != nil && !e.disabled() {
+				invoke(*e.session, action)
+			}
+		},
+	}, row).Disabled(func() bool { return info.Get().disabled })
 }

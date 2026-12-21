@@ -73,7 +73,7 @@ func (s *State) launchNotice(locale string) launchNotice {
 	return launchNotice{}
 }
 
-func (s *State) renderLaunchNotice(f *launchForm, locale string, reduced bool) {
+func (s *State) renderLaunchNotice(f *launchForm, locale string) {
 	notice := ui.NewMemoFunc(func() *launchNotice {
 		f.observe(s)
 		return new(s.launchNotice(locale))
@@ -99,7 +99,7 @@ func (s *State) renderLaunchNotice(f *launchForm, locale string, reduced bool) {
 			opts.Borderless, opts.Icon = true, icons.Globe
 		case "wb-launch-drift-banner":
 			opts.Tone = wbBannerTone(surface.BannerWarning)
-			opts.Actions = func() { s.renderLaunchDriftActions(f, notice, locale, reduced) }
+			opts.Actions = func() { s.renderLaunchDriftActions(f, notice, locale) }
 		default:
 			return
 		}
@@ -107,14 +107,14 @@ func (s *State) renderLaunchNotice(f *launchForm, locale string, reduced bool) {
 	})
 }
 
-func (s *State) renderLaunchDriftActions(f *launchForm, notice ui.Reader[*launchNotice], locale string, reduced bool) {
+func (s *State) renderLaunchDriftActions(f *launchForm, notice ui.Reader[*launchNotice], locale string) {
 	ns := &s.newSession
 	ui.For(func() []string { return notice.Get().ahead }, stringKey, func(id string) {
 		action := button.Button(wbText(locale, "切换到 "+id, "Switch to "+id), button.Options{
 			Icon:  func() *ui.SVG { return nodeHostIcon(id) },
 			Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 		}).Key("wb-launch-drift-switch-" + id)
-		onLaunchClick(action, func() {
+		wbGuardedClick(action, func() {
 			if f.editable(s) && stringSliceContains(notice.Peek().ahead, id) {
 				ns.nodeID = id
 				s.onLaunchNodeChanged(locale)
@@ -124,18 +124,16 @@ func (s *State) renderLaunchDriftActions(f *launchForm, notice ui.Reader[*launch
 	})
 	ui.Show(func() bool { return len(notice.Get().baselines) > 1 }, func() {
 		base := f.selection(s, &ns.driftBaselineID)
-		wbWithReduced(reduced, func() {
-			picker.Select(base, func() []picker.SelectOption { return notice.Get().baselines }, picker.SelectOptions{
-				Variant: picker.SelectMinimal, Placement: picker.SelectBelowEnd, PopupWidth: 260,
-				Label: wbProp(locale, "拉取基准", "Launch baseline"),
-				OnChange: func() {
-					if f.editable(s) {
-						ns.driftBaselineID = base.Peek()
-						ns.newWorktreeBase = ns.driftBaselineID
-						f.changed()
-					}
-				},
-			}).Key("wb-launch-drift-baseline")
-		})
+		picker.Select(base, func() []picker.SelectOption { return notice.Get().baselines }, picker.SelectOptions{
+			Variant: picker.SelectMinimal, Placement: picker.SelectBelowEnd, PopupWidth: 260,
+			Label: wbProp(locale, "拉取基准", "Launch baseline"),
+			OnChange: func() {
+				if f.editable(s) {
+					ns.driftBaselineID = base.Peek()
+					ns.newWorktreeBase = ns.driftBaselineID
+					f.changed()
+				}
+			},
+		}).Key("wb-launch-drift-baseline")
 	})
 }

@@ -20,7 +20,7 @@ func sessionTester(t *testing.T, state *sessionViewState, configure func(*sessio
 	tt := newWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		ui.Show(shown, func() {
-			o := sessionViewOptions{Locale: "en", ReduceMotion: true, B2Data: defaultSessionB2Data("en", b2ContextMeta{}, nil)}
+			o := sessionViewOptions{Locale: "en", B2Data: defaultSessionB2Data("en", b2ContextMeta{}, nil)}
 			if configure != nil {
 				configure(&o)
 			}
@@ -492,7 +492,7 @@ func TestSessionTerminalUnmountWithFocusedCommand(t *testing.T) {
 	tt := newWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		state := newCLISessionState("en", "shell", "Shell", "zsh", nil, "", "", "", "", "")
-		ui.Show(shown, func() { renderCLISessionViewport(&state, "en", true) })
+		ui.Show(shown, func() { renderCLISessionViewport(&state, "en") })
 	}, 780, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 	if err := tt.Click("Terminal command"); err != nil {

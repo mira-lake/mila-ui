@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -145,58 +144,6 @@ func TestBrowserSidebarIconVariantRetainsState(t *testing.T) {
 	}
 	if s.sidebarExamples().Forms[1].Selected != "code" || !s.sidebarExamples().Forms[1].WithIcons {
 		t.Fatal("theme change discarded the example state")
-	}
-}
-
-func TestBrowserLayoutEvidence(t *testing.T) {
-	if os.Getenv("MILA_EVIDENCE") == "" {
-		t.Skip("explicit visual capture only")
-	}
-	for _, dark := range []bool{false, true} {
-		for _, width := range []int{1440, 1180, 768, 390} {
-			s := New()
-			s.ComponentsOnly, s.Dark, s.Page = true, dark, 1
-			height := 900
-			if width == 390 {
-				height = 844
-			}
-			tt := newGalleryTester(t, s.View, float32(width), float32(height))
-			name := fmt.Sprintf("layout-dark%v-%d", dark, width)
-			shot(t, tt, name+"-top")
-			tt.Scroll(ui.Point{X: float32(width) / 2, Y: float32(height) - 80}, 0, 420)
-			tt.Frame()
-			shot(t, tt, name+"-middle")
-			tt.Scroll(ui.Point{X: float32(width) / 2, Y: float32(height) - 80}, 0, 10000)
-			tt.Frame()
-			shot(t, tt, name+"-end")
-			s.Close()
-		}
-	}
-}
-
-func TestBrowserUltrawideEvidence(t *testing.T) {
-	if os.Getenv("MILA_EVIDENCE") == "" {
-		t.Skip("explicit visual capture only")
-	}
-	for _, tc := range []struct {
-		name, route string
-		w, h        int
-		dark        bool
-	}{
-		{"detail-button-1920-light", "#components/Button-01", 1920, 1000, false},
-		{"detail-badge-1920-light", "#components/Badge-01", 1920, 1000, false},
-		{"detail-checkbox-1920-dark", "#components/Checkbox-01", 1920, 1000, true},
-		{"detail-table-1920-light", "#components/Table-01", 1920, 1000, false},
-		{"module-badge-1920-light", "#components/module/badge", 1920, 1000, false},
-		{"catalog-1920-light", "#components", 1920, 1000, false},
-		{"detail-button-390-light", "#components/Button-01", 390, 844, false},
-	} {
-		s := New()
-		s.ComponentsOnly, s.Dark = true, tc.dark
-		s.RestoreBrowserLocation(tc.route)
-		tt := newGalleryTester(t, s.View, float32(tc.w), float32(tc.h))
-		shot(t, tt, tc.name)
-		s.Close()
 	}
 }
 

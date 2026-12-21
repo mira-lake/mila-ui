@@ -27,7 +27,7 @@ func sameNavSection(a, b *navSection) bool {
 	return true
 }
 
-func (d *navState) renderProjectsHeader(list ui.Reader[*navListing], o sidebar.WorkspaceSectionBarOptions, reduced bool, changed func()) {
+func (d *navState) renderProjectsHeader(list ui.Reader[*navListing], o sidebar.WorkspaceSectionBarOptions, changed func()) {
 	section := ui.NewMemoFunc(func() *navSection {
 		l := list.Get()
 		return &navSection{
@@ -57,17 +57,15 @@ func (d *navState) renderProjectsHeader(list ui.Reader[*navListing], o sidebar.W
 		changed()
 	}
 	ui.Column().Key("wb-nav-projects-header").Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true)).Children(func() {
-		wbWithReduced(reduced, func() {
-			ui.DynamicOn(section.Get, func(data *navSection) {
-				o.AttentionCount = func() int { return data.attention }
-				o.CollapsedCount = func() int { return data.count }
-				sidebar.WorkspaceSectionBar(&d.filter, data.projects, o)
-			})
-		}, style.Width(style.Fill), style.MinWidth(0))
+		ui.DynamicOn(section.Get, func(data *navSection) {
+			o.AttentionCount = func() int { return data.attention }
+			o.CollapsedCount = func() int { return data.count }
+			sidebar.WorkspaceSectionBar(&d.filter, data.projects, o)
+		})
 	})
 }
 
-func (d *navState) renderWorkspaceTree(list ui.Reader[*navListing], o sidebar.WorkspaceTreeOptions, reduced bool, changed func()) {
+func (d *navState) renderWorkspaceTree(list ui.Reader[*navListing], o sidebar.WorkspaceTreeOptions, changed func()) {
 	o.Scroll = d.scroll
 	o.AnimateChanges = true
 	o.Footer = func() {
@@ -75,15 +73,13 @@ func (d *navState) renderWorkspaceTree(list ui.Reader[*navListing], o sidebar.Wo
 			l := list.Get()
 			return l.filtering && len(l.displayed) == 0
 		}, func() {
-			wbWithReduced(reduced, func() {
-				sidebar.WorkspaceEmptyFilterFooter(&d.filter, sidebar.WorkspaceEmptyFilterOptions{
-					Prefs: &d.prefs,
-					OnPrefsChange: func(next sidebar.WorkspacePrefs) {
-						d.applyPrefsChange(next)
-						changed()
-					},
-				})
-			}, style.Width(style.Fill), style.MinWidth(0))
+			sidebar.WorkspaceEmptyFilterFooter(&d.filter, sidebar.WorkspaceEmptyFilterOptions{
+				Prefs: &d.prefs,
+				OnPrefsChange: func(next sidebar.WorkspacePrefs) {
+					d.applyPrefsChange(next)
+					changed()
+				},
+			})
 		})
 	}
 	o.OnProjectToggle = func(id string, expanded bool) {
@@ -111,7 +107,7 @@ func (d *navState) renderWorkspaceTree(list ui.Reader[*navListing], o sidebar.Wo
 		if wt != nil {
 			ref.worktreeID = wt.ID
 		}
-		d.archiveAction(row, ref, list, reduced, changed)
+		d.archiveAction(row, ref, list, changed)
 		return false
 	}
 	o.SessionTailActive = d.sessionTailActive
@@ -144,33 +140,31 @@ func (d *navState) renderWorkspaceTree(list ui.Reader[*navListing], o sidebar.Wo
 			hideWorktreeGuides bool
 			hideWorktreeNodes  bool
 		}
-		wbWithReduced(reduced, func() {
-			ui.DynamicOn(func() treeDisplayKey {
-				list.Get()
-				return treeDisplayKey{
-					showWorktrees:      d.prefs.ShowWorktrees(),
-					runtimeTagMode:     d.runtimeTagMode(),
-					hideWorkerBadges:   !d.prefs.ShowWorkerBadges(),
-					hideWorktreeGuides: !d.prefs.ShowWorktreeGuides(),
-					hideWorktreeNodes:  !d.prefs.ShowWorktreeNodes(),
-				}
-			}, func(cfg treeDisplayKey) {
-				opts := o
-				opts.SelectedID = func() string { list.Get(); return d.selectedID }
-				opts.SelectedProjectID = func() string { list.Get(); return d.selectedProject }
-				opts.ShowWorktrees = cfg.showWorktrees
-				opts.RuntimeTagMode = cfg.runtimeTagMode
-				opts.HideWorkerBadges = cfg.hideWorkerBadges
-				opts.HideWorktreeGuides = cfg.hideWorktreeGuides
-				opts.HideWorktreeNodes = cfg.hideWorktreeNodes
-				opts.Jump = sidebar.WorkspaceJumpOptions{Enabled: func() bool { return !list.Get().jumpDisabled }, Modifier: ui.Alt}
-				opts.WorktreePeek = sidebar.WorkspaceWorktreePeekOptions{Enabled: func() bool { return !list.Get().peekDisabled }, Modifier: ui.Alt | ui.Shift}
-				opts.DisableReorder = func() bool { return list.Get().filtering }
-				opts.RevealHighlight = func() bool { list.Get(); return d.prefs.RevealHighlight() }
-				sidebar.WorkspaceTree(&ws, func() []sidebar.WorkspaceProject { return list.Get().displayed }, opts).
-					Key("wb-nav-tree").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
-			})
-		}, style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
+		ui.DynamicOn(func() treeDisplayKey {
+			list.Get()
+			return treeDisplayKey{
+				showWorktrees:      d.prefs.ShowWorktrees(),
+				runtimeTagMode:     d.runtimeTagMode(),
+				hideWorkerBadges:   !d.prefs.ShowWorkerBadges(),
+				hideWorktreeGuides: !d.prefs.ShowWorktreeGuides(),
+				hideWorktreeNodes:  !d.prefs.ShowWorktreeNodes(),
+			}
+		}, func(cfg treeDisplayKey) {
+			opts := o
+			opts.SelectedID = func() string { list.Get(); return d.selectedID }
+			opts.SelectedProjectID = func() string { list.Get(); return d.selectedProject }
+			opts.ShowWorktrees = cfg.showWorktrees
+			opts.RuntimeTagMode = cfg.runtimeTagMode
+			opts.HideWorkerBadges = cfg.hideWorkerBadges
+			opts.HideWorktreeGuides = cfg.hideWorktreeGuides
+			opts.HideWorktreeNodes = cfg.hideWorktreeNodes
+			opts.Jump = sidebar.WorkspaceJumpOptions{Enabled: func() bool { return !list.Get().jumpDisabled }, Modifier: ui.Alt}
+			opts.WorktreePeek = sidebar.WorkspaceWorktreePeekOptions{Enabled: func() bool { return !list.Get().peekDisabled }, Modifier: ui.Alt | ui.Shift}
+			opts.DisableReorder = func() bool { return list.Get().filtering }
+			opts.RevealHighlight = func() bool { list.Get(); return d.prefs.RevealHighlight() }
+			sidebar.WorkspaceTree(&ws, func() []sidebar.WorkspaceProject { return list.Get().displayed }, opts).
+				Key("wb-nav-tree").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
+		})
 	}, func() {
 		ui.Spacer().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
 	})

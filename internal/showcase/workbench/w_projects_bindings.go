@@ -49,7 +49,3 @@ func projectList(projects *[]projectRecord) []projectRecord {
 	}
 	return *projects
 }
-
-func onProjectClick(control ui.Element, action func()) {
-	wbGuardedClick(control, action)
-}

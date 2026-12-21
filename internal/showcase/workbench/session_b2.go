@@ -3,7 +3,6 @@ package workbench
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -140,7 +139,7 @@ func sessionCachePolicyLabels(locale string) threadpanel.CachePolicyLabels {
 	}
 }
 
-func sessionB2CompanionCards(state *sessionViewState, data b2Data, locale string, reduced bool) []threadpanel.CompanionCard {
+func sessionB2CompanionCards(state *sessionViewState, data b2Data, locale string) []threadpanel.CompanionCard {
 	return []threadpanel.CompanionCard{
 		{
 			ID:    b2CardEnvID,
@@ -169,7 +168,7 @@ func sessionB2CompanionCards(state *sessionViewState, data b2Data, locale string
 			Title: wbText(locale, "上下文与会话统计", "Context & stats"),
 			Icon:  icons.CircleDot(),
 			Render: func() {
-				renderB2ContextCard(state, locale, reduced)
+				renderB2ContextCard(state, locale)
 			},
 		},
 		{
@@ -184,19 +183,17 @@ func sessionB2CompanionCards(state *sessionViewState, data b2Data, locale string
 						fmt.Sprintf("已全部静默（累计 %d 个关联子任务）", data.TotalWorkers),
 						fmt.Sprintf("All settled (%d total related workers)", data.TotalWorkers))
 				}
-				wbWithReduced(reduced, func() {
-					threadpanel.CompanionCollabCard(state.b2.collabOpen, data.ActiveWorkers, threadpanel.CompanionCollabCardOptions{
-						TotalWorkers: func() int { return data.TotalWorkers },
-						OnOpenPanel:  data.OnOpenCollab,
-						Labels: threadpanel.CompanionCollabCardLabels{
-							Title:       wbProp(locale, "协作", "Collaboration"),
-							OpenPanel:   wbProp(locale, "在右侧打开协作面板", "Open collaboration panel"),
-							ActiveCount: wbProp(locale, fmt.Sprintf("%d 活跃", activeCount), fmt.Sprintf("%d active", activeCount)),
-							Empty:       wbProp(locale, "暂无运行中子任务", "No active workers"),
-							AllSettled:  prop.Str(allSettled),
-						},
-					}).Key("b2-card-collab")
-				}, style.Width(style.Fill), style.MinWidth(0))
+				threadpanel.CompanionCollabCard(state.b2.collabOpen, data.ActiveWorkers, threadpanel.CompanionCollabCardOptions{
+					TotalWorkers: func() int { return data.TotalWorkers },
+					OnOpenPanel:  data.OnOpenCollab,
+					Labels: threadpanel.CompanionCollabCardLabels{
+						Title:       wbProp(locale, "协作", "Collaboration"),
+						OpenPanel:   wbProp(locale, "在右侧打开协作面板", "Open collaboration panel"),
+						ActiveCount: wbProp(locale, fmt.Sprintf("%d 活跃", activeCount), fmt.Sprintf("%d active", activeCount)),
+						Empty:       wbProp(locale, "暂无运行中子任务", "No active workers"),
+						AllSettled:  prop.Str(allSettled),
+					},
+				}).Key("b2-card-collab")
 			},
 		},
 		{
@@ -205,24 +202,22 @@ func sessionB2CompanionCards(state *sessionViewState, data b2Data, locale string
 			Icon:          icons.ListTodo(),
 			DefaultHidden: true,
 			Render: func() {
-				renderB2PlanCard(state, data, locale, reduced)
+				renderB2PlanCard(state, data, locale)
 			},
 		},
 	}
 }
 
-func renderB2PlanCard(state *sessionViewState, data b2Data, locale string, reduced bool) {
-	wbWithReduced(reduced, func() {
-		threadpanel.CompanionPlanCard(state.b2.planOpen, data.PlanItems, threadpanel.CompanionPlanCardOptions{
-			Labels: threadpanel.CompanionPlanCardLabels{
-				Title: wbProp(locale, "执行计划", "Execution plan"),
-				Empty: wbProp(locale, "当前会话暂无执行计划", "No active plan"),
-			},
-		}).Key("b2-card-plan")
-	}, style.Width(style.Fill), style.MinWidth(0))
+func renderB2PlanCard(state *sessionViewState, data b2Data, locale string) {
+	threadpanel.CompanionPlanCard(state.b2.planOpen, data.PlanItems, threadpanel.CompanionPlanCardOptions{
+		Labels: threadpanel.CompanionPlanCardLabels{
+			Title: wbProp(locale, "执行计划", "Execution plan"),
+			Empty: wbProp(locale, "当前会话暂无执行计划", "No active plan"),
+		},
+	}).Key("b2-card-plan")
 }
 
-func renderB2ContextCard(state *sessionViewState, locale string, reduced bool) {
+func renderB2ContextCard(state *sessionViewState, locale string) {
 	if state.context == nil {
 		return
 	}
@@ -236,12 +231,10 @@ func renderB2ContextCard(state *sessionViewState, locale string, reduced bool) {
 			state.context.Update(snap.Ref, snap)
 		}
 	})
-	wbWithReduced(reduced, func() {
-		meter.ContextWindow(state.context, meter.ContextWindowOptions{
-			ReserveLabel: wbProp(locale, "预留输出", "Reserve"),
-			OnCompact: func() {
-				state.startCompaction(locale)
-			},
-		}).Key("b2-card-context")
-	}, style.Width(style.Fill), style.MinWidth(0))
+	meter.ContextWindow(state.context, meter.ContextWindowOptions{
+		ReserveLabel: wbProp(locale, "预留输出", "Reserve"),
+		OnCompact: func() {
+			state.startCompaction(locale)
+		},
+	}).Key("b2-card-context")
 }

@@ -8223,6 +8223,7 @@
   "workingRoundDangerNote": "Prev input 24.8k → cache read 520 · model switched",
   "workingRoundFeedbackCopied": "Copied reply text",
   "workingRoundFeedbackForked": "Forked a new conversation from Round 4",
+  "requestReviewName": "Approval Card",
   "requestReviewTitle": "One-time command approval",
   "requestReviewPurpose": "Inspect the directory and command before deciding. This example only records your choice.",
   "requestReviewCommand": "Command",

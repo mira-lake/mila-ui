@@ -4,10 +4,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
@@ -127,7 +125,7 @@ func (p *c1PanelsState) collaborationSnapshot(locale string, context threadpanel
 	return context
 }
 
-func (s *State) renderCollaborationPanel(locale string, reduced ui.Reader[bool]) {
+func (s *State) renderCollaborationPanel(locale string) {
 	p := s.panels()
 	context := ui.NewMemoFunc(func() *threadpanel.CollaborationData {
 		s.observeWorkspace()
@@ -186,12 +184,5 @@ func (s *State) renderCollaborationPanel(locale string, reduced ui.Reader[bool])
 			}
 		},
 	}
-	render := func() {
-		threadpanel.CollaborationPanel(&p.collab, data, opts).Key("wb-c1-collab-panel")
-	}
-	if reduced != nil {
-		theme.WithReducedMotion(reduced, render).Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
-		return
-	}
-	render()
+	threadpanel.CollaborationPanel(&p.collab, data, opts).Key("wb-c1-collab-panel")
 }

@@ -4,19 +4,17 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tabs"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
-func (s *State) renderB1Workspace(locale string, canvasBg style.Color, reduced bool) {
+func (s *State) renderB1Workspace(locale string) {
 	switch s.activeSurface() {
 	case wbSurfaceProjects:
-		renderProjectsManagerView(&s.projectMgr, &s.projectRecords, s.nodes, locale, reduced, projectManagerActions{
+		renderProjectsManagerView(&s.projectMgr, &s.projectRecords, s.nodes, locale, projectManagerActions{
 			ExternalDialog: true,
-			Trailing:       func() { s.renderExpandToolButton(locale, reduced) },
+			Trailing:       func() { s.renderExpandToolButton(locale) },
 			OnClose: func() {
 				s.leaveProjectsManager()
 				s.workspaceChanged()
@@ -50,28 +48,26 @@ func (s *State) renderB1Workspace(locale string, canvasBg style.Color, reduced b
 			}
 			return true
 		})
-		wbWithReduced(reduced, func() {
-			sidebar.ArchivedSessionsView(&s.archivedView, func() []sidebar.ArchivedSession { return *entries.Get() }, sidebar.ArchivedSessionsOptions{
-				OnRestore: func(ids []string) {
-					s.restoreArchivedSessions(locale, ids)
-				},
-				OnDelete: func(ids []string) {
-					s.nav.deleteArchivedSessions(ids)
-					for _, id := range ids {
-						s.retireB1Session(id)
-					}
-					s.workspaceChanged()
-				},
-				OnClose: func() {
-					s.showArchived = false
-					s.workspaceChanged()
-				},
-			}).Key("wb-workspace-archived").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
-		}, style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
+		sidebar.ArchivedSessionsView(&s.archivedView, func() []sidebar.ArchivedSession { return *entries.Get() }, sidebar.ArchivedSessionsOptions{
+			OnRestore: func(ids []string) {
+				s.restoreArchivedSessions(locale, ids)
+			},
+			OnDelete: func(ids []string) {
+				s.nav.deleteArchivedSessions(ids)
+				for _, id := range ids {
+					s.retireB1Session(id)
+				}
+				s.workspaceChanged()
+			},
+			OnClose: func() {
+				s.showArchived = false
+				s.workspaceChanged()
+			},
+		}).Key("wb-workspace-archived").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
 	case wbSurfaceNewSession:
-		s.renderNewSessionView(locale, canvasBg, reduced)
+		s.renderNewSessionView(locale)
 	default:
-		s.renderB1WorkspaceTabs(locale, canvasBg, reduced)
+		s.renderB1WorkspaceTabs(locale)
 	}
 }
 
@@ -86,20 +82,12 @@ type workspaceDeck struct {
 	recent    *ui.Signal[*[]tabs.TabSearchEntry]
 }
 
-func (s *State) renderB1WorkspaceTabs(locale string, canvasBg style.Color, reduced bool) {
+func (s *State) renderB1WorkspaceTabs(locale string) {
 	if s.closed {
 		return
 	}
-	tokens := theme.TokensOf()
-	background := style.Background(canvasBg)
-	if canvasBg == tokens.Peek().Surface.Canvas {
-		background = style.Background(func() style.Color { return tokens.Get().Surface.Canvas })
-	}
-	// The shell passes the initial window preference. Leave subsequent
-	// preference changes to the controls' live motion bindings.
-	reduced = reduced && !motion.Reduced().Peek()
 	ui.Column().Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0),
-		background).
+		wbCanvasBackground()).
 		Label(wbText(locale, "主 Workspace", "Main Workspace")).Children(func() {
 		var current *ui.Signal[*workspaceDeck]
 		// Resolve navigation and retire transients in the untracked apply step.
@@ -124,7 +112,7 @@ func (s *State) renderB1WorkspaceTabs(locale string, canvasBg style.Color, reduc
 			if panels := s.panels(); deck == nil || deck.ctx.key != ctx.key || deck.panels != panels {
 				deck = &workspaceDeck{panels: panels}
 			}
-			deck.update(s, locale, ctx, projected, activeID, reduced)
+			deck.update(s, locale, ctx, projected, activeID)
 			if current == nil {
 				current = ui.NewSignal(deck)
 			} else if current.Peek() != deck {
@@ -139,13 +127,13 @@ func (s *State) renderB1WorkspaceTabs(locale string, canvasBg style.Color, reduc
 		})
 		ui.DynamicOn(current.Get, func(deck *workspaceDeck) {
 			if deck != nil {
-				s.renderWorkspaceDeck(deck, locale, reduced)
+				s.renderWorkspaceDeck(deck, locale)
 			}
 		})
 	})
 }
 
-func (d *workspaceDeck) update(s *State, locale string, ctx b1ViewContext, projected []*b1Tab, activeID string, reduced bool) {
+func (d *workspaceDeck) update(s *State, locale string, ctx b1ViewContext, projected []*b1Tab, activeID string) {
 	titles := make(map[string]string, len(ctx.sessions))
 	for _, sess := range ctx.sessions {
 		titles[sess.ID] = sess.Title
@@ -175,7 +163,7 @@ func (d *workspaceDeck) update(s *State, locale string, ctx b1ViewContext, proje
 			content = (*d.items.Peek())[i].Content
 		}
 		if content == nil {
-			content = func() { s.renderB1TabContent(locale, d.ctx, tab, reduced) }
+			content = func() { s.renderB1TabContent(locale, d.ctx, tab) }
 		}
 		icon := b1KindIcon(tab.kind, tab.filePath)
 		if tab.cliViewport {
@@ -230,7 +218,7 @@ func (s *State) isActiveB1Tab(key string, tab *b1Tab) bool {
 		s.isCurrentB1View(key) && (tab.ownerSessionID == "" || s.isLiveSession(tab.ownerSessionID))
 }
 
-func (s *State) renderWorkspaceDeck(d *workspaceDeck, locale string, reduced bool) {
+func (s *State) renderWorkspaceDeck(d *workspaceDeck, locale string) {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 	current := func() bool { return alive && s.isActivePanels(d.panels) && s.isCurrentB1View(d.ctx.key) }
@@ -250,72 +238,68 @@ func (s *State) renderWorkspaceDeck(d *workspaceDeck, locale string, reduced boo
 		return s.hideSessionEnvFooter && !s.showArchived && tab != nil && tab.kind == b1TabSession && !tab.cliViewport
 	}
 	trailing := func() {
-		ui.Show(showRestore, func() { s.renderRestoreEnvFooterButton(locale, reduced) })
-		s.renderExpandToolButton(locale, reduced)
+		ui.Show(showRestore, func() { s.renderRestoreEnvFooterButton(locale) })
+		s.renderExpandToolButton(locale)
 	}
-	wbWithReduced(reduced, func() {
-		tabs.Tabs(d.selected, func() []tabs.Item { return *d.items.Get() }, tabs.Options{
-			Label:   wbProp(locale, "Workspace 标签页", "Workspace tabs"),
-			Variant: tabs.Deck, Overflow: tabs.TabOverflowCompress,
-			Compact: true, FillContent: true, MountActiveOnly: true,
-			MaxTabWidth: b1CompressMaxTabW,
-			Search: &tabs.TabSearchOptions{
-				EnableShortcut: true,
-				ShortcutHint:   prop.Str(wbShortcutHint("⇧⌘A", "Ctrl+Shift+A")),
-				RecentlyClosed: func() []tabs.TabSearchEntry { return *d.recent.Get() },
-				OnRestoreClosed: func(id string) {
-					if current() {
-						s.restoreClosedB1Tab(locale, d.ctx, id)
-						s.workspaceChanged()
-					}
-				},
-			},
-			OnSelect: func(id string) {
+	tabs.Tabs(d.selected, func() []tabs.Item { return *d.items.Get() }, tabs.Options{
+		Label:   wbProp(locale, "Workspace 标签页", "Workspace tabs"),
+		Variant: tabs.Deck, Overflow: tabs.TabOverflowCompress,
+		Compact: true, FillContent: true, MountActiveOnly: true,
+		MaxTabWidth: b1CompressMaxTabW,
+		Search: &tabs.TabSearchOptions{
+			EnableShortcut: true,
+			ShortcutHint:   prop.Str(wbShortcutHint("⇧⌘A", "Ctrl+Shift+A")),
+			RecentlyClosed: func() []tabs.TabSearchEntry { return *d.recent.Get() },
+			OnRestoreClosed: func(id string) {
 				if current() {
-					s.onB1TabSelected(d.ctx, d.projected, id)
+					s.restoreClosedB1Tab(locale, d.ctx, id)
 					s.workspaceChanged()
 				}
 			},
-			OnClose: func(id string) {
-				if current() {
-					s.closeB1Tab(d.ctx, d.projected, id)
-					s.workspaceChanged()
-				}
-			},
-			OnAdd: func() {
-				if current() {
-					s.addB1Tab(locale, d.ctx)
-					s.workspaceChanged()
-				}
-			},
-			OnReorder: reorder,
-			Trailing: func() {
-				ui.Show(func() bool {
-					return showRestore() || s.layoutPrefs.ToolClosed
-				}, trailing)
-			},
-		}).Key("wb-b1-tabs-" + d.ctx.key)
-	}, style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
+		},
+		OnSelect: func(id string) {
+			if current() {
+				s.onB1TabSelected(d.ctx, d.projected, id)
+				s.workspaceChanged()
+			}
+		},
+		OnClose: func(id string) {
+			if current() {
+				s.closeB1Tab(d.ctx, d.projected, id)
+				s.workspaceChanged()
+			}
+		},
+		OnAdd: func() {
+			if current() {
+				s.addB1Tab(locale, d.ctx)
+				s.workspaceChanged()
+			}
+		},
+		OnReorder: reorder,
+		Trailing: func() {
+			ui.Show(func() bool {
+				return showRestore() || s.layoutPrefs.ToolClosed
+			}, trailing)
+		},
+	}).Key("wb-b1-tabs-" + d.ctx.key)
 }
 
-func (s *State) renderB1TabContent(locale string, ctx b1ViewContext, tab *b1Tab, reduced bool) {
+func (s *State) renderB1TabContent(locale string, ctx b1ViewContext, tab *b1Tab) {
 	ui.DynamicOn(func() b1TabKind {
 		s.observeWorkspace()
 		return tab.kind
 	}, func(kind b1TabKind) {
 		switch kind {
 		case b1TabNew:
-			s.renderB1NewTabPage(locale, ctx, tab, reduced)
+			s.renderB1NewTabPage(locale, ctx, tab)
 		case b1TabShell:
-			s.renderB1ShellTab(locale, tab, reduced)
+			s.renderB1ShellTab(locale, tab)
 		case b1TabFile:
-			s.renderB1FileTab(locale, tab, reduced)
+			s.renderB1FileTab(locale, tab)
 		case b1TabDiff:
-			s.renderB1DiffTab(locale, tab, reduced)
-		case b1TabArtifact:
-			s.renderB1ArtifactTab(locale, tab, reduced)
+			s.renderB1DiffTab(locale, tab)
 		default:
-			s.renderB1SessionTab(locale, ctx, tab, reduced)
+			s.renderB1SessionTab(locale, ctx, tab)
 		}
 	})
 }

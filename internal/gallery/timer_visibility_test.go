@@ -2,8 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -226,23 +224,6 @@ func TestCountdownExpiresWhileOffscreen(t *testing.T) {
 	tt.Advance(time.Second)
 	if s.Timers.Forms[5].clock.Peek().elapsed(now()) > 2*time.Second {
 		t.Fatal("expired hidden countdown failed to restart")
-	}
-}
-
-func TestTimerControlSourceEvidence(t *testing.T) {
-	dir := os.Getenv("MILA_EVIDENCE")
-	if dir == "" {
-		t.Skip("source consumer evidence requested explicitly")
-	}
-	for _, index := range []int{5, 6} {
-		folder := filepath.Join(dir, timerIDs[index])
-		if err := os.MkdirAll(folder, 0755); err != nil {
-			t.Fatal(err)
-		}
-		source := "package consumer\n\nfunc view() {\n" + compiledExample(timerCodes[index]) + "\n}\n"
-		if err := os.WriteFile(filepath.Join(folder, "example.go"), []byte(source), 0644); err != nil {
-			t.Fatal(err)
-		}
 	}
 }
 

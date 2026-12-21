@@ -4,7 +4,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -45,8 +44,6 @@ func (s *State) View(host Host) {
 
 func (s *State) mountShell(locale string, host Host) {
 	size := ui.Current().Size()
-	tokens := theme.TokensOf()
-	reduced := motion.Reduced()
 	chrome := resolveChromeStyle(host.Chrome)
 	ui.DynamicOn(s.inSettings, func(settings bool) {
 		s.registerWorkbenchShortcuts(locale, size.Peek().Width)
@@ -59,7 +56,7 @@ func (s *State) mountShell(locale string, host Host) {
 		}
 		slots := split.ShellLayoutSlots{
 			NavigationRail: func() {
-				s.renderNavRail(locale, chrome, split.ChromeSurface(tokens.Peek()), reduced.Peek())
+				s.renderNavRail(locale, chrome)
 			},
 		}
 		if chrome != ChromeWeb {
@@ -77,26 +74,22 @@ func (s *State) mountShell(locale string, host Host) {
 }
 
 func (s *State) workspaceLayout(locale string, host Host, o *split.ShellLayoutOptions, slots *split.ShellLayoutSlots) {
-	tokens, reduced := theme.TokensOf(), motion.Reduced()
 	o.Prefs, o.OnPrefsChange = s.panePrefs, s.commitLayout
 	o.CardsTopInset = shellHeaderHeight + 16
 	o.NavigationReset, o.ToolReset = shellNavDefaultWidth, shellToolDefaultWidth
 	o.NavigationMin, o.NavigationMax = shellNavMinWidth, shellNavMaxWidth
 	o.NavigationMaxRatio, o.ToolMin = shellNavMaxRatio, shellToolMinWidth
 	o.ConversationMin = shellConversationMin
-	o.CardsClosed = func() bool {
-		s.observeWorkspace()
-		return s.cardsClosed
-	}
+	o.CardsClosed = prop.True
 	slots.Navigation = func() {
-		s.renderNavSidebar(locale, split.ChromeSurface(tokens.Peek()), reduced.Peek(), host)
+		s.renderNavSidebar(locale, host)
 	}
 	slots.Conversation = func() {
 		ui.DynamicOn(func() wbWorkspaceSurface {
 			s.observeWorkspace()
 			return s.activeSurface()
 		}, func(wbWorkspaceSurface) {
-			s.renderB1Workspace(locale, tokens.Peek().Surface.Canvas, reduced.Peek())
+			s.renderB1Workspace(locale)
 		})
 	}
 	slots.Tool = func() {
@@ -106,7 +99,7 @@ func (s *State) workspaceLayout(locale string, host Host, o *split.ShellLayoutOp
 
 func (s *State) settingsLayout(locale string, host Host, o *split.ShellLayoutOptions, slots *split.ShellLayoutSlots) {
 	s.settings.ensureInit(locale)
-	tokens, reduced, size := theme.TokensOf(), motion.Reduced(), ui.Current().Size()
+	size := ui.Current().Size()
 	canMount := func() bool { return s.settingsCanMountStagePane(size.Get().Width) }
 	o.NavigationWidth, o.ToolWidth = s.settings.navWidth, s.settings.stageWidth
 	o.NavigationReset, o.ToolReset = settingsNavWidth, settingsStageDefaultWidth
@@ -134,22 +127,20 @@ func (s *State) settingsLayout(locale string, host Host, o *split.ShellLayoutOpt
 	}
 	o.CardsClosed = prop.True
 	slots.Navigation = func() {
-		s.renderSettingsNavSidebar(locale, split.ChromeSurface(tokens.Peek()), reduced.Peek())
+		s.renderSettingsNavSidebar(locale)
 	}
 	slots.Conversation = func() {
-		w, t := size.Peek().Width, tokens.Peek()
-		s.renderSettingsCenterCanvas(locale, w, s.settingsCanMountStagePane(w), split.ChromeSurface(t), t.Surface.Canvas, reduced.Peek(), host)
+		w := size.Peek().Width
+		s.renderSettingsCenterCanvas(locale, w, s.settingsCanMountStagePane(w), host)
 	}
 	slots.Tool = func() {
 		ui.Show(func() bool { return !o.ToolClosed() }, func() {
-			t := tokens.Peek()
-			s.renderSettingsStagePane(locale, true, s.settingsActiveHasStageContent(), split.ChromeSurface(t), t.Surface.Canvas, reduced.Peek())
+			s.renderSettingsStagePane(locale, true, s.settingsActiveHasStageContent())
 		})
 	}
 }
 
 func (s *State) projectDialogs(locale string) {
-	reduced := motion.Reduced()
 	ui.Watch(func() bool {
 		s.projectMgr.observe()
 		return s.projectMgr.DialogOpen
@@ -163,11 +154,11 @@ func (s *State) projectDialogs(locale string) {
 		s.observeWorkspace()
 		return s.showProjects && s.projectMgr.DialogOpen && s.projectMgr.Draft.EditingID != ""
 	}, func() {
-		renderProjectRelinkDialog(&s.projectMgr, &s.projectRecords, s.nodes, locale, reduced.Peek(), func(rec projectRecord) {
+		renderProjectRelinkDialog(&s.projectMgr, &s.projectRecords, s.nodes, locale, func(rec projectRecord) {
 			s.syncSavedProject(locale, rec)
 		})
 	}, func() {
-		renderProjectFormDialog(&s.projectMgr, &s.projectRecords, s.nodes, locale, reduced.Peek(), func(rec projectRecord) {
+		renderProjectFormDialog(&s.projectMgr, &s.projectRecords, s.nodes, locale, func(rec projectRecord) {
 			s.syncSavedProject(locale, rec)
 		}, s.syncRemovedProject)
 	})

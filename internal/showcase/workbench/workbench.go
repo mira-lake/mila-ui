@@ -83,7 +83,6 @@ type State struct {
 	panePrefs         *ui.Signal[split.ShellLayoutPrefs]
 
 	layoutPrefs  split.ShellLayoutPrefs
-	cardsClosed  bool
 	dragCollapse bool
 
 	activeRailID     string
@@ -126,7 +125,6 @@ func New() *State {
 			NavigationWidth: shellNavDefaultWidth,
 			ToolWidth:       shellToolDefaultWidth,
 		},
-		cardsClosed:  true,
 		activeRailID: railIDWorkspace,
 	}
 }
@@ -245,25 +243,12 @@ func wbProp(locale, zh, en string) prop.Text {
 	return prop.Str(wbText(locale, zh, en))
 }
 
-func wbWithReduced(reduced bool, build func(), attrs ...style.Attr) {
-	if !reduced {
-		build()
-		return
-	}
-	el := theme.WithReducedMotion(ui.NewSignal(true), build)
-	if len(attrs) > 0 {
-		el.Style(attrs...)
-	}
+func wbChromeBackground() style.Attr {
+	return style.Background(theme.Color(split.ChromeSurface))
 }
 
-func wbWithReducedOverlay(reduced bool, build func()) {
-	if !reduced {
-		build()
-		return
-	}
-	theme.WithReducedMotion(ui.NewSignal(true), build).
-		Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Size(1)).
-		PassThrough(true).IgnoreInput(true).AccessHidden(true)
+func wbCanvasBackground() style.Attr {
+	return style.Background(theme.Color(func(t *theme.Tokens) style.Color { return t.Surface.Canvas }))
 }
 
 func wbBannerTone(t surface.BannerTone) func() surface.BannerTone {

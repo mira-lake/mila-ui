@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
@@ -43,21 +42,9 @@ func (s *State) c1EffectiveWidth(totalW float32) float32 {
 	return min(s.effectiveToolWidth(), avail)
 }
 
-type fixedBool bool
-
-func (b fixedBool) Get() bool  { return bool(b) }
-func (b fixedBool) Peek() bool { return bool(b) }
-
-func reducedReader(local bool) ui.Reader[bool] {
-	if local {
-		return fixedBool(true)
-	}
-	return motion.Reduced()
-}
-
 // The pane owns the selection boundary. Only the mounted panel reads its
 // layout and data, so unrelated workspace activity leaves editors in place.
-func (s *State) renderC1Body(locale string, effectiveW float32, reduced bool) {
+func (s *State) renderC1Body(locale string, effectiveW float32) {
 	p := s.panels()
 	var empty string
 	if p.location.parent.projectID == "" {
@@ -72,26 +59,25 @@ func (s *State) renderC1Body(locale string, effectiveW float32, reduced bool) {
 		})
 		return
 	}
-	motionPolicy := reducedReader(reduced)
 	switch s.c1Panel {
 	case c1PanelCollaboration:
-		s.renderCollaborationPanel(locale, motionPolicy)
+		s.renderCollaborationPanel(locale)
 	case c1PanelGit:
 		panelBody("wb-c1-git-wrap", effectiveW, func(width ui.Reader[float32]) {
-			p.renderGitPanel(locale, width, motionPolicy, s.workspaceChanged, func() {
+			p.renderGitPanel(locale, width, s.workspaceChanged, func() {
 				s.showInspectorPanel(c1PanelChanges)
 			})
 		})
 	case c1PanelChanges:
-		panelBody("wb-c1-changes-wrap", effectiveW, func(width ui.Reader[float32]) {
-			s.renderChangesPanel(locale, width, motionPolicy)
+		ui.Column().Key("wb-c1-changes-wrap").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+			s.renderChangesPanel(locale)
 		})
 	case c1PanelFiles:
-		panelBody("wb-c1-files-wrap", effectiveW, func(width ui.Reader[float32]) {
-			s.renderFilesPanel(locale, width, motionPolicy)
+		ui.Column().Key("wb-c1-files-wrap").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+			s.renderFilesPanel(locale)
 		})
 	default:
-		s.renderOverviewPanel(locale, motionPolicy)
+		s.renderOverviewPanel(locale)
 	}
 }
 
@@ -126,7 +112,7 @@ func (s *State) showInspectorPanel(panel c1Panel) {
 	s.workspaceChanged()
 }
 
-func (s *State) renderOverviewPanel(locale string, reduced ui.Reader[bool]) {
+func (s *State) renderOverviewPanel(locale string) {
 	p := s.panels()
 	data := panelData(p.gitRev, locale, p.overviewData)
 	opts := threadpanel.OverviewOptions{
@@ -138,17 +124,10 @@ func (s *State) renderOverviewPanel(locale string, reduced ui.Reader[bool]) {
 		OnOpenGit:           func() { s.showInspectorPanel(c1PanelGit) },
 		OnOpenChanges:       func() { s.showInspectorPanel(c1PanelChanges) },
 	}
-	render := func() {
-		threadpanel.Overview(&p.overview, data, opts).Key("wb-c1-overview-panel")
-	}
-	if reduced != nil {
-		theme.WithReducedMotion(reduced, render).Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
-		return
-	}
-	render()
+	threadpanel.Overview(&p.overview, data, opts).Key("wb-c1-overview-panel")
 }
 
-func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], reduced ui.Reader[bool], changed, showChanges func()) {
+func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], changed, showChanges func()) {
 	// Git fills its slot and only uses Width to pick a layout. Keep the
 	// input mounted as the divider moves within the same layout.
 	isWide := ui.NewMemo(func() bool {
@@ -208,18 +187,11 @@ func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], 
 		},
 		OnOpenCommitDiff: openCommit,
 	}
-	render := func() {
-		ui.DynamicOn(isWide.Get, func(wide bool) {
-			next := opts
-			if wide {
-				next.Width = threadpanel.WideSplitThreshold
-			}
-			threadpanel.GitPanel(&p.git, data, next).Key("wb-c1-git-panel")
-		})
-	}
-	if reduced != nil {
-		theme.WithReducedMotion(reduced, render).Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
-		return
-	}
-	render()
+	ui.DynamicOn(isWide.Get, func(wide bool) {
+		next := opts
+		if wide {
+			next.Width = threadpanel.WideSplitThreshold
+		}
+		threadpanel.GitPanel(&p.git, data, next).Key("wb-c1-git-panel")
+	})
 }

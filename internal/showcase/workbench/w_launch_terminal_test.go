@@ -16,7 +16,7 @@ func TestLaunchTerminalCommandsKeepEditorAndHistory(t *testing.T) {
 		disabled = ui.NewSignal(false)
 		st = newCLISessionState("en", "shell", "Shell", "zsh", nil, "", "node", "~/project", "main", "pwd")
 		ui.Column().Style(s.Size(s.Fill)).Disabled(disabled).Children(func() {
-			renderCLISessionViewport(&st, "en", true)
+			renderCLISessionViewport(&st, "en")
 		})
 	}, 800, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
@@ -68,7 +68,7 @@ func TestLaunchTerminalRetainsOnlyItsOwnInput(t *testing.T) {
 		first = newCLISessionState("en", "shell", "Shell", "zsh", nil, "", "one", "~", "", "")
 		second = newCLISessionState("en", "shell", "Shell", "zsh", nil, "", "two", "~", "", "")
 		active = ui.NewSignal(&first)
-		ui.DynamicOn(active.Get, func(st *cliSessionState) { renderCLISessionViewport(st, "en", true) })
+		ui.DynamicOn(active.Get, func(st *cliSessionState) { renderCLISessionViewport(st, "en") })
 	}, 680, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 	light := bytes.Clone(tt.Image().Pix)
@@ -138,7 +138,7 @@ func TestLaunchTerminalRejectsDisabledReleaseAndAcceptsKeyboard(t *testing.T) {
 		disabled = ui.NewSignal(false)
 		st = newCLISessionState("en", "shell", "Shell", "zsh", nil, "", "", "", "", "")
 		ui.Column().Style(s.Size(s.Fill)).Disabled(disabled).Children(func() {
-			renderCLISessionViewport(&st, "en", true)
+			renderCLISessionViewport(&st, "en")
 		})
 	}, 720, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetDirection(ui.RightToLeft)

@@ -201,7 +201,7 @@ func outlineHeight(height float32) float32 {
 
 // Track navigation for the lifetime of the canvas, including when a narrow
 // window hides the rail. Only the returned slot mounts the navigator.
-func (state *sessionViewState) outlineRail(locale string, reduced bool) func() {
+func (state *sessionViewState) outlineRail(locale string) func() {
 	t := &state.transcript
 	index := ui.NewMemo(func() *sessionOutline {
 		t.messageCount.Get()
@@ -261,5 +261,5 @@ func (state *sessionViewState) outlineRail(locale string, reduced bool) func() {
 			OnLatest:   func() { state.showLatest(latest.Peek()) },
 		}).Key("session-msg-nav")
 	}
-	return func() { wbWithReduced(reduced, render) }
+	return render
 }

@@ -142,7 +142,6 @@ func sampleFilePaths() []string {
 // selected commit and only their actual changes supply review markers.
 func (p *c1PanelsState) loadSampleWorkspace() {
 	p.now = sampleWorkspaceTime()
-	p.artifacts.SelectedID = "specification"
 	p.files = make(map[string]*wbFileRecord, len(sampleDocuments))
 	for _, doc := range sampleDocuments {
 		rec := doc.file

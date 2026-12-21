@@ -9,7 +9,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -491,85 +490,6 @@ func TestInlineReadoutGalleryRoutesAndVisuals(t *testing.T) {
 					s.Close()
 				}
 			}
-		}
-	}
-}
-
-func TestInlineReadoutVisualSpecimen(t *testing.T) {
-	if os.Getenv("MILA_EVIDENCE") == "" {
-		t.Skip("visual evidence requested explicitly")
-	}
-	for _, dark := range []bool{false, true} {
-		for _, width := range []int{390, 980} {
-			models := [5]inlineReadoutDemo{}
-			tt := newGalleryTester(t, func() {
-				c := ui.Current()
-				c.SetTheme(theme.Theme(dark))
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(18), style.Background(style.Palette.Background)).Children(func() {
-					for index := range 4 {
-						ui.Column().Key(index).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
-							ui.Text(inlineCopy(c.Locale(), fmt.Sprintf("Title%d", index))).Style(style.FontSize(18), style.FontWeight(600))
-							renderInlineReadout(index, &models[index], false, true)
-						})
-					}
-				})
-			}, float32(width), 1250)
-			tt.SetLocale("zh-Hans")
-			shot(t, tt, fmt.Sprintf("inline-specimen-dark-%t-%d", dark, width))
-		}
-	}
-}
-
-func TestInlineReadoutDataStateVisuals(t *testing.T) {
-	if os.Getenv("MILA_EVIDENCE") == "" {
-		t.Skip("visual evidence requested explicitly")
-	}
-	for _, dark := range []bool{false, true} {
-		tt := newGalleryTester(t, func() {
-			c := ui.Current()
-			c.SetTheme(theme.Theme(dark))
-			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(14), style.Background(style.Palette.Background)).Children(func() {
-				for i, o := range inlineStatsSamples {
-					ui.Column().Key(i).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
-						diffviewer.DiffStats(o, diffviewer.DiffStatsOptions{})
-						ui.Row().Style(style.Gap(8)).Children(func() {
-							diffviewer.DiffStats(o, diffviewer.DiffStatsOptions{Variant: diffviewer.StatsBar})
-							diffviewer.DiffStats(o, diffviewer.DiffStatsOptions{Variant: diffviewer.StatsCompact})
-						})
-					})
-				}
-			})
-		}, 390, 1000)
-		tt.SetLocale("en")
-		shot(t, tt, fmt.Sprintf("inline-data-states-dark-%t", dark))
-	}
-}
-
-func TestInlineReadoutDetailVisuals(t *testing.T) {
-	if os.Getenv("MILA_EVIDENCE") == "" {
-		t.Skip("visual evidence requested explicitly")
-	}
-	for _, dark := range []bool{false, true} {
-		for _, index := range []int{1, 3} {
-			d := inlineReadoutDemo{}
-			d.init(index)
-			d.Sample.Set("extreme")
-			d.TimeSample.Set("future")
-			tt := newGalleryTester(t, func() {
-				c := ui.Current()
-				c.SetTheme(theme.Theme(dark))
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Background(style.Palette.Background)).Children(func() { renderInlineReadout(index, &d, false, true) })
-			}, 390, 440)
-			tt.SetLocale("en")
-			label := "Change statistics"
-			if index == 3 {
-				label = "Event time"
-			}
-			if err := tt.Click(label); err != nil {
-				t.Fatal(err)
-			}
-			tt.Advance(time.Second)
-			shot(t, tt, fmt.Sprintf("inline-detail-%d-dark-%t", index, dark))
 		}
 	}
 }
