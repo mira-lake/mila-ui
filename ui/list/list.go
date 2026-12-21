@@ -839,7 +839,8 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 				control.Disabled(winHidden.Get)
 			}
 
-			checkControlClick, ctrlPressed := bindClickFocusCheck(control)
+			ctrlPressed := ui.NewSignal(false).OwnedWrite()
+			mount.ObservePress(control, ctrlPressed.Set)
 			control.Style(
 				s.Height(26),
 				s.AlignSelf(s.Start),
@@ -860,10 +861,8 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 				}),
 			)
 			if o.OnExpandedChange != nil {
-				control.OnClick(func() {
-					if checkControlClick() && canActivate() {
-						o.OnExpandedChange(!readers.PeekBool(o.Expanded))
-					}
+				mount.BindFocusedClick(control, canActivate, func() {
+					o.OnExpandedChange(!readers.PeekBool(o.Expanded))
 				})
 			}
 		})

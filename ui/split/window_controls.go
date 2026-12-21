@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -171,125 +172,88 @@ func renderWindowCaptionButton(
 func bindCaptionInput(c *ui.Context, btn ui.Element, hidePress *ui.Signal[bool], disabledProp prop.Bool, onClick func()) {
 	probe := paintutil.DisabledProbe(btn)
 	effDis := paintutil.EffectiveDisabled(btn)
-	var alive = true
-	var pointerActive, pointerCanceled, pointerReleased bool
-	var spaceActive, spaceCanceled bool
-	var blockClick bool
-
-	ui.OnCleanup(func() { alive = false })
+	alive := mount.Alive()
+	var pointerActive, spaceActive, pressCanceled bool
 
 	isDisabledNow := func() bool {
-		if !alive || !btn.Valid() {
+		if !*alive || !btn.Valid() {
 			return true
 		}
 		if disabledProp != nil && ui.Untrack(disabledProp) {
 			return true
 		}
-		return paintutil.DisabledNow(btn, probe)
+		return mount.DisabledSync(btn, probe)
 	}
 
-	cancelPointer := func() {
-		if pointerActive {
-			pointerCanceled = true
+	cancelActivePress := func() {
+		if pointerActive || spaceActive {
+			pressCanceled = true
 			hidePress.Set(true)
 		}
 	}
 
 	ui.Watch(effDis.Get, func(dis, _ bool) {
 		if dis {
-			cancelPointer()
-			if spaceActive {
-				spaceCanceled = true
-			}
+			cancelActivePress()
 		}
 	})
 
-	btn.OnPressOutside(cancelPointer).OnFocus(func(focused bool) {
+	btn.OnPressOutside(cancelActivePress).OnFocus(func(focused bool) {
 		if !focused {
-			cancelPointer()
-			if spaceActive {
-				spaceCanceled = true
-			}
+			cancelActivePress()
 		}
 	})
-	btn.OnPress(func(down bool) {
+	mount.ObservePress(btn, func(down bool) {
 		if down {
 			hidePress.Set(false)
 		}
 	})
-
-	btn.ObserveInput(func(ev ui.InputEvent) {
-		if !alive || !btn.Valid() {
-			return
+	btn.OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Key == ui.KeyEnter {
+			pressCanceled = false
+		} else if ev.Key == ui.KeySpace && !ev.Repeat && ui.Untrack(btn.Focused) {
+			spaceActive = true
+			pressCanceled = isDisabledNow()
 		}
-		switch ev.Kind {
-		case ui.InputPointerUp:
-			if ev.Button == 0 && !ev.Canceled {
-				pointerReleased = true
-			}
-		case ui.InputKeyDown:
-			blockClick = false
-			if ev.Key == ui.KeySpace && !ev.Repeat && ui.Untrack(btn.Focused) {
-				spaceActive = true
-				spaceCanceled = isDisabledNow()
-			}
-		case ui.InputKeyUp:
-			if ev.Key == ui.KeySpace {
-				blockClick = false
-				if spaceActive && (spaceCanceled || isDisabledNow()) {
-					blockClick = true
-					c.Post(func() { blockClick = false })
-				}
-				spaceActive = false
-				spaceCanceled = false
-			}
-		}
+		return false
 	})
-
 	btn.OnPointer(func(ev ui.PointerEvent) {
-		if !alive {
+		if !*alive {
 			return
 		}
 		switch ev.Kind {
 		case ui.PointerPress:
-			blockClick = false
-			pointerActive = false
-			pointerCanceled = false
-			pointerReleased = false
 			if ev.Button == 0 {
 				hidePress.Set(false)
 				pointerActive = true
-				pointerCanceled = isDisabledNow()
+				pressCanceled = isDisabledNow()
 			}
 		case ui.PointerRelease:
 			if ev.Button == 0 {
-				ui.Flush()
-				if !pointerActive || pointerCanceled || !pointerReleased || isDisabledNow() {
-					blockClick = true
-					c.Post(func() { blockClick = false })
+				pointerActive = false
+				if pressCanceled {
+					c.Post(func() {
+						if *alive && !pointerActive && !spaceActive {
+							pressCanceled = false
+						}
+					})
 				}
 			}
-			pointerActive = false
-			pointerCanceled = false
-			pointerReleased = false
 		case ui.PointerCancel:
-			cancelPointer()
+			cancelActivePress()
 			pointerActive = false
-			pointerReleased = false
-			blockClick = false
+			pressCanceled = false
 		}
 	})
 
-	btn.OnClick(func() {
-		if !alive {
-			return
+	mount.BindFocusedClick(btn, func() bool {
+		if !*alive {
+			return false
 		}
 		ui.Flush()
-		blocked := blockClick
-		blockClick = false
-		if blocked || isDisabledNow() {
-			return
-		}
-		onClick()
-	})
+		canceled := pressCanceled
+		pressCanceled = false
+		spaceActive = false
+		return !canceled && !isDisabledNow()
+	}, onClick)
 }

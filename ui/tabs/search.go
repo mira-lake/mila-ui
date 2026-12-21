@@ -334,8 +334,10 @@ func renderTabSearchTrigger(st *tabsState) {
 
 type searchFilteredSnap struct {
 	openRows       []Item
+	openByID       map[string]int
 	openHasIcon    bool
 	recentRows     []searchRecentRow
+	recentByKey    map[string]int
 	recentHasIcon  bool
 	recentDisabled bool
 	query          string
@@ -391,22 +393,37 @@ func mountTabSearchPopover(st *tabsState) {
 				openIdx, openHasIcon := tabscore.FilterOpenTabs(&st.search.core, &st.search.openView)
 				recentIdx, recentHasIcon := tabscore.FilterRecentEntries(&st.search.core, &st.search.recentView)
 
-				var openRows []Item
+				var (
+					openRows []Item
+					openByID map[string]int
+				)
 				if len(openIdx) > 0 {
 					openRows = make([]Item, len(openIdx))
+					openByID = make(map[string]int, len(openIdx))
 					for i, idx := range openIdx {
 						openRows[i] = snap.list[idx]
 						openRows[i].Content = nil
+						if _, exists := openByID[openRows[i].ID]; !exists {
+							openByID[openRows[i].ID] = i
+						}
 					}
 				}
-				var recentRows []searchRecentRow
+				var (
+					recentRows  []searchRecentRow
+					recentByKey map[string]int
+				)
 				if len(recentIdx) > 0 {
 					st.search.core.PrepareRecentKeys(len(recentIdx))
 					recentRows = make([]searchRecentRow, len(recentIdx))
+					recentByKey = make(map[string]int, len(recentIdx))
 					for pos, idx := range recentIdx {
+						key := tabscore.RecentRowKey(&st.search.core, &st.search.recentView, recentIdx, pos)
 						recentRows[pos] = searchRecentRow{
-							key:   tabscore.RecentRowKey(&st.search.core, &st.search.recentView, recentIdx, pos),
+							key:   key,
 							entry: recent[idx],
+						}
+						if _, exists := recentByKey[key]; !exists {
+							recentByKey[key] = pos
 						}
 					}
 					st.search.core.FinishRecentKeys()
@@ -415,8 +432,10 @@ func mountTabSearchPopover(st *tabsState) {
 				st.search.recentView = nil
 				return &searchFilteredSnap{
 					openRows:       openRows,
+					openByID:       openByID,
 					openHasIcon:    openHasIcon,
 					recentRows:     recentRows,
+					recentByKey:    recentByKey,
 					recentHasIcon:  recentHasIcon,
 					recentDisabled: dis || !hasRestore,
 					query:          q,
@@ -668,7 +687,7 @@ func mountTabSearchPopover(st *tabsState) {
 							s.Padding(0, theme.SpaceInline),
 						).Expanded(st.search.recentExpSig)
 
-						toggleBtn.OnClick(func() {
+						st.bindButtonClick(toggleBtn, func() bool { return st.isDisabledPeek() }, func() {
 							st.search.core.ToggleRecentExpanded()
 							st.search.recentExpSig.Set(st.search.core.RecentExpanded())
 						})
@@ -687,27 +706,23 @@ func mountTabSearchPopover(st *tabsState) {
 	})
 }
 
-func findOpenSearchItem(rows []Item, id string) (Item, bool) {
-	for i := range rows {
-		if rows[i].ID == id {
-			return rows[i], true
-		}
+func (s *searchFilteredSnap) openItem(id string) (Item, bool) {
+	if i, ok := s.openByID[id]; ok {
+		return s.openRows[i], true
 	}
 	return Item{}, false
 }
 
-func findRecentSearchRow(rows []searchRecentRow, key string) (TabSearchEntry, bool) {
-	for i := range rows {
-		if rows[i].key == key {
-			return rows[i].entry, true
-		}
+func (s *searchFilteredSnap) recentEntry(key string) (TabSearchEntry, bool) {
+	if i, ok := s.recentByKey[key]; ok {
+		return s.recentRows[i].entry, true
 	}
 	return TabSearchEntry{}, false
 }
 
 func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFilteredSnap], id string) {
 	itemMemo := ui.NewMemoFunc(func() *Item {
-		it, _ := findOpenSearchItem(filteredMemo.Get().openRows, id)
+		it, _ := filteredMemo.Get().openItem(id)
 		return &it
 	}, func(a, b *Item) bool {
 		return sameTabMetadata(*a, *b)
@@ -740,7 +755,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 						return tok.Disabled.Icon
 					}
 					if isActiveMemo.Get() {
-						return tabMark(*tok, st.accent)
+						return tabMarkColor(tok, st.accent)
 					}
 					return tok.Text.Secondary
 				})
@@ -777,7 +792,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 						s.Height(theme.IconSmall),
 						s.NoShrink(true),
 						s.TextColor(func() s.Color {
-							return tabMark(*st.tokens.Get(), st.accent)
+							return tabMarkColor(st.tokens.Get(), st.accent)
 						}),
 					).AccessHidden(true)
 				})
@@ -824,7 +839,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 
 func renderTabSearchRecentRow(st *tabsState, filteredMemo ui.Reader[*searchFilteredSnap], rowKey string) {
 	entryMemo := ui.NewMemoFunc(func() *TabSearchEntry {
-		e, _ := findRecentSearchRow(filteredMemo.Get().recentRows, rowKey)
+		e, _ := filteredMemo.Get().recentEntry(rowKey)
 		return &e
 	}, func(a, b *TabSearchEntry) bool {
 		return *a == *b

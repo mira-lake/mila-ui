@@ -352,7 +352,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 			hasHeader:   hasHeader,
 			fillRoot:    fillRoot,
 		}
-	}, nil)
+	}, func(a, b *shellLayoutFrame) bool { return *a == *b })
 
 	root.Style(s.Dynamic(func() s.Attr {
 		lf := layoutMemo.Get()
@@ -454,7 +454,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 						tok := tokens.Get()
 						return s.Of(
 							s.Height(layoutMemo.Get().plan.TitleBarHeight),
-							s.BorderColor(shellSeamColor(*tok)),
+							s.BorderColor(shellSeamColor(tok)),
 						)
 					}),
 				).
@@ -487,7 +487,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 							return s.Of(
 								s.Width(p.RailWidth),
 								s.BorderWidth(0, p.A1BorderRight, 0, p.A1BorderLeft),
-								s.BorderColor(shellSeamColor(*tok)),
+								s.BorderColor(shellSeamColor(tok)),
 							)
 						}),
 					)
@@ -686,7 +686,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 									return s.Of(
 										s.InsetStart(pl.C2Start),
 										s.Height(p.HeaderHeight),
-										s.BorderColor(shellSeamColor(*tok)),
+										s.BorderColor(shellSeamColor(tok)),
 									)
 								}),
 							).

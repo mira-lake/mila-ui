@@ -228,84 +228,6 @@ func readColorProp(fn func() s.Color) s.Color {
 	return fn()
 }
 
-// bindClickFocusCheck rejects pointer release activation when an ancestor
-// becomes disabled mid-press (dropping focus) or a non-primary button takes the
-// press, without mutating Element.Disabled on the returned checkbox root.
-func bindClickFocusCheck(el ui.Element, onPress func(bool)) func() bool {
-	c := ui.Current()
-	alive := mount.Alive()
-	var (
-		pointerActive   bool
-		primaryDown     bool
-		pressedFocused  bool
-		awaitingRelease bool
-		clearPosted     bool
-	)
-	scheduleClear := func() {
-		if clearPosted {
-			return
-		}
-		clearPosted = true
-		c.Post(func() {
-			clearPosted = false
-			if *alive && !awaitingRelease {
-				pointerActive = false
-				primaryDown = false
-				pressedFocused = false
-			}
-		})
-	}
-	obsMounted := mount.ObserveRelease(el, func(ev ui.InputEvent) {
-		if ev.Button == 0 {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				awaitingRelease = true
-			case ui.InputPointerUp:
-				awaitingRelease = false
-			}
-		}
-	})
-	el.OnPress(func(down bool) {
-		if onPress != nil {
-			onPress(down)
-		}
-		if !down && awaitingRelease {
-			primaryDown = false
-			awaitingRelease = false
-			scheduleClear()
-		}
-	})
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			pointerActive = true
-			primaryDown = ev.Button == 0
-			pressedFocused = primaryDown && ui.Untrack(el.Focused)
-		case ui.PointerCancel:
-			pointerActive = false
-			primaryDown = false
-			pressedFocused = false
-			awaitingRelease = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				primaryDown = false
-			}
-			scheduleClear()
-		}
-	})
-	return func() bool {
-		if !pointerActive {
-			return true
-		}
-		pointerActive = false
-		ok := primaryDown && (!obsMounted || !awaitingRelease) && (!pressedFocused || ui.Untrack(el.Focused))
-		primaryDown = false
-		pressedFocused = false
-		awaitingRelease = false
-		return ok
-	}
-}
-
 func buildCheckbox(
 	makeEl func(unavailable ui.Reader[bool]) ui.Element,
 	stateReader ui.Reader[ui.CheckState],
@@ -317,8 +239,8 @@ func buildCheckbox(
 	pressed := ui.NewSignal(false).OwnedWrite()
 
 	var (
-		effDis     ui.Reader[bool]
-		checkClick func() bool
+		effDis         ui.Reader[bool]
+		consumeBlocked func() bool
 	)
 	unavailable := readers.Pair[bool]{
 		Read: func() bool {
@@ -328,7 +250,7 @@ func buildCheckbox(
 			if forceUnavailable || (effDis != nil && effDis.Peek()) {
 				return true
 			}
-			return checkClick != nil && !checkClick()
+			return consumeBlocked != nil && consumeBlocked()
 		},
 	}
 
@@ -338,7 +260,8 @@ func buildCheckbox(
 		effDis = choiceinput.Static(true)
 	} else {
 		effDis = paintutil.EffectiveDisabled(e)
-		checkClick = bindClickFocusCheck(e, pressed.Set)
+		consumeBlocked = mount.GuardSelfRelease(e)
+		mount.ObservePress(e, pressed.Set)
 	}
 	e.DimDisabled(false)
 

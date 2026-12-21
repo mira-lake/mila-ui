@@ -207,100 +207,13 @@ func isHostDisabledSync(host, disProbe ui.Element, effDis ui.Reader[bool]) bool 
 	if !disProbe.Valid() {
 		return effDis.Peek()
 	}
-	if !paintutil.DisabledNow(host, disProbe) {
-		return false
+	if mount.DisabledSync(host, disProbe) {
+		return true
 	}
-	_, _, ok := host.WindowToLocal(0, 0)
-	return ok || effDis.Peek()
-}
-
-// bindClickFocusCheck rejects pointer clicks whose press was transferred to
-// another mouse button or invalidated by mid-press disablement, while allowing
-// keyboard activations through and exposing live press state.
-func bindClickFocusCheck(el ui.Element) (func() bool, ui.Reader[bool]) {
-	c := ui.Current()
-	alive := mount.Alive()
-	pressed := ui.NewSignal(false).OwnedWrite()
-	var (
-		pointerActive   bool
-		primaryDown     bool
-		pressedFocused  bool
-		awaitingRelease bool
-		clearPosted     bool
-	)
-	scheduleClear := func() {
-		if clearPosted {
-			return
-		}
-		clearPosted = true
-		c.Post(func() {
-			clearPosted = false
-			if *alive && !awaitingRelease {
-				pointerActive = false
-				primaryDown = false
-				pressedFocused = false
-			}
-		})
+	if _, _, ok := host.WindowToLocal(0, 0); !ok {
+		return effDis.Peek()
 	}
-	obsMounted := mount.ObserveRelease(el, func(ev ui.InputEvent) {
-		if ev.Button == 0 {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				awaitingRelease = true
-			case ui.InputPointerUp:
-				if !ev.Canceled {
-					awaitingRelease = false
-				}
-			}
-		}
-	})
-	el.OnPress(func(down bool) {
-		if *alive && pressed.Peek() != down {
-			pressed.Set(down)
-		}
-		if !down && awaitingRelease {
-			primaryDown = false
-			awaitingRelease = false
-			scheduleClear()
-		}
-	})
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			pointerActive = true
-			primaryDown = ev.Button == 0
-			pressedFocused = primaryDown && ui.Untrack(el.Focused)
-		case ui.PointerCancel:
-			pointerActive = false
-			primaryDown = false
-			pressedFocused = false
-			awaitingRelease = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				primaryDown = false
-			}
-			scheduleClear()
-		}
-	})
-	el.OnKey(func(ui.KeyEvent) bool {
-		pointerActive = false
-		primaryDown = false
-		pressedFocused = false
-		awaitingRelease = false
-		return false
-	})
-	check := func() bool {
-		if !pointerActive {
-			return true
-		}
-		pointerActive = false
-		ok := primaryDown && (!obsMounted || !awaitingRelease) && (!pressedFocused || ui.Untrack(el.Focused))
-		primaryDown = false
-		pressedFocused = false
-		awaitingRelease = false
-		return ok
-	}
-	return check, pressed
+	return false
 }
 
 func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared *rowSharedEnv) ui.Element {
@@ -697,7 +610,8 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 					Label(titleTextMemo.Get).
 					Description(func() string { return formatDetail(readItem()) }).
 					FocusRingOffset(0)
-				checkClick, namePressed := bindClickFocusCheck(name)
+				namePressed := ui.NewSignal(false).OwnedWrite()
+				mount.ObservePress(name, namePressed.Set)
 				name.Style(
 					s.Height(rowHeight),
 					s.MinWidth(0),
@@ -713,14 +627,15 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						return tok.Text.Primary
 					}),
 				)
-				invokeActivate := func() {
-					if !checkClick() || hostDisNow() || readers.UntrackValue(readItem).Disabled {
-						return
-					}
-					o.OnActivate()
+				allowActivate := func() bool {
+					return !hostDisNow() && !readers.UntrackValue(readItem).Disabled
 				}
-				name.OnClick(invokeActivate).
-					OnShortcut(0, ui.KeyEnter, invokeActivate)
+				mount.BindFocusedClick(name, allowActivate, o.OnActivate)
+				name.OnShortcut(0, ui.KeyEnter, func() {
+					if allowActivate() {
+						o.OnActivate()
+					}
+				})
 				nameSize := name.Size()
 				name.Tooltip(titleTip(nameSize))
 				paintutil.BindFocusRing(name, tokMemo, nil)

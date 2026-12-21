@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 	"weak"
@@ -336,6 +337,17 @@ func buildCalendarSnapMemo(
 	hasFocusedDay func() bool,
 	hasFocusedUnit func() bool,
 ) *ui.Memo[*calendarViewSnap] {
+	twoMonthFit := ui.NewMemo(func() bool {
+		if o.Months != 2 || calendarcore.Mode(o.Mode) >= calendarcore.ModeMonth {
+			return false
+		}
+		c := ctx.Value()
+		if c == nil {
+			return false
+		}
+		return c.Size().Get().Width >= calendarcore.TwoMonthMinWidth
+	})
+
 	return ui.NewMemoFunc(func() *calendarViewSnap {
 		c := ctx.Value()
 		if c == nil {
@@ -353,7 +365,6 @@ func buildCalendarSnapMemo(
 		hidden := winHidden.Get()
 		rtl := rtlReader.Get()
 		focusWithin := body.Valid() && body.FocusWithin()
-		winSize := c.Size().Get()
 
 		snap := &calendarViewSnap{
 			state:     state,
@@ -373,7 +384,11 @@ func buildCalendarSnapMemo(
 		state.nav.RecoverFocusCursor(coreMode, val, cons, first)
 		state.labels.setLocale(locale)
 
-		months := calendarcore.VisibleMonths(o.Months, winSize.Width, coreMode, state.nav.Zoom)
+		var visibleWidth float32
+		if twoMonthFit.Get() {
+			visibleWidth = calendarcore.TwoMonthMinWidth
+		}
+		months := calendarcore.VisibleMonths(o.Months, visibleWidth, coreMode, state.nav.Zoom)
 		dayGrid := calendarcore.IsDayGrid(coreMode, state.nav.Zoom)
 		snap.months = months
 		snap.dayGrid = dayGrid
@@ -460,7 +475,7 @@ func mountCalendarMonths(
 	pick func(time.Time),
 	anchorPointer func(*State),
 ) {
-	monthIndices := func() []int {
+	monthIndices := ui.NewMemoFunc(func() []int {
 		sn := calMemo.Get()
 		if sn == nil || sn.months <= 0 {
 			return nil
@@ -469,7 +484,7 @@ func mountCalendarMonths(
 			return []int{0, 1}
 		}
 		return []int{0}
-	}
+	}, slices.Equal)
 	isDayGrid := ui.NewMemo(func() bool {
 		sn := calMemo.Get()
 		return sn != nil && sn.dayGrid
@@ -478,7 +493,7 @@ func mountCalendarMonths(
 	pulse := choiceface.NewCellPulse(body)
 	body.Children(func() {
 		ui.Row().BaseStyle(calendarMonthsRowBase).Children(func() {
-			ui.For(monthIndices, func(m int) int { return m }, func(m int) {
+			ui.For(monthIndices.Get, func(m int) int { return m }, func(m int) {
 				monthIdx := m
 				ui.Column().BaseStyle(calendarMonthColBase).Children(func() {
 					head := ui.Column().BaseStyle(calendarHeaderColBase)

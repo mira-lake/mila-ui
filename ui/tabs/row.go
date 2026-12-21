@@ -395,7 +395,7 @@ func (row *tabRowRuntime) bindAppearance(st *tabsState) {
 			draggingThis := st.drag.activeIDSig.Get() == row.id
 			rtl := st.dirReader.Get() == ui.RightToLeft
 			accent := paintutil.Color(tok.Native, st.accent)
-			mark := tabMark(*tok, accent)
+			mark := tabMarkColor(tok, accent)
 			if dis {
 				mark = tok.Disabled.Icon
 			}
@@ -543,7 +543,7 @@ func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool
 					if row.selected.Get() && !row.disabled.Get() {
 						tok := st.tokens.Get()
 						return s.Of(
-							s.TextColor(tabMark(*tok, paintutil.Color(tok.Native, st.accent))),
+							s.TextColor(tabMarkColor(tok, paintutil.Color(tok.Native, st.accent))),
 							s.Disabled(s.TextColor(tok.Disabled.Text)),
 						)
 					}
@@ -647,7 +647,7 @@ func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool
 							return s.TextColor(tok.Disabled.Icon)
 						}
 						return s.Of(
-							s.TextColor(tabMark(*tok, paintutil.Color(tok.Native, st.accent))),
+							s.TextColor(tabMarkColor(tok, paintutil.Color(tok.Native, st.accent))),
 							s.Disabled(s.TextColor(tok.Disabled.Icon)),
 						)
 					}),
@@ -821,6 +821,10 @@ func tabVariantChromeAttr(v Variant, tok theme.Tokens, accent s.Color, on, hover
 }
 
 func tabMark(tok theme.Tokens, accent s.Color) s.Color {
+	return tabMarkColor(&tok, accent)
+}
+
+func tabMarkColor(tok *theme.Tokens, accent s.Color) s.Color {
 	resolved := paintutil.Color(tok.Native, accent)
 	if resolved.A != 0 {
 		return resolved

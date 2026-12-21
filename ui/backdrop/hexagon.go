@@ -141,6 +141,7 @@ type hexState struct {
 	lastLocalX      float32
 	lastLocalY      float32
 	path            ui.Path
+	batchPath       ui.Path
 
 	initialized       bool
 	lastDismissed     bool
@@ -648,13 +649,13 @@ func paintRestingGrid(
 	rowMin, rowMax, colMin, colMax := backdropcore.VisibleRangeIn(
 		r.W, r.H, vis.X-r.X, vis.Y-r.Y, vis.W, vis.H, m,
 	)
-	paintUniformSeamGrid(p, r, &st.path, rowMin, rowMax, colMin, colMax, spec, m, pal.restSeam)
+	paintUniformSeamGrid(p, r, &st.batchPath, &st.path, rowMin, rowMax, colMin, colMax, spec, m, pal.restSeam)
 }
 
 func paintUniformSeamGrid(
 	p *ui.Painter,
 	r ui.Rect,
-	path *ui.Path,
+	batchPath, segPath *ui.Path,
 	rowMin, rowMax, colMin, colMax int,
 	spec backdropcore.HexSpec,
 	m backdropcore.HexMetrics,
@@ -665,25 +666,29 @@ func paintUniformSeamGrid(
 	}
 	// Draw each cell's three unique right-side shared seams once so neighboring
 	// honeycomb tiles meet along one crisp, non-overlapping channel.
-	// Strictly interior cells (or NoEdgeFade) batch all 3 edges into one arc;
-	// perimeter cells evaluate EdgeWeight at each individual segment midpoint so
-	// every edge of a boundary hexagon fades symmetrically with zero orphan arcs.
+	// Full-opacity interior seam arcs (or all arcs when NoEdgeFade is set) are
+	// accumulated into one compound path for a single StrokePath call; perimeter
+	// segments evaluate EdgeWeight at each midpoint for symmetric edge fade.
+	batchPath.Reset()
+	batchPath.Cap(ui.RoundCap).Join(ui.RoundJoin)
+	hasBatch := false
+
 	for row := rowMin; row <= rowMax; row++ {
 		for col := colMin; col <= colMax; col++ {
 			id := backdropcore.CellID{Col: col, Row: row}
 			cx, cy := backdropcore.CellCenter(id, m)
 			pts := backdropcore.SharedSeamArc(cx, cy, m)
 			if spec.NoEdgeFade {
-				buildSeamArcPath(path, r.X, r.Y, pts)
-				p.StrokePath(path, m.SeamWidth, baseSeam)
+				appendSeamArcPath(batchPath, r.X, r.Y, pts)
+				hasBatch = true
 				continue
 			}
 			w0 := backdropcore.EdgeWeight((pts[0][0]+pts[1][0])*0.5, (pts[0][1]+pts[1][1])*0.5, r.W, r.H, m, false)
 			w1 := backdropcore.EdgeWeight((pts[1][0]+pts[2][0])*0.5, (pts[1][1]+pts[2][1])*0.5, r.W, r.H, m, false)
 			w2 := backdropcore.EdgeWeight((pts[2][0]+pts[3][0])*0.5, (pts[2][1]+pts[3][1])*0.5, r.W, r.H, m, false)
 			if w0 == 1 && w1 == 1 && w2 == 1 {
-				buildSeamArcPath(path, r.X, r.Y, pts)
-				p.StrokePath(path, m.SeamWidth, baseSeam)
+				appendSeamArcPath(batchPath, r.X, r.Y, pts)
+				hasBatch = true
 				continue
 			}
 			weights := [3]float32{w0, w1, w2}
@@ -691,14 +696,22 @@ func paintUniformSeamGrid(
 				if w <= hexEdgeAlphaCutoff {
 					continue
 				}
+				if w == 1 {
+					appendSeamSegmentPath(batchPath, r.X+pts[i][0], r.Y+pts[i][1], r.X+pts[i+1][0], r.Y+pts[i+1][1])
+					hasBatch = true
+					continue
+				}
 				seam := baseSeam.Alpha(w)
 				if seam.A == 0 {
 					continue
 				}
-				buildSeamSegmentPath(path, r.X+pts[i][0], r.Y+pts[i][1], r.X+pts[i+1][0], r.Y+pts[i+1][1])
-				p.StrokePath(path, m.SeamWidth, seam)
+				buildSeamSegmentPath(segPath, r.X+pts[i][0], r.Y+pts[i][1], r.X+pts[i+1][0], r.Y+pts[i+1][1])
+				p.StrokePath(segPath, m.SeamWidth, seam)
 			}
 		}
+	}
+	if hasBatch {
+		p.StrokePath(batchPath, m.SeamWidth, baseSeam)
 	}
 }
 
@@ -752,7 +765,7 @@ func paintExitingGrid(
 		r.W, r.H, vis.X-r.X, vis.Y-r.Y, vis.W, vis.H, st.metrics,
 	)
 	draw := func() {
-		paintExitingCells(p, r, &st.path, rowMin, rowMax, colMin, colMax, st.spec, st.metrics, pal, st.exitStyle, progress, st.exitOriginX, st.exitOriginY)
+		paintExitingCells(p, r, &st.batchPath, &st.path, rowMin, rowMax, colMin, colMax, st.spec, st.metrics, pal, st.exitStyle, progress, st.exitOriginX, st.exitOriginY)
 	}
 	scale := backdropcore.ExitCanvasScale(st.exitStyle, progress)
 	if scale != 1 {
@@ -767,7 +780,7 @@ func paintExitingGrid(
 func paintExitingCells(
 	p *ui.Painter,
 	r ui.Rect,
-	path *ui.Path,
+	batchPath, path *ui.Path,
 	rowMin, rowMax, colMin, colMax int,
 	spec backdropcore.HexSpec,
 	m backdropcore.HexMetrics,
@@ -781,12 +794,16 @@ func paintExitingCells(
 		if sample.SeamAlpha <= hexEdgeAlphaCutoff {
 			return
 		}
-		paintUniformSeamGrid(p, r, path, rowMin, rowMax, colMin, colMax, spec, m, pal.restSeam.Alpha(sample.SeamAlpha))
+		paintUniformSeamGrid(p, r, batchPath, path, rowMin, rowMax, colMin, colMax, spec, m, pal.restSeam.Alpha(sample.SeamAlpha))
 		return
 	}
 
 	rimApothem := max(float32(1), m.HalfWidth-m.RimWidth*0.5)
 	exitRimWidth := max(float32(1.2), m.RimWidth*0.75)
+
+	batchPath.Reset()
+	batchPath.Cap(ui.RoundCap).Join(ui.RoundJoin)
+	hasBatch := false
 
 	for row := rowMin; row <= rowMax; row++ {
 		for col := colMin; col <= colMax; col++ {
@@ -815,11 +832,16 @@ func paintExitingCells(
 			}
 
 			if allFull && pal.restSeam.A > 0 {
-				buildSeamArcPath(path, r.X, r.Y, pts)
-				p.StrokePath(path, m.SeamWidth, pal.restSeam)
+				appendSeamArcPath(batchPath, r.X, r.Y, pts)
+				hasBatch = true
 			} else if anyVisible && pal.restSeam.A > 0 {
 				for i, w := range segWeights {
 					if w <= hexEdgeAlphaCutoff {
+						continue
+					}
+					if w >= 1 {
+						appendSeamSegmentPath(batchPath, r.X+pts[i][0], r.Y+pts[i][1], r.X+pts[i+1][0], r.Y+pts[i+1][1])
+						hasBatch = true
 						continue
 					}
 					seam := pal.restSeam.Alpha(w)
@@ -843,6 +865,9 @@ func paintExitingCells(
 				}
 			}
 		}
+	}
+	if hasBatch {
+		p.StrokePath(batchPath, m.SeamWidth, pal.restSeam)
 	}
 }
 
@@ -937,13 +962,16 @@ func paintActiveTrail(
 	}
 }
 
-func buildSeamArcPath(path *ui.Path, ox, oy float32, pts [4][2]float32) {
-	path.Reset()
-	path.Cap(ui.RoundCap).Join(ui.RoundJoin)
+func appendSeamArcPath(path *ui.Path, ox, oy float32, pts [4][2]float32) {
 	path.MoveTo(ox+pts[0][0], oy+pts[0][1])
 	for i := 1; i < len(pts); i++ {
 		path.LineTo(ox+pts[i][0], oy+pts[i][1])
 	}
+}
+
+func appendSeamSegmentPath(path *ui.Path, x0, y0, x1, y1 float32) {
+	path.MoveTo(x0, y0)
+	path.LineTo(x1, y1)
 }
 
 func buildSeamSegmentPath(path *ui.Path, x0, y0, x1, y1 float32) {

@@ -45,82 +45,6 @@ func buildActionIndex(actions []Action) *actionIndex {
 	return &actionIndex{keys: keys, byID: byID}
 }
 
-// bindClickFocusCheck records whether a primary press acquired focus on b and
-// rejects the matching release if a non-primary button stole capture or focus
-// dropped mid-press (for example when an ancestor became disabled before the
-// next layout pass).
-func bindClickFocusCheck(b ui.Element) func() bool {
-	c := ui.Current()
-	alive := mount.Alive()
-	var (
-		pointerActive   bool
-		primaryDown     bool
-		pressedFocused  bool
-		awaitingRelease bool
-		clearPosted     bool
-	)
-	scheduleClear := func() {
-		if clearPosted {
-			return
-		}
-		clearPosted = true
-		c.Post(func() {
-			clearPosted = false
-			if *alive && !awaitingRelease {
-				pointerActive = false
-				primaryDown = false
-				pressedFocused = false
-			}
-		})
-	}
-	obsMounted := mount.ObserveRelease(b, func(ev ui.InputEvent) {
-		if ev.Button == 0 {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				awaitingRelease = true
-			case ui.InputPointerUp:
-				awaitingRelease = false
-			}
-		}
-	})
-	b.OnPress(func(down bool) {
-		if !down && awaitingRelease {
-			primaryDown = false
-			awaitingRelease = false
-			scheduleClear()
-		}
-	})
-	b.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			pointerActive = true
-			primaryDown = ev.Button == 0
-			pressedFocused = primaryDown && ui.Untrack(b.Focused)
-		case ui.PointerCancel:
-			pointerActive = false
-			primaryDown = false
-			pressedFocused = false
-			awaitingRelease = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				primaryDown = false
-			}
-			scheduleClear()
-		}
-	})
-	return func() bool {
-		if !pointerActive {
-			return true
-		}
-		pointerActive = false
-		ok := primaryDown && (!obsMounted || !awaitingRelease) && (!pressedFocused || ui.Untrack(b.Focused))
-		primaryDown = false
-		pressedFocused = false
-		awaitingRelease = false
-		return ok
-	}
-}
-
 // actionButtons renders each host action as a keyed native button. Comparable
 // string keys drive ui.For so non-nil OnClick closures never force spurious
 // row remounts, while the visible label and callbacks update in place.
@@ -181,11 +105,9 @@ func actionButtons(
 				s.Shrink(1),
 			)
 
-			checkClick := bindClickFocusCheck(b)
-			b.OnClick(func() {
-				if !checkClick() || disabled.Peek() || exitingSig.Peek() || peekCount() <= 0 {
-					return
-				}
+			mount.BindFocusedClick(b, func() bool {
+				return !disabled.Peek() && !exitingSig.Peek() && peekCount() > 0
+			}, func() {
 				a := peekAction()
 				if liveActions != nil {
 					idx := buildActionIndex(readers.UntrackValue(liveActions))
@@ -221,12 +143,8 @@ func clearButton(
 		IconOnly: true,
 	}).Disabled(onClear == nil)
 	if onClear != nil {
-		checkClick := bindClickFocusCheck(b)
-		b.OnClick(func() {
-			if !checkClick() || disabled.Peek() || exitingSig.Peek() || peekCount() <= 0 {
-				return
-			}
-			onClear()
-		})
+		mount.BindFocusedClick(b, func() bool {
+			return !disabled.Peek() && !exitingSig.Peek() && peekCount() > 0
+		}, onClear)
 	}
 }

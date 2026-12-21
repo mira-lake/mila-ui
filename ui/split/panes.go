@@ -142,8 +142,8 @@ func (t *splitWidthTracker) resolve(explicit float32, root ui.Element, viewportW
 	return viewportW, true
 }
 
-func shellSeamColor(tok theme.Tokens) s.Color {
-	return seamdivider.SeamColor(tok)
+func shellSeamColor(tok *theme.Tokens) s.Color {
+	return seamdivider.SeamColor(*tok)
 }
 
 type workbenchRevealCoord struct {
@@ -190,7 +190,7 @@ func renderWorkbenchGap(
 			return
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		col := paintutil.Color(p.Theme(), shellSeamColor(*tok))
+		col := paintutil.Color(p.Theme(), shellSeamColor(tok))
 		if g.frame.Active && g.frame.Opacity < 1 {
 			col = col.Alpha(g.frame.Opacity)
 		}

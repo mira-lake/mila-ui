@@ -318,3 +318,81 @@ func TestCalendarDateAdoptionCallback(t *testing.T) {
 		t.Fatal("clear did not emit adoption")
 	}
 }
+
+func TestCalendarNonBreakpointResizeDoesNotRebuildSnapshot(t *testing.T) {
+	t.Run("single-month", func(t *testing.T) {
+		val := newCalValue(calendar.CalendarValue{})
+		var state calendar.State
+		rebuilds := 0
+		tt := testkit.New(t, func() {
+			calendar.Calendar(&state, val, calendar.Options{
+				Months: 1,
+				Today: func() time.Time {
+					rebuilds++
+					return calDay(2026, 11, 12)
+				},
+			})
+		}, testkit.WithSize(500, 500), testkit.WithMode(theme.AppearanceLight))
+
+		rebuilds = 0
+		for _, sz := range [][2]float32{{750, 500}, {820, 600}, {460, 420}, {699, 500}, {700, 500}} {
+			tt.Resize(sz[0], sz[1])
+		}
+		if rebuilds != 0 {
+			t.Fatalf("single-month calendar rebuilt %d times across resizes, want 0", rebuilds)
+		}
+	})
+
+	t.Run("two-month-breakpoint", func(t *testing.T) {
+		val := newCalValue(calendar.CalendarValue{})
+		var state calendar.State
+		rebuilds := 0
+		tt := testkit.New(t, func() {
+			calendar.Calendar(&state, val, calendar.Options{
+				Months: 2,
+				Today: func() time.Time {
+					rebuilds++
+					return calDay(2026, 11, 12)
+				},
+			})
+		}, testkit.WithSize(820, 500), testkit.WithMode(theme.AppearanceLight))
+
+		if !tt.HasText("December 2026") {
+			t.Fatalf("expected two-month view at width 820, got texts %v", tt.Texts())
+		}
+
+		rebuilds = 0
+		for _, sz := range [][2]float32{{900, 500}, {760, 540}, {700, 620}} {
+			tt.Resize(sz[0], sz[1])
+		}
+		if rebuilds != 0 {
+			t.Fatalf("two-month calendar rebuilt %d times across wide non-breakpoint resizes, want 0", rebuilds)
+		}
+
+		// Crossing below 700 DIP collapses to one month once.
+		tt.Resize(699, 620)
+		if rebuilds != 1 {
+			t.Fatalf("crossing below 700 DIP rebuilt %d times, want 1", rebuilds)
+		}
+		if tt.HasText("December 2026") {
+			t.Fatalf("expected single-month view at width 699, got texts %v", tt.Texts())
+		}
+
+		rebuilds = 0
+		for _, sz := range [][2]float32{{640, 620}, {640, 480}, {520, 520}} {
+			tt.Resize(sz[0], sz[1])
+		}
+		if rebuilds != 0 {
+			t.Fatalf("two-month calendar rebuilt %d times across narrow non-breakpoint resizes, want 0", rebuilds)
+		}
+
+		// Crossing back to >= 700 DIP restores two months once.
+		tt.Resize(720, 520)
+		if rebuilds != 1 {
+			t.Fatalf("crossing back to >= 700 DIP rebuilt %d times, want 1", rebuilds)
+		}
+		if !tt.HasText("December 2026") {
+			t.Fatalf("expected two-month view restored at width 720, got texts %v", tt.Texts())
+		}
+	})
+}

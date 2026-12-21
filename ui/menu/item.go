@@ -123,7 +123,7 @@ func menuEntryContent(
 			}
 		}
 		return &out
-	}, nil)
+	}, func(a, b *entryVisualSnap) bool { return *a == *b })
 
 	styleMenuItemReactive(item, tokens, disabledReader, pressed, selectedReader, func(tok *theme.Tokens, _ menucore.ItemStyleResult) s.Attr {
 		vis := visReader.Get()

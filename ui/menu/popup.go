@@ -271,25 +271,49 @@ func buildPopupInternal(
 				return panelTokens.Get().FloatingMaterial()
 			})
 
+			type panelContentLayout struct {
+				reqW      float32
+				minFloor  float32
+				nested    bool
+				hasHeader bool
+			}
+			contentLayoutMemo := ui.NewMemo(func() panelContentLayout {
+				_ = c.Locale()
+				_ = c.Zoom()
+				tok := panelTokens.Get()
+				groups := readGroups()
+				hasHeaderID := readHeaderID() != nil
+				hasTitle := readTitle() != ""
+				hasDetail := readDetail() != ""
+				rootPrefixW, commandPanelW := menuCommandLayout(c, tok, groups, o.TrailingIconMode)
+				reqW := o.Width
+				if !(reqW > 0) && !simpleMenu(groups, hasTitle, hasDetail, readHeaderIcon() != nil, hasHeaderID, len(readFooter()) > 0, o.Placement) {
+					reqW = max(float32(280), commandPanelW)
+				}
+				var minFloor float32
+				if reqW > 0 {
+					minFloor = menucore.CommandMinPanelWidth(rootPrefixW, menuHasLeadingSlot(groups))
+				}
+				return panelContentLayout{
+					reqW:      reqW,
+					minFloor:  minFloor,
+					nested:    reqW > 0 && menuHasChildren(groups),
+					hasHeader: hasHeaderID || hasTitle || hasDetail,
+				}
+			})
+
 			panel.Style(s.Dynamic(func() s.Attr {
 				tok := panelTokens.Get()
 				sz := sizeReader.Get()
-				groups := readGroups()
-				trailMode := o.TrailingIconMode
+				cl := contentLayoutMemo.Get()
 				pl := o.Placement
 				reqH := o.MaxHeight
 				if !(reqH > 0) {
 					reqH = 360
 				}
-				rootPrefixW, commandPanelW := menuCommandLayout(c, tok, groups, trailMode)
-				reqW := o.Width
-				if !(reqW > 0) && !simpleMenu(groups, readTitle() != "", readDetail() != "", readHeaderIcon() != nil, readHeaderID() != nil, len(readFooter()) > 0, pl) {
-					reqW = max(float32(280), commandPanelW)
-				}
-				nested := reqW > 0 && menuHasChildren(groups)
-				width := reqW
+				width := cl.reqW
 				if width > 0 {
-					width = menucore.PanelWidthWithFloor(sz.Width, width, menucore.CommandMinPanelWidth(rootPrefixW, menuHasLeadingSlot(groups)), nested)
+					width = menucore.PanelWidthWithFloor(sz.Width, width, cl.minFloor, cl.nested)
 				}
 				var trigRect ui.Rect
 				if isButton && pl != After && pl != Before {
@@ -305,7 +329,7 @@ func buildPopupInternal(
 				defMinW, defMaxW := menucore.StylePanelWidthLimits(sz.Width)
 
 				pad := s.Padding(6)
-				if readHeaderID() != nil || readTitle() != "" || readDetail() != "" {
+				if cl.hasHeader {
 					pad = s.Padding(0, 6, 6, 6)
 				}
 				attrs := []s.Attr{

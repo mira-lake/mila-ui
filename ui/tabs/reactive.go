@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
@@ -65,11 +66,11 @@ func (d *tabsDisabled) Peek() bool {
 		return true
 	}
 	if d.sentinel.Valid() {
-		if !paintutil.DisabledNow(d.host, d.sentinel) {
-			return false
+		if mount.DisabledSync(d.host, d.sentinel) {
+			return true
 		}
 		if _, _, ok := d.host.WindowToLocal(0, 0); ok {
-			return true
+			return false
 		}
 	}
 	if d.size != nil {
@@ -183,102 +184,9 @@ func (st *tabsState) bindButtonClick(btn ui.Element, disabled func() bool, onCli
 	if !btn.Valid() || onClick == nil {
 		return
 	}
-	c := st.c
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	var (
-		pointerActive   bool
-		primaryDown     bool
-		awaitingRelease bool
-		pressCanceled   bool
-		clearPosted     bool
-	)
-	scheduleClear := func(clearCanceled bool) {
-		if clearPosted {
-			if clearCanceled {
-				c.Post(func() {
-					if alive && !awaitingRelease {
-						pressCanceled = false
-					}
-				})
-			}
-			return
-		}
-		clearPosted = true
-		c.Post(func() {
-			clearPosted = false
-			if alive && !awaitingRelease {
-				pointerActive = false
-				primaryDown = false
-				if clearCanceled {
-					pressCanceled = false
-				}
-			}
-		})
-	}
-	btn.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				pressCanceled = false
-				awaitingRelease = true
-			}
-		case ui.InputPointerUp:
-			if ev.Button == 0 && !ev.Canceled {
-				awaitingRelease = false
-			}
-		case ui.InputKeyDown:
-			pressCanceled = false
-		}
-	})
-	btn.OnPress(func(down bool) {
-		if !down && awaitingRelease {
-			pressCanceled = true
-			primaryDown = false
-			awaitingRelease = false
-			scheduleClear(false)
-		}
-	})
-	btn.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			pointerActive = true
-			primaryDown = ev.Button == 0
-			pressCanceled = false
-		case ui.PointerCancel:
-			pointerActive = false
-			primaryDown = false
-			awaitingRelease = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				primaryDown = false
-			}
-			scheduleClear(true)
-		}
-	})
-	btn.OnClick(func() {
-		if pressCanceled {
-			pressCanceled = false
-			pointerActive = false
-			primaryDown = false
-			awaitingRelease = false
-			return
-		}
-		if pointerActive {
-			pointerActive = false
-			ok := primaryDown && !awaitingRelease
-			primaryDown = false
-			awaitingRelease = false
-			if !ok {
-				return
-			}
-		}
-		if !st.alive || !btn.Valid() || st.dis.syncNow() || (disabled != nil && disabled()) {
-			return
-		}
-		onClick()
-	})
+	mount.BindGuardedClick(btn, func() bool {
+		return st.alive && btn.Valid() && !st.dis.syncNow() && (disabled == nil || !disabled())
+	}, onClick)
 }
 
 // bindTabPress observes press and release lifecycles on a tab element. For

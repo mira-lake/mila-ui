@@ -17,7 +17,18 @@ func TestAppearancePrefsValidPalette(t *testing.T) {
 			t.Fatal(p)
 		}
 	}
-	for _, p := range []theme.AppearancePrefs{{}, {Mode: "unknown"}, {Mode: theme.AppearanceLight, LightPreset: "unknown"}, {Mode: theme.AppearanceBlack, DarkPreset: "unknown"}, {Mode: theme.AppearanceDark, AccentHex: "#ggg"}} {
+	for _, p := range []theme.AppearancePrefs{
+		{},
+		{Mode: "unknown"},
+		{Mode: theme.AppearanceLight, LightPreset: "unknown"},
+		{Mode: theme.AppearanceBlack, DarkPreset: "unknown"},
+		{Mode: theme.AppearanceDark, AccentHex: "#ggg"},
+		{Mode: theme.AppearanceLight, LightPreset: theme.PresetQuietNoir},
+		{Mode: theme.AppearanceDark, DarkPreset: theme.PresetPaperSlate},
+		{Mode: theme.AppearanceBlack, DarkPreset: theme.PresetPaperSlate},
+		{Mode: theme.AppearanceLight, LightPreset: theme.PresetPaperSlate, DarkPreset: theme.PresetPaperSlate},
+		{Mode: theme.AppearanceDark, LightPreset: theme.PresetQuietNoir, DarkPreset: theme.PresetQuietNoir},
+	} {
 		if p.ValidPalette() {
 			t.Fatalf("accepted palette with fallback %+v", p)
 		}
