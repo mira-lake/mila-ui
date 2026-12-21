@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -886,4 +887,157 @@ func TestFindManyCodeBlocksAccurateLineNumbersAndMatches(t *testing.T) {
 	if got := ui.Untrack(st.FindCount); got != 1 {
 		t.Fatalf("FindCount(updated_tail_token) = %d, want 1", got)
 	}
+}
+
+func TestFindSameLengthEditsAccuracyAndBoundedMemory(t *testing.T) {
+	t.Run("same_length_html_and_code_accuracy", func(t *testing.T) {
+		const numEditable = 8
+		buildDoc := func(htmlVisible []bool, codeEdited []bool) string {
+			var b strings.Builder
+			for i := range numEditable {
+				if htmlVisible[i] {
+					// Exact same byte length (24 bytes) as the HTML comment form below.
+					fmt.Fprintf(&b, "<p>__html_tok_%02d_vis</p>\n\n", i)
+				} else {
+					fmt.Fprintf(&b, "<!-- html_tok_%02d_hid -->\n\n", i)
+				}
+				if codeEdited[i] {
+					fmt.Fprintf(&b, "```go\nvar c%02d = \"code_hit_%02d\"\n```\n\n", i, i)
+				} else {
+					fmt.Fprintf(&b, "```go\nvar c%02d = \"code_old_%02d\"\n```\n\n", i, i)
+				}
+			}
+			return b.String()
+		}
+
+		htmlVis := make([]bool, numEditable)
+		codeEd := make([]bool, numEditable)
+		srcSig := ui.NewSignal(buildDoc(htmlVis, codeEd))
+
+		var st markdownui.State
+		h := testkit.New(t, func() {
+			markdownui.Reader(&st, srcSig.Get, markdownui.MarkdownReaderOptions{
+				Find:   true,
+				Height: 220,
+			})
+		}, testkit.WithSize(520, 300))
+		defer h.Close()
+		h.SetLocale("en")
+		h.Frame()
+		h.Frame()
+
+		st.SetFindOpen(true)
+		st.SetFindQuery("code_hit_")
+		h.Frame()
+		if got := ui.Untrack(st.FindCount); got != 0 {
+			t.Fatalf("initial FindCount(code_hit_) = %d, want 0", got)
+		}
+
+		for i := range numEditable {
+			htmlVis[i] = true
+			codeEd[i] = true
+			srcSig.Set(buildDoc(htmlVis, codeEd))
+			h.Frame()
+
+			st.SetFindQuery(fmt.Sprintf("html_tok_%02d_vis", i))
+			h.Frame()
+			if got := ui.Untrack(st.FindCount); got != 1 {
+				t.Fatalf("step %d: edited HTML block not found (count=%d)", i, got)
+			}
+			st.SetFindQuery(fmt.Sprintf("code_hit_%02d", i))
+			h.Frame()
+			if got := ui.Untrack(st.FindCount); got != 1 {
+				t.Fatalf("step %d: edited code block not found (count=%d)", i, got)
+			}
+			st.SetFindQuery(fmt.Sprintf("code_old_%02d", i))
+			h.Frame()
+			if got := ui.Untrack(st.FindCount); got != 0 {
+				t.Fatalf("step %d: stale code token still matched (count=%d)", i, got)
+			}
+		}
+
+		st.SetFindQuery("code_hit_")
+		h.Frame()
+		if got := ui.Untrack(st.FindCount); got != numEditable {
+			t.Fatalf("final FindCount(code_hit_) = %d, want %d", got, numEditable)
+		}
+	})
+
+	t.Run("cached_srcSlice_does_not_pin_old_documents", func(t *testing.T) {
+		const (
+			numEditable = 24
+			padBytes    = 512 * 1024
+		)
+		// Link reference definitions belong to the full document source without
+		// creating layout or find entries, isolating e.srcSlice retention across
+		// repeated same-length edits to different HTML blocks.
+		padBlock := "[unused-pad-ref]: https://example.test/" + strings.Repeat("p", padBytes)
+
+		buildDoc := func(htmlVisible []bool) string {
+			var b strings.Builder
+			b.Grow(padBytes + 1024)
+			for i := range numEditable {
+				if htmlVisible[i] {
+					fmt.Fprintf(&b, "<p>__html_tok_%02d_vis</p>\n\n", i)
+				} else {
+					fmt.Fprintf(&b, "<!-- html_tok_%02d_hid -->\n\n", i)
+				}
+			}
+			b.WriteString(padBlock)
+			b.WriteByte('\n')
+			return b.String()
+		}
+
+		htmlVis := make([]bool, numEditable)
+		srcSig := ui.NewSignal(buildDoc(htmlVis))
+
+		var st markdownui.State
+		h := testkit.New(t, func() {
+			markdownui.Reader(&st, srcSig.Get, markdownui.MarkdownReaderOptions{
+				Find:   true,
+				Height: 220,
+			})
+		}, testkit.WithSize(520, 300))
+		defer h.Close()
+		h.SetLocale("en")
+		h.Frame()
+		h.Frame()
+
+		st.SetFindOpen(true)
+		st.SetFindQuery("html_tok_")
+		h.Frame()
+		if got := ui.Untrack(st.FindCount); got != 0 {
+			t.Fatalf("initial hidden comments matched (count=%d)", got)
+		}
+
+		runtime.GC()
+		runtime.GC()
+		var before runtime.MemStats
+		runtime.ReadMemStats(&before)
+
+		for i := range numEditable {
+			htmlVis[i] = true
+			srcSig.Set(buildDoc(htmlVis))
+			h.Frame()
+			if got := ui.Untrack(st.FindCount); got != i+1 {
+				t.Fatalf("step %d: FindCount(html_tok_) = %d, want %d", i, got, i+1)
+			}
+		}
+
+		runtime.GC()
+		runtime.GC()
+		var after runtime.MemStats
+		runtime.ReadMemStats(&after)
+
+		var growth int64
+		if after.HeapAlloc > before.HeapAlloc {
+			growth = int64(after.HeapAlloc - before.HeapAlloc)
+		}
+		// Pinning all 24 copies of the ~512 KiB document would retain >12 MiB.
+		const maxAllowedGrowth = 4 * 1024 * 1024
+		if growth > maxAllowedGrowth {
+			t.Fatalf("cached find slices retained excessive heap across %d edits: growth=%d bytes (before=%d after=%d, limit=%d)",
+				numEditable, growth, before.HeapAlloc, after.HeapAlloc, maxAllowedGrowth)
+		}
+	})
 }

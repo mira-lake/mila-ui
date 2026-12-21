@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -185,4 +186,51 @@ func TestSettingsPreviewPlaybackLifetime(t *testing.T) {
 	mounted.Set(true)
 	tt.Frame()
 	idle()
+}
+
+func TestSettingsDemoRepeatedReplayDoesNotLeakMotionScopes(t *testing.T) {
+	beforeScopes := motion.ActiveScopeCount()
+
+	var demo settingsDemo
+	demo.init()
+	mounted := ui.NewSignal(true)
+	collapse := ui.NewSignal(true)
+
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		ui.Column().Children(func() {
+			ui.Button("Replay").OnClick(func() { demo.play() })
+			ui.Show(mounted, func() {
+				demo.bind(true)
+				renderDragCollapseMicroDemo(func(_, en string) string { return en }, collapse, &demo)
+			})
+		})
+	}, 480, 320)
+
+	for i := range 10 {
+		if err := tt.Click("Replay"); err != nil {
+			t.Fatalf("replay click %d: %v", i, err)
+		}
+		tt.Advance(50 * time.Millisecond)
+	}
+
+	mounted.Set(false)
+	tt.Frame()
+	if demo.run.Peek() != nil {
+		t.Fatal("demo playback remained active after unmount")
+	}
+
+	// Clicking Replay while unmounted must not start playback or leak motion readers.
+	if err := tt.Click("Replay"); err != nil {
+		t.Fatalf("unmounted replay click: %v", err)
+	}
+	tt.Frame()
+	if demo.run.Peek() != nil {
+		t.Fatal("unmounted replay started playback")
+	}
+
+	tt.Close()
+	if got := motion.ActiveScopeCount(); got != beforeScopes {
+		t.Fatalf("repeated settingsDemo.play() leaked motion scopes: before=%d after=%d", beforeScopes, got)
+	}
 }

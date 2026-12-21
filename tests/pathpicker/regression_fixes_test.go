@@ -388,3 +388,148 @@ func TestPathInputNoTransientStatusFlashOnValueTransition(t *testing.T) {
 		t.Fatalf("existing path flashed or retained Create badge, texts=%v", tt.Texts())
 	}
 }
+
+func TestPathInputReadOnlyBlocksBrowseDialogAndLiveToggle(t *testing.T) {
+	t.Run("initial ReadOnly disables Browse while keeping input focusable and copyable", func(t *testing.T) {
+		state := pathpicker.NewState("~/workspaces")
+		defer state.Close()
+		fs := newFakeFS()
+		value := ui.NewSignal("~/workspaces/mila-ui")
+		var changes []string
+		var confirms []pathpicker.ConfirmEvent
+
+		tt := newEnTester(t, func() {
+			pathpicker.PathInput(value, state, pathpicker.InputOptions{
+				ReadOnly: prop.True,
+				Options: pathpicker.Options{
+					HomePath:        prop.Str("~"),
+					OnLoadDirectory: fs.load(state),
+					OnConfirm:       func(ev pathpicker.ConfirmEvent) { confirms = append(confirms, ev) },
+				},
+				OnChange: func(next string) { changes = append(changes, next) },
+			})
+		}, 820, 620)
+
+		browseBtn, ok := tt.AccessByRole(ui.RoleButton, "Browse")
+		if !ok {
+			t.Fatal("missing Browse button")
+		}
+		if !browseBtn.Disabled {
+			t.Fatalf("Browse button must be disabled when ReadOnly is true: %+v", browseBtn)
+		}
+		tt.ClickAt(testkit.AccessCenter(browseBtn))
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleDialog, ""); ok {
+			t.Fatal("clicking Browse opened dialog while ReadOnly is true")
+		}
+
+		// Programmatic OpenDialog must also stay closed under ReadOnly.
+		state.OpenDialog()
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleDialog, ""); ok {
+			t.Fatal("programmatic OpenDialog mounted dialog while ReadOnly is true")
+		}
+
+		// Main input stays focusable and copyable per InputOptions.ReadOnly contract.
+		focusOmnibar(t, tt)
+		tt.Frame()
+		cb, ok := tt.AccessByRole(ui.RoleComboBox, "")
+		if !ok || !cb.Focused {
+			t.Fatalf("ReadOnly main input must remain focusable: %+v", cb)
+		}
+		tt.Key(ui.Cmd, ui.KeyA)
+		tt.Key(ui.Cmd, ui.KeyC)
+		tt.Frame()
+		if got := tt.Clipboard(); got != "~/workspaces/mila-ui" {
+			t.Fatalf("ReadOnly copy = %q, want %q", got, "~/workspaces/mila-ui")
+		}
+		if value.Peek() != "~/workspaces/mila-ui" || len(changes) != 0 || len(confirms) != 0 {
+			t.Fatalf("ReadOnly state mutated: value=%q changes=%v confirms=%v", value.Peek(), changes, confirms)
+		}
+	})
+
+	t.Run("toggling ReadOnly true while Browse dialog is open blocks confirm and closes dialog", func(t *testing.T) {
+		state := pathpicker.NewState("~/workspaces")
+		defer state.Close()
+		fs := newFakeFS()
+		value := ui.NewSignal("~/workspaces/notes")
+		readOnly := ui.NewSignal(false)
+		var changes []string
+		var confirms []pathpicker.ConfirmEvent
+		var creates []pathpicker.CreateRequest
+
+		tt := newEnTester(t, func() {
+			pathpicker.PathInput(value, state, pathpicker.InputOptions{
+				ReadOnly: readOnly.Get,
+				Options: pathpicker.Options{
+					CreatePolicy:    pathpicker.CreateExplicit,
+					HomePath:        prop.Str("~"),
+					OnLoadDirectory: fs.load(state),
+					OnCreateDirectory: func(req pathpicker.CreateRequest) {
+						creates = append(creates, req)
+					},
+					OnConfirm: func(ev pathpicker.ConfirmEvent) { confirms = append(confirms, ev) },
+				},
+				OnChange: func(next string) { changes = append(changes, next) },
+			})
+		}, 820, 620)
+
+		openBrowse := func() ui.AccessInfo {
+			t.Helper()
+			browseBtn, ok := tt.AccessByRole(ui.RoleButton, "Browse")
+			if !ok || browseBtn.Disabled {
+				t.Fatalf("missing enabled Browse button: %+v", browseBtn)
+			}
+			tt.ClickAt(testkit.AccessCenter(browseBtn))
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleDialog, ""); !ok {
+				t.Fatal("Browse button did not open dialog")
+			}
+			confirmBtn, ok := tt.AccessByRole(ui.RoleButton, "Select \"notes\"")
+			if !ok {
+				confirmBtn, ok = tt.AccessByRole(ui.RoleButton, "Select \"workspaces\"")
+			}
+			if !ok {
+				t.Fatalf("missing confirm button in open dialog; access=%+v", tt.AccessAll())
+			}
+			return confirmBtn
+		}
+
+		// Case 1: toggle ReadOnly synchronously before clicking Confirm (no intermediate frame).
+		confirmBtn := openBrowse()
+		readOnly.Set(true)
+		tt.ClickAt(testkit.AccessCenter(confirmBtn))
+		tt.Frame()
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleDialog, ""); ok {
+			t.Fatal("attached browse dialog remained open after ReadOnly toggled to true")
+		}
+		if value.Peek() != "~/workspaces/notes" || len(changes) != 0 || len(confirms) != 0 || len(creates) != 0 {
+			t.Fatalf("confirm bypassed ReadOnly toggle: value=%q changes=%v confirms=%v creates=%v",
+				value.Peek(), changes, confirms, creates)
+		}
+
+		// Case 2: toggle ReadOnly to false, reopen dialog, select another directory, then
+		// toggle ReadOnly to true and flush; dialog must close without mutating value.
+		readOnly.Set(false)
+		tt.Frame()
+		openBrowse()
+		if row, ok := tt.AccessByRole(ui.RoleOption, "mila-ui"); ok {
+			tt.ClickAt(testkit.AccessCenter(row))
+			tt.Frame()
+		}
+		readOnly.Set(true)
+		tt.Frame()
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleDialog, ""); ok {
+			t.Fatal("attached browse dialog did not close when ReadOnly became true")
+		}
+		if browseBtn, ok := tt.AccessByRole(ui.RoleButton, "Browse"); !ok || !browseBtn.Disabled {
+			t.Fatalf("Browse button must be disabled after ReadOnly became true: %+v", browseBtn)
+		}
+		if value.Peek() != "~/workspaces/notes" || len(changes) != 0 || len(confirms) != 0 || len(creates) != 0 {
+			t.Fatalf("ReadOnly toggle mutated value: value=%q changes=%v confirms=%v creates=%v",
+				value.Peek(), changes, confirms, creates)
+		}
+	})
+}

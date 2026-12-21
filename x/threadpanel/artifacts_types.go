@@ -255,6 +255,18 @@ func artifactsSliceEqual(a, b []Artifact) bool {
 	return true
 }
 
+func sameTimeWithLocation(a, b time.Time) bool {
+	if !a.Equal(b) {
+		return false
+	}
+	if a.Location() == b.Location() {
+		return true
+	}
+	nameA, offA := a.Zone()
+	nameB, offB := b.Zone()
+	return offA == offB && nameA == nameB
+}
+
 func artifactEqual(a, b Artifact) bool {
 	if a.ID != b.ID ||
 		a.Title != b.Title ||
@@ -267,15 +279,7 @@ func artifactEqual(a, b Artifact) bool {
 		return false
 	}
 	for i := range a.Revisions {
-		ra, rb := a.Revisions[i], b.Revisions[i]
-		if ra.ID != rb.ID ||
-			ra.Path != rb.Path ||
-			ra.SizeLabel != rb.SizeLabel ||
-			ra.Content != rb.Content ||
-			ra.Language != rb.Language ||
-			ra.Summary != rb.Summary ||
-			!ra.UpdatedAt.Equal(rb.UpdatedAt) ||
-			ra.UpdatedAt.Location() != rb.UpdatedAt.Location() {
+		if !sameArtifactRevision(a.Revisions[i], b.Revisions[i]) {
 			return false
 		}
 	}

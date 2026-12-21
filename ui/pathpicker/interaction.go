@@ -250,7 +250,7 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 		}
 		before, selected := state.currentDir, state.activeRowPath
 		if value != nil {
-			if state.dialogOpen && state.hasSyncedValue && value.Peek() != state.externalValue {
+			if state.dialogOpen && (v.readOnly || (state.hasSyncedValue && value.Peek() != state.externalValue)) {
 				state.CloseDialog()
 			}
 			state.readInput(value.Peek())
@@ -298,6 +298,10 @@ func (h *binding) allowed() bool {
 	return h.ownsAction() && (h.value == nil || h.value.Peek() == h.state.externalValue)
 }
 
+func (h *binding) editable() bool {
+	return h.allowed() && !readers.PeekBool(h.opts.ReadOnly)
+}
+
 func (h *binding) focus() {
 	if h.allowed() && h.editor != nil && !h.editor.Focused() {
 		h.editor.Focus()
@@ -305,7 +309,7 @@ func (h *binding) focus() {
 }
 
 func (h *binding) commit() {
-	if h.allowed() {
+	if h.editable() {
 		h.text.Set(h.state.inputText)
 		if h.value != nil {
 			h.state.publishEdit(h.value, h.opts.OnChange)
@@ -315,7 +319,7 @@ func (h *binding) commit() {
 }
 
 func (h *binding) confirm(ev ConfirmEvent) {
-	if !h.allowed() {
+	if !h.editable() {
 		return
 	}
 	h.state.inputText = ev.Path
@@ -333,7 +337,7 @@ func (h *binding) confirm(ev ConfirmEvent) {
 func (h *binding) click(btn ui.Element, run func()) {
 	visible := btn.InView(ui.InViewOptions{})
 	mount.BindGuardedClick(btn, func() bool {
-		return visible.Peek() && h.allowed()
+		return visible.Peek() && h.editable()
 	}, func() {
 		run()
 		h.commit()
@@ -370,7 +374,7 @@ func (h *binding) activation(btn ui.Element, pressed *ui.Signal[bool], rowDisabl
 		switch ev.Kind {
 		case ui.PointerPress:
 			h.endPress()
-			if ev.Button == 0 && h.allowed() && (rowDisabled == nil || !rowDisabled.Peek()) {
+			if ev.Button == 0 && h.editable() && (rowDisabled == nil || !rowDisabled.Peek()) {
 				h.pressSeq++
 				myPress = h.pressSeq
 				h.pressOwner = myPress
@@ -391,7 +395,7 @@ func (h *binding) activation(btn ui.Element, pressed *ui.Signal[bool], rowDisabl
 	})
 	btn.OnKey(func(ui.KeyEvent) bool { refuse = false; clicks = 0; return false })
 	btn.OnClick(func() {
-		if refuse || !visible.Peek() || !h.allowed() || (rowDisabled != nil && rowDisabled.Peek()) {
+		if refuse || !visible.Peek() || !h.editable() || (rowDisabled != nil && rowDisabled.Peek()) {
 			return
 		}
 		run(clicks)

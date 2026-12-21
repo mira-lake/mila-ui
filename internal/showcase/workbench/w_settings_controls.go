@@ -66,7 +66,10 @@ const (
 // The preview only needs discrete changes. The moving divider runs on
 // the paint clock separately, so the tree never tracks animation frames.
 type settingsDemo struct {
-	run *ui.Signal[*settingsPlayback]
+	run     *ui.Signal[*settingsPlayback]
+	bindGen uint64
+	reduce  ui.Reader[bool]
+	hidden  ui.Reader[bool]
 }
 
 type settingsPlayback struct {
@@ -85,8 +88,11 @@ func (d *settingsDemo) stop() {
 }
 
 func (d *settingsDemo) play() {
+	if d.run == nil {
+		return
+	}
 	c := ui.Current()
-	if motion.Reduced().Peek() || c.WindowHidden().Peek() {
+	if d.reduce == nil || d.reduce.Peek() || (d.hidden != nil && d.hidden.Peek()) || c.WindowHidden().Peek() {
 		d.stop()
 		return
 	}
@@ -96,7 +102,15 @@ func (d *settingsDemo) play() {
 func (d *settingsDemo) bind(sidebar bool) {
 	c := ui.Current()
 	hidden, reduce := c.WindowHidden(), motion.Reduced()
-	ui.OnCleanup(d.stop)
+	d.bindGen++
+	gen := d.bindGen
+	d.hidden, d.reduce = hidden, reduce
+	ui.OnCleanup(func() {
+		if d.bindGen == gen {
+			d.hidden, d.reduce = nil, nil
+			d.stop()
+		}
+	})
 	ui.Watch(func() bool { return hidden.Get() || reduce.Get() }, func(blocked, _ bool) {
 		if blocked {
 			d.stop()

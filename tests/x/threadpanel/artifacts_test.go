@@ -808,3 +808,101 @@ func TestArtifactsPanelNarrowHidesOrphanedSeparatorDot(t *testing.T) {
 		})
 	}
 }
+
+func TestArtifactsPanelRevisionTimezoneChangeUpdatesProvenanceAndVersionPicker(t *testing.T) {
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	// Same instant in UTC vs UTC+8 crossing midnight (>35d before now so both
+	// absolute provenance timestamp and relative date label change day).
+	utcRevTime := time.Date(2026, 10, 1, 20, 30, 0, 0, time.UTC)
+	cstRevTime := utcRevTime.In(time.FixedZone("UTC+8", 8*3600))
+	if !utcRevTime.Equal(cstRevTime) {
+		t.Fatal("test setup error: timestamps must represent the same instant")
+	}
+
+	makeData := func(revTime time.Time) *threadpanel.ArtifactsData {
+		return &threadpanel.ArtifactsData{
+			Now: now,
+			Items: []threadpanel.Artifact{
+				{
+					ID:           "doc-tz",
+					Title:        "Timezone report",
+					Kind:         threadpanel.ArtifactKindDoc,
+					SourceAgent:  "Review agent",
+					SourceTurnID: "turn-9",
+					Revisions: []threadpanel.ArtifactRevision{
+						{
+							ID:        "1",
+							Path:      "docs/tz-v1.md",
+							SizeLabel: "4 KB",
+							UpdatedAt: revTime.Add(-24 * time.Hour),
+							Content:   "# Draft\n",
+						},
+						{
+							ID:        "2",
+							Path:      "docs/tz-v2.md",
+							SizeLabel: "8 KB",
+							UpdatedAt: revTime,
+							Content:   "# Final\n",
+						},
+					},
+				},
+			},
+		}
+	}
+
+	openProv := true
+	state := &threadpanel.ArtifactsState{
+		SelectedID:     "doc-tz",
+		ProvenanceOpen: &openProv,
+	}
+	defer state.Reset()
+
+	dataSig := ui.NewSignal(makeData(utcRevTime))
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(app)
+		threadpanel.ArtifactsPanel(state, dataSig, threadpanel.ArtifactsOptions{Width: 760})
+	}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	if !tt.HasText("2026-10-01 20:30") {
+		t.Fatalf("expected UTC provenance timestamp 2026-10-01 20:30, texts=%v", tt.Texts())
+	}
+
+	openVersionPickerTexts := func() []string {
+		t.Helper()
+		verBtn, ok := tt.AccessNamed("Version")
+		if !ok {
+			t.Fatalf("missing Version select trigger")
+		}
+		tt.ClickAt(verBtn.Bounds.Center())
+		tt.Frame()
+		tt.Frame()
+		texts := tt.Texts()
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		tt.Frame()
+		return texts
+	}
+
+	utcPickerTexts := strings.Join(openVersionPickerTexts(), " | ")
+	if !strings.Contains(utcPickerTexts, "10/1") {
+		t.Fatalf("expected UTC revision picker to show 10/1, got %q", utcPickerTexts)
+	}
+
+	// Swap immutable snapshot to same instant in UTC+8.
+	dataSig.Set(makeData(cstRevTime))
+	tt.Frame()
+	tt.Frame()
+
+	if !tt.HasText("2026-10-02 04:30") || tt.HasText("2026-10-01 20:30") {
+		t.Fatalf("provenance timestamp did not update for UTC+8 location; texts=%v", tt.Texts())
+	}
+
+	cstPickerTexts := strings.Join(openVersionPickerTexts(), " | ")
+	if !strings.Contains(cstPickerTexts, "10/2") {
+		t.Fatalf("revision picker did not update for UTC+8 location; got %q", cstPickerTexts)
+	}
+}

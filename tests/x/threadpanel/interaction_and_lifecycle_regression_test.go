@@ -774,3 +774,162 @@ func TestFilesAndFileViewCodeLocaleRemountDefersIMEAndRebindsWatchCode(t *testin
 		})
 	}
 }
+
+func TestFilesTabsRootPathSwitchCancelsInFlightCloseAndMiddleClick(t *testing.T) {
+	var (
+		state  threadpanel.FilesState
+		closed []string
+	)
+	defer state.Reset()
+
+	makeWorkspace := func(root, rev, body string) *threadpanel.FilesData {
+		return &threadpanel.FilesData{
+			RootPath:  root,
+			OpenFiles: []string{"main.go", "util.go"},
+			Document:  &threadpanel.FileDocument{Path: "main.go", Revision: rev, Content: body},
+		}
+	}
+	dataSig := ui.NewSignal(makeWorkspace("/ws/a", "a1", "package a\n"))
+	tt := panelTester(t, func() {
+		threadpanel.FilesPanel(&state, dataSig, threadpanel.FilesOptions{
+			Width: 700,
+			Prefs: &threadpanel.FilesPrefs{TreeClosed: true},
+			OnCloseFile: func(path string) {
+				closed = append(closed, dataSig.Peek().RootPath+":"+path)
+			},
+		})
+	}, 700, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	// 1. Left-press on Close button for main.go in workspace A, switch RootPath to B
+	// (which also has main.go open), then release: B's main.go must NOT be closed.
+	closeBtn, ok := tt.AccessByRole(ui.RoleButton, "Close: main.go")
+	if !ok {
+		t.Fatal("missing main.go close button in workspace A")
+	}
+	tt.Press(closeBtn.Bounds.Center(), 0)
+	dataSig.Set(makeWorkspace("/ws/b", "b1", "package b\n"))
+	tt.Frame()
+	tt.Release(closeBtn.Bounds.Center())
+	tt.Frame()
+	if len(closed) != 0 {
+		t.Fatalf("close press started on workspace A closed workspace B tab: %v", closed)
+	}
+
+	// Positive control: a fresh click on workspace B's close button still closes B's main.go.
+	closeBtnB, ok := tt.AccessByRole(ui.RoleButton, "Close: main.go")
+	if !ok {
+		t.Fatal("missing main.go close button in workspace B")
+	}
+	tt.ClickAt(closeBtnB.Bounds.Center())
+	tt.Frame()
+	if len(closed) != 1 || closed[0] != "/ws/b:main.go" {
+		t.Fatalf("fresh close click in workspace B = %v, want [/ws/b:main.go]", closed)
+	}
+
+	// 2. Middle-press on main.go tab in workspace A, switch RootPath to B, then release:
+	// B's main.go must NOT be closed.
+	closed = nil
+	dataSig.Set(makeWorkspace("/ws/a", "a2", "package a\n"))
+	tt.Frame()
+	tt.Frame()
+
+	tabA, ok := tt.AccessByRole(ui.RoleTab, "main.go")
+	if !ok {
+		t.Fatal("missing main.go tab in workspace A")
+	}
+	tt.PressButton(tabA.Bounds.Center(), 2, 0)
+	dataSig.Set(makeWorkspace("/ws/b", "b2", "package b\n"))
+	tt.Frame()
+	tt.ReleaseButton(tabA.Bounds.Center(), 2)
+	tt.Frame()
+	if len(closed) != 0 {
+		t.Fatalf("middle-click press started on workspace A closed workspace B tab: %v", closed)
+	}
+
+	// Positive control: a fresh middle-click on workspace B's tab still closes B's main.go.
+	tabB, ok := tt.AccessByRole(ui.RoleTab, "main.go")
+	if !ok {
+		t.Fatal("missing main.go tab in workspace B")
+	}
+	tt.PressButton(tabB.Bounds.Center(), 2, 0)
+	tt.ReleaseButton(tabB.Bounds.Center(), 2)
+	tt.Frame()
+	if len(closed) != 1 || closed[0] != "/ws/b:main.go" {
+		t.Fatalf("fresh middle-click in workspace B = %v, want [/ws/b:main.go]", closed)
+	}
+}
+
+func TestFilesTabOverflowPopoverUpdatesWidthWhileContinuouslyOverflowing(t *testing.T) {
+	var state threadpanel.FilesState
+	defer state.Reset()
+
+	files := []string{
+		"alpha_module.go",
+		"beta_module.go",
+		"gamma_module.go",
+		"delta_module.go",
+		"epsilon_module.go",
+		"zeta_module.go",
+		"eta_module.go",
+		"theta_module.go",
+	}
+	dataSig := ui.NewSignal(&threadpanel.FilesData{
+		RootPath:  "/ws/overflow",
+		OpenFiles: files,
+		Document:  &threadpanel.FileDocument{Path: files[0], Revision: "1", Content: "package p\n"},
+	})
+
+	tt := panelTester(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			threadpanel.FilesPanel(&state, dataSig, threadpanel.FilesOptions{
+				Prefs: &threadpanel.FilesPrefs{TreeClosed: true},
+			})
+		})
+	}, 240, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	openOverflowAndMeasureItem := func(label string) float32 {
+		t.Helper()
+		trigger, ok := tt.AccessByRole(ui.RoleButton, "All open files")
+		if !ok {
+			t.Fatalf("%s: missing overflow trigger button", label)
+		}
+		tt.ClickAt(trigger.Bounds.Center())
+		tt.Frame()
+		tt.Frame()
+		item, ok := tt.AccessByRole(ui.RoleButton, files[0])
+		if !ok {
+			t.Fatalf("%s: missing overflow item %q", label, files[0])
+		}
+		w := item.Bounds.W
+		tt.ClickAt(trigger.Bounds.Center())
+		tt.Frame()
+		tt.Frame()
+		if _, stillOpen := tt.AccessByRole(ui.RoleButton, files[0]); stillOpen {
+			t.Fatalf("%s: overflow popover did not close", label)
+		}
+		return w
+	}
+
+	wNarrow := openOverflowAndMeasureItem("narrow-240")
+
+	// Resize to 400 DIP where the tab strip STILL overflows continuously.
+	tt.Resize(400, 420)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "All open files"); !ok {
+		t.Fatal("expected overflow trigger to remain mounted at 400 DIP")
+	}
+
+	wWide := openOverflowAndMeasureItem("wide-400")
+	// Expected popover width grows from min(300, max(200, 240-24)) = 216 DIP
+	// to min(300, max(200, 400-24)) = 300 DIP (+84 DIP).
+	if wWide-wNarrow < 70 {
+		t.Fatalf("overflow popover retained stale width across resize: narrow item width=%.1f, wide item width=%.1f", wNarrow, wWide)
+	}
+}

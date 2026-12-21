@@ -373,7 +373,7 @@ func sameArtifactRevision(a, b ArtifactRevision) bool {
 	return a.ID == b.ID &&
 		a.Path == b.Path &&
 		a.SizeLabel == b.SizeLabel &&
-		a.UpdatedAt.Equal(b.UpdatedAt) &&
+		sameTimeWithLocation(a.UpdatedAt, b.UpdatedAt) &&
 		a.Content == b.Content &&
 		a.Language == b.Language &&
 		a.Summary == b.Summary
@@ -439,7 +439,7 @@ func sameArtifactsPreviewHeader(a, b *artifactsPreviewSnap) bool {
 		a.item.Title == b.item.Title &&
 		a.activeRev.Path == b.activeRev.Path &&
 		a.activeRev.ID == b.activeRev.ID &&
-		a.now.Equal(b.now) &&
+		sameTimeWithLocation(a.now, b.now) &&
 		a.locale == b.locale &&
 		sameArtifactRevisionList(a.item.Revisions, b.item.Revisions)
 }

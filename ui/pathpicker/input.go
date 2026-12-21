@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -113,10 +114,18 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 				Style(s.Background(func() s.Color { return tokens.Get().Border.Separator }))
 
 			browseLabel := i18n.Live(c, "pathPickerBrowse")
+			browseDisabled := ui.NewMemo(func() bool {
+				v := h.view.Get()
+				return v.disabled || v.readOnly
+			})
 			btn := button.Button(browseLabel, button.Options{Icon: icons.FolderOpen, Style: button.Style{
 				Size: button.Compact, Variant: button.Quiet, IconOnly: h.opts.Compact,
-			}}).Disabled(func() bool { return status.Get().disabled }).Tooltip(browseLabel).Style(s.Height(controlH - 2))
-			h.click(btn, func() { state.OpenDialog() })
+			}}).Disabled(browseDisabled.Get).Tooltip(browseLabel).Style(s.Height(controlH - 2))
+			h.click(btn, func() {
+				if !readers.PeekBool(h.opts.ReadOnly) {
+					state.OpenDialog()
+				}
+			})
 		}
 		renderPathCompletionPopover(h, frame)
 		h.attached()
@@ -144,7 +153,7 @@ func (h *binding) attached() {
 		draft := state.ensureDialogDraft(h.value.Peek(), v.sess.style)
 		dlgOpen := ui.NewSignal(true)
 		ui.Watch(func() bool {
-			return h.browseGen.Get() == gen && !state.closed
+			return h.browseGen.Get() == gen && !state.closed && !h.view.Get().readOnly
 		}, func(want, _ bool) {
 			if !want && dlgOpen.Peek() {
 				dlgOpen.Set(false)
@@ -166,7 +175,7 @@ func (h *binding) attached() {
 			}
 		}
 		opts.OnConfirm = func(ev ConfirmEvent) {
-			if !h.allowed() || state.dialogGen != gen || state.dialogDraft != draft {
+			if !h.editable() || state.dialogGen != gen || state.dialogDraft != draft {
 				return
 			}
 			state.showHidden = draft.showHidden
@@ -182,7 +191,7 @@ func (h *binding) attached() {
 			h.confirm(ev)
 		}
 		guard := func() bool {
-			return h.alive && !state.closed && state.dialogOpen && state.dialogGen == gen && state.dialogDraft == draft && h.value.Peek() == state.externalValue
+			return h.alive && !state.closed && !readers.PeekBool(h.opts.ReadOnly) && state.dialogOpen && state.dialogGen == gen && state.dialogDraft == draft && h.value.Peek() == state.externalValue
 		}
 		mountDialog(h.gate, draft, dlgOpen, guard, DialogOptions{Options: opts})
 	})

@@ -689,7 +689,12 @@ func extractInlineVisibleWithNotes(d *parser.Document, blockIdx int, th *nativem
 			addSpan(formatFootnoteRef(n.Text, notes), cf)
 		}
 	}
-	return plain.String(), spans, sig
+	out := plain.String()
+	for i, off := 0, 0; i < len(spans); i++ {
+		n := len(spans[i].Text)
+		spans[i].Text, off = out[off:off+n], off+n
+	}
+	return out, spans, sig
 }
 
 func isHTMLCommentText(text string) bool {
@@ -832,7 +837,10 @@ func (f *readerFind) syncEntry(e *findBlockEntry, b *parser.Block, th *nativemd.
 		}
 		e.plain = txt
 	}
-	e.end, e.srcSlice = b.End, srcSlice
+	e.end = b.End
+	if force || e.srcSlice != srcSlice {
+		e.srcSlice = strings.Clone(srcSlice)
+	}
 }
 
 func (f *readerFind) registerBlock(
