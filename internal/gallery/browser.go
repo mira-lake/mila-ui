@@ -174,9 +174,6 @@ func (s *State) leaveCurrentView() {
 	s.Browser.init()
 	s.Recorders.stopMicrophones()
 	s.closeImageViewers()
-	if s.workbench != nil {
-		s.workbench.Leave()
-	}
 	s.Browser.copyEpoch++
 	s.Browser.OriginalSizeOpen = false
 	s.Browser.RestoreOriginalSizeFocus = false
@@ -184,9 +181,6 @@ func (s *State) leaveCurrentView() {
 
 // BrowserLocation is a stable fragment; page indices retain their CLI meaning.
 func (s *State) BrowserLocation() string {
-	if s.Mode == "showcase" {
-		return s.workbenchLocation
-	}
 	v := url.Values{}
 	if s.Query != "" {
 		v.Set("q", s.Query)
@@ -216,19 +210,9 @@ func (s *State) RestoreBrowserHistory(fragment string) {
 	s.restoreBrowserLocation(fragment, true)
 }
 
-func (s *State) restoreBrowserLocation(fragment string, fromHistory bool) {
+func (s *State) restoreBrowserLocation(fragment string, _ bool) {
 	u, err := url.Parse(strings.TrimPrefix(fragment, "#"))
 	if err != nil {
-		return
-	}
-	if u.Path == workbenchShowcasePath {
-		if !fromHistory {
-			s.workbenchReturnLoc = ""
-		} else if s.Mode != "showcase" {
-			s.workbenchReturnLoc = s.BrowserLocation()
-		}
-		s.leaveCurrentView()
-		s.enterWorkbench(u.Query().Get("history"))
 		return
 	}
 	page := -1
@@ -251,7 +235,6 @@ func (s *State) restoreBrowserLocation(fragment string, fromHistory bool) {
 		return
 	}
 	s.leaveCurrentView()
-	s.workbenchReturnLoc = ""
 	s.Mode = "catalog"
 	s.Browser.CatalogActiveTarget = ""
 	if modTarget != "" {
@@ -427,9 +410,6 @@ func (s *State) browserGo(delta int) {
 	}
 	b.HistoryAt = i
 	s.RestoreBrowserHistory(b.History[i])
-	if s.Mode == "showcase" && i > 0 && !isWorkbenchLocation(b.History[i-1]) {
-		s.workbenchReturnLoc = b.History[i-1]
-	}
 }
 
 func (s *State) browserView() {

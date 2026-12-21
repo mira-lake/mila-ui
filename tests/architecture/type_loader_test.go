@@ -155,7 +155,10 @@ func walkPublicPackages(root string, visit func(rootDir, name, filename string) 
 
 var loadPackages = sync.OnceValues(func() (packageIndex, error) {
 	args := append([]string{"list", "-deps", "-export", "-json"}, publicGoListPatterns("../..")...)
-	args = append(args, "./internal/uishared/...", "./internal/uikernel/...", "./internal/gallery", "./internal/showcase/...")
+	args = append(args, "./internal/uishared/...", "./internal/uikernel/...", "./internal/gallery")
+	if info, err := os.Stat("../../internal/showcase"); err == nil && info.IsDir() {
+		args = append(args, "./internal/showcase/...")
+	}
 	cmd := exec.Command("go", args...)
 	return readPackageIndex(cmd)
 })

@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/showcase/workbench"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/appearance"
@@ -65,22 +64,18 @@ type State struct {
 	ImageViewers             imageViewerFamily
 	MessageImages            messageImagesFamily
 
-	locale             string
-	setLocale          func(string)
-	cardExamples       catalogCardExamples
-	Browser            browserState
-	workbench          *workbench.State
-	workbenchReturnLoc string
-	workbenchLocation  string
-	windowControls     WindowControls
-	ComponentsOnly     bool
-	PreviewVersion     string
-	PreviewCommit      string
-	Mode               string
-	Query              string
-	Category           string
-	closed             bool
-	update             func(func())
+	locale         string
+	setLocale      func(string)
+	cardExamples   catalogCardExamples
+	Browser        browserState
+	ComponentsOnly bool
+	PreviewVersion string
+	PreviewCommit  string
+	Mode           string
+	Query          string
+	Category       string
+	closed         bool
+	update         func(func())
 
 	fontFamily               string
 	Appearance               *theme.Appearance

@@ -956,16 +956,9 @@ func TestAppearanceDrawerRetainsScrollAfterWorkbench(t *testing.T) {
 	if s.Browser.AppearanceDrawerOpen {
 		t.Fatal("Escape did not close the appearance drawer")
 	}
-	s.openWorkbenchShowcase()
+	s.RestoreBrowserLocation("#components/Button-01")
 	tt.Frame()
-	if s.Mode != "showcase" {
-		t.Fatal("workbench did not open")
-	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Back to gallery"); ok {
-		mustClick(t, tt, "Back to gallery")
-	} else {
-		mustClick(t, tt, "Close")
-	}
+	s.RestoreBrowserLocation("#components/Settings-01")
 	tt.Frame()
 	open()
 	tt.Advance(time.Second)

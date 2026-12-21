@@ -308,35 +308,6 @@ func TestShellLayoutExtremeToolShrinkKeepsActionsClickable(t *testing.T) {
 	}
 }
 
-func TestGalleryWorkbenchShowcaseReturnRestoresDetailRoute(t *testing.T) {
-	s := New()
-	defer s.Close()
-	s.RestoreBrowserLocation("#components/ShellLayout-02")
-	tt := newGalleryTester(t, s.View, 1440, 900)
-	tt.SetLocale("zh-Hans")
-	tt.Frame()
-	if got := s.BrowserLocation(); got != "#components/ShellLayout-02" {
-		t.Fatalf("initial route = %q, want #components/ShellLayout-02", got)
-	}
-
-	s.openWorkbenchShowcase()
-	tt.Frame()
-	if s.Mode != "showcase" {
-		t.Fatalf("mode = %q, want showcase", s.Mode)
-	}
-
-	// Exit via whichever return button the active host platform exposes (Close on Windows/Linux, 返回展厅 on Mac/Web).
-	if _, ok := tt.AccessByRole(ui.RoleButton, "返回展厅"); ok {
-		mustClick(t, tt, "返回展厅")
-	} else {
-		mustClick(t, tt, "关闭")
-	}
-	tt.Frame()
-	if s.Mode != "" || s.BrowserLocation() != "#components/ShellLayout-02" {
-		t.Fatalf("exiting workbench showcase lost origin detail route: mode=%q loc=%q", s.Mode, s.BrowserLocation())
-	}
-}
-
 func TestShellLayoutUnmountDuringDrag(t *testing.T) {
 	d := newCodeLayoutDemo()
 	mounted := ui.NewSignal(true)

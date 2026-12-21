@@ -76,34 +76,10 @@ func (s *State) bindWindow() *galleryWindow {
 
 func (s *State) routeChanged() {
 	if w := s.window; w != nil && !s.closed {
-		if s.Mode == "showcase" && w.route.Peek().mode != "showcase" {
-			s.suspendBrowser(w)
-		}
 		w.query.Set(s.Query)
 		w.category.Set(s.Category)
 		w.route.Set(new(s.destination()))
 	}
-}
-
-// Entering the workbench removes the browser's mounted surfaces. Pause the
-// outgoing route while its readers, native editors and viewport still exist.
-func (s *State) suspendBrowser(w *galleryWindow) {
-	b := &s.Browser
-	now := w.ctx.Now()
-	if b.DetailBuilt {
-		s.pauseDetailPlayback(catalogEntry(w.route.Peek().page), now)
-		b.DetailBuilt = false
-		b.detailRetained = false
-	}
-	if b.lastRenderedModule != "" {
-		for _, entry := range browserModuleEntries(b.lastRenderedModule) {
-			s.pauseModulePlayback(entry, now)
-		}
-		b.lastRenderedModule = ""
-	}
-	b.CatalogBuilt = false
-	b.paletteMounted = false
-	s.NoticeFamily.Stack.DismissAll()
 }
 
 func (s *State) settingsChanged() {

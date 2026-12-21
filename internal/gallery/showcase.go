@@ -48,14 +48,12 @@ func (s *State) View() {
 	registerGalleryModShortcut(0, ui.KeyMinus, func() { s.stepZoom(-1) })
 	registerGalleryModShortcut(0, ui.Key0, func() { s.setZoom(1) })
 	ui.Watch(w.ctx.Locale, func(locale, _ string) { s.locale = locale })
-	ui.Show(func() bool { return w.route.Get().mode == "showcase" }, s.renderWorkbenchShowcase, func() {
-		s.noticeViewport()
-		if s.ComponentsOnly {
-			s.browserView()
-		} else {
-			ui.DynamicOn(w.ctx.Locale, func(string) { s.standalone() })
-		}
-	})
+	s.noticeViewport()
+	if s.ComponentsOnly {
+		s.browserView()
+	} else {
+		ui.DynamicOn(w.ctx.Locale, func(string) { s.standalone() })
+	}
 }
 
 // Mount the toast layer below the shell's interactive popups. Its constraints

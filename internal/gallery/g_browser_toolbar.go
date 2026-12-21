@@ -52,17 +52,6 @@ func (s *State) browserToolbar() {
 				button.IconButton(browserLabel("shellDirectory"), icons.Menu(), button.Style{Variant: button.Quiet, Size: button.Small}).Key("browser-home").OnClick(setFlag(s.Browser.navigation, true))
 			}, func() {
 				button.Button(browserLabel("shellLibrary"), button.Options{Style: button.Style{Variant: button.Quiet}}).Key("browser-home").OnClick(func() { s.browserNavigate(-1, "~") })
-				ui.DynamicOn(compact, func(iconOnly bool) {
-					label := browserLabel("shellWorkbench")
-					opts := button.Style{Variant: button.Neutral, Size: button.Small}
-					var btn ui.Element
-					if iconOnly {
-						btn = button.IconButton(label, icons.Layers(), opts)
-					} else {
-						btn = button.Button(label, button.Options{Icon: icons.Layers, Style: opts})
-					}
-					btn.Key("browser-workbench").Style(style.NoShrink(true)).Tooltip(browserLabel("shellWorkbenchTooltip")).OnClick(s.openWorkbenchShowcase)
-				})
 			})
 			s.browserSearch().Hidden(narrow).Style(style.MinWidth(func() float32 {
 				if compact() {

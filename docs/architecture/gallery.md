@@ -39,7 +39,6 @@ Filtering preserves these positions. Empty groups are hidden.
 - `#components/module/<module-slug>`: Level-2 stage showing every variant in the module. Lookup also accepts the canonical group/module path or exact module name.
 - `#components/<Code>`: Canonical component code link (for example `#components/Button-01`, `#components/ShellLayout-01`, `#components/DesignFoundation-01`).
 - `#components/<slug>` and `#components/<index>`: Entry slug and registered page index (for example `#components/button` or `#components/86`) resolved to the same canonical entry.
-- `#showcase/workbench` opens the full-screen workbench. Its exit action returns to the previous Gallery location, or uses browser history when opened without a return location.
 
 ## MCP usage by form
 
