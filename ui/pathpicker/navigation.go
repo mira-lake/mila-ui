@@ -66,32 +66,32 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind, nav ui.Reader[*
 		frame := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Height(theme.ControlHeightMedium), s.Padding(0, 6, 0, 10), s.Align(s.Center), s.Gap(8))
 		h.control(frame)
 		frame.Children(func() {
-			ui.DynamicOn(h.view.Get, func(v *view) {
-				sess := &v.sess
+			type pathStatus struct{ create, missing, filter bool }
+			ui.DynamicOn(func() pathStatus {
+				sess := &h.view.Get().sess
+				return pathStatus{sess.target.WillCreate, sess.target.NotFound, sess.parts.Query != ""}
+			}, func(status pathStatus) {
 				leadIcon := icons.FolderOpen()
-				if kind == browserList {
-					leadIcon = icons.Terminal()
-				}
-				var tone uint8
 				switch {
-				case sess.target.WillCreate:
+				case status.create:
 					leadIcon = icons.FolderPlus()
-					tone = 1
-				case sess.target.NotFound:
+				case status.missing:
 					leadIcon = icons.FolderX()
-					tone = 2
-				case sess.parts.Query != "":
+				case status.filter:
 					leadIcon = icons.Search()
-					tone = 3
+				default:
+					if kind == browserList {
+						leadIcon = icons.Terminal()
+					}
 				}
 				ui.Icon(leadIcon).Style(s.Width(15), s.Height(15), s.TextColor(func() s.Color {
 					tok := tokens.Get()
-					switch tone {
-					case 1:
+					switch {
+					case status.create:
 						return tok.Status.Info.Mark
-					case 2:
+					case status.missing:
 						return tok.Status.Warning.Mark
-					case 3:
+					case status.filter:
 						return tok.Selection.Mark
 					default:
 						return tok.Text.Muted

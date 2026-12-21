@@ -2,6 +2,7 @@ package threadpanel
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
@@ -12,6 +13,8 @@ import (
 type SessionReplyOptions struct {
 	// Streaming stays true while the host expects more text.
 	Streaming prop.Bool
+	// CodeStyle chooses the initial syntax palette for fenced code.
+	CodeStyle codeblock.CodeStyle
 	// Metadata is the optional caption below the response.
 	Metadata prop.Text
 	// Flow retains measured section heights when a long row leaves the
@@ -33,7 +36,7 @@ func SessionReply[S ui.StringValue](state *markdown.State, source S, o SessionRe
 				flow = &markdown.FlowLayout{}
 			}
 			markdown.Reader(state, source, markdown.MarkdownReaderOptions{
-				HideHeader: true, CopyCode: true, Streaming: o.Streaming, Flow: flow,
+				HideHeader: true, CopyCode: true, Style: o.CodeStyle, Streaming: o.Streaming, Flow: flow,
 			})
 		},
 	})

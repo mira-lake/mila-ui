@@ -225,80 +225,106 @@ func hasUnreadSessions(tree Tree) bool {
 	return false
 }
 
+func (s SessionMeta) statusFacet() string {
+	switch s.Tone {
+	case ToneRunning, ToneAgents:
+		return StatusRunning
+	case ToneWaiting, ToneInterrupting, ToneError:
+		return StatusWaiting
+	case ToneIdle, ToneUnread:
+		return StatusIdle
+	case ToneHibernated:
+		return StatusHibernated
+	}
+	return ""
+}
+
+func (s SessionMeta) runtimeFacet() string {
+	if s.Runtime == RuntimeKindCLI {
+		return RuntimeCLI
+	}
+	return RuntimeAgent
+}
+
+func (s SessionMeta) matchesStatus(p Prefs) bool {
+	if facet := s.statusFacet(); facet != "" {
+		return p.IsStatusIncluded(facet)
+	}
+	// Uncategorized tones only pass when all four groups are enabled.
+	return p.IsStatusIncluded(StatusRunning) && p.IsStatusIncluded(StatusWaiting) &&
+		p.IsStatusIncluded(StatusIdle) && p.IsStatusIncluded(StatusHibernated)
+}
+
+func (s SessionMeta) matchesUnread(filter string) bool {
+	unread := s.Tone.HasUnread(s.Unread)
+	return (filter != UnreadOnly || unread) && (filter != ReadOnly || !unread)
+}
+
+func (s SessionMeta) matchesWorkers(filter string) bool {
+	hasWorkers := s.ActiveWorkers > 0
+	return (filter != WorkersWith || hasWorkers) && (filter != WorkersWithout || !hasWorkers)
+}
+
 // SessionMatches reports whether sess satisfies attention mode, lowerQuery,
 // hide-hibernated, status/runtime facets, unread mode, and worker mode in prefs.
 func SessionMatches(prefs Prefs, sess SessionMeta, projLabel, branch, lowerQuery string) bool {
-	if prefs.AttentionOnly && !sess.Tone.NeedsAttention(sess.Exiting, sess.Unread) {
-		return false
+	return (!prefs.AttentionOnly || sess.Tone.NeedsAttention(sess.Exiting, sess.Unread)) &&
+		(lowerQuery == "" || ContainsFold(sess.Title, lowerQuery) || ContainsFold(branch, lowerQuery) || ContainsFold(projLabel, lowerQuery)) &&
+		(!prefs.HideHibernated || sess.Tone != ToneHibernated) &&
+		sess.matchesStatus(prefs) && prefs.IsRuntimeIncluded(sess.runtimeFacet()) &&
+		sess.matchesUnread(prefs.UnreadFilter) && sess.matchesWorkers(prefs.WorkersFilter)
+}
+
+// IncludeSession loosens only preferences that hide the requested session.
+// It reports whether the caller needs to publish updated preferences.
+func (p *Prefs) IncludeSession(projectID string, sess SessionMeta) bool {
+	changed := p.SectionCollapsed
+	p.SectionCollapsed = false
+	if !p.IsProjectVisible(projectID) {
+		p.SetProjectVisible(projectID, true)
+		changed = true
 	}
-	if lowerQuery != "" {
-		hit := ContainsFold(sess.Title, lowerQuery) ||
-			ContainsFold(branch, lowerQuery) ||
-			ContainsFold(projLabel, lowerQuery)
-		if !hit {
-			return false
-		}
+	if p.AttentionOnly && !sess.Tone.NeedsAttention(sess.Exiting, sess.Unread) {
+		p.AttentionOnly = false
+		changed = true
 	}
-	if prefs.HideHibernated && sess.Tone == ToneHibernated {
-		return false
+	if p.HideHibernated && sess.Tone == ToneHibernated {
+		p.HideHibernated = false
+		changed = true
 	}
-	switch sess.Tone {
-	case ToneRunning, ToneAgents:
-		if !prefs.IsStatusIncluded(StatusRunning) {
-			return false
+	if !sess.matchesStatus(*p) {
+		if facet := sess.statusFacet(); facet == "" {
+			p.ExcludedStatuses = nil
+		} else {
+			p.SetStatusIncluded(facet, true)
 		}
-	case ToneWaiting, ToneInterrupting, ToneError:
-		if !prefs.IsStatusIncluded(StatusWaiting) {
-			return false
-		}
-	case ToneIdle, ToneUnread:
-		if !prefs.IsStatusIncluded(StatusIdle) {
-			return false
-		}
-	case ToneHibernated:
-		if !prefs.IsStatusIncluded(StatusHibernated) {
-			return false
-		}
-	default:
-		// Uncategorized tones (such as ToneOffline, ToneUnknown, or zero value)
-		// pass only while all four status groups remain enabled.
-		if !(prefs.IsStatusIncluded(StatusRunning) &&
-			prefs.IsStatusIncluded(StatusWaiting) &&
-			prefs.IsStatusIncluded(StatusIdle) &&
-			prefs.IsStatusIncluded(StatusHibernated)) {
-			return false
-		}
+		changed = true
 	}
-	if sess.Runtime == RuntimeKindCLI {
-		if !prefs.IsRuntimeIncluded(RuntimeCLI) {
-			return false
-		}
-	} else if !prefs.IsRuntimeIncluded(RuntimeAgent) {
-		return false
+	if facet := sess.runtimeFacet(); !p.IsRuntimeIncluded(facet) {
+		p.SetRuntimeIncluded(facet, true)
+		changed = true
 	}
-	unread := sess.Tone.HasUnread(sess.Unread)
-	switch prefs.UnreadFilter {
-	case UnreadOnly:
-		if !unread {
-			return false
-		}
-	case ReadOnly:
-		if unread {
-			return false
+	if !sess.matchesUnread(p.UnreadFilter) {
+		p.UnreadFilter = ""
+		changed = true
+	}
+	if !sess.matchesWorkers(p.WorkersFilter) {
+		p.WorkersFilter = ""
+		changed = true
+	}
+	return changed
+}
+
+// ExpandParents opens the matching temporary search disclosures, if present.
+func ExpandParents(overrides map[string]*bool, projectID, worktreeID string) {
+	if p := overrides[projectOverrideKey(projectID)]; p != nil {
+		*p = true
+	}
+	if worktreeID != "" {
+		if p := overrides[worktreeOverrideKey(projectID, worktreeID)]; p != nil {
+			*p = true
 		}
 	}
-	hasWorkers := sess.ActiveWorkers > 0
-	switch prefs.WorkersFilter {
-	case WorkersWith:
-		if !hasWorkers {
-			return false
-		}
-	case WorkersWithout:
-		if hasWorkers {
-			return false
-		}
-	}
-	return true
 }
 
 // CompareSessions compares two sessions under sort mode (SortName or

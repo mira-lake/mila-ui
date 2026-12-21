@@ -28,6 +28,11 @@ func handleTextKey(
 		if o.disabled || o.readOnly {
 			return false
 		}
+		for _, action := range readToolbarActions(o.Toolbar) {
+			if action.IsPlanMode && action.Disabled {
+				return false
+			}
+		}
 		state.PlanMode = !state.PlanMode
 		if o.OnPlanModeChange != nil {
 			o.OnPlanModeChange(state.PlanMode)
@@ -65,7 +70,7 @@ func handleTextKey(
 			}
 			return true
 		}
-		if status == StatusStreaming && !o.disabled && o.OnStop != nil &&
+		if status == StatusStreaming && !o.disabled && !o.stopDisabled && o.OnStop != nil &&
 			o.EscapeStop != EscapeStopOff && strings.TrimSpace(liveCanonicalKeyText(k, state)) == "" {
 			if repeatedEscape {
 				return true
@@ -129,7 +134,7 @@ func submitComposerText(state *State, o resolvedOptions, status Status, files *d
 		return false
 	}
 	checkout := state.HasActiveCheckout()
-	if !checkout && (status == StatusSubmitting || o.OnSubmit == nil || composerAttachmentsPreparing(o, files)) {
+	if !checkout && (o.submitDisabled || status == StatusSubmitting || o.OnSubmit == nil || composerAttachmentsPreparing(o, files)) {
 		return false
 	}
 	if !state.syncActionDraft(text, files) {

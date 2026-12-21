@@ -35,6 +35,16 @@ type AppearancePrefs struct {
 	ReduceMotion bool `json:"reduce_motion,omitempty"`
 }
 
+// ValidPalette reports whether the snapshot has a supported explicit mode
+// and can restore its presets and accent without falling back. The empty mode
+// is valid for default construction via ToOptions, but not an explicit choice.
+func (p AppearancePrefs) ValidPalette() bool {
+	return p.Mode == p.Mode.normalized() &&
+		(p.LightPreset == "" || resolveSpec(AppearanceLight, p.LightPreset).ID == p.LightPreset) &&
+		(p.DarkPreset == "" || resolveSpec(AppearanceDark, p.DarkPreset).ID == p.DarkPreset) &&
+		(p.AccentHex == "" || parseAccentHex(p.AccentHex).A != 0)
+}
+
 // ToOptions converts persistent AppearancePrefs into runtime AppearanceOptions.
 // An empty or unknown Mode normalizes to AppearanceLight; an empty or invalid
 // AccentHex yields a zero style.Color.

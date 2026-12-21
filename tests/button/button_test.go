@@ -12,6 +12,63 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestBindClickLosesFocus(t *testing.T) {
+	hits := 0
+	h := testkit.New(t, func() {
+		button.BindClick(ui.Element{}, nil, func() { t.Fatal("invalid target") })
+		ui.Column().Children(func() {
+			button.BindClick(button.Button("Target", button.Options{}), nil, func() { hits++ })
+			button.BindClick(button.Button("Other", button.Options{}), nil, nil)
+		})
+	})
+	h.Frame()
+	point := h.MustFind("Target").Center()
+	h.Press(point, 0)
+	if !h.Focused("Target") {
+		t.Fatal("press did not focus target")
+	}
+	h.MustFocus("Other")
+	h.Release(point)
+	if hits != 0 {
+		t.Fatal("activated after focus loss")
+	}
+	h.ClickAt(point)
+	if hits != 1 {
+		t.Fatal("fresh press was blocked")
+	}
+}
+
+func TestBindClickKeepsOriginalTarget(t *testing.T) {
+	target, hits := 1, 0
+	h := testkit.New(t, func() {
+		b := button.Button("Inspect", button.Options{})
+		button.BindClick(b, func() func() bool {
+			id := target
+			return func() bool { return id == target }
+		}, func() { hits++ })
+	}, testkit.WithSize(260, 140))
+	h.Frame()
+	point := h.MustFind("Inspect").Center()
+	h.Press(point, 0)
+	target++
+	h.Release(point)
+	if err := h.Focus("Inspect"); err != nil {
+		t.Fatal(err)
+	}
+	h.KeyPress(0, ui.KeySpace)
+	target++
+	h.KeyRelease(0, ui.KeySpace)
+	if hits != 0 {
+		t.Fatal("a held click followed a changed target")
+	}
+	h.Key(0, ui.KeySpace)
+	h.Key(0, ui.KeyEnter)
+	h.ClickAt(point)
+	if hits != 3 {
+		t.Fatal("missing activations", hits)
+	}
+}
+
 func TestNativeActionsAndIdentity(t *testing.T) {
 	busy := ui.NewSignal(false)
 	disabled := ui.NewSignal(false)

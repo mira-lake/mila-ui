@@ -38,7 +38,7 @@ func (s *State) startDirectoryRequest(dir string, style pathcore.Style, includeH
 	}
 	if load != nil {
 		s.done = make(chan struct{})
-		load(LoadRequest{Done: s.done,
+		load(LoadRequest{Inline: s.inlineMode, Done: s.done,
 			RequestID:     reqID,
 			Path:          norm,
 			IncludeHidden: includeHidden,

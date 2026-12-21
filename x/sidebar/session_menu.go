@@ -69,6 +69,9 @@ type SessionMenuOptions struct {
 	// HoldDuration overrides [DefaultSessionDeleteHoldDuration] (600ms) for
 	// SessionActionDelete.
 	HoldDuration time.Duration
+	// DisabledReason may return an explanation for an unavailable built-in
+	// action. Such actions are disabled and never invoke OnAction.
+	DisabledReason func(SessionMenuActionID) string
 	// ExtraActions optionally appends additional caller actions into their
 	// declared menu sections.
 	ExtraActions func() []menu.ActionItem
@@ -168,6 +171,15 @@ func sessionMenuItemsIn(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 			OnInvoke:     invoke(SessionActionDelete),
 		},
 	)
+	if o.DisabledReason != nil {
+		for i := range items {
+			if why := o.DisabledReason(SessionMenuActionID(items[i].ID)); why != "" {
+				items[i].Disabled = true
+				items[i].Reason = why
+				items[i].OnInvoke = nil
+			}
+		}
+	}
 	if len(extra) > 0 {
 		items = append(items, extra...)
 	}

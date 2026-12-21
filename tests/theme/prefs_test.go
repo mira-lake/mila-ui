@@ -10,6 +10,20 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestAppearancePrefsValidPalette(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		p := theme.AppearancePrefs{Mode: mode, LightPreset: theme.PresetMoon, DarkPreset: theme.PresetMoon, AccentHex: "#0fa"}
+		if !p.ValidPalette() {
+			t.Fatal(p)
+		}
+	}
+	for _, p := range []theme.AppearancePrefs{{}, {Mode: "unknown"}, {Mode: theme.AppearanceLight, LightPreset: "unknown"}, {Mode: theme.AppearanceBlack, DarkPreset: "unknown"}, {Mode: theme.AppearanceDark, AccentHex: "#ggg"}} {
+		if p.ValidPalette() {
+			t.Fatalf("accepted palette with fallback %+v", p)
+		}
+	}
+}
+
 func TestAppearancePrefsZeroValueMarshalsEmptyObject(t *testing.T) {
 	var zero theme.AppearancePrefs
 	data, err := json.Marshal(zero)

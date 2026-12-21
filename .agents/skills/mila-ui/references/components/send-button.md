@@ -16,7 +16,7 @@ Experimental fixed-footprint AI conversation submit and stop trigger (`sendbutto
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/x/sendbutton` (experimental `x/*` package; plus `github.com/mira-lake/mila-ui/ui/prop` for `prop.Bool` / `prop.Text` and `github.com/mira-lake/mila-ui/ui/button` or `ui/theme` for control sizes).
-- Primary call: `sendbutton.Button(o)` with `sendbutton.Options` (`Status`, `Empty`, `Size`, `Shape`, `Labels`, `OnSend`, `OnStop`) and `sendbutton.Labels` (`Send`, `Stop`, `Submitting`, `Empty` as `prop.Text`).
+- Primary call: `sendbutton.Button(o)` with `sendbutton.Options` (`Status`, `Empty`, `Size`, `Shape`, `Labels`, `CaptureTarget`, `OnSend`, `OnStop`) and `sendbutton.Labels` (`Send`, `Stop`, `Submitting`, `Empty` as `prop.Text`).
 - Status & shape enums: `sendbutton.Status` (`sendbutton.Idle`, `sendbutton.Submitting`, `sendbutton.Streaming`), `sendbutton.Shape` (`sendbutton.Round`, `sendbutton.Square`), and `theme.ControlSize` (`button.Mini`, `button.Compact`, `button.Small`, `button.Medium`, `button.Large`).
 - Forms: `SendButton-01` (Send and Stop Button: send/submitting/stop state transitions, empty-draft accessibility, `sendbutton.Round` vs `sendbutton.Square`, and `Mini`/`Compact`/`Small`/`Medium`/`Large` sizes).
 
@@ -28,6 +28,7 @@ Experimental fixed-footprint AI conversation submit and stop trigger (`sendbutto
 ## Key Contracts & Pitfalls
 
 - Reactive fields on `sendbutton.Options` (`Status`, `Empty`, and `sendbutton.Labels`'s `prop.Text` readers) read host `*ui.Signal`s in place without remounting; pass live closures (not frozen `prop.Str` copies) for localized custom labels.
+- Use `CaptureTarget` to snapshot the destination on press. Return a predicate that checks the original destination again on release.
 - `sendbutton.Options.Empty` only makes `sendbutton.Idle` inactive while keeping the button focusable and readable for assistive technology; `sendbutton.Streaming` always offers `OnStop` even when empty.
 - Chain native `.Disabled(...)` on the returned `ui.Element` (or an ancestor) for unavailable state, which removes the button from the `Tab` order, unlike `Empty`.
 - A nil `OnSend` or `OnStop` leaves that specific phase inactive without dropping focus; callbacks fire on initial key-down (`Enter`/`Space`) or complete pointer press within the same available phase.

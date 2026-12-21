@@ -7,6 +7,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 	"github.com/mira-lake/mila-ui/x/session"
@@ -532,5 +534,30 @@ func TestOverviewNarrowPanelWrapsLongMetadataLabels(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestOverviewAdditionalMetadataFields(t *testing.T) {
+	var state threadpanel.OverviewState
+	original := sampleOverviewData()
+	original.Metadata = []descriptions.DescriptionItem{{ID: "access", Label: prop.Str("Review policy"), Value: prop.Str("manual")}}
+	data := ui.NewSignal(&original)
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{}))
+		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{
+			FitViewport: true,
+		})
+	}, 340, 900)
+	tt.Frame()
+	if !tt.HasText("atlas-workspace") || !tt.HasText("manual") || !tt.HasText("Review revision ownership of read markers") {
+		t.Fatalf("unexpected overview contents %v", tt.Texts())
+	}
+	updated := original
+	updated.Metadata = nil
+	data.Set(&updated)
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText("manual") || !tt.HasText("atlas-workspace") || !tt.HasText("Review revision ownership of read markers") {
+		t.Fatalf("metadata update affected overview sections, texts=%v", tt.Texts())
 	}
 }

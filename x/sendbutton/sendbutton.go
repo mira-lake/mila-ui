@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -68,6 +69,9 @@ type Options struct {
 	Shape Shape
 	// Labels overrides localized accessible names, tooltips, and the empty-draft description.
 	Labels Labels
+	// CaptureTarget optionally snapshots the action's destination on pointer
+	// press. Returning a predicate vetoes the click if it is false on release.
+	CaptureTarget func() func() bool
 	// OnSend runs when an active Idle button is activated. Nil leaves Idle inactive.
 	OnSend func()
 	// OnStop runs when an active Streaming button is activated. Nil leaves Streaming inactive.
@@ -220,32 +224,21 @@ func Button(o Options) ui.Element {
 			}
 		}
 	}
-	var (
-		pointerActive  bool
-		pressedFocused bool
-		armedAction    sendAction
-	)
-	readers.WatchInt(func() int { return int(readAction()) }, func(_, _ int) {
-		armedAction = sendNoAction
-	})
-	b.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				pointerActive = true
-				pressedFocused = ui.Untrack(b.Focused)
-				armedAction = peekAction()
-			} else {
-				pointerActive = true
-				pressedFocused = false
-				armedAction = sendNoAction
-			}
-		case ui.PointerCancel:
-			pointerActive = false
-			pressedFocused = false
-			armedAction = sendNoAction
+	var generation uint64
+	readers.WatchInt(func() int { return int(readAction()) }, func(_, _ int) { generation++ })
+	button.BindClick(b, func() func() bool {
+		armed, at := peekAction(), generation
+		if armed == sendNoAction {
+			return readers.False
 		}
-	})
+		var current func() bool
+		if o.CaptureTarget != nil {
+			current = o.CaptureTarget()
+		}
+		return func() bool {
+			return generation == at && peekAction() == armed && (current == nil || current())
+		}
+	}, func() { dispatchAction(peekAction()) })
 	b.OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
 			if !ev.Repeat {
@@ -255,21 +248,6 @@ func Button(o Options) ui.Element {
 		}
 		return false
 	})
-	b.OnClick(func() {
-		act := peekAction()
-		if pointerActive {
-			focusedOK := !pressedFocused || ui.Untrack(b.Focused)
-			pointerActive = false
-			pressedFocused = false
-			if !focusedOK || act == sendNoAction || act != armedAction {
-				armedAction = sendNoAction
-				return
-			}
-		}
-		armedAction = sendNoAction
-		dispatchAction(act)
-	})
-
 	return b
 }
 

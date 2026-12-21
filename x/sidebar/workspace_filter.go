@@ -158,6 +158,31 @@ func (s *WorkspaceFilterState) ExpandAllOverrides() {
 	s.Invalidate()
 }
 
+// RevealSession expands a session's parents and removes only filters that
+// would keep this session out of the visible list. It reports whether prefs
+// changed. The caller still owns selection and scrolling.
+func (s *WorkspaceFilterState) RevealSession(prefs *WorkspacePrefs, p *WorkspaceProject, wt *WorkspaceWorktree, sess WorkspaceSession) bool {
+	if p == nil || prefs == nil {
+		return false
+	}
+	meta := workspaceSessionMeta(&sess)
+	changed := (*sidebarcore.Prefs)(prefs).IncludeSession(p.ID, meta)
+	*workspaceProjectOpen(p) = true
+	var id, branch string
+	if wt != nil {
+		id, branch = wt.ID, wt.Branch
+		*workspaceWorktreeOpen(wt) = true
+	}
+	if s != nil {
+		if s.SearchQuery != "" && !sidebarcore.SessionMatches(sidebarcore.Prefs(*prefs), meta, p.Label, branch, sidebarcore.NormalizeQuery(s.SearchQuery)) {
+			s.ClearSearch()
+		}
+		sidebarcore.ExpandParents(s.FilterOpenOverrides, p.ID, id)
+		s.Invalidate()
+	}
+	return changed
+}
+
 // SessionNeedsAttention reports whether a non-exiting session currently needs
 // user review (error, waiting/interrupting approval, or unread completion).
 func SessionNeedsAttention(sess WorkspaceSession) bool {

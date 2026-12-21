@@ -200,6 +200,7 @@ var allowedHookFieldNames = map[string]bool{
 	"Compare":               true,
 	"ConflictFunc":          true,
 	"DisabledDate":          true,
+	"DisabledReason":        true,
 	"Ease":                  true,
 	"FormatBubble":          true,
 	"FormatJSON":            true,

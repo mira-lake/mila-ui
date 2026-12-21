@@ -79,13 +79,15 @@ func newSessionList[T any](lane sessionColumn, read func() []T, key func(T) int,
 				list.HoldPlace()
 			}
 		},
-		jump: func(index int) bool {
+		jump: func(index int, footer bool) bool {
 			items := ui.Untrack(read)
 			if index < 0 || index >= len(items) {
 				return false
 			}
 			jump.index = -1
-			if height := list.Bounds().H; index > 0 && hasCompanion && height > 0 {
+			if footer {
+				list.ScrollTo(index, style.End)
+			} else if height := list.Bounds().H; index > 0 && hasCompanion && height > 0 {
 				// Reveal a viewport starting just above the target. This
 				// clears the floating controls even for unmeasured rows.
 				jump.index, jump.key, jump.placed = index, key(items[index]), false
@@ -140,7 +142,14 @@ func (j *sessionJump) atLanding(track ui.Element) bool {
 // as far as possible. It returns false for an invalid index or when no
 // SessionListCanvas is mounted.
 func (s *SessionCanvasState) ScrollToRow(index int) bool {
-	return s != nil && s.list != nil && s.list.track.Valid() && s.list.jump(index)
+	return s != nil && s.list != nil && s.list.track.Valid() && s.list.jump(index, false)
+}
+
+// ScrollToRowEnd brings the bottom of a row into view. Use it to reach the
+// controls at the end of an expanded row taller than the reading area.
+// It returns false for an invalid index or an unmounted list.
+func (s *SessionCanvasState) ScrollToRowEnd(index int) bool {
+	return s != nil && s.list != nil && s.list.track.Valid() && s.list.jump(index, true)
 }
 
 // Separate the typed item source from the canvas's per-mount commands.
@@ -149,7 +158,7 @@ type sessionList struct {
 	atEnd    func() bool
 	scrollBy func(float32) bool
 	follow   func(latest bool)
-	jump     func(index int) bool
+	jump     func(index int, footer bool) bool
 }
 
 type sessionColumn struct {
@@ -162,12 +171,14 @@ func (lane sessionColumn) content(body func(), padding ...style.Attr) {
 		Style(padding...).
 		Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.PaddingStart(lane.left), style.PaddingEnd(lane.right)).
 		Children(func() {
-			ui.Column().Key("session-canvas-body").
-				Style(style.Width(style.Fill), style.MaxWidth(lane.width), style.MinWidth(0)).
-				Children(func() {
-					if body != nil {
-						body()
-					}
-				})
+			column := ui.Column().Key("session-canvas-body").Style(style.Width(style.Fill), style.MinWidth(0))
+			if lane.width > 0 {
+				column.Style(style.MaxWidth(lane.width))
+			}
+			column.Children(func() {
+				if body != nil {
+					body()
+				}
+			})
 		})
 }

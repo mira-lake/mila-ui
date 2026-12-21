@@ -48,8 +48,9 @@ func renderBrowserSurface(h *binding, onDismiss func()) {
 func renderInputDialog(h *binding, onDismiss func()) {
 	c := h.c
 	tokens := h.gate.tokens
+	nav := browserNavigation(h)
 	container := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.MinHeight(0)).
-		Disabled(func() bool { return h.view.Get().disabled }).DimDisabled(false)
+		Disabled(func() bool { return nav.Get().disabled }).DimDisabled(false)
 	narrow := ui.NewMemo(func() bool {
 		w := c.Size().Get().Width
 		if width := h.opts.Width; width > 0 {
@@ -64,30 +65,28 @@ func renderInputDialog(h *binding, onDismiss func()) {
 			s.Background(func() s.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Surface.Overlay) }),
 			s.BorderColor(func() s.Color { return tokens.Get().Border.Separator }),
 		).Children(func() {
-			ui.DynamicOn(h.view.Get, func(v *view) { renderBrowserTitleRow(h, v, onDismiss, draftList, false) })
-			renderOmnibar(h, true, draftList, h.view)
-			ui.DynamicOn(h.view.Get, func(v *view) {
+			ui.DynamicOn(nav.Get, func(v *view) { renderBrowserTitleRow(h, v, onDismiss, draftList, false) })
+			renderOmnibar(h, true, draftList, nav)
+			ui.DynamicOn(nav.Get, func(v *view) {
 				renderBreadcrumbBar(h, v, draftList)
 			})
 		})
 		ui.Dynamic(func() {
-			v := h.view.Get()
+			v := nav.Get()
 			if narrow.Get() && hasPlaces(v) {
 				renderPlacesStrip(h, v)
 			}
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 			ui.Dynamic(func() {
-				v := h.view.Get()
+				v := nav.Get()
 				if !narrow.Get() && hasPlaces(v) {
 					renderPlacesRail(h, v, draftList)
 				}
 			})
 			renderDirectoryViewport(h, false, nil)
 		})
-		ui.DynamicOn(h.view.Get, func(v *view) {
-			renderFooterBar(h, v, onDismiss, draftList)
-		})
+		bindFooter(h, onDismiss, draftList)
 	})
 }
 
@@ -185,11 +184,9 @@ func mountBrowserSurface(h *binding, container ui.Element, onDismiss func()) {
 				})
 			})
 		})
-		ui.DynamicOn(h.view.Get, func(v *view) {
-			if onDismiss != nil || !h.opts.HideFooter {
-				renderFooterBar(h, v, onDismiss, browserList)
-			}
-		})
+		if onDismiss != nil || !h.opts.HideFooter {
+			bindFooter(h, onDismiss, browserList)
+		}
 	})
 }
 

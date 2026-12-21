@@ -27,6 +27,9 @@ increasing `RequestID`. Echo `RequestID` back in `DirectoryResult` and
 are discarded automatically and never overwrite newer navigation or drafts.
 `LoadRequest.Done` closes on completion, replacement, unmount or disposal.
 Use it to stop outstanding reads and still echo the request ID on delivery.
+When a path input and its dialog share callbacks, use `LoadRequest.Inline`
+and `CreateRequest.Inline` to keep the input's suggestions separate from
+the dialog's listing. Each surface owns its current directory and request IDs.
 Reserve `DirectoryResult{RequestID: 0}` for explicit host preloading.
 Call the model’s `Close()` method to retire its picker with `State.Close()`.
 

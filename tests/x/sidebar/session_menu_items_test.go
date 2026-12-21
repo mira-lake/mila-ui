@@ -124,6 +124,13 @@ func TestSessionMenuItemsReflectsSessionStatesAndExtensions(t *testing.T) {
 			custom = sidebar.SessionMenuItems(sidebar.SessionMenuOptions{
 				Tone:         func() session.Tone { return session.Waiting },
 				HoldDuration: 1200 * time.Millisecond,
+				OnAction:     func(string, sidebar.SessionMenuActionID) {},
+				DisabledReason: func(id sidebar.SessionMenuActionID) string {
+					if id == sidebar.SessionActionArchive {
+						return "An active session cannot be archived."
+					}
+					return ""
+				},
 				ExtraActions: func() []menu.ActionItem {
 					return []menu.ActionItem{
 						{ID: "pin", Label: "Pin session", Section: 0, Icon: icons.Pin()},
@@ -157,6 +164,14 @@ func TestSessionMenuItemsReflectsSessionStatesAndExtensions(t *testing.T) {
 	}
 	if activeHib.Icon == hibResume.Icon {
 		t.Error("hibernated session did not switch hibernate icon to resume icon")
+	}
+
+	archive := itemByID(custom, sidebar.SessionActionArchive)
+	if !archive.Disabled || archive.OnInvoke != nil || archive.Reason != "An active session cannot be archived." {
+		t.Error("archive was not disabled with its reason")
+	}
+	if open := itemByID(custom, sidebar.SessionActionOpen); open.Disabled || open.OnInvoke == nil {
+		t.Error("unrelated action disabled")
 	}
 
 	// Custom HoldDuration overrides delete hold and ExtraActions appends cleanly.

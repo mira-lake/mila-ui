@@ -7,7 +7,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
@@ -129,6 +128,9 @@ func (e SubmitEvent) AttachmentData(id string) ([]byte, bool) {
 // toolbar. Capture, permissions, sample history, elapsed timing and
 // transcription belong to the host.
 type VoiceOptions struct {
+	// Unavailable keeps the microphone visible with the supplied reason
+	// when the host cannot provide voice input.
+	Unavailable prop.Text
 	// Enabled displays the in-place voice recording control in the composer toolbar.
 	Enabled bool
 	// Phase supplies the current host-owned recorder lifecycle phase.
@@ -738,6 +740,12 @@ type Options struct {
 	// When StatusStreaming is active, an empty draft still exposes Stop and keeps
 	// EscapeStop behavior unchanged.
 	AllowEmptySubmit prop.Bool
+	// SubmitDisabled blocks sending and queuing from both the toolbar and
+	// keyboard. Editing the draft and stopping a running turn stay available.
+	SubmitDisabled prop.Bool
+	// StopDisabled temporarily blocks the Stop button and EscapeStop shortcut
+	// without preventing the user from editing or submitting a follow-up.
+	StopDisabled prop.Bool
 	// SendModeVisibility controls when the send-mode selector menu is exposed beside the send button.
 	SendModeVisibility SendModeVisibility
 	// MinLines sets the minimum visible editor lines in compact mode; <= 0 defaults to 2.
@@ -800,6 +808,9 @@ type Options struct {
 	// Footer optionally renders custom host content below the composer card.
 	Footer func()
 
+	// CaptureTarget optionally snapshots application state on send or stop
+	// button press. Its predicate must still hold when the pointer is released.
+	CaptureTarget func() func() bool
 	// OnSubmit is invoked with the assembled SubmitEvent when the user submits the draft.
 	OnSubmit func(SubmitEvent)
 	// OnStop is invoked when the user activates the stop button or EscapeStop shortcut during streaming.

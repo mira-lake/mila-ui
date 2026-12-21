@@ -13,10 +13,13 @@ import (
 
 // DraftEmpty reports whether the composer has no sendable content given
 // hasAttachments. Whitespace-only text counts as empty unless attachments or
-// collapsed pasted snippets exist.
+// collapsed pasted snippets exist. On a mounted composer this observes edits.
 func (s *State) DraftEmpty(hasAttachments bool) bool {
 	if s == nil {
 		return !hasAttachments
+	}
+	if s.changes != nil {
+		s.changes.Get()
 	}
 	return s.draftEmpty(s.Text, hasAttachments, s.att.internalFiles)
 }

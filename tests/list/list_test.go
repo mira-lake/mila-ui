@@ -589,6 +589,35 @@ func TestExpansionLabelMirrorsWithinButton(t *testing.T) {
 	}
 }
 
+// Paths differ only at the far end. The default title elision hides the
+// change, while a middle cut must show it without changing the source name.
+func TestPathTitleElision(t *testing.T) {
+	const prefix = "src/components/settings/appearance/themes/"
+	for _, activate := range []bool{false, true} {
+		for _, middle := range []bool{false, true} {
+			t.Run(fmt.Sprintf("clickable=%t/middle=%t", activate, middle), func(t *testing.T) {
+				var st list.State
+				items := ui.NewSignalFunc([]list.Item{{ID: "item", Title: prefix + "old.go"}}, nil)
+				opts := list.Options{TruncateMiddle: middle}
+				if activate {
+					opts.OnActivate = func(string) {}
+				}
+				h := testkit.New(t, func() { list.List(&st, items, opts).Style(s.Width(168)) }, testkit.WithSize(180, 48), testkit.WithReduceMotion(true))
+				h.SettleFrames(3)
+				before := slices.Clone(h.Image().Pix)
+				items.Set([]list.Item{{ID: "item", Title: prefix + "new.go"}})
+				h.SettleFrames(3)
+				if changed := !bytes.Equal(before, h.Image().Pix); changed != middle {
+					t.Fatalf("file name change visible = %v, want %v", changed, middle)
+				}
+				if _, ok := h.AccessByRole(ui.RoleListItem, prefix+"new.go"); !ok {
+					t.Fatal("accessibility lost the full name")
+				}
+			})
+		}
+	}
+}
+
 func TestTooltipOnlyWhenTruncated(t *testing.T) {
 	var state list.State
 	items := []list.Item{

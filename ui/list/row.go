@@ -73,6 +73,9 @@ type RowOptions struct {
 	Flush bool
 	// RevealActions hides action ink until row hover, keyboard focus, or ActionsRevealed is true.
 	RevealActions bool
+	// TruncateMiddle keeps both ends of a long title visible when it
+	// does not fit. Tooltips and accessibility retain the complete title.
+	TruncateMiddle bool
 	// FitTrailing uses the natural width of custom Item.Trailing content.
 	// Reserve a fixed TrailingWidth instead for long or unbounded content.
 	FitTrailing bool
@@ -658,6 +661,13 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 		})
 
 		content.Children(func() {
+			titleText := func() ui.Element {
+				label := ui.Text(titleTextMemo.Get)
+				if o.TruncateMiddle {
+					return label.TruncateMiddle()
+				}
+				return label
+			}
 			titleTip := func(elSize ui.Reader[ui.Size]) func() string {
 				return func() string {
 					item := readItem()
@@ -715,7 +725,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 				name.Tooltip(titleTip(nameSize))
 				paintutil.BindFocusRing(name, tokMemo, nil)
 				name.Children(func() {
-					ui.Text(titleTextMemo.Get).
+					titleText().
 						Style(
 							s.FontWeight(s.Medium),
 							s.SingleLine(true),
@@ -725,7 +735,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						)
 				})
 			} else {
-				titleEl := ui.Text(titleTextMemo.Get).
+				titleEl := titleText().
 					Description(func() string { return formatDetail(readItem()) }).
 					Style(
 						s.FontWeight(s.Medium),

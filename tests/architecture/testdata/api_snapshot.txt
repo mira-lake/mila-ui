@@ -348,6 +348,7 @@ pkg ui/button
   const Quiet Variant = 2
   const Small Size = 1
   func ActionGroup() ui.Element
+  func BindClick(b ui.Element, capture func() func() bool, action func())
   func Button[S ui.StringValue](label S, o Options) ui.Element
   func CopyButton[S1, S2 ui.StringValue](label S1, content S2, o CopyButtonOptions) ui.Element
   func ExpandingIconButton[S ui.StringValue](label S, icon *ui.SVG, style Style) ui.Element
@@ -4761,6 +4762,7 @@ pkg ui/list
     field Bordered bool
     field Flush bool
     field RevealActions bool
+    field TruncateMiddle bool
     field FitTrailing bool
     field Limit prop.Int
     field Expanded prop.Bool
@@ -4778,6 +4780,7 @@ pkg ui/list
     field ReserveLeading prop.Bool
     field Flush bool
     field RevealActions bool
+    field TruncateMiddle bool
     field FitTrailing bool
     field ActionsRevealed prop.Bool
     field Selected prop.Bool
@@ -5544,6 +5547,7 @@ pkg ui/pathpicker
     field WillCreate bool
   type CreatePolicy uint8
   type CreateRequest struct
+    field Inline bool
     field RequestID uint64
     field ParentPath string
     field Name string
@@ -5585,6 +5589,7 @@ pkg ui/pathpicker
     field MaxSuggestions int
     field OnChange func(path string)
   type LoadRequest struct
+    field Inline bool
     field Done <-chan struct{}
     field RequestID uint64
     field Path string
@@ -7429,6 +7434,7 @@ pkg ui/theme
     field HighContrastDiff bool
     field ReduceMotion bool
     method (AppearancePrefs) ToOptions() AppearanceOptions
+    method (AppearancePrefs) ValidPalette() bool
   type AppearanceSource interface
     embed *Appearance | func() *Appearance | *ui.Signal[*Appearance] | *ui.Memo[*Appearance]
   type AppearanceTraits struct
@@ -8264,6 +8270,8 @@ pkg x/composer
     field HasAttachments prop.Bool
     field SubmitShortcut SubmitShortcut
     field AllowEmptySubmit prop.Bool
+    field SubmitDisabled prop.Bool
+    field StopDisabled prop.Bool
     field SendModeVisibility SendModeVisibility
     field MinLines int
     field MaxLines int
@@ -8290,6 +8298,7 @@ pkg x/composer
     field LeadingToolbar func()
     field TrailingToolbar func()
     field Footer func()
+    field CaptureTarget func() func() bool
     field OnSubmit func(SubmitEvent)
     field OnStop func()
     field OnPlanModeChange func(bool)
@@ -8475,6 +8484,7 @@ pkg x/composer
     field Key ui.Key
     field Mods ui.Modifiers
   type VoiceOptions struct
+    field Unavailable prop.Text
     field Enabled bool
     field Phase func() recorder.Phase
     field Elapsed func() time.Duration
@@ -8818,6 +8828,7 @@ pkg x/sendbutton
     field Size theme.ControlSize
     field Shape Shape
     field Labels Labels
+    field CaptureTarget func() func() bool
     field OnSend func()
     field OnStop func()
   type Shape int
@@ -9090,6 +9101,7 @@ pkg x/sidebar
     field MaxHeight float32
     field TrailingIconMode menu.TrailingIconMode
     field HoldDuration time.Duration
+    field DisabledReason func(SessionMenuActionID) string
     field ExtraActions func() []menu.ActionItem
     field OnAction func(objectID string, action SessionMenuActionID)
   type SessionStatus struct
@@ -9143,6 +9155,7 @@ pkg x/sidebar
     method (*WorkspaceFilterState) FilterProjects(projects []WorkspaceProject, prefs WorkspacePrefs) ([]WorkspaceProject, bool)
     method (*WorkspaceFilterState) Invalidate()
     method (*WorkspaceFilterState) Reset()
+    method (*WorkspaceFilterState) RevealSession(prefs *WorkspacePrefs, p *WorkspaceProject, wt *WorkspaceWorktree, sess WorkspaceSession) bool
     method (*WorkspaceFilterState) Track()
   type WorkspaceJumpOptions struct
     field Enabled prop.Bool
@@ -10096,6 +10109,7 @@ pkg x/threadpanel
     field UpdatedText string
     field DefaultOpen bool
   type OverviewData struct
+    field Metadata []descriptions.DescriptionItem
     field ParentOptions []OverviewSelectOption
     field NotifyOptions []OverviewSelectOption
     field Project string
@@ -10186,6 +10200,7 @@ pkg x/threadpanel
     field LeftRail func()
     field FullBleed bool
     field MaxWidth float32
+    field ExpandBody bool
     field BodyPaddingX float32
     field BodyPaddingTop float32
     field BodyPaddingBottom float32
@@ -10203,6 +10218,7 @@ pkg x/threadpanel
     method (*SessionCanvasState) FollowLatest()
     method (*SessionCanvasState) ScrollBounds() ui.Rect
     method (*SessionCanvasState) ScrollToRow(index int) bool
+    method (*SessionCanvasState) ScrollToRowEnd(index int) bool
   type SessionEnvFooterOptions struct
     field Label prop.Text
     field Node prop.Text
@@ -10218,6 +10234,7 @@ pkg x/threadpanel
     field OnRestore func()
   type SessionReplyOptions struct
     field Streaming prop.Bool
+    field CodeStyle codeblock.CodeStyle
     field Metadata prop.Text
     field Flow *markdown.FlowLayout
   type WorkerItem struct

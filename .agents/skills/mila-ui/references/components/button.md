@@ -9,7 +9,7 @@ Native action buttons, icon and toggle actions, split and menu triggers, hold-to
 
 ## Use / Do Not Use
 
-- Use `button.Button`, `button.IconButton`, `button.ToggleButton`, `button.ModeButton`, `button.LoadingButton`, `button.MenuButton`, and `button.SplitButton` for standard triggers and stateful button variants.
+- Use `button.Button`, `button.IconButton`, `button.ToggleButton`, `button.ModeButton`, `button.LoadingButton`, `button.MenuButton`, and `button.SplitButton` for standard triggers and stateful button variants. When the target can change, `button.BindClick(buttonElement, capture, action)` captures it on press and checks it on release.
 - Use `holdbutton.Button`, `slideconfirm.Confirm`, and `undobutton.Button` for destructive or irreversible actions that need deliberate confirmation or a reversible waiting window.
 - Use `button.CopyButton` for clipboard copy with built-in receipt feedback, `button.ExpandingIconButton` for hover-expanding icon actions, and `pixelbutton.Button` for ambient status/retry actions.
 - Do not use `button.Button` for exclusive option pickers or persistent boolean settings; use `ui/segmented` or `ui/toggle`.

@@ -145,6 +145,8 @@ type Place struct {
 // Echo RequestID back in [DirectoryResult] so stale out-of-order responses are
 // ignored automatically.
 type LoadRequest struct {
+	// Inline distinguishes PathInput completion from its attached browser.
+	Inline bool
 	// Done closes on completion, replacement, unmount or Close. Hosts may stop pending reads when it closes.
 	Done <-chan struct{}
 	// RequestID uniquely identifies this directory load attempt for stale-response rejection.
@@ -175,6 +177,8 @@ type DirectoryResult struct {
 // CreateRequest carries an explicit host folder creation triggered from the
 // inline creation row. Echo RequestID back in [CreateResult].
 type CreateRequest struct {
+	// Inline identifies a creation started from PathInput completion.
+	Inline bool
 	// RequestID uniquely identifies this creation attempt for stale-response rejection.
 	RequestID uint64
 	// ParentPath is the existing parent directory receiving the new folder.

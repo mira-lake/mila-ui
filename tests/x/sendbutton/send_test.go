@@ -126,6 +126,38 @@ func TestSendButtonNilCallbacksStayInert(t *testing.T) {
 	}
 }
 
+func TestCanceledPressDropsTarget(t *testing.T) {
+	current, hits, checked := 1, 0, 0
+	h := testkit.New(t, func() {
+		sendbutton.Button(sendbutton.Options{
+			Labels: sendLabels(), OnSend: func() { hits++ },
+			CaptureTarget: func() func() bool {
+				at := current
+				return func() bool { checked++; return at == current }
+			},
+		})
+	}, testkit.WithSize(260, 120))
+	pt := h.MustFind(sendLabels().Send()).Center()
+	h.Press(pt, 0)
+	current++
+	h.Release(pt)
+	if checked != 1 || hits != 0 {
+		t.Fatal("changed destination", checked, hits)
+	}
+	h.Press(pt, 0)
+	h.Release(ui.Point{X: -20, Y: -20})
+	h.PressButton(pt, 1, 1)
+	h.ReleaseButton(pt, 1)
+	h.Frame()
+	if checked != 1 || hits != 0 {
+		t.Fatal("canceled click checked its destination", checked, hits)
+	}
+	h.ClickAt(pt)
+	if checked != 2 || hits != 1 {
+		t.Fatal("fresh click", checked, hits)
+	}
+}
+
 func TestSendButtonRejectsPressAcrossActionChanges(t *testing.T) {
 	type phase struct {
 		status   sendbutton.Status

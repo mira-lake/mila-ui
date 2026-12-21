@@ -102,6 +102,9 @@ type SessionCanvasOptions struct {
 	FullBleed bool
 	// MaxWidth caps the centered Body and BottomDock column width in DIP; <= 0 uses the default reading column width.
 	MaxWidth float32
+	// ExpandBody allows prose and list rows to fill the available width while
+	// keeping the bottom dock centered within MaxWidth. Ignored in FullBleed.
+	ExpandBody bool
 	// BodyPaddingX sets horizontal padding around the centered reading column in DIP; <= 0 uses the default.
 	BodyPaddingX float32
 	// BodyPaddingTop sets top padding inside the scrollable reading track in DIP; <= 0 uses the default.
@@ -257,6 +260,9 @@ func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList f
 					// Both tracks span the canvas. Only the content moves when a
 					// companion docks, keeping the scrollbar at the outer edge.
 					lane := sessionColumn{width: maxW, top: bodyPadTop, bottom: bodyPadBottom, left: bodyPadLeft, right: bodyPadRight}
+					if o.ExpandBody {
+						lane.width = 0
+					}
 					scrollEl, scroll := state.mountTrack(lane, makeList)
 					away := func(tolerance float32) bool { return scroll.MaxY()-scroll.Y() > tolerance }
 					if list := state.list; list != nil {
@@ -362,6 +368,11 @@ func (s *SessionCanvasState) AtEnd() bool {
 }
 
 func (s *SessionCanvasState) mountTrack(lane sessionColumn, makeList func(sessionColumn) *sessionList) (ui.Element, *ui.ScrollState) {
+	// Dynamic replacement can mount the new track before cleaning up
+	// the previous list. Preserve its exact position before losing it.
+	if s.list != nil && s.track.Valid() {
+		s.listAway = !ui.Untrack(s.list.atEnd)
+	}
 	var scrollEl ui.Element
 	s.list = nil
 	if makeList != nil {

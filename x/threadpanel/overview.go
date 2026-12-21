@@ -446,12 +446,13 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 			ID: "pr", Label: i18n.Live(c, "threadPanelOverviewPullRequest"), SingleLine: true, Value: prop.Str(data.PullRequest),
 		})
 	}
+	items = append(items, data.Metadata...)
 	if len(items) == 0 {
 		return
 	}
 
 	labelWidth := float32(76)
-	var labelWidths [12]float32
+	labelWidths := make([]float32, len(items))
 	for i, item := range items {
 		w := ui.Untrack(func() float32 {
 			return state.metaLabelWidthCache.Measure(textmeasure.Key{
@@ -460,9 +461,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 				Size: tok.Typography.Label,
 			})
 		})
-		if i < len(labelWidths) {
-			labelWidths[i] = w
-		}
+		labelWidths[i] = w
 		if need := float32(math.Ceil(float64(w))) + theme.SpaceControl; need > labelWidth {
 			labelWidth = need
 		}
@@ -479,11 +478,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 	}
 	textBudget := max(float32(0), effectiveLabelCol-theme.SpaceControl)
 	for i := range items {
-		var w float32
-		if i < len(labelWidths) {
-			w = labelWidths[i]
-		}
-		items[i].SingleLine = w <= textBudget
+		items[i].SingleLine = labelWidths[i] <= textBudget
 	}
 	descriptions.Descriptions(items, descriptions.Options{
 		Label:      i18n.Live(c, "threadPanelOverviewMetadata"),
@@ -638,7 +633,7 @@ func overviewCountVisibleCollaborators(state *OverviewState, idx threadcore.Over
 }
 
 func overviewMetadataRowCount(state *OverviewState, data OverviewData) int {
-	return threadcore.OverviewMetadataRowCount(threadcore.OverviewMetadataCounts{
+	return len(data.Metadata) + threadcore.OverviewMetadataRowCount(threadcore.OverviewMetadataCounts{
 		HasParentOptions: len(data.ParentOptions) > 0,
 		ParentID:         state.Parent,
 		HasProject:       data.Project != "",

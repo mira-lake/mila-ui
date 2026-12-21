@@ -2,6 +2,8 @@
 
 The button family (`ui/button`, `ui/holdbutton`, `ui/slideconfirm`, `ui/undobutton`, and `ui/pixelbutton`) provides text, icon, toggle, split, hold, slide-to-confirm, undo, and pixel-field actions. The host supplies the label, state and activation callback. Each Gallery entry below shows a form of this button family.
 
+If an action target may change, call `button.BindClick(element, capture, action)` in place of `OnClick`. The `capture` function runs on pointer or Space press and returns a predicate. Returning false from the predicate cancels the release. Pass nil for `capture` to protect against an interrupted press alone. Recheck action availability in the callback as well.
+
 The independent snippets below use these imports. Keep the ones you need.
 
 ```go

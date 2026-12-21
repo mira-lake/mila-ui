@@ -43,32 +43,38 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 	c, state, value := h.c, h.state, h.value
 	tokens := h.gate.tokens
 	frame.Children(func() {
-		ui.DynamicOn(h.view.Get, func(v *view) {
-			sess := &v.sess
+		type fieldStatus struct {
+			disabled, willCreate, notFound bool
+			locale                         string
+		}
+		status := ui.NewMemo(func() fieldStatus {
+			v := h.view.Get()
+			locale := i18n.ResolveLocaleIn(c)
+			if v.disabled || value.Get() == "" {
+				return fieldStatus{disabled: v.disabled, locale: locale}
+			}
+			t := v.sess.target
+			return fieldStatus{locale: locale, willCreate: t.WillCreate, notFound: !t.WillCreate && t.NotFound}
+		})
+		ui.DynamicOn(status.Get, func(v fieldStatus) {
 			leadIcon := icons.FolderOpen()
-			if !v.disabled && value.Peek() != "" {
-				if sess.target.WillCreate {
-					leadIcon = icons.FolderPlus()
-				} else if sess.target.NotFound {
-					leadIcon = icons.FolderX()
-				} else if h.opts.Mode == ModeFile {
-					leadIcon = icons.File()
-				}
-			} else if !v.disabled && h.opts.Mode == ModeFile {
+			switch {
+			case v.willCreate:
+				leadIcon = icons.FolderPlus()
+			case v.notFound:
+				leadIcon = icons.FolderX()
+			case h.opts.Mode == ModeFile:
 				leadIcon = icons.File()
 			}
-			willCreate := !v.disabled && value.Peek() != "" && sess.target.WillCreate
-			notFound := !v.disabled && value.Peek() != "" && !willCreate && sess.target.NotFound
-			disabled := v.disabled
 			ui.Box().Style(s.PaddingStart(10), s.PaddingEnd(6), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(func() {
 				ui.Icon(leadIcon).Style(s.Width(15), s.Height(15), s.TextColor(func() s.Color {
 					tok := tokens.Get()
 					switch {
-					case disabled:
+					case v.disabled:
 						return tok.Disabled.Icon
-					case willCreate:
+					case v.willCreate:
 						return tok.Status.Info.Mark
-					case notFound:
+					case v.notFound:
 						return tok.Status.Warning.Mark
 					default:
 						return tok.Text.Muted
@@ -77,45 +83,43 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 			})
 		})
 		h.mountEditor(false)
-		ui.DynamicOn(h.view.Get, func(v *view) {
-			sess := &v.sess
-			// Compact inline status indicator inside the field when creating or missing.
-			if !v.disabled && value.Peek() != "" {
-				if sess.target.WillCreate {
-					plusIcon := icons.Plus()
-					tag.Tag(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateConfirm", nil), tag.Options{
-						Size:  tag.Micro,
-						Icon:  func() *ui.SVG { return plusIcon },
-						Color: func() s.Color { return tokens.Get().Status.Info.Mark },
-					}).Style(
-						s.Height(20), s.Padding(0, 6), s.MarginEnd(4), s.Gap(3),
-						s.Background(func() s.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Status.Info.Surface) }),
-						s.BorderWidth(theme.BorderWidthBase),
-						s.BorderColor(func() s.Color { return tokens.Get().Status.Info.Border }),
-					).Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerWillCreateHint", nil))
-				} else if sess.target.NotFound {
-					ui.Box().Style(s.Width(20), s.Height(20), s.MarginEnd(4), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).
-						Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNotFound", nil)).Children(func() {
-						ui.Icon(icons.TriangleAlert()).Style(
-							s.Width(13), s.Height(13),
-							s.TextColor(func() s.Color { return tokens.Get().Status.Warning.Mark }),
-						).AccessHidden(true)
-					})
-				}
-			}
-
-			// Joined trailing browse button launching PathPickerDialog.
-			if !h.opts.HideBrowseButton {
-				divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: controlH - 12, Decorative: true}).
-					Style(s.Background(func() s.Color { return tokens.Get().Border.Separator }))
-
-				browseLabel := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerBrowse", nil)
-				btn := button.Button(browseLabel, button.Options{Icon: icons.FolderOpen, Style: button.Style{
-					Size: button.Compact, Variant: button.Quiet, IconOnly: h.opts.Compact,
-				}}).Disabled(v.disabled).Tooltip(browseLabel).Style(s.Height(controlH - 2))
-				h.click(btn, func() { state.OpenDialog() })
+		ui.DynamicOn(status.Get, func(v fieldStatus) {
+			if v.willCreate {
+				plusIcon := icons.Plus()
+				tag.Tag(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateConfirm", nil), tag.Options{
+					Size:  tag.Micro,
+					Icon:  func() *ui.SVG { return plusIcon },
+					Color: func() s.Color { return tokens.Get().Status.Info.Mark },
+				}).Style(
+					s.Height(20), s.Padding(0, 6), s.MarginEnd(4), s.Gap(3),
+					s.Background(func() s.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Status.Info.Surface) }),
+					s.BorderWidth(theme.BorderWidthBase),
+					s.BorderColor(func() s.Color { return tokens.Get().Status.Info.Border }),
+				).Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerWillCreateHint", nil))
+			} else if v.notFound {
+				ui.Box().Style(s.Width(20), s.Height(20), s.MarginEnd(4), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).
+					Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNotFound", nil)).Children(func() {
+					ui.Icon(icons.TriangleAlert()).Style(
+						s.Width(13), s.Height(13),
+						s.TextColor(func() s.Color { return tokens.Get().Status.Warning.Mark }),
+					).AccessHidden(true)
+				})
 			}
 		})
+		// The browse button keeps focus as the field changes between a known
+		// directory, a new location and an invalid path.
+		if !h.opts.HideBrowseButton {
+			divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: controlH - 12, Decorative: true}).
+				Style(s.Background(func() s.Color { return tokens.Get().Border.Separator }))
+
+			ui.DynamicOn(func() string { return status.Get().locale }, func(locale string) {
+				browseLabel := i18n.TextFor(locale, "pathPickerBrowse", nil)
+				btn := button.Button(browseLabel, button.Options{Icon: icons.FolderOpen, Style: button.Style{
+					Size: button.Compact, Variant: button.Quiet, IconOnly: h.opts.Compact,
+				}}).Disabled(func() bool { return status.Get().disabled }).Tooltip(browseLabel).Style(s.Height(controlH - 2))
+				h.click(btn, func() { state.OpenDialog() })
+			})
+		}
 		renderPathCompletionPopover(h, frame)
 		h.attached()
 	})

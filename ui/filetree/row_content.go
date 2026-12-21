@@ -274,7 +274,7 @@ func (rt *treeRuntime) mountRowLabels(
 						return ""
 					}
 					return m.Rows[key].Label
-				}).Style(
+				}).TruncateMiddle().Style(
 					paintutil.BodySize(rt.tokensReader),
 					s.FontWeight(labelWeight),
 					s.TextColor(labelColor),
@@ -304,7 +304,7 @@ func (rt *treeRuntime) mountRowLabels(
 					MatchBackground: matchBg,
 					Style:           matchStyle,
 				}
-			}).Style(s.Width(s.Fill))
+			}).TruncateMiddle().Style(s.Width(s.Fill))
 		})
 
 		// Matching parent directory path caption for file results under active Search.

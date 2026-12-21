@@ -595,3 +595,20 @@ func TestCompanionPaneHiddenAndLateDisabledRetiresPopovers(t *testing.T) {
 		}
 	})
 }
+
+func TestExpandedSessionKeepsComposerCentered(t *testing.T) {
+	var state threadpanel.SessionCanvasState
+	var body, dock ui.Element
+	tt := panelTester(t, func() {
+		threadpanel.SessionCanvas(&state, threadpanel.SessionCanvasOptions{
+			MaxWidth: 960, ExpandBody: true,
+			Body:       func() { body = ui.Box().Style(s.Width(s.Fill), s.Height(72)) },
+			BottomDock: func() { dock = ui.Box().Style(s.Width(s.Fill), s.Height(72)) },
+		})
+	}, 1550, 800)
+	tt.Frame()
+	main, input := body.Bounds(), dock.Bounds()
+	if main.W < 1400 || !almostEqual(input.W, 960, 1) || !almostEqual(main.Center().X, input.Center().X, 1) {
+		t.Fatalf("full-width transcript did not retain the centered composer: body=%+v dock=%+v", main, input)
+	}
+}

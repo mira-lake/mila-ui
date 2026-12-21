@@ -29,7 +29,10 @@ func newPressGuard(btn ui.Element, disabled func() bool) *pressGuard {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button == 0 {
+				// Capture the target before focusing the button. Native blur can
+				// commit edits or cancel a pending input-method composition.
 				g.blocked = false
+				g.pointer = g.begin(btn)
 			}
 		case ui.InputPointerUp:
 			if ev.Button == 0 && !ev.Canceled {
@@ -55,10 +58,15 @@ func newPressGuard(btn ui.Element, disabled func() bool) *pressGuard {
 		switch ev.Kind {
 		case ui.PointerPress:
 			g.blocked = false
-			g.pointer = press{}
-			if ev.Button == 0 {
+			if ev.Button != 0 {
+				g.pointer = press{}
+				return
+			}
+			if !g.pointer.started {
 				g.pointer = g.begin(btn)
 			}
+			g.pointer.focused = ui.Untrack(btn.Focused)
+			g.pointer.active = g.pointer.active && (g.disabled == nil || !g.disabled())
 		case ui.PointerRelease:
 			if ev.Button == 0 {
 				g.finish(c, btn, g.pointer, g.pointer.released)
@@ -81,7 +89,7 @@ func (g *pressGuard) begin(btn ui.Element) press {
 		focused: ui.Untrack(btn.Focused),
 	}
 	if p.active && g.capture != nil {
-		p.valid = g.capture()
+		p.valid = ui.Untrack(g.capture)
 	}
 	return p
 }
@@ -89,7 +97,7 @@ func (g *pressGuard) begin(btn ui.Element) press {
 func (g *pressGuard) finish(c *ui.Context, btn ui.Element, p press, released bool) {
 	g.blocked = !p.active || !released ||
 		p.focused && !ui.Untrack(btn.Focused) ||
-		p.valid != nil && !p.valid()
+		p.valid != nil && !ui.Untrack(p.valid)
 	if g.blocked {
 		c.Post(func() { g.clearBlocked() })
 	}

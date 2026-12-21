@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
+	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/x/session"
@@ -92,6 +93,9 @@ type OverviewCollaborator struct {
 // OverviewData holds the immutable per-frame snapshot rendered by Overview.
 // Callers own all session, Git, and artifact reads; Overview performs no I/O.
 type OverviewData struct {
+	// Metadata adds host-supplied rows after the standard fields. Use unique
+	// IDs distinct from the standard rows. The slice is read-only.
+	Metadata []descriptions.DescriptionItem
 	// ParentOptions lists selectable parent session choices. When empty, the
 	// parent row is omitted. An option with ID "none" renders muted and hides
 	// parent notification settings when selected.

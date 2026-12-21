@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -408,10 +409,13 @@ func renderVoiceButton(b *composerBinding) {
 		OnCancel:   v.OnCancel,
 	}
 	theme.WithReducedMotion(readers.Func[bool](func() bool { return b.frame.Get().reduced }), func() {
-		recorder.Recorder(opts).Disabled(func() bool {
+		mic := recorder.Recorder(opts).Disabled(func() bool {
 			f := b.frame.Get()
-			return f.o.disabled || f.o.readOnly
+			return f.o.disabled || f.o.readOnly || prop.ReadText(v.Unavailable) != ""
 		})
+		if v.Unavailable != nil {
+			mic.Tooltip(v.Unavailable)
+		}
 	}).Style(s.NoShrink(true))
 }
 
@@ -439,6 +443,38 @@ type sendFace struct {
 	sendLabel               string
 }
 
+// A streaming follow-up and an ordinary send can share the same arrow.
+// Holding it must not switch destination or submit a replacement draft.
+func (b *composerBinding) captureSend() func() bool {
+	st := b.state
+	if b.editor != nil && b.editor.Composing() {
+		return readers.False
+	}
+	text, version, mode, plan := st.Text, st.ed.draftRevision, st.SendMode, st.PlanMode
+	hasFiles, enabled := readers.PeekBool(b.o.HasAttachments), readers.PeekBool(b.o.Attachments.Enabled)
+	files := resolveAttachmentFiles(st, b.o.Attachments, enabled)
+	// Epoch tracks replacement only. Version also covers adding or removing
+	// one item from a multi-file draft.
+	fileRev := files.Version()
+	cards, pastes := st.IncludedDraftAttachments(), st.PastedSnippets()
+	status := readStatus(b.o.Status)
+	var current func() bool
+	if b.o.CaptureTarget != nil {
+		current = b.o.CaptureTarget()
+	}
+	return func() bool {
+		return st.Text == text && st.ed.draftRevision == version && st.SendMode == mode &&
+			st.PlanMode == plan && readers.PeekBool(b.o.HasAttachments) == hasFiles &&
+			readers.PeekBool(b.o.Attachments.Enabled) == enabled && files.Version() == fileRev &&
+			slices.Equal(pastes, st.att.pastedSnippets) && slices.EqualFunc(cards, st.IncludedDraftAttachments(), sameCard) &&
+			readStatus(b.o.Status) == status && (current == nil || current())
+	}
+}
+
+func sameCard(a, b QueuedAttachment) bool {
+	return a.ID == b.ID && a.Kind == b.Kind && a.Name == b.Name && a.Subtitle == b.Subtitle
+}
+
 func (b *composerBinding) send() {
 	c := ui.Current()
 	face := ui.NewMemoFunc(func() *sendFace {
@@ -451,9 +487,9 @@ func (b *composerBinding) send() {
 			out.status = sendbutton.Submitting
 		case o.status == StatusStreaming && f.empty && !f.preparing:
 			out.status = sendbutton.Streaming
-			out.disabled = out.disabled || o.OnStop == nil
+			out.disabled = out.disabled || o.stopDisabled || o.OnStop == nil
 		default:
-			out.disabled = out.disabled || o.readOnly || f.preparing
+			out.disabled = out.disabled || o.readOnly || o.submitDisabled || f.preparing
 			out.empty = f.empty && !o.allowEmptySubmit || o.OnSubmit == nil
 			if f.preparing {
 				out.sendLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "composerAttachmentPreparing", nil)
@@ -498,7 +534,8 @@ func (b *composerBinding) send() {
 			Invisible:  func() bool { return !face.Get().queued },
 		}, func() {
 			btn := sendbutton.Button(sendbutton.Options{
-				Status: func() sendbutton.Status { return face.Get().status }, Empty: func() bool { return face.Get().empty },
+				CaptureTarget: func() func() bool { return b.captureSend() },
+				Status:        func() sendbutton.Status { return face.Get().status }, Empty: func() bool { return face.Get().empty },
 				Labels: sendbutton.Labels{Send: func() string { return face.Get().sendLabel }},
 				Size:   button.Small, Shape: sendbutton.Round,
 				OnSend: func() {
@@ -507,7 +544,7 @@ func (b *composerBinding) send() {
 					}
 				},
 				OnStop: func() {
-					if b.inputEnabled() && readers.UntrackValue(func() Status { return readStatus(b.o.Status) }) == StatusStreaming && b.o.OnStop != nil {
+					if b.inputEnabled() && !readers.PeekBool(b.o.StopDisabled) && readers.UntrackValue(func() Status { return readStatus(b.o.Status) }) == StatusStreaming && b.o.OnStop != nil {
 						b.o.OnStop()
 					}
 				},

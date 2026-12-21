@@ -43,6 +43,9 @@ type Options struct {
 	// RevealActions reveals reserved action slots on row hover or keyboard focus.
 	// Focus inside an action keeps it visible independently of the pointer.
 	RevealActions bool
+	// TruncateMiddle keeps both ends of a long title visible when it
+	// does not fit. Tooltips and accessibility retain the complete title.
+	TruncateMiddle bool
 	// FitTrailing lets short custom Item.Trailing content size its own slot.
 	// TrailingWidth still applies to plain Item.Time values.
 	FitTrailing bool
@@ -518,10 +521,11 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 						ActionsRevealed: func() bool {
 							return readSelectedID() == id && native != nil && native.Element.Focused()
 						},
-						TrailingWidth: o.TrailingWidth,
-						FitTrailing:   o.FitTrailing,
-						ActionsWidth:  o.ActionsWidth,
-						OnActivate:    activate,
+						TrailingWidth:  o.TrailingWidth,
+						TruncateMiddle: o.TruncateMiddle,
+						FitTrailing:    o.FitTrailing,
+						ActionsWidth:   o.ActionsWidth,
+						OnActivate:     activate,
 					}, true, shared)
 				}).
 					RowHeight(rowHeight).

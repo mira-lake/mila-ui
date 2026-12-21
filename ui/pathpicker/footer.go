@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -14,8 +15,29 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
-	c, o, sess := h.c, h.opts.Options, &v.sess
+// Refreshing a listing can replace thousands of entries without changing
+// the confirmation target. Keep the control and its keyboard focus in place
+// for that case, but retire held clicks when the target itself changes.
+type footerView struct {
+	style                            pathcore.Style
+	target                           resolvedTarget
+	fullTarget, confirmLabel, locale string
+	direction                        ui.Direction
+	tokens                           uint64
+	disabled                         bool
+}
+
+func bindFooter(h *binding, onDismiss func(), kind listingKind) {
+	ui.DynamicOn(func() footerView {
+		v := h.view.Get()
+		return footerView{style: v.sess.style, target: v.sess.target, fullTarget: v.sess.parts.FullTarget,
+			confirmLabel: v.confirmLabel, locale: i18n.ResolveLocaleIn(h.c), direction: h.c.Direction(),
+			tokens: paintutil.TokenStamp(h.gate.tokens.Get()), disabled: v.disabled}
+	}, func(v footerView) { renderFooterBar(h, v, onDismiss, kind) })
+}
+
+func renderFooterBar(h *binding, v footerView, onDismiss func(), kind listingKind) {
+	c, o := h.c, h.opts.Options
 	tokens := h.gate.tokens
 	inDialog := onDismiss != nil
 	browser := kind == browserList
@@ -32,13 +54,13 @@ func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 	foot.Children(func() {
 		// Resolved target readout on the left + Cancel & Primary CTA on the right.
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
-			targetPath := sess.target.Path
+			targetPath := v.target.Path
 			if targetPath == "" {
-				targetPath = sess.parts.FullTarget
+				targetPath = v.fullTarget
 			}
-			willCreate := sess.target.WillCreate
-			notFound := sess.target.NotFound
-			canConfirm := sess.target.CanConfirm
+			willCreate := v.target.WillCreate
+			notFound := v.target.NotFound
+			canConfirm := v.target.CanConfirm
 			readout := func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 					label := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerTargetLabel", nil)
@@ -93,7 +115,7 @@ func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 			}
 			if browser {
 				ui.Row().Style(s.Grow(1), s.MinWidth(140), s.Gap(10), s.Align(s.Center)).Children(func() {
-					if !sess.target.IsDir && o.Mode == ModeFile {
+					if !v.target.IsDir && o.Mode == ModeFile {
 						icons.DrawFileType(targetPath, 20, o.IconTint)
 					} else {
 						icons.DrawFolder(true, 20, o.IconTint)
@@ -121,7 +143,7 @@ func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 					})
 				}
 
-				confirmLabel := resolveConfirmButtonLabel(c, v.confirmLabel, sess.target)
+				confirmLabel := resolveConfirmButtonLabel(c, v.confirmLabel, v.target)
 
 				confirm := button.Options{Icon: icons.Check, Style: button.Style{
 					Variant: button.Primary, Size: button.Small,
@@ -143,7 +165,7 @@ func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 				}
 				h.click(confirmBtn, func() {
 					if canConfirm {
-						confirmItem(h, sess.style, sess.target.Path, sess.target.IsDir, willCreate, false)
+						confirmItem(h, v.style, v.target.Path, v.target.IsDir, willCreate, false)
 					}
 				})
 			})

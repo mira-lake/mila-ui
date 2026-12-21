@@ -68,7 +68,7 @@ func TestSessionListCanvasReadingPosition(t *testing.T) {
 	if first.X != dock.X || first.W != dock.W || first.W != 540 || first.Y != 24 || state.ScrollBounds().W != 900 {
 		t.Fatalf("reading column: first=%+v dock=%+v track=%+v", first, dock, state.ScrollBounds())
 	}
-	if made > 24 || state.ScrollToRow(-1) || state.ScrollToRow(count) {
+	if made > 24 || state.ScrollToRow(-1) || state.ScrollToRow(count) || state.ScrollToRowEnd(-1) || state.ScrollToRowEnd(count) {
 		t.Fatalf("initial builds=%d or invalid row accepted", made)
 	}
 	state.FollowLatest()
@@ -104,7 +104,7 @@ func TestSessionListCanvasReadingPosition(t *testing.T) {
 	}
 	visible.Set(false)
 	settle()
-	if mounted != 0 || state.ScrollToRow(0) || !state.ScrollBounds().Empty() || state.AtEnd() {
+	if mounted != 0 || state.ScrollToRow(0) || state.ScrollToRowEnd(0) || !state.ScrollBounds().Empty() || state.AtEnd() {
 		t.Fatal("unmounted list retained rows or commands")
 	}
 	visible.Set(true)
@@ -128,6 +128,62 @@ func TestSessionListCanvasReadingPosition(t *testing.T) {
 	find("message 10001")
 	if !state.AtEnd() || state.Scroll.Y() != state.Scroll.MaxY() || made > 120 {
 		t.Fatalf("jump to latest: %v of %v, %d rows built", state.Scroll.Y(), state.Scroll.MaxY(), made)
+	}
+}
+
+func TestLiveListReplacementKeepsReadingPosition(t *testing.T) {
+	values := make([]int, 1024)
+	for i := range values {
+		values[i] = i
+	}
+	items := ui.NewSignalFunc(values, slices.Equal[[]int])
+	revision := ui.NewSignal(0)
+	var state threadpanel.SessionCanvasState
+	state.FollowLatest()
+	h := panelTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		ui.DynamicOn(revision.Get, func(int) {
+			threadpanel.SessionListCanvas(&state, items, func(i int) int { return i }, func(i int) {
+				ui.Text(fmt.Sprintf("row %d", i)).Style(s.Width(s.Fill), s.Height(float32(60+i%5*26)))
+			}, threadpanel.SessionCanvasOptions{})
+		})
+	}, 700, 460)
+	settle := func() {
+		for range 4 {
+			h.Frame()
+		}
+	}
+	settle()
+	if !state.AtEnd() {
+		t.Fatal("initial list did not follow")
+	}
+	h.Scroll(state.ScrollBounds().Center(), 0, -4)
+	settle()
+	foot := func() float32 {
+		t.Helper()
+		r, ok := h.Find("row 1023")
+		if !ok {
+			t.Fatal("tail row not visible")
+		}
+		return r.Y + r.H
+	}
+	before := foot()
+	if state.AtEnd() {
+		t.Fatal("reader is still following")
+	}
+	revision.Set(1)
+	settle()
+	if state.AtEnd() || !almostEqual(foot(), before, 1) {
+		t.Fatal("replacement pulled the list to the end", before, foot())
+	}
+	if !state.ScrollToRowEnd(555) {
+		t.Fatal("footer request failed")
+	}
+	settle()
+	b, ok := h.Find("row 555")
+	viewport := state.ScrollBounds()
+	if !ok || !almostEqual(b.Y+b.H, viewport.Y+viewport.H, 1) {
+		t.Fatalf("footer not aligned %+v in %+v", b, viewport)
 	}
 }
 

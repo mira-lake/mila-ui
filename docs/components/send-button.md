@@ -14,6 +14,11 @@ running. See [Buttons and actions](button.md) for ordinary actions and
 static action. The host owns the draft, request status, execution,
 cancellation and results.
 
+If the destination can change during a press, set `CaptureTarget`. Return
+a predicate that checks the original destination on release. A false
+result cancels the click. Keep the same checks in the host action for
+keyboard and programmatic requests.
+
 ## Complete example
 
 Create the model once with `NewComposer(start, stop)` and call

@@ -144,6 +144,37 @@ func TestDisableBetweenPressAndRelease(t *testing.T) {
 	}
 }
 
+func TestBrowserConfirmTracksTargetAcrossUpdates(t *testing.T) {
+	st := pathpicker.NewState("~/workspaces")
+	defer st.Close()
+	fs := newFakeFS()
+	var confirmed []string
+	h := newEnTester(t, func() {
+		pathpicker.Browser(st, pathpicker.Options{
+			OnLoadDirectory: fs.load(st), ConfirmLabel: prop.Str("Choose"),
+			OnConfirm: func(e pathpicker.ConfirmEvent) { confirmed = append(confirmed, e.Path) },
+		})
+	}, 800, 600)
+	button := func() ui.Point { return centerOf(t, h, ui.RoleButton, "Choose") }
+	p := button()
+	h.PressButton(p, 0, 1)
+	st.SetPath("~/workspaces/mila-ui")
+	h.Frame()
+	h.ReleaseButton(p, 0)
+	if len(confirmed) != 0 || st.CurrentPath() != "~/workspaces/mila-ui" {
+		t.Fatalf("button followed the new target: confirmations=%v dir=%q", confirmed, st.CurrentPath())
+	}
+	p = button()
+	h.PressButton(p, 0, 1)
+	fs.dirs["~/workspaces/mila-ui"] = []pathpicker.Entry{{Name: "fresh-entry", Path: "~/workspaces/mila-ui/fresh-entry", IsDir: true}}
+	st.Refresh(fs.load(st))
+	h.Frame()
+	h.ReleaseButton(p, 0)
+	if !h.HasText("fresh-entry") || len(confirmed) != 1 || confirmed[0] != "~/workspaces/mila-ui" {
+		t.Fatalf("listing changed but target did not: %v", confirmed)
+	}
+}
+
 func TestSourceSwitchDuringInput(t *testing.T) {
 	a, b := pathpicker.NewState("/first"), pathpicker.NewState("/second")
 	defer a.Close()

@@ -199,6 +199,12 @@ as `State.PlanMode` directly, call `State.Refresh()` on the UI thread.
 Outside checkout, `Composer` uses [`sendbutton.Button`](send-button.md)
 for the primary action. During checkout, Save commits the edited turn.
 
+Bind `SubmitDisabled` to a permission or queue check when users may still
+edit text or stop a running turn. It suppresses both the send button and
+the submit shortcut. `CaptureTarget` can record the session and permission
+revision on press. Return a predicate that rejects release after either
+has changed. Always check the destination again in the host callback.
+
 - **`StatusIdle`**. A non-empty draft (or `HasAttachments` returning true) submits
   via `OnSubmit`. Pass `AllowEmptySubmit` (`prop.Bool`) returning true to allow the button and the
   submit shortcut to send an empty draft in this state.

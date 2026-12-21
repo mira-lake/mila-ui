@@ -17,12 +17,27 @@ func disabledSync(el, sentinel ui.Element) bool {
 	return ok
 }
 
+type clickMode uint8
+
+const (
+	childClick clickMode = iota
+	focusClick
+	rootClick
+)
+
 // BindGuardedClick guards a child click against secondary-button capture steal,
 // synchronous disable during press focus, and mid-press input suppression.
 // Hosts placing a sibling PassThrough(false) overlay over el should gate
 // overlay-suppressed input through allow or a shared ancestor observer.
 func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
-	bindGuardedClick(el, false, allow, onClick)
+	bindGuardedClick(el, childClick, allow, onClick)
+}
+
+// BindFocusedClick also requires that a button which took focus on press
+// still owns it at release. Passive overlays may own the input observation
+// while the button underneath still owns the native pointer gesture.
+func BindFocusedClick(el ui.Element, allow func() bool, onClick func()) {
+	bindGuardedClick(el, focusClick, allow, onClick)
 }
 
 // BindRootGuardedClick guards clicks on a returned root leaf control using a
@@ -30,13 +45,14 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 // completely free for callers. Do not call on containers holding interactive
 // child controls.
 func BindRootGuardedClick(el ui.Element, allow func() bool, onClick func()) {
-	bindGuardedClick(el, true, allow, onClick)
+	bindGuardedClick(el, rootClick, allow, onClick)
 }
 
-func bindGuardedClick(el ui.Element, useLeaf bool, allow func() bool, onClick func()) {
+func bindGuardedClick(el ui.Element, mode clickMode, allow func() bool, onClick func()) {
 	if !el.Valid() || onClick == nil {
 		return
 	}
+	useLeaf := mode == rootClick
 	c := ui.Current()
 	alive := true
 	disSentinel := paintutil.DisabledProbe(el)
@@ -50,6 +66,7 @@ func bindGuardedClick(el ui.Element, useLeaf bool, allow func() bool, onClick fu
 		sawInputDown   bool
 		obsActive      bool
 		primaryOwned   bool
+		checkFocus     bool
 		releaseEnabled bool
 		blockClick     bool
 		leaf           ui.Element
@@ -89,6 +106,7 @@ func bindGuardedClick(el ui.Element, useLeaf bool, allow func() bool, onClick fu
 			releaseEnabled = false
 			blockClick = false
 			primaryOwned = ev.Button == 0 && !disabledSync(el, disSentinel)
+			checkFocus = mode == focusClick && ui.Untrack(el.Focused)
 		case ui.PointerCancel:
 			sawInputDown = false
 			obsActive = false
@@ -113,7 +131,7 @@ func bindGuardedClick(el ui.Element, useLeaf bool, allow func() bool, onClick fu
 			}
 			ui.Flush()
 			wasObs := obsActive
-			wasOwned := primaryOwned
+			wasOwned := primaryOwned && (!checkFocus || ui.Untrack(el.Focused))
 			wasEnabled := releaseEnabled
 			sawInputDown = false
 			obsActive = false

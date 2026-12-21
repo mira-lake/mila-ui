@@ -38,7 +38,7 @@ func (s *State) submitCreate(parentDir, name, targetDir string, style pathcore.S
 	reqID := requestSeq.Add(1)
 	plan := s.create.BeginRequest(reqID, parentDir, name, targetDir, style)
 	if create != nil {
-		create(CreateRequest{
+		create(CreateRequest{Inline: s.inlineMode,
 			RequestID:  reqID,
 			ParentPath: plan.ParentPath,
 			Name:       plan.Name,

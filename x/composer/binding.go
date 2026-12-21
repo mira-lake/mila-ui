@@ -129,6 +129,8 @@ type resolvedOptions struct {
 	status              Status
 	hasAttachments      bool
 	allowEmptySubmit    bool
+	submitDisabled      bool
+	stopDisabled        bool
 	planTint            theme.Tint
 	maxHeight           float32
 	expandedHeight      float32
@@ -267,6 +269,8 @@ func (b *composerBinding) peekOptions() resolvedOptions {
 		status:              readers.UntrackValue(func() Status { return readStatus(o.Status) }),
 		hasAttachments:      readers.PeekBool(o.HasAttachments),
 		allowEmptySubmit:    readers.PeekBool(o.AllowEmptySubmit),
+		submitDisabled:      readers.PeekBool(o.SubmitDisabled),
+		stopDisabled:        readers.PeekBool(o.StopDisabled),
 		planTint:            readers.UntrackValue(func() theme.Tint { return readPlanTint(o.PlanTint) }),
 		maxHeight:           readers.UntrackValue(func() float32 { return readMaxHeight(o.MaxHeight) }),
 		expandedHeight:      readers.UntrackValue(func() float32 { return readExpandedHeight(o.ExpandedHeight) }),
@@ -459,6 +463,8 @@ func (b *composerBinding) observe(shell ui.Element) {
 			status:              status,
 			hasAttachments:      hasAtt,
 			allowEmptySubmit:    allowEmpty,
+			submitDisabled:      prop.ReadBool(o.SubmitDisabled),
+			stopDisabled:        prop.ReadBool(o.StopDisabled),
 			planTint:            planTint,
 			maxHeight:           maxH,
 			expandedHeight:      expH,
@@ -496,7 +502,7 @@ func (b *composerBinding) observe(shell ui.Element) {
 				ctx.Dismiss()
 			}
 		}
-		if o.status != StatusStreaming {
+		if o.status != StatusStreaming || o.stopDisabled {
 			st.tray.lastEscapeStopAt = time.Time{}
 		}
 		st.SendMode = normalizeSendMode(st.SendMode)
