@@ -4,6 +4,225 @@ package gallery
 
 func compiledGalleryExamplePart08(code string) (string, string, bool) {
 	switch code {
+	case "LineChart-05":
+		return `// Initialize outside View; retain model.Chart on the owning window model.
+// Replace accepts detached snapshots; math.NaN() marks a missing observation.
+if !model.Initialized {
+	snapshot := chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "0", Label: "08:00", X: 0},
+			{ID: "1", Label: "09:00", X: 1},
+			{ID: "2", Label: "10:00", X: 2},
+			{ID: "3", Label: "11:00", X: 3},
+			{ID: "4", Label: "12:00", X: 4},
+			{ID: "5", Label: "13:00", X: 5},
+			{ID: "6", Label: "14:00", X: 6},
+			{ID: "7", Label: "15:00", X: 7},
+			{ID: "8", Label: "16:00", X: 8},
+			{ID: "9", Label: "17:00", X: 9},
+			{ID: "10", Label: "18:00", X: 10},
+			{ID: "11", Label: "19:00", X: 11},
+		},
+		Series: []chart.LineChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{42, 46, 51, 61, 64, 52, 47, 44, 38, 34, 36, 41}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
+chart.LineChart(&model.Chart, chart.LineChartOptions{
+	Label:       prop.Str("Generation speed · Sample data"),
+	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+	Unit:        prop.Str("Token/s"),
+	Height:      250,
+	Curve:       mygochart.CurveLinear,
+	ShowPoints:  false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+	Thresholds: func() []chart.LineChartThreshold {
+		return []chart.LineChartThreshold{{Label: "Target speed", Value: 55}}
+	},
+})`, "examples/chart/line.go", true
+	case "LineChart-06":
+		return `// Initialize outside View; retain model.Chart on the owning window model.
+// Replace accepts detached snapshots; math.NaN() marks a missing observation.
+if !model.Initialized {
+	snapshot := chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "0", Label: "00:00", X: 0},
+			{ID: "1", Label: "00:01", X: 1},
+			{ID: "2", Label: "00:02", X: 2},
+			{ID: "3", Label: "00:03", X: 3},
+			{ID: "4", Label: "00:04", X: 4},
+			{ID: "5", Label: "00:05", X: 5},
+			{ID: "6", Label: "00:06", X: 6},
+			{ID: "7", Label: "00:07", X: 7},
+			{ID: "8", Label: "00:08", X: 8},
+			{ID: "9", Label: "00:09", X: 9},
+			{ID: "10", Label: "00:10", X: 10},
+			{ID: "11", Label: "00:11", X: 11},
+			{ID: "12", Label: "00:12", X: 12},
+			{ID: "13", Label: "00:13", X: 13},
+			{ID: "14", Label: "00:14", X: 14},
+			{ID: "15", Label: "00:15", X: 15},
+			{ID: "16", Label: "00:16", X: 16},
+			{ID: "17", Label: "00:17", X: 17},
+			{ID: "18", Label: "00:18", X: 18},
+			{ID: "19", Label: "00:19", X: 19},
+			{ID: "20", Label: "00:20", X: 20},
+			{ID: "21", Label: "00:21", X: 21},
+			{ID: "22", Label: "00:22", X: 22},
+			{ID: "23", Label: "00:23", X: 23},
+			{ID: "24", Label: "00:24", X: 24},
+			{ID: "25", Label: "00:25", X: 25},
+			{ID: "26", Label: "00:26", X: 26},
+			{ID: "27", Label: "00:27", X: 27},
+			{ID: "28", Label: "00:28", X: 28},
+			{ID: "29", Label: "00:29", X: 29},
+			{ID: "30", Label: "00:30", X: 30},
+			{ID: "31", Label: "00:31", X: 31},
+			{ID: "32", Label: "00:32", X: 32},
+			{ID: "33", Label: "00:33", X: 33},
+			{ID: "34", Label: "00:34", X: 34},
+			{ID: "35", Label: "00:35", X: 35},
+		},
+		Series: []chart.LineChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{
+				49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33,
+				44.4, 55.7, 60.9, 57.2, 47.2, 36.5, 30.3, 30.5, 34.6, 38.8, 40.7, 41.1,
+				42.6, 47, 52.7, 55.8, 52.6, 43.1, 31.4, 23.8, 24.6, 33.3, 45, 53.7,
+			}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
+chart.LineChart(&model.Chart, chart.LineChartOptions{
+	Label:       prop.Str("Generation speed · Sample data"),
+	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+	Unit:        prop.Str("Token/s"),
+	Height:      250,
+	Curve:       mygochart.CurveMonotone,
+	ShowPoints:  false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})
+// Your host supplies later observations with model.Chart.Replace inside Window.Update.
+// Preserve point IDs; cap retained samples at the host's intended window.
+// Stop the host's sampling job on disposal. The chart creates no timer.`, "examples/chart/line.go", true
+	case "Link-01":
+		return `link.Link("View project repository", "https://github.com/mira-lake/mila-ui", link.Options{
+	Underline: true,
+})`, "examples/link/link.go", true
+	case "Link-02":
+		return `tokens := theme.TokensOf()
+ui.RichText(func() {
+	ui.Text("Before using a component, read the ")
+	link.Link("project guide", "https://github.com/mira-lake/mila-ui", link.Options{
+		Underline: true,
+	})
+	ui.Text(" to learn how the components work and choose a form that fits your task.")
+}).Style(
+	style.Width(style.Fill),
+	style.MinWidth(0),
+	style.FontSize(func() float32 { return tokens.Get().Typography.Body }),
+	style.LineHeight(1.7),
+)`, "examples/link/link.go", true
+	case "Link-03":
+		return `link.Link("View project repository", "https://github.com/mira-lake/mila-ui", link.Options{
+	Underline: true,
+	Icon:      icons.BookOpen,
+	External:  true,
+})`, "examples/link/link.go", true
+	case "List-01":
+		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
+// and model.Expanded on the owning model.
+items := []list.Item{
+	{ID: "item-0", Title: "Design notes", Context: "docs/design", Icon: icons.FileText()},
+	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Icon: icons.Globe()},
+	{ID: "item-2", Title: "Data import", Context: "services/import", Icon: icons.Database()},
+	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Icon: icons.GitCompare()},
+}
+list.List(&model.List, items, list.Options{
+	Label:            prop.Str("Compact information list"),
+	SelectedID:       model.Selected.Get,
+	Bordered:         true,
+	EmptyMessage:     prop.Str("No items yet"),
+	Expanded:         model.Expanded.Get,
+	OnExpandedChange: model.Expanded.Set,
+	OnSelect:         model.Selected.Set,
+	OnActivate:       model.Activated.Set,
+}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
+	case "List-02":
+		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
+// model.Pinned, and model.Expanded on the owning model.
+revisions := []string{"v2.4", "v1.8", "v3.1", "v1.5"}
+items := []list.Item{
+	{ID: "item-0", Title: "Design notes", Context: "docs/design", Icon: icons.FileText()},
+	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Icon: icons.Globe()},
+	{ID: "item-2", Title: "Data import", Context: "services/import", Icon: icons.Database()},
+	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Icon: icons.GitCompare()},
+}
+for i := range items {
+	id, title, rev := items[i].ID, items[i].Title, revisions[i]
+	items[i].Trailing = func() {
+		tok := theme.TokensOf()
+		ui.Text(rev).Style(
+			style.FontSize(func() float32 { return tok.Get().Typography.Caption }),
+			style.FontFeatures("tnum"),
+			style.TextColor(style.Palette.TextMuted),
+		)
+	}
+	items[i].Actions = func() {
+		label := func() string {
+			if model.Pinned.Get() == id {
+				return "Unpin item · " + title
+			}
+			return "Pin item · " + title
+		}
+		palette := theme.TokensOf()
+		toggle := func() {
+			if model.Pinned.Peek() == id {
+				model.Pinned.Set("")
+			} else {
+				model.Pinned.Set(id)
+			}
+		}
+		button.IconButton(label, icons.Pin(), button.Style{
+			Variant: button.Quiet,
+			Size:    button.Small,
+		}).Style(style.Dynamic(func() style.Attr {
+			if model.Pinned.Get() == id {
+				return style.TextColor(palette.Get().Brand.Primary)
+			}
+			return style.Of(
+				style.TextColor(palette.Get().Text.Muted.Alpha(0.55)),
+				style.Hover(style.TextColor(style.Palette.Text)),
+				style.FocusVisible(style.TextColor(style.Palette.Text)),
+			)
+		})).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
+	}
+}
+list.List(&model.List, items, list.Options{
+	Label:            prop.Str("Information list actions"),
+	SelectedID:       model.Selected.Get,
+	Bordered:         true,
+	EmptyMessage:     prop.Str("No items yet"),
+	Expanded:         model.Expanded.Get,
+	OnExpandedChange: model.Expanded.Set,
+	OnSelect:         model.Selected.Set,
+	OnActivate:       model.Activated.Set,
+}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
 	case "List-03":
 		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
 // and model.Expanded on the owning model.
@@ -644,202 +863,6 @@ menu.DropdownMenu(model.Open, groups, menu.Options{
 	MaxHeight:       440,
 	OnAction:        onAction,
 })`, "examples/menu/rich.go", true
-	case "Menu-10":
-		return `// Initialize model.Open with ui.NewSignal(false) and model.AccountID with ui.NewSignal("").
-adaAvatar := badge.AvatarItem{Name: "Ada Morgan", Shape: badge.AvatarCircle, Background: style.Hex("#e9dfd5")}
-samAvatar := badge.AvatarItem{Name: "Sam Rivera", Shape: badge.AvatarCircle, Background: style.Hex("#dfebdc")}
-linAvatar := badge.AvatarItem{Name: "Lin Chen", Shape: badge.AvatarCircle, Background: style.Hex("#e8e0f2")}
-
-selectedAda := ui.NewMemo(func() bool { id := model.AccountID.Get(); return id == "ada" || id == "" })
-selectedSam := ui.NewMemo(func() bool { return model.AccountID.Get() == "sam" })
-selectedLin := ui.NewMemo(func() bool { return model.AccountID.Get() == "lin" })
-identity := ui.NewMemo(func() *menu.MenuIdentity {
-	switch model.AccountID.Get() {
-	case "sam":
-		return &menu.MenuIdentity{Name: "Sam Rivera", Detail: "Personal workspace", Avatar: samAvatar}
-	case "lin":
-		return &menu.MenuIdentity{Name: "Lin Chen", Detail: "Personal workspace", Avatar: linAvatar}
-	default:
-		return &menu.MenuIdentity{Name: "Ada Morgan", Detail: "Personal workspace", Avatar: adaAvatar}
-	}
-})
-groups := []menu.MenuGroup{{
-	ID:    "accounts",
-	Label: "Your accounts",
-	Items: []menu.Entry{
-		{ID: "ada", Label: "Ada Morgan", Description: "ada@example.com", Avatar: &adaAvatar, Selected: selectedAda},
-		{ID: "sam", Label: "Sam Rivera", Description: "sam@example.com", Avatar: &samAvatar, Selected: selectedSam},
-		{ID: "lin", Label: "Lin Chen", Description: "lin@example.com", Avatar: &linAvatar, Selected: selectedLin},
-	},
-}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:           prop.Str("Switch account"),
-	TriggerIdentity: identity.Get,
-	HeaderIdentity:  identity.Get,
-	Width:           288,
-	MaxHeight:       440,
-	Footer: func() []menu.MenuFooterAction {
-		return []menu.MenuFooterAction{
-			{ID: "add", Label: "Add account", Icon: icons.Plus()},
-			{ID: "manage", Label: "Manage", Icon: icons.Settings()},
-		}
-	},
-	OnAction: func(id string) {
-		switch id {
-		case "ada", "sam", "lin":
-			model.AccountID.Set(id)
-		}
-		onAction(id)
-	},
-})`, "examples/menu/rich.go", true
-	case "Menu-11":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{
-	{
-		ID:    "add",
-		Label: "Add",
-		Items: []menu.Entry{
-			{ID: "attachments", Label: "Files and folders", Icon: icons.Paperclip()},
-			{ID: "goal", Label: "Goal", Icon: icons.Target(), Description: "Set a goal for faster results", InlineDescription: true},
-			{ID: "plan", Label: "Plan mode", Icon: icons.ListChecks(), Description: "Manage complex tasks", InlineDescription: true},
-		},
-	},
-	{
-		ID:    "create",
-		Label: "Creation tools",
-		Items: []menu.Entry{
-			{ID: "document", Label: "Document", Icon: icons.FileText(), Description: "Create and edit documents", InlineDescription: true},
-			{ID: "spreadsheet", Label: "Spreadsheet", Icon: icons.Table2(), Description: "Generate a spreadsheet", InlineDescription: true},
-			{ID: "slides", Label: "Presentation", Icon: icons.Presentation(), Description: "Create presentation assets", InlineDescription: true},
-			{ID: "code", Label: "Code block", Icon: icons.CodeXml(), Description: "Write and edit existing code", InlineDescription: true},
-		},
-	},
-}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:     prop.Str("Add"),
-	Width:     360,
-	MaxHeight: 420,
-	OnAction:  onAction,
-})`, "examples/menu/rich.go", true
-	case "Menu-12":
-		return `// Initialize model.Open and each *ui.Signal field in prefs on the owning model.
-sortCreated := ui.NewMemo(func() bool { return prefs.SortBy.Get() == "created" })
-sortUpdated := ui.NewMemo(func() bool { return prefs.SortBy.Get() == "updated" })
-sortSubmenu := []menu.MenuGroup{{
-	ID: "sort-choices",
-	Items: []menu.Entry{
-		{ID: "sort-created", Label: "Created", Icon: icons.Clock(), Selected: sortCreated, KeepOpen: true},
-		{ID: "sort-updated", Label: "Updated", Icon: icons.Clock(), Selected: sortUpdated, KeepOpen: true},
-	},
-}}
-filterSubmenu := []menu.MenuGroup{{
-	ID:    "filter-facets",
-	Label: "Filter",
-	Items: []menu.Entry{{
-		ID:    "facet-type",
-		Label: "Type",
-		Icon:  icons.MessageSquare(),
-		Children: []menu.MenuGroup{{
-			ID:    "facet-type-opts",
-			Label: "Type",
-			Items: []menu.Entry{
-				{ID: "type-agent", Label: "Agent", Checked: prefs.TypeAgent, Control: menu.ControlCheckbox},
-				{ID: "type-cli", Label: "CLI", Checked: prefs.TypeCLI, Control: menu.ControlCheckbox},
-			},
-		}},
-	}},
-}}
-visibilitySubmenu := []menu.MenuGroup{{
-	ID:    "vis-props",
-	Label: "Properties",
-	Items: []menu.Entry{
-		{ID: "vis-updated", Label: "Updated", Icon: icons.Clock(), Checked: prefs.ShowUpdated, Control: menu.ControlVisibility},
-		{ID: "vis-status", Label: "Status", Icon: icons.CircleDot(), Checked: prefs.ShowStatus, Control: menu.ControlVisibility},
-	},
-}}
-groups := func() []menu.MenuGroup {
-	return []menu.MenuGroup{
-		{
-			ID:          "properties",
-			Label:       "Properties",
-			ActionLabel: "Reset",
-			OnAction:    resetPrefs,
-			Items: []menu.Entry{
-				{ID: "sort", Label: "Sort", Icon: icons.ArrowUpDown(), Value: prefs.SortBy.Get(), Active: true, Children: sortSubmenu},
-				{ID: "filter", Label: "Filter", Icon: icons.ListFilter(), SearchPlaceholder: "Search filters...", Children: filterSubmenu},
-				{ID: "visibility", Label: "Display properties", Icon: icons.Eye(), Children: visibilitySubmenu},
-				{ID: "compact", Label: "Compact view", Icon: icons.Minimize2(), Checked: prefs.Compact, Control: menu.ControlSwitch},
-				{ID: "hide-hib", Label: "Hide hibernated", Icon: icons.Moon(), Checked: prefs.HideHibernated, Control: menu.ControlSwitch},
-			},
-		},
-		{
-			ID:    "actions",
-			Label: "Actions",
-			Items: []menu.Entry{
-				{ID: "new-folder", Label: "New folder", Icon: icons.FolderPlus()},
-			},
-		},
-	}
-}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:     prop.Str("View options"),
-	Width:     264,
-	MaxHeight: 480,
-	OnAction: func(id string) {
-		switch id {
-		case "sort-created":
-			prefs.SortBy.Set("created")
-		case "sort-updated":
-			prefs.SortBy.Set("updated")
-		}
-		onAction(id)
-	},
-})`, "examples/menu/rich.go", true
-	case "MenuBar-01":
-		return `// Initialize model.BarOpen with ui.NewSignal("") on the owning model.
-menus := []menubar.MenuBarMenu{
-	{
-		ID:    "file",
-		Label: "File",
-		Groups: []menu.MenuGroup{{
-			ID: "file-actions",
-			Items: []menu.Entry{
-				{ID: "new", Label: "New file"},
-				{ID: "open", Label: "Open folder"},
-				{ID: "save", Label: "Save"},
-			},
-		}},
-	},
-	{
-		ID:    "edit",
-		Label: "Edit",
-		Groups: []menu.MenuGroup{{
-			ID: "edit-actions",
-			Items: []menu.Entry{
-				{ID: "rename", Label: "Rename", Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}},
-				{ID: "export", Label: "Export…", Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}},
-			},
-		}},
-	},
-	{
-		ID:    "more",
-		Label: "More",
-		Groups: []menu.MenuGroup{{
-			ID: "more-actions",
-			Items: []menu.Entry{
-				{ID: "settings", Label: "Settings"},
-				{ID: "help", Label: "Help"},
-			},
-		}},
-	},
-}
-bar := menubar.MenuBar(model.BarOpen, menus, menubar.Options{
-	Label:    prop.Str("Application menu bar"),
-	Width:    224,
-	OnAction: onAction,
-})
-bar.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
-bar.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menubar.go", true
 	}
 	return "", "", false
 }

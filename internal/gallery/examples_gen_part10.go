@@ -4,6 +4,68 @@ package gallery
 
 func compiledGalleryExamplePart10(code string) (string, string, bool) {
 	switch code {
+	case "PieChart-04":
+		return `// Retain model.Chart and model.Selected (initialized with ui.NewSignal("")) on the owning window model.
+snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
+	{ID: "model-0", Label: "Sol", Value: 42},
+	{ID: "model-1", Label: "Astra", Value: 28},
+	{ID: "model-2", Label: "Terra", Value: 18},
+	{ID: "model-3", Label: "Luna", Value: 12},
+}}
+if !model.Initialized {
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.PieChart(&model.Chart, chart.PieChartOptions{
+	Label:       prop.Str("Usage by model · Sample data"),
+	Description: prop.Str("Hover or use the arrows to inspect without selecting. Click or press Enter to choose a category. Select it again or choose All categories to show everything."),
+	Unit:        prop.Str("kToken"),
+	Height:      260,
+	Donut:       true,
+	ShowTotal:   true,
+	CenterLabel: prop.Str("Visible total"),
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+	HideReadout: true,
+	SelectedID:  model.Selected.Get,
+	OnActivate: func(id string) {
+		if model.Selected.Peek() == id {
+			model.Selected.Set("")
+		} else {
+			model.Selected.Set(id)
+		}
+	},
+})
+// Match the legend's first-seen order in this initial snapshot.
+for slot, item := range snapshot.Items {
+	ui.Show(func() bool { return model.Selected.Get() == "" || model.Selected.Get() == item.ID }, func() {
+		dotColor := theme.Color(func(tok *theme.Tokens) style.Color {
+			return tok.Chart.Series[slot%len(tok.Chart.Series)]
+		})
+		ui.Row().Key("detail-"+item.ID).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Padding(6, 0)).Children(func() {
+			ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(dotColor), style.Shrink(0)).AccessHidden(true)
+			ui.Show(func() bool { return model.Selected.Get() == item.ID }, func() {
+				ui.Text("Filtered").Role(ui.RoleStatus)
+			})
+			ui.Text(item.Label).Style(style.Grow(1))
+			value := fmt.Sprintf("%.0f kToken", item.Value)
+			if math.IsNaN(item.Value) {
+				value = "—"
+			}
+			ui.Text(value).Style(style.FontFeatures("tnum"))
+		})
+	})
+}`, "examples/chart/pie.go", true
+	case "ProgressRing-01":
+		return `progressring.Ring(5, 3, progressring.Options{
+	InProgress: func() int { return 1 },
+	Size:       progressring.Large,
+	Center:     prop.Str("3"),
+})`, "examples/progressring/progressring.go", true
 	case "ProjectNavigation-01":
 		return `// Retain model (and selectedID) with this original window; initialize model.Nodes
 // once so Expanded values persist when the pane reopens. Call model.Close() when
@@ -822,68 +884,6 @@ meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
 		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
 	},
 })`, "examples/meter/capacity.go", true
-	case "ReadingRow-04":
-		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Primary"),
-	ValueText:  prop.Str("61%"),
-	ValueLabel: prop.Str("Left"),
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})
-var reference float64 = 30 // Host-supplied reference mark.
-meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Weekly"),
-	ValueText:  prop.Str("4.2%"),
-	ValueLabel: prop.Str("Left"),
-	Detail:     prop.Str("30% of 7d cycle elapsed"),
-	Meta:       prop.Str("4.9d"),
-	Bar: meter.CapacityBarOptions{
-		Size:      meter.CapacityBarCompact,
-		Reference: func() *float64 { return &reference },
-		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
-	},
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-05":
-		return `elapsed := 40.0
-meter.ReadingRow(65, 100, meter.ReadingRowOptions{
-	Label: prop.Str("Weekly"), ValueLabel: prop.Str("Left"), ValueText: prop.Str("35%"),
-	Meta: prop.Str("Resets in 4d"), MetaWidth: 112,
-	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
-		Reference: func() *float64 { return &elapsed }, Text: prop.Str("65% used, 40% elapsed")},
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-06":
-		return `tokens := theme.TokensOf()
-meter.CapacityLegend(meter.CapacityLegendOptions{
-	Fill: prop.Str("Used"), Reference: prop.Str("Elapsed"),
-})
-primary, weekly := 60.0, 43.0
-meter.ReadingRow(54, 100, meter.ReadingRowOptions{
-	Stacked: true, Label: prop.Str("Primary"),
-	ValueLabel: prop.Str("Left"), ValueText: prop.Str("46%"),
-	Meta: prop.Str("2h 15m"), MetaWidth: 76,
-	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
-		Reference: func() *float64 { return &primary }, TextIncludesValue: true, Text: prop.Str("54% used, 60% elapsed")},
-})
-meter.ReadingRow(93, 100, meter.ReadingRowOptions{
-	Stacked: true, Label: prop.Str("Weekly"),
-	ValueLabel: prop.Str("Left"), ValueText: prop.Str("7%"),
-	ValueColor: func() style.Color { return tokens.Get().Status.Warning.Text },
-	Meta:       prop.Str("4d 6h"), MetaWidth: 76,
-	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
-		Color:     func() style.Color { return tokens.Get().Status.Warning.Mark },
-		Reference: func() *float64 { return &weekly }, TextIncludesValue: true, Text: prop.Str("93% used, 43% elapsed")},
-})`, "examples/meter/capacity.go", true
-	case "Recorder-01":
-		return `// Retain model.Phase, model.Elapsed, and model.Samples per object/window.
-// Capture callbacks update those signals; finishCapture may enter recorder.Processing.
-recorder.Recorder(recorder.Options{
-	Phase:      model.Phase.Get,
-	Elapsed:    model.Elapsed.Get,
-	Samples:    model.Samples.Get,
-	Appearance: recorder.Outline,
-	OnStart:    startCapture,
-	OnConfirm:  finishCapture,
-	OnCancel:   cancelCapture,
-})`, "examples/recorder/recorder.go", true
 	}
 	return "", "", false
 }

@@ -318,6 +318,7 @@ var CanonicalGuidePackages = map[string][]string{
 	"turn-changes":         {"ui/diffviewer"},
 	"usage-meter":          {"x/meter"},
 	"working":              {"x/working"},
+	"approval":             {"x/approval"},
 }
 
 // CanonicalPackagesFor returns a sorted copy of the canonical package paths for

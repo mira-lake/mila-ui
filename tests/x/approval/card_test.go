@@ -1,0 +1,566 @@
+package approval_test
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/approval"
+)
+
+func parseSinglePatch(t *testing.T, diffText string) *editor.FilePatch {
+	t.Helper()
+	patches, err := editor.ParsePatch(diffText)
+	if err != nil || len(patches) == 0 {
+		t.Fatalf("ParsePatch failed: err=%v len=%d", err, len(patches))
+	}
+	patch := patches[0]
+	return &patch
+}
+
+func TestNarrowWidth320AndLocale(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+
+	longCWD := "/workspace/project/services/nested/very-long-directory-segment/deploy-scripts"
+	longCmd := "git status --porcelain=v2 --branch && go test -count=1 ./internal/service/..."
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(320), s.Padding(8)).Children(func() {
+			approval.Card(&st, approval.Options{
+				Name:          prop.Str("Shell"),
+				Summary:       prop.Str("Run verification command"),
+				Status:        prop.Str("Needs approval"),
+				CompactStatus: prop.Str("Review"),
+				Attention:     prop.True,
+				Warning:       prop.Str("Command inspects repository state before continuing."),
+				Command: &approval.Command{
+					CWD:  longCWD,
+					Text: longCmd,
+				},
+				Actions: []approval.Action{
+					{Key: "deny", Label: "Reject", Danger: true, OnClick: func() {}},
+					{Key: "allow", Label: "Approve command", Primary: true, OnClick: func() {}},
+				},
+			})
+		})
+	}, testkit.WithSize(320, 540), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	for _, name := range []string{"Working directory", longCWD, "Reject", "Approve command"} {
+		r := h.MustFind(name)
+		if r.W <= 0 || r.H <= 0 {
+			t.Fatalf("element %q has empty bounds %+v", name, r)
+		}
+		if r.X < 0 || r.X+r.W > 320.5 {
+			t.Fatalf("element %q overflows 320 DIP viewport: %+v", name, r)
+		}
+	}
+
+	h.SetLocale("zh-Hans")
+	h.MustFind("工作目录")
+}
+
+func TestActionKeyGuardsFocusAndIME(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+
+	allowClicks := 0
+	rejectClicks := 0
+	confirm := func(ev ui.KeyEvent) bool {
+		return ev.Key == ui.KeyEnter && ev.Mods == ui.Ctrl
+	}
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(480), s.Padding(12)).Children(func() {
+			approval.Card(&st, approval.Options{
+				Name:         prop.Str("Confirm"),
+				Summary:      prop.Str("Choose target"),
+				Status:       prop.Str("Pending"),
+				Attention:    prop.True,
+				OnConfirmKey: confirm,
+				Questions: []approval.Question{
+					{
+						Header: "Scope",
+						Text:   "Pick a target or write your own.",
+						Other:  true,
+						Options: []approval.Option{
+							{Label: "Staging"},
+						},
+					},
+				},
+				Actions: []approval.Action{
+					{Key: "reject", Label: "Reject", OnClick: func() { rejectClicks++ }},
+					{Key: "allow", Label: "Allow", Primary: true, OnClick: func() { allowClicks++ }},
+				},
+			})
+		})
+	}, testkit.WithSize(520, 480), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	// Unfocused Ctrl+Enter must never trigger any action.
+	h.Key(ui.Ctrl, ui.KeyEnter)
+	if allowClicks != 0 || rejectClicks != 0 {
+		t.Fatalf("unfocused Ctrl+Enter fired: allow=%d reject=%d", allowClicks, rejectClicks)
+	}
+
+	// Focus Allow and test blocked keys: bare Enter, Space, Escape, unpermitted Shift+Enter, and Repeat.
+	h.MustFocus("Allow")
+	h.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeySpace)
+	h.Key(0, ui.KeyEscape)
+	h.Key(ui.Shift, ui.KeyEnter)
+	h.KeyRepeat(ui.Ctrl, ui.KeyEnter)
+	if allowClicks != 0 || rejectClicks != 0 {
+		t.Fatalf("blocked keys fired action: allow=%d reject=%d", allowClicks, rejectClicks)
+	}
+	if !h.Focused("Allow") {
+		t.Fatal("Escape moved focus away from focused action button")
+	}
+
+	// Focused single permitted chord fires exactly once; subsequent repeat does not.
+	h.KeyPress(ui.Ctrl, ui.KeyEnter)
+	h.KeyRepeat(ui.Ctrl, ui.KeyEnter)
+	h.KeyRelease(ui.Ctrl, ui.KeyEnter)
+	if allowClicks != 1 {
+		t.Fatalf("focused single Ctrl+Enter count = %d, want 1", allowClicks)
+	}
+
+	// Secondary click and multi-click (Clicks > 1) must not fire.
+	if err := h.RightClick("Allow"); err != nil {
+		t.Fatalf("RightClick(Allow): %v", err)
+	}
+	allowInfo := h.MustAccessByRole(ui.RoleButton, "Allow")
+	h.ClickCount(testkit.AccessCenter(allowInfo), 2)
+	if allowClicks != 1 {
+		t.Fatalf("right/double click fired: allow=%d, want 1", allowClicks)
+	}
+
+	// Active Chinese IME composition inside "Other" textarea blocks accidental action triggers.
+	h.MustClick("Other")
+	h.MustFocus("Custom answer")
+	h.Compose("nihao", 5)
+	h.Key(ui.Ctrl, ui.KeyEnter)
+	h.MustClick("Allow")
+	if allowClicks != 1 {
+		t.Fatalf("action fired during active IME composition: allow=%d", allowClicks)
+	}
+
+	// Committing text ends composition cleanly and restores direct click immediately.
+	h.MustFocus("Custom answer")
+	h.Type("自定义范围")
+	if got := st.Answer(0); got != "自定义范围" {
+		t.Fatalf("Answer(0) after Chinese commit = %q, want %q", got, "自定义范围")
+	}
+	h.MustClick("Allow")
+	if allowClicks != 2 {
+		t.Fatalf("direct primary click after IME commit: allow=%d, want 2", allowClicks)
+	}
+}
+
+func TestFileSummary(t *testing.T) {
+	var st approval.State
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{Name: prop.Str("Review"), Files: []approval.File{{Name: "a.txt"}, {Name: "b.txt"}}})
+	}, testkit.WithSize(420, 360), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustFind("2 files")
+	st.SetOpen(true)
+	h.SettleFrames(3)
+	h.MustFind("#1 / 2")
+	n := 0
+	for _, s := range h.Texts() {
+		if s == "2 files" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("file counts = %d: %v", n, h.Texts())
+	}
+	h.SetLocale("zh-Hans")
+	h.SettleFrames(3)
+	h.MustFind("2 个文件")
+}
+
+func TestMultiFileSelectionAndBodySwitching(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+
+	patch := parseSinglePatch(t, strings.Join([]string{
+		"--- a/cmd/server/main.go",
+		"+++ b/cmd/server/main.go",
+		"@@ -1,3 +1,3 @@",
+		" package main",
+		"-const port = 8080",
+		"+const port = 9090",
+		" func main() {}",
+		"",
+	}, "\n"))
+
+	patch.OldName = "cmd/old server/main.go"
+	patch.OldMode, patch.NewMode = "100644", "100755"
+	files := []approval.File{
+		{
+			Name:    "cmd/server/main.go",
+			Kind:    "Modify",
+			Text:    "package main\nconst port = 9090\nfunc main() {}\n",
+			Added:   1,
+			Deleted: 1,
+			Bytes:   2048,
+			Patch:   patch,
+		},
+		{
+			Name:  "internal/notes/readme.txt",
+			Kind:  "Create",
+			Bytes: 512,
+			Text:  "raw file payload line one\nline two\n",
+		},
+		{
+			Name: "internal/missing/empty.bin",
+			Kind: "Update",
+		},
+	}
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(540), s.Padding(12)).Children(func() {
+			approval.Card(&st, approval.Options{
+				Name:      prop.Str("Edit files"),
+				Summary:   prop.Str("3 files staged"),
+				Status:    prop.Str("Awaiting review"),
+				Attention: prop.True,
+				Files:     files,
+			})
+			ui.Text(func() string {
+				return "active-file:" + strconv.Itoa(st.File())
+			})
+		})
+	}, testkit.WithSize(580, 620), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	if st.File() != 0 {
+		t.Fatalf("initial File() = %d, want 0", st.File())
+	}
+	h.MustFind("3 files staged")
+	if text := h.Texts(); slices.Contains(text, "3 files") || slices.Contains(text, "1 / 3") {
+		t.Fatal("repeated file overview", h.Texts())
+	}
+	h.MustFind("active-file:0")
+	h.MustFind("#1 / 3")
+	h.MustFind("2.0 KB")
+	h.MustFind("Modify")
+	h.MustClick("Copy diff")
+	if !strings.Contains(h.Clipboard(), "+const port = 9090") {
+		t.Fatalf("Copy diff clipboard = %q, want patch hunk", h.Clipboard())
+	}
+
+	copied := parseSinglePatch(t, h.Clipboard())
+	if copied.OldName != patch.OldName || copied.NewName != patch.NewName ||
+		copied.OldMode != patch.OldMode || copied.NewMode != patch.NewMode {
+		t.Fatalf("lost rename or mode in clipboard: %q", h.Clipboard())
+	}
+
+	// Switch File 0 between Diff and Source views and confirm raw text export.
+	h.MustClick("Source")
+	h.MustClick("Copy original source")
+	if got := h.Clipboard(); got != files[0].Text {
+		t.Fatalf("File 0 source clipboard = %q, want %q", got, files[0].Text)
+	}
+	h.MustClick("Diff")
+
+	// Switch to File 1 by clicking its row in the virtualized file list.
+	h.MustClick("internal/notes/readme.txt")
+	if st.File() != 1 {
+		t.Fatalf("File() after clicking row 1 = %d, want 1", st.File())
+	}
+	h.MustFind("active-file:1")
+	h.MustFind("#2 / 3")
+	h.MustFind("512 B")
+	h.MustFind("Create")
+	h.MustClick("Copy original source")
+	if got := h.Clipboard(); got != files[1].Text {
+		t.Fatalf("File 1 source clipboard = %q, want %q", got, files[1].Text)
+	}
+	h.MustClick("Copy path")
+	if got := h.Clipboard(); got != files[1].Name {
+		t.Fatalf("File 1 path clipboard = %q, want %q", got, files[1].Name)
+	}
+
+	// Switch to File 2 (no patch and no raw text) and verify missing-content alert renders.
+	st.SelectFile(2)
+	h.Frame()
+	if st.File() != 2 {
+		t.Fatalf("File() after SelectFile(2) = %d, want 2", st.File())
+	}
+	h.MustFind("active-file:2")
+	h.MustFind("#3 / 3")
+	if _, ok := h.AccessByRole(ui.RoleAlert, ""); !ok {
+		t.Fatal("expected missing file content alert for empty file entry")
+	}
+}
+
+func TestQuestionsOrderNoPreselectionAndOther(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(480), s.Padding(12)).Children(func() {
+			approval.Card(&st, approval.Options{
+				Name:      prop.Str("Questions"),
+				Summary:   prop.Str("Clarify release options"),
+				Status:    prop.Str("Needs input"),
+				Attention: prop.True,
+				Questions: []approval.Question{
+					{
+						Header: "Environment",
+						Text:   "Which environment should receive the build?",
+						Other:  true,
+						Options: []approval.Option{
+							{Label: "Staging", Description: "Internal verification cluster"},
+							{Label: "Canary", Description: "10% traffic slice"},
+						},
+					},
+					{
+						Header: "Migrations",
+						Text:   "Run schema migrations?",
+						Options: []approval.Option{
+							{Label: "Skip"},
+							{Label: "Run before start"},
+						},
+					},
+				},
+			})
+		})
+	}, testkit.WithSize(520, 620), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	// Verify no option is preselected initially.
+	if st.Answer(0) != "" || st.Answer(1) != "" {
+		t.Fatalf("initial answers = (%q, %q), want empty", st.Answer(0), st.Answer(1))
+	}
+	for _, node := range h.AccessAll() {
+		if node.Role == ui.RoleRadio && node.Checked {
+			t.Fatalf("radio %q unexpectedly preselected on initial render", node.Name)
+		}
+	}
+
+	// Verify questions render in original order.
+	rEnv := h.MustFind("Environment")
+	rMig := h.MustFind("Migrations")
+	if rEnv.Y >= rMig.Y {
+		t.Fatalf("question order inverted: Environment.Y=%g >= Migrations.Y=%g", rEnv.Y, rMig.Y)
+	}
+
+	// Select preset option, then switch to Other and type a custom answer.
+	h.MustClick("Staging")
+	if got := st.Answer(0); got != "Staging" {
+		t.Fatalf("Answer(0) after clicking Staging = %q, want Staging", got)
+	}
+	h.MustClick("Other")
+	h.MustFocus("Custom answer")
+	h.Type("eu-west-sandbox")
+	if got := st.Answer(0); got != "eu-west-sandbox" {
+		t.Fatalf("Answer(0) after Other input = %q, want eu-west-sandbox", got)
+	}
+
+	h.MustClick("Canary")
+	if got := st.Answer(0); got != "Canary" {
+		t.Fatal("preset did not replace draft", got)
+	}
+	h.MustClick("Other")
+	if got := st.Answer(0); got != "eu-west-sandbox" {
+		t.Fatal("custom answer lost on switch", got)
+	}
+	// Programmatic SetAnswer updates the matching radio option on question 1.
+	st.SetAnswer(1, "Run before start")
+	h.Frame()
+	if got := st.Answer(1); got != "Run before start" {
+		t.Fatalf("Answer(1) = %q, want Run before start", got)
+	}
+	info := h.MustAccessByRole(ui.RoleRadio, "Run before start")
+	if !info.Checked {
+		t.Fatal("radio 'Run before start' was not checked after SetAnswer")
+	}
+}
+
+func TestReadOnlyDisabledUpdatesStatePreservationAndMissingDetail(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+
+	readOnly := ui.NewSignal(false)
+	actionDisabled := ui.NewSignal(false)
+	statusText := ui.NewSignal("Pending")
+	clicks := 0
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(500), s.Padding(12), s.Gap(12)).Children(func() {
+			approval.Card(&st, approval.Options{
+				Name:      prop.Str("Review"),
+				Summary:   prop.Str("Apply config update"),
+				Status:    statusText.Get,
+				Attention: prop.Not(readOnly.Get),
+				Succeeded: readOnly.Get,
+				ReadOnly:  readOnly.Get,
+				OnConfirmKey: func(ev ui.KeyEvent) bool {
+					return ev.Key == ui.KeyEnter && ev.Mods == ui.Ctrl
+				},
+				Files: []approval.File{
+					{Name: "a.yaml", Kind: "Modify", Text: "first: true\n"},
+					{Name: "b.yaml", Kind: "Modify", Text: "second: true\n"},
+				},
+				Questions: []approval.Question{
+					{
+						Header: "Mode",
+						Options: []approval.Option{
+							{Label: "Dry run"},
+							{Label: "Apply"},
+						},
+					},
+				},
+				Actions: []approval.Action{
+					{
+						Key:      "confirm",
+						Label:    "Confirm",
+						Primary:  true,
+						Disabled: actionDisabled.Get,
+						OnClick:  func() { clicks++ },
+					},
+				},
+			})
+		})
+	}, testkit.WithSize(540, 620), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	// Establish open state, file selection, and answer.
+	h.MustClick("b.yaml")
+	h.MustClick("Apply")
+	if !st.Open() || st.File() != 1 || st.Answer(0) != "Apply" {
+		t.Fatalf("unexpected pre-update state: open=%v file=%d answer=%q", st.Open(), st.File(), st.Answer(0))
+	}
+
+	// Updating action Disabled must block activation while preserving Open/File/Answer.
+	actionDisabled.Set(true)
+	h.Frame()
+	disabled := h.MustAccessByRole(ui.RoleButton, "Confirm")
+	if !disabled.Disabled {
+		t.Fatal("action must be disabled")
+	}
+	h.ClickAt(testkit.AccessCenter(disabled))
+	if clicks != 0 {
+		t.Fatal("disabled button fired")
+	}
+	if !st.Open() || st.File() != 1 || st.Answer(0) != "Apply" {
+		t.Fatalf("state changed after action disable: open=%v file=%d answer=%q", st.Open(), st.File(), st.Answer(0))
+	}
+
+	// Re-enable action, then lock entire card into ReadOnly mode.
+	actionDisabled.Set(false)
+	readOnly.Set(true)
+	statusText.Set("Approved")
+	h.Frame()
+
+	h.MustFind("Read only")
+	confirmNode := h.MustAccessByRole(ui.RoleButton, "Confirm")
+	if !confirmNode.Disabled {
+		t.Fatal("Confirm action button must be disabled in ReadOnly mode")
+	}
+	_ = h.Click("Confirm")
+	_ = h.Click("Dry run")
+	if clicks != 0 {
+		t.Fatalf("ReadOnly action fired: clicks=%d", clicks)
+	}
+	if st.Answer(0) != "Apply" {
+		t.Fatalf("ReadOnly allowed mutating Answer(0) to %q", st.Answer(0))
+	}
+	if !st.Open() || st.File() != 1 {
+		t.Fatalf("ReadOnly lost state: open=%v file=%d", st.Open(), st.File())
+	}
+
+	// Missing-detail card without payload must render an alert callout.
+	var emptyState approval.State
+	emptyState.SetOpen(true)
+	hMissing := testkit.New(t, func() {
+		ui.Column().Style(s.Width(420), s.Padding(12)).Children(func() {
+			approval.Card(&emptyState, approval.Options{
+				Name:    prop.Str("Approval"),
+				Summary: prop.Str("Missing payload"),
+				Status:  prop.Str("Incomplete"),
+			})
+		})
+	}, testkit.WithSize(460, 240), testkit.WithReduceMotion(true))
+	hMissing.SetLocale("en")
+	hMissing.Frame()
+	if _, ok := hMissing.AccessByRole(ui.RoleAlert, ""); !ok {
+		t.Fatal("expected missing-detail RoleAlert when card has no payload")
+	}
+}
+
+func TestNoOptionsRequiresTextAndPreservesComposition(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name:      prop.Str("Review"),
+			Questions: []approval.Question{{Header: "Details", Text: "What should change?"}},
+		})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Details")))
+	h.Compose("wancheng", 8)
+	if st.Answer(0) != "" {
+		t.Fatal("preedit became an answer")
+	}
+	h.Type("完成")
+	if st.Answer(0) != "完成" {
+		t.Fatal("lost typed answer")
+	}
+	st.SetOpen(false)
+	h.Frame()
+	st.SetOpen(true)
+	h.Frame()
+	if st.Answer(0) != "完成" {
+		t.Fatal("collapsed question lost its answer")
+	}
+}
+
+func TestStaleReleaseNeverActsOnReplacement(t *testing.T) {
+	request := ui.NewSignal(1)
+	disabled := ui.NewSignal(false)
+	var hits []int
+	h := testkit.New(t, func() {
+		ui.DynamicOn(request.Get, func(id int) {
+			var st approval.State
+			st.SetOpen(true)
+			approval.Card(&st, approval.Options{
+				Name: prop.Str("Proposal"), Command: &approval.Command{Text: "pwd", CWD: "/work"},
+				Actions: []approval.Action{{Key: "accept", Label: "Accept", OnClick: func() { hits = append(hits, id) }}},
+			}).Disabled(disabled.Get)
+		})
+	}, testkit.WithSize(640, 520), testkit.WithReduceMotion(true))
+	for _, change := range []func(){func() { request.Set(2) }, func() { disabled.Set(true) }} {
+		p := testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Accept"))
+		h.PressButton(p, 0, 1)
+		change()
+		h.Frame()
+		h.ReleaseButton(p, 0)
+		h.Frame()
+		if len(hits) != 0 {
+			t.Fatalf("stale click fired for request %v", hits)
+		}
+	}
+	disabled.Set(false)
+	h.Frame()
+	h.MustClick("Accept")
+	if len(hits) != 1 || hits[0] != 2 {
+		t.Fatalf("wrong current target %v", hits)
+	}
+}

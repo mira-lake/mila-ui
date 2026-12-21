@@ -21,6 +21,7 @@ Packages under `github.com/mira-lake/mila-ui/x/<pkg>` are **experimental** and a
 - `x/sendbutton` — Fixed-footprint send/submitting/stop action button.
 - `x/session` — Session status dots, program tags, runtime tags, and worker/worktree badges.
 - `x/taskmonitor` — Background task monitoring popovers and collapsible panels.
+- `x/approval` — Review a request, inspect its details and send a choice to the host.
 - `x/working` — Animated execution orbs, activity rings, and status bars.
 
 ### Dependent Layer

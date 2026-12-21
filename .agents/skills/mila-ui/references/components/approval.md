@@ -1,0 +1,40 @@
+---
+packages: ["x/approval"]
+---
+
+# Approval Card (`x/approval`)
+
+A desktop review surface for commands, file changes, and non-secret questions. This package is experimental.
+
+## Use / Do Not Use
+
+- Use a card for a single immutable request, including a read-only result.
+- Do not collect secrets or use a button label, summary, or displayed path to reconstruct a request.
+- Choose a general tool card for a compact status row without review controls.
+
+## Entry Points & Forms
+
+- Import `github.com/mira-lake/mila-ui/x/approval`.
+- `approval.Card(state, options)` renders a retained `approval.State` and `approval.Options`. The card fills the available width.
+- Pass the full `approval.Command`, ordered `approval.File` records, or ordered `approval.Question` records with their original `approval.Option` values.
+- `Approval-01` previews a command and its working directory with a local accept or decline decision.
+
+## State, Identity & Host Ownership
+
+- Keep a separate state per window and proposal. Replace it when the request, choices, or permission changes.
+- `approval.State.SetOpen(true)` reveals pending details. `approval.State.SelectFile(index)` selects a file by its zero-based index.
+- `approval.State.Answer(index)` returns the exact answer for the question at that index. Read all answers in the original order.
+- The host supplies `approval.Action` callbacks. Validate the original request and authorization again on each invocation.
+- A state needs no explicit close. Release it with its owner and drop any pending text when its request expires.
+
+## Key Contracts & Pitfalls
+
+- Supply only offered actions. Use the read-only option for history, and disable acceptance when the scope or details are incomplete.
+- Confirm by click unless the host explicitly provides a modified Enter shortcut. Keep unmodified Enter, Space, and Escape out of consent decisions.
+- Leave `Options.Summary` unset to show a single file path or the localized file count in the header.
+- Provide the raw source along with any validated patch. Keep command text and paths intact. Allow room for wrapping, file selection, and scrolling.
+- A choice, delivery receipt, and execution result are independent observations.
+
+## Related & Next Hop
+
+- [Tool cards](tool-call.md), [diff viewer](diff-viewer.md), [radio cards](radio-cards.md)

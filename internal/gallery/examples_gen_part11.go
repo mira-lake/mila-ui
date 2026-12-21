@@ -4,6 +4,68 @@ package gallery
 
 func compiledGalleryExamplePart11(code string) (string, string, bool) {
 	switch code {
+	case "ReadingRow-04":
+		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
+	Label:      prop.Str("Primary"),
+	ValueText:  prop.Str("61%"),
+	ValueLabel: prop.Str("Left"),
+	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+})
+var reference float64 = 30 // Host-supplied reference mark.
+meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
+	Label:      prop.Str("Weekly"),
+	ValueText:  prop.Str("4.2%"),
+	ValueLabel: prop.Str("Left"),
+	Detail:     prop.Str("30% of 7d cycle elapsed"),
+	Meta:       prop.Str("4.9d"),
+	Bar: meter.CapacityBarOptions{
+		Size:      meter.CapacityBarCompact,
+		Reference: func() *float64 { return &reference },
+		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
+	},
+})`, "examples/meter/capacity.go", true
+	case "ReadingRow-05":
+		return `elapsed := 40.0
+meter.ReadingRow(65, 100, meter.ReadingRowOptions{
+	Label: prop.Str("Weekly"), ValueLabel: prop.Str("Left"), ValueText: prop.Str("35%"),
+	Meta: prop.Str("Resets in 4d"), MetaWidth: 112,
+	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
+		Reference: func() *float64 { return &elapsed }, Text: prop.Str("65% used, 40% elapsed")},
+})`, "examples/meter/capacity.go", true
+	case "ReadingRow-06":
+		return `tokens := theme.TokensOf()
+meter.CapacityLegend(meter.CapacityLegendOptions{
+	Fill: prop.Str("Used"), Reference: prop.Str("Elapsed"),
+})
+primary, weekly := 60.0, 43.0
+meter.ReadingRow(54, 100, meter.ReadingRowOptions{
+	Stacked: true, Label: prop.Str("Primary"),
+	ValueLabel: prop.Str("Left"), ValueText: prop.Str("46%"),
+	Meta: prop.Str("2h 15m"), MetaWidth: 76,
+	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
+		Reference: func() *float64 { return &primary }, TextIncludesValue: true, Text: prop.Str("54% used, 60% elapsed")},
+})
+meter.ReadingRow(93, 100, meter.ReadingRowOptions{
+	Stacked: true, Label: prop.Str("Weekly"),
+	ValueLabel: prop.Str("Left"), ValueText: prop.Str("7%"),
+	ValueColor: func() style.Color { return tokens.Get().Status.Warning.Text },
+	Meta:       prop.Str("4d 6h"), MetaWidth: 76,
+	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
+		Color:     func() style.Color { return tokens.Get().Status.Warning.Mark },
+		Reference: func() *float64 { return &weekly }, TextIncludesValue: true, Text: prop.Str("93% used, 43% elapsed")},
+})`, "examples/meter/capacity.go", true
+	case "Recorder-01":
+		return `// Retain model.Phase, model.Elapsed, and model.Samples per object/window.
+// Capture callbacks update those signals; finishCapture may enter recorder.Processing.
+recorder.Recorder(recorder.Options{
+	Phase:      model.Phase.Get,
+	Elapsed:    model.Elapsed.Get,
+	Samples:    model.Samples.Get,
+	Appearance: recorder.Outline,
+	OnStart:    startCapture,
+	OnConfirm:  finishCapture,
+	OnCancel:   cancelCapture,
+})`, "examples/recorder/recorder.go", true
 	case "Recorder-02":
 		return `// Keep utility controls and Send outside the recording area's bounds.
 toolbar := ui.Row().Style(
@@ -807,93 +869,6 @@ ui.Box().Style(style.Width(style.Fill), style.Height(386), style.Overflow(style.
 			ui.Watch(size.Get, func(next, _ ui.Size) { barHeight.Set(next.Height) })
 		})
 })`, "examples/selectiontoolbar/selectiontoolbar.go", true
-	case "SendButton-01":
-		return `// Interactive send and stop button; retain model signals on the owning host.
-theme.WithReducedMotion(model.ReduceMotion, func() {
-	sendbutton.Button(sendbutton.Options{
-		Status: model.Status.Get,
-		Empty:  func() bool { return strings.TrimSpace(model.Draft.Get()) == "" },
-		Size:   button.Medium,
-		Shape:  sendbutton.Round,
-		OnSend: func() {
-			model.Status.Set(sendbutton.Submitting)
-			startRequest() // the host owns the request
-		},
-		OnStop: func() {
-			cancelRequest()
-			model.Status.Set(sendbutton.Idle) // after the real cancellation receipt
-		},
-	}).Key("send-interactive")
-})
-
-// Shape and size options
-sendbutton.Button(sendbutton.Options{
-	Status: func() sendbutton.Status { return sendbutton.Idle },
-	Empty:  func() bool { return strings.TrimSpace(model.Draft.Get()) == "" },
-	Size:   button.Large,     // Small, Medium or Large
-	Shape:  sendbutton.Round, // or sendbutton.Square
-	OnSend: send,
-	OnStop: stop,
-}).Key("send-large-round")`, "examples/sendbutton/sendbutton.go", true
-	case "SessionMenu-01":
-		return `// Retain model.SessionMenu (menu.ActionMenuState) per original object and window; call Dismiss() to close active popups.
-actions := []menu.ActionItem{
-	{ID: "label", Label: "Session marker", Command: "/tag", Section: 0, Icon: icons.Smile(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "label") }},
-	{ID: "pin", Label: "Pin", Command: "/pin", Section: 0, Icon: icons.Pin(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "pin") }},
-	{ID: "rename", Label: "Rename", Command: "/rename", Section: 0, Icon: icons.Pencil(), Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}, TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "rename") }},
-	{ID: "move", Label: "Move to project", Command: "/move", Section: 0, Icon: icons.Folder(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "move") }},
-	{ID: "cwd", Label: "Change working directory", Command: "/cd", Section: 1, Icon: icons.FolderOpen(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "cwd") }},
-	{ID: "add-dir", Label: "Attach directory", Command: "--add-dir", Section: 1, Icon: icons.Folder(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "add-dir") }},
-	{ID: "fork", Label: "Fork session", Command: "/fork", Section: 1, Icon: icons.GitBranch(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "fork") }},
-	{ID: "config", Label: "Session preferences", Command: "--config", Section: 1, Icon: icons.SlidersHorizontal(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "config") }},
-	{ID: "queue", Label: "Native queue", Command: "/queue", Section: 1, Icon: icons.ListOrdered(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "queue") }},
-	{ID: "export", Label: "Export session", Command: "/export", Section: 1, Icon: icons.Download(), Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}, TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "export") }},
-	{ID: "resume", Label: "Resume session", Command: "/resume", Section: 2, Icon: icons.RotateCcw(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "resume") }},
-	{ID: "quit", Label: "Release runtime resources", Command: "/quit", Section: 2, Icon: icons.Square(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "quit") }},
-	{ID: "archive", Label: "Archive session", Command: "/archive", Section: 2, Icon: icons.Archive(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "archive") }},
-	{ID: "delete", Label: "Hold to delete", Command: "/delete", Section: 2, Danger: true, Icon: icons.Trash2(), TrailingIcon: brands.OpenAI(), HoldDuration: 600 * time.Millisecond, OnInvoke: func(id string) { requestOriginal(id, "delete") }},
-	{ID: "details", Label: "Session details", Command: "/info", Section: 3, Icon: icons.Info(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "details") }},
-}
-row := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(48), style.Align(style.Center), style.Gap(theme.SpaceControl))
-row.OnShortcut(0, ui.KeyF2, func() { requestOriginal(originalObjectID, "rename") })
-row.OnShortcut(ui.Alt, ui.KeyE, func() { requestOriginal(originalObjectID, "export") })
-row.Children(func() {
-	ui.Box().Style(
-		style.Size(36),
-		style.NoShrink(true),
-		theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Card) }),
-		style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted.Alpha(0.1) })),
-		style.Align(style.Center),
-		style.Justify(style.Center),
-	).Children(func() {
-		ui.Icon(brands.OpenAI()).Style(
-			style.Size(20),
-			style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted })),
-		).AccessHidden(true)
-	})
-	ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-		ui.Text("Component and menu layout design").Style(
-			theme.TextRoleStyle(theme.TextBody),
-			style.FontWeight(600),
-			style.SingleLine(true),
-			style.MinWidth(0),
-		)
-		ui.Text("Workspace · mila-ui").Style(
-			theme.TextRoleStyle(theme.TextCaption),
-			style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted })),
-			style.SingleLine(true),
-			style.MinWidth(0),
-		)
-	})
-	menu.ActionMenu(&model.SessionMenu, menu.ActionMenuOptions{
-		ObjectID:     prop.Str(originalObjectID),
-		Title:        prop.Str("Component and menu layout design"),
-		Detail:       prop.Str("Workspace · mila-ui"),
-		HeaderIcon:   brands.OpenAI,
-		TriggerLabel: prop.Str("Session actions"),
-		Actions:      func() []menu.ActionItem { return actions },
-	}, ui.Element{})
-})`, "examples/menu/actions.go", true
 	}
 	return "", "", false
 }

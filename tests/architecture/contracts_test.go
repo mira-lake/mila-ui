@@ -236,6 +236,7 @@ func isStdlibImportPath(dependency string) bool {
 // and shared internal library layers).
 var xDependencies = map[string][]string{
 	// Base layer (no x/* dependencies).
+	"approval":    nil,
 	"machineview": nil,
 	"meter":       nil,
 	"sendbutton":  nil,

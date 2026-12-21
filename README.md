@@ -4,7 +4,7 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 ## Live Component Browser
 
-The [Gallery](https://ui.withmila.dev/) contains 548 forms across 94 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
+Search the [Gallery](https://ui.withmila.dev/) by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
 
 Read the [code documentation](docs/README.md) for component guides, package boundaries and SDK behavior.
 
@@ -217,6 +217,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | **Experimental Domain & Shells ([`x/*`](x/README.md))** | [x/session](x/session) | Session status dots, program tags, runtime tags, and worker/worktree badges |
 | | [x/sendbutton](x/sendbutton) | Fixed-footprint send, submitting, and stop action button |
 | | [x/meter](x/meter) | Capacity bars, full-width capacity readings, aligned and stacked reading rows, shared legends, usage meters, context percentage indicators, context window breakdowns |
+| | [x/approval](x/approval) | [Review cards](docs/components/approval.md) for commands, file changes and non-secret questions |
 | | [x/working](x/working) | Execution bars, metrics, particle orb/ring and native activity animation |
 | | [x/taskmonitor](x/taskmonitor) | Background task monitoring popovers and live task status panels |
 | | [x/machineview](x/machineview) | Collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollup bars |

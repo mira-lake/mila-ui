@@ -187,6 +187,7 @@ var catalogModules = []catalogModule{
 	{"AI 对话与执行", "流式回复", "streaming-replies", strings.Fields("MarkdownStream-01 MarkdownStream-02 MarkdownStream-03 MarkdownStream-04")},
 	{"AI 对话与执行", "Turn 与章节", "message-navigation", strings.Fields("MessageNavigation-01 MessageNavigation-02")},
 	{"AI 对话与执行", "AI 行内编辑", "ai-inline-edit", strings.Fields("AIInlineEdit-01 AIInlineEdit-02 AIInlineEdit-03 AIInlineEdit-04 AIInlineEdit-05 AIInlineEdit-06")},
+	{"AI 对话与执行", "审批卡片", "request-review", strings.Fields("Approval-01")},
 	{"AI 对话与执行", "工具调用", "tool-calls", strings.Fields("ToolCall-01 ToolCall-02 ToolCall-03 ToolCall-04 ToolCall-05 ToolCall-06 ToolCall-07")},
 	{"AI 对话与执行", "AI 任务清单", "ai-todo", strings.Fields("TodoList-01")},
 	{"AI 对话与执行", "工作状态", "working-state", strings.Fields("Working-01 Working-02 Working-03 Working-04 Working-05 Working-06 Working-07 Working-08 Working-09 Working-10 Working-11")},

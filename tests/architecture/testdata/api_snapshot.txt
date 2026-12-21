@@ -8008,6 +8008,67 @@ pkg ui/undobutton
     method (*State) Reset()
     method (*State) Settled() bool
 
+pkg x/approval
+  func Card(state *State, options Options) ui.Element
+  type Action struct
+    field Key string
+    field Label string
+    field Primary bool
+    field Danger bool
+    field Disabled prop.Bool
+    field OnClick func()
+  type Command struct
+    field Text string
+    field CWD string
+  type File struct
+    field Name string
+    field Kind string
+    field Text string
+    field Added int
+    field Deleted int
+    field Bytes int
+    field Patch *ui/editor.FilePatch
+  type Option struct
+    field Label string
+    field Description string
+  type Options struct
+    field Name prop.Text
+    field NameWidth float32
+    field Icon *ui.SVG
+    field IconTone card.ToolIconTone
+    field Summary prop.Text
+    field ExpandedSummary prop.Text
+    field Status prop.Text
+    field CompactStatus prop.Text
+    field Elapsed prop.Text
+    field StatusColor func() style.Color
+    field DiffStats func() *card.ToolCallDiffStats
+    field Attention prop.Bool
+    field Failed prop.Bool
+    field Succeeded prop.Bool
+    field ReadOnly prop.Bool
+    field MissingDetail prop.Bool
+    field Warning prop.Text
+    field Note prop.Text
+    field Command *Command
+    field Files []File
+    field Questions []Question
+    field CodeStyle codeblock.CodeStyle
+    field Actions []Action
+    field OnConfirmKey func(ui.KeyEvent) bool
+  type Question struct
+    field Header string
+    field Text string
+    field Other bool
+    field Options []Option
+  type State struct
+    method (*State) Answer(index int) string
+    method (*State) File() int
+    method (*State) Open() bool
+    method (*State) SelectFile(index int)
+    method (*State) SetAnswer(index int, value string)
+    method (*State) SetOpen(open bool)
+
 pkg x/composer
   const BatchAttention BatchStatus = 2
   const BatchReady BatchStatus = 1

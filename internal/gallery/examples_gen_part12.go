@@ -4,6 +4,93 @@ package gallery
 
 func compiledGalleryExamplePart12(code string) (string, string, bool) {
 	switch code {
+	case "SendButton-01":
+		return `// Interactive send and stop button; retain model signals on the owning host.
+theme.WithReducedMotion(model.ReduceMotion, func() {
+	sendbutton.Button(sendbutton.Options{
+		Status: model.Status.Get,
+		Empty:  func() bool { return strings.TrimSpace(model.Draft.Get()) == "" },
+		Size:   button.Medium,
+		Shape:  sendbutton.Round,
+		OnSend: func() {
+			model.Status.Set(sendbutton.Submitting)
+			startRequest() // the host owns the request
+		},
+		OnStop: func() {
+			cancelRequest()
+			model.Status.Set(sendbutton.Idle) // after the real cancellation receipt
+		},
+	}).Key("send-interactive")
+})
+
+// Shape and size options
+sendbutton.Button(sendbutton.Options{
+	Status: func() sendbutton.Status { return sendbutton.Idle },
+	Empty:  func() bool { return strings.TrimSpace(model.Draft.Get()) == "" },
+	Size:   button.Large,     // Small, Medium or Large
+	Shape:  sendbutton.Round, // or sendbutton.Square
+	OnSend: send,
+	OnStop: stop,
+}).Key("send-large-round")`, "examples/sendbutton/sendbutton.go", true
+	case "SessionMenu-01":
+		return `// Retain model.SessionMenu (menu.ActionMenuState) per original object and window; call Dismiss() to close active popups.
+actions := []menu.ActionItem{
+	{ID: "label", Label: "Session marker", Command: "/tag", Section: 0, Icon: icons.Smile(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "label") }},
+	{ID: "pin", Label: "Pin", Command: "/pin", Section: 0, Icon: icons.Pin(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "pin") }},
+	{ID: "rename", Label: "Rename", Command: "/rename", Section: 0, Icon: icons.Pencil(), Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}, TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "rename") }},
+	{ID: "move", Label: "Move to project", Command: "/move", Section: 0, Icon: icons.Folder(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "move") }},
+	{ID: "cwd", Label: "Change working directory", Command: "/cd", Section: 1, Icon: icons.FolderOpen(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "cwd") }},
+	{ID: "add-dir", Label: "Attach directory", Command: "--add-dir", Section: 1, Icon: icons.Folder(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "add-dir") }},
+	{ID: "fork", Label: "Fork session", Command: "/fork", Section: 1, Icon: icons.GitBranch(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "fork") }},
+	{ID: "config", Label: "Session preferences", Command: "--config", Section: 1, Icon: icons.SlidersHorizontal(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "config") }},
+	{ID: "queue", Label: "Native queue", Command: "/queue", Section: 1, Icon: icons.ListOrdered(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "queue") }},
+	{ID: "export", Label: "Export session", Command: "/export", Section: 1, Icon: icons.Download(), Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}, TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "export") }},
+	{ID: "resume", Label: "Resume session", Command: "/resume", Section: 2, Icon: icons.RotateCcw(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "resume") }},
+	{ID: "quit", Label: "Release runtime resources", Command: "/quit", Section: 2, Icon: icons.Square(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "quit") }},
+	{ID: "archive", Label: "Archive session", Command: "/archive", Section: 2, Icon: icons.Archive(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "archive") }},
+	{ID: "delete", Label: "Hold to delete", Command: "/delete", Section: 2, Danger: true, Icon: icons.Trash2(), TrailingIcon: brands.OpenAI(), HoldDuration: 600 * time.Millisecond, OnInvoke: func(id string) { requestOriginal(id, "delete") }},
+	{ID: "details", Label: "Session details", Command: "/info", Section: 3, Icon: icons.Info(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "details") }},
+}
+row := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(48), style.Align(style.Center), style.Gap(theme.SpaceControl))
+row.OnShortcut(0, ui.KeyF2, func() { requestOriginal(originalObjectID, "rename") })
+row.OnShortcut(ui.Alt, ui.KeyE, func() { requestOriginal(originalObjectID, "export") })
+row.Children(func() {
+	ui.Box().Style(
+		style.Size(36),
+		style.NoShrink(true),
+		theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Card) }),
+		style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted.Alpha(0.1) })),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+	).Children(func() {
+		ui.Icon(brands.OpenAI()).Style(
+			style.Size(20),
+			style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted })),
+		).AccessHidden(true)
+	})
+	ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+		ui.Text("Component and menu layout design").Style(
+			theme.TextRoleStyle(theme.TextBody),
+			style.FontWeight(600),
+			style.SingleLine(true),
+			style.MinWidth(0),
+		)
+		ui.Text("Workspace · mila-ui").Style(
+			theme.TextRoleStyle(theme.TextCaption),
+			style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted })),
+			style.SingleLine(true),
+			style.MinWidth(0),
+		)
+	})
+	menu.ActionMenu(&model.SessionMenu, menu.ActionMenuOptions{
+		ObjectID:     prop.Str(originalObjectID),
+		Title:        prop.Str("Component and menu layout design"),
+		Detail:       prop.Str("Workspace · mila-ui"),
+		HeaderIcon:   brands.OpenAI,
+		TriggerLabel: prop.Str("Session actions"),
+		Actions:      func() []menu.ActionItem { return actions },
+	}, ui.Element{})
+})`, "examples/menu/actions.go", true
 	case "SessionStatus-01":
 		return `// Session row status
 session.ProgramTag("Codex", true)
@@ -801,83 +888,6 @@ slider.Slider(model.Value, 0, 100, slider.Options{
 	Label: prop.Str("Volume"),
 	Step:  10,
 })`, "examples/slider/slider.go", true
-	case "Slider-04":
-		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
-slider.Slider(model.Value, 0, 100, slider.Options{
-	Label: prop.Str("Volume"),
-	Step:  10,
-	Marks: []slider.SliderMark{
-		{Value: 0, Label: "0"},
-		{Value: 50, Label: "50"},
-		{Value: 100, Label: "100"},
-	},
-})`, "examples/slider/slider.go", true
-	case "Slider-05":
-		return `// Initialize model.Low and model.High with ui.NewSignal(20.0) and ui.NewSignal(80.0).
-slider.RangeSlider(model.Low, model.High, 0, 100, slider.Options{
-	Label: prop.Str("Usage range"),
-	Step:  5,
-})`, "examples/slider/slider.go", true
-	case "Slider-06":
-		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
-slider.Input(model.Value, 0, 100, slider.SliderInputOptions{
-	Options: slider.Options{
-		Label:     prop.Str("Volume"),
-		Step:      1,
-		StartIcon: icons.Volume1(),
-		EndIcon:   icons.Volume2(),
-	},
-	InputLabel: prop.Str("Volume value"),
-})`, "examples/slider/slider.go", true
-	case "Slider-07":
-		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
-slider.ElasticSlider(model.Value, 0, 100, slider.ElasticSliderOptions{
-	Label: prop.Str("Volume"),
-})`, "examples/slider/slider.go", true
-	case "Slider-08":
-		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
-slider.ElasticSlider(model.Value, 0, 100, slider.ElasticSliderOptions{
-	Label: prop.Str("Volume"),
-	Slim:  true,
-})`, "examples/slider/slider.go", true
-	case "Sparkline-01":
-		return `// Retain model.Sparkline on your window or row model outside View.
-// 0 is a true baseline observation; math.NaN() marks a missing sample.
-if !model.Initialized {
-	snapshot := chart.SparklineSnapshot{
-		Points: []chart.SparklinePoint{
-			{ID: "r0-s0", Label: "14:00", Value: 46},
-			{ID: "r0-s1", Label: "14:04", Value: 48},
-			{ID: "r0-s2", Label: "14:08", Value: 45},
-			{ID: "r0-s3", Label: "14:12", Value: 51},
-			{ID: "r0-s4", Label: "14:16", Value: 53},
-			{ID: "r0-s5", Label: "14:20", Value: 49},
-			{ID: "r0-s6", Label: "14:24", Value: 54},
-			{ID: "r0-s7", Label: "14:28", Value: 52},
-			{ID: "r0-s8", Label: "14:32", Value: 56},
-			{ID: "r0-s9", Label: "14:36", Value: 55},
-			{ID: "r0-s10", Label: "14:40", Value: 59},
-			{ID: "r0-s11", Label: "14:44", Value: 57},
-			{ID: "r0-s12", Label: "14:48", Value: 61},
-			{ID: "r0-s13", Label: "14:52", Value: 58},
-		},
-	}
-	if err := model.Sparkline.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-chart.Sparkline(&model.Sparkline, chart.SparklineOptions{
-	Label:       prop.Str("Generation speed"),
-	Change:      prop.Str("+11.4%"),
-	Unit:        prop.Str("tok/s"),
-	Height:      54,
-	Tone:        func() chart.SparklineTone { return chart.SparklineSuccess },
-	Area:        true,
-	IncludeZero: false,
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})`, "examples/sparkline/sparkline.go", true
 	}
 	return "", "", false
 }

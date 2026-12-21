@@ -81,8 +81,8 @@ func TestMinimalShellRegisteredAgentGuides(t *testing.T) {
 
 func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 	catalog := Catalog()
-	if len(catalog) != 549 {
-		t.Fatalf("Catalog() len = %d, want 549", len(catalog))
+	if len(catalog) != expectedCatalogForms {
+		t.Fatalf("Catalog() len = %d, want %d", len(catalog), expectedCatalogForms)
 	}
 
 	wantZeroCode := map[string]bool{
@@ -108,7 +108,7 @@ func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 			t.Fatalf("%s (%s) missing Guide slug", entry.Code, entry.ID)
 		}
 		if _, ok := agentGuideFallbackPackages[entry.Guide]; !ok {
-			t.Fatalf("%s (%s) Guide %q not in canonical 107-slug table", entry.Code, entry.ID, entry.Guide)
+			t.Fatalf("%s (%s) Guide %q not in canonical guide table", entry.Code, entry.ID, entry.Guide)
 		}
 		usedGuides[entry.Guide] = true
 
@@ -133,12 +133,13 @@ func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 		}
 	}
 
-	// 109 direct-form slugs + 1 package-only slug ("surface") = 110 canonical slugs.
-	if len(agentGuideFallbackPackages) != 110 {
-		t.Fatalf("canonical slug table size = %d, want 110", len(agentGuideFallbackPackages))
+	const expectedGuides = 111
+	if len(agentGuideFallbackPackages) != expectedGuides {
+		t.Fatalf("canonical guide count = %d, want %d", len(agentGuideFallbackPackages), expectedGuides)
 	}
-	if len(usedGuides) != 109 || usedGuides["surface"] {
-		t.Fatalf("used direct-form slugs = %d (surface=%v), want 109", len(usedGuides), usedGuides["surface"])
+	// The surface package has no standalone form.
+	if len(usedGuides) != expectedGuides-1 || usedGuides["surface"] {
+		t.Fatalf("direct guides = %d (surface=%v), want %d", len(usedGuides), usedGuides["surface"], expectedGuides-1)
 	}
 }
 

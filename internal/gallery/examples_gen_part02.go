@@ -4,6 +4,47 @@ package gallery
 
 func compiledGalleryExamplePart02(code string) (string, string, bool) {
 	switch code {
+	case "BarChart-01":
+		return `// Retain one chart.BarChartState per chart/window.
+// Adopt snapshots on the UI thread outside View; category order belongs to the host.
+if !model.Initialized {
+	snapshot := chart.BarChartSnapshot{
+		Categories: []chart.BarChartCategory{
+			{ID: "category-0", Label: "Mon"},
+			{ID: "category-1", Label: "Tue"},
+			{ID: "category-2", Label: "Wed"},
+			{ID: "category-3", Label: "Thu"},
+			{ID: "category-4", Label: "Fri"},
+			{ID: "category-5", Label: "Sat"},
+			{ID: "category-6", Label: "Sun"},
+		},
+		Series: []chart.BarChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{35, 41.8, 45, 42.8, 36.4, 29.3, 25.2}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.BarChart(&model.Chart, chart.BarChartOptions{
+	Label:       prop.Str("Usage by category · Sample data"),
+	Description: prop.Str("Use Left and Right on vertical charts, or Up and Down on horizontal charts. Home and End jump to the first and last categories. Esc clears the selection."),
+	Unit:        prop.Str("kToken"),
+	Height:      250,
+	Mode:        chart.BarGrouped,
+	Horizontal:  false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string {
+		v = math.Round(v*10) / 10
+		if v == 0 {
+			v = 0
+		}
+		return fmt.Sprintf("%g", v)
+	},
+})`, "examples/chart/bar.go", true
 	case "BarChart-02":
 		return `// Retain one chart.BarChartState per chart/window.
 // Adopt snapshots on the UI thread outside View; category order belongs to the host.
@@ -718,173 +759,6 @@ parts.Popup(func(panel ui.Element) {
 			Children(func() { ui.Text(item.label) }).OnClick(item.run)
 	}
 }, ui.Placement{Side: ui.SideBottom, Align: style.End})`, "examples/button/menus.go", true
-	case "Button-08":
-		return `// Text
-{
-	// Keep each deadline in a host signal initialized with ui.NewSignal(time.Time{}).
-	c := ui.Current()
-	due, done := model.TextDue, model.TextDone
-	const label, completed = "Submit", "Submitted"
-	options := button.Options{
-		Style: button.Style{
-			Variant: button.Primary,
-			Busy:    func() bool { return !due.Get().IsZero() && !done.Get() },
-		},
-		EndIcon: func() *ui.SVG {
-			if done.Get() {
-				return icons.Check()
-			}
-			return nil
-		},
-	}
-	b := button.LoadingButton(func() string {
-		if done.Get() {
-			return completed
-		}
-		return label
-	}, options).Style(style.AlignSelf(style.Center))
-	b.Style(style.Dynamic(func() style.Attr {
-		t := c.Theme()
-		w := c.ShapeText(completed, style.Of(style.Font(t.Font), style.FontSize(t.FontSize), style.FontWeight(style.Medium)), 0).Width
-		return style.MinWidth(w + options.Style.Size.IconSize() + theme.SpaceInline + 2*t.Space(3) + 2)
-	}))
-	// The example simulates a 1.2 s job. In production use the actual result.
-	b.OnClick(func() {
-		done.Set(false)
-		due.Set(c.Now().Add(1200 * time.Millisecond))
-	})
-	visible, hidden := b.InView(ui.InViewOptions{}), c.WindowHidden()
-	ui.Watch(func() time.Time {
-		if hidden.Get() || !visible.Get() {
-			return time.Time{}
-		}
-		return due.Get()
-	}, func(at, _ time.Time) {
-		if at.IsZero() {
-			return
-		}
-		remaining := at.Sub(c.Now())
-		if remaining <= 0 {
-			done.Set(true)
-			return
-		}
-		ui.OnCleanup(c.After(remaining, func() {
-			if due.Peek() == at && visible.Peek() && !hidden.Peek() {
-				done.Set(true)
-			}
-		}))
-	})
-}
-
-// Leading icon
-{
-	// Keep each deadline in a host signal initialized with ui.NewSignal(time.Time{}).
-	c := ui.Current()
-	due, done := model.ReplaceDue, model.ReplaceDone
-	const label, completed = "Submit", "Submitted"
-	options := button.Options{
-		Style: button.Style{
-			Variant: button.Primary,
-			Busy:    func() bool { return !due.Get().IsZero() && !done.Get() },
-		},
-		Icon: func() *ui.SVG {
-			if done.Get() {
-				return icons.Check()
-			}
-			return icons.Download()
-		},
-	}
-	b := button.LoadingButton(func() string {
-		if done.Get() {
-			return completed
-		}
-		return label
-	}, options).Style(style.AlignSelf(style.Center))
-	b.Style(style.Dynamic(func() style.Attr {
-		t := c.Theme()
-		w := c.ShapeText(completed, style.Of(style.Font(t.Font), style.FontSize(t.FontSize), style.FontWeight(style.Medium)), 0).Width
-		return style.MinWidth(w + options.Style.Size.IconSize() + theme.SpaceInline + 2*t.Space(3) + 2)
-	}))
-	// The example simulates a 1.2 s job. In production use the actual result.
-	b.OnClick(func() {
-		done.Set(false)
-		due.Set(c.Now().Add(1200 * time.Millisecond))
-	})
-	visible, hidden := b.InView(ui.InViewOptions{}), c.WindowHidden()
-	ui.Watch(func() time.Time {
-		if hidden.Get() || !visible.Get() {
-			return time.Time{}
-		}
-		return due.Get()
-	}, func(at, _ time.Time) {
-		if at.IsZero() {
-			return
-		}
-		remaining := at.Sub(c.Now())
-		if remaining <= 0 {
-			done.Set(true)
-			return
-		}
-		ui.OnCleanup(c.After(remaining, func() {
-			if due.Peek() == at && visible.Peek() && !hidden.Peek() {
-				done.Set(true)
-			}
-		}))
-	})
-}
-
-// Icon only
-{
-	// Keep each deadline in a host signal initialized with ui.NewSignal(time.Time{}).
-	c := ui.Current()
-	due, done := model.IconDue, model.IconDone
-	const label, completed = "Submit", "Submitted"
-	options := button.Options{
-		Style: button.Style{
-			Variant:  button.Primary,
-			IconOnly: true,
-			Busy:     func() bool { return !due.Get().IsZero() && !done.Get() },
-		},
-		Icon: func() *ui.SVG {
-			if done.Get() {
-				return icons.Check()
-			}
-			return icons.RefreshCw()
-		},
-	}
-	b := button.LoadingButton(func() string {
-		if done.Get() {
-			return completed
-		}
-		return label
-	}, options).Style(style.AlignSelf(style.Center))
-	// The example simulates a 1.2 s job. In production use the actual result.
-	b.OnClick(func() {
-		done.Set(false)
-		due.Set(c.Now().Add(1200 * time.Millisecond))
-	})
-	visible, hidden := b.InView(ui.InViewOptions{}), c.WindowHidden()
-	ui.Watch(func() time.Time {
-		if hidden.Get() || !visible.Get() {
-			return time.Time{}
-		}
-		return due.Get()
-	}, func(at, _ time.Time) {
-		if at.IsZero() {
-			return
-		}
-		remaining := at.Sub(c.Now())
-		if remaining <= 0 {
-			done.Set(true)
-			return
-		}
-		ui.OnCleanup(c.After(remaining, func() {
-			if due.Peek() == at && visible.Peek() && !hidden.Peek() {
-				done.Set(true)
-			}
-		}))
-	})
-}`, "examples/button/async.go", true
 	}
 	return "", "", false
 }

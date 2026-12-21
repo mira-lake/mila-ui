@@ -4,33 +4,33 @@ package gallery
 
 func compiledGalleryExample(code string) (string, string, bool) {
 	switch {
-	case code <= "BarChart-01":
+	case code <= "Badge-06":
 		return compiledGalleryExamplePart01(code)
-	case code <= "Button-08":
+	case code <= "Button-07":
 		return compiledGalleryExamplePart02(code)
-	case code <= "Composer-02":
+	case code <= "CodeEditor-13":
 		return compiledGalleryExamplePart03(code)
-	case code <= "DesignFoundation-02#live-catalog":
+	case code <= "Descriptions-08":
 		return compiledGalleryExamplePart04(code)
-	case code <= "Drawer-01":
+	case code <= "Divider-03":
 		return compiledGalleryExamplePart05(code)
-	case code <= "Gauge-03":
+	case code <= "Filter-01":
 		return compiledGalleryExamplePart06(code)
-	case code <= "List-02":
+	case code <= "LineChart-04":
 		return compiledGalleryExamplePart07(code)
-	case code <= "MenuBar-01":
+	case code <= "Menu-09":
 		return compiledGalleryExamplePart08(code)
-	case code <= "ProgressRing-01":
+	case code <= "PieChart-03":
 		return compiledGalleryExamplePart09(code)
-	case code <= "Recorder-01":
+	case code <= "ReadingRow-03":
 		return compiledGalleryExamplePart10(code)
-	case code <= "SessionMenu-01":
+	case code <= "SelectionToolbar-01":
 		return compiledGalleryExamplePart11(code)
-	case code <= "Sparkline-01":
+	case code <= "Slider-03":
 		return compiledGalleryExamplePart12(code)
-	case code <= "Table-03":
+	case code <= "Table-02":
 		return compiledGalleryExamplePart13(code)
-	case code <= "Timer-03":
+	case code <= "ThreadInfo-03":
 		return compiledGalleryExamplePart14(code)
 	case code <= "WorktreeMenu-01":
 		return compiledGalleryExamplePart15(code)

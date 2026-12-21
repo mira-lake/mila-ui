@@ -419,6 +419,8 @@ func selectCatalogPreview(e CatalogEntry) previewSpec {
 // not a per-form renderer that captures a family index.
 func (s *State) renderNamedPreview(id string) {
 	switch id {
+	case "request-review":
+		s.showApprovalExample(true)
 	case speechBubbleInlineTagsID:
 		renderSpeechBubbleInlinePreview()
 	case composerShellID:

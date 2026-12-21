@@ -4,6 +4,193 @@ package gallery
 
 func compiledGalleryExamplePart05(code string) (string, string, bool) {
 	switch code {
+	case "Descriptions-09":
+		return `// Initialize model.Selected with ui.NewSignal("stable") on the owning model.
+path := "/collections/northstar/research/field-notes/seasonal-observations/reference-index.md"
+choices := []picker.SelectOption{
+	{ID: "stable", Label: "Stable release", Group: "Published"},
+	{ID: "preview", Label: "Preview — extended seasonal observations and reference appendices", Group: "Drafts", Description: "A fictional option demonstrating long labels and grouping"},
+	{ID: "archived", Label: "Archived edition (unavailable)", Group: "Drafts", Disabled: true},
+}
+ui.Column().Style(style.Width(style.Fill), style.MaxWidth(520), style.MinWidth(0)).Children(func() {
+	descriptions.Descriptions([]descriptions.DescriptionItem{
+		{ID: "object", Label: prop.Str("Object"), Icon: icons.Box, SingleLine: true, Content: func() {
+			link.Link("Northstar Archive", "https://example.com/collections/northstar", link.Options{}).Style(style.SingleLine(true), style.FontSize(13))
+		}},
+		{ID: "availability", Label: prop.Str("Availability"), Icon: icons.Shield, SingleLine: true, Content: func() {
+			ui.Row().Children(func() {
+				tag.Tag("Available", tag.Options{Tone: func() tag.Tone { return tag.Success }}).Role(ui.RoleStatus).Label("Available")
+			})
+		}},
+		{ID: "path", Label: prop.Str("Path"), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+				descriptions.PathValue(path, descriptions.PathValueOptions{Compact: true}).Style(style.Grow(1))
+				button.CopyButton("Copy full path", path, button.CopyButtonOptions{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+				}).Style(
+					style.Width(24), style.Height(24), style.NoShrink(true),
+					style.TextColor(style.Palette.TextMuted),
+					style.Hover(style.TextColor(style.Palette.Text)),
+					style.Focused(style.TextColor(style.Palette.Text)),
+				)
+			})
+		}},
+		{ID: "channel", Label: prop.Str("Channel"), Icon: icons.GitBranch, SingleLine: true, Content: func() {
+			picker.Select(model.Selected, choices, picker.SelectOptions{
+				Label:        prop.Str("Channel"),
+				Variant:      picker.SelectMinimal,
+				FlushLeading: true,
+				OnChange:     onChannelChange,
+			})
+		}},
+		{ID: "notes", Label: prop.Str("Notes"), Icon: icons.FileText, Value: prop.Str("Seasonal notes and reference material.")},
+	}, descriptions.Options{
+		Label:      prop.Str("Collection details"),
+		Compact:    true,
+		LabelWidth: 108,
+	})
+})`, "examples/descriptions/descriptions.go", true
+	case "DesignFoundation-01#colors":
+		return `for _, color := range []func(*theme.Tokens) style.Color{
+	func(p *theme.Tokens) style.Color { return p.Brand.Primary },
+	func(p *theme.Tokens) style.Color { return p.Native.Accent },
+	func(p *theme.Tokens) style.Color { return p.Native.Danger },
+	func(p *theme.Tokens) style.Color { return p.Action.DangerFill },
+	func(p *theme.Tokens) style.Color { return p.Native.Success },
+	func(p *theme.Tokens) style.Color { return p.Native.Warning },
+} {
+	ui.Box().Style(style.Width(44), style.Height(24), theme.Style(func(tok *theme.Tokens) style.Attr {
+		return style.Of(style.Radius(tok.Radius.Control), style.Background(color(tok)))
+	}))
+}
+// Canvas text roles include Text.Primary, Text.Secondary, Text.Tertiary and Text.Muted.`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#composition":
+		return `fast, edit, applied := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(false)
+button.ActionGroup().Style(style.Gap(12)).Children(func() {
+	button.ModeButton(edit, [2]button.ButtonMode{
+		{Label: prop.Str("Review"), Icon: icons.Eye},
+		{Label: prop.Str("Edit"), Icon: icons.Pencil},
+	}, button.Style{})
+	button.ToggleButton(fast, "Fast", button.Options{Icon: icons.Zap})
+	button.Button("Apply changes", button.Options{
+		Style: button.Style{Variant: button.Primary}, Icon: icons.Check,
+	}).OnClick(func() { applied.Set(true) })
+})
+ui.Show(applied.Get, func() { ui.Text("Applied") })`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#emphasis":
+		return `for _, action := range []struct {
+	label   string
+	variant button.Variant
+}{
+	{"Apply", button.Primary},
+	{"Save draft", button.Neutral},
+	{"More", button.Quiet},
+	{"Delete", button.Danger},
+} {
+	button.Button(action.label, button.Options{
+		Style: button.Style{Variant: action.variant},
+	})
+}`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#geometry":
+		return `ui.Column().Style(style.Gap(theme.SpaceControl), style.Padding(theme.SpaceSection),
+	theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Panel) })).
+	Children(func() {
+		ui.Icon(icons.Sparkles()).Style(style.Width(theme.IconDefault), style.Height(theme.IconDefault))
+		ui.Box().Style(style.Height(theme.CapacityTrackHeight), style.Radius(theme.CapacityTrackRadius))
+	})`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#reading-type":
+		return `// Keep one reader per document and window. The host limits the column
+// to 760 DIP and supplies 20 DIP of inner padding.
+tokens := theme.TokensOf()
+markdown.Reader(reader, source, markdown.MarkdownReaderOptions{
+	BodySize:   tokens.Peek().Typography.ReadingSize,
+	HideHeader: true,
+})
+// Body 16 / line height 1.7. Heading and spacing ratios scale together.
+// Omit BodySize for the compact 14 DIP reader baseline.`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#sizes":
+		return `for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
+	button.Button(label, button.Options{Style: button.Style{Size: size}})
+}`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#states":
+		return `button.Button("Ready", button.Options{
+	Style: button.Style{Variant: button.Primary},
+})
+theme.WithReducedMotion(ui.NewSignal(true), func() {
+	button.LoadingButton("Processing", button.Options{
+		Style: button.Style{Variant: button.Primary, Busy: prop.True},
+	})
+})
+button.Button("Unavailable", button.Options{
+	Style: button.Style{Variant: button.Primary},
+}).Disabled(true)
+selected := ui.NewSignal(true)
+button.ToggleButton(selected, "Fast mode", button.Options{Icon: icons.Zap})`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#surfaces":
+		return `// Adopt a single appearance at the window root.
+appearance := theme.NewAppearance(theme.AppearanceOptions{
+	Mode:         theme.AppearanceBlack,
+	HighContrast: false,
+})
+tokens := theme.AdoptAppearance(appearance)
+ui.Column().Style(style.Padding(theme.SpaceControl),
+	theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Floating })).
+	MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() }).
+	Children(func() {
+		ui.Text("OLED panel").Style(style.TextColor(style.Palette.Text))
+		ui.Text("Space and strokes separate black surfaces.").Style(
+			style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Secondary })))
+	})`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#type":
+		return `ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+		ui.Text(role).Style(theme.TextRoleStyle(theme.TextCaption))
+		ui.Text(title).Style(theme.TextRoleStyle(theme.TextTitle))
+	})
+	ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+		ui.Text(section).Style(theme.TextRoleStyle(theme.TextSection))
+		ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+			ui.Text(body).Style(theme.TextRoleStyle(theme.TextBody))
+			ui.Text(help).Style(theme.TextRoleStyle(theme.TextBody))
+		})
+	})
+	ui.Text(metadata).Style(theme.TextRoleStyle(theme.TextCaption))
+})`, "examples/foundation/overview.go", true
+	case "DesignFoundation-02#accent-tones":
+		return `ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
+	theme.Style(func(tok *theme.Tokens) style.Attr {
+		return tok.ToneSurfaceStyle(tok.Accent.Purple, false)
+	})).Children(func() {
+	ui.Text("Reasoning").Style(theme.TextRoleStyle(theme.TextLabel))
+})
+ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
+	theme.Style(func(tok *theme.Tokens) style.Attr {
+		return tok.ToneInteractiveStateStyle(tok.Accent.Teal, false, true, false)
+	})).Children(func() {
+	ui.Text("Streaming").Style(theme.TextRoleStyle(theme.TextLabel))
+})`, "examples/foundation/color.go", true
+	case "DesignFoundation-02#chart-series":
+		return `tokens := theme.TokensOf()
+for i := range tokens.Peek().Chart.Series {
+	ui.Box().Style(style.Width(24), style.Height(12), theme.Style(func(tok *theme.Tokens) style.Attr {
+		return style.Of(style.Radius(tok.Radius.Small), style.Background(tok.Chart.Series[i]))
+	}))
+}`, "examples/foundation/color.go", true
+	case "DesignFoundation-02#live-catalog":
+		return `// Check the contrast of each token against its assigned surface.
+tokens := theme.TokensOf()
+catalog := ui.NewMemoFunc(func() []theme.TokenSpec { return tokens.Get().Catalog() }, nil)
+ui.Column().Style(style.Gap(theme.SpaceInline)).Children(func() {
+	for i := range catalog.Peek() {
+		ui.Show(func() bool { return catalog.Get()[i].Contrast != theme.ContrastUnchecked }, func() {
+			ui.Text(func() string {
+				spec := catalog.Get()[i]
+				ratio := theme.ContrastRatio(spec.Color, spec.Against)
+				return spec.Name + " · " + theme.ContrastGradeFor(ratio, spec.Contrast)
+			}).Style(theme.TextRoleStyle(theme.TextMono))
+		})
+	}
+})`, "examples/foundation/color.go", true
 	case "DesignFoundation-02#status-tones":
 		return `ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
 	theme.Style(func(tok *theme.Tokens) style.Attr {
@@ -684,187 +871,6 @@ ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Childr
 	Align:   divider.Center,
 	Text:    prop.Str("Today"),
 })`, "examples/divider/divider.go", true
-	case "Divider-04":
-		return `// Keep model.Expanded as a *ui.Signal[bool] for this window.
-ui.Show(model.Expanded, func() {
-	ui.Text("09:18 · Feedback from the previous review collected.")
-})
-divider.Divider(divider.Options{
-	Align: divider.Center,
-	Content: func() {
-		label := func() string {
-			if !model.Expanded.Get() {
-				return "Show earlier activity"
-			}
-			return "Hide earlier activity"
-		}
-		button.Button(label, button.Options{
-			Icon: func() *ui.SVG {
-				if model.Expanded.Get() {
-					return icons.ChevronDown()
-				}
-				return icons.ChevronUp()
-			},
-			Style: button.Style{Size: button.Small, Variant: button.Quiet},
-		}).Expanded(model.Expanded).OnClick(func() {
-			model.Expanded.Set(!model.Expanded.Peek())
-		})
-	},
-})
-
-divider.Divider(divider.Options{
-	Align: divider.Center,
-	Content: func() {
-		tag.Tag("3 unread", tag.Options{
-			Tone:       func() tag.Tone { return tag.Neutral },
-			Borderless: true,
-		})
-	},
-})`, "examples/divider/divider.go", true
-	case "Divider-05":
-		return `// Retain model.Expanded as a *ui.Signal[bool] on this window.
-tokens := theme.TokensOf()
-renderSummaryAction := func() {
-	label := func() string {
-		if !model.Expanded.Get() {
-			return "View summary"
-		}
-		return "Hide summary"
-	}
-	button.Button(label, button.Options{
-		Style: button.Style{Size: button.Small, Variant: button.Quiet},
-	}).Style(
-		style.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
-		style.FontWeight(400),
-		style.Padding(0, theme.SpaceInline),
-		style.TextColor(func() style.Color { return tokens.Get().Text.Secondary }),
-	).Expanded(model.Expanded).OnClick(func() {
-		model.Expanded.Set(!model.Expanded.Peek())
-	})
-}
-
-divider.Divider(divider.Options{
-	Align: divider.Center,
-	Content: func() {
-		ui.Icon(icons.NotebookPen()).Style(
-			style.Width(theme.IconSmall),
-			style.Height(theme.IconSmall),
-			style.NoShrink(true),
-		).AccessHidden(true)
-		ui.Text("Review notes collected").Style(
-			style.MinWidth(0),
-			style.SingleLine(true),
-			style.Ellipsis("…"),
-		)
-		renderSummaryAction()
-	},
-})
-ui.Show(model.Expanded, func() {
-	ui.Text("Align list labels, anchor frequent entries, and quiet secondary actions.").Style(
-		style.FontSize(func() float32 { return tokens.Get().Typography.Body }),
-		style.TextColor(style.Palette.TextMuted),
-		style.LineHeight(1.7),
-	)
-})`, "examples/divider/divider.go", true
-	case "Divider-06":
-		return `tokens := theme.TokensOf()
-divider.Divider(divider.Options{
-	Align: divider.Start,
-	Inset: true,
-	Content: func() {
-		ui.Icon(icons.History()).Style(
-			style.Width(theme.IconSmall),
-			style.Height(theme.IconSmall),
-			style.NoShrink(true),
-		).AccessHidden(true)
-		ui.Text("Review point").Style(
-			style.MinWidth(0),
-			style.SingleLine(true),
-			style.Ellipsis("…"),
-		)
-		ui.Text("· 10:42").Style(style.NoShrink(true))
-	},
-	Actions: func() {
-		anchor := button.Button("View summary", button.Options{
-			Style: button.Style{Size: button.Small, Variant: button.Quiet},
-		}).Style(
-			style.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
-			style.FontWeight(400),
-			style.Padding(0, theme.SpaceInline),
-			style.TextColor(func() style.Color { return tokens.Get().Text.Secondary }),
-		)
-		open := ui.NewSignal(false)
-		visible := anchor.InView(ui.InViewOptions{})
-		ui.Watch(visible.Get, func(shown, _ bool) {
-			if !shown {
-				open.Set(false)
-			}
-		})
-		anchor.HasPopup(ui.PopupDialog).Expanded(open).OnClick(func() {
-			open.Set(!open.Peek())
-		})
-		title := "Review summary"
-		surface.PopoverWith(anchor, open, surface.PopoverOptions{
-			Role:  ui.RoleDialog,
-			Label: prop.Str(title),
-		}, func() {
-			body := style.FontSize(func() float32 { return tokens.Get().Typography.Body })
-			ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
-				ui.Text(title).Style(style.Grow(1), body, style.FontWeight(600)).Role(ui.RoleHeading)
-				button.IconButton("Close summary", icons.X(), button.Style{
-					Size:    button.Small,
-					Variant: button.Quiet,
-				}).OnClick(func() { open.Set(false) })
-			})
-			ui.Text("Align list labels, anchor frequent entries, and quiet secondary actions.").Style(
-				body,
-				style.TextColor(style.Palette.TextMuted),
-				style.LineHeight(1.7),
-			).Selectable()
-		})
-	},
-})`, "examples/divider/divider.go", true
-	case "Drawer-01":
-		return `// Keep model.Open, model.Saved, model.Draft, and model.Scroll on the owning window model.
-button.Button("Open panel", button.Options{}).OnClick(func() {
-	model.Open.Set(true)
-})
-ui.Show(model.Saved.Get, func() {
-	ui.Text("Preferences saved").Role(ui.RoleStatus)
-})
-
-surface.Drawer(model.Open, surface.DrawerOptions{
-	Title:       prop.Str("Reading preferences"),
-	Description: prop.Str("Prepare a comfortable workspace for your next reading session."),
-	Side:        surface.DrawerRight,
-}, func() {
-	input.SettingRow(input.FieldOptions{
-		Label:   prop.Str("Workspace name"),
-		Stacked: true,
-	}, func() ui.Element {
-		field := input.Input(model.Draft, input.Options{
-			Label: prop.Str("Workspace name"),
-		})
-		if ui.Untrack(model.Scroll.Y) == 0 {
-			field.AutoFocus()
-		}
-		return field.Element
-	})
-	for i := range 14 {
-		ui.Column().Style(style.Gap(6)).Children(func() {
-			ui.Text(fmt.Sprintf("%02d · Reading and organization", i+1)).Style(style.FontWeight(500))
-			ui.Text("Keep related materials in a workspace, with a clear title and source for each note. Arrange reading by topic and return to where you left off.").
-				Style(style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
-		})
-	}
-}, func() {
-	button.Button("Save preferences", button.Options{
-		Style: button.Style{Variant: button.Primary},
-	}).OnClick(func() {
-		model.Saved.Set(true)
-		model.Open.Set(false)
-	})
-}, model.Scroll)`, "examples/drawer/drawer.go", true
 	}
 	return "", "", false
 }

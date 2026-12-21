@@ -493,6 +493,26 @@ appearance.ThemePicker(&model.Picker, host.Options, appearance.ThemePickerOption
 		// Dispatch persistence separately if required by the host.
 	},
 })`, "examples/appearance/appearance.go", true
+	case "Approval-01":
+		return `var state approval.State
+state.SetOpen(true)
+decision := ui.NewSignal("")
+answered := func() bool { return decision.Get() != "" }
+approval.Card(&state, approval.Options{
+	Name: prop.Str("Command"), Summary: prop.Str("Check files"),
+	Command:  &approval.Command{CWD: "/project", Text: "git status --short"},
+	ReadOnly: answered, Attention: prop.Not(answered),
+	Status: func() string {
+		if answered() {
+			return decision.Get()
+		}
+		return "Needs approval"
+	},
+	Actions: []approval.Action{
+		{Key: "decline", Label: "Decline", OnClick: func() { decision.Set("Declined") }},
+		{Key: "accept", Label: "Allow once", Primary: true, OnClick: func() { decision.Set("Allowed once") }},
+	},
+})`, "examples/approval/approval.go", true
 	case "AreaChart-01":
 		return `// Import github.com/egoist/mygo/ui/chart as mygochart.
 // Retain one chart.AreaChartState per chart on the owning window model.
@@ -847,47 +867,6 @@ sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 	SelectedID: state.Folder.Get,
 	OnSelect:   state.Folder.Set,
 }).Style(style.Width(248), style.Height(156))`, "examples/badge/badge.go", true
-	case "BarChart-01":
-		return `// Retain one chart.BarChartState per chart/window.
-// Adopt snapshots on the UI thread outside View; category order belongs to the host.
-if !model.Initialized {
-	snapshot := chart.BarChartSnapshot{
-		Categories: []chart.BarChartCategory{
-			{ID: "category-0", Label: "Mon"},
-			{ID: "category-1", Label: "Tue"},
-			{ID: "category-2", Label: "Wed"},
-			{ID: "category-3", Label: "Thu"},
-			{ID: "category-4", Label: "Fri"},
-			{ID: "category-5", Label: "Sat"},
-			{ID: "category-6", Label: "Sun"},
-		},
-		Series: []chart.BarChartSeries{
-			{ID: "series-0", Label: "Sol", Values: []float64{35, 41.8, 45, 42.8, 36.4, 29.3, 25.2}},
-		},
-	}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-chart.BarChart(&model.Chart, chart.BarChartOptions{
-	Label:       prop.Str("Usage by category · Sample data"),
-	Description: prop.Str("Use Left and Right on vertical charts, or Up and Down on horizontal charts. Home and End jump to the first and last categories. Esc clears the selection."),
-	Unit:        prop.Str("kToken"),
-	Height:      250,
-	Mode:        chart.BarGrouped,
-	Horizontal:  false,
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string {
-		v = math.Round(v*10) / 10
-		if v == 0 {
-			v = 0
-		}
-		return fmt.Sprintf("%g", v)
-	},
-})`, "examples/chart/bar.go", true
 	}
 	return "", "", false
 }

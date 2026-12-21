@@ -4,6 +4,135 @@ package gallery
 
 func compiledGalleryExamplePart15(code string) (string, string, bool) {
 	switch code {
+	case "ThreadInfo-04":
+		return `// Retain state.Artifacts per panel and call Reset on cleanup.
+ui.OnCleanup(state.Artifacts.Reset)
+threadpanel.ArtifactsPanel(&state.Artifacts, data, threadpanel.ArtifactsOptions{
+	Width:             360,
+	OnSelect:          selectArtifact,
+	OnOpenInWorkspace: openArtifactFile,
+	OnJumpToTurn:      jumpToTurn,
+	OnSelectVersion:   selectArtifactVersion,
+}).Key("thread-artifacts").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
+	case "ThreadInfo-05":
+		return `// Retain state.Files per panel and call Reset on cleanup.
+ui.OnCleanup(state.Files.Reset)
+slot := ui.Column().Style(style.Size(style.Fill), style.Align(style.Center))
+size := slot.Size()
+slot.Children(func() {
+	width := ui.NewMemo(func() float32 {
+		return min(float32(760), max(float32(380), size.Get().Width-24))
+	})
+	threadpanel.FilesPanel(&state.Files, data, threadpanel.FilesOptions{
+		Prefs:         &prefs.Files,
+		OnPrefsChange: saveFilesPrefs,
+		ReadOnly:      prop.False,
+		OnSelectFile:  selectFile,
+		OnCloseFile:   closeFile,
+		OnCloseFiles:  closeFiles,
+		OnOpenInTab:   openFileInMainTab,
+		OnCopyPath:    showCopiedPath,
+		OnChange:      markDraft,
+		OnSave:        saveFile,
+		OnLink:        openLink,
+	}).Key("thread-files").Style(style.Width(width.Get))
+})`, "examples/threadinfo/threadinfo.go", true
+	case "ThreadInfo-06":
+		return `// Retain state.Collaboration per panel and call Reset on cleanup.
+ui.OnCleanup(state.Collaboration.Reset)
+threadpanel.CollaborationPanel(&state.Collaboration, data, threadpanel.CollaborationOptions{
+	Prefs:                &prefs.Collaboration,
+	OnPrefsChange:        saveCollabPrefs,
+	OnOpen:               focusMember,
+	OnOpenInTab:          openMemberInMainTab,
+	OnToggleSubscription: toggleMemberSubscription,
+	OnStop:               stopSubscribedWorker,
+}).Key("thread-collaboration").Style(style.Width(380))`, "examples/threadinfo/threadinfo.go", true
+	case "Timeline-01":
+		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
+// model.Pinned, and model.Expanded on the owning model.
+items := []list.Item{
+	{ID: "item-0", Title: "Design notes", Context: "docs/design", Time: "3m", Icon: icons.FileText()},
+	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Time: "6m", Icon: icons.Globe()},
+	{ID: "item-2", Title: "Data import", Context: "services/import", Time: "9m", Icon: icons.Database()},
+	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Time: "12m", Icon: icons.GitCompare()},
+}
+for i := range items {
+	id, title := items[i].ID, items[i].Title
+	items[i].Actions = func() {
+		label := func() string {
+			if model.Pinned.Get() == id {
+				return "Unpin item · " + title
+			}
+			return "Pin item · " + title
+		}
+		palette := theme.TokensOf()
+		toggle := func() {
+			if model.Pinned.Peek() == id {
+				model.Pinned.Set("")
+			} else {
+				model.Pinned.Set(id)
+			}
+		}
+		button.IconButton(label, icons.Pin(), button.Style{
+			Variant: button.Quiet,
+			Size:    button.Small,
+		}).Style(style.Dynamic(func() style.Attr {
+			if model.Pinned.Get() == id {
+				return style.TextColor(palette.Get().Brand.Primary)
+			}
+			return style.Of(
+				style.TextColor(palette.Get().Text.Muted.Alpha(0.55)),
+				style.Hover(style.TextColor(style.Palette.Text)),
+				style.FocusVisible(style.TextColor(style.Palette.Text)),
+			)
+		})).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
+	}
+}
+list.List(&model.List, items, list.Options{
+	Label:            prop.Str("Compact timeline"),
+	SelectedID:       model.Selected.Get,
+	Timeline:         true,
+	EmptyMessage:     prop.Str("No items yet"),
+	Expanded:         model.Expanded.Get,
+	OnExpandedChange: model.Expanded.Set,
+	OnSelect:         model.Selected.Set,
+	OnActivate:       model.Activated.Set,
+}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
+	case "Timer-01":
+		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
+	timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
+		Label:   prop.Str("Elapsed time"),
+		Format:  timer.Decimal,
+		Variant: timer.Soft,
+		Size:    timer.Medium,
+		Status:  func() timer.Status { return timer.Idle },
+	})
+})`, "examples/timer/timer.go", true
+	case "Timer-02":
+		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
+	for _, variant := range []timer.Variant{timer.Soft, timer.Outline, timer.Plain} {
+		timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  timer.Decimal,
+			Variant: variant,
+			Size:    timer.Medium,
+			Status:  func() timer.Status { return timer.Idle },
+		}).Key(variant)
+	}
+})`, "examples/timer/timer.go", true
+	case "Timer-03":
+		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
+	for _, size := range []timer.Size{timer.Small, timer.Medium, timer.Large} {
+		timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  timer.Decimal,
+			Variant: timer.Soft,
+			Size:    size,
+			Status:  func() timer.Status { return timer.Idle },
+		}).Key(size)
+	}
+})`, "examples/timer/timer.go", true
 	case "Timer-04":
 		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 	for _, format := range []timer.Format{timer.Clock, timer.Decimal, timer.Hours, timer.Compact} {

@@ -4,6 +4,202 @@ package gallery
 
 func compiledGalleryExamplePart09(code string) (string, string, bool) {
 	switch code {
+	case "Menu-10":
+		return `// Initialize model.Open with ui.NewSignal(false) and model.AccountID with ui.NewSignal("").
+adaAvatar := badge.AvatarItem{Name: "Ada Morgan", Shape: badge.AvatarCircle, Background: style.Hex("#e9dfd5")}
+samAvatar := badge.AvatarItem{Name: "Sam Rivera", Shape: badge.AvatarCircle, Background: style.Hex("#dfebdc")}
+linAvatar := badge.AvatarItem{Name: "Lin Chen", Shape: badge.AvatarCircle, Background: style.Hex("#e8e0f2")}
+
+selectedAda := ui.NewMemo(func() bool { id := model.AccountID.Get(); return id == "ada" || id == "" })
+selectedSam := ui.NewMemo(func() bool { return model.AccountID.Get() == "sam" })
+selectedLin := ui.NewMemo(func() bool { return model.AccountID.Get() == "lin" })
+identity := ui.NewMemo(func() *menu.MenuIdentity {
+	switch model.AccountID.Get() {
+	case "sam":
+		return &menu.MenuIdentity{Name: "Sam Rivera", Detail: "Personal workspace", Avatar: samAvatar}
+	case "lin":
+		return &menu.MenuIdentity{Name: "Lin Chen", Detail: "Personal workspace", Avatar: linAvatar}
+	default:
+		return &menu.MenuIdentity{Name: "Ada Morgan", Detail: "Personal workspace", Avatar: adaAvatar}
+	}
+})
+groups := []menu.MenuGroup{{
+	ID:    "accounts",
+	Label: "Your accounts",
+	Items: []menu.Entry{
+		{ID: "ada", Label: "Ada Morgan", Description: "ada@example.com", Avatar: &adaAvatar, Selected: selectedAda},
+		{ID: "sam", Label: "Sam Rivera", Description: "sam@example.com", Avatar: &samAvatar, Selected: selectedSam},
+		{ID: "lin", Label: "Lin Chen", Description: "lin@example.com", Avatar: &linAvatar, Selected: selectedLin},
+	},
+}}
+menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:           prop.Str("Switch account"),
+	TriggerIdentity: identity.Get,
+	HeaderIdentity:  identity.Get,
+	Width:           288,
+	MaxHeight:       440,
+	Footer: func() []menu.MenuFooterAction {
+		return []menu.MenuFooterAction{
+			{ID: "add", Label: "Add account", Icon: icons.Plus()},
+			{ID: "manage", Label: "Manage", Icon: icons.Settings()},
+		}
+	},
+	OnAction: func(id string) {
+		switch id {
+		case "ada", "sam", "lin":
+			model.AccountID.Set(id)
+		}
+		onAction(id)
+	},
+})`, "examples/menu/rich.go", true
+	case "Menu-11":
+		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
+groups := []menu.MenuGroup{
+	{
+		ID:    "add",
+		Label: "Add",
+		Items: []menu.Entry{
+			{ID: "attachments", Label: "Files and folders", Icon: icons.Paperclip()},
+			{ID: "goal", Label: "Goal", Icon: icons.Target(), Description: "Set a goal for faster results", InlineDescription: true},
+			{ID: "plan", Label: "Plan mode", Icon: icons.ListChecks(), Description: "Manage complex tasks", InlineDescription: true},
+		},
+	},
+	{
+		ID:    "create",
+		Label: "Creation tools",
+		Items: []menu.Entry{
+			{ID: "document", Label: "Document", Icon: icons.FileText(), Description: "Create and edit documents", InlineDescription: true},
+			{ID: "spreadsheet", Label: "Spreadsheet", Icon: icons.Table2(), Description: "Generate a spreadsheet", InlineDescription: true},
+			{ID: "slides", Label: "Presentation", Icon: icons.Presentation(), Description: "Create presentation assets", InlineDescription: true},
+			{ID: "code", Label: "Code block", Icon: icons.CodeXml(), Description: "Write and edit existing code", InlineDescription: true},
+		},
+	},
+}
+menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:     prop.Str("Add"),
+	Width:     360,
+	MaxHeight: 420,
+	OnAction:  onAction,
+})`, "examples/menu/rich.go", true
+	case "Menu-12":
+		return `// Initialize model.Open and each *ui.Signal field in prefs on the owning model.
+sortCreated := ui.NewMemo(func() bool { return prefs.SortBy.Get() == "created" })
+sortUpdated := ui.NewMemo(func() bool { return prefs.SortBy.Get() == "updated" })
+sortSubmenu := []menu.MenuGroup{{
+	ID: "sort-choices",
+	Items: []menu.Entry{
+		{ID: "sort-created", Label: "Created", Icon: icons.Clock(), Selected: sortCreated, KeepOpen: true},
+		{ID: "sort-updated", Label: "Updated", Icon: icons.Clock(), Selected: sortUpdated, KeepOpen: true},
+	},
+}}
+filterSubmenu := []menu.MenuGroup{{
+	ID:    "filter-facets",
+	Label: "Filter",
+	Items: []menu.Entry{{
+		ID:    "facet-type",
+		Label: "Type",
+		Icon:  icons.MessageSquare(),
+		Children: []menu.MenuGroup{{
+			ID:    "facet-type-opts",
+			Label: "Type",
+			Items: []menu.Entry{
+				{ID: "type-agent", Label: "Agent", Checked: prefs.TypeAgent, Control: menu.ControlCheckbox},
+				{ID: "type-cli", Label: "CLI", Checked: prefs.TypeCLI, Control: menu.ControlCheckbox},
+			},
+		}},
+	}},
+}}
+visibilitySubmenu := []menu.MenuGroup{{
+	ID:    "vis-props",
+	Label: "Properties",
+	Items: []menu.Entry{
+		{ID: "vis-updated", Label: "Updated", Icon: icons.Clock(), Checked: prefs.ShowUpdated, Control: menu.ControlVisibility},
+		{ID: "vis-status", Label: "Status", Icon: icons.CircleDot(), Checked: prefs.ShowStatus, Control: menu.ControlVisibility},
+	},
+}}
+groups := func() []menu.MenuGroup {
+	return []menu.MenuGroup{
+		{
+			ID:          "properties",
+			Label:       "Properties",
+			ActionLabel: "Reset",
+			OnAction:    resetPrefs,
+			Items: []menu.Entry{
+				{ID: "sort", Label: "Sort", Icon: icons.ArrowUpDown(), Value: prefs.SortBy.Get(), Active: true, Children: sortSubmenu},
+				{ID: "filter", Label: "Filter", Icon: icons.ListFilter(), SearchPlaceholder: "Search filters...", Children: filterSubmenu},
+				{ID: "visibility", Label: "Display properties", Icon: icons.Eye(), Children: visibilitySubmenu},
+				{ID: "compact", Label: "Compact view", Icon: icons.Minimize2(), Checked: prefs.Compact, Control: menu.ControlSwitch},
+				{ID: "hide-hib", Label: "Hide hibernated", Icon: icons.Moon(), Checked: prefs.HideHibernated, Control: menu.ControlSwitch},
+			},
+		},
+		{
+			ID:    "actions",
+			Label: "Actions",
+			Items: []menu.Entry{
+				{ID: "new-folder", Label: "New folder", Icon: icons.FolderPlus()},
+			},
+		},
+	}
+}
+menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:     prop.Str("View options"),
+	Width:     264,
+	MaxHeight: 480,
+	OnAction: func(id string) {
+		switch id {
+		case "sort-created":
+			prefs.SortBy.Set("created")
+		case "sort-updated":
+			prefs.SortBy.Set("updated")
+		}
+		onAction(id)
+	},
+})`, "examples/menu/rich.go", true
+	case "MenuBar-01":
+		return `// Initialize model.BarOpen with ui.NewSignal("") on the owning model.
+menus := []menubar.MenuBarMenu{
+	{
+		ID:    "file",
+		Label: "File",
+		Groups: []menu.MenuGroup{{
+			ID: "file-actions",
+			Items: []menu.Entry{
+				{ID: "new", Label: "New file"},
+				{ID: "open", Label: "Open folder"},
+				{ID: "save", Label: "Save"},
+			},
+		}},
+	},
+	{
+		ID:    "edit",
+		Label: "Edit",
+		Groups: []menu.MenuGroup{{
+			ID: "edit-actions",
+			Items: []menu.Entry{
+				{ID: "rename", Label: "Rename", Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}},
+				{ID: "export", Label: "Export…", Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}},
+			},
+		}},
+	},
+	{
+		ID:    "more",
+		Label: "More",
+		Groups: []menu.MenuGroup{{
+			ID: "more-actions",
+			Items: []menu.Entry{
+				{ID: "settings", Label: "Settings"},
+				{ID: "help", Label: "Help"},
+			},
+		}},
+	},
+}
+bar := menubar.MenuBar(model.BarOpen, menus, menubar.Options{
+	Label:    prop.Str("Application menu bar"),
+	Width:    224,
+	OnAction: onAction,
+})
+bar.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
+bar.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menubar.go", true
 	case "MenuBar-02":
 		return `// Initialize model.BarOpen with ui.NewSignal("") on the owning model.
 menus := []menubar.MenuBarMenu{
@@ -689,68 +885,6 @@ chart.PieChart(&model.Chart, chart.PieChartOptions{
 	Error:       prop.Str(""),
 	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
 })`, "examples/chart/pie.go", true
-	case "PieChart-04":
-		return `// Retain model.Chart and model.Selected (initialized with ui.NewSignal("")) on the owning window model.
-snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
-	{ID: "model-0", Label: "Sol", Value: 42},
-	{ID: "model-1", Label: "Astra", Value: 28},
-	{ID: "model-2", Label: "Terra", Value: 18},
-	{ID: "model-3", Label: "Luna", Value: 12},
-}}
-if !model.Initialized {
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-chart.PieChart(&model.Chart, chart.PieChartOptions{
-	Label:       prop.Str("Usage by model · Sample data"),
-	Description: prop.Str("Hover or use the arrows to inspect without selecting. Click or press Enter to choose a category. Select it again or choose All categories to show everything."),
-	Unit:        prop.Str("kToken"),
-	Height:      260,
-	Donut:       true,
-	ShowTotal:   true,
-	CenterLabel: prop.Str("Visible total"),
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-	HideReadout: true,
-	SelectedID:  model.Selected.Get,
-	OnActivate: func(id string) {
-		if model.Selected.Peek() == id {
-			model.Selected.Set("")
-		} else {
-			model.Selected.Set(id)
-		}
-	},
-})
-// Match the legend's first-seen order in this initial snapshot.
-for slot, item := range snapshot.Items {
-	ui.Show(func() bool { return model.Selected.Get() == "" || model.Selected.Get() == item.ID }, func() {
-		dotColor := theme.Color(func(tok *theme.Tokens) style.Color {
-			return tok.Chart.Series[slot%len(tok.Chart.Series)]
-		})
-		ui.Row().Key("detail-"+item.ID).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Padding(6, 0)).Children(func() {
-			ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(dotColor), style.Shrink(0)).AccessHidden(true)
-			ui.Show(func() bool { return model.Selected.Get() == item.ID }, func() {
-				ui.Text("Filtered").Role(ui.RoleStatus)
-			})
-			ui.Text(item.Label).Style(style.Grow(1))
-			value := fmt.Sprintf("%.0f kToken", item.Value)
-			if math.IsNaN(item.Value) {
-				value = "—"
-			}
-			ui.Text(value).Style(style.FontFeatures("tnum"))
-		})
-	})
-}`, "examples/chart/pie.go", true
-	case "ProgressRing-01":
-		return `progressring.Ring(5, 3, progressring.Options{
-	InProgress: func() int { return 1 },
-	Size:       progressring.Large,
-	Center:     prop.Str("3"),
-})`, "examples/progressring/progressring.go", true
 	}
 	return "", "", false
 }

@@ -4,6 +4,187 @@ package gallery
 
 func compiledGalleryExamplePart06(code string) (string, string, bool) {
 	switch code {
+	case "Divider-04":
+		return `// Keep model.Expanded as a *ui.Signal[bool] for this window.
+ui.Show(model.Expanded, func() {
+	ui.Text("09:18 · Feedback from the previous review collected.")
+})
+divider.Divider(divider.Options{
+	Align: divider.Center,
+	Content: func() {
+		label := func() string {
+			if !model.Expanded.Get() {
+				return "Show earlier activity"
+			}
+			return "Hide earlier activity"
+		}
+		button.Button(label, button.Options{
+			Icon: func() *ui.SVG {
+				if model.Expanded.Get() {
+					return icons.ChevronDown()
+				}
+				return icons.ChevronUp()
+			},
+			Style: button.Style{Size: button.Small, Variant: button.Quiet},
+		}).Expanded(model.Expanded).OnClick(func() {
+			model.Expanded.Set(!model.Expanded.Peek())
+		})
+	},
+})
+
+divider.Divider(divider.Options{
+	Align: divider.Center,
+	Content: func() {
+		tag.Tag("3 unread", tag.Options{
+			Tone:       func() tag.Tone { return tag.Neutral },
+			Borderless: true,
+		})
+	},
+})`, "examples/divider/divider.go", true
+	case "Divider-05":
+		return `// Retain model.Expanded as a *ui.Signal[bool] on this window.
+tokens := theme.TokensOf()
+renderSummaryAction := func() {
+	label := func() string {
+		if !model.Expanded.Get() {
+			return "View summary"
+		}
+		return "Hide summary"
+	}
+	button.Button(label, button.Options{
+		Style: button.Style{Size: button.Small, Variant: button.Quiet},
+	}).Style(
+		style.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+		style.FontWeight(400),
+		style.Padding(0, theme.SpaceInline),
+		style.TextColor(func() style.Color { return tokens.Get().Text.Secondary }),
+	).Expanded(model.Expanded).OnClick(func() {
+		model.Expanded.Set(!model.Expanded.Peek())
+	})
+}
+
+divider.Divider(divider.Options{
+	Align: divider.Center,
+	Content: func() {
+		ui.Icon(icons.NotebookPen()).Style(
+			style.Width(theme.IconSmall),
+			style.Height(theme.IconSmall),
+			style.NoShrink(true),
+		).AccessHidden(true)
+		ui.Text("Review notes collected").Style(
+			style.MinWidth(0),
+			style.SingleLine(true),
+			style.Ellipsis("…"),
+		)
+		renderSummaryAction()
+	},
+})
+ui.Show(model.Expanded, func() {
+	ui.Text("Align list labels, anchor frequent entries, and quiet secondary actions.").Style(
+		style.FontSize(func() float32 { return tokens.Get().Typography.Body }),
+		style.TextColor(style.Palette.TextMuted),
+		style.LineHeight(1.7),
+	)
+})`, "examples/divider/divider.go", true
+	case "Divider-06":
+		return `tokens := theme.TokensOf()
+divider.Divider(divider.Options{
+	Align: divider.Start,
+	Inset: true,
+	Content: func() {
+		ui.Icon(icons.History()).Style(
+			style.Width(theme.IconSmall),
+			style.Height(theme.IconSmall),
+			style.NoShrink(true),
+		).AccessHidden(true)
+		ui.Text("Review point").Style(
+			style.MinWidth(0),
+			style.SingleLine(true),
+			style.Ellipsis("…"),
+		)
+		ui.Text("· 10:42").Style(style.NoShrink(true))
+	},
+	Actions: func() {
+		anchor := button.Button("View summary", button.Options{
+			Style: button.Style{Size: button.Small, Variant: button.Quiet},
+		}).Style(
+			style.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+			style.FontWeight(400),
+			style.Padding(0, theme.SpaceInline),
+			style.TextColor(func() style.Color { return tokens.Get().Text.Secondary }),
+		)
+		open := ui.NewSignal(false)
+		visible := anchor.InView(ui.InViewOptions{})
+		ui.Watch(visible.Get, func(shown, _ bool) {
+			if !shown {
+				open.Set(false)
+			}
+		})
+		anchor.HasPopup(ui.PopupDialog).Expanded(open).OnClick(func() {
+			open.Set(!open.Peek())
+		})
+		title := "Review summary"
+		surface.PopoverWith(anchor, open, surface.PopoverOptions{
+			Role:  ui.RoleDialog,
+			Label: prop.Str(title),
+		}, func() {
+			body := style.FontSize(func() float32 { return tokens.Get().Typography.Body })
+			ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
+				ui.Text(title).Style(style.Grow(1), body, style.FontWeight(600)).Role(ui.RoleHeading)
+				button.IconButton("Close summary", icons.X(), button.Style{
+					Size:    button.Small,
+					Variant: button.Quiet,
+				}).OnClick(func() { open.Set(false) })
+			})
+			ui.Text("Align list labels, anchor frequent entries, and quiet secondary actions.").Style(
+				body,
+				style.TextColor(style.Palette.TextMuted),
+				style.LineHeight(1.7),
+			).Selectable()
+		})
+	},
+})`, "examples/divider/divider.go", true
+	case "Drawer-01":
+		return `// Keep model.Open, model.Saved, model.Draft, and model.Scroll on the owning window model.
+button.Button("Open panel", button.Options{}).OnClick(func() {
+	model.Open.Set(true)
+})
+ui.Show(model.Saved.Get, func() {
+	ui.Text("Preferences saved").Role(ui.RoleStatus)
+})
+
+surface.Drawer(model.Open, surface.DrawerOptions{
+	Title:       prop.Str("Reading preferences"),
+	Description: prop.Str("Prepare a comfortable workspace for your next reading session."),
+	Side:        surface.DrawerRight,
+}, func() {
+	input.SettingRow(input.FieldOptions{
+		Label:   prop.Str("Workspace name"),
+		Stacked: true,
+	}, func() ui.Element {
+		field := input.Input(model.Draft, input.Options{
+			Label: prop.Str("Workspace name"),
+		})
+		if ui.Untrack(model.Scroll.Y) == 0 {
+			field.AutoFocus()
+		}
+		return field.Element
+	})
+	for i := range 14 {
+		ui.Column().Style(style.Gap(6)).Children(func() {
+			ui.Text(fmt.Sprintf("%02d · Reading and organization", i+1)).Style(style.FontWeight(500))
+			ui.Text("Keep related materials in a workspace, with a clear title and source for each note. Arrange reading by topic and return to where you left off.").
+				Style(style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
+		})
+	}
+}, func() {
+	button.Button("Save preferences", button.Options{
+		Style: button.Style{Variant: button.Primary},
+	}).OnClick(func() {
+		model.Saved.Set(true)
+		model.Open.Set(false)
+	})
+}, model.Scroll)`, "examples/drawer/drawer.go", true
 	case "Drawer-02":
 		return `// Keep model.Open, model.Saved, model.Draft, and model.Scroll on the owning window model.
 button.Button("Open panel", button.Options{}).OnClick(func() {
@@ -693,196 +874,6 @@ filter.Editor(&model.State, model.Conditions, fields, filter.Options{
 	MenuStyle: filter.ClickMenu,
 	OnChange:  model.Conditions.Set,
 })`, "examples/filter/filter.go", true
-	case "Filter-02":
-		return `// Initialize model.Conditions with ui.NewSignalFunc([]filter.Condition{
-// 	{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
-// 	{ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}},
-// }, nil) on the owning model.
-fields := []filter.Field{
-	{
-		ID: "project", Label: "Project", Kind: filter.Choice, Icon: icons.Folder(), DefaultOperator: "eq",
-		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
-		Options:   []filter.Option{{ID: "p1", Label: "Atlas · Research workspace"}, {ID: "p2", Label: "Atlas"}},
-	},
-	{
-		ID: "status", Label: "Run status", Kind: filter.Choice, Icon: icons.CircleDot(),
-		Operators: []filter.Operator{{ID: "in", Label: "is any of"}},
-		Options:   []filter.Option{{ID: "running", Label: "Running"}, {ID: "idle", Label: "Idle"}, {ID: "failed", Label: "Failed"}},
-	},
-	{
-		ID: "unread", Label: "Unread", Kind: filter.Choice, Icon: icons.Mail(),
-		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
-		Options:   []filter.Option{{ID: "true", Label: "Yes"}, {ID: "false", Label: "No"}},
-	},
-	{
-		ID: "model", Label: "Model / program", Kind: filter.Choice, Icon: icons.Cpu(),
-		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
-		Options:   []filter.Option{{ID: "model-a", Label: "Nova"}, {ID: "model-b", Label: "Orion"}, {ID: "program", Label: "Local program"}},
-	},
-	{
-		ID: "activity", Label: "Last activity", Kind: filter.Choice, Icon: icons.Clock(),
-		Operators: []filter.Operator{{ID: "period", Label: "within"}},
-		Options:   []filter.Option{{ID: "24h", Label: "Past 24 hours"}, {ID: "7d", Label: "Past 7 days"}, {ID: "30d", Label: "Past 30 days"}},
-	},
-}
-filter.Editor(&model.State, model.Conditions, fields, filter.Options{
-	Stacked:   true,
-	MenuStyle: filter.ClickMenu,
-	OnChange:  model.Conditions.Set,
-})`, "examples/filter/filter.go", true
-	case "Filter-03":
-		return `// Initialize model.Conditions with ui.NewSignalFunc([]filter.Condition{
-// 	{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
-// 	{ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}},
-// }, nil) on the owning model.
-fields := []filter.Field{
-	{
-		ID: "project", Label: "Project", Kind: filter.Choice, Icon: icons.Folder(), DefaultOperator: "eq",
-		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
-		Options:   []filter.Option{{ID: "p1", Label: "Atlas · Research workspace"}, {ID: "p2", Label: "Atlas"}},
-	},
-	{
-		ID: "status", Label: "Run status", Kind: filter.Choice, Icon: icons.CircleDot(),
-		Operators: []filter.Operator{{ID: "in", Label: "is any of"}},
-		Options:   []filter.Option{{ID: "running", Label: "Running"}, {ID: "idle", Label: "Idle"}, {ID: "failed", Label: "Failed"}},
-	},
-	{
-		ID: "unread", Label: "Unread", Kind: filter.Choice, Icon: icons.Mail(),
-		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
-		Options:   []filter.Option{{ID: "true", Label: "Yes"}, {ID: "false", Label: "No"}},
-	},
-	{
-		ID: "model", Label: "Model / program", Kind: filter.Choice, Icon: icons.Cpu(),
-		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
-		Options:   []filter.Option{{ID: "model-a", Label: "Nova"}, {ID: "model-b", Label: "Orion"}, {ID: "program", Label: "Local program"}},
-	},
-	{
-		ID: "activity", Label: "Last activity", Kind: filter.Choice, Icon: icons.Clock(),
-		Operators: []filter.Operator{{ID: "period", Label: "within"}},
-		Options:   []filter.Option{{ID: "24h", Label: "Past 24 hours"}, {ID: "7d", Label: "Past 7 days"}, {ID: "30d", Label: "Past 30 days"}},
-	},
-}
-filter.Editor(&model.State, model.Conditions, fields, filter.Options{
-	Stacked:   false,
-	MenuStyle: filter.CascadingMenu,
-	OnChange:  model.Conditions.Set,
-})`, "examples/filter/filter.go", true
-	case "FloatingPanel-01":
-		return `// Keep model.Source as a *ui.Signal[floatingpanel.Source], advance Revision on edits,
-// and call model.Rename.Dismiss() to close the panel and return focus.
-smallQuiet := button.Style{Variant: button.Quiet, Size: button.Small}
-smallNeutral := button.Style{Variant: button.Neutral, Size: button.Small}
-aiStyle := button.Style{Variant: button.Neutral, Size: button.Small, Busy: model.AIBusy.Get}
-
-row.Anchor.Bind(ui.Row().Focusable()).Children(func() {
-	ui.Text(func() string { return model.Source.Get().Value })
-	button.IconButton("Rename", icons.Pencil(), smallQuiet).OnClick(func() {
-		model.Rename.OpenDraft(&row.Anchor, model.Source.Peek())
-	})
-})
-floatingpanel.TextPanel(&model.Rename, model.Source.Get, floatingpanel.TextPanelOptions{
-	PanelOptions: floatingpanel.PanelOptions{
-		Title:     prop.Str("Rename session"),
-		Subtitle:  prop.Str("Atlas Workspace"),
-		Placement: floatingpanel.PlacementEnd,
-		Backdrop:  floatingpanel.BackdropScrim,
-	},
-	Actions: func() {
-		button.Button("+ atlas-", button.Options{Style: smallNeutral}).OnClick(func() {
-			model.Rename.ReplaceDraft(model.Source.Peek().ID, "atlas-"+model.Rename.Draft())
-		})
-		button.LoadingButton("AI rename", button.Options{Style: aiStyle}).KeepFocus().OnClick(func() {
-			tok := model.Rename.DraftToken()
-			go model.SuggestTitle(func(title string) {
-				win.Update(func() {
-					if model.Rename.ReplaceDraftForToken(tok, title) {
-						model.Rename.SelectDraft()
-					}
-				})
-			})
-		})
-	},
-	// ConfirmRename checks the current ID and revision, then adopts the change or returns an error.
-	OnConfirm: model.ConfirmRename,
-})`, "examples/floatingpanel/floatingpanel.go", true
-	case "FloatingPanel-02":
-		return `// Keep the current note source in model.Source, a *ui.Signal[floatingpanel.Source],
-// and call model.Note.Dismiss() to close the panel. Press Cmd+Enter or Ctrl+Enter to submit.
-smallNeutral := button.Style{Variant: button.Neutral, Size: button.Small}
-
-floatingpanel.Trigger(&model.Note, "Add note", floatingpanel.TriggerOptions{
-	OnOpen: func() { model.Note.OpenDraft(model.Note.Anchor(), model.Source.Peek()) },
-})
-floatingpanel.TextPanel(&model.Note, model.Source.Get, floatingpanel.TextPanelOptions{
-	PanelOptions: floatingpanel.PanelOptions{
-		Title:     prop.Str("Add note"),
-		Placement: floatingpanel.PlacementAuto,
-		Backdrop:  floatingpanel.BackdropScrim,
-	},
-	Multiline:        true,
-	MinLines:         3,
-	MaxLines:         6,
-	ConfirmUnchanged: true, // route blank submission through OnConfirm validation
-	Actions: func() {
-		button.Button("Add checklist item", button.Options{Style: smallNeutral}).OnClick(func() {
-			draft := model.Note.Draft()
-			if draft != "" && !strings.HasSuffix(draft, "\n") {
-				draft += "\n"
-			}
-			model.Note.ReplaceDraft(model.Source.Peek().ID, draft+"- [ ] ")
-		})
-	},
-	OnConfirm: model.AppendNote,
-})`, "examples/floatingpanel/floatingpanel.go", true
-	case "FloatingPanel-03":
-		return `// Composable floating panel opened via Trigger for compact multi-field editing.
-// Retain model.Form on the owning model and call model.Form.Dismiss() to close the panel.
-quietSmall := button.Style{Variant: button.Quiet, Size: button.Small}
-primarySmall := button.Style{Variant: button.Primary, Size: button.Small}
-
-floatingpanel.Trigger(&model.Form, "Edit project", floatingpanel.TriggerOptions{
-	OnOpen: func() {
-		model.ResetDraft()
-		model.Form.Open(model.Form.Anchor())
-	},
-})
-floatingpanel.Panel(&model.Form, floatingpanel.PanelOptions{
-	Title:           prop.Str("Edit project"),
-	ShowCloseButton: true,
-	Placement:       floatingpanel.PlacementAuto,
-	Backdrop:        floatingpanel.BackdropScrim,
-}, func() {
-	ui.TextInputBase(model.DraftName).Label("Project name").AutoFocus()
-	ui.TextInputBase(model.DraftPrefix).Label("Session prefix")
-	ui.TextAreaBase(model.DraftSummary).Lines(2, 3).Label("Summary")
-}, func() {
-	button.Button("Cancel", button.Options{Style: quietSmall}).OnClick(model.Form.Dismiss)
-	button.Button("Apply", button.Options{Style: primarySmall}).OnClick(model.Apply)
-})`, "examples/floatingpanel/floatingpanel.go", true
-	case "Gauge-01":
-		return `gauge.Gauge(67, gauge.Options{
-	Label: prop.Str("Usage percentage"),
-})`, "examples/gauge/gauge.go", true
-	case "Gauge-02":
-		return `gauge.Gauge(72, gauge.Options{
-	Label: prop.Str("Disk usage"),
-	Thresholds: func() []gauge.GaugeThreshold {
-		return []gauge.GaugeThreshold{
-			{From: 0, Tone: gauge.Success, Label: "Plenty of space"},
-			{From: 70, Tone: gauge.Warning, Label: "Near the limit"},
-			{From: 90, Tone: gauge.Danger, Label: "Almost full"},
-			{From: 100, Tone: gauge.Danger, Label: "Full"},
-		}
-	},
-})`, "examples/gauge/gauge.go", true
-	case "Gauge-03":
-		return `gauge.Gauge(36, gauge.Options{
-	Label:  prop.Str("Sensor temperature"),
-	Min:    func() float64 { return -20 },
-	Max:    func() float64 { return 120 },
-	Unit:   prop.Str("°C"),
-	Detail: prop.Str("Range −20 to 120°C"),
-})`, "examples/gauge/gauge.go", true
 	}
 	return "", "", false
 }

@@ -4,6 +4,141 @@ package gallery
 
 func compiledGalleryExamplePart14(code string) (string, string, bool) {
 	switch code {
+	case "Table-03":
+		return `// Initialize model.Sort with ui.NewSignal(ui.SortOrder{Column: "hours", Descending: true})
+// and model.EntranceKey with ui.NewSignal("initial") (set a new key to replay entrance).
+// Unknown observations sort last in both directions.
+validMetric := func(v float64, known bool) bool {
+	return known && !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0
+}
+compareMetric := func(a float64, aKnown bool, b float64, bKnown bool, desc bool) int {
+	av, bv := validMetric(a, aKnown), validMetric(b, bKnown)
+	switch {
+	case !av && !bv:
+		return 0
+	case !av:
+		return 1
+	case !bv:
+		return -1
+	}
+	n := cmp.Compare(a, b)
+	if desc {
+		n = -n
+	}
+	return n
+}
+items := ui.NewMemoFunc(func() []ModelRow {
+	order := model.Sort.Get()
+	rows := slices.Clone(sourceRows)
+	if order.Column != "" {
+		slices.SortStableFunc(rows, func(a, b ModelRow) int {
+			switch order.Column {
+			case "hours":
+				return compareMetric(a.Hours, a.HoursKnown, b.Hours, b.HoursKnown, order.Descending)
+			case "tokens":
+				return compareMetric(a.TokensM, a.TokensKnown, b.TokensM, b.TokensKnown, order.Descending)
+			case "cost":
+				return compareMetric(a.CostUSD, a.CostKnown, b.CostUSD, b.CostKnown, order.Descending)
+			default:
+				n := cmp.Compare(a.Name, b.Name)
+				if order.Descending {
+					n = -n
+				}
+				return n
+			}
+		})
+	}
+	return rows
+}, nil)
+
+positions := ui.NewMemoFunc(func() map[string]int {
+	ordered := items.Get()
+	index := make(map[string]int, len(ordered))
+	for i, row := range ordered {
+		index[row.ID] = i
+	}
+	return index
+}, nil)
+
+tok := theme.TokensOf()
+hoursScale := table.ValueBarScale(len(sourceRows), func(i int) (float64, bool) {
+	return sourceRows[i].Hours, validMetric(sourceRows[i].Hours, sourceRows[i].HoursKnown)
+})
+tokensScale := table.ValueBarScale(len(sourceRows), func(i int) (float64, bool) {
+	return sourceRows[i].TokensM, validMetric(sourceRows[i].TokensM, sourceRows[i].TokensKnown)
+})
+
+columns := []ui.TableColumn{
+	{ID: "model", Title: "Model", MinWidth: 168, Sortable: true},
+	{ID: "hours", Title: "Active hours", Width: 196, MinWidth: 148, Align: style.End, Sortable: true},
+	{ID: "tokens", Title: "Tokens", Width: 176, MinWidth: 136, Align: style.End, Sortable: true},
+	{ID: "cost", Title: "Est. cost", Width: 96, MinWidth: 80, Align: style.End, Sortable: true},
+}
+
+table.Table(items.Get, func(row ModelRow) string { return row.ID }, columns, func(row ModelRow, col int) {
+	switch columns[col].ID {
+	case "model":
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(26), style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Box().Style(style.Width(16), style.Height(16), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				if row.Icon != nil {
+					ui.Icon(row.Icon).Style(style.Width(14), style.Height(14), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary })).AccessHidden(true)
+				}
+			})
+			ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+		})
+	case "hours":
+		table.ValueBarCell(row.Hours, table.ValueBarOptions{
+			Scale:       func() float64 { return hoursScale },
+			Text:        prop.Str(fmt.Sprintf("%.1f", row.Hours)),
+			Unit:        prop.Str("h"),
+			Unknown:     func() bool { return !validMetric(row.Hours, row.HoursKnown) },
+			Tone:        table.ValueBarAccent,
+			RowIndex:    positions.Get()[row.ID],
+			EntranceKey: model.EntranceKey.Get,
+		})
+	case "tokens":
+		table.ValueBarCell(row.TokensM, table.ValueBarOptions{
+			Scale:       func() float64 { return tokensScale },
+			Text:        prop.Str(fmt.Sprintf("%.1f", row.TokensM)),
+			Unit:        prop.Str("M"),
+			Unknown:     func() bool { return !validMetric(row.TokensM, row.TokensKnown) },
+			Tone:        table.ValueBarNeutral,
+			RowIndex:    positions.Get()[row.ID],
+			EntranceKey: model.EntranceKey.Get,
+		})
+	case "cost":
+		cell := ui.Row().Style(style.Width(style.Fill), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
+		valid := validMetric(row.CostUSD, row.CostKnown)
+		p := table.ValueBarEntranceProgress(cell, table.ValueBarEntranceOptions{
+			RowIndex:    positions.Get()[row.ID],
+			EntranceKey: model.EntranceKey.Get,
+			Static:      !valid || row.CostUSD <= 0,
+		})
+		if !valid {
+			cell.Children(func() { ui.Text("—").Style(style.TextColor(style.Palette.TextMuted)) })
+			return
+		}
+		cell.Label(fmt.Sprintf("$%.2f", row.CostUSD))
+		rtl := ui.NewMemo(func() bool { return ui.Current().Direction() == ui.RightToLeft })
+		ui.Watch(p.Get, func(_, _ float32) { cell.Repaint() })
+		cell.Draw(func(painter *ui.Painter, r ui.Rect) {
+			text := fmt.Sprintf("$%.2f", row.CostUSD*float64(p.Peek()))
+			palette := theme.TokensPtrFor(painter.Theme())
+			attrs := style.Of(style.FontFeatures("tnum"), style.FontSize(palette.Typography.Body), style.SingleLine(true))
+			shape := painter.ShapeText(text, attrs, r.W)
+			x := r.X + r.W - shape.Width
+			if rtl.Peek() {
+				x = r.X
+				shape = ui.ShapeRichTextWith([]ui.Span{{Text: text}}, attrs, ui.TextShape{Width: r.W, RTL: true})
+			}
+			painter.Text(shape, x, r.Y+(r.H-shape.Height)/2, palette.Text.Secondary)
+		})
+	}
+}, table.Options{
+	Label:                 prop.Str("Model usage ranking"),
+	Sort:                  model.Sort,
+	HideSortColumnSurface: prop.True,
+}).RowLabel(func(row ModelRow) string { return row.Name }).KeepOffset(true).Style(style.Height(308))`, "examples/table/value_bars.go", true
 	case "Table-04":
 		return `columns := []ui.TableColumn{{ID: "name", Title: "Project", Sortable: true}, {ID: "owner", Title: "Owner", Sortable: true}}
 orderedRows := func() []Project {
@@ -755,135 +890,6 @@ threadpanel.ChangesPanel(&state.Changes, data, threadpanel.ChangesOptions{
 	OnOpenInWorkspace: openFile,
 	OnOpenExternal:    revealFile,
 }).Key("thread-changes").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
-	case "ThreadInfo-04":
-		return `// Retain state.Artifacts per panel and call Reset on cleanup.
-ui.OnCleanup(state.Artifacts.Reset)
-threadpanel.ArtifactsPanel(&state.Artifacts, data, threadpanel.ArtifactsOptions{
-	Width:             360,
-	OnSelect:          selectArtifact,
-	OnOpenInWorkspace: openArtifactFile,
-	OnJumpToTurn:      jumpToTurn,
-	OnSelectVersion:   selectArtifactVersion,
-}).Key("thread-artifacts").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
-	case "ThreadInfo-05":
-		return `// Retain state.Files per panel and call Reset on cleanup.
-ui.OnCleanup(state.Files.Reset)
-slot := ui.Column().Style(style.Size(style.Fill), style.Align(style.Center))
-size := slot.Size()
-slot.Children(func() {
-	width := ui.NewMemo(func() float32 {
-		return min(float32(760), max(float32(380), size.Get().Width-24))
-	})
-	threadpanel.FilesPanel(&state.Files, data, threadpanel.FilesOptions{
-		Prefs:         &prefs.Files,
-		OnPrefsChange: saveFilesPrefs,
-		ReadOnly:      prop.False,
-		OnSelectFile:  selectFile,
-		OnCloseFile:   closeFile,
-		OnCloseFiles:  closeFiles,
-		OnOpenInTab:   openFileInMainTab,
-		OnCopyPath:    showCopiedPath,
-		OnChange:      markDraft,
-		OnSave:        saveFile,
-		OnLink:        openLink,
-	}).Key("thread-files").Style(style.Width(width.Get))
-})`, "examples/threadinfo/threadinfo.go", true
-	case "ThreadInfo-06":
-		return `// Retain state.Collaboration per panel and call Reset on cleanup.
-ui.OnCleanup(state.Collaboration.Reset)
-threadpanel.CollaborationPanel(&state.Collaboration, data, threadpanel.CollaborationOptions{
-	Prefs:                &prefs.Collaboration,
-	OnPrefsChange:        saveCollabPrefs,
-	OnOpen:               focusMember,
-	OnOpenInTab:          openMemberInMainTab,
-	OnToggleSubscription: toggleMemberSubscription,
-	OnStop:               stopSubscribedWorker,
-}).Key("thread-collaboration").Style(style.Width(380))`, "examples/threadinfo/threadinfo.go", true
-	case "Timeline-01":
-		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
-// model.Pinned, and model.Expanded on the owning model.
-items := []list.Item{
-	{ID: "item-0", Title: "Design notes", Context: "docs/design", Time: "3m", Icon: icons.FileText()},
-	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Time: "6m", Icon: icons.Globe()},
-	{ID: "item-2", Title: "Data import", Context: "services/import", Time: "9m", Icon: icons.Database()},
-	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Time: "12m", Icon: icons.GitCompare()},
-}
-for i := range items {
-	id, title := items[i].ID, items[i].Title
-	items[i].Actions = func() {
-		label := func() string {
-			if model.Pinned.Get() == id {
-				return "Unpin item · " + title
-			}
-			return "Pin item · " + title
-		}
-		palette := theme.TokensOf()
-		toggle := func() {
-			if model.Pinned.Peek() == id {
-				model.Pinned.Set("")
-			} else {
-				model.Pinned.Set(id)
-			}
-		}
-		button.IconButton(label, icons.Pin(), button.Style{
-			Variant: button.Quiet,
-			Size:    button.Small,
-		}).Style(style.Dynamic(func() style.Attr {
-			if model.Pinned.Get() == id {
-				return style.TextColor(palette.Get().Brand.Primary)
-			}
-			return style.Of(
-				style.TextColor(palette.Get().Text.Muted.Alpha(0.55)),
-				style.Hover(style.TextColor(style.Palette.Text)),
-				style.FocusVisible(style.TextColor(style.Palette.Text)),
-			)
-		})).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
-	}
-}
-list.List(&model.List, items, list.Options{
-	Label:            prop.Str("Compact timeline"),
-	SelectedID:       model.Selected.Get,
-	Timeline:         true,
-	EmptyMessage:     prop.Str("No items yet"),
-	Expanded:         model.Expanded.Get,
-	OnExpandedChange: model.Expanded.Set,
-	OnSelect:         model.Selected.Set,
-	OnActivate:       model.Activated.Set,
-}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
-	case "Timer-01":
-		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
-	timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-		Label:   prop.Str("Elapsed time"),
-		Format:  timer.Decimal,
-		Variant: timer.Soft,
-		Size:    timer.Medium,
-		Status:  func() timer.Status { return timer.Idle },
-	})
-})`, "examples/timer/timer.go", true
-	case "Timer-02":
-		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
-	for _, variant := range []timer.Variant{timer.Soft, timer.Outline, timer.Plain} {
-		timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-			Label:   prop.Str("Elapsed time"),
-			Format:  timer.Decimal,
-			Variant: variant,
-			Size:    timer.Medium,
-			Status:  func() timer.Status { return timer.Idle },
-		}).Key(variant)
-	}
-})`, "examples/timer/timer.go", true
-	case "Timer-03":
-		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
-	for _, size := range []timer.Size{timer.Small, timer.Medium, timer.Large} {
-		timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-			Label:   prop.Str("Elapsed time"),
-			Format:  timer.Decimal,
-			Variant: timer.Soft,
-			Size:    size,
-			Status:  func() timer.Status { return timer.Idle },
-		}).Key(size)
-	}
-})`, "examples/timer/timer.go", true
 	}
 	return "", "", false
 }

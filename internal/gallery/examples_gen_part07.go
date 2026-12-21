@@ -4,6 +4,196 @@ package gallery
 
 func compiledGalleryExamplePart07(code string) (string, string, bool) {
 	switch code {
+	case "Filter-02":
+		return `// Initialize model.Conditions with ui.NewSignalFunc([]filter.Condition{
+// 	{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
+// 	{ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}},
+// }, nil) on the owning model.
+fields := []filter.Field{
+	{
+		ID: "project", Label: "Project", Kind: filter.Choice, Icon: icons.Folder(), DefaultOperator: "eq",
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "p1", Label: "Atlas · Research workspace"}, {ID: "p2", Label: "Atlas"}},
+	},
+	{
+		ID: "status", Label: "Run status", Kind: filter.Choice, Icon: icons.CircleDot(),
+		Operators: []filter.Operator{{ID: "in", Label: "is any of"}},
+		Options:   []filter.Option{{ID: "running", Label: "Running"}, {ID: "idle", Label: "Idle"}, {ID: "failed", Label: "Failed"}},
+	},
+	{
+		ID: "unread", Label: "Unread", Kind: filter.Choice, Icon: icons.Mail(),
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "true", Label: "Yes"}, {ID: "false", Label: "No"}},
+	},
+	{
+		ID: "model", Label: "Model / program", Kind: filter.Choice, Icon: icons.Cpu(),
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "model-a", Label: "Nova"}, {ID: "model-b", Label: "Orion"}, {ID: "program", Label: "Local program"}},
+	},
+	{
+		ID: "activity", Label: "Last activity", Kind: filter.Choice, Icon: icons.Clock(),
+		Operators: []filter.Operator{{ID: "period", Label: "within"}},
+		Options:   []filter.Option{{ID: "24h", Label: "Past 24 hours"}, {ID: "7d", Label: "Past 7 days"}, {ID: "30d", Label: "Past 30 days"}},
+	},
+}
+filter.Editor(&model.State, model.Conditions, fields, filter.Options{
+	Stacked:   true,
+	MenuStyle: filter.ClickMenu,
+	OnChange:  model.Conditions.Set,
+})`, "examples/filter/filter.go", true
+	case "Filter-03":
+		return `// Initialize model.Conditions with ui.NewSignalFunc([]filter.Condition{
+// 	{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
+// 	{ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}},
+// }, nil) on the owning model.
+fields := []filter.Field{
+	{
+		ID: "project", Label: "Project", Kind: filter.Choice, Icon: icons.Folder(), DefaultOperator: "eq",
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "p1", Label: "Atlas · Research workspace"}, {ID: "p2", Label: "Atlas"}},
+	},
+	{
+		ID: "status", Label: "Run status", Kind: filter.Choice, Icon: icons.CircleDot(),
+		Operators: []filter.Operator{{ID: "in", Label: "is any of"}},
+		Options:   []filter.Option{{ID: "running", Label: "Running"}, {ID: "idle", Label: "Idle"}, {ID: "failed", Label: "Failed"}},
+	},
+	{
+		ID: "unread", Label: "Unread", Kind: filter.Choice, Icon: icons.Mail(),
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "true", Label: "Yes"}, {ID: "false", Label: "No"}},
+	},
+	{
+		ID: "model", Label: "Model / program", Kind: filter.Choice, Icon: icons.Cpu(),
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "model-a", Label: "Nova"}, {ID: "model-b", Label: "Orion"}, {ID: "program", Label: "Local program"}},
+	},
+	{
+		ID: "activity", Label: "Last activity", Kind: filter.Choice, Icon: icons.Clock(),
+		Operators: []filter.Operator{{ID: "period", Label: "within"}},
+		Options:   []filter.Option{{ID: "24h", Label: "Past 24 hours"}, {ID: "7d", Label: "Past 7 days"}, {ID: "30d", Label: "Past 30 days"}},
+	},
+}
+filter.Editor(&model.State, model.Conditions, fields, filter.Options{
+	Stacked:   false,
+	MenuStyle: filter.CascadingMenu,
+	OnChange:  model.Conditions.Set,
+})`, "examples/filter/filter.go", true
+	case "FloatingPanel-01":
+		return `// Keep model.Source as a *ui.Signal[floatingpanel.Source], advance Revision on edits,
+// and call model.Rename.Dismiss() to close the panel and return focus.
+smallQuiet := button.Style{Variant: button.Quiet, Size: button.Small}
+smallNeutral := button.Style{Variant: button.Neutral, Size: button.Small}
+aiStyle := button.Style{Variant: button.Neutral, Size: button.Small, Busy: model.AIBusy.Get}
+
+row.Anchor.Bind(ui.Row().Focusable()).Children(func() {
+	ui.Text(func() string { return model.Source.Get().Value })
+	button.IconButton("Rename", icons.Pencil(), smallQuiet).OnClick(func() {
+		model.Rename.OpenDraft(&row.Anchor, model.Source.Peek())
+	})
+})
+floatingpanel.TextPanel(&model.Rename, model.Source.Get, floatingpanel.TextPanelOptions{
+	PanelOptions: floatingpanel.PanelOptions{
+		Title:     prop.Str("Rename session"),
+		Subtitle:  prop.Str("Atlas Workspace"),
+		Placement: floatingpanel.PlacementEnd,
+		Backdrop:  floatingpanel.BackdropScrim,
+	},
+	Actions: func() {
+		button.Button("+ atlas-", button.Options{Style: smallNeutral}).OnClick(func() {
+			model.Rename.ReplaceDraft(model.Source.Peek().ID, "atlas-"+model.Rename.Draft())
+		})
+		button.LoadingButton("AI rename", button.Options{Style: aiStyle}).KeepFocus().OnClick(func() {
+			tok := model.Rename.DraftToken()
+			go model.SuggestTitle(func(title string) {
+				win.Update(func() {
+					if model.Rename.ReplaceDraftForToken(tok, title) {
+						model.Rename.SelectDraft()
+					}
+				})
+			})
+		})
+	},
+	// ConfirmRename checks the current ID and revision, then adopts the change or returns an error.
+	OnConfirm: model.ConfirmRename,
+})`, "examples/floatingpanel/floatingpanel.go", true
+	case "FloatingPanel-02":
+		return `// Keep the current note source in model.Source, a *ui.Signal[floatingpanel.Source],
+// and call model.Note.Dismiss() to close the panel. Press Cmd+Enter or Ctrl+Enter to submit.
+smallNeutral := button.Style{Variant: button.Neutral, Size: button.Small}
+
+floatingpanel.Trigger(&model.Note, "Add note", floatingpanel.TriggerOptions{
+	OnOpen: func() { model.Note.OpenDraft(model.Note.Anchor(), model.Source.Peek()) },
+})
+floatingpanel.TextPanel(&model.Note, model.Source.Get, floatingpanel.TextPanelOptions{
+	PanelOptions: floatingpanel.PanelOptions{
+		Title:     prop.Str("Add note"),
+		Placement: floatingpanel.PlacementAuto,
+		Backdrop:  floatingpanel.BackdropScrim,
+	},
+	Multiline:        true,
+	MinLines:         3,
+	MaxLines:         6,
+	ConfirmUnchanged: true, // route blank submission through OnConfirm validation
+	Actions: func() {
+		button.Button("Add checklist item", button.Options{Style: smallNeutral}).OnClick(func() {
+			draft := model.Note.Draft()
+			if draft != "" && !strings.HasSuffix(draft, "\n") {
+				draft += "\n"
+			}
+			model.Note.ReplaceDraft(model.Source.Peek().ID, draft+"- [ ] ")
+		})
+	},
+	OnConfirm: model.AppendNote,
+})`, "examples/floatingpanel/floatingpanel.go", true
+	case "FloatingPanel-03":
+		return `// Composable floating panel opened via Trigger for compact multi-field editing.
+// Retain model.Form on the owning model and call model.Form.Dismiss() to close the panel.
+quietSmall := button.Style{Variant: button.Quiet, Size: button.Small}
+primarySmall := button.Style{Variant: button.Primary, Size: button.Small}
+
+floatingpanel.Trigger(&model.Form, "Edit project", floatingpanel.TriggerOptions{
+	OnOpen: func() {
+		model.ResetDraft()
+		model.Form.Open(model.Form.Anchor())
+	},
+})
+floatingpanel.Panel(&model.Form, floatingpanel.PanelOptions{
+	Title:           prop.Str("Edit project"),
+	ShowCloseButton: true,
+	Placement:       floatingpanel.PlacementAuto,
+	Backdrop:        floatingpanel.BackdropScrim,
+}, func() {
+	ui.TextInputBase(model.DraftName).Label("Project name").AutoFocus()
+	ui.TextInputBase(model.DraftPrefix).Label("Session prefix")
+	ui.TextAreaBase(model.DraftSummary).Lines(2, 3).Label("Summary")
+}, func() {
+	button.Button("Cancel", button.Options{Style: quietSmall}).OnClick(model.Form.Dismiss)
+	button.Button("Apply", button.Options{Style: primarySmall}).OnClick(model.Apply)
+})`, "examples/floatingpanel/floatingpanel.go", true
+	case "Gauge-01":
+		return `gauge.Gauge(67, gauge.Options{
+	Label: prop.Str("Usage percentage"),
+})`, "examples/gauge/gauge.go", true
+	case "Gauge-02":
+		return `gauge.Gauge(72, gauge.Options{
+	Label: prop.Str("Disk usage"),
+	Thresholds: func() []gauge.GaugeThreshold {
+		return []gauge.GaugeThreshold{
+			{From: 0, Tone: gauge.Success, Label: "Plenty of space"},
+			{From: 70, Tone: gauge.Warning, Label: "Near the limit"},
+			{From: 90, Tone: gauge.Danger, Label: "Almost full"},
+			{From: 100, Tone: gauge.Danger, Label: "Full"},
+		}
+	},
+})`, "examples/gauge/gauge.go", true
+	case "Gauge-03":
+		return `gauge.Gauge(36, gauge.Options{
+	Label:  prop.Str("Sensor temperature"),
+	Min:    func() float64 { return -20 },
+	Max:    func() float64 { return 120 },
+	Unit:   prop.Str("°C"),
+	Detail: prop.Str("Range −20 to 120°C"),
+})`, "examples/gauge/gauge.go", true
 	case "Gauge-04":
 		return `gauge.Gauge(67, gauge.Options{
 	Label:   prop.Str("Usage percentage"),
@@ -663,225 +853,6 @@ chart.LineChart(&model.Chart, chart.LineChartOptions{
 	Error:       prop.Str(""),
 	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
 })`, "examples/chart/line.go", true
-	case "LineChart-05":
-		return `// Initialize outside View; retain model.Chart on the owning window model.
-// Replace accepts detached snapshots; math.NaN() marks a missing observation.
-if !model.Initialized {
-	snapshot := chart.LineChartSnapshot{
-		Points: []chart.LineChartPoint{
-			{ID: "0", Label: "08:00", X: 0},
-			{ID: "1", Label: "09:00", X: 1},
-			{ID: "2", Label: "10:00", X: 2},
-			{ID: "3", Label: "11:00", X: 3},
-			{ID: "4", Label: "12:00", X: 4},
-			{ID: "5", Label: "13:00", X: 5},
-			{ID: "6", Label: "14:00", X: 6},
-			{ID: "7", Label: "15:00", X: 7},
-			{ID: "8", Label: "16:00", X: 8},
-			{ID: "9", Label: "17:00", X: 9},
-			{ID: "10", Label: "18:00", X: 10},
-			{ID: "11", Label: "19:00", X: 11},
-		},
-		Series: []chart.LineChartSeries{
-			{ID: "series-0", Label: "Sol", Values: []float64{42, 46, 51, 61, 64, 52, 47, 44, 38, 34, 36, 41}},
-		},
-	}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
-chart.LineChart(&model.Chart, chart.LineChartOptions{
-	Label:       prop.Str("Generation speed · Sample data"),
-	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
-	Unit:        prop.Str("Token/s"),
-	Height:      250,
-	Curve:       mygochart.CurveLinear,
-	ShowPoints:  false,
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-	Thresholds: func() []chart.LineChartThreshold {
-		return []chart.LineChartThreshold{{Label: "Target speed", Value: 55}}
-	},
-})`, "examples/chart/line.go", true
-	case "LineChart-06":
-		return `// Initialize outside View; retain model.Chart on the owning window model.
-// Replace accepts detached snapshots; math.NaN() marks a missing observation.
-if !model.Initialized {
-	snapshot := chart.LineChartSnapshot{
-		Points: []chart.LineChartPoint{
-			{ID: "0", Label: "00:00", X: 0},
-			{ID: "1", Label: "00:01", X: 1},
-			{ID: "2", Label: "00:02", X: 2},
-			{ID: "3", Label: "00:03", X: 3},
-			{ID: "4", Label: "00:04", X: 4},
-			{ID: "5", Label: "00:05", X: 5},
-			{ID: "6", Label: "00:06", X: 6},
-			{ID: "7", Label: "00:07", X: 7},
-			{ID: "8", Label: "00:08", X: 8},
-			{ID: "9", Label: "00:09", X: 9},
-			{ID: "10", Label: "00:10", X: 10},
-			{ID: "11", Label: "00:11", X: 11},
-			{ID: "12", Label: "00:12", X: 12},
-			{ID: "13", Label: "00:13", X: 13},
-			{ID: "14", Label: "00:14", X: 14},
-			{ID: "15", Label: "00:15", X: 15},
-			{ID: "16", Label: "00:16", X: 16},
-			{ID: "17", Label: "00:17", X: 17},
-			{ID: "18", Label: "00:18", X: 18},
-			{ID: "19", Label: "00:19", X: 19},
-			{ID: "20", Label: "00:20", X: 20},
-			{ID: "21", Label: "00:21", X: 21},
-			{ID: "22", Label: "00:22", X: 22},
-			{ID: "23", Label: "00:23", X: 23},
-			{ID: "24", Label: "00:24", X: 24},
-			{ID: "25", Label: "00:25", X: 25},
-			{ID: "26", Label: "00:26", X: 26},
-			{ID: "27", Label: "00:27", X: 27},
-			{ID: "28", Label: "00:28", X: 28},
-			{ID: "29", Label: "00:29", X: 29},
-			{ID: "30", Label: "00:30", X: 30},
-			{ID: "31", Label: "00:31", X: 31},
-			{ID: "32", Label: "00:32", X: 32},
-			{ID: "33", Label: "00:33", X: 33},
-			{ID: "34", Label: "00:34", X: 34},
-			{ID: "35", Label: "00:35", X: 35},
-		},
-		Series: []chart.LineChartSeries{
-			{ID: "series-0", Label: "Sol", Values: []float64{
-				49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33,
-				44.4, 55.7, 60.9, 57.2, 47.2, 36.5, 30.3, 30.5, 34.6, 38.8, 40.7, 41.1,
-				42.6, 47, 52.7, 55.8, 52.6, 43.1, 31.4, 23.8, 24.6, 33.3, 45, 53.7,
-			}},
-		},
-	}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
-chart.LineChart(&model.Chart, chart.LineChartOptions{
-	Label:       prop.Str("Generation speed · Sample data"),
-	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
-	Unit:        prop.Str("Token/s"),
-	Height:      250,
-	Curve:       mygochart.CurveMonotone,
-	ShowPoints:  false,
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})
-// Your host supplies later observations with model.Chart.Replace inside Window.Update.
-// Preserve point IDs; cap retained samples at the host's intended window.
-// Stop the host's sampling job on disposal. The chart creates no timer.`, "examples/chart/line.go", true
-	case "Link-01":
-		return `link.Link("View project repository", "https://github.com/mira-lake/mila-ui", link.Options{
-	Underline: true,
-})`, "examples/link/link.go", true
-	case "Link-02":
-		return `tokens := theme.TokensOf()
-ui.RichText(func() {
-	ui.Text("Before using a component, read the ")
-	link.Link("project guide", "https://github.com/mira-lake/mila-ui", link.Options{
-		Underline: true,
-	})
-	ui.Text(" to learn how the components work and choose a form that fits your task.")
-}).Style(
-	style.Width(style.Fill),
-	style.MinWidth(0),
-	style.FontSize(func() float32 { return tokens.Get().Typography.Body }),
-	style.LineHeight(1.7),
-)`, "examples/link/link.go", true
-	case "Link-03":
-		return `link.Link("View project repository", "https://github.com/mira-lake/mila-ui", link.Options{
-	Underline: true,
-	Icon:      icons.BookOpen,
-	External:  true,
-})`, "examples/link/link.go", true
-	case "List-01":
-		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
-// and model.Expanded on the owning model.
-items := []list.Item{
-	{ID: "item-0", Title: "Design notes", Context: "docs/design", Icon: icons.FileText()},
-	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Icon: icons.Globe()},
-	{ID: "item-2", Title: "Data import", Context: "services/import", Icon: icons.Database()},
-	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Icon: icons.GitCompare()},
-}
-list.List(&model.List, items, list.Options{
-	Label:            prop.Str("Compact information list"),
-	SelectedID:       model.Selected.Get,
-	Bordered:         true,
-	EmptyMessage:     prop.Str("No items yet"),
-	Expanded:         model.Expanded.Get,
-	OnExpandedChange: model.Expanded.Set,
-	OnSelect:         model.Selected.Set,
-	OnActivate:       model.Activated.Set,
-}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
-	case "List-02":
-		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
-// model.Pinned, and model.Expanded on the owning model.
-revisions := []string{"v2.4", "v1.8", "v3.1", "v1.5"}
-items := []list.Item{
-	{ID: "item-0", Title: "Design notes", Context: "docs/design", Icon: icons.FileText()},
-	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Icon: icons.Globe()},
-	{ID: "item-2", Title: "Data import", Context: "services/import", Icon: icons.Database()},
-	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Icon: icons.GitCompare()},
-}
-for i := range items {
-	id, title, rev := items[i].ID, items[i].Title, revisions[i]
-	items[i].Trailing = func() {
-		tok := theme.TokensOf()
-		ui.Text(rev).Style(
-			style.FontSize(func() float32 { return tok.Get().Typography.Caption }),
-			style.FontFeatures("tnum"),
-			style.TextColor(style.Palette.TextMuted),
-		)
-	}
-	items[i].Actions = func() {
-		label := func() string {
-			if model.Pinned.Get() == id {
-				return "Unpin item · " + title
-			}
-			return "Pin item · " + title
-		}
-		palette := theme.TokensOf()
-		toggle := func() {
-			if model.Pinned.Peek() == id {
-				model.Pinned.Set("")
-			} else {
-				model.Pinned.Set(id)
-			}
-		}
-		button.IconButton(label, icons.Pin(), button.Style{
-			Variant: button.Quiet,
-			Size:    button.Small,
-		}).Style(style.Dynamic(func() style.Attr {
-			if model.Pinned.Get() == id {
-				return style.TextColor(palette.Get().Brand.Primary)
-			}
-			return style.Of(
-				style.TextColor(palette.Get().Text.Muted.Alpha(0.55)),
-				style.Hover(style.TextColor(style.Palette.Text)),
-				style.FocusVisible(style.TextColor(style.Palette.Text)),
-			)
-		})).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
-	}
-}
-list.List(&model.List, items, list.Options{
-	Label:            prop.Str("Information list actions"),
-	SelectedID:       model.Selected.Get,
-	Bordered:         true,
-	EmptyMessage:     prop.Str("No items yet"),
-	Expanded:         model.Expanded.Get,
-	OnExpandedChange: model.Expanded.Set,
-	OnSelect:         model.Selected.Set,
-	OnActivate:       model.Activated.Set,
-}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
 	}
 	return "", "", false
 }

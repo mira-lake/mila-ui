@@ -1,0 +1,239 @@
+package approval
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
+)
+
+// Command describes a shell or process command presented for review.
+type Command struct {
+	// Text is the complete raw command text to inspect.
+	Text string
+	// CWD is the working directory where the command executes.
+	CWD string
+}
+
+// File describes one file entry in a file-approval request.
+type File struct {
+	// Name is the complete file path displayed in the file list and detail header.
+	Name string
+	// Kind is the caller-localized operation name (for example "Modify" or "Create").
+	Kind string
+	// Text is the raw file text or fallback content shown when Patch is nil or
+	// when inspecting original source text.
+	Text string
+	// Added is the observed added line count; non-positive values are omitted.
+	Added int
+	// Deleted is the observed deleted line count; non-positive values are omitted.
+	Deleted int
+	// Bytes is the payload or file byte size when positive.
+	Bytes int
+	// Patch is an optional caller-validated unified diff rendered in DiffViewer.
+	Patch *editor.FilePatch
+}
+
+// Question describes one prompt in an ordered question-approval card.
+type Question struct {
+	// Header is an optional short section heading displayed above Text.
+	Header string
+	// Text is the question prompt displayed to the user.
+	Text string
+	// Other adds a free-form answer to a preset list. Without options the answer is always free-form.
+	Other bool
+	// Options lists the mutually exclusive preset choices in their original order.
+	Options []Option
+}
+
+// Option describes one selectable choice inside a Question.
+type Option struct {
+	// Label is the primary choice copy written to State.Answer when selected.
+	Label string
+	// Description is optional supporting detail shown beneath Label.
+	Description string
+}
+
+// Action describes one caller-supplied decision button rendered in the card footer.
+// Buttons render strictly in the supplied order without inferred defaults or
+// authorization rules.
+type Action struct {
+	// Key uniquely identifies this action within the card.
+	Key string
+	// Label is the caller-localized button caption.
+	Label string
+	// Primary applies primary visual emphasis to the button.
+	Primary bool
+	// Danger applies destructive visual emphasis when Primary is false.
+	Danger bool
+	// Disabled dynamically disables the button when returning true.
+	Disabled prop.Bool
+	// OnClick runs when the user clicks the button directly or presses a
+	// permitted single Enter modifier chord while the button is focused.
+	OnClick func()
+}
+
+// Options configures one immutable approval card projection mounted inside Card.
+// All business wording, status labels, warnings, and action buttons are supplied
+// by the caller. Disable the whole card by chaining native Element.Disabled on
+// the returned element or an ancestor, and control reduced motion via
+// theme.WithReducedMotion or motion.Adopt. Remount inside ui.DynamicOn when
+// switching to a different approval request.
+type Options struct {
+	// Name supplies the localized tool or category name shown in the ToolCall header.
+	Name prop.Text
+	// NameWidth sets the preferred tool-name column width in DIPs (<= 0 uses ToolCall's default).
+	NameWidth float32
+	// Icon optionally overrides the leading SVG glyph in the ToolCall header.
+	Icon *ui.SVG
+	// IconTone selects an optional semantic category tint for the leading icon.
+	IconTone card.ToolIconTone
+	// Summary supplies the single-line header description. When nil,
+	// a file review shows its single path or the localized file count.
+	Summary prop.Text
+	// ExpandedSummary optionally replaces the visible header summary while expanded.
+	ExpandedSummary prop.Text
+	// Status supplies the status label, hover copy, and accessible description.
+	Status prop.Text
+	// CompactStatus optionally supplies a complete shorter status label for narrow rows.
+	CompactStatus prop.Text
+	// Elapsed optionally supplies caller-formatted elapsed duration text.
+	Elapsed prop.Text
+	// StatusColor optionally tints settled status text and indicator marks.
+	StatusColor func() s.Color
+	// DiffStats optionally overrides inline header addition and deletion counts.
+	// When nil and Files has positive counts, Card sums File.Added and File.Deleted.
+	DiffStats func() *card.ToolCallDiffStats
+
+	// Attention applies warning emphasis for a pending decision awaiting review.
+	Attention prop.Bool
+	// Failed applies danger emphasis for a denied, failed, or errored state.
+	Failed prop.Bool
+	// Succeeded marks a settled approved or completed result.
+	Succeeded prop.Bool
+	// ReadOnly locks decision actions and question edits while preserving
+	// disclosure, file switching, scrolling, wrapping, and copying.
+	ReadOnly prop.Bool
+	// MissingDetail forces the missing-detail warning callout even when partial
+	// metadata is present.
+	MissingDetail prop.Bool
+
+	// Warning supplies an optional prominent caller-localized alert banner inside the card.
+	Warning prop.Text
+	// Note supplies optional supporting context prose displayed above the review payload.
+	Note prop.Text
+
+	// Command supplies a raw command awaiting review.
+	Command *Command
+	// Files supplies one or more file changes awaiting review.
+	Files []File
+	// Questions supplies one or more questions rendered in their original order.
+	Questions []Question
+
+	// CodeStyle sets the shared palette of commands, source and patches.
+	CodeStyle codeblock.CodeStyle
+	// Actions supplies the exact ordered decision buttons rendered in the card footer.
+	// When empty, no action footer is rendered.
+	Actions []Action
+	// OnConfirmKey reports whether a focused action button may activate on ev.
+	// Bare Enter (Mods == 0), Space, Escape, key auto-repeat, and events during
+	// active IME composition are always rejected regardless of OnConfirmKey.
+	OnConfirmKey func(ui.KeyEvent) bool
+}
+
+// State belongs to one immutable request on the window thread. It retains
+// disclosure, file selection and answers across unmounts. Its zero value is
+// ready to use. Create a new State when the underlying request changes.
+type State struct {
+	open          *ui.Signal[bool]
+	file          *ui.Signal[int]
+	answers       map[int]*answer
+	wrap          *ui.Signal[bool]
+	mode          *ui.Signal[string]
+	fileListState list.State
+	command       *codeblock.State
+}
+
+func (st *State) openSignal() *ui.Signal[bool] {
+	if st.open == nil {
+		st.open = ui.NewSignal(false)
+	}
+	return st.open
+}
+
+// Open reports the current disclosure state reactively.
+func (st *State) Open() bool { return st != nil && st.openSignal().Get() }
+
+// SetOpen expands or collapses the card.
+func (st *State) SetOpen(open bool) {
+	if st == nil {
+		return
+	}
+	if st.open == nil {
+		st.open = ui.NewSignal(open)
+	} else {
+		st.open.Set(open)
+	}
+}
+
+func (st *State) fileSignal() *ui.Signal[int] {
+	if st.file == nil {
+		st.file = ui.NewSignal(0)
+	}
+	return st.file
+}
+
+// File reports the current zero-based file selection reactively.
+func (st *State) File() int {
+	if st == nil {
+		return 0
+	}
+	return st.fileSignal().Get()
+}
+
+// SelectFile selects a zero-based index. Negative indices select the first file.
+func (st *State) SelectFile(index int) {
+	if st == nil {
+		return
+	}
+	index = max(0, index)
+	if st.file == nil {
+		st.file = ui.NewSignal(index)
+	} else {
+		st.file.Set(index)
+	}
+}
+
+func (st *State) answer(index int) *answer {
+	if st.answers == nil {
+		st.answers = make(map[int]*answer)
+	}
+	if st.answers[index] == nil {
+		st.answers[index] = &answer{text: ui.NewSignal("")}
+	}
+	return st.answers[index]
+}
+
+// Answer reads the exact preset label or free-form text at the given position.
+func (st *State) Answer(index int) string {
+	if st == nil || index < 0 {
+		return ""
+	}
+	return st.answer(index).text.Get()
+}
+
+// SetAnswer replaces one answer, including before mounting the card.
+func (st *State) SetAnswer(index int, value string) {
+	if st == nil || index < 0 {
+		return
+	}
+	a := st.answer(index)
+	a.text.Set(value)
+	if a.selected != nil {
+		a.saved = ""
+		a.selected.Set(a.selection())
+	}
+}

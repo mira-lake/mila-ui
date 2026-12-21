@@ -4,6 +4,162 @@ package gallery
 
 func compiledGalleryExamplePart04(code string) (string, string, bool) {
 	switch code {
+	case "CodeInput-01":
+		return `// Retain digitCode and upperCode via codeinput.NewState(6) on the owning model.
+// Six-digit verification code
+codeinput.Input(digitCode, codeinput.Options{
+	Label: prop.Str("Numeric verification code"),
+}).Key("verification-code-digits")
+// digitCode.Complete() checks slots; digitCode.Value() reads current text.
+// Completion does not perform verification or submit automatically.
+
+// Uppercase letters and numbers
+codeinput.Input(upperCode, codeinput.Options{
+	Label:     prop.Str("Alphanumeric verification code"),
+	Uppercase: true,
+}).Key("verification-code-uppercase")
+// upperCode.Complete() checks slots; upperCode.Value() reads current text.
+// Completion does not perform verification or submit automatically.`, "examples/input/groups.go", true
+	case "ColorPicker-01":
+		return `// Initialize model.Accent with ui.NewSignal(style.Hex("#2563eb")) and
+// model.Swatches with ui.NewSignalFunc([]style.Color{}, nil) on the owning model;
+// call model.Picker.Dismiss() to close the picker popover.
+colorpicker.ColorPicker(&model.Picker, model.Accent, colorpicker.Options{
+	Label:            prop.Str("Accent"),
+	Background:       func() style.Color { return style.Hex("#ffffff") },
+	ShowContrast:     true,
+	Swatches:         model.Swatches.Get,
+	MaxSwatches:      7,
+	OnChange:         applyAccent,
+	OnSwatchesChange: model.Swatches.Set,
+})`, "examples/colorpicker/colorpicker.go", true
+	case "CommandPalette-01":
+		return `// Retain model.Palette (commandpalette.State) and model.Receipt (*ui.Signal[string]) on the owning host.
+items := []commandpalette.Item{
+	{ID: "new-note", Label: "Create note", Group: "Suggestions", Icon: icons.Plus(), Shortcut: []string{"N"}},
+	{ID: "new-folder", Label: "Create folder", Group: "Suggestions", Icon: icons.FolderPlus(), Shortcut: []string{"P"}},
+	{ID: "search", Label: "Search workspace", Group: "Suggestions", Icon: icons.Search(), Shortcut: []string{"/"}},
+	{ID: "switch", Label: "Switch workspace…", Group: "Suggestions", Icon: icons.ArrowLeftRight()},
+	{ID: "theme", Label: "Change appearance", Group: "Suggestions", Icon: icons.Sun(), Shortcut: []string{"Ctrl", "⇧", "L"}},
+	{ID: "outline", Label: "Outline the handbook", Group: "Recent documents", Icon: icons.CircleDot(), IconColor: &style.Palette.Success, Meta: "DOC-109"},
+	{ID: "review", Label: "Review release notes", Group: "Recent documents", Icon: icons.Circle(), Meta: "DOC-118"},
+	{ID: "release", Label: "Release checklist", Group: "Recent documents", Icon: icons.CircleDot(), IconColor: &style.Palette.Warning, Meta: "REL-103"},
+	{ID: "home", Label: "Go to Home", Group: "Navigation", Icon: icons.House(), Shortcut: []string{"G", "H"}},
+	{ID: "inbox", Label: "Go to Inbox", Group: "Navigation", Icon: icons.Inbox(), Shortcut: []string{"G", "I"}},
+	{ID: "notes", Label: "Go to Notes", Group: "Navigation", Icon: icons.FileText(), Shortcut: []string{"G", "N"}},
+	{ID: "projects", Label: "Go to Projects", Group: "Navigation", Icon: icons.Folder(), Shortcut: []string{"G", "P"}},
+	{ID: "calendar", Label: "Go to Calendar", Group: "Navigation", Icon: icons.Calendar(), Shortcut: []string{"G", "C"}},
+	{ID: "timeline", Label: "Go to Timeline", Group: "Navigation", Icon: icons.List()},
+	{ID: "people", Label: "Go to People", Group: "Navigation", Icon: icons.Users()},
+}
+open := func() {
+	model.Palette.Query.Set("")
+	model.Palette.Open.Set(true)
+}
+ui.Column().Style(style.Gap(12)).Children(func() {
+	button.Button("Search or jump to…", button.Options{
+		Style: button.Style{Variant: button.Neutral},
+	}).OnClick(open)
+	ui.Show(func() bool { return model.Receipt.Get() != "" }, func() {
+		ui.Text(model.Receipt).Role(ui.RoleStatus)
+	})
+})
+ui.Shortcut(ui.Cmd, ui.KeyK, open)
+if ui.Ctrl != ui.Cmd {
+	ui.Shortcut(ui.Ctrl, ui.KeyK, open)
+}
+commandpalette.Palette(&model.Palette, items, commandpalette.Options{
+	OnChoose: func(id string) {
+		// Replace this receipt with the host's command dispatch.
+		for _, item := range items {
+			if item.ID == id {
+				model.Receipt.Set("Selected: " + item.Label)
+				return
+			}
+		}
+	},
+	OnSearch: func(query string) {
+		model.Receipt.Set("Workspace search requested: " + query)
+	},
+})`, "examples/commandpalette/commandpalette.go", true
+	case "Compare-01":
+		return `// model.Position is a *ui.Signal[float64].
+tokens := theme.TokensOf()
+compare.Compare(model.Position, compare.Options{
+	Label:       prop.Str("Scene comparison"),
+	BeforeLabel: prop.Str("Wireframe"),
+	AfterLabel:  prop.Str("Rendered"),
+}, func() {
+	wireframeView()
+}, func() {
+	renderedView()
+}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))`, "examples/compare/compare.go", true
+	case "Compare-02":
+		return `// model.Split is a *ui.Signal[float64].
+tokens := theme.TokensOf()
+compare.Compare(model.Split, compare.Options{
+	Label:       prop.Str("Workspace comparison"),
+	Interaction: compare.HandleOnly,
+}, func() {
+	structuredView()
+}, func() {
+	consoleView()
+}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))`, "examples/compare/compare.go", true
+	case "Compare-03":
+		return `// Retain model.Pane (a signal initialized to compare.Before) and toggle it from any button or shortcut.
+tokens := theme.TokensOf()
+compare.Wipe(model.Pane.Get, compare.WipeOptions{}, func() {
+	structuredView()
+}, func() {
+	consoleView()
+}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))`, "examples/compare/compare.go", true
+	case "Composer-01":
+		return `// Retain model.Composer (composer.State) on the host window model per conversation; call Close on teardown.
+composer.Composer(&model.Composer, composer.Options{
+	SendModeVisibility: composer.SendModeHidden,
+	Status:             func() composer.Status { return composer.StatusIdle },
+	SubmitShortcut:     composer.SubmitModEnter,
+	DraftBox: composer.DraftBoxOptions{
+		Slots:       2,
+		HidePreview: false,
+	},
+	Voice: composer.VoiceOptions{
+		Enabled:   true,
+		Phase:     model.VoicePhase.Get,
+		Elapsed:   model.VoiceElapsed.Get,
+		OnStart:   startVoice,
+		OnConfirm: finishVoice,
+		OnCancel:  cancelVoice,
+	},
+	OnSubmit: func(ev composer.SubmitEvent) {
+		model.Composer.ClearDraft()
+		send(ev)
+	},
+	OnStop: stopActiveTurn,
+}).Key("chat-composer")`, "examples/composer/composer.go", true
+	case "Composer-02":
+		return `// Retain model.Composer (composer.State) on the host window model per conversation; call Close on teardown.
+composer.Composer(&model.Composer, composer.Options{
+	Completion: composer.CompletionOptions{
+		Items:                  indexedCandidates,
+		Categories:             orderedCategories,
+		DisableFolderDrillDown: !prefs.FolderDrillDown,
+		DisableShortRefs:       func() bool { return !model.ShortRefs.Get() },
+		OnSelect:               recordMRU,
+		OnCommand: func(item composer.CompletionItem, args string) {
+			runSlashCommand(item.ID, args)
+		},
+	},
+	Dock: composer.DockOptions{
+		ShowReferences:   prop.Flag(prefs.ShowDockRefs),
+		DefaultCollapsed: prefs.DockCollapsed,
+	},
+	TagTint: theme.TintPercent(prefs.TagTintPct),
+	OnSubmit: func(ev composer.SubmitEvent) {
+		sendWithRefs(ev.Text, ev.References)
+		model.Composer.ClearDraft()
+	},
+}).Key("chat-composer")`, "examples/composer/composer.go", true
 	case "Composer-03":
 		return `// Retain model on the owning window; on permanent retirement (not temporary hide),
 // call model.Composer.Close(), model.Files.Close(), and model.Viewer.Dismiss() (or model.Close()).
@@ -703,193 +859,6 @@ calendar.DateReelPicker(&model.Field, model.Value, calendar.DateReelPickerOption
 		LabelWidth: 108,
 	})
 })`, "examples/descriptions/descriptions.go", true
-	case "Descriptions-09":
-		return `// Initialize model.Selected with ui.NewSignal("stable") on the owning model.
-path := "/collections/northstar/research/field-notes/seasonal-observations/reference-index.md"
-choices := []picker.SelectOption{
-	{ID: "stable", Label: "Stable release", Group: "Published"},
-	{ID: "preview", Label: "Preview — extended seasonal observations and reference appendices", Group: "Drafts", Description: "A fictional option demonstrating long labels and grouping"},
-	{ID: "archived", Label: "Archived edition (unavailable)", Group: "Drafts", Disabled: true},
-}
-ui.Column().Style(style.Width(style.Fill), style.MaxWidth(520), style.MinWidth(0)).Children(func() {
-	descriptions.Descriptions([]descriptions.DescriptionItem{
-		{ID: "object", Label: prop.Str("Object"), Icon: icons.Box, SingleLine: true, Content: func() {
-			link.Link("Northstar Archive", "https://example.com/collections/northstar", link.Options{}).Style(style.SingleLine(true), style.FontSize(13))
-		}},
-		{ID: "availability", Label: prop.Str("Availability"), Icon: icons.Shield, SingleLine: true, Content: func() {
-			ui.Row().Children(func() {
-				tag.Tag("Available", tag.Options{Tone: func() tag.Tone { return tag.Success }}).Role(ui.RoleStatus).Label("Available")
-			})
-		}},
-		{ID: "path", Label: prop.Str("Path"), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-				descriptions.PathValue(path, descriptions.PathValueOptions{Compact: true}).Style(style.Grow(1))
-				button.CopyButton("Copy full path", path, button.CopyButtonOptions{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-				}).Style(
-					style.Width(24), style.Height(24), style.NoShrink(true),
-					style.TextColor(style.Palette.TextMuted),
-					style.Hover(style.TextColor(style.Palette.Text)),
-					style.Focused(style.TextColor(style.Palette.Text)),
-				)
-			})
-		}},
-		{ID: "channel", Label: prop.Str("Channel"), Icon: icons.GitBranch, SingleLine: true, Content: func() {
-			picker.Select(model.Selected, choices, picker.SelectOptions{
-				Label:        prop.Str("Channel"),
-				Variant:      picker.SelectMinimal,
-				FlushLeading: true,
-				OnChange:     onChannelChange,
-			})
-		}},
-		{ID: "notes", Label: prop.Str("Notes"), Icon: icons.FileText, Value: prop.Str("Seasonal notes and reference material.")},
-	}, descriptions.Options{
-		Label:      prop.Str("Collection details"),
-		Compact:    true,
-		LabelWidth: 108,
-	})
-})`, "examples/descriptions/descriptions.go", true
-	case "DesignFoundation-01#colors":
-		return `for _, color := range []func(*theme.Tokens) style.Color{
-	func(p *theme.Tokens) style.Color { return p.Brand.Primary },
-	func(p *theme.Tokens) style.Color { return p.Native.Accent },
-	func(p *theme.Tokens) style.Color { return p.Native.Danger },
-	func(p *theme.Tokens) style.Color { return p.Action.DangerFill },
-	func(p *theme.Tokens) style.Color { return p.Native.Success },
-	func(p *theme.Tokens) style.Color { return p.Native.Warning },
-} {
-	ui.Box().Style(style.Width(44), style.Height(24), theme.Style(func(tok *theme.Tokens) style.Attr {
-		return style.Of(style.Radius(tok.Radius.Control), style.Background(color(tok)))
-	}))
-}
-// Canvas text roles include Text.Primary, Text.Secondary, Text.Tertiary and Text.Muted.`, "examples/foundation/overview.go", true
-	case "DesignFoundation-01#composition":
-		return `fast, edit, applied := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(false)
-button.ActionGroup().Style(style.Gap(12)).Children(func() {
-	button.ModeButton(edit, [2]button.ButtonMode{
-		{Label: prop.Str("Review"), Icon: icons.Eye},
-		{Label: prop.Str("Edit"), Icon: icons.Pencil},
-	}, button.Style{})
-	button.ToggleButton(fast, "Fast", button.Options{Icon: icons.Zap})
-	button.Button("Apply changes", button.Options{
-		Style: button.Style{Variant: button.Primary}, Icon: icons.Check,
-	}).OnClick(func() { applied.Set(true) })
-})
-ui.Show(applied.Get, func() { ui.Text("Applied") })`, "examples/foundation/overview.go", true
-	case "DesignFoundation-01#emphasis":
-		return `for _, action := range []struct {
-	label   string
-	variant button.Variant
-}{
-	{"Apply", button.Primary},
-	{"Save draft", button.Neutral},
-	{"More", button.Quiet},
-	{"Delete", button.Danger},
-} {
-	button.Button(action.label, button.Options{
-		Style: button.Style{Variant: action.variant},
-	})
-}`, "examples/foundation/overview.go", true
-	case "DesignFoundation-01#geometry":
-		return `ui.Column().Style(style.Gap(theme.SpaceControl), style.Padding(theme.SpaceSection),
-	theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Panel) })).
-	Children(func() {
-		ui.Icon(icons.Sparkles()).Style(style.Width(theme.IconDefault), style.Height(theme.IconDefault))
-		ui.Box().Style(style.Height(theme.CapacityTrackHeight), style.Radius(theme.CapacityTrackRadius))
-	})`, "examples/foundation/overview.go", true
-	case "DesignFoundation-01#reading-type":
-		return `// Keep one reader per document and window. The host limits the column
-// to 760 DIP and supplies 20 DIP of inner padding.
-tokens := theme.TokensOf()
-markdown.Reader(reader, source, markdown.MarkdownReaderOptions{
-	BodySize:   tokens.Peek().Typography.ReadingSize,
-	HideHeader: true,
-})
-// Body 16 / line height 1.7. Heading and spacing ratios scale together.
-// Omit BodySize for the compact 14 DIP reader baseline.`, "examples/foundation/overview.go", true
-	case "DesignFoundation-01#sizes":
-		return `for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
-	button.Button(label, button.Options{Style: button.Style{Size: size}})
-}`, "examples/foundation/overview.go", true
-	case "DesignFoundation-01#states":
-		return `button.Button("Ready", button.Options{
-	Style: button.Style{Variant: button.Primary},
-})
-theme.WithReducedMotion(ui.NewSignal(true), func() {
-	button.LoadingButton("Processing", button.Options{
-		Style: button.Style{Variant: button.Primary, Busy: prop.True},
-	})
-})
-button.Button("Unavailable", button.Options{
-	Style: button.Style{Variant: button.Primary},
-}).Disabled(true)
-selected := ui.NewSignal(true)
-button.ToggleButton(selected, "Fast mode", button.Options{Icon: icons.Zap})`, "examples/foundation/overview.go", true
-	case "DesignFoundation-01#surfaces":
-		return `// Adopt a single appearance at the window root.
-appearance := theme.NewAppearance(theme.AppearanceOptions{
-	Mode:         theme.AppearanceBlack,
-	HighContrast: false,
-})
-tokens := theme.AdoptAppearance(appearance)
-ui.Column().Style(style.Padding(theme.SpaceControl),
-	theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Floating })).
-	MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() }).
-	Children(func() {
-		ui.Text("OLED panel").Style(style.TextColor(style.Palette.Text))
-		ui.Text("Space and strokes separate black surfaces.").Style(
-			style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Secondary })))
-	})`, "examples/foundation/overview.go", true
-	case "DesignFoundation-01#type":
-		return `ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
-	ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-		ui.Text(role).Style(theme.TextRoleStyle(theme.TextCaption))
-		ui.Text(title).Style(theme.TextRoleStyle(theme.TextTitle))
-	})
-	ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-		ui.Text(section).Style(theme.TextRoleStyle(theme.TextSection))
-		ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
-			ui.Text(body).Style(theme.TextRoleStyle(theme.TextBody))
-			ui.Text(help).Style(theme.TextRoleStyle(theme.TextBody))
-		})
-	})
-	ui.Text(metadata).Style(theme.TextRoleStyle(theme.TextCaption))
-})`, "examples/foundation/overview.go", true
-	case "DesignFoundation-02#accent-tones":
-		return `ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
-	theme.Style(func(tok *theme.Tokens) style.Attr {
-		return tok.ToneSurfaceStyle(tok.Accent.Purple, false)
-	})).Children(func() {
-	ui.Text("Reasoning").Style(theme.TextRoleStyle(theme.TextLabel))
-})
-ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
-	theme.Style(func(tok *theme.Tokens) style.Attr {
-		return tok.ToneInteractiveStateStyle(tok.Accent.Teal, false, true, false)
-	})).Children(func() {
-	ui.Text("Streaming").Style(theme.TextRoleStyle(theme.TextLabel))
-})`, "examples/foundation/color.go", true
-	case "DesignFoundation-02#chart-series":
-		return `tokens := theme.TokensOf()
-for i := range tokens.Peek().Chart.Series {
-	ui.Box().Style(style.Width(24), style.Height(12), theme.Style(func(tok *theme.Tokens) style.Attr {
-		return style.Of(style.Radius(tok.Radius.Small), style.Background(tok.Chart.Series[i]))
-	}))
-}`, "examples/foundation/color.go", true
-	case "DesignFoundation-02#live-catalog":
-		return `// Check the contrast of each token against its assigned surface.
-tokens := theme.TokensOf()
-catalog := ui.NewMemoFunc(func() []theme.TokenSpec { return tokens.Get().Catalog() }, nil)
-ui.Column().Style(style.Gap(theme.SpaceInline)).Children(func() {
-	for i := range catalog.Peek() {
-		ui.Show(func() bool { return catalog.Get()[i].Contrast != theme.ContrastUnchecked }, func() {
-			ui.Text(func() string {
-				spec := catalog.Get()[i]
-				ratio := theme.ContrastRatio(spec.Color, spec.Against)
-				return spec.Name + " · " + theme.ContrastGradeFor(ratio, spec.Contrast)
-			}).Style(theme.TextRoleStyle(theme.TextMono))
-		})
-	}
-})`, "examples/foundation/color.go", true
 	}
 	return "", "", false
 }

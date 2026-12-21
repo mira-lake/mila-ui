@@ -21,6 +21,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("DateReel-04", "Time Reel Picker", dateReelCatalogEntry(3)),
 	catalogIdentity("CommandPalette-01", "Command Palette", commandPaletteCatalogEntry()),
 	catalogIdentity("SearchResults-01", "Search Results", searchResultsCatalogEntry()),
+	catalogIdentity("Approval-01", "Approval Card", approvalCatalogEntry()),
 	catalogIdentity("ThreadInfo-01", "Thread Info", threadInfoCatalogEntry()),
 	catalogIdentity("ThreadInfo-02", "Git Panel", threadInfoGitCatalogEntry()),
 	catalogIdentity("ThreadInfo-03", "Changes Panel", threadInfoChangesCatalogEntry()),

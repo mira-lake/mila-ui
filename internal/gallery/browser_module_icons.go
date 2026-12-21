@@ -134,6 +134,7 @@ var browserModuleIcons = map[string]func() *ui.SVG{
 	"活动指示器":        icons.Circle,
 	"长文本折叠":        icons.ChevronDown,
 	"遮盖文本":         icons.EyeOff,
+	"审批卡片":         icons.ShieldCheck,
 	"工具调用":         icons.Terminal,
 	"派工卡片":         icons.GitBranch,
 	"消息与过程":        icons.MessageSquare,

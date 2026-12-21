@@ -4,6 +4,83 @@ package gallery
 
 func compiledGalleryExamplePart13(code string) (string, string, bool) {
 	switch code {
+	case "Slider-04":
+		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
+slider.Slider(model.Value, 0, 100, slider.Options{
+	Label: prop.Str("Volume"),
+	Step:  10,
+	Marks: []slider.SliderMark{
+		{Value: 0, Label: "0"},
+		{Value: 50, Label: "50"},
+		{Value: 100, Label: "100"},
+	},
+})`, "examples/slider/slider.go", true
+	case "Slider-05":
+		return `// Initialize model.Low and model.High with ui.NewSignal(20.0) and ui.NewSignal(80.0).
+slider.RangeSlider(model.Low, model.High, 0, 100, slider.Options{
+	Label: prop.Str("Usage range"),
+	Step:  5,
+})`, "examples/slider/slider.go", true
+	case "Slider-06":
+		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
+slider.Input(model.Value, 0, 100, slider.SliderInputOptions{
+	Options: slider.Options{
+		Label:     prop.Str("Volume"),
+		Step:      1,
+		StartIcon: icons.Volume1(),
+		EndIcon:   icons.Volume2(),
+	},
+	InputLabel: prop.Str("Volume value"),
+})`, "examples/slider/slider.go", true
+	case "Slider-07":
+		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
+slider.ElasticSlider(model.Value, 0, 100, slider.ElasticSliderOptions{
+	Label: prop.Str("Volume"),
+})`, "examples/slider/slider.go", true
+	case "Slider-08":
+		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
+slider.ElasticSlider(model.Value, 0, 100, slider.ElasticSliderOptions{
+	Label: prop.Str("Volume"),
+	Slim:  true,
+})`, "examples/slider/slider.go", true
+	case "Sparkline-01":
+		return `// Retain model.Sparkline on your window or row model outside View.
+// 0 is a true baseline observation; math.NaN() marks a missing sample.
+if !model.Initialized {
+	snapshot := chart.SparklineSnapshot{
+		Points: []chart.SparklinePoint{
+			{ID: "r0-s0", Label: "14:00", Value: 46},
+			{ID: "r0-s1", Label: "14:04", Value: 48},
+			{ID: "r0-s2", Label: "14:08", Value: 45},
+			{ID: "r0-s3", Label: "14:12", Value: 51},
+			{ID: "r0-s4", Label: "14:16", Value: 53},
+			{ID: "r0-s5", Label: "14:20", Value: 49},
+			{ID: "r0-s6", Label: "14:24", Value: 54},
+			{ID: "r0-s7", Label: "14:28", Value: 52},
+			{ID: "r0-s8", Label: "14:32", Value: 56},
+			{ID: "r0-s9", Label: "14:36", Value: 55},
+			{ID: "r0-s10", Label: "14:40", Value: 59},
+			{ID: "r0-s11", Label: "14:44", Value: 57},
+			{ID: "r0-s12", Label: "14:48", Value: 61},
+			{ID: "r0-s13", Label: "14:52", Value: 58},
+		},
+	}
+	if err := model.Sparkline.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.Sparkline(&model.Sparkline, chart.SparklineOptions{
+	Label:       prop.Str("Generation speed"),
+	Change:      prop.Str("+11.4%"),
+	Unit:        prop.Str("tok/s"),
+	Height:      54,
+	Tone:        func() chart.SparklineTone { return chart.SparklineSuccess },
+	Area:        true,
+	IncludeZero: false,
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/sparkline/sparkline.go", true
 	case "Sparkline-02":
 		return `// Retain model.Sparkline on your window or row model outside View.
 // 0 is a true baseline observation; math.NaN() marks a missing sample.
@@ -743,141 +820,6 @@ ui.DynamicOn(func() [len(columns)]bool {
 	current := model.Layout.Peek()
 	build(model.ColumnLayout.Project(&current, catalog, omit))
 })`, "examples/table/table.go", true
-	case "Table-03":
-		return `// Initialize model.Sort with ui.NewSignal(ui.SortOrder{Column: "hours", Descending: true})
-// and model.EntranceKey with ui.NewSignal("initial") (set a new key to replay entrance).
-// Unknown observations sort last in both directions.
-validMetric := func(v float64, known bool) bool {
-	return known && !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0
-}
-compareMetric := func(a float64, aKnown bool, b float64, bKnown bool, desc bool) int {
-	av, bv := validMetric(a, aKnown), validMetric(b, bKnown)
-	switch {
-	case !av && !bv:
-		return 0
-	case !av:
-		return 1
-	case !bv:
-		return -1
-	}
-	n := cmp.Compare(a, b)
-	if desc {
-		n = -n
-	}
-	return n
-}
-items := ui.NewMemoFunc(func() []ModelRow {
-	order := model.Sort.Get()
-	rows := slices.Clone(sourceRows)
-	if order.Column != "" {
-		slices.SortStableFunc(rows, func(a, b ModelRow) int {
-			switch order.Column {
-			case "hours":
-				return compareMetric(a.Hours, a.HoursKnown, b.Hours, b.HoursKnown, order.Descending)
-			case "tokens":
-				return compareMetric(a.TokensM, a.TokensKnown, b.TokensM, b.TokensKnown, order.Descending)
-			case "cost":
-				return compareMetric(a.CostUSD, a.CostKnown, b.CostUSD, b.CostKnown, order.Descending)
-			default:
-				n := cmp.Compare(a.Name, b.Name)
-				if order.Descending {
-					n = -n
-				}
-				return n
-			}
-		})
-	}
-	return rows
-}, nil)
-
-positions := ui.NewMemoFunc(func() map[string]int {
-	ordered := items.Get()
-	index := make(map[string]int, len(ordered))
-	for i, row := range ordered {
-		index[row.ID] = i
-	}
-	return index
-}, nil)
-
-tok := theme.TokensOf()
-hoursScale := table.ValueBarScale(len(sourceRows), func(i int) (float64, bool) {
-	return sourceRows[i].Hours, validMetric(sourceRows[i].Hours, sourceRows[i].HoursKnown)
-})
-tokensScale := table.ValueBarScale(len(sourceRows), func(i int) (float64, bool) {
-	return sourceRows[i].TokensM, validMetric(sourceRows[i].TokensM, sourceRows[i].TokensKnown)
-})
-
-columns := []ui.TableColumn{
-	{ID: "model", Title: "Model", MinWidth: 168, Sortable: true},
-	{ID: "hours", Title: "Active hours", Width: 196, MinWidth: 148, Align: style.End, Sortable: true},
-	{ID: "tokens", Title: "Tokens", Width: 176, MinWidth: 136, Align: style.End, Sortable: true},
-	{ID: "cost", Title: "Est. cost", Width: 96, MinWidth: 80, Align: style.End, Sortable: true},
-}
-
-table.Table(items.Get, func(row ModelRow) string { return row.ID }, columns, func(row ModelRow, col int) {
-	switch columns[col].ID {
-	case "model":
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(26), style.Align(style.Center), style.Gap(8)).Children(func() {
-			ui.Box().Style(style.Width(16), style.Height(16), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				if row.Icon != nil {
-					ui.Icon(row.Icon).Style(style.Width(14), style.Height(14), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary })).AccessHidden(true)
-				}
-			})
-			ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-		})
-	case "hours":
-		table.ValueBarCell(row.Hours, table.ValueBarOptions{
-			Scale:       func() float64 { return hoursScale },
-			Text:        prop.Str(fmt.Sprintf("%.1f", row.Hours)),
-			Unit:        prop.Str("h"),
-			Unknown:     func() bool { return !validMetric(row.Hours, row.HoursKnown) },
-			Tone:        table.ValueBarAccent,
-			RowIndex:    positions.Get()[row.ID],
-			EntranceKey: model.EntranceKey.Get,
-		})
-	case "tokens":
-		table.ValueBarCell(row.TokensM, table.ValueBarOptions{
-			Scale:       func() float64 { return tokensScale },
-			Text:        prop.Str(fmt.Sprintf("%.1f", row.TokensM)),
-			Unit:        prop.Str("M"),
-			Unknown:     func() bool { return !validMetric(row.TokensM, row.TokensKnown) },
-			Tone:        table.ValueBarNeutral,
-			RowIndex:    positions.Get()[row.ID],
-			EntranceKey: model.EntranceKey.Get,
-		})
-	case "cost":
-		cell := ui.Row().Style(style.Width(style.Fill), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
-		valid := validMetric(row.CostUSD, row.CostKnown)
-		p := table.ValueBarEntranceProgress(cell, table.ValueBarEntranceOptions{
-			RowIndex:    positions.Get()[row.ID],
-			EntranceKey: model.EntranceKey.Get,
-			Static:      !valid || row.CostUSD <= 0,
-		})
-		if !valid {
-			cell.Children(func() { ui.Text("—").Style(style.TextColor(style.Palette.TextMuted)) })
-			return
-		}
-		cell.Label(fmt.Sprintf("$%.2f", row.CostUSD))
-		rtl := ui.NewMemo(func() bool { return ui.Current().Direction() == ui.RightToLeft })
-		ui.Watch(p.Get, func(_, _ float32) { cell.Repaint() })
-		cell.Draw(func(painter *ui.Painter, r ui.Rect) {
-			text := fmt.Sprintf("$%.2f", row.CostUSD*float64(p.Peek()))
-			palette := theme.TokensPtrFor(painter.Theme())
-			attrs := style.Of(style.FontFeatures("tnum"), style.FontSize(palette.Typography.Body), style.SingleLine(true))
-			shape := painter.ShapeText(text, attrs, r.W)
-			x := r.X + r.W - shape.Width
-			if rtl.Peek() {
-				x = r.X
-				shape = ui.ShapeRichTextWith([]ui.Span{{Text: text}}, attrs, ui.TextShape{Width: r.W, RTL: true})
-			}
-			painter.Text(shape, x, r.Y+(r.H-shape.Height)/2, palette.Text.Secondary)
-		})
-	}
-}, table.Options{
-	Label:                 prop.Str("Model usage ranking"),
-	Sort:                  model.Sort,
-	HideSortColumnSurface: prop.True,
-}).RowLabel(func(row ModelRow) string { return row.Name }).KeepOffset(true).Style(style.Height(308))`, "examples/table/value_bars.go", true
 	}
 	return "", "", false
 }

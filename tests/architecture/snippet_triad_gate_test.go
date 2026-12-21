@@ -2378,6 +2378,7 @@ var publicPackageTriadMap = map[string]packageTriadEntry{
 	"ui/toolbar":            {docsSlug: "toolbar", skillSlug: "toolbar", examplesDir: "toolbar"},
 	"ui/treetable":          {docsSlug: "tree-table", skillSlug: "tree-table", examplesDir: "treetable"},
 	"ui/undobutton":         {docsSlug: "button", skillSlug: "button", examplesDir: "button"},
+	"x/approval":            {docsSlug: "approval", skillSlug: "approval", examplesDir: "approval"},
 	"x/composer":            {docsSlug: "composer", skillSlug: "composer", examplesDir: "composer"},
 	"x/machineview":         {docsSlug: "machine-view", skillSlug: "machine-view", examplesDir: "machineview"},
 	"x/meter":               {docsSlug: "usage-meter", skillSlug: "usage-meter", examplesDir: "meter"},
