@@ -394,6 +394,17 @@ func TestDetailCardNarrowWidthAccessibilityAndReduceMotion(t *testing.T) {
 	}
 }
 
+func assertModeDotCentered(t *testing.T, img *image.RGBA, bounds ui.Rect) {
+	t.Helper()
+	// Sample through the middle of the 5 DIP dot, inside the button border.
+	x := int(bounds.X + 9)
+	y := int(bounds.Y + bounds.H/2)
+	above, below := img.RGBAAt(x, y-4), img.RGBAAt(x, y+4)
+	if above != below || img.RGBAAt(x, y) == above {
+		t.Fatalf("expected a centered display mode dot at (%d, %d) in %v", x, y, bounds)
+	}
+}
+
 func TestDetailCardDisplayModeUsedAndRemainingToggle(t *testing.T) {
 	elapsed := 42.0
 	mode := ui.NewSignal(quotapool.DisplayUsed)
@@ -443,6 +454,7 @@ func TestDetailCardDisplayModeUsedAndRemainingToggle(t *testing.T) {
 	if !ok {
 		t.Fatal("missing header display mode toggle tag in DisplayUsed mode")
 	}
+	assertModeDotCentered(t, usedImg, tagBtn.Bounds)
 	tt.ClickAt(tagBtn.Bounds.Center())
 	if mode.Peek() != quotapool.DisplayRemaining || len(changes) != 1 || changes[0] != quotapool.DisplayRemaining {
 		t.Fatalf("clicking mode tag did not switch to DisplayRemaining: mode=%v changes=%v", mode.Peek(), changes)
@@ -464,6 +476,7 @@ func TestDetailCardDisplayModeUsedAndRemainingToggle(t *testing.T) {
 	if !ok {
 		t.Fatal("missing header display mode toggle tag in DisplayRemaining mode")
 	}
+	assertModeDotCentered(t, remImg, tagBtn.Bounds)
 	tt.ClickAt(tagBtn.Bounds.Center())
 	if mode.Peek() != quotapool.DisplayUsed || len(changes) != 2 || changes[1] != quotapool.DisplayUsed {
 		t.Fatalf("second click did not switch back to DisplayUsed: mode=%v changes=%v", mode.Peek(), changes)

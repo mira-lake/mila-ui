@@ -297,40 +297,44 @@ func (card *detail) modeButton() {
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolModeSwitchToRemaining", nil)
 	}
-	btn := button.Button(func() string {
+	text := func() string {
 		if remaining() {
 			return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolModeRemaining", nil)
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolModeUsed", nil)
-	}, button.Options{Style: button.Style{Size: button.Mini, Variant: button.Quiet}}).
-		Key("quotapool-card-display-mode").Label(label).KeepFocus()
+	}
+	btn := button.Button(label, button.Options{
+		Style: button.Style{Size: button.Mini, Variant: button.Quiet},
+		Content: func() {
+			ui.Box().Style(s.Size(5), s.NoShrink(true), s.Radius(theme.RadiusPill),
+				s.Dynamic(func() s.Attr {
+					tok := card.host.tokens.Get()
+					ink := tok.Text.Muted
+					if remaining() {
+						ink = tok.Status.Info.Fill
+					}
+					return s.Of(s.Background(ink), s.Disabled(s.Background(tok.Text.Muted)))
+				})).IgnoreInput(true).AccessHidden(true)
+			ui.Text(text).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
+		},
+	}).Key("quotapool-card-display-mode").KeepFocus()
 	card.tooltip(btn, label)
-	btn.Style(s.Height(22), s.Padding(s.Pad(0, 7, 0, 16).Logical()), s.FontWeight(600), s.Dynamic(func() s.Attr {
-		tok := card.host.tokens.Get()
-		tone, highlight := tok.Status.Neutral, tok.Text.Primary
-		if remaining() {
-			tone = tok.Status.Info
-			highlight = tone.Text
-		}
-		return s.Of(s.FontSize(tok.Typography.Micro), s.Background(tone.Surface), s.BorderColor(tone.Border), s.TextColor(tone.Text),
-			s.Hover(s.Background(tone.SurfaceHover), s.TextColor(highlight)),
-			s.Pressed(s.Background(tone.SurfacePressed), s.TextColor(highlight)),
-			s.Disabled(s.Background(tok.Disabled.Surface), s.TextColor(tok.Text.Muted), s.BorderColor(tok.Disabled.Border)))
-	}))
+	btn.Style(s.Height(22), s.Padding(s.Pad(0, 7, 0, 6).Logical()), s.Gap(5), s.FontWeight(600),
+		s.Dynamic(func() s.Attr {
+			tok := card.host.tokens.Get()
+			tone, highlight := tok.Status.Neutral, tok.Text.Primary
+			if remaining() {
+				tone = tok.Status.Info
+				highlight = tone.Text
+			}
+			return s.Of(s.FontSize(tok.Typography.Micro), s.Background(tone.Surface), s.BorderColor(tone.Border), s.TextColor(tone.Text),
+				s.Hover(s.Background(tone.SurfaceHover), s.TextColor(highlight)),
+				s.Pressed(s.Background(tone.SurfacePressed), s.TextColor(highlight)),
+				s.Disabled(s.Background(tok.Disabled.Surface), s.TextColor(tok.Text.Muted), s.BorderColor(tok.Disabled.Border)))
+		}))
 	bindAction(btn, func() cardAction { return card.owner() }, func() bool { return card.available() }, func(bool) {
 		mode := ui.Untrack(func() DisplayMode { return card.mode() })
 		card.onDisplayModeChange(DisplayMode(metercore.NextDisplayMode(metercore.DisplayMode(mode))))
-	})
-	btn.Children(func() {
-		ui.Box().Style(s.Position(s.Absolute), s.InsetStart(6), s.Width(5), s.Height(5), s.Radius(theme.RadiusPill),
-			s.Dynamic(func() s.Attr {
-				tok := card.host.tokens.Get()
-				ink := tok.Text.Muted
-				if remaining() {
-					ink = tok.Status.Info.Fill
-				}
-				return s.Of(s.Background(ink), s.Disabled(s.Background(tok.Text.Muted)))
-			})).IgnoreInput(true).AccessHidden(true)
 	})
 }
 
