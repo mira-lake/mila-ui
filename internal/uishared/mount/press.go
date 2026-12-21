@@ -7,6 +7,8 @@ import (
 
 type pressGuard struct {
 	alive, blocked bool
+	probe          ui.Element
+	spaceHeld      func() bool
 	gen            uint64
 	deferred       func() bool
 	pointer, space press
@@ -26,15 +28,19 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 		return g
 	}
 	g.alive = true
-	probe := paintutil.DisabledProbe(btn)
+	g.probe = paintutil.DisabledProbe(btn)
 	var leaf ui.Element
 	ui.OnCleanup(func() {
 		g.alive = false
 		g.deferred = nil
 		g.pointer, g.space = press{}, press{}
-		btn, probe, leaf = ui.Element{}, ui.Element{}, ui.Element{}
+		if g.probe.Valid() {
+			g.probe.Remove()
+		}
+		g.spaceHeld = nil
+		btn, g.probe, leaf = ui.Element{}, ui.Element{}, ui.Element{}
 	})
-	enabled := func() bool { return !DisabledSync(btn, probe) && (unavailable == nil || !ui.Untrack(unavailable)) }
+	enabled := func() bool { return !DisabledSync(btn, g.probe) && (unavailable == nil || !ui.Untrack(unavailable)) }
 	begin := func() press {
 		p := press{started: true, active: enabled()}
 		if p.active && capture != nil {
@@ -60,30 +66,37 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 	} else {
 		leaf, _ = observeReleaseWithLeaf(btn, observe)
 	}
-	if capture != nil {
-		// Keyboard input goes to the focused host, never to its passive leaf.
-		ui.Watch(btn.Focused, func(focused, _ bool) {
-			if !focused {
+	if capture != nil || unavailable != nil {
+		// Pointer and Space share one native pressed bit. A second press
+		// may have no OnPress edge, so follow keys while focused instead.
+		g.spaceHeld = func() bool { return c.KeyDown(ui.KeySpace) }
+		ui.Untrack(c.KeysDown)
+		type keys struct{ focused, space bool }
+		ui.WatchFunc(func() keys {
+			if !btn.Focused() {
+				return keys{}
+			}
+			return keys{focused: true, space: g.spaceHeld()}
+		}, func(now, prev keys) {
+			g.deferred = nil
+			g.blocked = false
+			if !now.focused || !prev.focused {
+				// Acquiring focus while Space is already held is not a press.
+				g.space = press{}
+			} else if now.space && !prev.space {
+				g.space = begin()
+			} else if !now.space && prev.space {
+				// Native activation follows key-up synchronously. If OnKey
+				// consumed Space there is no click to consume the snapshot.
+				c.Post(func() {
+					if g.alive && g.space.started && !ui.Untrack(g.spaceHeld) {
+						g.space = press{}
+					}
+				})
+			} else if !now.space {
 				g.space = press{}
 			}
-		})
-		// Track the native Space gesture only. An OnKey handler may have
-		// consumed Space itself before the engine starts a press.
-		spaceHeld := func() bool { return c.KeyDown(ui.KeySpace) }
-		ui.Untrack(spaceHeld)
-		ObservePress(btn, func(down bool) {
-			if down {
-				if ui.Untrack(spaceHeld) && ui.Untrack(btn.Focused) {
-					g.space = begin()
-				}
-			} else if g.space.started && !ui.Untrack(spaceHeld) {
-				p := g.space
-				g.space = press{}
-				if ui.Untrack(btn.Focused) {
-					g.finish(c, p.accepted())
-				}
-			}
-		})
+		}, nil) // Any key change retires the previous pointer release.
 	}
 	btn.OnPointer(func(ev ui.PointerEvent) {
 		if !g.alive {
@@ -103,6 +116,7 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 			g.pointer.focused = mode == focusClick && ui.Untrack(btn.Focused)
 			g.pointer.active = g.pointer.active && enabled()
 		case ui.PointerCancel:
+			g.deferred = nil
 			g.pointer = press{}
 			g.blocked = false
 		case ui.PointerRelease:
@@ -128,16 +142,11 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 			}
 			// A release outside layout bounds may still click within hit slop.
 			// Only check its destination if a native click actually follows.
-			if !inBox && !p.released && p.valid != nil {
-				g.deferred, p.valid = p.valid, nil
-				gen := g.gen + 1
-				c.Post(func() {
-					if g.alive && g.gen == gen {
-						g.deferred = nil
-					}
-				})
+			var deferred func() bool
+			if !inBox && !p.released {
+				deferred, p.valid = p.valid, nil
 			}
-			g.finish(c, !p.canceled && (!expected || p.released) && (!p.focused || ui.Untrack(btn.Focused)) && p.accepted())
+			g.finish(c, !p.canceled && (!expected || p.released) && (!p.focused || ui.Untrack(btn.Focused)) && p.accepted(), deferred)
 		}
 	})
 	return g
@@ -145,14 +154,22 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 
 func (p press) accepted() bool { return p.active && (p.valid == nil || ui.Untrack(p.valid)) }
 
-func (g *pressGuard) finish(c *ui.Context, accepted bool) {
+func (g *pressGuard) finish(c *ui.Context, accepted bool, deferred func() bool) {
+	g.deferred = nil
+	if g.space.started && !ui.Untrack(g.spaceHeld) {
+		g.space = press{}
+	}
 	g.gen++
 	g.blocked = !accepted
-	if g.blocked {
+	if accepted {
+		g.deferred = deferred
+	}
+	if g.blocked || g.deferred != nil {
 		gen := g.gen
 		c.Post(func() {
 			if g.alive && g.gen == gen {
 				g.blocked = false
+				g.deferred = nil
 			}
 		})
 	}
@@ -163,5 +180,10 @@ func (g *pressGuard) consumeBlocked() bool {
 	g.blocked = false
 	check := g.deferred
 	g.deferred = nil
+	if g.space.started && !ui.Untrack(g.spaceHeld) {
+		p := g.space
+		g.space = press{}
+		return !g.alive || !p.accepted()
+	}
 	return !g.alive || blocked || (check != nil && !ui.Untrack(check))
 }

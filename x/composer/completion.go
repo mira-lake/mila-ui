@@ -564,48 +564,19 @@ func commandHighlightLookup(items []CompletionItem, selected *CompletionItem) fu
 	}
 }
 
-func renderLeadingCommandHint(
-
-	state *State,
-	o resolvedOptions,
-	session completionSession,
-	tok theme.Tokens,
-	palette composerPalette,
-) {
-	if session.open || state.Text == "" || !completionConfigured(o) {
-		return
-	}
-	cmd, ok := composercore.DetectLeadingCommand(state.Text)
-	if !ok {
-		state.ed.selectedCommand = nil
-		return
-	}
-	if !cmd.HasSpaceAfterCommand {
-		return
-	}
-
-	matches := func(name string) bool { return strings.EqualFold(name, cmd.Command) }
-	matched := matchCommandItem(state.ed.selectedCommand, o.compItems, false, matches)
-	if matched == nil && o.Completion.Query != nil {
-		items := o.Completion.Query(TriggerCommand, cmd.Command)
-		matched = matchCommandItem(nil, items, true, matches)
-	}
-	if matched == nil || (matched.ArgHint == "" && matched.Description == "") {
-		return
-	}
-
+func renderLeadingCommandHint(hint commandHintSnap, tok theme.Tokens) {
 	ui.Row().
 		Key("command-hint").
 		Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(6), style.Padding(3, 8),
 			style.Radius(tok.Radius.Control), style.Background(neutralFace(tok, tok.Surface.Hover))).
 		Children(func() {
-			ui.Icon(icons.Terminal()).Style(style.Width(12), style.Height(12), style.TextColor(palette.command.Text), style.NoShrink(true)).AccessHidden(true)
-			ui.Text(cmd.Token).Style(style.FontSize(tok.Typography.Caption), style.FontWeight(600), style.TextColor(palette.command.Text), style.SingleLine(true), style.NoShrink(true))
-			if matched.ArgHint != "" {
-				ui.Text(matched.ArgHint).Style(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Primary), style.SingleLine(true), style.NoShrink(true))
+			ui.Icon(icons.Terminal()).Style(style.Width(12), style.Height(12), style.TextColor(hint.cmdInk), style.NoShrink(true)).AccessHidden(true)
+			ui.Text(hint.token).Style(style.FontSize(tok.Typography.Caption), style.FontWeight(600), style.TextColor(hint.cmdInk), style.SingleLine(true), style.NoShrink(true))
+			if hint.argHint != "" {
+				ui.Text(hint.argHint).Style(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Primary), style.SingleLine(true), style.NoShrink(true))
 			}
-			if matched.Description != "" {
-				ui.Text("· "+matched.Description).Style(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted), style.SingleLine(true), style.Shrink(1))
+			if hint.description != "" {
+				ui.Text("· "+hint.description).Style(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted), style.SingleLine(true), style.Shrink(1))
 			}
 		})
 }

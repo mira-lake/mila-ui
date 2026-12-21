@@ -504,3 +504,156 @@ func TestBindRootGuardedClickRejectsIgnoreInputUnderSiblingOverlay(t *testing.T)
 		t.Fatalf("BindRootGuardedClick allowed IgnoreInput(true) flush-only release under sibling overlay (%d)", clicks)
 	}
 }
+
+func TestGuardOverlappingPointerAndSpace(t *testing.T) {
+	for _, first := range []string{"pointer", "space"} {
+		t.Run(first, func(t *testing.T) {
+			var btn ui.Element
+			var target, clicks int
+			tt := newTester(t, func() {
+				btn = ui.ButtonBase().Style(s.Size(60, 32))
+				blocked := GuardTargetRelease(btn, func() func() bool {
+					at := target
+					return func() bool { return at == target }
+				})
+				btn.OnClick(func() {
+					if !blocked() {
+						clicks++
+					}
+				})
+			})
+			btn.Focus()
+			tt.Frame()
+			pt := btn.Bounds().Center()
+			if first == "space" {
+				tt.KeyPress(0, ui.KeySpace)
+				target++
+				tt.Press(pt, 0)
+			} else {
+				tt.Press(pt, 0)
+				tt.KeyPress(0, ui.KeySpace)
+				target++
+			}
+			tt.KeyRelease(0, ui.KeySpace)
+			if clicks != 0 {
+				t.Fatal("stale Space activated replacement target")
+			}
+			tt.Release(pt)
+			want := 0
+			if first == "space" {
+				want = 1
+			}
+			if clicks != want {
+				t.Fatalf("after pointer release clicks=%d, want %d", clicks, want)
+			}
+		})
+	}
+}
+
+func TestGuardIgnoresPreheldAndConsumedSpace(t *testing.T) {
+	var btn ui.Element
+	var clicks, target int
+	tt := newTester(t, func() {
+		btn = ui.ButtonBase().Style(s.Size(60, 32))
+		blocked := GuardTargetRelease(btn, func() func() bool {
+			at := target
+			return func() bool { return at == target }
+		})
+		btn.OnKey(func(ev ui.KeyEvent) bool { return ev.Key == ui.KeySpace })
+		btn.OnClick(func() {
+			if !blocked() {
+				clicks++
+			}
+		})
+	})
+	for want := 1; want <= 2; want++ {
+		tt.KeyPress(0, ui.KeySpace)
+		target++
+		pt := btn.Bounds().Center()
+		tt.Press(pt, 0)
+		tt.KeyRelease(0, ui.KeySpace)
+		tt.Release(pt)
+		if clicks != want {
+			t.Fatalf("pointer clicks=%d, want %d", clicks, want)
+		}
+	}
+}
+
+func TestAvailableClickRejectsSpaceAfterUnavailable(t *testing.T) {
+	off := ui.NewSignal(false)
+	var btn ui.Element
+	var clicks int
+	tt := newTester(t, func() {
+		btn = ui.ButtonBase().Style(s.Size(60, 32))
+		BindAvailableClick(btn, off.Get, func() { clicks++ })
+	})
+	btn.Focus()
+	tt.Frame()
+	tt.KeyPress(0, ui.KeySpace)
+	off.Set(true)
+	ui.Flush()
+	off.Set(false)
+	ui.Flush()
+	tt.KeyRelease(0, ui.KeySpace)
+	if clicks != 0 {
+		t.Fatal("Space survived transient unavailability")
+	}
+	tt.Key(0, ui.KeySpace)
+	if clicks != 1 {
+		t.Fatal("fresh Space did not activate")
+	}
+}
+
+func TestGuardClearsDeferredReleaseOnNewInput(t *testing.T) {
+	var btn ui.Element
+	var g *pressGuard
+	var c *ui.Context
+	var clicks int
+	tt := newTester(t, func() {
+		c = ui.Current()
+		btn = ui.ButtonBase().Style(s.Size(60, 32))
+		g = newPressGuard(btn, focusClick, func() func() bool { return func() bool { return true } }, nil)
+		btn.OnClick(func() {
+			if !g.consumeBlocked() {
+				clicks++
+			}
+		})
+	})
+	btn.Focus()
+	tt.Frame()
+	// Tester.Release drains posted work. Stage an off-box release just
+	// before dispatch to exercise the interval before its post runs.
+	stale := func() bool { t.Error("abandoned pointer validator ran"); return false }
+	for i, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		g.finish(c, true, stale)
+		tt.Key(0, key)
+		if clicks != i+1 {
+			t.Fatalf("key %v clicks=%d", key, clicks)
+		}
+	}
+	tt.Press(btn.Bounds().Center(), 0)
+	g.deferred = stale
+	tt.CancelPress()
+	if g.deferred != nil {
+		t.Fatal("pointer cancellation retained deferred release")
+	}
+}
+
+func TestGuardRemovesDisabledProbeFromSurvivingHost(t *testing.T) {
+	show := ui.NewSignal(true)
+	var host, probe ui.Element
+	tt := newTester(t, func() {
+		host = ui.ButtonBase()
+		ui.Show(show, func() {
+			probe = newPressGuard(host, focusClick, nil, nil).probe
+		})
+	})
+	if !probe.Valid() {
+		t.Fatal("probe was not mounted")
+	}
+	show.Set(false)
+	tt.Frame()
+	if !host.Valid() || probe.Valid() {
+		t.Fatalf("after cleanup host=%v probe=%v", host.Valid(), probe.Valid())
+	}
+}

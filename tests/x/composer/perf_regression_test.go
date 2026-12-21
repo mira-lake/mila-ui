@@ -102,3 +102,45 @@ func TestCheckoutTypingPreservesCommitButtonIdentity(t *testing.T) {
 		t.Fatalf("expected committed draft to contain typed text, ok=%v block=%+v", ok, next)
 	}
 }
+
+func TestCheckoutCommitRejectsSwitchedDraft(t *testing.T) {
+	for _, route := range []string{"AB", "ABA"} {
+		t.Run(route, func(t *testing.T) {
+			f, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
+				f.state.EnqueueBlock("first", nil, nil)
+				f.state.EnqueueBlock("second", nil, nil)
+			})
+			blocks := f.state.OrchestrationBlocks()
+			checkout := func(i int) {
+				t.Helper()
+				if !f.state.CheckoutBlock(blocks[i].ID) {
+					t.Fatalf("checkout %d failed", i)
+				}
+				tt.Frame()
+			}
+			checkout(0)
+			pt, ok := tt.Find("Enter · Save")
+			if !ok {
+				t.Fatal("missing commit button")
+			}
+			tt.Press(pt.Center(), 0)
+			checkout(1)
+			if route == "ABA" {
+				checkout(0)
+			}
+			// Keep focus loss from masking a stale checkout identity.
+			if err := tt.Focus("Enter · Save"); err != nil {
+				t.Fatal(err)
+			}
+			want := f.state.CheckedOutBlockID()
+			tt.Release(pt.Center())
+			if got := f.state.CheckedOutBlockID(); got != want {
+				t.Fatalf("stale press changed checkout from %q to %q", want, got)
+			}
+			tt.ClickAt(pt.Center())
+			if f.state.HasActiveCheckout() {
+				t.Fatal("fresh click failed to commit")
+			}
+		})
+	}
+}

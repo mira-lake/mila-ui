@@ -62,8 +62,12 @@ func (v *usageProgress) update(now time.Time, target float32, known, reduced boo
 		v.started = time.Time{}
 	} else if target != v.target {
 		v.from, _ = v.value(now)
-		v.started = now
-		v.firstPaint = true
+		if v.from == target {
+			v.started = time.Time{}
+		} else {
+			v.started = now
+			v.firstPaint = true
+		}
 	}
 	v.target, v.known = target, known
 }

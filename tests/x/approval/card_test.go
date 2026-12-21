@@ -604,7 +604,7 @@ func TestActionShortcutAndDragOff(t *testing.T) {
 	h := testkit.New(t, func() {
 		parent := ui.Column()
 		parent.OnKey(func(ev ui.KeyEvent) bool {
-			if ev.Key == ui.KeySpace && ev.Mods == ui.Ctrl {
+			if (ev.Key == ui.KeySpace && ev.Mods == ui.Ctrl) || ev.Key == ui.KeyEnter {
 				shortcuts++
 				return true
 			}
@@ -623,10 +623,19 @@ func TestActionShortcutAndDragOff(t *testing.T) {
 	}, testkit.WithSize(520, 480), testkit.WithReduceMotion(true))
 	h.MustFocus("Approve")
 	h.Key(ui.Ctrl, ui.KeySpace)
-	if shortcuts != 1 || hits != 0 {
+	h.Key(ui.Alt, ui.KeyEnter)
+	h.Key(ui.Shift, ui.KeyEnter)
+	h.Key(0, ui.KeyEnter)
+	if shortcuts != 3 || hits != 0 {
 		t.Fatalf("shortcuts=%d actions=%d", shortcuts, hits)
 	}
-	pt := h.MustFind("Approve").Center()
+	r := h.MustFind("Approve")
+	pt := r.Center()
+	h.Press(pt, 0)
+	h.Release(ui.Point{X: r.X - 2, Y: pt.Y})
+	if hits != 0 {
+		t.Fatal("release outside the action activated it")
+	}
 	h.Press(pt, 0)
 	h.Release(ui.Point{X: 1, Y: 1})
 	h.Frame()

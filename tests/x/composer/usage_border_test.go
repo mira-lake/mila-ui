@@ -507,6 +507,15 @@ func TestUsageBorderAnimatesAndSettlesWithZeroIdleFrames(t *testing.T) {
 		t.Fatal("initial mount of UsageBorder should settle without pending animation frames")
 	}
 
+	remaining.Set(25)
+	ui.Flush()
+	remaining.Set(90)
+	ui.Flush()
+	tt.Frame()
+	if tt.FrameRequested() || tt.Animating() {
+		t.Fatal("returning to the current quota before paint started an animation")
+	}
+
 	// Changing remaining quota animates smoothly and stops once settled.
 	remaining.Set(25)
 	tt.Frame()

@@ -257,7 +257,6 @@ type Binding struct {
 	paintDisabled bool
 	unmounted     bool
 	seenInView    bool
-	env           holdEnv
 	cancelTimer   func()
 	attempt       uint64
 }
@@ -312,14 +311,17 @@ func (h *Binding) rearmIfReleased() {
 	if !h.blocked.Peek() {
 		return
 	}
-	keyHeld := h.key != ui.KeyUnknown && ((h.key == ui.KeySpace && h.env.spaceDown) || (h.key == ui.KeyEnter && h.env.enterDown))
-	if !h.pointerDown && !keyHeld {
-		h.blocked.Set(h.interrupted && (h.env.spaceDown || h.env.enterDown))
-		if !h.blocked.Peek() {
-			h.interrupted = false
-			h.key = ui.KeyUnknown
-		}
+	// The idle and pointer-only paths do not subscribe to key changes.
+	keys := ui.Untrack(h.c.KeysDown)
+	if h.pointerDown || (h.key != ui.KeyUnknown && slices.Contains(keys, h.key)) {
+		return
 	}
+	if h.interrupted && (slices.Contains(keys, ui.KeySpace) || slices.Contains(keys, ui.KeyEnter)) {
+		return
+	}
+	h.blocked.Set(false)
+	h.interrupted = false
+	h.key = ui.KeyUnknown
 }
 
 func (h *Binding) isDisabledNow() bool {
@@ -558,6 +560,8 @@ func Bind(b ui.Element, opts Options) *Binding {
 		return &Binding{startSig: startSig, unmounted: true}
 	}
 	c := ui.Current()
+	// The window tracks keys only after the first read.
+	ui.Untrack(c.KeysDown)
 	kb := opts.KeyboardTarget
 	if !kb.Valid() {
 		kb = b
@@ -612,7 +616,6 @@ func Bind(b ui.Element, opts Options) *Binding {
 			enterDown: slices.Contains(keys, ui.KeyEnter),
 		}
 	}, func(next, _ holdEnv) {
-		h.env = next
 		if next.inView {
 			h.seenInView = true
 		}

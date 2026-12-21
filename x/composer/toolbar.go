@@ -278,9 +278,16 @@ func toolbar(b *composerBinding) {
 					Disabled(disabled.Get).
 					Style(s.Width(toolbarControlHeight), s.Height(toolbarControlHeight), s.Radius(theme.RadiusPill)).
 					Tooltip(label.Get)
-				mount.BindGuardedClick(btn, func() bool {
-					return b.inputEnabled() && st.HasActiveCheckout()
-				}, func() { b.submit(st.Text, nil) })
+				button.BindClick(btn, func() func() bool {
+					id, epoch := st.CheckedOutBlockID(), st.tray.draftBox.editorEpoch
+					return func() bool {
+						return id != "" && st.CheckedOutBlockID() == id && st.tray.draftBox.editorEpoch == epoch
+					}
+				}, func() {
+					if b.inputEnabled() && st.HasActiveCheckout() && !disabled.Peek() {
+						b.submit(st.Text, nil)
+					}
+				})
 			}, func() { b.send() })
 		})
 	})
@@ -427,12 +434,17 @@ func renderVoiceButton(b *composerBinding) {
 		StartLabel: v.Unavailable,
 		Size:       recorder.SizeSmall,
 		Appearance: recorder.Quiet,
-		Phase:      v.Phase,
-		Elapsed:    v.Elapsed,
-		Samples:    v.Samples,
-		OnStart:    v.OnStart,
-		OnConfirm:  v.OnConfirm,
-		OnCancel:   v.OnCancel,
+		Phase: func() recorder.Phase {
+			if prop.ReadText(v.Unavailable) != "" || v.Phase == nil {
+				return recorder.Idle
+			}
+			return v.Phase()
+		},
+		Elapsed:   v.Elapsed,
+		Samples:   v.Samples,
+		OnStart:   v.OnStart,
+		OnConfirm: v.OnConfirm,
+		OnCancel:  v.OnCancel,
 	}
 	theme.WithReducedMotion(readers.Func[bool](func() bool { return b.frame.Get().reduced }), func() {
 		recorder.Recorder(opts).Disabled(func() bool {

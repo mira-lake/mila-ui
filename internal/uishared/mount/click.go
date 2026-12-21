@@ -65,6 +65,13 @@ func bindGuardedClick(el ui.Element, mode clickMode, allow func() bool, onClick 
 // BindAvailableClick cancels a pending press if the control becomes unavailable
 // while its native Disabled property remains under the caller's control.
 func BindAvailableClick(el ui.Element, unavailable func() bool, onClick func()) {
+	if !el.Valid() || onClick == nil {
+		return
+	}
+	if unavailable == nil {
+		bindGuardedClick(el, focusClick, nil, onClick)
+		return
+	}
 	guard := newPressGuard(el, focusClick, nil, unavailable)
 	ui.Watch(unavailable, func(off, _ bool) {
 		if off {

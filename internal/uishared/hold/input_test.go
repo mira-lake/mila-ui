@@ -460,3 +460,45 @@ func TestIdleHoldDoesNotSubscribeToKeys(t *testing.T) {
 	}
 	internaltest.AssertClean(t, tt)
 }
+
+func TestFirstHoldTracksKeysAcrossEnvironmentChanges(t *testing.T) {
+	ui.TakeTurn(t)
+	var btn ui.Element
+	var h *Binding
+	var fired int
+	tt := ui.NewTester(func() {
+		btn = ui.ButtonBase().Style(s.Size(80, 40))
+		h = Bind(btn, Options{
+			Duration:  func() time.Duration { return time.Second },
+			OnConfirm: func() { fired++ },
+		})
+	}, 120, 60)
+	defer tt.Close()
+	btn.Focus()
+	tt.Frame()
+	tt.KeyPress(0, ui.KeySpace)
+	// Changing the other activation key refreshes the hold environment.
+	tt.KeyPress(0, ui.KeyEnter)
+	tt.KeyRelease(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+	tt.KeyRelease(0, ui.KeySpace)
+	if fired != 1 {
+		t.Fatalf("first Space hold fired %d times", fired)
+	}
+
+	pt := btn.Bounds().Center()
+	tt.Press(pt, 0)
+	tt.KeyPress(0, ui.KeySpace)
+	tt.CancelPress()
+	if !h.blocked.Peek() {
+		t.Fatal("pointer interruption rearmed with Space held")
+	}
+	tt.Press(pt, 0)
+	tt.Advance(time.Second)
+	tt.Release(pt)
+	tt.KeyRelease(0, ui.KeySpace)
+	if fired != 1 || h.blocked.Peek() {
+		t.Fatalf("after release: fired=%d blocked=%v", fired, h.blocked.Peek())
+	}
+	internaltest.AssertClean(t, tt)
+}

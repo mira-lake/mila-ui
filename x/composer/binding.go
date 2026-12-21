@@ -796,11 +796,11 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			})
 			b.editorRegion(shell)
 			ui.Dynamic(func() {
-				if commandHintMemo.Get().token == "" {
+				hint := commandHintMemo.Get()
+				if hint.token == "" {
 					return
 				}
-				f := b.frame.Peek()
-				renderLeadingCommandHint(f.state, f.o, f.session, *f.tok, f.palette)
+				renderLeadingCommandHint(hint, *b.frame.Peek().tok)
 			})
 			toolbar(b)
 		})

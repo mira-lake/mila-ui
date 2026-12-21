@@ -72,7 +72,7 @@ func TestLeadingCommandQueryBoundaries(t *testing.T) {
 	}
 	f.state.ReplaceDraft("/ReMoTe argument")
 	tt.Frame()
-	if _, ok := tt.AccessNamed("remote arguments"); !ok || len(queries) == 0 {
+	if _, ok := tt.AccessNamed("remote arguments"); !ok || len(queries) != 1 {
 		t.Fatalf("remote hint visible %v, queries %v", ok, queries)
 	}
 	for _, query := range queries {

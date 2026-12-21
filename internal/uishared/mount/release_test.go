@@ -137,7 +137,7 @@ func TestBlockedPostsAreIsolated(t *testing.T) {
 	var c *ui.Context
 	tt := newTester(t, func() { c = ui.Current(); ui.Box() })
 	g := &pressGuard{alive: true}
-	g.finish(c, false)
+	g.finish(c, false, nil)
 	checked := false
 	c.Post(func() {
 		checked = true
@@ -145,9 +145,22 @@ func TestBlockedPostsAreIsolated(t *testing.T) {
 			t.Error("old post cleared newer rejection")
 		}
 	})
-	g.finish(c, false)
+	g.finish(c, false, nil)
 	tt.Frame()
 	if !checked || g.blocked {
 		t.Fatal("newest post did not expire rejection")
 	}
+}
+
+// ReleaseHosts returns the controls owning passive leaves in a test window.
+func ReleaseHosts(c *ui.Context) []ui.Element {
+	windowsMu.Lock()
+	defer windowsMu.Unlock()
+	var hosts []ui.Element
+	if wo := windows[weak.Make(c)]; wo != nil {
+		for host := range wo.releaseLeaves {
+			hosts = append(hosts, host)
+		}
+	}
+	return hosts
 }

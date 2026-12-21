@@ -958,13 +958,14 @@ func TestComposerVisibleMountAfterSizeWatcherKeepsFirstFrameToolbarLayout(t *tes
 
 func TestReactiveVoiceAndSendTooltips(t *testing.T) {
 	reason := ui.NewSignal("Microphone unavailable")
+	phase := ui.NewSignal(recorder.Idle)
 	status := ui.NewSignal(composer.StatusIdle)
 	state := composer.NewState()
 	starts := 0
 	h := testkit.New(t, func() {
 		composer.Composer(state, composer.Options{
 			Status: status.Get, OnStop: func() {}, OnSubmit: func(composer.SubmitEvent) {},
-			Voice: composer.VoiceOptions{Enabled: true, Unavailable: reason.Get, OnStart: func() { starts++ }},
+			Voice: composer.VoiceOptions{Enabled: true, Phase: phase.Get, Unavailable: reason.Get, OnStart: func() { starts++ }},
 		})
 	}, testkit.WithSize(820, 380), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
@@ -989,6 +990,14 @@ func TestReactiveVoiceAndSendTooltips(t *testing.T) {
 	}
 	reason.Set("")
 	check("Start recording", false)
+	for _, active := range []recorder.Phase{recorder.Recording, recorder.Processing} {
+		phase.Set(active)
+		h.Frame()
+		reason.Set("Microphone unavailable")
+		check(reason.Peek(), true)
+		reason.Set("")
+	}
+	phase.Set(recorder.Idle)
 	status.Set(composer.StatusStreaming)
 	check("Stop", false)
 	status.Set(composer.StatusSubmitting)

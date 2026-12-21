@@ -313,9 +313,10 @@ func mountActionButton(act Action, key string, readOnly func() bool, confirmKey 
 		}
 	})
 	b.OnClick(func() {
+		isBlocked := blocked()
 		ok := released && ime.primary
 		released = false
-		if !blocked() && ok && enabled() {
+		if !isBlocked && ok && enabled() {
 			act.OnClick()
 		}
 	})
@@ -326,7 +327,13 @@ func mountActionButton(act Action, key string, readOnly func() bool, confirmKey 
 		case ui.KeyEscape:
 			return ev.Mods == 0
 		case ui.KeyEnter:
-			if ev.Mods != 0 && !ev.Repeat && confirmKey != nil && enabled() && b.Valid() && ui.Untrack(b.Focused) && confirmKey(ev) {
+			if ev.Mods == 0 {
+				return true
+			}
+			if confirmKey == nil || !confirmKey(ev) {
+				return false
+			}
+			if !ev.Repeat && enabled() && b.Valid() && ui.Untrack(b.Focused) {
 				act.OnClick()
 			}
 			return true
