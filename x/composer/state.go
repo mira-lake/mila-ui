@@ -791,7 +791,7 @@ type Options struct {
 	DisablePlanMode bool
 	// CollapseOnSubmit collapses State.Expanded back to compact height when submitting.
 	CollapseOnSubmit bool
-	// EscapeStop configures whether pressing Escape once or twice stops active streaming in an empty editor.
+	// EscapeStop configures whether pressing Escape once or twice stops active streaming when the draft is empty.
 	EscapeStop EscapeStopMode
 	// DraftBox configures multi-slot draft switching and preview indicators.
 	DraftBox DraftBoxOptions

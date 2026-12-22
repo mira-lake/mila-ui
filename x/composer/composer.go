@@ -1,7 +1,6 @@
 package composer
 
 import (
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -20,7 +19,7 @@ func handleTextKey(
 	now time.Time,
 	state *State,
 	o resolvedOptions,
-	status Status,
+	files *dropzone.State,
 	selStart, selEnd int,
 	submitText func(string, *SendMode) bool,
 ) bool {
@@ -70,8 +69,9 @@ func handleTextKey(
 			}
 			return true
 		}
-		if status == StatusStreaming && !o.disabled && !o.stopDisabled && o.OnStop != nil &&
-			o.EscapeStop != EscapeStopOff && strings.TrimSpace(liveCanonicalKeyText(k, state)) == "" {
+		if o.status == StatusStreaming && !o.disabled && !o.stopDisabled && o.OnStop != nil &&
+			o.EscapeStop != EscapeStopOff && !composerAttachmentsPreparing(o, files) &&
+			state.draftEmpty(liveCanonicalKeyText(k, state), o.hasAttachments, files) {
 			if repeatedEscape {
 				return true
 			}
@@ -90,6 +90,7 @@ func handleTextKey(
 				return true
 			}
 		}
+		state.tray.lastEscapeStopAt = time.Time{}
 		return false
 	}
 

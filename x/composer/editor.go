@@ -584,7 +584,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if handleAtomicRefDeleteKey(k, state, files, o, start, end) {
 			return true
 		}
-		return handleTextKey(k, repeated, now, state, o, o.status, start, end, submitText)
+		return handleTextKey(k, repeated, now, state, o, files, start, end, submitText)
 	})
 	editor.OnPaste(func(text string) bool {
 		if !live() {

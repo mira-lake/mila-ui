@@ -465,19 +465,19 @@ func renderPinnedActionButton(state *State, o resolvedOptions, a ToolbarAction, 
 	}
 }
 
-// EscapeStopMode controls whether pressing Escape inside an empty editor while
-// StatusStreaming is active invokes Options.OnStop.
+// EscapeStopMode controls whether Escape invokes Options.OnStop during
+// streaming. Text, included attachments, files being prepared and collapsed
+// pasted snippets all prevent Escape from stopping the stream.
 type EscapeStopMode uint8
 
 const (
 	// EscapeStopOff leaves Escape unbound from stopping active generation.
 	EscapeStopOff EscapeStopMode = iota
-	// EscapeStopDouble requires pressing Escape twice within 700 ms inside an
-	// empty editor while StatusStreaming is active, protecting long turns from
-	// accidental single-press cancellation.
+	// EscapeStopDouble requires pressing Escape twice within 700 ms while
+	// the draft remains empty.
 	EscapeStopDouble
-	// EscapeStopSingle stops active generation on a single Escape press inside
-	// an empty editor while StatusStreaming is active.
+	// EscapeStopSingle stops active generation on a single Escape press
+	// when the draft is empty.
 	EscapeStopSingle
 )
 

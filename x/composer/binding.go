@@ -23,6 +23,11 @@ import (
 // operations already publish changes. Call it on the window thread.
 func (st *State) Refresh() {
 	if st != nil && st.changes != nil {
+		// A single UI callback can add and remove draft content before
+		// observers run. Check state-owned content at each publication.
+		if !st.tray.lastEscapeStopAt.IsZero() && !st.draftEmpty(st.Text, false, nil) {
+			st.tray.lastEscapeStopAt = time.Time{}
+		}
 		st.changes.Set(st.changes.Peek() + 1)
 	}
 }
@@ -506,9 +511,6 @@ func (b *composerBinding) observe(shell ui.Element) {
 				ctx.Dismiss()
 			}
 		}
-		if o.status != StatusStreaming || o.stopDisabled {
-			st.tray.lastEscapeStopAt = time.Time{}
-		}
 		st.SendMode = normalizeSendMode(st.SendMode)
 		b.syncAttachments(f)
 		if !b.current() {
@@ -536,6 +538,9 @@ func (b *composerBinding) observe(shell ui.Element) {
 		st.ed.keyTextPending = false
 		f.empty = st.draftEmpty(st.Text, o.hasAttachments, f.files)
 		f.preparing = composerAttachmentsPreparing(o, f.files)
+		if o.status != StatusStreaming || o.stopDisabled || !f.empty || f.preparing {
+			st.tray.lastEscapeStopAt = time.Time{}
+		}
 		f.checkout = st.HasActiveCheckout()
 		if b.current() {
 			b.frame.Set(f)

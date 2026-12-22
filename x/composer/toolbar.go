@@ -235,7 +235,8 @@ func toolbar(b *composerBinding) {
 			escapeStopMemo := ui.NewMemoFunc(func() escapeStopSnap {
 				f := view()
 				c := ui.Current()
-				if !f.o.disabled && f.o.status == StatusStreaming && f.empty && f.o.EscapeStop == EscapeStopDouble && st.EscapeStopArmed(c.Now()) {
+				if !f.o.disabled && f.o.status == StatusStreaming && f.empty && !f.preparing &&
+					f.o.EscapeStop == EscapeStopDouble && st.EscapeStopArmed(c.Now()) {
 					return escapeStopSnap{armed: true, armedAt: st.tray.lastEscapeStopAt}
 				}
 				return escapeStopSnap{}

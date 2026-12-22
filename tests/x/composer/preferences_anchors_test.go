@@ -1,6 +1,7 @@
 package composer_test
 
 import (
+	"bytes"
 	"image/color"
 	"strings"
 	"testing"
@@ -358,6 +359,208 @@ func TestComposerInlineAttachmentAnchorsBidirectionalLifecycle(t *testing.T) {
 	}
 	if strings.Contains(st.Text, "[粘贴1]") || !strings.HasPrefix(st.Text, "报错如下：ERR line 1") {
 		t.Fatalf("RestorePastedSnippet should replace [粘贴1] in place, got %q", st.Text)
+	}
+}
+
+func TestEscapeStopProtectsUnanchoredPaste(t *testing.T) {
+	for _, kind := range []string{"image", "long text"} {
+		t.Run(kind, func(t *testing.T) {
+			st := composer.NewState()
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			t.Cleanup(st.Close)
+			stops := 0
+			tt := newComposerTester(t, 760, 480, false, func() {
+				composer.Composer(st, composer.Options{
+					Status: statusVal(composer.StatusStreaming), EscapeStop: composer.EscapeStopDouble,
+					OnStop:      func() { stops++ },
+					Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: files},
+				})
+			})
+			click(t, tt, "Message composer")
+			check := func(wantArmed bool, wantStops int) {
+				t.Helper()
+				tt.Frame()
+				_, hint := tt.AccessByRole(ui.RoleStatus, "Press Esc again to stop generating")
+				if armed := st.EscapeStopArmed(tt.Now()); armed != wantArmed || hint != wantArmed || stops != wantStops {
+					t.Errorf("armed=%v hint=%v stops=%d, want armed and hint=%v stops=%d", armed, hint, stops, wantArmed, wantStops)
+				}
+			}
+
+			var png []byte
+			longText := strings.Repeat("line\n", 12)
+			if kind == "image" {
+				png = makeTestPNG(t, 16, 16, color.RGBA{R: 220, A: 255})
+				tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, png))))
+			} else {
+				tt.SetClipboard(longText)
+			}
+			tt.Key(ui.Ctrl, ui.KeyV)
+			files.FlushAsync()
+			tt.Frame()
+			for range 2 {
+				tt.Key(0, ui.KeyEscape)
+				check(false, 0)
+			}
+			if st.Text != "" {
+				t.Fatalf("unexpected editor text %q", st.Text)
+			}
+			if kind == "image" {
+				if files.Len() != 1 {
+					t.Fatalf("got %d images, want 1", files.Len())
+				}
+				id := files.Summaries()[0].ID
+				if data, ok := files.ItemData(id); !ok || !bytes.Equal(data, png) {
+					t.Fatal("lost pasted image data")
+				}
+				files.Remove(id)
+			} else {
+				cards := st.PastedSnippets()
+				if len(cards) != 1 || cards[0].Text != longText {
+					t.Fatalf("unexpected pasted snippets: %+v", cards)
+				}
+				st.RemovePastedSnippet(cards[0].ID)
+			}
+			tt.Frame()
+			tt.Key(0, ui.KeyEscape)
+			check(true, 0)
+			tt.Key(0, ui.KeyEscape)
+			check(false, 1)
+		})
+	}
+}
+
+func TestEscapeStopWaitsForFilePreparation(t *testing.T) {
+	st := composer.NewState()
+	files := dropzone.NewState()
+	t.Cleanup(files.Close)
+	t.Cleanup(st.Close)
+	stops := 0
+	tt := newComposerTester(t, 760, 480, false, func() {
+		composer.Composer(st, composer.Options{
+			Status: statusVal(composer.StatusStreaming), EscapeStop: composer.EscapeStopDouble,
+			OnStop:      func() { stops++ },
+			Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: files},
+		})
+	})
+	click(t, tt, "Message composer")
+	tt.Key(0, ui.KeyEscape)
+	if !st.EscapeStopArmed(tt.Now()) {
+		t.Fatal("expected first Escape to arm")
+	}
+	// Leave the batch for the composer to drain after key dispatch.
+	png := makeTestPNG(t, 64, 64, color.RGBA{A: 255})
+	if !files.EnqueuePNGBytes(nil, "plot.png", png) || !files.PendingAsync() || files.Len() != 0 {
+		t.Fatal("expected a pending image")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if stops != 0 || st.EscapeStopArmed(tt.Now()) {
+		t.Fatalf("Escape during preparation: stops=%d armed=%v", stops, st.EscapeStopArmed(tt.Now()))
+	}
+	files.FlushAsync()
+	tt.Frame()
+	if files.Len() != 1 {
+		t.Fatal("pending image lost")
+	}
+	files.Clear()
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	if stops != 0 || !st.EscapeStopArmed(tt.Now()) {
+		t.Fatal("expected a new confirmation after clearing the file")
+	}
+}
+
+func TestEscapeStopResetsBetweenDraftEdits(t *testing.T) {
+	st := composer.NewState()
+	t.Cleanup(st.Close)
+	var ctx *ui.Context
+	stops := 0
+	tt := newComposerTester(t, 760, 480, false, func() {
+		ctx = ui.Current()
+		composer.Composer(st, composer.Options{
+			Status: statusVal(composer.StatusStreaming), EscapeStop: composer.EscapeStopDouble,
+			OnStop: func() { stops++ },
+		})
+	})
+	click(t, tt, "Message composer")
+	tt.Key(0, ui.KeyEscape)
+	for _, edit := range []func(){
+		func() { st.ReplaceDraft("draft"); st.ReplaceDraft("") },
+		func() { st.RemovePastedSnippet(st.AddPastedSnippet("log").ID) },
+		func() {
+			st.RemoveDraftAttachment(st.AddDraftAttachment(composer.QueuedAttachment{Name: "note.txt"}).ID)
+		},
+	} {
+		if !st.EscapeStopArmed(tt.Now()) {
+			t.Fatal("expected first Escape to arm")
+		}
+		ctx.Post(edit)
+		tt.Frame()
+		tt.Key(0, ui.KeyEscape)
+		if stops != 0 || !st.EscapeStopArmed(tt.Now()) {
+			t.Fatal("a transient draft retained the old confirmation")
+		}
+	}
+}
+
+func TestEscapeStopDisarmsWhenDraftBecomesNonempty(t *testing.T) {
+	st := composer.NewState()
+	t.Cleanup(st.Close)
+	has := ui.NewSignal(false)
+	stops := 0
+	tt := newComposerTester(t, 760, 480, false, func() {
+		composer.Composer(st, composer.Options{
+			Status: statusVal(composer.StatusStreaming), EscapeStop: composer.EscapeStopDouble,
+			HasAttachments: has.Get, OnStop: func() { stops++ },
+		})
+	})
+	click(t, tt, "Message composer")
+	tt.Key(0, ui.KeyEscape)
+	if !st.EscapeStopArmed(tt.Now()) {
+		t.Fatal("first Escape did not arm")
+	}
+	has.Set(true)
+	tt.Frame()
+	if st.EscapeStopArmed(tt.Now()) {
+		t.Error("adding an attachment retained the previous confirmation")
+	}
+	has.Set(false)
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	if stops != 0 || !st.EscapeStopArmed(tt.Now()) {
+		t.Fatalf("expected a fresh confirmation after removal, stops=%d", stops)
+	}
+}
+
+func TestSingleEscapeRespectsIncludedAttachments(t *testing.T) {
+	st := composer.NewState()
+	t.Cleanup(st.Close)
+	st.ReplaceDraft("  ")
+	has := ui.NewSignal(true)
+	stops := 0
+	tt := newComposerTester(t, 760, 480, false, func() {
+		composer.Composer(st, composer.Options{
+			Status: statusVal(composer.StatusStreaming), EscapeStop: composer.EscapeStopSingle,
+			HasAttachments: has.Get, OnStop: func() { stops++ },
+		})
+	})
+	click(t, tt, "Message composer")
+	tt.Key(0, ui.KeyEscape)
+	if stops != 0 {
+		t.Error("stopped with host attachments")
+	}
+	has.Set(false)
+	card := st.AddDraftAttachment(composer.QueuedAttachment{Name: "notes.md"})
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	if stops != 0 || len(st.IncludedDraftAttachments()) != 1 {
+		t.Fatalf("included attachment: stops=%d cards=%v", stops, st.IncludedDraftAttachments())
+	}
+	st.ToggleDraftAttachmentIncluded(card.ID)
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	if stops != 1 || st.Text != "  " || len(st.DraftAttachments()) != 1 {
+		t.Fatalf("excluded attachment: stops=%d text=%q cards=%v", stops, st.Text, st.DraftAttachments())
 	}
 }
 
