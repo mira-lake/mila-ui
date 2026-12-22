@@ -25,7 +25,7 @@ func handleTextKey(
 	submitText func(string, *SendMode) bool,
 ) bool {
 	if k.Key == ui.KeyTab && k.Mods == ui.Shift {
-		if o.disabled || o.readOnly {
+		if o.disabled || o.readOnly || o.DisablePlanMode {
 			return false
 		}
 		for _, action := range readToolbarActions(o.Toolbar) {
@@ -171,7 +171,7 @@ func submitComposerText(state *State, o resolvedOptions, status Status, files *d
 	o.OnSubmit(SubmitEvent{
 		Text:             text,
 		Mode:             sendMode,
-		PlanMode:         state.PlanMode,
+		PlanMode:         state.PlanMode && !o.DisablePlanMode,
 		References:       toPublicReferences(state.ed.refs),
 		Attachments:      fileSummaries,
 		PastedSnippets:   state.PastedSnippets(),

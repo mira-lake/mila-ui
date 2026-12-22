@@ -8338,6 +8338,7 @@ pkg x/composer
     field MaxLines int
     field ExpandedHeight prop.Float32
     field DisableExpand bool
+    field DisablePlanMode bool
     field CollapseOnSubmit bool
     field EscapeStop EscapeStopMode
     field DraftBox DraftBoxOptions
@@ -9172,12 +9173,14 @@ pkg x/sidebar
     field QueueCommand prop.Text
     field Tone func() x/session.Tone
     field Unread prop.Bool
+    field Pinned prop.Bool
     field TriggerLabel prop.Text
     field Outcome prop.Text
     field ContextOnly bool
     field MaxHeight float32
     field TrailingIconMode menu.TrailingIconMode
     field HoldDuration time.Duration
+    field AllowedActions []SessionMenuActionID
     field DisabledReason func(SessionMenuActionID) string
     field ExtraActions func() []menu.ActionItem
     field OnAction func(objectID string, action SessionMenuActionID)

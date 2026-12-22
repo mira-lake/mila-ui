@@ -2549,6 +2549,7 @@
   },
   "sessionCommandLabel": "Session marker",
   "sessionCommandPin": "Pin",
+  "sessionCommandUnpin": "Unpin",
   "sessionCommandRename": "Rename",
   "sessionCommandMove": "Move to project",
   "sessionCommandCwd": "Change working directory",

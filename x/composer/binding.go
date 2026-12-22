@@ -525,7 +525,7 @@ func (b *composerBinding) observe(shell ui.Element) {
 				c.Announce(i18n.Text("composerDraftIndicatorLabel", map[string]any{"current": st.DraftSlotIndex() + 1, "total": slots}))
 			}
 		}
-		f.plan = st.PlanMode
+		f.plan = st.PlanMode && !o.DisablePlanMode
 		f.expanded = st.Expanded && !o.DisableExpand
 		f.palette = resolveComposerPalette(*f.tok, f.plan, o.planTint, o.TagTint)
 		f.slot = st.editorSlotKey()

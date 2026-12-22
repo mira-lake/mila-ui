@@ -1,6 +1,7 @@
 package sidebar
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -64,6 +65,9 @@ type SessionMenuOptions struct {
 	Tone func() session.Tone
 	// Unread reports whether the session currently has unread activity.
 	Unread prop.Bool
+	// Pinned reports whether the session is currently pinned. When true in
+	// CommandMode, the pin action switches its label to unpin.
+	Pinned prop.Bool
 	// TriggerLabel optionally overrides the accessible menu trigger label.
 	TriggerLabel prop.Text
 	// Outcome optionally displays a host-reported status message in the menu.
@@ -77,6 +81,9 @@ type SessionMenuOptions struct {
 	// HoldDuration overrides [DefaultSessionDeleteHoldDuration] (600ms) for
 	// SessionActionDelete.
 	HoldDuration time.Duration
+	// AllowedActions optionally restricts built-in menu actions to the listed
+	// IDs. Leave empty to include all built-in actions.
+	AllowedActions []SessionMenuActionID
 	// DisabledReason may return an explanation for an unavailable built-in
 	// action. Such actions are disabled and never invoke OnAction.
 	DisabledReason func(SessionMenuActionID) string
@@ -116,20 +123,26 @@ func sessionMenuItemsIn(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 	} else {
 		items = sessionStatusItems(loc, o, len(extra))
 	}
+	filtered := items[:0]
 	for i := range items {
 		action := SessionMenuActionID(items[i].ID)
+		if len(o.AllowedActions) > 0 && !slices.Contains(o.AllowedActions, action) {
+			continue
+		}
 		if o.DisabledReason != nil {
 			if why := o.DisabledReason(action); why != "" {
 				items[i].Disabled = true
 				items[i].Reason = why
+				filtered = append(filtered, items[i])
 				continue
 			}
 		}
 		if o.OnAction != nil {
 			items[i].OnInvoke = func(id string) { o.OnAction(id, action) }
 		}
+		filtered = append(filtered, items[i])
 	}
-	return append(items, extra...)
+	return append(filtered, extra...)
 }
 
 func sessionStatusItems(loc string, o SessionMenuOptions, extra int) []menu.ActionItem {

@@ -87,6 +87,9 @@ func renderExecutionPermTile(selected *ui.Signal[string], p ExecutionPermission,
 		Disabled(disabled).
 		Label(display).
 		Description(p.Description)
+	if p.Description != "" {
+		tile.Tooltip(p.Description)
+	}
 
 	if disabled {
 		tile.Style(ui.LiveOpacity(0.5))

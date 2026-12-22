@@ -1,6 +1,7 @@
 package meter
 
 import (
+	"math"
 	"slices"
 	"sync"
 
@@ -296,6 +297,44 @@ func (st *ContextCapacityState) Snapshot() ContextSnapshot {
 	return cloneContextSnapshot(st.published().snap)
 }
 
+func sameContextFloat(a, b float64) bool {
+	return a == b || math.IsNaN(a) && math.IsNaN(b)
+}
+
+func sameContextAmount(a, b ContextAmount) bool {
+	return a.Known == b.Known && sameContextFloat(a.Amount, b.Amount) && a.Text == b.Text && a.Quality == b.Quality
+}
+
+func sameContextSVG(a, b *ui.SVG) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+
+func sameContextSnapshot(a, b ContextSnapshot) bool {
+	if a.Readable != b.Readable || a.Ref != b.Ref || a.Scope != b.Scope || a.Basis != b.Basis ||
+		a.At != b.At || a.Detail != b.Detail || a.Body != b.Body || a.Percent != b.Percent ||
+		a.SourceLabel != b.SourceLabel || !sameContextAmount(a.Used, b.Used) ||
+		!sameContextAmount(a.Window, b.Window) || !sameContextAmount(a.Remaining, b.Remaining) ||
+		a.CategoriesComparable != b.CategoriesComparable || a.CategoriesEstimated != b.CategoriesEstimated ||
+		a.Model != b.Model || a.Reasoning != b.Reasoning || !sameContextSVG(a.ModelIcon, b.ModelIcon) ||
+		!sameContextFloat(a.Threshold, b.Threshold) {
+		return false
+	}
+	if (a.Buffer == nil) != (b.Buffer == nil) || (a.Buffer != nil && !sameContextAmount(*a.Buffer, *b.Buffer)) {
+		return false
+	}
+	if a.Compaction.ID != b.Compaction.ID || a.Compaction.Phase != b.Compaction.Phase ||
+		a.Compaction.SummaryCategoryID != b.Compaction.SummaryCategoryID ||
+		!sameContextAmount(a.Compaction.Released, b.Compaction.Released) ||
+		a.Compaction.Detail != b.Compaction.Detail ||
+		!slices.Equal(a.Compaction.Targets, b.Compaction.Targets) {
+		return false
+	}
+	return slices.EqualFunc(a.Categories, b.Categories, func(x, y ContextCategory) bool {
+		return x.ID == y.ID && x.Name == y.Name && x.Percent == y.Percent &&
+			sameContextAmount(x.Value, y.Value) && x.Color == y.Color && x.Readable == y.Readable
+	})
+}
+
 // Update replaces observations on the owning UI thread. expected must still be
 // current, and the original program/session/window cannot change. The host
 // additionally rejects obsolete source revisions and requests before publishing.
@@ -317,6 +356,10 @@ func (st *ContextCapacityState) Update(expected ContextRef, next ContextSnapshot
 		return false
 	}
 	cloned := cloneContextSnapshot(next)
+	if st.pub != nil && st.core.Ref == oldRef && sameContextSnapshot(st.pub.snap, cloned) {
+		st.mu.Unlock()
+		return true
+	}
 	if st.core.Ref != oldRef || cloned.Compaction.ID != oldCompID || cloned.Compaction.Phase != oldCompPhase {
 		st.compactGen++
 	}

@@ -78,10 +78,15 @@ func sessionCommandItems(loc string, o SessionMenuOptions, extra int) []menu.Act
 	if o.HeaderIcon != nil {
 		provider = o.HeaderIcon()
 	}
+	pinned := prop.ReadBool(o.Pinned)
 	items := make([]menu.ActionItem, 0, len(sessionCommands)+extra)
 	for _, spec := range sessionCommands {
+		labelKey := spec.key
+		if spec.id == SessionActionPin && pinned {
+			labelKey = "sessionCommandUnpin"
+		}
 		item := menu.ActionItem{
-			ID: string(spec.id), Label: i18n.TextFor(loc, spec.key, nil),
+			ID: string(spec.id), Label: i18n.TextFor(loc, labelKey, nil),
 			Command: spec.command, Icon: spec.icon(), Section: spec.section, TrailingIcon: provider,
 		}
 		if spec.host {

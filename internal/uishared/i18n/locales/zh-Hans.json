@@ -2684,6 +2684,7 @@
   },
   "sessionCommandLabel": "会话标记",
   "sessionCommandPin": "Pin 会话",
+  "sessionCommandUnpin": "取消 Pin",
   "sessionCommandRename": "重命名",
   "sessionCommandMove": "移到项目",
   "sessionCommandCwd": "切换工作目录",

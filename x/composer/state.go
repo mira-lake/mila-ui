@@ -756,6 +756,9 @@ type Options struct {
 	ExpandedHeight prop.Float32
 	// DisableExpand hides the top-right expand/collapse editor toggle.
 	DisableExpand bool
+	// DisablePlanMode disables the built-in Shift+Tab plan-mode shortcut and
+	// suppresses plan-mode chrome when the host does not support native plan mode.
+	DisablePlanMode bool
 	// CollapseOnSubmit collapses State.Expanded back to compact height when submitting.
 	CollapseOnSubmit bool
 	// EscapeStop configures whether pressing Escape once or twice stops active streaming in an empty editor.
