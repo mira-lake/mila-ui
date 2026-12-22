@@ -154,10 +154,13 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 			state.Refresh()
 		}
 	}
-	panel.OnShortcut(0, ui.KeyEnter, func() {
-		if panel.Focused() {
-			submit()
+	panel.OnKey(func(k ui.KeyEvent) bool {
+		// Leave Enter to focused controls, including the header buttons.
+		if k.Mods != 0 || k.Key != ui.KeyEnter || !panel.Focused() {
+			return false
 		}
+		submit()
+		return true
 	})
 	panel.OnShortcut(0, ui.KeyDown, func() {
 		if panel.Focused() {
@@ -304,10 +307,17 @@ func renderExecutionScopeHeader(eb *execBinding, providers []ExecutionProvider, 
 				}
 			})
 			if !eb.disabled() {
-				btn := button.IconButton(placeholder, icons.Search(), button.Style{
-					Size:    button.Compact,
-					Variant: button.Quiet,
-				})
+				action := button.Style{Size: button.Compact, Variant: button.Quiet}
+				if open := eb.o.OnOpenModelSettings; open != nil {
+					settings := button.IconButton(i18n.Text("composerOpenModelSettings", nil), icons.Settings(), action).Key("exec-model-settings")
+					mount.BindGuardedClick(settings, func() bool { return eb.guard() }, func() {
+						if eb.picker {
+							state.Dismiss()
+						}
+						open()
+					})
+				}
+				btn := button.IconButton(placeholder, icons.Search(), action)
 				mount.BindGuardedClick(btn, func() bool { return eb.guard() }, func() {
 					state.searchOpen = true
 					state.Refresh()

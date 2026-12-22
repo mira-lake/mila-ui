@@ -8267,6 +8267,7 @@ pkg x/composer
     field ModelID prop.Text
     field OnModelChange func(id string)
     field OnToggleFavorite func(modelID string)
+    field OnOpenModelSettings func()
     field LevelTitle prop.Text
     field Effort prop.Text
     field OnEffortChange func(id string)

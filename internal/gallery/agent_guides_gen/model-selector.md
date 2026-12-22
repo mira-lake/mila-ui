@@ -22,10 +22,11 @@ Unified AI model, provider, reasoning effort, execution speed, and permission po
 
 ## State, Identity & Host Ownership
 
-- Retain a separate `composer.ExecutionState` per mounted picker or panel and window, and chain `.Key(...)` on `ExecutionPicker`, `ExecutionPanel`, `BasicReasoningSlider`, or `ReasoningSlider` among siblings.
-- `composer.ExecutionPicker` and `composer.ExecutionPanel` panic with a nil `*composer.ExecutionState`. Call `composer.ExecutionState.Dismiss()` to close the popover and clear transient query/highlight state while keeping the state reusable; either call `ExecutionState.SetOpen` / `ExecutionState.SetQuery` directly, or mutate exported fields (`Open`, `Query`, `ActiveProvider`) directly and call `ExecutionState.Refresh()` (never assign a field first and then call its setter, which early-returns on equality).
+- Retain one `composer.ExecutionState` per mounted picker or panel per window. Both panic on nil state. Key sibling pickers, panels and sliders with `.Key(...)`.
+- `ExecutionState.Dismiss()` closes the popover and clears transient query/highlight state for reuse. Call `SetOpen` or `SetQuery` directly. After assigning `Open`, `Query` or `ActiveProvider`, call `Refresh()` because setters skip equal values.
 - Pass live getters directly on `ExecutionOptions` (`Providers`, `Models`, `Permissions` as slice getters; `ProviderID`, `ModelID`, `LevelTitle`, `Effort`, `Speed`, `FastLabel`, `PermissionID`, `SearchPlaceholder` as `prop.Text`; `Fast` as `prop.Bool`) so built-in sliders remount only on `ModelID` changes and preserve active drags across same-model effort/speed/fast updates. Wrap in `ui.DynamicOn` to switch between non-nil `*ExecutionState` owners, and pass a `composer.ExecutionLevelRenderer` (`func(ui.Reader[*composer.ExecutionLevelContext])`) on `ExecutionModel.RenderLevel` (with optional `ExecutionModel.RenderLevelKey` for per-model renderer identity) or `ExecutionOptions.RenderLevel` for a persistent custom level control that reads live `ExecutionLevelContext` fields reactively.
 - Host owns provider/model catalogs (`ExecutionOptions.Providers`, `ExecutionOptions.Models`), favorites (`OnToggleFavorite`), active selection (`ProviderID`, `ModelID`, `Effort`, `Speed`, `Fast`, `PermissionID`), and backend execution policies. Disable via native `Element.Disabled` on the returned element or an ancestor.
+- Set `ExecutionOptions.OnOpenModelSettings` to show a shortcut beside search. The picker closes before the callback. An inline panel stays mounted. The host handles navigation.
 
 ## Key Contracts & Pitfalls
 

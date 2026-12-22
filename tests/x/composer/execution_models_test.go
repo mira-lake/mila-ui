@@ -463,6 +463,81 @@ func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 	}
 }
 
+func TestExecutionModelSettingsShortcut(t *testing.T) {
+	const label = "Open model settings"
+	var state composer.ExecutionState
+	disabled := ui.NewSignal(false)
+	opens := 0
+	tt := newComposerTester(t, 820, 560, false, func() {
+		withReducedMotion(func() {
+			composer.ExecutionPicker(&state, composer.ExecutionOptions{
+				Models:        modelsVal(sampleExecutionModels()),
+				ModelID:       prop.Str("row-5.4"),
+				OnModelChange: func(string) { t.Error("settings changed the selected model") },
+				OnOpenModelSettings: func() {
+					if state.Open {
+						t.Error("settings opened before the picker closed")
+					}
+					opens++
+				},
+			}).Disabled(disabled)
+		})
+	})
+	click(t, tt, "Row-5.4")
+	settings, found := tt.AccessByRole(ui.RoleButton, label)
+	search, ok := tt.AccessByRole(ui.RoleButton, "Search models…")
+	if !found || !ok || settings.Bounds.X+settings.Bounds.W > search.Bounds.X || settings.Bounds.Y != search.Bounds.Y {
+		t.Fatalf("expected adjacent settings and search buttons: %v, %v", settings.Bounds, search.Bounds)
+	}
+	click(t, tt, label)
+	if opens != 1 || state.Open {
+		t.Fatalf("click: opens=%d, picker open=%t", opens, state.Open)
+	}
+	click(t, tt, "Row-5.4")
+	tt.MustFocus(label)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if opens != 2 || state.Open {
+		t.Fatalf("Enter: opens=%d, picker open=%t", opens, state.Open)
+	}
+	click(t, tt, "Row-5.4")
+	pt := tt.MustFind(label).Center()
+	tt.Press(pt, 0)
+	disabled.Set(true)
+	tt.Release(pt)
+	tt.Frame()
+	if opens != 2 || state.Open {
+		t.Fatalf("disabled before release: opens=%d, picker open=%t", opens, state.Open)
+	}
+}
+
+func TestExecutionPanelSettingsAndSearch(t *testing.T) {
+	const label = "Open model settings"
+	var state composer.ExecutionState
+	opens := 0
+	tt := newComposerTester(t, 400, 740, true, func() {
+		composer.ExecutionPanel(&state, composer.ExecutionOptions{
+			Models:              modelsVal(sampleExecutionModels()),
+			ModelID:             prop.Str("row-5.4"),
+			OnOpenModelSettings: func() { opens++ },
+		}, 320)
+	})
+	tt.MustFocus(label)
+	tt.Key(0, ui.KeySpace)
+	if opens != 1 {
+		t.Fatalf("inline settings opened %d times", opens)
+	}
+	tt.MustFocus("Search models…")
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("sample")
+	if _, ok := tt.AccessNamed(label); ok || state.Query != "sample" || opens != 1 {
+		t.Fatalf("expected search to replace the header, query=%q opens=%d", state.Query, opens)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	tt.MustFind(label)
+}
+
 func TestExecutionPickerTypeToSearchAndHeaderCollapse(t *testing.T) {
 	execState := &composer.ExecutionState{}
 	models := sampleExecutionModels()
@@ -496,6 +571,9 @@ func TestExecutionPickerTypeToSearchAndHeaderCollapse(t *testing.T) {
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Search models…"); !ok {
 		t.Fatalf("expected collapsed header to expose compact search trigger button")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Open model settings"); ok {
+		t.Fatal("unexpected settings shortcut without a host callback")
 	}
 
 	// Typing directly after opening the popover auto-expands inline search without clicking the icon.

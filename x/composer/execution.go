@@ -335,6 +335,9 @@ type ExecutionOptions struct {
 	OnModelChange func(id string)
 	// OnToggleFavorite is invoked when the user toggles a model's favorite star; nil hides favorite toggles.
 	OnToggleFavorite func(modelID string)
+	// OnOpenModelSettings opens the host's model settings. The picker closes
+	// before the callback runs. A nil callback omits the shortcut.
+	OnOpenModelSettings func()
 
 	// LevelTitle optionally overrides the default localized heading for the reasoning effort section.
 	LevelTitle prop.Text

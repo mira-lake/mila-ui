@@ -1483,6 +1483,7 @@
   "composerPermissionLabel": "Permission mode",
   "composerModelLabel": "Model",
   "composerModelSearch": "Search models…",
+  "composerOpenModelSettings": "Open model settings",
   "composerEffortLabel": "Reasoning effort",
   "composerExecLabel": "Session execution settings",
   "composerExecFast": "Fast",

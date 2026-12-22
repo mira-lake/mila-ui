@@ -1658,6 +1658,7 @@
   "composerPermissionLabel": "权限模式",
   "composerModelLabel": "模型",
   "composerModelSearch": "搜索模型…",
+  "composerOpenModelSettings": "打开模型设置",
   "composerEffortLabel": "思考等级",
   "composerExecLabel": "会话执行设置",
   "composerExecFast": "Fast",

@@ -3,6 +3,7 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -72,6 +73,10 @@ func (d *modelSelectorSessionDemo) executionOptions(locale string, customLevel, 
 	opts := d.composerExecutionSettings.options(locale, func(field, label, value string) {
 		d.LastAction, d.LastDetail = field, executionChangeFeedback(locale, label, value)
 	})
+	opts.OnOpenModelSettings = func() {
+		d.LastAction = "settings"
+		d.selection.Notify()
+	}
 	if customLevel {
 		baseModels := opts.Models
 		opts.Models = func() []composer.ExecutionModel {
@@ -93,6 +98,9 @@ func (d *modelSelectorSessionDemo) executionOptions(locale string, customLevel, 
 }
 
 func (d *modelSelectorSessionDemo) feedback(locale string) string {
+	if d.LastAction == "settings" {
+		return i18n.TextFor(locale, "composerOpenModelSettings", nil)
+	}
 	if d.LastAction != "" {
 		return d.LastDetail
 	}
