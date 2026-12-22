@@ -131,8 +131,8 @@ type ExecutionLevelRenderer func(ctx ui.Reader[*ExecutionLevelContext])
 // ProviderID links the model to an ExecutionProvider in the left icon rail.
 // SupportedEfforts lists the valid reasoning/level stops for this model in
 // ascending order; leave empty for models that manage reasoning automatically.
-// DefaultEffort is an optional host hint. The picker and panel use the host's
-// Effort selection directly.
+// DefaultEffort marks the default stop on built-in reasoning bars. The picker
+// and panel always use the host's Effort selection.
 // SupportedSpeeds lists speed modes (for example Standard, Fast, Ultrafast)
 // with non-empty IDs. DefaultSpeed is an optional presentation fallback when
 // Speed and the compatibility Fast preference do not resolve to enabled modes.
@@ -161,7 +161,7 @@ type ExecutionModel struct {
 	Favorite bool
 	// SupportedEfforts lists valid reasoning effort stops in ascending order; empty means automatic reasoning.
 	SupportedEfforts []slider.ReasoningLevel
-	// DefaultEffort is an optional host hint for the model's default reasoning level ID.
+	// DefaultEffort is the optional ID of the model's default reasoning level.
 	DefaultEffort string
 	// SupportedSpeeds lists selectable speed tiers with non-empty IDs.
 	SupportedSpeeds []ExecutionSpeedMode

@@ -22,6 +22,9 @@ import (
 type BasicReasoningSliderOptions struct {
 	// Label supplies the accessible name for the discrete reasoning slider control.
 	Label prop.Text
+	// DefaultID optionally marks the default stop below its label when a
+	// different stop is selected. It never changes the selection.
+	DefaultID prop.Text
 	// OnChange runs with the newly selected stop ID after user interaction.
 	OnChange func(id string)
 }
@@ -334,8 +337,9 @@ func mountBasicReasoningSlider(selected *ui.Signal[string], source readers.List[
 		// 7. Adaptive stop labels / compact active readout below the track.
 		ownTrackDis := ui.NewMemo(func() bool { return disReader.Get() && !rootDisReader.Get() })
 		mountReasoningLabels(c, e, tokens, ownTrackDis, isDisabled, reasoningLabelStyle{
-			inset:    slidercore.BasicReasoningTrackInset,
-			edgePull: slidercore.BasicReasoningEdgePull,
+			inset:     slidercore.BasicReasoningTrackInset,
+			edgePull:  slidercore.BasicReasoningEdgePull,
+			defaultID: o.DefaultID,
 		}, selSig, readLevels, selectID)
 	})
 	return control

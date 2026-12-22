@@ -255,6 +255,11 @@ in `ModelSelector-01` never causes a vertical layout jump:
 - `slider.ReasoningBarLabelHeight` = **`18 DIP`** (stop labels or compact single-line readout below the track)
 - `slider.ReasoningBarTotalHeight` = **`60 DIP`** (`36 + 6 + 18`; also matched by `ExecutionPanel`'s automatic-reasoning fallback card, below a fixed `24 DIP` header row)
 
+Both built-in reasoning sliders accept an optional `DefaultID` (`prop.Text`).
+A small dot appears below the default label when the selected and default IDs
+are valid and different. It disappears in the compact readout. Updating
+`DefaultID` preserves the selection and leaves `OnChange` untouched.
+
 ## Basic reasoning bar
 
 `BasicReasoningSlider` selects one discrete reasoning effort stop from an

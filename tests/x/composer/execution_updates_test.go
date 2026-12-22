@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/x/composer"
@@ -121,6 +122,56 @@ func TestExecutionPermissionRequestFollowsHost(t *testing.T) {
 			}
 			if face(0) == start {
 				t.Fatal("old permission retained selected fill")
+			}
+		})
+	}
+}
+
+func TestExecutionDefaultEffortFollowsModel(t *testing.T) {
+	for _, kind := range []string{"basic", "capsule"} {
+		t.Run(kind, func(t *testing.T) {
+			var state composer.ExecutionState
+			t.Cleanup(state.Dismiss)
+			def := ui.NewSignal("low")
+			effort := ui.NewSignal("low")
+			model := composer.ExecutionModel{
+				ID: "alpha", Label: "Alpha",
+				SupportedEfforts: []slider.ReasoningLevel{{ID: "low", Label: "Low"}, {ID: "high", Label: "High"}},
+			}
+			if kind == "capsule" {
+				model.RenderLevel = composer.ReasoningLevelRenderer()
+			}
+			tt := newComposerTester(t, 740, 570, false, func() {
+				withReducedMotion(func() {
+					composer.ExecutionPanel(&state, composer.ExecutionOptions{
+						ModelID: prop.Str(model.ID), Effort: effort.Get, OnEffortChange: effort.Set,
+						Models: func() []composer.ExecutionModel {
+							m := model
+							m.DefaultEffort = def.Get()
+							return []composer.ExecutionModel{m}
+						},
+					}, 560)
+				})
+			})
+			tt.SetDirection(ui.RightToLeft)
+			tt.Frame()
+			high := tt.MustAccessByRole(ui.RoleButton, "High")
+			before := tt.SnapshotRGBA()
+			def.Set("high")
+			tt.Frame()
+			diff, count := testkit.DiffBounds(before, tt.Image())
+			r := high.Bounds
+			if count == 0 || float32(diff.Min.X) < r.X || float32(diff.Max.X) > r.X+r.W ||
+				float32(diff.Min.Y) < r.Y+r.H-5 || effort.Peek() != "low" {
+				t.Fatalf("default changed %d pixels in %v, expected a marker under %v with the original selection", count, diff, r)
+			}
+			click(t, tt, "High")
+			tt.Frame()
+			atDefault := tt.SnapshotRGBA()
+			def.Set("")
+			tt.Frame()
+			if diff, count := testkit.DiffBounds(atDefault, tt.Image()); count != 0 || effort.Peek() != "high" {
+				t.Fatalf("marker remained after selecting the default: diff=%v effort=%q", diff, effort.Peek())
 			}
 		})
 	}

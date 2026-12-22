@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -372,8 +373,9 @@ func renderReasoningLevel(ctx ui.Reader[*ExecutionLevelContext]) {
 		}
 		ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
 			slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
-				Label: label,
-				Speed: speed,
+				Label:     label,
+				Speed:     speed,
+				DefaultID: levelDefaultID(ctx),
 				OnChange: func(id string) {
 					if cur := ctx.Peek(); cur != nil && cur.OnSelect != nil {
 						cur.OnSelect(id)
@@ -385,6 +387,15 @@ func renderReasoningLevel(ctx ui.Reader[*ExecutionLevelContext]) {
 			})
 		})
 	})
+}
+
+func levelDefaultID(ctx ui.Reader[*ExecutionLevelContext]) prop.Text {
+	return func() string {
+		if cur := ctx.Get(); cur != nil {
+			return cur.Model.DefaultEffort
+		}
+		return ""
+	}
 }
 
 // Keep the native slider and its selection signal for the life of this
@@ -437,7 +448,8 @@ func renderDefaultExecutionLevel(ctx ui.Reader[*ExecutionLevelContext]) {
 			return nil
 		}
 		slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-			Label: label,
+			Label:     label,
+			DefaultID: levelDefaultID(ctx),
 			OnChange: func(id string) {
 				if cur := ctx.Peek(); cur != nil && cur.OnSelect != nil {
 					cur.OnSelect(id)

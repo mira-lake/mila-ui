@@ -172,6 +172,7 @@ type ReasoningLabelSlot struct {
 	SlotWidth   float32
 	MarginStart float32
 	Align       Align
+	TextCenter  float32 // Logical distance from the slot start to the label center.
 }
 
 // ReasoningLabelsFit reports whether all stop label hit targets fit inside
@@ -239,13 +240,16 @@ func AppendReasoningLabelSlots(
 		slotW := ReasoningStopSlotWidth(widths[i])
 		marginStart := -slotW / 2
 		align := AlignCenter
+		textCenter := slotW / 2
 		if n > 1 {
 			if i == 0 {
 				marginStart = -edgePull
 				align = AlignStart
+				textCenter = kernelbase.NonNegFinite32(widths[i]) / 2
 			} else if i == n-1 {
 				marginStart = -slotW + edgePull
 				align = AlignEnd
+				textCenter = slotW - kernelbase.NonNegFinite32(widths[i])/2
 			}
 		}
 		dst = append(dst, ReasoningLabelSlot{
@@ -253,6 +257,7 @@ func AppendReasoningLabelSlots(
 			SlotWidth:   slotW,
 			MarginStart: marginStart,
 			Align:       align,
+			TextCenter:  textCenter,
 		})
 	}
 	return dst, true

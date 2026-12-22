@@ -681,7 +681,10 @@ func (m *Model) View() {
 The host owns `ModelID`, `Effort`, `Speed`, and `Fast`. `DefaultEffort` is an
 optional hint for the host when initializing effort or adopting a different
 model. A host can validate the hint against `SupportedEfforts` and choose its
-own fallback if it is empty or unknown. Pass `ExecutionOptions.Effort`
+own fallback if it is empty or unknown. The built-in sliders show a small dot
+under the default label when both levels are valid and the selection differs
+from the default. Changing the default leaves the selection intact.
+Pass `ExecutionOptions.Effort`
 (`prop.Text`: `prop.Str(...)` for a fixed value or a `func() string` getter for
 a live selection). An empty or unknown effort leaves the slider unselected. An
 empty effort catalog shows the automatic-reasoning card. For a persistent

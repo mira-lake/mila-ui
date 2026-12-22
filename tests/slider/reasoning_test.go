@@ -2,6 +2,7 @@ package slider_test
 
 import (
 	"fmt"
+	"image"
 	"image/color"
 	"slices"
 	"testing"
@@ -23,15 +24,150 @@ func sampleReasoningLevels() []slider.ReasoningLevel {
 	}
 }
 
-func renderTestReasoningSlider[V ui.ListValue[slider.ReasoningLevel]](kind string, selected *ui.Signal[string], levels V, onChange func(string)) ui.Element {
+func renderTestReasoningSlider[V ui.ListValue[slider.ReasoningLevel]](kind string, selected *ui.Signal[string], levels V, defaultID prop.Text, onChange func(string)) ui.Element {
 	if kind == "basic" {
 		return slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-			Label: prop.Str("Effort"), OnChange: onChange,
+			Label: prop.Str("Effort"), DefaultID: defaultID, OnChange: onChange,
 		})
 	}
 	return slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
-		Label: prop.Str("Effort"), OnChange: onChange,
+		Label: prop.Str("Effort"), DefaultID: defaultID, OnChange: onChange,
 	})
+}
+
+func TestReasoningSliderDefaultDot(t *testing.T) {
+	for _, kind := range []string{"capsule", "basic"} {
+		t.Run(kind, func(t *testing.T) {
+			levels := sampleReasoningLevels()
+			selected, defaultID := ui.NewSignal("low"), ui.NewSignal("")
+			var changes []string
+			h := testkit.New(t, func() {
+				renderTestReasoningSlider(kind, selected, levels, defaultID.Get, func(id string) {
+					changes = append(changes, id)
+				})
+			}, testkit.WithSize(400, 120), testkit.WithReduceMotion(true))
+			h.Frame()
+			bounds := func() []ui.Rect {
+				var boxes []ui.Rect
+				for _, level := range levels {
+					boxes = append(boxes, sliderAccess(t, h, ui.RoleButton, level.Label).Bounds)
+				}
+				return append(boxes, sliderAccess(t, h, ui.RoleSlider, "Effort").Bounds)
+			}
+			boxes, plain := bounds(), h.SnapshotRGBA()
+			for _, tc := range []struct {
+				id    string
+				dotAt int
+			}{
+				{"medium", 1}, {"high", 2}, {"unknown", -1},
+				{"medium", 1}, {"low", -1},
+				{"high", 2}, {"", -1},
+				{"medium", 1},
+			} {
+				id := tc.id
+				defaultID.Set(id)
+				h.Frame()
+				if got := bounds(); !slices.Equal(got, boxes) {
+					t.Fatalf("default %q moved controls: %v -> %v", id, boxes, got)
+				}
+				if selected.Peek() != "low" || len(changes) != 0 {
+					t.Fatalf("default %q changed selection: value=%q callbacks=%q", id, selected.Peek(), changes)
+				}
+				img := h.Image()
+				diff, count := testkit.DiffBounds(plain, img)
+				if tc.dotAt < 0 {
+					if count != 0 {
+						t.Errorf("default %q changed %d pixels in %v, want none", id, count, diff)
+					}
+					continue
+				}
+				r := boxes[tc.dotAt]
+				x, bottom := int(r.X+r.W/2), int(r.Y+r.H)
+				// Allow antialiasing around a 3 DIP dot at the foot of the label.
+				foot := image.Rect(x-4, bottom-5, x+4, bottom+1)
+				if count < 4 || diff.Dx() < 2 || diff.Dy() < 2 || diff.Dx() > 5 || diff.Dy() > 5 || !diff.In(foot) {
+					t.Errorf("default %q changed %d pixels in %v, want a small dot within %v", id, count, diff, foot)
+					continue
+				}
+				c := img.RGBAAt(diff.Min.X+diff.Dx()/2, diff.Min.Y+diff.Dy()/2)
+				if max(c.R, c.G, c.B)-min(c.R, c.G, c.B) > 40 {
+					t.Errorf("default %q dot color %v looks saturated", id, c)
+				}
+			}
+			r := boxes[1]
+			clickXY(h, r.X+r.W/2, r.Y+r.H-2)
+			if selected.Peek() != "medium" || !slices.Equal(changes, []string{"medium"}) {
+				t.Fatalf("clicking marked label: value=%q callbacks=%q, want medium once", selected.Peek(), changes)
+			}
+		})
+	}
+}
+
+func TestReasoningSliderDefaultDotEdgeLabels(t *testing.T) {
+	levels := []slider.ReasoningLevel{
+		{ID: "low", Label: "Low", ShortLabel: "L"},
+		{ID: "medium", Label: "Medium"},
+		{ID: "high", Label: "High", ShortLabel: "H"},
+	}
+	for _, kind := range []string{"capsule", "basic"} {
+		for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+			t.Run(fmt.Sprintf("%s/%v", kind, dir), func(t *testing.T) {
+				selected, def := ui.NewSignal("medium"), ui.NewSignal("")
+				h := testkit.New(t, func() {
+					renderTestReasoningSlider(kind, selected, levels, def.Get, nil)
+				}, testkit.WithSize(340, 120), testkit.WithReduceMotion(true))
+				h.SetDirection(dir)
+				h.Frame()
+				plain := h.SnapshotRGBA()
+				for _, level := range []slider.ReasoningLevel{levels[0], levels[2]} {
+					r := sliderAccess(t, h, ui.RoleButton, level.Label).Bounds
+					area := image.Rect(int(r.X), int(r.Y), int(r.X+r.W), int(r.Y+r.H))
+					ink, ok := testkit.PaintedBounds(plain.SubImage(area), plain.RGBAAt(0, 0), 24)
+					if !ok || ink.Dx() >= area.Dx()/2 {
+						t.Fatalf("expected a short label at %v, got %v", area, ink)
+					}
+					def.Set(level.ID)
+					h.Frame()
+					dot, count := testkit.DiffBounds(plain, h.Image())
+					// Compare the mark to the actual glyph, allowing 2 DIP for rounding and bearings.
+					delta := (dot.Min.X + dot.Max.X) - (ink.Min.X + ink.Max.X)
+					if count == 0 || delta < -4 || delta > 4 || dot.Min.Y < ink.Max.Y {
+						t.Errorf("%s dot %v should sit under label %v in button %v", level.ID, dot, ink, area)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestReasoningSliderDefaultDotHidden(t *testing.T) {
+	for _, kind := range []string{"capsule", "basic"} {
+		for _, tc := range []struct {
+			name, current string
+			width         float32
+		}{
+			{"empty", "", 400},
+			{"stale", "stale", 400},
+			{"compact", "high", 100},
+		} {
+			t.Run(kind+"/"+tc.name, func(t *testing.T) {
+				selected, defaultID := ui.NewSignal(tc.current), ui.NewSignal("")
+				h := testkit.New(t, func() {
+					renderTestReasoningSlider(kind, selected, sampleReasoningLevels(), defaultID.Get, nil)
+				}, testkit.WithSize(tc.width, 120), testkit.WithReduceMotion(true))
+				h.Frame()
+				if tc.name == "compact" && (!h.HasText("High") || !h.HasText("3 / 4")) {
+					t.Fatalf("missing compact readout: %q", h.Texts())
+				}
+				plain := h.SnapshotRGBA()
+				defaultID.Set("medium")
+				h.Frame()
+				if diff, count := testkit.DiffBounds(plain, h.Image()); count != 0 {
+					t.Errorf("default changed %d pixels in %v, want none", count, diff)
+				}
+			})
+		}
+	}
 }
 
 func TestReasoningSliderFirstStopSelection(t *testing.T) {
@@ -65,7 +201,7 @@ func TestReasoningSliderFirstStopSelection(t *testing.T) {
 				}
 				homeKeys := 0
 				h := testkit.New(t, func() {
-					track := renderTestReasoningSlider(kind, selected, levelsSig, onChange)
+					track := renderTestReasoningSlider(kind, selected, levelsSig, nil, onChange)
 					track.ObserveInput(func(ev ui.InputEvent) {
 						if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyHome && ev.Mods == 0 {
 							homeKeys++
@@ -726,7 +862,7 @@ func TestReasoningSliderLevelIDBoundariesDuringDrag(t *testing.T) {
 				}
 			}
 			h := testkit.New(t, func() {
-				renderTestReasoningSlider(kind, selected, levels, onChange)
+				renderTestReasoningSlider(kind, selected, levels, nil, onChange)
 			}, testkit.WithSize(320, 140), testkit.WithReduceMotion(true))
 			h.Frame()
 			r := sliderAccess(t, h, ui.RoleSlider, "Effort").Bounds

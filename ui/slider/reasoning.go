@@ -53,6 +53,9 @@ const (
 type ReasoningSliderOptions struct {
 	// Label supplies the accessible name for the reasoning slider control.
 	Label prop.Text
+	// DefaultID optionally marks the default stop below its label when a
+	// different stop is selected. It never changes the selection.
+	DefaultID prop.Text
 	// Speed reactively selects the independent visual speed-tier animation on the filled track.
 	Speed func() ReasoningSpeed
 	// OnChange runs with the newly selected stop ID after user interaction.
@@ -466,6 +469,7 @@ func mountReasoningSlider(selected *ui.Signal[string], source readers.List[Reaso
 			inset:       slidercore.ReasoningInset,
 			edgePull:    12,
 			ultraAccent: true,
+			defaultID:   o.DefaultID,
 		}, selSig, readLevels, selectID)
 	})
 	return control

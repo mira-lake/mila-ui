@@ -73,6 +73,9 @@ func TestReasoningSelectionLabelsTrackAndEffects(t *testing.T) {
 	if !fits || len(slots) != 4 || slots[0].Align != AlignStart || slots[1].Align != AlignCenter || slots[3].Align != AlignEnd {
 		t.Fatalf("wide labels fit=%v slots=%+v", fits, slots)
 	}
+	if slots[0].TextCenter != 11 || slots[1].TextCenter != 16 || slots[3].TextCenter != 22 {
+		t.Fatalf("incorrect text centers: %+v", slots)
+	}
 	_, fitsNarrow := AppendReasoningLabelSlots(slotBuf[:0], widths, 80, 16, 12)
 	if fitsNarrow {
 		t.Fatal("narrow track should fail label fit")

@@ -27,6 +27,7 @@ Horizontal precision sliders (`Slider`, `RangeSlider`, `Input`), segmented elast
 - Caller owns all bound signals (`*ui.Signal[float64]` for numeric sliders, `*ui.Signal[string]` for reasoning bars) initialized outside the view to finite in-range values (or valid level IDs); wrap in `ui.DynamicOn` to swap bound signals cleanly.
 - No public `Close()` method exists on `ui/slider`; internal draft and animation state retires automatically on unmount.
 - The host owns persistence, remote updates, and distinguishing live preview (`OnChange`) from committed values (`OnCommit` / `OnCancel` on `ElasticSlider`).
+- On both reasoning bars, optional `DefaultID` (`prop.Text`) marks the default label with a small dot when a different valid stop is selected. The compact readout omits it. Changes to the default never change selection or trigger `OnChange`.
 
 ## Key Contracts & Pitfalls
 

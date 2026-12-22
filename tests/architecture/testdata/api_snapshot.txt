@@ -6405,6 +6405,7 @@ pkg ui/slider
   func Slider(value *ui.Signal[float64], minVal float64, maxVal float64, o Options) ui.Element
   type BasicReasoningSliderOptions struct
     field Label prop.Text
+    field DefaultID prop.Text
     field OnChange func(id string)
   type ElasticSliderOptions struct
     field Label prop.Text
@@ -6431,6 +6432,7 @@ pkg ui/slider
     field Ultra bool
   type ReasoningSliderOptions struct
     field Label prop.Text
+    field DefaultID prop.Text
     field Speed func() ReasoningSpeed
     field OnChange func(id string)
   type ReasoningSpeed int

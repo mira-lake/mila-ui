@@ -575,8 +575,9 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 
 			galleryWithReduced(d.ReduceMotion.Get, func() {
 				slider.ReasoningSlider(d.Effort, levels, slider.ReasoningSliderOptions{
-					Label: prop.Str(modelSelectorCopy(locale, "CodexTitle")),
-					Speed: speed,
+					Label:     prop.Str(modelSelectorCopy(locale, "CodexTitle")),
+					DefaultID: prop.Str("xhigh"),
+					Speed:     speed,
 				}).Key("preview-slider")
 			})
 		})
@@ -639,8 +640,9 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 
 				galleryWithReduced(d.ReduceMotion.Get, func() {
 					slider.ReasoningSlider(d.Effort, levels, slider.ReasoningSliderOptions{
-						Label: prop.Str(modelSelectorCopy(locale, "CodexTitle")),
-						Speed: speed,
+						Label:     prop.Str(modelSelectorCopy(locale, "CodexTitle")),
+						DefaultID: prop.Str("xhigh"),
+						Speed:     speed,
 						OnChange: func(id string) {
 							d.LastAction = fmt.Sprintf("%s · %s", id, d.Speed.Get())
 						},

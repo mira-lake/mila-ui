@@ -15,6 +15,7 @@ type reasoningLabelStyle struct {
 	inset       float32
 	edgePull    float32
 	ultraAccent bool
+	defaultID   func() string
 }
 
 type reasoningLabelsLayout struct {
@@ -102,6 +103,9 @@ func mountReasoningLabels(
 							lvl       ReasoningLevel
 							slot      slidercore.ReasoningLabelSlot
 							labelFont float32
+						}
+						if style.defaultID != nil {
+							reasoningDefaultDot(layoutMemo, tokens, style.defaultID, selSig)
 						}
 						forPositions(func() int { return len(layoutMemo.Get().slots) }, func(index int) {
 							mount.KeyedAny(func() any {
@@ -239,4 +243,32 @@ func mountReasoningLabels(
 				})
 			})
 		})
+}
+
+// Reuse the label slots, including their edge alignment and logical direction.
+// Changing the selection only changes the opacity of this single decoration.
+func reasoningDefaultDot(layout ui.Reader[*reasoningLabelsLayout], tokens ui.Reader[*theme.Tokens], defaultID func() string, selected *ui.Signal[string]) {
+	const size = 3.0
+	index := ui.NewMemo(func() int {
+		return findReasoningIndex(layout.Get().levels, defaultID())
+	})
+	ui.Box().IgnoreInput(true).AccessHidden(true).Style(
+		s.Position(s.Absolute), s.Bottom(0), s.Width(size), s.Height(size), s.Radius(theme.RadiusPill),
+		s.Dynamic(func() s.Attr {
+			slots, i := layout.Get().slots, index.Get()
+			if i < 0 || i >= len(slots) {
+				return s.Attr{}
+			}
+			slot := slots[i]
+			return s.Of(s.InsetStart(s.Percent(slot.At*100)), s.MarginStart(slot.MarginStart+slot.TextCenter-size/2))
+		}),
+		s.Background(func() s.Color { return tokens.Get().Text.Faint }),
+		ui.LiveOpacity(func() float32 {
+			current := findReasoningIndex(layout.Get().levels, selected.Get())
+			if i := index.Get(); i >= 0 && current >= 0 && current != i {
+				return 1
+			}
+			return 0
+		}),
+	)
 }
