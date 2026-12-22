@@ -439,6 +439,9 @@ func (b *composerBinding) observe(shell ui.Element) {
 		changes.Get()
 		o := b.o
 		o.OnEditor = nil
+		if o.Completion.OnMentionQuery != nil && prop.ReadBool(o.Completion.DisableMentionQuery) {
+			o.Completion.OnMentionQuery = nil
+		}
 		dis := b.gate.unavailable.Get() || st.closed
 		ro := prop.ReadBool(o.ReadOnly)
 		status := readStatus(o.Status)
@@ -447,7 +450,7 @@ func (b *composerBinding) observe(shell ui.Element) {
 		planTint := readPlanTint(o.PlanTint)
 		maxH := readMaxHeight(o.MaxHeight)
 		expH := readExpandedHeight(o.ExpandedHeight)
-		red := reduced.Get() || !c.WindowActive().Get() || dis
+		red := !c.WindowActive().Get() || reduced.Get() || dis
 		disableShort := prop.ReadBool(o.Completion.DisableShortRefs)
 		attEnabled := prop.ReadBool(o.Attachments.Enabled)
 		attDisableLongPaste := prop.ReadBool(o.Attachments.DisableLongPasteCollapse)
@@ -544,6 +547,7 @@ func (b *composerBinding) observe(shell ui.Element) {
 		f.checkout = st.HasActiveCheckout()
 		if b.current() {
 			b.frame.Set(f)
+			st.comp.syncMentionQuery(f.session, o.Completion.OnMentionQuery)
 		}
 	})
 }

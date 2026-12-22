@@ -386,6 +386,22 @@ func (m *Model) View() {
   viewport offsets in DIPs, and `State.TextSelection()` to read canonical
   rune selection offsets into `State.Text`.
 
+For on-demand file suggestions, set `CompletionOptions.OnMentionQuery`.
+Typing `@` or opening the toolbar mention chooser starts a query even when
+`Items` is empty and `Loading` is false. The callback receives `("", true)`
+at the root. Draft queries omit `@` and recognized category prefixes.
+The chooser passes its literal filter. Case, dots and trailing slashes are
+preserved, so Tab into a folder can request its children.
+
+The callback runs on the UI thread and may update signals backing `Items`
+and `Loading`. Publishing results for the same query does not trigger it
+again. While the query is loading with no matching rows, pressing Enter
+keeps the draft intact. Once a row is available, Enter selects it.
+Closing the query, unmounting or setting `DisableMentionQuery` to true
+reports `("", false)` once. Cancel stale work or check a request generation
+before publishing results on the UI thread. The switch leaves ordinary
+`Items`, `Query` and `Loading` behavior intact.
+
 For popup matches, `CompletionOptions.Query(kind, query)` replaces `Items`.
 The query omits the trigger symbol, a recognized entity or mention category prefix,
 and any entity variant suffix. The host supplies matching results in ranked order.

@@ -145,6 +145,7 @@ func (b *composerBinding) renderPopup(card ui.Element) {
 	state := b.state
 	f := b.frame.Peek()
 	o, session := f.o, f.session
+	trackFocus := session.trigger.Kind == composercore.TriggerMention && o.Completion.OnMentionQuery != nil
 	tokens := ui.NewMemo(func() *theme.Tokens { return b.frame.Get().tok })
 	c := ui.Current()
 	open := ui.NewSignal(true)
@@ -168,7 +169,7 @@ func (b *composerBinding) renderPopup(card ui.Element) {
 			if clampedZero {
 				panel.Style(s.MaxHeight(0))
 			}
-			if !session.trigger.Explicit {
+			if !session.trigger.Explicit || trackFocus {
 				panel.KeepFocus()
 			}
 		},
@@ -195,7 +196,7 @@ func (b *composerBinding) renderPopup(card ui.Element) {
 					}
 				})
 				if session.trigger.Explicit {
-					b.chooser(available, tokens)
+					b.chooser(available, tokens, trackFocus)
 				}
 			})
 			ui.Dynamic(func() {
@@ -258,7 +259,7 @@ func renderCompletionHeader(state *State, o resolvedOptions, session completionS
 
 func controlSurfaceStyle(tok *theme.Tokens) s.Attr { return tok.ControlStyle() }
 
-func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme.Tokens]) {
+func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme.Tokens], trackFocus bool) {
 	state := b.state
 	value := ui.NewSignal(state.comp.chooserQuery)
 	ui.Watch(value.Get, func(v, _ string) {
@@ -275,6 +276,20 @@ func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme
 	box := ui.Row().Key("chooser-filter-wrap").Style(s.Width(136), s.MinWidth(76), s.Shrink(1), s.MinHeight(24), s.Padding(0, 6), s.Gap(4), s.Align(s.Center))
 	box.Style(theme.Style(controlSurfaceStyle))
 	overlay.ApplySearchRowFocus(box, 0)
+	if trackFocus {
+		ui.Watch(box.FocusWithin, func(focused, wasFocused bool) {
+			if !b.current() || state.comp.chooserKind != TriggerMention {
+				return
+			}
+			if focused {
+				// Loading can change before the native input receives focus.
+				state.comp.chooserAutoFocused = true
+			} else if wasFocused {
+				state.comp.completionOpen = false
+				state.Refresh()
+			}
+		})
+	}
 	box.Children(func() {
 		ui.Icon(icons.Search()).Style(s.Width(11.5), s.Height(11.5), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
 
@@ -288,7 +303,9 @@ func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme
 		inp.Ref(&state.comp.chooserFilterInput).Style(s.SelectionColor(func() s.Color { return tokens.Get().Selection.TextSurface }))
 
 		inp.AutoFocus()
-		state.comp.chooserAutoFocused = true
+		if !trackFocus {
+			state.comp.chooserAutoFocused = true
+		}
 		hub := overlay.NewInputHub()
 		box.ObserveInput(func(ev ui.InputEvent) { hub.Dispatch(ev) })
 		preedit := overlay.TrackPreedit(inp, hub)

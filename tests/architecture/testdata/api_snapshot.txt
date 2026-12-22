@@ -8188,6 +8188,8 @@ pkg x/composer
     field EmptyText prop.Text
     field MaxVisible int
     field VariantCycleKey VariantCycleKey
+    field OnMentionQuery func(query string, active bool)
+    field DisableMentionQuery prop.Bool
     field OnCommand func(item CompletionItem, args string)
     field OnSelect func(ref Reference)
   type ContextOptions struct

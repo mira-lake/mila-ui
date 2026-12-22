@@ -194,6 +194,15 @@ type CompletionOptions struct {
 	MaxVisible int
 	// VariantCycleKey customizes the key chord that cycles inline variants on the highlighted row.
 	VariantCycleKey VariantCycleKey
+	// OnMentionQuery runs on the UI thread when an @ query opens or changes,
+	// even without Items or Loading. It receives the parsed query (empty at
+	// the root) or the explicit chooser's literal filter, and active=true.
+	// Closing or disabling the query calls it with ("", false). The host may
+	// update signals here and must discard obsolete asynchronous results.
+	OnMentionQuery func(query string, active bool)
+	// DisableMentionQuery disables OnMentionQuery and its extra activation
+	// path. Items, Query and Loading retain their usual behavior.
+	DisableMentionQuery prop.Bool
 	// OnCommand is invoked when an ExecuteOnSelect item is chosen or a command executes without submitting.
 	OnCommand func(item CompletionItem, args string)
 	// OnSelect is invoked with the reconciled Reference whenever a completion candidate is inserted.
@@ -248,12 +257,31 @@ func fromCoreTriggerKind(kind composercore.TriggerKind) TriggerKind {
 	}
 }
 
+// Publish only reconciled sessions from the frame watcher's apply step.
+// Record the transition first because the callback may change host signals
+// or retire the composer synchronously.
+func (c *completionState) syncMentionQuery(session completionSession, notify func(string, bool)) {
+	if notify == nil || !session.open || session.trigger.Kind != composercore.TriggerMention {
+		if closeQuery := c.activeMention; closeQuery != nil {
+			c.activeMention, c.mentionQuery = nil, ""
+			closeQuery("", false)
+		}
+		return
+	}
+	query := session.trigger.Query
+	if c.activeMention != nil && c.mentionQuery == query {
+		return
+	}
+	c.activeMention, c.mentionQuery = notify, strings.Clone(query)
+	notify(c.mentionQuery, true)
+}
+
 func completionConfigured(o resolvedOptions) bool {
 	return len(o.compItems) > 0 || o.Completion.Query != nil || o.compLoading
 }
 
 func hasItemsForTrigger(o resolvedOptions, kind TriggerKind) bool {
-	if o.Completion.Query != nil || o.compLoading {
+	if o.Completion.Query != nil || o.compLoading || (kind == TriggerMention && o.Completion.OnMentionQuery != nil) {
 		return true
 	}
 	for _, item := range o.compItems {
@@ -265,14 +293,16 @@ func hasItemsForTrigger(o resolvedOptions, kind TriggerKind) bool {
 }
 
 func resolveCompletionSession(state *State, o resolvedOptions, selStart, selEnd int, composing, editorFocused bool) completionSession {
-	configured := completionConfigured(o)
+	configured := completionConfigured(o) || o.Completion.OnMentionQuery != nil
 	if state != nil && state.comp.rankCache.sourceValid &&
 		(!configured || o.Completion.Query != nil || (len(o.compItems) == 0 && len(state.comp.rankCache.sourceItems) > 0)) {
 		state.comp.rankCache.clear()
 	}
 	if state == nil || o.disabled || o.readOnly || (composing && !state.comp.completionOpen) || !editorFocused || !configured {
 		if state != nil {
-			if state.comp.chooserKind != "" && (state.comp.completionWasOpen || o.disabled || o.readOnly) {
+			// Do not replay a toolbar request made while mention queries were disabled.
+			blockedMention := !configured && state.comp.chooserKind == TriggerMention && o.Completion.DisableMentionQuery != nil
+			if state.comp.chooserKind != "" && (state.comp.completionWasOpen || o.disabled || o.readOnly || blockedMention) {
 				state.resetCompletionPopup()
 			}
 			state.comp.completionOpen = false

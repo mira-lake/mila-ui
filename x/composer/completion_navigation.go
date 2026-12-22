@@ -222,7 +222,10 @@ func navigateCompletion(k ui.TextKey, state *State, o resolvedOptions, session c
 	}
 
 	if len(session.matches) == 0 {
-		return session.trigger.Explicit && k.Key == ui.KeyEnter && k.Mods == 0
+		// Enter selects a suggestion. While an on-demand lookup is pending,
+		// it must not submit the unfinished mention as a message.
+		pendingMention := o.compLoading && state.comp.activeMention != nil && session.trigger.Kind == composercore.TriggerMention
+		return (session.trigger.Explicit || pendingMention) && k.Key == ui.KeyEnter && k.Mods == 0
 	}
 	if plainTab && folder && !o.Completion.DisableFolderDrillDown {
 		applyFolderDrillDown(state, session.trigger, m, liveText, setDraft)

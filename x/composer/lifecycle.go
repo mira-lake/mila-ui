@@ -167,6 +167,7 @@ func (s *State) detachMount() {
 	s.orch.mountedFiles = nil
 	s.ed.editorLines = ui.TextLines{}
 	s.retireTransientUI()
+	s.comp.syncMentionQuery(completionSession{}, nil)
 }
 
 // retireTransientUI releases presentation and input state while retaining the

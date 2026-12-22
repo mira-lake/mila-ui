@@ -232,6 +232,8 @@ type editorState struct {
 }
 
 type completionState struct {
+	activeMention            func(string, bool)
+	mentionQuery             string
 	chooserKind              TriggerKind
 	chooserDraft             string
 	chooserQuery             string
