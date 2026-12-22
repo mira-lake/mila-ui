@@ -36,6 +36,7 @@ func sendButtonFace(
 	readActive func() bool,
 	effDis ui.Reader[bool],
 	reduced ui.Reader[bool],
+	revision func() uint64,
 ) {
 	glyphSize := sendGlyphSize(size)
 	anim := ui.Animation{Duration: sendButtonTransition, NonMotion: true}
@@ -51,6 +52,11 @@ func sendButtonFace(
 
 	winHidden := c.WindowHidden()
 	inView := b.InView(ui.InViewOptions{})
+	flight := bindSendMotion(c, b, revision, func() bool {
+		return readStatus() == Idle && readActive()
+	}, func() bool {
+		return !winHidden.Get() && c.WindowActive().Get() && inView.Get() && !effDis.Get() && !reduced.Get()
+	})
 
 	readers.WatchInt(func() int {
 		v := int(readStatus()) << 1
@@ -124,21 +130,29 @@ func sendButtonFace(
 	)
 
 	b.Children(func() {
-		ui.Box().Style(s.Width(glyphSize), s.Height(glyphSize), s.NoShrink(true)).AccessHidden(true).Children(func() {
-			ui.Show(showArrow, func() {
-				sendArrowLayer(layerBase, glyphSize, arrowAnim, reduced, readInk)
-			})
-			ui.Show(showSubmit, func() {
-				sendSubmittingLayer(c, tokens, layerBase, glyphSize, submitAnim, reduced, readInk, inkColor)
-			})
-			ui.Show(showStop, func() {
-				sendStopLayer(layerBase, sendStopSize(size), stopAnim, reduced, readInk)
+		box := ui.Box().Style(s.Width(glyphSize), s.Height(glyphSize), s.NoShrink(true)).AccessHidden(true)
+		flight.paint(box, func(p *ui.Painter) s.Color {
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+			ink, _ := inkColor(tok, p.Theme(), p.Disabled())
+			return ink
+		})
+		box.Children(func() {
+			ui.Box().Style(layerBase, ui.LiveOpacity(func() float32 { return flight.reveal() })).Children(func() {
+				ui.Show(showArrow, func() {
+					sendArrowLayer(layerBase, glyphSize, arrowAnim, reduced, readInk, flight)
+				})
+				ui.Show(showSubmit, func() {
+					sendSubmittingLayer(c, tokens, layerBase, glyphSize, submitAnim, reduced, readInk, inkColor, flight)
+				})
+				ui.Show(showStop, func() {
+					sendStopLayer(layerBase, sendStopSize(size), stopAnim, reduced, readInk)
+				})
 			})
 		})
 	})
 }
 
-func sendArrowLayer(layerBase s.Attr, glyphSize float32, anim *ui.Animated, reduced ui.Reader[bool], readInk func() s.Color) {
+func sendArrowLayer(layerBase s.Attr, glyphSize float32, anim *ui.Animated, reduced ui.Reader[bool], readInk func() s.Color, flight *sendMotion) {
 	ui.Box().Style(
 		layerBase,
 		ui.LiveOpacity(anim),
@@ -148,7 +162,7 @@ func sendArrowLayer(layerBase s.Attr, glyphSize float32, anim *ui.Animated, redu
 			}
 			v := anim.Get()
 			return s.Transform{
-				Y:     -4 * (1 - v),
+				Y:     flight.offset.Get() + 2*(1-v) + 2*(1-flight.reveal()),
 				Scale: 0.9 + 0.1*v,
 			}
 		}),
@@ -176,6 +190,7 @@ func sendSubmittingLayer(
 	reduced ui.Reader[bool],
 	readInk func() s.Color,
 	inkColor func(*theme.Tokens, *ui.Theme, bool) (s.Color, s.Color),
+	flight *sendMotion,
 ) {
 	ui.Box().Style(
 		layerBase,
@@ -194,7 +209,7 @@ func sendSubmittingLayer(
 				s.TextColor(readInk),
 			).AccessHidden(true)
 		}, func() {
-			sendArc(c, tokens, glyphSize, inkColor)
+			sendArc(c, tokens, glyphSize, inkColor, flight)
 		})
 	})
 }
@@ -208,7 +223,7 @@ func sendStopLayer(layerBase s.Attr, side float32, anim *ui.Animated, reduced ui
 				return s.Transform{}
 			}
 			v := anim.Get()
-			return s.Transform{Scale: 0.5 + 0.5*v}
+			return s.Transform{Scale: 0.84 + 0.16*v}
 		}),
 		s.Dynamic(func() s.Attr {
 			if reduced.Get() {
@@ -242,7 +257,7 @@ func sendGlyphSize(size theme.ControlSize) float32 {
 }
 
 // sendArc owns the submitting arc's visibility and frame pacing.
-func sendArc(c *ui.Context, tokens ui.Reader[*theme.Tokens], diameter float32, colors func(*theme.Tokens, *ui.Theme, bool) (s.Color, s.Color)) {
+func sendArc(c *ui.Context, tokens ui.Reader[*theme.Tokens], diameter float32, colors func(*theme.Tokens, *ui.Theme, bool) (s.Color, s.Color), flight *sendMotion) {
 	arc := ui.Box().Style(s.Width(diameter), s.Height(diameter), s.NoShrink(true)).AccessHidden(true)
 	pace := motion.PaceOf(motion.CadenceAmbient)
 	winHidden := c.WindowHidden()
@@ -257,7 +272,7 @@ func sendArc(c *ui.Context, tokens ui.Reader[*theme.Tokens], diameter float32, c
 		ink, trackColor := colors(tok, p.Theme(), dis)
 		head := -math.Pi / 2
 		if !winHidden.Peek() && winActive.Peek() && !dis {
-			head = spinnerpaint.ArcHead(p.Now(), false)
+			head = flight.arcHead(p.Now())
 			motion.RequestFrame(p, pace.Peek())
 		}
 		spinnerpaint.PaintArcWithInsetTrack(p, r, ink, trackColor, head)

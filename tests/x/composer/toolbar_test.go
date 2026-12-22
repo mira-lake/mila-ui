@@ -485,6 +485,69 @@ func newTester(t testing.TB, view func(), w, h float32, opts ...testkit.Option) 
 	return tt
 }
 
+func TestComposerSendArrowOnSubmit(t *testing.T) {
+	for _, trigger := range []string{"Enter", "Click"} {
+		t.Run(trigger, func(t *testing.T) {
+			const draft = "hello"
+			state := composer.NewState()
+			t.Cleanup(state.Close)
+			state.Text = draft
+			var submitted []string
+			h := newComposerTester(t, 640, 320, false, func() {
+				composer.Composer(state, composer.Options{
+					SubmitShortcut: composer.SubmitEnter,
+					OnSubmit:       func(e composer.SubmitEvent) { submitted = append(submitted, e.Text) },
+				})
+			})
+			center := testkit.RectCenter(h.MustFind("Send"))
+			if trigger == "Enter" {
+				click(t, h, "Message composer")
+			} else {
+				h.MoveTo(center)
+			}
+			h.Advance(300 * time.Millisecond)
+
+			// Weight the arrow by contrast against the button face so a change
+			// in the pressed color alone cannot move its center of mass.
+			area := ui.Rect{X: center.X - 7, Y: center.Y - 7, W: 14, H: 14}
+			arrowY := func() float64 {
+				img := testkit.CropRGBA(h.Image(), area)
+				bg := img.RGBAAt(0, 0)
+				var sum, weight int
+				for y := range img.Rect.Dy() {
+					for x := range img.Rect.Dx() {
+						w := testkit.ColorDist(img.RGBAAt(x, y), bg)
+						sum += y * w
+						weight += w
+					}
+				}
+				if weight == 0 {
+					t.Fatal("missing send arrow")
+				}
+				return float64(sum) / float64(weight)
+			}
+			before := arrowY()
+			if trigger == "Enter" {
+				h.Key(0, ui.KeyEnter)
+			} else {
+				h.ClickAt(center)
+			}
+			if !slices.Equal(submitted, []string{draft}) {
+				t.Fatalf("immediate submissions = %q, want [%q]", submitted, draft)
+			}
+			h.Advance(60 * time.Millisecond)
+			during := arrowY()
+			h.Advance(220 * time.Millisecond)
+			if after := arrowY(); during > before-0.5 || after != before {
+				t.Errorf("send arrow Y = %.2f → %.2f → %.2f, want a lift and return", before, during, after)
+			}
+			if len(submitted) != 1 || state.Text != draft {
+				t.Errorf("after motion: submissions = %q, draft = %q", submitted, state.Text)
+			}
+		})
+	}
+}
+
 func TestComposerToolbarStableAcrossSubmissions(t *testing.T) {
 	for _, tc := range []struct {
 		locale, editor, plus, capacity, voice             string

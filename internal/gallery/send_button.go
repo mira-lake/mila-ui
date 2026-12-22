@@ -66,10 +66,20 @@ func (d *sendButtonDemo) hint(locale string) string {
 func renderSendButtonComposer(d *sendButtonDemo) {
 	c := ui.Current()
 	d.init(c.Locale())
+	revision := ui.NewSignal(uint64(0))
+	submit := func() {
+		if d.Disabled.Peek() || d.Status.Peek() != int(sendbutton.Idle) || d.empty() {
+			return
+		}
+		revision.Set(revision.Peek() + 1)
+		d.Status.Set(int(sendbutton.Submitting))
+		d.Stopped.Set(false)
+		d.until.Set(c.Now().Add(650 * time.Millisecond))
+	}
 
 	theme.WithReducedMotion(d.ReduceMotion, func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
-			ui.TextInput(d.Draft).OnChange(setFlag(d.Stopped, false)).
+			ui.TextInput(d.Draft).OnChange(setFlag(d.Stopped, false)).OnSubmit(submit).
 				Placeholder(sendButtonCopy(c.Locale(), "Placeholder")).Label(sendButtonCopy(c.Locale(), "ComposerLabel")).
 				Disabled(d.Disabled).Style(style.Width(style.Fill))
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.End), style.Gap(theme.SpaceTight)).Children(func() {
@@ -77,11 +87,8 @@ func renderSendButtonComposer(d *sendButtonDemo) {
 					Style(style.Shrink(1), style.MinWidth(0), style.TextAlign(style.End), buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 				send := sendbutton.Button(sendbutton.Options{
 					Status: func() sendbutton.Status { return sendbutton.Status(d.Status.Get()) }, Empty: d.empty,
-					OnSend: func() {
-						d.Status.Set(int(sendbutton.Submitting))
-						d.Stopped.Set(false)
-						d.until.Set(c.Now().Add(650 * time.Millisecond))
-					},
+					SendRevision: revision.Get,
+					OnSend:       submit,
 					OnStop: func() {
 						d.until.Set(time.Time{})
 						d.Status.Set(int(sendbutton.Idle))

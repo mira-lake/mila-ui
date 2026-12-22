@@ -16,13 +16,14 @@ Experimental fixed-footprint AI conversation submit and stop trigger (`sendbutto
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/x/sendbutton` (experimental `x/*` package; plus `github.com/mira-lake/mila-ui/ui/prop` for `prop.Bool` / `prop.Text` and `github.com/mira-lake/mila-ui/ui/button` or `ui/theme` for control sizes).
-- Primary call: `sendbutton.Button(o)` with `sendbutton.Options` (`Status`, `Empty`, `Size`, `Shape`, `Labels`, `CaptureTarget`, `OnSend`, `OnStop`) and `sendbutton.Labels` (`Send`, `Stop`, `Submitting`, `Empty` as `prop.Text`).
+- Pass `sendbutton.Options` to `sendbutton.Button(o)`. Use `sendbutton.Labels` to override `Send`, `Stop`, `Submitting` and `Empty` with `prop.Text`.
 - Status & shape enums: `sendbutton.Status` (`sendbutton.Idle`, `sendbutton.Submitting`, `sendbutton.Streaming`), `sendbutton.Shape` (`sendbutton.Round`, `sendbutton.Square`), and `theme.ControlSize` (`button.Mini`, `button.Compact`, `button.Small`, `button.Medium`, `button.Large`).
 - Forms: `SendButton-01` (Send and Stop Button: send/submitting/stop state transitions, empty-draft accessibility, `sendbutton.Round` vs `sendbutton.Square`, and `Mini`/`Compact`/`Small`/`Medium`/`Large` sizes).
 
 ## State, Identity & Host Ownership
 
 - Chain `.Key(...)` on `sendbutton.Button(o)` when needed among siblings or for automation, and keep one mounted control across status changes.
+- By default `OnSend` starts a brief arrow animation. If an editor also sends, supply `sendbutton.Options.SendRevision` and advance a shared counter once per dispatch from either source. Only changes after mounting play the animation. The host still controls `Status`.
 - `sendbutton.Button` has no widget-owned state struct or `Close()` method; the host owns draft text (`Empty`), request phase (`Status`), `OnSend`, `OnStop`, and request cancellation. For background work, capture `c := ui.Current()` before starting and apply updates on the UI thread with `c.Post`.
 
 ## Key Contracts & Pitfalls

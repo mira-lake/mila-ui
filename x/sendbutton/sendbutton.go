@@ -64,6 +64,10 @@ type Options struct {
 	Status func() Status
 	// Empty reports whether the host draft has no content, disabling only the Idle send action.
 	Empty prop.Bool
+	// SendRevision changes once per dispatch, including sends from an external
+	// editor. When supplied it alone triggers the send animation. Its initial
+	// value is silent. Nil plays the animation on this button's OnSend.
+	SendRevision func() uint64
 	// Size selects the square button footprint. Zero defaults to [theme.ControlMedium].
 	Size theme.ControlSize
 	// Shape selects the button corner outline ([Round] or [Square]). Zero defaults to [Round].
@@ -109,10 +113,9 @@ const (
 // A held Enter or Space activates only on its initial key-down.
 // Unsupported Status values use Idle.
 //
-// While Submitting, normal motion paints an arc and glow without layout work.
-// Scoped or system reduced motion keeps the crossfade while removing arrow
-// lift, glyph scaling, and blur, and shows a static loader glyph instead of
-// the arc.
+// Dispatch lifts the arrow into a short arc without delaying OnSend or
+// predicting the host's next phase. Reduced motion keeps the crossfade and
+// shows a static loader while Submitting.
 func Button(o Options) ui.Element {
 	c := ui.Current()
 	reduced := motion.Reduced()
@@ -211,12 +214,23 @@ func Button(o Options) ui.Element {
 		AccessDisabled(func() bool { return !readActive() }).
 		Busy(func() bool { return readStatus() == Submitting })
 
-	sendButtonFace(c, b, tokens, o.Size, readStatus, readActive, effDis, reduced)
+	// A shared editor can dispatch without activating the button. Use exactly
+	// one event source so a pointer send through that editor never plays twice.
+	revision := o.SendRevision
+	var local *ui.Signal[uint64]
+	if revision == nil {
+		local = ui.NewSignal(uint64(0))
+		revision = local.Get
+	}
+	sendButtonFace(c, b, tokens, o.Size, readStatus, readActive, effDis, reduced, revision)
 
 	dispatchAction := func(act sendAction) {
 		switch act {
 		case sendStartAction:
 			if o.OnSend != nil {
+				if local != nil {
+					local.Set(local.Peek() + 1)
+				}
 				o.OnSend()
 			}
 		case sendStopAction:

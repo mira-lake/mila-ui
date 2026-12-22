@@ -130,7 +130,8 @@ func isSubmitKey(k ui.TextKey, shortcut SubmitShortcut) bool {
 }
 
 // submitComposerText reports whether the live native editor needs the resulting draft.
-func submitComposerText(state *State, o resolvedOptions, status Status, files *dropzone.State, text string, explicitMode *SendMode) bool {
+func (b *composerBinding) submitComposerText(o resolvedOptions, status Status, files *dropzone.State, text string, explicitMode *SendMode) bool {
+	state := b.state
 	if o.disabled || o.readOnly {
 		return false
 	}
@@ -169,6 +170,7 @@ func submitComposerText(state *State, o resolvedOptions, status Status, files *d
 	if explicitMode != nil {
 		sendMode = normalizeSendMode(*explicitMode)
 	}
+	b.sendRevision.Set(b.sendRevision.Peek() + 1)
 	o.OnSubmit(SubmitEvent{
 		Text:             text,
 		Mode:             sendMode,

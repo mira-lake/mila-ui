@@ -334,6 +334,100 @@ func TestSendButtonGeometryStaysFixedAcrossShapesSizesAndStates(t *testing.T) {
 	}
 }
 
+func TestSendButtonDispatchMotion(t *testing.T) {
+	for _, source := range []string{"button", "editor"} {
+		t.Run(source, func(t *testing.T) {
+			revision := ui.NewSignal(uint64(7))
+			reduced := ui.NewSignal(false)
+			sends := 0
+			tt := testkit.New(t, func() {
+				theme.WithReducedMotion(reduced, func() {
+					o := sendbutton.Options{Size: button.Small, Labels: sendLabels(), OnSend: func() { sends++ }}
+					if source == "editor" {
+						o.SendRevision = revision.Get
+					}
+					sendbutton.Button(o)
+				})
+			}, testkit.WithSize(120, 64))
+			if tt.Animating() {
+				t.Fatal("mount replayed an earlier dispatch")
+			}
+			tt.Key(0, ui.KeyTab)
+			tt.Advance(time.Second)
+			r := tt.MustAccessByRole(ui.RoleButton, "Send message").Bounds
+			glyph := func() []byte {
+				pt := r.Center()
+				return testkit.CropRGBA(tt.Image(), ui.Rect{X: pt.X - 8, Y: pt.Y - 8, W: 16, H: 16}).Pix
+			}
+			rest := glyph()
+			tt.Key(0, ui.KeyEnter)
+			if sends != 1 {
+				t.Fatalf("immediate sends = %d", sends)
+			}
+			if source == "editor" {
+				tt.Advance(40 * time.Millisecond)
+				if !bytes.Equal(rest, glyph()) {
+					t.Fatal("an external revision must be the only trigger")
+				}
+				revision.Set(8)
+				tt.Frame()
+			}
+			tt.AssertBudget("dispatch paint", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero, Arranged: testkit.Zero}, func() {
+				tt.Advance(44 * time.Millisecond)
+				if bytes.Equal(rest, glyph()) {
+					t.Fatal("the arrow did not move")
+				}
+				tt.Advance(116 * time.Millisecond)
+			})
+			if !bytes.Equal(rest, glyph()) || tt.Animating() || sends != 1 {
+				t.Fatal("dispatch did not return to the same idle face within 200 ms")
+			}
+			tt.Key(0, ui.KeyEnter)
+			revision.Set(9)
+			tt.Advance(32 * time.Millisecond)
+			reduced.Set(true)
+			tt.Frame()
+			if !bytes.Equal(rest, glyph()) || tt.Animating() {
+				t.Fatal("reduce motion did not cancel the flight")
+			}
+			tt.Key(0, ui.KeyEnter)
+			revision.Set(10)
+			tt.Advance(44 * time.Millisecond)
+			if !bytes.Equal(rest, glyph()) || tt.Animating() || sends != 3 {
+				t.Fatal("reduced motion should send with a static arrow")
+			}
+		})
+	}
+}
+
+func TestSendButtonKeepsGlyphOnDisableFrame(t *testing.T) {
+	for _, when := range []string{"on-send", "mid-flight"} {
+		t.Run(when, func(t *testing.T) {
+			disabled := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				sendbutton.Button(sendbutton.Options{
+					Labels: sendLabels(),
+					OnSend: func() { disabled.Set(when == "on-send") },
+				}).Disabled(disabled)
+			}, testkit.WithSize(120, 64))
+			tt.Key(0, ui.KeyTab)
+			tt.Advance(time.Second)
+			pt := tt.MustAccessByRole(ui.RoleButton, "Send message").Bounds.Center()
+			tt.Key(0, ui.KeyEnter)
+			if when == "mid-flight" {
+				tt.Frame()
+				disabled.Set(true)
+				tt.Frame()
+			}
+			// Inspect the first disabled frame, before the next animation tick.
+			pix := testkit.CropRGBA(tt.Image(), ui.Rect{X: pt.X - 6, Y: pt.Y - 6, W: 12, H: 12}).Pix
+			if bytes.Equal(pix, bytes.Repeat(pix[:4], len(pix)/4)) {
+				t.Fatal("button face went blank on disable")
+			}
+		})
+	}
+}
+
 func TestSendButtonSubmittingArcPaintsWithoutViewRebuilds(t *testing.T) {
 	status := ui.NewSignal(sendbutton.Submitting)
 	tt := testkit.New(t, func() {

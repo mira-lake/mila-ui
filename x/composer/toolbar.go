@@ -624,6 +624,7 @@ func (b *composerBinding) send(face *ui.Memo[*sendFace]) {
 		}, func() {
 			btn := sendbutton.Button(sendbutton.Options{
 				CaptureTarget: func() func() bool { return b.captureSend() },
+				SendRevision:  b.sendRevision.Get,
 				Status:        func() sendbutton.Status { return face.Get().status }, Empty: func() bool { return face.Get().empty },
 				Labels: sendbutton.Labels{Send: func() string { return face.Get().sendLabel }},
 				Size:   button.Small, Shape: sendbutton.Round,

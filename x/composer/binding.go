@@ -247,6 +247,7 @@ type composerBinding struct {
 	nativeText    string
 	syncSelection func()
 	hovered       *ui.Signal[bool]
+	sendRevision  *ui.Signal[uint64]
 	holdAnchors   bool
 }
 
@@ -300,7 +301,7 @@ func (b *composerBinding) submit(text string, mode *SendMode) bool {
 	st := b.state
 	o := b.peekOptions()
 	defer st.Refresh()
-	return submitComposerText(st, o, o.status, resolveAttachmentFiles(st, o.Attachments, o.attEnabled), text, mode)
+	return b.submitComposerText(o, o.status, resolveAttachmentFiles(st, o.Attachments, o.attEnabled), text, mode)
 }
 
 func validSize(v float32) bool { return v > 0 && !math.IsInf(float64(v), 0) }
@@ -359,14 +360,15 @@ func Composer(state *State, o Options) ui.Element {
 		})
 
 		b := &composerBinding{
-			ctx:     ctx,
-			state:   st,
-			gate:    gate,
-			narrow:  narrow,
-			o:       o,
-			current: func() bool { return alive && !st.closed && st.changes == changes },
-			frame:   ui.NewSignal[*composerFrame](nil),
-			hovered: ui.NewSignal(false).OwnedWrite(),
+			ctx:          ctx,
+			state:        st,
+			gate:         gate,
+			narrow:       narrow,
+			o:            o,
+			current:      func() bool { return alive && !st.closed && st.changes == changes },
+			frame:        ui.NewSignal[*composerFrame](nil),
+			hovered:      ui.NewSignal(false).OwnedWrite(),
+			sendRevision: ui.NewSignal(uint64(0)),
 		}
 
 		// DynamicOn may install another composer for this state before retiring

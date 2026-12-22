@@ -54,6 +54,16 @@ func TestSendButtonComposerRunsSendAndStopCycle(t *testing.T) {
 	if sendbutton.Status(d.Status.Peek()) != sendbutton.Idle || !d.Stopped.Peek() {
 		t.Fatalf("stop result status=%v stopped=%v", sendbutton.Status(d.Status.Peek()), d.Stopped.Peek())
 	}
+	mustClick(t, tt, "消息")
+	tt.Key(0, ui.KeyEnter)
+	if sendbutton.Status(d.Status.Peek()) != sendbutton.Submitting || d.Stopped.Peek() {
+		t.Fatal("Enter in the draft did not start the next send")
+	}
+	until := d.until.Peek()
+	tt.Key(0, ui.KeyEnter)
+	if !d.until.Peek().Equal(until) {
+		t.Fatal("a repeated Enter restarted the pending send")
+	}
 }
 
 func TestSendButtonComposerEmptyStateKeepsFocus(t *testing.T) {
@@ -74,6 +84,8 @@ func TestSendButtonComposerEmptyStateKeepsFocus(t *testing.T) {
 	if err := tt.Click("发送"); err != nil {
 		t.Fatal(err)
 	}
+	mustClick(t, tt, "消息")
+	tt.Key(0, ui.KeyEnter)
 	if sendbutton.Status(d.Status.Peek()) != sendbutton.Idle {
 		t.Fatal("empty send button started a request")
 	}

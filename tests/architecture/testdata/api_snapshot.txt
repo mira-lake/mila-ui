@@ -8897,6 +8897,7 @@ pkg x/sendbutton
   type Options struct
     field Status func() Status
     field Empty prop.Bool
+    field SendRevision func() uint64
     field Size theme.ControlSize
     field Shape Shape
     field Labels Labels

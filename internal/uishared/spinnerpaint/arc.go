@@ -28,6 +28,12 @@ func ArcHead(at time.Time, reduced bool) float64 {
 	return -math.Pi/2 + paintutil.CyclePhase(at, period)*2*math.Pi
 }
 
+// ArcGeometry returns the stroke width and centerline radius of a spinner.
+func ArcGeometry(diameter float32) (stroke, radius float32) {
+	stroke = max(1.1, diameter*.075)
+	return stroke, (diameter - stroke*3.4) / 2
+}
+
 // PaintArc draws a fading core arc at head (radians), adding glow layers on
 // dark surfaces. Callers own frame pacing.
 func PaintArc(p *ui.Painter, r ui.Rect, ink, track s.Color, head float64) {
@@ -47,8 +53,8 @@ func paintArc(p *ui.Painter, r ui.Rect, ink, track s.Color, head float64, insetT
 		math.IsNaN(head) || math.IsInf(head, 0) {
 		return
 	}
-	stroke := max(1.1, diameter*.075)
-	radius := float64((diameter - stroke*3.4) / 2)
+	stroke, centerline := ArcGeometry(diameter)
+	radius := float64(centerline)
 	inset := stroke * 1.2
 	trackSize := diameter - 2*inset
 	if radius <= 0 || trackSize <= 0 {
