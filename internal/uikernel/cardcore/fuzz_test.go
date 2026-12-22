@@ -921,15 +921,14 @@ func FuzzIconMotionAndActivityGeometry(f *testing.F) {
 					!isFinite32(outline.Radius) || outline.Radius < 0 || !isFinite32(outline.BaseAlpha) || outline.BaseAlpha < .07 || outline.BaseAlpha > .1801 {
 					t.Fatalf("invalid outline metrics: %+v", outline)
 				}
-				for idx, seg := range outline.Segments {
-					if !isFinite32(seg.A1) || !isFinite32(seg.B1) || seg.A1 < 0 || seg.A1 > 1 || seg.B1 < 0 || seg.B1 > 1 {
-						t.Fatalf("seg %d A1/B1 out of [0,1]: %+v", idx, seg)
+				for idx, part := range outline.Parts {
+					if !isFinite32(part.X) || !isFinite32(part.Y) || !isFinite32(part.CX) || !isFinite32(part.CY) ||
+						!isFinite32(part.Length) || part.Length < 0 || !isFinite32(part.Bend) || part.Bend < 0 {
+						t.Fatalf("invalid outline part %d: %+v", idx, part)
 					}
-					if seg.Split && (!isFinite32(seg.A2) || !isFinite32(seg.B2) || seg.A2 < 0 || seg.A2 > 1 || seg.B2 < 0 || seg.B2 > 1) {
-						t.Fatalf("seg %d A2/B2 out of [0,1]: %+v", idx, seg)
-					}
-					if (idx == 9) != seg.IsTip {
-						t.Fatalf("seg %d IsTip=%v, want %v", idx, seg.IsTip, idx == 9)
+					if !isFinite32(part.From) || !isFinite32(part.To) || part.From < 0 || part.To > 1 || part.From > part.To ||
+						!isFinite32(part.TrailFrom) || !isFinite32(part.TrailTo) || part.TrailFrom < 0 || part.TrailTo > 1 || part.TrailFrom > part.TrailTo {
+						t.Fatalf("invalid trim or gradient interval for part %d: %+v", idx, part)
 					}
 				}
 			}

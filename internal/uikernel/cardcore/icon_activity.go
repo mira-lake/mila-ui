@@ -180,25 +180,26 @@ func (m *IconMotion) Sample(pNow time.Time, loopPeriod, hoverDur time.Duration) 
 	}
 }
 
-// CometSegment describes one tapered luminous segment along the running
-// tool-call perimeter. When Split is true, the segment wraps across the 0/1
-// seam into [A1, B1] and [A2, B2].
-type CometSegment struct {
-	A1, B1 float32
-	A2, B2 float32
-	Split  bool
-	Alpha  float32
-	IsTip  bool
+// OutlinePart ends at (X, Y). A turn spans Bend DIPs on each axis,
+// using (CX, CY) as its control point or the vertex of a square turn.
+// From and To trim this part by length, while
+// TrailFrom and TrailTo locate the same interval on the tail-to-head ramp.
+type OutlinePart struct {
+	X, Y, CX, CY       float32
+	Length, Bend       float32
+	Square             bool
+	From, To           float32
+	TrailFrom, TrailTo float32
 }
 
-// ActivityOutlineFrame holds the geometry and tapered comet segments for the
-// running tool-call border outline.
+// ActivityOutlineFrame follows the path clockwise from the top left tangent,
+// alternating straight runs and corners.
 type ActivityOutlineFrame struct {
 	X, Y          float32
 	Right, Bottom float32
 	Radius        float32
 	BaseAlpha     float32
-	Segments      [10]CometSegment
+	Parts         [8]OutlinePart
 	Valid         bool
 }
 
@@ -221,7 +222,7 @@ func wrapUnitPhase(phase float32) float32 {
 }
 
 // SampleActivityOutline computes the rounded perimeter geometry, base breath
-// opacity, and 10 disjoint tapered comet segments for a running ToolCall border.
+// opacity, and visible length of each part of a running ToolCall border.
 func SampleActivityOutline(rectX, rectY, rectW, rectH float32, expandedHeader bool, wave, head float32) ActivityOutlineFrame {
 	if !kernelbase.IsFinite32(rectX) || !kernelbase.IsFinite32(rectY) || !kernelbase.IsFinite32(rectW) || !kernelbase.IsFinite32(rectH) || rectW <= 2 || rectH <= 2 {
 		return ActivityOutlineFrame{}
@@ -229,61 +230,66 @@ func SampleActivityOutline(rectX, rectY, rectW, rectH float32, expandedHeader bo
 	x, y := rectX+.5, rectY+.5
 	right, bottom := rectX+rectW-.5, rectY+rectH-.5
 	boxW, boxH := right-x, bottom-y
-	if !IsValidWidth(boxW) || !IsValidWidth(boxH) {
+	// Rounding at large coordinates can consume the room for both
+	// half-stroke insets even when the supplied extent exceeds two DIPs.
+	if !kernelbase.IsFinite32(boxW) || !kernelbase.IsFinite32(boxH) || boxW <= 1 || boxH <= 1 {
 		return ActivityOutlineFrame{}
 	}
 	rad := min(float32(6.5), boxW/2, boxH/2)
-	var perimeter float32
+	// Arc length of the unit quadratic (2t-t², t²): 1 + asinh(1)/√2.
+	const corner = 1.6232252401402305
+	lower, turn := rad, corner*rad
 	if expandedHeader {
-		perimeter = 2*(boxW+boxH) - (4-math.Pi)*rad
-	} else {
-		perimeter = 2*(boxW+boxH) - (8-2*math.Pi)*rad
+		// Keep both half-strokes of a square joint in one path so its
+		// inside corner is covered only once and the outside stays joined.
+		lower, turn = .5, 1
 	}
-	if !IsValidWidth(perimeter) {
-		return ActivityOutlineFrame{}
-	}
-	w := kernelbase.Clamp01(wave)
-	h := wrapUnitPhase(head)
-	tail := min(float32(112)/perimeter, .22)
+	side := boxH - rad - lower
 	frame := ActivityOutlineFrame{
 		X:         x,
 		Y:         y,
 		Right:     right,
 		Bottom:    bottom,
 		Radius:    rad,
-		BaseAlpha: .07 + .11*w,
-		Valid:     true,
+		BaseAlpha: .07 + .11*kernelbase.Clamp01(wave),
+		Parts: [8]OutlinePart{
+			{X: right - rad, Y: y, Length: boxW - 2*rad},
+			{X: right, Y: y + rad, CX: right, CY: y, Length: corner * rad, Bend: rad},
+			{X: right, Y: bottom - lower, Length: side},
+			{X: right - lower, Y: bottom, CX: right, CY: bottom, Length: turn, Bend: lower, Square: expandedHeader},
+			{X: x + lower, Y: bottom, Length: boxW - 2*lower},
+			{X: x, Y: bottom - lower, CX: x, CY: bottom, Length: turn, Bend: lower, Square: expandedHeader},
+			{X: x, Y: y + rad, Length: side},
+			{X: x + rad, Y: y, CX: x, CY: y, Length: corner * rad, Bend: rad},
+		},
 	}
-	// Disjoint tapered segments build a fluid luminous comet along the 1px
-	// border without stacking alpha at the head or touching the interior.
-	const steps = 10
-	const overlap = float32(.002)
-	for i := range steps {
-		frac := float32(i+1) / steps
-		segStart := h - tail*(1-float32(i)/steps)
-		segEnd := h - tail*(1-frac)
-		if i < steps-1 {
-			segEnd += overlap
-		}
-		seg := CometSegment{
-			Alpha: .05 + .36*frac*frac,
-			IsTip: i == steps-1,
-		}
-		if segStart < 0 && segEnd <= 0 {
-			seg.A1 = kernelbase.Clamp01(1 + segStart)
-			seg.B1 = kernelbase.Clamp01(1 + segEnd)
-		} else if segStart < 0 {
-			seg.A1 = kernelbase.Clamp01(1 + segStart)
-			seg.B1 = 1
-			seg.A2 = 0
-			seg.B2 = kernelbase.Clamp01(segEnd)
-			seg.Split = true
-		} else {
-			seg.A1 = kernelbase.Clamp01(segStart)
-			seg.B1 = kernelbase.Clamp01(segEnd)
-		}
-		frame.Segments[i] = seg
+	var perimeter float32
+	for i := range frame.Parts {
+		perimeter += frame.Parts[i].Length
 	}
+	if !IsValidWidth(perimeter) {
+		return ActivityOutlineFrame{}
+	}
+	// Measure from each part's start to the head, wrapping once. The trail
+	// is shorter than half a lap, so it meets each part at most once.
+	tail := min(float32(112), .22*perimeter)
+	pos := wrapUnitPhase(head) * perimeter
+	var offset float32
+	for i := range frame.Parts {
+		part := &frame.Parts[i]
+		d := pos - offset
+		if d < 0 {
+			d += perimeter
+		}
+		offset += part.Length
+		lo, hi := max(0, d-tail), min(part.Length, d)
+		if hi > lo {
+			part.From, part.To = lo/part.Length, hi/part.Length
+			part.TrailFrom = max(0, 1-d/tail)
+			part.TrailTo = min(1, 1-(d-part.Length)/tail)
+		}
+	}
+	frame.Valid = true
 	return frame
 }
 

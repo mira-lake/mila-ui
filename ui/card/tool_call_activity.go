@@ -136,6 +136,7 @@ func mountToolCallActivityOutline(owner ui.Element, active ui.Reader[bool], expa
 	const breath = 4 * time.Second
 	const orbit = 5200 * time.Millisecond
 	var path ui.Path
+	var stops outlineStops
 
 	env.paintActivity(owner, active, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens) bool {
 		now := p.Now()
@@ -147,29 +148,75 @@ func mountToolCallActivityOutline(owner ui.Element, active ui.Reader[bool], expa
 		}
 		ink := paintutil.PainterColor(p, tok, tok.Status.Info.Mark)
 		tip := paintutil.PainterColor(p, tok, tok.Status.Info.Text)
-		x, y, right, bottom, rad := frame.X, frame.Y, frame.Right, frame.Bottom, frame.Radius
-		path.Reset().MoveTo(x+rad, y).LineTo(right-rad, y).QuadTo(right, y, right, y+rad)
-		if expandedHeader {
-			path.LineTo(right, bottom).LineTo(x, bottom).LineTo(x, y+rad).QuadTo(x, y, x+rad, y).Close()
-		} else {
-			path.LineTo(right, bottom-rad).QuadTo(right, bottom, right-rad, bottom).
-				LineTo(x+rad, bottom).QuadTo(x, bottom, x, bottom-rad).
-				LineTo(x, y+rad).QuadTo(x, y, x+rad, y).Close()
+		x, y := frame.X+frame.Radius, frame.Y
+		path.Reset().MoveTo(x, y)
+		for _, part := range frame.Parts {
+			if part.Length > 0 {
+				appendOutlinePart(&path, part)
+			}
 		}
-		p.StrokePath(&path, 1, ink.Alpha(frame.BaseAlpha))
-		for i := range frame.Segments {
-			seg := frame.Segments[i]
-			segColor := ink.Alpha(seg.Alpha)
-			if seg.IsTip {
-				segColor = tip
+		p.StrokePath(path.Close(), 1, ink.Alpha(frame.BaseAlpha))
+
+		// A linear gradient projects onto the screen. Give each straight
+		// run its own axis and each quadratic its diagonal, meeting at
+		// the tangents with butt caps so adjacent strokes never stack.
+		for i, part := range frame.Parts {
+			if part.TrailTo > part.TrailFrom {
+				path.Reset().Cap(ui.ButtCap).MoveTo(x, y)
+				appendOutlinePart(&path, part)
+				g := ui.LinearGradient{
+					Angle: float32((90 + i*45) % 360),
+					Stops: stops.sample(part, ink, tip),
+				}
+				p.StrokePathGradient(path.Trim(part.From, part.To), 1, g)
 			}
-			p.StrokePath(path.Trim(seg.A1, seg.B1), 1, segColor)
-			if seg.Split {
-				p.StrokePath(path.Trim(seg.A2, seg.B2), 1, segColor)
-			}
+			x, y = part.X, part.Y
 		}
 		return true
 	})
+}
+
+func appendOutlinePart(path *ui.Path, part cardcore.OutlinePart) {
+	if part.Square {
+		path.LineTo(part.CX, part.CY).LineTo(part.X, part.Y)
+	} else if part.Bend > 0 {
+		path.QuadTo(part.CX, part.CY, part.X, part.Y)
+	} else {
+		path.LineTo(part.X, part.Y)
+	}
+}
+
+// Keep one buffer per mounted outline. Each stroke copies its stops.
+type outlineStops [8]ui.GradientStop
+
+func (dst *outlineStops) sample(part cardcore.OutlinePart, ink, tip s.Color) []ui.GradientStop {
+	// Gradient bounds include half a stroke beyond both endpoints. On a
+	// diagonal the two equal axis projections share the same scale.
+	span := part.Length
+	if part.Bend > 0 {
+		span = part.Bend
+	}
+	span *= part.To - part.From
+	from, to := part.TrailFrom, part.TrailTo
+	const peak = .98
+	stops := dst[:0]
+	add := func(u float32) {
+		// The slow rise along the tail steepens in the last tenth. Fade
+		// the leading edge back out over the final two percent.
+		light := min(1, max(0, (u-.9)/(peak-.9)))
+		light = light * light * light
+		alpha := (u*(.12+.32*u) + .4*light) * min(1, (1-u)/(1-peak))
+		at := (.5 + span*(u-from)/(to-from)) / (span + 1)
+		stops = append(stops, ui.GradientStop{At: at, Color: ink.Mix(tip, light).Alpha(alpha)})
+	}
+	add(from)
+	for _, u := range [...]float32{.25, .5, .75, .9, .95, peak} {
+		if from < u && u < to {
+			add(u)
+		}
+	}
+	add(to)
+	return stops
 }
 
 // mountToolCallRecapBeam paints a narrow light band across the lower edge of

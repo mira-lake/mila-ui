@@ -265,28 +265,14 @@ func TestIconMotionLifecycleAndActivityGeometry(t *testing.T) {
 	if f := SampleActivityOutline(float32(math.NaN()), 0, 100, 30, false, 0.5, 0.5); f.Valid {
 		t.Fatalf("NaN outline should be invalid: %+v", f)
 	}
-	// Head near 0.05 crosses seam (0/1), exercising split and fully-wrapped segments.
 	fWrap := SampleActivityOutline(10, 12, 320, 32, false, 0.5, 0.05)
-	if !fWrap.Valid || !fWrap.Segments[9].IsTip {
-		t.Fatalf("wrapped outline invalid: %+v", fWrap)
-	}
-	hasSplit := false
-	for i, seg := range fWrap.Segments {
-		if seg.A1 < 0 || seg.A1 > 1 || seg.B1 < 0 || seg.B1 > 1 {
-			t.Fatalf("seg %d out of [0,1]: %+v", i, seg)
-		}
-		if seg.Split {
-			hasSplit = true
-			if seg.A2 != 0 || seg.B2 < 0 || seg.B2 > 1 {
-				t.Fatalf("split seg %d invalid: %+v", i, seg)
-			}
-		}
-	}
-	if !hasSplit {
-		t.Fatal("expected at least one split seam segment at head=0.05")
+	first, last := fWrap.Parts[0], fWrap.Parts[len(fWrap.Parts)-1]
+	if !fWrap.Valid || first.From != 0 || first.TrailTo != 1 || last.To != 1 ||
+		first.TrailFrom <= 0 || math.Abs(float64(first.TrailFrom-last.TrailTo)) > 1e-5 {
+		t.Fatalf("trail must carry its gradient through the seam: first=%+v last=%+v", first, last)
 	}
 	fExp := SampleActivityOutline(10, 12, 320, 32, true, 1.0, -0.25)
-	if !fExp.Valid {
+	if !fExp.Valid || fExp != SampleActivityOutline(10, 12, 320, 32, true, 1.0, .75) {
 		t.Fatalf("expanded negative-wrapped outline invalid: %+v", fExp)
 	}
 
@@ -300,5 +286,59 @@ func TestIconMotionLifecycleAndActivityGeometry(t *testing.T) {
 	bMid := SampleRecapBeam(10, 500, 32, 0.5)
 	if !bMid.Valid || bMid.W != 156 || math.Abs(float64(bMid.Envelope-1)) > 1e-4 {
 		t.Fatalf("mid recap beam = %+v", bMid)
+	}
+}
+
+// The same point in the ramp must travel the same distance per tick,
+// including through corners, the short side and the start of a new lap.
+func TestActivityOutlineDistance(t *testing.T) {
+	for _, width := range []float32{14, 156, 720, 1200} {
+		for _, expanded := range []bool{false, true} {
+			const height = 30
+			corners := 4
+			if expanded {
+				corners = 2
+			}
+			arc := 6.5 * (1 + math.Asinh(1)/math.Sqrt2)
+			lap := 2*(float64(width)+height-2) - float64(corners)*(13-arc)
+			tail := min(112, .22*lap)
+			for tick := 0; tick <= 520; tick++ {
+				phase := float64(tick) / 520
+				f := SampleActivityOutline(10, 12, width, height, expanded, 0, float32(phase))
+				var offset, covered float64
+				for i, p := range f.Parts {
+					if p.To > p.From {
+						check := func(trim, u float32) {
+							got := offset + float64(trim)*float64(p.Length)
+							want := phase*lap - (1-float64(u))*tail
+							if math.Abs(math.Remainder(got-want, lap)) > .001 {
+								t.Fatalf("width=%v expanded=%t phase=%v part=%d ramp=%v at %v, want %v modulo %v", width, expanded, phase, i, u, got, want, lap)
+							}
+						}
+						check(p.From, p.TrailFrom)
+						check(p.To, p.TrailTo)
+						covered += float64(p.To-p.From) * float64(p.Length)
+					}
+					offset += float64(p.Length)
+				}
+				if !f.Valid || math.Abs(covered-tail) > .001 {
+					t.Fatalf("width=%v expanded=%t phase=%v trail covers %v, want %v", width, expanded, phase, covered, tail)
+				}
+			}
+		}
+	}
+}
+
+func TestActivityOutlineRejectsRoundedAwayInsets(t *testing.T) {
+	// At this float32 boundary a 2.1 DIP extent can leave just half
+	// a DIP between the two inset endpoints of a square corner.
+	const origin = -8388609
+	for _, f := range []ActivityOutlineFrame{
+		SampleActivityOutline(origin, 0, 2.1, 30, true, 0, 0),
+		SampleActivityOutline(0, origin, 720, 2.1, true, 0, 0),
+	} {
+		if f.Valid {
+			t.Fatalf("insets do not fit inside the rounded extent: %+v", f)
+		}
 	}
 }
