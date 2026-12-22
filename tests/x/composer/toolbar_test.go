@@ -1,8 +1,10 @@
 package composer_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -481,4 +483,141 @@ func newTester(t testing.TB, view func(), w, h float32, opts ...testkit.Option) 
 	ready.Set(true)
 	tt.Frame()
 	return tt
+}
+
+func TestComposerToolbarStableAcrossSubmissions(t *testing.T) {
+	for _, tc := range []struct {
+		locale, editor, plus, capacity, voice             string
+		send, sending, stop, enqueue, queue, escape, save string
+	}{
+		{"en", "Message composer", "More actions", "Context capacity 64%", "Start recording", "Send", "Sending", "Stop", "Queue message", "Queue", "Press Esc again to stop generating", "Enter · Save"},
+		{"zh-Hans", "消息输入框", "更多操作", "上下文容量 64%", "开始录音", "发送", "正在发送", "停止", "排队发送", "排队", "再按一次 Esc 停止当前生成", "Enter 归位"},
+	} {
+		for _, width := range []int{334, 422, 434, 451, 608} {
+			t.Run(fmt.Sprintf("%s/%d", tc.locale, width), func(t *testing.T) {
+				state := composer.NewState()
+				t.Cleanup(state.Close)
+				state.PinAction("web")
+				model := sampleExecutionModels()[0]
+				model.Label = "Model Pro 6.3"
+				model.ShortLabel = ""
+				if width == 451 {
+					model.Label = "Model with a long display name"
+				}
+				status := ui.NewSignal(composer.StatusIdle)
+				var comp ui.Element
+				h := newComposerTester(t, width+48, 480, false, func() {
+					comp = composer.Composer(state, composer.Options{
+						Status:             status.Get,
+						SubmitShortcut:     composer.SubmitEnter,
+						EscapeStop:         composer.EscapeStopDouble,
+						SendModeVisibility: composer.SendModeHidden,
+						Orchestration:      composer.OrchestrationOptions{Enabled: true},
+						Voice:              composer.VoiceOptions{Enabled: true, OnStart: func() {}},
+						Toolbar: composer.ToolbarOptions{
+							Actions: actionsVal([]composer.ToolbarAction{{ID: "web", Label: "Web", Icon: icons.Globe(), Pinnable: true}}),
+							Execution: composer.ExecutionOptions{
+								ModelID:      prop.Str(model.ID),
+								Models:       modelsVal([]composer.ExecutionModel{model}),
+								Effort:       prop.Str("high"),
+								PermissionID: prop.Str("readonly"),
+								Permissions:  permsVal(sampleExecutionPermissions()),
+							},
+							Context: composer.ContextOptions{State: sampleComposerContextState()},
+						},
+						OnSubmit: func(composer.SubmitEvent) { status.Set(composer.StatusSubmitting); state.ClearDraft() },
+						OnStop:   func() { status.Set(composer.StatusIdle) },
+					})
+				})
+				h.SetLocale(tc.locale)
+				h.Frame()
+				bounds := func(send string) [6]ui.Rect {
+					// The checkout banner also has a Save action. Match the one on the toolbar.
+					voice := h.MustFind(tc.voice)
+					var action ui.Rect
+					for _, node := range h.AccessAll() {
+						if node.Role == ui.RoleButton && node.Name == send && node.Bounds.Y == voice.Y {
+							action = node.Bounds
+							break
+						}
+					}
+					if action.W == 0 {
+						t.Fatalf("missing toolbar button %q", send)
+					}
+					return [6]ui.Rect{
+						h.MustFind(tc.plus), h.MustFind("Web"), h.MustFind(model.Label + " · High · Read-only"),
+						h.MustFind(tc.capacity), voice, action,
+					}
+				}
+				idle := bounds(tc.send)
+				t.Logf("idle toolbar bounds: %v", idle)
+				for i, button := range idle[1:] {
+					if idle[i].X+idle[i].W > button.X {
+						t.Errorf("toolbar targets overlap: %v and %v", idle[i], button)
+					}
+				}
+				checkPosition := func(send string) {
+					t.Helper()
+					h.Frame()
+					if got := bounds(send); got != idle {
+						t.Errorf("%s: bounds %v, want %v", send, got, idle)
+					}
+				}
+				check := func(send string, armed bool) {
+					t.Helper()
+					checkPosition(send)
+					if got := slices.Contains(h.Texts(), tc.queue); got != (send == tc.enqueue && width != 334) {
+						t.Errorf("%s: queue hint visible=%v", send, got)
+					}
+					if hint, ok := h.AccessByRole(ui.RoleStatus, tc.escape); ok != armed {
+						t.Errorf("%s: Escape hint visible=%v", send, ok)
+					} else if ok && (hint.Bounds.W <= 0 || hint.Bounds.H <= 0 ||
+						hint.Bounds.Y+hint.Bounds.H > comp.Bounds().Y ||
+						hint.Bounds.X < 0 || hint.Bounds.X+hint.Bounds.W > float32(width+48)) {
+						t.Errorf("Escape hint %v outside the available space above %v", hint.Bounds, comp.Bounds())
+					}
+				}
+				check(tc.send, false)
+				click(t, h, tc.editor)
+				h.Type("first")
+				state.AddPastedSnippet("attached text")
+				check(tc.send, false)
+				if !slices.ContainsFunc(h.AccessAll(), func(n ui.AccessInfo) bool {
+					r := n.Bounds
+					return n.Role == ui.RoleScroll && r.W > 0 && r.X >= idle[1].X+idle[1].W &&
+						r.X+r.W <= idle[2].X && r.Y <= idle[0].Y+idle[0].H/2 && r.Y+r.H > idle[0].Y+idle[0].H/2
+				}) {
+					t.Error("attachment strip is hidden or overlaps toolbar actions")
+				}
+				h.Key(0, ui.KeyEnter)
+				check(tc.sending, false)
+				status.Set(composer.StatusStreaming)
+				check(tc.stop, false)
+				h.Type("follow-up")
+				check(tc.enqueue, false)
+				click(t, h, tc.enqueue)
+				check(tc.sending, false)
+				status.Set(composer.StatusStreaming)
+				check(tc.stop, false)
+				click(t, h, tc.editor)
+				h.Key(0, ui.KeyEscape)
+				check(tc.stop, true)
+				h.Advance(time.Second)
+				check(tc.stop, false)
+				status.Set(composer.StatusIdle)
+				check(tc.send, false)
+
+				// The queue rail has its own label once a block is present.
+				block := state.EnqueueBlock("revise me", nil, nil)
+				if !state.CheckoutBlock(block.ID) {
+					t.Fatal("could not edit queued message")
+				}
+				checkPosition(tc.save)
+				if !state.CancelCheckout() {
+					t.Fatal("could not return to draft")
+				}
+				checkPosition(tc.send)
+			})
+		}
+	}
 }

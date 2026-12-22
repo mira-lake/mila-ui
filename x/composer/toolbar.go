@@ -158,11 +158,35 @@ func toolbar(b *composerBinding) {
 	o := b.o
 	view := func() *composerFrame { return b.frame.Get() }
 	gap := func() float32 {
-		if view().narrow {
+		if b.narrow.Get() {
 			return 4
 		}
 		return 6
 	}
+	row := ui.Row().Key("toolbar")
+	compact := b.narrow
+	leadingSize, trailingSize := s.MinWidth(0), s.NoShrink(true)
+	var queueWidth *ui.Memo[float32]
+	if o.Orchestration.Enabled && o.SendModeVisibility == SendModeHidden && o.OnSubmit != nil {
+		queueWidth = ui.NewMemo(func() float32 {
+			if b.narrow.Get() {
+				return 0
+			}
+			return b.ctx.ShapeText(sendModeLabel(SendModeQueue), queueHintStyle(b.gate.tokens.Get()), 0).Width
+		})
+		// Use compact controls when the hint leaves a narrow toolbar.
+		// Let longer model names ellipsize before they displace pinned actions.
+		compact = ui.NewMemo(func() bool {
+			if b.narrow.Get() {
+				return true
+			}
+			available := row.Size().Get().Width - gap() - queueWidth.Get()
+			return available <= composerNarrowThreshold
+		})
+		leadingSize = s.MinWidth(s.MaxContent)
+		trailingSize = s.MinWidth(0)
+	}
+
 	actionsMemo := ui.NewMemoFunc(func() *toolbarActionSnap {
 		src := readToolbarActions(o.Toolbar)
 		if len(src) == 0 {
@@ -177,7 +201,7 @@ func toolbar(b *composerBinding) {
 		value := toolbarTools{
 			tok:      f.tok,
 			status:   f.o.status,
-			narrow:   f.narrow,
+			narrow:   compact.Get(),
 			disabled: f.o.disabled,
 			readOnly: f.o.readOnly,
 			reduced:  f.reduced,
@@ -202,8 +226,8 @@ func toolbar(b *composerBinding) {
 		return &value
 	}, sameToolbarControls)
 	controlKey := func() *toolbarControls { return controlKeyMemo.Get() }
-	ui.Row().Key("toolbar").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(toolbarControlHeight), s.Align(s.Center), s.Gap(gap)).Children(func() {
-		ui.Row().Key("leading-group").Style(s.MinWidth(0), s.Grow(1), s.Shrink(1), s.Align(s.Center), s.Gap(gap)).Children(func() {
+	row.Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(toolbarControlHeight), s.Align(s.Center), s.Gap(gap)).Children(func() {
+		ui.Row().Key("leading-group").Style(leadingSize, s.Grow(1), s.Shrink(1), s.Align(s.Center), s.Gap(gap)).Children(func() {
 			ui.DynamicOn(controlKey, func(k *toolbarControls) {
 				f := b.frame.Peek()
 				renderPlusMenu(f.state, f.o, k.actions.items, k.reduced)
@@ -221,43 +245,23 @@ func toolbar(b *composerBinding) {
 					renderPlanModePill(f.state, f.o, *k.tok, f.palette, k.narrow)
 				}
 			})
-			b.dock()
+			if queueWidth != nil {
+				// Keep room for the fold button and a scrollable chip even when
+				// a submission clears the last attachment.
+				ui.Row().Style(s.Width(2*toolbarControlHeight), s.MinWidth(0), s.Grow(1), s.Align(s.Center)).Children(func() { b.dock() })
+			} else {
+				b.dock()
+			}
 		})
-		ui.Row().Key("trailing-group").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(gap)).Children(func() {
+		ui.Row().Key("trailing-group").Style(trailingSize, s.Align(s.Center), s.Gap(gap)).Children(func() {
 			if o.TrailingToolbar != nil {
 				o.TrailingToolbar()
 			}
 			ui.Show(func() bool { return hasToolbarExecution(o.Toolbar) }, func() {
-				mountExecution(&st.tray.execState, o.Toolbar.Execution, true, 0, b.narrow).
+				mountExecution(&st.tray.execState, o.Toolbar.Execution, true, 0, compact).
 					Disabled(func() bool { return prop.ReadBool(o.ReadOnly) })
 			})
 			renderContextCapacity(o.Toolbar.Context)
-			escapeStopMemo := ui.NewMemoFunc(func() escapeStopSnap {
-				f := view()
-				c := ui.Current()
-				if !f.o.disabled && f.o.status == StatusStreaming && f.empty && !f.preparing &&
-					f.o.EscapeStop == EscapeStopDouble && st.EscapeStopArmed(c.Now()) {
-					return escapeStopSnap{armed: true, armedAt: st.tray.lastEscapeStopAt}
-				}
-				return escapeStopSnap{}
-			}, func(a, b escapeStopSnap) bool {
-				return a.armed == b.armed && a.armedAt.Equal(b.armedAt)
-			})
-			ui.DynamicOn(escapeStopMemo.Get, func(snap escapeStopSnap) {
-				if !snap.armed {
-					return
-				}
-				c := ui.Current()
-				left := max(time.Millisecond, escapeStopDoubleWindow+time.Nanosecond-c.Now().Sub(snap.armedAt))
-				ui.OnCleanup(c.After(left, func() { st.tray.lastEscapeStopAt = time.Time{}; st.Refresh() }))
-				ui.Text(func() string {
-					return i18n.Text("composerEscapeStopArmedHint", nil)
-				}).Role(ui.RoleStatus).Style(
-					s.SingleLine(true),
-					s.FontSize(func() float32 { return b.gate.tokens.Get().Typography.Caption }),
-					s.TextColor(func() s.Color { return b.gate.tokens.Get().Accent.Amber.Text }),
-				)
-			})
 			ui.DynamicOn(key, func(k *toolbarTools) {
 				f := b.frame.Peek()
 				if showSendModeSelector(f.o.SendModeVisibility, k.status) {
@@ -266,6 +270,10 @@ func toolbar(b *composerBinding) {
 			})
 			if o.Voice.Enabled {
 				renderVoiceButton(b)
+			}
+			face := b.sendFace()
+			if queueWidth != nil {
+				b.queueHint(queueWidth, face)
 			}
 			ui.Show(func() bool { return view().checkout }, func() {
 				label := ui.NewMemo(func() string {
@@ -289,7 +297,45 @@ func toolbar(b *composerBinding) {
 						b.submit(st.Text, nil)
 					}
 				})
-			}, func() { b.send() })
+			}, func() { b.send(face) })
+		})
+	})
+}
+
+// Anchor outside the whole composer so confirmation leaves the editor,
+// trays and toolbar targets clear.
+func (b *composerBinding) escapeStopHint(shell ui.Element) {
+	if b.o.EscapeStop != EscapeStopDouble {
+		return
+	}
+	st := b.state
+	escapeStopMemo := ui.NewMemoFunc(func() escapeStopSnap {
+		f := b.frame.Get()
+		c := ui.Current()
+		if !f.o.disabled && f.o.status == StatusStreaming && f.empty && !f.preparing &&
+			st.EscapeStopArmed(c.Now()) {
+			return escapeStopSnap{armed: true, armedAt: st.tray.lastEscapeStopAt}
+		}
+		return escapeStopSnap{}
+	}, func(a, b escapeStopSnap) bool {
+		return a.armed == b.armed && a.armedAt.Equal(b.armedAt)
+	})
+	ui.DynamicOn(escapeStopMemo.Get, func(snap escapeStopSnap) {
+		if !snap.armed {
+			return
+		}
+		c := ui.Current()
+		left := max(time.Millisecond, escapeStopDoubleWindow+time.Nanosecond-c.Now().Sub(snap.armedAt))
+		ui.OnCleanup(c.After(left, func() { st.tray.lastEscapeStopAt = time.Time{}; st.Refresh() }))
+		ui.DynamicOn(b.gate.tokens.Get, func(tok *theme.Tokens) {
+			ui.AttachTo(shell, ui.Placement{Side: ui.SideTop, Align: s.End, Offset: 6}, func(panel ui.Element) {
+				panel.IgnoreInput(true).
+					MaterialFunc(func() ui.Material { return b.gate.tokens.Get().FloatingMaterial() }).
+					Style(tok.FloatingStyle(), s.Padding(6, 10))
+				ui.Text(func() string {
+					return i18n.Text("composerEscapeStopArmedHint", nil)
+				}).Role(ui.RoleStatus).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Accent.Amber.Text))
+			})
 		})
 	})
 }
@@ -511,10 +557,17 @@ func sameCard(a, b QueuedAttachment) bool {
 	return a.ID == b.ID && a.Kind == b.Kind && a.Name == b.Name && a.Subtitle == b.Subtitle
 }
 
-func (b *composerBinding) send() {
+func queueHintStyle(tok *theme.Tokens) s.Attr {
+	return s.Of(tok.Typography.Attr(theme.TextCaption), s.LetterSpacing(0))
+}
+
+func (b *composerBinding) sendFace() *ui.Memo[*sendFace] {
 	c := ui.Current()
-	face := ui.NewMemoFunc(func() *sendFace {
+	return ui.NewMemoFunc(func() *sendFace {
 		f := b.frame.Get()
+		if f.checkout {
+			return &sendFace{}
+		}
 		o := f.o
 		mode := b.state.SendMode
 		out := sendFace{mode: mode, disabled: o.disabled}
@@ -536,27 +589,27 @@ func (b *composerBinding) send() {
 		}
 		return &out
 	}, func(a, b *sendFace) bool { return *a == *b })
+}
+
+// The slot stays in place even when Save replaces Send during checkout.
+// The action button owns the spoken label.
+func (b *composerBinding) queueHint(width *ui.Memo[float32], face *ui.Memo[*sendFace]) {
+	ui.Show(func() bool { return !b.narrow.Get() }, func() {
+		ui.Text(func() string {
+			if v := face.Get(); v.queued && v.mode == SendModeQueue {
+				return sendModeLabel(SendModeQueue)
+			}
+			return ""
+		}).AccessHidden(true).IgnoreInput(true).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
+			tok := b.gate.tokens.Get()
+			return s.Of(queueHintStyle(tok), s.NoShrink(true), s.Width(width.Get()), s.TextColor(tok.Text.Muted))
+		}))
+	})
+}
+
+func (b *composerBinding) send(face *ui.Memo[*sendFace]) {
+	c := ui.Current()
 	reducedMemo := ui.NewMemo(func() bool { return b.frame.Get().reduced })
-	// Reserve the localized hint in the roomy streaming toolbar so typing
-	// doesn't move the controls beside Send. The button owns the spoken label.
-	if b.o.Orchestration.Enabled && b.o.SendModeVisibility == SendModeHidden {
-		ui.Show(func() bool {
-			f := b.frame.Get()
-			return f.o.status == StatusStreaming && !f.narrow && f.o.OnSubmit != nil
-		}, func() {
-			label := ui.NewMemo(func() string { return sendModeLabel(SendModeQueue) })
-			ui.Text(func() string {
-				if v := face.Get(); v.queued && v.mode == SendModeQueue {
-					return label.Get()
-				}
-				return ""
-			}).AccessHidden(true).IgnoreInput(true).Style(s.SingleLine(true), theme.Style(func(tok *theme.Tokens) s.Attr {
-				attr := s.Of(tok.Typography.Attr(theme.TextCaption), s.LetterSpacing(0))
-				width := c.ShapeText(label.Get(), attr, 0).Width
-				return s.Of(attr, s.Width(width), s.TextColor(tok.Text.Muted))
-			}))
-		})
-	}
 	theme.WithReducedMotion(reducedMemo, func() {
 		badge.Box(-1, badge.Options{
 			Icon:       func() *ui.SVG { return sendModeIcon(face.Get().mode) },

@@ -820,6 +820,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			renderCardDropVeil(f.state, f.o, *f.tok, f.palette, f.reduced)
 		})
 	})
+	b.escapeStopHint(shell)
 	b.completion(shell)
 	ui.Dynamic(func() {
 		if !draftPreviewMemo.Get().visible {
