@@ -2,7 +2,7 @@
 
 The [catalog](../../internal/gallery/catalog_entries.go) registers a stable code, name, slug and native page index for each form. Open `#components/<code>` in the Gallery or pass the index to `cmd/gallery -page`. Filtering and localization leave the identity unchanged. See [navigation](gallery.md#deep-link-routes) and the [display order](catalog-order.md).
 
-All 550 active component forms use named families.
+All 553 active component forms use named families.
 
 ## Current identity index
 
@@ -557,4 +557,7 @@ All 550 active component forms use named families.
 | `ReadingRow-06` | Stacked Reading | `reading-stacked` | 837 | [Usage](../components/usage-meter.md) |
 | `Statistic-01` | Statistic | `descriptions-statistic` | 838 | [Usage](../components/descriptions.md) |
 | `BarStrip-01` | Selectable Bar Strip | `bar-strip` | 839 | [Usage](../components/usage-meter.md) |
-| `Approval-01` | Approval Card | `request-review` | 850 | [Usage](../components/approval.md) |
+| `Approval-01` | Command Execution Approval | `request-review` | 850 | [Usage](../components/approval.md) |
+| `Approval-02` | File Change Approval | `file-change-approval` | 851 | [Usage](../components/approval.md) |
+| `Approval-03` | File Change Result | `file-change-result` | 852 | [Usage](../components/approval.md) |
+| `Approval-04` | Pending Questions | `pending-questions` | 853 | [Usage](../components/approval.md) |

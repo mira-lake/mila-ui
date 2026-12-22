@@ -4,6 +4,75 @@ package gallery
 
 func compiledGalleryExamplePart02(code string) (string, string, bool) {
 	switch code {
+	case "Badge-03":
+		return `// Initialize state.Count, state.ShowUnread, and state.ShowZero on the owning model.
+badge.Box(state.Count.Get, badge.Options{
+	ShowZero:  state.ShowZero.Peek(),
+	Invisible: func() bool { return !state.ShowUnread.Get() },
+	Tone:      func() badge.Tone { return badge.Accent },
+	Size:      badge.Medium,
+}, func() {
+	ui.Icon(icons.Mail()).Style(style.Width(20), style.Height(20))
+})
+toggle.Switch(state.ShowUnread, toggle.SwitchOptions{
+	Label: prop.Str("Show unread count"),
+})`, "examples/badge/badge.go", true
+	case "Badge-04":
+		return `iconTile := func(glyph *ui.SVG) func() {
+	return func() {
+		ui.Icon(glyph).Style(style.Width(20), style.Height(20))
+	}
+}
+badge.Box(8, badge.Options{
+	Color: func() style.Color { return style.Hex("#93c5fd") },
+	Size:  badge.Medium,
+}, iconTile(icons.Folder()))
+badge.Box(2, badge.Options{
+	Color: func() style.Color { return style.Hex("#68b86c") },
+	Size:  badge.Medium,
+}, iconTile(icons.Calendar()))
+badge.Box(1, badge.Options{
+	Color: func() style.Color { return style.Hex("#dc3545") },
+	Size:  badge.Medium,
+}, iconTile(icons.TriangleAlert()))`, "examples/badge/badge.go", true
+	case "Badge-05":
+		return `// Initialize state.CLIPresence with ui.NewSignal(badge.PresenceOnline) on the owning model.
+badge.PresenceAvatar("claude-code CLI", badge.PresenceAvatarOptions{
+	Icon:     icons.Terminal,
+	Shape:    badge.AvatarTile,
+	TileTint: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Teal.Mark }),
+	Presence: state.CLIPresence.Get,
+})
+badge.PresenceAvatar("Aniseed Alpha", badge.PresenceAvatarOptions{
+	Shape:    badge.AvatarCircle,
+	Presence: func() badge.BadgePresence { return badge.PresenceOnline },
+})`, "examples/badge/badge.go", true
+	case "Badge-06":
+		return `// Initialize state.OpenMenuID, state.Folder, and state.Unread on the owning model.
+menubar.MenuBar(state.OpenMenuID, func() []menubar.MenuBarMenu {
+	return []menubar.MenuBarMenu{{
+		ID:     "mail",
+		Label:  "Mail",
+		Icon:   icons.Mail(),
+		Groups: mailGroups,
+		Badge:  &badge.Item{Count: state.Unread.Get(), Tone: badge.Accent},
+	}}
+}, menubar.Options{
+	Label:    prop.Str("Mail bar"),
+	OnAction: handleMailAction,
+})
+sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
+	return []sidebar.SidebarNode{{
+		ID:        "inbox",
+		Label:     "Inbox",
+		Icon:      icons.Inbox(),
+		IconBadge: &badge.Item{Count: state.Unread.Get(), Tone: badge.Accent},
+	}}
+}, sidebar.Options{
+	Label:      prop.Str("Mail folders"),
+	SelectedID: state.Folder.Get,
+	OnSelect:   state.Folder.Set,
+}).Style(style.Width(248), style.Height(156))`, "examples/badge/badge.go", true
 	case "BarChart-01":
 		return `// Retain one chart.BarChartState per chart/window.
 // Adopt snapshots on the UI thread outside View; category order belongs to the host.

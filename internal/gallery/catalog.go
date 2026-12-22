@@ -332,6 +332,10 @@ var searchCategoryAliases = map[string]string{
 // catalogDiscoveryAliases holds the search phrases shared by Gallery and MCP.
 // Each phrase belongs to the form that demonstrates that use.
 var catalogDiscoveryAliases = map[string][]string{
+	"Approval-01":        {"审批卡片", "approval card", "命令审批", "command approval"},
+	"Approval-02":        {"审批卡片", "approval card", "文件审批", "file review"},
+	"Approval-03":        {"审批卡片", "approval card", "只读结果", "read-only result"},
+	"Approval-04":        {"审批卡片", "approval card", "自由回答", "free-form answer"},
 	"Button-13":          {"复制按钮划勾", "划勾"},
 	"Timer-04":           {"compact duration"},
 	"TagInput-01":        {"标签输入", "标签输入框"},

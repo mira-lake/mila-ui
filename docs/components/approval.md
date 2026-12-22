@@ -1,6 +1,15 @@
 # Approval card
 
-[Approval-01](../../examples/approval/approval.go) displays a command review whose decisions stay local. The [approval package](../../x/approval) also supports file inspections, ordered questions and read-only results. It builds on the [tool call card](tool-call.md).
+The [approval package](../../x/approval) builds on the [tool call card](tool-call.md). The Tool Calls module includes four [interactive examples](../../examples/approval/approval.go).
+
+| Form | Interaction |
+| --- | --- |
+| `Approval-01` | Inspect the working directory and command, then allow once or decline. |
+| `Approval-02` | Switch between two files, compare patches and raw text, then decide for both changes. |
+| `Approval-03` | Inspect the completed changes file by file. This result required no approval and has no actions. |
+| `Approval-04` | Choose an export format and enter a report title. Submit to see both answers or reset to start again. |
+
+Decisions and answers stay local. The examples never run the command or write files.
 
 ## Basic use
 

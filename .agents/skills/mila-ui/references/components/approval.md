@@ -17,7 +17,9 @@ A desktop review surface for commands, file changes, and non-secret questions. T
 - Import `github.com/mira-lake/mila-ui/x/approval`.
 - `approval.Card(state, options)` renders a retained `approval.State` and `approval.Options`. The card fills the available width.
 - Pass the full `approval.Command`, ordered `approval.File` records, or ordered `approval.Question` records with their original `approval.Option` values.
-- `Approval-01` previews a command and its working directory with a local accept or decline decision.
+- `Approval-01` previews a command and its working directory with a local allow or decline decision.
+- `Approval-02` reviews two patches under one decision. `Approval-03` shows a completed change with `ReadOnly: prop.True` and no actions. Both support switching files and inspecting raw text.
+- `Approval-04` collects a preset and a free-form answer without preselecting a choice. Use `approval.State.SetAnswer(index, "")` to clear each answer when resetting.
 
 ## State, Identity & Host Ownership
 

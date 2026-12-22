@@ -1,97 +1,158 @@
 package gallery
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/approval"
 )
 
+const (
+	approvalCommand = iota
+	approvalFiles
+	approvalResult
+	approvalQuestions
+)
+
+var approvalIDs = [...]string{"request-review", "file-change-approval", "file-change-result", "pending-questions"}
+var approvalCodes = [...]string{"Approval-01", "Approval-02", "Approval-03", "Approval-04"}
+var approvalPrefixes = [...]string{"requestReview", "requestReviewFiles", "requestReviewResult", "requestReviewQuestions"}
+
+type approvalOwners struct {
+	detail, module, preview approvalDemo
+}
+
 type approvalDemo struct {
 	state    approval.State
 	decision *ui.Signal[string]
 }
 
-func (d *approvalDemo) ensure(open bool) {
-	if d.decision != nil {
-		return
-	}
-	d.state.SetOpen(open)
-	d.decision = ui.NewSignal("")
+func approvalIndex(id string) int { return stringIndex(approvalIDs[:], id) }
+
+func previewApproval(s *State, index int) {
+	renderApprovalExample(&s.Approvals[index].preview, index, true)
 }
 
-func (s *State) approvalOwner() *approvalDemo {
-	if s.Browser.ModuleStageOnly {
-		return &s.Approvals[2]
-	}
-	return &s.Approvals[0]
-}
-
-func approvalCatalogEntry() CatalogEntry {
-	name := galleryText("zh-Hans", "requestReviewName")
+func approvalCatalogEntry(index int) CatalogEntry {
+	prefix := approvalPrefixes[index]
+	name := galleryText("zh-Hans", prefix+"Name")
 	return CatalogEntry{
-		Index: 850, ID: "request-review", Name: name, ShortName: name,
-		PurposeKey: "requestReviewPurpose", Purpose: galleryText("zh-Hans", "requestReviewPurpose"),
+		Index: 850 + index, ID: approvalIDs[index], Name: name, ShortName: name,
+		PurposeKey: prefix + "Purpose", Purpose: galleryText("zh-Hans", prefix+"Purpose"),
 		Category: "Mila 专用组合", Topic: "request-review", Guide: "approval",
 		sourceFile: "approval.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail {
-			d := s.approvalOwner()
+			d := &s.Approvals[index].detail
+			if s.Browser.ModuleStageOnly {
+				d = &s.Approvals[index].module
+			}
 			return documentDetail{Stages: []documentStage{{
-				ID: "command", Title: galleryText(s.locale, "requestReviewTitle"),
-				Preview: func(_ float32) {
-					renderApprovalExample(d, false)
-				},
-			}}, Code: compiledExample("Approval-01")}
+				ID: approvalIDs[index], Title: galleryText(s.locale, prefix+"Title"),
+				Preview: func(_ float32) { renderApprovalExample(d, index, false) },
+			}}, Code: compiledExample(approvalCodes[index])}
 		},
 	}
 }
 
-func renderApprovalExample(d *approvalDemo, compact bool) {
-	d.ensure(!compact)
+func renderApprovalExample(d *approvalDemo, index int, compact bool) {
+	if d.decision == nil {
+		d.state.SetOpen(!compact)
+		d.decision = ui.NewSignal("")
+	}
 	c := ui.Current()
-	answered := func() bool { return d.decision.Get() != "" }
-	allowed := func() bool { return d.decision.Get() == "Allowed" }
-	declined := func() bool { return d.decision.Get() == "Declined" }
-
-	ui.Column().Key("approval-example").Style(
-		style.Width(style.Fill),
-		style.MinWidth(0),
-		style.Gap(theme.SpaceTight),
-	).Children(func() {
+	ui.Column().Key("approval-example").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
 		ui.DynamicOn(c.Locale, func(locale string) {
 			label := func(key string) string { return galleryText(locale, "requestReview"+key) }
-			approval.Card(&d.state, approval.Options{
-				Name:      prop.Str(label("Command")),
-				Summary:   prop.Str(label("Summary")),
-				Command:   &approval.Command{Text: "git status --short", CWD: "/project"},
-				Attention: prop.Not(answered),
-				Succeeded: allowed,
-				Failed:    declined,
-				ReadOnly:  answered,
-				Status: func() string {
-					if answered() {
-						return label(d.decision.Get())
-					}
-					return label("Pending")
-				},
-				Actions: []approval.Action{
-					{Key: "decline", Label: label("Decline"), OnClick: func() { d.decision.Set("Declined") }},
-					{Key: "accept", Label: label("Allow"), Primary: true, OnClick: func() { d.decision.Set("Allowed") }},
-				},
-			}).Key("approval-card")
+			approval.Card(&d.state, d.options(index, label)).Key("approval-card")
 		})
-		if !compact {
-			ui.Show(answered, func() {
+		if !compact && index != approvalResult {
+			ui.Show(func() bool { return d.decision.Get() != "" }, func() {
 				ui.Row().Key("approval-reset-row").Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
-					button.Button(func() string {
-						return galleryText(c.Locale(), "requestReviewReset")
-					}, button.Options{
-						Style: button.Style{Variant: button.Quiet},
-					}).Key("approval-reset").OnClick(func() { d.decision.Set("") })
+					reset := func() string { return galleryText(c.Locale(), "requestReviewReset") }
+					button.Button(reset, button.Options{Style: button.Style{Variant: button.Quiet}}).
+						Key("approval-reset").OnClick(func() {
+						if index == approvalQuestions {
+							d.state.SetAnswer(0, "")
+							d.state.SetAnswer(1, "")
+						}
+						d.decision.Set("")
+					})
 				})
 			})
 		}
 	})
+}
+
+func (d *approvalDemo) options(index int, label func(string) string) approval.Options {
+	if index == approvalResult {
+		return approval.Options{
+			Name: prop.Str(label("Files")), Files: reviewFiles(label("Modify")),
+			ReadOnly: prop.True, Succeeded: prop.True, Status: prop.Str(label("Completed")), Note: prop.Str(label("ResultNote")),
+		}
+	}
+	answered := func() bool { return d.decision.Get() != "" }
+	o := approval.Options{
+		Attention: prop.Not(answered), ReadOnly: answered,
+		Status: func() string {
+			if answered() {
+				return label(d.decision.Get())
+			}
+			if index == approvalQuestions {
+				return label("Unanswered")
+			}
+			return label("Pending")
+		},
+	}
+	if index == approvalQuestions {
+		o.Name = prop.Str(label("Questions"))
+		o.Summary = prop.Str(label("Export"))
+		o.Questions = []approval.Question{
+			{Text: label("Format"), Options: []approval.Option{{Label: "Markdown"}, {Label: "PDF"}}},
+			{Text: label("ReportTitle")},
+		}
+		o.Actions = []approval.Action{{Key: "submit", Label: label("Submit"), Primary: true,
+			Disabled: func() bool { return d.state.Answer(0) == "" || strings.TrimSpace(d.state.Answer(1)) == "" },
+			OnClick:  func() { d.decision.Set("Answered") },
+		}}
+		o.Note = func() string {
+			if !answered() {
+				return ""
+			}
+			return label("LocalAnswer") + " · " + d.state.Answer(0) + " · " + d.state.Answer(1)
+		}
+		return o
+	}
+	// A successful execution would hide the decision label behind a status dot.
+	o.Failed = func() bool { return d.decision.Get() == "Declined" }
+	o.Actions = []approval.Action{
+		{Key: "decline", Label: label("Decline"), OnClick: func() { d.decision.Set("Declined") }},
+		{Key: "accept", Label: label("Allow"), Primary: true, OnClick: func() { d.decision.Set("Allowed") }},
+	}
+	if index == approvalCommand {
+		o.Name = prop.Str(label("Command"))
+		o.Summary = prop.Str(label("Summary"))
+		o.Command = &approval.Command{Text: "git status --short", CWD: "/project"}
+		o.Note = prop.Str(label("CommandNote"))
+	} else {
+		o.Name = prop.Str(label("Files"))
+		o.Files = reviewFiles(label("Modify"))
+		o.Note = prop.Str(label("Scope"))
+	}
+	return o
+}
+
+func reviewFiles(kind string) []approval.File {
+	replaceLine := func(path, before, after string) approval.File {
+		patch := editor.DiffPatch(path, path, before, after)
+		return approval.File{Name: path, Kind: kind, Text: after, Added: 1, Deleted: 1, Patch: &patch}
+	}
+	return []approval.File{
+		replaceLine("config/export.toml", "format = \"pdf\"\n", "format = \"markdown\"\n"),
+		replaceLine("docs/export.md", "Default format: PDF\n", "Default format: Markdown\n"),
+	}
 }

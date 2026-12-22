@@ -218,6 +218,10 @@ func (s *State) restoreBrowserLocation(fragment string, _ bool) {
 	page := -1
 	modTarget := ""
 	if n, found := strings.CutPrefix(u.Path, "components/"); found {
+		// The former approval module contained only the command review.
+		if strings.EqualFold(n, "module/request-review") {
+			n = "request-review"
+		}
 		if m, isMod := strings.CutPrefix(n, "module/"); isMod {
 			modKey, ok := lookupBrowserModule(m)
 			if !ok {

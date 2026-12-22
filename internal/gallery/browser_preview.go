@@ -368,6 +368,7 @@ var indexedPreviewFamilies = [...]struct {
 	{inlineReadoutIndex, previewInlineReadout},
 	{dateReelIndex, previewDateReel},
 	{timerIndex, previewTimer},
+	{approvalIndex, previewApproval},
 	{gaugeIndex, previewGauge},
 	{notificationIndex, previewNotification},
 	{markdownReaderIndex, previewMarkdownReader},
@@ -419,8 +420,6 @@ func selectCatalogPreview(e CatalogEntry) previewSpec {
 // not a per-form renderer that captures a family index.
 func (s *State) renderNamedPreview(id string) {
 	switch id {
-	case "request-review":
-		renderApprovalExample(&s.Approvals[1], true)
 	case speechBubbleInlineTagsID:
 		renderSpeechBubbleInlinePreview()
 	case composerShellID:

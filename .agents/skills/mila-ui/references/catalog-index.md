@@ -111,7 +111,7 @@
 | `x/threadpanel` | Provides experimental reusable desktop session inspector panels and session canvas chrome composed from Mila UI controls: session Overview. | `ArtifactView`, `ArtifactsPanel`, `CachePolicyControl`, `ArtifactViewOptions`, `ArtifactViewState`, `ChangesPanel`, `CollaborationPanel`, `CompanionCollabCard` | [thread-info](components/thread-info.md) | `x/threadpanel/doc.go` |
 | `x/working` | Provides experimental animated particle orbs, fluid activity rings, and execution status bars. | `Activity`, `Bar`, `MetricStrip`, `ActivityOptions`, `BarOptions`, `ParticleOrb`, `ParticleRing`, `RoundMetrics` | [working](components/working.md) | `x/working/doc.go` |
 
-## Gallery showroom (550 forms, 120 modules)
+## Gallery showroom (553 forms, 119 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -275,8 +275,8 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Streaming Replies | `MarkdownStream-01..MarkdownStream-04` | `markdown-reader` | [markdown](components/markdown.md) | `internal/gallery/markdown_reader.go` |
 | Turns & Chapters | `MessageNavigation-01..MessageNavigation-02` | `message-navigation` | [message-nav](components/message-nav.md) | `internal/gallery/messagenav.go` |
 | AI Inline Edit | `AIInlineEdit-01..AIInlineEdit-06` | `inline-edit` | [inline-edit](components/inline-edit.md) | `internal/gallery/inlineedit.go` |
-| Approval Cards | `Approval-01` | `request-review` | [approval](components/approval.md) | `internal/gallery/approval.go` |
 | Tool Calls | `ToolCall-01..ToolCall-07` | `tool-call` | [tool-call](components/tool-call.md) | `internal/gallery/tool_call.go`, `internal/gallery/tool_call_effects.go`, `internal/gallery/tool_call_group.go`, `internal/gallery/tool_call_narrative.go`, `internal/gallery/tool_call_question_story.go`, `internal/gallery/tool_call_settings.go`, `internal/gallery/tool_call_states.go` |
+| Tool Calls | `Approval-01..Approval-04` | `request-review` | [approval](components/approval.md) | `internal/gallery/approval.go` |
 | AI Todo List | `TodoList-01` | `task-checklist` | [checklist](components/checklist.md) | `internal/gallery/todo.go` |
 | Working State | `Working-01..Working-11` | `working-bar`, `working-state` | [working](components/working.md) | `internal/gallery/working_bar.go`, `internal/gallery/working_round_metrics.go`, `internal/gallery/working_state.go` |
 | Turn Changes | `TurnChanges-01` | `turn-changes` | [turn-changes](components/turn-changes.md) | `internal/gallery/turn_changes.go` |

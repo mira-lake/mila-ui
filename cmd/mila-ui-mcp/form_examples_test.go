@@ -255,3 +255,19 @@ func draw() {
 		t.Fatalf("public calls in program = %+v", calls)
 	}
 }
+
+func TestApprovalExamplesUnderToolCalls(t *testing.T) {
+	catalog := sharedCheckoutCatalog(t)
+	hits := catalog.search(searchArguments{Query: "x/approval", Limit: 15})
+	for _, code := range []string{"Approval-01", "Approval-02", "Approval-03", "Approval-04"} {
+		if !slices.ContainsFunc(hits, func(f form) bool {
+			return f.Code == code && f.Module == "Tool Calls" && f.Package == "x/approval" && f.Guide == "approval" && f.Topic == "request-review"
+		}) {
+			t.Errorf("missing %s under Tool Calls for x/approval", code)
+		}
+	}
+	example, err := catalog.example("x/approval")
+	if err != nil || len(example.Examples) != 4 || example.Truncated {
+		t.Fatalf("x/approval examples = %d, truncated = %v, error = %v", len(example.Examples), example.Truncated, err)
+	}
+}

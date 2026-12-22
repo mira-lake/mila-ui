@@ -175,7 +175,7 @@ type State struct {
 	InlineReadouts           inlineReadoutFamily
 	NoticeFamily             notificationFamily
 	NotificationCenter       [3]notificationCenterDemo
-	Approvals                [3]approvalDemo
+	Approvals                [len(approvalIDs)]approvalOwners
 	PieCharts                pieChartFamily
 	BarCharts                barChartFamily
 	BarSegmented             barSegmentedFamily

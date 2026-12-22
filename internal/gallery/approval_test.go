@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -40,11 +41,11 @@ func TestApprovalDemoLocaleRetentionAndStates(t *testing.T) {
 		t.Fatalf("expected enabled English Allow button after locale switch, got ok=%v disabled=%v", ok, allowEN.Disabled)
 	}
 
-	// Choose Allow -> Succeeded + ReadOnly + spaced Reset button.
+	// Allow once locks the local decision and reveals Reset.
 	tt.ClickAt(allowEN.Bounds.Center())
 	tt.Frame()
-	if got := s.Approvals[0].decision.Peek(); got != "Allowed" {
-		t.Fatalf("expected retained decision Allowed on Approvals[0], got %q", got)
+	if got := s.Approvals[approvalCommand].detail.decision.Peek(); got != "Allowed" {
+		t.Fatalf("expected retained decision Allowed on command detail, got %q", got)
 	}
 	if !tt.HasText(galleryText("en", "requestReviewAllowed")) {
 		t.Fatal("expected Allowed status text in English")
@@ -62,10 +63,10 @@ func TestApprovalDemoLocaleRetentionAndStates(t *testing.T) {
 	// Switch EN -> ZH while answered: decision and open state survive and labels translate live.
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
-	if got := s.Approvals[0].decision.Peek(); got != "Allowed" {
+	if got := s.Approvals[approvalCommand].detail.decision.Peek(); got != "Allowed" {
 		t.Fatalf("expected decision Allowed preserved across locale switch, got %q", got)
 	}
-	if !s.Approvals[0].state.Open() {
+	if !s.Approvals[approvalCommand].detail.state.Open() {
 		t.Fatal("expected disclosure open state preserved across locale switch")
 	}
 	if !tt.HasText(galleryText("zh-Hans", "requestReviewAllowed")) {
@@ -76,10 +77,10 @@ func TestApprovalDemoLocaleRetentionAndStates(t *testing.T) {
 		t.Fatal("expected Chinese Reset button after switching back to zh-Hans")
 	}
 
-	// Reset and choose Decline -> Failed state renders distinct visual emphasis from Succeeded.
+	// Declining after a reset should give distinct feedback.
 	tt.ClickAt(resetZH.Bounds.Center())
 	tt.Frame()
-	if got := s.Approvals[0].decision.Peek(); got != "" {
+	if got := s.Approvals[approvalCommand].detail.decision.Peek(); got != "" {
 		t.Fatalf("expected decision cleared on reset, got %q", got)
 	}
 	tt.SetLocale("en")
@@ -90,7 +91,7 @@ func TestApprovalDemoLocaleRetentionAndStates(t *testing.T) {
 	}
 	tt.ClickAt(declineEN.Bounds.Center())
 	tt.Frame()
-	if got := s.Approvals[0].decision.Peek(); got != "Declined" {
+	if got := s.Approvals[approvalCommand].detail.decision.Peek(); got != "Declined" {
 		t.Fatalf("expected decision Declined, got %q", got)
 	}
 	if !tt.HasText(galleryText("en", "requestReviewDeclined")) {
@@ -98,13 +99,13 @@ func TestApprovalDemoLocaleRetentionAndStates(t *testing.T) {
 	}
 	declinedPix := tt.Image().Pix
 	if bytes.Equal(allowedPix, declinedPix) {
-		t.Fatal("expected Succeeded and Failed approval states to render distinct visuals")
+		t.Fatal("expected allowed and declined decisions to render distinct visuals")
 	}
 	_ = resetEN
 
 	// Close resets retained Approvals slots cleanly.
 	s.Close()
-	if s.Approvals[0].decision != nil {
+	if s.Approvals[approvalCommand].detail.decision != nil {
 		t.Fatal("expected State.Close to clear Approvals slots")
 	}
 }
@@ -114,18 +115,142 @@ func TestApprovalCompactPreviewOmitsResetButton(t *testing.T) {
 	t.Cleanup(s.Close)
 
 	tt := newGalleryTester(t, func() {
-		renderApprovalExample(&s.Approvals[1], true)
+		previewApproval(s, approvalCommand)
 	}, 420, 280, reducedMotionTesterOptions)
 	tt.SetLocale("en")
 	tt.Frame()
 
-	if s.Approvals[1].state.Open() {
+	if s.Approvals[approvalCommand].preview.state.Open() {
 		t.Fatal("compact catalog preview should start collapsed")
 	}
 	// Even when answered, compact preview omits the Reset button.
-	s.Approvals[1].decision.Set("Allowed")
+	s.Approvals[approvalCommand].preview.decision.Set("Allowed")
 	tt.Frame()
 	if _, hasReset := tt.AccessByRole(ui.RoleButton, galleryText("en", "requestReviewReset")); hasReset {
 		t.Fatal("compact catalog preview must omit Reset button")
+	}
+}
+
+func TestApprovalRoutesAndDiscovery(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	for _, path := range []string{"module/request-review", "request-review", "850", "Approval-01"} {
+		s.RestoreBrowserLocation("#components/" + path)
+		if got := s.BrowserLocation(); got != "#components/Approval-01" {
+			t.Errorf("%s opened %s", path, got)
+		}
+	}
+	s.RestoreBrowserLocation("#components/module/tool-calls")
+	entries := browserModuleEntries(s.Browser.Module)
+	want := []string{"ToolCall-01", "ToolCall-02", "ToolCall-03", "ToolCall-04", "ToolCall-05", "ToolCall-06", "ToolCall-07", "Approval-01", "Approval-02", "Approval-03", "Approval-04"}
+	if len(entries) != len(want) {
+		t.Fatalf("tool calls has %d forms", len(entries))
+	}
+	for i, e := range entries {
+		if e.Code != want[i] {
+			t.Errorf("position %d = %s, want %s", i+1, e.Code, want[i])
+		}
+		s.RestoreBrowserLocation("#components/" + e.ID)
+		if s.BrowserLocation() != "#components/"+want[i] {
+			t.Errorf("wrong route for %s", e.ID)
+		}
+		if e.Guide == "approval" {
+			for _, query := range []string{e.Name, e.EnglishName} {
+				if matches := browserMatches(query, ""); len(matches) == 0 || matches[0].Code != e.Code {
+					t.Errorf("search %q did not lead to %s", query, e.Code)
+				}
+			}
+		}
+	}
+}
+
+func TestApprovalFilesAndReadOnlyResult(t *testing.T) {
+	for _, index := range []int{approvalFiles, approvalResult} {
+		t.Run(approvalCodes[index], func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			entry, _ := LookupCatalogCode(approvalCodes[index])
+			tt := newGalleryTester(t, func() { entry.sections(s).Stages[0].Preview(800) }, 800, 780, reducedMotionTesterOptions)
+			tt.SetLocale("en")
+			tt.Frame()
+			mustClick(t, tt, "docs/export.md")
+			d := &s.Approvals[index].detail
+			if d.state.File() != 1 || !tt.HasText("#2 / 2") {
+				t.Fatal("second file did not open")
+			}
+			mustClick(t, tt, "Copy diff")
+			if !strings.Contains(tt.Clipboard(), "+Default format: Markdown") {
+				t.Fatalf("wrong patch: %q", tt.Clipboard())
+			}
+			if index == approvalResult {
+				if !tt.HasText("Completed") || tt.HasText("Allow once") || tt.HasText("Decline") {
+					t.Fatal("expected a completed result without decisions")
+				}
+				return
+			}
+			mustClick(t, tt, "Allow once")
+			if !tt.HasText("Allowed once") || tt.HasText("Completed") {
+				t.Fatal("expected only the local decision")
+			}
+			mustClick(t, tt, "Reset example")
+			mustClick(t, tt, "Decline")
+			if !tt.HasText("Declined") {
+				t.Fatal("missing decline decision")
+			}
+		})
+	}
+}
+
+func TestApprovalQuestionDraftAndOwners(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	entry, _ := LookupCatalogCode("Approval-04")
+	surface := ui.NewSignal("detail")
+	tt := newGalleryTester(t, func() {
+		render := func() { entry.sections(s).Stages[0].Preview(800) }
+		ui.DynamicOn(surface.Get, func(view string) {
+			switch view {
+			case "module":
+				s.withModuleStage(entry.Index, render)
+			case "preview":
+				s.browserPreview(entry)
+			default:
+				render()
+			}
+		})
+	}, 800, 820, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	tt.Frame()
+	owners := &s.Approvals[approvalQuestions]
+	st := &owners.detail.state
+	if submit, ok := tt.AccessByRole(ui.RoleButton, "Submit answers"); !ok || !submit.Disabled || st.Answer(0) != "" {
+		t.Fatal("expected unanswered questions")
+	}
+	mustClick(t, tt, "PDF")
+	field, ok := tt.AccessByRole(ui.RoleTextField, "What title should the report have?")
+	if !ok {
+		t.Fatal("missing title input")
+	}
+	tt.ClickAt(field.Bounds.Center())
+	tt.Type("Spring")
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if st.Answer(0) != "PDF" || st.Answer(1) != "Spring" {
+		t.Fatal("locale change lost answers")
+	}
+	for _, view := range []string{"module", "preview", "detail"} {
+		surface.Set(view)
+		tt.Frame()
+	}
+	if owners.module.decision == nil || owners.preview.decision == nil || owners.module.state.Answer(0) != "" || owners.preview.state.Answer(1) != "" {
+		t.Fatal("draft leaked across views")
+	}
+	mustClick(t, tt, "提交回答")
+	if !tt.HasText("本地回答 · PDF · Spring") {
+		t.Fatal("missing local answers")
+	}
+	mustClick(t, tt, "重新演示")
+	if st.Answer(0) != "" || st.Answer(1) != "" {
+		t.Fatal("reset retained answers")
 	}
 }

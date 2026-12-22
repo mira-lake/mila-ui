@@ -4,7 +4,7 @@ package gallery
 
 func compiledGalleryExample(code string) (string, string, bool) {
 	switch {
-	case code <= "Badge-06":
+	case code <= "Badge-02":
 		return compiledGalleryExamplePart01(code)
 	case code <= "Button-07":
 		return compiledGalleryExamplePart02(code)

@@ -494,13 +494,17 @@ appearance.ThemePicker(&model.Picker, host.Options, appearance.ThemePickerOption
 	},
 })`, "examples/appearance/appearance.go", true
 	case "Approval-01":
-		return `var state approval.State
-state.SetOpen(true)
-decision := ui.NewSignal("")
+		return `// Initialize once per request on the window model before mounting the view.
+// state := &approval.State{}
+// state.SetOpen(true)
+// decision := ui.NewSignal("")
+
 answered := func() bool { return decision.Get() != "" }
-approval.Card(&state, approval.Options{
+approval.Card(state, approval.Options{
 	Name: prop.Str("Command"), Summary: prop.Str("Check files"),
 	Command:  &approval.Command{CWD: "/project", Text: "git status --short"},
+	Note:     prop.Str("This example records your choice locally. No command runs."),
+	Failed:   func() bool { return decision.Get() == "Declined" },
 	ReadOnly: answered, Attention: prop.Not(answered),
 	Status: func() string {
 		if answered() {
@@ -512,6 +516,97 @@ approval.Card(&state, approval.Options{
 		{Key: "decline", Label: "Decline", OnClick: func() { decision.Set("Declined") }},
 		{Key: "accept", Label: "Allow once", Primary: true, OnClick: func() { decision.Set("Allowed once") }},
 	},
+})
+ui.Show(answered, func() {
+	button.Button("Reset example", button.Options{Style: button.Style{Variant: button.Quiet}}).OnClick(func() { decision.Set("") })
+})`, "examples/approval/approval.go", true
+	case "Approval-02":
+		return `// Initialize once per request on the window model before mounting the view.
+// state := &approval.State{}
+// state.SetOpen(true)
+// decision := ui.NewSignal("")
+
+replaceLine := func(path, before, after string) approval.File {
+	patch := editor.DiffPatch(path, path, before, after)
+	return approval.File{Name: path, Kind: "Modify", Text: after, Added: 1, Deleted: 1, Patch: &patch}
+}
+files := []approval.File{
+	replaceLine("config/export.toml", "format = \"pdf\"\n", "format = \"markdown\"\n"),
+	replaceLine("docs/export.md", "Default format: PDF\n", "Default format: Markdown\n"),
+}
+answered := func() bool { return decision.Get() != "" }
+approval.Card(state, approval.Options{
+	Name: prop.Str("Files"), Files: files,
+	Note:     prop.Str("Your decision covers both files for this change only. No files are written."),
+	Failed:   func() bool { return decision.Get() == "Declined" },
+	ReadOnly: answered, Attention: prop.Not(answered),
+	Status: func() string {
+		if answered() {
+			return decision.Get()
+		}
+		return "Needs approval"
+	},
+	Actions: []approval.Action{
+		{Key: "decline", Label: "Decline", OnClick: func() { decision.Set("Declined") }},
+		{Key: "accept", Label: "Allow once", Primary: true, OnClick: func() { decision.Set("Allowed once") }},
+	},
+})
+ui.Show(answered, func() {
+	button.Button("Reset example", button.Options{Style: button.Style{Variant: button.Quiet}}).OnClick(func() { decision.Set("") })
+})`, "examples/approval/approval.go", true
+	case "Approval-03":
+		return `// Initialize once per request on the window model before mounting the view.
+// state := &approval.State{}
+// state.SetOpen(true)
+
+replaceLine := func(path, before, after string) approval.File {
+	patch := editor.DiffPatch(path, path, before, after)
+	return approval.File{Name: path, Kind: "Modify", Text: after, Added: 1, Deleted: 1, Patch: &patch}
+}
+files := []approval.File{
+	replaceLine("config/export.toml", "format = \"pdf\"\n", "format = \"markdown\"\n"),
+	replaceLine("docs/export.md", "Default format: PDF\n", "Default format: Markdown\n"),
+}
+approval.Card(state, approval.Options{
+	Name: prop.Str("Files"), Files: files, ReadOnly: prop.True,
+	Succeeded: prop.True, Status: prop.Str("Completed"), Note: prop.Str("Both files were updated without requiring approval."),
+})`, "examples/approval/approval.go", true
+	case "Approval-04":
+		return `// Initialize once per request on the window model before mounting the view.
+// state := &approval.State{}
+// state.SetOpen(true)
+// submitted := ui.NewSignal(false)
+
+approval.Card(state, approval.Options{
+	Name: prop.Str("Questions"), Summary: prop.Str("Export report"),
+	ReadOnly: submitted.Get, Attention: prop.Not(submitted.Get),
+	Status: func() string {
+		if submitted.Get() {
+			return "Answered"
+		}
+		return "Awaiting answers"
+	},
+	Questions: []approval.Question{
+		{Text: "Which export format should the report use?", Options: []approval.Option{{Label: "Markdown"}, {Label: "PDF"}}},
+		{Text: "What title should the report have?"},
+	},
+	Actions: []approval.Action{{Key: "submit", Label: "Submit answers", Primary: true,
+		Disabled: func() bool { return state.Answer(0) == "" || strings.TrimSpace(state.Answer(1)) == "" },
+		OnClick:  func() { submitted.Set(true) },
+	}},
+	Note: func() string {
+		if !submitted.Get() {
+			return ""
+		}
+		return "Local answers · " + state.Answer(0) + " · " + state.Answer(1)
+	},
+})
+ui.Show(submitted.Get, func() {
+	button.Button("Reset example", button.Options{Style: button.Style{Variant: button.Quiet}}).OnClick(func() {
+		state.SetAnswer(0, "")
+		state.SetAnswer(1, "")
+		submitted.Set(false)
+	})
 })`, "examples/approval/approval.go", true
 	case "AreaChart-01":
 		return `// Import github.com/egoist/mygo/ui/chart as mygochart.
@@ -798,75 +893,6 @@ badge.Box(0, badge.Options{
 badge.StatusBadge("Regional Gateway", badge.Options{
 	Presence: func() badge.BadgePresence { return badge.PresenceOnline },
 })`, "examples/badge/badge.go", true
-	case "Badge-03":
-		return `// Initialize state.Count, state.ShowUnread, and state.ShowZero on the owning model.
-badge.Box(state.Count.Get, badge.Options{
-	ShowZero:  state.ShowZero.Peek(),
-	Invisible: func() bool { return !state.ShowUnread.Get() },
-	Tone:      func() badge.Tone { return badge.Accent },
-	Size:      badge.Medium,
-}, func() {
-	ui.Icon(icons.Mail()).Style(style.Width(20), style.Height(20))
-})
-toggle.Switch(state.ShowUnread, toggle.SwitchOptions{
-	Label: prop.Str("Show unread count"),
-})`, "examples/badge/badge.go", true
-	case "Badge-04":
-		return `iconTile := func(glyph *ui.SVG) func() {
-	return func() {
-		ui.Icon(glyph).Style(style.Width(20), style.Height(20))
-	}
-}
-badge.Box(8, badge.Options{
-	Color: func() style.Color { return style.Hex("#93c5fd") },
-	Size:  badge.Medium,
-}, iconTile(icons.Folder()))
-badge.Box(2, badge.Options{
-	Color: func() style.Color { return style.Hex("#68b86c") },
-	Size:  badge.Medium,
-}, iconTile(icons.Calendar()))
-badge.Box(1, badge.Options{
-	Color: func() style.Color { return style.Hex("#dc3545") },
-	Size:  badge.Medium,
-}, iconTile(icons.TriangleAlert()))`, "examples/badge/badge.go", true
-	case "Badge-05":
-		return `// Initialize state.CLIPresence with ui.NewSignal(badge.PresenceOnline) on the owning model.
-badge.PresenceAvatar("claude-code CLI", badge.PresenceAvatarOptions{
-	Icon:     icons.Terminal,
-	Shape:    badge.AvatarTile,
-	TileTint: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Teal.Mark }),
-	Presence: state.CLIPresence.Get,
-})
-badge.PresenceAvatar("Aniseed Alpha", badge.PresenceAvatarOptions{
-	Shape:    badge.AvatarCircle,
-	Presence: func() badge.BadgePresence { return badge.PresenceOnline },
-})`, "examples/badge/badge.go", true
-	case "Badge-06":
-		return `// Initialize state.OpenMenuID, state.Folder, and state.Unread on the owning model.
-menubar.MenuBar(state.OpenMenuID, func() []menubar.MenuBarMenu {
-	return []menubar.MenuBarMenu{{
-		ID:     "mail",
-		Label:  "Mail",
-		Icon:   icons.Mail(),
-		Groups: mailGroups,
-		Badge:  &badge.Item{Count: state.Unread.Get(), Tone: badge.Accent},
-	}}
-}, menubar.Options{
-	Label:    prop.Str("Mail bar"),
-	OnAction: handleMailAction,
-})
-sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
-	return []sidebar.SidebarNode{{
-		ID:        "inbox",
-		Label:     "Inbox",
-		Icon:      icons.Inbox(),
-		IconBadge: &badge.Item{Count: state.Unread.Get(), Tone: badge.Accent},
-	}}
-}, sidebar.Options{
-	Label:      prop.Str("Mail folders"),
-	SelectedID: state.Folder.Get,
-	OnSelect:   state.Folder.Set,
-}).Style(style.Width(248), style.Height(156))`, "examples/badge/badge.go", true
 	}
 	return "", "", false
 }
