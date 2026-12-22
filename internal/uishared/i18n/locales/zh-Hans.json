@@ -2009,7 +2009,7 @@
   },
   "composerOrchPauseToggle": "暂停队列自动派发",
   "composerOrchResumeToggle": "恢复队列派发",
-  "composerOrchPausedLabel": "已暂停",
+  "composerOrchPausedLabel": "暂停",
   "composerOrchPausedEmpty": "队列已暂停，新回调将先排队等待",
   "composerOrchInFlightEmpty": "后台任务进行中，可随时暂停队列",
   "composerOrchBatchDefaultLabel": "工作批次",
