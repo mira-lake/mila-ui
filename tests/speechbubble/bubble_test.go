@@ -49,6 +49,91 @@ func TestBubblePlacementAndContentWidth(t *testing.T) {
 	}
 }
 
+func TestBubbleSideActionRevealAndFocus(t *testing.T) {
+	const message = "Short"
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
+				Text: prop.Str(message),
+				SideAction: func() {
+					button.CopyButton("Copy message", message, button.CopyButtonOptions{
+						Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
+					})
+				},
+			})
+		})
+	}, testkit.WithSize(420, 160))
+	tt.Frame()
+	text, ok := tt.Find(message)
+	copyBox, found := tt.Find("Copy message")
+	if !ok || !found || copyBox.X+copyBox.W >= text.X-17 || copyBox.Y < text.Y-1 ||
+		math.Abs(float64(text.X+text.W+17-404)) > 1 {
+		t.Fatalf("side action or short message misplaced: %v %v", copyBox, text)
+	}
+	action := func() *image.RGBA { return testkit.CropRGBA(tt.Image(), copyBox) }
+	hidden := action()
+	check := func(visible bool) {
+		t.Helper()
+		if changed := testkit.DiffPixels(hidden, action()); (changed != 0) != visible {
+			t.Fatalf("copy visible = %v, want %v", changed != 0, visible)
+		}
+		if body, _ := tt.Find(message); body != text {
+			t.Fatalf("message moved from %v to %v", text, body)
+		}
+	}
+	tt.MoveTo(ui.Point{X: 24, Y: text.Y + 5})
+	check(false)
+	tt.MoveTo(ui.Point{X: text.X + 1, Y: text.Y + 5})
+	check(true)
+	tt.MoveTo(ui.Point{X: copyBox.X + copyBox.W + 1, Y: text.Y + 5})
+	check(true)
+	tt.MoveTo(ui.Point{})
+	check(false)
+	tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, NoHover: true})
+	check(true)
+	tt.SetPreferences(ui.Preferences{Pointer: ui.PointerFine})
+	check(false)
+	tt.Key(0, ui.KeyTab)
+	check(true)
+	tt.Key(0, ui.KeyEnter)
+	if tt.Clipboard() != message {
+		t.Fatalf("keyboard copy = %q", tt.Clipboard())
+	}
+}
+
+func TestBubbleSideActionLeavesRoomForInlineTag(t *testing.T) {
+	ref := "@project/" + strings.Repeat("long-path/", 8) + "main.go"
+	for _, align := range []speechbubble.Alignment{speechbubble.End, speechbubble.Start, speechbubble.Center} {
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+				speechbubble.Bubble(speechbubble.Options{
+					Text:       prop.Str(ref),
+					Alignment:  align,
+					InlineTags: []speechbubble.InlineTag{makeTag(ref, ref, "ref", speechbubble.TagReference, ref)},
+					SideAction: func() {
+						button.CopyButton("Copy", ref, button.CopyButtonOptions{
+							Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
+						})
+					},
+				})
+			})
+		}, testkit.WithSize(280, 200))
+		for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+			tt.SetDirection(dir)
+			tt.Frame()
+			tt.Frame()
+			tag, ok := tt.Find(ref)
+			copyBox, found := tt.Find("Copy")
+			before := (align == speechbubble.End) == (dir == ui.LeftToRight)
+			if !ok || !found || tag.W <= 0 || tag.X < 16 || tag.X+tag.W > 264 ||
+				copyBox.X < 16 || copyBox.X+copyBox.W > 264 ||
+				(before && copyBox.X+copyBox.W >= tag.X) || (!before && tag.X+tag.W >= copyBox.X) {
+				t.Errorf("alignment %v direction %v: tag %v, action %v", align, dir, tag, copyBox)
+			}
+		}
+	}
+}
+
 func TestBubbleLongTextFooterAndNarrowWidths(t *testing.T) {
 	body := strings.Repeat("中文与 English words 123 are readable. ", 12) + "\n\n/workspace/" + strings.Repeat("resource", 22) + ".json"
 	for _, dark := range []bool{false, true} {

@@ -42,15 +42,15 @@ type AttachmentMessageModel struct {
 //
 //mila:example SpeechBubble-01
 func SpeechBubble01() {
-	body := "Let’s make messages comfortable to read. Keep the full text, with actions below the bubble.\n\nShort messages should fit their content; long ones should keep a readable line length."
+	body := "Hover over this message or focus its copy button to copy the full text.\n\nShort messages should fit their content; long ones should keep a readable line length."
 	speechbubble.Bubble(speechbubble.Options{
 		Text:         prop.Str(body),
 		Metadata:     prop.Str("Turn 73"),
 		MaxWidth:     640,
 		PreviewLines: 6,
-		Actions: func() {
+		SideAction: func() {
 			button.CopyButton("Copy message", body, button.CopyButtonOptions{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+				Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
 			})
 		},
 	})
@@ -89,9 +89,9 @@ func SpeechBubble03() {
 		Metadata:     prop.Str("Turn 73"),
 		MaxWidth:     640,
 		PreviewLines: 6,
-		Actions: func() {
+		SideAction: func() {
 			button.CopyButton("Copy message", body, button.CopyButtonOptions{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+				Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
 			})
 		},
 	})

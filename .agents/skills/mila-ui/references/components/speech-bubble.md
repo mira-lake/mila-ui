@@ -26,6 +26,7 @@ Softly elevated message container (`Bubble`) with configurable alignment, whole-
 - `Options.Expanded` (`*ui.Signal[bool]`) optionally binds disclosure state to caller-owned per-message storage; leave `nil` to retain element-local disclosure state, and use `ui.DynamicOn` if switching the bound signal owner.
 - No public `Close()` method exists on `ui/speechbubble`; disclosure animations and state clean up automatically on unmount.
 - The host owns message storage, copy actions, attachment decoding/opening (`AttachmentOptions.OnOpen`), and inline tag clicks (`Options.OnInlineTagClick`).
+- Use `Options.SideAction` for one compact icon button beside the body. Hover or keyboard focus reveals it without moving the message. Touch devices show it continuously. Use `Options.Actions` for persistent footer controls.
 
 ## Key Contracts & Pitfalls
 

@@ -497,6 +497,9 @@ func (m *message) chipLayout(tag ui.Reader[*resolvedInlineTag]) ui.Reader[*inlin
 		t := m.tokens.Get()
 		item := tag.Get()
 		w := m.rowSize.Get().Width
+		if w > 0 {
+			w = max(1, w-m.sideSpace())
+		}
 		if cap := m.maxWidth; cap > 0 && (w <= 0 || cap < w) {
 			w = cap
 		}

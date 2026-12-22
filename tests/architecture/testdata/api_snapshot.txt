@@ -6478,6 +6478,7 @@ pkg ui/speechbubble
     field FontSize float32
     field Content func()
     field Actions func()
+    field SideAction func()
     field Unframed bool
     field Queued prop.Bool
     field PreviewLines int

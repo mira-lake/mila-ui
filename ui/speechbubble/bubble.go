@@ -52,6 +52,11 @@ type Options struct {
 	Content func()
 	// Actions optionally builds independent native controls below the bubble body.
 	Actions func()
+	// SideAction builds one compact, icon-only control beside the body. It
+	// appears on hover or focus within the message and stays visible on touch
+	// devices. The slot reserves space outside MaxWidth, opposite the aligned
+	// edge (on the trailing side for Center). It never folds with the text.
+	SideAction func()
 	// Unframed omits the message surface and its padding for responses that
 	// read directly on their host canvas. Disclosure and footer stay intact;
 	// cropped content uses a plain clip without an opaque preview fade.
@@ -178,30 +183,83 @@ func Bubble(o Options) ui.Element {
 	root.Children(func() {
 		column := ui.Column().Style(s.MinWidth(0), s.Shrink(1), s.Gap(8))
 		if m.maxWidth > 0 {
-			column.Style(s.MaxWidth(m.maxWidth))
+			column.Style(s.MaxWidth(m.maxWidth + m.sideSpace()))
 		}
 		if o.FullWidth {
 			column.Style(s.Width(s.Fill))
 		}
 		column.Children(func() {
-			body := ui.Column().Style(s.MinWidth(0), s.Gap(theme.SpaceControl), theme.Style(func(t *theme.Tokens) s.Attr {
-				return m.bodyStyle(t)
-			}))
-			body.Children(func() {
-				if o.Content != nil || o.Attachments != nil {
-					m.composite(o.Content)
-					return
-				}
-				if m.runs != nil {
-					ui.Show(func() bool { return m.hasInlineTags() }, func() { m.composite(nil) }, func() { m.plain() })
-					return
-				}
-				m.plain()
-			})
+			if o.SideAction == nil {
+				m.body()
+			} else {
+				column.Group()
+				m.bodyWithAction(c)
+			}
 			m.footer()
 		})
 	})
 	return root
+}
+
+const sideSpace = theme.ControlHeightCompact + theme.SpaceInline
+
+func (m *message) sideSpace() float32 {
+	if m.SideAction == nil {
+		return 0
+	}
+	if m.align == s.Center {
+		return 2 * sideSpace
+	}
+	return sideSpace
+}
+
+func (m *message) bodyWithAction(c *ui.Context) {
+	row := ui.Row().Style(s.MinWidth(0), s.Align(s.End), s.Gap(theme.SpaceInline))
+	if m.align == s.Center {
+		row.Style(s.PaddingStart(sideSpace))
+	}
+	action := func() {
+		slot := ui.Box().Style(s.Size(theme.ControlHeightCompact), s.NoShrink(true), s.Dynamic(func() s.Attr {
+			p := c.Preferences()
+			if p.Pointer == ui.PointerCoarse || !p.Hover() {
+				return s.Opacity(1)
+			}
+			return s.Of(s.Opacity(0), s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1)))
+		}))
+		if !m.Unframed {
+			slot.Style(s.MarginBottom(theme.SpaceControl))
+		}
+		slot.Children(m.SideAction)
+	}
+	row.Children(func() {
+		if m.align == s.End {
+			action()
+		}
+		m.body()
+		if m.align != s.End {
+			action()
+		}
+	})
+}
+
+func (m *message) body() {
+	body := ui.Column().Style(s.MinWidth(0), s.Gap(theme.SpaceControl), theme.Style(func(t *theme.Tokens) s.Attr {
+		return m.bodyStyle(t)
+	}))
+	if m.SideAction != nil {
+		body.Style(s.Grow(1), s.Shrink(1))
+	}
+	body.Children(func() {
+		if m.Content != nil || m.Attachments != nil {
+			m.composite(m.Content)
+			return
+		}
+		if m.runs != nil {
+			ui.Show(func() bool { return m.hasInlineTags() }, func() { m.composite(nil) }, func() { m.plain() })
+			return
+		}
+		m.plain()
+	})
 }
 
 func (m *message) background(t *theme.Tokens) s.Color {

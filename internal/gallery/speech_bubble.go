@@ -67,9 +67,9 @@ func renderSpeechBubbleLines(index int, preview bool, lines *ui.Signal[float64])
 		text := speechBubbleText(index, c.Locale())
 		o := speechBubbleOptions(index, c.Locale())
 		o.PreviewLines = 6
-		o.Actions = func() {
+		o.SideAction = func() {
 			button.CopyButton(bubbleCopy(c.Locale(), "Copy"), text, button.CopyButtonOptions{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+				Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
 			})
 		}
 		if lines != nil {
@@ -122,9 +122,9 @@ func renderSpeechBubblePreview(index int) {
 				Text:     prop.Str(text),
 				Metadata: prop.Str(bubbleCopy(locale, "Turn")),
 				MaxWidth: 260,
-				Actions: func() {
+				SideAction: func() {
 					button.CopyButton(bubbleCopy(locale, "Copy"), text, button.CopyButtonOptions{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+						Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
 					})
 				},
 			})

@@ -156,15 +156,15 @@ chart.Sparkline(&model.Sparkline, chart.SparklineOptions{
 	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
 })`, "examples/sparkline/sparkline.go", true
 	case "SpeechBubble-01":
-		return `body := "Let’s make messages comfortable to read. Keep the full text, with actions below the bubble.\n\nShort messages should fit their content; long ones should keep a readable line length."
+		return `body := "Hover over this message or focus its copy button to copy the full text.\n\nShort messages should fit their content; long ones should keep a readable line length."
 speechbubble.Bubble(speechbubble.Options{
 	Text:         prop.Str(body),
 	Metadata:     prop.Str("Turn 73"),
 	MaxWidth:     640,
 	PreviewLines: 6,
-	Actions: func() {
+	SideAction: func() {
 		button.CopyButton("Copy message", body, button.CopyButtonOptions{
-			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+			Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
 		})
 	},
 })`, "examples/speechbubble/speechbubble.go", true
@@ -193,9 +193,9 @@ speechbubble.Bubble(speechbubble.Options{
 	Metadata:     prop.Str("Turn 73"),
 	MaxWidth:     640,
 	PreviewLines: 6,
-	Actions: func() {
+	SideAction: func() {
 		button.CopyButton("Copy message", body, button.CopyButtonOptions{
-			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+			Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
 		})
 	},
 })`, "examples/speechbubble/speechbubble.go", true

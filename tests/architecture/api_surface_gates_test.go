@@ -183,6 +183,7 @@ var allowedRenderSlotNames = map[string]bool{
 	"RenderPreview":    true,
 	"Rows":             true,
 	"SessionView":      true,
+	"SideAction":       true,
 	"Status":           true,
 	"Summary":          true,
 	"Title":            true,
