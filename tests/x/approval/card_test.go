@@ -702,3 +702,63 @@ func TestActionKeysPreserveUniqueExplicitKeys(t *testing.T) {
 		t.Fatalf("unexpected action hits: %v", hits)
 	}
 }
+
+func TestFileNavigationIndependentOfDecisionAndDisclosure(t *testing.T) {
+	var st approval.State
+	var opens, diffs, decisions int
+	disabled := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name: prop.Str("Review"), Files: []approval.File{{
+				Name: "dir/a.go", Text: "package a", Navigation: &approval.FileNavigation{
+					OnOpen: func() { opens++ }, OnOpenDiff: func() { diffs++ },
+				},
+			}},
+			Actions: []approval.Action{{Label: "Accept", OnClick: func() { decisions++ }}},
+		}).Disabled(disabled)
+	}, testkit.WithSize(600, 450), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	h.ClickRect(h.MustFind("Open file · dir/a.go"))
+	h.MustFocus("View changes · dir/a.go")
+	h.Key(0, ui.KeyEnter)
+	if opens != 1 || diffs != 1 || decisions != 0 || st.Open() {
+		t.Fatalf("navigation opened=%d diff=%d decision=%d expanded=%v", opens, diffs, decisions, st.Open())
+	}
+	h.ClickRect(h.MustFind("Review"))
+	h.SettleFrames(3)
+	h.MustFocus("Open file · dir/a.go")
+	h.Key(0, ui.KeySpace)
+	disabled.Set(true)
+	h.Frame()
+	h.ClickRect(h.MustFind("Open file · dir/a.go"))
+	if opens != 2 || diffs != 1 || decisions != 0 || !st.Open() {
+		t.Fatalf("expanded opened=%d diff=%d decision=%d expanded=%v", opens, diffs, decisions, st.Open())
+	}
+}
+
+func TestFileNavigationFollowsSelection(t *testing.T) {
+	var st approval.State
+	var calls []string
+	files := []approval.File{{Name: "a.go", Text: "first"}, {Name: "b.go", Text: "second"}}
+	for i, f := range files {
+		files[i].Navigation = &approval.FileNavigation{
+			OnOpen: func() { calls = append(calls, f.Name) }, OnOpenDiff: func() { calls = append(calls, "diff "+f.Name) },
+		}
+	}
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{Name: prop.Str("Files"), Files: files, ReadOnly: prop.True})
+	}, testkit.WithSize(560, 460), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	h.ClickRect(h.MustFind("2 files"))
+	h.SettleFrames(3)
+	h.MustClick("b.go")
+	h.MustClick("Open file · b.go")
+	h.MustFocus("View changes · b.go")
+	h.Key(0, ui.KeyEnter)
+	h.MustClick("Copy path")
+	if !st.Open() || st.File() != 1 || h.Clipboard() != "b.go" || !slices.Equal(calls, []string{"b.go", "diff b.go"}) {
+		t.Fatalf("open=%v file=%d path=%q calls=%v", st.Open(), st.File(), h.Clipboard(), calls)
+	}
+}

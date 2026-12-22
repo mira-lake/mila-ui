@@ -35,6 +35,17 @@ type File struct {
 	Bytes int
 	// Patch is an optional caller-validated unified diff rendered in DiffViewer.
 	Patch *editor.FilePatch
+	// Navigation optionally exposes independent, non-decision actions for this file.
+	Navigation *FileNavigation
+}
+
+// FileNavigation binds destinations to an immutable file entry. Omit unavailable
+// actions. ReadOnly leaves navigation enabled, while a disabled card blocks it.
+type FileNavigation struct {
+	// OnOpen opens the source identified by the caller.
+	OnOpen func()
+	// OnOpenDiff opens the caller's change snapshot for this entry.
+	OnOpenDiff func()
 }
 
 // Question describes one prompt in an ordered question-approval card.

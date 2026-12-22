@@ -85,7 +85,7 @@ func fileRowContext(index int, f File) string {
 	return strings.Join(parts, " · ")
 }
 
-func mountFilesSection(c *ui.Context, st *State, files []File, style codeblock.CodeStyle, tokens ui.Reader[*theme.Tokens], failed func() bool) {
+func mountFilesSection(c *ui.Context, st *State, files []File, style codeblock.CodeStyle, tokens ui.Reader[*theme.Tokens], failed func() bool, headerNavigation bool) {
 	// The caller mounts this section only for nonempty lists. A restored
 	// selection may point beyond the last file in a shorter list.
 	selected := st.fileSignal()
@@ -99,7 +99,11 @@ func mountFilesSection(c *ui.Context, st *State, files []File, style codeblock.C
 			mountFileListSelector(c, st, files, active, tokens)
 		}
 		mount.KeyedInt(active.Get, func(idx int) {
-			mountFileDetail(c, st, files[idx], idx, len(files), style, tokens, failed)
+			file := files[idx]
+			if headerNavigation || file.Name == "" {
+				file.Navigation = nil
+			}
+			mountFileDetail(c, st, file, idx, len(files), style, tokens, failed)
 		})
 	})
 }
@@ -221,9 +225,27 @@ func fileMetadata(f File, ordinal string, tokens ui.Reader[*theme.Tokens]) {
 	}
 }
 
+func fileActionLabel(c *ui.Context, key, name string) prop.Text {
+	return func() string { return sharedText(c, key) + " · " + name }
+}
+
 func fileTools(c *ui.Context, st *State, f File, showingRaw func() bool) {
 	hasDiff := hasUsablePatch(f.Patch)
 	ui.Row().Style(s.Wrap(true), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+		if nav := f.Navigation; nav != nil {
+			action := func(key, label string, icon func() *ui.SVG, open func()) {
+				if open == nil {
+					return
+				}
+				b := button.Button(fileActionLabel(c, label, f.Name), button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
+					Icon:  icon,
+				}).Key(key)
+				button.BindClick(b, nil, open)
+			}
+			action("approval-file-open", "turnChangesOpenFile", icons.FileCode, nav.OnOpen)
+			action("approval-file-open-diff", "worktreeMenuViewDiff", icons.FileDiff, nav.OnOpenDiff)
+		}
 		if hasDiff && f.Text != "" {
 			segmented.Segmented(st.mode, func() []segmented.SegmentOption {
 				return []segmented.SegmentOption{

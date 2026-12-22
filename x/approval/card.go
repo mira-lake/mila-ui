@@ -76,10 +76,14 @@ func Card(state *State, options Options) ui.Element {
 		nameWidth = 0
 	}
 
+	var navigation *FileNavigation
 	if options.Summary == nil && len(options.Files) > 0 {
 		files := options.Files
 		if len(files) == 1 && files[0].Name != "" {
 			options.Summary = prop.Str(files[0].Name)
+			if options.ExpandedSummary == nil {
+				navigation = files[0].Navigation
+			}
 		} else {
 			count := len(files)
 			options.Summary = func() string { return copyFileCount(c, count) }
@@ -102,8 +106,20 @@ func Card(state *State, options Options) ui.Element {
 		Succeeded:       options.Succeeded,
 		Style:           card.ToolCallOutlined,
 		Detail: func() {
-			mountCardDetail(c, state, options, tokens, ime, readOnly, isAttention, isFailed, missingDetail)
+			mountCardDetail(c, state, options, tokens, ime, readOnly, isAttention, isFailed, missingDetail, navigation != nil)
 		},
+	}
+
+	if navigation != nil {
+		name := options.Files[0].Name
+		heading.OnOpenSummary = navigation.OnOpen
+		heading.OpenSummaryLabel = fileActionLabel(c, "turnChangesOpenFile", name)
+		if navigation.OnOpenDiff != nil {
+			label := fileActionLabel(c, "worktreeMenuViewDiff", name)
+			heading.TrailingAction = func() *card.ToolCallAction {
+				return &card.ToolCallAction{Icon: icons.FileDiff(), Label: label(), OnClick: navigation.OnOpenDiff}
+			}
+		}
 	}
 
 	if len(options.Actions) > 0 {
@@ -214,6 +230,7 @@ func mountCardDetail(
 	isAttention func() bool,
 	isFailed func() bool,
 	missingDetail func() bool,
+	headerNavigation bool,
 ) {
 	readOnlyMemo := ui.NewMemo(readOnly)
 	ui.Show(readOnlyMemo, func() {
@@ -264,7 +281,7 @@ func mountCardDetail(
 		mountCommandSection(c, st, options.Command, options.CodeStyle, tokens, isAttention, isFailed)
 	}
 	if len(options.Files) > 0 {
-		mountFilesSection(c, st, options.Files, options.CodeStyle, tokens, isFailed)
+		mountFilesSection(c, st, options.Files, options.CodeStyle, tokens, isFailed, headerNavigation)
 	}
 	if len(options.Questions) > 0 {
 		mountQuestionsSection(c, st, options.Questions, tokens, ime, readOnly)

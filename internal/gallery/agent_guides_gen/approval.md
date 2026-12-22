@@ -34,6 +34,7 @@ A desktop review surface for commands, file changes, and non-secret questions. T
 - Supply only offered actions. Use the read-only option for history, and disable acceptance when the scope or details are incomplete.
 - Confirm by click unless the host explicitly provides a modified Enter shortcut. Keep unmodified Enter, Space, and Escape out of consent decisions.
 - Leave `Options.Summary` unset to show a single file path or the localized file count in the header.
+- Set `File.Navigation` to an `approval.FileNavigation` with `OnOpen` for source and `OnOpenDiff` for the change snapshot. Omit unavailable callbacks. A single named file with default summaries uses the header. Custom summaries and multi-file reviews put the actions beside the selected file’s controls. Navigation remains available in read-only cards and never confirms a decision.
 - Provide the raw source along with any validated patch. Keep command text and paths intact. Allow room for wrapping, file selection, and scrolling.
 - A choice, delivery receipt, and execution result are independent observations.
 

@@ -8028,6 +8028,10 @@ pkg x/approval
     field Deleted int
     field Bytes int
     field Patch *ui/editor.FilePatch
+    field Navigation *FileNavigation
+  type FileNavigation struct
+    field OnOpen func()
+    field OnOpenDiff func()
   type Option struct
     field Label string
     field Description string
