@@ -1764,7 +1764,14 @@
   },
   "composerOrchStashedHint": "已暂存原草稿",
   "composerOrchCommitBtn": "Enter 归位",
-  "composerOrchCommitModBtn": "Ctrl+↵ 归位",
+  "composerOrchCommitModBtn": "{modifier}+↵ 归位",
+  "@composerOrchCommitModBtn": {
+    "placeholders": {
+      "modifier": {
+        "type": "String"
+      }
+    }
+  },
   "composerOrchCommitShortBtn": "归位",
   "composerOrchCancelBtn": "Esc 取消",
   "composerOrchCancelShortBtn": "取消",

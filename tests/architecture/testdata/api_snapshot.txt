@@ -8489,6 +8489,8 @@ pkg x/composer
     method (*State) SetLineBounds(minLines int, maxLines int)
     method (*State) SetPlanMode(planMode bool)
     method (*State) SetSendMode(mode SendMode)
+    method (*State) SetSubmitShortcut(shortcut SubmitShortcut)
+    method (*State) SetUsageBorderEnabled(enabled bool)
     method (*State) SplitBlock(blockID string) bool
     method (*State) SteerBlock(blockID string) (TurnBlock, bool)
     method (*State) StepDraftSlot(delta int, slots int) bool

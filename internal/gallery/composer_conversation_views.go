@@ -133,6 +133,7 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 					}
 				}
 				root := composer.Composer(&d.toolbar.Composer, o).Key("composer-conversation-editor").Style(style.MaxWidth(width))
+				watchComposerSubmitShortcut(&d.toolbar.Composer, d.preferences.submitShortcut)
 				if !compact {
 					rootSize := root.Size()
 					readers.WatchFloat32(func() float32 { return rootSize.Get().Height }, func(height, _ float32) {

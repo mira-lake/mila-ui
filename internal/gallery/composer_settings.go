@@ -218,7 +218,6 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 			})
 			type settingsCfg struct {
 				streaming              bool
-				submitShortcut         composer.SubmitShortcut
 				collapseOnSubmit       bool
 				escapeStop             composer.EscapeStopMode
 				draftSlots             int
@@ -234,7 +233,6 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 				db := d.draftBoxOptions()
 				return settingsCfg{
 					streaming:              d.StreamingKey.Get() == "streaming",
-					submitShortcut:         d.submitShortcut(),
 					collapseOnSubmit:       d.CollapseOnSubmit.Get(),
 					escapeStop:             d.escapeStop(),
 					draftSlots:             db.Slots,
@@ -266,7 +264,7 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 						return composer.StatusIdle
 					},
 					SendModeVisibility: composer.SendModeHidden,
-					SubmitShortcut:     cfg.submitShortcut,
+					SubmitShortcut:     ui.Untrack(d.submitShortcut),
 					CollapseOnSubmit:   cfg.collapseOnSubmit,
 					EscapeStop:         cfg.escapeStop,
 					DraftBox: composer.DraftBoxOptions{
@@ -334,6 +332,7 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 						d.LastAction = "stopped"
 					},
 				}).Key("composer-settings-live").Style(style.MaxWidth(stageMaxWidth))
+				watchComposerSubmitShortcut(&d.Composer, d.submitShortcut)
 			})
 
 			ui.Text(func() string {

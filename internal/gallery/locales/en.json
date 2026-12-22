@@ -3701,7 +3701,7 @@
   "composerShellPurpose": "Multiline composer with multi-slot draft box, Plan mode, voice, and responsive layout.",
   "composerShellShortcutEnter": "Enter",
   "composerShellShortcutLabel": "Submit shortcut",
-  "composerShellShortcutModEnter": "Ctrl+Enter",
+  "composerShellShortcutModEnter": "{shortcut}",
   "composerShellStatusIdle": "Idle",
   "composerShellStatusLabel": "Session state",
   "composerShellStatusStreaming": "Running",

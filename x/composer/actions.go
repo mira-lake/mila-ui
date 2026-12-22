@@ -2,7 +2,6 @@ package composer
 
 import (
 	"fmt"
-	"runtime"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
@@ -491,6 +490,13 @@ type ShortcutRow struct {
 	Action string
 }
 
+func primaryModifier() string {
+	if ui.Cmd == ui.Super {
+		return "⌘"
+	}
+	return "Ctrl"
+}
+
 // ShortcutGuide returns the active localized keyboard bindings for the given
 // SubmitShortcut, default SendMode, orchestration flag, and EscapeStopMode.
 // Hosts can render these rows directly inside a "Keyboard shortcuts" info
@@ -503,10 +509,7 @@ func ShortcutGuide(
 	orchestration bool,
 	escapeStop EscapeStopMode,
 ) []ShortcutRow {
-	modKey := "Ctrl"
-	if runtime.GOOS == "darwin" {
-		modKey = "⌘"
-	}
+	modKey := primaryModifier()
 	mode := normalizeSendMode(defaultMode)
 	rows := make([]ShortcutRow, 0, 6)
 

@@ -644,6 +644,12 @@ func TestComposerShellVoiceStaysInStartingSlot(t *testing.T) {
 	mustClick(t, tt, "Message composer")
 	tt.Type("first")
 	mustClick(t, tt, "Start recording")
+	editor := d.editor
+	d.ShortcutKey.Set("enter")
+	tt.Frame()
+	if editor == nil || d.editor != editor || d.VoicePhase != recorder.Recording {
+		t.Fatal("changing the send key interrupted the recording")
+	}
 	mustClick(t, tt, "Finish recording")
 	mustClick(t, tt, "Message composer")
 	tt.Key(ui.Alt, ui.KeyDown)

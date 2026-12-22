@@ -145,6 +145,12 @@ as `State.PlanMode` directly, call `State.Refresh()` on the UI thread.
 
 ## Editing ergonomics and shortcuts
 
+Call `State.SetSubmitShortcut` and `State.SetUsageBorderEnabled` on the window
+thread to update the mounted composer. Both preserve the editor, selection,
+and undo history. Calls while unmounted have no effect. Initialize
+`Options.SubmitShortcut` and `Options.UsageBorder.Enabled` from the current
+preferences on each mount.
+
 - **Default submit shortcut (`SubmitModEnter`)**: `Enter` inserts a newline;
   `Ctrl+Enter` or `Cmd+Enter` (`Super+Enter`) submits a non-empty draft.
 - **Chat submit shortcut (`SubmitEnter`)**: plain `Enter` submits; `Shift+Enter`

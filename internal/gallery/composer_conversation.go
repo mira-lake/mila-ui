@@ -327,7 +327,6 @@ func composerConversationCompletionItems(locale string) []composer.CompletionIte
 }
 
 type composerConvCfg struct {
-	submitShortcut         composer.SubmitShortcut
 	collapseOnSubmit       bool
 	escapeStop             composer.EscapeStopMode
 	draftSlots             int
@@ -343,7 +342,6 @@ type composerConvCfg struct {
 func (d *composerConversationDemo) readCfg() composerConvCfg {
 	db := d.preferences.draftBoxOptions()
 	return composerConvCfg{
-		submitShortcut:         d.preferences.submitShortcut(),
 		collapseOnSubmit:       d.preferences.CollapseOnSubmit.Get(),
 		escapeStop:             d.preferences.escapeStop(),
 		draftSlots:             db.Slots,
@@ -400,7 +398,7 @@ func (d *composerConversationDemo) options(locale string, compact bool, cfg comp
 			}
 			return composer.StatusIdle
 		},
-		SubmitShortcut:   cfg.submitShortcut,
+		SubmitShortcut:   ui.Untrack(d.preferences.submitShortcut),
 		CollapseOnSubmit: cfg.collapseOnSubmit,
 		EscapeStop:       cfg.escapeStop,
 		DraftBox:         draftBox,

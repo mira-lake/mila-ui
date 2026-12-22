@@ -95,7 +95,7 @@ func renderComposerInputSettingsSection(d *composerInputPreferences, showOrchest
 			ui.Box().Style(style.Width(216), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.ShortcutKey, []segmented.SegmentOption{
 					{ID: "enter", Label: "Enter"},
-					{ID: "mod-enter", Label: "Ctrl+Enter"},
+					{ID: "mod-enter", Label: composerModifiedEnterLabel()},
 				}, segmented.Options{
 					Label: prop.Str(composerSettingsCopy(locale, "SendTitle")),
 					Size:  button.Small,
@@ -522,7 +522,7 @@ func renderComposerQueueSettingsSection(q *composerQueuePreferences, submitShort
 	locale := c.Locale()
 	followUpDesc := func() string {
 		guide := composer.ShortcutGuide(submitShortcut(), q.sendMode(), true, composer.EscapeStopDouble)
-		overrideKeys := "Ctrl+Enter"
+		overrideKeys := composerModifiedEnterLabel()
 		if len(guide) > 2 {
 			overrideKeys = guide[2].Keys
 		}

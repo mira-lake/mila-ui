@@ -158,6 +158,7 @@ func (s *State) detachMount() {
 	if s == nil {
 		return
 	}
+	s.mountedOptions = nil
 	s.ed.applyLineBounds = nil
 	s.ed.hasLineBounds = false
 	s.ed.minLines = 0

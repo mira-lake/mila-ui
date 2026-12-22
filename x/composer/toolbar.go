@@ -458,7 +458,7 @@ func submitShortcutHint(shortcut SubmitShortcut) string {
 	if shortcut == SubmitEnter {
 		return "Enter"
 	}
-	return "Ctrl+Enter"
+	return primaryModifier() + "+Enter"
 }
 
 func checkoutCommitLabel(shortcut SubmitShortcut, short bool) string {
@@ -468,7 +468,7 @@ func checkoutCommitLabel(shortcut SubmitShortcut, short bool) string {
 	if shortcut == SubmitEnter {
 		return i18n.Text("composerOrchCommitBtn", nil)
 	}
-	return i18n.Text("composerOrchCommitModBtn", nil)
+	return i18n.Text("composerOrchCommitModBtn", map[string]any{"modifier": primaryModifier()})
 }
 
 type sendFace struct {
@@ -586,7 +586,8 @@ func (b *composerBinding) send() {
 			}).Disabled(func() bool { return face.Get().disabled })
 			btn.Tooltip(func() string {
 				v := face.Get()
-				if b.frame.Get().preparing {
+				frame := b.frame.Get()
+				if frame.preparing {
 					return ""
 				}
 				switch v.status {
@@ -599,7 +600,7 @@ func (b *composerBinding) send() {
 				if label == "" {
 					label = i18n.TextFor(i18n.ResolveLocaleIn(c), "sendButtonSend", nil)
 				}
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerSendTooltipShortcut", map[string]any{"label": label, "shortcut": submitShortcutHint(b.o.SubmitShortcut)})
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerSendTooltipShortcut", map[string]any{"label": label, "shortcut": submitShortcutHint(frame.o.SubmitShortcut)})
 			})
 		})
 	}).Style(s.NoShrink(true))

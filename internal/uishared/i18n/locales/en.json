@@ -1589,7 +1589,7 @@
   },
   "composerOrchStashedHint": "Draft stashed",
   "composerOrchCommitBtn": "Enter · Save",
-  "composerOrchCommitModBtn": "Ctrl+↵ · Save",
+  "composerOrchCommitModBtn": "{modifier}+↵ · Save",
   "composerOrchCommitShortBtn": "Save",
   "composerOrchCancelBtn": "Esc · Cancel",
   "composerOrchCancelShortBtn": "Cancel",

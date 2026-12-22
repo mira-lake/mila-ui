@@ -308,6 +308,7 @@ func Composer(state *State, o Options) ui.Element {
 	if state != nil && state.closed {
 		return ui.Element{}
 	}
+	o.SubmitShortcut = normalizeSubmitShortcut(o.SubmitShortcut)
 	if !validSize(o.MaxWidth) {
 		o.MaxWidth = 0
 	}
@@ -387,6 +388,7 @@ func Composer(state *State, o Options) ui.Element {
 		})
 
 		st.changes = changes
+		st.mountedOptions = &b.o
 		st.queueChanges = ui.NewSignal(uint64(0))
 		st.deferAnchors = func() {
 			if !b.current() || b.holdAnchors {

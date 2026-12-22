@@ -6219,7 +6219,14 @@
   "composerShellPurpose": "支持多槽草稿箱、规划模式、语音与窄栏适配的输入框。",
   "composerShellShortcutEnter": "Enter 发送",
   "composerShellShortcutLabel": "发送快捷键",
-  "composerShellShortcutModEnter": "Ctrl+Enter 发送",
+  "composerShellShortcutModEnter": "{shortcut} 发送",
+  "@composerShellShortcutModEnter": {
+    "placeholders": {
+      "shortcut": {
+        "type": "String"
+      }
+    }
+  },
   "composerShellStatusIdle": "空闲",
   "composerShellStatusLabel": "会话状态",
   "composerShellStatusStreaming": "运行中",

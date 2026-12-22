@@ -411,6 +411,19 @@ func (d *composerInputPreferences) submitShortcut() composer.SubmitShortcut {
 	return composer.SubmitModEnter
 }
 
+func watchComposerSubmitShortcut(state *composer.State, read func() composer.SubmitShortcut) {
+	ui.Watch(read, func(key, _ composer.SubmitShortcut) {
+		state.SetSubmitShortcut(key)
+	})
+}
+
+func composerModifiedEnterLabel() string {
+	if ui.Cmd == ui.Super {
+		return "⌘+Enter"
+	}
+	return "Ctrl+Enter"
+}
+
 func (d *composerInputPreferences) escapeStop() composer.EscapeStopMode {
 	switch d.EscapeStop.Get() {
 	case "single":
@@ -551,7 +564,7 @@ func (d *composerInputPreferences) tagTint() theme.Tint {
 }
 
 func (d *composerInputPreferences) overviewSummaryLine(locale string) string {
-	key := "Ctrl+Enter"
+	key := composerModifiedEnterLabel()
 	if d.ShortcutKey.Get() == "enter" {
 		key = "Enter"
 	}

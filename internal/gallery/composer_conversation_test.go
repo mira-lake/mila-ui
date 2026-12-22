@@ -52,7 +52,11 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	}
 	// Open unified Settings dialog mounting Card 1 (Input) + Card 2 (Completion) + Card 3 (WorkingBar).
 	clickOriginalSize(t, tt, "Composer settings")
-	clickOriginalSize(t, tt, "Ctrl+Enter")
+	editor := d.editor
+	clickOriginalSize(t, tt, composerModifiedEnterLabel())
+	if editor == nil || editor != d.editor {
+		t.Fatal("changing the send key replaced the editor")
+	}
 	if d.preferences.submitShortcut() != composer.SubmitModEnter {
 		t.Fatal("could not choose modified Enter to submit")
 	}
@@ -62,6 +66,9 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	clickOriginalSize(t, tt, "Enter")
+	if editor != d.editor {
+		t.Fatal("restoring Enter replaced the editor")
+	}
 	clickOriginalSize(t, tt, "Keyboard shortcuts")
 	if !tt.HasText("Ctrl+Enter") && !tt.HasText("⌘+Enter") {
 		t.Fatal("Keyboard shortcuts popover did not dynamically switch override to Ctrl/⌘+Enter in Enter mode")

@@ -230,7 +230,6 @@ func renderComposer(d *composerDemo, compactPreview bool) {
 	d.composerVoice.schedule(stage, &d.Composer)
 	stage.Children(func() {
 		type composerCfg struct {
-			shortcut    composer.SubmitShortcut
 			slots       int
 			hidePreview bool
 		}
@@ -240,7 +239,6 @@ func renderComposer(d *composerDemo, compactPreview bool) {
 				slots = 1
 			}
 			return composerCfg{
-				shortcut:    d.shortcut(),
 				slots:       slots,
 				hidePreview: !d.DraftPreview.Get(),
 			}
@@ -248,7 +246,7 @@ func renderComposer(d *composerDemo, compactPreview bool) {
 			composer.Composer(&d.Composer, composer.Options{
 				SendModeVisibility: composer.SendModeHidden,
 				Status:             d.status,
-				SubmitShortcut:     cfg.shortcut,
+				SubmitShortcut:     ui.Untrack(d.shortcut),
 				MinLines:           minLines,
 				MaxLines:           maxLines,
 				DisableExpand:      compactPreview,
@@ -276,6 +274,7 @@ func renderComposer(d *composerDemo, compactPreview bool) {
 					d.StatusKey.Set("idle")
 				},
 			}).Key("composer-shell")
+			watchComposerSubmitShortcut(&d.Composer, d.shortcut)
 		})
 	})
 }
@@ -488,7 +487,7 @@ func (s *State) composerSections() documentDetail {
 						"ShortcutLabel",
 						d.ShortcutKey,
 						[]segmented.SegmentOption{
-							{ID: "mod-enter", Label: composerCopy(locale, "ShortcutModEnter")},
+							{ID: "mod-enter", Label: galleryText(locale, "composerShellShortcutModEnter", map[string]any{"shortcut": composerModifiedEnterLabel()})},
 							{ID: "enter", Label: composerCopy(locale, "ShortcutEnter")},
 						},
 					},

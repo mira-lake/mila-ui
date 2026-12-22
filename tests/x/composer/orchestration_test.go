@@ -184,6 +184,16 @@ func TestOrchestrationEnterEnqueuesAndCtrlEnterSteers(t *testing.T) {
 	if f.state.OrchestrationTurnCount() != 1 {
 		t.Fatalf("expected Ctrl+Enter steer to bypass orchestration queue, got %d turns", f.state.OrchestrationTurnCount())
 	}
+
+	f.state.SetSubmitShortcut(composer.SubmitModEnter)
+	tt.Frame()
+	tt.Type("next in queue")
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	tt.Type("steer now")
+	tt.Key(ui.Alt, ui.KeyEnter)
+	if len(f.submits) != 4 || f.submits[2].Mode != composer.SendModeQueue || f.submits[3].Mode != composer.SendModeSteer {
+		t.Fatalf("live switch did not move queue and steer together: %+v", f.submits)
+	}
 }
 
 func TestOrchestrationCheckoutAutoStashCommitAndCancel(t *testing.T) {
@@ -391,8 +401,22 @@ func TestOrchestrationCheckoutRespectsSubmitModEnterAndOverviewCheckboxes(t *tes
 		t.Fatal("CheckoutBlock(#1) failed")
 	}
 	tt.Frame()
-	if !tt.HasText("Ctrl+↵ · Save") {
-		t.Fatal("expected checkout banner to display Ctrl+↵ shortcut under SubmitModEnter")
+	want := "Ctrl+↵ · Save"
+	if ui.Cmd == ui.Super {
+		want = "⌘+↵ · Save"
+	}
+	if !tt.HasText(want) {
+		t.Fatalf("missing checkout shortcut %q", want)
+	}
+	state.SetSubmitShortcut(composer.SubmitEnter)
+	tt.Frame()
+	if !tt.HasText("Enter · Save") || tt.HasText(want) || !state.HasActiveCheckout() {
+		t.Fatal("checkout did not switch to plain Enter in place")
+	}
+	state.SetSubmitShortcut(composer.SubmitModEnter)
+	tt.Frame()
+	if !tt.HasText(want) || tt.HasText("Enter · Save") {
+		t.Fatal("checkout did not restore the modified shortcut")
 	}
 	if err := tt.Click("Message composer"); err != nil {
 		t.Fatalf("focus composer: %v", err)

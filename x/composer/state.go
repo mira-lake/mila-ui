@@ -51,6 +51,13 @@ const (
 	SubmitEnter
 )
 
+func normalizeSubmitShortcut(key SubmitShortcut) SubmitShortcut {
+	if key == SubmitEnter {
+		return SubmitEnter
+	}
+	return SubmitModEnter
+}
+
 // SendMode chooses how a non-empty draft is dispatched while StatusStreaming
 // is active. Switching modes never submits the draft on its own.
 type SendMode uint8
@@ -317,11 +324,12 @@ type orchestrationState struct {
 // preparation work, decoded thumbnails, viewer state, and stashes are disposed
 // promptly; a closed State cannot be reused.
 type State struct {
-	closed       bool
-	canInteract  func() bool
-	deferAnchors func()
-	changes      *ui.Signal[uint64]
-	queueChanges *ui.Signal[uint64]
+	closed         bool
+	mountedOptions *Options
+	canInteract    func() bool
+	deferAnchors   func()
+	changes        *ui.Signal[uint64]
+	queueChanges   *ui.Signal[uint64]
 
 	// Text holds the active draft text synchronized with the mounted multiline editor.
 	Text string
@@ -462,6 +470,28 @@ func normalizeLineBounds(minLines, maxLines int) (int, int) {
 		hi = lo
 	}
 	return lo, hi
+}
+
+// SetSubmitShortcut changes the mounted editor's send key on the window
+// thread. It preserves the selection and undo history. Each new mount starts
+// with Options.SubmitShortcut.
+func (s *State) SetSubmitShortcut(shortcut SubmitShortcut) {
+	shortcut = normalizeSubmitShortcut(shortcut)
+	if s == nil || s.mountedOptions == nil || s.mountedOptions.SubmitShortcut == shortcut {
+		return
+	}
+	s.mountedOptions.SubmitShortcut = shortcut
+	s.Refresh()
+}
+
+// SetUsageBorderEnabled toggles the mounted composer's remaining-usage
+// border on the window thread. Each new mount starts with UsageBorder.Enabled.
+func (s *State) SetUsageBorderEnabled(enabled bool) {
+	if s == nil || s.mountedOptions == nil || s.mountedOptions.UsageBorder.Enabled == enabled {
+		return
+	}
+	s.mountedOptions.UsageBorder.Enabled = enabled
+	s.Refresh()
 }
 
 // SetLineBounds updates the live minimum and maximum auto-grow line bounds of

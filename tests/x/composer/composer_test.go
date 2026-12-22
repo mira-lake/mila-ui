@@ -1004,6 +1004,143 @@ func TestReactiveVoiceAndSendTooltips(t *testing.T) {
 	check("Sending", true)
 }
 
+func TestLiveSubmitShortcutAndUsageKeepEditor(t *testing.T) {
+	st := composer.NewState()
+	t.Cleanup(st.Close)
+	st.SetSubmitShortcut(composer.SubmitModEnter)
+	st.SetUsageBorderEnabled(true)
+	var editor *ui.TextAreaElement
+	var remount *ui.Signal[int]
+	var sent []string
+	var usageReads int
+	h := testkit.New(t, func() {
+		remount = ui.NewSignal(0)
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			ui.DynamicOn(remount.Get, func(_ int) {
+				composer.Composer(st, composer.Options{
+					Label:          func() string { return "Draft" },
+					SubmitShortcut: composer.SubmitEnter,
+					OnEditor:       func(ed *ui.TextAreaElement) { editor = ed },
+					OnSubmit:       func(ev composer.SubmitEvent) { sent = append(sent, ev.Text) },
+					UsageBorder: composer.UsageBorderOptions{
+						Remaining: func() float64 { usageReads++; return 72 },
+					},
+				})
+			})
+		})
+	}, testkit.WithSize(720, 320), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	focus := func() { h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Draft"))) }
+	focus()
+	h.Type("hello world")
+	h.Frame()
+	sendHint := func() string { return h.MustAccessByRole(ui.RoleButton, "Send").Description }
+	if hint := sendHint(); hint != "Send (Enter)" || usageReads != 0 {
+		t.Fatalf("unmounted update leaked into initial options: %q, reads=%d", hint, usageReads)
+	}
+	first := editor
+	editor.SetTextSelection(2, 7)
+	h.Frame()
+	st.SetSubmitShortcut(composer.SubmitModEnter)
+	st.SetUsageBorderEnabled(true)
+	h.Frame()
+	if a, b := editor.TextSelection(); a != 2 || b != 7 || editor != first || usageReads == 0 {
+		t.Fatalf("live update changed selection or editor, or missed usage: %d..%d same=%v reads=%d", a, b, editor == first, usageReads)
+	}
+	want := "Send (Ctrl+Enter)"
+	if ui.Cmd == ui.Super {
+		want = "Send (⌘+Enter)"
+	}
+	if got := sendHint(); got != want {
+		t.Fatalf("updated send hint = %q, want %q", got, want)
+	}
+	h.Type("X")
+	h.Frame()
+	if st.Text != "heXorld" {
+		t.Fatalf("replacement = %q", st.Text)
+	}
+	st.SetSubmitShortcut(composer.SubmitEnter)
+	st.SetUsageBorderEnabled(false)
+	h.Frame()
+	usageReads = 0
+	h.Key(ui.Cmd, ui.KeyZ)
+	h.Frame()
+	if st.Text != "hello world" || usageReads != 0 {
+		t.Fatalf("undo = %q, disabled border reads = %d", st.Text, usageReads)
+	}
+	st.SetSubmitShortcut(composer.SubmitModEnter)
+	h.Frame()
+	editor.SetTextSelection(11, 11)
+	h.Key(0, ui.KeyEnter)
+	h.Type("next")
+	h.Frame()
+	if len(sent) != 0 || st.Text != "hello world\nnext" {
+		t.Fatalf("Enter sent %q or failed to insert newline: %q", sent, st.Text)
+	}
+	h.Key(ui.Cmd, ui.KeyEnter)
+	h.Frame()
+	if len(sent) != 1 || sent[0] != "hello world\nnext" {
+		t.Fatalf("modified Enter sent %q", sent)
+	}
+	st.SetSubmitShortcut(composer.SubmitEnter)
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+	if len(sent) != 2 || editor != first {
+		t.Fatalf("switching back sent %q, same editor = %v", sent, editor == first)
+	}
+	st.SetSubmitShortcut(composer.SubmitModEnter)
+	st.SetUsageBorderEnabled(true)
+	h.Frame()
+	remount.Set(1)
+	h.Frame()
+	usageReads = 0
+	focus()
+	h.Type("!")
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+	if len(sent) != 3 || editor == first || usageReads != 0 {
+		t.Fatalf("new mount did not use its own options: sent %q same=%v reads=%d", sent, editor == first, usageReads)
+	}
+	st.Close()
+	st.SetSubmitShortcut(composer.SubmitModEnter)
+	st.SetUsageBorderEnabled(true)
+	h.Frame()
+	if usageReads != 0 {
+		t.Fatal("closed composer resumed reading usage")
+	}
+}
+
+func TestLiveSubmitShortcutKeepsPreedit(t *testing.T) {
+	st := composer.NewState()
+	t.Cleanup(st.Close)
+	var editor *ui.TextAreaElement
+	h := testkit.New(t, func() {
+		composer.Composer(st, composer.Options{
+			Label:    func() string { return "Draft" },
+			OnEditor: func(ed *ui.TextAreaElement) { editor = ed },
+			OnSubmit: func(composer.SubmitEvent) { t.Fatal("submitted while composing") },
+		})
+	}, testkit.WithSize(720, 320))
+	h.Frame()
+	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Draft")))
+	h.Type("draft")
+	h.Compose("nihao", 5)
+	first := editor
+	st.SetSubmitShortcut(composer.SubmitEnter)
+	st.SetUsageBorderEnabled(true)
+	h.Frame()
+	if editor != first || !editor.Composing() {
+		t.Fatal("changing preferences interrupted composition")
+	}
+	h.Key(0, ui.KeyEnter)
+	h.Compose("", 0)
+	if st.Text != "draft" {
+		t.Fatalf("changing preferences modified the draft: %q", st.Text)
+	}
+}
+
 func TestComposerOnTextChangeTracksTypingUndoRedoAndIgnoresReplaceDraft(t *testing.T) {
 	st := composer.NewState()
 	var seen []string
