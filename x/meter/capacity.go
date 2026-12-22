@@ -237,20 +237,8 @@ func ContextCapacity(st *ContextCapacityState, o ContextCapacityOptions) ui.Elem
 					}
 					return s.Of(attrs...)
 				}),
-			).Tooltip(func() string {
-				if popoverOpenSig.Get() {
-					return ""
-				}
-				if readComp().Phase == ContextCompactionRunning {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "capacityCompactingTooltip", nil)
-				}
-				tip := labelMemo.Get()
-				v := readSnap()
-				if ratioMemo.Get().known && v.Used.Text != "" && v.Window.Text != "" {
-					tip += " · " + v.Used.Text + " / " + v.Window.Text
-				}
-				return tip
-			})
+			)
+			pv.mountPreview(triggerBtn, labelMemo.Get)
 		} else {
 			triggerBtn.Style(s.Dynamic(func() s.Attr {
 				if popoverOpenSig.Get() && !avail.disabled.Get() {
@@ -377,6 +365,10 @@ func sameCapacityDetailRows(a, b *capacityDetailRows) bool {
 	return slices.Equal(a.keys, b.keys) && maps.Equal(a.byKey, b.byKey)
 }
 
+func capacityAmounts(used, window metercore.Amount) string {
+	return metercore.FormatContextCapacityAmount(used) + " / " + metercore.FormatContextCapacityAmount(window)
+}
+
 func mountContextCapacityPopover(pv *capacityPopoverView) {
 	popAlive := true
 	ui.OnCleanup(func() {
@@ -400,7 +392,7 @@ func mountContextCapacityPopover(pv *capacityPopoverView) {
 		})
 		tone := contextPercentTone(*tok, rk.ratio, rk.known).Mark
 		cols := resolveContextItemColors(nil, *tok, v.Categories, plan.Items, tone, true)
-		ratioText := metercore.FormatContextCapacityAmount(coreSnap.Used) + " / " + metercore.FormatContextCapacityAmount(coreSnap.Window)
+		ratioText := capacityAmounts(coreSnap.Used, coreSnap.Window)
 		return &capacityPlanSnap{
 			snap:      coreSnap,
 			plan:      plan,

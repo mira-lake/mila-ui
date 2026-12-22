@@ -110,15 +110,20 @@ open popover and retain the detail-expanded preference for the next opening.
 `Context-03` that closes the popover on click), `CompactDisabled` (`prop.Bool`),
 `ReserveLabel` (`prop.Text`, naming the optional hatched `ContextSnapshot.Buffer`
 reserve segment right-aligned on complete budgets and listed in the expanded
-budget table), `Compact` (a 28-DIP ring-only icon trigger with an automatic
-occupancy hover tooltip for dense toolbars), and `Placement` (forwarded to
-`surface.PopoverWith`, such as `surface.PlacementAboveEnd`). Compaction state
+budget table), `Compact` (a 28-DIP ring-only icon trigger for dense toolbars),
+and `Placement` (forwarded to `surface.PopoverWith`, such as
+`surface.PlacementAboveEnd`). Compaction state
 (`ContextSnapshot.Compaction`) and reserve buffer (`ContextSnapshot.Buffer`) live
 on `ContextSnapshot`. The popover inherits the active `theme.Adopt` /
 `theme.WithAppearance` scope, native `Element.Disabled`, and ambient reduced
 motion (`theme.WithReducedMotion` / `motion.Adopt`). The trigger aligns naturally
 inside centered rows and applies an active pressed surface fill while its
 popover is open.
+
+Hovering the compact ring shows the occupancy percentage beside the used
+and total amounts, with a neutral track below. These values follow the live
+snapshot and preserve host formatting. The preview closes when the summary
+opens. During compaction the preview shows the current status instead.
 
 The anchored popover uses a calm two-stage disclosure layout at a steady width:
 

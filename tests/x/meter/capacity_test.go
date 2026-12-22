@@ -2,7 +2,6 @@ package meter_test
 
 import (
 	"math"
-	"strings"
 	"testing"
 	"time"
 
@@ -480,21 +479,79 @@ func checkCompactTooltipPlacementAndActiveFill(t *testing.T, mode theme.Appearan
 	sampleX, sampleY := int(trigger.Bounds.X+trigger.Bounds.W/2), int(trigger.Bounds.Y+trigger.Bounds.H-3)
 	initialBg := tt.Image().RGBAAt(sampleX, sampleY)
 
-	// Hovering the compact ring shows an occupancy tooltip.
-	tt.MoveTo(ui.Point{X: trigger.Bounds.X + trigger.Bounds.W/2, Y: trigger.Bounds.Y + trigger.Bounds.H/2})
+	checkPreview := func(want string) {
+		t.Helper()
+		tt.Advance(time.Second)
+		var names []string
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleTooltip {
+				names = append(names, node.Name)
+			}
+		}
+		if len(names) != 1 || names[0] != want || st.Open() || len(reads) != 0 {
+			t.Fatalf("hover: tooltips=%q open=%v reads=%v, want one read-only tooltip %q", names, st.Open(), reads, want)
+		}
+	}
+	center := ui.Point{X: trigger.Bounds.X + trigger.Bounds.W/2, Y: trigger.Bounds.Y + trigger.Bounds.H/2}
+	tt.MoveTo(center)
+	checkPreview("Context capacity 46.4% · 464 / 1000")
+
+	// Keep the pointer still while the host changes both the reading and its formatting.
+	next := st.Snapshot()
+	next.Percent = "62.50%"
+	next.Used = meter.ContextAmount{Known: true, Amount: 625, Text: "625"}
+	next.Window.Text = "1,000"
+	if !st.Update(v.Ref, next) {
+		t.Fatal("hover update rejected")
+	}
+	checkPreview("Context capacity 62.50% · 625 / 1,000")
+	pct, hasPct := tt.Find(next.Percent)
+	amounts, hasAmounts := tt.Find("625 / 1,000")
+	sameRow := max(pct.Y, amounts.Y) < min(pct.Y+pct.H, amounts.Y+amounts.H)
+	if !hasPct || !hasAmounts || !sameRow || pct.X+pct.W > amounts.X {
+		t.Errorf("want updated percentage and amounts side by side, got %+v and %+v, texts=%v", pct, amounts, tt.Texts())
+	}
+	next.Compaction = meter.ContextCompaction{ID: "compact", Phase: meter.ContextCompactionRunning}
+	st.Update(v.Ref, next)
+	checkPreview("Compacting context…")
+	if !tt.HasExactText("Compacting context…") || tt.HasExactText(next.Percent) {
+		t.Fatalf("compaction did not replace the reading: %v", tt.Texts())
+	}
+	next.Compaction = meter.ContextCompaction{}
+	next.Used = meter.ContextAmount{}
+	st.Update(v.Ref, next)
+	checkPreview("Context capacity — · — / 1,000")
+	if !tt.HasExactText("—") || !tt.HasExactText("— / 1,000") || tt.HasExactText(next.Percent) {
+		t.Fatalf("unknown reading retained an earlier percentage: %v", tt.Texts())
+	}
+	next.Window = meter.ContextAmount{}
+	st.Update(v.Ref, next)
+	checkPreview("Context capacity —")
+	next.Used = meter.ContextAmount{Known: true, Amount: math.NaN()}
+	next.Window = meter.ContextAmount{Known: true, Amount: math.Inf(1)}
+	st.Update(v.Ref, next)
+	checkPreview("Context capacity —")
+	if !tt.HasExactText("—") || tt.HasExactText("— / —") {
+		t.Fatalf("invalid amounts should leave just the unknown percentage: %v", tt.Texts())
+	}
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Advance(time.Second)
-	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
-	tipText := tip.Name
-	if tipText == "" {
-		tipText = strings.Join(tt.Texts(), "\n")
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok || tt.HasExactText("—") {
+		t.Fatal("compact reading remained after pointer left")
 	}
-	if !ok || !strings.Contains(tipText, "46.4%") || !strings.Contains(tipText, "464 / 1000") {
-		t.Fatalf("compact hover tooltip = %+v texts=%v (found=%v), want percentage and amounts", tip, tt.Texts(), ok)
+	if !st.Update(next.Ref, v) {
+		t.Fatal("restoring original reading failed")
 	}
+	tt.MoveTo(center)
+	checkPreview("Context capacity 46.4% · 464 / 1000")
 
 	// Open the popover and check active background fill and upward placement.
 	if err := tt.Click("Context capacity 46.4%"); err != nil {
 		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatal("compact tooltip remained while details were open")
 	}
 	// Move pointer away so active fill comes from st.Open rather than hover.
 	tt.MoveTo(ui.Point{X: 2, Y: 2})
@@ -518,6 +575,12 @@ func checkCompactTooltipPlacementAndActiveFill(t *testing.T, mode theme.Appearan
 	}
 	if popup.Bounds.Y < 11.5 || popup.Bounds.Y+popup.Bounds.H > trigger.Bounds.Y-3.5 {
 		t.Fatalf("expected upward capacity popover above %+v, got %+v", trigger.Bounds, popup.Bounds)
+	}
+	// A click dismisses an existing hover. Re-enter to test the open popover's guard.
+	tt.MoveTo(center)
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok || !st.Open() {
+		t.Fatal("hover while the popover was open should leave only the popover")
 	}
 	if err := tt.Click("Details"); err != nil {
 		t.Fatal(err)
