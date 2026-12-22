@@ -503,8 +503,7 @@ func tagText(tokens ui.Reader[*theme.Tokens], size Size, mono bool, readLabel fu
 		s.FontWeight(weight),
 		s.LineHeight(1.33),
 		s.MinWidth(0),
-		s.NoWrap(true),
-		s.MaxLines(1),
+		s.SingleLine(true),
 		s.Ellipsis("…"),
 		s.Shrink(1),
 	)

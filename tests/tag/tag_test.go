@@ -1106,3 +1106,41 @@ func TestTagDisabledContracts(t *testing.T) {
 		})
 	})
 }
+
+func TestTagSingleWordLabelTruncatesWithoutOverlappingTrailingChild(t *testing.T) {
+	renderNarrow := func(model string) []byte {
+		var suffixRect ui.Rect
+		tt := testkit.New(t, func() {
+			ui.Row().Style(s.Width(108), s.MinWidth(0), s.Align(s.Center)).Children(func() {
+				tag.Tag(model, tag.Options{
+					Icon:       icons.CircleDot,
+					Borderless: true,
+				}).Children(func() {
+					ui.Text("· low").Style(s.SingleLine(true), s.NoShrink(true))
+				})
+			})
+		}, testkit.WithSize(160, 48), testkit.WithMode(theme.AppearanceDark))
+		lbl, ok := tt.Find(model)
+		if !ok {
+			t.Fatalf("missing tag label %q", model)
+		}
+		suffix, ok := tt.Find("· low")
+		if !ok {
+			t.Fatal("missing trailing child text")
+		}
+		if lbl.X+lbl.W > suffix.X+0.5 {
+			t.Fatalf("label box overlaps trailing child: label=%+v suffix=%+v", lbl, suffix)
+		}
+		suffixRect = suffix
+		return encodeSubImage(t, tt.Image(), suffixRect)
+	}
+
+	// Changing the primary label from a short model to a long single-word model
+	// must ellipsize inside its shrunk box and never paint glyphs into "· low".
+	// Keep both tags wide enough to fill the 108px row so suffix sits at the same X.
+	longA := renderNarrow("GPT-6.3-Astra-Alpha")
+	longB := renderNarrow("WWWWW-9.9-Omega-ZZZZ")
+	if !bytes.Equal(longA, longB) {
+		t.Fatal("long single-word tag label painted outside its bounds into the trailing child")
+	}
+}
