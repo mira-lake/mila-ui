@@ -182,7 +182,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 					}
 					if isLast {
 						btn.Current(ui.CurrentPage).Style(paintutil.PrimaryText(tokens), s.FontWeight(600))
-						if kind == browserList && !v.disabled {
+						if !v.disabled {
 							btn.Style(s.Disabled(s.TextColor(tokens.Peek().Text.Primary)))
 						}
 					}
