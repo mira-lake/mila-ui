@@ -294,3 +294,45 @@ func TestTranslucentTerminalCaret(t *testing.T) {
 		t.Fatalf("caret intensities = %d and %d", full, half)
 	}
 }
+
+func TestToolIconMotionBoundaries(t *testing.T) {
+	ink := s.RGB(235, 240, 248)
+	for _, name := range []string{"terminal", "search", "file-text", "file-pen-line", "layers", "plug", "globe"} {
+		t.Run(name, func(t *testing.T) {
+			anim, ok := icons.AnimatedByName(name)
+			if !ok {
+				t.Fatalf("missing recipe %q", name)
+			}
+			frame := func(phase float32, hover bool) []byte {
+				return renderIconImage(t, 14, func(p *ui.Painter, r ui.Rect) {
+					anim.Paint(p, r, ink, phase, hover)
+				}).Pix
+			}
+			rest := frame(0, false)
+			for _, phase := range []float32{.42, .7, .99} {
+				if !bytes.Equal(rest, frame(phase, false)) || anim.SettleDuration(phase) != 0 {
+					t.Errorf("running phase %g should be at rest without settling", phase)
+				}
+			}
+			if bytes.Equal(rest, frame(.65, true)) {
+				t.Error("hover ended early during the action")
+			}
+			for _, hover := range []bool{false, true} {
+				if !bytes.Equal(rest, frame(1, hover)) || !bytes.Equal(rest, frame(0, hover)) {
+					t.Errorf("hover=%t: motion endpoints differ from rest", hover)
+				}
+			}
+			for _, phase := range []float32{.09, .18, .31, .63, .89} {
+				start := frame(phase, false)
+				settle := func(progress float32) []byte {
+					return renderIconImage(t, 14, func(p *ui.Painter, r ui.Rect) {
+						anim.PaintSettle(p, r, ink, phase, progress)
+					}).Pix
+				}
+				if !bytes.Equal(start, settle(0)) || !bytes.Equal(rest, settle(1)) {
+					t.Errorf("settle from phase %g did not match its endpoints", phase)
+				}
+			}
+		})
+	}
+}

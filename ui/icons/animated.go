@@ -31,7 +31,7 @@ type layerKind uint8
 const (
 	layerStatic layerKind = iota
 	layerMeridian
-	layerPlugCord
+	layerHighlight
 	layerPenLine
 )
 
@@ -90,6 +90,11 @@ func (l *animatedLayer) ensureParsed() [][]vecCmd {
 		for _, c := range l.circles {
 			out = append(out, circleVecCmds(c.cx, c.cy, c.r))
 		}
+		// Batch the fixed circle and its adjoining stroke into one mask.
+		if len(l.circles) == 1 && len(l.paths) == 1 && len(l.keys) == 0 && len(l.hoverKeys) == 0 {
+			out[0] = append(out[0], out[1]...)
+			out = out[:1]
+		}
 		l.parsed = out
 	})
 	return l.parsed
@@ -100,7 +105,9 @@ func (l *animatedLayer) ensureParsed() [][]vecCmd {
 // concurrent read-only use across windows.
 type Animated struct {
 	name          string
+	background    func() *ui.SVG
 	loopPeriod    time.Duration
+	loopPause     time.Duration
 	hoverDuration time.Duration
 	spinMod       float32
 	layers        []animatedLayer
@@ -197,6 +204,15 @@ func (a *Animated) SettleDuration(fromPhase float32) time.Duration {
 	return animatedSettleDefault
 }
 
+// actionPhase maps only running samples onto the active part of the cycle.
+// Hover plays the full action once, without the trailing pause.
+func (a *Animated) actionPhase(phase float32) float32 {
+	if a.loopPause <= 0 || a.loopPause >= a.loopPeriod {
+		return phase
+	}
+	return min(1, phase*float32(a.loopPeriod)/float32(a.loopPeriod-a.loopPause))
+}
+
 // Paint draws the animated glyph at normalized phase in [0, 1] inside r using
 // color c. When hover is true, any hover-specific keyframe curve is used.
 func (a *Animated) Paint(p *ui.Painter, r ui.Rect, c s.Color, phase float32, hover bool) {
@@ -209,6 +225,9 @@ func (a *Animated) Paint(p *ui.Painter, r ui.Rect, c s.Color, phase float32, hov
 		if !hover && phase != 1 {
 			u = wrapPhase(phase)
 		}
+	}
+	if !hover {
+		u = a.actionPhase(u)
 	}
 	a.paintWith(p, r, c, func(layer *animatedLayer) layerPose {
 		keys := layer.keys
@@ -255,9 +274,13 @@ func (a *Animated) PaintSettle(p *ui.Painter, r ui.Rect, c s.Color, fromPhase, p
 			}
 		}
 	}
+	action := a.actionPhase(from)
 	a.paintWith(p, r, c, func(layer *animatedLayer) layerPose {
-		start := evalKeys(layer.keys, from)
+		start := evalKeys(layer.keys, action)
 		target := rest
+		if layer.kind == layerHighlight {
+			target.tx, target.ty = start.tx, start.ty
+		}
 		if layer.kind == layerMeridian && start.param > .5 {
 			target.param = 1
 		}
@@ -272,7 +295,7 @@ func (a *Animated) PaintSettle(p *ui.Painter, r ui.Rect, c s.Color, fromPhase, p
 }
 
 func (a *Animated) isAtRest(phase float32) bool {
-	p := wrapPhase(phase)
+	p := a.actionPhase(wrapPhase(phase))
 	rest := restPose()
 	for i := range a.layers {
 		layer := &a.layers[i]
@@ -284,6 +307,9 @@ func (a *Animated) isAtRest(phase float32) bool {
 }
 
 func poseAtRest(pose, rest layerPose, kind layerKind, spinMod float32) bool {
+	if kind == layerHighlight {
+		return pose.param <= .01
+	}
 	rotDist := abs32(pose.rot - rest.rot)
 	if spinMod > 0 {
 		mod := float32(math.Mod(math.Abs(float64(pose.rot)), float64(spinMod)))
@@ -307,6 +333,9 @@ func poseAtRest(pose, rest layerPose, kind layerKind, spinMod float32) bool {
 // paintWith transforms vector geometry directly into native DIP coordinates so
 // MyGo rasterizes strokes at exact display DPI with zero bilinear resampling.
 func (a *Animated) paintWith(p *ui.Painter, r ui.Rect, c s.Color, sample func(*animatedLayer) layerPose) {
+	if a.background != nil {
+		p.Icon(a.background(), r, c)
+	}
 	scale := min(r.W, r.H) / animatedViewBox
 	ox := r.X + (r.W-animatedViewBox*scale)/2
 	oy := r.Y + (r.H-animatedViewBox*scale)/2
@@ -318,6 +347,9 @@ func (a *Animated) paintWith(p *ui.Painter, r ui.Rect, c s.Color, sample func(*a
 	for i := range a.layers {
 		layer := &a.layers[i]
 		pose := sample(layer)
+		if layer.kind == layerHighlight {
+			pose.alpha = pose.param
+		}
 		if pose.alpha <= .01 {
 			continue
 		}
@@ -334,8 +366,6 @@ func (a *Animated) paintWith(p *ui.Painter, r ui.Rect, c s.Color, sample func(*a
 		switch layer.kind {
 		case layerMeridian:
 			drawMeridianLayer(p, scratch, layer, m, pose.param, strokeW, ink)
-		case layerPlugCord:
-			drawPlugCordLayer(p, scratch, m, pose.param, strokeW, ink)
 		case layerPenLine:
 			drawPenLineLayer(p, scratch, m, pose.param, strokeW, ink)
 		default:
@@ -359,54 +389,28 @@ func drawStaticLayer(p *ui.Painter, scratch *ui.Path, layer *animatedLayer, m af
 	}
 }
 
-// drawMeridianLayer renders the globe meridian at constant stroke width across
-// 3D horizontal rotation, avoiding horizontal stroke thinning at 14 DIP.
-func drawMeridianLayer(p *ui.Painter, scratch *ui.Path, layer *animatedLayer, m affine2D, param, width float32, ink s.Color) {
-	if math.Abs(float64(param)) < 1e-3 {
-		drawStaticLayer(p, scratch, layer, m, 0, 1, width, ink)
-		return
+// Project one original meridian across the equator. Fade its neighbours
+// near the rim so the poles stay anchored and the stroke width stays uniform.
+func drawMeridianLayer(p *ui.Painter, scratch *ui.Path, layer *animatedLayer, m affine2D, phase, width float32, ink s.Color) {
+	if phase == 1 {
+		phase = 0
 	}
-	k := float32(math.Abs(math.Cos(math.Pi * float64(param))))
-	scratch.Reset().Cap(ui.RoundCap).Join(ui.RoundJoin)
-	if k < .04 {
-		x0, y0 := m.apply(12, 2)
-		x1, y1 := m.apply(12, 22)
-		scratch.MoveTo(x0, y0).LineTo(x1, y1)
-		p.StrokePath(scratch, width, ink)
-		return
+	draw := func(offset, opacity float32) {
+		if opacity <= .01 {
+			return
+		}
+		projection := m
+		projection.e += 12 * m.a * (1 - offset)
+		projection.a *= offset
+		drawStaticLayer(p, scratch, layer, projection, 0, 1, width, ink.Alpha(opacity))
 	}
-	const (
-		rxMax = float32(4.0)
-		cp1x  = float32(2.57)
-		cp1y  = float32(2.69)
-		cp2dy = float32(3.72)
-	)
-	rx := rxMax * k
-	cx := cp1x * k
-	cube := func(x1, y1, x2, y2, x, y float32) {
-		ax1, ay1 := m.apply(x1, y1)
-		ax2, ay2 := m.apply(x2, y2)
-		ax, ay := m.apply(x, y)
-		scratch.CubeTo(ax1, ay1, ax2, ay2, ax, ay)
+	draw(1-2*phase, 1)
+	// The second meridian disappears at the rim and re-enters opposite it.
+	if phase < .5 {
+		draw(-1-2.5*phase, applyEase(1-2*phase, easeInOut))
+	} else {
+		draw(1+2.5*(1-phase), applyEase(2*phase-1, easeInOut))
 	}
-	mx, my := m.apply(12, 2)
-	scratch.MoveTo(mx, my)
-	cube(12+cx, 2+cp1y, 12+rx, 12-cp2dy, 12+rx, 12)
-	cube(12+rx, 12+cp2dy, 12+cx, 22-cp1y, 12, 22)
-	cube(12-cx, 22-cp1y, 12-rx, 12+cp2dy, 12-rx, 12)
-	cube(12-rx, 12-cp2dy, 12-cx, 2+cp1y, 12, 2)
-	scratch.Close()
-	p.StrokePath(scratch, width, ink)
-}
-
-// drawPlugCordLayer keeps the plug cord anchored at (12, 22) and seamlessly
-// joined to the translating plug body at (12, 17 + dy) with uniform stroke.
-func drawPlugCordLayer(p *ui.Painter, scratch *ui.Path, m affine2D, dy, width float32, ink s.Color) {
-	scratch.Reset().Cap(ui.RoundCap).Join(ui.RoundJoin)
-	x0, y0 := m.apply(12, 22)
-	x1, y1 := m.apply(12, 17+dy)
-	scratch.MoveTo(x0, y0).LineTo(x1, y1)
-	p.StrokePath(scratch, width, ink)
 }
 
 // drawPenLineLayer extends the short writing rule in file-pen-line from its

@@ -208,6 +208,7 @@ var rawMillisBudgets = map[string]millisBudget{
 	"ui/icons/animated.go animatedSettleDefault":                      {1, transitionTiming},
 	"ui/icons/animated.go animatedSpinSettleMax":                      {1, transitionTiming},
 	"ui/icons/animated_recipes.go animatedRegistry":                   {26, transitionTiming},
+	"ui/icons/animated_recipes.go toolIconPause":                      {1, ambientPeriod},
 	"ui/icons/morph.go morphDefaultDuration":                          {1, transitionTiming},
 	"ui/imageviewer/flight.go flightExitDuration":                     {1, transitionTiming},
 	"ui/imageviewer/flight.go openFlightDuration":                     {1, transitionTiming},
