@@ -362,10 +362,8 @@ func (p Prefs) ActiveFacetCount() int {
 	return n
 }
 
-// ActiveViewFilterCount reports the total number of active view-menu filter
-// conditions (facet dimensions, hide toggles, and hidden projects), excluding
-// quick search and AttentionOnly.
-func (p Prefs) ActiveViewFilterCount(projectCount int, projectIDAt func(int) string) int {
+// ActiveViewFilterCount counts session facets and hide toggles in the view menu.
+func (p Prefs) ActiveViewFilterCount() int {
 	n := p.ActiveFacetCount()
 	if p.HideHibernated {
 		n++
@@ -373,20 +371,15 @@ func (p Prefs) ActiveViewFilterCount(projectCount int, projectIDAt func(int) str
 	if p.HideEmptyWorktrees && p.ShowWorktrees() {
 		n++
 	}
-	if p.HiddenProjectCount(projectCount, projectIDAt) > 0 {
-		n++
-	}
 	return n
 }
 
-// HasActiveFilters reports whether any persistent filter (AttentionOnly, filter
-// facets, hide toggles, or hidden projects) is currently active.
-func (p Prefs) HasActiveFilters(projectCount int, projectIDAt func(int) string) bool {
-	return p.AttentionOnly || p.ActiveViewFilterCount(projectCount, projectIDAt) > 0
+// HasActiveFilters reports whether a session filter or attention mode is active.
+func (p Prefs) HasActiveFilters() bool {
+	return p.AttentionOnly || p.ActiveViewFilterCount() > 0
 }
 
-// ClearFilters resets AttentionOnly, filter facets, hide toggles, and
-// HiddenProjects while preserving Sort, display toggles, and SectionCollapsed.
+// ClearFilters preserves project visibility, sort, display and section collapse.
 func (p *Prefs) ClearFilters() {
 	if p == nil {
 		return
@@ -398,7 +391,6 @@ func (p *Prefs) ClearFilters() {
 	p.ExcludedRuntimes = nil
 	p.UnreadFilter = UnreadAll
 	p.WorkersFilter = WorkersAll
-	p.HiddenProjects = nil
 }
 
 // ResetView restores view-menu sort order, display toggles, visibility, hide
@@ -495,7 +487,7 @@ func (dc DisplayControls) IsModified(prefs Prefs) bool {
 // IsViewModified reports whether the view menu differs from factory defaults.
 func (dc DisplayControls) IsViewModified(prefs Prefs, activeFilters int) bool {
 	return (prefs.Sort == SortName || prefs.Sort == SortStatus) ||
-		activeFilters > 0 ||
+		activeFilters > 0 || prefs.HasAnyHiddenProject() ||
 		dc.IsModified(prefs)
 }
 

@@ -2710,6 +2710,8 @@
       }
     }
   },
+  "workspaceNavAllProjectsHidden": "All projects are hidden",
+  "workspaceNavRestoreProjects": "Show all projects",
   "workspaceNavEmptyFilter": "No sessions match the current filters",
   "workspaceNavEmptyAttention": "No sessions need attention",
   "workspaceNavShowAllProjects": "Show all projects",

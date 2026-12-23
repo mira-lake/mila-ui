@@ -2839,6 +2839,8 @@
       }
     }
   },
+  "workspaceNavAllProjectsHidden": "所有项目均已隐藏",
+  "workspaceNavRestoreProjects": "显示全部项目",
   "workspaceNavEmptyFilter": "当前筛选条件下没有匹配的会话",
   "workspaceNavEmptyAttention": "暂无需要关注的会话",
   "workspaceNavShowAllProjects": "查看全部项目",

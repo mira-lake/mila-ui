@@ -2,6 +2,7 @@ package sidebarcore
 
 import (
 	"encoding/json"
+	"maps"
 	"math"
 	"testing"
 )
@@ -247,8 +248,9 @@ func FuzzPrefsJSONAndNormalization(f *testing.F) {
 		if _, err := json.Marshal(cloned); err != nil {
 			t.Fatalf("re-marshal Prefs failed: %v", err)
 		}
+		hidden := maps.Clone(cloned.HiddenProjects)
 		cloned.ClearFilters()
-		if cloned.ActiveFacetCount() != 0 || cloned.AttentionOnly || cloned.HasAnyHiddenProject() {
+		if cloned.HasActiveFilters() || cloned.HideEmptyWorktrees || !maps.Equal(cloned.HiddenProjects, hidden) {
 			t.Fatalf("ClearFilters left residual filter state: %+v", cloned)
 		}
 	})

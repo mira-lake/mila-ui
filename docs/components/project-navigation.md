@@ -274,6 +274,19 @@ projects, enables the default display options, sorts by recency and expands
 the section. It marshals to `{}`. Pass `Prefs` and `OnPrefsChange` on both
 `WorkspaceSectionBarOptions` and `WorkspaceEmptyFilterOptions`.
 
+Project visibility is a separate preference. Hiding a project leaves the
+session filter count unchanged. `ClearFilters` keeps hidden projects, sort
+order, display settings and section collapse. `ResetView` also restores
+project visibility.
+
+Supply the full project list before filtering through
+`WorkspaceEmptyFilterOptions.Projects`. When every listed project is hidden,
+the footer can show them again without clearing search, session filters or
+visibility choices for projects outside that list. It calls `OnPrefsChange`
+on restore and reserves `OnClear` for clearing filters or leaving priority
+mode. Without the list, the footer can restore all saved projects when
+visibility is the only restriction.
+
 Keep temporary search, menu and disclosure overrides in
 `sidebar.WorkspaceFilterState`. Call its `Track()` method in the tree source
 before `FilterProjects` to follow toolbar changes. After direct host edits

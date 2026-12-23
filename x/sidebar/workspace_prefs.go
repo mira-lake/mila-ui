@@ -207,21 +207,20 @@ func (p WorkspacePrefs) ActiveFacetCount() int {
 	return sidebarcore.Prefs(p).ActiveFacetCount()
 }
 
-// ActiveViewFilterCount reports the total number of active view-menu filter
-// conditions (facet dimensions, hide toggles, and hidden projects), excluding
-// quick search and AttentionOnly.
+// ActiveViewFilterCount counts session facets and hide toggles in the view menu.
+// The count is independent of project visibility, quick search and AttentionOnly.
 func (p WorkspacePrefs) ActiveViewFilterCount(projects []WorkspaceProject) int {
-	return sidebarcore.Prefs(p).ActiveViewFilterCount(len(projects), func(i int) string { return projects[i].ID })
+	return sidebarcore.Prefs(p).ActiveViewFilterCount()
 }
 
-// HasActiveFilters reports whether any persistent filter (AttentionOnly, filter
-// facets, hide toggles, or hidden projects among projects) is currently active.
+// HasActiveFilters reports whether a session filter or attention mode is active.
+// Use HiddenProjectCount to check project visibility separately.
 func (p WorkspacePrefs) HasActiveFilters(projects []WorkspaceProject) bool {
-	return sidebarcore.Prefs(p).HasActiveFilters(len(projects), func(i int) string { return projects[i].ID })
+	return sidebarcore.Prefs(p).HasActiveFilters()
 }
 
-// ClearFilters resets AttentionOnly, filter facets, hide toggles, and
-// HiddenProjects while preserving Sort, display toggles, and SectionCollapsed.
+// ClearFilters resets AttentionOnly, session facets and hide toggles. It keeps
+// project visibility, sort order, display options and section collapse.
 func (p *WorkspacePrefs) ClearFilters() {
 	(*sidebarcore.Prefs)(p).ClearFilters()
 }

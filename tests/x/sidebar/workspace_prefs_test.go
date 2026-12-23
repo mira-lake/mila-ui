@@ -145,9 +145,12 @@ func TestWorkspacePrefsZeroValueJSONAndRoundTrip(t *testing.T) {
 		t.Fatalf("mutating Clone aliased original prefs: orig=%+v", orig)
 	}
 
-	// ClearFilters preserves Sort, display toggles, and SectionCollapsed.
+	// Clearing filters keeps the chosen projects and the display settings.
 	cf := want.Clone()
 	cf.ClearFilters()
+	if cf.IsProjectVisible("p-notes") || cf.ActiveViewFilterCount(projects) != 0 {
+		t.Fatalf("project visibility was cleared or counted as a filter: %+v", cf)
+	}
 	if cf.HasActiveFilters(projects) {
 		t.Fatalf("HasActiveFilters still true after ClearFilters: %+v", cf)
 	}
@@ -161,7 +164,7 @@ func TestWorkspacePrefsZeroValueJSONAndRoundTrip(t *testing.T) {
 	if rv.EffectiveSort() != sidebar.WorkspaceSortRecent || !rv.ShowWorktrees() || !rv.HoverEnabled() || !rv.RevealHighlight() {
 		t.Fatalf("ResetView did not restore defaults: %+v", rv)
 	}
-	if rv.ActiveViewFilterCount(projects) != 0 {
+	if rv.ActiveViewFilterCount(projects) != 0 || !rv.IsProjectVisible("p-notes") {
 		t.Fatalf("ResetView left active view filters: %+v", rv)
 	}
 	if !rv.AttentionOnly || !rv.SectionCollapsed {
@@ -416,6 +419,12 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 	// Close menu, apply a filter so active-filter bar appears, and verify Clear filters fires OnPrefsChange.
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
+	prefs.SetProjectVisible("p-notes", false)
+	host.Post(st.Invalidate)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Clear filters"); ok {
+		t.Fatal("a hidden project alone should leave the filter strip closed")
+	}
 	prefs.HideHibernated = true
 	host.Post(st.Invalidate)
 	tt.Frame()
@@ -429,6 +438,10 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 	if len(snapshots) != before+1 || prefs.HideHibernated || lastSnap().HideHibernated {
 		t.Fatalf("active-filter Clear filters did not notify: count=%d hideHib=%v", len(snapshots)-before, prefs.HideHibernated)
 	}
+	if prefs.IsProjectVisible("p-notes") || lastSnap().IsProjectVisible("p-notes") || tt.HasText("Clear filters") {
+		t.Fatal("clearing a filter should preserve hidden projects in the view and saved preferences")
+	}
+	prefs.ShowAllProjects(projects)
 
 	// EmptyFilterFooter clearing AttentionOnly also fires OnPrefsChange.
 	prefs.AttentionOnly = true

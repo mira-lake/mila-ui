@@ -273,8 +273,8 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 		t.Fatal("AttentionOnly did not update section bar heading to 待关注 · 3")
 	}
 
-	// Hiding all projects while AttentionOnly is active is a combined filter,
-	// so the empty footer must offer ClearFilters (not ShowAllProjects leaving projects hidden).
+	// With no catalog getter, clear the attention filter first and then offer
+	// an explicit recovery action for the remaining visibility preference.
 	for _, p := range projects {
 		prefs.SetProjectVisible(p.ID, false)
 	}
@@ -289,8 +289,17 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	}
 	tt.ClickAt(ui.Point{X: clearCombo.Bounds.X + clearCombo.Bounds.W/2, Y: clearCombo.Bounds.Y + clearCombo.Bounds.H/2})
 	tt.Frame()
-	if prefs.AttentionOnly || prefs.HiddenProjectCount(projects) != 0 {
-		t.Fatalf("combined empty footer clear left stale filters: attn=%v hidden=%d", prefs.AttentionOnly, prefs.HiddenProjectCount(projects))
+	if prefs.AttentionOnly || prefs.HiddenProjectCount(projects) != len(projects) {
+		t.Fatalf("clearing attention changed project visibility: %+v", prefs)
+	}
+	restore, ok := tt.AccessByRole(ui.RoleButton, "显示全部项目")
+	if !ok || !tt.HasText("所有项目均已隐藏") || tt.HasText("清空筛选") {
+		t.Fatalf("missing distinct project recovery action: %v", tt.Texts())
+	}
+	tt.ClickAt(restore.Bounds.Center())
+	tt.Frame()
+	if prefs.HiddenProjectCount(projects) != 0 || tt.HasText("所有项目均已隐藏") {
+		t.Fatal("project recovery did not restore the list")
 	}
 	prefs.AttentionOnly = true
 

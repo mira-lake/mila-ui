@@ -8,6 +8,34 @@ import (
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
+func TestProjectNavigationAllProjectsHidden(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ProjectNavigation-04")
+	tt := newGalleryTester(t, s.View, 1280, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	d := &s.NavWorkbench.Form
+	for _, p := range d.Projects {
+		d.Prefs.SetProjectVisible(p.ID, false)
+	}
+	d.Prefs.SetProjectVisible("unlisted", false)
+	d.Filter.SearchQuery = "mila-ui"
+	d.Filter.Invalidate()
+	tt.Frame()
+	restore, ok := tt.AccessByRole(ui.RoleButton, "显示全部项目")
+	if !ok || restore.Offscreen || restore.Bounds.Center().Y >= 1200/2 || !tt.HasText("所有项目均已隐藏") {
+		t.Fatal("missing recovery action near the project header")
+	}
+	tt.ClickAt(restore.Bounds.Center())
+	tt.Frame()
+	if d.Prefs.HiddenProjectCount(d.Projects) != 0 || d.Prefs.IsProjectVisible("unlisted") || d.Filter.SearchQuery != "mila-ui" {
+		t.Fatal("restoring current projects should preserve search and unrelated visibility settings")
+	}
+	if !tt.HasText("mila-ui") || tt.HasText("docs-site") || tt.HasText("所有项目均已隐藏") {
+		t.Fatal("restored projects did not respect quick search")
+	}
+}
+
 func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
@@ -135,6 +163,15 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	if !s.NavWorkbench.Form.Filter.ViewMenuOpen || !s.NavWorkbench.Form.Prefs.IsProjectVisible("wb-proj-docs") {
 		t.Fatal("ShowAll closed menu or failed to restore hidden project")
 	}
+	docsEye, ok = tt.AccessByRole(ui.RoleMenuItemCheckBox, "docs-site")
+	if !ok {
+		t.Fatal("missing restored project in the visibility menu")
+	}
+	tt.ClickAt(docsEye.Bounds.Center())
+	tt.Frame()
+	if s.NavWorkbench.Form.Prefs.IsProjectVisible("wb-proj-docs") || tt.HasText(navWorkbenchCopy("zh-Hans", "TopClearFilter")) {
+		t.Fatal("project visibility alone must not show the filter strip")
+	}
 
 	// Hover "筛选" -> hover "运行类型" -> uncheck Agent to keep only CLI rows without jumping SelectedID.
 	filterEntry, ok := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "Filter"))
@@ -179,8 +216,8 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	}
 	tt.ClickAt(ui.Point{X: clearBtn.Bounds.X + clearBtn.Bounds.W/2, Y: clearBtn.Bounds.Y + clearBtn.Bounds.H/2})
 	tt.Frame()
-	if s.NavWorkbench.Form.Prefs.ActiveViewFilterCount(s.NavWorkbench.Form.Projects) != 0 || !tt.HasText(navWorkbenchCopy("zh-Hans", "SessRouting")) {
-		t.Fatal("active filter bar clear button did not restore all rows")
+	if s.NavWorkbench.Form.Prefs.ActiveViewFilterCount(s.NavWorkbench.Form.Projects) != 0 || !tt.HasText(navWorkbenchCopy("zh-Hans", "SessRouting")) || tt.HasText("docs-site") {
+		t.Fatal("clearing filters should restore sessions in visible projects only")
 	}
 
 	// Reopen menu and invoke one-shot "全部标为已读": clears unread flags and auto-closes menu.

@@ -9243,6 +9243,7 @@ pkg x/sidebar
     field RevealHighlight bool
   type WorkspaceEmptyFilterOptions struct
     field Prefs *WorkspacePrefs
+    field Projects func() []WorkspaceProject
     field OnPrefsChange func(WorkspacePrefs)
     field OnClear func()
   type WorkspaceFilterState struct

@@ -146,7 +146,7 @@ func mountWorkspaceSectionBar(state *WorkspaceFilterState, readProjects func() [
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Padding(pad[0], pad[1], pad[2], pad[3]))
 	tok := paintutil.ObserveTheme(root)
 	reduced := motion.Reduced()
-	active := ui.NewMemo(func() int { state.Track(); return prefs.ActiveViewFilterCount(readProjects()) })
+	active := ui.NewMemo(func() int { state.Track(); return prefs.ActiveViewFilterCount(nil) })
 
 	cWeak := weak.Make(ui.Current())
 	tr := func(key string, args map[string]any) string {
@@ -452,16 +452,20 @@ type WorkspaceEmptyFilterOptions struct {
 	// Prefs binds persistent filter preferences cleared by the footer action.
 	// Leave nil to fall back to state's internal copy.
 	Prefs *WorkspacePrefs
-	// OnPrefsChange reports a cloned snapshot when the footer clears filters or
-	// exits AttentionOnly.
+	// Projects supplies the complete project list before filtering. The restore
+	// action only reveals projects in this list. If nil, the footer can restore
+	// all saved projects when visibility is the only restriction.
+	Projects func() []WorkspaceProject
+	// OnPrefsChange reports a cloned snapshot after a filter or visibility change.
 	OnPrefsChange func(WorkspacePrefs)
 	// OnClear is invoked after the user activates the footer's clear-filters action.
 	OnClear func()
 }
 
 // WorkspaceEmptyFilterFooter renders the centered empty state shown when active
-// search, priority/attention filtering, or view facets hide every session in a
-// [WorkspaceTree]. Passing a nil state emits a hidden zero-size placeholder and
+// filters or project visibility leave a [WorkspaceTree] empty. Restoring
+// projects preserves the current session filters and search query.
+// Passing a nil state emits a hidden zero-size placeholder and
 // returns an empty element.
 func WorkspaceEmptyFilterFooter(state *WorkspaceFilterState, o WorkspaceEmptyFilterOptions) ui.Element {
 	if state == nil {
@@ -472,41 +476,69 @@ func WorkspaceEmptyFilterFooter(state *WorkspaceFilterState, o WorkspaceEmptyFil
 	if prefs == nil {
 		prefs = &state.fallbackPrefs
 	}
-	c := ui.Current()
 	tok := theme.TokensOf()
-	pureAttention := func() bool { state.Track(); return sidebarcore.Prefs(*prefs).IsPureAttentionFilter(state.SearchQuery) }
-	msg := func() string {
-		if pureAttention() {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "workspaceNavEmptyAttention", nil)
+	type emptyAction uint8
+	const (
+		clearFilters emptyAction = iota
+		leaveAttention
+		restoreProjects
+	)
+	action := func() emptyAction {
+		state.Track()
+		if len(prefs.HiddenProjects) > 0 {
+			if o.Projects != nil {
+				if projects := o.Projects(); len(projects) > 0 && prefs.HiddenProjectCount(projects) == len(projects) {
+					return restoreProjects
+				}
+			} else if strings.TrimSpace(state.SearchQuery) == "" && !prefs.HasActiveFilters(nil) && sidebarcore.Prefs(*prefs).HasAnyHiddenProject() {
+				return restoreProjects
+			}
 		}
-		return i18n.TextFor(i18n.ResolveLocaleIn(c), "workspaceNavEmptyFilter", nil)
-	}
-	btnLabel := func() string {
-		if pureAttention() {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "workspaceNavShowAllProjects", nil)
+		if sidebarcore.Prefs(*prefs).IsPureAttentionFilter(state.SearchQuery) {
+			return leaveAttention
 		}
-		return i18n.TextFor(i18n.ResolveLocaleIn(c), "workspaceNavClearFilter", nil)
+		return clearFilters
 	}
 	return ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceGroup), s.Gap(theme.SpaceTight), s.Align(s.Center)).Children(func() {
-		ui.Text(msg).Style(paintutil.CaptionSize(tok), paintutil.SecondaryText(tok))
-		btn := button.Button(btnLabel, button.Options{
-			Icon:  icons.RotateCcw,
-			Style: button.Style{Variant: button.Neutral, Size: button.Small},
-		})
-		mount.BindGuardedClick(btn, nil, func() {
-			if pureAttention() {
-				prefs.AttentionOnly = false
-				state.Invalidate()
-			} else {
-				state.ClearSearch()
-				prefs.ClearFilters()
+		ui.DynamicOn(action, func(mode emptyAction) {
+			message, label := "workspaceNavEmptyFilter", "workspaceNavClearFilter"
+			switch mode {
+			case restoreProjects:
+				message, label = "workspaceNavAllProjectsHidden", "workspaceNavRestoreProjects"
+			case leaveAttention:
+				message, label = "workspaceNavEmptyAttention", "workspaceNavShowAllProjects"
 			}
-			if o.OnPrefsChange != nil {
-				o.OnPrefsChange(prefs.Clone())
-			}
-			if o.OnClear != nil {
-				o.OnClear()
-			}
+			ui.Text(localized(message)).Style(paintutil.CaptionSize(tok), paintutil.SecondaryText(tok))
+			btn := button.Button(localized(label), button.Options{
+				Icon:  icons.RotateCcw,
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
+			})
+			mount.BindGuardedClick(btn, nil, func() {
+				if mode != ui.Untrack(action) {
+					return
+				}
+				switch mode {
+				case restoreProjects:
+					if o.Projects == nil {
+						prefs.HiddenProjects = nil
+					} else {
+						prefs.ShowAllProjects(ui.Untrack(o.Projects))
+					}
+					state.Invalidate()
+				case leaveAttention:
+					prefs.AttentionOnly = false
+					state.Invalidate()
+				default:
+					prefs.ClearFilters()
+					state.ClearSearch()
+				}
+				if o.OnPrefsChange != nil {
+					o.OnPrefsChange(prefs.Clone())
+				}
+				if mode != restoreProjects && o.OnClear != nil {
+					o.OnClear()
+				}
+			})
 		})
 	})
 }

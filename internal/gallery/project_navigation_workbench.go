@@ -106,13 +106,11 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 					OnViewReset:    func() { d.LastEvent.Set(navWorkbenchCopy(locale, "EventViewReset")) },
 				})
 			})
-		}
-	}
-	var footerFn func()
-	if !compact {
-		footerFn = func() {
 			ui.Show(func() bool { return filtered.Get().empty }, func() {
-				sidebar.WorkspaceEmptyFilterFooter(&d.Filter, sidebar.WorkspaceEmptyFilterOptions{Prefs: &d.Prefs})
+				sidebar.WorkspaceEmptyFilterFooter(&d.Filter, sidebar.WorkspaceEmptyFilterOptions{
+					Prefs:    &d.Prefs,
+					Projects: func() []sidebar.WorkspaceProject { return d.Projects },
+				})
 			})
 		}
 	}
@@ -171,7 +169,6 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 				AnimateChanges: true,
 				Scroll:         d.Scroll,
 				Header:         headerFn,
-				Footer:         footerFn,
 				OnSelectWorktree: func(_, wtID string) {
 					d.SelectedID = wtID
 					d.Filter.Invalidate()

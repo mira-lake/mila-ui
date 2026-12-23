@@ -374,8 +374,8 @@ func TestPrefsCloneAndActions(t *testing.T) {
 	mp.UnreadFilter = UnreadOnly
 	mp.WorkersFilter = WorkersWith
 	mp.SetProjectVisible("p1", false)
-	if mp.ActiveFacetCount() != 4 || mp.ActiveViewFilterCount(len(ids), idAt) != 7 {
-		t.Fatalf("ActiveFacetCount=%d ActiveViewFilterCount=%d", mp.ActiveFacetCount(), mp.ActiveViewFilterCount(len(ids), idAt))
+	if mp.ActiveFacetCount() != 4 || mp.ActiveViewFilterCount() != 6 {
+		t.Fatalf("ActiveFacetCount=%d ActiveViewFilterCount=%d", mp.ActiveFacetCount(), mp.ActiveViewFilterCount())
 	}
 	mp.SetProjectVisible("p1", true)
 	if mp.HiddenProjects != nil {
@@ -385,11 +385,11 @@ func TestPrefsCloneAndActions(t *testing.T) {
 	if !mp.SwitchToManualSort() || mp.SwitchToManualSort() {
 		t.Fatal("SwitchToManualSort transition mismatch")
 	}
-	if !mp.HasActiveFilters(len(ids), idAt) {
+	if !mp.HasActiveFilters() {
 		t.Fatal("HasActiveFilters = false")
 	}
 	mp.ClearFilters()
-	if mp.HasActiveFilters(len(ids), idAt) || mp.Sort != SortManual || !mp.SectionCollapsed {
+	if mp.HasActiveFilters() || mp.Sort != SortManual || !mp.SectionCollapsed {
 		t.Fatalf("ClearFilters unexpected state: %+v", mp)
 	}
 	mp.AttentionOnly = true

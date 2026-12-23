@@ -527,8 +527,8 @@ func TestSteadyStateZeroAllocs(t *testing.T) {
 
 	checkZero("Prefs.HiddenProjectCount+ActiveViewFilterCount+HasActiveFilters", func() {
 		_ = prefs.HiddenProjectCount(len(treeVal), idAt)
-		_ = prefs.ActiveViewFilterCount(len(treeVal), idAt)
-		_ = prefs.HasActiveFilters(len(treeVal), idAt)
+		_ = prefs.ActiveViewFilterCount()
+		_ = prefs.HasActiveFilters()
 	})
 	checkZero("FilterTree pass-through", func() {
 		_, _ = FilterTree(tree, "", Prefs{}, &overrides, &lastSig)
