@@ -670,19 +670,26 @@ func (d *navWorkbenchDemo) pruneSettledArchives() {
 	}
 }
 
+func clearSessionUnread(st *sidebar.SessionStatus) {
+	st.Unread = false
+	if st.Tone == session.Unread {
+		st.Tone = session.Idle
+	}
+}
+
 func (d *navWorkbenchDemo) markSessionRead(sessionID string) {
 	for pi := range d.Projects {
 		p := &d.Projects[pi]
 		for si := range p.Sessions {
 			if p.Sessions[si].ID == sessionID {
-				p.Sessions[si].Status.Unread = false
+				clearSessionUnread(&p.Sessions[si].Status)
 				return
 			}
 		}
 		for wi := range p.Worktrees {
 			for si := range p.Worktrees[wi].Sessions {
 				if p.Worktrees[wi].Sessions[si].ID == sessionID {
-					p.Worktrees[wi].Sessions[si].Status.Unread = false
+					clearSessionUnread(&p.Worktrees[wi].Sessions[si].Status)
 					return
 				}
 			}

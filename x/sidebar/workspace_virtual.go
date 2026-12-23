@@ -16,6 +16,26 @@ type workspaceModel struct {
 	src     *workspaceSource
 	plan    sidebarcore.VirtualPlan
 	virtual bool
+	unread  map[int]bool
+}
+
+// Row indices are stable within one model. Only inspect a collapsed subtree
+// when its row mounts, and discard the result with the source snapshot.
+func (m *workspaceModel) collapsedUnread(row sidebarcore.VirtualRowRef) bool {
+	if unread, ok := m.unread[row.RowIdx]; ok {
+		return unread
+	}
+	var unread bool
+	if row.Kind == sidebarcore.NodeProject {
+		unread = sidebarcore.ProjectHasUnread(m.src.projects, row.PI)
+	} else {
+		unread = sidebarcore.WorktreeHasUnread(m.src.projects, row.PI, row.WI)
+	}
+	if m.unread == nil {
+		m.unread = make(map[int]bool)
+	}
+	m.unread[row.RowIdx] = unread
+	return unread
 }
 
 type windowSnap struct {

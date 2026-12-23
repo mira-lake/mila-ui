@@ -122,6 +122,104 @@ func TestVirtualTreeInspectWindowAndCollect(t *testing.T) {
 	}
 }
 
+func TestCollapsedUnreadRollupAndHierarchy(t *testing.T) {
+	if WorktreeHasUnread(nil, 0, 0) || ProjectHasUnread(nil, 0) {
+		t.Fatal("nil tree should never report unread")
+	}
+	tree := testTree{
+		{
+			id: "p-git", label: "mila-ui", open: true,
+			// Unrendered direct unread session must be ignored while Worktrees exist.
+			sessions: []testSession{{id: "ghost", title: "Ghost", tone: ToneUnread}},
+			worktrees: []testWorktree{
+				{
+					id: "wt-main", branch: "main", open: true,
+					sessions: []testSession{
+						{id: "s-run", title: "Running", tone: ToneRunning},
+						{id: "s-wait", title: "Waiting", tone: ToneWaiting},
+						{id: "s-err", title: "Error", tone: ToneError},
+						{id: "s-exit", title: "Exiting", tone: ToneIdle, unread: true, exiting: true},
+					},
+				},
+				{
+					id: "wt-feat", branch: "feat/nav", open: false,
+					sessions: []testSession{
+						{id: "s-unread", title: "Unread", tone: ToneRunning, unread: true},
+					},
+				},
+				{id: "wt-empty", branch: "chore/empty", open: false},
+			},
+		},
+		{
+			id: "p-dup", label: "docs-site", open: false,
+			worktrees: []testWorktree{
+				{
+					id: "wt-main", branch: "main", open: false,
+					sessions: []testSession{
+						{id: "s-docs", title: "Docs", tone: ToneIdle},
+					},
+				},
+			},
+		},
+		{
+			id: "p-direct", label: "Notes", open: false,
+			sessions: []testSession{
+				{id: "s-legacy", title: "Legacy", tone: ToneUnread},
+			},
+		},
+	}
+
+	if WorktreeHasUnread(tree, 0, 0) || WorktreeHasUnread(tree, 0, 2) || WorktreeHasUnread(tree, 1, 0) {
+		t.Fatal("read, waiting/running/error, exiting, or empty worktrees must not report unread")
+	}
+	if !WorktreeHasUnread(tree, 0, 1) {
+		t.Fatal("wt-feat should report unread")
+	}
+	if !ProjectHasUnread(tree, 0) || ProjectHasUnread(tree, 1) || !ProjectHasUnread(tree, 2) {
+		t.Fatalf("ProjectHasUnread = (%v, %v, %v), want (true, false, true)",
+			ProjectHasUnread(tree, 0), ProjectHasUnread(tree, 1), ProjectHasUnread(tree, 2))
+	}
+	// Clearing the sole unread worktree session must clear project unread despite unreachable direct session.
+	tree[0].worktrees[1].sessions[0].unread = false
+	if ProjectHasUnread(tree, 0) {
+		t.Fatal("git project with read worktrees must not inherit unrendered direct sessions")
+	}
+}
+
+type countedSessionTree struct {
+	testTree
+	reads int
+}
+
+func (t *countedSessionTree) SessionMeta(pi, wi, si int) SessionMeta {
+	t.reads++
+	return t.testTree.SessionMeta(pi, wi, si)
+}
+
+func TestVirtualScrollSkipsCollapsedSessions(t *testing.T) {
+	tree := &countedSessionTree{testTree: testTree{
+		{id: "closed", sessions: make([]testSession, 100_000)},
+		{id: "open", open: true, worktrees: []testWorktree{{id: "branch", sessions: make([]testSession, 64)}}},
+	}}
+	for range 60 {
+		tree.testTree = append(tree.testTree, testProject{})
+	}
+	plan := InspectVirtualTree(tree, false, true, testMetrics, nil, Reveal{}, NodeID{}, NodeID{})
+	tree.reads = 0
+	var rows []VirtualRowRef
+	for i := range 100 {
+		// The focused project remains mounted while the viewport moves.
+		ranges := []RowRange{{Start: 0, End: 1}, {Start: 1 + i/4, End: 8 + i/4}}
+		rows = CollectVirtualRows(rows[:0], tree, false, true, false, false, testMetrics, &plan, ranges)
+		if len(rows) == 0 || rows[0].PI != 0 || rows[0].Kind != NodeProject {
+			t.Fatal("pinned project lost during scroll")
+		}
+	}
+	if tree.reads != 0 {
+		t.Fatalf("scrolling read %d hidden sessions", tree.reads)
+	}
+}
+
 func TestNavigationRevealAndFocusFallback(t *testing.T) {
 	tree := sampleTree()
 	// Summary & selection checks.
@@ -464,5 +562,9 @@ func TestSteadyStateZeroAllocs(t *testing.T) {
 	})
 	checkZero("FormatWorktreeLabel plain", func() {
 		_ = FormatWorktreeLabel(WorktreeLabelParts{Branch: "main"})
+	})
+	checkZero("ProjectHasUnread+WorktreeHasUnread", func() {
+		_ = ProjectHasUnread(tree, 0)
+		_ = WorktreeHasUnread(tree, 0, 0)
 	})
 }

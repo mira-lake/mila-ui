@@ -20,11 +20,11 @@ func (d *navWorkbenchDemo) markAllSessionsRead(locale string) {
 	defer d.Filter.Invalidate()
 	for pi := range d.Projects {
 		for si := range d.Projects[pi].Sessions {
-			d.Projects[pi].Sessions[si].Status.Unread = false
+			clearSessionUnread(&d.Projects[pi].Sessions[si].Status)
 		}
 		for wi := range d.Projects[pi].Worktrees {
 			for si := range d.Projects[pi].Worktrees[wi].Sessions {
-				d.Projects[pi].Worktrees[wi].Sessions[si].Status.Unread = false
+				clearSessionUnread(&d.Projects[pi].Worktrees[wi].Sessions[si].Status)
 			}
 		}
 	}

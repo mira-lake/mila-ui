@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/session"
 )
 
 func TestProjectNavigationRowElementsRegistrationAndConservation(t *testing.T) {
@@ -95,6 +96,78 @@ func TestProjectNavigationRowElementsCompiledExampleStatic(t *testing.T) {
 		if detail.BuildCode != nil || detail.resolveCode() != want {
 			t.Fatalf("ProjectNavigation-02 (%s) expected static compiled example, dynamic=%v", locale, detail.BuildCode != nil)
 		}
+	}
+}
+
+func TestProjectNavigationRowElementsCollapsedUnreadCue(t *testing.T) {
+	var d navRowsDemo
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tok := theme.TokensFor(app.Theme)
+	wantGreen := session.UnreadInk(&tok, session.DotStandard)
+	hasGreen := func(tt *ui.Tester, rect ui.Rect) bool {
+		img := tt.Image()
+		b := img.Bounds()
+		x0 := max(b.Min.X, int(rect.X))
+		x1 := min(b.Max.X, int(rect.X+rect.W))
+		y0 := max(b.Min.Y, int(rect.Y))
+		y1 := min(b.Max.Y, int(rect.Y+rect.H))
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				c := img.RGBAAt(x, y)
+				dr := int(c.R) - int(wantGreen.R)
+				dg := int(c.G) - int(wantGreen.G)
+				db := int(c.B) - int(wantGreen.B)
+				if dr < 0 {
+					dr = -dr
+				}
+				if dg < 0 {
+					dg = -dg
+				}
+				if db < 0 {
+					db = -db
+				}
+				if dr <= 32 && dg <= 32 && db <= 32 && int(c.G)-int(c.R) >= 24 && int(c.G)-int(c.B) >= 12 {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	tt := newGalleryTester(t, func() {
+		theme.AdoptAppearance(app)
+		renderNavRowsPreview(&d, false)
+	}, 400, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	mainRect, okM := tt.Find("main")
+	btn, okB := tt.AccessByRole(ui.RoleButton, "feat/session-nav")
+	if !okM || !okB {
+		t.Fatalf("missing row elements worktrees: main=%v featBtn=%v", okM, okB)
+	}
+	mainIconRect := ui.Rect{X: mainRect.X - 24, Y: mainRect.Y - 6, W: 24, H: mainRect.H + 12}
+	featIconRect := ui.Rect{X: btn.Bounds.X + btn.Bounds.W, Y: btn.Bounds.Y - 6, W: 24, H: btn.Bounds.H + 12}
+	if hasGreen(tt, mainIconRect) {
+		t.Fatal("read main worktree row unexpectedly lit branch icon green")
+	}
+	if !hasGreen(tt, featIconRect) {
+		t.Fatal("collapsed feat/session-nav with unread child did not light branch icon with UnreadInk")
+	}
+	if !strings.Contains(btn.Description, "有未读回复") {
+		t.Fatalf("collapsed branch description = %q", btn.Description)
+	}
+	tt.SetLocale("en")
+	btn, okB = tt.AccessByRole(ui.RoleButton, "feat/session-nav")
+	if !okB || !strings.Contains(btn.Description, "Unread replies") {
+		t.Fatalf("English branch description = %q", btn.Description)
+	}
+	// Expand feat/session-nav: branch icon returns to muted while child session carries unread.
+	tt.ClickAt(btn.Bounds.Center())
+	tt.Frame()
+	if hasGreen(tt, featIconRect) {
+		t.Fatal("expanded feat/session-nav kept branch icon green")
+	}
+	if btn, ok := tt.AccessByRole(ui.RoleButton, "feat/session-nav"); !ok || btn.Description != "feat/session-nav" {
+		t.Fatalf("expanded branch kept unread description %q", btn.Description)
 	}
 }
 

@@ -11,6 +11,9 @@ func (r *workspaceRow) label() string {
 	loc := i18n.ResolveLocaleIn(c)
 	switch r.id.Kind {
 	case sidebarcore.NodeProject:
+		if d.unread {
+			return i18n.TextFor(loc, "sessionWithUnread", map[string]any{"status": d.project.Label})
+		}
 		return d.project.Label
 	case sidebarcore.NodeWorktree:
 		w := d.wt
@@ -25,7 +28,11 @@ func (r *workspaceRow) label() string {
 		if needRunning {
 			parts.RunningText = i18n.TextFor(loc, "sessionRunningCount", map[string]any{"count": d.running})
 		}
-		return sidebarcore.FormatWorktreeLabel(parts)
+		label := sidebarcore.FormatWorktreeLabel(parts)
+		if d.unread {
+			label = i18n.TextFor(loc, "sessionWithUnread", map[string]any{"status": label})
+		}
+		return label
 	}
 	sess := d.session
 	branch := ""

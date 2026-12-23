@@ -72,10 +72,12 @@ func (r *workspaceRow) read() *workspaceData {
 	switch ref.Kind {
 	case sidebarcore.NodeProject:
 		d.open = *workspaceProjectOpen(p)
+		d.unread = !d.open && slot.model.collapsedUnread(ref)
 		d.dim = d.mode == workspaceSpotlightWorktree
 	case sidebarcore.NodeWorktree:
 		wt := d.wt
 		d.open = *workspaceWorktreeOpen(wt)
+		d.unread = !d.open && slot.model.collapsedUnread(ref)
 		d.selected = selectedID == wt.ID
 		d.contained = !d.selected && !d.open && sidebarcore.WorktreeContainsSelected(src.projects, ref.PI, ref.WI, selectedID)
 		d.stats = len(wt.Sessions) > 0 && (!d.open || d.mode == workspaceSpotlightWorktree)
@@ -394,23 +396,34 @@ func (r *workspaceRow) project(init *workspaceData) {
 		return icons.Folder()
 	}, func(icon *ui.SVG) {
 		ui.Icon(icon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.Dynamic(func() s.Attr {
-			t := tok.Get()
+			d, t := r.data.Get(), tok.Get()
 			c := t.Text.Secondary
-			if r.data.Get().disabled {
+			switch {
+			case d.disabled:
 				c = t.Disabled.Icon
-			} else if r.hot() {
+			case d.unread:
+				c = session.UnreadInk(t, r.v.o.StatusDotSaturation)
+			case r.hot():
 				c = t.Text.Primary
 			}
 			return s.Of(s.TextColor(c), s.Disabled(s.TextColor(t.Disabled.Icon)))
 		})).AccessHidden(true)
 	})
-	ui.Text(func() string { return r.data.Get().project.Label }).Style(s.Grow(1), s.MinWidth(0), s.FontWeight(600), s.Dynamic(func() s.Attr {
-		t := tok.Get()
-		c := t.Text.Primary
-		if r.data.Get().disabled {
+	ui.Text(func() string { return r.data.Get().project.Label }).Style(s.Grow(1), s.MinWidth(0), s.Dynamic(func() s.Attr {
+		d, t := r.data.Get(), tok.Get()
+		c, weight := t.Text.Primary, s.Weight(600)
+		monoUnread := !d.disabled && d.unread && r.v.o.StatusDotSaturation == session.DotMonochrome
+		if monoUnread {
+			weight = s.Bold
+		}
+		if d.disabled {
 			c = t.Disabled.Text
 		}
-		return s.Of(s.FontSize(t.Typography.Label), s.TextColor(c), s.Disabled(s.TextColor(t.Disabled.Text)))
+		base := s.Of(s.FontSize(t.Typography.Label), s.FontWeight(weight), s.TextColor(c), s.Underline(monoUnread), s.Disabled(s.TextColor(t.Disabled.Text)))
+		if monoUnread {
+			return s.Of(base, s.UnderlineOffset(2), s.DecorationColor(t.Text.Secondary))
+		}
+		return base
 	}), s.SingleLine(true), s.Ellipsis("…"))
 	if cb := r.v.o.OnProjectTail; cb != nil {
 		r.tail(func() { cb(init.project, r.el) })
@@ -585,11 +598,13 @@ func (r *workspaceRow) worktreeIdentity() {
 	}
 	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
 		ui.Icon(icons.GitBranch()).Style(s.Width(13), s.Height(13), s.NoShrink(true), s.Dynamic(func() s.Attr {
-			t := tok.Get()
+			d, t := r.data.Get(), tok.Get()
 			var c s.Color
 			switch {
-			case r.data.Get().disabled:
+			case d.disabled:
 				c = t.Disabled.Icon
+			case d.unread:
+				c = session.UnreadInk(t, r.v.o.StatusDotSaturation)
 			case prominent():
 				c = t.Text.Primary
 			case spotlight():
@@ -633,6 +648,12 @@ func (r *workspaceRow) worktreeIdentity() {
 				ink, weight = t.Text.Primary, 500
 			case r.hot():
 				ink = t.Text.Primary
+			}
+			if !d.disabled && d.unread && r.v.o.StatusDotSaturation == session.DotMonochrome {
+				if !d.selected {
+					ink = t.Text.Primary
+				}
+				weight = 600
 			}
 			if d.disabled {
 				ink = t.Disabled.Text

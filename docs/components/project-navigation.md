@@ -183,7 +183,9 @@ session rows before combining them with hover cards:
     frequent (`[active shells] -> [purple workers] -> [right-anchored running sessions]`),
     omitting zeros so rare active shells never shift frequent states and
     aligning column-for-column with session rows (`[Agent/CLI] -> [purple workers] -> [status dot]`).
-  - **Expanded**: running sessions and active workers appear on child rows
+    When a collapsed worktree contains unread replies, its leading branch icon
+    also lights up with `session.UnreadInk` without adding trailing markers.
+  - **Expanded**: running sessions, active workers, and unread cues appear on child rows
     underneath, leaving only short-lived active shell counts (if any) on the
     worktree row. Idle worktrees without active shells remain completely clear.
 
@@ -336,11 +338,18 @@ persistent session hierarchy with live dynamic creation and removal motion:
   automatically rolls back the first click's fold toggle within `600ms` so
   double-clicking does not accidentally toggle disclosure), a caller-injected
   hover workspace icon placed to the left of the rightmost `+` action, or its
-  context menu. Worktree rows aggregate their branch name and applicable rollup
-  counts (active shells, plus worker and running counts when folded or peeked)
-  into their accessible `Label`; session rows aggregate title, active worker
-  count (when enabled), status text, unread and paused flags, and—in flattened
-  mode (`ShowWorktrees: false`) only—the standalone worktree branch name.
+  context menu. A worktree's accessible label includes its branch and active
+  shells. Folding the worktree or holding the peek shortcut adds active worker
+  and running session counts. Session labels include the title, active worker
+  count (when enabled), status, unread and paused flags, and the standalone
+  branch name in flat mode (`ShowWorktrees: false`).
+- **Unread replies** stay on the session icon until its parent folds. A folded
+  worktree highlights its branch icon. A folded project highlights its folder
+  or custom icon. Each folded row also announces unread replies in its accessible
+  label. Exiting sessions are excluded. The cue uses `session.UnreadInk` and
+  `StatusDotSaturation`, with title emphasis in monochrome. It survives hover,
+  selection, scrolling and keyboard hints. Folding and expanding preserve the
+  host's read state.
 - **Configurable runtime tags, worker badges, tint intensity, and strict 3-slot alignment**:
   session rows align non-Git sessions to the same vertical axis as Git worktree
   sessions when `ShowWorktrees` is enabled. Trailing indicators occupy three

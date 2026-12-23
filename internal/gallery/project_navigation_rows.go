@@ -81,7 +81,7 @@ func navRowsPanel(width float32) ui.Element {
 
 type navRowCounts struct{ running, workers, shells int }
 
-func renderWorktreeElementRow(branch string, expanded *ui.Signal[bool], counts func() navRowCounts) {
+func renderWorktreeElementRow(branch string, expanded *ui.Signal[bool], hasUnread bool, counts func() navRowCounts) {
 	c := ui.Current()
 	open := func() bool { return expanded != nil && expanded.Get() }
 	ui.Row().Style(style.Width(style.Fill), style.Height(30), style.Padding(0, theme.SpaceTight), paintutil.ControlRadius(theme.TokensOf()), style.Align(style.Center), style.Gap(theme.SpaceMicro)).Children(func() {
@@ -100,12 +100,26 @@ func renderWorktreeElementRow(branch string, expanded *ui.Signal[bool], counts f
 		}
 		size := style.Of(style.Width(16), style.Height(16), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center))
 		if expanded != nil {
-			button.Button(branch, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Mini, IconOnly: true}, Content: disclosure}).Style(size, style.MinWidth(0), style.MinHeight(0), style.Padding(0)).OnClick(toggleFlag(expanded))
+			button.Button(branch, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Mini, IconOnly: true}, Content: disclosure}).
+				Style(size, style.MinWidth(0), style.MinHeight(0), style.Padding(0)).
+				Expanded(open).
+				Description(func() string {
+					if hasUnread && !open() {
+						return projectNavigationText(c.Locale(), "unread")
+					}
+					return ""
+				}).
+				OnClick(toggleFlag(expanded))
 		} else {
 			ui.Box().Style(size).AccessHidden(true).Children(disclosure)
 		}
 		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceInline)).Children(func() {
-			ui.Icon(icons.GitBranch()).Style(style.Width(13), style.Height(13), style.NoShrink(true), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted.Mix(t.Surface.Canvas, .20) }))).AccessHidden(true)
+			ui.Icon(icons.GitBranch()).Style(style.Width(13), style.Height(13), style.NoShrink(true), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color {
+				if hasUnread && !open() {
+					return session.UnreadInk(t, session.DotStandard)
+				}
+				return t.Text.Faint
+			}))).AccessHidden(true)
 			ui.Text(branch).Style(style.Grow(1), style.MinWidth(0), theme.Style(func(t *theme.Tokens) style.Attr {
 				return style.Of(style.Font(t.Typography.MonoFont), style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Muted))
 			}), style.SingleLine(true), style.Ellipsis("…"))
@@ -200,8 +214,8 @@ func renderNavRowsPreview(d *navRowsDemo, compact bool) {
 	})
 	counts := func() navRowCounts { countsVer.Get(); return curCounts }
 	navRowsPanel(width).Children(func() {
-		renderWorktreeElementRow("main", nil, func() navRowCounts { return navRowCounts{} })
-		renderWorktreeElementRow("feat/session-nav", d.Expanded, counts)
+		renderWorktreeElementRow("main", nil, false, func() navRowCounts { return navRowCounts{} })
+		renderWorktreeElementRow("feat/session-nav", d.Expanded, true, counts)
 		ui.Show(d.Expanded, func() {
 			galleryWithReduced(func() bool { return compact || d.Reduced.Get() }, func() {
 				renderSessionElementRow(brands.OpenAI(), "", navRowsCopy(locale, "SampleAgentTitle"), session.RuntimeAgent, func() int { return counts().workers }, func() session.Tone {
@@ -310,7 +324,7 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 					locale := c.Locale()
 					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
 						navRowsPanel(340).Children(func() {
-							renderWorktreeElementRow("feat/session-nav", nil, func() navRowCounts { return navRowCounts{1, 3, 1} })
+							renderWorktreeElementRow("feat/session-nav", nil, true, func() navRowCounts { return navRowCounts{1, 3, 1} })
 
 							galleryReduced(true, func() {
 								renderSessionElementRow(brands.OpenAI(), "feat/session-nav", navRowsCopy(locale, "SampleAgentTitle"), session.RuntimeAgent, func() int { return 3 }, func() session.Tone { return session.Running }, session.StatusOptions{

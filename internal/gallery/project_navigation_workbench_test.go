@@ -84,7 +84,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 		if s.NavWorkbench.Form.Projects[0].Worktrees[1].Expanded {
 			t.Fatal("clicking feat/session-nav did not collapse the worktree")
 		}
-		if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端 · 3 个活跃后台子任务 · 1 个运行中会话"); !ok {
+		if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端 · 3 个活跃后台子任务 · 1 个运行中会话 · 有未读回复"); !ok {
 			t.Fatal("collapsed feat/session-nav missing rollup summary accessible label")
 		}
 		shellBadge, okS := tt.Find("1 个活跃终端")
@@ -535,5 +535,125 @@ func TestProjectNavigationWorkbenchNewSessionMenuProgram(t *testing.T) {
 		if got := d.ensureSessionMeta(wt.Sessions[0], wt).Program; got != want {
 			t.Fatalf("session %q menu program = %q, want %q", wt.Sessions[0].ID, got, want)
 		}
+	}
+}
+
+func TestProjectNavigationWorkbenchCollapsedUnreadFlow(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ProjectNavigation-04")
+	tt := newGalleryTester(t, s.View, 1280, 1900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	d := &s.NavWorkbench.Form
+	// Initial state: main and feat/session-nav each have one unread session;
+	// wb-sess-routing starts selected without being marked read.
+	if d.SelectedID != "wb-sess-routing" ||
+		!d.Projects[0].Worktrees[0].Sessions[0].Status.Unread ||
+		!d.Projects[0].Worktrees[1].Sessions[0].Status.Unread {
+		t.Fatal("initial workbench fixture must keep both main and feat/session-nav unread while routing is selected")
+	}
+
+	// Collapse mila-ui project -> folder row surfaces unread; docs-site and notes stay clear.
+	projRow, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui")
+	if !ok {
+		t.Fatal("missing expanded mila-ui project row")
+	}
+	tt.ClickAt(projRow.Bounds.Center())
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui · 有未读回复"); !ok {
+		t.Fatal("collapsed mila-ui project missing unread accessible label")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "docs-site"); !ok {
+		t.Fatal("docs-site unexpectedly gained unread label")
+	}
+
+	// Expand mila-ui again -> project clears; collapsing main & feat/session-nav lights both branches.
+	tt.ClickAt(projRow.Bounds.Center())
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui"); !ok {
+		t.Fatal("re-expanded mila-ui kept unread label")
+	}
+	mainRow, okM := tt.AccessByRole(ui.RoleTreeItem, "main · west1")
+	navRow, okN := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端")
+	if !okM || !okN {
+		t.Fatalf("missing expanded worktree rows: main=%v nav=%v", okM, okN)
+	}
+	tt.ClickAt(mainRow.Bounds.Center())
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "main · west1 · 1 个活跃后台子任务 · 有未读回复"); !ok {
+		t.Fatal("collapsed main worktree missing unread label")
+	}
+	navRow, okN = tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端")
+	if !okN {
+		t.Fatal("missing feat/session-nav after collapsing main")
+	}
+	tt.ClickAt(navRow.Bounds.Center())
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端 · 3 个活跃后台子任务 · 1 个运行中会话 · 有未读回复"); !ok {
+		t.Fatal("collapsed feat/session-nav worktree missing unread label")
+	}
+	tt.Advance(700 * time.Millisecond)
+	mainCollapsed, _ := tt.AccessByRole(ui.RoleTreeItem, "main · west1 · 1 个活跃后台子任务 · 有未读回复")
+	tt.ClickAt(mainCollapsed.Bounds.Center())
+	tt.Frame()
+	navCollapsed, _ := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端 · 3 个活跃后台子任务 · 1 个运行中会话 · 有未读回复")
+	tt.ClickAt(navCollapsed.Bounds.Center())
+	tt.Frame()
+
+	// Click main's unread session -> clears only main's unread; mila-ui & feat/session-nav still report unread.
+	auditRow, ok := tt.Find(navWorkbenchCopy("zh-Hans", "SessAudit"))
+	if !ok {
+		t.Fatal("missing main unread session")
+	}
+	tt.ClickAt(auditRow.Center())
+	tt.Frame()
+	if d.Projects[0].Worktrees[0].Sessions[0].Status.Unread || !d.Projects[0].Worktrees[1].Sessions[0].Status.Unread {
+		t.Fatal("reading main session must clear only main while preserving feat/session-nav unread")
+	}
+	// Collapsing main is now clear; collapsing mila-ui still shows unread for feat/session-nav.
+	mainRow, _ = tt.AccessByRole(ui.RoleTreeItem, "main · west1")
+	tt.ClickAt(mainRow.Bounds.Center())
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "main · west1 · 1 个活跃后台子任务"); !ok {
+		t.Fatal("read collapsed main worktree still reported unread")
+	}
+	tt.ClickAt(projRow.Bounds.Center())
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui · 有未读回复"); !ok {
+		t.Fatal("collapsed mila-ui lost unread while feat/session-nav was still unread")
+	}
+
+	// Re-expand mila-ui and click feat/session-nav's unread session: clears unread while preserving Running + QueuePaused.
+	tt.ClickAt(projRow.Bounds.Center())
+	tt.Frame()
+	routingRow, ok := tt.Find(navWorkbenchCopy("zh-Hans", "SessRouting"))
+	if !ok {
+		t.Fatal("missing feat/session-nav unread session")
+	}
+	tt.ClickAt(routingRow.Center())
+	tt.Frame()
+	routing := d.Projects[0].Worktrees[1].Sessions[0]
+	if routing.Status.Unread || routing.Status.Tone != session.Running || !routing.Status.QueuePaused {
+		t.Fatalf("reading routing session altered execution state: %+v", routing.Status)
+	}
+	// Collapsing mila-ui now shows no unread.
+	tt.ClickAt(projRow.Bounds.Center())
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui"); !ok {
+		t.Fatal("collapsed mila-ui still reported unread after all sessions were read")
+	}
+
+	// Reset restores both unread sessions and initial selected state.
+	resetBtn, ok := tt.AccessByRole(ui.RoleButton, holdCopy("zh-Hans", "Reset"))
+	if !ok {
+		t.Fatal("missing Reset button")
+	}
+	tt.ClickAt(resetBtn.Bounds.Center())
+	tt.Frame()
+	if d.SelectedID != "wb-sess-routing" ||
+		!d.Projects[0].Worktrees[0].Sessions[0].Status.Unread ||
+		!d.Projects[0].Worktrees[1].Sessions[0].Status.Unread {
+		t.Fatal("Reset did not restore both unread sessions and initial selection")
 	}
 }

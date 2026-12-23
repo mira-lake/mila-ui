@@ -113,6 +113,47 @@ func WorktreeSummary(tree Tree, pi, wi int) (running, workers int) {
 	return running, workers
 }
 
+// WorktreeHasUnread reports whether worktree wi under project pi contains any
+// non-exiting session with unread replies.
+func WorktreeHasUnread(tree Tree, pi, wi int) bool {
+	if tree == nil || pi < 0 || pi >= tree.ProjectCount() || wi < 0 || wi >= tree.WorktreeCount(pi) {
+		return false
+	}
+	sCount := tree.SessionCount(pi, wi)
+	for si := range sCount {
+		s := tree.SessionMeta(pi, wi, si)
+		if !s.Exiting && s.Tone.HasUnread(s.Unread) {
+			return true
+		}
+	}
+	return false
+}
+
+// ProjectHasUnread reports whether project pi contains any non-exiting session
+// with unread replies along the tree's rendered child hierarchy (worktree
+// sessions when WorktreeCount > 0, otherwise direct project sessions).
+func ProjectHasUnread(tree Tree, pi int) bool {
+	if tree == nil || pi < 0 || pi >= tree.ProjectCount() {
+		return false
+	}
+	proj := tree.ProjectMeta(pi)
+	if proj.WorktreeCount > 0 {
+		for wi := range proj.WorktreeCount {
+			if WorktreeHasUnread(tree, pi, wi) {
+				return true
+			}
+		}
+		return false
+	}
+	for si := range proj.SessionCount {
+		s := tree.SessionMeta(pi, -1, si)
+		if !s.Exiting && s.Tone.HasUnread(s.Unread) {
+			return true
+		}
+	}
+	return false
+}
+
 // WorktreeContainsSelected reports whether worktree wi under project pi holds
 // a non-exiting session matching selectedID (returning false when selectedID
 // is empty or matches the worktree itself).
