@@ -1,10 +1,12 @@
 package gallery
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
@@ -358,5 +360,395 @@ func TestProjectNavigationSettingsOverviewRegistrationAndResets(t *testing.T) {
 	tt.Frame()
 	if !s.NavSettings.Form.isPrefsDefault() {
 		t.Fatal("Reset all did not restore ProjectNavigation-05 preferences to defaults")
+	}
+}
+
+func TestProjectNavigationSettingsWideSplitScrollKeepsPreviewVisible(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	tt := newGalleryTester(t, s.View, 1240, 925, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	d := &s.NavSettings.Form
+
+	secHier, okL := tt.AccessByRole(ui.RoleGroup, navSettingsCopy("zh-Hans", "SecHierarchyTitle"))
+	treeBefore, okR := tt.AccessByRole(ui.RoleTree, navWorkbenchCopy("zh-Hans", "Name"))
+	lensBefore, okLens := tt.AccessByRole(ui.RoleRadioGroup, navSettingsCopy("zh-Hans", "LensLabel"))
+	if !okL || !okR || !okLens {
+		t.Fatalf("expected wide two-column layout at 1240x925: left=%v tree=%v lens=%v", okL, okR, okLens)
+	}
+	if secHier.Bounds.X+secHier.Bounds.W > treeBefore.Bounds.X {
+		t.Fatalf("left settings column overlaps right preview: left=%+v tree=%+v", secHier.Bounds, treeBefore.Bounds)
+	}
+	if treeBefore.Offscreen || treeBefore.Bounds.H < 200 || lensBefore.Offscreen || lensBefore.Bounds.Y+lensBefore.Bounds.H > 925 {
+		t.Fatalf("right preview clipped or too short at 1240x925: tree=%+v(off=%v) lens=%+v(off=%v)",
+			treeBefore.Bounds, treeBefore.Offscreen, lensBefore.Bounds, lensBefore.Offscreen)
+	}
+
+	// Scroll left settings column all the way to the bottom section.
+	maxY := d.SettingsUI.settingsScroll.MaxY()
+	if maxY <= 0 {
+		t.Fatalf("expected scrollable 5-group settings list in left column, got MaxY=%.1f", maxY)
+	}
+	d.SettingsUI.settingsScroll.ScrollTo(0, maxY)
+	tt.Frame()
+
+	peekMod, okMod := tt.AccessByRole(ui.RoleRadio, "Ctrl+Shift")
+	if !okMod || peekMod.Offscreen {
+		t.Fatalf("scrolling left column to bottom did not reveal bottom shortcut controls: ok=%v offscreen=%v", okMod, peekMod.Offscreen)
+	}
+	treeAfter, okTree := tt.AccessByRole(ui.RoleTree, navWorkbenchCopy("zh-Hans", "Name"))
+	lensAfter, okLensAfter := tt.AccessByRole(ui.RoleRadioGroup, navSettingsCopy("zh-Hans", "LensLabel"))
+	if !okTree || treeAfter.Offscreen || treeAfter.Bounds != treeBefore.Bounds {
+		t.Fatalf("live WorkspaceTree moved or left viewport after scrolling settings: before=%+v after=%+v offscreen=%v",
+			treeBefore.Bounds, treeAfter.Bounds, treeAfter.Offscreen)
+	}
+	if !okLensAfter || lensAfter.Offscreen || lensAfter.Bounds != lensBefore.Bounds {
+		t.Fatalf("preview specimen lens moved after scrolling settings: before=%+v after=%+v", lensBefore.Bounds, lensAfter.Bounds)
+	}
+}
+
+func TestProjectNavigationSettingsHoverAndKeyboardFocusLinkage(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	var post func(func())
+	tt := newGalleryTester(t, func() { post = ui.Current().Post; s.View() }, 1240, 925, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	d := &s.NavSettings.Form
+
+	// Collapse docs-site inside the live preview tree to confirm hover linkage never resets or remounts tree state.
+	d.Projects[1].Expanded = false
+	d.Filter.Invalidate()
+	tt.Frame()
+
+	// Hover RuntimeTag row -> right preview switches to Badges lens without modifying any real preference.
+	runtimeTitle, ok := tt.Find(navSettingsCopy("zh-Hans", "RuntimeTagTitle"))
+	if !ok {
+		t.Fatal("missing RuntimeTagTitle row")
+	}
+	tt.MoveTo(runtimeTitle.Center())
+	tt.Frame()
+	if d.SettingsUI.activeTopic.Peek() != navTopicRuntimeTag || d.SettingsUI.lensGroup.Peek() != "badges" {
+		t.Fatalf("hovering RuntimeTag did not focus badges lens: topic=%v lens=%q", d.SettingsUI.activeTopic.Peek(), d.SettingsUI.lensGroup.Peek())
+	}
+	if !d.isPrefsDefault() || d.Projects[1].Expanded {
+		t.Fatal("hovering a settings row mutated real preferences or reset WorkspaceTree state")
+	}
+	if !tt.HasText(navSettingsCopy("zh-Hans", "SpecimenResting")) || !tt.HasText(navSettingsCopy("zh-Hans", "SpecimenHovered")) {
+		t.Fatal("badges focus did not display live resting vs hover row-tail specimen")
+	}
+
+	// Keep pointer resting on RuntimeTag while keyboard focuses DotSemantics -> latest effective interaction wins.
+	d.SettingsUI.settingsScroll.ScrollTo(0, 580)
+	tt.Frame()
+	if err := tt.Focus(navWorkbenchCopy("zh-Hans", "DotSemMinimal")); err != nil {
+		t.Fatalf("focus DotSemMinimal failed: %v", err)
+	}
+	tt.Frame()
+	if d.SettingsUI.activeTopic.Peek() != navTopicDotSemantics || d.SettingsUI.lensGroup.Peek() != "dots" {
+		t.Fatalf("keyboard focus did not supersede resting hover: topic=%v lens=%q", d.SettingsUI.activeTopic.Peek(), d.SettingsUI.lensGroup.Peek())
+	}
+
+	// New pointer move onto HoverEnabled (visible in the same scrolled viewport) updates preview while keeping native keyboard focus untouched.
+	hoverRow, ok := tt.Find(navSettingsCopy("zh-Hans", "HoverEnabledTitle"))
+	if !ok || hoverRow.Center().Y >= 920 {
+		t.Fatalf("missing onscreen HoverEnabledTitle row: ok=%v bounds=%+v", ok, hoverRow)
+	}
+	tt.MoveTo(hoverRow.Center())
+	tt.Frame()
+	if d.SettingsUI.activeTopic.Peek() != navTopicHoverEnabled || d.SettingsUI.lensGroup.Peek() != "hover" {
+		t.Fatalf("new pointer hover did not update preview to hover card: topic=%v lens=%q", d.SettingsUI.activeTopic.Peek(), d.SettingsUI.lensGroup.Peek())
+	}
+	if !tt.HasText(navHoverCopy("zh-Hans", "Field_node")) || !tt.HasText(navHoverCopy("zh-Hans", "Field_git")) {
+		t.Fatal("hover card focus did not mount live SessionHoverCardContent specimen")
+	}
+	if minimalAfter, okMin := tt.AccessByRole(ui.RoleRadio, navWorkbenchCopy("zh-Hans", "DotSemMinimal")); !okMin || !minimalAfter.Focused {
+		t.Fatalf("hovering another row stole keyboard focus from DotSemMinimal: ok=%v focused=%v", okMin, minimalAfter.Focused)
+	}
+
+	// Scroll to bottom and hover Jump modifier row -> transiently previews Jump spotlight in WorkspaceTree without changing JumpSimulated.
+	d.SettingsUI.settingsScroll.ScrollTo(0, d.SettingsUI.settingsScroll.MaxY())
+	tt.Frame()
+	jumpRow, ok := tt.Find(navSettingsCopy("zh-Hans", "JumpModTitle"))
+	if !ok {
+		t.Fatal("missing JumpModTitle row")
+	}
+	tt.MoveTo(jumpRow.Center())
+	tt.Frame()
+	if !d.extraJumpPreviewActive() || d.JumpSimulated.Peek() {
+		t.Fatalf("hovering JumpModTitle did not transiently activate Jump preview cleanly: extra=%v sim=%v",
+			d.extraJumpPreviewActive(), d.JumpSimulated.Peek())
+	}
+
+	// Moving pointer into WorkspaceTree yields transient shortcut preview immediately so tree stays interactive.
+	treeNode, ok := tt.AccessByRole(ui.RoleTree, navWorkbenchCopy("zh-Hans", "Name"))
+	if !ok {
+		t.Fatal("missing live WorkspaceTree")
+	}
+	tt.MoveTo(treeNode.Bounds.Center())
+	tt.Frame()
+	if d.extraJumpPreviewActive() || !d.SettingsUI.pointerInTree.Peek() {
+		t.Fatalf("moving pointer into WorkspaceTree did not yield transient shortcut preview: extra=%v inTree=%v",
+			d.extraJumpPreviewActive(), d.SettingsUI.pointerInTree.Peek())
+	}
+	if d.Projects[1].Expanded || !d.isPrefsDefault() {
+		t.Fatal("preview linkage altered tree state or settings")
+	}
+
+	// Toggling a HoverCard field updates the live SessionHoverCardContent preview.
+	post(func() {
+		next := *d.HoverFields.Peek()
+		next[4].visible = true // model field
+		d.HoverFields.Set(&next)
+		d.SettingsUI.editRow(navTopicHoverFields)
+	})
+	tt.Frame()
+	if d.SettingsUI.lensGroup.Peek() != "hover" || !tt.HasText("Sol · medium") {
+		t.Fatal("enabling model field did not sync live into SessionHoverCardContent specimen")
+	}
+}
+
+func TestProjectNavigationSettingsModifierHintsAndResetIsolation(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	var post func(func())
+	tt := newGalleryTester(t, func() { post = ui.Current().Post; s.View() }, 1240, 925, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	d := &s.NavSettings.Form
+	d.SettingsUI.settingsScroll.ScrollTo(0, d.SettingsUI.settingsScroll.MaxY())
+	tt.Frame()
+
+	// Verify initial defaults (Alt / Alt+Shift) on simulation buttons and descriptions.
+	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟 1–9 跳转（Alt）"); !ok {
+		t.Fatal("missing default Alt jump simulation button")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟 Worktree 透视（Alt+Shift）"); !ok {
+		t.Fatal("missing default Alt+Shift peek simulation button")
+	}
+
+	// Switch Jump modifier through Ctrl and Ctrl+Alt, and Worktree Peek through Ctrl+Shift.
+	for _, tc := range []struct {
+		radio    string
+		wantJump string
+		wantPeek string
+		wantDesc string
+	}{
+		{"Ctrl", "模拟 1–9 跳转（Ctrl）", "模拟 Worktree 透视（Alt+Shift）", "按住 Ctrl 200ms"},
+		{"Ctrl+Alt", "模拟 1–9 跳转（Ctrl+Alt）", "模拟 Worktree 透视（Alt+Shift）", "按住 Ctrl+Alt 200ms"},
+		{"Ctrl+Shift", "模拟 1–9 跳转（Ctrl+Alt）", "模拟 Worktree 透视（Ctrl+Shift）", "按住 Ctrl+Shift 200ms"},
+	} {
+		opt, ok := tt.AccessByRole(ui.RoleRadio, tc.radio)
+		if !ok {
+			t.Fatalf("missing modifier radio %q", tc.radio)
+		}
+		tt.ClickAt(opt.Bounds.Center())
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleButton, tc.wantJump); !ok {
+			t.Fatalf("after selecting %s, missing jump button %q", tc.radio, tc.wantJump)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, tc.wantPeek); !ok {
+			t.Fatalf("after selecting %s, missing peek button %q", tc.radio, tc.wantPeek)
+		}
+		if !tt.HasText(tc.wantDesc) {
+			t.Fatalf("after selecting %s, missing updated description containing %q", tc.radio, tc.wantDesc)
+		}
+	}
+
+	// Verify English locale reflects Ctrl+Alt and Ctrl+Shift cleanly.
+	tt.SetLocale("en")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Simulate 1–9 jump (Ctrl+Alt)"); !ok {
+		t.Fatal("English jump simulation button did not reflect Ctrl+Alt")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Simulate worktree peek (Ctrl+Shift)"); !ok {
+		t.Fatal("English peek simulation button did not reflect Ctrl+Shift")
+	}
+
+	// Verify real business shortcut uses configured Ctrl+Alt+1 (not old Alt+1).
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	d.SelectedID = "wb-sess-guide"
+	d.Filter.Invalidate()
+	tt.Frame()
+	tt.Key(ui.Alt, ui.Key1)
+	tt.Frame()
+	if d.SelectedID != "wb-sess-guide" {
+		t.Fatalf("stale Alt+1 fired while JumpModifier is ctrl-alt: selected=%q", d.SelectedID)
+	}
+	tt.Key(ui.Ctrl|ui.Alt, ui.Key1)
+	tt.Frame()
+	if d.SelectedID != "wb-sess-audit" {
+		t.Fatalf("configured Ctrl+Alt+1 did not jump to first session: selected=%q", d.SelectedID)
+	}
+
+	// ProjectNavigation-05 edits must NOT leak into ProjectNavigation-04.
+	if s.NavWorkbench.Form.initialized {
+		t.Fatal("ProjectNavigation-05 modifier changes initialized ProjectNavigation-04")
+	}
+
+	// Reset All restores Alt / Alt+Shift across buttons and descriptions.
+	resetBtn, ok := tt.AccessByRole(ui.RoleButton, navSettingsCopy("zh-Hans", "ResetAll"))
+	if !ok {
+		t.Fatal("missing ResetAll button")
+	}
+	tt.ClickAt(resetBtn.Bounds.Center())
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟 1–9 跳转（Alt）"); !ok {
+		t.Fatal("ResetAll did not restore Alt jump button label")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟 Worktree 透视（Alt+Shift）"); !ok {
+		t.Fatal("ResetAll did not restore Alt+Shift peek button label")
+	}
+	if d.JumpModifier.Peek() != "alt" || d.WorktreePeekModifier.Peek() != "alt-shift" {
+		t.Fatalf("ResetAll left stale modifiers: jump=%q peek=%q", d.JumpModifier.Peek(), d.WorktreePeekModifier.Peek())
+	}
+
+	// Navigate to ProjectNavigation-04 and confirm shared spotlightButtons react independently.
+	post(func() { s.RestoreBrowserLocation("#components/ProjectNavigation-04") })
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟 1–9 跳转（Alt）"); !ok {
+		t.Fatal("ProjectNavigation-04 missing default Alt jump button")
+	}
+	post(func() {
+		s.NavWorkbench.Form.JumpModifier.Set("ctrl")
+		s.NavWorkbench.Form.WorktreePeekModifier.Set("ctrl-shift")
+	})
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟 1–9 跳转（Ctrl）"); !ok {
+		t.Fatal("ProjectNavigation-04 jump button did not update for Ctrl")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟 Worktree 透视（Ctrl+Shift）"); !ok {
+		t.Fatal("ProjectNavigation-04 peek button did not update for Ctrl+Shift")
+	}
+	if !tt.HasText("按住 Ctrl 或 Ctrl+Shift") {
+		t.Fatal("ProjectNavigation-04 hint did not reflect updated modifiers")
+	}
+	if s.NavSettings.Form.JumpModifier.Peek() != "alt" || s.NavSettings.Form.WorktreePeekModifier.Peek() != "alt-shift" {
+		t.Fatal("ProjectNavigation-04 modifier changes leaked into ProjectNavigation-05")
+	}
+}
+
+func TestProjectNavigationSettingsNarrowPinnedAndResizeDegradation(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	tt := newGalleryTester(t, s.View, 720, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	d := &s.NavSettings.Form
+
+	if _, ok := tt.AccessByRole(ui.RoleRadioGroup, navSettingsCopy("zh-Hans", "NarrowModeLabel")); !ok {
+		t.Fatal("expected narrow pinned stage mode switch at 720x860")
+	}
+	// Verify PinnedStage stays pinned in narrow mode (not unpinned flow fallback).
+	if !tt.HasText("已 Pin") {
+		t.Fatal("narrow preview did not stay pinned at 720x860")
+	}
+	treeBefore, ok := tt.AccessByRole(ui.RoleTree, navWorkbenchCopy("zh-Hans", "Name"))
+	if !ok || treeBefore.Offscreen {
+		t.Fatalf("narrow WorkspaceTree missing or offscreen: ok=%v offscreen=%v", ok, treeBefore.Offscreen)
+	}
+
+	// Scroll settings to the bottom and verify pinned preview stays visible onscreen.
+	if maxY := d.SettingsUI.settingsScroll.MaxY(); maxY > 0 {
+		d.SettingsUI.settingsScroll.ScrollTo(0, maxY)
+		tt.Frame()
+	}
+	treeAfter, ok := tt.AccessByRole(ui.RoleTree, navWorkbenchCopy("zh-Hans", "Name"))
+	if !ok || treeAfter.Offscreen || treeAfter.Bounds.Y != treeBefore.Bounds.Y {
+		t.Fatalf("narrow pinned preview scrolled offscreen: before=%+v after=%+v offscreen=%v",
+			treeBefore.Bounds, treeAfter.Bounds, treeAfter.Offscreen)
+	}
+	if ctrlOpt, ok := tt.AccessByRole(ui.RoleRadio, "Ctrl"); !ok || ctrlOpt.Offscreen {
+		t.Fatalf("bottom settings control unreachable in narrow pinned stage: ok=%v offscreen=%v", ok, ctrlOpt.Offscreen)
+	}
+
+	// Switch narrow preview between Tree and Effect while preserving collapsed tree state.
+	d.Projects[1].Expanded = false
+	d.Filter.Invalidate()
+	tt.Frame()
+	detailRadio, ok := tt.AccessByRole(ui.RoleRadio, navSettingsCopy("zh-Hans", "NarrowModeDetail"))
+	if !ok {
+		t.Fatal("missing narrow detail preview toggle")
+	}
+	tt.ClickAt(detailRadio.Bounds.Center())
+	tt.Frame()
+	if d.SettingsUI.narrowViewMode.Peek() != "detail" {
+		t.Fatal("clicking narrow detail toggle did not switch preview mode")
+	}
+	treeRadio, ok := tt.AccessByRole(ui.RoleRadio, navSettingsCopy("zh-Hans", "NarrowModeTree"))
+	if !ok {
+		t.Fatal("missing narrow tree preview toggle")
+	}
+	tt.ClickAt(treeRadio.Bounds.Center())
+	tt.Frame()
+	if d.Projects[1].Expanded {
+		t.Fatal("toggling narrow preview modes lost WorkspaceTree collapsed state")
+	}
+
+	// Resize up to wide (1240x925) and back to narrow (520x780) cleanly without losing edits.
+	d.DotSemantics.Set("minimal")
+	tt.Resize(1240, 925)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleRadioGroup, navSettingsCopy("zh-Hans", "NarrowModeLabel")); ok {
+		t.Fatal("resizing from narrow to 1240x925 stayed in narrow mode instead of wide two-column layout")
+	}
+	secHier, okH := tt.AccessByRole(ui.RoleGroup, navSettingsCopy("zh-Hans", "SecHierarchyTitle"))
+	wideTree, okWT := tt.AccessByRole(ui.RoleTree, navWorkbenchCopy("zh-Hans", "Name"))
+	if !okH || !okWT || secHier.Bounds.X+secHier.Bounds.W > wideTree.Bounds.X {
+		t.Fatalf("wide split geometry invalid after resize: sec=%+v tree=%+v", secHier.Bounds, wideTree.Bounds)
+	}
+	if d.DotSemantics.Peek() != "minimal" || d.Projects[1].Expanded {
+		t.Fatal("resizing to wide lost user preferences or tree state")
+	}
+	tt.Resize(520, 780)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleRadioGroup, navSettingsCopy("zh-Hans", "NarrowModeLabel")); !ok {
+		t.Fatal("resizing to 520x780 did not degrade cleanly to narrow stage")
+	}
+	if treeSmall, ok := tt.AccessByRole(ui.RoleTree, navWorkbenchCopy("zh-Hans", "Name")); !ok || treeSmall.Bounds.X+treeSmall.Bounds.W > 520 {
+		t.Fatalf("narrow tree overflowed 520px viewport: ok=%v bounds=%+v", ok, treeSmall.Bounds)
+	}
+}
+
+func TestProjectNavigationSettingsThemesReducedMotionAndNoLeaks(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	var post func(func())
+	tt := newGalleryTester(t, func() { post = ui.Current().Post; s.View() }, 1240, 925, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	d := &s.NavSettings.Form
+
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		post(func() {
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode, ReduceMotion: true}))
+		})
+		tt.Frame()
+		if tree, ok := tt.AccessByRole(ui.RoleTree, navWorkbenchCopy("zh-Hans", "Name")); !ok || tree.Offscreen {
+			t.Fatalf("live WorkspaceTree missing under theme mode %v: ok=%v offscreen=%v", mode, ok, tree.Offscreen)
+		}
+	}
+
+	tt.SetLocale("en")
+	tt.Frame()
+	if !tt.HasText(navSettingsCopy("en", "SecSpotlightTitle")) || !strings.Contains(d.summaryLine("en"), "Worktree") {
+		t.Fatal("English locale did not render ProjectNavigation-05 cleanly")
+	}
+
+	// Engage transient hover then navigate away to verify cleanup leaves zero timers or idle frames.
+	if r, ok := tt.Find(navSettingsCopy("en", "JumpTitle")); ok {
+		tt.MoveTo(r.Center())
+		tt.Frame()
+	}
+	post(func() { s.RestoreBrowserLocation("#components/ProjectNavigation-01") })
+	tt.Frame()
+	tt.Advance(time.Second)
+	if d.HoverScope.IsOpen() || d.SettingsUI.hoveredTopic.Peek() != navTopicOverview || d.SettingsUI.focusedTopic.Peek() != navTopicOverview {
+		t.Fatal("navigating away from ProjectNavigation-05 leaked hover or focus state")
+	}
+	if tt.Timers() != 0 || tt.FrameRequested() {
+		t.Fatalf("unmounted ProjectNavigation-05 left timers (%d) or requested idle frames (%v)", tt.Timers(), tt.FrameRequested())
 	}
 }

@@ -23,10 +23,20 @@ import (
 
 // The toolbar and both settings panes share the same negative preferences.
 func (d *navWorkbenchDemo) showSwitch(hide *bool, o toggle.SwitchOptions, disabled func() bool) {
+	d.showSwitchEdit(hide, o, disabled, nil)
+}
+
+func (d *navWorkbenchDemo) showSwitchEdit(hide *bool, o toggle.SwitchOptions, disabled func() bool, onEdit func()) {
 	on := ui.NewSignal(!*hide)
 	ui.Watch(func() bool { d.Filter.Track(); return !*hide }, func(v, _ bool) { on.Set(v) })
 	galleryWithReduced(d.Reduced, func() {
-		sw := toggle.Switch(on, o).OnChange(func() { *hide = !on.Peek(); d.Filter.Invalidate() })
+		sw := toggle.Switch(on, o).OnChange(func() {
+			*hide = !on.Peek()
+			d.Filter.Invalidate()
+			if onEdit != nil {
+				onEdit()
+			}
+		})
 		if disabled != nil {
 			sw.Disabled(disabled)
 		}
@@ -54,9 +64,30 @@ func (d *navWorkbenchDemo) watchArchives() {
 	})
 }
 
+type navWorkbenchPaneOptions struct {
+	openSettings       func()
+	compact            bool
+	fillWidth          bool
+	height             func() float32
+	flexGrow           bool
+	minHeight          float32
+	extraJumpActive    func() bool
+	extraPeekActive    func() bool
+	onTreePointerHover func(bool)
+}
+
 func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bool) {
+	renderNavWorkbenchPaneWith(d, navWorkbenchPaneOptions{
+		openSettings: openSettings,
+		compact:      compact,
+	})
+}
+
+func renderNavWorkbenchPaneWith(d *navWorkbenchDemo, opts navWorkbenchPaneOptions) {
 	c := ui.Current()
 	locale := c.Locale()
+	compact := opts.compact
+	openSettings := opts.openSettings
 	d.init(locale)
 	d.watchArchives()
 	ui.OnCleanup(d.HoverScope.Dismiss)
@@ -157,14 +188,24 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 				HideWorktreeGuides:  cfg.hideWorktreeGuides,
 				HideWorktreeNodes:   cfg.hideWorktreeNodes,
 				Jump: sidebar.WorkspaceJumpOptions{
-					Enabled:     func() bool { return !compact && d.JumpEnabled.Get() },
-					Modifier:    cfg.jumpMod,
-					ForceActive: func() bool { return !compact && d.JumpSimulated.Get() },
+					Enabled:  func() bool { return !compact && d.JumpEnabled.Get() },
+					Modifier: cfg.jumpMod,
+					ForceActive: func() bool {
+						if compact {
+							return false
+						}
+						return d.JumpSimulated.Get() || (opts.extraJumpActive != nil && opts.extraJumpActive())
+					},
 				},
 				WorktreePeek: sidebar.WorkspaceWorktreePeekOptions{
-					Enabled:     func() bool { return !compact && d.WorktreePeekEnabled.Get() },
-					Modifier:    cfg.peekMod,
-					ForceActive: func() bool { return !compact && d.WorktreePeekSimulated.Get() },
+					Enabled:  func() bool { return !compact && d.WorktreePeekEnabled.Get() },
+					Modifier: cfg.peekMod,
+					ForceActive: func() bool {
+						if compact {
+							return false
+						}
+						return d.WorktreePeekSimulated.Get() || (opts.extraPeekActive != nil && opts.extraPeekActive())
+					},
 				},
 				AnimateChanges: true,
 				Scroll:         d.Scroll,
@@ -293,19 +334,46 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 					d.sessionOverlays(row, objects, p.ID, wid, s.ID, locale)
 				},
 			})
-			pane.Style(style.Width(paneW), style.MaxWidth(style.Percent(100)), style.Height(paneH), theme.Style(func(t *theme.Tokens) style.Attr {
-				bg := style.Palette.Background
-				if t.Mode == theme.AppearanceBlack {
-					bg = t.Surface.Canvas
-				}
-				return style.Of(style.Background(bg), style.Radius(t.Radius.Panel), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Subtle))
-			}))
+			paneAttrs := []style.Attr{
+				style.MaxWidth(style.Percent(100)),
+				theme.Style(func(t *theme.Tokens) style.Attr {
+					bg := style.Palette.Background
+					if t.Mode == theme.AppearanceBlack {
+						bg = t.Surface.Canvas
+					}
+					return style.Of(style.Background(bg), style.Radius(t.Radius.Panel), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Subtle))
+				}),
+			}
+			if opts.fillWidth {
+				paneAttrs = append(paneAttrs, style.Width(style.Fill), style.MinWidth(0))
+			} else {
+				paneAttrs = append(paneAttrs, style.Width(paneW))
+			}
+			switch {
+			case opts.flexGrow:
+				paneAttrs = append(paneAttrs, style.Grow(1), style.MinHeight(opts.minHeight))
+			case opts.height != nil:
+				paneAttrs = append(paneAttrs, style.Height(opts.height))
+			default:
+				paneAttrs = append(paneAttrs, style.Height(paneH))
+			}
+			pane.Style(paneAttrs...)
+			if opts.onTreePointerHover != nil {
+				pane.OnHover(opts.onTreePointerHover)
+			}
 		})
 	}
+	wrapAttrs := []style.Attr{}
+	if opts.fillWidth {
+		wrapAttrs = append(wrapAttrs, style.Width(style.Fill), style.MinWidth(0))
+	}
+	if opts.flexGrow {
+		wrapAttrs = append(wrapAttrs, style.Grow(1), style.MinHeight(opts.minHeight))
+	}
 	if compact {
-		galleryReduced(true, mountTree)
+		galleryReduced(true, mountTree, wrapAttrs...)
 	} else {
-		galleryWithReduced(d.Reduced, mountTree)
+		galleryWithReduced(d.Reduced, mountTree, wrapAttrs...)
 	}
 }
 
@@ -370,7 +438,12 @@ func (s *State) projectNavigationWorkbenchSections() documentDetail {
 				locale := c.Locale()
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
 					renderNavWorkbenchPane(d, openFullSettings, false)
-					ui.Text(navWorkbenchCopy(locale, "Hint")).Style(navCaption(), style.TextColor(style.Palette.TextMuted))
+					ui.Text(func() string {
+						return galleryText(locale, "projectNavWorkbenchHint", map[string]any{
+							"jump": d.jumpModifierLabel(),
+							"peek": d.worktreePeekModifierLabel(),
+						})
+					}).Style(navCaption(), style.TextColor(style.Palette.TextMuted))
 				})
 			},
 			SettingsTitle: navWorkbenchCopy(s.locale, "DebugControlsTitle"),
@@ -387,22 +460,26 @@ func (d *navWorkbenchDemo) spotlightButtons(locale string, caption bool) {
 	jumpDisabled := inverted(d.JumpEnabled)
 	peekDisabled := func() bool { return !d.WorktreePeekEnabled.Get() || d.worktreesHidden() }
 	for _, item := range []struct {
-		label         string
+		key           string
+		mod           func() string
 		icon          *ui.SVG
 		disabled      func() bool
 		active, other *ui.Signal[bool]
 	}{
-		{"ActSimulateJump", icons.Hash(), jumpDisabled, d.JumpSimulated, d.WorktreePeekSimulated},
-		{"ActSimulateWorktreePeek", icons.Eye(), peekDisabled, d.WorktreePeekSimulated, d.JumpSimulated},
+		{"projectNavWorkbenchActSimulateJump", d.jumpModifierLabel, icons.Hash(), jumpDisabled, d.JumpSimulated, d.WorktreePeekSimulated},
+		{"projectNavWorkbenchActSimulateWorktreePeek", d.worktreePeekModifierLabel, icons.Eye(), peekDisabled, d.WorktreePeekSimulated, d.JumpSimulated},
 	} {
 		item := item
+		label := func() string {
+			return galleryText(locale, item.key, map[string]any{"mod": item.mod()})
+		}
 		ui.DynamicOn(func() button.Variant {
 			if item.active.Get() && !item.disabled() {
 				return button.Primary
 			}
 			return button.Neutral
 		}, func(v button.Variant) {
-			b := button.Button(navWorkbenchCopy(locale, item.label), button.Options{
+			b := button.Button(label, button.Options{
 				Style: button.Style{Variant: v, Size: button.Small}, Icon: func() *ui.SVG { return item.icon },
 			}).Disabled(item.disabled).OnClick(func() {
 				item.active.Set(!item.active.Peek())

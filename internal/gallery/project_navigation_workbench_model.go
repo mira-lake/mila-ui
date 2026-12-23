@@ -80,6 +80,7 @@ type navWorkbenchDemo struct {
 	Archived      map[string]bool
 
 	Scroll      *ui.ScrollState
+	SettingsUI  navSettingsPreviewState
 	RevealID    string
 	RevealSeq   uint64
 	LastEvent   *ui.Signal[string]
@@ -99,6 +100,7 @@ func (f *navWorkbenchFamily) close() {
 func (d *navWorkbenchDemo) close() {
 	d.HoverScope.Dismiss()
 	d.HoverFieldOrder.Cancel()
+	d.SettingsUI.clearTransient()
 	for _, m := range d.WorktreeMenus {
 		m.Dismiss()
 	}
@@ -160,6 +162,9 @@ func (d *navWorkbenchDemo) hoverWarmDelay() time.Duration {
 }
 
 func (d *navWorkbenchDemo) jumpModifier() ui.Modifiers {
+	if d.JumpModifier == nil {
+		return ui.Alt
+	}
 	switch d.JumpModifier.Get() {
 	case "ctrl":
 		return ui.Ctrl
@@ -170,12 +175,67 @@ func (d *navWorkbenchDemo) jumpModifier() ui.Modifiers {
 	}
 }
 
+func (d *navWorkbenchDemo) jumpModifierLabel() string {
+	if d.JumpModifier == nil {
+		return "Alt"
+	}
+	switch d.JumpModifier.Get() {
+	case "ctrl":
+		return "Ctrl"
+	case "ctrl-alt":
+		return "Ctrl+Alt"
+	default:
+		return "Alt"
+	}
+}
+
+func (d *navWorkbenchDemo) jumpModifierParts() []string {
+	if d.JumpModifier == nil {
+		return []string{"Alt"}
+	}
+	switch d.JumpModifier.Get() {
+	case "ctrl":
+		return []string{"Ctrl"}
+	case "ctrl-alt":
+		return []string{"Ctrl", "Alt"}
+	default:
+		return []string{"Alt"}
+	}
+}
+
 func (d *navWorkbenchDemo) worktreePeekModifier() ui.Modifiers {
+	if d.WorktreePeekModifier == nil {
+		return ui.Alt | ui.Shift
+	}
 	switch d.WorktreePeekModifier.Get() {
 	case "ctrl-shift":
 		return ui.Ctrl | ui.Shift
 	default:
 		return ui.Alt | ui.Shift
+	}
+}
+
+func (d *navWorkbenchDemo) worktreePeekModifierLabel() string {
+	if d.WorktreePeekModifier == nil {
+		return "Alt+Shift"
+	}
+	switch d.WorktreePeekModifier.Get() {
+	case "ctrl-shift":
+		return "Ctrl+Shift"
+	default:
+		return "Alt+Shift"
+	}
+}
+
+func (d *navWorkbenchDemo) worktreePeekModifierParts() []string {
+	if d.WorktreePeekModifier == nil {
+		return []string{"Alt", "Shift"}
+	}
+	switch d.WorktreePeekModifier.Get() {
+	case "ctrl-shift":
+		return []string{"Ctrl", "Shift"}
+	default:
+		return []string{"Alt", "Shift"}
 	}
 }
 
@@ -196,6 +256,7 @@ func (d *navWorkbenchDemo) initPrefs() {
 	d.WorktreePeekModifier = ui.NewSignal("alt-shift")
 	d.WorktreePeekSimulated = ui.NewSignal(false)
 	d.Reduced = ui.NewSignal(false)
+	d.SettingsUI.init()
 }
 
 func (d *navWorkbenchDemo) init(locale string) {
@@ -889,6 +950,7 @@ func (d *navWorkbenchDemo) resetPrefs() {
 	d.resetDots()
 	d.resetHover()
 	d.resetSpotlight()
+	d.SettingsUI.resetFocus()
 }
 
 func (d *navWorkbenchDemo) summaryLine(locale string) string {
