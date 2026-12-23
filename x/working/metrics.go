@@ -46,6 +46,10 @@ type MetricsRef struct {
 	// Thread identifies the owning thread within Session.
 	Thread string
 	// Round identifies the execution round for this observation or slot.
+	// Callers may supply either a positive integer ordinal or an opaque turn
+	// identifier; Details popovers format explicit positive integer ordinals as
+	// numbered rounds and fall back to a generic current-turn heading for
+	// opaque, blank, or overlong identifiers while preserving exact Ref matching.
 	Round string
 	// Window distinguishes simultaneously open windows displaying the same round.
 	Window string

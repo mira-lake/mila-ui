@@ -76,7 +76,40 @@ func metricDetailSubtext(m Metric) string {
 const (
 	metricsDetailPopoverMaxHeight   float32 = 420
 	workingMinFullDetailStatusWidth float32 = 120
+	maxDisplayRoundDigits                   = 6
 )
+
+// displayRoundOrdinal reports whether round is a clean positive integer ordinal
+// suitable for numbered headings. Opaque turn identifiers, blank strings, signs,
+// leading zeros, and overlong numeric IDs fall back to the current-turn label
+// without altering exact MetricsRef identity matching.
+func displayRoundOrdinal(round string) (string, bool) {
+	if len(round) == 0 || len(round) > maxDisplayRoundDigits {
+		return "", false
+	}
+	if round[0] < '1' || round[0] > '9' {
+		return "", false
+	}
+	for i := 1; i < len(round); i++ {
+		if round[i] < '0' || round[i] > '9' {
+			return "", false
+		}
+	}
+	return round, true
+}
+
+func roundHeading(locale, round, outcome string) string {
+	if ordinal, ok := displayRoundOrdinal(round); ok {
+		if outcome != "" {
+			return i18n.TextFor(locale, "metricsRoundOutcome", map[string]any{"round": ordinal, "outcome": outcome})
+		}
+		return i18n.TextFor(locale, "metricsRound", map[string]any{"round": ordinal})
+	}
+	if outcome != "" {
+		return i18n.TextFor(locale, "metricsCurrentRoundOutcome", map[string]any{"outcome": outcome})
+	}
+	return i18n.TextFor(locale, "metricsCurrentRound", nil)
+}
 
 func detailInk(open *ui.Signal[bool], alert ui.Reader[int]) s.Attr {
 	return theme.Style(func(t *theme.Tokens) s.Attr {
@@ -235,10 +268,7 @@ func basisMetadata(src metricsSource, locale string, basisOpen *ui.Signal[bool])
 func groupedDetails(src metricsSource, locale string, basisOpen *ui.Signal[bool]) {
 	title := ui.NewMemo(func() string {
 		snap := src.snapshot()
-		if snap.Outcome != "" {
-			return i18n.TextFor(locale, "metricsRoundOutcome", map[string]any{"round": snap.Ref.Round, "outcome": snap.Outcome})
-		}
-		return i18n.TextFor(locale, "metricsRound", map[string]any{"round": snap.Ref.Round})
+		return roundHeading(locale, snap.Ref.Round, snap.Outcome)
 	})
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 0, 8, 0), s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Border.Hairline }))).Children(func() {
 		ui.Text(title).Style(s.FontWeight(600), theme.Style(func(t *theme.Tokens) s.Attr { return s.FontSize(t.Typography.Body) }))

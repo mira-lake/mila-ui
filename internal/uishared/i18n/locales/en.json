@@ -564,6 +564,8 @@
   "fileDocumentUnsupported": "This format does not support text editing.",
   "inlineStatsCopyLower": "Copy lower bounds",
   "metricsClose": "Close",
+  "metricsCurrentRound": "This turn",
+  "metricsCurrentRoundOutcome": "This turn · {outcome}",
   "metricsDetails": "Details",
   "metricsObserved": "Observed",
   "metricsRequests": "Requests this round · {count}",

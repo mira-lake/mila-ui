@@ -877,6 +877,8 @@
   "markdownCopySource": "复制原始Markdown",
   "markdownWrapCode": "代码自动换行",
   "metricsClose": "关闭",
+  "metricsCurrentRound": "本轮",
+  "metricsCurrentRoundOutcome": "本轮 · {outcome}",
   "metricsDetails": "详情",
   "metricsObserved": "观测时间",
   "metricsRequests": "本轮请求 · {count}",

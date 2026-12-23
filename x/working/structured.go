@@ -200,9 +200,12 @@ func structuredDetails(src metricsSource, locale string, open, basisOpen *ui.Sig
 	sections := ui.NewMemo(func() *detailSections { return splitDetails(src.snapshot().Metrics) })
 	muted := theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) })
 	micro := theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted)) })
+	heading := ui.NewMemo(func() string {
+		return roundHeading(locale, src.snapshot().Ref.Round, "")
+	})
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.SpaceBetween), s.Align(s.Start), s.Gap(theme.SpaceControl)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
-			ui.Text(i18n.TextFor(locale, "metricsRound", map[string]any{"round": src.peekSnapshot().Ref.Round})).Style(s.FontWeight(600), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Body), s.TextColor(t.Text.Primary)) }))
+			ui.Text(heading).Style(s.FontWeight(600), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Body), s.TextColor(t.Text.Primary)) }))
 			ui.Show(func() bool { return sections.Get().subtitle != "" }, func() {
 				ui.Text(func() string { return sections.Get().subtitle }).Style(muted).Selectable()
 			})
