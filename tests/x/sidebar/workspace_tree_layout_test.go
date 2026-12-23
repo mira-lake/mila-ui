@@ -92,7 +92,7 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 
 			// 1. All three conservation badges ([>_ 1], [• 3], [● 1]) MUST stay visibly painted after pointer leaves.
 			runBox, okR := tt.Find("1 running sessions")
-			workerBox, okW := tt.Find("3 active background workers")
+			workerBox, okW := tt.Find("3 active subagents")
 			shellBox, okS := tt.Find("1 active shells")
 			if !okR || !okW || !okS {
 				t.Fatalf("collapsed feat/session-nav missing conservation badges: shell=%v worker=%v run=%v", okS, okW, okR)
@@ -135,7 +135,7 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 
 			// 2. Collapsed worktree containing the selected session keeps a restrained weak-selected visual mark
 			//    without setting Selected(true), distinct from unselected collapsed fix/scroll-clip.
-			navItem, okN := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · 1 active shells · 3 active background workers · 1 running sessions")
+			navItem, okN := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · 1 active shells · 3 active subagents · 1 running sessions")
 			otherItem, okO := tt.AccessByRole(ui.RoleTreeItem, "fix/scroll-clip · 1 running sessions")
 			if !okN || !okO {
 				t.Fatalf("missing collapsed worktree items: nav=%v other=%v", okN, okO)
@@ -168,7 +168,7 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 			if capped < 2 {
 				t.Fatalf("%s: expected both >9 badges to cap at 9+, got %d in texts=%v", mode, capped, tt.Texts())
 			}
-			if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · 12 active shells · 14 active background workers · 1 running sessions"); !ok {
+			if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · 12 active shells · 14 active subagents · 1 running sessions"); !ok {
 				t.Fatalf("%s: capped 9+ badges lost exact accessible totals", mode)
 			}
 		})
@@ -371,7 +371,7 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 240), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shells · 2 active background workers · 1 running sessions"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shells · 2 active subagents · 1 running sessions"); !ok {
 		t.Fatal("initial collapsed worktree label mismatch")
 	}
 
@@ -418,13 +418,13 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 	}
 	data.publish()
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · Worktree: feat/cache · 2 active background workers · Idle, round finished or interrupted · Unread replies · Queue paused"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · Worktree: feat/cache · 2 active subagents · Idle, round finished or interrupted · Unread replies · Queue paused"); !ok {
 		t.Fatalf("EN session label mismatch: %v", tt.AccessAll())
 	}
 
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · Worktree：feat/cache · 2 个活跃后台子任务 · 空闲、本轮完成或已中断 · 有未读回复 · 队列已暂停"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · Worktree：feat/cache · 2 个活跃子助手 · 空闲、本轮完成或已中断 · 有未读回复 · 队列已暂停"); !ok {
 		t.Fatalf("ZH session label mismatch: %v", tt.AccessAll())
 	}
 
@@ -436,10 +436,10 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 	data.publish()
 	tt.SetLocale("de")
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 个活跃终端 · 2 个活跃后台子任务"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 个活跃终端 · 2 个活跃子助手"); !ok {
 		t.Fatalf("precondition: fallback worktree label mismatch before i18n.Register: %v", tt.AccessAll())
 	}
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · 2 个活跃后台子任务 · 空闲、本轮完成或已中断 · 有未读回复 · 队列已暂停"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · 2 个活跃子助手 · 空闲、本轮完成或已中断 · 有未读回复 · 队列已暂停"); !ok {
 		t.Fatalf("precondition: fallback session label mismatch before i18n.Register: %v", tt.AccessAll())
 	}
 	cat, err := mygoi18n.NewCatalog(fstest.MapFS{

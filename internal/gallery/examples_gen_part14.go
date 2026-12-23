@@ -592,6 +592,7 @@ checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
 ui.OnCleanup(model.Popover.Dismiss)
 ui.OnCleanup(model.Panel.Dismiss)
 opts := taskmonitor.Options{
+	ProcessMode:     true, // Omit or set false for generic background jobs.
 	HideWhenEmpty:   false,
 	Flat:            false,
 	OnOpen:          openLog,

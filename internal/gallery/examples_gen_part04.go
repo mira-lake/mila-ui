@@ -250,8 +250,9 @@ composer.Composer(&model.Composer, composer.Options{
 					OnCancel: cancelGoal,
 				})
 				taskmonitor.Popover(&model.TasksPopover, model.Tasks.Get, taskmonitor.Options{
-					OnOpen: openTaskLog,
-					OnStop: stopTask,
+					ProcessMode: true,
+					OnOpen:      openTaskLog,
+					OnStop:      stopTask,
 				})
 			},
 		})

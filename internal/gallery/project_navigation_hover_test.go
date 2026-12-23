@@ -27,7 +27,7 @@ func TestProjectNavigationRowElementsRegistrationAndConservation(t *testing.T) {
 
 	// Collapsed by default: trailing order is left-to-right [active shells] -> [purple workers] -> [blue running].
 	shellInfo, okS := tt.AccessByRole(ui.RoleGroup, "1 个活跃终端")
-	workerInfo, okW := tt.AccessByRole(ui.RoleGroup, "3 个活跃后台子任务")
+	workerInfo, okW := tt.AccessByRole(ui.RoleGroup, "3 个活跃子助手")
 	runInfo, okR := tt.AccessByRole(ui.RoleGroup, "1 个运行中会话")
 	if !okS || !okW || !okR {
 		t.Fatalf("collapsed worktree missing count badges: shell=%v worker=%v run=%v", okS, okW, okR)

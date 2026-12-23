@@ -84,11 +84,11 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 		if s.NavWorkbench.Form.Projects[0].Worktrees[1].Expanded {
 			t.Fatal("clicking feat/session-nav did not collapse the worktree")
 		}
-		if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端 · 3 个活跃后台子任务 · 1 个运行中会话"); !ok {
+		if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端 · 3 个活跃子助手 · 1 个运行中会话"); !ok {
 			t.Fatal("collapsed feat/session-nav missing rollup summary accessible label")
 		}
 		shellBadge, okS := tt.Find("1 个活跃终端")
-		workerBadge, okW := tt.Find("3 个活跃后台子任务")
+		workerBadge, okW := tt.Find("3 个活跃子助手")
 		if !okS || !okW || shellBadge.W <= 0 || workerBadge.W <= 0 {
 			t.Fatalf("collapsed feat/session-nav missing rollup badges after pointer leaves: shell=%v worker=%v", okS, okW)
 		}

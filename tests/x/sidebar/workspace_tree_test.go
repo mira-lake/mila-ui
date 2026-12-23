@@ -180,12 +180,12 @@ func TestWorkspaceTreeConservationAndShowWorktreesSwitch(t *testing.T) {
 
 	// Collapsed feat/nav exposes conservation summary in its tree-item accessible name
 	// and renders badges left-to-right: [shell] < [workers] < [running].
-	collapsedLabel := "feat/nav · 1 active shells · 3 active background workers · 1 running sessions"
+	collapsedLabel := "feat/nav · 1 active shells · 3 active subagents · 1 running sessions"
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, collapsedLabel); !ok {
 		t.Fatalf("missing collapsed worktree item with conservation label %q", collapsedLabel)
 	}
 	shellBox, okS := tt.Find("1 active shells")
-	workerBox, okW := tt.Find("3 active background workers")
+	workerBox, okW := tt.Find("3 active subagents")
 	runBox, okR := tt.Find("1 running sessions")
 	if !okS || !okW || !okR {
 		t.Fatalf("missing collapsed worktree badge bounds: shell=%v worker=%v run=%v", okS, okW, okR)
@@ -407,7 +407,7 @@ func TestWorkspaceTreeAlignedAxisSlot3AndDualSpotlights(t *testing.T) {
 	if !okRA {
 		t.Fatal("hovering Routing pass did not reveal Agent tag")
 	}
-	if _, okW := tt.Find("3 active background workers"); !okW {
+	if _, okW := tt.Find("3 active subagents"); !okW {
 		t.Fatal("hovering Routing pass unexpectedly hid purple worker badge")
 	}
 	tt.MoveTo(ui.Point{X: cliBox.X + cliBox.W/2, Y: cliBox.Y + cliBox.H/2})
@@ -424,7 +424,7 @@ func TestWorkspaceTreeAlignedAxisSlot3AndDualSpotlights(t *testing.T) {
 	hideWorkers = true
 	data.publish()
 	tt.Frame()
-	if _, okW := tt.Find("3 active background workers"); okW {
+	if _, okW := tt.Find("3 active subagents"); okW {
 		t.Fatal("HideWorkerBadges=true did not hide purple worker badge")
 	}
 	cliTagNoWorkerSlot, okCN := tt.Find("Runtime: CLI")
@@ -440,7 +440,7 @@ func TestWorkspaceTreeAlignedAxisSlot3AndDualSpotlights(t *testing.T) {
 	data.publish()
 	tt.MoveTo(ui.Point{X: 0, Y: 0})
 	tt.Frame()
-	workerRestBox, okWR := tt.Find("3 active background workers")
+	workerRestBox, okWR := tt.Find("3 active subagents")
 	if !okWR {
 		t.Fatal("missing resting worker badge")
 	}
@@ -455,7 +455,7 @@ func TestWorkspaceTreeAlignedAxisSlot3AndDualSpotlights(t *testing.T) {
 	if _, okC := tt.Find("Runtime: CLI"); okC {
 		t.Fatal("Jump spotlight unexpectedly revealed CLI runtime tag")
 	}
-	workerJumpBox, okWJ := tt.Find("3 active background workers")
+	workerJumpBox, okWJ := tt.Find("3 active subagents")
 	if !okWJ || workerJumpBox != workerRestBox {
 		t.Fatalf("Jump spotlight removed or shifted worker badge: rest=%+v jump=%+v", workerRestBox, workerJumpBox)
 	}

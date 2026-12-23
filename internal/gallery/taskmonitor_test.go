@@ -1,25 +1,26 @@
 package gallery
 
 import (
-	"github.com/egoist/mygo/style"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/x/taskmonitor"
 )
 
 func clickTaskMonitorPopover(t *testing.T, tt *ui.Tester) {
 	t.Helper()
-	btn, ok := tt.AccessByRole(ui.RoleButton, "后台任务")
+	btn, ok := tt.AccessByRole(ui.RoleButton, "后台进程")
 	if !ok || btn.HasPopup != ui.PopupDialog {
-		t.Fatalf("background task monitor popover trigger not found: ok=%v btn=%+v", ok, btn)
+		t.Fatalf("background process monitor popover trigger not found: ok=%v btn=%+v", ok, btn)
 	}
 	tt.ClickAt(btn.Bounds.Center())
 }
 
 func TestTaskMonitorGalleryDualSurfaceAndIndependentOwners(t *testing.T) {
 	entry, ok := LookupCatalogCode("TaskMonitor-01")
-	if !ok || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "后台任务" || entry.ID != "task-monitor" {
+	if !ok || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "后台进程" || entry.ID != "task-monitor" {
 		t.Fatalf("unexpected catalog registration: ok=%v entry=%+v", ok, entry)
 	}
 
@@ -29,8 +30,8 @@ func TestTaskMonitorGalleryDualSurfaceAndIndependentOwners(t *testing.T) {
 	s.RestoreBrowserLocation("#components/TaskMonitor-01")
 	tt := newGalleryTester(t, s.View, 1200, 900)
 
-	if !tt.HasText("运行测试套件") {
-		t.Fatal("detail page should render sidebar panel task rows by default")
+	if !tt.HasText("后台编译 · 核心包") || !tt.HasText("网页预览 · 端口 8080") || !tt.HasText("状态未知") {
+		t.Fatal("detail page should render sidebar panel process rows including 8080 preview and unknown state by default")
 	}
 	if detail := s.taskMonitorSections(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("TaskMonitor-01") {
 		t.Fatalf("TaskMonitor-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
@@ -74,7 +75,7 @@ func TestTaskMonitorPopoverDoesNotCoverPageTitle(t *testing.T) {
 			t.Fatalf("width=%d: missing stage heading %q", width, stageTitle)
 		}
 		clickTaskMonitorPopover(t, tt)
-		popup, okP := tt.AccessByRole(ui.RolePopup, "后台任务")
+		popup, okP := tt.AccessByRole(ui.RolePopup, "后台进程")
 		if !okP {
 			s.Close()
 			t.Fatalf("width=%d: missing open TaskMonitor popup", width)
@@ -88,6 +89,43 @@ func TestTaskMonitorPopoverDoesNotCoverPageTitle(t *testing.T) {
 	}
 }
 
+func TestTaskMonitorReconnectAndClear(t *testing.T) {
+	var d taskMonitorDemo
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill)).Children(func() {
+			d.preview(760)
+			d.settings()
+		})
+	}, 840, 860)
+	tt.SetLocale("en")
+	mustClick(t, tt, galleryText("en", "taskMonitorSettingHideEmpty"))
+	for _, job := range *d.tasks.Peek() {
+		if job.Status == taskmonitor.TaskRunning {
+			mustClick(t, tt, galleryText("en", "taskMonitorActionComplete"))
+		}
+	}
+	clearLabel := galleryText("en", "taskMonitorActionClear")
+	mustClick(t, tt, clearLabel)
+	if jobs := *d.tasks.Peek(); len(jobs) != 1 || jobs[0].Status != taskmonitor.TaskUnknown || jobs[0].CanDismiss {
+		t.Fatalf("clear before reconnect should keep the unconfirmed process: %+v", jobs)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Background processes"); !ok {
+		t.Fatal("unknown process lost its trigger")
+	}
+	mustClick(t, tt, galleryText("en", "taskMonitorActionReconnect"))
+	if jobs := *d.tasks.Peek(); len(jobs) != 1 || jobs[0].Status != taskmonitor.TaskCompleted || !jobs[0].CanDismiss || jobs[0].summaryKey != "" {
+		t.Fatalf("missing confirmed exit after reconnect: %+v", jobs)
+	}
+	mustClick(t, tt, clearLabel)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Background processes"); ok || len(*d.tasks.Peek()) != 0 {
+		t.Fatal("clearing the last confirmed record should hide the empty trigger")
+	}
+	mustClick(t, tt, galleryText("en", "taskMonitorActionAdd"))
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Background processes"); !ok {
+		t.Fatal("a new process should restore the trigger")
+	}
+}
+
 func TestTaskMonitorMountedActionsAndEscape(t *testing.T) {
 	var d taskMonitorDemo
 	mounted, disabled := ui.NewSignal(true), ui.NewSignal(false)
@@ -97,7 +135,7 @@ func TestTaskMonitorMountedActionsAndEscape(t *testing.T) {
 		})
 	}, 840, 860)
 	tt.SetLocale("en")
-	mustClick(t, tt, "Background tasks")
+	mustClick(t, tt, "Background processes")
 	if !d.popover.Open() {
 		t.Fatal("popup did not open")
 	}
@@ -106,21 +144,24 @@ func TestTaskMonitorMountedActionsAndEscape(t *testing.T) {
 	if d.popover.Open() {
 		t.Fatal("Escape left the task monitor open")
 	}
-	if err := tt.Hover("Run test suite"); err != nil {
+	if err := tt.Hover("Background build · core packages"); err != nil {
 		t.Fatal(err)
 	}
-	mustClick(t, tt, "Stop task: Run test suite")
-	if got := *d.lastAction.Peek(); got.action != "Stop" || got.id != "build-tests" {
+	mustClick(t, tt, "Stop process: Background build · core packages")
+	if got := *d.lastAction.Peek(); got.action != "Stop" || got.id != "build-core" {
 		t.Fatalf("stop receipt = %+v", got)
 	}
 	mustClick(t, tt, galleryText("en", "taskMonitorSettingFlat"))
 	if !d.flat.Peek() || (*d.tasks.Peek())[0].CanStop {
-		t.Fatal("flat panel lost the stopped task")
+		t.Fatal("flat panel lost the stopped process")
 	}
-	mustClick(t, tt, "Background tasks")
+	mustClick(t, tt, "Background processes")
 	tt.Advance(time.Second)
-	if _, ok := tt.AccessByRole(ui.RoleListItem, "Run test suite, Build, Canceled"); !ok {
-		t.Fatal("popup missed canceled task")
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Background build · core packages, Build, Stopped"); !ok {
+		t.Fatal("popup missed stopped process")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Remote preview server · port 8080, Command, Status unknown"); !ok {
+		t.Fatal("popup missed unknown-status process")
 	}
 	disabled.Set(true)
 	tt.Frame()
@@ -131,7 +172,7 @@ func TestTaskMonitorMountedActionsAndEscape(t *testing.T) {
 	}
 	disabled.Set(false)
 	tt.Frame()
-	mustClick(t, tt, "Background tasks")
+	mustClick(t, tt, "Background processes")
 	mounted.Set(false)
 	tt.Frame()
 	if d.popover.Open() || tt.Timers() != 0 {
@@ -143,7 +184,7 @@ func TestTaskMonitorMountedActionsAndEscape(t *testing.T) {
 		t.Fatal("remount lost settings or reopened the monitor")
 	}
 	tt.SetLocale("zh-Hans")
-	if !tt.HasText("运行测试套件") || (*d.tasks.Peek())[0].CanStop || d.lastAction.Peek().id != "build-tests" {
-		t.Fatal("switching languages replaced the stopped task or kept its previous title")
+	if !tt.HasText("后台编译 · 核心包") || (*d.tasks.Peek())[0].CanStop || d.lastAction.Peek().id != "build-core" {
+		t.Fatal("switching languages replaced the stopped process or kept its previous title")
 	}
 }

@@ -11,7 +11,7 @@ var browserModuleIcons = map[string]func() *ui.SVG{
 	"录音":           icons.Mic,
 	"会话状态":         icons.CircleDot,
 	"发送按钮":         icons.ArrowUp,
-	"后台任务":         icons.Activity,
+	"后台进程":         icons.Activity,
 	"AI 输入框":       icons.MessageSquare,
 	"模型选择器":        icons.SlidersHorizontal,
 	"额度池":          icons.Droplets,

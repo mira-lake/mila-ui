@@ -107,7 +107,7 @@
 | `x/session` | Provides experimental session status dots, program tags, runtime badges, worker count badges, and worktree indicators for MyGo applications. | `ProgramTag`, `RunningBadge`, `RuntimeTag`, `RunningBadgeOptions`, `RuntimeOptions`, `ShellBadge`, `StatusDot`, `WorkerBadge` | [project-navigation](components/project-navigation.md), [session-status](components/session-status.md) | `x/session/doc.go` |
 | `x/sidebar` | Provides experimental grouped and connected navigation trees and collapsible icon rails. | `Sidebar`, `Options`, `State`, `ActionRow`, `ArchivedSessionsView`, `Footer`, `ActionRowOptions`, `ArchivedSessionsOptions` | [project-navigation](components/project-navigation.md), [sidebar](components/sidebar.md) | `x/sidebar/doc.go` |
 | `x/taskcard` | Presents one experimental delegated task attempt in a conversation. | `Options`, `State`, `NewState`, `Card` | [task-card](components/task-card.md) | `x/taskcard/doc.go` |
-| `x/taskmonitor` | Provides experimental background task monitoring popovers and collapsible panels for MyGo. | `Options`, `State`, `Panel`, `Popover` | [task-monitor](components/task-monitor.md) | `x/taskmonitor/doc.go` |
+| `x/taskmonitor` | Provides experimental background task and background process monitoring popovers and collapsible panels for MyGo. | `Options`, `State`, `Panel`, `Popover` | [task-monitor](components/task-monitor.md) | `x/taskmonitor/doc.go` |
 | `x/threadpanel` | Provides experimental reusable desktop session inspector panels and session canvas chrome composed from Mila UI controls: session Overview. | `ArtifactView`, `ArtifactsPanel`, `CachePolicyControl`, `ArtifactViewOptions`, `ArtifactViewState`, `ChangesPanel`, `CollaborationPanel`, `CompanionCollabCard` | [thread-info](components/thread-info.md) | `x/threadpanel/doc.go` |
 | `x/working` | Provides experimental animated particle orbs, fluid activity rings, and execution status bars. | `Activity`, `Bar`, `MetricStrip`, `ActivityOptions`, `BarOptions`, `ParticleOrb`, `ParticleRing`, `RoundMetrics` | [working](components/working.md) | `x/working/doc.go` |
 
@@ -290,7 +290,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Session Action Menu | `SessionMenu-01`, `WorktreeMenu-01` | `menu` | [menu](components/menu.md) | `internal/gallery/menu.go`, `internal/gallery/menu_worktree.go` |
 | Session Panels | `ThreadInfo-01..ThreadInfo-06` | `thread-info` | [thread-info](components/thread-info.md) | `internal/gallery/threadinfo.go`, `internal/gallery/threadinfo_collaboration.go`, `internal/gallery/threadinfo_files.go`, `internal/gallery/threadinfo_panels.go` |
 | Task Cards | `TaskCard-01..TaskCard-02` | `task-card` | [task-card](components/task-card.md) | `internal/gallery/taskcard.go` |
-| Background Tasks | `TaskMonitor-01` | `task-monitor` | [task-monitor](components/task-monitor.md) | `internal/gallery/taskmonitor.go` |
+| Background processes | `TaskMonitor-01` | `task-monitor` | [task-monitor](components/task-monitor.md) | `internal/gallery/taskmonitor.go` |
 
 ### AI Ops & Setup
 

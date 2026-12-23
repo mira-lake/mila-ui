@@ -20,6 +20,10 @@ const (
 	TaskFailed
 	// TaskCanceled indicates the task was stopped before completion.
 	TaskCanceled
+	// TaskUnknown indicates the host cannot confirm whether the task is still
+	// running or has exited (for example, after losing contact with the host).
+	// It is treated as neither running nor finished and cannot be stopped or dismissed.
+	TaskUnknown
 )
 
 func (s TaskStatus) isFinished() bool {
@@ -32,14 +36,16 @@ func (s TaskStatus) priority() int {
 		return 0
 	case TaskWaiting:
 		return 1
-	case TaskFailed:
+	case TaskUnknown:
 		return 2
-	case TaskCompleted:
+	case TaskFailed:
 		return 3
-	case TaskCanceled:
+	case TaskCompleted:
 		return 4
-	default:
+	case TaskCanceled:
 		return 5
+	default:
+		return 6
 	}
 }
 
@@ -163,6 +169,13 @@ func (s *State) SetFullHeight(full bool) {
 type Options struct {
 	// Title overrides the localized monitor heading and accessible label.
 	Title prop.Text
+	// ProcessMode configures the monitor for host-tracked background processes.
+	// When true, default headings, descriptions, status labels, empty states,
+	// and action labels use background-process terminology, the [Popover] badge
+	// displays only the confirmed [TaskRunning] count (omitting any number at
+	// zero instead of falling back to failed, waiting, or total counts), and
+	// stop actions apply only to [TaskRunning] items.
+	ProcessMode bool
 	// HideWhenEmpty hides the [Popover] trigger and closes any open popup when no tasks exist.
 	HideWhenEmpty bool
 	// Flat renders [Panel] as a borderless sidebar section instead of a framed card.
@@ -185,6 +198,7 @@ type taskCounts struct {
 	total    int
 	running  int
 	waiting  int
+	unknown  int
 	failed   int
 	finished int
 }
@@ -198,6 +212,8 @@ func countTasks(tasks []Task) taskCounts {
 			out.running++
 		case TaskWaiting:
 			out.waiting++
+		case TaskUnknown:
+			out.unknown++
 		case TaskFailed:
 			out.failed++
 			out.finished++
@@ -300,7 +316,7 @@ func visitTaskRows(tasks []Task, visit func(task Task, rowKey taskRowKey, target
 		n.source++
 		byID[task.ID] = n
 	}
-	for prio := 0; prio <= 5; prio++ {
+	for prio := 0; prio <= 6; prio++ {
 		for i, task := range tasks {
 			if task.Status.priority() == prio {
 				rowKey := taskRowKey{id: task.ID, occurrence: nextOccurrence(task.ID)}
@@ -350,7 +366,50 @@ func (m *monitor) resolveTitle(o Options) string {
 	if title := prop.ReadText(o.Title); title != "" {
 		return title
 	}
+	if o.ProcessMode {
+		return i18n.TextFor(m.locale(), "taskMonitorProcessTitle", nil)
+	}
 	return i18n.TextFor(m.locale(), "taskMonitorTitle", nil)
+}
+
+func (m *monitor) emptyLabel() string {
+	if m.ProcessMode {
+		return i18n.TextFor(m.locale(), "taskMonitorProcessEmpty", nil)
+	}
+	return i18n.TextFor(m.locale(), "taskMonitorEmpty", nil)
+}
+
+func (m *monitor) closeLabel() string {
+	if m.ProcessMode {
+		return i18n.TextFor(m.locale(), "taskMonitorProcessClose", nil)
+	}
+	return i18n.TextFor(m.locale(), "taskMonitorClose", nil)
+}
+
+func (m *monitor) clearFinishedLabel() string {
+	if m.ProcessMode {
+		return i18n.TextFor(m.locale(), "taskMonitorProcessClearFinished", nil)
+	}
+	return i18n.TextFor(m.locale(), "taskMonitorClearFinished", nil)
+}
+
+func (m *monitor) actionLabel(a taskAction, title string) string {
+	key := "taskMonitorActionOpen"
+	switch a {
+	case stopTask:
+		if m.ProcessMode {
+			key = "taskMonitorProcessActionStop"
+		} else {
+			key = "taskMonitorActionStop"
+		}
+	case dismissTask:
+		if m.ProcessMode {
+			key = "taskMonitorProcessActionDismiss"
+		} else {
+			key = "taskMonitorActionDismiss"
+		}
+	}
+	return i18n.TextFor(m.locale(), key, map[string]any{"title": title})
 }
 
 func (m *monitor) statusLabel(s TaskStatus) string {
@@ -359,11 +418,24 @@ func (m *monitor) statusLabel(s TaskStatus) string {
 		return i18n.TextFor(m.locale(), "taskMonitorStatusRunning", nil)
 	case TaskWaiting:
 		return i18n.TextFor(m.locale(), "taskMonitorStatusWaiting", nil)
+	case TaskUnknown:
+		return i18n.TextFor(m.locale(), "taskMonitorStatusUnknown", nil)
 	case TaskCompleted:
+		if m.ProcessMode {
+			return i18n.TextFor(m.locale(), "taskMonitorProcessStatusCompleted", nil)
+		}
 		return i18n.TextFor(m.locale(), "taskMonitorStatusCompleted", nil)
 	case TaskFailed:
 		return i18n.TextFor(m.locale(), "taskMonitorStatusFailed", nil)
+	case TaskCanceled:
+		if m.ProcessMode {
+			return i18n.TextFor(m.locale(), "taskMonitorProcessStatusCanceled", nil)
+		}
+		return i18n.TextFor(m.locale(), "taskMonitorStatusCanceled", nil)
 	default:
+		if m.ProcessMode {
+			return i18n.TextFor(m.locale(), "taskMonitorProcessStatusCanceled", nil)
+		}
 		return i18n.TextFor(m.locale(), "taskMonitorStatusCanceled", nil)
 	}
 }
@@ -375,6 +447,9 @@ func (m *monitor) kindLabel(k TaskKind) string {
 	case TaskBuild:
 		return i18n.TextFor(m.locale(), "taskMonitorKindBuild", nil)
 	case TaskSchedule:
+		if m.ProcessMode {
+			return i18n.TextFor(m.locale(), "taskMonitorProcessKindSchedule", nil)
+		}
 		return i18n.TextFor(m.locale(), "taskMonitorKindSchedule", nil)
 	default:
 		return i18n.TextFor(m.locale(), "taskMonitorKindCommand", nil)
@@ -382,6 +457,24 @@ func (m *monitor) kindLabel(k TaskKind) string {
 }
 
 func (m *monitor) triggerDescription(counts taskCounts) string {
+	if m.ProcessMode {
+		switch {
+		case counts.total == 0:
+			return i18n.TextFor(m.locale(), "taskMonitorProcessEmpty", nil)
+		case counts.running == 1:
+			return i18n.TextFor(m.locale(), "taskMonitorProcessRunningSingle", nil)
+		case counts.running > 1:
+			return i18n.TextFor(m.locale(), "taskMonitorProcessRunningCount", map[string]any{"running": counts.running})
+		case counts.unknown == 1:
+			return i18n.TextFor(m.locale(), "taskMonitorProcessUnknownSingle", nil)
+		case counts.unknown > 1:
+			return i18n.TextFor(m.locale(), "taskMonitorProcessUnknownCount", map[string]any{"unknown": counts.unknown})
+		case counts.total == 1:
+			return i18n.TextFor(m.locale(), "taskMonitorProcessNoRunningSingle", nil)
+		default:
+			return i18n.TextFor(m.locale(), "taskMonitorProcessNoRunningCount", map[string]any{"total": counts.total})
+		}
+	}
 	switch {
 	case counts.total == 0:
 		return i18n.TextFor(m.locale(), "taskMonitorEmpty", nil)
@@ -393,7 +486,27 @@ func (m *monitor) triggerDescription(counts taskCounts) string {
 		return i18n.TextFor(m.locale(), "taskMonitorFailedCount", map[string]any{"failed": counts.failed})
 	case counts.waiting > 0:
 		return i18n.TextFor(m.locale(), "taskMonitorWaitingCount", map[string]any{"waiting": counts.waiting})
+	case counts.unknown > 0:
+		return i18n.TextFor(m.locale(), "taskMonitorUnknownCount", map[string]any{"unknown": counts.unknown})
 	default:
 		return i18n.TextFor(m.locale(), "taskMonitorTotalCount", map[string]any{"total": counts.total})
+	}
+}
+
+func (m *monitor) popupSummary(counts taskCounts) string {
+	if !m.ProcessMode {
+		return m.triggerDescription(counts)
+	}
+	switch {
+	case counts.running > 0:
+		return i18n.TextFor(m.locale(), "taskMonitorProcessShortRunning", map[string]any{"running": counts.running})
+	case counts.unknown > 0:
+		return i18n.TextFor(m.locale(), "taskMonitorProcessShortUnknown", map[string]any{"unknown": counts.unknown})
+	case counts.total == 1:
+		return i18n.TextFor(m.locale(), "taskMonitorProcessShortRecordSingle", nil)
+	case counts.total > 1:
+		return i18n.TextFor(m.locale(), "taskMonitorProcessShortRecordCount", map[string]any{"total": counts.total})
+	default:
+		return ""
 	}
 }

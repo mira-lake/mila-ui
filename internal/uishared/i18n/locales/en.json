@@ -792,7 +792,7 @@
   "selectPlaceholder": "Select…",
   "selectRemove": "Remove {label}",
   "selectSelectedCount": "{count} selected",
-  "sessionAgents": "Main session idle; known subtasks are running",
+  "sessionAgents": "Main session idle; known subagents are running",
   "sessionError": "Known execution error",
   "sessionIdle": "Idle, round finished or interrupted",
   "sessionInterrupting": "Interruption pending confirmation",
@@ -1675,8 +1675,17 @@
       }
     }
   },
+  "taskMonitorUnknownCount": "{unknown} status unknown",
+  "@taskMonitorUnknownCount": {
+    "placeholders": {
+      "unknown": {
+        "type": "int"
+      }
+    }
+  },
   "taskMonitorStatusRunning": "Running",
   "taskMonitorStatusWaiting": "Waiting",
+  "taskMonitorStatusUnknown": "Status unknown",
   "taskMonitorStatusCompleted": "Completed",
   "taskMonitorStatusFailed": "Failed",
   "taskMonitorStatusCanceled": "Canceled",
@@ -1712,6 +1721,81 @@
   "taskMonitorFullHeightExpand": "Expand to full height",
   "taskMonitorFullHeightCollapse": "Return to compact height",
   "taskMonitorClose": "Close background tasks",
+  "taskMonitorProcessTitle": "Background processes",
+  "taskMonitorProcessEmpty": "No background processes",
+  "taskMonitorProcessRunningSingle": "1 background process running",
+  "taskMonitorProcessRunningCount": "{running} background processes running",
+  "@taskMonitorProcessRunningCount": {
+    "placeholders": {
+      "running": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorProcessUnknownSingle": "1 background process status unknown",
+  "taskMonitorProcessUnknownCount": "{unknown} background processes status unknown",
+  "@taskMonitorProcessUnknownCount": {
+    "placeholders": {
+      "unknown": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorProcessNoRunningSingle": "No running background processes · 1 record",
+  "taskMonitorProcessNoRunningCount": "No running background processes · {total} records",
+  "@taskMonitorProcessNoRunningCount": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorProcessShortRunning": "{running} running",
+  "@taskMonitorProcessShortRunning": {
+    "placeholders": {
+      "running": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorProcessShortUnknown": "{unknown} unknown",
+  "@taskMonitorProcessShortUnknown": {
+    "placeholders": {
+      "unknown": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorProcessShortRecordSingle": "1 record",
+  "taskMonitorProcessShortRecordCount": "{total} records",
+  "@taskMonitorProcessShortRecordCount": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorProcessStatusCompleted": "Exited",
+  "taskMonitorProcessStatusCanceled": "Stopped",
+  "taskMonitorProcessKindSchedule": "Scheduled",
+  "taskMonitorProcessActionStop": "Stop process: {title}",
+  "@taskMonitorProcessActionStop": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorProcessActionDismiss": "Remove record: {title}",
+  "@taskMonitorProcessActionDismiss": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorProcessClearFinished": "Clear finished records",
+  "taskMonitorProcessClose": "Close panel",
   "taskMonitorRowAccessible": "{title}, {kind}, {status}",
   "@taskMonitorRowAccessible": {
     "placeholders": {
@@ -2197,14 +2281,14 @@
   "menuNoMatches": "No matches",
   "sessionHibernated": "Idle and hibernated; resumable",
   "sessionHoverOpenFamily": "Open related tasks panel",
-  "sessionHoverWorkersHeading": "Background workers",
-  "sessionHoverWorkersMore": "+{count} more workers",
+  "sessionHoverWorkersHeading": "Subagents",
+  "sessionHoverWorkersMore": "+{count} more subagents",
   "sessionRunningCount": "{count} running sessions",
   "sessionRuntimeAccessible": "Runtime: {kind}",
   "sessionShellCount": "{count} active shells",
   "sessionWithQueuePaused": "{status} · Queue paused",
-  "sessionWorkersActive": "{count} active background workers",
-  "sessionWorkersFamily": "{count} total related workers",
+  "sessionWorkersActive": "{count} active subagents",
+  "sessionWorkersFamily": "{count} total subagents",
   "sessionWorktree": "Standalone worktree session",
   "sessionWorktreeBranch": "Worktree: {branch}",
   "worktreeHoverChangesLabel": "Working tree",
@@ -2647,14 +2731,14 @@
   "workspaceNavFacetUnread": "Unread",
   "workspaceNavUnreadYes": "Unread only",
   "workspaceNavUnreadNo": "Read",
-  "workspaceNavFacetWorkers": "Background tasks",
-  "workspaceNavWorkersActive": "Active tasks",
-  "workspaceNavWorkersNone": "No background tasks",
+  "workspaceNavFacetWorkers": "Subagents",
+  "workspaceNavWorkersActive": "Active subagents",
+  "workspaceNavWorkersNone": "No active subagents",
   "workspaceNavProjectsVis": "Visible projects",
   "workspaceNavVisibility": "Visibility",
   "workspaceNavVisGuides": "Worktree guides",
   "workspaceNavVisNodes": "Worktree nodes",
-  "workspaceNavVisWorkers": "Worker count badges",
+  "workspaceNavVisWorkers": "Active subagents",
   "workspaceNavVisRuntime": "Runtime kind tags",
   "workspaceNavVisHover": "Hover detail cards",
   "workspaceNavShowWorktrees": "Show Worktree levels",

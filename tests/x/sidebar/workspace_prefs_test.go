@@ -324,16 +324,16 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 		t.Fatalf("unread facet did not switch to unread-only: count=%d unread=%q", len(snapshots)-before, prefs.UnreadFilter)
 	}
 
-	// 5. Filter -> Background tasks -> uncheck No background tasks => WorkersFilter == "with".
-	workersEntry, ok := tt.AccessByRole(ui.RoleMenuItem, "Background tasks")
+	// 5. Filter -> Subagents -> uncheck No active subagents => WorkersFilter == "with".
+	workersEntry, ok := tt.AccessByRole(ui.RoleMenuItem, "Subagents")
 	if !ok {
-		t.Fatal("missing Background tasks facet entry")
+		t.Fatal("missing Subagents facet entry")
 	}
 	tt.MoveTo(ui.Point{X: workersEntry.Bounds.X + workersEntry.Bounds.W/2, Y: workersEntry.Bounds.Y + workersEntry.Bounds.H/2})
 	tt.Advance(250 * time.Millisecond)
-	noneOpt, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "No background tasks")
+	noneOpt, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "No active subagents")
 	if !ok {
-		t.Fatal("missing No background tasks checkbox")
+		t.Fatal("missing No active subagents checkbox")
 	}
 	before = len(snapshots)
 	tt.ClickAt(ui.Point{X: noneOpt.Bounds.X + noneOpt.Bounds.W/2, Y: noneOpt.Bounds.Y + noneOpt.Bounds.H/2})
