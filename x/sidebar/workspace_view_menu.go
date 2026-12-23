@@ -10,8 +10,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 )
 
-func isWorkspaceViewModified(prefs WorkspacePrefs, activeFilters int, controls WorkspaceDisplayControls) bool {
-	return sidebarcore.DisplayControls(controls).IsViewModified(sidebarcore.Prefs(prefs), activeFilters)
+func isWorkspaceViewModified(prefs WorkspacePrefs, activeFilters, hiddenProjects int, controls WorkspaceDisplayControls) bool {
+	return sidebarcore.DisplayControls(controls).IsViewModified(sidebarcore.Prefs(prefs), activeFilters, hiddenProjects)
 }
 
 func workspaceSortLabel(mode string) string {
@@ -49,7 +49,8 @@ func workspaceViewMenuGroups(
 		workspaceSortMenuEntry(cur),
 		workspaceFilterMenuEntry(cur),
 	}
-	if entry, ok := workspaceProjectsMenuEntry(prefs, cur, projects, notifyPrefs); ok {
+	hiddenProjects := cur.HiddenProjectCount(projects)
+	if entry, ok := workspaceProjectsMenuEntry(prefs, projects, hiddenProjects, notifyPrefs); ok {
 		viewItems = append(viewItems, entry)
 	}
 	if entry, ok := workspaceVisibilityMenuEntry(prefs, cur, o.DisplayControls, notifyPrefs); ok {
@@ -59,7 +60,7 @@ func workspaceViewMenuGroups(
 
 	var resetLabel string
 	var onReset func()
-	if isWorkspaceViewModified(cur, activeFilters, o.DisplayControls) {
+	if isWorkspaceViewModified(cur, activeFilters, hiddenProjects, o.DisplayControls) {
 		resetLabel = i18n.Text("workspaceNavReset", nil)
 		onReset = func() {
 			sidebarcore.DisplayControls(o.DisplayControls).ResetControlledView((*sidebarcore.Prefs)(prefs))
@@ -200,12 +201,11 @@ func workspaceFilterMenuEntry(cur WorkspacePrefs) menu.Entry {
 	}
 }
 
-func workspaceProjectsMenuEntry(prefs *WorkspacePrefs, cur WorkspacePrefs, projects []WorkspaceProject, notifyPrefs func()) (menu.Entry, bool) {
+func workspaceProjectsMenuEntry(prefs *WorkspacePrefs, projects []WorkspaceProject, hiddenProjects int, notifyPrefs func()) (menu.Entry, bool) {
 	if len(projects) == 0 {
 		return menu.Entry{}, false
 	}
 	totalProjects := len(projects)
-	hiddenProjects := cur.HiddenProjectCount(projects)
 	visibleProjects := totalProjects - hiddenProjects
 	projValue := strconv.Itoa(totalProjects)
 	if hiddenProjects > 0 {
@@ -222,7 +222,7 @@ func workspaceProjectsMenuEntry(prefs *WorkspacePrefs, cur WorkspacePrefs, proje
 	}
 	projectItems := make([]menu.Entry, 0, len(projects))
 	for _, p := range projects {
-		projectItems = append(projectItems, viewToggle("proj-vis:"+p.ID, p.Label, icons.Folder(), cur.IsProjectVisible(p.ID), menu.ControlVisibility, false))
+		projectItems = append(projectItems, viewToggle("proj-vis:"+p.ID, p.Label, icons.Folder(), prefs.IsProjectVisible(p.ID), menu.ControlVisibility, false))
 	}
 	return menu.Entry{
 		ID:     "projects",

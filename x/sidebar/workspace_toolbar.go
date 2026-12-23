@@ -327,17 +327,24 @@ func mountWorkspaceSectionHeader(
 				ui.Watch(func() bool { state.Track(); return state.ViewMenuOpen }, func(v, _ bool) { open.Set(v) })
 				ui.Watch(open.Get, func(v, _ bool) { state.ViewMenuOpen = v })
 				ui.OnCleanup(func() { state.ViewMenuOpen = false })
-				viewActive := func() bool {
+				viewActive := ui.NewMemo(func() bool {
+					if open.Get() {
+						return true
+					}
 					state.Track()
-					return open.Get() || isWorkspaceViewModified(*prefs, active.Get(), o.DisplayControls)
-				}
+					hidden := 0
+					if len(prefs.HiddenProjects) > 0 {
+						hidden = prefs.HiddenProjectCount(readProjects())
+					}
+					return isWorkspaceViewModified(*prefs, active.Get(), hidden, o.DisplayControls)
+				})
 				label := localized("workspaceNavViewMenu")
 				menuBtn := menu.DropdownMenu(open, func() []menu.MenuGroup {
 					state.Track()
 					return workspaceViewMenuGroups(state, prefs, readProjects(), active.Get(), o, notify)
 				}, menu.Options{
 					Label: label, Placement: menu.BelowStart, Width: 264, MaxHeight: 520,
-					Trigger:  button.Options{Icon: icons.ListFilter, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Selected: viewActive}},
+					Trigger:  button.Options{Icon: icons.ListFilter, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Selected: viewActive.Get}},
 					OnAction: func(id string) { handleWorkspaceViewMenuAction(prefs, id, o, notify) },
 				})
 				viewCtx := weak.Make(ui.Current())
@@ -355,7 +362,7 @@ func mountWorkspaceSectionHeader(
 					}
 					return s.Attr{}
 				}))
-				dimQuietSectionButton(menuBtn, viewActive)
+				dimQuietSectionButton(menuBtn, viewActive.Get)
 				add := func(key string, icon *ui.SVG, fn func()) {
 					if fn != nil {
 						l := localized(key)
@@ -485,16 +492,23 @@ func WorkspaceEmptyFilterFooter(state *WorkspaceFilterState, o WorkspaceEmptyFil
 	)
 	action := func() emptyAction {
 		state.Track()
+		hasHidden := false
 		if len(prefs.HiddenProjects) > 0 {
 			if o.Projects != nil {
-				if projects := o.Projects(); len(projects) > 0 && prefs.HiddenProjectCount(projects) == len(projects) {
+				projects := o.Projects()
+				hidden := prefs.HiddenProjectCount(projects)
+				if hidden > 0 && hidden == len(projects) {
 					return restoreProjects
 				}
-			} else if strings.TrimSpace(state.SearchQuery) == "" && !prefs.HasActiveFilters(nil) && sidebarcore.Prefs(*prefs).HasAnyHiddenProject() {
-				return restoreProjects
+				hasHidden = hidden > 0
+			} else {
+				hasHidden = sidebarcore.Prefs(*prefs).HasAnyHiddenProject()
+				if hasHidden && strings.TrimSpace(state.SearchQuery) == "" && !prefs.HasActiveFilters(nil) {
+					return restoreProjects
+				}
 			}
 		}
-		if sidebarcore.Prefs(*prefs).IsPureAttentionFilter(state.SearchQuery) {
+		if sidebarcore.Prefs(*prefs).IsPureAttentionFilter(state.SearchQuery, hasHidden) {
 			return leaveAttention
 		}
 		return clearFilters

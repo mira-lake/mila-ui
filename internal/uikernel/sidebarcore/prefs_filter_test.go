@@ -305,14 +305,14 @@ func TestPrefsCloneAndActions(t *testing.T) {
 
 	// IsPureAttentionFilter
 	p = Prefs{AttentionOnly: true}
-	if !p.IsPureAttentionFilter("   ") {
+	if !p.IsPureAttentionFilter("   ", false) {
 		t.Fatal("expected pure attention filter")
 	}
-	if p.IsPureAttentionFilter("q") {
-		t.Fatal("search query should disable pure attention filter")
+	if p.IsPureAttentionFilter("q", false) || p.IsPureAttentionFilter("", true) {
+		t.Fatal("search or a hidden project should disable pure attention filter")
 	}
 	p.HideHibernated = true
-	if p.IsPureAttentionFilter("") {
+	if p.IsPureAttentionFilter("", false) {
 		t.Fatal("HideHibernated should disable pure attention filter")
 	}
 
@@ -327,7 +327,7 @@ func TestPrefsCloneAndActions(t *testing.T) {
 		RevealHighlight: true,
 	}
 	var mp Prefs
-	if total, vis := dc.DisplayProps(mp); total != 5 || vis != 5 || dc.IsModified(mp) || dc.IsViewModified(mp, 0) {
+	if total, vis := dc.DisplayProps(mp); total != 5 || vis != 5 || dc.IsModified(mp) || dc.IsViewModified(mp, 0, 0) {
 		t.Fatalf("default DisplayControls = (%d, %d, mod=%v)", total, vis, dc.IsModified(mp))
 	}
 	dc.ShowAllDisplayProps(nil)
@@ -349,7 +349,7 @@ func TestPrefsCloneAndActions(t *testing.T) {
 	for _, id := range actions {
 		_, _ = ApplyViewMenuAction(&mp, id)
 	}
-	if !dc.IsModified(mp) || !dc.IsViewModified(mp, 1) {
+	if !dc.IsModified(mp) || !dc.IsViewModified(mp, 1, 0) {
 		t.Fatal("expected modified state after toggles")
 	}
 	for _, hostAct := range []string{"act-expand-all", "act-mark-all-read", "act-open-settings"} {

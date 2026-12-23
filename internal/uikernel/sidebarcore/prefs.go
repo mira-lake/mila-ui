@@ -255,11 +255,10 @@ func (p *Prefs) compactHiddenProjects() {
 	}
 }
 
-// HasAnyHiddenProject reports whether HiddenProjects contains any non-empty
-// hidden project ID.
+// HasAnyHiddenProject reports whether any saved project is hidden.
 func (p Prefs) HasAnyHiddenProject() bool {
-	for id, isHidden := range p.HiddenProjects {
-		if isHidden && id != "" {
+	for _, isHidden := range p.HiddenProjects {
+		if isHidden {
 			return true
 		}
 	}
@@ -269,13 +268,13 @@ func (p Prefs) HasAnyHiddenProject() bool {
 // IsPureAttentionFilter reports whether AttentionOnly is the sole active
 // narrowing condition (no search query, facet narrowing, hide toggles, or
 // hidden projects).
-func (p Prefs) IsPureAttentionFilter(searchQuery string) bool {
+func (p Prefs) IsPureAttentionFilter(searchQuery string, hasHiddenProject bool) bool {
 	return p.AttentionOnly &&
 		strings.TrimSpace(searchQuery) == "" &&
 		p.ActiveFacetCount() == 0 &&
 		!p.HideHibernated &&
 		!p.HideEmptyWorktrees &&
-		!p.HasAnyHiddenProject()
+		!hasHiddenProject
 }
 
 // HiddenProjectCount returns how many projects reported by projectIDAt are
@@ -301,9 +300,7 @@ func (p *Prefs) ShowAllProjects(projectCount int, projectIDAt func(int) string) 
 	}
 	if projectCount > 0 && projectIDAt != nil {
 		for i := range projectCount {
-			if id := projectIDAt(i); id != "" {
-				delete(p.HiddenProjects, id)
-			}
+			delete(p.HiddenProjects, projectIDAt(i))
 		}
 	}
 	p.compactHiddenProjects()
@@ -485,9 +482,9 @@ func (dc DisplayControls) IsModified(prefs Prefs) bool {
 }
 
 // IsViewModified reports whether the view menu differs from factory defaults.
-func (dc DisplayControls) IsViewModified(prefs Prefs, activeFilters int) bool {
+func (dc DisplayControls) IsViewModified(prefs Prefs, activeFilters, hiddenProjects int) bool {
 	return (prefs.Sort == SortName || prefs.Sort == SortStatus) ||
-		activeFilters > 0 || prefs.HasAnyHiddenProject() ||
+		activeFilters > 0 || hiddenProjects > 0 ||
 		dc.IsModified(prefs)
 }
 

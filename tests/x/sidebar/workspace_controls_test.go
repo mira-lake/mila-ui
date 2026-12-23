@@ -201,6 +201,78 @@ func TestWorkspaceFilterStateAttentionAndFacets(t *testing.T) {
 	}
 }
 
+func TestWorkspaceHiddenProjectScope(t *testing.T) {
+	projects := []sidebar.WorkspaceProject{{ID: "current", Label: "Current"}}
+	var st sidebar.WorkspaceFilterState
+	prefs := sidebar.WorkspacePrefs{HiddenProjects: map[string]bool{"other": true}}
+	var host *ui.Context
+	tt := testkit.New(t, func() {
+		host = ui.Current()
+		ui.Column().Style(style.Width(300)).Children(func() {
+			sidebar.WorkspaceSectionBar(&st, projects, sidebar.WorkspaceSectionBarOptions{Prefs: &prefs})
+			ui.Show(func() bool { st.Track(); return prefs.AttentionOnly }, func() {
+				sidebar.WorkspaceEmptyFilterFooter(&st, sidebar.WorkspaceEmptyFilterOptions{
+					Prefs:    &prefs,
+					Projects: func() []sidebar.WorkspaceProject { return projects },
+				})
+			})
+		})
+	}, testkit.WithSize(460, 720), testkit.WithReduceMotion(true)).Tester
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	trigger, ok := tt.AccessByRole(ui.RoleMenuButton, "视图与筛选")
+	if !ok {
+		t.Fatal("missing view menu")
+	}
+	if trigger.Checked {
+		t.Error("an unlisted project highlighted the view menu")
+	}
+	tt.ClickAt(trigger.Bounds.Center())
+	tt.Advance(200 * time.Millisecond)
+	if !st.ViewMenuOpen {
+		t.Fatal("view menu did not open")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleMenuItem, "重置"); ok {
+		t.Error("an unlisted project exposed a reset action")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	host.Post(func() {
+		prefs.AttentionOnly = true
+		st.Invalidate()
+	})
+	tt.Frame()
+	if !tt.HasText("暂无需要关注的会话") || tt.HasText("清空筛选") {
+		t.Error("an unlisted project changed the attention-only empty state")
+	}
+}
+
+func TestWorkspaceRestoreEmptyProjectID(t *testing.T) {
+	for _, name := range []string{"catalog", "fallback"} {
+		t.Run(name, func(t *testing.T) {
+			var st sidebar.WorkspaceFilterState
+			prefs := sidebar.WorkspacePrefs{HiddenProjects: map[string]bool{"": true}}
+			opts := sidebar.WorkspaceEmptyFilterOptions{Prefs: &prefs}
+			if name == "catalog" {
+				opts.Projects = func() []sidebar.WorkspaceProject { return []sidebar.WorkspaceProject{{Label: "Untitled"}} }
+			}
+			tt := testkit.New(t, func() { sidebar.WorkspaceEmptyFilterFooter(&st, opts) },
+				testkit.WithSize(320, 160), testkit.WithReduceMotion(true)).Tester
+			tt.SetLocale("zh-Hans")
+			tt.Frame()
+			restore, ok := tt.AccessByRole(ui.RoleButton, "显示全部项目")
+			if !ok {
+				t.Fatal("missing recovery for a saved empty project ID")
+			}
+			tt.ClickAt(restore.Bounds.Center())
+			tt.Frame()
+			if !prefs.IsProjectVisible("") || tt.HasText("所有项目均已隐藏") {
+				t.Fatal("a saved empty project ID remained hidden")
+			}
+		})
+	}
+}
+
 func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	projects := sampleFilterProjects()
 	var st sidebar.WorkspaceFilterState
