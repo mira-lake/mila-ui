@@ -19,6 +19,19 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// FileLinks lets a host recognize local destinations without rewriting the
+// source. FileLabel and CodeTarget run during layout and must not perform I/O.
+type FileLinks struct {
+	// FileLabel returns the full display path for a destination, or an empty
+	// string to keep the reader's ordinary link behavior.
+	FileLabel func(dest string) string
+	// CodeTarget optionally maps an inline code span to a candidate destination.
+	// Empty or unrecognized destinations leave the span alone.
+	CodeTarget func(code string) string
+	// OnOpen handles a recognized destination. The host checks access here.
+	OnOpen func(dest string)
+}
+
 // MarkdownReaderOptions controls presentation, not transport or persistence.
 // Streaming means more source may arrive; State.Revealed never confirms host
 // completion. Paused flushes available text without reveal animation while
@@ -53,6 +66,9 @@ type MarkdownReaderOptions struct {
 	CopySource bool
 	// CopyCode enables per-fence copy actions on rendered code blocks.
 	CopyCode bool
+	// FileLinks opts into neutral file links with a full-path tooltip.
+	// Both FileLabel and OnOpen are required.
+	FileLinks *FileLinks
 	// HideHeader suppresses the header bar while leaving Find shortcuts available.
 	HideHeader bool
 	// Flow retains section heights across mounts and lets long, mixed

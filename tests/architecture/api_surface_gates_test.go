@@ -198,11 +198,13 @@ var allowedRenderSlotNames = map[string]bool{
 }
 var allowedHookFieldNames = map[string]bool{
 	"CanMove":               true,
+	"CodeTarget":            true,
 	"Compare":               true,
 	"ConflictFunc":          true,
 	"DisabledDate":          true,
 	"DisabledReason":        true,
 	"Ease":                  true,
+	"FileLabel":             true,
 	"FormatBubble":          true,
 	"FormatJSON":            true,
 	"FormatValue":           true,

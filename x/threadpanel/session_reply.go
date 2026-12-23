@@ -17,6 +17,8 @@ type SessionReplyOptions struct {
 	CodeStyle codeblock.CodeStyle
 	// Metadata is the optional caption below the response.
 	Metadata prop.Text
+	// FileLinks handles file destinations in the body, including inline code.
+	FileLinks *markdown.FileLinks
 	// Flow retains measured section heights when a long row leaves the
 	// transcript and returns. Use one per reply. Ignored with a reader State.
 	Flow *markdown.FlowLayout
@@ -37,6 +39,7 @@ func SessionReply[S ui.StringValue](state *markdown.State, source S, o SessionRe
 			}
 			markdown.Reader(state, source, markdown.MarkdownReaderOptions{
 				HideHeader: true, CopyCode: true, Style: o.CodeStyle, Streaming: o.Streaming, Flow: flow,
+				FileLinks: o.FileLinks,
 			})
 		},
 	})

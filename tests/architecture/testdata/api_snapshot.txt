@@ -4806,6 +4806,10 @@ pkg ui/markdown
   func RawBlock[S ui.StringValue](source S, scroll *ui.ScrollState, height float32) ui.Element
   func Reader[S ui.StringValue](state *State, source S, o MarkdownReaderOptions) ui.Element
   func ReadingMarkdown() ui/markdown.Options
+  type FileLinks struct
+    field FileLabel func(dest string) string
+    field CodeTarget func(code string) string
+    field OnOpen func(dest string)
   type FlowLayout struct
   type FocusBlock struct
     field Index int
@@ -4848,6 +4852,7 @@ pkg ui/markdown
     field Controls bool
     field CopySource bool
     field CopyCode bool
+    field FileLinks *FileLinks
     field HideHeader bool
     field Flow *FlowLayout
     field TrackHeadings bool
@@ -10329,6 +10334,7 @@ pkg x/threadpanel
     field Streaming prop.Bool
     field CodeStyle codeblock.CodeStyle
     field Metadata prop.Text
+    field FileLinks *markdown.FileLinks
     field Flow *markdown.FlowLayout
   type WorkerItem struct
     field ID string

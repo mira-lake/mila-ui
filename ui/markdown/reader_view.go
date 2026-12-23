@@ -1,6 +1,8 @@
 package markdown
 
 import (
+	"strings"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
@@ -134,6 +136,7 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func())
 		}
 	}
 	viewOpts.Theme = &st.effectiveTheme
+	m.bindFileLinks(viewOpts)
 	m.mountedTheme = st.effectiveTheme
 	m.hasMountedTheme = true
 	viewOpts.WrapCode = st.wrapSignal().Peek()
@@ -150,6 +153,68 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func())
 	updateReveal()
 	m.view.updateReveal = updateReveal
 	return viewOpts, updateReveal
+}
+
+func (m *readerBodyMount) bindFileLinks(o *nativemd.Options) {
+	links := m.d.o.FileLinks
+	if links == nil || links.FileLabel == nil || links.OnOpen == nil {
+		return
+	}
+	if fromCode := links.CodeTarget; fromCode != nil {
+		codeLink := o.CodeLink
+		o.CodeLink = func(code string) (string, bool) {
+			if dest := fromCode(code); dest != "" && links.FileLabel(dest) != "" {
+				return dest, true
+			}
+			if codeLink != nil {
+				return codeLink(code)
+			}
+			return "", false
+		}
+	}
+	ink := o.Theme.Text
+	if !ink.IsSet() || ink.A == 0 {
+		ink = s.Palette.Text
+	}
+	color, preview, onLink := o.LinkColor, o.Preview, o.OnLink
+	o.LinkColor = func(dest string) (nativemd.Color, bool) {
+		if links.FileLabel(dest) != "" {
+			return ink, true
+		}
+		if color != nil {
+			return color(dest)
+		}
+		return nativemd.Color{}, false
+	}
+	o.Preview = func(dest string) func(ui.Element) {
+		if path := links.FileLabel(dest); path != "" {
+			return func(tip ui.Element) {
+				tip.Label(path).Style(s.Dynamic(func() s.Attr { return m.presMemo.Get().tok.Recipes.LabelTip }))
+				ui.Text(path)
+			}
+		}
+		if preview != nil {
+			return preview(dest)
+		}
+		return nil
+	}
+	o.OnLink = func(dest string) {
+		if !m.gate.alive || m.d.dis.sync() {
+			return
+		}
+		switch {
+		case links.FileLabel(dest) != "":
+			links.OnOpen(dest)
+		case onLink != nil:
+			onLink(dest)
+		case strings.HasPrefix(dest, "#"):
+			if _, view := m.currentView(); view != nil {
+				view.ScrollToAnchor(dest)
+			}
+		case ui.SafeToOpen(dest):
+			m.d.c.OpenURL(dest)
+		}
+	}
 }
 
 func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {

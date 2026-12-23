@@ -223,6 +223,100 @@ func TestMarkdownReaderCallbacksAnchorsAndUnknownCode(t *testing.T) {
 	}
 }
 
+func TestMarkdownFileLinkReadingColors(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		host   theme.AppearanceMode
+		mode   codeblock.CodeColorMode
+		custom *nativemd.Theme
+	}{
+		{"light-reader", theme.AppearanceDark, codeblock.CodeColorLight, nil},
+		{"dark-reader", theme.AppearanceLight, codeblock.CodeColorDark, nil},
+		{"custom-ink", theme.AppearanceLight, codeblock.CodeColorLight, &nativemd.Theme{Text: s.RGB(123, 23, 88)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state markdownui.State
+			t.Cleanup(state.Reset)
+			const path = "src/main.go:42"
+			h := testkit.New(t, func() {
+				markdownui.Reader(&state, "Introduction\n\n[Implementation](src/main.go:42)\n\n`src/main.go:42`", markdownui.MarkdownReaderOptions{
+					HideHeader: true, ColorMode: tc.mode, Theme: tc.custom,
+					FileLinks: &markdownui.FileLinks{
+						CodeTarget: func(code string) string { return code },
+						FileLabel:  func(dest string) string { return dest },
+						OnOpen:     func(string) {},
+					},
+				})
+			}, testkit.WithSize(480, 260), testkit.WithMode(tc.host))
+			h.Frame()
+			tok := theme.TokensFor(ui.Untrack(state.ResolvedTheme))
+			ink := tok.Text.Primary
+			if tc.custom != nil {
+				ink = tc.custom.Text
+			}
+			for _, label := range []string{"Implementation", path} {
+				r := h.MustAccessByRole(ui.RoleLink, label).Bounds
+				if h.CountColorIn(r, ink, 28) < 10 {
+					t.Errorf("link %q did not use reader ink %v", label, ink)
+				}
+			}
+			r := h.MustFind("Implementation")
+			h.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
+			h.Frame()
+			h.Advance(time.Second)
+			h.Frame()
+			tip := h.MustAccessByRole(ui.RoleTooltip, path).Bounds
+			if h.CountColorIn(tip, tok.Surface.Inverse, 10) < 100 {
+				t.Error("file tooltip did not contrast with the reading surface")
+			}
+		})
+	}
+}
+
+func TestMarkdownFileLinksPreserveNativeHandlers(t *testing.T) {
+	var state markdownui.State
+	defer state.Reset()
+	var actions []string
+	state.Native.CodeLink = func(code string) (string, bool) { return "symbol:" + code, true }
+	state.Native.OnLink = func(dest string) { actions = append(actions, "host "+dest) }
+	state.Native.Preview = func(dest string) func(ui.Element) {
+		return func(ui.Element) { ui.Text("inspect " + dest) }
+	}
+	links := &markdownui.FileLinks{
+		CodeTarget: func(code string) string { return code },
+		FileLabel: func(dest string) string {
+			if dest == "file.go" {
+				return "src/file.go"
+			}
+			return ""
+		},
+		OnOpen: func(dest string) { actions = append(actions, "open "+dest) },
+	}
+	h := testkit.New(t, func() {
+		markdownui.Reader(&state, "`symbol`\n\n`file.go`\n\n[notes](#heading)", markdownui.MarkdownReaderOptions{FileLinks: links})
+	}, testkit.WithSize(480, 280))
+	h.Frame()
+	for _, label := range []string{"symbol", "file.go", "notes"} {
+		r := h.MustFind(label)
+		pt := ui.Point{X: r.X + 5, Y: r.Y + r.H/2}
+		if label == "symbol" {
+			h.MoveTo(pt)
+			h.Frame()
+			h.Advance(time.Second)
+			h.Frame()
+			h.MustFind("inspect symbol:symbol")
+		}
+		h.ClickAt(pt)
+		h.Frame()
+	}
+	if got := strings.Join(actions, ","); got != "host symbol:symbol,open file.go,host #heading" {
+		t.Fatalf("link routing: %q", got)
+	}
+	if dest, ok := state.Native.CodeLink("file.go"); !ok || dest != "symbol:file.go" {
+		t.Fatal("overwrote native code resolver")
+	}
+}
+
 func TestMarkdownReaderFenceCopyWaitsForClose(t *testing.T) {
 	var state markdownui.State
 	state.Native.Reveal = &nativemd.Reveal{Unit: nativemd.AtOnce, Fade: -1}

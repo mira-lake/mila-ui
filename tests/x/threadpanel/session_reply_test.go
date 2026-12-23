@@ -3,12 +3,68 @@ package threadpanel_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
+
+func TestSessionReplyFileLinks(t *testing.T) {
+	var opened []string
+	const path = "src/中文.go:42"
+	links := &markdown.FileLinks{
+		CodeTarget: func(code string) string { return code },
+		FileLabel: func(dest string) string {
+			if dest == path || dest == "src/file.go#L8" {
+				return "project/" + dest
+			}
+			return ""
+		},
+		OnOpen: func(dest string) { opened = append(opened, dest) },
+	}
+	source := ui.NewSignal("`" + path + "`\n\n`ignore()`")
+	streaming := ui.NewSignal(true)
+	tt := panelTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		threadpanel.SessionReply(nil, source, threadpanel.SessionReplyOptions{
+			Streaming: streaming.Get, FileLinks: links,
+		})
+	}, 660, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	frames := func() { tt.Frame(); tt.Frame(); tt.Frame() }
+	point := func(label string) ui.Point {
+		t.Helper()
+		rect, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing %q in %q", label, tt.Texts())
+		}
+		return ui.Point{X: rect.X + 10, Y: rect.Y + rect.H/2}
+	}
+	frames()
+	tt.MoveTo(point(path))
+	frames()
+	tt.Advance(time.Second)
+	frames()
+	if !tt.HasExactText("project/"+path) || len(opened) != 0 {
+		t.Fatalf("preview: texts=%q opened=%v", tt.Texts(), opened)
+	}
+	tt.ClickAt(point(path))
+	frames()
+	source.Set(source.Peek() + "\n\n[inspect](src/file.go#L8)\n\n[site](https://example.test/docs)\n\n```\nsrc/file.go#L8\n```")
+	streaming.Set(false)
+	frames()
+	for _, label := range []string{"ignore()", "inspect", "site", "src/file.go#L8"} {
+		tt.ClickAt(point(label))
+		frames()
+	}
+	if len(opened) != 2 || opened[0] != path || opened[1] != "src/file.go#L8" {
+		t.Fatalf("opened %q", opened)
+	}
+	if urls := tt.OpenedURLs(); len(urls) != 1 || urls[0] != "https://example.test/docs" {
+		t.Fatalf("web links %q", urls)
+	}
+}
 
 func TestSessionReplyFollowAndReturn(t *testing.T) {
 	var canvas threadpanel.SessionCanvasState
