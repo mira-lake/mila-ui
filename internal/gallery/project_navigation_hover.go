@@ -38,8 +38,7 @@ type sessionHoverCardsDemo struct {
 	Enabled           *ui.Signal[bool]
 	WarmMode          *ui.Signal[string]
 	Reduced           *ui.Signal[bool]
-	LastEvent         *ui.Signal[string]
-	OpenCount         int
+	OpenCount         *ui.Signal[int]
 	Fields            *ui.Signal[*navFieldSet]
 	FieldOrder        reorderlist.State
 	initialized       bool
@@ -73,7 +72,7 @@ func (d *sessionHoverCardsDemo) init() {
 		d.Enabled = ui.NewSignal(true)
 		d.WarmMode = ui.NewSignal("calm")
 		d.Reduced = ui.NewSignal(false)
-		d.LastEvent = ui.NewSignal("")
+		d.OpenCount = ui.NewSignal(0)
 		d.Fields = ui.NewSignalFunc(new(defaultSessionHoverFields()), func(a, b *navFieldSet) bool { return *a == *b })
 		d.initialized = true
 	}
@@ -85,8 +84,7 @@ func (d *sessionHoverCardsDemo) reset() {
 	d.Enabled.Set(true)
 	d.WarmMode.Set("calm")
 	d.Reduced.Set(false)
-	d.LastEvent.Set("")
-	d.OpenCount = 0
+	d.OpenCount.Set(0)
 	d.Fields.Set(new(defaultSessionHoverFields()))
 }
 
@@ -222,8 +220,7 @@ func (d *sessionHoverCardsDemo) sessionCardOptions(locale string) sidebar.Sessio
 		ActiveWorkers:  func() int { return sample.activeWorkers },
 		FamilyWorkers:  func() int { return sample.familyWorkers },
 		OnOpenFamily: func() {
-			d.OpenCount++
-			d.LastEvent.Set(fmt.Sprintf("%s · %s (#%d)", navHoverCopy(locale, "FamilyOpenedPrefix"), title, d.OpenCount))
+			d.OpenCount.Set(d.OpenCount.Peek() + 1)
 		},
 	}
 }
@@ -252,7 +249,7 @@ func renderSessionHoverTriggers(d *sessionHoverCardsDemo, compact bool) {
 				ui.OnCleanup(d.Scope.Dismiss)
 				ui.DynamicOn(d.warmDelay, func(warm time.Duration) {
 					hovercard.HoverCard(sessBtn, hovercard.Options{
-						ID: "session-routing", Scope: &d.Scope, Placement: hovercard.BottomStart, Width: 352, MaxHeight: 420,
+						ID: "session-routing", Scope: &d.Scope, Placement: hovercard.BottomStart, Width: 352, MaxHeight: 576,
 						Interactive: true, Label: prop.Str(navHoverCopy(locale, "SessionRoutingTitle")),
 						OpenDelay: hovercard.SlowOpenDelay, WarmDelay: warm, Disabled: inverted(d.Enabled),
 					}, func() { ui.Dynamic(func() { sidebar.SessionHoverCardContent(d.sessionCardOptions(locale)) }) })
@@ -295,7 +292,12 @@ func (s *State) projectNavigationHoverDetail() documentDetail {
 					locale := c.Locale()
 					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
 						renderSessionHoverTriggers(d, false)
-						ui.Text(navHoverCopy(locale, "HoverHint")).Style(navCaption(), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center))
+						ui.Text(func() string {
+							if n := d.OpenCount.Get(); n > 0 {
+								return fmt.Sprintf("%s · %s (#%d)", navHoverCopy(locale, "FamilyOpenedPrefix"), navHoverCopy(locale, "SessionRoutingTitle"), n)
+							}
+							return navHoverCopy(locale, "HoverHint")
+						}).Style(navCaption(), paintutil.SecondaryText(theme.TokensOf()), style.TextAlign(style.Center)).Role(ui.RoleStatus)
 					})
 				},
 				Settings: func() {
@@ -335,7 +337,6 @@ func (s *State) projectNavigationHoverDetail() documentDetail {
 						})
 					})
 				},
-				Feedback: func() { navEventFeedback(d.LastEvent) },
 			},
 			{
 				ID:    "anatomy",

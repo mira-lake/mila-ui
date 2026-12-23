@@ -198,13 +198,27 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 	if !ok || dialog.Bounds.W <= 0 || dialog.Bounds.H <= 0 {
 		t.Fatalf("missing floating interactive SessionHoverCard RoleDialog: ok=%v bounds=%+v", ok, dialog.Bounds)
 	}
-	tt.MoveTo(ui.Point{X: dialog.Bounds.X + dialog.Bounds.W/2, Y: dialog.Bounds.Y + dialog.Bounds.H - 28})
+	var action ui.Point
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleButton && n.Name == "打开协作面板" && dialog.Bounds.Contains(n.Bounds.Center()) {
+			action = n.Bounds.Center()
+			break
+		}
+	}
+	if action == (ui.Point{}) || !tt.HasText("活跃") || !tt.HasText("累计") {
+		t.Fatal("missing collaboration action or subagent captions")
+	}
+	tt.MoveTo(action)
 	tt.Frame()
-	tt.ClickAt(ui.Point{X: dialog.Bounds.X + dialog.Bounds.W/2, Y: dialog.Bounds.Y + dialog.Bounds.H - 28})
+	tt.ClickAt(action)
 	tt.Frame()
-	if s.SessionHoverCards.Form.OpenCount != 1 || s.SessionHoverCards.Form.Scope.IsOpen() {
+	if s.SessionHoverCards.Form.OpenCount.Peek() != 1 || s.SessionHoverCards.Form.Scope.IsOpen() {
 		t.Fatalf("in-card family action failed: openCount=%d isOpen=%v",
-			s.SessionHoverCards.Form.OpenCount, s.SessionHoverCards.Form.Scope.IsOpen())
+			s.SessionHoverCards.Form.OpenCount.Peek(), s.SessionHoverCards.Form.Scope.IsOpen())
+	}
+	feedback := navHoverCopy("zh-Hans", "FamilyOpenedPrefix") + " · " + navHoverCopy("zh-Hans", "SessionRoutingTitle") + " (#1)"
+	if message, ok := tt.AccessByRole(ui.RoleStatus, feedback); !ok || message.Offscreen || message.Bounds.Y > sessTrigger.Bounds.Y+100 {
+		t.Fatal("expected visible collaboration feedback next to the session trigger")
 	}
 
 	// Warm-handoff segmented control displays a visible row label alongside sibling settings rows.

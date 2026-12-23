@@ -34,7 +34,7 @@ type SessionHoverField struct {
 	Muted bool
 }
 
-// SessionHoverWorker summarizes one active or recent background worker inside
+// SessionHoverWorker summarizes one active or recent subagent inside
 // SessionHoverCard.
 type SessionHoverWorker struct {
 	// ID uniquely identifies the worker entry inside the hover card.
@@ -63,9 +63,8 @@ func resolveSidebarHoverPlacement(p hovercard.Placement) hovercard.Placement {
 // do not trigger accidental popups.
 //
 // Fields render in caller-supplied order and omit entries with empty Values.
-// OnOpenFamily is the card's sole interactive entry (opening the full family
-// task panel); management actions such as pin, rename, or archive remain on the
-// row context menu.
+// OnOpenFamily opens the collaboration panel. Management actions such as
+// pin, rename, or archive remain on the row context menu.
 type SessionHoverCardOptions struct {
 	// ID uniquely identifies the hover card within Scope.
 	ID string
@@ -75,7 +74,7 @@ type SessionHoverCardOptions struct {
 	Placement hovercard.Placement
 	// Width sets the card width in DIP; non-positive values default to 352 DIP.
 	Width float32
-	// MaxHeight caps the card height in DIP with internal scrolling; non-positive values default to 420 DIP.
+	// MaxHeight caps the card height in DIP with internal scrolling. Non-positive values default to 576 DIP.
 	MaxHeight float32
 	// OpenDelay overrides the slow initial hover delay before opening; zero uses the slow default floor.
 	OpenDelay time.Duration
@@ -102,21 +101,21 @@ type SessionHoverCardOptions struct {
 	WorktreeBranch prop.Text
 	// Fields supplies ordered metadata rows rendered in the card body; entries with empty Value are omitted.
 	Fields func() []SessionHoverField
-	// Workers supplies active or recent background worker rows (capped to the first four displayed rows).
+	// Workers supplies active or recent subagents. The card displays up to four rows.
 	Workers func() []SessionHoverWorker
-	// ActiveWorkers reports the total count of active workers for header summary badges.
+	// ActiveWorkers reports the number of currently active subagents.
 	ActiveWorkers prop.Int
-	// FamilyWorkers reports the total worker count in the session family for the family link footer.
+	// FamilyWorkers reports the cumulative number of subagents, including active ones.
 	FamilyWorkers prop.Int
 	// OpenFamilyLabel optionally overrides the default localized label on the open-family button.
 	OpenFamilyLabel prop.Text
-	// OnOpenFamily is invoked when the user clicks the sole interactive action to open the full family task panel; nil hides the action.
+	// OnOpenFamily opens the collaboration panel for this session. Nil hides the action.
 	OnOpenFamily func()
 }
 
 const (
 	sessionHoverDefaultWidth     float32 = 352
-	sessionHoverDefaultMaxHeight float32 = 420
+	sessionHoverDefaultMaxHeight float32 = 576
 	sessionHoverMaxWorkers               = 4
 )
 
@@ -191,7 +190,7 @@ func readIntFunc(fn func() int) int {
 
 // SessionHoverCardContent renders the three-section body of a session
 // intelligence card (identity and status, caller-ordered metadata fields, and
-// background worker digest with an optional family panel link). It can be used
+// subagent summary with an optional collaboration link). It can be used
 // directly inside settings previews or custom overlays.
 func SessionHoverCardContent(o SessionHoverCardOptions) ui.Element {
 	tokens := theme.TokensOf()
@@ -245,7 +244,7 @@ func renderSessionHoverHeader(tok theme.Tokens, o SessionHoverCardOptions, statu
 			if worktreeBranch != "" {
 				session.WorktreeBadge(worktreeBranch, session.WorktreeOptions{})
 			}
-			ui.Text(title).Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Body), s.FontWeight(600), s.LineHeight(1.32), s.TextColor(tok.Text.Primary), s.MaxLines(2)).Selectable()
+			ui.Text(title).Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Body), s.FontWeight(600), s.LineHeight(1.32), s.TextColor(tok.Text.Primary), s.MaxLines(2)).Selectable().TooltipTruncated()
 			if runtimeKind != "" {
 				session.RuntimeTag(func() session.RuntimeKind { return runtimeKind }, session.RuntimeOptions{})
 			}
@@ -308,22 +307,33 @@ func renderSessionHoverFields(tok theme.Tokens, fields []SessionHoverField) {
 				continue
 			}
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Align(s.Center)).Children(func() {
-				ui.Row().Style(s.NoShrink(true), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.NoShrink(true), s.MaxWidth(s.Percent(48)), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
 					if f.Icon != nil {
-						ui.Icon(f.Icon).Style(s.Width(13), s.Height(13), s.NoShrink(true), s.TextColor(tok.Text.Muted)).AccessHidden(true)
+						ui.Icon(f.Icon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.TextColor(tok.Text.Muted)).AccessHidden(true)
 					}
-					ui.Text(f.Label).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+					ui.Text(f.Label).Style(s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true)).TooltipTruncated()
 				})
 				valColor := tok.Text.Primary
 				if f.Muted {
 					valColor = tok.Text.Secondary
 				}
-				val := ui.Text(f.Value).Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(valColor), s.TextAlign(s.End), s.SingleLine(true), s.Ellipsis("…")).Selectable()
+				val := ui.Text(f.Value).Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(valColor), s.TextAlign(s.End), s.SingleLine(true), s.Ellipsis("…")).Selectable().TooltipTruncated()
 				if f.Monospace {
 					val.Style(s.Font(tok.Typography.MonoFont))
 				}
 			})
 		}
+	})
+}
+
+func sessionHoverCount(tok theme.Tokens, caption string, count int, tone session.WorkerBadgeTone) {
+	if count <= 0 {
+		return
+	}
+	ui.Row().Style(s.NoShrink(true), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
+		// The badge already announces the count and its meaning.
+		ui.Text(caption).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Secondary), s.SingleLine(true)).AccessHidden(true)
+		session.WorkerBadge(count, session.WorkerBadgeOptions{Tone: func() session.WorkerBadgeTone { return tone }})
 	})
 }
 
@@ -335,19 +345,11 @@ func renderSessionHoverWorkers(c *ui.Context, tok theme.Tokens, o SessionHoverCa
 	divider.Divider(divider.Options{Decorative: true})
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
 		if hasWorkers {
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl), s.Align(s.Center)).Children(func() {
 				ui.Text(i18n.Text("sessionHoverWorkersHeading", nil)).
-					Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Secondary), s.SingleLine(true))
-				if activeWorkers > 0 {
-					session.WorkerBadge(activeWorkers, session.WorkerBadgeOptions{
-						Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
-					})
-				}
-				if familyWorkers > 0 {
-					session.WorkerBadge(familyWorkers, session.WorkerBadgeOptions{
-						Tone: func() session.WorkerBadgeTone { return session.WorkerFamily },
-					})
-				}
+					Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true))
+				sessionHoverCount(tok, i18n.Text("sessionHoverWorkersActive", nil), activeWorkers, session.WorkerActive)
+				sessionHoverCount(tok, i18n.Text("sessionHoverWorkersTotal", nil), familyWorkers, session.WorkerFamily)
 			})
 			if len(workers) > 0 {
 				shown := min(len(workers), sessionHoverMaxWorkers)
@@ -357,9 +359,9 @@ func renderSessionHoverWorkers(c *ui.Context, tok theme.Tokens, o SessionHoverCa
 						ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(func() {
 							tone := w.Tone
 							session.StatusDot(func() session.Tone { return tone }, session.StatusOptions{})
-							ui.Text(w.Title).Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…")).Selectable()
+							ui.Text(w.Title).Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…")).Selectable().TooltipTruncated()
 							if w.Detail != "" {
-								ui.Text(w.Detail).Style(s.NoShrink(true), s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+								ui.Text(w.Detail).Style(s.NoShrink(true), s.MaxWidth(s.Percent(40)), s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Secondary), s.SingleLine(true)).TooltipTruncated()
 							}
 							if w.Runtime != "" {
 								rt := w.Runtime
@@ -391,7 +393,7 @@ func renderSessionHoverWorkers(c *ui.Context, tok theme.Tokens, o SessionHoverCa
 				},
 				Content: func() {
 					ui.Row().Style(s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(func() {
-						ui.Icon(icons.Layers()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.TextColor(inlineText)).AccessHidden(true)
+						ui.Icon(icons.Users()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.TextColor(inlineText)).AccessHidden(true)
 						ui.Text(actionLabel).Style(s.FontSize(captionSize), s.FontWeight(500), s.TextColor(inlineText), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
 					})
 					chevronIcon := icons.ChevronRight()

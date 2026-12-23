@@ -241,7 +241,7 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 	galleryWithReducedOverlay(d.Reduced, func() {
 		ui.DynamicOn(d.hoverWarmDelay, func(warm time.Duration) {
 			hovercard.HoverCard(row, hovercard.Options{
-				ID: id, Scope: &d.HoverScope, Placement: hovercard.EndStart, Width: 352, MaxHeight: 420, Interactive: true,
+				ID: id, Scope: &d.HoverScope, Placement: hovercard.EndStart, Width: 352, MaxHeight: 576, Interactive: true,
 				OpenDelay: hovercard.SlowOpenDelay, WarmDelay: warm,
 				Label: func() string {
 					if s := objects.Get().sessions[id]; s != nil {

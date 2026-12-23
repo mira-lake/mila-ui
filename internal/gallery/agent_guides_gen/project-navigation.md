@@ -37,7 +37,8 @@ Experimental navigation for projects, Git worktrees and sessions.
 - `sidebar.WorkspaceTree` virtualizes `> 48` visible rows (disabling `AnimateChanges`). Call `WorkspaceState.Reveal(id)` to expand ancestors and scroll once; `RevealHighlight` runs a 520 ms paint-only sweep (toggled by `WorkspaceDisplayControls.RevealHighlight` / `WorkspacePrefs.DisableReveal`).
 - 3-level drag-to-reorder (`OnReorderProject`, `OnReorderWorktree`, `OnReorderSession`) re-validates visibility and order across standard/virtualized trees; when `WorkspacePrefs.SwitchToManualSort()` enters `WorkspaceSortManual`, persist displayed sibling session order before applying `toIndex`.
 - Holding `Alt` (`Jump`) for ~200 ms shows `1..9` keycaps (`Alt+1..9` jumps immediately); `Alt+Shift` (`WorktreePeek`) highlights folded rollups without layout shift.
-- `SessionHoverCard` allows one action (`OnOpenFamily`, `Interactive: true`); action menus enforce a `600ms` hold (`DefaultWorktreeRemoveHoldDuration`; `DefaultSessionDeleteHoldDuration` for neutral archive and danger delete; `HoldDuration` overrides delete only). Chain `.Disabled(...)` to disable and use `theme.WithReducedMotion` or `motion.Adopt`.
+- `SessionHoverCard` labels active and total subagents separately. The total includes active subagents. Supply `OnOpenFamily` to open collaboration and `OpenFamilyLabel` to customize the action. A custom interactive overlay needs `Interactive: true` and the same `Scope` on its content.
+- Action menus enforce a `600ms` hold (`DefaultWorktreeRemoveHoldDuration`, `DefaultSessionDeleteHoldDuration` for neutral archive and danger delete, `HoldDuration` overrides delete only). Chain `.Disabled(...)` to disable and use `theme.WithReducedMotion` or `motion.Adopt`.
 
 ## Related & Next Hop
 

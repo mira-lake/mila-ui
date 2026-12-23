@@ -3,6 +3,7 @@ package sidebar_test
 import (
 	"fmt"
 	"image/color"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,6 +63,60 @@ func TestMinimalSessionHoverStatus(t *testing.T) {
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleStatus, ""); !ok {
 		t.Fatal("lost independent pause mark")
+	}
+}
+
+func TestSessionHoverSummaryAndClippedValues(t *testing.T) {
+	const path = "/workspace/projects/experimental/desktop/session-navigation/packages/review"
+	const title = "Check navigation and keyboard focus across sessions, documents and terminals during a workspace switch"
+	const worker = "Verify the file and terminal navigation paths after a workspace switch"
+	active := ui.NewSignal(2)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(318)).Children(func() {
+			sidebar.SessionHoverCardContent(sidebar.SessionHoverCardOptions{
+				Title: prop.Str(title),
+				Fields: func() []sidebar.SessionHoverField {
+					return []sidebar.SessionHoverField{
+						{Label: "Directory", Value: path, Monospace: true},
+						{Label: "Branch", Value: "main"},
+					}
+				},
+				Workers: func() []sidebar.SessionHoverWorker {
+					return []sidebar.SessionHoverWorker{{Title: worker, Detail: "1m 12s", Runtime: session.RuntimeAgent}}
+				},
+				ActiveWorkers: active.Get, FamilyWorkers: func() int { return 3 },
+				OnOpenFamily: func() {}, OpenFamilyLabel: prop.Str("See team"),
+			})
+		})
+	}, testkit.WithSize(600, 450), testkit.WithReduceMotion(true)).Tester
+	tt.SetLocale("en")
+	tt.Frame()
+	if !tt.HasText("Active") || !tt.HasText("Total") || !tt.HasText("See team") {
+		t.Fatalf("missing count captions or custom action: %q", tt.Texts())
+	}
+	for _, tc := range []struct {
+		value string
+		count int
+	}{{title, 2}, {path, 2}, {worker, 2}, {"main", 1}} {
+		tt.MoveTo(ui.Point{X: 550, Y: 400})
+		tt.Advance(time.Second)
+		box, ok := tt.Find(tc.value)
+		if !ok || box.W <= 0 || box.X+box.W > 318 {
+			t.Fatalf("invalid bounds for %q: %v", tc.value, box)
+		}
+		tt.MoveTo(box.Center())
+		tt.Advance(time.Second)
+		if got := strings.Count(strings.Join(tt.Texts(), "\n"), tc.value); got != tc.count {
+			t.Errorf("visible copies of %q including tooltip: got %d, want %d", tc.value, got, tc.count)
+		}
+	}
+	active.Set(0)
+	tt.Frame()
+	if tt.HasText("Active") || !tt.HasText("Total") {
+		t.Fatalf("unexpected captions after completion: %q", tt.Texts())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "3 total subagents"); !ok {
+		t.Fatal("missing accessible cumulative count")
 	}
 }
 
@@ -159,7 +214,7 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 	if scope.ActiveID() != "sess-1" {
 		t.Fatalf("session hover card active = %q, want sess-1", scope.ActiveID())
 	}
-	for _, want := range []string{"node-west-01", "Sol · medium", "Review diff", "+1 more subagents", "Open related tasks panel"} {
+	for _, want := range []string{"node-west-01", "Sol · medium", "Review diff", "+1 more subagents", "Open collaboration panel"} {
 		if !tt.HasText(want) {
 			t.Errorf("session hover card missing %q", want)
 		}
@@ -178,9 +233,9 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 	}
 
 	// 3. Click sole interactive action button inside SessionHoverCard.
-	openBtn, ok := tt.Find("Open related tasks panel")
+	openBtn, ok := tt.Find("Open collaboration panel")
 	if !ok {
-		t.Fatal("missing Open related tasks panel button")
+		t.Fatal("missing Open collaboration panel button")
 	}
 	tt.ClickAt(ui.Point{X: openBtn.X + openBtn.W/2, Y: openBtn.Y + openBtn.H/2})
 	tt.Frame()
@@ -226,7 +281,7 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 					})
 				}, testkit.WithoutTheme(), testkit.WithSize(720, 420), testkit.WithReduceMotion(true)).Tester
 				snap.SetLocale("en")
-				if !snap.HasText("Open related tasks panel") || !snap.HasText("Working tree clean") {
+				if !snap.HasText("Open collaboration panel") || !snap.HasText("Working tree clean") {
 					t.Fatal("static hover card content failed to render")
 				}
 				if mode == theme.AppearanceBlack {
