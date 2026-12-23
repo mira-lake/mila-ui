@@ -190,9 +190,9 @@ type WorkspaceTreeOptions struct {
 	HideWorkerBadges bool
 	// BadgeTint controls decorative badge color. Its zero value follows the appearance.
 	BadgeTint theme.Tint
-	// StatusDotSemantics controls whether trailing session status dots render
-	// the full ten-tone set (zero value) or simplified focus semantics that
-	// quiet resting idle and hibernated rows.
+	// StatusDotSemantics defaults to [session.DotFull]. In [session.DotFocused],
+	// idle and hibernated sessions share a small muted dot, while released
+	// or unstarted sessions keep a small hollow ring.
 	StatusDotSemantics session.DotSemantics
 	// StatusDotSaturation scales semantic status dot color saturation
 	// independently of pill badge tinting (standard, soft, or monochrome).

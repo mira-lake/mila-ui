@@ -276,6 +276,28 @@ func TestSessionStatusCompactRowAndMonochromeLegend(t *testing.T) {
 				t.Fatal("standard saturation missing default colored legend entries")
 			}
 
+			ring := sessionStatusCopy(locale, string(session.Hibernated))
+			for _, sat := range []struct{ key, id string }{
+				{"DotSatSoft", "soft"},
+				{"DotSatStandard", "standard"},
+			} {
+				mustClick(t, tt, navWorkbenchCopy(locale, sat.key))
+				if got := s.SessionStatuses.Form.Saturation.Peek(); got != sat.id {
+					t.Fatalf("saturation = %q, want %q", got, sat.id)
+				}
+				mustClick(t, tt, navWorkbenchCopy(locale, "DotSemFocused"))
+				if tt.HasExactText(ring) || !tt.HasExactText(sessionStatusCopy(locale, "FocusedHibernated")) {
+					t.Fatalf("%s: focused hibernation must describe the small dot", sat.id)
+				}
+				if !tt.HasExactText(sessionStatusCopy(locale, string(session.Offline))) {
+					t.Fatalf("%s: a released session must keep the hollow ring", sat.id)
+				}
+				mustClick(t, tt, navWorkbenchCopy(locale, "DotSemFull"))
+				if !tt.HasExactText(ring) || tt.HasExactText(sessionStatusCopy(locale, "FocusedHibernated")) {
+					t.Fatalf("%s: full hibernation must restore the dashed ring", sat.id)
+				}
+			}
+
 			// Monochrome saturation switches legend entries to state-first text without color prefixes.
 			mustClick(t, tt, navWorkbenchCopy(locale, "DotSatMono"))
 			tt.Frame()

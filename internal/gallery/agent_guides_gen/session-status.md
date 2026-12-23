@@ -19,7 +19,7 @@ Experimental standardized session status dot (`session.StatusDot`), orthogonal q
 - Primary dot & label calls: `session.StatusDot(tone, o)` (`tone func() session.Tone`), `session.StatusText(tone)`, `session.HasUnread(tone, unread)`, `session.UnreadColor(tok)`, `session.UnreadInk(tok, sat)` (passing `nil` for `tok *theme.Tokens` falls back to active window scoped tokens, or Light defaults outside a window).
 - Tags & badges: `session.ProgramTag(program, unread)` (generic over `ui.StringValue` and `ui.BoolValue`), `session.RuntimeTag(kind, o)` (`kind func() session.RuntimeKind`), `session.RuntimeText(kind, profile)`, `session.ShellBadge(count, o)`, `session.WorkerBadge(count, o)`, `session.RunningBadge(count, o)` (each generic over `prop.IntValue`, accepting a static `int` or a `func() int` getter such as a signal or memo getter), and `session.WorktreeBadge(branch, o)` (generic over `ui.StringValue`).
 - Options & enums: `session.StatusOptions`, `session.Tone`, `session.DotSemantics` (`session.DotFull`, `session.DotFocused`), `session.DotSaturation` (`session.DotStandard`, `session.DotSoft`, `session.DotMonochrome`), `session.RuntimeOptions`, `session.RuntimeKind` (`session.RuntimeAgent`, `session.RuntimeCLI`, `session.RuntimeExec`, `session.RuntimeShell`), `session.WorkerBadgeOptions`, `session.WorkerBadgeTone` (`session.WorkerActive`, `session.WorkerFamily`), `session.RunningBadgeOptions`, `session.ShellBadgeOptions`, `session.WorktreeOptions`.
-- Forms: `SessionStatus-01..SessionStatus-02` (Session Status: ten-tone session status dot reference with orthogonal `QueuePaused` indicator and semantics/saturation modes; Session Runtime and Badges: runtime-kind tags and worktree/worker micro-badges).
+- `SessionStatus-01` shows nine session marks, the independent `QueuePaused` indicator and the display and saturation options. `SessionStatus-02` shows runtime tags and worktree and worker badges.
 
 ## State, Identity & Host Ownership
 
@@ -33,7 +33,7 @@ Experimental standardized session status dot (`session.StatusDot`), orthogonal q
 - `session.Interrupting` is deprecated for new callers (keep running/waiting/idle/error states explicit); empty or unrecognized `session.Tone` values render as `session.Unknown` (spinning or static reduced-motion arc), and `session.Offline` denotes confirmed released/not-started sessions rather than connection loss.
 - An idle tone with `Unread` evaluating true displays the green unread dot, while active tones (`Running`, `Waiting`, `Interrupting`, `Agents`, `Hibernated`, `Offline`, `Error`, `Unknown`) retain their primary dot while `session.ProgramTag` stays green.
 - Static non-positive `count` on `WorkerBadge`/`RunningBadge`/`ShellBadge` or a `nil` `kind` getter on `RuntimeTag` returns a zero `ui.Element{}`; pass a `func() int` getter (such as a signal or memo getter) or a non-nil `kind` getter when the badge should appear and hide dynamically.
-- `session.DotFocused` quiets resting idle/hibernated/offline marks visually while keeping exact accessible labels and tooltips intact; `theme.WithReducedMotion` (alongside system reduced motion) renders static glyphs for animated tones.
+- `session.DotFocused` uses the same small muted dot for idle and hibernated sessions. Released or unstarted sessions retain a small hollow ring. Accessible labels and tooltips keep the exact state. `theme.WithReducedMotion` and system reduced motion make animated marks static.
 
 ## Related & Next Hop
 

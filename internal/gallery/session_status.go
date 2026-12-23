@@ -72,12 +72,16 @@ func sessionCaptionSize() style.Attr {
 }
 
 func sessionStatusLegendText(locale string, tone session.Tone, sem session.DotSemantics, sat session.DotSaturation) string {
+	quietHibernated := sem == session.DotFocused && tone == session.Hibernated
 	if sat == session.DotMonochrome {
 		shape := tone
-		if sem == session.DotFocused && tone == session.Hibernated {
+		if quietHibernated {
 			shape = session.Idle
 		}
 		return galleryText(locale, "sessionStandardMono"+string(shape), map[string]any{"status": i18n.SessionStatusTextFor(locale, string(tone))})
+	}
+	if quietHibernated {
+		return sessionStatusCopy(locale, "FocusedHibernated")
 	}
 	return sessionStatusCopy(locale, string(tone))
 }

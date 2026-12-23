@@ -3,8 +3,8 @@
 `github.com/mira-lake/mila-ui/x/session` provides session status indicators,
 runtime-kind tags, and navigation micro-badges. Packages under `x/*` are
 experimental, are not covered by the stable `ui/*` v1 compatibility commitment,
-and may change as domain patterns evolve. Find **AI Agents & Sessions → Session Status → SessionStatus-01** for the ten-tone
-reference with orthogonal queue-pause presentation, and **SessionStatus-02**
+and may change as domain patterns evolve. Find **AI Agents & Sessions → Session Status → SessionStatus-01** for the nine
+session marks and separate queue pause indicator, and **SessionStatus-02**
 for compact runtime-kind tags and navigation micro-badges. Application
 observations remain host-owned.
 
@@ -64,9 +64,9 @@ either flag, the slot stays 12×14 DIP.
 `session.DotFocused`) and `session.StatusOptions.Saturation`
 (`session.DotStandard` default, `session.DotSoft`, `session.DotMonochrome`) tune
 status-dot visual density independently of pill badge tinting. `session.DotFocused`
-keeps active, attention, unread, error, and reconnecting signals distinct while
-quieting idle, hibernated and offline marks while preserving their accessible
-labels. The offline mark keeps its hollow outline.
+shows idle and hibernated sessions as the same small muted dot. Released or
+unstarted sessions keep a small hollow ring. All marks retain their exact
+accessible labels and tooltips.
 `session.UnreadInk(tok, saturation)` matches leading unread accents to the
 chosen dot saturation mode (alongside `session.UnreadColor(tok)`), falling back
 to active window scoped tokens when `tok` is `nil`.
@@ -130,7 +130,7 @@ tooltip report the exact count by default. A custom `Label` replaces both.
 
 The `Tint` option on runtime, worker and running-session badges inherits the current appearance’s default tint (40% by default). Use `theme.TintPercent(0)` for neutral or `theme.TintPercent(100)` for full color.
 
-The ten tones and navigation badges describe compact conversation navigation.
+Session marks and badges support compact conversation navigation.
 Detailed tasks, requests, native Working indicators and authoritative outcomes
 retain their own components and facts. No application session protocol or
 backend collector is included in this standard.
