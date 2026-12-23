@@ -137,13 +137,13 @@ func (card *detail) resetHint(btn ui.Element, label ui.Reader[string]) {
 			dismiss()
 		}
 	})
-	bindAction(btn, card.owner, card.available, func(bool) {
+	bindAction(btn, func() cardAction { return card.owner() }, func() bool { return card.available() }, func(bool) {
 		activated = true
 		show()
 	})
 	ui.OnCleanup(dismiss)
 	ui.Show(func() bool { return card.resetTip.Get() == id }, func() {
-		mode := ui.Untrack(card.mode)
+		mode := ui.Untrack(func() DisplayMode { return card.mode() })
 		readers.WatchBool(func() bool {
 			return !card.visible.Get() || !inView.Get() || card.host.disabled.Get() || card.pool.Get().Disabled || mode != card.mode()
 		}, func(close, _ bool) {

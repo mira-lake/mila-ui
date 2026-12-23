@@ -176,7 +176,11 @@ func TestResetKeyboardAndTouch(t *testing.T) {
 	if !hasTip() {
 		t.Fatal("Enter did not reopen tip")
 	}
-	tt.ClickAt(ui.Point{X: 500, Y: 300})
+	outside, ok := tt.Find("Plan")
+	if !ok {
+		t.Fatal("missing plan heading")
+	}
+	tt.ClickAt(outside.Center())
 	if hasTip() {
 		t.Fatal("outside press retained tip")
 	}
