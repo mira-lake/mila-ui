@@ -133,7 +133,7 @@ func TestWorkspaceTreeCollapsedUnreadNearestAncestorAndInteraction(t *testing.T)
 	if !ok {
 		t.Fatal("expanded project should keep plain label without unread suffix")
 	}
-	featRow, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/nav · 1 active shells")
+	featRow, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/nav · 1 active shell")
 	if !ok {
 		t.Fatal("expanded worktree should keep plain label without unread suffix")
 	}
@@ -154,7 +154,7 @@ func TestWorkspaceTreeCollapsedUnreadNearestAncestorAndInteraction(t *testing.T)
 	if selectCalls != 0 || !projects[0].Worktrees[1].Sessions[0].Status.Unread {
 		t.Fatal("collapsing a worktree must never acknowledge unread")
 	}
-	featCollapsed, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/nav · 1 active shells · 2 active subagents · 1 running sessions · Unread replies")
+	featCollapsed, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/nav · 1 active shell · 2 active subagents · 1 running session · Unread replies")
 	if !ok {
 		t.Fatal("collapsed feat/nav missing unread accessible label")
 	}

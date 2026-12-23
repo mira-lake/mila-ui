@@ -180,13 +180,13 @@ func TestWorkspaceTreeConservationAndShowWorktreesSwitch(t *testing.T) {
 
 	// Collapsed feat/nav exposes conservation summary in its tree-item accessible name
 	// and renders badges left-to-right: [shell] < [workers] < [running].
-	collapsedLabel := "feat/nav · 1 active shells · 3 active subagents · 1 running sessions"
+	collapsedLabel := "feat/nav · 1 active shell · 3 active subagents · 1 running session"
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, collapsedLabel); !ok {
 		t.Fatalf("missing collapsed worktree item with conservation label %q", collapsedLabel)
 	}
-	shellBox, okS := tt.Find("1 active shells")
+	shellBox, okS := tt.Find("1 active shell")
 	workerBox, okW := tt.Find("3 active subagents")
-	runBox, okR := tt.Find("1 running sessions")
+	runBox, okR := tt.Find("1 running session")
 	if !okS || !okW || !okR {
 		t.Fatalf("missing collapsed worktree badge bounds: shell=%v worker=%v run=%v", okS, okW, okR)
 	}
@@ -205,13 +205,13 @@ func TestWorkspaceTreeConservationAndShowWorktreesSwitch(t *testing.T) {
 	if !projects[0].Worktrees[1].Expanded || selectedWt != "" {
 		t.Fatalf("single click on worktree failed direct fold: expanded=%v selectedWt=%q", projects[0].Worktrees[1].Expanded, selectedWt)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/nav · 1 active shells"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/nav · 1 active shell"); !ok {
 		t.Fatal("expanded worktree did not drop running/worker summary while keeping active shells")
 	}
-	if _, ok := tt.Find("1 running sessions"); ok {
+	if _, ok := tt.Find("1 running session"); ok {
 		t.Fatal("expanded worktree duplicated running count badge")
 	}
-	if _, ok := tt.Find("1 active shells"); !ok {
+	if _, ok := tt.Find("1 active shell"); !ok {
 		t.Fatal("expanded worktree lost active shell count badge")
 	}
 	if !tt.HasText("Routing pass") || !tt.HasText("Quick memo") {
@@ -489,7 +489,7 @@ func TestWorkspaceTreeAlignedAxisSlot3AndDualSpotlights(t *testing.T) {
 	wtPeekForce = true
 	data.publish()
 	tt.Frame()
-	if _, okR := tt.Find("1 running sessions"); !okR {
+	if _, okR := tt.Find("1 running session"); !okR {
 		t.Fatal("Worktree perspective did not surface folded running rollup on expanded feat/nav")
 	}
 	if _, okA := tt.Find("Runtime: Agent"); okA {

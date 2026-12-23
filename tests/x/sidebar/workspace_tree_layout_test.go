@@ -91,9 +91,9 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 			}
 
 			// 1. All three conservation badges ([>_ 1], [• 3], [● 1]) MUST stay visibly painted after pointer leaves.
-			runBox, okR := tt.Find("1 running sessions")
+			runBox, okR := tt.Find("1 running session")
 			workerBox, okW := tt.Find("3 active subagents")
-			shellBox, okS := tt.Find("1 active shells")
+			shellBox, okS := tt.Find("1 active shell")
 			if !okR || !okW || !okS {
 				t.Fatalf("collapsed feat/session-nav missing conservation badges: shell=%v worker=%v run=%v", okS, okW, okR)
 			}
@@ -135,8 +135,8 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 
 			// 2. Collapsed worktree containing the selected session keeps a restrained weak-selected visual mark
 			//    without setting Selected(true), distinct from unselected collapsed fix/scroll-clip.
-			navItem, okN := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · 1 active shells · 3 active subagents · 1 running sessions")
-			otherItem, okO := tt.AccessByRole(ui.RoleTreeItem, "fix/scroll-clip · 1 running sessions")
+			navItem, okN := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · 1 active shell · 3 active subagents · 1 running session")
+			otherItem, okO := tt.AccessByRole(ui.RoleTreeItem, "fix/scroll-clip · 1 running session")
 			if !okN || !okO {
 				t.Fatalf("missing collapsed worktree items: nav=%v other=%v", okN, okO)
 			}
@@ -168,7 +168,7 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 			if capped < 2 {
 				t.Fatalf("%s: expected both >9 badges to cap at 9+, got %d in texts=%v", mode, capped, tt.Texts())
 			}
-			if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · 12 active shells · 14 active subagents · 1 running sessions"); !ok {
+			if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · 12 active shells · 14 active subagents · 1 running session"); !ok {
 				t.Fatalf("%s: capped 9+ badges lost exact accessible totals", mode)
 			}
 		})
@@ -371,7 +371,7 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 240), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shells · 2 active subagents · 1 running sessions"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shell · 2 active subagents · 1 running session"); !ok {
 		t.Fatal("initial collapsed worktree label mismatch")
 	}
 
@@ -379,7 +379,7 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 	hideWorkers = true
 	data.publish()
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shells · 1 running sessions"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shell · 1 running session"); !ok {
 		t.Fatal("HideWorkerBadges change did not update worktree label")
 	}
 
@@ -387,14 +387,14 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 	projects[0].Worktrees[0].Expanded = true
 	data.publish()
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shells"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shell"); !ok {
 		t.Fatal("expanding worktree did not update worktree label")
 	}
 	peekEnabled = true
 	peekForce = true
 	data.publish()
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shells · 1 running sessions"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shell · 1 running session"); !ok {
 		t.Fatal("spotlight activation did not restore folded stats in worktree label")
 	}
 	peekForce = false
@@ -598,7 +598,7 @@ func TestWorkspaceTreeWorktreeIdentityAndTail(t *testing.T) {
 			tt.Frame()
 			branch, okB := tt.Find("feat/nav-bar")
 			node, okN := tt.Find("workstation-a")
-			shell, okS := tt.Find("1 active shells")
+			shell, okS := tt.Find("1 active shell")
 			if !okB || !okN || !okS {
 				t.Fatalf("missing branch=%v node=%v shell=%v", okB, okN, okS)
 			}

@@ -503,7 +503,7 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 		wtPlain       string
 	}{
 		{"zh-Hans", "运行类型：", "120 个活跃子助手", "累计 12 个子助手", "2 个运行中会话", "1 个活跃终端", "Worktree：feat/nav", "独立 Worktree 会话"},
-		{"en", "Runtime: ", "120 active subagents", "12 total subagents", "2 running sessions", "1 active shells", "Worktree: feat/nav", "Standalone worktree session"},
+		{"en", "Runtime: ", "120 active subagents", "12 total subagents", "2 running sessions", "1 active shell", "Worktree: feat/nav", "Standalone worktree session"},
 	} {
 		t.Run(locale.tag, func(t *testing.T) {
 			tt := testkit.New(t, func() {
@@ -587,7 +587,7 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 					{"Shell", "Runtime: pwsh", tok.Status.Neutral},
 					{"ActiveWorkers", "4 active subagents", tok.Accent.Purple},
 					{"RunningSessions", "2 running sessions", tok.Status.Info},
-					{"ActiveShells", "1 active shells", tok.Status.Neutral},
+					{"ActiveShells", "1 active shell", tok.Status.Neutral},
 				} {
 					info, ok := tt.AccessByRole(ui.RoleGroup, tc.label)
 					if !ok {

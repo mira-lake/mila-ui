@@ -18,6 +18,61 @@ import (
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
+func TestWorktreeHoverSessionCounts(t *testing.T) {
+	total, running := ui.NewSignal(1), ui.NewSignal(0)
+	tt := testkit.New(t, func() {
+		sidebar.WorktreeHoverCardContent(sidebar.WorktreeHoverCardOptions{
+			Branch: prop.Str("main"), SessionCount: total.Get, RunningCount: running.Get,
+		})
+	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true)).Tester
+	for _, c := range []struct {
+		locale         string
+		total, running int
+		want           string
+	}{
+		{"en", 1, 0, "1 session"},
+		{"en", 1, 1, "1 session (1 running)"},
+		{"en", 2, 0, "2 sessions"},
+		{"en", 2, 1, "2 sessions (1 running)"},
+		{"zh-Hans", 2, 0, "2 个会话"},
+		{"zh-Hans", 2, 1, "2 个会话（1 个运行中）"},
+	} {
+		tt.SetLocale(c.locale)
+		total.Set(c.total)
+		running.Set(c.running)
+		tt.Frame()
+		if !tt.HasExactText(c.want) {
+			t.Fatalf("expected %q, got %v", c.want, tt.Texts())
+		}
+	}
+}
+
+func TestSessionHoverSubagentCounts(t *testing.T) {
+	workers := make([]sidebar.SessionHoverWorker, 6)
+	for i := range workers {
+		workers[i].Title = fmt.Sprintf("Worker %d", i+1)
+	}
+	total := ui.NewSignal(1)
+	tt := testkit.New(t, func() {
+		sidebar.SessionHoverCardContent(sidebar.SessionHoverCardOptions{
+			Title: prop.Str("Build"), ActiveWorkers: prop.IntVal(1), FamilyWorkers: total.Get,
+			Workers: func() []sidebar.SessionHoverWorker { return workers[:total.Get()] },
+		})
+	}, testkit.WithSize(480, 420), testkit.WithReduceMotion(true)).Tester
+	tt.SetLocale("en")
+	tt.Frame()
+	for _, label := range []string{"1 active subagent", "1 total subagent"} {
+		if _, ok := tt.AccessByRole(ui.RoleGroup, label); !ok {
+			t.Errorf("missing badge %q", label)
+		}
+	}
+	total.Set(len(workers))
+	tt.Frame()
+	if !tt.HasExactText("+2 more subagents") {
+		t.Fatalf("missing overflow count: %q", tt.Texts())
+	}
+}
+
 func TestMinimalSessionHoverStatus(t *testing.T) {
 	st := ui.NewSignal(sidebar.SessionStatus{Tone: session.Idle, Semantics: session.DotMinimal})
 	active := ui.NewSignal(0)
@@ -263,8 +318,8 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 	if scope.ActiveID() != "sess-1" {
 		t.Fatalf("session hover card active = %q, want sess-1", scope.ActiveID())
 	}
-	for _, want := range []string{"node-west-01", "Sol · medium", "Review diff", "+1 more subagents", "Open collaboration panel"} {
-		if !tt.HasText(want) {
+	for _, want := range []string{"node-west-01", "Sol · medium", "Review diff", "+1 more subagent", "Open collaboration panel"} {
+		if !tt.HasExactText(want) {
 			t.Errorf("session hover card missing %q", want)
 		}
 	}

@@ -2218,6 +2218,34 @@
       }
     }
   },
+  "@sessionRunningCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@sessionShellCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@sessionWorkersActive": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@sessionWorkersFamily": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@worktreeHoverSessionsIdle": {
     "placeholders": {
       "total": {
@@ -2283,14 +2311,14 @@
   "sessionHoverOpenFamily": "Open collaboration panel",
   "sessionHoverWorkersActive": "Active",
   "sessionHoverWorkersHeading": "Subagents",
-  "sessionHoverWorkersMore": "+{count} more subagents",
+  "sessionHoverWorkersMore": "+{count, plural, one {# more subagent} other {# more subagents}}",
   "sessionHoverWorkersTotal": "Total",
-  "sessionRunningCount": "{count} running sessions",
+  "sessionRunningCount": "{count, plural, one {# running session} other {# running sessions}}",
   "sessionRuntimeAccessible": "Runtime: {kind}",
-  "sessionShellCount": "{count} active shells",
+  "sessionShellCount": "{count, plural, one {# active shell} other {# active shells}}",
   "sessionWithQueuePaused": "{status} · Queue paused",
-  "sessionWorkersActive": "{count} active subagents",
-  "sessionWorkersFamily": "{count} total subagents",
+  "sessionWorkersActive": "{count, plural, one {# active subagent} other {# active subagents}}",
+  "sessionWorkersFamily": "{count, plural, one {# total subagent} other {# total subagents}}",
   "sessionWorktree": "Standalone worktree session",
   "sessionWorktreeBranch": "Worktree: {branch}",
   "worktreeHoverChangesLabel": "Working tree",
@@ -2299,9 +2327,9 @@
   "worktreeHoverDirty": "Modified",
   "worktreeHoverPathLabel": "Node & path",
   "worktreeHoverSessionsEmpty": "No AI sessions",
-  "worktreeHoverSessionsIdle": "{total} sessions (all idle)",
+  "worktreeHoverSessionsIdle": "{total, plural, one {# session} other {# sessions}}",
   "worktreeHoverSessionsLabel": "Attached sessions",
-  "worktreeHoverSessionsRunning": "{total} sessions ({running} running)",
+  "worktreeHoverSessionsRunning": "{total, plural, one {# session} other {# sessions}} ({running} running)",
   "worktreeHoverSyncLabel": "Branch sync",
   "worktreeMenuAskAI": "Ask AI to wrap up / resolve",
   "worktreeMenuCommit": "Commit changes",
