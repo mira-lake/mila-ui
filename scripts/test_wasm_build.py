@@ -27,6 +27,11 @@ class WasmBuildTest(unittest.TestCase):
         self.assertIn("-gcflags=github.com/mira-lake/mila-ui/...=-l", flags)
         self.assertIn("-gcflags=github.com/egoist/mygo/ui/markdown=-l", flags)
         self.assertIn("-gcflags=github.com/egoist/mygo/ui/editor=-l", flags)
+        self.assertIn("-gcflags=encoding/json/...=-l", flags)
+        self.assertEqual(
+            size_gate.load_budget()["selective_noinline_packages"],
+            list(wasm_build.SELECTIVE_NOINLINE_PACKAGES),
+        )
         for hot_pkg in (
             "github.com/egoist/mygo/ui",
             "github.com/egoist/mygo/internal/reactive",

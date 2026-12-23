@@ -23,10 +23,10 @@ WASM_BASE_FLAGS = (
 )
 
 # Selective -l disables compiler inlining on declarative UI assembly packages
-# and cold high-level MyGo UI subpackages while leaving inlining enabled on
-# hot core runtime/UI/layout/rendering/graphics/reactive packages so frame
-# throughput and heap allocations stay unchanged (0 extra allocs/op).
+# and cold high-level MyGo UI subpackages. Include the JSON codecs used to
+# load settings and catalogs, but keep the frame and rendering paths inlined.
 SELECTIVE_NOINLINE_PACKAGES = (
+    "encoding/json/...",
     "github.com/mira-lake/mila-ui/...",
     "github.com/egoist/mygo/ui/chart",
     "github.com/egoist/mygo/ui/editor",

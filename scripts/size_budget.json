@@ -4,6 +4,7 @@
   "mode": "selective",
   "ceiling_buffer_ratio": 1.02,
   "selective_noinline_packages": [
+    "encoding/json/...",
     "github.com/mira-lake/mila-ui/...",
     "github.com/egoist/mygo/ui/chart",
     "github.com/egoist/mygo/ui/editor",
