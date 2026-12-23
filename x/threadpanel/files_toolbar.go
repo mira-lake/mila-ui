@@ -1,17 +1,21 @@
 package threadpanel
 
 import (
+	"sort"
 	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/go-text/typesetting/segmenter"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -61,7 +65,10 @@ func renderFilesRow2Header(
 		seamBorderColor(tokens),
 		s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
 	).Children(func() {
-		ui.Row().Key("doc-leading").Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+		leadingRow := ui.Row().Key("doc-leading").Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro))
+		leadingSize := leadingRow.Size()
+		leadingWidth := ui.NewMemo(func() float32 { return leadingSize.Get().Width })
+		leadingRow.Children(func() {
 			if o.OnOpenInTab != nil {
 				mount.KeyedString(func() string {
 					doc := snapReader.Get().data.Document
@@ -90,8 +97,42 @@ func renderFilesRow2Header(
 				snap := snapReader.Peek()
 				docPath := snap.data.Document.Path
 				rootPath := snap.data.RootPath
-				displayPath := joinRootPath(rootPath, docPath)
+				fullPath := joinRootPath(rootPath, docPath)
+				relPath := relativeToRootPath(rootPath, docPath)
 				onCopy := o.OnCopyPath
+
+				var pathWidths textmeasure.Table
+				shownPath := ui.NewMemo(func() string {
+					_ = c.Locale()
+					_ = c.Zoom()
+					tok := tokens.Get()
+					cur := snapReader.Get()
+					tools := toolsReader.Get()
+					lw := leadingWidth.Get()
+					if !isFinitePositive(lw) {
+						return relPath
+					}
+					btnH := button.Compact.Height()
+					_, btnGap := buttonface.SizeSpacing(button.Compact, tok)
+					overhead := 2*theme.SpaceMicro + 2*theme.BorderWidthBase + theme.IconSmall + btnGap + 2
+					if o.OnOpenInTab != nil && docPath != "" {
+						overhead += btnH + theme.SpaceMicro
+					}
+					if doc := cur.data.Document; doc != nil && !doc.Loading && doc.Error == "" && !doc.TooLarge && cur.kind == FileKindMarkdown && tools.frontmatter != "" {
+						overhead += btnH + theme.SpaceMicro
+					}
+					if tools.dirty && !cur.autoSaveActive {
+						overhead += 6 + btnGap
+					}
+					if fullPath != "" {
+						overhead += theme.IconMicro + btnGap
+					}
+					avail := max(float32(1), lw-overhead)
+					measure := func(text string) float32 {
+						return textmeasure.WidthIn(c, &pathWidths, text, tok.Typography.UIFont, tok.Typography.Caption, 500, "")
+					}
+					return compactHeaderDisplayPath(relPath, avail, measure)
+				})
 
 				pathSlot := ui.Row().Key("header-path-slot").Style(s.Shrink(1), s.MinWidth(0), s.Align(s.Center))
 				over := hoverOf(pathSlot)
@@ -99,7 +140,7 @@ func renderFilesRow2Header(
 				receipt := ui.NewSignal(clipboard.Idle)
 				var pathBtn ui.Element
 				pathSlot.Children(func() {
-					pathBtn = button.Button(displayPath, button.Options{
+					pathBtn = button.Button(fullPath, button.Options{
 						Style: button.Style{
 							Variant: button.Quiet,
 							Size:    button.Compact,
@@ -112,7 +153,7 @@ func renderFilesRow2Header(
 								}
 								return tok.Text.Secondary
 							})
-							ui.Text(displayPath).Style(paintutil.CaptionSize(tokens), s.FontWeight(500), s.TextColor(pathInk), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+							ui.Text(shownPath.Get).Style(paintutil.CaptionSize(tokens), s.FontWeight(500), s.TextColor(pathInk), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 							ui.Show(func() bool {
 								cur := snapReader.Get()
 								return toolsReader.Get().dirty && !cur.autoSaveActive
@@ -131,7 +172,7 @@ func renderFilesRow2Header(
 								case clipboard.Failed:
 									ui.Icon(icons.TriangleAlert()).Style(s.Width(theme.IconMicro), s.Height(theme.IconMicro), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Warning.Text })), s.NoShrink(true)).AccessHidden(true)
 								default:
-									if pathHighlighted() && displayPath != "" {
+									if pathHighlighted() && fullPath != "" {
 										ui.Icon(icons.Copy()).Style(s.Width(theme.IconMicro), s.Height(theme.IconMicro), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
 									}
 								}
@@ -139,7 +180,7 @@ func renderFilesRow2Header(
 						},
 					}).Key(pathKey).KeepFocus().Style(s.Shrink(1), s.MinWidth(0), s.Justify(s.Start), s.Padding(0, theme.SpaceMicro))
 
-					status := clipboard.Bind(pathBtn, func() string { return displayPath }, clipboard.Options[string]{Duration: 2 * time.Second, Allow: func() bool { return displayPath != "" }, OnCopied: onCopy})
+					status := clipboard.Bind(pathBtn, func() string { return fullPath }, clipboard.Options[string]{Duration: 2 * time.Second, Allow: func() bool { return fullPath != "" }, OnCopied: onCopy})
 					readers.WatchInt(func() int { return int(status.Get()) }, func(v, _ int) { receipt.Set(clipboard.Status(v)) })
 					hint := func() string {
 						switch status.Get() {
@@ -152,9 +193,9 @@ func renderFilesRow2Header(
 					}
 					pathBtn.Description(hint).Tooltip(func() string {
 						if status.Get() == clipboard.Idle {
-							return displayPath + " — " + hint()
+							return fullPath + " — " + hint()
 						}
-						return hint() + ": " + displayPath
+						return hint() + ": " + fullPath
 					})
 				})
 
@@ -187,7 +228,7 @@ func renderFilesRow2Header(
 					}
 				})
 				menu.ContextMenu(pathBtn, pathMenuOpen, pathGroups, menu.ContextMenuOptions{
-					Label: prop.Str(displayPath),
+					Label: prop.Str(fullPath),
 					OnAction: func(id string) {
 						if handleCopyPathAction(id, rootPath, docPath, onCopy) {
 							return
@@ -544,4 +585,122 @@ func renderFilesMarkdownRow2Actions(
 			}
 		},
 	}).Key("md-mode-switch").Style(s.NoShrink(true))
+}
+
+func compactHeaderDisplayPath(relPath string, maxWidth float32, measure func(string) float32) string {
+	if relPath == "" || measure == nil || !isFinitePositive(maxWidth) {
+		return relPath
+	}
+	if measure(relPath) <= maxWidth {
+		return relPath
+	}
+	trimmed := strings.TrimRight(relPath, "/\\")
+	if trimmed == "" {
+		return compactHeaderFileName(relPath, maxWidth, measure)
+	}
+	lastSep := strings.LastIndexAny(trimmed, "/\\")
+	if lastSep < 0 {
+		return compactHeaderFileName(trimmed, maxWidth, measure)
+	}
+	sep := trimmed[lastSep : lastSep+1]
+	dir := trimmed[:lastSep]
+	base := trimmed[lastSep+1:]
+	if base == "" {
+		return compactHeaderFileName(trimmed, maxWidth, measure)
+	}
+	best := "…" + sep + base
+	if measure(best) <= maxWidth {
+		pos := len(dir)
+		for pos > 0 {
+			prev := strings.LastIndexAny(dir[:pos], "/\\")
+			if prev < 0 {
+				break
+			}
+			seg := dir[prev+1:]
+			if seg != "" && seg != dir && seg[0] != '/' && seg[0] != '\\' {
+				candidate := "…" + sep + seg + sep + base
+				if measure(candidate) <= maxWidth {
+					best = candidate
+				} else {
+					break
+				}
+			}
+			pos = prev
+		}
+		return best
+	}
+	if measure(base) <= maxWidth {
+		return base
+	}
+	return compactHeaderFileName(base, maxWidth, measure)
+}
+
+func headerGraphemeOffsets(value string) []int {
+	if value == "" {
+		return []int{0}
+	}
+	var seg segmenter.Segmenter
+	_ = seg.InitWithString(value)
+	it := seg.GraphemeIterator()
+	offsets := make([]int, 0, len(value)+1)
+	for it.Next() {
+		offsets = append(offsets, it.Grapheme().OffsetInBytes)
+	}
+	return append(offsets, len(value))
+}
+
+func compactHeaderFileName(name string, maxWidth float32, measure func(string) float32) string {
+	if name == "" || measure(name) <= maxWidth {
+		return name
+	}
+	if measure("…") > maxWidth {
+		return "…"
+	}
+	dot := strings.LastIndexByte(name, '.')
+	if dot > 0 && dot < len(name)-1 {
+		stem, ext := name[:dot], name[dot:]
+		if measure("…"+ext) <= maxWidth {
+			offsets := headerGraphemeOffsets(stem)
+			n := len(offsets) - 1
+			maxPrefix := sort.Search(n+1, func(k int) bool {
+				return measure(stem[:offsets[k]]+"…"+ext) > maxWidth
+			}) - 1
+			if maxPrefix <= 0 {
+				return "…" + ext
+			}
+			if maxPrefix >= 4 {
+				prefix := (maxPrefix*3 + 2) / 5
+				maxSuffix := sort.Search(n-prefix+1, func(k int) bool {
+					return measure(stem[:offsets[prefix]]+"…"+stem[offsets[n-k]:]+ext) > maxWidth
+				}) - 1
+				if maxSuffix > 0 {
+					bestPrefix := prefix
+					for bestPrefix+maxSuffix < n && measure(stem[:offsets[bestPrefix+1]]+"…"+stem[offsets[n-maxSuffix]:]+ext) <= maxWidth {
+						bestPrefix++
+					}
+					return stem[:offsets[bestPrefix]] + "…" + stem[offsets[n-maxSuffix]:] + ext
+				}
+			}
+			return stem[:offsets[maxPrefix]] + "…" + ext
+		}
+	}
+	offsets := headerGraphemeOffsets(name)
+	n := len(offsets) - 1
+	maxSuffix := sort.Search(n+1, func(k int) bool {
+		return measure("…"+name[offsets[n-k]:]) > maxWidth
+	}) - 1
+	if maxSuffix <= 0 {
+		return "…"
+	}
+	suffix := max(1, (maxSuffix+1)/2)
+	maxPrefix := sort.Search(n-suffix+1, func(k int) bool {
+		return measure(name[:offsets[k]]+"…"+name[offsets[n-suffix]:]) > maxWidth
+	}) - 1
+	if maxPrefix <= 0 {
+		return "…" + name[offsets[n-maxSuffix]:]
+	}
+	for maxPrefix+suffix < n && measure(name[:offsets[maxPrefix]]+"…"+name[offsets[n-suffix-1]:]) <= maxWidth {
+		suffix++
+	}
+	return name[:offsets[maxPrefix]] + "…" + name[offsets[n-suffix]:]
 }

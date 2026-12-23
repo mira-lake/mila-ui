@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -22,6 +23,78 @@ import (
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func toggleChangesWrapLines(prefs *ChangesPrefs, onPrefsChange func(ChangesPrefs)) {
+	if prefs == nil {
+		return
+	}
+	prefs.WrapLines = !prefs.WrapLines
+	notifyChangesPrefsChange(onPrefsChange, prefs)
+}
+
+func computeChangesTopBarFit(
+	c *ui.Context,
+	widths *textmeasure.Table,
+	tok *theme.Tokens,
+	panelW float32,
+	scopeText string,
+	hasFiles bool,
+	compactReviewed string,
+	fullReviewed string,
+	canDockIndex bool,
+	hasExpand bool,
+) (showWrapButton, showFullReviewed bool) {
+	if !isFinitePositive(panelW) {
+		return true, false
+	}
+	const (
+		minScopeKeepWidth float32 = 92
+		spacerSlack       float32 = 4
+	)
+	btnSz := button.Compact.Height()
+	gap := theme.SpaceMicro
+	outerPad := 2 * theme.SpaceTight
+
+	pad, btnGap := buttonface.SizeSpacing(button.Compact, tok)
+	fontSize := buttonface.FontSize(tok, buttonface.Style{Size: button.Compact})
+	scopeTextW := float32(math.Ceil(float64(buttonface.MeasureLabelWidth(c, tok, scopeText, fontSize))))
+	scopeFullW := 2*pad + 2*theme.BorderWidthBase + scopeTextW + btnGap + button.Compact.IconSize() + 2
+	minScopeW := min(scopeFullW, minScopeKeepWidth)
+
+	var compactRevSlot, fullRevSlot float32
+	if hasFiles {
+		compactW := float32(math.Ceil(float64(textmeasure.WidthIn(c, widths, compactReviewed, tok.Typography.UIFont, tok.Typography.Caption, 0, "tnum")))) + 2
+		fullW := float32(math.Ceil(float64(textmeasure.WidthIn(c, widths, fullReviewed, tok.Typography.UIFont, tok.Typography.Caption, 0, "tnum")))) + 2
+		compactRevSlot = gap + compactW
+		fullRevSlot = gap + fullW
+	}
+
+	baseRightBtns := 2 // jump + options
+	if canDockIndex {
+		baseRightBtns++
+	}
+	if hasExpand {
+		baseRightBtns++
+	}
+	rightWidth := func(count int) float32 {
+		return float32(count)*btnSz + float32(max(0, count-1))*gap
+	}
+
+	// Preserve scope, reviewed counter, navigation, and options first; drop the
+	// direct wrap button only at ultra-narrow widths (wrap stays in the options menu).
+	wrapNeed := outerPad + minScopeW + compactRevSlot + 2*gap + rightWidth(baseRightBtns+1) + spacerSlack
+	showWrapButton = wrapNeed <= panelW
+
+	actualRightBtns := baseRightBtns
+	if showWrapButton {
+		actualRightBtns++
+	}
+	if hasFiles {
+		fullNeed := outerPad + scopeFullW + fullRevSlot + 2*gap + rightWidth(actualRightBtns) + spacerSlack
+		showFullReviewed = fullNeed <= panelW
+	}
+	return showWrapButton, showFullReviewed
+}
 
 func renderChangeViewedButton(
 	filePath string,

@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
@@ -1660,5 +1661,158 @@ func TestThreadInfoStageResponsiveExamples(t *testing.T) {
 				t.Fatalf("invalid example: %v\n%s", err, snippet)
 			}
 		})
+	}
+}
+
+func TestThreadInfoStageChangesWrapAndReviewedLabel(t *testing.T) {
+	var m threadInfoChangesModel
+	tt, source := threadInfoStageTester(t, m.detail("en"))
+	before := source()
+	if !tt.HasExactText("Reviewed 0/6") || tt.HasExactText("0/6") {
+		t.Fatalf("ThreadInfo-03 narrow stage missing full reviewed label or fell back to short form: %v", tt.Texts())
+	}
+	revEn, ok := tt.AccessNamed("Reviewed 0/6")
+	if !ok || revEn.Bounds.W < 45 {
+		t.Fatalf("ThreadInfo-03 full reviewed counter bounds too narrow or missing: ok=%v bounds=%+v", ok, revEn.Bounds)
+	}
+	if m.Prefs.WrapLines {
+		t.Fatal("ThreadInfo-03 must not force WrapLines=true by default")
+	}
+	worktree := m.changes[threadpanel.ChangeScopeUncommitted]
+	mustClick(t, tt, worktree.files[0].Path)
+	tt.Frame()
+
+	findLine := func(needle string) ui.Rect {
+		for _, a := range tt.AccessAll() {
+			if strings.Contains(a.Name, needle) && a.Bounds.H > 0 {
+				return a.Bounds
+			}
+		}
+		t.Fatalf("missing diff line %q in ThreadInfo-03; texts=%v", needle, tt.Texts())
+		return ui.Rect{}
+	}
+	scopeHeader := func() ui.Rect {
+		info, ok := tt.AccessByRole(ui.RoleButton, worktree.files[1].Path)
+		if !ok {
+			t.Fatalf("missing following file header %q", worktree.files[1].Path)
+		}
+		return info.Bounds
+	}
+
+	unwrapped := findLine("fallback-before-revision-binding")
+	beforeNext := scopeHeader()
+	mustClick(t, tt, "Wrap lines")
+	tt.Frame()
+	if !m.Prefs.WrapLines || source() != before {
+		t.Fatalf("toolbar Wrap lines did not update prefs or drifted example: wrap=%v", m.Prefs.WrapLines)
+	}
+	tt.Frame()
+	wrapped := findLine("fallback-before-revision-binding")
+	trailing := findLine("store.SetRevision(path, rev)")
+	afterNext := scopeHeader()
+	if wrapped.H <= unwrapped.H || afterNext.Y <= beforeNext.Y {
+		t.Fatalf("ThreadInfo-03 long deleted line or FitContent container did not expand: line before=%+v after=%+v nextY before=%.1f after=%.1f",
+			unwrapped, wrapped, beforeNext.Y, afterNext.Y)
+	}
+	if trailing.Y+trailing.H > afterNext.Y+0.5 {
+		t.Fatalf("ThreadInfo-03 trailing line clipped after wrap: trailing=%+v next=%+v", trailing, afterNext)
+	}
+	// Collapse and reopen while wrapped keeps trailing line visible and leaves zero idle timers.
+	mustClick(t, tt, worktree.files[0].Path)
+	tt.Frame()
+	mustClick(t, tt, worktree.files[0].Path)
+	tt.Frame()
+	tt.Frame()
+	reopenTrail := findLine("store.SetRevision(path, rev)")
+	reopenNext := scopeHeader()
+	if reopenTrail.Y+reopenTrail.H > reopenNext.Y+0.5 || tt.Timers() != 0 {
+		t.Fatalf("ThreadInfo-03 reopened wrapped diff clipped or spun timers: trail=%+v next=%+v timers=%d", reopenTrail, reopenNext, tt.Timers())
+	}
+
+	// Wide mode keeps user's WrapLines selection and full localized label in zh-Hans too.
+	mustClick(t, tt, "Wide split layout")
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !m.Prefs.WrapLines || !tt.HasExactText("已审阅 0/6") || tt.HasExactText("0/6") {
+		t.Fatalf("wide zh-Hans lost WrapLines or full reviewed label: wrap=%v texts=%v", m.Prefs.WrapLines, tt.Texts())
+	}
+}
+
+func TestThreadInfoStageFilesRelativePathAndActions(t *testing.T) {
+	var m threadInfoFilesModel
+	tt, _ := threadInfoStageTester(t, m.detail("en"))
+
+	const deepRel = "internal/review/inspector/reading/path_formatter.go"
+	const deepFull = "/workspace/atlas/" + deepRel
+	mustClick(t, tt, "path_formatter.go")
+	tt.Frame()
+
+	row2Path := func() string {
+		texts := tt.Texts()
+		idx := slices.Index(texts, deepFull)
+		if idx < 0 || idx+1 >= len(texts) {
+			t.Fatalf("missing Row 2 full path button %q and adjacent text; texts=%v", deepFull, texts)
+		}
+		next := texts[idx+1]
+		if !strings.ContainsAny(next, `/\.…`) && idx+2 < len(texts) {
+			return texts[idx+2]
+		}
+		return next
+	}
+
+	// Wide 760 shows clean relative path and keeps docked tree open.
+	if got := row2Path(); got != deepRel || m.Prefs.TreeClosed {
+		t.Fatalf("wide ThreadInfo-05 Row 2 path = %q (want %q), closed=%v", got, deepRel, m.Prefs.TreeClosed)
+	}
+
+	// Narrow 380 compacts Row 2 path with ellipsis while preserving path_formatter.go.
+	mustClick(t, tt, "Narrow 380")
+	tt.Frame()
+	narrowShown := row2Path()
+	if !strings.Contains(narrowShown, "…") || len(narrowShown) >= len(deepRel) || !strings.HasSuffix(narrowShown, "path_formatter.go") || strings.Contains(narrowShown, "/workspace/atlas") {
+		t.Fatalf("narrow ThreadInfo-05 Row 2 path = %q, want compacted relative path preserving path_formatter.go", narrowShown)
+	}
+	mustClick(t, tt, deepFull)
+	if tt.Clipboard() != deepFull || m.Feedback.Peek() != "copy "+deepFull {
+		t.Fatalf("left-click copy lost absolute path: clip=%q feedback=%q", tt.Clipboard(), m.Feedback.Peek())
+	}
+	if err := tt.RightClick(deepFull); err != nil {
+		t.Fatalf("right-click header path: %v", err)
+	}
+	tt.Frame()
+	mustClick(t, tt, "Copy")
+	mustClick(t, tt, "Relative Path")
+	if tt.Clipboard() != deepRel {
+		t.Fatalf("right-click relative path = %q, want %q", tt.Clipboard(), deepRel)
+	}
+	if err := tt.RightClick(deepFull); err != nil {
+		t.Fatalf("right-click header path for open in tab: %v", err)
+	}
+	tt.Frame()
+	mustClick(t, tt, "Open in Tab")
+	if m.Feedback.Peek() != "open in tab "+deepRel || m.Prefs.TreeClosed {
+		t.Fatalf("Open in Tab failed or collapsed tree: feedback=%q closed=%v", m.Feedback.Peek(), m.Prefs.TreeClosed)
+	}
+
+	// Editing path_formatter.go marks every ancestor folder along internal/review/inspector/reading with ContainsChanges.
+	m.files["internal/review/view.go"].modified = false
+	m.rebuildTree()
+	m.State.Code.Buffer.Set(m.State.Code.Buffer.String() + "\n// edited\n")
+	tt.Frame()
+	var walk func([]*filetree.FileNode, map[string]bool)
+	walk = func(nodes []*filetree.FileNode, seen map[string]bool) {
+		for _, n := range nodes {
+			if n.Directory {
+				seen[n.ID] = n.ContainsChanges
+				walk(n.Children, seen)
+			}
+		}
+	}
+	dirs := map[string]bool{}
+	walk(m.tree, dirs)
+	for _, id := range []string{"dir-internal", "dir-review", "dir-inspector", "dir-reading"} {
+		if !dirs[id] {
+			t.Fatalf("editing %s did not propagate ContainsChanges to ancestor %s: dirs=%v", deepRel, id, dirs)
+		}
 	}
 }

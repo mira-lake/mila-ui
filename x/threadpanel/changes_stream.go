@@ -311,7 +311,18 @@ func renderChangeFileSection(
 				entry := state.acquireDiffEntry(fileKey)
 				owner := new(int)
 				entry.uiOwner = owner
-				ui.OnCleanup(func() { entry.detachDiffUI(owner) })
+				alive := true
+				pendingFitRefresh := false
+				ui.OnCleanup(func() {
+					alive = false
+					pendingFitRefresh = false
+					entry.detachDiffUI(owner)
+				})
+				scheduleFitRefresh := func() {
+					if entry.state.FitContent {
+						pendingFitRefresh = true
+					}
+				}
 
 				diffRev := ui.NewSignal(uint64(0)).OwnedWrite()
 				syncEntry := func(m *changesStreamModel, item *changeStreamItem) (float32, bool) {
@@ -319,7 +330,12 @@ func renderChangeFileSection(
 					annChanged := configureDiffAnnotations(state, m.snap.data, o, item.file, item.fileKey, entry, item.notes)
 					return h, diffChanged || annChanged
 				}
-				diffHeight, _ := syncEntry(model.Peek(), cur)
+				initModel := model.Peek()
+				diffHeight, _ := syncEntry(initModel, cur)
+				lastStreamW := initModel.snap.streamWidth
+				if entry.state.FitContent && entry.state.Wrap {
+					scheduleFitRefresh()
+				}
 
 				var syncSelection func()
 				if o.OnAttachToChat != nil || o.OnAddNote != nil || o.OnSendNoteNow != nil {
@@ -371,9 +387,16 @@ func renderChangeFileSection(
 					if m == nil || item == nil {
 						return
 					}
+					prevWrap := entry.state.Wrap
+					prevLayout := entry.state.Layout
 					_, changed := syncEntry(m, item)
 					if syncSelection != nil {
 						syncSelection()
+					}
+					streamResized := m.snap.streamWidth != lastStreamW
+					lastStreamW = m.snap.streamWidth
+					if entry.state.FitContent && (prevWrap != entry.state.Wrap || (entry.state.Wrap && (streamResized || prevLayout != entry.state.Layout))) {
+						scheduleFitRefresh()
 					}
 					if changed {
 						entry.state.Refresh()
@@ -381,7 +404,7 @@ func renderChangeFileSection(
 					}
 				})
 
-				diffviewer.DiffViewer(&entry.state, diffviewer.Options{
+				diffEl := diffviewer.DiffViewer(&entry.state, diffviewer.Options{
 					Title:            prop.Str(cur.file.Path),
 					Height:           diffHeight,
 					HideHeader:       true,
@@ -390,6 +413,20 @@ func renderChangeFileSection(
 					ShowScopeContext: true,
 					Revision:         diffRev.Get,
 				}).Key("diff").Style(s.Width(s.Fill), s.MinWidth(0))
+				// FitContent height runs before the embedded editor applies option
+				// updates during Place; refresh once after paint so wrapped heights
+				// settle without clipping deleted or trailing lines.
+				diffEl.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+					if !pendingFitRefresh {
+						return
+					}
+					pendingFitRefresh = false
+					c.Post(func() {
+						if alive && entry.uiOwner == owner && entry.state.FitContent {
+							entry.state.Refresh()
+						}
+					})
+				})
 
 				schedulePendingScroll := func() {
 					if state.pendingScrollLine <= 0 || state.pendingScrollFileKey != fileKey {
