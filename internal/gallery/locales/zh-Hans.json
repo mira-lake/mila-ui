@@ -7962,6 +7962,7 @@
   "menuFork": "Fork 会话",
   "menuGroupEdit": "会话操作",
   "menuGroupView": "显示",
+  "menuHoldArchive": "长按归档",
   "menuHoldDelete": "长按删除",
   "menuHoldDisabled": "禁用删除",
   "menuHoldHint": "方向键选中「长按删除」后，按住空格或回车 0.6 秒同样生效。",

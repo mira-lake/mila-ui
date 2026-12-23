@@ -57,7 +57,7 @@ var sessionCommands = [...]sessionCommand{
 	{SessionActionExport, "sessionCommandExport", "/export", icons.Download, 1, false},
 	{SessionActionResume, "sessionCommandResume", "/resume", icons.RotateCcw, 2, false},
 	{SessionActionQuit, "sessionCommandQuit", "/quit", icons.Square, 2, false},
-	{SessionActionArchive, "sessionCommandArchive", "/archive", icons.Archive, 2, false},
+	{SessionActionArchive, "sessionMenuHoldArchive", "/archive", icons.Archive, 2, false},
 	{SessionActionDelete, "sessionMenuHoldDelete", "/delete", icons.Trash2, 2, false},
 	{SessionActionDetails, "sessionCommandDetails", "/info", icons.Info, 3, true},
 }
@@ -99,6 +99,8 @@ func sessionCommandItems(loc string, o SessionMenuOptions, extra int) []menu.Act
 			item.Command = prop.ReadText(o.QueueCommand)
 		case SessionActionExport:
 			item.Shortcut = &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}
+		case SessionActionArchive:
+			item.HoldDuration = DefaultSessionDeleteHoldDuration
 		case SessionActionDelete:
 			item.Danger = true
 			item.HoldDuration = o.HoldDuration

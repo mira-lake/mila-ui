@@ -308,6 +308,29 @@ func TestContextActionSessionAndWorktreeMenuSmoke(t *testing.T) {
 		if gotObj != "sess-1" || gotAct != "pin" {
 			t.Fatalf("got (%q, %q), want (sess-1, pin)", gotObj, gotAct)
 		}
+
+		gotObj, gotAct = "", ""
+		if err := tt.Click("Session actions"); err != nil {
+			t.Fatalf("reopen Session actions: %v", err)
+		}
+		tt.Key(0, ui.KeyEnd)
+		tt.Key(0, ui.KeyUp)
+		tt.Key(0, ui.KeyUp)
+		item, ok := tt.AccessByRole(ui.RoleMenuItem, "Hold to archive")
+		if !ok {
+			t.Fatal("missing Hold to archive item")
+		}
+		p := item.Bounds.Center()
+		tt.ClickAt(p)
+		if gotAct != "" || !model.SessionMenu.IsOpen() {
+			t.Fatalf("short archive click invoked or closed: act=%q open=%v", gotAct, model.SessionMenu.IsOpen())
+		}
+		tt.Press(p, 0)
+		tt.Advance(650 * time.Millisecond)
+		tt.Release(p)
+		if gotObj != "sess-1" || gotAct != "archive" || model.SessionMenu.IsOpen() {
+			t.Fatalf("archive hold got (%q, %q) open=%v, want (sess-1, archive) closed", gotObj, gotAct, model.SessionMenu.IsOpen())
+		}
 	})
 
 	t.Run("WorktreeMenu01", func(t *testing.T) {

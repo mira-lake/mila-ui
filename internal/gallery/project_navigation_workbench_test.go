@@ -657,3 +657,76 @@ func TestProjectNavigationWorkbenchCollapsedUnreadFlow(t *testing.T) {
 		t.Fatal("Reset did not restore both unread sessions and initial selection")
 	}
 }
+
+func TestProjectNavigationWorkbenchSessionArchiveHoldAndTailUndo(t *testing.T) {
+	for _, language := range []string{"zh-Hans", "en"} {
+		t.Run(language, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/ProjectNavigation-04")
+			tt := newGalleryTester(t, s.View, 1280, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(language)
+			tt.Frame()
+
+			d := &s.NavWorkbench.Form
+			title := navWorkbenchCopy(language, "SessAudit")
+			row, found := tt.Find(title)
+			if !found {
+				t.Fatalf("missing session %q", title)
+			}
+			tt.RightClickAt(row.Center())
+			tt.Advance(200 * time.Millisecond)
+
+			holdLabel := menuCopy(language, "HoldArchive")
+			item, ok := tt.AccessByRole(ui.RoleMenuItem, holdLabel)
+			if !ok {
+				t.Fatalf("missing %q in workbench session context menu", holdLabel)
+			}
+			p := item.Bounds.Center()
+			// Short click must keep menu open and leave the session untouched.
+			tt.ClickAt(p)
+			if !d.SessionMenus["wb-sess-audit"].IsContextOpen() || !tt.HasText(title) || d.LastEvent.Peek() != "" {
+				t.Fatalf("short click archived or closed menu: open=%v event=%q", d.SessionMenus["wb-sess-audit"].IsContextOpen(), d.LastEvent.Peek())
+			}
+			// Early release at 599ms cancels.
+			tt.Press(p, 0)
+			tt.Advance((599 - 2*16) * time.Millisecond)
+			tt.Release(p)
+			if !d.SessionMenus["wb-sess-audit"].IsContextOpen() || !tt.HasText(title) || d.LastEvent.Peek() != "" {
+				t.Fatalf("early release archived or closed menu: open=%v event=%q", d.SessionMenus["wb-sess-audit"].IsContextOpen(), d.LastEvent.Peek())
+			}
+			// Full 600ms hold archives the original target once without delaying to tail undo.
+			tt.Press(p, 0)
+			tt.Advance((600 - 2*16) * time.Millisecond)
+			tt.Release(p)
+			tt.Frame()
+			hasTreeRow := func(prefix string) bool {
+				for _, a := range tt.AccessAll() {
+					if a.Role == ui.RoleTreeItem && strings.HasPrefix(a.Name, prefix) {
+						return true
+					}
+				}
+				return false
+			}
+			wantReceipt := fmt.Sprintf("%s · %s", navWorkbenchCopy(language, "EventRemovedSession"), title)
+			if d.SelectedID != "wb-sess-routing" || d.LastEvent.Peek() != wantReceipt || strings.Contains(d.LastEvent.Peek(), holdLabel) || hasTreeRow(title) || d.SessionMenus["wb-sess-audit"] != nil || d.Archives["wb-sess-audit"] != nil {
+				t.Fatalf("workbench archive hold mismatch: sel=%q last=%q want=%q rowPresent=%v menu=%v archive=%v", d.SelectedID, d.LastEvent.Peek(), wantReceipt, hasTreeRow(title), d.SessionMenus["wb-sess-audit"], d.Archives["wb-sess-audit"])
+			}
+
+			// Row-tail archive icon keeps its 2.5s in-place undo flow untouched.
+			routingTitle := navWorkbenchCopy(language, "SessRouting")
+			r, ok := tt.Find(routingTitle)
+			if !ok {
+				t.Fatalf("missing %q", routingTitle)
+			}
+			tt.MoveTo(r.Center())
+			if err := tt.Click(projectNavigationText(language, "archive") + " · " + routingTitle); err != nil {
+				t.Fatal(err)
+			}
+			if st := d.Archives["wb-sess-routing"]; st == nil || st.Phase() != undobutton.Pending {
+				t.Fatalf("tail archive did not enter undobutton.Pending: %v", st)
+			}
+		})
+	}
+}
