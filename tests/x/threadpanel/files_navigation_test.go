@@ -221,6 +221,56 @@ func TestFilesPanelMultiFileTabsCloseOverflowAndEmptyAutoTree(t *testing.T) {
 	}
 }
 
+func TestFilesPanelReopenLastClosedFile(t *testing.T) {
+	for _, width := range []int{340, 760} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			state := &threadpanel.FilesState{}
+			defer state.Reset()
+			data := threadpanel.FilesData{Tree: sampleFilesTree(), RootPath: "/workspace/atlas"}
+			const name = "README.md"
+			opens := 0
+			opts := threadpanel.FilesOptions{
+				OnSelectFile: func(path string) {
+					opens++
+					data.OpenFiles = []string{path}
+					data.Document = &threadpanel.FileDocument{Path: path, Revision: "r1", Content: "# Title\n"}
+					state.Refresh()
+				},
+				OnCloseFile: func(path string) {
+					if path != name {
+						t.Fatalf("closed %q", path)
+					}
+					data.OpenFiles = nil
+					data.Document = nil
+					state.Refresh()
+				},
+			}
+			tt := newFilesTester(t, state, &data, &opts, theme.AppearanceLight, width, 520, "en")
+			for attempt := 1; attempt <= 2; attempt++ {
+				item, ok := tt.AccessByRole(ui.RoleTreeItem, name)
+				if !ok {
+					t.Fatal("missing file row")
+				}
+				tt.ClickAt(ui.Point{X: item.Bounds.X + item.Bounds.W/2, Y: item.Bounds.Y + item.Bounds.H/2})
+				tt.Frame()
+				if opens != attempt || data.Document == nil || data.Document.Path != name {
+					t.Fatalf("single click %d opened the file %d times", attempt, opens)
+				}
+				if attempt == 1 {
+					if err := tt.Click("Close: " + name); err != nil {
+						t.Fatal(err)
+					}
+					tt.Frame()
+					tt.Advance(time.Second)
+					if data.Document != nil {
+						t.Fatal("last file still open")
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestFilesPanelPreviewTabOffByDefaultAndPinning(t *testing.T) {
 	state := &threadpanel.FilesState{}
 	defer state.Reset()

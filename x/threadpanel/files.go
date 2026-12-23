@@ -173,14 +173,13 @@ func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) 
 				}
 			}
 		}
-		state.wasEmptyDoc = isEmpty
-		state.hasWasEmptyDoc = true
-
 		if d.Document != nil && d.Document.Path != "" {
 			state.SelectedPath = d.Document.Path
 		} else if isEmpty && state.hasWasEmptyDoc && !state.wasEmptyDoc {
 			state.SelectedPath = ""
 		}
+		state.wasEmptyDoc = isEmpty
+		state.hasWasEmptyDoc = true
 
 		kind := resolveDocumentKind(d.Document)
 		readOnly := roOpt || (d.Document != nil && d.Document.ReadOnly)
