@@ -799,3 +799,276 @@ func TestFilesPanelTreeSignatureTracksRefAndIcon(t *testing.T) {
 		t.Fatalf("expected OnReadDir with updated source-b/root-b, got %+v", reads)
 	}
 }
+
+func TestFilesPanelPreviewAndNonReadyDirtyIsolation(t *testing.T) {
+	svgImg, err := ui.ParseSVG([]byte(testSampleSVG))
+	if err != nil {
+		t.Fatalf("parse SVG: %v", err)
+	}
+	makeSVG := func(rev string, draft *string) *threadpanel.FileDocument {
+		return &threadpanel.FileDocument{
+			Path:          "assets/diagram.svg",
+			Revision:      rev,
+			Content:       testSampleSVG,
+			Draft:         draft,
+			Image:         svgImg,
+			ImageCaption:  "Architecture flow",
+			ImageMetadata: "120 × 80 · SVG",
+			SizeLabel:     "0.3 KB",
+		}
+	}
+	makeHTML := func(rev string, draft *string) *threadpanel.FileDocument {
+		return &threadpanel.FileDocument{
+			Path:      "preview/summary.html",
+			Revision:  rev,
+			Content:   "<h1>Summary</h1>\n",
+			Draft:     draft,
+			SizeLabel: "0.4 KB",
+			RenderPreview: func() {
+				ui.Text("HTML Preview Stage")
+			},
+		}
+	}
+
+	cleanTree := func() []*filetree.FileNode {
+		return []*filetree.FileNode{
+			{ID: "readme", Name: "README.md", Path: "README.md"},
+			{ID: "view", Name: "view.go", Path: "internal/review/view.go"},
+			{ID: "diagram", Name: "diagram.svg", Path: "assets/diagram.svg"},
+			{ID: "summary", Name: "summary.html", Path: "preview/summary.html"},
+		}
+	}
+
+	t.Run("clean-preview-after-dirty-code", func(t *testing.T) {
+		state := &threadpanel.FilesState{}
+		defer state.Reset()
+		prefs := &threadpanel.FilesPrefs{}
+		docs := map[string]*threadpanel.FileDocument{
+			"internal/review/view.go": {Path: "internal/review/view.go", Revision: "r1", Content: "package review\n"},
+			"assets/diagram.svg":      makeSVG("r1", nil),
+			"preview/summary.html":    makeHTML("r1", nil),
+		}
+		data := threadpanel.FilesData{
+			Tree:      cleanTree(),
+			OpenFiles: []string{"internal/review/view.go", "assets/diagram.svg", "preview/summary.html"},
+			Document:  docs["assets/diagram.svg"],
+		}
+		opts := threadpanel.FilesOptions{
+			Width: 760,
+			Prefs: prefs,
+			OnSelectFile: func(p string) {
+				if d := docs[p]; d != nil {
+					data.Document = d
+					state.Refresh()
+				}
+			},
+		}
+		tt := newFilesTester(t, state, &data, &opts, theme.AppearanceLight, 760, 640, "en")
+
+		svgCleanTab, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg")
+		if !ok {
+			t.Fatal("missing clean diagram.svg tab")
+		}
+		htmlTab, ok := tt.AccessByRole(ui.RoleTab, "summary.html")
+		if !ok {
+			t.Fatal("missing summary.html tab")
+		}
+		tt.ClickAt(htmlTab.Bounds.Center())
+		tt.Frame()
+		htmlCleanTab, ok := tt.AccessByRole(ui.RoleTab, "summary.html")
+		if !ok {
+			t.Fatal("missing active summary.html tab")
+		}
+
+		viewTab, ok := tt.AccessByRole(ui.RoleTab, "view.go")
+		if !ok {
+			t.Fatal("missing view.go tab")
+		}
+		tt.ClickAt(viewTab.Bounds.Center())
+		tt.Frame()
+		state.Code.Buffer.Set("package review\n// unsaved edit\n")
+		tt.Frame()
+		if _, dirty := tt.Find("Unsaved changes"); !dirty || !state.HasUnsavedChanges("internal/review/view.go") {
+			t.Fatal("expected dirty indicator after editing view.go")
+		}
+
+		// Switch directly from dirty code file to clean SVG preview.
+		svgTab, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg")
+		if !ok {
+			t.Fatal("missing diagram.svg tab after edit")
+		}
+		tt.ClickAt(svgTab.Bounds.Center())
+		tt.Frame()
+		svgAfterTab, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg")
+		_, dirtyBadge := tt.Find("Unsaved changes")
+		if !ok || svgAfterTab.Bounds.W != svgCleanTab.Bounds.W || dirtyBadge || state.HasUnsavedChanges("assets/diagram.svg") {
+			t.Fatalf("clean SVG preview leaked dirty state: tabW %.1f->%.1f badge=%v hasUnsaved=%v",
+				svgCleanTab.Bounds.W, svgAfterTab.Bounds.W, dirtyBadge, state.HasUnsavedChanges("assets/diagram.svg"))
+		}
+
+		// Repeat from dirty code file to clean HTML preview.
+		viewTab, _ = tt.AccessByRole(ui.RoleTab, "view.go")
+		tt.ClickAt(viewTab.Bounds.Center())
+		tt.Frame()
+		state.Code.Buffer.Set("package review\n// unsaved again\n")
+		tt.Frame()
+		htmlTab, _ = tt.AccessByRole(ui.RoleTab, "summary.html")
+		tt.ClickAt(htmlTab.Bounds.Center())
+		tt.Frame()
+		htmlAfterTab, ok := tt.AccessByRole(ui.RoleTab, "summary.html")
+		_, dirtyBadge = tt.Find("Unsaved changes")
+		if !ok || htmlAfterTab.Bounds.W != htmlCleanTab.Bounds.W || dirtyBadge || state.HasUnsavedChanges("preview/summary.html") {
+			t.Fatalf("clean HTML preview leaked dirty state: tabW %.1f->%.1f badge=%v hasUnsaved=%v",
+				htmlCleanTab.Bounds.W, htmlAfterTab.Bounds.W, dirtyBadge, state.HasUnsavedChanges("preview/summary.html"))
+		}
+	})
+
+	t.Run("non-ready-documents-after-dirty-editors", func(t *testing.T) {
+		state := &threadpanel.FilesState{}
+		defer state.Reset()
+		prefs := &threadpanel.FilesPrefs{}
+		data := threadpanel.FilesData{
+			Tree:     cleanTree(),
+			Document: &threadpanel.FileDocument{Path: "main.go", Revision: "r1", Content: "package main\n"},
+		}
+		opts := threadpanel.FilesOptions{Width: 760, Prefs: prefs, OnSave: func(string, string) {}}
+		tt := newFilesTester(t, state, &data, &opts, theme.AppearanceLight, 760, 640, "en")
+
+		state.Code.Buffer.Set("package main\n// dirty\n")
+		tt.Frame()
+		if _, ok := tt.Find("Unsaved changes"); !ok {
+			t.Fatal("expected dirty indicator on edited code file")
+		}
+
+		for _, tc := range []struct {
+			name string
+			doc  *threadpanel.FileDocument
+		}{
+			{"loading-code", &threadpanel.FileDocument{Path: "other.go", Loading: true}},
+			{"error-code", &threadpanel.FileDocument{Path: "secret.go", Error: "permission denied"}},
+			{"toolarge-code", &threadpanel.FileDocument{Path: "huge.go", TooLarge: true, SizeLabel: "12 MB"}},
+			{"binary", &threadpanel.FileDocument{Path: "blob.bin", Revision: "r1", Binary: true, SizeLabel: "2 MB"}},
+		} {
+			data.Document = tc.doc
+			state.Refresh()
+			tt.Frame()
+			if _, ok := tt.Find("Unsaved changes"); ok || state.HasUnsavedChanges(tc.doc.Path) {
+				t.Errorf("%s leaked dirty indicator from previous code file", tc.name)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Save"); ok {
+				t.Errorf("%s unexpectedly showed Save button", tc.name)
+			}
+		}
+
+		// Dirty Markdown with YAML frontmatter switching to non-ready Markdown or clean preview must not leak.
+		data.Document = &threadpanel.FileDocument{
+			Path:     "README.md",
+			Revision: "r1",
+			Content:  "---\ntitle: Demo\n---\n\n# Hello\n",
+		}
+		state.Refresh()
+		tt.Frame()
+		state.Markdown.Document().InsertText("Edited ")
+		tt.Frame()
+		if _, ok := tt.Find("Unsaved changes"); !ok {
+			t.Fatal("expected dirty indicator on edited Markdown file")
+		}
+
+		for _, tc := range []struct {
+			name string
+			doc  *threadpanel.FileDocument
+		}{
+			{"loading-md", &threadpanel.FileDocument{Path: "notes.md", Loading: true}},
+			{"error-md", &threadpanel.FileDocument{Path: "broken.md", Error: "read failed"}},
+			{"toolarge-md", &threadpanel.FileDocument{Path: "giant.md", TooLarge: true, SizeLabel: "8 MB"}},
+			{"clean-svg", makeSVG("r1", nil)},
+		} {
+			data.Document = tc.doc
+			state.Refresh()
+			tt.Frame()
+			if _, ok := tt.Find("Unsaved changes"); ok || state.HasUnsavedChanges(tc.doc.Path) {
+				t.Errorf("%s leaked dirty state from previous Markdown file", tc.name)
+			}
+			if _, ok := tt.Find("YAML frontmatter"); ok {
+				t.Errorf("%s leaked frontmatter trigger from previous Markdown file", tc.name)
+			}
+		}
+	})
+
+	t.Run("same-file-source-to-preview-retains-draft", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			path   string
+			makeFn func(rev string, draft *string) *threadpanel.FileDocument
+			edited string
+		}{
+			{"svg", "assets/diagram.svg", makeSVG, "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 80\"><rect width=\"80\" height=\"40\"/></svg>"},
+			{"html", "preview/summary.html", makeHTML, "<h1>Updated summary</h1>\n"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				state := &threadpanel.FilesState{}
+				defer state.Reset()
+				prefs := &threadpanel.FilesPrefs{}
+				data := threadpanel.FilesData{
+					Tree:      cleanTree(),
+					OpenFiles: []string{tc.path, "other.go"},
+					Document:  tc.makeFn("r1", nil),
+				}
+				opts := threadpanel.FilesOptions{Width: 760, Prefs: prefs}
+				tt := newFilesTester(t, state, &data, &opts, theme.AppearanceLight, 760, 640, "en")
+
+				if err := tt.Click("Source"); err != nil {
+					t.Fatalf("click Source: %v", err)
+				}
+				tt.Frame()
+				state.Code.Buffer.Set(tc.edited)
+				tt.Frame()
+				if _, ok := tt.Find("Unsaved changes"); !ok || !state.HasUnsavedChanges(tc.path) {
+					t.Fatal("expected dirty state in source mode")
+				}
+
+				// Switching same file back to Preview must preserve its draft and dirty marker.
+				if err := tt.Click("Preview"); err != nil {
+					t.Fatalf("click Preview: %v", err)
+				}
+				tt.Frame()
+				if _, ok := tt.Find("Unsaved changes"); !ok || !state.HasUnsavedChanges(tc.path) {
+					t.Fatal("same-file Preview lost real source draft or dirty indicator")
+				}
+
+				// Returning to Source keeps the exact buffer content and undo history.
+				if err := tt.Click("Source"); err != nil {
+					t.Fatalf("click Source back: %v", err)
+				}
+				tt.Frame()
+				if state.Code.Buffer == nil || state.Code.Buffer.String() != tc.edited || !state.Code.Buffer.CanUndo() {
+					t.Fatalf("Source lost retained buffer or undo: buf=%v", state.Code.Buffer)
+				}
+
+				// Switch back to Preview, leave for another file, and return in Preview with host Draft.
+				if err := tt.Click("Preview"); err != nil {
+					t.Fatalf("click Preview again: %v", err)
+				}
+				tt.Frame()
+				data.Document = &threadpanel.FileDocument{Path: "other.go", Revision: "r1", Content: "package other\n"}
+				state.Refresh()
+				tt.Frame()
+				draft := tc.edited
+				data.Document = tc.makeFn("r1", &draft)
+				state.Refresh()
+				tt.Frame()
+				if _, ok := tt.Find("Unsaved changes"); !ok {
+					t.Fatal("reopened preview with host Draft did not display dirty indicator")
+				}
+
+				// Replacing with a clean newer revision while in Preview clears the dirty indicator.
+				data.Document = tc.makeFn("r2", nil)
+				state.Refresh()
+				tt.Frame()
+				if _, ok := tt.Find("Unsaved changes"); ok || state.HasUnsavedChanges(tc.path) {
+					t.Fatal("clean newer revision in Preview retained stale dirty indicator")
+				}
+			})
+		}
+	})
+}

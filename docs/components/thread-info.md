@@ -25,7 +25,7 @@ Before replacing a file, check `FilesState.HasUnsavedChanges(path)` in the file 
 
 Set `FileDocument.HasSource` for HTML and text-backed images such as SVG so the source editor stays available after saving an empty file. Non-empty `Content` or an explicit `Draft` already indicates that source is available. Leave the flag unset for a preview-only image.
 
-Set `FileViewOptions.RetainOnUnmount` on `FileView` when a tab switch unmounts the document. The view releases transient UI resources while the state retains its draft, revision and undo history. Call `FileViewState.Reset()` when replacing the source or clearing the tab draft.
+Set `FileViewOptions.RetainOnUnmount` on `FileView` when a tab switch unmounts the document. The view releases transient UI resources while the state retains its draft, revision, undo history, cursor, selection, and reading position without overriding an explicit `FileDocument.Reveal`. Call `FileViewState.Reset()` when replacing the source or clearing the tab draft.
 
 By default, changing `RootPath` starts a new document. If the same workspace can move to a new directory, give it a stable, unique `FileViewOptions.ScopeKey`. A move then keeps edits and undo history, cancels any pending auto-save and uses the new directory for Copy Path. Give different workspaces different keys even when they share a directory.
 

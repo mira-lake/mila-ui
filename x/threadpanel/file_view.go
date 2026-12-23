@@ -1,11 +1,14 @@
 package threadpanel
 
 import (
+	"math"
+	"sort"
 	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -52,15 +55,36 @@ type FileViewState struct {
 	fallbackPrefs FilesPrefs
 	editorMenu    filesEditorMenuBools
 	fileEdits
-	autoSaveTarget  filesDocSyncKey
-	autoSaveDue     time.Time
-	lastAutoSave    bool
-	optionsMenuOpen bool
-	pathMenuOpen    bool
-	bodyHandle      ui.Element
-	lastBodyW       float32
-	lastBodyH       float32
-	reveal          fileRevealState
+	autoSaveTarget   filesDocSyncKey
+	autoSaveDue      time.Time
+	lastAutoSave     bool
+	optionsMenuOpen  bool
+	pathMenuOpen     bool
+	bodyHandle       ui.Element
+	lastBodyW        float32
+	lastBodyH        float32
+	reveal           fileRevealState
+	retainedCode     retainedCodePosition
+	retainedMDSource retainedCodePosition
+	retainedRich     retainedRichPosition
+	restoreGen       uint64
+}
+
+type retainedCodePosition struct {
+	buf       *editor.Buffer
+	sels      []editor.Selection
+	firstLine int
+	lineOff   float64
+	scrollY   float64
+	scrollX   float32
+	pending   bool
+}
+
+type retainedRichPosition struct {
+	doc       *richtext.Document
+	paraIndex int
+	paraTop   float32
+	pending   bool
 }
 
 // HasUnsavedChanges reports whether the retained document has local edits or
@@ -112,8 +136,9 @@ func (s *FileViewState) releaseView() {
 	s.resetCodeBuffer(nil)
 }
 
-// Child controls have already detached. Keep the backing documents and undo
-// history without retaining a native editor's window, input or panel hooks.
+// Child controls have already detached. Keep the backing documents, undo
+// history, and lightweight cursor/scroll positions without retaining a native
+// editor's window, input or panel hooks.
 func (s *FileViewState) unmount(retain bool) {
 	if retain {
 		s.discardComposition()
@@ -121,6 +146,9 @@ func (s *FileViewState) unmount(retain bool) {
 	s.releaseView()
 	s.panelUpdates = panelUpdates{}
 	s.Scroll = nil
+	if retain {
+		s.retainedCode = captureCodePosition(&s.Code, s.retainedCode)
+	}
 	s.Code = editor.State{Buffer: s.Code.Buffer}
 	if !retain {
 		s.reveal.forceSource, s.reveal.forcedMarkdown = false, false
@@ -133,13 +161,186 @@ func (s *FileViewState) unmount(retain bool) {
 	s.lastAutoSave = true
 	if s.draft.kind == FileKindMarkdown {
 		source := s.Markdown.SourceState()
+		s.retainedMDSource = captureCodePosition(source, s.retainedMDSource)
 		*source = editor.State{Buffer: source.Buffer, KeepScrollbars: source.KeepScrollbars, NoScrollPastEnd: source.NoScrollPastEnd}
 	}
 	s.editorChanged()
 }
 
+func (s *FileViewState) clearRetainedPositions() {
+	s.retainedCode = retainedCodePosition{}
+	s.retainedMDSource = retainedCodePosition{}
+	s.retainedRich = retainedRichPosition{}
+	s.restoreGen++
+}
+
+func captureCodePosition(st *editor.State, existing retainedCodePosition) retainedCodePosition {
+	if st == nil || st.Buffer == nil {
+		return retainedCodePosition{}
+	}
+	if existing.pending && existing.buf == st.Buffer {
+		return existing
+	}
+	return readers.UntrackValue(func() retainedCodePosition {
+		sels := st.Selections()
+		primary := st.Selection()
+		if len(sels) > 1 {
+			for i, sel := range sels {
+				if sel == primary {
+					copy(sels[i:], sels[i+1:])
+					sels[len(sels)-1] = primary
+					break
+				}
+			}
+		}
+		scrollY := st.ScrollY()
+		scrollX := st.ScrollX()
+		firstLine := 0
+		var lineOff float64
+		if n := st.Buffer.LineCount(); n > 0 && scrollY > 0 {
+			lineOff = scrollY
+			if first, _ := st.VisibleLines(); first >= 0 && first < n {
+				top := st.LineTop(first)
+				if top <= scrollY && (first+1 >= n || scrollY < st.LineTop(first+1)) {
+					firstLine = first
+					lineOff = max(0, scrollY-top)
+				} else if st.LineTop(n) > 0 {
+					idx := sort.Search(n, func(i int) bool { return st.LineTop(i) > scrollY }) - 1
+					if idx < 0 {
+						idx = 0
+					}
+					firstLine = idx
+					lineOff = max(0, scrollY-st.LineTop(firstLine))
+				}
+			}
+		}
+		return retainedCodePosition{
+			buf:       st.Buffer,
+			sels:      sels,
+			firstLine: firstLine,
+			lineOff:   lineOff,
+			scrollY:   scrollY,
+			scrollX:   scrollX,
+			pending:   true,
+		}
+	})
+}
+
+func (s *FileViewState) restoreCodePosition(st *editor.State, slot *retainedCodePosition, host ui.Element) {
+	if st == nil || slot == nil || !slot.pending {
+		return
+	}
+	saved := *slot
+	*slot = retainedCodePosition{}
+	if st.Buffer == nil || st.Buffer != saved.buf {
+		return
+	}
+	s.restoreGen++
+	gen := s.restoreGen
+	buf := st.Buffer
+	wantVer := buf.Version()
+	var needWrapRefine bool
+	readers.Untrack(func() {
+		if len(saved.sels) > 0 {
+			st.SetSelections(saved.sels...)
+		}
+		if !st.SoftWrap {
+			st.SetScrollY(saved.scrollY)
+			st.SetScrollX(saved.scrollX)
+			return
+		}
+		lineCount := buf.LineCount()
+		if lineCount == 0 {
+			return
+		}
+		line := min(max(saved.firstLine, 0), lineCount-1)
+		top := st.LineTop(line)
+		nextTop := st.LineTop(line + 1)
+		if saved.lineOff > 0 && (nextTop <= top || saved.lineOff >= nextTop-top) {
+			st.ScrollTo(line)
+			needWrapRefine = true
+		} else {
+			st.SetScrollY(top + saved.lineOff)
+		}
+	})
+	if !needWrapRefine || !host.Valid() {
+		return
+	}
+	sz := host.Size()
+	done := false
+	readers.WatchFunc(func() ui.Size { return sz.Get() }, func(v, _ ui.Size) {
+		if done || v.Width <= 0 || v.Height <= 0 {
+			return
+		}
+		done = true
+		if s.restoreGen != gen || st.Buffer != buf || buf.Version() != wantVer {
+			return
+		}
+		readers.Untrack(func() {
+			if !st.SoftWrap {
+				return
+			}
+			line := min(max(saved.firstLine, 0), max(0, buf.LineCount()-1))
+			first, _ := st.VisibleLines()
+			if first != line && math.Abs(st.ScrollY()-st.LineTop(line)) > 2 {
+				return
+			}
+			st.SetScrollY(st.LineTop(line) + saved.lineOff)
+		})
+	}, func(a, b ui.Size) bool { return a == b })
+}
+
+func (s *FileViewState) commitRichPosition(live retainedRichPosition) {
+	if !live.pending || s.draft.kind != FileKindMarkdown {
+		return
+	}
+	readers.Untrack(func() {
+		if s.Markdown.Mode() != markdowneditor.ModeRich {
+			return
+		}
+		doc := s.Markdown.Document()
+		if doc == nil || doc != live.doc {
+			return
+		}
+		if boxes := doc.VisibleParagraphs(); len(boxes) > 0 {
+			s.retainedRich = retainedRichPosition{
+				doc:       doc,
+				paraIndex: boxes[0].Index,
+				paraTop:   boxes[0].Top,
+				pending:   true,
+			}
+			return
+		}
+		s.retainedRich = live
+	})
+}
+
+func (s *FileViewState) restoreRichPosition() (retainedRichPosition, uint64, uint64) {
+	if !s.retainedRich.pending {
+		return retainedRichPosition{}, 0, 0
+	}
+	saved := s.retainedRich
+	s.retainedRich = retainedRichPosition{}
+	var doc *richtext.Document
+	readers.Untrack(func() { doc = s.Markdown.Document() })
+	if doc == nil || doc != saved.doc {
+		return retainedRichPosition{}, 0, 0
+	}
+	if saved.paraIndex <= 0 && saved.paraTop >= 0 {
+		return retainedRichPosition{}, 0, 0
+	}
+	s.restoreGen++
+	gen := s.restoreGen
+	wantVer := readers.UntrackValue(doc.Version)
+	readers.Untrack(func() {
+		doc.ScrollToParagraph(saved.paraIndex, style.Start)
+	})
+	return saved, gen, wantVer
+}
+
 func (s *FileViewState) discardDocument() {
 	hadMarkdown := s.draft.kind == FileKindMarkdown
+	s.clearRetainedPositions()
 	s.draft = filesDocSyncKey{}
 	s.documentRoot = ""
 	s.scopeKey = ""
@@ -176,9 +377,10 @@ func (s *FileViewState) applyEditorPrefs(prefs *FilesPrefs) {
 // preferences, and host callbacks for FileView. Configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type FileViewOptions struct {
-	// RetainOnUnmount preserves the tab's document, unsaved changes and undo
-	// history when its view unmounts. Call FileViewState.Reset when retiring
-	// the tab or replacing its source.
+	// RetainOnUnmount preserves the tab's document, unsaved changes, undo
+	// history, cursor, selection, and reading position when its view unmounts
+	// without overriding an explicit FileDocument.Reveal. Call
+	// FileViewState.Reset when retiring the tab or replacing its source.
 	RetainOnUnmount bool
 
 	// Prefs optionally supplies caller-owned persistent editor and preview

@@ -1,11 +1,17 @@
 package threadpanel_test
 
 import (
+	"fmt"
+	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
@@ -653,4 +659,602 @@ func TestFileViewRestoresDraftOnce(t *testing.T) {
 			}
 		})
 	}
+}
+
+func makeLongCodeDocument(lines int) string {
+	var b strings.Builder
+	for i := 1; i <= lines; i++ {
+		if i%17 == 0 {
+			fmt.Fprintf(&b, "const line%03d = %q // wide horizontal line padding %s\n", i, "value", strings.Repeat("abcdefghij", 14))
+		} else {
+			fmt.Fprintf(&b, "func step%03d() int { return %d }\n", i, i)
+		}
+	}
+	return b.String()
+}
+
+func makeLongMarkdownDocument(paragraphs int) string {
+	var b strings.Builder
+	b.WriteString("# Long Document\n\n")
+	for i := 1; i <= paragraphs; i++ {
+		fmt.Fprintf(&b, "Paragraph %03d with enough words to keep clear vertical layout and distinct lines across the reading viewport.\n\n", i)
+	}
+	return b.String()
+}
+
+func makeLongSVGDocument(lines int) string {
+	var b strings.Builder
+	b.WriteString("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"80\">\n")
+	for i := 1; i <= lines; i++ {
+		fmt.Fprintf(&b, "  <rect id=\"item-%03d\" x=\"%d\" y=\"%d\" width=\"10\" height=\"10\"/>\n", i, i%80, i%40)
+	}
+	b.WriteString("</svg>\n")
+	return b.String()
+}
+
+func TestFileViewRetainsCodeAndSourcePositionAcrossTabs(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		path     string
+		content  string
+		markdown bool
+		svg      bool
+		softWrap bool
+	}{
+		{"code-wrap", "long.go", makeLongCodeDocument(180), false, false, true},
+		{"code-nowrap", "wide.go", makeLongCodeDocument(180), false, false, false},
+		{"markdown-source", "notes.md", makeLongMarkdownDocument(100), true, false, true},
+		{"svg-source", "diagram.svg", makeLongSVGDocument(140), false, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var first, second threadpanel.FileViewState
+			t.Cleanup(first.Reset)
+			t.Cleanup(second.Reset)
+			if tc.markdown {
+				first.Markdown.SetMode(markdowneditor.ModeSource)
+			}
+			prefs := threadpanel.FilesPrefs{
+				DisablePreview: tc.svg,
+				Editor:         threadpanel.FilesEditorPrefs{DisableSoftWrap: !tc.softWrap},
+			}
+			selected := ui.NewSignal("first")
+			firstDoc := ui.NewSignal(&threadpanel.FileDocument{
+				Path:     tc.path,
+				Revision: "1",
+				Content:  tc.content,
+				Image:    icons.Image(),
+			})
+			secondDoc := ui.NewSignal(&threadpanel.FileDocument{
+				Path:     "other.go",
+				Revision: "1",
+				Content:  "package other\n",
+			})
+			var externalBtn ui.Element
+			var saves int
+			tt := panelTester(t, func() {
+				ui.Column().Style(style.Size(style.Fill)).Children(func() {
+					externalBtn = button.Button("External", button.Options{}).Key("ext-btn")
+					tabs.Tabs(selected, []tabs.Item{
+						{ID: "first", Label: tc.path, Content: func() {
+							threadpanel.FileView(&first, firstDoc, threadpanel.FileViewOptions{
+								RetainOnUnmount: true,
+								Prefs:           &prefs,
+								OnSave:          func(string, string) { saves++ },
+							})
+						}},
+						{ID: "second", Label: "other.go", Content: func() {
+							threadpanel.FileView(&second, secondDoc, threadpanel.FileViewOptions{
+								RetainOnUnmount: true,
+								Prefs:           &prefs,
+							})
+						}},
+					}, tabs.Options{FillContent: true, MountActiveOnly: true, Variant: tabs.Deck})
+				})
+			}, 760, 460, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			ed := &first.Code
+			if tc.markdown {
+				ed = first.Markdown.SourceState()
+			}
+			if ed.Buffer == nil {
+				t.Fatal("expected initialized source buffer")
+			}
+
+			// 1. Move cursor to end of file, edit there, verify scroll & cursor survive tab switch without stealing focus.
+			endOff := ed.Buffer.Len()
+			ed.Select(endOff, endOff)
+			tt.Frame()
+			tt.Frame()
+			clickEditorBody(t, tt, tc.path)
+			tt.Type("// tail")
+			tt.Frame()
+			tt.Frame()
+
+			wantPos := ed.CursorPos()
+			wantScrollY := ed.ScrollY()
+			wantFirst, wantLast := ed.VisibleLines()
+			draft := fileViewText(&first, tc.path)
+			if wantPos.Line < 100 || wantScrollY <= 0 {
+				t.Fatalf("expected cursor near end of long file, got pos=%+v scrollY=%v visible=[%d,%d]", wantPos, wantScrollY, wantFirst, wantLast)
+			}
+
+			selected.Set("second")
+			tt.Frame()
+			if tt.Timers() != 0 || ed.Focused() || ed.Composing() {
+				t.Fatalf("unmount left host state active: timers=%d focused=%v composing=%v", tt.Timers(), ed.Focused(), ed.Composing())
+			}
+			externalBtn.Focus(ui.FocusOptions{})
+			tt.Frame()
+			if !externalBtn.Focused() {
+				t.Fatal("external button did not receive focus")
+			}
+
+			selected.Set("first")
+			tt.Frame()
+			tt.Frame()
+
+			if got := ed.CursorPos(); got != wantPos {
+				t.Fatalf("cursor reset after tab return: got %+v, want %+v", got, wantPos)
+			}
+			if got := ed.ScrollY(); math.Abs(got-wantScrollY) > 2 {
+				t.Fatalf("scrollY drifted after tab return: got %v, want %v", got, wantScrollY)
+			}
+			gotFirst, gotLast := ed.VisibleLines()
+			if gotFirst > wantPos.Line || gotLast < wantPos.Line {
+				t.Fatalf("cursor line %d not visible after tab return: [%d, %d]", wantPos.Line, gotFirst, gotLast)
+			}
+			if !externalBtn.Focused() {
+				t.Fatal("remounting retained tab stole focus from external button")
+			}
+			if fileViewText(&first, tc.path) != draft || !first.HasUnsavedChanges() || saves != 0 {
+				t.Fatalf("tab return altered draft or save state: dirty=%v saves=%d", first.HasUnsavedChanges(), saves)
+			}
+
+			// Undo must still restore the exact baseline after returning.
+			clickEditorBody(t, tt, tc.path)
+			tt.Key(ui.Cmd, ui.KeyZ)
+			tt.Frame()
+			if got := fileViewText(&first, tc.path); got != tc.content {
+				t.Fatalf("undo after tab return failed: len=%d want %d", len(got), len(tc.content))
+			}
+
+			// 2. Preserve multi-cursor / reversed selection AND independent scrolled reading position
+			// (including horizontal scroll when SoftWrap is off, and mid-wrapped-line scroll when SoftWrap is on)
+			// across a double round-trip.
+			bufText := ed.Buffer.String()
+			bufLen := len(bufText)
+			line17Start := strings.Index(bufText, "line017")
+			if line17Start < 0 {
+				line17Start = min(bufLen, 120)
+			}
+			line17End := line17Start
+			if relEnd := strings.IndexByte(bufText[line17Start:], '\n'); relEnd > 0 {
+				line17End = line17Start + relEnd
+			}
+			sels := []editor.Selection{
+				{Anchor: min(bufLen, line17Start+10), Head: min(bufLen, line17Start+2)}, // reversed selection
+				{Anchor: max(0, bufLen-30), Head: max(0, bufLen-12)},
+			}
+			// Make the reversed selection the primary (newest) one.
+			ed.SetSelections(sels[1], sels[0])
+			tt.Frame()
+			targetScrollY := ed.LineTop(65) + 11
+			if tc.softWrap && tc.name == "code-wrap" {
+				// Line 17 (0-based 16) is a long line that wraps across multiple visual rows;
+				// offset +24 lands past the first row height to exercise post-layout wrap refinement.
+				targetScrollY = ed.LineTop(16) + 24
+			}
+			ed.SetScrollY(targetScrollY)
+			var targetScrollX float32
+			if !tc.softWrap && line17End-line17Start > 40 {
+				ed.SetScrollY(ed.LineTop(15))
+				tt.Frame()
+				targetScrollY = ed.ScrollY()
+				targetScrollX = 96
+				ed.SetScrollX(targetScrollX)
+			}
+			tt.Frame()
+			tt.Frame()
+			wantSels := ed.Selections()
+			wantPrimary := ed.Selection()
+			wantScrollY = ed.ScrollY()
+			wantScrollX := ed.ScrollX()
+
+			for round := range 2 {
+				selected.Set("second")
+				tt.Frame()
+				selected.Set("first")
+				tt.Frame()
+				tt.Frame()
+				if got := ed.Selections(); !slices.Equal(got, wantSels) {
+					t.Fatalf("round %d: selections = %+v, want %+v", round, got, wantSels)
+				}
+				if got := ed.Selection(); got != wantPrimary {
+					t.Fatalf("round %d: primary selection = %+v, want %+v", round, got, wantPrimary)
+				}
+				if got := ed.ScrollY(); math.Abs(got-wantScrollY) > 2 {
+					t.Fatalf("round %d: scrollY = %v, want %v", round, got, wantScrollY)
+				}
+				if !tc.softWrap {
+					if got := ed.ScrollX(); math.Abs(float64(got-wantScrollX)) > 2 {
+						t.Fatalf("round %d: scrollX = %v, want %v", round, got, wantScrollX)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestFileViewRetainsMarkdownRichSelectionAndScroll(t *testing.T) {
+	var first, second threadpanel.FileViewState
+	t.Cleanup(first.Reset)
+	t.Cleanup(second.Reset)
+	content := makeLongMarkdownDocument(110)
+	selected := ui.NewSignal("first")
+	firstDoc := ui.NewSignal(&threadpanel.FileDocument{Path: "guide.md", Revision: "1", Content: content})
+	secondDoc := ui.NewSignal(&threadpanel.FileDocument{Path: "other.go", Revision: "1", Content: "package other\n"})
+	var externalBtn ui.Element
+	tt := panelTester(t, func() {
+		ui.Column().Style(style.Size(style.Fill)).Children(func() {
+			externalBtn = button.Button("External", button.Options{}).Key("ext-btn")
+			tabs.Tabs(selected, []tabs.Item{
+				{ID: "first", Label: "guide.md", Content: func() {
+					threadpanel.FileView(&first, firstDoc, threadpanel.FileViewOptions{RetainOnUnmount: true})
+				}},
+				{ID: "second", Label: "other.go", Content: func() {
+					threadpanel.FileView(&second, secondDoc, threadpanel.FileViewOptions{RetainOnUnmount: true})
+				}},
+			}, tabs.Options{FillContent: true, MountActiveOnly: true, Variant: tabs.Deck})
+		})
+	}, 760, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	doc := first.Markdown.Document()
+	// Select a reversed range near the bottom and scroll independently to a reading position.
+	n := doc.Text().Len()
+	wantAnchor, wantCaret := n-12, n-34
+	doc.SetSelection(wantAnchor, wantCaret)
+	tt.Frame()
+	doc.ScrollToParagraph(55, style.Start)
+	tt.Frame()
+	doc.ScrollBy(14)
+	tt.Frame()
+	tt.Frame()
+
+	beforeVisible := doc.VisibleParagraphs()
+	if len(beforeVisible) == 0 || beforeVisible[0].Index < 50 {
+		t.Fatalf("expected rich viewport around paragraph 55, got %+v", beforeVisible)
+	}
+	wantPara := beforeVisible[0]
+
+	selected.Set("second")
+	tt.Frame()
+	externalBtn.Focus(ui.FocusOptions{})
+	tt.Frame()
+
+	selected.Set("first")
+	tt.Frame()
+	tt.Frame()
+
+	gotAnchor, gotCaret := first.Markdown.Document().Selection()
+	if gotAnchor != wantAnchor || gotCaret != wantCaret {
+		t.Fatalf("rich selection = (%d, %d), want (%d, %d)", gotAnchor, gotCaret, wantAnchor, wantCaret)
+	}
+	afterVisible := first.Markdown.Document().VisibleParagraphs()
+	if len(afterVisible) == 0 || afterVisible[0].Index != wantPara.Index || math.Abs(float64(afterVisible[0].Top-wantPara.Top)) > 4 {
+		t.Fatalf("rich viewport did not return to saved paragraph: got %+v, want first=%+v", afterVisible, wantPara)
+	}
+	if !externalBtn.Focused() {
+		t.Fatal("remounting retained rich markdown tab stole focus")
+	}
+	// Double round-trip without interaction must stay at the exact same position with zero idle work.
+	selected.Set("second")
+	tt.Frame()
+	if tt.Timers() != 0 {
+		t.Fatalf("unmounted rich tab left %d timers", tt.Timers())
+	}
+	selected.Set("first")
+	tt.Frame()
+	tt.Frame()
+	tt.Frame()
+	if tt.FrameRequested() {
+		t.Fatal("settled retained rich markdown tab requested an idle frame")
+	}
+	tt.Advance(2 * time.Second)
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("settled retained rich markdown tab kept work alive: frameRequested=%v timers=%d", tt.FrameRequested(), tt.Timers())
+	}
+	afterSecond := first.Markdown.Document().VisibleParagraphs()
+	if len(afterSecond) == 0 || afterSecond[0].Index != wantPara.Index || math.Abs(float64(afterSecond[0].Top-wantPara.Top)) > 4 {
+		t.Fatalf("rich viewport drifted on second return: got %+v, want first=%+v", afterSecond, wantPara)
+	}
+}
+
+func TestFileViewRetainedPositionRevealPrecedenceAndIsolation(t *testing.T) {
+	t.Run("explicit-reveal-wins", func(t *testing.T) {
+		for _, mode := range []string{"code", "markdown-source", "markdown-rich"} {
+			t.Run(mode, func(t *testing.T) {
+				var state threadpanel.FileViewState
+				t.Cleanup(state.Reset)
+				path := "long.go"
+				content := makeLongCodeDocument(160)
+				if mode != "code" {
+					path = "long.md"
+					content = makeLongMarkdownDocument(100)
+				}
+				if mode == "markdown-source" {
+					state.Markdown.SetMode(markdowneditor.ModeSource)
+				}
+				show := ui.NewSignal(true)
+				docSig := ui.NewSignal(&threadpanel.FileDocument{Path: path, Revision: "1", Content: content})
+				var externalBtn ui.Element
+				tt := panelTester(t, func() {
+					ui.Column().Style(style.Size(style.Fill)).Children(func() {
+						externalBtn = button.Button("External", button.Options{}).Key("ext-btn")
+						ui.Show(show.Get, func() {
+							threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{RetainOnUnmount: true})
+						})
+					})
+				}, 760, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.Frame()
+				tt.Frame()
+
+				// Position at end before unmounting.
+				if mode == "markdown-rich" {
+					doc := state.Markdown.Document()
+					end := doc.Text().Len()
+					doc.SetSelection(end, end)
+					doc.ScrollToParagraph(80, style.Start)
+				} else {
+					ed := &state.Code
+					if mode == "markdown-source" {
+						ed = state.Markdown.SourceState()
+					}
+					end := ed.Buffer.Len()
+					ed.Select(end, end)
+					ed.SetScrollY(ed.LineTop(120))
+				}
+				tt.Frame()
+				tt.Frame()
+
+				show.Set(false)
+				tt.Frame()
+				externalBtn.Focus(ui.FocusOptions{})
+				tt.Frame()
+
+				// Remount with an explicit Reveal target near the top (odd line is non-empty in both fixtures).
+				loc := &threadpanel.FileLocation{Line: 11, Column: 3}
+				docSig.Set(&threadpanel.FileDocument{Path: path, Revision: "1", Content: content, Reveal: loc})
+				show.Set(true)
+				tt.Frame()
+				tt.Frame()
+
+				ed := &state.Code
+				if mode != "code" {
+					if state.Markdown.Mode() != markdowneditor.ModeSource {
+						t.Fatal("explicit reveal did not switch markdown to source")
+					}
+					ed = state.Markdown.SourceState()
+				}
+				want := editor.Pos{Line: 10, Col: 2}
+				if got := ed.CursorPos(); got != want {
+					t.Fatalf("retained position overrode explicit Reveal: got %+v, want %+v", got, want)
+				}
+				if !externalBtn.Focused() {
+					t.Fatal("remount with Reveal stole focus")
+				}
+
+				// After Reveal has been handled, moving away and switching tabs keeps the new user position.
+				end := ed.Buffer.Len()
+				ed.Select(end, end)
+				tt.Frame()
+				wantEnd := ed.CursorPos()
+				show.Set(false)
+				tt.Frame()
+				show.Set(true)
+				tt.Frame()
+				tt.Frame()
+				if got := ed.CursorPos(); got != wantEnd {
+					t.Fatalf("already-handled Reveal overrode user position: got %+v, want %+v", got, wantEnd)
+				}
+			})
+		}
+	})
+
+	t.Run("reset-replace-path-scope-and-non-retain", func(t *testing.T) {
+		longA := makeLongCodeDocument(150)
+		longB := makeLongCodeDocument(150)
+		for _, scenario := range []string{"reset", "revision", "path", "scope", "non-retain"} {
+			t.Run(scenario, func(t *testing.T) {
+				var state threadpanel.FileViewState
+				t.Cleanup(state.Reset)
+				show := ui.NewSignal(true)
+				root := ui.NewSignal("/ws/one")
+				docSig := ui.NewSignal(&threadpanel.FileDocument{Path: "a.go", Revision: "1", Content: longA})
+				retain := scenario != "non-retain"
+				tt := panelTester(t, func() {
+					ui.Show(show.Get, func() {
+						threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{
+							RetainOnUnmount: retain,
+							RootPath:        root.Get,
+						})
+					})
+				}, 760, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.Frame()
+				tt.Frame()
+
+				end := state.Code.Buffer.Len()
+				state.Code.Select(end, end)
+				tt.Frame()
+				if state.Code.CursorPos().Line < 100 || state.Code.ScrollY() <= 0 {
+					t.Fatalf("failed to position at end: pos=%+v scrollY=%v", state.Code.CursorPos(), state.Code.ScrollY())
+				}
+
+				show.Set(false)
+				tt.Frame()
+
+				switch scenario {
+				case "reset":
+					state.Reset()
+				case "revision":
+					docSig.Set(&threadpanel.FileDocument{Path: "a.go", Revision: "2", Content: longB})
+				case "path":
+					docSig.Set(&threadpanel.FileDocument{Path: "b.go", Revision: "1", Content: longB})
+				case "scope":
+					root.Set("/ws/two")
+					docSig.Set(&threadpanel.FileDocument{Path: "a.go", Revision: "1", Content: longB})
+				case "non-retain":
+					// Same document, but RetainOnUnmount is false.
+				}
+
+				show.Set(true)
+				tt.Frame()
+				tt.Frame()
+
+				if got := state.Code.CursorPos(); got != (editor.Pos{Line: 0, Col: 0}) {
+					t.Fatalf("%s polluted new document cursor: got %+v, want {0 0}", scenario, got)
+				}
+				if got := state.Code.ScrollY(); got != 0 {
+					t.Fatalf("%s polluted new document scrollY: got %v, want 0", scenario, got)
+				}
+			})
+		}
+	})
+
+	t.Run("reset-replace-path-scope-and-non-retain-markdown", func(t *testing.T) {
+		longA := makeLongMarkdownDocument(100)
+		longB := makeLongMarkdownDocument(100)
+		for _, mode := range []string{"rich", "source"} {
+			for _, scenario := range []string{"reset", "revision", "path", "scope", "non-retain"} {
+				t.Run(mode+"/"+scenario, func(t *testing.T) {
+					var state threadpanel.FileViewState
+					t.Cleanup(state.Reset)
+					if mode == "source" {
+						state.Markdown.SetMode(markdowneditor.ModeSource)
+					}
+					show := ui.NewSignal(true)
+					root := ui.NewSignal("/ws/one")
+					docSig := ui.NewSignal(&threadpanel.FileDocument{Path: "a.md", Revision: "1", Content: longA})
+					retain := scenario != "non-retain"
+					tt := panelTester(t, func() {
+						ui.Show(show.Get, func() {
+							threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{
+								RetainOnUnmount: retain,
+								RootPath:        root.Get,
+							})
+						})
+					}, 760, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+					tt.Frame()
+					tt.Frame()
+
+					if mode == "rich" {
+						doc := state.Markdown.Document()
+						end := doc.Text().Len()
+						doc.SetSelection(end, end)
+						doc.ScrollToParagraph(70, style.Start)
+					} else {
+						ed := state.Markdown.SourceState()
+						end := ed.Buffer.Len()
+						ed.Select(end, end)
+					}
+					tt.Frame()
+					tt.Frame()
+
+					show.Set(false)
+					tt.Frame()
+
+					switch scenario {
+					case "reset":
+						state.Reset()
+						if mode == "source" {
+							state.Markdown.SetMode(markdowneditor.ModeSource)
+						}
+					case "revision":
+						docSig.Set(&threadpanel.FileDocument{Path: "a.md", Revision: "2", Content: longB})
+					case "path":
+						docSig.Set(&threadpanel.FileDocument{Path: "b.md", Revision: "1", Content: longB})
+					case "scope":
+						root.Set("/ws/two")
+						docSig.Set(&threadpanel.FileDocument{Path: "a.md", Revision: "1", Content: longB})
+					case "non-retain":
+						if mode == "source" {
+							state.Markdown.SetMode(markdowneditor.ModeSource)
+						}
+					}
+
+					show.Set(true)
+					tt.Frame()
+					tt.Frame()
+
+					if mode == "rich" {
+						a, c := state.Markdown.Document().Selection()
+						if a != 0 || c != 0 {
+							t.Fatalf("%s/%s polluted rich selection: (%d, %d), want (0, 0)", mode, scenario, a, c)
+						}
+						if vis := state.Markdown.Document().VisibleParagraphs(); len(vis) == 0 || vis[0].Index != 0 {
+							t.Fatalf("%s/%s polluted rich scroll: %+v", mode, scenario, vis)
+						}
+					} else {
+						ed := state.Markdown.SourceState()
+						if got := ed.CursorPos(); got != (editor.Pos{Line: 0, Col: 0}) {
+							t.Fatalf("%s/%s polluted source cursor: %+v", mode, scenario, got)
+						}
+						if got := ed.ScrollY(); got != 0 {
+							t.Fatalf("%s/%s polluted source scrollY: %v", mode, scenario, got)
+						}
+					}
+				})
+			}
+		}
+	})
+
+	t.Run("ime-preedit-unmount-keeps-tail-position", func(t *testing.T) {
+		var state threadpanel.FileViewState
+		t.Cleanup(state.Reset)
+		content := makeLongCodeDocument(140)
+		show := ui.NewSignal(true)
+		docSig := ui.NewSignal(&threadpanel.FileDocument{Path: "ime.go", Revision: "1", Content: content})
+		tt := panelTester(t, func() {
+			ui.Show(show.Get, func() {
+				threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{RetainOnUnmount: true})
+			})
+		}, 760, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		tt.Frame()
+
+		end := state.Code.Buffer.Len()
+		state.Code.Select(end, end)
+		tt.Frame()
+		clickEditorBody(t, tt, "ime.go")
+		state.Code.Select(end, end)
+		tt.Frame()
+		wantPos := state.Code.CursorPos()
+		wantScrollY := state.Code.ScrollY()
+
+		tt.Compose("pend", 4)
+		tt.Frame()
+		show.Set(false)
+		tt.Frame()
+		if state.Code.Composing() || state.Code.Focused() || tt.Timers() != 0 {
+			t.Fatalf("unmount left IME/focus/timer state: composing=%v focused=%v timers=%d", state.Code.Composing(), state.Code.Focused(), tt.Timers())
+		}
+		if got := state.Code.Buffer.String(); got != content {
+			t.Fatalf("unmount kept uncommitted preedit in buffer")
+		}
+
+		show.Set(true)
+		tt.Frame()
+		tt.Frame()
+		if got := state.Code.CursorPos(); got != wantPos {
+			t.Fatalf("cursor after preedit unmount = %+v, want %+v", got, wantPos)
+		}
+		if got := state.Code.ScrollY(); math.Abs(got-wantScrollY) > 2 {
+			t.Fatalf("scrollY after preedit unmount = %v, want %v", got, wantScrollY)
+		}
+	})
 }

@@ -278,7 +278,7 @@ func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) 
 		if snap == nil {
 			return &editorTools{}
 		}
-		t := state.fileTools(snap.kind, snap.showRow2 && !snap.readOnly)
+		t := state.fileTools(snap.data.Document, snap.kind, snap.showRow2 && !snap.readOnly)
 		if t.dirty && !state.composing() && snap.data.Document != nil && state.PreviewPath == snap.data.Document.Path {
 			state.PreviewPath = ""
 		}
@@ -736,14 +736,26 @@ type editorTools struct {
 	frontmatter               string
 }
 
-func (s *FilesState) fileTools(kind FileKind, editable bool) editorTools {
+func (s *FilesState) fileTools(doc *FileDocument, kind FileKind, editable bool) editorTools {
+	if doc == nil || doc.Loading || doc.Error != "" || doc.TooLarge || kind == FileKindBinary {
+		return editorTools{}
+	}
 	if kind == FileKindMarkdown {
+		if !s.hasMDSynced || s.mdSyncedKey.path != doc.Path {
+			return editorTools{}
+		}
 		md := &s.Markdown
 		return editorTools{editable && md.Dirty(), md.CanUndo(), md.CanRedo(), md.FormattingOpen(), md.Mode(), md.Frontmatter()}
 	}
-	if buf := s.Code.Buffer; editable && buf != nil {
+	if !editable {
+		return editorTools{}
+	}
+	if s.hasCodeSynced && s.codeSyncedKey.path == doc.Path && s.codeSyncedKey.kind == kind && s.Code.Buffer != nil {
 		s.Code.Version()
-		return editorTools{dirty: s.codeDirty(), undo: buf.CanUndo(), redo: buf.CanRedo()}
+		return editorTools{dirty: s.codeDirty(), undo: s.Code.Buffer.CanUndo(), redo: s.Code.Buffer.CanRedo()}
+	}
+	if doc.display(kind).SupportsDualPreviewSource() && doc.Draft != nil && *doc.Draft != doc.Content {
+		return editorTools{dirty: true}
 	}
 	return editorTools{}
 }

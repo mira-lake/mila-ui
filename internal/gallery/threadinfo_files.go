@@ -2,6 +2,8 @@ package gallery
 
 import (
 	"fmt"
+	"path"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -13,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
@@ -70,6 +73,9 @@ func (rec *galleryFileEntry) changed() bool {
 type threadInfoFilesModel struct {
 	State      threadpanel.FilesState
 	Prefs      threadpanel.FilesPrefs
+	panelPrefs threadpanel.FilesPrefs
+	lastPrefs  threadpanel.FilesPrefs
+	closeHold  []string
 	WidthMode  *ui.Signal[string]
 	ReadOnly   *ui.Signal[bool]
 	ActivePath string
@@ -82,10 +88,28 @@ type threadInfoFilesModel struct {
 	inited     bool
 }
 
+func (m *threadInfoFilesModel) pausesActiveAutoSave() bool {
+	return m.ActivePath != "" && slices.Contains(m.closeHold, m.ActivePath)
+}
+
+func (m *threadInfoFilesModel) syncPanelPrefs() {
+	if m.Prefs != m.lastPrefs {
+		m.panelPrefs = m.Prefs
+		m.lastPrefs = m.Prefs
+	}
+	if m.pausesActiveAutoSave() {
+		m.panelPrefs.AutoSave = false
+	} else {
+		m.panelPrefs.AutoSave = m.Prefs.AutoSave
+	}
+}
+
 func (m *threadInfoFilesModel) close() {
 	if m == nil {
 		return
 	}
+	m.closeHold = nil
+	m.syncPanelPrefs()
 	m.State.Reset()
 }
 
@@ -227,6 +251,7 @@ func (m *threadInfoFilesModel) selectFile(path string) {
 	}
 	m.ActivePath = path
 	m.document = rec.snapshot()
+	m.syncPanelPrefs()
 	if m.rev != nil {
 		m.rev.Set(m.rev.Peek() + 1)
 	}
@@ -235,9 +260,9 @@ func (m *threadInfoFilesModel) selectFile(path string) {
 
 func (m *threadInfoFilesModel) closeFiles(paths []string) {
 	kept := m.openFiles[:0]
-	for _, path := range m.openFiles {
-		if !stringContains(paths, path) {
-			kept = append(kept, path)
+	for _, fp := range m.openFiles {
+		if !stringContains(paths, fp) {
+			kept = append(kept, fp)
 		}
 	}
 	clear(m.openFiles[len(kept):])
@@ -251,10 +276,232 @@ func (m *threadInfoFilesModel) closeFiles(paths []string) {
 			return
 		}
 	}
+	m.syncPanelPrefs()
 	if m.rev != nil {
 		m.rev.Set(m.rev.Peek() + 1)
 	}
 	m.State.Refresh()
+}
+
+type filesClosePrompt struct {
+	targets []string
+	dirty   []string
+}
+
+func (m *threadInfoFilesModel) hasUnsaved(filePath string) bool {
+	rec := m.files[filePath]
+	if rec == nil || rec.readOnly || rec.binary {
+		return false
+	}
+	if rec.draft != nil {
+		return true
+	}
+	return filePath == m.ActivePath && m.State.HasUnsavedChanges(filePath)
+}
+
+func (m *threadInfoFilesModel) prepareClosePrompt(paths []string) (targets, dirty []string) {
+	for _, fp := range paths {
+		if !stringContains(m.openFiles, fp) || stringContains(targets, fp) {
+			continue
+		}
+		targets = append(targets, fp)
+		if m.hasUnsaved(fp) {
+			dirty = append(dirty, fp)
+		}
+	}
+	return targets, dirty
+}
+
+func (m *threadInfoFilesModel) discardAndClose(targets, dirty []string) {
+	discarded := 0
+	lastPath := ""
+	for _, fp := range dirty {
+		rec := m.files[fp]
+		if rec == nil {
+			continue
+		}
+		if rec.draft != nil || fp == m.ActivePath {
+			rec.draft = nil
+			discarded++
+			lastPath = fp
+		}
+	}
+	m.rebuildTree()
+	m.closeFiles(targets)
+	switch discarded {
+	case 0:
+	case 1:
+		m.Feedback.Set("discarded " + lastPath)
+	default:
+		m.Feedback.Set(fmt.Sprintf("discarded %d files", discarded))
+	}
+}
+
+func (m *threadInfoFilesModel) saveAndClose(targets, dirty []string) bool {
+	if m.ReadOnly.Peek() {
+		for _, fp := range dirty {
+			if rec := m.files[fp]; rec != nil && rec.draft != nil {
+				return false
+			}
+		}
+	}
+	saved := 0
+	lastPath := ""
+	lastRev := 0
+	for _, fp := range dirty {
+		rec := m.files[fp]
+		if rec == nil || rec.draft == nil {
+			continue
+		}
+		m.save(fp, *rec.draft)
+		saved++
+		lastPath = fp
+		lastRev = rec.revision
+	}
+	m.closeFiles(targets)
+	switch saved {
+	case 0:
+	case 1:
+		m.Feedback.Set(fmt.Sprintf("saved %s (r%d)", lastPath, lastRev))
+	default:
+		m.Feedback.Set(fmt.Sprintf("saved %d files", saved))
+	}
+	return true
+}
+
+func (m *threadInfoFilesModel) closeConfirmDialog() func([]string) {
+	c := ui.Current()
+	tok := theme.TokensOf()
+	open := ui.NewSignal(false)
+	pending := ui.NewSignalFunc(&filesClosePrompt{}, func(a, b *filesClosePrompt) bool {
+		return slices.Equal(a.targets, b.targets) && slices.Equal(a.dirty, b.dirty)
+	})
+	hidden := c.WindowHidden()
+	releaseHold := func() {
+		if len(m.closeHold) == 0 {
+			return
+		}
+		m.closeHold = nil
+		m.syncPanelPrefs()
+		m.State.Refresh()
+	}
+	clearPrompt := func() {
+		open.Set(false)
+		pending.Set(&filesClosePrompt{})
+		releaseHold()
+	}
+	ui.Watch(hidden.Get, func(hide, _ bool) {
+		if hide {
+			clearPrompt()
+		}
+	})
+	ui.OnCleanup(func() {
+		open.Set(false)
+		pending.Set(&filesClosePrompt{})
+		m.closeHold = nil
+		m.syncPanelPrefs()
+	})
+
+	title := func() string {
+		lang := c.Locale()
+		p := pending.Get()
+		if len(p.dirty) == 1 {
+			name := path.Base(p.dirty[0])
+			if name == "" || name == "." || name == "/" {
+				name = p.dirty[0]
+			}
+			return galleryText(lang, "threadInfoFilesCloseSingleTitle", map[string]any{"name": name})
+		}
+		return galleryText(lang, "threadInfoFilesCloseMultiTitle", map[string]any{"count": len(p.dirty)})
+	}
+	desc := func() string {
+		lang := c.Locale()
+		if len(pending.Get().dirty) == 1 {
+			return galleryText(lang, "threadInfoFilesCloseSingleDesc")
+		}
+		return galleryText(lang, "threadInfoFilesCloseMultiDesc")
+	}
+
+	surface.AlertDialog(open, surface.DialogOptions{
+		Title:       title,
+		Description: desc,
+		Icon:        icons.TriangleAlert(),
+		Width:       440,
+		OnDismiss: func() {
+			pending.Set(&filesClosePrompt{})
+			releaseHold()
+		},
+	}, func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
+			ui.For(func() []string { return pending.Get().dirty }, func(fp string) string { return fp }, func(filePath string) {
+				ui.Row().Key(filePath).Style(
+					style.Width(style.Fill),
+					style.MinWidth(0),
+					style.Padding(8, 10),
+					style.Gap(8),
+					style.Align(style.Center),
+					paintutil.ControlRadius(tok),
+					paintutil.SurfaceInset(tok),
+					paintutil.SubtleBorder(tok),
+				).Tooltip(filePath).Children(func() {
+					icons.DrawFileType(filePath, theme.IconSmall, theme.Tint{})
+					ui.Text(filePath).Style(
+						style.Grow(1),
+						style.MinWidth(0),
+						cardCaption(),
+						theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) }),
+						style.SingleLine(true),
+						style.Ellipsis("…"),
+					)
+				})
+			})
+		})
+	}, func() {
+		button.ActionGroup().Children(func() {
+			button.Button(threadInfoLabel("FilesCloseCancel"), button.Options{
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
+			}).Key("cancel").AutoFocus().OnClick(clearPrompt)
+			button.Button(threadInfoLabel("FilesCloseDiscard"), button.Options{
+				Style: button.Style{Variant: button.Danger, Size: button.Small},
+			}).Key("discard").OnClick(func() {
+				if !open.Peek() || hidden.Peek() {
+					return
+				}
+				cur := pending.Peek()
+				targets, dirty := slices.Clone(cur.targets), slices.Clone(cur.dirty)
+				m.discardAndClose(targets, dirty)
+				clearPrompt()
+			})
+			button.Button(threadInfoLabel("FilesCloseSave"), button.Options{
+				Style: button.Style{Variant: button.Primary, Size: button.Small},
+			}).Key("save-close").Disabled(m.ReadOnly.Get).OnClick(func() {
+				if !open.Peek() || hidden.Peek() {
+					return
+				}
+				cur := pending.Peek()
+				targets, dirty := slices.Clone(cur.targets), slices.Clone(cur.dirty)
+				if m.saveAndClose(targets, dirty) {
+					clearPrompt()
+				}
+			})
+		})
+	}, ui.NewScrollState())
+
+	return func(paths []string) {
+		targets, dirty := m.prepareClosePrompt(paths)
+		if len(targets) == 0 {
+			return
+		}
+		if len(dirty) == 0 {
+			m.closeFiles(targets)
+			return
+		}
+		m.closeHold = slices.Clone(dirty)
+		m.syncPanelPrefs()
+		m.State.Refresh()
+		pending.Set(&filesClosePrompt{targets: targets, dirty: dirty})
+		open.Set(true)
+	}
 }
 
 // Keep the live editor on its saved revision. Only changes to the tree
@@ -380,9 +627,12 @@ func (m *threadInfoFilesModel) width(available float32) float32 {
 
 func renderThreadInfoFilesPanel(m *threadInfoFilesModel, available, height float32) ui.Element {
 	m.init()
+	m.syncPanelPrefs()
+	requestClose := m.closeConfirmDialog()
 	return threadInfoFrame(available, height, true, m.width, func(_ func() float32) {
 		var dataSig *ui.Signal[*threadpanel.FilesData]
 		ui.Watch(m.rev.Get, func(_, _ uint64) {
+			m.syncPanelPrefs()
 			next := new(m.data())
 			if dataSig == nil {
 				dataSig = ui.NewSignal(next)
@@ -391,12 +641,24 @@ func renderThreadInfoFilesPanel(m *threadInfoFilesModel, available, height float
 			}
 		})
 		threadpanel.FilesPanel(&m.State, dataSig, threadpanel.FilesOptions{
-			Prefs: &m.Prefs, OnPrefsChange: func(next threadpanel.FilesPrefs) { m.Prefs = next },
-			ReadOnly:     m.ReadOnly.Get,
+			Prefs: &m.panelPrefs,
+			OnPrefsChange: func(next threadpanel.FilesPrefs) {
+				autoSave := m.Prefs.AutoSave
+				m.Prefs = next
+				if m.pausesActiveAutoSave() {
+					m.Prefs.AutoSave = autoSave
+				}
+				m.lastPrefs = m.Prefs
+				m.syncPanelPrefs()
+			},
+			ReadOnly: func() bool {
+				m.syncPanelPrefs()
+				return m.ReadOnly.Get()
+			},
 			OnSelectFile: m.selectFile,
-			OnCloseFile:  func(path string) { m.closeFiles([]string{path}) },
-			OnCloseFiles: m.closeFiles,
-			OnOpenInTab:  func(path string) { m.Feedback.Set("open in tab " + path) },
+			OnCloseFile:  func(fp string) { requestClose([]string{fp}) },
+			OnCloseFiles: requestClose,
+			OnOpenInTab:  func(fp string) { m.Feedback.Set("open in tab " + fp) },
 			OnCopyPath:   func(value string) { m.Feedback.Set("copy " + value) },
 			OnChange:     m.change,
 			OnSave:       m.save,

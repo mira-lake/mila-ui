@@ -188,3 +188,77 @@ func TestTaskMonitorMountedActionsAndEscape(t *testing.T) {
 		t.Fatal("switching languages replaced the stopped process or kept its previous title")
 	}
 }
+
+func TestTaskMonitorBarLabelBilingual(t *testing.T) {
+	const (
+		zhWant = "当前会话 · 后台进程"
+		enWant = "Current session · Background processes"
+		zhOld  = "当前 Workspace · 后台进程"
+		enOld  = "Workspace · Background processes"
+	)
+	if got := galleryText("zh-Hans", "taskMonitorBarLabel"); got != zhWant {
+		t.Fatalf("zh-Hans taskMonitorBarLabel = %q, want %q", got, zhWant)
+	}
+	if got := galleryText("en", "taskMonitorBarLabel"); got != enWant {
+		t.Fatalf("en taskMonitorBarLabel = %q, want %q", got, enWant)
+	}
+
+	// Verify TaskMonitor-01 detail page renders the localized bar label in both languages.
+	for _, tc := range []struct {
+		locale string
+		want   string
+		old    string
+	}{
+		{"zh-Hans", zhWant, zhOld},
+		{"en", enWant, enOld},
+	} {
+		t.Run("detail/"+tc.locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/TaskMonitor-01")
+			tt := newGalleryTester(t, s.View, 1200, 900)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			if !tt.HasText(tc.want) || tt.HasText(tc.old) {
+				t.Fatalf("detail %s: want %q without %q, texts=%v", tc.locale, tc.want, tc.old, tt.Texts())
+			}
+		})
+	}
+
+	// Verify live locale switching updates the mounted TaskMonitor-01 stage and shared catalog preview.
+	var d taskMonitorDemo
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill)).Children(func() {
+			d.preview(760)
+		})
+	}, 840, 640)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasText(zhWant) || tt.HasText(zhOld) {
+		t.Fatalf("mounted zh-Hans missing %q", zhWant)
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+	if !tt.HasText(enWant) || tt.HasText(enOld) {
+		t.Fatalf("mounted en missing %q after live locale switch", enWant)
+	}
+
+	// Verify shared browser_preview.go card preview for task-monitor follows both locales.
+	s := New()
+	t.Cleanup(s.Close)
+	s.TaskMonitorPreview.init()
+	ttPrev := newGalleryTester(t, func() {
+		s.renderNamedPreview("task-monitor")
+	}, 420, 220)
+	ttPrev.SetLocale("zh-Hans")
+	ttPrev.Frame()
+	if !ttPrev.HasText(zhWant) || ttPrev.HasText(zhOld) {
+		t.Fatalf("preview zh-Hans missing %q", zhWant)
+	}
+	ttPrev.SetLocale("en")
+	ttPrev.Frame()
+	if !ttPrev.HasText(enWant) || ttPrev.HasText(enOld) {
+		t.Fatalf("preview en missing %q", enWant)
+	}
+}

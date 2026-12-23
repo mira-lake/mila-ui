@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -546,9 +547,7 @@ func syncFilesDocument(state *FilesState, rootPath string, doc *FileDocument, ki
 		state.clearComposition()
 		state.hasMDSynced = false
 		state.mdSyncedKey = filesDocSyncKey{}
-		state.hasCodeSynced = false
-		state.codeSyncedKey = filesDocSyncKey{}
-		state.codeBaseline = nil
+		state.clearCodeBuffer()
 		state.lastDocPath, state.lastDocKind = path, kind
 	}
 	if doc == nil {
@@ -636,7 +635,18 @@ func syncFilesDocument(state *FilesState, rootPath string, doc *FileDocument, ki
 	}
 	if showCode {
 		ensureFilesCodeBuffer(state, doc, key)
+	} else if state.hasCodeSynced && state.codeSyncedKey != key {
+		state.clearCodeBuffer()
 	}
+}
+
+func (s *FilesState) clearCodeBuffer() {
+	s.hasCodeSynced = false
+	s.codeSyncedKey = filesDocSyncKey{}
+	s.codeBaseline = nil
+	codechrome.ReleaseDetachedMark(&s.Code)
+	s.Code.Buffer = nil
+	s.resetCodeBuffer(nil)
 }
 
 func (doc *FileDocument) loadMarkdown(state *markdowneditor.State) {
@@ -698,10 +708,10 @@ func filesDocDirty(state *FilesState, prefs *FilesPrefs, doc *FileDocument, kind
 		return false
 	}
 	if kind == FileKindMarkdown {
-		return ui.Untrack(func() bool { return state.Markdown.Dirty() })
+		return state.hasMDSynced && state.mdSyncedKey.path == doc.Path && ui.Untrack(func() bool { return state.Markdown.Dirty() })
 	}
 	previewMode := state.reveal.preview(prefs)
-	if doc.display(kind).ShowsCodeEditor(previewMode) && state.Code.Buffer != nil {
+	if doc.display(kind).ShowsCodeEditor(previewMode) && state.hasCodeSynced && state.codeSyncedKey.path == doc.Path && state.codeSyncedKey.kind == kind && state.Code.Buffer != nil {
 		return state.codeDirty()
 	}
 	return false

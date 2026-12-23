@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -125,8 +126,102 @@ func renderFileViewMarkdown(
 				state.Refresh()
 			}
 		})
-		readers.WatchString(func() string { return string(state.Markdown.Mode()) }, func(_, _ string) {
+		var (
+			liveRich     retainedRichPosition
+			alignRich    *retainedRichPosition
+			alignGen     uint64
+			alignVer     uint64
+			alignTries   int
+			sampleQueued bool
+		)
+		alive := true
+		ui.OnCleanup(func() { alive = false })
+		sampleRich := func() {
+			sampleQueued = false
+			if !alive || !o.RetainOnUnmount || state.draft.kind != FileKindMarkdown {
+				return
+			}
+			var mode markdowneditor.Mode
+			var doc *richtext.Document
+			readers.Untrack(func() {
+				mode = state.Markdown.Mode()
+				if mode == markdowneditor.ModeRich {
+					doc = state.Markdown.Document()
+				}
+			})
+			if mode != markdowneditor.ModeRich || doc == nil {
+				return
+			}
+			boxes := readers.UntrackValue(doc.VisibleParagraphs)
+			if len(boxes) == 0 {
+				return
+			}
+			if alignRich != nil {
+				if state.restoreGen != alignGen || alignRich.doc != doc || readers.UntrackValue(doc.Version) != alignVer {
+					alignRich = nil
+				} else {
+					for _, box := range boxes {
+						if box.Index == alignRich.paraIndex {
+							if delta := box.Top - alignRich.paraTop; math.Abs(float64(delta)) > 0.5 {
+								readers.Untrack(func() { doc.ScrollBy(delta) })
+							}
+							liveRich = *alignRich
+							alignRich = nil
+							return
+						}
+					}
+					alignTries++
+					if alignTries >= 8 {
+						alignRich = nil
+					}
+					return
+				}
+			}
+			liveRich = retainedRichPosition{
+				doc:       doc,
+				paraIndex: boxes[0].Index,
+				paraTop:   boxes[0].Top,
+				pending:   true,
+			}
+		}
+		if o.RetainOnUnmount {
+			root.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+				if !sampleQueued {
+					sampleQueued = true
+					c.Post(sampleRich)
+				}
+			})
+			root.OnScroll(func(ui.ScrollEvent) bool {
+				alignRich = nil
+				return false
+			}).ObserveInput(func(ev ui.InputEvent) {
+				if alignRich != nil && (ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown) {
+					alignRich = nil
+				}
+			})
+		}
+		readers.WatchString(func() string { return string(state.Markdown.Mode()) }, func(mode, _ string) {
 			state.reveal.syncMarkdownMode(&state.Markdown)
+			if mode == string(markdowneditor.ModeSource) {
+				alignRich = nil
+				liveRich = retainedRichPosition{}
+				state.restoreCodePosition(state.Markdown.SourceState(), &state.retainedMDSource, handle)
+				return
+			}
+			saved, gen, ver := state.restoreRichPosition()
+			if saved.pending {
+				savedCopy := saved
+				alignRich = &savedCopy
+				alignGen = gen
+				alignVer = ver
+				alignTries = 0
+				liveRich = saved
+			}
+			ui.OnCleanup(func() {
+				if o.RetainOnUnmount {
+					state.commitRichPosition(liveRich)
+				}
+			})
 		})
 	})
 	return root
@@ -432,6 +527,7 @@ func renderFileViewCodeEditor(
 			state.codeHandle = ui.Element{}
 		}
 	})
+	state.restoreCodePosition(&state.Code, &state.retainedCode, codeEl)
 
 	state.watchCode(&state.Code, codeEl, func() { state.pauseAutoSave() }, func(buf *editor.Buffer, edited bool) {
 		state.reveal.syncHighlightBuffer()
@@ -542,14 +638,17 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 			state.previewKey = fileViewPreviewKey{}
 		}
 		if reload {
+			state.retainedMDSource = retainedCodePosition{}
+			state.retainedRich = retainedRichPosition{}
+			state.restoreGen++
 			doc.loadMarkdown(&state.Markdown)
 			state.draft = key
 			state.editorChanged()
 			state.cancelAutoSave()
 		}
 		state.applyEditorPrefs(prefs)
-		if !state.inputPending() {
-			state.reveal.apply(doc, kind, &state.Code, &state.Markdown, prefs, o.ColorMode)
+		if !state.inputPending() && state.reveal.apply(doc, kind, &state.Code, &state.Markdown, prefs, o.ColorMode) {
+			state.clearRetainedPositions()
 		}
 		return
 	}
@@ -603,6 +702,8 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 		return
 	}
 	if state.Code.Buffer == nil || reload {
+		state.retainedCode = retainedCodePosition{}
+		state.restoreGen++
 		retireEditor(state.codeHandle)
 		state.Code.Buffer = doc.newCodeBuffer()
 		state.draft = key
@@ -611,7 +712,7 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 	}
 	state.ensureCodeBuffer(state.Code.Buffer)
 	state.applyEditorPrefs(prefs)
-	if !state.inputPending() {
-		state.reveal.apply(doc, kind, &state.Code, &state.Markdown, prefs, o.ColorMode)
+	if !state.inputPending() && state.reveal.apply(doc, kind, &state.Code, &state.Markdown, prefs, o.ColorMode) {
+		state.clearRetainedPositions()
 	}
 }

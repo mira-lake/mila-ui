@@ -232,7 +232,7 @@ func (d *taskMonitorDemo) preview(width float32) {
 			ui.Box().Style(style.Grow(1), style.MinHeight(120))
 
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8), style.Padding(6, 10), paintutil.ControlRadius(theme.TokensOf()), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.5))).Children(func() {
-				ui.Text(galleryText(c.Locale(), "taskMonitorBarLabel")).Style(chatCaption(), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+				ui.Text(browserLabel("taskMonitorBarLabel")).Style(chatCaption(), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 				ui.DynamicOn(d.hideWhenEmpty.Get, func(hide bool) {
 					popOpts := opts
 					popOpts.HideWhenEmpty = hide

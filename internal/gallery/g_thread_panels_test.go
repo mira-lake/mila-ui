@@ -552,13 +552,26 @@ func TestThreadInfoStageFilesTreeTracksDraft(t *testing.T) {
 		t.Fatal("undo did not restore the file count and editor")
 	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyZ)
-	tt.Key(ui.Cmd, ui.KeyW)
-	if m.ActivePath != "" || !tt.HasText("Changed (3)") || !m.tree[0].Modified {
-		t.Fatal("closing the last tab lost the unsaved tree marker")
+	// Switching to another file retains the unsaved draft and tree marker without prompting.
+	mustClick(t, tt, "matrix.md")
+	if m.ActivePath != "docs/matrix.md" || !tt.HasText("Changed (3)") || !m.tree[0].Modified {
+		t.Fatal("switching tabs lost the unsaved tree marker")
+	}
+	if _, open := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to README.md?"); open {
+		t.Fatal("switching tabs unexpectedly opened close confirmation")
 	}
 	mustClick(t, tt, path)
 	if !m.State.Markdown.Dirty() || m.State.Markdown.Markdown() != "Working copy" {
-		t.Fatal("reopening from the tree lost the draft")
+		t.Fatal("returning from another tab lost the draft")
+	}
+	// Closing the dirty last view asks for confirmation instead of silently discarding or hiding the draft.
+	tt.Key(ui.Cmd, ui.KeyW)
+	if _, open := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to README.md?"); !open {
+		t.Fatal("closing unsaved file did not prompt")
+	}
+	mustClick(t, tt, "Cancel")
+	if m.ActivePath != path || !tt.HasText("Changed (3)") || !m.tree[0].Modified {
+		t.Fatal("canceling close lost the active dirty tab or tree marker")
 	}
 }
 
@@ -700,6 +713,763 @@ func TestThreadInfoStageFilesInvalidImage(t *testing.T) {
 	if !tt.HasText("Image preview unavailable") || m.document.Image != nil || tt.HasText("Responsive panel layout diagram") {
 		t.Fatal("invalid source displayed the previous revision")
 	}
+}
+
+func TestThreadInfoStageFilesUnsavedCloseSingleAndClean(t *testing.T) {
+	var m threadInfoFilesModel
+	tt, _ := threadInfoStageTester(t, m.detail("en"))
+
+	// Clean files (including workspace-modified docs/matrix.md with no unsaved draft) close directly.
+	mustClick(t, tt, "matrix.md")
+	mustClick(t, tt, "diagram.svg")
+	mustClick(t, tt, "Close: diagram.svg")
+	if tt.HasText("Save changes to") || stringContains(m.openFiles, "assets/diagram.svg") {
+		t.Fatal("clean file triggered close confirmation or stayed open")
+	}
+	mustClick(t, tt, "Close: matrix.md")
+	if tt.HasText("Save changes to") || stringContains(m.openFiles, "docs/matrix.md") || !m.files["docs/matrix.md"].modified {
+		t.Fatal("clean modified file triggered confirmation or lost its workspace modified marker")
+	}
+
+	// Edit active internal/review/view.go (which starts with modified=true) and verify Cancel / Esc / Backdrop / Discard.
+	const viewPath = "internal/review/view.go"
+	viewOriginal := m.files[viewPath].content
+	mustClick(t, tt, "view.go")
+	threadInfoEditSource(t, tt, viewPath, "package review\n// unsaved draft\n")
+
+	// Collapsing tree, toggling width, or switching tabs must never prompt.
+	mustClick(t, tt, "Show or hide file tree")
+	mustClick(t, tt, "Show or hide file tree")
+	mustClick(t, tt, "Narrow 380")
+	mustClick(t, tt, "Wide 760")
+	if _, open := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to view.go?"); open {
+		t.Fatal("tree toggle or layout switch opened close confirmation")
+	}
+
+	mustClick(t, tt, "Close: view.go")
+	alert, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to view.go?")
+	if !ok {
+		t.Fatal("closing dirty view.go did not open AlertDialog")
+	}
+	if !tt.HasText(viewPath) {
+		t.Fatal("AlertDialog did not show actual file path")
+	}
+	if !tt.Focused("Cancel") {
+		t.Fatal("safe Cancel button did not receive initial focus")
+	}
+	cancelBtn, okC := tt.AccessByRole(ui.RoleButton, "Cancel")
+	discardBtn, okD := tt.AccessByRole(ui.RoleButton, "Discard changes")
+	saveBtn, okS := tt.AccessByRole(ui.RoleButton, "Save and close")
+	if !okC || !okD || !okS || !(cancelBtn.Bounds.X < discardBtn.Bounds.X && discardBtn.Bounds.X < saveBtn.Bounds.X) {
+		t.Fatalf("expected left-to-right order Cancel < Discard changes < Save and close, got cancel=%+v discard=%+v save=%+v",
+			cancelBtn.Bounds, discardBtn.Bounds, saveBtn.Bounds)
+	}
+	// Backdrop press leaves AlertDialog open.
+	tt.ClickAt(ui.Point{X: max(float32(2), alert.Bounds.X-10), Y: max(float32(2), alert.Bounds.Y-10)})
+	if _, stillOpen := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to view.go?"); !stillOpen {
+		t.Fatal("backdrop press dismissed AlertDialog")
+	}
+	// Pressing Enter activates focused Cancel (never Discard).
+	tt.Key(0, ui.KeyEnter)
+	if _, stillOpen := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to view.go?"); stillOpen {
+		t.Fatal("Enter on Cancel did not close AlertDialog")
+	}
+	if m.ActivePath != viewPath || m.files[viewPath].draft == nil {
+		t.Fatal("Enter on Cancel closed or discarded the file")
+	}
+
+	// Live locale switch while dialog is open, then Escape cancels safely.
+	mustClick(t, tt, "Close: view.go")
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "保存对 view.go 的修改？"); !ok {
+		t.Fatal("AlertDialog title did not localize to zh-Hans")
+	}
+	if !tt.HasText("取消") || !tt.HasText("放弃修改") || !tt.HasText("保存并关闭") || !tt.HasText(viewPath) {
+		t.Fatal("AlertDialog actions or path missing in zh-Hans")
+	}
+	zhCancel, okZC := tt.AccessByRole(ui.RoleButton, "取消")
+	zhDiscard, okZD := tt.AccessByRole(ui.RoleButton, "放弃修改")
+	zhSave, okZS := tt.AccessByRole(ui.RoleButton, "保存并关闭")
+	if !okZC || !okZD || !okZS || !(zhCancel.Bounds.X < zhDiscard.Bounds.X && zhDiscard.Bounds.X < zhSave.Bounds.X) {
+		t.Fatalf("expected zh-Hans order 取消 < 放弃修改 < 保存并关闭, got cancel=%+v discard=%+v save=%+v",
+			zhCancel.Bounds, zhDiscard.Bounds, zhSave.Bounds)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if _, stillOpen := tt.AccessByRole(ui.RoleAlertDialog, "保存对 view.go 的修改？"); stillOpen {
+		t.Fatal("Escape did not dismiss AlertDialog")
+	}
+	if m.ActivePath != viewPath || m.files[viewPath].draft == nil {
+		t.Fatal("Escape discarded or closed the file")
+	}
+
+	// Read-only disables Save and close without silently dropping the draft.
+	tt.SetLocale("en")
+	tt.Frame()
+	mustClick(t, tt, "Read-only")
+	mustClick(t, tt, "Close: view.go")
+	if saveBtn, ok := tt.AccessByRole(ui.RoleButton, "Save and close"); !ok || !saveBtn.Disabled {
+		t.Fatalf("expected Save and close disabled in read-only mode, got %+v", saveBtn)
+	}
+	mustClick(t, tt, "Cancel")
+	mustClick(t, tt, "Read-only")
+
+	// Discard restores original sample content AND preserves original modified=true marker.
+	mustClick(t, tt, "Close: view.go")
+	mustClick(t, tt, "Discard changes")
+	if stringContains(m.openFiles, viewPath) || m.files[viewPath].draft != nil || m.files[viewPath].content != viewOriginal || !m.files[viewPath].modified {
+		t.Fatalf("discard did not restore view.go cleanly: open=%v draft=%v modified=%v", m.openFiles, m.files[viewPath].draft != nil, m.files[viewPath].modified)
+	}
+	mustClick(t, tt, "view.go")
+	if m.State.Code.Buffer.String() != viewOriginal || m.State.Code.Buffer.Modified() {
+		t.Fatalf("reopened discarded view.go did not load clean original content: %q", m.State.Code.Buffer.String())
+	}
+
+	// Edit README.md (modified=false initially), switch to view.go so README.md is INACTIVE,
+	// then test Save and close on inactive dirty tab.
+	mustClick(t, tt, "README.md")
+	mustClick(t, tt, "Source")
+	const readmeSaved = "# Saved via dialog\n"
+	threadInfoEditSource(t, tt, "README.md", readmeSaved)
+	mustClick(t, tt, "view.go")
+	if m.ActivePath != viewPath || m.files["README.md"].draft == nil {
+		t.Fatal("README.md did not remain an inactive dirty tab")
+	}
+	mustClick(t, tt, "Close: README.md")
+	if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to README.md?"); !ok || !tt.HasText("README.md") {
+		t.Fatal("closing inactive dirty README.md did not open AlertDialog")
+	}
+	mustClick(t, tt, "Save and close")
+	rec := m.files["README.md"]
+	if stringContains(m.openFiles, "README.md") || rec.draft != nil || rec.content != readmeSaved || rec.revision != 2 || !rec.modified {
+		t.Fatalf("Save and close on inactive README.md failed: open=%v rev=%d draft=%v modified=%v", m.openFiles, rec.revision, rec.draft != nil, rec.modified)
+	}
+	if m.ActivePath != viewPath {
+		t.Fatalf("closing inactive tab changed active file to %q", m.ActivePath)
+	}
+	mustClick(t, tt, "README.md")
+	if m.State.Markdown.Dirty() || m.State.Markdown.Markdown() != readmeSaved {
+		t.Fatalf("reopened saved README.md had dirty=%v text=%q", m.State.Markdown.Dirty(), m.State.Markdown.Markdown())
+	}
+}
+
+func TestThreadInfoStageFilesUnsavedBatchCloseAndUnmount(t *testing.T) {
+	openTabContextMenu := func(tt *ui.Tester, tabLabel string) {
+		t.Helper()
+		tab, ok := tt.AccessByRole(ui.RoleTab, tabLabel)
+		if !ok {
+			t.Fatalf("missing tab %q", tabLabel)
+		}
+		tt.RightClickAt(tab.Bounds.Center())
+		tt.Frame()
+	}
+
+	t.Run("close-all-batch-cancel-and-discard", func(t *testing.T) {
+		var m threadInfoFilesModel
+		tt, _ := threadInfoStageTester(t, m.detail("en"))
+		readmeOrig := m.files["README.md"].content
+		viewOrig := m.files["internal/review/view.go"].content
+
+		// Open 4 files: README.md (dirty), docs/matrix.md (clean, modified=true),
+		// internal/review/view.go (dirty, modified=true), assets/diagram.svg (clean).
+		mustClick(t, tt, "Source")
+		threadInfoEditSource(t, tt, "README.md", "# Draft README\n")
+		mustClick(t, tt, "matrix.md")
+		mustClick(t, tt, "view.go")
+		threadInfoEditSource(t, tt, "internal/review/view.go", "package review\n// draft\n")
+		mustClick(t, tt, "diagram.svg")
+
+		if len(m.openFiles) != 4 {
+			t.Fatalf("expected 4 open tabs, got %v", m.openFiles)
+		}
+
+		openTabContextMenu(tt, "README.md")
+		mustClick(t, tt, "Close All")
+		alert, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to 2 files?")
+		if !ok {
+			t.Fatal("Close All did not open single consolidated AlertDialog for 2 dirty files")
+		}
+		dialogHasExactText := func(want string) bool {
+			for _, n := range tt.AccessAll() {
+				if n.Name == want && alert.Bounds.Contains(n.Bounds.Center()) {
+					return true
+				}
+			}
+			return false
+		}
+		if !dialogHasExactText("README.md") || !dialogHasExactText("internal/review/view.go") {
+			t.Fatal("batch AlertDialog missed dirty file paths")
+		}
+		// Clean files must not be listed inside the unsaved list, and Cancel must keep ALL 4 tabs open.
+		if dialogHasExactText("docs/matrix.md") || dialogHasExactText("assets/diagram.svg") {
+			t.Fatal("batch AlertDialog listed clean files")
+		}
+		mustClick(t, tt, "Cancel")
+		if len(m.openFiles) != 4 || m.files["README.md"].draft == nil || m.files["internal/review/view.go"].draft == nil {
+			t.Fatalf("Cancel closed part of the batch or lost drafts: open=%v", m.openFiles)
+		}
+
+		// Close All -> Discard changes discards both drafts, preserves original modified flags, and closes all 4 tabs.
+		openTabContextMenu(tt, "README.md")
+		mustClick(t, tt, "Close All")
+		mustClick(t, tt, "Discard changes")
+		if len(m.openFiles) != 0 || m.ActivePath != "" {
+			t.Fatalf("Discard changes did not close entire batch: open=%v active=%q", m.openFiles, m.ActivePath)
+		}
+		if m.files["README.md"].draft != nil || m.files["README.md"].content != readmeOrig || m.files["README.md"].modified {
+			t.Fatal("README.md discard did not revert content or clean flag")
+		}
+		if m.files["internal/review/view.go"].draft != nil || m.files["internal/review/view.go"].content != viewOrig || !m.files["internal/review/view.go"].modified {
+			t.Fatal("view.go discard did not revert content or preserve modified marker")
+		}
+		if !tt.HasText("Changed (2)") {
+			t.Fatal("tree Changed count did not return to 2 after discarding both drafts")
+		}
+	})
+
+	t.Run("close-others-and-close-right-save-and-close", func(t *testing.T) {
+		var m threadInfoFilesModel
+		tt, _ := threadInfoStageTester(t, m.detail("en"))
+
+		mustClick(t, tt, "Source")
+		threadInfoEditSource(t, tt, "README.md", "# Keep open draft\n")
+		mustClick(t, tt, "view.go")
+		const viewSaved = "package review\n// saved batch\n"
+		threadInfoEditSource(t, tt, "internal/review/view.go", viewSaved)
+		mustClick(t, tt, "diagram.svg")
+
+		// Close to Right of README.md targets [view.go, diagram.svg]; only view.go is dirty.
+		openTabContextMenu(tt, "README.md")
+		mustClick(t, tt, "Close to Right")
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to view.go?"); !ok {
+			t.Fatal("Close to Right with 1 dirty file did not prompt for view.go")
+		}
+		mustClick(t, tt, "Save and close")
+		if !slices.Equal(m.openFiles, []string{"README.md"}) || m.ActivePath != "README.md" {
+			t.Fatalf("Close to Right left unexpected tabs: open=%v active=%q", m.openFiles, m.ActivePath)
+		}
+		if m.files["internal/review/view.go"].content != viewSaved || m.files["internal/review/view.go"].draft != nil || m.files["internal/review/view.go"].revision != 2 {
+			t.Fatal("Save and close did not save view.go")
+		}
+		if m.files["README.md"].draft == nil || *m.files["README.md"].draft != "# Keep open draft\n" {
+			t.Fatal("Close to Right disturbed README.md draft")
+		}
+
+		// Open matrix.md (clean) and view.go (dirty again), then Close Others from diagram.svg.
+		mustClick(t, tt, "diagram.svg")
+		mustClick(t, tt, "matrix.md")
+		openTabContextMenu(tt, "diagram.svg")
+		mustClick(t, tt, "Close Others")
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to README.md?"); !ok {
+			t.Fatal("Close Others did not prompt for dirty README.md")
+		}
+		mustClick(t, tt, "Cancel")
+		if len(m.openFiles) != 3 {
+			t.Fatalf("Cancel on Close Others closed clean tabs early: %v", m.openFiles)
+		}
+	})
+
+	t.Run("unmount-dismisses-without-discarding", func(t *testing.T) {
+		var m threadInfoFilesModel
+		mounted := ui.NewSignal(true)
+		tt := newGalleryTester(t, func() {
+			ui.Show(mounted.Get, func() {
+				renderThreadInfoFilesPanel(&m, 940, 580)
+			})
+		}, 980, 720, ui.TesterOptions{ReduceMotion: true})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		mustClick(t, tt, "Source")
+		threadInfoEditSource(t, tt, "README.md", "# Unmount test\n")
+		mustClick(t, tt, "Close: README.md")
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to README.md?"); !ok {
+			t.Fatal("missing AlertDialog before unmount")
+		}
+		mounted.Set(false)
+		tt.Frame()
+		mounted.Set(true)
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to README.md?"); ok {
+			t.Fatal("remount reopened retired AlertDialog")
+		}
+		if m.ActivePath != "README.md" || m.files["README.md"].draft == nil || *m.files["README.md"].draft != "# Unmount test\n" {
+			t.Fatal("temporary unmount discarded draft or closed file")
+		}
+	})
+
+	t.Run("detail-module-isolation-and-reset", func(t *testing.T) {
+		s := New()
+		t.Cleanup(s.Close)
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/ThreadInfo-05")
+		tt := newGalleryTester(t, s.View, 1440, 1000, ui.TesterOptions{ReduceMotion: true})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		mustClick(t, tt, "Source")
+		threadInfoEditSource(t, tt, "README.md", "# Detail draft\n")
+		mustClick(t, tt, "Close: README.md")
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to README.md?"); !ok {
+			t.Fatal("detail page did not open close confirmation")
+		}
+		// Switching to module stage retires detail dialog and uses an isolated model.
+		s.RestoreBrowserLocation("#components/module/session-info-panel")
+		tt.Frame()
+		if s.Mode != "module" {
+			t.Fatalf("failed to navigate to session-info-panel module stage, mode=%q", s.Mode)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to README.md?"); ok {
+			t.Fatal("detail close confirmation leaked into module stage")
+		}
+		if s.ThreadInfoFiles[1].inited && s.ThreadInfoFiles[1].files["README.md"].draft != nil {
+			t.Fatal("detail draft leaked into module model")
+		}
+		// Returning to detail page preserves its draft without reviving the retired dialog,
+		// and State.Reset() does not corrupt open files or trigger a prompt.
+		s.RestoreBrowserLocation("#components/ThreadInfo-05")
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to README.md?"); ok {
+			t.Fatal("retired AlertDialog revived on return to detail page")
+		}
+		s.ThreadInfoFiles[0].State.Reset()
+		tt.Frame()
+		if s.ThreadInfoFiles[0].files["README.md"].draft == nil || *s.ThreadInfoFiles[0].files["README.md"].draft != "# Detail draft\n" {
+			t.Fatal("State.Reset corrupted host draft")
+		}
+	})
+}
+
+func TestThreadInfoStageFilesPreviewDirtyIsolation(t *testing.T) {
+	var m threadInfoFilesModel
+	tt, _ := threadInfoStageTester(t, m.detail("en"))
+	const viewPath = "internal/review/view.go"
+	const svgPath = "assets/diagram.svg"
+
+	// File tree rows use the same English label ("Unsaved changes") for pre-existing Modified markers;
+	// check whether any unsaved dot renders in the Row 1 tab bar or Row 2 document header above the tree.
+	hasHeaderDirtyDot := func() bool {
+		t.Helper()
+		tree, ok := tt.AccessByRole(ui.RoleTree, "File tree")
+		if !ok {
+			t.Fatal("missing File tree")
+		}
+		r, found := tt.Find("Unsaved changes")
+		return found && r.Y < tree.Bounds.Y
+	}
+
+	mustClick(t, tt, "view.go")
+	mustClick(t, tt, "diagram.svg")
+	svgBefore, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg")
+	if !ok {
+		t.Fatal("missing SVG tab")
+	}
+	mustClick(t, tt, "summary.html")
+	htmlBefore, ok := tt.AccessByRole(ui.RoleTab, "summary.html")
+	if !ok {
+		t.Fatal("missing HTML tab")
+	}
+
+	vtab, ok := tt.AccessByRole(ui.RoleTab, "view.go")
+	if !ok {
+		t.Fatal("missing view.go tab")
+	}
+	tt.ClickAt(vtab.Bounds.Center())
+	tt.Frame()
+	threadInfoEditSource(t, tt, viewPath, "package review\n// unsaved\n")
+	tt.Frame()
+	if m.files[viewPath].draft == nil || !hasHeaderDirtyDot() {
+		t.Fatal("missing view.go draft or header dirty indicator")
+	}
+
+	// Switching from dirty view.go to clean SVG preview must keep clean tab width and zero header dirty badge.
+	stab, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg")
+	if !ok {
+		t.Fatal("missing diagram.svg tab")
+	}
+	tt.ClickAt(stab.Bounds.Center())
+	tt.Frame()
+	svgAfter, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg")
+	if !ok || svgBefore.Bounds.W != svgAfter.Bounds.W || hasHeaderDirtyDot() {
+		t.Fatalf("clean SVG tab leaked dirty state: before=%.1f after=%.1f headerDot=%v", svgBefore.Bounds.W, svgAfter.Bounds.W, hasHeaderDirtyDot())
+	}
+	// Also verify zh-Hans where the header dirty label ("有未保存的更改") is distinct from the tree marker ("未保存修改").
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if _, found := tt.Find("有未保存的更改"); found {
+		t.Fatal("clean SVG tab showed zh-Hans unsaved header badge")
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Switching from dirty view.go to clean HTML preview must also stay clean.
+	vtab, _ = tt.AccessByRole(ui.RoleTab, "view.go")
+	tt.ClickAt(vtab.Bounds.Center())
+	tt.Frame()
+	htab, ok := tt.AccessByRole(ui.RoleTab, "summary.html")
+	if !ok {
+		t.Fatal("missing summary.html tab")
+	}
+	tt.ClickAt(htab.Bounds.Center())
+	tt.Frame()
+	htmlAfter, ok := tt.AccessByRole(ui.RoleTab, "summary.html")
+	if !ok || htmlBefore.Bounds.W != htmlAfter.Bounds.W || hasHeaderDirtyDot() {
+		t.Fatalf("clean HTML tab leaked dirty state: before=%.1f after=%.1f headerDot=%v", htmlBefore.Bounds.W, htmlAfter.Bounds.W, hasHeaderDirtyDot())
+	}
+
+	// Editing diagram.svg in Source then toggling back to Preview retains its real draft and dirty indicator.
+	stab, _ = tt.AccessByRole(ui.RoleTab, "diagram.svg")
+	tt.ClickAt(stab.Bounds.Center())
+	tt.Frame()
+	mustClick(t, tt, "Source")
+	const svgEdited = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 160\"><rect width=\"100\" height=\"60\"/></svg>"
+	threadInfoEditSource(t, tt, svgPath, svgEdited)
+	tt.Frame()
+	mustClick(t, tt, "Preview")
+	if m.files[svgPath].draft == nil || *m.files[svgPath].draft != svgEdited {
+		t.Fatal("toggling SVG back to Preview lost host draft")
+	}
+	if !hasHeaderDirtyDot() {
+		t.Fatal("toggling edited SVG back to Preview lost header dirty indicator")
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if _, found := tt.Find("有未保存的更改"); !found {
+		t.Fatal("toggling edited SVG back to Preview lost zh-Hans unsaved header badge")
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+	mustClick(t, tt, "Close: diagram.svg")
+	if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to diagram.svg?"); !ok {
+		t.Fatal("closing edited SVG in Preview did not prompt confirmation")
+	}
+	mustClick(t, tt, "Cancel")
+}
+
+func TestThreadInfoStageFilesAutoSaveCloseConfirmation(t *testing.T) {
+	openTabContextMenu := func(tt *ui.Tester, tabLabel string) {
+		t.Helper()
+		tab, ok := tt.AccessByRole(ui.RoleTab, tabLabel)
+		if !ok {
+			t.Fatalf("missing tab %q", tabLabel)
+		}
+		tt.RightClickAt(tab.Bounds.Center())
+		tt.Frame()
+	}
+
+	for _, action := range []string{"Cancel", "Escape", "Discard changes", "Save and close"} {
+		t.Run("single-"+action, func(t *testing.T) {
+			var m threadInfoFilesModel
+			tt, _ := threadInfoStageTester(t, m.detail("en"))
+			const name = "internal/review/view.go"
+			mustClick(t, tt, "view.go")
+			m.Prefs.AutoSave = true
+			m.State.Refresh()
+			tt.Frame()
+			rec := m.files[name]
+			before := rec.content
+			const next = "package review\n// wait confirmation\n"
+			threadInfoEditSource(t, tt, name, next)
+			tt.Frame()
+
+			mustClick(t, tt, "Close: view.go")
+			if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to view.go?"); !ok {
+				t.Fatal("missing close confirmation AlertDialog")
+			}
+			if !tt.Focused("Cancel") {
+				t.Fatal("safe Cancel button did not keep initial focus")
+			}
+			cancelBtn, okC := tt.AccessByRole(ui.RoleButton, "Cancel")
+			discardBtn, okD := tt.AccessByRole(ui.RoleButton, "Discard changes")
+			saveBtn, okS := tt.AccessByRole(ui.RoleButton, "Save and close")
+			if !okC || !okD || !okS || !(cancelBtn.Bounds.X < discardBtn.Bounds.X && discardBtn.Bounds.X < saveBtn.Bounds.X) {
+				t.Fatalf("unexpected button order: cancel=%+v discard=%+v save=%+v", cancelBtn.Bounds, discardBtn.Bounds, saveBtn.Bounds)
+			}
+
+			// Waiting past the auto-save delay while dialog is open must not auto-write or mutate user preference.
+			tt.Advance(2 * time.Second)
+			tt.Frame()
+			if rec.content != before || rec.revision != 1 || rec.draft == nil || *rec.draft != next {
+				t.Fatalf("confirmation allowed auto-save while open: rev=%d draft=%v", rec.revision, rec.draft != nil)
+			}
+			if !m.Prefs.AutoSave {
+				t.Fatal("opening confirmation mutated user AutoSave preference")
+			}
+
+			if action == "Escape" {
+				tt.Key(0, ui.KeyEscape)
+				tt.Frame()
+			} else {
+				mustClick(t, tt, action)
+			}
+			if _, stillOpen := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to view.go?"); stillOpen {
+				t.Fatalf("%s did not close AlertDialog", action)
+			}
+			if !m.Prefs.AutoSave {
+				t.Fatalf("%s lost user AutoSave preference", action)
+			}
+
+			tt.Advance(2 * time.Second)
+			tt.Frame()
+			switch action {
+			case "Cancel", "Escape":
+				if rec.content != next || rec.revision != 2 || rec.draft != nil {
+					t.Fatalf("%s failed to resume auto-save: rev=%d draft=%v", action, rec.revision, rec.draft != nil)
+				}
+				if !stringContains(m.openFiles, name) || m.Feedback.Peek() != "saved internal/review/view.go (r2)" {
+					t.Fatalf("%s unexpected post-resume state: open=%v feedback=%q", action, m.openFiles, m.Feedback.Peek())
+				}
+			case "Discard changes":
+				if rec.content != before || rec.revision != 1 || rec.draft != nil || !rec.modified {
+					t.Fatalf("Discard wrote file or lost M marker: rev=%d draft=%v modified=%v", rec.revision, rec.draft != nil, rec.modified)
+				}
+				if stringContains(m.openFiles, name) || m.Feedback.Peek() != "discarded internal/review/view.go" {
+					t.Fatalf("Discard unexpected state: open=%v feedback=%q", m.openFiles, m.Feedback.Peek())
+				}
+				mustClick(t, tt, "view.go")
+				if m.State.Code.Buffer.String() != before || m.State.Code.Buffer.Modified() {
+					t.Fatalf("reopened discarded view.go had unexpected content: %q", m.State.Code.Buffer.String())
+				}
+			case "Save and close":
+				if rec.content != next || rec.revision != 2 || rec.draft != nil || !rec.modified {
+					t.Fatalf("Save and close wrote wrong count or content: rev=%d draft=%v", rec.revision, rec.draft != nil)
+				}
+				if stringContains(m.openFiles, name) || m.Feedback.Peek() != "saved internal/review/view.go (r2)" {
+					t.Fatalf("Save and close unexpected state: open=%v feedback=%q", m.openFiles, m.Feedback.Peek())
+				}
+			}
+		})
+	}
+
+	t.Run("unselected-active-file-keeps-autosave", func(t *testing.T) {
+		var m threadInfoFilesModel
+		tt, _ := threadInfoStageTester(t, m.detail("en"))
+		const viewPath = "internal/review/view.go"
+		viewOrig := m.files[viewPath].content
+
+		// Edit view.go before enabling AutoSave so it stays an inactive dirty target.
+		mustClick(t, tt, "view.go")
+		threadInfoEditSource(t, tt, viewPath, "package review\n// inactive target\n")
+		mustClick(t, tt, "README.md")
+		mustClick(t, tt, "Source")
+
+		m.Prefs.AutoSave = true
+		m.State.Refresh()
+		tt.Frame()
+		const readmeNext = "# Active file keeps auto-save\n"
+		threadInfoEditSource(t, tt, "README.md", readmeNext)
+		tt.Frame()
+
+		// Prompt to close inactive view.go; active README.md is unselected and must keep auto-saving.
+		mustClick(t, tt, "Close: view.go")
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to view.go?"); !ok {
+			t.Fatal("missing AlertDialog for inactive view.go")
+		}
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		if m.files["README.md"].content != readmeNext || m.files["README.md"].revision != 2 || m.files["README.md"].draft != nil {
+			t.Fatalf("unselected active README.md lost auto-save while closing view.go: rev=%d draft=%v",
+				m.files["README.md"].revision, m.files["README.md"].draft != nil)
+		}
+		if m.files[viewPath].content != viewOrig || m.files[viewPath].revision != 1 || m.files[viewPath].draft == nil {
+			t.Fatalf("inactive target view.go unexpectedly wrote while dialog open: rev=%d", m.files[viewPath].revision)
+		}
+		mustClick(t, tt, "Discard changes")
+		if stringContains(m.openFiles, viewPath) || m.files[viewPath].revision != 1 || !m.files[viewPath].modified {
+			t.Fatal("discarding inactive view.go failed")
+		}
+		if m.ActivePath != "README.md" || m.files["README.md"].content != readmeNext {
+			t.Fatal("closing view.go disturbed active README.md")
+		}
+	})
+
+	t.Run("batch-close-autosave-cancel-discard-save", func(t *testing.T) {
+		var m threadInfoFilesModel
+		tt, _ := threadInfoStageTester(t, m.detail("en"))
+		const viewPath = "internal/review/view.go"
+		readmeOrig := m.files["README.md"].content
+		viewOrig := m.files[viewPath].content
+
+		// Make README.md dirty while AutoSave is off, then open diagram.svg (clean) and view.go.
+		mustClick(t, tt, "Source")
+		const readmeNext = "# Batch README draft\n"
+		threadInfoEditSource(t, tt, "README.md", readmeNext)
+		mustClick(t, tt, "diagram.svg")
+		mustClick(t, tt, "view.go")
+
+		m.Prefs.AutoSave = true
+		m.State.Refresh()
+		tt.Frame()
+		const viewNext = "package review\n// batch active draft\n"
+		threadInfoEditSource(t, tt, viewPath, viewNext)
+		tt.Frame()
+
+		openTabContextMenu(tt, "view.go")
+		mustClick(t, tt, "Close All")
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to 2 files?"); !ok {
+			t.Fatal("missing consolidated batch AlertDialog")
+		}
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		if m.files[viewPath].revision != 1 || m.files[viewPath].content != viewOrig || m.files["README.md"].revision != 1 || m.files["README.md"].content != readmeOrig {
+			t.Fatalf("batch dialog allowed auto-save: view=%d readme=%d", m.files[viewPath].revision, m.files["README.md"].revision)
+		}
+
+		// Cancel preserves all 3 tabs and resumes auto-save on active view.go.
+		mustClick(t, tt, "Cancel")
+		if len(m.openFiles) != 3 || !m.Prefs.AutoSave {
+			t.Fatalf("batch Cancel disturbed tabs or prefs: open=%v autoSave=%v", m.openFiles, m.Prefs.AutoSave)
+		}
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		if m.files[viewPath].content != viewNext || m.files[viewPath].revision != 2 || m.files[viewPath].draft != nil {
+			t.Fatalf("batch Cancel failed to resume auto-save on view.go: rev=%d draft=%v", m.files[viewPath].revision, m.files[viewPath].draft != nil)
+		}
+
+		// Re-edit view.go and Save and close the whole batch once.
+		const viewSaved = "package review\n// batch saved once\n"
+		threadInfoEditSource(t, tt, viewPath, viewSaved)
+		tt.Frame()
+		openTabContextMenu(tt, "view.go")
+		mustClick(t, tt, "Close All")
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to 2 files?"); !ok {
+			t.Fatal("missing second batch AlertDialog")
+		}
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		if m.files[viewPath].revision != 2 {
+			t.Fatalf("second batch dialog auto-saved view.go to rev %d", m.files[viewPath].revision)
+		}
+		mustClick(t, tt, "Save and close")
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		if len(m.openFiles) != 0 || m.files[viewPath].revision != 3 || m.files[viewPath].content != viewSaved ||
+			m.files["README.md"].revision != 2 || m.files["README.md"].content != readmeNext || !m.Prefs.AutoSave {
+			t.Fatalf("batch Save and close wrote unexpected state: open=%v viewRev=%d readmeRev=%d autoSave=%v",
+				m.openFiles, m.files[viewPath].revision, m.files["README.md"].revision, m.Prefs.AutoSave)
+		}
+		if m.Feedback.Peek() != "saved 2 files" {
+			t.Fatalf("unexpected batch save feedback %q", m.Feedback.Peek())
+		}
+
+		// Reopen both files and verify batch Discard with AutoSave enabled writes neither file and preserves M.
+		mustClick(t, tt, "README.md")
+		mustClick(t, tt, "view.go")
+		readmeSavedBefore := m.files["README.md"].content
+		viewSavedBefore := m.files[viewPath].content
+		m.files["README.md"].modified = false
+		m.rebuildTree()
+		m.Prefs.AutoSave = false
+		m.State.Refresh()
+		tt.Frame()
+		mustClick(t, tt, "README.md")
+		threadInfoEditSource(t, tt, "README.md", "# Discard batch readme\n")
+		mustClick(t, tt, "view.go")
+		m.Prefs.AutoSave = true
+		m.State.Refresh()
+		tt.Frame()
+		threadInfoEditSource(t, tt, viewPath, "package review\n// discard batch view\n")
+		tt.Frame()
+		openTabContextMenu(tt, "view.go")
+		mustClick(t, tt, "Close All")
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to 2 files?"); !ok {
+			t.Fatal("missing batch discard AlertDialog")
+		}
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		if m.files[viewPath].revision != 3 || m.files["README.md"].revision != 2 {
+			t.Fatalf("batch discard dialog allowed auto-save: view=%d readme=%d", m.files[viewPath].revision, m.files["README.md"].revision)
+		}
+		mustClick(t, tt, "Discard changes")
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		if len(m.openFiles) != 0 || m.files[viewPath].content != viewSavedBefore || m.files[viewPath].revision != 3 || !m.files[viewPath].modified ||
+			m.files["README.md"].content != readmeSavedBefore || m.files["README.md"].revision != 2 || m.files["README.md"].modified || !m.Prefs.AutoSave {
+			t.Fatalf("batch Discard corrupted files or prefs: open=%v viewRev=%d readmeRev=%d autoSave=%v",
+				m.openFiles, m.files[viewPath].revision, m.files["README.md"].revision, m.Prefs.AutoSave)
+		}
+		if m.Feedback.Peek() != "discarded 2 files" {
+			t.Fatalf("unexpected batch discard feedback %q", m.Feedback.Peek())
+		}
+	})
+
+	t.Run("hidden-and-unmount-restore-autosave", func(t *testing.T) {
+		var m threadInfoFilesModel
+		mounted := ui.NewSignal(true)
+		tt := newGalleryTester(t, func() {
+			ui.Show(mounted.Get, func() {
+				renderThreadInfoFilesPanel(&m, 940, 580)
+			})
+		}, 980, 720, ui.TesterOptions{ReduceMotion: true})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		const name = "internal/review/view.go"
+		mustClick(t, tt, "view.go")
+		m.Prefs.AutoSave = true
+		m.State.Refresh()
+		tt.Frame()
+		before := m.files[name].content
+		const next = "package review\n// hidden then resume\n"
+		threadInfoEditSource(t, tt, name, next)
+		tt.Frame()
+
+		// Window hide dismisses dialog without writing, restores preference, and resumes on show.
+		mustClick(t, tt, "Close: view.go")
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to view.go?"); !ok {
+			t.Fatal("missing dialog before window hide")
+		}
+		tt.SetWindowHidden(true)
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to view.go?"); ok {
+			t.Fatal("hidden window kept AlertDialog open")
+		}
+		if !m.Prefs.AutoSave {
+			t.Fatal("hidden window mutated user AutoSave preference")
+		}
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		if m.files[name].content != before || m.files[name].revision != 1 || m.files[name].draft == nil {
+			t.Fatalf("hidden window wrote draft: rev=%d", m.files[name].revision)
+		}
+		if tt.Timers() != 0 {
+			t.Fatalf("hidden window kept %d timers after settling", tt.Timers())
+		}
+		tt.SetWindowHidden(false)
+		tt.Frame()
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		if m.files[name].content != next || m.files[name].revision != 2 || m.files[name].draft != nil {
+			t.Fatalf("showing window failed to resume auto-save: rev=%d draft=%v", m.files[name].revision, m.files[name].draft != nil)
+		}
+
+		// Unmount while dialog open dismisses dialog, preserves draft & preference, and resumes after remount.
+		const next2 = "package review\n// unmount then resume\n"
+		threadInfoEditSource(t, tt, name, next2)
+		tt.Frame()
+		mustClick(t, tt, "Close: view.go")
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to view.go?"); !ok {
+			t.Fatal("missing dialog before unmount")
+		}
+		mounted.Set(false)
+		tt.Frame()
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		if m.files[name].revision != 2 || m.files[name].draft == nil || !m.Prefs.AutoSave {
+			t.Fatalf("unmount wrote file or dropped draft/prefs: rev=%d draft=%v autoSave=%v",
+				m.files[name].revision, m.files[name].draft != nil, m.Prefs.AutoSave)
+		}
+		mounted.Set(true)
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to view.go?"); ok {
+			t.Fatal("remount revived retired AlertDialog")
+		}
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		if m.files[name].content != next2 || m.files[name].revision != 3 || m.files[name].draft != nil {
+			t.Fatalf("remount failed to resume auto-save: rev=%d draft=%v", m.files[name].revision, m.files[name].draft != nil)
+		}
+	})
 }
 
 func TestThreadInfoStageChangesScopeIsolation(t *testing.T) {
