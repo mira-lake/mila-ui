@@ -40,12 +40,8 @@ func (e *fileEdits) beforeComposition() (editor.Snapshot, bool) {
 	return e.ime.BeforeComposition()
 }
 
-func (e *fileEdits) discardCompositionWith(undo func(*editor.Buffer)) {
+func (e *fileEdits) discardComposition(undo func(*editor.Buffer)) {
 	e.ime.DiscardComposition(undo)
-}
-
-func (e *fileEdits) discardComposition() {
-	e.ime.DiscardComposition(nil)
 }
 
 func (e *fileEdits) watchComposition(st *editor.State, handle ui.Element, cancelSave func(), finish func(bool)) {

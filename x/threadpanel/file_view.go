@@ -77,7 +77,6 @@ type retainedCodePosition struct {
 	sels      []editor.Selection
 	firstLine int
 	lineOff   float64
-	scrollY   float64
 	scrollX   float32
 	pending   bool
 }
@@ -161,7 +160,7 @@ func (s *FileViewState) unmount(retain bool) {
 				preVer = preBuf.Version()
 			}
 		}
-		s.discardCompositionWith(func(buf *editor.Buffer) {
+		s.discardComposition(func(buf *editor.Buffer) {
 			if s.draft.kind == FileKindMarkdown && s.Markdown.SourceState().Buffer == buf &&
 				readers.UntrackValue(func() markdowneditor.Mode { return s.Markdown.Mode() }) == markdowneditor.ModeSource {
 				readers.Untrack(func() { s.Markdown.Undo() })
@@ -265,7 +264,6 @@ func captureCodePosition(st *editor.State, existing retainedCodePosition) retain
 			sels:      sels,
 			firstLine: firstLine,
 			lineOff:   lineOff,
-			scrollY:   scrollY,
 			scrollX:   scrollX,
 			pending:   true,
 		}
