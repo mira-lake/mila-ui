@@ -36,11 +36,15 @@ func canCloseFiles(o FilesOptions) bool {
 }
 
 func closeFilesBatch(state *FilesState, o FilesOptions, paths []string) {
+	closeFilesWithPreview(state, o, paths, true)
+}
+
+func closeFilesWithPreview(state *FilesState, o FilesOptions, paths []string, clearPreview bool) {
 	defer state.Refresh()
 	if len(paths) == 0 {
 		return
 	}
-	if state != nil && state.PreviewPath != "" && slices.Contains(paths, state.PreviewPath) {
+	if clearPreview && state != nil && state.PreviewPath != "" && slices.Contains(paths, state.PreviewPath) {
 		state.PreviewPath = ""
 	}
 	if o.OnCloseFiles != nil {
@@ -568,13 +572,13 @@ func renderFilesTabItem(
 						targets = append(targets, p)
 					}
 				}
-				closeFilesBatch(state, o, targets)
+				closeFilesWithPreview(state, o, targets, false)
 			case "close-right":
 				if tabIdx >= 0 && tabIdx+1 < len(openFiles) {
-					closeFilesBatch(state, o, slices.Clone(openFiles[tabIdx+1:]))
+					closeFilesWithPreview(state, o, slices.Clone(openFiles[tabIdx+1:]), false)
 				}
 			case "close-all":
-				closeFilesBatch(state, o, slices.Clone(openFiles))
+				closeFilesWithPreview(state, o, slices.Clone(openFiles), false)
 			case "open-in-tab":
 				if o.OnOpenInTab != nil {
 					o.OnOpenInTab(tabPath)

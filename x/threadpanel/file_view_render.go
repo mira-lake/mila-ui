@@ -120,19 +120,26 @@ func renderFileViewMarkdown(
 			OnChange: func(md string) { changed(md, true) },
 			OnSave:   saveMD,
 		}).Key("file-view-md").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(fullH))
-		state.watchComposition(state.Markdown.SourceState(), handle, func() { state.pauseAutoSave() }, func(edited bool) {
+		state.watchComposition(state.Markdown.SourceState(), handle, func() {
+			if o.RetainOnUnmount {
+				state.preComposeMDSource = captureCodePosition(state.Markdown.SourceState(), retainedCodePosition{})
+			}
+			state.pauseAutoSave()
+		}, func(edited bool) {
+			state.preComposeMDSource = retainedCodePosition{}
 			changed(state.markdownText(), edited)
 			if state.reveal.pending(peekPtr(docSig)) {
 				state.Refresh()
 			}
 		})
 		var (
-			liveRich     retainedRichPosition
-			alignRich    *retainedRichPosition
-			alignGen     uint64
-			alignVer     uint64
-			alignTries   int
-			sampleQueued bool
+			liveRich        retainedRichPosition
+			alignRich       *retainedRichPosition
+			alignGen        uint64
+			alignVer        uint64
+			alignTries      int
+			sampleQueued    bool
+			sourceUserMoved bool
 		)
 		alive := true
 		ui.OnCleanup(func() { alive = false })
@@ -162,10 +169,20 @@ func renderFileViewMarkdown(
 				} else {
 					for _, box := range boxes {
 						if box.Index == alignRich.paraIndex {
-							if delta := box.Top - alignRich.paraTop; math.Abs(float64(delta)) > 0.5 {
+							targetTop := alignRich.paraTop
+							if savedOff := -targetTop; savedOff > 0 {
+								minRowH := max(28.0, float64(tokens.Peek().Typography.Body)*1.9)
+								targetTop = -float32(clampIntraBlockOffset(float64(savedOff), float64(box.Height), minRowH))
+							}
+							if delta := box.Top - targetTop; math.Abs(float64(delta)) > 0.5 {
 								readers.Untrack(func() { doc.ScrollBy(delta) })
 							}
-							liveRich = *alignRich
+							liveRich = retainedRichPosition{
+								doc:       doc,
+								paraIndex: box.Index,
+								paraTop:   targetTop,
+								pending:   true,
+							}
 							alignRich = nil
 							return
 						}
@@ -193,10 +210,12 @@ func renderFileViewMarkdown(
 			})
 			root.OnScroll(func(ui.ScrollEvent) bool {
 				alignRich = nil
+				sourceUserMoved = true
 				return false
 			}).ObserveInput(func(ev ui.InputEvent) {
-				if alignRich != nil && (ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown) {
+				if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
 					alignRich = nil
+					sourceUserMoved = true
 				}
 			})
 		}
@@ -205,9 +224,11 @@ func renderFileViewMarkdown(
 			if mode == string(markdowneditor.ModeSource) {
 				alignRich = nil
 				liveRich = retainedRichPosition{}
-				state.restoreCodePosition(state.Markdown.SourceState(), &state.retainedMDSource, handle)
+				sourceUserMoved = false
+				state.restoreCodePosition(state.Markdown.SourceState(), &state.retainedMDSource, handle, &sourceUserMoved)
 				return
 			}
+			state.preComposeMDSource = retainedCodePosition{}
 			saved, gen, ver := state.restoreRichPosition()
 			if saved.pending {
 				savedCopy := saved
@@ -510,26 +531,45 @@ func renderFileViewCodeEditor(
 	saveCode func(),
 	prefsRevSig *ui.Signal[uint64],
 ) {
-	codeEl := codeeditor.CodeEditor(&state.Code, codeeditor.Options{
-		Label:      prop.Str(docPath),
-		Frameless:  true,
-		HideHeader: true,
-		HideStatus: true,
-		Height:     ui.Untrack(bodyH),
-		ReadOnly:   readRO,
-		Style:      o.CodeStyle,
-		ColorMode:  o.ColorMode,
-		OnSave:     saveCode,
-		Revision:   prefsRevSig.Get,
-	}).Key("file-view-code").Style(style.Height(bodyH)).Ref(&state.codeHandle)
+	userMoved := false
+	wrap := ui.Box().Style(style.Width(style.Fill), style.Height(bodyH))
+	wrap.OnScroll(func(ui.ScrollEvent) bool {
+		userMoved = true
+		return false
+	}).ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
+			userMoved = true
+		}
+	})
+	var codeEl ui.Element
+	wrap.Children(func() {
+		codeEl = codeeditor.CodeEditor(&state.Code, codeeditor.Options{
+			Label:      prop.Str(docPath),
+			Frameless:  true,
+			HideHeader: true,
+			HideStatus: true,
+			Height:     ui.Untrack(bodyH),
+			ReadOnly:   readRO,
+			Style:      o.CodeStyle,
+			ColorMode:  o.ColorMode,
+			OnSave:     saveCode,
+			Revision:   prefsRevSig.Get,
+		}).Key("file-view-code").Style(style.Height(bodyH)).Ref(&state.codeHandle)
+	})
 	ui.OnCleanup(func() {
 		if state.codeHandle == codeEl {
 			state.codeHandle = ui.Element{}
 		}
 	})
-	state.restoreCodePosition(&state.Code, &state.retainedCode, codeEl)
+	state.restoreCodePosition(&state.Code, &state.retainedCode, codeEl, &userMoved)
 
-	state.watchCode(&state.Code, codeEl, func() { state.pauseAutoSave() }, func(buf *editor.Buffer, edited bool) {
+	state.watchCode(&state.Code, codeEl, func() {
+		if o.RetainOnUnmount {
+			state.preComposeCode = captureCodePosition(&state.Code, retainedCodePosition{})
+		}
+		state.pauseAutoSave()
+	}, func(buf *editor.Buffer, edited bool) {
+		state.preComposeCode = retainedCodePosition{}
 		state.reveal.syncHighlightBuffer()
 		key := currentKey()
 		if !ui.Untrack(readRO) && !state.composing() && state.ownsDocument(&o, key) {

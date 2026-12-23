@@ -36,6 +36,14 @@ func (e *fileEdits) deferredLocale(c *ui.Context) *ui.Signal[string] {
 	return e.ime.DeferredLocale(c)
 }
 
+func (e *fileEdits) beforeComposition() (editor.Snapshot, bool) {
+	return e.ime.BeforeComposition()
+}
+
+func (e *fileEdits) discardCompositionWith(undo func(*editor.Buffer)) {
+	e.ime.DiscardComposition(undo)
+}
+
 func (e *fileEdits) discardComposition() {
 	e.ime.DiscardComposition(nil)
 }

@@ -1472,6 +1472,83 @@ func TestThreadInfoStageFilesAutoSaveCloseConfirmation(t *testing.T) {
 	})
 }
 
+func TestThreadInfoStageFilesPreviewTabBatchCloseCancelAndAccept(t *testing.T) {
+	openTabContextMenu := func(tt *ui.Tester, tabLabel string) {
+		t.Helper()
+		tab, ok := tt.AccessByRole(ui.RoleTab, tabLabel)
+		if !ok {
+			t.Fatalf("missing tab %q", tabLabel)
+		}
+		tt.RightClickAt(tab.Bounds.Center())
+		tt.Frame()
+	}
+
+	var m threadInfoFilesModel
+	tt, _ := threadInfoStageTester(t, m.detail("en"))
+
+	// Enable Preview tab via the real File view options menu.
+	mustClick(t, tt, "File view options")
+	mustClick(t, tt, "Preview tab")
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !m.State.PreviewTab {
+		t.Fatal("Preview tab did not toggle ON")
+	}
+
+	// Edit README.md so it is dirty and pinned, then single-click matrix.md into the preview slot.
+	mustClick(t, tt, "Source")
+	threadInfoEditSource(t, tt, "README.md", "# Dirty readme\n")
+	mustClick(t, tt, "matrix.md")
+	if m.State.PreviewPath != "docs/matrix.md" || !slices.Equal(m.openFiles, []string{"README.md", "docs/matrix.md"}) {
+		t.Fatalf("expected docs/matrix.md in preview slot, got preview=%q open=%v", m.State.PreviewPath, m.openFiles)
+	}
+
+	// Open real tab context menu -> Close All -> Cancel: matrix.md must stay the unpinned preview tab.
+	openTabContextMenu(tt, "matrix.md")
+	mustClick(t, tt, "Close All")
+	if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to README.md?"); !ok {
+		t.Fatal("Close All did not open confirmation dialog")
+	}
+	mustClick(t, tt, "Cancel")
+	if m.State.PreviewPath != "docs/matrix.md" {
+		t.Fatalf("canceling Close All cleared PreviewPath: got %q, want docs/matrix.md", m.State.PreviewPath)
+	}
+	if !slices.Equal(m.openFiles, []string{"README.md", "docs/matrix.md"}) {
+		t.Fatalf("canceling Close All altered openFiles: %v", m.openFiles)
+	}
+
+	// Next single-click on diagram.svg must replace matrix.md in the preview slot instead of opening a 3rd tab.
+	mustClick(t, tt, "diagram.svg")
+	if m.State.PreviewPath != "assets/diagram.svg" || !slices.Equal(m.openFiles, []string{"README.md", "assets/diagram.svg"}) {
+		t.Fatalf("after canceled Close All, single-click did not replace matrix.md: preview=%q open=%v", m.State.PreviewPath, m.openFiles)
+	}
+
+	// Accepting Close All via Discard changes must close everything and clear PreviewPath.
+	openTabContextMenu(tt, "diagram.svg")
+	mustClick(t, tt, "Close All")
+	if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to README.md?"); !ok {
+		t.Fatal("second Close All did not open confirmation dialog")
+	}
+	mustClick(t, tt, "Discard changes")
+	if len(m.openFiles) != 0 || m.State.PreviewPath != "" {
+		t.Fatalf("accepting Close All (Discard) left open=%v preview=%q", m.openFiles, m.State.PreviewPath)
+	}
+
+	// Repeat with Save and close accepting the batch: PreviewPath must also clear cleanly.
+	mustClick(t, tt, "README.md")
+	threadInfoEditSource(t, tt, "README.md", "# Saved with preview\n")
+	mustClick(t, tt, "matrix.md")
+	if m.State.PreviewPath != "docs/matrix.md" {
+		t.Fatalf("expected docs/matrix.md in preview slot before Save and close, got %q", m.State.PreviewPath)
+	}
+	openTabContextMenu(tt, "matrix.md")
+	mustClick(t, tt, "Close All")
+	mustClick(t, tt, "Save and close")
+	if len(m.openFiles) != 0 || m.State.PreviewPath != "" {
+		t.Fatalf("accepting Close All (Save and close) left open=%v preview=%q", m.openFiles, m.State.PreviewPath)
+	}
+}
+
 func TestThreadInfoStageChangesScopeIsolation(t *testing.T) {
 	var m threadInfoChangesModel
 	m.init()

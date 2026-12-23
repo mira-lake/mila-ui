@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
@@ -1255,6 +1256,327 @@ func TestFileViewRetainedPositionRevealPrecedenceAndIsolation(t *testing.T) {
 		}
 		if got := state.Code.ScrollY(); math.Abs(got-wantScrollY) > 2 {
 			t.Fatalf("scrollY after preedit unmount = %v, want %v", got, wantScrollY)
+		}
+	})
+
+	t.Run("markdown-source-tail-compose-unmount-keeps-confirmed-edit-and-position", func(t *testing.T) {
+		var state threadpanel.FileViewState
+		t.Cleanup(state.Reset)
+		state.Markdown.SetMode(markdowneditor.ModeSource)
+		content := makeLongMarkdownDocument(100)
+		show := ui.NewSignal(true)
+		docSig := ui.NewSignal(&threadpanel.FileDocument{Path: "tail.md", Revision: "1", Content: content})
+		tt := panelTester(t, func() {
+			ui.Show(show.Get, func() {
+				threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{RetainOnUnmount: true})
+			})
+		}, 760, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		tt.Frame()
+
+		src := state.Markdown.SourceState()
+		end := src.Buffer.Len()
+		src.Select(end, end)
+		tt.Frame()
+		clickEditorBody(t, tt, "tail.md")
+		src.Select(end, end)
+		tt.Frame()
+		tt.Type(" confirmed")
+		tt.Frame()
+		wantText := src.Buffer.String()
+		wantPos := src.CursorPos()
+		wantScrollY := src.ScrollY()
+		if wantPos.Line < 80 || wantScrollY <= 100 {
+			t.Fatalf("setup did not land at tail: pos=%+v scrollY=%v", wantPos, wantScrollY)
+		}
+
+		// Start IME preedit at the tail, then unmount immediately without committing.
+		tt.Compose("临", 1)
+		tt.Frame()
+		show.Set(false)
+		tt.Frame()
+		if state.Markdown.SourceState().Composing() || tt.Timers() != 0 {
+			t.Fatalf("unmount left markdown IME or timer active: composing=%v timers=%d",
+				state.Markdown.SourceState().Composing(), tt.Timers())
+		}
+		if got := state.Markdown.SourceState().Buffer.String(); got != wantText {
+			t.Fatalf("unmount did not discard provisional IME text: got tail=%q, want tail=%q",
+				got[max(0, len(got)-30):], wantText[max(0, len(wantText)-30):])
+		}
+
+		show.Set(true)
+		tt.Frame()
+		tt.Frame()
+		src = state.Markdown.SourceState()
+		if got := src.Buffer.String(); got != wantText {
+			t.Fatalf("remount changed confirmed markdown text")
+		}
+		if got := src.CursorPos(); got != wantPos {
+			t.Fatalf("markdown source cursor after IME unmount = %+v, want %+v", got, wantPos)
+		}
+		if got := src.ScrollY(); math.Abs(got-wantScrollY) > 4 {
+			t.Fatalf("markdown source scrollY after IME unmount = %v, want %v", got, wantScrollY)
+		}
+	})
+
+	t.Run("code-reversed-selection-compose-unmount-restores-selection", func(t *testing.T) {
+		var state threadpanel.FileViewState
+		t.Cleanup(state.Reset)
+		content := makeLongCodeDocument(140)
+		show := ui.NewSignal(true)
+		docSig := ui.NewSignal(&threadpanel.FileDocument{Path: "rev.go", Revision: "1", Content: content})
+		tt := panelTester(t, func() {
+			ui.Show(show.Get, func() {
+				threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{RetainOnUnmount: true})
+			})
+		}, 760, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		tt.Frame()
+
+		idx := strings.Index(content, "step125")
+		if idx < 0 {
+			t.Fatal("missing target anchor in fixture")
+		}
+		wantSel := editor.Selection{Anchor: idx + 18, Head: idx + 4} // reversed selection
+		state.Code.SetSelections(wantSel)
+		state.Code.ScrollTo(118)
+		tt.Frame()
+		clickEditorBody(t, tt, "rev.go")
+		state.Code.SetSelections(wantSel)
+		state.Code.ScrollTo(118)
+		tt.Frame()
+		wantScrollY := state.Code.ScrollY()
+
+		tt.Compose("临", 1)
+		tt.Frame()
+		show.Set(false)
+		tt.Frame()
+		if got := state.Code.Buffer.String(); got != content {
+			t.Fatal("unmount kept uncommitted preedit over reversed selection")
+		}
+
+		show.Set(true)
+		tt.Frame()
+		tt.Frame()
+		if got := state.Code.Selection(); got != wantSel {
+			t.Fatalf("reversed selection after IME unmount = %+v, want %+v", got, wantSel)
+		}
+		if got := state.Code.ScrollY(); math.Abs(got-wantScrollY) > 2 {
+			t.Fatalf("scrollY after reversed IME unmount = %v, want %v", got, wantScrollY)
+		}
+	})
+}
+
+func TestFileViewRetainedLongLineAndParagraphClampOnWidenOrUnwrap(t *testing.T) {
+	makeLongWrappedCode := func() string {
+		var b strings.Builder
+		for i := range 8 {
+			fmt.Fprintf(&b, "package demo // header line %d\n", i)
+		}
+		// Line 8: very long line that wraps into many visual rows in a narrow viewport.
+		b.WriteString("const longWrappedLine = \"")
+		for i := range 90 {
+			fmt.Fprintf(&b, "segment-%02d ", i)
+		}
+		b.WriteString("\"\n")
+		for i := 9; i < 60; i++ {
+			fmt.Fprintf(&b, "func tailLine%02d() int { return %d }\n", i, i)
+		}
+		return b.String()
+	}
+
+	makeLongRichMarkdown := func() string {
+		var b strings.Builder
+		for i := range 6 {
+			fmt.Fprintf(&b, "Short intro paragraph %d.\n\n", i)
+		}
+		// Paragraph 6: very long prose paragraph that wraps tall in a narrow viewport.
+		for i := range 70 {
+			fmt.Fprintf(&b, "Clause %02d explains how narrow columns wrap prose across many visual lines. ", i)
+		}
+		b.WriteString("\n\n")
+		for i := 7; i < 40; i++ {
+			fmt.Fprintf(&b, "Following paragraph %02d after the long block.\n\n", i)
+		}
+		return b.String()
+	}
+
+	t.Run("code-narrow-wrap-widened-stays-on-same-logical-line", func(t *testing.T) {
+		var state threadpanel.FileViewState
+		t.Cleanup(state.Reset)
+		prefs := &threadpanel.FilesPrefs{}
+		content := makeLongWrappedCode()
+		show := ui.NewSignal(true)
+		width := ui.NewSignal(float32(300))
+		docSig := ui.NewSignal(&threadpanel.FileDocument{Path: "wrap.go", Revision: "1", Content: content})
+		tt := panelTester(t, func() {
+			ui.Column().Style(style.Width(func() style.Length { return style.Px(width.Get()) }), style.Height(style.Fill)).Children(func() {
+				ui.Show(show.Get, func() {
+					threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{
+						RetainOnUnmount: true,
+						Prefs:           prefs,
+					})
+				})
+			})
+		}, 1000, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		tt.Frame()
+
+		const targetLine = 8
+		state.Code.ScrollTo(targetLine)
+		tt.Frame()
+		narrowTop := state.Code.LineTop(targetLine)
+		narrowNext := state.Code.LineTop(targetLine + 1)
+		narrowH := narrowNext - narrowTop
+		if narrowH < 180 {
+			t.Fatalf("expected wrapped line %d height >= 180 in narrow view, got %.1f", targetLine, narrowH)
+		}
+		// Scroll deep into the middle of wrapped line 8.
+		midOff := narrowH * 0.65
+		state.Code.SetScrollY(narrowTop + midOff)
+		tt.Frame()
+		firstBefore, _ := state.Code.VisibleLines()
+		if firstBefore != targetLine {
+			t.Fatalf("before unmount first visible line = %d, want %d", firstBefore, targetLine)
+		}
+
+		// Unmount, widen substantially so line 8's wrapped height shrinks below midOff, then remount.
+		show.Set(false)
+		tt.Frame()
+		width.Set(960)
+		show.Set(true)
+		tt.Frame()
+		tt.Frame()
+
+		wideTop := state.Code.LineTop(targetLine)
+		wideNext := state.Code.LineTop(targetLine + 1)
+		wideH := wideNext - wideTop
+		if wideH >= midOff {
+			t.Fatalf("expected widened line height < %.1f, got %.1f", midOff, wideH)
+		}
+		gotY := state.Code.ScrollY()
+		firstAfter, _ := state.Code.VisibleLines()
+		if firstAfter != targetLine || gotY < wideTop-0.5 || gotY >= wideNext {
+			t.Fatalf("widened return overshot logical line %d: first=%d scrollY=%.1f line=[%.1f, %.1f)",
+				targetLine, firstAfter, gotY, wideTop, wideNext)
+		}
+
+		// Subsequent real user scroll must take precedence and stay where scrolled.
+		userY := state.Code.LineTop(25)
+		state.Code.SetScrollY(userY)
+		tt.Frame()
+		if math.Abs(state.Code.ScrollY()-userY) > 1 {
+			t.Fatalf("user scroll was overridden: got %.1f, want %.1f", state.Code.ScrollY(), userY)
+		}
+	})
+
+	t.Run("code-narrow-wrap-to-nowrap-stays-on-same-logical-line", func(t *testing.T) {
+		var state threadpanel.FileViewState
+		t.Cleanup(state.Reset)
+		prefs := &threadpanel.FilesPrefs{}
+		content := makeLongWrappedCode()
+		show := ui.NewSignal(true)
+		docSig := ui.NewSignal(&threadpanel.FileDocument{Path: "unwrap.go", Revision: "1", Content: content})
+		tt := panelTester(t, func() {
+			ui.Column().Style(style.Width(300), style.Height(style.Fill)).Children(func() {
+				ui.Show(show.Get, func() {
+					threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{
+						RetainOnUnmount: true,
+						Prefs:           prefs,
+					})
+				})
+			})
+		}, 900, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		tt.Frame()
+
+		const targetLine = 8
+		state.Code.ScrollTo(targetLine)
+		tt.Frame()
+		narrowTop := state.Code.LineTop(targetLine)
+		narrowNext := state.Code.LineTop(targetLine + 1)
+		if narrowNext-narrowTop < 180 {
+			t.Fatalf("expected tall wrapped line, got %.1f", narrowNext-narrowTop)
+		}
+		state.Code.SetScrollY(narrowTop + 140)
+		tt.Frame()
+
+		// Unmount, disable SoftWrap while unmounted, and remount.
+		show.Set(false)
+		tt.Frame()
+		prefs.Editor.SetSoftWrap(false)
+		show.Set(true)
+		tt.Frame()
+		tt.Frame()
+
+		nowrapTop := state.Code.LineTop(targetLine)
+		nowrapNext := state.Code.LineTop(targetLine + 1)
+		gotY := state.Code.ScrollY()
+		firstAfter, _ := state.Code.VisibleLines()
+		if firstAfter != targetLine || gotY < nowrapTop-0.5 || gotY >= nowrapNext {
+			t.Fatalf("disabling SoftWrap jumped past logical line %d: first=%d scrollY=%.1f line=[%.1f, %.1f)",
+				targetLine, firstAfter, gotY, nowrapTop, nowrapNext)
+		}
+	})
+
+	t.Run("markdown-rich-narrow-to-wide-clamps-paragraph-offset", func(t *testing.T) {
+		var state threadpanel.FileViewState
+		t.Cleanup(state.Reset)
+		content := makeLongRichMarkdown()
+		show := ui.NewSignal(true)
+		width := ui.NewSignal(float32(320))
+		docSig := ui.NewSignal(&threadpanel.FileDocument{Path: "prose.md", Revision: "1", Content: content})
+		tt := panelTester(t, func() {
+			ui.Column().Style(style.Width(func() style.Length { return style.Px(width.Get()) }), style.Height(style.Fill)).Children(func() {
+				ui.Show(show.Get, func() {
+					threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{
+						RetainOnUnmount: true,
+					})
+				})
+			})
+		}, 1000, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		tt.Frame()
+
+		const targetPara = 6
+		doc := state.Markdown.Document()
+		doc.ScrollToParagraph(targetPara, style.Start)
+		tt.Frame()
+		boxes := doc.VisibleParagraphs()
+		var narrowBox *richtext.ParagraphBox
+		for i := range boxes {
+			if boxes[i].Index == targetPara {
+				narrowBox = &boxes[i]
+				break
+			}
+		}
+		if narrowBox == nil || narrowBox.Height < 180 {
+			t.Fatalf("expected tall wrapped paragraph %d in narrow view, got %+v", targetPara, boxes)
+		}
+		midScroll := narrowBox.Height * 0.7
+		doc.ScrollBy(midScroll)
+		tt.Frame()
+		tt.Frame()
+		before := doc.VisibleParagraphs()
+		if len(before) == 0 || before[0].Index != targetPara || before[0].Top > -80 {
+			t.Fatalf("setup did not scroll into middle of paragraph %d: %+v", targetPara, before)
+		}
+
+		// Switch away, widen so paragraph 6 is much shorter than midScroll, then return.
+		show.Set(false)
+		tt.Frame()
+		width.Set(960)
+		show.Set(true)
+		tt.Frame()
+		tt.Frame()
+		tt.Frame()
+
+		after := state.Markdown.Document().VisibleParagraphs()
+		if len(after) == 0 || after[0].Index != targetPara {
+			t.Fatalf("widened rich return overshot paragraph %d: got %+v", targetPara, after)
+		}
+		if after[0].Top+after[0].Height <= 0 {
+			t.Fatalf("paragraph %d is scrolled completely above viewport: %+v", targetPara, after[0])
 		}
 	})
 }

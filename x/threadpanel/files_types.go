@@ -246,6 +246,8 @@ type FilesState struct {
 	codeSyncedKey filesDocSyncKey
 	hasCodeSynced bool
 	codeLoadGen   uint64
+	codeMounted   bool
+	codeMountGen  uint64
 	fileEdits
 	previewKey    filesPreviewKey
 	previewGen    uint64
@@ -644,7 +646,9 @@ func (s *FilesState) clearCodeBuffer() {
 	s.hasCodeSynced = false
 	s.codeSyncedKey = filesDocSyncKey{}
 	s.codeBaseline = nil
-	codechrome.ReleaseDetachedMark(&s.Code)
+	if !s.codeMounted {
+		codechrome.ReleaseDetachedMark(&s.Code)
+	}
 	s.Code.Buffer = nil
 	s.resetCodeBuffer(nil)
 }

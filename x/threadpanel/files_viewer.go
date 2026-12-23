@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -284,7 +285,22 @@ func renderFilesCodeViewer(
 	// locale remounts during active IME composition and rebind watchCode per mount.
 	appliedLocale := state.deferredLocale(c)
 	mount.KeyedString(appliedLocale.Get, func(_ string) {
-		codeEl := codeeditor.CodeEditor(&state.Code, codeeditor.Options{
+		state.codeMountGen++
+		mountGen := state.codeMountGen
+		state.codeMounted = true
+		var codeEl ui.Element
+		// Register before CodeEditor so LIFO cleanup runs after the native
+		// editor has detached and never clobbers a newly mounted replacement.
+		ui.OnCleanup(func() {
+			if state.codeHandle == codeEl {
+				state.codeHandle = ui.Element{}
+			}
+			if state.codeMountGen == mountGen {
+				state.codeMounted = false
+				codechrome.ReleaseDetachedMark(&state.Code)
+			}
+		})
+		codeEl = codeeditor.CodeEditor(&state.Code, codeeditor.Options{
 			Label:      prop.Str(doc.Path),
 			Frameless:  true,
 			HideHeader: true,
@@ -296,11 +312,6 @@ func renderFilesCodeViewer(
 			OnSave:     saveFn,
 			Revision:   func() uint64 { return state.changes() },
 		}).Style(s.Height(func() s.Length { return s.Px(readH()) })).Key("file-code").Ref(&state.codeHandle)
-		ui.OnCleanup(func() {
-			if state.codeHandle == codeEl {
-				state.codeHandle = ui.Element{}
-			}
-		})
 
 		flushCodeFocus := func() {
 			if state.focusCode {

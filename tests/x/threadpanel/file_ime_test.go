@@ -449,3 +449,117 @@ func TestFileSourceHistoryDuringComposition(t *testing.T) {
 		}
 	}
 }
+
+func TestFilesPanelKindSwitchDuringIMECompositionKeepsNewEditorAlive(t *testing.T) {
+	var state threadpanel.FilesState
+	t.Cleanup(state.Reset)
+	const path = "page.html"
+	data := threadpanel.FilesData{
+		Document: &threadpanel.FileDocument{
+			Path:     path,
+			Revision: "r1",
+			Kind:     threadpanel.FileKindCode,
+			Content:  "hello",
+		},
+	}
+	prefs := &threadpanel.FilesPrefs{TreeClosed: true, DisablePreview: true}
+	var edits []string
+	opts := threadpanel.FilesOptions{
+		Width:    760,
+		Prefs:    prefs,
+		OnChange: func(_, text string) { edits = append(edits, text) },
+	}
+	show := ui.NewSignal(true)
+	dataSig := ui.NewSignal(&data)
+	tt := panelTester(t, func() {
+		ui.Show(show.Get, func() {
+			threadpanel.FilesPanel(&state, dataSig, opts)
+		})
+	}, 760, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	clickEditorBody(t, tt, path)
+	oldBuf := state.Code.Buffer
+	tt.Compose("文", 1)
+	tt.Frame()
+	if !state.HasUnsavedChanges(path) || !state.Code.Composing() {
+		t.Fatal("expected active IME composition on initial Code editor")
+	}
+
+	// Same path and same revision switches kind from Code to HTML source mode while composing.
+	data.Document = &threadpanel.FileDocument{
+		Path:     path,
+		Revision: "r1",
+		Kind:     threadpanel.FileKindHTML,
+		Content:  "<p>hello</p>",
+	}
+	state.Refresh()
+	tt.Frame()
+	tt.Frame()
+
+	if state.Code.Focused() || state.Code.Composing() || state.HasUnsavedChanges(path) {
+		t.Fatalf("kind switch leaked focus or composition state: focused=%v composing=%v unsaved=%v",
+			state.Code.Focused(), state.Code.Composing(), state.HasUnsavedChanges(path))
+	}
+	newBuf := state.Code.Buffer
+	if newBuf == nil || newBuf == oldBuf || newBuf.String() != "<p>hello</p>" {
+		t.Fatalf("unexpected buffer after kind switch: same=%v content=%q", newBuf == oldBuf, newBuf.String())
+	}
+
+	// Mutating the retired buffer must not request a frame or emit stale edits (old unwatch released).
+	oldBuf.Set("retired-mutation")
+	if tt.FrameRequested() {
+		t.Fatal("retired Code buffer still had an active editor watcher")
+	}
+	tt.Frame()
+	if len(edits) != 0 {
+		t.Fatalf("retired buffer emitted stale edits: %v", edits)
+	}
+
+	// Mutating the new buffer must wake the mounted HTML source editor (new unwatch stayed attached).
+	newBuf.Set("<p>live</p>")
+	if !tt.FrameRequested() {
+		t.Fatal("new HTML source editor was detached from buffer watcher by old cleanup")
+	}
+	tt.Frame()
+	if field, ok := tt.AccessByRole(ui.RoleTextField, path); !ok || field.Value != "<p>live</p>" {
+		t.Fatalf("new HTML source editor did not reflect buffer update: ok=%v value=%q", ok, field.Value)
+	}
+	if len(edits) == 0 || edits[len(edits)-1] != "<p>live</p>" {
+		t.Fatalf("new HTML source editor did not observe buffer edit: edits=%v", edits)
+	}
+
+	// The newly mounted HTML source editor must accept focus, keyboard typing, and OnChange.
+	clickEditorBody(t, tt, path)
+	if !state.Code.Focused() {
+		t.Fatal("new HTML source editor refused focus after kind switch")
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("<div>ok</div>")
+	tt.Frame()
+	if newBuf.String() != "<div>ok</div>" {
+		t.Fatalf("new HTML source editor dropped typed text: got %q, want <div>ok</div>", newBuf.String())
+	}
+	if len(edits) == 0 || edits[len(edits)-1] != "<div>ok</div>" {
+		t.Fatalf("new HTML source editor did not report OnChange: edits=%v", edits)
+	}
+
+	// Unmounting the panel releases blink timers, composition, and buffer watchers cleanly.
+	show.Set(false)
+	tt.Frame()
+	if state.Code.Composing() || tt.Timers() != 0 {
+		t.Fatalf("unmount left editor state active: composing=%v timers=%d",
+			state.Code.Composing(), tt.Timers())
+	}
+	prevCount := len(edits)
+	newBuf.Set("after-unmount")
+	if tt.FrameRequested() {
+		t.Fatal("unmounted editor still had an active buffer watcher")
+	}
+	tt.Frame()
+	if len(edits) != prevCount {
+		t.Fatalf("unmounted editor still watched buffer: edits=%v", edits)
+	}
+}

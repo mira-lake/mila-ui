@@ -680,7 +680,7 @@ func prepareFiles(c *ui.Context, state *FilesState, data FilesData, prefs *Files
 		state.Markdown.Dismiss()
 	}
 	showCode := doc.display(kind).ShowsCodeEditor(state.reveal.preview(prefs))
-	if !showCode || state.codeSyncedKey.path != doc.Path || state.codeSyncedKey.revision != doc.Revision {
+	if !showCode || state.codeSyncedKey.path != doc.Path || state.codeSyncedKey.revision != doc.Revision || state.codeSyncedKey.kind != kind {
 		retireEditor(state.codeHandle)
 	}
 	syncFilesDocument(state, data.RootPath, doc, kind, showCode)

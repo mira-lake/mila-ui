@@ -1,7 +1,6 @@
 package threadpanel
 
 import (
-	"math"
 	"sort"
 	"time"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -55,19 +55,21 @@ type FileViewState struct {
 	fallbackPrefs FilesPrefs
 	editorMenu    filesEditorMenuBools
 	fileEdits
-	autoSaveTarget   filesDocSyncKey
-	autoSaveDue      time.Time
-	lastAutoSave     bool
-	optionsMenuOpen  bool
-	pathMenuOpen     bool
-	bodyHandle       ui.Element
-	lastBodyW        float32
-	lastBodyH        float32
-	reveal           fileRevealState
-	retainedCode     retainedCodePosition
-	retainedMDSource retainedCodePosition
-	retainedRich     retainedRichPosition
-	restoreGen       uint64
+	autoSaveTarget     filesDocSyncKey
+	autoSaveDue        time.Time
+	lastAutoSave       bool
+	optionsMenuOpen    bool
+	pathMenuOpen       bool
+	bodyHandle         ui.Element
+	lastBodyW          float32
+	lastBodyH          float32
+	reveal             fileRevealState
+	retainedCode       retainedCodePosition
+	retainedMDSource   retainedCodePosition
+	retainedRich       retainedRichPosition
+	preComposeCode     retainedCodePosition
+	preComposeMDSource retainedCodePosition
+	restoreGen         uint64
 }
 
 type retainedCodePosition struct {
@@ -140,17 +142,54 @@ func (s *FileViewState) releaseView() {
 // history, and lightweight cursor/scroll positions without retaining a native
 // editor's window, input or panel hooks.
 func (s *FileViewState) unmount(retain bool) {
+	var (
+		preBuf        *editor.Buffer
+		preVer        uint64
+		beforeCompose editor.Snapshot
+		hadCompose    bool
+	)
 	if retain {
-		s.discardComposition()
+		if before, ok := s.beforeComposition(); ok {
+			hadCompose = true
+			beforeCompose = before
+			if s.draft.kind == FileKindMarkdown {
+				preBuf = s.Markdown.SourceState().Buffer
+			} else {
+				preBuf = s.Code.Buffer
+			}
+			if preBuf != nil {
+				preVer = preBuf.Version()
+			}
+		}
+		s.discardCompositionWith(func(buf *editor.Buffer) {
+			if s.draft.kind == FileKindMarkdown && s.Markdown.SourceState().Buffer == buf &&
+				readers.UntrackValue(func() markdowneditor.Mode { return s.Markdown.Mode() }) == markdowneditor.ModeSource {
+				readers.Untrack(func() { s.Markdown.Undo() })
+			} else {
+				buf.Undo()
+			}
+		})
+	}
+	usePreCompose := func(buf *editor.Buffer, saved retainedCodePosition) bool {
+		if !hadCompose || !saved.pending || buf == nil || saved.buf != buf || preBuf != buf {
+			return false
+		}
+		return buf.Version() != preVer || codechrome.BufferTextEquals(buf, beforeCompose.String())
 	}
 	s.releaseView()
 	s.panelUpdates = panelUpdates{}
 	s.Scroll = nil
 	if retain {
-		s.retainedCode = captureCodePosition(&s.Code, s.retainedCode)
+		if usePreCompose(s.Code.Buffer, s.preComposeCode) {
+			s.retainedCode = s.preComposeCode
+		} else {
+			s.retainedCode = captureCodePosition(&s.Code, s.retainedCode)
+		}
 	}
+	s.preComposeCode = retainedCodePosition{}
 	s.Code = editor.State{Buffer: s.Code.Buffer}
 	if !retain {
+		s.preComposeMDSource = retainedCodePosition{}
 		s.reveal.forceSource, s.reveal.forcedMarkdown = false, false
 		s.discardDocument()
 		s.Markdown = markdowneditor.State{}
@@ -161,9 +200,14 @@ func (s *FileViewState) unmount(retain bool) {
 	s.lastAutoSave = true
 	if s.draft.kind == FileKindMarkdown {
 		source := s.Markdown.SourceState()
-		s.retainedMDSource = captureCodePosition(source, s.retainedMDSource)
+		if usePreCompose(source.Buffer, s.preComposeMDSource) {
+			s.retainedMDSource = s.preComposeMDSource
+		} else {
+			s.retainedMDSource = captureCodePosition(source, s.retainedMDSource)
+		}
 		*source = editor.State{Buffer: source.Buffer, KeepScrollbars: source.KeepScrollbars, NoScrollPastEnd: source.NoScrollPastEnd}
 	}
+	s.preComposeMDSource = retainedCodePosition{}
 	s.editorChanged()
 }
 
@@ -171,6 +215,8 @@ func (s *FileViewState) clearRetainedPositions() {
 	s.retainedCode = retainedCodePosition{}
 	s.retainedMDSource = retainedCodePosition{}
 	s.retainedRich = retainedRichPosition{}
+	s.preComposeCode = retainedCodePosition{}
+	s.preComposeMDSource = retainedCodePosition{}
 	s.restoreGen++
 }
 
@@ -226,7 +272,35 @@ func captureCodePosition(st *editor.State, existing retainedCodePosition) retain
 	})
 }
 
-func (s *FileViewState) restoreCodePosition(st *editor.State, slot *retainedCodePosition, host ui.Element) {
+func editorRowHeight(st *editor.State) float64 {
+	size := float64(st.Font.Size)
+	if size <= 0 {
+		size = 13
+	}
+	mult := float64(st.LineHeight)
+	if mult <= 0 {
+		mult = 1.5
+	}
+	return size * mult
+}
+
+// clampIntraBlockOffset keeps an intra-line or intra-paragraph scroll offset
+// inside the block's current height so widening or disabling wrap never jumps
+// past into the following line or paragraph.
+func clampIntraBlockOffset(off, height, rowH float64) float64 {
+	if off <= 0 || height <= 0 {
+		return 0
+	}
+	if off < height {
+		return off
+	}
+	if rowH > 0 && height > rowH {
+		return height - rowH
+	}
+	return 0
+}
+
+func (s *FileViewState) restoreCodePosition(st *editor.State, slot *retainedCodePosition, host ui.Element, cancelled *bool) {
 	if st == nil || slot == nil || !slot.pending {
 		return
 	}
@@ -239,37 +313,53 @@ func (s *FileViewState) restoreCodePosition(st *editor.State, slot *retainedCode
 	gen := s.restoreGen
 	buf := st.Buffer
 	wantVer := buf.Version()
-	var needWrapRefine bool
+	rowH := editorRowHeight(st)
+	var needRefine bool
 	readers.Untrack(func() {
 		if len(saved.sels) > 0 {
 			st.SetSelections(saved.sels...)
 		}
-		if !st.SoftWrap {
-			st.SetScrollY(saved.scrollY)
-			st.SetScrollX(saved.scrollX)
-			return
-		}
 		lineCount := buf.LineCount()
 		if lineCount == 0 {
+			st.SetScrollY(0)
+			if !st.SoftWrap {
+				st.SetScrollX(saved.scrollX)
+			}
 			return
 		}
 		line := min(max(saved.firstLine, 0), lineCount-1)
 		top := st.LineTop(line)
 		nextTop := st.LineTop(line + 1)
-		if saved.lineOff > 0 && (nextTop <= top || saved.lineOff >= nextTop-top) {
+		lineH := nextTop - top
+		if !st.SoftWrap {
+			if lineH > 0 {
+				off := clampIntraBlockOffset(saved.lineOff, lineH, lineH)
+				st.SetScrollY(top + off)
+			} else {
+				st.ScrollTo(line)
+				needRefine = true
+			}
+			st.SetScrollX(saved.scrollX)
+			return
+		}
+		if saved.lineOff > 0 && (lineH <= 0 || saved.lineOff >= lineH) {
 			st.ScrollTo(line)
-			needWrapRefine = true
+			needRefine = true
 		} else {
-			st.SetScrollY(top + saved.lineOff)
+			off := clampIntraBlockOffset(saved.lineOff, lineH, rowH)
+			st.SetScrollY(top + off)
+			if line > 0 || saved.lineOff > 0 {
+				needRefine = true
+			}
 		}
 	})
-	if !needWrapRefine || !host.Valid() {
+	if !needRefine || !host.Valid() {
 		return
 	}
 	sz := host.Size()
 	done := false
 	readers.WatchFunc(func() ui.Size { return sz.Get() }, func(v, _ ui.Size) {
-		if done || v.Width <= 0 || v.Height <= 0 {
+		if done || (cancelled != nil && *cancelled) || v.Width <= 0 || v.Height <= 0 {
 			return
 		}
 		done = true
@@ -277,15 +367,19 @@ func (s *FileViewState) restoreCodePosition(st *editor.State, slot *retainedCode
 			return
 		}
 		readers.Untrack(func() {
-			if !st.SoftWrap {
-				return
-			}
 			line := min(max(saved.firstLine, 0), max(0, buf.LineCount()-1))
-			first, _ := st.VisibleLines()
-			if first != line && math.Abs(st.ScrollY()-st.LineTop(line)) > 2 {
-				return
+			top := st.LineTop(line)
+			nextTop := st.LineTop(line + 1)
+			lineH := nextTop - top
+			stepH := rowH
+			if !st.SoftWrap {
+				stepH = lineH
 			}
-			st.SetScrollY(st.LineTop(line) + saved.lineOff)
+			off := clampIntraBlockOffset(saved.lineOff, lineH, stepH)
+			st.SetScrollY(top + off)
+			if !st.SoftWrap {
+				st.SetScrollX(saved.scrollX)
+			}
 		})
 	}, func(a, b ui.Size) bool { return a == b })
 }
