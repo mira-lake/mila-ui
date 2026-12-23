@@ -4,12 +4,12 @@ packages: ["ui/hovercard", "x/session", "x/sidebar"]
 
 # Project Navigation (`ui/hovercard`, `x/session`, `x/sidebar`)
 
-Experimental workspace navigation for projects, Git worktrees, and sessions with a shared hierarchy, filters, row actions, and previews.
+Experimental navigation for projects, Git worktrees and sessions.
 
 ## Use / Do Not Use
 
 - Use `sidebar.WorkspaceTree` with `*sidebar.WorkspaceState` for multi-level Project -> Worktree -> Session navigation (`WorkspaceTreeOptions.ShowWorktrees`) with dual modifier spotlights (`WorkspaceJumpOptions`, `WorkspaceWorktreePeekOptions`) and coordinated hover cards.
-- Use `sidebar.Sidebar` with `sidebar.RowAction` / `sidebar.StyleRowAction` and `session.StatusDot` when building a custom sidebar tree outside the workspace schema.
+- Use `sidebar.Sidebar` with `sidebar.RowAction` / `sidebar.StyleRowAction` and `session.StatusDot` for custom trees.
 - Use `sidebar.SessionHoverCard` and `sidebar.WorktreeHoverCard` with a shared `*hovercard.Scope` so dense row sweeps dwell cleanly without flashing overlays.
 - Do not use `x/sidebar` for flat single-level lists ([list.md](list.md)) or in-page settings tabs ([settings.md](settings.md)).
 
@@ -41,5 +41,5 @@ Experimental workspace navigation for projects, Git worktrees, and sessions with
 
 ## Related & Next Hop
 
-- Session status badges and tones: [session-status.md](session-status.md)
+- [Session status](session-status.md) covers badges and `session.DotMinimal` for `WorkspaceTreeOptions.StatusDotSemantics`.
 - See [menu.md](menu.md) for `SessionMenu-01` and `WorktreeMenu-01`, and [overlay patterns](../patterns-overlays.md) for hover scopes.

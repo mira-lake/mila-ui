@@ -318,7 +318,7 @@ func renderNavDotSettingsSection(d *navWorkbenchDemo, compact bool) {
 			Modified:    func() bool { return d.DotSemantics.Get() != "" && d.DotSemantics.Get() != "full" },
 			OnReset:     setText(d.DotSemantics, "full"),
 		}, func() {
-			ui.Box().Style(style.Width(220), style.MaxWidth(style.Percent(100))).Children(func() {
+			ui.Box().Style(style.Width(264), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.DotSemantics, navDotSemanticsOptions(locale), segmented.Options{
 					Label: prop.Str(navSettingsCopy(locale, "DotSemanticsTitle")), Size: button.Small, Block: true,
 				})

@@ -301,7 +301,7 @@ func TestProjectNavigationSettingsOverviewRegistrationAndResets(t *testing.T) {
 
 	// Mutating independent semantic dot settings updates modified counts without touching ProjectNavigation-04 or Module.
 	post(func() {
-		s.NavSettings.Form.DotSemantics.Set("focused")
+		s.NavSettings.Form.DotSemantics.Set("minimal")
 		s.NavSettings.Form.DotSaturation.Set("soft")
 	})
 	tt.Frame()

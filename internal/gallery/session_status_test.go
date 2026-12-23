@@ -285,16 +285,14 @@ func TestSessionStatusCompactRowAndMonochromeLegend(t *testing.T) {
 				if got := s.SessionStatuses.Form.Saturation.Peek(); got != sat.id {
 					t.Fatalf("saturation = %q, want %q", got, sat.id)
 				}
-				mustClick(t, tt, navWorkbenchCopy(locale, "DotSemFocused"))
-				if tt.HasExactText(ring) || !tt.HasExactText(sessionStatusCopy(locale, "FocusedHibernated")) {
-					t.Fatalf("%s: focused hibernation must describe the small dot", sat.id)
-				}
-				if !tt.HasExactText(sessionStatusCopy(locale, string(session.Offline))) {
-					t.Fatalf("%s: a released session must keep the hollow ring", sat.id)
+				blank := sessionStatusCopy(locale, "Minimalidle")
+				mustClick(t, tt, navWorkbenchCopy(locale, "DotSemMinimal"))
+				if tt.HasExactText(ring) || !tt.HasExactText(blank) || tt.HasExactText(sessionStatusCopy(locale, string(session.Offline))) {
+					t.Fatalf("%s: minimal mode must group resting states", sat.id)
 				}
 				mustClick(t, tt, navWorkbenchCopy(locale, "DotSemFull"))
-				if !tt.HasExactText(ring) || tt.HasExactText(sessionStatusCopy(locale, "FocusedHibernated")) {
-					t.Fatalf("%s: full hibernation must restore the dashed ring", sat.id)
+				if !tt.HasExactText(ring) || tt.HasExactText(blank) || !tt.HasExactText(sessionStatusCopy(locale, string(session.Offline))) {
+					t.Fatalf("%s: full mode must restore distinct hibernated and released marks", sat.id)
 				}
 			}
 
@@ -316,9 +314,14 @@ func TestSessionStatusCompactRowAndMonochromeLegend(t *testing.T) {
 				}
 			}
 
-			mustClick(t, tt, navWorkbenchCopy(locale, "DotSemFocused"))
-			if !tt.HasExactText(galleryText(locale, "sessionStandardMonoidle", map[string]any{"status": i18n.SessionStatusTextFor(locale, string(session.Hibernated))})) {
-				t.Fatal("quiet hibernation must use the small dot")
+			mustClick(t, tt, navWorkbenchCopy(locale, "DotSemMinimal"))
+			for _, tone := range []session.Tone{session.Running, session.Waiting, session.Error, session.Unknown, session.Idle} {
+				if !tt.HasExactText(sessionStatusCopy(locale, "Minimal"+string(tone))) {
+					t.Fatalf("minimal legend missing %s", tone)
+				}
+			}
+			if after, ok := tt.Find(sessionStatusCopy(locale, "Sample")); !ok || after != title {
+				t.Fatalf("sample title moved in minimal mode: %v -> %v", title, after)
 			}
 			mustClick(t, tt, navWorkbenchCopy(locale, "DotSemFull"))
 			// Live locale switch while in monochrome updates legend text reactively.

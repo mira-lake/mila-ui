@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -198,7 +199,8 @@ func SessionHoverCardContent(o SessionHoverCardOptions) ui.Element {
 		ui.Dynamic(func() {
 			c := ui.Current()
 			tok := *tokens.Get()
-			st := readSessionStatus(o.Status)
+			active := readIntFunc(o.ActiveWorkers)
+			st := readSessionStatus(o.Status).withActiveWorkers(active)
 			unread := session.HasUnread(st.Tone, st.Unread)
 
 			renderSessionHoverHeader(tok, o, st, unread)
@@ -213,7 +215,7 @@ func SessionHoverCardContent(o SessionHoverCardOptions) ui.Element {
 			if o.Workers != nil {
 				workers = o.Workers()
 			}
-			renderSessionHoverWorkers(c, tok, o, workers, readIntFunc(o.ActiveWorkers), readIntFunc(o.FamilyWorkers))
+			renderSessionHoverWorkers(c, tok, o, workers, active, readIntFunc(o.FamilyWorkers))
 		})
 	})
 	return root
@@ -252,14 +254,20 @@ func renderSessionHoverHeader(tok theme.Tokens, o SessionHoverCardOptions, statu
 		if statusOpts.QueuePaused {
 			statusOpts.ReservePauseSlot = true
 		}
+		showMark := statusOpts.Semantics != session.DotMinimal || statusOpts.QueuePaused || !statuscore.Tone(statusOpts.Tone).MinimalBlank()
 		summary := prop.ReadText(o.StatusSummary)
 		if summary == "" {
 			tone := statusOpts.Tone
 			if tone == session.Idle && statusOpts.Unread {
 				tone = session.Unread
 			}
-			summary = session.StatusText(tone)
-			if unread && tone != session.Unread {
+			useLabel := !showMark && statusOpts.Label != ""
+			if useLabel {
+				summary = statusOpts.Label
+			} else {
+				summary = session.StatusText(tone)
+			}
+			if unread && (tone != session.Unread || useLabel) {
 				summary = i18n.Text("sessionWithUnread", map[string]any{"status": summary})
 			}
 			if statusOpts.QueuePaused {
@@ -267,14 +275,16 @@ func renderSessionHoverHeader(tok theme.Tokens, o SessionHoverCardOptions, statu
 			}
 		}
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Align(s.Center)).Children(func() {
-			session.StatusDot(func() session.Tone { return statusOpts.Tone }, session.StatusOptions{
-				Unread:           prop.Flag(statusOpts.Unread),
-				QueuePaused:      prop.Flag(statusOpts.QueuePaused),
-				ReservePauseSlot: statusOpts.ReservePauseSlot,
-				Semantics:        statusOpts.Semantics,
-				Saturation:       statusOpts.Saturation,
-				Label:            prop.Str(statusOpts.Label),
-			})
+			if showMark {
+				session.StatusDot(func() session.Tone { return statusOpts.Tone }, session.StatusOptions{
+					Unread:           prop.Flag(statusOpts.Unread),
+					QueuePaused:      prop.Flag(statusOpts.QueuePaused),
+					ReservePauseSlot: statusOpts.ReservePauseSlot,
+					Semantics:        statusOpts.Semantics,
+					Saturation:       statusOpts.Saturation,
+					Label:            prop.Str(statusOpts.Label),
+				})
+			}
 			ui.Text(summary).Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.LineHeight(1.4), s.TextColor(tok.Text.Secondary)).Selectable()
 		})
 	})

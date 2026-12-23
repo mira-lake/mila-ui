@@ -323,7 +323,7 @@ func navSortOptions(locale string) []segmented.SegmentOption {
 func navDotSemanticsOptions(locale string) []segmented.SegmentOption {
 	return []segmented.SegmentOption{
 		{ID: "full", Label: navWorkbenchCopy(locale, "DotSemFull")},
-		{ID: "focused", Label: navWorkbenchCopy(locale, "DotSemFocused")},
+		{ID: "minimal", Label: navWorkbenchCopy(locale, "DotSemMinimal")},
 	}
 }
 
@@ -521,19 +521,19 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 					}).Disabled(d.runtimeHidden)
 				})
 			})
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "DotSemanticsLabel")
 				ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
-				ui.Box().Style(style.Width(188), style.NoShrink(true)).Children(func() {
+				ui.Box().Style(style.Width(264), style.MaxWidth(style.Percent(100))).Children(func() {
 					segmented.Segmented(d.DotSemantics, navDotSemanticsOptions(locale), segmented.Options{
 						Label: prop.Str(label), Size: button.Small, Block: true,
 					})
 				})
 			})
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "DotSaturationLabel")
 				ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
-				ui.Box().Style(style.Width(220), style.NoShrink(true)).Children(func() {
+				ui.Box().Style(style.Width(264), style.MaxWidth(style.Percent(100))).Children(func() {
 					segmented.Segmented(d.DotSaturation, navDotSaturationOptions(locale), segmented.Options{
 						Label: prop.Str(label), Size: button.Small, Block: true,
 					})

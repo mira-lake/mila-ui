@@ -8920,6 +8920,7 @@ pkg x/session
   const Agents Tone = "agents"
   const DotFocused DotSemantics = 1
   const DotFull DotSemantics = 0
+  const DotMinimal DotSemantics = 1
   const DotMonochrome DotSaturation = 2
   const DotSoft DotSaturation = 1
   const DotStandard DotSaturation = 0

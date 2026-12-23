@@ -223,11 +223,11 @@ func TestProjectNavigationExamplesSmoke(t *testing.T) {
 		tt.SetLocale("en")
 		tt.Frame()
 
-		if err := tt.Click("Focused"); err != nil {
-			t.Fatalf("select Focused semantics: %v", err)
+		if err := tt.Click("Minimal"); err != nil {
+			t.Fatalf("select Minimal semantics: %v", err)
 		}
-		if dotSemantics.Peek() != "focused" {
-			t.Fatalf("dotSemantics = %q, want focused", dotSemantics.Peek())
+		if dotSemantics.Peek() != "minimal" {
+			t.Fatalf("dotSemantics = %q, want minimal", dotSemantics.Peek())
 		}
 	})
 }

@@ -5,11 +5,11 @@ import "testing"
 func TestSessionObservationsAndVisualPhases(t *testing.T) {
 	for _, tc := range []struct {
 		input, observation, phase Tone
-		unread, quiet, chromatic  bool
+		unread, blank, chromatic  bool
 		softMix                   float32
 	}{
-		{Idle, Idle, Idle, false, true, false, 1}, {Idle, Unread, Unread, true, false, true, .5},
-		{Unread, Unread, Unread, false, false, true, .5}, {Running, Running, Running, true, false, true, .5},
+		{Idle, Idle, Idle, false, true, false, 1}, {Idle, Unread, Unread, true, true, true, .5},
+		{Unread, Unread, Unread, false, true, true, .5}, {Running, Running, Running, true, false, true, .5},
 		{Waiting, Waiting, Waiting, true, false, true, .72}, {Interrupting, Interrupting, Running, false, false, true, .5},
 		{Agents, Agents, Agents, false, false, true, .5}, {Error, Error, Error, true, false, true, .72},
 		{Hibernated, Hibernated, Hibernated, true, true, false, 1}, {Offline, Offline, Offline, false, true, false, 1},
@@ -20,13 +20,16 @@ func TestSessionObservationsAndVisualPhases(t *testing.T) {
 		if got != tc.observation || tc.input.HasUnread(tc.unread) != (tc.unread || tc.input == Unread) {
 			t.Fatalf("observation for %q, unread=%t: %q", tc.input, tc.unread, got)
 		}
-		soft := got.Dot(true, Soft)
-		if soft != (Dot{Tone: tc.phase, Quiet: tc.quiet, Chromatic: tc.chromatic, MarkMix: tc.softMix, PauseMix: .65}) {
+		if got.MinimalBlank() != tc.blank {
+			t.Errorf("minimal blank for %q = %t", got, got.MinimalBlank())
+		}
+		soft := got.Dot(Soft)
+		if soft != (Dot{Tone: tc.phase, Chromatic: tc.chromatic, MarkMix: tc.softMix, PauseMix: .65}) {
 			t.Errorf("soft %q = %+v", got, soft)
 		}
 		for _, sat := range []Saturation{standard, Monochrome, 100} {
-			d := got.Dot(false, sat)
-			if d.Tone != tc.phase || d.Chromatic != tc.chromatic || d.Quiet || d.Monochrome != (sat == Monochrome) || d.MarkMix != 1 || d.PauseMix != 1 {
+			d := got.Dot(sat)
+			if d.Tone != tc.phase || d.Chromatic != tc.chromatic || d.Monochrome != (sat == Monochrome) || d.MarkMix != 1 || d.PauseMix != 1 {
 				t.Errorf("full %q, saturation %d = %+v", got, sat, d)
 			}
 		}

@@ -32,7 +32,7 @@ session.StatusDot(observedTone.Get, session.StatusOptions{
 ui.Text(func() string { return session.StatusText(observedTone.Get()) })
 ```
 
-| Supplied tone | Visual meaning |
+| Supplied tone | Default visual meaning |
 | --- | --- |
 | `session.Running` | Blue, gently breathing: executing |
 | `session.Waiting` | Steady amber: a question/approval needs attention; execution may continue |
@@ -47,8 +47,8 @@ ui.Text(func() string { return session.StatusText(observedTone.Get()) })
 
 Use `session.Offline` for a confirmed release or a session that has yet to
 start. Use `session.Unknown` while the connection is unverified. `session.Hibernated` represents an idle hibernated session that can resume
-when opened. Empty or unrecognized tones display `session.Unknown`. A known idle
-tone with `Unread: true` uses the green dot; active, waiting, interrupting,
+when opened. Empty or unrecognized tones display `session.Unknown`. In full mode an idle
+tone with `Unread: true` uses the green dot. Active, waiting, interrupting,
 subtask, hibernated, released, error and unknown marks retain their primary
 meaning while the program tag can independently stay green. `session.Unread` is
 also accepted as the earlier explicit idle/unread observation.
@@ -60,13 +60,19 @@ vertical pause bars beside the primary mark without obscuring it. When
 every row to keep the marks aligned when `QueuePaused` changes. Without
 either flag, the slot stays 12×14 DIP.
 
-`session.StatusOptions.Semantics` (`session.DotFull` default vs
-`session.DotFocused`) and `session.StatusOptions.Saturation`
-(`session.DotStandard` default, `session.DotSoft`, `session.DotMonochrome`) tune
-status-dot visual density independently of pill badge tinting. `session.DotFocused`
-shows idle and hibernated sessions as the same small muted dot. Released or
-unstarted sessions keep a small hollow ring. All marks retain their exact
-accessible labels and tooltips.
+Use `session.StatusOptions.Semantics` to select `session.DotFull` (the default)
+or `session.DotMinimal`. The existing name `session.DotFocused` is an alias for
+`session.DotMinimal`. Both modes keep exact accessible labels and tooltips.
+`session.StatusOptions.Saturation` controls dot color independently of pill
+tinting and accepts `session.DotStandard` (the default), `session.DotSoft`
+or `session.DotMonochrome`.
+
+`session.DotMinimal` keeps the slot empty for idle, hibernated, released and
+unstarted sessions. Pair it with `session.ProgramTag` or another independent
+unread cue. A neutral dot indicates a running session or subtask, a ring
+requests attention and a rounded square signals an error. Reconnecting arcs
+and queue pause bars stay visible. Reduced motion holds the dot still.
+
 `session.UnreadInk(tok, saturation)` matches leading unread accents to the
 chosen dot saturation mode (alongside `session.UnreadColor(tok)`), falling back
 to active window scoped tokens when `tok` is `nil`.

@@ -3,6 +3,7 @@ package sidebar_test
 import (
 	"bytes"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -532,10 +533,11 @@ func TestWorkspaceTreeIndependentStatusDotSettings(t *testing.T) {
 	}
 	sem := session.DotFull
 	sat := session.DotStandard
-	hibText := ""
+	var hibText, agentsText string
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		hibText = session.StatusText(session.Hibernated)
+		agentsText = session.StatusText(session.Agents)
 		ui.DynamicOn(func() [2]uint8 {
 			data.track()
 			return [2]uint8{uint8(sem), uint8(sat)}
@@ -546,6 +548,7 @@ func TestWorkspaceTreeIndependentStatusDotSettings(t *testing.T) {
 			}, sidebar.WorkspaceTreeOptions{
 				Label:               prop.Str("Nav"),
 				ShowWorktrees:       true,
+				HideWorkerBadges:    true,
 				StatusDotSemantics:  session.DotSemantics(k[0]),
 				StatusDotSaturation: session.DotSaturation(k[1]),
 			}).Style(style.Width(320)).Style(style.Height(220))
@@ -554,22 +557,11 @@ func TestWorkspaceTreeIndependentStatusDotSettings(t *testing.T) {
 	tt.SetLocale("en")
 	basePix := append([]byte(nil), tt.Image().Pix...)
 
-	sem = session.DotFocused
-	data.publish()
-	tt.Frame()
-	focusedPix := append([]byte(nil), tt.Image().Pix...)
-	if string(focusedPix) == string(basePix) {
-		t.Fatal("StatusDotSemantics=SessionDotFocused produced no visual change on hibernated row")
-	}
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Hibernated · "+hibText); !ok {
-		t.Fatalf("focused semantics altered hibernated accessible label (want %q)", "Hibernated · "+hibText)
-	}
-
 	sat = session.DotSoft
 	data.publish()
 	tt.Frame()
 	softPix := append([]byte(nil), tt.Image().Pix...)
-	if string(softPix) == string(focusedPix) {
+	if bytes.Equal(softPix, basePix) {
 		t.Fatal("StatusDotSaturation=SessionDotSoft produced no visual change")
 	}
 
@@ -579,6 +571,46 @@ func TestWorkspaceTreeIndependentStatusDotSettings(t *testing.T) {
 	monoPix := append([]byte(nil), tt.Image().Pix...)
 	if string(monoPix) == string(softPix) {
 		t.Fatal("StatusDotSaturation=SessionDotMonochrome produced no visual change")
+	}
+
+	title, ok := tt.Find("Hibernated")
+	if !ok {
+		t.Fatal("missing resting title")
+	}
+	sem = session.DotMinimal
+	data.publish()
+	tt.Frame()
+	if after, found := tt.Find("Hibernated"); !found || after != title || bytes.Equal(tt.Image().Pix, monoPix) {
+		t.Fatalf("minimal mode must change the marks without moving the title: %v -> %v", title, after)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Hibernated · "+hibText); !ok {
+		t.Fatalf("minimal display lost the hibernation label %q", hibText)
+	}
+	row := &projects[0].Worktrees[0].Sessions[0]
+	row.Status = sidebar.SessionStatus{Tone: session.Unread}
+	data.publish()
+	tt.Frame()
+	found := false
+	for _, item := range tt.AccessAll() {
+		if item.Role == ui.RoleTreeItem && strings.HasPrefix(item.Name, "Active run") {
+			found = strings.Contains(item.Name, agentsText) && strings.Contains(item.Name, "Unread replies")
+		}
+	}
+	if !found {
+		t.Fatal("minimal row must retain both active workers and unread replies")
+	}
+	active := bytes.Clone(tt.Image().Pix)
+	row.Status = sidebar.SessionStatus{Tone: session.Agents, Unread: true}
+	data.publish()
+	tt.Frame()
+	if !bytes.Equal(active, tt.Image().Pix) {
+		t.Fatal("idle with active workers lost its running mark or unread cue")
+	}
+	row.Status.Unread = false
+	data.publish()
+	tt.Frame()
+	if bytes.Equal(active, tt.Image().Pix) {
+		t.Fatal("monochrome row without a provider icon lost its unread cue")
 	}
 }
 

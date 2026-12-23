@@ -559,14 +559,14 @@ settings.Page(settings.PageOptions{MaxWidth: 720, Gap: 16}, func() {
 			})
 		})
 		s.Row(settings.RowOptions{
-			Title:       prop.Str("Status dot semantics"),
-			Description: prop.Str("Choose full status tones or focus-only emphasis."),
+			Title:       prop.Str("Status display"),
+			Description: prop.Str("Minimal leaves resting rows blank and keeps unread cues on the left."),
 		}, func() {
 			segmented.Segmented(dotSemantics, []segmented.SegmentOption{
 				{ID: "full", Label: "Full"},
-				{ID: "focused", Label: "Focused"},
+				{ID: "minimal", Label: "Minimal"},
 			}, segmented.Options{
-				Label: prop.Str("Status dot semantics"),
+				Label: prop.Str("Status display"),
 				Size:  button.Small,
 			})
 		})
@@ -580,8 +580,8 @@ type treePrefs struct {
 readPrefs := func() treePrefs {
 	model.Filter.Track()
 	sem := session.DotFull
-	if dotSemantics.Get() == "focused" {
-		sem = session.DotFocused
+	if dotSemantics.Get() == "minimal" {
+		sem = session.DotMinimal
 	}
 	return treePrefs{
 		showWorktrees: model.Prefs.ShowWorktrees(),

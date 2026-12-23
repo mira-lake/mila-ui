@@ -119,8 +119,8 @@ See the [shared undo button contract](button.md#timed-undo-and-reservoir-fill).
 The provider glyph turns the shared unread green when the caller supplies
 `session.HasUnread(observation.Tone, observation.Unread)`. The example includes
 both running/unread and idle/unread conversations. Running, waiting and other
-primary status dots keep their existing meanings; idle with unread uses the
-shared green status dot. Opening a conversation invokes `confirmOriginalRead(id)`,
+primary status dots keep their existing meanings. Full mode
+also shows a green status dot for idle conversations with unread replies. Opening a conversation invokes `confirmOriginalRead(id)`,
 including reopening the already-current conversation. The standalone gallery
 simulates an immediate accepted read and clears green; running/waiting keep their
 primary tones, and the explicit unread tone returns to idle. The read hook
@@ -435,9 +435,12 @@ preview and status-dot legend to organize every orthogonal navigation setting:
 - **Inline badges & pill tint**: `HideWorkerBadges`, `RuntimeTagMode`, and
   `BadgeTint` follows the appearance default. Use `theme.TintPercent(0)` for monochrome.
 - **Semantic status dots (independent of pill tint)**:
-  `StatusDotSemantics` (`session.DotFull` or `session.DotFocused`) and
+  `StatusDotSemantics` (`session.DotFull` or `session.DotMinimal`) and
   `StatusDotSaturation` (`session.DotStandard`, `session.DotSoft`,
-  `session.DotMonochrome`).
+  `session.DotMonochrome`). Minimal keeps resting rows clear and signals
+  running subtasks even when worker counts are hidden. The provider icon
+  signals unread replies. In monochrome or without an icon, unread titles
+  carry a stronger weight.
 - **Slow hover cards**: enable toggle, warm-handoff pacing, and drag-reorderable
   session metadata fields via `ui/reorderlist`.
 - **Dual spotlight shortcuts**: enable toggles and modifier customization for

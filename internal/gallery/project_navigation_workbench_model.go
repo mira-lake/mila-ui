@@ -131,8 +131,12 @@ func (d *navWorkbenchDemo) runtimeTagMode() sidebar.RuntimeTagMode {
 }
 
 func (d *navWorkbenchDemo) dotSemantics() session.DotSemantics {
-	if d.DotSemantics.Get() == "focused" {
-		return session.DotFocused
+	return navDotSemantics(d.DotSemantics.Get())
+}
+
+func navDotSemantics(id string) session.DotSemantics {
+	if id == "minimal" {
+		return session.DotMinimal
 	}
 	return session.DotFull
 }
@@ -887,8 +891,8 @@ func (d *navWorkbenchDemo) summaryLine(locale string) string {
 		tree = navWorkbenchCopy(locale, "SummaryFlattened")
 	}
 	dot := navWorkbenchCopy(locale, "DotSemFull")
-	if d.DotSemantics.Get() == "focused" {
-		dot = navWorkbenchCopy(locale, "DotSemFocused")
+	if d.dotSemantics() == session.DotMinimal {
+		dot = navWorkbenchCopy(locale, "DotSemMinimal")
 	}
 	tint := navWorkbenchTintReadout(locale, d.BadgeTintEdit.PreviewTint(d.BadgeTint.Get()))
 	return tree + " · " + dot + " · " + tint

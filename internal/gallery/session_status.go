@@ -44,10 +44,7 @@ func (d *sessionStatusDemo) init() {
 }
 
 func (d *sessionStatusDemo) semantics() session.DotSemantics {
-	if d.Semantics.Get() == "focused" {
-		return session.DotFocused
-	}
-	return session.DotFull
+	return navDotSemantics(d.Semantics.Get())
 }
 
 func (d *sessionStatusDemo) saturation() session.DotSaturation {
@@ -72,16 +69,11 @@ func sessionCaptionSize() style.Attr {
 }
 
 func sessionStatusLegendText(locale string, tone session.Tone, sem session.DotSemantics, sat session.DotSaturation) string {
-	quietHibernated := sem == session.DotFocused && tone == session.Hibernated
-	if sat == session.DotMonochrome {
-		shape := tone
-		if quietHibernated {
-			shape = session.Idle
-		}
-		return galleryText(locale, "sessionStandardMono"+string(shape), map[string]any{"status": i18n.SessionStatusTextFor(locale, string(tone))})
+	if sem == session.DotMinimal {
+		return sessionStatusCopy(locale, "Minimal"+string(tone))
 	}
-	if quietHibernated {
-		return sessionStatusCopy(locale, "FocusedHibernated")
+	if sat == session.DotMonochrome {
+		return galleryText(locale, "sessionStandardMono"+string(tone), map[string]any{"status": i18n.SessionStatusTextFor(locale, string(tone))})
 	}
 	return sessionStatusCopy(locale, string(tone))
 }
@@ -189,7 +181,11 @@ func (s *State) sessionStatusDetail() documentDetail {
 							ui.DynamicOn(dotKey, func(k uint64) {
 								sem := session.DotSemantics(k >> 2)
 								sat := session.DotSaturation(k & 3)
-								for _, tone := range sessionStatusTones {
+								tones := sessionStatusTones
+								if sem == session.DotMinimal {
+									tones = []session.Tone{session.Running, session.Waiting, session.Error, session.Unknown, session.Idle}
+								}
+								for _, tone := range tones {
 									tone := tone
 									ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(theme.SpaceControl)).Children(func() {
 										session.StatusDot(func() session.Tone { return tone }, session.StatusOptions{

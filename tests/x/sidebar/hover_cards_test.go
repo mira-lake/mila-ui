@@ -17,6 +17,54 @@ import (
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
+func TestMinimalSessionHoverStatus(t *testing.T) {
+	st := ui.NewSignal(sidebar.SessionStatus{Tone: session.Idle, Semantics: session.DotMinimal})
+	active := ui.NewSignal(0)
+	var agents, idle string
+	tt := testkit.New(t, func() {
+		agents = session.StatusText(session.Agents)
+		idle = session.StatusText(session.Idle)
+		sidebar.SessionHoverCardContent(sidebar.SessionHoverCardOptions{
+			Title: prop.Str("Build"), Status: st.Get, ActiveWorkers: active.Get,
+		})
+	}, testkit.WithSize(480, 270), testkit.WithReduceMotion(true)).Tester
+	tt.SetLocale("en")
+	tt.Frame()
+	title, ok := tt.Find("Build")
+	if !ok {
+		t.Fatal("missing card title")
+	}
+	if summary, found := tt.Find(idle); !found || summary.X != title.X {
+		t.Errorf("quiet summary should align with title: %v, %v", summary, title)
+	}
+	for _, tone := range []session.Tone{session.Idle, session.Hibernated, session.Offline, session.Unread} {
+		st.Set(sidebar.SessionStatus{Tone: tone, Semantics: session.DotMinimal})
+		tt.Frame()
+		if _, exists := tt.AccessByRole(ui.RoleStatus, ""); exists {
+			t.Errorf("quiet %s still occupies the mark slot", tone)
+		}
+	}
+	active.Set(1)
+	tt.Frame()
+	name := agents + " · Unread replies"
+	mark, hasMark := tt.AccessByRole(ui.RoleStatus, name)
+	summary, hasText := tt.AccessByRole(ui.RoleText, name)
+	if !hasMark || !hasText || summary.Bounds.X <= mark.Bounds.X {
+		t.Fatalf("missing active mark or unread status: %v, %v", mark.Bounds, summary.Bounds)
+	}
+	active.Set(0)
+	st.Set(sidebar.SessionStatus{Tone: session.Idle, Semantics: session.DotMinimal, Label: "Complete", Unread: true})
+	tt.Frame()
+	if !tt.HasExactText("Complete · Unread replies") {
+		t.Fatal("quiet summary lost the host label or unread state")
+	}
+	st.Set(sidebar.SessionStatus{Tone: session.Idle, Semantics: session.DotMinimal, QueuePaused: true})
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleStatus, ""); !ok {
+		t.Fatal("lost independent pause mark")
+	}
+}
+
 func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T) {
 	var scope hovercard.Scope
 	disabled := ui.NewSignal(false)

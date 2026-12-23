@@ -108,6 +108,7 @@ func (r *workspaceRow) read() *workspaceData {
 		if dot.Saturation == session.DotStandard {
 			dot.Saturation = o.StatusDotSaturation
 		}
+		*dot = dot.withActiveWorkers(sess.ActiveWorkers)
 		d.unread = session.HasUnread(dot.Tone, dot.Unread)
 		d.dim = d.mode == workspaceSpotlightWorktree && !workspaceSessionHighlightsInWorktreePeek(d.wt, *sess, d.unread)
 	}
@@ -702,6 +703,10 @@ func (r *workspaceRow) sessionLeading() {
 		ink, weight := t.Text.Primary, s.Weight(400)
 		if d.selected {
 			ink, weight = t.Selection.Text, 500
+		}
+		if d.unread && d.session.Status.Semantics == session.DotMinimal &&
+			(d.session.ProviderIcon == nil || d.session.Status.Saturation == session.DotMonochrome) {
+			weight = 600
 		}
 		if d.dim {
 			ink = t.Text.Secondary

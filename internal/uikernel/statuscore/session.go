@@ -39,6 +39,12 @@ func (t Tone) Effective(unread bool) Tone {
 	}
 }
 
+// MinimalBlank reports whether minimal mode omits the primary mark.
+// A paused queue can still supply its own indicator.
+func (t Tone) MinimalBlank() bool {
+	return t == Idle || t == Unread || t == Hibernated || t == Offline
+}
+
 // Saturation controls the strength of chromatic indicators.
 type Saturation uint8
 
@@ -51,20 +57,18 @@ const (
 // Dot describes the mark's visual phase and the fraction of semantic color
 // to mix into a neutral mark. The pause mark is independent of the phase.
 type Dot struct {
-	Tone                         Tone
-	Quiet, Chromatic, Monochrome bool
-	MarkMix, PauseMix            float32
+	Tone                  Tone
+	Chromatic, Monochrome bool
+	MarkMix, PauseMix     float32
 }
 
 // Dot folds an effective tone into its visual phase without changing its label.
-func (t Tone) Dot(focused bool, sat Saturation) Dot {
+func (t Tone) Dot(sat Saturation) Dot {
 	if t == Interrupting {
 		t = Running
 	}
 	d := Dot{Tone: t, MarkMix: 1, PauseMix: 1, Monochrome: sat == Monochrome}
 	switch t {
-	case Idle, Hibernated, Offline:
-		d.Quiet = focused
 	case Running, Agents, Unread, Waiting, Error:
 		d.Chromatic = true
 	}

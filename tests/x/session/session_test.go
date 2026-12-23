@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -287,6 +288,27 @@ func TestSessionStatusPaintOnlyMotionAndSettling(t *testing.T) {
 		if offscreen.FrameRequested() || offscreen.Timers() != 0 {
 			t.Fatalf("an offscreen %s status marker kept requesting frames", tone)
 		}
+	}
+}
+
+func TestSessionStatusMinimalWorkerPulseSettles(t *testing.T) {
+	tone := ui.NewSignal(session.Agents)
+	tt := testkit.New(t, func() {
+		session.StatusDot(tone.Get, session.StatusOptions{Semantics: session.DotMinimal})
+	}, testkit.WithSize(60, 40))
+	before := bytes.Clone(tt.Image().Pix)
+	tt.Advance(550 * time.Millisecond)
+	if bytes.Equal(before, tt.Image().Pix) {
+		tt.Advance(550 * time.Millisecond)
+	}
+	if bytes.Equal(before, tt.Image().Pix) {
+		t.Fatal("missing minimal worker pulse")
+	}
+	tone.Set(session.Idle)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatal("resting row kept the worker animation alive")
 	}
 }
 
@@ -664,22 +686,54 @@ func TestSessionStatusDotSemanticsAndSaturation(t *testing.T) {
 			if bytes.Equal(idleFull, hibFull) {
 				t.Fatalf("%s: full semantics collapsed idle and hibernated", mode)
 			}
-			idleFocused, idleFocusedName := renderDot(session.Idle, session.StatusOptions{Semantics: session.DotFocused})
-			hibFocused, hibFocusedName := renderDot(session.Hibernated, session.StatusOptions{Semantics: session.DotFocused})
-			if !bytes.Equal(idleFocused, hibFocused) {
-				t.Fatalf("%s: focused semantics did not unify idle and hibernated resting dots", mode)
+			if idleFullName == hibFullName {
+				t.Fatal("idle and hibernated labels must remain distinct")
 			}
-			if idleFocusedName != idleFullName || hibFocusedName != hibFullName || idleFocusedName == hibFocusedName {
-				t.Fatalf("%s: focused semantics lost honest accessible labels: idle=%q hib=%q", mode, idleFocusedName, hibFocusedName)
+			minimal := session.StatusOptions{Semantics: session.DotMinimal, ReservePauseSlot: true}
+			blank, name := renderDot(session.Idle, minimal)
+			if name != idleFullName || bytes.Equal(blank, idleFull) {
+				t.Fatal("minimal mode must clear the resting mark but keep its name")
 			}
-			runFull, _ := renderDot(session.Running, session.StatusOptions{Semantics: session.DotFull})
-			runFocused, _ := renderDot(session.Running, session.StatusOptions{Semantics: session.DotFocused})
-			if !bytes.Equal(runFull, runFocused) {
-				t.Fatalf("%s: focused semantics altered active running dot", mode)
+			for i := 4; i < len(blank); i += 4 {
+				if !bytes.Equal(blank[i:i+4], blank[:4]) {
+					t.Fatal("resting mark painted in minimal mode")
+				}
 			}
-			errFocused, _ := renderDot(session.Error, session.StatusOptions{Semantics: session.DotFocused})
-			if bytes.Equal(errFocused, idleFocused) {
-				t.Fatalf("%s: focused semantics quieted urgent error dot", mode)
+			for _, tone := range []session.Tone{session.Hibernated, session.Offline, session.Unread} {
+				quiet, label := renderDot(tone, minimal)
+				_, full := renderDot(tone, session.StatusOptions{})
+				if !bytes.Equal(quiet, blank) || label != full {
+					t.Fatalf("minimal %s: pixels or label changed, got %q, want %q", tone, label, full)
+				}
+			}
+			neutral, _ := renderDot(session.Running, minimal)
+			colored, _ := renderDot(session.Running, session.StatusOptions{ReservePauseSlot: true})
+			if bytes.Equal(neutral, colored) {
+				t.Fatal("minimal activity still uses the full color mark")
+			}
+			for _, sat := range []session.DotSaturation{session.DotStandard, session.DotSoft, session.DotMonochrome} {
+				minimal.Saturation = sat
+				run, runLabel := renderDot(session.Running, minimal)
+				background, agentLabel := renderDot(session.Agents, minimal)
+				if !bytes.Equal(run, neutral) || !bytes.Equal(run, background) || runLabel == agentLabel {
+					t.Fatal("active marks should match without conflating labels")
+				}
+				marks := [][]byte{blank}
+				for _, tone := range []session.Tone{session.Running, session.Waiting, session.Error, session.Unknown} {
+					pixels, _ := renderDot(tone, minimal)
+					for _, prior := range marks {
+						if bytes.Equal(pixels, prior) {
+							t.Fatalf("indistinct minimal %s at saturation %d", tone, sat)
+						}
+					}
+					marks = append(marks, pixels)
+				}
+			}
+			minimal.Saturation = session.DotStandard
+			minimal.QueuePaused, minimal.Unread = prop.True, prop.True
+			paused, label := renderDot(session.Idle, minimal)
+			if bytes.Equal(paused, blank) || !strings.Contains(strings.ToLower(label), "paused") || !strings.Contains(strings.ToLower(label), "unread") {
+				t.Fatalf("lost pause or unread in minimal mode: %q", label)
 			}
 
 			runStd, _ := renderDot(session.Running, session.StatusOptions{QueuePaused: prop.True, Saturation: session.DotStandard})

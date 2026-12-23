@@ -48,20 +48,20 @@ const (
 	Error Tone = "error"
 )
 
-// DotSemantics controls how many session tones keep distinct visual
-// emphasis on a [StatusDot]. The zero value is [DotFull], which
-// preserves the full visual vocabulary. [DotFocused]
-// keeps active, attention, and reconnecting states visually distinct while
-// quieting resting idle and hibernated rows to a uniform faint dot; accessible
-// labels and tooltips always report the exact observation.
+// DotSemantics selects which session marks [StatusDot] draws. Both modes
+// keep the full observation in accessible labels and tooltips.
 type DotSemantics uint8
 
 const (
-	// DotFull renders the full set of session glyphs.
+	// DotFull renders the full set of session glyphs and is the default.
 	DotFull DotSemantics = iota
-	// DotFocused emphasizes active, attention, unread, error, and
-	// reconnecting signals while quieting idle and hibernated states.
-	DotFocused
+	// DotMinimal leaves resting rows blank. Display unread separately,
+	// for example with [ProgramTag].
+	DotMinimal
+	// DotFocused names the same display mode as [DotMinimal].
+	//
+	// Deprecated: Use [DotMinimal].
+	DotFocused = DotMinimal
 )
 
 // DotSaturation scales the chromatic strength of a [StatusDot]
@@ -96,7 +96,7 @@ type StatusOptions struct {
 	QueuePaused prop.Bool
 	// ReservePauseSlot reserves the wider 28-by-14 DIP slot even while QueuePaused is false.
 	ReservePauseSlot bool
-	// Semantics selects [DotFull] (default) or [DotFocused] visual emphasis for resting states.
+	// Semantics selects [DotFull] (default) or [DotMinimal].
 	Semantics DotSemantics
 	// Saturation scales chromatic strength ([DotStandard], [DotSoft], or [DotMonochrome]).
 	Saturation DotSaturation
@@ -192,7 +192,7 @@ const sessionPulsePeriod = 2200 * time.Millisecond
 // amber pause bars appear beside it). A nil tone getter defaults to
 // [Unknown]. Running and unknown motion are paint-only. Marks schedule
 // no animation in inactive or hidden windows, offscreen, while disabled, or
-// under reduced motion. Hibernated uses a dashed circle, confirmed
+// under reduced motion. In full mode, hibernation uses a dashed circle, confirmed
 // released/not-started uses a complete hollow circle, and unknown/reconnecting
 // uses a neutral spinning arc (static when paused).
 func StatusDot(tone func() Tone, o StatusOptions) ui.Element {
@@ -273,13 +273,13 @@ func StatusDot(tone func() Tone, o StatusOptions) ui.Element {
 		tok := *paintutil.PainterTokens(p.Theme(), tokens.Peek())
 
 		effTone := effectiveTone(rawTone, unread)
-		st := statuscore.Tone(effTone).Dot(o.Semantics == DotFocused, statuscore.Saturation(o.Saturation))
+		st := statuscore.Tone(effTone).Dot(statuscore.Saturation(o.Saturation))
 		resolvedTone := Tone(st.Tone)
 		color, pauseColor := dotColors(tok, st)
 
-		subtle, control, primary := tok.Border.Subtle, tok.Border.Control, tok.Text.Primary
+		control, primary := tok.Border.Control, tok.Text.Primary
 		if tok.Mode != theme.AppearanceLight {
-			subtle, control = tok.Text.Tertiary, tok.Text.Secondary
+			control = tok.Text.Secondary
 		}
 
 		cx := r.X + r.W/2
@@ -294,14 +294,20 @@ func StatusDot(tone func() Tone, o StatusOptions) ui.Element {
 			p.Fill(ui.Rect{X: bar1X, Y: barY, W: barW, H: barH}, pauseColor, barRadius)
 			p.Fill(ui.Rect{X: bar2X, Y: barY, W: barW, H: barH}, pauseColor, barRadius)
 		}
-		if st.Quiet {
-			quietBox := ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}
-			if resolvedTone == Offline {
-				p.Border(quietBox, subtle, 1, 2.5)
+		if o.Semantics == DotMinimal {
+			if st.Tone.MinimalBlank() {
 				return
 			}
-			p.Fill(quietBox, subtle, 2.5)
-			return
+			switch resolvedTone {
+			case Running, Agents:
+				resolvedTone, color = Running, tok.Text.Secondary
+			case Waiting, Error:
+				if st.Monochrome {
+					color = primary
+				}
+				paintAttention(p, resolvedTone, cx, cy, color)
+				return
+			}
 		}
 		box := ui.Rect{X: cx - 3.5, Y: cy - 3.5, W: 7, H: 7}
 		if resolvedTone == Hibernated {
@@ -313,7 +319,7 @@ func StatusDot(tone func() Tone, o StatusOptions) ui.Element {
 			return
 		}
 		isReduced := reduced.Peek() || p.ReduceMotion()
-		moving := !isReduced && !st.Quiet && !p.Disabled() && (resolvedTone == Running || resolvedTone == Unknown)
+		moving := !isReduced && !p.Disabled() && (resolvedTone == Running || resolvedTone == Unknown)
 		var animRect ui.Rect
 		animate := false
 		if moving {
@@ -338,7 +344,7 @@ func StatusDot(tone func() Tone, o StatusOptions) ui.Element {
 			return
 		}
 		ink := color
-		if st.Monochrome {
+		if st.Monochrome && o.Semantics != DotMinimal {
 			if !animate {
 				paintMonochromeDot(p, control, primary, resolvedTone, cx, cy, box, color)
 				return
@@ -361,16 +367,21 @@ func paintPulse(p *ui.Painter, box, halo ui.Rect, color s.Color, pace motion.Fra
 	motion.RequestFrame(p, pace)
 }
 
+func paintAttention(p *ui.Painter, tone Tone, cx, cy float32, ink s.Color) {
+	if tone == Waiting {
+		p.Border(ui.Rect{X: cx - 4, Y: cy - 4, W: 8, H: 8}, ink, 2, 4)
+	} else {
+		p.Fill(ui.Rect{X: cx - 3.5, Y: cy - 3.5, W: 7, H: 7}, ink, 1.5)
+	}
+}
+
 // paintMonochromeDot distinguishes every non-hollow/non-arc tone through
 // shape, contrast, and motion so monochrome and reduced-motion states remain
 // visually separable without color cues.
 func paintMonochromeDot(p *ui.Painter, control, primary s.Color, tone Tone, cx, cy float32, box ui.Rect, color s.Color) {
 	switch tone {
-	case Error:
-		p.Fill(box, primary, 1.5)
-	case Waiting:
-		ring := ui.Rect{X: cx - 4, Y: cy - 4, W: 8, H: 8}
-		p.Border(ring, primary, 2, 4)
+	case Error, Waiting:
+		paintAttention(p, tone, cx, cy, primary)
 	case Agents:
 		p.Fill(ui.Rect{X: cx - 4.25, Y: cy - 1.75, W: 3.5, H: 3.5}, color, 1.75)
 		p.Fill(ui.Rect{X: cx + 0.75, Y: cy - 1.75, W: 3.5, H: 3.5}, color, 1.75)
@@ -449,7 +460,7 @@ func UnreadColor(tok *theme.Tokens) s.Color {
 // pass tokens.Get() from [theme.TokensOf] inside reactive closures to track theme changes.
 func UnreadInk(tok *theme.Tokens, sat DotSaturation) s.Color {
 	resolved := resolveTokens(tok)
-	st := statuscore.Unread.Dot(false, statuscore.Saturation(sat))
+	st := statuscore.Unread.Dot(statuscore.Saturation(sat))
 	if st.Monochrome {
 		return resolved.Text.Primary
 	}

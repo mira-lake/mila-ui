@@ -126,6 +126,14 @@ type SessionStatus struct {
 	Label string
 }
 
+func (st SessionStatus) withActiveWorkers(active int) SessionStatus {
+	if st.Semantics == session.DotMinimal && active > 0 && (st.Tone == session.Idle || st.Tone == session.Unread) {
+		st.Unread = session.HasUnread(st.Tone, st.Unread)
+		st.Tone = session.Agents
+	}
+	return st
+}
+
 // WorkspaceSession describes one persistent single-line session row
 // (such as RuntimeAgent or resumable RuntimeCLI) in a [WorkspaceTree].
 type WorkspaceSession struct {
@@ -190,9 +198,9 @@ type WorkspaceTreeOptions struct {
 	HideWorkerBadges bool
 	// BadgeTint controls decorative badge color. Its zero value follows the appearance.
 	BadgeTint theme.Tint
-	// StatusDotSemantics defaults to [session.DotFull]. In [session.DotFocused],
-	// idle and hibernated sessions share a small muted dot, while released
-	// or unstarted sessions keep a small hollow ring.
+	// StatusDotSemantics defaults to [session.DotFull]. [session.DotMinimal]
+	// leaves resting marks blank. The provider icon signals unread content,
+	// with stronger title weight in monochrome or without an icon.
 	StatusDotSemantics session.DotSemantics
 	// StatusDotSaturation scales semantic status dot color saturation
 	// independently of pill badge tinting (standard, soft, or monochrome).

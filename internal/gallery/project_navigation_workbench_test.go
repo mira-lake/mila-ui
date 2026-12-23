@@ -243,6 +243,24 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	}
 }
 
+func TestProjectNavigationStatusControlsFitOneRow(t *testing.T) {
+	var d navWorkbenchDemo
+	d.init("en")
+	t.Cleanup(d.close)
+	tt := newGalleryTester(t, func() {
+		renderNavWorkbenchSideControls(&d, nil)
+	}, 760, 1600, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	tt.Frame()
+	for _, pair := range [][2]string{{"Full", "Minimal"}, {"Standard", "Mono"}} {
+		first, ok := tt.AccessByRole(ui.RoleRadio, pair[0])
+		last, found := tt.AccessByRole(ui.RoleRadio, pair[1])
+		if !ok || !found || first.Bounds.Y != last.Bounds.Y {
+			t.Errorf("%s and %s should share a row: %v, %v", pair[0], pair[1], first.Bounds, last.Bounds)
+		}
+	}
+}
+
 func TestProjectNavigationWorkbenchCompactMetricsPreserved(t *testing.T) {
 	var d navWorkbenchDemo
 	d.init("zh-Hans")
