@@ -6,10 +6,29 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 	"github.com/mira-lake/mila-ui/x/session"
 )
+
+func TestProjectNavigationWorkbenchNarrowPreview(t *testing.T) {
+	const width, inset = 280, 60
+	s := New()
+	t.Cleanup(s.Close)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.PaddingX(inset)).Children(func() {
+			s.projectNavigationWorkbenchSections().Stages[0].Preview(width)
+		})
+	}, width+2*inset, 640, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "docs-site")
+	if !ok {
+		t.Fatal("missing project row")
+	}
+	if b := row.Bounds; b.X < inset || b.X+b.W > inset+width || b.W <= 0 {
+		t.Fatalf("project row outside narrow preview: %+v", b)
+	}
+}
 
 func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	entry, ok := LookupCatalogCode("ProjectNavigation-04")

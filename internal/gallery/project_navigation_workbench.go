@@ -375,7 +375,7 @@ func renderNavWorkbenchPaneWith(d *navWorkbenchDemo, opts navWorkbenchPaneOption
 			}
 		})
 	}
-	wrapAttrs := []style.Attr{}
+	wrapAttrs := []style.Attr{style.MaxWidth(style.Percent(100))}
 	if opts.fillWidth {
 		wrapAttrs = append(wrapAttrs, style.Width(style.Fill), style.MinWidth(0))
 	}
