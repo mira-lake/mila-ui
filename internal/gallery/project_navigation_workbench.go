@@ -448,14 +448,14 @@ func (s *State) projectNavigationWorkbenchSections() documentDetail {
 			Preview: func(_ float32) {
 				c := ui.Current()
 				locale := c.Locale()
-				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
 					renderNavWorkbenchPane(d, openFullSettings, false)
 					ui.Text(func() string {
 						return galleryText(locale, "projectNavWorkbenchHint", map[string]any{
 							"jump": d.jumpModifierLabel(),
 							"peek": d.worktreePeekModifierLabel(),
 						})
-					}).Style(navCaption(), style.TextColor(style.Palette.TextMuted))
+					}).Style(navCaption(), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center))
 				})
 			},
 			SettingsTitle: navWorkbenchCopy(s.locale, "DebugControlsTitle"),

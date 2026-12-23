@@ -465,6 +465,11 @@ func TestComposerConversationExpansionColors(t *testing.T) {
 			check(false, false, false)
 			clickOriginalSize(t, tt, conversationDraftLabel)
 			tt.Type("MMMMMMMM")
+			// Send becomes available immediately. Sample its final colors after the transition.
+			if send, ok := tt.AccessByRole(ui.RoleButton, "Send"); !ok || send.Disabled {
+				t.Fatal("typing did not enable Send immediately")
+			}
+			tt.Advance(theme.DurationNormal)
 			check(true, false, true)
 			toggleConversationComposer(t, tt, "Collapse composer")
 			check(true, false, true)
