@@ -410,9 +410,10 @@ func TestFilesPanelCopyPathSubmenuAndShortcuts(t *testing.T) {
 		t.Fatalf("Cmd+Shift+Alt+C clipboard = %q, want docs/guide.md", tt.Clipboard())
 	}
 
-	// Row 2 displays the full absolute path and copies it on single left-click.
-	if !tt.HasText("/workspace/atlas/docs/guide.md") {
-		t.Fatalf("expected Row 2 to display full absolute path, got texts=%v", tt.Texts())
+	// Row 2 displays the relative path visually while preserving the full absolute
+	// path as accessible name, tooltip, and single-click copy payload.
+	if !tt.HasExactText("docs/guide.md") || !tt.HasText("/workspace/atlas/docs/guide.md") {
+		t.Fatalf("expected Row 2 to display relative path with full accessible path, got texts=%v", tt.Texts())
 	}
 	if err := tt.Click("/workspace/atlas/docs/guide.md"); err != nil {
 		t.Fatalf("single-click Row 2 absolute path: %v", err)

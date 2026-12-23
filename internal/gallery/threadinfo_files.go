@@ -146,6 +146,13 @@ func (m *threadInfoFilesModel) init() {
 			modified:  true,
 			content:   "package review\n\n// MarkViewed binds viewed state to the file's revision token.\nfunc MarkViewed(path, rev string) bool {\n\tif path == \"\" || rev == \"\" {\n\t\treturn false\n\t}\n\treturn store.SetRevision(path, rev)\n}\n",
 		},
+		"internal/review/inspector/reading/path_formatter.go": {
+			path:      "internal/review/inspector/reading/path_formatter.go",
+			revision:  1,
+			language:  "go",
+			sizeLabel: "0.4 KB",
+			content:   "package reading\n\n// FormatDisplayPath shortens deep parent segments while preserving the file name.\nfunc FormatDisplayPath(rel string) string {\n\treturn rel\n}\n",
+		},
 		"assets/diagram.svg": {
 			path:          "assets/diagram.svg",
 			revision:      1,
@@ -212,13 +219,26 @@ func (m *threadInfoFilesModel) rebuildTree() {
 		},
 		{
 			ID: "dir-internal", Name: "internal", Path: "internal", Directory: true, Loaded: true, Expanded: true,
-			ContainsChanges: dirty("internal/review/view.go"),
+			ContainsChanges: dirty("internal/review/view.go", "internal/review/inspector/reading/path_formatter.go"),
 			Children: []*filetree.FileNode{
 				{
 					ID: "dir-review", Name: "review", Path: "internal/review", Directory: true, Loaded: true, Expanded: true,
-					ContainsChanges: dirty("internal/review/view.go"),
+					ContainsChanges: dirty("internal/review/view.go", "internal/review/inspector/reading/path_formatter.go"),
 					Children: []*filetree.FileNode{
 						leaf("review-view", "view.go", "internal/review/view.go"),
+						{
+							ID: "dir-inspector", Name: "inspector", Path: "internal/review/inspector", Directory: true, Loaded: true, Expanded: true,
+							ContainsChanges: dirty("internal/review/inspector/reading/path_formatter.go"),
+							Children: []*filetree.FileNode{
+								{
+									ID: "dir-reading", Name: "reading", Path: "internal/review/inspector/reading", Directory: true, Loaded: true, Expanded: true,
+									ContainsChanges: dirty("internal/review/inspector/reading/path_formatter.go"),
+									Children: []*filetree.FileNode{
+										leaf("review-path-formatter", "path_formatter.go", "internal/review/inspector/reading/path_formatter.go"),
+									},
+								},
+							},
+						},
 					},
 				},
 			},

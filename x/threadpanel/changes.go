@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -21,16 +22,17 @@ import (
 )
 
 type changesViewSnap struct {
-	data         ChangesData
-	activeScope  ChangeScope
-	dupPaths     map[string]bool
-	panelWidth   float32
-	streamWidth  float32
-	canDockIndex bool
-	indexDocked  bool
-	indexOnLeft  bool
-	diffLayout   editor.DiffLayout
-	bodyMode     int // 0: empty, 1: index on right, 2: index on left
+	data          ChangesData
+	activeScope   ChangeScope
+	dupPaths      map[string]bool
+	reviewedCount int
+	panelWidth    float32
+	streamWidth   float32
+	canDockIndex  bool
+	indexDocked   bool
+	indexOnLeft   bool
+	diffLayout    editor.DiffLayout
+	bodyMode      int // 0: empty, 1: index on right, 2: index on left
 }
 
 func derefChangesData(ptr *ChangesData) ChangesData {
@@ -99,7 +101,7 @@ func ChangesPanel(state *ChangesState, data *ui.Signal[*ChangesData], o ChangesO
 		})
 	}
 
-	buildSnap := func(d ChangesData, pw float32, hidden bool) *changesViewSnap {
+	buildSnap := func(d ChangesData, pw float32, hidden, reuseReviewed bool, prevReviewed int) *changesViewSnap {
 		state.ensureDefaults()
 		d.Files = dedupeChangeFiles(d.Files, d.AllowStaging)
 
@@ -138,6 +140,11 @@ func ChangesPanel(state *ChangesState, data *ui.Signal[*ChangesData], o ChangesO
 			state.pruneSnapshotState(nil, d.AllowStaging, nil, nil)
 		}
 
+		reviewedCount := prevReviewed
+		if !reuseReviewed {
+			reviewedCount = state.ReviewedCount(d.Files)
+		}
+
 		indexOnLeft := prefs.EffectiveIndexPosition() == FilesTreeLeft
 		bodyMode := 1
 		if len(d.Files) == 0 {
@@ -147,16 +154,17 @@ func ChangesPanel(state *ChangesState, data *ui.Signal[*ChangesData], o ChangesO
 		}
 
 		return &changesViewSnap{
-			data:         d,
-			activeScope:  activeScope,
-			dupPaths:     dupPaths,
-			panelWidth:   pw,
-			streamWidth:  streamWidth,
-			canDockIndex: canDockIndex,
-			indexDocked:  indexDocked,
-			indexOnLeft:  indexOnLeft,
-			diffLayout:   diffLayout,
-			bodyMode:     bodyMode,
+			data:          d,
+			activeScope:   activeScope,
+			dupPaths:      dupPaths,
+			reviewedCount: reviewedCount,
+			panelWidth:    pw,
+			streamWidth:   streamWidth,
+			canDockIndex:  canDockIndex,
+			indexDocked:   indexDocked,
+			indexOnLeft:   indexOnLeft,
+			diffLayout:    diffLayout,
+			bodyMode:      bodyMode,
 		}
 	}
 
@@ -164,7 +172,7 @@ func ChangesPanel(state *ChangesState, data *ui.Signal[*ChangesData], o ChangesO
 	initRev := ui.Untrack(func() uint64 { return state.changes() })
 	initPW := panelWidthSig.Peek()
 	initHidden := c.WindowHidden().Peek()
-	snapSig := ui.NewSignal(buildSnap(derefChangesData(initPtr), initPW, initHidden)).OwnedWrite()
+	snapSig := ui.NewSignal(buildSnap(derefChangesData(initPtr), initPW, initHidden, false, 0)).OwnedWrite()
 
 	query := state.bindString(&state.FilterQuery)
 
@@ -189,11 +197,12 @@ func ChangesPanel(state *ChangesState, data *ui.Signal[*ChangesData], o ChangesO
 		if ptr == lastPtr && rev == lastRev && pw == lastPW && hidden == lastHidden {
 			return
 		}
+		sameContent := ptr == lastPtr && rev == lastRev
 		lastPtr, lastRev, lastPW, lastHidden = ptr, rev, pw, hidden
 		if query.Peek() != state.FilterQuery {
 			query.Set(state.FilterQuery)
 		}
-		snapSig.Set(buildSnap(derefChangesData(ptr), pw, hidden))
+		snapSig.Set(buildSnap(derefChangesData(ptr), pw, hidden, sameContent, snapSig.Peek().reviewedCount))
 	})
 
 	openJump := func() {
@@ -416,22 +425,57 @@ func renderChangesTopBar(
 		return buildChangesOptionMenuGroups(c, state, prefs, f, snap.diffLayout, snap.streamWidth < changesSplitMinStreamWidth)
 	}
 
-	reviewedTooltip := func() string {
+	reviewed := ui.NewMemo(func() int { return snapReader.Get().reviewedCount })
+	fileCount := ui.NewMemo(func() int { return len(snapReader.Get().data.Files) })
+	reviewedCompact := ui.NewMemo(func() string {
+		total := fileCount.Get()
+		if total == 0 {
+			return ""
+		}
+		return fmt.Sprintf("%d/%d", reviewed.Get(), total)
+	})
+	reviewedFull := ui.NewMemo(func() string {
 		_ = c.Locale()
-		snap := snapReader.Get()
+		total := fileCount.Get()
+		if total == 0 {
+			return ""
+		}
 		return panelTextIn(c, "threadPanelChangesReviewedCount", map[string]any{
-			"reviewed": state.ReviewedCount(snap.data.Files),
-			"total":    len(snap.data.Files),
+			"reviewed": reviewed.Get(),
+			"total":    total,
 		})
-	}
+	})
+	reviewedTooltip := reviewedFull.Get
 	reviewedInk := theme.Color(func(tok *theme.Tokens) style.Color {
-		snap := snapReader.Get()
-		total := len(snap.data.Files)
-		if total > 0 && state.ReviewedCount(snap.data.Files) == total {
+		if total := fileCount.Get(); total > 0 && reviewed.Get() == total {
 			return tok.Status.Success.Text
 		}
 		return tok.Text.Muted
 	})
+
+	var topBarWidths textmeasure.Table
+	topBarFitBits := ui.NewMemo(func() int {
+		_ = c.Locale()
+		_ = c.Zoom()
+		tok := tokens.Get()
+		snap := snapReader.Get()
+		scopeText := changesScopeTriggerText(c, snap.data, snap.activeScope)
+		showWrap, showFull := computeChangesTopBarFit(
+			c, &topBarWidths, tok, snap.panelWidth,
+			scopeText, fileCount.Get() > 0, reviewedCompact.Get(), reviewedFull.Get(),
+			snap.canDockIndex, o.OnToggleExpand != nil,
+		)
+		bits := 0
+		if showWrap {
+			bits |= 1
+		}
+		if showFull {
+			bits |= 2
+		}
+		return bits
+	})
+	showWrapButton := func() bool { return topBarFitBits.Get()&1 != 0 }
+	showFullReviewed := func() bool { return topBarFitBits.Get()&2 != 0 }
 
 	ui.Row().Key("top-bar").Style(
 		style.Width(style.Fill),
@@ -460,10 +504,12 @@ func renderChangesTopBar(
 			},
 		}).Key("scope-menu").Style(style.Shrink(1), style.MinWidth(0)).Tooltip(i18n.Live(c, "threadPanelChangesScope"))
 
-		ui.Show(func() bool { return len(snapReader.Get().data.Files) > 0 }, func() {
+		ui.Show(func() bool { return fileCount.Get() > 0 }, func() {
 			ui.Text(func() string {
-				snap := snapReader.Get()
-				return fmt.Sprintf("%d/%d", state.ReviewedCount(snap.data.Files), len(snap.data.Files))
+				if showFullReviewed() {
+					return reviewedFull.Get()
+				}
+				return reviewedCompact.Get()
 			}).Key("reviewed-count").
 				Style(paintutil.CaptionSize(tokens), style.FontFeatures("tnum"), style.TextColor(reviewedInk), style.SingleLine(true), style.NoShrink(true)).
 				Tooltip(reviewedTooltip).Label(reviewedTooltip)
@@ -476,7 +522,7 @@ func renderChangesTopBar(
 			Variant:  button.Quiet,
 			Size:     button.Compact,
 			Selected: jumpOpen.Get,
-		}).Disabled(func() bool { return len(snapReader.Get().data.Files) == 0 }).Key("jump-trigger").Expanded(jumpOpen.Get), func() {
+		}).Disabled(func() bool { return len(snapReader.Get().data.Files) == 0 }).Key("jump-trigger").Style(style.NoShrink(true)).Expanded(jumpOpen.Get), func() {
 			defer state.Refresh()
 			if !state.jumpOpen {
 				openQuickJump(state)
@@ -487,13 +533,25 @@ func renderChangesTopBar(
 		})
 		renderChangesJumpPopover(searchBtn, jumpOpen, state, prefs, snapReader, o)
 
+		ui.Show(showWrapButton, func() {
+			wrapLabel := i18n.Live(c, "threadPanelChangesWrapLines")
+			bindPanelClick(button.IconButton(wrapLabel, icons.WrapText(), button.Style{
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				Selected: func() bool { _ = snapReader.Get(); return prefs.WrapLines },
+			}).Key("wrap-toggle").Style(style.NoShrink(true)).Tooltip(wrapLabel), func() {
+				defer state.Refresh()
+				toggleChangesWrapLines(prefs, o.OnPrefsChange)
+			})
+		})
+
 		ui.Show(func() bool { return snapReader.Get().canDockIndex }, func() {
 			indexLabel := i18n.Live(c, "threadPanelChangesToggleTree")
 			bindPanelClick(button.IconButton(indexLabel, icons.ListTree(), button.Style{
 				Variant:  button.Quiet,
 				Size:     button.Compact,
 				Selected: func() bool { return snapReader.Get().indexDocked },
-			}).Disabled(func() bool { return len(snapReader.Get().data.Files) == 0 }).Key("index-toggle").Ref(&state.indexToggleHandle).Expanded(func() bool { return snapReader.Get().indexDocked }).Tooltip(indexLabel), func() {
+			}).Disabled(func() bool { return len(snapReader.Get().data.Files) == 0 }).Key("index-toggle").Ref(&state.indexToggleHandle).Style(style.NoShrink(true)).Expanded(func() bool { return snapReader.Get().indexDocked }).Tooltip(indexLabel), func() {
 				defer state.Refresh()
 				prefs.IndexClosed = !prefs.IndexClosed
 				notifyChangesPrefsChange(o.OnPrefsChange, prefs)
@@ -534,12 +592,12 @@ func renderChangesTopBar(
 						prefs.SplitMode = DiffSplitSideBySide
 						notifyChangesPrefsChange(o.OnPrefsChange, prefs)
 					}
-				case "ignore-ws", "wrap-lines", "hide-tests":
+				case "wrap-lines":
+					toggleChangesWrapLines(prefs, o.OnPrefsChange)
+				case "ignore-ws", "hide-tests":
 					switch id {
 					case "ignore-ws":
 						prefs.IgnoreWhitespace = !prefs.IgnoreWhitespace
-					case "wrap-lines":
-						prefs.WrapLines = !prefs.WrapLines
 					case "hide-tests":
 						prefs.HideTests = !prefs.HideTests
 					}
@@ -566,7 +624,7 @@ func renderChangesTopBar(
 					notifyChangesPrefsChange(o.OnPrefsChange, prefs)
 				}
 			},
-		}).Key("options-menu")
+		}).Key("options-menu").Style(style.NoShrink(true))
 
 		if o.OnToggleExpand != nil {
 			bindPanelClick(button.Button(func() string {
@@ -587,7 +645,7 @@ func renderChangesTopBar(
 					Size:     button.Compact,
 					IconOnly: true,
 				},
-			}).Key("expand-panel"), func() { o.OnToggleExpand(); state.Refresh() })
+			}).Key("expand-panel").Style(style.NoShrink(true)), func() { o.OnToggleExpand(); state.Refresh() })
 		}
 	})
 }
