@@ -411,6 +411,10 @@ func TestCodeThemeOLEDActiveLineCursorAndDarkHighlight(t *testing.T) {
 	if code.ActiveLine.A == 0 || activeBg == code.Background {
 		t.Fatalf("OLED ActiveLine is invisible: activeLine=%v bg=%v", code.ActiveLine, code.Background)
 	}
+	marked := theme.Composite(code.Text.Alpha(0.1), code.Background)
+	if theme.Composite(code.ActiveLine, marked) == activeBg {
+		t.Fatal("active line completely obscures source annotations")
+	}
 	if ratio := theme.ContrastRatio(code.Cursor, activeBg); ratio < theme.ContrastNormalText {
 		t.Fatalf("OLED cursor contrast on active line %.2f < %.1f (cursor=%v activeBg=%v)", ratio, theme.ContrastNormalText, code.Cursor, activeBg)
 	}

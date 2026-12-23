@@ -296,6 +296,7 @@ var rawMillisBudgets = map[string]millisBudget{
 	"ui/terrain/geometry.go terrainRiseDuration":                      {1, transitionTiming},
 	"ui/terrain/stage.go (*terrainMotion).stage":                      {1, transitionTiming},
 	"ui/terrain/summary.go terrainSummary":                            {1, transitionTiming},
+	"x/threadpanel/file_location.go fileRevealFadeDuration":           {1, transitionTiming},
 	"x/threadpanel/files_types.go filesAutoSaveDelay":                 {1, domainTiming},
 	"x/working/activity.go activity":                                  {1, ambientPeriod},
 	"x/working/activity.go drawWorkingActivity":                       {2, ambientPeriod},

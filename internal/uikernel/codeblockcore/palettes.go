@@ -229,6 +229,12 @@ func SeedStyleTokens(tokens *[TokenCount]color.RGBA, style Style, dark bool) boo
 	return false
 }
 
+// FlatActiveLine returns a translucent caret-line tint so source annotations
+// remain visible underneath the cursor on flat surfaces.
+func FlatActiveLine(text color.RGBA) color.RGBA {
+	return scaleAlphaRGBA(text, 0.08)
+}
+
 // ResolveSyntaxColors applies the selected style's token palette and adjusts
 // cursor, line-number, plain-text, and token inks to meet WCAG readability
 // floors over both resting and active-line backgrounds.
@@ -237,7 +243,7 @@ func ResolveSyntaxColors(code *SyntaxColors, style Style, dark, flatResting bool
 		return
 	}
 	if !SeedStyleTokens(&code.Tokens, style, dark) && flatResting {
-		code.ActiveLine = mixRGBA(code.Background, faceText, 0.08)
+		code.ActiveLine = FlatActiveLine(faceText)
 		code.Cursor = faceFocus
 	}
 	activeBg := Composite(code.ActiveLine, code.Background)

@@ -8,6 +8,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -60,8 +61,11 @@ func derefFilesData(ptr *FilesData) FilesData {
 // At widths >= WideSplitThreshold (520 DIP), the directory tree docks beside
 // the viewer with a draggable flush-seam splitter; below WideSplitThreshold,
 // toggling the tree swaps the body to a full-width inline file tree while
-// preserving the user's wide docked preference across resizes. All state is
-// caller-owned via state; FilesPanel panics if state is nil. Pass a caller-owned
+// preserving the user's wide docked preference across resizes. Setting
+// FileDocument.Reveal to a new *FileLocation positions the loaded source
+// editor to that line/column with a brief neutral highlight without modifying
+// FilesPrefs or stealing focus. All state is caller-owned via state;
+// FilesPanel panics if state is nil. Pass a caller-owned
 // *ui.Signal[*FilesData] for live updates; nil reads an empty snapshot.
 func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) ui.Element {
 	if state == nil {
@@ -73,10 +77,31 @@ func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) 
 		prefs = &state.fallbackPrefs
 	}
 
-	mount.Bind(state, func(st *FilesState) {
+	owner := mount.Bind(state, func(st *FilesState) {
 		st.revealActiveFn = nil
 		st.Reset()
 		codechrome.ReleaseDetachedMark(&st.Code)
+	})
+	state.reveal.bindHost(c, theme.TokensOf())
+	// Rich text can unmark before it applies the committed text in the
+	// same event. Wait for that edit before switching to the source.
+	readers.WatchBool(func() bool {
+		d := readPtr(data)
+		if d == nil || !state.reveal.pending(d.Document) {
+			return false
+		}
+		return resolveDocumentKind(d.Document) == FileKindMarkdown && state.Markdown.Composing()
+	}, func(active, prev bool) {
+		if prev && !active {
+			c.Post(func() {
+				if owner.Owner() != state {
+					return
+				}
+				if d := peekPtr(data); d != nil && state.reveal.pending(d.Document) {
+					state.Refresh()
+				}
+			})
+		}
 	})
 
 	panelLabel := propTextOrI18n(c, o.Label, "threadPanelFilesTitle")
@@ -161,6 +186,9 @@ func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) 
 		readOnly := roOpt || (d.Document != nil && d.Document.ReadOnly)
 		inlineNarrowTree := !wide && d.Document == nil && len(d.Tree) > 0
 		narrowTreeSwap := !wide && d.Document != nil && treeOpen
+		if narrowTreeSwap {
+			state.reveal.clearHighlight()
+		}
 		showDockedTree := wide && treeOpen
 		treeVisible := showDockedTree || narrowTreeSwap || inlineNarrowTree
 
@@ -477,7 +505,7 @@ func computeFilesViewerKey(state *FilesState, prefs *FilesPrefs, rootPath string
 	if kind == FileKindBinary {
 		return "binary:" + rootPath + "\x00" + doc.Path + "\x00" + doc.Revision + "\x00" + doc.SizeLabel
 	}
-	previewMode := prefs == nil || prefs.PreviewMode()
+	previewMode := state.reveal.preview(prefs)
 	switch kind {
 	case FileKindMarkdown:
 		return fmt.Sprintf("md:%d", state.mdLoadGen)
@@ -597,7 +625,8 @@ func prepareFiles(c *ui.Context, state *FilesState, data FilesData, prefs *Files
 	// A relative path and revision only identify a document within its root.
 	if (state.lastDocKind != FileKindAuto || state.hasSyncedTree || state.previewKey.active) && state.documentRoot != data.RootPath {
 		state.retireRoot()
-		syncFilesDocument(state, prefs, data.RootPath, nil)
+		syncFilesDocument(state, data.RootPath, nil, FileKindAuto, false)
+		state.reveal.reset(&state.Markdown)
 		state.SelectedPath = ""
 		state.PreviewPath = ""
 	}
@@ -632,18 +661,37 @@ func prepareFiles(c *ui.Context, state *FilesState, data FilesData, prefs *Files
 	}
 
 	doc := data.Document
+	kind := resolveDocumentKind(doc)
+	state.reveal.syncDocument(data.RootPath, doc, &state.Markdown)
+	if state.reveal.pending(doc) {
+		// A composition on the outgoing document ends in syncFilesDocument.
+		sameEditor := state.lastDocPath == doc.Path && state.lastDocKind == kind
+		if doc.display(kind).SupportsDualPreviewSource() && (!sameEditor || !state.composing()) {
+			var existing *editor.Buffer
+			if state.hasCodeSynced && state.codeSyncedKey == (filesDocSyncKey{path: doc.Path, revision: doc.Revision, kind: kind}) {
+				existing = state.Code.Buffer
+			}
+			state.reveal.prepareSource(doc, existing, prefs)
+		}
+	}
 	if doc == nil || state.lastDocPath != doc.Path || state.syncedRootPath != data.RootPath {
 		state.pathMenuOpen = false
 	}
-	if doc == nil || doc.Loading || doc.Error != "" || doc.TooLarge || state.lastDocPath != doc.Path || resolveDocumentKind(doc) != FileKindMarkdown {
+	if doc == nil || doc.Loading || doc.Error != "" || doc.TooLarge || state.lastDocPath != doc.Path || kind != FileKindMarkdown {
 		state.Markdown.Dismiss()
 	}
-	if doc == nil || !doc.display(resolveDocumentKind(doc)).ShowsCodeEditor(prefs.PreviewMode()) || state.codeSyncedKey.path != doc.Path || state.codeSyncedKey.revision != doc.Revision {
+	showCode := doc.display(kind).ShowsCodeEditor(state.reveal.preview(prefs))
+	if !showCode || state.codeSyncedKey.path != doc.Path || state.codeSyncedKey.revision != doc.Revision {
 		retireEditor(state.codeHandle)
 	}
-	kind := syncFilesDocument(state, prefs, data.RootPath, data.Document)
+	syncFilesDocument(state, data.RootPath, doc, kind, showCode)
 	readOnly := readOnlyOpt || (data.Document != nil && data.Document.ReadOnly)
 	state.applyEditorPrefs(prefs)
+	if !showCode && kind != FileKindMarkdown {
+		state.reveal.clearHighlight()
+	} else if !state.composing() && state.reveal.apply(doc, kind, &state.Code, &state.Markdown, prefs, o.ColorMode) {
+		state.narrowTreeView, state.narrowTreeJustOpened = false, false
+	}
 
 	dirtyNow := filesDocDirty(state, prefs, data.Document, kind, readOnly)
 	if dirtyNow && !state.composing() && state.PreviewTab && data.Document != nil && state.PreviewPath == data.Document.Path {

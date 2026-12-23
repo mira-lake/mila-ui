@@ -24,7 +24,9 @@ import (
 )
 
 type filesRow2ActionsSnap struct {
+	rootPath       string
 	docPath        string
+	revision       string
 	locale         string
 	kind           FileKind
 	isMarkdown     bool
@@ -211,7 +213,8 @@ func renderFilesRow2Header(
 			})
 		})
 
-		actionsSnap := ui.NewMemo(func() *filesRow2ActionsSnap {
+		// A jump within the same source revision leaves the action handles intact.
+		actionsSnap := ui.NewMemoFunc(func() *filesRow2ActionsSnap {
 			locale := c.Locale()
 			snap := snapReader.Get()
 			tools := *toolsReader.Get()
@@ -223,12 +226,14 @@ func renderFilesRow2Header(
 			isMarkdown := docReady && snap.kind == FileKindMarkdown
 			display := doc.display(snap.kind)
 			showDualToggle := display.SupportsDualPreviewSource()
-			previewMode := prefs.PreviewMode()
+			previewMode := state.reveal.preview(prefs)
 			editableCode := display.ShowsCodeEditor(previewMode) && !snap.readOnly
 			showCodeSave := editableCode && o.OnSave != nil && !prefs.AutoSave && tools.dirty
 			compactSwitch := isFinitePositive(snap.panelWidth) && snap.panelWidth < filesCompactSwitchW
 			return &filesRow2ActionsSnap{
+				rootPath:       snap.data.RootPath,
 				docPath:        doc.Path,
+				revision:       doc.Revision,
 				locale:         locale,
 				kind:           snap.kind,
 				isMarkdown:     isMarkdown,
@@ -241,6 +246,8 @@ func renderFilesRow2Header(
 				autoSaveActive: snap.autoSaveActive,
 				tools:          tools,
 			}
+		}, func(a, b *filesRow2ActionsSnap) bool {
+			return a != nil && b != nil && *a == *b
 		})
 
 		ui.Row().Key("doc-actions").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
@@ -319,8 +326,7 @@ func renderFilesRow2Header(
 							Selected: prop.Flag(!a.previewMode),
 						}).Key("preview-toggle").KeepFocus().Tooltip(toggleLabel), func() {
 							defer state.Refresh()
-							prefs.DisablePreview = !prefs.DisablePreview
-							notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+							state.reveal.setPreview(prefs, o.OnPrefsChange, !state.reveal.preview(prefs))
 						})
 					} else {
 						if a.previewMode {
@@ -336,11 +342,7 @@ func renderFilesRow2Header(
 							Size:  button.Compact,
 							OnChange: func(id string) {
 								defer state.Refresh()
-								nextDisable := id != "preview"
-								if prefs.DisablePreview != nextDisable {
-									prefs.DisablePreview = nextDisable
-									notifyFilesPrefsChange(o.OnPrefsChange, prefs)
-								}
+								state.reveal.setPreview(prefs, o.OnPrefsChange, id == "preview")
 							},
 						}).Key("preview-toggle").Style(s.NoShrink(true))
 					}
@@ -517,6 +519,7 @@ func renderFilesMarkdownRow2Actions(
 			defer state.Refresh()
 			if nextMode != readers.UntrackValue(func() markdowneditor.Mode { return state.Markdown.Mode() }) {
 				state.Markdown.SetMode(nextMode)
+				state.reveal.syncMarkdownMode(&state.Markdown)
 			}
 		})
 		return
@@ -537,6 +540,7 @@ func renderFilesMarkdownRow2Actions(
 			}
 			if next != readers.UntrackValue(func() markdowneditor.Mode { return state.Markdown.Mode() }) {
 				state.Markdown.SetMode(next)
+				state.reveal.syncMarkdownMode(&state.Markdown)
 			}
 		},
 	}).Key("md-mode-switch").Style(s.NoShrink(true))

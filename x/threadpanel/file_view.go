@@ -60,6 +60,7 @@ type FileViewState struct {
 	bodyHandle      ui.Element
 	lastBodyW       float32
 	lastBodyH       float32
+	reveal          fileRevealState
 }
 
 // HasUnsavedChanges reports whether the retained document has local edits or
@@ -103,6 +104,7 @@ func (s *FileViewState) releaseView() {
 	s.Markdown.Dismiss()
 	s.ImageViewer.Dismiss()
 	s.cancelAutoSave()
+	s.reveal.clearHighlight()
 	s.codeHandle, s.bodyHandle = ui.Element{}, ui.Element{}
 	s.previewKey = fileViewPreviewKey{}
 	s.editorMenu = filesEditorMenuBools{}
@@ -121,6 +123,7 @@ func (s *FileViewState) unmount(retain bool) {
 	s.Scroll = nil
 	s.Code = editor.State{Buffer: s.Code.Buffer}
 	if !retain {
+		s.reveal.forceSource, s.reveal.forcedMarkdown = false, false
 		s.discardDocument()
 		s.Markdown = markdowneditor.State{}
 		return
@@ -155,6 +158,7 @@ func (s *FileViewState) discardDocument() {
 func (s *FileViewState) Reset() {
 	if s != nil {
 		s.releaseView()
+		s.reveal.reset(&s.Markdown)
 		s.discardDocument()
 	}
 }
@@ -262,8 +266,8 @@ func (o *FileViewOptions) canPreview(doc *FileDocument, kind FileKind) bool {
 
 // The source preference only applies when there is a choice. Rendering,
 // buffer retention and autosave must all agree on the active mode.
-func (o *FileViewOptions) displayMode(doc *FileDocument, kind FileKind, prefs *FilesPrefs) (preview, code bool) {
-	preview = o.canPreview(doc, kind) && (prefs.PreviewMode() || !doc.hasSource())
+func (o *FileViewOptions) displayMode(doc *FileDocument, kind FileKind, previewMode bool) (preview, code bool) {
+	preview = o.canPreview(doc, kind) && (previewMode || !doc.hasSource())
 	return preview, doc.display(kind).ShowsCodeEditor(preview)
 }
 
@@ -289,7 +293,8 @@ func computeFileViewBranch(state *FileViewState, prefs *FilesPrefs, doc *FileDoc
 			path:   doc.Path,
 		}
 	}
-	showsPreview, showCode := o.displayMode(doc, kind, prefs)
+
+	showsPreview, showCode := o.displayMode(doc, kind, state.reveal.preview(prefs))
 	key := fileViewBranchKey{
 		stage:        fileViewStageStandard,
 		kind:         kind,
@@ -316,7 +321,10 @@ func computeFileViewBranch(state *FileViewState, prefs *FilesPrefs, doc *FileDoc
 // FileView renders a single promoted workspace file tab (Markdown with a single
 // unified 36-DIP header, or Code/Image/HTML/Binary with a 36-DIP sub-header),
 // sharing editor preferences, auto-save debounce, status guards, and language
-// detection with FilesPanel. Supply a retained, non-nil state per open file tab.
+// detection with FilesPanel. Setting FileDocument.Reveal to a new
+// *FileLocation positions the loaded source editor to that line/column with a
+// brief neutral highlight without modifying FilesPrefs or stealing focus.
+// Supply a retained, non-nil state per open file tab.
 func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOptions) ui.Element {
 	if state == nil {
 		panic("threadpanel: FileView requires a non-nil *FileViewState")
@@ -325,6 +333,7 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 	tokens := theme.TokensOf()
 	retain := o.RetainOnUnmount
 	owner := mount.Bind(state, func(s *FileViewState) { s.unmount(retain) })
+	state.reveal.bindHost(c, tokens)
 
 	prefs := o.Prefs
 	if prefs == nil {
@@ -367,7 +376,8 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 			}
 			return
 		}
-		_, showCode := o.displayMode(d, kind, prefs)
+
+		_, showCode := o.displayMode(d, kind, state.reveal.preview(prefs))
 		if !showCode {
 			state.cancelAutoSave()
 			return
@@ -384,7 +394,11 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 	// event. Let the editor finish that edit before retrying the revision.
 	readers.WatchBool(func() bool {
 		d := readDoc()
-		if d == nil || state.draft.path != d.Path || state.draft.revision == d.Revision && state.autoSaveTarget.path == "" {
+		if d == nil || state.draft.path != d.Path {
+			return false
+		}
+
+		if state.draft.revision == d.Revision && state.autoSaveTarget.path == "" && !state.reveal.pending(d) {
 			return false
 		}
 		if state.draft.kind == FileKindMarkdown {
@@ -394,8 +408,10 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 	}, func(active, prev bool) {
 		if !active && prev {
 			c.Post(func() {
-				if owner.Owner() == state && (state.autoSaveTarget.path != "" || !state.HasUnsavedChanges()) {
-					state.Refresh()
+				if owner.Owner() == state {
+					if state.autoSaveTarget.path != "" || !state.HasUnsavedChanges() || state.reveal.pending(peekPtr(doc)) {
+						state.Refresh()
+					}
 				}
 			})
 		}

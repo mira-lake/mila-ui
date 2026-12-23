@@ -215,7 +215,8 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 			}
 		}
 	} else if flatResting {
-		code.ActiveLine = code.Background.Mix(face.Text, 0.08)
+		tint := codeblockcore.FlatActiveLine(toCoreRGBA(face.Text))
+		code.ActiveLine = theme.WithAlpha8(face.Text, tint.A)
 		code.Cursor = face.Focus
 	}
 	activeBg := theme.Composite(code.ActiveLine, code.Background)

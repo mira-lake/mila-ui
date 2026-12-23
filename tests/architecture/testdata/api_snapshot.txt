@@ -9984,7 +9984,12 @@ pkg x/threadpanel
     field TooLarge bool
     field Loading bool
     field RenderPreview func()
+    field Reveal *FileLocation
   type FileKind uint8
+  type FileLocation struct
+    field Line int
+    field Column int
+    field EndLine int
   type FileViewOptions struct
     field RetainOnUnmount bool
     field Prefs *FilesPrefs

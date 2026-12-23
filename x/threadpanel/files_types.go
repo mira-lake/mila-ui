@@ -128,6 +128,12 @@ type FileDocument struct {
 	// RenderPreview optionally renders a host-owned preview inside the viewer body
 	// when preview mode is active for FileKindHTML.
 	RenderPreview func()
+	// Reveal optionally requests a one-shot source jump and brief neutral line
+	// highlight once this document has loaded. Supply a new immutable pointer
+	// for each explicit jump, retain the same pointer across ordinary document
+	// refreshes so manual scrolling and preview toggles are not interrupted,
+	// and leave nil for ordinary opens.
+	Reveal *FileLocation
 }
 
 // FilesData supplies the immutable directory tree snapshot and active file
@@ -243,6 +249,7 @@ type FilesState struct {
 	previewKey    filesPreviewKey
 	previewGen    uint64
 	tabWidthCache filesTabWidthCache
+	reveal        fileRevealState
 }
 
 type filesPreviewKey struct {
@@ -395,6 +402,7 @@ func (s *FilesState) retireRoot() {
 	s.tabWidthCache.textWidths.Clear()
 	clear(s.syncedTreeVisited)
 	s.cancelAutoSave()
+	s.reveal.clearHighlight()
 }
 
 // Reset dismisses open overlays, cancels pending directory reads and auto-save
@@ -524,8 +532,7 @@ func resolveDockedTreeWidth(prefs *FilesPrefs, panelWidth float32) (shown, minW,
 	return threadcore.ClampPaneWidth(pref, filesDockedTreeWidth, filesTreeMinWidth, filesTreeMaxWidth, panelWidth, filesViewerMinWidth)
 }
 
-func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, doc *FileDocument) FileKind {
-	kind := resolveDocumentKind(doc)
+func syncFilesDocument(state *FilesState, rootPath string, doc *FileDocument, kind FileKind, showCode bool) {
 	ready := doc != nil && !doc.Loading && doc.Error == "" && !doc.TooLarge
 	var path string
 	if doc != nil {
@@ -535,6 +542,7 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 	// preview toggle or a load with an unknown kind. Only a ready document
 	// at this path can replace the previous editor.
 	if state.lastDocPath != path || (ready || doc == nil) && state.lastDocKind != kind {
+		state.reveal.clearHighlight()
 		state.clearComposition()
 		state.hasMDSynced = false
 		state.mdSyncedKey = filesDocSyncKey{}
@@ -550,10 +558,8 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 			}
 			state.previewKey = filesPreviewKey{}
 		}
-		return FileKindAuto
+		return
 	}
-	previewMode := prefs == nil || prefs.PreviewMode()
-	showCode := doc.display(kind).ShowsCodeEditor(previewMode)
 	isImagePreview := ready && kind == FileKindImage && !showCode
 	isHTMLPreview := ready && kind == FileKindHTML && !showCode
 	switch {
@@ -610,7 +616,7 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 		}
 	}
 	if !ready || kind == FileKindBinary {
-		return kind
+		return
 	}
 
 	key := filesDocSyncKey{
@@ -626,12 +632,11 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 			state.hasMDSynced = true
 			state.mdLoadGen++
 		}
-		return kind
+		return
 	}
 	if showCode {
 		ensureFilesCodeBuffer(state, doc, key)
 	}
-	return kind
 }
 
 func (doc *FileDocument) loadMarkdown(state *markdowneditor.State) {
@@ -695,7 +700,7 @@ func filesDocDirty(state *FilesState, prefs *FilesPrefs, doc *FileDocument, kind
 	if kind == FileKindMarkdown {
 		return ui.Untrack(func() bool { return state.Markdown.Dirty() })
 	}
-	previewMode := prefs == nil || prefs.PreviewMode()
+	previewMode := state.reveal.preview(prefs)
 	if doc.display(kind).ShowsCodeEditor(previewMode) && state.Code.Buffer != nil {
 		return state.codeDirty()
 	}

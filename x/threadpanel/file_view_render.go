@@ -1,6 +1,7 @@
 package threadpanel
 
 import (
+	"cmp"
 	"math"
 
 	"github.com/egoist/mygo/style"
@@ -65,6 +66,7 @@ func renderFileViewMarkdown(
 	fullH := observeFileViewHeight(state, root, false)
 	root.Children(func() {
 		changed := func(md string, edited bool) {
+			state.reveal.syncHighlightBuffer()
 			key := currentKey()
 			if ui.Untrack(readRO) || state.composing() || !state.ownsDocument(&o, key) {
 				return
@@ -119,6 +121,12 @@ func renderFileViewMarkdown(
 		}).Key("file-view-md").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(fullH))
 		state.watchComposition(state.Markdown.SourceState(), handle, func() { state.pauseAutoSave() }, func(edited bool) {
 			changed(state.markdownText(), edited)
+			if state.reveal.pending(peekPtr(docSig)) {
+				state.Refresh()
+			}
+		})
+		readers.WatchString(func() string { return string(state.Markdown.Mode()) }, func(_, _ string) {
+			state.reveal.syncMarkdownMode(&state.Markdown)
 		})
 	})
 	return root
@@ -271,7 +279,10 @@ func renderFileViewStandard(
 					cur := readPtr(docSig)
 					return cur.hasSource() && o.canPreview(cur, kind)
 				}, func() {
-					previewMode := func() bool { state.changes(); return prefs.PreviewMode() }
+					previewMode := func() bool {
+						state.changes()
+						return state.reveal.preview(prefs)
+					}
 					lbl := func() string {
 						if !previewMode() {
 							return panelTextIn(c, "threadPanelFilesViewPreview", nil)
@@ -293,8 +304,7 @@ func renderFileViewStandard(
 						},
 					}).Key("toggle-preview").KeepFocus().Tooltip(lbl), func() {
 						defer state.Refresh()
-						prefs.DisablePreview = !prefs.DisablePreview
-						notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+						state.reveal.setPreview(prefs, o.OnPrefsChange, !state.reveal.preview(prefs))
 					})
 				})
 			}
@@ -375,7 +385,7 @@ func renderFileViewStandard(
 				// locale remounts during active IME composition and rebind watchCode per mount.
 				appliedLocale := state.deferredLocale(c)
 				mount.KeyedString(appliedLocale.Get, func(_ string) {
-					renderFileViewCodeEditor(state, docPath, o, currentKey, bodyH, readRO, readAutoSaveActive, saveCode, prefsRevSig)
+					renderFileViewCodeEditor(state, docSig, docPath, o, currentKey, bodyH, readRO, readAutoSaveActive, saveCode, prefsRevSig)
 				})
 			case kind == FileKindImage:
 				renderFilesNoticeCard(icons.Image(),
@@ -395,6 +405,7 @@ func renderFileViewStandard(
 
 func renderFileViewCodeEditor(
 	state *FileViewState,
+	docSig *ui.Signal[*FileDocument],
 	docPath string,
 	o FileViewOptions,
 	currentKey func() filesDocSyncKey,
@@ -423,6 +434,7 @@ func renderFileViewCodeEditor(
 	})
 
 	state.watchCode(&state.Code, codeEl, func() { state.pauseAutoSave() }, func(buf *editor.Buffer, edited bool) {
+		state.reveal.syncHighlightBuffer()
 		key := currentKey()
 		if !ui.Untrack(readRO) && !state.composing() && state.ownsDocument(&o, key) {
 			if ui.Untrack(readAutoSaveActive) {
@@ -431,6 +443,9 @@ func renderFileViewCodeEditor(
 			if edited && o.OnChange != nil {
 				o.OnChange(docPath, buf.String())
 			}
+		}
+		if state.reveal.pending(peekPtr(docSig)) {
+			state.Refresh()
 		}
 	})
 }
@@ -501,6 +516,7 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 	}
 	state.documentRoot = rootPath
 	state.scopeKey = o.ScopeKey
+	state.reveal.syncDocument(cmp.Or(o.ScopeKey, rootPath), doc, &state.Markdown)
 	if !ready {
 		state.cancelAutoSave()
 		retireEditor(state.codeHandle)
@@ -532,9 +548,19 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 			state.cancelAutoSave()
 		}
 		state.applyEditorPrefs(prefs)
+		if !state.inputPending() {
+			state.reveal.apply(doc, kind, &state.Code, &state.Markdown, prefs, o.ColorMode)
+		}
 		return
 	}
-	preview, showCode := o.displayMode(doc, kind, prefs)
+	if state.reveal.pending(doc) && o.canPreview(doc, kind) && !state.inputPending() {
+		buf := state.Code.Buffer
+		if reload {
+			buf = nil
+		}
+		state.reveal.prepareSource(doc, buf, prefs)
+	}
+	preview, showCode := o.displayMode(doc, kind, state.reveal.preview(prefs))
 	if preview {
 		var htmlDoc *FileDocument
 		var content string
@@ -571,6 +597,7 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 		state.previewKey = fileViewPreviewKey{}
 	}
 	if !showCode {
+		state.reveal.clearHighlight()
 		retireEditor(state.codeHandle)
 		state.cancelAutoSave()
 		return
@@ -584,4 +611,7 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 	}
 	state.ensureCodeBuffer(state.Code.Buffer)
 	state.applyEditorPrefs(prefs)
+	if !state.inputPending() {
+		state.reveal.apply(doc, kind, &state.Code, &state.Markdown, prefs, o.ColorMode)
+	}
 }

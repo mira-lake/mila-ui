@@ -43,7 +43,7 @@ func renderFilesViewerPane(
 		}
 		snap := snapReader.Peek()
 		if (wChanged || hChanged) && snap != nil && snap.kind == FileKindImage &&
-			!snap.data.Document.display(snap.kind).ShowsCodeEditor(prefs.PreviewMode()) {
+			!snap.data.Document.display(snap.kind).ShowsCodeEditor(state.reveal.preview(prefs)) {
 			imageSizeRev.Set(imageSizeRev.Peek() + 1)
 		}
 	})
@@ -92,7 +92,7 @@ func renderFilesViewerPane(
 			case FileKindMarkdown:
 				renderFilesMarkdownViewer(state, prefs, snapReader, doc, o, viewer, viewerH)
 			case FileKindImage:
-				if !doc.display(kind).ShowsCodeEditor(prefs.PreviewMode()) {
+				if !doc.display(kind).ShowsCodeEditor(state.reveal.preview(prefs)) {
 					mount.KeyedUint64(imageSizeRev.Get, func(uint64) {
 						cur := snapReader.Peek()
 						if cur.data.Document == nil {
@@ -104,7 +104,7 @@ func renderFilesViewerPane(
 					renderFilesCodeViewer(state, prefs, snapReader, doc, o, kind, viewer, viewerH)
 				}
 			case FileKindHTML:
-				if !doc.display(kind).ShowsCodeEditor(prefs.PreviewMode()) {
+				if !doc.display(kind).ShowsCodeEditor(state.reveal.preview(prefs)) {
 					renderFilesHTMLViewer(state, prefs, doc, o)
 				} else {
 					renderFilesCodeViewer(state, prefs, snapReader, doc, o, kind, viewer, viewerH)
@@ -187,6 +187,7 @@ func renderFilesMarkdownViewer(
 	readRO := func() bool { return snapReader.Get().readOnly }
 	readAutoSave := func() bool { return snapReader.Get().autoSaveActive }
 	changed := func(md string, edited bool) {
+		state.reveal.syncHighlightBuffer()
 		ro := snapReader.Peek().readOnly
 		if ro || state.composing() || !state.hasMDSynced || state.mdSyncedKey.path != docPath {
 			return
@@ -236,6 +237,12 @@ func renderFilesMarkdownViewer(
 	}).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(func() s.Length { return s.Px(readH()) })).Key("file-md")
 	state.watchComposition(state.Markdown.SourceState(), handle, func() { state.cancelAutoSave() }, func(edited bool) {
 		changed(readers.UntrackValue(func() string { return state.Markdown.Markdown() }), edited)
+		if state.reveal.pending(snapReader.Peek().data.Document) {
+			state.Refresh()
+		}
+	})
+	readers.WatchString(func() string { return string(state.Markdown.Mode()) }, func(_, _ string) {
+		state.reveal.syncMarkdownMode(&state.Markdown)
 	})
 }
 
@@ -307,6 +314,7 @@ func renderFilesCodeViewer(
 		})
 
 		state.watchCode(&state.Code, codeEl, func() { state.cancelAutoSave() }, func(buf *editor.Buffer, edited bool) {
+			state.reveal.syncHighlightBuffer()
 			dirty := state.syncCodeBaseline()
 			ro := snapReader.Peek().readOnly
 			if !ro {
@@ -319,6 +327,9 @@ func renderFilesCodeViewer(
 				if edited {
 					o.reportEdit(doc.Path, dirty, "", buf)
 				}
+			}
+			if state.reveal.pending(snapReader.Peek().data.Document) {
+				state.Refresh()
 			}
 		})
 	})
