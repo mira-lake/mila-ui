@@ -67,9 +67,11 @@ func TestMinimalSessionHoverStatus(t *testing.T) {
 }
 
 func TestSessionHoverSummaryAndClippedValues(t *testing.T) {
+	const label = "Current workspace checkout directory"
 	const path = "/workspace/projects/experimental/desktop/session-navigation/packages/review"
 	const title = "Check navigation and keyboard focus across sessions, documents and terminals during a workspace switch"
 	const worker = "Verify the file and terminal navigation paths after a workspace switch"
+	const detail = "Waiting for additional input from the session owner"
 	active := ui.NewSignal(2)
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(318)).Children(func() {
@@ -77,12 +79,12 @@ func TestSessionHoverSummaryAndClippedValues(t *testing.T) {
 				Title: prop.Str(title),
 				Fields: func() []sidebar.SessionHoverField {
 					return []sidebar.SessionHoverField{
-						{Label: "Directory", Value: path, Monospace: true},
+						{Label: label, Value: path, Monospace: true},
 						{Label: "Branch", Value: "main"},
 					}
 				},
 				Workers: func() []sidebar.SessionHoverWorker {
-					return []sidebar.SessionHoverWorker{{Title: worker, Detail: "1m 12s", Runtime: session.RuntimeAgent}}
+					return []sidebar.SessionHoverWorker{{Title: worker, Detail: detail, Runtime: session.RuntimeAgent}}
 				},
 				ActiveWorkers: active.Get, FamilyWorkers: func() int { return 3 },
 				OnOpenFamily: func() {}, OpenFamilyLabel: prop.Str("See team"),
@@ -97,7 +99,7 @@ func TestSessionHoverSummaryAndClippedValues(t *testing.T) {
 	for _, tc := range []struct {
 		value string
 		count int
-	}{{title, 2}, {path, 2}, {worker, 2}, {"main", 1}} {
+	}{{title, 2}, {label, 2}, {path, 2}, {worker, 2}, {detail, 2}, {"Branch", 1}, {"main", 1}} {
 		tt.MoveTo(ui.Point{X: 550, Y: 400})
 		tt.Advance(time.Second)
 		box, ok := tt.Find(tc.value)
@@ -117,6 +119,53 @@ func TestSessionHoverSummaryAndClippedValues(t *testing.T) {
 	}
 	if _, ok := tt.AccessByRole(ui.RoleGroup, "3 total subagents"); !ok {
 		t.Fatal("missing accessible cumulative count")
+	}
+}
+
+func TestSessionHoverCardScrollToCollaboration(t *testing.T) {
+	var scope hovercard.Scope
+	var clicks int
+	fields := make([]sidebar.SessionHoverField, 28)
+	for i := range fields {
+		fields[i] = sidebar.SessionHoverField{Label: fmt.Sprintf("Field %d", i), Value: "Details"}
+	}
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			row := ui.ButtonBase().Style(s.Width(180), s.Height(32)).Label("Session")
+			sidebar.SessionHoverCard(row, sidebar.SessionHoverCardOptions{
+				ID: "session", Scope: &scope, Title: prop.Str("Session details"),
+				Fields:        func() []sidebar.SessionHoverField { return fields },
+				FamilyWorkers: func() int { return 1 },
+				OnOpenFamily:  func() { clicks++ },
+			})
+		})
+	}, testkit.WithSize(900, 800), testkit.WithReduceMotion(true)).Tester
+	tt.SetLocale("en")
+	tt.Frame()
+	row, ok := tt.AccessByRole(ui.RoleButton, "Session")
+	if !ok {
+		t.Fatal("missing session row")
+	}
+	tt.MoveTo(row.Bounds.Center())
+	tt.Advance(hovercard.SlowOpenDelay + 30*time.Millisecond)
+	card, ok := tt.AccessByRole(ui.RoleDialog, "Session details")
+	if !ok || card.Bounds.H != 576 {
+		t.Fatalf("expected the default session card height limit, got %v", card.Bounds)
+	}
+	if action, found := tt.AccessByRole(ui.RoleButton, "Open collaboration panel"); found && card.Bounds.Contains(action.Bounds.Center()) {
+		t.Fatal("expected the action to start below the visible portion of the card")
+	}
+	tt.MoveTo(card.Bounds.Center())
+	tt.Scroll(card.Bounds.Center(), 0, 900)
+	tt.Frame()
+	action, ok := tt.AccessByRole(ui.RoleButton, "Open collaboration panel")
+	if !ok || action.Offscreen || !card.Bounds.Contains(action.Bounds.Center()) {
+		t.Fatalf("action unreachable after scrolling: %v", action.Bounds)
+	}
+	tt.ClickAt(action.Bounds.Center())
+	tt.Frame()
+	if clicks != 1 || scope.IsOpen() {
+		t.Fatalf("scrolled action: clicks=%d open=%v", clicks, scope.IsOpen())
 	}
 }
 

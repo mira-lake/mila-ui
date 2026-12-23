@@ -220,6 +220,14 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 	if message, ok := tt.AccessByRole(ui.RoleStatus, feedback); !ok || message.Offscreen || message.Bounds.Y > sessTrigger.Bounds.Y+100 {
 		t.Fatal("expected visible collaboration feedback next to the session trigger")
 	}
+	tt.SetLocale("en")
+	tt.Frame()
+	translated := navHoverCopy("en", "FamilyOpenedPrefix") + " · " + navHoverCopy("en", "SessionRoutingTitle") + " (#1)"
+	if message, ok := tt.AccessByRole(ui.RoleStatus, translated); !ok || message.Offscreen {
+		t.Fatal("existing collaboration feedback should follow the current language")
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
 
 	// Warm-handoff segmented control displays a visible row label alongside sibling settings rows.
 	if !tt.HasText(navHoverCopy("zh-Hans", "WarmLabel")) {
