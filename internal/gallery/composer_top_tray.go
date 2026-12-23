@@ -159,7 +159,7 @@ func (d *composerTopTray) reset(locale string) {
 			Title:      composerRailCopy(locale, "SeedTask3Title"),
 			Kind:       taskmonitor.TaskCommand,
 			Status:     taskmonitor.TaskCompleted,
-			Elapsed:    "2.9s",
+			Elapsed:    "32.9s",
 			Summary:    "exit 0",
 			CanOpen:    true,
 			CanDismiss: true,
@@ -247,6 +247,7 @@ func (d *composerTopTray) runUtility(locale, token, args string) bool {
 
 func (d *composerTopTray) taskMonitorOptions(locale string, flat bool) taskmonitor.Options {
 	opts := taskmonitor.Options{
+		ProcessMode:   true,
 		HideWhenEmpty: false,
 		Flat:          flat,
 		OnOpen: func(id string) {
@@ -284,7 +285,7 @@ func (d *composerTopTray) taskMonitorOptions(locale string, flat bool) taskmonit
 			defer d.changed.Notify()
 			next := make([]taskmonitor.Task, 0, len(d.Tasks))
 			for _, tk := range d.Tasks {
-				if tk.Status == taskmonitor.TaskRunning || tk.Status == taskmonitor.TaskWaiting {
+				if tk.Status == taskmonitor.TaskRunning || tk.Status == taskmonitor.TaskWaiting || tk.Status == taskmonitor.TaskUnknown {
 					next = append(next, tk)
 				}
 			}

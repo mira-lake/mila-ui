@@ -127,7 +127,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	})),
 	catalogIdentity("ToolCall-07", "Tool Card Appearance Settings", toolCallSettingsEntry()),
 	catalogIdentity("TodoList-01", "AI Checklist Popover", todoCatalogEntry()),
-	catalogIdentity("TaskMonitor-01", "Background Task Monitor", taskmonitorCatalogEntry()),
+	catalogIdentity("TaskMonitor-01", "Background processes", taskmonitorCatalogEntry()),
 	catalogIdentity("TaskChecklist-01", "Task Checklist", checklistCatalogEntry()),
 	catalogIdentity("Checkbox-01", "Basic Checkbox", checkboxCatalogEntry(0, "checkbox")),
 	catalogIdentity("Checkbox-02", "Descriptive Checkbox", checkboxCatalogEntry(1, "checkbox-description")),

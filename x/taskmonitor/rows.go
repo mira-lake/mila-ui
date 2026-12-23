@@ -29,7 +29,7 @@ func (a taskAction) callback(task Task, opts Options) func(string) {
 	switch {
 	case a == openTask && task.CanOpen:
 		return opts.OnOpen
-	case a == stopTask && task.CanStop && (task.Status == TaskRunning || task.Status == TaskWaiting):
+	case a == stopTask && task.CanStop && (task.Status == TaskRunning || (!opts.ProcessMode && task.Status == TaskWaiting)):
 		return opts.OnStop
 	case a == dismissTask && task.CanDismiss && task.Status.isFinished():
 		return opts.OnDismiss
@@ -93,7 +93,7 @@ func (m *monitor) list(pop bool, available func() bool) {
 			return &out
 		}, nil)
 		ui.Show(func() bool { return len(data.Get().order) == 0 }, func() {
-			ui.Text(func() string { return i18n.TextFor(m.locale(), "taskMonitorEmpty", nil) }).Style(s.Padding(12, 6), paintutil.MutedCaption(m.tokens))
+			ui.Text(func() string { return m.emptyLabel() }).Style(s.Padding(12, 6), paintutil.MutedCaption(m.tokens))
 		})
 		mount.ForStrings(func() []string { return data.Get().order }, func(k string) {
 			row := ui.NewMemoFunc(func() *rowData {
@@ -165,10 +165,20 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool)
 			case TaskRunning, TaskWaiting:
 				ink = t.Text.Primary
 				weight = s.Medium
+			case TaskUnknown:
+				ink = t.Text.Secondary
+				weight = s.Medium
 			}
 			return s.Of(s.FontSize(t.Typography.Label), s.FontWeight(weight), s.TextColor(ink))
 		})).AccessHidden(true)
-		ui.Text(func() string { return task().Elapsed }).Hidden(func() bool { return task().Elapsed == "" }).Style(s.FontFeatures("tnum"), s.NoShrink(true), s.SingleLine(true), paintutil.MutedCaption(m.tokens)).AccessHidden(true)
+		trailing := func() string {
+			t := task()
+			if t.Status == TaskUnknown {
+				return m.statusLabel(TaskUnknown)
+			}
+			return t.Elapsed
+		}
+		ui.Text(trailing).Hidden(func() bool { return trailing() == "" }).Style(s.FontFeatures("tnum"), s.NoShrink(true), s.SingleLine(true), paintutil.MutedCaption(m.tokens)).AccessHidden(true)
 		mount.KeyedAny(func() any { return data.Get().target }, func(raw any) {
 			target := raw.(taskActionTarget)
 			if target.ambiguous {
@@ -202,9 +212,9 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 		paintRowActionFade(p, r, fadeW, theme.Composite(tok.Surface.Hover, bg), rtl.Peek())
 	})
 	actions.Children(func() {
-		add := func(a taskAction, key string, icon *ui.SVG) {
+		add := func(a taskAction, icon *ui.SVG) {
 			ui.Show(func() bool { return enabled(a) }, func() {
-				b := button.IconButton(func() string { return i18n.TextFor(m.locale(), key, map[string]any{"title": task().Title}) }, icon, m.small()).Style(s.Size(22))
+				b := button.IconButton(func() string { return m.actionLabel(a, task().Title) }, icon, m.small()).Style(s.Size(22))
 				m.click(b, available, func() {
 					current, ok := target.lookup(readers.UntrackValue(m.rawTasks))
 					if ok {
@@ -215,9 +225,9 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 				})
 			})
 		}
-		add(openTask, "taskMonitorActionOpen", icons.ExternalLink())
-		add(stopTask, "taskMonitorActionStop", icons.Square())
-		add(dismissTask, "taskMonitorActionDismiss", icons.X())
+		add(openTask, icons.ExternalLink())
+		add(stopTask, icons.Square())
+		add(dismissTask, icons.X())
 	})
 	overlay.ApplyActionReveal(row, actions, overlay.ActionRevealOptions{ReduceMotion: true, HoveredReader: hover})
 }
@@ -229,7 +239,7 @@ func (m *monitor) spinner() {
 func (m *monitor) mark(status TaskStatus) {
 	ui.Box().Style(s.Size(16), s.NoShrink(true), s.Radius(theme.RadiusPill), s.Align(s.Center), s.Justify(s.Center), theme.Style(func(t *theme.Tokens) s.Attr {
 		switch status {
-		case TaskRunning:
+		case TaskRunning, TaskUnknown:
 			return s.Attr{}
 		case TaskWaiting:
 			return s.Background(t.Status.Warning.Surface)
@@ -246,6 +256,8 @@ func (m *monitor) mark(status TaskStatus) {
 			m.spinner()
 		case TaskWaiting:
 			statusDot(func(t *theme.Tokens) s.Color { return t.Status.Warning.Mark })
+		case TaskUnknown:
+			ui.Icon(icons.CircleHelp()).Style(s.Size(14), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Neutral.Mark })))
 		case TaskFailed:
 			ui.Icon(icons.X()).Style(s.Size(11), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Danger.Mark })))
 		case TaskCompleted:
@@ -275,7 +287,7 @@ func (m *monitor) footer(pop bool, available func() bool) {
 		}
 		footer.Children(func() {
 			ui.Box().Style(s.Grow(1))
-			b := button.Button(func() string { return i18n.TextFor(m.locale(), "taskMonitorClearFinished", nil) }, button.Options{Style: m.small()}).Style(s.Height(24), s.MinHeight(24))
+			b := button.Button(func() string { return m.clearFinishedLabel() }, button.Options{Style: m.small()}).Style(s.Height(24), s.MinHeight(24))
 			m.click(b, available, func() {
 				if countTasks(readers.UntrackValue(m.rawTasks)).finished > 0 {
 					m.OnClearFinished()

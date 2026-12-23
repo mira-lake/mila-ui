@@ -50,13 +50,18 @@ func mountPopover(state *State, split readers.List[Task], o Options) ui.Element 
 func (m *monitor) mountPopoverTrigger(isRoot bool) ui.Element {
 	st := m.state
 	desc := func() string { return m.triggerDescription(*m.counts.Get()) }
+	headerDesc := func() string { return m.popupSummary(*m.counts.Get()) }
 	trigger := button.Button(m.title.Get, button.Options{
 		Style:   button.Style{Variant: button.Quiet, Size: button.Compact},
 		Content: func() { m.badge() },
 	}).Style(s.Height(24), s.MinHeight(24), s.Padding(0, 6), s.Gap(4), s.FontFeatures("tnum")).
-		Description(desc).
 		HasPopup(ui.PopupDialog).
 		Expanded(st.open.Get)
+	if m.ProcessMode {
+		trigger.Tooltip(desc)
+	} else {
+		trigger.Description(desc)
+	}
 	disabledNow, _ := attachDisabledProbe(trigger)
 	m.bindClick(trigger, isRoot, func() bool {
 		return (!m.HideWhenEmpty || m.counts.Peek().total > 0) && !disabledNow()
@@ -102,7 +107,7 @@ func (m *monitor) mountPopoverTrigger(isRoot bool) ui.Element {
 				st.Dismiss()
 			}
 		})
-		m.popupHeader(st, trigger, desc, available)
+		m.popupHeader(st, trigger, headerDesc, available)
 		ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(248), s.Shrink(1)).TrackScroll(st.scroll).Scrollbars(true).Children(func() { m.list(true, available) })
 		m.footer(true, available)
 	}, place)
@@ -113,72 +118,92 @@ func (m *monitor) popupHeader(st *State, trigger ui.Element, desc func() string,
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(10, 14), s.Gap(8), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), paintutil.BorderHairline(m.tokens)).Children(func() {
 		ui.Text(m.title.Get).Style(paintutil.BodySize(m.tokens), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 		ui.Text(desc).Hidden(func() bool { return m.counts.Get().total == 0 }).Style(s.FontFeatures("tnum"), s.SingleLine(true), s.NoShrink(true), paintutil.MutedCaption(m.tokens))
-		add := func(key string, icon *ui.SVG, run func()) {
-			b := button.IconButton(func() string { return i18n.TextFor(m.locale(), key, nil) }, icon, m.small()).Style(s.Size(24))
+		add := func(label func() string, icon *ui.SVG, run func()) {
+			b := button.IconButton(label, icon, m.small()).Style(s.Size(24))
 			m.click(b, available, run)
 		}
 		if m.OnExpandAll != nil {
-			add("taskMonitorExpandAll", icons.PanelRight(), func() {
+			add(func() string { return i18n.TextFor(m.locale(), "taskMonitorExpandAll", nil) }, icons.PanelRight(), func() {
 				st.Dismiss()
 				m.OnExpandAll()
 			})
 		}
-		add("taskMonitorClose", icons.X(), func() { st.Dismiss(); trigger.Focus() })
+		add(func() string { return m.closeLabel() }, icons.X(), func() { st.Dismiss(); trigger.Focus() })
 	})
 }
 
-func (n taskCounts) badge() (TaskStatus, int) {
+type badgeDisplay uint8
+
+const (
+	badgeEmpty badgeDisplay = iota
+	badgeRecordsOnly
+	badgeRunning
+	badgeWaiting
+	badgeFailed
+	badgeCompleted
+)
+
+func (n taskCounts) badge(processMode bool) (badgeDisplay, int) {
+	if processMode {
+		if n.running > 0 {
+			return badgeRunning, n.running
+		}
+		if n.total > 0 {
+			return badgeRecordsOnly, 0
+		}
+		return badgeEmpty, 0
+	}
 	switch {
 	case n.running > 0:
-		return TaskRunning, n.running
+		return badgeRunning, n.running
 	case n.failed > 0:
-		return TaskFailed, n.failed
+		return badgeFailed, n.failed
 	case n.waiting > 0:
-		return TaskWaiting, n.waiting
+		return badgeWaiting, n.waiting
 	case n.total > 0:
-		return TaskCompleted, n.total
+		return badgeCompleted, n.total
 	default:
-		return TaskCanceled, 0
+		return badgeEmpty, 0
 	}
 }
 
 func (m *monitor) badge() {
-	mount.KeyedInt(func() int { status, _ := m.counts.Get().badge(); return int(status) }, func(raw int) {
-		status := TaskStatus(raw)
+	mount.KeyedInt(func() int { display, _ := m.counts.Get().badge(m.ProcessMode); return int(display) }, func(raw int) {
+		display := badgeDisplay(raw)
 		tone := func(t *theme.Tokens) theme.Tone {
-			switch status {
-			case TaskRunning:
+			switch display {
+			case badgeRunning:
 				return t.Status.Info
-			case TaskFailed:
+			case badgeFailed:
 				return t.Status.Danger
 			default:
 				return t.Status.Warning
 			}
 		}
 		ui.Icon(icons.Activity()).Style(s.Size(12.5), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color {
-			switch status {
-			case TaskRunning:
+			switch display {
+			case badgeRunning:
 				return t.Text.Secondary
-			case TaskCompleted:
+			case badgeCompleted, badgeRecordsOnly:
 				return t.Text.Muted
-			case TaskCanceled:
+			case badgeEmpty:
 				return t.Text.Tertiary
 			}
 			return tone(t).Mark
 		}))).AccessHidden(true)
-		if status == TaskCanceled {
+		if display == badgeEmpty || display == badgeRecordsOnly {
 			return
 		}
-		count := func() int { _, n := m.counts.Get().badge(); return n }
+		count := func() int { _, n := m.counts.Get().badge(m.ProcessMode); return n }
 		number := func() {
 			motion.NumericText(func() string { return fmt.Sprint(count()) }, func() float64 { return float64(count()) }, motion.NumericOptions{Tempo: motion.NumericCompact}).Style(s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
-				if status == TaskCompleted {
+				if display == badgeCompleted {
 					return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted))
 				}
 				return s.Of(s.FontSize(t.Typography.Micro), s.FontWeight(s.Semibold), s.LineHeight(1), s.TextColor(tone(t).Text))
 			}))
 		}
-		if status == TaskCompleted {
+		if display == badgeCompleted {
 			number()
 			return
 		}

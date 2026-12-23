@@ -119,11 +119,11 @@ func (m *monitor) header(trigger ui.Element, st *State) {
 	trigger.Description(func() string {
 		counts := *m.counts.Get()
 		// A waiting summary and a hidden failure can both be actionable.
-		if counts.waiting > 0 {
+		if !m.ProcessMode && counts.waiting > 0 {
 			counts.failed = 0
 		}
 		desc := m.triggerDescription(counts)
-		if n := m.hiddenFailures(); n > 0 && (counts.running > 0 || counts.waiting > 0) {
+		if n := m.hiddenFailures(); n > 0 && (m.ProcessMode || counts.running > 0 || counts.waiting > 0) {
 			desc += " · " + i18n.TextFor(m.locale(), "taskMonitorFailedCount", map[string]any{"failed": n})
 		}
 		return desc
@@ -218,10 +218,22 @@ func (m *monitor) summary() {
 		}
 		ui.Show(func() bool {
 			n := m.counts.Get()
-			return n.running == 0 && n.waiting > 0
+			return !m.ProcessMode && n.running == 0 && n.waiting > 0
 		}, func() { statusDot(func(t *theme.Tokens) s.Color { return t.Status.Warning.Mark }) })
 		ui.Text(func() string {
 			n := m.counts.Get()
+			if m.ProcessMode {
+				switch {
+				case m.state.Expanded() && m.state.FullHeight():
+					return fmt.Sprint(n.total)
+				case n.running > 0:
+					return i18n.TextFor(m.locale(), "taskMonitorProcessShortRunning", map[string]any{"running": n.running})
+				case n.unknown > 0:
+					return i18n.TextFor(m.locale(), "taskMonitorProcessShortUnknown", map[string]any{"unknown": n.unknown})
+				default:
+					return fmt.Sprint(n.total)
+				}
+			}
 			switch {
 			case m.state.Expanded() && m.state.FullHeight():
 				return fmt.Sprint(n.total)
@@ -229,6 +241,8 @@ func (m *monitor) summary() {
 				return i18n.TextFor(m.locale(), "taskMonitorRunningCount", map[string]any{"running": n.running})
 			case n.waiting > 0:
 				return i18n.TextFor(m.locale(), "taskMonitorWaitingCount", map[string]any{"waiting": n.waiting})
+			case n.unknown > 0:
+				return i18n.TextFor(m.locale(), "taskMonitorUnknownCount", map[string]any{"unknown": n.unknown})
 			default:
 				return fmt.Sprint(n.total)
 			}
@@ -238,8 +252,10 @@ func (m *monitor) summary() {
 			if n.running > 0 {
 				return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Primary), s.FontWeight(s.Medium))
 			}
-			if n.waiting > 0 {
+			if !m.ProcessMode && n.waiting > 0 {
 				ink = t.Status.Warning.Text
+			} else if n.unknown > 0 {
+				ink = t.Text.Secondary
 			}
 			return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(ink))
 		}))

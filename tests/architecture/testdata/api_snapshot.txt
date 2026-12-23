@@ -9530,11 +9530,13 @@ pkg x/taskmonitor
   const TaskFailed TaskStatus = 3
   const TaskRunning TaskStatus = 0
   const TaskSchedule TaskKind = 3
+  const TaskUnknown TaskStatus = 5
   const TaskWaiting TaskStatus = 1
   func Panel[V ui.ListValue[Task]](state *State, tasks V, o Options) ui.Element
   func Popover[V ui.ListValue[Task]](state *State, tasks V, o Options) ui.Element
   type Options struct
     field Title prop.Text
+    field ProcessMode bool
     field HideWhenEmpty bool
     field Flat bool
     field CompactMaxHeight float32

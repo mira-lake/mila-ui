@@ -37,7 +37,7 @@ ui.Text(func() string { return session.StatusText(observedTone.Get()) })
 | `session.Running` | Blue, gently breathing: executing |
 | `session.Waiting` | Steady amber: a question/approval needs attention; execution may continue |
 | `session.Interrupting` | Deprecated. Uses the running mark with a distinct interruption-pending description |
-| `session.Agents` | Purple: main session idle with known running subtasks |
+| `session.Agents` | Purple: main session idle with known running subagents |
 | `session.Unread` | Green: idle with unread replies |
 | `session.Idle` | Gray: idle, round finished or interrupted |
 | `session.Hibernated` | Dashed neutral ring: idle and hibernated, resumable on open |
@@ -49,7 +49,7 @@ Use `session.Offline` for a confirmed release or a session that has yet to
 start. Use `session.Unknown` while the connection is unverified. `session.Hibernated` represents an idle hibernated session that can resume
 when opened. Empty or unrecognized tones display `session.Unknown`. In full mode an idle
 tone with `Unread: true` uses the green dot. Active, waiting, interrupting,
-subtask, hibernated, released, error and unknown marks retain their primary
+subagent, hibernated, released, error and unknown marks retain their primary
 meaning while the program tag can independently stay green. `session.Unread` is
 also accepted as the earlier explicit idle/unread observation.
 
@@ -69,7 +69,7 @@ or `session.DotMonochrome`.
 
 `session.DotMinimal` keeps the slot empty for idle, hibernated, released and
 unstarted sessions. Pair it with `session.ProgramTag` or another independent
-unread cue. A neutral dot indicates a running session or subtask, a ring
+unread cue. A neutral dot indicates a running session or subagent, a ring
 requests attention and a rounded square signals an error. Reconnecting arcs
 and queue pause bars stay visible. Reduced motion holds the dot still.
 
@@ -117,8 +117,8 @@ session.ShellBadge(2, session.ShellBadgeOptions{})
   across locales. A nil `kind` getter returns a zero `ui.Element`; an empty or
   unrecognized dynamic kind hides the tag with zero layout footprint until recognized.
 - `session.WorkerBadge` distinguishes `session.WorkerActive` (purple dot and
-  active unsettled worker count) from `session.WorkerFamily` (neutral network
-  icon and cumulative family total).
+  active subagent count) from `session.WorkerFamily` (neutral network
+  icon and cumulative total subagent count).
 - `session.RunningBadge` renders an 18-DIP-tall badge with a blue dot and
   running-session count for a collapsed worktree or group row.
 - `session.ShellBadge` renders an 18-DIP-tall neutral badge with a terminal glyph

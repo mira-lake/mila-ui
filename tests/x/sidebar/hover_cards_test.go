@@ -159,7 +159,7 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 	if scope.ActiveID() != "sess-1" {
 		t.Fatalf("session hover card active = %q, want sess-1", scope.ActiveID())
 	}
-	for _, want := range []string{"node-west-01", "Sol · medium", "Review diff", "+1 more workers", "Open related tasks panel"} {
+	for _, want := range []string{"node-west-01", "Sol · medium", "Review diff", "+1 more subagents", "Open related tasks panel"} {
 		if !tt.HasText(want) {
 			t.Errorf("session hover card missing %q", want)
 		}

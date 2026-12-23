@@ -502,8 +502,8 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 		wtBranch      string
 		wtPlain       string
 	}{
-		{"zh-Hans", "运行类型：", "120 个活跃后台子任务", "累计 12 个关联子任务", "2 个运行中会话", "1 个活跃终端", "Worktree：feat/nav", "独立 Worktree 会话"},
-		{"en", "Runtime: ", "120 active background workers", "12 total related workers", "2 running sessions", "1 active shells", "Worktree: feat/nav", "Standalone worktree session"},
+		{"zh-Hans", "运行类型：", "120 个活跃子助手", "累计 12 个子助手", "2 个运行中会话", "1 个活跃终端", "Worktree：feat/nav", "独立 Worktree 会话"},
+		{"en", "Runtime: ", "120 active subagents", "12 total subagents", "2 running sessions", "1 active shells", "Worktree: feat/nav", "Standalone worktree session"},
 	} {
 		t.Run(locale.tag, func(t *testing.T) {
 			tt := testkit.New(t, func() {
@@ -585,7 +585,7 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 					{"CLI", "Runtime: CLI", tok.Accent.Teal},
 					{"Exec", "Runtime: Exec", tok.Accent.Amber},
 					{"Shell", "Runtime: pwsh", tok.Status.Neutral},
-					{"ActiveWorkers", "4 active background workers", tok.Accent.Purple},
+					{"ActiveWorkers", "4 active subagents", tok.Accent.Purple},
 					{"RunningSessions", "2 running sessions", tok.Status.Info},
 					{"ActiveShells", "1 active shells", tok.Status.Neutral},
 				} {
@@ -604,8 +604,8 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 						}
 					}
 				}
-				activeInfo, okA := tt.AccessByRole(ui.RoleGroup, "4 active background workers")
-				familyInfo, okF := tt.AccessByRole(ui.RoleGroup, "4 total related workers")
+				activeInfo, okA := tt.AccessByRole(ui.RoleGroup, "4 active subagents")
+				familyInfo, okF := tt.AccessByRole(ui.RoleGroup, "4 total subagents")
 				if !okA || !okF {
 					t.Fatal("missing dual-tone worker badges")
 				}
@@ -888,7 +888,7 @@ func TestSessionWorkerFamilyBadgeMaxRemountAndCountReactive(t *testing.T) {
 		t.Fatalf("after Max -> 9: texts = %v, want 9+ without 15", tt.Texts())
 	}
 	// Accessible summary still reports exact count.
-	if _, ok := tt.AccessByRole(ui.RoleGroup, "15 total related workers"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "15 total subagents"); !ok {
 		t.Fatal("Family badge lost exact accessible count after Max change")
 	}
 

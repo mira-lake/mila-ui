@@ -104,6 +104,14 @@ func TestPopoverTriggerHideWhenEmptyAndToggle(t *testing.T) {
 	if !tt.HasText("1") {
 		t.Fatal("trigger should display running count 1")
 	}
+	if trigger.Description != "1 running · 5 total" {
+		t.Fatalf("default trigger description = %q", trigger.Description)
+	}
+	tt.MoveTo(trigger.Bounds.Center())
+	tt.Advance(time.Second)
+	if tt.HasText(trigger.Description) {
+		t.Fatal("default trigger exposed its accessible description as a tooltip")
+	}
 
 	// Click opens popover; task rows appear in priority order.
 	if err := tt.Click("Background tasks"); err != nil {

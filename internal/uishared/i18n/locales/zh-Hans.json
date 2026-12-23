@@ -955,7 +955,7 @@
   "selectPlaceholder": "请选择…",
   "selectRemove": "移除 {label}",
   "selectSelectedCount": "已选 {count} 项",
-  "sessionAgents": "主会话空闲，已知子任务仍在运行",
+  "sessionAgents": "主会话空闲，已知子助手仍在运行",
   "sessionError": "已知执行异常",
   "sessionIdle": "空闲、本轮完成或已中断",
   "sessionInterrupting": "中断结果待确认",
@@ -1857,8 +1857,17 @@
       }
     }
   },
+  "taskMonitorUnknownCount": "{unknown} 项状态未知",
+  "@taskMonitorUnknownCount": {
+    "placeholders": {
+      "unknown": {
+        "type": "int"
+      }
+    }
+  },
   "taskMonitorStatusRunning": "运行中",
   "taskMonitorStatusWaiting": "待确认",
+  "taskMonitorStatusUnknown": "状态未知",
   "taskMonitorStatusCompleted": "已完成",
   "taskMonitorStatusFailed": "失败",
   "taskMonitorStatusCanceled": "已取消",
@@ -1894,6 +1903,81 @@
   "taskMonitorFullHeightExpand": "展开全部高度",
   "taskMonitorFullHeightCollapse": "收起至标准高度",
   "taskMonitorClose": "关闭后台任务",
+  "taskMonitorProcessTitle": "后台进程",
+  "taskMonitorProcessEmpty": "暂无后台进程",
+  "taskMonitorProcessRunningSingle": "1 个后台进程正在运行",
+  "taskMonitorProcessRunningCount": "{running} 个后台进程正在运行",
+  "@taskMonitorProcessRunningCount": {
+    "placeholders": {
+      "running": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorProcessUnknownSingle": "1 个后台进程状态未知",
+  "taskMonitorProcessUnknownCount": "{unknown} 个后台进程状态未知",
+  "@taskMonitorProcessUnknownCount": {
+    "placeholders": {
+      "unknown": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorProcessNoRunningSingle": "无运行中的后台进程 · 1 条记录",
+  "taskMonitorProcessNoRunningCount": "无运行中的后台进程 · {total} 条记录",
+  "@taskMonitorProcessNoRunningCount": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorProcessShortRunning": "{running} 运行中",
+  "@taskMonitorProcessShortRunning": {
+    "placeholders": {
+      "running": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorProcessShortUnknown": "{unknown} 状态未知",
+  "@taskMonitorProcessShortUnknown": {
+    "placeholders": {
+      "unknown": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorProcessShortRecordSingle": "1 条记录",
+  "taskMonitorProcessShortRecordCount": "{total} 条记录",
+  "@taskMonitorProcessShortRecordCount": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorProcessStatusCompleted": "已退出",
+  "taskMonitorProcessStatusCanceled": "已停止",
+  "taskMonitorProcessKindSchedule": "定时作业",
+  "taskMonitorProcessActionStop": "停止进程：{title}",
+  "@taskMonitorProcessActionStop": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorProcessActionDismiss": "移除记录：{title}",
+  "@taskMonitorProcessActionDismiss": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorProcessClearFinished": "清除已结束的记录",
+  "taskMonitorProcessClose": "关闭面板",
   "taskMonitorRowAccessible": "{title}，{kind}，{status}",
   "@taskMonitorRowAccessible": {
     "placeholders": {
@@ -2326,14 +2410,14 @@
   "menuNoMatches": "无匹配项",
   "sessionHibernated": "空闲已休眠，可恢复继续",
   "sessionHoverOpenFamily": "查看关联任务面板",
-  "sessionHoverWorkersHeading": "后台子任务",
-  "sessionHoverWorkersMore": "另有 {count} 个子任务",
+  "sessionHoverWorkersHeading": "子助手",
+  "sessionHoverWorkersMore": "另有 {count} 个子助手",
   "sessionRunningCount": "{count} 个运行中会话",
   "sessionRuntimeAccessible": "运行类型：{kind}",
   "sessionShellCount": "{count} 个活跃终端",
   "sessionWithQueuePaused": "{status} · 队列已暂停",
-  "sessionWorkersActive": "{count} 个活跃后台子任务",
-  "sessionWorkersFamily": "累计 {count} 个关联子任务",
+  "sessionWorkersActive": "{count} 个活跃子助手",
+  "sessionWorkersFamily": "累计 {count} 个子助手",
   "sessionWorktree": "独立 Worktree 会话",
   "sessionWorktreeBranch": "Worktree：{branch}",
   "worktreeHoverChangesLabel": "目录状态",
@@ -2775,14 +2859,14 @@
   "workspaceNavFacetUnread": "未读状态",
   "workspaceNavUnreadYes": "仅未读",
   "workspaceNavUnreadNo": "已读",
-  "workspaceNavFacetWorkers": "后台子任务",
-  "workspaceNavWorkersActive": "含活跃子任务",
-  "workspaceNavWorkersNone": "无后台子任务",
+  "workspaceNavFacetWorkers": "子助手",
+  "workspaceNavWorkersActive": "含活跃子助手",
+  "workspaceNavWorkersNone": "无活跃子助手",
   "workspaceNavProjectsVis": "项目显隐",
   "workspaceNavVisibility": "显示要素",
   "workspaceNavVisGuides": "Worktree 连线",
   "workspaceNavVisNodes": "Worktree 服务器",
-  "workspaceNavVisWorkers": "紫色后台任务徽标",
+  "workspaceNavVisWorkers": "活跃子助手数",
   "workspaceNavVisRuntime": "运行类型标签",
   "workspaceNavVisHover": "悬浮详情卡",
   "workspaceNavShowWorktrees": "显示 Worktree 层级",

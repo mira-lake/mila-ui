@@ -46,27 +46,27 @@ func defaultMonitorTasks() []monitorJob {
 	return []monitorJob{
 		{
 			titleKey: "taskMonitorDemoTaskBuild", summaryKey: "taskMonitorDemoSummaryBuild",
-			Task: taskmonitor.Task{ID: "build-tests", Kind: taskmonitor.TaskBuild, Status: taskmonitor.TaskRunning, Elapsed: "14.2s", CanOpen: true, CanStop: true},
+			Task: taskmonitor.Task{ID: "build-core", Kind: taskmonitor.TaskBuild, Status: taskmonitor.TaskRunning, Elapsed: "14.2s", CanOpen: true, CanStop: true},
+		},
+		{
+			titleKey: "taskMonitorDemoTaskPreview", summaryKey: "taskMonitorDemoSummaryPreview",
+			Task: taskmonitor.Task{ID: "preview-8080", Kind: taskmonitor.TaskCommand, Status: taskmonitor.TaskRunning, Elapsed: "4m 12s", CanOpen: true, CanStop: true},
 		},
 		{
 			titleKey: "taskMonitorDemoTaskSleep", summaryKey: "taskMonitorDemoSummarySleep",
 			Task: taskmonitor.Task{ID: "sleep-wait", Kind: taskmonitor.TaskCommand, Status: taskmonitor.TaskRunning, Elapsed: "28.6s", CanOpen: true, CanStop: true},
 		},
 		{
-			titleKey: "taskMonitorDemoTaskBuildWasm",
-			Task:     taskmonitor.Task{ID: "build-wasm", Kind: taskmonitor.TaskBuild, Status: taskmonitor.TaskRunning, Elapsed: "19.4s", CanOpen: true, CanStop: true},
+			titleKey: "taskMonitorDemoTaskBuildWasm", summaryKey: "taskMonitorDemoSummaryBuildWasm",
+			Task: taskmonitor.Task{ID: "build-wasm", Kind: taskmonitor.TaskBuild, Status: taskmonitor.TaskRunning, Elapsed: "19.4s", CanOpen: true, CanStop: true},
 		},
 		{
-			titleKey: "taskMonitorDemoTaskTypecheck",
-			Task:     taskmonitor.Task{ID: "sdk-typecheck", Kind: taskmonitor.TaskCommand, Status: taskmonitor.TaskRunning, Elapsed: "8.1s", CanOpen: true, CanStop: true},
+			titleKey: "taskMonitorDemoTaskWatch", summaryKey: "taskMonitorDemoSummaryWatch",
+			Task: taskmonitor.Task{ID: "watch-lint", Kind: taskmonitor.TaskCommand, Status: taskmonitor.TaskRunning, Elapsed: "5.3s", CanOpen: true, CanStop: true},
 		},
 		{
-			titleKey: "taskMonitorDemoTaskWatch",
-			Task:     taskmonitor.Task{ID: "dev-watch", Kind: taskmonitor.TaskCommand, Status: taskmonitor.TaskRunning, Elapsed: "5.3s", CanOpen: true, CanStop: true},
-		},
-		{
-			titleKey: "taskMonitorDemoTaskWait", summaryKey: "taskMonitorDemoSummaryWait",
-			Task: taskmonitor.Task{ID: "deploy-confirm", Kind: taskmonitor.TaskSchedule, Status: taskmonitor.TaskWaiting, Elapsed: "6.0s", CanOpen: true, CanStop: true},
+			titleKey: "taskMonitorDemoTaskUnknown", summaryKey: "taskMonitorDemoSummaryUnknown",
+			Task: taskmonitor.Task{ID: "remote-preview", Kind: taskmonitor.TaskCommand, Status: taskmonitor.TaskUnknown, CanOpen: true},
 		},
 		{
 			titleKey: "taskMonitorDemoTaskFail",
@@ -108,7 +108,8 @@ func (d *taskMonitorDemo) snapshots(language string) []taskmonitor.Task {
 func (d *taskMonitorDemo) options() taskmonitor.Options {
 	d.init()
 	return taskmonitor.Options{
-		OnOpen: func(id string) { d.lastAction.Set(&monitorReceipt{action: "Open", id: id}) },
+		ProcessMode: true,
+		OnOpen:      func(id string) { d.lastAction.Set(&monitorReceipt{action: "Open", id: id}) },
 		OnStop: func(id string) {
 			tasks := *d.tasks.Peek()
 			for i, t := range tasks {
@@ -159,7 +160,7 @@ func (d *taskMonitorDemo) clearFinished() {
 	tasks := *d.tasks.Peek()
 	kept := make([]monitorJob, 0, len(tasks))
 	for _, t := range tasks {
-		if t.Status == taskmonitor.TaskRunning || t.Status == taskmonitor.TaskWaiting {
+		if t.Status == taskmonitor.TaskRunning || t.Status == taskmonitor.TaskWaiting || t.Status == taskmonitor.TaskUnknown {
 			kept = append(kept, t)
 		}
 	}
@@ -180,15 +181,18 @@ func (d *taskMonitorDemo) addRunning() {
 	d.tasks.Set(new(append(cloneMonitorJobs(*d.tasks.Peek()), job)))
 }
 
-func (d *taskMonitorDemo) completeOne() {
+func (d *taskMonitorDemo) completeOne(from taskmonitor.TaskStatus) {
 	tasks := *d.tasks.Peek()
 	for i, t := range tasks {
-		if t.Status == taskmonitor.TaskRunning || t.Status == taskmonitor.TaskWaiting {
+		if t.Status == from {
 			tasks = cloneMonitorJobs(tasks)
 			t.Status, t.CanStop, t.CanDismiss = taskmonitor.TaskCompleted, false, true
 			t.summaryKey, t.Summary = "", "exit 0"
 			tasks[i] = t
 			d.tasks.Set(new(tasks))
+			if from == taskmonitor.TaskUnknown {
+				d.lastAction.Set(&monitorReceipt{action: "Reconnect", id: t.ID})
+			}
 			return
 		}
 	}
@@ -279,7 +283,8 @@ func (d *taskMonitorDemo) settings() {
 			run func()
 		}{
 			{"taskMonitorActionAdd", d.addRunning},
-			{"taskMonitorActionComplete", func() { d.completeOne() }},
+			{"taskMonitorActionComplete", func() { d.completeOne(taskmonitor.TaskRunning) }},
+			{"taskMonitorActionReconnect", func() { d.completeOne(taskmonitor.TaskUnknown) }},
 			{"taskMonitorActionClear", d.clearFinished},
 			{"taskMonitorActionReset", func() {
 				d.tasks.Set(new(defaultMonitorTasks()))
@@ -329,7 +334,7 @@ func taskmonitorCatalogEntry() CatalogEntry {
 		ShortName:        galleryText("zh-Hans", "catalog_task_monitor_name"),
 		Purpose:          galleryText("zh-Hans", "catalog_task_monitor_purpose"),
 		NavigationGroup:  "AI 组件",
-		NavigationModule: "后台任务",
+		NavigationModule: "后台进程",
 		Topic:            "task-monitor", Guide: "task-monitor",
 		sourceFile:  "taskmonitor.go",
 		Measure:     MeasureReading,

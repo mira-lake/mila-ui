@@ -84,11 +84,11 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 		if s.NavWorkbench.Form.Projects[0].Worktrees[1].Expanded {
 			t.Fatal("clicking feat/session-nav did not collapse the worktree")
 		}
-		if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端 · 3 个活跃后台子任务 · 1 个运行中会话 · 有未读回复"); !ok {
+		if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端 · 3 个活跃子助手 · 1 个运行中会话 · 有未读回复"); !ok {
 			t.Fatal("collapsed feat/session-nav missing rollup summary accessible label")
 		}
 		shellBadge, okS := tt.Find("1 个活跃终端")
-		workerBadge, okW := tt.Find("3 个活跃后台子任务")
+		workerBadge, okW := tt.Find("3 个活跃子助手")
 		if !okS || !okW || shellBadge.W <= 0 || workerBadge.W <= 0 {
 			t.Fatalf("collapsed feat/session-nav missing rollup badges after pointer leaves: shell=%v worker=%v", okS, okW)
 		}
@@ -581,7 +581,7 @@ func TestProjectNavigationWorkbenchCollapsedUnreadFlow(t *testing.T) {
 	}
 	tt.ClickAt(mainRow.Bounds.Center())
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "main · west1 · 1 个活跃后台子任务 · 有未读回复"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "main · west1 · 1 个活跃子助手 · 有未读回复"); !ok {
 		t.Fatal("collapsed main worktree missing unread label")
 	}
 	navRow, okN = tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端")
@@ -590,14 +590,14 @@ func TestProjectNavigationWorkbenchCollapsedUnreadFlow(t *testing.T) {
 	}
 	tt.ClickAt(navRow.Bounds.Center())
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端 · 3 个活跃后台子任务 · 1 个运行中会话 · 有未读回复"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端 · 3 个活跃子助手 · 1 个运行中会话 · 有未读回复"); !ok {
 		t.Fatal("collapsed feat/session-nav worktree missing unread label")
 	}
 	tt.Advance(700 * time.Millisecond)
-	mainCollapsed, _ := tt.AccessByRole(ui.RoleTreeItem, "main · west1 · 1 个活跃后台子任务 · 有未读回复")
+	mainCollapsed, _ := tt.AccessByRole(ui.RoleTreeItem, "main · west1 · 1 个活跃子助手 · 有未读回复")
 	tt.ClickAt(mainCollapsed.Bounds.Center())
 	tt.Frame()
-	navCollapsed, _ := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端 · 3 个活跃后台子任务 · 1 个运行中会话 · 有未读回复")
+	navCollapsed, _ := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端 · 3 个活跃子助手 · 1 个运行中会话 · 有未读回复")
 	tt.ClickAt(navCollapsed.Bounds.Center())
 	tt.Frame()
 
@@ -615,7 +615,7 @@ func TestProjectNavigationWorkbenchCollapsedUnreadFlow(t *testing.T) {
 	mainRow, _ = tt.AccessByRole(ui.RoleTreeItem, "main · west1")
 	tt.ClickAt(mainRow.Bounds.Center())
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "main · west1 · 1 个活跃后台子任务"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "main · west1 · 1 个活跃子助手"); !ok {
 		t.Fatal("read collapsed main worktree still reported unread")
 	}
 	tt.ClickAt(projRow.Bounds.Center())

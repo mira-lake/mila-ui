@@ -1,12 +1,21 @@
-# Background task monitor
+# Background processes (`x/taskmonitor`)
 
 `github.com/mira-lake/mila-ui/x/taskmonitor` is a composite widget for inspecting and managing
-host-owned background tasks — shell commands, build or publish jobs, and
-scheduled tasks (for delegated agent conversations or session trees, use
-`x/taskcard` or `x/threadpanel`). Packages under `x/*` are experimental, are
-not covered by the stable `ui/*` v1 compatibility commitment, and may change as
-domain patterns evolve. `TaskMonitor-01` (Background Task Monitor,
-`task-monitor`, page 765) lives in **AI Agents & Sessions → Background Tasks**.
+host-owned background tasks and background processes — shell commands, build or
+publish jobs, long-running scripts or preview servers, and scheduled jobs (for
+delegated subagents or session trees, use `x/taskcard` or `x/threadpanel`).
+Packages under `x/*` are experimental, are not covered by the stable `ui/*` v1
+compatibility commitment, and may change as domain patterns evolve.
+`TaskMonitor-01` (Background processes, `task-monitor`, page 765) lives in
+**AI Agents & Sessions → Background processes**.
+
+By default (`Options.ProcessMode: false`), the monitor preserves generic
+background-task wording and fallback badge counts. Set `Options.ProcessMode: true`
+for host-tracked background processes (such as a composer working-bar entry):
+default titles, tooltips, descriptions, empty states, and action labels align to
+background processes, and the `Popover` trigger badge counts only confirmed
+`TaskRunning` items (omitting any number at zero instead of falling back to
+failed, waiting, or total counts).
 
 It provides two synchronized presentation surfaces over the same `Task` slice
 and row layout:
@@ -52,6 +61,7 @@ func NewModel(tasks []taskmonitor.Task, appearance *theme.Appearance) *Model {
 func (m *Model) View() {
 	theme.AdoptAppearance(m.Appearance)
 	opts := taskmonitor.Options{
+		ProcessMode:   true,
 		HideWhenEmpty: false,
 		Flat:          true,
 		OnOpen:        m.OnOpen,
@@ -61,7 +71,7 @@ func (m *Model) View() {
 			tasks := m.Tasks.Peek()
 			kept := make([]taskmonitor.Task, 0, len(tasks))
 			for _, task := range tasks {
-				if task.Status == taskmonitor.TaskRunning || task.Status == taskmonitor.TaskWaiting {
+				if task.Status == taskmonitor.TaskRunning || task.Status == taskmonitor.TaskWaiting || task.Status == taskmonitor.TaskUnknown {
 					kept = append(kept, task)
 				}
 			}
@@ -107,16 +117,23 @@ The clear action reads the latest snapshot and leaves the previous slice intact.
 ## Status priority and row actions
 
 - Rows are stably ordered by operational priority: `TaskRunning` →
-  `TaskWaiting` → `TaskFailed` → `TaskCompleted` → `TaskCanceled`, preserving
-  host order within each status group.
+  `TaskWaiting` → `TaskUnknown` → `TaskFailed` → `TaskCompleted` →
+  `TaskCanceled`, preserving host order within each status group.
+- `TaskUnknown` marks entries whose state cannot be confirmed (for example, when
+  the host connection is lost). It is neither running nor finished, displays an
+  explicit unknown-status readout without stale elapsed text, and blocks stop,
+  dismiss, and clear-finished actions while still allowing `OnOpen` when
+  `CanOpen` is true.
 - Each row pairs its status mark with a 12-DIP `TaskKind` icon in a fixed
   16×16 DIP slot with a tooltip and accessible label. The slot keeps titles
   aligned across task kinds.
   Failed task titles use danger text contrast (`tok.Status.Danger.Text`).
 - Give tasks stable, unique IDs. Each action needs its matching callback
-  and permission flag. Stop applies to running or waiting tasks, and dismiss
-  applies to finished tasks. Wrap the surface in `ui.DynamicOn` if callbacks
-  change across mounts.
+  and permission flag. Stop applies to `TaskRunning` (and `TaskWaiting` when
+  `Options.ProcessMode` is false), and dismiss applies to finished statuses
+  (`TaskCompleted`, `TaskFailed`, `TaskCanceled`). Wrap the surface in
+  `ui.DynamicOn` if callbacks or static options (`ProcessMode`, `HideWhenEmpty`,
+  `Flat`, `CompactMaxHeight`) change across mounts.
 - Quick row actions (`CanOpen`, `CanStop`, `CanDismiss`) float over the trailing
   edge on row hover or keyboard `FocusWithin` with a matching hover backdrop,
   leaving zero reserved dead space at rest and keeping buttons reachable via

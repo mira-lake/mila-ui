@@ -447,7 +447,7 @@ preview and status-dot legend to organize every orthogonal navigation setting:
   `StatusDotSemantics` (`session.DotFull` or `session.DotMinimal`) and
   `StatusDotSaturation` (`session.DotStandard`, `session.DotSoft`,
   `session.DotMonochrome`). Minimal keeps resting rows clear and signals
-  running subtasks even when worker counts are hidden. The provider icon
+  running subagents even when active subagent counts are hidden. The provider icon
   signals unread replies. In monochrome or without an icon, unread titles
   carry a stronger weight.
 - **Slow hover cards**: enable toggle, warm-handoff pacing, and drag-reorderable
