@@ -103,7 +103,7 @@ func mountGitSummary(state *GitState, data *ui.Signal[*GitData], o GitOptions) {
 	})
 }
 
-func mountGitFileChoices(state *GitState, data *ui.Signal[*GitData], o GitOptions) {
+func mountGitFileChoices(state *GitState, data *ui.Signal[*GitData], normalPickOpen, partialPickOpen *ui.Signal[bool], o GitOptions) {
 	c := ui.Current()
 	type choicesKey struct {
 		branch, locale string
@@ -118,7 +118,7 @@ func mountGitFileChoices(state *GitState, data *ui.Signal[*GitData], o GitOption
 		return key, nil
 	}, func(key choicesKey, files []GitFileSelection) {
 		if len(files) != 0 {
-			renderGitPickFiles(state, files, key.partial, o)
+			renderGitPickFiles(state, files, key.partial, normalPickOpen, partialPickOpen, o)
 		}
 	})
 }

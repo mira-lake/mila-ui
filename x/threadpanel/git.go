@@ -222,8 +222,9 @@ func renderGitSummary(state *GitState, data gitSummary, options []GitBranchOptio
 		seamBorderColor(tokens),
 		s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
 	).Children(func() {
-		// Line 1: branch icon, mono branch name + copy button, optional inline → base picker.
-		ui.Row().Key("branch-line").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro), s.Wrap(true)).Children(func() {
+		// Line 1: branch icon, mono branch name + copy button, optional inline compare-base picker.
+		branchLine := ui.Row().Key("branch-line").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro), s.Wrap(true))
+		branchLine.Children(func() {
 			ui.Row().Key("branch-group").Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
 				ui.Icon(icons.GitBranch()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
 				if data.Branch == "" {
@@ -260,8 +261,57 @@ func renderGitSummary(state *GitState, data gitSummary, options []GitBranchOptio
 				state.baseSelected = data.BaseBranch
 				currentBase := data.BaseBranch
 				onSelectBase := o.OnSelectBase
-				ui.Row().Key("base-group").Style(s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
-					ui.Text("→").Style(paintutil.MutedCaption(tokens), s.NoShrink(true)).AccessHidden(true)
+				baseDisplay := currentBase
+				for _, ch := range choices {
+					if ch.ID == currentBase && ch.Label != "" {
+						baseDisplay = ch.Label
+						break
+					}
+				}
+				fullPrefix := panelTextFor(data.locale, "threadPanelGitComparePrefix", nil)
+				compactPrefix := panelTextFor(data.locale, "threadPanelGitCompareCompact", nil)
+				compareTip := ""
+				if baseDisplay != "" {
+					compareTip = panelTextFor(data.locale, "threadPanelGitCompareTooltip", map[string]any{"base": baseDisplay})
+				}
+				lineSize := branchLine.Size()
+				fullBaseW := ui.NewMemo(func() float32 {
+					tok := tokens.Get()
+					prefixW := textmeasure.MeasureWidth(textmeasure.Key{
+						Text: fullPrefix,
+						Font: tok.Typography.UIFont,
+						Size: tok.Typography.Caption,
+					})
+					baseW := textmeasure.MeasureWidth(textmeasure.Key{
+						Text: baseDisplay,
+						Font: tok.Typography.MonoFont,
+						Size: tok.Typography.Label,
+					})
+					// Reserve minimal trigger chrome + chevron + group spacing.
+					return float32(math.Ceil(float64(prefixW+baseW))) + 44
+				})
+				useCompact := ui.NewMemo(func() bool {
+					lineW := lineSize.Get().Width
+					if lineW <= 0 {
+						return false
+					}
+					w := fullBaseW.Get()
+					return w > lineW*0.58 || lineW-w < 104
+				})
+				baseGroup := ui.Row().Key("base-group").Style(s.NoShrink(true), s.MaxWidth(s.Percent(100)), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceHairline))
+				if compareTip != "" {
+					baseGroup.Tooltip(compareTip)
+				}
+				baseGroup.Children(func() {
+					prefix := ui.Text(func() string {
+						if useCompact.Get() {
+							return compactPrefix
+						}
+						return fullPrefix
+					}).Key("base-prefix").Style(paintutil.MutedCaption(tokens), s.SingleLine(true), s.NoShrink(true)).AccessHidden(true)
+					if compareTip != "" {
+						prefix.Tooltip(compareTip)
+					}
 					choice := ui.NewSignal(currentBase)
 					picker.Select(choice, choices, picker.SelectOptions{
 						Variant: picker.SelectMinimal,
@@ -275,7 +325,7 @@ func renderGitSummary(state *GitState, data gitSummary, options []GitBranchOptio
 								onSelectBase(next)
 							}
 						},
-					}).Key("base-select").Style(s.Font(monoFont))
+					}).Key("base-select").Style(s.Font(monoFont), s.MinWidth(0), s.Shrink(1))
 				})
 			}
 		})

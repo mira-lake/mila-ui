@@ -177,13 +177,13 @@ func TestThreadInfoGitPeerSectionsAndFileHierarchy(t *testing.T) {
 	if d.Selected["files"] != "docs/review.md" {
 		t.Fatal("native navigation lost the original file")
 	}
-	mustClick(t, tt, "Files changed")
+	mustClick(t, tt, "Committed changes")
 	tt.Advance(time.Second)
 	stats, ok := tt.AccessByRole(ui.RoleGroup, "Committed file statistics")
 	if !ok || stats.Value != "+318 −74" || tt.HasText("legacy.go") || *d.Open["files"] {
 		t.Fatalf("folded file header lost its summary or kept rows visible: %+v", stats)
 	}
-	mustClick(t, tt, "Files changed")
+	mustClick(t, tt, "Committed changes")
 	tt.Advance(time.Second)
 	if d.Selected["files"] != "docs/review.md" || !tt.HasText("legacy.go") || !tt.HasText("review.md") {
 		t.Fatal("file disclosure discarded selection or directory contents")
@@ -197,9 +197,9 @@ func TestThreadInfoGitPeerSectionsAndFileHierarchy(t *testing.T) {
 	if tt.HasText("filter.go") || tt.HasText("store.go") || !tt.HasText("review_test.go") {
 		t.Fatal("folder collapse crossed a sibling or left descendants visible")
 	}
-	mustClick(t, tt, "Files changed")
+	mustClick(t, tt, "Committed changes")
 	tt.Advance(time.Second)
-	mustClick(t, tt, "Files changed")
+	mustClick(t, tt, "Committed changes")
 	tt.Advance(time.Second)
 	if tt.HasText("filter.go") {
 		t.Fatal("section folding discarded folder disclosure")

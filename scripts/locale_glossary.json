@@ -29,6 +29,11 @@
       "term": "工作台",
       "en": "Workbench",
       "reason": "Standard Chinese UI term for the multi-pane workspace showcase."
+    },
+    {
+      "term": "子助手",
+      "en": "Subagent",
+      "reason": "Chinese UI term for native subagents."
     }
   ],
   "forbidden_zh_patterns": [
@@ -60,16 +65,35 @@
     },
     {
       "id": "agent",
-      "pattern": "智能体|子代理|特工",
-      "reason": "Use Agent or 子 Agent.",
+      "pattern": "智能体|子代理|子\\s*Agent|特工",
+      "reason": "Use Agent for AI agents and 子助手 for subagents.",
       "examples": [
         {
           "bad": "子代理正在运行",
-          "good": "子 Agent 正在运行"
+          "good": "子助手正在运行"
+        },
+        {
+          "bad": "子 Agent 与派工",
+          "good": "子助手与派工"
         },
         {
           "bad": "派出智能体处理",
           "good": "派出 Agent 处理"
+        }
+      ]
+    },
+    {
+      "id": "runtime_kind_stiff",
+      "pattern": "运行形态",
+      "reason": "Use 运行类型 or 运行类型标签 instead of 运行形态.",
+      "examples": [
+        {
+          "bad": "显示运行形态",
+          "good": "显示运行类型标签"
+        },
+        {
+          "bad": "运行形态",
+          "good": "运行类型"
         }
       ]
     },

@@ -335,7 +335,7 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 								bindPanelClick(openButton, func() { openCollabAndCloseHover(id) })
 							})
 						})
-						if overviewCollaboratorHasHoverMeta(item, runtimeKind) {
+						if overviewCollaboratorHasHoverMeta(key.locale, item, runtimeKind, completedCheck, effectiveTone, statusText) {
 							hovercard.HoverCard(row, hovercard.Options{
 								ID:        id,
 								Scope:     hoverScope,
@@ -372,8 +372,9 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 	})
 }
 
-func overviewCollaboratorHasHoverMeta(item OverviewCollaborator, runtimeKind session.RuntimeKind) bool {
-	return strings.TrimSpace(item.Summary) != "" ||
+func overviewCollaboratorHasHoverMeta(locale string, item OverviewCollaborator, runtimeKind session.RuntimeKind, completedCheck bool, effectiveTone session.Tone, statusText string) bool {
+	subtitle := collabHoverSubtitle(locale, statusText, completedCheck, item.QueuePaused)
+	return collabHoverBody(locale, item.Summary, subtitle, statusText, completedCheck, effectiveTone) != "" ||
 		item.Origin != CollabOriginFresh ||
 		item.Subscription != "" ||
 		item.DeliveryMode != "" ||
@@ -567,7 +568,18 @@ func overviewFileStats(added, deleted uint64, label string, interactive bool) {
 	}
 }
 
+func overviewCommittedFilesUnavailable(data OverviewData) bool {
+	if len(data.CommittedFiles) > 0 {
+		return false
+	}
+	if data.Ahead > 0 || len(data.Commits) > 0 {
+		return true
+	}
+	return data.BaseRevision == "" && len(data.BaseOptions) == 0
+}
+
 func renderOverviewFileSection(state *OverviewState, id, title, statsLabel string, files []GitCommitFile, data OverviewData, o OverviewOptions, locale string) {
+	unavailable := id == "files" && overviewCommittedFilesUnavailable(data)
 	added, deleted := overviewFileTotals(files)
 	var drillAction func()
 	if o.OnOpenChanges != nil {
@@ -576,12 +588,19 @@ func renderOverviewFileSection(state *OverviewState, id, title, statsLabel strin
 		}
 	}
 	n := len(files)
-	renderOverviewSection(state, id, prop.Str(title), func() int { return n }, false, func() {
-		renderOverviewTrailingSlot(func() {
+	if unavailable {
+		n = -1
+	}
+	var statsContent func()
+	if len(files) > 0 {
+		statsContent = func() {
 			overviewFileStats(added, deleted, statsLabel, false)
-		}, drillAction)
+		}
+	}
+	renderOverviewSection(state, id, prop.Str(title), func() int { return n }, false, func() {
+		renderOverviewTrailingSlot(statsContent, drillAction)
 	}, func() {
-		renderOverviewFiles(state, id, files, data, o, locale)
+		renderOverviewFiles(state, id, title, unavailable, files, data, o, locale)
 	}).Style(s.BorderWidth(0))
 }
 
@@ -656,9 +675,27 @@ func newOverviewFileTree(rootPath, id string, files []GitCommitFile) *overviewFi
 	return tree
 }
 
-func renderOverviewFiles(state *OverviewState, id string, files []GitCommitFile, data OverviewData, o OverviewOptions, locale string) {
+func renderOverviewFiles(state *OverviewState, id, sectionTitle string, unavailable bool, files []GitCommitFile, data OverviewData, o OverviewOptions, locale string) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
+	if len(files) == 0 {
+		if state.fileTrees[id] != nil {
+			delete(state.fileTrees, id)
+			state.fileTreeGen++
+		}
+		delete(state.Selected, id)
+		emptyKey := "threadPanelOverviewNoUncommittedFiles"
+		if id == "files" {
+			if unavailable {
+				emptyKey = "threadPanelOverviewCommittedFilesUnavailable"
+			} else {
+				emptyKey = "threadPanelOverviewNoCommittedFiles"
+			}
+		}
+		ui.Text(i18n.Live(c, emptyKey)).Key("empty-"+id).
+			Style(paintutil.LabelSize(tokens), paintutil.MutedText(tokens), s.Padding(6, 0))
+		return
+	}
 	shown := files
 	hiddenCount := 0
 	if o.FitViewport && id == "files" && state.autoFilesLimit > 0 && state.autoFilesLimit < len(files) && !state.FilesExpanded[id] {
@@ -689,7 +726,7 @@ func renderOverviewFiles(state *OverviewState, id string, files []GitCommitFile,
 		}
 		tree.state.SetCompact(true)
 		filetree.FileTree(&tree.state, filetree.Options{
-			Label:      i18n.Live(c, "threadPanelOverviewFilesChanged"),
+			Label:      prop.Str(sectionTitle),
 			RootPath:   prop.Str(rootPath),
 			HideHeader: true,
 			FitContent: true,

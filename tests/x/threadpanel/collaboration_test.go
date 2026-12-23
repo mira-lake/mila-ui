@@ -282,7 +282,7 @@ func TestCollaborationRelationAndSubscriptionBoundaries(t *testing.T) {
 			redundantText: "Child",
 		},
 		{
-			locale: "zh-Hans", secContext: "上级与兄弟", secChildren: "子会话", secSubagents: "子 Agent",
+			locale: "zh-Hans", secContext: "上级与兄弟", secChildren: "子会话", secSubagents: "子助手",
 			forkOrigin: "Fork", crossOrigin: "接续", unwatched: "未订阅", watched: "已订阅",
 			redundantText: "子会话",
 		},

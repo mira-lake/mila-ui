@@ -159,12 +159,56 @@ func renderCollabMemberHoverCard(
 	})
 }
 
-func renderCollabHoverCardBody(locale string, d collabHoverCardData) {
-	tokens := theme.TokensOf()
-	subtitle := d.statusText
-	if !d.completed && d.queuePaused && subtitle != "" {
+func collabHoverSubtitle(locale, statusText string, completed, queuePaused bool) string {
+	subtitle := statusText
+	if !completed && queuePaused && subtitle != "" {
 		subtitle = panelTextFor(locale, "sessionWithQueuePaused", map[string]any{"status": subtitle})
 	}
+	return subtitle
+}
+
+func isSynonymousCollabStatus(locale, text, subtitle, statusText string, completed bool, tone session.Tone) bool {
+	if subtitle != "" && strings.EqualFold(text, strings.TrimSpace(subtitle)) {
+		return true
+	}
+	if statusText != "" && strings.EqualFold(text, strings.TrimSpace(statusText)) {
+		return true
+	}
+	zh := strings.HasPrefix(strings.ToLower(locale), "zh")
+	if completed {
+		if zh {
+			return text == "已完成"
+		}
+		return strings.EqualFold(text, "Completed")
+	}
+	if tone == session.Running {
+		if zh {
+			switch text {
+			case "正在执行", "执行中", "运行中":
+				return true
+			}
+			return false
+		}
+		return strings.EqualFold(text, "Running")
+	}
+	return false
+}
+
+func collabHoverBody(locale, summary, subtitle, statusText string, completed bool, tone session.Tone) string {
+	trimmed := strings.TrimSpace(summary)
+	if trimmed == "" {
+		return ""
+	}
+	if isSynonymousCollabStatus(locale, trimmed, subtitle, statusText, completed, tone) {
+		return ""
+	}
+	return trimmed
+}
+
+func renderCollabHoverCardBody(locale string, d collabHoverCardData) {
+	tokens := theme.TokensOf()
+	subtitle := collabHoverSubtitle(locale, d.statusText, d.completed, d.queuePaused)
+	body := collabHoverBody(locale, d.summary, subtitle, d.statusText, d.completed, d.tone)
 
 	var extra func()
 	if len(d.fields) > 0 {
@@ -221,11 +265,14 @@ func renderCollabHoverCardBody(locale string, d collabHoverCardData) {
 				ui.Icon(icons.CircleCheck()).Style(s.Width(13), s.Height(13), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
 				return
 			}
-			session.StatusDot(func() session.Tone { return d.tone }, session.StatusOptions{
+			dot := session.StatusDot(func() session.Tone { return d.tone }, session.StatusOptions{
 				QueuePaused: prop.Flag(d.queuePaused),
 			})
+			if subtitle != "" {
+				dot.AccessHidden(true).Label("")
+			}
 		},
-		Body:       prop.Str(d.summary),
+		Body:       prop.Str(body),
 		Extra:      extra,
 		FooterIcon: footerIcon,
 		Footer:     prop.Str(d.footer),

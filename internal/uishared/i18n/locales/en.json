@@ -2855,6 +2855,16 @@
   "threadPanelGitTitle": "Git",
   "threadPanelGitBranch": "Branch",
   "threadPanelGitBase": "Compare base",
+  "threadPanelGitComparePrefix": "Compare",
+  "threadPanelGitCompareCompact": "vs",
+  "threadPanelGitCompareTooltip": "Compare against {base}",
+  "@threadPanelGitCompareTooltip": {
+    "placeholders": {
+      "base": {
+        "type": "String"
+      }
+    }
+  },
   "threadPanelGitSync": "Sync",
   "threadPanelGitClean": "Working tree clean",
   "threadPanelGitEven": "Even with {base}",
@@ -2912,6 +2922,7 @@
     }
   },
   "threadPanelGitPartialStagingNote": "Partial staging detected from terminal",
+  "threadPanelGitSelectFilesHint": "Select files to commit first",
   "threadPanelGitOpenCommitDiff": "Open full diff in Changes",
   "threadPanelGitPreviewDiff": "Quick preview diff",
   "threadPanelGitHidePreview": "Hide diff preview",
@@ -3117,7 +3128,10 @@
   "threadPanelOverviewLocateArtifactSource": "Locate artifact source",
   "threadPanelOverviewUpdated": "Updated",
   "threadPanelOverviewCommits": "Commits",
-  "threadPanelOverviewFilesChanged": "Files changed",
+  "threadPanelOverviewFilesChanged": "Committed changes",
+  "threadPanelOverviewCommittedFilesUnavailable": "No commit comparison data",
+  "threadPanelOverviewNoCommittedFiles": "No committed changes vs base",
+  "threadPanelOverviewNoUncommittedFiles": "No uncommitted files",
   "threadPanelOverviewOpenSection": "Open {section}",
   "@threadPanelOverviewOpenSection": {
     "placeholders": {
@@ -3234,7 +3248,7 @@
   "threadPanelCollabFieldRole": "Role",
   "threadPanelCollabFieldSubscription": "Subscription",
   "threadPanelCollabFieldOrigin": "Origin",
-  "threadPanelCollabFieldRuntime": "Runtime",
+  "threadPanelCollabFieldRuntime": "Runtime type",
   "threadPanelCollabFieldWorktree": "Worktree",
   "threadPanelCollabFieldDuration": "Duration",
   "threadPanelCollabFieldFinished": "Finished",

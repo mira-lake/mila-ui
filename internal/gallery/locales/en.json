@@ -7851,7 +7851,7 @@
   "threadInfoCurrentThread": "Current thread",
   "threadInfoDirectory": "Directory",
   "threadInfoEnvironment": "Environment",
-  "threadInfoFilesChanged": "Files changed",
+  "threadInfoFilesChanged": "Committed changes",
   "threadInfoFilesCloseCancel": "Cancel",
   "threadInfoFilesCloseDiscard": "Discard changes",
   "threadInfoFilesCloseMultiDesc": "Your changes to these files will be lost if you don't save them.",

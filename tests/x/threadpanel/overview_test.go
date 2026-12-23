@@ -173,7 +173,7 @@ func TestOverviewViewportAutoFitAndHandover(t *testing.T) {
 	if *state.Open["files"] {
 		t.Fatal("expected files folded again before user toggle")
 	}
-	if err := tt.Click("文件变更"); err != nil {
+	if err := tt.Click("已提交变更"); err != nil {
 		t.Fatalf("click files header: %v", err)
 	}
 	tt.Frame()
@@ -240,7 +240,7 @@ func TestOverviewDrillDownCallbacksAndAlignment(t *testing.T) {
 	for _, tc := range []struct{ label, want string }{
 		{"Open Collaboration", "collaboration"},
 		{"Open Commits", "git"},
-		{"Open Files changed", "changes"},
+		{"Open Committed changes", "changes"},
 		{"Open Artifacts", "artifacts"},
 	} {
 		btn, ok := tt.AccessByRole(ui.RoleButton, tc.label)

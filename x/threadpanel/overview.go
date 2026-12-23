@@ -254,7 +254,7 @@ func overviewSelectChoices(opts []OverviewSelectOption) []picker.SelectOption {
 
 func overviewComparisonLabel(locale, base string, data OverviewData) string {
 	ref := base
-	if data.BaseRevision != "" {
+	if data.BaseRevision != "" && data.BaseRevision != ref {
 		if ref != "" {
 			ref += " · " + data.BaseRevision
 		} else {
@@ -501,7 +501,9 @@ func renderOverviewSection(state *OverviewState, id string, title prop.Text, cou
 		LeadingDisclosure: true,
 		RevealActions:     revealActions,
 		Summary: func() {
-			ui.Text(func() string { return fmt.Sprint(count()) }).Style(paintutil.MutedCaption(tokens), s.FontFeatures("tnum"))
+			ui.Show(func() bool { return count() >= 0 }, func() {
+				ui.Text(func() string { return fmt.Sprint(count()) }).Style(paintutil.MutedCaption(tokens), s.FontFeatures("tnum"))
+			})
 		},
 		Actions: actions,
 	}, body).Key(id).Style(s.Width(s.Fill), s.MinWidth(0))
@@ -592,28 +594,38 @@ func overviewEffectiveRootPath(data OverviewData) string {
 	return data.Directory
 }
 
-// syncOverviewFileTreeRoot retires every cached file-section tree and selection
+// syncOverviewFileTreeRoot retires cached file-section trees and selections
 // before conditional section rendering whenever the effective repository root
-// changes, so sections omitted in the next repository (such as empty
-// UncommittedFiles) cannot retain stale state if the host later switches back.
+// changes or a file group becomes empty, so folded or omitted sections cannot
+// retain stale tree models or restore old selections when the same paths return.
 func syncOverviewFileTreeRoot(state *OverviewState, data OverviewData) {
 	rootPath := overviewEffectiveRootPath(data)
 	if !state.hasFileTreeRoot {
 		state.fileTreeRoot = rootPath
 		state.hasFileTreeRoot = true
+	} else if state.fileTreeRoot != rootPath {
+		state.fileTreeRoot = rootPath
+		state.fileTreeGen++
+		for id := range state.fileTrees {
+			delete(state.Selected, id)
+		}
+		delete(state.Selected, "files")
+		delete(state.Selected, "uncommitted")
+		clear(state.fileTrees)
 		return
 	}
-	if state.fileTreeRoot == rootPath {
-		return
-	}
-	state.fileTreeRoot = rootPath
-	state.fileTreeGen++
-	for id := range state.fileTrees {
+	retireEmpty := func(id string, empty bool) {
+		if !empty {
+			return
+		}
+		if state.fileTrees[id] != nil {
+			delete(state.fileTrees, id)
+			state.fileTreeGen++
+		}
 		delete(state.Selected, id)
 	}
-	delete(state.Selected, "files")
-	delete(state.Selected, "uncommitted")
-	clear(state.fileTrees)
+	retireEmpty("files", len(data.CommittedFiles) == 0)
+	retireEmpty("uncommitted", len(data.UncommittedFiles) == 0)
 }
 
 func overviewGitPathParts(raw string) (dir, base string) {

@@ -197,7 +197,18 @@ func (m *threadInfoGitModel) data(locale string) threadpanel.GitData {
 			data.CommitFiles = make([]threadpanel.GitFileSelection, len(m.Files))
 			copy(data.CommitFiles, m.Files)
 		}
-		data.PrimaryAction = threadpanel.GitPrimaryAction{ID: "commit", Label: t("GitActionCommit")}
+		hasSelected := false
+		for _, f := range m.Files {
+			if f.Staged {
+				hasSelected = true
+				break
+			}
+		}
+		data.PrimaryAction = threadpanel.GitPrimaryAction{
+			ID:       "commit",
+			Label:    t("GitActionCommit"),
+			Disabled: len(m.Files) > 0 && !hasSelected,
+		}
 	}
 	data.MenuActions = []threadpanel.GitMenuAction{pushAction, fetchAction, pullAction, stashAction, discardAction}
 	return data
@@ -244,6 +255,16 @@ func renderThreadInfoGitPanel(m *threadInfoGitModel, available, height float32) 
 				},
 				OnPrimaryAction: func(id, message string) {
 					if id == "commit" {
+						hasSelected := false
+						for _, f := range m.Files {
+							if f.Staged {
+								hasSelected = true
+								break
+							}
+						}
+						if len(m.Files) > 0 && !hasSelected {
+							return
+						}
 						trimmed := strings.TrimSpace(message)
 						if trimmed == "" {
 							return

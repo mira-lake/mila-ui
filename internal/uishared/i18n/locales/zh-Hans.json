@@ -2984,6 +2984,16 @@
   "threadPanelGitTitle": "Git",
   "threadPanelGitBranch": "分支",
   "threadPanelGitBase": "比较基准",
+  "threadPanelGitComparePrefix": "对比",
+  "threadPanelGitCompareCompact": "vs",
+  "threadPanelGitCompareTooltip": "比较基准：{base}",
+  "@threadPanelGitCompareTooltip": {
+    "placeholders": {
+      "base": {
+        "type": "String"
+      }
+    }
+  },
   "threadPanelGitSync": "同步状态",
   "threadPanelGitClean": "Worktree 干净",
   "threadPanelGitEven": "与 {base} 齐平",
@@ -3041,6 +3051,7 @@
     }
   },
   "threadPanelGitPartialStagingNote": "检测到外部已暂存部分文件",
+  "threadPanelGitSelectFilesHint": "先选择要提交的文件",
   "threadPanelGitOpenCommitDiff": "在变更面板查看完整 Diff",
   "threadPanelGitPreviewDiff": "快速预览 Diff",
   "threadPanelGitHidePreview": "收起 Diff 预览",
@@ -3246,7 +3257,10 @@
   "threadPanelOverviewLocateArtifactSource": "定位产物来源",
   "threadPanelOverviewUpdated": "更新时间",
   "threadPanelOverviewCommits": "提交",
-  "threadPanelOverviewFilesChanged": "文件变更",
+  "threadPanelOverviewFilesChanged": "已提交变更",
+  "threadPanelOverviewCommittedFilesUnavailable": "暂无提交对比数据",
+  "threadPanelOverviewNoCommittedFiles": "相对比较基准暂无已提交变更",
+  "threadPanelOverviewNoUncommittedFiles": "暂无未提交文件",
   "threadPanelOverviewOpenSection": "打开{section}",
   "@threadPanelOverviewOpenSection": {
     "placeholders": {
@@ -3356,14 +3370,14 @@
   "threadPanelCollabFilterAllCount": "全部 {count}",
   "threadPanelCollabFilterActiveDesc": "活跃分区共 {count} 项",
   "threadPanelCollabFilterAllDesc": "含已完成共 {count} 项",
-  "threadPanelCollabToggleRuntimeTags": "显示运行形态",
+  "threadPanelCollabToggleRuntimeTags": "显示运行类型标签",
   "threadPanelCollabDeliveryImmediate": "立刻",
   "threadPanelCollabDeliveryQueued": "排队",
   "threadPanelCollabStatusCompleted": "已完成",
   "threadPanelCollabFieldRole": "角色",
   "threadPanelCollabFieldSubscription": "订阅",
   "threadPanelCollabFieldOrigin": "来源",
-  "threadPanelCollabFieldRuntime": "运行形态",
+  "threadPanelCollabFieldRuntime": "运行类型",
   "threadPanelCollabFieldWorktree": "Worktree",
   "threadPanelCollabFieldDuration": "耗时",
   "threadPanelCollabFieldFinished": "完成",
@@ -3373,13 +3387,13 @@
   "threadPanelCollabCloseSearch": "关闭协同搜索",
   "threadPanelCollabSectionContext": "上级与兄弟",
   "threadPanelCollabSectionChildSessions": "子会话",
-  "threadPanelCollabSectionSubagents": "子 Agent",
+  "threadPanelCollabSectionSubagents": "子助手",
   "threadPanelCollabSectionCompleted": "已完成 · {count}",
   "threadPanelCollabRelationParent": "父",
   "threadPanelCollabRelationCurrent": "当前",
   "threadPanelCollabRelationSibling": "兄弟",
   "threadPanelCollabRelationChildSession": "子会话",
-  "threadPanelCollabRelationSubagent": "子 Agent",
+  "threadPanelCollabRelationSubagent": "子助手",
   "threadPanelCollabSubSubscribed": "已订阅",
   "threadPanelCollabSubUnwatched": "未订阅",
   "threadPanelCollabSubscribe": "订阅",

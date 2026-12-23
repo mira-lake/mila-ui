@@ -392,9 +392,9 @@ func TestOverviewExplicitReduceMotionSectionsToggleInstantly(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	disc, ok := tt.AccessByRole(ui.RoleDisclosure, "Files changed")
+	disc, ok := tt.AccessByRole(ui.RoleDisclosure, "Committed changes")
 	if !ok {
-		t.Fatal("missing Files changed disclosure in Overview")
+		t.Fatal("missing Committed changes disclosure in Overview")
 	}
 	tt.ClickAt(ui.Point{X: disc.Bounds.X + 40, Y: disc.Bounds.Y + disc.Bounds.H/2})
 	tt.Frame()
