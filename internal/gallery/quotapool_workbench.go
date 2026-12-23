@@ -21,6 +21,7 @@ import (
 
 func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, compactPreview bool) {
 	c := ui.Current()
+	d.dataset.start(c)
 	locale := c.Locale()
 
 	d.seed()

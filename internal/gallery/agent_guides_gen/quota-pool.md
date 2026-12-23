@@ -29,6 +29,7 @@ Experimental compact subscription quota pool indicators, scrollable 52 DIP verti
 ## Key Contracts & Pitfalls
 
 - `VariantSubmergedLogo` (default) renders a full 360-degree outer ring and splits the centered provider icon along the live liquid wave; `VariantCornerBadge` carves an upper-right arc cutout for the provider badge.
+- Set `quotapool.Window.ResetsAt` once per observation to show a compact countdown across groups. Zero omits the record. Missing and expired times show a dash, and a known time remains available on hover, focus or press. The card updates locally without invoking `OnRefresh` or changing quota. Pass the update caption once in `quotapool.Pool.Updated`.
 - Compact pool basins always reflect remaining capacity (`Pool.Primary`, `Pool.Secondary`), whereas `DetailCard` defaults to `quotapool.DisplayUsed` (`100 - Remaining`) unless switched to `quotapool.DisplayRemaining`; when a cycle `Elapsed` marker is present (`Window.Elapsed`), hovering the elapsed-cycle tick shows its dedicated elapsed-cycle tooltip.
 - Healthy pools stay neutral smoked-glass until crossing `WarnAt` (default `25%`, amber) or `DangerAt` (default `10%`, coral red); overrides must be in `(0, 100]`. Other values use defaults.
 - In `quotapool.Rail`, clicking opens a pool card and hovering neighbors switches immediately; setting `RailOptions.OpenOnHover: true` also opens on initial hover. Native `Element.Disabled` (or `Pool.Disabled`) disables interactive and non-interactive indicators and settles animations immediately.

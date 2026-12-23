@@ -8884,6 +8884,7 @@ pkg x/quotapool
     field ValueText string
     field ValueLabel string
     field Elapsed *float64
+    field ResetsAt time.Time
     field Detail string
     field Meta string
     field Color style.Color

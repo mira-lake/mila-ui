@@ -1787,6 +1787,20 @@
       }
     }
   },
+  "@quotaPoolResetAt": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaPoolResetAt": "Resets {month}/{day} at {time}",
   "quotaPoolRemainingTip": "{value} left",
   "@quotaPoolUsedTip": {
     "placeholders": {

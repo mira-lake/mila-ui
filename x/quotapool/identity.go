@@ -89,7 +89,7 @@ func sameWindow(a, b Window) bool {
 		return false
 	}
 	return a.ID == b.ID && a.Label == b.Label && equalNumber(a.Remaining, b.Remaining) && a.Unknown == b.Unknown &&
-		a.ValueText == b.ValueText && a.ValueLabel == b.ValueLabel && a.Detail == b.Detail && a.Meta == b.Meta &&
+		a.ResetsAt.Equal(b.ResetsAt) && a.ValueText == b.ValueText && a.ValueLabel == b.ValueLabel && a.Detail == b.Detail && a.Meta == b.Meta &&
 		a.Color == b.Color && equalNumber(a.WarnAt, b.WarnAt) && equalNumber(a.DangerAt, b.DangerAt)
 }
 

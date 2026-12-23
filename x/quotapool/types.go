@@ -1,6 +1,8 @@
 package quotapool
 
 import (
+	"time"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
@@ -78,9 +80,12 @@ type Window struct {
 	ValueLabel string
 	// Elapsed optionally supplies a 0..100 cycle elapsed percentage rendered as a reference mark; nil omits it.
 	Elapsed *float64
-	// Detail is an optional leading single-line caption shown below the window bar.
+	// ResetsAt is the absolute reset time. A zero value means no record.
+	// The countdown never changes Remaining or requests a refresh.
+	ResetsAt time.Time
+	// Detail is an optional inline note following the window label.
 	Detail string
-	// Meta is an optional trailing single-line caption (such as reset timing) shown below the window bar.
+	// Meta is an optional trailing inline note following Detail.
 	Meta string
 	// Color optionally overrides the healthy fill tint; a transparent color uses the pool's semantic tone.
 	Color s.Color

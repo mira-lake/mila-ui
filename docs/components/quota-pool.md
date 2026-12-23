@@ -30,6 +30,12 @@ Each compact pool focuses on at most two dimensions:
    reading preceded by an optional `ValueLabel`. The bar can show an elapsed-time
    tick. Its accessible reading includes the active scale, complement percentage
    and elapsed cycle when available. The hover tooltip also includes the notes.
+   - Set `Window.ResetsAt` to the absolute reset time from the observation.
+     While visible, the card updates its shared countdown column at display
+     boundaries. Hover, focus or press a time to see the local date and time.
+     Missing or expired readings show a dash. Expired times remain inspectable
+     and leave quota unchanged. If all times are zero the column disappears.
+     Pass the update caption once in `Pool.Updated`.
    - **`DisplayMode`**: defaults to `DisplayUsed` (zero value and any
      unrecognized enum value fall back to `DisplayUsed`: bar length
      `100 - Remaining`, elapsed tick at `Elapsed`, and tabular consumed
@@ -78,6 +84,8 @@ at `WarnAt`. Known `0%` retains an alert meniscus and rim. An unknown reading
 package example
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/x/quotapool"
@@ -93,9 +101,9 @@ type QuotaBarModel struct {
 	FetchQuota  func(poolID string, done func())
 }
 
-func NewQuotaBarModel() *QuotaBarModel {
-	elapsedShort := 42.0
-	elapsedWeek := 64.0
+func NewQuotaBarModel(observed time.Time) *QuotaBarModel {
+	elapsedShort := 84.0
+	elapsedWeek := 29.0
 	pool := quotapool.Pool{
 		ID:           "build",
 		Label:        "Cloud builds",
@@ -108,8 +116,8 @@ func NewQuotaBarModel() *QuotaBarModel {
 			{
 				ID: "build-windows",
 				Windows: []quotapool.Window{
-					{ID: "5h", Label: "5-hour window", Remaining: 8, Elapsed: &elapsedShort, Meta: "Resets in 48m"},
-					{ID: "7d", Label: "Weekly quota", Remaining: 39, Elapsed: &elapsedWeek, Meta: "Resets in 5d"},
+					{ID: "5h", Label: "5-hour window", Remaining: 8, Elapsed: &elapsedShort, ResetsAt: observed.Add(48 * time.Minute)},
+					{ID: "7d", Label: "Weekly quota", Remaining: 39, Elapsed: &elapsedWeek, ResetsAt: observed.Add(5 * 24 * time.Hour)},
 				},
 			},
 		},
@@ -169,7 +177,7 @@ func RenderQuotaRail(m *QuotaBarModel) {
 }
 ```
 
-Create the model with `NewQuotaBarModel()` and set its optional `FetchQuota`
+Create the model with `NewQuotaBarModel(observed)` and set its optional `FetchQuota`
 before mounting the rail. Run the fetch off the UI thread. On the UI thread,
 publish a fresh snapshot with `m.Pool.Set(next)` only if the response still
 belongs to the current request, and call `done` on both success and failure.

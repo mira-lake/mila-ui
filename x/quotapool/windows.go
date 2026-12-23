@@ -164,6 +164,7 @@ func (card *detail) groups() {
 	groups := ui.NewMemoFunc(func() *occurrenceTable {
 		return occurrences(resolvedGroups(i18n.ResolveLocaleIn(card.c), card.pool.Get()), nil)
 	}, nil)
+	resets := card.resetClock(groups)
 	tokens := card.host.tokens
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(13)).Children(func() {
 		eachOccurrence("group", groups, func(key, id string) {
@@ -178,7 +179,9 @@ func (card *detail) groups() {
 			ui.Show(afterFirst, func() { divider.Divider(divider.Options{Hairline: true, Decorative: true}) })
 			ui.Column().Key(key).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Baseline), s.Gap(6)).
-					Hidden(func() bool { return len(groups.Get().groups) == 1 && group().Title == "" && group().Subtitle == "" }).Children(func() {
+					Hidden(func() bool {
+						return group().Title == "" && group().Subtitle == "" && (len(groups.Get().groups) == 1 || resets.Get().column)
+					}).Children(func() {
 					ui.Text(func() string { return group().Title }).Hidden(func() bool { return group().Title == "" }).Style(
 						s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"), s.FontWeight(600),
 						paintutil.CaptionSize(tokens), paintutil.PrimaryText(tokens))
@@ -188,7 +191,7 @@ func (card *detail) groups() {
 				})
 				windows := ui.NewMemoFunc(func() *occurrenceTable { return occurrences(nil, group().Windows) }, nil)
 				eachOccurrence("window", windows, func(key, id string) {
-					card.window(key, func() Window {
+					card.window(key, resets, func() Window {
 						t := windows.Get()
 						if i, ok := t.index[id]; ok {
 							return t.windows[i]
@@ -201,7 +204,7 @@ func (card *detail) groups() {
 	})
 }
 
-func (card *detail) window(key string, win func() Window) {
+func (card *detail) window(key string, resets ui.Reader[resetClock], win func() Window) {
 	tokens := card.host.tokens
 	data := ui.NewMemoFunc(func() *reading {
 		value := projectReading(i18n.ResolveLocaleIn(card.c), card.pool.Get(), win(), card.mode())
@@ -218,10 +221,11 @@ func (card *detail) window(key string, win func() Window) {
 				ui.Text("·").Style(muted, s.NoShrink(true)).Hidden(func() bool { return note() == "" }).AccessHidden(true)
 				ui.Text(note).Style(muted, s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).Hidden(func() bool { return note() == "" })
 			})
-			ui.Row().Style(s.MinWidth(0), s.NoShrink(true), s.Align(s.Baseline), s.Gap(theme.SpaceInline)).Children(func() {
-				ui.Text(func() string { return win().ValueLabel }).Style(muted).Hidden(func() bool { return win().ValueLabel == "" })
-				ui.Text(func() string { return data.Get().proj.ValueText }).Style(caption, s.FontWeight(600), s.FontFeatures("tnum"))
+			ui.Row().Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Baseline), s.Gap(theme.SpaceInline)).Children(func() {
+				ui.Text(func() string { return win().ValueLabel }).Style(muted, s.MinWidth(0), s.Shrink(2), s.Ellipsis("…")).Hidden(func() bool { return win().ValueLabel == "" })
+				ui.Text(func() string { return data.Get().proj.ValueText }).Style(caption, s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.FontWeight(600), s.FontFeatures("tnum"))
 			})
+			card.resetColumn(win, resets, muted)
 		})
 		ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
 			var bar ui.Element

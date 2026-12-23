@@ -176,6 +176,7 @@ func renderQuotaPoolIndicatorShowcase(d *quotaPoolIndicatorDemo, variant quotapo
 
 func renderQuotaPoolRailDemo(d *quotaPoolRailDemo, compactPreview bool) {
 	c := ui.Current()
+	d.dataset.start(c)
 	locale := c.Locale()
 
 	key := quotaPoolDatasetKey{

@@ -36,6 +36,8 @@ type cardSpec struct {
 }
 
 type detail struct {
+	visible             ui.Reader[bool]
+	resetTip            *ui.Signal[uint64]
 	c                   *ui.Context
 	host                *host
 	pool                ui.Reader[Pool]
@@ -94,6 +96,7 @@ func buildCard(pool ui.Reader[Pool], spec cardSpec) ui.Element {
 	root := ui.Column()
 	poolDisabled := func() bool { return pool.Get().Disabled }
 
+	view := root.InView(ui.InViewOptions{})
 	var (
 		h     *host
 		still ui.Reader[bool]
@@ -103,13 +106,17 @@ func buildCard(pool ui.Reader[Pool], spec cardSpec) ui.Element {
 		still = h.still(root, poolDisabled)
 	} else {
 		h = spec.item.rail.host
-		cardView := root.InView(ui.InViewOptions{})
 		still = ui.NewMemo(func() bool {
-			return spec.stillOverride.Get() || poolDisabled() || !cardView.Get()
+			return spec.stillOverride.Get() || poolDisabled() || !view.Get()
 		})
 	}
 
+	hidden := ui.Current().WindowHidden()
 	card := &detail{
+		visible: ui.NewMemo(func() bool {
+			return view.Get() && !hidden.Get() && (spec.item == nil || spec.item.rail.selected.Is(spec.item.id))
+		}),
+		resetTip:            ui.NewSignal(uint64(0)).OwnedWrite(),
 		c:                   ui.Current(),
 		host:                h,
 		pool:                pool,
@@ -199,7 +206,7 @@ func (card *detail) header() {
 	hasStaticClose := card.showCloseLive == nil && card.showClose && card.onClose != nil
 	hasLiveClose := card.showCloseLive != nil && card.onClose != nil
 
-	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Gap(8)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
 		ui.Box().Style(s.Width(24), s.Height(24), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 			paintutil.ControlRadius(tokens), paintutil.SurfaceInset(tokens)).
 			Hidden(func() bool { return pool().Icon == nil }).AccessHidden(true).Children(func() {
@@ -216,36 +223,46 @@ func (card *detail) header() {
 				badge := func() string { return metercore.ShortBadgeText(pool().Badge) }
 				ui.Show(func() bool { return badge() != "" }, func() { tag.Tag(badge, tag.Options{Size: tag.Micro, Borderless: true}) })
 			})
+			account := func() string { return pool().Account }
 			status := func() string {
-				p := pool()
-				meta := p.Updated
-				if p.Refreshing {
-					meta = i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolRefreshing", nil)
+				if pool().Refreshing {
+					return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolRefreshing", nil)
 				}
-				return metercore.JoinNonEmpty(" · ", p.Account, meta)
+				return pool().Updated
 			}
-			sub := ui.Text(status).Hidden(func() bool { return status() == "" }).Style(
-				s.Width(s.Fill), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.LineHeight(1.25),
-				paintutil.CaptionSize(tokens), s.TextColor(func() s.Color {
+			sub := ui.Row().Hidden(func() bool { return account() == "" && status() == "" }).Style(
+				s.Width(s.Fill), s.MinWidth(0), s.Align(s.Baseline), s.Overflow(s.Clip),
+				paintutil.CaptionSize(tokens), s.LineHeight(1.25), paintutil.MutedText(tokens))
+			sub.Children(func() {
+				line := s.Of(s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
+				// Let the separator collapse with the account when the update fills the row.
+				identity := ui.Row().Hidden(func() bool { return account() == "" }).
+					Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Baseline), s.Overflow(s.ClipX))
+				identity.Children(func() {
+					ui.Text(account).Style(line, s.Shrink(1))
+					ui.Text("·").AccessHidden(true).Hidden(func() bool { return status() == "" }).Style(s.NoShrink(true), s.Margin(0, 3))
+				})
+				update := ui.Text(status).Label(status).Hidden(func() bool { return status() == "" }).Style(line, s.NoShrink(true), s.MaxWidth(s.Fill), s.FontWeight(500), s.FontFeatures("tnum"), s.TextColor(func() s.Color {
 					tok := tokens.Get()
 					if p := pool(); p.Refreshing {
 						return refreshAccentTone(tok, tok.Native.Resolve(p.Color))
 					}
-					return tok.Text.Muted
+					return tok.Text.Secondary
 				}))
-			readers.WatchBool(func() bool { return pool().Refreshing }, func(on, _ bool) {
-				if !sub.Valid() {
-					return
-				}
-				if on {
-					sub.Role(ui.RoleStatus)
-				} else {
-					sub.Role(ui.RoleText)
-				}
+				readers.WatchBool(func() bool { return pool().Refreshing }, func(on, _ bool) {
+					if !update.Valid() {
+						return
+					}
+					if on {
+						update.Role(ui.RoleStatus)
+					} else {
+						update.Role(ui.RoleText)
+					}
+				})
 			})
 		})
 
-		actions := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4))
+		actions := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(2))
 		if !hasMode && !hasStaticRefresh && !hasStaticClose {
 			actions.Hidden(func() bool {
 				return !pool().Refreshing && (!hasLiveClose || !card.showCloseLive())
@@ -319,7 +336,7 @@ func (card *detail) modeButton() {
 		},
 	}).Key("quotapool-card-display-mode").KeepFocus()
 	card.tooltip(btn, label)
-	btn.Style(s.Height(22), s.Padding(s.Pad(0, 7, 0, 6).Logical()), s.Gap(5), s.FontWeight(600),
+	btn.Style(s.Height(22), s.Padding(s.Pad(0, 6, 0, 5).Logical()), s.Gap(5), s.FontWeight(600),
 		s.Dynamic(func() s.Attr {
 			tok := card.host.tokens.Get()
 			tone, highlight := tok.Status.Neutral, tok.Text.Primary
@@ -342,6 +359,7 @@ func (card *detail) modeButton() {
 // same dismissal on its layer without changing the native tooltip layout.
 func (card *detail) tooltip(el ui.Element, label func() string) {
 	ui.TooltipBase(el, label, func(tip ui.Element) {
+		card.resetTip.Set(0)
 		tip.Label(label)
 		if card.item != nil {
 			tip.OverlayShortcut(0, ui.KeyEscape, func() { card.item.escape() })

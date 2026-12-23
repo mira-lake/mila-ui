@@ -107,7 +107,7 @@ func TestQuotaPoolDisabledSettlesIndicatorAndDetailCard(t *testing.T) {
 			if pending(tt) {
 				t.Fatalf("DetailCard (%s) kept scheduling frames while disabled", mode)
 			}
-			if !tt.HasText("Ultra · Refreshing…") {
+			if !tt.HasText("Ultra") || !tt.HasText("Refreshing…") {
 				t.Fatalf("disabled refreshing DetailCard lost refreshing status text: %v", tt.Texts())
 			}
 			snap := bytes.Clone(tt.Image().Pix)

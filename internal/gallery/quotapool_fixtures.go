@@ -1,6 +1,8 @@
 package gallery
 
 import (
+	"time"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
@@ -24,17 +26,27 @@ type quotaPoolDatasetKey struct {
 }
 
 type quotaPoolDatasetCache struct {
-	valid bool
-	key   quotaPoolDatasetKey
-	base  []quotapool.Pool
-	out   []quotapool.Pool
+	observed time.Time
+	valid    bool
+	key      quotaPoolDatasetKey
+	base     []quotapool.Pool
+	out      []quotapool.Pool
 }
 
 func (c *quotaPoolDatasetCache) reset() {
+	c.observed = time.Time{}
 	c.valid = false
 	c.key = quotaPoolDatasetKey{}
 	c.base = nil
 	c.out = nil
+}
+
+// Keep synthetic deadlines stable across settings and locale changes.
+func (c *quotaPoolDatasetCache) start(ctx *ui.Context) {
+	if c.observed.IsZero() {
+		c.observed = ctx.Now()
+		c.valid = false
+	}
 }
 
 // get reuses c.out so callers can apply
@@ -44,7 +56,7 @@ func (c *quotaPoolDatasetCache) reset() {
 // shared read-only with the cached base template.
 func (c *quotaPoolDatasetCache) get(key quotaPoolDatasetKey) []quotapool.Pool {
 	if !c.valid || c.key != key {
-		c.base = buildQuotaPoolRailDataset(key)
+		c.base = buildQuotaPoolRailDataset(key, c.observed)
 		c.key = key
 		c.valid = true
 	}
@@ -168,10 +180,10 @@ func quotaPoolRailDataset(locale string, splitAGY, customTint, expandTwelve bool
 		key.showClaude = show["claude"]
 		key.showQwen = show["qwen"]
 	}
-	return buildQuotaPoolRailDataset(key)
+	return buildQuotaPoolRailDataset(key, time.Time{})
 }
 
-func buildQuotaPoolRailDataset(key quotaPoolDatasetKey) []quotapool.Pool {
+func buildQuotaPoolRailDataset(key quotaPoolDatasetKey, observed time.Time) []quotapool.Pool {
 	locale := key.locale
 	// Elapsed cycle percentages match each window's reset countdown:
 	// 5h (300m): 2h54m left -> 42%, 48m left -> 84%, 4h10m left -> 17%, 3h20m left -> 33%.
@@ -183,6 +195,7 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey) []quotapool.Pool {
 	elapsed5h3h20m := 33.0
 	elapsed7d2d := 71.0
 	elapsed7d5d := 29.0
+	elapsed7d4d14h := 35.0
 	elapsed7d6d := 14.0
 	elapsed30d19d := 37.0
 	elapsed30d7d := 77.0
@@ -204,14 +217,14 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey) []quotapool.Pool {
 					{
 						ID: "agy-5h", Label: quotaPoolCopy(locale, "Win5h"),
 						Remaining: key.agyPrimary, Elapsed: &elapsed5h2h54m,
-						Meta:  quotaPoolCopy(locale, "Reset2h54m"),
-						Color: tint("agy"),
+						ResetsAt: observed.Add(174 * time.Minute),
+						Color:    tint("agy"),
 					},
 					{
 						ID: "agy-7d", Label: quotaPoolCopy(locale, "Win7d"),
 						Remaining: 94, Elapsed: &elapsed7d2d,
-						Meta:  quotaPoolCopy(locale, "ResetMon"),
-						Color: tint("agy"),
+						ResetsAt: observed.Add(2 * 24 * time.Hour),
+						Color:    tint("agy"),
 					},
 				},
 			},
@@ -224,14 +237,13 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey) []quotapool.Pool {
 				{
 					ID: "agy-3p-5h", Label: quotaPoolCopy(locale, "Win5h"),
 					Remaining: 18, Elapsed: &elapsed5h2h54m,
-					Meta:  quotaPoolCopy(locale, "Reset2h54m"),
 					Color: tint("agy-opus"),
 				},
 				{
 					ID: "agy-3p-7d", Label: quotaPoolCopy(locale, "Win7d"),
-					Remaining: 60, Elapsed: &elapsed7d5d,
-					Meta:  quotaPoolCopy(locale, "ResetThu"),
-					Color: tint("agy-opus"),
+					Remaining: 60, Elapsed: &elapsed7d4d14h,
+					ResetsAt: observed.Add(110 * time.Hour),
+					Color:    tint("agy-opus"),
 				},
 			},
 		}
@@ -269,14 +281,14 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey) []quotapool.Pool {
 						{
 							ID: "codex-5h", Label: quotaPoolCopy(locale, "Win5h"),
 							Remaining: key.codexPrimary, Elapsed: &elapsed5h48m,
-							Meta:  quotaPoolCopy(locale, "Reset48m"),
-							Color: tint("codex"),
+							ResetsAt: observed.Add(48 * time.Minute),
+							Color:    tint("codex"),
 						},
 						{
 							ID: "codex-7d", Label: quotaPoolCopy(locale, "WinWeekly"),
 							Remaining: key.codexSecondary, Elapsed: &elapsed7d5d,
-							Meta:  quotaPoolCopy(locale, "ResetThu"),
-							Color: tint("codex"),
+							ResetsAt: observed.Add(5 * 24 * time.Hour),
+							Color:    tint("codex"),
 						},
 					},
 				},
@@ -297,20 +309,20 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey) []quotapool.Pool {
 						{
 							ID: "oc-5h", Label: quotaPoolCopy(locale, "Win5h"),
 							Remaining: 86, Elapsed: &elapsed5h4h10m,
-							Meta:  quotaPoolCopy(locale, "Reset4h10m"),
-							Color: tint("opencode"),
+							ResetsAt: observed.Add(250 * time.Minute),
+							Color:    tint("opencode"),
 						},
 						{
 							ID: "oc-7d", Label: quotaPoolCopy(locale, "Win7d"),
 							Remaining: 54, Elapsed: &elapsed7d6d,
-							Meta:  quotaPoolCopy(locale, "ResetFri"),
-							Color: tint("opencode"),
+							ResetsAt: observed.Add(6 * 24 * time.Hour),
+							Color:    tint("opencode"),
 						},
 						{
 							ID: "oc-30d", Label: quotaPoolCopy(locale, "WinMonthly"),
 							Remaining: 42, Elapsed: &elapsed30d19d,
-							Meta:  quotaPoolCopy(locale, "ResetDec11"),
-							Color: tint("opencode"),
+							ResetsAt: observed.Add(19 * 24 * time.Hour),
+							Color:    tint("opencode"),
 						},
 					},
 				},
@@ -331,20 +343,20 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey) []quotapool.Pool {
 						{
 							ID: "kimi-5h", Label: quotaPoolCopy(locale, "Win5h"),
 							Remaining: 68, Elapsed: &elapsed5h3h20m,
-							Meta:  quotaPoolCopy(locale, "Reset3h20m"),
-							Color: tint("kimi"),
+							ResetsAt: observed.Add(200 * time.Minute),
+							Color:    tint("kimi"),
 						},
 						{
 							ID: "kimi-month-total", Label: quotaPoolCopy(locale, "WinMonthlyTotal"),
 							Remaining: 39, Elapsed: &elapsed30d7d,
-							Meta:  quotaPoolCopy(locale, "ResetNov29"),
-							Color: tint("kimi"),
+							ResetsAt: observed.Add(7 * 24 * time.Hour),
+							Color:    tint("kimi"),
 						},
 						{
 							ID: "kimi-month-code", Label: quotaPoolCopy(locale, "WinMonthlyCode"),
 							Remaining: 52, Elapsed: &elapsed30d7d,
-							Meta:  quotaPoolCopy(locale, "ResetNov29"),
-							Color: tint("kimi"),
+							ResetsAt: observed.Add(7 * 24 * time.Hour),
+							Color:    tint("kimi"),
 						},
 					},
 				},
@@ -388,14 +400,14 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey) []quotapool.Pool {
 						{
 							ID: "qwen-5h", Label: quotaPoolCopy(locale, "Win5h"),
 							Remaining: 52, Elapsed: &elapsed5h2h54m,
-							Meta:  quotaPoolCopy(locale, "Reset2h54m"),
-							Color: tint("qwen"),
+							ResetsAt: observed.Add(174 * time.Minute),
+							Color:    tint("qwen"),
 						},
 						{
 							ID: "qwen-7d", Label: quotaPoolCopy(locale, "Win7d"),
 							Remaining: 80, Elapsed: &elapsed7d2d,
-							Meta:  quotaPoolCopy(locale, "ResetMon"),
-							Color: tint("qwen"),
+							ResetsAt: observed.Add(2 * 24 * time.Hour),
+							Color:    tint("qwen"),
 						},
 					},
 				},
@@ -423,16 +435,16 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey) []quotapool.Pool {
 				{
 					ID: ex.id + "-5h", Label: quotaPoolCopy(locale, "Win5h"),
 					Remaining: ex.primary, Elapsed: &elapsed5h2h54m,
-					Meta:  quotaPoolCopy(locale, "Reset2h54m"),
-					Color: cTint,
+					ResetsAt: observed.Add(174 * time.Minute),
+					Color:    cTint,
 				},
 			}
 			if ex.hasSec {
 				wins = append(wins, quotapool.Window{
 					ID: ex.id + "-7d", Label: quotaPoolCopy(locale, "Win7d"),
 					Remaining: ex.secondary, Elapsed: &elapsed7d2d,
-					Meta:  quotaPoolCopy(locale, "ResetMon"),
-					Color: cTint,
+					ResetsAt: observed.Add(2 * 24 * time.Hour),
+					Color:    cTint,
 				})
 			}
 			out = append(out, quotapool.Pool{
