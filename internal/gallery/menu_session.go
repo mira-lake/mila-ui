@@ -53,7 +53,10 @@ func renderSessionMenu(d *menuDemo) {
 		result := sessionDemoItems(d)
 		for i := range result {
 			label := result[i].Label
-			if result[i].ID == string(sidebar.SessionActionDelete) {
+			switch result[i].ID {
+			case string(sidebar.SessionActionArchive):
+				label = menuCopy(language, "Archive")
+			case string(sidebar.SessionActionDelete):
 				label = menuCopy(language, "Delete")
 			}
 			result[i].OnInvoke = func(originalID string) {

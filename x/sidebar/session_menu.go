@@ -15,7 +15,8 @@ import (
 )
 
 // DefaultSessionDeleteHoldDuration is the continuous hold duration required to
-// confirm destructive session deletion when HoldDuration is left zero.
+// confirm destructive session deletion when HoldDuration is left zero, and is
+// also used for hold-to-archive confirmation.
 const DefaultSessionDeleteHoldDuration = overlay.HoldConfirmDuration
 
 // SessionMenuActionID identifies a canonical action emitted by
@@ -31,7 +32,8 @@ const (
 	SessionActionHibernate SessionMenuActionID = "hibernate"
 	// SessionActionMarkRead clears the session's unread indicator.
 	SessionActionMarkRead SessionMenuActionID = "mark-read"
-	// SessionActionArchive moves the session out of the active sidebar list.
+	// SessionActionArchive moves the session out of the active sidebar list
+	// after hold confirmation.
 	SessionActionArchive SessionMenuActionID = "archive"
 	// SessionActionDelete permanently removes the session after hold confirmation.
 	SessionActionDelete SessionMenuActionID = "delete"
@@ -184,11 +186,12 @@ func sessionStatusItems(loc string, o SessionMenuOptions, extra int) []menu.Acti
 			Disabled: !session.HasUnread(tone, unread),
 		},
 		menu.ActionItem{
-			ID:      string(SessionActionArchive),
-			Label:   i18n.TextFor(loc, "sessionMenuArchive", nil),
-			Command: "/archive",
-			Section: 2,
-			Icon:    icons.Archive(),
+			ID:           string(SessionActionArchive),
+			Label:        i18n.TextFor(loc, "sessionMenuHoldArchive", nil),
+			Command:      "/archive",
+			Section:      2,
+			HoldDuration: DefaultSessionDeleteHoldDuration,
+			Icon:         icons.Archive(),
 		},
 		menu.ActionItem{
 			ID:           string(SessionActionDelete),

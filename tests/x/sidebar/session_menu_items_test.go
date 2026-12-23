@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/sidebar"
@@ -54,7 +55,7 @@ func TestSessionMenuItemsCanonicalStructureAndCallbacks(t *testing.T) {
 		{sidebar.SessionActionFork, 0, "/fork", false, false, 0},
 		{sidebar.SessionActionHibernate, 1, "", false, false, 0},
 		{sidebar.SessionActionMarkRead, 1, "", false, false, 0},
-		{sidebar.SessionActionArchive, 2, "/archive", false, false, 0},
+		{sidebar.SessionActionArchive, 2, "/archive", false, false, sidebar.DefaultSessionDeleteHoldDuration},
 		{sidebar.SessionActionDelete, 2, "/delete", true, false, sidebar.DefaultSessionDeleteHoldDuration},
 	}
 
@@ -87,6 +88,12 @@ func TestSessionMenuItemsCanonicalStructureAndCallbacks(t *testing.T) {
 		it.OnInvoke("sess-42")
 	}
 
+	if got := items[4].Label; got != "Hold to archive" {
+		t.Errorf("archive label = %q, want %q", got, "Hold to archive")
+	}
+	if got := items[5].Label; got != "Hold to delete" {
+		t.Errorf("delete label = %q, want %q", got, "Hold to delete")
+	}
 	if len(got) != len(wantOrder) {
 		t.Fatalf("OnAction calls = %d, want %d", len(got), len(wantOrder))
 	}
@@ -171,14 +178,17 @@ func TestSessionMenuItemsReflectsSessionStatesAndExtensions(t *testing.T) {
 	if !archive.Disabled || archive.OnInvoke != nil || archive.Reason != "An active session cannot be archived." {
 		t.Error("archive was not disabled with its reason")
 	}
+	if archive.Danger || archive.HoldDuration != sidebar.DefaultSessionDeleteHoldDuration {
+		t.Errorf("archive danger/hold = (%v, %v), want (false, %v)", archive.Danger, archive.HoldDuration, sidebar.DefaultSessionDeleteHoldDuration)
+	}
 	if open := itemByID(custom, sidebar.SessionActionOpen); open.Disabled || open.OnInvoke == nil {
 		t.Error("unrelated action disabled")
 	}
 
 	// Custom HoldDuration overrides delete hold and ExtraActions appends cleanly.
 	del := itemByID(custom, sidebar.SessionActionDelete)
-	if del.HoldDuration != 1200*time.Millisecond {
-		t.Errorf("custom delete HoldDuration = %v, want 1.2s", del.HoldDuration)
+	if !del.Danger || del.HoldDuration != 1200*time.Millisecond {
+		t.Errorf("custom delete danger/HoldDuration = (%v, %v), want (true, 1.2s)", del.Danger, del.HoldDuration)
 	}
 	if len(custom) != 7 || custom[6].ID != "pin" || custom[6].Label != "Pin session" {
 		t.Errorf("ExtraActions not appended cleanly: len=%d last=%+v", len(custom), custom[len(custom)-1])
@@ -224,8 +234,30 @@ func TestSessionCommandMenu(t *testing.T) {
 	if hint := items[9].Shortcut; hint == nil || hint.Key != ui.KeyE || hint.Modifiers != ui.Alt {
 		t.Fatal("missing Alt+E export")
 	}
-	if del := items[13]; !del.Danger || del.HoldDuration != sidebar.DefaultSessionDeleteHoldDuration {
-		t.Fatal("missing hold confirmation")
+	if arch := items[12]; arch.Danger || arch.HoldDuration != sidebar.DefaultSessionDeleteHoldDuration || arch.Label != "Hold to archive" {
+		t.Fatalf("unexpected archive hold config: %+v", arch)
+	}
+	if del := items[13]; !del.Danger || del.HoldDuration != sidebar.DefaultSessionDeleteHoldDuration || del.Label != "Hold to delete" {
+		t.Fatalf("missing delete hold confirmation: %+v", del)
+	}
+
+	// Custom HoldDuration in CommandMode still applies only to Delete.
+	var customItems []menu.ActionItem
+	hCustom := testkit.New(t, func() {
+		ui.Effect(func() {
+			customItems = sidebar.SessionMenuItems(sidebar.SessionMenuOptions{
+				CommandMode:  true,
+				HoldDuration: 1200 * time.Millisecond,
+			})
+		})
+	}, testkit.WithSize(320, 120))
+	hCustom.SetLocale("zh-Hans")
+	hCustom.Frame()
+	if arch := customItems[12]; arch.Danger || arch.HoldDuration != sidebar.DefaultSessionDeleteHoldDuration || arch.Label != "长按归档" {
+		t.Fatalf("custom CommandMode archive changed: %+v", arch)
+	}
+	if del := customItems[13]; !del.Danger || del.HoldDuration != 1200*time.Millisecond || del.Label != "长按删除" {
+		t.Fatalf("custom CommandMode delete regressed: %+v", del)
 	}
 }
 
@@ -268,5 +300,283 @@ func TestSessionCommandsReadSourcesOnlyWhileContextOpen(t *testing.T) {
 	h.Frame()
 	if reads != closedReads {
 		t.Fatalf("dismissed menu kept reading commands: %d -> %d", closedReads, reads)
+	}
+}
+
+func TestSessionActionMenuArchiveHoldInteractions(t *testing.T) {
+	const frameStep = 16 * time.Millisecond
+	type actionCall struct {
+		id     string
+		action sidebar.SessionMenuActionID
+	}
+
+	for _, commandMode := range []bool{false, true} {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			archiveLabel, deleteLabel := "Hold to archive", "Hold to delete"
+			if locale == "zh-Hans" {
+				archiveLabel, deleteLabel = "长按归档", "长按删除"
+			}
+			name := "status/" + locale
+			if commandMode {
+				name = "command/" + locale
+			}
+			t.Run(name, func(t *testing.T) {
+				var targetState, activeState menu.ActionMenuState
+				objectID := ui.NewSignal("sess-target")
+				disabled := ui.NewSignal(false)
+				archiveDisabled := ui.NewSignal(false)
+				customHold := ui.NewSignal(time.Duration(0))
+				selected := "sess-active"
+				var calls []actionCall
+
+				h := testkit.New(t, func() {
+					// Leave enough time between progress repaints to observe the hold deadline.
+					motion.Adopt(motion.Policy{MaxFPS: 10})
+					ui.Column().Style(s.Width(280), s.Gap(4)).Children(func() {
+						activeRow := ui.Row().Style(s.Width(s.Fill), s.Height(34)).OnClick(func() { selected = "sess-active" }).Label("Active row")
+						activeRow.Children(func() { ui.Text("Active row") })
+						sidebar.SessionActionMenu(&activeState, sidebar.SessionMenuOptions{
+							ObjectID:    "sess-active",
+							Title:       prop.Str("Active row"),
+							CommandMode: commandMode,
+							ContextOnly: true,
+							OnAction: func(id string, act sidebar.SessionMenuActionID) {
+								calls = append(calls, actionCall{id, act})
+							},
+						}, activeRow)
+
+						targetRow := ui.Row().Style(s.Width(s.Fill), s.Height(34)).OnClick(func() { selected = "sess-target" }).Label("Target row")
+						targetRow.Children(func() { ui.Text("Target row") })
+						type targetSpec struct {
+							id   string
+							hold time.Duration
+						}
+						ui.DynamicOn(func() targetSpec {
+							return targetSpec{id: objectID.Get(), hold: customHold.Get()}
+						}, func(ts targetSpec) {
+							sidebar.SessionActionMenu(&targetState, sidebar.SessionMenuOptions{
+								ObjectID:     ts.id,
+								Title:        prop.Str("Target row"),
+								CommandMode:  commandMode,
+								ContextOnly:  true,
+								HoldDuration: ts.hold,
+								DisabledReason: func(act sidebar.SessionMenuActionID) string {
+									if act == sidebar.SessionActionArchive && archiveDisabled.Get() {
+										return "busy"
+									}
+									return ""
+								},
+								OnAction: func(origID string, act sidebar.SessionMenuActionID) {
+									calls = append(calls, actionCall{origID, act})
+								},
+							}, targetRow).Disabled(disabled.Get)
+						})
+					})
+				}, testkit.WithSize(640, 1000), testkit.WithReduceMotion(true))
+				h.SetLocale(locale)
+				h.Frame()
+
+				openTarget := func() {
+					t.Helper()
+					h.RightClickAt(h.MustFind("Target row").Center())
+					h.Frame()
+					if !targetState.IsContextOpen() {
+						t.Fatal("target context menu did not open")
+					}
+					if selected != "sess-active" {
+						t.Fatalf("opening context menu changed selection to %q", selected)
+					}
+				}
+				findItem := func(label string) (ui.Rect, bool) {
+					t.Helper()
+					item, ok := h.AccessByRole(ui.RoleMenuItem, label)
+					if !ok {
+						t.Fatalf("missing menu item %q in %v", label, h.Texts())
+					}
+					return item.Bounds, item.Disabled
+				}
+
+				// 1. Short click does not execute and leaves menu open.
+				openTarget()
+				archBounds, _ := findItem(archiveLabel)
+				p := archBounds.Center()
+				h.ClickAt(p)
+				if len(calls) != 0 || !targetState.IsContextOpen() {
+					t.Fatalf("short click executed or closed menu: calls=%v open=%v", calls, targetState.IsContextOpen())
+				}
+
+				// 2. Early release at 599ms cancels and does not accumulate onto next press.
+				h.Press(p, 0)
+				h.Advance(599*time.Millisecond - 2*frameStep)
+				if len(calls) != 0 {
+					t.Fatalf("archive fired early at 599ms: %v", calls)
+				}
+				h.Release(p)
+				if len(calls) != 0 || !targetState.IsContextOpen() {
+					t.Fatalf("early release executed or closed menu: calls=%v open=%v", calls, targetState.IsContextOpen())
+				}
+				h.Press(p, 0)
+				h.Advance(300 * time.Millisecond)
+				h.Release(p)
+				if len(calls) != 0 || !targetState.IsContextOpen() {
+					t.Fatalf("partial hold accumulated across presses: calls=%v open=%v", calls, targetState.IsContextOpen())
+				}
+
+				// 3. Moving pointer out cancels hold without invoking.
+				h.Press(p, 0)
+				h.Advance(300 * time.Millisecond)
+				h.MoveTo(ui.Point{X: 2, Y: 2})
+				h.Advance(600 * time.Millisecond)
+				h.Release(ui.Point{X: 2, Y: 2})
+				if len(calls) != 0 || !targetState.IsContextOpen() {
+					t.Fatalf("pointer leave did not cancel hold: calls=%v open=%v", calls, targetState.IsContextOpen())
+				}
+
+				// 4. Full 600ms pointer hold archives original target once and closes menu.
+				h.Press(p, 0)
+				h.Advance(600*time.Millisecond - 2*frameStep)
+				if len(calls) != 1 || calls[0] != (actionCall{"sess-target", sidebar.SessionActionArchive}) || targetState.IsContextOpen() || selected != "sess-active" {
+					t.Fatalf("completed pointer hold wrong: calls=%v open=%v selected=%q", calls, targetState.IsContextOpen(), selected)
+				}
+				h.Release(p)
+				h.Advance(time.Second)
+				if len(calls) != 1 || targetState.IsContextOpen() || h.Timers() != 0 {
+					t.Fatalf("post-hold release repeated or leaked timer: calls=%v timers=%d", calls, h.Timers())
+				}
+
+				// 5. Keyboard hold (Space & Enter): short press/early release cancel, 600ms confirms once.
+				for _, key := range []ui.Key{ui.KeySpace, ui.KeyEnter} {
+					calls = nil
+					openTarget()
+					h.Key(0, ui.KeyEnd)
+					h.Key(0, ui.KeyUp) // Delete (CommandMode: Details->Delete->Archive; Status: Delete->Archive)
+					if commandMode {
+						h.Key(0, ui.KeyUp)
+					}
+					// Short tap keeps open.
+					h.Key(0, key)
+					if len(calls) != 0 || !targetState.IsContextOpen() {
+						t.Fatalf("short key %v executed or closed: calls=%v open=%v", key, calls, targetState.IsContextOpen())
+					}
+					// Release at 599ms cancels.
+					h.KeyPress(0, key)
+					h.Advance(599*time.Millisecond - 2*frameStep)
+					h.KeyRelease(0, key)
+					if len(calls) != 0 || !targetState.IsContextOpen() {
+						t.Fatalf("early key %v release executed or closed: calls=%v open=%v", key, calls, targetState.IsContextOpen())
+					}
+					// Full 600ms confirms once and closes.
+					h.KeyPress(0, key)
+					h.Advance(600*time.Millisecond - 2*frameStep)
+					if len(calls) != 1 || calls[0] != (actionCall{"sess-target", sidebar.SessionActionArchive}) || targetState.IsContextOpen() {
+						t.Fatalf("full key %v hold failed: calls=%v open=%v", key, calls, targetState.IsContextOpen())
+					}
+					h.KeyRelease(0, key)
+					h.Advance(time.Second)
+					if len(calls) != 1 || h.Timers() != 0 {
+						t.Fatalf("key %v release repeated or leaked timer: calls=%v timers=%d", key, calls, h.Timers())
+					}
+				}
+
+				// 6. Mid-hold dismiss, blur, disable, and object replacement never late-fire.
+				for _, cancelCase := range []string{"dismiss", "blur", "disable-menu", "disable-item", "replace-object"} {
+					calls = nil
+					openTarget()
+					apBounds, _ := findItem(archiveLabel)
+					ap := apBounds.Center()
+					idleTimers := h.Timers()
+					h.Press(ap, 0)
+					h.Advance(550*time.Millisecond - 2*frameStep)
+					if delay, ok := h.NextTimer(); !ok || delay != 50*time.Millisecond {
+						t.Fatalf("before %s: archive hold timer due in %v, armed=%v", cancelCase, delay, ok)
+					}
+					switch cancelCase {
+					case "dismiss":
+						targetState.Dismiss()
+					case "blur":
+						h.SetWindowActive(false)
+					case "disable-menu":
+						disabled.Set(true)
+					case "disable-item":
+						archiveDisabled.Set(true)
+					case "replace-object":
+						objectID.Set("sess-replaced")
+					}
+					if cancelCase != "blur" { // SetWindowActive already runs one frame.
+						h.Frame()
+					}
+					// The renderer may still owe one paint. The earlier action deadline must be gone.
+					if delay, ok := h.NextTimer(); ok && delay <= 50*time.Millisecond-frameStep {
+						t.Fatalf("mid-hold %s retained the archive timer: due in %v", cancelCase, delay)
+					}
+					h.Advance(100 * time.Millisecond)
+					if got := h.Timers(); got != idleTimers {
+						t.Fatalf("mid-hold %s left %d timers, want %d", cancelCase, got, idleTimers)
+					}
+					h.Advance(800 * time.Millisecond)
+					h.Release(ap)
+					if len(calls) != 0 {
+						t.Fatalf("mid-hold %s late-fired: %v", cancelCase, calls)
+					}
+					// Restore clean state.
+					targetState.Dismiss()
+					h.SetWindowActive(true)
+					disabled.Set(false)
+					archiveDisabled.Set(false)
+					objectID.Set("sess-target")
+					h.Frame()
+				}
+
+				// 7. Disabled archive from start never fires.
+				calls = nil
+				archiveDisabled.Set(true)
+				h.Frame()
+				openTarget()
+				disabledBounds, isDisabled := findItem(archiveLabel)
+				if !isDisabled {
+					t.Fatal("archive item did not report disabled state")
+				}
+				h.Press(disabledBounds.Center(), 0)
+				h.Advance(800 * time.Millisecond)
+				h.Release(disabledBounds.Center())
+				if len(calls) != 0 {
+					t.Fatalf("disabled archive invoked OnAction: %v", calls)
+				}
+				targetState.Dismiss()
+				archiveDisabled.Set(false)
+				h.Frame()
+
+				// 8. Custom HoldDuration overrides Delete only; Archive stays at 600ms.
+				calls = nil
+				customHold.Set(1200 * time.Millisecond)
+				h.Frame()
+				openTarget()
+				dpBounds, _ := findItem(deleteLabel)
+				dp := dpBounds.Center()
+				h.Press(dp, 0)
+				h.Advance(1199*time.Millisecond - 2*frameStep)
+				h.Release(dp)
+				if len(calls) != 0 || !targetState.IsContextOpen() {
+					t.Fatalf("custom delete at 1199ms: calls=%v open=%v", calls, targetState.IsContextOpen())
+				}
+				h.Press(dp, 0)
+				h.Advance(1200*time.Millisecond - 2*frameStep)
+				if len(calls) != 1 || calls[0] != (actionCall{"sess-target", sidebar.SessionActionDelete}) || targetState.IsContextOpen() {
+					t.Fatalf("custom 1200ms delete failed at threshold: calls=%v open=%v", calls, targetState.IsContextOpen())
+				}
+				h.Release(dp)
+
+				calls = nil
+				openTarget()
+				apBounds, _ := findItem(archiveLabel)
+				ap := apBounds.Center()
+				h.Press(ap, 0)
+				h.Advance(600*time.Millisecond - 2*frameStep)
+				if len(calls) != 1 || calls[0] != (actionCall{"sess-target", sidebar.SessionActionArchive}) || targetState.IsContextOpen() {
+					t.Fatalf("archive did not keep 600ms under custom delete HoldDuration: calls=%v open=%v", calls, targetState.IsContextOpen())
+				}
+				h.Release(ap)
+			})
+		}
 	}
 }

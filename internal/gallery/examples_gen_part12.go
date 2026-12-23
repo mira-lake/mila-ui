@@ -47,7 +47,7 @@ actions := []menu.ActionItem{
 	{ID: "export", Label: "Export session", Command: "/export", Section: 1, Icon: icons.Download(), Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}, TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "export") }},
 	{ID: "resume", Label: "Resume session", Command: "/resume", Section: 2, Icon: icons.RotateCcw(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "resume") }},
 	{ID: "quit", Label: "Release runtime resources", Command: "/quit", Section: 2, Icon: icons.Square(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "quit") }},
-	{ID: "archive", Label: "Archive session", Command: "/archive", Section: 2, Icon: icons.Archive(), TrailingIcon: brands.OpenAI(), OnInvoke: func(id string) { requestOriginal(id, "archive") }},
+	{ID: "archive", Label: "Hold to archive", Command: "/archive", Section: 2, Icon: icons.Archive(), TrailingIcon: brands.OpenAI(), HoldDuration: 600 * time.Millisecond, OnInvoke: func(id string) { requestOriginal(id, "archive") }},
 	{ID: "delete", Label: "Hold to delete", Command: "/delete", Section: 2, Danger: true, Icon: icons.Trash2(), TrailingIcon: brands.OpenAI(), HoldDuration: 600 * time.Millisecond, OnInvoke: func(id string) { requestOriginal(id, "delete") }},
 	{ID: "details", Label: "Session details", Command: "/info", Section: 3, Icon: icons.Info(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "details") }},
 }

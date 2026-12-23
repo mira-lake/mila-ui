@@ -192,12 +192,13 @@ suppression keep their existing contracts in [sessions](session-status.md).
 `SessionMenu-01` shows the original session title and quieter program/project
 metadata beside its trigger and in the popup header. Its grouped local
 capabilities retain command prefixes, program marks and faint shortcuts, while
-typed leading SVGs share pointer/keyboard feedback. Delete requires one 600 ms
-hold through `HoldDuration`; other actions stay single-activation. Release,
-leaving, dismissal and native focus changes cancel the hold. F2 and Alt+E still
-request rename/export in the original session scope. Both languages and generated
-usage show the same behavior. It emits synthetic requests only. No session
-service, native-command executor, storage or deletion mechanism is included.
+typed leading SVGs share pointer/keyboard feedback. Archive (`/archive`,
+neutral) and delete (`/delete`, danger) each require one 600 ms hold through
+`HoldDuration`; other actions stay single-activation. Release, leaving,
+dismissal and native focus changes cancel the hold. F2 and Alt+E still request
+rename/export in the original session scope. Both languages and generated usage
+show the same behavior. It emits synthetic requests only. No session service,
+native-command executor, storage or deletion mechanism is included.
 
 This session form uses the native available-height limit rather than a fixed
 640 DIP cap. When the attachment space fits the content, every action is visible;
@@ -282,14 +283,15 @@ func deleteMenu(objectID string, requestDeleteOriginal func(string)) {
 }
 ```
 
-The row remains a native menu item with the shared danger highlight. Short
-clicks keep the menu open and perform no action. Primary-pointer, Space or Enter
-holds run the action once at the threshold and close the menu. The menu panel
-retains native arrows, typeahead, Tab, Escape and focus return; there is no nested
-button or second menu navigation model. The timer and paint fill share their
-owner with `holdbutton.Button`, whose default duration is 600 ms.
-The fill requests paint-only updates at the display's refresh rate;
-the view wakes once at the confirmation deadline.
+The row remains a native menu item; neutral hold rows keep ordinary row styling
+while `Danger` rows use the shared danger highlight. Short clicks keep the menu
+open and perform no action. Primary-pointer, Space or Enter holds run the action
+once at the threshold and close the menu. The menu panel retains native arrows,
+typeahead, Tab, Escape and focus return; there is no nested button or second
+menu navigation model. The timer and paint fill share their owner with
+`holdbutton.Button`, whose default duration is 600 ms. The fill requests
+paint-only updates at the display's refresh rate; the view wakes once at the
+confirmation deadline.
 
 Release, leaving the row, changing its highlight, dismissal, disable, hidden
 window, or replacing the original object cancels the hold. Reopening requires
@@ -302,10 +304,10 @@ with the host, as for `holdbutton.Options.OnConfirm`.
 A positive duration takes precedence over `ConfirmLabel`; a nonpositive value
 keeps the existing ordinary click / two-activation confirmation contract.
 It applies only to leaf actions, never to submenu parents. Name the action as
-an instruction, such as “Hold to delete”. Real shortcut bindings still belong
-to the host and must preserve its confirmation policy; shortcut metadata never
-registers a bypass. Original disabled reasons remain in the native description
-alongside the duration/keyboard hint.
+an instruction, such as “Hold to archive” or “Hold to delete”. Real shortcut
+bindings still belong to the host and must preserve its confirmation policy;
+shortcut metadata never registers a bypass. Original disabled reasons remain in
+the native description alongside the duration/keyboard hint.
 
 `ActionMenu-02` / `menu-session-hold` / page index 202 demonstrates the
 original session row, button and context-menu entries, normal rename/pin and a
