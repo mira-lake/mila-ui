@@ -42,8 +42,8 @@ func TestPanelHeaderExpandingTabsAndCollapse(t *testing.T) {
 	if !ok || filesBtn.Checked {
 		t.Fatalf("expected Files unselected: ok=%v checked=%v", ok, filesBtn.Checked)
 	}
-	if ovBtn.Bounds.W <= filesBtn.Bounds.W {
-		t.Fatalf("selected ExpandingIconButton should stay expanded wider than collapsed sibling: overview=%.1f files=%.1f", ovBtn.Bounds.W, filesBtn.Bounds.W)
+	if !tt.HasExactText("Overview") || !tt.HasExactText("Files") || !tt.HasExactText("Git") {
+		t.Fatalf("expected all labels visible when width allows, texts=%v", tt.Texts())
 	}
 
 	if err := tt.Click("Files"); err != nil {
@@ -55,8 +55,9 @@ func TestPanelHeaderExpandingTabsAndCollapse(t *testing.T) {
 	}
 	ovAfter, _ := tt.AccessByRole(ui.RoleButton, "Overview")
 	filesAfter, _ := tt.AccessByRole(ui.RoleButton, "Files")
-	if filesAfter.Bounds.W <= ovAfter.Bounds.W {
-		t.Fatalf("after switching to Files, Files should be wider than collapsed Overview: files=%.1f overview=%.1f", filesAfter.Bounds.W, ovAfter.Bounds.W)
+	if ovAfter.Bounds != ovBtn.Bounds || filesAfter.Bounds != filesBtn.Bounds {
+		t.Fatalf("selection shifted fixed tab bounds: overview %v->%v files %v->%v",
+			ovBtn.Bounds, ovAfter.Bounds, filesBtn.Bounds, filesAfter.Bounds)
 	}
 
 	if err := tt.Click("Collapse tool panel"); err != nil {
