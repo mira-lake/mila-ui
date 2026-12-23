@@ -130,14 +130,12 @@ func renderNavSettingsOverviewAt(d *navWorkbenchDemo, openWorkbench func(), comp
 		return availW() >= navSettingsWideBreakpoint
 	})
 	stageHeight := func() float32 {
-		h := winSize.Get().Height - 280
-		if h < navSettingsMinStageHeight {
-			return navSettingsMinStageHeight
+		h := winSize.Get().Height
+		if isWide.Get() {
+			// Leave space for the page title and the settings header.
+			return max(416, min(navSettingsMaxStageHeight, h-304))
 		}
-		if h > navSettingsMaxStageHeight {
-			return navSettingsMaxStageHeight
-		}
-		return h
+		return max(navSettingsMinStageHeight, min(navSettingsMaxStageHeight, h-280))
 	}
 	rightPaneWidth := func() float32 {
 		w := availW()
@@ -197,8 +195,7 @@ func renderNavSettingsOverviewAt(d *navWorkbenchDemo, openWorkbench func(), comp
 					ui.Column().Key("nav-settings-preview-col").Style(
 						style.Width(rightPaneWidth), style.NoShrink(true), style.Height(style.Fill), style.MinHeight(0),
 					).Children(func() {
-						specimenH := float32(196)
-						renderNavSettingsPreviewPane(d, locale, specimenH)
+						renderNavSettingsPreviewPane(d, locale, stageHeight)
 					})
 				})
 				return
@@ -584,8 +581,9 @@ func renderNavHoverSettingsSection(d *navWorkbenchDemo) {
 				d.SettingsUI.editRow(navTopicHoverFields)
 			},
 		}, func() {
-			renderNavFieldOrderWith(&d.HoverFieldOrder, d.HoverFields, d.Reduced, d.hoverDisabled, func() {
+			renderNavFieldOrderWith(&d.HoverFieldOrder, d.HoverFields, d.Reduced, d.hoverDisabled, func(id string) {
 				d.SettingsUI.editRow(navTopicHoverFields)
+				d.SettingsUI.editedField.Set(id)
 			})
 		}).Disabled(d.hoverDisabled)
 		d.bindSettingsRowFocus(r3, navTopicHoverFields)
@@ -621,7 +619,12 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 			galleryWithReduced(d.Reduced, func() {
 				toggle.Switch(d.JumpEnabled, toggle.SwitchOptions{
 					Label: prop.Str(navSettingsCopy(locale, "JumpTitle")),
-				}).OnChange(func() { d.SettingsUI.editRow(navTopicJumpEnabled) })
+				}).OnChange(func() {
+					if !d.JumpEnabled.Peek() {
+						d.JumpSimulated.Set(false)
+					}
+					d.SettingsUI.editRow(navTopicJumpEnabled)
+				})
 			})
 		})
 		d.bindSettingsRowFocus(r1, navTopicJumpEnabled)
@@ -665,7 +668,12 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 			galleryWithReduced(d.Reduced, func() {
 				toggle.Switch(d.WorktreePeekEnabled, toggle.SwitchOptions{
 					Label: prop.Str(navSettingsCopy(locale, "WorktreePeekTitle")),
-				}).Disabled(d.worktreesHidden).OnChange(func() { d.SettingsUI.editRow(navTopicWorktreePeekEnabled) })
+				}).Disabled(d.worktreesHidden).OnChange(func() {
+					if !d.WorktreePeekEnabled.Peek() {
+						d.WorktreePeekSimulated.Set(false)
+					}
+					d.SettingsUI.editRow(navTopicWorktreePeekEnabled)
+				})
 			})
 		}).Disabled(d.worktreesHidden)
 		d.bindSettingsRowFocus(r3, navTopicWorktreePeekEnabled)

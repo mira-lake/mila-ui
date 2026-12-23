@@ -36,7 +36,7 @@ Experimental navigation for projects, Git worktrees and sessions.
 - `WorkspaceTreeOptions.ShowWorktrees: false` flattens Git projects to `Project -> Session` with `session.WorktreeBadge` on standalone worktrees; set `WorkspaceWorktree.Node` for the host column (`HideWorktreeNodes: true` hides it).
 - `sidebar.WorkspaceTree` virtualizes `> 48` visible rows (disabling `AnimateChanges`). Call `WorkspaceState.Reveal(id)` to expand ancestors and scroll once; `RevealHighlight` runs a 520 ms paint-only sweep (toggled by `WorkspaceDisplayControls.RevealHighlight` / `WorkspacePrefs.DisableReveal`).
 - 3-level drag-to-reorder (`OnReorderProject`, `OnReorderWorktree`, `OnReorderSession`) re-validates visibility and order across standard/virtualized trees; when `WorkspacePrefs.SwitchToManualSort()` enters `WorkspaceSortManual`, persist displayed sibling session order before applying `toIndex`.
-- Holding `Alt` (`Jump`) for ~200 ms shows `1..9` keycaps (`Alt+1..9` jumps immediately); `Alt+Shift` (`WorktreePeek`) highlights folded rollups without layout shift.
+- `Jump` defaults to `Alt` (hold ~200 ms for keycaps, press 1–9 to jump). `WorktreePeek` defaults to `Alt+Shift`. Read current modifiers for preview labels.
 - Action menus enforce a `600ms` hold (`DefaultWorktreeRemoveHoldDuration`, `DefaultSessionDeleteHoldDuration` for neutral archive and danger delete, `HoldDuration` overrides delete only). Chain `.Disabled(...)` to disable and use `theme.WithReducedMotion` or `motion.Adopt`.
 
 ## Related & Next Hop

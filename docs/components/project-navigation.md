@@ -198,14 +198,15 @@ triggers, composing `hovercard.HoverCard` with the shared
 (`80ms`) warm-handoff debounce so pointer sweeps across dense navigation rows
 do not flash heavy overlays.
 
-- `sidebar.SessionHoverCard` renders three structured sections: identity and
-  status (including unread and orthogonal `QueuePaused` indicators),
-  caller-ordered metadata `Fields`, and a background worker digest paired with
-  a single optional interactive `OnOpenFamily` action (`hovercard.Options.Interactive: true`).
-  Row management actions (pin, rename, archive) stay on the row context menu.
-- `sidebar.WorktreeHoverCard` renders a slow read-only card with four plain-language
-  facts: branch sync summary, working tree cleanliness or uncommitted changes,
-  attached sessions (plus any active short-lived shell tags), and host node path.
+- `sidebar.SessionHoverCard` groups identity and status, caller-ordered
+  metadata `Fields`, and a summary of active and total subagents. Unread
+  replies and `QueuePaused` can appear alongside execution status. Supply
+  `OnOpenFamily` to let users open the collaboration panel. Pin, rename and
+  archive stay in the row menu.
+- `sidebar.WorktreeHoverCard` shows branch sync, uncommitted changes, session
+  counts, active shells, and the host and path. The card shows the total
+  session count and adds the running count when positive. A session waiting
+  for input can have no running work.
 - `sidebar.SessionHoverCardContent` and `sidebar.WorktreeHoverCardContent` expose
   the inner card layouts for settings previews or custom containers. Both
   `SessionHoverCardOptions.Placement` and `WorktreeHoverCardOptions.Placement`
@@ -448,25 +449,32 @@ persistent session hierarchy with live dynamic creation and removal motion:
 
 ## Navigation and list settings
 
-`ProjectNavigation-05` (`project-navigation-settings`, `-page 798`) composes
-`ui/settings` grouped cards paired with a live synchronized `WorkspaceTree`
-preview and status-dot legend to organize every orthogonal navigation setting:
+`ProjectNavigation-05` (`project-navigation-settings`, `-page 798`) pairs five
+groups of `ui/settings` controls with a live `sidebar.WorkspaceTree`. At a
+content width of 840 DIP or more, the settings scroll beside the preview.
+Narrow layouts use `settings.PinnedStage` and let users switch between the
+tree and details. Hovering, tabbing to a control or editing a value updates
+the preview. Moving into the tree returns control to the list. The example
+keeps its settings and selection separate from `ProjectNavigation-04`.
 
-- **Hierarchy & sorting**: `ShowWorktrees`, `HideWorktreeGuides`, and session
-  ordering (`recent`, `name`, `status`).
-- **Inline badges & pill tint**: `HideWorkerBadges`, `RuntimeTagMode`, and
-  `BadgeTint` follows the appearance default. Use `theme.TintPercent(0)` for monochrome.
-- **Semantic status dots (independent of pill tint)**:
+- **Hierarchy and sorting** cover `ShowWorktrees`, `HideWorktreeGuides`,
+  `HideWorktreeNodes` and session order (`recent`, `name`, `status`).
+- **Row details and color** use `HideWorkerBadges`, `RuntimeTagMode` and
+  `BadgeTint`. The default tint follows the appearance. Use
+  `theme.TintPercent(0)` for monochrome badges.
+- **Status dots** use
   `StatusDotSemantics` (`session.DotFull` or `session.DotMinimal`) and
   `StatusDotSaturation` (`session.DotStandard`, `session.DotSoft`,
   `session.DotMonochrome`). Minimal keeps resting rows clear and signals
   running subagents even when active subagent counts are hidden. The provider icon
   signals unread replies. In monochrome or without an icon, unread titles
   carry a stronger weight.
-- **Slow hover cards**: enable toggle, warm-handoff pacing, and drag-reorderable
-  session metadata fields via `ui/reorderlist`.
-- **Dual spotlight shortcuts**: enable toggles and modifier customization for
-  both `Jump` (`1–9`) and `WorktreePeek`.
+- **Slow hover cards** support changing the delay between rows and
+  reordering fields with `ui/reorderlist`. The preview shows the edited
+  field above the card, including when that field is below the fold.
+- **Shortcut previews** let users choose modifiers for `Jump` (`1–9`) and
+  `WorktreePeek`. Switching a modifier or restoring defaults updates the
+  preview controls as well as the shortcuts.
 
 ## Worktree and Git action menu
 

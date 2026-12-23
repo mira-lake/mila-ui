@@ -189,20 +189,6 @@ func (d *navWorkbenchDemo) jumpModifierLabel() string {
 	}
 }
 
-func (d *navWorkbenchDemo) jumpModifierParts() []string {
-	if d.JumpModifier == nil {
-		return []string{"Alt"}
-	}
-	switch d.JumpModifier.Get() {
-	case "ctrl":
-		return []string{"Ctrl"}
-	case "ctrl-alt":
-		return []string{"Ctrl", "Alt"}
-	default:
-		return []string{"Alt"}
-	}
-}
-
 func (d *navWorkbenchDemo) worktreePeekModifier() ui.Modifiers {
 	if d.WorktreePeekModifier == nil {
 		return ui.Alt | ui.Shift
@@ -224,18 +210,6 @@ func (d *navWorkbenchDemo) worktreePeekModifierLabel() string {
 		return "Ctrl+Shift"
 	default:
 		return "Alt+Shift"
-	}
-}
-
-func (d *navWorkbenchDemo) worktreePeekModifierParts() []string {
-	if d.WorktreePeekModifier == nil {
-		return []string{"Alt", "Shift"}
-	}
-	switch d.WorktreePeekModifier.Get() {
-	case "ctrl-shift":
-		return []string{"Ctrl", "Shift"}
-	default:
-		return []string{"Alt", "Shift"}
 	}
 }
 

@@ -450,6 +450,19 @@ func TestProjectNavigationSettingsHoverAndKeyboardFocusLinkage(t *testing.T) {
 		t.Fatalf("keyboard focus did not supersede resting hover: topic=%v lens=%q", d.SettingsUI.activeTopic.Peek(), d.SettingsUI.lensGroup.Peek())
 	}
 
+	// A control passing under a stationary pointer cannot reclaim keyboard focus.
+	d.SettingsUI.settingsScroll.ScrollTo(0, 665)
+	tt.Frame()
+	tt.HoldModifiers(ui.Shift)
+	tt.Frame()
+	tt.HoldModifiers(0)
+	tt.Frame()
+	if d.SettingsUI.activeTopic.Peek() != navTopicDotSemantics {
+		t.Errorf("scroll or stationary Shift replaced the focused setting with %v", d.SettingsUI.activeTopic.Peek())
+	}
+	d.SettingsUI.settingsScroll.ScrollTo(0, 580)
+	tt.Frame()
+
 	// New pointer move onto HoverEnabled (visible in the same scrolled viewport) updates preview while keeping native keyboard focus untouched.
 	hoverRow, ok := tt.Find(navSettingsCopy("zh-Hans", "HoverEnabledTitle"))
 	if !ok || hoverRow.Center().Y >= 920 {
@@ -496,16 +509,132 @@ func TestProjectNavigationSettingsHoverAndKeyboardFocusLinkage(t *testing.T) {
 		t.Fatal("preview linkage altered tree state or settings")
 	}
 
-	// Toggling a HoverCard field updates the live SessionHoverCardContent preview.
+	if err := tt.Focus("Ctrl"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.HoldModifiers(ui.Alt)
+	tt.Frame()
+	tt.HoldModifiers(0)
+	tt.Frame()
+	if !d.extraJumpPreviewActive() || d.SettingsUI.pointerInTree.Peek() {
+		t.Error("stationary pointer in the tree suppressed the keyboard preview")
+	}
+	point := treeNode.Bounds.Center()
+	point.X += 5
+	tt.MoveTo(point)
+	tt.Frame()
+	if !d.SettingsUI.pointerInTree.Peek() || d.extraJumpPreviewActive() {
+		t.Error("moving inside the tree did not restore direct interaction")
+	}
+
+	// Change the actual visibility switch in the field editor.
+	d.SettingsUI.settingsScroll.ScrollTo(0, d.SettingsUI.settingsScroll.MaxY()-300)
+	tt.Frame()
+	label := navHoverCopy("zh-Hans", "FieldOrderTitle") + " · " + navHoverCopy("zh-Hans", "Field_model")
+	field, ok := tt.AccessByRole(ui.RoleSwitch, label)
+	if !ok || field.Offscreen || field.Checked {
+		t.Fatalf("expected visible unchecked model switch: %+v", field)
+	}
+	tt.ClickAt(field.Bounds.Center())
+	tt.Frame()
+	if d.SettingsUI.lensGroup.Peek() != "hover" || !tt.HasExactText("Sol · medium") {
+		t.Fatal("enabling model field did not update the live hover card")
+	}
+	const cue = "模型与思考档 · Sol · medium"
+	checkCue := func(want string) {
+		t.Helper()
+		box, ok := tt.Find(want)
+		if !ok || box.Y < 0 || box.Y+box.H > 925 || !tt.HasExactText(want) {
+			t.Errorf("expected edited field above the scrollable card, got %q at %+v", want, box)
+		}
+	}
+	checkCue(cue)
+	tt.ClickAt(field.Bounds.Center())
+	tt.Frame()
+	checkCue("模型与思考档 · 关闭")
+	if tt.HasExactText("Sol · medium") {
+		t.Error("hidden model still appears in the card")
+	}
+	tt.ClickAt(field.Bounds.Center())
+	tt.Frame()
+	checkCue(cue)
 	post(func() {
-		next := *d.HoverFields.Peek()
-		next[4].visible = true // model field
-		d.HoverFields.Set(&next)
-		d.SettingsUI.editRow(navTopicHoverFields)
+		if !d.removeSessionByID("zh-Hans", "wb-sess-routing") {
+			t.Error("expected live routing session")
+		}
 	})
 	tt.Frame()
-	if d.SettingsUI.lensGroup.Peek() != "hover" || !tt.HasText("Sol · medium") {
-		t.Fatal("enabling model field did not sync live into SessionHoverCardContent specimen")
+	if d.SettingsUI.lensGroup.Peek() != "hover" || tt.HasExactText("Sol · medium") || tt.HasExactText(cue) {
+		t.Error("the preview kept the removed session")
+	}
+	post(func() {
+		d.Projects = nil
+		d.structureChanged()
+	})
+	tt.Frame()
+	if !tt.HasExactText(navSettingsCopy("zh-Hans", "SpecimenNoSession")) {
+		t.Error("empty tree must not revive a removed sample")
+	}
+}
+
+func TestProjectNavigationSettingsShortWindow(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	tt := newGalleryTester(t, s.View, 1240, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	d := &s.NavSettings.Form
+	for _, locale := range []string{"zh-Hans", "en"} {
+		tt.SetLocale(locale)
+		tt.Frame()
+		d.SettingsUI.settingsScroll.ScrollTo(0, d.SettingsUI.settingsScroll.MaxY())
+		tt.Frame()
+		if err := tt.Focus("Ctrl+Shift"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if y := d.SettingsUI.specimenScroll.MaxY(); y > 0 {
+			t.Errorf("%s: shortcut rows need %.1f extra pixels at 1240x720", locale, y)
+		}
+		lens, ok := tt.AccessByRole(ui.RoleRadioGroup, navSettingsCopy(locale, "LensLabel"))
+		last, found := tt.Find(navSettingsCopy(locale, "SpecimenPeekAction"))
+		tree, present := tt.AccessByRole(ui.RoleTree, navWorkbenchCopy(locale, "Name"))
+		if !ok || lens.Offscreen || !found || last.Y+last.H > 720 || last.Y < lens.Bounds.Y+lens.Bounds.H || !present || tree.Bounds.H < 72 {
+			t.Errorf("%s: preview does not fit: lens=%+v last=%+v tree=%+v", locale, lens.Bounds, last, tree.Bounds)
+		}
+	}
+}
+
+func TestProjectNavigationSettingsDisabledSimulation(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	tt := newGalleryTester(t, s.View, 1240, 925, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	d := &s.NavSettings.Form
+	d.SettingsUI.settingsScroll.ScrollTo(0, d.SettingsUI.settingsScroll.MaxY())
+	tt.Frame()
+	click := func(role ui.AccessRole, name string) {
+		t.Helper()
+		item, ok := tt.AccessByRole(role, name)
+		if !ok || item.Offscreen {
+			t.Fatalf("%q not visible", name)
+		}
+		tt.ClickAt(item.Bounds.Center())
+		tt.Frame()
+	}
+	click(ui.RoleButton, "模拟跳转（Alt）")
+	if !d.JumpSimulated.Peek() {
+		t.Fatal("jump simulation did not start")
+	}
+	click(ui.RoleSwitch, navSettingsCopy("zh-Hans", "JumpTitle"))
+	if err := tt.Focus("Ctrl+Shift"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if d.JumpEnabled.Peek() || !d.extraPeekPreviewActive() || d.extraJumpPreviewActive() {
+		t.Fatal("disabled jump simulation blocked the worktree preview")
 	}
 }
 
@@ -521,10 +650,10 @@ func TestProjectNavigationSettingsModifierHintsAndResetIsolation(t *testing.T) {
 	tt.Frame()
 
 	// Verify initial defaults (Alt / Alt+Shift) on simulation buttons and descriptions.
-	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟 1–9 跳转（Alt）"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟跳转（Alt）"); !ok {
 		t.Fatal("missing default Alt jump simulation button")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟 Worktree 透视（Alt+Shift）"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟汇总（Alt+Shift）"); !ok {
 		t.Fatal("missing default Alt+Shift peek simulation button")
 	}
 
@@ -535,9 +664,9 @@ func TestProjectNavigationSettingsModifierHintsAndResetIsolation(t *testing.T) {
 		wantPeek string
 		wantDesc string
 	}{
-		{"Ctrl", "模拟 1–9 跳转（Ctrl）", "模拟 Worktree 透视（Alt+Shift）", "按住 Ctrl 200ms"},
-		{"Ctrl+Alt", "模拟 1–9 跳转（Ctrl+Alt）", "模拟 Worktree 透视（Alt+Shift）", "按住 Ctrl+Alt 200ms"},
-		{"Ctrl+Shift", "模拟 1–9 跳转（Ctrl+Alt）", "模拟 Worktree 透视（Ctrl+Shift）", "按住 Ctrl+Shift 200ms"},
+		{"Ctrl", "模拟跳转（Ctrl）", "模拟汇总（Alt+Shift）", "按住 Ctrl 查看行尾数字，按 Ctrl+数字跳到对应会话。"},
+		{"Ctrl+Alt", "模拟跳转（Ctrl+Alt）", "模拟汇总（Alt+Shift）", "按住 Ctrl+Alt 查看行尾数字，按 Ctrl+Alt+数字跳到对应会话。"},
+		{"Ctrl+Shift", "模拟跳转（Ctrl+Alt）", "模拟汇总（Ctrl+Shift）", "按住 Ctrl+Shift 查看各 Worktree 的汇总，子会话会变暗。"},
 	} {
 		opt, ok := tt.AccessByRole(ui.RoleRadio, tc.radio)
 		if !ok {
@@ -551,18 +680,18 @@ func TestProjectNavigationSettingsModifierHintsAndResetIsolation(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleButton, tc.wantPeek); !ok {
 			t.Fatalf("after selecting %s, missing peek button %q", tc.radio, tc.wantPeek)
 		}
-		if !tt.HasText(tc.wantDesc) {
-			t.Fatalf("after selecting %s, missing updated description containing %q", tc.radio, tc.wantDesc)
+		if !tt.HasExactText(tc.wantDesc) {
+			t.Fatalf("after selecting %s, missing updated description %q", tc.radio, tc.wantDesc)
 		}
 	}
 
 	// Verify English locale reflects Ctrl+Alt and Ctrl+Shift cleanly.
 	tt.SetLocale("en")
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Simulate 1–9 jump (Ctrl+Alt)"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Try jump (Ctrl+Alt)"); !ok {
 		t.Fatal("English jump simulation button did not reflect Ctrl+Alt")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Simulate worktree peek (Ctrl+Shift)"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Try summary (Ctrl+Shift)"); !ok {
 		t.Fatal("English peek simulation button did not reflect Ctrl+Shift")
 	}
 
@@ -572,6 +701,33 @@ func TestProjectNavigationSettingsModifierHintsAndResetIsolation(t *testing.T) {
 	d.SelectedID = "wb-sess-guide"
 	d.Filter.Invalidate()
 	tt.Frame()
+	tree, ok := tt.AccessByRole(ui.RoleTree, navWorkbenchCopy("zh-Hans", "Name"))
+	if !ok {
+		t.Fatal("missing preview tree")
+	}
+	tt.MoveTo(tree.Bounds.Center())
+	tt.Frame()
+	// Isolate the numbered hints from existing badge counts in the tree.
+	hints := func() int {
+		n := 0
+		for _, text := range tt.Texts() {
+			if text == "2" {
+				n++
+			}
+		}
+		return n
+	}
+	base := hints()
+	tt.HoldModifiers(ui.Ctrl | ui.Alt)
+	tt.Advance(theme.DurationNormal + time.Millisecond)
+	if hints() != base+1 {
+		t.Errorf("configured modifiers did not reveal the second shortcut: %d -> %d", base, hints())
+	}
+	tt.HoldModifiers(0)
+	tt.Frame()
+	if hints() != base {
+		t.Errorf("shortcut stayed visible after release: %d -> %d", base, hints())
+	}
 	tt.Key(ui.Alt, ui.Key1)
 	tt.Frame()
 	if d.SelectedID != "wb-sess-guide" {
@@ -595,10 +751,10 @@ func TestProjectNavigationSettingsModifierHintsAndResetIsolation(t *testing.T) {
 	}
 	tt.ClickAt(resetBtn.Bounds.Center())
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟 1–9 跳转（Alt）"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟跳转（Alt）"); !ok {
 		t.Fatal("ResetAll did not restore Alt jump button label")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟 Worktree 透视（Alt+Shift）"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟汇总（Alt+Shift）"); !ok {
 		t.Fatal("ResetAll did not restore Alt+Shift peek button label")
 	}
 	if d.JumpModifier.Peek() != "alt" || d.WorktreePeekModifier.Peek() != "alt-shift" {
@@ -608,7 +764,7 @@ func TestProjectNavigationSettingsModifierHintsAndResetIsolation(t *testing.T) {
 	// Navigate to ProjectNavigation-04 and confirm shared spotlightButtons react independently.
 	post(func() { s.RestoreBrowserLocation("#components/ProjectNavigation-04") })
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟 1–9 跳转（Alt）"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟跳转（Alt）"); !ok {
 		t.Fatal("ProjectNavigation-04 missing default Alt jump button")
 	}
 	post(func() {
@@ -616,10 +772,10 @@ func TestProjectNavigationSettingsModifierHintsAndResetIsolation(t *testing.T) {
 		s.NavWorkbench.Form.WorktreePeekModifier.Set("ctrl-shift")
 	})
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟 1–9 跳转（Ctrl）"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟跳转（Ctrl）"); !ok {
 		t.Fatal("ProjectNavigation-04 jump button did not update for Ctrl")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟 Worktree 透视（Ctrl+Shift）"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "模拟汇总（Ctrl+Shift）"); !ok {
 		t.Fatal("ProjectNavigation-04 peek button did not update for Ctrl+Shift")
 	}
 	if !tt.HasText("按住 Ctrl 或 Ctrl+Shift") {
@@ -738,9 +894,16 @@ func TestProjectNavigationSettingsThemesReducedMotionAndNoLeaks(t *testing.T) {
 	}
 
 	// Engage transient hover then navigate away to verify cleanup leaves zero timers or idle frames.
-	if r, ok := tt.Find(navSettingsCopy("en", "JumpTitle")); ok {
-		tt.MoveTo(r.Center())
-		tt.Frame()
+	d.SettingsUI.settingsScroll.ScrollTo(0, d.SettingsUI.settingsScroll.MaxY())
+	tt.Frame()
+	r, ok := tt.AccessByRole(ui.RoleSwitch, navSettingsCopy("en", "JumpTitle"))
+	if !ok || r.Offscreen {
+		t.Fatal("missing visible jump switch")
+	}
+	tt.MoveTo(r.Bounds.Center())
+	tt.Frame()
+	if !d.extraJumpPreviewActive() || d.SettingsUI.hoveredTopic.Peek() != navTopicJumpEnabled {
+		t.Fatal("expected active hover before leaving the page")
 	}
 	post(func() { s.RestoreBrowserLocation("#components/ProjectNavigation-01") })
 	tt.Frame()

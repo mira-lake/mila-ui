@@ -43,6 +43,18 @@ func (d *navWorkbenchDemo) showSwitchEdit(hide *bool, o toggle.SwitchOptions, di
 	})
 }
 
+func (d *navWorkbenchDemo) jumpSimulationActive() bool {
+	return d.JumpEnabled.Get() && d.JumpSimulated.Get()
+}
+
+func (d *navWorkbenchDemo) peekEnabled() bool {
+	return d.WorktreePeekEnabled.Get() && !d.worktreesHidden()
+}
+
+func (d *navWorkbenchDemo) peekSimulationActive() bool {
+	return d.peekEnabled() && d.WorktreePeekSimulated.Get()
+}
+
 func (d *navWorkbenchDemo) worktreesHidden() bool { d.Filter.Track(); return !d.Prefs.ShowWorktrees() }
 func (d *navWorkbenchDemo) runtimeHidden() bool   { d.Filter.Track(); return !d.Prefs.ShowRuntimeTag() }
 func (d *navWorkbenchDemo) hoverDisabled() bool   { d.Filter.Track(); return !d.Prefs.HoverEnabled() }
@@ -65,15 +77,15 @@ func (d *navWorkbenchDemo) watchArchives() {
 }
 
 type navWorkbenchPaneOptions struct {
-	openSettings       func()
-	compact            bool
-	fillWidth          bool
-	height             func() float32
-	flexGrow           bool
-	minHeight          float32
-	extraJumpActive    func() bool
-	extraPeekActive    func() bool
-	onTreePointerHover func(bool)
+	openSettings    func()
+	compact         bool
+	fillWidth       bool
+	height          func() float32
+	flexGrow        bool
+	minHeight       float32
+	extraJumpActive func() bool
+	extraPeekActive func() bool
+	bindTreePointer func(ui.Element)
 }
 
 func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bool) {
@@ -194,7 +206,7 @@ func renderNavWorkbenchPaneWith(d *navWorkbenchDemo, opts navWorkbenchPaneOption
 						if compact {
 							return false
 						}
-						return d.JumpSimulated.Get() || (opts.extraJumpActive != nil && opts.extraJumpActive())
+						return d.jumpSimulationActive() || (opts.extraJumpActive != nil && opts.extraJumpActive())
 					},
 				},
 				WorktreePeek: sidebar.WorkspaceWorktreePeekOptions{
@@ -204,7 +216,7 @@ func renderNavWorkbenchPaneWith(d *navWorkbenchDemo, opts navWorkbenchPaneOption
 						if compact {
 							return false
 						}
-						return d.WorktreePeekSimulated.Get() || (opts.extraPeekActive != nil && opts.extraPeekActive())
+						return d.peekSimulationActive() || (opts.extraPeekActive != nil && opts.extraPeekActive())
 					},
 				},
 				AnimateChanges: true,
@@ -358,8 +370,8 @@ func renderNavWorkbenchPaneWith(d *navWorkbenchDemo, opts navWorkbenchPaneOption
 				paneAttrs = append(paneAttrs, style.Height(paneH))
 			}
 			pane.Style(paneAttrs...)
-			if opts.onTreePointerHover != nil {
-				pane.OnHover(opts.onTreePointerHover)
+			if opts.bindTreePointer != nil {
+				opts.bindTreePointer(pane)
 			}
 		})
 	}
@@ -458,7 +470,7 @@ func (s *State) projectNavigationWorkbenchSections() documentDetail {
 
 func (d *navWorkbenchDemo) spotlightButtons(locale string, caption bool) {
 	jumpDisabled := inverted(d.JumpEnabled)
-	peekDisabled := func() bool { return !d.WorktreePeekEnabled.Get() || d.worktreesHidden() }
+	peekDisabled := func() bool { return !d.peekEnabled() }
 	for _, item := range []struct {
 		key           string
 		mod           func() string

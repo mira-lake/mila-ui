@@ -378,7 +378,7 @@ func renderNavFieldOrder(order *reorderlist.State, fields *ui.Signal[*navFieldSe
 	renderNavFieldOrderWith(order, fields, reduced, disabled, nil)
 }
 
-func renderNavFieldOrderWith(order *reorderlist.State, fields *ui.Signal[*navFieldSet], reduced *ui.Signal[bool], disabled func() bool, onEdit func()) {
+func renderNavFieldOrderWith(order *reorderlist.State, fields *ui.Signal[*navFieldSet], reduced *ui.Signal[bool], disabled func() bool, onEdit func(string)) {
 	locale := ui.Current().Locale()
 	label := navHoverCopy(locale, "FieldOrderTitle")
 	ui.OnCleanup(order.Cancel)
@@ -403,7 +403,7 @@ func renderNavFieldOrderWith(order *reorderlist.State, fields *ui.Signal[*navFie
 							next[j].visible = visible.Peek()
 							fields.Set(new(next))
 							if onEdit != nil {
-								onEdit()
+								onEdit(f.id)
 							}
 							return
 						}
@@ -426,7 +426,7 @@ func renderNavFieldOrderWith(order *reorderlist.State, fields *ui.Signal[*navFie
 				}
 				fields.Set(new(navFieldSet(reorderlist.MoveSlice(rows[:], m.From, m.To))))
 				if onEdit != nil {
-					onEdit()
+					onEdit(m.ID)
 				}
 			},
 		})
