@@ -185,17 +185,16 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 			width, progress float32
 			instant         bool
 		}
-		initialized := false
-		readers.WatchSnapshot(func() target {
+		readers.WatchAny(func() any {
 			plan := planMemo.Get()
 			instant := reduced.Get() || hostDisabled.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
 			return target{plan.TargetWidth, plan.ReducedProgress, instant}
-		}, func(next, _ target) {
+		}, func(nextRaw, prevRaw any) {
 			if !alive {
 				return
 			}
-			instant := !initialized || next.instant || syncDisabled()
-			initialized = true
+			next := nextRaw.(target)
+			instant := prevRaw == nil || next.instant || syncDisabled()
 			if progressAnim != nil {
 				moveExpandable(progressAnim, next.progress, instant)
 			}
