@@ -1,12 +1,15 @@
 package approval
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -34,9 +37,48 @@ func parseQuestionOptionID(id string, count int) (int, bool) {
 // Keep a separate local draft when switching from Other to a preset.
 type answer struct {
 	text, selected *ui.Signal[string]
+	checked        []*ui.Signal[bool]
 	options        []Option
 	other, custom  bool
 	saved          string
+}
+
+func (a *answer) restoreChecks() {
+	var labels []string
+	if raw := a.text.Peek(); raw != "" && json.Unmarshal([]byte(raw), &labels) != nil {
+		// Ignore partial results from malformed or older answers.
+		labels = nil
+	}
+	counts := make(map[string]int, len(labels))
+	for _, label := range labels {
+		counts[label]++
+	}
+	for i, opt := range a.options {
+		on := counts[opt.Label] > 0
+		if on {
+			counts[opt.Label]--
+		}
+		if a.checked[i] == nil {
+			a.checked[i] = ui.NewSignal(on)
+		} else {
+			a.checked[i].Set(on)
+		}
+	}
+}
+
+func (a *answer) saveChecks() {
+	var labels []string
+	for i, checked := range a.checked {
+		if checked.Peek() {
+			labels = append(labels, a.options[i].Label)
+		}
+	}
+	if len(labels) == 0 {
+		a.text.Set("")
+		return
+	}
+	raw, _ := json.Marshal(labels) // A slice of strings is always encodable.
+	a.text.Set(string(raw))
 }
 
 func (a *answer) selection() string {
@@ -173,6 +215,26 @@ func mountQuestionItem(
 			input("approval-q-freeform", groupLabel)
 			return
 		}
+		if q.MultiSelect {
+			if a.checked == nil {
+				a.options = q.Options
+				a.checked = make([]*ui.Signal[bool], len(q.Options))
+				a.restoreChecks()
+			}
+			group := ui.Column().Key("approval-q-checkboxes").Role(ui.RoleGroup).Label(groupLabel)
+			group.Style(s.Width(s.Fill), s.MinWidth(0)).Disabled(readOnly).Children(func() {
+				save := func() { a.saveChecks() }
+				for i, opt := range q.Options {
+					o := checkbox.Options{Label: prop.Str(opt.Label)}
+					if opt.Description != "" {
+						o.Description = prop.Str(opt.Description)
+					}
+					checkbox.Checkbox(a.checked[i], o).Key(questionOptionID(i)).OnChange(save)
+				}
+			})
+			mountRecordedAnswer(c, a, tokens)
+			return
+		}
 		if a.selected == nil {
 			a.options = q.Options
 			a.other = q.Other
@@ -213,27 +275,44 @@ func mountQuestionItem(
 			})
 			return
 		}
-		// A previously recorded answer may no longer match any preset.
-		ui.Show(func() bool { return a.selected.Get() == "" && a.text.Get() != "" }, func() {
-			ui.Row().Key("approval-q-recorded").Style(
-				s.Width(s.Fill),
+		mountRecordedAnswer(c, a, tokens)
+	})
+}
+
+// A previously recorded answer may no longer match any preset.
+func mountRecordedAnswer(c *ui.Context, a *answer, tokens ui.Reader[*theme.Tokens]) {
+	ui.Show(func() bool {
+		if a.selected != nil {
+			return a.selected.Get() == "" && a.text.Get() != ""
+		}
+		if raw := a.text.Get(); raw == "" || raw == "[]" {
+			return false
+		}
+		for _, checked := range a.checked {
+			if checked.Get() {
+				return false
+			}
+		}
+		return true
+	}, func() {
+		ui.Row().Key("approval-q-recorded").Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Wrap(true),
+			s.Padding(theme.SpaceMicro, theme.SpaceTight),
+			s.Gap(theme.SpaceInline),
+			paintutil.SubtleCardSurface(tokens),
+		).Children(func() {
+			ui.Text(func() string { return copyQuestionAnswerLabel(c) + ":" }).Style(
+				paintutil.MutedCaption(tokens),
+				s.FontWeight(s.Medium),
+				s.NoShrink(true),
+			)
+			ui.Text(a.text.Get).Selectable().Style(
+				paintutil.PrimaryLabel(tokens),
+				s.Grow(1),
 				s.MinWidth(0),
-				s.Wrap(true),
-				s.Padding(theme.SpaceMicro, theme.SpaceTight),
-				s.Gap(theme.SpaceInline),
-				paintutil.SubtleCardSurface(tokens),
-			).Children(func() {
-				ui.Text(func() string { return copyQuestionAnswerLabel(c) + ":" }).Style(
-					paintutil.MutedCaption(tokens),
-					s.FontWeight(s.Medium),
-					s.NoShrink(true),
-				)
-				ui.Text(a.text.Get).Selectable().Style(
-					paintutil.PrimaryLabel(tokens),
-					s.Grow(1),
-					s.MinWidth(0),
-				)
-			})
+			)
 		})
 	})
 }

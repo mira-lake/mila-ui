@@ -54,10 +54,15 @@ type Question struct {
 	Header string
 	// Text is the question prompt displayed to the user.
 	Text string
-	// Other adds a free-form answer to a preset list. Without options the answer is always free-form.
+	// Other adds a free-form answer to a single-choice list.
 	Other bool
-	// Options lists the mutually exclusive preset choices in their original order.
+	// Options lists the preset choices in display order. Without options the answer is always free-form.
 	Options []Option
+	// MultiSelect shows checkboxes when Options is nonempty. By default,
+	// choices are mutually exclusive. With MultiSelect, State.Answer returns
+	// the checked labels in Options order as a JSON string array (for example
+	// ["A","B"]), or the empty string when no option is checked.
+	MultiSelect bool
 }
 
 // Option describes one selectable choice inside a Question.
@@ -228,7 +233,7 @@ func (st *State) answer(index int) *answer {
 	return st.answers[index]
 }
 
-// Answer reads the exact preset label or free-form text at the given position.
+// Answer reads the preset label, multi-select JSON, or free-form text at the given position.
 func (st *State) Answer(index int) string {
 	if st == nil || index < 0 {
 		return ""
@@ -237,12 +242,16 @@ func (st *State) Answer(index int) string {
 }
 
 // SetAnswer replaces one answer, including before mounting the card.
+// For multi-select questions, pass a JSON array of labels or "" to clear.
 func (st *State) SetAnswer(index int, value string) {
 	if st == nil || index < 0 {
 		return
 	}
 	a := st.answer(index)
 	a.text.Set(value)
+	if a.checked != nil {
+		a.restoreChecks()
+	}
 	if a.selected != nil {
 		a.saved = ""
 		a.selected.Set(a.selection())

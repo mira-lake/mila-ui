@@ -392,6 +392,148 @@ func TestQuestionsOrderNoPreselectionAndOther(t *testing.T) {
 	}
 }
 
+func TestQuestionMultiSelect(t *testing.T) {
+	const first, second, third = "A,B", "第一行\n第二行", "中文"
+	const initial = `["A,B","中文"]`
+	var st approval.State
+	st.SetAnswer(0, initial)
+	st.SetOpen(true)
+	readOnly := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name: prop.Str("Questions"), ReadOnly: readOnly.Get,
+			Questions: []approval.Question{{
+				Header: "Targets", MultiSelect: true,
+				Options: []approval.Option{
+					{Label: first, Description: "Include both"},
+					{Label: second},
+					{Label: third},
+				},
+			}},
+		})
+	}, testkit.WithSize(480, 480), testkit.WithReduceMotion(true))
+	check := func(want string, a, b, c bool) {
+		t.Helper()
+		if got := st.Answer(0); got != want {
+			t.Fatalf("answer = %q, want %q", got, want)
+		}
+		for label, checked := range map[string]bool{first: a, second: b, third: c} {
+			box := h.MustAccessByRole(ui.RoleCheckBox, label)
+			if box.Checked != checked || box.Disabled != readOnly.Peek() {
+				t.Fatalf("%q checked=%t disabled=%t, want %t and %t", label, box.Checked, box.Disabled, checked, readOnly.Peek())
+			}
+		}
+	}
+	check(initial, true, false, true)
+	if got := h.MustAccessByRole(ui.RoleCheckBox, first).Description; got != "Include both" {
+		t.Fatalf("checkbox description = %q", got)
+	}
+	h.MustClick(first)
+	check(`["中文"]`, false, false, true)
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeySpace)
+	check(`["第一行\n第二行","中文"]`, false, true, true)
+	h.MustClick(first)
+	check(`["A,B","第一行\n第二行","中文"]`, true, true, true)
+
+	st.SetAnswer(0, initial)
+	h.Frame()
+	check(initial, true, false, true)
+	readOnly.Set(true)
+	h.Frame()
+	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleCheckBox, first)))
+	h.Key(0, ui.KeySpace)
+	check(initial, true, false, true)
+	readOnly.Set(false)
+	h.Frame()
+	h.MustClick(third)
+	h.MustClick(first)
+	check("", false, false, false)
+
+	for _, raw := range []string{`["中文",42]`, "old answer"} {
+		st.SetAnswer(0, raw)
+		h.Frame()
+		check(raw, false, false, false)
+		h.MustClick(first)
+		check(`["A,B"]`, true, false, false)
+	}
+}
+
+func TestQuestionMultiSelectRecordedAnswers(t *testing.T) {
+	const both = `["Target","Target"]`
+	var st approval.State
+	st.SetAnswer(0, both)
+	st.SetOpen(true)
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name: prop.Str("Questions"), ReadOnly: prop.True,
+			Questions: []approval.Question{{
+				Text: "Choose targets", MultiSelect: true,
+				Options: []approval.Option{
+					{Label: "Target", Description: "First"},
+					{Label: "Target", Description: "Second"},
+				},
+			}},
+		})
+	}, testkit.WithSize(480, 480), testkit.WithReduceMotion(true))
+	check := func(want string, first, second, recorded bool) {
+		t.Helper()
+		var checked []bool
+		for _, box := range h.AccessAll() {
+			if box.Role == ui.RoleCheckBox {
+				checked = append(checked, box.Checked)
+			}
+		}
+		if !slices.Equal(checked, []bool{first, second}) || st.Answer(0) != want {
+			t.Fatalf("answer = %q, checked = %v, want %q and [%t %t]", st.Answer(0), checked, want, first, second)
+		}
+		if h.HasText(want) != recorded {
+			t.Fatalf("recorded answer %q visible = %t, want %t", want, h.HasText(want), recorded)
+		}
+	}
+	check(both, true, true, false)
+	st.SetOpen(false)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleCheckBox, "Target"); ok {
+		t.Fatal("collapsed question retained visible checkboxes")
+	}
+	st.SetOpen(true)
+	h.Frame()
+	check(both, true, true, false)
+	st.SetAnswer(0, `["Target"]`)
+	h.Frame()
+	check(`["Target"]`, true, false, false)
+	for _, raw := range []string{`["Archived"]`, "Prior answer", "[]"} {
+		st.SetAnswer(0, raw)
+		h.Frame()
+		check(raw, false, false, raw != "[]")
+	}
+}
+
+func TestQuestionMultiSelectWithoutOptionsAndDefaultSingleChoice(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name: prop.Str("Questions"),
+			Questions: []approval.Question{
+				{Header: "Notes", MultiSelect: true},
+				{Header: "Target", Options: []approval.Option{{Label: "First"}, {Label: "Second"}}},
+			},
+		})
+	}, testkit.WithSize(480, 540), testkit.WithReduceMotion(true))
+	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Notes")))
+	h.Type("A,B")
+	h.MustClick("First")
+	h.MustClick("Second")
+	if st.Answer(0) != "A,B" || st.Answer(1) != "Second" {
+		t.Fatalf("answers = %q, %q", st.Answer(0), st.Answer(1))
+	}
+	if h.MustAccessByRole(ui.RoleRadio, "First").Checked || !h.MustAccessByRole(ui.RoleRadio, "Second").Checked {
+		t.Fatal("default choices must remain mutually exclusive")
+	}
+}
+
 func TestReadOnlyDisabledUpdatesStatePreservationAndMissingDetail(t *testing.T) {
 	var st approval.State
 	st.SetOpen(true)

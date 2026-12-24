@@ -300,6 +300,170 @@ func TestExecutionSmallCatalogFitsRows(t *testing.T) {
 	executionBounds(t, tt, ui.RoleRadio, "Read-only")
 }
 
+func executionProviderOptions(active *ui.Signal[string]) composer.ExecutionOptions {
+	models := []composer.ExecutionModel{{ID: "one", Label: "Model One", ProviderID: "ready"}}
+	return composer.ExecutionOptions{
+		Providers:        providersVal([]composer.ExecutionProvider{{ID: "ready", Label: "Ready"}, {ID: "empty", Label: "Empty"}}),
+		ProviderID:       active.Get,
+		OnProviderChange: active.Set,
+		Models: func() []composer.ExecutionModel {
+			if active.Get() == "empty" {
+				return nil
+			}
+			return models
+		},
+		ModelID: prop.Str("one"),
+	}
+}
+
+func TestExecutionProviderOnlyTrigger(t *testing.T) {
+	for _, entry := range []string{"picker", "toolbar"} {
+		t.Run(entry, func(t *testing.T) {
+			var picker composer.ExecutionState
+			state := composer.NewState()
+			t.Cleanup(state.Close)
+			opts := executionProviderOptions(ui.NewSignal("empty"))
+			providers := ui.NewSignalFunc(opts.Providers(), nil)
+			opts.Providers = providers.Get
+			tt := newComposerTester(t, 720, 640, false, func() {
+				withReducedMotion(func() {
+					if entry == "toolbar" {
+						composer.Composer(state, composer.Options{Toolbar: composer.ToolbarOptions{Execution: opts}})
+					} else {
+						composer.ExecutionPicker(&picker, opts)
+					}
+				})
+			})
+			const trigger = "Session execution settings"
+			click(t, tt, trigger)
+			click(t, tt, "Ready")
+			executionBounds(t, tt, ui.RoleListItem, "Model One")
+			click(t, tt, "Empty")
+			executionBounds(t, tt, ui.RoleButton, "Ready")
+			providers.Set(nil)
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleButton, trigger); ok {
+				t.Fatal("trigger remained visible without providers, models or permissions")
+			}
+			if _, ok := tt.AccessByRole(ui.RolePopup, ""); ok {
+				t.Fatal("empty picker remained open")
+			}
+		})
+	}
+}
+
+func TestExecutionProviderArrowsAcrossEmptyCatalog(t *testing.T) {
+	for _, entry := range []string{"panel", "picker"} {
+		for _, width := range []int{720, 400} {
+			t.Run(fmt.Sprintf("%s/%d", entry, width), func(t *testing.T) {
+				var state composer.ExecutionState
+				opts := executionProviderOptions(ui.NewSignal("ready"))
+				var panel ui.Element
+				tt := newComposerTester(t, width, 640, false, func() {
+					withReducedMotion(func() {
+						if entry == "picker" {
+							composer.ExecutionPicker(&state, opts)
+						} else {
+							panel = composer.ExecutionPanel(&state, opts, 0)
+						}
+					})
+				})
+				if entry == "picker" {
+					click(t, tt, "Model One")
+				}
+				next, prev := ui.KeyDown, ui.KeyUp
+				if width == 400 {
+					next, prev = ui.KeyRight, ui.KeyLeft
+				}
+				tt.MustFocus("Ready")
+				tt.Key(0, next)
+				tt.SettleFrames(2)
+				empty := tt.MustAccessByRole(ui.RoleButton, "Empty")
+				if !empty.Selected || !empty.Focused {
+					t.Errorf("empty provider selected=%t focused=%t", empty.Selected, empty.Focused)
+				}
+				if width == 400 {
+					frame := panel.Bounds()
+					if entry == "picker" {
+						frame = executionBounds(t, tt, ui.RolePopup, "")
+					}
+					// A lone horizontal rail has equal space above and below its buttons.
+					if frame.Center().Y != empty.Bounds.Center().Y {
+						t.Errorf("extra space under provider %v in %v", empty.Bounds, frame)
+					}
+				}
+				tt.Key(0, prev)
+				tt.SettleFrames(2)
+				ready := tt.MustAccessByRole(ui.RoleButton, "Ready")
+				if !ready.Selected || !ready.Focused {
+					t.Errorf("restored provider selected=%t focused=%t", ready.Selected, ready.Focused)
+				}
+				executionBounds(t, tt, ui.RoleListItem, "Model One")
+			})
+		}
+	}
+}
+
+func TestExecutionProviderSwitchThroughEmptyCatalog(t *testing.T) {
+	for _, entry := range []string{"panel", "picker"} {
+		for _, width := range []int{720, 400} {
+			t.Run(fmt.Sprintf("%s/%d", entry, width), func(t *testing.T) {
+				var state composer.ExecutionState
+				active := ui.NewSignal("ready")
+				opts := executionProviderOptions(active)
+				opts.Permissions = permsVal(append(sampleExecutionPermissions(), composer.ExecutionPermission{ID: "review", Label: "Review"}))
+				var panel ui.Element
+				tt := newComposerTester(t, width, 680, false, func() {
+					withReducedMotion(func() {
+						if entry == "picker" {
+							composer.ExecutionPicker(&state, opts)
+						} else {
+							panel = composer.ExecutionPanel(&state, opts, 0)
+						}
+					})
+				})
+				if entry == "picker" {
+					click(t, tt, "Model One")
+				}
+				click(t, tt, "Empty")
+				tt.Frame()
+				if _, ok := tt.AccessByRole(ui.RoleList, "Model"); ok || active.Peek() != "empty" {
+					t.Fatal("switch did not remove the model list")
+				}
+				ready := executionBounds(t, tt, ui.RoleButton, "Ready")
+				empty := executionBounds(t, tt, ui.RoleButton, "Empty")
+				first := executionBounds(t, tt, ui.RoleRadio, "Read-only")
+				last := executionBounds(t, tt, ui.RoleRadio, "Review")
+				frame := panel.Bounds()
+				if entry == "picker" {
+					frame = executionBounds(t, tt, ui.RolePopup, "")
+				}
+				for _, r := range []ui.Rect{ready, empty, first, last} {
+					if r.X < frame.X || r.Y < frame.Y || r.X+r.W > frame.X+frame.W || r.Y+r.H > frame.Y+frame.H {
+						t.Fatalf("control %v clipped by %v", r, frame)
+					}
+				}
+				if width == 720 {
+					if ready.X != empty.X || ready.Y+ready.H > empty.Y || empty.X+empty.W > first.X {
+						t.Fatalf("expected a vertical rail beside permissions: %v %v %v", ready, empty, first)
+					}
+				} else if ready.Y != empty.Y || ready.X+ready.W > empty.X || empty.Y+empty.H > first.Y {
+					t.Fatalf("expected a horizontal rail above permissions: %v %v %v", ready, empty, first)
+				}
+
+				click(t, tt, "Ready")
+				tt.Frame()
+				ready = executionBounds(t, tt, ui.RoleButton, "Ready")
+				model := executionBounds(t, tt, ui.RoleListItem, "Model One")
+				first = executionBounds(t, tt, ui.RoleRadio, "Read-only")
+				if width == 720 && (ready.X+ready.W > model.X || model.X+model.W > first.X) {
+					t.Fatalf("three columns did not return: %v %v %v", ready, model, first)
+				}
+			})
+		}
+	}
+}
+
 func TestExecutionShortHostScrollsBetweenControls(t *testing.T) {
 	for _, entry := range []string{"picker", "panel"} {
 		t.Run(entry, func(t *testing.T) {

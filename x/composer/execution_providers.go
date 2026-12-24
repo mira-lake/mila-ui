@@ -135,11 +135,7 @@ func renderExecutionProviderRail(
 			}
 		})
 		if focusProvider == id && id != "" && !effDisabled {
-			c.Post(func() {
-				if btn.Valid() {
-					btn.Focus(ui.FocusOptions{FocusVisible: true})
-				}
-			})
+			btn.AutoFocus(ui.FocusOptions{FocusVisible: true})
 		}
 
 		if label != "" {
@@ -263,7 +259,11 @@ func renderExecutionProviderRail(
 		if n := len(providers); n > 0 {
 			contentH += float32(n)*execProviderButtonSize + float32(n-1)*execProviderGap
 		}
-		wrap := ui.Box().Key("exec-provider-scroll-wrap").Style(style.Width(style.Fill), style.Basis(0), style.Grow(1), style.MinHeight(184))
+		minHeight := float32(184)
+		if !eb.hasModels {
+			minHeight = min(minHeight, contentH)
+		}
+		wrap := ui.Box().Key("exec-provider-scroll-wrap").Style(style.Width(style.Fill), style.Basis(0), style.Grow(1), style.MinHeight(minHeight))
 		wrap.Style(style.Dynamic(func() style.Attr {
 			h := wrap.Size().Get().Height
 			if h <= 0 {

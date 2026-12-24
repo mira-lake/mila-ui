@@ -38,7 +38,7 @@ func ExecutionPicker(state *ExecutionState, o ExecutionOptions) ui.Element {
 func executionTrigger(eb *execBinding) {
 	c := eb.ctx
 	state := eb.state
-	if !eb.hasModels && !eb.hasPerms {
+	if !eb.hasModels && !eb.hasPerms && !eb.hasProviders {
 		ui.Box().Hidden(true)
 		return
 	}

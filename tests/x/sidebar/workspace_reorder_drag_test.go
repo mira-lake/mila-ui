@@ -420,6 +420,56 @@ func TestWorkspaceTreeSpringSettleDropGlowDeclineAndPreLift(t *testing.T) {
 	}
 }
 
+func TestWorkspaceRowRemovedDuringDropGlow(t *testing.T) {
+	projects := ui.NewSignalFunc([]sidebar.WorkspaceProject{{
+		ID: "p", Label: "Project", Expanded: true,
+		Sessions: []sidebar.WorkspaceSession{{ID: "a", Title: "First"}, {ID: "b", Title: "Last"}},
+	}}, nil)
+	selected := ui.NewSignal("a")
+	var first ui.Element
+	cleaned := false
+	h := testkit.New(t, func() {
+		sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+			SelectedID: selected.Get,
+			OnSessionRow: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
+				if sess.ID == "a" {
+					first = row
+					ui.OnCleanup(func() { cleaned = true })
+				}
+			},
+			OnReorderSession: func(_, _, _ string, to int) {
+				p := projects.Peek()[0]
+				p.Sessions = moveSliceAt(p.Sessions, 0, to)
+				projects.Set([]sidebar.WorkspaceProject{p})
+			},
+		}).Style(s.Width(280), s.Height(300))
+	}, testkit.WithSize(320, 360))
+	from := treeItemBoundsByPrefix(t, h.Tester, "First").Center()
+	to := treeItemBoundsByPrefix(t, h.Tester, "Last").Center()
+	h.Press(from, 0)
+	h.MoveTo(to)
+	h.Release(to)
+	h.Frame()
+	if projects.Peek()[0].Sessions[1].ID != "a" || !first.Valid() || h.Timers() == 0 {
+		t.Fatal("expected an accepted drop with a pending glow")
+	}
+
+	// Remove the rows while leaving the tree and its glow timer mounted.
+	projects.Set(nil)
+	h.SettleFrames(4)
+	if !cleaned || first.Valid() || h.Timers() == 0 {
+		t.Fatal("row did not retire before the drop glow expired")
+	}
+	before := h.Stats()
+	selected.Set("b")
+	h.Advance(time.Second)
+	if painted := h.Stats().Painted - before.Painted; painted != 0 {
+		t.Fatalf("selection change or glow expiry repainted %d nodes after row removal", painted)
+	}
+	h.AssertIdle()
+	h.AssertClean()
+}
+
 func TestWorkspaceTreeVirtualizedDragSafety(t *testing.T) {
 	sessions := make([]sidebar.WorkspaceSession, 60)
 	for i := range sessions {

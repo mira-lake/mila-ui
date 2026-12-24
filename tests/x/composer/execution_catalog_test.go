@@ -248,6 +248,13 @@ func TestExecutionCatalogUsesCurrentOwners(t *testing.T) {
 			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			checkExecutionOptions(t, tt)
+			executionBounds(t, tt, ui.RoleButton, "East channel")
+			if entry == "picker" && !state.Open {
+				t.Fatal("picker closed while providers were still available")
+			}
+			providers = nil
+			rev.Set(rev.Peek() + 1)
+			tt.Frame()
 			if state.Open {
 				t.Fatal("empty catalog kept the picker open")
 			}

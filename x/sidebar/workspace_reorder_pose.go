@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -32,7 +33,7 @@ func (d *workspaceDrag) shift(index int) float32 {
 
 func (v *workspaceView) place(r *workspaceRow) {
 	d := &v.drag
-	if !d.active() || !d.lifted && !d.pre {
+	if !d.active() || !d.lifted && !d.pre || !v.alive || !r.el.Valid() {
 		return
 	}
 	i := d.slotIndex(r)
@@ -53,13 +54,31 @@ func (v *workspaceView) place(r *workspaceRow) {
 	}
 }
 
+func (d *workspaceDrag) clearGesture() {
+	d.stopGlow()
+	d.ticket++
+	d.src = nil
+	d.id = sidebarcore.NodeID{}
+	d.pre, d.lifted, d.pending, d.posted = false, false, false, false
+	clear(d.snapshot)
+	d.snapshot = d.snapshot[:0]
+	d.slots = sidebarcore.SlotModel{}
+}
+
 func (v *workspaceView) finishDrag(outcome sidebarcore.PostCommitOutcome) {
 	d := &v.drag
 	d.stopHold()
 	d.scrollLoop.Stop()
+	if !v.alive || !v.tree.Valid() {
+		d.clearGesture()
+		return
+	}
 	reduced := v.reduced.Peek() || outcome == sidebarcore.PostCommitMismatch
 	accepted := outcome == sidebarcore.PostCommitAccepted
 	for _, row := range v.rows {
+		if !row.el.Valid() {
+			continue
+		}
 		i := d.slotIndex(row)
 		if i < 0 || i >= d.slots.Len() {
 			continue
@@ -87,23 +106,18 @@ func (v *workspaceView) finishDrag(outcome sidebarcore.PostCommitOutcome) {
 			row.offset.Animate(0, anim)
 		}
 	}
+	dropped := d.id
+	d.clearGesture()
 	if accepted && !reduced {
-		d.glow = d.id
+		d.glow = dropped
 		d.glowTimer = ui.Current().After(workspaceDragDropGlowHold, func() {
-			if r := v.rows[d.glow]; r != nil {
+			if r := v.rows[d.glow]; v.alive && r != nil && r.el.Valid() {
 				r.el.Repaint()
 			}
 			d.glow = sidebarcore.NodeID{}
 			d.glowTimer = nil
 		})
 	}
-	d.ticket++
-	d.src = nil
-	d.id = sidebarcore.NodeID{}
-	d.pre, d.lifted, d.pending, d.posted = false, false, false, false
-	clear(d.snapshot)
-	d.snapshot = d.snapshot[:0]
-	d.slots = sidebarcore.SlotModel{}
 	d.dropping.Set(accepted && !reduced)
 	d.moving.Set(false)
 	bumpRev(d.revision)
@@ -170,7 +184,11 @@ func (v *workspaceView) paintGroup(p *ui.Painter, r ui.Rect) {
 func (r *workspaceRow) paint() {
 	v, el := r.v, r.el
 	c := ui.Current()
+	alive := mount.Alive()
 	ui.Effect(func() {
+		if !*alive || !el.Valid() {
+			return
+		}
 		r.data.Get()
 		r.hover.Get()
 		r.press.Get()
@@ -182,6 +200,9 @@ func (r *workspaceRow) paint() {
 		el.Repaint()
 	})
 	el.Draw(func(p *ui.Painter, b ui.Rect) {
+		if !*alive || !el.Valid() {
+			return
+		}
 		tok := theme.TokensPtrFor(p.Theme())
 		d := r.data.Peek()
 		rtl := c.Direction() == ui.RightToLeft
@@ -249,7 +270,7 @@ func (r *workspaceRow) paint() {
 		}
 	})
 	el.DrawOver(func(p *ui.Painter, b ui.Rect) {
-		if !el.Valid() {
+		if !*alive || !el.Valid() {
 			return
 		}
 		tok := theme.TokensPtrFor(p.Theme())

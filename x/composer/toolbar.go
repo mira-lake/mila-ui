@@ -60,16 +60,6 @@ type ToolbarOptions struct {
 	Context ContextOptions
 }
 
-func hasToolbarExecution(o ToolbarOptions) bool {
-	if o.Execution.Models != nil && len(o.Execution.Models()) > 0 {
-		return true
-	}
-	if o.Execution.Permissions != nil && len(o.Execution.Permissions()) > 0 {
-		return true
-	}
-	return false
-}
-
 func popupFlag(field *bool) *ui.Signal[bool] {
 	open := ui.NewSignal(*field)
 	ui.Watch(open.Get, func(v, _ bool) { *field = v })
@@ -257,7 +247,7 @@ func toolbar(b *composerBinding) {
 			if o.TrailingToolbar != nil {
 				o.TrailingToolbar()
 			}
-			ui.Show(func() bool { return hasToolbarExecution(o.Toolbar) }, func() {
+			ui.Show(func() bool { return o.Toolbar.Execution.hasChoices() }, func() {
 				mountExecution(&st.tray.execState, o.Toolbar.Execution, true, 0, compact).
 					Disabled(func() bool { return prop.ReadBool(o.ReadOnly) })
 			})

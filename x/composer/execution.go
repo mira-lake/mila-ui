@@ -377,6 +377,12 @@ type ExecutionOptions struct {
 	Placement surface.Placement
 }
 
+func (o ExecutionOptions) hasChoices() bool {
+	return o.Models != nil && len(o.Models()) > 0 ||
+		o.Permissions != nil && len(o.Permissions()) > 0 ||
+		o.Providers != nil && len(o.Providers()) > 0
+}
+
 type execBinding struct {
 	ctx             *ui.Context
 	state           *ExecutionState
@@ -578,9 +584,7 @@ func mountExecution(st *ExecutionState, o ExecutionOptions, picker bool, width f
 		})
 		if picker {
 			ui.Watch(func() bool {
-				hasModels := o.Models != nil && len(o.Models()) > 0
-				hasPerms := o.Permissions != nil && len(o.Permissions()) > 0
-				return gate.unavailable.Get() || (!hasModels && !hasPerms)
+				return gate.unavailable.Get() || !o.hasChoices()
 			}, func(blocked, _ bool) {
 				if blocked {
 					st.Dismiss()

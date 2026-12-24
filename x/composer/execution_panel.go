@@ -51,7 +51,12 @@ func executionCard(eb *execBinding, width float32) {
 		narrow := ui.NewMemo(func() bool {
 			w := card.Size().Get().Width
 			if w <= 0 {
+				// The host survives catalog changes. Use its measured constraint
+				// so the new rail keeps keyboard focus on its first layout.
 				w = panelW
+				if hostW := eb.gate.host.Size().Peek().Width; hostW > 0 {
+					w = min(w, hostW)
+				}
 			}
 			return w < execPopoverWideWidth
 		})
@@ -64,15 +69,20 @@ func renderExecutionPanelContent(eb *execBinding, narrow func() bool, inPopover 
 	state := eb.state
 	hasModels := eb.hasModels
 	hasProviders := eb.hasProviders
+	hasStage := hasModels || eb.hasPerms
+	columns := func() bool { return (hasModels || hasProviders) && !narrow() }
 	// Reflow the columns in place so the editor and its selection survive a resize.
 	container := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
-		if !hasModels || narrow() {
+		if !columns() {
 			return s.Direction(s.Vertical)
 		}
 		return s.Of(s.Direction(s.Horizontal), s.Align(s.Stretch))
 	}))
 	separate := func() {
 		ui.DynamicOn(narrow, func(compact bool) {
+			if compact && !hasStage {
+				return
+			}
 			orientation := ui.Vertical
 			if compact {
 				orientation = ui.Horizontal
@@ -135,34 +145,34 @@ func renderExecutionPanelContent(eb *execBinding, narrow func() bool, inPopover 
 	}
 
 	container.Children(func() {
-		if hasModels {
-			// Column 1: Optional vertical Provider Icon Rail (horizontal bar in narrow mode).
-			if hasProviders {
-				// While typing a search or changing model settings the provider
-				// rail keeps its gesture, scroll and focus ownership.
-				type providerRail struct {
-					scope     executionScope
-					providers []ExecutionProvider
-				}
-				var previous *providerRail
-				rail := ui.NewMemo(func() *providerRail {
-					state.changes.Get()
-					provs := eb.providers()
-					models := eb.models()
-					scope := state.executionScope(provs, models, eb.providerID(), eb.modelID(), eb.o.OnToggleFavorite != nil)
-					scope.Query = ""
-					if previous == nil || scope != previous.scope || !slices.Equal(previous.providers, provs) {
-						previous = &providerRail{scope: scope, providers: slices.Clone(provs)}
-					}
-					return previous
-				})
-				ui.Dynamic(func() {
-					r := rail.Get()
-					renderExecutionProviderRail(eb, r.providers, r.scope, narrow(), selectProvider, attachTypeToSearch)
-				})
-				separate()
+		// Keep the rail available while the active provider has no models.
+		if hasProviders {
+			// While typing a search or changing model settings the provider
+			// rail keeps its gesture, scroll and focus ownership.
+			type providerRail struct {
+				scope     executionScope
+				providers []ExecutionProvider
 			}
+			var previous *providerRail
+			rail := ui.NewMemo(func() *providerRail {
+				state.changes.Get()
+				provs := eb.providers()
+				models := eb.models()
+				scope := state.executionScope(provs, models, eb.providerID(), eb.modelID(), eb.o.OnToggleFavorite != nil)
+				scope.Query = ""
+				if previous == nil || scope != previous.scope || !slices.Equal(previous.providers, provs) {
+					previous = &providerRail{scope: scope, providers: slices.Clone(provs)}
+				}
+				return previous
+			})
+			ui.Dynamic(func() {
+				r := rail.Get()
+				renderExecutionProviderRail(eb, r.providers, r.scope, narrow(), selectProvider, attachTypeToSearch)
+			})
+			separate()
+		}
 
+		if hasModels {
 			// Column 2: Unified Header (Scope + Expandable Inline Search) & Single-Line Model List.
 			listW := execPopoverLeftWidth
 			if hasProviders {
@@ -183,10 +193,13 @@ func renderExecutionPanelContent(eb *execBinding, narrow func() bool, inPopover 
 			separate()
 		}
 
+		if !hasStage {
+			return
+		}
 		// Column 3: Right Control Stage (Model Hero + Pluggable Level Slot + Adaptive Permissions).
 		stage := ui.Column().Key("exec-control-stage").Style(s.MinWidth(0), s.Padding(15, 16), s.Gap(12))
 		stage.Style(s.Dynamic(func() s.Attr {
-			if !hasModels || narrow() {
+			if !columns() {
 				return s.Width(s.Fill)
 			}
 			return s.Grow(1)

@@ -32,11 +32,17 @@ func Preview(state *approval.State, command approval.Command) {
 
 The host retains an `approval.State` for each immutable request in a window. Its zero value is collapsed. Use `SetOpen(true)` before mounting to reveal pending details. When a new request supersedes an earlier one, replace both the state and the keyed row. Unmounting releases the view resources. Discard the state when the request expires.
 
+## Question answers
+
+Read each answer with `state.Answer(index)` using the question's zero-based index. A question with options accepts one choice by default and returns its exact label. Set `approval.Question.Other` to allow a custom answer alongside those single-choice options. A question without options always accepts free-form text.
+
+Set `approval.Question.MultiSelect` to show checkboxes. Checking options writes a JSON array of labels in option order, such as `["Build","Test"]`. Clearing the last checkbox writes `""`. Pass the same format to `state.SetAnswer(index, value)` to prefill or replace a selection. Repeated labels match successive options in order. If no label matches, the card shows the recorded value as read-only text unless it is `""` or `[]`.
+
 ## Exact source and actions
 
 - Supply the original command and its complete working directory. Copy controls preserve the original strings.
 - Keep files in source order. Each record carries raw text and may also carry a verified patch. If the structured data is incomplete, preserve the raw view, explain the problem, and withhold approval.
-- Pass non-secret questions and exact option labels in source order. Read the answer for each question by its zero-based index. Only offer a custom answer when the question permits one.
+- Pass non-secret questions and exact option labels in source order. Only offer a custom answer when the question permits one.
 - Supply only actions the host offers. Each callback must verify request identity, revision and access again. Display decisions and tool execution outcomes independently.
 - Activation requires a direct click or a host-approved modified Enter on a focused button. Keep the key callback unset for click-only operation. Unmodified Enter, Space, Escape, repeated key events and active composition do not grant approval.
 
