@@ -161,18 +161,20 @@ func mountToggleGroupItem(
 
 		var hoverAttr, focusVisAttr s.Attr
 		if !on {
+			highlightInk := tok.Text.Primary
 			if strokeElevation {
-				hoverAttr = s.Hover(s.TextColor(tok.Text.Primary))
+				highlightInk = tok.Text.Secondary
+				hoverAttr = s.Hover(s.TextColor(highlightInk))
 			} else if light {
 				hoverBg := tok.Surface.Canvas
 				if hoverBg == trackBg {
 					hoverBg = tok.Surface.Raised
 				}
-				hoverAttr = s.Hover(s.Background(hoverBg), s.TextColor(tok.Text.Primary))
+				hoverAttr = s.Hover(s.Background(hoverBg), s.TextColor(highlightInk))
 			} else {
-				hoverAttr = s.Hover(s.Background(tok.Action.GhostHover), s.TextColor(tok.Text.Primary))
+				hoverAttr = s.Hover(s.Background(tok.Action.GhostHover), s.TextColor(highlightInk))
 			}
-			focusVisAttr = s.FocusVisible(s.TextColor(tok.Text.Primary))
+			focusVisAttr = s.FocusVisible(s.TextColor(highlightInk))
 		} else {
 			hoverAttr = s.Hover(s.Background(s.Transparent))
 		}
@@ -410,13 +412,13 @@ func mountToggleGroupItem(
 				}, focusColor, 1)
 				return
 			}
-			ringRadius := theme.NestedRadius(innerRadius, 1)
+			const inset = theme.SpaceHairline
 			p.Border(ui.Rect{
-				X: r.X + 1.5,
-				Y: r.Y + 1.5,
-				W: max(float32(0), r.W-3),
-				H: max(float32(0), r.H-3),
-			}, focusColor, focusWidth, ringRadius)
+				X: r.X + inset,
+				Y: r.Y + inset,
+				W: max(float32(0), r.W-2*inset),
+				H: max(float32(0), r.H-2*inset),
+			}, focusColor, focusWidth, theme.NestedRadius(innerRadius, inset))
 		})
 	})
 

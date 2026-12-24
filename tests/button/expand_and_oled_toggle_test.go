@@ -96,9 +96,11 @@ func TestToggleGroupOLEDSelectedUsesBorderedCapsuleWithoutBottomBar(t *testing.T
 
 	bBtn := tt.MustAccessByRole(ui.RoleToggleButton, "Bold")
 	iBtn := tt.MustAccessByRole(ui.RoleToggleButton, "Italic")
+	uBtn := tt.MustAccessByRole(ui.RoleToggleButton, "Underline")
 
-	wantWhite := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
-	wantBlack := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+	wantWhite := testkit.ColorFromStyle(tok.Text.Primary)
+	wantBlack := testkit.ColorFromStyle(tok.Surface.Canvas)
+	wantSelected := testkit.ColorFromStyle(tok.Selection.Surface)
 
 	// Selected capsule paints crisp 1px top border, not a bottom-only horizontal bar.
 	midX := int(bBtn.Bounds.X + bBtn.Bounds.W/2)
@@ -116,8 +118,23 @@ func TestToggleGroupOLEDSelectedUsesBorderedCapsuleWithoutBottomBar(t *testing.T
 	// Joined adjacent active items (Bold + Italic) bridge cleanly without a vertical seam wall at mid-height.
 	seamX := int((bBtn.Bounds.X + bBtn.Bounds.W + iBtn.Bounds.X) / 2)
 	midY := int(bBtn.Bounds.Y + bBtn.Bounds.H/2)
-	if got := img.RGBAAt(seamX, midY); got != wantBlack {
-		t.Fatalf("adjacent active ToggleGroup items painted interior seam pixel %v at (%d,%d), want seamless %v", got, seamX, midY, wantBlack)
+	if got := img.RGBAAt(seamX, midY); got != wantSelected {
+		t.Fatalf("adjacent active ToggleGroup items painted interior seam pixel %v at (%d,%d), want seamless %v", got, seamX, midY, wantSelected)
+	}
+
+	// Only the selected face has a fill, even with the pointer and keyboard on different items.
+	italic.Set(false)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnd)
+	tt.MoveTo(iBtn.Bounds.Center())
+	tt.Frame()
+	img = tt.Image()
+	face := func(r ui.Rect) color.RGBA { return img.RGBAAt(int(r.X+6), int(r.Y+6)) }
+	if !tt.Focused("Underline") {
+		t.Fatal("End did not focus Underline")
+	}
+	if face(bBtn.Bounds) != wantSelected || face(iBtn.Bounds) != wantBlack || face(uBtn.Bounds) != wantBlack {
+		t.Fatalf("selected=%v hovered=%v focused=%v", face(bBtn.Bounds), face(iBtn.Bounds), face(uBtn.Bounds))
 	}
 }
 

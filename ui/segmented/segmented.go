@@ -503,7 +503,7 @@ func handleSegmentedKey(
 		if !ok || !radioEl.Valid() {
 			continue
 		}
-		radioEl.Focus()
+		radioEl.Focus(ui.FocusOptions{FocusVisible: true})
 		if !ui.Untrack(radioEl.Focused) {
 			continue
 		}
