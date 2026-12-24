@@ -46,7 +46,7 @@ func (f *mountedFind) close(restoreFocus bool) {
 	f.collapseSelection()
 	f.st.SetFindOpen(false)
 	if v := f.st.viewSignal().Peek(); v != nil && restoreFocus && f.canFocus() {
-		v.Element.Focus()
+		v.Element.Focus(ui.FocusOptions{PreventScroll: true})
 	}
 }
 

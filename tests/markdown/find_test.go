@@ -218,7 +218,11 @@ func TestFindScopesAndLongParagraph(t *testing.T) {
 	if !h.HasText("1/1") || ui.Untrack(a.Scroll().Y) < 100 {
 		t.Fatalf("long paragraph fragment was not revealed: texts=%v scrollY=%g", h.Texts(), ui.Untrack(a.Scroll().Y))
 	}
+	before := ui.Untrack(a.Scroll().Y)
 	h.Key(0, ui.KeyEscape)
+	if after := ui.Untrack(a.Scroll().Y); after != before {
+		t.Fatalf("closing find lost the reading position: %g -> %g", before, after)
+	}
 	h.Key(ui.Cmd, ui.KeyA)
 	h.Key(ui.Cmd, ui.KeyC)
 	if !strings.Contains(h.Clipboard(), "压缩 结束") {
