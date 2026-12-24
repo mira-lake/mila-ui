@@ -171,7 +171,7 @@ func (s *State) checkboxDetail(index int) documentDetail {
 						})
 					})
 				})
-			case 2:
+			case 2, 4:
 				ui.Column().Style(style.MaxWidth(style.Percent(100)), style.MinWidth(0)).Children(func() { renderCheckbox(index, d) })
 			default:
 				ui.Column().Style(style.MaxWidth(480), style.MinWidth(0)).Children(func() { renderCheckbox(index, d) })

@@ -89,6 +89,26 @@ func TestCheckboxDirectoryPreviewsFitTheirSlots(t *testing.T) {
 	}
 }
 
+func TestCheckboxGroupChildrenShareDesktopRow(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CheckboxGroup-01")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	for _, locale := range []string{"zh-Hans", "en"} {
+		tt.SetLocale(locale)
+		tt.Frame()
+		var prev ui.Rect
+		for _, key := range []string{"checkMail", "checkDesktop", "checkLocked"} {
+			_, r := requireControlInViewport(t, tt, ui.RoleCheckBox, galleryText(locale, key), 1440, 900)
+			if prev.W > 0 && (r.Y != prev.Y || r.X < prev.X+prev.W) {
+				t.Fatalf("%s: %s wrapped or overlapped its neighbor: %v then %v", locale, key, prev, r)
+			}
+			prev = r
+		}
+	}
+}
+
 func TestCheckboxNestedReorderKeepsLockedLeafAndIndependentModels(t *testing.T) {
 	family := newCheckboxFamily()
 	d := &family.Forms[5]
