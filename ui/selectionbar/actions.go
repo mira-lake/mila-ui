@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func selectionActionKey(index int, id string) string {
@@ -83,15 +84,14 @@ func actionButtons(
 			}
 			return button.Quiet
 		}, func(v button.Variant) {
+			busy := ui.NewMemo(func() bool { return readAction().Busy })
 			b := button.Button(func() string {
 				return readAction().Label
 			}, button.Options{
 				Style: button.Style{
 					Size:    button.Small,
 					Variant: v,
-					Busy: func() bool {
-						return readAction().Busy
-					},
+					Busy:    busy.Get,
 				},
 				Icon: func() *ui.SVG {
 					return readAction().Icon
@@ -104,6 +104,15 @@ func actionButtons(
 				s.MinWidth(0),
 				s.Shrink(1),
 			)
+			if v == button.Danger {
+				b.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+					if busy.Get() {
+						return s.Attr{}
+					}
+					edge := s.BorderColor(tok.Action.DangerText)
+					return s.Of(s.Hover(edge), s.Pressed(edge))
+				}))
+			}
 
 			mount.BindFocusedClick(b, func() bool {
 				return !disabled.Peek() && !exitingSig.Peek() && peekCount() > 0
