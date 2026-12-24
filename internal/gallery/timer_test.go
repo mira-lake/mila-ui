@@ -57,7 +57,14 @@ func TestTimerGalleryRegistrationSourceAndLayout(t *testing.T) {
 					if !tt.HasText(code) {
 						t.Fatal("missing identity")
 					}
-					a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("zh-Hans", "Label"))
+					label := timerCopy("zh-Hans", "Label")
+					if index == 6 {
+						label = timerCopy("zh-Hans", "ElapsedSeconds")
+						if !tt.HasExactText(label) {
+							t.Fatalf("stopwatch missing visible seconds label %q", label)
+						}
+					}
+					a, ok := tt.AccessByRole(ui.RoleTimer, label)
 					if !ok || a.Bounds.W <= 0 || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width)+1 || a.Bounds.Y > 600 {
 						t.Fatalf("readout not usable in first viewport: %+v", a)
 					}
@@ -182,7 +189,7 @@ func TestTimerOwnersAndHiddenClocks(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/Timer-07")
 	tt.Frame()
-	a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("zh-Hans", "Label"))
+	a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("zh-Hans", "ElapsedSeconds"))
 	if !ok || a.Value == "00.00" {
 		t.Fatal("hidden running clock lost elapsed time")
 	}
@@ -204,7 +211,7 @@ func TestTimerZeroPauseKeepsExplicitState(t *testing.T) {
 	d.clock.Set(&timerClock{Phase: timer.Paused})
 	tt := newGalleryTester(t, func() { renderTimer(6, &d, false, true) }, 390, 100)
 	tt.SetLocale("en")
-	a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("en", "Label"))
+	a, ok := tt.AccessByRole(ui.RoleTimer, "Elapsed (s)")
 	if !ok || a.Value != "00.00" || a.Description != "Paused" {
 		t.Fatalf("zero pause was inferred as idle: %+v", a)
 	}
@@ -290,6 +297,41 @@ func TestTimerInactiveWindowResumesFromClock(t *testing.T) {
 			assertTimerReadingCurrent(t, tt, index, &d, now())
 			if !strings.Contains(compiledExample(timerCodes[index]), "active.Get() && !hidden.Get() && inView.Get()") {
 				t.Fatal("copied timer lacks window activity tracking")
+			}
+		})
+	}
+}
+
+func TestTimerDecimalSamplesShowSeconds(t *testing.T) {
+	for _, tc := range []struct {
+		index, units int
+		compact      bool
+	}{
+		{0, 1, false}, {1, 3, false}, {2, 3, false}, {3, 1, false},
+		{4, 6, false}, {4, 3, true},
+	} {
+		t.Run(fmt.Sprintf("%s/compact=%t", timerCodes[tc.index], tc.compact), func(t *testing.T) {
+			var d timerDemo
+			width := float32(760)
+			if tc.compact {
+				width = 320
+			}
+			tt := newGalleryTester(t, func() { renderTimer(tc.index, &d, tc.compact, true) }, width, 144)
+			tt.SetLocale("en")
+			tt.Frame()
+			nodes := tt.AccessAll()
+			units := 0
+			for i, n := range nodes {
+				if n.Role != ui.RoleText || n.Name != "s" {
+					continue
+				}
+				units++
+				if i == 0 || nodes[i-1].Role != ui.RoleTimer || nodes[i-1].Value == "—" || n.Offscreen {
+					t.Fatalf("seconds without a visible numeric reading: %+v", nodes)
+				}
+			}
+			if units != tc.units {
+				t.Fatalf("got %d seconds labels, want %d: %v", units, tc.units, tt.Texts())
 			}
 		})
 	}

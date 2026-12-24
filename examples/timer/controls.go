@@ -102,10 +102,11 @@ func Timer07(model *Model) {
 	value := ui.NewSignal(time.Duration(0))
 	status := ui.NewSignal(timer.Idle)
 	controls := timer.Controls(value.Get, timer.Options{
-		Label:   prop.Str("Elapsed time"),
+		Label:   prop.Str("Elapsed (s)"),
 		Variant: timer.Outline,
 		Status:  status.Get,
 		Format:  timer.Decimal,
+		Caption: prop.Str("Elapsed (s)"),
 	}, timer.ControlOptions{
 		OnStart: func() {
 			now := c.Now()

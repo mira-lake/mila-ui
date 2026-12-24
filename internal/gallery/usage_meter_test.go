@@ -46,12 +46,13 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/UsageMeter-02")
 	tt := newGalleryTester(t, s.View, 1280, 1000)
-	mustClick(t, tt, usageCopy("zh-Hans", "Add"))
+	higher := usageCopy("zh-Hans", "HigherUsage")
+	mustClick(t, tt, higher)
 	if !s.UsageMeters.Forms[1].Added.Peek() || (s.UsageMeters.Previews[1].Added != nil && s.UsageMeters.Previews[1].Added.Peek()) || (s.UsageMeters.Forms[0].Added != nil && s.UsageMeters.Forms[0].Added.Peek()) {
 		t.Fatal("state crossed form/preview boundaries")
 	}
-	if !tt.HasText("82.0%") {
-		t.Fatal("actual meter did not update")
+	if mode, ok := tt.AccessByRole(ui.RoleCheckBox, higher); !ok || !mode.Checked || !tt.HasText("82.0%") {
+		t.Fatalf("higher usage not reflected in control and meter: %+v", mode)
 	}
 	s.RestoreBrowserLocation("#components/Context-02")
 	tt.Frame()
@@ -459,7 +460,7 @@ func TestUsageMeterReadingRowWideLabelWidthAndCapacityBarOverage(t *testing.T) {
 		})
 	}
 
-	// CapacityBar-01 Consume capacity button cycles through an overage (>100%) reading
+	// The next reading button cycles through an overage (>100%) reading
 	// whose painted fill clamps strictly to the track's right boundary.
 	t.Run("CapacityBar-01-overage", func(t *testing.T) {
 		s := New()
@@ -471,7 +472,10 @@ func TestUsageMeterReadingRowWideLabelWidthAndCapacityBarOverage(t *testing.T) {
 		tt.SetLocale("en")
 		tt.Frame()
 		label := usageCopy("en", "Storage")
-		consume := usageCopy("en", "Consume")
+		next := usageCopy("en", "NextReading")
+		if _, ok := tt.AccessByRole(ui.RoleButton, next); !ok {
+			t.Fatalf("missing action button %q", next)
+		}
 		for _, want := range []struct {
 			pct  string
 			val  float64
@@ -500,7 +504,7 @@ func TestUsageMeterReadingRowWideLabelWidthAndCapacityBarOverage(t *testing.T) {
 					}
 				}
 			}
-			mustClick(t, tt, consume)
+			mustClick(t, tt, next)
 		}
 	})
 }
@@ -844,10 +848,12 @@ func TestReadingRowCycleMeterWeeklyDualReadingNarrowFallbackAndMarkAlignment(t *
 					return galleryRegionPixels(tt, int(r.X), int(r.Y), int(r.X+r.W), int(r.Y+r.H))
 				}
 				before := track()
-				// Consume updates both values and preserves the fill transition.
-				mustClick(t, tt, usageCopy(locale, "Consume"))
-				if !tt.HasText(wantUsedConsumed) || !tt.HasText(wantLeftConsumed) {
-					t.Fatalf("consume did not update dual weekly reading: texts=%v", tt.Texts())
+				// Higher usage updates both values and preserves the fill transition.
+				higher := usageCopy(locale, "HigherUsage")
+				mustClick(t, tt, higher)
+				mode, ok := tt.AccessByRole(ui.RoleCheckBox, higher)
+				if !ok || !mode.Checked || !tt.HasText(wantUsedConsumed) || !tt.HasText(wantLeftConsumed) {
+					t.Fatalf("higher usage mode = %+v, weekly readings = %v", mode, tt.Texts())
 				}
 				tt.Advance(80 * time.Millisecond)
 				middle := track()
@@ -864,6 +870,14 @@ func TestReadingRowCycleMeterWeeklyDualReadingNarrowFallbackAndMarkAlignment(t *
 				}
 				if !tt.HasText(detailText) || !tt.HasText(metaText) {
 					t.Fatalf("unknown state hid cycle detail/meta: texts=%v", tt.Texts())
+				}
+				mustClick(t, tt, usageCopy(locale, "ReadingUnknown"))
+				if !tt.HasText(wantUsedConsumed) || !tt.HasText(wantLeftConsumed) {
+					t.Fatalf("restoring observations lost higher usage: %v", tt.Texts())
+				}
+				mustClick(t, tt, higher)
+				if !tt.HasText(wantUsedInit) || !tt.HasText(wantLeftInit) {
+					t.Fatalf("clearing higher usage did not restore both readings: %v", tt.Texts())
 				}
 
 				// Narrow container prioritizes the complete remaining phrase and prevents footer overlap.

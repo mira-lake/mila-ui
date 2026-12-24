@@ -148,7 +148,7 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 		samples := timerSamples(index, c.Locale())
 		renderSample := func(sample timerSample) {
 			dur := sample.duration
-			if index == 3 && sample.format == timer.Decimal {
+			if sample.format == timer.Decimal && sample.status < timer.Unknown {
 				ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceMicro)).Children(func() {
 					timer.Timer(func() time.Duration { return dur }, sample.options()).Disabled(d.Disabled.Get)
 					ui.Text("s").Style(
@@ -207,6 +207,8 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 		o.Caption = prop.Str(timerCopy(c.Locale(), "Remaining"))
 	} else {
 		o.Format = timer.Decimal
+		o.Label = prop.Str(timerCopy(c.Locale(), "ElapsedSeconds"))
+		o.Caption = o.Label
 	}
 	controls := timer.Controls(func() time.Duration { return reading.Get().Duration }, o, timer.ControlOptions{
 		OnStart: func() {
