@@ -595,7 +595,7 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 	if reviewShown || len(d.Nodes[0].Children) != initialCount-1 || !selectedShown || d.Selected != "conversation-spacing" {
 		t.Fatalf("archive exit: visible=%t children=%d selected=%s removed=%v", reviewShown, len(d.Nodes[0].Children), d.Selected, d.Archived)
 	}
-	if err := tt.Click(holdCopy("zh-Hans", "Reset")); err != nil {
+	if err := tt.Click(navSettingsCopy("zh-Hans", "Reset")); err != nil {
 		t.Fatal(err)
 	}
 	_, restored := tt.Find("复核组件交互")
@@ -763,7 +763,7 @@ func TestProjectNavigationRowElementsSettingsMatchPreviewOrder(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleGroup, i18n.TextFor(locale, "sessionRunningCount", map[string]any{"count": 2})); !ok {
 				t.Fatal("updated running count did not reflect in preview badge")
 			}
-			mustClick(t, tt, holdCopy(locale, "Reset"))
+			mustClick(t, tt, navSettingsCopy(locale, "Reset"))
 			if s.NavRows.Form.Shells.Peek() != "1" || s.NavRows.Form.Workers.Peek() != "3" || s.NavRows.Form.Running.Peek() != "1" {
 				t.Fatalf("reset did not restore counts: shells=%q workers=%q running=%q",
 					s.NavRows.Form.Shells.Peek(), s.NavRows.Form.Workers.Peek(), s.NavRows.Form.Running.Peek())

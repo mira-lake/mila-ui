@@ -308,7 +308,7 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 
 						checkbox.Checkbox(d.QueuePaused, checkbox.Options{Label: prop.Str(navRowsCopy(locale, "QueuePausedToggle"))})
 						ui.Row().Style(style.Width(style.Fill), style.Justify(style.Start)).Children(func() {
-							button.Button(holdCopy(locale, "Reset"), button.Options{
+							button.Button(navSettingsCopy(locale, "Reset"), button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Small},
 								Icon:  icons.RotateCcw,
 							}).OnClick(func() { d.reset() })

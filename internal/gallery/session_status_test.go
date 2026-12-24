@@ -33,7 +33,7 @@ func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 	if !s.SessionStatuses.Form.QueuePaused.Peek() || s.SessionStatuses.Module.initialized {
 		t.Fatal("queue paused toggle did not stay within its original demonstration")
 	}
-	mustClick(t, tt, sessionStatusCopy("zh-Hans", "State"))
+	clickNodeCenter(t, tt, ui.RolePopUpButton, sessionStatusCopy("zh-Hans", "State"))
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
 	if s.SessionStatuses.Form.Tone.Peek() != string(session.Waiting) {
@@ -241,6 +241,24 @@ func TestSessionStatusCompactRowAndMonochromeLegend(t *testing.T) {
 			tt := newGalleryTester(t, s.View, 1280, 1600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(locale)
 			tt.Frame()
+
+			for _, field := range []struct {
+				role  ui.AccessRole
+				label string
+			}{
+				{ui.RolePopUpButton, sessionStatusCopy(locale, "State")},
+				{ui.RoleRadioGroup, navSettingsCopy(locale, "DotSemanticsTitle")},
+				{ui.RoleRadioGroup, navSettingsCopy(locale, "DotSaturationTitle")},
+			} {
+				caption, visible := tt.Find(field.label)
+				control, found := tt.AccessByRole(field.role, field.label)
+				if !visible || !found || caption.H <= 0 || caption.Y+caption.H > control.Bounds.Y {
+					t.Errorf("expected %q caption above control, got %v and %v", field.label, caption, control.Bounds)
+				}
+				if _, duplicate := tt.AccessByRole(ui.RoleText, field.label); duplicate {
+					t.Errorf("caption %q repeats the control name as separate accessible text", field.label)
+				}
+			}
 
 			title, okT := tt.Find(sessionStatusCopy(locale, "Sample"))
 			tag, okP := tt.AccessByRole(ui.RoleGroup, i18n.TextFor(locale, "sessionProgramUnread", map[string]any{"program": "Codex"}))

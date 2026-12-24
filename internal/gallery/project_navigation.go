@@ -232,7 +232,7 @@ func (s *State) projectNavigationDetail() documentDetail {
 					disabled := ui.NewSignal(d.Disabled)
 					ui.Watch(func() bool { d.changed.Get(); return d.Disabled }, func(v, _ bool) { disabled.Set(v) })
 					checkbox.Checkbox(disabled, checkbox.Options{Label: prop.Str(navCopy(locale, "Disabled"))}).OnChange(func() { d.Disabled = disabled.Peek(); d.changed.Notify() })
-					button.Button(holdCopy(locale, "Reset"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Icon: icons.RotateCcw}).OnClick(d.reset)
+					button.Button(navSettingsCopy(locale, "Reset"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Icon: icons.RotateCcw}).OnClick(d.reset)
 				})
 			},
 			Feedback: func() {

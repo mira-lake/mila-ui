@@ -330,7 +330,7 @@ func (s *State) projectNavigationHoverDetail() documentDetail {
 							renderNavFieldOrder(&d.FieldOrder, d.Fields, d.Reduced, nil)
 						})
 						ui.Row().Style(style.Width(style.Fill), style.Justify(style.Start)).Children(func() {
-							button.Button(holdCopy(locale, "Reset"), button.Options{
+							button.Button(navSettingsCopy(locale, "Reset"), button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Small},
 								Icon:  icons.RotateCcw,
 							}).OnClick(func() { d.reset() })

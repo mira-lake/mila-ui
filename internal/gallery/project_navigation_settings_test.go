@@ -363,6 +363,28 @@ func TestProjectNavigationSettingsOverviewRegistrationAndResets(t *testing.T) {
 	}
 }
 
+func TestProjectNavigationSettingsHeaderActionsFitAtZoom(t *testing.T) {
+	const width = 520
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ProjectNavigation-05")
+	tt := newGalleryTester(t, s.View, width, 1340, ui.TesterOptions{ReduceMotion: true})
+	tt.SetZoom(1.5)
+	for _, locale := range []string{"en", "zh-Hans"} {
+		tt.SetLocale(locale)
+		tt.Frame()
+		for _, key := range []string{"OpenWorkbench", "ResetAll"} {
+			label := navSettingsCopy(locale, key)
+			// Find includes the part of a button clipped by the viewport.
+			bounds, ok := tt.Find(label)
+			if !ok || bounds.Empty() || bounds.X < 0 || bounds.X+bounds.W > width {
+				t.Errorf("expected %q inside the window, got %+v", label, bounds)
+			}
+		}
+	}
+}
+
 func TestProjectNavigationSettingsWideSplitScrollKeepsPreviewVisible(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)

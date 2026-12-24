@@ -325,7 +325,7 @@ func renderNavSpecimenHoverCard(d *navWorkbenchDemo, locale string) {
 					}
 					return galleryText(locale, "projectNavSettingsSpecimenHoverTiming", map[string]any{"warm": warm})
 				}
-				ui.Text(timing).Style(paintutil.MicroSize(tokens), paintutil.TertiaryText(tokens), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Text(timing).TooltipTruncated().Style(paintutil.MicroSize(tokens), paintutil.TertiaryText(tokens), style.SingleLine(true), style.Ellipsis("…"))
 			})
 			type hoverSnap struct {
 				sess       sidebar.WorkspaceSession

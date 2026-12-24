@@ -543,7 +543,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 					Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					Icon:  icons.Trash,
 				}).OnClick(func() { d.removeSelectedWorktree(locale) })
-				button.Button(holdCopy(locale, "Reset"), button.Options{
+				button.Button(navSettingsCopy(locale, "Reset"), button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					Icon:  icons.RotateCcw,
 				}).OnClick(func() { d.reset(locale) })
