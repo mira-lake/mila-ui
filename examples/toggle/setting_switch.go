@@ -43,7 +43,7 @@ func SettingSwitch03(model *Model) {
 		if model.AcceptedTerms.Get() {
 			return ""
 		}
-		return "Accept the terms of use to continue."
+		return "Agreement is required. Turn on this switch to continue."
 	}
 	toggle.SwitchRow(model.AcceptedTerms, toggle.SwitchRowOptions{
 		Title: prop.Str("Accept the terms of use"),

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -134,7 +135,7 @@ func shortcutBindings(rows []shortcutRowDemo, locale string) []shortcut.Binding 
 
 // The recorder identifies the first conflict. The host policy applies to
 // every overlapping command, including those outside the compact preview.
-func shortcutOwners(rows []shortcutRowDemo, row *shortcutRowDemo, chord shortcut.Chord, locale string) ([]*shortcutRowDemo, string) {
+func shortcutOwners(rows []shortcutRowDemo, row *shortcutRowDemo, chord shortcut.Chord, locale string) ([]*shortcutRowDemo, []string) {
 	var owners []*shortcutRowDemo
 	var names []string
 	if !chord.IsZero() {
@@ -146,23 +147,58 @@ func shortcutOwners(rows []shortcutRowDemo, row *shortcutRowDemo, chord shortcut
 			}
 		}
 	}
-	return owners, strings.Join(names, ", ")
+	return owners, names
+}
+
+func shortcutOwnerNames(locale string, names []string) string {
+	if i18n.IsChineseLocale(locale) {
+		return strings.Join(names, "、")
+	}
+	return strings.Join(names, ", ")
+}
+
+func shortcutConflictFeedback(locale, target, chord string, names []string, transfer bool) string {
+	key := "shortcutDemoEventShared"
+	if transfer {
+		key = "shortcutDemoEventTransferred"
+	}
+	return galleryText(locale, key, map[string]any{
+		"target": target, "chord": chord, "other": shortcutOwnerNames(locale, names),
+	})
+}
+
+func (d *shortcutDemo) conflictHint(rows []shortcutRowDemo, row *shortcutRowDemo, locale string) string {
+	chord := row.State.Candidate()
+	_, names := shortcutOwners(rows, row, chord, locale)
+	if len(names) == 0 {
+		return ""
+	}
+	key := "shortcutDemoConfirmShare"
+	if d.ReplaceOnConflict.Get() {
+		key = "shortcutDemoConfirmTransfer"
+	}
+	action := galleryText(locale, key, map[string]any{
+		"target": shortcutCopy(locale, row.Title), "chord": chord.Format(d.platform()),
+	})
+	if len(names) == 1 {
+		return action
+	}
+	return galleryText(locale, "shortcutDemoConfirmOthers", map[string]any{
+		"other": shortcutOwnerNames(locale, names[1:]), "action": action,
+	})
 }
 
 func (d *shortcutDemo) applyScopedChange(rows []shortcutRowDemo, row *shortcutRowDemo, ch shortcut.ChangeDetail, locale string) {
 	if ch.Reason == shortcut.ChangeUseAnyway {
 		owners, names := shortcutOwners(rows, row, ch.Current, locale)
 		if len(owners) != 0 {
-			key := "shortcutDemoEventShared"
-			if d.ReplaceOnConflict.Peek() {
-				key = "shortcutDemoEventTransferred"
+			transfer := d.ReplaceOnConflict.Peek()
+			if transfer {
 				for _, other := range owners {
 					other.Chord.Set(shortcut.Chord{})
 				}
 			}
-			d.LastChange.Set(galleryText(locale, key, map[string]any{
-				"target": shortcutCopy(locale, row.Title), "chord": ch.Current.Format(d.platform()), "other": names,
-			}))
+			d.LastChange.Set(shortcutConflictFeedback(locale, shortcutCopy(locale, row.Title), ch.Current.Format(d.platform()), names, transfer))
 			return
 		}
 	}
@@ -378,21 +414,14 @@ func renderShortcutExample(index int, d *shortcutDemo, preview bool) {
 							})
 						}
 						ui.Show(row.State.HasConflict, func() {
-							ui.Text(func() string {
-								chord := row.State.Candidate()
-								_, names := shortcutOwners(rows, row, chord, c.Locale())
-								if names == "" {
-									return ""
-								}
-								key := "shortcutDemoConfirmShare"
-								if d.ReplaceOnConflict.Get() {
-									key = "shortcutDemoConfirmTransfer"
-								}
-								return galleryText(c.Locale(), key, map[string]any{"chord": chord.Format(cfg.plat), "other": names})
-							}).Style(paintutil.CaptionSize(tok), paintutil.PrimaryText(tok))
-
-							galleryReduced(preview, func() {
-								shortcut.ConflictBanner(row.Chord, &row.State, opts).Disabled(d.Disabled.Get)
+							ui.Column().Style(full, style.Gap(theme.SpaceMicro)).Children(func() {
+								galleryReduced(preview, func() {
+									shortcut.ConflictBanner(row.Chord, &row.State, opts).Disabled(d.Disabled.Get)
+								})
+								ui.Text(func() string { return d.conflictHint(rows, row, c.Locale()) }).Style(
+									full, caption, style.PaddingX(theme.SpaceControl),
+									style.TextColor(func() style.Color { return tok.Get().Status.Warning.Text }),
+								)
 							})
 						})
 					})

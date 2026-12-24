@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -107,22 +106,26 @@ func (d *keybindingsDemo) resetAll() {
 	d.LastChange.Set("")
 }
 
-func (d *keybindingsDemo) replaceConflicts(locale, id, scope string, chord shortcut.Chord) string {
-	if !d.ReplaceOnConflict.Peek() {
-		return ""
-	}
+func (d *keybindingsDemo) resolveConflicts(locale string, target *keybindingItem, chord shortcut.Chord) string {
+	transfer := d.ReplaceOnConflict.Peek()
 	var titles []string
-	for _, item := range *d.Items.Get() {
-		if item.conflictsWith(id, scope, chord) {
+	for _, item := range *d.Items.Peek() {
+		if !item.conflictsWith(target.ID, target.Scope, chord) {
+			continue
+		}
+		titles = append(titles, item.title(locale))
+		if transfer {
 			item.Chord = shortcut.Chord{}
 			if rec := d.Panel.Recorder(item.ID); rec != nil {
 				rec.Cancel()
 				rec.DismissNotice()
 			}
-			titles = append(titles, item.title(locale))
 		}
 	}
-	return strings.Join(titles, ", ")
+	if len(titles) == 0 {
+		return ""
+	}
+	return shortcutConflictFeedback(locale, target.title(locale), chord.Format(d.platform()), titles, transfer)
 }
 
 func (d *keybindingsDemo) applyScopeChange(locale, id, scope string) {
@@ -140,21 +143,20 @@ func (d *keybindingsDemo) applyChordChange(locale, id string, detail shortcut.Ch
 	if item == nil {
 		return
 	}
-	var replaced string
+	var feedback string
 	if detail.Reason == shortcut.ChangeReset || detail.Reason == shortcut.ChangeUseAnyway {
-		replaced = d.replaceConflicts(locale, item.ID, item.Scope, detail.Current)
+		feedback = d.resolveConflicts(locale, item, detail.Current)
 	}
 	item.Chord = detail.Current
 	d.Items.Notify()
-	title := item.title(locale)
-	switch {
-	case detail.Current.IsZero():
-		d.LastChange.Set(fmt.Sprintf(keybindingsCopy(locale, "ClearedFeedback"), title))
-	case replaced != "":
-		d.LastChange.Set(fmt.Sprintf(keybindingsCopy(locale, "ReplacedFeedback"), title, detail.Current.Format(d.platform()), replaced))
-	default:
-		d.LastChange.Set(fmt.Sprintf(keybindingsCopy(locale, "UpdatedFeedback"), title, detail.Current.Format(d.platform())))
+	if feedback == "" {
+		if detail.Current.IsZero() {
+			feedback = fmt.Sprintf(keybindingsCopy(locale, "ClearedFeedback"), item.title(locale))
+		} else {
+			feedback = fmt.Sprintf(keybindingsCopy(locale, "UpdatedFeedback"), item.title(locale), detail.Current.Format(d.platform()))
+		}
 	}
+	d.LastChange.Set(feedback)
 }
 
 func (d *keybindingsDemo) addCustom(locale string, req keybindings.AddRequest) error {
@@ -168,8 +170,7 @@ func (d *keybindingsDemo) addCustom(locale string, req keybindings.AddRequest) e
 	}
 	id := fmt.Sprintf("custom.action_%d", d.NextCustom)
 	d.NextCustom++
-	replacedTitle := d.replaceConflicts(locale, "", scope, req.Chord)
-	d.Items.Set(new(append(*d.Items.Peek(), &keybindingItem{
+	item := &keybindingItem{
 		ID:           id,
 		Group:        group,
 		CustomTitle:  req.Title,
@@ -177,12 +178,16 @@ func (d *keybindingsDemo) addCustom(locale string, req keybindings.AddRequest) e
 		Scope:        scope,
 		Chord:        req.Chord,
 		Custom:       true,
-	})))
-	if replacedTitle != "" {
-		d.LastChange.Set(fmt.Sprintf(keybindingsCopy(locale, "ReplacedFeedback"), req.Title, req.Chord.Format(d.platform()), replacedTitle))
-	} else {
-		d.LastChange.Set(fmt.Sprintf(keybindingsCopy(locale, "AddedFeedback"), req.Title))
 	}
+	var feedback string
+	if req.ConfirmedConflict {
+		feedback = d.resolveConflicts(locale, item, req.Chord)
+	}
+	d.Items.Set(new(append(*d.Items.Peek(), item)))
+	if feedback == "" {
+		feedback = fmt.Sprintf(keybindingsCopy(locale, "AddedFeedback"), req.Title)
+	}
+	d.LastChange.Set(feedback)
 	return nil
 }
 

@@ -136,6 +136,9 @@ func TestKeybindingsAddScopeCannotReplaceWithoutConfirmation(t *testing.T) {
 	if d.Panel.AddOpen() || len(*d.Items.Get()) != 29 || (*d.Items.Get())[28].Scope != "terminalFocus" {
 		t.Fatal("the dialog failed to save the retained, disjoint scope")
 	}
+	if got := d.LastChange.Get(); got != `Added custom keybinding "Workflow: Run Current".` {
+		t.Fatalf("disjoint binding feedback = %q", got)
+	}
 }
 
 func TestKeybindingsAddConfirmationFollowsHostPolicy(t *testing.T) {
@@ -195,6 +198,14 @@ func TestKeybindingsAddConfirmationFollowsHostPolicy(t *testing.T) {
 			if d.Panel.AddOpen() || len(*d.Items.Get()) != 29 || !(*d.Items.Get())[28].Chord.Equal(chord) {
 				t.Fatal("save did not adopt the confirmed custom binding")
 			}
+			const owners = "Chat: Find, Editor: Find, Terminal: Find in Output"
+			wantFeedback := "Workflow: Find now shares " + chord.Format(d.platform()) + " with " + owners + "."
+			if replace {
+				wantFeedback = "Transferred " + chord.Format(d.platform()) + " from " + owners + " to Workflow: Find."
+			}
+			if got := d.LastChange.Get(); got != wantFeedback {
+				t.Fatalf("confirmed add feedback = %q, want %q", got, wantFeedback)
+			}
 			for _, item := range (*d.Items.Get())[:28] {
 				want := item.Default
 				if replace && want.Equal(chord) {
@@ -253,6 +264,9 @@ func TestKeybindingsScopeEditRejectsNewOverlapAndCancelsStaleCandidate(t *testin
 	chord := shortcut.NewChord(ui.Cmd, ui.KeyK)
 	if !editor.Chord.Equal(chord) || !keybindingByID(t, d, "chat.palette").Chord.Equal(chord) {
 		t.Fatal("confirmation with replacement disabled should retain both bindings")
+	}
+	if got, want := d.LastChange.Get(), "Editor: Find now shares "+chord.Format(d.platform())+" with Command Palette: Toggle."; got != want {
+		t.Fatalf("shared shortcut feedback = %q, want %q", got, want)
 	}
 }
 
@@ -441,6 +455,18 @@ func TestKeybindingsConflictReplacementAndJSONOverrides(t *testing.T) {
 		t.Fatalf("unexpected JSON override entries:\ngot:  %+v\nwant: %+v", gotEntries, wantEntries)
 	}
 
+	d.Panel.SetQuery("Command Palette: Toggle")
+	tt.Frame()
+	clickKeybindingsControl(t, tt, ui.RoleButton, "Reset shortcut")
+	palette, editor := (*d.Items.Get())[paletteIdx], (*d.Items.Get())[edIdx]
+	if !palette.Chord.Equal(palette.Default) || !editor.Chord.IsZero() {
+		t.Fatalf("row reset left palette=%v, editor=%v", palette.Chord, editor.Chord)
+	}
+	wantFeedback := "Transferred " + palette.Default.Format(d.platform()) + " from Editor: Find to Command Palette: Toggle."
+	if got := d.LastChange.Get(); got != wantFeedback {
+		t.Fatalf("row reset feedback = %q, want %q", got, wantFeedback)
+	}
+
 	d.resetAll()
 	if d.modifiedCount() != 0 {
 		t.Fatalf("expected resetAll to restore 0 modified items, got %d", d.modifiedCount())
@@ -471,6 +497,10 @@ func TestKeybindingsMultiConflictReplacementJSONEdgeCasesAndSnippet(t *testing.T
 	tt.Key(ui.Cmd, ui.KeyF)
 	if err := tt.Click("Use anyway"); err != nil {
 		t.Fatalf("click Use anyway failed: %v", err)
+	}
+	chord := shortcut.NewChord(ui.Cmd, ui.KeyF).Format(d.platform())
+	if got, want := d.LastChange.Get(), "Transferred "+chord+" from Chat: Find, Editor: Find, Terminal: Find in Output to Command Palette: Toggle."; got != want {
+		t.Fatalf("transfer feedback = %q, want %q", got, want)
 	}
 	for _, id := range []string{"chat.find", "editor.find", "terminal.find"} {
 		for i := range *d.Items.Get() {
