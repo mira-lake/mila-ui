@@ -296,7 +296,7 @@ func renderPanelRevealMain(d *panelRevealDemo, mode motion.PanelRevealMode) {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Text(panelRevealCopy(locale, "WorkspaceTitle")).
 					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.FontSize(tok.Typography.Section), style.FontWeight(600), style.TextColor(tok.Text.Primary), style.SingleLine(true), style.Ellipsis("…"))
+						return style.Of(style.FontSize(tok.Typography.Section), style.FontWeight(600), style.TextColor(tok.Text.Primary))
 					}))
 				hintKey := "WorkspaceHintPush"
 				if mode == motion.PanelRevealOverlay {
@@ -317,7 +317,7 @@ func renderPanelRevealMain(d *panelRevealDemo, mode motion.PanelRevealMode) {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 				ui.Text(panelRevealCopy(locale, "CardTitle")).
 					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.FontSize(tok.Typography.Label), style.FontWeight(600), style.TextColor(tok.Text.Primary), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+						return style.Of(style.FontSize(tok.Typography.Label), style.FontWeight(600), style.TextColor(tok.Text.Primary), style.Grow(1), style.MinWidth(0))
 					}))
 
 				pill := ui.Row().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
@@ -335,7 +335,7 @@ func renderPanelRevealMain(d *panelRevealDemo, mode motion.PanelRevealMode) {
 				Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 					return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Secondary), style.LineHeight(1.5))
 				}))
-			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.GapX(8), style.GapY(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
 				button.Button(panelRevealCopy(locale, "CheckpointAction"), button.Options{
 					Style: button.Style{
 						Variant: button.Neutral,
@@ -347,7 +347,7 @@ func renderPanelRevealMain(d *panelRevealDemo, mode motion.PanelRevealMode) {
 
 				ui.Text(panelRevealCopy(locale, "RetainNote")).
 					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+						return style.Of(style.FontSize(tok.Typography.Caption), style.LineHeight(theme.LineHeightCaption), style.TextColor(tok.Text.Muted), style.Basis(180), style.Grow(1), style.MinWidth(0))
 					}))
 			})
 		})
@@ -356,11 +356,18 @@ func renderPanelRevealMain(d *panelRevealDemo, mode motion.PanelRevealMode) {
 
 func renderPanelReveal(d *panelRevealDemo) {
 	locale := ui.Current().Locale()
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
+	demo := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12))
+	size := demo.Size()
+	demo.Children(func() {
 		panelRevealSettings(d)
 
 		ui.Column().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-			return style.Of(style.Width(style.Fill), style.Height(396), style.MinWidth(0), style.BorderWidth(1), style.BorderColor(tok.Border.Base), style.Radius(tok.Radius.Panel), style.Overflow(style.Clip), style.Background(tok.Surface.Canvas))
+			// Reserve room for wrapped text using the full width, which stays fixed during a push.
+			height := float32(396)
+			if w := size.Get().Width; w > 0 && w < 760 && d.Mode.Get() == "push" {
+				height = 492
+			}
+			return style.Of(style.Width(style.Fill), style.Height(height), style.MinWidth(0), style.BorderWidth(1), style.BorderColor(tok.Border.Base), style.Radius(tok.Radius.Panel), style.Overflow(style.Clip), style.Background(tok.Surface.Canvas))
 		})).Children(func() {
 			// Workbench header bar with persistent toggle button.
 			ui.Row().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
@@ -420,7 +427,7 @@ func panelToggleStyle(open *ui.Signal[bool]) style.Attr {
 
 func renderPanelLayout(d *panelRevealDemo, mode motion.PanelRevealMode, edge motion.PanelRevealEdge) {
 	horizontal := edge == motion.PanelEdgeLeft || edge == motion.PanelEdgeRight
-	size := float32(248)
+	size := float32(272)
 	if !horizontal {
 		size = 152
 	}

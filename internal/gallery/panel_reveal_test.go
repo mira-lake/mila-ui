@@ -5,7 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/galleryfont"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestPanelRevealGalleryFormIsolationAndModes(t *testing.T) {
@@ -99,6 +103,68 @@ func TestPanelRevealGalleryFormIsolationAndModes(t *testing.T) {
 	if !tt.HasText("ui/split/workbench.go") || (tt.FrameRequested() || tt.Timers() != 0) {
 		t.Fatalf("ReduceMotion open did not settle with zero pending frames: hasInspectorItem=%v pending=%v",
 			tt.HasText("ui/split/workbench.go"), (tt.FrameRequested() || tt.Timers() != 0))
+	}
+}
+
+func TestPanelRevealInspectorFitsFilterHint(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale+"/system", func(t *testing.T) { checkPanelRevealPush(t, locale, "") })
+		t.Run(locale+"/gallery", func(t *testing.T) { checkPanelRevealPush(t, locale, galleryfont.Family) })
+	}
+}
+
+func checkPanelRevealPush(t *testing.T, locale, family string) {
+	d := newPanelRevealDemo(3)
+	var c *ui.Context
+	var tok *theme.Tokens
+	tt := newGalleryTester(t, func() {
+		c = ui.Current()
+		palette := theme.Theme(false)
+		palette.Font = family
+		c.SetTheme(palette)
+		tok = theme.TokensOf().Peek()
+		renderPanelReveal(&d)
+	}, 1048, 660)
+	tt.SetLocale(locale)
+	label := func(key string) string { return panelRevealCopy(locale, key) }
+	pad, _ := inputframe.FieldPadding(theme.ControlSmall, inputframe.Outlined)
+	font := style.FontSize(inputframe.FieldFontSize(tok, theme.ControlSmall))
+	for _, tc := range []struct {
+		width   float32
+		edge    string
+		reduced bool
+	}{
+		{1048, "right", false},
+		{540, "right", false}, {540, "left", true},
+		{540, "top", true}, {600, "bottom", false},
+	} {
+		d.Edge.Set(tc.edge)
+		d.Reduced.Set(tc.reduced)
+		tt.Resize(tc.width, 660)
+		tt.Frame()
+		field, ok := tt.AccessByRole(ui.RoleTextField, label("FilterLabel"))
+		hint := c.ShapeText(field.Placeholder, font, 0)
+		if !ok || field.Placeholder != label("FilterPlaceholder") || hint.Width > field.Bounds.W-2*pad || hint.Height > field.Bounds.H {
+			t.Errorf("%v: filter hint needs %.1fx%.1f inside %v", tc, hint.Width, hint.Height, field.Bounds)
+		}
+		note, _ := tt.AccessByRole(ui.RoleText, label("RetainNote"))
+		lines := c.ShapeText(note.Name, tok.Typography.Attr(theme.TextCaption), note.Bounds.W)
+		action, _ := tt.AccessByRole(ui.RoleButton, label("CheckpointAction"))
+		inspector, _ := tt.Find(label("InspectorTitle"))
+		bottom := max(note.Bounds.Y+note.Bounds.H, action.Bounds.Y+action.Bounds.H)
+		const epsilon = 0.001
+		if note.Name == "" || lines.Height > note.Bounds.H+epsilon || action.Bounds.H+epsilon < theme.ControlSmall.Height() ||
+			tc.edge == "bottom" && bottom > inspector.Y {
+			t.Errorf("%v: note needs %.1f high, got %v, action %v, inspector %v", tc, lines.Height, note.Bounds, action.Bounds, inspector)
+		}
+		before := d.Checkpoints.Peek()
+		tt.ClickAt(action.Bounds.Center())
+		if d.Checkpoints.Peek() != before+1 {
+			t.Errorf("%v: checkpoint button unreachable", tc)
+		}
 	}
 }
 
