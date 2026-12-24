@@ -66,15 +66,23 @@ func TestShortcutGalleryKeycapsAndRecorderHostActions(t *testing.T) {
 				replace, target.Chord.Get(), other.Chord.Get(), target.State.Candidate())
 		}
 		chord := candidate.Format(scoped.platform())
-		hint := "“Use anyway” will share " + chord + " with Editor: Find."
+		hint := "“Use anyway” lets “Command Palette: Toggle” share " + chord + "."
 		receipt := "Command Palette: Toggle now shares " + chord + " with Editor: Find."
 		if replace {
-			hint = "“Use anyway” will transfer " + chord + " from Editor: Find."
+			hint = "“Use anyway” transfers " + chord + " to “Command Palette: Toggle”."
 			receipt = "Transferred " + chord + " from Editor: Find to Command Palette: Toggle."
 		}
-		if !tt.HasText(hint) {
-			t.Fatalf("missing policy before confirmation: %q", hint)
+		if !tt.HasText("Already used by Editor: Find (editorFocus)") || !tt.HasText(hint) {
+			t.Fatalf("missing owner or policy before confirmation: %q", hint)
 		}
+		terminal := &scoped.Rows[3]
+		terminal.Chord.Set(candidate)
+		tt.Frame()
+		if !tt.HasText("Also used by Terminal: Reverse Search. " + hint) {
+			t.Fatalf("missing additional owner or policy: %v", tt.Texts())
+		}
+		terminal.Chord.Set(terminal.Default)
+		tt.Frame()
 		if err := tt.Click("Use anyway"); err != nil {
 			t.Fatal(err)
 		}
@@ -94,6 +102,45 @@ func TestShortcutGalleryKeycapsAndRecorderHostActions(t *testing.T) {
 		}
 		if replace && (hasTargetMark || hasOtherMark) {
 			t.Fatalf("replace=true: expected no persistent conflict badges after clearing peer, got target=%v other=%v", hasTargetMark, hasOtherMark)
+		}
+	}
+}
+
+func TestShortcutConfirmMultipleOwners(t *testing.T) {
+	for _, transfer := range []bool{false, true} {
+		d := newShortcutDemo()
+		d.ReplaceOnConflict.Set(transfer)
+		target, editor, terminal := &d.Rows[0], &d.Rows[2], &d.Rows[3]
+		candidate := editor.Default
+		terminal.Chord.Set(candidate)
+		tt := newGalleryTester(t, func() { renderShortcutExample(2, &d, false) }, 600, 490)
+		tt.SetLocale("zh-Hans")
+		if err := tt.Click("打开命令面板: " + target.Default.Spoken(d.platform())); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(candidate.Modifiers, candidate.Key)
+		chord := candidate.Format(d.platform())
+		action := "「仍然使用」让「打开命令面板」共用 " + chord + "。"
+		receipt := "「打开命令面板」已与「编辑器内查找、终端历史检索」共用 " + chord + "。"
+		wantOwner := candidate
+		if transfer {
+			action = "「仍然使用」将 " + chord + " 转给「打开命令面板」。"
+			receipt = "已将 " + chord + " 从「编辑器内查找、终端历史检索」转移给「打开命令面板」。"
+			wantOwner = shortcut.Chord{}
+		}
+		owner, okOwner := tt.Find("已用于「编辑器内查找」（editorFocus）")
+		hint, okHint := tt.Find("「终端历史检索」也在使用此快捷键。" + action)
+		if !okOwner || !okHint || owner.Y+owner.H > hint.Y {
+			t.Fatalf("transfer=%v: expected owner above explanation, got %v and %v, texts=%v", transfer, owner, hint, tt.Texts())
+		}
+		if err := tt.Click("仍然使用"); err != nil {
+			t.Fatal(err)
+		}
+		if target.State.HasConflict() || !target.Chord.Get().Equal(candidate) || !editor.Chord.Get().Equal(wantOwner) || !terminal.Chord.Get().Equal(wantOwner) {
+			t.Fatalf("transfer=%v: palette=%v, editor=%v, terminal=%v", transfer, target.Chord.Get(), editor.Chord.Get(), terminal.Chord.Get())
+		}
+		if got := d.LastChange.Get(); got != receipt {
+			t.Fatalf("transfer=%v: feedback = %q, want %q", transfer, got, receipt)
 		}
 	}
 }

@@ -1214,7 +1214,7 @@
     "// Initialize model.SyncDevices with ui.NewSignal(false) on the owning model.\ntoggle.SwitchRow(model.SyncDevices, toggle.SwitchRowOptions{\n\tTitle:       prop.Str(\"Share across devices\"),\n\tDescription: prop.Str(\"Sync this setting across your other devices.\"),\n\tCard:        true,\n})"
   ],
   "SettingSwitch-03": [
-    "// Initialize model.AcceptedTerms with ui.NewSignal(false) on the owning model.\nvalidationError := func() string {\n\tif model.AcceptedTerms.Get() {\n\t\treturn \"\"\n\t}\n\treturn \"Accept the terms of use to continue.\"\n}\ntoggle.SwitchRow(model.AcceptedTerms, toggle.SwitchRowOptions{\n\tTitle: prop.Str(\"Accept the terms of use\"),\n\tError: validationError,\n})"
+    "// Initialize model.AcceptedTerms with ui.NewSignal(false) on the owning model.\nvalidationError := func() string {\n\tif model.AcceptedTerms.Get() {\n\t\treturn \"\"\n\t}\n\treturn \"Agreement is required. Turn on this switch to continue.\"\n}\ntoggle.SwitchRow(model.AcceptedTerms, toggle.SwitchRowOptions{\n\tTitle: prop.Str(\"Accept the terms of use\"),\n\tError: validationError,\n})"
   ],
   "Settings-01": [],
   "Settings-02": [],
