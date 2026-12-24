@@ -265,13 +265,20 @@ func (h header) build() func() string {
 									return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(color), style.Strikethrough(!on.Get()))
 								}))
 							},
-						}).Tooltip(i18n.Live(c, "lineLegendHelp")).Style(style.Padding(3, 8), style.Gap(6), style.Dynamic(func() style.Attr {
+						}).Style(style.Padding(3, 8), style.Gap(6), style.Dynamic(func() style.Attr {
 							t := tokens.Get()
 							if !on.Get() {
 								return style.Radius(t.Radius.Control)
 							}
 							return t.Recipes.ButtonQuiet
 						}))
+						// InView reports the last frame. Bind at mount so the tip
+						// can open immediately and becomes inert only offscreen.
+						visible := toggle.InView(ui.InViewOptions{})
+						ui.TooltipBase(toggle, i18n.Live(c, "lineLegendHelp"), func(tip ui.Element) {
+							offscreen := func() bool { return !visible.Get() }
+							tip.Hidden(offscreen).IgnoreInput(true).AccessHidden(offscreen)
+						})
 						set := func(sig *ui.Signal[string], yes bool) {
 							if yes {
 								sig.Set(id)
@@ -314,10 +321,14 @@ func (h header) build() func() string {
 		if h.disabled.Get() {
 			return ""
 		}
-		if v := hover.Get(); v != "" {
+		h.updates.data.Get()
+		if v := hover.Get(); v != "" && h.state.SeriesVisible(v) {
 			return v
 		}
-		return focus.Get()
+		if v := focus.Get(); v != "" && h.state.SeriesVisible(v) {
+			return v
+		}
+		return ""
 	}
 }
 

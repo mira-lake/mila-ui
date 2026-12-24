@@ -432,12 +432,8 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 				if r == nil || r.at.Fits {
 					return
 				}
-				w := plot.Size().Get().Width
-				if w == 0 {
-					w = c.Size().Get().Width
-				}
 				ui.Box().Style(style.Width(style.Fill), style.Align(style.Center)).IgnoreInput(true).Children(func() {
-					r.panel.render(ui.Column().Style(style.Width(min(r.panel.preferredWidth, w*.97)), style.MaxWidth(style.Percent(100)), style.MinWidth(0)))
+					r.panel.render(ui.Column().Style(style.Width(r.panel.preferredWidth), style.MaxWidth(style.Percent(97)), style.MinWidth(0)))
 				})
 			})
 			ui.Dynamic(func() {
