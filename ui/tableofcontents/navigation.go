@@ -155,7 +155,9 @@ func mountNavigation(
 
 		viewport := ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), viewportHeightAttr(o.Height))
 		vpSize := viewport.Size()
+		deferredFocus := ui.NewSignal("")
 		viewport.OnScroll(func(ui.ScrollEvent) bool {
+			deferredFocus.Set("")
 			st.cancelForManualScroll(c.Now())
 			return false
 		})
@@ -393,15 +395,59 @@ func mountNavigation(
 				lane.paint(p, box)
 			})
 
+			revealFocus := func(targetKey string) bool {
+				ready, gliding := st.revealRow(c.Now(), viewport, column, targetKey, isReducedPeek(), true)
+				if !ready {
+					return false
+				}
+				// A keyboard destination supersedes an active-row reveal left
+				// pending when the directory went offscreen mid-glide.
+				st.revealPending = false
+				if gliding {
+					motionLoop.Start()
+				}
+				// Reveal the landing area to the page without disturbing the
+				// directory glide or widening the visible horizontal slice.
+				vp, shown := viewport.LayoutBounds(), viewport.Shown()
+				if row, ok := st.rowSlots.Get(targetKey); ok && shown.H < vp.H {
+					b := row.LayoutBounds()
+					h := min(vp.H, b.H+2*revealInset)
+					y := max(0, min(b.Y-vp.Y-revealInset, vp.H-h))
+					x := vp.W / 2
+					if shown.W > 0 {
+						x = shown.X + shown.W/2
+					}
+					viewport.Reveal(ui.Rect{X: x, Y: y, H: h})
+				}
+				return true
+			}
+
+			// A newly replaced row can take focus before its first layout.
+			// Retry once after that layout, only while the request still owns focus.
+			ui.Watch(deferredFocus.Get, func(key, _ string) {
+				if key == "" {
+					return
+				}
+				ui.AfterFrame(func() {
+					deferredFocus.Set("")
+					if row, ok := st.rowSlots.Get(key); ok && row.Focused() {
+						revealFocus(key)
+					}
+				})
+			})
+
 			focusIndex := func(idx int) {
 				snap := peekSnap()
 				if idx < 0 || idx >= len(snap.keys) {
 					return
 				}
-				targetKey := snap.keys[idx]
-				st.rowSlots.Focus(targetKey, ui.FocusOptions{PreventScroll: true, FocusVisible: true})
-				if _, gliding := st.revealRow(c.Now(), viewport, column, targetKey, isReducedPeek(), true); gliding {
-					motionLoop.Start()
+				key := snap.keys[idx]
+				if !st.rowSlots.Focus(key, ui.FocusOptions{PreventScroll: true, FocusVisible: true}) {
+					return
+				}
+				deferredFocus.Set("")
+				if !revealFocus(key) {
+					deferredFocus.Set(key)
 				}
 			}
 

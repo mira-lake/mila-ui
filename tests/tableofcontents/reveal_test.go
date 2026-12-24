@@ -182,6 +182,89 @@ func TestHiddenDirectoryWaitsForLayoutWithoutPolling(t *testing.T) {
 	}
 }
 
+func TestKeyboardRevealInsideScrollingPage(t *testing.T) {
+	items := chapters("Chapter")
+	source := ui.NewSignalFunc(items, slices.Equal)
+	page := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().TrackScroll(page).Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.ScrollBoth)).Children(func() {
+			ui.Box().Style(s.Height(150))
+			tableofcontents.Navigation(nil, source, tableofcontents.Reading{}, tableofcontents.Options{Height: 180}).Style(s.Width(400))
+			ui.Box().Style(s.Height(220))
+		})
+	}, testkit.WithSize(280, 220))
+	page.ScrollTo(55, 250)
+	h.Frame()
+	h.MustClick(items[4].Label)
+	h.Key(0, ui.KeyHome)
+	h.Advance(time.Second)
+	if first := directoryButton(t, h, items[0].Label); !first.Focused || !directoryRowVisible(h, first) {
+		t.Fatalf("Home left the focused row clipped by the page: %+v", first)
+	}
+	for _, step := range []struct {
+		y     float32
+		key   ui.Key
+		index int
+	}{{0, ui.KeyEnd, 19}, {250, ui.KeyHome, 0}} {
+		page.ScrollTo(55, step.y)
+		h.Frame()
+		label := items[step.index].Label
+		if page.X() != 55 || !directoryButton(t, h, label).Offscreen {
+			t.Fatalf("expected %q outside a horizontally clipped page", label)
+		}
+		h.Key(0, step.key)
+		h.Advance(time.Second)
+		row := directoryButton(t, h, label)
+		if !row.Focused || !directoryRowVisible(h, row) || row.Bounds.Y < 0 || row.Bounds.Y+row.Bounds.H > 220 || page.X() != 55 {
+			t.Errorf("keyboard reveal of %q at page X=%g left row %+v", label, page.X(), row.Bounds)
+		}
+	}
+
+	// Replace the destination and press Home before it has a layout.
+	page.ScrollTo(55, 250)
+	h.Frame()
+	h.MustClick(items[4].Label)
+	replaced := slices.Clone(items)
+	replaced[0].ID, replaced[0].Label = "new", "New chapter"
+	source.Set(replaced)
+	h.Key(0, ui.KeyHome)
+	h.Advance(time.Second)
+	first := directoryButton(t, h, replaced[0].Label)
+	if !first.Focused || !directoryRowVisible(h, first) || page.X() != 55 || h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("new row after Home: focused=%v, bounds=%v, page X=%g", first.Focused, first.Bounds, page.X())
+	}
+}
+
+func TestKeyboardRevealAfterGlideLeavesPage(t *testing.T) {
+	items := chapters("Chapter")
+	page := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().TrackScroll(page).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			tableofcontents.Navigation(nil, items, tableofcontents.Reading{ActiveID: items[19].ID}, tableofcontents.Options{Height: 180})
+			ui.Box().Style(s.Height(300))
+		})
+	}, testkit.WithSize(280, 220))
+	h.Advance(time.Second)
+	h.MustClick(items[19].Label)
+	h.Key(0, ui.KeyHome)
+	h.Advance(50 * time.Millisecond)
+	if !h.FrameRequested() {
+		t.Fatal("expected a keyboard glide towards the first row")
+	}
+	page.ScrollTo(0, page.MaxY())
+	h.Frame()
+	h.Advance(time.Second)
+	if dir, ok := h.AccessByRole(ui.RoleNavigation, ""); !ok || !dir.Offscreen || h.FrameRequested() || h.Timers() != 0 {
+		t.Fatal("directory did not settle offscreen")
+	}
+	h.Key(0, ui.KeyHome)
+	h.Advance(time.Second)
+	first := directoryButton(t, h, items[0].Label)
+	if !first.Focused || !directoryRowVisible(h, first) || h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("returning to the page lost the keyboard target: %+v", first)
+	}
+}
+
 func TestKeyboardRevealRespectsReducedMotion(t *testing.T) {
 	var state tableofcontents.State
 	items := chapters("Section")
