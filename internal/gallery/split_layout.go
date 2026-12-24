@@ -163,10 +163,18 @@ func renderRestoreListPane() {
 func renderRestoreDetailPane() {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip), style.Padding(theme.SpaceControl), style.Gap(theme.SpaceTight), style.Background(style.Palette.Surface)).Children(func() {
-		ui.Text("B").Style(paintutil.LabelSize(tokens), style.FontWeight(500), paintutil.MutedText(tokens), style.SingleLine(true))
-		ui.Text(func() string { return galleryText(c.Locale(), "drawerSection") }).Style(paintutil.PrimaryLabel(tokens), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
-		ui.Text(func() string { return galleryText(c.Locale(), "drawerParagraph") }).Style(style.Width(style.Fill), style.MinWidth(0), paintutil.SecondaryLabel(tokens), style.LineHeight(theme.LineHeightBody))
+	// Size both gutters with the pane, leaving at least three quarters for text.
+	gutter := style.PercentTrack(12.5).Max(theme.SpaceControl)
+	ui.Box().Style(
+		style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0),
+		style.Columns(style.Tracks(gutter, style.Fr(1), gutter)), style.Rows(style.Tracks(style.Fr(1))),
+		style.PaddingY(theme.SpaceControl), style.Overflow(style.Clip), style.Background(style.Palette.Surface),
+	).Children(func() {
+		ui.Column().Style(style.ColumnStart(2), style.MinWidth(0), style.MinHeight(0), style.Gap(theme.SpaceTight)).Children(func() {
+			ui.Text("B").Style(paintutil.LabelSize(tokens), style.FontWeight(500), paintutil.MutedText(tokens), style.SingleLine(true))
+			ui.Text(func() string { return galleryText(c.Locale(), "drawerSection") }).Style(paintutil.PrimaryLabel(tokens), style.FontWeight(500), style.MaxLines(2), style.MinWidth(0)).TooltipTruncated()
+			ui.Text(func() string { return galleryText(c.Locale(), "drawerParagraph") }).Style(style.Width(style.Fill), style.MinWidth(0), paintutil.SecondaryLabel(tokens), style.LineHeight(theme.LineHeightBody))
+		})
 	})
 }
 

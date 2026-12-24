@@ -460,6 +460,38 @@ func TestResizableReadoutsTrackLiveGeometry(t *testing.T) {
 	})
 }
 
+func TestResizableRestoreDetailFirstFrame(t *testing.T) {
+	width := ui.NewSignal[float32](180)
+	tt := newGalleryTester(t, func() {
+		ui.DynamicOn(width.Get, func(w float32) {
+			ui.Column().Style(style.Width(w), style.Height(style.Fill)).Children(renderRestoreDetailPane)
+		})
+	}, 360, 300)
+	for _, w := range []float32{180, 72, 40} {
+		if width.Peek() != w {
+			width.Set(w)
+			tt.Frame()
+		}
+		first, ok := tt.Find("B")
+		tt.Frame()
+		next, _ := tt.Find("B")
+		if !ok || first.X != min(theme.SpaceControl, w/8) || first != next {
+			t.Errorf("width %v: first frame %+v, next %+v", w, first, next)
+		}
+	}
+	tt.SetLocale("en")
+	heading := galleryText("en", "drawerSection")
+	title, ok := tt.Find(heading)
+	if !ok || title.W < 30 {
+		t.Fatalf("narrow detail heading = %+v", title)
+	}
+	tt.MoveTo(title.Center())
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, heading); !ok {
+		t.Fatal("narrow detail heading did not expose its full name")
+	}
+}
+
 func TestResizableRestoreShowsDistinctContentAndWrapping(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -491,6 +523,11 @@ func TestResizableRestoreShowsDistinctContentAndWrapping(t *testing.T) {
 			if !ok || initialPara.W <= 0 || initialPara.H <= 0 {
 				t.Fatalf("missing wrapping detail paragraph bounds: %+v", initialPara)
 			}
+			heading := galleryText(tc.locale, "drawerSection")
+			initialTitle, ok := tt.Find(heading)
+			if !ok || initialTitle.Y+initialTitle.H > initialPara.Y {
+				t.Fatalf("detail title=%+v paragraph=%+v", initialTitle, initialPara)
+			}
 
 			// Widen pane B by dragging the divider left, reducing the paragraph's wrapped height.
 			divider, ok := tt.AccessByRole(ui.RoleSplitter, "")
@@ -503,6 +540,9 @@ func TestResizableRestoreShowsDistinctContentAndWrapping(t *testing.T) {
 			tt.Release(ui.Point{X: x - 140, Y: y})
 			tt.Frame()
 			widenedPara, ok := tt.Find(detailText)
+			if wideTitle, found := tt.Find(heading); !found || tc.locale == "en" && initialTitle.H <= wideTitle.H {
+				t.Fatalf("detail title did not reflow: initial=%+v widened=%+v", initialTitle, wideTitle)
+			}
 			if !ok || widenedPara.W-initialPara.W != 140 || widenedPara.H >= initialPara.H || saved.Peek() != 320 {
 				t.Fatalf("widening pane B did not reflow detail paragraph or update width: initial=%+v widened=%+v", initialPara, widenedPara)
 			}

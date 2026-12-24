@@ -601,7 +601,8 @@ func (s *State) actionClusterSections(index int) documentDetail {
 	if index == 0 {
 		settings = func() {
 			c := ui.Current()
-			ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
+			group := style.Of(style.Direction(style.Horizontal), style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center), style.MaxWidth(style.Percent(100)))
+			ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Start)).Children(func() {
 				galleryWithReduced(d.ReduceMotion.Get, func() {
 					segmented.Segmented(d.LayoutKey, []segmented.SegmentOption{
 						{ID: "fan-up", Label: actionClusterCopy(c.Locale(), "OptFanUp")},
@@ -616,11 +617,13 @@ func (s *State) actionClusterSections(index int) documentDetail {
 						{ID: "medium", Label: "44"},
 						{ID: "large", Label: "52"},
 					}, segmented.Options{Label: func() string { return actionClusterCopy(c.Locale(), "SizeLabel") }, Size: button.Small})
-				})
+				}, group)
 
-				checkbox.Checkbox(d.ShowShortcut, checkbox.Options{Label: func() string { return actionClusterCopy(c.Locale(), "OptShortcuts") }})
-				checkbox.Checkbox(d.HoverOpen, checkbox.Options{Label: func() string { return actionClusterCopy(c.Locale(), "OptHover") }})
-				checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: func() string { return actionClusterCopy(c.Locale(), "OptReduceMotion") }})
+				ui.Row().Style(group).Children(func() {
+					checkbox.Checkbox(d.ShowShortcut, checkbox.Options{Label: func() string { return actionClusterCopy(c.Locale(), "OptShortcuts") }})
+					checkbox.Checkbox(d.HoverOpen, checkbox.Options{Label: func() string { return actionClusterCopy(c.Locale(), "OptHover") }})
+					checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: func() string { return actionClusterCopy(c.Locale(), "OptReduceMotion") }})
+				})
 			})
 		}
 	} else if index == 2 {
