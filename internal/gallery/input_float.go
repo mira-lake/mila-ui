@@ -153,16 +153,11 @@ func (s *State) floatInputDetail() documentDetail {
 									Label:       func() string { return floatInputCopy(c.Locale(), "BasicLabel") },
 									Placeholder: func() string { return floatInputCopy(c.Locale(), "BasicPlaceholder") },
 									Help:        func() string { return floatInputCopy(c.Locale(), "BasicHelp") },
-									Error: func() string {
-										if d.Invalid.Get() {
-											return floatInputCopy(c.Locale(), "BasicError")
-										}
-										return ""
-									},
-									Style:      cfg.style,
-									Appearance: cfg.appearance,
-									ReadOnly:   d.ReadOnly.Get,
-									Invalid:    d.Invalid.Get,
+									Error:       inputErrorText(d.Invalid, "floatInputBasicError"),
+									Style:       cfg.style,
+									Appearance:  cfg.appearance,
+									ReadOnly:    d.ReadOnly.Get,
+									Invalid:     d.Invalid.Get,
 								}).Disabled(d.Disabled.Get)
 							})
 						}).Style(style.Width(style.Fill), style.MinWidth(0))
@@ -177,7 +172,7 @@ func (s *State) floatInputDetail() documentDetail {
 								segmented.Segmented(d.Style, func() []segmented.SegmentOption {
 									return []segmented.SegmentOption{
 										{ID: "notch", Label: floatInputCopy(c.Locale(), "StyleNotch")},
-										{ID: "inside", Label: floatInputCopy(c.Locale(), "StyleInside")},
+										{ID: "inside", Label: floatInputCopy(c.Locale(), "StyleInside"), Description: floatInputCopy(c.Locale(), "InsideNoteHelp")},
 									}
 								}, segmented.Options{
 									Label: func() string { return floatInputCopy(c.Locale(), "StyleLabel") },
@@ -213,8 +208,8 @@ func (s *State) floatInputDetail() documentDetail {
 					c := ui.Current()
 
 					ui.Text(func() string {
-						if value := d.Basic.Get(); value != "" {
-							return floatInputCopy(c.Locale(), "FeedbackPopulated", map[string]any{"value": value})
+						if d.Basic.Get() != "" {
+							return floatInputCopy(c.Locale(), "FeedbackPopulated")
 						}
 						return floatInputCopy(c.Locale(), "FeedbackEmpty")
 					}).Style(theme.Style(func(t *theme.Tokens) style.Attr {
@@ -256,7 +251,6 @@ func (s *State) floatInputDetail() documentDetail {
 						floatinput.Input(d.InsideNote, floatinput.Options{
 							Label:       func() string { return floatInputCopy(c.Locale(), "InsideNoteLabel") },
 							Placeholder: prop.Str("mobile-checkout"),
-							Help:        func() string { return floatInputCopy(c.Locale(), "InsideNoteHelp") },
 							Style:       floatinput.Inside,
 						})
 					})
@@ -297,7 +291,7 @@ func (s *State) floatInputDetail() documentDetail {
 							Password:    true,
 							Reveal:      d.PasswordReveal,
 							ReadOnly:    d.PasswordRO.Get,
-							Invalid:     d.PasswordInv.Get,
+							Error:       inputErrorText(d.PasswordInv, "inputPasswordError"),
 						}).Disabled(d.PasswordDis.Get)
 					})
 				},

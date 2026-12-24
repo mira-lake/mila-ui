@@ -498,9 +498,8 @@ ui.Row().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight), style.Align
 
 // floatinput.Inside keeps the raised label inside a 52 DIP frame with zero vertical overhang.
 floatinput.Input(model.Note, floatinput.Options{
-	Label:       prop.Str("Contained mobile field"),
+	Label:       prop.Str("Service name"),
 	Placeholder: prop.Str("mobile-checkout"),
-	Help:        prop.Str("floatinput.Inside (52 DIP) keeps the label strictly inside the frame for narrow mobile forms and zero-overhang containers."),
 	Style:       floatinput.Inside,
 })
 

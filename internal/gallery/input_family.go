@@ -235,6 +235,44 @@ func inputLabelHelpReservedHeight(tok *theme.Tokens) float32 {
 	return labelH + theme.SpaceInline + theme.ControlHeightMedium + 2*(theme.SpaceMicro+lineH)
 }
 
+func inputErrorText(invalid *ui.Signal[bool], key string) prop.Text {
+	c := ui.Current()
+	return func() string {
+		if !invalid.Get() {
+			return ""
+		}
+		return galleryText(c.Locale(), key)
+	}
+}
+
+func inputErrorKey(id string) string {
+	switch id {
+	case "plain", "placeholder":
+		return "renderInputExample01"
+	case "icon":
+		return "inputSearchError"
+	case "end-icon":
+		return "floatInputBasicError"
+	case "prefix", "affixes":
+		return "inputAmountError"
+	case "tooltip":
+		return "inputIdentifierError"
+	case "password", "password-outside":
+		return "inputPasswordError"
+	case "segments":
+		return "inputPhoneError"
+	case "action-text":
+		return "inputSubmissionError"
+	case "action-prefix":
+		return "inputWebsiteError"
+	case "select":
+		return "inputAddressError"
+	case "textarea-fixed", "textarea-auto":
+		return "textAreaError"
+	}
+	return ""
+}
+
 func renderInputReservedFeedback(align style.Alignment, visible func() bool, text func() string) {
 	tok := theme.TokensOf()
 	ui.Column().Style(
@@ -259,7 +297,8 @@ func (s *State) inputDetail(kind string) documentDetail {
 	specs := inputSpecs(kind, s.locale)
 	stages := make([]documentStage, 0, len(specs))
 	states := &s.InputFamily.Examples
-	if s.Browser.ModuleStageOnly {
+	module := s.Browser.ModuleStageOnly
+	if module {
 		states = &s.InputFamily.Modules
 	}
 	previewWidth := float32(420)
@@ -268,6 +307,9 @@ func (s *State) inputDetail(kind string) documentDetail {
 	}
 	for _, spec := range specs {
 		d := inputExampleState(states, spec.ID)
+		processing := func() {
+			checkbox.Checkbox(d.Busy, checkbox.Options{Label: browserLabel("inputSections03")})
+		}
 		stage := documentStage{
 			ID:    spec.ID,
 			Title: spec.Title,
@@ -278,17 +320,48 @@ func (s *State) inputDetail(kind string) documentDetail {
 				col := ui.Column().Style(style.Width(style.Fill), style.MaxWidth(func() float32 {
 					return min(previewWidth, max(0, content()-2*documentExampleInset))
 				}), style.MinWidth(0), style.Gap(theme.SpaceControl))
+				if module && kind == "input-loading" {
+					// The overview mounts only previews, without the settings below them.
+					col.Style(style.Direction(style.Horizontal), style.Align(style.Center)).Children(func() {
+						ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+							renderInputExample(spec.ID, d)
+						})
+						processing()
+					})
+					return
+				}
 				if kind == "input-code" || kind == "input-number" {
 					col.Style(style.Align(style.Center))
+				}
+				errorKey := ""
+				if !module {
+					errorKey = inputErrorKey(spec.ID)
+				}
+				if errorKey != "" {
+					col.Style(style.Gap(theme.SpaceInline))
 				}
 				switch spec.ID {
 				case "label-help":
 					col.Style(style.Justify(style.Start), style.MinHeight(func() float32 { return inputLabelHelpReservedHeight(tok.Get()) }))
 				case "textarea-auto":
-					col.Style(style.Justify(style.Start), style.MinHeight(func() float32 { return textAreaAutoReservedHeight(tok.Get()) }))
+					col.Style(style.Justify(style.Start), style.MinHeight(func() float32 {
+						height := textAreaAutoReservedHeight(tok.Get())
+						if errorKey != "" {
+							height += theme.SpaceInline + inputReservedLineHeight(tok.Get())
+						}
+						return height
+					}))
 				}
 				col.Children(func() {
-					renderInputExample(spec.ID, d)
+					editors := renderInputExample(spec.ID, d)
+					if errorKey != "" {
+						message := ui.Text(inputErrorText(d.Invalid, errorKey)).Style(
+							paintutil.DangerCaption(tok), style.LineHeight(theme.LineHeightBody),
+							style.MinHeight(func() float32 { return inputReservedLineHeight(tok.Get()) }))
+						for _, editor := range editors {
+							editor.ErrorMessage(message)
+						}
+					}
 					switch {
 					case kind == "input-action":
 						renderInputReservedFeedback(style.Start, textDiffers(d.Last, ""), func() string {
@@ -312,7 +385,7 @@ func (s *State) inputDetail(kind string) documentDetail {
 						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return badgeCopy(c.Locale(), "OptReduceMotion") }})
 					}
 					if kind == "input-loading" {
-						checkbox.Checkbox(d.Busy, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "inputSections03") }})
+						processing()
 					} else if kind != "input-code" && kind != "input-number" {
 						checkbox.Checkbox(d.Invalid, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "inputSections04") }})
 					}
@@ -353,15 +426,15 @@ func inputProvinces(language string) []string {
 	}
 }
 
-func renderInputExample(id string, d *inputExample) {
+// Return the native editors that share the example's error caption.
+func renderInputExample(id string, d *inputExample) []ui.Element {
 	c := ui.Current()
 	msg := func(key string) func() string { return func() string { return galleryText(c.Locale(), key) } }
 	if id == "textarea-fixed" || id == "textarea-auto" {
 		o := textAreaOptions(id, ui.Untrack(c.Locale))
 		o.Label, o.Placeholder = msg("textAreaLabel"), msg("textAreaPlaceholder")
 		o.ReadOnly, o.Invalid = d.ReadOnly.Get, d.Invalid.Get
-		textarea.TextArea(d.Value, o).Disabled(d.Disabled.Get)
-		return
+		return []ui.Element{textarea.TextArea(d.Value, o).Disabled(d.Disabled.Get)}
 	}
 	o := inputOptions(id, d, ui.Untrack(c.Locale))
 	var curLabels [3]string
@@ -385,12 +458,7 @@ func renderInputExample(id string, d *inputExample) {
 	case "label-help":
 		input.SettingRow(input.FieldOptions{
 			Label: msg("renderInputExample02"), Help: msg("renderInputExample03"), Stacked: true,
-			Error: func() string {
-				if d.Invalid.Get() {
-					return galleryText(c.Locale(), "renderInputExample01")
-				}
-				return ""
-			},
+			Error: inputErrorText(d.Invalid, "renderInputExample01"),
 		}, func() ui.Element {
 			ed := input.Input(d.Value, o)
 			ed.Disabled(d.Disabled.Get)
@@ -400,16 +468,18 @@ func renderInputExample(id string, d *inputExample) {
 		ed := input.Input(d.Value, o)
 		ed.Disabled(d.Disabled.Get)
 		ed.Tooltip(msg("renderInputExample04"))
+		return []ui.Element{ed.Element}
 	case "password":
-		input.PasswordInput(d.Value, o).Disabled(d.Disabled.Get)
+		return []ui.Element{input.PasswordInput(d.Value, o).Disabled(d.Disabled.Get)}
 	case "password-disabled":
 		input.PasswordInput(d.Value, o).Disabled(true)
 	case "password-outside":
+		var editor ui.Element
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 				ed := input.Input(d.Value, o)
 				ed.Password(inverted(d.Reveal))
-				ed.Disabled(d.Disabled.Get)
+				editor = ed.Disabled(d.Disabled.Get)
 			})
 			button.Button(func() string {
 				if d.Reveal.Get() {
@@ -418,6 +488,7 @@ func renderInputExample(id string, d *inputExample) {
 				return galleryText(c.Locale(), "renderInputExample05")
 			}, button.Options{Style: button.Style{}}).Disabled(d.Disabled.Get).OnClick(toggleFlag(d.Reveal))
 		})
+		return []ui.Element{editor}
 	case "custom-edge":
 		tok := theme.TokensOf()
 		o.BorderColor = func() style.Color { return tok.Get().Brand.Primary.Alpha(.6) }
@@ -428,10 +499,12 @@ func renderInputExample(id string, d *inputExample) {
 		segment := func(label, placeholder string) input.Options {
 			return input.Options{Label: msg(label), Placeholder: msg(placeholder), ReadOnly: d.ReadOnly.Get, Invalid: d.Invalid.Get}
 		}
+		editors := make([]ui.Element, 2)
 		input.Group(msg("renderInputExample09"), []input.InputSegment{
-			{ID: "area", Value: d.Value, Width: 88, Disabled: d.Disabled.Get, Options: segment("renderInputExample10", "renderInputExample11")},
-			{ID: "phone", Value: d.Second, Disabled: d.Disabled.Get, Options: segment("renderInputExample12", "renderInputExample13")},
+			{ID: "area", Value: d.Value, Ref: &editors[0], Width: 88, Disabled: d.Disabled.Get, Options: segment("renderInputExample10", "renderInputExample11")},
+			{ID: "phone", Value: d.Second, Ref: &editors[1], Disabled: d.Disabled.Get, Options: segment("renderInputExample12", "renderInputExample13")},
 		})
+		return editors
 	case "select":
 		editor := input.SelectInput(d.Choice, d.Value, input.SelectInputOptions{
 			Input:       o,
@@ -463,6 +536,7 @@ func renderInputExample(id string, d *inputExample) {
 			d.ChoiceLocale = language
 			d.Choice.Set(inputProvinces(language)[i])
 		})
+		return []ui.Element{editor.Element}
 	case "action-text", "action-prefix", "loading-icon", "loading-text":
 		progress := id == "loading-icon" || id == "loading-text"
 		action := input.ActionInputOptions{Input: o, Action: msg("renderInputExample15"), Progress: progress, Busy: d.Busy.Get, Variant: button.Primary}
@@ -486,7 +560,7 @@ func renderInputExample(id string, d *inputExample) {
 				d.Busy.Set(true)
 			}
 		}
-		input.ActionInput(d.Value, action).Disabled(d.Disabled.Get)
+		return []ui.Element{input.ActionInput(d.Value, action).Disabled(d.Disabled.Get)}
 	case "code-digits", "code-uppercase":
 		label, key := msg("renderInputExample20"), "verification-code-digits"
 		if id == "code-uppercase" {
@@ -512,8 +586,9 @@ func renderInputExample(id string, d *inputExample) {
 			numberinput.DecimalInput(d.Value, numberinput.DecimalInputOptions{Label: label, Min: lo, Max: hi, Step: step}).Disabled(d.Disabled.Get)
 		})
 	default:
-		input.Input(d.Value, o).Disabled(d.Disabled.Get)
+		return []ui.Element{input.Input(d.Value, o).Disabled(d.Disabled.Get)}
 	}
+	return nil
 }
 
 func inputCatalogEntry(index int, id, name, module, purpose string) CatalogEntry {

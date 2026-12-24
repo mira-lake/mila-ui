@@ -681,7 +681,7 @@ ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Chi
 		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
 textarea.TextArea(model.Value, textarea.Options{
 	Label:       prop.Str("Body text"),
-	Placeholder: prop.Str("Enter multiple lines…"),
+	Placeholder: prop.Str("Write release notes…"),
 	MinLines:    4,
 	MaxLines:    4,
 })`, "examples/input/textarea.go", true
@@ -689,7 +689,7 @@ textarea.TextArea(model.Value, textarea.Options{
 		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
 textarea.TextArea(model.Value, textarea.Options{
 	Label:       prop.Str("Body text"),
-	Placeholder: prop.Str("Enter multiple lines…"),
+	Placeholder: prop.Str("Write release notes…"),
 	MinLines:    3,
 	MaxLines:    8,
 })`, "examples/input/textarea.go", true
