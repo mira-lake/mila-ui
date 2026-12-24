@@ -14,6 +14,47 @@ import (
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestActivityHeatmapDayReadoutsFollowLocale(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ActivityHeatmap-06")
+	tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+	check := func(label string) {
+		t.Helper()
+		day, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok {
+			t.Fatalf("missing day button %q", label)
+		}
+		tt.ClickAt(day.Bounds.Center())
+		if _, ok := tt.AccessByRole(ui.RoleTooltip, label); !ok {
+			t.Fatalf("missing day readout %q", label)
+		}
+	}
+	check("2025-01-18 · 1 次活动")
+	tt.SetLocale("en")
+	if !tt.HasExactText("Selected date: 2025-01-18") {
+		t.Fatal("locale change lost the selected date")
+	}
+	check("2025-01-18 · 1 activity")
+	check("2025-02-24 · 2 activities")
+	tt.SetLocale("zh-Hans")
+	if !tt.HasExactText("查看日期：2025-02-24") {
+		t.Fatal("switching back lost the selected date")
+	}
+	check("2025-02-24 · 2 次活动")
+	tt.SetLocale("en")
+	mustClick(t, tt, heatmapCopy("en", "Empty"))
+	check("2025-01-18 · 0 activities")
+
+	s.RestoreBrowserLocation("#components/ActivityHeatmap-02")
+	tt.Frame()
+	check("2025-01-18 · 12,000 tokens")
+	if got := galleryText("en", "heatmapDayTokens", map[string]any{"date": "2025-01-18", "count": 1}); got != "2025-01-18 · 1 token" {
+		t.Fatalf("single token readout = %q", got)
+	}
+}
+
 func TestActivityHeatmapExpandedAnnualPreview(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		var family heatmapFamily
