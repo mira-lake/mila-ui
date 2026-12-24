@@ -1,6 +1,7 @@
 package chartcore
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"strings"
@@ -170,8 +171,7 @@ func PlaceTrendReadout(
 	best := clamp(side1, topY)
 	bestAnchor := float32(math.Inf(1))
 	bestCross := float32(math.Inf(1))
-	bestSide := 99
-	bestCurve := float32(math.Inf(1))
+	var bestGap, bestLocal, bestCurve, bestSide int
 
 	for i := range nCand {
 		spec := candidates[i]
@@ -185,19 +185,37 @@ func PlaceTrendReadout(
 		if cand.X < anchorX+4 && cand.X+cand.W > anchorX-4 {
 			crossPen = 1
 		}
-		var curvePen float32
+		// A break has no Y coordinate. Keep gaps within reach of either
+		// adjacent panel clear, then favor the samples around the crosshair.
+		var gapPen, localPen, curvePen int
 		for _, pt := range curvePoints {
-			if pt.X >= cand.X-4 && pt.X <= cand.X+cand.W+4 && pt.Y >= cand.Y-4 && pt.Y <= cand.Y+cand.H+4 {
-				curvePen += 1
+			if pt.X < cand.X-4 || pt.X > cand.X+cand.W+4 {
+				continue
+			}
+			if math.IsNaN(float64(pt.Y)) {
+				if pt.X >= leftX && pt.X <= rightX+w {
+					gapPen++
+				}
+				continue
+			}
+			if pt.Y >= cand.Y-4 && pt.Y <= cand.Y+cand.H+4 {
+				curvePen++
+				if pt.X >= centerX && pt.X <= centerX+w {
+					localPen++
+				}
 			}
 		}
-		better := anchorPen < bestAnchor ||
-			(anchorPen == bestAnchor && crossPen < bestCross) ||
-			(anchorPen == bestAnchor && crossPen == bestCross && curvePen < bestCurve) ||
-			(anchorPen == bestAnchor && crossPen == bestCross && curvePen == bestCurve && spec.sideRank < bestSide)
-		if better {
-			best, bestAnchor, bestCross, bestSide, bestCurve = cand, anchorPen, crossPen, spec.sideRank, curvePen
-			if bestAnchor == 0 && bestCross == 0 && bestSide == 0 && bestCurve == 0 {
+		if cmp.Or(
+			cmp.Compare(anchorPen, bestAnchor),
+			cmp.Compare(crossPen, bestCross),
+			cmp.Compare(gapPen, bestGap),
+			cmp.Compare(localPen, bestLocal),
+			cmp.Compare(curvePen, bestCurve),
+			cmp.Compare(spec.sideRank, bestSide),
+		) < 0 {
+			best, bestAnchor, bestCross = cand, anchorPen, crossPen
+			bestGap, bestLocal, bestCurve, bestSide = gapPen, localPen, curvePen, spec.sideRank
+			if bestAnchor == 0 && bestCross == 0 && bestGap == 0 && bestCurve == 0 && bestSide == 0 {
 				return best
 			}
 		}
@@ -268,31 +286,48 @@ func PlaceBarFloatingReadout(
 				return BarFloatingPlacement{}
 			}
 		}
-		chooseRight := rightSpace >= leftSpace
-		if plotW > 0 && plotH > 0 && leftSpace*plotW >= width && rightSpace*plotW >= width && len(barTops) > 0 {
+		x = left
+		if rightSpace >= leftSpace {
+			x, hAlign = right, AlignStart
+		}
+		if plotH > 0 && len(barTops) > 0 {
 			wFrac := width / plotW
-			hFrac := panelH / plotH
-			panelLoY := max(float32(0), 0.96-hFrac)
-			scoreSide := func(loX, hiX float32) float32 {
+			panelLoY := max(0, y-panelH/plotH)
+			best := float32(math.Inf(1))
+			try := func(at float32, align Align) {
+				if best == 0 {
+					return
+				}
+				loX, hiX := at, at+wFrac
+				if align == AlignEnd {
+					loX, hiX = at-wFrac, at
+				}
 				var pen float32
 				for _, b := range barTops {
 					if b.XHi > loX && b.XLo < hiX && b.YHi > panelLoY {
 						pen += min(b.XHi, hiX) - max(b.XLo, loX)
 					}
 				}
-				return pen
+				if pen < best {
+					best, x, hAlign = pen, at, align
+				}
 			}
-			leftPen := scoreSide(left-wFrac, left)
-			rightPen := scoreSide(right, right+wFrac)
-			if rightPen < leftPen {
-				chooseRight = true
-			} else if leftPen < rightPen {
-				chooseRight = false
+			// Stay next to the selected band on ties. An outer corner can
+			// clear a tall neighbor even when only one side has room.
+			try(x, hAlign)
+			if leftSpace*plotW >= width && rightSpace*plotW >= width {
+				if rightSpace >= leftSpace {
+					try(left, AlignEnd)
+				} else {
+					try(right, AlignStart)
+				}
 			}
-		}
-		x = left
-		if chooseRight {
-			x, hAlign = right, AlignStart
+			if leftSpace*plotW >= width {
+				try(margin, AlignStart)
+			}
+			if rightSpace*plotW >= width {
+				try(1-margin, AlignEnd)
+			}
 		}
 	}
 	return BarFloatingPlacement{

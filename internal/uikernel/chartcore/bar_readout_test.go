@@ -25,6 +25,72 @@ func sampleBarInputs() ([]BarCategory, []TrendSeries, []BarTarget) {
 	return cats, series, targets
 }
 
+func TestTrendReadoutProtectsNearbyGapsAndCurves(t *testing.T) {
+	var s TrendState
+	data := TrendSnapshot{
+		Points: []TrendPoint{{ID: "a"}, {ID: "b", X: 1}, {ID: "c", X: 2}, {ID: "d", X: 3}, {ID: "e", X: 4}},
+		Series: []TrendSeries{{ID: "s", Values: []float64{5, 5, 5, math.NaN(), 5}}},
+	}
+	if _, err := s.Replace(data, false); err != nil {
+		t.Fatal(err)
+	}
+	plot := Rect{W: 800, H: 200}
+	xs := []float32{.1, .25, .4, .55, .9}
+	anchors, points := CollectTrendReadoutPoints(nil, nil, &s, nil, xs, NewLinear(0, 10), 2, plot.W, plot.H)
+	panel := PlaceTrendReadout(plot, 184, 112, xs[2]*plot.W, anchors, points)
+	if x := xs[3] * plot.W; panel.X <= x && x <= panel.X+panel.W {
+		t.Fatalf("readout %+v covered the break at %g", panel, x)
+	}
+	// Each corner contains a sample. Keep the two approaching curves
+	// around the crosshair visible when some overlap is inevitable.
+	points = []Point2D{{X: 60, Y: 100}, {X: 340, Y: 98}, {X: 460, Y: 102}, {X: 740, Y: 100}}
+	panel = PlaceTrendReadout(plot, 184, 112, 400, anchors, points)
+	if panel.X < 460 && panel.X+panel.W > 340 {
+		t.Fatalf("readout %+v obscured the neighboring curves", panel)
+	}
+}
+
+func TestTrendReadoutGapNeedsVisibleNeighbor(t *testing.T) {
+	var s TrendState
+	data := sampleTrendSnapshot()
+	data.Series = data.Series[:1]
+	for _, v := range []float64{100, 0, 10} {
+		data.Series[0].Values = []float64{100, math.NaN(), v}
+		if _, err := s.Replace(data, false); err != nil {
+			t.Fatal(err)
+		}
+		xs, _ := s.XPositions()
+		_, points := CollectTrendReadoutPoints(nil, nil, &s, nil, xs, NewLinear(0, 10), 1, 800, 200)
+		hasGap := len(points) > 0 && math.IsNaN(float64(points[0].Y))
+		if hasGap != (v <= 10) {
+			t.Fatalf("gap next to %g produced %v", v, points)
+		}
+	}
+}
+
+func TestBarReadoutIgnoresEmptyBandAtHeightLimit(t *testing.T) {
+	plot := Rect{W: 800, H: 99}
+	height := func(float32) float32 { return plot.H * .96 }
+	place := func(tops ...BarFootprint) BarFloatingPlacement {
+		return PlaceBarFloatingReadout(plot, plot.W, Span{Lo: .2, Hi: .3}, false, 184, height, tops)
+	}
+	if got, want := place(BarFootprint{XLo: .35, XHi: .45}), place(); !got.Fits || got != want {
+		t.Fatalf("empty band moved the readout from %+v to %+v", want, got)
+	}
+}
+
+func TestBarReadoutClearsTallNeighborOnOnlyAvailableSide(t *testing.T) {
+	p := PlaceBarFloatingReadout(Rect{W: 800, H: 200}, 800, Span{Lo: .15, Hi: .25}, false,
+		184, func(float32) float32 { return 100 }, []BarFootprint{{XLo: .3, XHi: .4, YHi: .8}})
+	left := p.X
+	if p.HAlign == AlignEnd {
+		left -= p.Width / 800
+	}
+	if !p.Fits || left < .4 {
+		t.Fatalf("readout covered the next bar despite room beyond it: %+v", p)
+	}
+}
+
 func TestBarStateGeometryCornersAndMotion(t *testing.T) {
 	var st BarState
 	cats, series, targets := sampleBarInputs()

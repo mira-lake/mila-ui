@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -397,9 +398,16 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 								}
 							}
 						}
-						// Subtle hover/focus highlight band behind the inspected category.
 						if selected >= 0 && selected < numPoints {
-							p.Fill(uiRect(chartcore.BarHighlightBand(coreRect(r), band.Band(selected), horizontal)), hoverColor, 6)
+							cat := band.Band(selected)
+							// Without a bar, a filled band can look like an observation.
+							if slices.ContainsFunc(m.byCat[selected], func(b barHitMark) bool { return b.numeric.Hi != b.numeric.Lo }) {
+								p.Fill(uiRect(chartcore.BarHighlightBand(coreRect(r), cat, horizontal)), hoverColor, 6)
+							} else if horizontal {
+								drawDashedHLine(p, r.X, r.X+r.W, chart.Y(r, 1-cat.Mid()), 1, 3, 3, t.Chart.Cursor)
+							} else {
+								drawDashedVLine(p, chart.X(r, cat.Mid()), r.Y, r.Y+r.H, 1, 3, 3, t.Chart.Cursor)
+							}
 						}
 						q := float32(1)
 						if active := guard.active(p, r); !active && wake != nil {
