@@ -237,6 +237,19 @@
       }
     }
   },
+  "@composerConversationQueue": {
+    "placeholders": {
+      "messages": {
+        "type": "int"
+      },
+      "summary": {
+        "type": "String"
+      },
+      "turns": {
+        "type": "int"
+      }
+    }
+  },
   "@composerConversationQueuedFallback": {
     "placeholders": {
       "count": {
@@ -3408,6 +3421,7 @@
   "composerCompletionStageDemo": "Try completions",
   "composerCompletionStageSettings": "Matching settings",
   "composerCompletionTitle": "Completion and Mentions",
+  "composerConversationCompactQueued": "/compact is waiting to run.",
   "composerConversationComplete": "Complete Turn",
   "composerConversationCompleted": "Current turn completed.",
   "composerConversationDispatched": "Started round {round}: {label}",
@@ -3428,7 +3442,8 @@
   "composerConversationHistory7Response": "Record both timings and keep the retry breakdown in the notes. Repeat the run once at the same traffic level before changing the default. That gives us a comparison to return to if the distribution shifts again.",
   "composerConversationHistory8Request": "What should I watch on the next run?",
   "composerConversationHistory8Response": "Watch p95 on the next run.",
-  "composerConversationQueuedFallback": "Added to minimal queued bubbles ({count} waiting).",
+  "composerConversationQueue": "{summary} = {turns, plural, one {# turn} other {# turns}} ({messages, plural, one {# message} other {# messages}}) queued · In elapsed time, m means minutes.",
+  "composerConversationQueuedFallback": "{count, plural, one {# message} other {# messages}} waiting in the conversation.",
   "composerConversationResponse": "Compare the retry intervals on either side of the spike. Check whether requests spent most of their time waiting for the fourth attempt.",
   "composerConversationRunNext": "Run next turn",
   "composerConversationSent": "Message sent.",

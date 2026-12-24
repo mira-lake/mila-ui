@@ -19,6 +19,86 @@ import (
 	"github.com/mira-lake/mila-ui/x/meter"
 )
 
+func TestComposerConversationMergedQueueFeedback(t *testing.T) {
+	var d composerConversationDemo
+	d.seed("en")
+	t.Cleanup(d.close)
+	state := &d.toolbar.Composer
+	a := state.EnqueueBlock("Compare p95", nil, nil)
+	b := state.EnqueueBlock("Include retry counts", nil, nil)
+	if !state.MergeBlocks(b.ID, a.ID) {
+		t.Fatal("could not merge the two messages")
+	}
+	for locale, counts := range map[string]string{"en": "1 turn (2 messages)", "zh-Hans": "1 轮（共 2 条消息）"} {
+		if got := d.queueFeedback(locale); !strings.Contains(got, "1t · 2m") || !strings.Contains(got, counts) {
+			t.Errorf("%s merged queue feedback = %q, want 1t · 2m and %q", locale, got, counts)
+		}
+	}
+	d.preferences.QueueEnabled.Set(false)
+	if got := d.queueFeedback("en"); !strings.Contains(got, "2 messages") {
+		t.Fatalf("expected one bubble per message, got %q", got)
+	}
+}
+
+func TestComposerConversationQueueReceipts(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-07")
+	tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+	d := &s.Composers.ConversationForm
+	check := func(want string) {
+		t.Helper()
+		tt.Frame()
+		if got := d.tray.LastDetail; got != want || (want != "" && !tt.HasText(want)) {
+			t.Fatalf("conversation receipt = %q, want %q visible", got, want)
+		}
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+	mustClick(t, tt, "Message composer")
+	tt.Type("Compare")
+	tt.Key(0, ui.KeyEnter)
+	check(d.queueFeedback("en"))
+	d.preferences.QueueEnabled.Set(false)
+	check("1 message waiting in the conversation.")
+	tt.SetLocale("zh-Hans")
+	check("对话区有 1 条待发消息。")
+	d.preferences.QueueEnabled.Set(true)
+	check(d.queueFeedback("zh-Hans"))
+	mustClick(t, tt, "管理编排与勾选范围合并")
+	mustClick(t, tt, "清空编排")
+	check("")
+
+	mustClick(t, tt, "消息输入框")
+	tt.Type("/compact")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	check("/compact 等待执行。")
+	tt.Type("Retry")
+	tt.Key(0, ui.KeyEnter)
+	check(d.queueFeedback("zh-Hans"))
+	tt.SetLocale("en")
+	check(d.queueFeedback("en"))
+	mustClick(t, tt, "Manage queue and batch merge")
+	mustClick(t, tt, "Remove #1 Retry")
+	check("/compact is waiting to run.")
+	mustClick(t, tt, "Remove /compact · Hard barrier")
+	check("")
+
+	mustClick(t, tt, "Message composer")
+	tt.Type("Next")
+	tt.Key(0, ui.KeyEnter)
+	mustClick(t, tt, "Pause automatic queue dispatch")
+	check(composerOrchCopy("en", "FeedbackQueuePaused"))
+	d.preferences.QueueEnabled.Set(false)
+	check("1 message waiting in the conversation.")
+	d.preferences.QueueEnabled.Set(true)
+	check(composerOrchCopy("en", "FeedbackQueuePaused"))
+	mustClick(t, tt, "Stop")
+	d.preferences.QueueEnabled.Set(false)
+	check("Current turn stopped.")
+}
+
 func TestComposerConversationOrderAndPayload(t *testing.T) {
 	module, ok := lookupBrowserModule("composer")
 	if !ok {

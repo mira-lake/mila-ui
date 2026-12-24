@@ -1339,6 +1339,19 @@
       }
     }
   },
+  "@composerConversationQueue": {
+    "placeholders": {
+      "messages": {
+        "type": "int"
+      },
+      "summary": {
+        "type": "String"
+      },
+      "turns": {
+        "type": "int"
+      }
+    }
+  },
   "@composerConversationQueuedFallback": {
     "placeholders": {
       "count": {
@@ -5926,6 +5939,7 @@
   "composerCompletionStageDemo": "补全演示",
   "composerCompletionStageSettings": "匹配设置",
   "composerCompletionTitle": "补全与引用",
+  "composerConversationCompactQueued": "/compact 等待执行。",
   "composerConversationComplete": "完成当前 Turn",
   "composerConversationCompleted": "当前 Turn 已完成。",
   "composerConversationDispatched": "已启动第 {round} 轮：{label}",
@@ -5946,7 +5960,8 @@
   "composerConversationHistory7Response": "把两个时间和各次尝试的次数记在一起。改默认行为前，按同样的流量再跑一遍。如果延迟分布又变了，也能回头找到这次的对照。",
   "composerConversationHistory8Request": "下一轮我先看哪个数字？",
   "composerConversationHistory8Response": "先看下一轮的 p95。",
-  "composerConversationQueuedFallback": "已加入对话区极简待发气泡（当前 {count} 条排队中）。",
+  "composerConversationQueue": "{summary} 表示待发 {turns} 轮（共 {messages} 条消息），耗时中的 m 表示分钟。",
+  "composerConversationQueuedFallback": "对话区有 {count} 条待发消息。",
   "composerConversationResponse": "先比较尖峰前后的重试间隔，确认请求耗时是否主要集中在等待第四次重试。",
   "composerConversationRunNext": "运行下一 Turn",
   "composerConversationSent": "消息已发送。",
