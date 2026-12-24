@@ -272,3 +272,53 @@ func TestTableOfContentsReadingLineFollowsPage(t *testing.T) {
 		t.Fatal("page and directory did not settle")
 	}
 }
+
+func TestTableOfContentsHomeWhilePageUpdatesReadingLine(t *testing.T) {
+	for _, tc := range []struct {
+		target, current string
+		reduced         bool
+	}{{"区域限制公告", "保密与合规", false}, {"回到官方原文", "公告给出的理由", true}} {
+		t.Run(tc.target, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/TableOfContents-01")
+			page := s.documentState()
+			*page.collapsed("go-code") = false
+			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduced}})
+			tt.SetLocale("en")
+			tt.Advance(time.Second)
+			reader := &s.contentsDemo().reader
+			top := page.viewport.LayoutBounds().Y
+			page.Scroll.ScrollTo(0, reader.View().LayoutBounds().Y-top+313)
+			tt.Advance(time.Second)
+			reader.Scroll().ScrollTo(0, reader.Scroll().MaxY())
+			tt.Advance(time.Second)
+			row, ok := tt.AccessByRole(ui.RoleButton, tc.target)
+			if !ok || row.Offscreen {
+				t.Fatalf("missing visible directory entry %q", tc.target)
+			}
+			tt.ClickAt(row.Bounds.Center())
+			tt.Advance(time.Second)
+			if row, ok := tt.AccessByRole(ui.RoleButton, tc.target); !ok || !row.Focused || row.Current != ui.CurrentLocation {
+				t.Fatalf("jump did not select %q: %+v", tc.target, row)
+			}
+
+			// Showing the focused row moves the page and changes the reading line.
+			tt.Key(0, ui.KeyHome)
+			tt.Advance(time.Second)
+			first, ok := tt.AccessByRole(ui.RoleButton, "消费者服务条款")
+			if !ok || !first.Focused || first.Offscreen || first.Bounds.Y < top {
+				t.Errorf("Home left first row at %v, focused=%v offscreen=%v, page top=%g", first.Bounds, first.Focused, first.Offscreen, top)
+			}
+			if row, ok := tt.AccessByRole(ui.RoleButton, tc.current); !ok || row.Current != ui.CurrentLocation {
+				t.Errorf("reading marker did not follow the page: %+v", row)
+			}
+			reader.Scroll().ScrollTo(0, reader.Scroll().MaxY())
+			tt.Advance(2 * time.Second)
+			if last, ok := tt.AccessByRole(ui.RoleButton, "回到官方原文"); !ok || last.Current != ui.CurrentLocation || last.Offscreen || galleryPending(tt) {
+				t.Errorf("directory did not follow subsequent article scroll: %+v, pending=%v", last, galleryPending(tt))
+			}
+		})
+	}
+}
