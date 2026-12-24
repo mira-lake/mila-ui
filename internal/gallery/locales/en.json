@@ -3286,6 +3286,7 @@
   "codeEditorFailureSimulation": "You can still edit and save your draft.",
   "codeEditorFoldGreet": "Fold Greet function",
   "codeEditorHighlightLanguage": "Highlight language (same text)",
+  "codeEditorNoItemMatches": "No matches for \"item\".",
   "codeEditorOutcome": "Simulated save outcome",
   "codeEditorReadOnly": "Read-only",
   "codeEditorReconcile": "Reconcile the save request",

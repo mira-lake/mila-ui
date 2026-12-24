@@ -2,6 +2,8 @@
 package codeeditorexamples
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -110,7 +112,7 @@ func CodeEditor05(view *editor.State) {
 func CodeEditor06(view *editor.State) {
 	// Outside View: retain view (*editor.State) with LanguageNamed("typescript").
 	ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
-		codeeditor.CodeEditor(view, codeeditor.Options{
+		input := codeeditor.CodeEditor(view, codeeditor.Options{
 			Title:     prop.Str("report.tsx"),
 			Style:     codeblock.CodeStyleMila,
 			ColorMode: codeblock.CodeColorAuto,
@@ -118,10 +120,30 @@ func CodeEditor06(view *editor.State) {
 			Copy:      true,
 			Height:    320,
 		})
-		button.Button("Select all matches", button.Options{}).OnClick(func() {
-			view.Select(15, 19)
+		const message = "No matches for \"item\"."
+		noMatches := ui.NewSignal(false)
+		type source struct {
+			buffer  *editor.Buffer
+			version uint64
+		}
+		ui.Watch(func() source { return source{view.Buffer, view.Version()} }, func(_, _ source) {
+			noMatches.Set(false)
+		})
+		button.Button("Select all \"item\"", button.Options{}).OnClick(func() {
+			input.Focus()
+			const target = "item"
+			// Select and strings.Index both use byte offsets.
+			start := strings.Index(view.Buffer.String(), target)
+			noMatches.Set(start < 0)
+			if start < 0 {
+				ui.Current().Announce(message)
+				return
+			}
+			view.Select(start, start+len(target))
 			view.Run(editor.SelectAllMatches)
 		})
+		ui.Text(message).Role(ui.RoleStatus).Hidden(func() bool { return !noMatches.Get() }).
+			Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
 	})
 }
 

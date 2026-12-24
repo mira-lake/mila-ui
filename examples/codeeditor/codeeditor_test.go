@@ -2,6 +2,7 @@ package codeeditorexamples_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -139,7 +140,8 @@ func TestCodeEditor01Through07Smoke(t *testing.T) {
 	t.Run("CodeEditor-06", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-		view := codeeditorexamples.NewState(sampleMatches, "typescript")
+		source := "// 表格\n" + sampleMatches
+		view := codeeditorexamples.NewState(source, "typescript")
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.SpaceGroup)).Children(func() {
@@ -147,16 +149,54 @@ func TestCodeEditor01Through07Smoke(t *testing.T) {
 			})
 		}, 960, 640)
 		defer tt.Close()
-		if err := tt.Click("Select all matches"); err != nil {
-			t.Fatalf("click Select all matches: %v", err)
+		selectItems := func() {
+			t.Helper()
+			if err := tt.Click(`Select all "item"`); err != nil {
+				t.Fatal(err)
+			}
 		}
-		focusEditor(t, tt, "report.tsx")
-		view.Select(15, 19)
-		view.Run(editor.SelectAllMatches)
-		tt.Frame()
+		tt.UseScreenReader()
+		selectItems()
 		tt.Type("value")
-		if strings.Count(view.Buffer.String(), "value") != 3 {
-			t.Fatalf("CodeEditor-06 multi-cursor edit failed: %q", view.Buffer.String())
+		want := strings.ReplaceAll(source, "item", "value")
+		if got := view.Buffer.String(); got != want {
+			t.Fatalf("multi-cursor edit = %q, want %q", got, want)
+		}
+		tt.Key(ui.Shift, ui.KeyLeft)
+		selections := view.Selections()
+		if got := view.SelectedText(); got != "e\ne\ne" {
+			t.Fatalf("selected text before miss = %q", got)
+		}
+		const message = `No matches for "item".`
+		if got := tt.Announcements(); slices.Contains(got, message) {
+			t.Fatalf("successful edit announced a miss: %v", got)
+		}
+		for attempt := 1; attempt <= 2; attempt++ {
+			selectItems()
+			if got := tt.Announcements(); !slices.Equal(got, []string{message}) {
+				t.Fatalf("miss %d announced %v, want %q once", attempt, got, message)
+			}
+		}
+		if got := view.Selections(); !slices.Equal(got, selections) || view.Buffer.String() != want {
+			t.Fatalf("miss changed selections or text: %v, %q", got, view.Buffer.String())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleStatus, message); !ok {
+			t.Fatal("missing no-match feedback")
+		}
+		tt.Key(ui.Cmd, ui.KeyZ)
+		if got := view.Buffer.String(); got != source || tt.HasExactText(message) {
+			t.Fatalf("undo did not restore matches and clear feedback: %q", got)
+		}
+		selectItems()
+		if got := view.SelectedText(); got != "item\nitem\nitem" {
+			t.Fatalf("selected text after undo = %q", got)
+		}
+		tt.Key(0, ui.KeyEscape)
+		if got := view.Selections(); len(got) != 1 {
+			t.Fatalf("Escape left multiple selections: %v", got)
+		}
+		if got := tt.Announcements(); slices.Contains(got, message) {
+			t.Fatalf("restoring matches repeated the miss: %v", got)
 		}
 	})
 
@@ -178,6 +218,39 @@ func TestCodeEditor01Through07Smoke(t *testing.T) {
 			t.Fatal("missing CodeEditor-07 editor")
 		}
 	})
+}
+
+func TestCodeEditor06MissOnBufferChange(t *testing.T) {
+	ui.TakeTurn(t)
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	view := codeeditorexamples.NewState("row", "typescript")
+	tt := ui.NewTester(func() {
+		theme.AdoptAppearance(app)
+		codeeditorexamples.CodeEditor06(view)
+	}, 960, 640)
+	defer tt.Close()
+
+	focusEditor(t, tt, "report.tsx")
+	tt.Key(ui.Cmd, ui.KeyA)
+	if err := tt.Click(`Select all "item"`); err != nil {
+		t.Fatal(err)
+	}
+	const message = `No matches for "item".`
+	if view.SelectedText() != "row" || !tt.HasExactText(message) {
+		t.Fatal("expected a miss with the current selection intact")
+	}
+
+	// The new buffer resets the selection, notifying the mounted editor.
+	replacement := editor.NewBuffer("item")
+	if replacement.Version() != view.Buffer.Version() {
+		t.Fatal("expected buffers with the same text version")
+	}
+	view.Buffer = replacement
+	view.Refresh()
+	tt.Frame()
+	if tt.HasExactText(message) {
+		t.Fatal("replacement buffer inherited the previous miss")
+	}
 }
 
 func TestCodeEditor08Through13Smoke(t *testing.T) {

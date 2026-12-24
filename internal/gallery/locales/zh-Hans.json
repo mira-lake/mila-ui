@@ -5804,6 +5804,7 @@
   "codeEditorFailureSimulation": "当前草稿仍可编辑和保存。",
   "codeEditorFoldGreet": "折叠 Greet 函数",
   "codeEditorHighlightLanguage": "高亮语言（保留原文）",
+  "codeEditorNoItemMatches": "未找到 item。",
   "codeEditorOutcome": "模拟保存结果",
   "codeEditorReadOnly": "只读",
   "codeEditorReconcile": "核对原保存结果",

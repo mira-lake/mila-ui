@@ -35,6 +35,7 @@ type codeEditorDemo struct {
 	Document                                      *codeeditor.FileDocument
 	Selected, Language, Style, ColorMode, Outcome *ui.Signal[string]
 	wrap, readOnly                                *ui.Signal[bool]
+	itemMiss                                      *ui.Signal[*uint64]
 	revision                                      *ui.Signal[uint64]
 	cancelSave                                    func()
 	Pending                                       *codeEditorPending
@@ -78,6 +79,7 @@ func newCodeEditorDemo(index int) *codeEditorDemo {
 		source = "package sample\n\nfunc greet() string {\n\treturn \"hello\"\n}\n\nfunc farewell() string {\n\treturn \"hello again\"\n}\n"
 	}
 	if index == 5 {
+		d.itemMiss = ui.NewSignal[*uint64](nil)
 		source = "const first = \"item\";\nconst second = \"item\";\nconst third = \"item\";\n"
 		language = "typescript"
 	}
@@ -446,6 +448,37 @@ func renderCodeEditorSaveReceipt(doc *codeeditor.FileDocument) {
 	})
 }
 
+func (s *State) renderSelectItemsButton(d *codeEditorDemo, message func() string) {
+	c := ui.Current()
+	state := d.Views[0]
+	if w := s.window; w != nil {
+		// A detail can stay mounted off-page or remount on a language change.
+		ui.Watch(w.route.Get, func(route, _ *galleryRoute) {
+			ui.OnCleanup(func() {
+				if w.route.Peek() != route {
+					d.itemMiss.Set(nil)
+				}
+			})
+		})
+	} else {
+		ui.OnCleanup(func() { d.itemMiss.Set(nil) })
+	}
+	label := func() string { return editorCopy(c.Locale(), "SelectAllMatches") }
+	button.Button(label, button.Options{}).OnClick(func() {
+		d.Handles[0].Focus()
+		const target = "item"
+		start := strings.Index(state.Buffer.String(), target)
+		if start < 0 {
+			d.itemMiss.Set(new(state.Buffer.Version()))
+			c.Announce(message())
+			return
+		}
+		d.itemMiss.Set(nil)
+		state.Select(start, start+len(target))
+		state.Run(editor.SelectAllMatches)
+	})
+}
+
 func (s *State) codeEditorDetail(index int) documentDetail {
 	var d *codeEditorDemo
 	if s.Browser.ModuleStageOnly {
@@ -469,12 +502,9 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 			c := ui.Current()
 			if index != 8 && index != 9 && index != 10 {
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+					noMatchText := func() string { return editorCopy(c.Locale(), "NoItemMatches") }
 					if index == 5 {
-						button.Button(editorCopy(c.Locale(), "SelectAllMatches"), button.Options{}).OnClick(func() {
-							d.Handles[0].Focus()
-							state.Select(15, 19)
-							state.Run(editor.SelectAllMatches)
-						})
+						s.renderSelectItemsButton(d, noMatchText)
 					}
 					if index == 6 {
 						button.Button(editorCopy(c.Locale(), "FoldGreet"), button.Options{}).OnClick(func() { d.Handles[0].Focus(); state.Fold(3) })
@@ -485,6 +515,12 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 						d.revision.Set(d.revision.Peek() + 1)
 					})
 					checkbox.Checkbox(d.readOnly, checkbox.Options{Label: func() string { return editorCopy(c.Locale(), "ReadOnly") }})
+					if index == 5 {
+						ui.Text(noMatchText).Role(ui.RoleStatus).Hidden(func() bool {
+							version := d.itemMiss.Get()
+							return version == nil || *version != state.Version()
+						}).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+					}
 				})
 			}
 			if index == 7 {
