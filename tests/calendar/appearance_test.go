@@ -166,6 +166,12 @@ func TestCalendarRangePreviewBand(t *testing.T) {
 			if got := sample(nov13); got == canvasRGBA {
 				t.Fatalf("forward hover preview did not tint interior day nov13 (%v)", got)
 			}
+			if got := sample(nov13); pixelWithinOne(got, theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)) {
+				t.Fatalf("preview and selected range share the same interior fill %v", got)
+			}
+			if tt.MustAccessByRole(ui.RoleButton, "November 13, 2026").Selected {
+				t.Fatal("hover preview selected an interior day")
+			}
 			if !pixelWithinOne(sample(nov10), tok.Action.Primary) {
 				t.Fatalf("start endpoint changed during preview: got %v", sample(nov10))
 			}

@@ -188,6 +188,15 @@ func TestCalendarMultipleAndReadonly(t *testing.T) {
 	if events != 3 {
 		t.Fatal("readonly selection")
 	}
+
+	v := value.Peek()
+	v.DateRange = calendar.DateRange{Start: today, End: today.AddDate(0, 0, 2)}
+	value.Set(v)
+	tt.Frame()
+	if tt.MustAccessByRole(ui.RoleButton, "November 13, 2026").Selected ||
+		!tt.MustAccessByRole(ui.RoleButton, "November 16, 2026").Selected {
+		t.Fatal("multiple selection must reflect Days alone")
+	}
 }
 
 func TestCalendarUnitSelection(t *testing.T) {

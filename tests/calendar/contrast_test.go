@@ -96,7 +96,7 @@ func checkTodayDotAndNumeralInRangeWash(t *testing.T, o theme.AppearanceOptions,
 	tt.Frame()
 	e := cell(end)
 	tt.MoveTo(ui.Point{X: e.X + e.W/2, Y: e.Y + e.H/2})
-	check("preview middle", tok.Selection.Surface)
+	check("preview middle", tok.Surface.Hover)
 	tt.MoveTo(ui.Point{X: x, Y: y})
 	check("preview end", tok.Selection.SurfaceHover)
 	tt.Press(ui.Point{X: x, Y: y}, 0)

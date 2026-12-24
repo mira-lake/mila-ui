@@ -444,7 +444,7 @@ func buildCalendarPreviewMemo(
 ) *ui.Memo[*calendarcore.PreviewState] {
 	return ui.NewMemoFunc(func() *calendarcore.PreviewState {
 		sn := calMemo.Get()
-		if sn == nil || sn.state == nil {
+		if sn == nil || sn.state == nil || sn.mode == Multiple {
 			return &calendarcore.PreviewState{}
 		}
 		var candidate time.Time
@@ -576,6 +576,7 @@ func mountCalendarDayGrid(
 							text:         sn.dayNumbers[slot],
 							label:        sn.dayLabels[slot],
 							role:         role,
+							multiple:     sn.mode == Multiple,
 							previewStart: previewStart,
 							today:        calendarcore.SameDate(day, sn.today),
 							outside:      day.Month() != month.Month(),
@@ -860,7 +861,7 @@ func buildCalendarCurrentAction(
 		},
 	).Disabled(func() bool { return specMemo.Get().disabled })
 	styleCalendarHeaderText(action,
-		paintutil.MutedCaption(tokens),
+		paintutil.CaptionSize(tokens),
 		s.Padding(0, theme.SpaceMicro),
 	)
 	mount.BindGuardedClick(action, nil, func() {
