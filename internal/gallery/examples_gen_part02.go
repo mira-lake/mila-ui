@@ -685,9 +685,9 @@ breadcrumb.Breadcrumb(items, breadcrumb.Options{
 	case "Breadcrumb-05":
 		return `items := []breadcrumb.Item{
 	{ID: "home", Label: "Home", URL: "https://github.com/mira-lake/mila-ui"},
-	{ID: "workspace", Label: "Workspace", URL: "https://github.com/mira-lake/mila-ui/tree/main"},
-	{ID: "design", Label: "Design guidelines", URL: "https://github.com/mira-lake/mila-ui/blob/main/ui/theme/theme.go"},
-	{ID: "components", Label: "Components", URL: "https://github.com/mira-lake/mila-ui/tree/main/ui"},
+	{ID: "workspace", Label: "Repository root", URL: "https://github.com/mira-lake/mila-ui/tree/main"},
+	{ID: "design", Label: "Theme source (theme.go)", URL: "https://github.com/mira-lake/mila-ui/blob/main/ui/theme/theme.go"},
+	{ID: "components", Label: "Component source", URL: "https://github.com/mira-lake/mila-ui/tree/main/ui"},
 	{ID: "current", Label: "Breadcrumb"},
 }
 breadcrumb.Breadcrumb(items, breadcrumb.Options{

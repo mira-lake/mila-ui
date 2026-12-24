@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -42,6 +43,9 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 				want := []string{repositoryURL + "/tree/test-revision/ui", repositoryURL + "/blob/test-revision/ui/theme/theme.go"}
 				if index == 4 {
 					want[0] = repositoryURL + "/tree/test-revision"
+					mustClick(t, tt, trigger)
+					mustClick(t, tt, breadcrumbCopy("zh-Hans", "Source"))
+					want = append(want, repositoryURL+"/tree/test-revision/ui")
 				}
 				if got := tt.OpenedURLs(); !slices.Equal(got, want) {
 					t.Errorf("%s source destinations: got %v, want %v", entry.Code, got, want)
@@ -74,6 +78,25 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 		s.Close()
 		if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+want+"\n}", 0); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestBreadcrumbCollapsedCopyMatchesEnglishDestinations(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Breadcrumb-05")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Copy: Breadcrumb-05 · Go")
+	code := tt.Clipboard()
+	if code != compiledExample("Breadcrumb-05") {
+		t.Fatal("copied code differs from the compiled example")
+	}
+	for _, item := range breadcrumbItems(4, "en", "main")[1:4] {
+		if !strings.Contains(code, fmt.Sprintf("Label: %q, URL: %q", item.Label, item.URL)) {
+			t.Errorf("missing destination for %q in copied code", item.ID)
 		}
 	}
 }

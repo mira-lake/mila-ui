@@ -39,7 +39,7 @@ func breadcrumbItems(index int, language, ref string) []breadcrumb.Item {
 	themeSource := repositoryURL + "/blob/" + ref + "/ui/theme/theme.go"
 	targets := []string{repositoryURL, components, ""}
 	if index == 4 {
-		labels = []string{"Home", "Workspace", "Design", "Components", "Current"}
+		labels = []string{"Home", "Workspace", "Design", "Source", "Current"}
 		ids = []string{"home", "workspace", "design", "components", "current"}
 		targets = []string{repositoryURL, workspace, themeSource, components, ""}
 	}
@@ -83,10 +83,14 @@ func (s *State) breadcrumbSections(index int) documentDetail {
 	if s.Browser.ModuleStageOnly {
 		d = &s.Breadcrumbs.Modules[index]
 	}
+	title := breadcrumbCopy(s.locale, "Usage")
+	if index == 4 {
+		title = breadcrumbCopy(s.locale, "CollapsedUsage")
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
-			Title: breadcrumbCopy(s.locale, "Usage"),
+			Title: title,
 			Preview: func(_ float32) {
 				ui.Column().Style(style.MaxWidth(640), style.MinWidth(0)).Children(func() { renderBreadcrumb(index, d, s.sourceRef()) })
 			},

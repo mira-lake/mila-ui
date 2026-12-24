@@ -146,6 +146,10 @@ func newStepperFamily() stepperFamily {
 		f.Modules[i] = newStepperDemo(i)
 		f.Previews[i] = newStepperDemo(i)
 	}
+	// Only the detail page includes the retry control for the failed step.
+	for _, d := range []*stepperDemo{&f.Modules[4], &f.Previews[4]} {
+		d.detailKeys[d.Model.Current()] = "FailureSummary"
+	}
 	return f
 }
 
