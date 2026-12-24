@@ -336,8 +336,11 @@ func renderMessageImagesWithStyle(d *messageImagesDemo, codeStyle codeblock.Code
 				button.CopyButton(messageCopy(locale, "CopyReply"), body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 			})
 		})
+		// Viewer tracks its anchor's visibility. Keep it in view while any
+		// part of the message column is visible in the document scroll.
+		imageviewer.Viewer(&d.Viewer, imageviewer.Options{Actions: actions}).
+			Key("message-viewer").Style(style.Height(style.Percent(100))).IgnoreInput(true)
 	})
-	imageviewer.Viewer(&d.Viewer, imageviewer.Options{Actions: actions}).Key("message-viewer")
 }
 
 func messageImageLabel(locale string, m *imageMessage, im *messageImage) string {

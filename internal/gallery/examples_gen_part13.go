@@ -231,6 +231,10 @@ speechbubble.Bubble(speechbubble.Options{
 			}
 		})
 	},
+}).Children(func() {
+	// Keep the viewer anchor visible when the top of the message scrolls away.
+	imageviewer.Viewer(&message.Viewer, imageviewer.Options{}).
+		Style(style.Height(style.Percent(100))).IgnoreInput(true)
 })
 // The assistant reply is ordinary Markdown, outside the user message.
 ui.Column().Key("assistant-reply").Style(style.Width(style.Fill), style.MinWidth(0),
@@ -246,8 +250,7 @@ ui.Column().Key("assistant-reply").Style(style.Width(style.Fill), style.MinWidth
 			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
 		})
 	})
-})
-imageviewer.Viewer(&message.Viewer, imageviewer.Options{})`, "examples/speechbubble/speechbubble.go", true
+})`, "examples/speechbubble/speechbubble.go", true
 	case "SpeechBubble-05":
 		return `text := "/review Please run $visual-review on @ui/speechbubble/inlinetag.go and @internal/gallery/ to check baseline alignment and themes, compare line height against [Image #1], and verify edge cases in [Paste #1]."
 speechbubble.Bubble(speechbubble.Options{

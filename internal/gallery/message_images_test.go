@@ -48,7 +48,7 @@ func TestMessageImagesHistoryClosesOriginal(t *testing.T) {
 	label := messageImageLabel("en", message, original)
 	mustClick(t, tt, label)
 	tt.Advance(time.Second)
-	if !d.Viewer.IsOpen() {
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Image 1 of 1"); !ok || !d.Viewer.IsOpen() {
 		t.Fatal("original did not open on the attachment route")
 	}
 	request := d.Viewer.Request()
@@ -77,6 +77,66 @@ func TestMessageImagesHistoryClosesOriginal(t *testing.T) {
 	tt.Advance(time.Second)
 	if d.Viewer.IsOpen() || !tt.Focused(label) {
 		t.Fatal("Escape did not close the reopened original and return focus")
+	}
+}
+
+func TestMessageImagesScrolledPreview(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/SpeechBubble-04")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	d := &s.MessageImages.Form
+	mustClick(t, tt, "Show all")
+	tt.Advance(time.Second)
+	d.ImageCount.Set(4)
+	tt.Advance(time.Second)
+	tt.Scroll(d.Fallback.Bounds().Center(), 0, 440)
+	tt.Advance(time.Second)
+	m := (*d.Messages.Peek())[0]
+	images := d.images(m)
+	mustClick(t, tt, messageCopy("en", "RetryNamed", map[string]any{"name": images[3].Name}))
+	tt.Advance(time.Second)
+	before := d.Fallback.Bounds()
+	if before.Y >= 0 || d.Viewer.IsOpen() {
+		t.Fatalf("expected a scrolled message after retry, got bounds=%v open=%t", before, d.Viewer.IsOpen())
+	}
+
+	checkDialog := func(position int) {
+		t.Helper()
+		want := images[position-1]
+		if !d.Viewer.IsOpen() || d.Viewer.Request().Origin != d.origin(m, want) || d.Viewer.Current().Image != want.Image.Peek() {
+			t.Fatalf("expected an opening for %s, got %v", want.Name, d.Viewer.Request())
+		}
+		if dialog, ok := tt.AccessByRole(ui.RoleDialog, fmt.Sprintf("Image %d of 4", position)); !ok || dialog.Offscreen {
+			t.Fatalf("opened %s without a visible dialog", want.Name)
+		}
+	}
+	mustClick(t, tt, messageImageLabel("en", m, images[0]))
+	checkDialog(1)
+	mustClick(t, tt, messageCopy("en", "Next"))
+	checkDialog(2)
+	mustClick(t, tt, messageCopy("en", "Next"))
+	checkDialog(4)
+	last := messageImageLabel("en", m, images[3])
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if !tt.Focused(last) || d.Viewer.IsOpen() || d.Fallback.Bounds() != before {
+		t.Fatal("Escape did not restore focus to the displayed attachment in place")
+	}
+	tt.Key(0, ui.KeyEnter)
+	checkDialog(4)
+	mustClick(t, tt, "Close image viewer")
+	tt.Advance(time.Second)
+	if !tt.Focused(last) || d.Viewer.IsOpen() || d.Fallback.Bounds() != before {
+		t.Fatal("close did not restore focus to the keyboard opener in place")
+	}
+	tt.Scroll(before.Center(), 0, -440)
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleDialog, ""); ok || d.Viewer.IsOpen() || d.Fallback.Bounds().Y < 0 {
+		t.Fatal("scrolling back did not return to the message without a viewer")
 	}
 }
 
