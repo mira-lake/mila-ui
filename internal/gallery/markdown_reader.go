@@ -704,14 +704,18 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 				for _, p := range markdownPartial {
 					choices = append(choices, picker.SelectOption{ID: p.ID, Label: markdownCopy(c.Locale(), "Partial"+p.ID)})
 				}
-				picker.Select(d.Choice, choices, picker.SelectOptions{Label: prop.Str(markdownCopy(c.Locale(), "PartialInput"))}).Style(style.Width(220)).OnChange(func() {
-					for _, p := range markdownPartial {
-						if p.ID == d.Choice.Peek() {
-							d.Source.Set(p.Open)
-							d.Done.Set(false)
+				picker.Select(d.Choice, choices, picker.SelectOptions{
+					Label: prop.Str(markdownCopy(c.Locale(), "PartialInput")),
+					OnChange: func() {
+						for _, p := range markdownPartial {
+							if p.ID == d.Choice.Peek() {
+								d.Source.Set(p.Open)
+								d.Done.Set(false)
+								return
+							}
 						}
-					}
-				})
+					},
+				}).Style(style.Width(220))
 				button.Button(markdownCopy(c.Locale(), "CompleteSyntax"), button.Options{}).Style(style.AlignSelf(style.Start)).KeepFocus().OnClick(func() {
 					for _, p := range markdownPartial {
 						if p.ID == d.Choice.Peek() {
