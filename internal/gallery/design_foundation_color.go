@@ -121,14 +121,14 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 			ui.Text(foundationCopy(locale, "LiveCatalogMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			owner := ui.Column().Style(style.Width(style.Fill))
 			group := s.designFoundationDemo().ensureCatalogGroup()
-			copyToken, feedback := foundationClipboard(locale, true)
+			bind, feedback := s.designFoundationDemo().clipboard.section(locale, true)
 			options := s.foundationOptions()
 			owner.Children(func() {
 				s.documentExample(documentExampleOptions{
 					ID:       "foundation-live-catalog",
 					Label:    foundationCopy(locale, "LiveCatalogTitle"),
 					Code:     compiledExample("DesignFoundation-02#live-catalog"),
-					Preview:  func() { foundationCatalog(locale, group, options, s.setHighContrast, s.setHighContrastDiff, copyToken) },
+					Preview:  func() { foundationCatalog(locale, group, options, s.setHighContrast, s.setHighContrastDiff, bind) },
 					Feedback: feedback,
 				})
 			})

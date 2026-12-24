@@ -85,6 +85,7 @@ func renderFoundationSections(sections []documentReadingSection, width float32) 
 }
 
 type designFoundationDemo struct {
+	clipboard                foundationClipboard
 	selected                 *ui.Signal[bool]
 	toolbar                  foundationToolbar
 	tryOn                    foundationTryOnState
@@ -116,6 +117,8 @@ type designFoundationFamily struct {
 }
 
 func (f *designFoundationFamily) close() {
+	f.Form.clipboard.clear()
+	f.Module.clipboard.clear()
 	*f = designFoundationFamily{}
 }
 

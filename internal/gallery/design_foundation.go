@@ -34,9 +34,10 @@ type foundationTokenSwatch struct {
 	ring       bool
 }
 
-func foundationSwatchCard(item foundationTokenSwatch, copyToken func(string)) {
+func foundationSwatchCard(item foundationTokenSwatch, bind foundationCopyBinding) {
 	tokens := uitheme.TokensOf()
 	hex := ui.NewMemo(func() string { return foundationColorHex(item.color(tokens.Get())) })
+	target := bind(hex)
 	label := foundationCopy(ui.Current().Locale(), item.key)
 	value := func() string { return item.token + " (" + hex.Get() + ")" }
 	button.Button(func() string { return label + " " + item.token + " " + hex.Get() }, button.Options{
@@ -52,11 +53,14 @@ func foundationSwatchCard(item foundationTokenSwatch, copyToken func(string)) {
 				}))
 				ui.Text(label).Style(uitheme.TextRoleStyle(uitheme.TextCaption), style.FontWeight(style.Medium), style.TextColor(style.Palette.Text), style.SingleLine(true))
 				foundationText(item.token, uitheme.TextMono, foundationSecondary).Style(style.SingleLine(true))
-				ui.Text(hex).Style(uitheme.TextRoleStyle(uitheme.TextMono), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Row().Style(style.Align(style.Center), style.Gap(uitheme.SpaceInline)).Children(func() {
+					ui.Text(hex).Style(uitheme.TextRoleStyle(uitheme.TextMono), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+					target.mark()
+				})
 			})
 		},
 	}).Key(item.key).Style(style.Height(style.Auto), style.MinWidth(0), style.Padding(10, 12), foundationCopyFace(true)).
-		Tooltip(value).OnClick(func() { copyToken(value()) })
+		Tooltip(value).Description(target.message).OnClick(func() { target.copy(value()) })
 }
 
 func foundationCopyFace(swatch bool) style.Attr {
@@ -90,7 +94,7 @@ func (s *State) foundationWidth(section ui.Element, initial float32) func() floa
 	}).Get
 }
 
-func foundationSwatches(width func() float32, items []foundationTokenSwatch, copyToken func(string)) {
+func foundationSwatches(width func() float32, items []foundationTokenSwatch, bind foundationCopyBinding) {
 	tracks := func() style.TrackList {
 		w := width()
 		columns := 3
@@ -103,7 +107,7 @@ func foundationSwatches(width func() float32, items []foundationTokenSwatch, cop
 	}
 	ui.Box().Style(style.Width(style.Fill), style.Columns(tracks), style.Gap(10)).Children(func() {
 		for _, item := range items {
-			foundationSwatchCard(item, copyToken)
+			foundationSwatchCard(item, bind)
 		}
 	})
 }
@@ -113,7 +117,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 		{ID: "surfaces", OutlineKey: "foundationNavSurfaces", Title: foundationCopy(s.locale, "Surfaces"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "SurfacesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
-			copyToken, feedback := foundationClipboard(locale, false)
+			bind, feedback := s.designFoundationDemo().clipboard.section(locale, false)
 			options := s.foundationOptions()
 			section := ui.Column().Style(style.Width(style.Fill))
 			section.Children(func() {
@@ -133,7 +137,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 								{"TokenFocus", "tok.Focus.Ring", func(tok *uitheme.Tokens) style.Color { return tok.Focus.Ring }, true},
 								{"TokenSelection", "t.Selection", func(tok *uitheme.Tokens) style.Color { return tok.Native.Selection }, false},
 								{"TokenInverse", "tok.Surface.Inverse", func(tok *uitheme.Tokens) style.Color { return tok.Surface.Inverse }, false},
-							}, copyToken)
+							}, bind)
 						})
 					},
 					Settings: func() {
@@ -157,7 +161,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 		{ID: "colors", Title: foundationCopy(s.locale, "Colors"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "ColorMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
-			copyToken, feedback := foundationClipboard(locale, false)
+			bind, feedback := s.designFoundationDemo().clipboard.section(locale, false)
 			section := ui.Column().Style(style.Width(style.Fill))
 			section.Children(func() {
 				s.documentExample(documentExampleOptions{ID: "foundation-colors", Label: foundationCopy(locale, "Colors"), Code: compiledExample("DesignFoundation-01#colors"),
@@ -170,7 +174,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 								{"DestructiveFill", "p.Action.DangerFill", func(tok *uitheme.Tokens) style.Color { return tok.Action.DangerFill }, false},
 								{"Success", "t.Success", func(tok *uitheme.Tokens) style.Color { return tok.Native.Success }, false},
 								{"Warning", "t.Warning", func(tok *uitheme.Tokens) style.Color { return tok.Native.Warning }, false},
-							}, copyToken)
+							}, bind)
 							foundationTextContrast(locale)
 						})
 					},
