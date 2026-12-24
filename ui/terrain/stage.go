@@ -212,9 +212,9 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 			})
 			button.IconButton(i18n.Live(c, "terrainReset"), icons.RotateCcw(), btnStyle).Disabled(ownUnavailable).OnClick(func() {
 				if ready() {
-					s.TopView, m.Highlight = false, -1
+					s.TopView, m.Highlight = m.initialTop, -1
 					m.setSelected(s, "")
-					m.setView(false, narrowPeek())
+					m.setView(m.initialTop, narrowPeek())
 					m.refresh()
 				}
 			})

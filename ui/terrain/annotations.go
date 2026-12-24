@@ -12,8 +12,9 @@ import (
 )
 
 type terrainTick struct {
-	Text string
-	Box  ui.Rect
+	Text  string
+	Box   ui.Rect
+	Inset bool
 }
 
 type terrainAnnotations struct {
@@ -120,13 +121,13 @@ func measureTerrainAnnotations(tok *theme.Tokens, s *ActivityTerrainState, o Act
 func placeAnnotations(a terrainAnnotations, layout terraincore.AnnotationLayout) terrainAnnotations {
 	a.Day, a.Hour, a.Readout = ui.Rect(layout.Day), ui.Rect(layout.Hour), ui.Rect(layout.Readout)
 	for i, box := range layout.Days {
-		a.Days[i].Box = ui.Rect(box)
+		a.Days[i].Box, a.Days[i].Inset = ui.Rect(box), layout.InsetDays[i]
 		if box.W == 0 {
 			a.Days[i].Text = ""
 		}
 	}
 	for i, box := range layout.Hours {
-		a.Hours[i].Box = ui.Rect(box)
+		a.Hours[i].Box, a.Hours[i].Inset = ui.Rect(box), layout.InsetHours[i]
 		if box.W == 0 {
 			a.Hours[i].Text = ""
 		}

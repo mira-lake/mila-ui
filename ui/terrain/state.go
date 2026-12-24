@@ -180,12 +180,16 @@ func (s *ActivityTerrainState) Hour(day, hour int) (TerrainHour, bool) {
 }
 
 func (s *ActivityTerrainState) ensureSignals() {
-	if s.owner != s || s.revSig == nil {
-		s.owner = s
-		s.revSig = ui.NewSignal(s.dataRevision)
-		s.selSig = ui.NewSignal(s.Selected)
-		s.topSig = ui.NewSignal(s.TopView)
+	// Reconcile fields initialized between mounts without replacing signals
+	// that still have subscribers during a dynamic view change.
+	if s.owner == s && s.revSig != nil {
+		s.publish()
+		return
 	}
+	s.owner = s
+	s.revSig = ui.NewSignal(s.dataRevision).OwnedWrite()
+	s.selSig = ui.NewSignal(s.Selected).OwnedWrite()
+	s.topSig = ui.NewSignal(s.TopView).OwnedWrite()
 }
 
 func (s *ActivityTerrainState) publish() {

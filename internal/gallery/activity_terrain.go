@@ -18,6 +18,13 @@ import (
 
 var terrainIDs = []string{"terrain-week", "terrain-tokens", "terrain-top", "terrain-states"}
 
+const (
+	terrainLoaded = iota
+	terrainLoading
+	terrainFailed
+	terrainZero
+)
+
 func terrainCopy(language, key string) string { return galleryText(language, "terrain"+key) }
 
 type terrainFamily struct{ Forms, Modules [4]*terrainDemo }
@@ -32,7 +39,7 @@ type terrainDemo struct {
 
 func newTerrainDemo() *terrainDemo {
 	return &terrainDemo{
-		Metric: ui.NewSignal("Sessions"), Status: ui.NewSignal(0), Reduced: ui.NewSignal(false), selected: ui.NewSignal(""),
+		Metric: ui.NewSignal("Sessions"), Status: ui.NewSignal(terrainLoaded), Reduced: ui.NewSignal(false), selected: ui.NewSignal(""),
 	}
 }
 func (f *terrainFamily) form(index int) *terrainDemo {
@@ -55,8 +62,17 @@ func terrainDayLabels(language string) (days [7]string) {
 	return days
 }
 
+func (d *terrainDemo) zeroSnapshot(status int) bool {
+	if status == terrainLoading || status == terrainFailed {
+		// An in-flight or failed read keeps the last successful week.
+		last := d.Chart.Summary()
+		return last.KnownHours > 0 && last.ActiveHours == 0
+	}
+	return status == terrainZero
+}
+
 func (d *terrainDemo) adopt(index int, language string) {
-	metric, zero := d.Metric.Peek(), d.Status.Peek() == 3
+	metric, zero := d.Metric.Peek(), d.zeroSnapshot(d.Status.Peek())
 	days := terrainDayLabels(language)
 	hours := make([]terrain.TerrainHour, 0, 168)
 	for day := 0; day < 7; day++ {
@@ -122,9 +138,10 @@ func (d *terrainDemo) options(index int) terrain.ActivityTerrainOptions {
 	case 1:
 		o.Unit = prop.Str("tokens")
 	case 3:
-		o.Loading = func() bool { return d.Status.Get() == 1 }
+		o.LeadingControls = d.statusChoices
+		o.Loading = func() bool { return d.Status.Get() == terrainLoading }
 		o.Error = func() string {
-			if d.Status.Get() == 2 {
+			if d.Status.Get() == terrainFailed {
 				return terrainCopy(lang, "Failed")
 			}
 			return ""
@@ -140,7 +157,7 @@ func renderTerrain(index int, d *terrainDemo) {
 		metric string
 		zero   bool
 	}
-	readers.WatchChange(func() any { return data{d.Metric.Get(), d.Status.Get() == 3} }, func() { d.adopt(index, lang) })
+	readers.WatchChange(func() any { return data{d.Metric.Get(), d.zeroSnapshot(d.Status.Get())} }, func() { d.adopt(index, lang) })
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 		ui.Text(terrainCopy(lang, "Heading")).Style(theme.TextRoleStyle(theme.TextSection), style.TextColor(style.Palette.Text))
 		ui.Text(terrainCopy(lang, "Period")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
@@ -185,11 +202,6 @@ func (s *State) terrainSections(index int) documentDetail {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
 					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return terrainCopy(c.Locale(), "ReduceMotion") }})
-					if index == 3 {
-						for status, key := range []string{"Loaded", "Loading", "Error", "Zero"} {
-							button.Button(terrainCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Status.Set(status) })
-						}
-					}
 				})
 			},
 			Feedback: func() { chartSelectionFeedback(d.selected, terrainCopy(ui.Current().Locale(), "Selected")) },
@@ -202,6 +214,15 @@ func terrainCatalogEntry(index int) CatalogEntry {
 	id := terrainIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: 384 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动地形", Category: "数据展示", Topic: "activity-terrain", Guide: "terrain", sourceFile: "activity_terrain.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, sections: func(s *State) documentDetail { return s.terrainSections(index) }}
+}
+
+// Keep the actions above the status message and the variable-height summary.
+func (d *terrainDemo) statusChoices() {
+	lang := ui.Current().Locale()
+	for status, key := range []string{"Loaded", "Loading", "Error", "Zero"} {
+		button.Button(terrainCopy(lang, key), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).
+			OnClick(func() { d.Status.Set(status) })
+	}
 }
 
 func (d *terrainDemo) metricChoices() {
