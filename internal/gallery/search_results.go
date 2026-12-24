@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,7 +12,6 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
@@ -26,8 +26,9 @@ import (
 )
 
 type searchResultsReader struct {
-	State  *editor.State
-	Source *editor.State
+	State        *editor.State
+	Source       *editor.State
+	previewMount uint64
 }
 type searchReceipt struct {
 	request searchresults.Request
@@ -197,6 +198,46 @@ func (d *searchResultsDemo) reader(doc *searchresults.Document) *searchResultsRe
 	d.Readers[doc] = r
 	return r
 }
+
+// Keep the current hit visible under the native selection, even when the
+// reader selects other text. Only the active preview needs the accepted batch.
+func (d *searchResultsDemo) watchPreviewMatches(p searchresults.Preview, reader *searchResultsReader) {
+	// A replacement preview can take over the retained state before cleanup.
+	reader.previewMount++
+	mount := reader.previewMount
+	ui.OnCleanup(func() {
+		if reader.previewMount == mount {
+			reader.State.TextBackgrounds = nil
+		}
+	})
+	tokens := theme.TokensOf()
+	readers.WatchFunc(func() []editor.TextBackground {
+		if !p.Active() {
+			return nil
+		}
+		t := tokens.Get()
+		current, _ := d.Search.Selected()
+		var marks []editor.TextBackground
+		for _, hit := range d.Search.Results() {
+			if hit.Document() != p.Document {
+				continue
+			}
+			at := hit.Match()
+			color := t.Accent.Amber.SurfacePressed
+			if at == current.Match() {
+				color = t.Accent.Teal.SurfacePressed
+			}
+			marks = append(marks, editor.TextBackground{Start: at.Start, End: at.End, Color: color})
+		}
+		return marks
+	}, func(marks, _ []editor.TextBackground) {
+		if reader.previewMount == mount {
+			reader.State.TextBackgrounds = marks
+			reader.State.Refresh()
+		}
+	}, slices.Equal)
+}
+
 func (d *searchResultsDemo) open(result searchresults.Result) {
 	doc := result.Document()
 	r := d.reader(doc)
@@ -235,8 +276,7 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced u
 				ui.Text(text("Palette")).Style(theme.TextRoleStyle(theme.TextCaption), style.SingleLine(true))
 			}}).OnClick(palette)
 			ui.Row().Key("palette-keys").Style(style.Gap(4), style.Align(style.Center)).AccessHidden(true).Children(func() {
-				shortcut.Kbd("Ctrl", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: prop.True})
-				shortcut.Kbd("K", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: prop.True})
+				shortcut.Keys(shortcut.NewChord(ui.Cmd, ui.KeyK), shortcut.KeysOptions{Size: shortcut.CapSmall, Muted: prop.True})
 				ui.Text("→").Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 				shortcut.Kbd("Tab", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: prop.True})
 			})
@@ -260,49 +300,17 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced u
 						IconTint: iconTint,
 						OnSearch: func(r searchresults.Request) { d.submit(r, c.Now()) }, OnOpen: d.open,
 						Preview: func(p searchresults.Preview) ui.Element {
-							reader := d.reader(p.Document).State
+							reader := d.reader(p.Document)
 							p.OnReveal(func(result searchresults.Result) {
 								m := result.Match()
-								reader.Select(m.Start, m.End)
-								reader.Refresh()
+								reader.State.Select(m.Start, m.End)
+								reader.State.Refresh()
 							})
-							tok := theme.TokensOf()
-							type highlights struct {
-								query   string
-								current searchresults.Range
-								tint    style.Color
-							}
-							readers.WatchAny(func() any {
-								t := tok.Get()
-								alpha := float32(.28)
-								if t.Mode == theme.AppearanceDark {
-									alpha = .24
-								} else if t.Mode == theme.AppearanceBlack {
-									alpha = .32
-								}
-								h := highlights{query: d.Search.RanQuery(), tint: t.Accent.Amber.Mark.Alpha(alpha)}
-								if current, ok := d.Search.Selected(); ok && current.Document() == p.Document {
-									h.current = current.Match()
-								}
-								return h
-							}, func(next, _ any) {
-								h := next.(highlights)
-								q := searchmatch.Compile(h.query, searchmatch.ModeSubstring)
-								bgs := reader.TextBackgrounds[:0]
-								if !q.Empty() {
-									for _, sp := range q.Spans(p.Document.Text()) {
-										if sp.Matched && (sp.Start != h.current.Start || sp.End != h.current.End) {
-											bgs = append(bgs, editor.TextBackground{Start: sp.Start, End: sp.End, Color: h.tint})
-										}
-									}
-								}
-								reader.TextBackgrounds = bgs
-								reader.Refresh()
-							})
+							d.watchPreviewMatches(p, reader)
 							var selected ui.Element
 							body := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 							body.Children(func() {
-								selected = codeeditor.CodeEditor(reader, codeeditor.Options{Title: prop.Str(p.Document.Title()), Label: prop.Str(text("Preview")), Style: codeStyle, HideHeader: true}).Style(style.Height(func() style.Length { return style.Px(p.Height() - 28) }))
+								selected = codeeditor.CodeEditor(reader.State, codeeditor.Options{Title: prop.Str(p.Document.Title()), Label: prop.Str(text("Preview")), Style: codeStyle, HideHeader: true}).Style(style.Height(func() style.Length { return style.Px(p.Height() - 28) }))
 							})
 							searchresults.FadePreview(body, p.Reveal)
 							return selected
@@ -340,11 +348,15 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced u
 			})
 		})
 	})
-	commandpalette.Palette(&d.Palette, []commandpalette.Item(nil), commandpalette.Options{OnSearch: func(query string) {
-		d.Opened.Set(nil)
-		d.submit(d.Search.Begin(query), c.Now())
-		d.Search.FocusQuery()
-	}})
+	commandpalette.Palette(&d.Palette, []commandpalette.Item(nil), commandpalette.Options{
+		Placeholder: func() string { return paletteCopy(c.Locale(), "SearchPlaceholder") },
+		EmptyText:   func() string { return paletteCopy(c.Locale(), "SearchEmpty") },
+		OnSearch: func(query string) {
+			d.Opened.Set(nil)
+			d.submit(d.Search.Begin(query), c.Now())
+			d.Search.FocusQuery()
+		},
+	})
 }
 func (s *State) searchResultsSections() documentDetail {
 	module := s.Browser.ModuleStageOnly

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -72,7 +73,7 @@ func paletteItems(language string) []commandpalette.Item {
 	result[0].Shortcut = []string{"N"}
 	result[1].Shortcut = []string{"P"}
 	result[2].Shortcut = []string{"/"}
-	result[4].Shortcut = []string{"Ctrl", "⇧", "L"}
+	result[4].Shortcut = shortcut.NewChord(ui.Cmd|ui.Shift, ui.KeyL).Parts(shortcut.PlatformAuto)
 	result[5].IconColor = &style.Palette.Success
 	result[7].IconColor = &style.Palette.Warning
 	result[5].Meta = "DOC-109"
@@ -98,7 +99,14 @@ func renderCommandPalette(d *commandPaletteDemo, compact bool) {
 	d.shortcuts(scope)
 	scope.Children(func() {
 		if !compact {
-			ui.Text(func() string { return paletteCopy(c.Locale(), "Hint") }).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.55))
+			chord := shortcut.NewChord(ui.Cmd, ui.KeyK).Format(shortcut.PlatformAuto)
+			ui.Text(func() string {
+				hint := galleryText(c.Locale(), "paletteHint", map[string]any{"shortcut": chord})
+				if d.NoSearch.Get() {
+					return hint
+				}
+				return hint + "\n" + paletteCopy(c.Locale(), "SearchHint")
+			}).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.55))
 		}
 		ui.Row().Children(func() {
 			button.Button(func() string { return paletteCopy(c.Locale(), "Open") }, button.Options{Style: button.Style{Variant: button.Neutral}}).OnClick(d.open)
@@ -149,6 +157,8 @@ func renderCommandPalette(d *commandPaletteDemo, compact bool) {
 			},
 		}
 		if !d.NoSearch.Peek() {
+			o.Placeholder = func() string { return paletteCopy(c.Locale(), "SearchPlaceholder") }
+			o.EmptyText = func() string { return paletteCopy(c.Locale(), "SearchEmpty") }
 			o.OnSearch = func(query string) { d.Receipt.Set(paletteCopy(c.Locale(), "SearchRequested") + query) }
 		}
 		commandpalette.Palette(&d.Palette, getItems, o)
