@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestContentsGalleryArticleNavigation(t *testing.T) {
@@ -90,7 +91,7 @@ func TestContentsReadingPositionsBelongToEachPresentation(t *testing.T) {
 	current := ui.NewSignal(first)
 	tt := newGalleryTester(t, func() {
 		ui.DynamicOn(current.Get, func(d *contentsDemo) {
-			contentsViewWithDemo(920, codeblock.CodeStyleAuto, d)
+			contentsViewWithDemo(920, codeblock.CodeStyleAuto, d, nil)
 		})
 	}, 920, 720)
 	tt.Advance(time.Second)
@@ -155,5 +156,119 @@ func TestTableOfContentsDetailOmitsDuplicateHeadingAndExpandsViewport(t *testing
 		if !ok || row.Offscreen || row.Bounds.Y+row.Bounds.H > landmark.Bounds.Y+landmark.Bounds.H {
 			t.Fatalf("expected %q to be visible in expanded TOC viewport (row=%+v landmark=%+v)", label, row, landmark.Bounds)
 		}
+	}
+
+	// The page can clip the top of the reader while its directory is still usable.
+	page := s.documentState()
+	page.Scroll.ScrollTo(0, page.Scroll.MaxY())
+	tt.Frame()
+	if clip := s.contentsDemo().reader.View().Shown().Y; clip <= 20 {
+		t.Fatalf("test requires the page to clip the reader above its reading line, got %g", clip)
+	}
+	const target = "费用与暂停"
+	row, ok := tt.AccessByRole(ui.RoleButton, target)
+	if !ok || row.Offscreen {
+		t.Fatalf("missing directory entry %q after scrolling the page", target)
+	}
+	tt.ClickAt(row.Bounds.Center())
+	tt.Frame()
+	heading, ok := tt.AccessByRole(ui.RoleHeading, target)
+	if !ok || heading.Offscreen || heading.Bounds.Y <= page.viewport.Bounds().Y || page.Scroll.Y() != page.Scroll.MaxY() {
+		t.Fatalf("jump to %q: heading=%+v, page=%+v, scroll=%g/%g", target, heading.Bounds, page.viewport.Bounds(), page.Scroll.Y(), page.Scroll.MaxY())
+	}
+}
+
+func TestTableOfContentsReadingLineFollowsPage(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/TableOfContents-01")
+	page := s.documentState()
+	*page.collapsed("go-code") = false
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	d := s.contentsDemo()
+	scroll := d.reader.Scroll()
+	top := page.viewport.LayoutBounds().Y
+	start := d.reader.View().LayoutBounds().Y - top
+	movePage := func(y float32) {
+		t.Helper()
+		page.Scroll.ScrollTo(0, y)
+		tt.Frame()
+		tt.Advance(time.Second)
+		if page.Scroll.Y() != y {
+			t.Fatalf("page reached %g of %g, want %g", page.Scroll.Y(), page.Scroll.MaxY(), y)
+		}
+	}
+	current := func(label string) ui.AccessInfo {
+		t.Helper()
+		row, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || row.Current != ui.CurrentLocation {
+			t.Errorf("expected %q at reader Y=%g, page Y=%g", label, scroll.Y(), page.Scroll.Y())
+		}
+		return row
+	}
+
+	// Cross a heading with page scroll alone, then remount at that same clip.
+	positions := make(map[string]float32)
+	for _, h := range d.reader.Headings() {
+		positions[h.Label] = h.Position
+	}
+	clip := positions["使用边界"] - positions["适用对象"] - 15
+	scroll.ScrollTo(0, positions["适用对象"]+10)
+	tt.Frame()
+	tt.Advance(time.Second)
+	current("适用对象")
+	movePage(start + clip)
+	current("使用边界")
+	s.selectAppearance(theme.AppearanceLight)
+	tt.Advance(time.Second)
+	current("使用边界")
+	tt.Resize(640, 900)
+	tt.Advance(time.Second)
+	if y := d.reader.View().LayoutBounds().Y + scroll.Y(); y <= page.viewport.LayoutBounds().Y {
+		t.Fatalf("expected the compact reader below the directory, got Y=%g", y)
+	}
+	tt.Resize(1440, 900)
+	tt.Advance(time.Second)
+	current("使用边界")
+	movePage(0)
+	tt.ClickAt(current("适用对象").Bounds.Center())
+	tt.Advance(time.Second)
+	movePage(start + clip)
+	current("账户与访问")
+	movePage(0)
+	current("适用对象")
+	scroll.ScrollTo(0, 0)
+	tt.Advance(time.Second)
+	movePage(start + positions["适用对象"])
+	current("适用对象")
+	movePage(0)
+
+	// At the end of the article the page can hide every text block while
+	// still showing a clickable row. The last case has less than a line left.
+	for _, tc := range []struct {
+		label string
+		clip  float32
+	}{{"区域限制公告", 313}, {"回到官方原文", contentsDesktopReaderHeight - 36}} {
+		scroll.ScrollTo(0, scroll.MaxY())
+		tt.Advance(time.Second)
+		last, _ := tt.AccessByRole(ui.RoleHeading, "回到官方原文")
+		movePage(start + tc.clip)
+		row, ok := tt.AccessByRole(ui.RoleButton, tc.label)
+		if v := d.reader.View(); v.Shown().H != 0 || !ok || row.Offscreen || row.Bounds.Center().Y < top {
+			t.Fatalf("need only trailing space and a clickable row, got article=%+v row=%+v", v.Shown(), row.Bounds)
+		}
+		tt.ClickAt(row.Bounds.Center())
+		tt.Advance(time.Second)
+		h, ok := tt.AccessByRole(ui.RoleHeading, tc.label)
+		if !ok || h.Offscreen || h.Bounds.Y < top+19 || h.Bounds.Y > top+21 || last.Bounds.H <= 0 || h.Bounds.H < last.Bounds.H-1 {
+			t.Errorf("jump after clipping %g: heading=%+v, full height=%g, visible top=%g", tc.clip, h.Bounds, last.Bounds.H, top)
+		}
+		movePage(0)
+	}
+	if galleryPending(tt) {
+		t.Fatal("page and directory did not settle")
 	}
 }
