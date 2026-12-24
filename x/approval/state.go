@@ -54,14 +54,17 @@ type Question struct {
 	Header string
 	// Text is the question prompt displayed to the user.
 	Text string
-	// Other adds a free-form answer to a single-choice list.
+	// Other adds a free-form choice. With MultiSelect, its checkbox can
+	// be selected alongside presets. Unchecking it preserves the draft.
 	Other bool
 	// Options lists the preset choices in display order. Without options the answer is always free-form.
 	Options []Option
-	// MultiSelect shows checkboxes when Options is nonempty. By default,
-	// choices are mutually exclusive. With MultiSelect, State.Answer returns
-	// the checked labels in Options order as a JSON string array (for example
-	// ["A","B"]), or the empty string when no option is checked.
+	// MultiSelect shows checkboxes for nonempty Options. By default, choices
+	// are mutually exclusive. State.Answer encodes multi-select answers as a
+	// JSON string array of checked labels in Options order. A checked Other
+	// appends its trimmed text last if nonempty and distinct from the checked
+	// labels. With no entries the answer is "". SetAnswer restores any label
+	// matching a preset as that preset and an unmatched label as Other if enabled.
 	MultiSelect bool
 }
 

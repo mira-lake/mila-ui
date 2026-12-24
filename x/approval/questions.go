@@ -2,12 +2,14 @@ package approval
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
@@ -33,11 +35,13 @@ func parseQuestionOptionID(id string, count int) (int, bool) {
 	return idx, true
 }
 
-// The text signal is the single answer source, including native undo/redo.
-// Keep a separate local draft when switching from Other to a preset.
+// text holds the public answer. Multi-select keeps its editable Other draft
+// separate from the encoded labels, even while the checkbox is off.
 type answer struct {
 	text, selected *ui.Signal[string]
 	checked        []*ui.Signal[bool]
+	otherChecked   *ui.Signal[bool]
+	otherDraft     *ui.Signal[string]
 	options        []Option
 	other, custom  bool
 	saved          string
@@ -64,6 +68,26 @@ func (a *answer) restoreChecks() {
 			a.checked[i].Set(on)
 		}
 	}
+	if a.other {
+		// A label matching any preset always restores as a preset.
+		for _, opt := range a.options {
+			delete(counts, opt.Label)
+		}
+		var draft string
+		for _, label := range labels {
+			if counts[label] > 0 && strings.TrimSpace(label) != "" {
+				draft = label
+			}
+		}
+		a.saved = draft
+		if a.otherChecked == nil {
+			a.otherDraft = ui.NewSignal(draft)
+			a.otherChecked = ui.NewSignal(draft != "")
+		} else {
+			a.otherDraft.Set(draft)
+			a.otherChecked.Set(draft != "")
+		}
+	}
 }
 
 func (a *answer) saveChecks() {
@@ -71,6 +95,11 @@ func (a *answer) saveChecks() {
 	for i, checked := range a.checked {
 		if checked.Peek() {
 			labels = append(labels, a.options[i].Label)
+		}
+	}
+	if a.otherChecked != nil && a.otherChecked.Peek() {
+		if draft := strings.TrimSpace(a.otherDraft.Peek()); draft != "" && !slices.Contains(labels, draft) {
+			labels = append(labels, draft)
 		}
 	}
 	if len(labels) == 0 {
@@ -206,32 +235,52 @@ func mountQuestionItem(
 		}
 
 		a := st.answer(index)
-		input := func(key string, label func() string) {
+		input := func(value *ui.Signal[string], key string, label func() string) {
 			ui.OnCleanup(func() { ime.composing = false })
-			editor := textarea.TextArea(a.text, textarea.Options{Label: label, Placeholder: func() string { return copyOtherPlaceholder(c) }, Size: theme.ControlSmall, MinLines: 2, MaxLines: 6, ReadOnly: readOnly})
+			editor := textarea.TextArea(value, textarea.Options{Label: label, Placeholder: func() string { return copyOtherPlaceholder(c) }, Size: theme.ControlSmall, MinLines: 2, MaxLines: 6, ReadOnly: readOnly})
 			editor.Element.Key(key).OnFocusLeave(func() { ime.composing = false })
 		}
 		if len(q.Options) == 0 {
-			input("approval-q-freeform", groupLabel)
+			input(a.text, "approval-q-freeform", groupLabel)
 			return
 		}
+		otherInputLabel := func() string { return copyOtherInputLabel(c) }
 		if q.MultiSelect {
 			if a.checked == nil {
 				a.options = q.Options
 				a.checked = make([]*ui.Signal[bool], len(q.Options))
+				a.other = q.Other
 				a.restoreChecks()
 			}
 			group := ui.Column().Key("approval-q-checkboxes").Role(ui.RoleGroup).Label(groupLabel)
 			group.Style(s.Width(s.Fill), s.MinWidth(0)).Disabled(readOnly).Children(func() {
-				save := func() { a.saveChecks() }
 				for i, opt := range q.Options {
 					o := checkbox.Options{Label: prop.Str(opt.Label)}
 					if opt.Description != "" {
 						o.Description = prop.Str(opt.Description)
 					}
-					checkbox.Checkbox(a.checked[i], o).Key(questionOptionID(i)).OnChange(save)
+					checkbox.Checkbox(a.checked[i], o).Key(questionOptionID(i)).OnChange(a.saveChecks)
+				}
+				if q.Other {
+					checkbox.Checkbox(a.otherChecked, checkbox.Options{
+						Label:       func() string { return copyOtherLabel(c) },
+						Description: func() string { return copyOtherDescription(c) },
+					}).Key(questionOtherID).OnChange(a.saveChecks)
 				}
 			})
+			if q.Other {
+				ui.Show(a.otherChecked.Get, func() {
+					input(a.otherDraft, "approval-q-other-input", otherInputLabel)
+					// Native undo and redo update the signal without OnChange.
+					// Skip the initial draft and replacements from SetAnswer.
+					readers.WatchString(a.otherDraft.Get, func(draft, _ string) {
+						if draft != a.saved {
+							a.saved = draft
+							a.saveChecks()
+						}
+					})
+				})
+			}
 			mountRecordedAnswer(c, a, tokens)
 			return
 		}
@@ -271,7 +320,7 @@ func mountQuestionItem(
 		}).Key("approval-q-radios").Disabled(readOnly)
 		if q.Other {
 			ui.Show(func() bool { return a.selected.Get() == questionOtherID }, func() {
-				input("approval-q-other-input", func() string { return copyOtherInputLabel(c) })
+				input(a.text, "approval-q-other-input", otherInputLabel)
 			})
 			return
 		}
@@ -293,7 +342,7 @@ func mountRecordedAnswer(c *ui.Context, a *answer, tokens ui.Reader[*theme.Token
 				return false
 			}
 		}
-		return true
+		return a.otherChecked == nil || !a.otherChecked.Get()
 	}, func() {
 		ui.Row().Key("approval-q-recorded").Style(
 			s.Width(s.Fill),

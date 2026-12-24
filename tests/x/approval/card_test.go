@@ -459,6 +459,104 @@ func TestQuestionMultiSelect(t *testing.T) {
 	}
 }
 
+func TestQuestionMultiSelectOther(t *testing.T) {
+	var st approval.State
+	const initial = `["First", "Draft"]`
+	st.SetAnswer(0, initial)
+	st.SetOpen(true)
+	readOnly := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name: prop.Str("Questions"), ReadOnly: readOnly.Get,
+			Questions: []approval.Question{{
+				Header: "Targets", MultiSelect: true, Other: true,
+				Options: []approval.Option{{Label: "First"}, {Label: "Second"}},
+			}},
+		})
+	}, testkit.WithSize(480, 520), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	check := func(want string, first, second, other bool, draft string) {
+		t.Helper()
+		if got := st.Answer(0); got != want {
+			t.Fatalf("answer = %q, want %q", got, want)
+		}
+		for label, checked := range map[string]bool{"First": first, "Second": second, "Other": other} {
+			box := h.MustAccessByRole(ui.RoleCheckBox, label)
+			if box.Checked != checked || box.Disabled != readOnly.Peek() {
+				t.Fatalf("%q checked=%t disabled=%t, want %t and %t", label, box.Checked, box.Disabled, checked, readOnly.Peek())
+			}
+		}
+		field, visible := h.AccessByRole(ui.RoleTextField, "Custom answer")
+		if visible != other || visible && (field.Value != draft || field.ReadOnly != readOnly.Peek()) {
+			t.Fatalf("custom field visible=%t value=%q readOnly=%t, want %t, %q, %t", visible, field.Value, field.ReadOnly, other, draft, readOnly.Peek())
+		}
+		if want != "" && h.HasText(want) {
+			t.Fatalf("unexpected recorded answer %q", want)
+		}
+	}
+	check(initial, true, false, true, "Draft")
+	st.SetAnswer(0, "")
+	h.Frame()
+	check("", false, false, false, "")
+	if desc := h.MustAccessByRole(ui.RoleCheckBox, "Other").Description; desc != "Enter a custom answer" {
+		t.Fatalf("Other description = %q", desc)
+	}
+	h.MustClick("Other")
+	h.MustFocus("Custom answer")
+	h.Compose("zi", 2)
+	if got := st.Answer(0); got != "" {
+		t.Fatalf("preedit became an answer: %q", got)
+	}
+	h.Type("  自定义,范围  ")
+	check(`["自定义,范围"]`, false, false, true, "  自定义,范围  ")
+	h.Key(ui.Ctrl, ui.KeyZ)
+	check("", false, false, true, "")
+	h.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
+	check(`["自定义,范围"]`, false, false, true, "  自定义,范围  ")
+	h.MustClick("Second")
+	h.MustClick("First")
+	check(`["First","Second","自定义,范围"]`, true, true, true, "  自定义,范围  ")
+	h.MustClick("Other")
+	check(`["First","Second"]`, true, true, false, "")
+	h.MustClick("Other")
+	check(`["First","Second","自定义,范围"]`, true, true, true, "  自定义,范围  ")
+
+	const restored = `["Second", "New"]`
+	st.SetAnswer(0, restored)
+	h.Frame()
+	check(restored, false, true, true, "New")
+	readOnly.Set(true)
+	h.Frame()
+	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleCheckBox, "Other")))
+	h.MustFocus("Custom answer")
+	h.Type("ignored")
+	check(restored, false, true, true, "New")
+
+	readOnly.Set(false)
+	h.Frame()
+	h.MustFocus("Custom answer")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type(" Second ")
+	check(`["Second"]`, false, true, true, " Second ")
+	h.MustClick("Second")
+	check(`["Second"]`, false, false, true, " Second ")
+	h.MustFocus("Custom answer")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("   ")
+	check("", false, false, true, "   ")
+	h.MustClick("Other")
+	check("", false, false, false, "")
+
+	st.SetAnswer(0, `["Custom only"]`)
+	h.Frame()
+	check(`["Custom only"]`, false, false, true, "Custom only")
+	st.SetAnswer(0, "")
+	h.Frame()
+	check("", false, false, false, "")
+	h.MustClick("Other")
+	check("", false, false, true, "")
+}
+
 func TestQuestionMultiSelectRecordedAnswers(t *testing.T) {
 	const both = `["Target","Target"]`
 	var st approval.State
