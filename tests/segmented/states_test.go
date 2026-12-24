@@ -17,6 +17,49 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestSegmentedArrowAfterClickShowsFocusInsideSelection(t *testing.T) {
+	selected := ui.NewSignal("day")
+	var ctx *ui.Context
+	tt := testkit.New(t, func() {
+		ctx = ui.Current()
+		segmented.Segmented(selected, []segmented.SegmentOption{
+			{ID: "day", Label: "Day"}, {ID: "week", Label: "Week"},
+		}, segmented.Options{Label: prop.Str("Range")})
+	}, testkit.WithSize(320, 100), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+
+	tt.MustClick("Day")
+	tt.Key(0, ui.KeyRight)
+	week := tt.MustAccessByRole(ui.RoleRadio, "Week")
+	if !week.Checked || !week.Focused {
+		t.Fatalf("arrow did not select and focus Week: %+v", week)
+	}
+	checkRing := func(width int) {
+		t.Helper()
+		img := tt.Image()
+		tok := theme.TokensFor(ctx.Theme())
+		x, y := int(week.Bounds.Center().X), int(week.Bounds.Y)
+		face := img.RGBAAt(x, y+6)
+		edge, gap := img.RGBAAt(x, y), img.RGBAAt(x, y+1)
+		if edge != testkit.ColorFromStyle(tok.Selection.Border) || gap != face {
+			t.Fatalf("host width %v: expected separate strokes, edge=%v gap=%v face=%v", tok.Focus.Width, edge, gap, face)
+		}
+		for i := range width {
+			if got := img.RGBAAt(x, y+2+i); got != testkit.ColorFromStyle(tok.Focus.Ring) {
+				t.Fatalf("host width %v: focus stroke pixel %d of %d = %v", tok.Focus.Width, i+1, width, got)
+			}
+		}
+	}
+	checkRing(2)
+	custom := theme.Theme(true)
+	custom.FocusRingWidth = 0
+	ctx.SetTheme(custom)
+	tt.Frame()
+	checkRing(2)
+	ctx.SetTheme(theme.Resolve(theme.AppearanceDark, true).Native)
+	tt.Frame()
+	checkRing(3)
+}
+
 func TestSegmentedDisabledFaceAndSizeProportions(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		t.Run(string(mode), func(t *testing.T) {

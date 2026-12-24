@@ -340,7 +340,7 @@ func renderSegmentedPlainOption(
 				pressAttr = s.Pressed(s.TextColor(tok.Text.Primary))
 			} else {
 				if !isSelected {
-					hoverAttr = s.Hover(s.Background(tok.Surface.Hover), s.TextColor(tok.Text.Primary))
+					hoverAttr = s.Hover(s.Background(tok.Surface.Hover))
 				}
 				pressAttr = s.Pressed(s.Background(tok.Surface.Pressed), s.TextColor(tok.Text.Primary))
 			}
@@ -512,7 +512,7 @@ func renderSegmentedMenuOption(
 					pressAttr = s.Pressed(s.TextColor(tok.Text.Primary))
 				} else {
 					if !isSelected {
-						hoverAttr = s.Hover(s.Background(tok.Surface.Hover), s.TextColor(tok.Text.Primary))
+						hoverAttr = s.Hover(s.Background(tok.Surface.Hover))
 						pressAttr = s.Pressed(s.Background(tok.Surface.Pressed), s.TextColor(tok.Text.Primary))
 					} else {
 						pressAttr = s.Pressed(s.TextColor(tok.Text.Primary))

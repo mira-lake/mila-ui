@@ -70,16 +70,23 @@ func bindInsetFocusRing(el ui.Element, tokens ui.Reader[*theme.Tokens]) {
 	if !el.Valid() || readers.IsNil(tokens) {
 		return
 	}
-	if tok := tokens.Peek(); tok != nil {
-		tok.ConfigureFocusRing(el, false).FocusRingOffset(-3)
+	apply := func() {
+		if tok := tokens.Peek(); tok != nil {
+			// Match the native ring width when the host leaves it unset.
+			width := tok.Focus.Width
+			if width <= 0 {
+				width = theme.BorderWidthStrong
+			}
+			// Leave a gap between the moving selection edge and the inset ring.
+			tok.ConfigureFocusRing(el, false).FocusRingOffset(-width - theme.SpaceHairline)
+		}
 	}
+	apply()
 	readers.WatchUint64(func() uint64 {
 		return paintutil.TokenStamp(tokens.Get())
 	}, func(_, _ uint64) {
 		if el.Valid() {
-			if tok := tokens.Peek(); tok != nil {
-				tok.ConfigureFocusRing(el, false).FocusRingOffset(-3)
-			}
+			apply()
 		}
 	})
 }
