@@ -6,6 +6,9 @@
 // raw text), raw command approvals (working directory and full command text),
 // and ordered single-choice, multiple-choice or free-form questions.
 //
+// Set [Question.Optional] to let users clear a single choice. Clearing
+// discards any Other draft and restores [State.Answer] to "".
+//
 // Set [Question.MultiSelect] to show checkboxes for a question with options.
 // [State.Answer] reports checked labels in option order as a JSON string
 // array, or "" for no entries. With [Question.Other] enabled, checking Other

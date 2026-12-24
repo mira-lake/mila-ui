@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
@@ -346,9 +347,22 @@ func mountQuestionItem(
 			ui.Show(func() bool { return a.selected.Get() == questionOtherID }, func() {
 				input(a.text, "approval-q-other-input", otherInputLabel)
 			})
-			return
+		} else {
+			mountRecordedAnswer(c, a, tokens)
 		}
-		mountRecordedAnswer(c, a, tokens)
+		if q.Optional {
+			ui.Show(func() bool { return a.selected.Get() != "" && !readOnly() }, func() {
+				clear := button.Button(func() string { return copyClearSelection(c) }, button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Compact},
+				}).Key("approval-q-clear").Style(s.AlignSelf(s.Start))
+				button.BindClick(clear, nil, func() {
+					if !readOnly() {
+						ime.composing = false
+						st.SetAnswer(index, "")
+					}
+				})
+			})
+		}
 	})
 }
 

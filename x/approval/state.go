@@ -68,6 +68,9 @@ type Question struct {
 	// restores the custom draft. Multiple such labels leave Other unchecked
 	// and show the full recorded answer alongside any matching presets.
 	MultiSelect bool
+	// Optional lets users clear a single choice and discard any Other draft.
+	// It has no effect on multi-select or free-form questions.
+	Optional bool
 }
 
 // Option describes one selectable choice inside a Question.

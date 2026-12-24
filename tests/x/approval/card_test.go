@@ -392,6 +392,66 @@ func TestQuestionsOrderNoPreselectionAndOther(t *testing.T) {
 	}
 }
 
+func TestQuestionOptionalSingleChoice(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+	readOnly := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name: prop.Str("Questions"), ReadOnly: readOnly.Get,
+			Questions: []approval.Question{{
+				Header: "Target", Optional: true, Other: true,
+				Options: []approval.Option{{Label: "Preset"}},
+			}},
+		})
+	}, testkit.WithSize(480, 480), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	checkCleared := func() {
+		t.Helper()
+		if got := st.Answer(0); got != "" {
+			t.Fatalf("answer = %q, want empty", got)
+		}
+		if h.MustAccessByRole(ui.RoleRadio, "Preset").Checked || h.MustAccessByRole(ui.RoleRadio, "Other").Checked {
+			t.Fatal("radio still selected")
+		}
+		if _, ok := h.AccessByRole(ui.RoleButton, "Clear selection"); ok {
+			t.Fatal("clear button shown without a selection")
+		}
+		if _, ok := h.AccessByRole(ui.RoleTextField, "Custom answer"); ok {
+			t.Fatal("custom editor visible without a selection")
+		}
+	}
+	checkCleared()
+	h.MustClick("Preset")
+	readOnly.Set(true)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleButton, "Clear selection"); ok || st.Answer(0) != "Preset" {
+		t.Fatal("read-only card must hide the clear button and keep the preset")
+	}
+	readOnly.Set(false)
+	h.Frame()
+	h.MustClick("Clear selection")
+	checkCleared()
+
+	h.MustClick("Other")
+	h.MustFocus("Custom answer")
+	h.Type("Draft")
+	// Switching away and back also populates the saved draft.
+	h.MustClick("Preset")
+	h.MustClick("Other")
+	if got := st.Answer(0); got != "Draft" {
+		t.Fatalf("answer before clearing = %q, want Draft", got)
+	}
+	h.MustClick("Clear selection")
+	checkCleared()
+	h.MustClick("Other")
+	if st.Answer(0) != "" || h.MustAccessByRole(ui.RoleTextField, "Custom answer").Value != "" {
+		t.Fatal("reselecting Other restored the cleared draft")
+	}
+	h.SetLocale("zh-Hans")
+	h.MustAccessByRole(ui.RoleButton, "清除选择")
+}
+
 func TestQuestionMultiSelect(t *testing.T) {
 	const first, second, third = "A,B", "第一行\n第二行", "中文"
 	const initial = `["A,B","中文"]`
@@ -693,6 +753,9 @@ func TestQuestionMultiSelectWithoutOptionsAndDefaultSingleChoice(t *testing.T) {
 	if h.MustAccessByRole(ui.RoleRadio, "First").Checked || !h.MustAccessByRole(ui.RoleRadio, "Second").Checked {
 		t.Fatal("default choices must remain mutually exclusive")
 	}
+	if _, ok := h.AccessByRole(ui.RoleButton, "Clear selection"); ok {
+		t.Fatal("default single choice must not offer a clear button")
+	}
 }
 
 func TestReadOnlyDisabledUpdatesStatePreservationAndMissingDetail(t *testing.T) {
@@ -898,26 +961,29 @@ func TestMultiSelectOtherReplacementEndsComposition(t *testing.T) {
 }
 
 func TestCompositionRetiresWithEditor(t *testing.T) {
-	for _, mode := range []string{"collapse", "preset"} {
+	for _, mode := range []string{"collapse", "preset", "clear"} {
 		t.Run(mode, func(t *testing.T) {
 			var st approval.State
 			st.SetOpen(true)
 			hits := 0
 			h := testkit.New(t, func() {
 				approval.Card(&st, approval.Options{Name: prop.Str("Review"),
-					Questions: []approval.Question{{Header: "Target", Other: true, Options: []approval.Option{{Label: "Preset"}}}},
+					Questions: []approval.Question{{Header: "Target", Other: true, Optional: mode == "clear", Options: []approval.Option{{Label: "Preset"}}}},
 					Actions:   []approval.Action{{Label: "Approve", OnClick: func() { hits++ }}}})
 			}, testkit.WithSize(540, 520), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.MustClick("Other")
 			h.MustFocus("Custom answer")
 			h.Compose("ni", 2)
-			if mode == "collapse" {
+			switch mode {
+			case "collapse":
 				st.SetOpen(false)
 				h.Frame()
 				st.SetOpen(true)
-			} else {
+			case "preset":
 				st.SetAnswer(0, "Preset")
+			case "clear":
+				h.MustClick("Clear selection")
 			}
 			h.Frame()
 			h.MustClick("Approve")

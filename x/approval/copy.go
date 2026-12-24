@@ -93,6 +93,10 @@ func copyQuestionAnswerLabel(c *ui.Context) string {
 	return sharedText(c, "approvalQuestionAnswerLabel")
 }
 
+func copyClearSelection(c *ui.Context) string {
+	return sharedText(c, "selectionBarClear")
+}
+
 func copyQuestionMissing(c *ui.Context) string {
 	return sharedText(c, "approvalQuestionMissing")
 }
