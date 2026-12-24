@@ -12,6 +12,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func (v *viewer) noteExpansion(ds *editor.DiffSeparator) {
+	if !ds.First && !ds.Last {
+		v.scope.MarkAnyGapExpanded()
+	}
+	v.expansion.Set(v.expansion.Peek() + 1)
+}
+
 func renderSeparator(v *viewer, sep ui.Element, ds *editor.DiffSeparator) {
 	if ds.Lines == 0 {
 		editor.DefaultSeparator(sep, ds)
@@ -38,10 +45,7 @@ func renderSeparator(v *viewer, sep ui.Element, ds *editor.DiffSeparator) {
 				if !v.live() {
 					return
 				}
-				if !ds.First && !ds.Last {
-					v.scope.MarkAnyGapExpanded()
-				}
-				v.expansion.Set(v.expansion.Peek() + 1)
+				v.noteExpansion(ds)
 				switch diffviewercore.ResolveSeparatorAction(action, v.c.Modifiers()&ui.Shift != 0) {
 				case diffviewercore.SeparatorExpandUp:
 					ds.ExpandUp()

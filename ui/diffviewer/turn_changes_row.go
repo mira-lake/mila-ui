@@ -417,7 +417,15 @@ func (r *turnRow) preview() {
 			if o.Revision != nil {
 				ui.Watch(o.Revision, func(n, _ uint64) { p.sync(src); rev.Set(n) })
 				p.diff.RenderSeparator = previewPart(&p, &p.renderers.separator, &p.sepGen, renderSeparator, true)
-				p.diff.RenderFindBar = previewPart(&p, &p.renderers.find, &p.findGen, renderFindBar, false)
+				p.diff.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
+					p.mountPart(func() uint64 { return p.findGen }, false, func(v *viewer, slot ui.Element) {
+						if render := p.renderers.find; render != nil {
+							render(slot, f)
+						} else {
+							v.findBar(bar, slot, f)
+						}
+					})
+				}
 				p.diff.RenderGoToLine = previewPart(&p, &p.renderers.line, &p.lineGen, renderLineBar, false)
 			} else {
 				p.sync(src)

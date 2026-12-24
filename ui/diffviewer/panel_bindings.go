@@ -3,6 +3,7 @@ package diffviewer
 import (
 	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
@@ -42,6 +43,11 @@ type panels struct {
 	line            *ui.Signal[[]*editor.GoToLineBar]
 	blocked         *ui.Signal[bool]
 	epoch           *ui.Signal[uint64]
+	findInset       *ui.Signal[float32]
+	stripID         uint64
+	separators      map[*editor.DiffSeparator]ui.Element
+	placedOrigin    float64
+	jump            *lineJump
 }
 
 func (p *panels) init() {
@@ -49,6 +55,7 @@ func (p *panels) init() {
 	p.line = ui.NewSignalFunc[[]*editor.GoToLineBar](nil, nil).OwnedWrite()
 	p.blocked = ui.NewSignal(false)
 	p.epoch = ui.NewSignal(uint64(0))
+	p.findInset = ui.NewSignal(float32(0)).OwnedWrite()
 }
 
 func register[T comparable](list *ui.Signal[[]T], item T) {
@@ -96,7 +103,7 @@ func (v *viewer) install() {
 			find(bar, f)
 			return
 		}
-		renderFindBar(v, bar, f)
+		v.findBar(bar, bar, f)
 	}
 	d.RenderGoToLine = func(bar ui.Element, g *editor.GoToLineBar) {
 		register(v.panels.line, g)
@@ -106,8 +113,17 @@ func (v *viewer) install() {
 		}
 		renderLineBar(v, bar, g)
 	}
-	if v.panels.host.separator == nil {
-		d.RenderSeparator = func(sep ui.Element, ds *editor.DiffSeparator) {
+	d.RenderSeparator = func(sep ui.Element, ds *editor.DiffSeparator) {
+		if ds.Lines > 0 {
+			if v.panels.separators == nil {
+				v.panels.separators = make(map[*editor.DiffSeparator]ui.Element)
+			}
+			v.panels.separators[ds] = sep
+			ui.OnCleanup(func() { delete(v.panels.separators, ds) })
+		}
+		if render := v.panels.host.separator; render != nil {
+			render(sep, ds)
+		} else {
 			renderSeparator(v, sep, ds)
 		}
 	}
@@ -148,12 +164,14 @@ func (v *viewer) install() {
 	})
 }
 
-func renderFindBar(v *viewer, bar ui.Element, f *editor.FindBar) {
-	v.panel(bar, "codeBlockFind", func() { codechrome.FindBar(bar, f) })
+func renderLineBar(v *viewer, bar ui.Element, g *editor.GoToLineBar) {
+	v.panel(bar, "codeEditorGoToLine", func() {
+		codechrome.PanelRenderer{}.GoToLineWithReveal(bar, g, v.revealLine)
+	})
 }
 
-func renderLineBar(v *viewer, bar ui.Element, g *editor.GoToLineBar) {
-	v.panel(bar, "codeEditorGoToLine", func() { codechrome.GoToLine(bar, g) })
+func (v *viewer) panelLineHeight() float32 {
+	return codechrome.LineHeight(v.d.Font, v.d.LineHeight, v.c.Scale().Peek()*ui.Untrack(v.c.Zoom))
 }
 
 func (v *viewer) panel(bar ui.Element, key string, build func()) {
@@ -165,6 +183,21 @@ func (v *viewer) panel(bar ui.Element, key string, build func()) {
 
 func (v *viewer) bindPanels(input ui.Element) {
 	p := &v.panels
+	input.Style(s.PaddingTop(p.findInset))
+	ui.AfterFrame(func() {
+		if !input.Valid() || mounted[v.d] != v {
+			return
+		}
+		if len(p.separators) != 0 {
+			// Record the translation of the presented layout. A pending
+			// preview or scroll can move the model before the next one.
+			r := input.LayoutBounds()
+			p.placedOrigin = float64(r.Y+r.H) - v.d.ViewportHeight() - v.d.ScrollY()
+		}
+		if p.jump != nil {
+			v.finishJump()
+		}
+	})
 	visible := input.InView(ui.InViewOptions{})
 	hidden := v.c.WindowHidden()
 	// Show and suspend tools in the layout that changes their anchor.
@@ -176,7 +209,9 @@ func (v *viewer) bindPanels(input ui.Element) {
 			(!visible.Get() && input.LayoutBounds().H > 0 && input.Shown().Empty())
 	}, func(blocked, _ bool) { p.blocked.Set(blocked) })
 	ui.Watch(p.blocked.Get, func(next, prev bool) {
-		if !next && prev {
+		if next {
+			p.jump = nil
+		} else if prev {
 			v.d.Refresh()
 		}
 	})

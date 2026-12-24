@@ -99,7 +99,11 @@ func (v *viewer) hunkBar() {
 		}
 		bar := ui.Row().Style(s.Position(s.Absolute), s.Cursor(s.CursorDefault), s.Gap(4), s.Dynamic(func() s.Attr {
 			g := h.geometry.Get()
-			return s.Of(s.Right(g.RightInset), s.Top(g.Y))
+			y := g.Y
+			if inset := v.panels.findInset.Get(); inset > 0 {
+				y = inset + max(0, y)
+			}
+			return s.Of(s.Right(g.RightInset), s.Top(y))
 		})).KeepFocus().OnPointer(func(ui.PointerEvent) {})
 		h.bar = bar
 		h.hover = false
@@ -150,7 +154,7 @@ func (v *viewer) hunkBar() {
 			if stats.Count > 0 && !stats.Comparing {
 				idx, inside = d.CurrentHunk()
 				if inside {
-					v.highlight(p, r, idx)
+					v.highlight(p, v.codeViewport(r), idx)
 				}
 			}
 			nav := diffviewercore.ComputeHunkNav(true, stats.Comparing, stats.Count, idx, inside)
