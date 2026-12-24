@@ -267,7 +267,7 @@ func statsContent(data ui.Reader[*statsReading], open ui.Reader[bool], colors fu
 					cell := diffviewercore.ClassifyBarCells(c.Added, c.Deleted, diffviewercore.StatsStatus(c.Status))[i]
 					ink, bright := tok.Border.Base, tok.Border.Strong
 					if tok.Traits.FlatRestingSurfaces && !tok.HighContrast {
-						ink, bright = tok.Border.Strong, tok.Text.Muted
+						ink, bright = tok.Border.Strong, tok.Text.Secondary
 					}
 					switch cell {
 					case diffviewercore.BarCellPendingBright:

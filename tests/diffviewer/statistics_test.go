@@ -227,6 +227,26 @@ func TestStatisticsSmallMixedChangeShowsBothDirections(t *testing.T) {
 	}
 }
 
+func TestDiffStatsPendingAlternatesOnBlack(t *testing.T) {
+	counts := ui.NewSignal(diffviewer.DiffCounts{Status: diffviewer.StatsComplete})
+	tt := tester(t, func() {
+		ui.Current().SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme)
+		diffviewer.DiffStats(counts.Get, diffviewer.DiffStatsOptions{Label: prop.Str("Changes"), Variant: diffviewer.StatsBar})
+	}, 120, 50)
+	trigger := buttonCenter(t, tt, "Changes")
+	x, y := int(trigger.X), int(trigger.Y)
+	empty := tt.Image().RGBAAt(x, y)
+	counts.Set(diffviewer.DiffCounts{Status: diffviewer.StatsPending})
+	tt.Frame()
+	im := tt.Image()
+	for i := range 5 {
+		got := im.RGBAAt(x+(i-2)*7, y)
+		if (got != empty) != (i%2 == 0) {
+			t.Fatalf("pending cell %d: %v, empty cell: %v", i, got, empty)
+		}
+	}
+}
+
 func TestStatisticsCompactThresholdsKeepExactFacts(t *testing.T) {
 	counts := diffviewer.DiffCounts{Status: diffviewer.StatsComplete}
 	snapshot := ui.NewSignal(counts)
