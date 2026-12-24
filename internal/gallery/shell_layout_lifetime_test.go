@@ -268,6 +268,11 @@ func TestShellLayoutExtremeToolShrinkKeepsActionsClickable(t *testing.T) {
 					if !ok || rail.Offscreen {
 						t.Fatalf("missing Tool divider %q: %+v", dividerName, rail)
 					}
+					titleLabel := shellCopy(locale, "panelRevealInspectorTitle")
+					wideTitle, ok := tt.Find(titleLabel)
+					if !ok || wideTitle.Empty() {
+						t.Fatal("missing inspector title before drag")
+					}
 					rx, ry := rail.Bounds.X+rail.Bounds.W/2, rail.Bounds.Y+rail.Bounds.H/2
 					tt.Press(ui.Point{X: rx, Y: ry}, 0)
 					tt.MoveTo(ui.Point{X: width - 4, Y: ry})
@@ -287,6 +292,11 @@ func TestShellLayoutExtremeToolShrinkKeepsActionsClickable(t *testing.T) {
 					b2, ok2 := tt.AccessByRole(ui.RoleButton, toolTabs[1])
 					tog, okTog := tt.AccessByRole(ui.RoleButton, toggleLabel)
 					toolLeft := width - d.Tool.Peek()
+					title, ok := tt.Find(titleLabel)
+					first, found := tt.AccessByRole(ui.RoleButton, toolTabs[0])
+					if !ok || !found || title.X < toolLeft || title.W < wideTitle.W || !title.Intersect(first.Bounds).Empty() {
+						t.Fatalf("narrow inspector title=%+v first tool=%+v", title, first.Bounds)
+					}
 					if !ok2 || b2.Offscreen || b2.Bounds.X < toolLeft || b2.Bounds.X+b2.Bounds.W > width {
 						t.Fatalf("%q clipped after extreme inspector shrink (tool=%.0f): %+v", toolTabs[1], d.Tool.Peek(), b2)
 					}
@@ -301,6 +311,16 @@ func TestShellLayoutExtremeToolShrinkKeepsActionsClickable(t *testing.T) {
 					tt.ClickAt(ui.Point{X: tog.Bounds.X + tog.Bounds.W/2, Y: tog.Bounds.Y + tog.Bounds.H/2})
 					if !d.ToolClosed.Peek() {
 						t.Fatalf("clicking %q at extreme inspector shrink did not collapse inspector pane", toggleLabel)
+					}
+					tt.Key(0, ui.KeyEnter)
+					if d.ToolClosed.Peek() || !tt.Focused(toggleLabel) {
+						t.Fatal("inspector toggle lost focus moving between headers")
+					}
+					tt.Key(0, ui.KeySpace)
+					tt.Key(ui.Shift, ui.KeyTab)
+					tt.Key(0, ui.KeyEnter)
+					if d.ToolClosed.Peek() || !tt.Focused(toolTabs[1]) {
+						t.Fatal("opening the inspector from a tool lost its focus")
 					}
 				})
 			}

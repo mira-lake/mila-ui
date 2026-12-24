@@ -240,7 +240,6 @@ func (m *toolbarMount) mountMoreSlot(moreKey string) {
 				m.closeInlineMenusExcept("")
 				m.activeInline.Set(toolbarcore.ItemKey{})
 				m.core.InlineKey = toolbarcore.ItemKey{}
-				m.hadFocusWithin = true
 			}
 			moreOpenSig.Set(want)
 			m.syncingPopups = false
@@ -312,7 +311,6 @@ func (m *toolbarMount) mountMoreSlot(moreKey string) {
 			m.activeInline.Set(toolbarcore.ItemKey{})
 			m.core.InlineKey = toolbarcore.ItemKey{}
 			m.moreSig.Set(true)
-			m.hadFocusWithin = true
 			m.syncingPopups = false
 			return
 		}
@@ -342,6 +340,20 @@ func (m *toolbarMount) mountMoreSlot(moreKey string) {
 		},
 	}
 	buildOverflowPopup(ovf, parts, m.layoutMemo.Get, m.opts.MoreLabel)
+	// Run after MenuBase has returned focus. A replaced trigger or retired
+	// inline item can leave the window with no return target.
+	ui.Watch(moreOpenSig.Get, func(open, prev bool) {
+		if !m.alive || open || !prev || m.moreSig.Peek() {
+			return
+		}
+		if !m.hadFocusWithin || ui.Untrack(m.root.FocusWithin) {
+			return
+		}
+		m.hadFocusWithin = false
+		if m.activeInline.Peek() == (toolbarcore.ItemKey{}) && !m.hasFocusTarget() && canOpenMore() {
+			parts.Trigger.Focus()
+		}
+	})
 }
 
 func (m *toolbarMount) bindFocusRecovery() {
@@ -410,28 +422,31 @@ func (m *toolbarMount) bindFocusRecovery() {
 			focusPass.ObserveMore(ui.Untrack(m.moreHandle.Trigger.Focused), &m.core)
 		}
 
-		switch target := focusPass.ResolveRecovery(
+		// A surviving More slot handles its own layer's return after close.
+		restoringMore := m.prevMoreOpen && sn.hasMore
+		target := focusPass.ResolveRecovery(
 			dis, moreOpen, curInline != (toolbarcore.ItemKey{}),
-			m.hadFocusWithin, m.prevMoreOpen, m.prevMoreFocus, sn.hasMore,
+			m.hadFocusWithin && !restoringMore, m.prevMoreOpen, m.prevMoreFocus, sn.hasMore,
 			m.prevInlineKey, prevInlineAvail,
-		); target.Kind {
-		case toolbarcore.FocusMore:
+		)
+		switch {
+		case dis, target.Kind != toolbarcore.FocusNone && !ui.Untrack(m.root.FocusWithin) && m.hasFocusTarget():
+			m.hadFocusWithin = false
+		case target.Kind == toolbarcore.FocusMore:
 			if m.moreHandle != nil && m.moreHandle.Trigger.Valid() {
 				m.moreHandle.Trigger.Focus()
-				m.core.MoreFocused = true
-				m.hadFocusWithin = true
 			}
-		case toolbarcore.FocusInline:
+		case target.Kind == toolbarcore.FocusInline:
 			if target.UseLast && lastInline.Valid() {
 				lastInline.Focus()
-				m.hadFocusWithin = true
 			} else if nearInline.Valid() {
 				nearInline.Focus()
-				m.hadFocusWithin = true
 			}
 		}
 
-		m.prevMoreOpen = moreOpen
+		// A programmatically opened menu can belong to an external focus
+		// target even when the overflow slot disappears during layout.
+		m.prevMoreOpen = moreOpen && m.hadFocusWithin
 		m.prevMoreFocus = m.core.MoreFocused
 		m.prevInlineKey = curInline
 	})

@@ -112,6 +112,16 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 		})
 	}
 
+	// The controls move between the conversation and inspector headers.
+	// Carry the activated control across that remount, never across a drag.
+	const toggleIndex = 2
+	pendingFocus := -1
+	restoreFocus := func(btn ui.Element, index int) {
+		if pendingFocus == index {
+			pendingFocus = -1
+			btn.AutoFocus(ui.FocusOptions{PreventScroll: true})
+		}
+	}
 	renderToolButtons := func(showSelected bool) {
 		ui.Row().Style(style.Gap(4), style.NoShrink(true)).Role(ui.RoleGroup).Label(func() string { return shellCopy(c.Locale(), "iconPickerCat_tools") }).Children(func() {
 			for i := range 2 {
@@ -120,7 +130,12 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 				if showSelected {
 					btnStyle.Selected = func() bool { return (!compact() || pane() == split.WorkbenchTool) && d.ToolID.Get() == idx }
 				}
-				uibutton.Button(func() string { return shellToolLabels(c.Locale())[idx] }, uibutton.Options{Style: btnStyle}).Style(style.NoShrink(true)).OnClick(func() {
+				btn := uibutton.Button(func() string { return shellToolLabels(c.Locale())[idx] }, uibutton.Options{Style: btnStyle}).Style(style.NoShrink(true))
+				restoreFocus(btn, idx)
+				btn.OnClick(func() {
+					if !compact() && d.ToolClosed.Peek() {
+						pendingFocus = idx
+					}
 					d.ToolID.Set(idx)
 					d.ToolClosed.Set(false)
 					if compact() {
@@ -130,7 +145,9 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 			}
 		})
 
-		uibutton.IconButton(func() string { return shellCopy(c.Locale(), "panelRevealTogglePanel") }, icons.PanelRight(), quiet).Style(style.NoShrink(true)).OnClick(func() {
+		toggle := uibutton.IconButton(func() string { return shellCopy(c.Locale(), "panelRevealTogglePanel") }, icons.PanelRight(), quiet).Style(style.NoShrink(true))
+		restoreFocus(toggle, toggleIndex)
+		toggle.OnClick(func() {
 			if compact() {
 				if split.WorkbenchPane(d.NarrowPane.Peek()) == split.WorkbenchTool {
 					d.NarrowPane.Set(uint8(split.WorkbenchConversation))
@@ -138,6 +155,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 					d.NarrowPane.Set(uint8(split.WorkbenchTool))
 				}
 			} else {
+				pendingFocus = toggleIndex
 				d.ToolClosed.Set(!d.ToolClosed.Peek())
 			}
 		})
@@ -255,9 +273,14 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 			Tool: func() {
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Background(canvasBg)).Children(func() {
 					ui.Show(func() bool { return !compact() }, func() {
-						ui.Row().Style(style.Width(style.Fill), style.Height(shellDemoPaneHeaderH), style.NoShrink(true), style.Padding(0, 8, 0, 12), style.Align(style.Center), style.Gap(4), style.BorderColor(seam), style.BorderWidth(0, 0, 1, 0)).Children(func() {
-							ui.Text(func() string { return shellCopy(c.Locale(), "panelRevealInspectorTitle") }).Style(caption, style.FontWeight(500), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
-							ui.Show(inverted(d.ToolClosed), func() { renderToolButtons(true) })
+						ui.Row().Style(style.Width(style.Fill), style.MinHeight(shellDemoPaneHeaderH), style.NoShrink(true),
+							style.Padding(theme.SpaceHairline, theme.SpaceTight, theme.SpaceHairline, theme.SpaceControl),
+							style.Wrap(true), style.AlignContent(style.Center), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(theme.SpaceMicro),
+							style.BorderColor(seam), style.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
+							ui.Text(func() string { return shellCopy(c.Locale(), "panelRevealInspectorTitle") }).Style(caption, style.FontWeight(500), style.SingleLine(true), style.MinWidth(0)).TooltipTruncated()
+							ui.Show(inverted(d.ToolClosed), func() {
+								ui.Row().Style(style.Gap(theme.SpaceMicro), style.NoShrink(true)).Children(func() { renderToolButtons(true) })
+							})
 						})
 					})
 					layoutRegion(func() string { return shellToolBodies(c.Locale())[d.ToolID.Get()] }).Style(style.Background(canvasBg), style.Grow(1), style.MinHeight(0))

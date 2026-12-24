@@ -141,6 +141,30 @@ func TestCopiedActionClusterUsage(t *testing.T) {
 	testCopiedUsage(t, source, "TestCopiedActionClusterUsage")
 }
 
+func TestActionClusterFanSettingsWrapByGroup(t *testing.T) {
+	s := New()
+	defer s.Close()
+	tt := newGalleryTester(t, s.actionClusterSections(0).Stages[0].Settings, 1100, 180)
+	tt.SetLocale("en")
+	for _, width := range []float32{1100, 700} {
+		tt.Resize(width, 180)
+		tt.Frame()
+		row := func(key string) float32 {
+			t.Helper()
+			a, ok := tt.AccessNamed(actionClusterCopy("en", key))
+			if !ok || a.Offscreen || a.Bounds.X+a.Bounds.W > width {
+				t.Fatalf("%s outside settings at width %v: %+v", key, width, a)
+			}
+			return a.Bounds.Center().Y
+		}
+		layout, checks := row("LayoutLabel"), row("OptShortcuts")
+		if layout != row("SizeLabel") || checks != row("OptHover") || checks != row("OptReduceMotion") ||
+			(width == 1100 && layout != checks) || (width == 700 && layout >= checks) {
+			t.Fatalf("misaligned settings at width %v: layout=%v checks=%v", width, layout, checks)
+		}
+	}
+}
+
 func TestActionClusterSettingsAndActivation(t *testing.T) {
 	family := newActionClusterFamily()
 	for i, name := range actionClusterIDs {

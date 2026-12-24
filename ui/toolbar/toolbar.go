@@ -567,6 +567,11 @@ func (m *toolbarMount) bindDismissWatch() {
 	})
 }
 
+func (m *toolbarMount) hasFocusTarget() bool {
+	c := m.c.Value()
+	return c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)
+}
+
 func (m *toolbarMount) bindFocusWithinWatch() {
 	ui.Watch(m.root.FocusWithin, func(in, _ bool) {
 		if !m.alive {
@@ -574,6 +579,13 @@ func (m *toolbarMount) bindFocusWithinWatch() {
 		}
 		if in {
 			m.hadFocusWithin = true
+			return
+		}
+		if !m.hadFocusWithin || m.moreSig.Peek() || m.activeInline.Peek() != (toolbarcore.ItemKey{}) {
+			return
+		}
+		if m.hasFocusTarget() {
+			m.hadFocusWithin = false
 			return
 		}
 		// Defer clearing hadFocusWithin so a synchronous unmount/disable inside
