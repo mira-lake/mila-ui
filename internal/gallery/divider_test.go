@@ -77,6 +77,44 @@ func TestDividerEventsExpandTheirOwnSummary(t *testing.T) {
 	}
 }
 
+func TestDividerSummaryKeepsAlignmentTargets(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Divider-05")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	end, ok := tt.AccessByRole(ui.RoleRadio, "End")
+	if !ok {
+		t.Fatal("missing end alignment")
+	}
+	textY := func(key string) float32 {
+		t.Helper()
+		node, ok := tt.AccessByRole(ui.RoleText, dividerCopy("en", key))
+		if !ok {
+			t.Fatalf("missing %s", key)
+		}
+		return node.Bounds.Y
+	}
+	after := textY("EventAfter")
+	for range 2 {
+		mustClick(t, tt, "View summary")
+		note, summary := textY("NoteReady"), textY("Summary")
+		if textY("EventBefore") >= note || note >= summary || summary != after || summary >= textY("EventAfter") {
+			t.Fatal("summary should open between the notice and the following event")
+		}
+		tt.ClickAt(end.Bounds.Center())
+		if current, ok := tt.AccessByRole(ui.RoleRadio, "End"); !ok || !current.Checked {
+			t.Fatalf("end alignment missed its original center: before=%v after=%v", end.Bounds, current.Bounds)
+		}
+		mustClick(t, tt, "Hide summary")
+		if _, shown := tt.AccessByRole(ui.RoleText, dividerCopy("en", "Summary")); shown || textY("EventAfter") != after {
+			t.Fatal("the following event should return directly beneath the notice")
+		}
+		mustClick(t, tt, "Center")
+	}
+}
+
 func TestDividerInsetSummaryPopover(t *testing.T) {
 	for _, width := range []int{360, 640} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {

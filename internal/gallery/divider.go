@@ -92,9 +92,14 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 				divider.Divider(dividerEventOptions(d, index == 5, divider.Alignment(raw), open))
 			})
 			if index == 4 {
-				ui.Show(d.Expanded, func() {
-					ui.Text(dividerCopy(locale, "Summary")).Style(body, style.TextColor(style.Palette.TextMuted), style.LineHeight(1.7))
-				})
+				summary := ui.Text(dividerCopy(locale, "Summary")).Style(body, style.TextColor(style.Palette.TextMuted), style.LineHeight(1.7))
+				if preview {
+					summary.Hidden(inverted(d.Expanded))
+				} else {
+					// Keep the wrapped summary's space below the transcript when
+					// collapsed so the alignment controls stay in place.
+					summary.Style(style.When(inverted(d.Expanded), style.Invisible(true), style.Order(1)))
+				}
 			}
 			if !preview {
 				activity("EventAfter")
