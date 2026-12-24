@@ -270,6 +270,123 @@ func TestColumnLayoutNativeDragKeepsHiddenSlotAcrossFixedColumn(t *testing.T) {
 	}
 }
 
+func TestTableHeaderFastDragAndCancellation(t *testing.T) {
+	columns := []ui.TableColumn{
+		{Title: "Fixed", Fixed: true, Width: 50}, {Title: "Name", MinWidth: 100},
+		{Title: "Owner", Width: 120}, {Title: "Due", Width: 90}, {Title: "Score", Width: 80, Sortable: true},
+	}
+	layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+	order := ui.NewSignal(ui.SortOrder{})
+	var changes, publications [][]string
+	h := testkit.New(t, func() {
+		tbl := table.Table([]int{0}, strconv.Itoa, columns, func(int, int) {}, table.Options{Layout: layout, Sort: order})
+		tbl.Style(s.Size(s.Fill)).OnChange(func() { changes = append(changes, layout.Peek().Order) })
+		ui.Effect(func() { publications = append(publications, layout.Get().Order) })
+	}, testkit.WithSize(620, 180))
+	publications = nil
+	header := func(name string) ui.Point { return h.MustAccessByRole(ui.RoleColumnHeader, name).Bounds.Center() }
+	right, left := header("Score"), header("Fixed")
+	h.Drag(right, left)
+	want := []string{"Fixed", "Score", "Name", "Owner", "Due"}
+	if got := layout.Peek().Order; !slices.Equal(got, want) || header("Score").X > header("Name").X {
+		t.Errorf("single-move drag across headers: got %v, want %v", got, want)
+	}
+	if len(changes) != 1 || !slices.Equal(changes[0], want) || len(publications) != 1 || !slices.Equal(publications[0], want) {
+		t.Errorf("fast drop: OnChange %v, observed %v, want only %v", changes, publications, want)
+	}
+	changes, publications = nil, nil
+	h.Press(header("Score"), 0)
+	h.MoveTo(right)
+	h.CancelPress()
+	if got := layout.Peek().Order; !slices.Equal(got, want) || header("Score").X > header("Name").X {
+		t.Errorf("canceled drag changed order to %v", got)
+	}
+	if len(changes)+len(publications) != 0 {
+		t.Errorf("cancel: OnChange %v, observed %v", changes, publications)
+	}
+	changes, publications = nil, nil
+	start := header("Score")
+	h.Press(start, 0)
+	for _, name := range []string{"Name", "Owner", "Due"} {
+		h.MoveTo(header(name))
+	}
+	h.Release(start)
+	if len(changes)+len(publications) != 0 || !slices.Equal(layout.Peek().Order, want) {
+		t.Errorf("return to start: OnChange %v, observed %v, order %v", changes, publications, layout.Peek().Order)
+	}
+	h.Drag(header("Score"), right)
+	if header("Score").X != right.X || order.Peek().Column != "" {
+		t.Errorf("return drag: order %v, sort %v", layout.Peek().Order, order.Peek())
+	}
+}
+
+func TestTableHeaderDragRespectsHostLayout(t *testing.T) {
+	cols := []ui.TableColumn{{Title: "A", Width: 100}, {Title: "B", Width: 100}, {Title: "C", Width: 100, Sortable: true}}
+	layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+	sort := ui.NewSignal(ui.SortOrder{})
+	var release func()
+	var changes, publications int
+	h := testkit.New(t, func() {
+		tbl := table.Table([]int{0}, strconv.Itoa, cols, func(int, int) {}, table.Options{
+			Layout: layout, Sort: sort,
+			HeaderCell: func(el ui.Element, _ int) {
+				el.OnPointer(func(ev ui.PointerEvent) {
+					if ev.Kind == ui.PointerRelease && release != nil {
+						release()
+					}
+				})
+			},
+		})
+		tbl.Style(s.Size(s.Fill)).OnChange(func() { changes++ })
+		ui.Effect(func() {
+			layout.Get()
+			publications++
+		})
+	}, testkit.WithSize(380, 160))
+	center := func(name string) ui.Point { return h.MustAccessByRole(ui.RoleColumnHeader, name).Bounds.Center() }
+	host := ui.TableLayout{Order: []string{"B", "A", "C"}, Widths: map[string]float32{"A": 110}}
+	update := func() { layout.Set(host) }
+	release = update
+	start := center("C")
+	h.Press(start, 0)
+	h.Release(pt(start.X-4, start.Y))
+	if !layout.Peek().Equal(host) || sort.Peek().Column != "C" || changes != 1 {
+		t.Errorf("click at threshold: layout %+v, sort %+v, changes %d", layout.Peek(), sort.Peek(), changes)
+	}
+	for _, onRelease := range []bool{false, true} {
+		release = nil
+		layout.Set(ui.TableLayout{})
+		h.Frame()
+		changes = 0
+		end := center("A")
+		h.Press(center("C"), 0)
+		h.MoveTo(end)
+		if onRelease {
+			release = update
+		} else {
+			layout.Set(host)
+			h.Frame()
+		}
+		h.Release(end)
+		if !layout.Peek().Equal(host) || center("B").X > center("A").X || changes != 0 {
+			t.Errorf("host update on release=%v: layout %+v, changes %d", onRelease, layout.Peek(), changes)
+		}
+	}
+	h.SetDirection(ui.RightToLeft)
+	release = func() {
+		next := layout.Peek()
+		next.Widths = map[string]float32{"A": 132}
+		layout.Set(next)
+	}
+	changes, publications = 0, 0
+	h.Press(center("C"), 0)
+	h.Release(center("B"))
+	want := ui.TableLayout{Order: []string{"C", "B", "A"}, Widths: map[string]float32{"A": 132}}
+	if !layout.Peek().Equal(want) || changes != 1 || publications != 1 || center("C").X < center("B").X {
+		t.Errorf("RTL drop: layout %+v, changes %d, publications %d", layout.Peek(), changes, publications)
+	}
+}
+
 func TestColumnLayoutInPlaceEditsAndIndependentSnapshots(t *testing.T) {
 	var state table.ColumnLayout
 	var layout ui.TableLayout
