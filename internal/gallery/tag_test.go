@@ -58,6 +58,29 @@ func TestTagGalleryFormsBilingualBoundsAndInteractions(t *testing.T) {
 	}
 }
 
+func TestTagCustomColorsShowTopicsAndColorHints(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Tag-04")
+	tt := newGalleryTester(t, s.View, 1280, 844)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Solid fill")
+	for _, item := range []struct{ topic, hex string }{
+		{"Design", "#7c3aed"}, {"Docs", "#0891b2"}, {"Feedback", "#db2777"}, {"Testing", "#ca8a04"},
+	} {
+		bounds, ok := tt.Find(item.topic)
+		if !ok {
+			t.Fatalf("missing topic %q", item.topic)
+		}
+		tt.MoveTo(bounds.Center())
+		tt.Advance(time.Second)
+		if _, ok := tt.AccessByRole(ui.RoleTooltip, item.hex); !ok {
+			t.Fatalf("missing %s hint on %s", item.hex, item.topic)
+		}
+	}
+}
+
 func TestTagClosablePreventDefaultCheckableAndDynamicEditing(t *testing.T) {
 	s := New()
 	defer s.Close()

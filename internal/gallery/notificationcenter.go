@@ -2,7 +2,9 @@ package gallery
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -51,6 +53,24 @@ func (d *notificationCenterDemo) taskIndex() int {
 
 func notificationCenterText(language string) func(string) string {
 	return func(key string) string { return galleryText(language, "nc"+key) }
+}
+
+func (d *notificationCenterDemo) localizeCenterUpdate(item *notificationcenter.Item, text func(string) string) bool {
+	suffix, ok := strings.CutPrefix(item.ID, "update-")
+	n, err := strconv.Atoi(suffix)
+	if !ok || err != nil || n < 1 || n > d.serial || strconv.Itoa(n) != suffix {
+		return false
+	}
+	// Each set of workspace documents belongs to a different weekly review.
+	kinds := [...]string{"Minutes", "Roadmap", "Checklist"}
+	kind := kinds[(n-1)%len(kinds)]
+	week := (n - 1) / len(kinds)
+	review := time.Date(2026, time.December, 7-7*week, 0, 0, 0, 0, time.UTC)
+	item.Title = text(kind) + " · " + review.Format(time.DateOnly)
+	item.Preview = text(kind + "Preview")
+	item.Detail = text(kind + "Detail")
+	item.Time = text("Now")
+	return true
 }
 
 func (d *notificationCenterDemo) renderHeader(onAction func(string)) {
@@ -202,14 +222,12 @@ func (d *notificationCenterDemo) render() {
 					return
 				}
 				d.serial++
-				id := fmt.Sprintf("update-%d", d.serial)
-				items := append([]notificationcenter.Item{{
-					ID: id, Group: ncText("Today"),
-					Title:   fmt.Sprintf("%s %d", ncText("Index"), d.serial),
-					Preview: ncText("IndexPreview"), Detail: ncText("IndexDetail"),
-					Time: ncText("Now"), Action: ncText("View"), Icon: icons.FileText(),
-				}}, *d.items.Peek()...)
-				d.adopt(items)
+				item := notificationcenter.Item{
+					ID: fmt.Sprintf("update-%d", d.serial), Group: ncText("Today"),
+					Action: ncText("View"), Icon: icons.FileText(),
+				}
+				d.localizeCenterUpdate(&item, ncText)
+				d.adopt(append([]notificationcenter.Item{item}, *d.items.Peek()...))
 			})
 			button.Button(ncText("Update"), button.Options{
 				Icon:  icons.Check,
@@ -295,8 +313,7 @@ func (d *notificationCenterDemo) localize() {
 	items := cloneNotificationItems(*d.items.Peek())
 	for i := range items {
 		item := &items[i]
-		item.Action = ncText("View")
-		item.Group = today
+		group := today
 		switch item.ID {
 		case "index":
 			item.Title = ncText("Index")
@@ -315,18 +332,17 @@ func (d *notificationCenterDemo) localize() {
 				item.Detail = ncText("RecoveredBody")
 			}
 		case "saved":
-			item.Group = earlier
+			group = earlier
 			item.Title = ncText("Saved")
 			item.Preview = ncText("SavedPreview")
 			item.Detail = ncText("SavedDetail")
 		default:
-			if suffix, ok := strings.CutPrefix(item.ID, "update-"); ok {
-				item.Title = ncText("Index") + " " + suffix
-				item.Preview = ncText("IndexPreview")
-				item.Detail = ncText("IndexDetail")
-				item.Time = ncText("Now")
+			if !d.localizeCenterUpdate(item, ncText) {
+				continue
 			}
 		}
+		item.Action = ncText("View")
+		item.Group = group
 	}
 	d.adopt(items)
 }

@@ -70,11 +70,14 @@ func (s *State) noticeViewport() {
 		return noticeGeometry{o.Stack, o.Placement, o.Margin}
 	}, func(v any) {
 		g := v.(noticeGeometry)
-		notification.Viewport(&s.NoticeFamily.Stack, notification.NotificationViewportOptions{
+		viewport := notification.Viewport(&s.NoticeFamily.Stack, notification.NotificationViewportOptions{
 			Stack:     g.stack,
 			Placement: g.placement,
 			Margin:    g.margin,
 		})
+		if s.ComponentsOnly && g.placement == notification.TopEnd {
+			s.NoticeFamily.avoidBrowserControls(viewport)
+		}
 	})
 }
 

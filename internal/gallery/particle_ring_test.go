@@ -9,6 +9,18 @@ import (
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
+func TestActivityIndicatorStageTitles(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.locale = "en"
+	for _, code := range []string{"ActivityIndicator-01", "ActivityIndicator-02"} {
+		entry, _ := LookupCatalogCode(code)
+		if got := entry.sections(s).Stages[0].Title; got != "Activity indicator" {
+			t.Errorf("%s stage title = %q", code, got)
+		}
+	}
+}
+
 func TestParticleRingCallersSeparateReadyDriftFromQuietExecution(t *testing.T) {
 	for _, sample := range []struct {
 		code, label string

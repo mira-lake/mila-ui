@@ -41,10 +41,17 @@ type notificationDemo struct {
 	topEnd    *ui.Signal[bool]
 }
 
+type noticeActionBounds struct {
+	ui.Rect
+	scroll *ui.ScrollState
+}
+
 type notificationFamily struct {
 	Stack                    notification.State
 	Collapsible              *ui.Signal[bool]
 	TopEnd                   *ui.Signal[bool]
+	pagerHeight              *ui.Signal[float32]
+	actions                  *ui.Signal[noticeActionBounds]
 	Forms, Modules, Previews [7]notificationDemo
 }
 
@@ -58,6 +65,8 @@ func (d *notificationDemo) init() {
 func (f *notificationFamily) init() {
 	if f.Collapsible == nil {
 		f.Collapsible, f.TopEnd = ui.NewSignal(false), ui.NewSignal(false)
+		f.pagerHeight = ui.NewSignal(float32(0))
+		f.actions = ui.NewSignal(noticeActionBounds{})
 	}
 }
 
@@ -81,6 +90,30 @@ func (f *notificationFamily) viewportOptions(toolbarHeight, width, height float3
 	return options
 }
 
+// Bind clearance without replacing the live stack on navigation.
+func (f *notificationFamily) avoidBrowserControls(viewport ui.Element) {
+	window, stack := ui.Current().Size(), viewport.Size()
+	viewport.Style(style.Dynamic(func() style.Attr {
+		pager := f.pagerHeight.Get()
+		if pager == 0 {
+			return style.Attr{}
+		}
+		win, row := window.Get(), f.actions.Get()
+		top, bottom := browserToolbarHeight+pager, win.Height
+		if !row.Empty() && row.X+row.W+theme.SpaceTight > win.Width-stack.Get().Width {
+			// Include the transparent gutter. When the actions scroll right
+			// up to the pager there is only room below them.
+			y := row.Y - row.scroll.Y()
+			if y > top+row.H {
+				bottom = min(bottom, y)
+			} else if y+row.H > top {
+				top = y + row.H + theme.SpaceTight
+			}
+		}
+		return style.Of(style.MarginTop(top-browserToolbarHeight), style.MaxHeight(max(0, bottom-top-theme.SpaceTight)))
+	}))
+}
+
 func notificationIndex(id string) int        { return stringIndex(notificationIDs, id) }
 func noticeCopy(language, key string) string { return galleryText(language, "notice"+key) }
 
@@ -91,7 +124,7 @@ func notificationCatalogIndex(index int) int {
 	return 203 + index
 }
 
-func (s *State) renderNotificationDemo(index int, d *notificationDemo) {
+func (s *State) renderNotificationDemo(index int, d *notificationDemo) ui.Element {
 	c := ui.Current()
 	language := c.Locale()
 	s.NoticeFamily.init()
@@ -109,7 +142,7 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) {
 	neutral := func(key, labelKey string, fn func()) {
 		button(key, noticeCopy(language, labelKey), uibutton.Neutral, fn)
 	}
-	ui.Row().Style(style.Wrap(true), style.Justify(style.Center), style.Gap(10), style.Align(style.Center)).Children(func() {
+	return ui.Row().Style(style.Wrap(true), style.Justify(style.Center), style.Gap(10), style.Align(style.Center)).Children(func() {
 		switch index {
 		case 0:
 			neutral("open", "Open", func() {
@@ -135,11 +168,15 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) {
 			})
 		case 4:
 			neutral("stack", "OpenStack", func() {
-				for n, body := range []string{"", noticeCopy(language, "StackShort"), noticeCopy(language, "StackBody"), ""} {
-					i := n + 1
+				for i, item := range []struct{ title, body string }{
+					{"StackSaved", ""},
+					{"StackExport", noticeCopy(language, "StackShort")},
+					{"StackReport", noticeCopy(language, "StackBody")},
+					{"StackSynced", ""},
+				} {
 					show(notification.Notice{
-						ID: fmt.Sprintf("demo-stack-%d", i), Title: fmt.Sprintf("%s %d", noticeCopy(language, "StackTitle"), i),
-						Description: body, Tone: notification.Info, Duration: 8 * time.Second,
+						ID: fmt.Sprintf("demo-stack-%d", i+1), Title: noticeCopy(language, item.title),
+						Description: item.body, Tone: notification.Info, Duration: 8 * time.Second,
 					})
 				}
 			})
@@ -180,11 +217,13 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) {
 					})
 				})
 				neutral("arrival", "FoldedArrival", func() {
+					releases := [...]string{"FoldedDesktop", "FoldedWeb", "FoldedMobile"}
+					release := releases[d.arrivals%len(releases)]
 					d.arrivals++
 					show(notification.Notice{
 						ID:           fmt.Sprintf("folded-release-%d", d.arrivals),
-						Title:        fmt.Sprintf("%s #%d", noticeCopy(language, "FoldedReleaseTitle"), d.arrivals),
-						Description:  noticeCopy(language, "FoldedReleaseBody"),
+						Title:        noticeCopy(language, release+"Title"),
+						Description:  noticeCopy(language, release+"Body"),
 						Tone:         notification.Success,
 						Duration:     9 * time.Second,
 						ShowProgress: true,
@@ -259,27 +298,43 @@ func (s *State) notificationSections(index int) documentDetail {
 			ID:    "usage",
 			Title: noticeCopy(s.locale, kind+"Heading"),
 			Preview: func(_ float32) {
-				if index != 4 || s.Browser.ModuleStageOnly {
+				if index == 6 || s.Browser.ModuleStageOnly || !s.ComponentsOnly {
 					s.renderNotificationDemo(index, d)
 					return
 				}
-				// The stack spans the window on compact screens. Keep its actions below it.
-				size := ui.Current().Size()
-				ui.Column().Style(style.MaxWidth(style.Fill), style.PaddingTop(func() float32 {
-					switch width := size.Get().Width; {
-					case width < 600:
-						// The narrow stage drops its minimum height and most of its padding.
-						return 2*theme.SpacePage + theme.SpaceGroup
-					case width < browserNarrowWidth:
-						return theme.SpacePage
-					}
-					return 0
-				})).Children(func() { s.renderNotificationDemo(index, d) })
+				s.notificationActions(index, d)
 			},
 			Feedback: feedback,
 		}},
 		Code: compiledExample(notificationCodes[index]),
 	}
+}
+
+func (s *State) notificationActions(index int, d *notificationDemo) {
+	f, doc := &s.NoticeFamily, s.documentState()
+	body := doc.viewport.Size()
+	gap := ui.NewSignal(float32(0))
+	var actions ui.Element
+	frame := ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.PaddingTop(gap.Get)).Children(func() {
+		actions = s.renderNotificationDemo(index, d)
+	})
+
+	// Leave space for the stack before the first click so consecutive
+	// activations never move their targets. Keep the whole row in view.
+	frameSize := frame.Size()
+	ui.Watch(func() [2]ui.Size { return [2]ui.Size{body.Get(), frameSize.Get()} }, func(sizes, _ [2]ui.Size) {
+		scroll := doc.Scroll.Y()
+		row := actions.LayoutBounds()
+		row.Y += scroll
+		f.actions.Set(noticeActionBounds{row, doc.Scroll})
+		if sizes[0].Width >= browserDocWideMeasure {
+			gap.Set(0)
+			return
+		}
+		room := doc.viewport.LayoutBounds().Y + sizes[0].Height - frame.LayoutBounds().Y - scroll - row.H - theme.SpaceGroup
+		gap.Set(min(5*theme.SpacePage, max(0, room)))
+	})
+	ui.OnCleanup(func() { f.actions.Set(noticeActionBounds{}) })
 }
 
 func notificationCatalogEntry(index int) CatalogEntry {

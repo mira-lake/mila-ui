@@ -326,11 +326,15 @@ func renderTagColor(d *tagDemo, compact bool) {
 			})
 			if !compact {
 				tagRow().Children(func() {
-					for _, hex := range []string{"#7c3aed", "#0891b2", "#db2777", "#ca8a04"} {
-						h := hex
+					for _, item := range []struct{ label, hex string }{
+						{"tagColorDesign", "#7c3aed"},
+						{"tagColorDocs", "#0891b2"},
+						{"tagColorFeedback", "#db2777"},
+						{"tagColorTesting", "#ca8a04"},
+					} {
 						o := opts(tag.Neutral, icons.Bookmark)
-						o.Color = func() style.Color { return style.Hex(h) }
-						tag.Tag(h, o).Disabled(d.Disabled.Get)
+						o.Color = func() style.Color { return style.Hex(item.hex) }
+						tag.Tag(pickerText(item.label), o).Disabled(d.Disabled.Get).Tooltip(func() string { return item.hex })
 					}
 				})
 			}
