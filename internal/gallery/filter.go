@@ -153,27 +153,39 @@ func renderFilterRuns(d *filterDemo) {
 		return (a == nil) == (b == nil) && slices.Equal(a, b)
 	})
 	// Reserve one line per run so clearing filters keeps Settings in place.
-	ui.Column().Style(style.Width(240), style.MaxWidth(style.Percent(100)), style.Gap(theme.SpaceInline),
+	ui.Column().Style(style.Width(256), style.MaxWidth(style.Percent(100)), style.Gap(theme.SpaceInline),
 		style.MinHeight(func() float32 {
 			line := tokens.Get().Typography.Body * theme.LineHeightBody
 			return line + float32(len(filterRuns))*(line+theme.SpaceInline)
 		}),
 	).Children(func() {
-		ui.Text(func() string {
-			runs := results.Get()
-			if runs == nil {
-				return filterCopy(c.Locale(), "filterDemoUnavailable")
-			}
-			return galleryText(c.Locale(), "filterDemoRuns", map[string]any{"count": len(runs), "total": len(filterRuns)})
-		}).Role(ui.RoleStatus).Style(paintutil.PrimaryLabel(tokens))
+		row := style.Of(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Gap(theme.SpaceControl))
+		unread := browserLabel("filterDemoUnread")
+		ui.Row().Style(row).Children(func() {
+			ui.Text(func() string {
+				runs := results.Get()
+				if runs == nil {
+					return filterCopy(c.Locale(), "filterDemoUnavailable")
+				}
+				return galleryText(c.Locale(), "filterDemoRuns", map[string]any{"count": len(runs), "total": len(filterRuns)})
+			}).Role(ui.RoleStatus).Style(paintutil.PrimaryLabel(tokens), style.MinWidth(0))
+			ui.Show(func() bool { return results.Get() != nil }, func() {
+				ui.Text(unread).Style(paintutil.PrimaryLabel(tokens), style.NoShrink(true))
+			})
+		})
 		ui.Show(func() bool { return results.Get() != nil && len(results.Get()) == 0 }, func() {
 			ui.Text(browserLabel("filterDemoNoRuns")).Style(paintutil.SecondaryBody(tokens))
 		})
 		ui.For(results, func(run filterRun) string { return run.id }, func(run filterRun) {
-			ui.Text(func() string {
-				f := fields.Get()
-				return run.id + " · " + filterOptionLabel(f, "model", run.model) + " · " + filterOptionLabel(f, "status", run.status)
-			}).Key(run.id).Style(paintutil.SecondaryBody(tokens))
+			ui.Row().Key(run.id).Style(row).Children(func() {
+				ui.Text(func() string {
+					f := fields.Get()
+					return run.id + " · " + filterOptionLabel(f, "model", run.model) + " · " + filterOptionLabel(f, "status", run.status)
+				}).Style(paintutil.SecondaryBody(tokens), style.MinWidth(0))
+				ui.Text(func() string {
+					return filterOptionLabel(fields.Get(), "unread", run.unread)
+				}).Description(unread).Style(paintutil.SecondaryBody(tokens), style.NoShrink(true))
+			})
 		})
 	})
 }
