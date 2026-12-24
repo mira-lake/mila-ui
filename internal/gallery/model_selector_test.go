@@ -318,6 +318,15 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 	s.RestoreBrowserLocation("#components/ModelSelector-03")
 	tt.Frame()
 
+	checkPreset := func(want string) {
+		t.Helper()
+		for _, label := range []string{"Ultra · Standard", "High · Fast", "High · Ultrafast", "Ultra · Ultrafast"} {
+			if b, ok := tt.AccessByRole(ui.RoleButton, label); !ok || b.Checked != (label == want) {
+				t.Fatalf("preset %q present=%t checked=%t, want selected %q", label, ok, b.Checked, want)
+			}
+		}
+	}
+	checkPreset("Ultra · Standard")
 	// Select Ultrafast speed tier and verify stop independence & owner isolation.
 	if err := tt.Click("Ultrafast"); err != nil {
 		t.Fatalf("select Ultrafast in ModelSelector-03: %v", err)
@@ -334,6 +343,7 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 		t.Fatal("CodexForm speed leaked into Module or Preview owners")
 	}
 	tt.Frame()
+	checkPreset("Ultra · Ultrafast")
 	shot(t, tt, "model_selector_03_dark_ultrafast")
 
 	// Click "high" stop label on the Codex Ultra slider.
@@ -343,6 +353,11 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 	if s.ModelSelectors.CodexForm.Effort.Peek() != "high" {
 		t.Fatalf("CodexForm.Effort = %q, want high", s.ModelSelectors.CodexForm.Effort.Peek())
 	}
+	checkPreset("High · Ultrafast")
+	mustClick(t, tt, "High · Fast")
+	checkPreset("High · Fast")
+	mustClick(t, tt, "low")
+	checkPreset("")
 
 	// Capture light-theme ModelSelector-03 detail screenshot when MILA_EVIDENCE is set.
 	sLight := New()
