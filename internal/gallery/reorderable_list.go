@@ -182,6 +182,17 @@ func (d *reorderListDemo) reverse() {
 	d.Order.Set(new(order))
 }
 
+func (d *reorderListDemo) applyMove(language string, m reorderlist.Move, preview bool) {
+	d.Order.Set(new(reorderlist.MoveSlice(*d.Order.Peek(), m.From, m.To)))
+	if !preview {
+		d.LastReceipt.Set(reorderListCopy(language, "MovedReceipt", map[string]any{
+			"id":   m.ID,
+			"from": m.From + 1,
+			"to":   m.To + 1,
+		}))
+	}
+}
+
 func (d *reorderListDemo) limitWidth(maxWidth float32) style.Attr {
 	return style.Dynamic(func() style.Attr {
 		if d.Wide.Get() {
@@ -445,15 +456,7 @@ func renderReorderableList(index int, d *reorderListDemo, compact bool) {
 								}))
 								return
 							}
-							d.Order.Set(new(reorderlist.MoveSlice(*d.Order.Peek(), m.From, m.To)))
-							if compact {
-								return
-							}
-							d.LastReceipt.Set(reorderListCopy(language, "MovedReceipt", map[string]any{
-								"id":   m.ID,
-								"from": m.From + 1,
-								"to":   m.To + 1,
-							}))
+							d.applyMove(language, m, compact)
 						},
 					}
 					if index == 1 && !compact {
@@ -478,6 +481,15 @@ func (s *State) reorderListSections(index int) documentDetail {
 	}
 	feedback := func() {
 		tok := theme.TokensOf()
+		if index == 2 || index == 3 {
+			// Keep the line in place during a drag. The list announces accepted
+			// moves, so this receipt must remain ordinary, readable text.
+			ui.Text(d.LastReceipt).Tooltip(d.LastReceipt).AccessHidden(textEquals(d.LastReceipt, "")).Style(
+				inputStageCaptionStyle(tok), style.SingleLine(true), style.AlignSelf(style.Start),
+				style.MaxWidth(style.Percent(100)), style.MinHeight(func() float32 { return inputReservedLineHeight(tok.Get()) }),
+			)
+			return
+		}
 		ui.Show(textDiffers(d.LastReceipt, ""), func() {
 			ui.Text(d.LastReceipt).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
 		})
