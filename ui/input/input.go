@@ -288,6 +288,6 @@ func revealGlyph(size float32, reveal, disabled ui.Reader[bool], tokens ui.Reade
 			ink = tok.Disabled.Icon
 		}
 		start, end := size/12, size/12+v*size*5/6
-		p.Line(r.X+start, r.Y+start, r.X+end, r.Y+end, size/12, ink)
+		p.StrokePolyline([][2]float32{{r.X + start, r.Y + start}, {r.X + end, r.Y + end}}, size/12, ink)
 	})
 }

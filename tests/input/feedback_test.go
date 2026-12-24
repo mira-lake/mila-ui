@@ -50,6 +50,16 @@ func TestFieldMarkFeedback(t *testing.T) {
 		if testkit.ImagesEqual(masked, h.Image()) {
 			t.Fatal("the revealed password did not change the eye")
 		}
+		hide, ok := h.AccessByRole(ui.RoleButton, "Hide password")
+		if !ok {
+			t.Fatal("missing hide action on the revealed password")
+		}
+		// The slash crosses the pupil when the action changes to Hide.
+		center := hide.Bounds.Center()
+		x, y := int(center.X), int(center.Y)
+		if masked.RGBAAt(x, y) == h.Image().RGBAAt(x, y) {
+			t.Fatalf("password slash missed the center of the eye in mode %v", mode)
+		}
 		reveal.Set(false)
 		check()
 		reduced.Set(true)
