@@ -74,7 +74,8 @@ func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial
 	})
 	o.Detail = func() {
 		description := m.approval.Reason
-		if description == "" {
+		recorded := inventoryMaterials["callHeadPermission"]
+		if description == "" || (m.Session == recorded.Session && m.Event == recorded.Event && description == recorded.approval.Reason) {
 			description = text("callApprovalDescription")
 		}
 		proposal := permissionProposal{
@@ -111,13 +112,20 @@ func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial
 }
 
 func (r *commandApprovalReplay) renderExecution(width float32, m inventoryMaterial, prefs *toolCallIconSettings) {
-	c := ui.Current()
-	entry := m.Execution
-	exec := entry.header(c.Locale())
+	r.execution.renderApprovedCommand(width, m, prefs, func() sessionEntry { return *m.Execution })
+}
+
+// Keep the proposal's batch summary while the receipt streams its own input and output.
+func (row *sessionRowState) renderApprovedCommand(width float32, m inventoryMaterial, prefs *toolCallIconSettings, read func() sessionEntry) ui.Element {
+	locale := ui.Current().Locale()
+	exec := toolReceipt(func() card.ToolCallOptions {
+		entry := read()
+		return entry.header(locale)
+	})
 	exec.BusyIconAccent = prefs.readBusyAccent
-	exec.NameWidth, exec.Summary = width, prop.Str(m.headerSummary(c.Locale()))
-	exec.Detail = func() { entry.Item.detail(&r.execution) }
-	prefs.mountToolCall(entry.categoryID(), toolOpen(&r.execution.open), exec)
+	exec.NameWidth, exec.Summary = width, prop.Str(m.headerSummary(locale))
+	exec.Detail = func() { row.liveDetail(func() sessionItem { return read().Item }, nil) }
+	return prefs.mountToolCall(m.Execution.categoryID(), toolOpen(&row.open), exec)
 }
 
 type permissionProposal struct {

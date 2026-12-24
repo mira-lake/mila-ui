@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,6 +18,27 @@ func TestApprovalDemoLocaleRetentionAndStates(t *testing.T) {
 	tt := newGalleryTester(t, s.View, 1100, 820, reducedMotionTesterOptions)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+
+	tok := s.Appearance.Tokens()
+	allowedMark := tok.ToneFromSeed(tok.Status.Success.Mark).Mark
+	checkMark := func(locale, status string, want style.Color) {
+		t.Helper()
+		label := galleryText(locale, status)
+		title := strings.Join([]string{galleryText(locale, "requestReviewCommand"), galleryText(locale, "requestReviewSummary"), label}, " ")
+		head, found := tt.AccessByRole(ui.RoleDisclosure, title)
+		text, visible := tt.Find(label)
+		if !found || !visible {
+			t.Fatalf("missing approval header or visible status %q", title)
+		}
+		// Only inspect the mark beside the status, excluding the label and actions.
+		pixels := galleryRegionPixels(tt, int(text.X+text.W), int(text.Y), int(head.Bounds.X+head.Bounds.W), int(text.Y+text.H))
+		hasMark := func(c style.Color) bool {
+			return bytes.Contains(pixels, bytes.Repeat([]byte{c.R, c.G, c.B, c.A}, 3))
+		}
+		if !hasMark(want) || (want != allowedMark && hasMark(allowedMark)) {
+			t.Fatalf("unexpected mark beside %q, want %v", label, want)
+		}
+	}
 
 	// Initial Chinese copy and open command card.
 	if !tt.HasText(galleryText("zh-Hans", "requestReviewCommand")) || !tt.HasText(galleryText("zh-Hans", "requestReviewPending")) {
@@ -50,6 +72,7 @@ func TestApprovalDemoLocaleRetentionAndStates(t *testing.T) {
 	if !tt.HasText(galleryText("en", "requestReviewAllowed")) {
 		t.Fatal("expected Allowed status text in English")
 	}
+	checkMark("en", "requestReviewAllowed", allowedMark)
 	allowEN, ok = tt.AccessByRole(ui.RoleButton, galleryText("en", "requestReviewAllow"))
 	if !ok || !allowEN.Disabled {
 		t.Fatalf("expected Allow button disabled after answering, got ok=%v disabled=%v", ok, allowEN.Disabled)
@@ -72,6 +95,7 @@ func TestApprovalDemoLocaleRetentionAndStates(t *testing.T) {
 	if !tt.HasText(galleryText("zh-Hans", "requestReviewAllowed")) {
 		t.Fatal("expected Chinese Allowed status after switching back to zh-Hans")
 	}
+	checkMark("zh-Hans", "requestReviewAllowed", allowedMark)
 	resetZH, ok := tt.AccessByRole(ui.RoleButton, galleryText("zh-Hans", "requestReviewReset"))
 	if !ok {
 		t.Fatal("expected Chinese Reset button after switching back to zh-Hans")
@@ -82,6 +106,10 @@ func TestApprovalDemoLocaleRetentionAndStates(t *testing.T) {
 	tt.Frame()
 	if got := s.Approvals[approvalCommand].detail.decision.Peek(); got != "" {
 		t.Fatalf("expected decision cleared on reset, got %q", got)
+	}
+	checkMark("zh-Hans", "requestReviewPending", tok.Status.Warning.Mark)
+	if tt.HasText(galleryText("zh-Hans", "requestReviewAllowed")) {
+		t.Fatal("reset left the allowed status visible")
 	}
 	tt.SetLocale("en")
 	tt.Frame()
@@ -97,6 +125,7 @@ func TestApprovalDemoLocaleRetentionAndStates(t *testing.T) {
 	if !tt.HasText(galleryText("en", "requestReviewDeclined")) {
 		t.Fatal("expected Declined status text")
 	}
+	checkMark("en", "requestReviewDeclined", tok.Status.Danger.Mark)
 	declinedPix := tt.Image().Pix
 	if bytes.Equal(allowedPix, declinedPix) {
 		t.Fatal("expected allowed and declined decisions to render distinct visuals")

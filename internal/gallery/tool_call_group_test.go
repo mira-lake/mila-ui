@@ -425,6 +425,9 @@ func TestExecutionGroupApproval390pxPriorityAndCommandWrapping(t *testing.T) {
 			mustClick(t, tt, text("callGroupRequest"))
 			tt.Frame()
 
+			if !tt.HasText(text("callApprovalDescription")) {
+				t.Fatal("missing localized replay explanation on the incoming request")
+			}
 			// Approvals category must stay visible outside the overflow menu at 390px.
 			approvalsLabel := text("callGroupFilter_approval") + " 1"
 			if _, ok := tt.AccessByRole(ui.RoleToggleButton, approvalsLabel); !ok {
@@ -459,6 +462,7 @@ func TestExecutionGroupApproval390pxPriorityAndCommandWrapping(t *testing.T) {
 			longCmd := "rm -f -- /tmp/mila-ui-preview/temporary-build-artifacts/chart-preview-snapshot-2026.tmp && ls -la /tmp/mila-ui-preview/temporary-build-artifacts"
 			m := inventoryMaterials["callHeadPermission"]
 			m.approval.Prompt = longCmd
+			m.approval.Reason = "Review the temporary build artifacts."
 			replay := commandApprovalReplay{outcome: "pending", request: sessionRowState{open: ui.NewSignal(true)}}
 			tt := newGalleryTester(t, func() {
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() {
@@ -469,6 +473,9 @@ func TestExecutionGroupApproval390pxPriorityAndCommandWrapping(t *testing.T) {
 			tt.Frame()
 
 			block := replay.request.blocks["proposal"]
+			if !tt.HasText(m.approval.Reason) || tt.HasText(galleryText("en", "callApprovalDescription")) {
+				t.Fatal("recorded explanation replaced a custom reason")
+			}
 			if block == nil || !block.Wrap() || block.Source() != longCmd {
 				t.Fatalf("long approval command lost wrapping or source at width %d: %+v", width, block)
 			}

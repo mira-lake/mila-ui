@@ -200,10 +200,19 @@ func TestTurnChangesSpecialStatesChevronVsDotRowBehavior(t *testing.T) {
 			tt.SetLocale(locale)
 			tt.Frame()
 
+			hint := turnChangesCopy(locale, "ReplyPartial")
+			if tt.HasText(hint) {
+				t.Fatal("complete counts showed a lower-bound explanation")
+			}
 			mustClick(t, tt, turnChangesCopy(locale, "ScenarioSpecial"))
-			d.Card.Expanded = true
-			d.Card.Refresh()
-			tt.Frame()
+			header, ok := tt.AccessByRole(ui.RoleButton, "")
+			if !ok || header.Value != "≥ +9 −6" || !tt.HasText(hint) {
+				t.Fatalf("missing lower-bound total or explanation, got %q", header.Value)
+			}
+			tt.ClickAt(header.Bounds.Center())
+			if file, ok := tt.AccessByRole(ui.RoleButton, "catalog_snapshot.json"); !ok || file.Value != "≥ +2 −1" {
+				t.Fatalf("partial file count = %q", file.Value)
+			}
 
 			// Text diff row expands inline without opening the host drawer.
 			mustClick(t, tt, "turn_changes_row.go")

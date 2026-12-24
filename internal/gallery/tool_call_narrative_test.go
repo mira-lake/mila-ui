@@ -327,8 +327,9 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if !ok || !aGroup.Expanded {
 				t.Fatalf("the approval must hold its group open: ok=%v expanded=%v", ok, aGroup.Expanded)
 			}
-			if !tt.HasText(text("callApprovalOnce")) {
-				t.Fatal("pending approval lost its decision controls")
+			m := inventoryMaterials[script.events[script.approval].Supplement]
+			if !tt.HasText(text("callApprovalOnce")) || !tt.HasText(text("callApprovalDescription")) || story.approval.request.blocks["proposal"].Source() != m.approval.Prompt {
+				t.Fatal("pending approval lost its explanation, command or decision controls")
 			}
 			mustClick(t, tt, text("callApprovalOnce"))
 			if story.decision != "approved" || !story.playing {
@@ -337,7 +338,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			// The approved execution and the turn's real chart source listing
 			// land in the same execution group.
 			advanceStory(t, tt, &story, script.events[38].At)
-			if !tt.HasText("rm -f -- chart-preview.tmp") {
+			if !tt.HasText(text("callCommand") + " " + m.headerSummary(tc.locale)) {
 				t.Fatal("the approval's recorded execution receipt did not follow in place")
 			}
 			advanceStory(t, tt, &story, script.events[39].At)
@@ -436,8 +437,11 @@ func TestToolCallStoryApprovalReceiptsStayUnderFilters(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleDisclosure, request); ok {
 		t.Fatal("the settled receipt followed an unrelated category filter")
 	}
-	if !tt.HasText("rm -f -- chart-preview.tmp") {
-		t.Fatal("the approved execution vanished under its own category")
+	execution := text("callCommand") + " " + m.headerSummary("en") + " " + text("callDone") + " 0.7 s"
+	mustClick(t, tt, execution)
+	input, ok := tt.AccessByRole(ui.RoleTextField, text("callInputBlock"))
+	if !ok || !input.ReadOnly || input.Value != m.approval.Prompt || !tt.HasText("exit 0") {
+		t.Fatalf("filtered execution must retain the full approved batch and exit status, got %q", input.Value)
 	}
 	mustClick(t, tt, text("callGroupFilter_command")+" 2")
 	if _, ok := tt.AccessByRole(ui.RoleDisclosure, request); !ok {
@@ -470,7 +474,14 @@ func TestToolCallStoryDeniedBranchSkipsDependentRows(t *testing.T) {
 	if !tt.HasText(text("callStoryDeniedClose")) {
 		t.Fatal("the denial branch lost its closing note")
 	}
+	mustClick(t, tt, text("callGroupName")+" "+galleryText("en", "callGroupRequests", map[string]any{"count": 1})+" "+text("callDenied"))
+	m := inventoryMaterials["callHeadPermission"]
+	mustClick(t, tt, text("callHeadPermissionName")+" "+m.headerSummary("en")+" "+text("callDenied"))
+	if tt.HasText(text("callApprovalOnce")) || story.approval.request.blocks["proposal"].Source() != m.approval.Prompt {
+		t.Fatal("denied request did not reopen for read-only review")
+	}
 	for _, missing := range []string{
+		text("callCommand") + " " + m.headerSummary("en"),
 		"ui/chart/pie_motion.go",
 		"ls ui/chart/pie*.go",
 		"go test ./tests/chart -run TestPie",
