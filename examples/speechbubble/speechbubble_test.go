@@ -80,10 +80,13 @@ func TestSpeechBubbleExamplesSmoke(t *testing.T) {
 		defer model.ReplyReader.Reset()
 		defer model.Viewer.Dismiss()
 
+		scroll := ui.NewScrollState()
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
-			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.SpaceGroup), style.Gap(theme.SpaceGroup)).Children(func() {
-				speechbubbleexamples.SpeechBubble04(model, "Please review the attached layout and spec.")
+			ui.ScrollView().TrackScroll(scroll).Style(style.Size(style.Fill)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Padding(theme.SpaceGroup), style.Gap(theme.SpaceGroup)).Children(func() {
+					speechbubbleexamples.SpeechBubble04(model, "Please review the attached layout and spec.")
+				})
 			})
 		}, 960, 640)
 		defer tt.Close()
@@ -99,6 +102,34 @@ func TestSpeechBubbleExamplesSmoke(t *testing.T) {
 		if !model.Viewer.IsOpen() {
 			t.Fatal("clicking image attachment did not open imageviewer")
 		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Advance(time.Second)
+		tt.Resize(960, 260)
+		tt.Scroll(model.Images[0].Trigger.Bounds().Center(), 0, 40)
+		tt.Advance(time.Second)
+		offset := scroll.Y()
+		card, ok := tt.AccessByRole(ui.RoleButton, "layout-01.png")
+		if offset <= theme.SpaceGroup || !ok || card.Offscreen || card.Bounds.Empty() {
+			t.Fatalf("expected the message top offscreen and its attachment visible, offset=%g card=%v", offset, card.Bounds)
+		}
+		checkOpen := func() {
+			t.Helper()
+			dialog, ok := tt.AccessByRole(ui.RoleDialog, "")
+			if !model.Viewer.IsOpen() || !ok || dialog.Offscreen || dialog.Bounds.Empty() {
+				t.Fatalf("expected a visible image viewer, open=%t bounds=%v", model.Viewer.IsOpen(), dialog.Bounds)
+			}
+		}
+		if err := tt.Click("layout-01.png"); err != nil {
+			t.Fatal(err)
+		}
+		checkOpen()
+		tt.Key(0, ui.KeyEscape)
+		tt.Advance(time.Second)
+		if _, ok := tt.AccessByRole(ui.RoleDialog, ""); ok || model.Viewer.IsOpen() || !tt.Focused("layout-01.png") || scroll.Y() != offset {
+			t.Fatal("Escape did not close the viewer and restore attachment focus in place")
+		}
+		tt.Key(0, ui.KeyEnter)
+		checkOpen()
 	})
 
 	t.Run("SpeechBubble-05", func(t *testing.T) {

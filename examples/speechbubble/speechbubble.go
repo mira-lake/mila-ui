@@ -132,6 +132,10 @@ func SpeechBubble04(message *AttachmentMessageModel, body string) {
 				}
 			})
 		},
+	}).Children(func() {
+		// Keep the viewer anchor visible when the top of the message scrolls away.
+		imageviewer.Viewer(&message.Viewer, imageviewer.Options{}).
+			Style(style.Height(style.Percent(100))).IgnoreInput(true)
 	})
 	// The assistant reply is ordinary Markdown, outside the user message.
 	ui.Column().Key("assistant-reply").Style(style.Width(style.Fill), style.MinWidth(0),
@@ -148,7 +152,6 @@ func SpeechBubble04(message *AttachmentMessageModel, body string) {
 			})
 		})
 	})
-	imageviewer.Viewer(&message.Viewer, imageviewer.Options{})
 }
 
 // SpeechBubble05 demonstrates interactive inline tags for commands, skills, references, and attachments.
