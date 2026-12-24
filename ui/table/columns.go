@@ -1,9 +1,124 @@
 package table
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tablecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
+
+// displayedColumns resolves visible column indexes in reading order.
+// Fixed columns keep their catalog slots. A partial saved order names
+// movable columns first, followed by the others in catalog order.
+func displayedColumns(saved []string, columns []ui.TableColumn, byID map[string]int) []int {
+	order := make([]int, len(columns))
+	seen := make([]bool, len(columns))
+	slot := 0
+	add := func(i int) {
+		if seen[i] || columns[i].Fixed {
+			return
+		}
+		seen[i] = true
+		for columns[slot].Fixed {
+			slot++
+		}
+		order[slot] = i
+		slot++
+	}
+	for _, id := range saved {
+		if i, ok := byID[id]; ok {
+			add(i)
+		}
+	}
+	for i := range columns {
+		if columns[i].Fixed {
+			order[i] = i
+		} else {
+			add(i)
+		}
+	}
+	return order
+}
+
+// Native header moves cross at most one neighbor per pointer sample. Keep
+// the native preview, then apply its midpoint rule to the full displacement.
+func (p *tablePresentation) bindHeaderDrop(table ui.Element, headers []ui.Element, order ui.Reader[[]int], rtl ui.Reader[bool], col int) {
+	var start float32
+	var version uint64
+	var valid, moving bool
+	var before ui.TableLayout
+	header := headers[col]
+	// Press ends before the native pointer handler commits its preview,
+	// including on cancellation. Restore the layout the preview started with
+	// in this separate handler so a canceled or reversed drag commits nothing.
+	header.OnPress(func(down bool) {
+		if !down && moving {
+			p.layout.Set(before)
+			p.layout.Notify()
+		}
+	})
+	header.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Button != 0 {
+			return
+		}
+		switch ev.Kind {
+		case ui.PointerPress:
+			start, _, valid = table.WindowToLocal(ev.Window.X, ev.Window.Y)
+			version, moving = p.orderVersion, false
+		case ui.PointerMove:
+			if !valid || moving {
+				return
+			}
+			// Match the native four-DIP horizontal drag threshold.
+			if x, _, ok := table.WindowToLocal(ev.Window.X, ev.Window.Y); ok && uimath.Abs32(x-start) > 4 {
+				before, moving = p.layout.Peek(), true
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			valid = false
+			if !moving {
+				return
+			}
+			before, moving = ui.TableLayout{}, false
+			var next []string
+			if x, _, ok := table.WindowToLocal(ev.Window.X, ev.Window.Y); ok && ev.Kind == ui.PointerRelease {
+				delta := x - start
+				if rtl.Peek() {
+					delta = -delta
+				}
+				next = p.moveHeader(order.Peek(), headers, col, delta)
+			}
+			p.dropHeader(version, next)
+		}
+	})
+}
+
+func (p *tablePresentation) moveHeader(order []int, headers []ui.Element, col int, delta float32) []string {
+	from := slices.Index(order, col)
+	step := 1
+	if delta < 0 {
+		step, delta = -1, -delta
+	}
+	to := from
+	for j := from + step; j >= 0 && j < len(order) && !p.columns[order[j]].Fixed; j += step {
+		w := headers[order[j]].LayoutBounds().W
+		if w <= 0 || delta <= w/2 {
+			break
+		}
+		to, delta = j, delta-w
+	}
+	if to == from {
+		return nil
+	}
+	next := make([]string, len(order))
+	for i, j := range order {
+		next[i] = tableColumnID(&p.columns[j])
+	}
+	for i := from; i != to; i += step {
+		next[i], next[i+step] = next[i+step], next[i]
+	}
+	return next
+}
 
 // ColumnLayout preserves the complete column order while native Table receives
 // only visible columns. Retain one per table/window alongside its TableLayout

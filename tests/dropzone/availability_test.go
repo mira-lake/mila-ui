@@ -220,6 +220,36 @@ func TestDisabledSurfaceFollowsAncestor(t *testing.T) {
 	}
 }
 
+func TestDropzonePickerHoverAndFileDrag(t *testing.T) {
+	for _, picker := range []bool{false, true} {
+		o := dropzone.Options{Label: prop.Str("Attachments"), DropLabel: prop.Str("Release files"), PickerUnavailableMessage: prop.Str("No picker")}
+		if picker {
+			o.OnPickFiles = func(dropzone.PickerRequest) {}
+		}
+		h := testkit.New(t, func() { dropzone.View(nil, o) }, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+		btn := h.MustAccessByRole(ui.RoleButton, "Attachments").Bounds
+		pt := ui.Point{X: btn.X + 12, Y: btn.Center().Y}
+		surface := func() color.RGBA { return h.Image().RGBAAt(int(pt.X), int(pt.Y)) }
+		h.MoveTo(ui.Point{X: pt.X, Y: btn.Y + btn.H + 8})
+		idle := surface()
+		h.MoveTo(pt)
+		hover := surface()
+		if (idle != hover) != picker || (h.Cursor() == s.CursorPointer) != picker {
+			t.Fatalf("picker=%t: idle %v, hover %v, cursor %v", picker, idle, hover, h.Cursor())
+		}
+		if !h.DragFiles(pt) || !h.HasText("Release files") || surface() == hover {
+			t.Fatalf("picker=%t: missing distinct drag feedback", picker)
+		}
+		h.DragFilesOut()
+		if !picker {
+			h.ClickAt(pt)
+			if !h.HasText("No picker") {
+				t.Fatal("missing picker availability message")
+			}
+		}
+	}
+}
+
 func TestAnnouncementOnMountRequiresVisibleTarget(t *testing.T) {
 	for _, hidden := range []bool{false, true} {
 		st := dropzone.NewState()

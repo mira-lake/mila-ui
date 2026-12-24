@@ -90,6 +90,10 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		o.OnActivate(id)
 		return true
 	}
+	var dragging *ui.Signal[bool]
+	if o.OnReorder != nil && o.Content == nil {
+		dragging = ui.NewSignal(false)
+	}
 	grid := ui.GridView(source.Get, key, func(item GridItem, row ui.ListRow) {
 		el := row.Element()
 		if o.OnReorder != nil {
@@ -109,7 +113,7 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		if o.Content != nil {
 			o.Content(item)
 		} else {
-			defaultTile(item, row)
+			defaultTile(item, row, dragging)
 		}
 	}).CellSize(o.MinWidth, o.Height).Select(selected).ItemLabel(func(item GridItem) string { return item.Label }).
 		Style(s.Gap(theme.SpaceInline), s.MinWidth(0))
@@ -142,6 +146,15 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		}
 		return true
 	})
+	if dragging != nil {
+		// A disabled source can miss its final OnDragging callback.
+		disabled := paintutil.EffectiveDisabled(grid.Element)
+		ui.Watch(disabled.Get, func(off, _ bool) {
+			if off {
+				dragging.Set(false)
+			}
+		})
+	}
 	if o.OnReorder != nil {
 		grid.Reorder(func(indices []int, before int) {
 			items := source.Peek()
@@ -188,9 +201,16 @@ func commitGridMove(items []GridItem, from, to int, o GridOptions) bool {
 	return true
 }
 
-func defaultTile(item GridItem, row ui.ListRow) {
+func defaultTile(item GridItem, row ui.ListRow, dragging *ui.Signal[bool]) {
 	t := theme.TokensOf()
-	ui.Row().Style(s.Size(s.Fill), s.Align(s.Center), s.Padding(theme.SpaceControl), s.Gap(theme.SpaceControl),
+	body := ui.Row()
+	if dragging != nil {
+		// Leave the drop target and selection paint to the grid. Only
+		// suppress the tile's own hover and tooltips during a drag.
+		row.Element().OnDragging(dragging.Set)
+		body.IgnoreInput(dragging.Get)
+	}
+	body.Style(s.Size(s.Fill), s.Align(s.Center), s.Padding(theme.SpaceControl), s.Gap(theme.SpaceControl),
 		paintutil.ControlRadius(t), s.BorderWidth(theme.BorderWidthBase), s.Dynamic(func() s.Attr {
 			if row.Selected() {
 				return s.BorderColor(s.Transparent)

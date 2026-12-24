@@ -148,6 +148,52 @@ func TestGridCancelledAndDisabledDragsDoNotActivate(t *testing.T) {
 	}
 }
 
+func TestGridDragSuppressesTileTooltip(t *testing.T) {
+	disabled := ui.NewSignal(false)
+	var grid, other ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			other = ui.Button("Other")
+			ui.Column().Disabled(disabled).Style(s.Grow(1)).Children(func() {
+				grid = reorderlist.Grid([]reorderlist.GridItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta", Detail: "Second"}},
+					reorderlist.GridOptions{OnReorder: func(reorderlist.Move) {}}).Style(s.Size(s.Fill))
+			})
+		})
+	}, testkit.WithSize(380, 200))
+	from := h.MustAccessByRole(ui.RoleListItem, "Alpha").Bounds.Center()
+	to := h.MustAccessByRole(ui.RoleText, "Second").Bounds.Center()
+	h.Press(from, 0)
+	h.MoveTo(to)
+	h.Advance(time.Second)
+	if _, ok := h.AccessByRole(ui.RoleTooltip, "Second"); ok {
+		t.Fatal("target tooltip covered the dragged tile")
+	}
+	other.Focus()
+	h.MoveTo(to)
+	h.Advance(time.Second)
+	if _, ok := h.AccessByRole(ui.RoleTooltip, "Second"); ok {
+		t.Error("target tooltip appeared during drag after focus moved")
+	}
+	h.Key(0, ui.KeyEscape)
+	h.Release(to)
+	h.MoveTo(from)
+	h.MoveTo(to)
+	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RoleTooltip, "Second")
+	grid.KeepFocus()
+	h.Press(from, 0)
+	h.MoveTo(to)
+	disabled.Set(true)
+	h.Frame()
+	h.Release(to)
+	disabled.Set(false)
+	h.Frame()
+	h.MoveTo(from)
+	h.MoveTo(to)
+	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RoleTooltip, "Second")
+}
+
 func TestHeaderSlotRevisionAndSelection(t *testing.T) {
 	rows := ui.NewSignalFunc([]reorderlist.Item{{ID: "a", Title: "Alpha", Detail: "Readout"}, {ID: "b", Title: "Beta"}}, nil)
 	var activated []string
