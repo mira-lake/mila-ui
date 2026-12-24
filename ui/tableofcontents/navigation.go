@@ -395,6 +395,27 @@ func mountNavigation(
 				lane.paint(p, box)
 			})
 
+			// Revealing a keyboard destination can move the host's reading
+			// line. Record the marker from that frame without scrolling the
+			// directory back to it. Later reading changes reveal normally.
+			pageFocus := ui.NewSignal("")
+			ui.Watch(pageFocus.Get, func(key, previous string) {
+				if key != "" {
+					ui.AfterFrame(func() { pageFocus.Set("") })
+					return
+				}
+				if row, ok := st.rowSlots.Get(previous); !ok || !row.Focused() {
+					return
+				}
+				snap := peekSnap()
+				if snap.active >= 0 && snap.active < len(lane.rows) {
+					row := lane.rows[snap.active]
+					if row.key == snap.activeKey && row.height > 0 {
+						st.lastActive = activeRow{key: row.key, top: row.top, height: row.height}
+					}
+				}
+			})
+
 			revealFocus := func(targetKey string) bool {
 				ready, gliding := st.revealRow(c.Now(), viewport, column, targetKey, isReducedPeek(), true)
 				if !ready {
@@ -418,6 +439,9 @@ func mountNavigation(
 						x = shown.X + shown.W/2
 					}
 					viewport.Reveal(ui.Rect{X: x, Y: y, H: h})
+					if viewport.LayoutBounds().Y != vp.Y {
+						pageFocus.Set(targetKey)
+					}
 				}
 				return true
 			}
