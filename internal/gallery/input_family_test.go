@@ -172,6 +172,11 @@ func TestEnglishInputActionAndSelectKeepCallerData(t *testing.T) {
 	if bound.Sent.Get() != "Release notes" || !tt.HasText("Submitted: Release notes") {
 		t.Fatal("English feedback did not identify the submitted value")
 	}
+	mustClick(t, tt, "Show an error")
+	checkInputGroupError(t, tt, "Text to submit", "inputSubmissionError")
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Submitted: Release notes"); !ok {
+		t.Fatal("the input error replaced the submission receipt")
+	}
 	tt.SetLocale("zh-Hans")
 	if !tt.HasText("已提交：Release notes") {
 		t.Fatal("the current locale did not update the receipt")
@@ -183,6 +188,8 @@ func TestEnglishInputActionAndSelectKeepCallerData(t *testing.T) {
 	if !ok || address.Value != "Xihu District, Hangzhou" || address.Value != selectInput.Value.Get() || selectInput.Choice.Get() != "Zhejiang" {
 		t.Fatalf("initial province or address does not match the mounted locale: choice=%q address=%q draft=%q", selectInput.Choice.Get(), address.Value, selectInput.Value.Get())
 	}
+	mustClick(t, tt, "Show an error")
+	checkInputGroupError(t, tt, "Street address", "inputAddressError")
 	mustClick(t, tt, "Province")
 	mustClick(t, tt, "Jiangsu")
 	if selectInput.Choice.Get() != "Jiangsu" || selectInput.Value.Get() != "Xihu District, Hangzhou" {
@@ -203,6 +210,27 @@ func TestEnglishInputActionAndSelectKeepCallerData(t *testing.T) {
 	if selectInput.Value.Get() != "Xihu District, Hangzhou" {
 		t.Fatal("language switch lost the address editor's native undo history")
 	}
+}
+
+func checkInputGroupError(t *testing.T, tt *ui.Tester, name, key string) {
+	t.Helper()
+	reason := galleryText("en", key)
+	editor, ok := tt.AccessByRole(ui.RoleTextField, name)
+	if !ok || !editor.Invalid || len(editor.ErrorMessage) != 1 || editor.ErrorMessage[0] != reason || !tt.HasText(reason) {
+		t.Fatalf("%s is missing its visible and linked error %q: %+v", name, reason, editor)
+	}
+}
+
+func TestInputGroupSegmentsShareError(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/InputGroup-01")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Show an error")
+	checkInputGroupError(t, tt, "Area code", "inputPhoneError")
+	checkInputGroupError(t, tt, "Phone number", "inputPhoneError")
 }
 
 func TestInputActionGalleryReadOnlyDraftCanBeSubmittedByKeyboard(t *testing.T) {
@@ -289,7 +317,7 @@ func TestPlaceholderAndFieldHelpKeepEnglishUsageAndEditingAligned(t *testing.T) 
 			d.Invalid.Set(true)
 			tt.Frame()
 			code := compiledExample("Input-06")
-			if !tt.HasText("Check the project name.") || !strings.Contains(code, `Help:    prop.Str("Use a name you can recognize.")`) {
+			if !tt.HasText("Choose a unique project name.") || !strings.Contains(code, `Help:    prop.Str("Use a name you can recognize.")`) {
 				t.Fatal("English field help/error or compiled usage mismatch")
 			}
 		}
@@ -362,6 +390,10 @@ func TestTextAreaGalleryInvalidSettingAndCopiedUsage(t *testing.T) {
 			if !ok || !editor.Multiline || !editor.Invalid || editor.Value != draft {
 				t.Fatalf("validation mark changed the draft or editor semantics: %+v", editor)
 			}
+			reason := galleryText("zh-Hans", "textAreaError")
+			if editor.Description != reason || !tt.HasText(reason) {
+				t.Fatalf("missing visible or accessible reason %q: %+v", reason, editor)
+			}
 			copyLabel := galleryText("zh-Hans", "codeAction", map[string]any{
 				"action": galleryText("zh-Hans", "documentCodeCopy"), "example": tc.code + " · Go",
 			})
@@ -369,14 +401,15 @@ func TestTextAreaGalleryInvalidSettingAndCopiedUsage(t *testing.T) {
 			tt.Frame()
 			mustClick(t, tt, copyLabel)
 			source := tt.Clipboard()
-			if source != compiledExample(tc.code) || !strings.Contains(source, "textarea.TextArea(") || !strings.Contains(source, tc.minLines) || !strings.Contains(source, tc.maxLines) {
+			if source != compiledExample(tc.code) || !strings.Contains(source, "textarea.TextArea(") ||
+				!strings.Contains(source, galleryText("en", "textAreaPlaceholder")) || !strings.Contains(source, tc.minLines) || !strings.Contains(source, tc.maxLines) {
 				t.Fatalf("copied code did not match canonical %s example:\n%s", tc.code, source)
 			}
 			s.documentState().Scroll.ScrollTo(0, 0)
 			tt.Frame()
 			mustClick(t, tt, "展示错误状态")
 			editor, ok = tt.AccessNamed("多行正文")
-			if !ok || editor.Invalid || editor.Value != draft {
+			if !ok || editor.Invalid || editor.Value != draft || editor.Description != "" || tt.HasText(reason) {
 				t.Fatalf("clearing validation changed the draft or left it invalid: %+v", editor)
 			}
 		})
@@ -400,11 +433,14 @@ func BenchmarkTextAreaGalleryWarmFrame(b *testing.B) {
 }
 
 func TestInputSettingsKeepCompositionAndDraft(t *testing.T) {
-	d := newInputExample("plain")
+	s := New()
+	defer s.Close()
+	stage := s.inputDetail("input-text").Stages[0]
+	d := s.InputFamily.Examples["plain"]
 	builds := 0
 	tt := newGalleryTester(t, func() {
 		builds++
-		renderInputExample("plain", d)
+		stage.Preview(420)
 	}, 420, 160)
 	tt.SetLocale("zh-Hans")
 	label := prop.ReadText(inputOptions("plain", d, "zh-Hans").Label)
@@ -412,12 +448,18 @@ func TestInputSettingsKeepCompositionAndDraft(t *testing.T) {
 	tt.Type("a")
 	tt.Compose("pin", 3)
 	before := builds
+	original, _ := tt.AccessByRole(ui.RoleTextField, label)
 	d.Invalid.Set(true)
 	tt.Frame()
 	field, ok := tt.AccessNamed(label)
 	if !ok || !field.Focused || !field.Invalid || d.Value.Get() != "a" || builds != before {
 		t.Fatalf("validation interrupted the field: %+v, %q", field, d.Value.Get())
 	}
+	reason := galleryText("zh-Hans", "renderInputExample01")
+	if field.Description != reason || !tt.HasText(reason) {
+		t.Fatalf("missing project name error %q: %+v", reason, field)
+	}
+	assertStableY(t, "project name", original.Bounds.Y, field.Bounds.Y)
 	tt.Type("拼")
 	if d.Value.Get() != "a拼" || !tt.Focused(label) {
 		t.Fatalf("commit after validation = %q", d.Value.Get())
@@ -648,6 +690,63 @@ func TestInputLabelHelpErrorKeepsFieldPosition(t *testing.T) {
 				assertStableY(t, "Input-06 settings after clearing error in "+other, switchedToggle.Bounds.Y, clearedToggle.Bounds.Y)
 			})
 		}
+	}
+}
+
+func TestInputGroupOverviewCanEndAndRestartEachSearch(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/module/input-group")
+	tt := newGalleryTester(t, s.View, 1440, 1500)
+	tt.SetLocale("en")
+	var fields, buttons, settings []ui.AccessInfo
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleTextField && a.Name == "Search terms" {
+			fields = append(fields, a)
+		}
+		if a.Role == ui.RoleButton && a.Name == "Search" && len(fields) > 0 {
+			buttons = append(buttons, a)
+		}
+		if a.Role == ui.RoleCheckBox && a.Name == "Processing" {
+			settings = append(settings, a)
+		}
+	}
+	if len(fields) != 2 || len(buttons) != 2 || len(settings) != 2 {
+		t.Fatalf("overview has %d searches, %d buttons and %d processing controls, want two of each", len(fields), len(buttons), len(settings))
+	}
+	for i, id := range []string{"loading-icon", "loading-text"} {
+		d := s.InputFamily.Modules[id]
+		tt.ClickAt(fields[i].Bounds.Center())
+		tt.Type("Oak")
+		tt.Key(0, ui.KeyEnter)
+		tt.Type("s")
+		tt.Key(0, ui.KeyEnter)
+		tt.ClickAt(buttons[i].Bounds.Center())
+		if !d.Busy.Peek() || d.Sent.Peek() != "Oak" || d.Value.Peek() != "Oaks" {
+			t.Fatalf("%s: busy search lost focus or accepted a duplicate submission", id)
+		}
+		tt.ClickAt(settings[i].Bounds.Center())
+		if d.Busy.Peek() {
+			t.Fatalf("%s: processing control did not stop its search", id)
+		}
+		tt.ClickAt(buttons[i].Bounds.Center())
+		if !d.Busy.Peek() || d.Sent.Peek() != "Oaks" {
+			t.Fatalf("%s: could not submit the edited draft after stopping", id)
+		}
+	}
+	s.RestoreBrowserLocation("#components/InputGroup-04")
+	tt.Frame()
+	if control, ok := tt.AccessByRole(ui.RoleCheckBox, "Processing"); !ok || control.Checked {
+		t.Fatal("detail should start idle with its own processing control")
+	}
+	mustClick(t, tt, "Processing")
+	if !s.InputFamily.Examples["loading-icon"].Busy.Peek() {
+		t.Fatal("the detail processing control did not start its own search")
+	}
+	mustClick(t, tt, "Processing")
+	if s.InputFamily.Examples["loading-icon"].Busy.Peek() || !s.InputFamily.Modules["loading-icon"].Busy.Peek() {
+		t.Fatal("the detail processing control changed the overview search")
 	}
 }
 

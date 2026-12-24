@@ -94,8 +94,9 @@ func TestFloatInputGalleryEditingSettingsAndHiddenIdleParity(t *testing.T) {
 	if !strings.Contains(want, ".OnClick(func()") {
 		t.Fatalf("Input-10 snippet missing toggle OnClick handler:\n%s", want)
 	}
-	if !strings.Contains(want, "Help:        prop.Str("+`"`+floatInputCopy("en", "InsideNoteHelp")+`"`) {
-		t.Fatalf("Input-10 snippet missing InsideNoteHelp:\n%s", want)
+	if !strings.Contains(want, `Label:       prop.Str("`+floatInputCopy("en", "InsideNoteLabel")+`")`) ||
+		strings.Contains(want, floatInputCopy("en", "InsideNoteHelp")) || !strings.Contains(want, "Style:       floatinput.Inside") {
+		t.Fatalf("Input-10 snippet does not match the inside label example:\n%s", want)
 	}
 	if _, err := parser.ParseFile(token.NewFileSet(), "float.go", "package example\nfunc view() {\n"+want+"\n}", 0); err != nil {
 		t.Fatalf("Input-10 snippet failed to parse: %v\n%s", err, want)

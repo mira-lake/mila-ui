@@ -12,7 +12,7 @@ func TextArea01(model *Model) {
 	// Initialize model.Value with ui.NewSignal("") on the owning model.
 	textarea.TextArea(model.Value, textarea.Options{
 		Label:       prop.Str("Body text"),
-		Placeholder: prop.Str("Enter multiple lines…"),
+		Placeholder: prop.Str("Write release notes…"),
 		MinLines:    4,
 		MaxLines:    4,
 	})
@@ -25,7 +25,7 @@ func TextArea02(model *Model) {
 	// Initialize model.Value with ui.NewSignal("") on the owning model.
 	textarea.TextArea(model.Value, textarea.Options{
 		Label:       prop.Str("Body text"),
-		Placeholder: prop.Str("Enter multiple lines…"),
+		Placeholder: prop.Str("Write release notes…"),
 		MinLines:    3,
 		MaxLines:    8,
 	})
