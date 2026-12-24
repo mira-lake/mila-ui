@@ -44,11 +44,14 @@ func TestSearchResultsHostFlow(t *testing.T) {
 	if !tt.Focused("Command palette") {
 		t.Fatal("palette input focus")
 	}
+	if !tt.HasText(paletteCopy("en", "SearchEmpty")) {
+		t.Error("empty palette omitted workspace search")
+	}
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("定位")
 	tt.Key(0, ui.KeyTab)
 	tt.Advance(300 * time.Millisecond)
-	if d.Palette.Open.Get() || d.Search.Query() != "定位" || len(d.Search.Results()) != 3 {
+	if d.Palette.Open.Get() || d.Search.Query() != "定位" || len(d.Search.Results()) != 3 || !tt.Focused("Search files") {
 		t.Fatal("palette did not hand same query to local search")
 	}
 	for _, row := range d.Search.Results() {
@@ -58,12 +61,16 @@ func TestSearchResultsHostFlow(t *testing.T) {
 		}
 	}
 	mustClick(t, tt, "Search files")
+	previous := d.reader(d.Search.Results()[0].Document()).State
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("no-such-match")
 	tt.Key(0, ui.KeyEnter)
 	tt.Advance(300 * time.Millisecond)
 	if len(d.Search.Results()) != 0 || d.Search.Loading() {
 		t.Fatal("direct query did not complete empty")
+	}
+	if len(previous.TextBackgrounds) != 0 || !tt.Focused("Search files") {
+		t.Fatal("empty results retained marks or moved query focus")
 	}
 	if !d.Search.Apply(d.Search.Begin("AnimateTo"), searchresults.Batch{Results: d.query("AnimateTo"), Complete: true}) {
 		t.Fatal("reset batch rejected")
@@ -95,6 +102,105 @@ func TestSearchResultsHostFlow(t *testing.T) {
 		t.Fatal("host did not settle")
 	}
 }
+
+func TestSearchResultsPreviewMarksAcceptedHits(t *testing.T) {
+	d := newSearchResultsDemo()
+	doc := searchresults.NewDocument("notes", "v1", "notes.md", "notes.md", "🧭定位定位")
+	d.Documents = []*searchresults.Document{doc}
+	tt := newGalleryTester(t, func() { renderSearchResults(d, 900, true) }, 920, 650)
+	rows := d.query("定位")
+	req := d.Search.Begin("定位")
+	if len(rows) != 2 || !d.Search.Apply(req, searchresults.Batch{Results: rows[:1]}) {
+		t.Fatal("missing partial batch")
+	}
+	tt.Frame()
+	reader := d.reader(doc).State
+	if len(reader.TextBackgrounds) != 1 || reader.SelectedText() != "定位" {
+		t.Fatalf("partial preview marks = %+v, selection = %q", reader.TextBackgrounds, reader.SelectedText())
+	}
+	reader.Select(0, len("🧭"))
+	if !d.Search.Apply(req, searchresults.Batch{Results: rows, Complete: true}) {
+		t.Fatal("final batch rejected")
+	}
+	tt.Frame()
+	marks := reader.TextBackgrounds
+	if len(marks) != 2 || marks[0].Color == marks[1].Color || reader.SelectedText() != "🧭" {
+		t.Fatalf("marks = %+v, manual selection = %q", marks, reader.SelectedText())
+	}
+	for i, hit := range rows {
+		if at := hit.Match(); marks[i].Start != at.Start || marks[i].End != at.End {
+			t.Fatalf("mark %d = %+v, want range %+v", i, marks[i], at)
+		}
+	}
+	first, second := marks[0].Color, marks[1].Color
+	d.Search.Select(rows[1].ID())
+	tt.Frame()
+	sel, at := reader.Selection(), rows[1].Match()
+	if got := reader.TextBackgrounds; len(got) != 2 || got[0].Color != second || got[1].Color != first || sel.Anchor != at.Start || sel.Head != at.End {
+		t.Fatalf("second hit marks = %+v, selection = %+v", got, reader.Selection())
+	}
+}
+
+func TestSearchResultsPreviewMarkLifetime(t *testing.T) {
+	d := newSearchResultsDemo()
+	shown, dark := ui.NewSignal(true), ui.NewSignal(false)
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
+		ui.Watch(dark.Get, func(on, _ bool) { c.SetTheme(theme.Theme(on)) })
+		ui.Show(shown.Get, func() { renderSearchResults(d, 900, true) })
+	}, 920, 650)
+	tt.Frame()
+	rows := d.Search.Results()
+	if len(rows) < 4 {
+		t.Fatal("missing sample hits")
+	}
+	first := d.reader(rows[0].Document()).State
+	if len(first.TextBackgrounds) == 0 || !d.Search.Select(rows[3].ID()) {
+		t.Fatal("missing initial preview or second document")
+	}
+	tt.Frame()
+	notes := d.reader(rows[3].Document()).State
+	if len(first.TextBackgrounds) != 0 || len(notes.TextBackgrounds) == 0 {
+		t.Error("marks did not follow the active document")
+	}
+	req := d.Search.Begin("CopyOffset")
+	tt.Frame()
+	if len(notes.TextBackgrounds) != 0 {
+		t.Error("Begin left marks on the retired document")
+	}
+	if !d.Search.Apply(req, searchresults.Batch{Results: d.query(req.Query()), Complete: true}) {
+		t.Fatal("replacement batch rejected")
+	}
+	tt.Frame()
+	if len(first.TextBackgrounds) == 0 {
+		t.Fatal("missing replacement marks")
+	}
+	first.Select(len("package"), 0)
+	light := first.TextBackgrounds[0].Color
+	dark.Set(true)
+	tt.Frame()
+	if len(first.TextBackgrounds) == 0 || first.TextBackgrounds[0].Color == light {
+		t.Error("theme change lost or failed to recolor marks")
+	}
+	shown.Set(false)
+	tt.Frame()
+	if len(first.TextBackgrounds) != 0 {
+		t.Error("unmount retained preview marks")
+	}
+	shown.Set(true)
+	tt.Frame()
+	d.IconTint.Set(theme.TintAmount(.8))
+	tt.Frame()
+	if sel := first.Selection(); len(first.TextBackgrounds) == 0 || sel.Anchor != len("package") || sel.Head != 0 {
+		t.Fatalf("remounted marks = %+v, selection = %+v", first.TextBackgrounds, sel)
+	}
+	d.Search.Reset()
+	tt.Frame()
+	if len(first.TextBackgrounds) != 0 {
+		t.Error("reset retained preview marks")
+	}
+}
+
 func TestSearchResultsCatalogOwnersAndDisposal(t *testing.T) {
 	e, ok := LookupCatalogCode("SearchResults-01")
 	if !ok || e.Index != 451 || e.Topic != "search-results" {

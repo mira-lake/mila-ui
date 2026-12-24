@@ -39,6 +39,9 @@ func TestCommandPaletteCatalogAndDemo(t *testing.T) {
 				}
 				mustClick(t, tt, paletteCopy(lang, "Open"))
 				tt.Type("meeting")
+				if !tt.HasText(paletteCopy(lang, "SearchEmpty")) {
+					t.Fatal("empty state omitted workspace search")
+				}
 				tt.Key(0, ui.KeyTab)
 				if d.isOpen() || d.Receipt.Peek() != paletteCopy(lang, "SearchRequested")+"meeting" {
 					t.Fatal("demo Tab handoff lost query")
@@ -47,6 +50,39 @@ func TestCommandPaletteCatalogAndDemo(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestCommandPaletteSearchHandoffToggle(t *testing.T) {
+	var d commandPaletteDemo
+	tt := newGalleryTester(t, func() { renderCommandPalette(&d, false) }, 880, 680)
+	tt.SetLocale("en")
+	d.ShowScopes.Set(true)
+	d.Width.Set(400)
+	tt.Frame()
+	trigger := paletteCopy("en", "Open")
+	if !tt.HasText(paletteCopy("en", "SearchHint")) {
+		t.Fatal("missing handoff hint")
+	}
+	mustClick(t, tt, trigger)
+	tt.Type("rel")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyTab)
+	want := paletteCopy("en", "SearchRequested") + "rel"
+	if d.isOpen() || d.Receipt.Peek() != want || !tt.Focused(trigger) {
+		t.Fatalf("handoff receipt = %q, open = %v", d.Receipt.Peek(), d.isOpen())
+	}
+	d.NoSearch.Set(true)
+	tt.Frame()
+	if tt.HasText(paletteCopy("en", "SearchHint")) {
+		t.Fatal("disabled handoff still advertised")
+	}
+	mustClick(t, tt, trigger)
+	tt.Type("ren")
+	tt.Key(0, ui.KeyTab)
+	if !d.isOpen() || tt.HasText(paletteCopy("en", "SearchEmpty")) || d.Receipt.Peek() != want {
+		t.Fatal("native Tab advertised or dispatched workspace search")
+	}
+	tt.Key(0, ui.KeyEscape)
 }
 
 func TestCommandPaletteUsageAndIndependentSurfaces(t *testing.T) {
