@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
@@ -80,6 +81,9 @@ func TestToolbarMoreReopensInOneCallback(t *testing.T) {
 	if restarts != 1 || saves != 1 || state.IsMoreOpen() {
 		t.Fatalf("after restart: restarts=%d saves=%d open=%t", restarts, saves, state.IsMoreOpen())
 	}
+	if !tt.Focused("More") {
+		t.Fatal("choosing an item after reopening lost the overflow trigger")
+	}
 
 	mustClick(t, tt, "More")
 	pt := mustAccess(t, tt, ui.RoleMenuItem, "Save").Bounds.Center()
@@ -93,6 +97,87 @@ func TestToolbarMoreReopensInOneCallback(t *testing.T) {
 	mustClick(t, tt, "Save")
 	if saves != 2 || state.IsMoreOpen() {
 		t.Fatalf("fresh press: saves=%d open=%t", saves, state.IsMoreOpen())
+	}
+}
+
+func TestToolbarProgrammaticMoreFocus(t *testing.T) {
+	for _, tc := range []struct{ change, from, want string }{
+		{"escape", "Editor", "Editor"},
+		{"choose", "Editor", "Editor"},
+		{"disable bar", "Editor", "Editor"},
+		{"hide more", "Editor", "Editor"},
+		{"escape", "Next", "Next"},
+		{"choose", "Next", "Next"},
+		{"move outside", "Next", "Editor"},
+		{"remove", "Next", "More"},
+		{"disable", "Next", "More"},
+		{"fold", "Next", "More"},
+	} {
+		t.Run(tc.from+"/"+tc.change, func(t *testing.T) {
+			state := toolbar.NewState()
+			disabled := ui.NewSignal(false)
+			items := ui.NewSignalFunc([]toolbar.Item{
+				{ID: "first", Label: "First", Icon: icons.Play()},
+				{ID: "next", Label: "Next", Icon: icons.Download()},
+				{ID: "save", Label: "Save all documents"},
+			}, nil)
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					ui.TextInput(ui.NewSignal("")).Label("Editor")
+					toolbar.Toolbar(state, func() []toolbar.Group {
+						return []toolbar.Group{{Items: items.Get()}}
+					}, toolbar.Options{Width: 120, MoreLabel: prop.Str("More")}).Disabled(disabled.Get)
+				})
+			}, testkit.WithSize(460, 300), testkit.WithReduceMotion(true))
+			tt := h.Tester
+			h.MustFocus(tc.from)
+			state.SetMoreOpen(true)
+			tt.Frame()
+			mustAccess(t, tt, ui.RoleMenuItem, "Save all documents")
+			commands := slices.Clone(items.Peek())
+			switch tc.change {
+			case "choose":
+				mustClick(t, tt, "Save all documents")
+			case "disable bar":
+				disabled.Set(true)
+				tt.Frame()
+				disabled.Set(false)
+			case "move outside":
+				h.MustFocus("Editor")
+				state.Dismiss()
+			case "hide more":
+				items.Set(commands[:2])
+			case "remove", "disable", "fold":
+				switch tc.change {
+				case "remove":
+					commands = slices.Delete(commands, 1, 2)
+				case "disable":
+					commands[1].Disabled = true
+				case "fold":
+					commands[1].Icon = nil
+				}
+				items.Set(commands)
+				tt.Frame()
+				mustAccess(t, tt, ui.RoleMenuButton, "More")
+				if tc.change == "fold" {
+					mustAccess(t, tt, ui.RoleMenuItem, "Next")
+				}
+				tt.Key(0, ui.KeyEscape)
+			default:
+				tt.Key(0, ui.KeyEscape)
+			}
+			tt.Frame()
+			if state.IsMoreOpen() || !tt.Focused(tc.want) {
+				t.Fatalf("closing overflow did not focus %q (open=%v)", tc.want, state.IsMoreOpen())
+			}
+			commands = slices.Clone(items.Peek())
+			commands[0].Disabled = true
+			items.Set(commands)
+			tt.Frame()
+			if !tt.Focused(tc.want) {
+				t.Fatalf("updating commands moved focus away from %q", tc.want)
+			}
+		})
 	}
 }
 

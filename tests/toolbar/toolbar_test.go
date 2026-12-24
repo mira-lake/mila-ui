@@ -101,6 +101,18 @@ func TestToolbarAdaptiveFitOverflowRestoreAndThresholdStability(t *testing.T) {
 		t.Fatal("trailing item remained inline on narrow width")
 	}
 
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnd)
+	if !tt.Focused("More actions") {
+		t.Fatal("End did not focus the overflow trigger")
+	}
+	tt.Key(0, ui.KeyEnter)
+	mustAccess(t, tt, ui.RoleMenuItem, "Archive run")
+	tt.Key(0, ui.KeyEscape)
+	if state.IsMoreOpen() || !tt.Focused("More actions") {
+		t.Fatal("Escape did not return focus to the overflow trigger")
+	}
+
 	mustClick(t, tt, "More actions")
 	if !state.IsMoreOpen() {
 		t.Fatal("expected More menu to open")
