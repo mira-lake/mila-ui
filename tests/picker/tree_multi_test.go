@@ -23,6 +23,7 @@ type multiTreeFixture struct {
 	missing  *ui.Signal[map[string]string]
 	changes  int
 	onChange func()
+	ctx      *ui.Context
 	h        *testkit.Harness
 }
 
@@ -37,6 +38,7 @@ func newMultiTree(t testing.TB, cascade bool) *multiTreeFixture {
 	f.state.SetExpanded("group", true)
 	f.state.SetExpanded("nested", true)
 	f.h = testkit.New(t, func() {
+		f.ctx = ui.Current()
 		ui.Column().Style(s.Width(240)).Children(func() {
 			picker.TreeMultiSelect(f.ids, &f.state, f.nodes, picker.TreeMultiSelectOptions{
 				TreeSelectOptions: picker.TreeSelectOptions{
@@ -78,6 +80,145 @@ func multiTreeCheckbox(t *testing.T, tt *ui.Tester, label string) {
 		t.Fatal(label)
 	}
 	tt.ClickAt(ui.Point{X: a.Bounds.X + 12 + 16*float32(a.Level-1) + 20 + 14, Y: a.Bounds.Y + a.Bounds.H/2})
+}
+
+func TestTreeMultiToggleKeepsDisclosureTarget(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		cascade bool
+		before  []string
+		after   []string
+	}{
+		{"unwrap", true, []string{"last", "a"}, []string{"last"}},
+		{"wrap", false, []string{"last"}, []string{"last", "a"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newMultiTree(t, tc.cascade)
+			f.state.SetExpanded("nested", false)
+			nodes := treeChoices()
+			nodes[1].Label = "A selected value that needs a full line"
+			f.nodes.Set(nodes)
+			f.ids.Set(tc.before)
+			f.h.Frame()
+			f.open(t)
+			f.h.Key(0, ui.KeyHome)
+			remove := f.h.MustAccessByRole(ui.RoleButton, "移除 "+nodes[1].Label).Bounds
+			branch := f.h.MustAccessByRole(ui.RoleTreeItem, "Branch").Bounds
+			arrow := ui.Point{X: branch.X + 12 + 16 + 10, Y: branch.Center().Y}
+			multiTreeCheckbox(t, f.h.Tester, "Alpha")
+			f.want(t, tc.after, 1)
+			after := f.h.MustAccessByRole(ui.RoleTreeItem, "Branch").Bounds
+			f.h.ClickAt(arrow)
+			if !f.state.Expanded("nested") || after != branch {
+				t.Fatalf("disclosure at %v missed: row moved from %v to %v, selection %v", arrow, branch, after, f.ids.Peek())
+			}
+			f.want(t, tc.after, 1)
+			f.h.ClickAt(remove.Center())
+			f.want(t, tc.after[1:], 2)
+		})
+	}
+}
+
+func TestTreeMultiToggleAtScrollEndKeepsFocus(t *testing.T) {
+	f := newMultiTree(t, false)
+	f.open(t)
+	f.h.Key(0, ui.KeyEnd)
+	before := f.h.MustAccessByRole(ui.RoleTreeItem, "Last").Bounds
+	for i, want := range [][]string{{"last"}, nil, {"last"}} {
+		f.h.Key(0, ui.KeySpace)
+		f.want(t, want, i+1)
+		row := f.h.MustAccessByRole(ui.RoleTreeItem, "Last")
+		if !row.Focused || row.Offscreen || row.Bounds != before {
+			t.Fatalf("last row moved or lost focus after toggle %d: was %v, got %+v", i, before, row)
+		}
+	}
+}
+
+func TestTreeMultiRemoveTagAboveKeepsScroll(t *testing.T) {
+	var state picker.TreeSelectState
+	state.SetExpanded("group", true)
+	ids := ui.NewSignalFunc([]string{"a", "b", "c", "last"}, slices.Equal)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(220), s.Padding(260, 0, 0, 0)).Children(func() {
+			picker.TreeMultiSelect(ids, &state, treeChoices(), picker.TreeMultiSelectOptions{
+				TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Choices")},
+			})
+		})
+	}, testkit.WithSize(320, 320))
+	pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choices")
+	h.Key(0, ui.KeyHome)
+	h.Scroll(h.MustAccessByRole(ui.RoleTreeItem, "Alpha").Bounds.Center(), 0, 200)
+	last := h.MustAccessByRole(ui.RoleTreeItem, "Last")
+	if last.Offscreen || !h.MustAccessByRole(ui.RoleTreeItem, "Category").Offscreen {
+		t.Fatal("expected to scroll away from the focused row")
+	}
+	pickerClickRole(t, h.Tester, ui.RoleButton, "移除 Alpha")
+	h.Frame()
+	if !slices.Equal(ids.Peek(), []string{"b", "c", "last"}) {
+		t.Fatalf("selection after tag removal: %v", ids.Peek())
+	}
+	if got := h.MustAccessByRole(ui.RoleTreeItem, "Last"); got.Offscreen || got.Bounds != last.Bounds {
+		t.Fatalf("tag removal moved last row from %v to %v", last.Bounds, got.Bounds)
+	}
+	branch := h.MustAccessByRole(ui.RoleTreeItem, "Branch").Bounds
+	h.ClickAt(ui.Point{X: branch.X + 12 + 16 + 10, Y: branch.Center().Y})
+	h.Frame()
+	treeFocused(t, h.Tester, "Branch")
+	if got := h.MustAccessByRole(ui.RoleTreeItem, "Branch"); !got.Expanded || got.Bounds != branch {
+		t.Fatalf("expansion moved branch from %v to %v", branch, got.Bounds)
+	}
+	h.Key(0, ui.KeyDown)
+	treeFocused(t, h.Tester, "Beta")
+}
+
+func TestTreeMultiEditFocusFollowsInput(t *testing.T) {
+	f := newMultiTree(t, true)
+	f.open(t)
+	check := func(keyboard bool) {
+		t.Helper()
+		f.h.MoveTo(ui.Point{})
+		treeFocused(t, f.h.Tester, "Alpha")
+		r := f.h.MustAccessByRole(ui.RoleTreeItem, "Alpha").Bounds
+		tok, img := f.h.Tokens().Peek(), f.h.Image()
+		x := int(r.X + r.W - 20)
+		ring := img.RGBAAt(x, int(r.Y)) == pickerPixel(tok.Focus.Ring)
+		fill := img.RGBAAt(x, int(r.Center().Y)) == pickerPixel(tok.Surface.Hover)
+		if ring != keyboard || fill != keyboard {
+			t.Fatalf("keyboard=%v, ring=%v, highlight=%v", keyboard, ring, fill)
+		}
+	}
+	f.h.Key(0, ui.KeyHome)
+	multiTreeCheckbox(t, f.h.Tester, "Alpha")
+	check(false)
+	f.h.Key(0, ui.KeySpace)
+	check(true)
+	pickerClickRole(t, f.h.Tester, ui.RoleTreeItem, "Alpha")
+	check(false)
+	f.h.Key(0, ui.KeyEnter)
+	check(true)
+	f.h.Key(0, ui.KeyEscape)
+	f.h.Key(0, ui.KeyEnter)
+	check(true)
+}
+
+func TestTreeMultiRemeasuresTagBudget(t *testing.T) {
+	f := newMultiTree(t, false)
+	f.ids.Set([]string{"x"})
+	f.h.Resize(580, 290)
+	f.open(t)
+	multiTreeCheckbox(t, f.h.Tester, "Alpha")
+	f.missing.Set(map[string]string{"x": "A label needing the full line"})
+	f.h.Frame()
+	if f.h.MustAccessByRole(ui.RoleButton, "移除 Alpha").Offscreen {
+		t.Error("longer missing label did not release the one-row limit")
+	}
+	f.h.Key(0, ui.KeyDown)
+	f.ctx.SetZoom(2) // Change the available height without a layout before confirmation.
+	f.h.Key(0, ui.KeySpace)
+	f.want(t, []string{"x", "a", "nested"}, 2)
+	if !f.h.MustAccessByRole(ui.RoleButton, "移除 Alpha").Offscreen {
+		t.Error("previous two-row layout overrode the smaller viewport")
+	}
 }
 
 func TestTreeMultiIndependentAndNativeCheckbox(t *testing.T) {

@@ -67,6 +67,7 @@ func treeCheckStateToUI(state pickercore.CheckState) ui.CheckState {
 func mountTreeMultiPopupBody(
 	c *ui.Context,
 	selected *ui.Signal[[]string],
+	source *ui.Memo[*treeSnapshot],
 	popupSnapMemo *ui.Memo[*treePopupSnap],
 	ro *resolvedSelectOpts,
 	tokens ui.Reader[*theme.Tokens],
@@ -74,72 +75,76 @@ func mountTreeMultiPopupBody(
 	roomMemo *ui.Memo[float32],
 	available func() bool,
 	onRemoved func(),
-	treeBody func(),
+	treeBody func(setMultiple func([]string)),
 ) {
 	const regionGap float32 = 6
 
 	type budgetSnap struct {
-		count        int
 		room         float32
+		minTagHeight float32
 		maxTagHeight float32
 		fitsBoth     bool
 	}
-	budgetMemo := ui.NewMemoFunc(func() *budgetSnap {
+	budgetMemo := ui.NewMemo(func() budgetSnap {
+		_ = source.Get()
+		_ = ro.readMissing()
 		ids := selected.Get()
 		room := roomMemo.Get()
+		// An empty selection shows its count in one chip row.
 		maxTagH, fitsBoth := pickercore.TreeMultiPopupBudget(
-			len(ids), room, selectRowMinHeight, treeMultiChipHeight, treeMultiTagGap, treeMultiTagPad, regionGap, theme.BorderWidthBase,
+			max(1, len(ids)), room, selectRowMinHeight, treeMultiChipHeight, treeMultiTagGap, treeMultiTagPad, regionGap, theme.BorderWidthBase,
 		)
-		return &budgetSnap{
-			count:        len(ids),
+		return budgetSnap{
 			room:         room,
+			minTagHeight: pickercore.TreeMultiTagHeight(1, treeMultiChipHeight, treeMultiTagGap, treeMultiTagPad),
 			maxTagHeight: maxTagH,
 			fitsBoth:     fitsBoth,
 		}
-	}, func(a, b *budgetSnap) bool {
-		return *a == *b
 	})
 
 	col := ui.Column()
 	col.Style(s.Dynamic(func() s.Attr {
 		b := budgetMemo.Get()
 		base := s.Of(s.Width(s.Fill), s.MinWidth(0), s.Gap(regionGap))
-		if b.count > 0 && b.fitsBoth {
+		if b.fitsBoth {
 			return s.Of(base, s.MaxHeight(b.room))
 		}
 		return base
 	}))
 
 	col.Children(func() {
-		ui.Show(func() bool { return len(selected.Get()) > 0 }, func() {
-			mountTreeMultiTags(
-				c,
-				selected,
-				popupSnapMemo,
-				ro,
-				tokens,
-				dis,
-				func() float32 { return budgetMemo.Get().maxTagHeight },
-				available,
-				onRemoved,
-			)
-			divider.Divider(divider.Options{Hairline: true, Decorative: true})
+		tags := ui.ScrollView().Style(
+			s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true),
+			s.MinHeight(func() float32 { return budgetMemo.Get().minTagHeight }),
+			s.MaxHeight(func() float32 { return budgetMemo.Get().maxTagHeight }),
+		)
+		setMultiple := func(ids []string) {
+			// Keep the actual wrapped height across local edits. External selection,
+			// source or room changes invalidate the override and measure afresh.
+			b := budgetMemo.Peek()
+			h := tags.LayoutBounds().H
+			selected.Set(ids)
+			// Layout may still describe the larger viewport before a resize.
+			if h >= b.minTagHeight && h <= b.maxTagHeight {
+				b.minTagHeight, b.maxTagHeight = h, h
+				budgetMemo.Set(b)
+			}
+		}
+		tags.Children(func() {
+			mountTreeMultiTags(c, selected, popupSnapMemo, ro, tokens, dis, setMultiple, available, onRemoved)
 		})
+		divider.Divider(divider.Options{Hairline: true, Decorative: true})
 
 		treeScroll := ui.ScrollView()
 		treeScroll.Style(s.Dynamic(func() s.Attr {
 			b := budgetMemo.Get()
 			base := s.Of(s.Width(s.Fill), s.MinWidth(0))
-			switch {
-			case b.count == 0:
-				return s.Of(base, s.MaxHeight(max(selectRowMinHeight, b.room)), s.NoShrink(true))
-			case b.fitsBoth:
+			if b.fitsBoth {
 				return s.Of(base, s.MinHeight(0), s.Shrink(1))
-			default:
-				return s.Of(base, s.MaxHeight(selectRowMinHeight), s.NoShrink(true))
 			}
+			return s.Of(base, s.MaxHeight(selectRowMinHeight), s.NoShrink(true))
 		}))
-		treeScroll.Children(treeBody)
+		treeScroll.Children(func() { treeBody(setMultiple) })
 	})
 }
 
@@ -150,7 +155,7 @@ func mountTreeMultiTags(
 	ro *resolvedSelectOpts,
 	tokens ui.Reader[*theme.Tokens],
 	dis *pickerDisabled,
-	readMaxHeight func() float32,
+	setMultiple func([]string),
 	available func() bool,
 	onRemoved func(),
 ) {
@@ -158,9 +163,12 @@ func mountTreeMultiTags(
 		return slices.Clone(selected.Get())
 	}, slices.Equal)
 
-	scroll := ui.ScrollView()
-	scroll.Style(s.Width(s.Fill), s.MinWidth(0), s.MaxHeight(readMaxHeight), s.NoShrink(true))
-	scroll.Children(func() {
+	ui.Show(func() bool { return len(idsMemo.Get()) == 0 }, func() {
+		ui.Row().Style(s.Height(treeMultiChipHeight+2*treeMultiTagPad), s.Padding(0, 12), s.Align(s.Center)).Children(func() {
+			ui.Text(func() string { return treeMultiCountText(c, 0) }).
+				Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), paintutil.MutedText(tokens))
+		})
+	}, func() {
 		ui.Row().
 			Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(treeMultiTagGap), s.Padding(treeMultiTagPad), s.Align(s.Center)).
 			Children(func() {
@@ -183,7 +191,7 @@ func mountTreeMultiTags(
 								return
 							}
 							if updated, removed := pickercore.RemoveID(selected.Peek(), tagID); removed {
-								selected.Set(updated)
+								setMultiple(updated)
 								if onRemoved != nil {
 									onRemoved()
 								}
@@ -200,7 +208,7 @@ func mountTreeMultiTags(
 	})
 }
 
-func treeMultiCollapsedCountText(c *ui.Context, count int) string {
+func treeMultiCountText(c *ui.Context, count int) string {
 	loc := i18n.ResolveLocaleIn(c)
 	nounKey := "selectionBarItems"
 	if count == 1 {
@@ -230,7 +238,6 @@ func mountMultiTreeRow(
 	available func() bool,
 	confirmID func(string),
 	toggleExpand func(id string, keepFocus bool),
-	focusRow func(string),
 ) {
 	readNode := func() (pickercore.IndexedTreeNode, *ui.SVG, pickercore.TreeCounts, bool) {
 		sn := popupSnapMemo.Get()
@@ -447,7 +454,6 @@ func mountMultiTreeRow(
 									checkSig.Set(readers.UntrackValue(readCheck))
 									return
 								}
-								focusRow(nodeID)
 								confirmID(nodeID)
 								checkSig.Set(readers.UntrackValue(readCheck))
 							})
@@ -517,7 +523,7 @@ func mountMultiTreeRow(
 			nd, _, _, _ := readNode()
 			desc := nd.Description
 			if fc := readFoldedCount(); fc > 0 {
-				badgeText := treeMultiCollapsedCountText(c, fc)
+				badgeText := treeMultiCountText(c, fc)
 				if desc != "" {
 					return desc + " · " + badgeText
 				}
