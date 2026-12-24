@@ -365,9 +365,10 @@ func TestFoundationTryOnReceiptFollowsLocale(t *testing.T) {
 func TestFoundationCatalogCopyTracksFilterAndAppearance(t *testing.T) {
 	group := ui.NewSignal(string(theme.GroupSurface))
 	options := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	var copies foundationClipboard
 	tt := newGalleryTester(t, func() {
 		theme.AdoptOptions(options)
-		copyToken, feedback := foundationClipboard("en", true)
+		bind, feedback := copies.section("en", true)
 		ui.Column().Style(style.Width(style.Fill)).Children(func() {
 			feedback()
 			foundationCatalog("en", group, options, func(v bool) {
@@ -378,7 +379,7 @@ func TestFoundationCatalogCopyTracksFilterAndAppearance(t *testing.T) {
 				next := options.Peek()
 				next.HighContrastDiff = v
 				options.Set(next)
-			}, copyToken)
+			}, bind)
 		})
 	}, 1190, 860, ui.TesterOptions{ReduceMotion: true})
 	tt.Frame()
@@ -393,6 +394,25 @@ func TestFoundationCatalogCopyTracksFilterAndAppearance(t *testing.T) {
 	if node, ok := tt.AccessByRole(ui.RoleToggleButton, border); !ok || !node.Checked || group.Peek() != string(theme.GroupBorder) {
 		t.Fatal("clicking the active filter cleared the group")
 	}
+	// Keep hover timers out of the receipt timer count.
+	tt.MoveTo(ui.Point{})
+	baseline := tt.Timers()
+	copied := galleryText("en", "documentCodeCopied")
+	failed := galleryText("en", "documentCodeCopyFailed")
+	checkCleared := func() {
+		t.Helper()
+		if copies.current != nil || !tt.HasExactText(foundationCopy("en", "CopyHint")) {
+			t.Fatal("catalog kept the previous copy receipt")
+		}
+		if got := tt.Timers(); got != baseline {
+			t.Fatalf("receipt left %d timers, want baseline %d", got, baseline)
+		}
+		for _, row := range tt.AccessAll() {
+			if row.Role == ui.RoleButton && (strings.Contains(row.Description, copied) || strings.Contains(row.Description, failed)) {
+				t.Fatalf("stale row receipt: %+v", row)
+			}
+		}
+	}
 	copyFirst := func(fail bool) string {
 		t.Helper()
 		for _, spec := range theme.NewAppearance(options.Peek()).Tokens().Catalog() {
@@ -400,13 +420,22 @@ func TestFoundationCatalogCopyTracksFilterAndAppearance(t *testing.T) {
 				continue
 			}
 			hex := theme.FormatHex(spec.Color)
-			mustClick(t, tt, spec.Name+" "+spec.GoExpr+" "+hex)
+			name := spec.Name + " " + spec.GoExpr + " " + hex
+			mustClick(t, tt, name)
+			tt.MoveTo(ui.Point{})
 			tt.Frame()
+			if tt.Timers() != baseline+1 {
+				t.Fatalf("expected one receipt timer above %d, got %d", baseline, tt.Timers())
+			}
+			row, _ := tt.AccessByRole(ui.RoleButton, name)
 			if fail {
-				if !tt.HasText(foundationCopy("en", "CopyFailed")) {
+				if !tt.HasText(foundationCopy("en", "CopyFailed")) || !strings.Contains(row.Description, failed) {
 					t.Fatal("missing failure feedback")
 				}
 				return ""
+			}
+			if !strings.Contains(row.Description, copied) {
+				t.Fatalf("missing row receipt: %+v", row)
 			}
 			value := spec.GoExpr + " // " + hex
 			if tt.Clipboard() != value || !tt.HasText(foundationCopy("en", "CopiedToken")+": "+value) {
@@ -420,6 +449,7 @@ func TestFoundationCatalogCopyTracksFilterAndAppearance(t *testing.T) {
 	before := copyFirst(false)
 	options.Set(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tt.Frame()
+	checkCleared()
 	if node, ok := tt.AccessByRole(ui.RoleToggleButton, contrast); !ok || node.Checked {
 		t.Fatal("external window change did not reach contrast toggle")
 	}
@@ -428,6 +458,19 @@ func TestFoundationCatalogCopyTracksFilterAndAppearance(t *testing.T) {
 	}
 	tt.FailClipboard(errors.New("denied"))
 	copyFirst(true)
+	group.Set(string(theme.GroupSurface))
+	tt.Frame()
+	checkCleared()
+
+	group.Set(string(theme.GroupBorder))
+	tt.Frame()
+	copyFirst(true)
+	late := copies.current.begin(tt.Clipboard())
+	group.Set(string(theme.GroupSurface))
+	tt.Frame()
+	late(nil)
+	tt.Frame()
+	checkCleared()
 }
 
 func TestFoundationMarkersTrackDirectionAndTheme(t *testing.T) {

@@ -181,6 +181,43 @@ func TestFoundationGuidanceUsageCompiles(t *testing.T) {
 	}
 }
 
+func TestFoundationCopyMovesBetweenSwatches(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+	s.RestoreBrowserLocation("#components/DesignFoundation-01")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Two identical color values, followed by a swatch in another section.
+	swatches := []string{
+		foundationCopy("en", "TokenBackground") + " t.Background #000000",
+		foundationCopy("en", "TokenSurface") + " t.Surface #000000",
+		foundationCopy("en", "Brand") + " p.Brand.Primary " + theme.FormatHex(s.Appearance.Tokens().Brand.Primary),
+	}
+	copied := galleryText("en", "documentCodeCopied")
+	var previous string
+	for _, name := range swatches {
+		if err := tt.Focus(name); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyEnter)
+		receipt := foundationCopy("en", "CopiedToken") + ": " + tt.Clipboard()
+		if !tt.HasExactText(receipt) || previous != "" && tt.HasExactText(previous) {
+			t.Fatalf("expected %q to replace %q", receipt, previous)
+		}
+		previous = receipt
+		for _, other := range swatches {
+			row, ok := tt.AccessByRole(ui.RoleButton, other)
+			if !ok || strings.Contains(row.Description, copied) != (other == name) {
+				t.Fatalf("expected only %q to show a receipt, got %q: %+v", name, other, row)
+			}
+		}
+	}
+}
+
 func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
@@ -206,12 +243,42 @@ func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
 	}
 
 	// Copy a token swatch and verify clipboard + receipt.
-	mustClick(t, tt, foundationCopy("zh-Hans", "TokenBackground")+" t.Background #000000")
+	background := foundationCopy("zh-Hans", "TokenBackground") + " t.Background #000000"
+	mustClick(t, tt, background)
 	if got := tt.Clipboard(); got != "t.Background (#000000)" {
 		t.Fatalf("copied swatch = %q, want %q", got, "t.Background (#000000)")
 	}
 	if !tt.HasText(foundationCopy("zh-Hans", "CopiedToken") + ": t.Background (#000000)") {
 		t.Fatal("missing copy feedback receipt")
+	}
+	first, _ := tt.AccessByRole(ui.RoleButton, background)
+	if !strings.Contains(first.Description, galleryText("zh-Hans", "documentCodeCopied")) {
+		t.Fatalf("missing local copy receipt: %+v", first)
+	}
+
+	// Keep a retry in flight while moving to another swatch of the same color.
+	copies := &s.designFoundationDemo().clipboard
+	late := copies.current.begin(tt.Clipboard())
+	tt.FailClipboard(errors.New("denied"))
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	late(nil)
+	tt.Frame()
+	surface := foundationCopy("zh-Hans", "TokenSurface") + " t.Surface #000000"
+	first, _ = tt.AccessByRole(ui.RoleButton, background)
+	second, _ := tt.AccessByRole(ui.RoleButton, surface)
+	if strings.Contains(first.Description, galleryText("zh-Hans", "documentCodeCopied")) ||
+		!strings.Contains(second.Description, galleryText("zh-Hans", "documentCodeCopyFailed")) ||
+		!tt.Focused(surface) || !tt.HasExactText(foundationCopy("zh-Hans", "CopyFailed")) {
+		t.Fatalf("failed copy lost its target or accepted a late success: %+v, %+v", first, second)
+	}
+	tt.FailClipboard(nil)
+	tt.Key(0, ui.KeySpace)
+	tt.Advance(4 * time.Second)
+	second, _ = tt.AccessByRole(ui.RoleButton, surface)
+	if tt.Clipboard() != "t.Surface (#000000)" || strings.Contains(second.Description, galleryText("zh-Hans", "documentCodeCopied")) ||
+		!tt.HasExactText(foundationCopy("zh-Hans", "CopiedToken")+": "+tt.Clipboard()) {
+		t.Fatal("retry should keep the full receipt after the local mark clears")
 	}
 
 	// Toggle High Contrast on and verify Mode + PanelMaterial + HighContrastDiff all persist across mode switches.
