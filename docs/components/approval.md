@@ -36,7 +36,7 @@ The host retains an `approval.State` for each immutable request in a window. Its
 
 Read each answer with `state.Answer(index)` using the question's zero-based index. A question with options accepts one choice by default and returns its exact label. Set `approval.Question.Other` to allow a custom answer. A question without options always accepts free-form text.
 
-Set `approval.Question.Optional` to let users clear a single choice. **Clear selection** appears only when a choice is selected and the card is editable. Clearing discards any Other draft and returns the answer to `""`. The host remains responsible for validating required answers.
+Set `approval.Question.Optional` to let users clear a single-choice answer. On an editable card, **Clear selection** appears when a choice is selected or a recorded answer matches none of the available options. Clearing discards any Other draft and returns the answer to `""`. The host remains responsible for validating required answers.
 
 Set `approval.Question.MultiSelect` to show checkboxes. The answer is a JSON array of checked labels in option order, such as `["Build","Test"]`. Enable `Other` as well to let users add a custom answer alongside presets. Checking Other appends the trimmed text last if it is nonempty and distinct from the checked labels. Unchecking Other preserves the draft. With no entries the answer is `""`.
 

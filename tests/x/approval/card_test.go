@@ -452,6 +452,33 @@ func TestQuestionOptionalSingleChoice(t *testing.T) {
 	h.MustAccessByRole(ui.RoleButton, "清除选择")
 }
 
+func TestQuestionOptionalClearRecordedAnswer(t *testing.T) {
+	const recorded = "Previous choice"
+	var st approval.State
+	st.SetOpen(true)
+	st.SetAnswer(0, recorded)
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name: prop.Str("Questions"),
+			Questions: []approval.Question{{
+				Header: "Target", Optional: true,
+				Options: []approval.Option{{Label: "Preset"}},
+			}},
+		})
+	}, testkit.WithSize(480, 480), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	if !h.HasText(recorded) || h.MustAccessByRole(ui.RoleRadio, "Preset").Checked {
+		t.Fatal("unmatched answer must appear without selecting a preset")
+	}
+	h.MustClick("Clear selection")
+	if got := st.Answer(0); got != "" || h.HasText(recorded) {
+		t.Fatalf("after clearing, answer = %q, recorded value visible = %t", got, h.HasText(recorded))
+	}
+	if _, ok := h.AccessByRole(ui.RoleButton, "Clear selection"); ok {
+		t.Fatal("clear button still visible after removing the recorded answer")
+	}
+}
+
 func TestQuestionMultiSelect(t *testing.T) {
 	const first, second, third = "A,B", "第一行\n第二行", "中文"
 	const initial = `["A,B","中文"]`

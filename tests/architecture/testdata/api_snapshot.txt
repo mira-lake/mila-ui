@@ -8074,6 +8074,7 @@ pkg x/approval
     field Other bool
     field Options []Option
     field MultiSelect bool
+    field Optional bool
   type State struct
     method (*State) Answer(index int) string
     method (*State) File() int

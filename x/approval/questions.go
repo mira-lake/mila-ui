@@ -279,18 +279,19 @@ func mountQuestionItem(
 			}
 			group := ui.Column().Key("approval-q-checkboxes").Role(ui.RoleGroup).Label(groupLabel)
 			group.Style(s.Width(s.Fill), s.MinWidth(0)).Disabled(readOnly).Children(func() {
+				saveChecks := func() { a.saveChecks() }
 				for i, opt := range q.Options {
 					o := checkbox.Options{Label: prop.Str(opt.Label)}
 					if opt.Description != "" {
 						o.Description = prop.Str(opt.Description)
 					}
-					checkbox.Checkbox(a.checked[i], o).Key(questionOptionID(i)).OnChange(a.saveChecks)
+					checkbox.Checkbox(a.checked[i], o).Key(questionOptionID(i)).OnChange(saveChecks)
 				}
 				if q.Other {
 					checkbox.Checkbox(a.otherChecked, checkbox.Options{
 						Label:       func() string { return copyOtherLabel(c) },
 						Description: func() string { return copyOtherDescription(c) },
-					}).Key(questionOtherID).OnChange(a.saveChecks)
+					}).Key(questionOtherID).OnChange(saveChecks)
 				}
 			})
 			if q.Other {
@@ -351,13 +352,17 @@ func mountQuestionItem(
 			mountRecordedAnswer(c, a, tokens)
 		}
 		if q.Optional {
-			ui.Show(func() bool { return a.selected.Get() != "" && !readOnly() }, func() {
+			ui.Show(func() bool {
+				return (a.selected.Get() != "" || a.text.Get() != "") && !readOnly()
+			}, func() {
 				clear := button.Button(func() string { return copyClearSelection(c) }, button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 				}).Key("approval-q-clear").Style(s.AlignSelf(s.Start))
 				button.BindClick(clear, nil, func() {
 					if !readOnly() {
-						ime.composing = false
+						if a.selected.Peek() == questionOtherID {
+							ime.composing = false
+						}
 						st.SetAnswer(index, "")
 					}
 				})
