@@ -523,7 +523,7 @@ func renderOverviewListRows(state *OverviewState, id, label string, items []list
 	if len(items) > 6 {
 		limit = 5
 	}
-	if fitViewport && id == "commits" && state.autoCommitsLimit > 0 && state.autoCommitsLimit < len(items) && !state.Expanded[id] {
+	if fitViewport && id == "commits" && state.autoCommitsLimit > 0 && state.autoCommitsLimit < len(items) {
 		limit = state.autoCommitsLimit
 	}
 	// Omit FillWidth so the stretched column absorbs both -6 DIP horizontal
@@ -548,13 +548,27 @@ func renderOverviewListRows(state *OverviewState, id, label string, items []list
 				}
 			},
 			OnExpandedChange: func(value bool) {
-				state.Expanded[id] = value
-				if value {
-					state.userToggled[id] = true
-				}
+				state.setListExpanded(id, value)
 			},
 		})
 	})
+}
+
+func (state *OverviewState) setListExpanded(id string, expanded bool) {
+	if state == nil {
+		return
+	}
+	if state.Expanded == nil {
+		state.Expanded = make(map[string]bool)
+	}
+	state.Expanded[id] = expanded
+	if expanded {
+		if state.userToggled == nil {
+			state.userToggled = make(map[string]bool)
+		}
+		state.userToggled[id] = true
+	}
+	state.Refresh()
 }
 
 func detectOverviewUserToggles(state *OverviewState) bool {
@@ -714,19 +728,28 @@ func applyOverviewViewportFit(state *OverviewState, data OverviewData, includeAr
 		CommitsOpen:         commitsOpen,
 		CommitsManual:       state.userToggled["commits"] || state.Expanded["commits"],
 		CommitsExpanded:     state.Expanded["commits"],
+		CommitsLimit:        state.autoCommitsLimit,
 		FilesCount:          len(data.CommittedFiles),
 		FilesOpen:           filesOpen,
 		FilesManual:         state.userToggled["files"] || state.FilesExpanded["files"],
 		FilesTreeRowsFor: func(shown int) int {
 			return overviewVisibleTreeRows(data.CommittedFiles[:shown])
 		},
-		IncludeArtifacts: includeArtifacts,
-		ArtifactsCount:   len(data.Artifacts),
-		ArtifactsOpen:    artifactsOpen,
-		ArtifactsManual:  state.userToggled["artifacts"] || state.Expanded["artifacts"] || state.ArtifactSearch,
-		ArtifactSearch:   state.ArtifactSearch,
+		IncludeArtifacts:  includeArtifacts,
+		ArtifactsCount:    len(data.Artifacts),
+		ArtifactsOpen:     artifactsOpen,
+		ArtifactsManual:   state.userToggled["artifacts"] || state.Expanded["artifacts"] || state.ArtifactSearch,
+		ArtifactsExpanded: state.Expanded["artifacts"],
+		ArtifactsLimit:    state.autoArtifactsLimit,
+		ArtifactSearch:    state.ArtifactSearch,
 	})
-	state.autoCommitsLimit = limits.Commits
+	// Manual sections have no new quota. Keep the preview size so List can
+	// offer its collapse button and restore the same rows after expansion.
+	if !state.userToggled["commits"] {
+		state.autoCommitsLimit = limits.Commits
+	}
 	state.autoFilesLimit = limits.Files
-	state.autoArtifactsLimit = limits.Artifacts
+	if !state.userToggled["artifacts"] {
+		state.autoArtifactsLimit = limits.Artifacts
+	}
 }

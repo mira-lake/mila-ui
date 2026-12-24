@@ -390,7 +390,7 @@ func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Co
 					containsChanges: n.Directory && n.ContainsChanges,
 					loading:         n.Loading,
 					retry:           retry,
-					unloaded:        n.Directory && !n.Loaded && !n.Loading && !retry,
+					unloaded:        n.Directory && !n.Loaded && !n.Loading && !retry && m.open.Has(key),
 					partial:         n.Directory && n.Loaded && n.Partial && !n.Loading && !retry,
 					readOnly:        n.ReadOnly,
 					status:          n.Status,

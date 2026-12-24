@@ -19,6 +19,53 @@ import (
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestFileTreeLazyDirectoryIndicators(t *testing.T) {
+	dir := &filetree.FileNode{ID: "src", Name: "Source", Path: "/src", Directory: true}
+	st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dir}}
+	var read filetree.FileTreeRead
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
+			HideHeader: true,
+			Read:       func(r filetree.FileTreeRead) { read = r },
+		})
+	}, testkit.WithSize(320, 180), testkit.WithReduceMotion(true))
+	h.SetLocale("zh-Hans")
+	if h.MustAccessByRole(ui.RoleTreeItem, "Source").Expanded || h.HasExactText("未加载") {
+		t.Fatalf("collapsed directory should omit the unloaded label: %v", h.Texts())
+	}
+	h.MustClick("Source")
+	h.MustFind("读取中")
+	st.CancelReads()
+	h.Frame()
+	if !h.MustAccessByRole(ui.RoleTreeItem, "Source").Expanded || !h.HasExactText("未加载") || h.HasExactText("读取中") {
+		t.Fatalf("expanded directory should show unloaded after cancellation: %v", h.Texts())
+	}
+	h.MustClick("Source")
+	if h.MustAccessByRole(ui.RoleTreeItem, "Source").Expanded || h.HasExactText("未加载") {
+		t.Fatalf("unloaded label remained after collapse: %v", h.Texts())
+	}
+	h.MustClick("Source")
+	h.MustFind("读取中")
+	if !st.Apply(read, nil, "Offline") {
+		t.Fatal("directory read was not dispatched")
+	}
+	h.Frame()
+	if !h.HasExactText("Offline") {
+		t.Fatal("directory read failure missing")
+	}
+	h.MustClick("重试")
+	h.MustFind("读取中")
+	if !st.Apply(read, []*filetree.FileNode{{ID: "a", Name: "a.go", Path: "/src/a.go"}}, "") {
+		t.Fatal("retry was not dispatched")
+	}
+	dir.Partial = true
+	st.Invalidate()
+	h.Frame()
+	if !h.HasExactText("a.go") || !h.HasExactText("未取全") {
+		t.Fatalf("missing partial directory contents or indicator: %v", h.Texts())
+	}
+}
+
 func TestFileTreeLoadingHonorsSystemReducedMotion(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {

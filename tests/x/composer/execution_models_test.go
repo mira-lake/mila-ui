@@ -19,6 +19,61 @@ import (
 	"github.com/mira-lake/mila-ui/x/composer"
 )
 
+func TestExecutionPanelProviderTooltipsDismissOnLeave(t *testing.T) {
+	for _, width := range []float32{600, 460} {
+		var state composer.ExecutionState
+		providers := []composer.ExecutionProvider{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}
+		models := []composer.ExecutionModel{{ID: "m", Label: "Model", ProviderID: "a"}}
+		h := testkit.New(t, func() {
+			ui.Column().Style(style.Padding(48)).Children(func() {
+				composer.ExecutionPanel(&state, composer.ExecutionOptions{
+					Providers:  providersVal(providers),
+					Models:     modelsVal(models),
+					ProviderID: prop.Str("a"), ModelID: prop.Str("m"),
+				}, width)
+			})
+		}, testkit.WithSize(780, 630), testkit.WithReduceMotion(true))
+		for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+			h.SetDirection(dir)
+			for _, label := range []string{"First", "Second"} {
+				btn := h.MustAccessByRole(ui.RoleButton, label).Bounds
+				h.MoveTo(btn.Center())
+				h.Advance(time.Second)
+				tip := h.MustAccessByRole(ui.RoleTooltip, "").Bounds
+				if tip.Empty() || !tip.Contains(h.MustFind(label).Center()) {
+					t.Fatalf("missing tooltip for %q at %v: %v", label, btn, tip)
+				}
+				if width == 460 {
+					if tip.Y+tip.H > btn.Y {
+						t.Fatalf("horizontal bar tooltip should be above its anchor: %v vs %v", tip, btn)
+					}
+				} else if (dir == ui.LeftToRight && tip.X < btn.X+btn.W) || (dir == ui.RightToLeft && tip.X+tip.W > btn.X) {
+					t.Fatalf("%v provider tooltip should be beside its anchor: %v vs %v", dir, tip, btn)
+				}
+				h.MoveTo(ui.Point{})
+				if left, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
+					t.Fatalf("tooltip %q at %v remained after leaving %q", left.Name, left.Bounds, label)
+				}
+			}
+
+			// Moving directly between buttons should replace the tip without another dwell.
+			h.MoveTo(h.MustAccessByRole(ui.RoleButton, "First").Bounds.Center())
+			h.Advance(time.Second)
+			h.MustAccessByRole(ui.RoleTooltip, "First")
+			h.MoveTo(h.MustAccessByRole(ui.RoleButton, "Second").Bounds.Center())
+			h.Frame()
+			h.MustAccessByRole(ui.RoleTooltip, "Second")
+			if _, ok := h.AccessByRole(ui.RoleTooltip, "First"); ok {
+				t.Fatal("previous provider tooltip remained after moving to the next button")
+			}
+			h.MoveTo(ui.Point{})
+			if _, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
+				t.Fatal("provider tooltip remained after leaving the rail")
+			}
+		}
+	}
+}
+
 func TestExecutionPanelProviderRailOverflowScroll(t *testing.T) {
 	providers := []composer.ExecutionProvider{
 		{ID: "p1", Label: "Group", Icon: icons.Layers()},

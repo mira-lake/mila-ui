@@ -71,6 +71,7 @@ type toolHeaderLayout struct {
 	state             ui.Reader[*cardcore.HeaderState]
 	row               ui.Reader[*cardcore.RowPlan]
 	compactGroup      ui.Reader[bool]
+	hasActiveFilters  ui.Reader[bool]
 	hasFilters, split bool
 }
 
@@ -79,7 +80,8 @@ func (l *toolHeaderLayout) group(hs *cardcore.HeaderState) bool {
 }
 
 func (l *toolHeaderLayout) metrics(hs *cardcore.HeaderState) cardcore.GroupSummaryMetrics {
-	return cardcore.ResolveGroupSummaryMetrics(l.hasFilters, hs.ShowFailure, l.compactGroup.Get())
+	activeFilters := l.hasActiveFilters != nil && l.hasActiveFilters.Get()
+	return cardcore.ResolveGroupSummaryMetrics(activeFilters, hs.ShowFailure, l.compactGroup.Get())
 }
 
 func (l *toolHeaderLayout) displayStatus(status prop.Text) ui.Reader[string] {

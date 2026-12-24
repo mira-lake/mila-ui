@@ -522,19 +522,22 @@ type OverviewViewportFitInput struct {
 	UncommittedOpen     bool
 	UncommittedTreeRows int
 
-	CommitsCount     int
-	CommitsOpen      *bool
-	CommitsManual    bool
-	CommitsExpanded  bool
-	FilesCount       int
-	FilesOpen        *bool
-	FilesManual      bool
-	FilesTreeRowsFor func(shown int) int
-	IncludeArtifacts bool
-	ArtifactsCount   int
-	ArtifactsOpen    *bool
-	ArtifactsManual  bool
-	ArtifactSearch   bool
+	CommitsCount      int
+	CommitsOpen       *bool
+	CommitsManual     bool
+	CommitsExpanded   bool
+	CommitsLimit      int
+	FilesCount        int
+	FilesOpen         *bool
+	FilesManual       bool
+	FilesTreeRowsFor  func(shown int) int
+	IncludeArtifacts  bool
+	ArtifactsCount    int
+	ArtifactsOpen     *bool
+	ArtifactsManual   bool
+	ArtifactsExpanded bool
+	ArtifactsLimit    int
+	ArtifactSearch    bool
 }
 
 // OverviewAutoLimits holds the computed viewport-fit preview caps for Overview.
@@ -671,7 +674,11 @@ func ComputeOverviewViewportFit(in OverviewViewportFitInput) OverviewAutoLimits 
 
 	if in.CommitsManual {
 		if in.CommitsOpen != nil && *in.CommitsOpen {
-			remaining -= commitsCost(0)
+			limit := 0
+			if !in.CommitsExpanded && in.CommitsLimit > 0 && in.CommitsLimit < in.CommitsCount {
+				limit = in.CommitsLimit
+			}
+			remaining -= commitsCost(limit)
 		}
 	} else {
 		autoBuf[n] = ViewportFitSection{
@@ -700,7 +707,11 @@ func ComputeOverviewViewportFit(in OverviewViewportFitInput) OverviewAutoLimits 
 	if in.IncludeArtifacts {
 		if in.ArtifactsManual {
 			if in.ArtifactsOpen != nil && *in.ArtifactsOpen {
-				remaining -= artifactsCost(0)
+				limit := 0
+				if !in.ArtifactsExpanded && !in.ArtifactSearch && in.ArtifactsLimit > 0 && in.ArtifactsLimit < in.ArtifactsCount {
+					limit = in.ArtifactsLimit
+				}
+				remaining -= artifactsCost(limit)
 			}
 		} else {
 			autoBuf[n] = ViewportFitSection{

@@ -44,6 +44,12 @@ type ToolGroupFilter struct {
 	Priority ToolGroupFilterPriority
 }
 
+func (f ToolGroupFilter) populated() bool { return f.ID != "" && f.Count > 0 }
+
+func hasPopulatedFilters(filters []ToolGroupFilter) bool {
+	return slices.ContainsFunc(filters, ToolGroupFilter.populated)
+}
+
 // Filter returns the selected category ID and registers a reactive dependency
 // on the first tracked read. An empty ID shows all rows. Safe on nil or outside
 // a window.
@@ -97,7 +103,7 @@ func (st *ToolGroupState) syncCheckedSigs(filters []ToolGroupFilter) {
 	}
 	live := make(map[string]struct{}, len(filters))
 	for _, f := range filters {
-		if f.ID == "" || f.Count <= 0 {
+		if !f.populated() {
 			continue
 		}
 		live[f.ID] = struct{}{}
@@ -132,12 +138,15 @@ func (st *ToolGroupState) reconcileCheckedSigs() {
 func mountToolGroupFilters(
 	state *ToolGroupState,
 	filters func() []ToolGroupFilter,
+	hasActiveFilters ui.Reader[bool],
 	filterLabel prop.Text,
 	moreLabel prop.Text,
 	compactGroup ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 	syncUnavailable func() bool,
 ) {
+	// The slot doubles as the header spacer when the toolbar is empty.
+	empty := func() bool { return !hasActiveFilters.Get() }
 	slot := ui.Column().Style(
 		s.Align(s.End),
 		s.Background(s.Transparent),
@@ -146,21 +155,21 @@ func mountToolGroupFilters(
 		s.MinWidth(0),
 		s.ZIndex(1),
 		s.MarginStart(func() float32 {
+			if empty() {
+				return 0
+			}
 			return cardcore.FilterStripMarginStart(compactGroup.Get())
 		}),
-	).HitTest(filterStripHitTest).Hidden(func() bool {
-		return len(filters()) == 0
-	})
+	).HitTest(filterStripHitTest)
 
 	// Checked signals are reconciled by ToolGroup and OnAction.
 	groups := func() []toolbar.Group {
-		_ = state.ensureFilterSig().Get()
-		_ = state.ensureRevSig().Get()
-		list := filters()
-		if len(list) == 0 {
+		if empty() {
 			return nil
 		}
-		coreFilters := state.copyCoreFilters(list)
+		_ = state.ensureFilterSig().Get()
+		_ = state.ensureRevSig().Get()
+		coreFilters := state.copyCoreFilters(filters())
 		ordered := cardcore.OrderFilters(nil, coreFilters, state.core.Filter())
 		items := make([]toolbar.Item, len(ordered))
 		for i, f := range ordered {
@@ -218,7 +227,7 @@ func mountToolGroupFilters(
 			s.Width(s.Fill),
 			s.MaxWidth(cardcore.FilterStripWidth(1e6)),
 			s.MinWidth(0),
-		).HitTest(filterStripHitTest).Children(func() {
+		).HitTest(filterStripHitTest).Hidden(empty).Children(func() {
 			ui.DynamicOn(func() float32 { return tokens.Get().Typography.Caption }, func(fontSize float32) {
 				tbOpts := opts
 				tbOpts.FontSize = fontSize

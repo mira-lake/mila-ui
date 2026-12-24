@@ -19,6 +19,7 @@ type toolCallHeaderParams struct {
 	suppressBusy     func() bool
 	failureText      prop.Text
 	hasFilters       bool
+	hasActiveFilters ui.Reader[bool]
 	filters          func()
 	o                ToolCallOptions
 	env              toolCallActivityEnv
@@ -67,6 +68,7 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 	available := func() float32 { return resolveAvailableWidth(p.c, boxSize) }
 	layout := toolHeaderLayout{
 		state: state, split: split, hasFilters: p.hasFilters,
+		hasActiveFilters: p.hasActiveFilters,
 		compactGroup: ui.NewMemo(func() bool {
 			return state.Get().IsGroup && cardcore.IsNarrowGroup(available())
 		}),

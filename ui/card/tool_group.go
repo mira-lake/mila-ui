@@ -325,6 +325,10 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 	})
 
 	hasFilters := o.Filters != nil
+	var hasActiveFilters ui.Reader[bool]
+	if hasFilters {
+		hasActiveFilters = ui.NewMemo(func() bool { return hasPopulatedFilters(o.Filters()) })
+	}
 	separated := o.Style == ToolGroupSeparated
 	headMode := cardcore.HeadGroupContained
 	if separated {
@@ -349,7 +353,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		if hasFilters {
 			filtersSlot = func() {
 				mountToolGroupFilters(
-					state, o.Filters, o.FilterLabel, o.MoreLabel,
+					state, o.Filters, hasActiveFilters, o.FilterLabel, o.MoreLabel,
 					compactGroupMemo, tokens, syncUnavailable,
 				)
 			}
@@ -363,6 +367,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 			suppressBusy:     func() bool { return openSig.Get() && prop.ReadBool(o.Header.Busy) },
 			failureText:      o.FailureText,
 			hasFilters:       hasFilters,
+			hasActiveFilters: hasActiveFilters,
 			filters:          filtersSlot,
 			o:                headerOpts,
 			env:              env,

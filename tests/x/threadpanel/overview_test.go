@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -117,6 +118,95 @@ func TestOverviewThemesAndLocales(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestOverviewListButtonsRefreshRows(t *testing.T) {
+	for _, section := range []string{"automations", "commits", "artifacts"} {
+		t.Run(section, func(t *testing.T) {
+			var state threadpanel.OverviewState
+			var data threadpanel.OverviewData
+			total, height := 5, float32(340)
+			if section == "automations" {
+				total, height = 7, 650
+			}
+			for i := range total {
+				title := fmt.Sprintf("Entry %d", i+1)
+				switch section {
+				case "automations":
+					data.Automations = append(data.Automations, threadpanel.OverviewAutomation{ID: title, Title: title})
+				case "commits":
+					data.Commits = append(data.Commits, threadpanel.GitCommit{SHA: fmt.Sprintf("%040x", i+1), Subject: title})
+				case "artifacts":
+					data.Artifacts = append(data.Artifacts, threadpanel.Artifact{ID: title, Title: title})
+				}
+			}
+			h := testkit.New(t, func() {
+				threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{FitViewport: section != "automations"})
+			}, testkit.WithSize(420, height), testkit.WithReduceMotion(true))
+			h.SetLocale("zh-Hans")
+			h.SettleFrames(2)
+			scrollToEnd := func() {
+				state.Scroll.ScrollTo(0, state.Scroll.MaxY())
+				h.Frame()
+			}
+			scrollToEnd()
+			rows := func() int { return h.MustAccessByRole(ui.RoleListItem, "").SetSize }
+			limit := rows()
+			if limit <= 0 || limit >= total {
+				t.Fatalf("expected a limited preview, got %d of %d rows", limit, total)
+			}
+			more := fmt.Sprintf("展开剩余 %d 项", total-limit)
+			// A host can clear the exported map while the button is mounted.
+			state.Expanded = nil
+			h.MustClick(more)
+			if got := rows(); got != total {
+				t.Fatalf("after expansion got %d rows, want %d", got, total)
+			}
+			h.MustFind("收起")
+			scrollToEnd()
+			h.MustClick("收起")
+			if got := rows(); got != limit {
+				t.Fatalf("after collapse got %d rows, want %d", got, limit)
+			}
+			h.MustFind(more)
+		})
+	}
+}
+
+func TestOverviewCollapsingPreviewRestoresSiblingQuotas(t *testing.T) {
+	for _, section := range []string{"commits", "artifacts"} {
+		t.Run(section, func(t *testing.T) {
+			var state threadpanel.OverviewState
+			data := sampleOverviewData()
+			h := testkit.New(t, func() {
+				threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{FitViewport: true})
+			}, testkit.WithSize(340, 1010), testkit.WithReduceMotion(true))
+			h.SetLocale("zh-Hans")
+			h.SettleFrames(2)
+			commits, files, artifacts := state.OverviewAutoLimits()
+			if commits < 2 || commits != files || files != artifacts {
+				t.Fatalf("expected matching previews, got %d, %d, %d", commits, files, artifacts)
+			}
+			hidden := len(data.Commits) - commits
+			if section == "artifacts" {
+				hidden = len(data.Artifacts) - artifacts
+			}
+			h.MustClick(fmt.Sprintf("展开剩余 %d 项", hidden))
+			if !state.Expanded[section] {
+				t.Fatalf("%s did not expand", section)
+			}
+			state.Scroll.ScrollTo(0, state.Scroll.MaxY())
+			h.Frame()
+			h.MustClick("收起")
+			if state.Expanded[section] || !*state.Open["commits"] || !*state.Open["files"] || !*state.Open["artifacts"] {
+				t.Fatalf("collapsing %s did not restore all three open previews", section)
+			}
+			c, f, a := state.OverviewAutoLimits()
+			if c != commits || f != files || a != artifacts {
+				t.Fatalf("collapsing %s changed preview quotas to %d, %d, %d, want %d each", section, c, f, a, commits)
+			}
+		})
 	}
 }
 

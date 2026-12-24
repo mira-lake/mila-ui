@@ -307,6 +307,44 @@ func TestPathHelpersCompositeKeysAndQueryFold(t *testing.T) {
 	}
 }
 
+func TestOverviewManualPreviewBudget(t *testing.T) {
+	// 214 DIP for the headers and scroll padding, then 90 DIP for the
+	// smallest files preview (two rows, the more button and padding).
+	const fixed = 214 + 90
+	for _, tc := range []struct {
+		name                                       string
+		commitsLimit, artifactsLimit               int
+		commitsExpanded, artifactsExpanded, search bool
+		manualHeight                               float32
+	}{
+		{"previews", 2, 2, false, false, false, 94 + 94},
+		{"commits expanded", 2, 2, true, false, false, 206 + 94},
+		{"artifacts expanded", 2, 2, false, true, false, 94 + 150},
+		{"artifact search", 2, 2, false, false, true, 94 + 150 + 36},
+		{"default limits", 0, 0, false, false, false, 178 + 150},
+		{"stale limits", 7, 8, false, false, false, 178 + 150},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			commits, files, artifacts := true, false, true
+			in := threadcore.OverviewViewportFitInput{
+				AvailH:       fixed + tc.manualHeight,
+				CommitsCount: 7, CommitsOpen: &commits, CommitsManual: true,
+				CommitsLimit: tc.commitsLimit, CommitsExpanded: tc.commitsExpanded,
+				FilesCount: 5, FilesOpen: &files,
+				IncludeArtifacts: true, ArtifactsCount: 5, ArtifactsOpen: &artifacts, ArtifactsManual: true,
+				ArtifactsLimit: tc.artifactsLimit, ArtifactsExpanded: tc.artifactsExpanded, ArtifactSearch: tc.search,
+			}
+			if got := threadcore.ComputeOverviewViewportFit(in); !files || got.Files != 2 {
+				t.Fatalf("at %.0f DIP files should fit two rows, open=%v limits=%+v", in.AvailH, files, got)
+			}
+			in.AvailH--
+			if got := threadcore.ComputeOverviewViewportFit(in); files || got.Files != 0 {
+				t.Fatalf("at %.0f DIP files should fold, open=%v limits=%+v", in.AvailH, files, got)
+			}
+		})
+	}
+}
+
 func TestViewportFitFiniteGuardsAndZeroAlloc(t *testing.T) {
 	nan := float32(math.NaN())
 	posInf := float32(math.Inf(1))

@@ -379,7 +379,7 @@ func renderOverviewArtifacts(state *OverviewState, peekData func() OverviewData,
 					}
 
 					artLimit := 0
-					if o.FitViewport && !state.ArtifactSearch && state.autoArtifactsLimit > 0 && state.autoArtifactsLimit < len(items) && !state.Expanded["artifacts"] {
+					if o.FitViewport && !state.ArtifactSearch && state.autoArtifactsLimit > 0 && state.autoArtifactsLimit < len(items) {
 						artLimit = state.autoArtifactsLimit
 					}
 					ui.Column().Key("artifact-list").Style(s.MinWidth(0), s.Margin(0, -theme.SpaceInline)).Children(func() {
@@ -418,10 +418,7 @@ func renderOverviewArtifacts(state *OverviewState, peekData func() OverviewData,
 								}
 							},
 							OnExpandedChange: func(value bool) {
-								state.Expanded["artifacts"] = value
-								if value {
-									state.userToggled["artifacts"] = true
-								}
+								state.setListExpanded("artifacts", value)
 							},
 						})
 					})

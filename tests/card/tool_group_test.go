@@ -55,6 +55,100 @@ func TestToolGroupMovesActivityToTheVisibleLevel(t *testing.T) {
 	}
 }
 
+func TestToolGroupEmptyFiltersKeepTrailingControlsAligned(t *testing.T) {
+	state := card.NewToolGroupState()
+	filters := ui.NewSignalFunc([]card.ToolGroupFilter(nil), nil)
+	h := testkit.New(t, func() {
+		card.ToolGroup(state, card.ToolGroupOptions{
+			Header: card.ToolCallOptions{
+				Name: prop.Str("Stage"), Summary: prop.Str("1 call"), Elapsed: prop.Str("<0.1 s"),
+				Status: prop.Str("Done"), Succeeded: prop.True, HideStatusText: prop.True,
+			},
+			Filters: filters.Get,
+			Rows:    func() { ui.Text("Child row") },
+		})
+	}, testkit.WithSize(640, 180), testkit.WithReduceMotion(true))
+	checkHeader := func() ui.Rect {
+		t.Helper()
+		head := h.MustAccessByRole(ui.RoleDisclosure, "Stage 1 call Done <0.1 s").Bounds
+		elapsed := h.MustFind("<0.1 s")
+		// Only the status mark, disclosure chevron and their spacing follow the time.
+		if gap := head.X + head.W - (elapsed.X + elapsed.W); gap < 32 || gap > 60 {
+			t.Fatalf("elapsed time not aligned with the trailing controls: header=%v elapsed=%v", head, elapsed)
+		}
+		return head
+	}
+	head := checkHeader()
+	h.ClickAt(head.Center())
+	if h.MustAccessByRole(ui.RoleDisclosure, "").Expanded {
+		t.Fatal("empty filter space intercepted the disclosure click")
+	}
+	filters.Set([]card.ToolGroupFilter{{ID: "read", Label: "Read", Count: 1}, {ID: "edit", Label: "Edit", Count: 1}})
+	h.Frame()
+	checkHeader()
+	read := h.MustAccessByRole(ui.RoleToggleButton, "Read 1").Bounds
+	edit := h.MustAccessByRole(ui.RoleToggleButton, "Edit 1").Bounds
+	if read.X < head.Center().X || read.X+read.W > edit.X || edit.X+edit.W > h.MustFind("<0.1 s").X {
+		t.Fatalf("misplaced filter strip: read=%v edit=%v header=%v", read, edit, head)
+	}
+	h.ClickRect(edit)
+	if state.Filter() != "edit" || !h.MustAccessByRole(ui.RoleDisclosure, "").Expanded {
+		t.Fatal("selecting a category should filter and reopen the group")
+	}
+	filters.Set([]card.ToolGroupFilter{})
+	h.Frame()
+	head = checkHeader()
+	if _, ok := h.AccessByRole(ui.RoleToggleButton, ""); ok || state.Filter() != "" {
+		t.Fatal("empty filter slice retained a category")
+	}
+	h.ClickAt(ui.Point{X: head.X + head.W - 14, Y: head.Center().Y})
+	if h.MustAccessByRole(ui.RoleDisclosure, "").Expanded {
+		t.Fatal("trailing chevron did not close the group")
+	}
+}
+
+func TestToolGroupSummaryWidthTracksPopulatedFilters(t *testing.T) {
+	const name = "Workspace change inspection"
+	const summary = "Read configuration and update workspace files"
+	filters := ui.NewSignalFunc([]card.ToolGroupFilter(nil), nil)
+	h := testkit.New(t, func() {
+		card.ToolGroup(card.NewToolGroupState(), card.ToolGroupOptions{
+			Header: card.ToolCallOptions{
+				Name: prop.Str(name), Summary: prop.Str(summary), HideStatusText: prop.True,
+			},
+			Filters: filters.Get,
+			Rows:    func() { ui.Text("Child row") },
+		})
+	}, testkit.WithSize(420, 160), testkit.WithReduceMotion(true))
+	checkWidths := func(nameFraction, summaryFraction float32) {
+		t.Helper()
+		// The compact header has 8 and 6 DIP insets. The summary text sits
+		// inside the pill's two 6 DIP insets.
+		available := h.MustAccessByRole(ui.RoleDisclosure, "").Bounds.W - 14
+		wantName, wantSummary := available*nameFraction, available*summaryFraction-12
+		n, s := h.MustFind(name).W, h.MustFind(summary).W
+		if math.Abs(float64(n-wantName)) > 1 || math.Abs(float64(s-wantSummary)) > 1 {
+			t.Fatalf("header widths with filters %v: name %.1f, summary %.1f, want %.1f and %.1f", filters.Peek(), n, s, wantName, wantSummary)
+		}
+	}
+	checkWidths(.34, .36)
+	filters.Set([]card.ToolGroupFilter{{ID: "read", Label: "Read"}, {ID: "edit", Label: "Edit", Count: 1}})
+	h.Frame()
+	checkWidths(.23, .24)
+	h.MustAccessByRole(ui.RoleToggleButton, "Edit 1")
+	for _, list := range [][]card.ToolGroupFilter{
+		{{ID: "read", Label: "Read"}, {ID: "edit", Label: "Edit"}},
+		{{Label: "Missing ID", Count: 1}, {ID: "edit", Label: "Edit", Count: -1}},
+	} {
+		filters.Set(list)
+		h.Frame()
+		checkWidths(.34, .36)
+		if _, ok := h.AccessByRole(ui.RoleToggleButton, ""); ok {
+			t.Fatalf("unpopulated categories produced a filter: %v", list)
+		}
+	}
+}
+
 func TestToolGroupCloseDismissesFilterOverflow(t *testing.T) {
 	state := card.NewToolGroupState()
 	h := testkit.New(t, func() {

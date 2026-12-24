@@ -76,6 +76,7 @@ func renderExecutionProviderRail(
 
 	hostDisabled := eb.disabled()
 	reduced := eb.reduced()
+	rtl := c.Direction() == ui.RightToLeft
 
 	renderBtn := func(id, label, badge string, icon *ui.SVG, isFav, disabled bool) {
 		active := scope.ProviderID == id
@@ -142,29 +143,19 @@ func renderExecutionProviderRail(
 		}
 
 		if label != "" {
-			content := func(tip ui.Element) {
+			if !narrow {
+				// A tip above a vertical rail button would cover its neighbor.
+				side := ui.SideRight
+				if rtl {
+					side = ui.SideLeft
+				}
+				btn.TooltipPlacement(ui.Placement{Side: side, Align: style.Center, Offset: 6})
+			}
+			ui.TooltipBase(btn, label, func(tip ui.Element) {
 				tip.Style(theme.Style(execTooltipSurfaceStyle),
 					style.MaxWidth(220), style.Padding(4, 9)).Children(func() {
 					ui.Text(label).Style(paintutil.CaptionSize(tokens),
 						style.FontWeight(500), paintutil.PrimaryText(tokens), style.SingleLine(true))
-				})
-			}
-			ui.TooltipBase(btn, label, func(tip ui.Element) {
-				if narrow {
-					content(tip)
-					return
-				}
-				// Keep the native dwell, keyboard and dismissal lifecycle. Its
-				// top placement would cover adjacent icons on a vertical rail.
-				tip.Hidden(true)
-				ui.DynamicOn(c.Direction, func(dir ui.Direction) {
-					side := ui.SideRight
-					if dir == ui.RightToLeft {
-						side = ui.SideLeft
-					}
-					ui.AttachTo(btn, ui.Placement{Side: side, Align: style.Center, Offset: 6}, func(panel ui.Element) {
-						content(panel.Role(ui.RoleTooltip).Label(label).IgnoreInput(true))
-					})
 				})
 			})
 		}
@@ -216,7 +207,7 @@ func renderExecutionProviderRail(
 
 	if narrow {
 		angle := float32(90)
-		if peekDirection(c) == ui.RightToLeft {
+		if rtl {
 			angle = 270
 		}
 		bar := ui.Row().Style(style.Width(style.Fill), style.Height(44), style.Padding(0, 6), style.Gap(execProviderGap), style.Align(style.Center), style.Background(railBg))
