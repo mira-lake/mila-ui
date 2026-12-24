@@ -654,6 +654,17 @@ func TestConnectedSidebarSelectionOutweighsHoverAcrossThemes(t *testing.T) {
 						t.Fatalf("OLED selected border (%v) does not outweigh hover border (%v) over canvas (%v)",
 							selBorder, hovBorder, canvas)
 					}
+					tt.Key(0, ui.KeyTab)
+					tt.Key(0, ui.KeyHome)
+					group, _ := tt.AccessByRole(ui.RoleTreeItem, "Components")
+					img = tt.Image()
+					fill := img.RGBAAt(sampleX, int(selRow.Bounds.Center().Y))
+					hover := img.RGBAAt(sampleX, int(hovRow.Bounds.Center().Y))
+					ring := img.RGBAAt(sampleX, int(group.Bounds.Y))
+					if !group.Focused || fill == canvas || hover != canvas || ring == canvas || ring == selBorder ||
+						img.RGBAAt(sampleX, int(hovRow.Bounds.Y)) != hovBorder {
+						t.Fatalf("expected independent OLED selection, hover and keyboard focus: %v %v %v", fill, hover, ring)
+					}
 					return
 				}
 				selFill := img.RGBAAt(sampleX, int(selRow.Bounds.Y+selRow.Bounds.H/2))

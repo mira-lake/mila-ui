@@ -85,6 +85,10 @@ func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Sign
 			p.Fill(rect, bg, 0)
 		}
 		if tok.Traits.StrokeElevation {
+			// Keep the destination visible beneath either the row or focus outline.
+			if selected {
+				p.Fill(pr, navrow.Fill(*tok, true, hovered, pressed), tok.Radius.Control)
+			}
 			if !row.FocusVisible() {
 				var edge s.Color
 				switch {
