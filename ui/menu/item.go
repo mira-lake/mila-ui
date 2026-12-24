@@ -47,13 +47,13 @@ func menuEntryContent(
 		sn := snap.Get()
 		return readers.Flag(sn.entry.Checked)
 	})
-	selectedReader := readers.Func[bool](func() bool {
+	selection := func() (selected, separateFocus bool) {
 		sn := snap.Get()
-		if sn.disabled || !readers.IsNil(sn.entry.Checked) {
-			return false
+		if sn.disabled || !readers.IsNil(sn.entry.Checked) || readers.IsNil(sn.entry.Selected) {
+			return false, false
 		}
-		return readers.Flag(sn.entry.Selected)
-	})
+		return sn.entry.Selected.Get(), sn.entry.Avatar != nil && !sn.submenu
+	}
 	highlightedReader := ui.NewMemo(func() bool {
 		return !disabledReader.Get() && item.Focused()
 	})
@@ -125,7 +125,7 @@ func menuEntryContent(
 		return &out
 	}, func(a, b *entryVisualSnap) bool { return *a == *b })
 
-	styleMenuItemReactive(item, tokens, disabledReader, pressed, selectedReader, func(tok *theme.Tokens, _ menucore.ItemStyleResult) s.Attr {
+	styleMenuItemReactive(item, tokens, disabledReader, pressed, selection, func(tok *theme.Tokens, _ menucore.ItemStyleResult) s.Attr {
 		vis := visReader.Get()
 		attrs := []s.Attr{
 			s.Gap(menucore.ItemGap),

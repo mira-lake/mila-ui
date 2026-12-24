@@ -223,7 +223,7 @@ func styleMenuItemReactive(
 	tokens ui.Reader[*theme.Tokens],
 	disabled ui.Reader[bool],
 	pressed ui.Reader[bool],
-	selected ui.Reader[bool],
+	selection func() (selected, separateFocus bool),
 	extraStyle func(tok *theme.Tokens, res menucore.ItemStyleResult) s.Attr,
 ) {
 	item.DimDisabled(false)
@@ -232,19 +232,18 @@ func styleMenuItemReactive(
 	strokeOverlay, _ := paintutil.PassiveCanvas(item, paintutil.CanvasStyle)
 
 	type itemDrawSnap struct {
-		drawStroke bool
-		edge       s.Color
-		radius     float32
+		edge          s.Color
+		width, radius float32
 	}
 	var drawSnap itemDrawSnap
 
 	if strokeOverlay.Valid() {
 		strokeOverlay.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			if !drawSnap.drawStroke || r.W <= 0 || r.H <= 0 {
+			if drawSnap.width <= 0 || r.W <= 0 || r.H <= 0 {
 				return
 			}
 			edge := resolveColorWithTheme(pt.Theme(), tokens.Peek(), drawSnap.edge)
-			pt.Border(r, edge, theme.BorderWidthBase, drawSnap.radius)
+			pt.Border(r, edge, drawSnap.width, drawSnap.radius)
 		})
 	}
 
@@ -252,12 +251,24 @@ func styleMenuItemReactive(
 		tok := tokens.Get()
 		pal := itemStylePalette(tok)
 		dis := readers.Flag(disabled)
-		sel := readers.Flag(selected) && !dis
+		var sel, separateFocus bool
+		if selection != nil && !dis {
+			sel, separateFocus = selection()
+		}
 		hi := item.Focused() && !dis
 		pr := readers.Flag(pressed) && !dis
 		res := menucore.ResolveItemStyle(&pal, sel, hi, pr, dis)
 
-		nextSnap := itemDrawSnap{drawStroke: res.DrawStroke, edge: fromRGBA8(res.StrokeEdge), radius: tok.Radius.Control}
+		// One overlay owns the outline so the ordinary edge cannot cover the ring.
+		nextSnap := itemDrawSnap{radius: tok.Radius.Control}
+		if separateFocus && !pr && item.FocusVisible() {
+			nextSnap.edge, nextSnap.width = tok.Focus.Ring, tok.Focus.Width
+			if nextSnap.width <= 0 {
+				nextSnap.width = theme.BorderWidthStrong
+			}
+		} else if res.DrawStroke {
+			nextSnap.edge, nextSnap.width = fromRGBA8(res.StrokeEdge), theme.BorderWidthBase
+		}
 		if nextSnap != drawSnap {
 			drawSnap = nextSnap
 			if strokeOverlay.Valid() {
@@ -274,6 +285,14 @@ func styleMenuItemReactive(
 		}
 		if res.ClearBorder {
 			attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent))
+		}
+		// Keep pointer feedback when the keyboard moves focus to another row.
+		if separateFocus && !hi && !pr {
+			hover := s.Background(tok.InteractiveSurface(sel, true, false))
+			if tok.Traits.StrokeElevation {
+				hover = theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Border.Subtle)
+			}
+			attrs = append(attrs, s.Hover(hover))
 		}
 		if extraStyle != nil {
 			if ex := extraStyle(tok, res); ex != (s.Attr{}) {

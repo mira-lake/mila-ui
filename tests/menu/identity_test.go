@@ -1,6 +1,7 @@
 package menu_test
 
 import (
+	"image/color"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -100,5 +101,60 @@ func TestIdentityRadioAndAvatarDescriptionAreHostOwned(t *testing.T) {
 	menuClick(t, tt, "Sam")
 	if selected.Peek() || calls != 1 {
 		t.Fatal("component changed authoritative radio state")
+	}
+}
+
+func TestIdentityMenuPointerAndKeyboardAlongsideSelection(t *testing.T) {
+	custom := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	custom.Theme.FocusRingWidth = 0
+	for _, app := range []*theme.Appearance{
+		theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}),
+		theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}),
+		theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}),
+		custom,
+	} {
+		mode := app.Options.Mode
+		tt := testkit.New(t, func() {
+			theme.AdoptAppearance(app)
+			var items []menu.Entry
+			for _, id := range []string{"Current", "Pointed", "Next"} {
+				items = append(items, menu.Entry{ID: id, Label: id, Avatar: &badge.AvatarItem{Name: id}, Selected: ui.NewSignal(id == "Current")})
+			}
+			menu.DropdownMenu(ui.NewSignal(true), []menu.MenuGroup{{Items: items}}, menu.Options{
+				Label: prop.Str("Accounts"), OnAction: func(string) { t.Fatal("navigation dispatched an action") },
+			})
+		}, testkit.WithoutTheme(), testkit.WithSize(500, 400)).Tester
+		row := func(name string) ui.AccessInfo { return menuAccess(t, tt, ui.RoleMenuItemRadio, name) }
+		pointed, next := row("Pointed").Bounds, row("Next").Bounds
+		edge := func(r ui.Rect) color.RGBA { return tt.Image().RGBAAt(int(r.Center().X), int(r.Y)) }
+		idle := edge(pointed)
+		tt.MoveTo(pointed.Center())
+		if !row("Pointed").Focused || edge(pointed) == idle {
+			t.Fatalf("%s: pointer did not highlight account", mode)
+		}
+		tt.Key(0, ui.KeyDown)
+		if !row("Current").Checked || !row("Next").Focused || row("Next").Bounds != next ||
+			edge(next) == idle || edge(pointed) == idle || edge(next) == edge(pointed) {
+			t.Fatalf("%s: account states not distinct: idle=%v hover=%v focus=%v", mode, idle, edge(pointed), edge(next))
+		}
+		tok := app.Tokens()
+		width := int(app.Theme.FocusRingWidth)
+		if width <= 0 {
+			width = int(theme.BorderWidthStrong)
+		}
+		img := tt.Image()
+		x, y := int(next.Center().X), int(next.Y)
+		for i := 0; i < width; i++ {
+			if got := img.RGBAAt(x, y+i); menuColorDist(got, tok.Focus.Ring) != 0 {
+				t.Fatalf("%s: focus edge at inset %d = %v, want %v for %d DIP", mode, i, got, tok.Focus.Ring, width)
+			}
+		}
+		if got, want := img.RGBAAt(x, y+width), img.RGBAAt(x, y+width+2); got != want || menuColorDist(got, tok.Focus.Ring) == 0 {
+			t.Fatalf("%s: inside %d DIP ring got %v, want row fill %v", mode, width, got, want)
+		}
+		tt.MoveTo(ui.Point{X: 460, Y: 360})
+		if edge(pointed) != idle || !row("Next").Focused {
+			t.Fatalf("%s: leaving the row did not clear just the pointer feedback", mode)
+		}
 	}
 }
