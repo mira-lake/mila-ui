@@ -259,26 +259,21 @@ func (s *State) usageMeterDetail(index int) documentDetail {
 			Preview: func(width float32) { renderUsageMeterAtWidth(index, d, width) },
 			Settings: func() {
 				c := ui.Current()
-				if index >= 7 {
-					if capacityReadingBaseKind(index) == 7 {
-						button.Button(usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start)).OnClick(func() {
-							d.Step.Set((d.Step.Peek() + 1) % 3)
-						})
-					} else {
-						button.ToggleButton(d.Added, usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start))
-					}
-					checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return usageCopy(c.Locale(), "ReadingUnknown") }})
-				} else if index == 5 {
+				switch {
+				case index == 5:
 					checkbox.Checkbox(d.Known, checkbox.Options{Label: func() string { return usageCopy(c.Locale(), "Known") }})
-				} else {
-					addKey := "Add"
-					if index == 6 {
-						addKey = "SwitchSnapshot"
-					}
-					button.ToggleButton(d.Added, usageCopy(c.Locale(), addKey), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start))
-					if index == 6 {
-						checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return usageCopy(c.Locale(), "UnknownContext") }})
-					}
+				case index == 6:
+					button.ToggleButton(d.Added, usageCopy(c.Locale(), "SwitchSnapshot"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start))
+					checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return usageCopy(c.Locale(), "UnknownContext") }})
+				case capacityReadingBaseKind(index) == 7:
+					button.Button(usageCopy(c.Locale(), "NextReading"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start)).OnClick(func() {
+						d.Step.Set((d.Step.Peek() + 1) % 3)
+					})
+				default:
+					checkbox.Checkbox(d.Added, checkbox.Options{Label: func() string { return usageCopy(c.Locale(), "HigherUsage") }})
+				}
+				if index >= 7 {
+					checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return usageCopy(c.Locale(), "ReadingUnknown") }})
 				}
 			},
 		}},
