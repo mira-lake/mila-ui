@@ -74,10 +74,7 @@ type ExpandableCardOptions struct {
 	RevealActions bool
 }
 
-var (
-	expandableWidthTrans = &ui.Transition{Width: true, Animation: ui.Animation{Duration: theme.DurationNormal}}
-	expandableColorTrans = motion.ColorTransition(theme.DurationFast)
-)
+var expandableColorTrans = motion.ColorTransition(theme.DurationFast)
 
 // ExpandableCard composes a native disclosure, retained details and the shared
 // information-panel appearance. Keep expanded with the original object/window;
@@ -131,25 +128,26 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 		return syncDisabled() || winHidden.Peek()
 	}
 
-	// Apply width and morph transitions; keep static widths out of s.Dynamic.
-	morphWidth := !o.Flat && expanded != nil && cardcore.IsValidWidth(o.ExpandedWidth)
-	if morphWidth {
+	// Give the parent the current width so it can align the card and its
+	// siblings together, including when the host itself changes size.
+	initial := planMemo.Peek()
+	var widthAnim *ui.Animated
+	switch {
+	case expanded != nil && initial.AnimateWidth:
+		widthAnim = ui.NewAnimated(initial.TargetWidth, ui.Animation{Duration: theme.DurationNormal})
+		ui.OnCleanup(widthAnim.Stop)
+		root.Style(s.Width(widthAnim.Get), s.MaxWidth(s.Percent(100)))
+	case expanded != nil && !o.Flat && !cardcore.IsValidWidth(o.Width) && cardcore.IsValidWidth(o.ExpandedWidth):
+		// A filling width has no numeric endpoint to interpolate.
 		root.Style(s.Dynamic(func() s.Attr {
 			plan := planMemo.Get()
-			red := reduced.Get()
-			var widthAttr s.Attr
 			if plan.ApplyWidth {
-				widthAttr = s.Of(s.Width(s.Px(plan.TargetWidth)), s.MaxWidth(s.Percent(100)))
-			} else {
-				widthAttr = s.Of(s.Width(s.Fill), s.MaxWidth(s.Auto))
+				return s.Of(s.Width(s.Px(plan.TargetWidth)), s.MaxWidth(s.Percent(100)))
 			}
-			if plan.AnimateWidth && !red {
-				return s.Of(widthAttr, ui.Animate(expandableWidthTrans))
-			}
-			return widthAttr
+			return s.Of(s.Width(s.Fill), s.MaxWidth(s.Auto))
 		}))
-	} else if initPlan := planMemo.Peek(); initPlan.ApplyWidth {
-		root.Style(s.Width(s.Px(initPlan.TargetWidth)), s.MaxWidth(s.Percent(100)))
+	case initial.ApplyWidth:
+		root.Style(s.Width(s.Px(initial.TargetWidth)), s.MaxWidth(s.Percent(100)))
 	}
 
 	if o.Flat {
@@ -176,40 +174,33 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 		}))
 	}
 
-	initProgress := float32(1)
-	if closedMemo.Peek() {
-		initProgress = 0
-	}
-	progressAnim := ui.NewAnimated(initProgress, motion.DisclosureReveal())
-	ui.OnCleanup(progressAnim.Stop)
-
+	var progressAnim *ui.Animated
 	if disclosable {
-		progInit := false
-		readers.WatchUint64(func() uint64 {
-			var bits uint64
-			if closedMemo.Get() {
-				bits |= 1 << 0
-			}
-			if reduced.Get() || hostDisabled.Get() || winHidden.Get() || !winActive.Get() || !inView.Get() {
-				bits |= 1 << 1
-			}
-			return bits
-		}, func(bits, _ uint64) {
+		progressAnim = ui.NewAnimated(initial.ReducedProgress, motion.DisclosureReveal())
+		ui.OnCleanup(progressAnim.Stop)
+	}
+
+	if progressAnim != nil || widthAnim != nil {
+		type target struct {
+			width, progress float32
+			instant         bool
+		}
+		initialized := false
+		readers.WatchSnapshot(func() target {
+			plan := planMemo.Get()
+			instant := reduced.Get() || hostDisabled.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
+			return target{plan.TargetWidth, plan.ReducedProgress, instant}
+		}, func(next, _ target) {
 			if !alive {
 				return
 			}
-			target := float32(1)
-			if bits&(1<<0) != 0 {
-				target = 0
+			instant := !initialized || next.instant || syncDisabled()
+			initialized = true
+			if progressAnim != nil {
+				moveExpandable(progressAnim, next.progress, instant)
 			}
-			instant := bits&(1<<1) != 0
-			if !progInit || instant || syncDisabled() {
-				progInit = true
-				paintutil.Snap(progressAnim, target)
-				return
-			}
-			if progressAnim.Target() != target || (ui.Untrack(progressAnim.Settled) && progressAnim.Peek() != target) {
-				progressAnim.Set(target)
+			if widthAnim != nil {
+				moveExpandable(widthAnim, next.width, instant)
 			}
 		})
 	}
@@ -502,6 +493,14 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 		}
 	})
 	return root
+}
+
+func moveExpandable(anim *ui.Animated, target float32, instant bool) {
+	if instant {
+		paintutil.Snap(anim, target)
+	} else if anim.Target() != target || (ui.Untrack(anim.Settled) && anim.Peek() != target) {
+		anim.Set(target)
+	}
 }
 
 func expandableCardArrow(
