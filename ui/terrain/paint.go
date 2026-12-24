@@ -27,23 +27,25 @@ func terrainStyle(tok *theme.Tokens, accent mygostyle.Color) terrainPaintStyle {
 		empty:  empty,
 		strong: tok.Border.Strong,
 
-		mark:    tok.Selection.Mark,
-		outline: tok.Text.Primary,
-		focus:   tok.Focus.Ring,
-		tick:    tok.Text.Tertiary,
-		caption: tok.Typography.Caption,
-		font:    tok.Typography.UIFont,
+		mark:       tok.Selection.Mark,
+		outline:    tok.Text.Primary,
+		focus:      tok.Focus.Ring,
+		tick:       tok.Text.Tertiary,
+		tickFill:   tok.Surface.Canvas,
+		tickRadius: tok.Radius.Small,
+		caption:    tok.Typography.Caption,
+		font:       tok.Typography.UIFont,
 	}
 }
 
 type terrainPaintStyle struct {
-	controls                     ui.Rect
-	light                        bool
-	accent, floor, shadow, hover mygostyle.Color
-	empty, strong                mygostyle.Color
-	mark, outline, focus, tick   mygostyle.Color
-	caption                      float32
-	font                         string
+	controls                             ui.Rect
+	light                                bool
+	accent, floor, shadow, hover         mygostyle.Color
+	empty, strong                        mygostyle.Color
+	mark, outline, focus, tick, tickFill mygostyle.Color
+	caption, tickRadius                  float32
+	font                                 string
 }
 
 func (s terrainPaintStyle) drawMissingStroke(p *ui.Painter, path *ui.Path, x1, y1, x2, y2 float32) {
@@ -206,15 +208,22 @@ func paintTerrain(c *ui.Context, p *ui.Painter, r ui.Rect, s *ActivityTerrainSta
 		tickKey.hasSys = true
 		tickKey.textGen = sys.Generation()
 	}
-	for i, tick := range annotations.Days {
-		if tick.Text != "" && tick.Box.Intersect(style.controls).Empty() {
-			p.Text(m.tickCache.layoutFor(p, tickKey, i, tick.Text), r.X+tick.Box.X, r.Y+tick.Box.Y, style.tick)
+	drawTick := func(slot int, tick terrainTick) {
+		if tick.Text == "" || !tick.Box.Intersect(style.controls).Empty() {
+			return
 		}
+		x, y := r.X+tick.Box.X, r.Y+tick.Box.Y
+		if tick.Inset {
+			// Cropped ticks can land on any shade of the value scale.
+			p.Fill(ui.Rect{X: x - 2, Y: y, W: tick.Box.W + 4, H: tick.Box.H}, style.tickFill, style.tickRadius)
+		}
+		p.Text(m.tickCache.layoutFor(p, tickKey, slot, tick.Text), x, y, style.tick)
+	}
+	for i, tick := range annotations.Days {
+		drawTick(i, tick)
 	}
 	for i, tick := range annotations.Hours {
-		if tick.Text != "" && tick.Box.Intersect(style.controls).Empty() {
-			p.Text(m.tickCache.layoutFor(p, tickKey, len(annotations.Days)+i, tick.Text), r.X+tick.Box.X, r.Y+tick.Box.Y, style.tick)
-		}
+		drawTick(len(annotations.Days)+i, tick)
 	}
 }
 

@@ -3,6 +3,7 @@ package terraincore
 import (
 	"fmt"
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -29,6 +30,44 @@ func terrainCaptionMetrics(dayWidth, readoutWidth float32) AnnotationMetrics {
 	return metrics
 }
 
+func TestTerrainZoomedTicksFollowVisibleRowsAndColumns(t *testing.T) {
+	var heights [168]float32
+	metrics := terrainCaptionMetrics(38, 165)
+	const friday = 4*24 + 16
+	for _, tc := range []struct {
+		name        string
+		zoom, x, z  float32
+		cell        int
+		days, hours []int
+	}{
+		{"zoom", 1.44, 0, 0, -1, []int{0, 1, 2, 3, 4, 5, 6}, []int{6, 9, 12, 15, 18}},
+		{"focus", 1.55, 4.5, 1, friday, []int{1, 2, 3, 5, 6}, []int{9, 12, 15, 18, 21}},
+		{"opposite-edge", 1.55, -4.5, -1, -1, []int{0, 1, 2, 3, 4, 5}, []int{0, 3, 6, 9, 12}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewProjection(Camera{Pitch: math.Pi / 2, Zoom: tc.zoom, X: tc.x, Z: tc.z}, 1048, 420)
+			p.FitHeights(&heights)
+			a := LayoutAnnotations(p, &heights, metrics, tc.cell)
+			if err := annotationMismatch(a, Scene(nil, p, &heights), tc.cell, p.Width, p.Height); err != nil {
+				t.Fatal(err)
+			}
+			for day, box := range a.Days {
+				y := p.Point(Vec{Z: float64(day) - 3}).Y
+				if (box.W > 0) != slices.Contains(tc.days, day) || box.W > 0 && math.Abs(float64(box.Y+box.H/2-y)) > .01 {
+					t.Errorf("day %d at y=%g: tick %+v", day, y, box)
+				}
+			}
+			for i, box := range a.Hours {
+				hour := 3 * i
+				x := p.Point(Vec{X: float64(hour) - 11.5}).X
+				if (box.W > 0) != slices.Contains(tc.hours, hour) || box.W > 0 && math.Abs(float64(box.X+box.W/2-x)) > .01 {
+					t.Errorf("hour %d at x=%g: tick %+v", hour, x, box)
+				}
+			}
+		})
+	}
+}
+
 func TestTerrainFocusedPeakFromBehind(t *testing.T) {
 	const cell = 2*24 + 15
 	var heights [168]float32
@@ -43,6 +82,149 @@ func TestTerrainFocusedPeakFromBehind(t *testing.T) {
 	cap, _ := activeCap(faces, cell)
 	if center := a.Hour.X + a.Hour.W/2; center < cap.X || center > cap.X+cap.W {
 		t.Fatalf("hour shifted to another column: %+v, cap %+v", a.Hour, cap)
+	}
+}
+
+func TestTerrainRotatedFocusDropsOffstageHours(t *testing.T) {
+	const cell = 2*24 + 15
+	var heights [168]float32
+	heights[cell] = 8
+	p := NewProjection(Camera{Yaw: -1.59, Pitch: .78, Zoom: 1.55, X: 3.5, Y: 4.8, Z: -1}, 814, 420)
+	p.FitHeights(&heights)
+	a := LayoutAnnotations(p, &heights, terrainCaptionMetrics(45, 194), cell)
+	if err := annotationMismatch(a, Scene(nil, p, &heights), cell, p.Width, p.Height); err != nil {
+		t.Fatal(err)
+	}
+	for i, box := range a.Hours {
+		x := float64(i*3) - 11.5
+		if min(p.Point(Vec{X: x, Z: -3.5}).Y, p.Point(Vec{X: x, Z: 3.5}).Y) > p.Height && box.W > 0 {
+			t.Errorf("hour %d is below the stage but has a tick at %+v", i*3, box)
+		}
+	}
+	if a.Hours[7].W == 0 {
+		t.Fatal("visible evening tick disappeared")
+	}
+	// The wide active label can crowd its two neighbors. The remaining
+	// rows cross the lower edge far enough apart for individual ticks.
+	for _, day := range []int{0, 4, 5, 6} {
+		if a.Days[day].W == 0 {
+			t.Errorf("visible day %d lost its tick", day)
+		}
+	}
+	checkRowCenter(t, p, cell/24, a.Day)
+	for day, box := range a.Days {
+		if box.W > 0 {
+			checkRowCenter(t, p, day, box)
+		}
+	}
+}
+
+func checkRowCenter(t *testing.T, p Projection, day int, box Rect) {
+	t.Helper()
+	z := float64(day) - 3
+	checkSegmentCenter(t, p.Point(Vec{X: -12, Z: z}), p.Point(Vec{X: 12, Z: z}), box)
+}
+
+func checkSegmentCenter(t *testing.T, a, b Point, box Rect) {
+	t.Helper()
+	x, y := float64(box.X+box.W/2-a.X), float64(box.Y+box.H/2-a.Y)
+	dx, dy := float64(b.X-a.X), float64(b.Y-a.Y)
+	length := math.Hypot(dx, dy)
+	along := (x*dx + y*dy) / length
+	if box.W <= 0 || math.Abs(x*dy-y*dx) > .01*length || along < -.01 || along > length+.01 {
+		t.Errorf("label %+v is not centered on projected segment %+v to %+v", box, a, b)
+	}
+}
+
+func TestTerrainObliqueFocusFollowsProjectedAxes(t *testing.T) {
+	const cell = 2*24 + 15
+	var heights [168]float32
+	heights[cell] = 8
+	p := NewProjection(Camera{Yaw: -.48, Pitch: .78, Zoom: 1.55, X: 3.5, Y: 4.8, Z: -1}, 814, 420)
+	p.FitHeights(&heights)
+	a := LayoutAnnotations(p, &heights, terrainCaptionMetrics(45, 194), cell)
+	if err := annotationMismatch(a, Scene(nil, p, &heights), cell, p.Width, p.Height); err != nil {
+		t.Fatal(err)
+	}
+	checkHour := func(hour int, box Rect) {
+		t.Helper()
+		x := float64(hour) - 11.5
+		checkSegmentCenter(t, p.Point(Vec{X: x, Z: 3.5}), p.Point(Vec{X: x, Z: -3.5}), box)
+	}
+	checkRowCenter(t, p, cell/24, a.Day)
+	checkHour(cell%24, a.Hour)
+	if a.Days[0].W == 0 || a.Hours[4].W == 0 {
+		t.Fatal("missing visible day or hour tick")
+	}
+	for day, box := range a.Days {
+		if box.W > 0 {
+			checkRowCenter(t, p, day, box)
+		}
+	}
+	for i, box := range a.Hours {
+		if box.W > 0 {
+			checkHour(3*i, box)
+		}
+	}
+	// A long day label and the hour badge meet at the same edge.
+	// Both can still fit by following the projected column inward.
+	wide := LayoutAnnotations(p, &heights, terrainCaptionMetrics(124, 194), cell)
+	if err := annotationMismatch(wide, Scene(nil, p, &heights), cell, p.Width, p.Height); err != nil {
+		t.Fatal(err)
+	}
+	checkRowCenter(t, p, cell/24, wide.Day)
+	checkHour(cell%24, wide.Hour)
+	metrics := terrainCaptionMetrics(124, 194)
+	if n := testing.AllocsPerRun(50, func() {
+		LayoutAnnotations(p, &heights, metrics, cell)
+	}); n != 0 {
+		t.Errorf("clipped layout allocated %g times per frame", n)
+	}
+}
+
+func TestTerrainProjectedLabelEdges(t *testing.T) {
+	var heights [168]float32
+	metrics := terrainCaptionMetrics(45, 194)
+	const day = 3
+	for _, tc := range []struct {
+		name string
+		yaw  float32
+	}{
+		{"left", -.28}, {"right", math.Pi}, {"top", math.Pi / 2}, {"bottom", -math.Pi/2 + .00001},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewProjection(Camera{Yaw: tc.yaw, Pitch: math.Pi / 2, Zoom: 2.5}, 814, 420)
+			p.FitHeights(&heights)
+			tick := LayoutAnnotations(p, &heights, metrics, -1).Days[day]
+			badge := LayoutAnnotations(p, &heights, metrics, day*24+12).Day
+			for _, box := range []Rect{tick, badge} {
+				checkRowCenter(t, p, day, box)
+				gaps := map[string]float32{
+					"left": box.X, "right": p.Width - box.X - box.W,
+					"top": box.Y, "bottom": p.Height - box.Y - box.H,
+				}
+				if math.Abs(float64(gaps[tc.name]-8)) > .01 {
+					t.Errorf("label missed the near edge: %+v", box)
+				}
+			}
+		})
+	}
+}
+
+func TestTerrainOffscreenSelectionKeepsBothBadges(t *testing.T) {
+	// Browsing from the last hour to the first can leave both axes
+	// beyond the same corner of the zoomed viewport.
+	var heights [168]float32
+	p := NewProjection(Camera{Yaw: -2.4, Pitch: math.Pi / 2, Zoom: 3, X: 11.5, Z: 3}, 814, 420)
+	p.FitHeights(&heights)
+	metrics := terrainCaptionMetrics(45, 194)
+	idle := LayoutAnnotations(p, &heights, metrics, -1)
+	if idle.Days[0].W != 0 || idle.Hours[0].W != 0 {
+		t.Fatal("offstage axes left ordinary ticks in view")
+	}
+	active := LayoutAnnotations(p, &heights, metrics, 0)
+	if err := annotationMismatch(active, Scene(nil, p, &heights), 0, p.Width, p.Height); err != nil {
+		t.Fatal(err)
 	}
 }
 

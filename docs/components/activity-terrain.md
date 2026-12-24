@@ -65,9 +65,11 @@ and the busiest day. The summary moves below the plot when the container
 is narrower than 880 DIP. The default `Height` is 420 DIP and drops to 280
 when the width falls below 560 DIP.
 
-Set `TopView` before mounting to start flat. In actions, use
-`week.SetTopView(top)` to change the camera preset and `week.SetSelected(id)`
-to inspect an hour. An empty ID clears the selection.
+Set `TopView` before mounting to start flat. **Reset view** restores the
+preset in effect at mount, fits the whole week and clears the highlight and
+selection. Changing the view or replacing data keeps that reset target.
+In actions, use `week.SetTopView(top)` to change the camera preset and
+`week.SetSelected(id)` to inspect an hour. An empty ID clears the selection.
 
 Dynamic option fields (`Unit`, `Color`, `Loading`, `Error`) accept getter
 functions directly. Disable via `.Disabled(...)` on the returned `ui.Element`

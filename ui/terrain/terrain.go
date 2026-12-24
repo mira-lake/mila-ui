@@ -59,6 +59,7 @@ type terrainMotion struct {
 	Highlight, Fly     int
 	anchor             int // The hour under the camera can outlive the flight indicator.
 	viewMode           string
+	initialTop         bool
 	lastTop            bool
 	Sized              bool
 	pressing, keyboard bool
@@ -287,8 +288,13 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 	unavailablePeek := func() bool {
 		return effDisabled.Peek() || readers.PeekBool(o.Loading) || readers.PeekText(o.Error) != "" || !hasData.Peek() || c.WindowHidden().Peek()
 	}
-	m := &terrainMotion{Highlight: -1, Fly: -1, anchor: -1, fly: ui.NewSignal(-1).OwnedWrite(), render: terrainSceneCache{Faces: make([]terrainFace, 0, 504)}}
-	m.setView(s.TopView, false)
+	m := &terrainMotion{
+		initialTop: s.TopView,
+		Highlight:  -1,
+		fly:        ui.NewSignal(-1).OwnedWrite(),
+		render:     terrainSceneCache{Faces: make([]terrainFace, 0, 504)},
+	}
+	m.setView(m.initialTop, false)
 	m.Camera = m.Target
 	mode := ui.NewSignal(m.viewMode).OwnedWrite()
 	readers.WatchBool(s.topSig.Get, func(top, _ bool) {

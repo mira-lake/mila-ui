@@ -109,6 +109,71 @@ func TestActivityTerrainGalleryMetricAndStatusOwnership(t *testing.T) {
 	}
 }
 
+func TestActivityTerrainStatusButtonsStayInPlace(t *testing.T) {
+	for _, width := range []float32{800, 1048} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			d := s.Terrains.form(3)
+			stage := s.terrainSections(3).Stages[0]
+			tt := newGalleryTester(t, func() { s.renderDocumentStage(stage, width) }, width+2*documentExampleInset, 1200)
+			tt.Advance(time.Second)
+			keys := []string{"Loaded", "Loading", "Error", "Zero"}
+			buttons := make([]ui.AccessInfo, len(keys))
+			for i, key := range keys {
+				b, ok := tt.AccessByRole(ui.RoleButton, terrainCopy("zh-Hans", key))
+				if !ok {
+					t.Fatalf("missing %s button", key)
+				}
+				buttons[i] = b
+			}
+			initial := d.Chart.Summary()
+			want := initial
+			for _, status := range []int{
+				terrainFailed, terrainZero, terrainFailed, terrainZero,
+				terrainLoading, terrainFailed, terrainLoaded, terrainLoading, terrainLoaded,
+			} {
+				rev := d.Chart.Revision
+				button := buttons[status]
+				tt.ClickAt(button.Bounds.Center())
+				tt.Frame()
+				if d.Status.Peek() != status {
+					t.Fatalf("click on %s left status %d", keys[status], d.Status.Peek())
+				}
+				for _, b := range buttons {
+					if got, ok := tt.AccessByRole(ui.RoleButton, b.Name); !ok || got.Bounds != b.Bounds {
+						t.Fatalf("%q moved after %s: %+v -> %+v", b.Name, keys[status], b.Bounds, got.Bounds)
+					}
+				}
+				switch status {
+				case terrainLoaded:
+					want = initial
+				case terrainZero:
+					want = terrain.TerrainSummary{KnownHours: initial.KnownHours}
+				default:
+					if d.Chart.Revision != rev {
+						t.Fatalf("%s replaced the last successful snapshot", keys[status])
+					}
+				}
+				if got := d.Chart.Summary(); got != want {
+					t.Fatalf("%s: got %+v, want %+v", keys[status], got, want)
+				}
+				if tt.HasExactText(terrainCopy("zh-Hans", "Failed")) != (status == terrainFailed) {
+					t.Fatalf("unexpected error visibility after %s", keys[status])
+				}
+				chart, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+				if !ok || chart.Disabled != (status == terrainLoading || status == terrainFailed) {
+					t.Fatalf("unexpected stage availability after %s", keys[status])
+				}
+				root, ok := tt.AccessByRole(ui.RoleGroup, terrainCopy("zh-Hans", "ChartLabel"))
+				if !ok || root.Busy != (status == terrainLoading) {
+					t.Fatalf("unexpected busy state after %s", keys[status])
+				}
+			}
+		})
+	}
+}
+
 func TestActivityTerrainMetricKeepsCamera(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reduced=%v", reduced), func(t *testing.T) {

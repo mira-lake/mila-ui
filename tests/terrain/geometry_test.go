@@ -47,6 +47,114 @@ func TestTerrainTopViewPicksEveryOriginalHour(t *testing.T) {
 	}
 }
 
+func TestTerrainResetRestoresOpeningCamera(t *testing.T) {
+	for _, top := range []bool{false, true} {
+		t.Run(fmt.Sprintf("top=%t", top), func(t *testing.T) {
+			s := terrainFixture(t)
+			s.SetTopView(top)
+			mounted := ui.NewSignal(true)
+			tt := newReducedPlotTester(t, func() {
+				ui.Show(mounted, func() {
+					terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{ShowSummary: true, Unit: prop.Str("runs")})
+				})
+			}, 1100, 640)
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pixels := func() []byte {
+				tt.MoveTo(ui.Point{X: 1, Y: 630})
+				tt.Advance(time.Second)
+				return tt.Image().Pix
+			}
+			initial := bytes.Clone(pixels())
+			for attempt := range 2 {
+				if attempt == 1 {
+					s.SetTopView(!top)
+					tt.Frame()
+				} else if top {
+					stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+					if !ok {
+						t.Fatal("stage missing")
+					}
+					p := stage.Bounds.Center()
+					tt.Press(p, 0)
+					p.X, p.Y = p.X+90, p.Y-60
+					tt.MoveTo(p)
+					tt.Release(p)
+				} else {
+					click("俯视")
+				}
+				if s.TopView == top {
+					t.Fatal("camera did not leave the opening preset")
+				}
+				click("Mon 16:00 · 16 runs")
+				click("放大地形")
+				if s.Selected != "hour-16" {
+					t.Fatalf("peak selection = %q", s.Selected)
+				}
+				if attempt == 0 {
+					// Change the snapshot without changing its projected values.
+					hours := s.Hours
+					hours[0].Label = "Start"
+					if err := s.Replace(s.Days, hours[:]); err != nil {
+						t.Fatal(err)
+					}
+					tt.Resize(800, 900)
+					tt.Frame()
+					tt.Resize(1100, 640)
+					tt.Frame()
+				}
+				click("重置视角")
+				if s.TopView != top || s.Selected != "" || !bytes.Equal(initial, pixels()) {
+					t.Fatalf("reset %d left top=%t selected=%q or changed the opening image", attempt+1, s.TopView, s.Selected)
+				}
+			}
+			mounted.Set(false)
+			tt.Frame()
+			s.TopView = !top
+			mounted.Set(true)
+			tt.Frame()
+			if radio, ok := tt.AccessByRole(ui.RoleRadio, "俯视"); !ok || radio.Checked == top {
+				t.Fatal("new mount ignored the requested opening preset")
+			}
+			s.SetTopView(top)
+			tt.Frame()
+			click("重置视角")
+			if s.TopView == top {
+				t.Fatal("new mount reused the previous opening preset")
+			}
+		})
+	}
+}
+
+func TestTerrainClearSelectionAfterRemount(t *testing.T) {
+	s := terrainFixture(t)
+	mounted := ui.NewSignal(true)
+	tt := newReducedPlotTester(t, func() {
+		ui.Show(mounted, func() {
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Unit: prop.Str("runs")})
+		})
+	}, 800, 600)
+	mounted.Set(false)
+	tt.Frame()
+	s.Selected = "hour-16"
+	mounted.Set(true)
+	tt.Frame()
+	tt.Frame()
+	const label = "Mon 16:00 · 16 runs"
+	if _, ok := tt.AccessByRole(ui.RoleStatus, label); !ok {
+		t.Fatal("remount did not adopt the initial hour")
+	}
+	s.SetSelected("")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleStatus, label); ok {
+		t.Fatal("clearing the selection left the remounted readout visible")
+	}
+}
+
 func TestTerrainClickDuringZoomKeepsTheVisibleHour(t *testing.T) {
 	s := terrainFixture(t)
 	s.TopView = true

@@ -26,6 +26,9 @@ type AnnotationLayout struct {
 	Day, Hour, Readout Rect
 	Days               [7]Rect
 	Hours              [8]Rect
+	// Inset ticks may sit directly on the terrain instead of in the margin.
+	InsetDays  [7]bool
+	InsetHours [8]bool
 }
 
 func clampBox(b, area Rect) Rect {
@@ -119,6 +122,67 @@ func annotationBox(area, cap, column, day, hour, size Rect, aligned ...Point) Re
 	return best
 }
 
+// Intersect the segment's parameter interval with one side pair of the
+// usable area. Parallel segments must already lie within that strip.
+func clipAxis(start, end, low, high float32, enter, leave *float32) bool {
+	if start == end {
+		return start >= low && start <= high
+	}
+	a, b := (low-start)/(end-start), (high-start)/(end-start)
+	*enter = max(*enter, min(a, b))
+	*leave = min(*leave, max(a, b))
+	return *enter <= *leave
+}
+
+// Keep the usual outside label when it fits. For a cropped axis, follow
+// the projected grid line to the first position that fits the whole label.
+// Travel is the remaining displacement along the clipped segment. When
+// the line misses, only the active badge uses the fallback rectangle.
+func axisLabel(p Projection, area Rect, at Vec, size Size, day bool, gap float32) (box Rect, travel Point, visible bool) {
+	a := p.Point(at)
+	box = Rect{X: a.X - size.W/2, Y: a.Y, W: size.W, H: size.H}
+	if day {
+		box.X, box.Y = a.X-size.W-gap, a.Y-size.H/2
+	}
+	fallback := clampBox(box, area)
+	if box == fallback {
+		return box, Point{}, true
+	}
+	if size.W > area.W || size.H > area.H {
+		return fallback, Point{}, false
+	}
+	to := at
+	if day {
+		to.X = 12
+	} else {
+		to.Z = -3.5
+	}
+	b := p.Point(to)
+	enter, leave := float32(0), float32(1)
+	if !clipAxis(a.X, b.X, area.X+size.W/2, area.X+area.W-size.W/2, &enter, &leave) ||
+		!clipAxis(a.Y, b.Y, area.Y+size.H/2, area.Y+area.H-size.H/2, &enter, &leave) {
+		return fallback, Point{}, false
+	}
+	box.X = a.X + enter*(b.X-a.X) - size.W/2
+	box.Y = a.Y + enter*(b.Y-a.Y) - size.H/2
+	return box, Point{(leave - enter) * (b.X - a.X), (leave - enter) * (b.Y - a.Y)}, true
+}
+
+// When two badges meet at an edge, slide the cropped one just past the
+// other on its own line. A badge covering the cap is itself about to
+// move, so leave that case to the joint cap placement below.
+func slideBadge(box Rect, travel Point, other, cap Rect) (Rect, bool) {
+	if travel == (Point{}) || overlap(other, cap, 0) > 0 {
+		return box, false
+	}
+	enter, leave := float32(0), float32(1)
+	clipAxis(box.X, box.X+travel.X, other.X-box.W-4, other.X+other.W+4, &enter, &leave)
+	clipAxis(box.Y, box.Y+travel.Y, other.Y-box.H-4, other.Y+other.H+4, &enter, &leave)
+	box.X += leave * travel.X
+	box.Y += leave * travel.Y
+	return box, overlap(box, other, 0) == 0 && overlap(box, cap, 0) == 0
+}
+
 // LayoutAnnotations fits measured labels around the original hour's column.
 // Text, fonts, formatting, focus and painting remain in the public component.
 func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMetrics, cell int) AnnotationLayout {
@@ -130,21 +194,23 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 	var cap Rect
 	if cell >= 0 {
 		day, hour := cell/24, cell%24
-		size := metrics.Day
-		point := p.Point(Vec{X: -12.9, Y: 0, Z: float64(day) - 3})
-		a.Day = clampBox(Rect{X: point.X - size.W, Y: point.Y - size.H/2, W: size.W, H: size.H}, area)
-		size = metrics.Hour
-		point = p.Point(Vec{X: float64(hour) - 11.5, Y: 0, Z: 4.2})
-		a.Hour = clampBox(Rect{X: point.X - size.W/2, Y: point.Y, W: size.W, H: size.H}, area)
+		var alongDay, alongHour Point
+		a.Day, alongDay, _ = axisLabel(p, area, Vec{X: -12.9, Z: float64(day) - 3}, metrics.Day, true, 0)
+		a.Hour, alongHour, _ = axisLabel(p, area, Vec{X: float64(hour) - 11.5, Z: 4.2}, metrics.Hour, false, 0)
+		cap = capBox(p, cell, heights[cell])
 		if overlap(a.Day, a.Hour, 4) > 0 {
-			a.Hour.Y = a.Day.Y + a.Day.H + 4
-			a.Hour = clampBox(a.Hour, area)
-			if overlap(a.Day, a.Hour, 4) > 0 {
-				a.Hour.X = a.Day.X + a.Day.W + 4
+			if h, ok := slideBadge(a.Hour, alongHour, a.Day, cap); ok {
+				a.Hour = h
+			} else if d, ok := slideBadge(a.Day, alongDay, a.Hour, cap); ok {
+				a.Day = d
+			} else {
+				a.Hour.Y = a.Day.Y + a.Day.H + 4
+				if a.Hour.Y+a.Hour.H > area.Y+area.H {
+					a.Hour.Y = a.Day.Y - a.Hour.H - 4
+				}
 				a.Hour = clampBox(a.Hour, area)
 			}
 		}
-		cap = capBox(p, cell, heights[cell])
 		// Orbiting can project an axis onto the active cap. Keep the axis
 		// anchors unless a badge would obscure that surface.
 		placeHour := func(dayBox Rect) Rect {
@@ -167,7 +233,7 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 			}
 			a.Day = shifted
 		}
-		if overlap(a.Hour, cap, 0) > 0 {
+		if overlap(a.Hour, cap, 0) > 0 || overlap(a.Hour, a.Day, 0) > 0 {
 			a.Hour = placeHour(a.Day)
 		}
 		column := cap
@@ -181,35 +247,34 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 	}
 	var occupied [15]Rect
 	count := 0
-	addTick := func(size Size, point Point, rightAligned bool) Rect {
-		x, y := point.X-12, point.Y
-		if rightAligned {
-			x, y = point.X-size.W-6, point.Y-size.H/2
+	addTick := func(size Size, at Vec, day bool) (Rect, bool) {
+		box, travel, visible := axisLabel(p, area, at, size, day, 6)
+		if !visible {
+			return Rect{}, false
 		}
-		box := clampBox(Rect{X: x, Y: y, W: size.W, H: size.H}, area)
 		if overlap(box, cap, 4)+overlap(box, a.Day, 4)+overlap(box, a.Hour, 4)+overlap(box, a.Readout, 4) > 0 {
-			return Rect{}
+			return Rect{}, false
 		}
 		for _, other := range occupied[:count] {
 			if overlap(box, other, 4) > 0 {
-				return Rect{}
+				return Rect{}, false
 			}
 		}
 		occupied[count], count = box, count+1
-		return box
+		return box, travel != (Point{})
 	}
 	for day := range a.Days {
 		if cell >= 0 && day == cell/24 {
 			continue
 		}
-		a.Days[day] = addTick(metrics.Days[day], p.Point(Vec{X: -12.9, Y: 0, Z: float64(day) - 3}), true)
+		a.Days[day], a.InsetDays[day] = addTick(metrics.Days[day], Vec{X: -12.9, Z: float64(day) - 3}, true)
 	}
 	for i := range a.Hours {
 		hour := i * 3
 		if cell >= 0 && hour == cell%24 {
 			continue
 		}
-		a.Hours[i] = addTick(metrics.Hours[i], p.Point(Vec{X: float64(hour) - 11.5, Y: 0, Z: 4.2}), false)
+		a.Hours[i], a.InsetHours[i] = addTick(metrics.Hours[i], Vec{X: float64(hour) - 11.5, Z: 4.2}, false)
 	}
 	return a
 }
