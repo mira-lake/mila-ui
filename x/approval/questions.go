@@ -42,9 +42,10 @@ type answer struct {
 	checked        []*ui.Signal[bool]
 	otherChecked   *ui.Signal[bool]
 	otherDraft     *ui.Signal[string]
+	unmatched      *ui.Signal[bool]
 	options        []Option
 	other, custom  bool
-	saved          string
+	saved          string // Single-choice draft or last synchronized multi-select draft.
 }
 
 func (a *answer) restoreChecks() {
@@ -74,23 +75,41 @@ func (a *answer) restoreChecks() {
 			delete(counts, opt.Label)
 		}
 		var draft string
-		for _, label := range labels {
-			if counts[label] > 0 && strings.TrimSpace(label) != "" {
-				draft = label
+		var unmatched bool
+		for label := range counts {
+			if strings.TrimSpace(label) == "" {
+				continue
 			}
+			// One editor cannot represent multiple distinct custom labels.
+			if draft != "" {
+				draft = ""
+				unmatched = true
+				break
+			}
+			draft = label
 		}
 		a.saved = draft
 		if a.otherChecked == nil {
 			a.otherDraft = ui.NewSignal(draft)
 			a.otherChecked = ui.NewSignal(draft != "")
+			a.unmatched = ui.NewSignal(unmatched)
+			return
+		}
+		a.unmatched.Set(unmatched)
+		if draft == "" {
+			a.otherChecked.Set(false)
+			a.otherDraft.Set("")
 		} else {
 			a.otherDraft.Set(draft)
-			a.otherChecked.Set(draft != "")
+			a.otherChecked.Set(true)
 		}
 	}
 }
 
 func (a *answer) saveChecks() {
+	if a.unmatched != nil {
+		a.unmatched.Set(false)
+	}
 	var labels []string
 	for i, checked := range a.checked {
 		if checked.Peek() {
@@ -239,6 +258,11 @@ func mountQuestionItem(
 			ui.OnCleanup(func() { ime.composing = false })
 			editor := textarea.TextArea(value, textarea.Options{Label: label, Placeholder: func() string { return copyOtherPlaceholder(c) }, Size: theme.ControlSmall, MinLines: 2, MaxLines: 6, ReadOnly: readOnly})
 			editor.Element.Key(key).OnFocusLeave(func() { ime.composing = false })
+			readers.WatchBool(editor.Composing, func(composing, was bool) {
+				if was && !composing {
+					ime.composing = false
+				}
+			})
 		}
 		if len(q.Options) == 0 {
 			input(a.text, "approval-q-freeform", groupLabel)
@@ -328,13 +352,16 @@ func mountQuestionItem(
 	})
 }
 
-// A previously recorded answer may no longer match any preset.
+// A recorded answer may not fit the available choices and custom editor.
 func mountRecordedAnswer(c *ui.Context, a *answer, tokens ui.Reader[*theme.Tokens]) {
 	ui.Show(func() bool {
 		if a.selected != nil {
 			return a.selected.Get() == "" && a.text.Get() != ""
 		}
-		if raw := a.text.Get(); raw == "" || raw == "[]" {
+		if a.unmatched != nil && a.unmatched.Get() {
+			return true
+		}
+		if a.otherChecked != nil && a.otherChecked.Get() {
 			return false
 		}
 		for _, checked := range a.checked {
@@ -342,7 +369,8 @@ func mountRecordedAnswer(c *ui.Context, a *answer, tokens ui.Reader[*theme.Token
 				return false
 			}
 		}
-		return a.otherChecked == nil || !a.otherChecked.Get()
+		raw := a.text.Get()
+		return raw != "" && raw != "[]"
 	}, func() {
 		ui.Row().Key("approval-q-recorded").Style(
 			s.Width(s.Fill),

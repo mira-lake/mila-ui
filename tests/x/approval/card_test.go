@@ -557,6 +557,69 @@ func TestQuestionMultiSelectOther(t *testing.T) {
 	check("", false, false, true, "")
 }
 
+func TestQuestionMultiSelectOtherRecordedAnswers(t *testing.T) {
+	const mixed = `["First","CustomA","CustomB"]`
+	var st approval.State
+	st.SetAnswer(0, mixed)
+	st.SetOpen(true)
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name: prop.Str("Questions"),
+			Questions: []approval.Question{{
+				Header: "Targets", MultiSelect: true, Other: true,
+				Options: []approval.Option{{Label: "First"}},
+			}},
+		})
+	}, testkit.WithSize(480, 520), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	checkRecorded := func(raw string, first bool) {
+		t.Helper()
+		if st.Answer(0) != raw || !h.HasText(raw) {
+			t.Fatalf("recorded answer = %q visible=%t, want %q visible", st.Answer(0), h.HasText(raw), raw)
+		}
+		if h.MustAccessByRole(ui.RoleCheckBox, "First").Checked != first ||
+			h.MustAccessByRole(ui.RoleCheckBox, "Other").Checked {
+			t.Fatalf("unexpected selections for %q", raw)
+		}
+		if _, ok := h.AccessByRole(ui.RoleTextField, "Custom answer"); ok {
+			t.Fatalf("unexpected custom editor for %q", raw)
+		}
+	}
+	checkRecorded(mixed, true)
+	st.SetOpen(false)
+	h.Frame()
+	st.SetOpen(true)
+	h.Frame()
+	checkRecorded(mixed, true)
+	h.MustClick("First")
+	if st.Answer(0) != "" || h.HasText(mixed) {
+		t.Fatal("clearing the preset retained the recorded answer")
+	}
+
+	const multiple = `["CustomA","CustomB"]`
+	st.SetAnswer(0, multiple)
+	h.Frame()
+	checkRecorded(multiple, false)
+	h.MustClick("First")
+	if st.Answer(0) != `["First"]` || h.HasText(`["First"]`) {
+		t.Fatal("editing the selection left the recorded answer visible")
+	}
+
+	const repeated = `["First","CustomA"," ","CustomA"]`
+	st.SetAnswer(0, repeated)
+	h.Frame()
+	if !h.MustAccessByRole(ui.RoleCheckBox, "Other").Checked ||
+		h.MustAccessByRole(ui.RoleTextField, "Custom answer").Value != "CustomA" ||
+		st.Answer(0) != repeated || h.HasText(repeated) {
+		t.Fatal("repeated custom label did not restore as one draft")
+	}
+	for _, raw := range []string{`["First","CustomA",42]`, `["First"`} {
+		st.SetAnswer(0, raw)
+		h.Frame()
+		checkRecorded(raw, false)
+	}
+}
+
 func TestQuestionMultiSelectRecordedAnswers(t *testing.T) {
 	const both = `["Target","Target"]`
 	var st approval.State
@@ -802,6 +865,35 @@ func TestStaleReleaseNeverActsOnReplacement(t *testing.T) {
 	h.MustClick("Accept")
 	if len(hits) != 1 || hits[0] != 2 {
 		t.Fatalf("wrong current target %v", hits)
+	}
+}
+
+func TestMultiSelectOtherReplacementEndsComposition(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+	st.SetAnswer(0, `["Draft"]`)
+	hits := 0
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name: prop.Str("Review"),
+			Questions: []approval.Question{{
+				Header: "Targets", MultiSelect: true, Other: true,
+				Options: []approval.Option{{Label: "First"}},
+			}},
+			Actions: []approval.Action{{Label: "Approve", OnClick: func() { hits++ }}},
+		})
+	}, testkit.WithSize(540, 520), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustFocus("Custom answer")
+	h.Compose("ni", 2)
+	st.SetAnswer(0, `["Replacement"]`)
+	h.Frame()
+	if !h.Focused("Custom answer") || h.MustAccessByRole(ui.RoleTextField, "Custom answer").Value != "Replacement" {
+		t.Fatal("SetAnswer did not replace the focused draft in place")
+	}
+	h.MustClick("Approve")
+	if hits != 1 {
+		t.Fatal("replacing the composing draft blocked the next decision")
 	}
 }
 

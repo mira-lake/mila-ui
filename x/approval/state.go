@@ -63,8 +63,10 @@ type Question struct {
 	// are mutually exclusive. State.Answer encodes multi-select answers as a
 	// JSON string array of checked labels in Options order. A checked Other
 	// appends its trimmed text last if nonempty and distinct from the checked
-	// labels. With no entries the answer is "". SetAnswer restores any label
-	// matching a preset as that preset and an unmatched label as Other if enabled.
+	// labels. With no entries the answer is "". SetAnswer matches presets
+	// first. With Other enabled, one distinct nonblank unmatched label
+	// restores the custom draft. Multiple such labels leave Other unchecked
+	// and show the full recorded answer alongside any matching presets.
 	MultiSelect bool
 }
 

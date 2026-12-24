@@ -34,9 +34,11 @@ The host retains an `approval.State` for each immutable request in a window. Its
 
 ## Question answers
 
-Read each answer with `state.Answer(index)` using the question's zero-based index. A question with options accepts one choice by default and returns its exact label. Set `approval.Question.Other` to allow a custom answer alongside those single-choice options. A question without options always accepts free-form text.
+Read each answer with `state.Answer(index)` using the question's zero-based index. A question with options accepts one choice by default and returns its exact label. Set `approval.Question.Other` to allow a custom answer. A question without options always accepts free-form text.
 
-Set `approval.Question.MultiSelect` to show checkboxes. Checking options writes a JSON array of labels in option order, such as `["Build","Test"]`. Clearing the last checkbox writes `""`. Pass the same format to `state.SetAnswer(index, value)` to prefill or replace a selection. Repeated labels match successive options in order. If no label matches, the card shows the recorded value as read-only text unless it is `""` or `[]`.
+Set `approval.Question.MultiSelect` to show checkboxes. The answer is a JSON array of checked labels in option order, such as `["Build","Test"]`. Enable `Other` as well to let users add a custom answer alongside presets. Checking Other appends the trimmed text last if it is nonempty and distinct from the checked labels. Unchecking Other preserves the draft. With no entries the answer is `""`.
+
+Pass the same format to `state.SetAnswer(index, value)` to prefill or replace a selection. Preset labels take precedence, and repeated labels match successive options in order. With Other enabled, one distinct nonblank unmatched label restores the custom draft. Two or more leave Other unchecked and display the full recorded answer alongside any matched presets. The card also displays the recorded value if it cannot restore any choices, including when the JSON is malformed. Empty answers (`""` or `[]`) show no record.
 
 ## Exact source and actions
 

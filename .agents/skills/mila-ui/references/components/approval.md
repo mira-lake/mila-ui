@@ -27,7 +27,8 @@ A desktop review surface for commands, file changes, and non-secret questions. T
 - `approval.State.SetOpen(true)` reveals pending details. `approval.State.SelectFile(index)` selects a file by its zero-based index.
 - `approval.State.Answer(index)` returns the exact answer for the question at that index. Read all answers in the original order.
 - Questions with options default to single choice. Set `approval.Question.MultiSelect` to show checkboxes. Questions without options always accept free-form text.
-- For multiple selections, `approval.State.Answer` returns a JSON array of labels in option order, such as `["Build","Test"]`, or `""` after clearing the last choice. Pass the same format to `approval.State.SetAnswer`. Repeated labels match successive options in order.
+- For multiple selections, `approval.State.Answer` returns a JSON array of checked labels in option order or `""` for no entries. Enable `approval.Question.Other` to append trimmed custom text when checked, nonempty and distinct from the checked labels. Unchecking Other preserves the draft.
+- Pass the same format to `approval.State.SetAnswer`. Repeated labels match successive presets first. With Other enabled, one distinct nonblank unmatched label restores the draft. Multiple such labels leave Other unchecked and display the full recorded answer alongside matched presets.
 - The host supplies `approval.Action` callbacks. Validate the original request and authorization again on each invocation.
 - A state needs no explicit close. Release it with its owner and drop any pending text when its request expires.
 
