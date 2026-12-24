@@ -155,16 +155,33 @@ func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barM
 		}
 		t := tokens.Get()
 		size := area.Size().Get()
+		plot := chartcore.Rect{W: size.Width, H: size.Height}
+		band := state.core.Categories.Band.Band(measured.index)
+		panel := measured.panel
+		segmentedRows := o.Horizontal && o.Segmented && o.Mode != BarGrouped
+		if segmentedRows {
+			grid := chartcore.PlaceBarReadoutGrid(plot, band, panel.preferredWidth, panel.titleHeight, theme.SpaceGroup,
+				panel.metrics, panel.style(t.Typography), panel.hasEmphasis)
+			if grid.Fits {
+				return &barReading{panel: panel, at: grid}
+			}
+		}
 		at := chartcore.PlaceBarFloatingReadout(
-			chartcore.Rect{W: size.Width, H: size.Height},
+			plot,
 			c.Size().Get().Width,
-			state.core.Categories.Band.Band(measured.index),
+			band,
 			o.Horizontal,
-			measured.panel.preferredWidth,
-			func(w float32) float32 { return measured.panel.heightForWidth(w, t.Typography) },
+			panel.preferredWidth,
+			func(w float32) float32 { return panel.heightForWidth(w, t.Typography) },
 			marks.tops,
 		)
-		return &barReading{panel: measured.panel, at: at}
+		// An outer band can have room for a single column vertically
+		// even when the plot would crop the title or a row.
+		if segmentedRows && at.Width < panel.preferredWidth {
+			at.Fits = false
+			panel.wrapText = true
+		}
+		return &barReading{panel: panel, at: at}
 	})
 
 	ui.Dynamic(func() {
@@ -174,7 +191,7 @@ func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barM
 		}
 		a := r.at
 		chart.Anchor(a.X, a.Y, uiAlign(a.HAlign), uiAlign(a.VAlign), func() {
-			r.panel.render(ui.Column().Style(style.Width(a.Width)))
+			r.panel.renderLayout(ui.Column().Style(style.Width(a.Width)), a.TwoColumns)
 		}).IgnoreInput(true).Style(style.ZIndex(10))
 	})
 	return reading

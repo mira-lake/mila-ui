@@ -43,20 +43,23 @@ func ReadoutAccessibleText(title string, rows []ReadoutRowMetrics) string {
 	return b.String()
 }
 
+func (row *ReadoutRowMetrics) width(st ReadoutStyleMetrics, hasEmphasis bool) float32 {
+	w := row.LabelWidth + st.RowGap + row.ValueWidth
+	if !row.Total {
+		w += st.DotSize + st.RowGap
+	}
+	if hasEmphasis {
+		w += 2 * st.EmphPadX
+	}
+	return w
+}
+
 // ReadoutPreferredWidth calculates the desired panel width from measured title
 // and row widths while respecting minWidth and emphasis padding.
 func ReadoutPreferredWidth(titleWidth float32, rows []ReadoutRowMetrics, st ReadoutStyleMetrics, hasEmphasis bool, minWidth float32) float32 {
 	width := titleWidth
-	extraRowW := float32(0)
-	if hasEmphasis {
-		extraRowW = 2 * st.EmphPadX
-	}
-	for _, row := range rows {
-		dotWidth := st.DotSize + st.RowGap
-		if row.Total {
-			dotWidth = 0
-		}
-		width = max(width, dotWidth+row.LabelWidth+st.RowGap+row.ValueWidth+extraRowW)
+	for i := range rows {
+		width = max(width, rows[i].width(st, hasEmphasis))
 	}
 	return max(minWidth, width+2*st.PadX+4)
 }
@@ -64,32 +67,37 @@ func ReadoutPreferredWidth(titleWidth float32, rows []ReadoutRowMetrics, st Read
 // ReadoutHeightForWidth calculates the panel height at width, accounting for
 // rows whose label and value wrap onto two lines.
 func ReadoutHeightForWidth(titleHeight float32, rows []ReadoutRowMetrics, width float32, st ReadoutStyleMetrics, hasEmphasis bool) float32 {
+	h, _ := readoutSize(titleHeight, rows, width, st, hasEmphasis)
+	return h
+}
+
+func readoutSize(titleHeight float32, rows []ReadoutRowMetrics, width float32, st ReadoutStyleMetrics, hasEmphasis bool) (height, widestRow float32) {
 	innerW := max(0, width-2*st.PadX-2)
-	extraRowW := float32(0)
 	extraRowH := float32(0)
 	if hasEmphasis {
-		extraRowW = 2 * st.EmphPadX
 		extraRowH = 2 * st.EmphPadY
 	}
-	titleH := max(titleHeight, st.TitleSize)
-	h := 2*st.PadY + 2 + titleH + st.Gap + 1
-	for i, row := range rows {
+	height = readoutHeaderHeight(titleHeight, st)
+	for i := range rows {
+		row := &rows[i]
 		if row.Total && i > 0 {
-			h += st.Gap + 1
+			height += st.Gap + 1
 		}
-		dotW := st.DotSize + st.RowGap
-		if row.Total {
-			dotW = 0
-		}
+		rowW := row.width(st, hasEmphasis)
+		widestRow = max(widestRow, rowW)
 		lblH := max(row.LabelHeight, st.FontSize)
 		valH := max(row.ValueHeight, st.FontSize)
 		rowH := max(lblH, valH, st.DotSize)
-		if innerW > 0 && dotW+row.LabelWidth+st.RowGap+row.ValueWidth+extraRowW > innerW {
+		if innerW > 0 && rowW > innerW {
 			rowH = max(lblH, st.DotSize) + valH
 		}
-		h += st.Gap + rowH + extraRowH
+		height += st.Gap + rowH + extraRowH
 	}
-	return h
+	return height, widestRow
+}
+
+func readoutHeaderHeight(titleHeight float32, st ReadoutStyleMetrics) float32 {
+	return 2*st.PadY + 2 + max(titleHeight, st.TitleSize) + st.Gap + 1
 }
 
 // PlaceTrendReadout positions a floating readout strictly inside avail while
@@ -230,6 +238,46 @@ type BarFloatingPlacement struct {
 	X, Y           float32
 	Width          float32
 	HAlign, VAlign Align
+	TwoColumns     bool
+}
+
+const horizontalReadoutMargin = float32(.04)
+
+// PlaceBarReadoutGrid tries two equal columns when a single column would
+// displace content below a horizontal chart near the middle of the plot.
+func PlaceBarReadoutGrid(plot Rect, band Span, preferredWidth, titleHeight, columnGap float32,
+	rows []ReadoutRowMetrics, st ReadoutStyleMetrics, hasEmphasis bool,
+) BarFloatingPlacement {
+	if len(rows) < 2 || preferredWidth > plot.W || plot.H <= 0 {
+		return BarFloatingPlacement{}
+	}
+	// Use a centered band so moving to an outer row keeps the same layout.
+	room := ((1-(band.Hi-band.Lo))/2 - horizontalReadoutMargin) * plot.H
+	singleHeight, widest := readoutSize(titleHeight, rows, preferredWidth, st, hasEmphasis)
+	// The title spans the panel. Each cell needs only the widest row
+	// and the same rounding allowance as a single-column readout.
+	frame := 2*st.PadX + 2
+	width := max(preferredWidth, frame+columnGap+2*(widest+2))
+	if singleHeight <= room || width > plot.W {
+		return BarFloatingPlacement{}
+	}
+	h := readoutHeaderHeight(titleHeight, st)
+	for i := 0; i < len(rows); i += 2 {
+		rowH := max(st.FontSize, st.DotSize, rows[i].LabelHeight, rows[i].ValueHeight)
+		if i+1 < len(rows) {
+			rowH = max(rowH, rows[i+1].LabelHeight, rows[i+1].ValueHeight)
+		}
+		if hasEmphasis {
+			rowH += 2 * st.EmphPadY
+		}
+		h += st.Gap + rowH
+	}
+	at := PlaceBarFloatingReadout(plot, plot.W, band, true, width, func(float32) float32 { return h }, nil)
+	if !at.Fits || at.Width < width {
+		return BarFloatingPlacement{}
+	}
+	at.TwoColumns = true
+	return at
 }
 
 // PlaceBarFloatingReadout decides whether a bar readout floats inside plot or
@@ -258,17 +306,16 @@ func PlaceBarFloatingReadout(
 		}
 		panelH := heightForWidth(width)
 		if plotH > 0 {
-			const vMargin = float32(0.04)
-			spaceAbove := max(0, band.Lo-vMargin) * plotH
-			spaceBelow := max(0, (1-vMargin)-band.Hi) * plotH
-			if max(spaceAbove, spaceBelow) < panelH {
+			space := max(band.Lo, 1-band.Hi)
+			if (space-horizontalReadoutMargin)*plotH < panelH {
 				return BarFloatingPlacement{}
 			}
-			if spaceBelow > spaceAbove {
-				y, vAlign = vMargin, AlignEnd
-			}
-		} else if band.Mid() < 0.5 {
-			y, vAlign = 0.04, AlignEnd
+			// Share the remaining space so a tight fit still clears the bar.
+			margin := min(horizontalReadoutMargin, (space-panelH/plotH)/2)
+			y = 1 - margin
+		}
+		if band.Mid() < 0.5 {
+			y, vAlign = 1-y, AlignEnd
 		}
 	} else {
 		const gap, margin = float32(0.02), float32(0.015)

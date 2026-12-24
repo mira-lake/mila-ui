@@ -68,6 +68,74 @@ func TestTrendReadoutGapNeedsVisibleNeighbor(t *testing.T) {
 	}
 }
 
+func TestBarReadoutGridRequiresFullCellsAndClearBand(t *testing.T) {
+	st := ReadoutStyleMetrics{PadX: 7, PadY: 6, Gap: 3, RowGap: 5, DotSize: 6, FontSize: 12, EmphPadX: 3, EmphPadY: 1}
+	rows := []ReadoutRowMetrics{
+		{LabelWidth: 40, ValueWidth: 45},
+		{LabelWidth: 60, ValueWidth: 60, ValueHeight: 18, Emphasized: true},
+		{LabelWidth: 45, LabelHeight: 14, ValueWidth: 40},
+		{LabelWidth: 54, ValueWidth: 52},
+		{Total: true, LabelWidth: 40, ValueWidth: 60, ValueHeight: 16},
+	}
+	plot := Rect{W: 400, H: 240}
+	place := func(plot Rect, band Span) BarFloatingPlacement {
+		width := ReadoutPreferredWidth(80, rows, st, true, 124)
+		return PlaceBarReadoutGrid(plot, band, width, 16, 16, rows, st, true)
+	}
+	middle := Span{Lo: .45, Hi: .55}
+	// The three pairs require 18, 14 and 16 DIPs, plus title, padding and gaps.
+	at := place(plot, middle)
+	if !at.Fits || !at.TwoColumns || at.Width != 320 {
+		t.Fatalf("expected two complete columns, got %+v", at)
+	}
+	if place(Rect{W: 330, H: 240}, middle).Fits || place(Rect{W: 400, H: 230}, middle).Fits {
+		t.Fatal("grid would clip cells or obscure the selected band")
+	}
+	top, bottom := place(plot, Span{Hi: .1}), place(plot, Span{Lo: .9, Hi: 1})
+	if !top.Fits || !top.TwoColumns || !bottom.Fits || !bottom.TwoColumns {
+		t.Fatalf("outer categories lost the grid: top %+v, bottom %+v", top, bottom)
+	}
+	if top.VAlign != AlignEnd || bottom.VAlign != AlignStart {
+		t.Fatalf("wrong side of the selected band: top %+v, bottom %+v", top, bottom)
+	}
+	if n := testing.AllocsPerRun(100, func() { place(plot, middle) }); n != 0 {
+		t.Errorf("grid placement allocated %g times", n)
+	}
+}
+
+func TestBarReadoutGridSharesTitleAndMinimumWidth(t *testing.T) {
+	st := ReadoutStyleMetrics{PadX: 7, PadY: 6, Gap: 3, RowGap: 5, DotSize: 6, FontSize: 12, EmphPadX: 3, EmphPadY: 1}
+	rows := []ReadoutRowMetrics{
+		{LabelWidth: 24, ValueWidth: 22, Emphasized: true},
+		{LabelWidth: 23, ValueWidth: 21},
+		{LabelWidth: 21, ValueWidth: 18},
+		{Total: true, LabelWidth: 30, ValueWidth: 29},
+		{Label: "Target", ValueWidth: 24},
+	}
+	for _, tc := range []struct {
+		name                                      string
+		plot, title, targetLabel, preferred, grid float32
+	}{
+		{"long title", 400, 200, 64, 218, 256},
+		{"title wider than grid", 400, 300, 64, 318, 318},
+		{"short rows", 210, 60, 23, 124, 176},
+		{"title too wide", 210, 185, 23, 203, 0},
+		{"cells too wide", 210, 60, 64, 128, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows[4].LabelWidth = tc.targetLabel
+			width := ReadoutPreferredWidth(tc.title, rows, st, true, 124)
+			if width != tc.preferred {
+				t.Fatalf("preferred width = %g, want %g", width, tc.preferred)
+			}
+			at := PlaceBarReadoutGrid(Rect{W: tc.plot, H: 240}, Span{Lo: .45, Hi: .55}, width, 16, 16, rows, st, true)
+			if at.Fits != (tc.grid > 0) || at.TwoColumns != at.Fits || at.Width != tc.grid {
+				t.Fatalf("placement %+v, want grid width %g", at, tc.grid)
+			}
+		})
+	}
+}
+
 func TestBarReadoutIgnoresEmptyBandAtHeightLimit(t *testing.T) {
 	plot := Rect{W: 800, H: 99}
 	height := func(float32) float32 { return plot.H * .96 }

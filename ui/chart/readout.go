@@ -26,7 +26,7 @@ const (
 	readoutTitleSize       = 11.5
 )
 
-func renderReadoutRow(row chartcore.ReadoutRowMetrics, color style.Color, t theme.Tokens, st chartcore.ReadoutStyleMetrics, padRow bool) {
+func renderReadoutRow(row chartcore.ReadoutRowMetrics, color style.Color, t theme.Tokens, st chartcore.ReadoutStyleMetrics, padRow, wrapText bool) {
 	container := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.GapX(st.RowGap), style.Align(style.Center))
 	if padRow {
 		container.Style(style.Padding(st.EmphPadY, st.EmphPadX), style.Radius(t.Radius.Small))
@@ -43,14 +43,14 @@ func renderReadoutRow(row chartcore.ReadoutRowMetrics, color style.Color, t them
 			if !row.Total {
 				ui.Box().Style(style.Width(st.DotSize), style.Height(st.DotSize), style.NoShrink(true), style.Radius(st.DotSize/2.0), style.Background(color))
 			}
-			lbl := ui.Text(row.Label).Style(style.FontSize(st.FontSize), style.SingleLine(true), style.MinWidth(0))
+			lbl := ui.Text(row.Label).Style(style.FontSize(st.FontSize), style.SingleLine(!wrapText), style.MinWidth(0))
 			if row.Total || row.Emphasized {
 				lbl.Style(style.FontWeight(600), style.TextColor(t.Text.Primary))
 			} else {
 				lbl.Style(style.TextColor(t.Text.Secondary))
 			}
 		})
-		ui.Text(row.Value).Style(style.FontSize(st.FontSize), style.FontWeight(600), style.TextColor(t.Text.Primary), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0), style.MaxWidth(style.Percent(100)))
+		ui.Text(row.Value).Style(style.FontSize(st.FontSize), style.FontWeight(600), style.TextColor(t.Text.Primary), style.FontFeatures("tnum"), style.SingleLine(!wrapText), style.MinWidth(0), style.MaxWidth(style.Percent(100)))
 	})
 }
 
@@ -62,6 +62,7 @@ type chartReadout struct {
 	preferredWidth float32
 	hasEmphasis    bool
 	compact        bool
+	wrapText       bool
 }
 
 func (r chartReadout) accessibleText() string {
@@ -171,20 +172,32 @@ func newChartReadout(c *ui.Context, tokens ui.Reader[*theme.Tokens], s *LineChar
 }
 
 func (r chartReadout) render(panel ui.Element) {
+	r.renderLayout(panel, false)
+}
+
+func (r chartReadout) renderLayout(panel ui.Element, twoColumns bool) {
 	t := *theme.TokensOf().Get()
 	st := r.style(t.Typography)
 	panel.Style(t.FloatingStyle(), style.Overflow(style.Clip), style.Padding(st.PadY, st.PadX), style.Gap(st.Gap)).Children(func() {
-		ui.Text(r.title).Style(style.FontSize(st.TitleSize), style.FontWeight(600), style.TextColor(t.Text.Primary), style.SingleLine(true))
+		ui.Text(r.title).Style(style.FontSize(st.TitleSize), style.FontWeight(600), style.TextColor(t.Text.Primary), style.SingleLine(!r.wrapText))
 		chartReadoutDivider()
-		for i, row := range r.metrics {
-			if row.Total && i > 0 {
-				chartReadoutDivider()
+		rows := func() {
+			for i, row := range r.metrics {
+				if !twoColumns && row.Total && i > 0 {
+					chartReadoutDivider()
+				}
+				var color style.Color
+				if i < len(r.colors) {
+					color = r.colors[i]
+				}
+				renderReadoutRow(row, color, t, st, r.hasEmphasis, r.wrapText)
 			}
-			var color style.Color
-			if i < len(r.colors) {
-				color = r.colors[i]
-			}
-			renderReadoutRow(row, color, t, st, r.hasEmphasis)
+		}
+		if twoColumns {
+			ui.Box().Style(style.Width(style.Fill), style.Columns(style.Repeat(2, style.Fr(1))),
+				style.GapX(theme.SpaceGroup), style.GapY(st.Gap)).Children(rows)
+		} else {
+			rows()
 		}
 	})
 }
