@@ -17,9 +17,6 @@ func toggleGroupActiveFill(tok *theme.Tokens, native *ui.Theme) s.Color {
 	if native == nil {
 		native = tok.Native
 	}
-	if toggleGroupStrokeChrome(tok) {
-		return paintutil.Color(native, tok.Surface.Canvas)
-	}
 	if tok.Mode == theme.AppearanceLight {
 		// Separate active items cleanly from the warm inset track and
 		// keep hover on inactive items visually distinct from active.
@@ -29,6 +26,10 @@ func toggleGroupActiveFill(tok *theme.Tokens, native *ui.Theme) s.Color {
 }
 
 func toggleGroupActiveInteractionFill(tok *theme.Tokens, native *ui.Theme, activeFill s.Color, hovered, pressed bool) s.Color {
+	if toggleGroupStrokeChrome(tok) {
+		// Opaque selection colors already include the hover and press steps.
+		return paintutil.Color(native, tok.InteractiveSurface(true, hovered, pressed))
+	}
 	switch {
 	case pressed:
 		return theme.Composite(paintutil.Color(native, tok.Selection.SurfaceHover), activeFill)

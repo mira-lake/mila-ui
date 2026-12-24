@@ -716,7 +716,7 @@ func TestToggleGroupOLEDHoverAndFocusCompose(t *testing.T) {
 	}
 
 	// Hover Bold while keeping keyboard FocusVisible active: both OLED
-	// 1-DIP hover border (outer edge) and 2-DIP focus ring (inset 1.5 DIP) must paint.
+	// 1-DIP hover border and 2-DIP inset focus ring must paint with a gap.
 	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	if !tt.Focused("Bold") {
@@ -729,6 +729,9 @@ func TestToggleGroupOLEDHoverAndFocusCompose(t *testing.T) {
 	}
 	if !closeColor(bothInner, wantFocus) {
 		t.Fatalf("hovered+focused OLED inner focus ring = %v, want Focus.Ring %v", bothInner, wantFocus)
+	}
+	if gap := tt.Image().RGBAAt(outerX, outerY+1); gap != focusOnlyOuter {
+		t.Fatalf("hover and focus strokes merged: gap=%v want track %v", gap, focusOnlyOuter)
 	}
 }
 
