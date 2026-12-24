@@ -18,6 +18,52 @@ func TestOutOfRangeAnnotationCellIsInactive(t *testing.T) {
 	}
 }
 
+func terrainCaptionMetrics(dayWidth, readoutWidth float32) AnnotationMetrics {
+	metrics := AnnotationMetrics{Day: Size{dayWidth, 23}, Hour: Size{56, 23}, Readout: Size{readoutWidth, 33}}
+	for i := range metrics.Days {
+		metrics.Days[i] = Size{24, 17}
+	}
+	for i := range metrics.Hours {
+		metrics.Hours[i] = Size{32, 17}
+	}
+	return metrics
+}
+
+func TestTerrainFocusedPeakFromBehind(t *testing.T) {
+	const cell = 2*24 + 15
+	var heights [168]float32
+	heights[cell] = 8
+	p := NewProjection(Camera{Yaw: math.Pi, Pitch: 1.03, Zoom: 1.55, X: 3.5, Y: 4.8, Z: -1}, 814, 420)
+	p.FitHeights(&heights)
+	a := LayoutAnnotations(p, &heights, terrainCaptionMetrics(45, 178), cell)
+	faces := Scene(nil, p, &heights)
+	if err := annotationMismatch(a, faces, cell, p.Width, p.Height); err != nil {
+		t.Fatal(err)
+	}
+	cap, _ := activeCap(faces, cell)
+	if center := a.Hour.X + a.Hour.W/2; center < cap.X || center > cap.X+cap.W {
+		t.Fatalf("hour shifted to another column: %+v, cap %+v", a.Hour, cap)
+	}
+}
+
+func TestTerrainBothBadgesCoverCap(t *testing.T) {
+	const cell = 5 * 24
+	var heights [168]float32
+	heights[2*24+15], heights[cell] = 8, .3
+	p := NewProjection(Camera{Yaw: -.48, Pitch: .3, Zoom: 1.2}, 814, 420)
+	p.FitHeights(&heights)
+	a := LayoutAnnotations(p, &heights, terrainCaptionMetrics(39, 162), cell)
+	if err := annotationMismatch(a, Scene(nil, p, &heights), cell, p.Width, p.Height); err != nil {
+		t.Fatal(err)
+	}
+	if y := p.Point(Vec{X: -12.9, Z: 2}).Y; y < a.Day.Y || y > a.Day.Y+a.Day.H {
+		t.Fatalf("day left its row at %g: %+v", y, a.Day)
+	}
+	if x := p.Point(Vec{X: -11.5, Z: 4.2}).X; x < a.Hour.X || x > a.Hour.X+a.Hour.W {
+		t.Fatalf("hour left its column at %g: %+v", x, a.Hour)
+	}
+}
+
 func TestAnnotationsStayInsideAndAvoidActiveCap(t *testing.T) {
 	var heights [168]float32
 	for i := range heights {
@@ -116,6 +162,7 @@ func boxesIntersect(a, b Rect) bool {
 
 func annotationMismatch(a AnnotationLayout, faces []Face, cell int, width, height float32) error {
 	boxes := []Rect{a.Day, a.Hour, a.Readout}
+	var cap Rect
 	if cell < 0 {
 		if a.Day != (Rect{}) || a.Hour != (Rect{}) || a.Readout != (Rect{}) {
 			return fmt.Errorf("inactive terrain retained active labels")
@@ -126,12 +173,10 @@ func annotationMismatch(a AnnotationLayout, faces []Face, cell int, width, heigh
 				return fmt.Errorf("active annotation is missing: %+v", box)
 			}
 		}
-		cap, ok := activeCap(faces, cell)
+		var ok bool
+		cap, ok = activeCap(faces, cell)
 		if !ok {
 			return fmt.Errorf("active hour has no projected top face")
-		}
-		if boxesIntersect(a.Readout, cap) {
-			return fmt.Errorf("readout covers active cap: %+v / %+v", a.Readout, cap)
 		}
 		if a.Days[cell/24] != (Rect{}) || cell%3 == 0 && a.Hours[cell%24/3] != (Rect{}) {
 			return fmt.Errorf("active axis label was duplicated as a tick")
@@ -142,6 +187,9 @@ func annotationMismatch(a AnnotationLayout, faces []Face, cell int, width, heigh
 	for i, box := range boxes {
 		if box == (Rect{}) {
 			continue
+		}
+		if boxesIntersect(box, cap) {
+			return fmt.Errorf("annotation %d covers active cap: %+v / %+v", i, box, cap)
 		}
 		for _, value := range []float32{box.X, box.Y, box.W, box.H} {
 			if math.IsNaN(float64(value)) || math.IsInf(float64(value), 0) {

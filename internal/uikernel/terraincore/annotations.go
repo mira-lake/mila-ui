@@ -58,9 +58,9 @@ func capBox(p Projection, cell int, height float32) Rect {
 	return Rect{X: left, Y: top, W: right - left, H: bottom - top}
 }
 
-// Prefer a side of the active hour column. Near an edge or in a narrow plot,
-// try above/below it, then the active cap. Every candidate stays inside the stage.
-func readoutBox(area, cap, column, day, hour, size Rect) Rect {
+// Try any axis-aligned positions first, then either side of the active
+// column, above/below it and around the cap. Stay inside the stage.
+func annotationBox(area, cap, column, day, hour, size Rect, aligned ...Point) Rect {
 	right, left := column.X+column.W+10, column.X-size.W-10
 	if cap.X+cap.W/2 > area.X+area.W/2 {
 		right, left = left, right
@@ -84,6 +84,11 @@ func readoutBox(area, cap, column, day, hour, size Rect) Rect {
 			best, collision, score = candidate, hard, cost
 		}
 		return cost == 0
+	}
+	for _, pos := range aligned {
+		if consider(pos.X, pos.Y) {
+			return best
+		}
 	}
 	for _, pos := range positions {
 		if consider(pos[0], pos[1]) {
@@ -122,6 +127,7 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 	}
 	area := Rect{X: 8, Y: 8, W: max(1, p.Width-16), H: max(1, p.Height-16)}
 	var a AnnotationLayout
+	var cap Rect
 	if cell >= 0 {
 		day, hour := cell/24, cell%24
 		size := metrics.Day
@@ -138,7 +144,32 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 				a.Hour = clampBox(a.Hour, area)
 			}
 		}
-		cap := capBox(p, cell, heights[cell])
+		cap = capBox(p, cell, heights[cell])
+		// Orbiting can project an axis onto the active cap. Keep the axis
+		// anchors unless a badge would obscure that surface.
+		placeHour := func(dayBox Rect) Rect {
+			return annotationBox(area, cap, cap, dayBox, Rect{}, a.Hour,
+				Point{a.Hour.X, cap.Y - a.Hour.H - 10}, Point{a.Hour.X, cap.Y + cap.H + 10})
+		}
+		if overlap(a.Day, cap, 0) > 0 {
+			placeDay := func(hourBox Rect) Rect {
+				return annotationBox(area, cap, cap, Rect{}, hourBox, a.Day,
+					Point{cap.X - a.Day.W - 10, a.Day.Y}, Point{cap.X + cap.W + 10, a.Day.Y})
+			}
+			shifted := placeDay(a.Hour)
+			// If both badges must move, the old hour can block the only
+			// aligned day position. Try the hour first to keep both axes.
+			if shifted.Y != a.Day.Y && overlap(a.Hour, cap, 0) > 0 {
+				h := placeHour(Rect{})
+				if d := placeDay(h); d.Y == a.Day.Y && h.X == a.Hour.X && overlap(d, h, 0) == 0 {
+					shifted, a.Hour = d, h
+				}
+			}
+			a.Day = shifted
+		}
+		if overlap(a.Hour, cap, 0) > 0 {
+			a.Hour = placeHour(a.Day)
+		}
 		column := cap
 		for day := range 7 {
 			box := capBox(p, day*24+hour, heights[day*24+hour])
@@ -146,7 +177,7 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 			column.X, column.Y = min(column.X, box.X), min(column.Y, box.Y)
 			column.W, column.H = right-column.X, bottom-column.Y
 		}
-		a.Readout = readoutBox(area, cap, column, a.Day, a.Hour, Rect{W: metrics.Readout.W, H: metrics.Readout.H})
+		a.Readout = annotationBox(area, cap, column, a.Day, a.Hour, Rect{W: metrics.Readout.W, H: metrics.Readout.H})
 	}
 	var occupied [15]Rect
 	count := 0
@@ -156,7 +187,7 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 			x, y = point.X-size.W-6, point.Y-size.H/2
 		}
 		box := clampBox(Rect{X: x, Y: y, W: size.W, H: size.H}, area)
-		if overlap(box, a.Day, 4)+overlap(box, a.Hour, 4)+overlap(box, a.Readout, 4) > 0 {
+		if overlap(box, cap, 4)+overlap(box, a.Day, 4)+overlap(box, a.Hour, 4)+overlap(box, a.Readout, 4) > 0 {
 			return Rect{}
 		}
 		for _, other := range occupied[:count] {

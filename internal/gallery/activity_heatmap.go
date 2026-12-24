@@ -62,14 +62,15 @@ func (d *heatmapDemo) adopt(index int, language string) {
 	first, last := heatmapDateRange(index, year)
 	start, _ := time.Parse(time.DateOnly, first)
 	end, _ := time.Parse(time.DateOnly, last)
-	unit := heatmapCopy(language, "Activities")
+	dayLabel := "heatmapDayActivities"
 	if index == 1 {
-		unit = "tokens"
+		dayLabel = "heatmapDayTokens"
 	}
 	points := make([]heatmap.HeatmapDay, 0, int(end.Sub(start)/(24*time.Hour))+1)
 	rng := rand.New(rand.NewPCG(uint64(year), 19))
+	args := make(map[string]any, 2)
 	for date := start; !date.After(end); date = date.AddDate(0, 0, 1) {
-		value := float64(1 + rng.IntN(19))
+		value := 1 + rng.IntN(19)
 		if index == 1 {
 			value *= 12000
 		}
@@ -77,11 +78,9 @@ func (d *heatmapDemo) adopt(index int, language string) {
 			value = 0
 		}
 		key := date.Format(time.DateOnly)
-		exact := fmt.Sprintf("%.0f", value)
-		for at := len(exact) - 3; at > 0; at -= 3 {
-			exact = exact[:at] + "," + exact[at:]
-		}
-		points = append(points, heatmap.HeatmapDay{Date: key, Value: value, Label: fmt.Sprintf("%s · %s %s", key, exact, unit)})
+		args["date"], args["count"] = key, value
+		label := galleryText(language, dayLabel, args)
+		points = append(points, heatmap.HeatmapDay{Date: key, Value: float64(value), Label: label})
 	}
 	if err := d.Chart.Replace(first, last, points); err != nil {
 		panic(err)

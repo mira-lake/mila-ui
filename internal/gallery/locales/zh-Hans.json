@@ -7154,6 +7154,8 @@
   "heatmapClay": "陶土色",
   "heatmapComfortable": "舒适 · 16",
   "heatmapCompact": "紧凑 · 9",
+  "heatmapDayActivities": "{date} · {count, number} 次活动",
+  "heatmapDayTokens": "{date} · {count, number} tokens",
   "heatmapEmpty": "全年零活动",
   "heatmapError": "读取失败",
   "heatmapFailed": "暂时无法读取，保留上次数据。",
