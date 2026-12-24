@@ -160,16 +160,16 @@ func (d *selectionToolbarDemo) allReviewed() bool {
 }
 
 func (d *selectionToolbarDemo) removeSelected(kind string) {
-	count := d.Selected.Len()
-	kept := make([]selectionToolbarRow, 0, len(*d.Rows.Get()))
-	for _, row := range *d.Rows.Get() {
-		if !d.Selected.Has(row.ID) {
+	rows := *d.Rows.Peek()
+	kept := make([]selectionToolbarRow, 0, len(rows))
+	for _, row := range rows {
+		if !d.Selected.PeekHas(row.ID) {
 			kept = append(kept, row)
 		}
 	}
 	d.Rows.Set(new(kept))
 	d.Selected.Clear()
-	d.Result.Set(&selectionToolbarResult{Kind: kind, Count: count})
+	d.Result.Set(&selectionToolbarResult{Kind: kind, Count: len(rows) - len(kept)})
 }
 
 func (d *selectionToolbarDemo) archive() { d.removeSelected("archived") }
@@ -249,8 +249,17 @@ func (d *selectionToolbarDemo) barArgs(floating, preview bool) (func() []selecti
 }
 
 func (d *selectionToolbarDemo) mountCount() *ui.Signal[int] {
-	count := ui.NewSignal(ui.Untrack(d.Selected.Len))
-	ui.Watch(d.Selected.Len, func(n, _ int) { count.Set(n) })
+	count := ui.NewSignal(d.Selected.PeekLen())
+	first := true
+	// Follow membership even when a keyboard move keeps the same count.
+	// Only review leaves its selection intact. Other receipts start at zero.
+	ui.WatchFunc(d.Selected.Len, func(n, _ int) {
+		if kind := d.Result.Peek().Kind; !first && kind != "" && (n > 0 || kind == "reviewed") {
+			d.Result.Set(&selectionToolbarResult{})
+		}
+		first = false
+		count.Set(n)
+	}, nil)
 	return count
 }
 
@@ -328,7 +337,11 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 						case 1:
 							ui.Text(row.Owner).Style(style.SingleLine(true), style.Ellipsis("…"))
 						case 2:
-							tag.Tag(selectionToolbarStatusText(locale, row.Status), tag.Options{Tone: func() tag.Tone { return selectionToolbarTone(row.Status) }, Borderless: true})
+							status := func() string { return snap.Get().byID[id].Status }
+							tag.Tag(func() string { return selectionToolbarStatusText(locale, status()) }, tag.Options{
+								Tone:       func() tag.Tone { return selectionToolbarTone(status()) },
+								Borderless: true,
+							})
 						}
 					})
 				}, table.Options{HeaderCell: headerCell,
@@ -362,8 +375,17 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 				// Fit all five rows with comfortable bottom clearance so the last row badge is never clipped.
 				renderTable(296, nil, nil)
 				actions, opts := d.barArgs(false, false)
-				selectionbar.Bar(count, actions, opts)
+				bar := selectionbar.Bar(count, actions, opts)
+				size := bar.Size()
+				// Hold the last layout, including wrapped actions, until the next selection.
+				bar.Style(style.MinHeight(func() float32 {
+					if count.Get() == 0 {
+						return max(theme.ControlLarge.Height(), size.Peek().Height)
+					}
+					return theme.ControlLarge.Height()
+				}))
 			})
+			selectionToolbarFeedback(d)
 			return
 		}
 
@@ -384,7 +406,8 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 				})
 			})
 		})
-	})
+		selectionToolbarFeedback(d)
+	}, style.Gap(theme.SpaceTight))
 }
 
 func (d *selectionToolbarDemo) rowCheck(id, label string, hide bool) ui.Element {
@@ -437,10 +460,14 @@ func renderSelectionToolbarPreview(d *selectionToolbarDemo) {
 
 func selectionToolbarFeedback(d *selectionToolbarDemo) {
 	c := ui.Current()
-
 	tok := theme.TokensOf()
-	ui.Text(func() string { return selectionToolbarResultText(c.Locale(), *d.Result.Get()) }).
-		Role(ui.RoleStatus).Style(paintutil.BodySize(tok), style.TextColor(style.Palette.TextMuted))
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(theme.SpaceTight)).Children(func() {
+		ui.Text(func() string { return selectionToolbarResultText(c.Locale(), *d.Result.Get()) }).
+			Role(ui.RoleStatus).Style(paintutil.BodySize(tok), style.TextColor(style.Palette.TextMuted))
+		button.Button(selectionToolbarCopy(c.Locale(), "Restore"), button.Options{
+			Style: button.Style{Size: button.Small, Variant: button.Quiet},
+		}).OnClick(d.reset)
+	})
 }
 
 func (s *State) selectionToolbarDetail() documentDetail {
@@ -456,11 +483,7 @@ func (s *State) selectionToolbarDetail() documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return selectionToolbarCopy(c.Locale(), "ReduceMotion") }})
-				button.Button(selectionToolbarCopy(c.Locale(), "Restore"), button.Options{
-					Style: button.Style{Size: button.Small, Variant: button.Quiet},
-				}).Style(style.AlignSelf(style.Start)).OnClick(d.reset)
 			},
-			Feedback: func() { selectionToolbarFeedback(d) },
 		}
 	}
 	var code string

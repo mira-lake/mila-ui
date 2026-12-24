@@ -214,6 +214,9 @@ func (s *State) undoButtonDetail(id string) documentDetail {
 						message = "undoArchived"
 					case undobutton.Failed:
 						message = "undoFailed"
+						if id == "button-undo-row" {
+							message = "undoRowFailed"
+						}
 					}
 
 					return galleryText(c.Locale(), message)

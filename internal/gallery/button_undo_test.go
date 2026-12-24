@@ -624,11 +624,18 @@ func TestUndoButtonItemRowAndResetDistinction(t *testing.T) {
 			if !ok || retryBtn.Disabled {
 				t.Fatalf("row retry button missing after failure: (%v, %+v)", ok, retryBtn)
 			}
+			restored := galleryText(locale, "undoRowFailed")
+			if !tt.HasText(restored) || !tt.HasText(galleryText(locale, "undoSample")) {
+				t.Fatal("failed archive did not show the original row and its recovery message")
+			}
 			resetFailed, ok := tt.AccessByRole(ui.RoleButton, resetLabel)
 			if !ok || resetFailed.Disabled {
 				t.Fatalf("reset button should enable after failure: (%v, %+v)", ok, resetFailed)
 			}
 			mustClick(t, tt, resetLabel)
+			if tt.HasText(restored) {
+				t.Fatal("reset left the failed archive message visible")
+			}
 			if after, ok := tt.AccessByRole(ui.RoleButton, resetLabel); !ok || !after.Disabled {
 				t.Fatalf("reset should return to disabled idle state: (%v, %+v)", ok, after)
 			}

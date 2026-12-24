@@ -57,6 +57,58 @@ func TestSelectionToolbarHostActionsAndIsolation(t *testing.T) {
 	}
 }
 
+func TestSelectionToolbarDeletionAndReset(t *testing.T) {
+	d := newSelectionToolbarDemo(1)
+	tt := newGalleryTester(t, func() { renderSelectionToolbar(d, false) }, 600, 500)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Mark reviewed")
+	if tt.HasText("In review") {
+		t.Fatal("the row still showed the status from before review")
+	}
+	mustClick(t, tt, "Billing migration")
+	if d.Selected.Len() != 1 || d.Result.Peek().Kind != "" {
+		t.Fatal("moving the selection retained the previous review")
+	}
+	mustClick(t, tt, "Select Aurora redesign")
+	before, ok := tt.AccessByRole(ui.RoleButton, "Reset all projects")
+	if !ok {
+		t.Fatal("missing table reset")
+	}
+	mustClick(t, tt, "Delete")
+	tt.Advance(time.Second)
+	status, ok := tt.AccessByRole(ui.RoleStatus, "Deleted 2 projects")
+	reset, found := tt.AccessByRole(ui.RoleButton, "Reset all projects")
+	if !ok || !found || reset.Disabled || status.Offscreen || reset.Offscreen || status.Bounds.Center().Y != reset.Bounds.Center().Y {
+		t.Fatalf("deletion count and table reset should be together: status=%+v reset=%+v", status, reset)
+	}
+	if before.Bounds != reset.Bounds {
+		t.Fatalf("reset moved as the toolbar exited: %v to %v", before.Bounds, reset.Bounds)
+	}
+	mustClick(t, tt, "Select Mobile onboarding")
+	if tt.HasText("Deleted 2 projects") {
+		t.Fatal("previous deletion remained visible for a new selection")
+	}
+	tt.Resize(336, 500)
+	archive, ok := tt.AccessByRole(ui.RoleButton, "Archive")
+	remove, found := tt.AccessByRole(ui.RoleButton, "Delete")
+	if !ok || !found || archive.Bounds.Y >= remove.Bounds.Y {
+		t.Fatal("expected Delete on the next line of the toolbar")
+	}
+	before, ok = tt.AccessByRole(ui.RoleButton, "Reset all projects")
+	mustClick(t, tt, "Delete")
+	tt.Advance(time.Second)
+	if reset, found := tt.AccessByRole(ui.RoleButton, "Reset all projects"); !ok || !found || reset.Bounds != before.Bounds {
+		t.Fatalf("reset moved as the wrapped toolbar exited: %v to %v", before.Bounds, reset.Bounds)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Deleted 1 project"); !ok {
+		t.Fatal("second deletion did not report its own count")
+	}
+	mustClick(t, tt, "Reset all projects")
+	if !selectionToolbarRowsEqual(*d.Rows.Peek(), d.Source) || d.Selected.Len() != 0 || tt.HasText("Deleted 1 project") || !tt.HasText("In review") {
+		t.Fatal("reset did not restore the whole table and clear its receipt")
+	}
+}
+
 func TestSelectionToolbarUsesCompiledExample(t *testing.T) {
 	s := New()
 	defer s.Close()
