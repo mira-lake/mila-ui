@@ -195,10 +195,18 @@ func TestAreaChartNormalizedNegativeConflictLifecycle(t *testing.T) {
 	if tt.HasText(invalidMsg) || tt.HasExactText(hint) {
 		t.Fatalf("default AreaChart-05 unexpectedly reported conflict: %v", tt.Texts())
 	}
+	reduced := chartControl(t, tt, lineCopy("en", "Reduced"))
+	disabled := chartControl(t, tt, lineCopy("en", "Disabled"))
+	failure := chartControl(t, tt, lineCopy("en", "Mode2"))
 	mustClick(t, tt, areaCopy("en", "Negative"))
 	tt.Frame()
 	if !d.Negative.Peek() || !tt.HasText(invalidMsg) || !tt.HasExactText(hint) {
 		t.Fatalf("enabling negative values did not trigger normalized conflict: %v", tt.Texts())
+	}
+	for _, before := range []ui.AccessInfo{reduced, disabled, failure} {
+		if after := chartControl(t, tt, before.Name); after.Bounds != before.Bounds {
+			t.Fatalf("negative values moved %q from %v to %v", before.Name, before.Bounds, after.Bounds)
+		}
 	}
 	mustClick(t, tt, areaCopy("en", "Zero"))
 	tt.Frame()

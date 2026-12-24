@@ -43,9 +43,11 @@ func (d *pieChartDemo) init() {
 
 type pieChartFamily struct{ Forms, Modules, Previews [4]pieChartDemo }
 
+var pieModelNames = [...]string{"Sol", "Astra", "Terra", "Luna"}
+
 func pieFixture(update int, missing, zero, reversed bool) chart.PieChartSnapshot {
 	data := chart.PieChartSnapshot{}
-	for i, name := range []string{"Sol", "Astra", "Terra", "Luna"} {
+	for i, name := range pieModelNames {
 		value := []float64{42, 28, 18, 12}[i]
 		if update%2 == 1 {
 			value = []float64{48, 22, 20, 10}[i]
@@ -176,6 +178,40 @@ func pieDetailRows(items []chart.PieChartItem, slots map[string]int, selected, l
 	return rows
 }
 
+const pieDetailPadding = theme.SpaceInline
+
+func pieDetailMinWidth(typ theme.TypographyTokens) float32 { return 9.5 * typ.Body }
+
+// An empty chart has no legend or description. Keep their line breaks
+// responsive to the window font and language even during that state.
+func (d *pieChartDemo) previewFlow(index int) func(*ui.Context, float32, theme.TypographyTokens) chartPreviewFlow {
+	return func(c *ui.Context, width float32, typ theme.TypographyTokens) chartPreviewFlow {
+		o := d.options(index, c.Locale())
+		caption := style.Of(style.Font(typ.UIFont), style.FontSize(typ.Caption))
+		flow := chartPreviewFlow{height: c.ShapeText(o.Description(), caption, width).Height}
+
+		// The header wraps its title and legend as a pair. Each compact
+		// legend item includes inline padding, a swatch and a label gap.
+		title := c.ShapeText(o.Label(), style.Of(style.Font(typ.UIFont), style.FontSize(typ.Body), style.FontWeight(600)), 0)
+		unit := c.ShapeText(o.Unit(), style.Of(style.Font(typ.UIFont), style.FontSize(typ.Caption-.5), style.FontWeight(500)), 0)
+		legend := float32(len(pieModelNames)-1) * theme.SpaceMicro
+		for _, name := range pieModelNames {
+			legend += c.ShapeText(name, style.Of(caption, style.FontWeight(500)), 0).Width + 3*theme.SpaceTight + theme.SpaceInline
+		}
+		if title.Width+theme.SpaceInline+unit.Width+theme.SpaceControl+legend > width {
+			flow.height += title.Height + theme.SpaceInline
+		}
+		if index == 3 {
+			columns := max(1, int((width+theme.SpaceSection)/(pieDetailMinWidth(typ)+theme.SpaceSection)))
+			rows := (len(d.slots) + columns - 1) / columns
+			body := style.Of(style.Font(typ.UIFont), style.FontSize(typ.Body))
+			flow.wrapped = rows > 1
+			flow.height += float32(rows) * (c.ShapeText(o.Unit(), body, 0).Height + 2*pieDetailPadding)
+		}
+		return flow
+	}
+}
+
 func (d *pieChartDemo) details(language string) {
 	title := pieCopy(language, "Details")
 	tokens := theme.TokensOf()
@@ -208,7 +244,7 @@ func (d *pieChartDemo) details(language string) {
 			return true
 		})
 		snapshot := func() *details { snapVer.Get(); return curSnap }
-		ui.For(func() []string { return snapshot().ids }, stringKey, func(id string) {
+		renderRow := func(id string) {
 			var curRow pieDetailRow
 			var hasRow bool
 			rowVer := memoVersion(func() bool {
@@ -220,7 +256,7 @@ func (d *pieChartDemo) details(language string) {
 				return false
 			})
 			row := func() pieDetailRow { rowVer.Get(); return curRow }
-			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Padding(6, 0)).Role(ui.RoleGroup).Label(func() string {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(theme.SpaceInline), style.Padding(pieDetailPadding, 0)).Role(ui.RoleGroup).Label(func() string {
 				item := row()
 				return item.label + " · " + item.value
 			}).Children(func() {
@@ -233,6 +269,11 @@ func (d *pieChartDemo) details(language string) {
 				ui.Text(func() string { return row().label }).Style(body, style.Grow(1))
 				ui.Text(func() string { return row().value }).Style(body, style.FontFeatures("tnum"), paintutil.SecondaryText(tokens))
 			})
+		}
+		ui.Column().Style(style.Width(style.Fill), style.GapX(theme.SpaceSection), style.Columns(func() style.TrackList {
+			return style.RepeatAutoFit(style.Fr(1).Min(pieDetailMinWidth(tokens.Get().Typography)))
+		})).Children(func() {
+			ui.For(func() []string { return snapshot().ids }, stringKey, renderRow)
 		})
 	})
 }
@@ -245,11 +286,17 @@ func (s *State) pieChartSections(index int) documentDetail {
 	d.init()
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:    "usage",
-			Title: pieCopy(s.locale, "Usage"),
-			Preview: func(_ float32) {
-				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(620), style.MinWidth(0), style.Gap(8)).Children(func() { renderPieChart(index, d, false) })
-			},
+			ID:          "usage",
+			Title:       pieCopy(s.locale, "Usage"),
+			DirectStage: true,
+			Preview: d.preview(s, chartPreview{
+				maxWidth: 620,
+				complete: func() bool {
+					return !d.HideReadout.Get() && !d.Missing.Get() && d.SelectedID.Get() == "" && d.Chart.InspectedID() == ""
+				},
+				flow:  d.previewFlow(index),
+				build: func() { renderPieChart(index, d, false) },
+			}),
 			Settings: func() {
 				lang := ui.Current().Locale()
 				d.controls(func() {

@@ -190,11 +190,14 @@ func (s *State) lineChartSections(index int) documentDetail {
 	d.init(index)
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:    "usage",
-			Title: lineCopy(s.locale, "Usage"),
-			Preview: func(_ float32) {
-				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(860), style.MinWidth(0)).Children(func() { renderLineChart(index, d, false) })
-			},
+			ID:          "usage",
+			Title:       lineCopy(s.locale, "Usage"),
+			DirectStage: true,
+			Preview: d.preview(s, chartPreview{
+				maxWidth: 860,
+				complete: func() bool { return d.Chart.SelectedID() == "" },
+				build:    func() { renderLineChart(index, d, false) },
+			}),
 			Settings: func() {
 				lang := ui.Current().Locale()
 				d.controls(func() {
