@@ -119,6 +119,25 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 	}
 }
 
+func TestSpoilerGrainHintTracksDisclosure(t *testing.T) {
+	d := &spoilerDemo{}
+	tt := newGalleryTester(t, func() { renderSpoiler(0, d, false) }, 600, 300, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	tt.Frame()
+	check := func(action, hint string, revealed bool) {
+		t.Helper()
+		node, ok := tt.AccessByRole(ui.RoleButton, action+spoilerCopy("en", "Label"))
+		if !ok || node.Expanded != revealed || !tt.HasExactText(spoilerCopy("en", hint)) || spoilerExposed(tt, spoilerCopy("en", "Body")) != revealed {
+			t.Fatalf("expected %s with %s, got %+v and %v", action, hint, node, tt.Texts())
+		}
+	}
+	check("Show ", "RevealHint", false)
+	mustClick(t, tt, "Show "+spoilerCopy("en", "Label"))
+	check("Hide ", "HideHint", true)
+	tt.Key(0, ui.KeyEscape)
+	check("Show ", "RevealHint", false)
+}
+
 func TestSpoilerAccountUsageUsesFrostedForm(t *testing.T) {
 	if entry, ok := LookupCatalogPage(397); !ok || entry.Code != "Timer-03" {
 		t.Fatal("spoiler integration replaced the existing timer numeric identity")

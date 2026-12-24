@@ -68,7 +68,15 @@ func renderSpoiler(index int, d *spoilerDemo, preview bool) {
 			spoiler.Text(&d.Value, spoilerCopy(language, "Body"), spoilerOptions(index, language))
 		}
 		if !preview {
-			ui.Text(spoilerCopy(language, "Hint")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
+			ui.Text(func() string {
+				if index != 0 {
+					return spoilerCopy(language, "Hint")
+				}
+				if d.Value.Revealed() {
+					return spoilerCopy(language, "HideHint")
+				}
+				return spoilerCopy(language, "RevealHint")
+			}).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
 		}
 	})
 }
