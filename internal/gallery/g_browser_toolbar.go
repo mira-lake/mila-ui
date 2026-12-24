@@ -174,9 +174,10 @@ func (s *State) searchCatalog(query string) {
 }
 
 func (s *State) detailToolbar(width ui.Reader[float32], entry CatalogEntry, contents bool) {
+	const minHeight float32 = 44
 	siblings, idx := siblingModuleEntries(entry)
 	tok := theme.TokensOf()
-	toolbar := ui.Row().Style(style.MinHeight(44), style.NoShrink(true), style.AlignSelf(style.Center), style.Gap(8), style.Wrap(true), style.Align(style.Center), style.Dynamic(func() style.Attr {
+	toolbar := ui.Row().Style(style.MinHeight(minHeight), style.NoShrink(true), style.AlignSelf(style.Center), style.Gap(8), style.Wrap(true), style.Align(style.Center), style.Dynamic(func() style.Attr {
 		outer, _, pad := browserDocumentLayout(width.Get(), entry.Measure)
 		return style.Of(style.Width(outer), style.Padding(8, pad, 2, pad))
 	})).Children(func() {
@@ -211,15 +212,27 @@ func (s *State) detailToolbar(width ui.Reader[float32], entry CatalogEntry, cont
 		}
 	})
 	if len(siblings) > 1 && idx >= 0 {
-		height := s.NoticeFamily.pagerHeight
+		f := &s.NoticeFamily
+		f.pager = toolbar
 		size := toolbar.Size()
+		// The replacement toolbar mounts before the outgoing one is disposed.
+		// Keep its clearance until the new measurement arrives after layout.
+		initial := max(minHeight, f.pagerHeight.Peek())
 		ui.Watch(func() float32 {
 			if s.window.route.Get().mode != "" {
 				return 0
 			}
-			return size.Get().Height
-		}, func(h, _ float32) { height.Set(h) })
-		ui.OnCleanup(func() { height.Set(0) })
+			if h := size.Get().Height; h > 0 {
+				return h
+			}
+			return initial
+		}, func(h, _ float32) { f.pagerHeight.Set(h) })
+		ui.OnCleanup(func() {
+			if f.pager == toolbar {
+				f.pager = ui.Element{}
+				f.pagerHeight.Set(0)
+			}
+		})
 	}
 }
 
