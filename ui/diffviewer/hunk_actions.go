@@ -134,6 +134,11 @@ func (v *viewer) hunkBar() {
 	})
 	v.stage.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		d := v.d
+		// An ancestor's exit transition can still paint this stage after
+		// cleanup has released the comparison and disposed its memos.
+		if mounted[d] != v {
+			return
+		}
 		blocked := p.Disabled() || hidden.Peek()
 
 		// A completed comparison can have the same native notification key

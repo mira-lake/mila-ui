@@ -113,6 +113,19 @@ func TestDiffViewerZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 		h.MustClick("main.go")
 		testkit.Settle(t, h, 120)
 		testkit.AssertZeroIdleRepaints(t, h, 100)
+
+		// The exiting card still paints after the preview's owner is gone.
+		// Reopen during that transition and verify the preview is usable.
+		h.MustAccessByRole(ui.RoleTextField, "New text")
+		h.MustClick("Changed files")
+		h.Frame()
+		if _, ok := h.AccessByRole(ui.RoleTextField, "New text"); ok {
+			t.Fatal("collapsed card still exposes the preview")
+		}
+		h.MustClick("Changed files")
+		testkit.Settle(t, h, 120)
+		h.MustAccessByRole(ui.RoleTextField, "New text")
+		testkit.AssertZeroIdleRepaints(t, h, 100)
 		testkit.AssertCleanUnmount(t, h, mounted)
 	})
 }

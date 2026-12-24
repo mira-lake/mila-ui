@@ -256,6 +256,40 @@ func TestDiffViewerGutterContinuityAcrossAppearances(t *testing.T) {
 	}
 }
 
+func TestDiffViewerExitingGutterIgnoresReusedState(t *testing.T) {
+	show := ui.NewSignal(true)
+	d := editor.DiffState{Old: editor.NewBuffer("one\nbefore\n"), New: editor.NewBuffer("one\nafter\n"), Layout: editor.DiffUnified}
+	exit := &ui.Transition{Animation: ui.Animation{Duration: theme.DurationNormal}, Opacity: true}
+	h := testkit.New(t, func() {
+		ui.Show(show, func() {
+			ui.Column().Style(st.Width(st.Fill), st.Exit(st.Opacity(0)), ui.Animate(exit)).Children(func() {
+				diffviewer.DiffViewer(&d, diffviewer.Options{Height: 130, HideHeader: true, HideStatus: true})
+			})
+		})
+	}, testkit.WithSize(600, 160))
+	closeFrame := func(change bool) color.RGBA {
+		show.Set(false)
+		if change {
+			alternate := *d.Theme
+			alternate.Deleted = alternate.Added
+			d.Theme = &alternate
+		}
+		h.Frame()
+		im := h.Image()
+		if im.RGBAAt(8, 30) == im.RGBAAt(8, 50) {
+			t.Fatal("expected the exiting deletion and addition to remain visible")
+		}
+		return im.RGBAAt(8, 30)
+	}
+	testkit.Settle(t, h, 120)
+	want := closeFrame(false)
+	show.Set(true)
+	testkit.Settle(t, h, 120)
+	if got := closeFrame(true); got != want {
+		t.Fatalf("a later theme repainted the exiting gutter: %v, want %v", got, want)
+	}
+}
+
 func TestDiffViewerAsyncLargeEditUpdatesStatsAndGutter(t *testing.T) {
 	var oldBuf, newBuf strings.Builder
 	for i := 1; i <= 5500; i++ {

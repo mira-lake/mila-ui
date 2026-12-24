@@ -138,6 +138,10 @@ func (local *viewer) paintGutter(input ui.Element) {
 		return ob.gen
 	}, func(_, _ uint64) { input.Repaint() })
 	input.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		// Exit frames can outlive the caches and the state may be remounted.
+		if mounted[s] != local {
+			return
+		}
 		face := p.Theme()
 		tok := theme.TokensPtrFor(face)
 		if s.Old == nil || s.New == nil || s.Comparing() {
