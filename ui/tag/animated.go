@@ -70,9 +70,15 @@ type animatedTagsRuntime struct {
 	disProbe ui.Element
 	alive    bool
 	body     ui.Element
+	flow     ui.Element
+	heading  ui.Element
 	buttons  map[string]ui.Element
+	reflows  map[ui.Element]animatedReflow
 	part     *ui.Memo[*animatedPartition]
 	order    *ui.Memo[*[]string]
+
+	lastTap    animatedTap
+	multiPress bool
 
 	selected     *ui.Signal[[]string]
 	readDisabled func() bool
@@ -183,6 +189,14 @@ func mountAnimatedTags(selected *ui.Signal[[]string], items readers.List[Animate
 	}
 
 	ui.OnCleanup(func() { rt.alive = false })
+	ui.AfterFrame(rt.finishReflow)
+	// PointerEvent restarts the click count when a different button
+	// moves under the pointer. Capture the system count before retargeting.
+	body.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
+			rt.multiPress = ev.Clicks > 1
+		}
+	})
 	rt.snapExits()
 	body.Children(func() {
 		renderAnimatedSelectedHeader(rt)

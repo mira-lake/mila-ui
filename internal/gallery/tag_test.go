@@ -139,10 +139,16 @@ func TestTagClosablePreventDefaultCheckableAndDynamicEditing(t *testing.T) {
 	if len(*s.Tags.Forms[5].Items.Peek()) != countBefore || !tt.HasText(`Tag "GraphQL" already exists.`) {
 		t.Fatal("duplicate tag was not rejected with notice")
 	}
+	if !tt.Focused("New tag name") || s.Tags.Forms[5].Draft.Peek() != "graphql" {
+		t.Fatal("duplicate submission lost the draft or focus")
+	}
 
 	// Navigating away and back preserves in-progress draft and Escape cancels cleanly.
-	mustClick(t, tt, "New Tag")
+	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("InProgressDraft")
+	if tt.HasText(`Tag "GraphQL" already exists.`) {
+		t.Fatal("duplicate notice remained after editing the draft")
+	}
 	s.browserNavigate(-1, "~")
 	tt.Frame()
 	s.RestoreBrowserLocation("#components/Tag-06")
@@ -199,6 +205,7 @@ func TestTagEditableNarrowCloseAndLocalizedDuplicate(t *testing.T) {
 		t.Error("duplicate notice did not follow the active locale")
 	}
 	tt.SetLocale("en")
+	tt.Key(0, ui.KeyEscape)
 	mustClick(t, tt, "New Tag")
 	tt.Type(strings.Repeat("Long classification ", 8))
 	tt.Key(0, ui.KeyEnter)
@@ -211,6 +218,82 @@ func TestTagEditableNarrowCloseAndLocalizedDuplicate(t *testing.T) {
 	mustClick(t, tt, closeName)
 	if !tt.HasText("MyGo") || tt.HasText(label) {
 		t.Fatal("closing the new tag did not remove just the intended entry")
+	}
+}
+
+func TestTagEditableDuplicateRetryAndCancel(t *testing.T) {
+	d := newTagDemo(5)
+	tt := newGalleryTester(t, func() { renderTag(5, &d, false) }, 560, 300)
+	tt.SetLocale("en")
+	mustClick(t, tt, "New Tag")
+	tt.Type("Keyboard")
+	tt.Key(0, ui.KeyEnter)
+	mustClick(t, tt, "New Tag")
+	tt.Type("  myGO")
+	mustClick(t, tt, "Add")
+	if !tt.Focused("New tag name") || d.Draft.Peek() != "  myGO" || !tt.HasExactText(`Tag "MyGo" already exists.`) || len(*d.Items.Peek()) != 4 {
+		t.Fatalf("duplicate via Add: draft=%q items=%v texts=%v", d.Draft.Peek(), *d.Items.Peek(), tt.Texts())
+	}
+	tt.Type(" UI ")
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasExactText("myGO UI") || !tt.HasExactText("New Tag") || d.Draft.Peek() != "" || d.DuplicateLabel.Peek() != "" {
+		t.Fatalf("retry failed: %v", tt.Texts())
+	}
+	mustClick(t, tt, "New Tag")
+	tt.Type("design tokens")
+	tt.Key(0, ui.KeyEnter)
+	if !tt.Focused("New tag name") || d.Draft.Peek() != "design tokens" || d.DuplicateLabel.Peek() != "Design Tokens" {
+		t.Fatal("duplicate via Enter lost the editor or feedback")
+	}
+	tt.Key(0, ui.KeyEscape)
+	mustClick(t, tt, "New Tag")
+	if !tt.Focused("New tag name") || d.Draft.Peek() != "" || d.DuplicateLabel.Peek() != "" {
+		t.Fatal("Escape did not clear the duplicate draft and notice")
+	}
+	tt.Type("Shortcut")
+	mustClick(t, tt, "Add")
+	mustClick(t, tt, "Remove Keyboard")
+	if d.Editing.Peek() || d.Draft.Peek() != "" || !tt.HasExactText("Shortcut") || len(*d.Items.Peek()) != 5 {
+		t.Fatalf("add and removal after cancellation: %v", *d.Items.Peek())
+	}
+}
+
+func TestTagEditableAnnouncesEachDuplicate(t *testing.T) {
+	d := newTagDemo(5)
+	tt := newGalleryTester(t, func() { renderTag(5, &d, false) }, 560, 300)
+	tt.UseScreenReader()
+	check := func(want ...string) {
+		t.Helper()
+		tt.Frame()
+		if got := tt.Announcements(); !slices.Equal(got, want) {
+			t.Errorf("announcements = %q, want %q", got, want)
+		}
+	}
+	for _, locale := range []string{"en", "zh-Hans"} {
+		tt.SetLocale(locale)
+		open := tagCopy(locale, "NewTagButton")
+		add := tagCopy(locale, "AddConfirm")
+		want := tagCopy(locale, "DuplicateNotice", map[string]any{"label": "Design Tokens"})
+		mustClick(t, tt, open)
+		tt.Type("design tokens")
+		check()
+		for range 2 {
+			tt.Key(0, ui.KeyEnter)
+			check(want)
+		}
+		tt.Key(0, ui.KeyEscape)
+		check()
+		mustClick(t, tt, open)
+		tt.Type("design tokens")
+		check()
+		for range 2 {
+			mustClick(t, tt, add)
+			check(want)
+		}
+		tt.Type(" " + locale)
+		check()
+		mustClick(t, tt, add)
+		check()
 	}
 }
 
@@ -230,6 +313,116 @@ func TestTagEditableEscapeFromConfirm(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	if !tt.HasText("New Tag") || tt.HasText("Pending tag") || s.Tags.Forms[5].Editing.Peek() || s.Tags.Forms[5].Draft.Peek() != "" {
 		t.Fatal("Escape on Add did not cancel the inline edit")
+	}
+}
+
+func TestTagTransferKeepsSummaryAndSettingsBelowWrappedRows(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Tag-07")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale(locale)
+			tt.Advance(time.Second)
+			bounds := func(role ui.AccessRole, name string) ui.Rect {
+				t.Helper()
+				info, ok := tt.AccessByRole(role, name)
+				if !ok {
+					t.Fatalf("missing %q (%v)", name, role)
+				}
+				return info.Bounds
+			}
+			summary := bounds(ui.RoleStatus, "")
+			restoreName := tagCopy(locale, "TransferReset")
+			restore := bounds(ui.RoleButton, restoreName)
+			label := tagCopy(locale, "TransferLongWrap")
+			sql := tagCopy(locale, "TransferSQL")
+			add, remove := "Add ", "Remove "
+			if locale == "zh-Hans" {
+				add, remove = "添加 ", "移除 "
+			}
+			check := func(action string) {
+				t.Helper()
+				prefix := add
+				if slices.Contains(s.Tags.Forms[6].TransferSelected.Peek(), "wrap-check") {
+					prefix = remove
+				}
+				long := bounds(ui.RoleButton, prefix+label)
+				if got := bounds(ui.RoleStatus, ""); got.Y != summary.Y || got.Y < long.Y+long.H {
+					t.Fatalf("%s: summary %v -> %v, last tag %v", action, summary, got, long)
+				}
+				if got := bounds(ui.RoleButton, restoreName); got != restore {
+					t.Fatalf("%s moved settings: %v -> %v", action, restore, got)
+				}
+			}
+			for _, action := range []string{
+				add + sql, remove + sql, add + sql, add + label, remove + label, tagCopy(locale, "TransferClear"), restoreName,
+			} {
+				mustClick(t, tt, action)
+				check(action)
+				tt.Advance(theme.DurationPress)
+				check(action)
+				tt.Advance(time.Second)
+				check(action)
+			}
+			if !slices.Equal(s.Tags.Forms[6].TransferSelected.Peek(), defaultTransferSelection()) {
+				t.Fatal("restore did not return the preset")
+			}
+		})
+	}
+}
+
+func TestTagTransferResetsHeightOnLocaleAndWidthChanges(t *testing.T) {
+	d := newTagDemo(6)
+	width := ui.NewSignal[float32](576)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(width.Get)).Children(func() { renderTag(6, &d, false) })
+	}, 1000, 720)
+	summaryY := func() float32 {
+		t.Helper()
+		status, ok := tt.AccessByRole(ui.RoleStatus, "")
+		if !ok {
+			t.Fatal("missing transfer summary")
+		}
+		return status.Bounds.Y
+	}
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	wide := summaryY()
+	width.Set(532)
+	tt.Advance(time.Second)
+	narrow := summaryY()
+	mustClick(t, tt, "Add SQL Query")
+	tt.Advance(time.Second)
+	wrapped := summaryY()
+	if wrapped <= narrow {
+		t.Fatalf("transfer did not add a line: %v to %v", narrow, wrapped)
+	}
+	mustClick(t, tt, "Remove SQL Query")
+	tt.Frame()
+	if y := summaryY(); y < wrapped {
+		t.Fatalf("summary moved through a departing line: %v to %v", wrapped, y)
+	}
+	tt.Advance(time.Second)
+	tt.SetLocale("zh-Hans")
+	tt.Advance(time.Second)
+	if y := summaryY(); y != narrow {
+		t.Errorf("new locale retained a previous line: %v, want %v", y, narrow)
+	}
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	mustClick(t, tt, "Add SQL Query")
+	tt.Advance(time.Second)
+	mustClick(t, tt, "Remove SQL Query")
+	tt.Advance(time.Second)
+	width.Set(576)
+	tt.Frame()
+	mustClick(t, tt, "Add SQL Query")
+	tt.Advance(time.Second)
+	if y := summaryY(); y != wide {
+		t.Errorf("transfer after widening retained a previous line: %v, want %v", y, wide)
 	}
 }
 

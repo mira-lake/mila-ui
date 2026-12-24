@@ -12,14 +12,44 @@ func (rt *animatedTagsRuntime) blocked() bool {
 	return rt.selected == nil || !rt.alive || !rt.body.Valid() || paintutil.DisabledNow(rt.root, rt.disProbe)
 }
 
+type animatedTap struct {
+	at     time.Time
+	point  ui.Point
+	button ui.Element
+}
+
+// Scrolling can bring a new target under a stationary pointer. Compare
+// taps in the control's own space, outside the moving button poses.
+func (rt *animatedTagsRuntime) tapPoint(window ui.Point) (ui.Point, bool) {
+	x, y, ok := rt.body.WindowToLocal(window.X, window.Y)
+	if !ok {
+		rt.lastTap = animatedTap{}
+	}
+	return ui.Point{X: x, Y: y}, ok
+}
+
+// Keep quick reversals on the same button, but protect against a sibling
+// sliding under a repeat press, even when reduced motion snaps it there.
+func (rt *animatedTagsRuntime) repeatTap(btn ui.Element, point ui.Point) bool {
+	last := rt.lastTap
+	dx, dy := point.X-last.point.X, point.Y-last.point.Y
+	if last.at.IsZero() || dx*dx+dy*dy > theme.SpaceMicro*theme.SpaceMicro {
+		return false
+	}
+	elapsed := rt.c.Now().Sub(last.at)
+	if last.button == btn {
+		return elapsed < theme.DurationPress && !rt.readReduced()
+	}
+	return rt.multiPress || elapsed < theme.DurationSpring
+}
+
 // Keep the press tied to the action the user saw, even if the same button
 // changes zones or another mouse button takes capture before release.
 func bindAnimatedAction(rt *animatedTagsRuntime, btn ui.Element, generation func() uint64, act func(pointer bool)) {
 	consumeBlocked := bindReleaseBlocked(btn, func() bool { return rt.blocked() })
 	var primary, space uint64
-	var released, doubleTap bool
-	var release, lastPoint ui.Point
-	var lastTransfer time.Time
+	var released, doubleTap, local bool
+	var release ui.Point
 	btn.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
@@ -28,15 +58,15 @@ func bindAnimatedAction(rt *animatedTagsRuntime, btn ui.Element, generation func
 				return
 			}
 			primary = generation()
-			// Reject a double tap on the departing face, but let a user
-			// grab the moving button at its new position immediately.
-			if !lastTransfer.IsZero() && rt.c.Now().Sub(lastTransfer) < theme.DurationPress && !rt.readReduced() {
-				dx, dy := ev.Window.X-lastPoint.X, ev.Window.Y-lastPoint.Y
-				doubleTap = dx*dx+dy*dy <= theme.SpaceMicro*theme.SpaceMicro
-			}
+			var press ui.Point
+			press, local = rt.tapPoint(ev.Window)
+			doubleTap = local && rt.repeatTap(btn, press)
 		case ui.PointerRelease:
-			released, release = ev.Button == 0, ev.Window
+			released = ev.Button == 0
 			if released {
+				if local {
+					release, local = rt.tapPoint(ev.Window)
+				}
 				// An off-element release has no following click.
 				rt.c.Post(func() { released = false })
 			}
@@ -65,10 +95,12 @@ func bindAnimatedAction(rt *animatedTagsRuntime, btn ui.Element, generation func
 			return
 		}
 		if pointer {
-			if doubleTap || primary == 0 || primary != generation() {
+			if local && doubleTap || primary == 0 || primary != generation() {
 				return
 			}
-			lastTransfer, lastPoint = rt.c.Now(), release
+			if local {
+				rt.lastTap = animatedTap{at: rt.c.Now(), point: release, button: btn}
+			}
 		} else if key != 0 && key != generation() {
 			return
 		}
