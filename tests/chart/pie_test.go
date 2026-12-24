@@ -55,6 +55,48 @@ func TestPieChartAtomicDetachedSnapshotAndIdentity(t *testing.T) {
 	}
 }
 
+func TestPieChartFilteredReadoutKeepsPlotStill(t *testing.T) {
+	var s chart.PieChartState
+	data := pieData()
+	tt := newReducedPlotTester(t, func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center)).Children(func() {
+			chart.PieChart(&s, chart.PieChartOptions{Label: prop.Str("Usage"), Donut: true, HideLegend: true, Unit: prop.Str("kToken")})
+		})
+	}, 240, 420)
+	for _, tc := range []struct {
+		width               float32
+		locale, name, share string
+	}{
+		{240, "zh-Hans", "Astra · 每日用量与生成速度", "占可见合计 25.0%"},
+		{240, "en", "Astra · Generation speed", "25.0% of visible total"},
+		{320, "en", "Astra · Generation speed", "25.0% of visible total"},
+		{520, "en", "Astra · Generation speed", "25.0% of visible total"},
+	} {
+		data.Items[0].Label = tc.name
+		if err := s.Replace(data); err != nil {
+			t.Fatal(err)
+		}
+		s.SetItemVisible("z", false)
+		s.Inspect("")
+		tt.SetLocale(tc.locale)
+		tt.Resize(tc.width, 420)
+		tt.Frame()
+		tt.Frame()
+		before, _ := tt.AccessByRole(ui.RoleGroup, "Usage")
+		total, _ := tt.Find("40 kToken")
+		s.Inspect("a")
+		tt.Frame()
+		after, _ := tt.AccessByRole(ui.RoleGroup, "Usage")
+		label, _ := tt.Find(tc.name)
+		value, ok := tt.Find("10 kToken")
+		share, found := tt.Find(tc.share)
+		if !ok || !found || label.W <= 0 || value.H != total.H || share.X+share.W > tc.width ||
+			before.Bounds != after.Bounds || !strings.Contains(after.Value, tc.name) {
+			t.Errorf("%s width %g: plot %v -> %v, label %v, value %v, share %v, reading %q", tc.locale, tc.width, before.Bounds, after.Bounds, label, value, share, after.Value)
+		}
+	}
+}
+
 func TestPieChartMissingZeroAndVisibilityAreDistinct(t *testing.T) {
 	var s chart.PieChartState
 	data := pieData()
@@ -619,6 +661,18 @@ func TestPieChartDonutCenterFollowsSelectionAndInspection(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("28") || !tt.HasText("kToken · 28.0%") {
 		t.Fatalf("inspected category did not override selected center: %v", tt.Texts())
+	}
+	s.SetItemVisible("terra", false)
+	tt.Frame()
+	plot, _ = tt.AccessByRole(ui.RoleGroup, "Model share")
+	if !tt.HasText("34.1% of visible total") || !hasReadoutPair(tt, "Orion", "28 kToken") ||
+		!strings.Contains(plot.Value, "34.1%") || !strings.Contains(plot.Value, "Visible total 82 kToken") {
+		t.Fatalf("filtered share lost its denominator: %v, %q", tt.Texts(), plot.Value)
+	}
+	s.SetItemVisible("terra", true)
+	tt.Frame()
+	if tt.HasText("of visible total") || !tt.HasText("28.0%") {
+		t.Fatalf("restoring the category left a filtered share: %v", tt.Texts())
 	}
 	// Clearing inspection falls back to the active SelectedID.
 	s.Inspect("")
