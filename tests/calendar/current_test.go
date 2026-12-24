@@ -168,10 +168,17 @@ func TestCalendarCollectionCurrentActionOnlyNavigates(t *testing.T) {
 			if !ok || !action.Disabled {
 				t.Fatal("already-visible navigation is still enabled", action)
 			}
+			tok := tt.Tokens().Peek()
+			if !tt.AreaHasColor(action.Bounds, tok.Disabled.Text, 4) {
+				t.Fatal("visible month shortcut missing disabled ink")
+			}
 			calClick(t, tt.Tester, "Next page")
 			action, ok = tt.AccessByRole(ui.RoleButton, "Back to today")
 			if !ok || action.Disabled {
 				t.Fatal("navigation stayed disabled after leaving today", action)
+			}
+			if !tt.AreaHasColor(action.Bounds, tok.Action.OnGhost, 4) {
+				t.Fatal("available shortcut missing action ink")
 			}
 		})
 	}

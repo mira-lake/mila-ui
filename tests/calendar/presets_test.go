@@ -150,6 +150,40 @@ func (f *presetForm) apply(t *testing.T, day int) {
 	}
 }
 
+func TestDateRangePresetTracksUniqueDraftMatch(t *testing.T) {
+	early, late := presetChoice{"work", "Shift", 4}, presetChoice{"work", "Shift", 8}
+	f := newPresetForm(t, "range", late, early)
+	check := func(want ...bool) {
+		t.Helper()
+		var checked []bool
+		for _, btn := range f.view.AccessAll() {
+			if btn.Role == ui.RoleButton && btn.Name == "Shift" {
+				checked = append(checked, btn.Checked)
+			}
+		}
+		if !slices.Equal(checked, want) {
+			t.Fatalf("same-label preset states = %v, want %v", checked, want)
+		}
+	}
+	check(false, true)
+	calClick(t, f.view.Tester, "Shift") // First occurrence.
+	check(true, false)
+	f.checkDraft(t, 8)
+
+	calClick(t, f.view.Tester, "November 4, 2026")
+	check(false, false)
+	calClick(t, f.view.Tester, "November 5, 2026")
+	check(false, true)
+
+	f.choices.Set([]presetChoice{early, early})
+	f.view.Frame()
+	check(false, false)
+	f.choices.Set([]presetChoice{early, late})
+	f.view.Frame()
+	check(true, false)
+	f.checkDraft(t, 4)
+}
+
 func TestPresetReleaseUsesCurrentOwner(t *testing.T) {
 	for _, form := range []string{"inline", "popup", "range"} {
 		for _, tc := range []struct {

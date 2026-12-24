@@ -127,6 +127,10 @@ func TestCalendarRangePresetAdoptsMidnightInOriginalLocation(t *testing.T) {
 	if value.Peek().Start.Day() != 12 || value.Peek().End.Day() != 14 || events != 1 {
 		t.Fatal("preset adoption", value.Peek(), events)
 	}
+	calClick(t, tt.Tester, "Period")
+	if !tt.MustAccessByRole(ui.RoleButton, "Next period").Checked {
+		t.Fatal("normalized endpoints no longer match the preset's civil dates")
+	}
 }
 
 func TestCalendarApplyRevalidatesCurrentConstraints(t *testing.T) {

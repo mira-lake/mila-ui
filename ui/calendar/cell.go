@@ -26,6 +26,7 @@ type calendarCellSnap struct {
 	text         string
 	label        string
 	role         calendarcore.CellRole
+	multiple     bool
 	previewStart bool
 	today        bool
 	outside      bool
@@ -35,6 +36,14 @@ type calendarCellSnap struct {
 	stop         bool
 	col          int
 	rtl          bool
+}
+
+func (sn *calendarCellSnap) radii(tok *theme.Tokens) [4]float32 {
+	radius := tok.Radius.Control
+	if sn.multiple && sn.role == calendarcore.CellSelectedSingle {
+		radius = tok.Radius.Pill
+	}
+	return calendarcore.CellRadii(radius, sn.role, sn.previewStart, sn.col, sn.rtl)
 }
 
 type calendarFocusRingStyle struct {
@@ -130,20 +139,18 @@ func calendarCellResolved(tok theme.Tokens, native *ui.Theme, cfg calendarCellSn
 			borderAttr = s.Of(s.BorderColor(tok.Border.Subtle), s.BorderWidth(1, 0, 1, 0))
 		}
 	case cfg.role == calendarcore.CellPreviewMiddle:
-		bg = tok.Selection.Surface
+		bg = tok.Surface.Hover
 		if cfg.outside {
 			fg = tok.Text.Tertiary
 		}
-		if tok.HighContrast {
-			borderAttr = s.Of(s.BorderColor(tok.Border.Subtle), s.BorderWidth(1, 0, 1, 0))
-		}
+		borderAttr = s.Of(s.BorderStyle(s.Dashed), s.BorderColor(tok.Selection.Outline), s.BorderWidth(theme.BorderWidthBase, 0))
 	case cfg.role == calendarcore.CellPreviewEnd:
 		bg = tok.Selection.SurfaceHover
 		if pressed {
 			bg = tok.Selection.SurfacePressed
 		}
 		fg = tok.Selection.Text
-		borderAttr = s.Of(s.BorderWidth(1), s.BorderColor(tok.Selection.Border))
+		borderAttr = s.Of(s.BorderStyle(s.Dashed), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Selection.Border))
 	default:
 		if cfg.today {
 			fg = tok.Action.InlineText
@@ -211,7 +218,7 @@ func buildCalendarCell(
 			)
 		}
 		tok := tokens.Get()
-		radii := calendarcore.CellRadii(tok.Radius.Control, sn.role, sn.previewStart, sn.col, sn.rtl)
+		radii := sn.radii(tok)
 		restBg, restFg, _, _, restBorder, _ := calendarCellResolved(*tok, tok.Native, *sn, sn.disabled, false, false)
 		disBg, disFg, _, _, disBorder, _ := calendarCellResolved(*tok, tok.Native, *sn, true, false, false)
 
@@ -261,7 +268,7 @@ func buildCalendarCell(
 		prs := !dis && !sn.readOnly && p.Pressed()
 		bg, _, dot, _, _, solid := calendarCellResolved(*tok, p.Theme(), *sn, dis, hov, prs)
 		if solid && expand > 0 {
-			radii := calendarcore.CellRadii(tok.Radius.Control, sn.role, sn.previewStart, sn.col, sn.rtl)
+			radii := sn.radii(tok)
 			box := ui.Rect{X: r.X - expand, Y: r.Y - expand, W: r.W + 2*expand, H: r.H + 2*expand}
 			p.FillRadii(box, radii, bg)
 		}
@@ -281,7 +288,7 @@ func buildCalendarCell(
 			return
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		radii := calendarcore.CellRadii(tok.Radius.Control, sn.role, sn.previewStart, sn.col, sn.rtl)
+		radii := sn.radii(tok)
 		ringRadius := max(radii[0], radii[1], radii[2], radii[3])
 		solid := sn.role == calendarcore.CellSelectedSingle || sn.role == calendarcore.CellRangeStart || sn.role == calendarcore.CellRangeEnd
 		paintCalendarFocusRing(p, resolveCalendarFocusRingStyle(*tok), r, ringRadius, solid)

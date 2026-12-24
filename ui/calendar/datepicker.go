@@ -269,6 +269,25 @@ type datePresetIndex struct {
 	byKey map[string]DateRangePreset
 }
 
+// A complete draft identifies a preset only when its civil dates are unique.
+func (idx *datePresetIndex) match(draft DateRange) string {
+	start, end := calendarcore.DateNumber(draft.Start), calendarcore.DateNumber(draft.End)
+	if draft.Start.IsZero() || draft.End.IsZero() || start > end {
+		return ""
+	}
+	var match string
+	for key, p := range idx.byKey {
+		if calendarcore.DateNumber(p.Range.Start) != start || calendarcore.DateNumber(p.Range.End) != end {
+			continue
+		}
+		if match != "" {
+			return ""
+		}
+		match = key
+	}
+	return match
+}
+
 type datePanelLayoutSnap struct {
 	edge, panelW, padH, padV, innerW, presetsCap float32
 	wideFooter                                   bool
@@ -533,6 +552,9 @@ func mountDateRangePresets(
 		return &datePresetIndex{keys: keys, byKey: byKey}
 	}, nil)
 
+	matchedKey := ui.NewMemo(func() string {
+		return presetIndexMemo.Get().match(state.draftGet().DateRange)
+	})
 	hasPresets := ui.NewMemo(func() bool {
 		return len(presetIndexMemo.Get().keys) > 0
 	})
@@ -553,12 +575,14 @@ func mountDateRangePresets(
 			Children(func() {
 				ui.Row().BaseStyle(datePresetsRowBase).Children(func() {
 					mount.ForStrings(func() []string { return presetIndexMemo.Get().keys }, func(key string) {
+						isMatchedMemo := ui.NewMemo(func() bool { return matchedKey.Get() == key })
 						presetBtn := button.Button(
 							func() string { return presetIndexMemo.Get().byKey[key].Label },
 							button.Options{
 								Style: button.Style{
-									Variant: button.Quiet,
-									Size:    button.Small,
+									Variant:  button.Quiet,
+									Size:     button.Small,
+									Selected: isMatchedMemo.Get,
 								},
 							},
 						).Disabled(func() bool {
