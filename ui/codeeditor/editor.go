@@ -82,6 +82,7 @@ type view struct {
 	owner           owner
 	generation      uint64
 	find            *ui.Signal[*editor.FindBar]
+	findRequested   bool
 	line            *ui.Signal[*editor.GoToLineBar]
 	numbers         editor.LineNumbers
 	installedFont   string
@@ -222,7 +223,8 @@ func CodeEditor(st *editor.State, o Options) ui.Element {
 
 func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 	st := v.st
-	v.installRenderers(frame)
+	dock := ui.NewSignal(findDock{}).OwnedWrite()
+	v.installRenderers(frame, dock)
 	a := app.Peek()
 	st.Theme = a.syntax
 	st.ReadOnly = ui.Untrack(func() bool { return v.readOnly() })
@@ -241,7 +243,15 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 	v.input.
 		Direction(ui.LeftToRight).
 		Label(func() string { return v.label() }).
-		Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height))
+		Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height), s.Dynamic(func() s.Attr {
+			d := dock.Get()
+			if d.inset > 0 {
+				// Keep at least one row during a resize, before the panel
+				// can return to the top and release the entire inset.
+				return s.Of(s.PaddingBottom(d.inset), s.MinHeight(d.inset+d.row))
+			}
+			return s.Of()
+		}))
 	v.bindAvailability(frame)
 
 	type cfgSnap struct {
