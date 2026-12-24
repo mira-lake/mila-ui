@@ -162,16 +162,18 @@ func renderNavSettingsOverviewAt(d *navWorkbenchDemo, openWorkbench func(), comp
 				Context:     func() string { return d.summaryLine(locale) },
 				Description: prop.Str(navSettingsCopy(locale, "Description")),
 				Actions: func() {
-					if openWorkbench != nil {
-						button.Button(navSettingsCopy(locale, "OpenWorkbench"), button.Options{
-							Icon:  icons.ExternalLink,
+					ui.Row().Style(style.MaxWidth(availW), style.Wrap(true), style.Gap(theme.SpaceTight), style.Align(style.Center)).Children(func() {
+						if openWorkbench != nil {
+							button.Button(navSettingsCopy(locale, "OpenWorkbench"), button.Options{
+								Icon:  icons.ExternalLink,
+								Style: button.Style{Variant: button.Quiet, Size: button.Small},
+							}).Style(navCaption()).OnClick(openWorkbench)
+						}
+						button.Button(navSettingsCopy(locale, "ResetAll"), button.Options{
+							Icon:  icons.RotateCcw,
 							Style: button.Style{Variant: button.Quiet, Size: button.Small},
-						}).Style(navCaption()).OnClick(openWorkbench)
-					}
-					button.Button(navSettingsCopy(locale, "ResetAll"), button.Options{
-						Icon:  icons.RotateCcw,
-						Style: button.Style{Variant: button.Quiet, Size: button.Small},
-					}).Disabled(d.isPrefsDefault).Style(navCaption()).OnClick(func() { d.resetPrefs() })
+						}).Disabled(d.isPrefsDefault).Style(navCaption()).OnClick(func() { d.resetPrefs() })
+					})
 				},
 			})
 		})
