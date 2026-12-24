@@ -303,7 +303,14 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 				}))
 				// The stage sees a press before the native grip takes capture.
 				var auxiliary bool
+				v.stage.OnScroll(func(ui.ScrollEvent) bool {
+					v.panels.jump = nil
+					return false
+				})
 				v.stage.ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind != ui.InputKeyUp && ev.Kind != ui.InputPointerUp {
+						v.panels.jump = nil
+					}
 					if ev.Kind == ui.InputKeyDown && (ev.Key == ui.KeyLeft || ev.Key == ui.KeyRight) && v.notes.Valid() {
 						v.notes.Relayout()
 					}

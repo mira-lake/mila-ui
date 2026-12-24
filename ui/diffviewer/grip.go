@@ -44,7 +44,9 @@ func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
 	}
 	grip.HitTest(func(x, y float32, r ui.Rect) bool {
 		left := leftWidth()
-		if x-r.X < left-2.5 || x-r.X > left+3.5 || y-r.Y > input.LayoutBounds().H {
+		r.H = input.LayoutBounds().H
+		r = v.codeViewport(r)
+		if x-r.X < left-2.5 || x-r.X > left+3.5 || y < r.Y || y > r.Y+r.H {
 			return false
 		}
 		x0, y0 := input.LocalToWindow(0, 0)

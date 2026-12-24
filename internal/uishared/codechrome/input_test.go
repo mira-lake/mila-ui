@@ -1,6 +1,7 @@
 package codechrome
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -94,6 +95,60 @@ func TestPanelInputAvailability(t *testing.T) {
 			tt.Key(0, ui.KeyEscape)
 			if submits != 1 || closes != 1 || value.Peek() != "" {
 				t.Fatalf("empty field after %s: submits=%d closes=%d value=%q", condition, submits, closes, value.Peek())
+			}
+		})
+	}
+}
+
+func TestLinePanelFitsDigitsAndCloseButton(t *testing.T) {
+	for _, tc := range []struct{ locale, field, close string }{
+		{"en", "Go to line", "Close find"},
+		{"zh-Hans", "跳转到行", "关闭查找"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			st := editor.State{Buffer: editor.NewBuffer(strings.Repeat("row\n", 11)), RenderGoToLine: GoToLine}
+			tt := newChromeTester(t, 720, 260, theme.AppearanceLight, func() {
+				editor.View(&st).Style(s.Size(s.Fill))
+			})
+			tt.SetLocale(tc.locale)
+			st.Run(editor.GoToLine)
+			tt.Frame()
+			check := func(value string, width float32) {
+				t.Helper()
+				field := mustAccessByRole(t, tt, ui.RoleTextField, tc.field)
+				close := mustAccessByRole(t, tt, ui.RoleButton, tc.close).Bounds
+				r := field.Bounds
+				if !field.Focused || field.Value != value || r.W < 60 || r.X < 0 || r.X+r.W > close.X || close.W < 24 || close.X+close.W > width {
+					t.Fatalf("line %q in %g: field %+v, close %+v", value, width, field, close)
+				}
+			}
+			tt.Type("10")
+			check("10", 720)
+			tt.Key(0, ui.KeyBackspace)
+			check("1", 720)
+			tt.Key(0, ui.KeyEscape)
+			st.Buffer.Set(strings.Repeat("row\n", 9999))
+			tt.Resize(140, 260)
+			st.Run(editor.GoToLine)
+			tt.Frame()
+			tt.Type("10000")
+			check("10000", 140)
+			tt.Key(0, ui.KeyEnter)
+			if got := st.CursorPos().Line; got != 9999 {
+				t.Fatalf("jump went to line %d", got+1)
+			}
+			tt.Resize(720, 260)
+			st.Run(editor.GoToLine)
+			tt.Frame()
+			five := mustAccessByRole(t, tt, ui.RoleTextField, tc.field).Bounds.W
+			tt.Key(0, ui.KeyEscape)
+			st.Buffer.Set(strings.Repeat("\n", 99999))
+			st.Run(editor.GoToLine)
+			tt.Frame()
+			tt.Type("100000")
+			check("100000", 720)
+			if six := mustAccessByRole(t, tt, ui.RoleTextField, tc.field).Bounds.W; six <= five {
+				t.Fatalf("field did not grow for a sixth digit: %g to %g", five, six)
 			}
 		})
 	}

@@ -1,6 +1,8 @@
 package codechrome
 
 import (
+	"strconv"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -20,6 +22,12 @@ func GoToLine(bar ui.Element, g *editor.GoToLineBar) {
 
 // GoToLine renders the line panel with a document-bound close action.
 func (p PanelRenderer) GoToLine(bar ui.Element, g *editor.GoToLineBar) {
+	p.GoToLineWithReveal(bar, g, nil)
+}
+
+// GoToLineWithReveal lets a comparison reveal collapsed context when
+// the native field commits a valid target and restores its side's focus.
+func (p PanelRenderer) GoToLineWithReveal(bar ui.Element, g *editor.GoToLineBar, reveal func(editor.Pos)) {
 	c := ui.Current()
 	if bar.Valid() {
 		bar.Style(
@@ -57,11 +65,26 @@ func (p PanelRenderer) GoToLine(bar ui.Element, g *editor.GoToLineBar) {
 		hub.Wrap(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.Align(s.Center)).Children(func() {
 				field := panelField(g.Text(), "codeEditorGoToLine")
-				field.Element.Style(s.Grow(1))
+				// The centered bar sizes to its contents. Grow alone only
+				// gives the field what remains of the caption's width.
+				field.Element.Style(s.Grow(1), s.Shrink(1), s.Width(func() float32 {
+					_ = g.Range().Get()
+					digits := max(5, len(strconv.Itoa(g.LineCount())))
+					return float32(digits+2) * tokens.Get().Typography.Label
+				}))
 				bindPanelInput(field, hub, g.Input, g.Close)
+				if reveal != nil {
+					field.OnSubmit(func() {
+						target, ok := g.Target()
+						g.Go()
+						if ok {
+							reveal(target)
+						}
+					})
+				}
 				p.action(QuietTool(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockCloseFind", nil)
-				}, icons.X()), g.Close)
+				}, icons.X()).Style(s.Shrink(0)), g.Close)
 			})
 			ui.Text(func() string {
 				_ = g.Range().Get()

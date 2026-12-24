@@ -292,7 +292,7 @@ func FindBar(bar ui.Element, f *editor.FindBar) {
 		)
 	}
 	panel := FindSurface(ui.Column()).Style(s.Width(s.Fill))
-	PanelRenderer{}.buildFindBar(panel, f, false, nil)
+	PanelRenderer{}.buildFindBar(panel, f, findLayout{}, nil)
 }
 
 // OverlayFindBar builds the shared find controls anchored to the host's
@@ -359,7 +359,7 @@ func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidt
 			bar.Style(s.Top(a.top), s.InsetEnd(a.end), s.Width(a.width), s.MaxWidth(a.width))
 		})
 	}
-	p.buildFindBar(panel, f, false, step)
+	p.buildFindBar(panel, f, findLayout{}, step)
 }
 
 // DockedFindBar renders the shared find controls as a full-width strip docked
@@ -369,15 +369,32 @@ func (p PanelRenderer) DockedFindBar(f *editor.FindBar, topBorder bool) ui.Eleme
 	if f == nil {
 		return ui.Element{}
 	}
-	c := ui.Current()
+	panel := findStrip(topBorder, nil).Role(ui.RoleGroup).Label(i18n.Live(ui.Current(), "codeBlockFind"))
+	p.buildFindBar(panel, f, findLayout{reader: true}, nil)
+	return panel
+}
+
+// DiffFindBar keeps the native bar's keyboard and replacement bindings
+// in a strip spanning both sides of a comparison.
+func DiffFindBar(f *editor.FindBar, docked func() bool, refocus bool) ui.Element {
+	panel := findStrip(false, docked)
+	field := PanelRenderer{}.buildFindBar(panel, f, findLayout{docked: docked}, nil)
+	if refocus {
+		field.AutoFocus(ui.FocusOptions{PreventScroll: true})
+	}
+	return panel
+}
+
+func findStrip(topBorder bool, docked func() bool) ui.Element {
 	panel := ui.Column().
-		Role(ui.RoleGroup).
-		Label(i18n.Live(c, "codeBlockFind")).
 		Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Cursor(s.CursorDefault)).
 		OnPointer(func(ui.PointerEvent) {})
 	tokens := paintutil.ObserveTheme(panel)
 	panel.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
+		if docked != nil && !docked() {
+			return findSurfaceStyle(tok)
+		}
 		surface := tok.Surface.Raised
 		if tok.Native != nil {
 			surface = tok.Native.Surface
@@ -390,10 +407,9 @@ func (p PanelRenderer) DockedFindBar(f *editor.FindBar, topBorder bool) ui.Eleme
 			s.Background(surface),
 			s.BorderWidth(topBW, 0, theme.BorderWidthBase, 0),
 			s.BorderColor(tok.Border.Hairline),
-			s.Padding(4, 8),
+			s.Padding(theme.SpaceMicro, theme.SpaceTight),
 		)
 	}))
-	p.buildFindBar(panel, f, true, nil)
 	return panel
 }
 
@@ -433,7 +449,24 @@ func (p PanelRenderer) findOptionToggle(c *ui.Context, tokens ui.Reader[*theme.T
 	})
 }
 
-func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, docked bool, step func()) {
+type findLayout struct {
+	reader bool
+	docked func() bool
+}
+
+func (l findLayout) rowStyle(floating, docked s.Attr) s.Attr {
+	if l.docked == nil {
+		return floating
+	}
+	return s.Dynamic(func() s.Attr {
+		if l.docked() {
+			return docked
+		}
+		return floating
+	})
+}
+
+func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout findLayout, step func()) ui.Element {
 	c := ui.Current()
 	winHidden := c.WindowHidden()
 	alive := true
@@ -463,7 +496,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, docked 
 		})
 	}
 
-	if docked {
+	if layout.reader {
 		panel.OnKey(func(k ui.KeyEvent) bool {
 			if winHidden.Peek() {
 				return true
@@ -511,19 +544,19 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, docked 
 				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(muted))
 			}),
 		}
-		if docked {
+		if layout.reader || layout.docked != nil {
 			statusStyle = append(statusStyle, s.TextAlign(s.End), s.Padding(0, 4))
 		}
 		ui.Text(f.Status()).Role(ui.RoleStatus).Tooltip(f.Status()).Style(statusStyle...)
 		p.action(QuietTool(i18n.Live(c, "codeBlockPrevious"), icons.ArrowUp()).Style(s.Shrink(0)), previous)
 		p.action(QuietTool(i18n.Live(c, "codeBlockNext"), icons.ArrowDown()).Style(s.Shrink(0)), next)
-		if docked {
+		if layout.reader {
 			closeBtn()
 		}
 	}
 
 	panel.Children(func() {
-		if docked {
+		if layout.reader {
 			hub.Wrap(func() {
 				queryEl = panelField(f.Query(), "codeBlockQuery")
 				queryEl.Element.Style(s.Basis(96), s.Grow(100), s.Shrink(1), s.MinWidth(0))
@@ -538,8 +571,14 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, docked 
 			}).Style(s.Direction(s.Horizontal), s.Wrap(true), s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.GapY(4), s.GapX(6))
 			return
 		}
+		row := s.Of(s.Width(s.Fill), s.MinWidth(0))
+		group := s.Of(s.Direction(s.Vertical), s.Width(s.Fill), s.MinWidth(0), s.Gap(4))
+		if layout.docked != nil {
+			row = layout.rowStyle(row, s.Of(s.Basis(200), s.Grow(1), s.MinWidth(0)))
+			group = layout.rowStyle(group, s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Wrap(true)))
+		}
 		hub.Wrap(func() {
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(row, s.Gap(4), s.Align(s.Center)).Children(func() {
 				queryEl = panelField(f.Query(), "codeBlockQuery")
 				queryEl.Element.Style(s.Grow(1))
 				queryKeys = bindPanelInput(queryEl, hub, f.QueryInput, f.Close)
@@ -555,12 +594,12 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, docked 
 				closeBtn()
 			})
 
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(row, s.Gap(2), s.Align(s.Center)).Children(func() {
 				renderToggles()
 				renderStatusAndNav()
 			})
 
-			ui.Show(f.Replacing(), func() {
+			replacement := func() {
 				el := panelField(f.Replacement(), "codeEditorReplacement")
 				replaceEl = el
 				ui.OnCleanup(func() {
@@ -568,7 +607,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, docked 
 						replaceEl = nil
 					}
 				})
-				el.Element.Style(s.Width(s.Fill))
+				el.Element.Style(layout.rowStyle(s.Width(s.Fill), s.Of(s.Basis(96), s.Grow(1), s.Shrink(1))))
 				replaceKeys := bindPanelInput(el, hub, f.ReplacementInput, f.Close)
 
 				if queryKeys != nil && queryEl != nil {
@@ -596,8 +635,16 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, docked 
 						Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Compact},
 					}).KeepFocus(), f.ReplaceAll)
 				})
+			}
+			ui.Show(f.Replacing(), func() {
+				if layout.docked != nil {
+					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4),
+						layout.rowStyle(s.Direction(s.Vertical), s.Of(s.Wrap(true), s.Align(s.Center)))).Children(replacement)
+				} else {
+					replacement()
+				}
 			})
-		}).Style(s.Direction(s.Vertical), s.Width(s.Fill), s.MinWidth(0), s.Gap(4))
+		}).Style(group)
 	})
 
 	// Return focus to the query field when replacement collapses while open.
@@ -622,6 +669,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, docked 
 			})
 		}
 	})
+	return queryEl.Element
 }
 
 // FindSurface applies the shared compact native find panel appearance.
@@ -631,25 +679,17 @@ func FindSurface(bar ui.Element) ui.Element {
 		return bar
 	}
 	tokens := paintutil.ObserveTheme(bar)
-	bar.Style(
-		s.Direction(s.Vertical),
-		s.MinWidth(0),
-		s.MaxWidth(500),
-		s.Padding(6),
-		s.Gap(4),
-		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			surface, border, radius := tok.Surface.Raised, tok.Border.Base, tok.Radius.Control
-			if tok.Native != nil {
-				surface, border, radius = tok.Native.Surface, tok.Native.Border, max(tok.Native.Radius, 0)
-			}
-			return s.Of(
-				s.Background(surface),
-				s.BorderWidth(theme.BorderWidthBase),
-				s.BorderColor(border),
-				s.Radius(radius),
-			)
-		}),
-	)
+	bar.Style(s.Dynamic(func() s.Attr { return findSurfaceStyle(tokens.Get()) }))
 	return bar
+}
+
+func findSurfaceStyle(tok *theme.Tokens) s.Attr {
+	surface, border, radius := tok.Surface.Raised, tok.Border.Base, tok.Radius.Control
+	if tok.Native != nil {
+		surface, border, radius = tok.Native.Surface, tok.Native.Border, max(tok.Native.Radius, 0)
+	}
+	return s.Of(
+		s.Direction(s.Vertical), s.MinWidth(0), s.MaxWidth(500), s.Padding(6), s.Gap(4),
+		s.Background(surface), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(border), s.Radius(radius),
+	)
 }

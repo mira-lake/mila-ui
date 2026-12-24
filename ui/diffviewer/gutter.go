@@ -197,6 +197,7 @@ func (local *viewer) paintGutter(input ui.Element) {
 		fontStyle := codechrome.EditorFontAttr(font)
 		hunks := local.stats.Hunks
 
+		r = local.codeViewport(r)
 		if r.W <= 0 || r.H <= 0 || len(hunks) == 0 {
 			return
 		}
@@ -317,7 +318,7 @@ func (local *viewer) paintGutter(input ui.Element) {
 				if hl.Side == diffviewercore.SideOld {
 					tint = wordDelTint
 				}
-				p.Fill(fromCoreRect(hl.Rect), tint, 3)
+				p.Fill(fromCoreRect(hl.Rect).Intersect(r), tint, 3)
 			}
 		}
 
