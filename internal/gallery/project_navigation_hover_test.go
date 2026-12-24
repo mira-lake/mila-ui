@@ -226,6 +226,10 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 	if message, ok := tt.AccessByRole(ui.RoleStatus, translated); !ok || message.Offscreen {
 		t.Fatal("existing collaboration feedback should follow the current language")
 	}
+	mustClick(t, tt, navSettingsCopy("en", "Reset"))
+	if s.SessionHoverCards.Form.OpenCount.Peek() != 0 || !tt.HasText(navHoverCopy("en", "HoverHint")) {
+		t.Fatal("reset did not restore the hover hint after opening the collaboration panel")
+	}
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 

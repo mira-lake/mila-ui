@@ -664,7 +664,7 @@ func TestProjectNavigationWorkbenchCollapsedUnreadFlow(t *testing.T) {
 	}
 
 	// Reset restores both unread sessions and initial selected state.
-	resetBtn, ok := tt.AccessByRole(ui.RoleButton, holdCopy("zh-Hans", "Reset"))
+	resetBtn, ok := tt.AccessByRole(ui.RoleButton, navSettingsCopy("zh-Hans", "Reset"))
 	if !ok {
 		t.Fatal("missing Reset button")
 	}

@@ -131,15 +131,23 @@ func (s *State) sessionStatusDetail() documentDetail {
 				Settings: func() {
 					c := ui.Current()
 					locale := c.Locale()
+					setting := func(label string, control func(prop.Text)) {
+						ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
+							ui.Text(label).Style(sessionCaptionSize(), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
+							control(prop.Str(label))
+						})
+					}
 					options := make([]picker.SelectOption, 0, len(sessionStatusTones))
 					for _, tone := range sessionStatusTones {
 						options = append(options, picker.SelectOption{ID: string(tone), Label: session.StatusText(tone)})
 					}
-					picker.Select(d.Tone, options, picker.SelectOptions{Label: prop.Str(sessionStatusCopy(locale, "State")), OnChange: func() {
-						if d.Tone.Peek() == string(session.Unread) {
-							d.Unread.Set(true)
-						}
-					}})
+					setting(sessionStatusCopy(locale, "State"), func(label prop.Text) {
+						picker.Select(d.Tone, options, picker.SelectOptions{Label: label, OnChange: func() {
+							if d.Tone.Peek() == string(session.Unread) {
+								d.Unread.Set(true)
+							}
+						}})
+					})
 					checkbox.Checkbox(d.Unread, checkbox.Options{Label: prop.Str(sessionStatusCopy(locale, "Unread"))}).OnChange(func() {
 						if !d.Unread.Peek() && d.Tone.Peek() == string(session.Unread) {
 							d.Tone.Set(string(session.Idle))
@@ -147,11 +155,11 @@ func (s *State) sessionStatusDetail() documentDetail {
 					})
 					checkbox.Checkbox(d.QueuePaused, checkbox.Options{Label: prop.Str(sessionStatusCopy(locale, "QueuePaused"))})
 
-					segmented.Segmented(d.Semantics, navDotSemanticsOptions(locale), segmented.Options{
-						Label: prop.Str(navWorkbenchCopy(locale, "DotSemanticsLabel")), Size: button.Small, Block: true,
+					setting(navSettingsCopy(locale, "DotSemanticsTitle"), func(label prop.Text) {
+						segmented.Segmented(d.Semantics, navDotSemanticsOptions(locale), segmented.Options{Label: label, Size: button.Small, Block: true})
 					})
-					segmented.Segmented(d.Saturation, navDotSaturationOptions(locale), segmented.Options{
-						Label: prop.Str(navWorkbenchCopy(locale, "DotSaturationLabel")), Size: button.Small, Block: true,
+					setting(navSettingsCopy(locale, "DotSaturationTitle"), func(label prop.Text) {
+						segmented.Segmented(d.Saturation, navDotSaturationOptions(locale), segmented.Options{Label: label, Size: button.Small, Block: true})
 					})
 					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(sessionStatusCopy(locale, "Reduced"))})
 					ui.Text(sessionStatusCopy(locale, "ReadRule")).Style(sessionCaptionSize(), style.TextColor(style.Palette.TextMuted))
