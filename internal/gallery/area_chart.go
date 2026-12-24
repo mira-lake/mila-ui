@@ -152,11 +152,14 @@ func (s *State) areaChartSections(index int) documentDetail {
 	d.init()
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:    "usage",
-			Title: areaCopy(s.locale, "Usage"),
-			Preview: func(_ float32) {
-				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(860), style.MinWidth(0)).Children(func() { renderAreaChart(index, d, false) })
-			},
+			ID:          "usage",
+			Title:       areaCopy(s.locale, "Usage"),
+			DirectStage: true,
+			Preview: d.preview(s, chartPreview{
+				maxWidth: 860,
+				complete: func() bool { return d.Chart.SelectedID() == "" && !(index == 4 && d.Negative.Peek() && !d.Zero.Peek()) },
+				build:    func() { renderAreaChart(index, d, false) },
+			}),
 			Settings: func() {
 				lang := ui.Current().Locale()
 				d.controls(func() {
@@ -164,12 +167,12 @@ func (s *State) areaChartSections(index int) documentDetail {
 					checkbox.Checkbox(d.Missing, checkbox.Options{Label: prop.Str(lineCopy(lang, "Missing"))})
 					checkbox.Checkbox(d.Zero, checkbox.Options{Label: prop.Str(areaCopy(lang, "Zero"))})
 					checkbox.Checkbox(d.Negative, checkbox.Options{Label: prop.Str(areaCopy(lang, "Negative"))})
-					if index == 4 {
-						ui.Show(func() bool { return d.Mode.Get() == 0 && d.Negative.Get() && !d.Zero.Get() }, func() {
-							ui.Text(areaCopy(lang, "NormalizedNegativeHint")).Role(ui.RoleStatus).Style(paintutil.SecondaryCaption(theme.TokensOf()))
-						})
-					}
 				}, nil)
+				if index == 4 {
+					ui.Show(func() bool { return d.Mode.Get() == 0 && d.Negative.Get() && !d.Zero.Get() }, func() {
+						ui.Text(areaCopy(lang, "NormalizedNegativeHint")).Role(ui.RoleStatus).Style(paintutil.SecondaryCaption(theme.TokensOf()))
+					})
+				}
 			},
 		}},
 		Code: compiledExample(fmt.Sprintf("AreaChart-%02d", index+1)),

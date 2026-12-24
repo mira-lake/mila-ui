@@ -159,7 +159,8 @@ func TestPieChart03HideReadoutToggle(t *testing.T) {
 				t.Fatalf("PieChart-03 default compiled example missing HideReadout: false:\n%s", want)
 			}
 
-			mustClick(t, tt, pieCopy(locale, "HideReadout"))
+			hide := chartControl(t, tt, pieCopy(locale, "HideReadout"))
+			tt.ClickAt(hide.Bounds.Center())
 			tt.Frame()
 			if !d.HideReadout.Peek() {
 				t.Fatal("clicking HideReadout checkbox did not set d.HideReadout=true")
@@ -169,6 +170,14 @@ func TestPieChart03HideReadoutToggle(t *testing.T) {
 			}
 			if detail := s.pieChartSections(2); detail.BuildCode != nil || detail.resolveCode() != want {
 				t.Fatalf("PieChart-03 compiled example drifted after toggling HideReadout")
+			}
+			if after := chartControl(t, tt, hide.Name); after.Bounds != hide.Bounds || !tt.HasExactText("100") {
+				t.Fatalf("hiding the strip moved the switch or lost the center total: %+v", after)
+			}
+			tt.ClickAt(hide.Bounds.Center())
+			tt.Frame()
+			if d.HideReadout.Peek() || d.Disabled.Peek() || !tt.HasText("100 kToken") {
+				t.Fatal("repeating the toggle did not restore the readout with interaction enabled")
 			}
 		})
 	}
@@ -357,6 +366,7 @@ func TestPieChart04FilteredReadoutFollowsSelectionAndRestores(t *testing.T) {
 			}
 
 			// Select Terra via keyboard on the plot, keeping keyboard focus intact.
+			missing := chartControl(t, tt, lineCopy(tc.locale, "Missing"))
 			r := plot.Bounds
 			tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tt.Key(0, ui.KeyHome)
@@ -366,6 +376,9 @@ func TestPieChart04FilteredReadoutFollowsSelectionAndRestores(t *testing.T) {
 			tt.Frame()
 			if d.SelectedID.Peek() != "model-2" {
 				t.Fatalf("selected = %q, want model-2", d.SelectedID.Peek())
+			}
+			if after := chartControl(t, tt, missing.Name); after.Bounds != missing.Bounds {
+				t.Fatalf("filter moved settings from %v to %v", missing.Bounds, after.Bounds)
 			}
 
 			// Move pointer over Sol (3 o'clock on the donut ring) while Terra remains selected:
@@ -433,6 +446,112 @@ func TestPieChart04FilteredReadoutFollowsSelectionAndRestores(t *testing.T) {
 			tt.Frame()
 			if d.Chart.InspectedID() != "" || !tt.HasExactText("100") || !tt.HasText("42 kToken") || !tt.HasText("28 kToken") {
 				t.Fatalf("clearing selection did not restore total and full rows: %v", tt.Texts())
+			}
+		})
+	}
+}
+
+func TestPieChart04ResizeFilteredDetails(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/PieChart-04")
+	tt := newGalleryTester(t, s.View, 1440, 1130, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	tt.Frame()
+	plot, ok := tt.AccessByRole(ui.RoleGroup, pieCopy("en", "ChartLabel"))
+	if !ok {
+		t.Fatal("missing chart plot")
+	}
+	tt.ClickAt(plot.Bounds.Center())
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Resize(912, 1130)
+	tt.Frame()
+	d := &s.PieCharts.Forms[3]
+	selected, ok := tt.AccessByRole(ui.RoleGroup, "Terra · 18 kToken")
+	badge, shown := tt.AccessByRole(ui.RoleStatus, pieCopy("en", "Filtered"))
+	if !ok || !shown || !selected.Bounds.Contains(badge.Bounds.Center()) || d.SelectedID.Peek() != "model-2" || tt.HasExactText("42 kToken") {
+		t.Fatalf("lost category filter after resize: %+v, %+v", selected, badge)
+	}
+	target := chartControl(t, tt, lineCopy("en", "Mode2"))
+	tt.ClickAt(chartControl(t, tt, pieCopy("en", "Clear")).Bounds.Center())
+	tt.Frame()
+	row := func(label string) ui.Rect {
+		t.Helper()
+		node, ok := tt.AccessByRole(ui.RoleGroup, label)
+		if !ok || node.Offscreen {
+			t.Fatalf("missing category row %q", label)
+		}
+		return node.Bounds
+	}
+	first, last := row("Sol · 42 kToken"), row("Luna · 12 kToken")
+	if last.Y < first.Y+first.H || target.Bounds != chartControl(t, tt, target.Name).Bounds {
+		t.Fatalf("restoring the second row changed the layout: %v %v", first, last)
+	}
+	checkChartTargets(t, tt, "en", 2, 2, 0)
+	tt.ClickAt(chartControl(t, tt, barCopy("en", "Reverse")).Bounds.Center())
+	tt.Frame()
+	if row("Luna · 12 kToken") != first || row("Sol · 42 kToken") != last {
+		t.Fatal("reversing the chart did not reorder the detail rows")
+	}
+}
+
+func TestPieChart04DetailTracks(t *testing.T) {
+	for _, tc := range []struct {
+		lang        string
+		base, width float32
+	}{
+		{"en", 14, 956},
+		{"zh-Hans", 12, 616},
+		{"en", 16, 592},
+	} {
+		t.Run(fmt.Sprintf("%s/%g", tc.lang, tc.base), func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.setTypographyOptions(func(o *theme.TypographyOptions) { o.BaseSize = tc.base })
+			s.RestoreBrowserLocation("#components/PieChart-04")
+			var stage ui.Element
+			var ctx *ui.Context
+			s.Browser.documentStageProbe = func(id string, el ui.Element) {
+				if id == "usage" {
+					stage, ctx = el, ui.Current()
+				}
+			}
+			tt := newGalleryTester(t, s.View, tc.width, 1130, reducedMotionTesterOptions)
+			tt.SetLocale(tc.lang)
+			tt.Frame()
+			d := &s.PieCharts.Forms[3]
+			typ := theme.TokensPtrFor(s.Appearance.Theme).Typography
+			font := style.Of(style.Font(typ.UIFont), style.FontSize(typ.Body), style.FontFeatures("tnum"))
+			for _, missing := range []bool{false, true} {
+				d.Missing.Set(missing)
+				tt.Frame()
+				var first ui.Rect
+				nodes := tt.AccessAll()
+				for i, detail := range pieDetailRows(pieFixture(0, missing, false, false).Items, d.slots, "", tc.lang) {
+					row, ok := tt.AccessByRole(ui.RoleGroup, detail.label+" · "+detail.value)
+					r := row.Bounds
+					var v ui.Rect
+					for _, node := range nodes {
+						if node.Role == ui.RoleText && node.Name == detail.value && r.Contains(node.Bounds.Center()) {
+							v = node.Bounds
+						}
+					}
+					if !ok || v.Empty() || v.X+v.W > r.X+r.W+0.1 || v.H > ctx.ShapeText(detail.value, font, 0).Height+0.1 {
+						t.Fatalf("detail %q does not fit on one line: %v in %v", detail.value, v, r)
+					}
+					if i == 0 {
+						first = r
+					}
+					if tc.base <= 14 && r.Y != first.Y || r.Y+r.H > stage.Bounds().Y+stage.Bounds().H {
+						t.Fatalf("unexpected detail layout for %q: %v in %v", detail.label, r, stage.Bounds())
+					}
+				}
 			}
 		})
 	}

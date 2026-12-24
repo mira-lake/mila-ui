@@ -197,11 +197,14 @@ func (s *State) barChartSections(index int) documentDetail {
 	d.init()
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:    "usage",
-			Title: barCopy(s.locale, "Usage"),
-			Preview: func(_ float32) {
-				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(860), style.MinWidth(0)).Children(func() { renderBarChart(index, d, false) })
-			},
+			ID:          "usage",
+			Title:       barCopy(s.locale, "Usage"),
+			DirectStage: true,
+			Preview: d.preview(s, chartPreview{
+				maxWidth: 860,
+				complete: func() bool { return d.Chart.SelectedID() == "" },
+				build:    func() { renderBarChart(index, d, false) },
+			}),
 			Settings: func() {
 				lang := ui.Current().Locale()
 				d.controls(func() {
