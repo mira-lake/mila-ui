@@ -87,24 +87,135 @@ func TestCodeEditorGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
 		}
 	}
 }
-func TestCodeEditorGalleryNativeMultiCursorAndDocumentReturn(t *testing.T) {
-	d := newCodeEditorDemo(5)
-	tt := newGalleryTester(t, func() { renderCodeEditor(5, d) }, 620, 480)
-	// Native command through the same state is also used by the demo settings.
-	focusGalleryEditor(t, tt, "report.tsx")
-	d.Views[0].Select(15, 19)
-	d.Views[0].Run(editor.SelectAllMatches)
+func TestCodeEditorGalleryNativeMultiCursor(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeEditor-06")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
 	tt.Frame()
-	tt.Type("value")
-	if strings.Count(d.Views[0].Buffer.String(), "value") != 3 {
-		t.Fatal("native multi-cursor edit did not update all occurrences")
+	view := s.CodeEditors.Forms[5].Views[0]
+	action := editorCopy("en", "SelectAllMatches")
+	message := editorCopy("en", "NoItemMatches")
+	original := view.Buffer.String()
+	tt.UseScreenReader()
+	mustClick(t, tt, action)
+	tt.Type("row")
+	rows := strings.ReplaceAll(original, "item", "row")
+	carets := view.Selections()
+	if got := view.Buffer.String(); got != rows || len(carets) != 3 {
+		t.Fatalf("multi-cursor edit = %q, carets = %v", got, carets)
 	}
+
+	version := view.Version()
+	if got := tt.Announcements(); slices.Contains(got, message) {
+		t.Fatalf("successful selection announced a miss: %v", got)
+	}
+	for attempt := 1; attempt <= 2; attempt++ {
+		mustClick(t, tt, action)
+		if got := tt.Announcements(); !slices.Equal(got, []string{message}) {
+			t.Fatalf("miss %d announced %v, want %q once", attempt, got, message)
+		}
+	}
+	if got := view.Selections(); !slices.Equal(got, carets) || view.Version() != version || view.Buffer.String() != rows {
+		t.Fatalf("miss changed text or carets: %q, %v, want %q, %v", view.Buffer.String(), got, rows, carets)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, message); !ok || !tt.Focused("report.tsx") {
+		t.Fatal("missing no-match feedback or editor focus")
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if got := view.Buffer.String(); got != original || tt.HasExactText(message) {
+		t.Fatalf("undo did not restore matches and clear feedback: %q", got)
+	}
+	if got := tt.Announcements(); slices.Contains(got, message) {
+		t.Fatalf("undo repeated the miss: %v", got)
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	if got := view.Buffer.String(); got != rows {
+		t.Fatalf("redo after a miss = %q, want %q", got, rows)
+	}
+	mustClick(t, tt, action)
+	tt.Type("X")
+	if got := view.Buffer.String(); got != strings.ReplaceAll(rows, "row", "rowX") || tt.HasExactText(message) {
+		t.Fatalf("typing after a miss damaged the text or kept stale feedback: %q", got)
+	}
+
+	tt.Key(0, ui.KeyEscape)
+	if got := view.Selections(); len(got) != 1 {
+		t.Fatalf("Escape left multiple carets: %v", got)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("前缀🙂\n短 \"item\" + \"item\"")
+	mustClick(t, tt, action)
+	tt.Type("value")
+	if got := view.Buffer.String(); got != "前缀🙂\n短 \"value\" + \"value\"" {
+		t.Fatalf("edit after moving the matches = %q", got)
+	}
+}
+
+func TestCodeEditorMultiCursorFeedbackLifetime(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	const detail = "#components/CodeEditor-06"
+	s.RestoreBrowserLocation(detail)
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	tt.UseScreenReader()
+	d := s.CodeEditors.Forms[5]
+	input, view := d.Handles[0], d.Views[0]
+	original := view.Buffer.String()
+	action := editorCopy("en", "SelectAllMatches")
+	mustClick(t, tt, action)
+	tt.Type("row")
+	tt.Key(ui.Shift, ui.KeyLeft)
+	selections := view.Selections()
+	mustClick(t, tt, action)
+	tt.SetLocale("zh-Hans")
+	message := editorCopy("zh-Hans", "NoItemMatches")
+	if d.Handles[0] != input || !tt.Focused("report.tsx") || !slices.Equal(view.Selections(), selections) {
+		t.Fatal("locale change replaced the editor or lost its focus or selections")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, message); !ok || tt.HasExactText(editorCopy("en", "NoItemMatches")) {
+		t.Fatal("locale change did not translate the visible miss")
+	}
+	tt.Announcements()
+	for _, route := range []string{"#components/module/code-editor", "#components", "#components/CodeEditor-07"} {
+		mustClick(t, tt, editorCopy("zh-Hans", "SelectAllMatches"))
+		if got := tt.Announcements(); !slices.Equal(got, []string{message}) {
+			t.Fatalf("before %s: announcements = %v, want %q once", route, got, message)
+		}
+		s.RestoreBrowserLocation(route)
+		tt.Frame()
+		s.RestoreBrowserLocation(detail)
+		tt.Frame()
+		if tt.HasExactText(message) || slices.Contains(tt.Announcements(), message) {
+			t.Fatalf("return from %s revived no-match feedback", route)
+		}
+		if s.CodeEditors.Forms[5].Views[0] != view || !slices.Equal(view.Selections(), selections) {
+			t.Fatalf("return from %s lost the original selections", route)
+		}
+	}
+	mustClick(t, tt, editorCopy("zh-Hans", "SelectAllMatches"))
+	tt.SetLocale("en")
+	if !tt.HasExactText(editorCopy("en", "NoItemMatches")) || !slices.Equal(view.Selections(), selections) {
+		t.Fatal("switching language after navigation lost the current feedback or selections")
+	}
+	focusGalleryEditor(t, tt, "report.tsx")
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if got := view.Buffer.String(); got != original {
+		t.Fatalf("undo after navigation = %q, want %q", got, original)
+	}
+}
+
+func TestCodeEditorGalleryNativeDocumentReturn(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/CodeEditor-10")
-	tt = newGalleryTester(t, s.View, 1440, 1000)
-	d = s.CodeEditors.Forms[8]
+	tt := newGalleryTester(t, s.View, 1440, 1000)
+	d := s.CodeEditors.Forms[8]
 	focusGalleryEditor(t, tt, "main.go")
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("original draft")

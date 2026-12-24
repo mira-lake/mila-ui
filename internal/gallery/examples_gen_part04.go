@@ -4,6 +4,22 @@ package gallery
 
 func compiledGalleryExamplePart04(code string) (string, string, bool) {
 	switch code {
+	case "CodeEditor-13":
+		return `// Outside View: construct the large buffer once on the owning model with LanguageNamed("typescript").
+ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
+	codeeditor.CodeEditor(view, codeeditor.Options{
+		Title:     prop.Str("report.tsx"),
+		Style:     codeblock.CodeStyleMila,
+		ColorMode: codeblock.CodeColorAuto,
+		Controls:  true,
+		Copy:      true,
+		Height:    320,
+	})
+	button.Button("Jump to line 10,000", button.Options{}).OnClick(func() {
+		view.GoTo(editor.Pos{Line: 9999})
+		view.Refresh()
+	})
+})`, "examples/codeeditor/workflows.go", true
 	case "CodeInput-01":
 		return `// Retain digitCode and upperCode via codeinput.NewState(6) on the owning model.
 // Six-digit verification code

@@ -733,7 +733,7 @@ codeeditor.CodeEditor(view, codeeditor.Options{
 	case "CodeEditor-06":
 		return `// Outside View: retain view (*editor.State) with LanguageNamed("typescript").
 ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
-	codeeditor.CodeEditor(view, codeeditor.Options{
+	input := codeeditor.CodeEditor(view, codeeditor.Options{
 		Title:     prop.Str("report.tsx"),
 		Style:     codeblock.CodeStyleMila,
 		ColorMode: codeblock.CodeColorAuto,
@@ -741,10 +741,30 @@ ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Childr
 		Copy:      true,
 		Height:    320,
 	})
-	button.Button("Select all matches", button.Options{}).OnClick(func() {
-		view.Select(15, 19)
+	const message = "No matches for \"item\"."
+	noMatches := ui.NewSignal(false)
+	type source struct {
+		buffer  *editor.Buffer
+		version uint64
+	}
+	ui.Watch(func() source { return source{view.Buffer, view.Version()} }, func(_, _ source) {
+		noMatches.Set(false)
+	})
+	button.Button("Select all \"item\"", button.Options{}).OnClick(func() {
+		input.Focus()
+		const target = "item"
+		// Select and strings.Index both use byte offsets.
+		start := strings.Index(view.Buffer.String(), target)
+		noMatches.Set(start < 0)
+		if start < 0 {
+			ui.Current().Announce(message)
+			return
+		}
+		view.Select(start, start+len(target))
 		view.Run(editor.SelectAllMatches)
 	})
+	ui.Text(message).Role(ui.RoleStatus).Hidden(func() bool { return !noMatches.Get() }).
+		Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
 })`, "examples/codeeditor/codeeditor.go", true
 	case "CodeEditor-07":
 		return `// Outside View: retain view (*editor.State) with LanguageNamed("go").
@@ -865,22 +885,6 @@ codeeditor.CodeEditor(&doc.Editor, codeeditor.Options{
 })
 // Confirmation requires a new authoritative version; newer typing and undo remain.
 // Unknown results keep PendingSave for explicit host reconciliation.`, "examples/codeeditor/workflows.go", true
-	case "CodeEditor-13":
-		return `// Outside View: construct the large buffer once on the owning model with LanguageNamed("typescript").
-ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
-	codeeditor.CodeEditor(view, codeeditor.Options{
-		Title:     prop.Str("report.tsx"),
-		Style:     codeblock.CodeStyleMila,
-		ColorMode: codeblock.CodeColorAuto,
-		Controls:  true,
-		Copy:      true,
-		Height:    320,
-	})
-	button.Button("Jump to line 10,000", button.Options{}).OnClick(func() {
-		view.GoTo(editor.Pos{Line: 9999})
-		view.Refresh()
-	})
-})`, "examples/codeeditor/workflows.go", true
 	}
 	return "", "", false
 }
