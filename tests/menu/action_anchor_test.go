@@ -1,6 +1,7 @@
 package menu_test
 
 import (
+	"image/color"
 	"slices"
 	"testing"
 	"time"
@@ -489,6 +490,14 @@ func TestActionMenuDisabledAnchorTabOrderAccessibilityAndCallerChaining(t *testi
 	if !trig.Disabled {
 		t.Fatalf("ActionMenuOptions.Disabled=true trigger not announced disabled: %+v", trig)
 	}
+	face := func() color.RGBA {
+		return tt.Image().RGBAAt(int(trig.Bounds.Center().X), int(trig.Bounds.Y+5))
+	}
+	rest := face()
+	tt.MoveTo(trig.Bounds.Center())
+	if face() != rest {
+		t.Fatal("disabled menu trigger showed hover feedback")
+	}
 	if err := tt.Focus("Before"); err != nil {
 		t.Fatal(err)
 	}
@@ -542,5 +551,14 @@ func TestActionMenuDisabledAnchorTabOrderAccessibilityAndCallerChaining(t *testi
 	tt.Frame()
 	if !st.IsOpen() {
 		t.Fatal("re-enabled ActionMenu failed to open on click")
+	}
+	tt.MoveTo(menuAccess(t, tt, ui.RoleMenuItem, "Run").Bounds.Center())
+	if face() == rest {
+		t.Fatal("moving into the menu cleared the open trigger")
+	}
+	optDis.Set(true)
+	tt.Frame()
+	if st.IsOpen() || face() != rest {
+		t.Fatal("disabling the menu left the trigger active")
 	}
 }

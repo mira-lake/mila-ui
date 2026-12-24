@@ -4,12 +4,97 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func pointIntoSessionMenu(t *testing.T, tt *ui.Tester, name, source string) {
+	t.Helper()
+	if source == "button" {
+		mustClick(t, tt, galleryText("zh-Hans", "menuContextSessionActions", map[string]any{"name": name}))
+	} else if err := tt.RightClick(name); err != nil {
+		t.Fatal(err)
+	}
+	action, ok := tt.AccessByRole(ui.RoleMenuItem, menuCopy("zh-Hans", "Rename"))
+	if !ok {
+		t.Fatalf("%s: missing menu for %s", source, name)
+	}
+	tt.MoveTo(action.Bounds.Center())
+}
+
+func TestHoldMenuOpenOutlineOnBlack(t *testing.T) {
+	d := newHoldMenuFamily().Form
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tt := newGalleryTester(t, func() {
+		theme.AdoptAppearance(app)
+		renderHoldMenu(&d)
+	}, 720, 540)
+	edges := func() [2]color.RGBA {
+		img := tt.Image()
+		var out [2]color.RGBA
+		for i, id := range contextSessionIDs {
+			row, ok := tt.AccessByRole(ui.RoleListItem, contextSessionName("zh-Hans", id))
+			if !ok {
+				t.Fatalf("missing row %s", id)
+			}
+			out[i] = img.RGBAAt(int(row.Bounds.X+row.Bounds.W/4), int(row.Bounds.Y))
+		}
+		return out
+	}
+	rest := edges()
+	ink := app.Tokens().Action.GhostBorderPressed
+	openEdge := color.RGBA{R: ink.R, G: ink.G, B: ink.B, A: 255}
+	for _, source := range []string{"button", "context"} {
+		// Switch directly from the other row to the current one.
+		for _, i := range []int{1, 0} {
+			id := contextSessionIDs[i]
+			pointIntoSessionMenu(t, tt, contextSessionName("zh-Hans", id), source)
+			want := rest
+			want[i] = openEdge
+			if got := edges(); got != want || got == rest || d.Current.Peek() != "design" {
+				t.Fatalf("%s on %s: open edges %v, want %v", source, id, got, want)
+			}
+		}
+		tt.Key(0, ui.KeyEscape)
+		if got := edges(); got != rest {
+			t.Fatalf("%s: edges after Escape = %v, want %v", source, got, rest)
+		}
+	}
+}
+
+func TestHoldMenuTracksOpenRowWithoutSelectingIt(t *testing.T) {
+	d := newHoldMenuFamily().Form
+	tt := newGalleryTester(t, func() { renderHoldMenu(&d) }, 720, 540)
+	name := contextSessionName("zh-Hans", "release")
+	row, ok := tt.AccessByRole(ui.RoleListItem, name)
+	if !ok {
+		t.Fatal("missing target row")
+	}
+	fill := func() color.RGBA {
+		return tt.Image().RGBAAt(int(row.Bounds.X+row.Bounds.W/4), int(row.Bounds.Y+6))
+	}
+	idle := fill()
+	tt.MoveTo(row.Bounds.Center())
+	hover := fill()
+	if hover == idle {
+		t.Fatal("no hover feedback")
+	}
+	for _, source := range []string{"button", "context"} {
+		pointIntoSessionMenu(t, tt, name, source)
+		if fill() != hover || d.Current.Peek() != "design" {
+			t.Fatalf("%s: opened menu lost the anchor or changed selection", source)
+		}
+		tt.Key(0, ui.KeyEscape)
+		if fill() != idle || d.Rows[1].IsOpen() || d.Rows[1].IsContextOpen() {
+			t.Fatalf("%s: escape did not clear the anchor", source)
+		}
+	}
+}
 
 func TestHoldSessionMenuOriginalTargetAndGallery(t *testing.T) {
 	for _, width := range []int{390, 1440} {
