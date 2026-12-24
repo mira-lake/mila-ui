@@ -25,6 +25,8 @@ const (
 	qStorySpeed2x = "2"
 	qStorySpeed4x = "4"
 
+	qStoryVerifyRow = 2
+
 	// Timeline offsets (ms) at 1x speed.
 	qStoryPrepStartMs      int64 = 300
 	qStoryPrepCmd1EndMs    int64 = 850
@@ -680,6 +682,66 @@ func renderQuestionStoryTurn2(d *toolCallQuestionStoryDemo, nameWidth float32, p
 	pos.prose("prose-5", prose5Body, qStoryProse5Ms)
 }
 
+// Let the conversation above the optional questions absorb the verification
+// fold in its gaps. Only reserve the space that was actually on screen, and
+// only while an answer is outstanding at the same reading width.
+func renderQuestionStoryLead(d *toolCallQuestionStoryDemo, pos *storyClock, content func()) {
+	if d.mode != qStoryModeInteractive {
+		content()
+		return
+	}
+	lead := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Justify(s.SpaceBetween))
+	size := lead.Size()
+	minHeight := ui.NewSignal(float32(0))
+	lead.Style(s.MinHeight(minHeight))
+	// ToolGroup may publish the fold later in the same update. Once the
+	// following prose has been shown, a close is the reader's own action.
+	type layout struct {
+		width                            float32
+		following, pending               bool
+		prepOpen, answerOpen, verifyOpen bool
+		prepRows                         [2]bool
+	}
+	var folding bool
+	ui.Watch(func() layout {
+		p := pos.Get()
+		now := layout{verifyOpen: d.verifyGroup.IsOpen()}
+		if p.elapsed < qStoryProse3Ms {
+			return now
+		}
+		now.following = true
+		now.pending = p.transport.pending > 0
+		now.width = size.Get().Width
+		now.prepOpen = d.prepGroup.IsOpen()
+		now.answerOpen = d.qBlocking.open.Get()
+		for i := range now.prepRows {
+			if row := d.rowOpen[i]; row != nil {
+				now.prepRows[i] = row.Get()
+			}
+		}
+		return now
+	}, func(now, prev layout) {
+		if !now.following {
+			return
+		}
+		if !prev.following && prev.verifyOpen && now.pending {
+			folding = true
+			if now.verifyOpen {
+				ui.AfterFrame(func() { folding = false })
+				return
+			}
+		}
+		if folding && !now.verifyOpen && now.pending {
+			minHeight.Set(size.Peek().Height)
+		} else {
+			// A manual disclosure, resize or final reply releases the gap.
+			minHeight.Set(0)
+		}
+		folding = false
+	})
+	lead.Children(content)
+}
+
 func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIconSettings, active bool) {
 	c := ui.Current()
 	locale := c.Locale()
@@ -724,7 +786,7 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 				d.lastTick = now
 				return pos.nextBeat(d)
 			})
-			renderStoryControls(pos.storyClock, prefs, 6, func() {
+			renderQuestionStoryControls(pos.storyClock, prefs, func() {
 				segmented.Segmented(ui.NewSignal(d.mode), []segmented.SegmentOption{
 					{ID: qStoryModeAuto, Label: text("callQuestionStoryAuto")},
 					{ID: qStoryModeInteractive, Label: text("callQuestionStoryInteractive")},
@@ -743,40 +805,42 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 					OnChange: func(id string) { d.speed = id; d.lastTick = time.Time{}; tick() },
 				})
 			}, func() { d.paused = !d.paused; d.lastTick = time.Time{}; tick() }, func() { d.skipToEnd(frame.now()); reset() }, func() { d.replayFromStart(); reset() })
-			// Turn 1: User opening bubble.
-			speechbubble.Bubble(speechbubble.Options{
-				Text:         prop.Str(text("callQuestionStoryUserTurn1")),
-				Metadata:     prop.Str(galleryText(locale, "callStoryTurn", map[string]any{"turn": 1})),
-				Alignment:    speechbubble.End,
-				MaxWidth:     640,
-				PreviewLines: -1,
+			renderQuestionStoryLead(d, pos.storyClock, func() {
+				// Turn 1: User opening bubble.
+				speechbubble.Bubble(speechbubble.Options{
+					Text:         prop.Str(text("callQuestionStoryUserTurn1")),
+					Metadata:     prop.Str(galleryText(locale, "callStoryTurn", map[string]any{"turn": 1})),
+					Alignment:    speechbubble.End,
+					MaxWidth:     640,
+					PreviewLines: -1,
+				})
+
+				// Prep execution group (peer to standalone question cards below).
+				renderQuestionStorySimpleGroup(d, &d.prepGroup, qStoryProse1Ms, []questionStoryRow{
+					{"prep-viewer", "callTraceRead", "ui/imageviewer/viewer.go", "read", "Viewer actions: open, zoom, close", icons.FileText(), qStoryPrepStartMs, qStoryPrepCmd1EndMs, 0},
+					{"prep-viewport", "callTraceRead", "tests/imageviewer/viewport_test.go", "read", "Viewport sizes: compact, wide", icons.FileText(), qStoryPrepCmd2StartMs, qStoryPrepCmd2EndMs, 1},
+				}, nameWidth, prefs, pos.storyClock)
+
+				pos.prose("prose-1", text("callQuestionStoryProse1"), qStoryProse1Ms)
+
+				// Scenario 1: Blocking native question — top-level standalone card, settles in place.
+				ui.Show(func() bool { return pos.Get().elapsed >= qStoryBlockingAtMs }, func() {
+					node := d.qBlocking.renderQuestion(nameWidth, &m1, prefs, frame, tick)
+					storyRowEnterTransition(node, d.elapsed-qStoryBlockingAtMs < 180 && d.playing)
+				})
+				ui.Show(func() bool { return pos.Get().elapsed >= qStoryProse2Ms }, func() {
+					audience := strings.TrimSpace(d.qBlocking.submittedSummary(m1.question))
+					if audience == "" {
+						audience = text("callAskSeriesCustomers")
+					}
+					pos.prose("prose-2", galleryText(locale, "callQuestionStoryProse2", map[string]any{"audience": audience}), qStoryProse2Ms)
+				})
+
+				// Concurrent background execution group during Turn 1.
+				renderQuestionStorySimpleGroup(d, &d.verifyGroup, qStoryProse3Ms, []questionStoryRow{
+					{"check-image", "callCommand", "file internal/gallery/preview-assets/light-384.png", "command", "PNG image data, 520 x 300, 8-bit/color RGB, non-interlaced", icons.Terminal(), qStoryVerifyStartMs, qStoryVerifyEndMs, qStoryVerifyRow},
+				}, nameWidth, prefs, pos.storyClock)
 			})
-
-			// Prep execution group (peer to standalone question cards below).
-			renderQuestionStorySimpleGroup(d, &d.prepGroup, qStoryProse1Ms, []questionStoryRow{
-				{"prep-viewer", "callTraceRead", "ui/imageviewer/viewer.go", "read", "Viewer actions: open, zoom, close", icons.FileText(), qStoryPrepStartMs, qStoryPrepCmd1EndMs, 0},
-				{"prep-viewport", "callTraceRead", "tests/imageviewer/viewport_test.go", "read", "Viewport sizes: compact, wide", icons.FileText(), qStoryPrepCmd2StartMs, qStoryPrepCmd2EndMs, 1},
-			}, nameWidth, prefs, pos.storyClock)
-
-			pos.prose("prose-1", text("callQuestionStoryProse1"), qStoryProse1Ms)
-
-			// Scenario 1: Blocking native question — top-level standalone card, settles in place.
-			ui.Show(func() bool { return pos.Get().elapsed >= qStoryBlockingAtMs }, func() {
-				node := d.qBlocking.renderQuestion(nameWidth, &m1, prefs, frame, tick)
-				storyRowEnterTransition(node, d.elapsed-qStoryBlockingAtMs < 180 && d.playing)
-			})
-			ui.Show(func() bool { return pos.Get().elapsed >= qStoryProse2Ms }, func() {
-				audience := strings.TrimSpace(d.qBlocking.submittedSummary(m1.question))
-				if audience == "" {
-					audience = text("callAskSeriesCustomers")
-				}
-				pos.prose("prose-2", galleryText(locale, "callQuestionStoryProse2", map[string]any{"audience": audience}), qStoryProse2Ms)
-			})
-
-			// Concurrent background execution group during Turn 1.
-			renderQuestionStorySimpleGroup(d, &d.verifyGroup, qStoryProse3Ms, []questionStoryRow{
-				{"check-image", "callCommand", "file internal/gallery/preview-assets/light-384.png", "command", "PNG image data, 520 x 300, 8-bit/color RGB, non-interlaced", icons.Terminal(), qStoryVerifyStartMs, qStoryVerifyEndMs, 2},
-			}, nameWidth, prefs, pos.storyClock)
 
 			// Scenario 2: In-turn mid-flight reply — top-level standalone card, settles in place.
 			ui.Show(func() bool { return pos.Get().elapsed >= qStoryInTurnAtMs }, func() {

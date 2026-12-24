@@ -110,59 +110,121 @@ func renderToolStyleSelectors(prefs *toolCallIconSettings, onStyleChange func())
 	})
 }
 
-func renderStoryControls(pos *storyClock, prefs *toolCallIconSettings, gap float32, settings, toggle, skip, replay func()) {
-	renderStoryControlsWithStyleChange(pos, prefs, gap, nil, settings, toggle, skip, replay)
+func storyControlsRow() ui.Element {
+	tok := theme.TokensOf()
+	return ui.Row().Key("controls").Style(
+		s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(theme.SpaceTight), s.Padding(theme.SpaceTight, 10),
+		s.Radius(func() float32 { return tok.Get().Radius.Panel }), s.Background(s.Palette.Surface.Alpha(.30)),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(.52)), s.Align(s.Center), s.Justify(s.SpaceBetween),
+	)
+}
+
+// Keep pause or the waiting indicator beside the count. When playback
+// wraps, skip and replay stay together on the trailing line.
+func renderQuestionStoryControls(pos *storyClock, prefs *toolCallIconSettings, settings, toggle, skip, replay func()) {
+	const statusWidth, actionWidth = 192, 112
+	storyControlsRow().Children(func() {
+		renderToolStyleSelectors(prefs, nil)
+		ui.Row().Style(s.MinWidth(0), s.Wrap(true), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(settings)
+		ui.Row().Key("playback").Style(
+			s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(theme.SpaceInline), s.Align(s.Center), s.Justify(s.End),
+		).Children(func() {
+			ui.Row().Style(
+				s.Basis(statusWidth+theme.SpaceInline+actionWidth), s.Grow(1), s.MinWidth(0),
+				s.MinHeight(button.Small.Height()), s.Gap(theme.SpaceInline), s.Align(s.Center),
+			).Children(func() {
+				ui.Row().Style(s.Grow(1), s.MinWidth(0)).Children(func() { renderQuestionStoryStatus(pos) })
+				renderStoryToggle(pos, toggle)
+			})
+			// Budget both actions even while only Replay live is visible.
+			button.ActionGroup().Style(s.Basis(2*actionWidth+theme.SpaceInline), s.MinWidth(0), s.Justify(s.End)).Children(func() {
+				renderStoryActions(pos, skip, replay, s.MinWidth(actionWidth))
+			})
+		})
+	})
+}
+
+func renderQuestionStoryStatus(pos *storyClock) {
+	locale := ui.Current().Locale()
+	tok := theme.TokensOf()
+	ui.DynamicOn(func() int {
+		status := pos.Get().transport
+		if status.playing && !status.paused && !status.waiting {
+			return status.pending
+		}
+		return 0
+	}, func(optionalPending int) {
+		if optionalPending == 0 {
+			return
+		}
+		optText := galleryText(locale, "callQuestionStoryRunningOptionalOne")
+		if optionalPending > 1 {
+			optText = galleryText(locale, "callQuestionStoryRunningOptionalMany", map[string]any{"count": optionalPending})
+		}
+		ui.Row().Key("running-optional-pill").Style(s.Padding(2, 7), s.Radius(func() float32 { return tok.Get().Radius.Control }), s.Gap(5), s.Background(func() s.Color { return tok.Get().Status.Neutral.Surface }), s.BorderWidth(1), s.BorderColor(func() s.Color { return tok.Get().Status.Neutral.Border }), s.Align(s.Center)).Children(func() {
+			ui.Box().Style(s.Width(theme.SpaceInline), s.Height(theme.SpaceInline), s.Radius(theme.RadiusPill), s.Background(func() s.Color { return tok.Get().Status.Info.Mark }), s.NoShrink(true))
+			ui.Text(optText).Style(s.FontSize(func() float32 { return tok.Get().Typography.Micro }), s.FontWeight(500), paintutil.SecondaryText(tok))
+		})
+	})
 }
 
 func renderStoryControlsWithStyleChange(pos *storyClock, prefs *toolCallIconSettings, gap float32, onStyleChange, settings, toggle, skip, replay func()) {
-	locale := ui.Current().Locale()
-	text := func(key string) string { return galleryText(locale, key) }
-	tok := theme.TokensOf()
-	ui.Row().Key("controls").Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(8), s.Padding(8, 10), s.Dynamic(func() s.Attr { return s.Radius(tok.Get().Radius.Panel) }), s.Background(s.Palette.Surface.Alpha(.30)), s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(.52)), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+	storyControlsRow().Children(func() {
 		renderToolStyleSelectors(prefs, onStyleChange)
 		ui.Row().Key("playback").Style(s.MinWidth(0), s.Wrap(true), s.Gap(gap), s.Align(s.Center)).Children(func() {
 			settings()
-			mount.KeyedAny(func() any { return pos.Get().transport }, func(raw any) {
-				status, _ := raw.(storyTransport)
-				optionalPending := status.pending
-				switch {
-				case status.playing:
-					if optionalPending > 0 && !status.paused && !status.waiting {
-						optText := text("callQuestionStoryRunningOptionalOne")
-						if optionalPending > 1 {
-							optText = galleryText(locale, "callQuestionStoryRunningOptionalMany", map[string]any{"count": optionalPending})
-						}
-						ui.Row().Key("running-optional-pill").Style(s.Padding(2, 7), s.Radius(4), s.Gap(5), s.Background(func() s.Color { return tok.Get().Status.Neutral.Surface }), s.BorderWidth(1), s.BorderColor(func() s.Color { return tok.Get().Status.Neutral.Border }), s.Align(s.Center)).Children(func() {
-							ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(func() s.Color { return tok.Get().Status.Info.Mark }), s.NoShrink(true))
-							ui.Text(optText).Style(s.FontSize(11), s.FontWeight(500), paintutil.SecondaryText(tok))
-						})
-					}
-					pauseLabel, pauseIcon := text("callStoryPause"), icons.Pause()
-					if status.paused {
-						pauseLabel, pauseIcon = text("callStoryResume"), icons.Play()
-					}
-					button.Button(pauseLabel, button.Options{
-						Icon:  func() *ui.SVG { return pauseIcon },
-						Style: button.Style{Variant: button.Quiet, Size: button.Small},
-					}).OnClick(toggle)
-				case status.waiting:
-					ui.Row().Key("await-pill").Style(s.Padding(2, 7), s.Radius(4), s.Background(func() s.Color { return tok.Get().Status.Warning.Surface }), s.BorderWidth(1), s.BorderColor(func() s.Color { return tok.Get().Status.Warning.Border }), s.Align(s.Center)).Children(func() {
-						ui.Text(text("callStoryAwaitingInput")).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(func() s.Color { return tok.Get().Status.Warning.Text }))
-					})
-				default:
-					button.Button(text("callStoryReplayLive"), button.Options{
-						Icon: icons.RotateCcw, Style: button.Style{Variant: button.Neutral, Size: button.Small},
-					}).OnClick(replay)
-					return
-				}
-				button.Button(text("callStorySkipToEnd"), button.Options{
-					Icon: icons.SkipForward, Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).OnClick(skip)
-				button.Button(text("callStoryReplay"), button.Options{
-					Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).OnClick(replay)
-			})
+			renderStoryToggle(pos, toggle)
+			renderStoryActions(pos, skip, replay, s.Attr{})
 		})
+	})
+}
+
+func renderStoryToggle(pos *storyClock, toggle func()) {
+	locale := ui.Current().Locale()
+	text := func(key string) string { return galleryText(locale, key) }
+	tok := theme.TokensOf()
+	mount.Keyed(func() storyTransport {
+		status := pos.Get().transport
+		status.pending = 0 // Changing the count must not replace a focused action.
+		return status
+	}, func(status storyTransport) {
+		switch {
+		case status.playing:
+			pauseLabel, pauseIcon := text("callStoryPause"), icons.Pause()
+			if status.paused {
+				pauseLabel, pauseIcon = text("callStoryResume"), icons.Play()
+			}
+			button.Button(pauseLabel, button.Options{
+				Icon:  func() *ui.SVG { return pauseIcon },
+				Style: button.Style{Variant: button.Quiet, Size: button.Small},
+			}).OnClick(toggle)
+		case status.waiting:
+			ui.Row().Key("await-pill").Style(s.Padding(2, 7), s.Radius(func() float32 { return tok.Get().Radius.Control }), s.Background(func() s.Color { return tok.Get().Status.Warning.Surface }), s.BorderWidth(1), s.BorderColor(func() s.Color { return tok.Get().Status.Warning.Border }), s.Align(s.Center)).Children(func() {
+				ui.Text(text("callStoryAwaitingInput")).Style(s.FontSize(func() float32 { return tok.Get().Typography.Micro }), s.FontWeight(500), s.TextColor(func() s.Color { return tok.Get().Status.Warning.Text }))
+			})
+		}
+	})
+}
+
+func renderStoryActions(pos *storyClock, skip, replay func(), replayStyle s.Attr) {
+	locale := ui.Current().Locale()
+	text := func(key string) string { return galleryText(locale, key) }
+	ui.DynamicOn(func() bool {
+		status := pos.Get().transport
+		return status.playing || status.waiting
+	}, func(active bool) {
+		if !active {
+			button.Button(text("callStoryReplayLive"), button.Options{
+				Icon: icons.RotateCcw, Style: button.Style{Variant: button.Neutral, Size: button.Small},
+			}).Style(replayStyle).OnClick(replay)
+			return
+		}
+		button.Button(text("callStorySkipToEnd"), button.Options{
+			Icon: icons.SkipForward, Style: button.Style{Variant: button.Quiet, Size: button.Small},
+		}).OnClick(skip)
+		button.Button(text("callStoryReplay"), button.Options{
+			Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small},
+		}).Style(replayStyle).OnClick(replay)
 	})
 }
 
