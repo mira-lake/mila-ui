@@ -33,22 +33,33 @@ func renderContextMenu(d *menuDemo) {
 	menu.ContextMenu(target, d.Open, groups, menu.ContextMenuOptions{Label: prop.Str(menuCopy(c.Locale(), "ContextLabel")), Disabled: d.Disabled.Get, OnAction: func(id string) { d.Last.Set(menuIntentLabel(groups, id)) }})
 }
 
-func sessionMenuRow(id, name string, current *ui.Signal[string], height float32) ui.Element {
+func sessionMenuRow(id, name string, current *ui.Signal[string], height float32, state *menu.ActionMenuState, content func(ui.Element, *menu.ActionMenuState)) {
 	c := ui.Current()
 	row := button.StyleButton(ui.ButtonBase(), button.Style{Variant: button.Quiet}).Style(s.Width(s.Fill), s.Height(height), s.MinWidth(0)).Role(ui.RoleListItem).Label(name).OnClick(func() { current.Set(id) })
+	// Mount the menu before subscribing to its lazily initialized signals.
+	row.Children(func() { content(row, state) })
 	row.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
-		if current.Get() != id {
+		selected := current.Get() == id
+		open := state.IsOpen() || state.IsContextOpen()
+		if !selected && !open {
 			return s.Attr{}
 		}
-		if tok.Mode == theme.AppearanceBlack {
-			return s.Of(s.Background(tok.Surface.Canvas), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Base))
+		if tok.Traits.StrokeElevation {
+			if open {
+				return s.Of(s.Background(tok.Surface.Canvas), s.BorderColor(tok.Action.GhostBorderPressed), s.Hover())
+			}
+			return s.Of(s.Background(tok.Surface.Canvas), s.BorderColor(tok.Border.Base), s.Hover(s.BorderColor(tok.Border.Strong)))
 		}
-		return s.Background(tok.Selection.Surface)
+		if selected {
+			return s.Of(s.Background(tok.InteractiveSurface(true, open, false)),
+				s.Hover(s.Background(tok.Selection.SurfaceHover)), s.Pressed(s.Background(tok.Selection.SurfacePressed)))
+		}
+		return s.Background(tok.Action.GhostHover)
 	}))
 	rtl := ui.NewMemo(func() bool { return c.Direction() == ui.RightToLeft })
 	row.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		tok := theme.TokensPtrFor(p.Theme())
-		if current.Peek() != id || tok.Mode != theme.AppearanceBlack || r.H <= 16 {
+		if current.Peek() != id || !tok.Traits.StrokeElevation || r.H <= 16 {
 			return
 		}
 		w := theme.BorderWidthStrong
@@ -58,7 +69,6 @@ func sessionMenuRow(id, name string, current *ui.Signal[string], height float32)
 		}
 		p.Fill(ui.Rect{X: x, Y: r.Y + 8, W: w, H: r.H - 16}, p.Theme().Resolve(tok.Selection.Mark), tok.Radius.Micro)
 	})
-	return row
 }
 
 func sessionCurrentLabel(language string, current *ui.Signal[string]) {
@@ -75,8 +85,7 @@ func renderSessionContextMenu(d *menuDemo) {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Role(ui.RoleList).Label(menuCopy(language, "ContextSessionList")).Children(func() {
 			for index, id := range contextSessionIDs {
 				name := contextSessionName(language, id)
-				row := sessionMenuRow(id, name, d.Current, 48)
-				row.Children(func() {
+				sessionMenuRow(id, name, d.Current, 48, &d.Rows[index], func(row ui.Element, state *menu.ActionMenuState) {
 					ui.Icon(icons.MessageSquare()).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault)).AccessHidden(true)
 					ui.Text(name).Style(s.MinWidth(0), s.Grow(1), s.SingleLine(true))
 					getActions, peekActions := memoMenuActions(func() []menu.ActionItem {
@@ -100,7 +109,7 @@ func renderSessionContextMenu(d *menuDemo) {
 						return actions
 					})
 					bindSessionHints(row, peekActions, id)
-					menu.ActionMenu(&d.Rows[index], menu.ActionMenuOptions{ObjectID: prop.Str(id), Title: prop.Str(name), HeaderIcon: brands.OpenAI, TriggerLabel: prop.Str(galleryText(language, "menuContextSessionActions", map[string]any{"name": name})), CancelLabel: prop.Str(menuCopy(language, "CancelConfirm")), Actions: getActions}, row)
+					menu.ActionMenu(state, menu.ActionMenuOptions{ObjectID: prop.Str(id), Title: prop.Str(name), HeaderIcon: brands.OpenAI, TriggerLabel: prop.Str(galleryText(language, "menuContextSessionActions", map[string]any{"name": name})), CancelLabel: prop.Str(menuCopy(language, "CancelConfirm")), Actions: getActions}, row)
 				})
 			}
 		})

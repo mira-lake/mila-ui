@@ -3,6 +3,7 @@ package menu
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -118,9 +119,11 @@ func (sess *actionSession) mountButton(popup *actionPopup) ui.Element {
 		host.syncProbe = ui.Element{}
 	})
 
-	button.StyleButton(trigger, button.Style{
-		Size:    button.Small,
-		Variant: button.Quiet,
+	buttonface.StyleButton(trigger, buttonface.Style{Size: buttonface.Small, Variant: buttonface.Quiet}, buttonface.StyleOpts{
+		Tokens:       host.tokens,
+		ApplySize:    true,
+		TabStop:      prop.True,
+		ForcePressed: a.open,
 	})
 	if sess.disabled != nil {
 		trigger.Style(s.Dynamic(func() s.Attr {
@@ -128,7 +131,7 @@ func (sess *actionSession) mountButton(popup *actionPopup) ui.Element {
 				return s.Attr{}
 			}
 			tok := host.tokens.Get()
-			return s.Of(s.TextColor(tok.Disabled.Text), s.Cursor(s.CursorDefault))
+			return s.Of(s.TextColor(tok.Disabled.Text), s.Cursor(s.CursorDefault), s.Hover(), s.Pressed())
 		}))
 	}
 	bindPropLabel(trigger, popup.label)

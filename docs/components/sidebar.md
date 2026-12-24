@@ -138,13 +138,13 @@ content (preserving the tree guide rail outside the pill, mirrored in RTL);
 top-level rows span full width. In light and dark appearances, a quiet pill
 surface appears on hover and deepens on press (including on arrowless group
 headings), while the selected row uses a persistent `tok.Selection.Surface`
-pill (`SurfaceHover` / `SurfacePressed` on interaction). In pure black, rows
-stay on the black canvas and paint a 1-DIP outline (full-width on top-level
-rows, indented on nested rows): a resting selected row uses
-`tok.Selection.Border`, switching to `tok.Text.Secondary` on hover and
-`tok.Text.Primary` on press (unselected rows use `tok.Border.Subtle` on hover
-and `tok.Border.Strong` on press), while keyboard focus paints the
-`tok.Focus.Ring` focus ring instead. Selected weight and ink identify
+pill (`SurfaceHover` / `SurfacePressed` on interaction). In pure black, the
+selected row keeps the same selection fills beneath a 1-DIP outline.
+The outline uses `tok.Selection.Border` at rest, `tok.Text.Secondary` on hover
+and `tok.Text.Primary` on press. Unselected rows stay black with a 1-DIP
+`tok.Border.Subtle` outline on hover and `tok.Border.Strong` on press.
+Keyboard focus replaces the row outline with `tok.Focus.Ring` and preserves
+the selection fill. Selected weight and ink identify
 the destination, and a `tok.Focus.Ring` outline (full-width on top-level rows,
 indented on nested rows) identifies keyboard focus across all appearances. Full titles are
 available in accessibility and in a tooltip when the title is truncated.

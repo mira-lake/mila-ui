@@ -36,8 +36,7 @@ func renderHoldMenu(d *holdMenuDemo) {
 		sessionCurrentLabel(language, d.Current)
 		for i, id := range contextSessionIDs {
 			name := contextSessionName(language, id)
-			row := sessionMenuRow(id, name, d.Current, 44)
-			row.Children(func() {
+			sessionMenuRow(id, name, d.Current, 44, &d.Rows[i], func(row ui.Element, state *menu.ActionMenuState) {
 				ui.Icon(icons.MessageSquare()).Style(style.Width(theme.IconDefault), style.Height(theme.IconDefault)).AccessHidden(true)
 				ui.Text(name).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 				invoke := func(action string) func(string) {
@@ -45,7 +44,7 @@ func renderHoldMenu(d *holdMenuDemo) {
 						d.Last.Set(galleryText(language, "menuContextObjectIntent", map[string]any{"action": action, "name": contextSessionName(language, originalID)}))
 					}
 				}
-				menu.ActionMenu(&d.Rows[i], menu.ActionMenuOptions{ObjectID: prop.Str(id), Title: prop.Str(name), TriggerLabel: prop.Str(galleryText(language, "menuContextSessionActions", map[string]any{"name": name})), Actions: func() []menu.ActionItem {
+				menu.ActionMenu(state, menu.ActionMenuOptions{ObjectID: prop.Str(id), Title: prop.Str(name), TriggerLabel: prop.Str(galleryText(language, "menuContextSessionActions", map[string]any{"name": name})), Actions: func() []menu.ActionItem {
 					return []menu.ActionItem{
 						{ID: "rename", Label: menuCopy(language, "Rename"), OnInvoke: invoke(menuCopy(language, "Rename"))},
 						{ID: "pin", Label: menuCopy(language, "Pin"), OnInvoke: invoke(menuCopy(language, "Pin"))},
