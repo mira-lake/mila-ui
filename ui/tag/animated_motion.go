@@ -5,7 +5,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -96,40 +95,95 @@ func animatedMarkMotion(reduced, hovered, selected bool) s.Attr {
 	return s.Of(ui.Animate(animatedMarkTransition), s.Scale(scale), s.Rotate(turn))
 }
 
-// The native position spring keeps its velocity on reversal. Soften just
-// the transferring face during the fast part of that movement.
-func animateTransfer(btn ui.Element, selected, reduced func() bool) {
+type animatedReflow struct {
+	soft     *ui.Animated
+	selected bool
+	from     float32
+}
+
+// Compare layout positions within each zone. The available heading
+// moves with the selected tray, and both zones can scroll together.
+func (rt *animatedTagsRuntime) rowOffset(y float32, selected bool) float32 {
+	if selected {
+		return y - rt.flow.LayoutBounds().Y
+	}
+	h := rt.heading.LayoutBounds()
+	return y - (h.Y + h.H)
+}
+
+// The first layout puts each button at its destination while its spring
+// still shows the old position. Check only the reindexed buttons once.
+func (rt *animatedTagsRuntime) finishReflow() {
+	if len(rt.reflows) == 0 {
+		return
+	}
+	if rt.alive && !rt.readReduced() {
+		for btn, move := range rt.reflows {
+			if b := btn.LayoutBounds(); !b.Empty() {
+				dy := rt.rowOffset(b.Y, move.selected) - move.from
+				if dy > animatedTagHeight/2 || dy < -animatedTagHeight/2 {
+					softenTransfer(move.soft)
+				}
+			}
+		}
+	}
+	clear(rt.reflows)
+}
+
+func softenTransfer(soft *ui.Animated) {
+	soft.Play([]ui.Keyframe{
+		{Value: soft.Peek()},
+		{At: theme.DurationPress / 2, Value: 1, Ease: ui.EaseOut},
+		{At: theme.DurationFast, Value: .95},
+		{At: theme.DurationSlow, Value: 0, Ease: ui.EaseInOut},
+	})
+}
+
+func animateTransfer(rt *animatedTagsRuntime, btn ui.Element, id string) {
+	type slot struct {
+		index             int
+		selected, reduced bool
+	}
 	soft := ui.NewAnimated(0, ui.Animation{})
-	readers.WatchInt(func() int {
-		bits := 0
-		if selected() {
-			bits |= 1
+	ui.Watch(func() slot {
+		p := rt.part.Get()
+		entry, ok := p.byID[id]
+		index := entry.index
+		if !entry.selected {
+			index -= p.selected + 1
 		}
-		if reduced() {
-			bits |= 2
-		}
-		return bits
-	}, func(next, prev int) {
-		if next&2 != 0 {
+		return slot{index: index, selected: entry.selected, reduced: !ok || rt.readReduced()}
+	}, func(next, prev slot) {
+		if next.reduced {
+			delete(rt.reflows, btn)
 			soft.Jump(0)
-		} else if (next&1) != (prev&1) && btn.LayoutBounds().W > 0 {
-			soft.Play([]ui.Keyframe{
-				{Value: soft.Peek()},
-				{At: theme.DurationPress, Value: 1, Ease: ui.EaseOut},
-				{At: theme.DurationNormal, Value: 0, Ease: ui.EaseOut},
-			})
+			return
+		}
+		from := btn.LayoutBounds()
+		if from.Empty() {
+			return
+		}
+		if next.selected != prev.selected {
+			delete(rt.reflows, btn)
+			softenTransfer(soft)
+		} else if next.index != prev.index {
+			if rt.reflows == nil {
+				rt.reflows = make(map[ui.Element]animatedReflow)
+			}
+			rt.reflows[btn] = animatedReflow{soft, next.selected, rt.rowOffset(from.Y, next.selected)}
 		}
 	})
 	btn.Style(
 		ui.LivePose(func() s.Transform { return s.Transform{Scale: 1 - .04*soft.Get()} }),
-		ui.LiveOpacity(func() float32 { return 1 - .2*soft.Get() }),
+		ui.LiveOpacity(func() float32 { return 1 - .85*soft.Get() }),
+		// Keep the visible button above a faded face for both paint and input.
 		s.ZIndex(func() int {
-			if soft.Settled() {
-				return 0
+			if soft.Get() > 0 {
+				return -1
 			}
-			return 1
+			return 0
 		}),
-	).Blur(func() float64 { return float64(1.5 * soft.Get()) })
+	).Blur(func() float64 { return float64(animatedTagBlurSigma * soft.Get()) })
 }
 
 // A Show branch stops tracking bindings when it leaves. Retire its

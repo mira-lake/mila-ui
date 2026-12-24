@@ -136,22 +136,25 @@ func (d *tagDemo) selectedVariant() tag.Variant {
 	return tag.Subtle
 }
 
-func (d *tagDemo) commitDraft() {
-	if d.Disabled.Peek() || !d.Editing.Peek() {
-		return
-	}
-	trimmed := strings.TrimSpace(d.Draft.Peek())
+func (d *tagDemo) endEditing() {
 	d.Draft.Set("")
 	d.Editing.Set(false)
 	d.DuplicateLabel.Set("")
+}
+
+func (d *tagDemo) commitDraft() (duplicate string) {
+	if d.Disabled.Peek() || !d.Editing.Peek() {
+		return ""
+	}
+	trimmed := strings.TrimSpace(d.Draft.Peek())
 	if trimmed == "" {
-		return
+		d.endEditing()
+		return ""
 	}
 	items := *d.Items.Peek()
 	for _, existing := range items {
 		if strings.EqualFold(existing.Label, trimmed) {
-			d.DuplicateLabel.Set(existing.Label)
-			return
+			return existing.Label
 		}
 	}
 	id := fmt.Sprintf("custom-%d", d.NextSeq)
@@ -160,6 +163,8 @@ func (d *tagDemo) commitDraft() {
 	copy(next, items)
 	next[len(items)] = editableTagItem{ID: id, Label: trimmed}
 	d.Items.Set(new(next))
+	d.endEditing()
+	return ""
 }
 
 func tagCaption() style.Attr {
@@ -394,6 +399,18 @@ func renderTagCheckable(d *tagDemo, compact bool) {
 func renderTagEditable(d *tagDemo, compact bool) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
+	duplicateNotice := func() string {
+		return tagCopy(c.Locale(), "DuplicateNotice", map[string]any{"label": d.DuplicateLabel.Get()})
+	}
+	submit := func() {
+		if label := d.commitDraft(); label != "" {
+			d.DuplicateLabel.Set(label)
+			if !compact {
+				// A status only announces changes to text it already displayed.
+				c.Announce(duplicateNotice())
+			}
+		}
+	}
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
 		tagRow().Style(style.Width(style.Fill), style.MinWidth(0), style.Justify(style.Center)).Children(func() {
 			labels := make(map[string]string)
@@ -428,19 +445,24 @@ func renderTagEditable(d *tagDemo, compact bool) {
 			var field *ui.TextInputElement
 			editor.Children(func() {
 				field = input.StyleInput(ui.TextInput(d.Draft))
-				field.Placeholder(pickerText("tagNewTagPlaceholder")).OnSubmit(d.commitDraft)
+				field.OnChange(func() { d.DuplicateLabel.Set("") })
+				field.Placeholder(pickerText("tagNewTagPlaceholder")).OnSubmit(submit)
 				field.Label(pickerText("tagNewTagInputLabel")).Style(style.Width(132), style.Height(26), style.Padding(0, 8),
 					paintutil.CaptionSize(tokens))
 				button.Button(pickerText("tagAddConfirm"), button.Options{
 					Style: button.Style{Variant: button.Primary, Size: button.Small},
-				}).Style(style.Height(26), style.Padding(0, 8)).OnClick(d.commitDraft)
+				}).Style(style.Height(26), style.Padding(0, 8)).OnClick(func() {
+					submit()
+					if d.Editing.Peek() {
+						field.Focus()
+					}
+				})
 			})
 			editor.OnShortcut(0, ui.KeyEscape, func() {
 				if field.Composing() || d.Disabled.Peek() {
 					return
 				}
-				d.Draft.Set("")
-				d.Editing.Set(false)
+				d.endEditing()
 			})
 			requestFocus := false
 			ui.Watch(d.Editing.Get, func(editing, _ bool) {
@@ -461,10 +483,8 @@ func renderTagEditable(d *tagDemo, compact bool) {
 			})
 		})
 		if !compact {
-			ui.Show(textDiffers(d.DuplicateLabel, ""), func() {
-				ui.Text(func() string {
-					return tagCopy(c.Locale(), "DuplicateNotice", map[string]any{"label": d.DuplicateLabel.Get()})
-				}).Style(tagCaption())
+			ui.Show(d.Editing, func() {
+				renderInputReservedFeedback(style.Center, textDiffers(d.DuplicateLabel, ""), duplicateNotice)
 			})
 		}
 	})
@@ -479,7 +499,8 @@ func renderTagAnimated(d *tagDemo, compact bool) {
 	})
 	items := func() []tag.AnimatedItem { itemsVer.Get(); return curItems }
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
-		galleryWithReduced(d.Reduced, func() {
+		var tags ui.Element
+		stage := galleryWithReduced(d.Reduced, func() {
 			ui.DynamicOn(func() bool { return !compact && d.ShowClear.Get() }, func(showClear bool) {
 				opts := tag.AnimatedTagsOptions{
 					SelectedTitle: pickerText("tagTransferSelectedTitle"), AvailableTitle: pickerText("tagTransferAvailableTitle"),
@@ -493,11 +514,31 @@ func renderTagAnimated(d *tagDemo, compact bool) {
 						return tag.Neutral
 					},
 				}
-				tag.AnimatedTags(d.TransferSelected, items, opts).Disabled(d.Disabled.Get)
+				tags = tag.AnimatedTags(d.TransferSelected, items, opts).Disabled(d.Disabled.Get)
 			})
 		}, style.Width(style.Fill), style.MinWidth(0))
 		if !compact {
-			ui.Text(func() string {
+			// Reserve two headings and four rows on the stage. Measure only the
+			// tags so a previous reserve cannot inflate a new layout.
+			const minHeight float32 = 224
+			reserve := ui.NewSignal(minHeight)
+			stage.Style(style.MinHeight(reserve.Get))
+			var width float32
+			var locale string
+			ui.AfterFrame(func() {
+				b := tags.LayoutBounds()
+				if b.Empty() {
+					return
+				}
+				language := c.Locale()
+				if b.W != width || language != locale {
+					width, locale = b.W, language
+					reserve.Set(max(minHeight, b.H))
+				} else if b.H > reserve.Peek() {
+					reserve.Set(b.H)
+				}
+			})
+			summary := func() string {
 				selected := d.TransferSelected.Get()
 				names := make([]string, 0, len(selected))
 				all := items()
@@ -513,7 +554,14 @@ func renderTagAnimated(d *tagDemo, compact bool) {
 					return tagCopy(c.Locale(), "TransferSummaryEmpty")
 				}
 				return tagCopy(c.Locale(), "TransferSummaryActive", map[string]any{"items": strings.Join(names, ", ")})
-			}).Style(tagCaption()).Role(ui.RoleStatus)
+			}
+			// The summary can wrap as capabilities are enabled. Leave the
+			// settings in place for a second line without clipping longer text.
+			ui.Column().Style(style.MinWidth(0), theme.Style(func(tok *theme.Tokens) style.Attr {
+				return style.MinHeight(2 * tok.Typography.Caption * theme.LineHeightCaption)
+			})).Children(func() {
+				ui.Text(summary).Style(tagCaption(), style.LineHeight(theme.LineHeightCaption)).Role(ui.RoleStatus)
+			})
 		}
 	})
 }
@@ -527,7 +575,12 @@ func (s *State) tagSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID: "usage", Title: tagCopy(s.locale, "Usage"),
 			Preview: func(_ float32) {
-				col := ui.Column().Style(style.MaxWidth(560), style.MinWidth(0))
+				maxWidth := float32(560)
+				if index == 6 {
+					// Leave room for four ordinary transfer tags and the tray insets.
+					maxWidth = 576
+				}
+				col := ui.Column().Style(style.MaxWidth(maxWidth), style.MinWidth(0))
 				if index == 2 || index == 5 || index == 6 {
 					col.Style(style.Width(style.Fill))
 				}

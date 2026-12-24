@@ -43,16 +43,16 @@ func renderAnimatedSelectedHeader(rt *animatedTagsRuntime) {
 // so changing the number of lines needs only one layout.
 func renderAnimatedFlow(rt *animatedTagsRuntime) {
 	const beforeHeading = animatedTagInset - animatedTagGap
-	var heading ui.Element
 	flow := ui.Row().Style(
 		s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Align(s.Center),
 		s.Padding(animatedTagInset, animatedTagInset, 0), s.Gap(animatedTagGap),
 	)
+	rt.flow = flow
 	flow.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !heading.Valid() || !flow.Valid() {
+		if !rt.heading.Valid() || !flow.Valid() {
 			return
 		}
-		_, y, ok := flow.WindowToLocal(heading.LocalToWindow(0, 0))
+		_, y, ok := flow.WindowToLocal(rt.heading.LocalToWindow(0, 0))
 		if !ok {
 			return
 		}
@@ -73,7 +73,8 @@ func renderAnimatedFlow(rt *animatedTagsRuntime) {
 				renderAnimatedPill(rt, id)
 				return
 			}
-			heading = ui.Row().Style(
+			// The count and title must not intercept a reversal mid-flight.
+			rt.heading = ui.Row().IgnoreInput(true).Style(
 				s.Width(s.Percent(100)), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Align(s.Center),
 				s.Padding(beforeHeading+theme.SpaceGroup, 0, theme.SpaceTight-animatedTagGap),
 				s.Dynamic(func() s.Attr {
@@ -94,7 +95,7 @@ func renderAnimatedFlow(rt *animatedTagsRuntime) {
 }
 
 func renderAnimatedHint(rt *animatedTagsRuntime, label func() string) ui.Element {
-	return ui.Row().Style(
+	return ui.Row().IgnoreInput(true).Style(
 		s.Width(s.Percent(100)), s.MinWidth(0), s.MinHeight(animatedTagHeight), s.Align(s.Center),
 		s.Dynamic(func() s.Attr {
 			return animatedMotionAttr(rt.readReduced(), animatedEmptyTransition, animatedEmptyEnterAttr, animatedEmptyExitAttr)

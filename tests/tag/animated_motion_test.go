@@ -11,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -63,6 +64,67 @@ func TestAnimatedTagsFlightAndReversal(t *testing.T) {
 	if end := point("Remove Code Search"); end != start || changes != 1 || tt.Timers() != 0 {
 		t.Fatalf("landed at %v, want %v, changes %d, timers %d", end, start, changes, tt.Timers())
 	}
+}
+
+func TestAnimatedTagsRepeatClickAfterSiblingReflow(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
+			selected := ui.NewSignalFunc([]string{"search", "terminal", "git"}, slices.Equal)
+			tt := testkit.New(t, func() {
+				tag.AnimatedTags(selected, sampleAnimatedItems(), tag.AnimatedTagsOptions{})
+			}, testkit.WithSize(560, 400), testkit.WithReduceMotion(reduced))
+			tt.SetLocale("en")
+			pt := tt.MustAccessByRole(ui.RoleButton, "Add SQL Query").Bounds.Center()
+			tt.ClickAt(pt)
+			if !reduced {
+				tt.Advance(theme.DurationNormal)
+			}
+			if b := tt.MustAccessByRole(ui.RoleButton, "Add Code Patch").Bounds; !b.Contains(pt) {
+				t.Fatalf("expected neighbor at %v, got %v", pt, b)
+			}
+			tt.ClickAt(pt)
+			if got := selected.Peek(); !slices.Equal(got, []string{"search", "terminal", "git", "sql"}) {
+				t.Fatalf("repeated click transferred a neighbor: %v", got)
+			}
+			tt.Advance(time.Second)
+			// Some platforms count a second press even after the spring settles.
+			tt.PressButton(pt, 0, 2)
+			tt.ReleaseButton(pt, 0)
+			if got := selected.Peek(); !slices.Equal(got, []string{"search", "terminal", "git", "sql"}) {
+				t.Fatalf("platform double click transferred a neighbor: %v", got)
+			}
+			tt.ClickAt(pt)
+			if got := selected.Peek(); !slices.Equal(got, []string{"search", "terminal", "git", "sql", "patch"}) {
+				t.Fatalf("neighbor not editable after reflow: %v", got)
+			}
+		})
+	}
+}
+
+func TestAnimatedTagsCrossingKeepsVisibleNeighborClickable(t *testing.T) {
+	items := append(sampleAnimatedItems(),
+		tag.AnimatedItem{ID: "diff", Label: "Diff Review", Icon: icons.Layers()},
+		tag.AnimatedItem{ID: "long", Label: "Multi-line Flex Wrap Reflow Verification", Icon: icons.Sparkles()},
+	)
+	selected := ui.NewSignalFunc([]string{"search", "terminal", "git"}, slices.Equal)
+	tt := testkit.New(t, func() {
+		tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{})
+	}, testkit.WithSize(576, 420))
+	tt.SetLocale("en")
+	tt.MustClick("Add Multi-line Flex Wrap Reflow Verification")
+	for range 12 {
+		moving := tt.MustAccessByRole(ui.RoleButton, "Remove Multi-line Flex Wrap Reflow Verification").Bounds
+		neighbor := tt.MustAccessByRole(ui.RoleButton, "Add Web Browser").Bounds.Center()
+		if moving.Contains(neighbor) {
+			tt.ClickAt(neighbor)
+			if got := selected.Peek(); !slices.Equal(got, []string{"search", "terminal", "git", "long", "browser"}) {
+				t.Fatalf("faded tag intercepted the visible button at %v: %v", neighbor, got)
+			}
+			return
+		}
+		tt.Frame()
+	}
+	t.Fatal("the transfer did not cross the neighboring button")
 }
 
 func TestAnimatedTagsInterruptAndSnap(t *testing.T) {

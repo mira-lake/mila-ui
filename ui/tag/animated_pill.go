@@ -141,7 +141,10 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 
 	btn := ui.ButtonBase().Label(actionLabel).Disabled(itemDisabled).DimDisabled(false)
 	rt.buttons[id] = btn
-	ui.OnCleanup(func() { delete(rt.buttons, id) })
+	ui.OnCleanup(func() {
+		delete(rt.buttons, id)
+		delete(rt.reflows, btn)
+	})
 	bindAnimatedAction(rt, btn, mount.OwnerGeneration(entry.Get), func(pointer bool) { rt.transfer(id, pointer) })
 	btn.OnKey(func(k ui.KeyEvent) bool {
 		if k.Mods != 0 || (k.Key != ui.KeyDelete && k.Key != ui.KeyBackspace) {
@@ -171,7 +174,7 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 	btn.Style(s.Dynamic(func() s.Attr {
 		return animatedPillStyle(rt.tokens.Get(), *entry.Get(), *palette.Get(), rt.readReduced())
 	}))
-	animateTransfer(btn, selected, rt.readReduced)
+	animateTransfer(rt, btn, id)
 	// A raw Themed scope can repaint before the scoped token binding
 	// catches up. Resolve a symbolic seed against this paint's palette.
 	btn.Draw(func(p *ui.Painter, r ui.Rect) {
