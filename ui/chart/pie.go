@@ -147,7 +147,12 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 			reading := func() string {
 				g := geometry.Get()
 				if item, _, ok := s.core.Item(active.Get()); ok && !effDisabled.Get() {
-					return chartcore.FormatPieReading(item.Label, g, item.Values[0], format, prop.ReadText(o.Unit), i18n.TextFor(c.Locale(), "lineMissing", nil))
+					unit := prop.ReadText(o.Unit)
+					text := chartcore.FormatPieReading(item.Label, g, item.Values[0], format, unit, i18n.TextFor(c.Locale(), "lineMissing", nil))
+					if s.filteredShare(g) {
+						text += " · " + i18n.TextFor(c.Locale(), "pieTotal", nil) + " " + chartcore.WithUnit(format(g.Total), unit)
+					}
+					return text
 				}
 				return ""
 			}
@@ -262,7 +267,7 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 				missingText := i18n.TextFor(c.Locale(), "lineMissing", nil)
 				unit := prop.ReadText(o.Unit)
 				if !o.HideReadout {
-					pieReadoutStrip(c, s, g, activeID, status, format, unit, missingText)
+					pieReadoutStrip(c, s, g, area.Size(), activeID, status, format, unit, missingText)
 				}
 				if status != "" && activeID != "" {
 					ui.Text(status).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center))
@@ -273,16 +278,35 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 	})
 }
 
-func pieReadoutStrip(c *ui.Context, s *PieChartState, g *chartcore.PieGeometry, activeID, status string, format func(float64) string, unit, missingText string) {
+func (s *PieChartState) filteredShare(g *chartcore.PieGeometry) bool {
+	return len(g.Visible) < len(s.core.Legend.Series()) && chartcore.PieStatus(g) == chartcore.PieStatusOK
+}
+
+func pieReadoutStrip(c *ui.Context, s *PieChartState, g *chartcore.PieGeometry, plot ui.Reader[ui.Size], activeID, status string, format func(float64) string, unit, missingText string) {
 	t := *theme.TokensOf().Get()
-	ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center), style.Gap(8), style.MinHeight(26)).Children(func() {
+	filtered := s.filteredShare(g)
+	strip := ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center), style.Gap(8), style.MinHeight(26))
+	// Allow room for the share, value and a readable label. Reserve both
+	// lines even at rest so inspection cannot move a centered plot.
+	if filtered && plot.Get().Width < 26*t.Typography.Caption {
+		strip.Style(style.MinHeight(2 * (t.Typography.Caption*theme.LineHeightCaption + theme.SpaceMicro)))
+		if activeID != "" {
+			strip.Style(style.Direction(style.Vertical), style.Gap(theme.SpaceMicro))
+		}
+	}
+	strip.Children(func() {
 		if activeID != "" {
 			if item, idx, ok := s.core.Item(activeID); ok {
 				color := seriesColorAt(&s.core.Legend, s.itemColors, t, idx)
 				value, share := chartcore.FormatPieItem(g, item.Values[0], format, unit, missingText)
-				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(color))
-				ui.Text(item.Label).Style(style.FontSize(t.Typography.Caption), style.FontWeight(500), style.TextColor(t.Text.Primary))
-				ui.Text(value).Style(style.FontSize(t.Typography.Caption), style.FontWeight(600), style.TextColor(t.Text.Primary), style.FontFeatures("tnum"))
+				if filtered {
+					share = i18n.TextFor(c.Locale(), "pieVisibleShare", map[string]any{"share": share})
+				}
+				ui.Row().Style(style.Gap(8), style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.Align(style.Center)).Children(func() {
+					ui.Box().Style(style.NoShrink(true), style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(color))
+					ui.Text(item.Label).Style(style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(t.Typography.Caption), style.FontWeight(500), style.TextColor(t.Text.Primary))
+					ui.Text(value).Style(style.NoShrink(true), style.SingleLine(true), style.FontSize(t.Typography.Caption), style.FontWeight(600), style.TextColor(t.Text.Primary), style.FontFeatures("tnum"))
+				})
 				tag.Tag(share, tag.Options{
 					Size:       tag.Micro,
 					Pill:       true,

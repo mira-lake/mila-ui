@@ -218,6 +218,7 @@ func (m *TrendMotionState) retarget(data TrendSnapshot, xs []float32, y Linear, 
 
 // CollectTrendReadoutPoints populates caller-provided scratch slices with visible
 // curve samples in plot-local coordinates and active anchor Y positions at selected.
+// A NaN Y preserves the X of a gap next to a visible point without adding a marker there.
 func CollectTrendReadoutPoints(
 	anchorsDst []float32,
 	curveDst []Point2D,
@@ -237,13 +238,24 @@ func CollectTrendReadoutPoints(
 		if s.hidden[series.ID] {
 			continue
 		}
-		n := min(len(series.Values), len(xs))
-		for i := range n {
-			val := series.Values[i]
-			if g != nil && k < len(g.High) && i < len(g.High[k]) {
-				val = g.High[k][i]
+		values := series.Values
+		if g != nil && k < len(g.High) && len(g.High[k]) == len(values) {
+			values = g.High[k]
+		}
+		n := min(len(values), len(xs))
+		visible := func(i int) bool {
+			if i < 0 || i >= n {
+				return false
 			}
+			yf := y.At(values[i])
+			return yf >= 0 && yf <= 1
+		}
+		for i := range n {
+			val := values[i]
 			if math.IsNaN(val) {
+				if visible(i-1) || visible(i+1) {
+					curveDst = append(curveDst, Point2D{X: xs[i] * plotW, Y: float32(val)})
+				}
 				continue
 			}
 			yf := y.At(val)

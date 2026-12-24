@@ -116,6 +116,44 @@ func TestBarChartTargetLinePixelSnappedAndLegendPresent(t *testing.T) {
 	}
 }
 
+func TestBarChartMissingAndZeroWithTarget(t *testing.T) {
+	var s chart.BarChartState
+	data := barData()
+	data.Targets = []chart.BarChartTarget{{CategoryID: "c", Label: "Goal", Value: 12}}
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tt := newReducedPlotTester(t, func() {
+		theme.AdoptAppearance(black)
+		chart.BarChart(&s, chart.BarChartOptions{Label: prop.Str("Usage plot")})
+	}, 640, 420)
+	target, ok := tt.AccessNamed("Goal: 12")
+	if !ok {
+		t.Fatal("missing target")
+	}
+	r := target.Bounds
+	plot, _ := tt.AccessByRole(ui.RoleGroup, "Usage plot")
+	zero, ok := tt.AccessNamed("Second, Usage: 0")
+	if !ok {
+		t.Fatal("missing zero mark")
+	}
+	x, y := int(r.X+r.W/4), int((r.Y+plot.Bounds.Y+plot.Bounds.H)/2)
+	before := tt.Image().RGBAAt(x, y)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y})
+	if !hasReadoutPair(tt, "Usage", "缺测") || !hasReadoutPair(tt, "Goal", "12") {
+		t.Fatalf("missing reading or target: %v", tt.Texts())
+	}
+	img := tt.Image()
+	if after := img.RGBAAt(x, y); before != after {
+		t.Fatalf("empty category filled on hover: %v -> %v", before, after)
+	}
+	bottom := int(plot.Bounds.Y+plot.Bounds.H) - 1
+	if img.RGBAAt(int(zero.Bounds.Center().X), bottom) == img.RGBAAt(x, bottom) {
+		t.Fatal("zero hairline indistinguishable from missing data at the baseline")
+	}
+}
+
 func TestAreaChartOverlayOLEDGraduallyFadesToTransparent(t *testing.T) {
 	var s chart.AreaChartState
 	if err := s.Replace(chart.AreaChartSnapshot{

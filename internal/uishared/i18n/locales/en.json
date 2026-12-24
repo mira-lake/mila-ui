@@ -739,6 +739,7 @@
   "passwordShow": "Show password",
   "pieTotal": "Visible total",
   "pieUnknown": "A visible category is missing; composition is unknown. Hide missing categories to inspect the known composition.",
+  "pieVisibleShare": "{share} of visible total",
   "pieZero": "The visible total is 0; composition shares are undefined.",
   "presenceAccessible": "{name}, {status}",
   "presenceBusy": "Busy",

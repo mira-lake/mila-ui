@@ -243,6 +243,12 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 				p.Fill(box, t.Chart.Threshold, snap(size)/2)
 				continue
 			}
+			// A zero on the plot boundary must keep its full hairline inside the clip.
+			if v.horizontal {
+				box.X = max(r.X, min(box.X, r.X+r.W-box.W))
+			} else {
+				box.Y = max(r.Y, min(box.Y, r.Y+r.H-box.H))
+			}
 		}
 		color := t.Chart.Grid
 		if !v.zero {

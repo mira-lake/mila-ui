@@ -902,6 +902,7 @@
   "passwordShow": "显示密码",
   "pieTotal": "可见合计",
   "pieUnknown": "存在缺测，组成比例未知；可用图例隐藏缺测分类后查看。",
+  "pieVisibleShare": "占可见合计 {share}",
   "pieZero": "可见总量为 0，暂无组成比例。",
   "presenceAccessible": "{name}，{status}",
   "presenceBusy": "繁忙",
