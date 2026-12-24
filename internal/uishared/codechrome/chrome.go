@@ -292,7 +292,7 @@ func FindBar(bar ui.Element, f *editor.FindBar) {
 		)
 	}
 	panel := FindSurface(ui.Column()).Style(s.Width(s.Fill))
-	PanelRenderer{}.buildFindBar(panel, f, false)
+	PanelRenderer{}.buildFindBar(panel, f, false, nil)
 }
 
 // OverlayFindBar builds the shared find controls anchored to the host's
@@ -304,6 +304,12 @@ func OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float
 
 // OverlayFindBar renders the anchored find panel with document-bound actions.
 func (p PanelRenderer) OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float32]) {
+	p.EditorFindBar(bar, f, hostWidth, nil)
+}
+
+// EditorFindBar also notifies the editor of explicit match navigation,
+// including a step back to the only match.
+func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float32], step func()) {
 	c := ui.Current()
 	winSize := c.Size()
 	var widthReader ui.Reader[float32]
@@ -318,46 +324,42 @@ func (p PanelRenderer) OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWid
 	}))
 
 	if bar.Valid() {
-		bar.Style(
-			s.Position(s.Absolute),
-			s.Attach(s.AnchorTopEnd, s.AnchorTopEnd),
-			s.Margin(0),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				var t *ui.Theme
-				if tok != nil {
-					t = tok.Native
+		// The native bar survives closing and reopening its contents. Apply
+		// constants from this panel's watch so the bar keeps one style layer.
+		bar.Style(s.Position(s.Absolute), s.Attach(s.AnchorTopEnd, s.AnchorTopEnd), s.Margin(0))
+		type anchor struct{ top, end, width float32 }
+		ui.Watch(func() anchor {
+			tok := tokens.Get()
+			var t *ui.Theme
+			if tok != nil {
+				t = tok.Native
+			}
+			topInset := float32(4)
+			rightInset := float32(14)
+			if t != nil {
+				topInset = t.Space(1)
+				if t.ScrollbarStyle.TrackWidth > 0 {
+					rightInset = max(rightInset, t.ScrollbarStyle.TrackWidth+4)
 				}
-				topInset := float32(4)
-				rightInset := float32(14)
-				if t != nil {
-					topInset = t.Space(1)
-					if t.ScrollbarStyle.TrackWidth > 0 {
-						rightInset = max(rightInset, t.ScrollbarStyle.TrackWidth+4)
+			}
+			winW := winSize.Get().Width
+			hw := winW
+			if widthReader != nil {
+				if w := widthReader.Get(); w > 0 {
+					if hw <= 0 || w < hw {
+						hw = w
 					}
 				}
-				winW := winSize.Get().Width
-				hw := winW
-				if widthReader != nil {
-					if w := widthReader.Get(); w > 0 {
-						if hw <= 0 || w < hw {
-							hw = w
-						}
-					}
-				}
-				const leftSafe = float32(6)
-				const maxPanelW = float32(360)
-				panelW := min(maxPanelW, max(float32(0), hw-2-rightInset-leftSafe))
-				return s.Of(
-					s.Top(topInset),
-					s.InsetEnd(rightInset),
-					s.Width(panelW),
-					s.MaxWidth(panelW),
-				)
-			}),
-		)
+			}
+			const leftSafe = float32(6)
+			const maxPanelW = float32(360)
+			panelW := min(maxPanelW, max(float32(0), hw-2-rightInset-leftSafe))
+			return anchor{topInset, rightInset, panelW}
+		}, func(a, _ anchor) {
+			bar.Style(s.Top(a.top), s.InsetEnd(a.end), s.Width(a.width), s.MaxWidth(a.width))
+		})
 	}
-	p.buildFindBar(panel, f, false)
+	p.buildFindBar(panel, f, false, step)
 }
 
 // DockedFindBar renders the shared find controls as a full-width strip docked
@@ -391,31 +393,27 @@ func (p PanelRenderer) DockedFindBar(f *editor.FindBar, topBorder bool) ui.Eleme
 			s.Padding(4, 8),
 		)
 	}))
-	p.buildFindBar(panel, f, true)
+	p.buildFindBar(panel, f, true, nil)
 	return panel
 }
 
-func handleFindStepKey(k ui.KeyEvent, f *editor.FindBar) bool {
+func findStepKey(key ui.Key, mods ui.Modifiers) bool {
 	if ui.Cmd == ui.Super {
-		switch {
-		case k.Key == ui.KeyG && k.Mods == ui.Cmd:
-			f.Next()
-			return true
-		case k.Key == ui.KeyG && k.Mods == ui.Shift|ui.Cmd:
-			f.Previous()
-			return true
-		}
+		return key == ui.KeyG && mods&^ui.Shift == ui.Cmd
+	}
+	return key == ui.KeyF3 && mods&^ui.Shift == 0
+}
+
+func handleFindStepKey(k ui.KeyEvent, f *editor.FindBar) bool {
+	if !findStepKey(k.Key, k.Mods) {
 		return false
 	}
-	switch {
-	case k.Key == ui.KeyF3 && k.Mods == 0:
-		f.Next()
-		return true
-	case k.Key == ui.KeyF3 && k.Mods == ui.Shift:
+	if k.Mods&ui.Shift != 0 {
 		f.Previous()
-		return true
+	} else {
+		f.Next()
 	}
-	return false
+	return true
 }
 
 func (p PanelRenderer) findOptionToggle(c *ui.Context, tokens ui.Reader[*theme.Tokens], labelKey, mark string, on *ui.Signal[bool]) {
@@ -435,7 +433,7 @@ func (p PanelRenderer) findOptionToggle(c *ui.Context, tokens ui.Reader[*theme.T
 	})
 }
 
-func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, docked bool) {
+func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, docked bool, step func()) {
 	c := ui.Current()
 	winHidden := c.WindowHidden()
 	alive := true
@@ -448,6 +446,22 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, docked 
 	var queryEl *ui.TextInputElement
 	var replaceEl *ui.TextInputElement
 	var queryKeys *overlay.PreeditTracker
+
+	previous, next := f.Previous, f.Next
+	if step != nil {
+		previous = func() { f.Previous(); step() }
+		next = func() { f.Next(); step() }
+		// Leave dispatch to the native fields and bar. Buttons report only
+		// accepted activations, regardless of pointer or keyboard input.
+		panel.ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind != ui.InputKeyDown || winHidden.Peek() {
+				return
+			}
+			if findStepKey(ev.Key, ev.Mods) || ev.Key == ui.KeyEnter && queryEl.Element.Focused() && !queryKeys.Marked() {
+				step()
+			}
+		})
+	}
 
 	if docked {
 		panel.OnKey(func(k ui.KeyEvent) bool {
@@ -501,8 +515,8 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, docked 
 			statusStyle = append(statusStyle, s.TextAlign(s.End), s.Padding(0, 4))
 		}
 		ui.Text(f.Status()).Role(ui.RoleStatus).Tooltip(f.Status()).Style(statusStyle...)
-		p.action(QuietTool(i18n.Live(c, "codeBlockPrevious"), icons.ArrowUp()).Style(s.Shrink(0)), f.Previous)
-		p.action(QuietTool(i18n.Live(c, "codeBlockNext"), icons.ArrowDown()).Style(s.Shrink(0)), f.Next)
+		p.action(QuietTool(i18n.Live(c, "codeBlockPrevious"), icons.ArrowUp()).Style(s.Shrink(0)), previous)
+		p.action(QuietTool(i18n.Live(c, "codeBlockNext"), icons.ArrowDown()).Style(s.Shrink(0)), next)
 		if docked {
 			closeBtn()
 		}

@@ -124,4 +124,179 @@ func TestCodeEditorChainedRTLFlipsFindBarToLogicalEnd(t *testing.T) {
 	if panel.Bounds.X+panel.Bounds.W > hostRight-200 {
 		t.Fatalf("chained RTL Find panel stayed on right instead of flipping to logical end: %+v", panel.Bounds)
 	}
+	tt.Type("count")
+	tt.Frame()
+	code := tt.MustAccessByRole(ui.RoleTextField, "editor.ts").Bounds
+	hit, _ := state.Rect(state.Selection().Start())
+	if got := tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds; got.X != panel.Bounds.X || got.Y < code.Y+hit.Y+hit.H {
+		t.Fatalf("logical-end panel %+v covered the match at %+v", got, hit)
+	}
+}
+
+func TestCodeEditorFindRevealsCoveredMatch(t *testing.T) {
+	line := strings.Repeat(" ", 50) + "match"
+	state := editor.State{Buffer: editor.NewBuffer(line + strings.Repeat("\n", 15) + line), NoScrollPastEnd: true}
+	tt := testkit.New(t, func() {
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: prop.Str("Source"), Controls: true})
+	}, testkit.WithSize(720, 480))
+	tt.SetLocale("en")
+	height := state.ViewportHeight()
+	tt.MustClick("Find and replace")
+	tt.Type("match")
+	// Accessibility can already report the new bounds while the old panel
+	// still paints over the match. Check the first image, too.
+	first := tt.Image()
+	tt.Frame()
+	check := func() ui.Rect {
+		t.Helper()
+		panel := tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds
+		code := tt.MustAccessByRole(ui.RoleTextField, "Source").Bounds
+		sel := state.Selection()
+		start, _ := state.Rect(sel.Start())
+		end, _ := state.Rect(sel.End())
+		hit := ui.Rect{X: code.X + start.X, Y: code.Y + start.Y, W: end.X - start.X, H: start.H}
+		if state.SelectedText() != "match" || hit.Empty() || hit.Intersect(code) != hit || !hit.Intersect(panel).Empty() {
+			t.Fatalf("selection %v at %+v, editor %+v, panel %+v", sel, hit, code, panel)
+		}
+		return panel
+	}
+	panel := check()
+	code := tt.MustAccessByRole(ui.RoleTextField, "Source").Bounds
+	start, _ := state.Rect(state.Selection().Start())
+	x, y := int(code.X+start.X+start.W), int(code.Y+start.Y+start.H/2)
+	if got, want := first.RGBAAt(x, y), tt.Image().RGBAAt(x, y); got != want {
+		t.Fatalf("match pixel changed after the panel moved: %v, want %v", got, want)
+	}
+	if !tt.Focused("Find text") {
+		t.Fatal("revealing a match took focus from the query")
+	}
+	for _, label := range []string{"Next match", "Previous match"} {
+		before := state.Selection()
+		tt.MustClick(label)
+		tt.Frame()
+		if state.Selection() == before {
+			t.Fatalf("%s did not change the selection", label)
+		}
+		if got := check(); got != panel {
+			t.Fatalf("%s moved the panel from %+v to %+v", label, panel, got)
+		}
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !state.Focused() || state.ViewportHeight() != height {
+		t.Fatal("closing Find did not restore the document's focus and viewport")
+	}
+}
+
+func TestCodeEditorFindScrollsCoveredMatchBeforeMovingPanel(t *testing.T) {
+	rows := strings.Repeat("row\n", 25)
+	state := editor.State{Buffer: editor.NewBuffer(rows + strings.Repeat(" ", 50) + "hit\n" + rows)}
+	tt := testkit.New(t, func() {
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: prop.Str("Source"), Controls: true})
+	}, testkit.WithSize(720, 480))
+	tt.SetLocale("en")
+	tt.MustClick("Find and replace")
+	panel := tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds
+	code := tt.MustAccessByRole(ui.RoleTextField, "Source").Bounds
+	state.ScrollTo(24)
+	tt.Type("hit")
+	check := func() {
+		t.Helper()
+		tt.Frame()
+		hit, _ := state.Rect(state.Selection().Start())
+		if got := tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds; got != panel ||
+			state.SelectedText() != "hit" || code.Y+hit.Y < panel.Y+panel.H || hit.Y+hit.H > code.H {
+			t.Fatalf("expected visible match below fixed panel %+v, got panel %+v and match %+v", panel, got, hit)
+		}
+	}
+	check()
+	step := func(mods ui.Modifiers, key ui.Key) {
+		t.Helper()
+		state.ScrollTo(24)
+		tt.Frame()
+		if state.ScrollY() != state.LineTop(24) {
+			t.Fatal("Find interfered with manual scrolling")
+		}
+		tt.Key(mods, key)
+		check()
+	}
+	state.ScrollTo(24)
+	tt.MustClick("Find text")
+	tt.Frame()
+	if state.ScrollY() != state.LineTop(24) {
+		t.Fatal("clicking the query field scrolled the document")
+	}
+	step(0, ui.KeyEnter)
+	mods, key := ui.Modifiers(0), ui.KeyF3
+	if ui.Cmd == ui.Super {
+		mods, key = ui.Cmd, ui.KeyG
+	}
+	step(mods, key)
+	step(mods|ui.Shift, key)
+	tt.MustFocus("Next match")
+	step(0, ui.KeySpace)
+	focusNativeCode(t, tt.Tester, "Source")
+	state.ScrollTo(24)
+	tt.Frame()
+	tt.MustClick("Next match")
+	check()
+	focusNativeCode(t, tt.Tester, "Source")
+	step(mods, key)
+	step(ui.Cmd, ui.KeyF)
+}
+
+func TestCodeEditorFindLeavesRoomForText(t *testing.T) {
+	height := ui.NewSignal(float32(240))
+	source := strings.Repeat("\n", 5) + strings.Repeat(" ", 50) + "hit"
+	state := editor.State{Buffer: editor.NewBuffer(source), NoScrollPastEnd: true}
+	tt := testkit.New(t, func() {
+		codeeditor.CodeEditor(&state, codeeditor.Options{Controls: true}).Style(s.Height(height))
+	}, testkit.WithSize(720, 480))
+	tt.SetLocale("en")
+	tt.MustClick("Find and replace")
+	top := tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds.Y
+	tt.Type("hit")
+	tt.Frame()
+	hit, _ := state.Rect(state.Selection().Start())
+	if hit.Y < 0 || float64(hit.Y+hit.H) > state.ViewportHeight() || state.ScrollY() <= 0 {
+		t.Fatalf("match at %+v, viewport %v, scroll %v", hit, state.ViewportHeight(), state.ScrollY())
+	}
+	height.Set(146)
+	tt.Frame()
+	if state.ViewportHeight() < float64(hit.H) {
+		t.Fatalf("resize left less than one row: %v DIP", state.ViewportHeight())
+	}
+	if tt.FrameRequested() {
+		tt.Frame()
+	}
+	if state.ViewportHeight() != 146 || tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds.Y != top {
+		t.Fatalf("resize did not release the panel inset: %v DIP", state.ViewportHeight())
+	}
+}
+
+func TestCodeEditorFindRevealsFirstWrappedRow(t *testing.T) {
+	match := strings.Repeat("n", 100)
+	state := editor.State{Buffer: editor.NewBuffer(strings.Repeat(" ", 50) + match), SoftWrap: true}
+	tt := testkit.New(t, func() {
+		codeeditor.CodeEditor(&state, codeeditor.Options{Controls: true})
+	}, testkit.WithSize(720, 480))
+	tt.SetLocale("en")
+	tt.MustClick("Find and replace")
+	top := tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds.Y
+	tt.Type(match)
+	tt.Frame()
+	start, _ := state.Rect(state.Selection().Start())
+	end, _ := state.Rect(state.Selection().End())
+	if start.Y == end.Y || state.SelectedText() != match || top+start.Y+start.H >= tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds.Y {
+		t.Fatal("first row of the wrapped selection remained under Find")
+	}
+	state.FitContent = true
+	state.Refresh()
+	tt.Frame()
+	if tt.FrameRequested() {
+		tt.Frame()
+	}
+	if tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds.Y != top {
+		t.Fatal("FitContent retained the previous panel offset")
+	}
 }
