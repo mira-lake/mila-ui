@@ -104,6 +104,51 @@ func TestFilterInteractivePreviewAndCompiledExamples(t *testing.T) {
 	}
 }
 
+func TestFilterSidebarResults(t *testing.T) {
+	st := New()
+	defer st.Close()
+	st.ComponentsOnly = true
+	st.RestoreBrowserLocation("#components/Filter-02")
+	tt := newGalleryTester(t, st.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	check := func(summary, row string) {
+		t.Helper()
+		if !tt.HasText(summary) || !tt.HasText(row) {
+			t.Fatalf("missing %q or %q for %+v", summary, row, st.Filters.Forms[1].Conditions)
+		}
+	}
+	check("Runs · 2 of 5", "#103 · Orion · Running")
+	mustClick(t, tt, "Add filter")
+	mustClick(t, tt, "Project")
+	mustClick(t, tt, "Atlas · Research workspace")
+	check("Runs · 1 of 5", "#105 · Nova · Running")
+	if tt.HasText("#103 · Orion · Running") {
+		t.Fatal("narrowing the project left an unmatched run visible")
+	}
+	mustClick(t, tt, "Add filter")
+	mustClick(t, tt, "Run status")
+	mustClick(t, tt, "Idle")
+	check("Runs · 0 of 5", "No runs match these filters.")
+	mustClick(t, tt, "Refresh project options")
+	if !tt.HasText(filterCopy("en", "filterDemoUnavailable")) || tt.HasText("No runs match these filters.") {
+		t.Fatal("unavailable project was treated as a valid empty query")
+	}
+	mustClick(t, tt, "Refresh project options")
+	check("Runs · 0 of 5", "No runs match these filters.")
+	mustClick(t, tt, "Clear all")
+	check("Runs · 5 of 5", "#101 · Nova · Idle")
+	mustClick(t, tt, "Replace conditions")
+	check("Runs · 2 of 5", "#102 · Local program · Failed")
+	mustClick(t, tt, "Refresh project options")
+	if !tt.HasText(filterCopy("en", "filterDemoUnavailable")) || tt.HasText("#102 · Local program · Failed") {
+		t.Fatal("unavailable project did not suspend results")
+	}
+	mustClick(t, tt, "Refresh project options")
+	check("Runs · 2 of 5", "#102 · Local program · Failed")
+	tt.SetLocale("zh-Hans")
+	check("运行记录 · 2 / 5", "#102 · 本地程序 · 失败")
+}
+
 func TestFilterStageTitlesDoNotRepeatPageHeading(t *testing.T) {
 	s := New()
 	defer s.Close()

@@ -132,6 +132,12 @@ func TestStepperCodeCurrentConfigurationAndMessages(t *testing.T) {
 			}
 		}
 	}
+	for _, language := range []string{"zh-Hans", "en"} {
+		detail := stepCopy(language, "Failure")
+		if !strings.Contains(detail, stepCopy(language, "Retry")) || !strings.Contains(detail, galleryText(language, "documentExample01")) {
+			t.Fatalf("%s failure detail should point to the retry button in settings: %q", language, detail)
+		}
+	}
 	// Lookup success alone permits fallback; require the actual owning language.
 	for _, key := range []string{"navSteppers", "stepFlowLabel", "stepTodoTitle", "stepTodoDescription", "stepInspect", "stepUsage", "stepDetails", "stepReduced", "stepDisabled", "stepUpdateLabel", "stepAdvance", "stepFail", "stepRetry", "stepReplace", "stepInspectFeedback", "stepUpdating", "stepFailure", "stepUpdatesTitle", "stepUpdatesContract", "stepContractTitle", "stepContract"} {
 		for _, language := range []string{"zh-Hans", "en"} {
@@ -346,6 +352,34 @@ func TestStepperSelectableNearbyFixedViewingStatusAndProgress(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestStepperFailureHintFollowsSettings(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components?q=Stepper-05")
+	tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	checkPreview := func() {
+		t.Helper()
+		if !tt.HasExactText(stepCopy("en", "FailureSummary")) || tt.HasText("Simulate retry") {
+			t.Fatal("preview without settings should only describe the failure")
+		}
+	}
+	checkPreview()
+	mustClick(t, tt, "Open example")
+	mustClick(t, tt, "Simulate retry")
+	if tt.HasText(stepCopy("en", "Failure")) {
+		t.Fatal("retry left the failure hint visible")
+	}
+	mustClick(t, tt, "Reload example")
+	if !tt.HasExactText(stepCopy("en", "Failure")) {
+		t.Fatal("reloading the detail did not restore its retry hint")
+	}
+	mustClick(t, tt, "View all 7")
+	mustClick(t, tt, "Jump to 05 · Error Stepper")
+	checkPreview()
 }
 
 func TestStepperErrorNearbyRetryFeedback(t *testing.T) {

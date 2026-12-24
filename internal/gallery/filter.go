@@ -1,11 +1,15 @@
 package gallery
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/filter"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type filterFamily struct{ Forms, Previews, Modules [3]filterDemo }
@@ -48,29 +52,144 @@ func (d *filterDemo) init() {
 	d.Conditions = []filter.Condition{{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}}, {ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}}}
 }
 
+func (d *filterDemo) conditions() []filter.Condition {
+	d.conditionVersion.Get()
+	return d.Conditions
+}
+
+const filterSidebarWidth = 320
+
 func renderFilter(d *filterDemo, index int) {
 	c := ui.Current()
 	stacked, menuStyle := filterLayout(index)
 	d.init()
 	col := ui.Column().Style(style.Width(style.Fill), style.Gap(18))
 	if stacked {
-		col.Style(style.MaxWidth(320))
+		col.Style(style.MaxWidth(filterSidebarWidth))
 	}
 	col.Children(func() {
-		conditions := func() []filter.Condition {
-			d.conditionVersion.Get()
-			return d.Conditions
-		}
 		fields := func() []filter.Field { return filterFields(c.Locale(), d.Retired.Get()) }
 		ui.Watch(d.Revision.Get, func(next, prev uint64) {
 			if next != prev {
 				d.Editor.Dismiss()
 			}
 		})
-		filter.Editor(&d.Editor, conditions, fields, filter.Options{
+		filter.Editor(&d.Editor, d.conditions, fields, filter.Options{
 			Stacked: stacked, MenuStyle: menuStyle, OnChange: d.setConditions,
 		})
 	})
+}
+
+type filterRun struct {
+	id, project, status, unread, model string
+	hoursAgo                           int
+}
+
+var filterActivityHours = map[string]int{"24h": 24, "7d": 7 * 24, "30d": 30 * 24}
+
+var filterRuns = [...]filterRun{
+	{"#105", "p1", "running", "true", "model-a", 1},
+	{"#104", "p2", "running", "false", "program", 4},
+	{"#103", "p2", "running", "true", "model-b", 26},
+	{"#102", "p1", "failed", "true", "program", 72},
+	{"#101", "p2", "idle", "false", "model-a", 240},
+}
+
+// Each validated Choice has one value, including the status facet.
+func (r filterRun) matches(conditions []filter.Condition) bool {
+	for _, cond := range conditions {
+		value := cond.Values[0]
+		var match bool
+		switch cond.Field {
+		case "project":
+			match = r.project == value
+		case "status":
+			match = r.status == value
+		case "unread":
+			match = r.unread == value
+		case "model":
+			match = r.model == value
+		case "activity":
+			match = r.hoursAgo <= filterActivityHours[value]
+		}
+		if cond.Operator == "neq" {
+			match = !match
+		}
+		if !match {
+			return false
+		}
+	}
+	return true
+}
+
+func renderFilterStage(d *filterDemo, index int) {
+	if index != 1 {
+		renderFilter(d, index)
+		return
+	}
+	ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Start), style.Justify(style.Center), style.Gap(theme.SpaceSection)).Children(func() {
+		ui.Column().Style(style.Width(filterSidebarWidth), style.MaxWidth(style.Percent(100))).Children(func() { renderFilter(d, index) })
+		renderFilterRuns(d)
+	})
+}
+
+func renderFilterRuns(d *filterDemo) {
+	d.init()
+	c, tokens := ui.Current(), theme.TokensOf()
+	fields := ui.NewMemoFunc(func() []filter.Field { return filterFields(c.Locale(), d.Retired.Get()) }, nil)
+	results := ui.NewMemoFunc(func() []filterRun {
+		conditions := d.conditions()
+		if len(filter.Validate(fields.Get(), conditions)) != 0 {
+			return nil // An unavailable filter is distinct from a valid query with no matches.
+		}
+		matches := make([]filterRun, 0, len(filterRuns))
+		for _, run := range filterRuns {
+			if run.matches(conditions) {
+				matches = append(matches, run)
+			}
+		}
+		return matches
+	}, func(a, b []filterRun) bool {
+		return (a == nil) == (b == nil) && slices.Equal(a, b)
+	})
+	// Reserve one line per run so clearing filters keeps Settings in place.
+	ui.Column().Style(style.Width(240), style.MaxWidth(style.Percent(100)), style.Gap(theme.SpaceInline),
+		style.MinHeight(func() float32 {
+			line := tokens.Get().Typography.Body * theme.LineHeightBody
+			return line + float32(len(filterRuns))*(line+theme.SpaceInline)
+		}),
+	).Children(func() {
+		ui.Text(func() string {
+			runs := results.Get()
+			if runs == nil {
+				return filterCopy(c.Locale(), "filterDemoUnavailable")
+			}
+			return galleryText(c.Locale(), "filterDemoRuns", map[string]any{"count": len(runs), "total": len(filterRuns)})
+		}).Role(ui.RoleStatus).Style(paintutil.PrimaryLabel(tokens))
+		ui.Show(func() bool { return results.Get() != nil && len(results.Get()) == 0 }, func() {
+			ui.Text(browserLabel("filterDemoNoRuns")).Style(paintutil.SecondaryBody(tokens))
+		})
+		ui.For(results, func(run filterRun) string { return run.id }, func(run filterRun) {
+			ui.Text(func() string {
+				f := fields.Get()
+				return run.id + " · " + filterOptionLabel(f, "model", run.model) + " · " + filterOptionLabel(f, "status", run.status)
+			}).Key(run.id).Style(paintutil.SecondaryBody(tokens))
+		})
+	})
+}
+
+func filterOptionLabel(fields []filter.Field, field, value string) string {
+	for _, f := range fields {
+		if f.ID != field {
+			continue
+		}
+		for _, option := range f.Options {
+			if option.ID == value {
+				return option.Label
+			}
+		}
+	}
+	return ""
 }
 
 func filterSettings(d *filterDemo) {
@@ -96,7 +215,7 @@ func filterCatalogEntry(index int) CatalogEntry {
 				Stages: []documentStage{{
 					ID:       "usage",
 					Title:    galleryText(s.locale, [...]string{"filterDemoClickHint", "selectUsage", "filterDemoCascadingHint"}[index]),
-					Preview:  func(_ float32) { renderFilter(d, index) },
+					Preview:  func(_ float32) { renderFilterStage(d, index) },
 					Settings: func() { filterSettings(d) },
 				}},
 				Code: compiledExample(filterCodes[index]),
