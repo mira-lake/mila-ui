@@ -137,6 +137,9 @@ func (v *dropzoneView) mountPrompt(zoneRadius *ui.Animated) {
 			if drag {
 				return s.CursorCopy
 			}
+			if v.options.OnPickFiles == nil {
+				return s.CursorDefault
+			}
 			return s.CursorPointer
 		}),
 		s.Disabled(s.Cursor(s.CursorDefault)),
@@ -151,9 +154,11 @@ func (v *dropzoneView) mountPrompt(zoneRadius *ui.Animated) {
 	})
 	btn.Label(headingText)
 
-	btn.OnHover(func(over bool) {
-		v.promptHovered.Set(over && v.availableNow())
-	})
+	if v.options.OnPickFiles != nil {
+		btn.OnHover(func(over bool) {
+			v.promptHovered.Set(over && v.availableNow())
+		})
+	}
 	mount.BindGuardedClick(btn, nil, func() {
 		v.activatePicker()
 	})
