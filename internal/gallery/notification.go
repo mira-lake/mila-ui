@@ -50,6 +50,8 @@ type notificationFamily struct {
 	Stack                    notification.State
 	Collapsible              *ui.Signal[bool]
 	TopEnd                   *ui.Signal[bool]
+	active                   *ui.Set[string]
+	pager                    ui.Element
 	pagerHeight              *ui.Signal[float32]
 	actions                  *ui.Signal[noticeActionBounds]
 	Forms, Modules, Previews [7]notificationDemo
@@ -65,9 +67,25 @@ func (d *notificationDemo) init() {
 func (f *notificationFamily) init() {
 	if f.Collapsible == nil {
 		f.Collapsible, f.TopEnd = ui.NewSignal(false), ui.NewSignal(false)
+		f.active = ui.NewSet[string]()
 		f.pagerHeight = ui.NewSignal(float32(0))
 		f.actions = ui.NewSignal(noticeActionBounds{})
 	}
+}
+
+// Track IDs so a replacement keeps the same slot and every dismissal,
+// including expiration and eviction, releases it.
+func (f *notificationFamily) show(n notification.Notice) {
+	var id string
+	onClose := n.OnClose
+	n.OnClose = func() {
+		f.active.Delete(id)
+		if onClose != nil {
+			onClose()
+		}
+	}
+	id = f.Stack.Show(n)
+	f.active.Add(id)
 }
 
 func (f *notificationFamily) viewportOptions(toolbarHeight, width, height float32) notification.NotificationViewportOptions {
@@ -93,7 +111,7 @@ func (f *notificationFamily) viewportOptions(toolbarHeight, width, height float3
 // Bind clearance without replacing the live stack on navigation.
 func (f *notificationFamily) avoidBrowserControls(viewport ui.Element) {
 	window, stack := ui.Current().Size(), viewport.Size()
-	viewport.Style(style.Dynamic(func() style.Attr {
+	clearance := func() style.Attr {
 		pager := f.pagerHeight.Get()
 		if pager == 0 {
 			return style.Attr{}
@@ -111,6 +129,15 @@ func (f *notificationFamily) avoidBrowserControls(viewport ui.Element) {
 			}
 		}
 		return style.Of(style.MarginTop(top-browserToolbarHeight), style.MaxHeight(max(0, bottom-top-theme.SpaceTight)))
+	}
+	// Closing the last notice starts its exit. Keep it in place and stop
+	// following layout and scroll until another notice opens.
+	var last style.Attr
+	viewport.Style(style.Dynamic(func() style.Attr {
+		if f.active.Len() != 0 {
+			last = clearance()
+		}
+		return last
 	}))
 }
 
@@ -134,7 +161,7 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) ui.Elemen
 		if index == 6 {
 			s.NoticeFamily.TopEnd.Set(d.topEnd.Peek())
 		}
-		s.NoticeFamily.Stack.Show(o)
+		s.NoticeFamily.show(o)
 	}
 	button := func(key, label string, variant uibutton.Variant, fn func()) {
 		uibutton.Button(label, uibutton.Options{Style: uibutton.Style{Variant: variant}}).Key(key).OnClick(fn)

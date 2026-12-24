@@ -102,9 +102,17 @@ func TestNotificationUpdateLeavesPagerAccessible(t *testing.T) {
 	if !tt.HasText("Notification-05") || !tt.HasText(finish.Name) {
 		t.Fatal("page navigation failed or dismissed the updated notice")
 	}
+	if card, ok := tt.AccessByRole(ui.RoleStatus, finish.Name); !ok || card.Bounds.Y != finish.Bounds.Y {
+		t.Fatalf("notice moved on the first frame after paging: before=%v after=%v", finish.Bounds, card.Bounds)
+	}
 	mustClick(t, tt, "Close notification")
 	if tt.HasText(finish.Name) {
 		t.Fatal("updated notice remained after close")
+	}
+	s.RestoreBrowserLocation("#components/Notification-04")
+	tt.Frame()
+	if tt.FrameRequested() {
+		t.Fatal("remounting the pager after closing the last notice requested another frame")
 	}
 }
 
@@ -144,6 +152,9 @@ func TestNotificationFollowsWrappedPagerAndRestoresSpace(t *testing.T) {
 	tt.ClickAt(ui.Point{X: next.Center().X, Y: next.Y + next.H - 2})
 	if !tt.HasText("Notification-05") {
 		t.Fatal("cannot click the lower edge of the wrapped pager")
+	}
+	if card, ok := tt.AccessByRole(ui.RoleStatus, noticeCopy("en", "StartTitle")); !ok || card.Bounds.Y < next.Y+next.H {
+		t.Fatalf("notice did not clear the wrapped pager on navigation: card=%v next=%v", card.Bounds, next)
 	}
 	tt.SetZoom(1)
 	tt.Resize(1024, 720)
