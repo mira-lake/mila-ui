@@ -119,20 +119,17 @@ func (d *composerConversationDemo) buildMessage(ev composer.SubmitEvent) compose
 	return msg
 }
 
-func (d *composerConversationDemo) submit(locale string, ev composer.SubmitEvent) {
+func (d *composerConversationDemo) submit(ev composer.SubmitEvent) {
 	defer d.tray.changed.Notify()
 	d.toolbar.picker = nil
 	d.voice.cancelRecording()
-	c := ui.Current()
-	if locale == "" {
-		locale = c.Locale()
-	}
+	locale := ui.Current().Locale()
 	state := &d.toolbar.Composer
 	token, args := splitComposerCommand(ev.Text)
 	switch {
 	case token == "/compact" && args == "":
 		state.ReplaceDraft("")
-		d.requestCompaction(locale)
+		d.requestCompaction()
 		return
 	case d.tray.runUtility(locale, token, args):
 		state.ReplaceDraft("")
@@ -145,22 +142,16 @@ func (d *composerConversationDemo) submit(locale string, ev composer.SubmitEvent
 	switch {
 	case shouldQueue:
 		state.EnqueueSubmission(ev)
-		if d.preferences.QueueEnabled.Get() {
-			d.tray.LastDetail = d.queueFeedback(locale)
-		} else {
-			d.tray.LastDetail = galleryText(locale, "composerConversationQueuedFallback", map[string]any{
-				"count": state.OrchestrationTurnCount(),
-			})
-		}
+		d.setQueueReceipt("queue-change", locale)
 		if !running && !compacting && (!d.preferences.QueueEnabled.Get() || !d.queuePaused) {
-			d.dispatchNext(locale, false)
+			d.dispatchNext(false)
 		}
 	default:
 		d.appendMessage(d.buildMessage(ev))
 		if !running {
 			d.tray.startTurn()
 		}
-		d.tray.LastDetail = galleryText(locale, "composerConversationSent")
+		d.tray.LastAction, d.tray.LastDetail = "sent", galleryText(locale, "composerConversationSent")
 	}
 	state.ClearDraft()
 	d.toolbar.Files.Clear()
@@ -168,51 +159,78 @@ func (d *composerConversationDemo) submit(locale string, ev composer.SubmitEvent
 
 func (d *composerConversationDemo) queueFeedback(locale string) string {
 	state := &d.toolbar.Composer
-	return galleryText(locale, "composerOrchFeedbackQueue", map[string]any{
+	messages := state.OrchestrationMessageCount()
+	if messages == 0 {
+		if block, ok := state.NextDispatchableBlock(); ok && block.Kind == composer.TurnBlockBarrier {
+			return galleryText(locale, "composerConversationCompactQueued")
+		}
+		return ""
+	}
+	if !d.preferences.QueueEnabled.Get() {
+		return galleryText(locale, "composerConversationQueuedFallback", map[string]any{"count": messages})
+	}
+	counts := map[string]any{
 		"turns":    state.OrchestrationTurnCount(),
-		"messages": state.OrchestrationMessageCount(),
-	})
+		"messages": messages,
+	}
+	counts["summary"] = i18n.TextFor(locale, "composerOrchSummary", counts)
+	return galleryText(locale, "composerConversationQueue", counts)
 }
 
-func (d *composerConversationDemo) requestCompaction(locale string) {
-	defer d.tray.changed.Notify()
-	c := ui.Current()
-	if locale == "" {
-		locale = c.Locale()
+func (d *composerConversationDemo) setQueueReceipt(action, locale string) {
+	var detail string
+	switch action {
+	case "queue-change":
+		detail = d.queueFeedback(locale)
+	case "add-barrier":
+		detail = galleryText(locale, "composerConversationCompactQueued")
+	case "queue-pause":
+		if !d.preferences.QueueEnabled.Get() {
+			detail = d.queueFeedback(locale)
+		} else if d.queuePaused {
+			detail = composerOrchCopy(locale, "FeedbackQueuePaused")
+		} else {
+			detail = composerOrchCopy(locale, "FeedbackQueueResumed")
+		}
+	case "dispatch-paused":
+		detail = composerOrchCopy(locale, "FeedbackDispatchPaused")
+	case "reject-merge":
+		detail = composerOrchCopy(locale, "FeedbackRejectBarrier")
+	default:
+		return
 	}
+	d.tray.LastAction, d.tray.LastDetail = action, detail
+}
+
+func (d *composerConversationDemo) requestCompaction() {
+	defer d.tray.changed.Notify()
 	d.toolbar.Composer.EnqueueBarrier("/compact")
-	d.tray.LastDetail = composerOrchCopy(locale, "FeedbackAddBarrier")
+	d.setQueueReceipt("add-barrier", ui.Current().Locale())
 	if _, running := d.tray.workingExecution(); !running && d.toolbar.Compaction.Phase != meter.ContextCompactionRunning {
-		d.dispatchNext(locale, false)
+		d.dispatchNext(false)
 	}
 }
 
-func (d *composerConversationDemo) dispatchNext(locale string, fromComplete bool) bool {
+func (d *composerConversationDemo) dispatchNext(fromComplete bool) bool {
 	defer d.tray.changed.Notify()
-	c := ui.Current()
-	if locale == "" {
-		locale = c.Locale()
-	}
 	if d.preferences.QueueEnabled.Get() && d.queuePaused {
 		return false
 	}
 	if block, ok := d.toolbar.Composer.PopNextBlock(); ok {
-		d.dispatch(locale, block, false, fromComplete)
+		d.dispatch(block, false, fromComplete)
 		return true
 	}
 	if d.toolbar.Composer.HasActiveCheckout() {
 		d.tray.WorkingExecKey = "waiting"
-		d.tray.LastDetail = composerOrchCopy(locale, "FeedbackDispatchPaused")
+		d.setQueueReceipt("dispatch-paused", ui.Current().Locale())
 	}
 	return false
 }
 
-func (d *composerConversationDemo) dispatch(locale string, block composer.TurnBlock, steer, fromComplete bool) {
+func (d *composerConversationDemo) dispatch(block composer.TurnBlock, steer, fromComplete bool) {
 	defer d.tray.changed.Notify()
-	c := ui.Current()
-	if locale == "" {
-		locale = c.Locale()
-	}
+	d.tray.LastAction = "dispatch"
+	locale := ui.Current().Locale()
 	if block.Kind == composer.TurnBlockBarrier {
 		d.tray.startTurn()
 		d.toolbar.startCompaction(locale)
@@ -427,7 +445,7 @@ func (d *composerConversationDemo) options(locale string, compact bool, cfg comp
 			Context: composer.ContextOptions{
 				State:        toolbar.Context,
 				ReserveLabel: prop.Str(windowCopy(locale, "Reserve")),
-				OnCompact:    func() { d.requestCompaction(locale) },
+				OnCompact:    d.requestCompaction,
 			},
 			OnAction: func(id string) {
 				if id == "add-files" && pickFiles != nil {
@@ -444,21 +462,20 @@ func (d *composerConversationDemo) options(locale string, compact bool, cfg comp
 				defer d.tray.changed.Notify()
 
 				d.queuePaused = paused
+				d.setQueueReceipt("queue-pause", ui.Current().Locale())
 				if paused {
-					d.tray.LastDetail = composerOrchCopy(locale, "FeedbackQueuePaused")
 					return
 				}
-				d.tray.LastDetail = composerOrchCopy(locale, "FeedbackQueueResumed")
 				_, running := d.tray.workingExecution()
 				if !running && d.toolbar.Compaction.Phase != meter.ContextCompactionRunning {
-					d.dispatchNext(locale, false)
+					d.dispatchNext(false)
 				}
 			},
 			OnSteer: func(block composer.TurnBlock) {
 				defer d.tray.changed.Notify()
 
 				d.suppressQueueFeedback = true
-				d.dispatch(locale, block, true, false)
+				d.dispatch(block, true, false)
 			},
 			OnChange: func() {
 				defer d.tray.changed.Notify()
@@ -467,11 +484,11 @@ func (d *composerConversationDemo) options(locale string, compact bool, cfg comp
 					d.suppressQueueFeedback = false
 					return
 				}
-				d.tray.LastDetail = d.queueFeedback(locale)
+				d.setQueueReceipt("queue-change", ui.Current().Locale())
 			},
 			OnReject: func(string) {
 				defer d.tray.changed.Notify()
-				d.tray.LastDetail = composerOrchCopy(locale, "FeedbackRejectBarrier")
+				d.setQueueReceipt("reject-merge", ui.Current().Locale())
 			},
 		},
 		OnEditor: func(el *ui.TextAreaElement) {
@@ -484,7 +501,7 @@ func (d *composerConversationDemo) options(locale string, compact bool, cfg comp
 				}
 			})
 		},
-		OnSubmit: func(ev composer.SubmitEvent) { d.submit(locale, ev) },
+		OnSubmit: d.submit,
 		OnStop: func() {
 			defer d.tray.changed.Notify()
 
@@ -492,13 +509,12 @@ func (d *composerConversationDemo) options(locale string, compact bool, cfg comp
 			if d.hasQueuedWork() {
 				d.queuePaused = true
 			}
-			d.tray.LastDetail = galleryText(locale, "composerConversationStopped")
+			d.tray.LastAction, d.tray.LastDetail = "stopped", galleryText(ui.Current().Locale(), "composerConversationStopped")
 		},
 	}
 }
 
 func (d *composerConversationDemo) bindPlayback(stage ui.Element, compact bool) {
-	locale := ui.Current().Locale()
 	d.suppressQueueFeedback = false
 	d.preferences.bindDraftShortcuts()
 	d.preferences.bindSendMode(&d.toolbar.Composer, true)
@@ -506,8 +522,8 @@ func (d *composerConversationDemo) bindPlayback(stage ui.Element, compact bool) 
 	d.voice.schedule(stage, &d.toolbar.Composer)
 	d.toolbar.bindCompaction(stage, func() {
 		d.tray.WorkingExecKey = "completed"
-		d.tray.LastDetail = d.toolbar.LastDetail
-		d.dispatchNext(locale, false)
+		d.tray.LastAction, d.tray.LastDetail = "compacted", d.toolbar.LastDetail
+		d.dispatchNext(false)
 	})
 	if !compact {
 		d.tray.bindTurnClock(stage)

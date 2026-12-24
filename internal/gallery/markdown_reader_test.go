@@ -260,6 +260,17 @@ func TestMarkdownStreamCompletesIncompleteSyntaxOnDetailPage(t *testing.T) {
 	if !d.Done.Get() || !d.Reader.Revealed() || !strings.Contains(d.Source.Get(), "现在完成了") {
 		t.Fatalf("detail syntax completion did not reveal: done=%t revealed=%t", d.Done.Get(), d.Reader.Revealed())
 	}
+	mustClick(t, tt, markdownCopy("zh-Hans", "PartialInput"))
+	mustClick(t, tt, markdownCopy("zh-Hans", "Partialtable"))
+	tt.Frame()
+	if d.Done.Get() || d.Source.Get() != "| 组件 | 状态 |\n" || tt.HasText("尚未写完") {
+		t.Fatalf("switching to the table did not show its opening: done=%t source=%q", d.Done.Get(), d.Source.Get())
+	}
+	mustClick(t, tt, markdownCopy("zh-Hans", "CompleteSyntax"))
+	tt.Frame()
+	if !d.Done.Get() || !tt.HasText("本地示例") {
+		t.Fatal("completing the table did not reveal its data row")
+	}
 }
 
 func TestMarkdownStreamReplayStartsFromOriginalSource(t *testing.T) {

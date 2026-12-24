@@ -744,35 +744,26 @@ func (s *State) modelSelectorCodexSections() documentDetail {
 			})
 
 			ui.Row().Key("codex-quick-states").Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8)).Children(func() {
-				composerAction(button.Button("Ultra · Standard", button.Options{
-					Style: button.Style{Size: button.Small},
-				}).Key("codex-state-ultra-std"), func() {
-					d.PresetKey.Set("codex6")
-					d.Effort.Set("ultra")
-					d.Speed.Set("standard")
-				})
-
-				composerAction(button.Button("High · Fast", button.Options{
-					Style: button.Style{Size: button.Small},
-				}).Key("codex-state-high-fast"), func() {
-					d.Effort.Set("high")
-					d.Speed.Set("fast")
-				})
-
-				composerAction(button.Button("High · Ultrafast", button.Options{
-					Style: button.Style{Size: button.Small},
-				}).Key("codex-state-high-ufast"), func() {
-					d.Effort.Set("high")
-					d.Speed.Set("ultrafast")
-				})
-
-				composerAction(button.Button("Ultra · Ultrafast", button.Options{
-					Style: button.Style{Size: button.Small},
-				}).Key("codex-state-ultra-ufast"), func() {
-					d.PresetKey.Set("codex6")
-					d.Effort.Set("ultra")
-					d.Speed.Set("ultrafast")
-				})
+				for _, preset := range []struct{ key, label, stops, effort, speed string }{
+					{"ultra-std", "Ultra · Standard", "codex6", "ultra", "standard"},
+					{"high-fast", "High · Fast", "", "high", "fast"},
+					{"high-ufast", "High · Ultrafast", "", "high", "ultrafast"},
+					{"ultra-ufast", "Ultra · Ultrafast", "codex6", "ultra", "ultrafast"},
+				} {
+					selected := func() bool {
+						return (preset.stops == "" || d.PresetKey.Get() == preset.stops) &&
+							d.Effort.Get() == preset.effort && d.Speed.Get() == preset.speed
+					}
+					composerAction(button.Button(preset.label, button.Options{
+						Style: button.Style{Size: button.Small, Selected: selected},
+					}).Key("codex-state-"+preset.key), func() {
+						if preset.stops != "" {
+							d.PresetKey.Set(preset.stops)
+						}
+						d.Effort.Set(preset.effort)
+						d.Speed.Set(preset.speed)
+					})
+				}
 
 				composerAction(button.Button(modelSelectorCopy(locale, "ToggleDisabled"), button.Options{
 					Style: button.Style{Size: button.Small},

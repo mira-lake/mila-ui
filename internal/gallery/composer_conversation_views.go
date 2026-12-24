@@ -58,12 +58,25 @@ func conversationReadingStyle(widthKey func() string) style.Attr {
 }
 
 func (d *composerConversationDemo) renderDraft(height func() float32, compact bool, widthKey func() string, pickFiles func()) ui.Element {
-	locale := ui.Current().Locale()
-	window := ui.Current().Size()
+	c := ui.Current()
+	window := c.Size()
 	width := ui.NewMemo(func() float32 {
 		_, w, _, padding := conversationColumnWidths(widthKey())
 		return min(w, max(1, window.Get().Width-2*padding))
 	}).Get
+	type queueDisplay struct {
+		locale  string
+		enabled bool
+	}
+	ui.Watch(func() queueDisplay {
+		return queueDisplay{c.Locale(), d.preferences.QueueEnabled.Get()}
+	}, func(display, _ queueDisplay) {
+		before := d.tray.LastDetail
+		d.setQueueReceipt(d.tray.LastAction, display.locale)
+		if d.tray.LastDetail != before {
+			d.tray.changed.Notify()
+		}
+	})
 	detail := ui.NewMemo(func() string { d.tray.changed.Get(); return d.tray.LastDetail })
 	hasDetail := ui.NewMemo(textDiffers(detail, ""))
 	tokens := theme.TokensOf()
@@ -100,7 +113,7 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 			})
 			ui.DynamicOn(d.readCfg, func(cfg composerConvCfg) {
 				var resize func(bool)
-				o := d.options(locale, compact, cfg, pickFiles)
+				o := d.options(c.Locale(), compact, cfg, pickFiles)
 				if !compact {
 					o.MaxHeight = maxHeight.Get
 					o.ExpandedHeight = expandedHeight.Get
@@ -315,14 +328,14 @@ func (d *composerConversationDemo) renderTurnAction(locale string) {
 			}).Key("complete-turn"), func() {
 				defer d.tray.changed.Notify()
 				d.tray.WorkingExecKey = "completed"
-				if !d.dispatchNext(locale, true) && !d.toolbar.Composer.HasActiveCheckout() {
-					d.tray.LastDetail = galleryText(locale, "composerConversationCompleted")
+				if !d.dispatchNext(true) && !d.toolbar.Composer.HasActiveCheckout() {
+					d.tray.LastAction, d.tray.LastDetail = "completed", galleryText(ui.Current().Locale(), "composerConversationCompleted")
 				}
 			})
 		} else if action == "next" {
 			composerAction(button.Button(galleryText(locale, "composerConversationRunNext"), button.Options{
 				Icon: icons.Play, Style: button.Style{Variant: button.Quiet, Size: button.Small},
-			}).Key("run-next"), func() { d.dispatchNext(locale, false) })
+			}).Key("run-next"), func() { d.dispatchNext(false) })
 		}
 	})
 }
