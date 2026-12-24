@@ -43,6 +43,38 @@ func TestNotificationCenterModuleIdentityAndLocaleGroups(t *testing.T) {
 	if (*d.items.Peek())[0].Title != galleryText("en", "ncIndex") || (*d.items.Peek())[0].Group != galleryText("en", "ncToday") || (*d.items.Peek())[3].Group != galleryText("en", "ncEarlier") || !(*d.items.Peek())[0].Read {
 		t.Fatal("reverse locale adoption lost host facts")
 	}
+
+	for range 4 {
+		mustClick(t, tt, "Add update")
+	}
+	first, latest := (*d.items.Peek())[3], (*d.items.Peek())[0]
+	if first.ID == latest.ID || first.Title == latest.Title || first.Preview == items[0].Preview || first.Title == (*d.items.Peek())[2].Title {
+		t.Fatal("new updates must have distinct identities and content")
+	}
+	mustClick(t, tt, "Notification center, 6 Unread")
+	row, ok := tt.AccessByRole(ui.RoleButton, latest.Title)
+	if !ok {
+		t.Fatal("newest update is not accessible by its title")
+	}
+	tt.MoveTo(row.Bounds.Center())
+	mustClick(t, tt, "View result")
+	if d.selected.Peek() != latest.ID || !tt.HasText(latest.Title) {
+		t.Fatal("viewing a repeated topic did not select the correct document")
+	}
+	mustClick(t, tt, "Notification center, 6 Unread")
+	mustClick(t, tt, "Clear read")
+	tt.Key(0, ui.KeyEscape)
+	unknown := items[0]
+	unknown.ID = "external"
+	d.adopt(append(*d.items.Peek(), unknown))
+	tt.SetLocale("zh-Hans")
+	got := *d.items.Peek()
+	if len(got) != 7 || got[6] != unknown || d.selected.Peek() != latest.ID || !tt.HasText("会议纪要 · 2026-11-30") {
+		t.Fatal("clearing read items or translating changed the selection or an unrelated item")
+	}
+	if got := got[3]; got.ID != first.ID || got.Title != "会议纪要 · 2026-12-07" || got.Detail != galleryText("zh-Hans", "ncMinutesDetail") {
+		t.Fatalf("locale change lost the earlier update: %+v", got)
+	}
 }
 
 func TestNotificationCenterTaskUpdateSurvivesLocaleChange(t *testing.T) {

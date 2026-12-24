@@ -77,8 +77,135 @@ func TestNotificationGalleryGlobalViewportAndPageChange(t *testing.T) {
 	}
 }
 
+func TestNotificationUpdateLeavesPagerAccessible(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Notification-04")
+	tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	next, ok := tt.AccessByRole(ui.RoleButton, "Next")
+	if !ok {
+		t.Fatal("missing next page button")
+	}
+	mustClick(t, tt, noticeCopy("en", "Start"))
+	start, ok := tt.AccessByRole(ui.RoleStatus, noticeCopy("en", "StartTitle"))
+	if !ok || !start.Bounds.Intersect(next.Bounds).Empty() {
+		t.Fatalf("expected persistent notice clear of pager: notice=%v next=%v", start.Bounds, next.Bounds)
+	}
+	mustClick(t, tt, noticeCopy("en", "Finish"))
+	finish, ok := tt.AccessByRole(ui.RoleStatus, noticeCopy("en", "FinishTitle"))
+	if !ok || start.Bounds.X != finish.Bounds.X || start.Bounds.Y != finish.Bounds.Y || tt.HasText(start.Name) {
+		t.Fatalf("export notice did not update in place: start=%v finish=%v", start.Bounds, finish.Bounds)
+	}
+	tt.ClickAt(next.Bounds.Center())
+	if !tt.HasText("Notification-05") || !tt.HasText(finish.Name) {
+		t.Fatal("page navigation failed or dismissed the updated notice")
+	}
+	mustClick(t, tt, "Close notification")
+	if tt.HasText(finish.Name) {
+		t.Fatal("updated notice remained after close")
+	}
+}
+
+func TestNotificationFollowsWrappedPagerAndRestoresSpace(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Notification-04")
+	tt := newGalleryTester(t, s.View, 1024, 720, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	mustClick(t, tt, noticeCopy("en", "Start"))
+	noticeY := func() float32 {
+		t.Helper()
+		tt.Advance(100 * time.Millisecond)
+		card, ok := tt.AccessByRole(ui.RoleStatus, noticeCopy("en", "StartTitle"))
+		if !ok || card.Offscreen {
+			t.Fatal("persistent export notice disappeared")
+		}
+		return card.Bounds.Y
+	}
+	initial := noticeY()
+	tt.Resize(610, 850)
+	tt.SetZoom(1.5)
+	var next ui.Rect
+	for _, locale := range []string{"zh-Hans", "en"} {
+		tt.SetLocale(locale)
+		y := noticeY()
+		button, ok := tt.AccessByRole(ui.RoleButton, galleryText(locale, "siblingNext"))
+		next = button.Bounds
+		if !ok || y < next.Y+next.H {
+			t.Fatalf("%s: notice at %v did not clear pager %v", locale, y, next)
+		}
+	}
+	if noticeY() <= initial {
+		t.Fatal("notice did not follow the wrapped toolbar")
+	}
+	tt.ClickAt(ui.Point{X: next.Center().X, Y: next.Y + next.H - 2})
+	if !tt.HasText("Notification-05") {
+		t.Fatal("cannot click the lower edge of the wrapped pager")
+	}
+	tt.SetZoom(1)
+	tt.Resize(1024, 720)
+	for _, route := range []string{"#components", "#components/NotificationCenter-01"} {
+		s.RestoreBrowserLocation(route)
+		if y := noticeY(); y >= initial || y < browserToolbarHeight {
+			t.Fatalf("%s: unexpected notice position without a pager: %v", route, y)
+		}
+	}
+}
+
+func TestNotificationLongStackLeavesActionsReachable(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Notification-02")
+	tt := newGalleryTester(t, s.View, 1024, 720, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	for _, key := range []string{"Info", "Success", "Warning", "Error"} {
+		mustClick(t, tt, noticeCopy("en", key))
+		if !tt.HasText(noticeCopy("en", key+"Title")) {
+			t.Fatalf("notice stack blocked %s", key)
+		}
+	}
+	tt.Resize(900, 720)
+	s.RestoreBrowserLocation("#components/Notification-06")
+	tt.Advance(100 * time.Millisecond)
+	mustClick(t, tt, noticeCopy("en", "Pause"))
+	mustClick(t, tt, noticeCopy("en", "Continue"))
+	if !tt.HasText(noticeCopy("en", "PauseBody")) || !tt.HasText(noticeCopy("en", "ContinueBody")) {
+		t.Fatal("stack blocked a countdown action")
+	}
+	mustClick(t, tt, "Previous")
+	tt.Advance(100 * time.Millisecond)
+	clear, ok := tt.AccessByRole(ui.RoleButton, noticeCopy("en", "Clear"))
+	if !ok || clear.Offscreen {
+		t.Fatal("clear action is out of view")
+	}
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleStatus && !node.Bounds.Intersect(clear.Bounds).Empty() {
+			t.Fatalf("stack overlaps clear: %v vs %v", node.Bounds, clear.Bounds)
+		}
+	}
+	tt.ClickAt(ui.Point{X: clear.Bounds.Center().X, Y: clear.Bounds.Y + 2})
+	if tt.HasText(noticeCopy("en", "PauseBody")) || tt.HasText(noticeCopy("en", "ContinueBody")) {
+		t.Fatal("stack blocked the upper edge of the clear button")
+	}
+	mustClick(t, tt, noticeCopy("en", "OpenStack"))
+	tt.Key(0, ui.KeyPageDown)
+	tt.Advance(100 * time.Millisecond)
+	scrolled, ok := tt.AccessByRole(ui.RoleButton, noticeCopy("en", "Clear"))
+	if !ok || scrolled.Bounds.Y >= clear.Bounds.Y {
+		t.Fatal("page did not scroll the actions up")
+	}
+	tt.ClickAt(ui.Point{X: scrolled.Bounds.Center().X, Y: scrolled.Bounds.Y + 2})
+	if tt.HasText(noticeCopy("en", "StackSynced")) {
+		t.Fatal("stack blocked the clear button after scrolling")
+	}
+}
+
 func TestNotificationGalleryStackClearStaysClickable(t *testing.T) {
-	for _, width := range []int{390, 480, 560, 600, 1280} {
+	for _, width := range []int{390, 480, 560, 600, 900, 1024, 1280} {
 		for _, locale := range []string{"zh-Hans", "en"} {
 			t.Run(fmt.Sprintf("%s/%d", locale, width), func(t *testing.T) {
 				s := New()
@@ -87,14 +214,17 @@ func TestNotificationGalleryStackClearStaysClickable(t *testing.T) {
 				s.RestoreBrowserLocation("#components/Notification-05")
 				tt := newGalleryTester(t, s.View, float32(width), 900)
 				tt.SetLocale(locale)
-				stackTitle := noticeCopy(locale, "StackTitle")
+				titles := []string{noticeCopy(locale, "StackSaved"), noticeCopy(locale, "StackExport"), noticeCopy(locale, "StackReport"), noticeCopy(locale, "StackSynced")}
 				if err := tt.Click(noticeCopy(locale, "OpenStack")); err != nil {
 					t.Fatal(err)
 				}
-				if _, ok := tt.Find(fmt.Sprintf("%s 4", stackTitle)); !ok {
+				if tt.HasText(titles[0]) {
+					t.Fatal("stack retained the oldest notice")
+				}
+				if _, ok := tt.Find(titles[3]); !ok {
 					t.Fatal("stack trigger did not show the latest notice")
 				}
-				title, ok := tt.Find(fmt.Sprintf("%s 2", stackTitle))
+				title, ok := tt.Find(titles[1])
 				if !ok || title.Y < browserToolbarHeight {
 					t.Fatalf("oldest visible notification overlapped the toolbar: %+v", title)
 				}
@@ -112,7 +242,7 @@ func TestNotificationGalleryStackClearStaysClickable(t *testing.T) {
 					t.Fatalf("notification actions separated: %v %v", open, clearButton)
 				}
 				for i := 2; i <= 4; i++ {
-					card, ok := tt.AccessNamed(fmt.Sprintf("%s %d", stackTitle, i))
+					card, ok := tt.AccessNamed(titles[i-1])
 					if !ok || card.Bounds.Empty() || !card.Bounds.Intersect(clearButton).Empty() || !card.Bounds.Intersect(open).Empty() {
 						t.Fatalf("notice %d (%v) must leave both actions clear: open=%v clear=%v", i, card.Bounds, open, clearButton)
 					}
@@ -124,7 +254,7 @@ func TestNotificationGalleryStackClearStaysClickable(t *testing.T) {
 					t.Fatal(err)
 				}
 				for i := 1; i <= 4; i++ {
-					if _, ok := tt.Find(fmt.Sprintf("%s %d", stackTitle, i)); ok {
+					if _, ok := tt.Find(titles[i-1]); ok {
 						t.Fatalf("notice %d remained after Clear", i)
 					}
 				}
@@ -183,6 +313,16 @@ func TestNotificationCollapsibleGalleryStageAndMorph(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 20, Y: 20})
 	tt.Advance(450 * time.Millisecond)
 	checkControls(1)
+	mustClick(t, tt, noticeCopy("zh-Hans", "FoldedAnchorBottom"))
+	tt.Advance(400 * time.Millisecond)
+	if err := tt.Hover(noticeCopy("zh-Hans", "FoldedBillingTitle")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(450 * time.Millisecond)
+	checkControls(3)
+	tt.MoveTo(ui.Point{X: 20, Y: 20})
+	tt.Advance(450 * time.Millisecond)
+	mustClick(t, tt, noticeCopy("zh-Hans", "FoldedAnchorTop"))
 	// Same-ID sync morph updates in place and survives navigation to another page.
 	if err := tt.Click(noticeCopy("zh-Hans", "FoldedSyncStart")); err != nil {
 		t.Fatal(err)

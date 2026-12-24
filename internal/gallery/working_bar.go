@@ -314,6 +314,10 @@ func renderWorkingBar(index int, d *workingBarDemo) ui.Element {
 
 func (s *State) workingBarSections(index int) documentDetail {
 	var d *workingBarDemo
+	title := workCopy(s.locale, "Usage")
+	if index == 10 || index == 12 {
+		title = workCopy(s.locale, "ActivityIndicator")
+	}
 	module := s.Browser.ModuleStageOnly
 	if s.Browser.ModuleStageOnly {
 		d = &s.WorkingBars.Modules[index]
@@ -323,7 +327,7 @@ func (s *State) workingBarSections(index int) documentDetail {
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
-			Title: workCopy(s.locale, "Usage"),
+			Title: title,
 			Preview: func(_ float32) {
 				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(780), style.MinWidth(0)).Children(func() {
 					bar := renderWorkingBar(index, d)

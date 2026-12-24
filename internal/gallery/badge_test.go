@@ -93,7 +93,7 @@ func TestBadgeVisibilityPresenceAndNavigationInteractions(t *testing.T) {
 	if _, ok := tt.Find("0"); ok {
 		t.Fatal("zero badge rendered before enabling ShowZero")
 	}
-	mustClick(t, tt, "Display 0 when count is zero (ShowZero)")
+	mustClick(t, tt, "Show 0 when empty")
 	tt.Advance(400 * time.Millisecond)
 	if _, ok := tt.Find("0"); !s.Badges.Forms[2].ShowZero.Peek() || !ok {
 		t.Fatal("enabling ShowZero did not render 0 badge")
