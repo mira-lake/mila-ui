@@ -128,6 +128,12 @@ func (d *approvalDemo) options(index int, label func(string) string) approval.Op
 		return o
 	}
 	// A successful execution would hide the decision label behind a status dot.
+	o.StatusColor = theme.Color(func(t *theme.Tokens) style.Color {
+		if d.decision.Get() == "Allowed" {
+			return t.Status.Success.Mark
+		}
+		return style.Color{}
+	})
 	o.Failed = func() bool { return d.decision.Get() == "Declined" }
 	o.Actions = []approval.Action{
 		{Key: "decline", Label: label("Decline"), OnClick: func() { d.decision.Set("Declined") }},

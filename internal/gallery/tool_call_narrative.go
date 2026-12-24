@@ -506,6 +506,9 @@ func (d *toolCallStoryDemo) renderGroup(script *narrativeScript, g *narrativeGro
 			}
 			if len(revealIDs) > 0 {
 				header.Status, header.Attention, header.Succeeded = prop.Str(galleryText(locale, "callWaiting")), prop.True, prop.False
+			} else if requests > 0 && invocations == 0 && at.decision == "denied" {
+				header.Status, header.Succeeded = prop.Str(galleryText(locale, "callDenied")), prop.False
+				applyToolCallOutcome(&header, at.decision)
 			}
 			curSnapshot = groupSnapshot{header: header, failure: failureText, revealIDs: revealIDs, filters: narrativeFilters(locale, counts, priorities)}
 			return true
@@ -576,7 +579,7 @@ func (d *toolCallStoryDemo) renderGroupRow(script *narrativeScript, idx int, nam
 	case e.Kind == "plan":
 		d.renderPlanRow(script, idx, busy.Get, nameWidth, prefs)
 	case e.Kind == "approval":
-		m := inventoryMaterials["callHeadPermission"]
+		m := inventoryMaterials[e.Supplement]
 		d.approval.renderRequest(nameWidth, m, &d.approval.request, false, prefs)
 	default:
 		elapsed := ui.NewMemo(func() int64 {
@@ -586,10 +589,16 @@ func (d *toolCallStoryDemo) renderGroupRow(script *narrativeScript, idx int, nam
 			return pos.Get().elapsed
 		})
 		row := d.row(narrativeRowID(script, idx))
-		node := row.renderEntry(func() sessionEntry {
+		read := func() sessionEntry {
 			ms := elapsed.Get()
 			return narrativeEntryView(script, idx, ms, ms >= 0, c.Locale())
-		}, nameWidth, prefs, d.fileDrawer.openTarget)
+		}
+		var node ui.Element
+		if e.SupplementExec != "" {
+			node = row.renderApprovedCommand(nameWidth, inventoryMaterials[e.SupplementExec], prefs, read)
+		} else {
+			node = row.renderEntry(read, nameWidth, prefs, d.fileDrawer.openTarget)
+		}
 		storyRowEnterTransition(node, fresh && d.playing)
 	}
 }

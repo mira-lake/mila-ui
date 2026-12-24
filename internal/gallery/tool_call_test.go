@@ -867,8 +867,14 @@ func TestToolCallCommandApprovalReplay(t *testing.T) {
 			executionLabel := strings.Join([]string{text("callCommand"), m.headerSummary(tc.locale), prop.ReadText(execution.Status), prop.ReadText(execution.Elapsed)}, " ")
 			mustClick(t, tt, text("callFamilySemantic"))
 			mustClick(t, tt, header("callApprovalAllowedOnce"))
+			if !tt.HasText(text("callApprovalDescription")) {
+				t.Fatal("missing localized replay explanation on the recorded request")
+			}
 			mustClick(t, tt, text("callApprovalReplay"))
 			replay := &d.commandApproval
+			if !tt.HasText(text("callApprovalDescription")) {
+				t.Fatal("replaying the request lost its explanation")
+			}
 			if !replay.request.blocks["proposal"].Wrap() || replay.request.blocks["proposal"].Source() != m.approval.Prompt || !tt.HasText(entry.Item.Cwd) || tt.HasText(executionLabel) {
 				t.Fatal("pending approval lost its payload, disabled command wrapping, or exposed an execution")
 			}

@@ -329,7 +329,12 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 				ui.Text(turnChangesCopy(locale, "ReplyLead")).Style(style.LineHeight(1.6), theme.Style(func(t *theme.Tokens) style.Attr {
 					return style.Of(style.FontSize(t.Typography.Body), style.TextColor(t.Text.Primary))
 				}))
-				ui.Text(turnChangesCopy(locale, "ReplyBody")).Style(style.LineHeight(1.6), theme.Style(func(t *theme.Tokens) style.Attr {
+				ui.Text(func() string {
+					if d.Scenario.Get() == turnChangesScenarioSpecial {
+						return turnChangesCopy(locale, "ReplyPartial")
+					}
+					return turnChangesCopy(locale, "ReplyBody")
+				}).Style(style.LineHeight(1.6), theme.Style(func(t *theme.Tokens) style.Attr {
 					return style.Of(style.FontSize(t.Typography.Body), style.TextColor(t.Text.Secondary))
 				}))
 			})
