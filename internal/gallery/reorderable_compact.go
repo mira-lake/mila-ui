@@ -24,6 +24,19 @@ func renderCompactReorder(index int, d *reorderListDemo, preview bool) {
 	}
 	frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	frame.Style(d.limitWidth(440))
+	if index == 2 && !preview {
+		// Center each surface in the space of five compact cards (including
+		// gaps and tray edges) so changing surfaces keeps settings in place.
+		frame.Style(s.MinHeight(266), s.Justify(s.Center))
+	}
+	if !preview {
+		// Canceled and disallowed drops never reach the move callbacks.
+		ui.Watch(d.State.Dragging, func(dragging, _ bool) {
+			if dragging {
+				d.LastReceipt.Set("")
+			}
+		})
+	}
 	frame.Children(func() {
 		maxHeight := float32(420)
 		if index == 3 {
@@ -48,7 +61,7 @@ func renderCompactReorder(index int, d *reorderListDemo, preview bool) {
 				}
 
 				if index == 2 {
-					opts.OnReorder = func(m reorderlist.Move) { d.Order.Set(new(reorderlist.MoveSlice(*d.Order.Peek(), m.From, m.To))) }
+					opts.OnReorder = func(m reorderlist.Move) { d.applyMove(lang, m, preview) }
 					reorderlist.List(&d.State, func() []reorderlist.Item {
 						order := *d.Order.Get()
 						out := make([]reorderlist.Item, len(order))
@@ -78,7 +91,11 @@ func renderCompactReorder(index int, d *reorderListDemo, preview bool) {
 					},
 					OnMove: func(m reorderlist.GroupMove) {
 						if d.GuardTop.Get() {
-							d.LastReceipt.Set(reorderListCopy(lang, "GroupDeclined"))
+							declined := reorderListCopy(lang, "GroupDeclined")
+							d.LastReceipt.Set(declined)
+							if !preview {
+								c.Announce(declined)
+							}
 							return
 						}
 						d.Groups.Set(new(reorderlist.ApplyGroupMove(*d.Groups.Peek(), m)))
