@@ -289,7 +289,7 @@ func styleMenuItemReactive(
 		// Keep pointer feedback when the keyboard moves focus to another row.
 		if separateFocus && !hi && !pr {
 			hover := s.Background(tok.InteractiveSurface(sel, true, false))
-			if tok.Traits.StrokeElevation {
+			if pal.StrokeElevation {
 				hover = theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Border.Subtle)
 			}
 			attrs = append(attrs, s.Hover(hover))
