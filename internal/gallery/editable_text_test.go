@@ -194,3 +194,102 @@ func TestEditableTextGalleryRoutesKeepSeparateOwners(t *testing.T) {
 		})
 	}
 }
+
+func TestEditableTextUntouchedInitialValuesFollowLocaleSwitch(t *testing.T) {
+	for index := range editableTextIDs {
+		t.Run(editableTextIDs[index], func(t *testing.T) {
+			var d editableTextDemo
+			tt := newGalleryTester(t, func() {
+				ui.Current().SetTheme(theme.Theme(false))
+				renderEditableText(index, &d)
+			}, 650, 320)
+			tt.SetLocale("zh-Hans")
+			tt.Frame()
+
+			wantKey0 := "NameValue"
+			if index == 1 {
+				wantKey0 = "DescriptionValue"
+			}
+			if got := d.Sources[0].Peek().Value; got != editableCopy("zh-Hans", wantKey0) {
+				t.Fatalf("initial zh-Hans value = %q, want %q", got, editableCopy("zh-Hans", wantKey0))
+			}
+
+			// Switching locale before user edits must update untouched sample values.
+			tt.SetLocale("en")
+			tt.Frame()
+			if got := d.Sources[0].Peek().Value; got != editableCopy("en", wantKey0) {
+				t.Fatalf("untouched primary value after zh->en switch = %q, want %q", got, editableCopy("en", wantKey0))
+			}
+			if index == 0 {
+				if got := d.Sources[1].Peek().Value; got != editableCopy("en", "ProjectValue") {
+					t.Fatalf("untouched secondary value after zh->en switch = %q, want %q", got, editableCopy("en", "ProjectValue"))
+				}
+			}
+
+			// User-edited values must survive subsequent locale switches untouched.
+			editLabel := "Edit text: " + editableFieldLabel(index, 0, "en")
+			mustClick(t, tt, editLabel)
+			tt.Type("Custom release note")
+			mods := ui.Modifiers(0)
+			if index == 1 {
+				mods = ui.Ctrl
+			}
+			tt.Key(mods, ui.KeyEnter)
+			tt.SetLocale("zh-Hans")
+			tt.Frame()
+			if got := d.Sources[0].Peek().Value; got != "Custom release note" {
+				t.Fatalf("user edit overwritten on en->zh switch: got %q", got)
+			}
+			if index == 0 {
+				if got := d.Sources[1].Peek().Value; got != editableCopy("zh-Hans", "ProjectValue") {
+					t.Fatalf("untouched second field did not follow en->zh switch: got %q", got)
+				}
+			}
+		})
+	}
+}
+
+func TestEditableTextEditSwitchCancelReswitchUpdatesDefault(t *testing.T) {
+	var d editableTextDemo
+	tt := newGalleryTester(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		renderEditableText(0, &d)
+	}, 650, 320)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	// Enter edit mode on field 0 while in zh-Hans.
+	mustClick(t, tt, "编辑文字: "+editableFieldLabel(0, 0, "zh-Hans"))
+	if !ui.Untrack(d.Fields[0].Editing) {
+		t.Fatal("field 0 did not enter edit mode")
+	}
+
+	// Switch locale while editing: field 0 stays on its editing draft while untouched field 1 updates.
+	tt.SetLocale("en")
+	tt.Frame()
+	if got := d.Sources[1].Peek().Value; got != editableCopy("en", "ProjectValue") {
+		t.Fatalf("untouched field 1 did not switch to en while field 0 was editing: got %q", got)
+	}
+
+	// Cancel editing in en: untouched field 0 must sync to en instead of staying stuck in zh-Hans.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if ui.Untrack(d.Fields[0].Editing) {
+		t.Fatal("Escape did not cancel edit mode on field 0")
+	}
+	if got := d.Sources[0].Peek().Value; got != editableCopy("en", "NameValue") {
+		t.Fatalf("canceled untouched field 0 stayed stale after edit-time locale switch: got %q, want %q", got, editableCopy("en", "NameValue"))
+	}
+
+	// Subsequent locale round-trip must still translate the untouched default.
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if got := d.Sources[0].Peek().Value; got != editableCopy("zh-Hans", "NameValue") {
+		t.Fatalf("field 0 failed en->zh switch after cancel: got %q", got)
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+	if got := d.Sources[0].Peek().Value; got != editableCopy("en", "NameValue") {
+		t.Fatalf("field 0 failed zh->en switch after cancel: got %q", got)
+	}
+}

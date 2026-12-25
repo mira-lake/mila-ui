@@ -68,16 +68,19 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 	}
 	key := func(item GridItem) string { return item.ID }
 	// Observe every order used for layout. A temporary reorder between the
-	// press and native drag threshold invalidates the gesture even when the
-	// original order is restored before release. Reading changes do not.
-	var pressed string
+	// press and drag threshold invalidates the gesture even when the original
+	// order is restored before release. Reading changes do not.
+	c := ui.Current()
 	var previous []GridItem
 	var positions map[string]int
+	var drag *gridDragState
 	source := readers.MemoFunc(func() []GridItem {
 		items := slices.Clone(read())
 		if !slices.EqualFunc(previous, items, func(a, b GridItem) bool { return a.ID == b.ID }) {
-			pressed = ""
 			positions = gridPositions(positions, items)
+			if drag != nil {
+				drag.onOrderChanged()
+			}
 		}
 		previous = items
 		return items
@@ -92,26 +95,23 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		return true
 	}
 	var dragging *ui.Signal[bool]
-	if o.OnReorder != nil && o.Content == nil {
-		dragging = ui.NewSignal(false)
+	if o.OnReorder != nil {
+		drag = newGridDragState(c, o, source.Peek, func() map[string]int {
+			source.Peek()
+			return positions
+		})
+		dragging = drag.draggingSig
 	}
 	grid := ui.GridView(source.Get, key, func(item GridItem, row ui.ListRow) {
 		el := row.Element()
-		if o.OnReorder != nil {
-			el.OnPointer(func(e ui.PointerEvent) {
-				if e.Kind == ui.PointerPress {
-					if e.Button == 0 {
-						source.Peek()
-						pressed = item.ID
-					} else {
-						pressed = ""
-					}
-				}
-			})
+		if drag != nil {
+			drag.registerCell(item, el)
 		}
 		if o.OnActivate != nil {
 			el.OnClick(func() {
-				pressed = ""
+				if drag != nil && drag.consumeSuppressedClick(item.ID) {
+					return
+				}
 				activate(item.ID)
 			})
 		}
@@ -125,7 +125,7 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 	if o.Label != nil {
 		grid.Label(o.Label)
 	}
-	rtl := mount.WatchRTL(ui.Current(), grid.Element)
+	rtl := mount.WatchRTL(c, grid.Element)
 	grid.OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
 			if ev.Repeat {
@@ -164,28 +164,13 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		}
 		return true
 	})
-	if dragging != nil {
-		// A disabled source can miss its final OnDragging callback.
+	if drag != nil {
+		scroll := ui.NewScrollState()
+		grid.Element.TrackScroll(scroll)
+		tokens := paintutil.ObserveTheme(grid.Element)
 		disabled := paintutil.EffectiveDisabled(grid.Element)
-		ui.Watch(disabled.Get, func(off, _ bool) {
-			if off {
-				dragging.Set(false)
-			}
-		})
-	}
-	if o.OnReorder != nil {
-		grid.Reorder(func(indices []int, before int) {
-			items := source.Peek()
-			from, ok := positions[pressed]
-			pressed = ""
-			if !ok || len(indices) != 1 || indices[0] != from {
-				return
-			}
-			if before > from {
-				before--
-			}
-			commitGridMove(items, from, before, o)
-		})
+		drag.bindGrid(grid, scroll, tokens, disabled, rtl)
+		drag.mountOverlay()
 	}
 	return grid.Element
 }
@@ -223,9 +208,7 @@ func defaultTile(item GridItem, row ui.ListRow, dragging *ui.Signal[bool]) {
 	t := theme.TokensOf()
 	body := ui.Row()
 	if dragging != nil {
-		// Leave the drop target and selection paint to the grid. Only
-		// suppress the tile's own hover and tooltips during a drag.
-		row.Element().OnDragging(dragging.Set)
+		// Suppress tile hover and tooltips while a grid drag is active.
 		body.IgnoreInput(dragging.Get)
 	}
 	body.Style(s.Size(s.Fill), s.Align(s.Center), s.Padding(theme.SpaceControl), s.Gap(theme.SpaceControl),
@@ -234,6 +217,9 @@ func defaultTile(item GridItem, row ui.ListRow, dragging *ui.Signal[bool]) {
 				return s.BorderColor(s.Transparent)
 			}
 			tok := t.Get()
+			if dragging != nil && dragging.Get() {
+				return s.BorderColor(tok.Border.Hairline)
+			}
 			return s.Of(s.BorderColor(tok.Border.Hairline), s.Hover(s.Background(tok.Surface.Hover)))
 		})).Children(func() {
 		if item.Icon != nil {

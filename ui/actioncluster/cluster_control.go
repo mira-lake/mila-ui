@@ -150,6 +150,7 @@ func (ctrl *clusterControl) escape() {
 	ctrl.st.returnFocus = false
 	ctrl.armHoverSuppress()
 	if ctrl.anchor.trigger.Valid() {
+		ctrl.anchor.trigger.TabStop(true)
 		ctrl.anchor.trigger.Focus()
 	}
 }

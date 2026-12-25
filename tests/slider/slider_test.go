@@ -93,6 +93,7 @@ func TestSliderDragReleaseAndRangeEndpoints(t *testing.T) {
 				slider.RangeSlider(low, high, 0, 100, slider.Options{Label: prop.Str("Budget"), Step: 5, OnChange: func() { changes++ }})
 			})
 		}, testkit.WithSize(300, 200), testkit.WithMode(mode))
+		h.SetLocale("en")
 		a := sliderAccess(t, h, ui.RoleSlider, "Single")
 		x, y := sliderPoint(a, .1)
 		pressXY(h, x, y)
@@ -1133,6 +1134,7 @@ func TestSliderExternalWriteWhileNotPressedPreservesFocus(t *testing.T) {
 			slider.RangeSlider(low, high, 0, 100, slider.Options{Label: prop.Str("Range"), Step: 10})
 		})
 	}, testkit.WithSize(320, 200))
+	h.SetLocale("en")
 
 	// Single slider keeps focus across external assignment when idle.
 	sTrack := sliderAccess(t, h, ui.RoleSlider, "Single")
@@ -1198,6 +1200,7 @@ func TestRangeSliderKeyboardTakesHeldThumb(t *testing.T) {
 					FormatBubble: func(v float64) string { return fmt.Sprintf("Value %.0f", v) },
 				})
 			}, testkit.WithSize(400, 140), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
 			if tc.rtl {
 				h.SetDirection(ui.RightToLeft)
 			}
@@ -1257,6 +1260,7 @@ func TestRangeSliderKeyboardAndTrackClickInOneFrame(t *testing.T) {
 			OnChange: func() { changes++ },
 		}).KeepFocus()
 	}, testkit.WithSize(400, 140))
+	h.SetLocale("en")
 	h.Key(0, ui.KeyTab)
 	x, y := sliderPoint(sliderAccess(t, h, ui.RoleGroup, "Range"), .4)
 	pressXY(h, x, y)
@@ -1355,5 +1359,45 @@ func TestSliderCallerOnHoverPreservesInternalHoverState(t *testing.T) {
 	}
 	if diffs == 0 {
 		t.Fatal("caller OnHover clobbered internal Slider hover visual state")
+	}
+}
+
+func TestRangeSliderThumbLabelsFollowLocale(t *testing.T) {
+	low := ui.NewSignal(20.0)
+	high := ui.NewSignal(80.0)
+
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		ui.Column().Style(s.Width(320), s.Padding(16)).Children(func() {
+			slider.RangeSlider(low, high, 0, 100, slider.Options{
+				Label: func() string {
+					if c.Locale() == "en" {
+						return "Spend range"
+					}
+					return "消耗范围"
+				},
+			})
+		})
+	}, testkit.WithSize(360, 120), testkit.WithReduceMotion(true))
+
+	h.SetLocale("zh-Hans")
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleSlider, "消耗范围 最小值"); !ok {
+		t.Fatalf("zh-Hans range missing localized minimum thumb label: %+v", h.AccessAll())
+	}
+	if _, ok := h.AccessByRole(ui.RoleSlider, "消耗范围 最大值"); !ok {
+		t.Fatalf("zh-Hans range missing localized maximum thumb label: %+v", h.AccessAll())
+	}
+	if _, ok := h.AccessByRole(ui.RoleSlider, "消耗范围 minimum"); ok {
+		t.Fatal("zh-Hans range exposed hardcoded English minimum suffix")
+	}
+
+	h.SetLocale("en")
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleSlider, "Spend range minimum"); !ok {
+		t.Fatalf("en range missing minimum thumb label: %+v", h.AccessAll())
+	}
+	if _, ok := h.AccessByRole(ui.RoleSlider, "Spend range maximum"); !ok {
+		t.Fatalf("en range missing maximum thumb label: %+v", h.AccessAll())
 	}
 }

@@ -128,8 +128,8 @@ func (p ReelDomain) Columns() ([MaxReelColumns]ReelColSpec, int) {
 	step := NormalizeMinuteStep(p.MinuteStep)
 	minutes := 60 / step
 	specs = append(specs,
-		ReelColSpec{Kind: ReelColHour, Key: "hour", Label: "Hour", Count: hours, Cyclic: true, Align: ReelAlignEnd, PageStep: hourPage},
-		ReelColSpec{Kind: ReelColMinute, Key: "minute", Label: "Minute", Count: minutes, Cyclic: minutes >= 6, Align: ReelAlignStart, PageStep: max(1, 15/step)},
+		ReelColSpec{Kind: ReelColHour, Key: "hour", Label: "Hour", Count: hours, Cyclic: true, Align: ReelAlignCenter, PageStep: hourPage},
+		ReelColSpec{Kind: ReelColMinute, Key: "minute", Label: "Minute", Count: minutes, Cyclic: minutes >= 6, Align: ReelAlignCenter, PageStep: max(1, 15/step)},
 	)
 	if !p.TwentyFour {
 		specs = append(specs, ReelColSpec{Kind: ReelColPeriod, Key: "period", Label: "Period", Count: 2, Align: ReelAlignStart, PageStep: 1})

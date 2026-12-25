@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -318,7 +319,13 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 						DimDisabled(false)
 
 					knob.Label(ui.NewMemo(func() string {
-						return slidercore.RangeKnobLabel(prop.ReadText(o.Label), idx)
+						loc := i18n.ResolveLocaleIn(c)
+						return slidercore.RangeKnobLabel(
+							prop.ReadText(o.Label),
+							i18n.TextFor(loc, "sliderRangeMinimum", nil),
+							i18n.TextFor(loc, "sliderRangeMaximum", nil),
+							idx,
+						)
 					}))
 
 					knob.Style(
