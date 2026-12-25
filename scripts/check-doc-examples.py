@@ -36,17 +36,23 @@ def main():
 
     complete = []
     fragments = 0
-    for path in [ROOT / "README.md", *sorted((ROOT / "docs/components").glob("*.md"))]:
+    for path in [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md"))]:
         for index, match in enumerate(re.finditer(r"^```go\s*\n(.*?)^```\s*$", path.read_text(), re.M | re.S), 1):
             source = match.group(1)
             if not re.search(r"^package\s+\w+", source, re.M):
                 fragments += 1
                 continue
-            complete.append((path, index, source))
+            complete.append((path, index, {"example.go": source}))
     if not any(path == ROOT / "README.md" for path, _, _ in complete):
         raise SystemExit("README must contain a complete, compilable consumer example")
-    for path in sorted((ROOT / "examples/apps").glob("*/main.go")):
-        complete.append((path, None, path.read_text()))
+    apps_root = ROOT / "examples/apps"
+    if apps_root.is_dir():
+        for app_dir in sorted(p for p in apps_root.iterdir() if p.is_dir()):
+            go_files = sorted(app_dir.glob("*.go"))
+            if not go_files:
+                continue
+            files = {go_file.name: go_file.read_text() for go_file in go_files}
+            complete.append((app_dir, None, files))
 
     with tempfile.TemporaryDirectory(prefix="mila-doc-examples-", dir=os.environ.get("TMPDIR")) as temporary:
         work = Path(temporary)
@@ -60,10 +66,11 @@ def main():
         consumer = work / "consumer"
         consumer.mkdir()
         (consumer / "consumer_test.go").write_bytes((ROOT / "scripts/testdata/consumer_test.go").read_bytes())
-        for number, (path, index, source) in enumerate(complete):
+        for number, (path, index, files) in enumerate(complete):
             target = work / f"example{number:03}"
             target.mkdir()
-            (target / "example.go").write_text(source)
+            for filename, source in files.items():
+                (target / filename).write_text(source)
             fence = f" Go fence {index}" if index is not None else ""
             print(f"Compile {path.relative_to(ROOT)}{fence}", flush=True)
         result = subprocess.run(

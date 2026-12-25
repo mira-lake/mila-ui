@@ -322,14 +322,37 @@ func AssertDisabledContractWith(t testing.TB, cfg DisabledContractConfig) {
 	if len(ancNewlyDisabled) == 0 {
 		t.Fatal("testkit: AssertDisabledContract: ancestor .Disabled(true) did not disable widget")
 	}
+	if cfg.ChurnInternal != nil {
+		cfg.ChurnInternal(h2)
+		h2.SettleFrames(2)
+	}
 	ancBeforeFires := 0
 	if cfg.Fires != nil {
 		ancBeforeFires = cfg.Fires()
 	}
 	if cfg.Trigger != nil {
 		cfg.Trigger(h2)
-		if cfg.Fires != nil && cfg.Fires() != ancBeforeFires {
-			t.Fatalf("testkit: AssertDisabledContract: widget fired while ancestor .Disabled(true) (%d -> %d)", ancBeforeFires, cfg.Fires())
+	} else {
+		for _, node := range ancNewlyDisabled {
+			if node.info.Bounds.W > 0 && node.info.Bounds.H > 0 {
+				h2.ClickAt(AccessCenter(node.info))
+				break
+			}
+		}
+	}
+	if cfg.Fires != nil && cfg.Fires() != ancBeforeFires {
+		t.Fatalf("testkit: AssertDisabledContract: widget fired while ancestor .Disabled(true) (%d -> %d)", ancBeforeFires, cfg.Fires())
+	}
+	for _, want := range ancNewlyDisabled {
+		cur, ok := findAccessByKey(h2, want.key)
+		if !ok {
+			t.Fatalf("testkit: AssertDisabledContract: ancestor-disabled node %+v vanished", want.key)
+		}
+		if !cur.Disabled {
+			t.Fatalf("testkit: AssertDisabledContract: node %+v lost Disabled=true during ancestor-disabled churn/interaction", want.key)
+		}
+		if cur.Focused {
+			t.Fatalf("testkit: AssertDisabledContract: ancestor-disabled node %+v unexpectedly received focus", want.key)
 		}
 	}
 	parentDis.Set(false)
@@ -352,6 +375,8 @@ func AssertDisabledContractWith(t testing.TB, cfg DisabledContractConfig) {
 		if cfg.Fires != nil && cfg.Fires() <= afterBefore {
 			t.Fatalf("testkit: AssertDisabledContract: widget did not fire after ancestor re-enabled (count=%d)", cfg.Fires())
 		}
+	} else if cur, ok := findAccessByKey(h2, ancNewlyDisabled[0].key); ok && cur.Bounds.W > 0 && cur.Bounds.H > 0 {
+		h2.ClickAt(AccessCenter(cur))
 	}
 	h2.AssertClean()
 }

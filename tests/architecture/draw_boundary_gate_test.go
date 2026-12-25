@@ -220,86 +220,542 @@ func drawAnimationWrite(f productionFile, sel *ast.SelectorExpr) bool {
 // A posted callback executes after painting. Its arguments are still evaluated
 // here, as are immediately invoked closures.
 func deferredDrawBody(f productionFile, lit *ast.FuncLit, parents []ast.Node) bool {
+	return deferredDrawBodyWith(f, lit, parents, nil, nil)
+}
+
+func isContextPostExpr(f productionFile, expr ast.Expr) bool {
+	sel, ok := ast.Unparen(expr).(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == "Post" && drawContext(f, sel)
+}
+
+func deferredDrawBodyWith(
+	f productionFile,
+	lit *ast.FuncLit,
+	parents []ast.Node,
+	postParams map[any]bool,
+	postFields map[*types.Var]bool,
+) bool {
 	for i := len(parents) - 1; i >= 0; i-- {
 		switch x := parents[i].(type) {
 		case *ast.ParenExpr:
 			continue
 		case *ast.CallExpr:
-			sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr)
-			return ok && (sel.Sel.Name == "Post" || sel.Sel.Name == "After") &&
-				len(x.Args) != 0 && ast.Unparen(x.Args[len(x.Args)-1]) == lit && drawContext(f, sel)
+			if len(x.Args) == 0 || ast.Unparen(x.Args[len(x.Args)-1]) != lit {
+				return false
+			}
+			fun := ast.Unparen(x.Fun)
+			if sel, ok := fun.(*ast.SelectorExpr); ok {
+				if (sel.Sel.Name == "Post" || sel.Sel.Name == "After") && drawContext(f, sel) {
+					return true
+				}
+				if f.info != nil && len(postFields) > 0 {
+					if s := f.info.Selections[sel]; s != nil && s.Kind() == types.FieldVal {
+						if fld, ok := s.Obj().(*types.Var); ok && postFields[fld] {
+							return true
+						}
+					}
+				}
+			}
+			if id, ok := fun.(*ast.Ident); ok && len(postParams) > 0 {
+				if key := gateBinding(f, id); key != nil && postParams[key] {
+					return true
+				}
+			}
+			return false
 		}
 		break
 	}
 	return false
 }
 
-func drawProblems(f productionFile) []string {
+func isDefiningIdent(f productionFile, id *ast.Ident) bool {
+	if id == nil {
+		return false
+	}
+	if f.info != nil {
+		return f.info.Defs[id] != nil
+	}
+	return id.Obj != nil && id.Obj.Pos() == id.Pos()
+}
+
+func collectMutatedBindings(f productionFile, root ast.Node) map[any]bool {
+	if root == nil {
+		return nil
+	}
+	mutated := map[any]bool{}
+	mark := func(expr ast.Expr, onlyNonDef bool) {
+		id, ok := ast.Unparen(expr).(*ast.Ident)
+		if !ok || id.Name == "_" {
+			return
+		}
+		if onlyNonDef && isDefiningIdent(f, id) {
+			return
+		}
+		if key := gateBinding(f, id); key != nil {
+			mutated[key] = true
+		}
+	}
+	for n := range ast.Preorder(root) {
+		switch stmt := n.(type) {
+		case *ast.AssignStmt:
+			onlyNonDef := stmt.Tok == token.DEFINE
+			for _, lhs := range stmt.Lhs {
+				mark(lhs, onlyNonDef)
+			}
+		case *ast.IncDecStmt:
+			mark(stmt.X, false)
+		case *ast.RangeStmt:
+			if stmt.Tok == token.ASSIGN {
+				mark(stmt.Key, false)
+				mark(stmt.Value, false)
+			}
+		case *ast.UnaryExpr:
+			if stmt.Op == token.AND {
+				mark(stmt.X, false)
+			}
+		}
+	}
+	return mutated
+}
+
+func unwrapGenericExpr(expr ast.Expr) ast.Expr {
+	for expr != nil {
+		expr = ast.Unparen(expr)
+		switch x := expr.(type) {
+		case *ast.IndexExpr:
+			expr = x.X
+		case *ast.IndexListExpr:
+			expr = x.X
+		default:
+			return expr
+		}
+	}
+	return nil
+}
+
+func resolveUnmodifiedAlias(f productionFile, expr ast.Expr, mutated map[any]bool) ast.Expr {
+	for range 8 {
+		cur := unwrapGenericExpr(expr)
+		id, ok := cur.(*ast.Ident)
+		if !ok {
+			return cur
+		}
+		if key := gateBinding(f, id); key != nil && mutated[key] {
+			return cur
+		}
+		val := syntaxBindingValue(id)
+		if val == nil {
+			return cur
+		}
+		expr = val
+	}
+	return unwrapGenericExpr(expr)
+}
+
+// collectContextPostFields returns unexported struct fields in pkgFiles whose
+// non-nil assignments in the package are exclusively Context.Post method values.
+func collectContextPostFields(pkgFiles map[string]productionFile) map[*types.Var]bool {
+	assignedPost := map[*types.Var]bool{}
+	assignedOther := map[*types.Var]bool{}
+	record := func(f productionFile, fld *types.Var, rhs ast.Expr) {
+		if fld == nil || !fld.IsField() {
+			return
+		}
+		if fld.Exported() {
+			assignedOther[fld] = true
+			return
+		}
+		rhs = ast.Unparen(rhs)
+		if id, ok := rhs.(*ast.Ident); ok && id.Name == "nil" {
+			return
+		}
+		if isContextPostExpr(f, rhs) {
+			assignedPost[fld] = true
+		} else {
+			assignedOther[fld] = true
+		}
+	}
+	fieldFromExpr := func(f productionFile, expr ast.Expr) *types.Var {
+		sel, ok := ast.Unparen(expr).(*ast.SelectorExpr)
+		if !ok {
+			return nil
+		}
+		if s := f.info.Selections[sel]; s != nil && s.Kind() == types.FieldVal {
+			fld, _ := s.Obj().(*types.Var)
+			return fld
+		}
+		return nil
+	}
+	for _, f := range pkgFiles {
+		if f.file == nil || f.info == nil {
+			continue
+		}
+		for n := range ast.Preorder(f.file) {
+			switch stmt := n.(type) {
+			case *ast.AssignStmt:
+				if len(stmt.Lhs) != len(stmt.Rhs) {
+					for _, lhs := range stmt.Lhs {
+						if fld := fieldFromExpr(f, lhs); fld != nil {
+							assignedOther[fld] = true
+						}
+					}
+					continue
+				}
+				for i, lhs := range stmt.Lhs {
+					if fld := fieldFromExpr(f, lhs); fld != nil {
+						record(f, fld, stmt.Rhs[i])
+					}
+				}
+			case *ast.RangeStmt:
+				if fld := fieldFromExpr(f, stmt.Key); fld != nil {
+					assignedOther[fld] = true
+				}
+				if fld := fieldFromExpr(f, stmt.Value); fld != nil {
+					assignedOther[fld] = true
+				}
+			case *ast.UnaryExpr:
+				if stmt.Op == token.AND {
+					if fld := fieldFromExpr(f, stmt.X); fld != nil {
+						assignedOther[fld] = true
+					}
+				}
+			case *ast.CompositeLit:
+				hasKeyed := false
+				for _, elt := range stmt.Elts {
+					if _, ok := elt.(*ast.KeyValueExpr); ok {
+						hasKeyed = true
+						break
+					}
+				}
+				if hasKeyed {
+					for _, elt := range stmt.Elts {
+						kv, ok := elt.(*ast.KeyValueExpr)
+						if !ok {
+							continue
+						}
+						id, ok := ast.Unparen(kv.Key).(*ast.Ident)
+						if !ok {
+							continue
+						}
+						if fld, ok := f.info.Uses[id].(*types.Var); ok && fld.IsField() {
+							record(f, fld, kv.Value)
+						}
+					}
+					continue
+				}
+				if len(stmt.Elts) > 0 {
+					if t := f.info.TypeOf(stmt); t != nil {
+						u := types.Unalias(t)
+						if ptr, ok := u.(*types.Pointer); ok {
+							u = types.Unalias(ptr.Elem())
+						}
+						if st, ok := u.Underlying().(*types.Struct); ok {
+							for i, elt := range stmt.Elts {
+								if i < st.NumFields() {
+									record(f, st.Field(i), elt)
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	out := map[*types.Var]bool{}
+	for fld := range assignedPost {
+		if !assignedOther[fld] {
+			out[fld] = true
+		}
+	}
+	return out
+}
+
+func forwardedPostParams(
+	callerFile productionFile,
+	call *ast.CallExpr,
+	callerPostParams map[any]bool,
+	callerMutated map[any]bool,
+	callee *pkgDrawHelper,
+	calleeMutated map[any]bool,
+) map[any]bool {
+	if call == nil || callee == nil || callee.decl == nil || callee.decl.Type == nil || callee.decl.Type.Params == nil {
+		return nil
+	}
+	var paramIdents []*ast.Ident
+	for _, field := range callee.decl.Type.Params.List {
+		_, isVariadic := field.Type.(*ast.Ellipsis)
+		if len(field.Names) == 0 {
+			paramIdents = append(paramIdents, nil)
+			continue
+		}
+		for _, id := range field.Names {
+			if isVariadic {
+				paramIdents = append(paramIdents, nil)
+			} else {
+				paramIdents = append(paramIdents, id)
+			}
+		}
+	}
+	var out map[any]bool
+	for i, arg := range call.Args {
+		if i >= len(paramIdents) || paramIdents[i] == nil {
+			break
+		}
+		resolvedArg := resolveUnmodifiedAlias(callerFile, arg, callerMutated)
+		forwarded := isContextPostExpr(callerFile, resolvedArg)
+		if !forwarded && len(callerPostParams) > 0 {
+			if id, ok := ast.Unparen(resolvedArg).(*ast.Ident); ok {
+				if key := gateBinding(callerFile, id); key != nil && callerPostParams[key] && !callerMutated[key] {
+					forwarded = true
+				}
+			}
+		}
+		if forwarded {
+			if key := gateBinding(callee.file, paramIdents[i]); key != nil && !calleeMutated[key] {
+				if out == nil {
+					out = map[any]bool{}
+				}
+				out[key] = true
+			}
+		}
+	}
+	return out
+}
+
+type drawProblem struct {
+	relPath string
+	pos     token.Pos
+	message string
+}
+
+func drawCallProblems(f productionFile, lit *ast.FuncLit, call *ast.CallExpr, parents []ast.Node, checkCapturedValid bool) []string {
 	var out []string
-	seen := map[*ast.CallExpr]bool{}
-	for _, lit := range drawCallbacks(f) {
-		ast.PreorderStack(lit.Body, nil, func(n ast.Node, parents []ast.Node) bool {
-			if nested, ok := n.(*ast.FuncLit); ok && deferredDrawBody(f, nested, parents) {
+	switch gateMember(f, call.Fun, mygoUIImportPath) {
+	case "OnFrame":
+		return []string{"draw callback starts a frame loop"}
+	case "Flush":
+		return []string{"draw callback calls ui.Flush"}
+	}
+	if gateMember(f, call.Fun, paintutilImportPath) == "DisabledNow" {
+		return []string{"draw callback calls paintutil.DisabledNow"}
+	}
+	if gateMember(f, call.Fun, modulePath+"/internal/uishared/mount") == "DisabledSync" {
+		return []string{"draw callback calls mount.DisabledSync"}
+	}
+	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return nil
+	}
+	name := sel.Sel.Name
+	switch {
+	case (name == "WriteClipboard" || name == "OpenURL" || name == "SetTheme") && drawContext(f, sel):
+		out = append(out, "draw callback calls Context."+name)
+	case drawReactiveWrite(f, sel):
+		out = append(out, "draw callback writes reactive state via "+name)
+	case drawAnimationWrite(f, sel):
+		out = append(out, "draw callback changes animation via "+name)
+	case name != "Valid" && sdkMethod(f, sel, "Element"):
+		if name == "Focus" || name == "Repaint" {
+			out = append(out, "draw callback calls Element."+name)
+		}
+		if checkCapturedValid && lit != nil {
+			recv := drawReceiver(f, call, sel)
+			key := drawBinding(f, recv)
+			if pos := enclosingBindingPos(key.root); pos.IsValid() && pos < lit.Pos() && !validityGuard(f, call, parents, key) {
+				out = append(out, "draw callback uses captured "+types.ExprString(recv)+"."+name+" without Valid")
+			}
+		}
+	case eventField(name):
+		if f.info != nil {
+			if s := f.info.Selections[sel]; s != nil && s.Kind() == types.FieldVal {
+				if _, ok := s.Obj().Type().Underlying().(*types.Signature); ok {
+					out = append(out, "draw callback calls option "+name)
+				}
+			}
+		} else if field := syntaxStructField(sel); field != nil {
+			if _, ok := syntaxDeclType(field.Type).(*ast.FuncType); ok {
+				out = append(out, "draw callback calls option "+name)
+			}
+		}
+	}
+	return out
+}
+
+func drawCallbackHelpers(f productionFile, idx *pkgDrawFuncIndex, mutated map[any]bool) []*pkgDrawHelper {
+	if idx == nil || f.file == nil {
+		return nil
+	}
+	imports := f.importNames()
+	var out []*pkgDrawHelper
+	for n := range ast.Preorder(f.file) {
+		c, ok := n.(*ast.CallExpr)
+		if !ok {
+			continue
+		}
+		sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr)
+		if !ok {
+			continue
+		}
+		switch sel.Sel.Name {
+		case "Draw", "DrawOver", "DrawUnder":
+		default:
+			continue
+		}
+		for _, arg := range c.Args {
+			resolved := resolveUnmodifiedAlias(f, arg, mutated)
+			if _, isLit := resolved.(*ast.FuncLit); isLit {
+				continue
+			}
+			h := idx.resolveExpr(f, resolved, mutated)
+			if h == nil || h.decl == nil {
+				continue
+			}
+			if f.info != nil {
+				if !sdkMethod(f, sel, "Element") {
+					continue
+				}
+			} else {
+				fields := h.decl.Type.Params.List
+				if len(fields) < 2 || !syntaxSDKType(fields[0].Type, imports, "Painter", 0) || !syntaxSDKType(fields[len(fields)-1].Type, imports, "Rect", 0) {
+					continue
+				}
+				if !sdkMethod(f, sel, "Element") && knownSyntaxReceiver(sel.X) {
+					continue
+				}
+			}
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+func packageDrawProblems(pkgFiles map[string]productionFile) []drawProblem {
+	idx := buildPkgDrawFuncIndex(pkgFiles)
+	postFields := collectContextPostFields(pkgFiles)
+	relPaths := make([]string, 0, len(pkgFiles))
+	pkgMutated := map[any]bool{}
+	for rel, f := range pkgFiles {
+		relPaths = append(relPaths, rel)
+		if f.file != nil {
+			for k := range collectMutatedBindings(f, f.file) {
+				pkgMutated[k] = true
+			}
+		}
+	}
+	slices.Sort(relPaths)
+
+	var out []drawProblem
+	seenCall := map[*ast.CallExpr]bool{}
+	bestDepth := map[*ast.FuncDecl]int{}
+	inStack := map[*ast.FuncDecl]bool{}
+	inLitStack := map[*ast.FuncLit]bool{}
+
+	var scanBody func(curFile productionFile, relPath string, body *ast.BlockStmt, lit *ast.FuncLit, checkCapturedValid bool, depth int, via string, postParams map[any]bool)
+	var scanHelper func(h *pkgDrawHelper, depth int, postParams map[any]bool)
+
+	scanHelper = func(h *pkgDrawHelper, depth int, postParams map[any]bool) {
+		if h == nil || h.decl == nil || h.decl.Body == nil || depth > maxDrawHelperDepth || inStack[h.decl] {
+			return
+		}
+		if len(postParams) == 0 {
+			if prev, ok := bestDepth[h.decl]; ok && prev <= depth {
+				return
+			}
+			bestDepth[h.decl] = depth
+		}
+		inStack[h.decl] = true
+		defer delete(inStack, h.decl)
+		scanBody(h.file, h.relPath, h.decl.Body, nil, false, depth, h.displayName, postParams)
+	}
+
+	scanBody = func(curFile productionFile, relPath string, body *ast.BlockStmt, lit *ast.FuncLit, checkCapturedValid bool, depth int, via string, postParams map[any]bool) {
+		if body == nil {
+			return
+		}
+		ast.PreorderStack(body, nil, func(n ast.Node, parents []ast.Node) bool {
+			if nested, ok := n.(*ast.FuncLit); ok && deferredDrawBodyWith(curFile, nested, parents, postParams, postFields) {
 				return false
 			}
 			call, ok := n.(*ast.CallExpr)
-			if !ok || seen[call] {
-				return true
-			}
-			seen[call] = true
-			if gateMember(f, call.Fun, mygoUIImportPath) == "OnFrame" {
-				out = append(out, "draw callback starts a frame loop")
-				return true
-			}
-			sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
 			if !ok {
 				return true
 			}
-			name := sel.Sel.Name
-			switch {
-			case (name == "WriteClipboard" || name == "OpenURL" || name == "SetTheme") && drawContext(f, sel):
-				out = append(out, "draw callback calls Context."+name)
-			case drawReactiveWrite(f, sel):
-				out = append(out, "draw callback writes reactive state via "+name)
-			case drawAnimationWrite(f, sel):
-				out = append(out, "draw callback changes animation via "+name)
-			case name != "Valid" && sdkMethod(f, sel, "Element"):
-				if name == "Focus" || name == "Repaint" {
-					out = append(out, "draw callback calls Element."+name)
-				}
-				recv := drawReceiver(f, call, sel)
-				key := drawBinding(f, recv)
-				if pos := enclosingBindingPos(key.root); pos.IsValid() && pos < lit.Pos() && !validityGuard(f, n, parents, key) {
-					out = append(out, "draw callback uses captured "+types.ExprString(recv)+"."+name+" without Valid")
-				}
-			case eventField(name):
-				if f.info != nil {
-					if s := f.info.Selections[sel]; s != nil && s.Kind() == types.FieldVal {
-						if _, ok := s.Obj().Type().Underlying().(*types.Signature); ok {
-							out = append(out, "draw callback calls option "+name)
-						}
+			if !seenCall[call] {
+				seenCall[call] = true
+				for _, msg := range drawCallProblems(curFile, lit, call, parents, checkCapturedValid) {
+					if via != "" {
+						msg += " (via " + via + ")"
 					}
-				} else if field := syntaxStructField(sel); field != nil {
-					if _, ok := syntaxDeclType(field.Type).(*ast.FuncType); ok {
-						out = append(out, "draw callback calls option "+name)
+					out = append(out, drawProblem{relPath: relPath, pos: call.Pos(), message: msg})
+				}
+			}
+			if depth < maxDrawHelperDepth {
+				if callee := idx.resolveCall(curFile, call, pkgMutated); callee != nil {
+					nextPost := forwardedPostParams(curFile, call, postParams, pkgMutated, callee, pkgMutated)
+					scanHelper(callee, depth+1, nextPost)
+				} else if id, ok := ast.Unparen(call.Fun).(*ast.Ident); ok {
+					if localLit, ok := resolveUnmodifiedAlias(curFile, id, pkgMutated).(*ast.FuncLit); ok && localLit != lit && !inLitStack[localLit] {
+						inLitStack[localLit] = true
+						scanBody(curFile, relPath, localLit.Body, localLit, false, depth+1, id.Name, nil)
+						delete(inLitStack, localLit)
 					}
 				}
 			}
 			return true
 		})
 	}
+
+	for _, relPath := range relPaths {
+		f := pkgFiles[relPath]
+		for _, lit := range drawCallbacks(f) {
+			inLitStack[lit] = true
+			scanBody(f, relPath, lit.Body, lit, true, 0, "", nil)
+			delete(inLitStack, lit)
+		}
+		for _, helper := range drawCallbackHelpers(f, idx, pkgMutated) {
+			scanHelper(helper, 0, nil)
+		}
+	}
+	return out
+}
+
+func drawProblems(f productionFile) []string {
+	problems := packageDrawProblems(map[string]productionFile{"fixture.go": f})
+	out := make([]string, len(problems))
+	for i, p := range problems {
+		out[i] = p.message
+	}
 	return out
 }
 
 func TestNoDrawBoundaryViolations(t *testing.T) {
+	fset := productionFileSet(t)
+	byPkg := map[string]map[string]productionFile{}
 	for name, f := range libraryFiles(t) {
 		if !isPublicRelPath(name) && !strings.HasPrefix(name, "internal/uishared/") {
 			continue
 		}
-		for _, bad := range drawProblems(f) {
-			t.Errorf("%s: %s", name, bad)
+		pkg := path.Dir(name)
+		if byPkg[pkg] == nil {
+			byPkg[pkg] = map[string]productionFile{}
+		}
+		byPkg[pkg][name] = f
+	}
+	pkgs := make([]string, 0, len(byPkg))
+	for pkg := range byPkg {
+		pkgs = append(pkgs, pkg)
+	}
+	slices.Sort(pkgs)
+
+	counts := map[string]int{}
+	details := map[string][]string{}
+	for _, pkg := range pkgs {
+		for _, bad := range packageDrawProblems(byPkg[pkg]) {
+			counts[pkg]++
+			details[pkg] = append(details[pkg], fmt.Sprintf("%s %s", posLabel(fset, bad.relPath, bad.pos), bad.message))
 		}
 	}
+	checkCountRatchet(t, ruleDrawBoundaryViolations, counts, details)
 }
 
 func TestDrawBoundaryFixtures(t *testing.T) {
@@ -343,6 +799,135 @@ func TestDrawBoundaryFixtures(t *testing.T) {
 			t.Errorf("draw diagnostics = %v, want %v", got, want)
 		}
 	})
+}
+
+func TestDrawBoundaryHelpersAndSyncProbes(t *testing.T) {
+	fixtureTracks(t, `import (
+		sdk "github.com/egoist/mygo/ui"
+		"github.com/mira-lake/mila-ui/internal/uishared/mount"
+		"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	)
+	func writeDeep(s *sdk.Signal[int]) {
+		s.Set(2)
+	}
+	func paintHelper(s *sdk.Signal[int]) {
+		writeDeep(s)
+	}
+	func paintDirect(p *sdk.Painter, _ sdk.Rect) {
+		sdk.Flush()
+	}
+	func scheduleDeferred(s *sdk.Signal[int], enqueue func(func())) {
+		enqueue(func() { s.Set(3) })
+	}
+	func build(c *sdk.Context, el sdk.Element, state *sdk.Signal[int]) {
+		el.Draw(func(p *sdk.Painter, r sdk.Rect) {
+			sdk.Flush()
+			_ = paintutil.DisabledNow(el, el)
+			_ = mount.DisabledSync(el, el)
+			paintHelper(state)
+			scheduleDeferred(state, c.Post)
+			c.Post(func() {
+				sdk.Flush()
+				paintHelper(state)
+			})
+		})
+		el.DrawOver(paintDirect)
+	}`, func(t *testing.T, f productionFile) {
+		got := drawProblems(f)
+		joined := strings.Join(got, "\n")
+		for _, want := range []string{
+			"draw callback calls ui.Flush",
+			"draw callback calls paintutil.DisabledNow",
+			"draw callback calls mount.DisabledSync",
+			"draw callback writes reactive state via Set",
+		} {
+			if !strings.Contains(joined, want) {
+				t.Errorf("missing %q in diagnostics:\n%s", want, joined)
+			}
+		}
+		if len(got) != 5 {
+			t.Errorf("got %d diagnostics, want 5 (direct Flush + DisabledNow + DisabledSync + 2-hop Set + direct func-value Flush):\n%s", len(got), joined)
+		}
+	})
+}
+
+func TestDrawBoundaryNamedEntryAliasesGenericsAndMutatedPost(t *testing.T) {
+	fixtureTracks(t, `import sdk "github.com/egoist/mygo/ui"
+
+	func deepFlush() { sdk.Flush() }
+	func hopOne() { deepFlush() }
+	func paintTwoHops(_ *sdk.Painter, _ sdk.Rect) { hopOne() }
+
+	func paintAliased(_ *sdk.Painter, _ sdk.Rect) { sdk.Flush() }
+
+	func genericFlush[T any](_ T) { sdk.Flush() }
+
+	type genPainter[T any] struct{}
+	func (genPainter[T]) emit() { sdk.Flush() }
+
+	func runSync(fn func()) { fn() }
+
+	func mutatedParam(s *sdk.Signal[int], enqueue func(func())) {
+		enqueue = runSync
+		enqueue(func() { s.Set(1) })
+	}
+
+	func build(c *sdk.Context, el sdk.Element, state *sdk.Signal[int]) {
+		el.Draw(paintTwoHops)
+		alias := paintAliased
+		el.DrawOver(alias)
+		el.Draw(func(_ *sdk.Painter, _ sdk.Rect) {
+			genericFlush[int](1)
+			var gp genPainter[int]
+			gp.emit()
+			mutatedParam(state, c.Post)
+		})
+	}`, func(t *testing.T, f productionFile) {
+		got := drawProblems(f)
+		joined := strings.Join(got, "\n")
+		for _, want := range []string{
+			"(via deepFlush)",
+			"(via paintAliased)",
+			"(via genericFlush)",
+			"(via genPainter.emit)",
+			"(via mutatedParam)",
+		} {
+			if !strings.Contains(joined, want) {
+				t.Errorf("missing %q in diagnostics:\n%s", want, joined)
+			}
+		}
+		if len(got) != 5 {
+			t.Errorf("got %d diagnostics, want 5:\n%s", len(got), joined)
+		}
+	})
+
+	// Typed track also checks unkeyed struct literal and multi-return assignment
+	// revoking Context.Post field exemptions.
+	f := appearanceFixture(t, `import sdk "github.com/egoist/mygo/ui"
+	type postBox struct { run func(func()) }
+	type multiBox struct { run func(func()) }
+	func syncRunner(fn func()) { fn() }
+	func getRunner() (func(func()), bool) { return syncRunner, true }
+	func (b *postBox) fire(s *sdk.Signal[int]) { b.run(func() { s.Set(2) }) }
+	func (b *multiBox) fire(s *sdk.Signal[int]) { b.run(func() { s.Set(3) }) }
+	func build(c *sdk.Context, el sdk.Element, state *sdk.Signal[int]) {
+		okBox := postBox{run: c.Post}
+		badUnkeyed := postBox{syncRunner}
+		badMulti := multiBox{run: c.Post}
+		badMulti.run, _ = getRunner()
+		el.Draw(func(_ *sdk.Painter, _ sdk.Rect) {
+			okBox.fire(state)
+			badUnkeyed.fire(state)
+			badMulti.fire(state)
+		})
+	}`)
+	got := drawProblems(f)
+	joined := strings.Join(got, "\n")
+	for _, want := range []string{"(via postBox.fire)", "(via multiBox.fire)"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in field-revocation diagnostics:\n%s", want, joined)
+		}
+	}
 }
 
 func TestDrawBoundaryValidity(t *testing.T) {
@@ -398,8 +983,9 @@ func TestDrawBoundaryReactiveBindings(t *testing.T) {
 }
 
 const (
-	ruleDrawCallbackHotAlloc = "draw_callback_hot_alloc"
-	maxDrawHelperDepth       = 2
+	ruleDrawBoundaryViolations = "draw_boundary_violations"
+	ruleDrawCallbackHotAlloc   = "draw_callback_hot_alloc"
+	maxDrawHelperDepth         = 2
 )
 
 type selectorAccessPath struct {
@@ -702,11 +1288,21 @@ func buildPkgDrawFuncIndex(pkgFiles map[string]productionFile) *pkgDrawFuncIndex
 	return idx
 }
 
-func (idx *pkgDrawFuncIndex) resolveCall(f productionFile, call *ast.CallExpr) *pkgDrawHelper {
+func (idx *pkgDrawFuncIndex) resolveCall(f productionFile, call *ast.CallExpr, mutated map[any]bool) *pkgDrawHelper {
 	if idx == nil || call == nil {
 		return nil
 	}
-	fun := ast.Unparen(call.Fun)
+	return idx.resolveExpr(f, call.Fun, mutated)
+}
+
+func (idx *pkgDrawFuncIndex) resolveExpr(f productionFile, expr ast.Expr, mutated map[any]bool) *pkgDrawHelper {
+	if idx == nil || expr == nil {
+		return nil
+	}
+	fun := resolveUnmodifiedAlias(f, expr, mutated)
+	if fun == nil {
+		return nil
+	}
 	if f.info != nil {
 		var target *types.Func
 		switch fn := fun.(type) {
@@ -720,7 +1316,7 @@ func (idx *pkgDrawFuncIndex) resolveCall(f productionFile, call *ast.CallExpr) *
 			}
 		}
 		if target != nil {
-			return idx.byObj[target]
+			return idx.byObj[target.Origin()]
 		}
 		return nil
 	}
@@ -782,7 +1378,7 @@ func scanPackageDrawHotAllocs(pkgFiles map[string]productionFile, fset *token.Fi
 				return true
 			}
 			if depth < maxDrawHelperDepth {
-				if callee := idx.resolveCall(h.file, call); callee != nil && !inCachedDrawGuard(h.file, h.decl.Body, isOuter, parents) {
+				if callee := idx.resolveCall(h.file, call, nil); callee != nil && !inCachedDrawGuard(h.file, h.decl.Body, isOuter, parents) {
 					scanHelper(callee, depth+1)
 				}
 			}
@@ -812,7 +1408,7 @@ func scanPackageDrawHotAllocs(pkgFiles map[string]productionFile, fset *token.Fi
 					}
 					return true
 				}
-				if callee := idx.resolveCall(f, call); callee != nil && !inCachedDrawGuard(f, lit, isOuter, parents) {
+				if callee := idx.resolveCall(f, call, nil); callee != nil && !inCachedDrawGuard(f, lit, isOuter, parents) {
 					scanHelper(callee, 1)
 				}
 				return true

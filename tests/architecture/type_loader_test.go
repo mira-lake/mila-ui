@@ -156,9 +156,6 @@ func walkPublicPackages(root string, visit func(rootDir, name, filename string) 
 var loadPackages = sync.OnceValues(func() (packageIndex, error) {
 	args := append([]string{"list", "-deps", "-export", "-json"}, publicGoListPatterns("../..")...)
 	args = append(args, "./internal/uishared/...", "./internal/uikernel/...", "./internal/gallery")
-	if info, err := os.Stat("../../internal/showcase"); err == nil && info.IsDir() {
-		args = append(args, "./internal/showcase/...")
-	}
 	cmd := exec.Command("go", args...)
 	return readPackageIndex(cmd)
 })
@@ -403,7 +400,7 @@ var loadProduction = sync.OnceValues(func() (map[string]productionFile, error) {
 })
 
 func applicationPackage(rel string) bool {
-	return rel == "internal/gallery" || strings.HasPrefix(rel, "internal/gallery/") || strings.HasPrefix(rel, "internal/showcase/")
+	return rel == "internal/gallery" || strings.HasPrefix(rel, "internal/gallery/")
 }
 
 var loadLibrary = sync.OnceValues(func() (map[string]productionFile, error) {
