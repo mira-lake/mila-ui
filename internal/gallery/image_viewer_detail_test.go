@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -73,6 +74,70 @@ func TestImageViewerDetailSpecimenPositions(t *testing.T) {
 			tt.Advance(time.Second)
 			if radio := control(ui.RoleRadio, "SpecCompact"); !radio.Checked || !radio.Focused || d.Specimen.Peek() != "compact" || positions() != start {
 				t.Fatalf("keyboard switch lost position or focus: %+v", radio)
+			}
+		})
+	}
+}
+
+func TestImageViewerThumbnailFitsTray(t *testing.T) {
+	for i, spec := range []imageViewerSpecimen{standardImageSpecimen, boundsImageSpecimens["wide"]} {
+		t.Run(imageViewerCodes[i], func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + imageViewerCodes[i])
+			tt := newGalleryTester(t, s.View, 455, 1120, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale("en")
+			if i == 1 {
+				mustClick(t, tt, imageViewerCopy("en", "SpecWide"))
+			}
+			title := imageViewerCopy("en", spec.title)
+			label := "Inspect image: " + title
+			if err := tt.Focus(label); err != nil {
+				t.Fatal(err)
+			}
+			var narrow, wide ui.Rect
+			for _, width := range []float32{455, 560, 760, 455} {
+				tt.Resize(width, 1120)
+				tt.Advance(time.Second)
+				button, thumb := requireControlInViewport(t, tt, ui.RoleButton, label, width, 1120)
+				_, caption := requireControlInViewport(t, tt, ui.RoleText, imageViewerCopy("en", spec.caption), width, 1120)
+				inner := caption.W - 2*(theme.SpaceControl+theme.BorderWidthBase)
+				wantW := min(inner, float32(spec.width))
+				wantH := max(132, wantW*float32(spec.height)/float32(spec.width))
+				if !button.Focused || math.Abs(float64(thumb.Center().X-caption.Center().X)) > 0.5 ||
+					math.Abs(float64(thumb.W-wantW)) > 0.5 || math.Abs(float64(thumb.H-wantH)) > 0.5 {
+					t.Fatalf("at width %g, thumbnail %v focused=%t, want %gx%g centered above %v with focus", width, thumb, button.Focused, wantW, wantH, caption)
+				}
+				switch width {
+				case 455:
+					narrow = thumb
+				case 760:
+					wide = thumb
+				}
+			}
+			viewer := &s.ImageViewers.Forms[i].Viewer
+			tt.Key(0, ui.KeyEnter)
+			trigger := viewer.Current().Trigger
+			checkOpen := func(want ui.Rect) {
+				t.Helper()
+				if _, ok := tt.AccessByRole(ui.RoleDialog, title); !ok || !viewer.IsOpen() {
+					t.Fatal("expected open viewer")
+				}
+				if viewer.Current().Trigger != trigger || !trigger.Valid() || trigger.Bounds() != want {
+					t.Fatalf("expected original trigger at %v, got %v", want, trigger.Bounds())
+				}
+			}
+			checkOpen(narrow)
+			tt.Resize(760, 1120)
+			tt.Advance(time.Second)
+			checkOpen(wide)
+			tt.Key(0, ui.KeyEscape)
+			if _, ok := tt.AccessByRole(ui.RoleDialog, title); ok || viewer.IsOpen() {
+				t.Fatal("viewer remained open after Escape")
+			}
+			if !tt.Focused(label) || !trigger.Valid() || trigger.Bounds() != wide {
+				t.Fatal("closing the viewer did not restore focus to the original thumbnail at its new position")
 			}
 		})
 	}

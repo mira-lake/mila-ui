@@ -515,9 +515,7 @@ func (d *imageViewerDemo) pinAction() {
 
 func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, actions func(), detail bool) {
 	d.ensureSeeded()
-	c := ui.Current()
-	locale := c.Locale()
-	size := c.Size()
+	locale := ui.Current().Locale()
 	var curItem imageviewer.Item
 	var hasItem bool
 	itemVer := memoVersion(func() bool {
@@ -543,12 +541,6 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 	thumbKey := func() thumbSpec {
 		spec := imageSpecimen(index, d.Specimen.Get())
 		w, h := float32(spec.width), float32(spec.height)
-		if winW := size.Get().Width; winW > 0 && winW < 560 {
-			if maxW := max(float32(180), winW-88); w > maxW {
-				h = max(float32(132), h*(maxW/w))
-				w = maxW
-			}
-		}
 		iw, ih := ui.ImageSize(getItem().Image)
 		actual := iw > 0 && ih > 0 && iw <= w && ih <= h
 		if actual {
@@ -602,6 +594,10 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 								style.Background(style.Transparent),
 								style.Disabled(style.Background(style.Transparent)),
 							)
+						} else {
+							// Fit the tray in layout so resizing keeps the same focus and flight target.
+							thumb.Style(style.MaxWidth(style.Percent(100)), style.Height(style.Auto),
+								style.AspectRatio(float32(ts.w)/float32(ts.h)), style.MinHeight(132))
 						}
 					})
 				})
