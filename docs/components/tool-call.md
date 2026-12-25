@@ -40,7 +40,7 @@ The [group implementation](../../ui/card/tool_group.go) renders related calls in
 
 ## Translated thinking card
 
-`card.ThinkingCard(expanded, o)` (`ui/card/thinking.go`, Gallery `ToolCall-08`) renders a `ToolCall` variant for reasoning traces with optional post-completion translation. While `Busy` is true or `TranslationReady` is false, it displays the original summary and waiting indicator without flashing partial translations. Once settled with `TranslationReady` true, the header appends an outer translated badge (`HeaderMetadata`), reveals a trailing `icons.Languages` toggle on hover/focus (`TrailingAction`), and includes an in-place toggle inside the expanded detail to switch between `card.TranslationViewTranslated` and `card.TranslationViewOriginal`.
+`card.ThinkingCard(expanded, o)` (`ui/card/thinking.go`, Gallery `ToolCall-08`) renders a `ToolCall` variant for reasoning traces with optional post-completion translation. While `Busy` is true or `TranslationReady` is false, it displays the original summary and ordinary running or settled indicator without flashing partial translations. Once settled with `TranslationReady` true, the 16-DIP status slot (`ResultMark`) displays a compact `icons.Languages` mark aligned with sibling `ToolCall` rows (purple when viewing translated, muted when viewing original), reveals a clickable quick-toggle on hover/focus (`TrailingAction`), and appends a hairline-separated translation footer inside the expanded detail to switch between `card.TranslationViewTranslated` and `card.TranslationViewOriginal`.
 
 ## Icon color
 

@@ -1,11 +1,14 @@
 package card_test
 
 import (
+	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
@@ -16,37 +19,65 @@ func TestThinkingCardLifecycleAndToggle(t *testing.T) {
 	view := ui.NewSignal(card.TranslationViewTranslated)
 
 	h := testkit.New(t, func() {
-		card.ThinkingCard(expanded, card.ThinkingCardOptions{
-			OriginalSummary:   prop.Str("Checking schema constraints"),
-			TranslatedSummary: prop.Str("核对数据结构约束"),
-			Busy:              busy.Get,
-			Succeeded:         func() bool { return !busy.Get() },
-			TranslationReady:  ready.Get,
-			View:              view.Get,
-			OnViewChange:      view.Set,
-			Detail: func(v card.TranslationView) {
-				if v == card.TranslationViewTranslated {
-					ui.Text("已翻译的推理正文")
-					return
-				}
-				ui.Text("Original reasoning trace")
-			},
-		}).Key("thinking-card-test")
-	}, testkit.WithSize(720, 480))
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
+			card.ThinkingCard(expanded, card.ThinkingCardOptions{
+				OriginalSummary:   prop.Str("Checking schema constraints"),
+				TranslatedSummary: prop.Str("核对数据结构约束"),
+				Elapsed:           prop.Str("18.0 s"),
+				Busy:              busy.Get,
+				Succeeded:         func() bool { return !busy.Get() },
+				TranslationReady:  ready.Get,
+				HideStatusText:    prop.True,
+				NameWidth:         76,
+				View:              view.Get,
+				OnViewChange:      view.Set,
+				Detail: func(v card.TranslationView) {
+					if v == card.TranslationViewTranslated {
+						ui.Text("已翻译的推理正文")
+						return
+					}
+					ui.Text("Original reasoning trace")
+				},
+			}).Key("thinking-card-test")
+
+			card.ToolCall(nil, card.ToolCallOptions{
+				Name:      prop.Str("读取"),
+				NameWidth: 76,
+				Icon:      icons.FileText(),
+				Summary:   prop.Str("ui/card/thinking.go"),
+				Status:    prop.Str("已完成"),
+				Elapsed:   prop.Str("0.4 s"),
+				Succeeded: prop.True,
+			}).Key("sibling-tool-test")
+		})
+	}, testkit.WithSize(720, 480), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
 
-	// While busy and translation is not ready, show original summary and hide translated badge/toggle.
+	// While busy and translation is not ready, show original summary and hide translated footer/toggle.
 	if !tt.HasText("Checking schema constraints") {
 		t.Fatal("expected original summary while thinking is busy")
 	}
 	if tt.HasText("已翻译") {
-		t.Fatal("translated badge should not appear before translation completes")
+		t.Fatal("translated footer status should not appear before translation completes")
+	}
+	thinkElapsedBusy, ok := tt.Find("18.0 s")
+	if !ok {
+		t.Fatal("missing thinking elapsed while busy")
+	}
+	siblingElapsed, ok := tt.Find("0.4 s")
+	if !ok {
+		t.Fatal("missing sibling tool elapsed")
+	}
+	if diff := math.Abs(float64((thinkElapsedBusy.X + thinkElapsedBusy.W) - (siblingElapsed.X + siblingElapsed.W))); diff > 1.5 {
+		t.Fatalf("busy thinking elapsed trailing edge misaligned with sibling tool: think=%+v sibling=%+v", thinkElapsedBusy, siblingElapsed)
 	}
 
 	// Complete reasoning and mark translation ready.
 	busy.Set(false)
 	ready.Set(true)
+	tt.Frame()
 	tt.Frame()
 
 	if !tt.HasText("核对数据结构约束") {
@@ -56,10 +87,17 @@ func TestThinkingCardLifecycleAndToggle(t *testing.T) {
 		t.Fatal("expected translated detail body once translation is ready")
 	}
 	if !tt.HasText("已翻译") {
-		t.Fatal("expected outer translated indicator badge once translation is ready")
+		t.Fatal("expected expanded detail footer status once translation is ready")
+	}
+	thinkElapsedReady, ok := tt.Find("18.0 s")
+	if !ok {
+		t.Fatal("missing thinking elapsed after translation completes")
+	}
+	if diff := math.Abs(float64((thinkElapsedReady.X + thinkElapsedReady.W) - (siblingElapsed.X + siblingElapsed.W))); diff > 1.5 {
+		t.Fatalf("translated thinking elapsed trailing edge shifted relative to sibling tool: think=%+v sibling=%+v", thinkElapsedReady, siblingElapsed)
 	}
 
-	// Toggle in place from translated to original via expanded toggle button.
+	// Toggle in place from translated to original via expanded detail footer button.
 	if err := tt.Click("查看原文"); err != nil {
 		t.Fatalf("click show original: %v", err)
 	}

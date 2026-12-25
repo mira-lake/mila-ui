@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -22,7 +23,7 @@ type TranslationToggleOptions struct {
 	ShowOriginalLabel prop.Text
 	// ShowTranslatedLabel overrides the button label and tooltip when original text is active.
 	ShowTranslatedLabel prop.Text
-	// IconOnly renders a compact icon-only button suitable for tight action bars or SideAction slots.
+	// IconOnly renders a non-expanding compact icon button suitable for tight SideAction slots.
 	IconOnly bool
 	// OnToggle runs when the user clicks the toggle button.
 	OnToggle func()
@@ -30,8 +31,11 @@ type TranslationToggleOptions struct {
 
 // TranslationToggle renders a compact quiet control that switches a message
 // bubble or reply between translated and original views using the shared
-// languages glyph. Place it inside Options.Actions or a turn action bar so
-// user bubbles and assistant replies follow the same interaction pattern.
+// languages glyph. By default it uses an expanding icon button that rests as a
+// compact icon and reveals its action label smoothly on hover or keyboard
+// focus, matching turn footer controls such as RoundMetrics. Place it inside
+// Options.Actions or a turn action bar so user bubbles and assistant replies
+// follow the same interaction pattern.
 func TranslationToggle(o TranslationToggleOptions) ui.Element {
 	c := ui.Current()
 	locale := func() string { return i18n.ResolveLocaleIn(c) }
@@ -50,22 +54,23 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 		return i18n.TextFor(locale(), "translationShowOriginal", nil)
 	}
 
-	styleOpts := button.Style{
-		Variant:  button.Quiet,
-		Size:     button.Small,
-		Selected: showingOriginal,
-	}
+	var el ui.Element
 	if o.IconOnly {
-		styleOpts.Size = button.Compact
-		styleOpts.IconOnly = true
-	}
-
-	el := button.Button(label, button.Options{
-		Icon:  icons.Languages,
-		Style: styleOpts,
-	})
-	if o.IconOnly {
+		el = button.Button(label, button.Options{
+			Icon: icons.Languages,
+			Style: button.Style{
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				IconOnly: true,
+				Selected: showingOriginal,
+			},
+		})
 		el.Tooltip(label)
+	} else {
+		el = button.ExpandingIconButton(label, icons.Languages(), button.Style{
+			Variant: button.Quiet,
+			Size:    button.Small,
+		})
 	}
 
 	tokens := theme.TokensOf()
@@ -84,7 +89,14 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 		)
 	}))
 	if o.OnToggle != nil {
-		el.OnClick(o.OnToggle)
+		btn := el
+		ui.OnCleanup(func() { btn = ui.Element{} })
+		el.OnClick(func() {
+			if !o.IconOnly && btn.Valid() && btn.Focused() && !btn.FocusVisible() {
+				mount.Blur(btn)
+			}
+			o.OnToggle()
+		})
 	}
 	return el
 }

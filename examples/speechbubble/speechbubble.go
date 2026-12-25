@@ -214,6 +214,11 @@ func SpeechBubble06(showSentEN *ui.Signal[bool]) {
 			}}
 		},
 		Actions: func() {
+			look := button.Style{Variant: button.Quiet, Size: button.Small}
+			button.CopyButton("Copy", body, button.CopyButtonOptions{
+				Style:       look,
+				ExpandLabel: true,
+			})
 			speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
 				ShowingOriginal: showSentEN.Get,
 				OnToggle:        func() { showSentEN.Set(!showSentEN.Peek()) },

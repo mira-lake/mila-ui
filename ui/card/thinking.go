@@ -26,9 +26,11 @@ const (
 // ThinkingCardOptions describes a reasoning tool card with optional post-run
 // translation support. While Busy is true or TranslationReady is false, the
 // card keeps its ordinary waiting or settled presentation without flashing
-// partial translations. Once settled with TranslationReady true, the header
-// displays a compact outer indicator showing that translation is complete and
-// exposes a two-state toggle between translated and original content.
+// partial translations. Once settled with TranslationReady true, the standard
+// 16-DIP status slot displays a compact languages mark aligned with sibling
+// ToolCall rows (revealing a quick toggle action on hover or keyboard focus),
+// and the expanded detail appends a hairline-separated translation bar for
+// switching between translated and original content.
 type ThinkingCardOptions struct {
 	// Name overrides the localized card title (defaults to "Thinking").
 	Name prop.Text
@@ -60,9 +62,11 @@ type ThinkingCardOptions struct {
 	// OnViewChange runs when the user toggles between translated and original content.
 	OnViewChange func(TranslationView)
 
-	// TranslatedBadgeLabel overrides the compact outer header badge shown once translation is ready.
+	// TranslatedBadgeLabel overrides the compact view caption shown in the
+	// expanded detail footer once translation is ready.
 	TranslatedBadgeLabel prop.Text
-	// OriginalBadgeLabel overrides the compact outer header badge shown while viewing original content.
+	// OriginalBadgeLabel overrides the compact view caption shown in the
+	// expanded detail footer while viewing original content.
 	OriginalBadgeLabel prop.Text
 	// ShowOriginalLabel overrides the toggle button label when translated content is currently shown.
 	ShowOriginalLabel prop.Text
@@ -189,12 +193,38 @@ func ThinkingCard(expanded *ui.Signal[bool], o ThinkingCardOptions) ui.Element {
 				})
 
 				ui.Show(translationAvailable, func() {
-					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.End), s.Align(s.Center)).Children(func() {
+					tokens := theme.TokensOf()
+					ui.Row().Style(
+						s.Width(s.Fill),
+						s.MinWidth(0),
+						s.Align(s.Center),
+						s.Justify(s.SpaceBetween),
+						s.Gap(theme.SpaceControl),
+						s.Padding(theme.SpaceTight, 0, 0, 0),
+						s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
+						s.BorderColor(func() s.Color { return tokens.Get().Border.Hairline }),
+					).Children(func() {
+						ui.Text(badgeLabel).Key("thinking-translated-status").Style(
+							s.SingleLine(true),
+							s.MinWidth(0),
+							s.FontWeight(s.Medium),
+							s.Dynamic(func() s.Attr {
+								tok := tokens.Get()
+								ink := tok.Text.Muted
+								if showingTranslated() {
+									ink = tok.Accent.Purple.Text
+								}
+								return s.Of(
+									s.FontSize(tok.Typography.Micro),
+									s.TextColor(ink),
+								)
+							}),
+						)
 						button.Button(toggleLabel, button.Options{
 							Icon: icons.Languages,
 							Style: button.Style{
 								Variant: button.Quiet,
-								Size:    button.Compact,
+								Size:    button.Small,
 							},
 						}).Key("thinking-translation-toggle").OnClick(toggleView)
 					})
@@ -203,63 +233,23 @@ func ThinkingCard(expanded *ui.Signal[bool], o ThinkingCardOptions) ui.Element {
 		}
 	}
 
-	headerMetadata := func() {
+	resultMark := func() {
 		tokens := theme.TokensOf()
 		ui.Show(translationAvailable, func() {
-			ui.Row().Key("thinking-translated-mark").Style(
-				s.Align(s.Center),
-				s.Gap(3),
-				s.Padding(1, 5),
-				s.NoShrink(true),
+			ui.Icon(icons.Languages()).Key("thinking-translated-mark").Style(
+				s.Width(13),
+				s.Height(13),
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
-					translated := showingTranslated()
-					if translated {
-						tone := tok.Accent.Purple
-						bg := tok.RestingSurface(tone.Surface)
-						edge := tone.Border
-						return s.Of(
-							s.Radius(tok.Radius.Small),
-							s.Background(bg),
-							s.BorderWidth(theme.BorderWidthBase),
-							s.BorderColor(edge),
-						)
+					if showingTranslated() {
+						return s.TextColor(tok.Accent.Purple.Mark)
 					}
-					return s.Of(
-						s.Radius(tok.Radius.Small),
-						s.Background(tok.RestingSurface(tok.Surface.Inset)),
-						s.BorderWidth(theme.BorderWidthBase),
-						s.BorderColor(tok.Border.Subtle),
-					)
+					return s.TextColor(tok.Text.Tertiary)
 				}),
-			).Children(func() {
-				ui.Icon(icons.Languages()).Style(
-					s.Size(11),
-					s.NoShrink(true),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						if showingTranslated() {
-							return s.TextColor(tok.Accent.Purple.Text)
-						}
-						return s.TextColor(tok.Text.Tertiary)
-					}),
-				).AccessHidden(true)
-				ui.Text(badgeLabel).Style(
-					s.SingleLine(true),
-					s.NoShrink(true),
-					s.FontWeight(s.Medium),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						ink := tok.Text.Tertiary
-						if showingTranslated() {
-							ink = tok.Accent.Purple.Text
-						}
-						return s.Of(
-							s.FontSize(tok.Typography.Micro),
-							s.TextColor(ink),
-						)
-					}),
-				)
+			).AccessHidden(true)
+		}, func() {
+			mountSettledStatusDot(func() s.Color {
+				return tokens.Get().Status.Neutral.Mark
 			})
 		})
 	}
@@ -277,6 +267,10 @@ func ThinkingCard(expanded *ui.Signal[bool], o ThinkingCardOptions) ui.Element {
 		}
 	}
 
+	succeededProp := func() bool {
+		return prop.ReadBool(o.Succeeded) || translationAvailable()
+	}
+
 	return ToolCall(expanded, ToolCallOptions{
 		Name:           nameProp,
 		Summary:        summaryProp,
@@ -285,7 +279,7 @@ func ThinkingCard(expanded *ui.Signal[bool], o ThinkingCardOptions) ui.Element {
 		Elapsed:        o.Elapsed,
 		Busy:           o.Busy,
 		Failed:         o.Failed,
-		Succeeded:      o.Succeeded,
+		Succeeded:      succeededProp,
 		HideStatusText: o.HideStatusText,
 		Icon:           icon,
 		IconTone:       tone,
@@ -293,7 +287,7 @@ func ThinkingCard(expanded *ui.Signal[bool], o ThinkingCardOptions) ui.Element {
 		IconTint:       o.IconTint,
 		NameWidth:      o.NameWidth,
 		Style:          o.Style,
-		HeaderMetadata: headerMetadata,
+		ResultMark:     resultMark,
 		TrailingAction: trailingAction,
 		Detail:         detail,
 		Actions:        o.Actions,

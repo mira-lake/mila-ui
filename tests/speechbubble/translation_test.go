@@ -50,9 +50,24 @@ func TestBubbleVerbatimTagAndTranslationToggle(t *testing.T) {
 				}).Key("bubble-translation-toggle")
 			},
 		}).Key("verbatim-bubble")
-	}, testkit.WithSize(720, 480))
+	}, testkit.WithSize(720, 480), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	// Verify TranslationToggle rests compact and expands horizontally on hover.
+	restBtn, ok := tt.AccessByRole(ui.RoleButton, "查看原文")
+	if !ok {
+		t.Fatal("missing translation toggle button at rest")
+	}
+	tt.MoveTo(ui.Point{X: restBtn.Bounds.X + restBtn.Bounds.W/2, Y: restBtn.Bounds.Y + restBtn.Bounds.H/2})
+	tt.Frame()
+	hoverBtn, ok := tt.AccessByRole(ui.RoleButton, "查看原文")
+	if !ok || hoverBtn.Bounds.W <= restBtn.Bounds.W {
+		t.Fatalf("translation toggle did not expand on hover: rest=%+v hover=%+v (ok=%t)", restBtn.Bounds, hoverBtn.Bounds, ok)
+	}
+	tt.MoveTo(ui.Point{X: 4, Y: 4})
+	tt.Frame()
 
 	if err := tt.Click(literal); err != nil {
 		t.Fatalf("click verbatim chip in native view: %v", err)
@@ -61,12 +76,18 @@ func TestBubbleVerbatimTagAndTranslationToggle(t *testing.T) {
 		t.Fatalf("clicked = %+v, want TagVerbatim verbatim-1", clicked)
 	}
 
-	// Toggle in place to sent English view and verify chip stays clickable at new offset.
+	// Toggle in place to sent English view, collapse on mouse-out, and verify chip stays clickable at new offset.
 	if err := tt.Click("查看原文"); err != nil {
 		t.Fatalf("click translation toggle: %v", err)
 	}
 	if !showSentEN.Peek() {
 		t.Fatal("expected showSentEN to become true")
+	}
+	tt.MoveTo(ui.Point{X: 4, Y: 4})
+	tt.Frame()
+	settledBtn, ok := tt.AccessByRole(ui.RoleButton, "查看译文")
+	if !ok || settledBtn.Bounds.W >= hoverBtn.Bounds.W {
+		t.Fatalf("translation toggle did not collapse after mouse-out: settled=%+v hover=%+v (ok=%t)", settledBtn.Bounds, hoverBtn.Bounds, ok)
 	}
 	clicked = speechbubble.InlineTag{}
 	if err := tt.Click(literal); err != nil {
