@@ -42,7 +42,7 @@ Values use tabular numerals without shortening their precision. Long text wraps.
 | `Descriptions-03` | Row-by-row comparison | `Bordered` |
 | `Descriptions-04` | Compact version of the bordered form | `Compact: true`, `Bordered: true` |
 | `Descriptions-05` | Responsive field pairs and a full row | `MinColumnWidth: 240`, `FullWidth` item |
-| `Descriptions-06` | Labels above values | `Vertical`, `MinColumnWidth: 200` |
+| `Descriptions-06` | Labels above values | `Vertical`, `MinColumnWidth: 140` |
 | `Descriptions-07` | Grouped content, status and long text | Two lists, host headings, `Content`, `Detail` |
 | `Descriptions-08` | Compact metadata with aligned icons | `Icon`, `SingleLine`, `PathValue` |
 | `Descriptions-09` | Independently interactive values | Existing Link, CopyButton, status and minimal Select in `Content` |
