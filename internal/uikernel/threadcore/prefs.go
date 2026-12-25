@@ -64,7 +64,7 @@ func NormalizeCollabFilter(filter CollabFilter) CollabFilter {
 }
 
 // FilesEditorPrefs stores UI-free code and markdown editor presentation
-// preferences. Field layout matches threadpanel.FilesEditorPrefs for zero-cost
+// preferences. Field layout matches filepanel.EditorPrefs for zero-cost
 // conversion.
 type FilesEditorPrefs struct {
 	DisableSoftWrap  bool `json:"disable_soft_wrap,omitempty"`
@@ -180,7 +180,7 @@ func (p CollaborationPrefs) EffectiveFilter() CollabFilter {
 }
 
 // CompanionPrefs stores UI-free companion-pane ordering and visibility
-// preferences. Field layout matches threadpanel.CompanionPrefs for zero-cost
+// preferences. Field layout matches sessioncanvas.CompanionPrefs for zero-cost
 // conversion.
 type CompanionPrefs struct {
 	UserClosed     bool            `json:"user_closed,omitempty"`

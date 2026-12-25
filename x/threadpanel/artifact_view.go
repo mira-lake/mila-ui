@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -121,7 +122,7 @@ func ArtifactView(state *ArtifactViewState, artifact *ui.Signal[*Artifact], o Ar
 			ui.Column().Key("artifact-view").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 				ui.Row().Key("artifact-view-bar").Style(
 					s.Width(s.Fill),
-					s.Height(fileViewSubHeaderHeight),
+					s.Height(panelchrome.SubHeaderHeight),
 					s.NoShrink(true),
 					s.MinWidth(0),
 					s.Padding(0, theme.SpaceControl),

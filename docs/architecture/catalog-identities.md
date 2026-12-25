@@ -541,11 +541,11 @@ All 553 active component forms use named families.
 | `ShellLayout-03` | Web Shell Layout | `shell-layout-web` | 821 | [Usage](../components/shell-layout.md) |
 | `Backdrop-01` | Hexagon Backdrop | `hexagon-backdrop` | 822 | [Usage](../components/backdrop.md) |
 | `ThreadInfo-02` | Git Panel | `thread-info-git` | 823 | [Usage](../components/thread-info.md) |
-| `ThreadInfo-03` | Changes Panel | `thread-info-changes` | 824 | [Usage](../components/thread-info.md) |
+| `ThreadInfo-03` | Changes Panel | `thread-info-changes` | 824 | [Usage](../components/changes-panel.md) |
 | `ThreadInfo-04` | Artifacts Panel | `thread-info-artifacts` | 825 | [Usage](../components/thread-info.md) |
 | `MarkdownEditor-01` | Rich Markdown Editor | `markdown-editor-rich` | 826 | [Usage](../components/markdown-editor.md) |
 | `MarkdownEditor-02` | Frameless Embedded Editor | `markdown-editor-frameless` | 827 | [Usage](../components/markdown-editor.md) |
-| `ThreadInfo-05` | Files Panel | `thread-info-files` | 828 | [Usage](../components/thread-info.md) |
+| `ThreadInfo-05` | Files Panel | `thread-info-files` | 828 | [Usage](../components/file-panel.md) |
 | `ThreadInfo-06` | Collaboration Panel | `thread-info-collaboration` | 829 | [Usage](../components/thread-info.md) |
 | `Segmented-08` | Integrated Menu Segmented | `segmented-menu` | 830 | [Usage](../components/segmented.md) |
 | `Input-11` | Auto Value Input | `input-autovalue` | 831 | [Usage](../components/input.md) |

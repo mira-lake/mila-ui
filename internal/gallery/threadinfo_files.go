@@ -17,7 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/threadpanel"
+	"github.com/mira-lake/mila-ui/x/filepanel"
 )
 
 const galleryFilesSampleSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160" viewBox="0 0 320 160" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -59,7 +59,7 @@ type galleryFileEntry struct {
 	sizeLabel     string
 	imageCaption  string
 	imageMetadata string
-	kind          threadpanel.FileKind
+	kind          filepanel.Kind
 	image         ui.ImageSource
 	binary        bool
 	modified      bool
@@ -71,10 +71,10 @@ func (rec *galleryFileEntry) changed() bool {
 }
 
 type threadInfoFilesModel struct {
-	State      threadpanel.FilesState
-	Prefs      threadpanel.FilesPrefs
-	panelPrefs threadpanel.FilesPrefs
-	lastPrefs  threadpanel.FilesPrefs
+	State      filepanel.State
+	Prefs      filepanel.Prefs
+	panelPrefs filepanel.Prefs
+	lastPrefs  filepanel.Prefs
 	closeHold  []string
 	WidthMode  *ui.Signal[string]
 	ReadOnly   *ui.Signal[bool]
@@ -82,7 +82,7 @@ type threadInfoFilesModel struct {
 	Feedback   *ui.Signal[string]
 	rev        *ui.Signal[uint64]
 	openFiles  []string
-	document   *threadpanel.FileDocument
+	document   *filepanel.Document
 	files      map[string]*galleryFileEntry
 	tree       []*filetree.FileNode
 	inited     bool
@@ -128,7 +128,7 @@ func (m *threadInfoFilesModel) init() {
 			revision:  1,
 			language:  "markdown",
 			sizeLabel: "1.4 KB",
-			content:   "---\ntitle: Session Files\nowner: ui-core\n---\n\n# Session Files Panel\n\nBrowse workspace directories and edit documents directly beside a conversation.\n\n- **Rich Markdown** editing with frontmatter preservation.\n- **Syntax-highlighted source** editing via `ui/codeeditor`.\n- **Preview toggles** for `.svg` and `.html` assets.\n\n```go\nkind := threadpanel.ResolveFileKind(\"README.md\", threadpanel.FileKindAuto)\n```\n",
+			content:   "---\ntitle: Session Files\nowner: ui-core\n---\n\n# Session Files Panel\n\nBrowse workspace directories and edit documents directly beside a conversation.\n\n- **Rich Markdown** editing with frontmatter preservation.\n- **Syntax-highlighted source** editing via `ui/codeeditor`.\n- **Preview toggles** for `.svg` and `.html` assets.\n\n```go\nkind := filepanel.ResolveKind(\"README.md\", filepanel.KindAuto)\n```\n",
 		},
 		"docs/matrix.md": {
 			path:      "docs/matrix.md",
@@ -156,7 +156,7 @@ func (m *threadInfoFilesModel) init() {
 		"assets/diagram.svg": {
 			path:          "assets/diagram.svg",
 			revision:      1,
-			kind:          threadpanel.FileKindImage,
+			kind:          filepanel.KindImage,
 			language:      "xml",
 			sizeLabel:     "0.9 KB",
 			imageCaption:  "Responsive panel layout diagram",
@@ -167,7 +167,7 @@ func (m *threadInfoFilesModel) init() {
 		"preview/summary.html": {
 			path:      "preview/summary.html",
 			revision:  1,
-			kind:      threadpanel.FileKindHTML,
+			kind:      filepanel.KindHTML,
 			language:  "html",
 			sizeLabel: "0.4 KB",
 			content:   galleryFilesSampleHTML,
@@ -175,7 +175,7 @@ func (m *threadInfoFilesModel) init() {
 		"assets/snapshot.bin": {
 			path:      "assets/snapshot.bin",
 			revision:  1,
-			kind:      threadpanel.FileKindBinary,
+			kind:      filepanel.KindBinary,
 			sizeLabel: "2.4 MB",
 			binary:    true,
 			readOnly:  true,
@@ -578,17 +578,17 @@ func (m *threadInfoFilesModel) save(filePath, content string) {
 	m.State.Refresh()
 }
 
-func (rec *galleryFileEntry) snapshot() *threadpanel.FileDocument {
-	doc := &threadpanel.FileDocument{
+func (rec *galleryFileEntry) snapshot() *filepanel.Document {
+	doc := &filepanel.Document{
 		Path: rec.path, Revision: fmt.Sprintf("r%d", rec.revision), Content: rec.content, Draft: rec.draft,
 		Language: rec.language, SizeLabel: rec.sizeLabel, ImageCaption: rec.imageCaption,
 		ImageMetadata: rec.imageMetadata, Kind: rec.kind, Image: rec.image, ReadOnly: rec.readOnly, Binary: rec.binary,
 	}
 	// Empty text-backed previews still need a way to edit their source.
-	if doc.Content == "" && (doc.Kind == threadpanel.FileKindImage || doc.Kind == threadpanel.FileKindHTML) {
-		doc.Kind = threadpanel.FileKindCode
+	if doc.Content == "" && (doc.Kind == filepanel.KindImage || doc.Kind == filepanel.KindHTML) {
+		doc.Kind = filepanel.KindCode
 	}
-	if doc.Kind == threadpanel.FileKindHTML {
+	if doc.Kind == filepanel.KindHTML {
 		path := rec.path
 		doc.RenderPreview = func() { renderThreadHTMLPreview(path) }
 	}
@@ -622,8 +622,8 @@ func renderThreadHTMLPreview(path string) {
 	})
 }
 
-func (m *threadInfoFilesModel) data() threadpanel.FilesData {
-	return threadpanel.FilesData{
+func (m *threadInfoFilesModel) data() filepanel.Data {
+	return filepanel.Data{
 		Tree: m.tree, RootPath: "/workspace/atlas", Document: m.document, OpenFiles: cloneStrings(m.openFiles),
 	}
 }
@@ -650,7 +650,7 @@ func renderThreadInfoFilesPanel(m *threadInfoFilesModel, available, height float
 	m.syncPanelPrefs()
 	requestClose := m.closeConfirmDialog()
 	return threadInfoFrame(available, height, true, m.width, func(_ func() float32) {
-		var dataSig *ui.Signal[*threadpanel.FilesData]
+		var dataSig *ui.Signal[*filepanel.Data]
 		ui.Watch(m.rev.Get, func(_, _ uint64) {
 			m.syncPanelPrefs()
 			next := new(m.data())
@@ -660,9 +660,9 @@ func renderThreadInfoFilesPanel(m *threadInfoFilesModel, available, height float
 				dataSig.Set(next)
 			}
 		})
-		threadpanel.FilesPanel(&m.State, dataSig, threadpanel.FilesOptions{
+		filepanel.Panel(&m.State, dataSig, filepanel.Options{
 			Prefs: &m.panelPrefs,
-			OnPrefsChange: func(next threadpanel.FilesPrefs) {
+			OnPrefsChange: func(next filepanel.Prefs) {
 				autoSave := m.Prefs.AutoSave
 				m.Prefs = next
 				if m.pausesActiveAutoSave() {
@@ -724,7 +724,7 @@ func threadInfoFilesCatalogEntry() CatalogEntry {
 		Purpose:         threadInfoText("zh-Hans", "FilesPurpose"),
 		PurposeKey:      "threadInfoFilesPurpose",
 		NavigationGroup: "工作台与场景", NavigationModule: "会话面板", Category: "布局与容器",
-		Topic: "thread-info", Guide: "thread-info",
+		Topic: "file-panel", Guide: "file-panel",
 		sourceFile: "threadinfo_files.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.threadInfoFilesDetail() },
 	}

@@ -23,7 +23,7 @@ slot.Children(func() {
 	width := ui.NewMemo(func() float32 {
 		return min(float32(760), max(float32(380), size.Get().Width-24))
 	})
-	threadpanel.FilesPanel(&state.Files, data, threadpanel.FilesOptions{
+	filepanel.Panel(&state.Files, data, filepanel.Options{
 		Prefs:         &prefs.Files,
 		OnPrefsChange: saveFilesPrefs,
 		ReadOnly:      prop.False,
@@ -36,7 +36,7 @@ slot.Children(func() {
 		OnSave:        saveFile,
 		OnLink:        openLink,
 	}).Key("thread-files").Style(style.Width(width.Get))
-})`, "examples/threadinfo/threadinfo.go", true
+})`, "examples/filepanel/filepanel.go", true
 	case "ThreadInfo-06":
 		return `// Retain state.Collaboration per panel and call Reset on cleanup.
 ui.OnCleanup(state.Collaboration.Reset)

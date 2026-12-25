@@ -143,4 +143,14 @@ backend collector is included in this standard.
 
 See [Status Indicator](status-indicator.md) for single-task progress, [Activity Indicator](particle-orb.md) for ongoing activity visuals, and [Working](working-state.md) for work phases and readings, which remain separate from this session lifecycle standard.
 
+## Collaboration vocabulary and hover card
+
+`x/session` also exports four shared collaboration metadata enums and the typed hover-card body consumed by both `x/threadpanel` and `x/sessioncanvas`:
+
+- `session.CollabRelation`: `session.CollabRelationParent`, `session.CollabRelationCurrent`, `session.CollabRelationSibling`, `session.CollabRelationChildSession`, `session.CollabRelationSubagent`
+- `session.CollabSubscription`: `session.CollabSubscriptionSubscribed`, `session.CollabSubscriptionUnwatched`
+- `session.CollabDeliveryMode`: `session.CollabDeliveryQueued`, `session.CollabDeliveryImmediate`
+- `session.CollabOrigin`: `session.CollabOriginFresh`, `session.CollabOriginFork`, `session.CollabOriginCrossModelFork`
+- `session.CollabHoverCard` with `session.CollabHoverData`: shared collaboration hover-card body rendering a typed `session.StatusDot` or settled check icon alongside localized metadata fields
+
 [Implementation](../../x/session)

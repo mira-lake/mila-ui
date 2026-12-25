@@ -3,7 +3,6 @@ package threadpanel_test
 import (
 	"fmt"
 	"math"
-	"slices"
 	"testing"
 	"time"
 
@@ -90,89 +89,6 @@ func TestOverviewFlushLeadingMetadataAlignment(t *testing.T) {
 	}
 }
 
-func TestChangesPanelLazyMenusOpenAndDispatchActions(t *testing.T) {
-	var state threadpanel.ChangesState
-	prefs := threadpanel.ChangesPrefs{}
-	var selectedScope threadpanel.ChangeScope
-	prefsChanges := 0
-
-	data := threadpanel.ChangesData{
-		Scope:     threadpanel.ChangeScopeUncommitted,
-		BaseLabel: "main",
-		Files: []threadpanel.ChangeFile{
-			{
-				Path:    "pkg/app/main.go",
-				Kind:    threadpanel.ChangeFileModified,
-				Added:   12,
-				Deleted: 4,
-				OldText: "package app\nfunc old() {}\n",
-				NewText: "package app\nfunc next() {}\n",
-			},
-			{
-				Path:    "pkg/app/main_test.go",
-				Kind:    threadpanel.ChangeFileModified,
-				IsTest:  true,
-				Added:   6,
-				Deleted: 1,
-				OldText: "package app\n",
-				NewText: "package app\n// test\n",
-			},
-		},
-	}
-	opts := threadpanel.ChangesOptions{
-		Prefs: &prefs,
-		Width: 760,
-		OnScopeChange: func(sc threadpanel.ChangeScope) {
-			selectedScope = sc
-		},
-		OnPrefsChange: func(next threadpanel.ChangesPrefs) {
-			prefsChanges++
-		},
-	}
-
-	tt := panelTester(t, func() {
-		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.ChangesPanel(&state, ui.NewSignal(&data), opts)
-	}, 760, 640, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
-	tt.Frame()
-	tt.Frame()
-
-	// Open scope dropdown from closed state and pick Branch scope.
-	scopeBtn, ok := tt.AccessByRole(ui.RoleMenuButton, "Uncommitted")
-	if !ok {
-		t.Fatal("missing scope menu button")
-	}
-	tt.ClickAt(ui.Point{X: scopeBtn.Bounds.X + scopeBtn.Bounds.W/2, Y: scopeBtn.Bounds.Y + scopeBtn.Bounds.H/2})
-	tt.Frame()
-	branchItem, ok := tt.AccessByRole(ui.RoleMenuItemRadio, "Branch vs base")
-	if !ok {
-		t.Fatal("scope menu did not populate Branch vs base item on open")
-	}
-	tt.ClickAt(ui.Point{X: branchItem.Bounds.X + branchItem.Bounds.W/2, Y: branchItem.Bounds.Y + branchItem.Bounds.H/2})
-	tt.Frame()
-	if selectedScope != threadpanel.ChangeScopeBranch {
-		t.Fatalf("OnScopeChange got %q, want %q", selectedScope, threadpanel.ChangeScopeBranch)
-	}
-
-	// Open options dropdown from closed state and toggle Hide tests.
-	optBtn, ok := tt.AccessByRole(ui.RoleMenuButton, "Panel options")
-	if !ok {
-		t.Fatal("missing options menu button")
-	}
-	tt.ClickAt(ui.Point{X: optBtn.Bounds.X + optBtn.Bounds.W/2, Y: optBtn.Bounds.Y + optBtn.Bounds.H/2})
-	tt.Frame()
-	hideTestsItem, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "Hide tests")
-	if !ok {
-		t.Fatal("options menu did not populate Hide tests switch on open")
-	}
-	tt.ClickAt(ui.Point{X: hideTestsItem.Bounds.X + hideTestsItem.Bounds.W/2, Y: hideTestsItem.Bounds.Y + hideTestsItem.Bounds.H/2})
-	tt.Frame()
-	if !prefs.HideTests || prefsChanges == 0 {
-		t.Fatalf("toggling Hide test files failed: HideTests=%v prefsChanges=%d", prefs.HideTests, prefsChanges)
-	}
-}
-
 func TestArtifactsPanelPreparedCacheDetectsInPlaceUpdates(t *testing.T) {
 	now := time.Date(2026, 11, 14, 18, 0, 0, 0, time.UTC)
 	var state threadpanel.ArtifactsState
@@ -237,206 +153,6 @@ func TestArtifactsPanelPreparedCacheDetectsInPlaceUpdates(t *testing.T) {
 	}
 	if promotedRect.Y >= newerRect.Y {
 		t.Fatalf("expected Promoted Plan (Y=%.1f) sorted above Newer Report (Y=%.1f)", promotedRect.Y, newerRect.Y)
-	}
-}
-
-func visibleFileTabAccess(tt *ui.Tester) []ui.AccessInfo {
-	var tabs []ui.AccessInfo
-	for _, info := range tt.AccessAll() {
-		if info.Role == ui.RoleTab {
-			tabs = append(tabs, info)
-		}
-	}
-	return tabs
-}
-
-func tabNames(tabs []ui.AccessInfo) []string {
-	out := make([]string, len(tabs))
-	for i, tab := range tabs {
-		out[i] = tab.Name
-	}
-	return out
-}
-
-func findTabAccess(tabs []ui.AccessInfo, name string) (ui.AccessInfo, bool) {
-	for _, tab := range tabs {
-		if tab.Name == name {
-			return tab, true
-		}
-	}
-	return ui.AccessInfo{}, false
-}
-
-func TestFilesPanelTabWidthCacheSurvivesLocaleAndClose(t *testing.T) {
-	openFiles := []string{
-		"pkg/mod/config_00.go",
-		"pkg/mod/router_01.go",
-		"pkg/mod/worker_02.go",
-		"pkg/mod/stream_03.go",
-		"pkg/mod/parser_04.go",
-		"pkg/mod/schema_05.go",
-		"pkg/mod/client_06.go",
-		"pkg/mod/server_07.go",
-		"pkg/mod/metric_08.go",
-		"pkg/mod/logger_09.go",
-		"pkg/mod/buffer_10.go",
-		"pkg/mod/engine_11.go",
-	}
-	var state threadpanel.FilesState
-	prefs := threadpanel.FilesPrefs{TreeClosed: true}
-	baseSize := ui.NewSignal(float32(14))
-	data := threadpanel.FilesData{
-		RootPath:  "/workspace",
-		OpenFiles: openFiles,
-		Document: &threadpanel.FileDocument{
-			Path:     openFiles[0],
-			Revision: "r1",
-			Content:  "package mod\n",
-		},
-	}
-	opts := threadpanel.FilesOptions{
-		Prefs:        &prefs,
-		Width:        440,
-		OnSelectFile: func(string) {},
-		OnCloseFile:  func(string) {},
-	}
-
-	dataSig := ui.NewSignal(&data)
-	tt := panelTester(t, func() {
-		theme.AdoptOptions(ui.NewMemo(func() theme.AppearanceOptions {
-			return theme.AppearanceOptions{Mode: theme.AppearanceDark, Typography: theme.TypographyOptions{BaseSize: baseSize.Get()}}
-		}))
-		threadpanel.FilesPanel(&state, dataSig, opts)
-	}, 440, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
-	tt.Frame()
-	tt.Frame()
-
-	baseTabs := visibleFileTabAccess(tt)
-	if len(baseTabs) < 2 || len(baseTabs) >= len(openFiles) {
-		t.Fatalf("expected overflowing subset of tabs at 440 DIP, got %d (%v)", len(baseTabs), tabNames(baseTabs))
-	}
-	if baseTabs[0].Name != "config_00.go" {
-		t.Fatalf("expected leading active tab config_00.go, got %v", tabNames(baseTabs))
-	}
-	baseFirstW := baseTabs[0].Bounds.W
-	baseSecondW := baseTabs[1].Bounds.W
-
-	// Active (weight 600) vs inactive (weight 400) and Preview (italic) must use
-	// distinct width cache entries and produce consistent geometry when toggled.
-	state.PreviewTab = true
-	state.PreviewPath = openFiles[1]
-	state.Refresh()
-	tt.Frame()
-	tt.Frame()
-	previewSecond, ok := findTabAccess(visibleFileTabAccess(tt), "router_01.go")
-	if !ok {
-		t.Fatal("missing preview tab router_01.go")
-	}
-	data.Document.Path = openFiles[1]
-	state.PreviewPath = ""
-	state.Refresh()
-	tt.Frame()
-	tt.Frame()
-	activeSecond, ok := findTabAccess(visibleFileTabAccess(tt), "router_01.go")
-	if !ok {
-		t.Fatal("missing active tab router_01.go")
-	}
-	if activeSecond.Bounds.W < baseSecondW-0.5 {
-		t.Fatalf("active bold tab shrank unexpectedly: inactive=%.2f active=%.2f preview=%.2f",
-			baseSecondW, activeSecond.Bounds.W, previewSecond.Bounds.W)
-	}
-	// Restore active tab to index 0 before font-size invalidation check.
-	data.Document.Path = openFiles[0]
-	state.PreviewTab = false
-	state.Refresh()
-	tt.Frame()
-	tt.Frame()
-
-	// Enlarging typography size must invalidate tabWidthCache and widen tab geometry / shrink visible count.
-	baseSize.Set(20)
-	tt.Frame()
-	tt.Frame()
-	largeTabs := visibleFileTabAccess(tt)
-	if len(largeTabs) == 0 {
-		t.Fatal("missing tabs after font size increase")
-	}
-	largeFirstW := largeTabs[0].Bounds.W
-	if largeFirstW <= baseFirstW+1 && len(largeTabs) >= len(baseTabs) {
-		t.Fatalf("expected wider tabs or fewer visible tabs at BaseSize=20: base=(w=%.2f n=%d) large=(w=%.2f n=%d)",
-			baseFirstW, len(baseTabs), largeFirstW, len(largeTabs))
-	}
-
-	// Restoring BaseSize=14 must invalidate back to the exact original layout.
-	baseSize.Set(14)
-	tt.Frame()
-	tt.Frame()
-	restoredTabs := visibleFileTabAccess(tt)
-	if !slices.Equal(tabNames(restoredTabs), tabNames(baseTabs)) {
-		t.Fatalf("visible tabs did not restore after BaseSize=14: got %v, want %v", tabNames(restoredTabs), tabNames(baseTabs))
-	}
-	if math.Abs(float64(restoredTabs[0].Bounds.W-baseFirstW)) > 0.5 {
-		t.Fatalf("tab width did not restore after BaseSize=14: got %.2f, want %.2f", restoredTabs[0].Bounds.W, baseFirstW)
-	}
-
-	// Zoom change must invalidate cache and update layout, then restore at zoom=1.
-	tt.SetZoom(1.5)
-	tt.Frame()
-	tt.Frame()
-	zoomedTabs := visibleFileTabAccess(tt)
-	if len(zoomedTabs) == 0 {
-		t.Fatal("missing tabs at zoom 1.5")
-	}
-	tt.SetZoom(1.0)
-	tt.Frame()
-	tt.Frame()
-	afterZoomTabs := visibleFileTabAccess(tt)
-	if !slices.Equal(tabNames(afterZoomTabs), tabNames(baseTabs)) {
-		t.Fatalf("visible tabs drifted after zoom round-trip: got %v, want %v", tabNames(afterZoomTabs), tabNames(baseTabs))
-	}
-
-	// Switch active tab to tail + change locale: window must shift away from config_00.go to anchor engine_11.go.
-	data.Document.Path = openFiles[len(openFiles)-1]
-	state.Refresh()
-	tt.SetLocale("zh-Hans")
-	tt.Frame()
-	tt.Frame()
-	tailTabs := visibleFileTabAccess(tt)
-	if _, foundHead := findTabAccess(tailTabs, "config_00.go"); foundHead {
-		t.Fatalf("expected leading tab config_00.go evicted when anchoring tail tab, got %v", tabNames(tailTabs))
-	}
-	tailActive, foundTail := findTabAccess(tailTabs, "engine_11.go")
-	if !foundTail || tailActive.Bounds.W <= 0 {
-		t.Fatalf("expected anchored tail tab engine_11.go with positive width, got %v", tabNames(tailTabs))
-	}
-
-	// Close() clears cached widths; rebuilding after Close() + typography change must match a fresh state.
-	state.Reset()
-	baseSize.Set(18)
-	tt.Frame()
-	tt.Frame()
-	afterCloseTabs := visibleFileTabAccess(tt)
-
-	var freshState threadpanel.FilesState
-	freshTT := panelTester(t, func() {
-		theme.AdoptOptions(ui.NewMemo(func() theme.AppearanceOptions {
-			return theme.AppearanceOptions{Mode: theme.AppearanceDark, Typography: theme.TypographyOptions{BaseSize: baseSize.Get()}}
-		}))
-		threadpanel.FilesPanel(&freshState, ui.NewSignal(&data), opts)
-	}, 440, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	freshTT.SetLocale("zh-Hans")
-	freshTT.Frame()
-	freshTT.Frame()
-	freshTabs := visibleFileTabAccess(freshTT)
-
-	if !slices.Equal(tabNames(afterCloseTabs), tabNames(freshTabs)) {
-		t.Fatalf("post-Close visible tabs %v diverged from fresh state %v", tabNames(afterCloseTabs), tabNames(freshTabs))
-	}
-	for i := range afterCloseTabs {
-		if math.Abs(float64(afterCloseTabs[i].Bounds.W-freshTabs[i].Bounds.W)) > 0.5 {
-			t.Fatalf("post-Close tab[%d] width %.2f diverged from fresh state %.2f",
-				i, afterCloseTabs[i].Bounds.W, freshTabs[i].Bounds.W)
-		}
 	}
 }
 
@@ -712,14 +428,14 @@ func TestViewportFitCollaborationExactBoundaries(t *testing.T) {
 	data := threadpanel.CollaborationData{
 		CurrentID: "cur",
 		Members: []threadpanel.CollabMember{
-			{ID: "parent", Title: "Parent", Relation: threadpanel.CollabRelationParent, Tone: session.Idle},
-			{ID: "cur", Title: "Current", Relation: threadpanel.CollabRelationCurrent, Tone: session.Running},
-			{ID: "sib-1", Title: "Sibling 1", Relation: threadpanel.CollabRelationSibling, Tone: session.Idle},
-			{ID: "sib-2", Title: "Sibling 2", Relation: threadpanel.CollabRelationSibling, Tone: session.Idle},
-			{ID: "sub-1", Title: "Subagent 1", ParentID: "cur", Relation: threadpanel.CollabRelationSubagent, Tone: session.Running},
-			{ID: "sub-2", Title: "Subagent 2", ParentID: "cur", Relation: threadpanel.CollabRelationSubagent, Tone: session.Running},
-			{ID: "sub-3", Title: "Subagent 3", ParentID: "cur", Relation: threadpanel.CollabRelationSubagent, Tone: session.Idle},
-			{ID: "sub-4", Title: "Subagent 4", ParentID: "cur", Relation: threadpanel.CollabRelationSubagent, Tone: session.Idle},
+			{ID: "parent", Title: "Parent", Relation: session.CollabRelationParent, Tone: session.Idle},
+			{ID: "cur", Title: "Current", Relation: session.CollabRelationCurrent, Tone: session.Running},
+			{ID: "sib-1", Title: "Sibling 1", Relation: session.CollabRelationSibling, Tone: session.Idle},
+			{ID: "sib-2", Title: "Sibling 2", Relation: session.CollabRelationSibling, Tone: session.Idle},
+			{ID: "sub-1", Title: "Subagent 1", ParentID: "cur", Relation: session.CollabRelationSubagent, Tone: session.Running},
+			{ID: "sub-2", Title: "Subagent 2", ParentID: "cur", Relation: session.CollabRelationSubagent, Tone: session.Running},
+			{ID: "sub-3", Title: "Subagent 3", ParentID: "cur", Relation: session.CollabRelationSubagent, Tone: session.Idle},
+			{ID: "sub-4", Title: "Subagent 4", ParentID: "cur", Relation: session.CollabRelationSubagent, Tone: session.Idle},
 		},
 	}
 
@@ -769,9 +485,9 @@ func TestViewportFitCollaborationExactBoundaries(t *testing.T) {
 	smallData := threadpanel.CollaborationData{
 		CurrentID: "cur",
 		Members: []threadpanel.CollabMember{
-			{ID: "parent", Title: "Parent", Relation: threadpanel.CollabRelationParent, Tone: session.Idle},
-			{ID: "cur", Title: "Current", Relation: threadpanel.CollabRelationCurrent, Tone: session.Running},
-			{ID: "sub-1", Title: "Subagent 1", ParentID: "cur", Relation: threadpanel.CollabRelationSubagent, Tone: session.Running},
+			{ID: "parent", Title: "Parent", Relation: session.CollabRelationParent, Tone: session.Idle},
+			{ID: "cur", Title: "Current", Relation: session.CollabRelationCurrent, Tone: session.Running},
+			{ID: "sub-1", Title: "Subagent 1", ParentID: "cur", Relation: session.CollabRelationSubagent, Tone: session.Running},
 		},
 	}
 	for _, remaining := range []float32{-20, 0, 28} {

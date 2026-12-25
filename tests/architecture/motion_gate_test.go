@@ -165,7 +165,7 @@ var motionOwners = map[string]int{
 	"ui/slider/bubble.go newSliderBubbleController OnFrame":               1,
 	"ui/table/valuebar_entrance.go mountValueBarEntranceProgress OnFrame": 1,
 	"ui/tableofcontents/navigation.go mountNavigation OnFrame":            1,
-	"x/threadpanel/launch_canvas.go LaunchCanvas OnFrame":                 1,
+	"x/sessioncanvas/launch_canvas.go LaunchCanvas OnFrame":               1,
 	"x/working/motion.go bindPaint OnFrame":                               1,
 
 	// A restart has its own caller and must retain a matching Stop.
@@ -185,7 +185,7 @@ var motionOwners = map[string]int{
 	"ui/slider/bubble.go (*sliderBubbleController).startVelLoop FrameLoop.Start":              1,
 	"ui/table/valuebar_entrance.go mountValueBarEntranceProgress FrameLoop.Start":             1,
 	"ui/tableofcontents/navigation.go mountNavigation FrameLoop.Start":                        5,
-	"x/threadpanel/launch_canvas.go LaunchCanvas FrameLoop.Start":                             1,
+	"x/sessioncanvas/launch_canvas.go LaunchCanvas FrameLoop.Start":                           1,
 	"x/working/motion.go bindPaint FrameLoop.Start":                                           1,
 }
 

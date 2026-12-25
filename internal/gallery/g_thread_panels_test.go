@@ -13,7 +13,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/threadpanel"
+	"github.com/mira-lake/mila-ui/x/changespanel"
+	"github.com/mira-lake/mila-ui/x/filepanel"
+	"github.com/mira-lake/mila-ui/x/session"
 )
 
 // Mount the actual settings, preview and feedback with a live source reader.
@@ -192,7 +194,7 @@ func TestThreadInfoStageCollaboration(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustClick(t, tt, "Unsubscribe: files-and-tabs")
-	if m.Subscriptions["wt-files"] != threadpanel.CollabSubscriptionUnwatched || !tt.HasText("Collaboration action: unwatched wt-files") {
+	if m.Subscriptions["wt-files"] != session.CollabSubscriptionUnwatched || !tt.HasText("Collaboration action: unwatched wt-files") {
 		t.Fatal("subscription did not reach the host")
 	}
 	mustClick(t, tt, "Reset sample")
@@ -204,7 +206,7 @@ func TestThreadInfoStageCollaboration(t *testing.T) {
 func TestThreadInfoStageChangesAndDiscard(t *testing.T) {
 	var m threadInfoChangesModel
 	tt, source := threadInfoStageTester(t, m.detail("en"))
-	worktree := m.changes[threadpanel.ChangeScopeUncommitted]
+	worktree := m.changes[changespanel.ScopeUncommitted]
 	file := worktree.files[0]
 	before := source()
 	threadInfoClick(t, tt, "Mark as viewed: "+file.Path)
@@ -311,7 +313,7 @@ func TestThreadInfoStageFilesInputAndReadOnly(t *testing.T) {
 func TestThreadInfoStageReviewNoteIdentity(t *testing.T) {
 	var m threadInfoChangesModel
 	tt, _ := threadInfoStageTester(t, m.detail("en"))
-	worktree := m.changes[threadpanel.ChangeScopeUncommitted]
+	worktree := m.changes[changespanel.ScopeUncommitted]
 	path := worktree.files[0].Path
 	mustClick(t, tt, path)
 	tt.Frame()
@@ -348,12 +350,12 @@ func TestThreadInfoStageReviewNoteIdentity(t *testing.T) {
 	if len(notes) != 1 || notes[0].Path != path || notes[0].Staged == nil || !*notes[0].Staged || !notes[0].OldSide || notes[0].Line != 3 || notes[0].Body != "评注" || !tt.HasText("Review notes (1)") {
 		t.Fatalf("missing staged note: %+v, %v", notes, tt.Texts())
 	}
-	m.Scope.Set(string(threadpanel.ChangeScopeBranch))
+	m.Scope.Set(string(changespanel.ScopeBranch))
 	tt.Frame()
 	if tt.HasText("Review notes (1)") {
 		t.Fatal("note appeared in a different comparison scope")
 	}
-	m.Scope.Set(string(threadpanel.ChangeScopeUncommitted))
+	m.Scope.Set(string(changespanel.ScopeUncommitted))
 	tt.Frame()
 	mustClick(t, tt, "Send to chat (1)")
 	if tt.HasText("Review notes (1)") || !tt.HasText("Changes action: sent 1 notes") {
@@ -617,7 +619,7 @@ func TestThreadInfoStageChangesIndexSelection(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			var m threadInfoChangesModel
 			m.init()
-			worktree := m.changes[threadpanel.ChangeScopeUncommitted]
+			worktree := m.changes[changespanel.ScopeUncommitted]
 			m.State.SelectedPath = worktree.files[1].Path
 			m.Wide.Set(true)
 			tt, _ := threadInfoStageTester(t, m.detail("en"))
@@ -692,7 +694,7 @@ func TestThreadInfoStageFilesEmptySource(t *testing.T) {
 				mustClick(t, tt, "Save")
 				mustClick(t, tt, "Preview")
 				preview := tt.HasText(threadInfoText("en", "FilesPreviewHeading"))
-				if rec.kind == threadpanel.FileKindImage {
+				if rec.kind == filepanel.KindImage {
 					preview = rec.image != nil && tt.HasText(rec.imageCaption)
 				}
 				if rec.content != tc.content+"\n" || !preview {
@@ -1555,17 +1557,17 @@ func TestThreadInfoStageChangesScopeIsolation(t *testing.T) {
 	m.init()
 	m.Wide.Set(true)
 	tt, source := threadInfoStageTester(t, m.detail("en"))
-	worktree := m.changes[threadpanel.ChangeScopeUncommitted]
-	commit := m.changes[threadpanel.ChangeScopeCommit]
+	worktree := m.changes[changespanel.ScopeUncommitted]
+	commit := m.changes[changespanel.ScopeCommit]
 	path := worktree.files[0].Path
-	m.addNote(threadpanel.ChangeReviewNote{Path: path, Line: 3, Body: "local"})
+	m.addNote(changespanel.ReviewNote{Path: path, Line: 3, Body: "local"})
 	tt.Frame()
 	if !tt.HasText("Review notes (1)") {
 		t.Fatal("missing local review queue")
 	}
 	mustClick(t, tt, "main → worktree")
 	mustClick(t, tt, "Selected commit")
-	if threadpanel.ChangeScope(m.Scope.Peek()) != threadpanel.ChangeScopeCommit || tt.HasText("Review notes (1)") {
+	if changespanel.Scope(m.Scope.Peek()) != changespanel.ScopeCommit || tt.HasText("Review notes (1)") {
 		t.Fatal("commit inherited the local review queue")
 	}
 	threadInfoFileActions(t, tt, path)
@@ -1574,7 +1576,7 @@ func TestThreadInfoStageChangesScopeIsolation(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	mustClick(t, tt, "Simulate file edit (bump revision)")
-	m.addNote(threadpanel.ChangeReviewNote{Path: path, Line: 3, Body: "commit"})
+	m.addNote(changespanel.ReviewNote{Path: path, Line: 3, Body: "commit"})
 	tt.Frame()
 	if !tt.HasText("Review notes (1)") || commit.files[0].Revision != "rev-2" {
 		t.Fatal("commit update missing")
@@ -1603,7 +1605,7 @@ func TestThreadInfoStageChangesScopeIsolation(t *testing.T) {
 func TestThreadInfoStageChangesOpenFile(t *testing.T) {
 	var m threadInfoChangesModel
 	tt, source := threadInfoStageTester(t, m.detail("en"))
-	worktree := m.changes[threadpanel.ChangeScopeUncommitted]
+	worktree := m.changes[changespanel.ScopeUncommitted]
 	path := worktree.files[0].Path
 	threadInfoFileActions(t, tt, path)
 	mustClick(t, tt, "Open in main tab")
@@ -1678,7 +1680,7 @@ func TestThreadInfoStageChangesWrapAndReviewedLabel(t *testing.T) {
 	if m.Prefs.WrapLines {
 		t.Fatal("ThreadInfo-03 must not force WrapLines=true by default")
 	}
-	worktree := m.changes[threadpanel.ChangeScopeUncommitted]
+	worktree := m.changes[changespanel.ScopeUncommitted]
 	mustClick(t, tt, worktree.files[0].Path)
 	tt.Frame()
 

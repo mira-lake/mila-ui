@@ -89,7 +89,7 @@ the native overlay transition.
 
 ## Inline list and segmented rail
 
-For inline panels such as `ExpandableCard-03` or `threadpanel.CompanionPlanCard`,
+For inline panels such as `ExpandableCard-03` or `sessioncanvas.CompanionPlanCard`,
 callers can pair `progressring.Ring` in the panel header with `todo.List` for
 read-only monochrome rows, active titles, details, loading announcement and
 empty state directly inside the host container using the same `todo.Options`;

@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -567,9 +568,9 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 }
 
 func overviewCollaboratorHasHoverMeta(locale string, item OverviewCollaborator, runtimeKind session.RuntimeKind, completedCheck bool, effectiveTone session.Tone, statusText string) bool {
-	subtitle := collabHoverSubtitle(locale, statusText, completedCheck, item.QueuePaused)
-	return collabHoverBody(locale, item.Summary, subtitle, statusText, completedCheck, effectiveTone) != "" ||
-		item.Origin != CollabOriginFresh ||
+	subtitle := panelchrome.CollabHoverSubtitle(locale, statusText, completedCheck, item.QueuePaused)
+	return panelchrome.CollabHoverBody(locale, item.Summary, subtitle, statusText, completedCheck, effectiveTone == session.Running) != "" ||
+		item.Origin != session.CollabOriginFresh ||
 		item.Subscription != "" ||
 		item.DeliveryMode != "" ||
 		strings.TrimSpace(item.Worktree) != "" ||
@@ -580,7 +581,7 @@ func overviewCollaboratorHasHoverMeta(locale string, item OverviewCollaborator, 
 }
 
 func renderOverviewCollaboratorHoverCardLive(locale string, readRow func() overviewCollabRowLive) {
-	renderCollabHoverCardBodyLive(func() *collabHoverCardLive {
+	session.CollabHoverCard(func() session.CollabHoverData {
 		item := readRow().item
 		effectiveTone := collabEffectiveTone(item.Tone)
 		runtimeKind := effectiveCollabRuntime(item.Relation, item.Runtime)
@@ -597,25 +598,22 @@ func renderOverviewCollaboratorHoverCardLive(locale string, readRow func() overv
 		if dur == "" && !item.Completed {
 			dur = strings.TrimSpace(item.Duration)
 		}
-		fields := buildCollabHoverFields(locale, collabHoverMetaSpec{
-			relation:     item.Relation,
-			subscription: formatCollabSubscriptionSummary(locale, item.Relation, item.Subscription, item.DeliveryMode, true),
-			originText:   collabOriginLabel(locale, item.Origin),
-			runtimeKind:  runtimeKind,
-			worktree:     item.Worktree,
-			duration:     dur,
-		})
-		return &collabHoverCardLive{
-			locale:      locale,
-			icon:        leadIcon,
-			title:       item.Title,
-			statusText:  statusText,
-			completed:   completedCheck,
-			tone:        effectiveTone,
-			queuePaused: item.QueuePaused,
-			summary:     strings.TrimSpace(item.Summary),
-			fields:      fields,
-			footer:      strings.TrimSpace(item.UpdatedText),
+		return session.CollabHoverData{
+			Locale:       locale,
+			Icon:         leadIcon,
+			Title:        item.Title,
+			StatusText:   statusText,
+			Completed:    completedCheck,
+			Tone:         effectiveTone,
+			QueuePaused:  item.QueuePaused,
+			Summary:      strings.TrimSpace(item.Summary),
+			Relation:     item.Relation,
+			Subscription: panelchrome.FormatCollabSubscriptionSummary(locale, threadcore.CollabRelation(item.Relation), threadcore.CollabSubscription(item.Subscription), threadcore.CollabDeliveryMode(item.DeliveryMode), true),
+			Origin:       item.Origin,
+			RuntimeText:  session.RuntimeText(runtimeKind, ""),
+			Worktree:     item.Worktree,
+			Duration:     dur,
+			Footer:       strings.TrimSpace(item.UpdatedText),
 		}
 	})
 }

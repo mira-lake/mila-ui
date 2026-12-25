@@ -22,7 +22,7 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 	data := sampleCollabData()
 	// Also test Sibling with CanStop: true and explicit Subscribed (still forbidden!).
 	data.Members[2].CanStop = true
-	data.Members[2].Subscription = threadpanel.CollabSubscriptionSubscribed
+	data.Members[2].Subscription = session.CollabSubscriptionSubscribed
 
 	var opened, openedTab, stopped []string
 	var toggled []string
@@ -264,7 +264,7 @@ func TestCollaborationElapsedConsistencyAndRuntimeColumnAlignment(t *testing.T) 
 			{
 				ID:       "par",
 				Title:    "Parent idle",
-				Relation: threadpanel.CollabRelationParent,
+				Relation: session.CollabRelationParent,
 				Runtime:  session.RuntimeAgent,
 				Tone:     session.Idle,
 			},
@@ -272,7 +272,7 @@ func TestCollaborationElapsedConsistencyAndRuntimeColumnAlignment(t *testing.T) 
 				ID:           "cur",
 				ParentID:     "par",
 				Title:        "Current running",
-				Relation:     threadpanel.CollabRelationCurrent,
+				Relation:     session.CollabRelationCurrent,
 				Runtime:      session.RuntimeShell,
 				RuntimeLabel: "zsh",
 				Tone:         session.Running,
@@ -282,9 +282,9 @@ func TestCollaborationElapsedConsistencyAndRuntimeColumnAlignment(t *testing.T) 
 				ID:           "unwatched-running",
 				ParentID:     "cur",
 				Title:        "Relay benchmark",
-				Relation:     threadpanel.CollabRelationChildSession,
-				Subscription: threadpanel.CollabSubscriptionUnwatched,
-				Origin:       threadpanel.CollabOriginCrossModelFork,
+				Relation:     session.CollabRelationChildSession,
+				Subscription: session.CollabSubscriptionUnwatched,
+				Origin:       session.CollabOriginCrossModelFork,
 				Runtime:      session.RuntimeCLI,
 				Tone:         session.Running,
 				StartedAt:    now.Add(-8 * time.Minute),
@@ -293,8 +293,8 @@ func TestCollaborationElapsedConsistencyAndRuntimeColumnAlignment(t *testing.T) 
 				ID:           "child-exec",
 				ParentID:     "cur",
 				Title:        "Headless contract check",
-				Relation:     threadpanel.CollabRelationChildSession,
-				Subscription: threadpanel.CollabSubscriptionSubscribed,
+				Relation:     session.CollabRelationChildSession,
+				Subscription: session.CollabSubscriptionSubscribed,
 				Runtime:      session.RuntimeExec,
 				Tone:         session.Running,
 				StartedAt:    now.Add(-3 * time.Minute),
@@ -303,9 +303,9 @@ func TestCollaborationElapsedConsistencyAndRuntimeColumnAlignment(t *testing.T) 
 				ID:           "unwatched-idle",
 				ParentID:     "cur",
 				Title:        "Idle fork",
-				Relation:     threadpanel.CollabRelationChildSession,
-				Subscription: threadpanel.CollabSubscriptionUnwatched,
-				Origin:       threadpanel.CollabOriginFork,
+				Relation:     session.CollabRelationChildSession,
+				Subscription: session.CollabSubscriptionUnwatched,
+				Origin:       session.CollabOriginFork,
 				Tone:         session.Idle,
 				StartedAt:    now.Add(-5 * time.Minute),
 			},
@@ -313,7 +313,7 @@ func TestCollaborationElapsedConsistencyAndRuntimeColumnAlignment(t *testing.T) 
 				ID:        "sub-exec",
 				ParentID:  "cur",
 				Title:     "Doc sync",
-				Relation:  threadpanel.CollabRelationSubagent,
+				Relation:  session.CollabRelationSubagent,
 				Runtime:   session.RuntimeExec, // must be sanitized away for native subagents
 				Tone:      session.Waiting,
 				StartedAt: now.Add(-2 * time.Minute),
@@ -322,7 +322,7 @@ func TestCollaborationElapsedConsistencyAndRuntimeColumnAlignment(t *testing.T) 
 				ID:         "done-exec",
 				ParentID:   "cur",
 				Title:      "Done sweep",
-				Relation:   threadpanel.CollabRelationChildSession,
+				Relation:   session.CollabRelationChildSession,
 				Runtime:    session.RuntimeExec,
 				Tone:       session.Idle,
 				StartedAt:  now.Add(-15 * time.Minute),
@@ -523,15 +523,15 @@ func TestCollaborationThemesStaticRestAndUnmountCleanup(t *testing.T) {
 		CurrentID: "cur",
 		Now:       now,
 		Members: []threadpanel.CollabMember{
-			{ID: "par", Title: "Parent", Relation: threadpanel.CollabRelationParent, Tone: ""},
-			{ID: "cur", ParentID: "par", Title: "Current", Relation: threadpanel.CollabRelationCurrent, Tone: session.Idle},
-			{ID: "sib", ParentID: "par", Title: "Sibling", Relation: threadpanel.CollabRelationSibling, Tone: session.Hibernated},
-			{ID: "w1", ParentID: "cur", Title: "Waiting worker", Relation: threadpanel.CollabRelationChildSession, Runtime: session.RuntimeAgent, Tone: session.Waiting, StartedAt: now.Add(-12 * time.Second)},
-			{ID: "w2", ParentID: "cur", Title: "Error worker", Relation: threadpanel.CollabRelationChildSession, Runtime: session.RuntimeCLI, Tone: session.Error},
-			{ID: "w3", ParentID: "cur", Title: "Agents worker", Relation: threadpanel.CollabRelationChildSession, Runtime: session.RuntimeExec, Tone: session.Agents, StartedAt: now.Add(-4 * time.Minute)},
-			{ID: "w4", ParentID: "cur", Title: "Long worker", Relation: threadpanel.CollabRelationSubagent, Tone: session.Waiting, StartedAt: now.Add(-(time.Hour + 12*time.Minute))},
-			{ID: "w5", ParentID: "cur", Title: "Unread worker", Relation: threadpanel.CollabRelationSubagent, Tone: session.Unread},
-			{ID: "w6", ParentID: "cur", Title: "Offline worker", Relation: threadpanel.CollabRelationSubagent, Tone: session.Offline},
+			{ID: "par", Title: "Parent", Relation: session.CollabRelationParent, Tone: ""},
+			{ID: "cur", ParentID: "par", Title: "Current", Relation: session.CollabRelationCurrent, Tone: session.Idle},
+			{ID: "sib", ParentID: "par", Title: "Sibling", Relation: session.CollabRelationSibling, Tone: session.Hibernated},
+			{ID: "w1", ParentID: "cur", Title: "Waiting worker", Relation: session.CollabRelationChildSession, Runtime: session.RuntimeAgent, Tone: session.Waiting, StartedAt: now.Add(-12 * time.Second)},
+			{ID: "w2", ParentID: "cur", Title: "Error worker", Relation: session.CollabRelationChildSession, Runtime: session.RuntimeCLI, Tone: session.Error},
+			{ID: "w3", ParentID: "cur", Title: "Agents worker", Relation: session.CollabRelationChildSession, Runtime: session.RuntimeExec, Tone: session.Agents, StartedAt: now.Add(-4 * time.Minute)},
+			{ID: "w4", ParentID: "cur", Title: "Long worker", Relation: session.CollabRelationSubagent, Tone: session.Waiting, StartedAt: now.Add(-(time.Hour + 12*time.Minute))},
+			{ID: "w5", ParentID: "cur", Title: "Unread worker", Relation: session.CollabRelationSubagent, Tone: session.Unread},
+			{ID: "w6", ParentID: "cur", Title: "Offline worker", Relation: session.CollabRelationSubagent, Tone: session.Offline},
 		},
 	}
 
@@ -651,8 +651,8 @@ func TestCollaborationStopHoldCancelledOnCurrentIDSwitch(t *testing.T) {
 		CurrentID: "cur-a",
 		Now:       now,
 		Members: []threadpanel.CollabMember{
-			{ID: "cur-a", Title: "Focal A", Relation: threadpanel.CollabRelationCurrent, Tone: session.Running},
-			{ID: "w1", ParentID: "cur-a", Title: "Shared worker", Relation: threadpanel.CollabRelationChildSession, Tone: session.Running, CanStop: true},
+			{ID: "cur-a", Title: "Focal A", Relation: session.CollabRelationCurrent, Tone: session.Running},
+			{ID: "w1", ParentID: "cur-a", Title: "Shared worker", Relation: session.CollabRelationChildSession, Tone: session.Running, CanStop: true},
 		},
 	}
 
@@ -686,8 +686,8 @@ func TestCollaborationStopHoldCancelledOnCurrentIDSwitch(t *testing.T) {
 		CurrentID: "cur-b",
 		Now:       now,
 		Members: []threadpanel.CollabMember{
-			{ID: "cur-b", Title: "Focal B", Relation: threadpanel.CollabRelationCurrent, Tone: session.Running},
-			{ID: "w1", ParentID: "cur-b", Title: "Shared worker", Relation: threadpanel.CollabRelationChildSession, Tone: session.Running, CanStop: true},
+			{ID: "cur-b", Title: "Focal B", Relation: session.CollabRelationCurrent, Tone: session.Running},
+			{ID: "w1", ParentID: "cur-b", Title: "Shared worker", Relation: session.CollabRelationChildSession, Tone: session.Running, CanStop: true},
 		},
 	}
 	state.Refresh()
@@ -727,10 +727,10 @@ func TestCollaborationAnonymousRowsSuppressCallbacksAndActions(t *testing.T) {
 		CurrentID: "cur",
 		Now:       now,
 		Members: []threadpanel.CollabMember{
-			{ID: "cur", Title: "Current", Relation: threadpanel.CollabRelationCurrent, Tone: session.Idle},
-			{ID: "real", ParentID: "cur", Title: "Real worker", Relation: threadpanel.CollabRelationChildSession, Tone: session.Running, CanStop: true},
-			{ID: "", ParentID: "cur", Title: "Anon session", Relation: threadpanel.CollabRelationChildSession, Tone: session.Running, CanStop: true},
-			{ID: "", ParentID: "cur", Title: "Anon subagent", Relation: threadpanel.CollabRelationSubagent, Tone: session.Running, CanStop: true},
+			{ID: "cur", Title: "Current", Relation: session.CollabRelationCurrent, Tone: session.Idle},
+			{ID: "real", ParentID: "cur", Title: "Real worker", Relation: session.CollabRelationChildSession, Tone: session.Running, CanStop: true},
+			{ID: "", ParentID: "cur", Title: "Anon session", Relation: session.CollabRelationChildSession, Tone: session.Running, CanStop: true},
+			{ID: "", ParentID: "cur", Title: "Anon subagent", Relation: session.CollabRelationSubagent, Tone: session.Running, CanStop: true},
 		},
 	}
 

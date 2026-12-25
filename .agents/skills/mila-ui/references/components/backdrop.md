@@ -36,6 +36,6 @@ Clipped container that paints a restrained pointy-top hexagonal honeycomb patter
 
 ## Related & Next Hop
 
-- Launch-to-active session container composing `backdrop.Hexagon`: [thread-info.md](thread-info.md)
+- Launch-to-active session container composing `backdrop.Hexagon`: [session-canvas.md](session-canvas.md)
 - Page-level transitions between empty and active views: [page-transition.md](page-transition.md)
 - Shell layout panes where empty-state backdrops live: [split.md](split.md)

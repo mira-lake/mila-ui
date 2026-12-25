@@ -15,6 +15,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/changespanel"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
@@ -26,6 +27,9 @@ func TestPanelNavAndBubblePackagesAvoidBadElementKeys(t *testing.T) {
 	}
 	targets := []target{
 		{dir: filepath.Join("..", "..", "..", "x", "threadpanel")},
+		{dir: filepath.Join("..", "..", "..", "x", "filepanel")},
+		{dir: filepath.Join("..", "..", "..", "x", "changespanel")},
+		{dir: filepath.Join("..", "..", "..", "x", "sessioncanvas")},
 		{dir: filepath.Join("..", "..", "..", "x", "speechbubble")},
 		{dir: filepath.Join("..", "..", "..", "x", "taskmonitor")},
 		{dir: filepath.Join("..", "..", "..", "x", "sidebar"), prefix: "workspace_"},
@@ -168,23 +172,23 @@ func TestThreadPanelAdversarialKeysDoNotCollide(t *testing.T) {
 		collabData := threadpanel.CollaborationData{
 			Now: now,
 			Members: []threadpanel.CollabMember{
-				{ID: "editor", Title: "Editor member", Relation: threadpanel.CollabRelationCurrent, Tone: session.Running},
-				{ID: dirtyID, ParentID: "editor", Title: "Dirty child", Relation: threadpanel.CollabRelationChildSession, Tone: session.Waiting},
-				{ID: hashLookalike, ParentID: "editor", Title: "Lookalike child", Relation: threadpanel.CollabRelationSubagent, Tone: session.Idle},
+				{ID: "editor", Title: "Editor member", Relation: session.CollabRelationCurrent, Tone: session.Running},
+				{ID: dirtyID, ParentID: "editor", Title: "Dirty child", Relation: session.CollabRelationChildSession, Tone: session.Waiting},
+				{ID: hashLookalike, ParentID: "editor", Title: "Lookalike child", Relation: session.CollabRelationSubagent, Tone: session.Idle},
 			},
 		}
 
-		var changesState threadpanel.ChangesState
+		var changesState changespanel.State
 		changesState.SetExpanded(longID, true)
-		changesData := threadpanel.ChangesData{
-			Scope:        threadpanel.ChangeScopeUncommitted,
+		changesData := changespanel.Data{
+			Scope:        changespanel.ScopeUncommitted,
 			AllowStaging: true,
-			Files: []threadpanel.ChangeFile{
+			Files: []changespanel.File{
 				{Path: longID, Staged: true, Revision: "r1", OldText: "a\n", NewText: "b\n"},
 				{Path: longID, Staged: false, Revision: "r2", OldText: "b\n", NewText: "c\n"},
 				{Path: "editor", Staged: false, Revision: "r3", OldText: "x\n", NewText: "y\n"},
 			},
-			Notes: []threadpanel.ChangeReviewNote{
+			Notes: []changespanel.ReviewNote{
 				{ID: dirtyID, Path: longID, Line: 1, Body: "Check staged diff"},
 				{ID: "editor", Path: "editor", Line: 1, Body: "Check editor path"},
 			},
@@ -213,7 +217,7 @@ func TestThreadPanelAdversarialKeysDoNotCollide(t *testing.T) {
 						threadpanel.CollaborationPanel(&collabState, ui.NewSignal(&collabData), threadpanel.CollaborationOptions{})
 					})
 					ui.Column().Key("chg").Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
-						threadpanel.ChangesPanel(&changesState, ui.NewSignal(&changesData), threadpanel.ChangesOptions{Width: 420})
+						changespanel.Panel(&changesState, ui.NewSignal(&changesData), changespanel.Options{Width: 420})
 					})
 				})
 			})

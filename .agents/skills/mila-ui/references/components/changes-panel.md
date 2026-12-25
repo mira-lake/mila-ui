@@ -1,0 +1,38 @@
+---
+packages: ["x/changespanel"]
+---
+
+# Changes Panel (`x/changespanel`)
+
+Experimental continuous multi-file diff review panel and standalone single-file diff tab view (`ThreadInfo-03`).
+
+## Use / Do Not Use
+
+- Review multi-file diffs across uncommitted, branch, turn, or commit scopes with staging, viewed tracking, inline review notes, and a resizable file index, or mount a promoted single-file diff tab.
+- Use `ui/diffviewer.TurnChanges` for inline per-turn summaries inside a transcript, or `ui/diffviewer.DiffViewer` when the host supplies its own header and file list.
+- Hosts own Git staging, reverts, review note storage, and snapshots.
+- Never retain `*ui.Context` or `ui.Element` in callbacks or share state across windows.
+
+## Entry Points & Forms
+
+- Import `github.com/mira-lake/mila-ui/x/changespanel` (experimental `x/*` package, zero `x/*` dependencies).
+- `changespanel.Panel(state, data, o)` (`ThreadInfo-03`): `*ui.Signal[*Data]`, `State` (`IsViewed`, `SetViewed`, `ReviewedCount`, `IsExpanded`, `SetExpanded`, `ExpandAll`, `CollapseAll`, `Refresh`), `Prefs` (`ListMode`, `HideTests`, `DisableNoiseGrouping`, `IgnoreWhitespace`, `WrapLines`, `SplitMode`, `IndexClosed`, `IndexWidth`, `IndexPosition`, `SeparateNoiseFiles`, `EffectiveSplitMode`, `EffectiveIndexPosition`, `Clone`), `IndexPosition` (`IndexRight`, `IndexLeft`), `DiffSplitPreference` (`DiffSplitUnified`, `DiffSplitSideBySide`), `Data` (`RootPath`, `Scope`, `ScopeOptions`, `Files`, `Notes`, `AllowStaging`), `Scope` (`ScopeUncommitted`, `ScopeBranch`, `ScopeTurn`, `ScopeCommit`), `File`, `FileKind` (`FileModified`, `FileAdded`, `FileDeleted`, `FileRenamed`, `FileBinary`), `SelectionRef`, `ReviewNote`, `Options` (`Label` `prop.Text`, `Expanded` `prop.Bool`, `Prefs`, `OnPrefsChange`, `OnToggleExpand`, `OnScopeChange`, `OnSelectFile`, `OnViewedChange`, `OnStageFile`, `OnUnstageFile`, `OnRevertFile`, `OnOpenInWorkspace`, `OnOpenFileInTab`, `OnOpenExternal`, `OnAttachToChat`, `OnAddNote`, `OnSendNoteNow`, `OnDeleteNote`, `OnSendNotes`).
+- `changespanel.DiffView(state, file, o)`: standalone diff tab taking `*ui.Signal[*File]`, `DiffViewState` (`Refresh`), `DiffViewOptions` (`ScopeKey`, `MissingPath` `prop.Text`, `SplitThreshold`).
+
+## State, Identity & Host Ownership
+
+- One zero-value `State` or `DiffViewState` per view and window. Nil panics. Key siblings.
+- Publish immutable `*ui.Signal[*Data]` or `*ui.Signal[*File]` with static options. Call `Refresh()` on the UI thread after direct state edits.
+- Neither `State` nor `DiffViewState` defines `Close()` or `Reset()`. Use `Element.Disabled`, `theme.WithReducedMotion`, or `motion.Adopt`.
+- Zero-value `Prefs` marshals to `{}`. Bind `Prefs` and `OnPrefsChange`; the index splitter commits on release, double-click reset, or keyboard step.
+
+## Key Contracts & Pitfalls
+
+- `Panel` starts collapsed and unified. Set `Prefs.SplitMode` to `DiffSplitSideBySide` for split view (needs `>= 520` DIP stream width; falls back temporarily without overwriting `Prefs.SplitMode`).
+- The docked file index appears at `>= 620` DIP, resizes within `[180, min(360, w-220)]`, and resets to `220` on double-click. Narrow panels keep the menu, quick-jump (`Cmd/Ctrl+P`), and shorten reviewed progress to `N/M`.
+- `State.IsViewed` binds to `File.Revision` (`"*"` if empty). Populate `Data.RootPath` to enable full copy-path actions.
+- `DiffView` switches between split and unified layouts at `DiffViewOptions.SplitThreshold` (default `720` DIP). Keep `DiffViewOptions.ScopeKey` distinct across scopes for the same path.
+
+## Related & Next Hop
+
+- [thread-info.md](thread-info.md), [diff-viewer.md](diff-viewer.md), [diff-stats.md](diff-stats.md), [file-tree.md](file-tree.md), [menu.md](menu.md), [textarea.md](textarea.md)

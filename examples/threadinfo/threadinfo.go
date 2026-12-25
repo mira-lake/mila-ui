@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
@@ -14,16 +13,12 @@ import (
 type PanelState struct {
 	Overview      threadpanel.OverviewState
 	Git           threadpanel.GitState
-	Changes       threadpanel.ChangesState
 	Artifacts     threadpanel.ArtifactsState
-	Files         threadpanel.FilesState
 	Collaboration threadpanel.CollaborationState
 }
 
 // PanelPrefs groups caller-owned persistent panel preferences.
 type PanelPrefs struct {
-	Changes       threadpanel.ChangesPrefs
-	Files         threadpanel.FilesPrefs
 	Collaboration threadpanel.CollaborationPrefs
 }
 
@@ -88,45 +83,6 @@ func ThreadInfo02(
 	}).Key("thread-git").Style(style.Width(360))
 }
 
-// ThreadInfo03 demonstrates the revision-bound Changes review panel with staging,
-// viewed tracking, and review note workflows.
-//
-//mila:example ThreadInfo-03
-func ThreadInfo03(
-	state *PanelState,
-	prefs *PanelPrefs,
-	data *ui.Signal[*threadpanel.ChangesData],
-	saveChangesPrefs func(threadpanel.ChangesPrefs),
-	setScope func(threadpanel.ChangeScope),
-	selectFile, stageFile, unstageFile, confirmRevert func(string),
-	markViewed func(path, revision string, viewed bool),
-	attachSelection func(threadpanel.ChangeSelectionRef),
-	addNote, sendNote func(threadpanel.ChangeReviewNote),
-	deleteNote func(string),
-	sendNotesToChat func([]threadpanel.ChangeReviewNote),
-	openFile, revealFile func(string),
-) {
-	// Retain state.Changes per panel and publish revision-stamped snapshots through data.
-	threadpanel.ChangesPanel(&state.Changes, data, threadpanel.ChangesOptions{
-		Width:             360,
-		Prefs:             &prefs.Changes,
-		OnPrefsChange:     saveChangesPrefs,
-		OnScopeChange:     setScope,
-		OnSelectFile:      selectFile,
-		OnStageFile:       stageFile,
-		OnUnstageFile:     unstageFile,
-		OnRevertFile:      confirmRevert,
-		OnViewedChange:    markViewed,
-		OnAttachToChat:    attachSelection,
-		OnAddNote:         addNote,
-		OnSendNoteNow:     sendNote,
-		OnDeleteNote:      deleteNote,
-		OnSendNotes:       sendNotesToChat,
-		OnOpenInWorkspace: openFile,
-		OnOpenExternal:    revealFile,
-	}).Key("thread-changes").Style(style.Width(360))
-}
-
 // ThreadInfo04 demonstrates the multi-version deliverables browser panel.
 //
 //mila:example ThreadInfo-04
@@ -147,44 +103,6 @@ func ThreadInfo04(
 		OnJumpToTurn:      jumpToTurn,
 		OnSelectVersion:   selectArtifactVersion,
 	}).Key("thread-artifacts").Style(style.Width(360))
-}
-
-// ThreadInfo05 demonstrates a responsive workspace FilesPanel sized to its enclosing slot.
-//
-//mila:example ThreadInfo-05
-func ThreadInfo05(
-	state *PanelState,
-	prefs *PanelPrefs,
-	data *ui.Signal[*threadpanel.FilesData],
-	saveFilesPrefs func(threadpanel.FilesPrefs),
-	selectFile, closeFile func(string),
-	closeFiles func([]string),
-	openFileInMainTab, showCopiedPath func(string),
-	markDraft, saveFile func(path, content string),
-	openLink func(string),
-) {
-	// Retain state.Files per panel and call Reset on cleanup.
-	ui.OnCleanup(state.Files.Reset)
-	slot := ui.Column().Style(style.Size(style.Fill), style.Align(style.Center))
-	size := slot.Size()
-	slot.Children(func() {
-		width := ui.NewMemo(func() float32 {
-			return min(float32(760), max(float32(380), size.Get().Width-24))
-		})
-		threadpanel.FilesPanel(&state.Files, data, threadpanel.FilesOptions{
-			Prefs:         &prefs.Files,
-			OnPrefsChange: saveFilesPrefs,
-			ReadOnly:      prop.False,
-			OnSelectFile:  selectFile,
-			OnCloseFile:   closeFile,
-			OnCloseFiles:  closeFiles,
-			OnOpenInTab:   openFileInMainTab,
-			OnCopyPath:    showCopiedPath,
-			OnChange:      markDraft,
-			OnSave:        saveFile,
-			OnLink:        openLink,
-		}).Key("thread-files").Style(style.Width(width.Get))
-	})
 }
 
 // ThreadInfo06 demonstrates the three-layer session collaboration lineage and subscription panel.

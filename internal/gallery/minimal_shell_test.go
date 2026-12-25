@@ -133,13 +133,14 @@ func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 		}
 	}
 
-	const expectedGuides = 113
+	const expectedGuides = 116
 	if len(agentGuideFallbackPackages) != expectedGuides {
 		t.Fatalf("canonical guide count = %d, want %d", len(agentGuideFallbackPackages), expectedGuides)
 	}
-	// The surface package has no standalone form.
-	if len(usedGuides) != expectedGuides-1 || usedGuides["surface"] {
-		t.Fatalf("direct guides = %d (surface=%v), want %d", len(usedGuides), usedGuides["surface"], expectedGuides-1)
+	// The surface and session-canvas packages have no standalone Gallery form.
+	if len(usedGuides) != expectedGuides-2 || usedGuides["surface"] || usedGuides["session-canvas"] {
+		t.Fatalf("direct guides = %d (surface=%v, session-canvas=%v), want %d",
+			len(usedGuides), usedGuides["surface"], usedGuides["session-canvas"], expectedGuides-2)
 	}
 }
 

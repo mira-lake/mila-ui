@@ -155,7 +155,7 @@ func TestAgentGuidesSchemaAndSymbols(t *testing.T) {
 	ownership := buildCloseOwnership(t, typeIndex)
 
 	formsByGuide := map[string][]string{}
-	canonicalSlugs := map[string]bool{"surface": true}
+	canonicalSlugs := map[string]bool{"surface": true, "session-canvas": true}
 	for _, entry := range gallery.Catalog() {
 		if !catalogref.GuideSlugPattern.MatchString(entry.Guide) {
 			t.Errorf("catalog entry %s (%s) has invalid Guide slug %q", entry.Code, entry.ID, entry.Guide)
@@ -172,7 +172,7 @@ func TestAgentGuidesSchemaAndSymbols(t *testing.T) {
 	}
 	for slug, pkgs := range catalogref.CanonicalGuidePackages {
 		if !canonicalSlugs[slug] {
-			t.Errorf("canonical guide slug %q has no Gallery form and is not \"surface\"", slug)
+			t.Errorf("canonical guide slug %q has no Gallery form and is not a standalone form-less guide", slug)
 		}
 		for _, pkg := range pkgs {
 			if typeIndex.byPath[pkg] == nil {
