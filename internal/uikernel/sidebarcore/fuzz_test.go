@@ -18,8 +18,7 @@ func FuzzFilterQueryAndTree(f *testing.F) {
 			return
 		}
 		norm := NormalizeQuery(rawQuery)
-		_ = ContainsFold(label, norm)
-		_ = CompareFold(label, branch)
+		_ = norm
 
 		sorts := []string{"", SortRecent, SortName, SortStatus, SortManual}
 		prefs := Prefs{

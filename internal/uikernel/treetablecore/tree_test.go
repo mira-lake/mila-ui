@@ -10,6 +10,38 @@ import (
 	"weak"
 )
 
+type row struct {
+	ID, Label             string
+	Children              []row
+	HasChildren, Disabled bool
+}
+
+type rowSlice []row
+
+func (s rowSlice) Len() int { return len(s) }
+
+func (s rowSlice) At(i int) (RowMeta, RowSource) {
+	r := s[i]
+	meta := RowMeta{
+		ID:          r.ID,
+		Label:       r.Label,
+		HasChildren: r.HasChildren,
+		Disabled:    r.Disabled,
+	}
+	if r.Children == nil {
+		return meta, nil
+	}
+	return meta, rowSlice(r.Children)
+}
+
+func newTree(rows []row) (*Tree, error) {
+	t := &Tree{generation: 1}
+	if err := t.ReplaceRows(rowSlice(rows)); err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
 func receiveChildren(tr *Tree, req Request, rows []row, loadErr error) error {
 	_, err := tr.ReceiveChildren(req, rowSlice(rows), loadErr)
 	return err
@@ -64,7 +96,7 @@ func TestNilTreeSafeQueriesAndErrors(t *testing.T) {
 	pos, size := tr.SiblingPlace(RowKey("a"))
 	if tr.OrderDirty(SortOrder{}) || tr.PrepareOrder(SortOrder{}, nil, nil) ||
 		pos != 0 || size != 0 || tr.ChildrenOrder("") != nil ||
-		tr.VisibleIndex("", nil) != -1 || tr.visibleKeys(nil) != nil {
+		tr.VisibleIndex("", nil) != -1 || tr.AppendVisibleKeys(nil, nil) != nil {
 		t.Fatal("nil tree order queries failed")
 	}
 	tr.ForEachLoadedBranch(func(string) { t.Fatal("unexpected callback on nil tree") })

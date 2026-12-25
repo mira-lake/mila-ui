@@ -582,7 +582,7 @@ func (f *BasicPixelField) animate(now time.Time, trackOffsetY float32, timing Ba
 		}
 	}
 
-	phase := CyclePhase(now, timing.ShimmerPeriod)
+	phase := kernelbase.CyclePhase64(now, timing.ShimmerPeriod)
 	for i := range f.cells {
 		cell := &f.cells[i]
 		if cell.Level < 0.28 {

@@ -560,3 +560,56 @@ func TestJoinRootAndRelativeToRoot(t *testing.T) {
 		}
 	}
 }
+
+func TestFuzzyMatchUnicodeZeroAllocations(t *testing.T) {
+	pqMiss := prepareQuery("zzz")
+	pqHit := prepareQuery("doc")
+	var spanBuf [8]MatchSpan
+
+	if allocs := testing.AllocsPerRun(100, func() {
+		_, _, ok := fuzzyMatchPreparedInto("文档_document.go", "", pqMiss, spanBuf[:0])
+		if ok {
+			t.Fatal("unexpected match")
+		}
+	}); allocs != 0 {
+		t.Fatalf("unicode non-match allocated %.2f times/op, want 0", allocs)
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		_, spans, ok := fuzzyMatchPreparedInto("文档_d_o_c.go", "", pqHit, spanBuf[:0])
+		if !ok || len(spans) == 0 {
+			t.Fatal("expected fuzzy subsequence match")
+		}
+	}); allocs != 0 {
+		t.Fatalf("unicode fuzzy subsequence match allocated %.2f times/op, want 0", allocs)
+	}
+
+	// Long ASCII query (>32 bytes) against cached Unicode names must reuse
+	// prepared query runes with zero per-candidate heap allocations.
+	t.Run("long_ascii_query_cached_unicode", func(t *testing.T) {
+		pqLong := prepareQuery(strings.Repeat("a", 64))
+		names := []string{"文档甲.go", "文档乙.go", "项目说明.md", "配置文件.json"}
+		if allocs := testing.AllocsPerRun(100, func() {
+			for _, name := range names {
+				if _, _, ok := fuzzyMatchPreparedInto(name, name, pqLong, spanBuf[:0]); ok {
+					t.Fatal("unexpected long query match")
+				}
+			}
+		}); allocs != 0 {
+			t.Fatalf("long ASCII query against cached Unicode names allocated %.2f times/op, want 0", allocs)
+		}
+	})
+
+	// Long Unicode name (>128 runes) with cached lowercase falls back to a
+	// single conversion per string rather than repeated slice growth.
+	t.Run("long_unicode_name_single_conversion", func(t *testing.T) {
+		pqLong := prepareQuery(strings.Repeat("a", 64))
+		longName := strings.Repeat("中文文件名", 30) + ".go"
+		if allocs := testing.AllocsPerRun(50, func() {
+			if _, _, ok := fuzzyMatchPreparedInto(longName, longName, pqLong, spanBuf[:0]); ok {
+				t.Fatal("unexpected match on long Unicode name")
+			}
+		}); allocs > 2 {
+			t.Fatalf("long Unicode name (>128 runes) allocated %.2f times/op, want <= 2", allocs)
+		}
+	})
+}
