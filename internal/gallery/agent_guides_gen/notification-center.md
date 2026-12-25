@@ -9,14 +9,14 @@ Anchored inbox popover triggered by an animated bell button with rolling unread 
 ## Use / Do Not Use
 
 - Use `notificationcenter.Center` for persistent user-reviewable inbox history (up to `notificationcenter.MaxItems` = 200 items), or standalone `notificationcenter.BellButton` for the same animated vector bell and rolling numeric badge without mounting an inbox popover.
-- Use `ui/notification` (`components/notification.md`) for transient window-level toast popups; the two packages are independent.
+- Use `ui/notification` ([notification.md](notification.md)) for transient window-level toast popups; the two packages are independent.
 - Do not use `ui/notificationcenter` as an unbounded virtualized feed; `State.SetItems` returns an error above `notificationcenter.MaxItems`.
 - Do not mutate `State` items inside row click callbacks without updating host truth first; emit changes via `Options.OnIntent` and push validated snapshots back via `State.SetItems`.
 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/notificationcenter` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text`, `prop.Bool`, and `prop.IntValue`).
-- Primary calls: `notificationcenter.Center(state, o)` (`notificationcenter.State`, `notificationcenter.Options`, `notificationcenter.Item`, `notificationcenter.Intent`, `notificationcenter.Labels`, `notificationcenter.Tone`, `notificationcenter.MaxItems`) and standalone `notificationcenter.BellButton(count, o)` (`func BellButton[N prop.IntValue](count N, o BellButtonOptions) ui.Element`, where `count` accepts `int` or `func() int`).
+- Primary calls: `notificationcenter.Center(state, o)` (`notificationcenter.State`, `notificationcenter.Options` including optional `Configure func(ui.Element)` on panel mount, `notificationcenter.Item`, `notificationcenter.Intent`, `notificationcenter.Labels`, `notificationcenter.Tone`, `notificationcenter.MaxItems`) and standalone `notificationcenter.BellButton(count, o)` (`func BellButton[N prop.IntValue](count N, o BellButtonOptions) ui.Element`, where `count` accepts `int` or `func() int`).
 - Reactive options & signals: `State` exposes `Open` and `UnreadOnly` (`*ui.Signal[bool]`, initialized via `notificationcenter.NewState()` or lazily on mount/`SetItems`), plus nil-safe `State.SetOpen(open)` and `State.SetUnreadOnly(unread)`. All 14 `Labels` fields are `prop.Text` (`prop.Str` or `func() string`); `BellButtonOptions` exposes reactive `Active` (`prop.Bool`) and `Label`, `Tooltip` (`prop.Text`), plus static `Size`, `Variant`, `OnClick`.
 - State methods: `State.SetItems(items)`, `State.UnreadCount()`, `State.SetOpen(open)`, and `State.SetUnreadOnly(unread)`.
 - Forms: `NotificationCenter-01` (animated bell trigger with rolling badge, `All`/`Unread` segmented filter, grouped expandable rows, floating row action pill, and Clear read footer).

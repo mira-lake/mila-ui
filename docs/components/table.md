@@ -314,7 +314,10 @@ percentages where `Value: 0.123` renders `"12.3%"`) should animate; when
 `FormatValue` is nil, `ValueBarCell` animates `Text` only when it contains a
 single unambiguous decimal readout matching `Value` and otherwise displays
 `Text` verbatim. In a cell callback,
-pass the same row index and entrance key as the corresponding bar. This example
+pass the same row index and entrance key as the corresponding bar; set
+`ValueBarEntranceOptions.Static: true` for cells whose visual output does not
+vary during entrance (such as known zero or unknown values) so they join the
+table's entrance generation without scheduling animation frames on their own. This example
 uses a known `cost` and matching `table.ValueBarEntranceOptions` in `o`. The readout
 keeps the exact value in its accessible label.
 

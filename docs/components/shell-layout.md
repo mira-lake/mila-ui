@@ -63,7 +63,8 @@ reset defaults. Use `OnPrefsChange` for resize commits and drag-collapse. Option
 `NavigationMin`/`NavigationMax`/`NavigationMaxRatio`,
 `ToolMin`/`ToolMax`/`ToolMaxRatio`, and `ConversationMin` add desktop pane
 clamps and narrow-window compression without mutating caller-saved widths, and
-opt-in `DragCollapse` collapses a pane when dragged past its threshold and
+opt-in `DragCollapse` collapses a pane when dragged past `NavigationCollapseThreshold`
+or `ToolCollapseThreshold` (in DIPs; `<= 0` uses the built-in threshold) and
 released. The zero `WorkbenchPane` is `WorkbenchAll`, the default three-pane
 presentation (`Navigation`, `Conversation`, `Tool`). Choose
 `WorkbenchNavigation`, `WorkbenchConversation` or `WorkbenchTool` explicitly
