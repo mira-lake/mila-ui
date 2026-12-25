@@ -68,6 +68,9 @@ func TestTimerInteractiveExamplesSmoke(t *testing.T) {
 		tt.SetLocale("en")
 		tt.Frame()
 
+		if a, ok := tt.AccessByRole(ui.RoleTimer, "Remaining time"); !ok || a.Value != "00:15" {
+			t.Fatalf("initial countdown = %+v, found %t", a, ok)
+		}
 		if err := tt.Click("Start timer"); err != nil {
 			t.Fatalf("click Start timer: %v", err)
 		}
@@ -76,7 +79,7 @@ func TestTimerInteractiveExamplesSmoke(t *testing.T) {
 			t.Fatalf("phase = %v, want Running", model.Clock.Peek().Phase)
 		}
 		tt.Advance(14 * time.Second)
-		a, ok := tt.AccessByRole(ui.RoleTimer, "Elapsed time")
+		a, ok := tt.AccessByRole(ui.RoleTimer, "Remaining time")
 		if !ok || a.Value != "00:00" {
 			t.Fatalf("countdown did not finish cleanly: ok=%v node=%+v", ok, a)
 		}

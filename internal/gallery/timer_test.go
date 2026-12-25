@@ -58,7 +58,10 @@ func TestTimerGalleryRegistrationSourceAndLayout(t *testing.T) {
 						t.Fatal("missing identity")
 					}
 					label := timerCopy("zh-Hans", "Label")
-					if index == 6 {
+					switch index {
+					case 5:
+						label = "剩余时间"
+					case 6:
 						label = timerCopy("zh-Hans", "ElapsedSeconds")
 						if !tt.HasExactText(label) {
 							t.Fatalf("stopwatch missing visible seconds label %q", label)
@@ -108,7 +111,7 @@ func TestTimerCountdownAndStopwatchInteractions(t *testing.T) {
 				tt.Frame()
 				tt.Advance(time.Second)
 				o := d.clock.Peek().reading(now(), index == 5, d.Total.Peek())
-				a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("en", "Label"))
+				a, ok := tt.AccessByRole(ui.RoleTimer, "Remaining time")
 				if !ok || a.Value != "00:00" || o.Status != timer.Finished || o.Duration != 0 || tt.FrameRequested() || tt.Timers() != 0 {
 					t.Fatal("countdown did not stop at completion")
 				}
@@ -125,6 +128,45 @@ func TestTimerCountdownAndStopwatchInteractions(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTimerCountdownReadingAcrossLocales(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Timer-06")
+	tt := newGalleryTester(t, s.View, 1280, 900)
+	tt.UseScreenReader()
+	check := func(name, value, state string) {
+		t.Helper()
+		a, ok := tt.AccessByRole(ui.RoleTimer, name)
+		if !ok || a.Value != value || a.Description != state {
+			t.Fatalf("want %q at %s (%s), got %+v (found %t)", name, value, state, a, ok)
+		}
+	}
+	check("剩余时间", "00:15", "就绪")
+	mustClick(t, tt, "60 s")
+	check("剩余时间", "01:00", "就绪")
+	mustClick(t, tt, "开始计时")
+	tt.Advance(1200 * time.Millisecond)
+	check("剩余时间", "00:59", "运行中")
+	mustClick(t, tt, "暂停计时")
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	check("Remaining time", "00:59", "Paused")
+	mustClick(t, tt, "Resume timer")
+	tt.Announcements()
+	tt.Advance(54 * time.Second)
+	check("Remaining time", "00:05", "Ending soon")
+	tt.Advance(time.Second)
+	check("Remaining time", "00:04", "Ending soon")
+	if got := tt.Announcements(); len(got) != 0 {
+		t.Fatalf("countdown announced ticks: %v", got)
+	}
+	tt.Advance(4 * time.Second)
+	check("Remaining time", "00:00", "Finished")
+	mustClick(t, tt, "Start timer")
+	check("Remaining time", "01:00", "Running")
 }
 
 func TestTimerCountdownDoesNotRestartOnStalePause(t *testing.T) {
@@ -157,12 +199,12 @@ func assertTimerDeadlineRelease(t *testing.T, tt *ui.Tester) {
 	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Advance(200 * time.Millisecond)
 	tt.Release(ui.Point{X: x, Y: y})
-	a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("zh-Hans", "Label"))
+	a, ok := tt.AccessByRole(ui.RoleTimer, "剩余时间")
 	if !ok || a.Value != "00:00" || a.Description != "已结束" {
 		t.Fatalf("releasing Pause after the deadline restarted the countdown: %+v", a)
 	}
 	mustClick(t, tt, "开始计时")
-	a, ok = tt.AccessByRole(ui.RoleTimer, timerCopy("zh-Hans", "Label"))
+	a, ok = tt.AccessByRole(ui.RoleTimer, "剩余时间")
 	if !ok || a.Value != "00:15" {
 		t.Fatalf("fresh Start did not restart countdown: %+v", a)
 	}

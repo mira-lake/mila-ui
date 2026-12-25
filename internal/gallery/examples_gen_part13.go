@@ -576,7 +576,7 @@ ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {
 	case "Switch-06":
 		return `// Initialize model.Mood with ui.NewSignal(true) on the owning model.
 toggle.Switch(model.Mood, toggle.SwitchOptions{
-	Label:     prop.Str("Wrap lines"),
+	Label:     prop.Str("Happy mood"),
 	OnText:    prop.Str("Happy"),
 	OffText:   prop.Str("Sad"),
 	TrackIcon: true,

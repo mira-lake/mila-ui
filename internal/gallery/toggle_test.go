@@ -58,6 +58,31 @@ func TestSwitchCatalogFormsCodeAndIsolation(t *testing.T) {
 	}
 }
 
+func TestSwitchMoodKeepsNameAndFocus(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Switch-06")
+	tt := newGalleryTester(t, s.View, 1280, 900)
+	for _, tc := range []struct{ locale, name string }{
+		{"zh-Hans", "开心状态"},
+		{"en", "Happy mood"},
+	} {
+		tt.SetLocale(tc.locale)
+		if a, ok := tt.AccessByRole(ui.RoleSwitch, tc.name); !ok || !a.Checked {
+			t.Fatalf("initial %q switch = %+v, found %t", tc.name, a, ok)
+		}
+		mustClick(t, tt, tc.name)
+		if a, ok := tt.AccessByRole(ui.RoleSwitch, tc.name); !ok || a.Checked || !a.Focused {
+			t.Fatalf("%q after click = %+v, found %t", tc.name, a, ok)
+		}
+		tt.Key(0, ui.KeySpace)
+		if a, ok := tt.AccessByRole(ui.RoleSwitch, tc.name); !ok || !a.Checked || !a.Focused {
+			t.Fatalf("%q after Space = %+v, found %t", tc.name, a, ok)
+		}
+	}
+}
+
 func TestSwitchLeadingIconExample(t *testing.T) {
 	s := New()
 	defer s.Close()

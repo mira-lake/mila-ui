@@ -80,6 +80,9 @@ func TestGaugeGalleryControlsAndHiddenState(t *testing.T) {
 	if s.Gauges.Forms[1].Value.Peek() != 85 || s.Gauges.Forms[0].Value != nil {
 		t.Fatal("settings leaked across variants")
 	}
+	if a, ok := tt.AccessByRole(ui.RoleSlider, "演示读数（量程百分比）"); !ok || a.Now != 85 || a.Min != 0 || a.Max != 100 {
+		t.Fatalf("percentage slider = %+v, found %t", a, ok)
+	}
 	tt.Advance(time.Second)
 	s.RestoreBrowserLocation("#components/Button-01")
 	tt.Frame()
@@ -164,11 +167,37 @@ func TestGauge03CustomRangeTemperaturePresets(t *testing.T) {
 			t.Fatalf("Gauge-03 unexpectedly rendered percentage preset button %q", unexpected)
 		}
 	}
-	mustClick(t, tt, "99°C")
-	tt.Advance(time.Second)
-	fact, ok := tt.AccessByRole(ui.RoleMeter, gaugeCopy("zh-Hans", "Temperature"))
-	if !ok || fact.Now != 99 || fact.Value != "99°C" {
-		t.Fatalf("Gauge-03 reading after clicking 99°C = %+v (ok=%t), want 99°C", fact, ok)
+	for _, tc := range []struct{ locale, slider, meter string }{
+		{"zh-Hans", "传感器温度（°C）", "传感器温度"},
+		{"en", "Sensor temperature (°C)", "Sensor temperature"},
+	} {
+		tt.SetLocale(tc.locale)
+		check := func(want float64) {
+			t.Helper()
+			a, ok := tt.AccessByRole(ui.RoleSlider, tc.slider)
+			if !ok || a.Min != -20 || a.Max != 120 || a.Step != 1 || a.Now != want {
+				t.Fatalf("want %q at %g, got %+v (found %t)", tc.slider, want, a, ok)
+			}
+			fact, ok := tt.AccessByRole(ui.RoleMeter, tc.meter)
+			if !ok || fact.Now != want || fact.Value != fmt.Sprintf("%g°C", want) {
+				t.Fatalf("want %q at %g°C, got %+v (found %t)", tc.meter, want, fact, ok)
+			}
+		}
+		for _, value := range []float64{-20, 36, 99, 120} {
+			mustClick(t, tt, fmt.Sprintf("%g°C", value))
+			tt.Advance(time.Second)
+			check(value)
+		}
+		if err := tt.Focus(tc.slider); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyRight)
+		check(120)
+		tt.Key(0, ui.KeyHome)
+		tt.Key(0, ui.KeyLeft)
+		check(-20)
+		tt.Key(0, ui.KeyRight)
+		check(-19)
 	}
 }
 

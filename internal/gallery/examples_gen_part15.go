@@ -196,7 +196,7 @@ total := 15 * time.Second
 value := ui.NewSignal(total)
 status := ui.NewSignal(timer.Idle)
 controls := timer.Controls(value.Get, timer.Options{
-	Label:     prop.Str("Elapsed time"),
+	Label:     prop.Str("Remaining time"),
 	Variant:   timer.Outline,
 	Status:    status.Get,
 	Countdown: true,

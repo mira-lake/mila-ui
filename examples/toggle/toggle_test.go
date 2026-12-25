@@ -153,11 +153,17 @@ func TestSwitchExamplesSmoke(t *testing.T) {
 		}, 360, 140)
 		defer tt.Close()
 
-		if err := tt.Click("Wrap lines"); err != nil {
+		if a, ok := tt.AccessByRole(ui.RoleSwitch, "Happy mood"); !ok || !a.Checked {
+			t.Fatalf("initial mood switch = %+v, found %t", a, ok)
+		}
+		if err := tt.Click("Happy mood"); err != nil {
 			t.Fatalf("click Switch06: %v", err)
 		}
 		if m.Mood.Peek() {
 			t.Fatal("Switch06 did not toggle off")
+		}
+		if a, ok := tt.AccessByRole(ui.RoleSwitch, "Happy mood"); !ok || a.Checked {
+			t.Fatalf("mood switch after click = %+v, found %t", a, ok)
 		}
 	})
 

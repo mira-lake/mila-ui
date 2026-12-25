@@ -167,13 +167,15 @@ func (s *State) gaugeSections(index int) documentDetail {
 				minVal, maxVal := 0.0, 100.0
 				presets := []float64{0, 67, 85, 100}
 				unit := "%"
+				sliderLabel := "DemoValue"
 				if index == 2 {
 					minVal, maxVal = -20, 120
 					presets = []float64{-20, 36, 99, 120}
 					unit = "°C"
+					sliderLabel = "TemperatureSlider"
 				}
 				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(420), style.Gap(theme.SpaceControl)).Children(func() {
-					slider.Slider(d.Value, minVal, maxVal, slider.Options{Label: func() string { return gaugeCopy(c.Locale(), "DemoValue") }, Step: 1})
+					slider.Slider(d.Value, minVal, maxVal, slider.Options{Label: func() string { return gaugeCopy(c.Locale(), sliderLabel) }, Step: 1})
 					ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
 						for _, v := range presets {
 							button.Button(fmt.Sprintf("%.0f%s", v, unit), button.Options{}).OnClick(func() { d.Value.Set(v) })

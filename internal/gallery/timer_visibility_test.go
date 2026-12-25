@@ -33,6 +33,78 @@ func assertTimerReadingCurrent(t *testing.T, tt *ui.Tester, index int, d *timerD
 	t.Fatalf("stopwatch did not catch up at %v", elapsed)
 }
 
+func TestTimerLocaleSwitchKeepsMountedControls(t *testing.T) {
+	for _, index := range []int{5, 6} {
+		t.Run(timerCodes[index], func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + timerCodes[index])
+			var now func() time.Time
+			mounts := 0
+			tt := newGalleryTester(t, func() {
+				mounts++
+				now = ui.Current().Now
+				s.View()
+			}, 1280, 900, ui.TesterOptions{ReduceMotion: true})
+			body := s.Browser.detailBody
+			d := &s.Timers.Forms[index]
+			tt.UseScreenReader()
+			if err := tt.Focus("开始计时"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeySpace)
+			tt.Advance(1200 * time.Millisecond)
+
+			switchLocale := func(locale, state, action string, wantTimers int) {
+				t.Helper()
+				clock := *d.clock.Peek()
+				tt.SetLocale(locale)
+				if mounts != 1 || !body.Valid() {
+					t.Fatalf("switching to %s replaced timer page: mounts=%d", locale, mounts)
+				}
+				tt.Announcements()
+				tt.Advance(1100 * time.Millisecond)
+				if got := tt.Announcements(); len(got) != 0 {
+					t.Fatalf("timer announced ticks: %v", got)
+				}
+				if *d.clock.Peek() != clock || tt.Timers() != wantTimers {
+					t.Fatalf("%s: clock=%+v, want %+v, timers=%d, want %d", locale, d.clock.Peek(), clock, tt.Timers(), wantTimers)
+				}
+				title := timerCopy(locale, fmt.Sprintf("Title%d", index))
+				if _, ok := tt.AccessByRole(ui.RoleHeading, title); !ok {
+					t.Fatalf("missing heading %q", title)
+				}
+				name := timerCopy(locale, "ElapsedSeconds")
+				caption := name
+				if index == 5 {
+					name, caption = timerCopy(locale, "RemainingLabel"), timerCopy(locale, "Remaining")
+				}
+				a, ok := tt.AccessByRole(ui.RoleTimer, name)
+				if !ok || a.Description != state || !tt.HasExactText(a.Value) || !tt.HasExactText(caption) || !tt.Focused(action) {
+					t.Fatalf("%s: timer=%+v, want %q, %q, %q and focus on %q", locale, a, name, caption, state, action)
+				}
+				assertTimerReadingCurrent(t, tt, index, d, now())
+			}
+			switchLocale("en", "Running", "Pause timer", 1)
+			switchLocale("zh-Hans", "运行中", "暂停计时", 1)
+			tt.Key(0, ui.KeySpace)
+			switchLocale("en", "Paused", "Resume timer", 0)
+			switchLocale("zh-Hans", "已暂停", "继续计时", 0)
+			tt.Key(0, ui.KeySpace)
+			if d.clock.Peek().Phase != timer.Running || tt.Timers() != 1 {
+				t.Fatal("resume did not start exactly one timer")
+			}
+			s.RestoreBrowserLocation("#components/Timer-01")
+			tt.Frame()
+			tt.Advance(time.Second)
+			if body.Valid() || tt.Timers() != 0 {
+				t.Fatalf("leaving timer page: valid=%t, timers=%d", body.Valid(), tt.Timers())
+			}
+		})
+	}
+}
+
 func TestTimerViewportStopsAndResumes(t *testing.T) {
 	for _, index := range []int{5, 6} {
 		for _, module := range []bool{false, true} {
@@ -211,7 +283,7 @@ func TestCountdownExpiresWhileOffscreen(t *testing.T) {
 	doc.Scroll.ScrollTo(0, 0)
 	tt.Frame()
 	tt.Advance(time.Second)
-	a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("zh-Hans", "Label"))
+	a, ok := tt.AccessByRole(ui.RoleTimer, "剩余时间")
 	if !ok || a.Value != "00:00" || a.Description != "已结束" {
 		t.Fatalf("expired countdown returned stale: %+v", a)
 	}
@@ -263,7 +335,7 @@ func TestTimerPreviewStopsAtViewportAndDeadline(t *testing.T) {
 			tt.Frame()
 			assertTimerReadingCurrent(t, tt, index, &d, now())
 			if index == 5 {
-				a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("en", "Label"))
+				a, ok := tt.AccessByRole(ui.RoleTimer, "Remaining time")
 				if !ok || a.Value != "00:00" || tt.Timers() != 0 {
 					t.Fatalf("expired preview = %+v, timers = %d", a, tt.Timers())
 				}
