@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/sessioncanvas"
 	"github.com/mira-lake/mila-ui/x/speechbubble"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -25,6 +26,8 @@ type speechBubbleTranslationDemo struct {
 	cacheMode      *ui.Signal[sessioncanvas.CachePolicyMode]
 	sessionView    *ui.Signal[sessioncanvas.TranslationView]
 	userOriginal   *ui.Signal[bool]
+	thinkView      *ui.Signal[toolcall.TranslationView]
+	thinkExpanded  *ui.Signal[bool]
 	replyView      *ui.Signal[sessioncanvas.TranslationView]
 	replyFlow      markdown.FlowLayout
 	clickedTagNote *ui.Signal[string]
@@ -39,6 +42,8 @@ func (d *speechBubbleTranslationDemo) init() {
 	d.cacheMode = ui.NewSignal(sessioncanvas.CachePolicyKeepWarm)
 	d.sessionView = ui.NewSignal(sessioncanvas.TranslationViewTranslated)
 	d.userOriginal = ui.NewSignal(false)
+	d.thinkView = ui.NewSignal(toolcall.TranslationViewTranslated)
+	d.thinkExpanded = ui.NewSignal(false)
 	d.replyView = ui.NewSignal(sessioncanvas.TranslationViewTranslated)
 	d.clickedTagNote = ui.NewSignal("")
 	d.forkCount = ui.NewSignal(0)
@@ -74,6 +79,11 @@ func (d *speechBubbleTranslationDemo) setSessionView(v sessioncanvas.Translation
 	d.sessionView.Set(v)
 	orig := v == sessioncanvas.TranslationViewOriginal
 	d.userOriginal.Set(orig)
+	if orig {
+		d.thinkView.Set(toolcall.TranslationViewOriginal)
+	} else {
+		d.thinkView.Set(toolcall.TranslationViewTranslated)
+	}
 	d.replyView.Set(v)
 }
 
@@ -181,6 +191,29 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 				}).Key("translation-user-toggle")
 			},
 		}).Key("translation-demo-user-bubble")
+
+		// Translated thinking tool card inside the conversation timeline.
+		toolcall.Thinking(d.thinkExpanded, toolcall.ThinkingOptions{
+			OriginalSummary:   prop.Str(galleryText(locale, "thinkingDemoReadyOrigSummary")),
+			TranslatedSummary: prop.Str(galleryText(locale, "thinkingDemoReadyTransSummary")),
+			Status:            prop.Str(galleryText(locale, "thinkingDemoStatusDone")),
+			Elapsed:           prop.Str("12.0s"),
+			Succeeded:         prop.True,
+			TranslationReady:  prop.True,
+			View:              d.thinkView.Get,
+			OnViewChange:      d.thinkView.Set,
+			Style:             toolcall.Soft,
+			Detail: func(v toolcall.TranslationView) {
+				key := "thinkingDemoReadyOrigBody"
+				if v == toolcall.TranslationViewTranslated {
+					key = "thinkingDemoReadyTransBody"
+				}
+				markdown.Reader(nil, galleryText(locale, key), markdown.MarkdownReaderOptions{
+					HideHeader: true,
+					BodySize:   13,
+				})
+			},
+		}).Key("translation-demo-thinking-card")
 
 		// Assistant reply paired with RoundMetrics and hover-expanding turn actions.
 		activeReply := func() string {

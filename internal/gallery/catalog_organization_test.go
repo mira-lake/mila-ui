@@ -72,7 +72,7 @@ func catalogCodeSequenceProblems(entries []CatalogEntry) []string {
 	return problems
 }
 
-const expectedCatalogForms = 555
+const expectedCatalogForms = 556
 
 func TestCatalogFormCountAndCodeSequence(t *testing.T) {
 	entries := Catalog()

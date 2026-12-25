@@ -243,11 +243,11 @@ func renderComposerVerbatim(d *composerVerbatimDemo, preview bool) {
 							Subtitle:   "ui/button",
 						},
 						{
-							ID:         "file-toolcall",
+							ID:         "file-thinking",
 							Trigger:    composer.TriggerMention,
 							Category:   "file",
-							Label:      "toolcall.go",
-							ShortToken: "x/toolcall/toolcall.go",
+							Label:      "thinking.go",
+							ShortToken: "x/toolcall/thinking.go",
 							Subtitle:   "x/toolcall",
 						},
 						{

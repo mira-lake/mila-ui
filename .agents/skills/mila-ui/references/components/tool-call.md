@@ -4,12 +4,12 @@ packages: ["x/toolcall"]
 
 # Tool Call & Execution Group (`x/toolcall`)
 
-Collapsible AI tool invocation row (`toolcall.ToolCall`), chronological execution stage container (`toolcall.Group`) with urgency-ranked category filtering, and conversation recap card (`toolcall.Recap`).
+Tool calls, translated reasoning, execution groups, and conversation recaps.
 
 ## Use / Do Not Use
 
-- Use `toolcall.ToolCall` for single tool invocations with status pills, elapsed time, optional inline `DiffStats`, clickable `OnOpenSummary`, `TrailingAction`, and collapsible detail/action slots.
-- Use `toolcall.Group` with `*toolcall.GroupState` to group chronological tool rows under one collapsible stage header with priority-ranked category filter pills (`toolcall.GroupFilter`).
+- Use `toolcall.ToolCall` for one invocation with status, elapsed time, optional `DiffStats`, `OnOpenSummary`, `TrailingAction`, and collapsible detail.
+- Use `toolcall.Group` for a collapsible stage with priority-ranked category filters.
 - Do not use `toolcall.ToolCall` for cross-session task dispatches (`x/taskcard`) or background job summaries (`x/taskmonitor`).
 - Do not perform I/O or mutate state inside `Detail`, `Actions`, `ResultMark`, `HeaderMetadata`, or `GroupOptions.Rows` closures; all slots run synchronously per build.
 
@@ -17,8 +17,9 @@ Collapsible AI tool invocation row (`toolcall.ToolCall`), chronological executio
 
 - Import `github.com/mira-lake/mila-ui/x/toolcall` (and `github.com/mira-lake/mila-ui/ui/prop` for static `prop.Str`, `prop.True`, `prop.False`, and `prop.Flag` helpers).
 - Tool calls & recaps: `toolcall.ToolCall(expanded, o)` and `toolcall.Recap(state, o)` (`toolcall.NewRecapState()`, `RecapState.IsExpanded()`, `RecapState.SetExpanded(open)`) with `*ui.Signal[bool]`, `*toolcall.RecapState`, `toolcall.Options`, `toolcall.Action`, `toolcall.DiffStats`, `toolcall.Style` (`toolcall.Quiet`, `toolcall.Soft`, `toolcall.Outlined`).
+- Reasoning cards: `toolcall.Thinking(expanded, o)` with `toolcall.ThinkingOptions`. Bind `View` and `OnViewChange` to share a `toolcall.TranslationView` (`toolcall.TranslationViewTranslated` or `toolcall.TranslationViewOriginal`). While busy or awaiting `TranslationReady`, the original summary and detail stay visible.
 - Execution groups & icon helpers: `toolcall.Group(state, o)` (`toolcall.NewGroupState()`, `GroupState.IsOpen()`, `GroupState.SetOpen(open)`, `GroupState.Dismiss()`, `GroupState.Includes(id, category)`) with `*toolcall.GroupState`, `toolcall.GroupOptions`, `toolcall.GroupStyle` (`toolcall.GroupContained`, `toolcall.GroupSeparated`), `toolcall.GroupFilter`, `toolcall.GroupFilterPriority` (`toolcall.GroupFilterCompleted`, `toolcall.GroupFilterRunning`, `toolcall.GroupFilterFailed`, `toolcall.GroupFilterPending`), `toolcall.IconTint(tok, tone, tint)`, `toolcall.IconTones()`.
-- Forms: `ToolCall-01..07` (basic/running/attention/failed/succeeded tool calls, inline diff stats and clickable summary, `GroupContained` and `GroupSeparated`, priority filter overflow, `CompactionField` / `RecapBeam` / `RetryField` motion surfaces, `SoftAttention` deferrable prompt, `TrailingAction` and `BusyIconAccent`).
+- Forms: `ToolCall-01..08` (states, diff stats, clickable summary, group styles, filter overflow, motion, `SoftAttention`, `TrailingAction`, `BusyIconAccent`, and translated reasoning).
 
 ## State, Identity & Host Ownership
 
@@ -33,7 +34,7 @@ Collapsible AI tool invocation row (`toolcall.ToolCall`), chronological executio
 - Set `NameWidth` consistently across sibling `ToolCall` rows (default 92 DIP) to align summaries; narrow rows compress summary first, then drop `NameWidth` padding or fall back to icon-only before truncating `Status` (`CompactStatus` provides a shorter narrow badge while keeping full `Status` on hover/a11y).
 - `Attention` frames a blocking pending decision in warning tint, whereas `SoftAttention` uses neutral framing with a quiet pill and subdued amber dot; `Failed` and `Attention` always take color priority over `IconTone`, `IconColor`, and `BusyIconAccent`.
 - Pass `GroupOptions.FollowingText` when assistant prose arrives after the stage, `Reading` to protect an expanded child from auto-collapse, and `RevealIDs` to admit attention-requesting rows through active filters.
-- Hover or keyboard-focus the header or its trailing button to reveal `TrailingAction` in the status slot without shifting layout, even while running. `Actions` keeps a quiet row framed, while `TrailingAction` alone does not. Denied/rejected outcomes can supply `icons.ShieldBan` in `StatusIcon` alongside `icons.CircleSlash`, `icons.CircleSlash2`, or `icons.CirclePause` for settled non-error marks.
+- Hover or focus the header or trailing button to reveal `TrailingAction` without layout shift. Only `Actions` keeps a quiet row framed. Use `icons.ShieldBan`, `icons.CircleSlash`, `icons.CircleSlash2`, or `icons.CirclePause` in `StatusIcon` for denied or paused outcomes.
 - `GroupFilterPriority` ranks urgent categories first (`Pending` > `Failed` > `Running` > `Completed`) so completed filters fold into the overflow menu before pending/failed ones.
 - Call `toolcall.IconTint(tok, tone, tint)` with resolved `*theme.Tokens` (or `nil` to fall back to the active window or default tokens, or set `Options.IconTone` and `IconTint`) to follow theme updates live.
 

@@ -126,6 +126,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 		d.effects.render(&d.iconSettings, s.documentStageActive())
 	})),
 	catalogIdentity("ToolCall-07", "Tool Card Appearance Settings", toolCallSettingsEntry()),
+	catalogIdentity("ToolCall-08", "Translated Thinking Card", toolCallThinkingEntry()),
 	catalogIdentity("TodoList-01", "AI Checklist Popover", todoCatalogEntry()),
 	catalogIdentity("TaskMonitor-01", "Background processes", taskmonitorCatalogEntry()),
 	catalogIdentity("TaskChecklist-01", "Task Checklist", checklistCatalogEntry()),

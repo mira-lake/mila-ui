@@ -425,6 +425,8 @@ func (s *State) renderNamedPreview(id string) {
 		renderSpeechBubbleInlinePreview()
 	case speechBubbleTranslationID:
 		renderSpeechBubbleTranslationPreview()
+	case toolCallThinkingID:
+		s.toolCallThinkingOwner().render(true)
 	case composerShellID:
 		renderComposer(&s.Composers.Preview, true)
 	case composerCompletionID:

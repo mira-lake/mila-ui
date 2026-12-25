@@ -109,6 +109,8 @@ type State struct {
 	TaskChecklist                 taskChecklistFamily
 	toolCall                      toolCallDemo
 	toolCallModule                *toolCallDemo
+	toolCallThinking              toolCallThinkingDemo
+	moduleToolCallThinking        toolCallThinkingDemo
 	storyVisible                  *ui.Signal[bool]
 	settingsPrimitives            settingsPrimitivesDemo
 	moduleSettingsPrimitives      settingsPrimitivesDemo

@@ -1,3 +1,3 @@
 // Package toolcall provides experimental AI tool-invocation rows, chronological
-// execution groups with category filtering, and conversation recap cards.
+// execution groups with category filtering, reasoning cards, and conversation recaps.
 package toolcall

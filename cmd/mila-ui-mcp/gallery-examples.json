@@ -1585,6 +1585,7 @@
   "ToolCall-05": [],
   "ToolCall-06": [],
   "ToolCall-07": [],
+  "ToolCall-08": [],
   "Toolbar-01": [
     "// Retain host.Bar (toolbar.State) on the owning host and call Dismiss on teardown.\ngroups := []toolbar.Group{\n\t{ID: \"session\", Items: []toolbar.Item{\n\t\t{ID: \"overview\", Label: \"Overview\", Icon: icons.TableProperties()},\n\t\t{ID: \"run-checks\", Label: \"Run checks\", Icon: icons.Play(), ShowLabel: true},\n\t}},\n\t{ID: \"workspace\", Items: []toolbar.Item{\n\t\t{ID: \"switch-branch\", Label: \"Switch branch\", Icon: icons.GitBranch(), ShowLabel: true},\n\t\t{ID: \"audit-policy\", Label: \"Audit policy\", Icon: icons.Lock(), Disabled: true},\n\t}},\n\t{ID: \"danger\", Items: []toolbar.Item{\n\t\t{ID: \"clear-cache\", Label: \"Clear cache\", Icon: icons.Trash2(), ShowLabel: true, Danger: true},\n\t}},\n}\ntoolbar.Toolbar(&host.Bar, groups, toolbar.Options{\n\tLabel:    prop.Str(\"Workspace actions toolbar\"),\n\tSize:     button.Medium,\n\tChrome:   true,\n\tOnAction: host.Dispatch,\n})"
   ],

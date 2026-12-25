@@ -10313,12 +10313,15 @@ pkg x/toolcall
   const Outlined Style = 2
   const Quiet Style = 0
   const Soft Style = 1
+  const TranslationViewOriginal TranslationView = 1
+  const TranslationViewTranslated TranslationView = 0
   func Group(state *GroupState, o GroupOptions) ui.Element
   func IconTint(tok *theme.Tokens, tone IconTone, tint theme.Tint) style.Color
   func IconTones() []IconTone
   func NewGroupState() *GroupState
   func NewRecapState() *RecapState
   func Recap(state *RecapState, o Options) ui.Element
+  func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element
   func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element
   type Action struct
     field Icon *ui.SVG
@@ -10394,6 +10397,33 @@ pkg x/toolcall
     method (*RecapState) IsExpanded() bool
     method (*RecapState) SetExpanded(open bool)
   type Style uint8
+  type ThinkingOptions struct
+    field Name prop.Text
+    field OriginalSummary prop.Text
+    field TranslatedSummary prop.Text
+    field Status prop.Text
+    field CompactStatus prop.Text
+    field Elapsed prop.Text
+    field Busy prop.Bool
+    field Failed prop.Bool
+    field Succeeded prop.Bool
+    field TranslationReady prop.Bool
+    field HideStatusText prop.Bool
+    field View func() TranslationView
+    field OnViewChange func(TranslationView)
+    field TranslatedBadgeLabel prop.Text
+    field OriginalBadgeLabel prop.Text
+    field ShowOriginalLabel prop.Text
+    field ShowTranslatedLabel prop.Text
+    field Icon *ui.SVG
+    field IconTone IconTone
+    field IconColor style.Color
+    field IconTint theme.Tint
+    field NameWidth float32
+    field Style Style
+    field Detail func(TranslationView)
+    field Actions func()
+  type TranslationView uint8
 
 pkg x/working
   const ActivityClaude ActivityVariant = 2

@@ -80,7 +80,7 @@ composer.Composer(&w.composerState, composer.Options{
 
 ### Tool Calls, Tasks, Quota Pools & Shell Layout
 
-- **Tool invocations (`x/toolcall`)**: `toolcall.ToolCall`, `toolcall.Group`, and `toolcall.Recap` (`ToolCall-01`..`07`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `toolcall.GroupState.Dismiss()` to close the category overflow menu.
+- **Tool invocations (`x/toolcall`)**: `toolcall.ToolCall`, `toolcall.Group`, `toolcall.Recap`, and `toolcall.Thinking` (`ToolCall-01`..`08`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `toolcall.GroupState.Dismiss()` to close the category overflow menu.
 - **Messages, tasks & navigation**: `speechbubble.Bubble` (`x/speechbubble`, `SpeechBubble-01`..`06`), `messagenav.Navigator` (`x/messagenav`, `MessageNavigation-01`..`02`), `checklist.TaskChecklist` (`ui/checklist`, `TaskChecklist-01`..`02`), `todo.Popover` / `todo.List` / `todo.Rail` (`x/todo`, `TodoList-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
 - In `SpeechBubble-05`, `speechbubble.Options.InlineTags` highlights half-open UTF-8 byte ranges `[Start, End)` in `Text` when `Content == nil`.
 - **Quota pools & workbench shell (`x/quotapool`, `x/shell`, `ui/commandpalette`, `ui/searchresults`)**:

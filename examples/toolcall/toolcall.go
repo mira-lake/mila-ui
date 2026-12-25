@@ -104,3 +104,21 @@ func ConversationRecap(state *toolcall.RecapState, busy *ui.Signal[bool]) {
 		},
 	})
 }
+
+// TranslatedThinking shares the host's reading preference across reasoning rows.
+func TranslatedThinking(expanded, ready *ui.Signal[bool], view *ui.Signal[toolcall.TranslationView]) {
+	toolcall.Thinking(expanded, toolcall.ThinkingOptions{
+		OriginalSummary:   prop.Str("Checking the schema"),
+		TranslatedSummary: prop.Str("Vérification du schéma"),
+		TranslationReady:  ready.Get,
+		View:              view.Get,
+		OnViewChange:      view.Set,
+		Detail: func(v toolcall.TranslationView) {
+			if v == toolcall.TranslationViewTranslated {
+				ui.Text("Les deux tables utilisent la même clé.")
+				return
+			}
+			ui.Text("Both tables use the same key.")
+		},
+	})
+}

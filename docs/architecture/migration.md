@@ -275,7 +275,7 @@ git grep -lE '"github\.com/mira-lake/mila-ui/ui/(inlineedit|messagenav|speechbub
 
 ### Split packages (import path and symbol renames)
 
-Tool invocation rows, chronological execution groups, and conversation recap cards moved out of `ui/card` into `x/toolcall` with package-scoped symbol names (`ui/card` retains `card.ExpandableCard`, `card.ExpandableCardOptions`, `card.OverviewStyle`, `card.OverviewInline`, and `card.OverviewStrip`).
+Tool invocation rows, chronological execution groups, reasoning cards, and conversation recap cards moved out of `ui/card` into `x/toolcall` with package-scoped symbol names (`ui/card` retains `card.ExpandableCard`, `card.ExpandableCardOptions`, `card.OverviewStyle`, `card.OverviewInline`, and `card.OverviewStrip`).
 
 | Previous package | Previous symbol | New package and symbol |
 | --- | --- | --- |
@@ -288,12 +288,14 @@ Tool invocation rows, chronological execution groups, and conversation recap car
 | `ui/card` | `ToolGroup`, `ToolGroupState`, `NewToolGroupState`, `ToolGroupOptions`, `ToolGroupStyle` | `x/toolcall` `toolcall.Group`, `toolcall.GroupState`, `toolcall.NewGroupState`, `toolcall.GroupOptions`, `toolcall.GroupStyle` |
 | `ui/card` | `ToolGroupContained`, `ToolGroupSeparated` | `x/toolcall` `toolcall.GroupContained`, `toolcall.GroupSeparated` |
 | `ui/card` | `ToolGroupFilter`, `ToolGroupFilterPriority`, `ToolGroupFilterCompleted`, `ToolGroupFilterRunning`, `ToolGroupFilterFailed`, `ToolGroupFilterPending` | `x/toolcall` `toolcall.GroupFilter`, `toolcall.GroupFilterPriority`, `toolcall.GroupFilterCompleted`, `toolcall.GroupFilterRunning`, `toolcall.GroupFilterFailed`, `toolcall.GroupFilterPending` |
+| `ui/card` | `ThinkingCard`, `ThinkingCardOptions` | `x/toolcall` `toolcall.Thinking`, `toolcall.ThinkingOptions` |
+| `ui/card` | `TranslationView`, `TranslationViewTranslated`, `TranslationViewOriginal` | `x/toolcall` `toolcall.TranslationView`, `toolcall.TranslationViewTranslated`, `toolcall.TranslationViewOriginal` |
 | `ui/card` | `Recap`, `RecapState`, `NewRecapState` | `x/toolcall` `toolcall.Recap`, `toolcall.RecapState`, `toolcall.NewRecapState` |
 
 Run the following command from your module root to update Go source files that call the migrated tool-call symbols (files that also use `card.ExpandableCard` automatically keep `"github.com/mira-lake/mila-ui/ui/card"` alongside `"github.com/mira-lake/mila-ui/x/toolcall"`):
 
 ```sh
-git grep -lE '\bcard\.(ToolCall|ToolGroup|NewToolGroupState|ToolIcon|Recap|NewRecapState)' -- '*.go' \
+git grep -lE '\bcard\.(ToolCall|ToolGroup|NewToolGroupState|ToolIcon|Recap|NewRecapState|ThinkingCard|TranslationView)' -- '*.go' \
   | xargs -r perl -0777 -pi -e '
       if (/\bcard\.(?:ExpandableCard|Overview)/) {
         s#("github\.com/mira-lake/mila-ui/ui/card")#$1\n\t"github.com/mira-lake/mila-ui/x/toolcall"#;
@@ -310,6 +312,8 @@ git grep -lE '\bcard\.(ToolCall|ToolGroup|NewToolGroupState|ToolIcon|Recap|NewRe
       s#\bcard\.ToolIcon(Neutral|Inspect|Execute|Mutate|Indigo|Think|Tones|Teal|Sand|Moss|Tone|Tint)\b#toolcall.Icon$1#g;
       s#\bcard\.NewRecapState\b#toolcall.NewRecapState#g;
       s#\bcard\.RecapState\b#toolcall.RecapState#g;
+      s#\bcard\.ThinkingCard(Options)?\b#toolcall.Thinking$1#g;
+      s#\bcard\.TranslationView(Translated|Original)?\b#toolcall.TranslationView$1#g;
       s#\bcard\.Recap\b#toolcall.Recap#g;
     ' \
   && gofmt -w .

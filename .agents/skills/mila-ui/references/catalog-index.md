@@ -115,10 +115,10 @@
 | `x/taskmonitor` | Provides experimental background task and background process monitoring popovers and collapsible panels for MyGo. | `Options`, `State`, `Panel`, `Popover` | [task-monitor](components/task-monitor.md) | `x/taskmonitor/doc.go` |
 | `x/threadpanel` | Provides experimental reusable desktop session inspector panels composed from Mila UI controls: session Overview, Git status and commit history (GitPanel). | `ArtifactView`, `ArtifactsPanel`, `CollaborationPanel`, `ArtifactViewOptions`, `ArtifactViewState`, `GitPanel`, `Overview`, `PanelFeedbackBar` | [thread-info](components/thread-info.md) | `x/threadpanel/doc.go` |
 | `x/todo` | Presents caller-owned external AI plan popovers, inline lists, and segmented status rails with explicit completion counts. | `Options`, `State`, `NewState`, `List`, `Popover`, `Rail` | [todo](components/todo.md) | `x/todo/doc.go` |
-| `x/toolcall` | Provides experimental AI tool-invocation rows, chronological execution groups with category filtering, and conversation recap cards. | `ToolCall`, `Options`, `Style`, `NewGroupState`, `NewRecapState`, `Group`, `Recap`, `GroupOptions` | [tool-call](components/tool-call.md) | `x/toolcall/doc.go` |
+| `x/toolcall` | Provides experimental AI tool-invocation rows, chronological execution groups with category filtering, reasoning cards, and conversation recaps. | `ToolCall`, `Options`, `Style`, `NewGroupState`, `NewRecapState`, `Group`, `Recap`, `Thinking` | [tool-call](components/tool-call.md) | `x/toolcall/doc.go` |
 | `x/working` | Provides experimental animated particle orbs, fluid activity rings, and execution status bars. | `Activity`, `Bar`, `MetricStrip`, `ActivityOptions`, `BarOptions`, `ParticleOrb`, `ParticleRing`, `RoundMetrics` | [working](components/working.md) | `x/working/doc.go` |
 
-## Gallery showroom (555 forms, 119 modules)
+## Gallery showroom (556 forms, 119 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -282,7 +282,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Streaming Replies | `MarkdownStream-01..MarkdownStream-04` | `markdown-reader` | [markdown](components/markdown.md) | `internal/gallery/markdown_reader.go` |
 | Turns & Chapters | `MessageNavigation-01..MessageNavigation-02` | `message-navigation` | [message-nav](components/message-nav.md) | `internal/gallery/messagenav.go` |
 | AI Inline Edit | `AIInlineEdit-01..AIInlineEdit-06` | `inline-edit` | [inline-edit](components/inline-edit.md) | `internal/gallery/inlineedit.go` |
-| Tool Calls | `ToolCall-01..ToolCall-07` | `tool-call` | [tool-call](components/tool-call.md) | `internal/gallery/tool_call.go`, `internal/gallery/tool_call_effects.go`, `internal/gallery/tool_call_group.go`, `internal/gallery/tool_call_narrative.go`, `internal/gallery/tool_call_question_story.go`, `internal/gallery/tool_call_settings.go`, `internal/gallery/tool_call_states.go` |
+| Tool Calls | `ToolCall-01..ToolCall-08` | `tool-call` | [tool-call](components/tool-call.md) | `internal/gallery/tool_call.go`, `internal/gallery/tool_call_effects.go`, `internal/gallery/tool_call_group.go`, `internal/gallery/tool_call_narrative.go`, `internal/gallery/tool_call_question_story.go`, `internal/gallery/tool_call_settings.go`, `internal/gallery/tool_call_states.go`, `internal/gallery/tool_call_thinking.go` |
 | Tool Calls | `Approval-01..Approval-04` | `request-review` | [approval](components/approval.md) | `internal/gallery/approval.go` |
 | AI Todo List | `TodoList-01` | `todo` | [todo](components/todo.md) | `internal/gallery/todo.go` |
 | Working State | `Working-01..Working-11` | `working-bar`, `working-state` | [working](components/working.md) | `internal/gallery/working_bar.go`, `internal/gallery/working_round_metrics.go`, `internal/gallery/working_state.go` |
