@@ -384,6 +384,9 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 
 	iconColor := func() s.Color {
 		tok := tokMemo.Get()
+		if !isInteractive() {
+			return tok.Disabled.Icon
+		}
 		if readSelected() {
 			return tok.Selection.Mark
 		}
@@ -621,11 +624,15 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 					paintutil.ControlRadius(tokMemo),
 					s.TextColor(func() s.Color {
 						tok := tokMemo.Get()
+						if !isInteractive() {
+							return tok.Disabled.Text
+						}
 						if namePressed.Get() {
 							return tok.Text.Secondary
 						}
 						return tok.Text.Primary
 					}),
+					s.Disabled(s.Cursor(s.CursorDefault)),
 				)
 				allowActivate := func() bool {
 					return !hostDisNow() && !readers.UntrackValue(readItem).Disabled
@@ -658,7 +665,14 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						s.Ellipsis("…"),
 						s.MinWidth(0),
 						s.Shrink(1),
-						paintutil.PrimaryLabel(tokMemo),
+						paintutil.LabelSize(tokMemo),
+						s.TextColor(func() s.Color {
+							tok := tokMemo.Get()
+							if !isInteractive() {
+								return tok.Disabled.Text
+							}
+							return tok.Text.Primary
+						}),
 						s.Width(titleWidthMemo.Get),
 					)
 				titleSize := titleEl.Size()
@@ -687,7 +701,14 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 							Style(
 								s.MarginStart(6),
 								s.Shrink(0),
-								paintutil.Caption(tokMemo),
+								paintutil.CaptionSize(tokMemo),
+								s.TextColor(func() s.Color {
+									tok := tokMemo.Get()
+									if !isInteractive() {
+										return tok.Disabled.Text
+									}
+									return tok.Text.Tertiary
+								}),
 							).
 							AccessHidden(true)
 						ui.Text(ctxTextMemo.Get).
@@ -700,6 +721,9 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 								paintutil.CaptionSize(tokMemo),
 								s.TextColor(func() s.Color {
 									tok := tokMemo.Get()
+									if !isInteractive() {
+										return tok.Disabled.Text
+									}
 									if readSelected() || isHovered() {
 										return tok.Text.Secondary
 									}
@@ -766,6 +790,9 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 							paintutil.CaptionSize(tokMemo),
 							s.TextColor(func() s.Color {
 								tok := tokMemo.Get()
+								if !isInteractive() {
+									return tok.Disabled.Text
+								}
 								if readSelected() || isHovered() {
 									return tok.Text.Secondary
 								}

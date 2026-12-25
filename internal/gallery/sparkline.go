@@ -373,6 +373,14 @@ func (d *sparklineDemo) record(dest *ui.Signal[*sparklineReceipt], metricKey, un
 	}
 }
 
+func (d *sparklineDemo) barDailyChange(c *ui.Context) string {
+	raw := (*d.changes.Get())[0]
+	if d.DataState.Get() != 0 || raw == "" {
+		return raw
+	}
+	return galleryText(c.Locale(), "sparklineBarDailyChange", map[string]any{"change": raw})
+}
+
 func sparklineTone(t uichart.SparklineTone) func() uichart.SparklineTone {
 	return func() uichart.SparklineTone { return t }
 }
@@ -401,7 +409,7 @@ func (d *sparklineDemo) plot(series int, state *uichart.SparklineState, o uichar
 			return bits
 		}, func(bits uint8) {
 			opts := o
-			if !o.Inline {
+			if !o.Inline && opts.Change == nil {
 				opts.Change = func() string { return (*d.changes.Get())[series] }
 			}
 			opts.Area = bits&1 != 0
@@ -468,7 +476,7 @@ func renderSparklinePreview(index int, d *sparklineDemo) {
 			galleryWithReduced(prop.True, func() {
 				uichart.Sparkline(&d.Primary, uichart.SparklineOptions{
 					Label:       prop.Str(sparklineCopy(lang, "BarDaily")),
-					Change:      prop.Str((*d.changes.Peek())[0]),
+					Change:      func() string { return d.barDailyChange(c) },
 					Unit:        prop.Str("k"),
 					Height:      42,
 					Kind:        uichart.SparklineBar,
@@ -645,6 +653,7 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 			d.plot(0, &d.Primary, uichart.SparklineOptions{
 				Label:       prop.Str(dailyLabel),
 				Description: prop.Str(help),
+				Change:      func() string { return d.barDailyChange(c) },
 				Unit:        prop.Str("k tok"),
 				Height:      56,
 				Kind:        uichart.SparklineBar,
@@ -695,16 +704,26 @@ func (s *State) sparklineSections(index int) documentDetail {
 	if index != 1 {
 		feedback = func() {
 			c := ui.Current()
-			ui.Text(func() string {
-				lang := c.Locale()
-				if text := formatSparklineReceipt(lang, *d.Inspected.Get()); text != "" {
-					return sparklineCopy(lang, "InspectingPrefix") + text
-				}
-				if text := formatSparklineReceipt(lang, *d.Activated.Get()); text != "" {
-					return sparklineCopy(lang, "ActivatedPrefix") + text
-				}
-				return sparklineCopy(lang, "ReceiptIdle")
-			}).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
+			caption := style.Of(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
+			hasInspected := func() bool { return d.Inspected.Get().MetricKey != "" }
+			hasActivated := func() bool { return d.Activated.Get().MetricKey != "" }
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
+				ui.Show(func() bool { return !hasInspected() && !hasActivated() }, func() {
+					ui.Text(func() string { return sparklineCopy(c.Locale(), "ReceiptIdle") }).Style(caption)
+				})
+				ui.Show(hasInspected, func() {
+					ui.Text(func() string {
+						lang := c.Locale()
+						return sparklineCopy(lang, "InspectingPrefix") + formatSparklineReceipt(lang, *d.Inspected.Get())
+					}).Style(caption)
+				})
+				ui.Show(hasActivated, func() {
+					ui.Text(func() string {
+						lang := c.Locale()
+						return sparklineCopy(lang, "ActivatedPrefix") + formatSparklineReceipt(lang, *d.Activated.Get())
+					}).Style(caption)
+				})
+			})
 		}
 	}
 	return documentDetail{

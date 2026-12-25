@@ -127,7 +127,7 @@ func ActivityHeatmap04(
 	})
 }
 
-// ActivityHeatmap05 demonstrates a focused quarterly date range heatmap.
+// ActivityHeatmap05 demonstrates a three-month date range heatmap.
 //
 //mila:example ActivityHeatmap-05
 func ActivityHeatmap05(
@@ -148,7 +148,7 @@ func ActivityHeatmap05(
 	heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 		Label:       prop.Str("Daily activity heatmap"),
 		ShowLegend:  true,
-		Unit:        prop.Str("activities · 2025"),
+		Unit:        prop.Str("activities · Sep 1 – Nov 30, 2025"),
 		FormatValue: formatQuantity,
 		OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
 	})

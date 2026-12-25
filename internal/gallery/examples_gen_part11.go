@@ -48,12 +48,20 @@ meter.ReadingRow(65, 100, meter.ReadingRowOptions{
 	Label: prop.Str("Weekly"), ValueLabel: prop.Str("Left"), ValueText: prop.Str("35%"),
 	Meta: prop.Str("Resets in 4d"), MetaWidth: 112,
 	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
-		Reference: func() *float64 { return &elapsed }, Text: prop.Str("65% used, 40% elapsed")},
+		Reference: func() *float64 { return &elapsed }, Text: prop.Str("Elapsed 40%")},
 })`, "examples/meter/capacity.go", true
 	case "ReadingRow-06":
 		return `tokens := theme.TokensOf()
-meter.CapacityLegend(meter.CapacityLegendOptions{
-	Fill: prop.Str("Used"), Reference: prop.Str("Elapsed"),
+ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
+	meter.CapacityLegend(meter.CapacityLegendOptions{
+		Fill:  prop.Str("Used"),
+		Color: func() style.Color { return tokens.Get().Text.Secondary },
+	})
+	meter.CapacityLegend(meter.CapacityLegendOptions{
+		Fill:      prop.Str("Near limit (≤10% left)"),
+		Reference: prop.Str("Elapsed"),
+		Color:     func() style.Color { return tokens.Get().Status.Warning.Mark },
+	})
 })
 primary, weekly := 60.0, 43.0
 meter.ReadingRow(54, 100, meter.ReadingRowOptions{
@@ -61,6 +69,7 @@ meter.ReadingRow(54, 100, meter.ReadingRowOptions{
 	ValueLabel: prop.Str("Left"), ValueText: prop.Str("46%"),
 	Meta: prop.Str("2h 15m"), MetaWidth: 76,
 	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
+		Color:     func() style.Color { return tokens.Get().Text.Secondary },
 		Reference: func() *float64 { return &primary }, TextIncludesValue: true, Text: prop.Str("54% used, 60% elapsed")},
 })
 meter.ReadingRow(93, 100, meter.ReadingRowOptions{
@@ -847,49 +856,6 @@ picker.TreeMultiSelect(model.Multiple, &model.Tree, nodes, picker.TreeMultiSelec
 	},
 	Cascade: true,
 })`, "examples/picker/tree_select.go", true
-	case "SelectionToolbar-01":
-		return `// Initialize model.Total and model.Selection on the owning model.
-selectedCount := ui.NewSignal(ui.Untrack(model.Selection.Len))
-ui.Watch(model.Selection.Len, func(n, _ int) { selectedCount.Set(n) })
-actions := func() []selectionbar.Action {
-	return []selectionbar.Action{
-		{ID: "archive", Label: "Archive", Icon: icons.Archive(), OnClick: archiveSelected},
-		{ID: "review", Label: "Mark reviewed", Icon: icons.CheckCheck(), Disabled: allReviewed(), OnClick: markReviewed},
-		{ID: "delete", Label: "Delete", Icon: icons.Trash2(), Destructive: true, OnClick: deleteSelected},
-	}
-}
-options := selectionbar.Options{
-	Total:       model.Total.Get,
-	Noun:        prop.Str("project"),
-	NounPlural:  prop.Str("projects"),
-	OnClear:     func() { model.Selection.Clear() },
-	ReturnFocus: tableFocus,
-}
-
-// Embedded selection bar: place after the table; takes no space while nothing is selected.
-selectionbar.Bar(selectedCount, actions, options)
-
-// Floating selection bar inside a bounded scrollable container.
-floatingOptions := options
-floatingOptions.Floating = true
-barHeight := ui.NewSignal(float32(0))
-bottomInset := func() float32 {
-	h := barHeight.Get()
-	if model.Selection.Len() > 0 || h > 0 {
-		return 12 + max(h, 40) + 16
-	}
-	return 12
-}
-ui.Box().Style(style.Width(style.Fill), style.Height(386), style.Overflow(style.Clip)).Children(func() {
-	ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Padding(12), style.PaddingBottom(bottomInset)).Children(renderTable)
-	})
-	ui.Box().Style(style.Position(style.Absolute), style.Left(12), style.Right(12), style.Bottom(12), style.Align(style.Center)).
-		Children(func() {
-			size := selectionbar.Bar(selectedCount, actions, floatingOptions).Key("floating-selection-bar").Size()
-			ui.Watch(size.Get, func(next, _ ui.Size) { barHeight.Set(next.Height) })
-		})
-})`, "examples/selectiontoolbar/selectiontoolbar.go", true
 	}
 	return "", "", false
 }

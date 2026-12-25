@@ -4,6 +4,49 @@ package gallery
 
 func compiledGalleryExamplePart12(code string) (string, string, bool) {
 	switch code {
+	case "SelectionToolbar-01":
+		return `// Initialize model.Total and model.Selection on the owning model.
+selectedCount := ui.NewSignal(ui.Untrack(model.Selection.Len))
+ui.Watch(model.Selection.Len, func(n, _ int) { selectedCount.Set(n) })
+actions := func() []selectionbar.Action {
+	return []selectionbar.Action{
+		{ID: "archive", Label: "Archive", Icon: icons.Archive(), OnClick: archiveSelected},
+		{ID: "review", Label: "Mark reviewed", Icon: icons.CheckCheck(), Disabled: allReviewed(), OnClick: markReviewed},
+		{ID: "delete", Label: "Delete", Icon: icons.Trash2(), Destructive: true, OnClick: deleteSelected},
+	}
+}
+options := selectionbar.Options{
+	Total:       model.Total.Get,
+	Noun:        prop.Str("project"),
+	NounPlural:  prop.Str("projects"),
+	OnClear:     func() { model.Selection.Clear() },
+	ReturnFocus: tableFocus,
+}
+
+// Embedded selection bar: place after the table; takes no space while nothing is selected.
+selectionbar.Bar(selectedCount, actions, options)
+
+// Floating selection bar inside a bounded scrollable container.
+floatingOptions := options
+floatingOptions.Floating = true
+barHeight := ui.NewSignal(float32(0))
+bottomInset := func() float32 {
+	h := barHeight.Get()
+	if model.Selection.Len() > 0 || h > 0 {
+		return 12 + max(h, 40) + 16
+	}
+	return 12
+}
+ui.Box().Style(style.Width(style.Fill), style.Height(386), style.Overflow(style.Clip)).Children(func() {
+	ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Padding(12), style.PaddingBottom(bottomInset)).Children(renderTable)
+	})
+	ui.Box().Style(style.Position(style.Absolute), style.Left(12), style.Right(12), style.Bottom(12), style.Align(style.Center)).
+		Children(func() {
+			size := selectionbar.Bar(selectedCount, actions, floatingOptions).Key("floating-selection-bar").Size()
+			ui.Watch(size.Get, func(next, _ ui.Size) { barHeight.Set(next.Height) })
+		})
+})`, "examples/selectiontoolbar/selectiontoolbar.go", true
 	case "SendButton-01":
 		return `// Interactive send and stop button; retain model signals on the owning host.
 theme.WithReducedMotion(model.ReduceMotion, func() {
@@ -837,57 +880,6 @@ skeleton.Group("Loading content", func() {
 		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 5})
 	})
 })`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-08":
-		return `// Initialize model.Loaded with ui.NewSignal(false) on the owning model.
-look := skeleton.Style{Animation: skeleton.Pulse}
-ui.Show(model.Loaded, func() {
-	ui.Row().Style(style.Width(style.Fill), style.Height(84), style.Align(style.Center), style.Gap(12)).Children(func() {
-		ui.Box().Style(
-			style.Width(40),
-			style.Height(40),
-			style.NoShrink(true),
-			style.Radius(20),
-			style.Background(style.Palette.SurfaceHover),
-			style.Align(style.Center),
-			style.Justify(style.Center),
-		).Children(func() {
-			ui.Text("Q").Style(style.FontWeight(600))
-		})
-		ui.Column().Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Gap(6)).Children(func() {
-			ui.Text("Quarterly report").Style(style.FontSize(16), style.FontWeight(600))
-			ui.Text("The data is ready to read.").Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
-		})
-	})
-}, func() {
-	skeleton.Group("Loading content", func() {
-		ui.Row().Style(style.Width(style.Fill), style.Height(84), style.Align(style.Center), style.Gap(12)).Children(func() {
-			skeleton.Circle(40, look)
-			ui.Column().Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(func() {
-				skeleton.Block(skeleton.BlockOptions{Style: look, Height: 16, Radius: 4}).Style(style.Width(style.Percent(44)))
-				skeleton.Block(skeleton.BlockOptions{Style: look, Height: 14, Radius: 4}).Style(style.Width(style.Percent(82)))
-			})
-		})
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Slider-01":
-		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
-slider.Slider(model.Value, 0, 100, slider.Options{
-	Label: prop.Str("Volume"),
-})`, "examples/slider/slider.go", true
-	case "Slider-02":
-		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
-slider.Slider(model.Value, 0, 100, slider.Options{
-	Label:        prop.Str("Volume"),
-	FormatBubble: func(v float64) string { return fmt.Sprintf("%.0f%%", v) },
-	StartIcon:    icons.Volume1(),
-	EndIcon:      icons.Volume2(),
-})`, "examples/slider/slider.go", true
-	case "Slider-03":
-		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
-slider.Slider(model.Value, 0, 100, slider.Options{
-	Label: prop.Str("Volume"),
-	Step:  10,
-})`, "examples/slider/slider.go", true
 	}
 	return "", "", false
 }

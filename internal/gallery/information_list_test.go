@@ -280,3 +280,65 @@ func TestInformationListInlineActivationReceiptAndSelectionSeparation(t *testing
 		}
 	}
 }
+
+func TestInformationListWindowLocateFeedback(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.locale = lang
+			s.RestoreBrowserLocation("#components/List-03")
+			tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+			tt.SetLocale(lang)
+			tt.Frame()
+
+			lastName := listCopy(lang, "Name7")
+			if _, ok := tt.Find(lastName); ok {
+				t.Fatalf("collapsed List-03 should hide %q initially", lastName)
+			}
+			locateBtn, ok := tt.AccessByRole(ui.RoleButton, listCopy(lang, "Locate"))
+			if !ok {
+				t.Fatalf("missing locate button %q", listCopy(lang, "Locate"))
+			}
+
+			// First click (from collapsed): expands, reveals last item, shows located status.
+			tt.ClickAt(ui.Point{X: locateBtn.Bounds.X + locateBtn.Bounds.W - 4, Y: locateBtn.Bounds.Center().Y})
+			tt.Frame()
+			if !s.Lists.Forms[2].Expanded.Peek() {
+				t.Fatal("locate button did not expand collapsed list")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, lastName); !ok {
+				t.Fatalf("last item %q not visible after locate", lastName)
+			}
+			wantFirst := listCopy(lang, "Located") + ": " + lastName
+			status1, ok := tt.AccessByRole(ui.RoleStatus, wantFirst)
+			if !ok {
+				t.Fatalf("missing locate status %q; texts=%v", wantFirst, tt.Texts())
+			}
+			_ = status1
+
+			// Second click (already expanded): updates status to note the list was already expanded.
+			locateBtn2, ok := tt.AccessByRole(ui.RoleButton, listCopy(lang, "Locate"))
+			if !ok {
+				t.Fatalf("missing locate button on repeat click")
+			}
+			tt.ClickAt(ui.Point{X: locateBtn2.Bounds.X + 4, Y: locateBtn2.Bounds.Center().Y})
+			tt.Frame()
+			wantAlready := listCopy(lang, "Located") + ": " + lastName + " · " + listCopy(lang, "LocatedExpanded")
+			if _, ok := tt.AccessByRole(ui.RoleStatus, wantAlready); !ok {
+				t.Fatalf("missing already-expanded locate status %q; texts=%v", wantAlready, tt.Texts())
+			}
+
+			// Collapsing clears the locate receipt.
+			collapseLabel := "Show less"
+			if lang == "zh-Hans" {
+				collapseLabel = "收起"
+			}
+			mustClick(t, tt, collapseLabel)
+			if _, ok := tt.AccessByRole(ui.RoleStatus, wantAlready); ok {
+				t.Fatal("collapsing list left stale locate status")
+			}
+		})
+	}
+}
