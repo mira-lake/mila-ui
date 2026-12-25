@@ -308,14 +308,18 @@ func (m *subNavMount) railMetrics() (float32, float32) {
 	return subNavRailSize(m.o.RailWidth, w, vert)
 }
 
-func (m *subNavMount) canAnimatePillNow() bool {
-	if m.hostDisabled.Peek() || m.reduced.Peek() || m.winHidden.Peek() || !m.winActive.Peek() || !m.rootInView.Peek() {
+func (m *subNavMount) canAnimatePillWith(disabled bool) bool {
+	if disabled || m.reduced.Peek() || m.winHidden.Peek() || !m.winActive.Peek() || !m.rootInView.Peek() {
 		return false
 	}
 	if m.deckInView != nil && !m.deckInView.Peek() {
 		return false
 	}
 	return true
+}
+
+func (m *subNavMount) canAnimatePillNow() bool {
+	return m.canAnimatePillWith(m.hostDisabled.Peek())
 }
 
 func (m *subNavMount) retargetPill(animate bool) {

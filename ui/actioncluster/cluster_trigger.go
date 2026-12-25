@@ -21,6 +21,7 @@ type clusterAnchor struct {
 	host, trigger ui.Element
 	focusProbe    ui.Element
 	disProbe      ui.Element
+	disLeaf       ui.Element
 	guard         func() bool
 	bounds        *ui.Signal[*ui.Rect]
 	pressed       *ui.Signal[bool]
@@ -61,13 +62,13 @@ func (a *clusterAnchor) changedBounds() (ui.Rect, bool) {
 	return b, b.W > 0 && b.H > 0 && b != a.peekBounds()
 }
 
-func observeDisabled(target ui.Element) ui.Reader[bool] {
+func observeDisabled(target ui.Element) (ui.Reader[bool], ui.Element) {
 	if !target.Valid() {
-		return paintutil.EffectiveDisabled(target)
+		return paintutil.EffectiveDisabled(target), ui.Element{}
 	}
 	leaf, ok := paintutil.PassiveLeaf(target, disabledLayoutStyle)
 	if !ok {
-		return paintutil.EffectiveDisabled(target)
+		return paintutil.EffectiveDisabled(target), ui.Element{}
 	}
 	alive := mount.Alive()
 	size := leaf.Size()
@@ -79,7 +80,7 @@ func observeDisabled(target ui.Element) ui.Reader[bool] {
 		Sample: func() bool {
 			return !*alive || !target.Valid() || !leaf.Valid() || size.Peek().Width > 0
 		},
-	}
+	}, leaf
 }
 
 type clusterAppearance struct {
@@ -162,7 +163,7 @@ func (ctrl *clusterControl) mountTrigger(c *ui.Context, o Options, active *ui.Si
 			Expanded(ctrl.open)
 		a.trigger = trigger
 		a.disProbe = paintutil.DisabledProbe(trigger)
-		a.disabled = observeDisabled(trigger)
+		a.disabled, a.disLeaf = observeDisabled(trigger)
 		a.unavailable = ui.NewMemo(func() bool { return a.hidden.Get() || a.disabled.Get() })
 		tokens := paintutil.ObserveTheme(trigger)
 		look = newClusterAppearance(c, o, tokens)

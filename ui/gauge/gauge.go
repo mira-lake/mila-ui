@@ -91,6 +91,13 @@ type gaugeTextKey struct {
 	textGen uint64
 }
 
+type gaugeAttrKey struct {
+	font    string
+	body    float32
+	caption float32
+	valid   bool
+}
+
 type gaugeState struct {
 	lo, hi, value, target float64
 	known                 bool
@@ -102,7 +109,7 @@ type gaugeState struct {
 	pendingTarget         float64
 	pendingAt             time.Time
 
-	cachedTok     *themepkg.Tokens
+	attrKey       gaugeAttrKey
 	readoutAttr   s.Attr
 	captionAttr   s.Attr
 	readoutKey    gaugeTextKey
@@ -111,9 +118,16 @@ type gaugeState struct {
 	captionLayout *ui.TextLayout
 }
 
-func gaugeShapeFont(tok *themepkg.Tokens, native *ui.Theme) string {
-	if tok != nil && tok.Native != nil && tok.Native.Font != "" {
+func gaugeTokenFont(tok *themepkg.Tokens) string {
+	if tok != nil && tok.Native != nil {
 		return tok.Native.Font
+	}
+	return ""
+}
+
+func gaugeShapeFont(tok *themepkg.Tokens, native *ui.Theme) string {
+	if font := gaugeTokenFont(tok); font != "" {
+		return font
 	}
 	if native != nil {
 		return native.Font
@@ -122,7 +136,8 @@ func gaugeShapeFont(tok *themepkg.Tokens, native *ui.Theme) string {
 }
 
 func (st *gaugeState) shapeReadout(c *ui.Context, p *ui.Painter, tok *themepkg.Tokens, text string, size float32, compact, rtl bool) *ui.TextLayout {
-	readoutAttr, _ := st.textAttrs(tok, size, compact)
+	native := p.Theme()
+	readoutAttr, _ := st.textAttrs(tok, native, size, compact)
 	fontSize := min(float32(32), size*.22)
 	weight := s.Semibold
 	if compact {
@@ -131,7 +146,7 @@ func (st *gaugeState) shapeReadout(c *ui.Context, p *ui.Painter, tok *themepkg.T
 	}
 	key := gaugeTextKey{
 		text:    text,
-		font:    gaugeShapeFont(tok, p.Theme()),
+		font:    gaugeShapeFont(tok, native),
 		size:    fontSize,
 		weight:  weight,
 		tabular: true,
@@ -150,10 +165,11 @@ func (st *gaugeState) shapeReadout(c *ui.Context, p *ui.Painter, tok *themepkg.T
 }
 
 func (st *gaugeState) shapeCaption(c *ui.Context, p *ui.Painter, tok *themepkg.Tokens, text string, size float32, compact, rtl bool) *ui.TextLayout {
-	_, captionAttr := st.textAttrs(tok, size, compact)
+	native := p.Theme()
+	_, captionAttr := st.textAttrs(tok, native, size, compact)
 	key := gaugeTextKey{
 		text:    text,
-		font:    gaugeShapeFont(tok, p.Theme()),
+		font:    gaugeShapeFont(tok, native),
 		size:    tok.Typography.Caption,
 		weight:  s.Medium,
 		tabular: false,
@@ -171,17 +187,23 @@ func (st *gaugeState) shapeCaption(c *ui.Context, p *ui.Painter, tok *themepkg.T
 	return st.captionLayout
 }
 
-func (st *gaugeState) textAttrs(tok *themepkg.Tokens, size float32, compact bool) (readout, caption s.Attr) {
-	if tok != st.cachedTok {
-		st.cachedTok = tok
+func (st *gaugeState) textAttrs(tok *themepkg.Tokens, native *ui.Theme, size float32, compact bool) (readout, caption s.Attr) {
+	key := gaugeAttrKey{
+		font:    gaugeShapeFont(tok, native),
+		body:    tok.Typography.Body,
+		caption: tok.Typography.Caption,
+		valid:   true,
+	}
+	if st.attrKey != key {
+		st.attrKey = key
 		fontSize := min(float32(32), size*.22)
 		weight := s.Semibold
 		if compact {
-			fontSize = tok.Typography.Body
+			fontSize = key.body
 			weight = s.Medium
 		}
-		st.readoutAttr = gaugeTextAttr(tok, fontSize, weight, true)
-		st.captionAttr = gaugeTextAttr(tok, tok.Typography.Caption, s.Medium, false)
+		st.readoutAttr = gaugeTextAttr(key.font, fontSize, weight, true)
+		st.captionAttr = gaugeTextAttr(key.font, key.caption, s.Medium, false)
 	}
 	return st.readoutAttr, st.captionAttr
 }
@@ -193,15 +215,15 @@ func resolveGaugeSize(raw float32) float32 {
 	return min(max(raw, 80), 240)
 }
 
-func gaugeTextAttr(tok *themepkg.Tokens, size float32, weight s.Weight, tabular bool) s.Attr {
+func gaugeTextAttr(font string, size float32, weight s.Weight, tabular bool) s.Attr {
 	var attrs [4]s.Attr
 	n := 0
 	attrs[n] = s.FontSize(size)
 	n++
 	attrs[n] = s.FontWeight(weight)
 	n++
-	if tok != nil && tok.Native != nil && tok.Native.Font != "" {
-		attrs[n] = s.Font(tok.Native.Font)
+	if font != "" {
+		attrs[n] = s.Font(font)
 		n++
 	}
 	if tabular {
@@ -351,7 +373,8 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 					known := boundsKnown && finiteVal
 					thresholds := readThresholdsSlice(o.Thresholds)
 					unit := prop.ReadText(o.Unit)
-					bodyAttr := gaugeTextAttr(tok, tok.Typography.Body, s.Medium, true)
+					font := gaugeTokenFont(tok)
+					bodyAttr := gaugeTextAttr(font, tok.Typography.Body, s.Medium, true)
 					a := c.ShapeText(gaugeText(lo, 0, unit, o.Decimals), bodyAttr, 0).Width
 					b := c.ShapeText(gaugeText(hi, 1, unit, o.Decimals), bodyAttr, 0).Width
 					w := 28 + max(a, b)
@@ -359,7 +382,7 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 						w = max(w, 100)
 					}
 					if len(thresholds) > 0 {
-						captionAttr := gaugeTextAttr(tok, tok.Typography.Caption, s.Medium, false)
+						captionAttr := gaugeTextAttr(font, tok.Typography.Caption, s.Medium, false)
 						var bw float32
 						for _, th := range thresholds {
 							bw = max(bw, c.ShapeText(th.Label, captionAttr, 0).Width)

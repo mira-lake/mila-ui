@@ -211,7 +211,7 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 			}
 		})
 	}
-	tab.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(tab, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			dismissTip()
