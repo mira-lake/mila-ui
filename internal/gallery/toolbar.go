@@ -13,7 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
@@ -31,6 +30,10 @@ func toolbarIndex(id string) int { return stringIndex(toolbarIDs, id) }
 
 func toolbarCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "toolbar"+key, args...)
+}
+
+func toolbarText(key string) func() string {
+	return func() string { return toolbarCopy(ui.Current().Locale(), key) }
 }
 
 type toolbarDemo struct {
@@ -338,7 +341,8 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 	}
 }
 
-func mountToolbar(index int, d *toolbarDemo, locale string, width func() float32, preview bool) {
+func mountToolbar(index int, d *toolbarDemo, width func() float32, preview bool) {
+	c := ui.Current()
 	align := toolbar.AlignStart
 	if index == 1 {
 		align = toolbar.AlignEnd
@@ -369,11 +373,12 @@ func mountToolbar(index int, d *toolbarDemo, locale string, width func() float32
 			chrome:  d.Chrome.Get(),
 		}
 	}
-	groups := func() []toolbar.Group { return toolbarBuildGroups(locale, index, d) }
+	groups := func() []toolbar.Group { return toolbarBuildGroups(c.Locale(), index, d) }
+	labelKey := fmt.Sprintf("BarLabel%02d", index+1)
 	mount := func() {
 		ui.DynamicOn(readCfg, func(cfg barCfg) {
 			o := toolbar.Options{
-				Label:           prop.Str(toolbarCopy(locale, fmt.Sprintf("BarLabel%02d", index+1))),
+				Label:           toolbarText(labelKey),
 				Align:           align,
 				Width:           cfg.width,
 				OverflowSummary: cfg.summary,
@@ -400,16 +405,15 @@ func mountToolbar(index int, d *toolbarDemo, locale string, width func() float32
 
 func renderToolbarPreview(index int, d *toolbarDemo) {
 	d.ensureSeeded(index)
-	locale := ui.Current().Locale()
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
-		mountToolbar(index, d, locale, nil, true)
+		mountToolbar(index, d, nil, true)
 	})
 }
 
 func renderToolbarStage(index int, d *toolbarDemo, maxAvail float32) {
 	d.ensureSeeded(index)
+	c := ui.Current()
 	pal := theme.TokensOf()
-	locale := ui.Current().Locale()
 	effectiveW := func() float32 {
 		width := d.StageWidth.Get()
 		if maxAvail > 120 {
@@ -426,14 +430,16 @@ func renderToolbarStage(index int, d *toolbarDemo, maxAvail float32) {
 		}
 		stage.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-				ui.Text(func() string { return toolbarCopy(locale, "StageCaption", map[string]any{"width": int(effectiveW())}) }).Style(style.SingleLine(true), style.Font(func() string { return pal.Get().Typography.MonoFont }), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+				ui.Text(func() string {
+					return toolbarCopy(c.Locale(), "StageCaption", map[string]any{"width": int(effectiveW())})
+				}).Style(style.SingleLine(true), style.Font(func() string { return pal.Get().Typography.MonoFont }), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			})
-			mountToolbar(index, d, locale, func() float32 { return max(108, effectiveW()-28) }, false)
+			mountToolbar(index, d, func() float32 { return max(108, effectiveW()-28) }, false)
 		})
 		// Width preset & step controls
-		presets := toolbarWidthPresets(locale, index)
+		presets := toolbarWidthPresets(index)
 		ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-			ui.Text(toolbarCopy(locale, "WidthPresets")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
+			ui.Text(toolbarText("WidthPresets")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			for _, p := range presets {
 				p := p
 				variant := func() button.Variant {
@@ -443,17 +449,17 @@ func renderToolbarStage(index int, d *toolbarDemo, maxAvail float32) {
 					return button.Quiet
 				}
 				ui.DynamicOn(variant, func(v button.Variant) {
-					button.Button(p.label, button.Options{Style: button.Style{Variant: v, Size: button.Small}}).OnClick(func() { d.StageWidth.Set(p.width) })
+					button.Button(toolbarText(p.key), button.Options{Style: button.Style{Variant: v, Size: button.Small}}).OnClick(func() { d.StageWidth.Set(p.width) })
 				})
 			}
 			button.Button("-36", button.Options{
 				Style: button.Style{Variant: button.Quiet, Size: button.Small},
-			}).Disabled(func() bool { return d.StageWidth.Get() <= 140 }).Label(toolbarCopy(locale, "StepNarrower")).OnClick(func() {
+			}).Disabled(func() bool { return d.StageWidth.Get() <= 140 }).Label(toolbarText("StepNarrower")).OnClick(func() {
 				d.StageWidth.Set(max(136, d.StageWidth.Peek()-36))
 			})
 			button.Button("+36", button.Options{
 				Style: button.Style{Variant: button.Quiet, Size: button.Small},
-			}).Disabled(func() bool { return d.StageWidth.Get() >= 620 }).Label(toolbarCopy(locale, "StepWider")).OnClick(func() {
+			}).Disabled(func() bool { return d.StageWidth.Get() >= 620 }).Label(toolbarText("StepWider")).OnClick(func() {
 				d.StageWidth.Set(min(620, d.StageWidth.Peek()+36))
 			})
 		})
@@ -461,26 +467,26 @@ func renderToolbarStage(index int, d *toolbarDemo, maxAvail float32) {
 		// Form-specific live state controls for Badged Overflow Toolbar (Toolbar-03)
 		if index == 2 {
 			ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Text(toolbarCopy(locale, "BadgeControls")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
+				ui.Text(toolbarText("BadgeControls")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 				button.Button("-", button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
-				}).Disabled(func() bool { return d.Disabled.Get() || d.ReviewCount.Get() <= 0 }).Label(toolbarCopy(locale, "ReviewsDec")).OnClick(func() {
+				}).Disabled(func() bool { return d.Disabled.Get() || d.ReviewCount.Get() <= 0 }).Label(toolbarText("ReviewsDec")).OnClick(func() {
 					if d.ReviewCount.Peek() > 0 {
 						d.ReviewCount.Set(d.ReviewCount.Peek() - 1)
 					}
 				})
 				button.Button("+", button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
-				}).Disabled(d.Disabled.Get).Label(toolbarCopy(locale, "ReviewsInc")).OnClick(func() {
+				}).Disabled(d.Disabled.Get).Label(toolbarText("ReviewsInc")).OnClick(func() {
 					d.ReviewCount.Set(d.ReviewCount.Peek() + 1)
 				})
 				button.Button("99+ (128)", button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).Disabled(d.Disabled.Get).OnClick(func() { d.ReviewCount.Set(128) })
-				button.Button(toolbarCopy(locale, "ReviewsClear"), button.Options{
+				button.Button(toolbarText("ReviewsClear"), button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).Disabled(func() bool { return d.Disabled.Get() || d.ReviewCount.Get() == 0 }).OnClick(func() { d.ReviewCount.Set(0) })
-				button.Button(toolbarCopy(locale, "CycleRunner"), button.Options{
+				button.Button(toolbarText("CycleRunner"), button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).Disabled(d.Disabled.Get).OnClick(func() {
 					switch badge.BadgePresence(d.RunnerState.Peek()) {
@@ -493,47 +499,47 @@ func renderToolbarStage(index int, d *toolbarDemo, maxAvail float32) {
 					}
 				})
 				checkbox.Checkbox(d.AlertUnread, checkbox.Options{
-					Label: prop.Str(toolbarCopy(locale, "ToggleAlertDot")),
+					Label: toolbarText("ToggleAlertDot"),
 				}).Disabled(d.Disabled.Get)
 			})
 		}
 
 		// Honest state receipt
-		receipt := func() string { return toolbarReceiptText(locale, index, d) }
+		receipt := func() string { return toolbarReceiptText(c.Locale(), index, d) }
 		ui.Text(receipt).Role(ui.RoleStatus).Style(paintutil.CaptionSize(theme.TokensOf()), style.FontFeatures("tnum"), paintutil.SecondaryText(pal))
 	})
 }
 
 type widthPreset struct {
-	label string
+	key   string
 	width float32
 }
 
-func toolbarWidthPresets(locale string, index int) []widthPreset {
+func toolbarWidthPresets(index int) []widthPreset {
 	switch index {
 	case 1:
 		return []widthPreset{
-			{toolbarCopy(locale, "PresetReference"), 252},
-			{toolbarCopy(locale, "PresetWide"), 560},
-			{toolbarCopy(locale, "PresetTight"), 136},
+			{"PresetReference", 252},
+			{"PresetWide", 560},
+			{"PresetTight", 136},
 		}
 	case 2:
 		return []widthPreset{
-			{toolbarCopy(locale, "PresetWide"), 580},
-			{toolbarCopy(locale, "PresetOverflow"), 260},
-			{toolbarCopy(locale, "PresetTight"), 160},
+			{"PresetWide", 580},
+			{"PresetOverflow", 260},
+			{"PresetTight", 160},
 		}
 	case 3:
 		return []widthPreset{
-			{toolbarCopy(locale, "PresetWide"), 580},
-			{toolbarCopy(locale, "PresetPinned"), 300},
-			{toolbarCopy(locale, "PresetTight"), 168},
+			{"PresetWide", 580},
+			{"PresetPinned", 300},
+			{"PresetTight", 168},
 		}
 	default:
 		return []widthPreset{
-			{toolbarCopy(locale, "PresetWide"), 600},
-			{toolbarCopy(locale, "PresetMedium"), 380},
-			{toolbarCopy(locale, "PresetTight"), 220},
+			{"PresetWide", 600},
+			{"PresetMedium", 380},
+			{"PresetTight", 220},
 		}
 	}
 }
@@ -609,15 +615,13 @@ func (s *State) toolbarSections(index int) documentDetail {
 				renderToolbarStage(index, d, maxStage)
 			},
 			Settings: func() {
-				c := ui.Current()
-				locale := c.Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-					checkbox.Checkbox(d.Small, checkbox.Options{Label: prop.Str(toolbarCopy(locale, "OptSmall"))})
-					checkbox.Checkbox(d.Chrome, checkbox.Options{Label: prop.Str(toolbarCopy(locale, "OptChrome"))})
-					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(toolbarCopy(locale, "OptDisabled"))})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(toolbarCopy(locale, "OptReduceMotion"))})
+					checkbox.Checkbox(d.Small, checkbox.Options{Label: toolbarText("OptSmall")})
+					checkbox.Checkbox(d.Chrome, checkbox.Options{Label: toolbarText("OptChrome")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: toolbarText("OptDisabled")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: toolbarText("OptReduceMotion")})
 					if index == 2 {
-						checkbox.Checkbox(d.HideSummary, checkbox.Options{Label: prop.Str(toolbarCopy(locale, "OptHideSummary"))})
+						checkbox.Checkbox(d.HideSummary, checkbox.Options{Label: toolbarText("OptHideSummary")})
 					}
 				})
 			},

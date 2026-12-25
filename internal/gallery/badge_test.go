@@ -185,7 +185,8 @@ func TestBadgeMenuAndFolderBindings(t *testing.T) {
 	if !d.UseTrailing.Peek() {
 		t.Fatal("Badge-06 expanded sidebar should default to trailing pill badge mode")
 	}
-	tt := newGalleryTester(t, func() { renderBadgeNavigation(&d, "en", false) }, 620, 440)
+	tt := newGalleryTester(t, func() { renderBadgeNavigation(&d, false) }, 620, 440)
+	tt.SetLocale("en")
 	mustClick(t, tt, "Sent")
 	if d.LastNav.Peek() != "sidebar:sent" || !tt.HasText(badgeCopy("en", "NavLastEvent", map[string]any{"event": "Sidebar · Sent"})) || tt.HasText("sidebar:sent") {
 		t.Fatalf("expected readable sidebar destination while preserving raw event: last=%q texts=%v", d.LastNav.Peek(), tt.Texts())
@@ -218,7 +219,7 @@ func TestBadgeNavigationTrailingDefaultAndGeometryToggle(t *testing.T) {
 	if !d.UseTrailing.Peek() {
 		t.Fatal("expected expanded sidebar demo to default to trailing pill badge")
 	}
-	tt := newGalleryTester(t, func() { renderBadgeNavigation(&d, "en", true) }, 300, 220)
+	tt := newGalleryTester(t, func() { renderBadgeNavigation(&d, true) }, 300, 220)
 	tt.SetLocale("en")
 
 	inboxText, ok := tt.Find("Inbox")

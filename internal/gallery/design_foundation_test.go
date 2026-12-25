@@ -1076,10 +1076,10 @@ func TestTryOnDeferredListUsesRowContextTokens(t *testing.T) {
 		theme.AdoptAppearance(outerApp)
 		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(16), style.Padding(12)).Children(func() {
 			theme.WithAppearance(smallApp, func() {
-				renderTryOnDeferredList(smallCard, "Moon Light", "en", nil)
+				renderTryOnDeferredList(smallCard, func() string { return "Moon Light" }, nil)
 			}).Style(style.Width(260))
 			theme.WithAppearance(largeApp, func() {
-				renderTryOnDeferredList(largeCard, "Paper Ink", "en", nil)
+				renderTryOnDeferredList(largeCard, func() string { return "Paper Ink" }, nil)
 			}).Style(style.Width(260))
 		})
 	}, 600, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

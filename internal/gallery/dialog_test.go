@@ -9,7 +9,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -34,7 +33,7 @@ func TestDialogFormsAndLayout(t *testing.T) {
 					if index == 4 {
 						role = ui.RoleAlertDialog
 					}
-					panel, ok := tt.AccessByRole(role, prop.ReadText(dialogOptions(index, lang, 0).Title))
+					panel, ok := tt.AccessByRole(role, dialogCopy(lang, fmt.Sprintf("Heading%d", index)))
 					if !ok || panel.Bounds.X < 11 || panel.Bounds.Y < 11 || panel.Bounds.X+panel.Bounds.W > float32(width)-11 || panel.Bounds.Y+panel.Bounds.H > 669 {
 						t.Fatalf("form %d %s %d unbounded: %+v", index, lang, width, panel)
 					}
@@ -213,7 +212,7 @@ func TestDialogSettingsUpdateSourceAndPreview(t *testing.T) {
 		t.Fatal("Dialog-01 drifted from compiled canonical example")
 	}
 	mustClick(t, tt, dialogCopy("zh-Hans", "Open"))
-	panel, ok := tt.AccessByRole(ui.RoleDialog, prop.ReadText(dialogOptions(0, "zh-Hans", 0).Title))
+	panel, ok := tt.AccessByRole(ui.RoleDialog, dialogCopy("zh-Hans", "Heading0"))
 	if !ok || panel.Bounds.W != 360 {
 		t.Fatalf("width not applied: %+v", panel)
 	}
@@ -226,7 +225,7 @@ func TestDialogSettingsUpdateSourceAndPreview(t *testing.T) {
 		t.Fatal("Dialog-03 drifted from compiled canonical example")
 	}
 	mustClick(t, tt, dialogCopy("zh-Hans", "Open"))
-	panel, _ = tt.AccessByRole(ui.RoleDialog, prop.ReadText(dialogOptions(2, "zh-Hans", 0).Title))
+	panel, _ = tt.AccessByRole(ui.RoleDialog, dialogCopy("zh-Hans", "Heading2"))
 	submit, ok := tt.AccessByRole(ui.RoleButton, dialogCopy("zh-Hans", "Submit"))
 	if panel.Bounds.W != 640 || !ok || !submit.Busy || !submit.Disabled {
 		t.Fatal("form preview ignored settings")
@@ -357,7 +356,7 @@ func TestDialogNestedEscapeFocusRing(t *testing.T) {
 			open := dialogCopy("en", "Open")
 			mustClick(t, tt, open)
 			if keyboard {
-				panel, ok := tt.AccessByRole(ui.RoleDialog, prop.ReadText(dialogOptions(2, "en", 0).Title))
+				panel, ok := tt.AccessByRole(ui.RoleDialog, dialogCopy("en", "Heading2"))
 				if !ok {
 					t.Fatal("missing form dialog")
 				}
@@ -371,7 +370,7 @@ func TestDialogNestedEscapeFocusRing(t *testing.T) {
 				if !tt.HasText(dialogCopy("en", "Required")) {
 					t.Fatal("empty submission did not show the validation message")
 				}
-				panel, ok := tt.AccessByRole(ui.RoleDialog, prop.ReadText(dialogOptions(2, "en", 0).Title))
+				panel, ok := tt.AccessByRole(ui.RoleDialog, dialogCopy("en", "Heading2"))
 				if !ok {
 					t.Fatal("missing form dialog")
 				}
@@ -417,7 +416,7 @@ func TestDialogScrollableClausesAndConcreteConfirmation(t *testing.T) {
 			tt.SetLocale(lang)
 			mustClick(t, tt, dialogCopy(lang, "Open"))
 
-			panel, ok := tt.AccessByRole(ui.RoleDialog, prop.ReadText(dialogOptions(3, lang, 0).Title))
+			panel, ok := tt.AccessByRole(ui.RoleDialog, dialogCopy(lang, "Heading3"))
 			if !ok {
 				t.Fatal("missing scrollable dialog")
 			}

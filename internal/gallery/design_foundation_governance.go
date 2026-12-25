@@ -17,11 +17,10 @@ import (
 func (s *State) foundationGovernanceSections() []documentReadingSection {
 	return []documentReadingSection{
 		{ID: "state-matrix", Title: foundationCopy(s.locale, "StateMatrixTitle"), Body: func(width float32) {
-			locale := ui.Current().Locale()
-			ui.Text(foundationCopy(locale, "StateMatrixMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			ui.Text(liveFoundation("StateMatrixMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-state-matrix",
-				Label: foundationCopy(locale, "StateMatrixTitle"),
+				Label: foundationCopy(s.locale, "StateMatrixTitle"),
 				Code:  compiledExample("DesignFoundation-04#state-matrix"),
 				Preview: func() {
 					variants := []struct {
@@ -36,20 +35,20 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 					ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceControl)).Children(func() {
 						for _, v := range variants {
 							ui.Row().Key(v.id).Style(style.Width(style.Fill), style.Wrap(true), style.Padding(uitheme.SpaceTight, uitheme.SpaceControl), style.Gap(uitheme.SpaceControl), style.Align(style.Center), foundationPanel()).Children(func() {
-								foundationText(foundationCopy(locale, v.key), uitheme.TextLabel, foundationSecondary).Style(style.Width(92))
-								button.Button(foundationCopy(locale, "Ready"), button.Options{
+								foundationLiveText(liveFoundation(v.key), uitheme.TextLabel, foundationSecondary).Style(style.Width(92))
+								button.Button(liveFoundation("Ready"), button.Options{
 									Style: button.Style{Variant: v.variant, Size: button.Small},
 								}).Key("ready")
 								uitheme.WithReducedMotion(ui.NewSignal(true), func() {
-									button.LoadingButton(foundationCopy(locale, "Busy"), button.Options{
+									button.LoadingButton(liveFoundation("Busy"), button.Options{
 										Style: button.Style{Variant: v.variant, Size: button.Small, Busy: prop.True},
 									}).Key("busy")
 								})
-								focused := button.Button(foundationCopy(locale, "StateFocused"), button.Options{
+								focused := button.Button(liveFoundation("StateFocused"), button.Options{
 									Style: button.Style{Variant: v.variant, Size: button.Small, NoTabStop: true},
 								}).Key("focused")
 								foundationRing(focused, false)
-								button.Button(foundationCopy(locale, "Unavailable"), button.Options{
+								button.Button(liveFoundation("Unavailable"), button.Options{
 									Style: button.Style{Variant: v.variant, Size: button.Small},
 								}).Disabled(true).Key("disabled")
 							})
@@ -57,11 +56,11 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 						// Clarify ReduceMotion static ring fallback vs normal animated busy indicator and keyboard focus.
 						ui.Row().Style(style.Width(style.Fill), style.Padding(uitheme.SpaceTight, uitheme.SpaceControl), style.Gap(uitheme.SpaceTight), style.Align(style.Start), foundationInset()).Children(func() {
 							ui.Icon(icons.Info()).Style(style.Width(uitheme.IconSmall), style.Height(uitheme.IconSmall), style.TextColor(uitheme.Color(foundationSecondary)), style.Margin(2, 0, 0, 0), style.NoShrink(true))
-							foundationText(foundationCopy(locale, "BusyReduceMotionNote"), uitheme.TextCaption, foundationSecondary).Style(style.Grow(1), style.MinWidth(0))
+							foundationLiveText(liveFoundation("BusyReduceMotionNote"), uitheme.TextCaption, foundationSecondary).Style(style.Grow(1), style.MinWidth(0))
 						})
 						// Deterministic interactive row state matrix (Rest/Hover/Pressed/Selected/Focused/Focused+Selected/Disabled)
 						ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceInline)).Children(func() {
-							foundationText(foundationCopy(locale, "InteractiveMatrixTitle"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
+							foundationLiveText(liveFoundation("InteractiveMatrixTitle"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
 							ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceTight)).Children(func() {
 								cells := []struct {
 									id       string
@@ -100,7 +99,7 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 											}
 										}
 										box.Children(func() {
-											foundationText(foundationCopy(locale, cell.key), uitheme.TextLabel, ink)
+											foundationLiveText(liveFoundation(cell.key), uitheme.TextLabel, ink)
 										})
 									})
 								}
@@ -111,13 +110,13 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 							ui.Box().Style(style.Grow(1), style.MinWidth(180), style.Padding(uitheme.SpaceMicro)).Children(func() {
 								field := ui.Box().Style(style.Width(style.Fill), style.Padding(uitheme.SpaceTight, uitheme.SpaceControl), uitheme.Style(func(tok *uitheme.Tokens) style.Attr { return tok.Recipes.Control }))
 								foundationRing(field, false).Children(func() {
-									foundationText(foundationCopy(locale, "FocusRingSpecimen"), uitheme.TextLabel, foundationPrimary)
+									foundationLiveText(liveFoundation("FocusRingSpecimen"), uitheme.TextLabel, foundationPrimary)
 								})
 							})
 							ui.Box().Style(style.Grow(1), style.MinWidth(180), style.Padding(uitheme.SpaceMicro)).Children(func() {
 								field := ui.Box().Style(style.Width(style.Fill), style.Padding(uitheme.SpaceTight, uitheme.SpaceControl), uitheme.Style(func(tok *uitheme.Tokens) style.Attr { return tok.Recipes.Control }))
 								foundationRing(field, true).Children(func() {
-									foundationText(foundationCopy(locale, "InvalidRingSpecimen"), uitheme.TextLabel, func(tok *uitheme.Tokens) style.Color { return tok.Status.Danger.Text })
+									foundationLiveText(liveFoundation("InvalidRingSpecimen"), uitheme.TextLabel, func(tok *uitheme.Tokens) style.Color { return tok.Status.Danger.Text })
 								})
 							})
 						})
@@ -126,55 +125,58 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 			})
 		}},
 		{ID: "selection-markers", OutlineKey: "foundationNavSelection", Title: foundationCopy(s.locale, "SelectionMarkersTitle"), Body: func(width float32) {
-			locale := ui.Current().Locale()
-			ui.Text(foundationCopy(locale, "SelectionMarkersMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			c := ui.Current()
+			ui.Text(liveFoundation("SelectionMarkersMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			owner := ui.Column().Style(style.Width(style.Fill))
 			barChoice, checkChoice, segChoice := s.designFoundationDemo().ensureSelectionMarkers()
 			owner.Children(func() {
 				s.documentExample(documentExampleOptions{
 					ID:    "foundation-selection-markers",
-					Label: foundationCopy(locale, "SelectionMarkersTitle"),
+					Label: foundationCopy(s.locale, "SelectionMarkersTitle"),
 					Code:  compiledExample("DesignFoundation-04#selection-markers"),
 					Preview: func() {
 						ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceControl), style.Align(style.Stretch)).Children(func() {
 							// 1. Leading indicator bar (navigation & list rows)
 							ui.Column().Key("marker-bar").Style(style.Grow(1), style.MinWidth(210), style.Padding(uitheme.SpaceControl), style.Gap(uitheme.SpaceTight), foundationPanel()).Children(func() {
-								barTitle := foundationCopy(locale, "SelectionMarkerBarTitle")
-								foundationText(barTitle, uitheme.TextLabel, foundationPrimary).Style(style.FontWeight(600))
-								foundationText(foundationCopy(locale, "SelectionMarkerBarDesc"), uitheme.TextCaption, foundationSecondary)
+								barTitle := liveFoundation("SelectionMarkerBarTitle")
+								foundationLiveText(barTitle, uitheme.TextLabel, foundationPrimary).Style(style.FontWeight(600))
+								foundationLiveText(liveFoundation("SelectionMarkerBarDesc"), uitheme.TextCaption, foundationSecondary)
 								ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceMicro)).Role(ui.RoleListBox).Label(barTitle).Children(func() {
 									for _, item := range []struct{ id, key string }{
 										{"overview", "SelectionMarkerItemOverview"},
 										{"tokens", "SelectionMarkerItemTokens"},
 									} {
-										foundationOption(barChoice, item.id, foundationCopy(locale, item.key), false)
+										foundationOption(barChoice, item.id, liveFoundation(item.key), false)
 									}
 								})
 							})
 							// 2. Checkmark + subtle row fill (dropdown & select items)
 							ui.Column().Key("marker-check").Style(style.Grow(1), style.MinWidth(210), style.Padding(uitheme.SpaceControl), style.Gap(uitheme.SpaceTight), foundationPanel()).Children(func() {
-								checkTitle := foundationCopy(locale, "SelectionMarkerCheckTitle")
-								foundationText(checkTitle, uitheme.TextLabel, foundationPrimary).Style(style.FontWeight(600))
-								foundationText(foundationCopy(locale, "SelectionMarkerCheckDesc"), uitheme.TextCaption, foundationSecondary)
+								checkTitle := liveFoundation("SelectionMarkerCheckTitle")
+								foundationLiveText(checkTitle, uitheme.TextLabel, foundationPrimary).Style(style.FontWeight(600))
+								foundationLiveText(liveFoundation("SelectionMarkerCheckDesc"), uitheme.TextCaption, foundationSecondary)
 								ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceMicro)).Role(ui.RoleListBox).Label(checkTitle).Children(func() {
 									for _, item := range []struct{ id, key string }{
 										{"compact", "SelectionMarkerOptionCompact"},
 										{"standard", "SelectionMarkerOptionStandard"},
 									} {
-										foundationOption(checkChoice, item.id, foundationCopy(locale, item.key), true)
+										foundationOption(checkChoice, item.id, liveFoundation(item.key), true)
 									}
 								})
 							})
 							// 3. Outlined segment highlight (segmented controls)
 							ui.Column().Key("marker-segment").Style(style.Grow(1), style.MinWidth(210), style.Padding(uitheme.SpaceControl), style.Gap(uitheme.SpaceTight), foundationPanel()).Children(func() {
-								foundationText(foundationCopy(locale, "SelectionMarkerSegmentTitle"), uitheme.TextLabel, foundationPrimary).Style(style.FontWeight(600))
-								foundationText(foundationCopy(locale, "SelectionMarkerSegmentDesc"), uitheme.TextCaption, foundationSecondary)
+								foundationLiveText(liveFoundation("SelectionMarkerSegmentTitle"), uitheme.TextLabel, foundationPrimary).Style(style.FontWeight(600))
+								foundationLiveText(liveFoundation("SelectionMarkerSegmentDesc"), uitheme.TextCaption, foundationSecondary)
 								galleryReduced(true, func() {
-									segmented.Segmented(segChoice, []segmented.SegmentOption{
-										{ID: "preview", Label: foundationCopy(locale, "SelectionMarkerSegPreview")},
-										{ID: "code", Label: foundationCopy(locale, "SelectionMarkerSegCode")},
+									segmented.Segmented(segChoice, func() []segmented.SegmentOption {
+										locale := c.Locale()
+										return []segmented.SegmentOption{
+											{ID: "preview", Label: foundationCopy(locale, "SelectionMarkerSegPreview")},
+											{ID: "code", Label: foundationCopy(locale, "SelectionMarkerSegCode")},
+										}
 									}, segmented.Options{
-										Label: prop.Str(foundationCopy(locale, "SelectionMarkerSegmentTitle")),
+										Label: liveFoundation("SelectionMarkerSegmentTitle"),
 										Size:  button.Small,
 									}).Key("marker-segmented-control")
 								})
@@ -185,11 +187,10 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 			})
 		}},
 		{ID: "style-recipes", OutlineKey: "foundationNavStyles", Title: foundationCopy(s.locale, "StyleRecipesTitle"), Body: func(width float32) {
-			locale := ui.Current().Locale()
-			ui.Text(foundationCopy(locale, "StyleRecipesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			ui.Text(liveFoundation("StyleRecipesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-style-recipes",
-				Label: foundationCopy(locale, "StyleRecipesTitle"),
+				Label: foundationCopy(s.locale, "StyleRecipesTitle"),
 				Code:  compiledExample("DesignFoundation-04#style-recipes"),
 				Preview: func() {
 					tokens := uitheme.TokensOf()
@@ -204,7 +205,7 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 									title, desc = foundationDisabled, foundationDisabled
 								}
 								foundationText(name, uitheme.TextMono, title)
-								foundationText(foundationCopy(locale, key), uitheme.TextCaption, desc)
+								foundationLiveText(liveFoundation(key), uitheme.TextCaption, desc)
 							})
 						}
 						row := style.Of(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceControl), style.Align(style.Stretch))
@@ -225,9 +226,7 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 			})
 		}},
 		{ID: "token-governance", Title: foundationCopy(s.locale, "GovernanceContractTitle"), Body: func(width float32) {
-			locale := ui.Current().Locale()
-
-			ui.Text(foundationCopy(locale, "GovernanceContractMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			ui.Text(liveFoundation("GovernanceContractMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			rules := []struct{ titleKey, descKey string }{
 				{"GovRuleSemanticTitle", "GovRuleSemanticDesc"},
 				{"GovRuleExtendTitle", "GovRuleExtendDesc"},
@@ -237,8 +236,8 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceTight)).Children(func() {
 				for _, r := range rules {
 					ui.Column().Key(r.titleKey).Style(style.Width(style.Fill), style.Padding(uitheme.SpaceControl), style.Gap(uitheme.SpaceMicro), foundationPanel()).Children(func() {
-						foundationText(foundationCopy(locale, r.titleKey), uitheme.TextLabel, foundationPrimary).Style(style.FontWeight(600))
-						foundationText(foundationCopy(locale, r.descKey), uitheme.TextCaption, foundationSecondary)
+						foundationLiveText(liveFoundation(r.titleKey), uitheme.TextLabel, foundationPrimary).Style(style.FontWeight(600))
+						foundationLiveText(liveFoundation(r.descKey), uitheme.TextCaption, foundationSecondary)
 					})
 				}
 			})
@@ -290,7 +289,7 @@ func foundationRing(box ui.Element, invalid bool) ui.Element {
 	})
 }
 
-func foundationOption(choice *ui.Signal[string], id, label string, check bool) {
+func foundationOption[S ui.StringValue](choice *ui.Signal[string], id string, label S, check bool) {
 	selected := func() bool { return choice.Get() == id }
 	row := button.Button(label, button.Options{
 		Style: button.Style{Variant: button.Quiet},

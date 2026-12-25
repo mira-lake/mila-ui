@@ -67,48 +67,49 @@ func identityMenuConfig(language string, index int, d *identityMenuDemo) ([]menu
 func renderIdentityMenu(index int, d *identityMenuDemo) {
 	c := ui.Current()
 	d.init()
-	language := c.Locale()
-	groups, o := identityMenuConfig(language, index, d)
-	if index == 1 {
-		items := groups[0].Items
-		for i, item := range items {
-			items[i].Selected = ui.NewMemo(func() bool { id := d.AccountID.Get(); return id == item.ID || (i == 0 && id == "") })
-		}
-		identity := ui.NewMemo(func() *menu.MenuIdentity {
-			selected := items[0]
-			for _, item := range items {
-				if item.Selected.Get() {
-					selected = item
-					break
-				}
+	ui.DynamicOn(c.Locale, func(language string) {
+		groups, o := identityMenuConfig(language, index, d)
+		if index == 1 {
+			items := groups[0].Items
+			for i, item := range items {
+				items[i].Selected = ui.NewMemo(func() bool { id := d.AccountID.Get(); return id == item.ID || (i == 0 && id == "") })
 			}
-			return &menu.MenuIdentity{Name: selected.Label, Detail: identityMenuCopy(language, "Personal"), Avatar: *selected.Avatar}
-		})
-		o.TriggerIdentity, o.HeaderIdentity = identity.Get, identity.Get
-	}
-	o.OnAction = func(id string) {
-		for _, group := range groups {
-			for _, entry := range group.Items {
-				if entry.ID == id {
-					if entry.Selected != nil {
-						d.AccountID.Set(id)
+			identity := ui.NewMemo(func() *menu.MenuIdentity {
+				selected := items[0]
+				for _, item := range items {
+					if item.Selected.Get() {
+						selected = item
+						break
 					}
-					d.Last.Set(entry.Label)
-					return
+				}
+				return &menu.MenuIdentity{Name: selected.Label, Detail: identityMenuCopy(language, "Personal"), Avatar: *selected.Avatar}
+			})
+			o.TriggerIdentity, o.HeaderIdentity = identity.Get, identity.Get
+		}
+		o.OnAction = func(id string) {
+			for _, group := range groups {
+				for _, entry := range group.Items {
+					if entry.ID == id {
+						if entry.Selected != nil {
+							d.AccountID.Set(id)
+						}
+						d.Last.Set(entry.Label)
+						return
+					}
+				}
+			}
+			// Footer actions disclose a local choice; the host owns destination routing.
+			if o.Footer != nil {
+				for _, action := range o.Footer() {
+					if action.ID == id {
+						d.Last.Set(action.Label)
+					}
 				}
 			}
 		}
-		// Footer actions disclose a local choice; the host owns destination routing.
-		if o.Footer != nil {
-			for _, action := range o.Footer() {
-				if action.ID == id {
-					d.Last.Set(action.Label)
-				}
-			}
-		}
-	}
-	ui.Row().Children(func() {
-		menu.DropdownMenu(d.Open, groups, o).Disabled(d.Disabled.Get)
+		ui.Row().Children(func() {
+			menu.DropdownMenu(d.Open, groups, o).Disabled(d.Disabled.Get)
+		})
 	})
 }
 

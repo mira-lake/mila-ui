@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
@@ -70,29 +69,32 @@ func (clock timerClock) reading(now time.Time, countdown bool, total time.Durati
 }
 
 type timerSample struct {
-	duration time.Duration
-	format   timer.Format
-	variant  timer.Variant
-	size     timer.Size
-	status   timer.Status
-	label    string
-	caption  string
+	duration   time.Duration
+	format     timer.Format
+	variant    timer.Variant
+	size       timer.Size
+	status     timer.Status
+	labelKey   string
+	captionKey string
 }
 
 func (s timerSample) options() timer.Options {
 	st := s.status
-	return timer.Options{
+	o := timer.Options{
 		Format:  s.format,
 		Variant: s.variant,
 		Size:    s.size,
-		Label:   prop.Str(s.label),
-		Caption: prop.Str(s.caption),
+		Label:   liveText(timerCopy, s.labelKey),
 		Status:  func() timer.Status { return st },
 	}
+	if s.captionKey != "" {
+		o.Caption = liveText(timerCopy, s.captionKey)
+	}
+	return o
 }
 
-func timerSamples(index int, language string) []timerSample {
-	base := timerSample{duration: 12800 * time.Millisecond, format: timer.Decimal, label: timerCopy(language, "Label")}
+func timerSamples(index int) []timerSample {
+	base := timerSample{duration: 12800 * time.Millisecond, format: timer.Decimal, labelKey: "Label"}
 	switch index {
 	case 1:
 		a, b, c := base, base, base
@@ -112,7 +114,7 @@ func timerSamples(index int, language string) []timerSample {
 		for i, sample := range timerStates {
 			out[i] = base
 			out[i].status = sample.status
-			out[i].caption = timerCopy(language, sample.captionKey)
+			out[i].captionKey = sample.captionKey
 			switch sample.status {
 			case timer.Ending:
 				out[i].duration = 4 * time.Second
@@ -143,7 +145,7 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 	c := ui.Current()
 	d.ensure()
 	if index < 5 {
-		samples := timerSamples(index, c.Locale())
+		samples := timerSamples(index)
 		renderSample := func(sample timerSample) {
 			dur := sample.duration
 			timer.Timer(func() time.Duration { return dur }, sample.options()).Disabled(d.Disabled.Get)

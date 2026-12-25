@@ -279,7 +279,6 @@ func (d *floatingPanelDemo) suggest() {
 
 func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 	c := ui.Current()
-	locale := c.Locale()
 	ui.OnCleanup(d.stopSuggestion)
 	hidden := c.WindowHidden()
 	readers.WatchChange(func() any {
@@ -355,7 +354,7 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 
 				ui.Text(title).Style(style.Grow(1), style.MinWidth(0), paintutil.BodySize(theme.TokensOf()), style.SingleLine(true))
 
-				button.IconButton(func() string { return floatingPanelCopy(locale, "RenameAction") + ": " + title() }, icons.Pencil(), button.Style{
+				button.IconButton(func() string { return floatingPanelCopy(c.Locale(), "RenameAction") + ": " + title() }, icons.Pencil(), button.Style{
 					Variant: button.Quiet,
 					Size:    button.Small,
 				}).Style(style.Width(26), style.Height(26)).OnClick(func() {
@@ -372,7 +371,7 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 		}, func(packed uint16) {
 			floatingpanel.TextPanel(&d.RenameState, source, floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
-					Title:     prop.Str(floatingPanelCopy(locale, "RenameTitle")),
+					Title:     liveText(floatingPanelCopy, "RenameTitle"),
 					Subtitle:  prop.Str("Atlas Workspace"),
 					Icon:      icons.Pencil(),
 					Width:     400,
@@ -380,15 +379,15 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 					Backdrop:  floatingpanel.BackdropStyle(packed & 0xff),
 					OnClose:   d.stopSuggestion,
 				},
-				Label:       prop.Str(floatingPanelCopy(locale, "RenameFieldLabel")),
-				Placeholder: prop.Str(floatingPanelCopy(locale, "RenamePlaceholder")),
-				SubmitLabel: prop.Str(floatingPanelCopy(locale, "SaveButton")),
+				Label:       liveText(floatingPanelCopy, "RenameFieldLabel"),
+				Placeholder: liveText(floatingPanelCopy, "RenamePlaceholder"),
+				SubmitLabel: liveText(floatingPanelCopy, "SaveButton"),
 				Busy:        d.AIBusy.Get,
-				BusyText:    prop.Str(floatingPanelCopy(locale, "AIBusyText")),
+				BusyText:    liveText(floatingPanelCopy, "AIBusyText"),
 				Actions: func() {
 					prefix := d.ProjectPrefix
 
-					button.Button(floatingPanelCopy(locale, "InsertPrefix")+" "+prefix, button.Options{
+					button.Button(func() string { return floatingPanelCopy(c.Locale(), "InsertPrefix") + " " + prefix }, button.Options{
 						Style: button.Style{
 							Variant: button.Neutral,
 							Size:    button.Small,
@@ -401,7 +400,7 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 						}
 					})
 
-					button.LoadingButton(floatingPanelCopy(locale, "AIRename"), button.Options{
+					button.LoadingButton(liveText(floatingPanelCopy, "AIRename"), button.Options{
 						Style: button.Style{
 							Variant: button.Neutral,
 							Size:    button.Small,
@@ -409,7 +408,7 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 						},
 						Icon: func() *ui.SVG { return icons.Must("sparkles") },
 					}).KeepFocus().OnClick(d.suggest)
-					button.Button(floatingPanelCopy(locale, "ResetOriginal"), button.Options{
+					button.Button(liveText(floatingPanelCopy, "ResetOriginal"), button.Options{
 						Style: button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
@@ -421,6 +420,7 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 					})
 				},
 				OnConfirm: func(ch floatingpanel.Change) error {
+					locale := c.Locale()
 					active := &d.Sessions[d.ActiveSession.Peek()]
 					if ch.ID != active.ID || ch.Revision != active.Revision {
 						return errors.New(galleryText(locale, "editableTextChanged"))
@@ -444,11 +444,10 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 
 func renderFloatingNote(d *floatingPanelDemo, preview bool) {
 	c := ui.Current()
-	locale := c.Locale()
 
 	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(420), style.MinWidth(0), style.Gap(10)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
-			floatingpanel.Trigger(&d.NoteState, floatingPanelCopy(locale, "AddNote"), floatingpanel.TriggerOptions{
+			floatingpanel.Trigger(&d.NoteState, liveText(floatingPanelCopy, "AddNote"), floatingpanel.TriggerOptions{
 				Style: button.Style{
 					Variant: button.Neutral,
 					Size:    button.Medium,
@@ -460,7 +459,7 @@ func renderFloatingNote(d *floatingPanelDemo, preview bool) {
 			})
 
 			ui.Text(func() string {
-				return fmt.Sprintf("%d %s", len(d.Notes.Get()), floatingPanelCopy(locale, "NoteCountUnit"))
+				return fmt.Sprintf("%d %s", len(d.Notes.Get()), floatingPanelCopy(c.Locale(), "NoteCountUnit"))
 			}).
 				Style(cardCaption(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
@@ -495,21 +494,21 @@ func renderFloatingNote(d *floatingPanelDemo, preview bool) {
 		}, func(packed uint16) {
 			floatingpanel.TextPanel(&d.NoteState, func() floatingpanel.Source { return *d.NoteSource.Get() }, floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
-					Title:     prop.Str(floatingPanelCopy(locale, "AddNote")),
-					Subtitle:  prop.Str(floatingPanelCopy(locale, "NoteSubtitle")),
+					Title:     liveText(floatingPanelCopy, "AddNote"),
+					Subtitle:  liveText(floatingPanelCopy, "NoteSubtitle"),
 					Width:     360,
 					Placement: floatingpanel.Placement(packed >> 8),
 					Backdrop:  floatingpanel.BackdropStyle(packed & 0xff),
 				},
-				Label:            prop.Str(floatingPanelCopy(locale, "NoteFieldLabel")),
-				Placeholder:      prop.Str(floatingPanelCopy(locale, "NotePlaceholder")),
+				Label:            liveText(floatingPanelCopy, "NoteFieldLabel"),
+				Placeholder:      liveText(floatingPanelCopy, "NotePlaceholder"),
 				Multiline:        true,
 				MinLines:         3,
 				MaxLines:         6,
-				SubmitLabel:      prop.Str(floatingPanelCopy(locale, "SubmitNote")),
+				SubmitLabel:      liveText(floatingPanelCopy, "SubmitNote"),
 				ConfirmUnchanged: true,
 				Actions: func() {
-					button.Button(floatingPanelCopy(locale, "InsertChecklist"), button.Options{
+					button.Button(liveText(floatingPanelCopy, "InsertChecklist"), button.Options{
 						Style: button.Style{Variant: button.Neutral, Size: button.Small},
 						Icon:  func() *ui.SVG { return icons.Must("list-todo") },
 					}).OnClick(func() {
@@ -523,7 +522,7 @@ func renderFloatingNote(d *floatingPanelDemo, preview bool) {
 				OnConfirm: func(ch floatingpanel.Change) error {
 					trimmed := strings.TrimSpace(ch.Value)
 					if trimmed == "" {
-						return errors.New(floatingPanelCopy(locale, "NoteRequired"))
+						return errors.New(floatingPanelCopy(c.Locale(), "NoteRequired"))
 					}
 					d.Notes.Set(append([]string{trimmed}, d.Notes.Peek()...))
 					src := *d.NoteSource.Peek()
@@ -538,8 +537,6 @@ func renderFloatingNote(d *floatingPanelDemo, preview bool) {
 }
 
 func renderFloatingForm(d *floatingPanelDemo, preview bool) {
-	c := ui.Current()
-	locale := c.Locale()
 	var nameField ui.Element
 	openForm := func() {
 		d.DraftName.Set(d.ProjectName.Peek())
@@ -571,7 +568,7 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 				}
 			})
 
-			floatingpanel.Trigger(&d.FormState, floatingPanelCopy(locale, "EditProject"), floatingpanel.TriggerOptions{
+			floatingpanel.Trigger(&d.FormState, liveText(floatingPanelCopy, "EditProject"), floatingpanel.TriggerOptions{
 				Style: button.Style{
 					Variant: button.Neutral,
 					Size:    button.Small,
@@ -600,7 +597,7 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 			return (uint16(floatingPanelPlacement(d.Placement.Get())) << 8) | uint16(floatingPanelBackdrop(d.Backdrop.Get()))
 		}, func(packed uint16) {
 			floatingpanel.Panel(&d.FormState, floatingpanel.PanelOptions{
-				Title:           prop.Str(floatingPanelCopy(locale, "FormTitle")),
+				Title:           liveText(floatingPanelCopy, "FormTitle"),
 				Icon:            icons.Must("sliders-horizontal"),
 				Width:           380,
 				Placement:       floatingpanel.Placement(packed >> 8),
@@ -608,15 +605,15 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 				ShowCloseButton: true,
 				Configure:       d.configureForm,
 			}, func() {
-				renderCompactField("field-name", floatingPanelCopy(locale, "ProjectNameLabel"), floatingPanelCopy(locale, "ProjectNamePlaceholder"), d.DraftName, d.NameInvalid, floatingPanelCopy(locale, "ProjectNameRequired"), false, applyForm).Ref(&nameField).AutoFocus()
-				renderCompactField("field-prefix", floatingPanelCopy(locale, "ProjectPrefixLabel"), "atlas-", d.DraftTag, nil, "", false, applyForm)
-				renderCompactField("field-summary", floatingPanelCopy(locale, "ProjectSummaryLabel"), floatingPanelCopy(locale, "ProjectSummaryPlaceholder"), d.DraftSummary, nil, "", true, applyForm)
+				renderCompactField("field-name", liveText(floatingPanelCopy, "ProjectNameLabel"), liveText(floatingPanelCopy, "ProjectNamePlaceholder"), d.DraftName, d.NameInvalid, liveText(floatingPanelCopy, "ProjectNameRequired"), false, applyForm).Ref(&nameField).AutoFocus()
+				renderCompactField("field-prefix", liveText(floatingPanelCopy, "ProjectPrefixLabel"), "atlas-", d.DraftTag, nil, nil, false, applyForm)
+				renderCompactField("field-summary", liveText(floatingPanelCopy, "ProjectSummaryLabel"), liveText(floatingPanelCopy, "ProjectSummaryPlaceholder"), d.DraftSummary, nil, nil, true, applyForm)
 			}, func() {
-				button.Button(floatingPanelCopy(locale, "CancelButton"), button.Options{
+				button.Button(liveText(floatingPanelCopy, "CancelButton"), button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).OnClick(func() { d.FormState.Dismiss() })
 
-				button.Button(floatingPanelCopy(locale, "ApplyButton"), button.Options{
+				button.Button(liveText(floatingPanelCopy, "ApplyButton"), button.Options{
 					Style: button.Style{Variant: button.Primary, Size: button.Small},
 				}).OnClick(applyForm)
 			})
@@ -624,7 +621,7 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 	})
 }
 
-func renderCompactField(key, label, placeholder string, value *ui.Signal[string], invalid *ui.Signal[bool], required string, multiline bool, onSubmit func()) ui.Element {
+func renderCompactField[P ui.StringValue](key string, label prop.Text, placeholder P, value *ui.Signal[string], invalid *ui.Signal[bool], required prop.Text, multiline bool, onSubmit func()) ui.Element {
 	c := ui.Current()
 	var inp ui.Element
 	ui.Column().Key(key).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(5)).Children(func() {
@@ -684,25 +681,30 @@ func renderCompactField(key, label, placeholder string, value *ui.Signal[string]
 
 func floatingPanelSettings(d *floatingPanelDemo) {
 	c := ui.Current()
-	locale := c.Locale()
 	ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.End)).Children(func() {
 		ui.Column().Style(style.Gap(5), style.MinWidth(0)).Children(func() {
-			ui.Text(floatingPanelCopy(locale, "PlacementLabel")).Style(cardCaption(), style.TextColor(style.Palette.TextMuted))
-			segmented.Segmented(d.Placement, []segmented.SegmentOption{
-				{ID: "auto", Label: floatingPanelCopy(locale, "PlacementAuto")},
-				{ID: "right", Label: floatingPanelCopy(locale, "PlacementRight")},
-				{ID: "above", Label: floatingPanelCopy(locale, "PlacementAbove")},
-			}, segmented.Options{Label: prop.Str(floatingPanelCopy(locale, "PlacementLabel")), Size: button.Small})
+			ui.Text(liveText(floatingPanelCopy, "PlacementLabel")).Style(cardCaption(), style.TextColor(style.Palette.TextMuted))
+			segmented.Segmented(d.Placement, func() []segmented.SegmentOption {
+				locale := c.Locale()
+				return []segmented.SegmentOption{
+					{ID: "auto", Label: floatingPanelCopy(locale, "PlacementAuto")},
+					{ID: "right", Label: floatingPanelCopy(locale, "PlacementRight")},
+					{ID: "above", Label: floatingPanelCopy(locale, "PlacementAbove")},
+				}
+			}, segmented.Options{Label: liveText(floatingPanelCopy, "PlacementLabel"), Size: button.Small})
 		})
 		ui.Column().Style(style.Gap(5), style.MinWidth(0)).Children(func() {
-			ui.Text(floatingPanelCopy(locale, "BackdropLabel")).Style(cardCaption(), style.TextColor(style.Palette.TextMuted))
-			segmented.Segmented(d.Backdrop, []segmented.SegmentOption{
-				{ID: "scrim", Label: floatingPanelCopy(locale, "BackdropScrim")},
-				{ID: "none", Label: floatingPanelCopy(locale, "BackdropNone")},
-				{ID: "blur", Label: floatingPanelCopy(locale, "BackdropBlur")},
-			}, segmented.Options{Label: prop.Str(floatingPanelCopy(locale, "BackdropLabel")), Size: button.Small})
+			ui.Text(liveText(floatingPanelCopy, "BackdropLabel")).Style(cardCaption(), style.TextColor(style.Palette.TextMuted))
+			segmented.Segmented(d.Backdrop, func() []segmented.SegmentOption {
+				locale := c.Locale()
+				return []segmented.SegmentOption{
+					{ID: "scrim", Label: floatingPanelCopy(locale, "BackdropScrim")},
+					{ID: "none", Label: floatingPanelCopy(locale, "BackdropNone")},
+					{ID: "blur", Label: floatingPanelCopy(locale, "BackdropBlur")},
+				}
+			}, segmented.Options{Label: liveText(floatingPanelCopy, "BackdropLabel"), Size: button.Small})
 		})
-		checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(floatingPanelCopy(locale, "ReduceMotion"))})
+		checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: liveText(floatingPanelCopy, "ReduceMotion")})
 	})
 }
 
