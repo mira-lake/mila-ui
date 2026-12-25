@@ -56,6 +56,7 @@ type composerFamily struct {
 	OrchestrationForm, OrchestrationModule, OrchestrationPreview composerOrchestrationDemo
 	UtilityRailForm, UtilityRailModule, UtilityRailPreview       composerUtilityRailDemo
 	ConversationForm, ConversationModule, ConversationPreview    composerConversationDemo
+	VerbatimForm, VerbatimModule, VerbatimPreview                composerVerbatimDemo
 }
 
 func (f *composerFamily) close() {
@@ -83,6 +84,9 @@ func (f *composerFamily) close() {
 		d.close()
 	}
 	for _, d := range []*composerConversationDemo{&f.ConversationForm, &f.ConversationModule, &f.ConversationPreview} {
+		d.close()
+	}
+	for _, d := range []*composerVerbatimDemo{&f.VerbatimForm, &f.VerbatimModule, &f.VerbatimPreview} {
 		d.close()
 	}
 }

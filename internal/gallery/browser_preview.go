@@ -422,6 +422,10 @@ func (s *State) renderNamedPreview(id string) {
 	switch id {
 	case speechBubbleInlineTagsID:
 		renderSpeechBubbleInlinePreview()
+	case speechBubbleTranslationID:
+		renderSpeechBubbleTranslationPreview()
+	case toolCallThinkingID:
+		s.toolCallThinkingOwner().render(true)
 	case composerShellID:
 		renderComposer(&s.Composers.Preview, true)
 	case composerCompletionID:
@@ -439,6 +443,8 @@ func (s *State) renderNamedPreview(id string) {
 	case composerConversationID:
 		stage := ui.Column().Key("conversation-card").Style(style.Width(style.Fill), style.MinWidth(0))
 		s.renderComposerConversation(&s.Composers.ConversationPreview, stage, 0, true)
+	case composerVerbatimID:
+		renderComposerVerbatim(&s.Composers.VerbatimPreview, true)
 	case modelSelectorSessionID:
 		renderModelSelectorSession(&s.ModelSelectors.SessionPreview, true)
 	case modelSelectorBasicID:

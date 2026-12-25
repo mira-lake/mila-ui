@@ -31,6 +31,9 @@ const (
 	// TriggerAttachment marks an inline attachment or pasted-snippet anchor
 	// (such as "[截图1]" or "[Image 1]") placed directly in the draft.
 	TriggerAttachment TriggerKind = "attachment"
+	// TriggerVerbatim marks a protected literal span delimited by "[[...]]"
+	// (or fullwidth "【【...】】") that bypasses input translation.
+	TriggerVerbatim TriggerKind = "verbatim"
 )
 
 // CompletionCategory configures a filter tab for entity or mention completion.
@@ -235,6 +238,8 @@ func toCoreTriggerKind(kind TriggerKind) composercore.TriggerKind {
 		return composercore.TriggerCommand
 	case TriggerAttachment:
 		return composercore.TriggerAttachment
+	case TriggerVerbatim:
+		return composercore.TriggerVerbatim
 	default:
 		return composercore.TriggerNone
 	}
@@ -252,6 +257,8 @@ func fromCoreTriggerKind(kind composercore.TriggerKind) TriggerKind {
 		return TriggerCommand
 	case composercore.TriggerAttachment:
 		return TriggerAttachment
+	case composercore.TriggerVerbatim:
+		return TriggerVerbatim
 	default:
 		return ""
 	}

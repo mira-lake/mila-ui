@@ -48,10 +48,11 @@ type PillProjection struct {
 }
 
 // ProjectInlinePills builds a reversible visual projection for canonical and
-// its non-overlapping highlight spans. Tracked references and settled leading
-// slash commands (followed by whitespace) receive horizontal inner padding and
-// forced outer separation from adjacent non-whitespace text; uncommitted manual
-// tokens stay unpadded so live typing and arrow navigation never jitter.
+// its non-overlapping highlight spans. Tracked references, paired verbatim
+// blocks, and settled leading slash commands (followed by whitespace) receive
+// horizontal inner padding and forced outer separation from adjacent
+// non-whitespace text; uncommitted manual tokens stay unpadded so live typing
+// and arrow navigation never jitter.
 func ProjectInlinePills(canonical string, spans []HighlightSpan) PillProjection {
 	if len(spans) == 0 {
 		return PillProjection{
@@ -69,7 +70,7 @@ func ProjectInlinePills(canonical string, spans []HighlightSpan) PillProjection 
 		if sp.RuneStart < 0 || sp.RuneEnd > nCanon || sp.RuneStart >= sp.RuneEnd {
 			continue
 		}
-		if sp.RefIndex >= 0 {
+		if sp.RefIndex >= 0 || sp.Kind == TriggerVerbatim {
 			padded[i] = true
 			anyPadded = true
 			continue
@@ -302,7 +303,7 @@ func (p PillProjection) CanonSelectionToDisplay(anchor, caret int, refs []Tracke
 	}
 	if lo < hi {
 		for _, sp := range p.Spans {
-			if sp.Padded && sp.RefIndex >= 0 && sp.RefIndex < len(refs) &&
+			if sp.Padded && ((sp.RefIndex >= 0 && sp.RefIndex < len(refs)) || sp.Kind == TriggerVerbatim) &&
 				sp.RuneStart == lo && sp.RuneEnd == hi {
 				if reversed {
 					return sp.PillDisplayRuneEnd, sp.PillDisplayRuneStart
@@ -312,6 +313,12 @@ func (p PillProjection) CanonSelectionToDisplay(anchor, caret int, refs []Tracke
 		}
 	}
 	return p.CanonToDisplay(anchor), p.CanonToDisplay(caret)
+}
+
+// IsPadAt reports whether display rune index d is a synthetic inner or outer
+// padding rune inserted by ProjectInlinePills.
+func (p PillProjection) IsPadAt(d int) bool {
+	return p.HasPads && d >= 0 && d < len(p.isPad) && p.isPad[d]
 }
 
 // IsSyntheticStop reports whether display rune index d sits on a synthetic
