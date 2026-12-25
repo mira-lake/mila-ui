@@ -2,6 +2,7 @@ package codechrome
 
 import (
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -35,6 +36,150 @@ func TestHeaderRendersTitleSubtitleBadgeAndActions(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("server.go") || tt.HasText("Go") {
 		t.Fatalf("header did not update reactively: %q", tt.Texts())
+	}
+}
+
+func TestHeaderTooltipOnlyWhenTruncated(t *testing.T) {
+	width := ui.NewSignal(float32(560))
+	title := ui.NewSignal("main.go")
+	sub := ui.NewSignal("TypeScript")
+	tt := newChromeTester(t, 600, 160, theme.AppearanceLight, func() {
+		ui.Column().Style(s.Padding(20), s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+			Header(HeaderOptions{
+				Title:    title.Get,
+				Subtitle: sub.Get,
+			})
+		})
+	})
+	tt.Frame()
+
+	hoverTip := func(target string) (ui.AccessInfo, bool) {
+		r, ok := tt.Find(target)
+		if !ok {
+			t.Fatalf("missing header text %q", target)
+		}
+		tt.MoveTo(r.Center())
+		tt.Advance(time.Second)
+		return tt.AccessByRole(ui.RoleTooltip, "")
+	}
+
+	// Untruncated title and subtitle must not pop up redundant tooltips.
+	if tip, ok := hoverTip("main.go"); ok {
+		t.Fatalf("untruncated header title showed redundant tooltip: %+v", tip)
+	}
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	if tip, ok := hoverTip("TypeScript"); ok {
+		t.Fatalf("untruncated header subtitle showed redundant tooltip: %+v", tip)
+	}
+
+	// Narrow width truncates long title and long subtitle; both must show full tooltips.
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	longTitle := "internal/gallery/very-long-component-header-filename.go"
+	longSub := "TypeScript React Extended Metadata Subtitle"
+	title.Set(longTitle)
+	sub.Set(longSub)
+	width.Set(220)
+	tt.Frame()
+
+	if tip, ok := hoverTip(longTitle); !ok || tip.Name != longTitle {
+		t.Fatalf("truncated header title missing full tooltip: ok=%t tip=%+v", ok, tip)
+	}
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	if tip, ok := hoverTip(longSub); !ok || tip.Name != longSub {
+		t.Fatalf("truncated header subtitle missing full tooltip: ok=%t tip=%+v", ok, tip)
+	}
+}
+
+func TestHeaderTooltipUpdatesOnWidthChangeWithoutPointerMove(t *testing.T) {
+	width := ui.NewSignal(float32(220))
+	longTitle := "internal/gallery/very-long-component-header-filename.go"
+	tt := newChromeTester(t, 760, 160, theme.AppearanceLight, func() {
+		ui.Column().Style(s.Padding(20), s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+			Header(HeaderOptions{
+				Title:    prop.Str(longTitle),
+				Subtitle: prop.Str("Go"),
+			})
+		})
+	})
+	tt.Frame()
+
+	r, ok := tt.Find(longTitle)
+	if !ok {
+		t.Fatalf("missing header title %q", longTitle)
+	}
+	// Hover once inside the narrow title box; keep pointer completely stationary.
+	tt.MoveTo(r.Center())
+	tt.Advance(time.Second)
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || tip.Name != longTitle {
+		t.Fatalf("truncated title missing initial tooltip: ok=%t tip=%+v", ok, tip)
+	}
+
+	// Widen without moving pointer: title fits, tooltip must disappear.
+	width.Set(680)
+	tt.Frame()
+	tt.Frame()
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatalf("tooltip stayed visible after widening without pointer move: %+v", tip)
+	}
+
+	// Narrow again without moving pointer: title truncates again, tooltip must reappear.
+	width.Set(220)
+	tt.Frame()
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || tip.Name != longTitle {
+		t.Fatalf("tooltip did not reappear after narrowing without pointer move: ok=%t tip=%+v", ok, tip)
+	}
+}
+
+func TestHeaderTooltipUpdatesOnCopyChangeWithoutPointerMove(t *testing.T) {
+	longA := "internal/services/very-long-header-filename-alpha.go"
+	longB := "internal/services/very-long-header-filename-beta.go"
+	longC := "internal/services/very-long-header-filename-gamma.go"
+	title := ui.NewSignal(longA)
+	tt := newChromeTester(t, 280, 160, theme.AppearanceLight, func() {
+		ui.Column().Style(s.Padding(20), s.Width(220)).Children(func() {
+			Header(HeaderOptions{
+				Title:    title.Get,
+				Subtitle: prop.Str("Go"),
+			})
+		})
+	})
+	tt.Frame()
+
+	r, ok := tt.Find(longA)
+	if !ok {
+		t.Fatalf("missing header title %q", longA)
+	}
+	// Hover once and keep pointer stationary across all copy transitions.
+	tt.MoveTo(r.Center())
+	tt.Advance(time.Second)
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || tip.Name != longA {
+		t.Fatalf("initial truncated title tooltip missing: ok=%t tip=%+v", ok, tip)
+	}
+
+	// Changing to another truncated title must live-update the shown tooltip text.
+	title.Set(longB)
+	tt.Frame()
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || tip.Name != longB {
+		t.Fatalf("shown tooltip did not update on title change without pointer move: ok=%t tip=%+v", ok, tip)
+	}
+
+	// Changing to a short untruncated title must hide the tooltip.
+	title.Set("a.go")
+	tt.Frame()
+	tt.Frame()
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatalf("tooltip stayed visible after switching to short title without pointer move: %+v", tip)
+	}
+
+	// Changing back to a truncated title must show the new tooltip without pointer move.
+	title.Set(longC)
+	tt.Frame()
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || tip.Name != longC {
+		t.Fatalf("tooltip did not appear after switching back to long title without pointer move: ok=%t tip=%+v", ok, tip)
 	}
 }
 

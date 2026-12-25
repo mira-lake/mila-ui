@@ -345,14 +345,34 @@ func (s *State) codeBlockSections(index int) documentDetail {
 								checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return codeBlockCopy(c.Locale(), "Unknown") }})
 							})
 						})
+					} else if index == 9 {
+						langLabel := func() string { return codeBlockCopy(c.Locale(), "Language") }
+						themeLabel := func() string { return codeBlockCopy(c.Locale(), "Theme") }
+						modeLabel := func() string { return codeBlockCopy(c.Locale(), "ColorMode") }
+						modes := func() []picker.SelectOption {
+							locale := c.Locale()
+							return []picker.SelectOption{
+								{ID: "auto", Label: codeBlockCopy(locale, "ModeAuto")},
+								{ID: "light", Label: codeBlockCopy(locale, "ModeLight")},
+								{ID: "dark", Label: codeBlockCopy(locale, "ModeDark")},
+							}
+						}
+						ui.Row().Key("theme-settings").Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
+							codeLabeledField("language", langLabel, 220, func() {
+								picker.Select(d.Language, choices, picker.SelectOptions{Label: langLabel}).Style(style.Width(style.Fill))
+							})
+							codeLabeledField("style", themeLabel, 220, func() {
+								picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: themeLabel}).Style(style.Width(style.Fill))
+							})
+							codeLabeledField("color-mode", modeLabel, 220, func() {
+								picker.Select(d.ColorMode, modes, picker.SelectOptions{Label: modeLabel}).Style(style.Width(style.Fill))
+							})
+						})
 					} else {
 						picker.Select(d.Language, choices, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "Language"))}).Style(style.Width(220), style.AlignSelf(style.Start))
 					}
 				}
-				if index >= 9 {
-					if index == 9 {
-						picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "Theme"))}).Style(style.Width(220), style.AlignSelf(style.Start))
-					}
+				if index == 10 {
 					modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
 					picker.Select(d.ColorMode, modes, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "ColorMode"))}).Style(style.Width(220), style.AlignSelf(style.Start))
 				}
