@@ -282,10 +282,11 @@ func TestAutoSaveSwitchDisabledContract(t *testing.T) {
 			})
 		},
 		ChurnInternal: func(h *testkit.Harness) {
+			prev := field.State
 			field.State = status.SaveUnknown
 			field.Refresh()
 			h.Frame()
-			field.State = status.Unchanged
+			field.State = prev
 			field.Refresh()
 			h.Frame()
 		},
