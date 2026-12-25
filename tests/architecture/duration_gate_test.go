@@ -181,7 +181,7 @@ var rawMillisBudgets = map[string]millisBudget{
 	"ui/card/tool_group.go groupOpenMotion":                           {1, transitionTiming},
 	"ui/chart/line_motion.go lineMotionDuration":                      {1, transitionTiming},
 	"ui/chart/sparkline_motion.go sparklineMotionDuration":            {1, transitionTiming},
-	"ui/checklist/todo_rail.go todoRailBreathPeriod":                  {1, ambientPeriod},
+	"x/todo/rail.go railBreathPeriod":                                 {1, ambientPeriod},
 	"ui/codeblock/highlights.go locatePulseFadeDuration":              {1, transitionTiming},
 	"ui/codeblock/highlights.go locatePulseReducedHoldDuration":       {1, transitionTiming},
 	"ui/colorpicker/colorpicker.go panelExpandSpring":                 {1, transitionTiming},

@@ -46,8 +46,8 @@ func TestAITodoGalleryExternalPopupAndMatchingUsage(t *testing.T) {
 			if detail.BuildCode != nil || code != want {
 				t.Fatalf("TodoList-01 (%s): expected static compiled example, dynamic=%v", language, detail.BuildCode != nil)
 			}
-			if !strings.Contains(code, "checklist.TodoPopover") || !strings.Contains(code, "checklist.TodoCompleted") {
-				t.Fatal("compiled usage snippet missing checklist.TodoPopover API")
+			if !strings.Contains(code, "todo.Popover") || !strings.Contains(code, "todo.Completed") {
+				t.Fatal("compiled usage snippet missing todo.Popover API")
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc build() {\n"+code+"\n}", parser.AllErrors); err != nil {
 				t.Fatal(err)

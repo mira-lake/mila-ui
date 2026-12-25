@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
@@ -15,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/meter"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
+	"github.com/mira-lake/mila-ui/x/todo"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -108,8 +108,8 @@ func (m *ToolbarModel) Close() {
 // UtilityRailModel holds host-owned top-tray state for Composer05.
 type UtilityRailModel struct {
 	Composer     composer.State
-	Todo         checklist.TodoState
-	Todos        *ui.Signal[[]checklist.TodoItem]
+	Todo         todo.State
+	Todos        *ui.Signal[[]todo.Item]
 	Goal         composer.GoalState
 	GoalStatus   *ui.Signal[composer.GoalStatus]
 	GoalTitle    *ui.Signal[string]

@@ -525,7 +525,7 @@ func TestComposerTodosRingStillOutsideWorking(t *testing.T) {
 	tt.Frame()
 
 	d := &s.Composers.UtilityRailForm
-	// Isolate the Todos ring (keeping its TodoInProgress item active while
+	// Isolate the Todos ring (keeping its todo.InProgress item active while
 	// clearing unrelated background taskmonitor rows and the bar activity mark).
 	d.Tasks = nil
 	d.WorkingSettings.showActivity = false

@@ -1,4 +1,4 @@
-package checklist
+package todo
 
 import (
 	"fmt"
@@ -26,17 +26,17 @@ const (
 	todoPreferBelowFloor float32 = 260
 )
 
-// TodoPopover builds a progress button and a native anchored popup outside the
+// Popover builds a progress button and a native anchored popup outside the
 // message stream. Opening, closing and animation never edit or complete items.
 // The panel opens below the trigger when comfortable room is available and
 // flips above near the bottom edge. Escape, outside presses and the close button
 // dismiss it; explicit close and Escape return focus to the trigger. Closed
 // popups build no task rows. Passing a nil state returns an empty element.
-func TodoPopover[V ui.ListValue[TodoItem]](st *TodoState, items V, o TodoOptions) ui.Element {
-	return mountTodoPopover(st, readers.SplitList[TodoItem](items), o)
+func Popover[V ui.ListValue[Item]](st *State, items V, o Options) ui.Element {
+	return mountPopover(st, readers.SplitList[Item](items), o)
 }
 
-func mountTodoPopover(st *TodoState, src readers.List[TodoItem], o TodoOptions) ui.Element {
+func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 	if st == nil {
 		return ui.Element{}
 	}
@@ -140,7 +140,7 @@ func mountTodoPopover(st *TodoState, src readers.List[TodoItem], o TodoOptions) 
 		triggerDis = ui.Element{}
 		trigger = ui.Element{}
 	})
-	mount.Bind(st, func(owner *TodoState) {
+	mount.Bind(st, func(owner *State) {
 		owner.Dismiss()
 	})
 
@@ -271,7 +271,7 @@ func mountTodoPopover(st *TodoState, src readers.List[TodoItem], o TodoOptions) 
 					})
 				},
 			}, func() {
-				mountTodoPopoverBody(c, &alive, openSig, scrollState, snapMemo, titleMemo, countText, countVal, summaryText, hasItems, o.Loading, tokens, effDis, winHidden, winActive, func() float32 { return layoutMemo.Get().scrollMaxH }, available, restoreTriggerFocus)
+				mountPopoverBody(c, &alive, openSig, scrollState, snapMemo, titleMemo, countText, countVal, summaryText, hasItems, o.Loading, tokens, effDis, winHidden, winActive, func() float32 { return layoutMemo.Get().scrollMaxH }, available, restoreTriggerFocus)
 			})
 		})
 	})
@@ -279,7 +279,7 @@ func mountTodoPopover(st *TodoState, src readers.List[TodoItem], o TodoOptions) 
 	return trigger
 }
 
-func mountTodoPopoverBody(
+func mountPopoverBody(
 	c *ui.Context,
 	alive *bool,
 	openSig *ui.Signal[bool],
@@ -360,7 +360,7 @@ func mountTodoPopoverBody(
 		s.MinHeight(0),
 		s.MaxHeight(scrollMaxH),
 	).TrackScroll(scrollState).Scrollbars(true).Children(func() {
-		buildTodoListWithTokens(c, snapMemo, titleMemo.Get, loading, tokens, 9).Style(
+		buildListWithTokens(c, snapMemo, titleMemo.Get, loading, tokens, 9).Style(
 			s.PaddingTop(8),
 			s.PaddingRight(18),
 			s.PaddingBottom(18),

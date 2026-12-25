@@ -133,7 +133,7 @@ func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 		}
 	}
 
-	const expectedGuides = 112
+	const expectedGuides = 113
 	if len(agentGuideFallbackPackages) != expectedGuides {
 		t.Fatalf("canonical guide count = %d, want %d", len(agentGuideFallbackPackages), expectedGuides)
 	}

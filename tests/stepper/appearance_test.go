@@ -20,6 +20,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/stepper"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/todo"
 )
 
 func TestStepperRunningArcPaintsWithoutRebuilding(t *testing.T) {
@@ -72,12 +73,12 @@ func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		for _, phase := range []struct {
 			state status.State
-			todo  checklist.TodoStatus
+			todo  todo.Status
 			name  string
 		}{
-			{status.Pending, checklist.TodoPending, "Task，等待中"},
-			{status.Running, checklist.TodoInProgress, "Task，处理中"},
-			{status.Done, checklist.TodoCompleted, "Task，已完成"},
+			{status.Pending, todo.Pending, "Task，等待中"},
+			{status.Running, todo.InProgress, "Task，处理中"},
+			{status.Done, todo.Completed, "Task，已完成"},
 		} {
 			var markerEl ui.Element
 			h := testkit.New(t, func() {
@@ -85,7 +86,7 @@ func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 					markerEl = status.TaskMarker(func() status.State { return phase.state }, status.TaskMarkerOptions{})
 					stepper.Stepper([]stepper.StepItem{{ID: "task", Title: "Task", State: phase.state}}, stepper.Options{Style: stepper.Icons})
 					checklist.TaskChecklist([]checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: phase.state}}, checklist.TaskChecklistOptions{Title: prop.Str("Checklist")})
-					checklist.TodoList([]checklist.TodoItem{{ID: "task", Title: "Todo", Status: phase.todo}}, checklist.TodoOptions{})
+					todo.List([]todo.Item{{ID: "task", Title: "Todo", Status: phase.todo}}, todo.Options{})
 				})
 			}, testkit.WithSize(320, 400), testkit.WithMode(mode))
 			h.SettleFrames(2)
@@ -120,9 +121,9 @@ func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 			}
 			todoName := "Todo，待办"
 			switch phase.todo {
-			case checklist.TodoInProgress:
+			case todo.InProgress:
 				todoName = "Todo，进行中"
-			case checklist.TodoCompleted:
+			case todo.Completed:
 				todoName = "Todo，已完成"
 			}
 			todo, ok := h.AccessByRole(ui.RoleListItem, todoName)

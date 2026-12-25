@@ -160,7 +160,6 @@
         "ui/breadcrumb": 1,
         "ui/calendar": 2,
         "ui/card": 1,
-        "ui/checklist": 1,
         "ui/codeblock": 1,
         "ui/codeeditor": 1,
         "ui/colorpicker": 3,
@@ -214,6 +213,7 @@
         "x/taskcard": 1,
         "x/taskmonitor": 1,
         "x/threadpanel": 10,
+        "x/todo": 1,
         "x/working": 1
       }
     },

@@ -808,7 +808,7 @@ func TestAgentGuidesSymbolValidation(t *testing.T) {
 		{
 			name:     "valid bare lifecycle method and struct field in member lists",
 			packages: []string{"ui/split"},
-			body:     "Use `split.Options` (`Width`, `SideWidth`, `Reset`, `Mode`), `checklist.TodoState` (`IsOpen()`, `Dismiss()`), and `undobutton.State` (`Reset()` to clear timers).",
+			body:     "Use `split.Options` (`Width`, `SideWidth`, `Reset`, `Mode`), `todo.State` (`IsOpen()`, `Dismiss()`), and `undobutton.State` (`Reset()` to clear timers).",
 		},
 		{
 			name:     "prose negation and unrelated parentheticals do not false-positive",

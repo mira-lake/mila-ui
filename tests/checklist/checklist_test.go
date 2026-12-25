@@ -201,33 +201,4 @@ func TestChecklistDisabledContract(t *testing.T) {
 			Fires: func() int { return fires },
 		})
 	})
-
-	t.Run("TodoPopover", func(t *testing.T) {
-		items := ui.NewSignalFunc([]checklist.TodoItem{
-			{ID: "a", Title: "First", Status: checklist.TodoPending},
-		}, nil)
-		var st *checklist.TodoState
-		fires := 0
-		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
-			Build: func() ui.Element {
-				st = checklist.NewTodoState()
-				return checklist.TodoPopover(st, items, checklist.TodoOptions{
-					Title: prop.Str("Plan"),
-				})
-			},
-			ChurnInternal: func(h *testkit.Harness) {
-				items.Set([]checklist.TodoItem{
-					{ID: "a", Title: "First", Status: checklist.TodoCompleted},
-				})
-			},
-			Trigger: func(h *testkit.Harness) {
-				wasOpen := st.IsOpen()
-				_ = h.Click("Plan")
-				if st.IsOpen() != wasOpen {
-					fires++
-				}
-			},
-			Fires: func() int { return fires },
-		})
-	})
 }

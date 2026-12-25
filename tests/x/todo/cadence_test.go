@@ -1,4 +1,4 @@
-package checklist_test
+package todo_test
 
 import (
 	"testing"
@@ -7,22 +7,22 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/todo"
 )
 
-func TestTodoRailCadence(t *testing.T) {
+func TestRailCadence(t *testing.T) {
 	policy := ui.NewSignal(motion.Policy{})
-	status := ui.NewSignal(checklist.TodoPending)
+	status := ui.NewSignal(todo.Pending)
 	mounted := ui.NewSignal(true)
 	hidden := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		motion.Adopt(policy)
 		ui.Column().Style(s.Width(200)).Hidden(hidden).Children(func() {
 			ui.Show(mounted, func() {
-				checklist.TodoRail(func() []checklist.TodoItem {
-					return []checklist.TodoItem{{ID: "item", Status: status.Get()}}
+				todo.Rail(func() []todo.Item {
+					return []todo.Item{{ID: "item", Status: status.Get()}}
 				})
 			})
 		})
@@ -45,7 +45,7 @@ func TestTodoRailCadence(t *testing.T) {
 
 	h.Frame()
 	checkIdle()
-	status.Set(checklist.TodoInProgress)
+	status.Set(todo.InProgress)
 	h.Frame()
 	checkTimer(time.Second / 60)
 	h.AssertBudget("rail transition", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero, Arranged: testkit.Zero}, func() {
@@ -59,7 +59,7 @@ func TestTodoRailCadence(t *testing.T) {
 	h.Frame()
 	checkTimer(time.Second / 30)
 
-	status.Set(checklist.TodoCompleted)
+	status.Set(todo.Completed)
 	policy.Set(motion.Policy{MaxFPS: 2})
 	h.Frame()
 	checkTimer(time.Second / 2)
@@ -71,7 +71,7 @@ func TestTodoRailCadence(t *testing.T) {
 	checkIdle()
 
 	policy.Set(motion.Policy{MaxFPS: 4})
-	status.Set(checklist.TodoInProgress)
+	status.Set(todo.InProgress)
 	h.Frame()
 	checkTimer(time.Second / 4)
 	hidden.Set(true)

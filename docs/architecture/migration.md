@@ -219,7 +219,6 @@ Public state lifecycle methods now separate permanent resource disposal from reu
 | Package & type (previous `Close()`) | Replacement | Behavior summary |
 | --- | --- | --- |
 | `ui/card` `ToolGroupState` | `card.ToolGroupState.Dismiss()` | Dismisses the category overflow menu; preserves disclosure and filter. |
-| `ui/checklist` `TodoState` | `checklist.TodoState.Dismiss()` | Dismisses the to-do popover. |
 | `ui/colorpicker` `State` | `colorpicker.State.Dismiss()` | Dismisses the picker popover and clears clamped feedback. |
 | `ui/floatingpanel` `State` | `floatingpanel.State.Dismiss()` | Dismisses the floating panel and schedules focus return to its anchor. |
 | `ui/hovercard` `Scope` | `hovercard.Scope.Dismiss()` | Dismisses active previews, cancels pending hover, and clears warm handoff. |
@@ -232,6 +231,7 @@ Public state lifecycle methods now separate permanent resource disposal from reu
 | `x/composer` `GoalState` | `composer.GoalState.Dismiss()` | Dismisses the goal control popover. |
 | `x/meter` `ContextCapacityState` | `meter.ContextCapacityState.Dismiss()` | Dismisses the local capacity popover while preserving disclosure preferences. |
 | `x/taskmonitor` `State` | `taskmonitor.State.Dismiss()` | Dismisses the floating task monitor popover. |
+| `x/todo` `State` | `todo.State.Dismiss()` | Dismisses the to-do popover. |
 | `ui/keybindings` `State` | `keybindings.State.Reset()` | Resets `AddRecorder` and row recorders, clears caches/handles, and advances mount generation. |
 | `ui/markdown` `FocusRailState` | `markdown.FocusRailState.Reset()` | Stops focus-rail animation loops and clears tracked markers/caches. |
 | `ui/markdown` `State` | `markdown.State.Reset()` | Detaches mounted runtime refs, stops animation/jump timers, and resets transient find/outline/focus-rail state. |
@@ -382,6 +382,38 @@ git grep -lE '\bstatus\.(Bar|DefaultBarStatuses|CountBarSegments|ResolveBarTone)
   ' \
   && git grep -lE '\bstatus\.Preference(Field|Ref|Request|Change)\b' -- '*.go' \
   | xargs -r perl -pi -e 's#\bstatus\.Preference(Field|Ref|Request|Change)\b#settings.Preference$1#g' \
+
+### Split packages (path and identifier changes)
+
+#### `ui/checklist` Todo APIs → `x/todo`
+
+External AI plan controls moved out of `ui/checklist` into `x/todo`, removing package-name stuttering from every moved identifier. General finite checklists (`checklist.TaskChecklist`, `checklist.TaskChecklistItem`, `checklist.TaskChecklistOptions`) stay in `ui/checklist`.
+
+| Previous symbol in `ui/checklist` | New API in `x/todo` |
+| --- | --- |
+| `TodoList` | `todo.List` |
+| `TodoPopover` | `todo.Popover` |
+| `TodoRail` | `todo.Rail` |
+| `TodoStatus` | `todo.Status` |
+| `TodoPending` | `todo.Pending` |
+| `TodoInProgress` | `todo.InProgress` |
+| `TodoCompleted` | `todo.Completed` |
+| `TodoItem` | `todo.Item` |
+| `TodoState` | `todo.State` (`IsOpen()`, `SetOpen(open)`, `Dismiss()`) |
+| `NewTodoState` | `todo.NewState` |
+| `TodoOptions` | `todo.Options` |
+
+`threadpanel.CompanionPlanCard` (`x/threadpanel`) now accepts `ui.ListValue[todo.Item]`.
+
+Run the following command from your module root to rewrite moved `ui/checklist` Todo references and add the `x/todo` import (then remove unused `ui/checklist` imports from files that do not reference `checklist.TaskChecklist*`, for example with `goimports -w .`):
+
+```sh
+git grep -lE '\bchecklist\.(NewTodoState|Todo(List|Popover|Rail|Status|Item|State|Options|Pending|InProgress|Completed))\b' -- '*.go' \
+  | xargs -r perl -pi -e '
+    s#\bchecklist\.NewTodoState\b#todo.NewState#g;
+    s#\bchecklist\.Todo(List|Popover|Rail|Status|Item|State|Options|Pending|InProgress|Completed)\b#todo.$1#g;
+    s#"github\.com/mira-lake/mila-ui/ui/checklist"#"github.com/mira-lake/mila-ui/ui/checklist"\n\t"github.com/mira-lake/mila-ui/x/todo"#g;
+  ' \
   && gofmt -w .
 ```
 

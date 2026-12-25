@@ -6,14 +6,14 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	todoexamples "github.com/mira-lake/mila-ui/examples/todo"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/todo"
 )
 
 func TestTodoList01Smoke(t *testing.T) {
 	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	var popup checklist.TodoState
+	var popup todo.State
 	defer popup.Dismiss()
 
 	tt := ui.NewTester(func() {

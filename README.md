@@ -186,7 +186,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/notificationcenter](ui/notificationcenter) | Host-owned notification inbox with unread filtering and batch intents |
 | | [ui/notification](ui/notification) | Actionable toast/inline notifications, severity banners, progress/countdown notices, window stacks with collapse, follow-up actions and same-ID updates |
 | | [ui/descriptions](ui/descriptions) | Standalone statistics, responsive key-value metadata grids, compact bordered lists (`Descriptions-04`), compact icon metadata, path-tail display, and interactive metadata values (`Descriptions-08`–`09`) |
-| | [ui/checklist](ui/checklist) | Finite task checklists and external three-state AI Todo popovers |
+| | [ui/checklist](ui/checklist) | Finite task checklists with status markers, explicit completion summaries, and per-row actions |
 | | [ui/reorderlist](ui/reorderlist) | Grip-initiated priority stacks, compact rows, finite grouped transfers and switch-driven visibility groups with spring neighbor displacement, keyboard moves, independent row actions, and bounded edge auto-scroll |
 | | [ui/colorpicker](ui/colorpicker) | Anchored color well and floating HSV spectrum picker with format switching and swatches |
 | | [ui/iconpicker](ui/iconpicker) | Searchable, categorized picker over Mila's embedded vector icon library |
@@ -229,6 +229,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [x/approval](x/approval) | [Review cards](docs/components/approval.md) for commands, file changes and non-secret questions |
 | | [x/working](x/working) | Execution bars, metrics, particle orb/ring and native activity animation |
 | | [x/taskmonitor](x/taskmonitor) | Background task monitoring popovers and live task status panels |
+| | [x/todo](x/todo) | External three-state AI plan popovers, inline lists, and segmented status rails |
 | | [x/machineview](x/machineview) | Collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollup bars |
 | | [x/taskcard](x/taskcard) | Delegated agent task cards showing execution status and raw dispatch details |
 | | [x/quotapool](x/quotapool) | Multi-provider subscription quota pool rails, indicators, and detail cards |

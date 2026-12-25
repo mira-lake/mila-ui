@@ -8,8 +8,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/todo"
 )
 
 func chatCaption() style.Attr {
@@ -17,15 +17,15 @@ func chatCaption() style.Attr {
 }
 
 type todoDemo struct {
-	popup                checklist.TodoState
+	popup                todo.State
 	completed            int // Initial progress supplied by the gallery.
 	done                 *ui.Signal[int]
 	loading, empty, long *ui.Signal[bool]
 }
 
-func (d *todoDemo) options() checklist.TodoOptions {
+func (d *todoDemo) options() todo.Options {
 	d.init()
-	return checklist.TodoOptions{Loading: d.loading.Get}
+	return todo.Options{Loading: d.loading.Get}
 }
 
 func (d *todoDemo) init() {
@@ -48,12 +48,12 @@ func (d *todoDemo) total() int {
 	return len(todoPlanSteps)
 }
 
-func (d *todoDemo) items(language string) []checklist.TodoItem {
+func (d *todoDemo) items(language string) []todo.Item {
 	total := d.total()
 	if total == 0 {
 		return nil
 	}
-	items := make([]checklist.TodoItem, total)
+	items := make([]todo.Item, total)
 	completed := d.done.Get()
 	for i := range items {
 		item := &items[i]
@@ -70,11 +70,11 @@ func (d *todoDemo) items(language string) []checklist.TodoItem {
 		}
 		switch {
 		case i < completed:
-			item.Status = checklist.TodoCompleted
+			item.Status = todo.Completed
 		case i == completed:
-			item.Status = checklist.TodoInProgress
+			item.Status = todo.InProgress
 		default:
-			item.Status = checklist.TodoPending
+			item.Status = todo.Pending
 		}
 	}
 	return items
@@ -94,7 +94,7 @@ func (d *todoDemo) preview(_ float32) {
 		ui.Box().Style(style.Grow(1), style.MinHeight(140))
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12)).Children(func() {
 			ui.Text(galleryText(c.Locale(), "aiTodoPlanLabel")).Style(chatCaption(), style.Grow(1))
-			checklist.TodoPopover(&d.popup, func() []checklist.TodoItem { return d.items(c.Locale()) }, d.options())
+			todo.Popover(&d.popup, func() []todo.Item { return d.items(c.Locale()) }, d.options())
 		})
 	})
 }
@@ -155,7 +155,7 @@ func (s *State) todoSections() documentDetail {
 
 func todoCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 730, ID: "ai-todo-popover", Name: galleryText("zh-Hans", "catalog_ai_todo_popover_name"), ShortName: galleryText("zh-Hans", "catalog_ai_todo_popover_name"), Purpose: galleryText("zh-Hans", "catalog_ai_todo_popover_purpose"),
-		NavigationGroup: "AI 组件", NavigationModule: "AI 任务清单", Topic: "task-checklist", Guide: "checklist", sourceFile: "todo.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		NavigationGroup: "AI 组件", NavigationModule: "AI 任务清单", Topic: "todo", Guide: "todo", sourceFile: "todo.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.todoSections() },
 	}
 }

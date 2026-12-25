@@ -1,4 +1,4 @@
-package checklist_test
+package todo_test
 
 import (
 	"fmt"
@@ -8,16 +8,16 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/todo"
 )
 
-func TestTodoPopoverSemanticSurface(t *testing.T) {
+func TestPopoverSemanticSurface(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%v/highContrast=%t", mode, highContrast), func(t *testing.T) {
 				host := s.RGB(93, 87, 80)
-				state := checklist.TodoState{Open: ui.NewSignal(true)}
+				state := todo.State{Open: ui.NewSignal(true)}
 				h := testkit.New(t, func() {
 					ui.Column().Style(
 						s.Width(s.Fill),
@@ -26,7 +26,7 @@ func TestTodoPopoverSemanticSurface(t *testing.T) {
 						s.Padding(16),
 						s.Justify(s.End),
 					).Children(func() {
-						checklist.TodoPopover(&state, []checklist.TodoItem(nil), checklist.TodoOptions{})
+						todo.Popover(&state, []todo.Item(nil), todo.Options{})
 					})
 				}, testkit.WithSize(440, 440), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}), testkit.WithHighContrast(highContrast), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
