@@ -34,12 +34,6 @@ func mapOpt(fn func() map[string]string) func() map[string]string {
 	return m.Get
 }
 
-var disabledLayoutStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Size(0),
-	s.Disabled(s.Width(1)),
-)
-
 // pickerDisabled mirrors effective disabled state (including ancestor chains)
 // on a picker host without modifying the returned root's Disabled binding, and
 // coordinates capture-phase press tracking on internal child controls.
@@ -65,7 +59,7 @@ func newPickerDisabled(host ui.Element, writable bool) *pickerDisabled {
 		writable: writable,
 		alive:    true,
 	}
-	if leaf, ok := paintutil.PassiveCanvas(host, disabledLayoutStyle); ok {
+	if leaf, ok := paintutil.PassiveCanvas(host, paintutil.WatchDisabledStyle); ok {
 		d.leaf = leaf
 		d.size = leaf.Size()
 	} else {

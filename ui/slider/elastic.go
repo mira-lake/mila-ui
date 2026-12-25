@@ -347,11 +347,13 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		}
 	}
 
-	el.OnHover(func(in bool) {
+	hoverProbe := paintutil.HoverLayer(el, 0, func(in bool) {
 		hoveredSig.Set(in)
 		syncAnims()
-	})
+	}, nil)
 
+	// Keep OnPointerMove on el so callers chaining OnPointerMove continue to
+	// receive events instead of an inner layer terminating move tracking.
 	el.OnPointerMove(func(x, _ float32) {
 		if isDisabled() || !winActive.Peek() || winHidden.Peek() {
 			return
@@ -362,13 +364,16 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		}
 	})
 
-	// Observe pointer-down before native setFocus clears FocusVisible so a
-	// keyboard-focused elastic slider preserves its focus ring across pulls.
-	el.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerDown && ev.Button == 0 && !isDisabled() {
-			dragKeepFocusVisible = ui.Untrack(el.FocusVisible)
-		}
-	})
+	// Observe pointer-down on the internal hover layer before native setFocus
+	// clears FocusVisible so a keyboard-focused elastic slider preserves its
+	// focus ring across pulls without occupying el's own ObserveInput slot.
+	if hoverProbe.Valid() {
+		hoverProbe.ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerDown && ev.Button == 0 && !isDisabled() {
+				dragKeepFocusVisible = ui.Untrack(el.FocusVisible)
+			}
+		})
+	}
 
 	el.OnFocus(func(in bool) {
 		if !in {

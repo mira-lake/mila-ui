@@ -629,6 +629,7 @@ func mountTreeSelect(
 							}
 							return true
 						case collapseKey:
+							keyHighlightSig.Set(true)
 							if curID == "" {
 								return true
 							}
@@ -776,10 +777,14 @@ func mountTreeSelect(
 								}
 								return true
 							},
-							func() {
+							func(byKey bool) {
 								if sn := popupSnapMemo.Peek(); sn != nil {
 									target, _ := sn.index.ResolveFocus(isExpandedPeek, activeIDSig.Peek(), peekFirstSelected())
-									focusAfterPointerEdit(target)
+									if byKey {
+										focusRow(target, true)
+									} else {
+										focusAfterPointerEdit(target)
+									}
 								}
 							},
 							treeBody,

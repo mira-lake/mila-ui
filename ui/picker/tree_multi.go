@@ -74,7 +74,7 @@ func mountTreeMultiPopupBody(
 	dis *pickerDisabled,
 	roomMemo *ui.Memo[float32],
 	available func() bool,
-	onRemoved func(),
+	onRemoved func(byKey bool),
 	treeBody func(setMultiple func([]string)),
 ) {
 	const regionGap float32 = 6
@@ -157,7 +157,7 @@ func mountTreeMultiTags(
 	dis *pickerDisabled,
 	setMultiple func([]string),
 	available func() bool,
-	onRemoved func(),
+	onRemoved func(byKey bool),
 ) {
 	idsMemo := ui.NewMemoFunc(func() []string {
 		return slices.Clone(selected.Get())
@@ -169,42 +169,52 @@ func mountTreeMultiTags(
 				Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), paintutil.MutedText(tokens))
 		})
 	}, func() {
-		ui.Row().
+		lastKey := false
+		tagRow := ui.Row().
 			Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(treeMultiTagGap), s.Padding(treeMultiTagPad), s.Align(s.Center)).
-			Children(func() {
-				mount.ForStrings(idsMemo.Get, func(tagID string) {
-					readLabel := func() string {
-						missing := ro.readMissing()
-						if sn := popupSnapMemo.Get(); sn != nil {
-							lbl, _ := sn.index.FindLabel(tagID, missing)
-							return lbl
-						}
-						return pickercore.ResolveLabel(tagID, false, "", missing)
-					}
-					chip := tag.Tag(readLabel, tag.Options{
-						Borderless: true,
-						CloseLabel: func() string {
-							return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectRemove", map[string]any{"label": readLabel()})
-						},
-						OnClose: func() {
-							if available != nil && !available() {
-								return
-							}
-							if updated, removed := pickercore.RemoveID(selected.Peek(), tagID); removed {
-								setMultiple(updated)
-								if onRemoved != nil {
-									onRemoved()
-								}
-								ro.notifyChange()
-							}
-						},
-					}).Disabled(func() bool {
-						return dis.Get() || ro.hasStatus()
-					})
-					chip.Style(s.Height(treeMultiChipHeight)).Tooltip(readLabel)
-					styleSelectChip(chip, tokens)
-				})
+			ObserveInput(func(ev ui.InputEvent) {
+				switch ev.Kind {
+				case ui.InputPointerDown:
+					lastKey = false
+				case ui.InputKeyDown:
+					lastKey = true
+				}
 			})
+		tagRow.Children(func() {
+			mount.ForStrings(idsMemo.Get, func(tagID string) {
+				readLabel := func() string {
+					missing := ro.readMissing()
+					if sn := popupSnapMemo.Get(); sn != nil {
+						lbl, _ := sn.index.FindLabel(tagID, missing)
+						return lbl
+					}
+					return pickercore.ResolveLabel(tagID, false, "", missing)
+				}
+				chip := tag.Tag(readLabel, tag.Options{
+					Borderless: true,
+					CloseLabel: func() string {
+						return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectRemove", map[string]any{"label": readLabel()})
+					},
+					OnClose: func() {
+						if available != nil && !available() {
+							return
+						}
+						if updated, removed := pickercore.RemoveID(selected.Peek(), tagID); removed {
+							byKey := lastKey
+							setMultiple(updated)
+							if onRemoved != nil {
+								onRemoved(byKey)
+							}
+							ro.notifyChange()
+						}
+					},
+				}).Disabled(func() bool {
+					return dis.Get() || ro.hasStatus()
+				})
+				chip.Style(s.Height(treeMultiChipHeight)).Tooltip(readLabel)
+				styleSelectChip(chip, tokens)
+			})
+		})
 	})
 }
 
@@ -381,41 +391,47 @@ func mountMultiTreeRow(
 					nd, _, _, _ := readNode()
 					return nd.HasChildren || branchCheckboxMemo.Get() || !showCheck.Get()
 				}, func() {
-					arrowHovered := ui.NewSignal(false).OwnedWrite()
-					arrow := ui.Box().AccessHidden(true)
-					arrow.Style(
+					arrow := ui.Box().AccessHidden(true).Style(
 						s.Size(20, 20),
 						s.NoShrink(true),
 						s.Align(s.Center),
 						s.Justify(s.Center),
-						s.Radius(func() float32 { return tokens.Get().Radius.Small }),
-						s.Background(func() s.Color {
-							if !blocked && arrowHovered.Get() {
-								return tokens.Get().Surface.Hover
-							}
-							return s.Transparent
-						}),
 					)
 					arrow.Children(func() {
 						ui.Show(func() bool {
 							nd, _, _, _ := readNode()
 							return nd.HasChildren
 						}, func() {
+							arrowHovered := ui.NewSignal(false).OwnedWrite()
+							hit := ui.Box().AccessHidden(true).Style(
+								s.Size(s.Fill),
+								s.Align(s.Center),
+								s.Justify(s.Center),
+								s.Radius(func() float32 { return tokens.Get().Radius.Small }),
+								s.Background(func() s.Color {
+									if !blocked && arrowHovered.Get() {
+										return tokens.Get().Surface.Hover
+									}
+									return s.Transparent
+								}),
+							)
 							if !blocked {
-								arrow.OnHover(func(in bool) { arrowHovered.Set(in) })
-								bindPickerClick(arrow, dis, false, nil, func() {
+								hit.OnHover(func(in bool) { arrowHovered.Set(in) })
+								bindPickerClick(hit, dis, false, nil, func() {
 									toggleExpand(nodeID, true)
 								})
 							}
-							ui.Icon(func() *ui.SVG {
-								if state.Expanded(nodeID) {
-									return icons.ChevronDown()
-								}
-								if dirReader.Get() == ui.RightToLeft {
-									return icons.ChevronLeft()
-								}
-								return icons.ChevronRight()
-							}).Style(s.Size(14, 14)).AccessHidden(true)
+							hit.Children(func() {
+								ui.Icon(func() *ui.SVG {
+									if state.Expanded(nodeID) {
+										return icons.ChevronDown()
+									}
+									if dirReader.Get() == ui.RightToLeft {
+										return icons.ChevronLeft()
+									}
+									return icons.ChevronRight()
+								}).Style(s.Size(14, 14)).AccessHidden(true)
+							})
 						})
 					})
 				})
