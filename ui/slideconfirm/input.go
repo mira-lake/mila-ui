@@ -180,6 +180,7 @@ func (ctrl *slideController) attachInput() {
 			progress = 0
 		case ui.KeyEnter, ui.KeySpace:
 			if !ev.Repeat {
+				ctrl.track.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
 				if st.keyModeSig.Peek() && progress >= ctrl.threshold {
 					st.cancelGesture()
 					ctrl.scheduleConfirm(progress)
@@ -192,6 +193,7 @@ func (ctrl *slideController) attachInput() {
 			return false
 		}
 		if !ev.Repeat {
+			ctrl.track.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
 			st.allowReturnGrab.Set(false)
 			st.keyModeSig.Set(progress > 0)
 			st.keyProgressSig.Set(progress)

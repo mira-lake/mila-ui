@@ -245,3 +245,51 @@ func TestCopiedAppearance(t *testing.T) {
 `
 	testCopiedUsage(t, source, "TestCopiedAppearance")
 }
+
+func TestRadioCardsPreviewContrastOnPureBlack(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+	s.RestoreBrowserLocation("#components/RadioCards-05")
+	tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+
+	compact, ok := tt.AccessByRole(ui.RoleRadio, "Compact")
+	if !ok {
+		t.Fatal("missing Compact radio card")
+	}
+	img := tt.Image()
+	// Preview sits in the top portion of the card inside its 16-DIP padding.
+	// Sample the sidebar divider band and right-hand content bars against #000000.
+	cardX0 := int(compact.Bounds.X) + 16
+	cardX1 := int(compact.Bounds.X+compact.Bounds.W) - 16
+	prevY0 := int(compact.Bounds.Y) + 18
+	prevY1 := prevY0 + 84
+
+	maxDividerLum := uint8(0)
+	divX := cardX0 + int(float32(cardX1-cardX0)*0.24)
+	for x := divX - 2; x <= divX+2; x++ {
+		px := img.RGBAAt(x, (prevY0+prevY1)/2)
+		if px.R > maxDividerLum {
+			maxDividerLum = px.R
+		}
+	}
+	if maxDividerLum < 70 {
+		t.Fatalf("pure-black preview sidebar divider too dim: max channel=%d, want >= 70", maxDividerLum)
+	}
+
+	barX := cardX0 + int(float32(cardX1-cardX0)*0.60)
+	brightRows := 0
+	for y := prevY0 + 8; y < prevY1-8; y++ {
+		px := img.RGBAAt(barX, y)
+		peak := max(px.R, max(px.G, px.B))
+		if peak >= 95 {
+			brightRows++
+		}
+	}
+	// Compact renders 5 bars of 8 DIP each (40 rows); require clear readable bars.
+	if brightRows < 25 {
+		t.Fatalf("pure-black preview inner bars too dim: bright rows=%d, want >= 25", brightRows)
+	}
+}
