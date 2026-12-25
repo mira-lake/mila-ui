@@ -342,9 +342,7 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 				return moreMemo.Get()
 			})
 
-			// One geometric progress keeps the label crossfade and chevron rotation
-			// synchronized with the clip height, including mid-flight reversals and
-			// reduced motion.
+			// Keep the label and chevron in step with the clip on reversals.
 			progressFn := func() float32 {
 				m := *measureMemo.Get()
 				denom := m.full - m.preview
@@ -387,6 +385,16 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 				s.MinWidth(0),
 				s.Ellipsis("…"),
 			)
+			// Fade the active leaf so the label slot needs no opacity layer.
+			labelOpacity := func(open bool) s.Attr {
+				return ui.LiveOpacity(func() float32 {
+					if readOpen() != open {
+						return 0
+					}
+					p := progressFn()
+					return 1 - .4*p*(1-p)
+				})
+			}
 
 			b := button.Button(labelMemo.Get, button.Options{
 				Style: button.Style{
@@ -404,15 +412,17 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 							return s.Of(s.Width(lm.Width), s.Height(lm.Height))
 						}),
 					).Children(func() {
-						// Reserve the wider label; only the button exposes a name.
+						// Keep both labels laid out, but paint only the current action.
 						ui.Text(moreMemo.Get).Style(
 							singleLineLabelStyle,
-							ui.LiveOpacity(func() float32 { return 1 - progressFn() }),
+							s.Invisible(readOpen),
+							labelOpacity(false),
 						).AccessHidden(true)
 						ui.Text(lessMemo.Get).Style(
 							s.Attach(s.AnchorStart, s.AnchorStart),
 							singleLineLabelStyle,
-							ui.LiveOpacity(progressFn),
+							s.Invisible(func() bool { return !readOpen() }),
+							labelOpacity(true),
 						).AccessHidden(true)
 					})
 					ui.Icon(icons.ChevronDown()).Style(
