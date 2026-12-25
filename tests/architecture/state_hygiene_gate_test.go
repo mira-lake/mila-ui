@@ -274,7 +274,6 @@ var transientGlobals = map[string]int{
 	"internal/uishared/mount/mount.go:windows":                1, // The last binding prunes the window.
 	"ui/codeeditor/panel_bindings.go:mounted":                 1, // A new owner retires the old hooks before installing its own.
 	"ui/diffviewer/panel_bindings.go:mounted":                 1, // The active viewer releases its hooks on cleanup.
-	"ui/menu/hold.go:menuHoldHubs":                            1, // Window cleanup drops the weak key.
 	"ui/motion/policy.go:scopes":                              1, // Released by the last reader or provider.
 	"ui/settings/subnav_card.go:cardHosts":                    1, // The synchronous builder defers a matching pop.
 	"ui/slider/range.go:rangePointerRemountCtx":               1, // Weak context+signal keys pruned on growth and deleted when consumed on remount.

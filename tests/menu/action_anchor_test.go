@@ -562,3 +562,68 @@ func TestActionMenuDisabledAnchorTabOrderAccessibilityAndCallerChaining(t *testi
 		t.Fatal("disabling the menu left the trigger active")
 	}
 }
+
+func TestActionMenuKeyboardContextAnchorsToTargetAndFocusesFirstItem(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mods ui.Modifiers
+		key  ui.Key
+	}{
+		{"Shift+F10", ui.Shift, ui.KeyF10},
+		{"ContextMenuKey", 0, ui.KeyContextMenu},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := menu.NewActionMenuState()
+			invoked := 0
+			var targetBtn ui.Element
+
+			h := testkit.New(t, func() {
+				outer := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+				outer.ContextMenu(func(m *ui.Menu) {
+					m.Item("Outer native").OnClick(func() { t.Error("outer native context menu should not win") })
+				})
+				outer.Children(func() {
+					row := ui.Row().Style(
+						s.Position(s.Absolute), s.Left(260), s.Top(180), s.Width(180), s.Height(36),
+					).Children(func() {
+						targetBtn = ui.Button("Target Row")
+					})
+					menu.ActionMenu(state, menu.ActionMenuOptions{
+						ObjectID:    prop.Str("row-1"),
+						ContextOnly: true,
+						Actions: func() []menu.ActionItem {
+							return []menu.ActionItem{
+								{ID: "first", Label: "First Action", OnInvoke: func(string) { invoked++ }},
+								{ID: "second", Label: "Second Action", OnInvoke: func(string) {}},
+							}
+						},
+					}, row)
+				})
+			}, testkit.WithSize(640, 420), testkit.WithReduceMotion(true))
+
+			if err := h.Focus("Target Row"); err != nil {
+				t.Fatal(err)
+			}
+			targetRect := targetBtn.Bounds()
+
+			h.Key(tc.mods, tc.key)
+			if !state.IsContextOpen() {
+				t.Fatalf("%s did not open ActionMenu context popup", tc.name)
+			}
+			firstItem := menuAccess(t, h.Tester, ui.RoleMenuItem, "First Action")
+			if firstItem.Bounds.X < targetRect.X-40 || firstItem.Bounds.Y < targetRect.Y {
+				t.Fatalf("keyboard context popup detached from target: target=(%.1f,%.1f) item=(%.1f,%.1f)",
+					targetRect.X, targetRect.Y, firstItem.Bounds.X, firstItem.Bounds.Y)
+			}
+			if !h.Focused("First Action") {
+				t.Fatalf("expected First Action to be focused on %s open", tc.name)
+			}
+
+			h.Key(0, ui.KeyEnter)
+			if invoked != 1 || state.IsContextOpen() || !h.Focused("Target Row") {
+				t.Fatalf("immediate Enter after %s: invoked=%d open=%v returnFocus=%v",
+					tc.name, invoked, state.IsContextOpen(), h.Focused("Target Row"))
+			}
+		})
+	}
+}
