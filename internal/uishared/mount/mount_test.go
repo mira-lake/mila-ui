@@ -1,6 +1,7 @@
 package mount
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -46,13 +47,13 @@ func TestBindWithoutRetire(t *testing.T) {
 					ui.Watch(current.Get, func(next, _ int) { b.Set(next, nil) })
 				})
 			})
-			active := activeOwners[int](winCtx, false)
+			active := activeOwnersRaw(winCtx, reflect.TypeFor[int](), false)
 			if active == nil || active[1] == nil {
 				t.Fatal("initial owner was not attached")
 			}
 			current.Set(owner)
 			tt.Frame()
-			active = activeOwners[int](winCtx, false)
+			active = activeOwnersRaw(winCtx, reflect.TypeFor[int](), false)
 			if owner == 0 {
 				if len(active) != 0 || windowRegistryCount() != 0 {
 					t.Fatalf("owner map after detaching = %v (windows=%d)", active, windowRegistryCount())
@@ -64,7 +65,7 @@ func TestBindWithoutRetire(t *testing.T) {
 			}
 			mounted.Set(false)
 			tt.Frame()
-			if got := activeOwners[int](winCtx, false); len(got) != 0 || windowRegistryCount() != 0 {
+			if got := activeOwnersRaw(winCtx, reflect.TypeFor[int](), false); len(got) != 0 || windowRegistryCount() != 0 {
 				t.Fatalf("owner map after unmount = %v (windows=%d)", got, windowRegistryCount())
 			}
 		})

@@ -2,11 +2,10 @@
 package navrow
 
 import (
-	"reflect"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -18,138 +17,6 @@ var navRowOverlayStyle = s.Of(
 	s.Insets(0),
 	s.ZIndex(10),
 )
-
-func constFalse() bool { return false }
-func constTrue() bool  { return true }
-
-func boolSource[B ui.BoolValue](v B) (read func() bool, dynamic bool, initial bool) {
-	switch x := any(v).(type) {
-	case bool:
-		if x {
-			return constTrue, false, true
-		}
-		return constFalse, false, false
-	case func() bool:
-		if x == nil {
-			return constFalse, false, false
-		}
-		m := ui.NewMemo(x)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[bool]:
-		if x == nil {
-			return constFalse, false, false
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[bool]:
-		if x == nil {
-			return constFalse, false, false
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[bool]:
-		if x == nil {
-			return constFalse, false, false
-		}
-		return x.Get, true, x.Peek()
-	default:
-		val := reflect.ValueOf(v).Bool()
-		if val {
-			return constTrue, false, true
-		}
-		return constFalse, false, false
-	}
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	if tok == nil {
-		return theme.TokensPtrFor(nil)
-	}
-	return tok
-}
-
-func resolveColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
-}
-
-func tryMountPassiveCanvas(target ui.Element, styleAttr s.Attr) (canvas ui.Element, ok bool) {
-	if !target.Valid() {
-		return ui.Element{}, false
-	}
-	defer func() {
-		if recover() != nil {
-			canvas = ui.Element{}
-			ok = false
-		}
-	}()
-	target.Children(func() {
-		canvas = ui.Box().
-			Style(styleAttr).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	return canvas, canvas.Valid()
-}
-
-type themeProbe struct {
-	baseTokens    ui.Reader[*theme.Tokens]
-	overrideTheme *ui.Signal[*ui.Theme]
-	alive         bool
-}
-
-func attachThemeProbe(host ui.Element, canvas ui.Element, draw func(p *ui.Painter, r ui.Rect, tok *theme.Tokens)) ui.Reader[*theme.Tokens] {
-	c := ui.Current()
-	tp := &themeProbe{
-		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
-		alive:         true,
-	}
-	ui.OnCleanup(func() { tp.alive = false })
-	if canvas.Valid() {
-		canvas.Draw(func(p *ui.Painter, r ui.Rect) {
-			if !tp.alive {
-				return
-			}
-			var nt *ui.Theme
-			if canvas.Valid() {
-				canvas.Children(func() {
-					nt = ui.Untrack(c.Theme)
-				})
-			}
-			baseTok := tp.baseTokens.Peek()
-			if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-				if prev := tp.overrideTheme.Peek(); prev == nil || *prev != *nt {
-					cp := *nt
-					c.Post(func() {
-						if tp.alive {
-							tp.overrideTheme.Set(&cp)
-						}
-					})
-				}
-			} else if tp.overrideTheme.Peek() != nil {
-				c.Post(func() {
-					if tp.alive {
-						tp.overrideTheme.Set(nil)
-					}
-				})
-			}
-			tok := resolvePaintTokens(baseTok, nt)
-			if draw != nil {
-				draw(p, r, tok)
-			}
-		})
-	}
-	if !host.Valid() {
-		return tp.baseTokens
-	}
-	return paintutil.ScopedTokens{Base: tp.baseTokens, Override: tp.overrideTheme}
-}
 
 // Fill returns the row background for its current interaction state.
 func Fill(tok theme.Tokens, selected, hovered, pressed bool) s.Color {
@@ -224,7 +91,7 @@ func RowStyle(tok theme.Tokens, indent float32, selected bool) s.Attr {
 // PaintFocus paints the navigation row keyboard focus outline over r.
 func PaintFocus(p *ui.Painter, r ui.Rect, tok theme.Tokens, radius float32) {
 	ring := tok.Focus
-	col := resolveColor(p.Theme(), ring.Ring)
+	col := paintutil.Color(p.Theme(), ring.Ring)
 	p.Border(r, col, ring.Width, radius)
 }
 
@@ -236,7 +103,7 @@ func PaintBlack(p *ui.Painter, r ui.Rect, tok theme.Tokens, radius float32, focu
 		return
 	}
 	if tok.HighContrast && selected {
-		edge := resolveColor(p.Theme(), tok.Selection.Border)
+		edge := paintutil.Color(p.Theme(), tok.Selection.Border)
 		p.Border(r, edge, 1, radius)
 	}
 }
@@ -254,7 +121,7 @@ func StyleIndented[S ui.BoolValue](row ui.Element, indent float32, selected S) u
 	if !row.Valid() {
 		return row
 	}
-	readSel, selDyn, initSel := boolSource(selected)
+	readSel, selDyn, initSel := readers.MemoBool(selected)
 	if selDyn {
 		row.Checked(readSel)
 	} else {
@@ -262,8 +129,8 @@ func StyleIndented[S ui.BoolValue](row ui.Element, indent float32, selected S) u
 	}
 	row.FocusRing(false)
 
-	overlayCanvas, _ := tryMountPassiveCanvas(row, navRowOverlayStyle)
-	tokens := attachThemeProbe(row, overlayCanvas, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens) {
+	overlayCanvas, _ := paintutil.PassiveCanvas(row, navRowOverlayStyle)
+	tokens := paintutil.ObserveThemeOn(overlayCanvas, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens) {
 		radius := tok.Radius.Control
 		focusVis := ui.Untrack(row.FocusVisible)
 		sel := ui.Untrack(readSel)
@@ -280,14 +147,15 @@ func StyleIndented[S ui.BoolValue](row ui.Element, indent float32, selected S) u
 	}))
 
 	if overlayCanvas.Valid() {
+		ui.OnCleanup(overlayCanvas.Remove)
 		type outlineSnap struct {
-			tok      *theme.Tokens
+			tok      uint64
 			focusVis bool
 			sel      bool
 		}
 		paintutil.RepaintOn(func() any {
 			return outlineSnap{
-				tok:      tokens.Get(),
+				tok:      paintutil.TokenStamp(tokens.Get()),
 				focusVis: row.FocusVisible(),
 				sel:      readSel(),
 			}

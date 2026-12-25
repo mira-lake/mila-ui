@@ -18,13 +18,16 @@ type LabelTip struct {
 // Mount attaches hover and focus-visible tooltip presentation to anchor without
 // adding a second accessible description.
 func (t LabelTip) Mount(anchor ui.Element, hovered ui.Reader[bool]) {
+	if !anchor.Valid() || readers.IsNil(hovered) || t.Text == nil {
+		return
+	}
 	open := ui.NewSignal(false).OwnedWrite()
 	dismissed := ui.NewSignal(false).OwnedWrite()
 	dwell := NewHoverDwell()
 	inView := anchor.InView(ui.InViewOptions{})
 	hidden := ui.Current().WindowHidden()
 
-	available := func() bool { return !hidden.Get() && inView.Get() && !t.Blocked() }
+	available := func() bool { return !hidden.Get() && inView.Get() && (t.Blocked == nil || !t.Blocked()) }
 	showAfterHover := func() {
 		if hovered.Peek() && !dismissed.Peek() && ui.Untrack(available) {
 			open.Set(true)

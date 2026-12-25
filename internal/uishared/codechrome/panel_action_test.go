@@ -169,3 +169,41 @@ func TestReadOnlyPanelInterruptedPress(t *testing.T) {
 		t.Fatal("the host lost its bar observer")
 	}
 }
+
+func TestPanelActionGuardsTargetAndPreservesObserver(t *testing.T) {
+	var b ui.Element
+	gen := uint64(1)
+	clicks, observed := 0, 0
+	tt := newChromeTester(t, 200, 100, theme.AppearanceLight, func() {
+		ui.Column().Style(s.Padding(12)).Children(func() {
+			b = ui.ButtonBase().Style(s.Size(80, 28), s.HitSlop(8)).ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerDown {
+					observed++
+				}
+			})
+			PanelRenderer{Generation: func() uint64 { return gen }}.action(b, func() { clicks++ })
+		})
+	})
+	pt := b.Bounds().Center()
+	edge := ui.Point{X: b.Bounds().X - 3, Y: pt.Y}
+	tt.Press(pt, 0)
+	gen++
+	tt.Release(edge)
+	b.Focus()
+	tt.Frame()
+	tt.KeyPress(0, ui.KeySpace)
+	gen++
+	tt.KeyUp(0, ui.KeySpace)
+	if clicks != 0 {
+		t.Fatalf("stale target activated %d times", clicks)
+	}
+	tt.Press(pt, 0)
+	tt.Release(edge)
+	if clicks != 1 || observed != 2 {
+		t.Errorf("fresh release clicks=%d observed presses=%d", clicks, observed)
+	}
+	tt.Key(0, ui.KeySpace)
+	if clicks != 2 {
+		t.Errorf("fresh Space: clicks=%d", clicks)
+	}
+}

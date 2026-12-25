@@ -400,9 +400,9 @@ func paintSwitchTrackFace(p *ui.Painter, r ui.Rect, trackRadius float32, st swit
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	trackColor := resolveColor(p, st.colors.Track)
-	edge := resolveColor(p, st.colors.Edge)
-	glow := resolveColor(p, st.colors.PressGlow)
+	trackColor := paintutil.PainterColor(p, nil, st.colors.Track)
+	edge := paintutil.PainterColor(p, nil, st.colors.Edge)
+	glow := paintutil.PainterColor(p, nil, st.colors.PressGlow)
 	if st.disabled || st.busy {
 		glow = s.Transparent
 	}
@@ -438,17 +438,17 @@ func paintSwitchThumbFace(p *ui.Painter, r ui.Rect, thumbSize, inset, travel flo
 	if !st.disabled && !st.busy && st.swell > 0.02 {
 		lift := min(float32(1), st.swell)
 		if sh := st.colors.ThumbShadow; sh.Color.A != 0 {
-			sh.Color = resolveColor(p, sh.Color).Alpha(lift)
+			sh.Color = paintutil.PainterColor(p, nil, sh.Color).Alpha(lift)
 			sh.Paint(p, thumbRect, thumbRadius)
 		}
 	}
-	thumbColor := resolveColor(p, st.colors.Thumb)
+	thumbColor := paintutil.PainterColor(p, nil, st.colors.Thumb)
 	if thumbColor.A != 0 {
 		p.Fill(thumbRect, thumbColor, thumbRadius)
 	}
 	if !st.disabled && !st.busy && st.swell > 0.02 {
 		lift := min(float32(1), st.swell)
-		if rim := resolveColor(p, st.colors.ThumbRim); rim.A != 0 {
+		if rim := paintutil.PainterColor(p, nil, st.colors.ThumbRim); rim.A != 0 {
 			p.Border(thumbRect, rim.Alpha(lift), theme.BorderWidthBase, thumbRadius)
 		}
 	}
