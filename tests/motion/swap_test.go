@@ -817,3 +817,39 @@ func TestTextSwapStaticConstantMeasuredWidthStabilityAndCallerDraw(t *testing.T)
 		}
 	})
 }
+
+func TestTextSwapRenderClearsDisabledStateOnUnmount(t *testing.T) {
+	label := ui.NewSignal("First")
+	mounted := ui.NewSignal(true)
+	branchDisabled := ui.NewSignal(true)
+	var ctrl *motion.TextSwapController
+
+	h := testkit.New(t, func() {
+		owner := ui.Column().Style(s.Size(200, 80))
+		ctrl = motion.NewTextSwap(owner, label, motion.TextSwapStepOptions{
+			Duration: 200 * time.Millisecond,
+		})
+		owner.Children(func() {
+			ui.Show(mounted, func() {
+				ui.Box().Disabled(branchDisabled.Get).Children(func() {
+					ctrl.Render(motion.TextSwapOptions{})
+				})
+			})
+		})
+	}, testkit.WithSize(200, 80))
+
+	// Paint once while mounted in a disabled branch, then unmount it.
+	h.Frame()
+	mounted.Set(false)
+	h.Frame()
+
+	// Remount in an enabled branch and immediately update text before the next paint.
+	branchDisabled.Set(false)
+	mounted.Set(true)
+	label.Set("Second")
+	h.Frame()
+	if !ctrl.Active().Peek() {
+		t.Fatal("stale renderDisabled suppressed swap after disabled render branch unmounted")
+	}
+	h.Settle(time.Second)
+}

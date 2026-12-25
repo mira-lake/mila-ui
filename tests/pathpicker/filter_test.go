@@ -316,3 +316,89 @@ func TestBrowserAlternatingFilterSelectionFavoritesAndHidden(t *testing.T) {
 		t.Fatal("clearing Favorites left stale favorite state")
 	}
 }
+
+func TestPopoverAndCreateRowAvoidRedundantRemounts(t *testing.T) {
+	const dir = "/projects"
+
+	t.Run("popover row navigation keeps header and quick places mounted", func(t *testing.T) {
+		val := ui.NewSignal(dir + "/")
+		state := pathpicker.NewState(dir)
+		defer state.Close()
+		state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+			Path: dir,
+			Entries: []pathpicker.Entry{
+				{Name: "alpha", IsDir: true},
+				{Name: "beta", IsDir: true},
+			},
+		})
+		tt := newEnTester(t, func() {
+			pathpicker.PathInput(val, state, pathpicker.InputOptions{
+				Options: pathpicker.Options{
+					Favorites: func() []pathpicker.Place { return []pathpicker.Place{{Label: "Fav", Path: "/fav"}} },
+				},
+			})
+		}, 780, 540)
+
+		focusOmnibar(t, tt)
+		tt.Key(0, ui.KeyDown)
+		base := len(tt.Remakes())
+
+		tt.Key(0, ui.KeyDown)
+		for _, r := range tt.Remakes()[base:] {
+			if r.Remade() && strings.Contains(r.At, "popover.go:") {
+				t.Fatalf("moving active row remounted popover subtree at %s", r.At)
+			}
+		}
+	})
+
+	t.Run("inline create row typing keeps action buttons mounted", func(t *testing.T) {
+		state := pathpicker.NewState(dir)
+		defer state.Close()
+		state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+			Path:    dir,
+			Entries: []pathpicker.Entry{{Name: "existing", IsDir: true}},
+		})
+		tt := newEnTester(t, func() {
+			pathpicker.Browser(state, pathpicker.Options{
+				OnCreateDirectory: func(pathpicker.CreateRequest) {},
+			})
+		}, 780, 540)
+
+		state.BeginCreateFolder("a")
+		tt.Frame()
+		base := len(tt.Remakes())
+
+		tt.Type("b")
+		for _, r := range tt.Remakes()[base:] {
+			if r.Remade() && strings.Contains(r.At, "create_row.go:") {
+				t.Fatalf("typing valid folder name remounted create_row buttons at %s", r.At)
+			}
+		}
+	})
+
+	t.Run("typing during deferred load keeps loading skeleton mounted", func(t *testing.T) {
+		state := pathpicker.NewState(dir)
+		defer state.Close()
+		var loads []pathpicker.LoadRequest
+		tt := newEnTester(t, func() {
+			pathpicker.Browser(state, pathpicker.Options{
+				Mode: pathpicker.ModeFile,
+				OnLoadDirectory: func(req pathpicker.LoadRequest) {
+					loads = append(loads, req)
+				},
+			})
+		}, 780, 540)
+		if len(loads) != 1 {
+			t.Fatalf("expected 1 in-flight load, got %d", len(loads))
+		}
+
+		focusOmnibar(t, tt)
+		base := len(tt.Remakes())
+		tt.Type("abc")
+		for _, r := range tt.Remakes()[base:] {
+			if r.Remade() && strings.Contains(r.At, "viewport.go:") {
+				t.Fatalf("typing while directory is loading remounted loading skeleton at %s", r.At)
+			}
+		}
+	})
+}

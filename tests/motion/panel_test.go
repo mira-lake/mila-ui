@@ -994,3 +994,73 @@ func TestPanelRevealStaticConstantAndNonClobberingWatchDisabled(t *testing.T) {
 		}
 	})
 }
+
+func TestPanelRevealPushReanimatesAfterDisabledCloseAndReenable(t *testing.T) {
+	open := ui.NewSignal(true)
+	disabled := ui.NewSignal(false)
+	var panelEl ui.Element
+
+	h := testkit.New(t, func() {
+		ui.Row().Disabled(disabled.Get).Style(s.Width(600), s.Height(240)).Children(func() {
+			ui.Box().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill))
+			panelEl = motion.PanelReveal(open, motion.PanelRevealOptions{
+				Edge: motion.PanelEdgeRight,
+				Size: 200,
+			}, func() {
+				ui.Text("Inspector")
+			})
+		})
+	}, testkit.WithSize(600, 240))
+
+	// Disable while settled open, close while disabled, then re-enable while closed.
+	disabled.Set(true)
+	h.Frame()
+	open.Set(false)
+	h.Frame()
+	disabled.Set(false)
+	h.Frame()
+	h.Frame()
+
+	// Reopening after re-enable should animate from closed instead of snapping.
+	open.Set(true)
+	h.Frame()
+	w := panelEl.Bounds().W
+	if !h.MotionPending() || w >= 199 {
+		t.Fatalf("expected animated reopen after re-enable, got width=%.1f motionPending=%v", w, h.MotionPending())
+	}
+	h.Settle(time.Second)
+	if got := panelEl.Bounds().W; math.Abs(float64(got-200)) > 1 {
+		t.Fatalf("settled width = %.1f, want 200", got)
+	}
+}
+
+func TestWatchDisabledRemovesProbeOnUnmount(t *testing.T) {
+	shown := ui.NewSignal(true)
+	open := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
+	var host ui.Element
+
+	h := testkit.New(t, func() {
+		host = ui.Box().Disabled(disabled.Get).Style(s.Size(120, 40))
+		ui.Show(shown, func() {
+			ctrl := motion.NewPanelReveal(host, open, motion.PanelRevealStepOptions{})
+			ctrl.WatchDisabled(host)
+		})
+	}, testkit.WithSize(160, 80))
+
+	for range 20 {
+		shown.Set(false)
+		h.Frame()
+		shown.Set(true)
+		h.Frame()
+	}
+	shown.Set(false)
+	h.Frame()
+
+	before := h.Stats().Painted
+	disabled.Set(true)
+	h.Frame()
+	if delta := h.Stats().Painted - before; delta > 4 {
+		t.Fatalf("leaked disabled probe children on host: repaint painted %d nodes (want <= 4)", delta)
+	}
+}

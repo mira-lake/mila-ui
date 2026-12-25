@@ -314,21 +314,26 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 		syncItems(readItems(), readLimit(), readExpanded())
 	})
 
-	// Track items/window inputs via a revision counter so Watch never retains an
-	// old []Item slice in its previous value and never writes signals inside compute.
+	// Track items/window inputs via a memo-backed revision counter so Watch never
+	// retains an old []Item slice in its previous value, never writes signals
+	// inside compute, and ignores unrelated WindowHidden transitions while still
+	// remaining reactive when callers supply static inputs.
 	var (
 		pendingItems []Item
 		pendingLim   int
 		pendingExp   bool
 		itemsGen     uint64
 	)
-	ui.Watch(func() uint64 {
-		_ = winHidden.Get()
+	syncMemo := ui.NewMemo(func() uint64 {
 		pendingItems = readItems()
 		pendingLim = readLimit()
 		pendingExp = readExpanded()
 		itemsGen++
 		return itemsGen
+	})
+	ui.Watch(func() uint64 {
+		_ = winHidden.Get()
+		return syncMemo.Get()
 	}, func(_, _ uint64) {
 		all := pendingItems
 		pendingItems = nil
@@ -337,6 +342,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 		}
 		syncItems(all, pendingLim, pendingExp)
 	})
+	pendingItems = nil
 
 	initSel := ui.Untrack(readSelectedID)
 	selSig := ui.NewSignal(initSel).OwnedWrite()

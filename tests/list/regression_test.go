@@ -315,3 +315,47 @@ func TestRevealClearedAfterCommitDoesNotRestealScrollOnDataRevision(t *testing.T
 		t.Fatalf("later data revision stole scroll back to old Reveal target: ok=%v row=%+v", ok, row0After)
 	}
 }
+
+func TestListWindowHiddenPreservesCustomSlots(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		dynamic bool
+	}{
+		{"static items with static Expanded", false},
+		{"dynamic signal items", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			leadingMounts, trailingMounts, actionsMounts := 0, 0, 0
+			items := []list.Item{
+				{
+					ID:       "row-1",
+					Title:    "Alpha",
+					Leading:  func() { leadingMounts++; ui.Text("L") },
+					Trailing: func() { trailingMounts++; ui.Text("T") },
+					Actions:  func() { actionsMounts++; ui.Text("A") },
+				},
+			}
+			itemsSig := ui.NewSignalFunc(items, nil)
+			var st list.State
+			h := testkit.New(t, func() {
+				if tc.dynamic {
+					list.List(&st, itemsSig, list.Options{})
+				} else {
+					list.List(&st, items, list.Options{Expanded: prop.True})
+				}
+			}, testkit.WithSize(420, 200))
+
+			initL, initT, initA := leadingMounts, trailingMounts, actionsMounts
+			h.SetWindowHidden(true)
+			h.Frame()
+			h.SetWindowHidden(false)
+			h.Frame()
+
+			if leadingMounts != initL || trailingMounts != initT || actionsMounts != initA {
+				t.Fatalf("WindowHidden toggle remounted custom slots: before=(%d,%d,%d) after=(%d,%d,%d)",
+					initL, initT, initA, leadingMounts, trailingMounts, actionsMounts)
+			}
+			h.AssertClean()
+		})
+	}
+}
