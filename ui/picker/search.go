@@ -130,7 +130,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 			}
 			if in != nil && in.Valid() && ui.Untrack(in.Element.Focused) {
 				nav.filterActive.Set(true)
-				nav.ptrGate.Reset()
+				nav.skipNextMove = true
 				nav.openSig.Set(true)
 			}
 		},
@@ -274,7 +274,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 			Offset:     selectPopupGap,
 			EdgeMargin: selectPopupEdge,
 		}, func(panel ui.Element) {
-			nav.bindPanel(panel)
+			nav.bindPanel(panel, nil)
 
 			panel.Role(ui.RoleListBox).KeepFocus()
 			mount.BindLabel(panel, o.Label)
@@ -442,12 +442,6 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 								case ui.PointerCancel:
 									primaryPressed = false
 									blockClick = false
-								}
-							})
-
-							item.OnHover(func(inHover bool) {
-								if inHover && nav.canHover() {
-									nav.activeID.Set(optID)
 								}
 							})
 
