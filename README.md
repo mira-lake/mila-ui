@@ -236,7 +236,10 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [x/quotapool](x/quotapool) | Multi-provider subscription quota pool rails, indicators, and detail cards |
 | | [x/sidebar](x/sidebar) | Grouped, icon-rail, nested tree, accordion, and connected sidebars |
 | | [x/composer](x/composer) | Multiline AI input with references, attachments, execution controls and queue orchestration. Complete composition in Composer-07. |
-| | [x/threadpanel](x/threadpanel) | Session launch/conversation canvas, companion pane, and workspace inspectors (`Overview`, `Files`, `Changes`, `Git`, `Artifacts`, `Collaboration`) |
+| | [x/filepanel](x/filepanel) | Workspace file browser, multi-file editor tabs, and standalone single-file view (`Panel`, `View`) |
+| | [x/changespanel](x/changespanel) | Multi-file diff stream, revision-bound review tracking, inline review notes, and standalone diff view (`Panel`, `DiffView`) |
+| | [x/sessioncanvas](x/sessioncanvas) | Primary session reading and virtualized canvases, inline replies, launch dissolve, floating companion panes, environment footer, and cache policy control |
+| | [x/threadpanel](x/threadpanel) | Session overview, Git status/history, multi-version artifacts, and three-layer collaboration inspector panels (`Overview`, `GitPanel`, `ArtifactsPanel`, `CollaborationPanel`) |
 
 ## AI Agents: Skill & Local MCP
 

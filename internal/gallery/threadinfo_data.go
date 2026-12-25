@@ -61,10 +61,10 @@ type threadInfoCollaborator struct {
 	Completed         bool
 	Duration          string
 	TotalDuration     string
-	Relation          threadpanel.CollabRelation
-	Subscription      threadpanel.CollabSubscription
-	DeliveryMode      threadpanel.CollabDeliveryMode
-	Origin            threadpanel.CollabOrigin
+	Relation          session.CollabRelation
+	Subscription      session.CollabSubscription
+	DeliveryMode      session.CollabDeliveryMode
+	Origin            session.CollabOrigin
 	Runtime           session.RuntimeKind
 	Worktree          string
 }
@@ -73,38 +73,38 @@ var threadInfoCollaborators = []threadInfoCollaborator{
 	{
 		ID: "revision", Title: "ChildRevision", Provider: brands.OpenAI,
 		Tone: session.Running, Duration: "1m 12s",
-		Relation: threadpanel.CollabRelationChildSession, Subscription: threadpanel.CollabSubscriptionSubscribed,
-		DeliveryMode: threadpanel.CollabDeliveryQueued, Runtime: session.RuntimeAgent, Worktree: "feat/review-markers",
+		Relation: session.CollabRelationChildSession, Subscription: session.CollabSubscriptionSubscribed,
+		DeliveryMode: session.CollabDeliveryQueued, Runtime: session.RuntimeAgent, Worktree: "feat/review-markers",
 	},
 	{
 		ID: "visual", Parent: "revision", Title: "TreeVisual", Provider: brands.Gemini,
 		Tone: session.Idle, Completed: true, TotalDuration: "46s",
-		Relation: threadpanel.CollabRelationSubagent, Subscription: threadpanel.CollabSubscriptionSubscribed,
-		DeliveryMode: threadpanel.CollabDeliveryImmediate,
+		Relation: session.CollabRelationSubagent, Subscription: session.CollabSubscriptionSubscribed,
+		DeliveryMode: session.CollabDeliveryImmediate,
 	},
 	{
 		ID: "keyboard", Parent: "revision", Title: "ChildKeyboard", Provider: brands.Claude,
 		Tone: session.Running, Duration: "54s",
-		Relation: threadpanel.CollabRelationChildSession, Subscription: threadpanel.CollabSubscriptionSubscribed,
-		DeliveryMode: threadpanel.CollabDeliveryQueued, Runtime: session.RuntimeCLI,
+		Relation: session.CollabRelationChildSession, Subscription: session.CollabSubscriptionSubscribed,
+		DeliveryMode: session.CollabDeliveryQueued, Runtime: session.RuntimeCLI,
 	},
 	{
 		ID: "regression", Parent: "keyboard", Title: "TreeRegression", Provider: brands.OpenAI,
 		Tone: session.Running, Duration: "22s",
-		Relation: threadpanel.CollabRelationSubagent, Subscription: threadpanel.CollabSubscriptionSubscribed,
-		DeliveryMode: threadpanel.CollabDeliveryImmediate,
+		Relation: session.CollabRelationSubagent, Subscription: session.CollabSubscriptionSubscribed,
+		DeliveryMode: session.CollabDeliveryImmediate,
 	},
 	{
 		ID: "architecture", Title: "TreeArchitecture", Provider: brands.Claude,
 		Tone: session.Waiting, Duration: "38s",
-		Relation: threadpanel.CollabRelationSubagent, Subscription: threadpanel.CollabSubscriptionSubscribed,
-		DeliveryMode: threadpanel.CollabDeliveryImmediate,
+		Relation: session.CollabRelationSubagent, Subscription: session.CollabSubscriptionSubscribed,
+		DeliveryMode: session.CollabDeliveryImmediate,
 	},
 	{
 		ID: "terminology", Title: "TreeTerminology", Provider: brands.Kimi,
 		Tone: session.Idle, Completed: true, TotalDuration: "31s",
-		Relation: threadpanel.CollabRelationChildSession, Subscription: threadpanel.CollabSubscriptionUnwatched,
-		Origin: threadpanel.CollabOriginFork, Runtime: session.RuntimeAgent,
+		Relation: session.CollabRelationChildSession, Subscription: session.CollabSubscriptionUnwatched,
+		Origin: session.CollabOriginFork, Runtime: session.RuntimeAgent,
 	},
 }
 

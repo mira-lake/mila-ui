@@ -136,10 +136,9 @@ var ambientMotionDefaults = map[string]int{
 	"x/taskcard/sent.go sentCall":                                    1,
 	"x/quotapool/motion.go observeHost":                              1,
 	"x/composer/binding.go observeHostGate":                          1,
-	"x/threadpanel/chrome.go renderPromoteTabIconButton":             1,
+	"x/filepanel/location.go (*fileRevealState).bindHost":            1,
+	"x/sessioncanvas/launch_canvas.go LaunchCanvas":                  1,
 	"x/threadpanel/collaboration.go CollaborationPanel":              1,
-	"x/threadpanel/file_location.go (*fileRevealState).bindHost":     1,
-	"x/threadpanel/launch_canvas.go LaunchCanvas":                    1,
 	"x/threadpanel/overview_sections.go renderOverviewCollaboration": 1,
 }
 

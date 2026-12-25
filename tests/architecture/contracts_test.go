@@ -70,8 +70,9 @@ var responsibilityLayer = map[string]int{
 	"internal/uishared/dragmotion": 0, "internal/uishared/keyutil": 0, "internal/uishared/uimath": 0,
 	"internal/uishared/paintutil": 0, "internal/uishared/readers": 0, "internal/uishared/seamdivider": 0, "internal/uishared/searchmatch": 0,
 	"internal/uishared/spinnerpaint": 0, "internal/uishared/tablecolumns": 0, "internal/uishared/terrainnative": 0, "internal/uishared/textmeasure": 0,
-	"internal/uishared/navrow": 2,
-	"ui/backdrop":              1, "ui/divider": 1, "ui/editabletext": 1, "ui/badge": 1, "ui/button": 1, "ui/checkbox": 1, "ui/codeinput": 1, "ui/floatinput": 1, "ui/holdbutton": 1, "ui/input": 1, "ui/link": 1, "ui/numberinput": 1, "ui/pixelbutton": 1, "ui/slideconfirm": 1, "ui/undobutton": 1,
+	"internal/uishared/navrow":      2,
+	"internal/uishared/panelchrome": 3,
+	"ui/backdrop":                   1, "ui/divider": 1, "ui/editabletext": 1, "ui/badge": 1, "ui/button": 1, "ui/checkbox": 1, "ui/codeinput": 1, "ui/floatinput": 1, "ui/holdbutton": 1, "ui/input": 1, "ui/link": 1, "ui/numberinput": 1, "ui/pixelbutton": 1, "ui/slideconfirm": 1, "ui/undobutton": 1,
 	"ui/checkboxcard": 1, "ui/progressring": 1, "ui/radiocard": 1, "ui/scrollprogress": 1, "ui/segmented": 1, "ui/shortcut": 1, "ui/skeleton": 1, "ui/spinner": 1, "ui/slider": 1, "ui/status": 1,
 	"ui/expandabletext": 1, "ui/taginput": 2, "ui/spoiler": 1, "ui/tag": 1, "ui/textarea": 1, "ui/toggle": 1,
 	"ui/breadcrumb": 2, "ui/card": 2, "ui/checklist": 2, "ui/colorpicker": 2, "ui/descriptions": 2,
@@ -188,6 +189,8 @@ func isStdlibImportPath(dependency string) bool {
 // and shared internal library layers).
 var xDependencies = map[string][]string{
 	// Base layer (no x/* dependencies).
+	"changespanel": nil,
+	"filepanel":    nil,
 	"inlineedit":   nil,
 	"machineview":  nil,
 	"messagenav":   nil,
@@ -201,12 +204,13 @@ var xDependencies = map[string][]string{
 	"toolcall":     nil,
 	"working":      nil,
 	// Dependent layer.
-	"approval":    {"toolcall"},
-	"composer":    {"meter", "sendbutton"},
-	"quotapool":   {"meter"},
-	"sidebar":     {"session"},
-	"taskcard":    {"session", "toolcall"},
-	"threadpanel": {"session", "speechbubble", "todo"},
+	"approval":      {"toolcall"},
+	"composer":      {"meter", "sendbutton"},
+	"quotapool":     {"meter"},
+	"sessioncanvas": {"session", "speechbubble", "todo"},
+	"sidebar":       {"session"},
+	"taskcard":      {"session", "toolcall"},
+	"threadpanel":   {"session"},
 }
 
 func xDependenciesProblems(deps map[string][]string) []string {

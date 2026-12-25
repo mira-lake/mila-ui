@@ -873,7 +873,7 @@ threadpanel.GitPanel(&state.Git, data, threadpanel.GitOptions{
 }).Key("thread-git").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
 	case "ThreadInfo-03":
 		return `// Retain state.Changes per panel and publish revision-stamped snapshots through data.
-threadpanel.ChangesPanel(&state.Changes, data, threadpanel.ChangesOptions{
+changespanel.Panel(&state.Changes, data, changespanel.Options{
 	Width:             360,
 	Prefs:             &prefs.Changes,
 	OnPrefsChange:     saveChangesPrefs,
@@ -890,7 +890,7 @@ threadpanel.ChangesPanel(&state.Changes, data, threadpanel.ChangesOptions{
 	OnSendNotes:       sendNotesToChat,
 	OnOpenInWorkspace: openFile,
 	OnOpenExternal:    revealFile,
-}).Key("thread-changes").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
+}).Key("thread-changes").Style(style.Width(360))`, "examples/changespanel/changespanel.go", true
 	}
 	return "", "", false
 }

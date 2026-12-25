@@ -26,6 +26,8 @@ func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 		{"CodeBlock-11", "CodeBlock-11", "ui/codeblock", "[3]codeblock.State", ""},
 		{"ProjectNavigation-01", "ProjectNavigation-01", "x/sidebar", "sidebar.Sidebar(", ""},
 		{"Sidebar-09", "Sidebar-09", "x/sidebar", "GuideRowHeight: 34", "session.StatusDot"},
+		{"ThreadInfo-03", "ThreadInfo-03", "x/changespanel", "changespanel.Panel(", "threadpanel."},
+		{"ThreadInfo-05", "ThreadInfo-05", "x/filepanel", "filepanel.Panel(", "threadpanel."},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			var got componentExample

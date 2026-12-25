@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	threadinfoexamples "github.com/mira-lake/mila-ui/examples/threadinfo"
-	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
@@ -80,45 +79,6 @@ func TestThreadInfoExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ThreadInfo-03", func(t *testing.T) {
-		ui.TakeTurn(t)
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-		var state threadinfoexamples.PanelState
-		var prefs threadinfoexamples.PanelPrefs
-		snapshot := threadpanel.ChangesData{
-			Scope:        threadpanel.ChangeScopeUncommitted,
-			BaseLabel:    "main",
-			HeadLabel:    "Worktree",
-			RootPath:     "/workspace/app",
-			AllowStaging: true,
-			Files: []threadpanel.ChangeFile{
-				{Path: "view.go", Revision: "rev-1", Added: 4, Deleted: 1, Language: "go", OldText: "package p\n", NewText: "package p\n// updated\n"},
-			},
-		}
-		data := ui.NewSignal(&snapshot)
-		tt := ui.NewTester(func() {
-			theme.AdoptAppearance(app)
-			ui.Column().Style(style.Height(600), style.Padding(theme.SpaceGroup)).Children(func() {
-				threadinfoexamples.ThreadInfo03(
-					&state, &prefs, data,
-					func(threadpanel.ChangesPrefs) {}, func(threadpanel.ChangeScope) {},
-					func(string) {}, func(string) {}, func(string) {}, func(string) {},
-					func(string, string, bool) {}, func(threadpanel.ChangeSelectionRef) {},
-					func(threadpanel.ChangeReviewNote) {}, func(threadpanel.ChangeReviewNote) {},
-					func(string) {}, func([]threadpanel.ChangeReviewNote) {},
-					func(string) {}, func(string) {},
-				)
-			})
-		}, 960, 640)
-		defer tt.Close()
-		tt.SetLocale("en")
-		tt.Frame()
-
-		if !tt.HasText("view.go") {
-			t.Fatalf("missing changed file in ChangesPanel: %v", tt.Texts())
-		}
-	})
-
 	t.Run("ThreadInfo-04", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
@@ -157,46 +117,6 @@ func TestThreadInfoExamplesSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("ThreadInfo-05", func(t *testing.T) {
-		ui.TakeTurn(t)
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-		var state threadinfoexamples.PanelState
-		var prefs threadinfoexamples.PanelPrefs
-		snapshot := threadpanel.FilesData{
-			RootPath:  "/workspace/app",
-			OpenFiles: []string{"README.md"},
-			Tree: []*filetree.FileNode{
-				{ID: "readme", Name: "README.md", Path: "README.md"},
-			},
-			Document: &threadpanel.FileDocument{
-				Path:     "README.md",
-				Revision: "r1",
-				Language: "markdown",
-				Content:  "# Workspace\n\nFiles panel example.\n",
-			},
-		}
-		data := ui.NewSignal(&snapshot)
-		tt := ui.NewTester(func() {
-			theme.AdoptAppearance(app)
-			ui.Column().Style(style.Size(style.Fill), style.Padding(theme.SpaceGroup)).Children(func() {
-				threadinfoexamples.ThreadInfo05(
-					&state, &prefs, data,
-					func(threadpanel.FilesPrefs) {},
-					func(string) {}, func(string) {}, func([]string) {},
-					func(string) {}, func(string) {},
-					func(string, string) {}, func(string, string) {}, func(string) {},
-				)
-			})
-		}, 960, 640)
-		defer tt.Close()
-		tt.SetLocale("en")
-		tt.Frame()
-
-		if !tt.HasText("README.md") {
-			t.Fatalf("missing open file tab in FilesPanel: %v", tt.Texts())
-		}
-	})
-
 	t.Run("ThreadInfo-06", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
@@ -206,9 +126,9 @@ func TestThreadInfoExamplesSmoke(t *testing.T) {
 			CurrentID: "current",
 			Now:       now,
 			Members: []threadpanel.CollabMember{
-				{ID: "parent", Title: "Planning", Relation: threadpanel.CollabRelationParent, Tone: session.Idle},
-				{ID: "current", ParentID: "parent", Title: "Review markers", Relation: threadpanel.CollabRelationCurrent, Tone: session.Running},
-				{ID: "worker", ParentID: "current", Title: "Lint sweep", Relation: threadpanel.CollabRelationSubagent, Subscription: threadpanel.CollabSubscriptionSubscribed, Tone: session.Running, CanStop: true},
+				{ID: "parent", Title: "Planning", Relation: session.CollabRelationParent, Tone: session.Idle},
+				{ID: "current", ParentID: "parent", Title: "Review markers", Relation: session.CollabRelationCurrent, Tone: session.Running},
+				{ID: "worker", ParentID: "current", Title: "Lint sweep", Relation: session.CollabRelationSubagent, Subscription: session.CollabSubscriptionSubscribed, Tone: session.Running, CanStop: true},
 			},
 		}
 		data := ui.NewSignal(&snapshot)

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/holdbutton"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -123,7 +124,7 @@ func renderCollabRow(state *CollaborationState, spec collabRowMountSpec, o Colla
 	}
 	readRuntimeKind := func() session.RuntimeKind {
 		lv := readLive()
-		return effectiveCollabRuntime(CollabRelation(lv.entry.Relation), lv.member.Runtime)
+		return effectiveCollabRuntime(session.CollabRelation(lv.entry.Relation), lv.member.Runtime)
 	}
 	readElapsed := func() string {
 		lv := readLive()
@@ -145,9 +146,9 @@ func renderCollabRow(state *CollaborationState, spec collabRowMountSpec, o Colla
 		lv := readLive()
 		m := lv.member
 		relationText := collabRelationTag(locale, lv.entry, lv.section, lv.mixedLayer3)
-		originText := collabOriginLabel(locale, m.Origin)
+		originText := panelchrome.CollabOriginLabel(locale, string(m.Origin))
 		subSummary := collabSubscriptionSummary(locale, lv.entry)
-		runtimeText := session.RuntimeText(effectiveCollabRuntime(CollabRelation(lv.entry.Relation), m.Runtime), "")
+		runtimeText := session.RuntimeText(effectiveCollabRuntime(session.CollabRelation(lv.entry.Relation), m.Runtime), "")
 		return buildCollabDescription(readStatusText(), relationText, originText, subSummary, runtimeText, m.Worktree, readElapsed(), readMoreText())
 	}
 
@@ -208,7 +209,7 @@ func renderCollabRowLeading(state *CollaborationState, spec collabRowMountSpec, 
 		if lv.member.ProviderIcon != nil {
 			return lv.member.ProviderIcon
 		}
-		rel := CollabRelation(lv.entry.Relation)
+		rel := session.CollabRelation(lv.entry.Relation)
 		return collabFallbackIcon(rel, effectiveCollabRuntime(rel, lv.member.Runtime))
 	}
 	renderCollabProviderIconLive(
@@ -237,7 +238,7 @@ func renderCollabRowTitleAndTags(
 		}
 	})
 	isParent := ui.NewMemo(func() bool {
-		return CollabRelation(readLive().entry.Relation) == CollabRelationParent
+		return session.CollabRelation(readLive().entry.Relation) == session.CollabRelationParent
 	})
 	hasWorktree := ui.NewMemo(func() bool {
 		return readLive().member.Worktree != ""
@@ -312,7 +313,7 @@ func renderCollabRowTrailing(
 			if !lv.cols.ShowRuntimeTags || !lv.cols.HasRuntime {
 				return 0
 			}
-			if effectiveCollabRuntime(CollabRelation(lv.entry.Relation), lv.member.Runtime) != "" {
+			if effectiveCollabRuntime(session.CollabRelation(lv.entry.Relation), lv.member.Runtime) != "" {
 				return 1
 			}
 			return 2
@@ -401,13 +402,13 @@ func renderCollabRowTrailing(
 		}
 		if sk.showToggle {
 			subShortLabel := func() string {
-				if CollabSubscription(readLive().entry.Subscription) == CollabSubscriptionSubscribed {
+				if session.CollabSubscription(readLive().entry.Subscription) == session.CollabSubscriptionSubscribed {
 					return panelTextFor(spec.locale, "threadPanelCollabUnsubscribe", nil)
 				}
 				return panelTextFor(spec.locale, "threadPanelCollabSubscribe", nil)
 			}
 			subIcon := func() *ui.SVG {
-				if CollabSubscription(readLive().entry.Subscription) == CollabSubscriptionSubscribed {
+				if session.CollabSubscription(readLive().entry.Subscription) == session.CollabSubscriptionSubscribed {
 					return icons.BellOff()
 				}
 				return icons.Bell()
@@ -423,7 +424,7 @@ func renderCollabRowTrailing(
 				},
 			}).Key("toggle-sub").Tooltip(subShortLabel), func() {
 				state.hoverScope.Dismiss()
-				nextSub := CollabSubscription(peekLive().entry.Subscription) != CollabSubscriptionSubscribed
+				nextSub := session.CollabSubscription(peekLive().entry.Subscription) != session.CollabSubscriptionSubscribed
 				o.OnToggleSubscription(id, nextSub)
 			})
 			btn.IgnoreInput(func() bool { return !reveal() })
@@ -552,8 +553,8 @@ func renderCollabProviderIconLive(readIcon func() *ui.SVG, hovered ui.Reader[boo
 		Style(s.Width(collabProviderIconSize), s.Height(collabProviderIconSize), s.NoShrink(true), s.TextColor(ink)).AccessHidden(true)
 }
 
-func collabFallbackIcon(rel CollabRelation, runtime session.RuntimeKind) *ui.SVG {
-	if rel == CollabRelationSubagent {
+func collabFallbackIcon(rel session.CollabRelation, runtime session.RuntimeKind) *ui.SVG {
+	if rel == session.CollabRelationSubagent {
 		return icons.Bot()
 	}
 	switch runtime {
@@ -616,84 +617,25 @@ func collabRowOverlayBg(tok theme.Tokens, selected, hovered, pressed bool) s.Col
 	}
 }
 
-func collabRelationLabel(locale string, rel CollabRelation) string {
-	switch rel {
-	case CollabRelationParent:
-		return panelTextFor(locale, "threadPanelCollabRelationParent", nil)
-	case CollabRelationCurrent:
-		return panelTextFor(locale, "threadPanelCollabRelationCurrent", nil)
-	case CollabRelationSibling:
-		return panelTextFor(locale, "threadPanelCollabRelationSibling", nil)
-	case CollabRelationChildSession:
-		return panelTextFor(locale, "threadPanelCollabRelationChildSession", nil)
-	case CollabRelationSubagent:
-		return panelTextFor(locale, "threadPanelCollabRelationSubagent", nil)
-	default:
-		return ""
-	}
-}
-
 // collabRelationTag returns a localized relation label for row accessibility
 // descriptions where the section heading does not already imply the row's kind.
 func collabRelationTag(locale string, entry threadcore.CollabEntry, section collabRowSection, mixedLayer3 bool) string {
 	switch section {
 	case collabSecContext:
-		return collabRelationLabel(locale, CollabRelation(entry.Relation))
+		return panelchrome.CollabRelationLabel(locale, entry.Relation)
 	case collabSecChildLayer3:
 		if !mixedLayer3 {
 			return ""
 		}
-		return collabRelationLabel(locale, CollabRelation(entry.Relation))
+		return panelchrome.CollabRelationLabel(locale, entry.Relation)
 	case collabSecCompleted:
-		return collabRelationLabel(locale, CollabRelation(entry.Relation))
+		return panelchrome.CollabRelationLabel(locale, entry.Relation)
 	}
 	return ""
 }
 
-func collabOriginLabel(locale string, origin CollabOrigin) string {
-	switch origin {
-	case CollabOriginFork:
-		return panelTextFor(locale, "threadPanelCollabOriginFork", nil)
-	case CollabOriginCrossModelFork:
-		return panelTextFor(locale, "threadPanelCollabOriginCrossModelFork", nil)
-	default:
-		return ""
-	}
-}
-
-func collabDeliveryModeLabel(locale string, mode CollabDeliveryMode) string {
-	if mode == CollabDeliveryImmediate {
-		return panelTextFor(locale, "threadPanelCollabDeliveryImmediate", nil)
-	}
-	return panelTextFor(locale, "threadPanelCollabDeliveryQueued", nil)
-}
-
-func formatCollabSubscriptionSummary(locale string, rel CollabRelation, sub CollabSubscription, delivery CollabDeliveryMode, allowUnclassified bool) string {
-	var effectiveSub CollabSubscription
-	switch rel {
-	case CollabRelationSibling, CollabRelationChildSession, CollabRelationSubagent:
-		effectiveSub = effectiveCollabSubscription(rel, sub)
-	case "":
-		if !allowUnclassified || (sub == "" && delivery == "") {
-			return ""
-		}
-		if sub == CollabSubscriptionUnwatched {
-			effectiveSub = CollabSubscriptionUnwatched
-		} else {
-			effectiveSub = CollabSubscriptionSubscribed
-		}
-	default:
-		return ""
-	}
-	if effectiveSub == CollabSubscriptionSubscribed {
-		mode := effectiveCollabDeliveryMode(rel, delivery)
-		return panelTextFor(locale, "threadPanelCollabSubSubscribed", nil) + " · " + collabDeliveryModeLabel(locale, mode)
-	}
-	return panelTextFor(locale, "threadPanelCollabSubUnwatched", nil)
-}
-
 func collabSubscriptionSummary(locale string, entry threadcore.CollabEntry) string {
-	return formatCollabSubscriptionSummary(locale, CollabRelation(entry.Relation), CollabSubscription(entry.Subscription), CollabDeliveryMode(entry.Meta.DeliveryMode), false)
+	return panelchrome.FormatCollabSubscriptionSummary(locale, entry.Relation, entry.Subscription, entry.Meta.DeliveryMode, false)
 }
 
 func buildCollabDescription(statusText, relation, origin, sub, runtimeText, worktree, elapsed, moreText string) string {

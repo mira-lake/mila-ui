@@ -21,8 +21,8 @@ Pass that signal to `toggle.Switch` and read its value in dependent bindings.
 - Keep long-lived drafts with the tab or document. Release transient resources
   on unmount and call `Close()` on permanent resource owners (or `Reset()` /
   `Dismiss()` on reusable states) when retiring them. For example,
-  `threadpanel.FileViewOptions.RetainOnUnmount` keeps the same document's
-  draft when inactive tabs are unmounted until `FileViewState.Reset()` discards it.
+  `filepanel.ViewOptions.RetainOnUnmount` keeps the same document's
+  draft when inactive tabs are unmounted until `filepanel.ViewState.Reset()` discards it.
 
 ## Updating component callers
 
@@ -246,10 +246,10 @@ Public state lifecycle methods now separate permanent resource disposal from reu
 | `x/threadpanel` `ArtifactViewState` | `threadpanel.ArtifactViewState.Reset()` | Resets the embedded Markdown reader state for reuse. |
 | `x/threadpanel` `ArtifactsState` | `threadpanel.ArtifactsState.Reset()` | Resets embedded Markdown preview state and clears prepared snapshot cache. |
 | `x/threadpanel` `CollaborationState` | `threadpanel.CollaborationState.Reset()` | Resets transient search, hover card, hold-to-stop, and order-hold state while preserving prefs. |
-| `x/threadpanel` `FileViewState` | `threadpanel.FileViewState.Reset()` | Cancels auto-save timers, dismisses embedded overlays, and clears retained draft/undo state. |
-| `x/threadpanel` `FilesState` | `threadpanel.FilesState.Reset()` | Cancels directory reads and auto-save timers, dismisses overlays, and clears view handles. |
+| `x/filepanel` `ViewState` | `filepanel.ViewState.Reset()` | Cancels auto-save timers, dismisses embedded overlays, and clears retained draft/undo state. |
+| `x/filepanel` `State` | `filepanel.State.Reset()` | Cancels directory reads and auto-save timers, dismisses overlays, and clears view handles. |
 | `x/threadpanel` `GitState` | `threadpanel.GitState.Reset()` | Dismisses the Git action menu and clears diff preview caches/handles. |
-| `x/threadpanel` `LaunchState` | `threadpanel.LaunchState.Reset()` | Removed redundant alias; use existing `Reset()`. |
+| `x/sessioncanvas` `LaunchState` | `sessioncanvas.LaunchState.Reset()` | Removed redundant alias; use existing `Reset()`. |
 
 ## Package boundary cleanup and experimental moves
 
@@ -364,6 +364,7 @@ git grep -lE '\bsplit\.(ShellLayout(Options|Prefs|Slots)?|Workbench(Pane|All|Nav
       s#("github\.com/mira-lake/mila-ui/ui/split")#$1\n\t"github.com/mira-lake/mila-ui/x/shell"#;
     }
   ' && gofmt -w .
+```
 
 ### Split `ui/status`: service status bars to `ui/statusbar` and `PreferenceField` to `ui/settings`
 
@@ -427,6 +428,8 @@ git grep -lE '\bstatus\.(Bar|DefaultBarStatuses|CountBarSegments|ResolveBarTone)
   ' \
   && git grep -lE '\bstatus\.Preference(Field|Ref|Request|Change)\b' -- '*.go' \
   | xargs -r perl -pi -e 's#\bstatus\.Preference(Field|Ref|Request|Change)\b#settings.Preference$1#g' \
+  && gofmt -w .
+```
 
 ### Split packages (path and identifier changes)
 
@@ -448,7 +451,7 @@ External AI plan controls moved out of `ui/checklist` into `x/todo`, removing pa
 | `NewTodoState` | `todo.NewState` |
 | `TodoOptions` | `todo.Options` |
 
-`threadpanel.CompanionPlanCard` (`x/threadpanel`) now accepts `ui.ListValue[todo.Item]`.
+`sessioncanvas.CompanionPlanCard` (`x/sessioncanvas`) accepts `ui.ListValue[todo.Item]`.
 
 Run the following command from your module root to rewrite moved `ui/checklist` Todo references and add the `x/todo` import (then remove unused `ui/checklist` imports from files that do not reference `checklist.TaskChecklist*`, for example with `goimports -w .`):
 
@@ -460,6 +463,144 @@ git grep -lE '\bchecklist\.(NewTodoState|Todo(List|Popover|Rail|Status|Item|Stat
     s#"github\.com/mira-lake/mila-ui/ui/checklist"#"github.com/mira-lake/mila-ui/ui/checklist"\n\t"github.com/mira-lake/mila-ui/x/todo"#g;
   ' \
   && gofmt -w .
+```
+
+#### `x/threadpanel` split into `x/filepanel`, `x/changespanel`, `x/sessioncanvas`, and `x/session`
+
+`x/threadpanel` was split into four focused experimental packages with non-stuttering package-scoped names and zero compatibility aliases:
+
+- `x/filepanel` (base layer, zero `x/*` dependencies): workspace file browser, multi-file editor tabs, and standalone single-file view.
+- `x/changespanel` (base layer, zero `x/*` dependencies): multi-file diff stream, revision-bound review tracking, inline review notes, and standalone diff view.
+- `x/sessioncanvas` (depends on `x/session`, `x/speechbubble`, `x/todo`): primary reading and virtualized canvases, inline replies, launch dissolve, floating companion panes and cards, environment footer, and cache policy control.
+- `x/session` (base layer): receives the four shared collaboration enums (`CollabRelation`, `CollabSubscription`, `CollabDeliveryMode`, `CollabOrigin`) so `x/sessioncanvas` and `x/threadpanel` share them without depending on each other.
+- `x/threadpanel` (depends on `x/session`): retains `Overview`, `GitPanel`, `ArtifactsPanel`, `ArtifactView`, `CollaborationPanel`, `PanelHeader`, `PanelFeedbackBar`, and `WideSplitThreshold`.
+
+##### File panel symbols (`x/threadpanel` → `x/filepanel`)
+
+| Previous symbol in `x/threadpanel` | New API in `x/filepanel` |
+| --- | --- |
+| `FilesPanel` | `filepanel.Panel` |
+| `FilesState` | `filepanel.State` |
+| `FilesOptions` | `filepanel.Options` |
+| `FilesData` | `filepanel.Data` |
+| `FilesPrefs` | `filepanel.Prefs` |
+| `FilesEditorPrefs` | `filepanel.EditorPrefs` |
+| `FilesTreePosition`, `FilesTreeRight`, `FilesTreeLeft` | `filepanel.TreePosition`, `filepanel.TreeRight`, `filepanel.TreeLeft` |
+| `FileView`, `FileViewState`, `FileViewOptions` | `filepanel.View`, `filepanel.ViewState`, `filepanel.ViewOptions` |
+| `FileDocument` | `filepanel.Document` |
+| `FileLocation` | `filepanel.Location` |
+| `FileKind`, `FileKindAuto`, `FileKindMarkdown`, `FileKindCode`, `FileKindImage`, `FileKindHTML`, `FileKindBinary` | `filepanel.Kind`, `filepanel.KindAuto`, `filepanel.KindMarkdown`, `filepanel.KindCode`, `filepanel.KindImage`, `filepanel.KindHTML`, `filepanel.KindBinary` |
+| `ResolveFileKind` | `filepanel.ResolveKind` |
+
+##### Changes panel symbols (`x/threadpanel` → `x/changespanel`)
+
+| Previous symbol in `x/threadpanel` | New API in `x/changespanel` |
+| --- | --- |
+| `ChangesPanel` | `changespanel.Panel` |
+| `ChangesState` | `changespanel.State` |
+| `ChangesOptions` | `changespanel.Options` |
+| `ChangesData` | `changespanel.Data` |
+| `ChangesPrefs` | `changespanel.Prefs` |
+| `FilesTreePosition`, `FilesTreeRight`, `FilesTreeLeft` (when used for `ChangesPrefs.IndexPosition`) | `changespanel.IndexPosition`, `changespanel.IndexRight`, `changespanel.IndexLeft` |
+| `ChangeScope`, `ChangeScopeUncommitted`, `ChangeScopeBranch`, `ChangeScopeTurn`, `ChangeScopeCommit` | `changespanel.Scope`, `changespanel.ScopeUncommitted`, `changespanel.ScopeBranch`, `changespanel.ScopeTurn`, `changespanel.ScopeCommit` |
+| `ChangeFile` | `changespanel.File` |
+| `ChangeFileKind`, `ChangeFileModified`, `ChangeFileAdded`, `ChangeFileDeleted`, `ChangeFileRenamed`, `ChangeFileBinary` | `changespanel.FileKind`, `changespanel.FileModified`, `changespanel.FileAdded`, `changespanel.FileDeleted`, `changespanel.FileRenamed`, `changespanel.FileBinary` |
+| `ChangeSelectionRef` | `changespanel.SelectionRef` |
+| `ChangeReviewNote` | `changespanel.ReviewNote` |
+| `DiffSplitPreference`, `DiffSplitUnified`, `DiffSplitSideBySide` | `changespanel.DiffSplitPreference`, `changespanel.DiffSplitUnified`, `changespanel.DiffSplitSideBySide` |
+| `DiffView`, `DiffViewState`, `DiffViewOptions` | `changespanel.DiffView`, `changespanel.DiffViewState`, `changespanel.DiffViewOptions` |
+
+##### Session canvas, launch, and companion symbols (`x/threadpanel` → `x/sessioncanvas`)
+
+| Previous symbol in `x/threadpanel` | New API in `x/sessioncanvas` |
+| --- | --- |
+| `SessionCanvas`, `SessionCanvasState`, `SessionCanvasOptions` | `sessioncanvas.Canvas`, `sessioncanvas.State`, `sessioncanvas.Options` |
+| `SessionCanvasDefaultMaxWidth`, `SessionCanvasDefaultLeftRailTop`, `SessionCanvasDefaultLeftRailLeft`, `SessionCanvasDefaultLeftRailMinWidth`, `SessionCanvasDefaultLeftRailClearance` | `sessioncanvas.DefaultMaxWidth`, `sessioncanvas.DefaultLeftRailTop`, `sessioncanvas.DefaultLeftRailLeft`, `sessioncanvas.DefaultLeftRailMinWidth`, `sessioncanvas.DefaultLeftRailClearance` |
+| `SessionListCanvas` | `sessioncanvas.ListCanvas` |
+| `SessionReply`, `SessionReplyOptions` | `sessioncanvas.Reply`, `sessioncanvas.ReplyOptions` |
+| `SessionEnvFooter`, `SessionEnvFooterOptions` | `sessioncanvas.EnvFooter`, `sessioncanvas.EnvFooterOptions` |
+| `SessionEnvRestoreButton`, `SessionEnvRestoreOptions` | `sessioncanvas.EnvRestoreButton`, `sessioncanvas.EnvRestoreOptions` |
+| `LaunchCanvas`, `LaunchState`, `LaunchCanvasOptions`, `LaunchMode`, `LaunchModeChat`, `LaunchModeCLI`, `LaunchCanvasDefaultMaxWidth` | `sessioncanvas.LaunchCanvas`, `sessioncanvas.LaunchState`, `sessioncanvas.LaunchCanvasOptions`, `sessioncanvas.LaunchMode`, `sessioncanvas.LaunchModeChat`, `sessioncanvas.LaunchModeCLI`, `sessioncanvas.LaunchCanvasDefaultMaxWidth` |
+| `CompanionPane`, `CompanionState`, `CompanionOptions`, `CompanionPrefs`, `CompanionCard`, `CompanionLabels`, `CompanionMetrics`, `ResolveCompanionMetrics`, `CompanionDefaultWidth`..`CompanionDefaultOverlayWidth` | `sessioncanvas.CompanionPane`, `sessioncanvas.CompanionState`, `sessioncanvas.CompanionOptions`, `sessioncanvas.CompanionPrefs`, `sessioncanvas.CompanionCard`, `sessioncanvas.CompanionLabels`, `sessioncanvas.CompanionMetrics`, `sessioncanvas.ResolveCompanionMetrics`, `sessioncanvas.CompanionDefaultWidth`..`sessioncanvas.CompanionDefaultOverlayWidth` |
+| `EnvironmentCard`, `EnvironmentCardOptions`, `EnvironmentCardLabels`, `CompanionCollabCard`, `CompanionCollabCardOptions`, `CompanionCollabCardLabels`, `WorkerItem`, `CompanionPlanCard`, `CompanionPlanCardOptions`, `CompanionPlanCardLabels` | `sessioncanvas.EnvironmentCard`, `sessioncanvas.EnvironmentCardOptions`, `sessioncanvas.EnvironmentCardLabels`, `sessioncanvas.CompanionCollabCard`, `sessioncanvas.CompanionCollabCardOptions`, `sessioncanvas.CompanionCollabCardLabels`, `sessioncanvas.WorkerItem`, `sessioncanvas.CompanionPlanCard`, `sessioncanvas.CompanionPlanCardOptions`, `sessioncanvas.CompanionPlanCardLabels` |
+| `CachePolicyControl`, `CachePolicyState`, `CachePolicyOptions`, `CachePolicyLabels`, `CachePolicyMode`, `CachePolicyOff`, `CachePolicyAutoCompact`, `CachePolicyKeepWarm` | `sessioncanvas.CachePolicyControl`, `sessioncanvas.CachePolicyState`, `sessioncanvas.CachePolicyOptions`, `sessioncanvas.CachePolicyLabels`, `sessioncanvas.CachePolicyMode`, `sessioncanvas.CachePolicyOff`, `sessioncanvas.CachePolicyAutoCompact`, `sessioncanvas.CachePolicyKeepWarm` |
+
+##### Shared collaboration enums (`x/threadpanel` → `x/session`)
+
+| Previous symbol in `x/threadpanel` | New API in `x/session` |
+| --- | --- |
+| `CollabRelation`, `CollabRelationParent`, `CollabRelationCurrent`, `CollabRelationSibling`, `CollabRelationChildSession`, `CollabRelationSubagent` | `session.CollabRelation`, `session.CollabRelationParent`, `session.CollabRelationCurrent`, `session.CollabRelationSibling`, `session.CollabRelationChildSession`, `session.CollabRelationSubagent` |
+| `CollabSubscription`, `CollabSubscriptionSubscribed`, `CollabSubscriptionUnwatched` | `session.CollabSubscription`, `session.CollabSubscriptionSubscribed`, `session.CollabSubscriptionUnwatched` |
+| `CollabDeliveryMode`, `CollabDeliveryQueued`, `CollabDeliveryImmediate` | `session.CollabDeliveryMode`, `session.CollabDeliveryQueued`, `session.CollabDeliveryImmediate` |
+| `CollabOrigin`, `CollabOriginFresh`, `CollabOriginFork`, `CollabOriginCrossModelFork` | `session.CollabOrigin`, `session.CollabOriginFresh`, `session.CollabOriginFork`, `session.CollabOriginCrossModelFork` |
+
+##### Manual changes (runtime defaults and split types)
+
+The following changes either do not produce compile errors or cannot be disambiguated mechanically and must be reviewed manually:
+
+| Old value or usage | New value or API | Affected host usage |
+| --- | --- | --- |
+| `"threadpanel-files"` | `"filepanel"` (`filepanel.DefaultSource`) | Dispatching on `filetree.FileRef.Source` (default `filepanel.State.Tree.Ref.Source`) and calling `imageviewer.State.Invalidate` with `imageviewer.Origin` for `filepanel.Panel` thumbnails |
+| `"threadpanel-file-view"` | `"filepanel-view"` (`filepanel.DefaultViewSource`) | Calling `imageviewer.State.Invalidate` with `imageviewer.Origin` or matching the default `filepanel.ViewOptions.OriginSource` on `filepanel.View` thumbnails |
+| `FilesTreePosition`, `FilesTreeRight`, `FilesTreeLeft` assigned to `ChangesPrefs.IndexPosition` | `changespanel.IndexPosition`, `changespanel.IndexRight`, `changespanel.IndexLeft` | The mechanical rewrite maps `FilesTree*` to `filepanel.Tree*`; manually update `changespanel.Prefs.IndexPosition` sites (and prune unused `x/filepanel` imports if `FilesTree*` was the only match) |
+
+Run the following command from your module root to rewrite moved `x/threadpanel` references and imports (if a file passes `FilesTreePosition`/`FilesTreeRight`/`FilesTreeLeft` to `changespanel.Prefs.IndexPosition`, update those sites manually to `changespanel.IndexPosition`/`changespanel.IndexRight`/`changespanel.IndexLeft` as noted above):
+
+```sh
+git grep -l '\bthreadpanel\.' -- '*.go' \
+  | xargs -r perl -0777 -pi -e '
+    my %need;
+    $need{session} = 1 if s#\bthreadpanel\.(Collab(?:Relation|Subscription|Delivery|Origin)\w*)\b#session.$1#g;
+    $need{filepanel} |= s#\bthreadpanel\.FilesPanel\b#filepanel.Panel#g;
+    $need{filepanel} |= s#\bthreadpanel\.FilesState\b#filepanel.State#g;
+    $need{filepanel} |= s#\bthreadpanel\.FilesOptions\b#filepanel.Options#g;
+    $need{filepanel} |= s#\bthreadpanel\.FilesData\b#filepanel.Data#g;
+    $need{filepanel} |= s#\bthreadpanel\.FilesPrefs\b#filepanel.Prefs#g;
+    $need{filepanel} |= s#\bthreadpanel\.FilesEditorPrefs\b#filepanel.EditorPrefs#g;
+    $need{filepanel} |= s#\bthreadpanel\.FilesTreePosition\b#filepanel.TreePosition#g;
+    $need{filepanel} |= s#\bthreadpanel\.FilesTreeRight\b#filepanel.TreeRight#g;
+    $need{filepanel} |= s#\bthreadpanel\.FilesTreeLeft\b#filepanel.TreeLeft#g;
+    $need{filepanel} |= s#\bthreadpanel\.FileViewState\b#filepanel.ViewState#g;
+    $need{filepanel} |= s#\bthreadpanel\.FileViewOptions\b#filepanel.ViewOptions#g;
+    $need{filepanel} |= s#\bthreadpanel\.FileView\b#filepanel.View#g;
+    $need{filepanel} |= s#\bthreadpanel\.FileDocument\b#filepanel.Document#g;
+    $need{filepanel} |= s#\bthreadpanel\.FileLocation\b#filepanel.Location#g;
+    $need{filepanel} |= s#\bthreadpanel\.ResolveFileKind\b#filepanel.ResolveKind#g;
+    $need{filepanel} |= s#\bthreadpanel\.FileKind(Auto|Markdown|Code|Image|HTML|Binary)?\b#filepanel.Kind$1#g;
+    $need{changespanel} |= s#\bthreadpanel\.ChangesPanel\b#changespanel.Panel#g;
+    $need{changespanel} |= s#\bthreadpanel\.ChangesState\b#changespanel.State#g;
+    $need{changespanel} |= s#\bthreadpanel\.ChangesOptions\b#changespanel.Options#g;
+    $need{changespanel} |= s#\bthreadpanel\.ChangesData\b#changespanel.Data#g;
+    $need{changespanel} |= s#\bthreadpanel\.ChangesPrefs\b#changespanel.Prefs#g;
+    $need{changespanel} |= s#\bthreadpanel\.ChangeScope(Uncommitted|Branch|Turn|Commit)?\b#changespanel.Scope$1#g;
+    $need{changespanel} |= s#\bthreadpanel\.ChangeFileKind\b#changespanel.FileKind#g;
+    $need{changespanel} |= s#\bthreadpanel\.ChangeFile(Modified|Added|Deleted|Renamed|Binary)?\b#changespanel.File$1#g;
+    $need{changespanel} |= s#\bthreadpanel\.ChangeSelectionRef\b#changespanel.SelectionRef#g;
+    $need{changespanel} |= s#\bthreadpanel\.ChangeReviewNote\b#changespanel.ReviewNote#g;
+    $need{changespanel} |= s#\bthreadpanel\.DiffSplit(Preference|Unified|SideBySide)\b#changespanel.DiffSplit$1#g;
+    $need{changespanel} |= s#\bthreadpanel\.DiffView(State|Options)?\b#changespanel.DiffView$1#g;
+    $need{sessioncanvas} |= s#\bthreadpanel\.SessionCanvasDefault(\w+)\b#sessioncanvas.Default$1#g;
+    $need{sessioncanvas} |= s#\bthreadpanel\.SessionCanvasState\b#sessioncanvas.State#g;
+    $need{sessioncanvas} |= s#\bthreadpanel\.SessionCanvasOptions\b#sessioncanvas.Options#g;
+    $need{sessioncanvas} |= s#\bthreadpanel\.SessionCanvas\b#sessioncanvas.Canvas#g;
+    $need{sessioncanvas} |= s#\bthreadpanel\.SessionListCanvas\b#sessioncanvas.ListCanvas#g;
+    $need{sessioncanvas} |= s#\bthreadpanel\.SessionReply(Options)?\b#sessioncanvas.Reply$1#g;
+    $need{sessioncanvas} |= s#\bthreadpanel\.SessionEnvFooter(Options)?\b#sessioncanvas.EnvFooter$1#g;
+    $need{sessioncanvas} |= s#\bthreadpanel\.SessionEnvRestore(Button|Options)\b#sessioncanvas.EnvRestore$1#g;
+    $need{sessioncanvas} |= s#\bthreadpanel\.(Launch\w+|Companion\w*|ResolveCompanionMetrics|EnvironmentCard\w*|WorkerItem|CachePolicy\w+)\b#sessioncanvas.$1#g;
+    my @add;
+    for my $p (qw(filepanel changespanel sessioncanvas session)) {
+      push @add, "\t\"github.com/mira-lake/mila-ui/x/$p\"" if $need{$p} && !m#"github\.com/mira-lake/mila-ui/x/\Q$p\E"#;
+    }
+    if (@add) {
+      s#^import[ \t]+("github\.com/mira-lake/mila-ui/x/threadpanel")[ \t]*$#import (\n\t$1\n)#m;
+      my $ins = join("\n", @add);
+      s#("github\.com/mira-lake/mila-ui/x/threadpanel")#$1\n$ins#;
+    }
+    if (!/\bthreadpanel\./) {
+      s#^[ \t]*"github\.com/mira-lake/mila-ui/x/threadpanel"\n##m;
+    }
+  ' && gofmt -w .
 ```
 
 See [Theming and display](theming-and-display.md) for host wiring.

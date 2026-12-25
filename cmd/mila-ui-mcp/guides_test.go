@@ -30,6 +30,12 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 		{"composer", "composer", []string{"x/composer"}, []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`x/composer`)"},
 		{"Keybindings-01", "keybindings-settings", []string{"ui/keybindings"}, []string{"Keybindings-01"}, "# Keybindings Settings (`ui/keybindings`)"},
 		{"ui/keybindings", "keybindings-settings", []string{"ui/keybindings"}, []string{"Keybindings-01"}, "# Keybindings Settings (`ui/keybindings`)"},
+		{"ThreadInfo-03", "changes-panel", []string{"x/changespanel"}, []string{"ThreadInfo-03"}, "# Changes Panel (`x/changespanel`)"},
+		{"x/changespanel", "changes-panel", []string{"x/changespanel"}, []string{"ThreadInfo-03"}, "# Changes Panel (`x/changespanel`)"},
+		{"ThreadInfo-05", "file-panel", []string{"x/filepanel"}, []string{"ThreadInfo-05"}, "# File Panel (`x/filepanel`)"},
+		{"x/filepanel", "file-panel", []string{"x/filepanel"}, []string{"ThreadInfo-05"}, "# File Panel (`x/filepanel`)"},
+		{"x/sessioncanvas", "session-canvas", []string{"x/sessioncanvas"}, nil, "# Session Canvas (`x/sessioncanvas`)"},
+		{"ThreadInfo-01", "thread-info", []string{"x/threadpanel"}, []string{"ThreadInfo-01", "ThreadInfo-02", "ThreadInfo-04", "ThreadInfo-06"}, "# Session Panels (`x/threadpanel`)"},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			var got componentGuideResult

@@ -37,8 +37,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/treetable"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/filepanel"
 	"github.com/mira-lake/mila-ui/x/meter"
 	"github.com/mira-lake/mila-ui/x/quotapool"
+	"github.com/mira-lake/mila-ui/x/sessioncanvas"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
@@ -841,11 +843,11 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	run("threadpanel.FileViewState.Reset", func(t *testing.T) {
-		(*threadpanel.FileViewState)(nil).Reset()
-		(*threadpanel.FileViewState)(nil).Reset()
+	run("filepanel.ViewState.Reset", func(t *testing.T) {
+		(*filepanel.ViewState)(nil).Reset()
+		(*filepanel.ViewState)(nil).Reset()
 
-		var s threadpanel.FileViewState
+		var s filepanel.ViewState
 		openReq := s.ImageViewer.Open(imageviewer.Item{Origin: imageviewer.Origin{Window: "w", Source: "f", Item: "i1"}})
 		s.Reset()
 		after1 := s.ImageViewer.Request()
@@ -854,15 +856,15 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 		s.Reset()
 		if s.ImageViewer.IsOpen() || s.ImageViewer.Request() != after1 {
-			t.Fatalf("second Reset mutated FileViewState ImageViewer: req=%+v (want %+v)", s.ImageViewer.Request(), after1)
+			t.Fatalf("second Reset mutated ViewState ImageViewer: req=%+v (want %+v)", s.ImageViewer.Request(), after1)
 		}
 	})
 
-	run("threadpanel.FilesState.Reset", func(t *testing.T) {
-		(*threadpanel.FilesState)(nil).Reset()
-		(*threadpanel.FilesState)(nil).Reset()
+	run("filepanel.State.Reset", func(t *testing.T) {
+		(*filepanel.State)(nil).Reset()
+		(*filepanel.State)(nil).Reset()
 
-		var s threadpanel.FilesState
+		var s filepanel.State
 		openReq := s.ImageViewer.Open(imageviewer.Item{Origin: imageviewer.Origin{Window: "w", Source: "f", Item: "i2"}})
 		s.Reset()
 		after1 := s.ImageViewer.Request()
@@ -871,7 +873,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 		s.Reset()
 		if s.ImageViewer.IsOpen() || s.ImageViewer.Request() != after1 {
-			t.Fatalf("second Reset mutated FilesState ImageViewer: req=%+v (want %+v)", s.ImageViewer.Request(), after1)
+			t.Fatalf("second Reset mutated State ImageViewer: req=%+v (want %+v)", s.ImageViewer.Request(), after1)
 		}
 	})
 
@@ -912,17 +914,17 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	run("threadpanel.LaunchState.Reset", func(t *testing.T) {
-		(*threadpanel.LaunchState)(nil).Reset()
-		(*threadpanel.LaunchState)(nil).Reset()
+	run("sessioncanvas.LaunchState.Reset", func(t *testing.T) {
+		(*sessioncanvas.LaunchState)(nil).Reset()
+		(*sessioncanvas.LaunchState)(nil).Reset()
 
 		// LaunchState holds mount-populated unexported transition hooks and
 		// measured geometry; mount LaunchCanvas so Reset executes live teardown
 		// and remains reusable across repeated Reset calls.
-		var s threadpanel.LaunchState
+		var s sessioncanvas.LaunchState
 		active := ui.NewSignal(false)
 		h := testkit.New(t, func() {
-			threadpanel.LaunchCanvas(&s, threadpanel.LaunchCanvasOptions{
+			sessioncanvas.LaunchCanvas(&s, sessioncanvas.LaunchCanvasOptions{
 				Active: active.Get,
 				Title:  func() { ui.Text("Launch Ready") },
 			})

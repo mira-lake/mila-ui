@@ -70,8 +70,8 @@
         "x/composer": 24,
         "x/meter": 2,
         "x/session": 2,
+        "x/sessioncanvas": 1,
         "x/sidebar": 12,
-        "x/threadpanel": 1,
         "x/toolcall": 4
       }
     },
@@ -141,13 +141,14 @@
         "ui/treetable": 1,
         "x/approval": 1,
         "x/composer": 5,
+        "x/filepanel": 3,
         "x/inlineedit": 2,
         "x/messagenav": 1,
         "x/meter": 1,
         "x/quotapool": 2,
+        "x/sessioncanvas": 1,
         "x/sidebar": 1,
-        "x/taskmonitor": 1,
-        "x/threadpanel": 4
+        "x/taskmonitor": 1
       }
     },
     "disabled_probe_now": {
@@ -207,11 +208,11 @@
         "x/messagenav": 3,
         "x/meter": 1,
         "x/quotapool": 1,
+        "x/sessioncanvas": 4,
         "x/sidebar": 2,
         "x/speechbubble": 1,
         "x/taskcard": 1,
         "x/taskmonitor": 1,
-        "x/threadpanel": 10,
         "x/todo": 1,
         "x/working": 1
       }
@@ -237,6 +238,7 @@
         "internal/uishared/choiceface": 1,
         "internal/uishared/clipboard": 1,
         "internal/uishared/mount": 2,
+        "internal/uishared/panelchrome": 2,
         "ui/actioncluster": 1,
         "ui/annotation": 2,
         "ui/appearance": 1,
@@ -276,7 +278,7 @@
         "x/meter": 1,
         "x/taskcard": 1,
         "x/taskmonitor": 1,
-        "x/threadpanel": 4
+        "x/threadpanel": 2
       }
     },
     "exported_const_field_godoc": {
