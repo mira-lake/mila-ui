@@ -462,3 +462,36 @@ func TestPaintLifecycleAndNonMonotonicClock(t *testing.T) {
 		t.Fatalf("mid-exit reduceMotion did not settle: %+v", step)
 	}
 }
+
+func TestApplyUpgradeClearsLastFitScaleInCustomAndHeightChange(t *testing.T) {
+	var s State
+	origin := Origin{Item: "hero"}
+	req := s.Open(origin)
+	_ = s.ResolveStage(StageInput{WindowW: 800, WindowH: 600, ImageW: 40, ImageH: 25, HasImage: true})
+	// Enter custom zoom, then upgrade image dimensions, then Fit() + ZoomIn() before next ResolveStage.
+	s.ZoomIn()
+	if !s.ApplyUpgrade(req, origin, 40, 25, 1600, 1000) {
+		t.Fatal("ApplyUpgrade rejected valid custom-zoom upgrade")
+	}
+	s.Fit()
+	s.ZoomIn()
+	layout := s.ResolveStage(StageInput{WindowW: 800, WindowH: 600, ImageW: 1600, ImageH: 1000, HasImage: true})
+	wantW := (800 - 48) * float32(1.5)
+	if !almostEqual32(1600*layout.Scale, wantW, 0.05) {
+		t.Fatalf("ZoomIn after custom-mode upgrade + Fit yielded %.2f DIPs, want %.2f", 1600*layout.Scale, wantW)
+	}
+
+	// Same width but different height in custom zoom must also invalidate lastFitScale.
+	_ = s.ResolveStage(StageInput{WindowW: 800, WindowH: 600, ImageW: 400, ImageH: 200, HasImage: true})
+	s.ZoomIn()
+	if !s.ApplyUpgrade(req, origin, 400, 200, 400, 1600) {
+		t.Fatal("ApplyUpgrade rejected valid height-only upgrade")
+	}
+	s.Fit()
+	s.ZoomIn()
+	layout = s.ResolveStage(StageInput{WindowW: 800, WindowH: 600, ImageW: 400, ImageH: 1600, HasImage: true})
+	wantFitH := layout.FitH * 1.5
+	if !almostEqual32(1600*layout.Scale, wantFitH, 0.05) {
+		t.Fatalf("ZoomIn after height-only upgrade + Fit yielded %.2f DIPs tall, want %.2f", 1600*layout.Scale, wantFitH)
+	}
+}

@@ -155,7 +155,7 @@ func FuzzSubmenuSearchAndFilter(f *testing.F) {
 		}
 
 		root := buildGroups(0)
-		q := NormalizeQuery(query)
+		q := kernelbase.NormalizeQuery(query)
 
 		// Independent DFS reference oracle recording exact target item pointers.
 		type oracleHit struct {

@@ -228,6 +228,9 @@ func (st *BellMotion) StartTilt(now time.Time, open bool, cfg BellConfig) {
 // TriggerRing starts or continuously coalesces a bounded bell ring oscillation.
 func (st *BellMotion) TriggerRing(now time.Time, open bool, cfg BellConfig) {
 	at := st.PruneFinished(now, cfg)
+	if cfg.RingDuration <= 0 {
+		return
+	}
 	baseVel := bellRingBaseVel
 	if open {
 		baseVel *= bellRingOpenScale

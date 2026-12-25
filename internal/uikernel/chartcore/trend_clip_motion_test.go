@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 type recordingSink struct {
@@ -35,7 +37,7 @@ func (s *recordingSink) Close() { s.closes++ }
 
 func (s *recordingSink) allFinite() bool {
 	for _, v := range s.coords {
-		if !IsFinite(float64(v)) {
+		if !kernelbase.IsFinite64(float64(v)) {
 			return false
 		}
 	}
@@ -337,7 +339,7 @@ func TestTrendClipPathsAndMotion(t *testing.T) {
 			t.Fatalf("ClipLinePath curve=%d invalid: %+v", curve, lineSink)
 		}
 		gt, gb := ClipAreaPaths(&fillSink, &strokeSink, r, xs, ys, lows, nil, curve, 2)
-		if fillSink.closes == 0 || !fillSink.allFinite() || !strokeSink.allFinite() || !IsFinite(float64(gt)) || !IsFinite(float64(gb)) {
+		if fillSink.closes == 0 || !fillSink.allFinite() || !strokeSink.allFinite() || !kernelbase.IsFinite64(float64(gt)) || !kernelbase.IsFinite64(float64(gb)) {
 			t.Fatalf("ClipAreaPaths curve=%d invalid: gt=%g gb=%g", curve, gt, gb)
 		}
 		var rawLine, rawArea recordingSink

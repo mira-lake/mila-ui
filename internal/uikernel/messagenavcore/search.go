@@ -252,10 +252,17 @@ func (p *DirectoryProjection) Apply(entries EntryCatalog, query string, numbered
 	return true, p.maxRound
 }
 
+func containsLowerFast(text, lowerQuery string) bool {
+	if strings.Contains(text, lowerQuery) {
+		return true
+	}
+	return kernelbase.ContainsLower(text, lowerQuery)
+}
+
 // SourceText chooses Detail over Label when a non-empty search query matches
 // only the detail text.
 func SourceText(label, detail, query string) string {
-	if query != "" && !strings.Contains(strings.ToLower(label), query) && strings.Contains(strings.ToLower(detail), query) {
+	if query != "" && !containsLowerFast(label, query) && containsLowerFast(detail, query) {
 		return detail
 	}
 	return label

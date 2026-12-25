@@ -21,13 +21,6 @@ type Report struct {
 	HasMermaid       bool
 }
 
-// hasLossyBlocks reports whether the document contains blocks (GFM pipe tables,
-// standalone HTML blocks, or Mermaid code fences) that cannot be losslessly
-// represented by rich-text serialization alone.
-func (r Report) hasLossyBlocks() bool {
-	return r.HasTables || r.HasHTMLBlocks || r.HasMermaid
-}
-
 // SplitFrontmatter separates a leading YAML frontmatter block from raw Markdown.
 // Frontmatter must begin at byte 0 with "---\n" or "---\r\n" and terminate with
 // a line equal to "---" or "..." (ignoring trailing spaces, tabs, and CR). It

@@ -152,7 +152,7 @@ func computeSegmentedCategoryWithScratch(
 		return out
 	}
 	domLo, domHi := value.Lo, value.Hi
-	if !IsFinite(domLo) || !IsFinite(domHi) || domHi <= domLo {
+	if !kernelbase.IsFinite64(domLo) || !kernelbase.IsFinite64(domHi) || domHi <= domLo {
 		return out
 	}
 
@@ -175,7 +175,7 @@ func computeSegmentedCategoryWithScratch(
 			continue
 		}
 		a, b := g.Low[k][catIdx], g.High[k][catIdx]
-		if !IsFinite(a) || !IsFinite(b) {
+		if !kernelbase.IsFinite64(a) || !kernelbase.IsFinite64(b) {
 			continue
 		}
 		loVal, hiVal := min(a, b), max(a, b)
@@ -237,9 +237,9 @@ func computeSegmentedCategoryWithScratch(
 // SegmentedZeroSlotSpan returns the normalized baseline capsule span for a
 // complete all-zero category.
 func SegmentedZeroSlotSpan(value Linear, extentPx float32) Span {
-	z := Clamp01(value.At(0))
+	z := kernelbase.Clamp01(value.At(0))
 	// Pre-layout fallback: proportional clipped fractions without pixel gaps.
-	if !FinitePositive(extentPx) || math.IsInf(float64(extentPx)*2, 0) {
+	if !kernelbase.PosFinite32(extentPx) || math.IsInf(float64(extentPx)*2, 0) {
 		const fallbackFrac float32 = 0.015
 		lo := max(float32(0), min(1-fallbackFrac, z-fallbackFrac/2))
 		return Span{Lo: lo, Hi: min(1, lo+fallbackFrac)}
@@ -253,7 +253,7 @@ func SegmentedZeroSlotSpan(value Linear, extentPx float32) Span {
 	if loPx+slotPx > extentPx {
 		loPx = max(0, extentPx-slotPx)
 	}
-	return Span{Lo: Clamp01(loPx / extentPx), Hi: Clamp01((loPx + slotPx) / extentPx)}
+	return Span{Lo: kernelbase.Clamp01(loPx / extentPx), Hi: kernelbase.Clamp01((loPx + slotPx) / extentPx)}
 }
 
 func allocateSegmentedSide(
@@ -269,10 +269,10 @@ func allocateSegmentedSide(
 		return
 	}
 	// Pre-layout fallback: proportional clipped fractions without pixel gaps.
-	if !FinitePositive(extentPx) || math.IsInf(float64(extentPx)*2, 0) {
+	if !kernelbase.PosFinite32(extentPx) || math.IsInf(float64(extentPx)*2, 0) {
 		for _, p := range parts {
-			lo := Clamp01(value.At(p.VisLo))
-			hi := Clamp01(value.At(p.VisHi))
+			lo := kernelbase.Clamp01(value.At(p.VisLo))
+			hi := kernelbase.Clamp01(value.At(p.VisHi))
 			if hi < lo {
 				lo, hi = hi, lo
 			}
@@ -284,8 +284,8 @@ func allocateSegmentedSide(
 
 	var startFrac, endFrac, maxPx float32
 	if positive {
-		startFrac = Clamp01(value.At(parts[0].VisLo))
-		endFrac = Clamp01(value.At(parts[m-1].VisHi))
+		startFrac = kernelbase.Clamp01(value.At(parts[0].VisLo))
+		endFrac = kernelbase.Clamp01(value.At(parts[m-1].VisHi))
 		if endFrac < startFrac {
 			endFrac = startFrac
 		}
@@ -293,8 +293,8 @@ func allocateSegmentedSide(
 	} else {
 		// Negative parts grow away from zero in series order: parts[0] is
 		// closest to zero (largest visHi), parts[m-1] is furthest (smallest visLo).
-		startFrac = Clamp01(value.At(parts[0].VisHi))
-		endFrac = Clamp01(value.At(parts[m-1].VisLo))
+		startFrac = kernelbase.Clamp01(value.At(parts[0].VisHi))
+		endFrac = kernelbase.Clamp01(value.At(parts[m-1].VisLo))
 		if endFrac > startFrac {
 			endFrac = startFrac
 		}
@@ -350,8 +350,8 @@ func allocateSegmentedSide(
 			cursorPx = loPx - gap
 		}
 		out.Spans[p.SeriesIdx] = Span{
-			Lo: Clamp01(loPx / extentPx),
-			Hi: Clamp01(hiPx / extentPx),
+			Lo: kernelbase.Clamp01(loPx / extentPx),
+			Hi: kernelbase.Clamp01(hiPx / extentPx),
 		}
 		out.Visible[p.SeriesIdx] = true
 	}
@@ -375,14 +375,14 @@ func distributeSegmentedLengthsWithScratch(scratch *SegmentedScratch, parts []Se
 	}
 	maxW := 0.0
 	for _, p := range parts {
-		if IsFinite(p.Weight) && p.Weight > maxW {
+		if kernelbase.IsFinite64(p.Weight) && p.Weight > maxW {
 			maxW = p.Weight
 		}
 	}
 	weights := ResizeSlice(scratch.weights, m)
 	scratch.weights = weights
 	for i, p := range parts {
-		if maxW > 0 && IsFinite(p.Weight) && p.Weight > 0 {
+		if maxW > 0 && kernelbase.IsFinite64(p.Weight) && p.Weight > 0 {
 			weights[i] = p.Weight / maxW
 		} else if maxW == 0 {
 			weights[i] = 1

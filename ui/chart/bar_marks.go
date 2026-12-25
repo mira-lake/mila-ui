@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -118,13 +119,13 @@ func (state *BarChartState) makeMarks(d *barModel, o BarChartOptions, format fun
 				}
 			} else {
 				lo, hi := g.Low[k][i], g.High[k][i]
-				if !chartcore.IsFinite(lo) || !chartcore.IsFinite(hi) {
+				if !kernelbase.IsFinite64(lo) || !kernelbase.IsFinite64(hi) {
 					continue
 				}
 				numeric = value.Span(lo, hi)
 				// Clip numeric geometry before construction; inspection keeps raw values.
-				numeric.Lo = chartcore.Clamp01(numeric.Lo)
-				numeric.Hi = chartcore.Clamp01(numeric.Hi)
+				numeric.Lo = kernelbase.Clamp01(numeric.Lo)
+				numeric.Hi = kernelbase.Clamp01(numeric.Hi)
 				if trackFootprints {
 					barTops[i].YHi = max(barTops[i].YHi, numeric.Hi)
 				}

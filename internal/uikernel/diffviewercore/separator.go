@@ -137,6 +137,8 @@ func (c *ScopeHintCache) NeedsRebuild(oldVer, newVer uint64, ctx int) bool {
 
 // Rebuild recomputes the unique gap-size-to-scope-hint map for hunks and the
 // new buffer while reusing internal scratch containers.
+const maxRetainedScopeLines = 4096
+
 func (c *ScopeHintCache) Rebuild(
 	oldVer, newVer uint64,
 	ctx int,
@@ -144,9 +146,14 @@ func (c *ScopeHintCache) Rebuild(
 	newLineCount int,
 	newLine func(int) string,
 ) {
+	needed := 0
 	defer func() {
 		clear(c.lineScratch)
-		c.lineScratch = c.lineScratch[:0]
+		if needed <= maxRetainedScopeLines && cap(c.lineScratch) > maxRetainedScopeLines {
+			c.lineScratch = nil
+		} else {
+			c.lineScratch = c.lineScratch[:0]
+		}
 	}()
 	if ctx < 0 {
 		ctx = 0
@@ -215,6 +222,7 @@ func (c *ScopeHintCache) Rebuild(
 	if len(c.matchScratch) == 0 || maxLine == 0 {
 		return
 	}
+	needed = maxLine
 	if cap(c.lineScratch) < maxLine {
 		c.lineScratch = make([]string, maxLine)
 	} else {

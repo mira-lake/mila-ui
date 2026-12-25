@@ -66,8 +66,8 @@ func (p *paragraphRuns) text() []TextRun {
 }
 
 func (p *paragraphRuns) clearDraft() {
-	if p.hasDraft {
-		clear(p.draft)
+	if p.hasDraft || len(p.draft) > 0 {
+		clear(p.draft[:cap(p.draft)])
 		p.draft = p.draft[:0]
 		p.hasDraft = false
 	}
@@ -418,6 +418,9 @@ func (p *paragraphRuns) selectRunes(para *Paragraph, start, end int) {
 			draft = append(draft, part)
 			from = part.End
 		}
+	}
+	if len(draft) < cap(draft) {
+		clear(draft[len(draft):cap(draft)])
 	}
 	p.draft = draft
 	p.hasDraft = true

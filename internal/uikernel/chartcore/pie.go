@@ -57,7 +57,7 @@ func PieSumExceedsLimit(items []PieItem) bool {
 	var total, value big.Rat
 	limit := new(big.Rat).SetFloat64(MaxDrawableValue)
 	for _, item := range items {
-		if item.Value > 0 && IsFinite(item.Value) {
+		if item.Value > 0 && kernelbase.IsFinite64(item.Value) {
 			total.Add(&total, value.SetFloat64(item.Value))
 			if total.Cmp(limit) > 0 {
 				return true
@@ -302,7 +302,7 @@ func PieInto(dst []Slice, values []float64, pad float64) []Slice {
 	maxV := 0.0
 	sum := 0.0
 	for _, v := range values {
-		if IsFinite(v) && v > 0 {
+		if kernelbase.IsFinite64(v) && v > 0 {
 			maxV = max(maxV, v)
 			sum += v
 		}
@@ -312,7 +312,7 @@ func PieInto(dst []Slice, values []float64, pad float64) []Slice {
 		scaleVals = 1 / maxV
 		sum = 0
 		for _, v := range values {
-			if IsFinite(v) && v > 0 {
+			if kernelbase.IsFinite64(v) && v > 0 {
 				sum += v * scaleVals
 			}
 		}
@@ -320,14 +320,14 @@ func PieInto(dst []Slice, values []float64, pad float64) []Slice {
 	n := float64(len(values))
 	pad = max(0, min(pad, 2*math.Pi/max(n, 1)))
 	k := 0.0
-	if sum > 0 && IsFinite(sum) {
+	if sum > 0 && kernelbase.IsFinite64(sum) {
 		k = (2*math.Pi - n*pad) / sum
 	}
 	dst = ResizeSlice(dst, len(values))
 	a := 0.0
 	for i, v := range values {
 		end := a + pad
-		if IsFinite(v) && v > 0 {
+		if kernelbase.IsFinite64(v) && v > 0 {
 			end += (v * scaleVals) * k
 		}
 		dst[i] = Slice{Start: a, End: end, Pad: pad}
@@ -349,15 +349,15 @@ func PieOuterRadius(r Rect) float32 {
 
 // BuildSectorPath emits cubic Bezier curves for a pie wedge or donut sector into sink.
 func BuildSectorPath(sink PathSink, cx, cy, inner, outer float32, s Slice) {
-	if sink == nil || !IsFinite(float64(cx)) || !IsFinite(float64(cy)) || !FinitePositive(outer) || s.End <= s.Start || !IsFinite(s.Start) || !IsFinite(s.End) {
+	if sink == nil || !kernelbase.IsFinite64(float64(cx)) || !kernelbase.IsFinite64(float64(cy)) || !kernelbase.PosFinite32(outer) || s.End <= s.Start || !kernelbase.IsFinite64(s.Start) || !kernelbase.IsFinite64(s.End) {
 		return
 	}
-	if !IsFinite(float64(inner)) {
+	if !kernelbase.IsFinite64(float64(inner)) {
 		inner = 0
 	}
 	inner = max(0, min(inner, outer))
 	pad := s.Pad
-	if !IsFinite(pad) || pad < 0 {
+	if !kernelbase.IsFinite64(pad) || pad < 0 {
 		pad = 0
 	}
 	end := min(s.End, s.Start+2*math.Pi)

@@ -1,6 +1,10 @@
 package dropzonecore
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // AttemptToken binds asynchronous host upload receipts to one exact selection
 // epoch, item identity, and retry sequence.
@@ -41,7 +45,7 @@ func (s *Store) uploadIDReserved(id string) bool {
 		return true
 	}
 	for _, retiring := range s.retiring {
-		if _, ok := retiring[id]; ok {
+		if _, ok := retiring.cancels[id]; ok {
 			return true
 		}
 	}
@@ -114,7 +118,7 @@ func (s *Store) SetAttemptProgress(token AttemptToken, percent float32) bool {
 	if it == nil {
 		return false
 	}
-	it.Progress = max(it.Progress, ClampPercent(percent))
+	it.Progress = max(it.Progress, kernelbase.Clamp32(percent, 0, 100))
 	return true
 }
 

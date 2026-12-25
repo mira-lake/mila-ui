@@ -71,7 +71,9 @@ func TestStoreNilAndEmptyIDGuards(t *testing.T) {
 	nilStore.ClearItems()
 	nilStore.DiscardAllStashed(nil)
 	nilStore.ForEachStashedAux(nil)
-	nilStore.closeStore(nil)
+	if nilStore.MarkClosed() {
+		t.Fatal("nilStore.MarkClosed() returned true")
+	}
 
 	// Empty ID guards on live non-empty store.
 	var s Store
@@ -285,10 +287,16 @@ func TestStoreUploadStashRestoreRemoveAndClose(t *testing.T) {
 	s.SetAttemptCancel(tokZ, func() { canceled["z"]++ })
 	_, _ = s.Stash(5, false)
 	retiredAux := 0
-	s.closeStore(func(aux any) {
+	if !s.MarkClosed() {
+		t.Fatal("MarkClosed() returned false on live store")
+	}
+	s.ClearItems()
+	CancelUploads(s.DetachUploads())
+	s.DiscardAllStashed(func(aux any, cancels map[string]func()) {
 		if n, ok := aux.(int); ok {
 			retiredAux += n
 		}
+		CancelUploads(cancels)
 	})
 	if !s.Closed() || canceled["z"] != 1 || s.Len() != 0 || retiredAux != 5 {
 		t.Fatalf("Close state: closed=%v canceled=%v len=%d retiredAux=%d", s.Closed(), canceled, s.Len(), retiredAux)
@@ -310,5 +318,37 @@ func TestNormalizeRestoredReleasesEmptyHighCapSlice(t *testing.T) {
 	nilEntry.NormalizeRestored()
 	if nilEntry.Data != nil {
 		t.Fatalf("nil Data became non-nil: %v", nilEntry.Data)
+	}
+}
+
+func TestBeginReplaceFinishIdempotentAndNestedSafe(t *testing.T) {
+	var s Store
+	s.CommitAdded([]Entry{{ID: "a", Name: "a.txt"}}, false, nil)
+	_, tokA, ok := s.StartUpload(s.Epoch(), "a")
+	if !ok {
+		t.Fatal("StartUpload(a) failed")
+	}
+	s.SetAttemptCancel(tokA, func() {})
+	_, finish1 := s.BeginReplace()
+
+	s.CommitAdded([]Entry{{ID: "b", Name: "b.txt"}}, false, nil)
+	_, tokB, ok := s.StartUpload(s.Epoch(), "b")
+	if !ok {
+		t.Fatal("StartUpload(b) failed")
+	}
+	s.SetAttemptCancel(tokB, func() {})
+	oldB, finish2 := s.BeginReplace()
+
+	// Out-of-order finish1 must remove only its own retiring map, not oldB,
+	// and a repeated call must be a safe no-op.
+	finish1()
+	finish1()
+	if len(s.retiring) != 1 || s.retiring[0].cancels["b"] == nil || len(oldB) != 1 {
+		t.Fatalf("out-of-order/repeated finish1 corrupted retiring stack: len=%d", len(s.retiring))
+	}
+	finish2()
+	finish2()
+	if len(s.retiring) != 0 {
+		t.Fatalf("retiring stack not empty after finish2: len=%d", len(s.retiring))
 	}
 }

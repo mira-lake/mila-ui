@@ -227,15 +227,6 @@
     },
     "internal_unused_functions": {
       "packages": {
-        "internal/uikernel/chartcore": 2,
-        "internal/uikernel/composercore": 9,
-        "internal/uikernel/diffviewercore": 2,
-        "internal/uikernel/dropzonecore": 1,
-        "internal/uikernel/envcore": 1,
-        "internal/uikernel/filetreecore": 1,
-        "internal/uikernel/helptipcore": 1,
-        "internal/uikernel/inputcore": 8,
-        "internal/uikernel/mdroundtrip": 1,
         "internal/uikernel/recordercore": 1,
         "internal/uikernel/reordercore": 1,
         "internal/uikernel/slidercore": 6,

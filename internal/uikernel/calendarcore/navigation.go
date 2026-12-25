@@ -150,8 +150,9 @@ func (n *CalendarNav) DismissDraft() {
 	n.ClearTransient()
 }
 
-// RecoverFocusCursor moves Cursor (and Month) to the nearest forward allowed
-// day within MaxNavSearchDays when Focus is pending on a disallowed day.
+// RecoverFocusCursor moves Cursor (and Month) to the nearest allowed day
+// within MaxNavSearchDays when Focus is pending on a disallowed day, scanning
+// forward by default and backward when clamped at cons.Max.
 func (n *CalendarNav) RecoverFocusCursor(mode Mode, val Value, cons Constraints, first time.Weekday) bool {
 	if !n.Focus || AllowsDay(mode, val, cons, first, n.Cursor) {
 		return false
@@ -174,13 +175,15 @@ func (n *CalendarNav) RecoverFocusCursor(mode Mode, val Value, cons Constraints,
 		}
 	}
 	d := n.Cursor
+	dir := 1
 	if !cons.Min.IsZero() && DateNumber(d) < DateNumber(cons.Min) {
 		d = Civil(cons.Min)
 	}
-	if !cons.Max.IsZero() && DateNumber(d) > DateNumber(cons.Max) {
+	if !cons.Max.IsZero() && DateNumber(d) >= DateNumber(cons.Max) {
 		d = Civil(cons.Max)
+		dir = -1
 	}
-	if target, found, handled := FindRangeStep(mode, val, cons, d, 1, MaxNavSearchDays); handled {
+	if target, found, handled := FindRangeStep(mode, val, cons, d, dir, MaxNavSearchDays); handled {
 		if found {
 			n.Cursor = target
 			n.Month = MonthStart(target)
@@ -189,9 +192,18 @@ func (n *CalendarNav) RecoverFocusCursor(mode Mode, val Value, cons Constraints,
 		return false
 	}
 	for range MaxNavSearchDays {
+		if dir < 0 && !cons.Min.IsZero() && DateNumber(d) < DateNumber(cons.Min) {
+			break
+		}
+		if dir > 0 && !cons.Max.IsZero() && DateNumber(d) > DateNumber(cons.Max) {
+			break
+		}
 		if hasRangeUpper {
 			ds := CivilSerial(d)
-			if ds > startSerial && ds-startSerial > maxDelta {
+			if dir > 0 && ds > startSerial && ds-startSerial > maxDelta {
+				break
+			}
+			if dir < 0 && ds < startSerial && startSerial-ds > maxDelta {
 				break
 			}
 		}
@@ -200,7 +212,7 @@ func (n *CalendarNav) RecoverFocusCursor(mode Mode, val Value, cons Constraints,
 			n.Month = MonthStart(d)
 			return true
 		}
-		d = AddCivilDays(d, 1)
+		d = AddCivilDays(d, dir)
 	}
 	return false
 }

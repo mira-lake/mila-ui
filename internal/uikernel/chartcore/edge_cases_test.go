@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 func TestScaleAndAxisExtremesAndZeroViewport(t *testing.T) {
@@ -52,16 +54,8 @@ func TestScaleAndAxisExtremesAndZeroViewport(t *testing.T) {
 	}
 
 	// Band and Nearest edge cases.
-	emptyBand := NewBand()
-	if _, ok := emptyBand.index(0.5); ok {
-		t.Fatal("empty Band.Index should return false")
-	}
-	band := NewBand("A", "B")
-	if _, ok := band.index(float32(math.NaN())); ok {
-		t.Fatal("NaN Band.Index should return false")
-	}
-	if _, ok := band.index(-0.5); ok {
-		t.Fatal("negative Band.Index should return false")
+	if emptyBand := NewBand(); len(emptyBand.Ticks()) != 0 {
+		t.Fatalf("empty Band unexpected ticks=%v", emptyBand.Ticks())
 	}
 	if got := Nearest(nil, 0.5); got != -1 {
 		t.Fatalf("Nearest empty = %d, want -1", got)
@@ -533,7 +527,7 @@ func TestSparklineAndTrendClipMotionBoundaries(t *testing.T) {
 	m.Prepare(t0.Add(110*time.Millisecond), 200*time.Millisecond, &sp, xs4, y4, b4, SparklineLine, CurveLinear, false)
 	m.SyncCursor(t0.Add(110*time.Millisecond), 120*time.Millisecond, 1, false)
 	cx, cy := m.CursorPosition(1, 0.5, 0.5)
-	if !IsFinite(float64(cx)) || !IsFinite(float64(cy)) {
+	if !kernelbase.IsFinite64(float64(cx)) || !kernelbase.IsFinite64(float64(cy)) {
 		t.Fatalf("CursorPosition non-finite: (%v, %v)", cx, cy)
 	}
 	// NeedsClip non-positive plotH/scale returns false.

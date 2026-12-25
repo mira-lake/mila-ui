@@ -14,10 +14,6 @@ const (
 	maxScrubSteps      = 1e9
 	scrubDeadzonePx    = 4
 	scrubPixelsPerStep = 8
-	maxDisplayEventCap = 64
-	minNumberEditWidth = 56
-	maxNumberEditWidth = 120
-	numberEditWidthPad = 24
 )
 
 // DisplayEventKind classifies pointer and keyboard events collected on a
@@ -104,10 +100,6 @@ type NumberState struct {
 	scrubStartX  float32
 	scrubBaseVal big.Int
 	hasScrubBase bool
-	displaySlotW float32
-
-	displayEvents []DisplayEvent
-	drainEvents   []DisplayEvent
 
 	// Reusable scratch buffers and temporaries keep steady-state operations
 	// at zero heap allocations.
@@ -291,10 +283,6 @@ func (s *NumberState) Editing() bool { return s.editing }
 // the bound value is replaced.
 func (s *NumberState) EditorGeneration() uint64 { return s.editorGeneration }
 
-// wasEditorFocusedState reports whether the native text editor had focus on the
-// previous build pass.
-func (s *NumberState) wasEditorFocusedState() bool { return s.wasEditorFocused }
-
 // SetWasEditorFocused records the editor's focus state at the end of a build pass.
 func (s *NumberState) SetWasEditorFocused(focused bool) { s.wasEditorFocused = focused }
 
@@ -314,27 +302,6 @@ func (s *NumberState) TakePendingFocusDisplay() bool {
 	}
 	s.pendingFocusDisplay = false
 	return true
-}
-
-// displaySlotWidth returns the last recorded positive width of the display slot.
-func (s *NumberState) displaySlotWidth() float32 { return s.displaySlotW }
-
-// SetDisplaySlotWidth records a finite positive display slot width.
-func (s *NumberState) SetDisplaySlotWidth(w float32) {
-	if kernelbase.PosFinite32(w) {
-		s.displaySlotW = w
-	}
-}
-
-// editWidth resolves the editor width, preferring a recorded displaySlotWidth
-// and otherwise clamping ceil(measuredTextW)+24 into [56, 120].
-func (s *NumberState) editWidth(measuredTextW float32) float32 {
-	if s.displaySlotW > 0 {
-		return s.displaySlotW
-	}
-	tw := float64(kernelbase.NonNegFinite32(measuredTextW))
-	w := math.Ceil(tw) + numberEditWidthPad
-	return float32(kernelbase.Clamp64(w, minNumberEditWidth, maxNumberEditWidth))
 }
 
 // Canonical returns the canonical formatted decimal for the current valid value,
@@ -557,8 +524,8 @@ func (s *NumberState) FinishEdit(hostValue string, restoreFocus, clamp bool) (st
 	return next, changed
 }
 
-// AcceptDisplayEvent validates and queues an input event received on the
-// resting display slot before the host rebuilds.
+// AcceptDisplayEvent reports whether an input event received on the resting
+// display slot should be handled under the current bounds.
 func (s *NumberState) AcceptDisplayEvent(ev DisplayEvent) bool {
 	switch ev.Kind {
 	case DisplayPointerDown, DisplayPointerMove, DisplayPointerUp:
@@ -578,58 +545,11 @@ func (s *NumberState) AcceptDisplayEvent(ev DisplayEvent) bool {
 	default:
 		return false
 	}
-	s.displayEvents = append(s.displayEvents, ev)
 	return true
 }
 
-// hasDisplayEvents reports whether any resting display events await dispatch.
-func (s *NumberState) hasDisplayEvents() bool {
-	return len(s.displayEvents) > 0
-}
-
-// ClearDisplayEvents discards queued display events and shrinks oversized
-// backing capacity.
-func (s *NumberState) ClearDisplayEvents() {
-	if cap(s.displayEvents) > maxDisplayEventCap {
-		s.displayEvents = nil
-	} else {
-		s.displayEvents = s.displayEvents[:0]
-	}
-	if cap(s.drainEvents) > maxDisplayEventCap {
-		s.drainEvents = nil
-	} else {
-		s.drainEvents = s.drainEvents[:0]
-	}
-}
-
-// takeDisplayEvents swaps queued display events into a reusable drain buffer
-// and returns the slice for sequential application, avoiding per-frame slice
-// allocations in steady state. Call releaseDrainedDisplayEvents once consumed.
-func (s *NumberState) takeDisplayEvents() []DisplayEvent {
-	if len(s.displayEvents) == 0 {
-		return nil
-	}
-	s.drainEvents = append(s.drainEvents[:0], s.displayEvents...)
-	if cap(s.displayEvents) > maxDisplayEventCap {
-		s.displayEvents = nil
-	} else {
-		s.displayEvents = s.displayEvents[:0]
-	}
-	return s.drainEvents
-}
-
-// releaseDrainedDisplayEvents resets the drain buffer after consumption and
-// releases oversized backing arrays so bursts do not hold high-water memory.
-func (s *NumberState) releaseDrainedDisplayEvents() {
-	if cap(s.drainEvents) > maxDisplayEventCap {
-		s.drainEvents = nil
-	} else {
-		s.drainEvents = s.drainEvents[:0]
-	}
-}
-
-// ApplyDisplayEvent processes one queued display slot event against live
-// hostValue, returning the resulting host string and whether it changed.
+// ApplyDisplayEvent processes one display slot event against live hostValue,
+// returning the resulting host string and whether it changed.
 func (s *NumberState) ApplyDisplayEvent(hostValue string, ev DisplayEvent, scrub bool) (string, bool) {
 	s.RefreshHost(hostValue)
 	switch ev.Kind {
@@ -737,10 +657,11 @@ func (s *NumberState) NormalizeDecimalOnBlur() bool {
 	return true
 }
 
-// StepDecimal steps DecimalInput by sign unit(s) from the last accepted valid
-// value (or 0 when none is held), clamping into bounds and replacing Draft
-// with the canonical formatted result.
+// StepDecimal refreshes any host update first, then steps DecimalInput by sign
+// unit(s) from the current valid value (or 0 when none is held), clamping into
+// bounds and replacing Draft with the canonical formatted result.
 func (s *NumberState) StepDecimal(hostValue string, sign int64) (string, bool) {
+	s.RefreshHost(hostValue)
 	s.deltaTmp.SetInt64(sign)
 	s.calcTmp.Mul(&s.unitVal, &s.deltaTmp)
 	if s.hasVal {

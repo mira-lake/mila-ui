@@ -349,26 +349,3 @@ func endsWithSpace(toks []inlineTok, idx int) bool {
 	last := toks[idx].text[len(toks[idx].text)-1]
 	return last == ' ' || last == '\t'
 }
-
-// plainText strips lightweight Markdown delimiters and joins readable content
-// into a single plain string suitable for accessible descriptions.
-func plainText(raw string) string {
-	blocks := ParseBlocks(raw)
-	if len(blocks) == 0 {
-		return ""
-	}
-	var parts []string
-	for _, b := range blocks {
-		if b.Kind == BlockRule {
-			continue
-		}
-		var sb strings.Builder
-		for _, r := range b.Runs {
-			sb.WriteString(r.Text)
-		}
-		if t := strings.TrimSpace(sb.String()); t != "" {
-			parts = append(parts, t)
-		}
-	}
-	return strings.Join(parts, " ")
-}

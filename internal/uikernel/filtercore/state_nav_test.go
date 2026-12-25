@@ -286,3 +286,21 @@ func TestClickMenuNavigationPointerAndScroll(t *testing.T) {
 	ReconcileActive(rows, nil)
 	moveActive(rows, nil, 1)
 }
+
+func TestSelectValueByIDGeneratesIDWhenFieldIDEmpty(t *testing.T) {
+	fields := testFieldCatalog{{
+		ID:        "",
+		Label:     "Empty Field",
+		Kind:      KindChoice,
+		Operators: []Operator{{ID: "eq", Label: "is"}},
+		Options:   []Option{{ID: "a", Label: "Alpha"}},
+	}}
+	var s State
+	next, _, _, ok := s.SelectValueByID(nil, &fields, "", "a")
+	if !ok || len(next) != 1 {
+		t.Fatalf("SelectValueByID = (%+v, %v)", next, ok)
+	}
+	if next[0].ID == "" {
+		t.Fatalf("SelectValueByID assigned empty condition ID for empty field ID: %+v", next[0])
+	}
+}

@@ -48,7 +48,7 @@ func TestCategoryPrefixesAreScopedToTrigger(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.text, func(t *testing.T) {
-			got, ok := parseTrigger(test.text, len(test.text))
+			got, ok := (*Parser)(nil).ParseTriggerWithRefs(test.text, len(test.text), nil)
 			if !ok || got.Kind != test.kind || got.CategoryFilter != test.category || got.Query != test.query || got.VariantHint != "" {
 				t.Fatalf("parseTrigger(%q) = %+v, %t", test.text, got, ok)
 			}
@@ -62,7 +62,7 @@ func TestCustomMentionCategoryPrefixes(t *testing.T) {
 		MentionCategoryPrefixes: map[string]string{" R ": " repository "},
 	})
 	for text, want := range map[string]string{"@R:app": "repository", "#r:app": "run", "@f:app": ""} {
-		got, ok := p.parseTrigger(text, len(text))
+		got, ok := p.ParseTriggerWithRefs(text, len(text), nil)
 		if !ok || got.CategoryFilter != want {
 			t.Errorf("parseTrigger(%q) = %+v, %t; want category %q", text, got, ok, want)
 		}
@@ -75,7 +75,7 @@ func TestMentionPathTriggers(t *testing.T) {
 			const prefix = "请看 @"
 			typed := prefix + path
 			text := typed + " next"
-			trig, ok := parseTrigger(text, utf8.RuneCountInString(typed))
+			trig, ok := (*Parser)(nil).ParseTriggerWithRefs(text, utf8.RuneCountInString(typed), nil)
 			if !ok || trig.Kind != TriggerMention || trig.RawQuery != path || trig.Query != path ||
 				trig.CategoryFilter != "" || trig.ByteStart != len(prefix)-1 ||
 				trig.ByteEnd != len(typed) || trig.ReplaceByteEnd != len(typed) || !ValidateTrigger(text, trig) {
@@ -88,7 +88,7 @@ func TestMentionPathTriggers(t *testing.T) {
 func TestMentionPathReplacementAcrossUnwrittenQuerySuffix(t *testing.T) {
 	const text = "@../mila-ui/docs/guide.md, rest"
 	for _, prefix := range []string{"@", "@../", "@../mila-ui/docs/"} {
-		trig, ok := parseTrigger(text, len(prefix))
+		trig, ok := (*Parser)(nil).ParseTriggerWithRefs(text, len(prefix), nil)
 		if !ok || trig.Kind != TriggerMention || trig.Query != prefix[1:] ||
 			trig.ReplaceByteEnd != len("@../mila-ui/docs/guide.md") || !ValidateTrigger(text, trig) {
 			t.Errorf("ParseTrigger at %q = %+v, %t", prefix, trig, ok)
@@ -106,7 +106,7 @@ func TestMentionReplacementCrossesOnlyAPrefixColonWithABody(t *testing.T) {
 		draft := head + tc.suffix
 		end := utf8.RuneCountInString(head)
 		for caret := len("see @"); caret <= end; caret++ {
-			trig, ok := p.parseTrigger(draft, caret)
+			trig, ok := p.ParseTriggerWithRefs(draft, caret, nil)
 			if !ok || !ValidateTrigger(draft, trig) || trig.ReplaceByteEnd != len(head) || trig.ReplaceRuneEnd != end {
 				t.Errorf("parse %q at %d = %+v, %t; want replacement through %q", draft, caret, trig, ok, head)
 			}
@@ -255,7 +255,7 @@ func TestParseTriggerFourSymbolsAndBoundaries(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := parseTrigger(tc.text, tc.caret)
+			got, ok := (*Parser)(nil).ParseTriggerWithRefs(tc.text, tc.caret, nil)
 			if ok != tc.wantOK {
 				t.Fatalf("parseTrigger(%q, %d) ok=%v, want %v (got=%+v)", tc.text, tc.caret, ok, tc.wantOK, got)
 			}
@@ -352,7 +352,7 @@ func TestApplyCompletionReconcileAndHighlights(t *testing.T) {
 	}
 
 	draft := "请用 #cod 审查"
-	trig, ok := parseTrigger(draft, utf8.RuneCountInString("请用 #cod"))
+	trig, ok := (*Parser)(nil).ParseTriggerWithRefs(draft, utf8.RuneCountInString("请用 #cod"), nil)
 	if !ok {
 		t.Fatal("expected active # trigger")
 	}
@@ -461,7 +461,7 @@ func TestSlashReplaceTriggerAndLeadingCommand(t *testing.T) {
 		ShortToken:     "mention",
 		ReplaceTrigger: '@',
 	}
-	trig, ok := parseTrigger("/men", 4)
+	trig, ok := (*Parser)(nil).ParseTriggerWithRefs("/men", 4, nil)
 	if !ok {
 		t.Fatal("expected / trigger")
 	}
@@ -478,25 +478,25 @@ func TestSlashReplaceTriggerAndLeadingCommand(t *testing.T) {
 
 func TestEntityMultiWordQueriesAndProseGuards(t *testing.T) {
 	// Multi-word entity queries (#5) work for bare queries and prefixed/variant queries.
-	trig, ok := parseTrigger("#gpt codex", utf8.RuneCountInString("#gpt codex"))
+	trig, ok := (*Parser)(nil).ParseTriggerWithRefs("#gpt codex", utf8.RuneCountInString("#gpt codex"), nil)
 	if !ok || trig.Kind != TriggerEntity || trig.Query != "gpt codex" || trig.CategoryFilter != "" || trig.VariantHint != "" {
 		t.Fatalf("#gpt codex = (%+v, %v)", trig, ok)
 	}
-	trig, ok = parseTrigger("#m:gpt codex:xh", utf8.RuneCountInString("#m:gpt codex:xh"))
+	trig, ok = (*Parser)(nil).ParseTriggerWithRefs("#m:gpt codex:xh", utf8.RuneCountInString("#m:gpt codex:xh"), nil)
 	if !ok || trig.Kind != TriggerEntity || trig.CategoryFilter != "model" || trig.Query != "gpt codex" || trig.VariantHint != "xh" {
 		t.Fatalf("#m:gpt codex:xh = (%+v, %v)", trig, ok)
 	}
 
 	// Markdown headings, double hash, and inline URL anchors remain rejected.
 	for _, s := range []string{"# Heading", "## Heading", "https://example.com#anchor", "#gpt  two spaces", "#gpt\ttab"} {
-		if got, ok := parseTrigger(s, utf8.RuneCountInString(s)); ok {
+		if got, ok := (*Parser)(nil).ParseTriggerWithRefs(s, utf8.RuneCountInString(s), nil); ok {
 			t.Fatalf("expected no trigger for %q, got %+v", s, got)
 		}
 	}
 
 	// Completed token with variant followed by prose does not reopen even without refs.
 	proseVariant := "#gpt-5.4(xhigh) review this file"
-	if got, ok := parseTrigger(proseVariant, utf8.RuneCountInString(proseVariant)); ok {
+	if got, ok := (*Parser)(nil).ParseTriggerWithRefs(proseVariant, utf8.RuneCountInString(proseVariant), nil); ok {
 		t.Fatalf("expected no trigger for prose after variant token, got %+v", got)
 	}
 
@@ -511,12 +511,12 @@ func TestEntityMultiWordQueriesAndProseGuards(t *testing.T) {
 		RuneStart: 0,
 		RuneEnd:   utf8.RuneCountInString("#session"),
 	}}
-	if got, ok := parseTriggerWithRefs(proseRef, utf8.RuneCountInString(proseRef), refs); ok {
+	if got, ok := (*Parser)(nil).ParseTriggerWithRefs(proseRef, utf8.RuneCountInString(proseRef), refs); ok {
 		t.Fatalf("expected ParseTriggerWithRefs to ignore committed ref, got %+v", got)
 	}
 
 	// Leading slash command with space argument does not reactivate / trigger.
-	if got, ok := parseTrigger("/compact focus", utf8.RuneCountInString("/compact focus")); ok {
+	if got, ok := (*Parser)(nil).ParseTriggerWithRefs("/compact focus", utf8.RuneCountInString("/compact focus"), nil); ok {
 		t.Fatalf("expected no trigger for /compact focus, got %+v", got)
 	}
 }
@@ -542,7 +542,7 @@ func TestExplicitVariantRejectionAndResolveVariantMatch(t *testing.T) {
 	}
 
 	// Explicit unsupported variant with non-empty query must return 0 matches (#4).
-	trig, ok := parseTrigger("#claude:xhigh", len("#claude:xhigh"))
+	trig, ok := (*Parser)(nil).ParseTriggerWithRefs("#claude:xhigh", len("#claude:xhigh"), nil)
 	if !ok {
 		t.Fatal("expected trigger for #claude:xhigh")
 	}
@@ -555,7 +555,7 @@ func TestExplicitVariantRejectionAndResolveVariantMatch(t *testing.T) {
 	}
 
 	// Explicit unsupported variant with empty query must also filter out non-matching items.
-	trigEmpty, ok := parseTrigger("#:xhigh", len("#:xhigh"))
+	trigEmpty, ok := (*Parser)(nil).ParseTriggerWithRefs("#:xhigh", len("#:xhigh"), nil)
 	if !ok {
 		t.Fatal("expected trigger for #:xhigh")
 	}
@@ -581,7 +581,7 @@ func TestMidTokenCompletionReplacesTrailingSuffix(t *testing.T) {
 	// @tool|zz -> @ui/composer/toolbar.go (no trailing "zz" left behind) (#6).
 	text := "check @toolzz next"
 	caret := utf8.RuneCountInString("check @tool")
-	trig, ok := parseTrigger(text, caret)
+	trig, ok := (*Parser)(nil).ParseTriggerWithRefs(text, caret, nil)
 	if !ok {
 		t.Fatal("expected mid-token @ trigger")
 	}
@@ -607,7 +607,7 @@ func TestMidTokenCompletionReplacesTrailingSuffix(t *testing.T) {
 
 	// Mid-token entity with variant suffix: #cod|ex:xhigh -> #gpt-5.4(high) .
 	entText := "#codex:xhigh"
-	entTrig, ok := parseTrigger(entText, len("#cod"))
+	entTrig, ok := (*Parser)(nil).ParseTriggerWithRefs(entText, len("#cod"), nil)
 	if !ok || entTrig.ReplaceByteEnd != len(entText) {
 		t.Fatalf("entity mid-token trigger = (%+v, %v)", entTrig, ok)
 	}
@@ -622,7 +622,7 @@ func TestMidTokenCompletionReplacesTrailingSuffix(t *testing.T) {
 }
 
 func TestValidateTriggerAndApplyCompletionUTF8Safety(t *testing.T) {
-	staleTrig, ok := parseTrigger("/pl", 3)
+	staleTrig, ok := (*Parser)(nil).ParseTriggerWithRefs("/pl", 3, nil)
 	if !ok {
 		t.Fatal("expected /pl trigger")
 	}
@@ -765,6 +765,26 @@ func TestRankCandidatesAgainstRuneScores(t *testing.T) {
 			if (result{m.SourceIndex, m.Score}) != want[i] {
 				t.Fatalf("%q at %d: %+v want %+v", query, i, m, want[i])
 			}
+		}
+	}
+}
+
+func TestSyncProvidersClearsShrunkTail(t *testing.T) {
+	var cat ExecutionCatalog
+	ids := []string{"prov-a", "prov-b", "prov-c", "prov-d"}
+	cat.SyncProviders(len(ids), func(i int) string { return ids[i] })
+	cat.SyncProviders(1, func(i int) string { return ids[i] })
+	full := cat.providerIDs[:cap(cat.providerIDs)]
+	for i := len(cat.providerIDs); i < len(full); i++ {
+		if full[i] != "" {
+			t.Fatalf("SyncProviders shrunk tail[%d] retained string %q", i, full[i])
+		}
+	}
+	cat.SyncProviders(0, nil)
+	full = cat.providerIDs[:cap(cat.providerIDs)]
+	for i, s := range full {
+		if s != "" {
+			t.Fatalf("SyncProviders empty tail[%d] retained string %q", i, s)
 		}
 	}
 }
