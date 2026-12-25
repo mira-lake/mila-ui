@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 func sampleBarInputs() ([]BarCategory, []TrendSeries, []BarTarget) {
@@ -400,7 +402,7 @@ func TestBarSegmentedLayoutAndWaterFilling(t *testing.T) {
 func TestSegmentedBarExtremeTwoSeriesVector(t *testing.T) {
 	const extentPx float32 = 100
 	scale := NewLinear(0, 1.1e307)
-	targetFrac := Clamp01(scale.At(1e307))
+	targetFrac := kernelbase.Clamp01(scale.At(1e307))
 	minFrac := SegmentedMinBlockDIP / extentPx
 	gapFrac := SegmentedGapDIP / extentPx
 	majorFrac := targetFrac - minFrac - gapFrac

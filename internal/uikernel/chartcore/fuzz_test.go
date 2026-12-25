@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 func FuzzLinearScale(f *testing.F) {
@@ -27,13 +29,13 @@ func FuzzLinearScale(f *testing.F) {
 		}
 		var rng Range
 		var hasRange bool
-		if IsFinite(lo) && IsFinite(hi) && lo < hi {
+		if kernelbase.IsFinite64(lo) && kernelbase.IsFinite64(hi) && lo < hi {
 			cand := Range{Min: lo, Max: hi}
 			if ValidRange(cand, true) {
 				rng, hasRange = cand, true
 			}
 		}
-		if IsFinite(lo) && IsFinite(hi) && lo <= hi {
+		if kernelbase.IsFinite64(lo) && kernelbase.IsFinite64(hi) && lo <= hi {
 			_, ticks := FinishLinearScale(lo, hi, rng, hasRange, nil)
 			if len(ticks) == 0 {
 				t.Fatalf("FinishLinearScale(%g, %g) returned 0 ticks", lo, hi)
@@ -112,7 +114,7 @@ func FuzzTrendClipAndArea(f *testing.F) {
 		lows := []float32{pts[0].Base, pts[1].Base, pts[2].Base}
 		wide := []*WideOrdinates{pts[0].Outside, pts[1].Outside, pts[2].Outside}
 		r := Rect{X: 0, Y: 0, W: w, H: h}
-		if !IsFinite(float64(w)) || !IsFinite(float64(h)) || math.Abs(float64(w)) > 1e6 || math.Abs(float64(h)) > 1e6 {
+		if !kernelbase.IsFinite64(float64(w)) || !kernelbase.IsFinite64(float64(h)) || math.Abs(float64(w)) > 1e6 || math.Abs(float64(h)) > 1e6 {
 			return
 		}
 
@@ -147,7 +149,7 @@ func FuzzPieAndSector(f *testing.F) {
 			if donut {
 				inner = radius * 0.63
 			}
-			if FinitePositive(radius) && radius <= 1e5 {
+			if kernelbase.PosFinite32(radius) && radius <= 1e5 {
 				var sink recordingSink
 				BuildSectorPath(&sink, 0, 0, inner, radius, sl)
 				if !sink.allFinite() {
@@ -178,19 +180,19 @@ func FuzzSparklineAndReadout(f *testing.F) {
 			xs, ySc, base, _ := m.Geom.Compute(&st, kind, true, Range{}, false)
 			t0 := time.Unix(6000, 0)
 			m.Prepare(t0, 240*time.Millisecond, &st, xs, ySc, base, kind, curve, false)
-			if FinitePositive(w) && FinitePositive(h) && w <= 1e5 && h <= 1e5 {
+			if kernelbase.PosFinite32(w) && kernelbase.PosFinite32(h) && w <= 1e5 && h <= 1e5 {
 				r := Rect{W: w, H: h}
 				plot := SparklinePlotRect(r, kind, false)
 				layout := ProjectSparklineBars(nil, &m, r, plot, 1, 1)
 				for _, mk := range layout.Marks {
-					if !IsFinite(float64(mk.Rect.W)) || !IsFinite(float64(mk.Rect.H)) || mk.Rect.W < 0 || mk.Rect.H < 0 {
+					if !kernelbase.IsFinite64(float64(mk.Rect.W)) || !kernelbase.IsFinite64(float64(mk.Rect.H)) || mk.Rect.W < 0 || mk.Rect.H < 0 {
 						t.Fatalf("invalid sparkline bar mark: %+v", mk)
 					}
 				}
 			}
 		}
 
-		if FinitePositive(w) && FinitePositive(h) && IsFinite(float64(anchorX)) && w <= 1e5 && h <= 1e5 {
+		if kernelbase.PosFinite32(w) && kernelbase.PosFinite32(h) && kernelbase.IsFinite64(float64(anchorX)) && w <= 1e5 && h <= 1e5 {
 			avail := Rect{X: 0, Y: 0, W: w, H: h}
 			pos := PlaceTrendReadout(avail, min(w, 120), min(h, 60), anchorX, []float32{h * 0.5}, nil)
 			if pos.X < avail.X-1e-3 || pos.Y < avail.Y-1e-3 || pos.X+pos.W > avail.X+avail.W+1e-3 || pos.Y+pos.H > avail.Y+avail.H+1e-3 {
@@ -262,14 +264,14 @@ func FuzzReadoutAndInteraction(f *testing.F) {
 			bandLo, bandHi = bandHi, bandLo
 		}
 		plot := Rect{W: plotW, H: plotH}
-		if IsFinite(float64(plotW)) && IsFinite(float64(plotH)) && IsFinite(float64(prefW)) &&
-			IsFinite(float64(bandLo)) && IsFinite(float64(bandHi)) {
+		if kernelbase.IsFinite64(float64(plotW)) && kernelbase.IsFinite64(float64(plotH)) && kernelbase.IsFinite64(float64(prefW)) &&
+			kernelbase.IsFinite64(float64(bandLo)) && kernelbase.IsFinite64(float64(bandHi)) {
 			pl := PlaceBarFloatingReadout(
 				plot, plotW, Span{Lo: bandLo, Hi: bandHi}, horiz, prefW,
 				func(float32) float32 { return 48 },
 				[]BarFootprint{{XLo: 0.1, XHi: 0.3, YHi: 0.8}, {XLo: 0.7, XHi: 0.9, YHi: 0.6}},
 			)
-			if pl.Fits && (!FinitePositive(pl.Width) || !IsFinite(float64(pl.X)) || !IsFinite(float64(pl.Y))) {
+			if pl.Fits && (!kernelbase.PosFinite32(pl.Width) || !kernelbase.IsFinite64(float64(pl.X)) || !kernelbase.IsFinite64(float64(pl.Y))) {
 				t.Fatalf("PlaceBarFloatingReadout invalid fit: %+v", pl)
 			}
 		}
@@ -327,10 +329,10 @@ func FuzzTrendMotionAndSparklineMorph(f *testing.F) {
 	f.Add(math.Inf(1), math.Inf(-1), 42.0, -10.0, 0.0, 10.0, float32(0.4), uint8(3), uint8(4))
 
 	f.Fuzz(func(t *testing.T, a0, a1, a2, b0, b1, b2 float64, q float32, modeRaw, curveRaw uint8) {
-		if !IsFinite(float64(q)) {
+		if !kernelbase.IsFinite64(float64(q)) {
 			q = 0.5
 		}
-		q = Clamp01(q)
+		q = kernelbase.Clamp01(q)
 		va0, va1, va2 := sanitizeDrawable(a0), sanitizeDrawable(a1), sanitizeDrawable(a2)
 		vb0, vb1, vb2 := sanitizeDrawable(b0), sanitizeDrawable(b1), sanitizeDrawable(b2)
 		t0 := time.Unix(7000, 0)
@@ -431,7 +433,7 @@ func FuzzTrendMotionAndSparklineMorph(f *testing.F) {
 			sm.MorphPoints(&sm.Samples, q)
 		}
 		curX, curY := sm.CursorPosition(len(pts2)-1, q, q)
-		if !IsFinite(float64(curX)) || !IsFinite(float64(curY)) {
+		if !kernelbase.IsFinite64(float64(curX)) || !kernelbase.IsFinite64(float64(curY)) {
 			t.Fatalf("SparklineMotionState.CursorPosition non-finite: (%v, %v)", curX, curY)
 		}
 		var spSink recordingSink

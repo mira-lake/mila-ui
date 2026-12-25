@@ -605,3 +605,53 @@ func TestGridExtremeViewport(t *testing.T) {
 		}
 	}
 }
+
+func TestClusterMotionAnimatesItemsAddedOnOpen(t *testing.T) {
+	var m ClusterMotion
+	m.SyncIDs(false, nil, false)
+	m.SyncIDs(true, []string{"a", "b", "c"}, false)
+	if !m.Animating() {
+		t.Fatal("expected motion to animate when opening with newly added items")
+	}
+	for i, tr := range m.Items {
+		if tr.Value != 0 {
+			t.Fatalf("item %d snapped to %v on open frame, want 0", i, tr.Value)
+		}
+	}
+	for range 4 {
+		m.Step(1.0 / 60.0)
+	}
+	if !(m.Items[0].Value > m.Items[1].Value && m.Items[1].Value > m.Items[2].Value && m.Items[0].Value > 0 && m.Items[0].Value < 1) {
+		t.Fatalf("expected staggered opening progress, got [%.3f, %.3f, %.3f]",
+			m.Items[0].Value, m.Items[1].Value, m.Items[2].Value)
+	}
+
+	// Duplicate non-empty IDs must retain distinct tracks by occurrence rather than overwriting.
+	var dup ClusterMotion
+	dup.SyncIDs(false, []string{"dup", "dup"}, false)
+	dup.SyncIDs(true, []string{"dup", "dup"}, false)
+	for range 4 {
+		dup.Step(1.0 / 60.0)
+	}
+	firstVal, secondVal := dup.Items[0].Value, dup.Items[1].Value
+	if !(firstVal > secondVal) {
+		t.Fatalf("expected staggered duplicate IDs, got [%.3f, %.3f]", firstVal, secondVal)
+	}
+	dup.SyncIDs(true, []string{"dup", "dup", "extra"}, false)
+	if math.Abs(dup.Items[0].Value-firstVal) > 1e-9 || math.Abs(dup.Items[1].Value-secondVal) > 1e-9 {
+		t.Fatalf("duplicate ID tracks collapsed: got [%.3f, %.3f], want [%.3f, %.3f]",
+			dup.Items[0].Value, dup.Items[1].Value, firstVal, secondVal)
+	}
+}
+
+func TestSnapIDsClearsShrunkTail(t *testing.T) {
+	var m ClusterMotion
+	m.SnapIDs(true, []string{"alpha", "beta", "gamma", "delta"})
+	m.SnapIDs(false, []string{"alpha"})
+	full := m.ItemIDs[:cap(m.ItemIDs)]
+	for i := len(m.ItemIDs); i < len(full); i++ {
+		if full[i] != "" {
+			t.Fatalf("SnapIDs tail[%d] retained string %q", i, full[i])
+		}
+	}
+}

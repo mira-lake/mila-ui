@@ -46,10 +46,21 @@ func ValidateConditions(fields FieldCatalog, conditions ConditionCatalog, scratc
 	if n == 0 {
 		return
 	}
+	var fieldMap map[string]int
+	if n > 1 {
+		var release func()
+		fieldMap, release = buildFieldIndex(fields, scratch)
+		defer release()
+	}
+	validateConditionsWithFields(fields, conditions, fieldMap, scratch, report)
+}
+
+func validateConditionsWithFields(fields FieldCatalog, conditions ConditionCatalog, fieldMap map[string]int, scratch *Scratch, report func(int, *Issue)) {
+	n := conditions.ConditionCount()
 	if n <= linearScanThreshold {
 		for i := range n {
 			v := conditions.ConditionAt(i)
-			issue := predicateIssue(fields, v, scratch)
+			issue := predicateIssueWithFields(fields, v, fieldMap, scratch)
 			dupID := v.ID == ""
 			dupField := false
 			for j := range i {
@@ -91,7 +102,7 @@ func ValidateConditions(fields FieldCatalog, conditions ConditionCatalog, scratc
 	}
 	for i := range n {
 		v := conditions.ConditionAt(i)
-		issue := predicateIssue(fields, v, scratch)
+		issue := predicateIssueWithFields(fields, v, fieldMap, scratch)
 		if v.ID == "" || seen[v.ID] {
 			issue = IssueConditionID
 		}
@@ -106,8 +117,8 @@ func ValidateConditions(fields FieldCatalog, conditions ConditionCatalog, scratc
 	}
 }
 
-func predicateIssue(fields FieldCatalog, v Condition, scratch *Scratch) *Issue {
-	fieldIndex := FindFieldIndex(fields, v.Field)
+func predicateIssueWithFields(fields FieldCatalog, v Condition, fieldMap map[string]int, scratch *Scratch) *Issue {
+	fieldIndex := lookupFieldIndex(fields, v.Field, fieldMap)
 	if fieldIndex < 0 {
 		return IssueUnavailableField
 	}
@@ -143,17 +154,36 @@ func predicateIssueForField(fields FieldCatalog, fieldIndex int, v Condition, sc
 			return IssueMissingChoice
 		}
 		optCount := fields.OptionCount(fieldIndex)
+		var avail map[string]bool
+		if len(v.Values) > 1 && optCount > linearScanThreshold {
+			if scratch != nil {
+				avail = scratch.takeBoolMap(&scratch.availOptions, optCount)
+				defer scratch.releaseBoolMap(&scratch.availOptions, avail)
+			} else {
+				avail = make(map[string]bool, optCount)
+			}
+			for oi := range optCount {
+				o := fields.OptionAt(fieldIndex, oi)
+				if !o.Disabled {
+					avail[o.ID] = true
+				}
+			}
+		}
+		optionAvailable := func(id string) bool {
+			if avail != nil {
+				return avail[id]
+			}
+			for oi := range optCount {
+				o := fields.OptionAt(fieldIndex, oi)
+				if o.ID == id && !o.Disabled {
+					return true
+				}
+			}
+			return false
+		}
 		if len(v.Values) <= linearScanThreshold {
 			for i, id := range v.Values {
-				found := false
-				for oi := range optCount {
-					o := fields.OptionAt(fieldIndex, oi)
-					if o.ID == id && !o.Disabled {
-						found = true
-						break
-					}
-				}
-				if !found {
+				if !optionAvailable(id) {
 					return IssueUnavailableValue
 				}
 				for j := range i {
@@ -172,15 +202,7 @@ func predicateIssueForField(fields FieldCatalog, fieldIndex int, v Condition, sc
 			seen = make(map[string]bool, len(v.Values))
 		}
 		for _, id := range v.Values {
-			found := false
-			for oi := range optCount {
-				o := fields.OptionAt(fieldIndex, oi)
-				if o.ID == id && !o.Disabled {
-					found = true
-					break
-				}
-			}
-			if !found || seen[id] {
+			if !optionAvailable(id) || seen[id] {
 				return IssueUnavailableValue
 			}
 			seen[id] = true

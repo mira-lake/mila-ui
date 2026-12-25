@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -350,14 +351,14 @@ func axisLabel(horizontal bool) func(chart.Side, chart.Tick) {
 // Clip before dashing. A plot can be much wider than the viewport and
 // the number of path segments must stay bounded even at very large scales.
 func dashSpan(lo, hi, edge, span, period float32) (float32, float32, bool) {
-	if !chartcore.FinitePositive(hi-lo) || !chartcore.FinitePositive(span) || !chartcore.FinitePositive(period) {
+	if !kernelbase.PosFinite32(hi-lo) || !kernelbase.PosFinite32(span) || !kernelbase.PosFinite32(period) {
 		return 0, 0, false
 	}
 	if lo < edge-period {
 		lo = edge - float32(math.Mod(float64(edge)-float64(lo), float64(period)))
 	}
 	hi = min(hi, edge+span+period, lo+period*16384)
-	return lo, hi, chartcore.FinitePositive(hi - lo)
+	return lo, hi, kernelbase.PosFinite32(hi - lo)
 }
 
 func drawDashedHLine(p *ui.Painter, x0, x1, y, width, dash, gap float32, c style.Color) {

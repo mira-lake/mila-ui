@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
@@ -216,14 +217,14 @@ func (l *toolHeaderLayout) mountName(
 						Weight: s.Semibold,
 					})) + 2
 				}
-				if cardcore.IsValidWidth(nameWidth) {
+				if kernelbase.PosFinite32(nameWidth) {
 					measured = min(nameWidth, measured)
 				}
 				return s.Of(base, s.Width(measured), s.MaxWidth(s.Percent(metrics.MaxNamePct)))
 			}
 			rp := l.row.Get()
 			nw := nameWidth
-			if !cardcore.IsValidWidth(nw) {
+			if !kernelbase.PosFinite32(nw) {
 				nw = cardcore.DefaultNameWidth
 			}
 			switch {

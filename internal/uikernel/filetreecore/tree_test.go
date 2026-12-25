@@ -328,3 +328,28 @@ func TestDisclosureSkipsUnpublishedCompactMember(t *testing.T) {
 		t.Fatal("removed directory requested a read")
 	}
 }
+
+func TestCompactChainTriggersLazyReadOnTerminal(t *testing.T) {
+	leaf := dir("pkg")
+	leaf.Incomplete = true
+	root := dir("src", leaf)
+	root.open = true
+	roots := []*entry{root}
+
+	tree := indexed(roots...)
+	chosen, open := choice{}, choice{}
+	tree.Project(len(roots), entryAt(roots), Options{Compact: true}, nil, chosen, open)
+
+	if !open.Has("pkg") {
+		t.Fatalf("expected compacted row pkg to be open via expanded chain head, open=%v", open)
+	}
+	if !tree.ApplyOpen("pkg", open.Has("pkg")) {
+		t.Fatalf("expected ApplyOpen to trigger lazy read for unloaded terminal directory (leaf.open=%v)", leaf.open)
+	}
+	if !leaf.open {
+		t.Fatal("expected terminal directory to be marked expanded")
+	}
+	if tree.ApplyOpen("pkg", true) {
+		t.Fatal("second ApplyOpen on already-expanded terminal directory must not retrigger read")
+	}
+}

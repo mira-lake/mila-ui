@@ -90,11 +90,6 @@ Final note.
 	if blocks[4].Kind != BlockParagraph || blocks[4].Runs[0].Text != "Final note." {
 		t.Fatalf("block 4 = %+v", blocks[4])
 	}
-
-	plain := plainText("Keep **focus** and type `.`")
-	if plain != "Keep focus and type ." {
-		t.Fatalf("plainText = %q", plain)
-	}
 }
 
 func TestParseInlineEdgeCasesPreserveLiteralText(t *testing.T) {
@@ -173,8 +168,12 @@ func TestParseInlineEdgeCasesPreserveLiteralText(t *testing.T) {
 			if !slices.Equal(got, tc.wantRuns) {
 				t.Fatalf("ParseInline(%q):\n got: %+v\nwant: %+v", tc.input, got, tc.wantRuns)
 			}
-			if gotPlain := plainText(tc.input); gotPlain != tc.wantPlain {
-				t.Fatalf("plainText(%q) = %q, want %q", tc.input, gotPlain, tc.wantPlain)
+			var joined string
+			for _, run := range got {
+				joined += run.Text
+			}
+			if joined != tc.wantPlain {
+				t.Fatalf("joined ParseInline(%q) = %q, want %q", tc.input, joined, tc.wantPlain)
 			}
 		})
 	}

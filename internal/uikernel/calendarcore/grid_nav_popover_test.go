@@ -518,3 +518,44 @@ func TestPopoverGeometry(t *testing.T) {
 		t.Fatalf("open above placement = %v %v", above, room)
 	}
 }
+
+func TestRecoverFocusCursorClampedToMaxSearchesBackward(t *testing.T) {
+	today := utcDay(2026, time.February, 20)
+	weekends := func(d time.Time) bool {
+		return d.Weekday() == time.Saturday || d.Weekday() == time.Sunday
+	}
+
+	// ModeDay: Max falls on a disabled Saturday, today > Max -> recover to Friday 2026-01-16.
+	var navDay CalendarNav
+	consDay := Constraints{Max: utcDay(2026, time.January, 17), DisabledDate: weekends}
+	navDay.ResetForDraft(Value{}, today, ModeDay)
+	if !navDay.RecoverFocusCursor(ModeDay, Value{}, consDay, time.Sunday) || DateNumber(navDay.Cursor) != 20260116 || DateNumber(navDay.Month) != 20260101 {
+		t.Fatalf("ModeDay Max on disabled weekend: cursor=%v month=%v, want 2026-01-16 / 2026-01-01", navDay.Cursor, navDay.Month)
+	}
+
+	// ModeWeek: Max falls mid-week (Thu 2026-01-15), today > Max -> recover to prior valid week (2026-01-10).
+	var navWeek CalendarNav
+	consWeek := Constraints{Max: utcDay(2026, time.January, 15)}
+	navWeek.ResetForDraft(Value{}, today, ModeWeek)
+	if !navWeek.RecoverFocusCursor(ModeWeek, Value{}, consWeek, time.Sunday) || DateNumber(navWeek.Cursor) != 20260110 || DateNumber(navWeek.Month) != 20260101 {
+		t.Fatalf("ModeWeek Max mid-week: cursor=%v month=%v, want 2026-01-10 / 2026-01-01", navWeek.Cursor, navWeek.Month)
+	}
+
+	// ModeDay with no valid day inside [Min, Max] must stop at Min without escaping bounds.
+	var navEmpty CalendarNav
+	consEmpty := Constraints{Min: utcDay(2026, time.January, 17), Max: utcDay(2026, time.January, 18), DisabledDate: weekends}
+	navEmpty.ResetForDraft(Value{}, today, ModeDay)
+	if navEmpty.RecoverFocusCursor(ModeDay, Value{}, consEmpty, time.Sunday) {
+		t.Fatalf("expected false when [Min, Max] has no allowed day, got cursor=%v", navEmpty.Cursor)
+	}
+
+	// ModeRange with open start and Max on a disabled Saturday -> recover backward to 2026-01-16.
+	var navRange CalendarNav
+	rangeVal := Value{DateRange: DateRange{Start: utcDay(2026, time.January, 12)}}
+	navRange.Cursor = today
+	navRange.Month = MonthStart(today)
+	navRange.Focus = true
+	if !navRange.RecoverFocusCursor(ModeRange, rangeVal, consDay, time.Sunday) || DateNumber(navRange.Cursor) != 20260116 || DateNumber(navRange.Month) != 20260101 {
+		t.Fatalf("ModeRange Max on disabled weekend: cursor=%v month=%v, want 2026-01-16 / 2026-01-01", navRange.Cursor, navRange.Month)
+	}
+}

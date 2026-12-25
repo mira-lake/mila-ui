@@ -112,11 +112,6 @@ func FormatPercent(pct float64) string {
 	return percentLabels[n]
 }
 
-// SanitizeRadius returns r when it is finite and positive, and 0 otherwise.
-func SanitizeRadius(r float32) float32 {
-	return kernelbase.ClampNonNeg32(r)
-}
-
 func isFinite32(v float32) bool {
 	return kernelbase.IsFinite32(v)
 }

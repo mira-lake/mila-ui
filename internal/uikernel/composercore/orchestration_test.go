@@ -130,8 +130,12 @@ func TestOrchestrationShortLabel(t *testing.T) {
 		{"b", 4, ""},
 		{"missing", 0, ""},
 	} {
-		if got := q.shortLabel(test.id, test.limit); got != test.want {
-			t.Errorf("ShortLabel(%q, %d) = %q, want %q", test.id, test.limit, got, test.want)
+		if idx := q.IndexOf(test.id); idx >= 0 {
+			if got := q.Blocks[idx].ShortLabel(test.limit); got != test.want {
+				t.Errorf("ShortLabel(%q, %d) = %q, want %q", test.id, test.limit, got, test.want)
+			}
+		} else if test.want != "" {
+			t.Errorf("missing block %q expected %q", test.id, test.want)
 		}
 	}
 }
@@ -180,7 +184,7 @@ func TestOrchestrationMerge(t *testing.T) {
 			if test.checkout != "" {
 				q.BeginCheckout(test.checkout, DraftSnapshot{})
 			}
-			before := q.clone()
+			before := cloneTestQueue(&q)
 			wantOK := test.reason == ""
 			if ok, reason := q.CanMerge(test.src, test.dst); ok != wantOK || reason != test.reason {
 				t.Fatalf("CanMerge = %v, %q; want %v, %q", ok, reason, wantOK, test.reason)
@@ -224,7 +228,7 @@ func TestOrchestrationMergeRange(t *testing.T) {
 			if test.checkout != "" {
 				q.BeginCheckout(test.checkout, orchestrationDraft())
 			}
-			before := q.clone()
+			before := cloneTestQueue(&q)
 			wantOK := test.want != nil
 			if got := q.MergeRange(test.ids); got != wantOK {
 				t.Fatalf("MergeRange(%v) = %v, want %v", test.ids, got, wantOK)
@@ -246,18 +250,14 @@ func TestOrchestrationMergeRange(t *testing.T) {
 
 func TestOrchestrationSplit(t *testing.T) {
 	for _, test := range []struct {
-		name, block, message, checkout string
-		all, wantOK                    bool
+		name, block, checkout string
+		wantOK                bool
 	}{
-		{name: "all messages", block: "b", all: true, wantOK: true},
-		{name: "specific message", block: "b", message: "second", wantOK: true},
-		{name: "first message", block: "b", message: "msg-b", wantOK: true},
-		{name: "missing block", block: "missing", all: true},
-		{name: "missing message", block: "b", message: "missing"},
-		{name: "single message", block: "a", all: true},
-		{name: "barrier", block: "gate", all: true},
-		{name: "editing block", block: "b", checkout: "b", all: true},
-		{name: "editing message", block: "b", message: "second", checkout: "b"},
+		{name: "all messages", block: "b", wantOK: true},
+		{name: "missing block", block: "missing"},
+		{name: "single message", block: "a"},
+		{name: "barrier", block: "gate"},
+		{name: "editing block", block: "b", checkout: "b"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			q := orchestrationQueue("a", "b", "gate", "tb-1")
@@ -265,16 +265,8 @@ func TestOrchestrationSplit(t *testing.T) {
 			if test.checkout != "" {
 				q.BeginCheckout(test.checkout, DraftSnapshot{})
 			}
-			before := q.clone()
-			var returned []TurnBlock
-			var ok bool
-			if test.all {
-				returned, ok = q.Split(test.block)
-			} else {
-				var block TurnBlock
-				block, ok = q.splitMessage(test.block, test.message)
-				returned = []TurnBlock{block}
-			}
+			before := cloneTestQueue(&q)
+			returned, ok := q.Split(test.block)
 			if ok != test.wantOK {
 				t.Fatalf("split = %v, want %v", ok, test.wantOK)
 			}
@@ -285,38 +277,27 @@ func TestOrchestrationSplit(t *testing.T) {
 				return
 			}
 
-			if test.all {
-				if len(returned) != 3 {
-					t.Fatalf("Split returned %d blocks, want 3", len(returned))
+			if len(returned) != 3 {
+				t.Fatalf("Split returned %d blocks, want 3", len(returned))
+			}
+			requireBlockIDs(t, q, "a", "b", returned[1].ID, returned[2].ID, "gate", "tb-1")
+			for i, original := range before.Blocks[1].Messages {
+				if block := returned[i]; block.Kind != TurnBlockMessage || !reflect.DeepEqual(block.Messages, []QueuedMessage{original}) {
+					t.Fatalf("split block %d = %+v, want single message %+v", i, block, original)
 				}
-				requireBlockIDs(t, q, "a", "b", returned[1].ID, returned[2].ID, "gate", "tb-1")
-				for i, original := range before.Blocks[1].Messages {
-					if block := returned[i]; block.Kind != TurnBlockMessage || !reflect.DeepEqual(block.Messages, []QueuedMessage{original}) {
-						t.Fatalf("split block %d = %+v, want single message %+v", i, block, original)
-					}
-				}
-				if returned[0].ID != "b" {
-					t.Fatalf("first split block ID = %q, want b", returned[0].ID)
-				}
-			} else {
-				requireBlockIDs(t, q, "a", "b", returned[0].ID, "gate", "tb-1")
-				want := slices.DeleteFunc(slices.Clone(before.Blocks[1].Messages), func(m QueuedMessage) bool { return m.ID == test.message })
-				if !reflect.DeepEqual(q.Blocks[1].Messages, want) {
-					t.Fatalf("remaining messages = %+v, want %+v", q.Blocks[1].Messages, want)
-				}
-				if !reflect.DeepEqual(returned[0].Messages, []QueuedMessage{orchestrationMessage(test.message)}) {
-					t.Fatalf("split message = %+v, want original %q and its payload", returned[0], test.message)
-				}
+			}
+			if returned[0].ID != "b" {
+				t.Fatalf("first split block ID = %q, want b", returned[0].ID)
 			}
 			requireUniqueQueueIDs(t, q)
 			for _, block := range returned {
-				stored, _ := q.block(block.ID)
+				stored, _ := testQueueBlock(&q, block.ID)
 				if !reflect.DeepEqual(block, stored) {
 					t.Fatalf("returned block = %+v, stored = %+v", block, stored)
 				}
 				block.Messages[0].References[0].Meta["path"] = "changed"
 				block.Messages[0].Attachments[0].Name = "changed"
-				after, _ := q.block(block.ID)
+				after, _ := testQueueBlock(&q, block.ID)
 				if !reflect.DeepEqual(after, stored) {
 					t.Fatal("editing a split result changed its queue payload")
 				}
@@ -342,7 +323,7 @@ func TestOrchestrationReorder(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			q := orchestrationQueue("a", "gate", "b", "c")
 			q.BeginCheckout("b", orchestrationDraft())
-			before := q.clone()
+			before := cloneTestQueue(&q)
 			if ok := q.Reorder(test.id, test.index); ok != (test.want != nil) {
 				t.Fatalf("Reorder = %v, want %v", ok, test.want != nil)
 			}
@@ -390,7 +371,7 @@ func TestOrchestrationSteerAndRemove(t *testing.T) {
 			q := orchestrationQueue("a", "gate", "b")
 			q.BeginCheckout("a", orchestrationDraft())
 			stashed := q.Checkout.StashedDraft
-			want, wantOK := q.block(test.id)
+			want, wantOK := testQueueBlock(&q, test.id)
 			if test.want == nil {
 				want, wantOK = TurnBlock{}, false
 			}
@@ -434,7 +415,7 @@ func TestOrchestrationCheckoutCompletion(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			q := orchestrationQueue("a", "b", "gate")
 			q.Blocks[0].Messages = append(q.Blocks[0].Messages, orchestrationMessage("second"))
-			original, _ := q.block("a")
+			original, _ := testQueueBlock(&q, "a")
 			main, edited := test.main.Clone(), test.edited.Clone()
 			sessionBlock, ok := q.BeginCheckout("a", main)
 			if !ok || !reflect.DeepEqual(sessionBlock, original) || !q.IsCheckedOut("a") {
@@ -525,8 +506,8 @@ func TestOrchestrationSwitchCheckout(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			q := orchestrationQueue("a", "gate", "b")
 			q.Blocks[0].Messages = append(q.Blocks[0].Messages, orchestrationMessage("second"))
-			originalA, _ := q.block("a")
-			originalB, _ := q.block("b")
+			originalA, _ := testQueueBlock(&q, "a")
+			originalB, _ := testQueueBlock(&q, "b")
 			main := orchestrationDraft()
 			q.BeginCheckout("a", main)
 			stashed := q.Checkout.StashedDraft
@@ -651,9 +632,7 @@ func TestOrchestrationMutationIsolation(t *testing.T) {
 		get  func(*OrchestrationQueue, TurnBlock) TurnBlock
 	}{
 		{"enqueue result", func(_ *OrchestrationQueue, block TurnBlock) TurnBlock { return block }},
-		{"block lookup", func(q *OrchestrationQueue, block TurnBlock) TurnBlock { got, _ := q.block(block.ID); return got }},
 		{"dispatch preview", func(q *OrchestrationQueue, _ TurnBlock) TurnBlock { got, _ := q.NextDispatchable(); return got }},
-		{"queue clone", func(q *OrchestrationQueue, _ TurnBlock) TurnBlock { return q.clone().Blocks[0] }},
 		{"pop result", func(q *OrchestrationQueue, _ TurnBlock) TurnBlock { got, _ := q.PopNext(); return got }},
 		{"remove result", func(q *OrchestrationQueue, block TurnBlock) TurnBlock { got, _ := q.Remove(block.ID); return got }},
 	} {
@@ -674,17 +653,30 @@ func TestOrchestrationMutationIsolation(t *testing.T) {
 			}
 		})
 	}
+}
 
-	q := orchestrationQueue("a")
-	q.BeginCheckout("a", orchestrationDraft())
-	clone := q.clone()
-	clone.Checkout.Original.Messages[0].References[0].Meta["path"] = "changed"
-	clone.Checkout.StashedDraft.References[0].Meta["path"] = "changed"
-	clone.Checkout.StashedDraft.Attachments[0].Name = "changed"
-	clone.Blocks[0].Messages[0].Attachments[0].Name = "changed"
-	if !reflect.DeepEqual(*q.Checkout.StashedDraft, orchestrationDraft()) ||
-		!reflect.DeepEqual(q.Checkout.Original.Messages[0], orchestrationMessage("msg-a")) ||
-		!reflect.DeepEqual(q.Blocks[0].Messages[0], orchestrationMessage("msg-a")) {
-		t.Fatal("mutating a cloned checkout changed the original queue")
+func cloneTestQueue(q *OrchestrationQueue) OrchestrationQueue {
+	cloned := *q
+	cloned.Blocks = make([]TurnBlock, len(q.Blocks))
+	for i, b := range q.Blocks {
+		cloned.Blocks[i] = CloneTurnBlock(b)
 	}
+	if q.Checkout != nil {
+		session := *q.Checkout
+		session.Original = CloneTurnBlock(session.Original)
+		if session.StashedDraft != nil {
+			draft := session.StashedDraft.Clone()
+			session.StashedDraft = &draft
+		}
+		cloned.Checkout = &session
+	}
+	return cloned
+}
+
+func testQueueBlock(q *OrchestrationQueue, blockID string) (TurnBlock, bool) {
+	idx := q.IndexOf(blockID)
+	if idx < 0 {
+		return TurnBlock{}, false
+	}
+	return CloneTurnBlock(q.Blocks[idx]), true
 }

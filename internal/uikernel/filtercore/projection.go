@@ -10,7 +10,10 @@ type Scratch struct {
 	seenIDs         map[string]bool
 	seenFields      map[string]bool
 	seenValues      map[string]bool
+	availOptions    map[string]bool
 	seenOccurrences map[string]int
+	fieldIndex      map[string]int
+	optionLabels    map[string]string
 	issues          []*Issue
 	chips           []Chip
 	rows            []Row
@@ -55,6 +58,59 @@ func (sc *Scratch) releaseIntMap(slot *map[string]int, m map[string]int) {
 	}
 	clear(m)
 	*slot = m
+}
+
+func (sc *Scratch) takeStringMap(slot *map[string]string, hint int) map[string]string {
+	m := *slot
+	if m == nil {
+		m = make(map[string]string, min(hint, maxReusableEntries))
+	} else {
+		clear(m)
+	}
+	*slot = nil
+	return m
+}
+
+func (sc *Scratch) releaseStringMap(slot *map[string]string, m map[string]string) {
+	if len(m) > maxReusableEntries {
+		*slot = nil
+		return
+	}
+	clear(m)
+	*slot = m
+}
+
+func buildFieldIndex(fields FieldCatalog, scratch *Scratch) (map[string]int, func()) {
+	if fields == nil || fields.FieldCount() <= linearScanThreshold {
+		return nil, func() {}
+	}
+	n := fields.FieldCount()
+	var m map[string]int
+	var release func()
+	if scratch != nil {
+		m = scratch.takeIntMap(&scratch.fieldIndex, n)
+		release = func() { scratch.releaseIntMap(&scratch.fieldIndex, m) }
+	} else {
+		m = make(map[string]int, n)
+		release = func() {}
+	}
+	for i := range n {
+		id := fields.FieldAt(i).ID
+		if _, exists := m[id]; !exists {
+			m[id] = i
+		}
+	}
+	return m, release
+}
+
+func lookupFieldIndex(fields FieldCatalog, id string, fieldMap map[string]int) int {
+	if fieldMap != nil {
+		if idx, ok := fieldMap[id]; ok {
+			return idx
+		}
+		return -1
+	}
+	return FindFieldIndex(fields, id)
 }
 
 // FieldHint describes a field row's trailing hint and disabled state.
@@ -238,6 +294,9 @@ func ProjectChips(fields FieldCatalog, conditions ConditionCatalog, unavailableT
 		return nil
 	}
 
+	fieldMap, releaseFields := buildFieldIndex(fields, scratch)
+	defer releaseFields()
+
 	var issues []*Issue
 	keepIssues := scratch != nil && n <= maxReusableEntries
 	if keepIssues && cap(scratch.issues) >= n && cap(scratch.issues) <= maxReusableEntries {
@@ -246,7 +305,7 @@ func ProjectChips(fields FieldCatalog, conditions ConditionCatalog, unavailableT
 	} else if scratch != nil {
 		issues = make([]*Issue, n)
 	}
-	ValidateConditions(fields, conditions, scratch, func(index int, issue *Issue) {
+	validateConditionsWithFields(fields, conditions, fieldMap, scratch, func(index int, issue *Issue) {
 		if issues == nil {
 			issues = make([]*Issue, n)
 		}
@@ -287,7 +346,7 @@ func ProjectChips(fields FieldCatalog, conditions ConditionCatalog, unavailableT
 				}
 			}
 		}
-		fieldIdx := FindFieldIndex(fields, v.Field)
+		fieldIdx := lookupFieldIndex(fields, v.Field, fieldMap)
 		fieldLabel := v.Field
 		if fieldIdx >= 0 {
 			fieldLabel = fields.FieldAt(fieldIdx).Label
@@ -296,12 +355,13 @@ func ProjectChips(fields FieldCatalog, conditions ConditionCatalog, unavailableT
 		if issues != nil {
 			issue = issues[i]
 		}
+		rawSummary, displaySummary := valueSummaries(fields, fieldIdx, v, unavailableText, scratch)
 		chips = append(chips, Chip{
 			Key:            ConditionKey{ID: v.ID, Occurrence: occ},
 			FieldIndex:     fieldIdx,
 			FieldLabel:     fieldLabel,
-			RawSummary:     valueSummary(fields, fieldIdx, v, "", scratch),
-			DisplaySummary: valueSummary(fields, fieldIdx, v, unavailableText, scratch),
+			RawSummary:     rawSummary,
+			DisplaySummary: displaySummary,
 			Issue:          issue,
 		})
 	}

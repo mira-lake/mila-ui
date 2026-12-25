@@ -134,9 +134,13 @@ func FormatRGBA8(c RGBA8, format Format) string {
 		if lch.C <= 1e-5 {
 			b = append(b, "0 0"...)
 		} else {
+			h := lch.H
+			if math.Round(h*10) >= 3600 {
+				h = 0
+			}
 			b = appendTrimmedFloat(b, lch.C, 3)
 			b = append(b, ' ')
-			b = appendTrimmedFloat(b, lch.H, 1)
+			b = appendTrimmedFloat(b, h, 1)
 		}
 		b = appendAlphaSuffix(b, c.A)
 		b = append(b, ')')

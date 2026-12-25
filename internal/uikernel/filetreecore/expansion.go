@@ -45,18 +45,16 @@ func (t *Tree) ApplyOpen(key string, open bool) bool {
 	if len(row.Chain) == 0 || t.Nodes[key] == nil || t.Nodes[row.Chain[0]] == nil {
 		return false
 	}
-	n := t.source.Describe(t.Nodes[row.Chain[0]])
-	wasOpen := *n.Expanded
-	*n.Expanded = open
-	for _, member := range row.Chain[1:] {
+	terminal := t.source.Describe(t.Nodes[key])
+	wasOpen := *terminal.Expanded
+	for _, member := range row.Chain {
 		// A host can replace an intermediate folder before publishing the
 		// new index. Only indexed members participate in disclosure.
 		if child := t.Nodes[member]; child != nil {
-			n = t.source.Describe(child)
-			*n.Expanded = open
+			*t.source.Describe(child).Expanded = open
 		}
 	}
-	return open && !wasOpen && n.Directory && n.Incomplete && !n.Loading
+	return open && !wasOpen && terminal.Directory && terminal.Incomplete && !terminal.Loading
 }
 
 // ExpansionChanged detects whether the flattened rows need to be synchronized
