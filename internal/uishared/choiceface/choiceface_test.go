@@ -897,3 +897,89 @@ func TestMountCardsReleasesRetiredCheckboxOwners(t *testing.T) {
 	}
 	internaltest.AssertClean(t, tt)
 }
+
+func TestSwitchTrackThumbEdgeAndMonotonicColorAnimation(t *testing.T) {
+	ui.TakeTurn(t)
+	on := ui.NewSignal(false)
+	reduce := ui.NewSignal(false)
+	var seenColorPos []float32
+	var host ui.Element
+
+	tt := ui.NewTester(func() {
+		ui.Box().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Background(s.RGB(0, 0, 0)),
+		).Children(func() {
+			host = ui.Row().Style(s.Width(44), s.Height(24))
+			host.Children(func() {
+				SwitchTrack(host, SwitchTrackOptions{
+					Width:              44,
+					Height:             24,
+					ThumbSize:          20,
+					OnReader:           on,
+					ReduceMotionReader: reduce,
+					Colors: func(pos float32, _ bool) SwitchColors {
+						seenColorPos = append(seenColorPos, pos)
+						return SwitchColors{
+							Track:     s.RGB(32, 32, 32).Mix(s.RGB(237, 237, 237), pos),
+							Thumb:     s.RGB(61, 61, 61),
+							ThumbEdge: s.RGB(20, 20, 20).Alpha(pos),
+						}
+					},
+				})
+			})
+		})
+	}, 80, 60)
+	t.Cleanup(func() {
+		internaltest.AssertClean(t, tt)
+		tt.Close()
+	})
+
+	seenColorPos = nil
+	on.Set(true)
+	tt.Frame()
+	for range 12 {
+		tt.Advance(30 * time.Millisecond)
+	}
+	if len(seenColorPos) < 3 {
+		t.Fatalf("expected intermediate ColorAnimation samples, got %v", seenColorPos)
+	}
+	for i := 1; i < len(seenColorPos); i++ {
+		if seenColorPos[i]+0.001 < seenColorPos[i-1] {
+			t.Fatalf("ColorAnimation regressed from %.4f to %.4f in %v", seenColorPos[i-1], seenColorPos[i], seenColorPos)
+		}
+	}
+	tt.Advance(time.Second)
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("switch did not settle idle: anim=%v frameReq=%v", tt.Animating(), tt.FrameRequested())
+	}
+
+	// Resting ThumbEdge paints around the ON thumb perimeter while keeping the core intact.
+	r := host.Bounds()
+	img := tt.Image()
+	wantCore := color.RGBA{R: 61, G: 61, B: 61, A: 255}
+	wantEdge := color.RGBA{R: 20, G: 20, B: 20, A: 255}
+	if got := img.RGBAAt(int(r.X+32), int(r.Y+12)); got != wantCore {
+		t.Fatalf("thumb core = %v, want %v", got, wantCore)
+	}
+	gotEdge := img.RGBAAt(int(r.X+22), int(r.Y+12))
+	edgeDelta := max(int(gotEdge.R)-int(wantEdge.R), int(wantEdge.R)-int(gotEdge.R)) +
+		max(int(gotEdge.G)-int(wantEdge.G), int(wantEdge.G)-int(gotEdge.G)) +
+		max(int(gotEdge.B)-int(wantEdge.B), int(wantEdge.B)-int(gotEdge.B))
+	if edgeDelta > 6 {
+		t.Fatalf("thumb resting edge = %v, want within 2/channel of %v", gotEdge, wantEdge)
+	}
+
+	// ReduceMotion snaps color progress immediately to 0 without lingering frames.
+	reduce.Set(true)
+	seenColorPos = nil
+	on.Set(false)
+	tt.Frame()
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("ReduceMotion toggle left frames pending: anim=%v frameReq=%v", tt.Animating(), tt.FrameRequested())
+	}
+	if len(seenColorPos) == 0 || seenColorPos[len(seenColorPos)-1] != 0 {
+		t.Fatalf("ReduceMotion did not snap color pos to 0: %v", seenColorPos)
+	}
+}
