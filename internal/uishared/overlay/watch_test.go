@@ -706,3 +706,41 @@ func TestDisabledAnchorPaintSkipsLayoutPosts(t *testing.T) {
 		t.Fatalf("unchanged disabled paint allocated %.0f times per notification", allocs)
 	}
 }
+
+func TestWatchAnchorAndLayoutRecomputeZeroAllocs(t *testing.T) {
+	ui.TakeTurn(t)
+	source := ui.NewSignal(ui.Element{})
+	open := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
+	var anchor ui.Element
+	var guard func() bool
+	var layout *AnchorLayout
+
+	tt := ui.NewTester(func() {
+		anchor = BindAnchorLifecycle(ui.Button("Anchor").Style(s.Width(60), s.Height(24)))
+		guard = WatchAnchorWith(ui.Element{}, WatchAnchorOptions{
+			Source:   source,
+			Open:     open,
+			Disabled: disabled,
+		})
+		layout = WatchAnchorLayoutWith(source, disabled)
+	}, 160, 80)
+	t.Cleanup(func() {
+		internaltest.AssertClean(t, tt)
+		tt.Close()
+	})
+
+	source.Set(anchor)
+	open.Set(true)
+	tt.Frame()
+	if !guard() || !layout.Ready().Peek() {
+		t.Fatalf("anchor watch/layout did not become ready: guard=%v ready=%v", guard(), layout.Ready().Peek())
+	}
+
+	if allocs := testing.AllocsPerRun(50, func() {
+		source.Notify()
+		tt.Frame()
+	}); allocs != 0 {
+		t.Fatalf("WatchAnchorWith + WatchAnchorLayoutWith recompute allocated %.0f times per frame, want 0", allocs)
+	}
+}

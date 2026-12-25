@@ -1210,3 +1210,34 @@ func TestProgressRingCenterUsesLastPaintSample(t *testing.T) {
 	}
 	assertRingSettled(t, h)
 }
+
+func TestProgressRingCountsRecomputeZeroAllocs(t *testing.T) {
+	total := ui.NewSignal(4)
+	completed := ui.NewSignal(4)
+	inProgress := ui.NewSignal(0)
+
+	h := testkit.New(t, func() {
+		progressring.Ring(total.Get, completed.Get, progressring.Options{
+			Size:       progressring.Small,
+			InProgress: inProgress.Get,
+		})
+	}, testkit.WithSize(64, 64), testkit.WithReduceMotion(true))
+	h.Frame()
+	assertRingSettled(t, h)
+
+	// Toggle completed across clamped values (4 <-> 5 when total == 4) so the
+	// ring's counts memo recomputes every iteration while resolving to equal
+	// counts. Typed readers.MemoFunc must not heap-box the snapshot.
+	step := 0
+	if allocs := testing.AllocsPerRun(50, func() {
+		step++
+		if step&1 == 0 {
+			completed.Set(4)
+		} else {
+			completed.Set(5)
+		}
+		h.Frame()
+	}); allocs != 0 {
+		t.Fatalf("progressring counts memo recompute allocated %.0f times per update, want 0", allocs)
+	}
+}
