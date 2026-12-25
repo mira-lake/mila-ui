@@ -122,12 +122,10 @@
         "ui/heatmap": 1,
         "ui/iconpicker": 1,
         "ui/imageviewer": 1,
-        "ui/inlineedit": 2,
-        "ui/markdown": 6,
+        "ui/markdown": 3,
         "ui/markdowneditor": 3,
-        "ui/menu": 3,
+        "ui/menu": 2,
         "ui/menubar": 2,
-        "ui/messagenav": 1,
         "ui/notificationcenter": 1,
         "ui/numberinput": 2,
         "ui/pathpicker": 3,
@@ -143,11 +141,13 @@
         "ui/treetable": 1,
         "x/approval": 1,
         "x/composer": 5,
+        "x/inlineedit": 2,
+        "x/messagenav": 1,
         "x/meter": 1,
         "x/quotapool": 2,
         "x/sidebar": 1,
         "x/taskmonitor": 1,
-        "x/threadpanel": 5
+        "x/threadpanel": 4
       }
     },
     "disabled_probe_now": {
