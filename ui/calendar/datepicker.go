@@ -291,7 +291,6 @@ func (idx *datePresetIndex) match(draft DateRange) string {
 type datePanelLayoutSnap struct {
 	edge, panelW, padH, padV, innerW, presetsCap float32
 	wideFooter                                   bool
-	room                                         float32
 }
 
 func dateField(
@@ -524,7 +523,6 @@ func buildDatePanelLayoutMemo(
 			innerW:     innerW,
 			presetsCap: presetsCap,
 			wideFooter: wideFooter,
-			room:       room,
 		}
 	}, func(a, b *datePanelLayoutSnap) bool { return *a == *b })
 }

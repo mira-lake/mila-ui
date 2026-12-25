@@ -364,6 +364,11 @@ func mountReaderState(d readerStateDeps) {
 			delete(draftAnchors, paraIdx)
 		}
 	}
+	unregisterAnchor := func(paraIdx int, el ui.Element) {
+		if cur, ok := draftAnchors[paraIdx]; ok && cur == el {
+			delete(draftAnchors, paraIdx)
+		}
+	}
 	pickDraftAnchor := func() ui.Element {
 		if !st.core.HasOpenSelection() {
 			return ui.Element{}
@@ -593,26 +598,27 @@ func mountReaderState(d readerStateDeps) {
 		}, nil)
 
 		paraDeps := readerParaDeps{
-			c:              c,
-			st:             st,
-			docMemo:        d.docMemo,
-			currentMemo:    currentMemo,
-			versionSig:     versionSig,
-			locSeqSig:      locSeqSig,
-			compactMemo:    d.compactMemo,
-			fontSize:       d.fontSize,
-			lineHeight:     d.lineHeight,
-			tokens:         d.tokens,
-			dirReader:      d.dirReader,
-			effectiveDis:   d.effectiveDis,
-			winHidden:      d.winHidden,
-			disabledNow:    d.disabledNow,
-			onLocate:       d.onLocate,
-			onTabAvailable: onTabAvailable,
-			onTab:          enterInput,
-			onPointerUp:    scheduleRelease,
-			readerIDs:      readerIDs,
-			registerAnchor: registerAnchor,
+			c:                c,
+			st:               st,
+			docMemo:          d.docMemo,
+			currentMemo:      currentMemo,
+			versionSig:       versionSig,
+			locSeqSig:        locSeqSig,
+			compactMemo:      d.compactMemo,
+			fontSize:         d.fontSize,
+			lineHeight:       d.lineHeight,
+			tokens:           d.tokens,
+			dirReader:        d.dirReader,
+			effectiveDis:     d.effectiveDis,
+			winHidden:        d.winHidden,
+			disabledNow:      d.disabledNow,
+			onLocate:         d.onLocate,
+			onTabAvailable:   onTabAvailable,
+			onTab:            enterInput,
+			onPointerUp:      scheduleRelease,
+			readerIDs:        readerIDs,
+			registerAnchor:   registerAnchor,
+			unregisterAnchor: unregisterAnchor,
 		}
 
 		scope.Children(func() {

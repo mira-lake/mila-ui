@@ -62,9 +62,10 @@ func mountToggleGroupItem(
 		}
 	}
 
+	disProbe := paintutil.DisabledProbe(btn)
 	checkClick := bindClickFocusCheck(btn)
 	btn.OnClick(func() {
-		if groupDis.Peek() || peekItemDisabled() || !checkClick() {
+		if mount.DisabledSync(btn, disProbe) || peekItemDisabled() || !checkClick() {
 			return
 		}
 		it := peekEntry(key).item
