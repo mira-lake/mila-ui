@@ -252,6 +252,22 @@ const (
 	codeBlockUpdateStageMinHeight float32 = 256
 )
 
+// Match the standard CodeBlock frame and automatic viewport limits. Reserve
+// the opening sample's logical lines only. Wrapped rows scroll inside the card.
+func codeBlockLanguageStageHeight(lineHeight float32) style.Attr {
+	const (
+		headerHeight    = 36
+		viewportPadding = 12
+		minViewport     = 84
+		maxViewport     = 320
+	)
+	lines := float32(strings.Count(codeBlockSamples["go"], "\n") + 1)
+	return theme.Style(func(t *theme.Tokens) style.Attr {
+		body := lines*t.Typography.Label*lineHeight + viewportPadding
+		return style.MinHeight(headerHeight + 2*theme.BorderWidthBase + min(max(body, minViewport), maxViewport))
+	})
+}
+
 func (s *State) codeBlockSections(index int) documentDetail {
 	var d *codeBlockDemo
 	if s.Browser.ModuleStageOnly {
@@ -282,15 +298,18 @@ func (s *State) codeBlockSections(index int) documentDetail {
 				if index != 10 {
 					wrap.Style(style.MaxWidth(720))
 				}
+				wrap.Children(func() { renderCodeBlockAtWidth(index, d, s.mountedCodeStyle(d.Style, index < 9), stageWidth) })
 				if !s.Browser.ModuleStageOnly {
 					switch index {
 					case 3:
 						wrap.Style(style.MinHeight(codeBlockCollapseStageMinHeight), style.Justify(style.Start))
+					case 4:
+						lineHeight := ui.Untrack(reader).Editor().LineHeight
+						wrap.Style(style.Justify(style.Start), codeBlockLanguageStageHeight(lineHeight))
 					case 7:
 						wrap.Style(style.MinHeight(codeBlockUpdateStageMinHeight), style.Justify(style.Start))
 					}
 				}
-				wrap.Children(func() { renderCodeBlockAtWidth(index, d, s.mountedCodeStyle(d.Style, index < 9), stageWidth) })
 			},
 			Settings: func() {
 				c := ui.Current()
