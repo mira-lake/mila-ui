@@ -77,6 +77,9 @@ func TestActivityHeatmapExamplesSmoke(t *testing.T) {
 			if !ok || group.Bounds.W < 100 {
 				t.Fatalf("%s: missing heatmap group: %+v", tc.name, group)
 			}
+			if tc.name == "ActivityHeatmap-05" && !tt.HasText("activities · Sep 1 – Nov 30, 2025") {
+				t.Fatalf("%s: missing explicit three-month date range unit; texts=%v", tc.name, tt.Texts())
+			}
 			if err := tt.Click(tc.days[0].Label); err != nil {
 				t.Fatalf("%s: click first day %q: %v", tc.name, tc.days[0].Label, err)
 			}

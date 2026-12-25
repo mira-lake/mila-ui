@@ -221,3 +221,31 @@ func TestDividerUsesLiveCommitAndAllowsRebinding(t *testing.T) {
 		t.Fatalf("old=%v new=%v widths=%v/%v", d.commits, commits, d.width.Peek(), next.Peek())
 	}
 }
+
+func TestDividerRetainsScopedColorWhenDimmingChanges(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := *theme.Resolve(theme.AppearanceLight, false)
+	tok.Action.Primary = tok.Text.Primary
+	var native *ui.Signal[*ui.Theme]
+	width := ui.NewSignal(float32(100))
+	tt := ui.NewTester(func() {
+		theme.WithTokens(ui.NewSignal(&tok), func() {
+			native = ui.NewSignal(ui.Untrack(ui.Current().Theme))
+			ui.Themed(native).Style(s.Size(s.Fill)).Children(func() {
+				seamdivider.Render(seamdivider.Options{Key: "seam", Read: func() seamdivider.Spec {
+					return seamdivider.Spec{Visible: true, SeamX: width.Get(), Width: width, Shown: width.Get(), Sign: 1, DragMin: 50, DragMax: 150}
+				}})
+			})
+		}).Style(s.Size(s.Fill))
+	}, 200, 100)
+	defer tt.Close()
+	tt.MoveTo(ui.Point{X: 100, Y: 50})
+	base := tt.Image().RGBAAt(100, 50)
+	adjusted := *native.Peek()
+	adjusted.DisableAutoDimming = !adjusted.DisableAutoDimming
+	native.Set(&adjusted)
+	tt.Frame()
+	if got := tt.Image().RGBAAt(100, 50); got != base {
+		t.Fatalf("divider lost scoped color: %v -> %v", base, got)
+	}
+}

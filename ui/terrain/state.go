@@ -201,7 +201,19 @@ func (s *ActivityTerrainState) publish() {
 }
 
 // SetSelected sets the original hour to inspect. Use an empty ID to clear it.
-func (s *ActivityTerrainState) SetSelected(id string) { s.Selected = id; s.publish() }
+func (s *ActivityTerrainState) SetSelected(id string) {
+	if s == nil {
+		return
+	}
+	s.Selected = id
+	s.publish()
+}
 
 // SetTopView switches the mounted terrain between its two camera presets.
-func (s *ActivityTerrainState) SetTopView(top bool) { s.TopView = top; s.publish() }
+func (s *ActivityTerrainState) SetTopView(top bool) {
+	if s == nil {
+		return
+	}
+	s.TopView = top
+	s.publish()
+}

@@ -1,6 +1,7 @@
 package selectionbar_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -220,5 +221,51 @@ func TestBarVisibleThenOffscreenSuppressesCountAndNounContentTransition(t *testi
 	h.Advance(500 * time.Millisecond)
 	if h.Stats().Frames != before {
 		t.Fatalf("mid-flight offscreen bar rendered %d extra frames after swap", h.Stats().Frames-before)
+	}
+}
+
+func TestBarUnchangedSnapshotDoesNotRebroadcastOnViewportToggle(t *testing.T) {
+	measureBindings := func(actionCount int) int {
+		count := ui.NewSignal(3)
+		spacerH := ui.NewSignal(float32(0))
+		actions := make([]selectionbar.Action, actionCount)
+		for i := range actions {
+			actions[i] = selectionbar.Action{
+				ID:      fmt.Sprintf("act-%d", i),
+				Label:   fmt.Sprintf("Action %d", i),
+				OnClick: func() {},
+			}
+		}
+		h := testkit.New(t, func() {
+			ui.ScrollView().Style(s.Width(860), s.Height(120)).Children(func() {
+				ui.Box().Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
+					return s.Height(spacerH.Get())
+				}))
+				selectionbar.Bar(count, actions, selectionbar.Options{
+					Total:      constInt(20),
+					Noun:       prop.Str("item"),
+					NounPlural: prop.Str("items"),
+					OnClear:    func() {},
+				})
+			})
+		}, testkit.WithSize(900, 160), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+		h.SettleMotion(time.Second)
+
+		before := h.Stats().Bindings
+		spacerH.Set(600)
+		h.Frame()
+		h.Frame()
+		spacerH.Set(0)
+		h.Frame()
+		h.Frame()
+		return h.Stats().Bindings - before
+	}
+
+	b1 := measureBindings(1)
+	b8 := measureBindings(8)
+	if b8 > b1 {
+		t.Fatalf("unchanged snapshot rebroadcast across action buttons on viewport toggle: 1-action bindings=%d, 8-action bindings=%d", b1, b8)
 	}
 }

@@ -159,21 +159,10 @@ func (g *CardGroup) mountCards(group ui.Element, staticOpts []CardOption, readLi
 	if g.Choose != nil {
 		g.radios = make(map[string]ui.Element)
 	}
-	ownerIDs := make(map[*ui.Signal[bool]]int)
+	// Only consecutive snapshots can share a mounted checkbox. Retaining
+	// earlier owners here would keep their entire signal graphs alive.
+	var ownerIDs map[*ui.Signal[bool]]int
 	nextOwner := 0
-	keyOf := func(id string, owner *ui.Signal[bool]) string {
-		base := keyutil.HashKey("choice-card-", id)
-		if owner == nil {
-			return base
-		}
-		n, ok := ownerIDs[owner]
-		if !ok {
-			nextOwner++
-			n = nextOwner
-			ownerIDs[owner] = n
-		}
-		return base + "#" + strconv.Itoa(n)
-	}
 	indexOpts := func(opts []CardOption) *cardIndex {
 		idx := &cardIndex{
 			keys:  make([]string, 0, len(opts)),
@@ -181,17 +170,33 @@ func (g *CardGroup) mountCards(group ui.Element, staticOpts []CardOption, readLi
 			byID:  make(map[string]CardOption, len(opts)),
 			byKey: make(map[string]string, len(opts)),
 		}
+		var nextIDs map[*ui.Signal[bool]]int
 		for _, o := range opts {
 			if _, exists := idx.byID[o.ID]; exists {
 				continue
 			}
-			owner, _ := o.Checked.(*ui.Signal[bool])
-			k := keyOf(o.ID, owner)
+			k := keyutil.HashKey("choice-card-", o.ID)
+			if owner, _ := o.Checked.(*ui.Signal[bool]); owner != nil && readLive != nil {
+				if nextIDs == nil {
+					nextIDs = make(map[*ui.Signal[bool]]int, len(opts))
+				}
+				id := ownerIDs[owner]
+				if id == 0 {
+					id = nextIDs[owner]
+				}
+				if id == 0 {
+					nextOwner++
+					id = nextOwner
+				}
+				nextIDs[owner] = id
+				k += "#" + strconv.Itoa(id)
+			}
 			idx.keys = append(idx.keys, k)
 			idx.ids = append(idx.ids, o.ID)
 			idx.byID[o.ID] = o
 			idx.byKey[k] = o.ID
 		}
+		ownerIDs = nextIDs
 		return idx
 	}
 	group.Children(func() {

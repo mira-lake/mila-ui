@@ -259,6 +259,9 @@ func recipeStamp(tok *Tokens) uint64 {
 	if traits.OpaqueFloating {
 		flags |= 1 << 5
 	}
+	if traits.SuppressShadows {
+		flags |= 1 << 8
+	}
 	switch tok.Mode {
 	case AppearanceDark:
 		flags |= 1 << 6

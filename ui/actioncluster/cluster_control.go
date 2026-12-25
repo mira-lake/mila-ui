@@ -4,8 +4,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -26,12 +26,18 @@ type clusterControl struct {
 
 func (ctrl *clusterControl) triggerDisabled() bool {
 	a := &ctrl.anchor
-	return !ctrl.alive || !a.trigger.Valid() || a.hidden.Peek() || paintutil.DisabledNow(a.trigger, a.disProbe)
+	return !ctrl.alive || !a.trigger.Valid() || a.hidden.Peek() || mount.DisabledSync(a.trigger, a.disProbe)
 }
 
 func (ctrl *clusterControl) paintDisabled() bool {
 	a := &ctrl.anchor
-	return a.hidden.Peek() || a.disabled.Peek() || paintutil.DisabledNow(a.trigger, a.disProbe)
+	if !ctrl.alive || !a.trigger.Valid() || a.hidden.Peek() {
+		return true
+	}
+	if a.disLeaf.Valid() {
+		return a.disLeaf.LayoutBounds().W > 0
+	}
+	return a.disabled.Peek()
 }
 
 func (ctrl *clusterControl) setHoverOwner(on bool) {

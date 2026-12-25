@@ -4,18 +4,20 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/floatingpanelcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type textPanelHooks struct {
-	source *ui.Memo[*Source]
-	opts   TextPanelOptions
+	source        *ui.Memo[*Source]
+	opts          TextPanelOptions
+	activePreedit *overlay.PreeditTracker
 }
 
-// attachGuardedClick protects a floating-panel button or backdrop against
-// sibling secondary-button capture, zero-frame ancestor/anchor disable,
+// attachGuardedClick protects a floating-panel leaf button against sibling
+// secondary-button capture, zero-frame ancestor/anchor disable,
 // generation/epoch changes across press-to-release, and busy transitions while
-// held.
+// held, while keeping el's ObserveInput slot free for callers.
 func attachGuardedClick(
 	el ui.Element,
 	isUnavailable func() bool,
@@ -27,73 +29,86 @@ func attachGuardedClick(
 	if !el.Valid() || action == nil {
 		return
 	}
-	var (
-		primaryDown   bool
-		stolenRelease bool
-		pressArmed    bool
-		busyRevoked   bool
-		pressGen      uint64
-		pressEpoch    uint64
-	)
+	var busyGen uint64
 	if blockBusy && busyReader != nil {
 		// The editor may regain focus while Save is held.
 		el.KeepFocus()
 		ui.Watch(busyReader.Get, func(busy, _ bool) {
-			if busy && pressArmed {
-				busyRevoked = true
+			if busy {
+				busyGen++
 			}
 		})
 	}
+	blocked := mount.GuardTargetRelease(el, func() func() bool {
+		gen0, epoch0, busy0 := currentSession()
+		busyGen0 := busyGen
+		if isUnavailable() || (blockBusy && busy0) {
+			return readers.False
+		}
+		return func() bool {
+			if isUnavailable() {
+				return false
+			}
+			gen, epoch, busy := currentSession()
+			if blockBusy && (busy || busyGen != busyGen0) {
+				return false
+			}
+			return gen == gen0 && epoch == epoch0
+		}
+	})
+	el.OnClick(func() {
+		if blocked() || isUnavailable() {
+			return
+		}
+		if _, _, busy := currentSession(); blockBusy && busy {
+			return
+		}
+		action()
+	})
+}
+
+type backdropPressSnap struct {
+	valid bool
+	gen   uint64
+	epoch uint64
+}
+
+// attachGuardedBackdropClick guards a container backdrop without mounting a
+// foreground passive leaf over interactive dialog children. press is populated
+// by the overlay's ObserveInput on primary InputPointerDown before focus shifts.
+func attachGuardedBackdropClick(
+	el ui.Element,
+	isUnavailable func() bool,
+	currentSession func() (gen, epoch uint64, busy bool),
+	press *backdropPressSnap,
+	action func(),
+) {
+	if !el.Valid() || action == nil || press == nil {
+		return
+	}
+	mount.BindGuardedClick(el, func() bool {
+		valid := press.valid
+		gen0, epoch0 := press.gen, press.epoch
+		press.valid = false
+		if isUnavailable() {
+			return false
+		}
+		gen, epoch, _ := currentSession()
+		return !valid || (gen == gen0 && epoch == epoch0)
+	}, action)
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			if ev.Button == 0 {
-				primaryDown = true
-				stolenRelease = false
-				pressArmed = true
-				busyRevoked = false
-				pressGen, pressEpoch, _ = currentSession()
+			if ev.Button != 0 {
+				press.valid = false
+			} else if !press.valid {
+				press.gen, press.epoch, _ = currentSession()
+				press.valid = true
 			}
 		case ui.PointerCancel:
-			primaryDown = false
-			stolenRelease = false
-			pressArmed = false
-			busyRevoked = false
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				stolenRelease = !primaryDown
-				primaryDown = false
-			}
+			press.valid = false
 		}
 	})
-	el.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputKeyDown && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter) {
-			stolenRelease = false
-			pressArmed = true
-			busyRevoked = false
-			pressGen, pressEpoch, _ = currentSession()
-		}
-	})
-	mount.BindGuardedClick(el, func() bool {
-		stolen := stolenRelease
-		armed := pressArmed
-		revoked := busyRevoked
-		gen0, epoch0 := pressGen, pressEpoch
-		stolenRelease = false
-		pressArmed = false
-		busyRevoked = false
-		if stolen || isUnavailable() {
-			return false
-		}
-		gen, epoch, busy := currentSession()
-		if blockBusy && (busy || revoked) {
-			return false
-		}
-		if armed && (gen != gen0 || epoch != epoch0) {
-			return false
-		}
-		return true
-	}, action)
 }
 
 func (t *textPanelHooks) confirm(st *State, generation, epoch uint64, text func() string) {

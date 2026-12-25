@@ -365,3 +365,28 @@ func TestUnavailableRowShortcutsAndFocusRestoration(t *testing.T) {
 		})
 	}
 }
+
+func TestRowActionHeldPressRejectsReplacedSameID(t *testing.T) {
+	h := newZoneHost(t, "root", dropzone.Item{
+		ID:        "same",
+		Name:      "old.txt",
+		Size:      10,
+		Status:    dropzone.StatusFailed,
+		Retryable: true,
+	})
+	removeBtn := h.MustAccessByRole(ui.RoleButton, "Remove old.txt")
+	pt := removeBtn.Bounds.Center()
+	h.Press(pt, 0)
+	h.state.Replace([]dropzone.Item{{
+		ID:     "same",
+		Name:   "new.txt",
+		Size:   20,
+		Status: dropzone.StatusNone,
+	}})
+	h.Frame()
+	h.Release(pt)
+	h.Frame()
+	if h.state.Len() != 1 {
+		t.Fatalf("held Remove button deleted replacement item reusing the same ID: len=%d", h.state.Len())
+	}
+}

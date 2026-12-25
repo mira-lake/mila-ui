@@ -228,10 +228,35 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 				).Hidden(func() bool { return mismatchKey.Get() == "" })
 			})
 		}, func() {
-			renderLabel()
-			ui.Text(i18n.Live(c, "usageUnknown")).Style(
-				paintutil.TertiaryText(tokens),
-			)
+			headlineHeight := ui.NewMemo(func() float32 {
+				tok := tokens.Get()
+				font := tok.Typography.UIFont
+				if font == "" {
+					font = c.Theme().Font
+				}
+				attrs := []s.Attr{
+					s.FontSize(tok.Typography.Section),
+					s.FontWeight(s.Semibold),
+					s.SingleLine(true),
+				}
+				if font != "" {
+					attrs = append(attrs, s.Font(font))
+				}
+				return c.ShapeText("0", s.Of(attrs...), 0).Height
+			})
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
+				renderLabel()
+				ui.Row().Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.MinHeight(headlineHeight.Get),
+					s.Align(s.End),
+				).Children(func() {
+					ui.Text(i18n.Live(c, "usageUnknown")).Style(
+						paintutil.TertiaryText(tokens),
+					)
+				})
+			})
 			unkTrack := capacityTrack(usageTrackHeight, tokens, nil)
 			unkTrack.Draw(func(p *ui.Painter, r ui.Rect) {
 				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())

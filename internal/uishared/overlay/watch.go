@@ -455,8 +455,7 @@ func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool
 			if !alive || curEl != el {
 				return
 			}
-			b := el.Bounds()
-			if d != paintDisSig.Peek() || b != boundsSig.Peek() {
+			if d != paintDisSig.Peek() || !d && el.Bounds() != boundsSig.Peek() {
 				c.Post(func() {
 					if !alive || curEl != el {
 						return

@@ -657,3 +657,45 @@ func TestGuardRemovesDisabledProbeFromSurvivingHost(t *testing.T) {
 		t.Fatalf("after cleanup host=%v probe=%v", host.Valid(), probe.Valid())
 	}
 }
+
+func TestBindGuardedClickKeepsExistingHostObserver(t *testing.T) {
+	var btn ui.Element
+	var downs, ups, clicks int
+	tt := newTester(t, func() {
+		btn = ui.ButtonBase().Style(s.Size(60, 28)).ObserveInput(func(ev ui.InputEvent) {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				downs++
+			case ui.InputKeyUp:
+				ups++
+			}
+		})
+		BindGuardedClick(btn, nil, func() { clicks++ })
+	})
+	tt.ClickAt(btn.Bounds().Center())
+	btn.Focus()
+	tt.Key(0, ui.KeySpace)
+	if downs != 1 || ups != 1 || clicks != 2 {
+		t.Fatalf("pointer downs=%d key ups=%d clicks=%d", downs, ups, clicks)
+	}
+}
+
+func TestBindGuardedClickKeepsNestedInput(t *testing.T) {
+	var nested ui.Element
+	var down, parent, child int
+	tt := newTester(t, func() {
+		b := ui.ButtonBase().Style(s.Size(70, 36))
+		BindGuardedClick(b, nil, func() { parent++ })
+		b.Children(func() {
+			nested = ui.ButtonBase().Style(s.Size(32, 24)).OnClick(func() { child++ }).ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerDown {
+					down++
+				}
+			})
+		})
+	})
+	tt.ClickAt(nested.Bounds().Center())
+	if parent != 0 || child != 1 || down != 1 {
+		t.Fatalf("parent=%d child=%d down=%d", parent, child, down)
+	}
+}

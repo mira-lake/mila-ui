@@ -99,7 +99,7 @@ func TestSlideConfirmRechecksScheduledRelease(t *testing.T) {
 						return slideKey{owner: owner.Get(), key: key.Get(), threshold: threshold.Get()}
 					}, func(k slideKey) {
 						slideconfirm.Confirm(k.owner, "Publish", slideconfirm.Options{
-							TargetKey: k.key, Threshold: k.threshold,
+							Threshold:  k.threshold,
 							ArmedLabel: prop.Str("Release"), OnConfirm: func() { calls++ },
 						}).Disabled(chained)
 					})

@@ -273,7 +273,7 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, locale string, o Gi
 										Variant:  button.Quiet,
 										Size:     button.Compact,
 										Selected: prop.Flag(previewOpen),
-									}).Key("preview-diff").Tooltip(tip).Expanded(previewOpen), togglePreview).OnShortcut(0, ui.KeyEnter, togglePreview)
+									}).Key("preview-diff").Tooltip(tip).Expanded(previewOpen), togglePreview)
 									if !previewOpen {
 										btn.Style(paintutil.MutedText(tokens))
 									}

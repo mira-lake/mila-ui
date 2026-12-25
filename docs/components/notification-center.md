@@ -57,7 +57,9 @@ warning or danger icon well tint and ink from the current theme. `Item.Group`
 optionally names a section header (such as `"Today"` or `"Earlier"`): adjacent
 visible items with the same non-empty group share one header, and groups with no
 visible items in the active `Unread` projection are omitted automatically.
-Formatted time comes from the host.
+Formatted time comes from the host. `Options.Configure` (`func(ui.Element)`)
+optionally customizes the popover panel element when it mounts (`nil` leaves
+the default panel styling intact).
 
 ## Bounds, input and lifetime
 

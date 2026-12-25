@@ -175,7 +175,7 @@ func recorderAnchor(d anchorDeps) ui.Element {
 		}
 		return false
 	})
-	bindRecorderPress(d.c, b, readArmedAction, peekArmedAction, dispatchAction)
+	bindRecorderPress(b, readArmedAction, peekArmedAction, dispatchAction)
 
 	// Paint the animated circular anchor disc directly without rebuilding styles.
 	ui.Watch(d.expandAnim.Get, func(_, _ float32) {

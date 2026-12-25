@@ -462,3 +462,32 @@ func TestLiveThemeAndOptions(t *testing.T) {
 		t.Fatal("live options disrupted cancellation")
 	}
 }
+
+func TestRightClickDoesNotSwallowKeyboardOpen(t *testing.T) {
+	var state iconpicker.State
+	value := ui.NewSignal("folder")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(260), s.Padding(16)).Children(func() {
+			iconpicker.Picker(value, &state, iconpicker.Options{
+				Label:     prop.Str("Project"),
+				Clearable: true,
+			})
+		})
+	}, testkit.WithSize(400, 400), testkit.WithReduceMotion(true))
+
+	trig := h.MustAccessByRole(ui.RolePopUpButton, "Project")
+	pt := trig.Bounds.Center()
+	h.PressButton(pt, 1, 1)
+	h.ReleaseButton(pt, 1)
+	h.Frame()
+
+	h.Key(0, ui.KeyTab)
+	if !h.MustAccessByRole(ui.RolePopUpButton, "Project").Focused {
+		t.Fatal("trigger did not receive keyboard focus on Tab")
+	}
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+	if !state.Open.Peek() {
+		t.Fatal("secondary-button click left trigger unable to open via keyboard Enter")
+	}
+}

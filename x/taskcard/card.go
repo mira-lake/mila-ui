@@ -362,7 +362,7 @@ func mountPlainHeader(
 		})
 		blocked := mount.GuardSelfRelease(trigger)
 		trigger.OnClick(func() {
-			if blocked() || syncDisabled() {
+			if blocked() || winHidden.Peek() || syncDisabled() {
 				return
 			}
 			state.SetExpanded(!state.IsExpanded())
@@ -645,9 +645,10 @@ func bindIntentClick(
 	label prop.Text,
 	syncDisabled func() bool,
 ) {
+	winHidden := ui.Current().WindowHidden()
 	blocked := mount.GuardSelfRelease(b)
 	b.OnClick(func() {
-		if blocked() || syncDisabled() || readers.PeekText(label) == "" {
+		if blocked() || winHidden.Peek() || syncDisabled() || readers.PeekText(label) == "" {
 			return
 		}
 		onIntent(Intent{TaskID: att.TaskID, AttemptID: att.ID, Kind: kind})

@@ -46,18 +46,19 @@ func listIndex(id string) int              { return stringIndex(listIDs, id) }
 func listCopy(language, key string) string { return galleryText(language, "list"+key) }
 
 type listDemo struct {
-	State                             list.State
-	Order                             *ui.Signal[*[]int]
-	Selected, Activated, Pinned       *ui.Signal[string]
-	Expanded, Disabled, Wide, Renamed *ui.Signal[bool]
+	State                                list.State
+	Order                                *ui.Signal[*[]int]
+	Selected, Activated, Pinned, Located *ui.Signal[string]
+	Expanded, Disabled, Wide, Renamed    *ui.Signal[bool]
+	LocatedExpanded                      *ui.Signal[bool]
 }
 type listFamily struct{ Forms, Modules, Previews [4]listDemo }
 
 func (d *listDemo) ensure() {
 	if d.Order == nil {
 		d.Order = ui.NewSignalFunc(&[]int{0, 1, 2, 3, 4, 5, 6, 7}, func(a, b *[]int) bool { return intsEqual(*a, *b) })
-		d.Selected, d.Activated, d.Pinned = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
-		d.Expanded, d.Disabled, d.Wide, d.Renamed = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+		d.Selected, d.Activated, d.Pinned, d.Located = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
+		d.Expanded, d.Disabled, d.Wide, d.Renamed, d.LocatedExpanded = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	}
 }
 
@@ -137,7 +138,13 @@ func renderInformationList(index int, d *listDemo, compact bool) {
 		frame.Children(func() {
 			o := list.Options{Label: prop.Str(listCopy(language, fmt.Sprintf("Title%d", index))), SelectedID: d.Selected.Get, Bordered: index < 3, Timeline: index == 3,
 				EmptyMessage: prop.Str(listCopy(language, "Empty")), OnSelect: func(id string) { d.Selected.Set(id) }, OnActivate: func(id string) { d.Activated.Set(id) },
-				Expanded: d.Expanded.Get, OnExpandedChange: func(open bool) { d.Expanded.Set(open) }}
+				Expanded: d.Expanded.Get, OnExpandedChange: func(open bool) {
+					d.Expanded.Set(open)
+					if !open {
+						d.Located.Set("")
+						d.LocatedExpanded.Set(false)
+					}
+				}}
 			if index == 2 {
 				o.Limit = func() int { return 5 }
 			}
@@ -175,7 +182,8 @@ func (s *State) listSections(index int) documentDetail {
 	}
 	d.ensure()
 	feedback := func() {
-		lang := ui.Current().Locale()
+		c := ui.Current()
+		lang := c.Locale()
 		tok := theme.TokensOf()
 		entries := []struct {
 			key string
@@ -190,6 +198,18 @@ func (s *State) listSections(index int) documentDetail {
 		for _, v := range entries {
 			ui.Show(textDiffers(v.id, ""), func() {
 				ui.Text(func() string { return listCopy(lang, v.key) + ": " + d.feedback(lang, v.id.Get()) }).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
+			})
+		}
+		if index == 2 {
+			ui.Show(textDiffers(d.Located, ""), func() {
+				ui.Text(func() string {
+					curLang := c.Locale()
+					msg := listCopy(curLang, "Located") + ": " + d.feedback(curLang, d.Located.Get())
+					if d.LocatedExpanded.Get() {
+						msg += " · " + listCopy(curLang, "LocatedExpanded")
+					}
+					return msg
+				}).Role(ui.RoleStatus).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
 			})
 		}
 	}
@@ -219,6 +239,8 @@ func (s *State) listSections(index int) documentDetail {
 									order := cloneInts(*d.Order.Peek())
 									reverseInts(order)
 									d.Order.Set(new(order))
+									d.Located.Set("")
+									d.LocatedExpanded.Set(false)
 								case "Rename":
 									d.Renamed.Set(!d.Renamed.Peek())
 								case "Remove":
@@ -232,20 +254,32 @@ func (s *State) listSections(index int) documentDetail {
 									}
 									d.Order.Set(new(next))
 									d.Selected.Set("")
+									if selected == d.Located.Peek() {
+										d.Located.Set("")
+										d.LocatedExpanded.Set(false)
+									}
 								case "Clear":
 									d.Order.Set(new([]int))
 									d.Selected.Set("")
+									d.Located.Set("")
+									d.LocatedExpanded.Set(false)
 								case "Reset":
 									d.Order.Set(&[]int{0, 1, 2, 3, 4, 5, 6, 7})
 									d.Selected.Set("")
+									d.Located.Set("")
+									d.LocatedExpanded.Set(false)
 								}
 							})
 						}
 						if index == 2 {
 							button.Button(listCopy(c.Locale(), "Locate"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
 								if order := *d.Order.Peek(); len(order) > 0 {
+									wasExpanded := d.Expanded.Peek()
+									lastID := fmt.Sprintf("item-%d", order[len(order)-1])
 									d.Expanded.Set(true)
-									d.State.Reveal(fmt.Sprintf("item-%d", order[len(order)-1]))
+									d.State.Reveal(lastID)
+									d.Located.Set(lastID)
+									d.LocatedExpanded.Set(wasExpanded)
 								}
 							})
 						}

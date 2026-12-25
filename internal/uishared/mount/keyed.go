@@ -70,18 +70,20 @@ func Session[K comparable](read func() (K, bool), build func(K)) {
 		if !active || current != key {
 			current = key
 			active = true
-			if s, isStr := any(key).(string); isStr && s != "" {
-				rev++
-				lastID = s
+			rev++
+			if !hasLast || lastKey != key {
+				if s, ok := any(key).(string); ok {
+					lastID = s
+					// Mixed interface keys can contain both strings and
+					// generated identities. Escape only the reserved prefix.
+					if len(s) > 0 && s[0] == '~' {
+						lastID = "~" + s
+					}
+				} else {
+					lastID = "~" + strconv.FormatUint(rev, 36)
+				}
 				lastKey = key
 				hasLast = true
-			} else if !hasLast || lastKey != key {
-				rev++
-				lastID = strconv.FormatUint(rev, 36)
-				lastKey = key
-				hasLast = true
-			} else {
-				rev++
 			}
 			keys = []string{lastID}
 		}

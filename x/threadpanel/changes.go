@@ -205,17 +205,25 @@ func ChangesPanel(state *ChangesState, data *ui.Signal[*ChangesData], o ChangesO
 		snapSig.Set(buildSnap(derefChangesData(ptr), pw, hidden, sameContent, snapSig.Peek().reviewedCount))
 	})
 
-	openJump := func() {
-		if len(snapSig.Peek().data.Files) == 0 {
-			return
+	rootHidden := c.WindowHidden()
+	rootProbe := paintutil.DisabledProbe(root)
+	ui.OnCleanup(func() {
+		if rootProbe.Valid() {
+			rootProbe.Remove()
+		}
+		rootProbe = ui.Element{}
+	})
+	root.OnKey(func(k ui.KeyEvent) bool {
+		if k.Key != ui.KeyP || (k.Mods != ui.Cmd && (ui.Ctrl == ui.Cmd || k.Mods != ui.Ctrl)) {
+			return false
+		}
+		if rootHidden.Peek() || mount.DisabledSync(root, rootProbe) || len(snapSig.Peek().data.Files) == 0 {
+			return false
 		}
 		defer state.Refresh()
 		openQuickJump(state)
-	}
-	root.OnShortcut(ui.Cmd, ui.KeyP, openJump)
-	if ui.Ctrl != ui.Cmd {
-		root.OnShortcut(ui.Ctrl, ui.KeyP, openJump)
-	}
+		return true
+	})
 
 	filtered := ui.NewMemoFunc(func() *[]ChangeFile {
 		snap := snapSig.Get()
@@ -603,7 +611,7 @@ func renderChangesTopBar(
 					}
 					notifyChangesPrefsChange(o.OnPrefsChange, prefs)
 				case "separate-noise":
-					prefs.DisableNoiseGrouping = state.separateNoiseChecked
+					prefs.DisableNoiseGrouping = !prefs.DisableNoiseGrouping
 					notifyChangesPrefsChange(o.OnPrefsChange, prefs)
 				case "expand-all":
 					state.ExpandAll(curFiltered)
@@ -620,7 +628,7 @@ func renderChangesTopBar(
 						notifyChangesPrefsChange(o.OnPrefsChange, prefs)
 					}
 				case "group-by-folder":
-					prefs.ListMode = state.groupByFolderChecked
+					prefs.ListMode = !prefs.ListMode
 					notifyChangesPrefsChange(o.OnPrefsChange, prefs)
 				}
 			},
@@ -681,8 +689,8 @@ func buildChangesOptionMenuGroups(
 	isUnified := diffLayout == editor.DiffUnified
 	isSplit := diffLayout == editor.DiffSplit
 
-	state.groupByFolderChecked = !prefs.ListMode
-	state.separateNoiseChecked = prefs.SeparateNoiseFiles()
+	groupByFolder := !prefs.ListMode
+	separateNoise := prefs.SeparateNoiseFiles()
 	idxPosLeft := prefs.EffectiveIndexPosition() == FilesTreeLeft
 	idxPosRight := !idxPosLeft
 	idxPosValue := panelTextIn(c, "threadPanelFilesMenuPosRight", nil)
@@ -734,7 +742,7 @@ func buildChangesOptionMenuGroups(
 					ID:      "separate-noise",
 					Label:   panelTextIn(c, "threadPanelChangesSeparateNoise", nil),
 					Control: menu.ControlSwitch,
-					Checked: ui.NewSignal(state.separateNoiseChecked),
+					Checked: ui.NewSignal(separateNoise),
 				},
 				{
 					ID:       "expand-all",
@@ -778,7 +786,7 @@ func buildChangesOptionMenuGroups(
 					ID:      "group-by-folder",
 					Label:   panelTextIn(c, "threadPanelChangesGroupByFolder", nil),
 					Control: menu.ControlSwitch,
-					Checked: ui.NewSignal(state.groupByFolderChecked),
+					Checked: ui.NewSignal(groupByFolder),
 				},
 			},
 		},

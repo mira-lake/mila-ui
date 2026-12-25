@@ -55,3 +55,36 @@ func TestRemovingBindingRemovesLayoutSlot(t *testing.T) {
 		t.Fatalf("unbound control occupies space between %+v and %+v", before, after)
 	}
 }
+
+func TestBuildPopupNavigationInvokesCallbackWithMountedPanel(t *testing.T) {
+	open := ui.NewSignal(false)
+	navCalls := 0
+	var gotPanel ui.Element
+	var gotSub bool
+	groups := []menu.MenuGroup{{
+		Items: []menu.Entry{{
+			ID:    "parent",
+			Label: "Parent",
+			Children: []menu.MenuGroup{{
+				Items: []menu.Entry{{ID: "child", Label: "Child"}},
+			}},
+		}},
+	}}
+	h := testkit.New(t, func() {
+		parts := ui.MenuBase(open)
+		parts.Trigger.Label("Open")
+		menu.BuildPopupNavigation(parts, groups, menu.Options{}, true, func(panel ui.Element, sub bool) {
+			navCalls++
+			gotPanel = panel
+			gotSub = sub
+		})
+	}, testkit.WithSize(360, 240))
+
+	open.Set(true)
+	h.Frame()
+	if navCalls != 1 || !gotPanel.Valid() || gotSub {
+		t.Fatalf("BuildPopupNavigation callback = (calls=%d valid=%v sub=%v), want (1, true, false)",
+			navCalls, gotPanel.Valid(), gotSub)
+	}
+	h.AssertClean()
+}

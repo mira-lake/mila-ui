@@ -54,16 +54,17 @@ func TestCapacityAndReadingRowExamplesSmoke(t *testing.T) {
 		name     string
 		build    func()
 		wantName string
+		wantText string
 	}{
-		{"CapacityBar-01", meterexamples.CapacityBar01, "Workspace storage · 62.0% · 62 / 100 GB"},
-		{"CapacityBar-02", meterexamples.CapacityBar02, "Workspace storage · 62.0% · 62 / 100 GB"},
-		{"CapacityBar-03", meterexamples.CapacityBar03, "Storage · 54 GB used, 82 GB projected"},
-		{"ReadingRow-05", meterexamples.ReadingRow05, "Weekly"},
-		{"ReadingRow-06", meterexamples.ReadingRow06, "Weekly"},
-		{"ReadingRow-01", meterexamples.ReadingRow01, "Media library"},
-		{"ReadingRow-02", meterexamples.ReadingRow02, "Archive"},
-		{"ReadingRow-03", meterexamples.ReadingRow03, "Weekly"},
-		{"ReadingRow-04", meterexamples.ReadingRow04, "Primary"},
+		{"CapacityBar-01", meterexamples.CapacityBar01, "Workspace storage · 62.0% · 62 / 100 GB", "62%"},
+		{"CapacityBar-02", meterexamples.CapacityBar02, "Workspace storage · 62.0% · 62 / 100 GB", ""},
+		{"CapacityBar-03", meterexamples.CapacityBar03, "Storage · 54 GB used, 82 GB projected", ""},
+		{"ReadingRow-05", meterexamples.ReadingRow05, "Weekly · 65.0% · Elapsed 40%", ""},
+		{"ReadingRow-06", meterexamples.ReadingRow06, "Weekly", "Near limit (≤10% left)"},
+		{"ReadingRow-01", meterexamples.ReadingRow01, "Media library", ""},
+		{"ReadingRow-02", meterexamples.ReadingRow02, "Archive", ""},
+		{"ReadingRow-03", meterexamples.ReadingRow03, "Weekly", ""},
+		{"ReadingRow-04", meterexamples.ReadingRow04, "Primary", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -89,6 +90,9 @@ func TestCapacityAndReadingRowExamplesSmoke(t *testing.T) {
 			}
 			if !found {
 				t.Fatalf("missing role %v starting with %q; texts=%v", role, tc.wantName, tt.Texts())
+			}
+			if tc.wantText != "" && !tt.HasText(tc.wantText) {
+				t.Fatalf("missing expected text %q; texts=%v", tc.wantText, tt.Texts())
 			}
 		})
 	}

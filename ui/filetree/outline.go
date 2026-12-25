@@ -108,8 +108,10 @@ func (rt *treeRuntime) mountTreeElement() {
 	rt.tr = tr
 
 	// The owner may outlive the native list. Snapshot its committed range
-	// even when scrolling only repositions already painted rows.
+	// even when scrolling only repositions already painted rows, and sync
+	// active HoverTrailing overlay placements only when committed geometry changes.
 	ui.AfterFrame(func() {
+		rt.syncHoverOverlays()
 		if !tr.Valid() {
 			return
 		}
@@ -347,6 +349,52 @@ func hoverOverlayKey(modelID uint64, rowKey string) string {
 	return keyutil.HashKey("filetree-hover-", strconv.FormatUint(modelID, 36), rowKey)
 }
 
+func (rt *treeRuntime) hoverEndInset() float32 {
+	endInset := fileTreeEdge
+	if rt.o.Trailing != nil {
+		endInset += positiveSize(rt.o.TrailingWidth, 76) + 6
+	}
+	return endInset
+}
+
+func (rt *treeRuntime) hoverPlacementFor(key string, endInset float32) hoverPlacement {
+	if !rt.alive || !rt.outlineHost.Valid() {
+		return hoverPlacement{}
+	}
+	hb := rt.outlineHost.LayoutBounds()
+	var rb ui.Rect
+	if cur := rt.mountedRows[key].el; cur.Valid() {
+		rb = cur.LayoutBounds()
+	}
+	if hb.W <= 0 || hb.H <= 0 || rb.W <= 0 || rb.H <= 0 || rb.Y+rb.H <= hb.Y || rb.Y >= hb.Y+hb.H {
+		return hoverPlacement{}
+	}
+	top := rb.Y - hb.Y
+	gap := (hb.X + hb.W) - (rb.X + rb.W)
+	if rt.rtlReader.Peek() {
+		gap = rb.X - hb.X
+	}
+	return hoverPlacement{
+		visible:  true,
+		top:      top,
+		height:   rb.H,
+		insetEnd: max(0, gap+endInset),
+	}
+}
+
+func (rt *treeRuntime) syncHoverOverlays() {
+	if !rt.alive || len(rt.hoverOverlays) == 0 {
+		return
+	}
+	endInset := rt.hoverEndInset()
+	for key, sig := range rt.hoverOverlays {
+		next := rt.hoverPlacementFor(key, endInset)
+		if sig.Peek() != next {
+			sig.Set(next)
+		}
+	}
+}
+
 func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 	hoverLayer := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true)
 	hoverRowByID := make(map[string]string, 4)
@@ -386,11 +434,7 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 		return out
 	}, equalStrings)
 
-	hostSize := host.Size()
-	endInset := fileTreeEdge
-	if rt.o.Trailing != nil {
-		endInset += positiveSize(rt.o.TrailingWidth, 76) + 6
-	}
+	endInset := rt.hoverEndInset()
 
 	hoverLayer.Children(func() {
 		mount.ForStrings(candidates.Get, func(id string) {
@@ -403,8 +447,13 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 				return
 			}
 			item := m.keys.item(key)
-			rowEl := rt.mountedRows[key].el
 			hasAction := false
+
+			placeSig := ui.NewSignal(rt.hoverPlacementFor(key, endInset)).OwnedWrite()
+			if rt.hoverOverlays == nil {
+				rt.hoverOverlays = make(map[string]*ui.Signal[hoverPlacement], 4)
+			}
+			rt.hoverOverlays[key] = placeSig
 
 			ov := ui.Row().Style(
 				s.Position(s.Absolute),
@@ -412,24 +461,11 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 				s.Align(s.Center),
 				s.Justify(s.End),
 				s.Dynamic(func() s.Attr {
-					_ = hostSize.Get()
-					_ = rt.scrollTick.Get()
-					_ = rt.viewTick.Get()
-					rtl := rt.rtlReader.Get()
-					hb := host.LayoutBounds()
-					var rb ui.Rect
-					if rowEl.Valid() {
-						rb = rowEl.LayoutBounds()
-					}
-					if hb.W <= 0 || hb.H <= 0 || rb.W <= 0 || rb.H <= 0 || rb.Y+rb.H <= hb.Y || rb.Y >= hb.Y+hb.H {
+					p := placeSig.Get()
+					if !p.visible {
 						return s.Of(s.Opacity(0))
 					}
-					top := rb.Y - hb.Y
-					gap := (hb.X + hb.W) - (rb.X + rb.W)
-					if rtl {
-						gap = rb.X - hb.X
-					}
-					return s.Of(s.Top(top), s.Height(rb.H), s.InsetEnd(max(0, gap+endInset)))
+					return s.Of(s.Top(p.top), s.Height(p.height), s.InsetEnd(p.insetEnd))
 				}),
 			).Role(ui.RoleNone)
 
@@ -438,9 +474,12 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 			})
 
 			if !hasAction {
+				delete(rt.hoverOverlays, key)
 				ov.Style(s.Opacity(0)).IgnoreInput(true).AccessHidden(true)
 				return
 			}
+			ovHidden := func() bool { return !placeSig.Get().visible }
+			ov.IgnoreInput(ovHidden).AccessHidden(ovHidden).Disabled(ovHidden)
 
 			// Record active hover-action overlay so the row fades Modified/ContainsChanges/Status.
 			rt.nextHoverInst++
@@ -488,6 +527,9 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 
 			ui.OnCleanup(func() {
 				ovHovered = false
+				if rt.hoverOverlays[key] == placeSig {
+					delete(rt.hoverOverlays, key)
+				}
 				if _, ok := rt.hoverActionSet[key]; ok {
 					delete(rt.hoverActionSet, key)
 					rt.hoverActionVer.Set(rt.hoverActionVer.Peek() + 1)

@@ -179,11 +179,21 @@ func (d *inlineEditDemo) reset() {
 		return
 	}
 	first := strings.SplitN(original, "\n", 2)[0]
-	if err := d.Edit.Select(original, inlineedit.Selection{End: utf8.RuneCountInString(first)}); err != nil {
+	selEnd := utf8.RuneCountInString(first)
+	instructionKey := "inlineEditInstruction"
+	if d.Index == 5 {
+		rest := original[len(first):]
+		for strings.HasPrefix(rest, "\n") {
+			selEnd++
+			rest = rest[1:]
+		}
+		instructionKey = "inlineEditDeleteInstruction"
+	}
+	if err := d.Edit.Select(original, inlineedit.Selection{End: selEnd}); err != nil {
 		d.Feedback.Set(err.Error())
 		return
 	}
-	d.Edit.SetInstruction(galleryText(d.Language, "inlineEditInstruction"))
+	d.Edit.SetInstruction(galleryText(d.Language, instructionKey))
 	if phase == inlineedit.Prompt {
 		return
 	}
@@ -213,21 +223,152 @@ func (d *inlineEditDemo) reset() {
 	}
 }
 
+type inlineEditIntent uint8
+
+const (
+	inlineIntentShorter inlineEditIntent = iota
+	inlineIntentGrammar
+	inlineIntentFormal
+	inlineIntentDelete
+	inlineIntentCustom
+)
+
+func normalizeInlineInstruction(instruction string) string {
+	trimmed := strings.TrimRight(strings.ToLower(strings.TrimSpace(instruction)), ".。!！")
+	return strings.Join(strings.Fields(trimmed), " ")
+}
+
+func isWholeDeletionInstruction(norm string) bool {
+	if norm == "" {
+		return false
+	}
+	if norm == normalizeInlineInstruction(galleryText("en", "inlineEditDeleteInstruction")) ||
+		norm == normalizeInlineInstruction(galleryText("zh-Hans", "inlineEditDeleteInstruction")) {
+		return true
+	}
+	switch norm {
+	case "delete",
+		"delete this",
+		"delete it",
+		"delete all",
+		"delete selection",
+		"delete the selection",
+		"delete selected text",
+		"delete the selected text",
+		"delete this text",
+		"delete paragraph",
+		"delete this paragraph",
+		"delete the paragraph",
+		"delete the opening paragraph",
+		"remove",
+		"remove this",
+		"remove it",
+		"remove all",
+		"remove selection",
+		"remove the selection",
+		"remove selected text",
+		"remove the selected text",
+		"remove this text",
+		"remove paragraph",
+		"remove this paragraph",
+		"remove the paragraph",
+		"remove the opening paragraph",
+		"删除",
+		"删掉",
+		"删除这段",
+		"删除这一段",
+		"删除这段文字",
+		"删除开头这一段",
+		"删除所选",
+		"删除所选内容",
+		"删除选中",
+		"删除选中内容",
+		"删除全部",
+		"删掉这段",
+		"删掉这一段",
+		"删掉这段文字",
+		"删掉所选",
+		"删掉所选内容",
+		"整段删除",
+		"删除整段":
+		return true
+	default:
+		return false
+	}
+}
+
+func classifyInlineInstruction(instruction string) inlineEditIntent {
+	low := strings.ToLower(strings.TrimSpace(instruction))
+	switch {
+	case low == "":
+		return inlineIntentShorter
+	case isWholeDeletionInstruction(normalizeInlineInstruction(instruction)):
+		return inlineIntentDelete
+	case strings.Contains(low, "grammar") || strings.Contains(low, "spelling") || strings.Contains(low, "typo") || strings.Contains(low, "proofread") ||
+		strings.Contains(low, "语法") || strings.Contains(low, "错别字") || strings.Contains(low, "校对"):
+		return inlineIntentGrammar
+	case strings.Contains(low, "formal") || strings.Contains(low, "professional") || strings.Contains(low, "正式") || strings.Contains(low, "书面"):
+		return inlineIntentFormal
+	case strings.Contains(low, "short") || strings.Contains(low, "concise") || strings.Contains(low, "brief") || strings.Contains(low, "condense") ||
+		strings.Contains(low, "精简") || strings.Contains(low, "简短") || strings.Contains(low, "缩短"):
+		return inlineIntentShorter
+	default:
+		return inlineIntentCustom
+	}
+}
+
 func (d *inlineEditDemo) request(r inlineedit.Request) {
 	first := strings.SplitN(galleryText(d.Language, "inlineEditDocument"), "\n", 2)[0]
+	intent := classifyInlineInstruction(r.Instruction)
 	next := r.Text
-	if r.Text == first {
-		next = galleryText(d.Language, "inlineEditResult")
-		if r.Attempt%2 == 1 {
-			next = galleryText(d.Language, "inlineEditAlternative")
+	if intent == inlineIntentDelete {
+		next = ""
+	} else if r.Text == first {
+		switch intent {
+		case inlineIntentGrammar:
+			next = galleryText(d.Language, "inlineEditResultGrammar")
+			if r.Attempt%2 == 1 {
+				next = galleryText(d.Language, "inlineEditAlternativeGrammar")
+			}
+		case inlineIntentFormal:
+			next = galleryText(d.Language, "inlineEditResultFormal")
+			if r.Attempt%2 == 1 {
+				next = galleryText(d.Language, "inlineEditAlternativeFormal")
+			}
+		case inlineIntentCustom:
+			next = fallbackInlineRewrite(d.Language, r.Text, intent, r.Attempt)
+		default:
+			next = galleryText(d.Language, "inlineEditResult")
+			if r.Attempt%2 == 1 {
+				next = galleryText(d.Language, "inlineEditAlternative")
+			}
 		}
 	} else {
-		next = strings.NewReplacer(
-			galleryText(d.Language, "inlineEditShorten1From"), galleryText(d.Language, "inlineEditShorten1To"),
-			galleryText(d.Language, "inlineEditShorten2From"), galleryText(d.Language, "inlineEditShorten2To"),
-		).Replace(next)
+		switch intent {
+		case inlineIntentGrammar:
+			next = strings.NewReplacer(
+				"really excited", "excited",
+				"will gradually become", "will become",
+				"非常高兴地宣布，", "非常高兴地宣布：",
+				"为了能够", "为了",
+			).Replace(next)
+		case inlineIntentFormal:
+			next = strings.NewReplacer(
+				"really excited to announce", "pleased to announce",
+				"in order to", "to ensure",
+				"Please send your suggestions", "Kindly submit your feedback",
+				"非常高兴地宣布", "谨此通知",
+				"为了能够", "为确保",
+				"如有建议，请联系", "若有建议，请反馈至",
+			).Replace(next)
+		case inlineIntentShorter:
+			next = strings.NewReplacer(
+				galleryText(d.Language, "inlineEditShorten1From"), galleryText(d.Language, "inlineEditShorten1To"),
+				galleryText(d.Language, "inlineEditShorten2From"), galleryText(d.Language, "inlineEditShorten2To"),
+			).Replace(next)
+		}
 		if next == r.Text && len(r.Text) <= 4000 {
-			next = fallbackInlineRewrite(d.Language, r.Text, r.Attempt)
+			next = fallbackInlineRewrite(d.Language, r.Text, intent, r.Attempt)
 		}
 	}
 	// Prepare this small fixture in the request action. Timed rendering only
@@ -265,7 +406,7 @@ func (d *inlineEditDemo) request(r inlineedit.Request) {
 	d.Pending.Set(&inlineEditReply{Request: r, Frames: frames})
 }
 
-func fallbackInlineRewrite(language, text string, attempt int) string {
+func fallbackInlineRewrite(language, text string, intent inlineEditIntent, attempt int) string {
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return text
@@ -280,6 +421,16 @@ func fallbackInlineRewrite(language, text string, attempt int) string {
 	targetLocale := language
 	if hasCJK && !strings.HasPrefix(targetLocale, "zh") {
 		targetLocale = "zh-Hans"
+	}
+	if intent != inlineIntentShorter {
+		key := "inlineEditFallbackCustom"
+		switch intent {
+		case inlineIntentGrammar:
+			key = "inlineEditFallbackGrammar"
+		case inlineIntentFormal:
+			key = "inlineEditFallbackFormal"
+		}
+		return galleryText(targetLocale, key, map[string]any{"text": trimmed})
 	}
 	if strings.HasPrefix(targetLocale, "zh") || hasCJK {
 		runes := []rune(trimmed)
@@ -459,6 +610,9 @@ func renderInlineEdit(d *inlineEditDemo, preview bool) {
 				inlineedit.View(&d.Edit, d.Text.Get, o)
 			})
 		})
+		ui.Show(textDiffers(d.Feedback, ""), func() {
+			ui.Text(d.Feedback).Role(ui.RoleStatus).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
+		})
 	})
 }
 
@@ -490,9 +644,6 @@ func (s *State) inlineEditSections(i int) documentDetail {
 					textarea.TextArea(d.Text, textarea.Options{Label: func() string { return galleryText(c.Locale(), "inlineEditSource") }, MinLines: 3, MaxLines: 8})
 				})
 				button.Button(func() string { return galleryText(c.Locale(), "inlineEditReset") }, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
-			},
-			Feedback: func() {
-				ui.Show(textDiffers(d.Feedback, ""), func() { ui.Text(d.Feedback).Role(ui.RoleStatus) })
 			},
 		}},
 		Code: compiledExample(fmt.Sprintf("AIInlineEdit-%02d", i+1)),

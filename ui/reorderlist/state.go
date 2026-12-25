@@ -24,6 +24,7 @@ type State struct {
 
 	// onCancel is hooked by the currently mounted controller so direct host
 	// State.Cancel() immediately halts timers and resets active poses.
+	owner    *listController
 	onCancel func()
 }
 

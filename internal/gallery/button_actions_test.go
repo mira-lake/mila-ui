@@ -148,3 +148,48 @@ func TestActionButtonLiveCopyAfterRemount(t *testing.T) {
 		})
 	}
 }
+
+func TestCopyIconButtonTooltipClearsSampleText(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprintf("dark=%v", dark), func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly, s.Dark = true, dark
+			s.RestoreBrowserLocation("#components/Button-13")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale("en")
+			sampleText := galleryText("en", "actionSample")
+			copyLabel := galleryText("en", "actionCopyLabel")
+			sample, ok := tt.AccessByRole(ui.RoleText, sampleText)
+			if !ok {
+				t.Fatalf("missing sample text %q", sampleText)
+			}
+			btn, ok := tt.AccessByRole(ui.RoleButton, copyLabel)
+			if !ok {
+				t.Fatalf("missing copy button %q", copyLabel)
+			}
+			pt := ui.Point{X: btn.Bounds.X + btn.Bounds.W - 4, Y: btn.Bounds.Y + btn.Bounds.H/2}
+			tt.MoveTo(pt)
+			tt.Advance(700 * time.Millisecond)
+			hoverTip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+			if !ok {
+				t.Fatal("missing hover tooltip on icon copy button")
+			}
+			if hoverTip.Bounds.Y < btn.Bounds.Y+btn.Bounds.H || hoverTip.Bounds.Y < sample.Bounds.Y+sample.Bounds.H {
+				t.Fatalf("hover tooltip %v overlaps or sits above sample text %v / button %v", hoverTip.Bounds, sample.Bounds, btn.Bounds)
+			}
+			tt.ClickAt(pt)
+			tt.Advance(700 * time.Millisecond)
+			if tt.Clipboard() != sampleText {
+				t.Fatalf("clipboard = %q, want %q", tt.Clipboard(), sampleText)
+			}
+			copiedTip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+			if !ok {
+				t.Fatal("missing copied feedback tooltip")
+			}
+			if copiedTip.Bounds.Y < btn.Bounds.Y+btn.Bounds.H || copiedTip.Bounds.Y < sample.Bounds.Y+sample.Bounds.H {
+				t.Fatalf("copied tooltip %v overlaps or sits above sample text %v / button %v", copiedTip.Bounds, sample.Bounds, btn.Bounds)
+			}
+		})
+	}
+}

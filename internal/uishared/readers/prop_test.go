@@ -13,17 +13,11 @@ func TestPropReadersAndPeek(t *testing.T) {
 	flagSig := ui.NewSignal(false)
 	tick := ui.NewSignal(0)
 
-	if got := textReader(nil).Get(); got != "" {
-		t.Fatalf("textReader(nil).Get() = %q, want empty", got)
-	}
-	if got := textReader(prop.Str("hello")).Get(); got != "hello" {
-		t.Fatalf("textReader(prop.Str).Get() = %q, want \"hello\"", got)
+	if got := Func[string](prop.Str("hello")).Get(); got != "hello" {
+		t.Fatalf("Func[string](prop.Str).Get() = %q, want \"hello\"", got)
 	}
 	if !FlagOf(prop.True).Get() {
 		t.Fatal("FlagOf(prop.True) must report true")
-	}
-	if got := textReader(nil).Peek(); got != "" {
-		t.Fatalf("textReader(nil).Peek() = %q, want empty", got)
 	}
 	if FlagOf(nil).Get() || FlagOf(nil).Peek() {
 		t.Fatal("FlagOf(nil) must report false")
@@ -35,7 +29,7 @@ func TestPropReadersAndPeek(t *testing.T) {
 		t.Fatal("PeekBool(nil) = true, want false")
 	}
 
-	txtReader := textReader(txtSig.Get)
+	txtReader := Func[string](txtSig.Get)
 	flagReader := FlagOf(flagSig.Get)
 
 	runs := 0

@@ -44,8 +44,16 @@ func TestDividerExamplesSmokeAndInteraction(t *testing.T) {
 		tt.SetLocale("en")
 		tt.Frame()
 
+		beforeBtn, ok := tt.AccessByRole(ui.RoleButton, "Show earlier activity")
+		if !ok {
+			t.Fatal("missing Show earlier activity button")
+		}
 		if err := tt.Click("Show earlier activity"); err != nil {
 			t.Fatalf("click disclosure: %v", err)
+		}
+		afterBtn, ok := tt.AccessByRole(ui.RoleButton, "Hide earlier activity")
+		if !ok || afterBtn.Bounds.Y != beforeBtn.Bounds.Y {
+			t.Fatalf("Divider-04 disclosure shifted vertically on expand: before=%+v after=%+v", beforeBtn.Bounds, afterBtn.Bounds)
 		}
 		if !model.Expanded.Peek() || !tt.HasText("3 unread") {
 			t.Fatal("Divider-04 did not expand or lost unread tag")

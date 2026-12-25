@@ -285,6 +285,14 @@ func (h *Harness) finish() {
 		return
 	}
 	h.closed = true
+	if h.ctx != nil {
+		// Tester text systems are pooled across tests and System.Reuse resets
+		// language and atlases but not SetUIFamily. Restore the default UI
+		// family before closing so overrides cannot leak into later tests.
+		if sys := h.ctx.TextSystem(); sys != nil {
+			sys.SetUIFamily("")
+		}
+	}
 	h.Tester.Close()
 	if !h.allowIssues {
 		h.AssertClean()

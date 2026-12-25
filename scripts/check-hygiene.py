@@ -76,59 +76,157 @@ def is_test_fixture(rel_path):
     return False
 
 
+def lex_go_lines(text, *, mask_literals=False):
+    """Yield (line_no, code_text, comments) for Go source using a single-pass lexer.
+
+    Accurately handles interpreted strings ("..."), raw multi-line strings (`...`),
+    rune literals ('...'), line comments (//...), and multi-line block comments
+    (/*...*/), so comment tokens inside literals do not corrupt comment parsing
+    and block comments never leak into code_text. When mask_literals is True,
+    string/rune/raw literal delimiters are preserved while their interior content
+    is omitted so code regexes never match literal text.
+    """
+    state = "code"  # "code", "string", "rune", "raw", "block_comment"
+    escaped = False
+    lineno = 1
+    code_buf = []
+    comment_buf = []
+    comments = []
+    i = 0
+    n = len(text)
+
+    def flush_line():
+        nonlocal lineno
+        if state == "block_comment" and comment_buf:
+            comments.append("".join(comment_buf))
+            comment_buf.clear()
+        yield_item = (lineno, "".join(code_buf), list(comments))
+        code_buf.clear()
+        comments.clear()
+        lineno += 1
+        return yield_item
+
+    while i < n:
+        ch = text[i]
+        if ch == "\r":
+            i += 1
+            continue
+        if state == "code":
+            if ch == "\n":
+                yield flush_line()
+                i += 1
+            elif ch == '"':
+                state = "string"
+                escaped = False
+                code_buf.append(ch)
+                i += 1
+            elif ch == "'":
+                state = "rune"
+                escaped = False
+                code_buf.append(ch)
+                i += 1
+            elif ch == "`":
+                state = "raw"
+                code_buf.append(ch)
+                i += 1
+            elif ch == "/" and i + 1 < n and text[i + 1] == "/":
+                end = text.find("\n", i)
+                if end < 0:
+                    end = n
+                comments.append(text[i:end].rstrip("\r"))
+                i = end
+            elif ch == "/" and i + 1 < n and text[i + 1] == "*":
+                state = "block_comment"
+                comment_buf.append("/*")
+                i += 2
+            else:
+                code_buf.append(ch)
+                i += 1
+        elif state == "string":
+            if ch == "\n":
+                state = "code"
+                escaped = False
+                yield flush_line()
+                i += 1
+            else:
+                if escaped:
+                    escaped = False
+                    if not mask_literals:
+                        code_buf.append(ch)
+                elif ch == "\\":
+                    escaped = True
+                    if not mask_literals:
+                        code_buf.append(ch)
+                elif ch == '"':
+                    code_buf.append(ch)
+                    state = "code"
+                elif not mask_literals:
+                    code_buf.append(ch)
+                i += 1
+        elif state == "rune":
+            if ch == "\n":
+                state = "code"
+                escaped = False
+                yield flush_line()
+                i += 1
+            else:
+                if escaped:
+                    escaped = False
+                    if not mask_literals:
+                        code_buf.append(ch)
+                elif ch == "\\":
+                    escaped = True
+                    if not mask_literals:
+                        code_buf.append(ch)
+                elif ch == "'":
+                    code_buf.append(ch)
+                    state = "code"
+                elif not mask_literals:
+                    code_buf.append(ch)
+                i += 1
+        elif state == "raw":
+            if ch == "\n":
+                yield flush_line()
+                i += 1
+            else:
+                if ch == "`":
+                    code_buf.append(ch)
+                    state = "code"
+                elif not mask_literals:
+                    code_buf.append(ch)
+                i += 1
+        elif state == "block_comment":
+            if ch == "\n":
+                yield flush_line()
+                i += 1
+            elif ch == "*" and i + 1 < n and text[i + 1] == "/":
+                comment_buf.append("*/")
+                comments.append("".join(comment_buf))
+                comment_buf.clear()
+                # Preserve token separation when a block comment splits two tokens.
+                code_buf.append(" ")
+                state = "code"
+                i += 2
+            else:
+                comment_buf.append(ch)
+                i += 1
+
+    if code_buf or comment_buf or comments:
+        yield flush_line()
+
+
 def strip_go_line_comment(line):
     """Return (code_part, comment_part) for a single Go source line."""
-    in_str = None
-    escaped = False
-    i = 0
-    n = len(line)
-    while i < n:
-        ch = line[i]
-        if in_str is not None:
-            if in_str == '"' and escaped:
-                escaped = False
-            elif in_str == '"' and ch == "\\":
-                escaped = True
-            elif ch == in_str:
-                in_str = None
-            i += 1
-            continue
-        if ch in ('"', "`"):
-            in_str = ch
-            i += 1
-            continue
-        if ch == "/" and i + 1 < n and line[i + 1] == "/":
-            return line[:i], line[i:]
-        i += 1
+    for _, code, comments in lex_go_lines(line):
+        return code, " ".join(comments)
     return line, ""
 
 
 def iter_go_comments(text):
     """Yield (line_no, comment_text) for Go line and block comments."""
-    in_block = False
-    for lineno, line in enumerate(text.splitlines(), 1):
-        if in_block:
-            end = line.find("*/")
-            if end >= 0:
-                yield lineno, line[: end + 2]
-                in_block = False
-                _, tail = strip_go_line_comment(line[end + 2 :])
-                if tail:
-                    yield lineno, tail
-            else:
-                yield lineno, line
-            continue
-        code, line_comment = strip_go_line_comment(line)
-        start = code.find("/*")
-        if start >= 0:
-            end = code.find("*/", start + 2)
-            if end >= 0:
-                yield lineno, code[start : end + 2]
-            else:
-                in_block = True
-                yield lineno, code[start:]
-        if line_comment:
-            yield lineno, line_comment
+    for lineno, _, comments in lex_go_lines(text):
+        for comment in comments:
+            yield lineno, comment
 
 
 def scan_host_paths(root, rel_paths):
@@ -161,7 +259,12 @@ def scan_preset_branching(root, rel_paths):
     for rel in rel_paths:
         if not rel.endswith(".go") or rel.endswith("_test.go"):
             continue
-        if not (rel.startswith("ui/") or rel.startswith("x/") or rel.startswith("internal/uikernel/")):
+        if not (
+            rel.startswith("ui/")
+            or rel.startswith("x/")
+            or rel.startswith("internal/uikernel/")
+            or rel.startswith("internal/uishared/")
+        ):
             continue
         if rel.startswith("ui/theme/"):
             continue
@@ -169,8 +272,7 @@ def scan_preset_branching(root, rel_paths):
             text = (root / rel).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        for lineno, line in enumerate(text.splitlines(), 1):
-            code, _ = strip_go_line_comment(line)
+        for lineno, code, _ in lex_go_lines(text, mask_literals=True):
             if not code.strip():
                 continue
             for label, pattern in PRESET_BRANCH_PATTERNS:

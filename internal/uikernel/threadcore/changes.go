@@ -152,10 +152,18 @@ type ChangeFileMeta struct {
 // large-file threshold caches for ChangesState. Its zero value is ready to use.
 type ChangesReviewTracker struct {
 	viewedEntries         map[ChangeEntryKey]string
+	blockedViewedFallback map[ChangeEntryKey]string
 	lastSeenRev           map[ChangeEntryKey]string
 	autoCollapsedByViewed map[ChangeEntryKey]bool
 	expandedStaged        map[string]bool
 	largeCache            map[ChangeEntryKey]changeLargeCacheEntry
+}
+
+func writeViewedRevision(viewedRevisions *map[string]string, filePath, revision string) {
+	if *viewedRevisions == nil {
+		*viewedRevisions = make(map[string]string)
+	}
+	(*viewedRevisions)[filePath] = RevisionToken(revision)
 }
 
 // IsViewed reports whether path is marked viewed for revision inside
@@ -173,6 +181,10 @@ func (t *ChangesReviewTracker) SetViewed(viewedRevisions *map[string]string, fil
 	if filePath == "" || viewedRevisions == nil {
 		return
 	}
+	if t != nil && t.blockedViewedFallback != nil {
+		delete(t.blockedViewedFallback, ChangeEntryKey{Path: filePath, Staged: false})
+		delete(t.blockedViewedFallback, ChangeEntryKey{Path: filePath, Staged: true})
+	}
 	if !viewed {
 		delete(*viewedRevisions, filePath)
 		if t != nil && t.viewedEntries != nil {
@@ -181,10 +193,7 @@ func (t *ChangesReviewTracker) SetViewed(viewedRevisions *map[string]string, fil
 		}
 		return
 	}
-	if *viewedRevisions == nil {
-		*viewedRevisions = make(map[string]string)
-	}
-	(*viewedRevisions)[filePath] = RevisionToken(revision)
+	writeViewedRevision(viewedRevisions, filePath, revision)
 }
 
 // IsFileViewed reports whether (filePath, staged) is marked viewed for exact
@@ -193,11 +202,17 @@ func (t *ChangesReviewTracker) IsFileViewed(viewedRevisions map[string]string, f
 	if filePath == "" {
 		return false
 	}
+	key := ChangeEntryKey{Path: filePath, Staged: staged}
 	if t != nil && t.viewedEntries != nil {
-		if rev, ok := t.viewedEntries[ChangeEntryKey{Path: filePath, Staged: staged}]; ok {
+		if rev, ok := t.viewedEntries[key]; ok {
 			return rev == revision
 		}
 		if _, other := t.viewedEntries[ChangeEntryKey{Path: filePath, Staged: !staged}]; other {
+			return false
+		}
+	}
+	if t != nil && t.blockedViewedFallback != nil {
+		if blockedRev, blocked := t.blockedViewedFallback[key]; blocked && RevisionToken(blockedRev) == RevisionToken(revision) {
 			return false
 		}
 	}
@@ -210,11 +225,17 @@ func (t *ChangesReviewTracker) WasEntryViewedForToken(viewedRevisions map[string
 	if filePath == "" {
 		return false
 	}
+	key := ChangeEntryKey{Path: filePath, Staged: staged}
 	if t != nil && t.viewedEntries != nil {
-		if rev, ok := t.viewedEntries[ChangeEntryKey{Path: filePath, Staged: staged}]; ok {
+		if rev, ok := t.viewedEntries[key]; ok {
 			return RevisionToken(rev) == prevToken
 		}
 		if _, other := t.viewedEntries[ChangeEntryKey{Path: filePath, Staged: !staged}]; other {
+			return false
+		}
+	}
+	if t != nil && t.blockedViewedFallback != nil {
+		if blockedRev, blocked := t.blockedViewedFallback[key]; blocked && RevisionToken(blockedRev) == prevToken {
 			return false
 		}
 	}
@@ -229,14 +250,31 @@ func (t *ChangesReviewTracker) SetFileViewed(viewedRevisions *map[string]string,
 	}
 	key := ChangeEntryKey{Path: filePath, Staged: staged}
 	otherKey := ChangeEntryKey{Path: filePath, Staged: !staged}
+	if t.blockedViewedFallback != nil {
+		if blockedRev, blocked := t.blockedViewedFallback[key]; blocked {
+			delete(t.blockedViewedFallback, key)
+			if _, hasOther := t.viewedEntries[otherKey]; !hasOther &&
+				*viewedRevisions != nil && (*viewedRevisions)[filePath] == RevisionToken(blockedRev) {
+				if t.viewedEntries == nil {
+					t.viewedEntries = make(map[ChangeEntryKey]string)
+				}
+				t.viewedEntries[otherKey] = blockedRev
+			}
+		}
+	}
 	if !viewed {
 		if t.viewedEntries != nil {
 			delete(t.viewedEntries, key)
 		}
 		if otherRev, hasOther := t.viewedEntries[otherKey]; hasOther {
-			t.SetViewed(viewedRevisions, filePath, otherRev, true)
-		} else if *viewedRevisions != nil {
-			delete(*viewedRevisions, filePath)
+			writeViewedRevision(viewedRevisions, filePath, otherRev)
+		} else {
+			if *viewedRevisions != nil {
+				delete(*viewedRevisions, filePath)
+			}
+			if t.blockedViewedFallback != nil {
+				delete(t.blockedViewedFallback, otherKey)
+			}
 		}
 		return
 	}
@@ -244,7 +282,10 @@ func (t *ChangesReviewTracker) SetFileViewed(viewedRevisions *map[string]string,
 		t.viewedEntries = make(map[ChangeEntryKey]string)
 	}
 	t.viewedEntries[key] = revision
-	t.SetViewed(viewedRevisions, filePath, revision, true)
+	if t.blockedViewedFallback != nil {
+		delete(t.blockedViewedFallback, otherKey)
+	}
+	writeViewedRevision(viewedRevisions, filePath, revision)
 }
 
 // ReviewedCount returns how many files are currently marked viewed for their
@@ -444,12 +485,29 @@ func (t *ChangesReviewTracker) PruneStale(liveDisplayKeys, liveEntryKeys map[Cha
 		return
 	}
 	if len(liveDisplayKeys) == 0 && len(liveEntryKeys) == 0 {
+		// Preserve sibling fallback blocks with raw revisions before clearing
+		// private entry marks so a transient empty snapshot never flips an
+		// unviewed sibling via persistent path-level ViewedRevisions.
+		for k, rev := range t.viewedEntries {
+			other := ChangeEntryKey{Path: k.Path, Staged: !k.Staged}
+			if _, otherViewed := t.viewedEntries[other]; !otherViewed {
+				if t.blockedViewedFallback == nil {
+					t.blockedViewedFallback = make(map[ChangeEntryKey]string)
+				}
+				t.blockedViewedFallback[other] = rev
+			}
+		}
 		clear(t.lastSeenRev)
 		clear(t.autoCollapsedByViewed)
 		clear(t.largeCache)
 		clear(t.viewedEntries)
 		clear(t.expandedStaged)
 		return
+	}
+	for k := range t.blockedViewedFallback {
+		if !liveEntryKeys[k] && !liveEntryKeys[ChangeEntryKey{Path: k.Path, Staged: !k.Staged}] {
+			delete(t.blockedViewedFallback, k)
+		}
 	}
 	for k := range t.lastSeenRev {
 		if !liveDisplayKeys[k] {
@@ -466,8 +524,17 @@ func (t *ChangesReviewTracker) PruneStale(liveDisplayKeys, liveEntryKeys map[Cha
 			delete(t.largeCache, k)
 		}
 	}
-	for k := range t.viewedEntries {
+	for k, rev := range t.viewedEntries {
 		if !liveEntryKeys[k] {
+			other := ChangeEntryKey{Path: k.Path, Staged: !k.Staged}
+			if liveEntryKeys[other] {
+				if _, otherViewed := t.viewedEntries[other]; !otherViewed {
+					if t.blockedViewedFallback == nil {
+						t.blockedViewedFallback = make(map[ChangeEntryKey]string)
+					}
+					t.blockedViewedFallback[other] = rev
+				}
+			}
 			delete(t.viewedEntries, k)
 		}
 	}

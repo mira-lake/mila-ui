@@ -1,10 +1,7 @@
 package menu
 
 import (
-	"runtime"
-	"sync"
 	"time"
-	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
@@ -211,36 +208,32 @@ func (h *menuHoldBinding) begin(at time.Time, dur time.Duration, key ui.Key) {
 	})
 }
 
-type menuHoldCtxHubs struct {
-	byID map[uint64]*menuHoldPanelHub
-}
-
 type menuHoldPanelHub struct {
 	entries []*menuHoldBinding
 }
 
-var (
-	menuHoldHubsMu sync.Mutex
-	menuHoldHubs   = map[weak.Pointer[ui.Context]]*menuHoldCtxHubs{}
-)
-
-func deleteMenuHoldCtxHubs(key weak.Pointer[ui.Context]) {
-	menuHoldHubsMu.Lock()
-	delete(menuHoldHubs, key)
-	menuHoldHubsMu.Unlock()
+func (hub *menuHoldPanelHub) add(h *menuHoldBinding) {
+	hub.entries = append(hub.entries, h)
 }
 
-func getMenuHoldCtxHubs(c *ui.Context, create bool) *menuHoldCtxHubs {
-	wp := weak.Make(c)
-	menuHoldHubsMu.Lock()
-	ch := menuHoldHubs[wp]
-	if ch == nil && create {
-		ch = &menuHoldCtxHubs{byID: map[uint64]*menuHoldPanelHub{}}
-		menuHoldHubs[wp] = ch
-		runtime.AddCleanup(c, deleteMenuHoldCtxHubs, wp)
+func (hub *menuHoldPanelHub) remove(h *menuHoldBinding) {
+	n := 0
+	for _, e := range hub.entries {
+		if e != h {
+			hub.entries[n] = e
+			n++
+		}
 	}
-	menuHoldHubsMu.Unlock()
-	return ch
+	clear(hub.entries[n:])
+	hub.entries = hub.entries[:n]
+}
+
+func (hub *menuHoldPanelHub) onPressOutside() {
+	for _, h := range hub.entries {
+		if !h.unmounted {
+			h.cancelForCompetingPress()
+		}
+	}
 }
 
 func (hub *menuHoldPanelHub) onKey(ev ui.KeyEvent) bool {
@@ -303,66 +296,13 @@ func (hub *menuHoldPanelHub) onObserve(ev ui.InputEvent) {
 	}
 }
 
-func (hub *menuHoldPanelHub) onPressOutside() {
-	for _, h := range hub.entries {
-		if !h.unmounted {
-			h.cancelForCompetingPress()
-		}
-	}
-}
-
-func registerMenuHoldHub(c *ui.Context, panel ui.Element, h *menuHoldBinding) {
-	ch := getMenuHoldCtxHubs(c, true)
-	id := panel.ID()
-	menuHoldHubsMu.Lock()
-	hub := ch.byID[id]
-	first := hub == nil
-	if first {
-		hub = &menuHoldPanelHub{}
-		ch.byID[id] = hub
-	}
-	hub.entries = append(hub.entries, h)
-	menuHoldHubsMu.Unlock()
-
-	if first {
-		panel.OnKey(func(ev ui.KeyEvent) bool { return hub.onKey(ev) })
-		panel.OnPressOutside(func() { hub.onPressOutside() })
-	}
-	// Attach ObserveInput under each mounted binding's owner so the SDK's
-	// observing counter stays balanced when earlier hold bindings unmount.
-	panel.ObserveInput(func(ev ui.InputEvent) { hub.onObserve(ev) })
-}
-
-func unregisterMenuHoldHub(c *ui.Context, panel ui.Element, h *menuHoldBinding) {
-	ch := getMenuHoldCtxHubs(c, false)
-	if ch == nil {
-		return
-	}
-	id := panel.ID()
-	menuHoldHubsMu.Lock()
-	if hub := ch.byID[id]; hub != nil {
-		n := 0
-		for _, e := range hub.entries {
-			if e != h {
-				hub.entries[n] = e
-				n++
-			}
-		}
-		clear(hub.entries[n:])
-		hub.entries = hub.entries[:n]
-		if len(hub.entries) == 0 {
-			delete(ch.byID, id)
-		}
-	}
-	menuHoldHubsMu.Unlock()
-}
-
 // bindHoldMenuItem attaches continuous hold-to-confirm input, damped retract
 // tracking, and pure-paint progress washes onto a native menu item without
 // clobbering the item's Draw slot or scheduling idle frames.
 func bindHoldMenuItem(
 	c *ui.Context,
 	item, panel ui.Element,
+	hub *menuHoldPanelHub,
 	spec ui.Reader[*holdItemSpec],
 	pressed ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
@@ -432,7 +372,9 @@ func bindHoldMenuItem(
 	ui.OnCleanup(func() {
 		binding.unmounted = true
 		binding.cancelHold()
-		unregisterMenuHoldHub(c, panel, binding)
+		if hub != nil {
+			hub.remove(binding)
+		}
 		binding.c = nil
 		binding.item = ui.Element{}
 		binding.panel = ui.Element{}
@@ -484,7 +426,9 @@ func bindHoldMenuItem(
 		binding.rearmIfReleased()
 	})
 
-	registerMenuHoldHub(c, panel, binding)
+	if hub != nil {
+		hub.add(binding)
+	}
 
 	item.OnPointer(func(ev ui.PointerEvent) {
 		if binding.unmounted {

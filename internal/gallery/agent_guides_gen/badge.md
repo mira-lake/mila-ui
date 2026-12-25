@@ -34,7 +34,8 @@ Numeric count pills, overflow caps, status dots, corner badge wrappers with surf
 - Visibility precedence in `badge.Count`, `badge.Badge`, and `badge.Box`: `Options.Invisible` hides immediately (or scales to zero in `badge.Box` and omits the overlay node once settled), then `Options.Dot`, then non-empty `Options.Text` (optionally paired with `Options.Icon`), then count `> 0` or count `== 0 && Options.ShowZero` (optionally paired with `Options.Icon`), then standalone `Options.Icon` returning non-nil as a circular icon badge, then `Options.Presence` returning non-`badge.PresenceNone`. Set `Options.Subtle` to switch pills from solid `Fill`/`OnFill` to quiet `Surface`/`Text`/`Border` tone tokens.
 - `Options.Max == 0` caps counts at `badge.DefaultMax` (`99+`); pass `badge.NoMax` (`-1`) for uncapped numbers.
 - Wrap `badge.Box` or `badge.PresenceAvatar` inside `badge.WithCutoutColor(tok.Surface.Base, ...)` (reactively via `func() style.Color` / signal if theme-bound) when mounted over tinted cards or sidebars so the cutout ring matches the painted backdrop instead of `tok.Surface.Canvas`.
-- `Box` leaves pointer input to `target`; set `Options.Overlap = badge.Circular` on round avatars/icons (`badge.PresenceBadge` preconfigures this).
+- `Box` leaves pointer input to `target`; set `Options.Overlap = badge.Circular` on round avatars/icons (`badge.PresenceBadge` preconfigures this), and use `Options.Offset` (`[2]float32`, zero `[0, 0]`) to nudge corner placement in DIPs.
+- Set `Options.Decorative` or `PresenceAvatarOptions.Decorative` (zero `false`) when adjacent copy already describes the indicator or avatar so assistive technology skips redundant announcements.
 - `badge.PresenceText(presence)` and `badge.AccessibleSummary(v)` localize from the active window locale when called inside a window and fall back safely to the library default locale outside a window.
 
 ## Related & Next Hop

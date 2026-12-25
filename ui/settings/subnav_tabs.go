@@ -58,7 +58,7 @@ func mountSubNavPillUnderlay(m *subNavMount) {
 		case moved || resized:
 			m.pill.target = curTarget
 			m.pill.deckSize = [2]float32{curDeck.W, curDeck.H}
-			if m.canAnimatePillNow() {
+			if m.canAnimatePillWith(p.Disabled()) {
 				m.postTarget(false)
 			}
 		default:

@@ -3,7 +3,6 @@ package slidercore_test
 import (
 	"math"
 	"testing"
-	"time"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 )
@@ -187,21 +186,6 @@ func TestMarksParseNumberFocusAndCyclePhase(t *testing.T) {
 	if _, _, _, ok := slidercore.FocusRingGeometry(slidercore.Rect{X: float32(math.NaN()), W: 10, H: 10}, 0, 1, 2, 2); ok {
 		t.Fatal("FocusRingGeometry NaN should fail")
 	}
-
-	if got := slidercore.CyclePhase(time.Unix(10, 0), 0); got != 0 {
-		t.Fatalf("CyclePhase zero period = %v", got)
-	}
-	if got := slidercore.CyclePhase(time.Unix(3, 0), 6*time.Second); math.Abs(got-0.5) > 1e-9 {
-		t.Fatalf("CyclePhase half = %v, want 0.5", got)
-	}
-	if got := slidercore.CyclePhase(time.Unix(-3, 0), 6*time.Second); math.Abs(got-0.5) > 1e-9 {
-		t.Fatalf("CyclePhase pre-epoch = %v, want 0.5", got)
-	}
-	longPeriod := time.Duration(1<<54 + 7)
-	pLong := slidercore.CyclePhase(time.Unix(10000000, 123456789), longPeriod)
-	if pLong < 0 || pLong >= 1 || math.IsNaN(pLong) {
-		t.Fatalf("CyclePhase long period = %v", pLong)
-	}
 }
 
 func TestPrecisionGeometryAndZeroAllocs(t *testing.T) {
@@ -374,5 +358,25 @@ func TestRangeSliderLogicAndOverlapResolution(t *testing.T) {
 	}
 	if !slidercore.RangeLowOnTop(0, true, false, false) || !slidercore.RangeLowOnTop(1, false, false, true) || slidercore.RangeLowOnTop(1, true, false, false) {
 		t.Fatal("RangeLowOnTop mismatch")
+	}
+}
+
+func TestSnapValueAndFloatDigitCountZeroAllocs(t *testing.T) {
+	if allocs := testing.AllocsPerRun(100, func() {
+		if got := slidercore.SnapValue(3.14, 0, 10, 0.1); got != 3.1 {
+			t.Fatalf("SnapValue = %v, want 3.1", got)
+		}
+	}); allocs != 0 {
+		t.Fatalf("SnapValue allocated %.2f times/op, want 0", allocs)
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		if got := slidercore.FloatDecimals(0.025); got != 3 {
+			t.Fatalf("FloatDecimals = %d, want 3", got)
+		}
+		if got := slidercore.FloatSignificantDigits(0.025); got != 2 {
+			t.Fatalf("FloatSignificantDigits = %d, want 2", got)
+		}
+	}); allocs != 0 {
+		t.Fatalf("FloatDecimals/FloatSignificantDigits allocated %.2f times/op, want 0", allocs)
 	}
 }

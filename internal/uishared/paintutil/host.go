@@ -79,7 +79,7 @@ func attachThemeObserver(
 			o.sample(native, c.Post)
 		}
 		if paint != nil {
-			paint(p, r, PaintTokens(o.base.Peek(), p.Theme()))
+			paint(p, r, PainterTokens(p.Theme(), o.base.Peek()))
 		}
 	})
 	return o

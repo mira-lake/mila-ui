@@ -1,5 +1,7 @@
 package splitcore
 
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+
 const (
 	defaultShellRailWidth     float32 = 52
 	defaultShellTitleBarH     float32 = 34
@@ -64,7 +66,7 @@ type ShellPlan struct {
 // right-wing header, floating cards, resets, and RTL rail seam) and computes
 // the bounded A2/B1/C1 workspace allocation.
 func PlanShell(in ShellInput) ShellPlan {
-	railPref := sanitizePositive(in.RailWidth)
+	railPref := kernelbase.ClampNonNeg32(in.RailWidth)
 	if railPref == 0 {
 		railPref = defaultShellRailWidth
 	}
@@ -74,7 +76,7 @@ func PlanShell(in ShellInput) ShellPlan {
 
 	var titleBarHeight float32
 	if in.HasTitleBar {
-		titleBarHeight = sanitizePositive(in.TitleBarHeight)
+		titleBarHeight = kernelbase.ClampNonNeg32(in.TitleBarHeight)
 		if titleBarHeight == 0 {
 			titleBarHeight = defaultShellTitleBarH
 		}
@@ -82,26 +84,26 @@ func PlanShell(in ShellInput) ShellPlan {
 
 	var headerHeight float32
 	if in.HasHeader {
-		headerHeight = sanitizePositive(in.HeaderHeight)
+		headerHeight = kernelbase.ClampNonNeg32(in.HeaderHeight)
 		if headerHeight == 0 {
 			headerHeight = defaultShellHeaderH
 		}
 	}
 
-	cardsMaxW := sanitizePositive(in.CardsMaxWidth)
+	cardsMaxW := kernelbase.ClampNonNeg32(in.CardsMaxWidth)
 	if cardsMaxW == 0 {
 		cardsMaxW = defaultShellCardsMaxWidth
 	}
-	cardsTopInset := sanitizePositive(in.CardsTopInset)
+	cardsTopInset := kernelbase.ClampNonNeg32(in.CardsTopInset)
 	if cardsTopInset == 0 {
 		cardsTopInset = defaultShellCardsTopInset
 	}
 
-	navReset := sanitizePositive(in.NavigationReset)
+	navReset := kernelbase.ClampNonNeg32(in.NavigationReset)
 	if navReset == 0 {
 		navReset = defaultShellNavReset
 	}
-	toolReset := sanitizePositive(in.ToolReset)
+	toolReset := kernelbase.ClampNonNeg32(in.ToolReset)
 	if toolReset == 0 {
 		toolReset = defaultShellToolReset
 	}
@@ -114,7 +116,7 @@ func PlanShell(in ShellInput) ShellPlan {
 
 	all := in.Pane == WorkbenchAll
 	showA, showC := !in.NavClosed && all, !in.ToolClosed && all
-	minPane := sanitizePositive(in.MinPane)
+	minPane := kernelbase.ClampNonNeg32(in.MinPane)
 
 	bounds := resolveWorkbenchBounds(workspace, minPane, in.Bounds)
 	bAlloc := computeBoundedAlloc(workspace, minPane, showA, showC, in.NavSaved, in.HasNavSaved, in.ToolSaved, in.HasToolSaved, navDefault, toolDefault, bounds)
@@ -166,9 +168,9 @@ type ShellPlacement struct {
 // workspace and A2 drops beneath C2 so recovery controls remain reachable.
 func PlanShellPlacement(cur WorkbenchAlloc, headerHeight float32, pane WorkbenchPane) ShellPlacement {
 	cur = sanitizeAlloc(cur)
-	headerHeight = sanitizeNonNegative(headerHeight)
+	headerHeight = kernelbase.NonNegFinite32(headerHeight)
 	all := pane == WorkbenchAll
-	navHostW := clampFloat64To32(float64(cur.AW) + float64(cur.AGap))
+	navHostW := kernelbase.Saturate32(float64(cur.AW) + float64(cur.AGap))
 	c2Start := navHostW
 	navTop := float32(0)
 	if !all {

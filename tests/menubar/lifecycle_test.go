@@ -229,3 +229,43 @@ func TestMenuBarUnavailableDoesNotTakeExternalFocus(t *testing.T) {
 		})
 	}
 }
+
+func TestMenuBarInertOrHiddenRejectsProgrammaticOpen(t *testing.T) {
+	for _, inert := range []bool{false, true} {
+		name := "hidden"
+		if inert {
+			name = "inert"
+		}
+		t.Run(name, func(t *testing.T) {
+			open := ui.NewSignal("")
+			blocked := ui.NewSignal(true)
+
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill)).Children(func() {
+					ui.Button("Before").Focus()
+					holder := ui.Column()
+					if inert {
+						holder.IgnoreInput(blocked.Get)
+					} else {
+						holder.Hidden(blocked.Get)
+					}
+					holder.Children(func() {
+						menubar.MenuBar(open, barMenus(nil), menubar.Options{OnAction: func(string) {}})
+					})
+				})
+			}, testkit.WithSize(500, 320))
+
+			open.Set("file")
+			h.SettleFrames(2)
+			if open.Peek() != "" || h.HasText("New") {
+				t.Fatalf("programmatic open on %s MenuBar kept openID=%q hasNew=%v", name, open.Peek(), h.HasText("New"))
+			}
+
+			blocked.Set(false)
+			h.SettleFrames(2)
+			if open.Peek() != "" || h.HasText("New") {
+				t.Fatalf("unblocking %s MenuBar unexpectedly opened popup: open=%q hasNew=%v", name, open.Peek(), h.HasText("New"))
+			}
+		})
+	}
+}

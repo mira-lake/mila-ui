@@ -518,12 +518,10 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 	if !initSnap.ok {
 		return
 	}
-	initPending := initSnap.pending
 
 	// Track mounted banner references per pendingUI so moving inline <-> footer
 	// in the same frame preserves the conflict, while genuine unmount discards it.
 	mountedPUI := state.pendingUI
-	mountedGen := initPending.Gen
 	bannerAlive := true
 	var banner ui.Element
 	if mountedPUI != nil {
@@ -532,14 +530,13 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 	ui.OnCleanup(func() {
 		bannerAlive = false
 		pui := mountedPUI
-		gen := mountedGen
 		if pui != nil {
 			pui.unregisterBanner(c, banner)
 			pui.bannerRefs--
 		}
 		c.Post(func() {
 			if state.pendingUI == pui && pui != nil && pui.bannerRefs <= 0 {
-				state.discardPending(gen)
+				state.discardPending(pui.gen)
 			}
 		})
 	})

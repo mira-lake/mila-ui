@@ -157,9 +157,22 @@ func (m *SlotModel) ClampDragVisualY(from int, pointerY, grabOffsetY float32) fl
 	if m == nil || from < 0 || from >= m.Count {
 		return 0
 	}
+	fromSlot := m.SlotAt(from)
+	if !kernelbase.IsFinite32(pointerY) || !kernelbase.IsFinite32(grabOffsetY) {
+		return kernelbase.FiniteOrZero32(fromSlot.Y)
+	}
+	raw := pointerY - grabOffsetY
+	if !kernelbase.IsFinite32(raw) {
+		return kernelbase.FiniteOrZero32(fromSlot.Y)
+	}
 	minY, maxBottom := m.Span()
-	h := m.SlotAt(from).H
-	return max(minY-4, min(pointerY-grabOffsetY, maxBottom-h+4))
+	h := fromSlot.H
+	lo := minY - 4
+	hi := maxBottom - h + 4
+	if !kernelbase.IsFinite32(lo) || !kernelbase.IsFinite32(hi) {
+		return kernelbase.FiniteOrZero32(fromSlot.Y)
+	}
+	return max(lo, min(raw, hi))
 }
 
 // NearestLanding returns the closest target slot index for a lifted item at
@@ -170,6 +183,22 @@ func (m *SlotModel) NearestLanding(from, currentTo int, dragTop float32) int {
 	}
 	if !m.Uniform {
 		return NearestLandingSlotY(m.Slots, from, currentTo, dragTop)
+	}
+	if !kernelbase.IsFinite32(dragTop) {
+		return from
+	}
+	// Clamp extreme finite dragTop just past the container span so float32
+	// distance comparisons never lose precision and int conversion cannot overflow.
+	effTop := dragTop
+	minY, maxBottom := m.Span()
+	if kernelbase.IsFinite32(minY) && kernelbase.IsFinite32(maxBottom) {
+		pad := max(float32(100), kernelbase.NonNegFinite32(m.Pitch))
+		if kernelbase.IsFinite32(minY-pad) && effTop < minY-pad {
+			effTop = minY - pad
+		}
+		if kernelbase.IsFinite32(maxBottom+pad) && effTop > maxBottom+pad {
+			effTop = maxBottom + pad
+		}
 	}
 	fromSlot := m.SlotAt(from)
 	landingY := func(to int) float32 {
@@ -183,18 +212,23 @@ func (m *SlotModel) NearestLanding(from, currentTo int, dragTop float32) int {
 		return toSlot.Y
 	}
 	nearest := from
-	nearestDist := kernelbase.Abs32(dragTop - fromSlot.Y)
+	nearestDist := kernelbase.Abs32(effTop - fromSlot.Y)
 	consider := func(cand int) {
 		if cand < 0 || cand >= m.Count {
 			return
 		}
-		dist := kernelbase.Abs32(dragTop - landingY(cand))
+		dist := kernelbase.Abs32(effTop - landingY(cand))
 		if dist < nearestDist || (dist == nearestDist && cand != from && nearest != from && cand < nearest) {
 			nearest, nearestDist = cand, dist
 		}
 	}
-	if m.Pitch > 0 && kernelbase.IsFinite32(dragTop) && kernelbase.IsFinite32(m.BaseY) {
-		k := int(math.Floor(float64((dragTop-m.BaseY)/m.Pitch + 0.5)))
+	if m.Pitch > 0 && kernelbase.IsFinite32(m.BaseY) {
+		kf := math.Floor((float64(effTop)-float64(m.BaseY))/float64(m.Pitch) + 0.5)
+		if math.IsNaN(kf) {
+			return from
+		}
+		kf = max(-1.0, min(float64(m.Count), kf))
+		k := int(kf)
 		lo := max(0, min(m.Count-1, k-1))
 		hi := min(m.Count-1, max(0, k+1))
 		for cand := lo; cand <= hi; cand++ {
@@ -218,7 +252,7 @@ func (m *SlotModel) NearestLanding(from, currentTo int, dragTop float32) int {
 		}
 	}
 	if currentTo >= 0 && currentTo < m.Count && currentTo != nearest {
-		curDist := kernelbase.Abs32(dragTop - landingY(currentTo))
+		curDist := kernelbase.Abs32(effTop - landingY(currentTo))
 		hysteresis := min(float32(5), m.SlotAt(currentTo).H*.12)
 		if nearestDist+hysteresis >= curDist {
 			return currentTo
@@ -728,6 +762,11 @@ func PredictScrollNearest(cur, itemTop, itemBottom, viewH, maxScroll float32) fl
 // RevealTargetY computes a vertical scroll offset that brings row comfortably
 // into viewport while leaving already-visible rows untouched.
 func RevealTargetY(viewport, row Rect, scrollY, maxY, edgeGuardLimit, comfortMargin float32) (float32, bool) {
+	if !kernelbase.IsFiniteRect(viewport) || !kernelbase.IsFiniteRect(row) ||
+		!kernelbase.IsFinite32(scrollY) || !kernelbase.IsFinite32(maxY) ||
+		!kernelbase.IsFinite32(edgeGuardLimit) || !kernelbase.IsFinite32(comfortMargin) {
+		return kernelbase.FiniteOrZero32(scrollY), false
+	}
 	if viewport.H <= 0 || row.H <= 0 || maxY <= 0 {
 		return scrollY, false
 	}
@@ -757,7 +796,7 @@ func RevealTargetY(viewport, row Rect, scrollY, maxY, edgeGuardLimit, comfortMar
 		}
 	}
 	next := max(0, min(maxY, scrollY+delta))
-	if kernelbase.Abs32(next-scrollY) < 0.5 {
+	if !kernelbase.IsFinite32(next) || kernelbase.Abs32(next-scrollY) < 0.5 {
 		return scrollY, false
 	}
 	return next, true

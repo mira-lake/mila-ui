@@ -890,3 +890,144 @@ func TestGitSummarySHAsAndTotals(t *testing.T) {
 		t.Fatalf("OverviewFileTotals = (%d, %d)", added, deleted)
 	}
 }
+
+func TestChangesViewedStagedSiblingStaysUnviewedAfterPruneStale(t *testing.T) {
+	// Case 1: unstaged side marked viewed, then disappears leaving only staged sibling.
+	var tracker ChangesReviewTracker
+	var viewedRevs map[string]string
+	tracker.SetFileViewed(&viewedRevs, "a.go", "", false, true)
+	if tracker.IsFileViewed(viewedRevs, "a.go", "", true) {
+		t.Fatal("staged sibling should start unviewed")
+	}
+	liveDisplay := map[ChangeEntryKey]bool{{Path: "a.go", Staged: false}: true}
+	liveEntry := map[ChangeEntryKey]bool{{Path: "a.go", Staged: true}: true}
+	tracker.PruneStale(liveDisplay, liveEntry)
+	if tracker.IsFileViewed(viewedRevs, "a.go", "", true) {
+		t.Fatalf("unviewed staged sibling flipped to viewed after unstaged side pruned (viewedRevs=%v)", viewedRevs)
+	}
+	if tracker.WasEntryViewedForToken(viewedRevs, "a.go", true, ChangesEmptyRevisionSentinel) {
+		t.Fatal("WasEntryViewedForToken flipped staged sibling to viewed after prune")
+	}
+	// Explicit mark on staged sibling still works.
+	tracker.SetFileViewed(&viewedRevs, "a.go", "", true, true)
+	if !tracker.IsFileViewed(viewedRevs, "a.go", "", true) {
+		t.Fatal("explicit SetFileViewed on staged sibling failed after prune")
+	}
+
+	// Case 2: transient empty snapshot PruneStale(nil, nil) must not flip unviewed opposite side.
+	var t2 ChangesReviewTracker
+	var revs2 map[string]string
+	t2.SetFileViewed(&revs2, "b.go", "rev1", false, true)
+	t2.PruneStale(nil, nil)
+	if t2.IsFileViewed(revs2, "b.go", "rev1", true) {
+		t.Fatal("unviewed staged sibling flipped to viewed after transient empty snapshot")
+	}
+	if !t2.IsFileViewed(revs2, "b.go", "rev1", false) {
+		t.Fatal("previously viewed unstaged side lost persistent viewed state after empty snapshot")
+	}
+	if t2.IsFileViewed(nil, "b.go", "rev1", false) {
+		t.Fatal("nil host viewedRevisions should not report viewed after empty snapshot")
+	}
+
+	// Case 3: empty snapshot -> restore only unstaged -> restore both sides keeps 1/2.
+	t.Run("empty_then_unstaged_then_both", func(t *testing.T) {
+		var t3 ChangesReviewTracker
+		var revs3 map[string]string
+		t3.SetFileViewed(&revs3, "seq1.go", "rev1", false, true)
+		t3.PruneStale(nil, nil)
+		onlyUnstaged := map[ChangeEntryKey]bool{{Path: "seq1.go", Staged: false}: true}
+		t3.PruneStale(onlyUnstaged, onlyUnstaged)
+		bothLive := map[ChangeEntryKey]bool{
+			{Path: "seq1.go", Staged: false}: true,
+			{Path: "seq1.go", Staged: true}:  true,
+		}
+		t3.PruneStale(bothLive, bothLive)
+		if !t3.IsFileViewed(revs3, "seq1.go", "rev1", false) || t3.IsFileViewed(revs3, "seq1.go", "rev1", true) {
+			t.Fatalf("after empty -> unstaged -> both: unstaged=%v staged=%v, want true/false",
+				t3.IsFileViewed(revs3, "seq1.go", "rev1", false), t3.IsFileViewed(revs3, "seq1.go", "rev1", true))
+		}
+		if got := t3.ReviewedCount(revs3, 2, func(i int) (string, string, bool) {
+			return "seq1.go", "rev1", i == 1
+		}); got != 1 {
+			t.Fatalf("ReviewedCount after empty -> unstaged -> both = %d, want 1", got)
+		}
+		if t3.IsFileViewed(nil, "seq1.go", "rev1", false) {
+			t.Fatal("nil host viewedRevisions should stay false")
+		}
+		// Once both sides leave a non-empty snapshot, the path-scoped block is pruned.
+		otherOnly := map[ChangeEntryKey]bool{{Path: "other.go", Staged: false}: true}
+		t3.PruneStale(otherOnly, otherOnly)
+		if len(t3.blockedViewedFallback) != 0 {
+			t.Fatalf("blockedViewedFallback not pruned after both sides departed: %v", t3.blockedViewedFallback)
+		}
+	})
+
+	// Case 4: empty snapshot -> restore both sides -> mark staged viewed yields 2/2 (including empty rev).
+	t.Run("empty_then_both_then_mark_staged", func(t *testing.T) {
+		for _, rev := range []string{"rev1", ""} {
+			var t4 ChangesReviewTracker
+			var revs4 map[string]string
+			t4.SetFileViewed(&revs4, "seq2.go", rev, false, true)
+			t4.PruneStale(nil, nil)
+			bothSeq2 := map[ChangeEntryKey]bool{
+				{Path: "seq2.go", Staged: false}: true,
+				{Path: "seq2.go", Staged: true}:  true,
+			}
+			t4.PruneStale(bothSeq2, bothSeq2)
+			// Unmarking the already-unviewed staged side must preserve unstaged viewed state.
+			t4.SetFileViewed(&revs4, "seq2.go", rev, true, false)
+			if !t4.IsFileViewed(revs4, "seq2.go", rev, false) || t4.IsFileViewed(revs4, "seq2.go", rev, true) {
+				t.Fatalf("rev=%q unmarking unviewed staged altered state: unstaged=%v staged=%v",
+					rev, t4.IsFileViewed(revs4, "seq2.go", rev, false), t4.IsFileViewed(revs4, "seq2.go", rev, true))
+			}
+			// Marking staged viewed after restoring both sides yields 2/2.
+			var t5 ChangesReviewTracker
+			var revs5 map[string]string
+			t5.SetFileViewed(&revs5, "seq2.go", rev, false, true)
+			t5.PruneStale(nil, nil)
+			t5.PruneStale(bothSeq2, bothSeq2)
+			t5.SetFileViewed(&revs5, "seq2.go", rev, true, true)
+			if !t5.IsFileViewed(revs5, "seq2.go", rev, false) || !t5.IsFileViewed(revs5, "seq2.go", rev, true) {
+				t.Fatalf("rev=%q marking staged viewed after empty snapshot dropped unstaged: unstaged=%v staged=%v",
+					rev, t5.IsFileViewed(revs5, "seq2.go", rev, false), t5.IsFileViewed(revs5, "seq2.go", rev, true))
+			}
+			if got := t5.ReviewedCount(revs5, 2, func(i int) (string, string, bool) {
+				return "seq2.go", rev, i == 1
+			}); got != 2 {
+				t.Fatalf("rev=%q ReviewedCount = %d, want 2", rev, got)
+			}
+		}
+	})
+}
+
+func TestFileTreeSigHandlesNilAndDirtyVisitedMap(t *testing.T) {
+	root := &testFileTreeNode{
+		id:   "src",
+		path: "src",
+		dir:  true,
+		children: []*testFileTreeNode{
+			{id: "a", path: "src/a.go", modified: true},
+		},
+	}
+	view := &testFileTreeView{roots: []*testFileTreeNode{root}}
+
+	// Nil visited map must not panic.
+	sigs, changed := BuildFileTreeSigInto(view, nil, nil)
+	if len(sigs) != 2 || changed != 1 {
+		t.Fatalf("BuildFileTreeSigInto(nil visited) = (%d, %d), want (2, 1)", len(sigs), changed)
+	}
+	if matched, ch := MatchFileTreeSig(view, sigs, nil); !matched || ch != 1 {
+		t.Fatalf("MatchFileTreeSig(nil visited) = (%v, %d), want (true, 1)", matched, ch)
+	}
+
+	// Dirty visited map passed by caller must be cleared rather than skipping nodes.
+	dirty := map[any]struct{}{root: {}}
+	sigs2, changed2 := BuildFileTreeSigInto(view, nil, dirty)
+	if len(sigs2) != 2 || changed2 != 1 {
+		t.Fatalf("BuildFileTreeSigInto(dirty visited) = (%d, %d), want (2, 1)", len(sigs2), changed2)
+	}
+	dirty2 := map[any]struct{}{root: {}}
+	if matched, ch := MatchFileTreeSig(view, sigs2, dirty2); !matched || ch != 1 {
+		t.Fatalf("MatchFileTreeSig(dirty visited) = (%v, %d), want (true, 1)", matched, ch)
+	}
+}

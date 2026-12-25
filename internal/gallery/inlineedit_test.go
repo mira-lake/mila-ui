@@ -611,3 +611,243 @@ func TestInlineEditFailureAndDeletionInitialStateAndReentry(t *testing.T) {
 		})
 	}
 }
+
+func TestInlineEdit01InstructionsAndAboveFoldReceipt(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			var family inlineEditFamily
+			d := family.owner(0, false, false, lang)
+			d.prepare(lang)
+			first := strings.SplitN(d.Original.Get(), "\n", 2)[0]
+			runInstruction := func(text, instruction string) string {
+				t.Helper()
+				d.Edit.Discard()
+				d.Text.Set(text)
+				if err := d.Edit.Select(text, inlineedit.Selection{Start: 0, End: len([]rune(text))}); err != nil {
+					t.Fatal(err)
+				}
+				d.Edit.SetInstruction(instruction)
+				req, err := d.Edit.Begin()
+				if err != nil {
+					t.Fatal(err)
+				}
+				d.request(req)
+				p := d.Pending.Get()
+				if p == nil || len(p.Frames) == 0 {
+					t.Fatalf("%s instruction %q produced no frames", lang, instruction)
+				}
+				return p.Frames[len(p.Frames)-1].Replacement()
+			}
+			shorterPrompt := "Make this text shorter while preserving its meaning."
+			grammarPrompt := "Correct spelling and grammar while preserving the meaning."
+			formalPrompt := "Rewrite this text in a more formal, clear tone."
+			if lang == "zh-Hans" {
+				shorterPrompt = "精简这段文字，保留原意。"
+				grammarPrompt = "纠正这段文字的错别字与语法，保留原意。"
+				formalPrompt = "用更正式、清晰的语气改写这段文字。"
+			}
+			shorterOut := runInstruction(first, shorterPrompt)
+			grammarOut := runInstruction(first, grammarPrompt)
+			formalOut := runInstruction(first, formalPrompt)
+			if grammarOut == shorterOut || formalOut == shorterOut || grammarOut == formalOut {
+				t.Fatalf("%s presets returned identical results:\n shorter=%q\n grammar=%q\n formal=%q", lang, shorterOut, grammarOut, formalOut)
+			}
+			partial := "t the new reports will gradually become available"
+			if lang == "zh-Hans" {
+				partial = "新的报表功能将在下周逐步向所有团队开放"
+			}
+			partialGrammar := runInstruction(partial, grammarPrompt)
+			partialFormal := runInstruction(partial, formalPrompt)
+			if strings.Contains(partialGrammar, "shortened") || strings.Contains(partialGrammar, "精简") {
+				t.Fatalf("%s Fix grammar on partial selection fell back to shortened suffix: %q", lang, partialGrammar)
+			}
+			if strings.Contains(partialFormal, "shortened") || strings.Contains(partialFormal, "精简") {
+				t.Fatalf("%s More formal on partial selection fell back to shortened suffix: %q", lang, partialFormal)
+			}
+			if partialGrammar == partialFormal {
+				t.Fatalf("%s Fix grammar and More formal produced identical partial outputs: %q", lang, partialGrammar)
+			}
+		})
+	}
+
+	// Accept receipt must be visible inside the first viewport (1440x900) without scrolling past Settings.
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/AIInlineEdit-01")
+	tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	tt.Frame()
+	d := s.InlineEdits.Forms[0]
+	if err := d.Edit.Select(d.Text.Get(), inlineedit.Selection{Start: 0, End: 10}); err != nil {
+		t.Fatal(err)
+	}
+	d.Edit.SetInstruction("Make shorter")
+	req, err := d.Edit.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmp, err := textdiff.Compare(req.Text, "We are", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Edit.Resolve(req, cmp); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	mustClick(t, tt, "Accept")
+	tt.Frame()
+	receipt, ok := tt.AccessByRole(ui.RoleStatus, galleryText("en", "inlineEditAccepted"))
+	if !ok || receipt.Offscreen || receipt.Bounds.Y+receipt.Bounds.H > 900 {
+		t.Fatalf("AIInlineEdit-01 accept receipt not visible above the fold at 1440x900: ok=%v node=%+v", ok, receipt)
+	}
+}
+
+func TestInlineEdit06WholeParagraphDeletionLeavesNoLeadingBlankLine(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/AIInlineEdit-06")
+			tt := newGalleryTester(t, s.View, 1280, 900, reducedMotionTesterOptions)
+			tt.SetLocale(lang)
+			tt.Frame()
+
+			d := s.InlineEdits.Forms[5]
+			orig := d.Text.Get()
+			firstLine := strings.SplitN(orig, "\n", 2)[0]
+			wantAfterSeeded := strings.TrimLeft(orig[len(firstLine):], "\n")
+			wantAfterManual := orig[len(firstLine):]
+			if wantAfterSeeded == "" || !strings.HasPrefix(wantAfterManual, "\n\n") {
+				t.Fatalf("%s unexpected fixture document layout: %q", lang, orig)
+			}
+			deleteBtn := "Delete selection"
+			if lang == "zh-Hans" {
+				deleteBtn = "删除所选内容"
+			}
+			mustClick(t, tt, deleteBtn)
+			tt.Frame()
+			got := d.Text.Get()
+			if got != wantAfterSeeded {
+				t.Fatalf("%s AIInlineEdit-06 deleting pre-seeded opening paragraph:\n got: %q\nwant: %q", lang, got, wantAfterSeeded)
+			}
+			// Control invariant: a manual selection excluding trailing newlines must still preserve those newlines.
+			d.reset()
+			tt.Frame()
+			d.Edit.Discard()
+			if err := d.Edit.Select(orig, inlineedit.Selection{Start: 0, End: len([]rune(firstLine))}); err != nil {
+				t.Fatal(err)
+			}
+			d.Edit.SetInstruction("Delete")
+			req, err := d.Edit.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmp, err := textdiff.Compare(req.Text, "", textdiff.Words)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := d.Edit.Resolve(req, cmp); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			mustClick(t, tt, deleteBtn)
+			tt.Frame()
+			if got := d.Text.Get(); got != wantAfterManual {
+				t.Fatalf("%s manual selection excluding paragraph break:\n got: %q\nwant: %q", lang, got, wantAfterManual)
+			}
+		})
+	}
+}
+
+func TestInlineEditDeletionScopeAndLongKnownReplacement(t *testing.T) {
+	run := func(t *testing.T, lang, text, instruction string) (string, int) {
+		t.Helper()
+		var family inlineEditFamily
+		d := family.owner(0, false, false, lang)
+		d.prepare(lang)
+		d.Edit.Discard()
+		d.Text.Set(text)
+		if err := d.Edit.Select(text, inlineedit.Selection{Start: 0, End: len([]rune(text))}); err != nil {
+			t.Fatal(err)
+		}
+		d.Edit.SetInstruction(instruction)
+		req, err := d.Edit.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.request(req)
+		p := d.Pending.Get()
+		if p == nil || len(p.Frames) == 0 {
+			t.Fatalf("%s instruction %q produced no frames", lang, instruction)
+		}
+		return p.Frames[len(p.Frames)-1].Replacement(), len(p.Frames)
+	}
+
+	enFirst := strings.SplitN(galleryText("en", "inlineEditDocument"), "\n", 2)[0]
+	zhFirst := strings.SplitN(galleryText("zh-Hans", "inlineEditDocument"), "\n", 2)[0]
+
+	// Exact bilingual presets and standalone whole-selection delete commands yield empty deletion proposals.
+	t.Run("WholeDeletion", func(t *testing.T) {
+		for _, tc := range []struct {
+			lang, text, instruction string
+		}{
+			{"en", enFirst, galleryText("en", "inlineEditDeleteInstruction")},
+			{"zh-Hans", zhFirst, galleryText("zh-Hans", "inlineEditDeleteInstruction")},
+			{"en", enFirst, "Delete"},
+			{"en", enFirst, "Delete selection."},
+			{"zh-Hans", zhFirst, "删除"},
+			{"zh-Hans", zhFirst, "删除所选内容。"},
+		} {
+			got, _ := run(t, tc.lang, tc.text, tc.instruction)
+			if got != "" {
+				t.Fatalf("%s whole-deletion instruction %q got %q, want empty string", tc.lang, tc.instruction, got)
+			}
+		}
+	})
+
+	// Negated and partial deletion instructions must never delete the entire selection.
+	t.Run("NegatedAndPartialDeletion", func(t *testing.T) {
+		for _, tc := range []struct {
+			lang, text, instruction, wantExact string
+		}{
+			{"zh-Hans", zhFirst, "不要删除，纠正语法", galleryText("zh-Hans", "inlineEditResultGrammar")},
+			{"en", enFirst, "Do not delete, fix grammar", galleryText("en", "inlineEditResultGrammar")},
+			{"en", enFirst, "remove typos", galleryText("en", "inlineEditResultGrammar")},
+			{"zh-Hans", zhFirst, "去掉错别字", galleryText("zh-Hans", "inlineEditResultGrammar")},
+			{"en", enFirst, "Don't delete this paragraph", ""},
+			{"zh-Hans", zhFirst, "不要删除这段文字", ""},
+			{"en", enFirst, "remove filler words", ""},
+			{"zh-Hans", zhFirst, "去掉多余的词", ""},
+		} {
+			got, _ := run(t, tc.lang, tc.text, tc.instruction)
+			if got == "" {
+				t.Fatalf("%s non-whole-deletion instruction %q deleted the entire selection", tc.lang, tc.instruction)
+			}
+			if tc.wantExact != "" && got != tc.wantExact {
+				t.Fatalf("%s instruction %q:\n got: %q\nwant: %q", tc.lang, tc.instruction, got, tc.wantExact)
+			}
+		}
+	})
+
+	// Long selections (>4000 bytes) still apply known phrase replacements while capping fallback and frame count at 1.
+	t.Run("LongKnownReplacement", func(t *testing.T) {
+		longText := "We are really excited to announce " + strings.Repeat("details ", 600)
+		for _, tc := range []struct {
+			name, instruction, wantPrefix string
+		}{
+			{"shorter", "Make shorter", "We are announcing "},
+			{"grammar", "Fix grammar", "We are excited to announce "},
+			{"formal", "More formal", "We are pleased to announce "},
+		} {
+			gotLong, frames := run(t, "en", longText, tc.instruction)
+			if !strings.HasPrefix(gotLong, tc.wantPrefix) {
+				t.Fatalf("%s: long text (>4000B) skipped known replacement: prefix=%q", tc.name, gotLong[:min(48, len(gotLong))])
+			}
+			if frames != 1 {
+				t.Fatalf("%s: long text (>4000B) kept %d per-word frames, want 1", tc.name, frames)
+			}
+		}
+	})
+}

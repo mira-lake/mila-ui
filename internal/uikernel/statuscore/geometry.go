@@ -29,17 +29,21 @@ type BarGeometry struct {
 // Geometry aligns a segment strip to device pixels inside r.
 func (l BarLayout) Geometry(r Rect) BarGeometry {
 	count, scale := l.Count, l.Scale
-	if count <= 0 || r.W <= 0 || r.H <= 0 {
+	if count <= 0 || !kernelbase.IsFiniteRect(r) || r.W <= 0 || r.H <= 0 {
 		return BarGeometry{}
 	}
 	if !kernelbase.PosFinite32(scale) {
 		scale = 1
 		l.Scale = 1
 	}
+	l.VisualHeight = kernelbase.NonNegFinite32(l.VisualHeight)
+	l.MicroRadius = kernelbase.NonNegFinite32(l.MicroRadius)
+	l.GapWidth = kernelbase.NonNegFinite32(l.GapWidth)
+
 	left := float32(math.Ceil(float64(r.X * scale)))
 	right := float32(math.Floor(float64((r.X + r.W) * scale)))
 	totalPx := right - left
-	if totalPx <= 0 {
+	if !kernelbase.PosFinite32(totalPx) {
 		return BarGeometry{}
 	}
 
@@ -140,11 +144,13 @@ func (g BarGeometry) CenterX(i int) float32 {
 // Gaps between bars snap to the closer neighbor so horizontal sweeps stay
 // continuous without flickering.
 func (g BarGeometry) At(localX, localY float32) int {
-	if g.layout.Count <= 0 || g.step <= 0 || localY < 0 || localY > g.raw.H {
+	if g.layout.Count <= 0 || !kernelbase.PosFinite32(g.step) ||
+		!kernelbase.IsFinite32(localX) || !kernelbase.IsFinite32(localY) ||
+		localY < 0 || localY > g.raw.H {
 		return -1
 	}
 	relX := localX - g.originX
-	if relX < 0 || relX > g.width {
+	if !kernelbase.IsFinite32(relX) || relX < 0 || relX > g.width {
 		return -1
 	}
 	slot := int((relX + g.gap/2) / g.step)
@@ -197,6 +203,20 @@ func PlaceBarTooltip(
 	plotR Rect, winW, winH, anchorX, panelW, panelH, edge, gap float32,
 	avoidRects []Rect,
 ) BarTooltipPlacement {
+	plotR = Rect{
+		X: kernelbase.FiniteOrZero32(plotR.X),
+		Y: kernelbase.FiniteOrZero32(plotR.Y),
+		W: kernelbase.NonNegFinite32(plotR.W),
+		H: kernelbase.NonNegFinite32(plotR.H),
+	}
+	winW = kernelbase.NonNegFinite32(winW)
+	winH = kernelbase.NonNegFinite32(winH)
+	anchorX = kernelbase.FiniteOrZero32(anchorX)
+	panelW = kernelbase.NonNegFinite32(panelW)
+	panelH = kernelbase.NonNegFinite32(panelH)
+	edge = kernelbase.NonNegFinite32(edge)
+	gap = kernelbase.NonNegFinite32(gap)
+
 	maxW := float32(260)
 	if plotR.W > 0 {
 		maxW = min(maxW, plotR.W)
@@ -229,7 +249,7 @@ func PlaceBarTooltip(
 	var hasAbove, hasBelow bool
 	var aboveOverlap, belowOverlap float32
 	for _, r := range avoidRects {
-		if r.W <= 0 || r.H <= 0 || r.X >= plotR.X+plotR.W || r.X+r.W <= plotR.X {
+		if !kernelbase.IsFiniteRect(r) || r.W <= 0 || r.H <= 0 || r.X >= plotR.X+plotR.W || r.X+r.W <= plotR.X {
 			continue
 		}
 		hasAbove = hasAbove || r.Y < plotR.Y

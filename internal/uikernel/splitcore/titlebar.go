@@ -1,5 +1,7 @@
 package splitcore
 
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+
 const (
 	defaultTitleBarHeight     float32 = 34
 	defaultTitleBarRailWidth  float32 = 44
@@ -83,19 +85,19 @@ func PlanTitleBar(in TitleBarInput) TitleBarPlan {
 		}
 	}
 
-	height := sanitizePositive(in.Height)
+	height := kernelbase.ClampNonNeg32(in.Height)
 	if height == 0 {
 		height = defaultTitleBarHeight
 	}
-	railWidth := sanitizePositive(in.RailWidth)
+	railWidth := kernelbase.ClampNonNeg32(in.RailWidth)
 	if railWidth == 0 {
 		railWidth = defaultTitleBarRailWidth
 	}
 
 	var macLeft, macRight float32
 	if chrome == ChromeMac {
-		macLeft = sanitizePositive(in.SystemLeftInset)
-		macRight = sanitizePositive(in.SystemRightInset)
+		macLeft = kernelbase.ClampNonNeg32(in.SystemLeftInset)
+		macRight = kernelbase.ClampNonNeg32(in.SystemRightInset)
 	}
 
 	showWinControls := chrome == ChromeWindows && in.HasWindowControls
@@ -115,7 +117,7 @@ func PlanTitleBar(in TitleBarInput) TitleBarPlan {
 // WindowCaptionWidth returns the sanitized desktop window caption button width
 // in DIPs, defaulting non-positive or non-finite values to 46 DIP.
 func WindowCaptionWidth(proposed float32) float32 {
-	w := sanitizePositive(proposed)
+	w := kernelbase.ClampNonNeg32(proposed)
 	if w == 0 {
 		return defaultWindowCaptionWidth
 	}
