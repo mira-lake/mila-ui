@@ -30,7 +30,7 @@ func (v *viewer) header() {
 	}
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(36), s.Padding(4, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
 		ui.Icon(icons.FileDiff()).Style(s.Size(14), s.Shrink(0), v.caption()).AccessHidden(true)
-		ui.Text(title).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Body) }), s.FontWeight(500), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(title)
+		codechrome.TruncatedText(title, s.Grow(1), s.Of(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Body) }), s.FontWeight(500)))
 		if o.Actions != nil {
 			ui.Row().Style(s.Gap(2)).Children(o.Actions)
 		}
@@ -40,7 +40,7 @@ func (v *viewer) header() {
 		return text
 	})
 	ui.Show(func() bool { return caption.Get() != "" }, func() {
-		ui.Text(caption).Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(2, 8), v.caption(), s.SingleLine(true), s.Ellipsis("…")).Tooltip(caption)
+		codechrome.TruncatedText(caption.Get, s.Of(s.Width(s.Fill), s.Padding(2, 8)), v.caption())
 	})
 }
 

@@ -798,3 +798,72 @@ func TestCollapsibleStackTuckedCardsStayWithinFrontBoundsAndKeepRetryStable(t *t
 		})
 	}
 }
+
+func TestExpandedStackDismissMiddleDoesNotClipReflowCard(t *testing.T) {
+	var state notification.State
+	h := testkit.New(t, func() {
+		notification.Viewport(&state, notification.NotificationViewportOptions{})
+	}, testkit.WithSize(640, 480), testkit.WithMode(theme.AppearanceDark))
+
+	state.Show(notification.Notice{ID: "n1", Title: "Notes exported", Description: "workspace-notes.pdf", Tone: notification.Info, Duration: -1})
+	state.Show(notification.Notice{ID: "n2", Title: "Report ready", Description: "See the changes in your project folder.", Tone: notification.Info, Duration: -1})
+	state.Show(notification.Notice{ID: "n3", Title: "Workspace synced", Tone: notification.Info, Duration: -1})
+	h.Frame()
+	h.Advance(300 * time.Millisecond)
+
+	card3, ok := h.AccessByRole(ui.RoleStatus, "Workspace synced")
+	if !ok {
+		t.Fatal("missing third notification")
+	}
+	origH := card3.Bounds.H
+	bg := h.Image().RGBAAt(10, 10)
+	if before := h.Image().RGBAAt(int(card3.Bounds.X+20), int(card3.Bounds.Y+card3.Bounds.H-8)); before == bg {
+		t.Fatalf("expected third card to paint before dismissal, got background %v", bg)
+	}
+
+	state.Dismiss("n2")
+	h.Frame()
+
+	checkUnclipped := func(step string) {
+		t.Helper()
+		now, found := h.AccessByRole(ui.RoleStatus, "Workspace synced")
+		if !found || now.Offscreen || now.Bounds.H < origH-1 {
+			t.Fatalf("%s: third card clipped during middle-card dismissal reflow: found=%t offscreen=%t h=%.1f want>=%.1f bounds=%+v",
+				step, found, now.Offscreen, now.Bounds.H, origH-1, now.Bounds)
+		}
+		sx := int(now.Bounds.X + 20)
+		sy := int(now.Bounds.Y + now.Bounds.H - 8)
+		if px := h.Image().RGBAAt(sx, sy); px == bg {
+			t.Fatalf("%s: third card bottom pixels clipped at (%d,%d) (got background %v, bounds=%+v)", step, sx, sy, bg, now.Bounds)
+		}
+	}
+
+	checkUnclipped("t=0ms")
+	for _, step := range []struct {
+		label string
+		dt    time.Duration
+	}{
+		{"t=16ms", 16 * time.Millisecond},
+		{"t=48ms", 32 * time.Millisecond},
+		{"t=96ms", 48 * time.Millisecond},
+	} {
+		h.Advance(step.dt)
+		checkUnclipped(step.label)
+	}
+
+	h.Advance(300 * time.Millisecond)
+	if h.Animating() || h.FrameRequested() {
+		t.Fatalf("expanded stack failed to settle after dismissal: anim=%t frame=%t", h.Animating(), h.FrameRequested())
+	}
+	// Adding a new notice after a shrink must grow immediately without clipping the entering card.
+	state.Show(notification.Notice{ID: "n4", Title: "Upload complete", Description: "Archive stored.", Tone: notification.Success, Duration: -1})
+	h.Frame()
+	h.Advance(250 * time.Millisecond)
+	card4, ok := h.AccessByRole(ui.RoleStatus, "Upload complete")
+	if !ok {
+		t.Fatal("missing newly added fourth notification")
+	}
+	if px := h.Image().RGBAAt(int(card4.Bounds.X+20), int(card4.Bounds.Y+card4.Bounds.H-8)); px == bg {
+		t.Fatalf("newly added card after shrink was clipped at bottom: got background %v", bg)
+	}
+}

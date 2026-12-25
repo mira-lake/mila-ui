@@ -558,3 +558,50 @@ func TestInlineReadoutDiffStatsReferenceScopeSeparated(t *testing.T) {
 		s.Close()
 	}
 }
+
+func TestDiffStats01StandaloneRowHeightStableAcrossSamples(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/DiffStats-01")
+			tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			primaryLabel := inlineCopy(locale, "Item")
+			primaryBefore := validationTarget(t, tt, ui.RoleButton, primaryLabel).Bounds
+			refBefore, ok := tt.Find("notes/preview.go")
+			if !ok {
+				t.Fatal("missing notes/preview.go row")
+			}
+			uncountableLabel := inlineCopy(locale, "Sample8")
+			uncountableBefore := validationTarget(t, tt, ui.RoleRadio, uncountableLabel).Bounds
+
+			tt.ClickAt(uncountableBefore.Center())
+			primaryAfter := validationTarget(t, tt, ui.RoleButton, primaryLabel).Bounds
+			refAfter, ok := tt.Find("notes/preview.go")
+			if !ok {
+				t.Fatal("missing notes/preview.go row after switch")
+			}
+			uncountableAfter := validationTarget(t, tt, ui.RoleRadio, uncountableLabel).Bounds
+			if primaryAfter.Y != primaryBefore.Y || refAfter.Y != refBefore.Y || uncountableAfter.Y != uncountableBefore.Y {
+				t.Fatalf("%s: switching to uncountable shifted layout: primary %.1f->%.1f ref %.1f->%.1f setting %.1f->%.1f",
+					locale, primaryBefore.Y, primaryAfter.Y, refBefore.Y, refAfter.Y, uncountableBefore.Y, uncountableAfter.Y)
+			}
+
+			// Verify partial-zero keeps lower-bound ≥ and primary title action stays independent.
+			partialZeroLabel := inlineCopy(locale, "Sample4")
+			partialZero := validationTarget(t, tt, ui.RoleRadio, partialZeroLabel)
+			tt.ClickAt(partialZero.Bounds.Center())
+			if !tt.HasText("≥") {
+				t.Fatalf("%s: partial-zero lost ≥ lower-bound marker", locale)
+			}
+			tt.ClickAt(primaryAfter.Center())
+			if s.InlineReadouts.Forms[0].Inspected.Peek() != 1 {
+				t.Fatalf("%s: primary title action did not increment inspected count", locale)
+			}
+		})
+	}
+}

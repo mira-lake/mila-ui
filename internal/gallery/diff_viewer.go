@@ -46,13 +46,18 @@ func (f *diffViewerFamily) module(i int) *diffViewerDemo {
 	return f.Modules[i]
 }
 
+type diffLineSelection struct {
+	has bool
+	r   editor.DiffLineRange
+}
+
 type diffViewerDemo struct {
 	Views                                         [2]*editor.DiffState
 	Editor                                        *editor.State
 	Style, ColorMode, Inline, PatchMode, Feedback *ui.Signal[string]
 	Notes                                         map[string]*ui.Signal[string]
 	openingNote, restoreNote                      *ui.Signal[string]
-	Selection                                     *ui.Signal[string]
+	selected                                      *ui.Signal[diffLineSelection]
 	Pending                                       *ui.Signal[*diffReviewRequest]
 	patchHeight                                   *ui.Signal[float32]
 	sharedScrolled                                bool
@@ -79,7 +84,7 @@ func diffBuffers(old, new string) *editor.DiffState {
 }
 func newDiffViewerDemo(i int) *diffViewerDemo {
 	old, new := diffSample()
-	d := &diffViewerDemo{Style: ui.NewSignal("mila"), ColorMode: ui.NewSignal("auto"), Inline: ui.NewSignal("word"), PatchMode: ui.NewSignal("text"), Feedback: ui.NewSignal(""), Notes: map[string]*ui.Signal[string]{}, Selection: ui.NewSignal(""), Pending: ui.NewSignal[*diffReviewRequest](nil), patchHeight: ui.NewSignal(float32(0)), revision: ui.NewSignal(uint64(0))}
+	d := &diffViewerDemo{Style: ui.NewSignal("mila"), ColorMode: ui.NewSignal("auto"), Inline: ui.NewSignal("word"), PatchMode: ui.NewSignal("text"), Feedback: ui.NewSignal(""), Notes: map[string]*ui.Signal[string]{}, selected: ui.NewSignal(diffLineSelection{}), Pending: ui.NewSignal[*diffReviewRequest](nil), patchHeight: ui.NewSignal(float32(0)), revision: ui.NewSignal(uint64(0))}
 	if i == 2 {
 		old = strings.Replace(old, `Name: "preview"`, `Name: "previewEast"`, 1)
 		new = strings.Replace(new, `Name: "preview"`, `Name: "previewWest"`, 1)
@@ -123,11 +128,11 @@ func newDiffViewerDemo(i int) *diffViewerDemo {
 	case 7:
 		v.LineSelection = true
 		v.OnLineSelection = func(r editor.DiffLineRange) {
-			label := ""
-			if _, ok := v.SelectedLines(); ok {
-				label = fmt.Sprintf("%s · %d–%d", []string{"Old", "New"}[r.Side], r.Start+1, r.End+1)
+			if sel, ok := v.SelectedLines(); ok {
+				d.selected.Set(diffLineSelection{has: true, r: sel})
+			} else {
+				d.selected.Set(diffLineSelection{})
 			}
-			d.Selection.Set(label)
 		}
 	case 8:
 		v.LineSelection = true
@@ -197,11 +202,44 @@ func (d *diffViewerDemo) addNote(r editor.DiffLineRange) *ui.Signal[string] {
 	return note
 }
 
+func (d *diffViewerDemo) removeNote(id string) {
+	note := d.Notes[id]
+	if note == nil {
+		return
+	}
+	delete(d.Notes, id)
+	if d.openingNote == note {
+		d.openingNote = nil
+	}
+	if d.restoreNote == note {
+		d.restoreNote = nil
+	}
+	v := d.Views[0]
+	next := make([]editor.DiffAnnotation, 0, len(v.Annotations))
+	for _, ann := range v.Annotations {
+		if key, _ := ann.Key.(string); key != id {
+			next = append(next, ann)
+		}
+	}
+	v.Annotations = next
+	d.revision.Set(d.revision.Peek() + 1)
+	v.Refresh()
+}
+
 func (d *diffViewerDemo) renderNote(a editor.DiffAnnotation) {
 	c := ui.Current()
-	note := d.Notes[a.Key.(string)]
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(8), style.Gap(4), style.Background(style.Palette.Surface)).Children(func() {
-		ui.Text(diffCopy(c.Locale(), "Note")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
+	id, _ := a.Key.(string)
+	note := d.Notes[id]
+	if note == nil {
+		return
+	}
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(6, 8), style.Gap(4), style.Background(style.Palette.Surface)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
+			ui.Text(func() string { return diffCopy(c.Locale(), "Note") }).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+			button.Button(func() string { return diffCopy(c.Locale(), "DismissDraft") }, button.Options{
+				Style: button.Style{Variant: button.Quiet, Size: button.Small},
+			}).Style(style.Height(20), style.Padding(0, 6), paintutil.CaptionSize(theme.TokensOf())).OnClick(func() { d.removeNote(id) })
+		})
 		field := textarea.TextArea(note, textarea.Options{Label: func() string { return diffCopy(c.Locale(), "Draft") }, MinLines: 2, MaxLines: 2}).Style(style.Width(style.Fill))
 		// A route can retire the field before cleanup runs. Remember the
 		// draft while it owns focus and forget it on an explicit move.
@@ -601,7 +639,21 @@ func (s *State) diffViewerSections(i int) documentDetail {
 			key := map[int]string{7: "SelectionHint", 8: "AnnotationHint", 10: "SharedHint"}[i]
 			ui.Text(diffCopy(c.Locale(), key)).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
 			if i == 7 {
-				ui.Text(d.Selection).Hidden(textEquals(d.Selection, "")).Style(theme.TextRoleStyle(theme.TextCaption))
+				ui.Text(func() string {
+					sel := d.selected.Get()
+					if !sel.has {
+						return ""
+					}
+					sideKey := "OldSide"
+					if sel.r.Side == editor.DiffNew {
+						sideKey = "NewSide"
+					}
+					side := diffCopy(c.Locale(), sideKey)
+					if sel.r.Start == sel.r.End {
+						return fmt.Sprintf("%s · %d", side, sel.r.Start+1)
+					}
+					return fmt.Sprintf("%s · %d–%d", side, sel.r.Start+1, sel.r.End+1)
+				}).Hidden(func() bool { return !d.selected.Get().has }).Style(theme.TextRoleStyle(theme.TextCaption))
 			}
 		}
 	}
