@@ -85,29 +85,11 @@ func heatmapLevel(value float64, thresholds [3]float64) int {
 	return 4
 }
 
-func heatmapPalette(tok *theme.Tokens, native *ui.Theme, accent s.Color) [5]s.Color {
+func heatmapValueScale(tok *theme.Tokens, native *ui.Theme, accent s.Color) paintutil.ValueScale {
 	if native == nil {
 		native = tok.Native
 	}
-	accent = paintutil.Color(native, accent)
-	if !accent.IsSet() || accent.A == 0 {
-		accent = paintutil.Color(native, tok.Status.Success.Mark)
-	}
-	base := paintutil.Color(native, tok.Surface.Subtle)
-	weights := [4]float32{0.25, 0.50, 0.75, 1}
-	switch {
-	case tok.Traits.FlatRestingSurfaces:
-		weights = [4]float32{0.44, 0.62, 0.80, 1}
-	case tok.Mode == theme.AppearanceDark:
-		weights = [4]float32{0.38, 0.58, 0.78, 1}
-	}
-	return [5]s.Color{
-		base,
-		base.Mix(accent, weights[0]),
-		base.Mix(accent, weights[1]),
-		base.Mix(accent, weights[2]),
-		accent,
-	}
+	return paintutil.NewValueScale(native, tok.Surface.Subtle, tok.Surface.Canvas, accent, tok.Status.Success.Mark)
 }
 
 func heatmapProgress(now, start time.Time, column, columns int, reduced bool) float32 {
@@ -169,6 +151,7 @@ type heatmapController struct {
 	columns      int
 	geometry     *ui.Memo[*heatmapGeometry]
 	colors       [5]s.Color
+	flatBase     bool
 	thresholds   [3]float64
 	started      time.Time
 	from, to     [366]s.Color
@@ -589,6 +572,7 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 		snap       *calendarSnapshot
 		geom       *heatmapGeometry
 		colors     [5]s.Color
+		flatBase   bool
 		thresholds [3]uint64
 		flags      uint8
 	}
@@ -597,7 +581,8 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 		snap := ctrl.currentSnapshot()
 		tok := ctrl.tokens.Get()
 		geom := ctrl.geometry.Get()
-		colors := heatmapPalette(tok, tok.Native, ctrl.readColor())
+		scale := heatmapValueScale(tok, tok.Native, ctrl.readColor())
+		colors := scale.Levels()
 		rawThresholds := heatmapScale(snap.summary.Peak.Value, ctrl.readThresholds())
 		thresholds := [3]uint64{
 			canonicalFloat64Bits(rawThresholds[0]),
@@ -624,6 +609,7 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 			snap:       snap,
 			geom:       geom,
 			colors:     colors,
+			flatBase:   scale.FlatBase(),
 			thresholds: thresholds,
 			flags:      flags,
 		}
@@ -635,6 +621,7 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 		prev, _ := prevRaw.(heatmapWaveSnap)
 		wasInit := waveInitialized
 		waveInitialized = true
+		ctrl.flatBase = next.flatBase
 
 		curSnap := next.snap
 		curGeom := next.geom

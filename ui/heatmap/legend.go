@@ -52,9 +52,10 @@ func renderHeatmapLegend(ctrl *heatmapController) {
 						cs := ctrl.cellSizeSig.Get()
 						radius := min(tok.Radius.Control, cs*2/9)
 						legendSize := min(float32(14), cs)
-						colors := heatmapPalette(tok, tok.Native, ctrl.readColor())
+						scale := heatmapValueScale(tok, tok.Native, ctrl.readColor())
+						colors := scale.Levels()
 						var borderAttr s.Attr
-						if tok.Traits.StrokeElevation && level == 0 {
+						if scale.FlatBase() && level == 0 {
 							borderAttr = s.Of(
 								s.BorderWidth(theme.BorderWidthBase),
 								s.BorderColor(tok.Border.Hairline),

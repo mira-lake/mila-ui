@@ -38,7 +38,11 @@ Omitted coordinates are unknown and hatched. An explicit zero is known and low.
 `Summary()` totals known hours only. `Hour(day, hour)` returns a copy and a known
 flag. Equal positive peaks favor the earliest hour. A week with no positive
 values has no peak record. Selection follows retained IDs and clears when the
-selected ID is removed.
+selected ID is removed. Call `week.Clear()` on the UI thread to remove the
+adopted week and clear `Selected`, returning the chart to its empty unavailable
+state while preserving `TopView`. An empty state (no adopted week) is distinct
+from `Replace(days, nil)`, which adopts a seven-day grid whose hours are all
+unknown.
 
 The host owns timezone aggregation and determines what each day/hour slot means,
 including repeated or skipped civil hours. The component never interprets IDs
@@ -57,7 +61,8 @@ terrain.ActivityTerrain(&week, terrain.ActivityTerrainOptions{
 }).Label("Weekly activity")
 ```
 
-`Color` defaults to a theme-derived monochrome scale. Use `LeadingControls`
+`Color` defaults to a theme-derived monochrome scale and tints the value scale
+and legend when set. Use `LeadingControls`
 to build metric choices beside the view switch in a `func()` callback.
 `FormatValue` formats readouts and totals. `OnSelect` receives the original
 hour. `ShowSummary` adds totals for known hours, peak-hour toggle buttons

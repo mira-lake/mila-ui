@@ -5,47 +5,111 @@ import (
 
 	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/terrainnative"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func terrainStyle(tok *theme.Tokens, accent mygostyle.Color) terrainPaintStyle {
-	if !accent.IsSet() || accent.A == 0 {
-		accent = tok.Status.Neutral.Mark
-	}
-	light := tok.Mode == theme.AppearanceLight
+	scale := paintutil.NewValueScale(tok.Native, tok.Surface.Subtle, tok.Surface.Canvas, accent, tok.Status.Neutral.Mark)
 	empty := tok.Border.Subtle
-	if light {
+	if !scale.IsDarkBase() {
 		empty = tok.Border.Base
 	}
 	return terrainPaintStyle{
-		light:  light,
-		accent: accent,
-		floor:  tok.Surface.Subtle,
-		shadow: tok.Shadow.Subtle.Color,
-		hover:  tok.Selection.SurfaceHover,
-		empty:  empty,
-		strong: tok.Border.Strong,
-
-		mark:       tok.Selection.Mark,
-		outline:    tok.Text.Primary,
-		focus:      tok.Focus.Ring,
-		tick:       tok.Text.Tertiary,
-		tickFill:   tok.Surface.Canvas,
-		tickRadius: tok.Radius.Small,
-		caption:    tok.Typography.Caption,
-		font:       tok.Typography.UIFont,
+		scale:         scale,
+		shadow:        tok.Shadow.Subtle.Color,
+		hover:         tok.Selection.SurfaceHover,
+		empty:         empty,
+		strong:        tok.Border.Strong,
+		borderSubtle:  tok.Border.Subtle,
+		mark:          tok.Selection.Mark,
+		outline:       tok.Text.Primary,
+		focus:         tok.Focus.Ring,
+		tick:          tok.Text.Tertiary,
+		tickFill:      tok.Surface.Canvas,
+		tickRadius:    tok.Radius.Small,
+		controlRadius: tok.Radius.Control,
+		microRadius:   tok.Radius.Micro,
+		caption:       tok.Typography.Caption,
+		font:          tok.Typography.UIFont,
 	}
 }
 
 type terrainPaintStyle struct {
 	controls                             ui.Rect
-	light                                bool
-	accent, floor, shadow, hover         mygostyle.Color
-	empty, strong                        mygostyle.Color
+	scale                                paintutil.ValueScale
+	shadow, hover                        mygostyle.Color
+	empty, strong, borderSubtle          mygostyle.Color
 	mark, outline, focus, tick, tickFill mygostyle.Color
 	caption, tickRadius                  float32
+	controlRadius, microRadius           float32
 	font                                 string
+}
+
+type terrainStyleCache struct {
+	rawColor mygostyle.Color
+
+	baseValid bool
+	baseStamp uint64
+	baseRaw   mygostyle.Color
+	baseStyle terrainPaintStyle
+
+	overrideValid bool
+	overrideTheme ui.Theme
+	overrideRaw   mygostyle.Color
+	overrideStyle terrainPaintStyle
+}
+
+// update refreshes the primary style branch from the reactively sampled theme
+// and raw accent color, returning true when the cached style or raw color changed.
+func (c *terrainStyleCache) update(tok *theme.Tokens, raw mygostyle.Color) bool {
+	stamp := paintutil.TokenStamp(tok)
+	if c.baseValid && c.baseStamp == stamp && c.baseRaw == raw {
+		return false
+	}
+	rawChanged := c.rawColor != raw
+	c.rawColor = raw
+	c.baseValid = true
+	c.baseStamp = stamp
+	c.baseRaw = raw
+	if tok == nil {
+		tok = theme.TokensPtrFor(nil)
+	}
+	c.baseStyle = terrainStyle(tok, paintutil.Color(tok.Native, raw))
+	if rawChanged {
+		c.overrideValid = false
+	}
+	return true
+}
+
+// forPainter returns the cached terrainPaintStyle for p without invoking the
+// host Color callback. Painter theme overrides use a separate cached branch.
+func (c *terrainStyleCache) forPainter(p *ui.Painter, baseTok *theme.Tokens) terrainPaintStyle {
+	pt := p.Theme()
+	if pt == nil || paintutil.MatchesNativeTheme(pt, baseTok) {
+		stamp := paintutil.TokenStamp(baseTok)
+		if !c.baseValid || c.baseStamp != stamp || c.baseRaw != c.rawColor {
+			tok := baseTok
+			if tok == nil {
+				tok = paintutil.PainterTokens(pt, baseTok)
+			}
+			c.baseValid = true
+			c.baseStamp = paintutil.TokenStamp(tok)
+			c.baseRaw = c.rawColor
+			c.baseStyle = terrainStyle(tok, paintutil.Color(tok.Native, c.rawColor))
+		}
+		return c.baseStyle
+	}
+	if c.overrideValid && c.overrideRaw == c.rawColor && c.overrideTheme == *pt {
+		return c.overrideStyle
+	}
+	tok := paintutil.PainterTokens(pt, baseTok)
+	c.overrideValid = true
+	c.overrideTheme = *pt
+	c.overrideRaw = c.rawColor
+	c.overrideStyle = terrainStyle(tok, paintutil.Color(pt, c.rawColor))
+	return c.overrideStyle
 }
 
 func (s terrainPaintStyle) drawMissingStroke(p *ui.Painter, path *ui.Path, x1, y1, x2, y2 float32) {
@@ -105,7 +169,7 @@ func paintTerrain(c *ui.Context, p *ui.Painter, r ui.Rect, s *ActivityTerrainSta
 	if annotations.Cell >= 0 {
 		activeDay, activeHour = annotations.Cell/24, annotations.Cell%24
 	}
-	base, accent := style.floor, style.accent
+	base := style.scale.Base
 	drawBodies := func(ox, oy float32) {
 		if p.Accelerated() {
 			p.Transform(scene.floor.Then(ui.Translation(0, 4)), func() { p.Fill(terrainLocalRect, style.shadow, 0) })
@@ -135,30 +199,17 @@ func paintTerrain(c *ui.Context, p *ui.Painter, r ui.Rect, s *ActivityTerrainSta
 				p.FillPath(&m.scratchPath, style.hover)
 			}
 		}
-		light := style.light
 		for faceIndex, face := range scene.Faces {
 			hour := s.adopted.hours[face.Cell]
 			value := float32(0)
 			if s.summary.Peak.Value > 0 {
 				value = float32(hour.Value / s.summary.Peak.Value)
 			}
-			var fill mygostyle.Color
-			if light {
-				// Light mode keeps low-value facets separated from the pale floor
-				// and shades side faces darker toward Border.Strong instead of
-				// washing them lighter toward Surface.Subtle.
-				fill = base.Mix(accent, .24+value*.76)
-				if value == 0 {
-					fill = style.empty
-				}
-				fill = fill.Mix(style.strong, (1-face.Shade)*.22)
-			} else {
-				fill = base.Mix(accent, .16+value*.84)
-				if value == 0 {
-					fill = style.empty
-				}
-				fill = fill.Mix(base, (1-face.Shade)*.2)
+			fill := style.empty
+			if value > 0 {
+				fill = style.scale.Value(value)
 			}
+			fill = style.scale.Shade(fill, style.strong, face.Shade)
 			selected := hour.ID != "" && s.Selected == hour.ID
 			if face.Cell/24 == activeDay || face.Cell%24 == activeHour {
 				// Hue distinguishes interaction from the neutral value scale.
