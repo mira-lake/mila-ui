@@ -213,8 +213,8 @@ func buildSwitchCore(
 				mount.Blur(e)
 			}
 		})
-		e.OnFocus(func(in bool) {
-			if in && readers.PeekBool(readInert) {
+		ui.Watch(e.Focused, func(in, _ bool) {
+			if in && e.Valid() && readers.PeekBool(readInert) {
 				mount.Blur(e)
 			}
 		})
@@ -224,9 +224,12 @@ func buildSwitchCore(
 		mountInertShield(readInert)
 	})
 
-	if withTooltip && labelProp != nil {
-		hoveredSig := ui.NewSignal(false).OwnedWrite()
+	var hoveredSig *ui.Signal[bool]
+	if (withTooltip && labelProp != nil) || on != nil {
+		hoveredSig = ui.NewSignal(false).OwnedWrite()
 		paintutil.HoverLayer(e, 0, hoveredSig.Set, nil)
+	}
+	if withTooltip && labelProp != nil {
 		overlay.LabelTip{
 			Text:    labelProp,
 			Dynamic: true,
@@ -274,6 +277,7 @@ func buildSwitchCore(
 			effectiveDisabled,
 			isDisabledSync,
 			widthMemo,
+			hoveredSig,
 			pressedSig,
 			draggingSig,
 			dragPosSig,
@@ -315,6 +319,7 @@ func bindSwitchGesture(
 	effectiveDisabled ui.Reader[bool],
 	isDisabledSync func() bool,
 	widthMemo *ui.Memo[float32],
+	hoveredSig *ui.Signal[bool],
 	pressedSig *ui.Signal[bool],
 	draggingSig *ui.Signal[bool],
 	dragPosSig *ui.Signal[float32],
@@ -385,12 +390,15 @@ func bindSwitchGesture(
 	}
 
 	// Roll back visual pressed emphasis if the pointer leaves the switch without
-	// dragging (for example, when a secondary button steals capture on a sibling).
-	e.OnHover(func(in bool) {
-		if !in && !draggingSig.Peek() && pressedSig.Peek() {
-			pressedSig.Set(false)
-		}
-	})
+	// dragging (for example, when a secondary button steals capture on a sibling),
+	// without occupying the returned root element's single-slot OnHover handler.
+	if hoveredSig != nil {
+		ui.Watch(hoveredSig.Get, func(in, _ bool) {
+			if !in && !draggingSig.Peek() && pressedSig.Peek() {
+				pressedSig.Set(false)
+			}
+		})
+	}
 
 	// Abort active drag or press reactively if host value, disabled, busy, or
 	// visibility changes mid-gesture.

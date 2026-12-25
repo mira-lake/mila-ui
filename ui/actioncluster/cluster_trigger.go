@@ -222,9 +222,8 @@ func (ctrl *clusterControl) mountTrigger(c *ui.Context, o Options, active *ui.Si
 			return label
 		}, look.tokens)
 
-		clearPointer := bindTriggerClick(trigger, a, func() { ctrl.toggle() })
+		bindTriggerClick(trigger, a, func() { ctrl.toggle() })
 		trigger.OnKey(func(k ui.KeyEvent) bool {
-			clearPointer()
 			return ctrl.triggerKey(k)
 		})
 

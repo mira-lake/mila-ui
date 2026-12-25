@@ -248,20 +248,22 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 				}
 				return fmt.Sprintf("%02d:00", m.currentAnn.Cell%24)
 			}).Style(badge, place(func(a terrainAnnotations) ui.Rect { return a.Hour })).PassThrough(true)
-			readout := ui.Text(func() string { annRev.Get(); return m.currentAnn.label }).Role(ui.RoleStatus).Style(
-				place(func(a terrainAnnotations) ui.Rect { return a.Readout }),
-				st.MinWidth(0),
-				st.MaxLines(2),
-				st.FontWeight(500),
-				st.Padding(7, 10),
-				st.BorderWidth(1),
-				theme.Style(func(t *theme.Tokens) st.Attr {
-					return st.Of(st.FontSize(t.Typography.Caption), st.TextColor(t.Text.Primary), st.Background(t.Surface.Overlay), st.Radius(t.Radius.Control), st.BorderColor(t.Border.Floating))
-				}),
-			).PassThrough(true)
-			if !reduced.Peek() {
-				readout.ContentTransition(ui.ContentTransition{Numeric: true, Animation: ui.Animation{Duration: theme.DurationNormal}})
-			}
+			mount.KeyedBool(reduced.Get, func(red bool) {
+				readout := ui.Text(func() string { annRev.Get(); return m.currentAnn.label }).Role(ui.RoleStatus).Style(
+					place(func(a terrainAnnotations) ui.Rect { return a.Readout }),
+					st.MinWidth(0),
+					st.MaxLines(2),
+					st.FontWeight(500),
+					st.Padding(7, 10),
+					st.BorderWidth(1),
+					theme.Style(func(t *theme.Tokens) st.Attr {
+						return st.Of(st.FontSize(t.Typography.Caption), st.TextColor(t.Text.Primary), st.Background(t.Surface.Overlay), st.Radius(t.Radius.Control), st.BorderColor(t.Border.Floating))
+					}),
+				).PassThrough(true)
+				if !red {
+					readout.ContentTransition(ui.ContentTransition{Numeric: true, Animation: ui.Animation{Duration: theme.DurationNormal}})
+				}
+			})
 		})
 	})
 }

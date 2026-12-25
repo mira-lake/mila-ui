@@ -10,12 +10,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-var disabledLayoutStyle = s.Of(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Width(1)))
-
 // observeLayoutDisabled attaches a passive zero-size layout leaf that reports
 // el's effective disabled state after layout without replacing Draw.
 func observeLayoutDisabled(el ui.Element) ui.Reader[bool] {
-	if leaf, ok := paintutil.PassiveLeaf(el, disabledLayoutStyle); ok {
+	if leaf, ok := paintutil.PassiveLeaf(el, paintutil.WatchDisabledStyle); ok {
 		sz := leaf.Size()
 		return ui.NewMemo(func() bool {
 			return sz.Get().Width > 0

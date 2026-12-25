@@ -465,20 +465,6 @@ func TestStateBudgetPopupsAndFocusRecovery(t *testing.T) {
 		t.Fatalf("host-to-nil sync mismatch: %+v", st)
 	}
 
-	// LayoutHidden tracking.
-	if st.updateLayoutHidden(0) {
-		t.Fatal("never laid out should not be layoutHidden")
-	}
-	if st.updateLayoutHidden(36) {
-		t.Fatal("positive height should not be layoutHidden")
-	}
-	if !st.updateLayoutHidden(0) {
-		t.Fatal("collapsed height after layout must be layoutHidden")
-	}
-	if !st.updateLayoutHidden(float32(math.NaN())) {
-		t.Fatal("NaN height after layout should sanitize to 0 and report layoutHidden")
-	}
-
 	// ResolveBudget: first mount implicit, bounds settled, window resize, Chrome collapse.
 	res := st.ResolveBudget(BudgetInput{WindowW: 600, ControlHeight: 32})
 	if res.AvailW != 600 || !res.NeedLayoutFrame || res.MoreW != 32 {

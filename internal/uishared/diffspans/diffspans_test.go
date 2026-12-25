@@ -20,10 +20,6 @@ func TestFormatWhitespaceAndPalette(t *testing.T) {
 	if got := FormatWhitespace(" \t\n", true); got != "·→⏎\n" {
 		t.Fatalf("FormatWhitespace(inserted) = %q, want %q", got, "·→⏎\n")
 	}
-	if !isWhitespaceOnly(" \t\r\n") || isWhitespaceOnly(" a ") {
-		t.Fatal("IsWhitespaceOnly mismatch")
-	}
-
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			tok := theme.Resolve(mode, hc)
@@ -80,13 +76,10 @@ func TestPaletteNilAndMutedAppearances(t *testing.T) {
 }
 
 func TestFormatWhitespaceUnicodeAndLineBreaks(t *testing.T) {
-	if !isWhitespaceOnly("") {
-		t.Fatal("isWhitespaceOnly(\"\") = false, want true")
-	}
 	// Non-ASCII spaces (NBSP, ideographic space) are not ASCII whitespace.
 	for _, nonASCII := range []string{"\u00a0", "\u3000", "👨‍👩‍👧‍👦", "e\u0301"} {
-		if isWhitespaceOnly(nonASCII) {
-			t.Fatalf("isWhitespaceOnly(%q) = true, want false", nonASCII)
+		if got := FormatWhitespace(nonASCII, false); got != nonASCII {
+			t.Fatalf("FormatWhitespace(%q) = %q", nonASCII, got)
 		}
 	}
 

@@ -70,10 +70,3 @@ func StyleActiveToolWhen[V ui.BoolValue](b ui.Element, active V, alpha float32) 
 	}))
 	return b
 }
-
-func resolveColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
-}

@@ -2,6 +2,7 @@ package choiceface
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,7 +24,7 @@ func MicroPulse(owner ui.Element, blocked func() bool) (*ui.Memo[float32], func(
 	x := ui.NewAnimated(0, ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationNormal, Bounce: 0.30, Precision: 0.004}})
 	ui.Watch(off.Get, func(stop, _ bool) {
 		if stop {
-			snapAnimated(x, 0)
+			paintutil.Snap(x, 0)
 		}
 	})
 	amount := ui.NewMemo(func() float32 {
@@ -60,7 +61,7 @@ func MarkProgress(owner ui.Element, shown, instant func() bool, enter, exit ui.A
 	ui.Watch(func() state { return state{target(), off.Get()} }, func(next, _ state) {
 		switch {
 		case next.snap:
-			snapAnimated(x, next.value)
+			paintutil.Snap(x, next.value)
 		case next.value == 0:
 			x.Animate(0, exit)
 		default:

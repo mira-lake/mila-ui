@@ -3,6 +3,7 @@ package choiceface
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -176,15 +177,15 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 		snap := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
 		if !initialized {
 			initialized = true
-			snapAnimated(fillAnim, fillTarget)
-			snapAnimated(checkAnim, checkTarget)
-			snapAnimated(minusAnim, minusTarget)
+			paintutil.Snap(fillAnim, fillTarget)
+			paintutil.Snap(checkAnim, checkTarget)
+			paintutil.Snap(minusAnim, minusTarget)
 			return
 		}
 		if snap {
-			snapAnimated(fillAnim, fillTarget)
-			snapAnimated(checkAnim, checkTarget)
-			snapAnimated(minusAnim, minusTarget)
+			paintutil.Snap(fillAnim, fillTarget)
+			paintutil.Snap(checkAnim, checkTarget)
+			paintutil.Snap(minusAnim, minusTarget)
 			return
 		}
 		if fillAnim.Target() != fillTarget || fillAnim.Peek() != fillTarget {
@@ -294,14 +295,14 @@ func paintCheckboxFace(p *ui.Painter, r ui.Rect, size float32, st checkboxPaintS
 		return
 	}
 	fp := clamp01(st.fill)
-	uncheckedFill := resolveColor(p, st.colors.UncheckedFill)
-	checkedFill := resolveColor(p, st.colors.CheckedFill)
-	uncheckedBorder := resolveColor(p, st.colors.UncheckedBorder)
-	hoverBorder := resolveColor(p, st.colors.HoverBorder)
-	checkedBorder := resolveColor(p, st.colors.CheckedBorder)
-	markInk := resolveColor(p, st.colors.MarkInk)
-	pressGlow := resolveColor(p, st.colors.PressGlow)
-	uncheckedPressGlow := resolveColor(p, st.colors.UncheckedPressGlow)
+	uncheckedFill := paintutil.PainterColor(p, nil, st.colors.UncheckedFill)
+	checkedFill := paintutil.PainterColor(p, nil, st.colors.CheckedFill)
+	uncheckedBorder := paintutil.PainterColor(p, nil, st.colors.UncheckedBorder)
+	hoverBorder := paintutil.PainterColor(p, nil, st.colors.HoverBorder)
+	checkedBorder := paintutil.PainterColor(p, nil, st.colors.CheckedBorder)
+	markInk := paintutil.PainterColor(p, nil, st.colors.MarkInk)
+	pressGlow := paintutil.PainterColor(p, nil, st.colors.PressGlow)
+	uncheckedPressGlow := paintutil.PainterColor(p, nil, st.colors.UncheckedPressGlow)
 
 	restBorder := uncheckedBorder
 	if !st.disabled && !st.invalid && (st.hovered || st.pressed) && hoverBorder.A != 0 {
@@ -386,7 +387,7 @@ func PaintCheckmark(p *ui.Painter, box ui.Rect, progress float32, ink s.Color) {
 	if p == nil {
 		return
 	}
-	ink = resolveColor(p, ink)
+	ink = paintutil.PainterColor(p, nil, ink)
 	t := clamp01(progress)
 	if t <= strokeMinVisible || ink.A == 0 || box.W <= 0 || box.H <= 0 {
 		return
@@ -418,7 +419,7 @@ func PaintMinus(p *ui.Painter, box ui.Rect, progress float32, ink s.Color) {
 	if p == nil {
 		return
 	}
-	ink = resolveColor(p, ink)
+	ink = paintutil.PainterColor(p, nil, ink)
 	t := clamp01(progress)
 	if t <= strokeMinVisible || ink.A == 0 || box.W <= 0 || box.H <= 0 {
 		return

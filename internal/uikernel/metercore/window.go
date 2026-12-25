@@ -269,6 +269,10 @@ func (g WindowGridGeometry) ThresholdMarker(bounds Rect, threshold float64) Wind
 	}
 	at := threshold * WindowCells
 	row, col := int(at)/WindowColumns, math.Mod(at, WindowColumns)
+	if WindowColumns-col < 1e-6 {
+		row++
+		col = 0
+	}
 	if math.Abs(col) < 1e-6 && row > 0 {
 		last := g.CellRect(WindowCells - 1)
 		y := last.Y + last.H - 1

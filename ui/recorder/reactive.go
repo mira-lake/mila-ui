@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
@@ -62,77 +63,31 @@ func refreshActions(slots *recordercore.ActionSlots, phase recordercore.Phase, o
 	}, o.OnStart, o.OnConfirm, o.OnCancel)
 }
 
-// bindRecorderPress tracks pointer press validity on an internal recorder
-// button so secondary button presses, mid-press phase or availability shifts,
-// or focus loss before release never fire a stale action.
+// bindRecorderPress tracks press validity on an internal recorder button so
+// secondary button presses, mid-press phase or availability shifts, or focus
+// loss before release never fire a stale action.
 func bindRecorderPress(
-	c *ui.Context,
 	btn ui.Element,
 	readAction func() uint8,
 	peekAction func() uint8,
 	onActivate func(uint8),
 ) {
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	var (
-		pointerActive  bool
-		pressedFocused bool
-		armedAction    uint8
-		clearPosted    bool
-	)
-	scheduleClear := func() {
-		if clearPosted {
-			return
-		}
-		clearPosted = true
-		c.Post(func() {
-			clearPosted = false
-			if alive {
-				pointerActive = false
-				pressedFocused = false
-				armedAction = 0
-			}
-		})
-	}
+	var actionGen uint64
 	readers.WatchInt(func() int { return int(readAction()) }, func(_, _ int) {
-		armedAction = 0
+		actionGen++
 	})
-	btn.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			pointerActive = true
-			if ev.Button == 0 {
-				pressedFocused = ui.Untrack(btn.Focused)
-				armedAction = peekAction()
-			} else {
-				pressedFocused = false
-				armedAction = 0
-			}
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				armedAction = 0
-			}
-			scheduleClear()
-		case ui.PointerCancel:
-			pointerActive = false
-			pressedFocused = false
-			armedAction = 0
+	blocked := mount.GuardTargetRelease(btn, func() func() bool {
+		armed := peekAction()
+		gen := actionGen
+		return func() bool {
+			return armed != 0 && actionGen == gen && peekAction() == armed
 		}
 	})
 	btn.OnClick(func() {
-		act := peekAction()
-		if pointerActive {
-			focusedOK := !pressedFocused || ui.Untrack(btn.Focused)
-			pointerActive = false
-			pressedFocused = false
-			if !focusedOK || act == 0 || act != armedAction {
-				armedAction = 0
-				return
-			}
+		if blocked() {
+			return
 		}
-		armedAction = 0
-		if act != 0 {
+		if act := peekAction(); act != 0 {
 			onActivate(act)
 		}
 	})

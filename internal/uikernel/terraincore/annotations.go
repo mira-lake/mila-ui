@@ -186,7 +186,7 @@ func slideBadge(box Rect, travel Point, other, cap Rect) (Rect, bool) {
 // LayoutAnnotations fits measured labels around the original hour's column.
 // Text, fonts, formatting, focus and painting remain in the public component.
 func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMetrics, cell int) AnnotationLayout {
-	if cell < 0 || cell >= len(heights) {
+	if heights == nil || cell < 0 || cell >= len(heights) {
 		cell = -1
 	}
 	area := Rect{X: 8, Y: 8, W: max(1, p.Width-16), H: max(1, p.Height-16)}
@@ -197,7 +197,11 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 		var alongDay, alongHour Point
 		a.Day, alongDay, _ = axisLabel(p, area, Vec{X: -12.9, Z: float64(day) - 3}, metrics.Day, true, 0)
 		a.Hour, alongHour, _ = axisLabel(p, area, Vec{X: float64(hour) - 11.5, Z: 4.2}, metrics.Hour, false, 0)
-		cap = capBox(p, cell, heights[cell])
+		h := heights[cell]
+		if math.IsNaN(float64(h)) || math.IsInf(float64(h), 0) {
+			h = 0
+		}
+		cap = capBox(p, cell, h)
 		if overlap(a.Day, a.Hour, 4) > 0 {
 			if h, ok := slideBadge(a.Hour, alongHour, a.Day, cap); ok {
 				a.Hour = h

@@ -304,3 +304,133 @@ func TestToolbarRTLNarrowOverflowStacksAndRecoversOnWiden(t *testing.T) {
 			closeWide.Bounds, act1Wide.Bounds, act2Wide.Bounds)
 	}
 }
+
+func TestModeButtonKeyboardActivationPreservesShortcuts(t *testing.T) {
+	openAndFocusActual := func(t *testing.T) (*imageviewer.State, *testkit.Harness) {
+		t.Helper()
+		var st imageviewer.State
+		st.Open(imageviewer.Item{
+			Origin: imageviewer.Origin{Item: "img1"},
+			Image:  solidBitmap(1200, 600),
+		})
+		h := testkit.New(t, func() {
+			imageviewer.Viewer(&st, imageviewer.Options{})
+		}, testkit.WithSize(648, 500), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		found := false
+		for range 12 {
+			if h.Focused("Actual size") {
+				found = true
+				break
+			}
+			h.Key(0, ui.KeyTab)
+		}
+		if !found {
+			t.Fatal("Actual size button unreachable by Tab")
+		}
+		return &st, h
+	}
+
+	t.Run("keyboard enter and continuous 1-0-1", func(t *testing.T) {
+		st, h := openAndFocusActual(t)
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
+		if st.EffectiveScale() != 1 || st.IsFitted() {
+			t.Fatalf("Enter on Actual size failed: scale=%v fitted=%v", st.EffectiveScale(), st.IsFitted())
+		}
+		h.Key(0, ui.Key0)
+		h.Frame()
+		if !st.IsFitted() {
+			t.Fatalf("Key0 after Enter failed (scale=%v)", st.EffectiveScale())
+		}
+		h.Key(0, ui.Key1)
+		h.Frame()
+		if st.EffectiveScale() != 1 || st.IsFitted() {
+			t.Fatalf("Key1 after Key0 failed: scale=%v fitted=%v", st.EffectiveScale(), st.IsFitted())
+		}
+	})
+
+	t.Run("direct Key1 then Key0 then Key1 from focused mode button", func(t *testing.T) {
+		st, h := openAndFocusActual(t)
+		h.Key(0, ui.Key1)
+		h.Frame()
+		if st.EffectiveScale() != 1 || st.IsFitted() {
+			t.Fatalf("Key1 failed: scale=%v fitted=%v", st.EffectiveScale(), st.IsFitted())
+		}
+		h.Key(0, ui.Key0)
+		h.Frame()
+		if !st.IsFitted() {
+			t.Fatalf("Key0 after Key1 failed (scale=%v)", st.EffectiveScale())
+		}
+		h.Key(0, ui.Key1)
+		h.Frame()
+		if st.EffectiveScale() != 1 || st.IsFitted() {
+			t.Fatalf("second Key1 failed: scale=%v fitted=%v", st.EffectiveScale(), st.IsFitted())
+		}
+	})
+
+	t.Run("numpad 1-0-1 from focused mode button", func(t *testing.T) {
+		st, h := openAndFocusActual(t)
+		h.CodeDown(0, ui.CodeNumpad1)
+		h.CodeUp(0, ui.CodeNumpad1)
+		h.Frame()
+		if st.EffectiveScale() != 1 || st.IsFitted() {
+			t.Fatalf("Numpad1 failed: scale=%v fitted=%v", st.EffectiveScale(), st.IsFitted())
+		}
+		h.CodeDown(0, ui.CodeNumpad0)
+		h.CodeUp(0, ui.CodeNumpad0)
+		h.Frame()
+		if !st.IsFitted() {
+			t.Fatalf("Numpad0 after Numpad1 failed (scale=%v)", st.EffectiveScale())
+		}
+		h.CodeDown(0, ui.CodeNumpad1)
+		h.CodeUp(0, ui.CodeNumpad1)
+		h.Frame()
+		if st.EffectiveScale() != 1 || st.IsFitted() {
+			t.Fatalf("second Numpad1 failed: scale=%v fitted=%v", st.EffectiveScale(), st.IsFitted())
+		}
+	})
+
+	t.Run("stage KeepFocus double-click zoom preserves shortcuts", func(t *testing.T) {
+		st, h := openAndFocusActual(t)
+		center := ui.Point{X: 324, Y: 250}
+		h.PressButton(center, 0, 1)
+		h.ReleaseButton(center, 0)
+		h.PressButton(center, 0, 2)
+		h.ReleaseButton(center, 0)
+		h.Frame()
+		if st.IsFitted() {
+			t.Fatal("stage double-click did not zoom out of Fit")
+		}
+		h.Key(0, ui.Key0)
+		h.Frame()
+		if !st.IsFitted() {
+			t.Fatalf("Key0 stopped working after stage KeepFocus zoom (scale=%v)", st.EffectiveScale())
+		}
+	})
+
+	t.Run("programmatic State commands preserve shortcuts", func(t *testing.T) {
+		st, h := openAndFocusActual(t)
+		st.ActualSize()
+		h.Frame()
+		if st.EffectiveScale() != 1 || st.IsFitted() {
+			t.Fatalf("State.ActualSize failed: scale=%v fitted=%v", st.EffectiveScale(), st.IsFitted())
+		}
+		h.Key(0, ui.Key0)
+		h.Frame()
+		if !st.IsFitted() {
+			t.Fatalf("Key0 stopped working after State.ActualSize (scale=%v)", st.EffectiveScale())
+		}
+		st.ActualSize()
+		h.Frame()
+		st.Fit()
+		h.Frame()
+		h.Key(0, ui.Key1)
+		h.Frame()
+		if st.EffectiveScale() != 1 || st.IsFitted() {
+			t.Fatalf("Key1 stopped working after State.Fit (scale=%v)", st.EffectiveScale())
+		}
+	})
+}

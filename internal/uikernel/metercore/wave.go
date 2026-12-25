@@ -3,6 +3,8 @@ package metercore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -53,12 +55,12 @@ func ComputePoolGeometry(r Rect, cornerBadge bool) PoolGeometry {
 	cy := r.Y + r.H/2
 	half := side / 2
 
-	ringStroke := ClampFloat32(side*0.052, 1.5, 3.0)
+	ringStroke := kernelbase.Clamp32(side*0.052, 1.5, 3.0)
 	ringR := half - ringStroke/2 - 0.5
 	if ringR <= 4 {
 		return PoolGeometry{}
 	}
-	innerGap := ClampFloat32(side*0.058, 1.8, 3.4)
+	innerGap := kernelbase.Clamp32(side*0.058, 1.8, 3.4)
 	innerR := ringR - ringStroke/2 - innerGap
 	if innerR <= 3 {
 		return PoolGeometry{}
@@ -79,11 +81,11 @@ func ComputePoolGeometry(r Rect, cornerBadge bool) PoolGeometry {
 		HasCornerBadge: cornerBadge,
 		ArcStart:       -math.Pi / 2,
 		ArcSpan:        2 * math.Pi,
-		CrestStroke:    ClampFloat32(side*0.022, 0.75, 1.25),
-		DepletedBarH:   ClampFloat32(innerR*0.18, 2.0, 3.8),
+		CrestStroke:    kernelbase.Clamp32(side*0.022, 0.75, 1.25),
+		DepletedBarH:   kernelbase.Clamp32(innerR*0.18, 2.0, 3.8),
 	}
 
-	logoSide := ClampFloat32(innerR*1.12, 11, 36)
+	logoSide := kernelbase.Clamp32(innerR*1.12, 11, 36)
 	g.LogoIconRect = Rect{
 		X: cx - logoSide/2,
 		Y: cy - logoSide/2,
@@ -92,17 +94,17 @@ func ComputePoolGeometry(r Rect, cornerBadge bool) PoolGeometry {
 	}
 
 	if cornerBadge {
-		badgeR := ClampFloat32(side*0.215, 5.8, 17.5)
+		badgeR := kernelbase.Clamp32(side*0.215, 5.8, 17.5)
 		maxDist := (half - badgeR - 0.35) / float32(math.Sqrt2*0.5)
 		dist := min(ringR*0.92, maxDist)
 		badgeCX := cx + dist*float32(math.Cos(-math.Pi/4))
 		badgeCY := cy + dist*float32(math.Sin(-math.Pi/4))
 
-		clearance := float64(badgeR + ringStroke*0.5 + ClampFloat32(side*0.05, 1.6, 3.2))
+		clearance := float64(badgeR + ringStroke*0.5 + kernelbase.Clamp32(side*0.05, 1.6, 3.2))
 		gapHalf := math.Asin(min(0.82, clearance/max(1.0, float64(ringR))))
 		gapHalf = max(0.56, min(0.84, gapHalf))
 
-		isoStroke := ClampFloat32(side*0.042, 1.2, 2.2)
+		isoStroke := kernelbase.Clamp32(side*0.042, 1.2, 2.2)
 		haloR := badgeR + isoStroke
 		iconSide := badgeR * 1.24
 
@@ -187,6 +189,9 @@ func SampleArc(dst [][2]float32, cx, cy, radius float32, startAngle, endAngle fl
 	if span <= 0 {
 		return dst
 	}
+	if span > 2*math.Pi {
+		span = 2 * math.Pi
+	}
 	minSteps := 6
 	if dashed {
 		minSteps = 8
@@ -223,7 +228,7 @@ func WaveAmplitude(innerR, visualFrac, waveEnergy float32) float32 {
 	vf := Clamp01Float32(visualFrac)
 	energy := Clamp01Float32(waveEnergy)
 	envelope := float32(math.Sin(math.Pi * float64(vf)))
-	baseAmp := ClampFloat32(innerR*0.095, 0.9, 2.8) * envelope
+	baseAmp := kernelbase.Clamp32(innerR*0.095, 0.9, 2.8) * envelope
 	return baseAmp * (0.65 + 0.55*energy)
 }
 

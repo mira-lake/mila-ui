@@ -44,12 +44,8 @@ type reelCardSnap struct {
 	canConfirm    bool
 	showCancel    bool
 	rtl           bool
-	title         string
-	label         string
 	headline      string
 	detail        string
-	confirmText   string
-	cancelText    string
 	accent        s.Color
 	presets       []DateReelPreset
 }
@@ -64,23 +60,27 @@ func (sn *reelCardSnap) columnByKey(key string) (int, calendarcore.ReelColSpec, 
 }
 
 type reelCardCtrl struct {
-	ctx          weak.Pointer[ui.Context]
-	alive        *bool
-	root         ui.Element
-	tokens       ui.Reader[*theme.Tokens]
-	rtlReader    ui.Reader[bool]
-	reduceRead   ui.Reader[bool]
-	state        *DateReelState
-	valueSig     *ui.Signal[time.Time]
-	effDis       ui.Reader[bool]
-	popupAction  func() bool
-	popupCommit  func() bool
-	onConfirm    func(time.Time)
-	onCancel     func()
-	colSlots     handlepool.Slots[string]
-	motions      map[string]*reelColumnMotion
-	dragAborters map[string]func() bool
-	snapMemo     ui.Reader[*reelCardSnap]
+	ctx             weak.Pointer[ui.Context]
+	alive           *bool
+	root            ui.Element
+	tokens          ui.Reader[*theme.Tokens]
+	rtlReader       ui.Reader[bool]
+	reduceRead      ui.Reader[bool]
+	state           *DateReelState
+	valueSig        *ui.Signal[time.Time]
+	effDis          ui.Reader[bool]
+	popupAction     func() bool
+	popupCommit     func() bool
+	onConfirm       func(time.Time)
+	onCancel        func()
+	titleProp       prop.Text
+	labelMemo       *ui.Memo[string]
+	confirmTextMemo *ui.Memo[string]
+	cancelTextMemo  *ui.Memo[string]
+	colSlots        handlepool.Slots[string]
+	motions         map[string]*reelColumnMotion
+	dragAborters    map[string]func() bool
+	snapMemo        ui.Reader[*reelCardSnap]
 }
 
 func (ctrl *reelCardCtrl) abortAllDrags() {
@@ -120,7 +120,7 @@ func observeReelDisabled(root ui.Element) ui.Reader[bool] {
 	}
 }
 
-func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelOptions, fixedWidth float32, popupAction func() bool, popupCommit func() bool) ui.Element {
+func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelOptions, fixedWidth ui.Reader[float32], popupAction func() bool, popupCommit func() bool) ui.Element {
 	c := ui.Current()
 	ctx := weak.Make(c)
 	if state == nil {
@@ -153,6 +153,7 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		popupCommit:  popupCommit,
 		onConfirm:    o.OnConfirm,
 		onCancel:     o.OnCancel,
+		titleProp:    o.Title,
 		motions:      make(map[string]*reelColumnMotion, calendarcore.MaxReelColumns),
 		dragAborters: make(map[string]func() bool, calendarcore.MaxReelColumns),
 	}
@@ -196,8 +197,12 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 	cardMetricsMemo := ui.NewMemoFunc(func() *cardMetricsSnap {
 		ws := winSize.Get()
 		rs := rootSize.Get()
+		var fw float32
+		if fixedWidth != nil {
+			fw = fixedWidth.Get()
+		}
 		cardMaxW, estW, pad, compact, shortViewport := calendarcore.CardLayoutMetrics(
-			calendarcore.ReelLayout(o.Layout), ws.Width, ws.Height, rs.Width, fixedWidth,
+			calendarcore.ReelLayout(o.Layout), ws.Width, ws.Height, rs.Width, fw,
 		)
 		return &cardMetricsSnap{
 			cardMaxW:      cardMaxW,
@@ -274,18 +279,6 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		specs := make([]calendarcore.ReelColSpec, len(specsSlice))
 		copy(specs, specsSlice)
 
-		groupLabel := prop.ReadText(o.Label)
-		if groupLabel == "" {
-			groupLabel = reelModeText(curCtx, o.Layout, "Label")
-		}
-		confirmText := prop.ReadText(o.ConfirmLabel)
-		if confirmText == "" {
-			confirmText = reelText(curCtx, "Confirm", nil)
-		}
-		cancelText := prop.ReadText(o.CancelLabel)
-		if cancelText == "" {
-			cancelText = reelText(curCtx, "Reset", nil)
-		}
 		headline := ""
 		detail := ""
 		if domain.Layout == calendarcore.ReelTime {
@@ -322,23 +315,48 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 			canConfirm:    valid && !readOnly && !disabled,
 			showCancel:    o.ShowCancel,
 			rtl:           rtl,
-			title:         prop.ReadText(o.Title),
-			label:         groupLabel,
 			headline:      headline,
 			detail:        detail,
-			confirmText:   confirmText,
-			cancelText:    cancelText,
 			accent:        accent,
 			presets:       presets,
 		}
 	}, nil)
 
-	root.Label(func() string {
-		if sn := ctrl.snapMemo.Get(); sn != nil {
-			return sn.label
+	ctrl.labelMemo = ui.NewMemo(func() string {
+		if l := prop.ReadText(o.Label); l != "" {
+			return l
+		}
+		if curCtx := ctrl.ctx.Value(); curCtx != nil {
+			return reelModeText(curCtx, o.Layout, "Label")
 		}
 		return ""
 	})
+	ctrl.confirmTextMemo = ui.NewMemo(func() string {
+		if l := prop.ReadText(o.ConfirmLabel); l != "" {
+			return l
+		}
+		if curCtx := ctrl.ctx.Value(); curCtx != nil {
+			return reelText(curCtx, "Confirm", nil)
+		}
+		return ""
+	})
+	ctrl.cancelTextMemo = ui.NewMemo(func() string {
+		if l := prop.ReadText(o.CancelLabel); l != "" {
+			return l
+		}
+		if curCtx := ctrl.ctx.Value(); curCtx != nil {
+			return reelText(curCtx, "Reset", nil)
+		}
+		return ""
+	})
+
+	readers.WatchSnapshot(ctrl.snapMemo.Get, func(sn, _ *reelCardSnap) {
+		if sn != nil && sn.state != nil {
+			sn.state.publishDraft()
+		}
+	})
+
+	root.Label(ctrl.labelMemo.Get)
 	root.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		sn := ctrl.snapMemo.Get()
@@ -414,7 +432,7 @@ func (ctrl *reelCardCtrl) commit(confirmed time.Time) {
 	}
 	sn.state.bump()
 	if c != nil {
-		c.Announce(fmt.Sprintf("%s — %s", sn.confirmText, ctrl.summary(c, sn, confirmed)))
+		c.Announce(fmt.Sprintf("%s — %s", ctrl.confirmTextMemo.Peek(), ctrl.summary(c, sn, confirmed)))
 	}
 	if ctrl.onConfirm != nil {
 		ctrl.onConfirm(confirmed)
@@ -465,9 +483,11 @@ func (ctrl *reelCardCtrl) tryAnnounce() {
 }
 
 func (ctrl *reelCardCtrl) renderHeader() {
+	titleMemo := ui.NewMemo(func() string {
+		return prop.ReadText(ctrl.titleProp)
+	})
 	hasTitle := ui.NewMemo(func() bool {
-		sn := ctrl.snapMemo.Get()
-		return sn != nil && sn.title != ""
+		return titleMemo.Get() != ""
 	})
 	hasDetail := ui.NewMemo(func() bool {
 		sn := ctrl.snapMemo.Get()
@@ -475,12 +495,7 @@ func (ctrl *reelCardCtrl) renderHeader() {
 	})
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(3)).Children(func() {
 		ui.Show(hasTitle, func() {
-			ui.Text(func() string {
-				if sn := ctrl.snapMemo.Get(); sn != nil {
-					return sn.title
-				}
-				return ""
-			}).Style(paintutil.SecondaryLabel(ctrl.tokens), s.FontWeight(s.Regular), s.SingleLine(true))
+			ui.Text(titleMemo.Get).Style(paintutil.SecondaryLabel(ctrl.tokens), s.FontWeight(s.Regular), s.SingleLine(true))
 		})
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).AccessHidden(true).Children(func() {
 			ui.Text(func() string {

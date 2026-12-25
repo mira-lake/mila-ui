@@ -81,6 +81,10 @@ type State struct {
 	diff            revisionDiff
 	diffScratch     []annotationcore.DiffRow
 	noteUI          map[uint64]*noteUIState
+	noteListVer     uint64
+	noteIndexVer    uint64
+	noteIndexReady  bool
+	noteIndex       map[uint64]int
 	readerSlot      handlepool.Slot
 	editorSlot      handlepool.Slot
 
@@ -134,6 +138,36 @@ func fromCoreFeedback(f annotationcore.Feedback) Feedback {
 		Notes:      notes,
 		Message:    f.Message,
 	}
+}
+
+func (s *State) noteLookup(noteID uint64) (*annotationcore.NoteRecord, int, bool) {
+	if s == nil {
+		return nil, 0, false
+	}
+	recs := s.core.NoteRecords()
+	if len(recs) == 0 {
+		s.noteIndex = nil
+		s.noteIndexVer = s.noteListVer
+		s.noteIndexReady = true
+		return nil, 0, false
+	}
+	if !s.noteIndexReady || s.noteIndexVer != s.noteListVer {
+		if s.noteIndex == nil {
+			s.noteIndex = make(map[uint64]int, len(recs))
+		} else {
+			clear(s.noteIndex)
+		}
+		for i, rec := range recs {
+			s.noteIndex[rec.ID] = i
+		}
+		s.noteIndexVer = s.noteListVer
+		s.noteIndexReady = true
+	}
+	idx, ok := s.noteIndex[noteID]
+	if !ok || idx < 0 || idx >= len(recs) || recs[idx].ID != noteID {
+		return nil, 0, false
+	}
+	return recs[idx], idx + 1, true
 }
 
 func (s *State) versionSignal() *ui.Signal[uint64] {
@@ -348,6 +382,9 @@ func (s *State) Reset(d *Document) {
 		u.release()
 		delete(s.noteUI, id)
 	}
+	s.noteIndex = nil
+	s.noteIndexReady = false
+	s.noteListVer++
 	s.doc = d
 	s.setDraftInternal("")
 	s.setMessageInternal("")
@@ -431,6 +468,7 @@ func (s *State) Add(r Range, comment string) (Note, error) {
 	if err != nil {
 		return Note{}, err
 	}
+	s.noteListVer++
 	s.bumpCommentVer()
 	s.bumpVersion()
 	return fromCoreNote(note), nil
@@ -445,6 +483,7 @@ func (s *State) Collect() (Note, error) {
 	if err != nil {
 		return Note{}, err
 	}
+	s.noteListVer++
 	s.setDraftInternal("")
 	s.bumpDraftGen()
 	s.bumpCommentVer()
@@ -489,6 +528,7 @@ func (s *State) Remove(id uint64) bool {
 		u.release()
 		delete(s.noteUI, id)
 	}
+	s.noteListVer++
 	s.bumpCommentVer()
 	s.bumpVersion()
 	return true

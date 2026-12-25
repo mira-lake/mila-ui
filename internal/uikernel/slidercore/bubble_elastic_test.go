@@ -242,7 +242,7 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 	frame, bars := ComputeElasticFrame(ElasticFrameInput{
 		Now: t0, Rect: rect, Segments: 48, Metrics: metrics, At: 0.2, Pointer: 0.2,
 	}, &wake, barBuf[:0])
-	if !frame.Valid || frame.Animating || len(bars) == 0 || wake.segmentCount() != 48 {
+	if !frame.Valid || frame.Animating || len(bars) == 0 || frame.DrawSegments != 48 || wake.lastCount != 48 {
 		t.Fatalf("initial elastic frame = %+v bars=%d", frame, len(bars))
 	}
 
@@ -292,7 +292,7 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 			break
 		}
 	}
-	if !settled || wake.isAnimating() {
+	if !settled || wake.animating {
 		t.Fatal("ElasticWake failed to settle to zero idle spin")
 	}
 
@@ -322,7 +322,7 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 
 	// ElasticCommit state machine.
 	var commit ElasticCommit
-	if commit.isActive() || commit.Release(50) {
+	if commit.active || commit.Release(50) {
 		t.Fatal("idle commit should not release")
 	}
 	if v, canceled := commit.Abort(50); canceled || v != 50 {
@@ -330,12 +330,12 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 	}
 	commit.Begin(50)
 	commit.Preview(80)
-	if !commit.isActive() || !commit.Release(80) || commit.isActive() {
+	if !commit.active || !commit.Release(80) || commit.active {
 		t.Fatal("normal drag release should commit once")
 	}
 	commit.Begin(50)
 	commit.Preview(80)
-	if v, canceled := commit.Abort(80); !canceled || v != 50 || commit.isActive() {
+	if v, canceled := commit.Abort(80); !canceled || v != 50 || commit.active {
 		t.Fatalf("abort preview = (%v, %v)", v, canceled)
 	}
 	commit.Begin(50)
@@ -345,7 +345,7 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 	}
 	commit.Begin(50)
 	commit.Clear()
-	if commit.isActive() {
+	if commit.active {
 		t.Fatal("Clear should deactivate commit")
 	}
 }

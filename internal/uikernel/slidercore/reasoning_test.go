@@ -128,8 +128,8 @@ func TestReasoningSelectionLabelsTrackAndEffects(t *testing.T) {
 	t0 := time.Unix(3000, 0)
 	stream.Advance(t0, true, 1.0)
 	stream.Advance(t0.Add(50*time.Millisecond), true, 1.0)
-	if !stream.isTicking() || stream.streamPhase() <= 0 || stream.lastTickAt() != t0.Add(50*time.Millisecond) {
-		t.Fatalf("stream advance failed: ticking=%v phase=%v", stream.isTicking(), stream.streamPhase())
+	if !stream.ticking || stream.phase <= 0 || stream.lastTick != t0.Add(50*time.Millisecond) {
+		t.Fatalf("stream advance failed: ticking=%v phase=%v", stream.ticking, stream.phase)
 	}
 	glows := stream.SampleUltraGlows(Rect{X: 2, Y: 6, W: 276, H: 24}, false, true, 1.0)
 	if glows[0].Radius != 42 || glows[1].Radius != 48 || glows[2].Radius != 36 {
@@ -149,7 +149,7 @@ func TestReasoningSelectionLabelsTrackAndEffects(t *testing.T) {
 		t.Fatalf("ambient drift particles = len %d", len(ptsDrift))
 	}
 	stream.Stop()
-	if stream.isTicking() {
+	if stream.ticking {
 		t.Fatal("Stop should clear ticking")
 	}
 
