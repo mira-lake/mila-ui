@@ -152,56 +152,10 @@ func metricsDetailButton(open *ui.Signal[bool], label *ui.Memo[string], fit *ui.
 	})
 }
 
-// A secondary press can transfer capture to this button while the primary
-// button is still down elsewhere. Accept only a matching primary release or
-// keyboard activation.
 func detailAction(b ui.Element, allow func() bool, action func()) {
-	c := ui.Current()
-	alive := mount.Alive()
-	var (
-		primaryPressed bool
-		staleRelease   bool
-	)
 	mount.BindGuardedClick(b, func() bool {
-		if staleRelease {
-			staleRelease = false
-			return false
-		}
 		return b.Valid() && (allow == nil || allow())
-	}, func() {
-		primaryPressed = false
-		action()
-	})
-	b.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				primaryPressed = true
-				staleRelease = false
-			}
-		case ui.PointerCancel:
-			primaryPressed = false
-			staleRelease = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			wasPrimary := primaryPressed
-			primaryPressed = false
-			if !wasPrimary {
-				staleRelease = true
-				c.Post(func() {
-					if *alive {
-						staleRelease = false
-					}
-				})
-			}
-		}
-	})
-	b.OnKey(func(ui.KeyEvent) bool {
-		staleRelease = false
-		return false
-	})
+	}, action)
 }
 
 func metricDetails(anchor ui.Element, open *ui.Signal[bool], src metricsSource, location string) {

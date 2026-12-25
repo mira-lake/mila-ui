@@ -201,15 +201,17 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 		}
 		return s.Radius(0, t.Radius.Control, t.Radius.Control, 0)
 	}))
+	actionTokens := paintutil.ObserveTheme(actions)
+	paintutil.Bind(func() uint64 { return paintutil.TokenStamp(actionTokens.Get()) }, actions)
 	actions.Draw(func(p *ui.Painter, r ui.Rect) {
-		tok := theme.TokensPtrFor(p.Theme())
+		tok := paintutil.PainterTokens(p.Theme(), actionTokens.Peek())
 		bg := tok.Surface.Subtle
 		if pop {
 			bg = tok.Surface.Overlay
 		} else if m.Flat {
 			bg = tok.Surface.Canvas
 		}
-		paintRowActionFade(p, r, fadeW, theme.Composite(tok.Surface.Hover, bg), rtl.Peek())
+		paintRowActionFade(p, r, fadeW, paintutil.PainterColor(p, tok, theme.Composite(tok.Surface.Hover, bg)), rtl.Peek())
 	})
 	actions.Children(func() {
 		add := func(a taskAction, icon *ui.SVG) {
