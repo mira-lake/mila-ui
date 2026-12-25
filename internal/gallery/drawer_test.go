@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -175,5 +176,179 @@ func TestDrawerReadingScaleFollowsTypography(t *testing.T) {
 	mustClick(t, tt, "20")
 	if d.BodySize.Peek() != "section" {
 		t.Fatal("largest displayed size does not select the section font")
+	}
+}
+
+func TestDrawerReadingTargets(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Drawer-01")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	d := &s.Drawers.Forms[0]
+	open := validationTarget(t, tt, ui.RoleButton, "Open panel")
+	tt.ClickAt(open.Bounds.Center())
+	tt.Advance(time.Second)
+	tt.Type("Evening notes")
+	if d.Draft.Peek() != "Evening notes" || !tt.HasExactText("Evening notes") {
+		t.Fatal("workspace name did not update the live preview")
+	}
+
+	size := validationTarget(t, tt, ui.RoleRadio, "18")
+	compact := validationTarget(t, tt, ui.RoleRadio, "Compact")
+	serif := validationTarget(t, tt, ui.RoleRadio, "Serif reading stack")
+	wrap := validationTarget(t, tt, ui.RoleSwitch, "Wrap lines")
+	save := validationTarget(t, tt, ui.RoleButton, "Save preferences")
+	paragraph := func() ui.Rect {
+		return validationTarget(t, tt, ui.RoleText, galleryText("en", "drawerParagraph")).Bounds
+	}
+	before := paragraph()
+	for _, target := range []ui.AccessInfo{size, serif, compact, wrap} {
+		tt.ClickAt(target.Bounds.Center())
+		got := validationTarget(t, tt, target.Role, target.Name)
+		if !got.Focused || got.Checked != (target.Role == ui.RoleRadio) {
+			t.Errorf("click at original %q bounds %v reached %+v", target.Name, target.Bounds, got)
+		}
+		if target.Name == serif.Name && (d.BodySize.Peek() != "section" || d.Density.Peek() != "comfortable" || d.FontStack.Peek() != "serif") {
+			t.Fatal("did not preview the largest comfortable serif sample")
+		}
+		after := paragraph()
+		if target.Name == size.Name && after.H <= before.H ||
+			(target.Name == compact.Name || target.Name == wrap.Name) && after.H >= before.H {
+			t.Errorf("unexpected preview height after %q: %v -> %v", target.Name, before, after)
+		}
+		before = after
+		checkValidationTargets(t, tt, size, compact, serif, wrap, save)
+	}
+	tt.ClickAt(save.Bounds.Center())
+	tt.Advance(time.Second)
+	receipt := validationTarget(t, tt, ui.RoleStatus, "Preferences saved")
+	if !d.Saved.Peek() || d.Open.Peek() || !tt.Focused(open.Name) || receipt.Bounds.Y < open.Bounds.Y+open.Bounds.H+theme.SpaceInline {
+		t.Fatalf("save did not return to the trigger with a separate receipt: %v, %v", open.Bounds, receipt.Bounds)
+	}
+	checkValidationTargets(t, tt, open)
+	tt.ClickAt(open.Bounds.Center())
+	tt.Advance(time.Second)
+	if d.Draft.Peek() != "Evening notes" || d.BodySize.Peek() != "section" || d.Density.Peek() != "compact" || d.FontStack.Peek() != "serif" || d.WrapLines.Peek() {
+		t.Fatal("reopening lost reading preferences")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if d.Open.Peek() || !tt.Focused(open.Name) {
+		t.Fatal("Escape did not return focus to the trigger")
+	}
+}
+
+func TestDrawerReadingKeyboardAfterResize(t *testing.T) {
+	d := drawerDemo{}
+	app := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: theme.BaseSizeMax}})
+	tt := newGalleryTester(t, func() {
+		theme.WithAppearance(app, func() { renderDrawer(0, &d) })
+	}, 1280, 900, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Open panel")
+	tt.SetZoom(1.25)
+	tt.Resize(860, 650)
+	tt.Frame()
+	footer := validationTarget(t, tt, ui.RoleButton, "Save preferences")
+	for _, name := range []string{"18", "Comfortable", "Follow UI font", "Wrap lines"} {
+		tt.Key(0, ui.KeyTab)
+		tt.Advance(time.Second)
+		role := ui.RoleRadio
+		if name == "Wrap lines" {
+			role = ui.RoleSwitch
+		}
+		control, ok := tt.AccessByRole(role, name)
+		if !ok || !control.Focused || control.Offscreen || control.Bounds.Y+control.Bounds.H > footer.Bounds.Y {
+			t.Fatalf("expected visible focus on %q above footer %v, got %+v", name, footer.Bounds, control)
+		}
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.Key(0, ui.KeyTab)
+	if d.WrapLines.Peek() || !tt.Focused(footer.Name) {
+		t.Fatal("wrap and save keyboard path failed")
+	}
+	checkValidationTargets(t, tt, footer)
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+	if !d.Saved.Peek() || d.Open.Peek() || !tt.Focused("Open panel") {
+		t.Fatal("keyboard save did not return to the launcher")
+	}
+	validationTarget(t, tt, ui.RoleStatus, "Preferences saved")
+}
+
+func TestDrawerReadingFirstLayout(t *testing.T) {
+	d := drawerDemo{}
+	tt := newGalleryTester(t, func() { renderDrawer(0, &d) }, 1060, 1040, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Open panel")
+	compact := validationTarget(t, tt, ui.RoleRadio, "Compact")
+	tt.Frame()
+	checkValidationTargets(t, tt, compact)
+	title := strings.TrimSpace(strings.Repeat("Evening notes ", 10))
+	tt.Type(title)
+	long := validationTarget(t, tt, ui.RoleText, title)
+	moved := validationTarget(t, tt, ui.RoleRadio, "Compact")
+	if moved.Bounds.Y <= compact.Bounds.Y {
+		t.Fatal("long title did not expand the reading card")
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("Notes")
+	short := validationTarget(t, tt, ui.RoleText, "Notes")
+	if short.Bounds.H >= long.Bounds.H {
+		t.Fatalf("title did not reflow: %v -> %v", long.Bounds, short.Bounds)
+	}
+	checkValidationTargets(t, tt, compact)
+	tt.Frame()
+	checkValidationTargets(t, tt, compact)
+}
+
+func TestDrawerReadingScrollAfterLayoutChange(t *testing.T) {
+	d := drawerDemo{}
+	options := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tt := newGalleryTester(t, func() {
+		theme.WithOptions(options, func() { renderDrawer(0, &d) })
+	}, 1040, 660, reducedMotionTesterOptions)
+	var previous float32
+	for _, tc := range []struct {
+		language string
+		width    float32
+		mode     theme.AppearanceMode
+		base     float32
+	}{
+		{"en", 1040, theme.AppearanceDark, 0},
+		{"zh-Hans", 700, theme.AppearanceLight, 0},
+		{"en", 1100, theme.AppearanceBlack, theme.BaseSizeMax},
+		{"en", 1040, theme.AppearanceDark, 0},
+	} {
+		tt.SetLocale(tc.language)
+		tt.Resize(tc.width, 660)
+		options.Set(theme.AppearanceOptions{Mode: tc.mode, Typography: theme.TypographyOptions{BaseSize: tc.base}})
+		tt.Frame()
+		open := galleryText(tc.language, "drawerOpen")
+		mustClick(t, tt, open)
+		initial := d.Scroll.MaxY()
+		tt.Frame()
+		limit := d.Scroll.MaxY()
+		want := min(previous, limit)
+		if limit <= 0 || initial != limit || d.Scroll.Y() != want {
+			t.Errorf("%+v: first range %v, settled %v, offset %v, want %v", tc, initial, limit, d.Scroll.Y(), want)
+		}
+		d.Scroll.ScrollTo(0, math.MaxFloat32)
+		tt.Frame()
+		compact := validationTarget(t, tt, ui.RoleRadio, galleryText(tc.language, "settingsDemoDensityCompact"))
+		wrap := validationTarget(t, tt, ui.RoleSwitch, galleryText(tc.language, "switchLabel"))
+		tt.ClickAt(wrap.Bounds.Center())
+		if !tt.Focused(wrap.Name) || d.WrapLines.Peek() == wrap.Checked {
+			t.Fatal("wrap control was not reachable at the end of the drawer")
+		}
+		previous = d.Scroll.Y()
+		tt.Key(0, ui.KeyEscape)
+		mustClick(t, tt, open)
+		checkValidationTargets(t, tt, compact, wrap)
+		tt.Frame()
+		checkValidationTargets(t, tt, compact, wrap)
+		tt.Key(0, ui.KeyEscape)
 	}
 }

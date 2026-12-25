@@ -184,7 +184,7 @@ func (s *State) metadataSections(index int) documentDetail {
 	if s.Browser.ModuleStageOnly {
 		d = &s.Metadata.Modules[index]
 	}
-	return documentDetail{
+	detail := documentDetail{
 		Stages: []documentStage{{
 			ID:      "usage",
 			Title:   metadataText(s.locale, "Usage"),
@@ -221,6 +221,22 @@ func (s *State) metadataSections(index int) documentDetail {
 		}},
 		Code: compiledExample(metadataCodes[index]),
 	}
+	if index == 0 && !s.Browser.ModuleStageOnly {
+		// Keep both comparison controls above the variable-height notes.
+		stage := &detail.Stages[0]
+		controls := stage.Settings
+		stage.Settings = nil
+		stage.Preview = func(_ float32) {
+			ui.Column().Style(
+				style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(metadataWidth(index, false, s.locale)),
+				style.Align(style.Center), style.Gap(theme.SpaceGroup),
+			).Children(func() {
+				controls()
+				renderMetadata(index, d)
+			})
+		}
+	}
+	return detail
 }
 
 func metadataCatalogEntry(index int) CatalogEntry {

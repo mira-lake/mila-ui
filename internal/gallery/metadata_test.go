@@ -319,3 +319,141 @@ func TestDescriptionsChannelFeedbackShowsFullSelection(t *testing.T) {
 		tt.SetLocale("en")
 	}
 }
+
+func TestMetadataComparisonTargets(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Descriptions-08")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale(locale)
+			d := &s.Metadata.Forms[0]
+			label := func(key string) string { return metadataText(locale, key) }
+			narrow := validationTarget(t, tt, ui.RoleCheckBox, label("Narrow"))
+			long := validationTarget(t, tt, ui.RoleCheckBox, label("LongText"))
+			check := func(isNarrow, isLong bool) {
+				t.Helper()
+				if d.Narrow.Peek() != isNarrow || d.LongText.Peek() != isLong {
+					t.Fatalf("narrow=%t long=%t, want %t %t", d.Narrow.Peek(), d.LongText.Peek(), isNarrow, isLong)
+				}
+				checkValidationTargets(t, tt, narrow, long)
+				list := validationTarget(t, tt, ui.RoleList, label("Profile"))
+				if tt.HasExactText(galleryText(locale, "documentExample01")) ||
+					list.Bounds.Y <= max(narrow.Bounds.Y+narrow.Bounds.H, long.Bounds.Y+long.Bounds.H) {
+					t.Fatal("expected comparison controls above the list without a separate settings heading")
+				}
+				name, note := metadataContent(d, locale)
+				validationTarget(t, tt, ui.RoleText, metadataPath)
+				if list.Bounds.W != metadataWidth(0, isNarrow, locale) || !tt.HasExactText(name) || !tt.HasExactText(note) {
+					t.Fatalf("missing metadata or wrong width: %+v", list)
+				}
+				title := validationTarget(t, tt, ui.RoleListItem, label("Object"))
+				notes := validationTarget(t, tt, ui.RoleListItem, label("Notes"))
+				if isNarrow && isLong && notes.Bounds.H <= title.Bounds.H {
+					t.Fatalf("long notes did not wrap: %v vs %v", notes.Bounds, title.Bounds)
+				}
+			}
+			check(false, false)
+			for _, step := range []struct {
+				target       ui.AccessInfo
+				narrow, long bool
+			}{{narrow, true, false}, {long, true, true}, {narrow, false, true}, {long, false, false}} {
+				b := step.target.Bounds
+				tt.ClickAt(ui.Point{X: b.X + b.H/3, Y: b.Y + b.H/3})
+				if !tt.Focused(step.target.Name) {
+					t.Fatalf("click at original %q bounds %v missed", step.target.Name, b)
+				}
+				check(step.narrow, step.long)
+			}
+			tt.Resize(960, 810)
+			tt.SetZoom(1.25)
+			tt.Frame()
+			long = validationTarget(t, tt, ui.RoleCheckBox, label("LongText"))
+			narrow = validationTarget(t, tt, ui.RoleCheckBox, label("Narrow"))
+			tt.Key(ui.Shift, ui.KeyTab)
+			tt.Key(0, ui.KeySpace)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeySpace)
+			if !tt.Focused(long.Name) || !d.Narrow.Peek() || !d.LongText.Peek() {
+				t.Fatal("comparison keyboard order or selection lost across resize")
+			}
+			checkValidationTargets(t, tt, narrow, long)
+		})
+	}
+}
+
+func TestMetadataComparisonInConstrainedStage(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	width := ui.NewSignal[float32](288)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(func() float32 { return width.Get() + 2*documentExampleInset })).Children(func() {
+			s.renderDocumentStage(s.metadataSections(0).Stages[0], width.Peek())
+		})
+	}, 1200, 900, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	for _, w := range []float32{288, 460, 288} {
+		width.Set(w)
+		tt.Frame()
+		narrow := validationTarget(t, tt, ui.RoleCheckBox, metadataText("en", "Narrow"))
+		long := validationTarget(t, tt, ui.RoleCheckBox, metadataText("en", "LongText"))
+		a, b := narrow.Bounds, long.Bounds
+		if w == 288 && b.Y < a.Y+a.H || w == 460 && (b.Y != a.Y || b.X < a.X+a.W) {
+			t.Fatalf("wrong comparison order at %v: %v, %v", w, a, b)
+		}
+		for _, control := range []ui.AccessInfo{narrow, long, narrow, long} {
+			tt.ClickAt(control.Bounds.Center())
+			checkValidationTargets(t, tt, narrow, long)
+			list := validationTarget(t, tt, ui.RoleList, metadataText("en", "Profile"))
+			want := min(w, metadataWidth(0, s.Metadata.Forms[0].Narrow.Peek(), "en"))
+			if !tt.Focused(control.Name) || list.Bounds.W != want || list.Bounds.Y <= b.Y+b.H ||
+				min(a.X, b.X) < documentExampleInset || max(a.X+a.W, b.X+b.W) > documentExampleInset+w {
+				t.Fatalf("comparison controls or list escaped %v: %v, %v, %v", w, a, b, list.Bounds)
+			}
+		}
+	}
+}
+
+func TestMetadataComparisonPreviewOwners(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	entry, _ := LookupCatalogCode("Descriptions-08")
+	module := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() {
+		ui.Show(module.Get, func() {
+			s.withModuleStage(entry.Index, func() {
+				s.renderDocumentStage(entry.sections(s).Stages[0], 800)
+			})
+		}, func() { s.browserPreview(entry) })
+	}, 1000, 720)
+	tt.SetLocale("en")
+	s.Metadata.Forms[0].Narrow.Set(true)
+	s.Metadata.Modules[0].LongText.Set(true)
+	check := func(narrow, long bool) {
+		t.Helper()
+		tt.Frame()
+		list := validationTarget(t, tt, ui.RoleList, metadataText("en", "Profile"))
+		if list.Bounds.W != metadataWidth(0, narrow, "en") || tt.HasExactText(metadataText("en", "LongNote")) != long ||
+			tt.HasExactText(metadataText("en", "ShortNote")) == long {
+			t.Fatal("read-only preview used a different owner's data")
+		}
+		for _, key := range []string{"Narrow", "LongText"} {
+			if _, ok := tt.AccessByRole(ui.RoleCheckBox, metadataText("en", key)); ok {
+				t.Fatal("comparison settings leaked into a read-only preview")
+			}
+		}
+	}
+	check(false, true)
+	module.Set(false)
+	check(false, false)
+	s.Metadata.Previews[0].Narrow.Set(true)
+	s.Metadata.Previews[0].LongText.Set(true)
+	check(true, true)
+	module.Set(true)
+	check(false, true)
+	if s.Metadata.Forms[0].LongText.Peek() || !s.Metadata.Forms[0].Narrow.Peek() {
+		t.Fatal("preview changes reached the detail stage")
+	}
+}
