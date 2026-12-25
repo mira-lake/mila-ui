@@ -745,3 +745,31 @@ func TestExpandableTextDisabledContract(t *testing.T) {
 		Fires: func() int { return fires },
 	})
 }
+
+func TestExpandableTextRejectsSecondaryCaptureSteal(t *testing.T) {
+	value := strings.Repeat("Long expandable paragraph designed to wrap past two lines cleanly. ", 8)
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(280), s.Gap(8)).Children(func() {
+			ui.Button("Other")
+			expandabletext.Text(open, value, expandabletext.Options{
+				Lines:     2,
+				MoreLabel: prop.Str("Show more"),
+				LessLabel: prop.Str("Show less"),
+			}).Style(s.Width(s.Fill))
+		})
+	}, testkit.WithSize(320, 220), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	other := h.MustAccessByRole(ui.RoleButton, "Other").Bounds.Center()
+	toggle := h.MustAccessByRole(ui.RoleButton, "Show more").Bounds.Center()
+	// Primary press starts on Other, secondary button steals capture onto toggle, primary releases over toggle.
+	h.PressButton(other, 0, 1)
+	h.PressButton(toggle, 1, 1)
+	h.ReleaseButton(toggle, 0)
+	h.ReleaseButton(toggle, 1)
+	h.Frame()
+	if open.Peek() {
+		t.Fatal("toggle activated after secondary-button capture transfer")
+	}
+}

@@ -347,7 +347,7 @@ func ResolveEventKey(ev InputEvent) Key {
 // EventChord converts a non-repeating InputKeyDown event into a normalized Chord.
 // Text, IME composition, repeat events, bare Tab/Shift+Tab, and modifier-only presses return false.
 func EventChord(ev InputEvent) (Chord, bool) {
-	if ev.Kind != InputKeyDown || ev.Repeat {
+	if ev.Kind != InputKeyDown || ev.Repeat || ev.UnknownMods {
 		return Chord{}, false
 	}
 	key := ResolveEventKey(ev)

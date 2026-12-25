@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -207,8 +208,7 @@ type ChangesState struct {
 	jumpInputHandle      ui.Element
 	indexToggleHandle    ui.Element
 	indexDividerHandle   ui.Element
-	groupByFolderChecked bool
-	separateNoiseChecked bool
+	statWidths           textmeasure.Table
 	lastPanelW           float32
 	stagedTree           changesFileTree
 	unstagedTree         changesFileTree

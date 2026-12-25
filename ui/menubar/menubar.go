@@ -344,8 +344,12 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 		if entry := b.slots[wantKey]; entry.valid() && !entry.openSig.Peek() {
 			b.keyboardReturn.Set("")
 			entry.focusAndReveal()
-			entry.openSig.Set(true)
-			changed = true
+			if ui.Untrack(entry.parts.Trigger.Focused) {
+				entry.openSig.Set(true)
+				changed = true
+			} else if openID.Peek() != "" {
+				openID.Set("")
+			}
 		}
 		if changed {
 			b.hoverSwitchGen++

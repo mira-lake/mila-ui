@@ -38,7 +38,7 @@ func TestStoreSyncProposalAddRemoveAndFocus(t *testing.T) {
 	}
 
 	// Proposal overlays draft edits onto host-reordered/mutated rows.
-	s.row("b").Value = "edited"
+	s.rows["b"].Value = "edited"
 	hostRows := []Variable{
 		{ID: "b", Key: "HOST_B", Value: "2"},
 		{ID: "variable-1", Key: "HOST_A", Value: "host-1"},
@@ -64,8 +64,8 @@ func TestStoreSyncProposalAddRemoveAndFocus(t *testing.T) {
 	// MarkResync restores host values without changing Revision.
 	s.MarkResync()
 	rev2 := s.Sync(len(rows), readRows, nil, nil, nil)
-	if rev2 != rev1 || s.row("b").Value != "2" {
-		t.Fatalf("MarkResync failed: revSame=%v value=%q", rev2 == rev1, s.row("b").Value)
+	if rev2 != rev1 || s.rows["b"].Value != "2" {
+		t.Fatalf("MarkResync failed: revSame=%v value=%q", rev2 == rev1, s.rows["b"].Value)
 	}
 
 	// ProposeAdd generates unique ID avoiding existing "variable-1", sets deferred flag and focus.
@@ -75,7 +75,7 @@ func TestStoreSyncProposalAddRemoveAndFocus(t *testing.T) {
 	}
 	nAdd, atAdd := sliceAt(nextAdd)
 	s.Sync(nAdd, atAdd, nil, nil, nil)
-	if !s.row(addedID).Deferred {
+	if !s.rows[addedID].Deferred {
 		t.Fatal("newly added blank row should start deferred")
 	}
 	focus := s.TakeFocus(true, true)
@@ -84,7 +84,7 @@ func TestStoreSyncProposalAddRemoveAndFocus(t *testing.T) {
 	}
 	// RevealDeferred clears deferred flag.
 	s.RevealDeferred()
-	if s.row(addedID).Deferred {
+	if s.rows[addedID].Deferred {
 		t.Fatal("RevealDeferred did not clear Deferred")
 	}
 
@@ -92,12 +92,12 @@ func TestStoreSyncProposalAddRemoveAndFocus(t *testing.T) {
 	nextAdd2, addedID2, _ := s.ProposeAdd(nAdd, atAdd)
 	nAdd2, atAdd2 := sliceAt(nextAdd2)
 	s.Sync(nAdd2, atAdd2, nil, nil, nil)
-	if !s.row(addedID2).Deferred {
+	if !s.rows[addedID2].Deferred {
 		t.Fatal("second blank row should start deferred")
 	}
 	nextAdd2[len(nextAdd2)-1].Key = "FILLED"
 	s.Sync(nAdd2, atAdd2, nil, nil, nil)
-	if s.row(addedID2).Deferred {
+	if s.rows[addedID2].Deferred {
 		t.Fatal("filling blank row did not clear Deferred")
 	}
 
@@ -134,7 +134,7 @@ func TestStoreSyncProposalAddRemoveAndFocus(t *testing.T) {
 
 	// Retire resets rows/drafts while keeping monotonic ID sequence.
 	s.Retire()
-	if s.HasRow("variable-1") || s.row("variable-1") != nil {
+	if s.HasRow("variable-1") || len(s.rows) != 0 {
 		t.Fatal("Retire did not clear rows")
 	}
 	afterRetire := s.AppendPairs(nil, []Pair{{Key: "X", Value: "1"}})
@@ -244,7 +244,7 @@ func TestStoreImportLifecycleExportCacheAndRowIssues(t *testing.T) {
 	nilStore.MarkResync()
 	nilStore.RevealDeferred()
 	nilStore.Retire()
-	if nilStore.row("a") != nil || nilStore.HasRow("a") ||
+	if nilStore.HasRow("a") ||
 		nilStore.TakeFocus(true, true) != (FocusPlan{}) ||
 		nilStore.ReconcilePendingImport(0, nil) != ImportNone {
 		t.Fatal("nil Store returned non-zero")
@@ -261,5 +261,24 @@ func TestProposeRemoveRejectsEmptyID(t *testing.T) {
 	s.Sync(nVal, atVal, nil, nil, nil)
 	if next, ok := s.ProposeRemove(nVal, atVal, ""); ok || next != nil {
 		t.Fatalf("single row remove empty ID = (%v, %v), want (nil, false)", next, ok)
+	}
+}
+
+func TestToggleImportCloseClearsPendingImport(t *testing.T) {
+	var s Store
+	values := []Variable{{ID: "a", Key: "A", Value: "1"}}
+	nVal, atVal := sliceAt(values)
+	s.Sync(nVal, atVal, nil, nil, nil)
+
+	s.ToggleImport() // open
+	s.PasteText = "B=2"
+	if res := s.PrepareImport(nVal, atVal); res.Status != ImportOK || s.PendingImport == nil {
+		t.Fatalf("PrepareImport failed: status=%v pending=%v", res.Status, s.PendingImport)
+	}
+	if s.ToggleImport() { // close
+		t.Fatal("ToggleImport should have closed import panel")
+	}
+	if outcome := s.ReconcilePendingImport(nVal, atVal); outcome != ImportNone {
+		t.Fatalf("ReconcilePendingImport after ToggleImport close = %v, want ImportNone", outcome)
 	}
 }

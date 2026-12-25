@@ -261,3 +261,19 @@ func TestBadgeMotionCurvesAndInterruptions(t *testing.T) {
 		t.Fatalf("exit end unexpected: scale=%v opacity=%v done=%v", sEnd, oEnd, dEnd)
 	}
 }
+
+func TestZeroDurationBadgeExitAndBellTrigger(t *testing.T) {
+	t0 := time.Unix(5000, 0)
+	badge := BadgeMotion{Mode: BadgeExit, StartAt: t0, LastAt: t0, FromScale: 1, FromOpacity: 1}
+	scale, opacity, done := badge.Sample(t0, BadgeConfig{ExitDuration: 0})
+	if !done || scale != BadgeExitEndScale || opacity != 0 {
+		t.Fatalf("zero-duration BadgeExit Sample = (%v, %v, %v), want (%v, 0, true)", scale, opacity, done, BadgeExitEndScale)
+	}
+
+	var bell BellMotion
+	bell.Snap(false)
+	bell.TriggerRing(t0, false, BellConfig{RingDuration: 0})
+	if bell.Animating() {
+		t.Fatal("TriggerRing with RingDuration <= 0 must not arm ringActive")
+	}
+}

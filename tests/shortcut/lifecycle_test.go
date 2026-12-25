@@ -750,3 +750,54 @@ func TestPendingConflictClearedOnWindowDeactivationAndUnrelatedFocusLoss(t *test
 		})
 	}
 }
+
+func TestRecorderFocusRingAndPulseFollowDisabledInBothLayouts(t *testing.T) {
+	for _, compact := range []bool{false, true} {
+		name := "standard"
+		if compact {
+			name = "compact"
+		}
+		t.Run(name, func(t *testing.T) {
+			bound := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK))
+			disabled := ui.NewSignal(false)
+			var state shortcut.RecorderState
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(12)).Disabled(disabled).Children(func() {
+					shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+						Label:    prop.Str("Palette"),
+						Platform: shortcut.PlatformStandard,
+						Compact:  compact,
+					})
+				})
+			}, testkit.WithSize(480, 160))
+			h.SetLocale("en")
+
+			state.Start()
+			h.Frame()
+			if !state.Recording() || h.Timers() == 0 {
+				t.Fatalf("expected active recording pulse: rec=%v timers=%d", state.Recording(), h.Timers())
+			}
+
+			disabled.Set(true)
+			h.SettleFrames(2)
+			if state.Recording() || h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+				t.Fatalf("ancestor disable left capture or pulse active: rec=%v anim=%v req=%v timers=%d",
+					state.Recording(), h.Animating(), h.FrameRequested(), h.Timers())
+			}
+
+			disabled.Set(false)
+			h.Frame()
+			h.MustClick("Palette: Control + K")
+			if !state.Recording() {
+				t.Fatal("trigger click after re-enable did not arm recording")
+			}
+			h.Key(ui.Ctrl, ui.KeyP)
+			h.Frame()
+			want := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+			if state.Recording() || !bound.Peek().Equal(want) {
+				t.Fatalf("chord capture after re-enable failed: rec=%v bound=%v want=%v",
+					state.Recording(), bound.Peek(), want)
+			}
+		})
+	}
+}

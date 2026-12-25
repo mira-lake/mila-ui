@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -86,7 +88,7 @@ func SampleEntrance(clock *EntranceClock, shared bool, cell *EntranceCellState, 
 		delay = stagger - elapsed
 	} else if active := elapsed - stagger; in.Duration > 0 && active < in.Duration {
 		u := float32(float64(active) / float64(in.Duration))
-		progress = clamp01Finite32(ValueBarEase(u))
+		progress = kernelbase.Clamp01(ValueBarEase(u))
 	} else {
 		progress = 1
 	}
@@ -119,12 +121,12 @@ func valueBarEntranceDelay(rowIndex int, stagger time.Duration) time.Duration {
 // entrance count-up and reports whether the cell actively animates its text
 // (including frames where rounding yields the same string).
 func FormatValueBarEntranceText(text string, value float64, progress float32, formatValue func(float64) string) (display string, animates bool) {
-	if !isFinite64(value) || value < 0 {
+	if !kernelbase.IsFinite64(value) || value < 0 {
 		return text, false
 	}
-	p := clamp01Finite32(progress)
+	p := kernelbase.Clamp01(progress)
 	current := value * float64(p)
-	if !isFinite64(current) || current <= 0 {
+	if !kernelbase.IsFinite64(current) || current <= 0 {
 		current = 0
 	}
 	if formatValue != nil {
@@ -150,7 +152,7 @@ type numberTemplateSpec struct {
 // notation, multiple numeric spans, or excessive fractional precision) are
 // rejected so callers fall back to Text verbatim unless FormatValue is set.
 func parseNumberTemplate(template string, target float64) (numberTemplateSpec, bool) {
-	if template == "" || !isFinite64(target) || target <= 0 {
+	if template == "" || !kernelbase.IsFinite64(target) || target <= 0 {
 		return numberTemplateSpec{}, false
 	}
 	start := -1
@@ -255,7 +257,7 @@ func parseNumberTemplate(template string, target float64) (numberTemplateSpec, b
 	} else {
 		parsed, err = strconv.ParseFloat(token, 64)
 	}
-	if err != nil || !isFinite64(parsed) {
+	if err != nil || !kernelbase.IsFinite64(parsed) {
 		return numberTemplateSpec{}, false
 	}
 	// Ensure the displayed numeral represents target on the same unit scale.
@@ -283,7 +285,7 @@ func (s numberTemplateSpec) format(template string, current float64) string {
 	} else if decimals > valueBarMaxInferredDecimals {
 		decimals = valueBarMaxInferredDecimals
 	}
-	if !isFinite64(current) || current <= 0 {
+	if !kernelbase.IsFinite64(current) || current <= 0 {
 		current = 0
 	}
 	var buf [64]byte

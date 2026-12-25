@@ -535,3 +535,78 @@ func TestBrowserSearchSubmitDismissesHelpTooltip(t *testing.T) {
 		})
 	}
 }
+
+func TestNavigationAndModuleVisibilityCleanup(t *testing.T) {
+	reduced := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
+
+	t.Run("hover-card hidden module stage unmounts interactive trigger", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.Mode = "module"
+		entry := hoverCardCatalogEntry(0)
+		s.Browser.Module = browserModuleKey(navigationGroup(entry), entry.NavigationModule)
+		view := ui.NewSignalFunc(&moduleSlot{visible: true, active: true}, func(a, b *moduleSlot) bool { return *a == *b })
+		tt := newGalleryTester(t, func() {
+			ui.Current().SetTheme(s.Appearance.Theme)
+			s.moduleBody(entry, view, func() {
+				s.withModuleStage(entry.Index, func() {
+					s.renderDocumentDetail(entry.sections(s), 720)
+				})
+			})
+		}, 800, 600, reduced)
+		tt.SetLocale("en")
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleButton, "internal/http/router.go"); !ok {
+			t.Fatal("visible hover-card module stage did not mount trigger")
+		}
+		view.Set(&moduleSlot{visible: true})
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleButton, "internal/http/router.go"); ok {
+			t.Fatal("hidden hover-card module stage kept trigger mounted")
+		}
+	})
+
+	t.Run("navigation closes browser palette and appearance drawer", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components")
+		tt := newGalleryTester(t, s.View, 1280, 820, reduced)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		s.openBrowserPalette()
+		s.Browser.AppearanceDrawerOpen = true
+		s.drawerChanged()
+		tt.Frame()
+		if !s.Browser.Palette.Open.Peek() || !s.Browser.AppearanceDrawerOpen {
+			t.Fatal("expected palette and appearance drawer to be open")
+		}
+
+		s.RestoreBrowserLocation("#components/Button-01")
+		tt.Frame()
+		if s.Browser.Palette.Open.Peek() || s.Browser.AppearanceDrawerOpen {
+			t.Fatalf("navigation left overlays open: palette=%v drawer=%v", s.Browser.Palette.Open.Peek(), s.Browser.AppearanceDrawerOpen)
+		}
+	})
+
+	t.Run("fallbackPage closes open image viewers", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ImageViewers.Forms[0].Viewer.Open(imageviewer.Item{
+			Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "i"},
+		})
+		s.MessageImages.Form.Viewer.Open(imageviewer.Item{
+			Origin: imageviewer.Origin{Window: "w", Source: "m", Item: "i"},
+		})
+		if !s.ImageViewers.Forms[0].Viewer.IsOpen() || !s.MessageImages.Form.Viewer.IsOpen() {
+			t.Fatal("expected image viewers to be open before fallbackPage")
+		}
+		s.fallbackPage(-1)
+		if s.ImageViewers.Forms[0].Viewer.IsOpen() || s.MessageImages.Form.Viewer.IsOpen() {
+			t.Fatalf("fallbackPage left image viewers open: standard=%v message=%v",
+				s.ImageViewers.Forms[0].Viewer.IsOpen(), s.MessageImages.Form.Viewer.IsOpen())
+		}
+	})
+}

@@ -8,7 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
 )
 
-func TestFormatPercentAndSanitizeRadius(t *testing.T) {
+func TestFormatPercent(t *testing.T) {
 	for i := 0; i <= 100; i++ {
 		want := strconv.Itoa(i) + "%"
 		if got := comparecore.FormatPercent(float64(i)); got != want {
@@ -33,22 +33,6 @@ func TestFormatPercentAndSanitizeRadius(t *testing.T) {
 	for _, tc := range cases {
 		if got := comparecore.FormatPercent(tc.in); got != tc.want {
 			t.Fatalf("FormatPercent(%v) = %q, want %q", tc.in, got, tc.want)
-		}
-	}
-
-	radCases := []struct {
-		in, want float32
-	}{
-		{0, 0},
-		{-12, 0},
-		{float32(math.NaN()), 0},
-		{float32(math.Inf(1)), 0},
-		{float32(math.Inf(-1)), 0},
-		{8.5, 8.5},
-	}
-	for _, tc := range radCases {
-		if got := comparecore.SanitizeRadius(tc.in); got != tc.want {
-			t.Fatalf("SanitizeRadius(%v) = %v, want %v", tc.in, got, tc.want)
 		}
 	}
 }

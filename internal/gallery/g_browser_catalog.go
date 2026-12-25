@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"math"
+	"slices"
 	"strconv"
 
 	"github.com/egoist/mygo/style"
@@ -47,8 +48,9 @@ type catalogSnap struct {
 }
 
 func catalogSnapshot(tiles []catalogTile) *catalogSnap {
-	snap := &catalogSnap{tiles: tiles, keys: make([]string, len(tiles)), byKey: make(map[string]int, len(tiles))}
-	for i, t := range tiles {
+	cloned := slices.Clone(tiles)
+	snap := &catalogSnap{tiles: cloned, keys: make([]string, len(cloned)), byKey: make(map[string]int, len(cloned))}
+	for i, t := range cloned {
 		key := t.key.String()
 		snap.keys[i], snap.byKey[key] = key, i
 	}
@@ -175,7 +177,8 @@ func (s *State) catalogTiles(win catalogWindow, previous []catalogTile) []catalo
 	b := &s.Browser
 	clear(b.CatalogMountedRows)
 	b.CatalogMountedRows = b.CatalogMountedRows[:0]
-	tiles := make([]catalogTile, 0, 32)
+	clear(b.catalogTileScratch)
+	tiles := b.catalogTileScratch[:0]
 	visible := 0
 	if win.visible {
 		columns := max(1, int((win.width+16)/316))
@@ -185,16 +188,27 @@ func (s *State) catalogTiles(win catalogWindow, previous []catalogTile) []catalo
 		if b.CatalogLayoutWidth != win.width || b.CatalogLayoutLocale != win.locale || b.CatalogLayoutQuery != win.filter.query || b.CatalogLayoutCategory != win.filter.category || b.CatalogLayoutFont != win.font {
 			clear(b.CatalogRowHeights)
 			b.catalogLayoutRevision++
-			b.CatalogLayoutColumns, b.CatalogLayoutWidth = columns, win.width
+			b.CatalogLayoutWidth = win.width
 			b.CatalogLayoutLocale, b.CatalogLayoutFont = win.locale, win.font
 			b.CatalogLayoutQuery, b.CatalogLayoutCategory = win.filter.query, win.filter.category
 		}
-		b.catalogFilterHeight, b.catalogLastViewportH = win.bar, win.height
+		b.catalogLastViewportH = win.height
 		base := catalogScrollTopPad
 		if win.bar > 0 {
 			base += win.bar + 24
 		}
-		plan := b.planCatalog(s.cachedCatalogProjection(), columns, base)
+		planKey := catalogPlanCacheKey{
+			valid:        true,
+			layoutRev:    b.catalogLayoutRevision,
+			measurements: win.measurements,
+			columns:      columns,
+			base:         base,
+		}
+		plan := &b.catalogPlan
+		if b.catalogPlanKey != planKey {
+			plan = b.planCatalog(s.cachedCatalogProjection(), columns, base)
+			b.catalogPlanKey = planKey
+		}
 		y := min(max(0, win.scrollY), max(0, plan.height-win.height))
 		const overscan = 480
 		top, bottom := y-overscan, y+win.height+overscan
@@ -273,6 +287,7 @@ func (s *State) catalogTiles(win catalogWindow, previous []catalogTile) []catalo
 		tiles = append(tiles, t)
 		b.LastFrameHiddenPreviews++
 	}
+	b.catalogTileScratch = tiles
 	return tiles
 }
 

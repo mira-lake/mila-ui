@@ -199,13 +199,13 @@ func IsRegularX(points []TrendPoint) bool {
 		return true
 	}
 	dx := points[1].X - points[0].X
-	if dx <= 0 || !IsFinite(dx) {
+	if dx <= 0 || !kernelbase.IsFinite64(dx) {
 		return false
 	}
 	tol := 1e-6 * math.Abs(dx)
 	for i := 2; i < len(points); i++ {
 		step := points[i].X - points[i-1].X
-		if !IsFinite(step) || math.Abs(step-dx) > tol {
+		if !kernelbase.IsFinite64(step) || math.Abs(step-dx) > tol {
 			return false
 		}
 	}
@@ -226,7 +226,7 @@ func LineXPositionsInto(dst []float32, points []TrendPoint) []float32 {
 	}
 	loX, hiX := points[0].X, points[n-1].X
 	span := hiX - loX
-	useSpan := hiX > loX && IsFinite(span)
+	useSpan := hiX > loX && kernelbase.IsFinite64(span)
 	for i, point := range points {
 		dst[i] = 0.5
 		if useSpan {
@@ -263,7 +263,7 @@ func SelectTrendXTicks(points []TrendPoint, xs []float32, widths []float32, maxW
 		unitPx := spanPx / float32(last)
 		ratio := float64(minPitch / unitPx)
 		var minStep int
-		if unitPx <= 0 || !IsFinite(ratio) || ratio >= float64(last) {
+		if unitPx <= 0 || !kernelbase.IsFinite64(ratio) || ratio >= float64(last) {
 			minStep = last
 		} else {
 			minStep = max(1, int(math.Ceil(ratio)))

@@ -85,6 +85,9 @@ func (st *BadgeMotion) Sample(now time.Time, cfg BadgeConfig) (scale, opacity fl
 	}
 	dur := st.duration(cfg)
 	if dur <= 0 {
+		if st.Mode == BadgeExit {
+			return BadgeExitEndScale, 0, true
+		}
 		return 1, 1, true
 	}
 	at := st.sampleTime(now)

@@ -637,8 +637,9 @@ func Bind(b ui.Element, opts Options) *Binding {
 
 	// Detect ancestor Disabled transitions via a zero-impact child probe so we
 	// never overwrite the caller's Draw or DrawOver callbacks on b.
+	var probe ui.Element
 	b.Children(func() {
-		ui.Box().
+		probe = ui.Box().
 			Style(
 				s.Position(s.Absolute),
 				s.Insets(0),
@@ -667,6 +668,7 @@ func Bind(b ui.Element, opts Options) *Binding {
 				}
 			})
 	})
+	ui.OnCleanup(probe.Remove)
 
 	// Register on the panel-level hub so multiple hold items sharing kb share
 	// one OnKey hook and one ObserveInput dispatcher without clobbering or leaking.

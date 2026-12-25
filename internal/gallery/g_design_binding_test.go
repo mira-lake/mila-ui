@@ -297,7 +297,7 @@ func TestFoundationTryOnRowPressedColor(t *testing.T) {
 	card := newFoundationTryOnCard()
 	tt := newGalleryTester(t, func() {
 		theme.AdoptAppearance(app)
-		renderTryOnDeferredList(card, "OLED", "en")
+		renderTryOnDeferredList(card, "OLED", "en", nil)
 	}, 320, 160, ui.TesterOptions{ReduceMotion: true})
 	tt.Frame()
 	row, ok := tt.AccessByRole(ui.RoleListItem, "Canvas")

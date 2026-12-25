@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -54,28 +55,29 @@ func (p *actionPopup) estimate() ui.Reader[float32] {
 	})
 }
 
-func (p *actionPopup) mountContext(m *ui.MenuParts, anchor *actionAnchor, dir ui.Reader[ui.Direction]) {
+func (p *actionPopup) mountContext(m *ui.MenuParts, anchorTarget ui.Element, anchor *actionAnchor, dir ui.Reader[ui.Direction], focusFirst bool) {
 	// A context menu can slide alongside the native pointer location when
 	// the target leaves too little vertical space.
 	pl := ui.Placement{EdgeMargin: 12}
 	height := ui.Current().Size().Peek().Height
-	if menucore.ShouldAttachActionMenuAfter(height, toCoreRect(m.Trigger.Bounds()), p.maxHeight, p.estimate().Peek()) {
+	if menucore.ShouldAttachActionMenuAfter(height, toCoreRect(anchorTarget.Bounds()), p.maxHeight, p.estimate().Peek()) {
 		pl = toUIPlacement(After, dir.Peek() == ui.RightToLeft, 0, 12)
 	}
-	p.mount(m, anchor, dir, pl, nil)
+	p.mount(m, anchor, dir, pl, nil, focusFirst)
 }
 
 // Only a button opening follows placement changes. Its submenus share its
 // direction and input guards, but only root items participate in refocusing.
 type actionOpening struct {
-	popup     *actionPopup
-	anchor    *actionAnchor
-	dir       ui.Reader[ui.Direction]
-	placement *actionPlacement
+	popup      *actionPopup
+	anchor     *actionAnchor
+	dir        ui.Reader[ui.Direction]
+	placement  *actionPlacement
+	focusFirst bool
 }
 
-func (p *actionPopup) mount(m *ui.MenuParts, anchor *actionAnchor, dir ui.Reader[ui.Direction], pl ui.Placement, placement *actionPlacement) {
-	root := &actionOpening{popup: p, anchor: anchor, dir: dir, placement: placement}
+func (p *actionPopup) mount(m *ui.MenuParts, anchor *actionAnchor, dir ui.Reader[ui.Direction], pl ui.Placement, placement *actionPlacement, focusFirst bool) {
+	root := &actionOpening{popup: p, anchor: anchor, dir: dir, placement: placement, focusFirst: focusFirst}
 	m.Popup(func(panel ui.Element) {
 		panel.FocusRing(false)
 		root.panel(m, panel, p.session.actions, nil, pl.Side)
@@ -149,7 +151,15 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 		bindPropLabel(panel, p.label)
 		menuHeader(tokens, p.title, p.detail, p.headerIcon)
 	}
-	o.rows(m, panel, tokens, actions, layout, prefix)
+	holdHub := &menuHoldPanelHub{}
+	panel.OnKey(func(ev ui.KeyEvent) bool { return holdHub.onKey(ev) })
+	panel.OnPressOutside(func() { holdHub.onPressOutside() })
+	mount.ObserveInput(panel, func(ev ui.InputEvent) { holdHub.onObserve(ev) })
+	var firstFocus *initialMenuFocus
+	if root && o.focusFirst {
+		firstFocus = startMenuFocus(panel)
+	}
+	o.rows(m, panel, holdHub, tokens, actions, layout, prefix, firstFocus)
 	if root {
 		o.footer(m, tokens, layout)
 	}
@@ -172,7 +182,7 @@ func (o *actionOpening) footer(m *ui.MenuParts, tokens ui.Reader[*theme.Tokens],
 				trailingMode: p.trailing,
 			}
 		}, nil)
-		menuEntryContent(ui.Current(), item, snap, tokens, o.dir, pressed, p.reduced, nil)
+		menuEntryContent(ui.Current(), item, snap, tokens, o.dir, pressed, nil, p.reduced, nil)
 		item.OnClick(func() {
 			if st := o.actionState(); st != nil {
 				st.core.CancelArmed()

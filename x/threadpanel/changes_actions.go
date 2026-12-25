@@ -118,12 +118,13 @@ func renderChangeViewedButton(
 	} else {
 		opts.Content = func() {
 			discBox := ui.Box().Key("viewed-disc").Style(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true)).AccessHidden(true).DimDisabled(false)
-			paintutil.ObserveTheme(discBox)
+			discTokens := paintutil.ObserveTheme(discBox)
+			paintutil.Bind(func() uint64 { return paintutil.TokenStamp(discTokens.Get()) }, discBox)
 			discBox.Draw(func(p *ui.Painter, r ui.Rect) {
 				if r.W <= 0 || r.H <= 0 {
 					return
 				}
-				tok := theme.TokensPtrFor(p.Theme())
+				tok := paintutil.PainterTokens(p.Theme(), discTokens.Peek())
 				// Match Circle's outer radius (10/12 of half-box) so toggling
 				// between hollow and solid produces zero optical size jump.
 				inset := r.W / 12
@@ -133,12 +134,12 @@ func renderChangeViewedButton(
 					W: max(0, r.W-2*inset),
 					H: max(0, r.H-2*inset),
 				}
-				fill := tok.Text.Primary
+				fill := paintutil.PainterColor(p, tok, tok.Text.Primary)
 				if p.Disabled() {
-					fill = tok.Disabled.Icon
+					fill = paintutil.PainterColor(p, tok, tok.Disabled.Icon)
 				}
 				p.Fill(disc, fill, disc.W/2)
-				choiceface.PaintCheckmark(p, disc, 1, changesHeaderBg(tok))
+				choiceface.PaintCheckmark(p, disc, 1, paintutil.PainterColor(p, tok, changesHeaderBg(tok)))
 			})
 		}
 	}
@@ -302,17 +303,15 @@ func changeFileMenuAction(state *ChangesState, rootPath string, o ChangesOptions
 }
 
 func renderFileActionsMenu(
-	state *ChangesState,
+	openSig *ui.Signal[bool],
 	filePath string,
-	fileKey threadcore.ChangeEntryKey,
 	groups func() []menu.MenuGroup,
 	onAction func(string),
 ) {
 	c := ui.Current()
 	menuTip := i18n.Live(c, "threadPanelChangesFileMenu")
-	openFlag := state.fileMenuFlag(fileKey)
 
-	menu.DropdownMenu(fieldBool(openFlag), groups, menu.Options{
+	menu.DropdownMenu(openSig, groups, menu.Options{
 		Label:     func() string { return menuTip() + ": " + filePath },
 		Placement: menu.BelowEnd,
 		MaxHeight: 480,
@@ -389,7 +388,7 @@ func changeFileStatsOptions() diffviewer.DiffStatsOptions {
 // measureChangesStatsColumnWidth returns a uniform right-aligned slot width for
 // DiffStats across all visible rows so hover-revealed row actions stay aligned
 // on one vertical rail whether a row shows "+14 −4", "+16", or a binary tag.
-func measureChangesStatsColumnWidth(c *ui.Context, tok theme.Tokens, locale string, files []ChangeFile) float32 {
+func measureChangesStatsColumnWidth(c *ui.Context, state *ChangesState, tok theme.Tokens, locale string, files []ChangeFile) float32 {
 	if len(files) == 0 {
 		return 0
 	}
@@ -399,6 +398,9 @@ func measureChangesStatsColumnWidth(c *ui.Context, tok theme.Tokens, locale stri
 	})
 
 	var widths *textmeasure.Table
+	if state != nil {
+		widths = &state.statWidths
+	}
 	measureStat := func(text string) float32 {
 		w := ui.Untrack(func() float32 {
 			return widths.MeasureIn(c, textmeasure.Key{Text: text, Font: tok.Typography.UIFont, Size: tok.Typography.Caption, Features: "tnum"})

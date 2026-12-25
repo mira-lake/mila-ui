@@ -96,6 +96,8 @@ if split.ResolveChromeStyle(host.Chrome) != split.ChromeWeb {
 - `Height` defaults to `34` DIP (matching `ShellLayout`'s default `TitleBarHeight`) and caps to 100% of its parent slot height so `TitleBar` fits inside `ShellLayoutSlots.TitleBar` without clipping its bottom seam.
 - `RailWidth` defaults to `44` DIP so `Leading` centers directly above a 44-DIP navigation rail on `ChromeWindows`, while `ChromeMac` clears the left inset from `ui.Current().TitleBar().Get().Left` with compact horizontal padding before `Leading` and omits `WindowControls`.
 - `Background` defaults to the active theme surface token across Light, Dark, and OLED Pure Black appearances when its alpha is zero.
+- `TitleBarOptions.HideLeading` (`prop.Bool`) reactively hides a non-nil `Leading` slot (`nil` defaults to false), and `TitleBarOptions.Center` (`func()`) renders optional centered content inside the open draggable bar.
+- On `WindowControlsOptions`, `ButtonWidth` overrides each caption button width in DIPs (`0` uses `46` DIP); `MinimizeLabel`, `MaximizeLabel`, `RestoreLabel`, and `CloseLabel` (`prop.Text`) override localized button labels/tooltips; `MinimizeDisabled`, `MaximizeDisabled`, and `CloseDisabled` (`prop.Bool`) disable individual caption buttons even when their callbacks are set.
 - On `ChromeWeb`, `TitleBar` safely returns a hidden zero-footprint element without invoking slot callbacks or painting Windows caption controls.
 
 Find the six `Resizable-*` examples under **Resizable Panels**.

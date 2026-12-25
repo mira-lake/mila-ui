@@ -302,6 +302,7 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 	stillReader := ui.NewMemo(func() bool {
 		return reducedReader.Get() ||
 			!writable ||
+			groupDisabled.Get() ||
 			c.WindowHidden().Get() ||
 			!c.WindowActive().Get() ||
 			!inView.Get()
@@ -414,7 +415,7 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 		})
 	})
 
-	motionState.watch(c, selection, stillReader, groupDisabled, tokens, thumbDimmed, optTable, inView)
+	motionState.watch(c, selection, stillReader, groupDisabled, groupSize, tokens, thumbDimmed, optTable, inView)
 	return group
 }
 

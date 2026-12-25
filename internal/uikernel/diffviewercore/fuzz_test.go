@@ -285,7 +285,7 @@ func FuzzScopeHintsAndSeparatorTransitions(f *testing.F) {
 				}
 				_ = bar.Sync(op&8 != 0, op&16 != 0, true, ver, ver, layout, editable, op&32 != 0, int(op%8), h)
 				if op&64 != 0 {
-					bar.markPointerDown()
+					bar.ClearPending = true
 				}
 			case 3:
 				nav := ComputeHunkNav(op&1 != 0, op&2 != 0, len(hunks), int(int8(op)), op&4 != 0)

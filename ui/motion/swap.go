@@ -506,7 +506,10 @@ func RenderTextSwap(ctrl *TextSwapController, o TextSwapOptions) ui.Element {
 
 func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptions) ui.Element {
 	renderAlive := true
-	ui.OnCleanup(func() { renderAlive = false })
+	ui.OnCleanup(func() {
+		renderAlive = false
+		ctrl.renderDisabled = false
+	})
 
 	mountDisabledProbe(wrap, func(d bool) {
 		if !renderAlive || !ctrl.alive {

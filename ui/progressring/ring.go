@@ -301,10 +301,10 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 		return s.Color{}
 	}
 
-	counts := ui.NewMemo(func() ringCounts {
+	counts := readers.MemoFunc(func() ringCounts {
 		total, completed, inProgress := resolveCounts(readRawTotal(), readRawCompleted(), readRawInProgress())
 		return ringCounts{total: total, completed: completed, inProgress: inProgress}
-	})
+	}, func(a, b ringCounts) bool { return a == b })
 
 	box := ui.Box().Style(
 		s.Width(diameter),

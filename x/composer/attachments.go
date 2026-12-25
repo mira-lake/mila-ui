@@ -464,11 +464,11 @@ func renderCardDropVeil(state *State, o resolvedOptions, tok theme.Tokens, palet
 		dropLabel = i18n.Text("composerDropFiles", nil)
 	}
 
-	veil := ui.Box().
+	veil := ui.Column().
 		Key("card-drop-veil").
 		Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
-			style.Radius(tok.Radius.Panel), style.Background(palette.dropVeilBg), style.Align(style.Center),
-			style.Justify(style.Center)).IgnoreInput(true).
+			style.Padding(10, 14), style.Radius(tok.Radius.Panel), style.Background(palette.dropVeilBg),
+			style.Align(style.Center), style.Justify(style.Start)).IgnoreInput(true).
 		AccessHidden(true)
 	if !reduced {
 		alpha := animateEntry(0, 1, ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut})

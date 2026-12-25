@@ -53,7 +53,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOp
 			vis.path.Reset()
 			if clip {
 				if v.Lows != nil {
-					vis.fill = clipAreaPaths(&vis.path, cr, v, curve, p.Scale())
+					vis.fill = clipAreaPaths(vis.fill, &vis.path, cr, v, curve, p.Scale())
 				} else {
 					vis.fill = nil
 					clipLinePaths(&vis.path, cr, v, curve, p.Scale())

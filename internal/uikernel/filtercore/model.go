@@ -219,6 +219,17 @@ func sameConditions(a []Condition, aNil bool, b ConditionCatalog) bool {
 
 // valueSummary keeps raw IDs for diagnostics when unavailable is empty.
 func valueSummary(fields FieldCatalog, fieldIndex int, v Condition, unavailable string, scratch *Scratch) string {
+	raw, display := valueSummaries(fields, fieldIndex, v, unavailable, scratch)
+	if unavailable == "" {
+		return raw
+	}
+	return display
+}
+
+// valueSummaries builds both the raw diagnostic summary (falling back to option
+// IDs) and the display summary (falling back to unavailable) in a single pass
+// over v.Values, sharing one string whenever every value resolves to an option.
+func valueSummaries(fields FieldCatalog, fieldIndex int, v Condition, unavailable string, scratch *Scratch) (raw, display string) {
 	var parts []string
 	if scratch != nil {
 		parts = scratch.parts[:0]
@@ -231,27 +242,78 @@ func valueSummary(fields FieldCatalog, fieldIndex int, v Condition, unavailable 
 	if hasField {
 		optCount = fields.OptionCount(fieldIndex)
 	}
-	for _, id := range v.Values {
-		label := unavailable
-		if label == "" {
-			label = id
+	var optLabels map[string]string
+	if len(v.Values) > 1 && optCount > linearScanThreshold {
+		if scratch != nil {
+			optLabels = scratch.takeStringMap(&scratch.optionLabels, optCount)
+			defer scratch.releaseStringMap(&scratch.optionLabels, optLabels)
+		} else {
+			optLabels = make(map[string]string, optCount)
 		}
 		for i := range optCount {
 			o := fields.OptionAt(fieldIndex, i)
-			if o.ID == id {
-				label = o.Label
+			optLabels[o.ID] = o.Label
+		}
+	}
+	hasMissing := false
+	for _, id := range v.Values {
+		label := id
+		found := false
+		if optLabels != nil {
+			if resolved, ok := optLabels[id]; ok {
+				label = resolved
+				found = true
 			}
+		} else {
+			for i := range optCount {
+				o := fields.OptionAt(fieldIndex, i)
+				if o.ID == id {
+					label = o.Label
+					found = true
+				}
+			}
+		}
+		if !found {
+			hasMissing = true
 		}
 		parts = append(parts, label)
 	}
-	var value string
-	switch len(parts) {
-	case 0:
-		value = ""
-	case 1:
-		value = parts[0]
-	default:
-		value = strings.Join(parts, ", ")
+	joinParts := func(p []string) string {
+		switch len(p) {
+		case 0:
+			return ""
+		case 1:
+			return p[0]
+		default:
+			return strings.Join(p, ", ")
+		}
+	}
+	raw = joinParts(parts)
+	sameSummary := unavailable == "" || !hasMissing
+	if sameSummary {
+		display = raw
+	} else {
+		offset := 0
+		if v.Text != "" {
+			offset = 1
+		}
+		for idx, id := range v.Values {
+			found := false
+			if optLabels != nil {
+				_, found = optLabels[id]
+			} else {
+				for i := range optCount {
+					if fields.OptionAt(fieldIndex, i).ID == id {
+						found = true
+						break
+					}
+				}
+			}
+			if !found {
+				parts[offset+idx] = unavailable
+			}
+		}
+		display = joinParts(parts)
 	}
 	if scratch != nil {
 		clear(parts)
@@ -264,9 +326,14 @@ func valueSummary(fields FieldCatalog, fieldIndex int, v Condition, unavailable 
 	op, _ := findOperator(fields, fieldIndex, v.Operator)
 	primary, _ := primaryOperator(fields, fieldIndex)
 	if op.ID != primary.ID && op.Label != "" {
-		value = op.Label + " " + value
+		raw = op.Label + " " + raw
+		if sameSummary {
+			display = raw
+		} else {
+			display = op.Label + " " + display
+		}
 	}
-	return value
+	return raw, display
 }
 
 // Windows narrower than 800 DIP use ClickMenu so both levels remain usable.

@@ -517,7 +517,8 @@ func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Co
 							return true
 						}
 						return false
-					}).ObserveInput(func(ev ui.InputEvent) {
+					})
+					mount.ObserveRelease(retryBtn, func(ev ui.InputEvent) {
 						if ev.Button == 0 && (ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputPointerUp) {
 							onInnerPress()
 						}

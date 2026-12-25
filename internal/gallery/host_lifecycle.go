@@ -115,14 +115,23 @@ func (s *State) Close() {
 	if s.storyVisible != nil {
 		s.storyVisible.Set(false)
 	}
+	if s.Browser.Palette.Open != nil && s.Browser.Palette.Open.Peek() {
+		s.Browser.Palette.Open.Set(false)
+	}
+	s.Browser.AppearanceDrawerOpen = false
+	if s.window != nil {
+		s.window.drawer.Set(false)
+	}
 	s.NoticeFamily.Stack.DismissAll()
 	s.WorkingBars.close()
 	s.LineCharts.stop()
 	s.Calendars = calendarFamily{}
 	s.DateReels = dateReelFamily{}
 	s.closeImageViewers()
+	s.closeMessageImageResources()
 	s.Dropzones.close()
 	s.Composers.close()
+	s.closeComposerAuxiliaryStates()
 	s.ModelSelectors.close()
 	s.QuotaPools.close()
 	s.PathPickers.close()
@@ -130,15 +139,21 @@ func (s *State) Close() {
 	s.Switches.close()
 	s.NavWorkbench.close()
 	s.NavSettings.close()
+	s.closeButtonAndNavigationStates()
 	s.closeHoverAndOverlayStates()
 	s.closeShortcutStates()
-	s.toolCallModule = nil
+	closeToolCallDemo(&s.toolCall)
+	if s.toolCallModule != nil {
+		closeToolCallDemo(s.toolCallModule)
+		s.toolCallModule = nil
+	}
 	s.ContextWindows.Module = nil
 	clear(s.Selects.Modules[:])
 	clear(s.Sliders.Modules[:])
 	clear(s.Tabs.Modules[:])
 	clear(s.Menus.Modules[:])
 	clear(s.Layouts.ModuleSplits[:])
+	s.closeDocumentAndMarkdownStates()
 	s.Browser.Documents = nil
 	s.Browser.ModuleDocuments = nil
 	s.Browser.detailBody = ui.Element{}
@@ -181,6 +196,7 @@ func (s *State) Close() {
 		s.ThreadInfoCollaborations[i].close()
 	}
 	s.SearchResults.close()
+	s.Scroll = nil
 	s.Browser.Images = nil
 	s.Browser.History = nil
 	s.Browser.navNodes = nil
@@ -190,6 +206,8 @@ func (s *State) Close() {
 	s.Browser.CatalogRowHeights = nil
 	s.Browser.CatalogMountedRows = nil
 	s.Browser.catalogPlan = catalogLayoutPlan{}
+	s.Browser.catalogPlanKey = catalogPlanCacheKey{}
+	s.Browser.catalogTileScratch = nil
 	s.Browser.CatalogTitleOverflow = nil
 	s.Browser.CatalogFilterReady = false
 	s.Browser.CatalogFilter = catalogProjection{}
@@ -229,6 +247,287 @@ func (s *State) closeHoverAndOverlayStates() {
 			d.FormState.Dismiss()
 		}
 	}
+	for _, d := range []*commandPaletteDemo{
+		&s.CommandPalettes.Form,
+		&s.CommandPalettes.Module,
+		&s.CommandPalettes.Preview,
+	} {
+		if d.Palette.Open != nil && d.Palette.Open.Peek() {
+			d.Palette.Open.Set(false)
+		}
+	}
+	for _, d := range []*todoDemo{&s.AITodo, &s.AITodoModule, &s.AITodoPreview} {
+		d.popup.Dismiss()
+	}
+	for _, d := range []*taskMonitorDemo{&s.TaskMonitor, &s.TaskMonitorModule, &s.TaskMonitorPreview} {
+		if d.tasks != nil {
+			d.popover.Dismiss()
+			d.panel.Dismiss()
+		}
+	}
+	for _, d := range []*colorPickerDemo{&s.ColorPickers.Form, &s.ColorPickers.Module, &s.ColorPickers.Preview} {
+		if d.Color != nil {
+			d.State.Dismiss()
+		}
+	}
+	for _, d := range []*iconPickerExample{&s.IconPickers.Form, &s.IconPickers.Module, &s.IconPickers.Preview} {
+		if d.Value != nil {
+			d.State.Dismiss()
+		}
+	}
+	for i := range s.Toolbars.Forms {
+		for _, d := range []*toolbarDemo{&s.Toolbars.Forms[i], &s.Toolbars.Modules[i], &s.Toolbars.Previews[i]} {
+			if d.Bar != nil {
+				d.Bar.Dismiss()
+			}
+		}
+	}
+	for i := range s.Filters.Forms {
+		if s.Filters.Forms[i].Revision != nil {
+			s.Filters.Forms[i].Editor.Dismiss()
+		}
+		if s.Filters.Modules[i].Revision != nil {
+			s.Filters.Modules[i].Editor.Dismiss()
+		}
+		if s.Filters.Previews[i].Revision != nil {
+			s.Filters.Previews[i].Editor.Dismiss()
+		}
+	}
+	for _, arr := range []*[6]*inlineEditDemo{&s.InlineEdits.Forms, &s.InlineEdits.Modules, &s.InlineEdits.Previews} {
+		for i, d := range arr {
+			if d != nil {
+				d.Edit.Stop()
+				if d.Pending != nil {
+					d.Pending.Set(nil)
+				}
+				arr[i] = nil
+			}
+		}
+	}
+	for i := range s.ReorderLists.Forms {
+		if s.ReorderLists.Forms[i].Ready {
+			s.ReorderLists.Forms[i].State.Cancel()
+		}
+		if s.ReorderLists.Modules[i].Ready {
+			s.ReorderLists.Modules[i].State.Cancel()
+		}
+		if s.ReorderLists.Previews[i].Ready {
+			s.ReorderLists.Previews[i].State.Cancel()
+		}
+	}
+}
+
+func (s *State) closeButtonAndNavigationStates() {
+	for _, group := range []map[string]*buttonExample{
+		s.ButtonFamily.Examples,
+		s.ButtonFamily.Modules,
+		s.ButtonFamily.Previews,
+	} {
+		for _, d := range group {
+			if d != nil {
+				d.resetUndo()
+			}
+		}
+		clear(group)
+	}
+	for _, d := range []*projectNavigationForm{
+		s.projectNavigation.detail,
+		s.projectNavigation.module,
+		s.projectNavigation.preview,
+	} {
+		if d == nil {
+			continue
+		}
+		for _, st := range d.Archives {
+			st.Reset()
+		}
+		for _, m := range d.RowMenus {
+			m.Dismiss()
+		}
+	}
+	s.projectNavigation = projectNavigationExamples{}
+}
+
+func (s *State) closeComposerAuxiliaryStates() {
+	for _, d := range []*composerOrchestrationDemo{
+		&s.Composers.OrchestrationForm,
+		&s.Composers.OrchestrationModule,
+		&s.Composers.OrchestrationPreview,
+	} {
+		d.Reorder.Cancel()
+	}
+	for _, d := range []*composerUtilityRailDemo{
+		&s.Composers.UtilityRailForm,
+		&s.Composers.UtilityRailModule,
+		&s.Composers.UtilityRailPreview,
+	} {
+		d.Reorder.Cancel()
+	}
+	for _, d := range []*composerConversationDemo{
+		&s.Composers.ConversationForm,
+		&s.Composers.ConversationModule,
+		&s.Composers.ConversationPreview,
+	} {
+		d.tray.Reorder.Cancel()
+		if d.settingsOpen != nil && d.settingsOpen.Peek() {
+			d.settingsOpen.Set(false)
+		}
+	}
+}
+
+func (s *State) closeMessageImageResources() {
+	for _, d := range []*messageImagesDemo{&s.MessageImages.Form, &s.MessageImages.Module} {
+		if d.Window == "" {
+			continue
+		}
+		d.ReplyReader.Reset()
+		if d.Messages == nil {
+			continue
+		}
+		msgs := d.Messages.Peek()
+		if msgs == nil {
+			continue
+		}
+		for _, m := range *msgs {
+			if m == nil || m.Images == nil {
+				continue
+			}
+			imgs := m.Images.Peek()
+			if imgs == nil {
+				continue
+			}
+			for _, im := range *imgs {
+				if im != nil {
+					im.Trigger.Release()
+				}
+			}
+		}
+	}
+}
+
+func (s *State) closeDocumentAndMarkdownStates() {
+	for _, d := range s.Browser.Documents {
+		if d != nil && d.agentGuideReader != nil {
+			d.agentGuideReader.Reset()
+		}
+	}
+	for _, d := range s.Browser.ModuleDocuments {
+		if d != nil && d.agentGuideReader != nil {
+			d.agentGuideReader.Reset()
+		}
+	}
+	for _, d := range []*contentsDemo{s.tableOfContents, s.moduleTableOfContents} {
+		if d != nil {
+			d.reader.Reset()
+			d.nav.Reset()
+		}
+	}
+	for _, arr := range []*[18]*markdownReaderDemo{
+		&s.MarkdownReaders.Forms,
+		&s.MarkdownReaders.Modules,
+		&s.MarkdownReaders.Previews,
+	} {
+		for i, d := range arr {
+			if d == nil {
+				continue
+			}
+			d.Reader.Reset()
+			for j := range d.TableReaders {
+				d.TableReaders[j].Reset()
+			}
+			for j := range d.Messages {
+				d.Messages[j].Reset()
+			}
+			for j := range d.ThreadReplies {
+				d.ThreadReplies[j].Reset()
+			}
+			d.ThreadRail.Reset()
+			arr[i] = nil
+		}
+	}
+}
+
+func resetSessionRowState(r *sessionRowState) {
+	if r == nil {
+		return
+	}
+	if r.reader != nil {
+		r.reader.Reset()
+		r.reader = nil
+	}
+	r.blocks = nil
+	r.open = nil
+}
+
+func closeToolCallFileDrawer(f *toolCallFileDrawer) {
+	if f == nil {
+		return
+	}
+	if f.open != nil && f.open.Peek() {
+		f.open.Set(false)
+	}
+	*f = toolCallFileDrawer{}
+}
+
+func closeToolCallDemo(d *toolCallDemo) {
+	if d == nil {
+		return
+	}
+	for _, r := range d.replay {
+		resetSessionRowState(r)
+	}
+	for i := range d.history {
+		resetSessionRowState(&d.history[i])
+	}
+	resetSessionRowState(&d.initial.reader)
+	for _, ev := range d.events {
+		if ev != nil {
+			resetSessionRowState(&ev.reader)
+			if ev.result != nil {
+				resetSessionRowState(&ev.result.reader)
+			}
+		}
+	}
+	resetSessionRowState(&d.commandOutput.row)
+	resetSessionRowState(&d.commandApproval.request)
+	resetSessionRowState(&d.commandApproval.execution)
+	for _, att := range d.secretRequest.attempts {
+		if att != nil {
+			resetSessionRowState(&att.execution)
+		}
+	}
+	resetSessionRowState(&d.summary.row)
+	for _, r := range d.group.rows {
+		resetSessionRowState(r)
+	}
+	for _, r := range d.group.files.rows {
+		resetSessionRowState(r)
+	}
+	for _, r := range d.story.rows {
+		resetSessionRowState(r)
+	}
+	for _, g := range d.groups {
+		g.Dismiss()
+	}
+	d.group.group.Dismiss()
+	d.group.files.group.Dismiss()
+	for _, g := range d.story.groups {
+		g.Dismiss()
+	}
+	d.questionStory.prepGroup.Dismiss()
+	d.questionStory.verifyGroup.Dismiss()
+	d.questionStory.finishGroup.Dismiss()
+	d.questionStory.turn2Group.Dismiss()
+	d.iconSettings.previewGroup.Dismiss()
+	closeToolCallFileDrawer(&d.fileDrawer)
+	closeToolCallFileDrawer(&d.group.fileDrawer)
+	closeToolCallFileDrawer(&d.story.fileDrawer)
+	closeToolCallFileDrawer(&d.iconSettings.fileDrawer)
+	storyElapsed := d.story.elapsed
+	qStoryElapsed := d.questionStory.elapsed
+	*d = toolCallDemo{}
+	d.story.elapsed = storyElapsed
+	d.questionStory.elapsed = qStoryElapsed
 }
 
 func (s *State) closeShortcutStates() {

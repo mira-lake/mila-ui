@@ -1320,3 +1320,40 @@ func TestRangeSliderKeyClaimEndsOnRemountOrNewPress(t *testing.T) {
 		})
 	}
 }
+
+func TestSliderCallerOnHoverPreservesInternalHoverState(t *testing.T) {
+	val := ui.NewSignal(50.0)
+	callerHover := false
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(280), s.Padding(20)).Children(func() {
+			slider.Slider(val, 0, 100, slider.Options{
+				Label: prop.Str("Volume"),
+			}).OnHover(func(in bool) { callerHover = in })
+		})
+	}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	moveXY(h, 4, 4)
+	h.Frame()
+
+	sl := h.MustAccessByRole(ui.RoleSlider, "Volume").Bounds
+	before := testkit.CloneRGBA(h.Image())
+
+	moveXY(h, sl.X+sl.W/2, sl.Y+sl.H/2)
+	h.Frame()
+	after := h.Image()
+
+	if !callerHover {
+		t.Fatal("caller OnHover was not notified")
+	}
+	diffs := 0
+	for y := int(sl.Y); y < int(sl.Y+sl.H); y++ {
+		for x := int(sl.X); x < int(sl.X+sl.W); x++ {
+			if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+				diffs++
+			}
+		}
+	}
+	if diffs == 0 {
+		t.Fatal("caller OnHover clobbered internal Slider hover visual state")
+	}
+}

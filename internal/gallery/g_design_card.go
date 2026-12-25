@@ -63,7 +63,7 @@ func renderTryOnPresetCard(state *foundationTryOnCardState, info uitheme.PresetI
 			ui.Column().Key("mini-pane").Style(style.Grow(1), style.MinWidth(0), style.Padding(10), style.Gap(9)).Children(func() {
 				renderTryOnControls(state, locale, name, compact, use)
 				renderTryOnInkSwatchRow(locale)
-				renderTryOnDeferredList(state, name, locale)
+				renderTryOnDeferredList(state, name, locale, compact)
 			})
 		})
 	})
@@ -124,12 +124,27 @@ func renderTryOnCardHeader(locale, name, desc string, active, compact func() boo
 					}
 					return foundationCopy(locale, "TryOnUsePreset")
 				}
-				ui.DynamicOn(func() button.Variant {
-					if active() {
-						return button.Neutral
+				type headerActionMode struct {
+					variant     button.Variant
+					compactIcon bool
+				}
+				ui.DynamicOn(func() headerActionMode {
+					on := active()
+					v := button.Quiet
+					if on {
+						v = button.Neutral
 					}
-					return button.Quiet
-				}, func(v button.Variant) {
+					return headerActionMode{variant: v, compactIcon: on && compact()}
+				}, func(mode headerActionMode) {
+					if mode.compactIcon {
+						// Keep 4-up preset names unclipped by using a compact check
+						// indicator while preserving the full accessible label.
+						button.IconButton(func() string { return name + " · " + label() }, icons.Check(), button.Style{
+							Size:    button.Compact,
+							Variant: mode.variant,
+						}).Key("use-preset").Tooltip(label).OnClick(use)
+						return
+					}
 					button.Button(label, button.Options{
 						Icon: func() *ui.SVG {
 							if active() {
@@ -137,7 +152,7 @@ func renderTryOnCardHeader(locale, name, desc string, active, compact func() boo
 							}
 							return nil
 						},
-						Style: button.Style{Size: button.Small, Variant: v},
+						Style: button.Style{Size: button.Small, Variant: mode.variant},
 					}).Key("use-preset").Style(style.Height(24), style.Padding(0, 7), paintutil.MicroSize(tokens)).
 						Label(func() string { return name + " · " + label() }).OnClick(use)
 				})
@@ -232,27 +247,38 @@ func renderTryOnControls(state *foundationTryOnCardState, locale, name string, c
 			renderTryOnMenu(state, locale, name, use)
 		})
 		filter := input.Input(state.query, input.Options{
-			Label:       func() string { return name + " · " + foundationCopy(locale, "TryOnInputLabel") },
-			Placeholder: func() string { return foundationCopy(locale, "TryOnInputPlaceholder") },
-			Icon:        icons.Search, Size: button.Small,
+			Label: func() string { return name + " · " + foundationCopy(locale, "TryOnInputLabel") },
+			Placeholder: func() string {
+				if compact() {
+					return foundationCopy(locale, "TryOnInputPlaceholderCompact")
+				}
+				return foundationCopy(locale, "TryOnInputPlaceholder")
+			},
+			Icon: icons.Search, Size: button.Small,
 		})
 		filter.Key("try-on-input")
 		state.selection.bind(filter, state.query)
 		galleryReduced(true, func() {
-			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(5), style.Align(style.Center)).Children(func() {
-				tag.Tag(foundationCopy(locale, "TryOnTagBrand"), tag.Options{Tone: func() tag.Tone { return tag.Brand }}).Key("tag-brand")
-				tag.Tag(foundationCopy(locale, "TryOnTagReady"), tag.Options{Tone: func() tag.Tone { return tag.Success }}).Key("tag-ok")
-				tag.Tag(foundationCopy(locale, "TryOnTagReview"), tag.Options{Tone: func() tag.Tone { return tag.Warning }}).Key("tag-warn")
-				tag.Tag(foundationCopy(locale, "TryOnTagAlert"), tag.Options{Tone: func() tag.Tone { return tag.Danger }}).Key("tag-risk")
-				ui.Show(func() bool { return state.lastAction.Get().key != "" }, func() {
-					foundationLiveText(func() string {
-						action := *state.lastAction.Get()
-						text := "· " + foundationCopy(locale, action.key)
-						if action.hex != "" {
-							text += " " + action.hex
-						}
-						return text
-					}, uitheme.TextMono, foundationTertiary).Style(style.SingleLine(true))
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(5), style.Align(style.Center)).Children(func() {
+					tag.Tag(foundationCopy(locale, "TryOnTagBrand"), tag.Options{Tone: func() tag.Tone { return tag.Brand }}).Key("tag-brand")
+					tag.Tag(foundationCopy(locale, "TryOnTagReady"), tag.Options{Tone: func() tag.Tone { return tag.Success }}).Key("tag-ok")
+					tag.Tag(foundationCopy(locale, "TryOnTagReview"), tag.Options{Tone: func() tag.Tone { return tag.Warning }}).Key("tag-warn")
+					tag.Tag(foundationCopy(locale, "TryOnTagAlert"), tag.Options{Tone: func() tag.Tone { return tag.Danger }}).Key("tag-risk")
+				})
+				// Reserve a single-line action readout slot so card height stays
+				// constant across 2-up and 4-up cards when actions fire.
+				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(16), style.Align(style.Center), style.Overflow(style.Clip)).Children(func() {
+					ui.Show(func() bool { return state.lastAction.Get().key != "" }, func() {
+						foundationLiveText(func() string {
+							action := *state.lastAction.Get()
+							text := "· " + foundationCopy(locale, action.key)
+							if action.hex != "" {
+								text += " " + action.hex
+							}
+							return text
+						}, uitheme.TextMono, foundationTertiary).Style(style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+					})
 				})
 			})
 		}, style.Width(style.Fill))
@@ -289,7 +315,6 @@ func renderTryOnMenu(state *foundationTryOnCardState, locale, name string, use f
 			case "inspect":
 				state.lastAction.Set(&foundationTryOnAction{key: "TryOnMenuInspect", hex: overlay.Peek()})
 			case "apply":
-				state.lastAction.Set(&foundationTryOnAction{key: "TryOnActivePreset"})
 				use()
 			case "clear":
 				state.query.Set("")

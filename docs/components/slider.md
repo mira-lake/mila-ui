@@ -123,7 +123,8 @@ slider.Input(volume, 0, 100, slider.SliderInputOptions{
 ```
 
 The composition pairs the slider with a native text editor, 80 DIP wide by
-default. Give the editor its own accessible name (`InputLabel`). Typing edits a
+default (override with `SliderInputOptions.InputWidth`; non-positive values
+default to `80`). Give the editor its own accessible name (`InputLabel`). Typing edits a
 local draft. Enter or moving focus away from the editor applies and formats
 a finite, in-range draft. With Step, the value must also land on a stop.
 Empty, incomplete, out-of-range, off-step or nonfinite drafts remain editable

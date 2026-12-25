@@ -243,7 +243,9 @@ checkbox state and action IDs share the existing dropdown implementation.
 There is no hover or preferred-side option for context placement.
 
 For a row with both a more button and right click, pass the mounted row
-as the final `contextTarget` argument of `ActionMenu`. Keep one ActionMenuState
+as the final `contextTarget` argument of `ActionMenu`. Set `ContextOnly: true`
+with a valid `contextTarget` to omit the inline `⋯` trigger button (returning a
+zero `ui.Element`) while keeping row context opening. Keep one ActionMenuState
 per original object/window. Both entry points use its same capabilities and
 original ObjectID; opening context input does not select or navigate the row.
 When the `contextTarget` element is replaced or unmounted, the menu clears

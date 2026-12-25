@@ -2,6 +2,7 @@ package threadpanel
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -275,7 +276,7 @@ type companionWorkerEntry struct {
 	worker WorkerItem
 }
 
-func dedupeCompanionWorkers(workers []WorkerItem) ([]companionWorkerEntry, int) {
+func dedupeCompanionWorkers(workers []WorkerItem, anonGen uint64) ([]companionWorkerEntry, int) {
 	entries := make([]companionWorkerEntry, 0, len(workers))
 	seenID := make(map[string]bool, len(workers))
 	activeCount := 0
@@ -288,7 +289,7 @@ func dedupeCompanionWorkers(workers []WorkerItem) ([]companionWorkerEntry, int) 
 			seenID[w.ID] = true
 			key = "id:" + w.ID
 		} else {
-			key = fmt.Sprintf("anon:%d", i)
+			key = fmt.Sprintf("anon:%d:%d", anonGen, i)
 		}
 		if !w.Completed {
 			activeCount++
@@ -343,7 +344,7 @@ func companionCollabCard(
 		if dyn {
 			list = readWorkers()
 		}
-		entries, activeCount := dedupeCompanionWorkers(list)
+		entries, activeCount := dedupeCompanionWorkers(list, 0)
 		return &workerListSnap{entries: entries, activeCount: activeCount}
 	}
 
@@ -412,87 +413,131 @@ func companionCollabCard(
 			ui.OnCleanup(func() { hoverScope.Dismiss() })
 		}
 
-		renderRow := func(entry companionWorkerEntry) {
-			worker := entry.worker
-			rowKey := entry.key
-			effectiveTone := collabEffectiveTone(worker.Tone)
-			runtimeKind := effectiveCollabRuntime(worker.Relation, worker.Runtime)
-			completedCheck := worker.Completed && effectiveTone != session.Error
-			kindText := ""
-			if worker.Relation != CollabRelationSubagent {
-				kindText = strings.TrimSpace(worker.KindLabel)
+		renderRow := func(rowKey string, readEntry, peekEntry func() companionWorkerEntry) {
+			readRuntime := func() session.RuntimeKind {
+				w := readEntry().worker
+				return effectiveCollabRuntime(w.Relation, w.Runtime)
 			}
-			leadIcon := companionWorkerIcon(worker, runtimeKind)
-			titleInk := primaryInk
-			if worker.Completed {
-				titleInk = secondaryInk
+			readKindText := func() string {
+				w := readEntry().worker
+				if w.Relation == CollabRelationSubagent {
+					return ""
+				}
+				return strings.TrimSpace(w.KindLabel)
+			}
+			readTone := func() session.Tone {
+				return collabEffectiveTone(readEntry().worker.Tone)
+			}
+			readCompletedCheck := func() bool {
+				w := readEntry().worker
+				return w.Completed && collabEffectiveTone(w.Tone) != session.Error
+			}
+			readLeadIcon := func() *ui.SVG {
+				w := readEntry().worker
+				return companionWorkerIcon(w, effectiveCollabRuntime(w.Relation, w.Runtime))
 			}
 
-			rowBtn := button.Button(worker.Title, button.Options{
+			rowBtn := button.Button(func() string { return readEntry().worker.Title }, button.Options{
 				Style: button.Style{
 					Variant: button.Quiet,
 					Size:    button.Small,
 				},
 				Content: func() {
 					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-						ui.Icon(leadIcon).Key("provider").
+						ui.Icon(readLeadIcon).Key("provider").
 							Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.TextColor(mutedInk), style.NoShrink(true)).AccessHidden(true)
 
-						ui.Text(worker.Title).Key("title").
-							Style(style.FontSize(labelSize), style.TextColor(titleInk), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+						ui.Text(func() string { return readEntry().worker.Title }).Key("title").
+							Style(
+								style.FontSize(labelSize),
+								style.TextColor(func() style.Color {
+									if readEntry().worker.Completed {
+										return secondaryInk()
+									}
+									return primaryInk()
+								}),
+								style.SingleLine(true),
+								style.Ellipsis("…"),
+								style.Grow(1),
+								style.MinWidth(0),
+							)
 
 						if o.ShowRuntimeTags {
-							if runtimeKind != "" {
-								rk := runtimeKind
-								session.RuntimeTag(func() session.RuntimeKind { return rk }, session.RuntimeOptions{}).Key("runtime")
-							} else if kindText != "" {
-								renderCompanionKindTag(kindText)
-							}
+							tagMode := ui.NewMemo(func() int {
+								if readRuntime() != "" {
+									return 1
+								}
+								if readKindText() != "" {
+									return 2
+								}
+								return 0
+							})
+							mount.KeyedInt(tagMode.Get, func(mode int) {
+								switch mode {
+								case 1:
+									session.RuntimeTag(readRuntime, session.RuntimeOptions{}).Key("runtime")
+								case 2:
+									mount.KeyedString(readKindText, renderCompanionKindTag)
+								}
+							})
 						}
 
-						if !worker.Completed && worker.Duration != "" {
-							ui.Text(worker.Duration).Key("duration").
+						hasDuration := ui.NewMemo(func() bool {
+							w := readEntry().worker
+							return !w.Completed && w.Duration != ""
+						})
+						ui.Show(hasDuration.Get, func() {
+							ui.Text(func() string { return readEntry().worker.Duration }).Key("duration").
 								Style(style.FontSize(captionSize), style.FontFeatures("tnum"), style.TextColor(mutedInk), style.SingleLine(true), style.NoShrink(true))
-						}
+						})
 
-						if completedCheck {
+						completedMemo := ui.NewMemo(readCompletedCheck)
+						ui.Show(completedMemo.Get, func() {
 							ui.Box().Key("status").Style(style.Width(14), style.Height(14), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).
 								Role(ui.RoleStatus).Label(panelTextLive("threadPanelCollabStatusCompleted", nil)).Children(func() {
 								ui.Icon(icons.CircleCheck()).Style(style.Width(13), style.Height(13), style.TextColor(mutedInk)).AccessHidden(true)
 							})
-						} else {
-							et := effectiveTone
-							qp := worker.QueuePaused
-							session.StatusDot(func() session.Tone { return et }, session.StatusOptions{
-								QueuePaused: prop.Flag(qp),
+						}, func() {
+							session.StatusDot(readTone, session.StatusOptions{
+								QueuePaused: func() bool { return readEntry().worker.QueuePaused },
 							}).Key("status")
-						}
+						})
 					})
 				},
 			}).Key(threadPanelSafeKey("companion-worker-", rowKey)).Style(style.Width(style.Fill), style.Padding(0, theme.SpaceMicro))
 
-			switch {
-			case worker.OnClick != nil:
-				bindPanelClick(rowBtn, worker.OnClick)
-			case worker.ID != "" && o.OnClickWorker != nil:
-				id := worker.ID
-				bindPanelClick(rowBtn, func() { o.OnClickWorker(id) })
-			case o.OnOpenPanel != nil:
-				bindPanelClick(rowBtn, o.OnOpenPanel)
-			}
+			bindPanelClick(rowBtn, func() {
+				worker := peekEntry().worker
+				switch {
+				case worker.OnClick != nil:
+					worker.OnClick()
+				case worker.ID != "" && o.OnClickWorker != nil:
+					o.OnClickWorker(worker.ID)
+				case o.OnOpenPanel != nil:
+					o.OnOpenPanel()
+				}
+			})
 
-			if companionWorkerHasHoverMeta(worker, runtimeKind, kindText) {
-				hovercard.HoverCard(rowBtn, hovercard.Options{
-					ID:        rowKey,
-					Scope:     hoverScope,
-					Placement: hovercard.StartStart,
-					Width:     268,
-					OpenDelay: hovercard.SlowOpenDelay,
-					WarmDelay: hovercard.SlowWarmDelay,
-				}, func() {
-					renderCompanionWorkerHoverCard(worker, leadIcon, effectiveTone, runtimeKind, kindText, completedCheck)
-				})
-			}
+			hasHover := ui.NewMemo(func() bool {
+				w := readEntry().worker
+				rk := effectiveCollabRuntime(w.Relation, w.Runtime)
+				kt := ""
+				if w.Relation != CollabRelationSubagent {
+					kt = strings.TrimSpace(w.KindLabel)
+				}
+				return companionWorkerHasHoverMeta(w, rk, kt)
+			})
+			hovercard.HoverCard(rowBtn, hovercard.Options{
+				ID:        rowKey,
+				Scope:     hoverScope,
+				Placement: hovercard.StartStart,
+				Width:     268,
+				OpenDelay: hovercard.SlowOpenDelay,
+				WarmDelay: hovercard.SlowWarmDelay,
+				Disabled:  func() bool { return !hasHover.Get() },
+			}, func() {
+				renderCompanionWorkerHoverCardLive(readEntry)
+			})
 		}
 
 		renderEmpty := func() {
@@ -509,26 +554,75 @@ func companionCollabCard(
 		}
 
 		if !dyn {
-			entries, _ := dedupeCompanionWorkers(initWorkers)
+			entries, _ := dedupeCompanionWorkers(initWorkers, 0)
 			if len(entries) == 0 {
 				renderEmpty()
 				return
 			}
 			ui.Column().Key("companion-collab-workers").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceHairline)).Children(func() {
 				for _, entry := range entries {
-					renderRow(entry)
+					fixed := entry
+					readFixed := func() companionWorkerEntry { return fixed }
+					renderRow(fixed.key, readFixed, readFixed)
 				}
 			})
 			return
 		}
 
-		entriesMemo := ui.NewMemoFunc(func() []companionWorkerEntry {
-			entries, _ := dedupeCompanionWorkers(readWorkers())
-			return entries
+		type companionWorkerTable struct {
+			keys  []string
+			byKey map[string]companionWorkerEntry
+		}
+		var anonGen uint64
+		tableMemo := ui.NewMemoFunc(func() *companionWorkerTable {
+			workers := readWorkers()
+			hasAnon := false
+			for _, w := range workers {
+				if w.ID == "" {
+					hasAnon = true
+					break
+				}
+			}
+			if hasAnon {
+				anonGen++
+			}
+			entries, _ := dedupeCompanionWorkers(workers, anonGen)
+			keys := make([]string, len(entries))
+			byKey := make(map[string]companionWorkerEntry, len(entries))
+			for i, e := range entries {
+				keys[i] = e.key
+				byKey[e.key] = e
+			}
+			return &companionWorkerTable{keys: keys, byKey: byKey}
 		}, nil)
-		ui.Show(func() bool { return len(entriesMemo.Get()) == 0 }, renderEmpty, func() {
+		keysMemo := ui.NewMemoFunc(func() []string {
+			return tableMemo.Get().keys
+		}, slices.Equal)
+		ui.Show(func() bool { return len(keysMemo.Get()) == 0 }, renderEmpty, func() {
 			ui.Column().Key("companion-collab-workers").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceHairline)).Children(func() {
-				ui.For(entriesMemo.Get, func(e companionWorkerEntry) string { return e.key }, renderRow)
+				mount.ForStrings(keysMemo.Get, func(rowKey string) {
+					last := tableMemo.Peek().byKey[rowKey]
+					alive := true
+					ui.OnCleanup(func() { alive = false })
+					entryMemo := ui.NewMemoFunc(func() *companionWorkerEntry {
+						if cur, ok := tableMemo.Get().byKey[rowKey]; ok {
+							last = cur
+						}
+						cp := last
+						return &cp
+					}, sameCompanionWorkerEntry)
+					renderRow(rowKey, func() companionWorkerEntry {
+						if !alive {
+							return last
+						}
+						return *entryMemo.Get()
+					}, func() companionWorkerEntry {
+						if cur, ok := tableMemo.Peek().byKey[rowKey]; ok {
+							return cur
+						}
+						return last
+					})
+				})
 			})
 		})
 	})
@@ -566,21 +660,48 @@ func companionWorkerHasHoverMeta(w WorkerItem, runtimeKind session.RuntimeKind, 
 		w.Relation != ""
 }
 
-func renderCompanionWorkerHoverCard(
-	w WorkerItem,
-	leadIcon *ui.SVG,
-	effectiveTone session.Tone,
-	runtimeKind session.RuntimeKind,
-	kindText string,
-	completedCheck bool,
-) {
+func sameCompanionWorkerEntry(a, b *companionWorkerEntry) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	wa, wb := a.worker, b.worker
+	return a.key == b.key &&
+		wa.ID == wb.ID &&
+		wa.Title == wb.Title &&
+		wa.Tone == wb.Tone &&
+		wa.QueuePaused == wb.QueuePaused &&
+		wa.Completed == wb.Completed &&
+		wa.Duration == wb.Duration &&
+		wa.TotalDuration == wb.TotalDuration &&
+		wa.UpdatedText == wb.UpdatedText &&
+		wa.Summary == wb.Summary &&
+		wa.Relation == wb.Relation &&
+		wa.Origin == wb.Origin &&
+		wa.Subscription == wb.Subscription &&
+		wa.DeliveryMode == wb.DeliveryMode &&
+		wa.Runtime == wb.Runtime &&
+		wa.KindLabel == wb.KindLabel &&
+		wa.Worktree == wb.Worktree &&
+		wa.ProviderIcon == wb.ProviderIcon
+}
+
+func renderCompanionWorkerHoverCardLive(readEntry func() companionWorkerEntry) {
 	c := ui.Current()
-	mount.KeyedString(func() string { return i18n.ResolveLocaleIn(c) }, func(locale string) {
+	renderCollabHoverCardBodyLive(func() *collabHoverCardLive {
+		locale := i18n.ResolveLocaleIn(c)
+		w := readEntry().worker
+		effectiveTone := collabEffectiveTone(w.Tone)
+		runtimeKind := effectiveCollabRuntime(w.Relation, w.Runtime)
+		completedCheck := w.Completed && effectiveTone != session.Error
+		kindText := ""
+		if w.Relation != CollabRelationSubagent {
+			kindText = strings.TrimSpace(w.KindLabel)
+		}
+		leadIcon := companionWorkerIcon(w, runtimeKind)
 		statusText := ui.Untrack(func() string { return session.StatusText(effectiveTone) })
 		if completedCheck {
 			statusText = panelTextFor(locale, "threadPanelCollabStatusCompleted", nil)
 		}
-
 		dur := strings.TrimSpace(w.TotalDuration)
 		if dur == "" && !w.Completed {
 			dur = strings.TrimSpace(w.Duration)
@@ -594,8 +715,8 @@ func renderCompanionWorkerHoverCard(
 			worktree:     w.Worktree,
 			duration:     dur,
 		})
-
-		renderCollabHoverCardBody(locale, collabHoverCardData{
+		return &collabHoverCardLive{
+			locale:      locale,
 			icon:        leadIcon,
 			title:       w.Title,
 			statusText:  statusText,
@@ -605,7 +726,7 @@ func renderCompanionWorkerHoverCard(
 			summary:     strings.TrimSpace(w.Summary),
 			fields:      fields,
 			footer:      strings.TrimSpace(w.UpdatedText),
-		})
+		}
 	})
 }
 

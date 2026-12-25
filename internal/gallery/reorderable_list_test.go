@@ -681,3 +681,58 @@ func TestReorderableList02LockedCopyAnd05ModeTagProximity(t *testing.T) {
 		}
 	})
 }
+
+func TestReorderableList05GroupHeadersVisibleEveryFrameAndSelectiveModeTag(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ReorderableList-05")
+	tt := newGalleryTester(t, s.View, 1280, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Not every row should repeat the identical Fast mode tag.
+	modeLabel := reorderListCopy("en", "VisibilityMode")
+	modeCount := 0
+	for _, txt := range tt.Texts() {
+		if txt == modeLabel {
+			modeCount++
+		}
+	}
+	if modeCount == 0 || modeCount >= len(reorderModelSpecs) {
+		t.Fatalf("expected Fast mode tag on a subset of models, got %d of %d rows", modeCount, len(reorderModelSpecs))
+	}
+
+	// Both group headers must remain visible on every frame during switch transfer (off -> on -> off).
+	assertHeadersVisible := func(step string) {
+		t.Helper()
+		for _, prefix := range []string{
+			reorderListCopy("en", "VisibilityVisibleGroup"),
+			reorderListCopy("en", "VisibilityHiddenGroup"),
+		} {
+			found := false
+			for count := 0; count <= len(reorderModelSpecs); count++ {
+				h, ok := tt.AccessByRole(ui.RoleHeading, prefix+" · "+string(rune('0'+count)))
+				if ok && !h.Offscreen && h.Bounds.W > 0 && h.Bounds.H > 0 {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("%s: group header %q missing or offscreen", step, prefix)
+			}
+		}
+	}
+
+	geminiShow := reorderListCopy("en", "VisibilityShowAction", map[string]any{"name": reorderListCopy("en", "Model2Title")})
+	mustClick(t, tt, geminiShow)
+	for f := range 25 {
+		tt.Advance(16 * time.Millisecond)
+		assertHeadersVisible("show-frame-" + string(rune('a'+f)))
+	}
+	mustClick(t, tt, geminiShow)
+	for f := range 25 {
+		tt.Advance(16 * time.Millisecond)
+		assertHeadersVisible("hide-frame-" + string(rune('a'+f)))
+	}
+}

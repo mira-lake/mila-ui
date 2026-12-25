@@ -135,8 +135,11 @@ func (p *panel) stage() {
 			if refocus {
 				if c := p.context(); c != nil {
 					c.Post(func() {
-						if *p.alive && btn.Valid() && refocus && p.enabled() {
-							refocus = false
+						if !refocus {
+							return
+						}
+						refocus = false
+						if *p.alive && btn.Valid() && p.enabled() {
 							btn.Focus()
 						}
 					})

@@ -108,7 +108,7 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 		case Failed:
 			return markerFailed
 		default:
-			if readIcon() != nil && st == Pending {
+			if readIcon() != nil {
 				return markerIdleIcon
 			}
 			if prop.ReadText(o.Text) != "" {

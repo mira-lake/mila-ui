@@ -67,7 +67,7 @@ type markdownReaderDemo struct {
 	SourceScroll, StreamScroll                                                 *ui.ScrollState
 	railFrame, tableFrame, streamStage                                         ui.Element
 	seenSourceLen                                                              int
-	hasNewBelow                                                                *ui.Signal[bool]
+	hasNewBelow, seenSelectionEnd                                              *ui.Signal[bool]
 	resumingFollow                                                             bool
 	resumeTarget                                                               float32
 	surfaceTheme                                                               *ui.Theme
@@ -98,7 +98,7 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 		Choice: ui.NewSignal("emphasis"), Reveal: ui.NewSignal("word"), Feedback: ui.NewSignal(""), FocusMode: ui.NewSignal("conversation"),
 		TableWidth: ui.NewSignal("narrow"),
 		Raw:        ui.NewSignal(false), FocusRail: ui.NewSignal(i == 17), ReduceMotion: ui.NewSignal(false),
-		Done: ui.NewSignal(i < 12 || i > 15), Running: ui.NewSignal(false), jumpHeading: ui.NewSignal(""), hasNewBelow: ui.NewSignal(false),
+		Done: ui.NewSignal(i < 12 || i > 15), Running: ui.NewSignal(false), jumpHeading: ui.NewSignal(""), hasNewBelow: ui.NewSignal(false), seenSelectionEnd: ui.NewSignal(false),
 		SourceScroll: ui.NewScrollState(), StreamScroll: ui.NewScrollState(),
 	}
 	source := markdownBasic
@@ -189,6 +189,7 @@ func (d *markdownReaderDemo) start() {
 	d.Chunk, d.Due, d.PausedAt = 0, time.Time{}, time.Time{}
 	d.resumingFollow, d.resumeTarget, d.seenSourceLen = false, 0, len(d.StreamBase)
 	d.hasNewBelow.Set(false)
+	d.seenSelectionEnd.Set(false)
 	d.Done.Set(false)
 	d.Source.Set(d.StreamBase)
 	if d.List != nil {
@@ -526,6 +527,43 @@ func renderMarkdownReaderBody(i int, d *markdownReaderDemo, active func() bool, 
 			}
 			if i == 17 {
 				galleryWithReduced(d.ReduceMotion, mountDoc, style.Width(style.Fill), style.MinWidth(0))
+			} else if i == 14 {
+				reduced := motion.Reduced()
+				scroll := d.Reader.Scroll()
+				ui.Watch(func() bool {
+					return scroll.MaxY() > 2 && scroll.Y() >= scroll.MaxY()-4
+				}, func(atEnd, _ bool) {
+					if atEnd && d.Done.Peek() {
+						d.seenSelectionEnd.Set(true)
+					}
+				})
+				ui.Box().Key("stream-selection-stage").Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
+					mountDoc()
+					ui.Show(func() bool {
+						return d.Source.Get() != d.StreamBase && scroll.MaxY() > 2 && scroll.Y() < scroll.MaxY()-4 && (d.Running.Get() || d.Done.Get())
+					}, func() {
+						label := func() string {
+							locale := c.Locale()
+							if d.Running.Get() {
+								return galleryText(locale, "markdownStreamAppendingBelow")
+							}
+							if d.seenSelectionEnd.Get() {
+								return galleryText(locale, "markdownStreamJumpEnd")
+							}
+							return galleryText(locale, "markdownStreamCompleteJump")
+						}
+						ui.Row().Key("selection-jump-pill").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(12), style.Justify(style.Center)).PassThrough(true).Children(func() {
+							button.Button(label, button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}, Content: func() {
+								ui.Icon(icons.ArrowDown()).Style(style.Width(13), style.Height(13), paintutil.SecondaryText(theme.TokensOf()), style.NoShrink(true)).AccessHidden(true)
+								ui.Text(label).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(500), style.SingleLine(true))
+							}}).Style(style.Height(28), style.Gap(6), style.Padding(0, 12), theme.Style(func(t *theme.Tokens) style.Attr {
+								return style.Of(t.FloatingStyle(), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Floating), style.Radius(theme.RadiusPill), style.Hover(style.Background(t.Surface.Hover), style.BorderColor(t.Border.Strong)), style.Pressed(style.Background(t.Surface.Pressed)))
+							})).KeepFocus().OnClick(func() {
+								jumpMarkdownScroll(scroll, math.MaxFloat32, reduced.Peek() || c.Instant())
+							})
+						})
+					})
+				})
 			} else {
 				mountDoc()
 			}

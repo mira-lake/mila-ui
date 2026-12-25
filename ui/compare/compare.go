@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -554,7 +555,7 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 	c := ui.Current()
 	mode := toCoreInteraction(o.Interaction)
 	edge := toCoreEdge(o.Edge)
-	radius := comparecore.SanitizeRadius(o.Radius)
+	radius := kernelbase.ClampNonNeg32(o.Radius)
 
 	root := ui.Box().Style(compareRootBase)
 	if radius > 0 {

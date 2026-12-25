@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 func TestValueBarScale(t *testing.T) {
@@ -192,7 +194,7 @@ func TestResolveValueBarRect(t *testing.T) {
 	}
 	// Float32 X+W overflow falls back to float64 safely; unrepresentable X returns false.
 	overflowBounds := Rect{X: math.MaxFloat32 * 0.75, Y: 0, W: math.MaxFloat32 * 0.5, H: 28}
-	if r, ok := ResolveValueBarRect(overflowBounds, posEnd, 0.8, 1, 4); !ok || !isFinite32(r.Rect.X) {
+	if r, ok := ResolveValueBarRect(overflowBounds, posEnd, 0.8, 1, 4); !ok || !kernelbase.IsFinite32(r.Rect.X) {
 		t.Fatalf("float64 fallback overflow bounds failed: (%+v, %v)", r, ok)
 	}
 	unrepBounds := Rect{X: math.MaxFloat32, Y: 0, W: math.MaxFloat32, H: 28}

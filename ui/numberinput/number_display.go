@@ -30,8 +30,6 @@ func (a *numberActions) bindDisplay(slot ui.Element, scrub bool) {
 		case ui.KeyDown, ui.KeyPageDown:
 			a.feedback[0]()
 		}
-		b.core.ClearDisplayEvents()
-		b.core.SetDisplaySlotWidth(slot.LayoutBounds().W)
 		apply(event)
 		b.publish()
 		return true
@@ -70,7 +68,6 @@ func (a *numberActions) bindDisplay(slot ui.Element, scrub bool) {
 			if !a.active() || !mount.FocusedEnabled(slot, a.disabled) {
 				return
 			}
-			b.core.SetDisplaySlotWidth(slot.LayoutBounds().W)
 			pressed, observedUp = true, false
 			pressSession = a.availSession
 			event.Kind = inputcore.DisplayPointerDown

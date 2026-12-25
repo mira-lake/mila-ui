@@ -272,12 +272,6 @@ func GroupLandingEdge(from, to int) int {
 	return to
 }
 
-// MovedRowIndex maps visual slot i back to its source flat row index when a
-// preview moves from to to without copying row slices.
-func MovedRowIndex(i, from, to int) int {
-	return kernelbase.MovedSourceIndex(i, from, to)
-}
-
 // Location returns the visual slot index and the owning original header slot
 // index for flat row row under an optional active preview (from -> to).
 func (l *GroupLayout) Location(row int, preview bool, from, to int) (slot, head int) {
@@ -336,7 +330,7 @@ func (l *GroupLayout) GroupIDAt(slot int, previewActive bool, from, to int) stri
 				return ""
 			}
 		} else {
-			slot = MovedRowIndex(slot, from, to)
+			slot = kernelbase.MovedSourceIndex(slot, from, to)
 			if slot < 0 || slot >= len(l.Rows) {
 				return ""
 			}

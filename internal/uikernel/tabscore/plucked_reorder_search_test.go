@@ -206,8 +206,8 @@ func TestReorderLifecycleValidationAndBoundedSlots(t *testing.T) {
 
 	// Finish release stages awaited commit.
 	commitID, shouldCommit := d.FinishRelease(0, true, true, false, 250, false, false)
-	if !shouldCommit || commitID != "a" || !d.awaitingCommit() {
-		t.Fatalf("FinishRelease = (%q,%v,awaiting=%v)", commitID, shouldCommit, d.awaitingCommit())
+	if !shouldCommit || commitID != "a" || d.awaitCommitID == "" {
+		t.Fatalf("FinishRelease = (%q,%v,awaiting=%q)", commitID, shouldCommit, d.awaitCommitID)
 	}
 	// Drag selection suppression blocks accidental selection on commitID.
 	nextIdx, sup := ApplyDragSelectionSuppression(&d, items, 0, 1)
@@ -221,7 +221,7 @@ func TestReorderLifecycleValidationAndBoundedSlots(t *testing.T) {
 		{ID: "b", Label: "Beta"},
 		{ID: "c", Label: "Gamma"},
 	}
-	if _, ok := ValidateCommitDrag(&d, mutated, "a", false, true); ok || d.awaitingCommit() {
+	if _, ok := ValidateCommitDrag(&d, mutated, "a", false, true); ok || d.awaitCommitID != "" {
 		t.Fatal("disabled source tab passed ValidateCommitDrag")
 	}
 
@@ -595,13 +595,10 @@ func TestSearchUnicodeMatchingLiveValidationAndBoundedScratch(t *testing.T) {
 	if got := s.TakeFocusSelectedID(); got != "b" || s.TakeFocusSelectedID() != "" {
 		t.Fatalf("TakeFocusSelectedID = %q", got)
 	}
-	if !s.togglePopover() || s.Open {
-		t.Fatal("TogglePopover did not close")
-	}
 	s.Query = "stale"
-	s.clearQueryIfClosed()
-	if s.Query != "" {
-		t.Fatal("ClearQueryIfClosed did not clear stale query")
+	s.ClosePopover()
+	if s.Open || s.Query != "" {
+		t.Fatal("ClosePopover did not close or clear query")
 	}
 }
 
@@ -795,7 +792,7 @@ func TestPluckedAllTransitionsAndEdgeCases(t *testing.T) {
 func TestReorderAndSearchEdgeCases(t *testing.T) {
 	// Nil DragState safety.
 	var nilD *DragState
-	if nilD.PressID() != "" || nilD.IsLifted() || nilD.awaitingCommit() || nilD.BeginIdleSettle(false) {
+	if nilD.PressID() != "" || nilD.IsLifted() || nilD.BeginIdleSettle(false) {
 		t.Fatal("nil DragState reported active")
 	}
 	if _, _, inside := nilD.ReleasePoint(); inside {
@@ -925,14 +922,12 @@ func TestReorderAndSearchEdgeCases(t *testing.T) {
 		t.Fatal("outside release should not commit")
 	}
 
-	// Search edge branches: Reset, TogglePopover open, single-rune KMP, oversized query release, nil safety.
+	// Search edge branches: Reset, OpenPopover, single-rune KMP, oversized query release, nil safety.
 	var nilS *SearchState
 	nilS.OpenPopover()
 	nilS.ClosePopover()
-	nilS.togglePopover()
 	nilS.Reset()
 	nilS.HandleEscape()
-	nilS.clearQueryIfClosed()
 	nilS.ConsumeJustOpened()
 	nilS.ToggleRecentExpanded()
 	nilS.RecordCloseAttempt("a", true)
@@ -945,8 +940,9 @@ func TestReorderAndSearchEdgeCases(t *testing.T) {
 	}
 
 	s := NewSearchState()
-	if closed := s.togglePopover(); closed || !s.Open {
-		t.Fatal("TogglePopover from closed should open")
+	s.OpenPopover()
+	if !s.Open {
+		t.Fatal("OpenPopover from closed should open")
 	}
 	// OpenPopover when already open keeps query and re-arms justOpened.
 	s.Query = "a"
@@ -984,5 +980,23 @@ func TestReorderAndSearchEdgeCases(t *testing.T) {
 	s.Reset()
 	if s.Open || s.Query != "" || !s.queryCompiled.Empty() || s.openIndices != nil {
 		t.Fatal("Reset did not release oversized search scratch")
+	}
+}
+
+func TestStepAutoScrollBackwardClockJumpRecovers(t *testing.T) {
+	var d DragState
+	t0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	const stepInterval = 16 * time.Millisecond
+
+	next1, scrolled1, keep1 := d.StepAutoScroll(295, true, 300, 100, 500, false, t0, stepInterval)
+	if !scrolled1 || !keep1 || next1 <= 100 {
+		t.Fatalf("initial StepAutoScroll = (%v, %v, %v)", next1, scrolled1, keep1)
+	}
+
+	// Backward clock jump must reset lastAutoScroll and advance without spinning idle.
+	tBack := t0.Add(-5 * time.Second)
+	next2, scrolled2, keep2 := d.StepAutoScroll(295, true, 300, next1, 500, false, tBack, stepInterval)
+	if !scrolled2 || !keep2 || next2 <= next1 {
+		t.Fatalf("backward clock jump StepAutoScroll = (%v, %v, %v), want scrolled advance", next2, scrolled2, keep2)
 	}
 }

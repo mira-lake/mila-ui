@@ -103,10 +103,28 @@ func (s *State) buttonSpecimenStage(id, title string, preview func(*buttonExampl
 // Leave room for a short receipt without mounting an empty status. Longer
 // messages can still wrap and grow with the available width.
 func reserveFeedbackLine(feedback func(), lineHeight float32) func() {
+	return reserveFeedbackLineFor(feedback, lineHeight, nil)
+}
+
+func reserveFeedbackLineFor(feedback func(), lineHeight float32, sample func(locale string) string) func() {
 	return func() {
+		c := ui.Current()
 		tokens := theme.TokensOf()
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(func() float32 {
-			return tokens.Get().Typography.Body * lineHeight
+			tok := tokens.Get()
+			h := tok.Typography.Body * lineHeight
+			if sample == nil {
+				return h
+			}
+			text := sample(c.Locale())
+			if text == "" {
+				return h
+			}
+			attrs := style.Of(style.FontSize(tok.Typography.Body), style.LineHeight(lineHeight))
+			if tok.Native != nil && tok.Native.Font != "" {
+				attrs = style.Of(style.Font(tok.Native.Font), attrs)
+			}
+			return max(h, c.ShapeText(text, attrs, 0).Height)
 		})).Children(feedback)
 	}
 }
@@ -176,8 +194,12 @@ func (s *State) buttonDetail(kind string) documentDetail {
 	case "button":
 		faces := spec("button-faces", galleryText(s.locale, "buttonSections01"), renderButtonFaces, true)
 		sizes := spec("button-sizes", galleryText(s.locale, "buttonSections03"), renderButtonSizes, false)
-		faces.Feedback = reserveFeedbackLine(faces.Feedback, buttonFeedbackLineHeight)
-		sizes.Feedback = reserveFeedbackLine(sizes.Feedback, buttonFeedbackLineHeight)
+		faces.Feedback = reserveFeedbackLineFor(faces.Feedback, buttonFeedbackLineHeight, func(loc string) string {
+			return galleryText(loc, "renderButtonFaces05", map[string]any{"action": galleryText(loc, "renderButtonFaces01")})
+		})
+		sizes.Feedback = reserveFeedbackLineFor(sizes.Feedback, buttonFeedbackLineHeight, func(loc string) string {
+			return galleryText(loc, "renderButtonSizes04", map[string]any{"action": galleryText(loc, "renderButtonSizes01")})
+		})
 		return documentDetail{
 			Stages: []documentStage{
 				faces, sizes,
@@ -189,18 +211,23 @@ func (s *State) buttonDetail(kind string) documentDetail {
 			Code: compiledExample("Button-01"),
 		}
 	case "button-icon-text":
+		leading := spec("button-leading", galleryText(s.locale, "buttonSections08"), func(d *buttonExample) {
+			c := ui.Current()
+			uibutton.Button(galleryText(c.Locale(), "buttonSections10"), uibutton.Options{Style: buttonStyle(d), Icon: icons.Plus}).Disabled(d.Disabled.Get).OnClick(setText(d.Last, "buttonSections11"))
+		}, true)
+		trailing := spec("button-trailing", galleryText(s.locale, "buttonSections12"), func(d *buttonExample) {
+			c := ui.Current()
+			uibutton.Button(galleryText(c.Locale(), "buttonSections14"), uibutton.Options{Style: buttonStyle(d), EndIcon: icons.ArrowRight}).Disabled(d.Disabled.Get).OnClick(setText(d.Last, "buttonSections15"))
+		}, true)
+		leading.Feedback = reserveFeedbackLineFor(leading.Feedback, buttonFeedbackLineHeight, func(loc string) string {
+			return galleryText(loc, "buttonSections11")
+		})
+		trailing.Feedback = reserveFeedbackLineFor(trailing.Feedback, buttonFeedbackLineHeight, func(loc string) string {
+			return galleryText(loc, "buttonSections15")
+		})
 		return documentDetail{
-			Stages: []documentStage{
-				spec("button-leading", galleryText(s.locale, "buttonSections08"), func(d *buttonExample) {
-					c := ui.Current()
-					uibutton.Button(galleryText(c.Locale(), "buttonSections10"), uibutton.Options{Style: buttonStyle(d), Icon: icons.Plus}).Disabled(d.Disabled.Get).OnClick(setText(d.Last, "buttonSections11"))
-				}, true),
-				spec("button-trailing", galleryText(s.locale, "buttonSections12"), func(d *buttonExample) {
-					c := ui.Current()
-					uibutton.Button(galleryText(c.Locale(), "buttonSections14"), uibutton.Options{Style: buttonStyle(d), EndIcon: icons.ArrowRight}).Disabled(d.Disabled.Get).OnClick(setText(d.Last, "buttonSections15"))
-				}, true),
-			},
-			Code: compiledExample("Button-02"),
+			Stages: []documentStage{leading, trailing},
+			Code:   compiledExample("Button-02"),
 		}
 	case "button-icon":
 		return s.iconButtonDetail()

@@ -166,6 +166,47 @@ func TestBackdropPressCannotDismissReplacement(t *testing.T) {
 			t.Fatalf("fresh backdrop click at %v did not cancel once", point)
 		}
 	}
+
+	t.Run("helper blur synchronous ReplaceDraft before PointerPress", func(t *testing.T) {
+		var state floatingpanel.State
+		src := floatingpanel.Source{ID: "doc", Revision: 1, Value: "Original"}
+		state.OpenDraft(nil, src)
+		closes := 0
+		armed := true
+		tt := testkit.New(t, func() {
+			floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
+				PanelOptions: floatingpanel.PanelOptions{
+					Title:   prop.Str("Edit"),
+					OnClose: func() { closes++ },
+				},
+				Label: prop.Str("Name"),
+				Actions: func() {
+					ui.Button("Suggest").OnFocus(func(in bool) {
+						if !in && armed {
+							armed = false
+							state.ReplaceDraft(src.ID, "Blur replacement")
+						}
+					})
+				},
+			})
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.MustFocus("Suggest")
+		tt.Frame()
+
+		pt := ui.Point{X: 5, Y: 5}
+		tt.ClickAt(pt)
+		tt.Frame()
+		if !state.IsOpen() || closes != 0 || state.Draft() != "Blur replacement" {
+			t.Fatalf("backdrop click after blur-triggered ReplaceDraft dismissed replacement: open=%v closes=%d draft=%q", state.IsOpen(), closes, state.Draft())
+		}
+
+		tt.ClickAt(pt)
+		tt.Frame()
+		if state.IsOpen() || closes != 1 {
+			t.Fatalf("fresh backdrop click did not dismiss once: open=%v closes=%d", state.IsOpen(), closes)
+		}
+	})
 }
 
 func TestTextPanelKeepsDialogThroughReplacementAndExit(t *testing.T) {
@@ -388,5 +429,92 @@ func TestPanelOwnerSurvivesUnmountAndRemount(t *testing.T) {
 	tt.Frame()
 	if !state.IsOpen() {
 		t.Fatal("panel failed to reopen after remount")
+	}
+}
+
+func TestDragOutAndBusyPulsePreservesKeyboardSave(t *testing.T) {
+	p, tt := newDraftPanel(t)
+	saveBtn, ok := tt.AccessByRole(ui.RoleButton, "Save")
+	if !ok {
+		t.Fatal("missing Save button")
+	}
+	center := saveBtn.Bounds.Center()
+	tt.Press(center, 0)
+	outside := ui.Point{X: saveBtn.Bounds.X - 40, Y: saveBtn.Bounds.Y - 40}
+	tt.MoveTo(outside)
+	tt.Release(outside)
+	tt.Frame()
+
+	p.busy.Set(true)
+	tt.Frame()
+	p.busy.Set(false)
+	tt.Frame()
+
+	tt.MustFocus("Save")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if len(p.changes) != 1 || p.state.IsOpen() {
+		t.Fatalf("valid keyboard Save after drag-out and busy pulse failed: open=%v changes=%d", p.state.IsOpen(), len(p.changes))
+	}
+}
+
+func TestTriggerPreservesCallerObserveInput(t *testing.T) {
+	var state floatingpanel.State
+	var otherAnchor floatingpanel.Anchor
+	observed := 0
+	opens := 0
+	armed := true
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Gap(12)).Children(func() {
+			other := ui.Button("Other").OnFocus(func(in bool) {
+				if !in && armed {
+					armed = false
+					// Synchronously advance OpenGeneration during Trigger's press
+					// focus transition before PointerPress runs on Trigger.
+					state.Open(&otherAnchor)
+					state.Dismiss()
+				}
+			})
+			otherAnchor.Bind(other)
+			trig := floatingpanel.Trigger(&state, "Open", floatingpanel.TriggerOptions{
+				OnOpen: func() {
+					opens++
+					state.Open(nil)
+				},
+			})
+			trig.ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerDown {
+					observed++
+				}
+			})
+		})
+		floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+			Title: prop.Str("Editor"),
+		}, func() { ui.Text("Body") }, nil)
+	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+
+	tt.MustFocus("Other")
+	tt.Frame()
+
+	// Clicking Open blurs Other and advances OpenGeneration synchronously;
+	// Trigger's guard must snapshot before blur and reject this stale click
+	// while caller ObserveInput still receives the pointer event.
+	if err := tt.Click("Open"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if opens != 0 || state.IsOpen() {
+		t.Fatalf("trigger fired across blur-driven generation advance after caller ObserveInput: opens=%d open=%v", opens, state.IsOpen())
+	}
+	if observed == 0 {
+		t.Fatal("caller ObserveInput on trigger did not receive pointer input")
+	}
+
+	if err := tt.Click("Open"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if opens != 1 || !state.IsOpen() {
+		t.Fatalf("fresh click on trigger failed to open panel: opens=%d open=%v", opens, state.IsOpen())
 	}
 }

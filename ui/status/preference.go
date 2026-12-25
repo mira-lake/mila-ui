@@ -135,7 +135,7 @@ func (f *PreferenceField[T]) Refresh() {
 
 // Edit invalidates older receipts, including when the user returns to an old value.
 func (f *PreferenceField[T]) Edit(v T) {
-	if f == nil {
+	if f == nil || f.ReadOnly {
 		return
 	}
 	if state, ok := f.saves.Edit(statuscore.SaveState(f.State)); ok {
@@ -149,7 +149,7 @@ func (f *PreferenceField[T]) Edit(v T) {
 // Begin captures this exact draft version; unknown results must be reconciled by
 // the host with this original token rather than automatically dispatched again.
 func (f *PreferenceField[T]) Begin(op string) PreferenceChange {
-	if f == nil {
+	if f == nil || f.ReadOnly {
 		return PreferenceChange{}
 	}
 	r, ok := f.saves.Begin(statuscore.PreferenceRef(f.Ref), f.ID, op, f.Version, f.Value, statuscore.SaveState(f.State))

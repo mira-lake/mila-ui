@@ -710,6 +710,9 @@ func (st *cardController) syncLeaveGrace() {
 // behavior. Touch-only environments without any hover-capable pointer skip
 // hover activation so tapping the trigger performs its primary action directly.
 //
+// HoverCard uses the anchor's single ui.Element.ObserveInput slot. Attach
+// additional native input observers to an enclosing element.
+//
 // By default content is read-only (RoleTooltip with KeepFocus and DescribedBy).
 // Set Options.Interactive to true for slow hover intelligence cards that host
 // a small clickable action such as opening a detail panel.

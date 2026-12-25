@@ -245,3 +245,53 @@ func TestGaugeThreeThemeContrast(t *testing.T) {
 		}
 	}
 }
+
+func TestGaugeTextAttrsFollowLiveThemeFontAndMode(t *testing.T) {
+	subTheme := ui.NewSignal(theme.Theme(false))
+	thresholds := []gauge.GaugeThreshold{
+		{From: 50, Tone: gauge.Warning, Label: "High"},
+	}
+	var ctx *ui.Context
+	tt := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.Themed(subTheme).Children(func() {
+			gauge.Gauge(72.0, gauge.Options{
+				Thresholds: func() []gauge.GaugeThreshold { return thresholds },
+			})
+		})
+	}, testkit.WithSize(240, 240), testkit.WithReduceMotion(true))
+	tt.Frame()
+
+	textSys := ctx.TextSystem()
+	if textSys == nil {
+		t.Fatal("missing window TextSystem")
+	}
+
+	lightSnap := tt.SnapshotRGBA()
+	madeBefore := textSys.LayoutsMade()
+
+	// Switching mode with identical font/sizes repaints colors without reshaping text layouts.
+	dark := theme.Theme(true)
+	dark.Font = subTheme.Peek().Font
+	subTheme.Set(dark)
+	tt.Frame()
+	if testkit.ImagesEqual(lightSnap, tt.SnapshotRGBA()) {
+		t.Fatal("dark theme override did not repaint gauge pixels")
+	}
+	if got := textSys.LayoutsMade(); got != madeBefore {
+		t.Fatalf("mode-only theme switch reshaped text: LayoutsMade %d -> %d", madeBefore, got)
+	}
+
+	// Switching font family updates the value-typed attr cache and reshapes both readout and caption.
+	madeBefore = textSys.LayoutsMade()
+	mono := *dark
+	mono.Font = "monospace"
+	if dark.Font == "monospace" {
+		mono.Font = "sans-serif"
+	}
+	subTheme.Set(&mono)
+	tt.Frame()
+	if reshaped := textSys.LayoutsMade() - madeBefore; reshaped != 2 {
+		t.Fatalf("font switch reshaped %d layouts, want 2 (readout + caption)", reshaped)
+	}
+}

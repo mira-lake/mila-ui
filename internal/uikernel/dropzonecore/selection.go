@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // AutoIDPrefix is the prefix used for generated dropzone item IDs.
@@ -55,7 +57,7 @@ func (e *Entry) NormalizeRestored() {
 		e.MIMEType = InferMIMEType(e.Name)
 	}
 	e.Category = ClassifyFile(e.Name, e.MIMEType)
-	e.Progress = ClampPercent(e.Progress)
+	e.Progress = kernelbase.Clamp32(e.Progress, 0, 100)
 	if e.Status == StatusUploaded {
 		e.Progress = 100
 	}
@@ -75,6 +77,11 @@ type ReplaceIDPlan struct {
 	gen     uint64
 }
 
+type retiringBatch struct {
+	token   uint64
+	cancels map[string]func()
+}
+
 // Store owns the UI-independent selection items, identity allocator, upload
 // epoch and cancellation registry, stashed selections, and feedback/focus state
 // for one file dropzone. The zero value is ready for use.
@@ -82,7 +89,8 @@ type Store struct {
 	items        []Entry
 	itemsGen     uint64
 	cancels      map[string]func()
-	retiring     []map[string]func()
+	retiring     []retiringBatch
+	nextRetireID uint64
 	nextID       uint64
 	epoch        uint64
 	nextEpoch    uint64
@@ -402,11 +410,24 @@ func (s *Store) BeginReplace() (oldCancels map[string]func(), finish func()) {
 	s.clearPendingFocus()
 	oldCancels = s.DetachUploads()
 	if len(oldCancels) > 0 {
-		s.retiring = append(s.retiring, oldCancels)
+		s.nextRetireID++
+		tok := s.nextRetireID
+		s.retiring = append(s.retiring, retiringBatch{token: tok, cancels: oldCancels})
+		done := false
 		return oldCancels, func() {
-			last := len(s.retiring) - 1
-			s.retiring[last] = nil
-			s.retiring = s.retiring[:last]
+			if done {
+				return
+			}
+			done = true
+			for i := len(s.retiring) - 1; i >= 0; i-- {
+				if s.retiring[i].token == tok {
+					copy(s.retiring[i:], s.retiring[i+1:])
+					last := len(s.retiring) - 1
+					s.retiring[last] = retiringBatch{}
+					s.retiring = s.retiring[:last]
+					return
+				}
+			}
 		}
 	}
 	return oldCancels, func() {}
@@ -465,20 +486,4 @@ func (s *Store) MarkClosed() bool {
 	s.closed = true
 	s.advanceEpoch()
 	return true
-}
-
-// closeStore closes the store, clears live items, cancels all live and stashed
-// uploads, and passes each stashed auxiliary payload to retireStashedAux.
-func (s *Store) closeStore(retireStashedAux func(any)) {
-	if !s.MarkClosed() {
-		return
-	}
-	s.ClearItems()
-	CancelUploads(s.DetachUploads())
-	s.DiscardAllStashed(func(aux any, cancels map[string]func()) {
-		if retireStashedAux != nil {
-			retireStashedAux(aux)
-		}
-		CancelUploads(cancels)
-	})
 }

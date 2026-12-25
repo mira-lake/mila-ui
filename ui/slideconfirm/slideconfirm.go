@@ -59,8 +59,6 @@ type Options struct {
 	// Threshold overrides the normalized travel fraction in [0.55, 0.98] required
 	// to arm confirmation (defaults to 0.88).
 	Threshold float32
-	// TargetKey identifies the stable business target bound to this control.
-	TargetKey string
 	// Busy reflects host-owned in-flight execution, blocks re-entry, and exposes
 	// native accessibility busy semantics without claiming completion.
 	Busy prop.Bool

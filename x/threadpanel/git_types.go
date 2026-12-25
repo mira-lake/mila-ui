@@ -223,7 +223,6 @@ type GitState struct {
 	// DetailOpen tracks narrow-mode drill-down into the selected commit detail.
 	DetailOpen bool
 
-	baseSelected      string
 	actionMenu        menu.ActionMenuState
 	viewportHandle    ui.Element
 	commitsListHandle ui.Element

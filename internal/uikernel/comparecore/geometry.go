@@ -199,7 +199,7 @@ func ComputeDividerLayout(in DividerLayoutInput) DividerLayout {
 	shown := clamp01(in.Shown)
 	hover := clamp01(in.Hover)
 	press := clamp01(in.Press)
-	radius := SanitizeRadius(in.Radius)
+	radius := kernelbase.ClampNonNeg32(in.Radius)
 	focusWidth := sanitizeFocusWidth(in.FocusWidth)
 	focusOffset := sanitizeFocusOffset(in.FocusOffset)
 

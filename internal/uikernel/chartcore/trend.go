@@ -5,6 +5,8 @@ import (
 	"math"
 	"sort"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // AreaMode chooses baseline overlay fills, signed stacking, or 0..1 normalized shares.
@@ -355,7 +357,7 @@ func (s *TrendState) FooterStatus(isNormalized bool) (messageKey string, hasMark
 func (s *TrendState) LineScale(domain Range, hasDomain bool, thresholdValues []float64, format func(float64) string) (Linear, []Tick) {
 	extent := s.extent
 	for _, tv := range thresholdValues {
-		if IsFinite(tv) && math.Abs(tv) <= MaxDrawableValue {
+		if kernelbase.IsFinite64(tv) && math.Abs(tv) <= MaxDrawableValue {
 			extent.Include(tv)
 		}
 	}
@@ -497,7 +499,7 @@ func (s *TrendState) AreaGeometry(mode AreaMode) *AreaGeometry {
 		// Missing components break their whole stack. Only complete stacks
 		// need numeric headroom, since no part of a gap is drawn.
 		for i, total := range g.Total {
-			if g.Complete[i] && (!IsFinite(total) || math.Abs(total) > MaxDrawableValue) {
+			if g.Complete[i] && (!kernelbase.IsFinite64(total) || math.Abs(total) > MaxDrawableValue) {
 				g.Valid = false
 			}
 		}
@@ -516,7 +518,7 @@ func (s *TrendState) AreaGeometry(mode AreaMode) *AreaGeometry {
 				}
 				// A small signed sum does not bound either side of a stack.
 				for _, bound := range [2]float64{segment.Lo, segment.Hi} {
-					if !IsFinite(bound) || math.Abs(bound) > MaxDrawableValue {
+					if !kernelbase.IsFinite64(bound) || math.Abs(bound) > MaxDrawableValue {
 						g.Valid = false
 					}
 				}
@@ -542,7 +544,7 @@ func (g *AreaGeometry) Scale(mode AreaMode, domain Range, hasDomain bool, thresh
 	}
 	lo, hi := g.Lo, g.Hi
 	for _, tv := range thresholdValues {
-		if IsFinite(tv) && math.Abs(tv) <= MaxDrawableValue {
+		if kernelbase.IsFinite64(tv) && math.Abs(tv) <= MaxDrawableValue {
 			lo, hi = min(lo, tv), max(hi, tv)
 		}
 	}
@@ -702,7 +704,7 @@ func FilterThresholds(dst []VisibleThreshold, values []float64, labels []string,
 	n := min(len(values), len(labels))
 	for i := range n {
 		v := values[i]
-		if !IsFinite(v) || v < scale.Lo || v > scale.Hi {
+		if !kernelbase.IsFinite64(v) || v < scale.Lo || v > scale.Hi {
 			continue
 		}
 		dst = append(dst, VisibleThreshold{

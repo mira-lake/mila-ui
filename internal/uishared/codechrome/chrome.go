@@ -313,7 +313,7 @@ func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidt
 		// constants from this panel's watch so the bar keeps one style layer.
 		bar.Style(s.Position(s.Absolute), s.Attach(s.AnchorTopEnd, s.AnchorTopEnd), s.Margin(0))
 		type anchor struct{ top, end, width float32 }
-		ui.Watch(func() anchor {
+		readers.WatchFunc(func() anchor {
 			tok := tokens.Get()
 			var t *ui.Theme
 			if tok != nil {
@@ -342,7 +342,7 @@ func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidt
 			return anchor{topInset, rightInset, panelW}
 		}, func(a, _ anchor) {
 			bar.Style(s.Top(a.top), s.InsetEnd(a.end), s.Width(a.width), s.MaxWidth(a.width))
-		})
+		}, func(a, b anchor) bool { return a == b })
 	}
 	p.buildFindBar(panel, f, findLayout{}, step)
 }

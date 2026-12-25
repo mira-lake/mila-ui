@@ -391,3 +391,23 @@ func TestActivityTerrainSelectionFeedback(t *testing.T) {
 		t.Fatal("reset left stale feedback")
 	}
 }
+
+func TestActivityTerrain02ExplainsCameraFocusAndSelectedReading(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.locale = lang
+			s.RestoreBrowserLocation("#components/ActivityTerrain-02")
+			tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+			tt.SetLocale(lang)
+			tt.Frame()
+
+			note := terrainCopy(lang, "FocusReadingNote")
+			if note == "" || !tt.HasText(note) {
+				t.Fatalf("ActivityTerrain-02 missing focus/reading explanation %q; texts=%v", note, tt.Texts())
+			}
+		})
+	}
+}

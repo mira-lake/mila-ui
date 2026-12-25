@@ -402,6 +402,9 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 	d.gen++
 	myGen := d.gen
 
+	// Start confirmation from the event queue so repeated requests do
+	// not add frame-loop cleanups to the caller's reactive owner. A reset
+	// before the next frame retires the request without starting a loop.
 	probe := ensureAnchorProbe(c, anchor)
 	if probe == nil {
 		// Leaf anchor: fail closed unless the caller supplies an effective
@@ -414,37 +417,42 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 		// Mark anchor dirty so the next frame does not short-circuit before
 		// afterFrame updates InView on a freshly created watcher.
 		anchor.Repaint()
-		step := 0
-		var loop *ui.FrameLoop
-		loop = ui.OnFrame(func(_ ui.Frame) bool {
+		c.Post(func() {
 			if d.gen != myGen || !d.confirming {
-				if d.confirmLoop == loop {
-					d.confirmLoop = nil
-				}
-				return false
+				return
 			}
-			if step == 0 {
-				step = 1
-				// Wait for one full layout/paint/checkInView pass to finish.
-				return true
-			}
-			if d.confirmLoop == loop {
-				d.confirmLoop = nil
-			}
-			d.stopTimers()
-			d.confirming = false
-			if anchor.Valid() && !c.WindowHidden().Peek() && !opts.Disabled.Peek() && inView.Peek() {
-				if life := lookupAnchorLifecycle(c, anchor); life == nil || life.Peek() {
-					if onReady != nil {
-						onReady()
+			step := 0
+			var loop *ui.FrameLoop
+			loop = ui.OnFrame(func(_ ui.Frame) bool {
+				if d.gen != myGen || !d.confirming {
+					if d.confirmLoop == loop {
+						d.confirmLoop = nil
 					}
 					return false
 				}
-			}
-			d.suppressed = true
-			return false
+				if step == 0 {
+					step = 1
+					// Wait for one full layout/paint/checkInView pass to finish.
+					return true
+				}
+				if d.confirmLoop == loop {
+					d.confirmLoop = nil
+				}
+				d.stopTimers()
+				d.confirming = false
+				if anchor.Valid() && !c.WindowHidden().Peek() && !opts.Disabled.Peek() && inView.Peek() {
+					if life := lookupAnchorLifecycle(c, anchor); life == nil || life.Peek() {
+						if onReady != nil {
+							onReady()
+						}
+						return false
+					}
+				}
+				d.suppressed = true
+				return false
+			})
+			d.confirmLoop = loop
 		})
-		d.confirmLoop = loop
 		return false
 	}
 
@@ -481,31 +489,37 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 	})
 
 	probe.repaint()
-	step := 0
-	var loop *ui.FrameLoop
-	loop = ui.OnFrame(func(_ ui.Frame) bool {
-		if d.gen != myGen || !d.confirming {
+	c.Post(func() {
+		// A paint may already have detached the listener and posted onReady.
+		if d.gen != myGen || !d.confirming || d.unlistenProbe == nil {
+			return
+		}
+		step := 0
+		var loop *ui.FrameLoop
+		loop = ui.OnFrame(func(_ ui.Frame) bool {
+			if d.gen != myGen || !d.confirming {
+				if d.confirmLoop == loop {
+					d.confirmLoop = nil
+				}
+				return false
+			}
+			if step == 0 {
+				step = 1
+				// Ensure the probe paints during this frame; if it is visible and
+				// enabled, probe.listen fires during paint and stops this loop.
+				probe.repaint()
+				return true
+			}
+			// Reaching the next frame without probe.Draw running means anchor did
+			// not paint (hidden, clipped, offscreen, or removed).
 			if d.confirmLoop == loop {
 				d.confirmLoop = nil
 			}
+			d.cancelAsSuppressed()
 			return false
-		}
-		if step == 0 {
-			step = 1
-			// Ensure the probe paints during this frame; if it is visible and
-			// enabled, probe.listen fires during paint and stops this loop.
-			probe.repaint()
-			return true
-		}
-		// Reaching the next frame without probe.Draw running means anchor did
-		// not paint (hidden, clipped, offscreen, or removed).
-		if d.confirmLoop == loop {
-			d.confirmLoop = nil
-		}
-		d.cancelAsSuppressed()
-		return false
+		})
+		d.confirmLoop = loop
 	})
-	d.confirmLoop = loop
 	return false
 }
 
@@ -542,11 +556,6 @@ type ActionRevealOptions struct {
 	ReduceMotionReader ui.Reader[bool]
 }
 
-type actionRevealEnv struct {
-	visible bool
-	snap    bool
-}
-
 // ApplyActionReveal reveals actions with a calm paint-only opacity fade while
 // host is hovered (via opts.HoverHub or opts.HoveredReader), has keyboard focus
 // within, or Revealed is true. It never overwrites host.OnHover, preserves the
@@ -567,40 +576,26 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	hostPaintDis := ui.NewSignal(false)
-	actionsPaintDis := ui.NewSignal(false)
-
-	var hostProbe, actionsProbe *anchorProbe
-	if host.Valid() {
-		hostProbe = ensureAnchorProbe(c, host)
-		if hostProbe != nil {
-			unlisten := hostProbe.listen(c, func(d bool) {
-				if !alive || d == hostPaintDis.Peek() {
+	watchDisabled := func(probe *anchorProbe) *ui.Signal[bool] {
+		disabled := ui.NewSignal(probe != nil && probe.disabled)
+		if probe != nil {
+			ui.OnCleanup(probe.listen(c, func(d bool) {
+				if !alive || d == disabled.Peek() {
 					return
 				}
 				c.Post(func() {
 					if alive {
-						hostPaintDis.Set(d)
+						disabled.Set(d)
 					}
 				})
-			})
-			ui.OnCleanup(unlisten)
+			}))
 		}
+		return disabled
 	}
-	actionsProbe = ensureAnchorProbe(c, actions)
-	if actionsProbe != nil {
-		unlisten := actionsProbe.listen(c, func(d bool) {
-			if !alive || d == actionsPaintDis.Peek() {
-				return
-			}
-			c.Post(func() {
-				if alive {
-					actionsPaintDis.Set(d)
-				}
-			})
-		})
-		ui.OnCleanup(unlisten)
-	}
+	hostProbe := ensureAnchorProbe(c, host)
+	actionsProbe := ensureAnchorProbe(c, actions)
+	hostPaintDis := watchDisabled(hostProbe)
+	actionsPaintDis := watchDisabled(actionsProbe)
 
 	var hoveredReader ui.Reader[bool]
 	if !readers.IsNil(opts.HoveredReader) {
@@ -660,8 +655,12 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 		shieldHidden = ui.NewSignal(initVisible)
 	}
 
+	const (
+		revealVisible = 1 << iota
+		revealSnap
+	)
 	initialized := false
-	ui.Watch(func() actionRevealEnv {
+	readers.WatchInt(func() int {
 		vis := visible.Get()
 		hid := hidden.Get()
 		iv := actionsInView.Get()
@@ -670,13 +669,19 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 		aDis := actionsPaintDis.Get()
 		optDis := readBoolOpt(opts.Disabled, opts.DisabledReader)
 		dis := optDis || hDis || aDis
-		return actionRevealEnv{
-			visible: vis,
-			snap:    red || dis || hid || !iv,
+		var bits int
+		if vis {
+			bits |= revealVisible
 		}
-	}, func(next, _ actionRevealEnv) {
+		if red || dis || hid || !iv {
+			bits |= revealSnap
+		}
+		return bits
+	}, func(next, _ int) {
+		nextVisible := next&revealVisible != 0
+		nextSnap := next&revealSnap != 0
 		target := float32(0)
-		if next.visible {
+		if nextVisible {
 			target = 1
 		}
 		if !initialized {
@@ -685,7 +690,7 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 			return
 		}
 		if shieldHidden != nil {
-			if next.visible {
+			if nextVisible {
 				// Defer dropping the pointer shield until the next event turn
 				// so a same-turn unhovered pointer press cannot activate an
 				// action before it has revealed, while hover-then-click works
@@ -699,7 +704,7 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 				shieldHidden.Set(false)
 			}
 		}
-		if next.snap {
+		if nextSnap {
 			paintutil.Snap(opacityAnim, target)
 			return
 		}

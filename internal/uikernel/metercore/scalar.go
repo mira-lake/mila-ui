@@ -112,11 +112,6 @@ func FinitePositive32(v float32) bool {
 	return kernelbase.PosFinite32(v)
 }
 
-// ClampFloat32 limits v to [lo, hi], returning lo when hi < lo or v is NaN.
-func ClampFloat32(v, lo, hi float32) float32 {
-	return kernelbase.Clamp32(v, lo, hi)
-}
-
 // Clamp01 limits finite v to [0, 1] and maps non-finite or non-positive values to zero.
 func Clamp01(v float64) float64 {
 	return kernelbase.Clamp01_64(v)
@@ -154,7 +149,7 @@ func ClampPoolSize(size, fallback float32) float32 {
 	if !FinitePositive32(size) {
 		return fallback
 	}
-	return ClampFloat32(size, MinPoolSize, MaxPoolSize)
+	return kernelbase.Clamp32(size, MinPoolSize, MaxPoolSize)
 }
 
 // UsageValid reports whether used and limit form a valid non-negative ratio

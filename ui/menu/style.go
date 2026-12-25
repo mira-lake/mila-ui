@@ -190,7 +190,7 @@ func StyleMenuItem(item ui.Element) ui.Element {
 	host := observeMenuTarget(item, true)
 	// Let the native press style follow capture even when the release is
 	// outside. Styling a caller's element must not install input handlers.
-	styleMenuItemReactive(item, host.tokens, host.effDis, nil, nil, nil)
+	styleMenuItemReactive(item, host.tokens, host.effDis, nil, nil, nil, nil)
 	return item
 }
 
@@ -224,6 +224,7 @@ func styleMenuItemReactive(
 	tokens ui.Reader[*theme.Tokens],
 	disabled ui.Reader[bool],
 	pressed ui.Reader[bool],
+	subOpen ui.Reader[bool],
 	selection func() (selected, separateFocus bool),
 	extraStyle func(tok *theme.Tokens, res menucore.ItemStyleResult) s.Attr,
 ) {
@@ -259,7 +260,7 @@ func styleMenuItemReactive(
 		if selection != nil && !dis {
 			sel, separateFocus = selection()
 		}
-		hi := item.Focused() && !dis
+		hi := (item.Focused() || readers.Flag(subOpen)) && !dis
 		pr := readers.Flag(pressed) && !dis
 		res := menucore.ResolveItemStyle(&pal, sel, hi, pr, dis)
 

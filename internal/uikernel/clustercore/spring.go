@@ -198,18 +198,24 @@ func (m *ClusterMotion) SyncIDs(open bool, ids []string, instant bool) {
 	}
 
 	if !kernelbase.StringsEqual(m.ItemIDs, ids) {
-		prevByID := make(map[string]SpringTrack, len(m.Items))
+		prevTarget := 0.0
+		if m.Open {
+			prevTarget = 1.0
+		}
+		var prevTrack kernelbase.OccurrenceTracker
+		prevByID := make(map[kernelbase.IdentityKey]SpringTrack, len(m.Items))
 		for i, id := range m.ItemIDs {
 			if id != "" && i < len(m.Items) {
-				prevByID[id] = m.Items[i]
+				prevByID[prevTrack.Next(id)] = m.Items[i]
 			}
 		}
+		var nextTrack kernelbase.OccurrenceTracker
 		nextItems := make([]SpringTrack, count)
 		nextIDs := make([]string, count)
 		for i, id := range ids {
 			nextIDs[i] = id
 			if id != "" {
-				if existing, ok := prevByID[id]; ok {
+				if existing, ok := prevByID[nextTrack.Next(id)]; ok {
 					nextItems[i] = existing
 					continue
 				}
@@ -217,7 +223,7 @@ func (m *ClusterMotion) SyncIDs(open bool, ids []string, instant bool) {
 				nextItems[i] = m.Items[i]
 				continue
 			}
-			nextItems[i].Snap(target)
+			nextItems[i].Snap(prevTarget)
 		}
 		m.ItemIDs = nextIDs
 		m.Items = nextItems
@@ -277,6 +283,9 @@ func (m *ClusterMotion) SnapIDs(open bool, ids []string) {
 	if cap(m.ItemIDs) < count {
 		m.ItemIDs = make([]string, count)
 	} else {
+		if count < cap(m.ItemIDs) {
+			clear(m.ItemIDs[count:cap(m.ItemIDs)])
+		}
 		m.ItemIDs = m.ItemIDs[:count]
 	}
 	for i := range count {

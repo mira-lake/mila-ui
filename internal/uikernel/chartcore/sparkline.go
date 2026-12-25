@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // SparklineKind selects line-curve versus micro-bar sparkline marks.
@@ -192,7 +194,7 @@ func (s *SparklineState) Inspect(id string) bool {
 // for inline, headered, or bare sparklines.
 func SparklineDefaultDimensions(width, height, readoutW float32, inline, showHeader bool) (plotW, plotH, outReadoutW float32) {
 	plotH = height
-	if !FinitePositive(plotH) {
+	if !kernelbase.PosFinite32(plotH) {
 		switch {
 		case inline:
 			plotH = 24
@@ -203,7 +205,7 @@ func SparklineDefaultDimensions(width, height, readoutW float32, inline, showHea
 		}
 	}
 	plotW = width
-	if !FinitePositive(plotW) {
+	if !kernelbase.PosFinite32(plotW) {
 		if inline {
 			plotW = 88
 		} else {
@@ -211,7 +213,7 @@ func SparklineDefaultDimensions(width, height, readoutW float32, inline, showHea
 		}
 	}
 	outReadoutW = readoutW
-	if !FinitePositive(outReadoutW) {
+	if !kernelbase.PosFinite32(outReadoutW) {
 		outReadoutW = 0
 	}
 	return plotW, plotH, outReadoutW
@@ -288,7 +290,7 @@ func (g *SparklineGeomCache) Compute(s *SparklineState, kind SparklineKind, incl
 
 	lo, hi, known := 0.0, 0.0, false
 	for _, p := range points {
-		if !IsFinite(p.Value) {
+		if !kernelbase.IsFinite64(p.Value) {
 			continue
 		}
 		if !known {
@@ -331,7 +333,7 @@ func (g *SparklineGeomCache) Compute(s *SparklineState, kind SparklineKind, incl
 	}
 
 	y := NewLinear(lo, hi)
-	base := Clamp01(y.At(0))
+	base := kernelbase.Clamp01(y.At(0))
 	hasDiverging := known && y.Lo < 0 && y.Hi > 0
 	*g = SparklineGeomCache{
 		Valid:       true,
@@ -378,7 +380,7 @@ func ProjectSparklineBars(dst []SparklineBarMark, m *SparklineMotionState, r, pl
 	}
 	curBase := m.InterpolateBase(dq)
 	layout := SparklineBarLayout{
-		BaselineY: PlotY(plot, Clamp01(curBase)),
+		BaselineY: PlotY(plot, kernelbase.Clamp01(curBase)),
 	}
 
 	slotW := plot.W / float32(n)
@@ -409,8 +411,8 @@ func ProjectSparklineBars(dst []SparklineBarMark, m *SparklineMotionState, r, pl
 			continue
 		}
 
-		bFrac := Clamp01(pt.Base)
-		yFrac := Clamp01(pt.Y)
+		bFrac := kernelbase.Clamp01(pt.Base)
+		yFrac := kernelbase.Clamp01(pt.Y)
 		yBase := PlotY(plot, bFrac)
 		yVal := PlotY(plot, yFrac)
 		delta := yVal - yBase

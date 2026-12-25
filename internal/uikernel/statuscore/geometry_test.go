@@ -150,3 +150,43 @@ func TestPlaceBarTooltipAvoidsLegendsAndClampsEdges(t *testing.T) {
 		t.Fatalf("tight viewport escaped edges: %+v", got)
 	}
 }
+
+func TestBarGeometryAtAndTooltipRejectNonFiniteInputs(t *testing.T) {
+	nan := float32(math.NaN())
+	inf := float32(math.Inf(1))
+
+	// At must return -1 for NaN/Inf coordinates in both LTR and RTL.
+	gLTR := BarLayout{Count: 5, Scale: 1, VisualHeight: 16}.Geometry(Rect{X: 0, Y: 0, W: 100, H: 20})
+	gRTL := BarLayout{Count: 5, Scale: 1, VisualHeight: 16, RTL: true}.Geometry(Rect{X: 0, Y: 0, W: 100, H: 20})
+	for _, bad := range []float32{nan, inf, -inf} {
+		if got := gLTR.At(bad, 10); got != -1 {
+			t.Fatalf("gLTR.At(%v, 10) = %d, want -1", bad, got)
+		}
+		if got := gLTR.At(10, bad); got != -1 {
+			t.Fatalf("gLTR.At(10, %v) = %d, want -1", bad, got)
+		}
+		if got := gRTL.At(bad, bad); got != -1 {
+			t.Fatalf("gRTL.At(%v, %v) = %d, want -1", bad, bad, got)
+		}
+	}
+
+	// Geometry must reject non-finite rects and sanitize non-finite layout dimensions.
+	if g := (BarLayout{Count: 4, Scale: 1, VisualHeight: 16}).Geometry(Rect{X: nan, Y: 0, W: 100, H: 20}); g.Count() != 0 {
+		t.Fatalf("Geometry(X=NaN) Count = %d, want 0", g.Count())
+	}
+	if g := (BarLayout{Count: 4, Scale: 1, VisualHeight: 16}).Geometry(Rect{X: 0, Y: 0, W: inf, H: 20}); g.Count() != 0 {
+		t.Fatalf("Geometry(W=+Inf) Count = %d, want 0", g.Count())
+	}
+	gSan := BarLayout{Count: 4, Scale: 1, VisualHeight: nan, MicroRadius: nan, GapWidth: nan}.Geometry(Rect{X: 0, Y: 0, W: 100, H: 20})
+	r0 := gSan.Rect(0)
+	if math.IsNaN(float64(r0.Y)) || math.IsNaN(float64(r0.H)) || math.IsNaN(float64(gSan.Radius)) {
+		t.Fatalf("Geometry leaked NaN from layout fields: rect=%+v radius=%v", r0, gSan.Radius)
+	}
+
+	// PlaceBarTooltip must return finite coordinates even on non-finite inputs.
+	tp := PlaceBarTooltip(Rect{X: nan, Y: 10, W: inf, H: 20}, 400, 300, nan, nan, nan, nan, nan, []Rect{{X: nan, Y: 10, W: 20, H: 20}})
+	if math.IsNaN(float64(tp.Left)) || math.IsNaN(float64(tp.Top)) || math.IsNaN(float64(tp.MaxWidth)) ||
+		math.IsInf(float64(tp.Left), 0) || math.IsInf(float64(tp.Top), 0) || math.IsInf(float64(tp.MaxWidth), 0) {
+		t.Fatalf("PlaceBarTooltip leaked non-finite values: %+v", tp)
+	}
+}

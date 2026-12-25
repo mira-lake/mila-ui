@@ -30,7 +30,7 @@ var tryOnDeferredRows = []tryOnDeferredRowSpec{
 	{label: "Brand", role: func(t *uitheme.Tokens) (style.Color, style.Color) { return t.Brand.Primary, t.Accent.Brand.Mark }},
 }
 
-func renderTryOnDeferredList(state *foundationTryOnCardState, presetName, locale string) {
+func renderTryOnDeferredList(state *foundationTryOnCardState, presetName, locale string, compact func() bool) {
 	tokens := uitheme.TokensOf()
 	query := ui.NewMemo(func() string { return strings.ToLower(strings.TrimSpace(state.query.Get())) })
 	// Role names stay unique and stable across filters.
@@ -78,10 +78,17 @@ func renderTryOnDeferredList(state *foundationTryOnCardState, presetName, locale
 		}
 	})
 
-	title := foundationCopy(locale, "TryOnDeferredListTitle")
+	fullTitle := foundationCopy(locale, "TryOnDeferredListTitle")
+	compactTitle := foundationCopy(locale, "TryOnDeferredListTitleCompact")
+	visibleTitle := func() string {
+		if compact != nil && compact() {
+			return compactTitle
+		}
+		return fullTitle
+	}
 	ui.Column().Key("deferred-list-wrap").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center), style.Gap(6)).Children(func() {
-			ui.Text(title).Style(tryOnMicro(), style.FontWeight(style.Semibold), style.TextColor(uitheme.Color(foundationTertiary)), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+			ui.Text(visibleTitle).Style(tryOnMicro(), style.FontWeight(style.Semibold), style.TextColor(uitheme.Color(foundationTertiary)), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 			ui.Show(textDiffers(query, ""), func() {
 				foundationLiveText(func() string { return fmt.Sprintf("%d/%d", len(getFiltered()), len(tryOnDeferredRows)) }, uitheme.TextMono, foundationTertiary).Style(style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 			})
@@ -103,7 +110,7 @@ func renderTryOnDeferredList(state *foundationTryOnCardState, presetName, locale
 					}
 				}).RowHeight(24).Select(state.selectedRow).SelectionColor(style.Transparent).
 					RowLabel(stringKey).
-					Label(presetName+" · "+title).
+					Label(presetName+" · "+fullTitle).
 					Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
 					TrackScroll(state.scroll)
 			})

@@ -277,9 +277,9 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 	}
 	effDisabled := paintutil.EffectiveDisabled(root)
 	width := root.Size()
-	narrow := func() bool { w := width.Get().Width; return w > 0 && w < 560 }
+	narrow := ui.NewMemo(func() bool { w := width.Get().Width; return w > 0 && w < 560 })
 	narrowPeek := func() bool { w := width.Peek().Width; return w > 0 && w < 560 }
-	wide := func() bool { return o.ShowSummary && width.Get().Width >= 880 }
+	wide := ui.NewMemo(func() bool { return o.ShowSummary && width.Get().Width >= 880 })
 	hasData := ui.NewMemo(func() bool { return s.revSig.Get() != 0 })
 	coverage := ui.NewMemo(func() int { s.revSig.Get(); return s.summary.KnownHours })
 	ownUnavailable := func() bool {
@@ -318,15 +318,20 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 		if key.Key != ui.KeyEscape || key.Mods != 0 || unavailablePeek() {
 			return false
 		}
-		m.keyboard = true
 		if m.Fly >= 0 || m.Target.Zoom != 1 || m.Target.X != 0 || m.Target.Z != 0 {
+			m.keyboard = true
 			m.returnToWeek()
-		} else {
+			m.refresh()
+			return true
+		}
+		if m.Highlight >= 0 || s.Selected != "" {
+			m.keyboard = true
 			m.Highlight = -1
 			m.setSelected(s, "")
+			m.refresh()
+			return true
 		}
-		m.refresh()
-		return true
+		return false
 	})
 	root.Children(func() {
 		ui.Row().Style(mygostyle.Wrap(true), mygostyle.Gap(theme.SpaceInline), mygostyle.Align(mygostyle.Center)).Children(func() {
@@ -360,22 +365,34 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 		})
 		ui.Show(hasData, func() {
 			ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(24), mygostyle.Align(mygostyle.Stretch), mygostyle.Dynamic(func() mygostyle.Attr {
-				if wide() {
+				if wide.Get() {
 					return mygostyle.Direction(mygostyle.Horizontal)
 				}
 				return mygostyle.Direction(mygostyle.Vertical)
 			})).Children(func() {
 				ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(theme.SpaceInline), mygostyle.Dynamic(func() mygostyle.Attr {
-					if wide() {
+					if wide.Get() {
 						return mygostyle.Width(mygostyle.Auto)
 					}
 					return mygostyle.Width(mygostyle.Fill)
 				})).Children(func() {
-					m.stage(s, o, narrow, narrowPeek, reduced, effDisabled, ownUnavailable, unavailablePeek, change)
+					m.stage(s, o, narrow.Get, narrowPeek, reduced, effDisabled, ownUnavailable, unavailablePeek, change)
 					mountTerrainLegend(c, tokens, o.Color, coverage)
 				})
 				if o.ShowSummary {
-					ui.Dynamic(func() { terrainSummary(s, o, m, wide(), narrow(), ownUnavailable, unavailablePeek, s.revSig) })
+					summaryMode := ui.NewMemo(func() uint8 {
+						var mode uint8
+						if wide.Get() {
+							mode |= 1
+						}
+						if narrow.Get() {
+							mode |= 2
+						}
+						return mode
+					})
+					ui.DynamicOn(summaryMode.Get, func(mode uint8) {
+						terrainSummary(s, o, m, mode&1 != 0, mode&2 != 0, ownUnavailable, unavailablePeek, s.revSig)
+					})
 				}
 			})
 		})

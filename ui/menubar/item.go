@@ -204,6 +204,7 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 		}
 		b.hoverSwitchGen++
 		b.openGen++
+		b.quietPointer.Set(true)
 		if b.openID.Peek() == menuID {
 			b.syncing = true
 			b.openID.Set("")

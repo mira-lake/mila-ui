@@ -292,6 +292,11 @@ func MatchFileTreeSig(
 	if view == nil || view.RootCount() == 0 {
 		return len(prev) == 0, 0
 	}
+	if visited == nil {
+		visited = make(map[any]struct{}, view.RootCount())
+	} else {
+		clear(visited)
+	}
 	_, idx, changed, ok := walkFileTreeRoots(view, prev, nil, visited, false)
 	return ok && idx == len(prev), changed
 }
@@ -312,6 +317,11 @@ func BuildFileTreeSigInto(
 		return buf[:0], 0
 	}
 	rootCount := view.RootCount()
+	if visited == nil {
+		visited = make(map[any]struct{}, rootCount)
+	} else {
+		clear(visited)
+	}
 	if cap(buf) < rootCount {
 		buf = make([]FileTreeSig, 0, rootCount)
 		oldLen = 0

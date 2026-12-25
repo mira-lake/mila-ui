@@ -53,6 +53,7 @@ func ObserveDisabled(host ui.Element) ui.Reader[bool] {
 	if !ok {
 		return paintutil.EffectiveDisabled(host)
 	}
+	ui.OnCleanup(leaf.Remove)
 	alive := mount.Alive()
 	size := leaf.Size()
 	return readers.Pair[bool]{

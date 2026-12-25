@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -59,7 +60,7 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 	if s == nil {
 		panic("chart: PieChart requires a non-nil *PieChartState")
 	}
-	if !chartcore.FinitePositive(o.Height) {
+	if !kernelbase.PosFinite32(o.Height) {
 		o.Height = 260
 	}
 	format := o.FormatValue

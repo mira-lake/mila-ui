@@ -181,7 +181,7 @@ func menuFooter(
 					label := func() string { return action().Label }
 					item := parts.Item().Label(label).Disabled(disMemo)
 					pressedSig := trackItemPressed(item)
-					styleMenuItemReactive(item, tokens, disMemo, pressedSig, nil, func(tok *theme.Tokens, _ menucore.ItemStyleResult) s.Attr {
+					styleMenuItemReactive(item, tokens, disMemo, pressedSig, nil, nil, func(tok *theme.Tokens, _ menucore.ItemStyleResult) s.Attr {
 						return s.Of(
 							s.Grow(1),
 							s.MinHeight(34),

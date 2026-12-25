@@ -1,6 +1,10 @@
 package pathpicker
 
-import "github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+import (
+	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+)
 
 func (s *State) invalidateLoad() {
 	s.stopRead()
@@ -14,8 +18,14 @@ func (s *State) Refresh(load func(LoadRequest)) {
 		return
 	}
 	style := pathcore.ResolveStyle(s.style, s.currentDir)
+	splitBase := s.currentDir
+	if strings.TrimSpace(s.inputText) != "" && !pathcore.IsAbsolute(s.inputText, style) && s.relativeBaseDir != "" {
+		splitBase = s.relativeBaseDir
+	}
+	parts := pathcore.SplitInput(s.inputText, splitBase, style)
+	includeHidden := pathcore.ShouldRevealHidden(s.showHidden, parts.Query)
 	defer s.changed()
-	s.requestDirectory(s.currentDir, style, s.showHidden, true, load)
+	s.requestDirectory(s.currentDir, style, includeHidden, true, load)
 }
 
 func (s *State) requestDirectory(dir string, style pathcore.Style, includeHidden, refresh bool, load func(LoadRequest)) {

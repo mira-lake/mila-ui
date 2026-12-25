@@ -8,13 +8,21 @@ import (
 	"github.com/mira-lake/mila-ui/x/meter"
 )
 
-// CapacityBar01 demonstrates a regular single-metric capacity bar.
+// CapacityBar01 demonstrates a regular single-metric capacity bar with an always-visible reading.
 //
 //mila:example CapacityBar-01
 func CapacityBar01() {
-	meter.CapacityBar(62, 100, meter.CapacityBarOptions{
-		Label: prop.Str("Workspace storage"),
-		Text:  prop.Str("62 / 100 GB"),
+	tokens := theme.TokensOf()
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Baseline), style.Gap(theme.SpaceInline)).Children(func() {
+			ui.Text("Workspace storage").Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"), style.FontWeight(style.Medium))
+			ui.Text("62%").Style(style.NoShrink(true), style.FontFeatures("tnum"), style.FontWeight(style.Semibold))
+			ui.Text("62 / 100 GB").Style(style.NoShrink(true), theme.TextRoleStyle(theme.TextCaption), style.TextColor(func() style.Color { return tokens.Get().Text.Tertiary }), style.FontFeatures("tnum"))
+		})
+		meter.CapacityBar(62, 100, meter.CapacityBarOptions{
+			Label: prop.Str("Workspace storage"),
+			Text:  prop.Str("62 / 100 GB"),
+		})
 	})
 }
 
@@ -146,7 +154,7 @@ func ReadingRow05() {
 		Label: prop.Str("Weekly"), ValueLabel: prop.Str("Left"), ValueText: prop.Str("35%"),
 		Meta: prop.Str("Resets in 4d"), MetaWidth: 112,
 		Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
-			Reference: func() *float64 { return &elapsed }, Text: prop.Str("65% used, 40% elapsed")},
+			Reference: func() *float64 { return &elapsed }, Text: prop.Str("Elapsed 40%")},
 	})
 }
 
@@ -155,8 +163,16 @@ func ReadingRow05() {
 //mila:example ReadingRow-06
 func ReadingRow06() {
 	tokens := theme.TokensOf()
-	meter.CapacityLegend(meter.CapacityLegendOptions{
-		Fill: prop.Str("Used"), Reference: prop.Str("Elapsed"),
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
+		meter.CapacityLegend(meter.CapacityLegendOptions{
+			Fill:  prop.Str("Used"),
+			Color: func() style.Color { return tokens.Get().Text.Secondary },
+		})
+		meter.CapacityLegend(meter.CapacityLegendOptions{
+			Fill:      prop.Str("Near limit (≤10% left)"),
+			Reference: prop.Str("Elapsed"),
+			Color:     func() style.Color { return tokens.Get().Status.Warning.Mark },
+		})
 	})
 	primary, weekly := 60.0, 43.0
 	meter.ReadingRow(54, 100, meter.ReadingRowOptions{
@@ -164,6 +180,7 @@ func ReadingRow06() {
 		ValueLabel: prop.Str("Left"), ValueText: prop.Str("46%"),
 		Meta: prop.Str("2h 15m"), MetaWidth: 76,
 		Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
+			Color:     func() style.Color { return tokens.Get().Text.Secondary },
 			Reference: func() *float64 { return &primary }, TextIncludesValue: true, Text: prop.Str("54% used, 60% elapsed")},
 	})
 	meter.ReadingRow(93, 100, meter.ReadingRowOptions{
