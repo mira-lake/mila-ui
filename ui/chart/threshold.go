@@ -42,7 +42,16 @@ func (s *thresholdScratch) fillValues(thresholds []LineChartThreshold) []float64
 	return s.values
 }
 
-func (s *thresholdScratch) filter(thresholds []LineChartThreshold, scale chartcore.Linear, format func(float64) string, t theme.Tokens) []trendThreshold {
+type formattedThresholds struct {
+	items  []chartcore.VisibleThreshold
+	colors []style.Color
+}
+
+type measuredThresholds struct {
+	items []trendThreshold
+}
+
+func (s *thresholdScratch) filterAndFormat(thresholds []LineChartThreshold, scale chartcore.Linear, format func(float64) string) *formattedThresholds {
 	if len(thresholds) == 0 {
 		return nil
 	}
@@ -56,45 +65,63 @@ func (s *thresholdScratch) filter(thresholds []LineChartThreshold, scale chartco
 	if len(s.filtered) == 0 {
 		return nil
 	}
-	visible := make([]trendThreshold, len(s.filtered))
-	for i, f := range s.filtered {
-		src := thresholds[f.Index]
-		rule, ink := src.Color, src.Color
+	items := make([]chartcore.VisibleThreshold, len(s.filtered))
+	copy(items, s.filtered)
+	colors := make([]style.Color, len(items))
+	for i, f := range items {
+		colors[i] = thresholds[f.Index].Color
+	}
+	return &formattedThresholds{items: items, colors: colors}
+}
+
+func measureFormattedThresholds(src *formattedThresholds, t *theme.Tokens) *measuredThresholds {
+	if src == nil || len(src.items) == 0 {
+		return nil
+	}
+	font := style.Of(style.Font(t.Typography.UIFont), style.FontSize(max(float32(10), t.Typography.Micro-.5)), style.FontWeight(500), style.FontFeatures("tnum"))
+	visible := make([]trendThreshold, len(src.items))
+	for i, f := range src.items {
+		rule, ink := src.colors[i], src.colors[i]
 		if rule == (style.Color{}) {
 			rule, ink = t.Chart.Threshold, t.Status.Warning.Text
 		}
-		visible[i] = trendThreshold{value: f.Value, label: f.Label, rule: rule, ink: ink}
+		l := ui.ShapeText(f.Label, font, 0)
+		visible[i] = trendThreshold{
+			value:  f.Value,
+			label:  f.Label,
+			rule:   rule,
+			ink:    ink,
+			width:  float32(math.Ceil(float64(l.Width))) + 14,
+			height: float32(math.Ceil(float64(l.Height))) + 6,
+		}
 	}
-	return visible
+	return &measuredThresholds{items: visible}
 }
 
-// placeThresholds keeps badges above their rules where possible. In descending
-// value order, push collisions down, then pack back from the bottom edge.
-// The returned strip stays clear for labels even while inspecting the last point.
-func (scratch *thresholdScratch) layout(labels []trendThreshold, scale chartcore.Linear, t theme.Tokens, size ui.Size) (float32, bool) {
-	n := len(labels)
+// layoutMeasured places pre-measured threshold badges for size without repeating
+// filtering, formatting, sorting, or text shaping on resize.
+func (scratch *thresholdScratch) layoutMeasured(measured []trendThreshold, scale chartcore.Linear, size ui.Size) ([]trendThreshold, float32, bool) {
+	n := len(measured)
 	if n == 0 {
-		return 0, false
+		return nil, 0, false
 	}
 	scratch.values = chartcore.ResizeSlice(scratch.values, n)
 	scratch.widths = chartcore.ResizeSlice(scratch.widths, n)
 	scratch.heights = chartcore.ResizeSlice(scratch.heights, n)
 	scratch.tops = chartcore.ResizeSlice(scratch.tops, n)
-	font := style.Of(style.Font(t.Typography.UIFont), style.FontSize(max(float32(10), t.Typography.Micro-.5)), style.FontWeight(500), style.FontFeatures("tnum"))
-	for i := range labels {
-		b := &labels[i]
-		l := ui.ShapeText(b.label, font, 0)
-		b.width, b.height = float32(math.Ceil(float64(l.Width)))+14, float32(math.Ceil(float64(l.Height)))+6
+	for i, b := range measured {
 		scratch.values[i], scratch.widths[i], scratch.heights[i] = b.value, b.width, b.height
 	}
 	strip, below := chartcore.LayoutThresholds(scratch.tops, scratch.values, scratch.widths, scratch.heights, scale, size.Width, size.Height, thresholdGap, thresholdInset, readoutMinWidth, trendReadoutInset)
-	for i := range labels {
-		labels[i].top = scratch.tops[i]
+	placed := make([]trendThreshold, n)
+	copy(placed, measured)
+	for i := range placed {
+		placed[i].top = scratch.tops[i]
 	}
-	return strip, below
+	return placed, strip, below
 }
 
-func (b trendThreshold) badge(t theme.Tokens) ui.Element {
+func (b trendThreshold) badge(t *theme.Tokens) ui.Element {
 	bg := theme.Composite(t.Surface.Overlay, t.Surface.Canvas)
 	return ui.Text(b.label).Style(style.FontSize(max(float32(10), t.Typography.Micro-0.5)), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(b.ink), style.Background(bg), style.BorderWidth(1), style.BorderColor(t.Border.Floating), style.Radius(t.Radius.Small), style.Padding(2, 6)).IgnoreInput(true)
 }

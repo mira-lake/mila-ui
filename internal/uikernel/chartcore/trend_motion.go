@@ -133,6 +133,77 @@ func (m *TrendMotionState) StopMotion() {
 	m.Started = time.Time{}
 }
 
+// SelectedX returns the interpolated normalized X coordinate for selected at
+// progress q, preferring the first visible series so crosshair, markers, and
+// floating readout stay aligned during horizontal transitions.
+func (m *TrendMotionState) SelectedX(selected int, q float32) (float32, bool) {
+	if selected < 0 {
+		return 0, false
+	}
+	var fallback *TrendMotionSeries
+	for _, v := range m.Series {
+		if selected >= len(v.To) {
+			continue
+		}
+		if fallback == nil {
+			fallback = v
+		}
+		if v.Hidden {
+			continue
+		}
+		if selected < len(v.From) {
+			return MixTrendPoint(v.From[selected], v.To[selected], q).X, true
+		}
+		return v.To[selected].X, true
+	}
+	if fallback != nil {
+		if selected < len(fallback.From) {
+			return MixTrendPoint(fallback.From[selected], fallback.To[selected], q).X, true
+		}
+		return fallback.To[selected].X, true
+	}
+	return 0, false
+}
+
+// AnimatesX reports whether selected currently has a horizontal X transition in flight.
+func (m *TrendMotionState) AnimatesX(selected int) bool {
+	if selected < 0 || m.Started.IsZero() {
+		return false
+	}
+	for _, v := range m.Series {
+		if v.Hidden || selected >= len(v.To) || selected >= len(v.From) {
+			continue
+		}
+		return v.From[selected].X != v.To[selected].X
+	}
+	if len(m.Series) > 0 && selected < len(m.Series[0].To) && selected < len(m.Series[0].From) {
+		return m.Series[0].From[selected].X != m.Series[0].To[selected].X
+	}
+	return false
+}
+
+// CollectSampledAnchors populates dst[:0] with visible animated Y coordinates
+// (in plot-local pixels) at selected for progress q.
+func (m *TrendMotionState) CollectSampledAnchors(dst []float32, selected int, q, plotH float32) []float32 {
+	dst = dst[:0]
+	if selected < 0 || plotH <= 0 {
+		return dst
+	}
+	for _, v := range m.Series {
+		if v.Hidden || selected >= len(v.To) {
+			continue
+		}
+		pt := v.To[selected]
+		if q < 1 && selected < len(v.From) {
+			pt = MixTrendPoint(v.From[selected], pt, q)
+		}
+		if pt.Y >= 0 && pt.Y <= 1 {
+			dst = append(dst, (1-pt.Y)*plotH)
+		}
+	}
+	return dst
+}
+
 // Prepare retargets per-series endpoints whenever owner, mode, visibility,
 // snapshot revision, or Y domain changes.
 func (m *TrendMotionState) Prepare(now time.Time, duration time.Duration, owner any, s *TrendState, xs []float32, y Linear, reduced bool, geometry *AreaGeometry) {

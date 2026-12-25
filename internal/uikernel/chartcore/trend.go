@@ -73,20 +73,24 @@ func (a TrendSnapshot) Equal(b TrendSnapshot) bool {
 // TrendState retains a detached trend snapshot, stable palette slot assignments,
 // series visibility, active inspection index, and cached stacked area geometry.
 type TrendState struct {
-	data       TrendSnapshot
-	revision   uint64
-	pointsRev  uint64
-	xs         []float32
-	xRegular   bool
-	extent     ValueExtent
-	hasValues  []bool
-	selected   int
-	ready      bool
-	hidden     map[string]bool
-	colors     map[string]int
-	nextColor  int
-	visibility uint64
-	area       *AreaGeometry
+	data          TrendSnapshot
+	revision      uint64
+	pointsRev     uint64
+	labelsRev     uint64
+	xGeomRev      uint64
+	structRev     uint64
+	textStructRev uint64
+	xs            []float32
+	xRegular      bool
+	extent        ValueExtent
+	hasValues     []bool
+	selected      int
+	ready         bool
+	hidden        map[string]bool
+	colors        map[string]int
+	nextColor     int
+	visibility    uint64
+	area          *AreaGeometry
 }
 
 // EnsureReady initializes the selected index to -1 on a zero-valued state.
@@ -104,15 +108,47 @@ func (s *TrendState) Replace(data TrendSnapshot, forceChange bool) (bool, error)
 		return false, nil
 	}
 	ids := make(map[string]bool, len(data.Points))
-	samePoints := len(data.Points) == len(s.data.Points)
+	oldPts := s.data.Points
+	nPts := len(data.Points)
+	sameLenPts := nPts == len(oldPts)
+	samePoints := sameLenPts
+	sameLabels := sameLenPts
+	samePointIDs := sameLenPts
+	sameXLayout := sameLenPts
+	var loNew, loOld float64
+	if sameXLayout && nPts >= 2 {
+		loNew, loOld = data.Points[0].X, oldPts[0].X
+		sameXLayout = (data.Points[nPts-1].X - loNew) == (oldPts[nPts-1].X - loOld)
+	}
 	for i, p := range data.Points {
 		if p.ID == "" || ids[p.ID] || math.IsNaN(p.X) || math.IsInf(p.X, 0) || (i > 0 && p.X <= data.Points[i-1].X) {
 			return false, fmt.Errorf("line chart: invalid point at %d", i)
 		}
 		ids[p.ID] = true
-		samePoints = samePoints && SameTrendPoint(p, s.data.Points[i])
+		if sameLenPts {
+			prev := oldPts[i]
+			if p.ID != prev.ID {
+				samePointIDs = false
+				samePoints = false
+			}
+			if p.Label != prev.Label {
+				sameLabels = false
+				samePoints = false
+			}
+			if samePoints && !SameValue(p.X, prev.X) {
+				samePoints = false
+			}
+			if sameXLayout && nPts >= 2 {
+				if (p.X-loNew) != (prev.X-loOld) || (i > 0 && (p.X-data.Points[i-1].X) != (prev.X-oldPts[i-1].X)) {
+					sameXLayout = false
+				}
+			}
+		}
 	}
 	ids = make(map[string]bool, len(data.Series))
+	oldSeries := s.data.Series
+	sameSeriesIDs := len(data.Series) == len(oldSeries)
+	sameSeriesLabels := sameSeriesIDs
 	var extent ValueExtent
 	hasValues := make([]bool, len(data.Series))
 	for i, series := range data.Series {
@@ -120,6 +156,12 @@ func (s *TrendState) Replace(data TrendSnapshot, forceChange bool) (bool, error)
 			return false, fmt.Errorf("line chart: invalid series at %d", i)
 		}
 		ids[series.ID] = true
+		if sameSeriesIDs && series.ID != oldSeries[i].ID {
+			sameSeriesIDs = false
+		}
+		if sameSeriesLabels && (series.ID != oldSeries[i].ID || series.Label != oldSeries[i].Label) {
+			sameSeriesLabels = false
+		}
 		for _, v := range series.Values {
 			if math.IsInf(v, 0) || math.Abs(v) > MaxDrawableValue {
 				return false, fmt.Errorf("line chart: value exceeds drawable range in series %q", series.ID)
@@ -158,8 +200,20 @@ func (s *TrendState) Replace(data TrendSnapshot, forceChange bool) (bool, error)
 	}
 	s.data, s.colors, s.hidden = next, colors, hidden
 	if !samePoints || s.pointsRev == 0 {
-		s.xs = nil
 		s.pointsRev++
+	}
+	if !sameLabels || s.labelsRev == 0 {
+		s.labelsRev++
+	}
+	if !sameXLayout || s.xGeomRev == 0 {
+		s.xs = nil
+		s.xGeomRev++
+	}
+	if !samePointIDs || !sameSeriesIDs || s.structRev == 0 {
+		s.structRev++
+	}
+	if !samePointIDs || !sameLabels || !sameSeriesLabels || s.textStructRev == 0 {
+		s.textStructRev++
 	}
 	s.extent, s.hasValues = extent, hasValues
 	s.selected, s.ready = -1, true
@@ -220,8 +274,17 @@ func (s *TrendState) Series() []TrendSeries { return s.data.Series }
 // Revision returns the monotonic snapshot revision counter.
 func (s *TrendState) Revision() uint64 { return s.revision }
 
-// PointsRev returns the monotonic counter incremented when points change.
-func (s *TrendState) PointsRev() uint64 { return s.pointsRev }
+// LabelsRev returns the monotonic counter incremented when point labels change.
+func (s *TrendState) LabelsRev() uint64 { return s.labelsRev }
+
+// XGeomRev returns the monotonic counter incremented when normalized X spacing changes.
+func (s *TrendState) XGeomRev() uint64 { return s.xGeomRev }
+
+// StructRev returns the monotonic counter incremented when point or series IDs change.
+func (s *TrendState) StructRev() uint64 { return s.structRev }
+
+// TextStructRev returns the monotonic counter incremented when point or series IDs or labels change.
+func (s *TrendState) TextStructRev() uint64 { return s.textStructRev }
 
 // Visibility returns the monotonic counter incremented when series visibility changes.
 func (s *TrendState) Visibility() uint64 { return s.visibility }
@@ -331,23 +394,34 @@ func (s *TrendState) XPositions() ([]float32, bool) {
 	return s.xs, s.xRegular
 }
 
-// FooterStatus selects the trend footer message key and reports whether any visible mark exists.
-func (s *TrendState) FooterStatus(isNormalized bool) (messageKey string, hasMarks bool) {
+// FooterStatus selects the trend footer message key and reports whether any drawable mark exists.
+// For stacked and normalized area geometries, at least one point must have a complete stack.
+func (s *TrendState) FooterStatus(g *AreaGeometry) (messageKey string, hasMarks bool) {
 	visible := false
+	anyKnown := false
 	for i, series := range s.data.Series {
 		if s.hidden[series.ID] {
 			continue
 		}
 		visible = true
 		if i < len(s.hasValues) && s.hasValues[i] {
-			if isNormalized {
-				return "areaNormalizedHelp", true
-			}
-			return "lineInspectHelp", true
+			anyKnown = true
 		}
 	}
 	if !visible {
 		return "lineAllHidden", false
+	}
+	if g != nil && g.Mode != AreaOverlay {
+		if !g.HasComplete() {
+			return "lineAllMissing", false
+		}
+		if g.Mode == AreaNormalized {
+			return "areaNormalizedHelp", true
+		}
+		return "lineInspectHelp", true
+	}
+	if anyKnown {
+		return "lineInspectHelp", true
 	}
 	return "lineAllMissing", false
 }
@@ -385,6 +459,20 @@ type AreaGeometry struct {
 	Complete   []bool
 	Lo, Hi     float64
 	Valid      bool
+}
+
+// HasComplete reports whether at least one point has finite observations across
+// every visible series so a stacked or normalized mark can be drawn.
+func (g *AreaGeometry) HasComplete() bool {
+	if g == nil {
+		return false
+	}
+	for _, ok := range g.Complete {
+		if ok {
+			return true
+		}
+	}
+	return false
 }
 
 // Clone returns a deep detached copy whose slices may be freely mutated by the caller.

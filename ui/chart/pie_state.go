@@ -32,14 +32,26 @@ type PieChartState struct {
 	itemColors []style.Color
 }
 
-func (s *PieChartState) sameSnapshot(items []PieChartItem) bool {
+func (s *PieChartState) sameItemColors(items []PieChartItem) bool {
+	if len(items) != len(s.itemColors) {
+		return false
+	}
+	for i, item := range items {
+		if item.Color != s.itemColors[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *PieChartState) sameCoreItems(items []PieChartItem) bool {
 	seriesList := s.core.Legend.Series()
-	if len(items) != len(seriesList) || len(items) != len(s.itemColors) {
+	if len(items) != len(seriesList) {
 		return false
 	}
 	for i, item := range items {
 		ser := seriesList[i]
-		if item.ID != ser.ID || item.Label != ser.Label || item.Color != s.itemColors[i] ||
+		if item.ID != ser.ID || item.Label != ser.Label ||
 			len(ser.Values) == 0 || !chartcore.SameValue(item.Value, ser.Values[0]) {
 			return false
 		}
@@ -51,24 +63,16 @@ func (s *PieChartState) sameSnapshot(items []PieChartItem) bool {
 // Invalid updates keep the previous snapshot. Empty Items clears the chart.
 // Repeating a snapshot preserves animation progress.
 func (s *PieChartState) Replace(data PieChartSnapshot) error {
-	if s.core.Legend.Revision() != 0 && s.sameSnapshot(data.Items) {
+	sameColors := s.sameItemColors(data.Items)
+	if s.core.Legend.Revision() != 0 && sameColors && s.sameCoreItems(data.Items) {
 		s.core.SanitizeInspection()
 		return nil
-	}
-	sameColors := len(data.Items) == len(s.itemColors)
-	if sameColors {
-		for i, item := range data.Items {
-			if item.Color != s.itemColors[i] {
-				sameColors = false
-				break
-			}
-		}
 	}
 	items := make([]chartcore.PieItem, len(data.Items))
 	for i, item := range data.Items {
 		items[i] = chartcore.PieItem{ID: item.ID, Label: item.Label, Value: item.Value}
 	}
-	changed, err := s.core.Replace(items, !sameColors)
+	changed, err := s.core.Replace(items, true)
 	if err != nil {
 		return err
 	}
@@ -84,7 +88,8 @@ func (s *PieChartState) Replace(data PieChartSnapshot) error {
 }
 
 // InspectedID returns the ID of the category under inspection, or an empty
-// string if none is inspected. Inspection is independent of PieChartOptions.SelectedID.
+// string if none is inspected. Inspection is independent of PieChartOptions.SelectedID,
+// which represents host-owned selection.
 func (s *PieChartState) InspectedID() string { return s.core.InspectedID() }
 
 // Inspect reads a visible category without selecting a host filter.

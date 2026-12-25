@@ -484,7 +484,7 @@ func TestSparklineAndTrendClipMotionBoundaries(t *testing.T) {
 	}
 	pts66[65].ID = pts66[0].ID
 	var sp SparklineState
-	if _, err := sp.Replace(pts66); err == nil {
+	if _, err := sp.Replace(pts66, false); err == nil {
 		t.Fatal(">64 points duplicate ID should fail")
 	}
 	var nilSp *SparklineState
@@ -504,25 +504,25 @@ func TestSparklineAndTrendClipMotionBoundaries(t *testing.T) {
 	// SparklineMotionState: mid-flight retarget across Resample, Crossfade (<0.5 and >=0.5), and Points + CursorPosition.
 	t0 := time.Unix(6000, 0)
 	m := NewSparklineMotionState()
-	_, _ = sp.Replace([]SparklinePoint{{ID: "a", Value: 1}, {ID: "b", Value: 2}, {ID: "c", Value: 3}})
+	_, _ = sp.Replace([]SparklinePoint{{ID: "a", Value: 1}, {ID: "b", Value: 2}, {ID: "c", Value: 3}}, false)
 	xs1, y1, b1, _ := m.Geom.Compute(&sp, SparklineLine, false, Range{}, false)
 	m.Prepare(t0, 200*time.Millisecond, &sp, xs1, y1, b1, SparklineLine, CurveMonotone, false)
 	// Switch to different point IDs -> SparklineMorphResample.
-	_, _ = sp.Replace([]SparklinePoint{{ID: "x", Value: 5}, {ID: "y", Value: 2}, {ID: "z", Value: 8}, {ID: "w", Value: 1}})
+	_, _ = sp.Replace([]SparklinePoint{{ID: "x", Value: 5}, {ID: "y", Value: 2}, {ID: "z", Value: 8}, {ID: "w", Value: 1}}, false)
 	xs2, y2, b2, _ := m.Geom.Compute(&sp, SparklineLine, false, Range{}, false)
 	m.Prepare(t0.Add(50*time.Millisecond), 200*time.Millisecond, &sp, xs2, y2, b2, SparklineLine, CurveStepAfter, false)
 	if m.Mode != SparklineMorphResample {
 		t.Fatalf("mode = %v, want Resample", m.Mode)
 	}
 	// Retarget mid-flight during Resample to a series with NaN -> SparklineMorphCrossfade!
-	_, _ = sp.Replace([]SparklinePoint{{ID: "u", Value: math.NaN()}, {ID: "v", Value: 4}})
+	_, _ = sp.Replace([]SparklinePoint{{ID: "u", Value: math.NaN()}, {ID: "v", Value: 4}}, false)
 	xs3, y3, b3, _ := m.Geom.Compute(&sp, SparklineLine, false, Range{}, false)
 	m.Prepare(t0.Add(100*time.Millisecond), 200*time.Millisecond, &sp, xs3, y3, b3, SparklineLine, CurveLinear, false)
 	if m.Mode != SparklineMorphCrossfade {
 		t.Fatalf("NaN series mode = %v, want Crossfade", m.Mode)
 	}
 	// Retarget mid-flight during Crossfade at dq < 0.5 and then at dq >= 0.5.
-	_, _ = sp.Replace([]SparklinePoint{{ID: "u", Value: 1}, {ID: "v", Value: 2}})
+	_, _ = sp.Replace([]SparklinePoint{{ID: "u", Value: 1}, {ID: "v", Value: 2}}, false)
 	xs4, y4, b4, _ := m.Geom.Compute(&sp, SparklineLine, false, Range{}, false)
 	m.Prepare(t0.Add(110*time.Millisecond), 200*time.Millisecond, &sp, xs4, y4, b4, SparklineLine, CurveLinear, false)
 	m.SyncCursor(t0.Add(110*time.Millisecond), 120*time.Millisecond, 1, false)
@@ -537,7 +537,7 @@ func TestSparklineAndTrendClipMotionBoundaries(t *testing.T) {
 
 	// ProjectSparklineBars: single point, narrow slotW <= 2.5, explicit positive window culling negative bar, tiny nonzero bar.
 	var barSp SparklineState
-	_, _ = barSp.Replace([]SparklinePoint{{ID: "p0", Value: 5}})
+	_, _ = barSp.Replace([]SparklinePoint{{ID: "p0", Value: 5}}, false)
 	bm := NewSparklineMotionState()
 	bxs, by, bb, _ := bm.Geom.Compute(&barSp, SparklineBar, true, Range{}, false)
 	bm.Prepare(t0, 200*time.Millisecond, &barSp, bxs, by, bb, SparklineBar, CurveLinear, true)
@@ -552,7 +552,7 @@ func TestSparklineAndTrendClipMotionBoundaries(t *testing.T) {
 		{ID: "p2", Value: 1e-9},
 		{ID: "p3", Value: -1e-9},
 		{ID: "p4", Value: 100},
-	})
+	}, false)
 	bxs2, by2, bb2, _ := bm.Geom.Compute(&barSp, SparklineBar, true, Range{Min: -100, Max: 100}, true)
 	bm.Prepare(t0.Add(10*time.Millisecond), 200*time.Millisecond, &barSp, bxs2, by2, bb2, SparklineBar, CurveLinear, true)
 	narrowLayout := ProjectSparklineBars(nil, &bm, Rect{W: 10, H: 30}, Rect{W: 10, H: 26}, -1, 1)
@@ -592,7 +592,7 @@ func TestSparklineAndTrendClipMotionBoundaries(t *testing.T) {
 	if got := CrosshairAvoidSegments(nil, 10, Rect{Y: 5, W: 100, H: 50}, nil, nil, nil, 4, 2); len(got) != 1 || got[0].Lo != 5 || got[0].Hi != 55 {
 		t.Fatalf("empty badges CrosshairAvoidSegments = %+v", got)
 	}
-	// CutFraction & BuildLinePath & BuildAreaPath & ClipLinePath nil sinks and wide ordinates.
+	// CutFraction & BuildLinePath & BuildAreaAndLinePaths & ClipLinePath nil sinks and wide ordinates.
 	if got := CutFraction(nil, big.NewFloat(1), 0.5); got != 0 {
 		t.Fatalf("CutFraction nil = %v, want 0", got)
 	}
@@ -601,13 +601,13 @@ func TestSparklineAndTrendClipMotionBoundaries(t *testing.T) {
 	}
 	ClipLinePath(nil, Rect{W: 100, H: 50}, []float32{0, 1}, []float32{0, 1}, nil, CurveLinear, 1)
 	BuildLinePath(nil, Rect{W: 100, H: 50}, []float32{0, 1}, []float32{0, 1}, CurveLinear)
-	BuildAreaPath(nil, Rect{W: 100, H: 50}, []float32{0, 1}, nil, []float32{0.5, 0.8}, CurveMonotone)
+	BuildAreaAndLinePaths(nil, nil, Rect{W: 100, H: 50}, []float32{0, 1}, nil, []float32{0.5, 0.8}, CurveMonotone)
 
-	// BuildAreaPath with lo == nil and monotone 3-point curve.
+	// BuildAreaAndLinePaths with lo == nil and monotone 3-point curve.
 	var areaSink recordingSink
-	BuildAreaPath(&areaSink, Rect{W: 100, H: 50}, []float32{0, 0.5, 1}, nil, []float32{0.2, 0.6, 0.4}, CurveMonotone)
+	BuildAreaAndLinePaths(&areaSink, nil, Rect{W: 100, H: 50}, []float32{0, 0.5, 1}, nil, []float32{0.2, 0.6, 0.4}, CurveMonotone)
 	if !areaSink.allFinite() || len(areaSink.coords) == 0 {
-		t.Fatal("BuildAreaPath nil lo failed")
+		t.Fatal("BuildAreaAndLinePaths nil lo failed")
 	}
 
 	// TrendMotionState: isolated points and CollectTrendReadoutPoints with zero plot.

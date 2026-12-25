@@ -1,6 +1,7 @@
 package chartcore
 
 import (
+	"fmt"
 	"math"
 	"math/big"
 	"strings"
@@ -66,7 +67,7 @@ func TestTrendStateValidationVisibilityAndAreaGeometry(t *testing.T) {
 	}
 	snap := sampleTrendSnapshot()
 	changed, err := st.Replace(snap, false)
-	if err != nil || !changed || st.Revision() != 1 || st.PointsRev() != 1 {
+	if err != nil || !changed || st.Revision() != 1 || st.LabelsRev() != 1 || st.XGeomRev() != 1 {
 		t.Fatalf("initial Replace = (%v, %v) rev=%d", changed, err, st.Revision())
 	}
 	// Repeating identical snapshot preserves revision.
@@ -97,9 +98,9 @@ func TestTrendStateValidationVisibilityAndAreaGeometry(t *testing.T) {
 	}) {
 		t.Fatal("SamePoints accepted mismatched X")
 	}
-	// Force change refreshes revision while preserving PointsRev when points match.
-	if changed, err := st.Replace(snap, true); err != nil || !changed || st.Revision() != 2 || st.PointsRev() != 1 {
-		t.Fatalf("forceChange Replace failed: changed=%v rev=%d ptsRev=%d", changed, st.Revision(), st.PointsRev())
+	// Force change refreshes revision while preserving LabelsRev/XGeomRev when points match.
+	if changed, err := st.Replace(snap, true); err != nil || !changed || st.Revision() != 2 || st.LabelsRev() != 1 || st.XGeomRev() != 1 {
+		t.Fatalf("forceChange Replace failed: changed=%v rev=%d labelsRev=%d xGeomRev=%d", changed, st.Revision(), st.LabelsRev(), st.XGeomRev())
 	}
 
 	// Invalid snapshots leave state untouched.
@@ -223,15 +224,15 @@ func TestTrendStateValidationVisibilityAndAreaGeometry(t *testing.T) {
 	if len(fwdOrder) != 2 || fwdOrder[0] != 0 || fwdOrder[1] != 1 {
 		t.Fatalf("forward order = %v", fwdOrder)
 	}
-	if msg, has := st.FooterStatus(true); msg != "areaNormalizedHelp" || !has {
+	if msg, has := st.FooterStatus(gNorm); msg != "areaNormalizedHelp" || !has {
 		t.Fatalf("FooterStatus norm = (%q, %v)", msg, has)
 	}
-	if msg, has := st.FooterStatus(false); msg != "lineInspectHelp" || !has {
+	if msg, has := st.FooterStatus(nil); msg != "lineInspectHelp" || !has {
 		t.Fatalf("FooterStatus line = (%q, %v)", msg, has)
 	}
 	st.SetSeriesVisible("s0", false)
 	st.SetSeriesVisible("s1", false)
-	if msg, has := st.FooterStatus(false); msg != "lineAllHidden" || has {
+	if msg, has := st.FooterStatus(nil); msg != "lineAllHidden" || has {
 		t.Fatalf("FooterStatus hidden = (%q, %v)", msg, has)
 	}
 	if vis, known := st.HasVisibleAndKnown(); vis || known {
@@ -267,7 +268,7 @@ func TestTrendStateValidationVisibilityAndAreaGeometry(t *testing.T) {
 		Points: []TrendPoint{{ID: "a", X: 0}},
 		Series: []TrendSeries{{ID: "s0", Values: []float64{math.NaN()}}},
 	}, false)
-	if msg, has := missingSt.FooterStatus(false); msg != "lineAllMissing" || has {
+	if msg, has := missingSt.FooterStatus(nil); msg != "lineAllMissing" || has {
 		t.Fatalf("all-missing footer = (%q, %v)", msg, has)
 	}
 	if ls, _ := missingSt.LineScale(Range{}, false, nil, nil); ls.Lo != 0 || ls.Hi != 1 {
@@ -344,7 +345,7 @@ func TestTrendClipPathsAndMotion(t *testing.T) {
 		}
 		var rawLine, rawArea recordingSink
 		BuildLinePath(&rawLine, r, xs, []float32{0.2, 0.8, 0.4, float32(math.NaN()), 0.6}, curve)
-		BuildAreaPath(&rawArea, r, xs, nil, []float32{0.2, 0.8, 0.4, float32(math.NaN()), 0.6}, curve)
+		BuildAreaAndLinePaths(&rawArea, nil, r, xs, nil, []float32{0.2, 0.8, 0.4, float32(math.NaN()), 0.6}, curve)
 		if rawLine.moves != 2 || rawArea.closes != 2 || !rawLine.allFinite() || !rawArea.allFinite() {
 			t.Fatalf("BuildLine/AreaPath curve=%d invalid", curve)
 		}
@@ -412,5 +413,193 @@ func TestTrendClipPathsAndMotion(t *testing.T) {
 	anchors, curvePts := CollectTrendReadoutPoints(nil, nil, &ts, g, xsPts, ySc, 0, 200, 100)
 	if len(anchors) != 2 || len(curvePts) < 2 {
 		t.Fatalf("CollectTrendReadoutPoints = anchors %d curve %d", len(anchors), len(curvePts))
+	}
+}
+
+type noopPathSink struct{ count int }
+
+func (s *noopPathSink) MoveTo(x, y float32)                     { s.count++ }
+func (s *noopPathSink) LineTo(x, y float32)                     { s.count++ }
+func (s *noopPathSink) CubeTo(cx1, cy1, cx2, cy2, x, y float32) { s.count++ }
+func (s *noopPathSink) Close()                                  { s.count++ }
+
+func BenchmarkBuildCurvePaths4096(b *testing.B) {
+	const n = 4096
+	xs := make([]float32, n)
+	ys := make([]float32, n)
+	lows := make([]float32, n)
+	for i := range n {
+		xs[i] = float32(i) / float32(n-1)
+		ys[i] = 0.5 + 0.3*float32(math.Sin(float64(i)*0.05))
+		lows[i] = 0.2 + 0.1*float32(math.Cos(float64(i)*0.05))
+	}
+	r := Rect{W: 640, H: 240}
+	curves := []struct {
+		name string
+		c    Curve
+	}{
+		{"Linear", CurveLinear},
+		{"Monotone", CurveMonotone},
+		{"Step", CurveStep},
+	}
+	for _, tc := range curves {
+		b.Run("Line/"+tc.name, func(b *testing.B) {
+			var sink noopPathSink
+			b.ReportAllocs()
+			for b.Loop() {
+				BuildLinePath(&sink, r, xs, ys, tc.c)
+			}
+		})
+		b.Run("Area/"+tc.name, func(b *testing.B) {
+			var sink noopPathSink
+			b.ReportAllocs()
+			for b.Loop() {
+				BuildAreaAndLinePaths(&sink, nil, r, xs, lows, ys, tc.c)
+			}
+		})
+	}
+}
+
+func BenchmarkClipOutlierPaths4096(b *testing.B) {
+	const n = 4096
+	xs := make([]float32, n)
+	ys := make([]float32, n)
+	lows := make([]float32, n)
+	for i := range n {
+		xs[i] = float32(i) / float32(n-1)
+		ys[i] = 0.5 + 0.3*float32(math.Sin(float64(i)*0.05))
+		lows[i] = 0
+	}
+	ys[n/2] = 50000 // Single outlier outside safe render radius.
+	r := Rect{W: 640, H: 240}
+	for _, tc := range []struct {
+		name string
+		c    Curve
+	}{
+		{"Linear", CurveLinear},
+		{"Monotone", CurveMonotone},
+	} {
+		b.Run("Line/"+tc.name, func(b *testing.B) {
+			var sink noopPathSink
+			b.ReportAllocs()
+			for b.Loop() {
+				ClipLinePath(&sink, r, xs, ys, nil, tc.c, 2)
+			}
+		})
+		b.Run("Area/"+tc.name, func(b *testing.B) {
+			var fillSink, strokeSink noopPathSink
+			b.ReportAllocs()
+			for b.Loop() {
+				ClipAreaPaths(&fillSink, &strokeSink, r, xs, ys, lows, nil, tc.c, 2)
+			}
+		})
+	}
+}
+
+func BenchmarkTrendReadoutPlacement(b *testing.B) {
+	for _, n := range []int{36, 4096, 65536} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			var st TrendState
+			pts := make([]TrendPoint, n)
+			series := make([]TrendSeries, 3)
+			for k := range series {
+				series[k] = TrendSeries{ID: fmt.Sprintf("s%d", k), Label: fmt.Sprintf("S%d", k), Values: make([]float64, n)}
+			}
+			for i := range n {
+				pts[i] = TrendPoint{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("T%d", i), X: float64(i)}
+				for k := range series {
+					series[k].Values[i] = 50 + 30*math.Sin(float64(i)*0.02+float64(k))
+				}
+			}
+			_, err := st.Replace(TrendSnapshot{Points: pts, Series: series}, false)
+			if err != nil {
+				b.Fatal(err)
+			}
+			xs, _ := st.XPositions()
+			y := NewLinear(0, 100)
+			avail := Rect{X: 4, Y: 4, W: 632, H: 232}
+			var index TrendReadoutIndex
+			b.ReportAllocs()
+			idx := 0
+			for b.Loop() {
+				sel := idx % n
+				idx++
+				_ = index.Place(&st, &st, nil, xs, y, sel, 640, 240, avail, 184, 96, xs[sel]*640, nil)
+			}
+		})
+	}
+}
+
+func TestTrendReadoutIndexPlacementSanity(t *testing.T) {
+	for _, n := range []int{16, 200, 1200} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			var st TrendState
+			pts := make([]TrendPoint, n)
+			vals := make([]float64, n)
+			for i := range n {
+				pts[i] = TrendPoint{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("T%d", i), X: float64(i)}
+				if i == n/3 {
+					vals[i] = math.NaN()
+				} else {
+					vals[i] = 50 + 25*math.Sin(float64(i)*0.08)
+				}
+			}
+			if _, err := st.Replace(TrendSnapshot{
+				Points: pts,
+				Series: []TrendSeries{{ID: "s0", Label: "Metric", Values: vals}},
+			}, false); err != nil {
+				t.Fatal(err)
+			}
+			xs, _ := st.XPositions()
+			y := NewLinear(0, 100)
+			avail := Rect{X: 4, Y: 4, W: 632, H: 232}
+			var index TrendReadoutIndex
+			for _, sel := range []int{0, n / 4, n / 3, n / 2, n - 1} {
+				got := index.Place(&st, &st, nil, xs, y, sel, 640, 240, avail, 160, 84, xs[sel]*640, nil)
+				if got.X < avail.X-0.5 || got.X+got.W > avail.X+avail.W+0.5 || got.Y < avail.Y-0.5 || got.Y+got.H > avail.Y+avail.H+0.5 {
+					t.Fatalf("n=%d sel=%d placement %+v outside avail %+v", n, sel, got, avail)
+				}
+			}
+		})
+	}
+}
+
+type recordPathSink struct {
+	ops []string
+}
+
+func (s *recordPathSink) MoveTo(x, y float32) {
+	s.ops = append(s.ops, fmt.Sprintf("M%.3f,%.3f", x, y))
+}
+func (s *recordPathSink) LineTo(x, y float32) {
+	s.ops = append(s.ops, fmt.Sprintf("L%.3f,%.3f", x, y))
+}
+func (s *recordPathSink) CubeTo(cx1, cy1, cx2, cy2, x, y float32) {
+	s.ops = append(s.ops, fmt.Sprintf("C%.3f,%.3f,%.3f,%.3f,%.3f,%.3f", cx1, cy1, cx2, cy2, x, y))
+}
+func (s *recordPathSink) Close() {
+	s.ops = append(s.ops, "Z")
+}
+
+func TestBuildAreaAndLinePathsMatchesSeparateCalls(t *testing.T) {
+	nan := float32(math.NaN())
+	xs := []float32{0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95}
+	hi := []float32{0.6, 0.8, 0.7, nan, 0.5, 0.9, 0.4}
+	lo := []float32{0.2, 0.3, 0.25, nan, 0.1, 0.2, 0.15}
+	r := Rect{X: 10, Y: 20, W: 400, H: 200}
+	for _, curve := range []Curve{CurveLinear, CurveMonotone, CurveStep, CurveStepBefore, CurveStepAfter} {
+		var combinedFill, combinedStroke, sepFill, sepStroke recordPathSink
+		BuildAreaAndLinePaths(&combinedFill, &combinedStroke, r, xs, lo, hi, curve)
+		BuildAreaAndLinePaths(&sepFill, nil, r, xs, lo, hi, curve)
+		BuildLinePath(&sepStroke, r, xs, hi, curve)
+		if len(combinedFill.ops) == 0 || len(combinedStroke.ops) == 0 {
+			t.Fatalf("curve %d produced empty path", curve)
+		}
+		if fmt.Sprint(combinedFill.ops) != fmt.Sprint(sepFill.ops) {
+			t.Fatalf("curve %d fill mismatch:\ncombined=%v\nseparate=%v", curve, combinedFill.ops, sepFill.ops)
+		}
+		if fmt.Sprint(combinedStroke.ops) != fmt.Sprint(sepStroke.ops) {
+			t.Fatalf("curve %d stroke mismatch:\ncombined=%v\nseparate=%v", curve, combinedStroke.ops, sepStroke.ops)
+		}
 	}
 }

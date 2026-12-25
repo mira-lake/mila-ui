@@ -47,7 +47,8 @@ type BarChartOptions struct {
 	Label prop.Text
 	// Description provides supplementary accessible context for the chart plot.
 	Description prop.Text
-	// Unit appends a measurement unit to the header, readouts, and accessible values.
+	// Unit appends a measurement unit to the chart header and accessible readings;
+	// floating visual readout rows keep values compact without repeating the unit.
 	Unit prop.Text
 	// Error reports a host error message while keeping existing data visible.
 	Error prop.Text
@@ -79,7 +80,8 @@ type BarChartOptions struct {
 	SortReadoutByValue bool
 	// HideLegend omits the interactive series legend bar when true.
 	HideLegend bool
-	// NegativeColor optionally overrides the bar fill color for negative single-series values.
+	// NegativeColor optionally overrides the bar fill and readout swatch color for
+	// negative observations across all series (commonly used on single-series diverging charts).
 	NegativeColor style.Color
 	// FormatValue formats numeric values for ticks and readouts; nil uses the default formatter.
 	FormatValue func(float64) string
@@ -196,7 +198,11 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 				left, bottom := state.uiCategoryTicks()
 				if side == chart.Left {
 					if o.Horizontal {
-						return left
+						height := area.Size().Get().Height
+						if height <= 0 {
+							height = o.Height
+						}
+						return fit.fitVerticalCategories(state, state.core.CategoriesRev, state.core.Categories.Left, left, height)
 					}
 					if !o.HideValueAxis {
 						return fit.cachedUITicks(d.ticks)
@@ -262,11 +268,15 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					area = ui.Element{}
 				})
 				var layout chartcore.BarSegmentedLayout
+				var marksPool [2]barMarks
+				poolIdx := 0
 				var marks *barMarks
 				segmented := o.Segmented && o.Mode != BarGrouped
 				model := ui.NewMemo(func() *barMarks {
 					d := data.Get()
 					if d.status != "" {
+						marksPool[0].release()
+						marksPool[1].release()
 						marks = nil
 						return nil
 					}
@@ -286,7 +296,8 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 						motionState.Settling = time.Time{}
 					}
 					motionState.Prepare(now, theme.DurationSlow, key, guard.still(), snap && motionState.Key.Horizontal == o.Horizontal, false)
-					next := state.makeMarks(d, o, format, &layout)
+					next := state.makeMarksInto(&marksPool[poolIdx], d, o, format, &layout)
+					poolIdx = 1 - poolIdx
 					if len(next.keys) == 0 {
 						motionState.Settling = time.Time{}
 					} else if marks != nil && motionState.SettlingRemaining(now) > 0 {
@@ -295,6 +306,26 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					marks = next
 					return next
 				})
+				type barMarkSlot struct {
+					label    string
+					geom     barMarkGeom
+					labelSig *ui.Signal[string]
+					geomSig  *ui.Signal[barMarkGeom]
+				}
+				slots := make(map[string]*barMarkSlot)
+				var cachedKeys []string
+				keysMemo := ui.NewMemoFunc(func() []string {
+					m := model.Get()
+					if m == nil || len(m.keys) == 0 {
+						cachedKeys = nil
+						return nil
+					}
+					if slices.Equal(cachedKeys, m.keys) {
+						return cachedKeys
+					}
+					cachedKeys = slices.Clone(m.keys)
+					return cachedKeys
+				}, func(a, b []string) bool { return slices.Equal(a, b) })
 				recomputeHit := func() {
 					if !ptrPos.owned || !settled.Peek() || !area.Valid() {
 						hitSeries.Set("")
@@ -308,6 +339,22 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					m := model.Get()
 					if m == nil || len(m.keys) == 0 {
 						guard.clear()
+					} else {
+						for i, key := range m.keys {
+							slot, ok := slots[key]
+							if !ok {
+								continue
+							}
+							v := m.items[i]
+							if !v.target && slot.label != v.label {
+								slot.label = v.label
+								slot.labelSig.Set(v.label)
+							}
+							if g := v.geom(); slot.geom != g {
+								slot.geom = g
+								slot.geomSig.Set(g)
+							}
+						}
 					}
 					if wake != nil {
 						wake()
@@ -338,30 +385,37 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					area.Repaint()
 				})
 				ui.Box().Style(style.Position(style.Absolute), style.Insets(0), style.Overflow(style.Clip)).IgnoreInput(true).Children(func() {
-					mount.ForStrings(func() []string {
-						if m := model.Get(); m != nil {
-							return m.keys
-						}
-						return nil
-					}, func(key string) {
-						mark := func() barMark {
-							m := model.Get()
-							if m == nil {
-								return barMark{}
+					mount.ForStrings(keysMemo.Get, func(key string) {
+						var initMark barMark
+						if m := model.Peek(); m != nil {
+							if idx, ok := m.byKey[key]; ok {
+								initMark = m.items[idx]
 							}
-							return m.byKey[key]
 						}
-						ui.Box().Label(func() string {
-							v := mark()
-							if v.target {
+						isTarget, targetID := initMark.target, initMark.targetID
+						slot := &barMarkSlot{
+							label: initMark.label,
+							geom:  initMark.geom(),
+						}
+						if !isTarget {
+							slot.labelSig = ui.NewSignal(initMark.label).OwnedWrite()
+						}
+						slot.geomSig = ui.NewSignal(slot.geom).OwnedWrite()
+						slots[key] = slot
+						ui.OnCleanup(func() { delete(slots, key) })
+						box := ui.Box()
+						if isTarget {
+							box.Label(func() string {
 								state.targetLabels.Get()
-								if goal, exists := state.core.Target(v.targetID); exists {
+								if goal, exists := state.core.Target(targetID); exists {
 									return barTargetLabel(goal, i18n.TextFor(c.Locale(), "barTarget", nil)) + ": " + format(goal.Value)
 								}
 								return ""
-							}
-							return v.label
-						}).Style(style.Dynamic(func() style.Attr { return mark().placement() }))
+							})
+						} else {
+							box.Label(slot.labelSig.Get)
+						}
+						box.Style(style.Dynamic(func() style.Attr { return slot.geomSig.Get().placement() }))
 					})
 				})
 				reading = state.bindBarReadout(area, model, data, hitSeries, o, format)
@@ -438,8 +492,11 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 				})
 			})
 			ui.Dynamic(func() {
-				state.updates.data.Get()
+				d := data.Get()
 				visible, known := s.HasVisibleAndKnown()
+				if d.geometry != nil && d.geometry.Mode != chartcore.AreaOverlay {
+					known = d.geometry.HasComplete()
+				}
 				if !visible {
 					ui.Text(i18n.Live(c, "lineAllHidden")).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center))
 				} else if !known {

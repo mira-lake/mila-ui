@@ -542,6 +542,47 @@ func BenchmarkBarChartStacked(b *testing.B) {
 	benchmarkBarChart(b, chart.BarStacked)
 }
 
+func BenchmarkBarChartSingleValueUpdate(b *testing.B) {
+	for _, n := range []int{12, 256, 2048} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			var s chart.BarChartState
+			data := chart.BarChartSnapshot{
+				Categories: make([]chart.BarChartCategory, n),
+				Series: []chart.BarChartSeries{
+					{ID: "a", Label: "Alpha", Values: make([]float64, n)},
+					{ID: "b", Label: "Beta", Values: make([]float64, n)},
+					{ID: "c", Label: "Gamma", Values: make([]float64, n)},
+				},
+			}
+			for i := range n {
+				data.Categories[i] = chart.BarChartCategory{ID: fmt.Sprintf("c%d", i), Label: fmt.Sprintf("Cat %d", i)}
+				for k := range data.Series {
+					data.Series[k].Values[i] = float64((i+k)%20 + 1)
+				}
+			}
+			if err := s.Replace(data); err != nil {
+				b.Fatal(err)
+			}
+			tt := newReducedPlotTester(b, func() {
+				chart.BarChart(&s, chart.BarChartOptions{
+					Mode:       chart.BarGrouped,
+					HideLegend: true,
+					Range:      staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
+				})
+			}, 800, 320)
+			tt.Frame()
+			b.ReportAllocs()
+			for b.Loop() {
+				data.Series[0].Values[n-1] = 100 - data.Series[0].Values[n-1]
+				if err := s.Replace(data); err != nil {
+					b.Fatal(err)
+				}
+				tt.Frame()
+			}
+		})
+	}
+}
+
 func benchmarkBarChart(b *testing.B, mode chart.BarChartMode) {
 	var s chart.BarChartState
 	data := chart.BarChartSnapshot{Series: []chart.BarChartSeries{{ID: "a", Label: "A"}, {ID: "b", Label: "B"}, {ID: "c", Label: "C"}}}

@@ -32,28 +32,30 @@ type plotMotion struct {
 	area             ui.Element
 	ctx              *ui.Context
 	reduced, visible ui.Reader[bool]
-	disabled         ui.Reader[bool]
 	pace             ui.Reader[motion.FramePace]
 	pacer            *mount.FramePacer
 	stop             func()
+	onWake           func()
 	paused, queued   bool
 }
 
 func bindPlotMotion(area ui.Element, disabled, reduced ui.Reader[bool], stop func()) *plotMotion {
 	c := ui.Current()
 	m := &plotMotion{
-		ctx:      c,
-		area:     area,
-		reduced:  reduced,
-		disabled: disabled,
-		visible:  area.InView(ui.InViewOptions{}),
-		pace:     motion.PaceOf(motion.CadenceInteractive),
-		stop:     stop,
+		ctx:     c,
+		area:    area,
+		reduced: reduced,
+		visible: area.InView(ui.InViewOptions{}),
+		pace:    motion.PaceOf(motion.CadenceInteractive),
+		stop:    stop,
 	}
 	m.pacer = mount.NewFrameWake(c, func() {
 		if m.paused || m.still() {
 			m.settle()
 			return
+		}
+		if m.onWake != nil {
+			m.onWake()
 		}
 		if m.area.Valid() {
 			m.area.Repaint()
