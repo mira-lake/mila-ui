@@ -25,6 +25,8 @@ type State struct {
 	viewportSize  ui.Size
 	revealPending bool
 	glide         scrollGlide
+	scroll        *ui.ScrollState
+	onScroll      func(y, maxY, vpH float32)
 }
 
 // Reset releases retained row element slots and resets transient navigation
@@ -153,8 +155,45 @@ func mountNavigation(
 			paintutil.Caption(tokens),
 		)
 
-		viewport := ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), viewportHeightAttr(o.Height))
+		if st.scroll == nil {
+			st.scroll = ui.NewScrollState()
+		}
+		viewport := ui.ScrollView().TrackScroll(st.scroll).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), viewportHeightAttr(o.Height))
 		vpSize := viewport.Size()
+		type edgeMaskState struct {
+			hasStart, hasEnd bool
+			fade             float32
+			ink              s.Color
+		}
+		var (
+			lastMask   edgeMaskState
+			maskInited bool
+		)
+		applyEdgeMask := func(pos, lim, h float32, ink s.Color) {
+			hasStart := lim > 2 && pos > 2
+			hasEnd := lim > 2 && pos < lim-2
+			var fade float32
+			if hasStart || hasEnd {
+				if h <= 0 {
+					h = 360
+				}
+				fade = min(float32(0.18), 32/h)
+			}
+			next := edgeMaskState{hasStart: hasStart, hasEnd: hasEnd, fade: fade, ink: ink}
+			if maskInited && next == lastMask {
+				return
+			}
+			lastMask = next
+			maskInited = true
+			paintutil.ScrollEdgeMask(viewport, ink, pos, lim, fade, 1-fade, 180)
+		}
+		st.onScroll = func(y, maxY, vpH float32) {
+			applyEdgeMask(y, maxY, vpH, tokens.Peek().Text.Primary)
+		}
+		ui.OnCleanup(func() { st.onScroll = nil })
+		ui.Effect(func() {
+			applyEdgeMask(st.scroll.Y(), st.scroll.MaxY(), vpSize.Get().Height, tokens.Get().Text.Primary)
+		})
 		deferredFocus := ui.NewSignal("")
 		viewport.OnScroll(func(ui.ScrollEvent) bool {
 			deferredFocus.Set("")

@@ -116,7 +116,7 @@ func (v *view) saveButton() {
 		b := button.IconButton(label, icons.Save(), button.Style{
 			Variant: variant,
 			Size:    button.Compact,
-		}).Disabled(func() bool { return !canSave() }).KeepFocus().Tooltip(tip).Description(tip).KeyShortcuts(ui.Cmd, ui.KeyS)
+		}).Disabled(func() bool { return !canSave() }).KeepFocus().Tooltip(tip).KeyShortcuts(ui.Cmd, ui.KeyS)
 		bindAction(v, b, func() {
 			if !v.autoSavePeek() {
 				v.save()
@@ -137,7 +137,7 @@ func (v *view) editControls(iconOnly bool) {
 		tip := func() string { return label() + " (" + hint + ")" }
 		b := button.IconButton(label, icon, button.Style{
 			Variant: button.Quiet, Size: button.Compact,
-		}).Disabled(func() bool { return v.readOnly() || !can() }).KeepFocus().Tooltip(tip).Description(tip).KeyShortcuts(mods, ui.KeyZ)
+		}).Disabled(func() bool { return v.readOnly() || !can() }).KeepFocus().Tooltip(tip).KeyShortcuts(mods, ui.KeyZ)
 		bindAction(v, b, func() { v.history(redo) })
 	}
 	visible := func() bool { return v.Mode() == ModeRich && v.FormattingOpen() }
