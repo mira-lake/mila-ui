@@ -22,7 +22,7 @@ func compiledGalleryExample(code string) (string, string, bool) {
 		return compiledGalleryExamplePart08(code)
 	case code <= "PieChart-03":
 		return compiledGalleryExamplePart09(code)
-	case code <= "ReadingRow-03":
+	case code <= "ReadingRow-02":
 		return compiledGalleryExamplePart10(code)
 	case code <= "SelectionToolbar-01":
 		return compiledGalleryExamplePart11(code)

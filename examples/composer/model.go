@@ -25,10 +25,26 @@ type ShellModel struct {
 	VoiceElapsed *ui.Signal[time.Duration]
 }
 
+// Close releases host-owned resources held by m.
+func (m *ShellModel) Close() {
+	if m == nil {
+		return
+	}
+	m.Composer.Close()
+}
+
 // CompletionModel holds host-owned state for Composer02.
 type CompletionModel struct {
 	Composer  composer.State
 	ShortRefs *ui.Signal[bool]
+}
+
+// Close releases host-owned resources held by m.
+func (m *CompletionModel) Close() {
+	if m == nil {
+		return
+	}
+	m.Composer.Close()
 }
 
 // CompletionPrefs holds host-owned completion and dock settings for Composer02.
@@ -47,6 +63,18 @@ type AttachmentModel struct {
 	Viewer   imageviewer.State
 }
 
+// Close releases host-owned resources held by m.
+func (m *AttachmentModel) Close() {
+	if m == nil {
+		return
+	}
+	m.Composer.Close()
+	if m.Files != nil {
+		m.Files.Close()
+	}
+	m.Viewer.Dismiss()
+}
+
 // ToolbarModel holds host-owned execution, context, and attachment state for Composer04.
 type ToolbarModel struct {
 	Composer  composer.State
@@ -61,6 +89,20 @@ type ToolbarModel struct {
 	PermList  func() []composer.ExecutionPermission
 	Items     func() []composer.CompletionItem
 	Remaining func(modelID string) float64
+}
+
+// Close releases host-owned resources held by m.
+func (m *ToolbarModel) Close() {
+	if m == nil {
+		return
+	}
+	m.Composer.Close()
+	if m.Files != nil {
+		m.Files.Close()
+	}
+	if m.Context != nil {
+		m.Context.Dismiss()
+	}
 }
 
 // UtilityRailModel holds host-owned top-tray state for Composer05.
@@ -78,6 +120,20 @@ type UtilityRailModel struct {
 	Execution    composer.ExecutionOptions
 }
 
+// Close releases host-owned resources held by m.
+func (m *UtilityRailModel) Close() {
+	if m == nil {
+		return
+	}
+	m.Composer.Close()
+	m.Todo.Dismiss()
+	m.Goal.Dismiss()
+	m.TasksPopover.Dismiss()
+	if m.Context != nil {
+		m.Context.Dismiss()
+	}
+}
+
 // OrchestrationModel holds host-owned queue orchestration state for Composer06.
 type OrchestrationModel struct {
 	Composer    composer.State
@@ -87,6 +143,17 @@ type OrchestrationModel struct {
 	IsRunning   func() bool
 	TopTray     func()
 	Execution   composer.ExecutionOptions
+}
+
+// Close releases host-owned resources held by m.
+func (m *OrchestrationModel) Close() {
+	if m == nil {
+		return
+	}
+	m.Composer.Close()
+	if m.Context != nil {
+		m.Context.Dismiss()
+	}
 }
 
 // OrchestrationPrefs holds host-owned queue preferences for Composer06.
@@ -109,6 +176,17 @@ type ConversationModel struct {
 	ShouldEnqueue        func(composer.SubmitEvent) bool
 }
 
+// Close releases host-owned resources held by m.
+func (m *ConversationModel) Close() {
+	if m == nil {
+		return
+	}
+	m.Draft.Close()
+	if m.Files != nil {
+		m.Files.Close()
+	}
+}
+
 // ConversationPrefs holds host-owned behavioral preferences for Composer07.
 type ConversationPrefs struct {
 	SubmitShortcut           composer.SubmitShortcut
@@ -128,6 +206,18 @@ type SettingsModel struct {
 	Status         func() composer.Status
 	RemainingQuota func() float64
 	Candidates     func() []composer.CompletionItem
+}
+
+// Close releases host-owned resources held by m.
+func (m *SettingsModel) Close() {
+	if m == nil {
+		return
+	}
+	m.Composer.Close()
+	if m.Files != nil {
+		m.Files.Close()
+	}
+	m.Viewer.Dismiss()
 }
 
 // SettingsPrefs holds host-owned settings mapped directly onto composer.Options in Composer08.

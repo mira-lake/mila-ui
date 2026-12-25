@@ -603,6 +603,7 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 				case "tasks":
 					opts := d.taskMonitorOptions(locale, false)
 					opts.HideWhenEmpty = item.Mode == "auto"
+					opts.PreferAboveCompact = true
 					galleryWithReduced(reduced, func() {
 						taskmonitor.Popover(&d.TasksPopover, func() []taskmonitor.Task { d.changed.Get(); return d.Tasks }, opts).Key("rail-tasks")
 					})

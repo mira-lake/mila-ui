@@ -57,7 +57,7 @@ func (st *tabsState) indicatorBounds(id string, vp ui.Rect) (ui.Rect, bool) {
 func (st *tabsState) startIndicator(id string) {
 	m := &st.indicator
 	if m.progress == nil || (st.variant != Line && st.variant != Card) || !m.inView.Peek() ||
-		!st.drag.isMotionAllowed(st) || st.drag.hasActiveWork() {
+		!st.drag.isMotionAllowed(st) || st.drag.hasActiveWork(st) {
 		return
 	}
 	vp := st.scrollEl.LayoutBounds()

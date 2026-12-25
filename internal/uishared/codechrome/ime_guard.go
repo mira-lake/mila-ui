@@ -202,11 +202,10 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 				return
 			}
 			g.marked = nil
-			current := m.buffer.Snapshot()
 			// An empty composition can cancel a mark or commit a replacement
 			// of the same length. A cancellation can still resume deferred work.
 			if onEnd != nil {
-				onEnd(current.Len() != m.before.Len() || current.String() != m.before.String())
+				onEnd(m.edited())
 			}
 			if g.marked == nil && g.onCompositionEnd != nil {
 				g.onCompositionEnd()

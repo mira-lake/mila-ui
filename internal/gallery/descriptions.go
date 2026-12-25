@@ -16,10 +16,12 @@ var descriptionsIDs = []string{"descriptions-basic", "descriptions-compact", "de
 var descriptionsCodes = []string{"Descriptions-01", "Descriptions-02", "Descriptions-03", "Descriptions-05", "Descriptions-06", "Descriptions-07", "Statistic-01"}
 
 const (
-	basicDescriptionsWidth   = 176
-	basicDescriptionsENWidth = 344
-	basicDescriptionsENLabel = 144
-	groupedDescriptionsWidth = 560
+	basicDescriptionsWidth      = 176
+	basicDescriptionsENWidth    = 344
+	basicDescriptionsENLabel    = 144
+	verticalDescriptionsENWidth = 620
+	verticalDescriptionsENCol   = 140
+	groupedDescriptionsWidth    = 560
 )
 
 func descriptionsIndex(id string) int      { return stringIndex(descriptionsIDs, id) }
@@ -60,6 +62,9 @@ func descriptionOptions(index int, language string) ([]descriptions.DescriptionI
 		items = append(items, descriptions.DescriptionItem{ID: "note", Label: prop.Str(t("Note")), Value: prop.Str(t("LongValue")), FullWidth: true})
 	case 4:
 		o.Vertical, o.MinColumnWidth = true, 100
+		if descriptionsUseWideLabels(language) {
+			o.MinColumnWidth = verticalDescriptionsENCol
+		}
 	case 5:
 		o.Label = prop.Str(t("Environment"))
 		items = []descriptions.DescriptionItem{
@@ -111,6 +116,9 @@ func renderDescriptions(index int) {
 		maxWidth = 360
 	case 4:
 		maxWidth = 460
+		if descriptionsUseWideLabels(c.Locale()) {
+			maxWidth = verticalDescriptionsENWidth
+		}
 	case 5:
 		maxWidth = groupedDescriptionsWidth
 	}

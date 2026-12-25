@@ -597,12 +597,6 @@ func TestGroupsLayoutIdentitySnapshotsAndMoveRules(t *testing.T) {
 	if srcG != "mid" || dstG != "" || disG != "top" {
 		t.Fatalf("ActiveGroupHighlights disallowed = (%q, %q, %q)", srcG, dstG, disG)
 	}
-	if got := MovedRowIndex(4, 1, 5); got != 5 {
-		t.Fatalf("MovedRowIndex(4, 1, 5) = %d, want 5", got)
-	}
-	if got := MovedRowIndex(2, 5, 1); got != 1 {
-		t.Fatalf("MovedRowIndex(2, 5, 1) = %d, want 1", got)
-	}
 
 	// ResolveGroupMove & ResolveMoveToGroup.
 	plan, ok := ResolveGroupMove(groups, GroupMove{ID: "a1", FromGroup: "mid", ToGroup: "empty", From: 0, To: 0}, nil)

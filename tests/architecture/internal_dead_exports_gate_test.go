@@ -80,59 +80,97 @@ func standardBuiltinInterfaces() []*types.Interface {
 	}
 }
 
-func collectObservedInterfaces(t types.Type, seen map[types.Type]bool, out map[string][]*types.Interface) {
-	if t == nil || seen[t] {
+type observedInterfaceCollector struct {
+	seen     map[types.Type]bool
+	expanded map[*types.Named]bool
+	ctxt     *types.Context
+	out      map[string][]*types.Interface
+}
+
+func newObservedInterfaceCollector(out map[string][]*types.Interface) *observedInterfaceCollector {
+	return &observedInterfaceCollector{
+		seen:     map[types.Type]bool{},
+		expanded: map[*types.Named]bool{},
+		ctxt:     types.NewContext(),
+		out:      out,
+	}
+}
+
+func (c *observedInterfaceCollector) collect(t types.Type) {
+	if t == nil || c.seen[t] {
 		return
 	}
-	seen[t] = true
+	c.seen[t] = true
 	switch u := t.(type) {
 	case *types.Alias:
-		collectObservedInterfaces(u.Rhs(), seen, out)
+		c.collect(u.Rhs())
 	case *types.Named:
-		collectObservedInterfaces(u.Underlying(), seen, out)
+		c.collect(u.Underlying())
+		if orig := u.Origin(); orig != nil && orig.TypeParams().Len() > 0 && !c.expanded[orig] {
+			if _, isIface := orig.Underlying().(*types.Interface); isIface {
+				c.expanded[orig] = true
+				anyType := types.Universe.Lookup("any").Type()
+				args := make([]types.Type, orig.TypeParams().Len())
+				for i := range args {
+					args[i] = anyType
+				}
+				if inst, err := types.Instantiate(c.ctxt, orig, args, true); err == nil {
+					c.collect(inst)
+				}
+			}
+		}
 		for i := range u.TypeArgs().Len() {
-			collectObservedInterfaces(u.TypeArgs().At(i), seen, out)
+			c.collect(u.TypeArgs().At(i))
 		}
 	case *types.Interface:
 		if u.NumMethods() > 0 && !containsTypeParam(u) {
 			key := u.String()
 			exists := false
-			for _, prev := range out[key] {
+			for _, prev := range c.out[key] {
 				if types.Identical(prev, u) {
 					exists = true
 					break
 				}
 			}
 			if !exists {
-				out[key] = append(out[key], u)
+				c.out[key] = append(c.out[key], u)
 			}
 		}
 		for i := range u.NumMethods() {
-			collectObservedInterfaces(u.Method(i).Type(), seen, out)
+			c.collect(u.Method(i).Type())
 		}
 	case *types.Pointer:
-		collectObservedInterfaces(u.Elem(), seen, out)
+		c.collect(u.Elem())
 	case *types.Slice:
-		collectObservedInterfaces(u.Elem(), seen, out)
+		c.collect(u.Elem())
 	case *types.Array:
-		collectObservedInterfaces(u.Elem(), seen, out)
+		c.collect(u.Elem())
 	case *types.Map:
-		collectObservedInterfaces(u.Key(), seen, out)
-		collectObservedInterfaces(u.Elem(), seen, out)
+		c.collect(u.Key())
+		c.collect(u.Elem())
 	case *types.Chan:
-		collectObservedInterfaces(u.Elem(), seen, out)
+		c.collect(u.Elem())
 	case *types.Tuple:
 		for i := range u.Len() {
-			collectObservedInterfaces(u.At(i).Type(), seen, out)
+			c.collect(u.At(i).Type())
 		}
 	case *types.Signature:
-		collectObservedInterfaces(u.Params(), seen, out)
-		collectObservedInterfaces(u.Results(), seen, out)
+		c.collect(u.Params())
+		c.collect(u.Results())
 	case *types.Struct:
 		for field := range u.Fields() {
-			collectObservedInterfaces(field.Type(), seen, out)
+			c.collect(field.Type())
 		}
 	}
+}
+
+func collectObservedInterfaces(t types.Type, seen map[types.Type]bool, out map[string][]*types.Interface) {
+	(&observedInterfaceCollector{
+		seen:     seen,
+		expanded: map[*types.Named]bool{},
+		ctxt:     types.NewContext(),
+		out:      out,
+	}).collect(t)
 }
 
 type internalSymbol struct {
@@ -154,6 +192,14 @@ func internalObjectKey(obj types.Object) (pkgRel string, key string, ok bool) {
 		return "", "", false
 	}
 	if fn, isFunc := obj.(*types.Func); isFunc {
+		fn = fn.Origin()
+		if fn.Pkg() == nil {
+			return "", "", false
+		}
+		rel, match = isInternalLibraryImportPath(fn.Pkg().Path())
+		if !match {
+			return "", "", false
+		}
 		if recv := fn.Signature().Recv(); recv != nil {
 			recvName := namedReceiverName(recv.Type())
 			if recvName == "" {
@@ -402,6 +448,7 @@ func scanInternalReachability(fset *token.FileSet, typedFiles map[string]product
 		key := iface.String()
 		observedIfacesMap[key] = append(observedIfacesMap[key], iface)
 	}
+	ifaceCollector := newObservedInterfaceCollector(observedIfacesMap)
 
 	addRoot := func(pkg, key string) {
 		if pkg == "" || key == "" {
@@ -446,10 +493,9 @@ func scanInternalReachability(fset *token.FileSet, typedFiles map[string]product
 		// non-internal packages, also seed external roots into internal packages.
 		if !processedInfo[pf.info] {
 			processedInfo[pf.info] = true
-			seenIfaceType := map[types.Type]bool{}
 			for _, tv := range pf.info.Types {
 				if tv.Type != nil {
-					collectObservedInterfaces(tv.Type, seenIfaceType, observedIfacesMap)
+					ifaceCollector.collect(tv.Type)
 					recordInstantiatedRecv(tv.Type)
 				}
 			}
@@ -575,17 +621,13 @@ func scanInternalReachability(fset *token.FileSet, typedFiles map[string]product
 				recordNodeEdges(decl, keys)
 				if fn, ok := decl.(*ast.FuncDecl); ok && len(exps) == 0 && keys[0] != "init" {
 					key := keys[0]
-					if fn.Name.IsExported() {
-						packageRoots = append(packageRoots, internalNodeID{callerPkg, key})
-						continue
-					}
 					d := internalSymbol{pkg: callerPkg, key: key, display: key, pos: fn.Name.Pos(), relPath: rel}
-					privateFuncs = append(privateFuncs, d)
 					if recv, method, found := strings.Cut(key, "."); found {
 						d.receiverType, d.methodName = recv, method
 						id := internalNodeID{callerPkg, recv}
 						methodsByRecv[id] = append(methodsByRecv[id], d)
 					}
+					privateFuncs = append(privateFuncs, d)
 				}
 			}
 		}
@@ -978,5 +1020,82 @@ var _=seed()
 	got := strings.Join(private.details[pkg], " ")
 	if exports.counts[pkg] != 1 || private.counts[pkg] != 2 || !strings.Contains(got, "item.dead") || !strings.Contains(got, "cycle") {
 		t.Fatalf("unused exports %v, private %v", exports.details, private.details)
+	}
+}
+
+func TestInternalUnexportedReceiverExportedMethods(t *testing.T) {
+	const pkg = "internal/uishared/fixture"
+	const file = pkg + "/sample.go"
+	const src = `package fixture
+
+type ghost struct{}
+
+func (ghost) Dead() { deadHelper() }
+
+func deadHelper() {}
+
+type liveReader struct{}
+
+func (liveReader) String() string { return "ok" }
+
+func Exported() any { return liveReader{} }
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, file, src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info := newTypeInfo()
+	if _, err := (&types.Config{}).Check(modulePath+"/"+pkg, fset, []*ast.File{f}, info); err != nil {
+		t.Fatal(err)
+	}
+	_, private := scanInternalReachability(fset, map[string]productionFile{file: newProductionFile(f, info)}, nil)
+	got := strings.Join(private.details[pkg], " ")
+	if private.counts[pkg] != 2 || !strings.Contains(got, "ghost.Dead") || !strings.Contains(got, "deadHelper") {
+		t.Fatalf("private unused = %v, want ghost.Dead and deadHelper (and not liveReader.String)", private.details)
+	}
+	if strings.Contains(got, "liveReader.String") {
+		t.Fatalf("interface-satisfying method liveReader.String falsely flagged: %v", private.details)
+	}
+}
+
+func TestCollectObservedInterfacesSelfReturningGeneric(t *testing.T) {
+	const pkg = "internal/uishared/chainfixture"
+	const file = pkg + "/chain.go"
+	const src = `package chainfixture
+
+type Chain[T any] interface {
+	Next() Chain[T]
+}
+
+type RingA[T any] interface {
+	B() RingB[T]
+}
+
+type RingB[T any] interface {
+	A() RingA[T]
+}
+
+type node struct{}
+func (node) Next() Chain[any] { return node{} }
+
+func Exported() (Chain[int], RingA[string], any) {
+	var c Chain[int]
+	var r RingA[string]
+	return c, r, node{}
+}
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, file, src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info := newTypeInfo()
+	if _, err := (&types.Config{}).Check(modulePath+"/"+pkg, fset, []*ast.File{f}, info); err != nil {
+		t.Fatal(err)
+	}
+	_, private := scanInternalReachability(fset, map[string]productionFile{file: newProductionFile(f, info)}, nil)
+	if private.counts[pkg] != 0 {
+		t.Fatalf("expected node.Next to stay reachable via Chain[any], got unused=%v", private.details)
 	}
 }

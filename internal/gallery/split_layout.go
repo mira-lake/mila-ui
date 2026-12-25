@@ -101,7 +101,7 @@ func splitReadings(first, second func() string) {
 			ui.Text(reading).Style(paintutil.MutedCaption(tok), style.FontFeatures("tnum"), style.SingleLine(true))
 		}
 	}
-	ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Gap(theme.SpaceTight), style.Align(style.Center), style.Padding(theme.SpaceTight, theme.SpaceControl), style.Background(style.Palette.Surface)).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Gap(theme.SpaceTight), style.Align(style.Center), style.Padding(theme.SpaceTight, theme.SpaceControl)).Children(func() {
 		label("A", first)
 		ui.Spacer()
 		label("B", second)
@@ -200,8 +200,12 @@ func splitSpecimenTheme() func() *ui.Theme {
 
 func renderResizable(index int, d *resizableDemo, width func() float32) {
 	// Keep each identifier readable at the native 40 DIP limit on either axis.
+	// Panes stay transparent over content's shared Surface fill so the second
+	// pane does not paint over the splitter's keyboard focus ring.
 	region := func(label string) func() {
-		return func() { layoutRegion(readers.Fixed(label)).Style(style.Padding(10)) }
+		return func() {
+			layoutRegion(readers.Fixed(label)).Style(style.Padding(10), style.Background(style.Transparent))
+		}
 	}
 	a, b, third := region("A"), region("B"), region("C")
 
@@ -215,7 +219,7 @@ func renderResizable(index int, d *resizableDemo, width func() float32) {
 		})
 		return
 	}
-	content := ui.Themed(splitSpecimenTheme()).Style(style.Width(style.Fill), style.Height(style.Fill))
+	content := ui.Themed(splitSpecimenTheme()).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Surface))
 	if index == 3 {
 		// Each native pane keeps 40 DIPs, plus one DIP per divider.
 		content.Style(style.Width(width), style.MinWidth(3*40+2))
@@ -228,7 +232,7 @@ func renderResizable(index int, d *resizableDemo, width func() float32) {
 		return width()
 	}
 	plain := func() {
-		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Surface))
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill))
 	}
 	content.Children(func() {
 		switch index {

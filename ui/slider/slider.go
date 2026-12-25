@@ -156,9 +156,9 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			s.Height(func() float32 { return paintutil.NativeSpace(tokens.Get(), heightFactor) }),
 		)
 
-		control.OnHover(func(in bool) {
+		paintutil.HoverLayer(control, 0, func(in bool) {
 			hoveredSig.Set(in)
-		})
+		}, nil)
 
 		control.OnFocus(func(in bool) {
 			if !in && activeDrag {

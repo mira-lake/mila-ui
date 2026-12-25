@@ -36,23 +36,13 @@ func TestSessionObservationsAndVisualPhases(t *testing.T) {
 	}
 }
 
-func TestRuntimeLabelsAndBadgeCounts(t *testing.T) {
+func TestRuntimeLabels(t *testing.T) {
 	for _, tc := range []struct{ kind, profile, want string }{
 		{"agent", "ignored", "Agent"}, {"cli", "", "CLI"}, {"exec", "", "Exec"},
 		{"shell", "  zsh\t", "zsh"}, {"shell", "\u2003", "Shell"}, {"", "profile", ""}, {"unknown", "", ""},
 	} {
 		if got := RuntimeText(tc.kind, tc.profile); got != tc.want {
 			t.Errorf("RuntimeText(%q,%q) = %q, want %q", tc.kind, tc.profile, got, tc.want)
-		}
-	}
-	for _, tc := range []struct {
-		count, limit int
-		want         string
-	}{
-		{0, 0, "0"}, {1, -1, "1"}, {99, 0, "99"}, {100, 0, "99+"}, {8, 8, "8"}, {9, 8, "8+"},
-	} {
-		if got := badgeCount(tc.count, tc.limit); got != tc.want {
-			t.Errorf("badgeCount(%d,%d) = %q, want %q", tc.count, tc.limit, got, tc.want)
 		}
 	}
 }

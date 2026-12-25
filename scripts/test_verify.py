@@ -218,12 +218,6 @@ esac
                     result = subprocess.run(['bash', str(script), 'official'], env=env,
                                             capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertEqual(shared.read_text().splitlines(), [
-                        '-m', 'scripts/check-locales.py', 'scripts/check-hygiene.py --strict', 'gofmt', 'scripts/check-sdk.py',
-                        'scripts/generate-agent-guides.py --check', 'scripts/generate-skill-index.py --check',
-                        'scripts/generate-gallery-examples.py --check', 'scripts/check-doc-examples.py official',
-                        'scripts/size_gate.py --profile probe',
-                    ])
                     step_lines = steps.read_text().splitlines()
                     self.assertEqual(len(step_lines), 5 if with_node else 4, step_lines)
                     vet, mygo, native, wasm = step_lines[:4]
@@ -232,6 +226,13 @@ esac
                     self.assertEqual(mygo, 'native tool mygo vet .')
                     self.assertRegex(native, r'^native build -o .*/gallery \./cmd/gallery$')
                     check_dir = Path(native.split(' -o ', 1)[1].split(' ', 1)[0]).parent
+                    self.assertEqual(shared.read_text().splitlines(), [
+                        '-m', 'scripts/check-locales.py', 'scripts/check-hygiene.py --strict', 'gofmt', 'scripts/check-sdk.py',
+                        'scripts/generate-agent-guides.py --check', 'scripts/generate-skill-index.py --check',
+                        'scripts/generate-gallery-examples.py --check', 'scripts/check-doc-examples.py official',
+                        'scripts/size_gate.py --profile probe',
+                        f'scripts/size_gate.py --profile gallery --check-wasm {check_dir}/gallery.wasm',
+                    ])
                     canonical_build = wasm_build.wasm_build_args('./cmd/gallery', check_dir/'gallery.wasm')
                     expected_wasm = ''.join(f'<{a}>' for a in canonical_build[1:])
                     self.assertEqual(wasm, f'wasm-build|GOOS=js|GOARCH=wasm|CGO=0|GOWORK=off|{expected_wasm}')

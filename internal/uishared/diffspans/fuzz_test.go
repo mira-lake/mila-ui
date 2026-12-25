@@ -107,7 +107,6 @@ func FuzzFormatWhitespaceAndSyntheticSpans(f *testing.F) {
 					t.Fatalf("FormatWhitespace broke valid UTF-8 for %q (inserted=%t): %q", text, ins, out)
 				}
 			}
-			_ = isWhitespaceOnly(text)
 		}
 
 		segs := []textdiffcore.Segment{

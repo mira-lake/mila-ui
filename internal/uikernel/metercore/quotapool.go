@@ -1,6 +1,10 @@
 package metercore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // DisplayMode selects whether quota detail windows plot consumed or remaining quota.
 type DisplayMode uint8
@@ -221,7 +225,7 @@ func ProjectPoolIndicator(in PoolIndicatorInput) PoolIndicatorProjection {
 	if in.CornerBadge && !in.HidePercent {
 		centerText = FormatCenterPercent(primaryVal, primaryTier, in.Size)
 	}
-	centerFont := ClampFloat32(in.Size*0.285, 8.5, 22)
+	centerFont := kernelbase.Clamp32(in.Size*0.285, 8.5, 22)
 	if len(centerText) >= 4 {
 		centerFont *= 0.84
 	} else if len(centerText) == 3 && in.Size <= 42 {
@@ -238,9 +242,9 @@ func ProjectPoolIndicator(in PoolIndicatorInput) PoolIndicatorProjection {
 		CenterText:      centerText,
 		CenterFontSize:  centerFont,
 		Badge:           badge,
-		BadgeFontSize:   ClampFloat32(in.Size*0.195, 6.8, 11.5),
-		BadgeHeight:     ClampFloat32(in.Size*0.30, 10.5, 18.0),
-		BadgePadH:       ClampFloat32(in.Size*0.085, 2.2, 5.0),
+		BadgeFontSize:   kernelbase.Clamp32(in.Size*0.195, 6.8, 11.5),
+		BadgeHeight:     kernelbase.Clamp32(in.Size*0.30, 10.5, 18.0),
+		BadgePadH:       kernelbase.Clamp32(in.Size*0.085, 2.2, 5.0),
 	}
 }
 

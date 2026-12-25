@@ -599,6 +599,24 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 			})
 
 			// Row actions: optional Retry + Remove.
+			bindRowAction := func(btn ui.Element, run func()) {
+				blocked := mount.GuardTargetRelease(btn, func() func() bool {
+					if v.state == nil {
+						return readers.False
+					}
+					pressEpoch := v.state.core.Epoch()
+					return func() bool {
+						return v.state != nil && v.state.core.Epoch() == pressEpoch
+					}
+				})
+				btn.OnClick(func() {
+					if blocked() {
+						return
+					}
+					run()
+				})
+			}
+
 			ui.Row().BaseStyle(rowActionsBase).Children(func() {
 				ui.Show(func() bool {
 					r := rowMemo.Get()
@@ -619,7 +637,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 							},
 							Icon: icons.RotateCw,
 						}).Style(s.Size(30, 30)).Label(retryAria)
-						mount.BindGuardedClick(rb, nil, func() {
+						bindRowAction(rb, func() {
 							v.retryItem(itemID)
 						})
 						v.retrySlots.Bind(itemID, rb)
@@ -631,7 +649,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 							},
 							Icon: icons.RotateCw,
 						}).Style(s.Height(30)).Label(retryAria).Tooltip(retryLabel)
-						mount.BindGuardedClick(rb, nil, func() {
+						bindRowAction(rb, func() {
 							v.retryItem(itemID)
 						})
 						v.retrySlots.Bind(itemID, rb)
@@ -648,7 +666,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 				}).Style(s.Size(32, 32)).Label(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "dropzoneRemoveFile", map[string]any{"name": rowMemo.Get().name})
 				})
-				mount.BindGuardedClick(xb, nil, func() {
+				bindRowAction(xb, func() {
 					v.removeItem(itemID)
 				})
 				v.removeSlots.Bind(itemID, xb)

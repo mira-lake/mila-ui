@@ -568,3 +568,26 @@ func TestSteadyStateZeroAllocs(t *testing.T) {
 		_ = WorktreeHasUnread(tree, 0, 0)
 	})
 }
+
+func TestArchivedRollupPreservesMaxOrderWhenTimeLabelEmpty(t *testing.T) {
+	records := []ArchivedRecord{
+		{ID: "p1-new", Title: "Newer", ProjectID: "p1", ProjectLabel: "Alpha", WorktreeID: "w1", Worktree: "main", ArchivedAtLabel: "", ArchivedAtOrder: 500},
+		{ID: "p1-old", Title: "Older", ProjectID: "p1", ProjectLabel: "Alpha", WorktreeID: "w1", Worktree: "main", ArchivedAtLabel: "2d ago", ArchivedAtOrder: 100},
+		{ID: "p1-w2", Title: "Older WT", ProjectID: "p1", ProjectLabel: "Alpha", WorktreeID: "w2", Worktree: "feat", ArchivedAtLabel: "3d ago", ArchivedAtOrder: 50},
+		{ID: "p2-mid", Title: "Mid", ProjectID: "p2", ProjectLabel: "Beta", WorktreeID: "w3", Worktree: "main", ArchivedAtLabel: "1d ago", ArchivedAtOrder: 250},
+	}
+	proj := BuildArchivedProjection(len(records), func(i int) ArchivedRecord { return records[i] }, "")
+	wtRow := ArchivedWorktreeRowID("p1", "w1")
+	p1Row := ArchivedProjectRowID("p1")
+	p2Row := ArchivedProjectRowID("p2")
+
+	if got := proj.Rows[wtRow].Order; got != 500 {
+		t.Fatalf("worktree rollup Order = %d, want 500", got)
+	}
+	if got := proj.Rows[p1Row].Order; got != 500 {
+		t.Fatalf("project rollup Order = %d, want 500", got)
+	}
+	if cmp := CompareArchivedRows(proj.Rows, "archivedAt", p1Row, p2Row); cmp <= 0 {
+		t.Fatalf("CompareArchivedRows(p1[500], p2[250]) = %d, want > 0", cmp)
+	}
+}

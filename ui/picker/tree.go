@@ -367,20 +367,25 @@ func mountSingleTreeRow(
 				})
 				arrow.Children(func() {
 					ui.Show(hasKids, func() {
+						hit := ui.Box().
+							Style(s.Size(s.Fill), s.Align(s.Center), s.Justify(s.Center)).
+							AccessHidden(true)
 						if !blocked {
-							bindPickerClick(arrow, dis, false, nil, func() {
+							bindPickerClick(hit, dis, false, nil, func() {
 								toggleExpand(nodeID, true)
 							})
 						}
-						ui.Icon(func() *ui.SVG {
-							if state.Expanded(nodeID) {
-								return icons.ChevronDown()
-							}
-							if dirReader.Get() == ui.RightToLeft {
-								return icons.ChevronLeft()
-							}
-							return icons.ChevronRight()
-						}).Style(s.Size(14, 14)).AccessHidden(true)
+						hit.Children(func() {
+							ui.Icon(func() *ui.SVG {
+								if state.Expanded(nodeID) {
+									return icons.ChevronDown()
+								}
+								if dirReader.Get() == ui.RightToLeft {
+									return icons.ChevronLeft()
+								}
+								return icons.ChevronRight()
+							}).Style(s.Size(14, 14)).AccessHidden(true)
+						})
 					})
 				})
 			},

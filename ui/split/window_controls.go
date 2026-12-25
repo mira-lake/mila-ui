@@ -188,6 +188,7 @@ func bindCaptionInput(c *ui.Context, btn ui.Element, hidePress *ui.Signal[bool],
 	cancelActivePress := func() {
 		if pointerActive || spaceActive {
 			pressCanceled = true
+			spaceActive = false
 			hidePress.Set(true)
 		}
 	}

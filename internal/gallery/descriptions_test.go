@@ -393,3 +393,42 @@ func saveDescriptionsEvidence(t *testing.T, tt *ui.Tester, name string) {
 		}
 	}
 }
+
+func TestDescriptions06VerticalEnglishSingleLineLabelsAndAlignedValues(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.ConfigureTypeface(galleryfont.Family)
+	s.RestoreBrowserLocation("#components/Descriptions-06")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	modeLabel, ok := tt.AccessByRole(ui.RoleText, "Mode")
+	if !ok {
+		t.Fatal("missing Mode label")
+	}
+	appLabel, ok := tt.AccessByRole(ui.RoleText, "Application name")
+	if !ok {
+		t.Fatal("missing Application name label")
+	}
+	if appLabel.Bounds.H > modeLabel.Bounds.H+2 {
+		t.Fatalf("Application name wrapped in vertical 4-column desktop layout: H=%.1f vs Mode H=%.1f", appLabel.Bounds.H, modeLabel.Bounds.H)
+	}
+
+	var firstValY float32
+	for i, val := range []string{"Editor", "Sol", "Build", "US West"} {
+		node, ok := tt.AccessByRole(ui.RoleText, val)
+		if !ok {
+			t.Fatalf("missing value %q", val)
+		}
+		if i == 0 {
+			firstValY = node.Bounds.Y
+		} else if math.Abs(float64(node.Bounds.Y-firstValY)) > 1 {
+			t.Fatalf("vertical value %q Y=%.1f misaligned with Editor Y=%.1f", val, node.Bounds.Y, firstValY)
+		}
+	}
+}

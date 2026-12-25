@@ -324,3 +324,55 @@ func TestDefaultHeaderExcludesDetailFromDrag(t *testing.T) {
 		t.Fatalf("header moves %v", moves)
 	}
 }
+
+func TestGridRTLAltArrowsAndKeyRepeatGuarded(t *testing.T) {
+	items := ui.NewSignalFunc([]reorderlist.GridItem{
+		{ID: "a", Label: "A"},
+		{ID: "b", Label: "B"},
+		{ID: "c", Label: "C"},
+	}, nil)
+	selected := ui.NewSignal("b")
+	var opens []string
+	var moves []reorderlist.Move
+	h := testkit.New(t, func() {
+		reorderlist.Grid(items, reorderlist.GridOptions{
+			SelectedID: selected,
+			MinWidth:   120,
+			Height:     64,
+			OnActivate: func(id string) { opens = append(opens, id) },
+			OnReorder: func(m reorderlist.Move) {
+				moves = append(moves, m)
+				items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+			},
+		}).Style(s.Size(s.Fill))
+	}, testkit.WithSize(420, 180))
+	h.SetDirection(ui.RightToLeft)
+	h.Frame()
+
+	// Focus grid on "b" (index 1).
+	h.Key(0, ui.KeyTab)
+	h.Frame()
+
+	// In RTL, reading order advances left (+1) and retreats right (-1).
+	h.Key(ui.Alt, ui.KeyLeft)
+	h.Frame()
+	if len(moves) != 1 || moves[0] != (reorderlist.Move{ID: "b", From: 1, To: 2}) {
+		t.Fatalf("RTL Alt+Left got moves %+v, want b 1->2", moves)
+	}
+	h.Key(ui.Alt, ui.KeyRight)
+	h.Frame()
+	if len(moves) != 2 || moves[1] != (reorderlist.Move{ID: "b", From: 2, To: 1}) {
+		t.Fatalf("RTL Alt+Right got moves %+v, want b 2->1", moves)
+	}
+
+	// Auto-repeat Enter/Space must not fire OnActivate repeatedly.
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	h.KeyPress(0, ui.KeySpace)
+	h.KeyRepeat(0, ui.KeySpace)
+	h.KeyRelease(0, ui.KeySpace)
+	if len(opens) != 2 {
+		t.Fatalf("auto-repeat fired extra activations: opens=%v (want 2)", opens)
+	}
+}

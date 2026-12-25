@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 func isFinite(v float32) bool {
@@ -110,7 +112,7 @@ func FuzzIdentityAndGroupMoves(f *testing.F) {
 					}
 					curGroupOrd++
 					visiblePos++
-					origRow := MovedRowIndex(slot, pf, pt)
+					origRow := kernelbase.MovedSourceIndex(slot, pf, pt)
 					if got := layout.GroupIDAt(slot, true, pf, pt); got != curGroupID {
 						t.Fatalf("preview(%d->%d) slot %d GroupIDAt=%q want %q", pf, pt, slot, got, curGroupID)
 					}
@@ -222,7 +224,7 @@ func FuzzDragGeometryAndAutoScroll(f *testing.F) {
 		if !isFinite(vel) {
 			t.Fatalf("non-finite ClampVelocity = %v", vel)
 		}
-		shift := NeighborShift(cur, from, (from+1)%3, h0+8)
+		shift := kernelbase.NeighborShift(cur, from, (from+1)%3, h0+8, false)
 		if !isFinite(shift) {
 			t.Fatalf("non-finite NeighborShift = %v", shift)
 		}
@@ -387,11 +389,21 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 					}
 					SyncItems(&idState, items, drag.PruneSettles)
 				}
-			case 8: // Advance commit paint observation
+			case 8: // Advance commit phase
 				if p := drag.Commit; p != nil {
-					verifying := p.Phase == PhaseVerify
-					valid := CommitValidFor(p, items, nil, nil)
-					drag.observeCommitPaint(p, verifying, canReorder && idState.IDsValid, valid)
+					if !(canReorder && idState.IDsValid) {
+						drag.Cancel()
+					} else if p.Phase == PhaseWaitForLayout {
+						p.Phase = PhaseVerify
+					} else if p.Phase == PhaseVerify {
+						if CommitValidFor(p, items, nil, nil) {
+							p.Phase = PhaseReady
+						} else {
+							drag.Commit = nil
+						}
+					} else if p.Phase == PhaseReady {
+						drag.Commit = nil
+					}
 				}
 			case 9: // Reconcile and deliver commit if ready
 				rec := ReconcileCommit(&drag, &idState, items, canReorder && idState.IDsValid, reduced,

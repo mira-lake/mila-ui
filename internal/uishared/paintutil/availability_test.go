@@ -385,3 +385,32 @@ func TestBindFocusRingConfiguresInitialFrameWhileInvalidAsyncPending(t *testing.
 		}
 	})
 }
+
+func TestObserveThemeOnPaintRetainsScopedTokens(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := *theme.Resolve(theme.AppearanceLight, false)
+	tok.Selection.Surface = tok.Action.Primary
+	var painted s.Color
+	var native *ui.Signal[*ui.Theme]
+	tt := ui.NewTester(func() {
+		theme.WithTokens(ui.NewSignal(&tok), func() {
+			native = ui.NewSignal(ui.Untrack(ui.Current().Theme))
+			ui.Themed(native).Children(func() {
+				ObserveThemeOn(ui.Box().Style(s.Size(28)), func(_ *ui.Painter, _ ui.Rect, got *theme.Tokens) {
+					painted = got.Selection.Surface
+				})
+			})
+		})
+	}, 100, 60)
+	defer tt.Close()
+	if painted != tok.Selection.Surface {
+		t.Fatal("missing scoped palette before adjustment")
+	}
+	adjusted := *native.Peek()
+	adjusted.DisableAutoDimming = !adjusted.DisableAutoDimming
+	native.Set(&adjusted)
+	tt.Frame()
+	if painted != tok.Selection.Surface {
+		t.Fatalf("scoped selection in paint = %v, want %v", painted, tok.Selection.Surface)
+	}
+}

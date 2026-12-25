@@ -9,7 +9,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/internaltest"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -28,7 +27,7 @@ func TestMetricsRadiusFontSizeAndSpacing(t *testing.T) {
 	if got := Radius(tok, Style{Size: Compact}); got != tok.Radius.Small {
 		t.Errorf("compact radius = %v, want %v", got, tok.Radius.Small)
 	}
-	if got := Radius(tok, Style{Size: medium}); got != tok.Radius.Control {
+	if got := Radius(tok, Style{Size: theme.ControlMedium}); got != tok.Radius.Control {
 		t.Errorf("medium radius = %v, want %v", got, tok.Radius.Control)
 	}
 
@@ -43,7 +42,7 @@ func TestMetricsRadiusFontSizeAndSpacing(t *testing.T) {
 	}
 
 	var prevPad float32
-	for _, sz := range []Size{Mini, Compact, Small, medium, Large} {
+	for _, sz := range []Size{Mini, Compact, Small, theme.ControlMedium, Large} {
 		pad, gap := SizeSpacing(sz, tok)
 		if pad <= 0 || gap <= 0 {
 			t.Errorf("size %v returned non-positive spacing (%v, %v)", sz, pad, gap)
@@ -108,17 +107,7 @@ func TestResolveActionFaceStates(t *testing.T) {
 	}
 }
 
-func TestMixResolvedAndNilBoolReader(t *testing.T) {
-	tok := theme.Resolve(theme.AppearanceLight, false)
-	a := tok.Action.Primary
-	b := tok.Action.OnPrimary
-	if got := mixResolved(tok.Native, a, b, 0); got != paintutil.Color(tok.Native, a) {
-		t.Errorf("mixResolved(0) = %v, want %v", got, paintutil.Color(tok.Native, a))
-	}
-	if got := mixResolved(tok.Native, a, b, 1); got != paintutil.Color(tok.Native, b) {
-		t.Errorf("mixResolved(1) = %v, want %v", got, paintutil.Color(tok.Native, b))
-	}
-
+func TestIsNilBoolReader(t *testing.T) {
 	if !IsNilBoolReader(nil) {
 		t.Error("IsNilBoolReader(nil) = false, want true")
 	}
@@ -196,13 +185,13 @@ func TestObserveDisabledAndDisabledBase(t *testing.T) {
 			ui.Box().Disabled(parentDis).Children(func() {
 				b := ui.ButtonBase().Disabled(selfDis)
 				observed = ObserveDisabled(b)
-				StyleButton(b, Style{Variant: Neutral, Size: medium}, StyleOpts{ApplySize: true, TabStop: prop.True})
+				StyleButton(b, Style{Variant: Neutral, Size: theme.ControlMedium}, StyleOpts{ApplySize: true, TabStop: prop.True})
 				lbl := Label("Target")
 				BindTextLabel(b, lbl)
-				RenderContent(b, lbl, ContentOptions{Style: Style{Variant: Neutral, Size: medium}}, nil, nil)
+				RenderContent(b, lbl, ContentOptions{Style: Style{Variant: Neutral, Size: theme.ControlMedium}}, nil, nil)
 			})
 			db := DisabledBase(ui.RoleButton)
-			StyleButton(db, Style{Variant: Neutral, Size: medium}, StyleOpts{
+			StyleButton(db, Style{Variant: Neutral, Size: theme.ControlMedium}, StyleOpts{
 				ApplySize:       true,
 				SkipBusyControl: true,
 				SkipFocusRing:   true,
@@ -249,7 +238,7 @@ func TestStyleButtonAndAttachProgressMotionLifecycle(t *testing.T) {
 			theme.WithReducedMotion(reduced, func() {
 				st := Style{
 					Variant:  Primary,
-					Size:     medium,
+					Size:     theme.ControlMedium,
 					IconOnly: true,
 					Busy:     busy.Get,
 				}

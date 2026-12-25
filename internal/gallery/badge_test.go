@@ -187,8 +187,8 @@ func TestBadgeMenuAndFolderBindings(t *testing.T) {
 	}
 	tt := newGalleryTester(t, func() { renderBadgeNavigation(&d, "en", false) }, 620, 440)
 	mustClick(t, tt, "Sent")
-	if d.LastNav.Peek() != "sidebar:sent" || !tt.HasText(badgeCopy("en", "NavLastEvent", map[string]any{"event": "sidebar:sent"})) {
-		t.Fatal("missing folder selection feedback")
+	if d.LastNav.Peek() != "sidebar:sent" || !tt.HasText(badgeCopy("en", "NavLastEvent", map[string]any{"event": "Sidebar · Sent"})) || tt.HasText("sidebar:sent") {
+		t.Fatalf("expected readable sidebar destination while preserving raw event: last=%q texts=%v", d.LastNav.Peek(), tt.Texts())
 	}
 	d.UseTrailing.Set(false)
 	d.InboxUnread.Set(12)
@@ -203,8 +203,8 @@ func TestBadgeMenuAndFolderBindings(t *testing.T) {
 	}
 	mustClick(t, tt, "Mail")
 	mustClick(t, tt, "Server alerts")
-	if d.LastNav.Peek() != "menu-alerts" || !tt.HasText(badgeCopy("en", "NavLastEvent", map[string]any{"event": "menu-alerts"})) {
-		t.Fatal("missing menu selection feedback")
+	if d.LastNav.Peek() != "menu-alerts" || !tt.HasText(badgeCopy("en", "NavLastEvent", map[string]any{"event": "Mail · Server alerts"})) || tt.HasText("menu-alerts") {
+		t.Fatalf("expected readable menu destination while preserving raw event: last=%q texts=%v", d.LastNav.Peek(), tt.Texts())
 	}
 	d.Disabled.Set(true)
 	tt.Frame()

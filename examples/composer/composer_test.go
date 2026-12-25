@@ -56,7 +56,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 			VoicePhase:   ui.NewSignal(recorder.Idle),
 			VoiceElapsed: ui.NewSignal(time.Duration(0)),
 		}
-		defer model.Composer.Close()
+		defer model.Close()
 		var submitted string
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
@@ -84,7 +84,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 
 	t.Run("Composer-02", func(t *testing.T) {
 		model := &composerexamples.CompletionModel{ShortRefs: ui.NewSignal(true)}
-		defer model.Composer.Close()
+		defer model.Close()
 		items := []composer.CompletionItem{
 			{ID: "review", Trigger: composer.TriggerCommand, Label: "review", ExecuteOnSelect: true},
 		}
@@ -113,15 +113,13 @@ func TestComposerExamplesSmoke(t *testing.T) {
 
 	t.Run("Composer-03", func(t *testing.T) {
 		files := dropzone.NewState()
-		defer files.Close()
 		model := &composerexamples.AttachmentModel{
 			Tree: filetree.State{
 				Nodes: []*filetree.FileNode{{ID: "readme", Path: "README.md", Name: "README.md"}},
 			},
 			Files: files,
 		}
-		defer model.Composer.Close()
-		defer model.Viewer.Dismiss()
+		defer model.Close()
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(720), style.Gap(theme.SpaceGroup), style.Padding(theme.SpaceGroup)).Children(func() {
@@ -138,9 +136,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 
 	t.Run("Composer-04", func(t *testing.T) {
 		files := dropzone.NewState()
-		defer files.Close()
 		ctxState := sampleContextState()
-		defer ctxState.Dismiss()
 		providers, models, perms := sampleExecutionOptions()
 		model := &composerexamples.ToolbarModel{
 			Files:     files,
@@ -155,7 +151,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 			Items:     func() []composer.CompletionItem { return nil },
 			Remaining: func(string) float64 { return 0.72 },
 		}
-		defer model.Composer.Close()
+		defer model.Close()
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(720), style.Padding(theme.SpaceGroup)).Children(func() {
@@ -185,7 +181,6 @@ func TestComposerExamplesSmoke(t *testing.T) {
 
 	t.Run("Composer-05", func(t *testing.T) {
 		ctxState := sampleContextState()
-		defer ctxState.Dismiss()
 		providers, models, perms := sampleExecutionOptions()
 		model := &composerexamples.UtilityRailModel{
 			Todos: ui.NewSignalFunc([]checklist.TodoItem{
@@ -205,10 +200,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 				Permissions: perms, PermissionID: func() string { return "auto" },
 			},
 		}
-		defer model.Composer.Close()
-		defer model.Todo.Dismiss()
-		defer model.Goal.Dismiss()
-		defer model.TasksPopover.Dismiss()
+		defer model.Close()
 
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
@@ -226,7 +218,6 @@ func TestComposerExamplesSmoke(t *testing.T) {
 
 	t.Run("Composer-06", func(t *testing.T) {
 		ctxState := sampleContextState()
-		defer ctxState.Dismiss()
 		providers, models, perms := sampleExecutionOptions()
 		model := &composerexamples.OrchestrationModel{
 			QueuePaused: ui.NewSignal(false),
@@ -238,7 +229,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 				Permissions: perms, PermissionID: func() string { return "auto" },
 			},
 		}
-		defer model.Composer.Close()
+		defer model.Close()
 
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
@@ -268,14 +259,13 @@ func TestComposerExamplesSmoke(t *testing.T) {
 
 	t.Run("Composer-07", func(t *testing.T) {
 		files := dropzone.NewState()
-		defer files.Close()
 		model := &composerexamples.ConversationModel{
 			Files:                files,
 			Status:               func() composer.Status { return composer.StatusIdle },
 			ActiveModelRemaining: func() float64 { return 0.85 },
 			ShouldEnqueue:        func(composer.SubmitEvent) bool { return false },
 		}
-		defer model.Draft.Close()
+		defer model.Close()
 		sent := ""
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
@@ -304,7 +294,6 @@ func TestComposerExamplesSmoke(t *testing.T) {
 
 	t.Run("Composer-08", func(t *testing.T) {
 		files := dropzone.NewState()
-		defer files.Close()
 		model := &composerexamples.SettingsModel{
 			Files:          files,
 			QueuePaused:    ui.NewSignal(false),
@@ -312,8 +301,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 			RemainingQuota: func() float64 { return 0.6 },
 			Candidates:     func() []composer.CompletionItem { return nil },
 		}
-		defer model.Composer.Close()
-		defer model.Viewer.Dismiss()
+		defer model.Close()
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(720), style.Padding(theme.SpaceGroup)).Children(func() {
@@ -342,4 +330,19 @@ func TestComposerExamplesSmoke(t *testing.T) {
 			t.Fatal("missing settings-bound composer")
 		}
 	})
+}
+
+func TestComposerModelCloseNilAndIdempotent(t *testing.T) {
+	(*composerexamples.ShellModel)(nil).Close()
+	(*composerexamples.CompletionModel)(nil).Close()
+	(*composerexamples.AttachmentModel)(nil).Close()
+	(*composerexamples.ToolbarModel)(nil).Close()
+	(*composerexamples.UtilityRailModel)(nil).Close()
+	(*composerexamples.OrchestrationModel)(nil).Close()
+	(*composerexamples.ConversationModel)(nil).Close()
+	(*composerexamples.SettingsModel)(nil).Close()
+
+	att := &composerexamples.AttachmentModel{Files: dropzone.NewState()}
+	att.Close()
+	att.Close()
 }

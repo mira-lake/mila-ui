@@ -86,10 +86,14 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, tokens ui.Reader
 				})
 			}
 		}
-		menuEntryContent(c, item, render, tokens, o.dir, pressed, p.reduced, beforeChildren)
+		var subOpen *ui.Signal[bool]
+		if sub != nil {
+			subOpen = ui.NewSignal(false).OwnedWrite()
+		}
+		menuEntryContent(c, item, render, tokens, o.dir, pressed, subOpen, p.reduced, beforeChildren)
 		if sub != nil {
 			placement := ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 4, EdgeMargin: 12}
-			mountSubmenu(sub, panel, disabled, placement, func(child ui.Element) {
+			mountSubmenu(sub, panel, disabled, subOpen, placement, func(child ui.Element) {
 				if o.placement != nil && len(prefix) == 0 {
 					o.placement.trackSubmenu(child)
 				}

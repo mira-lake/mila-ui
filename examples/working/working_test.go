@@ -102,7 +102,7 @@ func TestWorkingExamplesSmoke(t *testing.T) {
 		if tt.Clipboard() == "" {
 			t.Fatal("Copy reply did not copy reply text")
 		}
-		if err := tt.Click("Fork conversation from this round"); err != nil {
+		if err := tt.Click("Fork from here"); err != nil {
 			t.Fatalf("click fork: %v", err)
 		}
 		if forks.Peek() != 1 || !tt.HasText("Forked a new conversation from Round 4 (#1)") {

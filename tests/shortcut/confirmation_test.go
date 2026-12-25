@@ -564,3 +564,88 @@ func TestStandaloneConflictBannerSwappingBetweenTwoPendingStates(t *testing.T) {
 		t.Fatalf("second confirm did not update B: valB=%v changesB=%+v", valB.Peek(), changesB)
 	}
 }
+
+func TestConflictBannerUnmountAfterReplacementDiscardsPending(t *testing.T) {
+	var state shortcut.RecorderState
+	initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	cand := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+	val := ui.NewSignal(initial)
+	showBanner := ui.NewSignal(true)
+	bindings := ui.NewSignalFunc([]shortcut.Binding{
+		{ID: "print", Label: "Print", Chord: cand},
+	}, slices.Equal)
+
+	opts := shortcut.RecorderOptions{
+		BindingID:          prop.Str("open"),
+		Scope:              prop.Str("editor"),
+		Label:              prop.Str("Open"),
+		Platform:           shortcut.PlatformStandard,
+		HideConflictBanner: true,
+		Bindings:           bindings.Get,
+	}
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(600)).Children(func() {
+			shortcut.Recorder(val, &state, opts)
+			ui.Show(showBanner, func() {
+				shortcut.ConflictBanner(val, &state, opts)
+			})
+		})
+	}, testkit.WithSize(640, 280), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	t.Cleanup(state.Reset)
+
+	h.MustClick("Open: " + initial.Spoken(shortcut.PlatformStandard))
+	h.Key(cand.Modifiers, cand.Key)
+	h.Frame()
+	if !state.HasConflict() {
+		t.Fatal("expected initial pending conflict")
+	}
+
+	bindings.Set([]shortcut.Binding{
+		{ID: "palette", Label: "Command Palette", Chord: cand},
+	})
+	h.Frame()
+	if !state.HasConflict() {
+		t.Fatal("expected replaced pending conflict")
+	}
+
+	showBanner.Set(false)
+	h.Frame()
+	h.Frame()
+	if state.HasConflict() {
+		t.Fatal("pending conflict remained active after replaced ConflictBanner unmounted")
+	}
+}
+
+func TestClearSpaceHoldAcrossBindingIdentitySwapRejectsRelease(t *testing.T) {
+	var state shortcut.RecorderState
+	bindingID := ui.NewSignal("open")
+	val := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK))
+	var changes []shortcut.ChangeDetail
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(480)).Children(func() {
+			shortcut.Recorder(val, &state, shortcut.RecorderOptions{
+				BindingID: bindingID.Get,
+				Scope:     prop.Str("editor"),
+				Label:     prop.Str("Action"),
+				Clearable: true,
+				Platform:  shortcut.PlatformStandard,
+				OnChange:  func(d shortcut.ChangeDetail) { changes = append(changes, d) },
+			})
+		})
+	}, testkit.WithSize(520, 200), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	t.Cleanup(state.Reset)
+
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
+	h.KeyPress(0, ui.KeySpace)
+	bindingID.Set("save")
+	h.Frame()
+	h.KeyUp(0, ui.KeySpace)
+
+	if len(changes) != 0 || val.Peek().IsZero() {
+		t.Fatalf("Space release across BindingID swap cleared replacement binding: val=%v changes=%+v", val.Peek(), changes)
+	}
+}

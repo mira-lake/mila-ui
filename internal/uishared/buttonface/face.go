@@ -29,8 +29,6 @@ const (
 type Size = theme.ControlSize
 
 const (
-	// medium is the standard 36 DIP control.
-	medium Size = theme.ControlMedium
 	// Small is the compact 28 DIP control for pointer-driven dense interfaces.
 	Small Size = theme.ControlSmall
 	// Large is the 44 DIP control for touch and spacious surfaces.
@@ -121,11 +119,6 @@ func FontSize(tok *theme.Tokens, o Style) float32 {
 		return tok.Typography.Caption
 	}
 	return tok.Typography.Body
-}
-
-// mixResolved resolves a and b against theme t before mixing by factor f.
-func mixResolved(t *ui.Theme, a, b s.Color, f float32) s.Color {
-	return paintutil.Color(t, a).Mix(paintutil.Color(t, b), f)
 }
 
 // StyleButton applies shared button appearance, sizing, focus ring, and busy

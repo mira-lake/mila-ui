@@ -596,3 +596,86 @@ func TestTreeSelectMixedPointerKeyboardFocusVisible(t *testing.T) {
 		t.Fatal("keyboard-opened tree initial focused row rendered identically to pointer-opened row (missing FocusVisible)")
 	}
 }
+
+func TestTreeSelectLeafAfterRemovingChildrenKeepsLeadingClickSelectable(t *testing.T) {
+	var state picker.TreeSelectState
+	value := ui.NewSignal("")
+	nodes := ui.NewSignalFunc([]picker.TreeSelectNode{
+		{
+			ID:         "branch",
+			Label:      "Branch",
+			Selectable: true,
+			Children: []picker.TreeSelectNode{
+				{ID: "child", Label: "Child", Selectable: true},
+			},
+		},
+	}, nil)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(280)).Children(func() {
+			picker.TreeSelect(value, &state, nodes, picker.TreeSelectOptions{
+				Label: prop.Str("Choice"),
+			})
+		})
+	}, testkit.WithSize(320, 400))
+
+	pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
+	nodes.Set([]picker.TreeSelectNode{
+		{ID: "branch", Label: "Branch", Selectable: true},
+	})
+	h.Frame()
+
+	row, ok := h.AccessByRole(ui.RoleTreeItem, "Branch")
+	if !ok {
+		t.Fatal("missing Branch row")
+	}
+	h.ClickAt(ui.Point{X: row.Bounds.X + 20, Y: row.Bounds.Y + row.Bounds.H/2})
+	if value.Peek() != "branch" {
+		t.Fatalf("leading area click on now-leaf row did not select it: value=%q", value.Peek())
+	}
+}
+
+func treePixelDiffs(a, b *image.RGBA, r image.Rectangle) int {
+	n := 0
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func treeInsetRect(r ui.Rect, inset int) image.Rectangle {
+	return image.Rect(int(r.X)+inset, int(r.Y)+inset, int(r.X+r.W)-inset, int(r.Y+r.H)-inset)
+}
+
+func TestTreeSelectCollapseKeyRestoresKeyboardHighlight(t *testing.T) {
+	f := newTreeFixture(t)
+	f.state.SetExpanded("group", true)
+	f.value.Set("a")
+	f.h.Frame()
+
+	// Open with mouse -> Alpha is focused with keyHighlightSig == false.
+	f.open(t)
+	f.h.MoveTo(ui.Point{X: 310, Y: 480})
+	f.h.Frame()
+	treeFocused(t, f.h.Tester, "Alpha")
+
+	// Press Left (collapseKey) to move focus to parent Category; capture its visual state.
+	f.h.Key(0, ui.KeyLeft)
+	f.h.Frame()
+	treeFocused(t, f.h.Tester, "Category")
+	catBounds := f.h.MustAccessByRole(ui.RoleTreeItem, "Category").Bounds
+	afterCollapseImg := testkit.CloneRGBA(f.h.Image())
+
+	// Now navigate via Down then Up so keyHighlightSig is definitely true on Category.
+	f.h.Key(0, ui.KeyDown)
+	f.h.Key(0, ui.KeyUp)
+	f.h.Frame()
+	treeFocused(t, f.h.Tester, "Category")
+	if d := treePixelDiffs(afterCollapseImg, f.h.Image(), treeInsetRect(catBounds, 2)); d != 0 {
+		t.Fatalf("collapseKey moved focus to parent without restoring keyboard highlight (%d pixel diffs)", d)
+	}
+}

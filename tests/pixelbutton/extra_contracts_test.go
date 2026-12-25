@@ -564,3 +564,77 @@ func TestMyGo1PixelContracts(t *testing.T) {
 		}
 	})
 }
+
+func TestSummaryGlyphFollowsScopedReducedMotionAndTokens(t *testing.T) {
+	reduced := ui.NewSignal(true)
+	baseTok := theme.Resolve(theme.AppearanceLight, false)
+	tokSig := ui.NewSignal(baseTok)
+
+	tt := testkit.New(t, func() {
+		theme.WithTokens(tokSig, func() {
+			theme.WithReducedMotion(reduced, func() {
+				pixelbutton.Button("Working", pixelbutton.Options{
+					SummaryGlyph: true,
+					Style:        button.Style{Variant: button.Neutral, IconOnly: true, Busy: prop.True},
+				})
+			})
+		})
+	}, testkit.WithSize(120, 80), testkit.WithMode(theme.AppearanceLight))
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+
+	// Switch scoped Accent via public AppearanceOptions (changes Action.InlineText
+	// used by summaryGlyph's lit dots on Light Neutral while surface/text stay equal).
+	r := tt.MustAccessByRole(ui.RoleButton, "Working").Bounds
+	before := testkit.CloneRGBA(tt.Image())
+
+	accentTok := theme.ResolveOptions(theme.AppearanceOptions{
+		Mode:   theme.AppearanceLight,
+		Accent: s.RGB(240, 20, 20),
+	}, false)
+	tokSig.Set(accentTok)
+	tt.Frame()
+	after := tt.Image()
+
+	diffs := 0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+				diffs++
+			}
+		}
+	}
+	if diffs == 0 {
+		t.Fatal("summaryGlyph did not repaint when scoped Accent changed")
+	}
+
+	// While reduced motion remains true, advancing time must keep the glyph static.
+	staticSnap := testkit.CloneRGBA(tt.Image())
+	tt.Advance(240 * time.Millisecond)
+	if !bytes.Equal(staticSnap.Pix, tt.Image().Pix) {
+		t.Fatal("summaryGlyph animated while scoped reduced motion was true")
+	}
+
+	// Switching scoped reduced motion from true to false must resume animation.
+	reduced.Set(false)
+	tt.Frame()
+	beforeAnim := testkit.CloneRGBA(tt.Image())
+	animDiffs := 0
+	for range 6 {
+		tt.Advance(80 * time.Millisecond)
+		cur := tt.Image()
+		for y := int(r.Y); y < int(r.Y+r.H); y++ {
+			for x := int(r.X); x < int(r.X+r.W); x++ {
+				if beforeAnim.RGBAAt(x, y) != cur.RGBAAt(x, y) {
+					animDiffs++
+				}
+			}
+		}
+		if animDiffs > 0 {
+			break
+		}
+	}
+	if animDiffs == 0 {
+		t.Fatal("summaryGlyph did not resume animating after scoped reduced motion switched from true to false")
+	}
+}
