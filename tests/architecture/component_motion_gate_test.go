@@ -112,7 +112,7 @@ var ambientMotionDefaults = map[string]int{
 	"ui/surface/drawer.go Drawer":                                    1,
 	"ui/terrain/terrain.go ActivityTerrain":                          1,
 	"ui/treetable/treetable.go mountTreeTable":                       1,
-	"ui/checklist/todo_rail.go mountTodoRail":                        1,
+	"x/todo/rail.go mountRail":                                       1,
 	"ui/filter/editor.go mountEditor":                                1,
 	"x/inlineedit/view.go (*documentView).mount":                     1,
 	"x/machineview/view.go mountView":                                1,

@@ -64,7 +64,7 @@ eager substitute for a large or virtualized tree.
 `Leading` optionally replaces `Icon` with a custom noninteractive leading
 control—for example, `ExpandableCard-03` renders `progressring.Ring` in
 `Leading` alongside its numeric summary counter and an inline
-`checklist.TodoList` in the expandable body. `Overview` builds an optional
+`todo.List` (`x/todo`) in the expandable body. `Overview` builds an optional
 always-visible region below the header for readouts that must remain visible
 while folded, such as `ContextUsage`'s actual percentage and usage track. The
 details use a softer surface and a painted divider; the divider does not add a

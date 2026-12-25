@@ -104,3 +104,15 @@ func TestOccurrencesKeepHostIdentitySeparateFromDisplay(t *testing.T) {
 		t.Fatal("row occurrence or component prefix was lost")
 	}
 }
+
+func TestOccurrenceKeySeparatesEmptyDuplicateAndEmbeddedNUL(t *testing.T) {
+	counts := map[string]int{}
+	seen := map[string]bool{}
+	for _, id := range []string{"x", "x", "x\x001", "0\x00x", "", ""} {
+		k := keyutil.OccurrenceKey(counts, id)
+		if seen[k] {
+			t.Fatalf("OccurrenceKey collided on %q -> %q", id, k)
+		}
+		seen[k] = true
+	}
+}

@@ -11,7 +11,7 @@ Experimental synchronized background task and background process inspector in tw
 - Use `taskmonitor.Popover` in composer working bars or status rails for on-demand background process (`Options.ProcessMode: true`) or generic background job (`Options.ProcessMode: false`) inspection with tabular count badges.
 - Use `taskmonitor.Panel` (with `Options.Flat: true` for stacked sidebars) for an inline collapsible list with compact scrolling (`CompactMaxHeight`, default 212 DIPs) and full-height expansion.
 - Do not use `x/taskmonitor` to spawn or poll OS processes, infer liveness, or measure elapsed wall time; the host supplies `Task.Status`, `Task.Elapsed`, and action callbacks.
-- Do not use `x/taskmonitor` for delegated subagents, queued user messages, conversation cards, or finite step plans; use `x/threadpanel`, `x/composer`, `x/taskcard`, `ui/checklist`, or `ui/stepper`.
+- Do not use `x/taskmonitor` for delegated subagents, queued user messages, conversation cards, or finite step plans; use `x/threadpanel`, `x/composer`, `x/taskcard`, `x/todo`, `ui/checklist`, or `ui/stepper`.
 
 ## Entry Points & Forms
 

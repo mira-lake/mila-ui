@@ -141,7 +141,6 @@ var peerComposition = map[string]map[string]bool{
 	"ui/undobutton":                     {"ui/button": true},
 	"ui/breadcrumb":                     {"ui/menu": true},
 	"ui/card":                           {"ui/toolbar": true},
-	"ui/checklist":                      {"ui/surface": true},
 	"ui/helptip":                        {"ui/surface": true, "ui/hovercard": true},
 	"ui/menubar":                        {"ui/menu": true},
 	"ui/notificationcenter":             {"ui/surface": true},
@@ -198,13 +197,14 @@ var xDependencies = map[string][]string{
 	"session":      nil,
 	"speechbubble": nil,
 	"taskmonitor":  nil,
+	"todo":         nil,
 	"working":      nil,
 	// Dependent layer.
 	"composer":    {"meter", "sendbutton"},
 	"quotapool":   {"meter"},
 	"sidebar":     {"session"},
 	"taskcard":    {"session"},
-	"threadpanel": {"session", "speechbubble"},
+	"threadpanel": {"session", "speechbubble", "todo"},
 }
 
 func xDependenciesProblems(deps map[string][]string) []string {

@@ -1,4 +1,4 @@
-package checklist_test
+package todo_test
 
 import (
 	"testing"
@@ -6,22 +6,22 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/todo"
 )
 
-func TestTodoPopoverCloseButtonCompetingPressStealAndImmediateEnter(t *testing.T) {
-	st := checklist.NewTodoState()
+func TestPopoverCloseButtonCompetingPressStealAndImmediateEnter(t *testing.T) {
+	st := todo.NewState()
 	st.SetOpen(true)
-	items := []checklist.TodoItem{
-		{ID: "t1", Title: "First task", Status: checklist.TodoInProgress},
+	items := []todo.Item{
+		{ID: "t1", Title: "First task", Status: todo.InProgress},
 	}
 	var ctx *ui.Context
 	tt := testkit.New(t, func() {
 		ctx = ui.Current()
 		ui.Box().Style(s.Padding(24)).Children(func() {
-			checklist.TodoPopover(st, items, checklist.TodoOptions{
+			todo.Popover(st, items, todo.Options{
 				Title: prop.Str("Tasks"),
 			})
 		})
@@ -30,7 +30,7 @@ func TestTodoPopoverCloseButtonCompetingPressStealAndImmediateEnter(t *testing.T
 	tt.Frame()
 
 	if !st.IsOpen() {
-		t.Fatal("TodoPopover did not open")
+		t.Fatal("todo.Popover did not open")
 	}
 	closeBtn := tt.MustAccessByRole(ui.RoleButton, "Close todos")
 	closePt := closeBtn.Bounds.Center()
@@ -50,9 +50,9 @@ func TestTodoPopoverCloseButtonCompetingPressStealAndImmediateEnter(t *testing.T
 	tt.Release(closePt)
 	tt.ReleaseButton(closePt, 1)
 	if !openBeforeEnter {
-		t.Fatal("competing secondary press hijack dismissed TodoPopover")
+		t.Fatal("competing secondary press hijack dismissed todo.Popover")
 	}
 	if st.IsOpen() {
-		t.Fatal("immediate Enter on Close todos after competing press did not dismiss TodoPopover")
+		t.Fatal("immediate Enter on Close todos after competing press did not dismiss todo.Popover")
 	}
 }

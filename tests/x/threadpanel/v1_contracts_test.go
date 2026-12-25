@@ -7,12 +7,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
+	"github.com/mira-lake/mila-ui/x/todo"
 )
 
 func firstAccessByRole(t *testing.T, h *testkit.Harness, role ui.AccessRole) ui.AccessInfo {
@@ -194,8 +194,8 @@ func TestV1DisabledContracts(t *testing.T) {
 
 	t.Run("CompanionPlanCard", func(t *testing.T) {
 		expanded := ui.NewSignal(false)
-		items := []checklist.TodoItem{
-			{ID: "1", Title: "Migrate panel", Status: checklist.TodoInProgress},
+		items := []todo.Item{
+			{ID: "1", Title: "Migrate panel", Status: todo.InProgress},
 		}
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {

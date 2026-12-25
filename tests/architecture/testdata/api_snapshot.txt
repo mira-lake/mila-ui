@@ -876,14 +876,7 @@ pkg ui/checkboxcard
     field OnChange func(id string, checked bool)
 
 pkg ui/checklist
-  const TodoCompleted TodoStatus = 2
-  const TodoInProgress TodoStatus = 1
-  const TodoPending TodoStatus = 0
-  func NewTodoState() *TodoState
   func TaskChecklist[V ui.ListValue[TaskChecklistItem]](items V, o TaskChecklistOptions) ui.Element
-  func TodoList[V ui.ListValue[TodoItem]](items V, o TodoOptions) ui.Element
-  func TodoPopover[V ui.ListValue[TodoItem]](st *TodoState, items V, o TodoOptions) ui.Element
-  func TodoRail[V ui.ListValue[TodoItem]](items V) ui.Element
   type TaskChecklistItem struct
     field ID string
     field Title string
@@ -895,22 +888,6 @@ pkg ui/checklist
     field Description prop.Text
     field ShowSummary bool
     field OnAction func(id string)
-  type TodoItem struct
-    field ID string
-    field Title string
-    field ActiveTitle string
-    field Detail string
-    field Status TodoStatus
-  type TodoOptions struct
-    field Title prop.Text
-    field Loading prop.Bool
-    field HideCount bool
-  type TodoState struct
-    field Open *ui.Signal[bool]
-    method (*TodoState) Dismiss()
-    method (*TodoState) IsOpen() bool
-    method (*TodoState) SetOpen(open bool)
-  type TodoStatus uint8
 
 pkg ui/codeblock
   const CodeColorAuto CodeColorMode = ""
@@ -9580,7 +9557,7 @@ pkg x/threadpanel
   func CollaborationPanel(state *CollaborationState, data *ui.Signal[*CollaborationData], o CollaborationOptions) ui.Element
   func CompanionCollabCard[V ui.ListValue[WorkerItem]](expanded *ui.Signal[bool], workers V, o CompanionCollabCardOptions) ui.Element
   func CompanionPane(state *CompanionState, o CompanionOptions) ui.Element
-  func CompanionPlanCard[V ui.ListValue[checklist.TodoItem]](expanded *ui.Signal[bool], items V, o CompanionPlanCardOptions) ui.Element
+  func CompanionPlanCard[V ui.ListValue[x/todo.Item]](expanded *ui.Signal[bool], items V, o CompanionPlanCardOptions) ui.Element
   func DiffView(state *DiffViewState, file *ui.Signal[*ChangeFile], o DiffViewOptions) ui.Element
   func EnvironmentCard(expanded *ui.Signal[bool], o EnvironmentCardOptions) ui.Element
   func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOptions) ui.Element
@@ -10308,6 +10285,31 @@ pkg x/threadpanel
     field TotalDuration string
     field UpdatedText string
     field OnClick func()
+
+pkg x/todo
+  const Completed Status = 2
+  const InProgress Status = 1
+  const Pending Status = 0
+  func List[V ui.ListValue[Item]](items V, o Options) ui.Element
+  func NewState() *State
+  func Popover[V ui.ListValue[Item]](st *State, items V, o Options) ui.Element
+  func Rail[V ui.ListValue[Item]](items V) ui.Element
+  type Item struct
+    field ID string
+    field Title string
+    field ActiveTitle string
+    field Detail string
+    field Status Status
+  type Options struct
+    field Title prop.Text
+    field Loading prop.Bool
+    field HideCount bool
+  type State struct
+    field Open *ui.Signal[bool]
+    method (*State) Dismiss()
+    method (*State) IsOpen() bool
+    method (*State) SetOpen(open bool)
+  type Status uint8
 
 pkg x/working
   const ActivityClaude ActivityVariant = 2

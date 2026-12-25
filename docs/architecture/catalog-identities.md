@@ -454,7 +454,7 @@ All 553 active component forms use named families.
 | `Divider-04` | Divider with Controls | `divider-content` | 725 | [Usage](../components/divider.md) |
 | `Divider-05` | Event Divider | `divider-notice` | 726 | [Usage](../components/divider.md) |
 | `Divider-06` | Inset Action Divider | `divider-inset-action` | 727 | [Usage](../components/divider.md) |
-| `TodoList-01` | AI Checklist Popover | `ai-todo-popover` | 730 | [Usage](../components/task-checklist.md#external-ai-todo-popup) |
+| `TodoList-01` | AI Checklist Popover | `ai-todo-popover` | 730 | [Usage](../components/todo.md) |
 | `Spinner-01` | Arc Glow Spinner | `spinner-arc` | 731 | [Usage](../components/spinner.md) |
 | `Menu-11` | Descriptive Action Menu | `menu-descriptive` | 732 | [Usage](../components/menu.md) |
 | `Menu-09` | Workspace Identity Menu | `menu-team` | 733 | [Usage](../components/menu.md) |

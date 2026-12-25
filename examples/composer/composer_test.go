@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	composerexamples "github.com/mira-lake/mila-ui/examples/composer"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -17,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/meter"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
+	"github.com/mira-lake/mila-ui/x/todo"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -183,8 +183,8 @@ func TestComposerExamplesSmoke(t *testing.T) {
 		ctxState := sampleContextState()
 		providers, models, perms := sampleExecutionOptions()
 		model := &composerexamples.UtilityRailModel{
-			Todos: ui.NewSignalFunc([]checklist.TodoItem{
-				{ID: "t1", Title: "Verify top tray", Status: checklist.TodoInProgress},
+			Todos: ui.NewSignalFunc([]todo.Item{
+				{ID: "t1", Title: "Verify top tray", Status: todo.InProgress},
 			}, nil),
 			GoalStatus: ui.NewSignal(composer.GoalActive),
 			GoalTitle:  ui.NewSignal("Ship canonical examples"),

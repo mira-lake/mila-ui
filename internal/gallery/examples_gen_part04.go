@@ -257,7 +257,7 @@ composer.Composer(&model.Composer, composer.Options{
 		working.Bar(model.WorkingData, working.BarOptions{
 			Docked: true,
 			Trailing: func() {
-				checklist.TodoPopover(&model.Todo, model.Todos.Get, checklist.TodoOptions{})
+				todo.Popover(&model.Todo, model.Todos.Get, todo.Options{})
 				composer.GoalPopover(&model.Goal, composer.GoalOptions{
 					Status:   model.GoalStatus.Get,
 					Title:    model.GoalTitle.Get,

@@ -25,6 +25,7 @@ Packages under `github.com/mira-lake/mila-ui/x/<pkg>` are **experimental** and a
 - `x/session` — Session status dots, program tags, runtime tags, and worker/worktree badges.
 - `x/speechbubble` — Message surfaces with complete-content disclosure, inline tags, aligned actions, and image/file attachments.
 - `x/taskmonitor` — Background task monitoring popovers and collapsible panels.
+- `x/todo` — External three-state AI plan popovers, inline lists, and segmented status rails.
 - `x/working` — Animated execution orbs, activity rings, and status bars.
 
 ### Dependent Layer
@@ -33,4 +34,4 @@ Packages under `github.com/mira-lake/mila-ui/x/<pkg>` are **experimental** and a
 - `x/quotapool` (`x/meter`) — Subscription quota pool indicators, workbench rails, and detail cards.
 - `x/sidebar` (`x/session`) — Workspace navigation trees, collapsible rails, and archived session views.
 - `x/taskcard` (`x/session`) — Delegated task attempt cards and dispatch trace indicators.
-- `x/threadpanel` (`x/session`, `x/speechbubble`) — Desktop session inspector panels, launch/session canvases, and companion panes.
+- `x/threadpanel` (`x/session`, `x/speechbubble`, `x/todo`) — Desktop session inspector panels, launch/session canvases, and companion panes.

@@ -5,20 +5,20 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
+	"github.com/mira-lake/mila-ui/x/todo"
 )
 
 func TestSessionEnvFooterPlanCardAndFeedbackBar(t *testing.T) {
 	hidden := ui.NewSignal(false)
 	planOpen := ui.NewSignal(true)
 	feedback := "Saved internal/app.go"
-	items := []checklist.TodoItem{
-		{ID: "1", Title: "Audit controls", Status: checklist.TodoCompleted},
-		{ID: "2", Title: "Extract shared widgets", Status: checklist.TodoInProgress},
+	items := []todo.Item{
+		{ID: "1", Title: "Audit controls", Status: todo.Completed},
+		{ID: "2", Title: "Extract shared widgets", Status: todo.InProgress},
 	}
 
 	tt := panelTester(t, func() {

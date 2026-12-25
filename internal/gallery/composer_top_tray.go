@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -21,6 +20,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
+	"github.com/mira-lake/mila-ui/x/todo"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -29,7 +29,7 @@ type composerTopTray struct {
 	cancelTurn    func()
 	closed        bool
 
-	Todo            checklist.TodoState
+	Todo            todo.State
 	Goal            composer.GoalState
 	TasksPopover    taskmonitor.State
 	TasksSidebar    taskmonitor.State
@@ -38,7 +38,7 @@ type composerTopTray struct {
 	WorkingExecKey  string
 	GoalStatusKey   string // "inactive", "active", "paused", "completed"
 	GoalTitle       string
-	Todos           []checklist.TodoItem
+	Todos           []todo.Item
 	Tasks           []taskmonitor.Task
 	Round           int
 	TurnFresh       bool
@@ -115,22 +115,22 @@ func (d *composerTopTray) reset(locale string) {
 		d.WorkingSettings = newComposerWorkingSettings()
 		d.RailItems = append([]composerUtilityRailEntry(nil), defaultComposerRailSnapshot[:]...)
 	}
-	d.Todos = []checklist.TodoItem{
+	d.Todos = []todo.Item{
 		{
 			ID:     "todo-1",
 			Title:  composerRailCopy(locale, "SeedTodo1"),
-			Status: checklist.TodoCompleted,
+			Status: todo.Completed,
 		},
 		{
 			ID:          "todo-2",
 			Title:       composerRailCopy(locale, "SeedTodo2"),
 			ActiveTitle: composerRailCopy(locale, "SeedTodo2Active"),
-			Status:      checklist.TodoInProgress,
+			Status:      todo.InProgress,
 		},
 		{
 			ID:     "todo-3",
 			Title:  composerRailCopy(locale, "SeedTodo3"),
-			Status: checklist.TodoPending,
+			Status: todo.Pending,
 		},
 	}
 	d.Tasks = []taskmonitor.Task{
@@ -559,7 +559,7 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 						continue
 					}
 					galleryWithReduced(func() bool { _, running := d.workingExecution(); return reduced() || !running }, func() {
-						checklist.TodoPopover(&d.Todo, func() []checklist.TodoItem { d.changed.Get(); return d.Todos }, checklist.TodoOptions{
+						todo.Popover(&d.Todo, func() []todo.Item { d.changed.Get(); return d.Todos }, todo.Options{
 							HideCount: true,
 						}).Key("rail-todo")
 					})

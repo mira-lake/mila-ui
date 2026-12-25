@@ -13,7 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -22,6 +21,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/todo"
 )
 
 // EnvironmentCardLabels supplies optional caller-localized labels for
@@ -756,29 +756,29 @@ type CompanionPlanCardOptions struct {
 
 // CompanionPlanCard renders an expandable companion card summarizing a
 // session's execution plan using card.ExpandableCard, progressring.Ring, and
-// checklist.TodoList.
-func CompanionPlanCard[V ui.ListValue[checklist.TodoItem]](expanded *ui.Signal[bool], items V, o CompanionPlanCardOptions) ui.Element {
-	readItems, dyn, initItems := readers.LiveList[checklist.TodoItem](items)
+// todo.List.
+func CompanionPlanCard[V ui.ListValue[todo.Item]](expanded *ui.Signal[bool], items V, o CompanionPlanCardOptions) ui.Element {
+	readItems, dyn, initItems := readers.LiveList[todo.Item](items)
 	return companionPlanCard(expanded, readItems, dyn, initItems, o)
 }
 
 func companionPlanCard(
 	expanded *ui.Signal[bool],
-	readItems func() []checklist.TodoItem,
+	readItems func() []todo.Item,
 	dyn bool,
-	initItems []checklist.TodoItem,
+	initItems []todo.Item,
 	o CompanionPlanCardOptions,
 ) ui.Element {
 	titleText := propTextOr(o.Labels.Title, "Execution plan")
 	emptyText := propTextOr(o.Labels.Empty, "No active plan")
 
-	countItems := func(list []checklist.TodoItem) (total, done, active int) {
+	countItems := func(list []todo.Item) (total, done, active int) {
 		total = len(list)
 		for _, item := range list {
 			switch item.Status {
-			case checklist.TodoCompleted:
+			case todo.Completed:
 				done++
-			case checklist.TodoInProgress:
+			case todo.InProgress:
 				active++
 			}
 		}
@@ -819,13 +819,13 @@ func companionPlanCard(
 				renderEmpty()
 				return
 			}
-			checklist.TodoList(initItems, checklist.TodoOptions{
+			todo.List(initItems, todo.Options{
 				Title: titleText,
 			}).Key("plan-list").Style(style.Width(style.Fill), style.MinWidth(0))
 			return
 		}
 		ui.Show(func() bool { return readTotal() == 0 }, renderEmpty, func() {
-			checklist.TodoList(readItems, checklist.TodoOptions{
+			todo.List(readItems, todo.Options{
 				Title: titleText,
 			}).Key("plan-list").Style(style.Width(style.Fill), style.MinWidth(0))
 		})

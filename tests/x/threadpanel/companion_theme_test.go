@@ -5,10 +5,10 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
+	"github.com/mira-lake/mila-ui/x/todo"
 )
 
 func TestCompanionLiveAppearance(t *testing.T) {
@@ -29,7 +29,7 @@ func TestCompanionLiveAppearance(t *testing.T) {
 				OnOpenPanel:     func() {},
 				ShowRuntimeTags: true,
 			})
-			threadpanel.CompanionPlanCard(plan, []checklist.TodoItem(nil), threadpanel.CompanionPlanCardOptions{})
+			threadpanel.CompanionPlanCard(plan, []todo.Item(nil), threadpanel.CompanionPlanCardOptions{})
 		})
 	}, 440, 580, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()

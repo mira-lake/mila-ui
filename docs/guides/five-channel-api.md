@@ -43,7 +43,7 @@ button.Button("Deploy", button.Options{
     OnClick(runDeploy)
 ```
 
-**Root-element purity rule**: Public components never call `.Disabled(...)` on their own returned element. Because MyGo stores one `.Disabled` slot per element, keeping that slot untouched guarantees that caller `.Disabled(...)` chaining and ancestor `.Disabled(...)` subtrees always compose cleanly without overwriting each other. Chain `.OnClick(...)` only on action controls that leave the click slot open for callers (such as `button.Button`); stateful triggers that bind internal toggle or popover handlers (such as `checklist.TodoPopover`) own their own click slot.
+**Root-element purity rule**: Public components never call `.Disabled(...)` on their own returned element. Because MyGo stores one `.Disabled` slot per element, keeping that slot untouched guarantees that caller `.Disabled(...)` chaining and ancestor `.Disabled(...)` subtrees always compose cleanly without overwriting each other. Chain `.OnClick(...)` only on action controls that leave the click slot open for callers (such as `button.Button`); stateful triggers that bind internal toggle or popover handlers (such as `todo.Popover`) own their own click slot.
 
 ## Channel 3 — `ui/prop` Type Aliases
 

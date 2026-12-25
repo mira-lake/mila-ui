@@ -1,4 +1,4 @@
-package checklist
+package todo
 
 import (
 	"math"
@@ -13,17 +13,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const todoRailBreathPeriod = 1500 * time.Millisecond
+const railBreathPeriod = 1500 * time.Millisecond
 
-// TodoRail builds the decorative two-DIP segmented status rail for a finite
-// Todo list. Each segment follows the caller's item order and status; empty
+// Rail builds the decorative two-DIP segmented status rail for a finite
+// plan list. Each segment follows the caller's item order and status; empty
 // static lists build nothing, and dynamic lists collapse to zero height when
 // empty.
-func TodoRail[V ui.ListValue[TodoItem]](items V) ui.Element {
-	return mountTodoRail(readers.SplitList[TodoItem](items))
+func Rail[V ui.ListValue[Item]](items V) ui.Element {
+	return mountRail(readers.SplitList[Item](items))
 }
 
-func mountTodoRail(src readers.List[TodoItem]) ui.Element {
+func mountRail(src readers.List[Item]) ui.Element {
 	if src.Live == nil && len(src.Static) == 0 {
 		return ui.Element{}
 	}
@@ -60,25 +60,25 @@ func mountTodoRail(src readers.List[TodoItem]) ui.Element {
 
 	row.Children(func() {
 		mount.ForStrings(func() []string { return snapMemo.Get().keys }, func(rowKey string) {
-			mountTodoRailSegment(c, rowKey, snapMemo, tokens, effDis, reduced, ambient, interactive, hidden, active)
+			mountRailSegment(c, rowKey, snapMemo, tokens, effDis, reduced, ambient, interactive, hidden, active)
 		})
 	})
 
 	return row
 }
 
-func railTargetColor(tok *theme.Tokens, st TodoStatus) s.Color {
+func railTargetColor(tok *theme.Tokens, st Status) s.Color {
 	switch st {
-	case TodoCompleted:
+	case Completed:
 		return tok.Progress.Complete
-	case TodoInProgress:
+	case InProgress:
 		return tok.Progress.Active
 	default:
 		return tok.Progress.Track
 	}
 }
 
-func mountTodoRailSegment(
+func mountRailSegment(
 	c *ui.Context,
 	rowKey string,
 	snapMemo *ui.Memo[*todoSnapshot],
@@ -107,7 +107,7 @@ func mountTodoRailSegment(
 	)
 
 	type railEnv struct {
-		st      TodoStatus
+		st      Status
 		stamp   uint64
 		reduced bool
 		dis     bool
@@ -136,7 +136,7 @@ func mountTodoRailSegment(
 		prev, _ := prevRaw.(railEnv)
 		nextTarget := railTargetColor(tok, next.st)
 		skip := next.reduced || next.dis || next.hidden || !next.active || !next.inView
-		if skip || next.st != TodoInProgress || next.fpsBits != prev.fpsBits {
+		if skip || next.st != InProgress || next.fpsBits != prev.fpsBits {
 			pacer.Cancel()
 		}
 		if !initialized {
@@ -204,15 +204,15 @@ func mountTodoRailSegment(
 		}
 
 		endColor := liveTarget
-		if st == TodoInProgress && canAnimate {
-			wave := paintutil.CosinePulse(p.Now(), todoRailBreathPeriod)
+		if st == InProgress && canAnimate {
+			wave := paintutil.CosinePulse(p.Now(), railBreathPeriod)
 			endColor = tok.Progress.Active.Mix(tok.Progress.ActiveDim, wave)
 		}
 		paint := fromColor.Mix(endColor, progress)
 		lastPaint = paint
 		p.Fill(r, paint, 1)
 
-		if canAnimate && (!transStart.IsZero() || st == TodoInProgress) {
+		if canAnimate && (!transStart.IsZero() || st == InProgress) {
 			pace := ambient
 			if !transStart.IsZero() {
 				pace = interactive

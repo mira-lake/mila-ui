@@ -1,9 +1,10 @@
-package checklist
+package todo
 
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -12,52 +13,52 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// TodoStatus describes a supplied plan item, independently of tool results.
+// Status describes a supplied plan item, independently of tool results.
 // Unrecognized values display an unknown state and never count as complete.
-type TodoStatus uint8
+type Status uint8
 
 const (
-	// TodoPending means the plan item has not started. It is the zero value.
-	TodoPending TodoStatus = iota
-	// TodoInProgress means the agent is working on the plan item.
-	TodoInProgress
-	// TodoCompleted means the host reports the plan item complete.
-	TodoCompleted
+	// Pending means the plan item has not started. It is the zero value.
+	Pending Status = iota
+	// InProgress means the agent is working on the plan item.
+	InProgress
+	// Completed means the host reports the plan item complete.
+	Completed
 )
 
-// TodoItem is a caller-owned plan fact with a stable, unique ID. ActiveTitle
+// Item is a caller-owned plan fact with a stable, unique ID. ActiveTitle
 // optionally replaces Title while in progress; Detail is optional supporting text.
-type TodoItem struct {
+type Item struct {
 	// ID uniquely identifies this plan item across list updates.
 	ID string
 	// Title is the default caller-localized plan item label.
 	Title string
-	// ActiveTitle optionally replaces Title while Status is TodoInProgress.
+	// ActiveTitle optionally replaces Title while Status is InProgress.
 	ActiveTitle string
 	// Detail provides optional supporting text below the item title.
 	Detail string
 	// Status reports whether the plan item is pending, in progress, or completed.
-	Status TodoStatus
+	Status Status
 }
 
-// TodoState retains one window's popup visibility and scroll position. Use a
-// separate state for each plan/window; it owns no tasks. A zero-value TodoState
+// State retains one window's popup visibility and scroll position. Use a
+// separate state for each plan/window; it owns no tasks. A zero-value State
 // is ready to use and lazily initializes its reactive signals on first use.
-type TodoState struct {
-	// Open tracks whether the TodoPopover popup is currently visible.
+type State struct {
+	// Open tracks whether the Popover popup is currently visible.
 	Open   *ui.Signal[bool]
 	scroll *ui.ScrollState
 }
 
-// NewTodoState constructs a TodoState with initialized Open and scroll state.
-func NewTodoState() *TodoState {
-	return &TodoState{
+// NewState constructs a State with initialized Open and scroll state.
+func NewState() *State {
+	return &State{
 		Open:   ui.NewSignal(false),
 		scroll: ui.NewScrollState(),
 	}
 }
 
-func (st *TodoState) ensureOpen() *ui.Signal[bool] {
+func (st *State) ensureOpen() *ui.Signal[bool] {
 	if st == nil {
 		return nil
 	}
@@ -67,7 +68,7 @@ func (st *TodoState) ensureOpen() *ui.Signal[bool] {
 	return st.Open
 }
 
-func (st *TodoState) ensureScroll() *ui.ScrollState {
+func (st *State) ensureScroll() *ui.ScrollState {
 	if st == nil {
 		return nil
 	}
@@ -79,7 +80,7 @@ func (st *TodoState) ensureScroll() *ui.ScrollState {
 
 // IsOpen reports whether the popover is open, subscribing the caller when read
 // inside a reactive scope. Returns false when st is nil.
-func (st *TodoState) IsOpen() bool {
+func (st *State) IsOpen() bool {
 	if st == nil {
 		return false
 	}
@@ -87,7 +88,7 @@ func (st *TodoState) IsOpen() bool {
 }
 
 // SetOpen sets the popover visibility signal. Safe on nil or zero-value state.
-func (st *TodoState) SetOpen(open bool) {
+func (st *State) SetOpen(open bool) {
 	if st == nil {
 		return
 	}
@@ -96,7 +97,7 @@ func (st *TodoState) SetOpen(open bool) {
 
 // Dismiss closes the popover if currently open while keeping the state
 // reusable. Safe on a nil or zero-value receiver and idempotent.
-func (st *TodoState) Dismiss() {
+func (st *State) Dismiss() {
 	if st == nil || st.Open == nil {
 		return
 	}
@@ -105,19 +106,19 @@ func (st *TodoState) Dismiss() {
 	}
 }
 
-// TodoOptions configures an external plan popup or inline list. The host
+// Options configures an external plan popup or inline list. The host
 // supplies current items in display order and replaces them on plan updates.
 // Loading means a plan update is arriving, not that every task is running;
 // existing items remain readable. Title defaults to Todos (All done when a
 // nonempty list is complete). Disable controls by chaining .Disabled(...) on
 // the returned element or an ancestor container, and configure reduced motion
 // via theme.WithReducedMotion or motion.Adopt.
-type TodoOptions struct {
+type Options struct {
 	// Title overrides the default popover/list heading (defaults to Todos or All done).
 	Title prop.Text
 	// Loading indicates an in-flight plan refresh while keeping existing items readable.
 	Loading prop.Bool
-	// HideCount renders a compact 24x24 icon-only trigger in TodoPopover
+	// HideCount renders a compact 24x24 icon-only trigger in Popover
 	// (progress ring or empty checklist glyph) while keeping the full count in
 	// tooltip and accessibility semantics.
 	HideCount bool
@@ -125,31 +126,31 @@ type TodoOptions struct {
 
 type todoSnapshot struct {
 	keys   []string
-	byKey  map[string]TodoItem
+	byKey  map[string]Item
 	done   int
 	active int
 	total  int
 }
 
-func todoData(src readers.List[TodoItem]) *ui.Memo[*todoSnapshot] {
+func todoData(src readers.List[Item]) *ui.Memo[*todoSnapshot] {
 	readItems := src.Getter()
 	return ui.NewMemoFunc(func() *todoSnapshot {
 		return makeTodoSnapshot(readItems())
 	}, nil)
 }
 
-func makeTodoSnapshot(items []TodoItem) *todoSnapshot {
+func makeTodoSnapshot(items []Item) *todoSnapshot {
 	keys := make([]string, len(items))
-	byKey := make(map[string]TodoItem, len(items))
+	byKey := make(map[string]Item, len(items))
 	counts := make(map[string]int, len(items))
 	done, active := 0, 0
 	for i, it := range items {
-		keys[i] = itemKey(counts, it.ID)
+		keys[i] = keyutil.OccurrenceKey(counts, it.ID)
 		byKey[keys[i]] = it
 		switch it.Status {
-		case TodoCompleted:
+		case Completed:
 			done++
-		case TodoInProgress:
+		case InProgress:
 			active++
 		}
 	}
@@ -176,34 +177,34 @@ func todoTitleMemo(c *ui.Context, title prop.Text, snapMemo *ui.Memo[*todoSnapsh
 	})
 }
 
-func todoTaskState(st TodoStatus) status.State {
+func todoTaskState(st Status) status.State {
 	switch st {
-	case TodoPending:
+	case Pending:
 		return status.Pending
-	case TodoInProgress:
+	case InProgress:
 		return status.Running
-	case TodoCompleted:
+	case Completed:
 		return status.Done
 	default:
 		return status.Unknown
 	}
 }
 
-// TodoList builds a read-only inline Todo list using the shared monochrome
+// List builds a read-only inline plan list using the shared monochrome
 // markers, optional active titles, details, loading announcement and empty
 // state. The host owns items, order and execution.
-func TodoList[V ui.ListValue[TodoItem]](items V, o TodoOptions) ui.Element {
-	return mountTodoList(readers.SplitList[TodoItem](items), o)
+func List[V ui.ListValue[Item]](items V, o Options) ui.Element {
+	return mountList(readers.SplitList[Item](items), o)
 }
 
-func mountTodoList(src readers.List[TodoItem], o TodoOptions) ui.Element {
+func mountList(src readers.List[Item], o Options) ui.Element {
 	c := ui.Current()
 	snapMemo := todoData(src)
 	titleMemo := todoTitleMemo(c, o.Title, snapMemo)
-	return buildTodoListWithTokens(c, snapMemo, titleMemo.Get, o.Loading, nil, 6)
+	return buildListWithTokens(c, snapMemo, titleMemo.Get, o.Loading, nil, 6)
 }
 
-func buildTodoListWithTokens(
+func buildListWithTokens(
 	c *ui.Context,
 	snapMemo *ui.Memo[*todoSnapshot],
 	readTitle func() string,
@@ -247,10 +248,10 @@ func buildTodoListWithTokens(
 			})
 
 			mount.ForStrings(func() []string { return snapMemo.Get().keys }, func(rowKey string) {
-				readItem := ui.NewMemoFunc(func() *TodoItem {
+				readItem := ui.NewMemoFunc(func() *Item {
 					value := snapMemo.Get().byKey[rowKey]
 					return &value
-				}, func(a, b *TodoItem) bool { return *a == *b })
+				}, func(a, b *Item) bool { return *a == *b })
 				todoRow(c, readItem, tokens, rowPad)
 			})
 		})
@@ -261,13 +262,13 @@ func buildTodoListWithTokens(
 
 func todoRow(
 	c *ui.Context,
-	readItem *ui.Memo[*TodoItem],
+	readItem *ui.Memo[*Item],
 	tokens ui.Reader[*theme.Tokens],
 	rowPad float32,
 ) {
 	readText := ui.NewMemo(func() string {
 		it := readItem.Get()
-		if it.Status == TodoInProgress && it.ActiveTitle != "" {
+		if it.Status == InProgress && it.ActiveTitle != "" {
 			return it.ActiveTitle
 		}
 		return it.Title
@@ -277,11 +278,11 @@ func todoRow(
 		text := readText.Get()
 		key := "todoUnknown"
 		switch it.Status {
-		case TodoPending:
+		case Pending:
 			key = "todoPending"
-		case TodoInProgress:
+		case InProgress:
 			key = "todoRunning"
-		case TodoCompleted:
+		case Completed:
 			key = "todoCompleted"
 		}
 		loc := i18n.ResolveLocaleIn(c)
@@ -312,7 +313,7 @@ func todoRow(
 				s.LineHeight(1.55),
 				s.MinWidth(0),
 				s.Dynamic(func() s.Attr {
-					return taskTitleStyle(tokens.Get(), todoTaskState(readItem.Get().Status))
+					return paintutil.TaskTitleStyle(tokens.Get(), uint8(todoTaskState(readItem.Get().Status)))
 				}),
 			)
 			ui.Show(func() bool { return readDetail.Get() != "" }, func() {

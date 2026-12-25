@@ -359,3 +359,38 @@ func IconWell(tokens ui.Reader[*theme.Tokens], tint s.Color) s.Attr {
 		return tok.IconWellStyle(TokenColor(tok, tint))
 	})
 }
+
+// TaskTitleStyle styles a finite task or plan row title for a ui/status.State
+// ordinal (0=Unknown, 1=Pending, 2=Running, 3=Done, 4=Failed).
+func TaskTitleStyle(tok *theme.Tokens, state uint8) s.Attr {
+	switch state {
+	case 3: // status.Done
+		return s.Of(
+			s.FontSize(tok.Typography.Body),
+			s.FontWeight(400),
+			s.TextColor(tok.Text.Muted),
+			s.Strikethrough(true),
+		)
+	case 2: // status.Running
+		return s.Of(
+			s.FontSize(tok.Typography.Body),
+			s.FontWeight(500),
+			s.TextColor(tok.Text.Primary),
+			s.Strikethrough(false),
+		)
+	case 4: // status.Failed
+		return s.Of(
+			s.FontSize(tok.Typography.Body),
+			s.FontWeight(400),
+			s.TextColor(tok.Status.Danger.Text),
+			s.Strikethrough(false),
+		)
+	default:
+		return s.Of(
+			s.FontSize(tok.Typography.Body),
+			s.FontWeight(400),
+			s.TextColor(tok.Text.Muted),
+			s.Strikethrough(false),
+		)
+	}
+}

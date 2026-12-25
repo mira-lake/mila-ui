@@ -14,7 +14,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -43,6 +42,7 @@ import (
 	"github.com/mira-lake/mila-ui/x/sidebar"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
+	"github.com/mira-lake/mila-ui/x/todo"
 )
 
 // TestPublicLifecycleNilSafeAndIdempotent verifies every public zero-argument
@@ -211,25 +211,6 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		s.Dismiss()
 		if !s.IsOpen() || s.Filter() != "" {
 			t.Fatalf("second Dismiss altered state: open=%v filter=%q", s.IsOpen(), s.Filter())
-		}
-	})
-
-	run("checklist.TodoState.Dismiss", func(t *testing.T) {
-		(*checklist.TodoState)(nil).Dismiss()
-		(*checklist.TodoState)(nil).Dismiss()
-
-		s := checklist.NewTodoState()
-		s.SetOpen(true)
-		if !s.IsOpen() {
-			t.Fatal("expected open before Dismiss")
-		}
-		s.Dismiss()
-		if s.IsOpen() {
-			t.Fatal("first Dismiss did not close TodoState")
-		}
-		s.Dismiss()
-		if s.IsOpen() {
-			t.Fatal("second Dismiss reopened TodoState")
 		}
 	})
 
@@ -499,6 +480,25 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		s.Dismiss()
 		if s.Open() {
 			t.Fatal("second Dismiss reopened taskmonitor.State")
+		}
+	})
+
+	run("todo.State.Dismiss", func(t *testing.T) {
+		(*todo.State)(nil).Dismiss()
+		(*todo.State)(nil).Dismiss()
+
+		s := todo.NewState()
+		s.SetOpen(true)
+		if !s.IsOpen() {
+			t.Fatal("expected open before Dismiss")
+		}
+		s.Dismiss()
+		if s.IsOpen() {
+			t.Fatal("first Dismiss did not close todo.State")
+		}
+		s.Dismiss()
+		if s.IsOpen() {
+			t.Fatal("second Dismiss reopened todo.State")
 		}
 	})
 
