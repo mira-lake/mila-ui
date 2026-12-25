@@ -46,7 +46,8 @@ type menuHoldEnv struct {
 }
 
 type menuHoldBinding struct {
-	startSig    *ui.Signal[time.Time]
+	start       time.Time
+	startRev    *ui.Signal[uint64]
 	c           *ui.Context
 	item        ui.Element
 	panel       ui.Element
@@ -72,6 +73,19 @@ type menuHoldBinding struct {
 	attempt     uint64
 }
 
+func (h *menuHoldBinding) readStart() time.Time {
+	_ = h.startRev.Get()
+	return h.start
+}
+
+func (h *menuHoldBinding) setStart(at time.Time) {
+	if h.start == at {
+		return
+	}
+	h.start = at
+	h.startRev.Set(h.startRev.Peek() + 1)
+}
+
 func (h *menuHoldBinding) stopTimer() {
 	if h.cancelTimer != nil {
 		h.cancelTimer()
@@ -83,8 +97,8 @@ func (h *menuHoldBinding) cancelHold() {
 	h.attempt++
 	h.stopTimer()
 	h.duration = 0
-	if !h.startSig.Peek().IsZero() {
-		h.startSig.Set(time.Time{})
+	if !h.start.IsZero() {
+		h.setStart(time.Time{})
 	}
 }
 
@@ -104,7 +118,7 @@ func (h *menuHoldBinding) cancelForCompetingPress() {
 		return
 	}
 	wasPointer := h.pointerDown || h.pointer
-	wasActive := !h.startSig.Peek().IsZero()
+	wasActive := !h.start.IsZero()
 	h.pointerDown = false
 	if !wasActive && !wasPointer {
 		return
@@ -170,7 +184,7 @@ func (h *menuHoldBinding) readDurationNow() time.Duration {
 }
 
 func (h *menuHoldBinding) currentDuration() time.Duration {
-	if h.startSig.Peek().IsZero() {
+	if h.start.IsZero() {
 		return 0
 	}
 	return h.duration
@@ -187,10 +201,10 @@ func (h *menuHoldBinding) begin(at time.Time, dur time.Duration, key ui.Key) {
 	h.key = key
 	h.pointer = key == ui.KeyUnknown
 	h.interrupted = false
-	h.startSig.Set(at)
+	h.setStart(at)
 	h.cancelTimer = h.c.After(dur, func() {
 		h.cancelTimer = nil
-		if h.unmounted || myAttempt != h.attempt || h.startSig.Peek().IsZero() {
+		if h.unmounted || myAttempt != h.attempt || h.start.IsZero() {
 			return
 		}
 		if h.isDisabledNow() || !h.isActiveNow() || !h.isAnchorAvailNow() || h.hiddenSrc.Peek() || (h.seenInView && !h.inViewSrc.Peek()) || h.readDurationNow() != dur {
@@ -198,7 +212,7 @@ func (h *menuHoldBinding) begin(at time.Time, dur time.Duration, key ui.Key) {
 			return
 		}
 		h.duration = 0
-		h.startSig.Set(time.Time{})
+		h.setStart(time.Time{})
 		h.blocked = true
 		h.interrupted = false
 		h.rearmIfReleased()
@@ -253,7 +267,7 @@ func (hub *menuHoldPanelHub) onKey(ev ui.KeyEvent) bool {
 		if ev.Repeat {
 			return true
 		}
-		if !h.blocked && h.startSig.Peek().IsZero() {
+		if !h.blocked && h.start.IsZero() {
 			if dur := h.readDurationNow(); dur > 0 {
 				h.begin(h.c.Now(), dur, ev.Key)
 			}
@@ -279,7 +293,7 @@ func (hub *menuHoldPanelHub) onObserve(ev ui.InputEvent) {
 			if h.unmounted {
 				continue
 			}
-			if ev.Button != 0 || h.pointerDown || !h.startSig.Peek().IsZero() {
+			if ev.Button != 0 || h.pointerDown || !h.start.IsZero() {
 				h.cancelForCompetingPress()
 			}
 		}
@@ -341,9 +355,9 @@ func bindHoldMenuItem(
 			DimDisabled(false)
 	})
 
-	startSig := ui.NewSignal(time.Time{}).OwnedWrite()
+	startRev := ui.NewSignal[uint64](0).OwnedWrite()
 	binding := &menuHoldBinding{
-		startSig: startSig,
+		startRev: startRev,
 		c:        c,
 		item:     item,
 		panel:    panel,
@@ -385,7 +399,9 @@ func bindHoldMenuItem(
 	binding.effDis = paintutil.EffectiveDisabled(item)
 	binding.syncProbe = paintutil.DisabledProbe(item)
 
-	readers.WatchAny(func() any {
+	var nextEnv, prevEnv menuHoldEnv
+	haveEnv := false
+	readers.Watch(func() bool {
 		keys := c.KeysDown()
 		var spaceDown, enterDown bool
 		for _, k := range keys {
@@ -395,7 +411,7 @@ func bindHoldMenuItem(
 				enterDown = true
 			}
 		}
-		return menuHoldEnv{
+		nextEnv = menuHoldEnv{
 			active:    binding.activeFn(),
 			duration:  binding.durationFn(),
 			disabled:  disabledReader.Get() || binding.effDis.Get(),
@@ -404,13 +420,16 @@ func bindHoldMenuItem(
 			spaceDown: spaceDown,
 			enterDown: enterDown,
 		}
-	}, func(nextRaw, _ any) {
-		next := nextRaw.(menuHoldEnv)
+		return haveEnv && nextEnv == prevEnv
+	}, func() {
+		next := nextEnv
+		prevEnv = nextEnv
+		haveEnv = true
 		binding.env = next
 		if next.inView {
 			binding.seenInView = true
 		}
-		if !binding.startSig.Peek().IsZero() {
+		if !binding.start.IsZero() {
 			keyHeld := binding.key != ui.KeyUnknown && ((binding.key == ui.KeySpace && next.spaceDown) || (binding.key == ui.KeyEnter && next.enterDown))
 			if !binding.pointer && !keyHeld {
 				binding.cancelHold()
@@ -444,13 +463,13 @@ func bindHoldMenuItem(
 			if !binding.isDisabledNow() && !ui.Untrack(item.Focused) {
 				item.Focus()
 			}
-			if !binding.blocked && !binding.isDisabledNow() && binding.isActiveNow() && binding.isAnchorAvailNow() && binding.startSig.Peek().IsZero() && !winHidden.Peek() && (!binding.seenInView || inView.Peek()) {
+			if !binding.blocked && !binding.isDisabledNow() && binding.isActiveNow() && binding.isAnchorAvailNow() && binding.start.IsZero() && !winHidden.Peek() && (!binding.seenInView || inView.Peek()) {
 				if dur := binding.readDurationNow(); dur > 0 {
 					binding.begin(c.Now(), dur, ui.KeyUnknown)
 				}
 			}
 		case ui.PointerMove:
-			if binding.pointerDown && binding.pointer && !binding.startSig.Peek().IsZero() {
+			if binding.pointerDown && binding.pointer && !binding.start.IsZero() {
 				if r := item.LayoutBounds(); r.W > 0 && r.H > 0 && (ev.X < 0 || ev.Y < 0 || ev.X > r.W || ev.Y > r.H) {
 					binding.interrupt()
 				}
@@ -458,7 +477,7 @@ func bindHoldMenuItem(
 		case ui.PointerRelease, ui.PointerCancel:
 			if ev.Kind == ui.PointerCancel || ev.Button == 0 {
 				binding.pointerDown = false
-				if binding.pointer && !binding.startSig.Peek().IsZero() {
+				if binding.pointer && !binding.start.IsZero() {
 					binding.cancelHold()
 				}
 				binding.rearmIfReleased()
@@ -476,9 +495,11 @@ func bindHoldMenuItem(
 		pressed  bool
 	}
 
-	readers.WatchAny(func() any {
-		return holdWatchState{
-			start:    binding.startSig.Get(),
+	var nextHold, prevHold holdWatchState
+	haveHoldSnap := false
+	readers.Watch(func() bool {
+		nextHold = holdWatchState{
+			start:    binding.readStart(),
 			reduced:  reduced.Get(),
 			disabled: disabledReader.Get(),
 			inView:   inView.Get(),
@@ -486,8 +507,11 @@ func bindHoldMenuItem(
 			active:   winActive.Get(),
 			pressed:  pressed.Get(),
 		}
-	}, func(nextRaw, _ any) {
-		next := nextRaw.(holdWatchState)
+		return haveHoldSnap && nextHold == prevHold
+	}, func() {
+		next := nextHold
+		prevHold = nextHold
+		haveHoldSnap = true
 		if !next.start.IsZero() {
 			firedSinceStart = false
 			retract.TrackActive(next.start, binding.currentDuration())
@@ -506,7 +530,7 @@ func bindHoldMenuItem(
 		return paintutil.TokenStamp(tokens.Get())
 	}, func(_, _ uint64) {
 		if paintLayer.Valid() {
-			if !binding.startSig.Peek().IsZero() {
+			if !binding.start.IsZero() {
 				paintLayer.Repaint()
 			} else if rs, _, _ := retract.RetractTiming(); !rs.IsZero() {
 				paintLayer.Repaint()
@@ -518,7 +542,7 @@ func bindHoldMenuItem(
 		if bounds.W <= 0 || bounds.H <= 0 {
 			return
 		}
-		start := binding.startSig.Peek()
+		start := binding.start
 		dur := binding.currentDuration()
 		sp := spec.Peek()
 		if p.Disabled() || sp.disabled || winHidden.Peek() || !winActive.Peek() {

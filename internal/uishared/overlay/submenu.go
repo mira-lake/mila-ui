@@ -12,18 +12,10 @@ import (
 // own submenus. Indices refer to the parent level in the current build.
 type SubmenuSource[G any] func(group, row int) ([]G, SubmenuSource[G])
 
-// SubmenuSourceFor returns the trigger's SubmenuSource slot for the active
-// window. Slots are keyed by trigger.ID() and group type, and are cleaned up
-// automatically when the creating reactive owner unmounts. Passing an invalid
-// trigger returns a detached non-nil slot.
-func SubmenuSourceFor[G any](trigger ui.Element) *SubmenuSource[G] {
-	if !trigger.Valid() {
-		var zero SubmenuSource[G]
-		return &zero
-	}
+func submenuSourceSlot(trigger ui.Element, typ reflect.Type, alloc func() any) any {
 	c := ui.Current()
 	wp := weak.Make(c)
-	key := submenuSlotKey{id: trigger.ID(), typ: reflect.TypeFor[G]()}
+	key := submenuSlotKey{id: trigger.ID(), typ: typ}
 
 	winMu.Lock()
 	tbl := getOrCreateWinTableLocked(c, wp)
@@ -32,9 +24,9 @@ func SubmenuSourceFor[G any](trigger ui.Element) *SubmenuSource[G] {
 	}
 	if existing, ok := tbl.submenus[key]; ok {
 		winMu.Unlock()
-		return existing.(*SubmenuSource[G])
+		return existing
 	}
-	slot := new(SubmenuSource[G])
+	slot := alloc()
 	tbl.submenus[key] = slot
 	winMu.Unlock()
 
@@ -49,6 +41,20 @@ func SubmenuSourceFor[G any](trigger ui.Element) *SubmenuSource[G] {
 		stop.Stop()
 	})
 	return slot
+}
+
+// SubmenuSourceFor returns the trigger's SubmenuSource slot for the active
+// window. Slots are keyed by trigger.ID() and group type, and are cleaned up
+// automatically when the creating reactive owner unmounts. Passing an invalid
+// trigger returns a detached non-nil slot.
+func SubmenuSourceFor[G any](trigger ui.Element) *SubmenuSource[G] {
+	if !trigger.Valid() {
+		var zero SubmenuSource[G]
+		return &zero
+	}
+	return submenuSourceSlot(trigger, reflect.TypeFor[G](), func() any {
+		return new(SubmenuSource[G])
+	}).(*SubmenuSource[G])
 }
 
 // WithSubmenuSource installs source on trigger for the duration of fn and

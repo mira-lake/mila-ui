@@ -28,24 +28,30 @@ func KeyedAny(key func() any, build func(any)) {
 	}, func() { build(current) })
 }
 
-// Keyed shares DynamicOn across concrete, comparable view keys. A change
-// flips a bit so the memo doesn't need to box a large key on every read.
-// MyGo still owns the branch, including its focus and cleanup.
-func Keyed[K comparable](key func() K, build func(K)) {
+func equalComparable[K comparable](a, b K) bool { return a == b }
+
+func keyedFunc[K any](key func() K, build func(K), equal func(a, b K) bool) {
 	var current K
 	var revision bool
 	keyedCore(func() any {
 		next := key()
-		if next != current {
+		if !equal(next, current) {
 			current = next
 			revision = !revision
-			if next != next {
+			if !equal(next, next) {
 				// MyGo compares keys containing NaN by their printed value.
 				return next
 			}
 		}
 		return revision
 	}, func() { build(current) })
+}
+
+// Keyed shares DynamicOn across concrete, comparable view keys. A change
+// flips a bit so the memo doesn't need to box a large key on every read.
+// MyGo still owns the branch, including its focus and cleanup.
+func Keyed[K comparable](key func() K, build func(K)) {
+	keyedFunc(key, build, equalComparable[K])
 }
 
 // Session mounts at most one keyed child. Unlike a positional replacement,

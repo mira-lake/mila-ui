@@ -366,7 +366,7 @@ type workspaceView struct {
 	ctx                 weak.Pointer[ui.Context]
 	state               *WorkspaceState
 	o                   WorkspaceTreeOptions
-	source              *ui.Memo[*workspaceSource]
+	source              ui.Reader[*workspaceSource]
 	model               *ui.Signal[*workspaceModel]
 	changed             *ui.Signal[uint64]
 	rows                map[sidebarcore.NodeID]*workspaceRow
@@ -382,7 +382,7 @@ type workspaceView struct {
 	focused             *ui.Signal[sidebarcore.NodeID]
 	pendingFocus        sidebarcore.NodeID
 	pendingFocusVisible bool
-	focusLocation       *ui.Memo[*sidebarcore.VirtualPlan]
+	focusLocation       ui.Reader[*sidebarcore.VirtualPlan]
 	lastIndex           int
 	mode                *ui.Signal[workspaceSpotlightMode]
 	drag                workspaceDrag
@@ -400,10 +400,10 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 	}
 	state.ensureSig()
 	changed := ui.NewSignal[uint64](0).OwnedWrite()
-	src := ui.NewMemo(func() *workspaceSource {
+	src := readers.MemoFunc(func() *workspaceSource {
 		changed.Get()
 		return &workspaceSource{projects: readProjects()}
-	})
+	}, func(a, b *workspaceSource) bool { return a == b })
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
 	tokens := paintutil.ObserveTheme(root)
 	rtl := mount.WatchRTL(ui.Current(), root)
@@ -457,7 +457,7 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 			}
 			v.bindDrag()
 			v.bindSpotlight()
-			v.focusLocation = ui.NewMemoFunc(func() *sidebarcore.VirtualPlan {
+			v.focusLocation = readers.MemoFunc(func() *sidebarcore.VirtualPlan {
 				m := v.model.Get()
 				focus := v.focused.Get()
 				if !focus.Valid() || m == nil {
@@ -468,11 +468,11 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 			}, nil)
 			v.bindModel()
 			v.tree.Children(func() {
-				window := ui.NewMemo(func() *windowSnap { return v.window() })
+				window := readers.MemoFunc(func() *windowSnap { return v.window() }, func(a, b *windowSnap) bool { return a == b })
 				mount.ForStrings(func() []string { return window.Get().keys }, func(k string) {
 					// During an exit animation the row still reads its last published slot.
 					var last *workspaceSlot
-					slot := ui.NewMemoFunc(func() *workspaceSlot {
+					slot := readers.MemoFunc(func() *workspaceSlot {
 						snap := window.Get()
 						if i, ok := snap.byKey[k]; ok {
 							last = &snap.slots[i]

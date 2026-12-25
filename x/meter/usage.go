@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -36,14 +37,14 @@ func ContextUsage(read func() ContextSnapshot, expanded *ui.Signal[bool]) ui.Ele
 	avail := observeAvailability(panel)
 	ic := newInspectionController()
 
-	planMemo := ui.NewMemoFunc(func() *contextUsagePlanResult {
+	planMemo := readers.MemoFunc(func() *contextUsagePlanResult {
 		snapshot := computeContextUsagePlan(c, *tokens.Get(), *readSnap(), "", "usageContextMismatch", "usageContextOver")
 		return &snapshot
 	}, sameContextUsagePlanResult)
 
 	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, avail.disabled)
 
-	trackDataMemo := ui.NewMemoFunc(func() *usageTrackData {
+	trackDataMemo := readers.MemoFunc(func() *usageTrackData {
 		res := planMemo.Get()
 		snap := readSnap()
 		loc := i18n.ResolveLocaleIn(c)
@@ -76,23 +77,31 @@ func ContextUsage(read func() ContextSnapshot, expanded *ui.Signal[bool]) ui.Ele
 			mountContextUsageSummary(c, readSnap, tokens)
 
 			type estPair struct{ label, value string }
-			estCaption := ui.NewMemo(func() estPair {
+			var curEst estPair
+			var hasEst bool
+			estVer := readers.VersionMemo(func() bool {
+				var next estPair
 				snap := readSnap()
-				if !snap.CategoriesEstimated {
-					return estPair{}
+				if snap.CategoriesEstimated {
+					loc := i18n.ResolveLocaleIn(c)
+					res := planMemo.Get()
+					lbl := i18n.TextFor(loc, "usageReadableCompositionCaption", nil)
+					val := i18n.TextFor(loc, "usageUnknownValue", nil)
+					act := activeIdxMemo.Get()
+					if act >= 0 && act < len(res.plan.Rows) {
+						lbl, val = res.plan.Rows[act].Label, metercore.FormatContextUsageAmount(res.plan.Rows[act].Value)
+					} else if res.plan.Known {
+						share := metercore.FormatContextPercent(metercore.Amount{Known: true, Amount: res.plan.Used}, toCoreAmount(snap.Window))
+						val = i18n.TextFor(loc, "usageReadableWindowShare", map[string]any{"percent": share})
+					}
+					next = estPair{label: lbl, value: val}
 				}
-				loc := i18n.ResolveLocaleIn(c)
-				res := planMemo.Get()
-				lbl := i18n.TextFor(loc, "usageReadableCompositionCaption", nil)
-				val := i18n.TextFor(loc, "usageUnknownValue", nil)
-				act := activeIdxMemo.Get()
-				if act >= 0 && act < len(res.plan.Rows) {
-					lbl, val = res.plan.Rows[act].Label, metercore.FormatContextUsageAmount(res.plan.Rows[act].Value)
-				} else if res.plan.Known {
-					share := metercore.FormatContextPercent(metercore.Amount{Known: true, Amount: res.plan.Used}, toCoreAmount(snap.Window))
-					val = i18n.TextFor(loc, "usageReadableWindowShare", map[string]any{"percent": share})
+				if !hasEst || next != curEst {
+					curEst = next
+					hasEst = true
+					return true
 				}
-				return estPair{label: lbl, value: val}
+				return false
 			})
 			ui.Row().Style(
 				s.Width(s.Fill),
@@ -100,13 +109,13 @@ func ContextUsage(read func() ContextSnapshot, expanded *ui.Signal[bool]) ui.Ele
 				s.Gap(theme.SpaceInline),
 				s.Align(s.Center),
 			).Hidden(func() bool { return !readSnap().CategoriesEstimated }).Children(func() {
-				ui.Text(func() string { return estCaption.Get().label }).Style(
+				ui.Text(func() string { estVer.Get(); return curEst.label }).Style(
 					s.Grow(1),
 					s.MinWidth(0),
 					s.SingleLine(true),
 					paintutil.Caption(tokens),
 				)
-				ui.Text(func() string { return estCaption.Get().value }).Style(
+				ui.Text(func() string { estVer.Get(); return curEst.value }).Style(
 					s.MinWidth(0),
 					s.Shrink(1),
 					s.SingleLine(true),

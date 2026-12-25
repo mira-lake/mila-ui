@@ -125,7 +125,7 @@ func segmentedItemMetrics(tok theme.Tokens, size theme.ControlSize) (padding, fo
 	case theme.ControlCompact:
 		return 5, tok.Typography.Caption
 	case theme.ControlSmall:
-		return 6, tok.Typography.Caption
+		return 8, tok.Typography.Caption
 	case theme.ControlLarge:
 		return 16, tok.Typography.Body
 	default:
@@ -320,6 +320,8 @@ func segmentedPlannedWidthAt(wordWidths []float32, maxWord float32, items []segm
 	floor := float32(0)
 	if o.round {
 		floor = o.size.Height() + 8
+	} else if !o.vertical && i < len(items) && items[i].label != "" {
+		floor = o.size.Height()
 	}
 	if o.block {
 		if availW <= 0 {
@@ -334,8 +336,9 @@ func segmentedPlannedWidthAt(wordWidths []float32, maxWord float32, items []segm
 	}
 	// Natural-width horizontal items use NoShrink so words stay intact on wide
 	// tracks without forcing an explicit MinWidth that would defeat
-	// MaxWidth(Percent(100)) in narrow containers. Only Round enforces a floor,
-	// capped to the observed track width.
+	// MaxWidth(Percent(100)) in narrow containers. Round items enforce
+	// Height+8 and non-vertical labeled items enforce Height as a minimum
+	// floor, both capped to the observed track width.
 	if floor > 0 && availW > 0 && floor > availW {
 		return 0
 	}

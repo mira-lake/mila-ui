@@ -390,7 +390,7 @@ func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Co
 		accRev    uint64
 		lastAcc   accessorySpec
 	)
-	mount.Keyed(func() uint64 {
+	mount.KeyedUint64(func() uint64 {
 		_ = rt.viewTick.Get()
 		m := rt.boundModel
 		var next accessorySpec

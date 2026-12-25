@@ -1144,3 +1144,54 @@ func TestTagSingleWordLabelTruncatesWithoutOverlappingTrailingChild(t *testing.T
 		t.Fatal("long single-word tag label painted outside its bounds into the trailing child")
 	}
 }
+
+func TestSubtleBorderlessTagPreservesBoundaryInPureBlack(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		tone tag.Tone
+	}{
+		{"neutral", tag.Neutral},
+		{"brand", tag.Brand},
+		{"success", tag.Success},
+		{"warning", tag.Warning},
+		{"danger", tag.Danger},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var el ui.Element
+			tt := testkit.New(t, func() {
+				ui.Box().Style(s.Padding(16)).Children(func() {
+					el = tag.Tag("Active", tag.Options{
+						Tone:       tagTone(tc.tone),
+						Variant:    tag.Subtle,
+						Borderless: true,
+					})
+				})
+			}, testkit.WithSize(160, 64), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+			tt.Frame()
+
+			r := el.Bounds()
+			img := tt.Image()
+			canvas := img.RGBAAt(2, 2)
+			// Top, bottom, left, and right midpoints of the tag frame must remain
+			// visibly distinct from the pure-black canvas so borderless Subtle
+			// tags keep a crisp pill boundary instead of degenerating to bare text.
+			probes := [][2]int{
+				{int(r.X + r.W/2), int(r.Y)},
+				{int(r.X + r.W/2), int(r.Y + r.H - 1)},
+				{int(r.X), int(r.Y + r.H/2)},
+				{int(r.X + r.W - 1), int(r.Y + r.H/2)},
+			}
+			visible := 0
+			for _, pt := range probes {
+				px := img.RGBAAt(pt[0], pt[1])
+				if px != canvas && px != (color.RGBA{}) {
+					visible++
+				}
+			}
+			if visible < 4 {
+				t.Fatalf("%s borderless Subtle tag lost boundary in pure black mode: visible=%d/4 bounds=%+v canvas=%v",
+					tc.name, visible, r, canvas)
+			}
+		})
+	}
+}

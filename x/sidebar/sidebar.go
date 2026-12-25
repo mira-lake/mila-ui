@@ -388,10 +388,10 @@ func mountSidebar(state *State, readNodes func() []SidebarNode, o Options) ui.El
 		rtl:          rtl,
 		tokens:       tokens,
 	}
-	v.model = readers.Memo(func() *navProjection {
+	v.model = readers.MemoFunc(func() *navProjection {
 		changed.Get()
 		return projectNavigation(readNodes(), prop.ReadText(o.SelectedID), o)
-	})
+	}, func(a, b *navProjection) bool { return a == b })
 	ui.OnCleanup(func() {
 		v.tree = ui.Element{}
 		clear(v.rows)

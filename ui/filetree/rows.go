@@ -447,7 +447,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 				glyphRev    uint64
 				lastGlyph   glyphSpec
 			)
-			mount.Keyed(func() uint64 {
+			mount.KeyedUint64(func() uint64 {
 				_ = rt.viewTick.Get()
 				m := rt.boundModel
 				var next glyphSpec
@@ -549,7 +549,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 		// state, selection, expansion, and sibling updates never rebuild controls).
 		if rt.o.Trailing != nil {
 			trailingW := positiveSize(rt.o.TrailingWidth, 76)
-			mount.Keyed(rt.modelIDSig.Get, func(_ uint64) {
+			mount.KeyedUint64(rt.modelIDSig.Get, func(_ uint64) {
 				m := rt.boundModel
 				if m == nil {
 					return

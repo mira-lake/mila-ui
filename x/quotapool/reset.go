@@ -29,9 +29,11 @@ func nextResetChange(at time.Time, left time.Duration) time.Time {
 
 // All groups share a single wakeup. Unrelated pool updates leave the
 // watch's deadline unchanged and keep the existing timer.
-func (card *detail) resetClock(groups ui.Reader[*occurrenceTable]) ui.Reader[resetClock] {
+func (card *detail) resetClock(groups ui.Reader[*occurrenceTable]) func() resetClock {
 	tick := ui.NewSignal(0)
-	clock := readers.MemoFunc(func() resetClock {
+	var curClock resetClock
+	var hasClock bool
+	clockVer := readers.VersionMemo(func() bool {
 		var clock resetClock
 		for _, group := range groups.Get().groups {
 			for _, w := range group.Windows {
@@ -43,7 +45,12 @@ func (card *detail) resetClock(groups ui.Reader[*occurrenceTable]) ui.Reader[res
 					tick.Get()
 					clock.now = card.c.Now()
 					if !card.visible.Get() {
-						return clock
+						if !hasClock || clock != curClock {
+							curClock = clock
+							hasClock = true
+							return true
+						}
+						return false
 					}
 				}
 				if left := w.ResetsAt.Sub(clock.now); left > 0 {
@@ -54,49 +61,76 @@ func (card *detail) resetClock(groups ui.Reader[*occurrenceTable]) ui.Reader[res
 				}
 			}
 		}
-		return clock
-	}, func(a, b resetClock) bool { return a == b })
+		if !hasClock || clock != curClock {
+			curClock = clock
+			hasClock = true
+			return true
+		}
+		return false
+	})
+	readClock := func() resetClock {
+		clockVer.Get()
+		return curClock
+	}
 	// A one-shot wakeup can precede the wall-clock boundary. A new tick
 	// means the previous timer was consumed even if the boundary is unchanged.
 	type wakeup struct {
 		next time.Time
 		tick int
 	}
-	readers.WatchFunc(func() wakeup {
-		return wakeup{next: clock.Get().next, tick: tick.Get()}
-	}, func(w, _ wakeup) {
+	var nextW, prevW wakeup
+	hasPrevW := false
+	readers.Watch(func() bool {
+		nextW = wakeup{next: readClock().next, tick: tick.Get()}
+		return hasPrevW && nextW.tick == prevW.tick && nextW.next.Equal(prevW.next)
+	}, func() {
+		w := nextW
+		prevW = nextW
+		hasPrevW = true
 		if !w.next.IsZero() {
 			ui.OnCleanup(card.c.After(w.next.Sub(card.c.Now()), func() { tick.Set(tick.Peek() + 1) }))
 		}
-	}, func(a, b wakeup) bool {
-		return a.tick == b.tick && a.next.Equal(b.next)
 	})
-	return clock
+	return readClock
 }
 
-func (card *detail) resetColumn(win func() Window, clock ui.Reader[resetClock], muted s.Attr) {
-	ui.Show(func() bool { return clock.Get().column }, func() {
-		at := ui.NewMemo(func() time.Time { return win().ResetsAt })
+func (card *detail) resetColumn(win func() Window, clock func() resetClock, muted s.Attr) {
+	ui.Show(func() bool { return clock().column }, func() {
+		var curAt time.Time
+		var hasAt bool
+		atVer := readers.VersionMemo(func() bool {
+			next := win().ResetsAt
+			if !hasAt || next != curAt {
+				curAt = next
+				hasAt = true
+				return true
+			}
+			return false
+		})
+		readAt := func() time.Time {
+			atVer.Get()
+			return curAt
+		}
 		width := s.Of(s.Width(64), s.NoShrink(true))
-		ui.Show(func() bool { return at.Get().IsZero() }, func() {
+		ui.Show(func() bool { return readAt().IsZero() }, func() {
 			ui.Text("—").Style(width, muted, s.TextAlign(s.End))
 		}, func() {
 			value := ui.NewMemo(func() string {
-				left := at.Get().Sub(clock.Get().now)
+				left := readAt().Sub(clock().now)
 				if left <= 0 {
 					return "—"
 				}
 				return timer.FormatCountdown(left, timer.Compact)
 			})
 			label := ui.NewMemo(func() string {
-				local := at.Get().Local()
+				local := readAt().Local()
 				return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolResetAt", map[string]any{
 					"month": local.Format("1"), "day": local.Format("2"), "time": local.Format("15:04"),
 				})
 			})
 			btn := button.Button(func() string { return value.Get() + " · " + label.Get() }, button.Options{
 				Style:   button.Style{Size: button.Mini, Variant: button.Quiet},
-				Content: func() { ui.Text(value).AccessHidden(true).Style(muted, s.FontFeatures("tnum")) },
+				Content: func() { ui.Text(value.Get).AccessHidden(true).Style(muted, s.FontFeatures("tnum")) },
 			}).Key("quotapool-reset").KeepFocus().Style(width, s.Height(20), s.MinHeight(0), s.Padding(0), s.BorderWidth(0), s.Justify(s.End))
 			card.resetHint(btn, label)
 		})
@@ -143,7 +177,8 @@ func (card *detail) resetHint(btn ui.Element, label ui.Reader[string]) {
 	})
 	ui.OnCleanup(dismiss)
 	ui.Show(func() bool { return card.resetTip.Get() == id }, func() {
-		mode := ui.Untrack(func() DisplayMode { return card.mode() })
+		var mode DisplayMode
+		readers.Untrack(func() { mode = card.mode() })
 		readers.WatchBool(func() bool {
 			return !card.visible.Get() || !inView.Get() || card.host.disabled.Get() || card.pool.Get().Disabled || mode != card.mode()
 		}, func(close, _ bool) {

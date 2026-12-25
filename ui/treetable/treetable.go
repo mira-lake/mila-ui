@@ -552,6 +552,7 @@ func buildTreeTable(
 	tbl.Element.Role(ui.RoleTreeGrid)
 	tbl.RowHeight(treeRowHeightDIP)
 	tbl.Rows.KeepOffset(true)
+	tbl.KeepScrollbars(true)
 	tbl.Rows.Select(cursorSig)
 	tbl.RowLabel(func(tok string) string {
 		key := rowKeyFromToken(tok)
@@ -576,7 +577,7 @@ func buildTreeTable(
 
 	tableInView = tbl.Element.InView(ui.InViewOptions{})
 	rtlReader = mount.WatchRTL(c, tbl.Element)
-	tbl.Element.Disabled(closedSig)
+	tbl.Element.Disabled(closedSig.Get)
 
 	// Invalidate in-flight pointer activations when table closes or becomes disabled.
 	readers.WatchBool(func() bool {

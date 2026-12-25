@@ -251,3 +251,51 @@ func TestTreeTableFrozenActionColumnReorderAndScrollDoesNotActivateRow(t *testin
 		})
 	}
 }
+
+func TestTreeTableOverflowKeepsHorizontalScrollbarVisible(t *testing.T) {
+	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+		{ID: "root", Label: "Platform"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			treetable.TreeTable(st, []ui.TableColumn{
+				{ID: "name", Title: "Name", Width: 240, MinWidth: 200},
+				{ID: "owner", Title: "Owner", Width: 180, MinWidth: 140},
+				{ID: "cost", Title: "Monthly cost", Width: 180, MinWidth: 140},
+			}, func(id string, col int) {
+				if col == 0 {
+					ui.Text("Platform")
+				} else if col == 1 {
+					ui.Text("Nathan")
+				} else {
+					ui.Text("$4,450")
+				}
+			}, treetable.Options{
+				Label: prop.Str("Resources"),
+			}).Style(s.Height(180))
+		})
+	}, testkit.WithSize(360, 240), testkit.WithReduceMotion(true))
+	h.MoveTo(ui.Point{X: 2, Y: 2})
+	h.SettleFrames(2)
+
+	grid := h.MustAccessByRole(ui.RoleTreeGrid, "Resources")
+	img := h.Image()
+	// Sample a clean canvas pixel inside the empty table body above the bottom
+	// scrollbar strip, then verify a visible horizontal scrollbar thumb paints
+	// along the bottom strip even when the pointer is outside the table.
+	bodyBg := img.RGBAAt(int(grid.Bounds.X+grid.Bounds.W/2), int(grid.Bounds.Y+grid.Bounds.H-24))
+	thumbPixels := 0
+	for y := int(grid.Bounds.Y + grid.Bounds.H - 12); y < int(grid.Bounds.Y+grid.Bounds.H-2); y++ {
+		for x := int(grid.Bounds.X + 8); x < int(grid.Bounds.X+grid.Bounds.W-8); x++ {
+			if img.RGBAAt(x, y) != bodyBg {
+				thumbPixels++
+			}
+		}
+	}
+	if thumbPixels < 20 {
+		t.Fatalf("horizontally overflowing TreeTable hid horizontal scrollbar at rest: thumbPixels=%d grid=%+v", thumbPixels, grid.Bounds)
+	}
+}

@@ -209,7 +209,7 @@ type navRailSnap struct {
 }
 
 func mountNavRailItems(readItems func() []NavRailItem, activeID prop.Text, railDisSync func() bool) {
-	snapMemo := ui.NewMemoFunc(func() *navRailSnap {
+	snapMemo := readers.MemoFunc(func() *navRailSnap {
 		items := readItems()
 		keys := make([]string, len(items))
 		byKey := make(map[string]NavRailItem, len(items))

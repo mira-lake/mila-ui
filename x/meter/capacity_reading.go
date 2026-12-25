@@ -73,14 +73,23 @@ func mountCapacityReading(readValue, readCapacity func() float64, o CapacityRead
 	if compact {
 		fontSizeAttr = paintutil.CaptionSize(tokens)
 	}
-	readingMemo := readers.MemoFunc(func() resolvedReading {
-		return resolveReading(
+	var curReading resolvedReading
+	var hasReading bool
+	readingVer := readers.VersionMemo(func() bool {
+		next := resolveReading(
 			readValue(), readCapacity(), prop.ReadBool(o.Bar.Unknown),
 			prop.ReadText(o.ValueText), prop.ReadText(o.ValueLabel), nil,
 		)
-	}, func(a, b resolvedReading) bool { return a == b })
+		if !hasReading || next != curReading {
+			curReading = next
+			hasReading = true
+			return true
+		}
+		return false
+	})
+	readReading := func() resolvedReading { readingVer.Get(); return curReading }
 
-	barOpts := readingBarOptions(o.Bar, o.Label, readingMemo)
+	barOpts := readingBarOptions(o.Bar, o.Label, readReading)
 
 	root.Children(func() {
 		ui.Row().Style(
@@ -113,11 +122,11 @@ func mountCapacityReading(readValue, readCapacity func() float64, o CapacityRead
 						s.Shrink(1),
 						s.SingleLine(true),
 						paintutil.Caption(tokens),
-					).Tooltip(func() string { return readingMemo.Get().spoken }).
+					).Tooltip(func() string { return readReading().spoken }).
 						Hidden(func() bool { return o.ValueLabel() == "" })
 				}
 
-				ui.Text(func() string { return readingMemo.Get().text }).Style(
+				ui.Text(func() string { return readReading().text }).Style(
 					s.MinWidth(0),
 					s.Shrink(1),
 					s.SingleLine(true),
@@ -125,7 +134,7 @@ func mountCapacityReading(readValue, readCapacity func() float64, o CapacityRead
 					s.FontWeight(s.Semibold),
 					s.FontFeatures("tnum"),
 					fontSizeAttr,
-				).Tooltip(func() string { return readingMemo.Get().spoken })
+				).Tooltip(func() string { return readReading().spoken })
 			})
 		})
 

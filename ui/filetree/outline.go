@@ -91,7 +91,7 @@ func (rt *treeRuntime) mountOutlineHost() {
 
 func (rt *treeRuntime) mountTreeElement() {
 	tr := ui.TreeBase(
-		rt.rootsSig,
+		rt.rootsSig.Get,
 		func(key string) string { return key },
 		func(key string) []string {
 			_ = rt.viewTick.Get()
@@ -382,15 +382,21 @@ func (rt *treeRuntime) hoverPlacementFor(key string, endInset float32) hoverPlac
 	}
 }
 
+type hoverPlacementCell struct {
+	val hoverPlacement
+	rev *ui.Signal[uint64]
+}
+
 func (rt *treeRuntime) syncHoverOverlays() {
 	if !rt.alive || len(rt.hoverOverlays) == 0 {
 		return
 	}
 	endInset := rt.hoverEndInset()
-	for key, sig := range rt.hoverOverlays {
+	for key, cell := range rt.hoverOverlays {
 		next := rt.hoverPlacementFor(key, endInset)
-		if sig.Peek() != next {
-			sig.Set(next)
+		if cell.val != next {
+			cell.val = next
+			cell.rev.Set(cell.rev.Peek() + 1)
 		}
 	}
 }
@@ -399,45 +405,51 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 	hoverLayer := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true)
 	hoverRowByID := make(map[string]string, 4)
 
-	candidates := ui.NewMemoFunc(func() []string {
+	var curCandidates []string
+	var hasCandidates bool
+	candidatesVer := readers.VersionMemo(func() bool {
 		_ = rt.viewTick.Get()
-		if rt.visualDisabled() {
+		var next []string
+		if rt.visualDisabled() || rt.dragActiveSig.Get() || rt.dragOverKeySig.Get() != "" {
 			clear(hoverRowByID)
-			return nil
-		}
-		if rt.dragActiveSig.Get() || rt.dragOverKeySig.Get() != "" {
+		} else {
+			modelID := rt.modelIDSig.Get()
 			clear(hoverRowByID)
-			return nil
-		}
-		modelID := rt.modelIDSig.Get()
-		clear(hoverRowByID)
-		var out []string
-		add := func(k string) {
-			if k == "" || !rt.allowHoverTrailingFor(k) {
-				return
-			}
-			id := hoverOverlayKey(modelID, k)
-			for _, existing := range out {
-				if existing == id {
+			add := func(k string) {
+				if k == "" || !rt.allowHoverTrailingFor(k) {
 					return
 				}
+				id := hoverOverlayKey(modelID, k)
+				for _, existing := range next {
+					if existing == id {
+						return
+					}
+				}
+				hoverRowByID[id] = k
+				next = append(next, id)
 			}
-			hoverRowByID[id] = k
-			out = append(out, id)
+			add(rt.hoveredRowSig.Get())
+			add(rt.hoverOverlayHoverSig.Get())
+			if (rt.tr != nil && rt.tr.Valid() && rt.tr.Focused()) || hoverLayer.FocusWithin() {
+				add(rt.cursorSig.Get())
+			}
+			add(rt.hoverOverlayFocusSig.Get())
 		}
-		add(rt.hoveredRowSig.Get())
-		add(rt.hoverOverlayHoverSig.Get())
-		if (rt.tr != nil && rt.tr.Valid() && rt.tr.Focused()) || hoverLayer.FocusWithin() {
-			add(rt.cursorSig.Get())
+		if !hasCandidates || !equalStrings(curCandidates, next) {
+			curCandidates = next
+			hasCandidates = true
+			return true
 		}
-		add(rt.hoverOverlayFocusSig.Get())
-		return out
-	}, equalStrings)
+		return false
+	})
 
 	endInset := rt.hoverEndInset()
 
 	hoverLayer.Children(func() {
-		mount.ForStrings(candidates.Get, func(id string) {
+		mount.ForStrings(func() []string {
+			candidatesVer.Get()
+			return curCandidates
+		}, func(id string) {
 			key, ok := hoverRowByID[id]
 			if !ok || key == "" {
 				return
@@ -449,11 +461,14 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 			item := m.keys.item(key)
 			hasAction := false
 
-			placeSig := ui.NewSignal(rt.hoverPlacementFor(key, endInset)).OwnedWrite()
-			if rt.hoverOverlays == nil {
-				rt.hoverOverlays = make(map[string]*ui.Signal[hoverPlacement], 4)
+			placeCell := &hoverPlacementCell{
+				val: rt.hoverPlacementFor(key, endInset),
+				rev: ui.NewSignal[uint64](0).OwnedWrite(),
 			}
-			rt.hoverOverlays[key] = placeSig
+			if rt.hoverOverlays == nil {
+				rt.hoverOverlays = make(map[string]*hoverPlacementCell, 4)
+			}
+			rt.hoverOverlays[key] = placeCell
 
 			ov := ui.Row().Style(
 				s.Position(s.Absolute),
@@ -461,7 +476,8 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 				s.Align(s.Center),
 				s.Justify(s.End),
 				s.Dynamic(func() s.Attr {
-					p := placeSig.Get()
+					placeCell.rev.Get()
+					p := placeCell.val
 					if !p.visible {
 						return s.Of(s.Opacity(0))
 					}
@@ -478,7 +494,10 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 				ov.Style(s.Opacity(0)).IgnoreInput(true).AccessHidden(true)
 				return
 			}
-			ovHidden := func() bool { return !placeSig.Get().visible }
+			ovHidden := func() bool {
+				placeCell.rev.Get()
+				return !placeCell.val.visible
+			}
 			ov.IgnoreInput(ovHidden).AccessHidden(ovHidden).Disabled(ovHidden)
 
 			// Record active hover-action overlay so the row fades Modified/ContainsChanges/Status.
@@ -527,7 +546,7 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 
 			ui.OnCleanup(func() {
 				ovHovered = false
-				if rt.hoverOverlays[key] == placeSig {
+				if rt.hoverOverlays[key] == placeCell {
 					delete(rt.hoverOverlays, key)
 				}
 				if _, ok := rt.hoverActionSet[key]; ok {
@@ -553,7 +572,7 @@ func (rt *treeRuntime) mountRenameOverlayLayer(host ui.Element) {
 	// filtering, or temporary removal moves the same live TextInput between
 	// inline row placement and top-docked placement without discarding native
 	// undo history or IME state.
-	mount.Keyed(func() uint64 {
+	mount.KeyedUint64(func() uint64 {
 		_ = rt.viewTick.Get()
 		m := rt.boundModel
 		if m == nil || m.Edit == (Item{}) || m.editAction != FileTreeRename {

@@ -225,20 +225,36 @@ type Options struct {
 	OnConfirm func()
 }
 
-type holdEnv struct {
-	active    bool
-	duration  time.Duration
-	disabled  bool
-	hidden    bool
-	inView    bool
-	spaceDown bool
-	enterDown bool
+type timeCell struct {
+	val time.Time
+	rev *ui.Signal[uint64]
+}
+
+func newTimeCell() *timeCell {
+	return &timeCell{rev: ui.NewSignal[uint64](0)}
+}
+
+func (c *timeCell) Get() time.Time {
+	_ = c.rev.Get()
+	return c.val
+}
+
+func (c *timeCell) Peek() time.Time {
+	return c.val
+}
+
+func (c *timeCell) Set(v time.Time) {
+	if c.val == v {
+		return
+	}
+	c.val = v
+	c.rev.Set(c.rev.Peek() + 1)
 }
 
 // Binding owns the mounted hold-to-confirm gesture state, deadline timer, and
 // reactive Start reader for one element.
 type Binding struct {
-	startSig      *ui.Signal[time.Time]
+	startSig      *timeCell
 	c             *ui.Context
 	hubs          *ctxHubs
 	b             ui.Element
@@ -606,7 +622,7 @@ func (h *Binding) handleObserve(ev ui.InputEvent) {
 // keeps roving highlight and dismissal. Timers are cleaned up automatically on
 // release, interruption, or unmount, and zero idle frames are scheduled.
 func Bind(b ui.Element, opts Options) *Binding {
-	startSig := ui.NewSignal(time.Time{})
+	startSig := newTimeCell()
 	if !b.Valid() {
 		return &Binding{startSig: startSig, unmounted: true}
 	}
@@ -640,9 +656,22 @@ func Bind(b ui.Element, opts Options) *Binding {
 		unregisterHub(c, kb, h)
 	})
 
-	ui.Watch(func() holdEnv {
+	const (
+		envActive = 1 << iota
+		envDisabled
+		envHidden
+		envInView
+		envSpaceDown
+		envEnterDown
+		envDurBad
+		envHolding
+		envBlocked
+	)
+	ui.Watch(func() int {
+		holding := !h.startSig.Get().IsZero()
+		blocked := h.blocked.Get()
 		var keys []ui.Key
-		if (!h.startSig.Get().IsZero() && !h.pointer) || h.blocked.Get() {
+		if (holding && !h.pointer) || blocked {
 			keys = c.KeysDown()
 		}
 		active := kb.Focused()
@@ -657,27 +686,47 @@ func Bind(b ui.Element, opts Options) *Binding {
 		if opts.Disabled != nil {
 			dis = opts.Disabled.Get()
 		}
-		return holdEnv{
-			active:    active,
-			duration:  dur,
-			disabled:  dis,
-			hidden:    hidden.Get(),
-			inView:    inView.Get(),
-			spaceDown: slices.Contains(keys, ui.KeySpace),
-			enterDown: slices.Contains(keys, ui.KeyEnter),
+		var mask int
+		if active {
+			mask |= envActive
 		}
-	}, func(next, _ holdEnv) {
-		if next.inView {
+		if dis {
+			mask |= envDisabled
+		}
+		if hidden.Get() {
+			mask |= envHidden
+		}
+		if inView.Get() {
+			mask |= envInView
+		}
+		if slices.Contains(keys, ui.KeySpace) {
+			mask |= envSpaceDown
+		}
+		if slices.Contains(keys, ui.KeyEnter) {
+			mask |= envEnterDown
+		}
+		if dur <= 0 || (holding && dur != h.duration) {
+			mask |= envDurBad
+		}
+		if holding {
+			mask |= envHolding
+		}
+		if blocked {
+			mask |= envBlocked
+		}
+		return mask
+	}, func(next, _ int) {
+		if next&envInView != 0 {
 			h.seenInView = true
 		}
 		if !h.startSig.Peek().IsZero() {
-			keyHeld := h.key != ui.KeyUnknown && ((h.key == ui.KeySpace && next.spaceDown) || (h.key == ui.KeyEnter && next.enterDown))
+			keyHeld := h.key != ui.KeyUnknown && ((h.key == ui.KeySpace && next&envSpaceDown != 0) || (h.key == ui.KeyEnter && next&envEnterDown != 0))
 			if !h.pointer && !keyHeld {
 				h.cancelHold()
 				h.rearmIfReleased()
 				return
 			}
-			if next.disabled || h.paintDisabled || (h.seenInView && !next.inView) || !next.active || next.hidden || next.duration <= 0 || next.duration != h.duration {
+			if next&envDisabled != 0 || h.paintDisabled || (h.seenInView && next&envInView == 0) || next&envActive == 0 || next&envHidden != 0 || next&envDurBad != 0 {
 				h.interrupt()
 				return
 			}

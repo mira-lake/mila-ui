@@ -199,7 +199,13 @@ func Timer(duration func() time.Duration, o Options) ui.Element {
 		row.Label(i18n.Live(c, "timerLabel"))
 	}
 
-	row.Value(textMemo.Get)
+	row.Value(func() string {
+		text := textMemo.Get()
+		if o.Format == Decimal && text != "—" {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "timerDecimalValue", map[string]any{"value": text})
+		}
+		return text
+	})
 	row.Description(func() string {
 		stateKey, _ := statusMeta(readStatus())
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), stateKey, nil)
@@ -322,28 +328,64 @@ func Timer(duration func() time.Duration, o Options) ui.Element {
 			})
 		}
 
-		ui.Text(textMemo.Get).Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			_, font, _ := metrics(o.Size, tok.Typography)
-			st := readStatus()
-			tone := statusTone(tok, st)
-			foreground := tok.Text.Primary
-			if st == Ending || st == Finished || st == Overdue {
-				foreground = tone.Text
-			}
-			return s.Of(
-				s.Font(tok.Typography.UIFont),
-				s.FontSize(font),
-				s.FontWeight(s.Semibold),
-				s.FontFeatures("tnum"),
-				s.LineHeight(1),
-				s.MinWidth(minWidthMemo.Get()),
-				s.TextColor(foreground),
-				s.SingleLine(true),
-				s.NoShrink(true),
-				s.Disabled(s.TextColor(tok.Disabled.Text)),
-			)
-		})).AccessHidden(true).DimDisabled(false)
+		figures := func() {
+			ui.Text(textMemo.Get).Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				_, font, _ := metrics(o.Size, tok.Typography)
+				st := readStatus()
+				tone := statusTone(tok, st)
+				foreground := tok.Text.Primary
+				if st == Ending || st == Finished || st == Overdue {
+					foreground = tone.Text
+				}
+				return s.Of(
+					s.Font(tok.Typography.UIFont),
+					s.FontSize(font),
+					s.FontWeight(s.Semibold),
+					s.FontFeatures("tnum"),
+					s.LineHeight(1),
+					s.MinWidth(minWidthMemo.Get()),
+					s.TextColor(foreground),
+					s.SingleLine(true),
+					s.NoShrink(true),
+					s.Disabled(s.TextColor(tok.Disabled.Text)),
+				)
+			})).AccessHidden(true).DimDisabled(false)
+		}
+
+		if o.Format == Decimal {
+			showUnit := ui.NewMemo(func() bool { return textMemo.Get() != "—" })
+			ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
+				figures()
+				ui.Show(showUnit, func() {
+					ui.Text("s").Style(s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						st := readStatus()
+						tone := statusTone(tok, st)
+						unitSize := tok.Typography.Caption
+						if o.Size == Large {
+							unitSize = tok.Typography.Body
+						}
+						unitColor := tok.Text.Secondary
+						if st == Ending || st == Finished || st == Overdue {
+							unitColor = tone.Text
+						}
+						return s.Of(
+							s.Font(tok.Typography.UIFont),
+							s.FontSize(unitSize),
+							s.FontWeight(s.Medium),
+							s.LineHeight(1),
+							s.TextColor(unitColor),
+							s.SingleLine(true),
+							s.NoShrink(true),
+							s.Disabled(s.TextColor(tok.Disabled.Text)),
+						)
+					})).AccessHidden(true).DimDisabled(false)
+				})
+			})
+		} else {
+			figures()
+		}
 	})
 
 	return row

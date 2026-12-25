@@ -118,7 +118,7 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 		tone     s.Color
 		segments []UsageSegment
 	}
-	planMemo := ui.NewMemoFunc(func() *usagePlanSnap {
+	planMemo := readers.MemoFunc(func() *usagePlanSnap {
 		tok := tokens.Get()
 		loc := i18n.ResolveLocaleIn(c)
 		segs := readUsageSegments(o.Segments)
@@ -177,7 +177,7 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 
 	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, avail.disabled)
 
-	trackDataMemo := ui.NewMemoFunc(func() *usageTrackData {
+	trackDataMemo := readers.MemoFunc(func() *usageTrackData {
 		ps := planMemo.Get()
 		if !ps.plan.Classification.Valid {
 			return &usageTrackData{}

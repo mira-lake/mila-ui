@@ -43,7 +43,7 @@ func displayedColumns(saved []string, columns []ui.TableColumn, byID map[string]
 
 // Native header moves cross at most one neighbor per pointer sample. Keep
 // the native preview, then apply its midpoint rule to the full displacement.
-func (p *tablePresentation) bindHeaderDrop(table ui.Element, headers []ui.Element, order ui.Reader[[]int], rtl ui.Reader[bool], col int) {
+func (p *tablePresentation) bindHeaderDrop(table ui.Element, headers []ui.Element, peekOrder func() []int, rtl ui.Reader[bool], col int) {
 	var start float32
 	var version uint64
 	var valid, moving bool
@@ -86,7 +86,7 @@ func (p *tablePresentation) bindHeaderDrop(table ui.Element, headers []ui.Elemen
 				if rtl.Peek() {
 					delta = -delta
 				}
-				next = p.moveHeader(order.Peek(), headers, col, delta)
+				next = p.moveHeader(peekOrder(), headers, col, delta)
 			}
 			p.dropHeader(version, next)
 		}

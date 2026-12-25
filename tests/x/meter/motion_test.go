@@ -323,3 +323,41 @@ func TestUsageLegendSwitchesRowsAndUnitsDuringFade(t *testing.T) {
 		t.Fatal("removing the legend left hover animation running")
 	}
 }
+
+func TestUsageMeterTrackAnimationRefreshZeroAllocs(t *testing.T) {
+	segA := ui.NewSignal(4.0)
+	o := meterui.UsageMeterOptions{
+		Label: prop.Str("Storage"),
+		Unit:  prop.Str("GB"),
+		Segments: func() []meterui.UsageSegment {
+			a := segA.Get()
+			return []meterui.UsageSegment{
+				{ID: "docs", Label: "Documents", Value: a},
+				{ID: "media", Label: "Media", Value: 12.0 - a},
+				{ID: "backup", Label: "Backups", Value: 2.0},
+			}
+		},
+	}
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(460)).Children(func() { meterui.UsageMeter(14.0, 20.0, o) })
+	}, testkit.WithSize(600, 400), testkit.WithMode(theme.AppearanceLight))
+	h.Advance(time.Second)
+	h.Frame()
+	segA.Set(8.0)
+	h.Frame()
+	if !h.Animating() {
+		t.Fatal("segment change did not start track transition animation")
+	}
+	beforeFrames := h.Stats().Frames
+	var steps int
+	allocs := testing.AllocsPerRun(12, func() {
+		h.Advance(8 * time.Millisecond)
+		steps++
+	})
+	if got := h.Stats().Frames - beforeFrames; got < steps {
+		t.Fatalf("expected at least %d animated track frames, got %d", steps, got)
+	}
+	if allocs != 0 {
+		t.Fatalf("UsageMeter track animation refresh allocated %.1f times per frame, want 0", allocs)
+	}
+}

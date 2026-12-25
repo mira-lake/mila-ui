@@ -145,7 +145,8 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 		item.Offset[1] = badgeOffset(item.Offset[1])
 		return item
 	}
-	initItem := ui.Untrack(readItem)
+	var initItem Item
+	readers.Untrack(func() { initItem = readItem() })
 	initVisible := Visible(initItem)
 	initSnap := badgeExitSnapshot{}
 	initScale := float32(0)
@@ -154,7 +155,14 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 		initScale = 1
 	}
 
-	lastSnap := ui.NewSignal(initSnap).OwnedWrite()
+	curSnap := initSnap
+	snapRev := ui.NewSignal[uint64](0).OwnedWrite()
+	setSnap := func(next badgeExitSnapshot) {
+		if curSnap != next {
+			curSnap = next
+			snapRev.Set(snapRev.Peek() + 1)
+		}
+	}
 	scaleAnim := ui.NewAnimated(initScale, badgeEnterAnim)
 	inView := wrap.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
@@ -165,9 +173,11 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 		item                                                     Item
 		visible, reduced, disabled, winHidden, winActive, inView bool
 	}
-	readers.WatchAny(func() any {
+	var nextEnv, prevEnv badgeBoxEnv
+	hasPrev := false
+	readers.Watch(func() bool {
 		item := readItem()
-		return badgeBoxEnv{
+		nextEnv = badgeBoxEnv{
 			item:      item,
 			visible:   Visible(item),
 			reduced:   reduced.Get(),
@@ -176,21 +186,25 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 			winActive: winActive.Get(),
 			inView:    inView.Get(),
 		}
-	}, func(nextRaw, prevRaw any) {
+		return hasPrev && nextEnv == prevEnv
+	}, func() {
+		first := !hasPrev
+		next := nextEnv
+		prevEnv = nextEnv
+		hasPrev = true
 		if !alive {
 			return
 		}
-		next := nextRaw.(badgeBoxEnv)
 		targetScale := float32(0)
 		if next.visible {
 			targetScale = 1
-			lastSnap.Set(badgeExitSnapshot{item: next.item, text: DisplayText(next.item)})
+			setSnap(badgeExitSnapshot{item: next.item, text: DisplayText(next.item)})
 		}
 		instant := next.reduced || next.disabled || next.winHidden || !next.winActive || !next.inView
-		if prevRaw == nil || instant {
+		if first || instant {
 			paintutil.Snap(scaleAnim, targetScale)
 			if !next.visible {
-				lastSnap.Set(badgeExitSnapshot{})
+				setSnap(badgeExitSnapshot{})
 			}
 			return
 		}
@@ -207,8 +221,10 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 		if !alive || !settled {
 			return
 		}
-		if scaleAnim.Peek() <= 0.01 && !Visible(ui.Untrack(readItem)) {
-			lastSnap.Set(badgeExitSnapshot{})
+		var cur Item
+		readers.Untrack(func() { cur = readItem() })
+		if scaleAnim.Peek() <= 0.01 && !Visible(cur) {
+			setSnap(badgeExitSnapshot{})
 		}
 	})
 
@@ -220,7 +236,8 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 
 		ui.Show(func() bool { return scaleAnim.Get() > 0.01 }, func() {
 			readOverlayEnv := func() indicatorEnv {
-				snap := lastSnap.Get()
+				_ = snapRev.Get()
+				snap := curSnap
 				renderItem := snap.item
 				// The outgoing glyph is paint-only while it scales away.
 				renderItem.Decorative = renderItem.Decorative || !Visible(readItem())
@@ -254,7 +271,8 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 				s.Position(s.Absolute),
 				s.ZIndex(1),
 				s.Dynamic(func() s.Attr {
-					snap := lastSnap.Get()
+					_ = snapRev.Get()
+					snap := curSnap
 					renderItem := snap.item
 					anchor := cornerAnchor(renderItem)
 					insetPct := float32(0)
@@ -272,7 +290,8 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 					return s.Of(x, y)
 				}),
 				ui.LivePose(func() s.Transform {
-					snap := lastSnap.Get()
+					_ = snapRev.Get()
+					snap := curSnap
 					renderItem := snap.item
 					anchor := cornerAnchor(renderItem)
 					rtl := dirSig.Get() == ui.RightToLeft
