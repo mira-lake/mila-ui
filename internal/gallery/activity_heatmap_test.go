@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -348,5 +349,90 @@ func TestActivityHeatmapDetailAndModuleOwnersIsolated(t *testing.T) {
 	}
 	if s.Heatmaps.form(0).Year.Peek() != 2024 {
 		t.Fatalf("module heatmap edit polluted detail year: got %d, want 2024", s.Heatmaps.form(0).Year.Peek())
+	}
+}
+
+func TestActivityHeatmap05ShowsThreeMonthDateRange(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		for _, width := range []float32{390, 1280} {
+			t.Run(fmt.Sprintf("%s/w=%.0f", lang, width), func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly = true
+				s.locale = lang
+				s.RestoreBrowserLocation("#components/ActivityHeatmap-05")
+				tt := newGalleryTester(t, s.View, width, 900, reducedMotionTesterOptions)
+				tt.SetLocale(lang)
+				tt.Frame()
+
+				wantUnit := "activities · Sep 1 – Nov 30, 2025"
+				if lang == "zh-Hans" {
+					wantUnit = "次活动 · 2025-09-01 至 2025-11-30"
+				}
+				if !tt.HasExactText(wantUnit) || tt.HasText("2,025") {
+					t.Fatalf("ActivityHeatmap-05 missing exact ungrouped three-month unit %q; texts=%v", wantUnit, tt.Texts())
+				}
+				if !tt.HasText(heatmapCopy(lang, "QuarterUsage")) {
+					t.Fatalf("ActivityHeatmap-05 missing descriptive stage heading %q; texts=%v", heatmapCopy(lang, "QuarterUsage"), tt.Texts())
+				}
+			})
+		}
+	}
+}
+
+func TestActivityHeatmap06SelectedStateButtonsAndZeroActivityNotice(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.locale = lang
+			s.AdoptAppearance(uitheme.NewAppearance(uitheme.AppearanceOptions{Mode: uitheme.AppearanceBlack}))
+			s.RestoreBrowserLocation("#components/ActivityHeatmap-06")
+			tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+			tt.SetLocale(lang)
+			tt.Frame()
+
+			keys := []string{"Loaded", "Loading", "Error", "Empty"}
+			initialBounds := make([]ui.Rect, len(keys))
+			for i, key := range keys {
+				b, ok := tt.AccessByRole(ui.RoleButton, heatmapCopy(lang, key))
+				if !ok {
+					t.Fatalf("missing status button %q", key)
+				}
+				initialBounds[i] = b.Bounds
+			}
+
+			notice := "No activity recorded for 2025."
+			if lang == "zh-Hans" {
+				notice = "2025 年暂无活动记录。"
+			}
+			for idx, key := range keys {
+				btn, ok := tt.AccessByRole(ui.RoleButton, heatmapCopy(lang, key))
+				if !ok {
+					t.Fatalf("missing button %q", key)
+				}
+				// Click near trailing edge to test full hit area.
+				tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W - 4, Y: btn.Bounds.Center().Y})
+				tt.Frame()
+
+				for j, other := range keys {
+					got, ok := tt.AccessByRole(ui.RoleButton, heatmapCopy(lang, other))
+					if !ok {
+						t.Fatalf("button %q disappeared after selecting %q", other, key)
+					}
+					if got.Checked != (j == idx) {
+						t.Fatalf("after clicking %q: button %q checked=%t, want %t", key, other, got.Checked, j == idx)
+					}
+					if math.Abs(float64(got.Bounds.Y-initialBounds[j].Y)) > 0.5 {
+						t.Fatalf("button %q shifted vertically after selecting %q: %.2f -> %.2f", other, key, initialBounds[j].Y, got.Bounds.Y)
+					}
+				}
+				_, hasNotice := tt.AccessByRole(ui.RoleStatus, notice)
+				if hasNotice != (idx == 3) {
+					t.Fatalf("state %q: zero-activity status %q present=%t, want %t; texts=%v", key, notice, hasNotice, idx == 3, tt.Texts())
+				}
+			}
+		})
 	}
 }

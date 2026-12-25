@@ -245,23 +245,39 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 		}
 		a.Readout = annotationBox(area, cap, column, a.Day, a.Hour, Rect{W: metrics.Readout.W, H: metrics.Readout.H})
 	}
-	var occupied [15]Rect
+	type occupiedTick struct {
+		footprint Rect
+		inset     bool
+		day       bool
+	}
+	const insetTickPad = float32(2)
+	var occupied [15]occupiedTick
 	count := 0
 	addTick := func(size Size, at Vec, day bool) (Rect, bool) {
 		box, travel, visible := axisLabel(p, area, at, size, day, 6)
 		if !visible {
 			return Rect{}, false
 		}
-		if overlap(box, cap, 4)+overlap(box, a.Day, 4)+overlap(box, a.Hour, 4)+overlap(box, a.Readout, 4) > 0 {
+		inset := travel != (Point{})
+		footprint := box
+		if inset {
+			footprint.X -= insetTickPad
+			footprint.W += 2 * insetTickPad
+		}
+		if overlap(footprint, cap, 4)+overlap(footprint, a.Day, 4)+overlap(footprint, a.Hour, 4)+overlap(footprint, a.Readout, 4) > 0 {
 			return Rect{}, false
 		}
 		for _, other := range occupied[:count] {
-			if overlap(box, other, 4) > 0 {
+			gap := float32(4)
+			if inset && other.inset && day != other.day {
+				gap = 8
+			}
+			if overlap(footprint, other.footprint, gap) > 0 {
 				return Rect{}, false
 			}
 		}
-		occupied[count], count = box, count+1
-		return box, travel != (Point{})
+		occupied[count], count = occupiedTick{footprint: footprint, inset: inset, day: day}, count+1
+		return box, inset
 	}
 	for day := range a.Days {
 		if cell >= 0 && day == cell/24 {

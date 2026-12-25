@@ -161,6 +161,9 @@ func renderTerrain(index int, d *terrainDemo) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 		ui.Text(terrainCopy(lang, "Heading")).Style(theme.TextRoleStyle(theme.TextSection), style.TextColor(style.Palette.Text))
 		ui.Text(terrainCopy(lang, "Period")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+		if index == 1 {
+			ui.Text(terrainCopy(lang, "FocusReadingNote")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+		}
 		var root ui.Element
 		galleryWithReduced(d.Reduced, func() {
 			root = terrain.ActivityTerrain(&d.Chart, d.options(index)).Label(terrainCopy(lang, "ChartLabel"))

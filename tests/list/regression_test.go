@@ -9,8 +9,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestOnSelectOnlyFiresForUserSelection(t *testing.T) {
@@ -314,4 +316,112 @@ func TestRevealClearedAfterCommitDoesNotRestealScrollOnDataRevision(t *testing.T
 	if !ok || row0After.Offscreen || row0After.Bounds.Y != 0 {
 		t.Fatalf("later data revision stole scroll back to old Reveal target: ok=%v row=%+v", ok, row0After)
 	}
+}
+
+func TestDisabledItemUsesDisabledTokensAndRemainsSelectableForInspection(t *testing.T) {
+	testkit.ForEachMode(t, func(t *testing.T, mode theme.AppearanceMode) {
+		var st list.State
+		selected := ui.NewSignal("")
+		var activated []string
+		items := []list.Item{
+			{ID: "enabled", Title: "Verify layout", Context: "tests/layout", Time: "18m", Icon: icons.Layers()},
+			{ID: "disabled", Title: "Organize icons", Context: "assets/icons", Time: "21m", Icon: icons.Images(), Disabled: true},
+		}
+		tok := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Tokens()
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+				list.List(&st, items, list.Options{
+					Label:      prop.Str("Tasks"),
+					Bordered:   true,
+					SelectedID: selected.Get,
+					OnSelect:   func(id string) { selected.Set(id) },
+					OnActivate: func(id string) { activated = append(activated, id) },
+				}).Style(s.Width(360))
+			})
+		}, testkit.WithSize(400, 140), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+		h.MoveTo(ui.Point{X: 2, Y: 2})
+		h.Frame()
+
+		enabledBtn := h.MustAccessByRole(ui.RoleButton, "Verify layout")
+		disabledBtn := h.MustAccessByRole(ui.RoleButton, "Organize icons")
+		if !disabledBtn.Disabled {
+			t.Fatalf("disabled item title button should report Disabled=true: %+v", disabledBtn)
+		}
+
+		img := h.Image()
+		bg := img.RGBAAt(int(enabledBtn.Bounds.X+enabledBtn.Bounds.W+4), int(enabledBtn.Bounds.Y+2))
+		enabledContrast := testkit.PeakContrast(img, h.PixelRect(enabledBtn.Bounds), bg)
+		disabledContrast := testkit.PeakContrast(img, h.PixelRect(disabledBtn.Bounds), bg)
+		if enabledContrast < 4.5 || disabledContrast < 1.3 {
+			t.Fatalf("unexpected title contrast: enabled=%.2f disabled=%.2f on bg=%v",
+				enabledContrast, disabledContrast, bg)
+		}
+		if disabledContrast >= enabledContrast-2.0 {
+			t.Fatalf("disabled title contrast (%.2f) is too close to enabled title contrast (%.2f) on bg=%v",
+				disabledContrast, enabledContrast, bg)
+		}
+		if !h.AreaHasColor(disabledBtn.Bounds, tok.Disabled.Text, 16) {
+			t.Fatalf("disabled title did not render with Disabled.Text %v", tok.Disabled.Text)
+		}
+
+		// Enabled row separator dot retains Text.Tertiary (strictly stronger than disabled row's dot).
+		ctxRect := h.MustFind("tests/layout")
+		dotArea := ui.Rect{
+			X: enabledBtn.Bounds.X + enabledBtn.Bounds.W,
+			Y: enabledBtn.Bounds.Y,
+			W: max(1, ctxRect.X-(enabledBtn.Bounds.X+enabledBtn.Bounds.W)),
+			H: enabledBtn.Bounds.H,
+		}
+		disCtxRect := h.MustFind("assets/icons")
+		disDotArea := ui.Rect{
+			X: disabledBtn.Bounds.X + disabledBtn.Bounds.W,
+			Y: disabledBtn.Bounds.Y,
+			W: max(1, disCtxRect.X-(disabledBtn.Bounds.X+disabledBtn.Bounds.W)),
+			H: disabledBtn.Bounds.H,
+		}
+		dotContrast := testkit.PeakContrast(img, h.PixelRect(dotArea), bg)
+		disDotContrast := testkit.PeakContrast(img, h.PixelRect(disDotArea), bg)
+		if dotContrast <= disDotContrast+0.6 {
+			t.Fatalf("enabled row separator dot contrast %.2f did not exceed disabled dot contrast %.2f",
+				dotContrast, disDotContrast)
+		}
+
+		// Clicking near leading and trailing edges of the disabled title must not activate it.
+		for _, x := range []float32{disabledBtn.Bounds.X + 4, disabledBtn.Bounds.X + disabledBtn.Bounds.W - 4} {
+			h.ClickAt(ui.Point{X: x, Y: disabledBtn.Bounds.Center().Y})
+			h.Frame()
+		}
+		if len(activated) != 0 {
+			t.Fatalf("disabled item fired OnActivate: %v", activated)
+		}
+
+		// The disabled row remains selectable for inspection via native list navigation,
+		// keeps muted Disabled.Text contrast on the selected surface, and still blocks Enter activation.
+		enabledRow := h.MustAccessByRole(ui.RoleListItem, "Verify layout")
+		h.ClickAt(ui.Point{X: enabledRow.Bounds.X + enabledRow.Bounds.W - 8, Y: enabledRow.Bounds.Center().Y})
+		h.Key(0, ui.KeyDown)
+		h.MoveTo(ui.Point{X: 2, Y: 2})
+		h.Frame()
+		if selected.Peek() != "disabled" {
+			t.Fatalf("navigating to disabled row did not select it for inspection: selected=%q", selected.Peek())
+		}
+		if row, ok := h.AccessByRole(ui.RoleListItem, "Organize icons"); !ok || !row.Selected {
+			t.Fatalf("disabled inspection row did not expose Selected=true: %+v", row)
+		}
+		selImg := h.Image()
+		selBg := selImg.RGBAAt(int(disabledBtn.Bounds.X+disabledBtn.Bounds.W+4), int(disabledBtn.Bounds.Y+2))
+		selDisabledContrast := testkit.PeakContrast(selImg, h.PixelRect(disabledBtn.Bounds), selBg)
+		if selDisabledContrast < 1.3 || selDisabledContrast >= enabledContrast-2.0 {
+			t.Fatalf("selected disabled title contrast %.2f out of expected muted-legible range on selBg=%v (enabled=%.2f)",
+				selDisabledContrast, selBg, enabledContrast)
+		}
+		if !testkit.AreaHasColor(selImg, h.PixelRect(disabledBtn.Bounds), tok.Disabled.Text, 18) {
+			t.Fatalf("selected disabled title did not keep Disabled.Text %v on selBg=%v", tok.Disabled.Text, selBg)
+		}
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
+		if len(activated) != 0 {
+			t.Fatalf("Enter on selected disabled row fired OnActivate: %v", activated)
+		}
+	})
 }
