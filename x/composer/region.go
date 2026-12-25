@@ -33,7 +33,7 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 		}
 		return 0
 	}
-	extent := ui.NewAnimated(ui.Untrack(target), ui.Animation{Duration: theme.DurationFast, Ease: composerExpansionEase})
+	extent := ui.NewAnimated(readers.UntrackValue(target), ui.Animation{Duration: theme.DurationFast, Ease: composerExpansionEase})
 	readers.WatchSnapshot(view, func(f, _ *composerFrame) {
 		if f.reduced || f.o.DisableExpand {
 			extent.Jump(target())
@@ -65,7 +65,7 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 	region.Children(func() {
 		wrap := ui.Column().Key("editor-wrap").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Padding(3, 0, 0, 0), s.Grow(1))
 		wrap.Children(func() {
-			ui.DynamicOn(func() string { return view().slot }, func(slot string) { b.mountEditor(wrap, slot, fill) })
+			mount.KeyedString(func() string { return view().slot }, func(slot string) { b.mountEditor(wrap, slot, fill) })
 		})
 		if !b.o.DisableExpand {
 			b.expandButton()

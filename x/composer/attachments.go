@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -221,9 +220,14 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 			stale := thumb == nil || thumb != state.att.viewerThumbnail ||
 				state.att.viewerFiles != files || state.att.viewerEpoch != files.Epoch()
 			if state.att.viewerDraftID != "" {
-				stale = stale || !slices.ContainsFunc(state.att.draftAttachments, func(att QueuedAttachment) bool {
-					return att.ID == state.att.viewerDraftID && att.Kind == "image"
-				})
+				found := false
+				for _, att := range state.att.draftAttachments {
+					if att.ID == state.att.viewerDraftID && att.Kind == "image" {
+						found = true
+						break
+					}
+				}
+				stale = stale || !found
 			}
 			if stale {
 				state.invalidateAttachmentViewer()

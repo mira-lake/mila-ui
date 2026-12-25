@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/meter"
@@ -174,10 +175,10 @@ func eachOccurrence(prefix string, data ui.Reader[*occurrenceTable], render func
 }
 
 func (card *detail) groups() {
-	groups := ui.NewMemoFunc(func() *occurrenceTable {
+	groups := readers.MemoFunc(func() *occurrenceTable {
 		return occurrences(resolvedGroups(i18n.ResolveLocaleIn(card.c), card.pool.Get()), nil)
 	}, sameOccurrenceTable)
-	thresholds := ui.NewMemoFunc(func() [2]float64 {
+	thresholds := readers.MemoFunc(func() [2]float64 {
 		p := card.pool.Get()
 		return [2]float64{p.WarnAt, p.DangerAt}
 	}, func(a, b [2]float64) bool {
@@ -208,7 +209,7 @@ func (card *detail) groups() {
 						s.Grow(1), s.Basis(0), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.TextAlign(s.End),
 						paintutil.Caption(tokens))
 				})
-				windows := ui.NewMemoFunc(func() *occurrenceTable { return occurrences(nil, group().Windows) }, sameOccurrenceTable)
+				windows := readers.MemoFunc(func() *occurrenceTable { return occurrences(nil, group().Windows) }, sameOccurrenceTable)
 				eachOccurrence("window", windows, func(key, id string) {
 					card.window(key, resets, thresholds, func() Window {
 						t := windows.Get()
@@ -225,7 +226,7 @@ func (card *detail) groups() {
 
 func (card *detail) window(key string, resets ui.Reader[resetClock], thresholds ui.Reader[[2]float64], win func() Window) {
 	tokens := card.host.tokens
-	data := ui.NewMemoFunc(func() *reading {
+	data := readers.MemoFunc(func() *reading {
 		th := thresholds.Get()
 		value := projectReading(i18n.ResolveLocaleIn(card.c), th[0], th[1], win(), card.mode())
 		return &value

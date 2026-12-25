@@ -287,14 +287,21 @@ func TestComposerSubtreeRTLNarrowProviderKeysAndOrchDrag(t *testing.T) {
 		tt.SetDirection(ui.RightToLeft)
 		tt.SettleFrames(2)
 
+		remakes := tt.Remakes()[beforeRemakes:]
+		railBoundaries := map[string]bool{}
+		for _, r := range remakes {
+			if strings.Contains(r.At, "x/composer/orchestration.go:") && r.Inside != "" {
+				railBoundaries[r.Inside] = true
+			}
+		}
 		railRemakes := 0
-		for _, r := range tt.Remakes()[beforeRemakes:] {
-			if r.Remade() && strings.Contains(r.At, "binding.go:") {
+		for _, r := range remakes {
+			if r.Remade() && railBoundaries[r.At] {
 				railRemakes += r.Runs
 			}
 		}
-		if railRemakes != 1 {
-			t.Fatalf("switching direction remade orchestration rail %d times, want 1 (%+v)", railRemakes, tt.Remakes()[beforeRemakes:])
+		if len(railBoundaries) != 1 || railRemakes != 1 {
+			t.Fatalf("switching direction remade orchestration rail %d times across %d boundary(s), want 1 (%+v)", railRemakes, len(railBoundaries), remakes)
 		}
 
 		var first, second ui.Rect

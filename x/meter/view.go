@@ -87,15 +87,6 @@ func (g *trackGeomCache) resolve(
 	index int,
 	selfRect metercore.Rect,
 	trackW, gap, scale float32,
-) (box metercore.Rect, visible bool) {
-	return g.resolveDir(proj, index, selfRect, trackW, gap, scale, false)
-}
-
-func (g *trackGeomCache) resolveDir(
-	proj *usageTrackProj,
-	index int,
-	selfRect metercore.Rect,
-	trackW, gap, scale float32,
 	rtl bool,
 ) (box metercore.Rect, visible bool) {
 	n := len(proj.data.items)
@@ -250,7 +241,7 @@ func mountUsageTrack(
 	rootInView := root.InView(ui.InViewOptions{})
 	var geomCache trackGeomCache
 	var nextGeomGen uint64
-	projMemo := ui.NewMemoFunc(func() *usageTrackProj {
+	projMemo := readers.MemoFunc(func() *usageTrackProj {
 		nextGeomGen++
 		d := dataReader.Get()
 		railHasW := !cfg.watchWidth || rootSize.Get().Width > 0
@@ -293,7 +284,7 @@ func mountUsageTrack(
 		springs := newTrackSprings(rail, trackDur)
 		rail.Children(func() {
 			forMeterRows(func() []string { return projMemo.Get().keys }, func(k string) {
-				entryMemo := ui.NewMemoFunc(func() *usageCellEntry {
+				entryMemo := readers.MemoFunc(func() *usageCellEntry {
 					e := projMemo.Get().byKey[k]
 					return &e
 				}, func(a, b *usageCellEntry) bool { return *a == *b })
@@ -499,7 +490,7 @@ func mountUsageTrack(
 						fp.Cancel()
 						return
 					}
-					box, visible := geomCache.resolveDir(proj, e.index, toCoreRect(r), rootSize.Peek().Width, cfg.gap, p.Scale(), rtl.Peek())
+					box, visible := geomCache.resolve(proj, e.index, toCoreRect(r), rootSize.Peek().Width, cfg.gap, p.Scale(), rtl.Peek())
 					if !visible {
 						fp.Cancel()
 						return
@@ -744,7 +735,7 @@ func mountUsageInspectionHeadline(
 	activeIdx ui.Reader[int],
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	headlineMemo := ui.NewMemo(func() usageHeadlineSnap {
+	headlineMemo := readers.MemoFunc(func() usageHeadlineSnap {
 		used := readUsed()
 		limit := readLimit()
 		unit := prop.ReadText(unitProp)
@@ -765,7 +756,7 @@ func mountUsageInspectionHeadline(
 			})
 		}
 		return usageHeadlineSnap{val: val, numText: metercore.FormatUsageNumber(val), caption: capStr}
-	})
+	}, func(a, b usageHeadlineSnap) bool { return a == b })
 
 	ui.Row().Style(
 		s.Width(s.Fill),

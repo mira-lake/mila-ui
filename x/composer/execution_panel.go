@@ -7,7 +7,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -243,7 +244,7 @@ func renderExecutionControlStage(eb *execBinding, narrow func() bool) {
 			useSegments bool
 			disabled    bool
 		}
-		permMemo := ui.NewMemoFunc(func() *permLayout {
+		permMemo := readers.MemoFunc(func() *permLayout {
 			perms := eb.permissions()
 			return &permLayout{
 				perms:       slices.Clone(perms),
@@ -253,7 +254,7 @@ func renderExecutionControlStage(eb *execBinding, narrow func() bool) {
 		}, func(a, b *permLayout) bool {
 			return a.useSegments == b.useSegments && a.disabled == b.disabled && slices.Equal(a.perms, b.perms)
 		})
-		ui.DynamicOn(permMemo.Get, func(pl *permLayout) {
+		mount.Keyed(permMemo.Get, func(pl *permLayout) {
 			renderExecutionPermissions(eb, pl.perms, pl.useSegments, pl.disabled)
 		})
 	}

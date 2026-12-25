@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -149,7 +150,7 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *image
 		})
 
 		if len(chips) > 1 {
-			ui.DynamicOn(func() int {
+			mount.KeyedInt(func() int {
 				w := dock.Size().Get().Width
 				room := w
 				if toggle.Valid() {
@@ -181,7 +182,7 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *image
 			})
 		}
 		if hasScope {
-			ui.DynamicOn(func() bool { return dock.Size().Get().Width > 0 && scroll.Size().Get().Width < 36 }, func(compact bool) { scope = renderDockScope(state, o, tokens, *tokens.Peek(), palette, compact) })
+			mount.KeyedBool(func() bool { return dock.Size().Get().Width > 0 && scroll.Size().Get().Width < 36 }, func(compact bool) { scope = renderDockScope(state, o, tokens, *tokens.Peek(), palette, compact) })
 		} else {
 			state.tray.dockScopeOpen = false
 		}
@@ -821,7 +822,7 @@ func (b *composerBinding) dock() {
 	st := b.state
 	// Pointer presses and image viewer anchors belong to the mounted chips.
 	// Editing plain text or moving focus must leave those nodes in place.
-	key := ui.NewMemoFunc(func() *dockKey {
+	key := readers.MemoFunc(func() *dockKey {
 		f := b.frame.Get()
 		var drafts []dockDraftEntry
 		if len(st.att.draftAttachments) > 0 {

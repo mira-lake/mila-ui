@@ -137,7 +137,7 @@ func (rows *completionRows) render(index int) {
 			return s.Of(tok.InteractiveStyle(on, false, false), s.Hover(tok.InteractiveStyle(on, true, false)), s.Pressed(tok.InteractiveStyle(on, true, true)))
 		}))
 		ui.Watch(active, func(_, _ bool) { row.Repaint() })
-		ui.Watch(rows.dir.Get, func(_, _ ui.Direction) { row.Repaint() })
+		ui.Watch(func() bool { return rows.dir.Get() == ui.RightToLeft }, func(_, _ bool) { row.Repaint() })
 		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if rows.active.Peek() == index {
 				composerTokens(p).PaintSelectionMark(p, r, rows.dir.Peek())
@@ -154,12 +154,12 @@ func (rows *completionRows) render(index int) {
 	row.Children(func() {
 		rows.mainButton(m, active, stackVariants, rowHovered)
 		if folder && !rows.options.Completion.DisableFolderDrillDown {
-			ui.DynamicOn(active, func(isActive bool) {
+			mount.KeyedBool(active, func(isActive bool) {
 				rows.folderButton(m, isActive, rowHovered)
 			})
 		}
 		if hasVariants {
-			ui.DynamicOn(active, func(isActive bool) {
+			mount.KeyedBool(active, func(isActive bool) {
 				if isActive || stackVariants {
 					rows.variantCapsules(m, selectedVariant, isActive, stackVariants)
 				} else if selectedVariant != "" {
@@ -202,7 +202,7 @@ func (rows *completionRows) mainButton(m *completionMatch, active func() bool, s
 		if item.Icon == nil && rows.session.trigger.Kind == composercore.TriggerMention {
 			ui.Box().Style(s.Width(16), s.Height(16), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).AccessHidden(true).Children(func() {
 				if isFolderMention(rows.session.trigger.Kind, item) {
-					ui.DynamicOn(active, func(isActive bool) {
+					mount.KeyedBool(active, func(isActive bool) {
 						rows.pathIcons.DrawFolder(isActive, 15, rows.options.iconTint())
 					})
 				} else {

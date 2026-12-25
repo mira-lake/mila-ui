@@ -158,9 +158,13 @@ func renderPlusMenu(state *State, o resolvedOptions, tokens ui.Reader[*theme.Tok
 		MaxHeight: 380,
 		NoPadding: true,
 	}, func() {
-		hasPinnable := slices.ContainsFunc(actions, func(a ToolbarAction) bool {
-			return a.Pinnable && a.ID != ""
-		})
+		hasPinnable := false
+		for _, a := range actions {
+			if a.Pinnable && a.ID != "" {
+				hasPinnable = true
+				break
+			}
+		}
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(6), s.Gap(2)).Children(func() {
 			group := ""
 			seen := make(composercore.ItemOccurrences, len(actions))

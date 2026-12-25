@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -143,7 +144,7 @@ func renderOrchBlockPill(
 
 	// Resolve both ends once per palette, outside the animation frames.
 	type pillColors struct{ base, edge, hover, hoverEdge, text s.Color }
-	colors := ui.NewMemoFunc(func() *pillColors {
+	colors := readers.MemoFunc(func() *pillColors {
 		tok := *tokens.Get()
 		// Restrained neutral foundation palette: prefixes (+2, ⚡ /compact) carry
 		// structural meaning without noisy permanent blue/yellow background washes.

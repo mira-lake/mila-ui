@@ -1,7 +1,6 @@
 package composer
 
 import (
-	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -550,22 +549,42 @@ func (b *composerBinding) captureSend() func() bool {
 		return st.Text == text && st.ed.draftRevision == version && st.SendMode == mode &&
 			st.PlanMode == plan && readers.PeekBool(b.o.HasAttachments) == hasFiles &&
 			readers.PeekBool(b.o.Attachments.Enabled) == enabled && files.Version() == fileRev &&
-			slices.Equal(pastes, st.att.pastedSnippets) && slices.EqualFunc(cards, st.IncludedDraftAttachments(), sameCard) &&
+			samePastedSnippets(pastes, st.att.pastedSnippets) && sameDraftCards(cards, st.IncludedDraftAttachments()) &&
 			readStatus(b.o.Status) == status && (current == nil || current())
 	}
 }
 
-func sameCard(a, b QueuedAttachment) bool {
-	return a.ID == b.ID && a.Kind == b.Kind && a.Name == b.Name && a.Subtitle == b.Subtitle
+func samePastedSnippets(a, b []PastedSnippet) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func sameDraftCards(a, b []QueuedAttachment) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID || a[i].Kind != b[i].Kind || a[i].Name != b[i].Name || a[i].Subtitle != b[i].Subtitle {
+			return false
+		}
+	}
+	return true
 }
 
 func queueHintStyle(tok *theme.Tokens) s.Attr {
 	return s.Of(tok.Typography.Attr(theme.TextCaption), s.LetterSpacing(0))
 }
 
-func (b *composerBinding) sendFace() *ui.Memo[*sendFace] {
+func (b *composerBinding) sendFace() ui.Reader[*sendFace] {
 	c := ui.Current()
-	return ui.NewMemoFunc(func() *sendFace {
+	return readers.MemoFunc(func() *sendFace {
 		f := b.frame.Get()
 		if f.checkout {
 			return &sendFace{}
@@ -595,7 +614,7 @@ func (b *composerBinding) sendFace() *ui.Memo[*sendFace] {
 
 // The slot stays in place even when Save replaces Send during checkout.
 // The action button owns the spoken label.
-func (b *composerBinding) queueHint(width *ui.Memo[float32], face *ui.Memo[*sendFace]) {
+func (b *composerBinding) queueHint(width *ui.Memo[float32], face ui.Reader[*sendFace]) {
 	ui.Show(func() bool { return !b.narrow.Get() }, func() {
 		ui.Text(func() string {
 			if v := face.Get(); v.queued && v.mode == SendModeQueue {
@@ -609,7 +628,7 @@ func (b *composerBinding) queueHint(width *ui.Memo[float32], face *ui.Memo[*send
 	})
 }
 
-func (b *composerBinding) send(face *ui.Memo[*sendFace]) {
+func (b *composerBinding) send(face ui.Reader[*sendFace]) {
 	c := ui.Current()
 	reducedMemo := ui.NewMemo(func() bool { return b.frame.Get().reduced })
 	theme.WithReducedMotion(reducedMemo, func() {
@@ -647,7 +666,7 @@ func (b *composerBinding) send(face *ui.Memo[*sendFace]) {
 				status    sendbutton.Status
 				sendLabel string
 			}
-			tipMemo := ui.NewMemo(func() sendTipSnap {
+			tipMemo := readers.MemoFunc(func() sendTipSnap {
 				v := face.Get()
 				frame := b.frame.Get()
 				loc := i18n.ResolveLocaleIn(c)
@@ -669,13 +688,13 @@ func (b *composerBinding) send(face *ui.Memo[*sendFace]) {
 				}
 				snap.tip = i18n.TextFor(loc, "composerSendTooltipShortcut", map[string]any{"label": label, "shortcut": submitShortcutHint(frame.o.SubmitShortcut)})
 				return snap
-			})
+			}, func(a, b sendTipSnap) bool { return a == b })
 			btn.Tooltip(tipMemo.Peek().tip)
-			ui.Watch(tipMemo.Get, func(snap, _ sendTipSnap) {
+			readers.WatchFunc(tipMemo.Get, func(snap, _ sendTipSnap) {
 				if btn.Valid() {
 					btn.Tooltip(snap.tip)
 				}
-			})
+			}, func(a, b sendTipSnap) bool { return a == b })
 		})
 	}).Style(s.NoShrink(true))
 }

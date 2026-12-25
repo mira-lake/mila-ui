@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type trackSpan struct {
@@ -29,7 +30,7 @@ func newTrackSprings(rail ui.Element, duration time.Duration) *trackSprings {
 }
 
 func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[*usageTrackProj], size ui.Reader[ui.Size], instant ui.Reader[bool]) ui.Reader[s.Transform] {
-	target := ui.NewMemo(func() trackSpan {
+	target := readers.MemoFunc(func() trackSpan {
 		p := proj.Get()
 		if p == nil {
 			return trackSpan{instant: true}
@@ -45,7 +46,7 @@ func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[*usageTr
 			rail:    w,
 			instant: instant.Get(),
 		}
-	})
+	}, func(a, b trackSpan) bool { return a == b })
 	initial := target.Peek()
 	start := ui.NewAnimated(initial.start, t.anim)
 	width := ui.NewAnimated(initial.width, t.anim)
@@ -54,7 +55,7 @@ func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[*usageTr
 		width.Stop()
 	})
 	var seen bool
-	ui.Watch(target.Get, func(in, prev trackSpan) {
+	readers.WatchFunc(target.Get, func(in, prev trackSpan) {
 		if !seen || in.instant || in.rail != prev.rail || in.width == 0 {
 			seen = true
 			paintutil.Snap(start, in.start)
@@ -67,11 +68,11 @@ func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[*usageTr
 		if width.Target() != in.width {
 			width.Set(in.width)
 		}
-	})
+	}, func(a, b trackSpan) bool { return seen && a == b })
 
 	// Lay out the final spans once. Hit testing and accessibility follow
 	// the painted spans as their centers and widths move in DIPs.
-	pose := ui.NewMemo(func() s.Transform {
+	pose := readers.MemoFunc(func() s.Transform {
 		to := target.Get()
 		x, w := start.Get(), width.Get()
 		if to.width <= 0 || (x == to.start && w == to.width) {
@@ -88,7 +89,7 @@ func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[*usageTr
 			return s.Transform{}
 		}
 		return s.Transform{X: dx, ScaleX: scale}
-	})
+	}, func(a, b s.Transform) bool { return a == b })
 	cell.Style(ui.LivePose(pose.Get))
 	return pose
 }

@@ -3,6 +3,7 @@ package sidebar
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -132,7 +133,7 @@ func Footer(o FooterOptions) ui.Element {
 }
 
 func railDivider(tok ui.Reader[*theme.Tokens], decorative bool) {
-	ui.DynamicOn(func() bool { return tok.Get().Mode != theme.AppearanceLight }, func(hairline bool) {
+	mount.KeyedBool(func() bool { return tok.Get().Mode != theme.AppearanceLight }, func(hairline bool) {
 		divider.Divider(divider.Options{Hairline: hairline, Decorative: decorative})
 	})
 }

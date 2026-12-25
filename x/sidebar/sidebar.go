@@ -351,7 +351,7 @@ func projectNavigation(nodes []SidebarNode, selectedID string, o Options) *navPr
 type navView struct {
 	state        *State
 	o            Options
-	model        *ui.Memo[*navProjection]
+	model        ui.Reader[*navProjection]
 	changed      *ui.Signal[uint64]
 	rows         map[string]*navRow
 	disReader    ui.Reader[bool]
@@ -388,7 +388,7 @@ func mountSidebar(state *State, readNodes func() []SidebarNode, o Options) ui.El
 		rtl:          rtl,
 		tokens:       tokens,
 	}
-	v.model = ui.NewMemo(func() *navProjection {
+	v.model = readers.Memo(func() *navProjection {
 		changed.Get()
 		return projectNavigation(readNodes(), prop.ReadText(o.SelectedID), o)
 	})

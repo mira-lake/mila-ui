@@ -65,38 +65,30 @@ func sidebarBadgeOptions(v badge.Item) badge.Options {
 }
 
 func (v *navView) mountNavigationBadges(item func() navItem) {
-	ui.Show(func() bool {
+	mountInlineBadge := func(read func() *badge.Item) {
+		ui.Show(func() bool { return read() != nil }, func() {
+			ui.Dynamic(func() {
+				it := item()
+				src := read()
+				if src == nil {
+					return
+				}
+				bo := *src
+				bo.Size = badge.Small
+				bo.Decorative = true
+				bo.NoCutout = true
+				badge.Count(bo.Count, sidebarBadgeOptions(bo)).Disabled(it.disabled || v.disReader.Get())
+			})
+		})
+	}
+	mountInlineBadge(func() *badge.Item {
 		n := item().node()
-		return n.Icon == nil && n.IconBadge != nil
-	}, func() {
-		ui.Dynamic(func() {
-			it := item()
-			n := it.node()
-			if n.Icon != nil || n.IconBadge == nil {
-				return
-			}
-			bo := *n.IconBadge
-			bo.Size = badge.Small
-			bo.Decorative = true
-			bo.NoCutout = true
-			badge.Count(bo.Count, sidebarBadgeOptions(bo)).Disabled(it.disabled || v.disReader.Get())
-		})
+		if n.Icon != nil {
+			return nil
+		}
+		return n.IconBadge
 	})
-
-	ui.Show(func() bool { return item().node().TrailingBadge != nil }, func() {
-		ui.Dynamic(func() {
-			it := item()
-			n := it.node()
-			if n.TrailingBadge == nil {
-				return
-			}
-			bo := *n.TrailingBadge
-			bo.Size = badge.Small
-			bo.Decorative = true
-			bo.NoCutout = true
-			badge.Count(bo.Count, sidebarBadgeOptions(bo)).Disabled(it.disabled || v.disReader.Get())
-		})
-	})
+	mountInlineBadge(func() *badge.Item { return item().node().TrailingBadge })
 
 	ui.Show(func() bool { return item().node().Badge != "" }, func() {
 		ui.Text(func() string { return item().node().Badge }).Style(

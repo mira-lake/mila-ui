@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -123,11 +124,11 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 	row.Children(func() {
 		c := ui.Current()
 		v.mountSidebarRowLeading(item, hover, press)
-		fontMemo := ui.NewMemo(func() sidebarRowFont {
+		fontMemo := readers.MemoFunc(func() sidebarRowFont {
 			it, t := item(), *v.tokens.Get()
 			n := it.node()
 			return resolveSidebarRowFont(n, it.depth, it.section, n.Children != nil, n.OnActivate != nil, it.selected, v.o, t)
-		})
+		}, func(a, b sidebarRowFont) bool { return a == b })
 		title := ui.Text(func() string { return item().node().Label }).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.Dynamic(func() s.Attr {
 			f := fontMemo.Get()
 			it, t := item(), *v.tokens.Get()
@@ -285,22 +286,25 @@ func (v *navView) mountSidebarRowLeading(item func() navItem, hover, press *ui.S
 
 	ui.Show(func() bool { return item().node().Icon != nil }, func() {
 		ui.Show(func() bool { return item().node().IconBadge != nil }, func() {
-			badgeSpec := ui.NewMemo(func() badge.Item {
+			badgeSpec := readers.MemoFunc(func() badge.Item {
 				if bo := item().node().IconBadge; bo != nil {
 					return *bo
 				}
 				return badge.Item{}
-			})
-			ui.DynamicOn(badgeSpec.Get, func(bo badge.Item) {
-				bo.Size = badge.Small
-				bo.Decorative = true
-				rowDis := func() bool { return item().disabled || v.disReader.Get() }
-				badge.WithCutoutColor(func() s.Color {
-					it, tok := item(), *v.tokens.Get()
-					rowFill := navrow.Fill(tok, it.selected, hover.Get(), press.Get())
-					return theme.Composite(rowFill, tok.Surface.Canvas)
-				}, func() {
-					badge.Box(bo.Count, sidebarBadgeOptions(bo), mountIcon).Disabled(rowDis)
+			}, func(a, b badge.Item) bool { return a == b })
+			ui.Dynamic(func() {
+				bo := badgeSpec.Get()
+				readers.Untrack(func() {
+					bo.Size = badge.Small
+					bo.Decorative = true
+					rowDis := func() bool { return item().disabled || v.disReader.Get() }
+					badge.WithCutoutColor(func() s.Color {
+						it, tok := item(), *v.tokens.Get()
+						rowFill := navrow.Fill(tok, it.selected, hover.Get(), press.Get())
+						return theme.Composite(rowFill, tok.Surface.Canvas)
+					}, func() {
+						badge.Box(bo.Count, sidebarBadgeOptions(bo), mountIcon).Disabled(rowDis)
+					})
 				})
 			})
 		}, mountIcon)
