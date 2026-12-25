@@ -240,6 +240,9 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		if !nav.alive || !writable || dis.Peek() || dis.syncNow() {
 			return
 		}
+		if !ui.Untrack(in.Element.Focused) {
+			in.Element.Focus()
+		}
 		if !nav.openSig.Peek() {
 			nav.open(false, 0)
 		}

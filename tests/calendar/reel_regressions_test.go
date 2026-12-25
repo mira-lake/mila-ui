@@ -139,3 +139,61 @@ func TestDateReelDraftReadInLabelsDoesNotDoubleEvaluateOptions(t *testing.T) {
 		})
 	}
 }
+
+func TestTimeReelHourColumnCentersDigitsAwayFromFocusRing(t *testing.T) {
+	var state calendar.DateReelState
+	initial := time.Date(2026, 6, 15, 9, 0, 0, 0, time.UTC)
+	val := ui.NewSignal(initial)
+
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Padding(16)).Children(func() {
+			calendar.DateReel(&state, val, calendar.DateReelOptions{
+				Label:  prop.Str("Reminder time"),
+				Layout: calendar.DateReelTime,
+				Clock:  calendar.DateReelClock12,
+				Today:  func() time.Time { return initial },
+			})
+		})
+	}, testkit.WithSize(420, 340), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	hour := tt.MustAccessByRole(ui.RoleStepper, "Hour")
+	img := tt.Image()
+	// Sample the center selection band inside the Hour drum (excluding 4px outer
+	// focus-ring margin) to find the horizontal bounding span of digit ink ("9").
+	midY0 := int(hour.Bounds.Y + hour.Bounds.H/2 - 8)
+	midY1 := int(hour.Bounds.Y + hour.Bounds.H/2 + 8)
+	bg := img.RGBAAt(int(hour.Bounds.X+hour.Bounds.W/2), int(hour.Bounds.Y+hour.Bounds.H/2-14))
+	minInkX, maxInkX := int(hour.Bounds.X+hour.Bounds.W), int(hour.Bounds.X)
+	for y := midY0; y <= midY1; y++ {
+		for x := int(hour.Bounds.X) + 4; x < int(hour.Bounds.X+hour.Bounds.W)-4; x++ {
+			p := img.RGBAAt(x, y)
+			diff := absDiffU8(p.R, bg.R) + absDiffU8(p.G, bg.G) + absDiffU8(p.B, bg.B)
+			if diff > 90 {
+				if x < minInkX {
+					minInkX = x
+				}
+				if x > maxInkX {
+					maxInkX = x
+				}
+			}
+		}
+	}
+	if minInkX > maxInkX {
+		t.Fatalf("no digit ink found in Hour column %+v", hour.Bounds)
+	}
+	leftGap := float32(minInkX) - hour.Bounds.X
+	rightGap := (hour.Bounds.X + hour.Bounds.W) - float32(maxInkX+1)
+	if rightGap < 8 || leftGap-rightGap > 6 || rightGap-leftGap > 6 {
+		t.Fatalf("Hour numeral pressed against edge instead of centered: leftGap=%.1f rightGap=%.1f ink=[%d..%d] hour=%+v",
+			leftGap, rightGap, minInkX, maxInkX, hour.Bounds)
+	}
+}
+
+func absDiffU8(a, b uint8) int {
+	if a > b {
+		return int(a - b)
+	}
+	return int(b - a)
+}

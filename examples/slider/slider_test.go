@@ -71,7 +71,22 @@ func TestSlider03StepAndSlider05RangeInteraction(t *testing.T) {
 	if got := model.Value.Peek(); got != 70 {
 		t.Fatalf("stepped value = %g, want 70", got)
 	}
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleSlider, "Usage range 最小值"); !ok {
+		t.Fatal("missing zh-Hans range minimum thumb")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleSlider, "Usage range 最大值"); !ok {
+		t.Fatal("missing zh-Hans range maximum thumb")
+	}
+
+	tt.SetLocale("en")
+	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleSlider, "Usage range minimum"); !ok {
-		t.Fatal("missing range minimum thumb")
+		t.Fatal("missing en range minimum thumb")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleSlider, "Usage range maximum"); !ok {
+		t.Fatal("missing en range maximum thumb")
 	}
 }

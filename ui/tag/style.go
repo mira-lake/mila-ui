@@ -90,7 +90,7 @@ func resolveTagColors(tok theme.Tokens, tone theme.Tone, toneKind Tone, custom s
 		colors.bg = s.Transparent
 		colors.fg = outlineTagInk(tok, colors.fg, colors.hoverBg, colors.pressBg)
 	}
-	if borderless && variant != Outline {
+	if borderless && variant != Outline && (variant != Subtle || (colors.bg.A != 0 && colors.bg != tok.Surface.Canvas)) {
 		colors.edge = s.Transparent
 	}
 	return colors

@@ -35,6 +35,7 @@ func TestRangeSliderSeparatesOverlappingThumbs(t *testing.T) {
 						OnChange: func() { changes = append(changes, [2]float64{low.Peek(), high.Peek()}) },
 					})
 				}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
+				h.SetLocale("en")
 				h.SetDirection(direction)
 				minimum := sliderAccess(t, h, ui.RoleSlider, "Budget minimum")
 				group := sliderAccess(t, h, ui.RoleGroup, "Budget")
@@ -122,6 +123,7 @@ func TestRangeSliderOverlapContinuousGrab(t *testing.T) {
 			OnChange: func() { changes++ },
 		})
 	}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
 	a := sliderAccess(t, h, ui.RoleSlider, "Budget maximum")
 	x, y := a.Bounds.X+a.Bounds.W*.75, a.Bounds.Y+a.Bounds.H/2
 	pressXY(h, x, y)

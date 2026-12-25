@@ -552,6 +552,7 @@ func buildTreeTable(
 	tbl.Element.Role(ui.RoleTreeGrid)
 	tbl.RowHeight(treeRowHeightDIP)
 	tbl.Rows.KeepOffset(true)
+	tbl.KeepScrollbars(true)
 	tbl.Rows.Select(cursorSig)
 	tbl.RowLabel(func(tok string) string {
 		key := rowKeyFromToken(tok)

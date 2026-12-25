@@ -270,11 +270,17 @@ func (d *RangeDrag) Update(in RangeDragInput) RangeDragResult {
 	}
 }
 
-// RangeKnobLabel returns the accessible label for thumb idx (0=minimum, 1=maximum).
-func RangeKnobLabel(groupLabel string, idx int) string {
-	suffix := "minimum"
+// RangeKnobLabel returns the accessible label for thumb idx (0=minimum, 1=maximum),
+// using localized minLabel/maxLabel suffixes when supplied.
+func RangeKnobLabel(groupLabel, minLabel, maxLabel string, idx int) string {
+	suffix := minLabel
 	if idx == 1 {
-		suffix = "maximum"
+		suffix = maxLabel
+		if suffix == "" {
+			suffix = "maximum"
+		}
+	} else if suffix == "" {
+		suffix = "minimum"
 	}
 	if groupLabel == "" {
 		return suffix

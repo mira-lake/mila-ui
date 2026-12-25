@@ -54,7 +54,10 @@ func TestSliderCatalogFormsAndCode(t *testing.T) {
 			want := compiledExample(fmt.Sprintf("Slider-%02d", i+1))
 			sliderName := func(lang string) string {
 				if i == 4 {
-					return galleryText(lang, "sliderRangeLabel") + " minimum"
+					if lang == "en" {
+						return galleryText(lang, "sliderRangeLabel") + " minimum"
+					}
+					return galleryText(lang, "sliderRangeLabel") + " 最小值"
 				}
 				return galleryText(lang, "sliderLabel")
 			}
@@ -215,7 +218,7 @@ func TestSliderRangeGalleryTrackAndKeys(t *testing.T) {
 	r := group.Bounds
 	tt.ClickAt(ui.Point{X: r.X + r.W*.35, Y: r.Y + r.H/2})
 	d := &s.Sliders.Forms[4]
-	minimum, _ := tt.AccessByRole(ui.RoleSlider, label+" minimum")
+	minimum, _ := tt.AccessByRole(ui.RoleSlider, label+" 最小值")
 	if d.Low.Peek() != 35 || d.High.Peek() != 80 || !minimum.Focused || !tt.HasText("35 – 80") {
 		t.Fatalf("track click failed to edit and focus the nearer thumb: %g–%g, focused=%t", d.Low.Peek(), d.High.Peek(), minimum.Focused)
 	}

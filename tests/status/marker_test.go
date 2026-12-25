@@ -2,9 +2,11 @@ package status_test
 
 import (
 	"bytes"
+	"image/color"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -89,5 +91,39 @@ func TestTaskMarkerCompletionUnderLateDisabledAncestor(t *testing.T) {
 	tt.Frame()
 	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("late disabled ancestor left the check reveal active")
+	}
+}
+
+func TestTaskMarkerFailedVisibleBorderInPureBlack(t *testing.T) {
+	var marker ui.Element
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Padding(16)).Children(func() {
+			marker = status.TaskMarker(func() status.State { return status.Failed }, status.TaskMarkerOptions{})
+		})
+	}, testkit.WithSize(64, 64), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+	tt.Frame()
+
+	r := marker.Bounds()
+	img := tt.Image()
+	canvas := img.RGBAAt(2, 2)
+
+	// Sample cardinal perimeter points of the 16x16 circular marker; in pure
+	// black mode, the failed marker must keep a visible circular boundary
+	// rather than dissolving into the canvas.
+	probes := [][2]int{
+		{int(r.X + r.W/2), int(r.Y)},
+		{int(r.X + r.W/2), int(r.Y + r.H - 1)},
+		{int(r.X), int(r.Y + r.H/2)},
+		{int(r.X + r.W - 1), int(r.Y + r.H/2)},
+	}
+	visibleEdges := 0
+	for _, pt := range probes {
+		px := img.RGBAAt(pt[0], pt[1])
+		if px != canvas && px != (color.RGBA{}) {
+			visibleEdges++
+		}
+	}
+	if visibleEdges < 4 {
+		t.Fatalf("failed TaskMarker lost circular perimeter in pure black mode: visibleEdges=%d/4 bounds=%+v canvas=%v", visibleEdges, r, canvas)
 	}
 }
