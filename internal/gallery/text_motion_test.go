@@ -124,7 +124,7 @@ func TestTextMotionSwapCopyAndDistinctElapsed(t *testing.T) {
 			tt.SetLocale(locale)
 			tt.Frame()
 
-			wantElapsed := []string{"0.2 s", "1.4 s", "2.1 s"}
+			wantElapsed := []string{"0.2s", "1.4s", "2.1s"}
 			seen := make(map[string]bool, 3)
 			for phase := range 3 {
 				s.TextMotions.Forms[0].SwapIndex.Set(phase)

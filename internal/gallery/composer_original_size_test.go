@@ -23,7 +23,7 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 			if w == 390 {
 				firstRow := originalSizeBounds(t, tt, "Back to catalogue")
 				secondRow := originalSizeBounds(t, tt, "Previous")
-				for _, label := range []string{"Back to catalogue", "View all 8", "Previous", "Next"} {
+				for _, label := range []string{"Back to catalogue", "View all 9", "Previous", "Next"} {
 					box := originalSizeBounds(t, tt, label)
 					center := box.Y + box.H/2
 					if (center < firstRow.Y || center > firstRow.Y+firstRow.H) &&

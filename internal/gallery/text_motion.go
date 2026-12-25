@@ -108,11 +108,11 @@ func textMotionSwapEntry(locale string, index int, tok *theme.Tokens) (status, s
 	idx := ((index % 3) + 3) % 3
 	switch idx {
 	case 1:
-		return textMotionCopy(locale, "SwapStatusIndexing"), textMotionCopy(locale, "SwapSummaryIndexing"), "1.4 s", tok.Status.Info
+		return textMotionCopy(locale, "SwapStatusIndexing"), textMotionCopy(locale, "SwapSummaryIndexing"), "1.4s", tok.Status.Info
 	case 2:
-		return textMotionCopy(locale, "SwapStatusReady"), textMotionCopy(locale, "SwapSummaryReady"), "2.1 s", tok.Status.Success
+		return textMotionCopy(locale, "SwapStatusReady"), textMotionCopy(locale, "SwapSummaryReady"), "2.1s", tok.Status.Success
 	default:
-		return textMotionCopy(locale, "SwapStatusConnecting"), textMotionCopy(locale, "SwapSummaryConnecting"), "0.2 s", tok.Status.Neutral
+		return textMotionCopy(locale, "SwapStatusConnecting"), textMotionCopy(locale, "SwapSummaryConnecting"), "0.2s", tok.Status.Neutral
 	}
 }
 

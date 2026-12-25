@@ -27,6 +27,8 @@ const (
 	TagReference
 	// TagAttachment identifies an inline attachment or pasted snippet anchor.
 	TagAttachment
+	// TagVerbatim identifies a protected literal span sent verbatim without translation.
+	TagVerbatim
 )
 
 // InlineTag describes one host-supplied inline chip anchored to a UTF-8 byte
@@ -208,8 +210,8 @@ type inlineChipColors struct {
 type inlineToneTable struct {
 	tok   *theme.Tokens
 	tint  theme.Tint
-	ready [4]bool
-	tones [4]theme.Tone
+	ready [5]bool
+	tones [5]theme.Tone
 }
 
 func (tt *inlineToneTable) tone(kind InlineTagKind) theme.Tone {
@@ -227,6 +229,8 @@ func (tt *inlineToneTable) tone(kind InlineTagKind) theme.Tone {
 			base = tt.tok.Accent.Blue
 		case TagAttachment:
 			base = tt.tok.Accent.Amber
+		case TagVerbatim:
+			base = tt.tok.Accent.Purple
 		}
 		resolved := tt.tok.TintTone(base, tt.tint)
 		tt.tones[kind] = resolved
@@ -267,6 +271,8 @@ func resolveInlineChipIcon(kind InlineTagKind, display, detail string) *ui.SVG {
 		default:
 			return icons.Paperclip()
 		}
+	case TagVerbatim:
+		return icons.Lock()
 	default:
 		return icons.FileText()
 	}
@@ -400,7 +406,11 @@ type paragraph struct {
 
 func (m *message) paragraph() *paragraph {
 	text := m.text.Get()
-	tags := normalizeInlineTags(text, m.InlineTags)
+	rawTags := m.InlineTags
+	if m.InlineTagsReader != nil {
+		rawTags = m.InlineTagsReader()
+	}
+	tags := normalizeInlineTags(text, rawTags)
 	p := &paragraph{keys: make([]string, 0, len(tags)), runs: make(map[string]inlineRun, len(tags)), originals: make(map[int]string, len(tags))}
 	seen := make(map[inlineTagKey]int, len(tags))
 	cursor, offset := 0, 0

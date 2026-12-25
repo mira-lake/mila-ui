@@ -109,6 +109,8 @@ type State struct {
 	TaskChecklist            taskChecklistFamily
 	toolCall                 toolCallDemo
 	toolCallModule           *toolCallDemo
+	toolCallThinking         toolCallThinkingDemo
+	moduleToolCallThinking   toolCallThinkingDemo
 	storyVisible             *ui.Signal[bool]
 	settingsPrimitives       settingsPrimitivesDemo
 	moduleSettingsPrimitives settingsPrimitivesDemo
@@ -121,8 +123,10 @@ type State struct {
 	moduleFileTypeIcons      fileTypeIconsDemo
 	speechBubbleLines        [3]float64
 	moduleSpeechBubbleLines  [3]float64
-	speechBubbleInline       speechBubbleInlineDemo
-	moduleSpeechBubbleInline speechBubbleInlineDemo
+	speechBubbleInline            speechBubbleInlineDemo
+	moduleSpeechBubbleInline      speechBubbleInlineDemo
+	speechBubbleTranslation       speechBubbleTranslationDemo
+	moduleSpeechBubbleTranslation speechBubbleTranslationDemo
 	messageNavs              [2]*messageNavDemo
 	moduleMessageNavs        [2]*messageNavDemo
 	tableOfContents          *contentsDemo

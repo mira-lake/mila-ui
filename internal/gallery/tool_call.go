@@ -14,7 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
 type toolCallDemo struct {
@@ -70,15 +69,17 @@ const (
 const toolCallExerciseShortRun = 2400 * time.Millisecond
 
 func toolCallElapsed(elapsed time.Duration) string {
-	if elapsed >= time.Minute {
-		formatted := timer.FormatDuration(elapsed, timer.Clock)
-		if elapsed < 10*time.Minute && strings.HasPrefix(formatted, "0") {
-			return formatted[1:]
-		}
-		return formatted
+	elapsed = max(0, elapsed)
+	if elapsed >= time.Hour {
+		totalSec := int64(elapsed / time.Second)
+		return fmt.Sprintf("%dh %02dm %02ds", totalSec/3600, (totalSec%3600)/60, totalSec%60)
 	}
-	tenths := max(0, elapsed) / (100 * time.Millisecond)
-	return fmt.Sprintf("%d.%d s", tenths/10, tenths%10)
+	if elapsed >= time.Minute {
+		totalSec := int64(elapsed / time.Second)
+		return fmt.Sprintf("%dm %02ds", totalSec/60, totalSec%60)
+	}
+	tenths := elapsed / (100 * time.Millisecond)
+	return fmt.Sprintf("%d.%ds", tenths/10, tenths%10)
 }
 
 var toolCallFamilies = [...]struct{ id, title string }{
