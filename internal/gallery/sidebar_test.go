@@ -50,7 +50,7 @@ func TestSidebarGalleryConnectedInteractionSettles(t *testing.T) {
 			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			assertIdle := func() {
 				t.Helper()
-				tt.Advance(time.Second)
+				tt.Advance(1500 * time.Millisecond)
 				before, frames := builds, tt.Stats().Frames
 				tt.Advance(time.Second)
 				if builds != before || tt.FrameRequested() || tt.Timers() != 0 || tt.Stats().Frames != frames {

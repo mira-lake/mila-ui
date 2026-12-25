@@ -64,12 +64,20 @@ func TestBrowserEmptyHistoryReturnsToCatalog(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.RestoreBrowserLocation("")
-	if s.Mode != "catalog" {
-		t.Fatal("empty URL did not restore the catalog")
+	if s.Mode != "home" || s.BrowserLocation() != "#" {
+		t.Fatalf("empty URL did not restore home overview: mode=%q loc=%q", s.Mode, s.BrowserLocation())
+	}
+	s.RestoreBrowserLocation("#home")
+	if s.Mode != "home" || s.BrowserLocation() != "#" {
+		t.Fatalf("#home alias did not restore home overview: mode=%q loc=%q", s.Mode, s.BrowserLocation())
+	}
+	s.RestoreBrowserLocation("#ai")
+	if s.Mode != "ai" || s.BrowserLocation() != "#ai" {
+		t.Fatalf("#ai did not open For AI page: mode=%q loc=%q", s.Mode, s.BrowserLocation())
 	}
 	s.RestoreBrowserLocation("#components")
-	if s.Mode != "catalog" {
-		t.Fatal("explicit overview deep link changed")
+	if s.Mode != "catalog" || s.BrowserLocation() != "#components" {
+		t.Fatalf("explicit components deep link changed: mode=%q loc=%q", s.Mode, s.BrowserLocation())
 	}
 	s.RestoreBrowserLocation("#components/86")
 	if s.Mode != "" || s.Page != 86 {

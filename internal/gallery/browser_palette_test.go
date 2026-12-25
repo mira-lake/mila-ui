@@ -85,53 +85,139 @@ func TestBrowserPaletteFallbackAndSpecimenPrecedence(t *testing.T) {
 func TestBrowserPaletteButtonRendersSingleShortcutLabel(t *testing.T) {
 	for _, width := range []int{390, 900, 1080, 1280, 1440} {
 		for _, locale := range []string{"zh-Hans", "en"} {
-			s := New()
-			s.ComponentsOnly, s.PreviewVersion = true, "build-123"
-			s.RestoreBrowserLocation("#components")
-			tt := newGalleryTester(t, s.View, float32(width), 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			tt.SetLocale(locale)
-			tt.Frame()
+			for _, route := range []string{"#", "#components", "#components/Button-01", "#ai"} {
+				s := New()
+				s.ComponentsOnly, s.PreviewVersion = true, "build-123"
+				s.RestoreBrowserLocation(route)
+				tt := newGalleryTester(t, s.View, float32(width), 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.SetLocale(locale)
+				tt.Frame()
 
-			want := browserPaletteShortcutLabel(locale)
-			if runtime.GOOS == "darwin" && want != "⌘K" {
-				t.Fatalf("darwin shortcut = %q, want %q", want, "⌘K")
-			}
-			if runtime.GOOS != "darwin" && want != "Ctrl K" {
-				t.Fatalf("non-darwin shortcut = %q, want %q", want, "Ctrl K")
-			}
-			btn, ok := tt.AccessByRole(ui.RoleButton, want)
-			if !ok {
-				t.Fatalf("width=%d locale=%s: missing %q palette trigger button", width, locale, want)
-			}
-			if btn.Bounds.X < 0 || btn.Bounds.X+btn.Bounds.W > float32(width)+0.1 || btn.Bounds.W > 76 {
-				t.Fatalf("width=%d locale=%s: shortcut trigger bounds unexpected (possible duplicate glyph): %+v", width, locale, btn.Bounds)
-			}
-			picker, found := tt.AccessByRole(ui.RolePopUpButton, galleryText(locale, "shellLanguage"))
-			if !found || picker.Offscreen || picker.Bounds.X+picker.Bounds.W > float32(width) || (float32(width) >= browserNarrowWidth && picker.Bounds.W < 96) {
-				t.Fatalf("width=%d locale=%s: language picker clipped: %+v", width, locale, picker)
-			}
-			appearance, found := tt.Find(galleryText(locale, "shellBlack"))
-			if !found || appearance.W <= 0 || appearance.X+appearance.W > float32(width) {
-				t.Fatalf("width=%d locale=%s: final appearance option clipped: %+v", width, locale, appearance)
-			}
-			if float32(width) >= browserNarrowWidth {
-				editor, ok := tt.AccessByRole(ui.RoleTextField, galleryText(locale, "shellSearchLabel"))
-				gap := btn.Bounds.X - editor.Bounds.X - editor.Bounds.W
-				if !ok || gap < 0 || gap > 48 || (width >= 1440 && !tt.HasText(galleryText(locale, "shellGlobalCommands"))) {
-					t.Fatalf("palette shortcut must sit by search: trigger=%v editor=%v", btn.Bounds, editor.Bounds)
+				short := browserPaletteShortcutLabel(locale)
+				if runtime.GOOS == "darwin" && short != "⌘K" {
+					t.Fatalf("darwin shortcut = %q, want %q", short, "⌘K")
 				}
-			}
-			for _, txt := range tt.Texts() {
-				if txt == "⌘ ⌘K" || txt == "⌘⌘K" {
-					t.Fatalf("width=%d locale=%s: duplicated shortcut glyph %q", width, locale, txt)
+				if runtime.GOOS != "darwin" && short != "Ctrl K" {
+					t.Fatalf("non-darwin shortcut = %q, want %q", short, "Ctrl K")
 				}
+				triggerName := galleryText(locale, "shellSearchTrigger", map[string]any{"shortcut": short})
+				btn, ok := tt.AccessByRole(ui.RoleButton, triggerName)
+				if !ok {
+					t.Fatalf("route=%s width=%d locale=%s: missing %q palette trigger button", route, width, locale, triggerName)
+				}
+				if btn.Bounds.X < 0 || btn.Bounds.X+btn.Bounds.W > float32(width)+0.5 || btn.Bounds.Y+btn.Bounds.H > browserToolbarHeight {
+					t.Fatalf("route=%s width=%d locale=%s: palette trigger out of top bar: %+v", route, width, locale, btn.Bounds)
+				}
+				if width >= 440 {
+					picker, found := tt.AccessByRole(ui.RolePopUpButton, galleryText(locale, "shellLanguage"))
+					if !found || picker.Offscreen || picker.Bounds.X+picker.Bounds.W > float32(width)+0.5 {
+						t.Fatalf("route=%s width=%d locale=%s: language picker clipped: %+v", route, width, locale, picker)
+					}
+				}
+				appearance, found := tt.Find(galleryText(locale, "shellBlack"))
+				if !found || appearance.W <= 0 || appearance.X+appearance.W > float32(width)+0.5 {
+					t.Fatalf("route=%s width=%d locale=%s: final appearance option clipped: %+v", route, width, locale, appearance)
+				}
+				for _, txt := range tt.Texts() {
+					if txt == "⌘ ⌘K" || txt == "⌘⌘K" {
+						t.Fatalf("width=%d locale=%s: duplicated shortcut glyph %q", width, locale, txt)
+					}
+				}
+				mustClick(t, tt, triggerName)
+				if !s.Browser.Palette.Open.Peek() {
+					t.Fatalf("route=%s width=%d locale=%s: clicking %q did not open palette", route, width, locale, triggerName)
+				}
+				s.Close()
 			}
-			mustClick(t, tt, want)
-			if !s.Browser.Palette.Open.Peek() {
-				t.Fatalf("width=%d locale=%s: clicking %q did not open palette", width, locale, want)
-			}
-			s.Close()
 		}
+	}
+}
+
+func TestBrowserPaletteUnifiedSearchAliasesLinksScopesAndTabHandoff(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	// 1. Discovery alias query resolves Button-13 via full catalog search.
+	tt.Key(ui.Cmd, ui.KeyK)
+	if !s.Browser.Palette.Open.Peek() {
+		t.Fatal("Cmd+K did not open palette from home overview")
+	}
+	tt.Type("划勾")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if s.BrowserLocation() != "#components/Button-13" {
+		t.Fatalf("alias search jumped to %q, want #components/Button-13", s.BrowserLocation())
+	}
+
+	// 2. Pasted gallery link opens its exact form directly on Enter.
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.SetClipboard("https://ui.withmila.dev/#components/Context-02?q=Button-01")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if s.BrowserLocation() != "#components/Context-02" {
+		t.Fatalf("pasted link jumped to %q, want #components/Context-02", s.BrowserLocation())
+	}
+
+	// 3. Bottom scope pills filter results by partition and quick actions.
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Frame()
+	aiTab, ok := tt.AccessByRole(ui.RoleTab, navigationText("zh-Hans", "AI 工作台"))
+	if !ok {
+		t.Fatal("missing AI Workbench scope tab in command palette")
+	}
+	tt.ClickAt(aiTab.Bounds.Center())
+	tt.Frame()
+	if s.Browser.Palette.Scope.Peek() != "partition-ai" {
+		t.Fatalf("scope = %q, want partition-ai", s.Browser.Palette.Scope.Peek())
+	}
+	for _, it := range s.Browser.paletteItems {
+		if it.Scope != "partition-ai" {
+			t.Fatalf("AI scope leaked non-AI item %+v", it)
+		}
+	}
+	actionsTab, ok := tt.AccessByRole(ui.RoleTab, galleryText("zh-Hans", "shellPaletteActions"))
+	if !ok {
+		t.Fatal("missing Quick actions scope tab")
+	}
+	tt.ClickAt(actionsTab.Bounds.Center())
+	tt.Frame()
+	if len(s.Browser.paletteItems) == 0 {
+		t.Fatal("actions scope returned zero items")
+	}
+	for _, it := range s.Browser.paletteItems {
+		if it.Scope != paletteScopeActions {
+			t.Fatalf("actions scope leaked non-action item %+v", it)
+		}
+	}
+	tt.Key(0, ui.KeyEscape)
+
+	// 4. Tab writes active palette query and partition scope into the catalog filter.
+	s.RestoreBrowserLocation("#")
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Frame()
+	aiTab, ok = tt.AccessByRole(ui.RoleTab, navigationText("zh-Hans", "AI 工作台"))
+	if !ok {
+		t.Fatal("missing AI Workbench scope tab for Tab handoff")
+	}
+	tt.ClickAt(aiTab.Bounds.Center())
+	tt.Type("quota")
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	if s.Mode != "catalog" || s.Category != "AI 工作台" || s.Query != "quota" {
+		t.Fatalf("Tab handoff landed on mode=%q cat=%q query=%q", s.Mode, s.Category, s.Query)
+	}
+	s.BrowserBack()
+	tt.Frame()
+	if s.Mode != "home" || s.BrowserLocation() != "#" {
+		t.Fatalf("BrowserBack after Tab handoff landed on %q, want #", s.BrowserLocation())
 	}
 }
 

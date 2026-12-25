@@ -28,9 +28,13 @@ func (s *State) View() {
 		return
 	}
 	switch s.Mode {
-	case "", "catalog", "module", "showcase":
+	case "", "home", "catalog", "module", "ai", "showcase":
 	default:
-		s.Mode = "catalog"
+		if s.ComponentsOnly {
+			s.Mode = "home"
+		} else {
+			s.Mode = "catalog"
+		}
 	}
 	if s.Appearance == nil || s.Appearance.Theme.Dark != s.Dark {
 		mode := theme.AppearanceLight

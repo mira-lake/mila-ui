@@ -239,6 +239,9 @@ func (s *State) appearanceSegments(width float32) {
 	c := ui.Current()
 	size := c.Size()
 	compact := ui.NewMemo(func() bool {
+		if s.ComponentsOnly {
+			return true
+		}
 		w := size.Get().Width
 		if w <= 0 {
 			w = width
@@ -282,7 +285,7 @@ func (s *State) zoomIndicatorBadge() {
 		btn := button.StyleButton(ui.Button(label), button.Style{
 			Variant: button.Neutral, Size: button.Small,
 		}).Key("browser-zoom-reset").Style(
-			style.Height(24), style.Padding(0, 7), style.NoShrink(true),
+			style.Height(button.Small.Height()), style.Padding(0, 5), style.NoShrink(true),
 			style.FontWeight(600), style.FontFeatures("tnum"),
 			theme.Style(func(t *theme.Tokens) style.Attr {
 				return style.Of(style.Font(t.Typography.MonoFont), style.FontSize(t.Typography.Micro))
