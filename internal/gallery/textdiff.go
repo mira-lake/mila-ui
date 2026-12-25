@@ -72,6 +72,11 @@ func (d *textDiffDemo) syncDefaultLocale(language string) {
 	if language == "" || d.seedLocale == language || d.Before.Peek() != d.seedBefore || d.After.Peek() != d.seedAfter {
 		return
 	}
+	// A draft can match the sample again while a different result is shown.
+	snap := d.Comparison.Peek()
+	if snap == nil || snap.Original() != d.seedBefore || snap.Replacement() != d.seedAfter {
+		return
+	}
 	before, after := textDiffDefaultSample(d.index, language)
 	d.Before.Set(before)
 	d.After.Set(after)
@@ -102,7 +107,11 @@ func renderTextDiff(d *textDiffDemo, preview bool) {
 	ui.Show(func() bool { return d.Comparison.Get() == nil }, func() {
 		ui.Text(d.Error).Style(style.TextColor(style.Palette.Danger)).Role(ui.RoleAlert)
 	}, func() {
-		ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+		gap := theme.SpaceControl
+		if d.index == 4 {
+			gap = theme.SpaceTight
+		}
+		ui.Column().Style(style.Width(style.Fill), style.Gap(gap)).Children(func() {
 			if !preview {
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
 					options := []picker.SelectOption{{ID: "combined", Label: galleryText(c.Locale(), "textDiffCombined")}, {ID: "original", Label: galleryText(c.Locale(), "textDiffOriginal")}, {ID: "replacement", Label: galleryText(c.Locale(), "textDiffReplacement")}}
@@ -148,6 +157,14 @@ func renderTextDiff(d *textDiffDemo, preview bool) {
 			}, func() {
 				ui.Text(galleryText(c.Locale(), "textDiffEmpty")).Style(style.TextColor(style.Palette.TextMuted))
 			})
+			if d.index == 4 {
+				ui.Show(func() bool {
+					snap := d.Comparison.Get()
+					return snap != nil && snap.Original() != "" && snap.Original() == snap.Replacement()
+				}, func() {
+					ui.Text(browserLabel("textDiffEqual")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+				})
+			}
 			ui.Show(func() bool { snap := d.Comparison.Get(); return snap != nil && snap.Coarse() }, func() {
 				ui.Text(galleryText(c.Locale(), "textDiffCoarse")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			})
@@ -165,12 +182,19 @@ func (s *State) textDiffSections(i int) documentDetail {
 	case 1, 2, 3, 4:
 		previewMax = 500
 	}
+	anchorToolbar := i == 4 && !s.Browser.ModuleStageOnly
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:    "usage",
-			Title: galleryText(s.locale, "textDiffUsage"),
+			ID:       "usage",
+			Title:    galleryText(s.locale, "textDiffUsage"),
+			AlignTop: anchorToolbar,
 			Preview: func(width float32) {
-				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(previewMax)).Children(func() { renderTextDiff(d, false) })
+				preview := ui.Column().Style(style.Width(style.Fill), style.MaxWidth(previewMax))
+				if anchorToolbar {
+					// Keep one gap above the toolbar and let status text grow below it.
+					preview.Style(style.Padding(theme.SpaceTight, 0, 0, 0))
+				}
+				preview.Children(func() { renderTextDiff(d, false) })
 			},
 			Settings: func() {
 				c := ui.Current()

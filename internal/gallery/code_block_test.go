@@ -610,3 +610,128 @@ func TestCodeBlockGalleryThemeComparisonTwoColumnsOnDesktopAndStacksNarrow(t *te
 		}
 	})
 }
+
+func TestCodeBlockGalleryLanguageSettingsStayInPlace(t *testing.T) {
+	for _, base := range []float32{theme.BaseSizeMin, 14, theme.BaseSizeMax} {
+		t.Run(fmt.Sprint(base), func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: base}}))
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/CodeBlock-05")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale("en")
+			tt.Frame()
+
+			d := s.CodeBlocks.Forms[4]
+			type targets struct{ picker, unknown, wrap, numbers, copyButton ui.AccessInfo }
+			capture := func() targets {
+				t.Helper()
+				return targets{
+					picker:     validationTarget(t, tt, ui.RolePopUpButton, codeBlockCopy("en", "Language")),
+					unknown:    validationTarget(t, tt, ui.RoleCheckBox, codeBlockCopy("en", "Unknown")),
+					wrap:       validationTarget(t, tt, ui.RoleCheckBox, codeBlockCopy("en", "Wrap")),
+					numbers:    validationTarget(t, tt, ui.RoleCheckBox, codeBlockCopy("en", "Numbers")),
+					copyButton: validationTarget(t, tt, ui.RoleButton, "Copy original source"),
+				}
+			}
+			check := func(at targets) {
+				t.Helper()
+				checkValidationTargets(t, tt, at.picker, at.unknown, at.wrap, at.numbers, at.copyButton)
+			}
+			wide := capture()
+			picker, unknown := wide.picker, wide.unknown
+			goBody := validationTarget(t, tt, ui.RoleTextField, codeBlockFilename("go"))
+			choose := func(at targets, language string) {
+				t.Helper()
+				tt.ClickAt(at.picker.Bounds.Center())
+				settleGallery(t, tt, 60)
+				clickNodeCenter(t, tt, ui.RoleListItem, language)
+				settleGallery(t, tt, 60)
+				if d.Language.Peek() != language || !tt.Focused(at.picker.Name) {
+					t.Fatalf("select %s: got %s, picker focused=%t", language, d.Language.Peek(), tt.Focused(at.picker.Name))
+				}
+				check(at)
+			}
+			choose(wide, "python")
+			python := d.reader(4)
+			if body := validationTarget(t, tt, ui.RoleTextField, codeBlockFilename("python")); body.Bounds.H >= goBody.Bounds.H {
+				t.Fatalf("short sample lost natural height: %v vs %v", body.Bounds, goBody.Bounds)
+			}
+			for _, on := range []bool{true, false} {
+				tt.ClickAt(unknown.Bounds.Center())
+				tt.Frame()
+				field := validationTarget(t, tt, picker.Role, picker.Name)
+				if !tt.Focused(unknown.Name) || d.Unknown.Peek() != on || field.Disabled != on || field.Value != "python" ||
+					(python.Editor().Buffer.Language() == nil) != on || tt.HasText(codeBlockCopy("en", "PlainFallback")) != on {
+					t.Fatalf("unknown=%t at %v: got %t, language=%q disabled=%t, toggle now at %v", on, unknown.Bounds, d.Unknown.Peek(), field.Value, field.Disabled, validationTarget(t, tt, unknown.Role, unknown.Name).Bounds)
+				}
+				check(wide)
+			}
+			enableReadingOptions := func(at targets) {
+				t.Helper()
+				tt.ClickAt(at.wrap.Bounds.Center())
+				check(at)
+				tt.ClickAt(at.numbers.Bounds.Center())
+				check(at)
+				if !d.reader(4).Wrap() || !d.reader(4).LineNumbers() {
+					t.Fatal("wrap and line numbers should be on")
+				}
+			}
+			enableReadingOptions(wide)
+			choose(wide, "typescript")
+			if d.reader(4).Wrap() || d.reader(4).LineNumbers() {
+				t.Fatal("preferences escaped the Python reader")
+			}
+			tt.Resize(905, 900)
+			tt.Frame()
+			narrow := capture()
+			ed := d.reader(4).Editor()
+			unwrapped := ed.LineTop(ed.Buffer.LineCount())
+			enableReadingOptions(narrow)
+			if base == theme.BaseSizeMax {
+				wrapped := ed.LineTop(ed.Buffer.LineCount())
+				if wrapped <= unwrapped || wrapped <= ed.ViewportHeight() {
+					t.Fatalf("expected wrapped overflow: height %g -> %g, viewport %g", unwrapped, wrapped, ed.ViewportHeight())
+				}
+				body := validationTarget(t, tt, ui.RoleTextField, codeBlockFilename("typescript"))
+				before := ed.ScrollY()
+				tt.Wheel(body.Bounds.Center(), 0, 1, true, 0)
+				if ed.ScrollY() <= before {
+					t.Fatal("wrapped sample did not scroll")
+				}
+				check(narrow)
+			}
+			choose(narrow, "python")
+			if d.reader(4) != python || !python.Wrap() || !python.LineNumbers() {
+				t.Fatal("lost Python reader preferences")
+			}
+			if !tt.Checked(narrow.wrap.Name) || !tt.Checked(narrow.numbers.Name) {
+				t.Fatal("settings do not reflect the retained Python preferences")
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Key(0, ui.KeyEnd)
+			settleGallery(t, tt, 60)
+			if option := validationTarget(t, tt, ui.RoleListItem, codeBlockCopy("en", "Plain")); !option.Focused {
+				t.Fatal("End did not focus plain text")
+			}
+			tt.Key(0, ui.KeyEnter)
+			settleGallery(t, tt, 60)
+			if d.Language.Peek() != "plain" || !tt.Focused(picker.Name) {
+				t.Fatal("plain text was not selected or focus did not return to the picker")
+			}
+			check(narrow)
+			tt.Resize(1440, 900)
+			tt.Frame()
+			check(wide)
+			if d.reader(4).Editor().Buffer.Language() != nil {
+				t.Fatal("plain text has a language")
+			}
+			tt.ClickAt(wide.copyButton.Bounds.Center())
+			tt.Frame()
+			if got := tt.Clipboard(); got != codeBlockSamples["plain"] || !tt.HasExactText("Original source copied") {
+				t.Fatalf("plain copy = %q, receipt=%t", got, tt.HasExactText("Original source copied"))
+			}
+		})
+	}
+}

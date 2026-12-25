@@ -7765,6 +7765,7 @@
   "textDiffCopyReplacement": "Copy replacement",
   "textDiffDisplay": "Display",
   "textDiffEmpty": "Both texts are empty.",
+  "textDiffEqual": "No changes.",
   "textDiffLargeAfter": "B ",
   "textDiffLargeBefore": "A ",
   "textDiffOriginal": "Original",

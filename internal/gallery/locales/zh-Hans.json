@@ -10290,6 +10290,7 @@
   "textDiffCopyReplacement": "复制新文",
   "textDiffDisplay": "阅读版本",
   "textDiffEmpty": "两份文本均为空。",
+  "textDiffEqual": "两份文本相同。",
   "textDiffLargeAfter": "乙",
   "textDiffLargeBefore": "甲",
   "textDiffOriginal": "原文",

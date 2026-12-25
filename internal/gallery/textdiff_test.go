@@ -236,3 +236,114 @@ func TestTextDiffLargeSampleHasReadableOpenings(t *testing.T) {
 		})
 	}
 }
+
+func TestTextDiffSnapshotToolbarAndMessages(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/TextDiff-05")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+	d := s.TextDiffs.Forms[4]
+	display := validationTarget(t, tt, ui.RolePopUpButton, "Display")
+	original := validationTarget(t, tt, ui.RoleButton, "Copy original")
+	replacement := validationTarget(t, tt, ui.RoleButton, "Copy replacement")
+	checkCopy := func(button ui.AccessInfo, want string) {
+		t.Helper()
+		tt.SetClipboard("sentinel")
+		tt.ClickAt(button.Bounds.Center())
+		tt.Frame()
+		got := validationTarget(t, tt, button.Role, button.Name)
+		// Pointer activation releases transient focus after a copy.
+		if tt.Clipboard() != want || got.Focused || !strings.Contains(got.Description, "Copied") {
+			t.Fatalf("%s at %v copied %q, want %q, focused=%t receipt=%q", button.Name, button.Bounds, tt.Clipboard(), want, got.Focused, got.Description)
+		}
+	}
+	checkMessage := func(equal, empty bool) {
+		t.Helper()
+		gotEqual, gotEmpty := tt.HasExactText("No changes."), tt.HasExactText("Both texts are empty.")
+		if gotEqual != equal || gotEmpty != empty {
+			t.Errorf("equal=%t empty=%t, want equal=%t empty=%t", gotEqual, gotEmpty, equal, empty)
+		}
+	}
+	if _, ok := tt.AccessByRole(ui.RoleText, d.Comparison.Peek().Original()); !ok {
+		t.Fatal("missing equal source text")
+	}
+	checkMessage(true, false)
+	for _, tc := range []struct{ before, after, mode string }{
+		{"", "", "combined"},
+		{"", "  世界\n👋  ", "original"},
+		{"  世界\n👋  ", "", "replacement"},
+		{"  ", " ", "combined"},
+		{"  ", "  ", "combined"},
+	} {
+		d.Before.Set(tc.before)
+		d.After.Set(tc.after)
+		tt.Frame()
+		clickNodeCenter(t, tt, ui.RoleButton, "Compare text")
+		snapshot := d.Comparison.Peek()
+		d.Display.Set(tc.mode)
+		d.Before.Set("draft")
+		d.After.Set("new draft")
+		tt.Frame()
+		if snapshot == nil || d.Comparison.Peek() != snapshot {
+			t.Fatal("display mode or drafts replaced the comparison")
+		}
+		checkMessage(tc.before == tc.after && tc.before != "", tc.before == "" && tc.after == "")
+		checkCopy(original, tc.before)
+		checkCopy(replacement, tc.after)
+		checkValidationTargets(t, tt, display, original, replacement)
+	}
+	if err := tt.Focus(original.Name); err != nil {
+		t.Fatal(err)
+	}
+	tt.SetClipboard("sentinel")
+	tt.Key(0, ui.KeyEnter)
+	if !tt.Focused(original.Name) || tt.Clipboard() != "  " {
+		t.Fatal("keyboard copy lost focus or changed whitespace")
+	}
+	// Pasting the sample back is still a draft until the next comparison.
+	snapshot := d.Comparison.Peek()
+	d.Before.Set(d.seedBefore)
+	d.After.Set(d.seedAfter)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	wantBefore, wantAfter := textDiffDefaultSample(4, "en")
+	if !tt.HasExactText(galleryText("zh-Hans", "textDiffEqual")) || d.Comparison.Peek() != snapshot || d.Before.Peek() != wantBefore || d.After.Peek() != wantAfter {
+		t.Fatal("locale change lost the equal snapshot message or replaced drafts")
+	}
+}
+
+func TestTextDiffLocaleOnlyTranslatesUntouchedSamples(t *testing.T) {
+	for i, code := range textDiffCodes {
+		t.Run(code, func(t *testing.T) {
+			d := newTextDiffDemo(i, "en")
+			d.syncDefaultLocale("zh-Hans")
+			before, after := textDiffDefaultSample(i, "zh-Hans")
+			snap := d.Comparison.Peek()
+			if d.Before.Peek() != before || d.After.Peek() != after || snap == nil || snap.Original() != before || snap.Replacement() != after {
+				t.Fatal("untouched draft and comparison should both change language")
+			}
+			for _, tc := range []struct {
+				original  string
+				wantError bool
+			}{{"custom result", false}, {"\xff", true}} {
+				d := newTextDiffDemo(i, "zh-Hans")
+				d.Before.Set(tc.original)
+				d.After.Set("")
+				d.compare()
+				snap, message := d.Comparison.Peek(), d.Error.Peek()
+				if (snap == nil) != tc.wantError || (message != "") != tc.wantError {
+					t.Fatalf("unexpected comparison for %q: %q", tc.original, message)
+				}
+				d.Before.Set(before)
+				d.After.Set(after)
+				d.syncDefaultLocale("en")
+				if d.Comparison.Peek() != snap || d.Error.Peek() != message || d.Before.Peek() != before || d.After.Peek() != after {
+					t.Errorf("locale change overwrote the draft or result for %q", tc.original)
+				}
+			}
+		})
+	}
+}
