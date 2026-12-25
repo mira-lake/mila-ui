@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -131,13 +132,18 @@ func sidebarHoverCard(
 		return mountCard(0)
 	}
 	panelSig := ui.NewSignal(ui.Element{}).OwnedWrite()
-	ui.DynamicOn(func() time.Duration {
-		return c.Theme().TooltipDelay
-	}, func(nativeDelay time.Duration) {
-		r := mountCard(nativeDelay)
+	mount.KeyedUint64(func() uint64 {
+		return uint64(c.Theme().TooltipDelay)
+	}, func(raw uint64) {
+		r := mountCard(time.Duration(raw))
 		panelSig.Set(r.Peek())
-		ui.Watch(func() ui.Element { return r.Get() }, func(el, _ ui.Element) {
-			panelSig.Set(el)
+		var next, prev ui.Element
+		readers.Watch(func() bool {
+			next = r.Get()
+			return next == prev
+		}, func() {
+			panelSig.Set(next)
+			prev = next
 		})
 	})
 	return panelSig

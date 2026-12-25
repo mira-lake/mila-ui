@@ -342,61 +342,47 @@ list.List(&model.List, items, list.Options{
 	OnActivate:       model.Activated.Set,
 }).Style(style.MaxWidth(380))`, "examples/list/list.go", true
 	case "Timer-01":
-		return `ui.Row().Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-	timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-		Label:   prop.Str("Elapsed time"),
-		Format:  timer.Decimal,
-		Variant: timer.Soft,
-		Size:    timer.Medium,
-		Status:  func() timer.Status { return timer.Idle },
-	})
-	ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+		return `timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
+	Label:   prop.Str("Elapsed time"),
+	Format:  timer.Decimal,
+	Variant: timer.Soft,
+	Size:    timer.Medium,
+	Status:  func() timer.Status { return timer.Idle },
 })`, "examples/timer/timer.go", true
 	case "Timer-02":
 		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 	for _, variant := range []timer.Variant{timer.Soft, timer.Outline, timer.Plain} {
-		ui.Row().Key(variant).Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-			timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-				Label:   prop.Str("Elapsed time"),
-				Format:  timer.Decimal,
-				Variant: variant,
-				Size:    timer.Medium,
-				Status:  func() timer.Status { return timer.Idle },
-			})
-			ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-		})
+		timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  timer.Decimal,
+			Variant: variant,
+			Size:    timer.Medium,
+			Status:  func() timer.Status { return timer.Idle },
+		}).Key(variant)
 	}
 })`, "examples/timer/timer.go", true
 	case "Timer-03":
 		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 	for _, size := range []timer.Size{timer.Small, timer.Medium, timer.Large} {
-		ui.Row().Key(size).Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-			timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-				Label:   prop.Str("Elapsed time"),
-				Format:  timer.Decimal,
-				Variant: timer.Soft,
-				Size:    size,
-				Status:  func() timer.Status { return timer.Idle },
-			})
-			ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-		})
+		timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  timer.Decimal,
+			Variant: timer.Soft,
+			Size:    size,
+			Status:  func() timer.Status { return timer.Idle },
+		}).Key(size)
 	}
 })`, "examples/timer/timer.go", true
 	case "Timer-04":
 		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 	for _, format := range []timer.Format{timer.Clock, timer.Decimal, timer.Hours, timer.Compact} {
-		ui.Row().Key(format).Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-			timer.Timer(func() time.Duration { return 3723 * time.Second }, timer.Options{
-				Label:   prop.Str("Elapsed time"),
-				Format:  format,
-				Variant: timer.Soft,
-				Size:    timer.Medium,
-				Status:  func() timer.Status { return timer.Idle },
-			})
-			if format == timer.Decimal {
-				ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-			}
-		})
+		timer.Timer(func() time.Duration { return 3723 * time.Second }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  format,
+			Variant: timer.Soft,
+			Size:    timer.Medium,
+			Status:  func() timer.Status { return timer.Idle },
+		}).Key(format)
 	}
 })`, "examples/timer/timer.go", true
 	case "Timer-05":
@@ -416,19 +402,14 @@ list.List(&model.List, items, list.Options{
 		{"unknown", 12800 * time.Millisecond, timer.Unknown, "Unavailable"},
 	} {
 		dur, st := sample.duration, sample.status
-		ui.Row().Key(sample.key).Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-			timer.Timer(func() time.Duration { return dur }, timer.Options{
-				Label:   prop.Str("Elapsed time"),
-				Format:  timer.Decimal,
-				Variant: timer.Soft,
-				Size:    timer.Medium,
-				Status:  func() timer.Status { return st },
-				Caption: prop.Str(sample.caption),
-			})
-			if st < timer.Unknown {
-				ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-			}
-		})
+		timer.Timer(func() time.Duration { return dur }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  timer.Decimal,
+			Variant: timer.Soft,
+			Size:    timer.Medium,
+			Status:  func() timer.Status { return st },
+			Caption: prop.Str(sample.caption),
+		}).Key(sample.key)
 	}
 })`, "examples/timer/timer.go", true
 	case "Timer-06":

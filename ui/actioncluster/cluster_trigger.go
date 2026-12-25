@@ -160,7 +160,9 @@ func (ctrl *clusterControl) mountTrigger(c *ui.Context, o Options, active *ui.Si
 		trigger := ui.ButtonBase().
 			Role(ui.RoleMenuButton).
 			HasPopup(ui.PopupMenu).
-			Expanded(ctrl.open)
+			Expanded(ctrl.open).
+			AccessHidden(ctrl.open).
+			TabStop(!ctrl.open.Peek())
 		a.trigger = trigger
 		a.disProbe = paintutil.DisabledProbe(trigger)
 		a.disabled, a.disLeaf = observeDisabled(trigger)

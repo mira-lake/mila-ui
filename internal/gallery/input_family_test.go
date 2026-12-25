@@ -196,8 +196,8 @@ func TestEnglishInputActionAndSelectKeepCallerData(t *testing.T) {
 		t.Fatalf("selecting a province changed the address or did not select: %+v", selectInput)
 	}
 	tt.SetLocale("zh-Hans")
-	if selectInput.Choice.Get() != "江苏" || selectInput.Value.Get() != "Xihu District, Hangzhou" {
-		t.Fatalf("language switch changed choice identity or address: %+v", selectInput)
+	if selectInput.Choice.Get() != "江苏" || selectInput.Value.Get() != "西湖区，杭州" {
+		t.Fatalf("language switch changed choice identity or failed to localize untouched address: %+v", selectInput)
 	}
 	mustClick(t, tt, "详细地址")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -207,7 +207,7 @@ func TestEnglishInputActionAndSelectKeepCallerData(t *testing.T) {
 		t.Fatal("switching languages replaced the cleared address or changed its owner")
 	}
 	tt.Key(ui.Ctrl, ui.KeyZ)
-	if selectInput.Value.Get() != "Xihu District, Hangzhou" {
+	if selectInput.Value.Get() != "西湖区，杭州" {
 		t.Fatal("language switch lost the address editor's native undo history")
 	}
 }
@@ -979,5 +979,40 @@ func TestInputAppearanceKeepsIndependentStageSettings(t *testing.T) {
 	mustClick(t, tt, galleryText("en", "inputSections04"))
 	if !outlined.Invalid.Peek() || filled.Invalid.Peek() {
 		t.Fatalf("Input-09 stage settings are no longer independent: outlined=%v filled=%v", outlined.Invalid.Peek(), filled.Invalid.Peek())
+	}
+}
+
+func TestInputGroupAddressUntouchedValueFollowsLocaleSwitch(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/InputGroup-03")
+	tt := newGalleryTester(t, s.View, 1200, 900)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	d := inputExampleState(&s.InputFamily.Examples, "select")
+	if got := d.Value.Peek(); got != galleryText("zh-Hans", "inputAddressInitial") {
+		t.Fatalf("initial zh-Hans address = %q, want %q", got, galleryText("zh-Hans", "inputAddressInitial"))
+	}
+
+	// Switching to English must localize both the province and untouched initial address.
+	tt.SetLocale("en")
+	tt.Frame()
+	if got := d.Choice.Peek(); got != inputProvinces("en")[0] {
+		t.Fatalf("province after zh->en = %q, want %q", got, inputProvinces("en")[0])
+	}
+	if got := d.Value.Peek(); got != galleryText("en", "inputAddressInitial") {
+		t.Fatalf("untouched address after zh->en = %q, want %q", got, galleryText("en", "inputAddressInitial"))
+	}
+
+	// Once edited by the user, subsequent locale switches must preserve the custom address.
+	d.Value.Set("221B Baker St")
+	tt.Frame()
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if got := d.Value.Peek(); got != "221B Baker St" {
+		t.Fatalf("user-edited address overwritten on en->zh = %q", got)
 	}
 }

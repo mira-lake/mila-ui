@@ -190,7 +190,7 @@ type treeRuntime struct {
 	nextHoverInst        uint64
 	hoverActionSet       map[string]struct{}
 	hoverActionVer       *ui.Signal[uint64]
-	hoverOverlays        map[string]*ui.Signal[hoverPlacement]
+	hoverOverlays        map[string]*hoverPlacementCell
 
 	pointerDownSeq       uint64
 	multiHeldKey         string
@@ -765,7 +765,7 @@ func FileTree(st *State, o Options) ui.Element {
 			}
 			return ""
 		})
-		mount.Keyed(createEditor.Get, func(dk uint64) {
+		mount.KeyedUint64(createEditor.Get, func(dk uint64) {
 			if dk == 0 {
 				return
 			}

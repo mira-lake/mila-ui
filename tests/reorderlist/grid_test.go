@@ -1,6 +1,7 @@
 package reorderlist_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestGridActivationKeyboardAndCrossRowDrag(t *testing.T) {
@@ -374,5 +376,168 @@ func TestGridRTLAltArrowsAndKeyRepeatGuarded(t *testing.T) {
 	h.KeyRelease(0, ui.KeySpace)
 	if len(opens) != 2 {
 		t.Fatalf("auto-repeat fired extra activations: opens=%v (want 2)", opens)
+	}
+}
+
+func TestGridMidDragSingleLiftedCardAndTargetYields(t *testing.T) {
+	items := ui.NewSignalFunc([]reorderlist.GridItem{
+		{ID: "aurora", Label: "Aurora", Detail: "$128.50"},
+		{ID: "atlas", Label: "Atlas", Detail: "$86.00"},
+		{ID: "orbit", Label: "Orbit", Detail: "$240.16"},
+		{ID: "relay", Label: "Relay", Detail: "$42.75"},
+		{ID: "prism", Label: "Prism", Detail: "$15.20"},
+		{ID: "edge", Label: "Edge", Detail: "$103.40"},
+	}, nil)
+	selected := ui.NewSignal("")
+	var moves []reorderlist.Move
+	h := testkit.New(t, func() {
+		reorderlist.Grid(items, reorderlist.GridOptions{
+			SelectedID: selected,
+			MinWidth:   156,
+			Height:     72,
+			OnReorder: func(m reorderlist.Move) {
+				moves = append(moves, m)
+				items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+			},
+		}).Style(s.Size(s.Fill))
+	}, testkit.WithSize(560, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	auroraSlot := h.MustAccessByRole(ui.RoleListItem, "Aurora").Bounds
+	atlasRest := h.MustFind("Atlas")
+	prismSlot := h.MustAccessByRole(ui.RoleListItem, "Prism").Bounds
+	prismRest := h.MustFind("Prism")
+
+	from := auroraSlot.Center()
+	to := prismSlot.Center()
+	h.Press(from, 0)
+	for step := 1; step <= 8; step++ {
+		frac := float32(step) / 8
+		h.MoveTo(ui.Point{
+			X: from.X + (to.X-from.X)*frac,
+			Y: from.Y + (to.Y-from.Y)*frac,
+		})
+	}
+	h.Frame()
+
+	// Neighbor tiles must shift in reading order to vacate the target slot.
+	atlasMid := h.MustFind("Atlas")
+	prismMid := h.MustFind("Prism")
+	if atlasMid.X >= atlasRest.X-40 {
+		t.Fatalf("Atlas did not shift left into vacated source slot: rest=%+v mid=%+v", atlasRest, atlasMid)
+	}
+	if prismMid.X >= prismRest.X-40 {
+		t.Fatalf("Prism did not yield out of target slot: rest=%+v mid=%+v", prismRest, prismMid)
+	}
+
+	// Source slot must not retain a duplicate solid accent card while dragging.
+	img := h.Image()
+	bluePixels := 0
+	for y := int(auroraSlot.Y) + 8; y < int(auroraSlot.Y)+16; y++ {
+		for x := int(auroraSlot.X) + 16; x < int(auroraSlot.X+auroraSlot.W)-16; x++ {
+			px := img.RGBAAt(x, y)
+			if int(px.B)-int(px.R) > 60 {
+				bluePixels++
+			}
+		}
+	}
+	if bluePixels > 10 {
+		t.Fatalf("source slot kept duplicate solid accent card during drag: bluePixels=%d slot=%+v", bluePixels, auroraSlot)
+	}
+
+	h.Release(to)
+	h.Frame()
+	if len(moves) != 1 || moves[0] != (reorderlist.Move{ID: "aurora", From: 0, To: 4}) {
+		t.Fatalf("drop moves = %+v, want [{aurora 0 4}]", moves)
+	}
+}
+
+func TestGridDragReleaseOutsideDoesNotCommit(t *testing.T) {
+	items := ui.NewSignalFunc([]reorderlist.GridItem{
+		{ID: "aurora", Label: "Aurora"},
+		{ID: "atlas", Label: "Atlas"},
+		{ID: "orbit", Label: "Orbit"},
+		{ID: "relay", Label: "Relay"},
+		{ID: "prism", Label: "Prism"},
+		{ID: "edge", Label: "Edge"},
+	}, nil)
+	var moves []reorderlist.Move
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(40)).Children(func() {
+			reorderlist.Grid(items, reorderlist.GridOptions{
+				MinWidth: 120,
+				Height:   64,
+				OnReorder: func(m reorderlist.Move) {
+					moves = append(moves, m)
+					items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+				},
+			}).Style(s.Width(420), s.Height(160))
+		})
+	}, testkit.WithSize(640, 420), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	gridRect := h.MustAccessByRole(ui.RoleList, "").Bounds
+	auroraSlot := h.MustAccessByRole(ui.RoleListItem, "Aurora").Bounds
+	from := auroraSlot.Center()
+	outside := ui.Point{X: gridRect.X + gridRect.W + 80, Y: gridRect.Y + gridRect.H + 80}
+
+	h.Press(from, 0)
+	h.MoveTo(ui.Point{X: from.X + 40, Y: from.Y + 40})
+	h.MoveTo(outside)
+	h.Frame()
+	h.Release(outside)
+	h.Frame()
+
+	if len(moves) != 0 {
+		t.Fatalf("releasing outside grid bounds committed move: moves=%+v", moves)
+	}
+}
+
+func TestGridEdgeAutoScrollCrossScreenDrag(t *testing.T) {
+	initial := make([]reorderlist.GridItem, 24)
+	for i := range initial {
+		initial[i] = reorderlist.GridItem{
+			ID:    fmt.Sprintf("tile-%02d", i),
+			Label: fmt.Sprintf("Tile %02d", i),
+		}
+	}
+	items := ui.NewSignalFunc(initial, nil)
+	scroll := ui.NewScrollState()
+	var moves []reorderlist.Move
+	h := testkit.New(t, func() {
+		reorderlist.Grid(items, reorderlist.GridOptions{
+			MinWidth: 140,
+			Height:   64,
+			OnReorder: func(m reorderlist.Move) {
+				moves = append(moves, m)
+				items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+			},
+		}).TrackScroll(scroll).Style(s.Width(480), s.Height(210))
+	}, testkit.WithSize(520, 260), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	gridRect := h.MustAccessByRole(ui.RoleList, "").Bounds
+	firstSlot := h.MustAccessByRole(ui.RoleListItem, "Tile 00").Bounds
+	from := firstSlot.Center()
+	edgePt := ui.Point{X: gridRect.X + gridRect.W*0.5, Y: gridRect.Y + gridRect.H - 12}
+
+	h.Press(from, 0)
+	h.MoveTo(ui.Point{X: from.X, Y: from.Y + 20})
+	h.MoveTo(edgePt)
+	for range 60 {
+		h.Advance(25 * time.Millisecond)
+	}
+	scrolledY := ui.Untrack(scroll.Y)
+	if scrolledY < 100 {
+		t.Fatalf("dragging near bottom edge did not auto-scroll multi-screen grid: scrollY=%.1f", scrolledY)
+	}
+	dropPt := ui.Point{X: gridRect.X + gridRect.W*0.5, Y: gridRect.Y + gridRect.H*0.5}
+	h.MoveTo(dropPt)
+	h.Frame()
+	h.Release(dropPt)
+	h.Frame()
+
+	if len(moves) != 1 || moves[0].From != 0 || moves[0].To < 9 {
+		t.Fatalf("cross-screen auto-scroll drag did not commit far target move: moves=%+v scrollY=%.1f", moves, scrolledY)
 	}
 }

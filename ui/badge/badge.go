@@ -486,7 +486,8 @@ func mountStatusBadge(readLabel func() string, labelDyn bool, initLabel string, 
 	c := ui.Current()
 	cutoutScope := captureCutoutColor(c)
 	optsDyn := optionsDynamic(false, false, o)
-	initItem := ui.Untrack(func() Item { return resolveItem(-1, nil, o) })
+	var initItem Item
+	readers.Untrack(func() { initItem = resolveItem(-1, nil, o) })
 
 	row := ui.Row().Style(
 		s.Direction(s.Horizontal),

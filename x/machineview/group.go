@@ -100,7 +100,7 @@ func (v *viewEnv) newGroupMotion(openMemo *ui.Memo[bool]) groupMotion {
 }
 
 func (v *viewEnv) renderMachineGroup(key string) {
-	entryMemo := ui.NewMemoFunc(func() *machineEntry {
+	entryMemo := readers.MemoFunc(func() *machineEntry {
 		value := v.tableMemo.Get().byKey[key]
 		return &value
 	}, sameMachineEntry)
@@ -110,21 +110,21 @@ func (v *viewEnv) renderMachineGroup(key string) {
 		return v.state.Expanded(entry.id, !v.opts.DefaultCollapsed)
 	})
 
-	healthMemo := ui.NewMemoFunc(func() *machineHealthSnap {
+	healthMemo := readers.MemoFunc(func() *machineHealthSnap {
 		entry := entryMemo.Get()
 		dict := *v.dictMemo.Get()
 		w, aff := machineLiveHealth(entry.machine, dict)
 		return &machineHealthSnap{worst: w, affected: aff}
 	}, func(a, b *machineHealthSnap) bool { return *a == *b })
 
-	toneMemo := ui.NewMemoFunc(func() *theme.Tone {
+	toneMemo := readers.MemoFunc(func() *theme.Tone {
 		tok := v.tokens.Get()
 		value := status.ResolveBarTone(tok, healthMemo.Get().worst.status)
 		return &value
 	}, func(a, b *theme.Tone) bool { return *a == *b })
 
 	var rollups rollupCache
-	rollupMemo := ui.NewMemoFunc(func() *RollupResult {
+	rollupMemo := readers.MemoFunc(func() *RollupResult {
 		if openMemo.Get() {
 			return &RollupResult{}
 		}
@@ -186,11 +186,11 @@ func (v *viewEnv) renderMachineGroup(key string) {
 }
 
 func (v *viewEnv) renderMachineHeader(
-	entryMemo *ui.Memo[*machineEntry],
+	entryMemo ui.Reader[*machineEntry],
 	openMemo *ui.Memo[bool],
-	healthMemo *ui.Memo[*machineHealthSnap],
-	toneMemo *ui.Memo[*theme.Tone],
-	rollupMemo *ui.Memo[*RollupResult],
+	healthMemo ui.Reader[*machineHealthSnap],
+	toneMemo ui.Reader[*theme.Tone],
+	rollupMemo ui.Reader[*RollupResult],
 	chevronAnim *ui.Animated,
 	triggerOut *ui.Element,
 	rollupOut *ui.Element,
@@ -209,9 +209,6 @@ func (v *viewEnv) renderMachineHeader(
 			}
 			return i18n.TextFor(locale, "machineViewExpand", map[string]any{"name": name})
 		})
-		hasRoleMemo := ui.NewMemo(func() bool {
-			return entryMemo.Get().machine.Role != ""
-		})
 		countTextMemo := ui.NewMemo(func() string {
 			n := len(entryMemo.Get().machine.Services)
 			locale := i18n.ResolveLocaleIn(v.c)
@@ -227,7 +224,7 @@ func (v *viewEnv) renderMachineHeader(
 				Variant: button.Quiet,
 			},
 			Content: func() {
-				v.renderMachineHeaderContent(entryMemo, healthMemo, toneMemo, hasRoleMemo, countTextMemo, chevronAnim)
+				v.renderMachineHeaderContent(entryMemo, healthMemo, toneMemo, countTextMemo, chevronAnim)
 			},
 		})
 		*triggerOut = trigger
@@ -285,10 +282,9 @@ func (v *viewEnv) renderMachineHeader(
 }
 
 func (v *viewEnv) renderMachineHeaderContent(
-	entryMemo *ui.Memo[*machineEntry],
-	healthMemo *ui.Memo[*machineHealthSnap],
-	toneMemo *ui.Memo[*theme.Tone],
-	hasRoleMemo *ui.Memo[bool],
+	entryMemo ui.Reader[*machineEntry],
+	healthMemo ui.Reader[*machineHealthSnap],
+	toneMemo ui.Reader[*theme.Tone],
 	countTextMemo *ui.Memo[string],
 	chevronAnim *ui.Animated,
 ) {
@@ -308,7 +304,7 @@ func (v *viewEnv) renderMachineHeaderContent(
 		paintutil.PrimaryBody(v.tokens),
 	)
 
-	ui.Show(hasRoleMemo, func() {
+	ui.Show(func() bool { return entryMemo.Get().machine.Role != "" }, func() {
 		ui.Text(func() string { return entryMemo.Get().machine.Role }).Style(
 			s.SingleLine(true),
 			s.Ellipsis("…"),
@@ -389,7 +385,7 @@ func (v *viewEnv) renderMachineHeaderContent(
 }
 
 func (v *viewEnv) renderMachineServices(
-	entryMemo *ui.Memo[*machineEntry],
+	entryMemo ui.Reader[*machineEntry],
 	openMemo *ui.Memo[bool],
 	gm groupMotion,
 	panelOut *ui.Element,
@@ -400,7 +396,7 @@ func (v *viewEnv) renderMachineServices(
 		}
 		return !gm.open.Settled()
 	}, func() {
-		svcTableMemo := ui.NewMemoFunc(func() *serviceTable {
+		svcTableMemo := readers.MemoFunc(func() *serviceTable {
 			value := buildServiceTable(entryMemo.Get().machine.Services)
 			return &value
 		}, sameServiceTable)
@@ -443,7 +439,7 @@ func (v *viewEnv) renderMachineServices(
 					})
 				})
 
-				ui.Show(hasServicesMemo, func() {
+				ui.Show(hasServicesMemo.Get, func() {
 					mount.ForStrings(func() []string { return svcTableMemo.Get().keys }, func(sk string) {
 						v.renderServiceRow(sk, svcTableMemo)
 					})
@@ -479,8 +475,8 @@ func (v *viewEnv) renderMachineServices(
 	})
 }
 
-func (v *viewEnv) renderServiceRow(svcKey string, svcTableMemo *ui.Memo[*serviceTable]) {
-	entryMemo := ui.NewMemoFunc(func() *serviceEntry {
+func (v *viewEnv) renderServiceRow(svcKey string, svcTableMemo ui.Reader[*serviceTable]) {
+	entryMemo := readers.MemoFunc(func() *serviceEntry {
 		value := svcTableMemo.Get().byKey[svcKey]
 		return &value
 	}, sameServiceEntry)
@@ -494,22 +490,18 @@ func (v *viewEnv) renderServiceRow(svcKey string, svcTableMemo *ui.Memo[*service
 		resolved resolvedRollupStatus
 		healthy  bool
 	}
-	statusMemo := ui.NewMemoFunc(func() *svcStatusSnap {
+	statusMemo := readers.MemoFunc(func() *svcStatusSnap {
 		e := entryMemo.Get()
 		dict := *v.dictMemo.Get()
 		res := dict.lookup(serviceCurrentStatus(e.service))
 		return &svcStatusSnap{resolved: res, healthy: dict.isHealthy(res)}
 	}, func(a, b *svcStatusSnap) bool { return *a == *b })
 
-	toneMemo := ui.NewMemoFunc(func() *theme.Tone {
+	toneMemo := readers.MemoFunc(func() *theme.Tone {
 		tok := v.tokens.Get()
 		value := status.ResolveBarTone(tok, statusMemo.Get().resolved.status)
 		return &value
 	}, func(a, b *theme.Tone) bool { return *a == *b })
-
-	hasRoleMemo := ui.NewMemo(func() bool {
-		return entryMemo.Get().service.Role != ""
-	})
 
 	barH := float32(16)
 	if v.opts.BarStyle == status.BarStyleBlock {
@@ -547,7 +539,7 @@ func (v *viewEnv) renderServiceRow(svcKey string, svcTableMemo *ui.Memo[*service
 				paintutil.PrimaryLabel(v.tokens),
 			)
 
-			ui.Show(hasRoleMemo, func() {
+			ui.Show(func() bool { return entryMemo.Get().service.Role != "" }, func() {
 				ui.Text(func() string { return entryMemo.Get().service.Role }).Style(
 					s.SingleLine(true),
 					s.Ellipsis("…"),

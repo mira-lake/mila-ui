@@ -230,6 +230,12 @@
   "@sliderNumberStepInvalid": {
     "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
   },
+  "@sliderRangeMaximum": {
+    "description": "Accessible endpoint suffix for the upper thumb of a range slider."
+  },
+  "@sliderRangeMinimum": {
+    "description": "Accessible endpoint suffix for the lower thumb of a range slider."
+  },
   "@stepperEmpty": {
     "description": "Finite step sequence accessible label, empty state and unnamed-step fallback."
   },
@@ -342,6 +348,14 @@
   },
   "@terrainZoomOut": {
     "description": "Activity Terrain native chart label or hint."
+  },
+  "@timerDecimalValue": {
+    "description": "Accessible value reading for a decimal-seconds timer.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
   },
   "@treeTableSelectRow": {
     "placeholders": {
@@ -972,6 +986,8 @@
   "skeletonLoading": "正在加载内容",
   "sliderNumberInvalid": "请输入 {min}–{max} 之间的有效数值。",
   "sliderNumberStepInvalid": "请输入 {min}–{max} 之间的有效数值，步进为 {step}。",
+  "sliderRangeMaximum": "最大值",
+  "sliderRangeMinimum": "最小值",
   "splitDivider": "分隔条",
   "splitNavigationDivider": "导航分隔条",
   "splitToolDivider": "工具分隔条",
@@ -1010,6 +1026,7 @@
   "terrainView": "查看方式",
   "terrainZoomIn": "放大地形",
   "terrainZoomOut": "缩小地形",
+  "timerDecimalValue": "{value} 秒",
   "timerEnding": "即将结束",
   "timerFinished": "已结束",
   "timerIdle": "就绪",

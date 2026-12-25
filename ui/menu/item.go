@@ -68,7 +68,7 @@ func menuEntryContent(
 		iconColor   s.Color
 		checkInk    s.Color
 	}
-	visReader := ui.NewMemoFunc(func() *entryVisualSnap {
+	visReader := readers.MemoFunc(func() *entryVisualSnap {
 		tok := tokens.Get()
 		pal := entryVisualPalette(tok)
 		sn := snap.Get()
@@ -156,7 +156,7 @@ func menuEntryContent(
 		item.KeyShortcuts(ui.Modifiers(cur>>32), ui.Key(cur&0xffff))
 	})
 
-	descInfo := ui.NewMemoFunc(func() *entryDescInfo {
+	descInfo := readers.MemoFunc(func() *entryDescInfo {
 		sn := snap.Get()
 		if sn.customDesc {
 			return &entryDescInfo{}
@@ -188,25 +188,25 @@ func menuEntryContent(
 		item.Description(func() string { return descInfo.Get().itemDesc })
 	}
 
-	cutoutReader := readers.Func[s.Color](func() s.Color { return fromRGBA8(visReader.Get().vis.Cutout) })
-	backdropReader := readers.Func[s.Color](func() s.Color { return fromRGBA8(visReader.Get().vis.Backdrop) })
+	cutoutReader := func() s.Color { return fromRGBA8(visReader.Get().vis.Cutout) }
+	backdropReader := func() s.Color { return fromRGBA8(visReader.Get().vis.Backdrop) }
 	fitSupportingReader := readers.Func[bool](func() bool { return visReader.Get().vis.FitSupporting })
-	iconColorReader := readers.Func[s.Color](func() s.Color { return visReader.Get().iconColor })
-	checkInkReader := readers.Func[s.Color](func() s.Color { return visReader.Get().checkInk })
+	iconColorReader := func() s.Color { return visReader.Get().iconColor }
+	checkInkReader := func() s.Color { return visReader.Get().checkInk }
 	secondaryColor := func() s.Color { return visReader.Get().secondary }
 	descriptionColor := func() s.Color { return visReader.Get().description }
 
-	iconBadgePlaceReader := ui.NewMemo(func() menucore.IconBadgePlacement {
+	iconBadgePlaceReader := ui.NewMemo(func() int {
 		sn := snap.Get()
 		e := sn.entry
-		return menucore.ResolveIconBadgePlacement(
+		return int(menucore.ResolveIconBadgePlacement(
 			e.IconBadge != nil && badge.Visible(*e.IconBadge),
 			e.Avatar != nil,
 			e.Icon != nil,
 			false,
 			!readers.IsNil(e.Checked),
 			checkedValReader.Get(),
-		)
+		))
 	})
 
 	item.Children(func() {
@@ -219,7 +219,7 @@ func menuEntryContent(
 			renderEntryLeadingSlot(item, snap, tokens, iconColorReader, checkInkReader, cutoutReader, checkedValReader, pressed, highlightedReader, disabledReader, reduced)
 		}
 		mount.KeyedInt(func() int {
-			if iconBadgePlaceReader.Get() == menucore.IconBadgeLeading {
+			if menucore.IconBadgePlacement(iconBadgePlaceReader.Get()) == menucore.IconBadgeLeading {
 				return 2
 			}
 			if snap.Get().leadingSlot {
@@ -246,7 +246,7 @@ func menuEntryContent(
 				bo.Size = badge.Small
 				bo.Decorative = true
 				if bo.CutoutColor.A == 0 && !bo.NoCutout {
-					bo.CutoutColor = cutoutReader.Get()
+					bo.CutoutColor = cutoutReader()
 				}
 				return bo
 			}, disabledReader, leading)
@@ -324,7 +324,9 @@ func menuEntryContent(
 		})
 
 		// Fallback inline IconBadge when no leading anchor exists.
-		ui.Show(func() bool { return iconBadgePlaceReader.Get() == menucore.IconBadgeFallback }, func() {
+		ui.Show(func() bool {
+			return menucore.IconBadgePlacement(iconBadgePlaceReader.Get()) == menucore.IconBadgeFallback
+		}, func() {
 			mountMenuBadge(func() badge.Item {
 				sn := snap.Get()
 				if sn.entry.IconBadge == nil {
@@ -345,7 +347,7 @@ func menuEntryContent(
 				Size:       badge.Small,
 				Decorative: true,
 				NoCutout:   true,
-			}).Disabled(disabledReader)
+			}).Disabled(disabledReader.Get)
 		})
 
 		// Trailing Badge.
@@ -434,7 +436,7 @@ func menuEntryContent(
 						ui.Icon(icons.Check()).Style(
 							s.Width(14),
 							s.Height(14),
-							s.TextColor(func() s.Color { return checkInkReader.Get() }),
+							s.TextColor(checkInkReader),
 						)
 					})
 				})
@@ -454,30 +456,32 @@ func menuEntryContent(
 		}, func(raw int) {
 			switch menucore.TrailingPresentation(raw) {
 			case menucore.TrailingSubmenuChevron:
-				chevronMemo := ui.NewMemo(func() *ui.SVG {
+				chevronMemo := readers.MemoFunc(func() *ui.SVG {
 					if dirReader.Get() == ui.RightToLeft {
 						return icons.ChevronLeft()
 					}
 					return icons.ChevronRight()
-				})
+				}, func(a, b *ui.SVG) bool { return a == b })
 				ui.Dynamic(func() {
 					ui.Icon(chevronMemo.Get()).Style(
 						s.Width(theme.IconSmall),
 						s.Height(theme.IconSmall),
 						s.NoShrink(true),
-						s.TextColor(func() s.Color { return iconColorReader.Get() }),
+						s.TextColor(iconColorReader),
 					).AccessHidden(true)
 				})
 			case menucore.TrailingReserveOnly:
 				ui.Box().Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true)
 			case menucore.TrailingGlyph:
-				trailIconReader := ui.NewMemo(func() *ui.SVG { return snap.Get().entry.TrailingIcon })
-				trailInkReader := ui.NewMemo(func() s.Color {
+				trailIconReader := readers.MemoFunc(func() *ui.SVG { return snap.Get().entry.TrailingIcon }, func(a, b *ui.SVG) bool { return a == b })
+				var trailInk s.Color
+				var hasTrailInk bool
+				trailInkRev := readers.VersionMemo(func() bool {
 					tok := tokens.Get()
 					pal := entryVisualPalette(tok)
 					sn := snap.Get()
 					vis := visReader.Get()
-					return fromRGBA8(menucore.ResolveTrailingIconInk(
+					next := fromRGBA8(menucore.ResolveTrailingIconInk(
 						toCoreTrailingMode(sn.trailingMode),
 						pal.SurfaceOverlay,
 						pal.DisabledIcon,
@@ -489,7 +493,17 @@ func menuEntryContent(
 						highlightedReader.Get(),
 						sn.disabled,
 					))
+					if hasTrailInk && next == trailInk {
+						return false
+					}
+					trailInk = next
+					hasTrailInk = true
+					return true
 				})
+				trailInkReader := func() s.Color {
+					_ = trailInkRev.Get()
+					return trailInk
+				}
 				trailHiReader := readers.Func[bool](func() bool {
 					if snap.Get().trailingMode == TrailingIconHoverOnly {
 						return true
@@ -508,9 +522,9 @@ func renderEntryLeadingSlot(
 	item ui.Element,
 	snap ui.Reader[*entryRenderSnap],
 	tokens ui.Reader[*theme.Tokens],
-	iconColor ui.Reader[s.Color],
-	checkInk ui.Reader[s.Color],
-	cutout ui.Reader[s.Color],
+	iconColor func() s.Color,
+	checkInk func() s.Color,
+	cutout func() s.Color,
 	checkedVal ui.Reader[bool],
 	pressed ui.Reader[bool],
 	highlighted ui.Reader[bool],
@@ -530,7 +544,7 @@ func renderEntryLeadingSlot(
 			s.Height(theme.IconDefault),
 			s.NoShrink(true),
 			s.Align(s.Center), s.Justify(s.Center),
-			s.TextColor(func() s.Color { return iconColor.Get() }),
+			s.TextColor(iconColor),
 		).AccessHidden(true).Children(func() {
 			// Classify leading slot kind so inline CheckboxBox stays mounted
 			// across checked toggles and animates smoothly without remounting.
@@ -558,7 +572,7 @@ func renderEntryLeadingSlot(
 				case 3:
 					menuGlyph(staticSVGReader{icons.Square()}, theme.IconDefault, iconColor, highlighted, tokens)
 				case 4:
-					svgReader := ui.NewMemo(func() *ui.SVG { return snap.Get().entry.Icon })
+					svgReader := readers.MemoFunc(func() *ui.SVG { return snap.Get().entry.Icon }, func(a, b *ui.SVG) bool { return a == b })
 					menuGlyph(svgReader, theme.IconDefault, iconColor, highlighted, tokens)
 				}
 			})

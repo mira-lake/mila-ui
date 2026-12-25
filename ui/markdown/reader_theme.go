@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -52,11 +53,11 @@ func (st *State) seedPresentation(p *resolvedReaderPresentation) {
 	}
 }
 
-func (d *readerBodyDeps) presentation(alive *bool) *ui.Memo[*resolvedReaderPresentation] {
+func (d *readerBodyDeps) presentation(alive *bool) ui.Reader[*resolvedReaderPresentation] {
 	// An exiting reader can still paint. Keep its last presentation without
 	// letting late style updates write through to the new owner's cache.
 	var current *resolvedReaderPresentation
-	return ui.NewMemo(func() *resolvedReaderPresentation {
+	return readers.MemoFunc(func() *resolvedReaderPresentation {
 		if *alive {
 			p := d.st.resolvePresentation(
 				d.parentTokens.Get(),
@@ -68,7 +69,7 @@ func (d *readerBodyDeps) presentation(alive *bool) *ui.Memo[*resolvedReaderPrese
 			current = &p
 		}
 		return current
-	})
+	}, func(a, b *resolvedReaderPresentation) bool { return a == b })
 }
 
 func (st *State) resolvePresentation(

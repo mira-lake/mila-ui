@@ -69,7 +69,7 @@ func (v *navView) mount(id string) {
 			}
 			v.toggle(it, on)
 		})
-		tree := ui.TreeBase([]string{id}, func(key string) string { return key }, func(string) []string { return []string{} }, func(_ string, r ui.TreeRow) {
+		tree := ui.TreeBase(readers.Fixed([]string{id}), func(key string) string { return key }, func(string) []string { return []string{} }, func(_ string, r ui.TreeRow) {
 			row := r.Element().Focusable().FocusRing(false).DimDisabled(false).Style(s.Direction(s.Horizontal))
 			v.mountRow(id, row, item, s.Attr{})
 		})
@@ -124,13 +124,22 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 	row.Children(func() {
 		c := ui.Current()
 		v.mountSidebarRowLeading(item, hover, press)
-		fontMemo := readers.MemoFunc(func() sidebarRowFont {
+		var curFont sidebarRowFont
+		var hasFont bool
+		fontVer := readers.VersionMemo(func() bool {
 			it, t := item(), *v.tokens.Get()
 			n := it.node()
-			return resolveSidebarRowFont(n, it.depth, it.section, n.Children != nil, n.OnActivate != nil, it.selected, v.o, t)
-		}, func(a, b sidebarRowFont) bool { return a == b })
+			next := resolveSidebarRowFont(n, it.depth, it.section, n.Children != nil, n.OnActivate != nil, it.selected, v.o, t)
+			if !hasFont || next != curFont {
+				curFont = next
+				hasFont = true
+				return true
+			}
+			return false
+		})
+		readFont := func() sidebarRowFont { fontVer.Get(); return curFont }
 		title := ui.Text(func() string { return item().node().Label }).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.Dynamic(func() s.Attr {
-			f := fontMemo.Get()
+			f := readFont()
 			it, t := item(), *v.tokens.Get()
 			n := it.node()
 			rowDis := it.disabled || v.disReader.Get()
@@ -140,7 +149,7 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 		size := title.Size()
 		shapedWidth := ui.NewMemo(func() float32 {
 			label := item().node().Label
-			f := fontMemo.Get()
+			f := readFont()
 			return ui.ShapeText(label, s.Of(s.Font(v.tokens.Get().Typography.UIFont), s.FontSize(f.size), s.FontWeight(s.Weight(f.weight))), 0).Width
 		})
 		row.Tooltip(func() string {
@@ -286,14 +295,23 @@ func (v *navView) mountSidebarRowLeading(item func() navItem, hover, press *ui.S
 
 	ui.Show(func() bool { return item().node().Icon != nil }, func() {
 		ui.Show(func() bool { return item().node().IconBadge != nil }, func() {
-			badgeSpec := readers.MemoFunc(func() badge.Item {
+			var curBadge badge.Item
+			var hasBadge bool
+			badgeVer := readers.VersionMemo(func() bool {
+				var next badge.Item
 				if bo := item().node().IconBadge; bo != nil {
-					return *bo
+					next = *bo
 				}
-				return badge.Item{}
-			}, func(a, b badge.Item) bool { return a == b })
+				if !hasBadge || next != curBadge {
+					curBadge = next
+					hasBadge = true
+					return true
+				}
+				return false
+			})
 			ui.Dynamic(func() {
-				bo := badgeSpec.Get()
+				badgeVer.Get()
+				bo := curBadge
 				readers.Untrack(func() {
 					bo.Size = badge.Small
 					bo.Decorative = true

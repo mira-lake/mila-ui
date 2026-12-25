@@ -121,11 +121,9 @@ func buildTable[T any](read func() []T, live bool, initial []T, key func(T) stri
 		var empty func() bool
 		if live {
 			initial = nil // The live reader owns subsequent snapshots.
-			tbl = ui.Table(read, key, p.columns, render)
 			empty = func() bool { return len(read()) == 0 }
-		} else {
-			tbl = ui.Table(initial, key, p.columns, render)
 		}
+		tbl = ui.Table(read, key, p.columns, render)
 		return tableView{
 			table: tbl.Element, rows: tbl.Rows.Element,
 			empty: empty, initiallyEmpty: len(initial) == 0,
@@ -234,15 +232,19 @@ func (p *tablePresentation) cellSurface(id string, selected func() bool) {
 func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout], table ui.Element) {
 	// The private snapshot never shares mutable collections with the host.
 	saved := p.layout.Peek()
-	readers.WatchFunc(source.Get, func(next, _ ui.TableLayout) {
-		clean := tablecolumns.CloneLayout(next)
+	var nextLayout ui.TableLayout
+	readers.Watch(func() bool {
+		nextLayout = source.Get()
+		return false
+	}, func() {
+		clean := tablecolumns.CloneLayout(nextLayout)
 		tablecolumns.Sanitize(&clean, p.columns)
 		if !slices.Equal(clean.Order, saved.Order) {
 			p.orderVersion++
 		}
 		saved = clean
 		p.layout.Set(clean)
-	}, nil)
+	})
 
 	// Stage only the notification. Publish the order in the same input
 	// batch as any width edits made by a header's pointer handler.
@@ -275,14 +277,17 @@ func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout], table 
 			source.Set(tablecolumns.CloneLayout(next))
 		}
 	})
-	readers.WatchFunc(p.layout.Get, func(_, _ ui.TableLayout) {
+	readers.Watch(func() bool {
+		_ = p.layout.Get()
+		return false
+	}, func() {
 		if pending {
 			finish()
 			if changed {
 				table.SetChanged()
 			}
 		}
-	}, nil)
+	})
 }
 
 func watchSelectionStyle(tokens ui.Reader[*theme.Tokens], readSubtle prop.Bool, apply func(bool)) {
@@ -321,7 +326,7 @@ func (p *tablePresentation) headerCell(c *ui.Context, table ui.Element, o Option
 	// Drag placement and grip masking use the same visible order. Width
 	// edits and theme changes leave the shared projection intact.
 	var headers []ui.Element
-	var order ui.Reader[[]int]
+	var peekOrder func() []int
 	var lastColMemo *ui.Memo[int]
 	if p.layout != nil && len(p.columns) > 0 {
 		headers = make([]ui.Element, len(p.columns))
@@ -332,18 +337,44 @@ func (p *tablePresentation) headerCell(c *ui.Context, table ui.Element, o Option
 				firstByID[id] = i
 			}
 		}
-		saved := readers.MemoFunc(func() []string { return p.layout.Get().Order }, slices.Equal)
-		order = readers.MemoFunc(func() []int {
-			return displayedColumns(saved.Get(), p.columns, firstByID)
-		}, slices.Equal)
-		lastColMemo = ui.NewMemo(func() int { return order.Get()[len(p.columns)-1] })
+		var savedOrder []string
+		var hasSaved bool
+		savedVer := readers.VersionMemo(func() bool {
+			next := p.layout.Get().Order
+			if !hasSaved || !slices.Equal(savedOrder, next) {
+				savedOrder = next
+				hasSaved = true
+				return true
+			}
+			return false
+		})
+		var dispOrder []int
+		var hasOrder bool
+		orderVer := readers.VersionMemo(func() bool {
+			savedVer.Get()
+			next := displayedColumns(savedOrder, p.columns, firstByID)
+			if !hasOrder || !slices.Equal(dispOrder, next) {
+				dispOrder = next
+				hasOrder = true
+				return true
+			}
+			return false
+		})
+		peekOrder = func() []int {
+			orderVer.Peek()
+			return dispOrder
+		}
+		lastColMemo = ui.NewMemo(func() int {
+			orderVer.Get()
+			return dispOrder[len(p.columns)-1]
+		})
 	}
 	rtlReader := mount.WatchRTL(c, table)
 
 	return func(el ui.Element, col int) {
 		if headers != nil && col >= 0 && col < len(headers) && !p.columns[col].Fixed {
 			headers[col] = el
-			p.bindHeaderDrop(table, headers, order, rtlReader, col)
+			p.bindHeaderDrop(table, headers, peekOrder, rtlReader, col)
 		}
 		if custom != nil {
 			custom(el, col)
@@ -376,24 +407,22 @@ func (p *tablePresentation) headerCell(c *ui.Context, table ui.Element, o Option
 		// inside el so caller HeaderCell ObserveInput, OnPointerMove, OnHover,
 		// Draw, and DrawOver hooks on el remain untouched.
 		el.Group()
-		maskTrailing := ui.NewMemo(func() bool {
-			lastCol := len(p.columns) - 1
-			var layPtr *ui.TableLayout
-			if lastColMemo != nil {
-				lastCol = lastColMemo.Get()
-			}
-			if col != lastCol {
-				return false
-			}
-			if p.layout != nil {
-				l := p.layout.Get()
-				layPtr = &l
-			}
-			return tablecolumns.HasResizeGrip(layPtr, p.columns, col, lastCol)
-		})
-
 		el.Children(func() {
-			ui.Show(maskTrailing, func() {
+			ui.Show(func() bool {
+				lastCol := len(p.columns) - 1
+				var layPtr *ui.TableLayout
+				if lastColMemo != nil {
+					lastCol = lastColMemo.Get()
+				}
+				if col != lastCol {
+					return false
+				}
+				if p.layout != nil {
+					l := p.layout.Get()
+					layPtr = &l
+				}
+				return tablecolumns.HasResizeGrip(layPtr, p.columns, col, lastCol)
+			}, func() {
 				overGripSig := ui.NewSignal(false).OwnedWrite()
 				overGrip := false
 				overPosted := false

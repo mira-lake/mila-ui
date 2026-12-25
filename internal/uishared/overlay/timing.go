@@ -115,7 +115,8 @@ type HoverDwell struct {
 	cancelTimer   func()
 	confirmLoop   *ui.FrameLoop
 	unlistenProbe func()
-	watchSig      *ui.Signal[dwellWatchState]
+	watchState    dwellWatchState
+	watchRev      *ui.Signal[uint64]
 }
 
 // NewHoverDwell constructs a HoverDwell whose active timers, frame confirmation
@@ -125,12 +126,11 @@ func NewHoverDwell() *HoverDwell {
 	c := ui.Current()
 	hidden := c.WindowHidden()
 	d := &HoverDwell{
-		watchSig: ui.NewSignalFunc(dwellWatchState{}, func(a, b dwellWatchState) bool {
-			return a.gen == b.gen && a.anchor == b.anchor
-		}),
+		watchRev: ui.NewSignal[uint64](0),
 	}
 	ui.Watch(func() bool {
-		st := d.watchSig.Get()
+		_ = d.watchRev.Get()
+		st := d.watchState
 		hid := hidden.Get()
 		if st.gen == 0 {
 			return true
@@ -153,7 +153,7 @@ func NewHoverDwell() *HoverDwell {
 		}
 		return true
 	}, func(ok, _ bool) {
-		if !ok && d.watchSig.Peek().gen != 0 && d.Active() {
+		if !ok && d.watchState.gen != 0 && d.Active() {
 			d.cancelAsSuppressed()
 		}
 	})
@@ -180,8 +180,9 @@ func (d *HoverDwell) stopTimers() {
 		d.unlistenProbe()
 		d.unlistenProbe = nil
 	}
-	if d.watchSig != nil && d.watchSig.Peek().gen != 0 {
-		d.watchSig.Set(dwellWatchState{})
+	if d.watchRev != nil && d.watchState.gen != 0 {
+		d.watchState = dwellWatchState{}
+		d.watchRev.Set(d.watchRev.Peek() + 1)
 	}
 	d.seenInView = false
 }
@@ -336,7 +337,7 @@ func (d *HoverDwell) StartOnWith(anchor ui.Element, delay time.Duration, opts Ho
 			}
 		})
 	}
-	if d.watchSig != nil {
+	if d.watchRev != nil {
 		st := dwellWatchState{
 			anchor:   anchor,
 			disabled: opts.Disabled,
@@ -346,7 +347,10 @@ func (d *HoverDwell) StartOnWith(anchor ui.Element, delay time.Duration, opts Ho
 			if d.gen != myGen || d.suppressed || d.confirming {
 				return
 			}
-			d.watchSig.Set(st)
+			if d.watchState.gen != st.gen || d.watchState.anchor != st.anchor {
+				d.watchState = st
+				d.watchRev.Set(d.watchRev.Peek() + 1)
+			}
 		})
 	}
 

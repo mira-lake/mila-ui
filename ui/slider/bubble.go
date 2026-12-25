@@ -151,7 +151,7 @@ func newSliderBubbleController(c *ui.Context, control ui.Element, baseTokens ui.
 	overlayKey := sliderBubbleOverlayKey(control.ID())
 	overlay.Owner(overlayKey, func(layer ui.Element) {
 		layer.AccessHidden(true).IgnoreInput(true)
-		ui.Show(bc.shownSig, func() {
+		ui.Show(bc.shownSig.Get, func() {
 			box := ui.Box().
 				PassThrough(true).
 				IgnoreInput(true).

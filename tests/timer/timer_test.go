@@ -91,7 +91,7 @@ func TestReadoutFactsNoClockAndStableTicks(t *testing.T) {
 	}, testkit.WithSize(390, 100), testkit.WithMode(theme.AppearanceLight))
 
 	a, ok := tt.AccessByRole(ui.RoleTimer, "Task duration")
-	if !ok || a.Value != "12.80" || a.Focusable || a.Description == "" {
+	if !ok || a.Value != "12.80 秒" || a.Focusable || a.Description == "" {
 		t.Fatalf("incorrect timer semantics: %+v", a)
 	}
 	if tt.FrameRequested() || tt.Timers() != 0 {
@@ -105,7 +105,7 @@ func TestReadoutFactsNoClockAndStableTicks(t *testing.T) {
 		value.Set(next)
 		tt.Frame()
 		b, _ := tt.AccessByRole(ui.RoleTimer, "Task duration")
-		if b.Bounds != a.Bounds || b.Value != timer.FormatDuration(next, timer.Decimal) {
+		if b.Bounds != a.Bounds || b.Value != timer.FormatDuration(next, timer.Decimal)+" 秒" {
 			t.Fatalf("ordinary tick resized or lost value: before=%+v after=%+v", a, b)
 		}
 	}
@@ -124,7 +124,7 @@ func TestStatusesCountdownAndUnavailable(t *testing.T) {
 		{timer.Running, time.Nanosecond, timer.Clock, true, "00:01"},
 		{timer.Ending, 1250 * time.Millisecond, timer.Clock, true, "00:02"},
 		{timer.Ending, time.Second, timer.Clock, true, "00:01"},
-		{timer.Running, 1250 * time.Millisecond, timer.Decimal, true, "01.25"},
+		{timer.Running, 1250 * time.Millisecond, timer.Decimal, true, "01.25 秒"},
 		{timer.Running, time.Duration(1<<63 - 1), timer.Clock, true, "2562047:47:17"},
 		{timer.Overdue, 12 * time.Second, timer.Clock, false, "+00:12"},
 		{timer.Running, 1250 * time.Millisecond, timer.Format(255), true, "00:02"},
@@ -538,5 +538,85 @@ func TestControlsPhaseChangeAndRoundTripRejectMouseAndSpace(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestDecimalTimerRendersSecondsUnitInsideCapsule(t *testing.T) {
+	statusSig := ui.NewSignal(timer.Running)
+	durSig := ui.NewSignal(12800 * time.Millisecond)
+
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Padding(16)).Children(func() {
+			timer.Timer(durSig.Get, timer.Options{
+				Label:   prop.Str("Elapsed time"),
+				Format:  timer.Decimal,
+				Variant: timer.Outline,
+				Status:  statusSig.Get,
+			})
+		})
+	}, testkit.WithSize(320, 100), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	tt.Frame()
+
+	capsule := tt.MustAccessByRole(ui.RoleTimer, "Elapsed time")
+	if capsule.Value != "12.80 秒" {
+		t.Fatalf("RoleTimer.Value = %q, want 12.80 秒", capsule.Value)
+	}
+	unitRect, ok := tt.Find("s")
+	if !ok {
+		t.Fatalf("Decimal timer missing inline seconds unit 's'; texts=%v", tt.Texts())
+	}
+	digitsRect, ok := tt.Find("12.80")
+	if !ok {
+		t.Fatalf("Decimal timer missing digits; texts=%v", tt.Texts())
+	}
+	if unitRect.X < digitsRect.X+digitsRect.W ||
+		unitRect.X < capsule.Bounds.X ||
+		unitRect.X+unitRect.W > capsule.Bounds.X+capsule.Bounds.W+0.5 ||
+		unitRect.Y < capsule.Bounds.Y ||
+		unitRect.Y+unitRect.H > capsule.Bounds.Y+capsule.Bounds.H+0.5 {
+		t.Fatalf("Decimal seconds unit 's' escaped capsule bounds: capsule=%+v digits=%+v unit=%+v",
+			capsule.Bounds, digitsRect, unitRect)
+	}
+
+	// Unknown status shows a dash without a dangling seconds unit.
+	statusSig.Set(timer.Unknown)
+	tt.Frame()
+	if tt.HasExactText("s") {
+		t.Fatalf("Unknown Decimal timer still showed seconds unit: texts=%v", tt.Texts())
+	}
+}
+
+func TestDecimalTimerAccessibleValueIncludesLocalizedSeconds(t *testing.T) {
+	statusSig := ui.NewSignal(timer.Running)
+	durSig := ui.NewSignal(12800 * time.Millisecond)
+
+	tt := testkit.New(t, func() {
+		timer.Timer(durSig.Get, timer.Options{
+			Label:  prop.Str("Elapsed time"),
+			Format: timer.Decimal,
+			Status: statusSig.Get,
+		})
+	}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	zh := tt.MustAccessByRole(ui.RoleTimer, "Elapsed time")
+	if zh.Value != "12.80 秒" {
+		t.Fatalf("zh-Hans Decimal RoleTimer.Value = %q (desc=%q), want %q", zh.Value, zh.Description, "12.80 秒")
+	}
+
+	tt.SetLocale("en")
+	tt.Frame()
+	en := tt.MustAccessByRole(ui.RoleTimer, "Elapsed time")
+	if en.Value != "12.80 seconds" {
+		t.Fatalf("en Decimal RoleTimer.Value = %q (desc=%q), want %q", en.Value, en.Description, "12.80 seconds")
+	}
+
+	// Unknown status must expose plain em-dash without a dangling seconds unit.
+	statusSig.Set(timer.Unknown)
+	tt.Frame()
+	unk := tt.MustAccessByRole(ui.RoleTimer, "Elapsed time")
+	if unk.Value != "—" {
+		t.Fatalf("Unknown Decimal RoleTimer.Value = %q, want —", unk.Value)
 	}
 }

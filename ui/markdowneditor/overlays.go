@@ -348,7 +348,7 @@ func (v *view) overlays(canvas ui.Element) {
 			r := caretRect
 			return s.Of(s.Left(r.X), s.Top(r.Y), s.Height(max(1, r.H)))
 		})).PassThrough(true).AccessHidden(true)
-		ui.Show(v.link, func() { v.linkPanel(anchor) }, func() { v.slashPanel(anchor) })
+		ui.Show(v.link.Get, func() { v.linkPanel(anchor) }, func() { v.slashPanel(anchor) })
 	})
 }
 
@@ -447,7 +447,7 @@ func (v *view) slashPanel(anchor ui.Element) {
 		Role: ui.RoleMenu, Label: v.label("SlashLabel"),
 		Configure: func(panel ui.Element) { v.panelGuard(panel) },
 	}, func() {
-		items := ui.NewMemoFunc(func() *slashList {
+		items := readers.MemoFunc(func() *slashList {
 			rows := v.slashItems()
 			list := &slashList{make([]string, len(rows)), rows, make(map[string]int, len(rows))}
 			for i, row := range rows {

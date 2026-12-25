@@ -216,9 +216,9 @@ func FitColumnWidths(specs []ReelColSpec, hasDateCols bool, availableWidth, star
 			case ReelColYear:
 				sp.Width, sp.PadL, sp.PadR = w.Year+22, 11, 11
 			case ReelColHour:
-				sp.Width, sp.PadL, sp.PadR = w.Num2+16, 12, 4
+				sp.Width, sp.PadL, sp.PadR = w.Num2+16, 8, 8
 			case ReelColMinute:
-				sp.Width, sp.PadL, sp.PadR = w.Num2+16, 4, 12
+				sp.Width, sp.PadL, sp.PadR = w.Num2+16, 8, 8
 			case ReelColPeriod:
 				sp.Width, sp.PadL, sp.PadR = w.Period+22, 10, 12
 			}

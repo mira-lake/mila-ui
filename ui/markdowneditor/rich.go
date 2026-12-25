@@ -57,21 +57,24 @@ func (v *view) richBody() {
 		col.Children(func() {
 			canvas := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))
 			canvas.Children(func() {
-				theme.WithTokens(ui.NewMemo(func() *theme.Tokens { return v.canvasTokens() }), func() {
+				theme.WithTokens(readers.MemoFunc(func() *theme.Tokens { return v.canvasTokens() }, func(a, b *theme.Tokens) bool { return a == b }), func() {
 					mount.KeyedString(func() string {
 						v.revisionSignal().Get()
 						t := v.tokens.Get().Typography
 						size := uimath.FinitePositiveOr(v.o.BodySize, t.ReadingSize)
 						return richKey(v.generation, t.ReadingFont, t.MonoFont, prop.ReadText(v.o.Placeholder), size, v.readOnly())
 					}, func(_ string) {
-						v.mountRich(readers.UntrackValue(func() richConfig { return v.readRichConfig() }))
+						var cfg richConfig
+						readers.Untrack(func() { cfg = v.readRichConfig() })
+						v.mountRich(cfg)
 					})
 				}).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0))
 				v.overlays(canvas)
 			})
 		})
 		ui.Show(func() bool { return v.FormattingOpen() }, func() {
-			ui.DynamicOn(func() *richtext.Document { v.revisionSignal().Get(); return v.doc }, func(doc *richtext.Document) {
+			mount.KeyedAny(func() any { v.revisionSignal().Get(); return v.doc }, func(raw any) {
+				doc, _ := raw.(*richtext.Document)
 				v.formatBar(host.Size(), doc)
 			})
 		})
