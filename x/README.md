@@ -16,12 +16,15 @@ Packages under `github.com/mira-lake/mila-ui/x/<pkg>` are **experimental** and a
 
 ### Base Layer
 
+- `x/approval` — Review a request, inspect its details and send a choice to the host.
+- `x/inlineedit` — Selection-anchored AI rewrite controls with host-owned requests and acceptance.
 - `x/machineview` — Collapsible multi-machine service status overview panels and rollups.
+- `x/messagenav` — Conversation turn/chapter rails, search, and anchored source directory.
 - `x/meter` — Capacity bars, usage meters, and token context window breakdowns.
 - `x/sendbutton` — Fixed-footprint send/submitting/stop action button.
 - `x/session` — Session status dots, program tags, runtime tags, and worker/worktree badges.
+- `x/speechbubble` — Message surfaces with complete-content disclosure, inline tags, aligned actions, and image/file attachments.
 - `x/taskmonitor` — Background task monitoring popovers and collapsible panels.
-- `x/approval` — Review a request, inspect its details and send a choice to the host.
 - `x/working` — Animated execution orbs, activity rings, and status bars.
 
 ### Dependent Layer
@@ -30,4 +33,4 @@ Packages under `github.com/mira-lake/mila-ui/x/<pkg>` are **experimental** and a
 - `x/quotapool` (`x/meter`) — Subscription quota pool indicators, workbench rails, and detail cards.
 - `x/sidebar` (`x/session`) — Workspace navigation trees, collapsible rails, and archived session views.
 - `x/taskcard` (`x/session`) — Delegated task attempt cards and dispatch trace indicators.
-- `x/threadpanel` (`x/session`) — Desktop session inspector panels, launch/session canvases, and companion panes.
+- `x/threadpanel` (`x/session`, `x/speechbubble`) — Desktop session inspector panels, launch/session canvases, and companion panes.

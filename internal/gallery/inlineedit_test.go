@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/inlineedit"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/inlineedit"
 )
 
 func TestInlineEditFormsOwnersAndStreaming(t *testing.T) {

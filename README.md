@@ -160,7 +160,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/progressring](ui/progressring) | Discrete segmented progress rings with centered counts and continuous fallback above 8 steps |
 | | [ui/scrollprogress](ui/scrollprogress) | Minimal monochrome four-edge scroll progress hairlines (`Bar` with optional `Scrub`), compact hollow rings (`Ring`), and `Scroll` container wrapper with `HideScrollbar` |
 | | [ui/skeleton](ui/skeleton) | Composable loading blocks, circles and paragraphs with static, pulse and shimmer appearances |
-| | [ui/status](ui/status) | Working states, session dots/program tags, discrete service status history bars (`Bar`, `BarLegend`), status indicators, inline feedback |
+| | [ui/status](ui/status) | Task status indicators, discrete service status history bars (`Bar`, `BarLegend`), save feedback, and versioned preference field state |
 | | [ui/expandabletext](ui/expandabletext) | Measured plain-text preview with line clamping and inline expand/collapse toggle |
 | | [ui/shortcut](ui/shortcut) | Tactile keycaps, normalized chords, and capture-scoped shortcut recorder |
 | **Navigation & Surfaces** | [ui/picker](ui/picker) | Native/custom select, searchable combobox, multi-select, removable tags, tree single and cascading multiple select |
@@ -187,7 +187,6 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/descriptions](ui/descriptions) | Standalone statistics, responsive key-value metadata grids, compact bordered lists (`Descriptions-04`), compact icon metadata, path-tail display, and interactive metadata values (`Descriptions-08`–`09`) |
 | | [ui/checklist](ui/checklist) | Finite task checklists and external three-state AI Todo popovers |
 | | [ui/reorderlist](ui/reorderlist) | Grip-initiated priority stacks, compact rows, finite grouped transfers and switch-driven visibility groups with spring neighbor displacement, keyboard moves, independent row actions, and bounded edge auto-scroll |
-| | [ui/speechbubble](ui/speechbubble) | Message surfaces with complete-content disclosure, aligned actions and image/file attachments |
 | | [ui/colorpicker](ui/colorpicker) | Anchored color well and floating HSV spectrum picker with format switching and swatches |
 | | [ui/iconpicker](ui/iconpicker) | Searchable, categorized picker over Mila's embedded vector icon library |
 | | [ui/settings](ui/settings) | Structured settings pages, grouped sections, rows, and sub-navigation |
@@ -210,18 +209,19 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/timer](ui/timer) | Duration readouts, countdowns and caller-controlled timer actions |
 | | [ui/filetree](ui/filetree) | Explorer file trees with shared file type icons, search, inline rename/create drafts, and toolbar |
 | | [ui/pathpicker](ui/pathpicker) | Host-driven asynchronous directory and file picker (`Browser`, `PathPickerDialog`) plus inline `PathInput` with path completion popover |
-| | [ui/messagenav](ui/messagenav) | Turn/chapter rails, conversation search and chapter index |
 | | [ui/tableofcontents](ui/tableofcontents) | Measured hierarchical article navigation |
 | | [ui/markdown](ui/markdown) | Styled Markdown document & stream readers, code fences, raw/JSON viewers |
 | | [ui/markdowneditor](ui/markdowneditor) | Hybrid rich-text and raw-source Markdown editor with byte-exact round-trip fidelity |
 | | [ui/codeblock](ui/codeblock) | Syntax-highlighted read-only code blocks, line numbers, find, copy chrome |
 | | [ui/codeeditor](ui/codeeditor) | Editable multi-tab/single-file code views with find/replace, go-to-line, save receipts |
 | | [ui/annotation](ui/annotation) | Version-bound rich-text annotations and collected feedback |
-| | [ui/inlineedit](ui/inlineedit) | Selection-anchored AI rewrite controls with host-owned requests and acceptance |
 | | [ui/textdiff](ui/textdiff) | Selectable inline prose changes with Unicode-safe word/grapheme comparison |
 | | [ui/diffviewer](ui/diffviewer) | Unified & split patch viewers with hunk navigation and summary metrics |
 | | [ui/filter](ui/filter) | Host-owned flat AND condition builder through a finite-choice filter toolbar |
 | **Experimental Domain & Shells ([`x/*`](x/README.md))** | [x/session](x/session) | Session status dots, program tags, runtime tags, and worker/worktree badges |
+| | [x/inlineedit](x/inlineedit) | Selection-anchored AI rewrite controls with host-owned requests and acceptance |
+| | [x/messagenav](x/messagenav) | Turn/chapter rails, conversation search and chapter index |
+| | [x/speechbubble](x/speechbubble) | Message surfaces with complete-content disclosure, aligned actions and image/file attachments |
 | | [x/sendbutton](x/sendbutton) | Fixed-footprint send, submitting, and stop action button |
 | | [x/meter](x/meter) | Capacity bars, full-width capacity readings, aligned and stacked reading rows, shared legends, usage meters, context percentage indicators, context window breakdowns |
 | | [x/approval](x/approval) | [Review cards](docs/components/approval.md) for commands, file changes and non-secret questions |

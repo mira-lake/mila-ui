@@ -12,7 +12,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 ```
 
@@ -70,40 +69,14 @@ timer or persistent frame loop.
 In the pure-black appearance both selected and unselected cards have a black
 interior. Selection moves the neutral perimeter and fills the radio dot. The Web SDK draws to a canvas. See [Web accessibility support](../architecture/publish-web.md#web-accessibility-support).
 
-## Appearance composition
-
-```go
-mode := ui.NewSignal(host.Appearance.Options.Mode)
-radiocard.AppearanceCards(mode, radiocard.AppearanceCardsOptions{
-	Label: prop.Str("Appearance"), LightLabel: prop.Str("Light"), DarkLabel: prop.Str("Dark"), BlackLabel: prop.Str("Black"),
-	OnChange: func(next theme.AppearanceMode) {
-		opts := host.Appearance.Options
-		opts.Mode = next
-		host.AdoptAppearance(theme.NewAppearance(opts))
-	},
-})
-```
-
-`AppearanceCards` reuses RadioCards and the existing Appearance theme roles for
-its miniature surfaces. The host supplies localized labels and the current
-window’s `*theme.Appearance`. The cards update the bound mode and call
-`OnChange`. Copy the current options before changing the mode to preserve
-settings such as high contrast. Scoped and system reduced motion also apply to this composition.
-The gallery host adopts the new appearance for this window and shares the
-mode signal with the
-[appearance segments](segmented.md). Selecting a segment also updates the
-cards. Selection lasts for that window.
-A host that offers “System” must resolve it from
-real system observations; this composition provides explicit Light/Dark/Black
-modes only. Saving a preference and handling its receipt remain host concerns.
+## Gallery forms and appearance selection
 
 The six `RadioCards-01` through `RadioCards-06` forms live under **Selection & Date
 → Radio Cards**. `Options.Compact` switches to tighter 8-DIP spacing,
 `10×12` card padding, single-line caption titles, and a centered 14-DIP radio
-indicator. The upgraded `AppearanceCards-01` (`appearance.ThemePicker`) lives in
-the separate [Appearance](appearance.md) module while `radiocard.AppearanceCards`
-remains available for lightweight 3-mode radio groups. Each form has an
-independently interactive preview and matching usage; module pages remain pure
-style showcases.
+indicator. For Light/Dark/Black theme mode and preset selection (`AppearanceCards-01`),
+use `appearance.ThemePicker` in the [Appearance](appearance.md) (`ui/appearance`)
+package. Each form has an independently interactive preview and matching usage;
+module pages remain pure style showcases.
 
 [Implementation](../../ui/radiocard)

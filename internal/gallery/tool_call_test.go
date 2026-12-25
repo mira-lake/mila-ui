@@ -436,7 +436,7 @@ func TestToolCallIndexJumpsToCases(t *testing.T) {
 }
 
 func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
-	const path = "ui/messagenav/directory.go"
+	const path = "x/messagenav/directory.go"
 	byLine := make(map[int]sessionEntry)
 	ids := map[string]bool{}
 	last := 0
@@ -525,7 +525,7 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 			var d toolCallDemo
 			tt := newGalleryTester(t, func() { d.renderCases(true) }, 780, 2400)
 			tt.SetLocale(locale)
-			if d.selectedCase != "session" || tt.HasText("ui/messagenav/directory.go") {
+			if d.selectedCase != "session" || tt.HasText("x/messagenav/directory.go") {
 				t.Fatal("menu session is not the default")
 			}
 			open := func(e sessionEntry) *sessionRowState {

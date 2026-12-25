@@ -10,8 +10,8 @@ stacked-sheet prompt that folds into a slim horizontal strip once `CompactAt`
 files are present, enforces type and per-file size limits, and coexists with a
 companion text field without hijacking text paste.
 
-The host submits the selected attachments. For read-only document media,
-`ui/markdown` provides `MediaCard` and `ImagePreviewSurface`.
+The host submits the selected attachments. For read-only single-image zoom
+previews, `ui/imageviewer` provides `Thumbnail` and `Viewer`.
 
 Create one `Composer` per window. Assign `PickFiles` before mounting `View` to
 enable the platform picker. This example simulates an upload and records each

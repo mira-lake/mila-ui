@@ -9,14 +9,12 @@ import (
 
 func TestNilStateSemantics(t *testing.T) {
 	var (
-		readerValid  bool
-		railValid    bool
-		previewValid bool
+		readerValid bool
+		railValid   bool
 	)
 	h := testkit.New(t, func() {
 		readerValid = markdown.Reader(nil, "Fallback content.", markdown.MarkdownReaderOptions{}).Valid()
 		railValid = markdown.FocusRail(nil, markdown.FocusRailOptions{}, nil).Valid()
-		previewValid = markdown.ImagePreviewSurface(nil).Valid()
 	}, testkit.WithSize(320, 240))
 	h.Frame()
 
@@ -25,9 +23,6 @@ func TestNilStateSemantics(t *testing.T) {
 	}
 	if !railValid {
 		t.Fatal("FocusRail(nil, ...) did not mount local fallback state")
-	}
-	if previewValid {
-		t.Fatal("ImagePreviewSurface(nil) rendered without preview state")
 	}
 	if !h.HasText("Fallback content.") {
 		t.Fatalf("local fallback MarkdownReader omitted text: %v", h.Texts())

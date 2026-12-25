@@ -10,7 +10,6 @@ Choose a theme with `appearance.ThemePicker` or edit all display preferences wit
 
 - Use `appearance.ThemePicker` for Light, Dark and Pure Black OLED, per-mode presets and an optional workbench preview.
 - Use `appearance.SettingsPanel` for theme, accent, tint, corners, materials, contrast, syntax, zoom, reading width, typography and motion.
-- Use `radiocard.AppearanceCards` when only a minimal 3-mode radio group without presets or live preview is needed.
 - Do not pass `*theme.Appearance` into `ui/appearance`; pass `ui.Reader[theme.AppearanceOptions]` to `appearance.ThemePicker` and `ui.Reader[appearance.SettingsValue]` to `appearance.SettingsPanel`, and adopt updates on the host window model inside callbacks.
 
 ## Entry Points & Forms

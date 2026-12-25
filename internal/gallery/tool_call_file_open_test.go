@@ -149,7 +149,7 @@ func TestToolCallOverviewFileLinksAndDiffDrawer(t *testing.T) {
 func TestToolCallFileDrawerSeparatesRevisions(t *testing.T) {
 	var d toolCallFileDrawer
 	tt := newGalleryTester(t, d.render, 740, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	const path = "tests/messagenav/navigation_test.go"
+	const path = "tests/x/messagenav/navigation_test.go"
 	var previous string
 	for _, entry := range directorySession {
 		patch := entry.Item.Changes[path].Diff
@@ -236,7 +236,7 @@ func TestToolCallSessionFileLinksAndMultiFileActions(t *testing.T) {
 	shot(t, tt, "session-directory-folded")
 
 	// Single-file Edit in directory session: trailing diff button opens Diff directly.
-	const targetPath = "ui/messagenav/directory.go"
+	const targetPath = "x/messagenav/directory.go"
 	diffBtn, ok := tt.AccessByRole(ui.RoleButton, text("callOpenDiff")+" · "+targetPath)
 	if !ok {
 		t.Fatal("missing in-place trailing diff button on directory session single-file edit")
@@ -269,7 +269,7 @@ func TestToolCallSessionFileLinksAndMultiFileActions(t *testing.T) {
 		t.Fatalf("multi-file trailing diff button did not open combined diff: open=%v mode=%q", d.fileDrawer.open.Peek(), d.fileDrawer.mode.Peek())
 	}
 	var segments []string
-	for _, path := range []string{"tests/messagenav/navigation_test.go", "ui/messagenav/directory.go", "ui/messagenav/doc.go"} {
+	for _, path := range []string{"tests/x/messagenav/navigation_test.go", "x/messagenav/directory.go", "x/messagenav/doc.go"} {
 		patch := multi.Item.Changes[path].Diff
 		if !strings.HasPrefix(patch, "@@") {
 			t.Fatalf("missing recorded hunk for %s", path)
@@ -294,7 +294,7 @@ func TestToolCallSessionFileLinksAndMultiFileActions(t *testing.T) {
 		t.Fatal("multi-file disclosure did not expand")
 	}
 	shot(t, tt, "session-multifile-expanded")
-	const childPath = "tests/messagenav/navigation_test.go"
+	const childPath = "tests/x/messagenav/navigation_test.go"
 	childDiffBtn, ok := tt.AccessByRole(ui.RoleButton, text("callOpenDiff")+" · "+childPath)
 	if !ok {
 		t.Fatalf("expanded multi-file CodeBlock missing per-file Open diff button for %q", childPath)

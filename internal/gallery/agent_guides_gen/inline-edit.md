@@ -1,8 +1,8 @@
 ---
-packages: ["ui/inlineedit"]
+packages: ["x/inlineedit"]
 ---
 
-# Inline Edit (`ui/inlineedit`)
+# Inline Edit (`x/inlineedit`)
 
 Selection-anchored AI rewrite prompt and inline diff review inside selectable prose, supporting streaming previews, retries, and exact-source acceptance.
 
@@ -10,12 +10,12 @@ Selection-anchored AI rewrite prompt and inline diff review inside selectable pr
 
 - Use `inlineedit.View` when users select a prose span to prompt an AI rewrite, stream or review a prepared `textdiff.Comparison`, and accept or discard the edit in place.
 - Use `inlineedit.Options{Embedded: true}` for constrained hosts where an in-flow bar fits better than a selection-anchored floating popover.
-- Do not use `ui/inlineedit` for unvirtualized large-file code editing (> 256 KiB); use `ui/codeeditor` instead.
+- Do not use `x/inlineedit` for unvirtualized large-file code editing (> 256 KiB); use `ui/codeeditor` instead.
 - Do not compute large `textdiff` comparisons inside `View` or perform model I/O synchronously inside `OnRequest`.
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/inlineedit` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` and `prop.Bool`).
+- Import `github.com/mira-lake/mila-ui/x/inlineedit` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` and `prop.Bool`).
 - Primary call: `inlineedit.View(state, text, o)` (`func View[S ui.StringValue](state *State, text S, o Options) ui.Element`) with `*inlineedit.State`, `inlineedit.Options`, `inlineedit.Preset`, `inlineedit.Labels`, `inlineedit.Selection`, `inlineedit.Request`, and `inlineedit.Change`. `text` accepts `string`, `func() string`, `*ui.Signal[string]`, `*ui.Memo[string]`, or `*ui.Async[string]` (for an interface `ui.Reader[string]`, pass its Get method as the getter).
 - Options channels: `Options.Description` is `prop.Text` (`prop.Str` or `func() string`) and `Options.ReadOnly` is `prop.Bool` (`prop.True`, `prop.Flag`, or `func() bool`); `FontSize`, `LineHeight`, `Placement`, `Embedded`, `Labels`, initial `Presets`, `OnRequest`, `OnCancel`, and `OnAccept` are mount-time static options (update presets live via `State.SetPresets`).
 - Placement & phases: `inlineedit.PlacementBelow` (default), `inlineedit.PlacementAbove`, `inlineedit.PlacementAuto`; `inlineedit.Idle`, `inlineedit.Prompt`, `inlineedit.Generating`, `inlineedit.Review`, `inlineedit.Failed`; errors `inlineedit.ErrDocumentChanged`, `inlineedit.ErrStaleRequest`.
@@ -24,7 +24,7 @@ Selection-anchored AI rewrite prompt and inline diff review inside selectable pr
 ## State, Identity & Host Ownership
 
 - Retain one `inlineedit.State` per document and window (zero value is ready; never copy after use; pass `nil` for read-only selectable text, or wrap in `ui.DynamicOn` to switch state owners). Chain native `.Disabled(...)` on the returned `ui.Element` to disable interaction, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
-- No public `Close()` method exists on `ui/inlineedit`; unmount retires active view-started requests via captured `OnCancel`, and the host must cancel remaining background jobs when disposing the owner.
+- No public `Close()` method exists on `x/inlineedit`; unmount retires active view-started requests via captured `OnCancel`, and the host must cancel remaining background jobs when disposing the owner.
 - Host owns the authoritative document text, AI provider calls (`Options.OnRequest`), cancellation (`Options.OnCancel`), and document writes (`Options.OnAccept` checking `Change.Before` before applying `Change.After`).
 - Publish async worker outcomes back on the original UI thread via `Window.Update` (or `ui.Current().Post` captured on the UI thread) using `State.Preview`, `State.Resolve`, or `State.Fail`.
 

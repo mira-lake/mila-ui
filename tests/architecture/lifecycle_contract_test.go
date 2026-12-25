@@ -375,29 +375,6 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	run("markdown.ImagePreview.Dismiss", func(t *testing.T) {
-		(*markdown.ImagePreview)(nil).Dismiss()
-		(*markdown.ImagePreview)(nil).Dismiss()
-
-		var p markdown.ImagePreview
-		openReq := p.Open(markdown.MediaItem{
-			Ref:  markdown.MediaRef{Window: "w", Target: "doc", Message: "m1", Position: "0"},
-			Name: "photo.png",
-		})
-		if !p.IsOpen() || p.Request() != openReq {
-			t.Fatalf("Open failed: open=%v req=%+v", p.IsOpen(), p.Request())
-		}
-		p.Dismiss()
-		after1 := p.Request()
-		if p.IsOpen() || after1.Ref != openReq.Ref || after1.Generation <= openReq.Generation {
-			t.Fatalf("first Dismiss did not preserve ref and advance generation: open=%v req=%+v (open=%+v)", p.IsOpen(), after1, openReq)
-		}
-		p.Dismiss()
-		if p.IsOpen() || p.Request() != after1 {
-			t.Fatalf("second Dismiss mutated Request: got %+v, want %+v", p.Request(), after1)
-		}
-	})
-
 	run("markdowneditor.State.Dismiss", func(t *testing.T) {
 		(*markdowneditor.State)(nil).Dismiss()
 		(*markdowneditor.State)(nil).Dismiss()

@@ -1,6 +1,6 @@
 # AI Inline Edit
 
-`ui/inlineedit` adds a rewrite prompt to a native text selection and presents a
+`x/inlineedit` adds a rewrite prompt to a native text selection and presents a
 prepared proposal in the same sentence. The person can stop, edit the instruction,
 retry, accept or discard. It composes [Text Diff](text-diff.md), existing
 [input](input.md), [button](button.md) and [surface](surface.md) controls.
@@ -16,9 +16,9 @@ package example
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/inlineedit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
+	"github.com/mira-lake/mila-ui/x/inlineedit"
 )
 
 type Editor struct {
@@ -173,4 +173,4 @@ values, so typing does not regenerate its syntax tree.
 
 The Web SDK draws to a canvas. See [Web accessibility support](../architecture/publish-web.md#web-accessibility-support).
 
-[Implementation](../../ui/inlineedit)
+[Implementation](../../x/inlineedit)

@@ -79,7 +79,7 @@ follow window theme changes. Supply explicit `Color` values when category
 colors must stay fixed across reordering. Colors identify categories, while text
 conveys quantities, labels and warning states. Native text wraps in narrow hosts.
 Numbers use tabular font features and compact `k` notation above 1,000; hosts that
-need exact formatted counts can use `meter.ContextAmount` or `status.StableValue` separately.
+need exact formatted counts can use `meter.ContextAmount` or `descriptions.Statistic` separately.
 
 ## Inspection and motion
 

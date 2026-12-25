@@ -11,8 +11,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
-	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
 
 const speechBubbleInlineTagsID = "speech-bubble-inline-tags"
@@ -68,7 +68,7 @@ func speechBubbleInlineSample(locale string, long bool) (string, []speechbubble.
 	}{
 		{"cmd-review", "/review", speechbubble.TagCommand, galleryText(locale, "bubbleInlineDetailCommand")},
 		{"skill-visual", "$visual-review", speechbubble.TagSkill, galleryText(locale, "bubbleInlineDetailSkill")},
-		{"ref-file", "@ui/speechbubble/inlinetag.go", speechbubble.TagReference, galleryText(locale, "bubbleInlineDetailFile")},
+		{"ref-file", "@x/speechbubble/inlinetag.go", speechbubble.TagReference, galleryText(locale, "bubbleInlineDetailFile")},
 		{"ref-dir", "@internal/gallery/", speechbubble.TagReference, galleryText(locale, "bubbleInlineDetailDir")},
 		{"att-image", imgToken, speechbubble.TagAttachment, galleryText(locale, "bubbleInlineDetailImage")},
 		{"att-paste", pasteToken, speechbubble.TagAttachment, galleryText(locale, "bubbleInlineDetailPaste")},

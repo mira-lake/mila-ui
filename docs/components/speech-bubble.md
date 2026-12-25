@@ -1,6 +1,6 @@
 # Speech Bubble
 
-`ui/speechbubble` presents a message as a softly elevated, rounded surface with
+`x/speechbubble` presents a message as a softly elevated, rounded surface with
 metadata and independent actions underneath. The gallery places it under
 **AI Conversation → Speech Bubbles**:
 
@@ -66,7 +66,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/speechbubble"
+	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
 
 func View() {
@@ -299,4 +299,4 @@ displaying `Detail` tooltips on hover. Long messages with inline tags share the
 same `PreviewLines` / `Expanded` disclosure: collapsed chips are inert and
 unfocusable until expanded.
 
-[Implementation](../../ui/speechbubble)
+[Implementation](../../x/speechbubble)

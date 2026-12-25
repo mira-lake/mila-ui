@@ -46,7 +46,7 @@ func TestStatusDynamicThemedAndSymbolicColors(t *testing.T) {
 					},
 					ShowLegend: true,
 				})
-				status.CompositionBar(100.0, []status.CompositionPart{
+				status.CompositionTrack(100.0, []status.CompositionPart{
 					{Amount: 40, Color: s.Palette.Accent, Text: "Used 40%"},
 					{Amount: 20, Color: s.Palette.Danger, Text: "Error 20%"},
 				}, status.CompositionOptions{Fallback: prop.Str("Invalid")})
@@ -74,8 +74,8 @@ func TestStatusDynamicThemedAndSymbolicColors(t *testing.T) {
 
 	scopedTheme.Set(blackTheme)
 	tt.Frame()
-	if !tt.HasText("Used 40%") {
-		t.Fatal("composition legend missing after pure-black theme switch")
+	if !tt.HasText("Building") {
+		t.Fatal("status indicator missing after pure-black theme switch")
 	}
 }
 
@@ -99,9 +99,8 @@ func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(4)).Children(func() {
 				// Typed-nil and nil generic sources must never panic or report StaticEffects.
 				status.SaveFeedback(nilSaveFn, nilStrSig)
-				status.CompositionBar(nilFloatSig, nilPartsSig, status.CompositionOptions{})
+				status.CompositionTrack(nilFloatSig, nilPartsSig, status.CompositionOptions{})
 				status.CompositionTrack(100.0, nilPartsFn, status.CompositionOptions{Fallback: prop.Str("Fallback")})
-				status.Kbd(nilStrSig)
 
 				markerHost := ui.Box().Style(s.Size(20, 20))
 				status.Symbol(markerHost, nilStateFn, status.SymbolOptions{Size: 16})
@@ -119,22 +118,11 @@ func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 				status.TaskMarker(func() status.State { return status.Done }, status.TaskMarkerOptions{
 					Text: prop.Str("2"),
 				})
-				status.CompositionBar(
+				status.CompositionTrack(
 					func() float64 { return 100 },
 					func() []status.CompositionPart { return staticParts },
 					status.CompositionOptions{Fallback: prop.Str("None")},
 				)
-				status.StableValue(func() string { return "42" }, status.ValueOptions{
-					Label:   prop.Str("Metric"),
-					Known:   prop.True,
-					Detail:  prop.Str("Exact"),
-					Quality: prop.Str("Observed"),
-				})
-				status.LocalFeedback(func() string { return "Failed" }, status.LocalFeedbackOptions{
-					Detail:      prop.Str("Timeout"),
-					ActionLabel: prop.Str("Retry"),
-					OnAction:    func() {},
-				})
 				status.Bar(func() []status.BarSegment { return staticSegs }, status.BarOptions{
 					Label:      prop.Str("Const bar"),
 					Inspection: insp,
@@ -150,7 +138,7 @@ func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 	tt := h.Tester
 
 	tt.Frame()
-	if !tt.HasText("Half") || !tt.HasText("42") {
+	if !tt.HasText("Constant indicator") {
 		t.Fatalf("expected constant-closure content rendered, got texts %v", tt.Texts())
 	}
 }
@@ -168,11 +156,7 @@ func TestStatusInPlaceSliceMutation(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(8)).Children(func() {
-			status.StableValue("DynamicVal", status.ValueOptions{
-				Label: prop.Str("DynamicLabel"),
-				Known: prop.True,
-			})
-			status.CompositionBar(100.0, partsSig, status.CompositionOptions{Fallback: prop.Str("Invalid")})
+			status.CompositionTrack(100.0, partsSig, status.CompositionOptions{Fallback: prop.Str("Invalid")})
 			status.Bar(segsSig, status.BarOptions{
 				Label:      prop.Str("DynamicBar"),
 				ShowLegend: true,
@@ -182,16 +166,12 @@ func TestStatusInPlaceSliceMutation(t *testing.T) {
 	}, testkit.WithSize(420, 340))
 	tt := h.Tester
 
-	if !tt.HasText("DynamicLabel") || !tt.HasText("DynamicVal") {
-		t.Fatalf("ValueOptions content missing: texts=%v", tt.Texts())
-	}
-	if !tt.HasText("Initial 30%") {
-		t.Fatalf("initial composition part missing: %v", tt.Texts())
+	if tt.HasText("Invalid") {
+		t.Fatalf("valid initial composition track rendered fallback: %v", tt.Texts())
 	}
 
 	// Mutate backing slices in-place and notify without changing slice header.
-	partsBacking[0].Amount = 75
-	partsBacking[0].Text = "Mutated 75%"
+	partsBacking[0].Amount = 150
 	partsSig.Set(partsBacking)
 
 	segsBacking[0].Status = status.BarOutage
@@ -199,8 +179,8 @@ func TestStatusInPlaceSliceMutation(t *testing.T) {
 	segsSig.Set(segsBacking)
 	tt.Frame()
 
-	if !tt.HasText("Mutated 75%") || tt.HasText("Initial 30%") {
-		t.Fatalf("in-place composition slice mutation did not propagate: %v", tt.Texts())
+	if !tt.HasText("Invalid") {
+		t.Fatalf("in-place composition slice mutation did not propagate to CompositionTrack: %v", tt.Texts())
 	}
 }
 
@@ -272,75 +252,6 @@ func TestStatusSubtreeRTLPurePaintAndZeroIdleFrames(t *testing.T) {
 	}
 }
 
-func TestLocalFeedbackZeroFrameAncestorDisableAndRemountSwap(t *testing.T) {
-	ancDis := ui.NewSignal(false)
-	calls := []string{}
-	stage := ui.NewSignal(1)
-
-	h := testkit.New(t, func() {
-		ui.Column().Disabled(ancDis).Style(s.Padding(12), s.Gap(8)).Children(func() {
-			ui.DynamicOn(stage.Get, func(n int) {
-				tag := "first"
-				switch n {
-				case 2:
-					tag = "second"
-				case 3:
-					tag = "third"
-				}
-				status.LocalFeedback("Disconnected", status.LocalFeedbackOptions{
-					ActionLabel: prop.Str("Reconnect"),
-					OnAction:    func() { calls = append(calls, tag) },
-				})
-			})
-		})
-	}, testkit.WithSize(360, 180))
-	tt := h.Tester
-
-	r, ok := tt.Find("Reconnect")
-	if !ok {
-		t.Fatal("recovery button missing")
-	}
-	center := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
-
-	// Press down -> disable ancestor with ZERO Frame() in between -> release.
-	tt.MoveTo(center)
-	tt.Press(center, 0)
-	ancDis.Set(true)
-	tt.Release(center)
-	if len(calls) != 0 {
-		t.Fatalf("zero-frame ancestor disable still fired recovery action: %v", calls)
-	}
-
-	// Re-enable, abort release off-element, then verify keyboard Space still works.
-	ancDis.Set(false)
-	tt.Frame()
-	tt.MoveTo(center)
-	tt.Press(center, 0)
-	tt.Release(ui.Point{X: 350, Y: 170})
-	if len(calls) != 0 {
-		t.Fatalf("off-element release fired recovery action: %v", calls)
-	}
-
-	// Remount with new callback and verify keyboard activation calls new closure once.
-	stage.Set(2)
-	tt.Frame()
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeySpace)
-	if len(calls) != 1 || calls[0] != "second" {
-		t.Fatalf("keyboard activation after swap/abort = %v, want [second]", calls)
-	}
-
-	// Remount again and click: invokes newest closure exactly once.
-	stage.Set(3)
-	tt.Frame()
-	if err := tt.Click("Reconnect"); err != nil {
-		t.Fatal(err)
-	}
-	if len(calls) != 2 || calls[1] != "third" {
-		t.Fatalf("click after closure swap = %v, want [second third]", calls)
-	}
-}
-
 func TestBarLegendDynamicOnInspectionSwapCancelsInFlightPress(t *testing.T) {
 	inspA := &status.BarInspection{}
 	inspB := &status.BarInspection{}
@@ -384,24 +295,6 @@ func TestBarLegendDynamicOnInspectionSwapCancelsInFlightPress(t *testing.T) {
 }
 
 func TestStatusDisabledContracts(t *testing.T) {
-	t.Run("LocalFeedback", func(t *testing.T) {
-		calls := 0
-		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
-			Build: func() ui.Element {
-				return status.LocalFeedback("Sync paused", status.LocalFeedbackOptions{
-					ActionLabel: prop.Str("Retry"),
-					OnAction:    func() { calls++ },
-				})
-			},
-			Trigger: func(h *testkit.Harness) {
-				if r, ok := h.Find("Retry"); ok {
-					h.ClickRect(r)
-				}
-			},
-			Fires: func() int { return calls },
-		})
-	})
-
 	t.Run("BarLegend", func(t *testing.T) {
 		insp := &status.BarInspection{}
 		lbl := status.DefaultBarStatuses()[0].Label

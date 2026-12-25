@@ -59,8 +59,6 @@ type FileSnapshot struct {
 	Writable bool
 	// Outside reports that the file lies outside the primary workspace under a read-only grant.
 	Outside bool
-	// Media carries preview metadata and image content when Kind is image.
-	Media markdownpkg.MediaItem
 }
 
 // FileRead identifies one read attempt for the original document and window.
