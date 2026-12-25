@@ -3,6 +3,7 @@ package divider_test
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"strings"
 	"testing"
 
@@ -475,4 +476,71 @@ func TestDividerTabOrderMatchesVisualOrderAcrossVariantsAndAlignments(t *testing
 			})
 		}
 	}
+}
+
+func TestDividerInfiniteLengthEmptyDynamicTextAndLocalTheme(t *testing.T) {
+	t.Run("infinite length falls back to fill", func(t *testing.T) {
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(180), s.Height(80)).Children(func() {
+				divider.Divider(divider.Options{Length: float32(math.Inf(1))}).Label("Inf rule")
+			})
+		}, testkit.WithSize(200, 100))
+		sep := h.MustAccessByRole(ui.RoleSeparator, "Inf rule")
+		if math.IsInf(float64(sep.Bounds.W), 0) || sep.Bounds.W <= 0 || sep.Bounds.W > 180.5 {
+			t.Fatalf("infinite Length produced invalid width: %+v", sep.Bounds)
+		}
+	})
+
+	t.Run("empty dynamic text renders plain rule without gap", func(t *testing.T) {
+		label := ui.NewSignal("")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(160), s.Height(60), s.Padding(8), s.Gap(12)).Children(func() {
+				divider.Divider(divider.Options{Text: label.Get}).Label("Dyn rule")
+				divider.Divider(divider.Options{}).Label("Ref rule")
+			})
+		}, testkit.WithSize(180, 72), testkit.WithMode(theme.AppearanceLight))
+
+		img := h.Image()
+		ref := h.MustAccessByRole(ui.RoleSeparator, "Ref rule")
+		wantEdge := img.RGBAAt(int(ref.Bounds.X+ref.Bounds.W/2), int(ref.Bounds.Y))
+		dyn := h.MustAccessByRole(ui.RoleGroup, "Dyn rule")
+		gotEdge := img.RGBAAt(int(dyn.Bounds.X+dyn.Bounds.W/2), int(dyn.Bounds.Y+dyn.Bounds.H/2))
+		if gotEdge != wantEdge {
+			t.Fatalf("empty dynamic Text left a gap or wrong rule color: got=%v want=%v (bounds=%+v)", gotEdge, wantEdge, dyn.Bounds)
+		}
+
+		label.Set("Today")
+		h.Frame()
+		h.MustAccessByRole(ui.RoleText, "Today")
+	})
+
+	t.Run("local ui.Themed overrides rule color", func(t *testing.T) {
+		light := theme.Resolve(theme.AppearanceLight, false).Native
+		dark := theme.Resolve(theme.AppearanceDark, false).Native
+		darkEdge := theme.Resolve(theme.AppearanceDark, false).Border.Subtle
+		scoped := ui.NewSignal(light)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(160), s.Height(80), s.Background(s.RGB(0, 0, 0)), s.Gap(8)).Children(func() {
+				ui.Themed(scoped).Style(s.Width(160), s.Background(s.RGB(0, 0, 0))).Children(func() {
+					divider.Divider(divider.Options{}).Label("Scoped rule")
+				})
+				divider.Divider(divider.Options{}).Label("Light rule")
+				ui.Box().Style(s.Width(160), s.Height(1), s.Background(darkEdge)).Label("Dark ref").Role(ui.RoleSeparator)
+			})
+		}, testkit.WithSize(180, 96), testkit.WithMode(theme.AppearanceLight))
+
+		scoped.Set(dark)
+		h.Frame()
+		h.Frame()
+		img := h.Image()
+		sep := h.MustAccessByRole(ui.RoleSeparator, "Scoped rule")
+		lightSep := h.MustAccessByRole(ui.RoleSeparator, "Light rule")
+		refSep := h.MustAccessByRole(ui.RoleSeparator, "Dark ref")
+		got := img.RGBAAt(int(sep.Bounds.X+sep.Bounds.W/2), int(sep.Bounds.Y))
+		lightPx := img.RGBAAt(int(lightSep.Bounds.X+lightSep.Bounds.W/2), int(lightSep.Bounds.Y))
+		want := img.RGBAAt(int(refSep.Bounds.X+refSep.Bounds.W/2), int(refSep.Bounds.Y))
+		if got != want || got == lightPx {
+			t.Fatalf("divider inside dynamic dark ui.Themed painted %v, want dark %v (light=%v)", got, want, lightPx)
+		}
+	})
 }

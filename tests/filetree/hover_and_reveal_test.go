@@ -647,3 +647,253 @@ func TestFileTreeRevealSweepExpandsScrollsAndRespectsFiltersAndGuards(t *testing
 		t.Fatalf("Locate(..., false) rescheduled after one period: timers=%d frameReq=%t", h.Timers(), h.FrameRequested())
 	}
 }
+
+func TestFileTreeRetryKeyboardSpaceAfterRejectedPointerRelease(t *testing.T) {
+	dir := &filetree.FileNode{ID: "src", Name: "Source", Path: "/src", Directory: true, Error: "Offline"}
+	st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dir}}
+	reads := 0
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
+			Label:      prop.Str("Files"),
+			HideHeader: true,
+			Height:     160,
+			Read:       func(filetree.FileTreeRead) { reads++ },
+		})
+	}, testkit.WithSize(420, 200), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	retryRect, ok := h.Find("Retry")
+	if !ok {
+		t.Fatal("missing Retry button")
+	}
+	center := retryRect.Center()
+	outside := ui.Point{X: center.X, Y: center.Y + 80}
+	origRef := st.Ref
+	h.PressButton(center, 0, 1)
+	st.Ref.Root = "/other-root"
+	h.MoveTo(outside)
+	h.ReleaseButton(outside, 0)
+	st.Ref = origRef
+	h.Frame()
+	if reads != 0 {
+		t.Fatalf("rejected pointer release triggered read: reads=%d", reads)
+	}
+
+	h.MustFocus("Retry")
+	h.Key(0, ui.KeySpace)
+	h.Frame()
+	if reads != 1 {
+		t.Fatalf("keyboard Space on Retry was swallowed after rejected pointer release: reads=%d", reads)
+	}
+}
+
+func TestHoverTrailingOffscreenIgnoresInputAndSurvivesVirtualization(t *testing.T) {
+	nodes := make([]*filetree.FileNode, 24)
+	for i := range nodes {
+		nodes[i] = &filetree.FileNode{
+			ID:   fmt.Sprintf("f%02d", i),
+			Name: fmt.Sprintf("file-%02d.go", i),
+			Path: fmt.Sprintf("/file-%02d.go", i),
+		}
+	}
+	st := filetree.State{Ref: fileTestRef(), Nodes: nodes}
+	var hoverClicks []string
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
+			Label:      prop.Str("Files"),
+			HideHeader: true,
+			Height:     140,
+			HoverTrailing: func(item filetree.Item) bool {
+				button.IconButton("Act "+item.ID, icons.Plus(), button.Style{
+					Variant: button.Quiet, Size: button.Mini,
+				}).Style(s.Width(28), s.Height(24)).OnClick(func() {
+					hoverClicks = append(hoverClicks, item.ID)
+				})
+				return true
+			},
+		})
+	}, testkit.WithSize(320, 160), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	r0 := h.MustAccessByRole(ui.RoleTreeItem, "file-00.go")
+	h.ClickAt(ui.Point{X: r0.Bounds.X + 40, Y: r0.Bounds.Center().Y})
+	h.Frame()
+	actBefore := h.MustAccessByRole(ui.RoleButton, "Act f00")
+
+	// Scroll DOWN (+dy) so f00 leaves the viewport while tree focus stays on cursor f00.
+	treePt := ui.Point{X: 100, Y: 70}
+	h.Scroll(treePt, 0, 1200)
+	h.Frame()
+	if h.HasText("file-00.go") {
+		t.Fatal("file-00.go did not scroll out of viewport")
+	}
+	if actOff, ok := h.AccessByRole(ui.RoleButton, "Act f00"); ok {
+		t.Fatalf("offscreen HoverTrailing button remained exposed in access tree at %+v", actOff.Bounds)
+	}
+
+	// Scrolling back up must re-anchor Act f00 onto the remounted file-00.go row.
+	h.Scroll(treePt, 0, -1200)
+	h.Frame()
+	h.Frame()
+	actRestored, ok := h.AccessByRole(ui.RoleButton, "Act f00")
+	if !ok {
+		t.Fatal("Act f00 missing after scrolling back to top")
+	}
+	if actRestored.Bounds.X < actBefore.Bounds.X-4 {
+		t.Fatalf("Act f00 failed to re-anchor onto remounted row: before=%+v restored=%+v", actBefore.Bounds, actRestored.Bounds)
+	}
+	h.ClickAt(actRestored.Bounds.Center())
+	h.Frame()
+	if len(hoverClicks) != 1 || hoverClicks[0] != "f00" {
+		t.Fatalf("restored Act f00 click failed: %v", hoverClicks)
+	}
+
+	// Return focus to tree on f00, scroll down again, and click the former overlay location;
+	// offscreen overlay must ignore pointer input.
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
+	h.Scroll(treePt, 0, 1200)
+	h.Frame()
+	h.ClickAt(actBefore.Bounds.Center())
+	h.Frame()
+	if len(hoverClicks) != 1 {
+		t.Fatalf("offscreen HoverTrailing button intercepted click at %v: %v", actBefore.Bounds.Center(), hoverClicks)
+	}
+}
+
+func TestHoverTrailingShortListOneRowScrollAndSettle(t *testing.T) {
+	// Six compact 24px rows in a 120px tree (5 visible + 1 overflow) keep all
+	// rows mounted within overscan=2 while scrolling one row offscreen.
+	nodes := make([]*filetree.FileNode, 6)
+	for i := range nodes {
+		nodes[i] = &filetree.FileNode{
+			ID:   fmt.Sprintf("f%02d", i),
+			Name: fmt.Sprintf("file-%02d.go", i),
+			Path: fmt.Sprintf("/file-%02d.go", i),
+		}
+	}
+	st := filetree.State{Ref: fileTestRef(), Nodes: nodes}
+	var hoverClicks []string
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
+			Label:      prop.Str("Files"),
+			HideHeader: true,
+			Density:    filetree.FileTreeDensityCompact,
+			Height:     120,
+			HoverTrailing: func(item filetree.Item) bool {
+				button.IconButton("Act "+item.ID, icons.Plus(), button.Style{
+					Variant: button.Quiet, Size: button.Mini,
+				}).Style(s.Width(28), s.Height(24)).OnClick(func() {
+					hoverClicks = append(hoverClicks, item.ID)
+				})
+				return true
+			},
+		})
+	}, testkit.WithSize(320, 140), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	// Select row 1 (stays visible after 1-row scroll) and verify overlay tracks committed geometry and settles.
+	r1 := h.MustAccessByRole(ui.RoleTreeItem, "file-01.go")
+	h.ClickAt(ui.Point{X: r1.Bounds.X + 40, Y: r1.Bounds.Center().Y})
+	h.Frame()
+	act1Before := h.MustAccessByRole(ui.RoleButton, "Act f01")
+
+	treePt := ui.Point{X: 100, Y: 60}
+	h.Scroll(treePt, 0, 24)
+	h.Frame()
+	h.Frame()
+	r1After := h.MustAccessByRole(ui.RoleTreeItem, "file-01.go")
+	act1After := h.MustAccessByRole(ui.RoleButton, "Act f01")
+	if act1After.Bounds.Y >= act1Before.Bounds.Y-4 || act1After.Bounds.Y < r1After.Bounds.Y-2 || act1After.Bounds.Y > r1After.Bounds.Y+2 {
+		t.Fatalf("Act f01 did not track 1-row scroll: before=%+v after=%+v row=%+v", act1Before.Bounds, act1After.Bounds, r1After.Bounds)
+	}
+	// Once scrolling settles, no further frames must be requested.
+	h.Advance(300 * time.Millisecond)
+	h.Frame()
+	if h.FrameRequested() || h.Animating() {
+		t.Fatalf("hover trailing overlay did not settle after scroll: frame=%v anim=%v", h.FrameRequested(), h.Animating())
+	}
+
+	// Scroll back to top, focus row 0, then scroll down 1 row so row 0 exits viewport without unmounting.
+	h.Scroll(treePt, 0, -24)
+	h.Frame()
+	h.Frame()
+	r0 := h.MustAccessByRole(ui.RoleTreeItem, "file-00.go")
+	h.ClickAt(ui.Point{X: r0.Bounds.X + 40, Y: r0.Bounds.Center().Y})
+	h.Frame()
+	act0Before := h.MustAccessByRole(ui.RoleButton, "Act f00")
+
+	h.Scroll(treePt, 0, 24)
+	h.Frame()
+	h.Frame()
+	if act0Off, ok := h.AccessByRole(ui.RoleButton, "Act f00"); ok {
+		t.Fatalf("short-list 1-row scroll left Act f00 exposed over row 1 at %+v", act0Off.Bounds)
+	}
+	h.ClickAt(act0Before.Bounds.Center())
+	h.Frame()
+	if len(hoverClicks) != 0 {
+		t.Fatalf("offscreen Act f00 intercepted click after 1-row scroll: %v", hoverClicks)
+	}
+}
+
+func TestHoverTrailingHeldKeepFocusButtonCanceledWhenScrolledOffscreen(t *testing.T) {
+	nodes := make([]*filetree.FileNode, 24)
+	for i := range nodes {
+		nodes[i] = &filetree.FileNode{
+			ID:   fmt.Sprintf("f%02d", i),
+			Name: fmt.Sprintf("file-%02d.go", i),
+			Path: fmt.Sprintf("/file-%02d.go", i),
+		}
+	}
+	st := filetree.State{Ref: fileTestRef(), Nodes: nodes}
+	var hoverClicks []string
+	var act0Btn ui.Element
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
+			Label:      prop.Str("Files"),
+			HideHeader: true,
+			Height:     140,
+			HoverTrailing: func(item filetree.Item) bool {
+				b := button.IconButton("Act "+item.ID, icons.Plus(), button.Style{
+					Variant: button.Quiet, Size: button.Mini,
+				}).KeepFocus().Style(s.Width(28), s.Height(24)).OnClick(func() {
+					hoverClicks = append(hoverClicks, item.ID)
+				})
+				if item.ID == "f00" {
+					act0Btn = b
+				}
+				return true
+			},
+		})
+	}, testkit.WithSize(320, 160), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	r0 := h.MustAccessByRole(ui.RoleTreeItem, "file-00.go")
+	h.ClickAt(ui.Point{X: r0.Bounds.X + 40, Y: r0.Bounds.Center().Y})
+	h.Frame()
+	act0 := h.MustAccessByRole(ui.RoleButton, "Act f00")
+
+	// Hold primary press on KeepFocus hover action (tree keeps focus on f00),
+	// scroll f00 offscreen while still held, then release at the hidden button's
+	// current layout position; Disabled(ovHidden) must have canceled capture.
+	pt := act0.Bounds.Center()
+	h.PressButton(pt, 0, 1)
+	h.Scroll(ui.Point{X: 100, Y: 70}, 0, 1200)
+	h.Frame()
+	h.Frame()
+	releasePt := pt
+	if act0Btn.Valid() {
+		if lb := act0Btn.LayoutBounds(); lb.W > 0 && lb.H > 0 {
+			releasePt = lb.Center()
+		}
+	}
+	h.ReleaseButton(releasePt, 0)
+	h.Frame()
+	if len(hoverClicks) != 0 {
+		t.Fatalf("captured press on offscreen KeepFocus HoverTrailing button fired after scroll (release=%v): %v", releasePt, hoverClicks)
+	}
+}

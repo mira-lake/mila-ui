@@ -853,8 +853,8 @@ func mountEditor(
 		env.removeBtns = nil
 		if st.env == env {
 			st.env = nil
+			st.core.ResetOnUnmount()
 		}
-		st.core.ResetOnUnmount()
 	})
 
 	return root

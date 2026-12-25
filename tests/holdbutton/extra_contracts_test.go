@@ -597,3 +597,79 @@ func TestMyGo1HoldButtonContracts(t *testing.T) {
 		}
 	})
 }
+
+func TestHoldButtonDisableMidHoldResetsVisualAndRetractState(t *testing.T) {
+	const duration = 200 * time.Millisecond
+	disabled := ui.NewSignal(false)
+	busy := ui.NewSignal(false)
+	confirmed := ui.NewSignal(false)
+	calls := 0
+	var ctx *ui.Context
+	tt := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.Row().Style(s.Padding(12), s.Gap(12)).Disabled(disabled).Children(func() {
+			holdbutton.Button(confirmed, "Delete", holdbutton.Options{
+				Duration:  duration,
+				Style:     button.Style{Variant: button.Danger, Busy: busy.Get},
+				OnConfirm: func() { calls++ },
+			})
+		})
+	}, testkit.WithSize(360, 80), testkit.WithMode(theme.AppearanceLight))
+
+	// 1. Disabling mid-hold must clear active motion and settle back to idle after re-enable.
+	idlePix := bytes.Clone(tt.Image().Pix)
+	tt.Key(0, ui.KeyTab)
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(duration / 2)
+	disabled.Set(true)
+	tt.KeyRelease(0, ui.KeySpace)
+	tt.Frame()
+	if testkit.MotionPending(tt) {
+		t.Fatalf("mid-hold disable left motion pending: frame=%t anim=%t timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
+	}
+	disabled.Set(false)
+	tt.Frame()
+	tt.Frame()
+	if !bytes.Equal(idlePix, tt.Image().Pix) {
+		t.Fatal("re-enabling after mid-hold disable retained stale active hold visual")
+	}
+
+	// 2. Canceling the confirm turn via Busy on the exact deadline tick must not
+	// leave firedThisTurn stuck and suppress subsequent retract animations.
+	tt.Key(0, ui.KeyTab)
+	startAt := ctx.Now()
+	tt.KeyPress(0, ui.KeySpace)
+	if rem := startAt.Add(duration).Sub(ctx.Now()); rem > 0 {
+		ctx.After(rem, func() { busy.Set(true) })
+	} else {
+		busy.Set(true)
+	}
+	tt.Advance(duration)
+	tt.KeyRelease(0, ui.KeySpace)
+	tt.Frame()
+	if calls != 0 || confirmed.Peek() {
+		t.Fatalf("expected busy confirm to cancel cleanly: calls=%d confirmed=%v", calls, confirmed.Peek())
+	}
+
+	busy.Set(false)
+	tt.Frame()
+	if !tt.Focused("Delete") {
+		tt.Key(0, ui.KeyTab)
+	}
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(duration / 2)
+	tt.KeyRelease(0, ui.KeySpace)
+	tt.Frame()
+	retractPrev := bytes.Clone(tt.Image().Pix)
+	retractSteps := 0
+	for range 6 {
+		tt.Advance(time.Second / 60)
+		if !bytes.Equal(retractPrev, tt.Image().Pix) {
+			retractSteps++
+			copy(retractPrev, tt.Image().Pix)
+		}
+	}
+	if retractSteps < 2 {
+		t.Fatalf("retract animation was suppressed after canceled confirm turn: changing frames=%d", retractSteps)
+	}
+}
