@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -703,5 +705,108 @@ func TestComposerToolbarCatalogCardFitsWithoutClipping(t *testing.T) {
 		if rect.W <= 0 || rect.H <= 0 || rect.Y+rect.H > previewH+4 {
 			t.Fatalf("control %q clipped in 300-DIP Composer-04 catalog card: rect=%+v previewH=%v", lbl, rect, previewH)
 		}
+	}
+}
+
+func TestComposerActionGuardsMidPressDisableFocusAndWindowState(t *testing.T) {
+	disabled := ui.NewSignal(false)
+	ignore := ui.NewSignal(false)
+	var focusableClicks, keepFocusClicks int
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Padding(16), style.Gap(8)).Disabled(disabled).IgnoreInput(ignore).Children(func() {
+			composerAction(button.Button("Primary action", button.Options{
+				Style: button.Style{Size: button.Small},
+			}).Key("primary"), func() {
+				focusableClicks++
+			})
+			composerAction(button.Button("Keep focus action", button.Options{
+				Style: button.Style{Size: button.Small},
+			}).Key("keep-focus").KeepFocus(), func() {
+				keepFocusClicks++
+			})
+		})
+	}, 360, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+
+	primary, ok := tt.AccessByRole(ui.RoleButton, "Primary action")
+	if !ok {
+		t.Fatal("missing Primary action button")
+	}
+	keepFocus, ok := tt.AccessByRole(ui.RoleButton, "Keep focus action")
+	if !ok {
+		t.Fatal("missing Keep focus action button")
+	}
+
+	// 1. Secondary button capture steal onto Primary action must not fire.
+	for _, secondary := range []int{1, 2} {
+		tt.PressButton(keepFocus.Bounds.Center(), 0, 1)
+		tt.PressButton(primary.Bounds.Center(), secondary, 1)
+		tt.ReleaseButton(primary.Bounds.Center(), 0)
+		tt.ReleaseButton(primary.Bounds.Center(), secondary)
+		if focusableClicks != 0 {
+			t.Fatalf("secondary button %d stole click on Primary action", secondary)
+		}
+	}
+
+	// 2. Mid-press ancestor disable/re-enable (without intervening layout frame) on KeepFocus button must not resurrect click.
+	tt.Press(keepFocus.Bounds.Center(), 0)
+	disabled.Set(true)
+	ui.Flush()
+	disabled.Set(false)
+	ui.Flush()
+	tt.Release(keepFocus.Bounds.Center())
+	if keepFocusClicks != 0 {
+		t.Fatalf("mid-press disable/re-enable resurrected KeepFocus click (%d)", keepFocusClicks)
+	}
+
+	// 3. Mid-press IgnoreInput suppression must cancel the release.
+	tt.Press(keepFocus.Bounds.Center(), 0)
+	ignore.Set(true)
+	ui.Flush()
+	tt.Release(keepFocus.Bounds.Center())
+	ignore.Set(false)
+	tt.Frame()
+	if keepFocusClicks != 0 {
+		t.Fatalf("mid-press IgnoreInput(true) still fired KeepFocus click (%d)", keepFocusClicks)
+	}
+
+	// 4. Mid-press focus loss via Tab must cancel the press.
+	tt.Press(primary.Bounds.Center(), 0)
+	tt.Key(0, ui.KeyTab)
+	tt.Release(primary.Bounds.Center())
+	if focusableClicks != 0 {
+		t.Fatalf("mid-press Tab focus loss still fired click (%d)", focusableClicks)
+	}
+
+	// 5. Inactive or hidden window suppresses activation.
+	tt.SetWindowActive(false)
+	tt.ClickAt(primary.Bounds.Center())
+	if focusableClicks != 0 {
+		t.Fatalf("inactive window fired composerAction (%d)", focusableClicks)
+	}
+	tt.SetWindowActive(true)
+	tt.SetWindowHidden(true)
+	if err := tt.Focus("Primary action"); err == nil {
+		tt.Key(0, ui.KeyEnter)
+	}
+	if focusableClicks != 0 {
+		t.Fatalf("hidden window fired composerAction (%d)", focusableClicks)
+	}
+	tt.SetWindowHidden(false)
+	tt.Frame()
+
+	// 6. Normal click, KeepFocus click, Enter, and Space all work cleanly.
+	tt.ClickAt(primary.Bounds.Center())
+	tt.ClickAt(keepFocus.Bounds.Center())
+	if focusableClicks != 1 || keepFocusClicks != 1 {
+		t.Fatalf("normal clicks failed: primary=%d keepFocus=%d", focusableClicks, keepFocusClicks)
+	}
+	if err := tt.Focus("Primary action"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeySpace)
+	if focusableClicks != 3 {
+		t.Fatalf("keyboard activation failed: primary=%d, want 3", focusableClicks)
 	}
 }
