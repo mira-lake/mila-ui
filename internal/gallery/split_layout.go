@@ -66,7 +66,8 @@ func newCodeLayoutDemo() codeLayoutDemo {
 		Navigation: ui.NewSignal(float32(280)), Tool: ui.NewSignal(float32(340)),
 		NavigationClosed: ui.NewSignal(false), ToolClosed: ui.NewSignal(false),
 		CardsClosed: ui.NewSignal(false), CompactCards: ui.NewSignal(false),
-		DragCollapse: ui.NewSignal(false), NarrowPane: ui.NewSignal(uint8(shell.PaneConversation)), ToolID: ui.NewSignal(0),
+		DragCollapse: ui.NewSignal(false), Maximized: ui.NewSignal(false),
+		NarrowPane: ui.NewSignal(uint8(shell.PaneConversation)), ToolID: ui.NewSignal(0),
 	}
 }
 
