@@ -151,6 +151,13 @@ func (s *inputScanner) walkPublicPackageDirs(visit func(dir string, entries []fs
 	return nil
 }
 
+func skipPublicPackageSubdir(name string, isRoot bool) bool {
+	if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "testdata" || name == "internal" {
+		return true
+	}
+	return !isRoot && name == "svg"
+}
+
 func (s *inputScanner) walkPublicPackageDir(dir string, isRoot bool, visit func(dir string, entries []fs.DirEntry) error) error {
 	entries, err := fs.ReadDir(s.source, dir)
 	if err != nil {
@@ -162,6 +169,9 @@ func (s *inputScanner) walkPublicPackageDir(dir string, isRoot bool, visit func(
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() {
+			if skipPublicPackageSubdir(name, isRoot) {
+				continue
+			}
 			if err := s.walkPublicPackageDir(s.join(dir, name), false, visit); err != nil {
 				return err
 			}

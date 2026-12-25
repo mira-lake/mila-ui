@@ -350,12 +350,12 @@ func TestPathPickerHistoryDismissesDialog(t *testing.T) {
 			if !d.DialogOpen.Peek() {
 				t.Fatal("dialog did not open")
 			}
-			s.RestoreBrowserHistory("#components?q=PathPicker")
+			s.RestoreBrowserLocation("#components?q=PathPicker")
 			tt.Frame()
 			if d.DialogOpen.Peek() {
 				t.Fatal("dialog stayed open after leaving the page")
 			}
-			s.RestoreBrowserHistory(route)
+			s.RestoreBrowserLocation(route)
 			tt.Frame()
 			if d.DialogOpen.Peek() {
 				t.Fatal("history navigation reopened the previous dialog")

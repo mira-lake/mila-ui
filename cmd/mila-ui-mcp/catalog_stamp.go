@@ -122,21 +122,6 @@ func (c *catalogCache) readAt(source fs.FS, now time.Time) (*componentCatalog, e
 }
 
 func (c *catalogCache) refresh(source fs.FS, codeHit, guideHit bool) error {
-	if c.catalog != nil && !codeHit {
-		s := newInputScanner(source, false)
-		_, version, err := s.scanCode()
-		if err != nil {
-			return err
-		}
-		codeHit = c.version.code == version.code
-		if codeHit && !guideHit {
-			_, digest, err := s.scanGuides()
-			if err != nil {
-				return err
-			}
-			guideHit = digest == c.version.guides
-		}
-	}
 	if codeHit {
 		if guideHit {
 			return nil
@@ -152,12 +137,28 @@ func (c *catalogCache) refresh(source fs.FS, codeHit, guideHit bool) error {
 		c.version.guides = digest
 		return nil
 	}
-	in, version, err := scanCatalogInputs(source, true)
+	s := newInputScanner(source, true)
+	in, version, err := s.scanCode()
 	if err != nil {
 		return err
 	}
-	if c.catalog != nil && c.version == version {
+	if c.catalog != nil && c.version.code == version.code {
+		if guideHit {
+			return nil
+		}
+		guides, digest, err := s.scanGuides()
+		if err != nil || digest == c.version.guides {
+			return err
+		}
+		updated := *c.catalog
+		updated.guides = buildGuideCatalog(guides, updated.modules)
+		c.catalog = &updated
+		c.version.guides = digest
 		return nil
+	}
+	in.guides, version.guides, err = s.scanGuides()
+	if err != nil {
+		return err
 	}
 	catalog, err := in.build()
 	if err != nil {

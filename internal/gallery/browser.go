@@ -43,7 +43,6 @@ type browserState struct {
 	NavigationOpen                                           bool
 	AppearanceDrawerOpen                                     bool
 	AppearanceDrawerScroll                                   *ui.ScrollState
-	PreviewCount                                             int
 	Images                                                   map[int]ui.ImageSource
 	ImageDark                                                bool
 	History                                                  []string
@@ -56,7 +55,6 @@ type browserState struct {
 	HasDocOverride                                           bool
 	DocOverridePage                                          int
 	ModuleStageOnly, ModuleStageHidden                       bool
-	CatalogPreviewHidden                                     bool
 	deferringCode                                            bool
 	deferredCode                                             []deferredCodeEntry
 	copyEpoch                                                uint64
@@ -67,11 +65,11 @@ type browserState struct {
 	InteractedCatalogCards                                   map[int]bool
 	CatalogCardHandles                                       map[int]*catalogCardHandles
 	CatalogRowHeights                                        map[catalogRowKey]float32
-	catalogFilterHeight                                      float32
 	catalogLastViewportH                                     float32
 	catalogPlan                                              catalogLayoutPlan
+	catalogPlanKey                                           catalogPlanCacheKey
+	catalogTileScratch                                       []catalogTile
 	CatalogMountedRows                                       []catalogMountedRow
-	CatalogLayoutColumns                                     int
 	CatalogLayoutWidth                                       float32
 	CatalogLayoutLocale                                      string
 	CatalogLayoutQuery, CatalogLayoutCategory                string
@@ -88,7 +86,6 @@ type browserState struct {
 
 	focusDocumentPending bool
 	Palette              commandpalette.State
-	paletteMounted       bool
 	paletteItems         []commandpalette.Item
 	paletteLocale        string
 	paletteMode          uitheme.AppearanceMode
@@ -98,6 +95,14 @@ type browserState struct {
 type catalogRowKey struct {
 	subKey string
 	row    int
+}
+
+type catalogPlanCacheKey struct {
+	valid        bool
+	layoutRev    uint64
+	measurements uint64
+	columns      int
+	base         float32
 }
 
 type catalogMountedRow struct {
@@ -174,6 +179,13 @@ func (s *State) leaveCurrentView() {
 	s.Browser.init()
 	s.Recorders.stopMicrophones()
 	s.closeImageViewers()
+	if s.Browser.Palette.Open != nil && s.Browser.Palette.Open.Peek() {
+		s.Browser.Palette.Open.Set(false)
+	}
+	if s.Browser.AppearanceDrawerOpen {
+		s.Browser.AppearanceDrawerOpen = false
+		s.drawerChanged()
+	}
 	s.Browser.copyEpoch++
 	s.Browser.OriginalSizeOpen = false
 	s.Browser.RestoreOriginalSizeFocus = false
@@ -202,15 +214,6 @@ func (s *State) BrowserLocation() string {
 
 // RestoreBrowserLocation opens an explicit location and reveals its destination.
 func (s *State) RestoreBrowserLocation(fragment string) {
-	s.restoreBrowserLocation(fragment, false)
-}
-
-// RestoreBrowserHistory restores a visited route and synchronizes sidebar positioning.
-func (s *State) RestoreBrowserHistory(fragment string) {
-	s.restoreBrowserLocation(fragment, true)
-}
-
-func (s *State) restoreBrowserLocation(fragment string, _ bool) {
 	u, err := url.Parse(strings.TrimPrefix(fragment, "#"))
 	if err != nil {
 		return
@@ -413,7 +416,7 @@ func (s *State) browserGo(delta int) {
 		return
 	}
 	b.HistoryAt = i
-	s.RestoreBrowserHistory(b.History[i])
+	s.RestoreBrowserLocation(b.History[i])
 }
 
 func (s *State) browserView() {

@@ -134,6 +134,11 @@ func (s *State) componentBody(viewportWidth, pad float32, narrow bool) {
 	size := demoSize{max(float32(0), viewportWidth-2*pad), pad, narrow}
 	var container ui.Element
 	if entry.frame == scrollFrame {
+		if entry.Index >= len(s.Scroll) {
+			next := make([]*ui.ScrollState, entry.Index+1)
+			copy(next, s.Scroll)
+			s.Scroll = next
+		}
 		if s.Scroll[entry.Index] == nil {
 			s.Scroll[entry.Index] = ui.NewScrollState()
 		}

@@ -337,9 +337,9 @@ func TestDropzonePickerDropsSupersededResults(t *testing.T) {
 				t.Fatal("picker did not queue its result on the host")
 			}
 			if action == "history" {
-				s.RestoreBrowserHistory("#components?q=FileDropzone")
+				s.RestoreBrowserLocation("#components?q=FileDropzone")
 				tt.Frame()
-				s.RestoreBrowserHistory("#components/FileDropzone-01")
+				s.RestoreBrowserLocation("#components/FileDropzone-01")
 				tt.Frame()
 			} else {
 				mustClick(t, tt, action)
