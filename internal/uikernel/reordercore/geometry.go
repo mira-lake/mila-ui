@@ -127,18 +127,23 @@ func StepAutoScroll(lastTick *time.Time, in AutoScrollInput, cfg AutoScrollConfi
 	dt := cfg.InitDT
 	if lastTick != nil && !lastTick.IsZero() {
 		elapsed := in.Now.Sub(*lastTick)
-		if elapsed < cfg.MinDT {
+		maxDT := cfg.MaxDT
+		if maxDT <= 0 {
+			maxDT = cfg.InitDT
+		}
+		if elapsed < -maxDT {
+			// Large backward clock step (e.g. NTP adjustment): reset pacing
+			// instead of stalling or overflowing Duration arithmetic.
+			dt = cfg.InitDT
+		} else if elapsed < cfg.MinDT {
 			return AutoScrollResult{
 				NextScrollY: in.ScrollY,
 				Wait:        cfg.InitDT - elapsed,
 				Schedule:    true,
 			}
+		} else {
+			dt = min(maxDT, elapsed)
 		}
-		maxDT := cfg.MaxDT
-		if maxDT <= 0 {
-			maxDT = cfg.InitDT
-		}
-		dt = min(maxDT, elapsed)
 	}
 
 	delta := speed * float32(dt.Seconds())
@@ -317,12 +322,6 @@ func AllowedLandingSlot(
 		return from, rawTarget, true
 	}
 	return rawTarget, rawTarget, false
-}
-
-// NeighborShift returns the vertical displacement in DIP for row i when an item
-// moves from from to to with stride step. Non-finite step returns 0.
-func NeighborShift(i, from, to int, step float32) float32 {
-	return kernelbase.NeighborShift(i, from, to, step, false)
 }
 
 // ClampDragVisualY clamps a dragged row's visual top Y to the list span with

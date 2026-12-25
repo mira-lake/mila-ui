@@ -578,3 +578,54 @@ func TestGeometryOverridesVirtualRangesAndSiblingsEdges(t *testing.T) {
 		t.Fatalf("from==to MatchPostCommitSiblings = %v, want Mismatch", got)
 	}
 }
+
+func TestDragRevealNonFiniteOverflowAndExitingRevealGuards(t *testing.T) {
+	nan := float32(math.NaN())
+	inf := float32(math.Inf(1))
+
+	// ClampDragVisualY rejects non-finite pointer/grab inputs.
+	m := SlotModel{Uniform: true, Count: 4, BaseY: 10, Pitch: 30, ItemH: 28}
+	if got := m.ClampDragVisualY(1, nan, 0); math.IsNaN(float64(got)) || math.IsInf(float64(got), 0) {
+		t.Fatalf("ClampDragVisualY(NaN pointer) = %v, want finite", got)
+	}
+	if got := m.ClampDragVisualY(1, 50, inf); math.IsNaN(float64(got)) || math.IsInf(float64(got), 0) {
+		t.Fatalf("ClampDragVisualY(Inf grabOffset) = %v, want finite", got)
+	}
+
+	// NearestLanding handles extreme finite dragTop without int overflow.
+	if got := m.NearestLanding(0, 0, 1e30); got != 3 {
+		t.Fatalf("NearestLanding(dragTop=1e30) = %d, want last slot 3", got)
+	}
+	if got := m.NearestLanding(3, 3, -1e30); got != 0 {
+		t.Fatalf("NearestLanding(dragTop=-1e30) = %d, want first slot 0", got)
+	}
+
+	// RevealTargetY rejects non-finite rect or scroll inputs without returning NaN.
+	vp := Rect{X: 0, Y: 0, W: 200, H: 100}
+	if next, ok := RevealTargetY(vp, Rect{Y: nan, H: 28}, 10, 500, 20, 30); ok || math.IsNaN(float64(next)) {
+		t.Fatalf("RevealTargetY(NaN row.Y) = (%v, %v), want (10, false)", next, ok)
+	}
+	if next, ok := RevealTargetY(vp, Rect{Y: 200, H: 28}, nan, 500, 20, 30); ok || math.IsNaN(float64(next)) {
+		t.Fatalf("RevealTargetY(NaN scrollY) = (%v, %v), want finite false", next, ok)
+	}
+
+	// InspectVirtualTree skips exiting sessions when resolving reveal target.
+	tree := testTree{
+		{
+			id: "p1", open: true,
+			worktrees: []testWorktree{
+				{
+					id: "w1", open: true,
+					sessions: []testSession{
+						{id: "exiting-sess", exiting: true},
+						{id: "live-sess"},
+					},
+				},
+			},
+		},
+	}
+	plan := InspectVirtualTree(tree, false, true, testMetrics, map[NodeID]bool{}, Reveal{ID: "exiting-sess"}, NodeID{}, NodeID{})
+	if plan.RevealFound {
+		t.Fatalf("InspectVirtualTree revealed exiting session: %+v", plan)
+	}
+}

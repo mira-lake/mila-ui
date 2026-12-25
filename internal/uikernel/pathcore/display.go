@@ -36,18 +36,22 @@ func CompactDirectory(dir string, maxWidth float32, measure func(string) float32
 	if measure(dir) <= maxWidth {
 		return dir
 	}
-	lastSlash := strings.LastIndexByte(dir, '/')
-	if lastSlash < 0 {
+	trimmed := strings.TrimRight(dir, "/")
+	if trimmed == "" {
 		return dir
 	}
-	best := "…/" + dir[lastSlash+1:]
+	lastSlash := strings.LastIndexByte(trimmed, '/')
+	if lastSlash <= 0 {
+		return dir
+	}
+	best := "…/" + trimmed[lastSlash+1:]
 	pos := lastSlash
 	for pos > 0 {
-		prev := strings.LastIndexByte(dir[:pos], '/')
+		prev := strings.LastIndexByte(trimmed[:pos], '/')
 		if prev <= 0 {
 			break
 		}
-		candidate := "…/" + dir[prev+1:]
+		candidate := "…/" + trimmed[prev+1:]
 		if measure(candidate) <= maxWidth {
 			best = candidate
 			pos = prev
