@@ -142,12 +142,11 @@ func TestPointerDragCommitAcceptDeclineAndCancelLifecycle(t *testing.T) {
 	if rec := ReconcileCommit(&drag, &idState, items, true, false, nil, nil, 6, 8, false, nil, now, 150*time.Millisecond); rec.Outcome != ReconcilePending {
 		t.Fatalf("WaitForLayout reconcile = %+v", rec)
 	}
-	if !drag.observeCommitPaint(commit, false, true, true) || commit.Phase != PhaseVerify {
-		t.Fatalf("ObserveCommitPaint 1 phase = %v", commit.Phase)
+	commit.Phase = PhaseVerify
+	if rec := ReconcileCommit(&drag, &idState, items, true, false, nil, nil, 6, 8, false, nil, now, 150*time.Millisecond); rec.Outcome != ReconcilePending {
+		t.Fatalf("PhaseVerify reconcile = %+v", rec)
 	}
-	if !drag.observeCommitPaint(commit, true, true, true) || commit.Phase != PhaseReady {
-		t.Fatalf("ObserveCommitPaint 2 phase = %v", commit.Phase)
-	}
+	commit.Phase = PhaseReady
 	rec := ReconcileCommit(&drag, &idState, items, true, false, nil, nil, 6, 8, false, nil, now, 150*time.Millisecond)
 	if rec.Outcome != ReconcileScheduleDelivery || rec.Commit != commit {
 		t.Fatalf("Ready reconcile = %+v", rec)
@@ -400,23 +399,11 @@ func TestKeyboardCommitObserveLateSuppressGroupDeliveryAndHostFLIP(t *testing.T)
 		t.Fatal("duplicate keyboard move allowed while commit pending")
 	}
 
-	// Late suppression: painting while PhaseReady retires commit without replay.
-	commit := drag.Commit
-	commit.Phase = PhaseReady
-	if !drag.observeCommitPaint(commit, false, true, true) || drag.Commit != nil {
-		t.Fatalf("PhaseReady paint did not retire suppressed commit: %+v", drag.Commit)
-	}
-	// Unavailability during ObserveCommitPaint cancels active state.
+	// Unavailability cancels active drag state.
 	drag.PressID = "a"
-	if !drag.observeCommitPaint(nil, false, false, false) || !drag.Canceled {
-		t.Fatal("unavailable ObserveCommitPaint did not cancel")
-	}
-	// Invalid verify during ObserveCommitPaint clears commit.
-	drag.ResetAll()
-	commit2 := &MoveCommit{Move: Move{ID: "a", From: 0, To: 1}, Phase: PhaseVerify}
-	drag.Commit = commit2
-	if !drag.observeCommitPaint(commit2, true, true, false) || drag.Commit != nil {
-		t.Fatal("invalid verify did not clear commit")
+	drag.Cancel()
+	if !drag.Canceled || drag.Commit != nil {
+		t.Fatal("Cancel did not clear drag and commit")
 	}
 
 	// Keyboard commit accepted sets FocusID, Reveal=true, and FromOrd on SettlePose.

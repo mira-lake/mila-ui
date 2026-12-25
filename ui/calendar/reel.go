@@ -119,5 +119,5 @@ func (st *DateReelState) Draft() time.Time {
 // activated. A nil state uses component-local fallback state scoped to the
 // mounted wheel card.
 func DateReel(state *DateReelState, value *ui.Signal[time.Time], o DateReelOptions) ui.Element {
-	return dateReelCard(state, value, o, 0, nil, nil)
+	return dateReelCard(state, value, o, nil, nil, nil)
 }

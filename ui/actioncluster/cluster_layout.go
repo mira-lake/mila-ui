@@ -47,6 +47,9 @@ func newClusterLayout(ctrl *clusterControl, o Options) *clusterLayout {
 	itemR := float64(itemDiam) * 0.5
 	requested := o.Layout.core()
 	orbit := float64(o.Orbit)
+	if math.IsNaN(orbit) || math.IsInf(orbit, 0) || orbit < 0 {
+		orbit = 0
+	}
 	gap := sz.defaultGap()
 
 	l := &clusterLayout{anchor: &ctrl.anchor, items: ctrl.items}

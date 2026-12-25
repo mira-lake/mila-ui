@@ -317,7 +317,10 @@ func (ctrl *listController) mountCopySlot(rec *rowRecord) {
 		}
 	})
 
-	mountTitle := func(selectable bool) {
+	inSurface := (opts.DragHandle == HandleRow && opts.OnReorder != nil) || (opts.DragHandle != HandleHeader && opts.OnSelect != nil)
+	passOnInactive := func() bool { return ctrl.surfacePassThrough(rec) }
+
+	mountTitle := func(selectable, onSurface bool) {
 		titleAttrs := []s.Attr{
 			s.FontWeight(s.Medium),
 			s.MinWidth(0),
@@ -340,6 +343,9 @@ func (ctrl *listController) mountCopySlot(rec *rowRecord) {
 			Style(titleAttrs...)
 		if !wrapText {
 			titleEl.Tooltip(func() string { return rec.get().item.Title })
+			if onSurface {
+				titleEl.PassThrough(passOnInactive)
+			}
 		}
 		if selectable {
 			titleEl.Selectable()
@@ -356,7 +362,7 @@ func (ctrl *listController) mountCopySlot(rec *rowRecord) {
 				if opts.Header != nil {
 					mount.KeyedUint64(func() uint64 { return rec.get().bodyVer }, func(uint64) { opts.Header(rec.peek().item) })
 				} else {
-					mountTitle(false)
+					mountTitle(false, true)
 				}
 			})
 		}
@@ -374,7 +380,7 @@ func (ctrl *listController) mountCopySlot(rec *rowRecord) {
 				return
 			}
 			if opts.DragHandle != HandleHeader {
-				mountTitle(allowSel)
+				mountTitle(allowSel, inSurface)
 			}
 
 			if !opts.Compact {
@@ -412,6 +418,9 @@ func (ctrl *listController) mountCopySlot(rec *rowRecord) {
 					Style(detailAttrs...)
 				if !wrapText {
 					detailEl.Tooltip(func() string { return rec.get().item.Detail })
+					if inSurface {
+						detailEl.PassThrough(passOnInactive)
+					}
 				}
 				if allowSel {
 					detailEl.Selectable()

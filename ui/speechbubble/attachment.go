@@ -147,92 +147,33 @@ func Attachment(o AttachmentOptions) ui.Element {
 
 // bindProtectedClick rejects clicks from mid-press disable, secondary-button
 // hijack, focus loss during a pointer hold, or hidden windows without claiming
-// the host's own InputObserver or Disabled slot.
+// the host's own InputObserver, OnFocusLeave, or Disabled slots.
 func bindProtectedClick(el ui.Element, available func() bool, run func()) {
 	if !el.Valid() || run == nil {
 		return
 	}
 	c := ui.Current()
 	hidden := c.WindowHidden()
-	sentinel := paintutil.DisabledProbe(el)
-	alive := true
-
-	var (
-		primaryDown    bool
-		releaseEnabled bool
-		blockClick     bool
-	)
-	obsMounted := mount.ObserveRelease(el, func(ev ui.InputEvent) {
-		if !alive || ev.Button != 0 {
-			return
-		}
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			releaseEnabled = false
-			blockClick = false
-		case ui.InputPointerUp:
-			releaseEnabled = !ev.Canceled
+	alive := mount.Alive()
+	var focusGen uint64
+	ui.Watch(el.Focused, func(now, prev bool) {
+		if prev && !now {
+			focusGen++
 		}
 	})
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				primaryDown = true
-				releaseEnabled = false
-				blockClick = false
-			} else {
-				primaryDown = false
-			}
-		case ui.PointerCancel:
-			primaryDown = false
-			releaseEnabled = false
-			blockClick = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			wasPrimary := primaryDown
-			primaryDown = false
-			r := el.LayoutBounds()
-			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X <= r.W && ev.Y <= r.H
-			blocked := !wasPrimary || (inBox && ((obsMounted && !releaseEnabled) || paintutil.DisabledNow(el, sentinel)))
-			if blocked && inBox {
-				blockClick = true
-				c.Post(func() {
-					if alive {
-						blockClick = false
-					}
-				})
-			} else {
-				blockClick = false
-			}
-			releaseEnabled = false
+	blocked := mount.GuardTargetRelease(el, func() func() bool {
+		gen := focusGen
+		return func() bool {
+			return focusGen == gen
 		}
-	})
-	el.OnFocusLeave(func() {
-		primaryDown = false
-	})
-	el.OnKey(func(ui.KeyEvent) bool {
-		blockClick = false
-		return false
 	})
 	el.OnClick(func() {
-		if blockClick {
-			blockClick = false
-			return
-		}
-		if !alive || hidden.Peek() {
+		if blocked() || !*alive || hidden.Peek() {
 			return
 		}
 		if available != nil && !available() {
 			return
 		}
 		run()
-	})
-	ui.OnCleanup(func() {
-		alive = false
-		sentinel = ui.Element{}
-		el = ui.Element{}
 	})
 }

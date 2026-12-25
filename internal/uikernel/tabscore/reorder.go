@@ -83,11 +83,6 @@ func (d *DragState) IsLifted() bool {
 	return d != nil && d.lifted
 }
 
-// awaitingCommit reports whether a drag drop is awaiting deferred delivery.
-func (d *DragState) awaitingCommit() bool {
-	return d != nil && d.awaitCommitID != ""
-}
-
 // ReleasePoint returns the viewport-local coordinates of the latest observed
 // pointer release and whether that release landed inside the viewport.
 func (d *DragState) ReleasePoint() (x, y float32, inside bool) {
@@ -519,7 +514,8 @@ func (d *DragState) StepAutoScroll(
 	if !kernelbase.IsFinite32(next) || next == scrollX {
 		return scrollX, false, false
 	}
-	if d.lastAutoScroll.IsZero() || now.Sub(d.lastAutoScroll) >= stepInterval {
+	elapsed := now.Sub(d.lastAutoScroll)
+	if d.lastAutoScroll.IsZero() || elapsed < 0 || elapsed >= stepInterval {
 		d.lastAutoScroll = now
 		return next, true, true
 	}

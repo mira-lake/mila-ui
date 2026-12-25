@@ -342,3 +342,94 @@ func TestGaugeMeterToGroupClearsRangeAndBoundaryLayoutWidths(t *testing.T) {
 		t.Fatalf("compact NaN with finite bounds width = %v, want >= 100", b.W)
 	}
 }
+
+func TestGaugeNegativeZeroAndCompactRTLAndReenableMotion(t *testing.T) {
+	t.Run("negative zero formats cleanly", func(t *testing.T) {
+		val := ui.NewSignal(math.Copysign(0, -1))
+		h := testkit.New(t, func() {
+			gauge.Gauge(val, gauge.Options{
+				Label: prop.Str("Temp"),
+				Min:   constFloat(-10),
+				Max:   constFloat(10),
+				Unit:  prop.Str("°C"),
+			})
+		}, testkit.WithSize(200, 200), testkit.WithReduceMotion(true))
+		a := h.MustAccessByRole(ui.RoleMeter, "Temp")
+		if a.Value != "0°C" {
+			t.Fatalf("negative zero meter value = %q, want %q", a.Value, "0°C")
+		}
+	})
+
+	t.Run("compact RTL mirrors dial to right edge", func(t *testing.T) {
+		val := ui.NewSignal(100.0)
+		h := testkit.New(t, func() {
+			ui.Row().Style(s.Padding(12), s.Align(s.Start)).Children(func() {
+				gauge.Gauge(val, gauge.Options{
+					Label:   prop.Str("Load"),
+					Compact: true,
+					Tone:    func() gauge.Tone { return gauge.Success },
+				})
+			})
+		}, testkit.WithSize(300, 60), testkit.WithReduceMotion(true), testkit.WithMode(theme.AppearanceLight))
+
+		tok := h.Tokens().Peek()
+		mLTR := h.MustAccessByRole(ui.RoleMeter, "Load")
+		leftDialLTR := ui.Rect{X: mLTR.Bounds.X, Y: mLTR.Bounds.Y + 2, W: 18, H: 20}
+		rightDialLTR := ui.Rect{X: mLTR.Bounds.X + mLTR.Bounds.W - 18, Y: mLTR.Bounds.Y + 2, W: 18, H: 20}
+		if !h.AreaHasColor(leftDialLTR, tok.Status.Success.Mark, 18) || h.AreaHasColor(rightDialLTR, tok.Status.Success.Mark, 18) {
+			t.Fatalf("LTR compact gauge dial not exclusively on left edge: meter=%+v", mLTR.Bounds)
+		}
+
+		h.SetDirection(ui.RightToLeft)
+		h.Frame()
+
+		m := h.MustAccessByRole(ui.RoleMeter, "Load")
+		// In RTL compact mode, the ring sits at the right end (X+W-9), not left (X+9).
+		leftDialRTL := ui.Rect{X: m.Bounds.X, Y: m.Bounds.Y + 2, W: 18, H: 20}
+		rightDialRTL := ui.Rect{X: m.Bounds.X + m.Bounds.W - 18, Y: m.Bounds.Y + 2, W: 18, H: 20}
+		if !h.AreaHasColor(rightDialRTL, tok.Status.Success.Mark, 18) || h.AreaHasColor(leftDialRTL, tok.Status.Success.Mark, 18) {
+			t.Fatalf("RTL compact gauge did not mirror ring to right edge: left=%+v right=%+v meter=%+v", leftDialRTL, rightDialRTL, m.Bounds)
+		}
+	})
+
+	t.Run("local subtree RTL mirrors compact dial inside LTR window", func(t *testing.T) {
+		val := ui.NewSignal(100.0)
+		h := testkit.New(t, func() {
+			ui.Row().Direction(ui.RightToLeft).Style(s.Padding(12), s.Align(s.Start)).Children(func() {
+				gauge.Gauge(val, gauge.Options{
+					Label:   prop.Str("Load"),
+					Compact: true,
+					Tone:    func() gauge.Tone { return gauge.Success },
+				})
+			})
+		}, testkit.WithSize(300, 60), testkit.WithReduceMotion(true), testkit.WithMode(theme.AppearanceLight))
+
+		tok := h.Tokens().Peek()
+		m := h.MustAccessByRole(ui.RoleMeter, "Load")
+		leftDial := ui.Rect{X: m.Bounds.X, Y: m.Bounds.Y + 2, W: 18, H: 20}
+		rightDial := ui.Rect{X: m.Bounds.X + m.Bounds.W - 18, Y: m.Bounds.Y + 2, W: 18, H: 20}
+		if !h.AreaHasColor(rightDial, tok.Status.Success.Mark, 18) || h.AreaHasColor(leftDial, tok.Status.Success.Mark, 18) {
+			t.Fatalf("local RTL compact gauge did not mirror ring to right edge in LTR window: left=%+v right=%+v meter=%+v", leftDial, rightDial, m.Bounds)
+		}
+	})
+
+	t.Run("same-frame reenable with value update animates instead of jumping", func(t *testing.T) {
+		disabled := ui.NewSignal(true)
+		val := ui.NewSignal(10.0)
+		h := testkit.New(t, func() {
+			ui.Box().Disabled(disabled).Children(func() {
+				gauge.Gauge(val, gauge.Options{
+					Label: prop.Str("CPU"),
+				})
+			})
+		}, testkit.WithSize(200, 200))
+		h.Frame()
+		// Re-enable and change value in the same turn before the next paint.
+		disabled.Set(false)
+		val.Set(90.0)
+		h.Frame()
+		if !gaugeScheduled(h) {
+			t.Fatal("same-frame re-enable with value change jumped instead of animating")
+		}
+	})
+}

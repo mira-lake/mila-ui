@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -455,10 +456,9 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 				}),
 			).Expanded(readOpen)
 
-			b.OnClick(func() {
-				if expanded == nil || disabled.Peek() {
-					return
-				}
+			mount.BindGuardedClick(b, func() bool {
+				return expanded != nil && !disabled.Peek()
+			}, func() {
 				expanded.Set(!expanded.Peek())
 			})
 		})

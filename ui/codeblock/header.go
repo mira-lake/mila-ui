@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -19,49 +20,9 @@ import (
 )
 
 func installToolPressGuard(b ui.Element, isDisabled func() bool) func() bool {
-	c := ui.Current()
-	var (
-		pressed       bool
-		suppressClick bool
-		suppressSeq   uint64
-	)
-	b.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 && (isDisabled == nil || !isDisabled()) {
-				pressed = true
-				suppressClick = false
-			} else {
-				pressed = false
-				suppressClick = true
-			}
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				pressed = false
-				suppressClick = true
-				return
-			}
-			ok := pressed && !suppressClick && (isDisabled == nil || !isDisabled())
-			pressed = false
-			if !ok {
-				suppressClick = true
-				suppressSeq++
-				seq := suppressSeq
-				c.Post(func() {
-					if suppressSeq == seq {
-						suppressClick = false
-					}
-				})
-			}
-		case ui.PointerCancel:
-			pressed = false
-			suppressClick = false
-		}
-	})
+	blocked := mount.GuardSelfRelease(b)
 	return func() bool {
-		blocked := suppressClick
-		suppressClick = false
-		return !blocked && b.Valid() && (isDisabled == nil || !isDisabled())
+		return !blocked() && b.Valid() && (isDisabled == nil || !isDisabled())
 	}
 }
 
@@ -107,100 +68,23 @@ func buildCodeBlockCopyTool(
 			return icons.Copy()
 		}
 	})
-	var b ui.Element
-	pendingHost := ui.Box().Style(s.Shrink(0)).DimDisabled(false)
 	bStyle := button.Style{
 		Variant:  button.Quiet,
 		Size:     button.Compact,
 		IconOnly: true,
 	}
-	pendingHost.Children(func() {
-		b = button.Button(label, button.Options{Style: bStyle, Icon: glyph.Get}).KeepFocus()
+	b := button.Button(label.Get, button.Options{Style: bStyle, Icon: glyph.Get}).KeepFocus()
+	var allow func() bool
+	if isDisabled != nil {
+		allow = func() bool { return !isDisabled() }
+	}
+	receipt := clipboard.Bind(b, text, clipboard.Options[uint64]{
+		Source:   sourceRev,
+		Duration: feedbackDuration,
+		Allow:    allow,
 	})
-
-	var (
-		attempt             uint64
-		unmounted           bool
-		restoreFocusPending bool
-		cancelTimer         func()
-	)
-
-	cancelPendingTimer := func() {
-		if cancelTimer != nil {
-			cancelTimer()
-			cancelTimer = nil
-		}
-	}
-
-	retire := func() {
-		attempt++
-		restoreFocusPending = false
-		cancelPendingTimer()
-		if status.Peek() != clipboard.Idle {
-			status.Set(clipboard.Idle)
-		}
-	}
-
-	if sourceRev != nil {
-		initialized := false
-		ui.Watch(sourceRev.Get, func(_, _ uint64) {
-			if initialized {
-				retire()
-			}
-			initialized = true
-		})
-	}
-
-	ui.OnCleanup(func() {
-		unmounted = true
-		attempt++
-		cancelPendingTimer()
-	})
-
-	start := func() {
-		if unmounted || status.Peek() == clipboard.Pending {
-			return
-		}
-		if isDisabled != nil && isDisabled() {
-			return
-		}
-		cancelPendingTimer()
-		restoreFocusPending = ui.Untrack(b.Focused)
-		attempt++
-		myAttempt := attempt
-		val := ""
-		if text != nil {
-			val = text()
-		}
-		status.Set(clipboard.Pending)
-		c.WriteClipboardThen(val, func(err error) {
-			if unmounted || myAttempt != attempt {
-				return
-			}
-			next := clipboard.Succeeded
-			if err != nil {
-				next = clipboard.Failed
-			}
-			status.Set(next)
-			cancelTimer = c.After(feedbackDuration, func() {
-				if !unmounted && myAttempt == attempt {
-					cancelTimer = nil
-					status.Set(clipboard.Idle)
-				}
-			})
-		})
-	}
-
-	bindToolClick(b, isDisabled, start)
-	b.Busy(func() bool { return status.Get() == clipboard.Pending })
-	pendingHost.Disabled(func() bool { return status.Get() == clipboard.Pending })
-	readers.WatchInt(func() int { return int(status.Get()) }, func(next, prev int) {
-		if clipboard.Status(prev) == clipboard.Pending && clipboard.Status(next) != clipboard.Pending && restoreFocusPending {
-			restoreFocusPending = false
-			if !unmounted && !ui.Untrack(c.Root().FocusWithin) && (isDisabled == nil || !isDisabled()) {
-				b.Focus()
-			}
-		}
+	readers.WatchInt(func() int { return int(receipt.Get()) }, func(next, _ int) {
+		status.Set(clipboard.Status(next))
 	})
 
 	return b, status

@@ -62,7 +62,11 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 		}
 	}
 	if mode == childClick {
-		observeInput(c, btn, observe)
+		// Leave the native observer slot free. Keep the leaf in normal
+		// stacking order so controls mounted on top still receive capture.
+		leaf, _ = observeReleaseLeaf(c, btn, func(host ui.Element) (ui.Element, bool) {
+			return paintutil.PassiveLeaf(host, childObserverStyle)
+		}, observe)
 	} else {
 		leaf, _ = observeReleaseWithLeaf(btn, observe)
 	}

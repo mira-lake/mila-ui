@@ -137,11 +137,7 @@ func breadcrumbMenuSlot(
 		return []menupkg.MenuGroup{{ID: "destinations", Items: entries}}
 	}
 
-	var (
-		openBranchID   string
-		secondarySteal bool
-		blockAction    bool
-	)
+	var openBranchID string
 	var rootSubmenu overlay.SubmenuSource[menupkg.MenuGroup]
 	rootSubmenu = func(_, row int) ([]menupkg.MenuGroup, overlay.SubmenuSource[menupkg.MenuGroup]) {
 		ve := readEntry.Peek()
@@ -165,10 +161,6 @@ func breadcrumbMenuSlot(
 			Label: readItemLabel,
 			Width: 240,
 			OnAction: func(encodedPath string) {
-				if blockAction {
-					blockAction = false
-					return
-				}
 				ui.Flush()
 				if !*alive || isRootDisabledSync() {
 					return
@@ -182,30 +174,6 @@ func breadcrumbMenuSlot(
 				}
 			},
 		}, true, func(panel ui.Element, _ bool) {
-			panel.ObserveInput(func(ev ui.InputEvent) {
-				if !*alive {
-					return
-				}
-				switch ev.Kind {
-				case ui.InputPointerDown:
-					blockAction = false
-					secondarySteal = ev.Button != 0
-				case ui.InputPointerUp:
-					if ev.Button == 0 && secondarySteal {
-						secondarySteal = false
-						blockAction = true
-						c.Post(func() {
-							if *alive {
-								blockAction = false
-							}
-						})
-					}
-				case ui.InputKeyDown:
-					secondarySteal = false
-					blockAction = false
-				}
-			})
-
 			// When a host update removes the currently open expandable branch
 			// while this root panel stays open, restore keyboard focus to the
 			// surviving root panel so keyboard navigation continues cleanly.
@@ -219,8 +187,6 @@ func breadcrumbMenuSlot(
 			}
 			ui.OnCleanup(func() {
 				openBranchID = ""
-				secondarySteal = false
-				blockAction = false
 			})
 			ui.Effect(func() {
 				next := readEntry.Get()

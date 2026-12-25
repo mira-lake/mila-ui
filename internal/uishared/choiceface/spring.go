@@ -1,7 +1,6 @@
 package choiceface
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -228,45 +227,30 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 	return val
 }
 
-func snapAnimated(x *ui.Animated, v float32) { paintutil.Snap(x, v) }
-
 func mountDisabledProbe(host ui.Element, out *ui.Signal[bool]) {
-	if !host.Valid() || out == nil {
+	probe, ok := paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
+	if !ok {
 		return
 	}
 	c := ui.Current()
 	alive := true
-	ui.OnCleanup(func() { alive = false })
-	defer func() {
-		// Leaf elements such as Text cannot host child nodes; skip silently.
-		_ = recover()
-	}()
-	host.Children(func() {
-		ui.Box().
-			Style(
-				s.Position(s.Absolute),
-				s.Insets(0),
-				s.MinWidth(1),
-				s.MinHeight(1),
-			).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false).
-			Draw(func(p *ui.Painter, _ ui.Rect) {
-				if !alive {
-					return
-				}
-				d := p.Disabled()
-				if d == out.Peek() {
-					return
-				}
-				c.Post(func() {
-					if alive {
-						out.Set(d)
-					}
-				})
-			})
+	ui.OnCleanup(func() {
+		alive = false
+		probe.Remove()
+	})
+	probe.Draw(func(p *ui.Painter, _ ui.Rect) {
+		if !alive {
+			return
+		}
+		d := p.Disabled()
+		if d == out.Peek() {
+			return
+		}
+		c.Post(func() {
+			if alive {
+				out.Set(d)
+			}
+		})
 	})
 }
 
@@ -310,16 +294,6 @@ func readCheckState(fallback ui.CheckState, r ui.Reader[ui.CheckState]) ui.Check
 		return r.Get()
 	}
 	return fallback
-}
-
-func resolveColor(p *ui.Painter, c s.Color) s.Color {
-	if !c.Themed() || p == nil {
-		return c
-	}
-	if th := p.Theme(); th != nil {
-		return th.Resolve(c)
-	}
-	return c
 }
 
 func clamp01(v float32) float32 {

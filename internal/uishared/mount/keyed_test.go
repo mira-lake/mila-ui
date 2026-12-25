@@ -168,3 +168,19 @@ func TestSessionReturnsDuringExit(t *testing.T) {
 		t.Fatal("reopening after exit did not build a fresh row")
 	}
 }
+
+func TestSessionEmptyAndNumericStringKeys(t *testing.T) {
+	key := ui.NewSignal("")
+	var built []string
+	tt := newTester(t, func() {
+		Session(func() (string, bool) { return key.Get(), true }, func(k string) {
+			built = append(built, k)
+			ui.Text(k)
+		})
+	})
+	key.Set("1")
+	tt.Frame()
+	if !slices.Equal(built, []string{"", "1"}) {
+		t.Fatalf("built %q", built)
+	}
+}

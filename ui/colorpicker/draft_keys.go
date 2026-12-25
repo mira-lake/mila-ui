@@ -149,33 +149,28 @@ func formatAndInputSection(
 		})
 
 		invalidMemo := ui.NewMemo(func() bool { return st.Invalid() })
+		clampedMemo := ui.NewMemo(func() bool { return !st.Invalid() && st.Clamped() })
 
-		ui.Show(invalidMemo, func() {
-			errNode := ui.Text(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerInvalid", nil)
-			}).Style(
-				s.LineHeight(1.35),
-				s.FontSize(func() float32 { return tokens.Get().Typography.Caption - 0.5 }),
-				paintutil.DangerText(tokens),
-			)
-			if ed != nil && ed.Valid() {
-				ed.Element.ErrorMessage(errNode)
-			}
-		})
+		errNode := ui.Text(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerInvalid", nil)
+		}).Hidden(func() bool { return !invalidMemo.Get() }).Style(
+			s.LineHeight(1.35),
+			s.FontSize(func() float32 { return tokens.Get().Typography.Caption - 0.5 }),
+			paintutil.DangerText(tokens),
+		)
+		if ed != nil && ed.Valid() {
+			ed.Element.ErrorMessage(errNode)
+		}
 
-		ui.Show(func() bool {
-			return !st.Invalid() && st.Clamped()
-		}, func() {
-			noteNode := ui.Text(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerGamutClamped", nil)
-			}).Style(
-				s.LineHeight(1.35),
-				paintutil.Caption(tokens),
-			)
-			if ed != nil && ed.Valid() {
-				ed.Element.DescribedBy(noteNode)
-			}
-		})
+		noteNode := ui.Text(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerGamutClamped", nil)
+		}).Hidden(func() bool { return !clampedMemo.Get() }).Style(
+			s.LineHeight(1.35),
+			paintutil.Caption(tokens),
+		)
+		if ed != nil && ed.Valid() {
+			ed.Element.DescribedBy(noteNode)
+		}
 	})
 	return preedit
 }

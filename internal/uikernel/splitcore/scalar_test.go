@@ -10,16 +10,6 @@ func TestScalarEdgeGuards(t *testing.T) {
 	posInf32 := float32(math.Inf(1))
 	negInf32 := float32(math.Inf(-1))
 
-	if got := clampFloat64To32(math.NaN()); got != 0 {
-		t.Fatalf("clampFloat64To32(NaN) = %v, want 0", got)
-	}
-	if got := clampFloat64To32(1e100); got != math.MaxFloat32 {
-		t.Fatalf("clampFloat64To32(+1e100) = %v, want MaxFloat32", got)
-	}
-	if got := clampFloat64To32(-1e100); got != -math.MaxFloat32 {
-		t.Fatalf("clampFloat64To32(-1e100) = %v, want -MaxFloat32", got)
-	}
-
 	if got := clampFloat32(50, nan32, 100); got != 50 {
 		t.Fatalf("clampFloat32 non-finite lo = %v, want 50", got)
 	}

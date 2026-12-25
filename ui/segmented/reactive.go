@@ -10,17 +10,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var (
-	passiveOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.ZIndex(10),
-	)
-	disabledLayoutStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Size(0),
-		s.Disabled(s.Width(1)),
-	)
+var passiveOverlayStyle = s.Of(
+	s.Position(s.Absolute),
+	s.Insets(0),
+	s.ZIndex(10),
 )
 
 func innerRadiusFor(tok *theme.Tokens, sz theme.ControlSize, round bool) float32 {
@@ -38,7 +31,7 @@ func observeDisabled(host ui.Element) ui.Reader[bool] {
 	if !host.Valid() {
 		return paintutil.EffectiveDisabled(host)
 	}
-	leaf, ok := paintutil.PassiveLeaf(host, disabledLayoutStyle)
+	leaf, ok := paintutil.PassiveLeaf(host, paintutil.WatchDisabledStyle)
 	if !ok {
 		return paintutil.EffectiveDisabled(host)
 	}

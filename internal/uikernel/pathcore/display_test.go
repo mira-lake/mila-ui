@@ -65,6 +65,9 @@ func TestCompactDirectory(t *testing.T) {
 		{name: "fits four trailing segments", dir: dir, maxWidth: 260, measure: runeWidth, want: "…/gallery/nested/very/deep"},
 		{name: "two segments truncates first", dir: "alpha/beta", maxWidth: 80, measure: runeWidth, want: "…/beta"},
 		{name: "rooted path skips bare leading slash", dir: "/alpha/beta/gamma", maxWidth: 130, measure: runeWidth, want: "…/beta/gamma"},
+		{name: "single rooted segment stays unchanged", dir: "/verylongsegment", maxWidth: 40, measure: runeWidth, want: "/verylongsegment"},
+		{name: "trailing slash normalized before compacting", dir: "alpha/beta/", maxWidth: 80, measure: runeWidth, want: "…/beta"},
+		{name: "single segment with trailing slash stays unchanged", dir: "verylongsegment/", maxWidth: 40, measure: runeWidth, want: "verylongsegment/"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

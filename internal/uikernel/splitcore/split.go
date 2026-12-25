@@ -1,6 +1,10 @@
 package splitcore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // SplitMode selects a local two-pane presentation without changing pane identity.
 type SplitMode uint8
@@ -42,8 +46,8 @@ type SplitLayoutPlan struct {
 // ComputeSplitLayout computes bounded two-pane widths and divider visibility.
 func ComputeSplitLayout(in SplitInput) SplitLayoutPlan {
 	width := boundedWidth(in.Width, in.ViewportWidth)
-	minPane := sanitizePositive(in.MinPane)
-	gutter := sanitizePositive(in.Gutter)
+	minPane := kernelbase.ClampNonNeg32(in.MinPane)
+	gutter := kernelbase.ClampNonNeg32(in.Gutter)
 	maxGutter := 2*float64(minPane) + 1
 	if float64(gutter) > maxGutter {
 		if maxGutter > math.MaxFloat32 {

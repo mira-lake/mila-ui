@@ -40,7 +40,7 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 			t.Fatalf("%s should default to monochrome, got %v", neutralID, got)
 		}
 	}
-	if !tt.HasText("On · 8/13 · 40%") || !tt.HasText("Tint intensity") || !tt.HasText("Vivid 100%") || !tt.HasText("Core tool heads") {
+	if !tt.HasText("On · 8/13 tinted · 40%") || !tt.HasText("Tint intensity") || !tt.HasText("Vivid 100%") || !tt.HasText("Core tool heads") {
 		t.Fatalf("missing default settings copy: %v", tt.Texts())
 	}
 
@@ -104,7 +104,7 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	if got, want := categoryColor(t, &s, light, "mcp"), testIconTint(t, light, card.ToolIconMoss, float32(defaultToolIconIntensity/100)); got != want {
 		t.Fatalf("mcp light tint after swatch = %v, want %v", got, want)
 	}
-	if s.tintedCount() != 9 || !tt.HasText("On · 9/13 · 40%") {
+	if s.tintedCount() != 9 || !tt.HasText("On · 9/13 tinted · 40%") {
 		t.Fatalf("expected 9/13 tinted after tinting MCP, got %d (%v)", s.tintedCount(), tt.Texts())
 	}
 

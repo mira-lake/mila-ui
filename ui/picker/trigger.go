@@ -107,7 +107,7 @@ func selectValueTrigger(ro *resolvedSelectOpts, writable bool, dis *pickerDisabl
 	if ro.variant == SelectMinimal {
 		fontSizeAttr = paintutil.LabelSize(tokens)
 	}
-	return trigger.Value(text).Tooltip(text).Style(
+	return trigger.Value(text).TooltipTruncated().Style(
 		s.Height(height), s.PaddingStart(start), s.PaddingEnd(end), s.Gap(6),
 		fontSizeAttr,
 		s.TextColor(func() s.Color {

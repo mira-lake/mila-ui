@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"image/color"
 	"math"
+	"runtime"
 	"testing"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/internaltest"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -858,4 +861,39 @@ func TestCardStyleUnselectedRadioRingContrastAcrossAllPresets(t *testing.T) {
 		tt.Release(center)
 		tt.Frame()
 	}
+}
+
+func TestMountCardsReleasesRetiredCheckboxOwners(t *testing.T) {
+	ui.TakeTurn(t)
+	owner := ui.NewSignal(ui.NewSignal(false))
+	first := weak.Make(owner.Peek())
+	builds := 0
+	tt := ui.NewTester(func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		MountCards(ui.Column(), &CardGroup{}, readers.List[*ui.Signal[bool]]{
+			Live: func() []*ui.Signal[bool] { return []*ui.Signal[bool]{owner.Get()} },
+		}, func(v *ui.Signal[bool]) CardOption {
+			return CardOption{ID: "a", Checked: v}
+		}, func(*Card) {
+			builds++
+			ui.ButtonBase()
+		})
+	}, 200, 80)
+	defer tt.Close()
+	owner.Notify()
+	tt.Frame()
+	for range 3 {
+		owner.Set(ui.NewSignal(false))
+		tt.Frame()
+	}
+	if builds != 4 {
+		t.Fatalf("mounted %d times, want 4", builds)
+	}
+	for range 3 {
+		runtime.GC()
+	}
+	if first.Value() != nil {
+		t.Fatal("mounted group retained the first checkbox owner")
+	}
+	internaltest.AssertClean(t, tt)
 }

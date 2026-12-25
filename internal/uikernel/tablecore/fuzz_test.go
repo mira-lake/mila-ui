@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 func FuzzColumnOrderReconcile(f *testing.F) {
@@ -251,7 +253,7 @@ func FuzzPageNavBeltMotionAndSlots(f *testing.F) {
 			return
 		}
 		step := PlanPageNavBeltStep(prevStart, plan.WindowStart, plan.MaxStart)
-		if !isFinite32(step.Offset) {
+		if !kernelbase.IsFinite32(step.Offset) {
 			t.Fatalf("non-finite belt offset: %+v", step)
 		}
 		if step.Op == PageNavBeltFarJump {
@@ -262,7 +264,7 @@ func FuzzPageNavBeltMotionAndSlots(f *testing.F) {
 			}
 		}
 		rebased := RebasePageNavBelt(beltX, step)
-		if !isFinite32(rebased) {
+		if !kernelbase.IsFinite32(rebased) {
 			t.Fatalf("non-finite rebased beltX: %v", rebased)
 		}
 
@@ -289,7 +291,7 @@ func FuzzPageNavBeltMotionAndSlots(f *testing.F) {
 				t.Fatalf("duplicate transit page %d", s.Page)
 			}
 			seenTransit[s.Page] = true
-			if !isFinite32(s.StartX) || !isFinite32(s.TopY) || !isFinite32(s.Alpha) || s.Alpha <= 0 || s.Alpha > 1 {
+			if !kernelbase.IsFinite32(s.StartX) || !kernelbase.IsFinite32(s.TopY) || !kernelbase.IsFinite32(s.Alpha) || s.Alpha <= 0 || s.Alpha > 1 {
 				t.Fatalf("invalid transit slot geometry/alpha: %+v", s)
 			}
 		}
@@ -300,7 +302,7 @@ func FuzzPageNavBeltMotionAndSlots(f *testing.F) {
 			if s.Page != plan.WindowStart+i {
 				t.Fatalf("window slot %d page=%d want %d", i, s.Page, plan.WindowStart+i)
 			}
-			if !isFinite32(s.StartX) || !isFinite32(s.TopY) || !isFinite32(s.Alpha) || s.Alpha < 0 || s.Alpha > 1 {
+			if !kernelbase.IsFinite32(s.StartX) || !kernelbase.IsFinite32(s.TopY) || !kernelbase.IsFinite32(s.Alpha) || s.Alpha < 0 || s.Alpha > 1 {
 				t.Fatalf("invalid window slot: %+v", s)
 			}
 			if s.Active {
@@ -309,9 +311,9 @@ func FuzzPageNavBeltMotionAndSlots(f *testing.F) {
 					t.Fatalf("active slot %+v must never be AccessHidden", s)
 				}
 			}
-			if !isFinite32(beltX) || abs32(beltX) <= pageNavSettleEpsilon {
+			if !kernelbase.IsFinite32(beltX) || kernelbase.Abs32(beltX) <= pageNavSettleEpsilon {
 				wantX := float32(i)*pageNavPitch + PageNavClipPadX
-				if abs32(s.StartX-wantX) > 1e-4 {
+				if kernelbase.Abs32(s.StartX-wantX) > 1e-4 {
 					t.Fatalf("settled slot %d StartX=%v want %v", i, s.StartX, wantX)
 				}
 			}
@@ -348,7 +350,7 @@ func FuzzValueBarScalePlanAndRect(f *testing.F) {
 				wantScale = v
 			}
 		}
-		if gotScale != wantScale || !isFinite64(gotScale) || gotScale < 0 {
+		if gotScale != wantScale || !kernelbase.IsFinite64(gotScale) || gotScale < 0 {
 			t.Fatalf("ValueBarScale = %v, want %v", gotScale, wantScale)
 		}
 
@@ -356,10 +358,10 @@ func FuzzValueBarScalePlanAndRect(f *testing.F) {
 			Value: val, Scale: scale, Unknown: unknown,
 			AnchorEnd: anchorEnd, MinHeight: minH, RTL: rtl,
 		})
-		if !isFinite32(plan.TargetRatio) || plan.TargetRatio < 0 || plan.TargetRatio > 1 {
+		if !kernelbase.IsFinite32(plan.TargetRatio) || plan.TargetRatio < 0 || plan.TargetRatio > 1 {
 			t.Fatalf("TargetRatio out of [0,1]: %+v", plan)
 		}
-		if !isFinite32(plan.MinHeight) || plan.MinHeight <= 0 {
+		if !kernelbase.IsFinite32(plan.MinHeight) || plan.MinHeight <= 0 {
 			t.Fatalf("MinHeight invalid: %+v", plan)
 		}
 		if plan.UnknownText == "" {
@@ -382,7 +384,7 @@ func FuzzValueBarScalePlanAndRect(f *testing.F) {
 			t.Fatalf("painted bar for non-positive plan: %+v bar=%+v", plan, bar)
 		}
 		for _, v := range []float32{bar.Rect.X, bar.Rect.Y, bar.Rect.W, bar.Rect.H, bar.Radius} {
-			if !isFinite32(v) {
+			if !kernelbase.IsFinite32(v) {
 				t.Fatalf("non-finite bar output: %+v", bar)
 			}
 		}
@@ -410,7 +412,7 @@ func FuzzValueBarScalePlanAndRect(f *testing.F) {
 			if !okM {
 				t.Fatalf("mirrored RTL=%v failed to paint", !rtl)
 			}
-			if abs32(bar.Rect.W-mirroredBar.Rect.W) > tol || abs32(bar.Rect.H-mirroredBar.Rect.H) > tol {
+			if kernelbase.Abs32(bar.Rect.W-mirroredBar.Rect.W) > tol || kernelbase.Abs32(bar.Rect.H-mirroredBar.Rect.H) > tol {
 				t.Fatalf("LTR/RTL size mismatch: %+v vs %+v", bar, mirroredBar)
 			}
 			wantMirrorX := float64(bx) + float64(bw) - (float64(bar.Rect.X) - float64(bx) + float64(bar.Rect.W))
@@ -461,7 +463,7 @@ func FuzzEntranceClockStaggerAndTemplate(f *testing.F) {
 			p float32
 			d time.Duration
 		}{{p0, d0}, {p1, d1}, {p2, d2}} {
-			if !isFinite32(pair.p) || pair.p < 0 || pair.p > 1 {
+			if !kernelbase.IsFinite32(pair.p) || pair.p < 0 || pair.p > 1 {
 				t.Fatalf("step %d invalid progress %v", idx, pair.p)
 			}
 			if pair.d < 0 {
@@ -495,7 +497,7 @@ func FuzzEntranceClockStaggerAndTemplate(f *testing.F) {
 		grouped := flags&16 != 0
 
 		target := val
-		if !isFinite64(target) || target <= 0 || target > 1e20 {
+		if !kernelbase.IsFinite64(target) || target <= 0 || target > 1e20 {
 			bits := math.Float64bits(val)
 			target = float64(bits%1_000_000_000+1) / math.Pow10(decimals%5)
 		}
@@ -545,7 +547,7 @@ func FuzzEntranceClockStaggerAndTemplate(f *testing.F) {
 		// Arbitrary-string rejection and no-panic checks (without calling back
 		// into the parser under test).
 		display, anim := FormatValueBarEntranceText(tmpl, val, progress, nil)
-		if !isFinite64(val) || val <= 0 || tmpl == "" {
+		if !kernelbase.IsFinite64(val) || val <= 0 || tmpl == "" {
 			if anim || display != tmpl {
 				t.Fatalf("invalid val/empty template (%q, %v) animated -> (%q, %v)", tmpl, val, display, anim)
 			}

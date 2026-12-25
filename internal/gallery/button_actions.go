@@ -26,7 +26,10 @@ func renderActionButton(id string, d *buttonExample) {
 	face.IconOnly = id == "button-copy-icon"
 	theme.WithReducedMotion(d.Reduced, func() {
 		button.ActionGroup().Style(style.Gap(6)).Children(func() {
-			button.CopyButton(galleryText(c.Locale(), "actionCopyLabel"), galleryText(c.Locale(), "actionSample"), button.CopyButtonOptions{Style: face, ExpandLabel: id == "button-expand"}).Disabled(d.Disabled.Get)
+			copyBtn := button.CopyButton(galleryText(c.Locale(), "actionCopyLabel"), galleryText(c.Locale(), "actionSample"), button.CopyButtonOptions{Style: face, ExpandLabel: id == "button-expand"}).Disabled(d.Disabled.Get)
+			if id == "button-copy-icon" {
+				copyBtn.TooltipPlacement(ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 6})
+			}
 			if id == "button-expand" {
 				button.ExpandingIconButton(galleryText(c.Locale(), "actionBranchLabel"), icons.GitFork(), face).Disabled(d.Disabled.Get).OnClick(setText(d.Last, "actionBranchFeedback"))
 			}

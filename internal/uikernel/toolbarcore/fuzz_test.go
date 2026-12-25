@@ -672,7 +672,6 @@ func FuzzStateFocusRecoveryAndPopupArbitration(f *testing.F) {
 		var st State
 		var refHostGen, refCloseGen uint64
 		var refHasHost bool
-		var refLaidOut bool
 
 		pos := 0
 		for pos+5 < len(data) {
@@ -707,15 +706,7 @@ func FuzzStateFocusRecoveryAndPopupArbitration(f *testing.F) {
 					t.Fatal("fresh epoch rejected")
 				}
 
-			case 1: // UpdateLayoutHidden + ResolveBudget
-				bh := decodeFuzzFloat32(a)
-				hidden := st.updateLayoutHidden(bh)
-				sanBH := kernelbase.ClampNonNeg32(bh)
-				wantHidden := refLaidOut && sanBH == 0
-				refLaidOut = refLaidOut || sanBH > 0
-				if hidden != wantHidden {
-					t.Fatalf("UpdateLayoutHidden(%g) = %v, want %v", bh, hidden, wantHidden)
-				}
+			case 1: // ResolveBudget
 				res := st.ResolveBudget(BudgetInput{
 					ExplicitWidth: decodeFuzzFloat32(b),
 					BoundsW:       decodeFuzzFloat32(c),

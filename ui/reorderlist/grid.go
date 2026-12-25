@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -98,9 +99,13 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		el := row.Element()
 		if o.OnReorder != nil {
 			el.OnPointer(func(e ui.PointerEvent) {
-				if e.Kind == ui.PointerPress && e.Button == 0 {
-					source.Peek()
-					pressed = item.ID
+				if e.Kind == ui.PointerPress {
+					if e.Button == 0 {
+						source.Peek()
+						pressed = item.ID
+					} else {
+						pressed = ""
+					}
 				}
 			})
 		}
@@ -120,8 +125,12 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 	if o.Label != nil {
 		grid.Label(o.Label)
 	}
+	rtl := mount.WatchRTL(ui.Current(), grid.Element)
 	grid.OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
+			if ev.Repeat {
+				return true
+			}
 			return activate(selected.Peek())
 		}
 		if ev.Mods != ui.Alt || o.OnReorder == nil {
@@ -129,9 +138,18 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 		}
 		step := 1
 		switch ev.Key {
-		case ui.KeyLeft, ui.KeyUp:
+		case ui.KeyUp:
 			step = -1
-		case ui.KeyRight, ui.KeyDown:
+		case ui.KeyDown:
+			step = 1
+		case ui.KeyLeft:
+			if !rtl.Peek() {
+				step = -1
+			}
+		case ui.KeyRight:
+			if rtl.Peek() {
+				step = -1
+			}
 		default:
 			return false
 		}

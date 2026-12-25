@@ -1,6 +1,7 @@
 package paintutil
 
 import (
+	"runtime"
 	"testing"
 	"time"
 
@@ -96,5 +97,29 @@ func TestPaintIconSheenStrokeOnlyCadenceAndThemes(t *testing.T) {
 		if out := imgMid.RGBAAt(2, 2); !sameBG(out) {
 			t.Fatalf("mode=%v sheen bled outside icon rect: got %v want %v", mode, out, bg)
 		}
+	}
+}
+
+func TestWideIconSheenBoundedPaint(t *testing.T) {
+	ui.TakeTurn(t)
+	svg, err := ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M0 0h24v24H0Z"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, highlight := IconSheenColors(*theme.Resolve(theme.AppearanceLight, false))
+	var bytes uint64
+	var active bool
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Size(s.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) {
+			var a, b runtime.MemStats
+			runtime.ReadMemStats(&a)
+			active, _ = PaintIconSheen(p, svg, ui.Rect{W: 4096, H: 32}, time.Unix(0, 0).Add(IconSheenSweepDuration/2), base, highlight, false)
+			runtime.ReadMemStats(&b)
+			bytes = b.TotalAlloc - a.TotalAlloc
+		})
+	}, 160, 60)
+	defer tt.Close()
+	if !active || bytes > 1<<20 {
+		t.Fatalf("wide icon sweep allocated %d bytes", bytes)
 	}
 }

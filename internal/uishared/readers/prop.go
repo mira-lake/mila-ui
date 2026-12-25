@@ -5,15 +5,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-// textReader adapts an optional prop.Text to a non-nil ui.Reader[string] without
-// allocating a memo. A nil v substitutes Empty.
-func textReader(v prop.Text) ui.Reader[string] {
-	if v == nil {
-		return Func[string](Empty)
-	}
-	return Func[string](v)
-}
-
 // FlagOf adapts an optional prop.Bool to a non-nil ui.Reader[bool] without
 // allocating a memo. A nil v substitutes prop.False.
 func FlagOf(v prop.Bool) ui.Reader[bool] {

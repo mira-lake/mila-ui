@@ -1,8 +1,10 @@
 package overlay
 
 import (
+	"runtime"
 	"testing"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -804,4 +806,104 @@ func TestHoverDwellActiveUntilPostedCallback(t *testing.T) {
 		t.Fatalf("reset left opened=%d active=%v", opened, dwell.Active())
 	}
 	internaltest.AssertClean(t, tt)
+}
+
+func TestHoverDwellReleasesResetConfirmations(t *testing.T) {
+	ui.TakeTurn(t)
+	var retired []weak.Pointer[ui.FrameLoop]
+	ready := 0
+	tt := ui.NewTester(func() {
+		anchor := ui.Button("Anchor")
+		for _, d := range []*HoverDwell{NewHoverDwell(), {}} {
+			d.ConfirmAnchorWith(anchor, HoverDwellOptions{}, func() { t.Error("reset confirmation ran") })
+			ui.Current().Post(func() {
+				if d.confirmLoop == nil {
+					t.Error("confirmation loop did not start")
+				}
+				retired = append(retired, weak.Make(d.confirmLoop))
+				d.Reset()
+				if d.Active() {
+					t.Error("reset left an active confirmation")
+				}
+				d.ConfirmAnchorWith(anchor, HoverDwellOptions{}, func() { ready++ })
+			})
+		}
+	}, 140, 70)
+	defer tt.Close()
+	tt.Advance(time.Second)
+	if ready != 2 {
+		t.Errorf("fresh confirmations = %d, want 2", ready)
+	}
+	runtime.GC()
+	for _, loop := range retired {
+		if loop.Value() != nil {
+			t.Error("owner retained a canceled frame loop")
+		}
+	}
+}
+
+func TestActionRevealStartsWithExistingDisabledProbe(t *testing.T) {
+	ui.TakeTurn(t)
+	mount := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		host := ui.Row().Style(s.Size(120, 32)).Disabled(true)
+		WatchAnchorLayout(host)
+		actions := ui.Button("Action")
+		ui.Show(mount, func() {
+			reveal := ApplyActionReveal(host, actions, ActionRevealOptions{Revealed: true})
+			if reveal.Peek() {
+				t.Error("action revealed on a painted disabled host")
+			}
+		})
+	}, 180, 110)
+	defer tt.Close()
+	mount.Set(true)
+	tt.Frame()
+}
+
+func TestLabelTipOptionalCallbacks(t *testing.T) {
+	ui.TakeTurn(t)
+	hover := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		anchor := ui.Button("Anchor")
+		tip := LabelTip{Text: func() string { return "Hint" }}
+		tip.Mount(anchor, hover)
+		LabelTip{}.Mount(anchor, hover)
+		tip.Mount(anchor, nil)
+		tip.Mount(ui.Element{}, hover)
+	}, 180, 90)
+	defer tt.Close()
+	tt.Key(0, ui.KeyTab)
+	if !tt.HasText("Hint") {
+		t.Fatal("missing focus-visible label tip")
+	}
+}
+
+func TestHoverDwellPaintBeforeFrameRegistration(t *testing.T) {
+	ui.TakeTurn(t)
+	var anchor ui.Element
+	var probe *anchorProbe
+	var dwell *HoverDwell
+	var c *ui.Context
+	tt := ui.NewTester(func() {
+		c = ui.Current()
+		anchor = ui.Button("Preview")
+		probe = ensureAnchorProbe(c, anchor)
+		dwell = NewHoverDwell()
+	}, 180, 60)
+	defer tt.Close()
+	opened := 0
+	c.Post(func() {
+		dwell.ConfirmAnchorWith(anchor, HoverDwellOptions{}, func() {
+			opened++
+			if dwell.Active() || dwell.confirmLoop != nil {
+				t.Error("completed confirmation started another frame loop")
+			}
+		})
+		probe.notify(false)
+	})
+	tt.Frame()
+	if opened != 1 {
+		t.Fatalf("opened=%d", opened)
+	}
 }

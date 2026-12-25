@@ -198,7 +198,7 @@ func TestButton01EnglishPath(t *testing.T) {
 	// Click an action and verify English feedback.
 	mustClick(t, tt, "Save")
 	tt.Frame()
-	if !tt.HasText("You pressed “Save”.") {
+	if !tt.HasText("Pressed “Save”.") {
 		t.Fatal("missing English action feedback after clicking Save")
 	}
 	tt.SetLocale("zh-Hans")
@@ -257,12 +257,12 @@ func TestButtonFeedbackAndLiveSettings(t *testing.T) {
 	}, 420, 350)
 	tt.SetLocale("en")
 	mustClick(t, tt, "Save")
-	if !tt.HasText("You pressed “Save”.") {
+	if !tt.HasText("Pressed “Save”.") {
 		t.Fatal("missing first action feedback")
 	}
 	before := tt.Stats()
 	mustClick(t, tt, "Cancel")
-	if !tt.HasText("You pressed “Cancel”.") || tt.Stats().Made != before.Made {
+	if !tt.HasText("Pressed “Cancel”.") || tt.Stats().Made != before.Made {
 		t.Fatal("changing the last action replaced the preview or kept its old label")
 	}
 	d.Disabled.Set(true)

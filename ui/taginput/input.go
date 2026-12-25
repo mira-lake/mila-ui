@@ -171,6 +171,9 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 				paintutil.BodySize(tokens),
 				s.FontWeight(500),
 			)
+			if kb.input != nil && kb.input.Valid() {
+				kb.input.LabelledBy(labelEl)
+			}
 			ui.OnCleanup(func() { labelEl = ui.Element{} })
 		})
 

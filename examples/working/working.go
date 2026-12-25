@@ -109,7 +109,7 @@ func Working11(forks *ui.Signal[int]) {
 			Actions: func() {
 				look := button.Style{Size: button.Small, Variant: button.Quiet}
 				button.CopyButton("Copy reply", replyText, button.CopyButtonOptions{Style: look, ExpandLabel: true}).Key("round-copy")
-				button.ExpandingIconButton("Fork conversation from this round", icons.GitFork(), look).Key("round-fork").OnClick(func() {
+				button.ExpandingIconButton("Fork from here", icons.GitFork(), look).Key("round-fork").OnClick(func() {
 					forks.Update(func(n int) int { return n + 1 })
 				})
 			},

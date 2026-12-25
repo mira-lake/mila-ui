@@ -233,9 +233,9 @@ func mountCollectionView(
 						if o.BatchDisabled != nil {
 							batchBtn.Disabled(func() bool { return o.BatchDisabled() && !readBatchActive() })
 						}
-						allowBatchClick := bindClickReleaseCheck(batchBtn)
+						blockedBatchClick := mount.GuardSelfRelease(batchBtn)
 						batchBtn.OnClick(func() {
-							if !allowBatchClick() {
+							if blockedBatchClick() {
 								return
 							}
 							active := o.BatchMode.Peek()
@@ -399,9 +399,9 @@ func renderCollectionEmpty(
 							Size:    button.Small,
 						},
 					})
-					allowClick := bindClickReleaseCheck(btn)
+					blockedClick := mount.GuardSelfRelease(btn)
 					btn.OnClick(func() {
-						if !allowClick() {
+						if blockedClick() {
 							return
 						}
 						o.OnEmptyAction()
