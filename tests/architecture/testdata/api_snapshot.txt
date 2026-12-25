@@ -5906,7 +5906,7 @@ pkg ui/settings
   const ToneDanger Tone = 3
   const ToneNeutral Tone = 0
   const ToneWarning Tone = 2
-  func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions) ui.Element
+  func AutoSaveSwitch(field *PreferenceField[bool], o AutoSaveSwitchOptions) ui.Element
   func Block(o BlockOptions, content func()) ui.Element
   func DisclosureRow(expanded *ui.Signal[bool], o DisclosureRowOptions, content func()) ui.Element
   func Nested(body func(s *Scope)) ui.Element
@@ -5922,8 +5922,8 @@ pkg ui/settings
     field Title prop.Text
     field Description prop.Text
     field Card bool
-    field OnSave func(status.PreferenceChange)
-    field OnCheck func(status.PreferenceRequest)
+    field OnSave func(PreferenceChange)
+    field OnCheck func(PreferenceRequest)
   type BlockOptions struct
     field Flush bool
   type DisclosureRowOptions struct
@@ -5957,6 +5957,42 @@ pkg ui/settings
     field PinLabel prop.Text
     field UnpinLabel prop.Text
     field OnPinChange func(pinned bool)
+  type PreferenceChange struct
+    embedded PreferenceRequest PreferenceRequest
+    field Value any
+  type PreferenceField[T comparable] struct
+    field Ref PreferenceRef
+    field ID string
+    field Value T
+    field Stored T
+    field StoredKnown bool
+    field StoredVersion uint64
+    field Known bool
+    field ReadOnly bool
+    field Version uint64
+    field State status.SaveState
+    field Detail string
+    field Applied string
+    method (*PreferenceField) Begin(op string) PreferenceChange
+    method (*PreferenceField) Close()
+    method (*PreferenceField) Closed() bool
+    method (*PreferenceField) Edit(v T)
+    method (*PreferenceField) PendingRequest() PreferenceRequest
+    method (*PreferenceField) ReceiptDetail() string
+    method (*PreferenceField) Receive(r PreferenceRequest, state status.SaveState, detail string, applied string) bool
+    method (*PreferenceField) Refresh()
+    method (*PreferenceField) Revision() uint64
+  type PreferenceRef struct
+    field Target string
+    field Window string
+    field Scope string
+    field Source string
+  type PreferenceRequest struct
+    field Ref PreferenceRef
+    field Field string
+    field Operation string
+    field Version uint64
+    field Request uint64
   type RowOptions struct
     field Title prop.Text
     field Description prop.Text
@@ -6334,18 +6370,6 @@ pkg ui/spoiler
   type Variant uint8
 
 pkg ui/status
-  const BarDegraded BarStatusID = "degraded"
-  const BarMaintenance BarStatusID = "maintenance"
-  const BarOperational BarStatusID = "operational"
-  const BarOutage BarStatusID = "outage"
-  const BarStyleBlock BarStyle = 1
-  const BarStyleStrip BarStyle = 0
-  const BarToneDanger BarTone = 3
-  const BarToneInfo BarTone = 4
-  const BarToneNeutral BarTone = 0
-  const BarToneSuccess BarTone = 1
-  const BarToneWarning BarTone = 2
-  const BarUnknown BarStatusID = "unknown"
   const Confirmed SaveState = 3
   const Done State = 3
   const Failed State = 4
@@ -6359,94 +6383,17 @@ pkg ui/status
   const Unchanged SaveState = 0
   const Unknown State = 0
   const Unsaved SaveState = 1
-  func Bar[V ui.ListValue[BarSegment]](segments V, o BarOptions) ui.Element
-  func BarLegend[V ui.ListValue[BarStatus]](statuses V, o BarLegendOptions) ui.Element
   func CompositionTrack[F ui.FloatValue, V ui.ListValue[CompositionPart]](total F, parts V, o CompositionOptions) ui.Element
-  func CountBarSegments(segments []BarSegment, statuses []BarStatus) map[BarStatusID]int
-  func DefaultBarStatuses() []BarStatus
   func Indicator(state func() State, o StatusIndicatorOptions) ui.Element
-  func ResolveBarTone(tok *theme.Tokens, st BarStatus) theme.Tone
   func SaveFeedback[S ui.StringValue](state func() SaveState, detail S) ui.Element
   func Symbol(marker ui.Element, state func() State, o SymbolOptions)
   func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element
-  type BarInspection struct
-    method (*BarInspection) ActiveStatus() BarStatusID
-    method (*BarInspection) Clear()
-    method (*BarInspection) Pinned() BarStatusID
-    method (*BarInspection) SetPinned(id BarStatusID)
-  type BarLegendOptions struct
-    field Counts func() map[BarStatusID]int
-    field Style BarStyle
-    field ShowCounts bool
-    field HideZero bool
-    field Inspection *BarInspection
-  type BarOptions struct
-    field Label prop.Text
-    field Statuses func() []BarStatus
-    field StartLabel prop.Text
-    field EndLabel prop.Text
-    field Style BarStyle
-    field Height float32
-    field Compact bool
-    field ShowLegend bool
-    field ShowCounts bool
-    field Inspection *BarInspection
-  type BarSegment struct
-    field ID string
-    field Label string
-    field Status BarStatusID
-    field Description string
-  type BarStatus struct
-    field ID BarStatusID
-    field Label string
-    field Tone BarTone
-    field Color style.Color
-    field Severity int
-  type BarStatusID string
-  type BarStyle uint8
-  type BarTone uint8
   type CompositionOptions struct
     field Fallback prop.Text
   type CompositionPart struct
     field Text string
     field Amount float64
     field Color style.Color
-  type PreferenceChange struct
-    embedded PreferenceRequest PreferenceRequest
-    field Value any
-  type PreferenceField[T comparable] struct
-    field Ref PreferenceRef
-    field ID string
-    field Value T
-    field Stored T
-    field StoredKnown bool
-    field StoredVersion uint64
-    field Known bool
-    field ReadOnly bool
-    field Version uint64
-    field State SaveState
-    field Detail string
-    field Applied string
-    method (*PreferenceField) Begin(op string) PreferenceChange
-    method (*PreferenceField) Close()
-    method (*PreferenceField) Closed() bool
-    method (*PreferenceField) Edit(v T)
-    method (*PreferenceField) PendingRequest() PreferenceRequest
-    method (*PreferenceField) ReceiptDetail() string
-    method (*PreferenceField) Receive(r PreferenceRequest, state SaveState, detail string, applied string) bool
-    method (*PreferenceField) Refresh()
-    method (*PreferenceField) Revision() uint64
-  type PreferenceRef struct
-    field Target string
-    field Window string
-    field Scope string
-    field Source string
-  type PreferenceRequest struct
-    field Ref PreferenceRef
-    field Field string
-    field Operation string
-    field Version uint64
-    field Request uint64
   type SaveState int
   type State uint8
     method (State) Color(tok *theme.Tokens) style.Color
@@ -6462,6 +6409,61 @@ pkg ui/status
   type TaskMarkerOptions struct
     field Text prop.Text
     field Icon func() *ui.SVG
+
+pkg ui/statusbar
+  const Degraded StatusID = "degraded"
+  const Maintenance StatusID = "maintenance"
+  const Operational StatusID = "operational"
+  const Outage StatusID = "outage"
+  const StyleBlock Style = 1
+  const StyleStrip Style = 0
+  const ToneDanger Tone = 3
+  const ToneInfo Tone = 4
+  const ToneNeutral Tone = 0
+  const ToneSuccess Tone = 1
+  const ToneWarning Tone = 2
+  const Unknown StatusID = "unknown"
+  func Bar[V ui.ListValue[Segment]](segments V, o Options) ui.Element
+  func CountSegments(segments []Segment, statuses []Status) map[StatusID]int
+  func DefaultStatuses() []Status
+  func Legend[V ui.ListValue[Status]](statuses V, o LegendOptions) ui.Element
+  func ResolveTone(tok *theme.Tokens, st Status) theme.Tone
+  type Inspection struct
+    method (*Inspection) ActiveStatus() StatusID
+    method (*Inspection) Clear()
+    method (*Inspection) Pinned() StatusID
+    method (*Inspection) SetPinned(id StatusID)
+  type LegendOptions struct
+    field Counts func() map[StatusID]int
+    field Style Style
+    field ShowCounts bool
+    field HideZero bool
+    field Inspection *Inspection
+  type Options struct
+    field Label prop.Text
+    field Statuses func() []Status
+    field StartLabel prop.Text
+    field EndLabel prop.Text
+    field Style Style
+    field Height float32
+    field Compact bool
+    field ShowLegend bool
+    field ShowCounts bool
+    field Inspection *Inspection
+  type Segment struct
+    field ID string
+    field Label string
+    field Status StatusID
+    field Description string
+  type Status struct
+    field ID StatusID
+    field Label string
+    field Tone Tone
+    field Color style.Color
+    field Severity int
+  type StatusID string
+  type Style uint8
+  type Tone uint8
 
 pkg ui/stepper
   const Dots Style = 2
@@ -8348,8 +8350,8 @@ pkg x/inlineedit
     method (*State) Stop() (Request, bool)
 
 pkg x/machineview
-  func RollupMachine(m Machine, statuses []status.BarStatus) RollupResult
-  func Summarize(machines []Machine, statuses []status.BarStatus) Summary
+  func RollupMachine(m Machine, statuses []statusbar.Status) RollupResult
+  func Summarize(machines []Machine, statuses []statusbar.Status) Summary
   func View[V ui.ListValue[Machine]](state *State, machines V, o Options) ui.Element
   type Machine struct
     field ID string
@@ -8357,35 +8359,35 @@ pkg x/machineview
     field Role string
     field Detail string
     field Services []Service
-    field SummarySegments []status.BarSegment
+    field SummarySegments []statusbar.Segment
   type Options struct
     field Title prop.Text
     field Subtitle prop.Text
-    field Statuses func() []status.BarStatus
+    field Statuses func() []statusbar.Status
     field StartLabel prop.Text
     field EndLabel prop.Text
-    field BarStyle status.BarStyle
+    field BarStyle statusbar.Style
     field DefaultCollapsed bool
     field HideHeader bool
     field HideLegend bool
     field Flat bool
     field HeaderActions func()
   type RollupResult struct
-    field Segments []status.BarSegment
+    field Segments []statusbar.Segment
     field Aligned bool
   type Service struct
     field ID string
     field Name string
     field Role string
     field Uptime string
-    field Current status.BarStatusID
-    field Segments []status.BarSegment
+    field Current statusbar.StatusID
+    field Segments []statusbar.Segment
   type State struct
     method (*State) CollapseAll(machines []Machine)
-    method (*State) CollapseHealthy(machines []Machine, statuses []status.BarStatus)
+    method (*State) CollapseHealthy(machines []Machine, statuses []statusbar.Status)
     method (*State) ExpandAll(machines []Machine)
     method (*State) Expanded(machineID string, defaultExpanded bool) bool
-    method (*State) Inspection() *status.BarInspection
+    method (*State) Inspection() *statusbar.Inspection
     method (*State) SetExpanded(machineID string, open bool)
   type Summary struct
     field TotalMachines int
@@ -8393,8 +8395,8 @@ pkg x/machineview
     field AffectedMachines int
     field TotalServices int
     field AffectedServices int
-    field WorstStatus status.BarStatusID
-    field SegmentCounts map[status.BarStatusID]int
+    field WorstStatus statusbar.StatusID
+    field SegmentCounts map[statusbar.StatusID]int
 
 pkg x/messagenav
   const Chapter Kind = 1

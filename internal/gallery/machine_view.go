@@ -10,7 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/machineview"
 )
@@ -76,11 +76,11 @@ func (d *machineViewDemo) init(locale string) {
 	}
 }
 
-func makeUniformSlots(n int, baseStatus status.BarStatusID) []status.BarSegment {
+func makeUniformSlots(n int, baseStatus statusbar.StatusID) []statusbar.Segment {
 	startDay := time.Date(2026, time.September, 1, 0, 0, 0, 0, time.UTC)
-	segs := make([]status.BarSegment, n)
+	segs := make([]statusbar.Segment, n)
 	for i := 0; i < n; i++ {
-		segs[i] = status.BarSegment{
+		segs[i] = statusbar.Segment{
 			ID:     fmt.Sprintf("d-%02d", i),
 			Label:  startDay.AddDate(0, 0, i).Format("01-02"),
 			Status: baseStatus,
@@ -92,42 +92,42 @@ func makeUniformSlots(n int, baseStatus status.BarStatusID) []status.BarSegment 
 func buildMachineViewFixture(locale string, edgeIncident bool) []machineview.Machine {
 	const slots = 90
 
-	alphaCoord := makeUniformSlots(slots, status.BarOperational)
-	alphaSup := makeUniformSlots(slots, status.BarOperational)
-	alphaSup[42].Status = status.BarDegraded
+	alphaCoord := makeUniformSlots(slots, statusbar.Operational)
+	alphaSup := makeUniformSlots(slots, statusbar.Operational)
+	alphaSup[42].Status = statusbar.Degraded
 	alphaSup[42].Description = machineViewCopy(locale, "DescLatency")
-	alphaSup[43].Status = status.BarDegraded
+	alphaSup[43].Status = statusbar.Degraded
 	alphaSup[43].Description = machineViewCopy(locale, "DescLatency")
-	alphaSup[71].Status = status.BarDegraded
+	alphaSup[71].Status = statusbar.Degraded
 	alphaSup[71].Description = machineViewCopy(locale, "DescLatency")
 
-	alphaPTY := makeUniformSlots(slots, status.BarOperational)
-	alphaPTY[58].Status = status.BarOutage
+	alphaPTY := makeUniformSlots(slots, statusbar.Operational)
+	alphaPTY[58].Status = statusbar.Outage
 	alphaPTY[58].Description = machineViewCopy(locale, "DescPTYOutage")
-	alphaPTY[59].Status = status.BarOutage
+	alphaPTY[59].Status = statusbar.Outage
 	alphaPTY[59].Description = machineViewCopy(locale, "DescPTYOutage")
-	alphaPTY[60].Status = status.BarDegraded
+	alphaPTY[60].Status = statusbar.Degraded
 	alphaPTY[60].Description = machineViewCopy(locale, "DescPTYRecover")
 
-	betaSup := makeUniformSlots(slots, status.BarOperational)
-	betaPTY := makeUniformSlots(slots, status.BarOperational)
-	betaPTY[24].Status = status.BarMaintenance
+	betaSup := makeUniformSlots(slots, statusbar.Operational)
+	betaPTY := makeUniformSlots(slots, statusbar.Operational)
+	betaPTY[24].Status = statusbar.Maintenance
 	betaPTY[24].Description = machineViewCopy(locale, "DescMaint")
-	betaPTY[25].Status = status.BarMaintenance
+	betaPTY[25].Status = statusbar.Maintenance
 	betaPTY[25].Description = machineViewCopy(locale, "DescMaint")
-	betaPTY[68].Status = status.BarUnknown
+	betaPTY[68].Status = statusbar.Unknown
 	betaPTY[68].Description = machineViewCopy(locale, "DescUnknown")
 
-	gammaProxy := makeUniformSlots(slots, status.BarOperational)
-	gammaWorker := makeUniformSlots(slots, status.BarOperational)
+	gammaProxy := makeUniformSlots(slots, statusbar.Operational)
+	gammaWorker := makeUniformSlots(slots, statusbar.Operational)
 	gammaDetail := "100%"
 	gammaWorkerUptime := "100%"
 	if edgeIncident {
-		gammaWorker[87].Status = status.BarOutage
+		gammaWorker[87].Status = statusbar.Outage
 		gammaWorker[87].Description = machineViewCopy(locale, "DescEdgeOutage")
-		gammaWorker[88].Status = status.BarOutage
+		gammaWorker[88].Status = statusbar.Outage
 		gammaWorker[88].Description = machineViewCopy(locale, "DescEdgeOutage")
-		gammaWorker[89].Status = status.BarDegraded
+		gammaWorker[89].Status = statusbar.Degraded
 		gammaWorker[89].Description = machineViewCopy(locale, "DescEdgeDegraded")
 		gammaWorkerUptime = "96.7%"
 		gammaDetail = "98.3%"
@@ -142,7 +142,7 @@ func buildMachineViewFixture(locale string, edgeIncident bool) []machineview.Mac
 			Services: []machineview.Service{
 				{ID: "alpha-coord", Name: machineViewCopy(locale, "SvcCoordinator"), Role: machineViewCopy(locale, "RoleOrchestrator"), Uptime: "100%", Segments: alphaCoord},
 				{ID: "alpha-sup", Name: machineViewCopy(locale, "SvcSupervisor"), Role: machineViewCopy(locale, "RoleDaemon"), Uptime: "98.9%", Segments: alphaSup},
-				{ID: "alpha-pty", Name: machineViewCopy(locale, "SvcTerminalPool"), Role: machineViewCopy(locale, "RoleContainer"), Uptime: "97.8%", Current: status.BarDegraded, Segments: alphaPTY},
+				{ID: "alpha-pty", Name: machineViewCopy(locale, "SvcTerminalPool"), Role: machineViewCopy(locale, "RoleContainer"), Uptime: "97.8%", Current: statusbar.Degraded, Segments: alphaPTY},
 			},
 		},
 		{

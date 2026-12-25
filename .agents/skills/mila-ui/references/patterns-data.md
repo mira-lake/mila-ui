@@ -1,13 +1,13 @@
 # Lists, Trees, Tables, Badges, Meters & Data Visualization Patterns
 
-Packages covered include `ui/list`, `ui/reorderlist`, `ui/table`, `ui/treetable`, `ui/filetree`, `ui/descriptions`, `ui/badge`, `ui/tag`, `x/meter`, `ui/status`, `x/machineview`, `ui/chart`, `ui/gauge`, `ui/timer`, `ui/skeleton`, `ui/spinner`, `ui/progressring`, and `ui/scrollprogress`.
+Packages covered include `ui/list`, `ui/reorderlist`, `ui/table`, `ui/treetable`, `ui/filetree`, `ui/descriptions`, `ui/badge`, `ui/tag`, `x/meter`, `ui/status`, `ui/statusbar`, `x/machineview`, `ui/chart`, `ui/gauge`, `ui/timer`, `ui/skeleton`, `ui/spinner`, `ui/progressring`, and `ui/scrollprogress`.
 
 ## 1. Choosing Collection & Status Primitives
 
 | Need | Package & API | Notes |
 | --- | --- | --- |
 | Status label, icon and ink | `status.State` | Use `Text()`, `Glyph()` and `Color()` for the same state. |
-| Discrete service status history & legend | `status.Bar` / `BarLegend` (`StatusBar-01`) | Share `*status.BarInspection` for bidirectional legend spotlighting; stable `BarSegment.ID` enables in-place color updates |
+| Discrete service status history & legend | `statusbar.Bar` / `Legend` (`StatusBar-01`) | Share `*statusbar.Inspection` for bidirectional legend spotlighting; stable `Segment.ID` enables in-place color updates |
 | Collapsible multi-machine service status overview | `machineview.View` (`MachineView-01`) | Retain `machineview.State`; collapsed rows synthesize worst-case rollups across aligned service intervals |
 | Compact rows, actions, timeline | `list.List` (`List-01`..`03`, `Timeline-01`) | Finite `Limit` window; host owns `SelectedID` & expansion |
 | Drag/keyboard-reordered priority list | `reorderlist.List` / `Groups` (`ReorderableList-01`..`06`) | Grip, row or `HandleHeader` |

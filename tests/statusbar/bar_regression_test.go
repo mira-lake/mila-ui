@@ -1,4 +1,4 @@
-package status_test
+package statusbar_test
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -32,17 +32,17 @@ func samplePlotRegion(tt *testkit.Harness, bounds ui.Rect, relX0, relX1 float32)
 }
 
 func TestBarSpotlightFirstFrameAnimationAndFadeOut(t *testing.T) {
-	var insp status.BarInspection
-	segs := []status.BarSegment{
-		{ID: "s0", Label: "10:00", Status: status.BarOperational},
-		{ID: "s1", Label: "10:10", Status: status.BarOperational},
-		{ID: "s2", Label: "10:20", Status: status.BarOutage},
-		{ID: "s3", Label: "10:30", Status: status.BarOutage},
+	var insp statusbar.Inspection
+	segs := []statusbar.Segment{
+		{ID: "s0", Label: "10:00", Status: statusbar.Operational},
+		{ID: "s1", Label: "10:10", Status: statusbar.Operational},
+		{ID: "s2", Label: "10:20", Status: statusbar.Outage},
+		{ID: "s3", Label: "10:30", Status: statusbar.Outage},
 	}
 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(20)).Children(func() {
-			status.Bar(segs, status.BarOptions{
+			statusbar.Bar(segs, statusbar.Options{
 				Label:      prop.Str("Spotlight"),
 				Inspection: &insp,
 			}).Key("bar")
@@ -63,7 +63,7 @@ func TestBarSpotlightFirstFrameAnimationAndFadeOut(t *testing.T) {
 	baseRight := samplePlotRegion(tt, plot.Bounds, 0.55, 0.95)
 
 	// Trigger legend spotlight on Outage: t0 frame must immediately schedule animation.
-	insp.SetPinned(status.BarOutage)
+	insp.SetPinned(statusbar.Outage)
 	tt.Frame()
 	if !tt.FrameRequested() && tt.Timers() == 0 {
 		t.Fatal("spotlight activation must schedule animation frame on t0")
@@ -110,13 +110,13 @@ func TestBarSpotlightFirstFrameAnimationAndFadeOut(t *testing.T) {
 }
 
 func TestBarGeometryUpdatesOnCountRTLResizeAndHeight(t *testing.T) {
-	makeSegs := func(n int) []status.BarSegment {
-		out := make([]status.BarSegment, n)
+	makeSegs := func(n int) []statusbar.Segment {
+		out := make([]statusbar.Segment, n)
 		for i := range n {
-			out[i] = status.BarSegment{
+			out[i] = statusbar.Segment{
 				ID:          "seg-" + string(rune('a'+i)),
 				Label:       "Slot " + string(rune('0'+i)),
-				Status:      status.BarOperational,
+				Status:      statusbar.Operational,
 				Description: "Desc " + string(rune('0'+i)),
 			}
 		}
@@ -124,18 +124,18 @@ func TestBarGeometryUpdatesOnCountRTLResizeAndHeight(t *testing.T) {
 	}
 
 	type barLayoutCfg struct {
-		style  status.BarStyle
+		style  statusbar.Style
 		height float32
 	}
 	segsSig := ui.NewSignalFunc(makeSegs(5), nil)
-	layoutSig := ui.NewSignal(barLayoutCfg{style: status.BarStyleStrip, height: 0})
+	layoutSig := ui.NewSignal(barLayoutCfg{style: statusbar.StyleStrip, height: 0})
 	reduced := ui.NewSignal(true)
 
 	tt := testkit.New(t, func() {
 		theme.WithReducedMotion(reduced, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(20)).Children(func() {
 				ui.DynamicOn(layoutSig.Get, func(cfg barLayoutCfg) {
-					status.Bar(segsSig, status.BarOptions{
+					statusbar.Bar(segsSig, statusbar.Options{
 						Label:  prop.Str("GeomBar"),
 						Style:  cfg.style,
 						Height: cfg.height,
@@ -211,7 +211,7 @@ func TestBarGeometryUpdatesOnCountRTLResizeAndHeight(t *testing.T) {
 
 	// 4. Change style/height via DynamicOn: plot height updates and hover inspects accurately.
 	oldH := plot.Bounds.H
-	layoutSig.Set(barLayoutCfg{style: status.BarStyleBlock, height: 44})
+	layoutSig.Set(barLayoutCfg{style: statusbar.StyleBlock, height: 44})
 	tt.Frame()
 	plot = findGeomPlot()
 	if math.Abs(float64(plot.Bounds.H-oldH)) < 10 {
@@ -226,13 +226,13 @@ func TestBarGeometryUpdatesOnCountRTLResizeAndHeight(t *testing.T) {
 }
 
 func TestBarNonIntegerDPRBuildDrawGeometryConsistency(t *testing.T) {
-	makeSegs := func(n int) []status.BarSegment {
-		out := make([]status.BarSegment, n)
+	makeSegs := func(n int) []statusbar.Segment {
+		out := make([]statusbar.Segment, n)
 		for i := range n {
-			out[i] = status.BarSegment{
+			out[i] = statusbar.Segment{
 				ID:          "s-" + string(rune('a'+i)),
 				Label:       "P" + string(rune('0'+i)),
-				Status:      status.BarOperational,
+				Status:      statusbar.Operational,
 				Description: "Slot " + string(rune('0'+i)),
 			}
 		}
@@ -245,7 +245,7 @@ func TestBarNonIntegerDPRBuildDrawGeometryConsistency(t *testing.T) {
 	tt := testkit.New(t, func() {
 		theme.WithReducedMotion(reduced, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(20, 20, 20, 20.5)).Children(func() {
-				status.Bar(segsSig, status.BarOptions{
+				statusbar.Bar(segsSig, statusbar.Options{
 					Label: prop.Str("DPRBar"),
 				}).Key("bar")
 			})
@@ -308,22 +308,22 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 
 	// 1. Rebinding Inspection from inspA to inspB via outer DynamicOn releases inspA highlight and transfers
 	// bar hover to inspB cleanly.
-	var inspA, inspB status.BarInspection
+	var inspA, inspB statusbar.Inspection
 	curInspSig := ui.NewSignal(&inspA)
 	tt := testkit.New(t, func() {
 		theme.WithReducedMotion(reducedTrue, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(90, 20, 20, 20), s.Gap(10)).Children(func() {
-				ui.DynamicOn(curInspSig.Get, func(insp *status.BarInspection) {
-					status.Bar(segs, status.BarOptions{
+				ui.DynamicOn(curInspSig.Get, func(insp *statusbar.Inspection) {
+					statusbar.Bar(segs, statusbar.Options{
 						Label:      prop.Str("RebindBar"),
 						Inspection: insp,
 					}).Key("bar")
 				})
 				ui.Box().Style(s.Height(140), s.NoShrink(true))
-				status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
+				statusbar.Legend([]statusbar.Status(nil), statusbar.LegendOptions{
 					Inspection: &inspA,
 				}).Key("legA")
-				status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
+				statusbar.Legend([]statusbar.Status(nil), statusbar.LegendOptions{
 					Inspection: &inspB,
 				}).Key("legB")
 			})
@@ -383,31 +383,31 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
 	barBaseLeft := samplePlotRegion(tt, plot.Bounds, 0.02, 0.18)
-	inspA.SetPinned(status.BarOutage)
+	inspA.SetPinned(statusbar.Outage)
 	tt.Frame()
 	if !bytes.Equal(barBaseLeft, samplePlotRegion(tt, plot.Bounds, 0.02, 0.18)) {
 		t.Fatal("old inspA pin must not spotlight RebindBar after rebinding to inspB")
 	}
-	inspB.SetPinned(status.BarOutage)
+	inspB.SetPinned(statusbar.Outage)
 	tt.Frame()
 	if bytes.Equal(barBaseLeft, samplePlotRegion(tt, plot.Bounds, 0.02, 0.18)) {
 		t.Fatal("new inspB pin must spotlight RebindBar after rebinding")
 	}
 
-	// 2. Unmounting BarLegend while hovered immediately restores connected Bar.
+	// 2. Unmounting Legend while hovered immediately restores connected Bar.
 	for _, reduced := range []bool{true, false} {
-		var legInsp status.BarInspection
+		var legInsp statusbar.Inspection
 		showLegendSig := ui.NewSignal(true)
 		redSig := ui.NewSignal(reduced)
 		legTT := testkit.New(t, func() {
 			theme.WithReducedMotion(redSig, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(20), s.Gap(10)).Children(func() {
-					status.Bar(segs, status.BarOptions{
+					statusbar.Bar(segs, statusbar.Options{
 						Label:      prop.Str("ConnectedBar"),
 						Inspection: &legInsp,
 					}).Key("connected-bar")
 					ui.Show(showLegendSig, func() {
-						status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
+						statusbar.Legend([]statusbar.Status(nil), statusbar.LegendOptions{
 							Inspection: &legInsp,
 						}).Key("dyn-legend")
 					})
@@ -431,7 +431,7 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 			legTT.Advance(theme.DurationFast + 50*time.Millisecond)
 			legTT.Frame()
 		}
-		if legInsp.ActiveStatus() != status.BarOutage {
+		if legInsp.ActiveStatus() != statusbar.Outage {
 			t.Fatalf("reduced=%v: expected legend hover to spotlight outage, got %q", reduced, legInsp.ActiveStatus())
 		}
 		dimLeft := samplePlotRegion(legTT, cPlot.Bounds, 0.02, 0.18)
@@ -443,16 +443,16 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 		showLegendSig.Set(false)
 		legTT.Frame()
 		if legInsp.ActiveStatus() != "" {
-			t.Fatalf("reduced=%v: unmounting BarLegend must release spotlight immediately, got %q", reduced, legInsp.ActiveStatus())
+			t.Fatalf("reduced=%v: unmounting Legend must release spotlight immediately, got %q", reduced, legInsp.ActiveStatus())
 		}
 		if !reduced {
 			if !legTT.FrameRequested() && legTT.Timers() == 0 {
-				t.Fatal("unmounting hovered BarLegend with motion enabled must schedule fade-out frame")
+				t.Fatal("unmounting hovered Legend with motion enabled must schedule fade-out frame")
 			}
 			legTT.Advance(theme.DurationFast + 50*time.Millisecond)
 			legTT.Frame()
 			if legTT.FrameRequested() || legTT.Timers() != 0 {
-				t.Fatal("fade-out after BarLegend unmount must settle without pending frames")
+				t.Fatal("fade-out after Legend unmount must settle without pending frames")
 			}
 		}
 		cPlotAfter, _ := legTT.AccessByRole(ui.RoleGroup, "ConnectedBar")
@@ -463,24 +463,24 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 	}
 
 	// 3. Two Bars sharing one Inspection + same-frame remount under fresh key.
-	var sharedInsp status.BarInspection
+	var sharedInsp statusbar.Inspection
 	showBar1Sig := ui.NewSignal(true)
 	barKeySig := ui.NewSignal("slot-a")
 	sharedTT := testkit.New(t, func() {
 		theme.WithReducedMotion(reducedTrue, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(20), s.Gap(10)).Children(func() {
-				status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
+				statusbar.Legend([]statusbar.Status(nil), statusbar.LegendOptions{
 					Inspection: &sharedInsp,
 				}).Key("shared-legend")
 				ui.Show(showBar1Sig, func() {
 					ui.DynamicOn(barKeySig.Get, func(k string) {
-						status.Bar(segs, status.BarOptions{
+						statusbar.Bar(segs, statusbar.Options{
 							Label:      prop.Str("BarOne"),
 							Inspection: &sharedInsp,
 						}).Key(k)
 					})
 				})
-				status.Bar(segs, status.BarOptions{
+				statusbar.Bar(segs, statusbar.Options{
 					Label:      prop.Str("BarTwo"),
 					Inspection: &sharedInsp,
 				}).Key("bar-two")
@@ -556,16 +556,16 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 
 func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 	// 1. Deletion during leave grace must close tooltip immediately instead of showing shifted neighbor.
-	segsSig := ui.NewSignalFunc([]status.BarSegment{
-		{ID: "p0", Label: "10:00", Status: status.BarOperational, Description: "Alpha"},
-		{ID: "p1", Label: "10:10", Status: status.BarDegraded, Description: "Bravo"},
-		{ID: "p2", Label: "10:20", Status: status.BarOutage, Description: "Charlie"},
+	segsSig := ui.NewSignalFunc([]statusbar.Segment{
+		{ID: "p0", Label: "10:00", Status: statusbar.Operational, Description: "Alpha"},
+		{ID: "p1", Label: "10:10", Status: statusbar.Degraded, Description: "Bravo"},
+		{ID: "p2", Label: "10:20", Status: statusbar.Outage, Description: "Charlie"},
 	}, nil)
 	reduced := ui.NewSignal(true)
 	tt := testkit.New(t, func() {
 		theme.WithReducedMotion(reduced, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(24)).Children(func() {
-				status.Bar(segsSig, status.BarOptions{
+				statusbar.Bar(segsSig, statusbar.Options{
 					Label: prop.Str("GraceBar"),
 				}).Key("bar")
 			})
@@ -591,9 +591,9 @@ func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 	}
 
 	// Delete Bravo while still inside grace window.
-	segsSig.Set([]status.BarSegment{
-		{ID: "p0", Label: "10:00", Status: status.BarOperational, Description: "Alpha"},
-		{ID: "p2", Label: "10:20", Status: status.BarOutage, Description: "Charlie"},
+	segsSig.Set([]statusbar.Segment{
+		{ID: "p0", Label: "10:00", Status: statusbar.Operational, Description: "Alpha"},
+		{ID: "p2", Label: "10:20", Status: statusbar.Outage, Description: "Charlie"},
 	})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
@@ -601,20 +601,20 @@ func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 	}
 
 	// 2. Reordering during leave grace must close tooltip immediately.
-	segsSig.Set([]status.BarSegment{
-		{ID: "p0", Label: "10:00", Status: status.BarOperational, Description: "Alpha"},
-		{ID: "p1", Label: "10:10", Status: status.BarDegraded, Description: "Bravo"},
-		{ID: "p2", Label: "10:20", Status: status.BarOutage, Description: "Charlie"},
+	segsSig.Set([]statusbar.Segment{
+		{ID: "p0", Label: "10:00", Status: statusbar.Operational, Description: "Alpha"},
+		{ID: "p1", Label: "10:10", Status: statusbar.Degraded, Description: "Bravo"},
+		{ID: "p2", Label: "10:20", Status: statusbar.Outage, Description: "Charlie"},
 	})
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.5, Y: centerY})
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
-	segsSig.Set([]status.BarSegment{
-		{ID: "p1", Label: "10:10", Status: status.BarDegraded, Description: "Bravo"},
-		{ID: "p2", Label: "10:20", Status: status.BarOutage, Description: "Charlie"},
-		{ID: "p0", Label: "10:00", Status: status.BarOperational, Description: "Alpha"},
+	segsSig.Set([]statusbar.Segment{
+		{ID: "p1", Label: "10:10", Status: statusbar.Degraded, Description: "Bravo"},
+		{ID: "p2", Label: "10:20", Status: statusbar.Outage, Description: "Charlie"},
+		{ID: "p0", Label: "10:00", Status: statusbar.Operational, Description: "Alpha"},
 	})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
@@ -622,10 +622,10 @@ func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 	}
 
 	// 3. Duplicate IDs: changing occurrence during leave grace must close.
-	segsSig.Set([]status.BarSegment{
-		{ID: "dup", Label: "10:00", Status: status.BarOperational, Description: "DupFirst"},
-		{ID: "dup", Label: "10:10", Status: status.BarDegraded, Description: "DupSecond"},
-		{ID: "end", Label: "10:20", Status: status.BarOutage, Description: "EndSlot"},
+	segsSig.Set([]statusbar.Segment{
+		{ID: "dup", Label: "10:00", Status: statusbar.Operational, Description: "DupFirst"},
+		{ID: "dup", Label: "10:10", Status: statusbar.Degraded, Description: "DupSecond"},
+		{ID: "end", Label: "10:20", Status: statusbar.Outage, Description: "EndSlot"},
 	})
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.5, Y: centerY})
@@ -635,10 +635,10 @@ func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 	}
 	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
-	segsSig.Set([]status.BarSegment{
-		{ID: "other", Label: "10:00", Status: status.BarOperational, Description: "Other"},
-		{ID: "dup", Label: "10:10", Status: status.BarDegraded, Description: "DupShifted"},
-		{ID: "end", Label: "10:20", Status: status.BarOutage, Description: "EndSlot"},
+	segsSig.Set([]statusbar.Segment{
+		{ID: "other", Label: "10:00", Status: statusbar.Operational, Description: "Other"},
+		{ID: "dup", Label: "10:10", Status: statusbar.Degraded, Description: "DupShifted"},
+		{ID: "end", Label: "10:20", Status: statusbar.Outage, Description: "EndSlot"},
 	})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
@@ -646,10 +646,10 @@ func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 	}
 
 	// 3b. Duplicate IDs swapped in place during leave grace must close.
-	segsSig.Set([]status.BarSegment{
-		{ID: "dup", Label: "10:00", Status: status.BarOperational, Description: "DupA"},
-		{ID: "dup", Label: "10:10", Status: status.BarDegraded, Description: "DupB"},
-		{ID: "end", Label: "10:20", Status: status.BarOutage, Description: "EndSlot"},
+	segsSig.Set([]statusbar.Segment{
+		{ID: "dup", Label: "10:00", Status: statusbar.Operational, Description: "DupA"},
+		{ID: "dup", Label: "10:10", Status: statusbar.Degraded, Description: "DupB"},
+		{ID: "end", Label: "10:20", Status: statusbar.Outage, Description: "EndSlot"},
 	})
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.5, Y: centerY})
@@ -659,10 +659,10 @@ func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 	}
 	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
-	segsSig.Set([]status.BarSegment{
-		{ID: "dup", Label: "10:10", Status: status.BarDegraded, Description: "DupB"},
-		{ID: "dup", Label: "10:00", Status: status.BarOperational, Description: "DupA"},
-		{ID: "end", Label: "10:20", Status: status.BarOutage, Description: "EndSlot"},
+	segsSig.Set([]statusbar.Segment{
+		{ID: "dup", Label: "10:10", Status: statusbar.Degraded, Description: "DupB"},
+		{ID: "dup", Label: "10:00", Status: statusbar.Operational, Description: "DupA"},
+		{ID: "end", Label: "10:20", Status: statusbar.Outage, Description: "EndSlot"},
 	})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
@@ -670,10 +670,10 @@ func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 	}
 
 	// 3c. Empty IDs swapped in place during leave grace must close.
-	segsSig.Set([]status.BarSegment{
-		{ID: "", Label: "10:00", Status: status.BarOperational, Description: "EmptyA"},
-		{ID: "", Label: "10:10", Status: status.BarDegraded, Description: "EmptyB"},
-		{ID: "", Label: "10:20", Status: status.BarOutage, Description: "EmptyC"},
+	segsSig.Set([]statusbar.Segment{
+		{ID: "", Label: "10:00", Status: statusbar.Operational, Description: "EmptyA"},
+		{ID: "", Label: "10:10", Status: statusbar.Degraded, Description: "EmptyB"},
+		{ID: "", Label: "10:20", Status: statusbar.Outage, Description: "EmptyC"},
 	})
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.5, Y: centerY})
@@ -683,10 +683,10 @@ func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 	}
 	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
-	segsSig.Set([]status.BarSegment{
-		{ID: "", Label: "10:10", Status: status.BarDegraded, Description: "EmptyB"},
-		{ID: "", Label: "10:00", Status: status.BarOperational, Description: "EmptyA"},
-		{ID: "", Label: "10:20", Status: status.BarOutage, Description: "EmptyC"},
+	segsSig.Set([]statusbar.Segment{
+		{ID: "", Label: "10:10", Status: statusbar.Degraded, Description: "EmptyB"},
+		{ID: "", Label: "10:00", Status: statusbar.Operational, Description: "EmptyA"},
+		{ID: "", Label: "10:20", Status: statusbar.Outage, Description: "EmptyC"},
 	})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
@@ -694,10 +694,10 @@ func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 	}
 
 	// 3d. Unique non-empty ID refreshed in place (including mutating caller backing slice!) during leave grace keeps updated tooltip.
-	uSegs := []status.BarSegment{
-		{ID: "u0", Label: "10:00", Status: status.BarOperational, Description: "U0"},
-		{ID: "u1", Label: "10:10", Status: status.BarDegraded, Description: "BeforeRefresh"},
-		{ID: "u2", Label: "10:20", Status: status.BarOutage, Description: "U2"},
+	uSegs := []statusbar.Segment{
+		{ID: "u0", Label: "10:00", Status: statusbar.Operational, Description: "U0"},
+		{ID: "u1", Label: "10:10", Status: statusbar.Degraded, Description: "BeforeRefresh"},
+		{ID: "u2", Label: "10:20", Status: statusbar.Outage, Description: "U2"},
 	}
 	segsSig.Set(uSegs)
 	tt.Frame()
@@ -730,16 +730,16 @@ func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 }
 
 func TestBarInlineLegendCountsReuseAndUnrecognizedFallback(t *testing.T) {
-	segsSig := ui.NewSignalFunc([]status.BarSegment{
-		{ID: "a", Status: status.BarOperational},
+	segsSig := ui.NewSignalFunc([]statusbar.Segment{
+		{ID: "a", Status: statusbar.Operational},
 		{ID: "b", Status: "unrecognized-custom"},
-		{ID: "c", Status: status.BarOutage},
+		{ID: "c", Status: statusbar.Outage},
 	}, nil)
 	reduced := ui.NewSignal(true)
 	tt := testkit.New(t, func() {
 		theme.WithReducedMotion(reduced, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-				status.Bar(segsSig, status.BarOptions{
+				statusbar.Bar(segsSig, statusbar.Options{
 					Label:      prop.Str("CountBar"),
 					ShowLegend: true,
 					ShowCounts: true,
@@ -760,9 +760,9 @@ func TestBarInlineLegendCountsReuseAndUnrecognizedFallback(t *testing.T) {
 		t.Fatalf("expected unrecognized status counted under Unknown 1; texts=%v", tt.Texts())
 	}
 
-	segsSig.Set([]status.BarSegment{
-		{ID: "a", Status: status.BarOperational},
-		{ID: "b", Status: status.BarOperational},
+	segsSig.Set([]statusbar.Segment{
+		{ID: "a", Status: statusbar.Operational},
+		{ID: "b", Status: statusbar.Operational},
 	})
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleToggleButton, "Operational 2"); !ok {
@@ -778,21 +778,21 @@ func TestBarLegendSpotlightDimmedItemsRemainLegible(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			opts := theme.AppearanceOptions{Mode: mode}
 			tok := theme.ResolveOptions(opts, false)
-			var insp status.BarInspection
-			insp.SetPinned(status.BarOutage)
-			counts := map[status.BarStatusID]int{
-				status.BarOperational: 621,
-				status.BarDegraded:    4,
-				status.BarOutage:      2,
-				status.BarMaintenance: 2,
-				status.BarUnknown:     1,
+			var insp statusbar.Inspection
+			insp.SetPinned(statusbar.Outage)
+			counts := map[statusbar.StatusID]int{
+				statusbar.Operational: 621,
+				statusbar.Degraded:    4,
+				statusbar.Outage:      2,
+				statusbar.Maintenance: 2,
+				statusbar.Unknown:     1,
 			}
 			reduced := ui.NewSignal(true)
 			tt := testkit.New(t, func() {
 				theme.WithReducedMotion(reduced, func() {
 					ui.Column().Style(s.Size(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
-						status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
-							Counts:     func() map[status.BarStatusID]int { return counts },
+						statusbar.Legend([]statusbar.Status(nil), statusbar.LegendOptions{
+							Counts:     func() map[statusbar.StatusID]int { return counts },
 							ShowCounts: true,
 							Inspection: &insp,
 						})
@@ -840,7 +840,7 @@ func TestBarTooltipFlipsClearOfPlot(t *testing.T) {
 	tt := testkit.New(t, func() {
 		theme.WithReducedMotion(reduced, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(0, 20, 8), s.Justify(s.End)).Children(func() {
-				status.Bar([]status.BarSegment{{ID: "latest", Label: "Today", Status: status.BarOperational}}, status.BarOptions{
+				statusbar.Bar([]statusbar.Segment{{ID: "latest", Label: "Today", Status: statusbar.Operational}}, statusbar.Options{
 					Label: prop.Str("History"),
 				})
 			})
@@ -863,11 +863,11 @@ func TestBarTooltipNarrowWidthZeroIdleFrames(t *testing.T) {
 	tt := testkit.New(t, func() {
 		theme.WithReducedMotion(reduced, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(8), s.Justify(s.Center)).Children(func() {
-				status.Bar([]status.BarSegment{{
+				statusbar.Bar([]statusbar.Segment{{
 					ID:     "latest",
 					Label:  "VeryLongUnbrokenSegmentTitleThatExceedsNarrowPlotWidth",
-					Status: status.BarOperational,
-				}}, status.BarOptions{
+					Status: statusbar.Operational,
+				}}, statusbar.Options{
 					Label: prop.Str("NarrowHistory"),
 				})
 			})
@@ -899,10 +899,10 @@ func TestBarDisabledSegmentsRetainDistinctStatusColorsAndContrast(t *testing.T) 
 				disabled := ui.NewSignal(false)
 				tt := testkit.New(t, func() {
 					ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-						status.Bar([]status.BarSegment{
-							{ID: "ok", Label: "Healthy", Status: status.BarOperational},
-							{ID: "err", Label: "Incident", Status: status.BarOutage},
-						}, status.BarOptions{
+						statusbar.Bar([]statusbar.Segment{
+							{ID: "ok", Label: "Healthy", Status: statusbar.Operational},
+							{ID: "err", Label: "Incident", Status: statusbar.Outage},
+						}, statusbar.Options{
 							Label: prop.Str("ServiceHealth"),
 						}).Disabled(disabled)
 					})
@@ -960,15 +960,15 @@ func rectsOverlap(a, b ui.Rect) bool {
 }
 
 func TestBarTooltipAvoidsConnectedLegendAndRespectsViewportEdges(t *testing.T) {
-	assertComparable[status.BarInspection]()
-	segs := []status.BarSegment{
-		{ID: "d0", Label: "09-01", Status: status.BarOperational},
-		{ID: "d1", Label: "09-02", Status: status.BarDegraded, Description: "Elevated latency across edge proxies"},
-		{ID: "d2", Label: "10-02", Status: status.BarUnknown, Description: "Telemetry probe heartbeat missing for this window"},
-		{ID: "d3", Label: "11-04", Status: status.BarOutage, Description: "Primary API upstream timeout"},
-		{ID: "d4", Label: "11-30", Status: status.BarOperational},
+	assertComparable[statusbar.Inspection]()
+	segs := []statusbar.Segment{
+		{ID: "d0", Label: "09-01", Status: statusbar.Operational},
+		{ID: "d1", Label: "09-02", Status: statusbar.Degraded, Description: "Elevated latency across edge proxies"},
+		{ID: "d2", Label: "10-02", Status: statusbar.Unknown, Description: "Telemetry probe heartbeat missing for this window"},
+		{ID: "d3", Label: "11-04", Status: statusbar.Outage, Description: "Primary API upstream timeout"},
+		{ID: "d4", Label: "11-30", Status: statusbar.Operational},
 	}
-	counts := status.CountBarSegments(segs, nil)
+	counts := statusbar.CountSegments(segs, nil)
 	hoverAt := func(t *testing.T, tt *testkit.Harness, label string, frac float32, settle bool) (ui.AccessInfo, ui.AccessInfo) {
 		t.Helper()
 		var plot ui.AccessInfo
@@ -996,10 +996,10 @@ func TestBarTooltipAvoidsConnectedLegendAndRespectsViewportEdges(t *testing.T) {
 	}
 
 	t.Run("built-in-legend-below", func(t *testing.T) {
-		var insp status.BarInspection
+		var insp statusbar.Inspection
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(120, 24, 24, 24)).Children(func() {
-				status.Bar(segs, status.BarOptions{
+				statusbar.Bar(segs, statusbar.Options{
 					Label: prop.Str("Gateway"), StartLabel: prop.Str("90d ago"), EndLabel: prop.Str("Today"),
 					ShowLegend: true, ShowCounts: true, Inspection: &insp,
 				}).Key("bar")
@@ -1021,7 +1021,7 @@ func TestBarTooltipAvoidsConnectedLegendAndRespectsViewportEdges(t *testing.T) {
 		}
 		tt.MustClick("Outage 1")
 		tt.Frame()
-		if insp.Pinned() != status.BarOutage {
+		if insp.Pinned() != statusbar.Outage {
 			t.Fatalf("expected Outage pin, got %q", insp.Pinned())
 		}
 		tt.MoveTo(ui.Point{X: 2, Y: 2})
@@ -1032,16 +1032,16 @@ func TestBarTooltipAvoidsConnectedLegendAndRespectsViewportEdges(t *testing.T) {
 	})
 
 	t.Run("external-legend-and-position-shift", func(t *testing.T) {
-		var insp status.BarInspection
+		var insp statusbar.Inspection
 		show := ui.NewSignal(false)
 		spacerH := ui.NewSignal(float32(100))
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(120, 24, 24, 24)).Children(func() {
-				status.Bar(segs, status.BarOptions{Label: prop.Str("ShiftBar"), Inspection: &insp}).Key("bar")
+				statusbar.Bar(segs, statusbar.Options{Label: prop.Str("ShiftBar"), Inspection: &insp}).Key("bar")
 				ui.Box().Style(s.Dynamic(func() s.Attr { return s.Height(spacerH.Get()) }))
 				ui.Show(show, func() {
-					status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
-						Counts: func() map[status.BarStatusID]int { return counts }, ShowCounts: true, Inspection: &insp,
+					statusbar.Legend([]statusbar.Status(nil), statusbar.LegendOptions{
+						Counts: func() map[statusbar.StatusID]int { return counts }, ShowCounts: true, Inspection: &insp,
 					}).Key("ext-legend")
 				})
 			})
@@ -1085,7 +1085,7 @@ func TestBarTooltipAvoidsConnectedLegendAndRespectsViewportEdges(t *testing.T) {
 		// Near top edge: flips below to avoid clipping over bar.
 		topTT := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(12, 24, 24, 24)).Children(func() {
-				status.Bar(segs, status.BarOptions{Label: prop.Str("TopEdgeBar"), ShowLegend: true}).Key("bar")
+				statusbar.Bar(segs, statusbar.Options{Label: prop.Str("TopEdgeBar"), ShowLegend: true}).Key("bar")
 			})
 		}, testkit.WithSize(640, 260), testkit.WithReduceMotion(true))
 		topTT.SetLocale("en")
@@ -1098,7 +1098,7 @@ func TestBarTooltipAvoidsConnectedLegendAndRespectsViewportEdges(t *testing.T) {
 		// Both sides constrained: stays inside viewport.
 		tightTT := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(16, 20, 8, 20)).Children(func() {
-				status.Bar(segs, status.BarOptions{Label: prop.Str("TightBar"), ShowLegend: true}).Key("bar")
+				statusbar.Bar(segs, statusbar.Options{Label: prop.Str("TightBar"), ShowLegend: true}).Key("bar")
 			})
 		}, testkit.WithSize(420, 88), testkit.WithReduceMotion(true))
 		tightTT.SetLocale("en")
@@ -1109,13 +1109,13 @@ func TestBarTooltipAvoidsConnectedLegendAndRespectsViewportEdges(t *testing.T) {
 		}
 
 		// Shared legend above bar: keeps tooltip below.
-		var insp status.BarInspection
+		var insp statusbar.Inspection
 		aboveTT := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(12)).Children(func() {
-				status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
-					Counts: func() map[status.BarStatusID]int { return counts }, ShowCounts: true, Inspection: &insp,
+				statusbar.Legend([]statusbar.Status(nil), statusbar.LegendOptions{
+					Counts: func() map[statusbar.StatusID]int { return counts }, ShowCounts: true, Inspection: &insp,
 				}).Key("top-legend")
-				status.Bar(segs, status.BarOptions{Label: prop.Str("BelowLegendBar"), Inspection: &insp}).Key("bar")
+				statusbar.Bar(segs, statusbar.Options{Label: prop.Str("BelowLegendBar"), Inspection: &insp}).Key("bar")
 			})
 		}, testkit.WithSize(640, 320), testkit.WithReduceMotion(true))
 		aboveTT.SetLocale("en")

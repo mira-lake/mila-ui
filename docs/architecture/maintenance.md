@@ -10,7 +10,7 @@ This guide records shared semantic styling, state/reader lifetime, and layout in
 ## Reader & Snapshot Lifetime
 
 - State belongs to the caller's domain object and window (`*State` structs). Retain stable keys while a view is temporarily hidden or switched to another tab.
-- `Close()` invalidates in-flight async receipts while preserving user reading preferences where appropriate. On permanent disposal, close retained states such as `status.PreferenceField` and `codeeditor.FileDocument` with their `Close` methods and drop host references so callbacks and buffers can be collected. A standalone editing view takes a host-retained `*editor.State`. A file-backed tab owns a `*codeeditor.FileDocument` and closes the document on retirement.
+- `Close()` invalidates in-flight async receipts while preserving user reading preferences where appropriate. On permanent disposal, close retained states such as `settings.PreferenceField` and `codeeditor.FileDocument` with their `Close` methods and drop host references so callbacks and buffers can be collected. A standalone editing view takes a host-retained `*editor.State`. A file-backed tab owns a `*codeeditor.FileDocument` and closes the document on retirement.
 
 ## Shared Native Lifetime Primitives (`internal/uishared/*`)
 

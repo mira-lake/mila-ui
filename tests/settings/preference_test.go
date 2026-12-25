@@ -1,4 +1,4 @@
-package status_test
+package settings_test
 
 import (
 	"testing"
@@ -6,11 +6,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 func TestEarlierReceiptFollowsWindowLocale(t *testing.T) {
-	f := status.PreferenceField[bool]{}
+	f := settings.PreferenceField[bool]{}
 	req := f.Begin("save")
 	f.Edit(true)
 	f.Receive(req.PreferenceRequest, status.Confirmed, "host receipt", "")
@@ -42,7 +43,7 @@ func TestEarlierReceiptFollowsWindowLocale(t *testing.T) {
 }
 
 func TestEarlierReceiptWithEmptyDetail(t *testing.T) {
-	f := status.PreferenceField[bool]{}
+	f := settings.PreferenceField[bool]{}
 	req := f.Begin("save")
 	f.Edit(true)
 	f.Receive(req.PreferenceRequest, status.Confirmed, "", "")
@@ -80,7 +81,7 @@ func TestEarlierReceiptWithEmptyDetail(t *testing.T) {
 }
 
 func TestConfirmedSecretRetainsDraftType(t *testing.T) {
-	f := status.PreferenceField[any]{Value: input.SecretEdit{Clear: true}}
+	f := settings.PreferenceField[any]{Value: input.SecretEdit{Clear: true}}
 	change := f.Begin("save")
 	if !f.Receive(change.PreferenceRequest, status.Confirmed, "", "") {
 		t.Fatal("current secret receipt was rejected")
@@ -95,13 +96,13 @@ func TestConfirmedSecretRetainsDraftType(t *testing.T) {
 }
 
 func TestPreferenceFieldRevisionAndRefresh(t *testing.T) {
-	var nilField *status.PreferenceField[bool]
+	var nilField *settings.PreferenceField[bool]
 	if nilField.Revision() != 0 {
 		t.Fatalf("nil Revision = %d, want 0", nilField.Revision())
 	}
 	nilField.Refresh()
 
-	f := &status.PreferenceField[bool]{ID: "flag", Known: true}
+	f := &settings.PreferenceField[bool]{ID: "flag", Known: true}
 	var observed []uint64
 	tt := testkit.New(t, func() {
 		ui.Watch(f.Revision, func(rev, _ uint64) {
@@ -141,11 +142,11 @@ func TestPreferenceFieldRevisionAndRefresh(t *testing.T) {
 }
 
 func TestPreferenceFieldCloseNilSafeAndIdempotent(t *testing.T) {
-	var nilField *status.PreferenceField[string]
+	var nilField *settings.PreferenceField[string]
 	nilField.Close()
 	nilField.Close()
 
-	f := &status.PreferenceField[any]{ID: "token", Value: input.SecretEdit{NewValue: "secret"}}
+	f := &settings.PreferenceField[any]{ID: "token", Value: input.SecretEdit{NewValue: "secret"}}
 	change := f.Begin("save")
 	revBefore := f.Revision()
 
@@ -165,5 +166,55 @@ func TestPreferenceFieldCloseNilSafeAndIdempotent(t *testing.T) {
 	f.Close()
 	if !f.Closed() || f.Revision() != revAfterFirst {
 		t.Fatalf("repeated Close mutated closed=%v rev=%d want=%d", f.Closed(), f.Revision(), revAfterFirst)
+	}
+}
+
+func TestPreferenceFieldReadOnlyBlocksEditAndBegin(t *testing.T) {
+	f := &settings.PreferenceField[string]{
+		ID:       "endpoint",
+		Value:    "https://initial.example",
+		Known:    true,
+		ReadOnly: true,
+	}
+
+	f.Edit("https://mutated.example")
+	if f.Value != "https://initial.example" || f.Version != 0 || f.State != status.Unchanged {
+		t.Fatalf("ReadOnly Edit mutated field: value=%q version=%d state=%v", f.Value, f.Version, f.State)
+	}
+
+	ch := f.Begin("save")
+	if ch.Request != 0 || ch.Operation != "" || f.State != status.Unchanged {
+		t.Fatalf("ReadOnly Begin started save: change=%+v state=%v", ch, f.State)
+	}
+}
+
+func TestPreferenceFieldReceiptDetailOutsideAndInsideWindow(t *testing.T) {
+	var zeroField settings.PreferenceField[string]
+	if got := zeroField.ReceiptDetail(); got != "" {
+		t.Fatalf("zero field outside window ReceiptDetail = %q, want empty", got)
+	}
+	var earlierField settings.PreferenceField[string]
+	earlierField.Ref = settings.PreferenceRef{Target: "t", Window: "w", Scope: "s", Source: "src"}
+	earlierField.ID = "theme"
+	earlierField.Edit("dark")
+	ch := earlierField.Begin("save")
+	earlierField.Edit("light")
+	earlierField.Receive(ch.PreferenceRequest, status.Confirmed, "saved dark", "dark")
+	if got := earlierField.ReceiptDetail(); got == "" {
+		t.Fatal("earlierReceipt outside window returned empty detail")
+	}
+
+	var winReceipt string
+	h := testkit.New(t, func() {
+		ui.Button("ReadLocale").OnClick(func() {
+			winReceipt = earlierField.ReceiptDetail()
+		})
+	}, testkit.WithSize(200, 120))
+	h.Tester.SetLocale("en")
+	if err := h.Tester.Click("ReadLocale"); err != nil {
+		t.Fatal(err)
+	}
+	if winReceipt == "" {
+		t.Fatal("en localized ReceiptDetail returned empty")
 	}
 }

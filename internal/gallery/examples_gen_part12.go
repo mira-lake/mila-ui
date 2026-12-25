@@ -174,7 +174,7 @@ session.WorkerBadge(familyTotal, session.WorkerBadgeOptions{
 })
 session.WorktreeBadge("feat/session-nav", session.WorktreeOptions{})`, "examples/sessionstatus/sessionstatus.go", true
 	case "SettingSwitch-01":
-		return `// Initialize model.Preference (status.PreferenceField[bool]) with its owner, ID, and known value.
+		return `// Initialize model.Preference (settings.PreferenceField[bool]) with its owner, ID, and known value.
 // Close it on window disposal, and reconcile receipts on the UI thread via model.Preference.Receive(...).
 settings.AutoSaveSwitch(&model.Preference, settings.AutoSaveSwitchOptions{
 	Title:       prop.Str("Enable notifications"),

@@ -1,4 +1,4 @@
-package status
+package statusbar
 
 import (
 	"time"
@@ -42,7 +42,7 @@ func (m *barColorMotion) progress(now time.Time, reduced bool) float32 {
 	return ui.EaseOut(float32(elapsed) / float32(theme.DurationNormal))
 }
 
-func (m *barColorMotion) adopt(segments []BarSegment, targets []s.Color, now time.Time, reduced bool) {
+func (m *barColorMotion) adopt(segments []Segment, targets []s.Color, now time.Time, reduced bool) {
 	n := len(segments)
 	if n == 0 {
 		m.keys = m.keys[:0]
@@ -114,7 +114,7 @@ func (m *barColorMotion) adopt(segments []BarSegment, targets []s.Color, now tim
 	}
 }
 
-func fillSegmentKeys(dst []barSegmentKey, segments []BarSegment) []barSegmentKey {
+func fillSegmentKeys(dst []barSegmentKey, segments []Segment) []barSegmentKey {
 	seen := make(map[string]int, len(segments))
 	for _, seg := range segments {
 		occ := seen[seg.ID]
@@ -136,7 +136,7 @@ func (m *barColorMotion) colorAt(i int, p float32) s.Color {
 
 type barFilterMotion struct {
 	active       bool
-	lastFilterID BarStatusID
+	lastFilterID StatusID
 	from         float32
 	to           float32
 	started      time.Time
@@ -150,7 +150,7 @@ func (f *barFilterMotion) snap() {
 	}
 }
 
-func (f *barFilterMotion) set(filterID BarStatusID, now time.Time, reduced bool) float32 {
+func (f *barFilterMotion) set(filterID StatusID, now time.Time, reduced bool) float32 {
 	active := filterID != ""
 	if active {
 		f.lastFilterID = filterID

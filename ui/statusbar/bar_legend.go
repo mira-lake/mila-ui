@@ -1,4 +1,4 @@
-package status
+package statusbar
 
 import (
 	"fmt"
@@ -15,17 +15,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// BarLegendOptions configures a standalone or shared status legend.
-// Pass the same *BarInspection to [BarLegend] and one or more [Bar] controls
+// LegendOptions configures a standalone or shared status legend.
+// Pass the same *Inspection to [Legend] and one or more [Bar] controls
 // to coordinate hover, keyboard focus, and click-to-pin status spotlighting.
-type BarLegendOptions struct {
+type LegendOptions struct {
 	// Counts optionally supplies per-status segment totals (for example from
-	// [CountBarSegments]). When nil or returning nil, both ShowCounts and
+	// [CountSegments]). When nil or returning nil, both ShowCounts and
 	// HideZero have no effect.
-	Counts func() map[BarStatusID]int
-	// Style selects slim strip swatches ([BarStyleStrip], default) or square
-	// block swatches ([BarStyleBlock]).
-	Style BarStyle
+	Counts func() map[StatusID]int
+	// Style selects slim strip swatches ([StyleStrip], default) or square
+	// block swatches ([StyleBlock]).
+	Style Style
 	// ShowCounts displays numeric count badges beside each legend item when
 	// Counts returns a non-nil map.
 	ShowCounts bool
@@ -33,13 +33,13 @@ type BarLegendOptions struct {
 	// non-nil map.
 	HideZero bool
 	// Inspection coordinates spotlighting with connected [Bar] controls. When
-	// nil, BarLegend falls back to component-local inspection state so hover,
+	// nil, Legend falls back to component-local inspection state so hover,
 	// focus, and pin highlights still work locally without linking to external
 	// bars.
-	Inspection *BarInspection
+	Inspection *Inspection
 }
 
-// BarLegend renders a compact horizontal status legend with optional per-status
+// Legend renders a compact horizontal status legend with optional per-status
 // counts and bidirectional spotlight highlighting. Hovering or focusing an item
 // highlights matching segments across connected [Bar] instances; clicking pins
 // that status until clicked again, cleared with Escape within the legend's
@@ -48,27 +48,27 @@ type BarLegendOptions struct {
 // bar-segment highlighting yields to the legend spotlight. Passing a nil
 // Inspection uses component-local state so the legend remains locally
 // interactive without affecting external bars.
-func BarLegend[V ui.ListValue[BarStatus]](statuses V, o BarLegendOptions) ui.Element {
-	return mountBarLegend(readers.SplitList[BarStatus](statuses), o)
+func Legend[V ui.ListValue[Status]](statuses V, o LegendOptions) ui.Element {
+	return mountBarLegend(readers.SplitList[Status](statuses), o)
 }
 
-func mountBarLegend(source readers.List[BarStatus], o BarLegendOptions) ui.Element {
+func mountBarLegend(source readers.List[Status], o LegendOptions) ui.Element {
 	c := ui.Current()
 	readStatuses, _, _ := readers.InitialSlice(source.Static, source.Live)
 	return mountBarLegendWithTable(c, nil, o, readStatuses)
 }
 
-func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTable], o BarLegendOptions, readStatuses ...func() []BarStatus) ui.Element {
+func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTable], o LegendOptions, readStatuses ...func() []Status) ui.Element {
 	insp := o.Inspection
 	if insp == nil {
-		insp = &BarInspection{}
+		insp = &Inspection{}
 	}
 
-	var readCounts func() map[BarStatusID]int
+	var readCounts func() map[StatusID]int
 	if o.Counts == nil {
-		readCounts = func() map[BarStatusID]int { return nil }
+		readCounts = func() map[StatusID]int { return nil }
 	} else {
-		countsMemo := ui.NewMemoFunc(func() map[BarStatusID]int {
+		countsMemo := ui.NewMemoFunc(func() map[StatusID]int {
 			return maps.Clone(o.Counts())
 		}, nil)
 		readCounts = countsMemo.Get
@@ -93,11 +93,11 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 
 	tableMemo := sharedTable
 	if tableMemo == nil {
-		var statusReader func() []BarStatus
+		var statusReader func() []Status
 		if len(readStatuses) > 0 && readStatuses[0] != nil {
 			statusReader = readStatuses[0]
 		} else {
-			statusReader = func() []BarStatus { return nil }
+			statusReader = func() []Status { return nil }
 		}
 		var cache barStatusCache
 		tableMemo = ui.NewMemoFunc(func() *barStatusTable {
@@ -108,8 +108,8 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 	}
 
 	var (
-		hoveredID BarStatusID
-		focusedID BarStatusID
+		hoveredID StatusID
+		focusedID StatusID
 	)
 
 	ui.Effect(func() {
@@ -160,13 +160,13 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 	}, slices.Equal)
 
 	swatchW, swatchH := float32(3), float32(10)
-	if o.Style == BarStyleBlock {
+	if o.Style == StyleBlock {
 		swatchW, swatchH = 7, 7
 	}
 
 	root.Children(func() {
 		ui.For(visibleIDsMemo.Get, func(k string) string { return k }, func(k string) {
-			id := BarStatusID(k)
+			id := StatusID(k)
 			entryForID := func() resolvedBarStatus { return tableMemo.Get().lookup(id) }
 
 			accessibleMemo := ui.NewMemo(func() string {

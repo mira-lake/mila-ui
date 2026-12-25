@@ -277,7 +277,7 @@ var transientGlobals = map[string]int{
 	"ui/motion/policy.go:scopes":                              1, // Released by the last reader or provider.
 	"ui/settings/subnav_card.go:cardHosts":                    1, // The synchronous builder defers a matching pop.
 	"ui/slider/range.go:rangePointerRemountCtx":               1, // Weak context+signal keys pruned on growth and deleted when consumed on remount.
-	"ui/status/bar_state.go:barWinTips":                       1, // Weak keys and values with generation-checked cleanup.
+	"ui/statusbar/bar_state.go:barWinTips":                    1, // Weak keys and values with generation-checked cleanup.
 	"ui/table/entrance_clock.go:activeTableClocks":            1, // Popped and deleted when the table builder returns.
 	"ui/table/valuebar_entrance.go:entranceHosts":             1, // Each mounted reader removes itself on cleanup.
 	"ui/theme/scope.go:scopes":                                1, // The final provider releases the scoped theme.

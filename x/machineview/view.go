@@ -9,13 +9,13 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // View renders a collapsible multi-machine service status overview backed by
-// [status.Bar] strips and a shared interactive [status.BarLegend].
+// [statusbar.Bar] strips and a shared interactive [statusbar.Legend].
 //
 // Callers usually retain a [State] across updates to drive bulk disclosure
 // helpers or inspect shared legend spotlighting. Passing a nil state falls back
@@ -147,8 +147,8 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 		}
 		if !o.HideLegend {
 			ui.Show(hasMachinesMemo, func() {
-				status.BarLegend(readStatuses, status.BarLegendOptions{
-					Counts:     func() map[status.BarStatusID]int { return summaryMemo.Get().SegmentCounts },
+				statusbar.Legend(readStatuses, statusbar.LegendOptions{
+					Counts:     func() map[statusbar.StatusID]int { return summaryMemo.Get().SegmentCounts },
 					Style:      o.BarStyle,
 					ShowCounts: true,
 					Inspection: state.Inspection(),
@@ -299,13 +299,13 @@ func (v *viewEnv) renderFleetHealthPill() {
 			})
 			spec.color = worst.status.Color
 			switch worst.status.Tone {
-			case status.BarToneDanger:
+			case statusbar.ToneDanger:
 				spec.tone = tag.Danger
-			case status.BarToneWarning:
+			case statusbar.ToneWarning:
 				spec.tone = tag.Warning
-			case status.BarToneInfo:
+			case statusbar.ToneInfo:
 				spec.tone = tag.Processing
-			case status.BarToneSuccess:
+			case statusbar.ToneSuccess:
 				spec.tone = tag.Success
 			default:
 				spec.tone = tag.Neutral

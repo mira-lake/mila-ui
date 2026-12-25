@@ -30,6 +30,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/searchresults"
+	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/spoiler"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -123,11 +124,11 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	run("status.PreferenceField.Close", func(t *testing.T) {
-		(*status.PreferenceField[bool])(nil).Close()
-		(*status.PreferenceField[bool])(nil).Close()
+	run("settings.PreferenceField.Close", func(t *testing.T) {
+		(*settings.PreferenceField[bool])(nil).Close()
+		(*settings.PreferenceField[bool])(nil).Close()
 
-		f := &status.PreferenceField[bool]{ID: "autosave", Known: true}
+		f := &settings.PreferenceField[bool]{ID: "autosave", Known: true}
 		ch := f.Begin("save")
 		if ch.Request == 0 || f.Closed() {
 			t.Fatalf("setup Begin failed: req=%d closed=%v", ch.Request, f.Closed())
@@ -1130,9 +1131,9 @@ func TestPermanentCloseRejectsReuse(t *testing.T) {
 		}
 	})
 
-	run("status.PreferenceField", func(t *testing.T) {
-		f := &status.PreferenceField[bool]{
-			Ref:   status.PreferenceRef{Target: "app", Window: "w1", Scope: "user", Source: "local"},
+	run("settings.PreferenceField", func(t *testing.T) {
+		f := &settings.PreferenceField[bool]{
+			Ref:   settings.PreferenceRef{Target: "app", Window: "w1", Scope: "user", Source: "local"},
 			ID:    "notify",
 			Known: true,
 		}

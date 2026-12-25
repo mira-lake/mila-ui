@@ -43,7 +43,6 @@ var extendedAgentGuides = map[string]bool{
 var splitPackageCloseOwners = map[string][]string{
 	"x/composer.State":                {"composer"},
 	"x/sidebar.ArchivedSessionsState": {"project-navigation"},
-	"ui/status.PreferenceField":       {"settings"},
 }
 
 var (

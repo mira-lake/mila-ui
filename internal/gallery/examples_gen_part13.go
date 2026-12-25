@@ -407,18 +407,18 @@ spoiler.Text(&model.Value, "The unopened letter was written by her future self."
 	})
 })`, "examples/descriptions/descriptions.go", true
 	case "StatusBar-01":
-		return `// Retain one status.BarInspection per window or group to share legend spotlighting.
-counts := status.CountBarSegments(segments, nil)
-uptimePct := float64(counts[status.BarOperational]) / float64(max(1, len(segments))) * 100
+		return `// Retain one statusbar.Inspection per window or group to share legend spotlighting.
+counts := statusbar.CountSegments(segments, nil)
+uptimePct := float64(counts[statusbar.Operational]) / float64(max(1, len(segments))) * 100
 ui.Text(fmt.Sprintf("%.1f%% uptime", uptimePct)).Style(style.FontFeatures("tnum"))
-status.Bar(segments, status.BarOptions{
+statusbar.Bar(segments, statusbar.Options{
 	Label:      prop.Str("API Gateway"),
 	StartLabel: prop.Str("90d ago"),
 	EndLabel:   prop.Str("Today"),
 	ShowLegend: true,
 	ShowCounts: true,
 	Inspection: inspection,
-})`, "examples/status/status.go", true
+})`, "examples/statusbar/statusbar.go", true
 	case "StatusIndicator-01":
 		return `// Current task status
 status.Indicator(func() status.State { return status.Unknown }, status.StatusIndicatorOptions{

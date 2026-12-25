@@ -1,4 +1,4 @@
-package status_test
+package statusbar_test
 
 import (
 	"bytes"
@@ -11,25 +11,25 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func sampleBarSegments() []status.BarSegment {
-	return []status.BarSegment{
-		{ID: "p1", Label: "10:00", Status: status.BarOperational},
-		{ID: "p2", Label: "10:10", Status: status.BarDegraded, Description: "Elevated tail latency"},
-		{ID: "p3", Label: "10:20", Status: status.BarOutage, Description: "Upstream timeout"},
-		{ID: "p4", Label: "10:30", Status: status.BarMaintenance, Description: "Scheduled reload"},
-		{ID: "p5", Label: "10:40", Status: status.BarUnknown, Description: "Telemetry gap"},
+func sampleBarSegments() []statusbar.Segment {
+	return []statusbar.Segment{
+		{ID: "p1", Label: "10:00", Status: statusbar.Operational},
+		{ID: "p2", Label: "10:10", Status: statusbar.Degraded, Description: "Elevated tail latency"},
+		{ID: "p3", Label: "10:20", Status: statusbar.Outage, Description: "Upstream timeout"},
+		{ID: "p4", Label: "10:30", Status: statusbar.Maintenance, Description: "Scheduled reload"},
+		{ID: "p5", Label: "10:40", Status: statusbar.Unknown, Description: "Telemetry gap"},
 	}
 }
 
 func TestBarDefaultStatusesAndCounts(t *testing.T) {
-	var zhList, enList []status.BarStatus
+	var zhList, enList []statusbar.Status
 	tt := testkit.New(t, func() {
 		ui.Effect(func() {
-			zhList = status.DefaultBarStatuses()
+			zhList = statusbar.DefaultStatuses()
 		})
 	}, testkit.WithSize(400, 120))
 	tt.SetLocale("zh-Hans")
@@ -37,7 +37,7 @@ func TestBarDefaultStatusesAndCounts(t *testing.T) {
 
 	ttEn := testkit.New(t, func() {
 		ui.Effect(func() {
-			enList = status.DefaultBarStatuses()
+			enList = statusbar.DefaultStatuses()
 		})
 	}, testkit.WithSize(400, 120))
 	ttEn.SetLocale("en")
@@ -46,24 +46,24 @@ func TestBarDefaultStatusesAndCounts(t *testing.T) {
 	if len(zhList) != 5 || len(enList) != 5 {
 		t.Fatalf("expected 5 built-in statuses, got zh=%d en=%d", len(zhList), len(enList))
 	}
-	sev := map[status.BarStatusID]int{}
+	sev := map[statusbar.StatusID]int{}
 	for _, st := range enList {
 		if st.Label == "" {
 			t.Fatalf("empty label for status %q", st.ID)
 		}
 		sev[st.ID] = st.Severity
 	}
-	if !(sev[status.BarOutage] > sev[status.BarDegraded] &&
-		sev[status.BarDegraded] > sev[status.BarMaintenance] &&
-		sev[status.BarMaintenance] > sev[status.BarUnknown] &&
-		sev[status.BarUnknown] > sev[status.BarOperational]) {
+	if !(sev[statusbar.Outage] > sev[statusbar.Degraded] &&
+		sev[statusbar.Degraded] > sev[statusbar.Maintenance] &&
+		sev[statusbar.Maintenance] > sev[statusbar.Unknown] &&
+		sev[statusbar.Unknown] > sev[statusbar.Operational]) {
 		t.Fatalf("unexpected severity order: %+v", sev)
 	}
 
-	segs := append(sampleBarSegments(), status.BarSegment{ID: "p6", Label: "10:50", Status: "unrecognized"})
-	counts := status.CountBarSegments(segs, nil)
-	if counts[status.BarOperational] != 1 || counts[status.BarDegraded] != 1 ||
-		counts[status.BarOutage] != 1 || counts[status.BarMaintenance] != 1 || counts[status.BarUnknown] != 2 {
+	segs := append(sampleBarSegments(), statusbar.Segment{ID: "p6", Label: "10:50", Status: "unrecognized"})
+	counts := statusbar.CountSegments(segs, nil)
+	if counts[statusbar.Operational] != 1 || counts[statusbar.Degraded] != 1 ||
+		counts[statusbar.Outage] != 1 || counts[statusbar.Maintenance] != 1 || counts[statusbar.Unknown] != 2 {
 		t.Fatalf("unexpected counts: %+v", counts)
 	}
 }
@@ -81,11 +81,11 @@ func TestBarEmptyInvalidHeightAndAppearances(t *testing.T) {
 		for _, h := range heights {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-					status.Bar([]status.BarSegment(nil), status.BarOptions{
+					statusbar.Bar([]statusbar.Segment(nil), statusbar.Options{
 						Height:     h,
 						ShowLegend: true,
 					}).Key("empty")
-					status.Bar(sampleBarSegments(), status.BarOptions{
+					statusbar.Bar(sampleBarSegments(), statusbar.Options{
 						Label:      prop.Str("Gateway"),
 						StartLabel: prop.Str("50m ago"),
 						EndLabel:   prop.Str("Now"),
@@ -111,7 +111,7 @@ func TestBarHoverAndKeyboardInspection(t *testing.T) {
 	segs := sampleBarSegments()
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(24)).Children(func() {
-			status.Bar(segs, status.BarOptions{
+			statusbar.Bar(segs, statusbar.Options{
 				Label:      prop.Str("API Gateway"),
 				StartLabel: prop.Str("10:00"),
 				EndLabel:   prop.Str("10:40"),
@@ -199,24 +199,24 @@ func TestBarHoverAndKeyboardInspection(t *testing.T) {
 }
 
 func TestBarLegendPinningAndSharedInspection(t *testing.T) {
-	var insp1, insp2 status.BarInspection
+	var insp1, insp2 statusbar.Inspection
 	barInspSig := ui.NewSignal(&insp1)
 	showBarSig := ui.NewSignal(true)
 	segs := sampleBarSegments()
-	counts := status.CountBarSegments(segs, nil)
+	counts := statusbar.CountSegments(segs, nil)
 	reduced := ui.NewSignal(true)
 
 	tt := testkit.New(t, func() {
 		theme.WithReducedMotion(reduced, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(100)).Children(func() {
-				status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
-					Counts:     func() map[status.BarStatusID]int { return counts },
+				statusbar.Legend([]statusbar.Status(nil), statusbar.LegendOptions{
+					Counts:     func() map[statusbar.StatusID]int { return counts },
 					ShowCounts: true,
 					Inspection: &insp1,
 				}).Key("shared-legend")
 				ui.Show(showBarSig, func() {
-					ui.DynamicOn(barInspSig.Get, func(insp *status.BarInspection) {
-						status.Bar(segs, status.BarOptions{
+					ui.DynamicOn(barInspSig.Get, func(insp *statusbar.Inspection) {
+						statusbar.Bar(segs, statusbar.Options{
 							Label:      prop.Str("Worker"),
 							Inspection: insp,
 						}).Key("bar-1")
@@ -249,7 +249,7 @@ func TestBarLegendPinningAndSharedInspection(t *testing.T) {
 
 	tt.MustClick("Outage 1")
 	tt.Frame()
-	if insp1.Pinned() != status.BarOutage || insp1.ActiveStatus() != status.BarOutage {
+	if insp1.Pinned() != statusbar.Outage || insp1.ActiveStatus() != statusbar.Outage {
 		t.Fatalf("expected pinned Outage, got pinned=%q active=%q", insp1.Pinned(), insp1.ActiveStatus())
 	}
 
@@ -263,7 +263,7 @@ func TestBarLegendPinningAndSharedInspection(t *testing.T) {
 	// Re-pin then clear with Escape.
 	tt.MustClick("Outage 1")
 	tt.Frame()
-	if insp1.Pinned() != status.BarOutage {
+	if insp1.Pinned() != statusbar.Outage {
 		t.Fatal("expected re-pin to succeed")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -328,7 +328,7 @@ func TestBarInPlaceUpdatesIdleZeroFramesHiddenAndDisabledSafety(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Disabled(disabledSig).Hidden(hiddenSig).Children(func() {
 			theme.WithReducedMotion(reduceSig, func() {
-				status.Bar(segsSig, status.BarOptions{
+				statusbar.Bar(segsSig, statusbar.Options{
 					Label: prop.Str("Scheduler"),
 				}).Key("live")
 			})
@@ -376,8 +376,8 @@ func TestBarInPlaceUpdatesIdleZeroFramesHiddenAndDisabledSafety(t *testing.T) {
 	// Live update status of stable ID p1 and verify smooth in-place settlement to idle.
 	hiddenSig.Set(false)
 	tt.MoveTo(ui.Point{X: 2, Y: 2})
-	nextSegs := append([]status.BarSegment(nil), segsSig.Peek()...)
-	nextSegs[0].Status = status.BarOutage
+	nextSegs := append([]statusbar.Segment(nil), segsSig.Peek()...)
+	nextSegs[0].Status = statusbar.Outage
 	nextSegs[0].Description = "Recovered check failed"
 	segsSig.Set(nextSegs)
 	tt.Frame()
@@ -400,13 +400,13 @@ func TestBarInPlaceUpdatesIdleZeroFramesHiddenAndDisabledSafety(t *testing.T) {
 	reduced := ui.NewSignal(true)
 	customTT := testkit.New(t, func() {
 		theme.WithReducedMotion(reduced, func() {
-			status.Bar([]status.BarSegment{
+			statusbar.Bar([]statusbar.Segment{
 				{ID: "c1", Label: "Now", Status: "canary"},
 				{ID: "c2", Label: "Prev", Status: "missing-status"},
-			}, status.BarOptions{
+			}, statusbar.Options{
 				Label: prop.Str("Canary"),
-				Statuses: func() []status.BarStatus {
-					return []status.BarStatus{
+				Statuses: func() []statusbar.Status {
+					return []statusbar.Status{
 						{ID: "canary", Label: "Canary", Color: s.Hex("#7c3aed"), Severity: 15},
 					}
 				},
@@ -423,18 +423,18 @@ func TestBarInPlaceUpdatesIdleZeroFramesHiddenAndDisabledSafety(t *testing.T) {
 }
 
 func TestBarDenseGeometryLTRAndRTL(t *testing.T) {
-	segs := make([]status.BarSegment, 200)
+	segs := make([]statusbar.Segment, 200)
 	for i := range segs {
-		segs[i] = status.BarSegment{
+		segs[i] = statusbar.Segment{
 			ID:     "s-" + string(rune('a'+i%26)) + "-" + string(rune('0'+i/26)),
 			Label:  "slot",
-			Status: status.BarOperational,
+			Status: statusbar.Operational,
 		}
 	}
 	segs[0].Label = "first-slot"
 	segs[0].Description = "First dense segment"
 	segs[199].Label = "last-slot"
-	segs[199].Status = status.BarOutage
+	segs[199].Status = statusbar.Outage
 	segs[199].Description = "Last dense segment"
 
 	for _, dir := range []struct {
@@ -450,7 +450,7 @@ func TestBarDenseGeometryLTRAndRTL(t *testing.T) {
 				ui.Column().Style(s.Padding(24)).Children(func() {
 					ui.Box().Style(s.Width(100)).Children(func() {
 						theme.WithReducedMotion(reduced, func() {
-							status.Bar(segs, status.BarOptions{
+							statusbar.Bar(segs, statusbar.Options{
 								Label: prop.Str("Dense"),
 							})
 						})
@@ -511,9 +511,9 @@ func TestBarDenseGeometryLTRAndRTL(t *testing.T) {
 }
 
 func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
-	var insp status.BarInspection
+	var insp statusbar.Inspection
 	segs := sampleBarSegments()
-	counts := status.CountBarSegments(segs, nil)
+	counts := statusbar.CountSegments(segs, nil)
 	hostEscapes := 0
 	reduced := ui.NewSignal(true)
 
@@ -524,12 +524,12 @@ func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
 		})
 		col.Children(func() {
 			theme.WithReducedMotion(reduced, func() {
-				status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
-					Counts:     func() map[status.BarStatusID]int { return counts },
+				statusbar.Legend([]statusbar.Status(nil), statusbar.LegendOptions{
+					Counts:     func() map[statusbar.StatusID]int { return counts },
 					ShowCounts: true,
 					Inspection: &insp,
 				}).Key("legend")
-				status.Bar(segs, status.BarOptions{
+				statusbar.Bar(segs, statusbar.Options{
 					Label:      prop.Str("Layered"),
 					Inspection: &insp,
 				}).Key("bar")
@@ -543,7 +543,7 @@ func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
 	// Pin Outage, then move focus to the bar plot (opening its period tooltip).
 	tt.MustClick("Outage 1")
 	tt.Frame()
-	if insp.Pinned() != status.BarOutage {
+	if insp.Pinned() != statusbar.Outage {
 		t.Fatalf("expected pinned Outage, got %q", insp.Pinned())
 	}
 	for i := 0; i < 8; i++ {
@@ -563,7 +563,7 @@ func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatal("1st Escape should close bar tooltip")
 	}
-	if insp.Pinned() != status.BarOutage || hostEscapes != 0 {
+	if insp.Pinned() != statusbar.Outage || hostEscapes != 0 {
 		t.Fatalf("1st Escape should preserve pin and not reach host; pinned=%q hostEscapes=%d", insp.Pinned(), hostEscapes)
 	}
 
@@ -582,14 +582,14 @@ func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
 	}
 
 	// Sibling legends must not steal each other's Escape.
-	var inspA, inspB status.BarInspection
+	var inspA, inspB statusbar.Inspection
 	sibTT := testkit.New(t, func() {
 		theme.WithReducedMotion(reduced, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
-				status.BarLegend([]status.BarStatus{{ID: "a-err", Label: "Alpha Err", Tone: status.BarToneDanger}}, status.BarLegendOptions{
+				statusbar.Legend([]statusbar.Status{{ID: "a-err", Label: "Alpha Err", Tone: statusbar.ToneDanger}}, statusbar.LegendOptions{
 					Inspection: &inspA,
 				}).Key("group-a")
-				status.BarLegend([]status.BarStatus{{ID: "b-err", Label: "Beta Err", Tone: status.BarToneDanger}}, status.BarLegendOptions{
+				statusbar.Legend([]statusbar.Status{{ID: "b-err", Label: "Beta Err", Tone: statusbar.ToneDanger}}, statusbar.LegendOptions{
 					Inspection: &inspB,
 				}).Key("group-b")
 			})
@@ -612,19 +612,19 @@ func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
 
 func TestBarWindowInactiveAndMixedDictionariesAndEmptyRecovery(t *testing.T) {
 	// 1. Window inactive must close tooltips and release transient hover while keeping explicit pin.
-	var insp status.BarInspection
+	var insp statusbar.Inspection
 	segs := sampleBarSegments()
-	counts := status.CountBarSegments(segs, nil)
+	counts := statusbar.CountSegments(segs, nil)
 	reduced := ui.NewSignal(true)
 	tt := testkit.New(t, func() {
 		theme.WithReducedMotion(reduced, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
-				status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
-					Counts:     func() map[status.BarStatusID]int { return counts },
+				statusbar.Legend([]statusbar.Status(nil), statusbar.LegendOptions{
+					Counts:     func() map[statusbar.StatusID]int { return counts },
 					ShowCounts: true,
 					Inspection: &insp,
 				}).Key("legend")
-				status.Bar(segs, status.BarOptions{
+				statusbar.Bar(segs, statusbar.Options{
 					Label:      prop.Str("ActiveCheck"),
 					Inspection: &insp,
 				}).Key("bar")
@@ -652,30 +652,30 @@ func TestBarWindowInactiveAndMixedDictionariesAndEmptyRecovery(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatal("tooltip must dismiss when window becomes inactive")
 	}
-	if insp.Pinned() != status.BarOutage {
+	if insp.Pinned() != statusbar.Outage {
 		t.Fatalf("explicit pin should survive window deactivation, got %q", insp.Pinned())
 	}
 	tt.SetWindowActive(true)
 	tt.Frame()
 
 	// 2. Mixed dictionaries: a subscribing Bar with default statuses must never wipe a custom
-	// status pinned on a shared BarLegend, in either build order.
-	customStatuses := []status.BarStatus{
-		{ID: status.BarOperational, Label: "Operational", Tone: status.BarToneSuccess, Severity: 0},
+	// status pinned on a shared Legend, in either build order.
+	customStatuses := []statusbar.Status{
+		{ID: statusbar.Operational, Label: "Operational", Tone: statusbar.ToneSuccess, Severity: 0},
 		{ID: "canary", Label: "Canary", Color: s.Hex("#7c3aed"), Severity: 25},
 	}
 	for _, legendFirst := range []bool{true, false} {
-		var shared status.BarInspection
+		var shared statusbar.Inspection
 		mixTT := testkit.New(t, func() {
 			theme.WithReducedMotion(reduced, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
 					renderLegend := func() {
-						status.BarLegend(customStatuses, status.BarLegendOptions{
+						statusbar.Legend(customStatuses, statusbar.LegendOptions{
 							Inspection: &shared,
 						}).Key("mix-legend")
 					}
 					renderBar := func() {
-						status.Bar(segs, status.BarOptions{
+						statusbar.Bar(segs, statusbar.Options{
 							Label:      prop.Str("DefaultDictBar"),
 							Inspection: &shared,
 						}).Key("mix-bar")
@@ -702,13 +702,13 @@ func TestBarWindowInactiveAndMixedDictionariesAndEmptyRecovery(t *testing.T) {
 
 	// 3. Late-disabled ancestor + simultaneous clear to empty segments + re-enable
 	// must recover the built-in legend to enabled state.
-	var recoveryInsp status.BarInspection
+	var recoveryInsp statusbar.Inspection
 	ancDisabledSig := ui.NewSignal(true)
 	curSegsSig := ui.NewSignalFunc(segs, nil)
 	recTT := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Disabled(ancDisabledSig).Children(func() {
 			theme.WithReducedMotion(reduced, func() {
-				status.Bar(curSegsSig, status.BarOptions{
+				statusbar.Bar(curSegsSig, statusbar.Options{
 					Label:      prop.Str("Recoverable"),
 					ShowLegend: true,
 					Inspection: &recoveryInsp,
@@ -726,7 +726,7 @@ func TestBarWindowInactiveAndMixedDictionariesAndEmptyRecovery(t *testing.T) {
 	recTT.Frame()
 	recTT.MustClick("Outage")
 	recTT.Frame()
-	if recoveryInsp.Pinned() != status.BarOutage {
+	if recoveryInsp.Pinned() != statusbar.Outage {
 		t.Fatalf("expected recovered empty-bar legend to accept pin, got %q", recoveryInsp.Pinned())
 	}
 
@@ -734,7 +734,7 @@ func TestBarWindowInactiveAndMixedDictionariesAndEmptyRecovery(t *testing.T) {
 	rmTT := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 			theme.WithReducedMotion(reduced, func() {
-				status.Bar(segs, status.BarOptions{
+				statusbar.Bar(segs, statusbar.Options{
 					Label: prop.Str("ReducedBar"),
 				})
 			})
@@ -758,17 +758,17 @@ func TestBarWindowInactiveAndMixedDictionariesAndEmptyRecovery(t *testing.T) {
 }
 
 func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
-	row1Segs := []status.BarSegment{
-		{ID: "r1-0", Label: "10:00", Status: status.BarOperational, Description: "Row1 Slot0"},
-		{ID: "r1-1", Label: "10:10", Status: status.BarDegraded, Description: "Row1 Slot1"},
-		{ID: "r1-2", Label: "10:20", Status: status.BarOutage, Description: "Row1 Slot2"},
-		{ID: "r1-3", Label: "10:30", Status: status.BarOperational, Description: "Row1 EndSlot"},
+	row1Segs := []statusbar.Segment{
+		{ID: "r1-0", Label: "10:00", Status: statusbar.Operational, Description: "Row1 Slot0"},
+		{ID: "r1-1", Label: "10:10", Status: statusbar.Degraded, Description: "Row1 Slot1"},
+		{ID: "r1-2", Label: "10:20", Status: statusbar.Outage, Description: "Row1 Slot2"},
+		{ID: "r1-3", Label: "10:30", Status: statusbar.Operational, Description: "Row1 EndSlot"},
 	}
-	row2Segs := []status.BarSegment{
-		{ID: "r2-0", Label: "10:00", Status: status.BarOperational, Description: "Row2 Slot0"},
-		{ID: "r2-1", Label: "10:10", Status: status.BarMaintenance, Description: "Row2 Slot1"},
-		{ID: "r2-2", Label: "10:20", Status: status.BarOperational, Description: "Row2 Slot2"},
-		{ID: "r2-3", Label: "10:30", Status: status.BarOperational, Description: "Row2 EndSlot"},
+	row2Segs := []statusbar.Segment{
+		{ID: "r2-0", Label: "10:00", Status: statusbar.Operational, Description: "Row2 Slot0"},
+		{ID: "r2-1", Label: "10:10", Status: statusbar.Maintenance, Description: "Row2 Slot1"},
+		{ID: "r2-2", Label: "10:20", Status: statusbar.Operational, Description: "Row2 Slot2"},
+		{ID: "r2-3", Label: "10:30", Status: statusbar.Operational, Description: "Row2 EndSlot"},
 	}
 	showRow2Sig := ui.NewSignal(true)
 	reduced := ui.NewSignal(true)
@@ -776,11 +776,11 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 	tt := testkit.New(t, func() {
 		theme.WithReducedMotion(reduced, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(20)).Children(func() {
-				status.Bar(row1Segs, status.BarOptions{
+				statusbar.Bar(row1Segs, statusbar.Options{
 					Label: prop.Str("Row One"),
 				}).Key("row-1")
 				ui.Show(showRow2Sig, func() {
-					status.Bar(row2Segs, status.BarOptions{
+					statusbar.Bar(row2Segs, statusbar.Options{
 						Label: prop.Str("Row Two"),
 					}).Key("row-2")
 				})
@@ -863,11 +863,11 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 	tabTT := testkit.New(t, func() {
 		theme.WithReducedMotion(reduced, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(20)).Children(func() {
-				status.Bar(row1Segs, status.BarOptions{
+				statusbar.Bar(row1Segs, statusbar.Options{
 					Label: prop.Str("Tab Row One"),
 				}).Key("tab-row-1")
 				ui.Show(showTabRow2Sig, func() {
-					status.Bar(row2Segs, status.BarOptions{
+					statusbar.Bar(row2Segs, statusbar.Options{
 						Label: prop.Str("Tab Row Two"),
 					}).Key("tab-row-2")
 				})
@@ -921,13 +921,13 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 		t.Fatalf("unmounting hovered Row Two must restore Row One keyboard tooltip; tips=%v", tips)
 	}
 
-	// 6. BarStyleStrip vs BarStyleBlock with ShowLegend=false must render distinct plot heights and pixels.
+	// 6. StyleStrip vs StyleBlock with ShowLegend=false must render distinct plot heights and pixels.
 	segs := sampleBarSegments()
-	measurePlot := func(st status.BarStyle) (float32, []byte) {
+	measurePlot := func(st statusbar.Style) (float32, []byte) {
 		stTT := testkit.New(t, func() {
 			theme.WithReducedMotion(reduced, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-					status.Bar(segs, status.BarOptions{
+					statusbar.Bar(segs, statusbar.Options{
 						Label:      prop.Str("Styled"),
 						Style:      st,
 						ShowLegend: false,
@@ -953,12 +953,12 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 		}
 		return r.H, out
 	}
-	stripH, stripPix := measurePlot(status.BarStyleStrip)
-	blockH, blockPix := measurePlot(status.BarStyleBlock)
+	stripH, stripPix := measurePlot(statusbar.StyleStrip)
+	blockH, blockPix := measurePlot(statusbar.StyleBlock)
 	if stripH <= blockH {
-		t.Fatalf("expected BarStyleStrip plot height (%.1f) > BarStyleBlock plot height (%.1f)", stripH, blockH)
+		t.Fatalf("expected StyleStrip plot height (%.1f) > StyleBlock plot height (%.1f)", stripH, blockH)
 	}
 	if bytes.Equal(stripPix, blockPix) {
-		t.Fatal("expected BarStyleStrip and BarStyleBlock plots to render distinct pixels without legend")
+		t.Fatal("expected StyleStrip and StyleBlock plots to render distinct pixels without legend")
 	}
 }

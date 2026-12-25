@@ -42,10 +42,10 @@ func TestStatusBarGalleryRegistrationAndInteraction(t *testing.T) {
 		t.Fatalf("StatusBar-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 	for _, want := range []string{
-		"status.CountBarSegments(segments, nil)",
+		"statusbar.CountSegments(segments, nil)",
 		"uptimePct :=",
 		`fmt.Sprintf("%.1f%% uptime", uptimePct)`,
-		"status.Bar(",
+		"statusbar.Bar(",
 	} {
 		if !strings.Contains(wantCode, want) {
 			t.Fatalf("StatusBar-01 compiled example missing %q:\n%s", want, wantCode)

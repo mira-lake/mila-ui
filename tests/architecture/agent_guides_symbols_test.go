@@ -858,7 +858,7 @@ func TestAgentGuidesSymbolValidation(t *testing.T) {
 		{
 			name:      "unknown generic method",
 			packages:  []string{"ui/helptip"},
-			body:      "Call `status.PreferenceField[bool].NoSuchMethod`.",
+			body:      "Call `settings.PreferenceField[bool].NoSuchMethod`.",
 			wantError: `has no exported method or field "NoSuchMethod"`,
 		},
 		{

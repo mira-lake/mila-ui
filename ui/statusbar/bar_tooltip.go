@@ -1,4 +1,4 @@
-package status
+package statusbar
 
 import (
 	"weak"
@@ -13,7 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func barSegmentIDAmbiguous(segments []BarSegment, id string) bool {
+func barSegmentIDAmbiguous(segments []Segment, id string) bool {
 	if id == "" {
 		return true
 	}
@@ -29,7 +29,7 @@ func barSegmentIDAmbiguous(segments []BarSegment, id string) bool {
 	return false
 }
 
-func barSegmentLabel(c *ui.Context, seg BarSegment, index int) string {
+func barSegmentLabel(c *ui.Context, seg Segment, index int) string {
 	if seg.Label != "" {
 		return seg.Label
 	}
@@ -43,7 +43,7 @@ type barTooltipController struct {
 	graceIndex    int
 	graceKey      barSegmentKey
 	graceMatchSeg bool
-	graceSeg      BarSegment
+	graceSeg      Segment
 
 	graceActiveSig *ui.Signal[bool]
 	dismissed      barSegmentKey
@@ -66,7 +66,7 @@ type barTooltipController struct {
 type barTooltipSnap struct {
 	valid       bool
 	index       int
-	seg         BarSegment
+	seg         Segment
 	statusLabel string
 	markColor   s.Color
 	textColor   s.Color
@@ -116,7 +116,7 @@ func (ctrl *barTooltipController) clearGrace() {
 	ctrl.graceIndex = -1
 	ctrl.graceKey = barSegmentKey{}
 	ctrl.graceMatchSeg = false
-	ctrl.graceSeg = BarSegment{}
+	ctrl.graceSeg = Segment{}
 	ctrl.leaveGrace.Reset()
 	if ctrl.graceActiveSig.Peek() {
 		ctrl.graceActiveSig.Set(false)
@@ -145,7 +145,7 @@ func (ctrl *barTooltipController) dismissCurrent(key barSegmentKey) {
 // resolve computes the active tooltip segment index from live hover, keyboard
 // focus, leave grace, and Escape dismissal state, returning -1 when hidden.
 func (ctrl *barTooltipController) resolve(
-	segments []BarSegment,
+	segments []Segment,
 	keys []barSegmentKey,
 	table barStatusTable,
 	hoverIdx, focusIdx int,
@@ -168,7 +168,7 @@ func (ctrl *barTooltipController) resolve(
 		if ctrl.graceMatchSeg {
 			ctrl.graceSeg = segments[active]
 		} else {
-			ctrl.graceSeg = BarSegment{}
+			ctrl.graceSeg = Segment{}
 		}
 		ctrl.leaveGrace.Reset()
 		if ctrl.graceActiveSig.Peek() {

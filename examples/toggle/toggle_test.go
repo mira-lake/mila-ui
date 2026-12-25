@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	toggleexamples "github.com/mira-lake/mila-ui/examples/toggle"
+	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -27,8 +28,8 @@ func newToggleModel() *toggleexamples.Model {
 		Notifications: ui.NewSignal(true),
 		SyncDevices:   ui.NewSignal(false),
 		AcceptedTerms: ui.NewSignal(false),
-		Preference: status.PreferenceField[bool]{
-			Ref:         status.PreferenceRef{Target: "settings", Window: "main", Scope: "memory", Source: "example"},
+		Preference: settings.PreferenceField[bool]{
+			Ref:         settings.PreferenceRef{Target: "settings", Window: "main", Scope: "memory", Source: "example"},
 			ID:          "notifications",
 			Known:       true,
 			StoredKnown: true,
@@ -194,13 +195,13 @@ func TestSettingSwitchExamplesSmoke(t *testing.T) {
 	t.Run("SettingSwitch01", func(t *testing.T) {
 		m := newToggleModel()
 		defer m.Preference.Close()
-		var saved status.PreferenceChange
+		var saved settings.PreferenceChange
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(440), style.Padding(theme.SpaceGroup)).Children(func() {
 				toggleexamples.SettingSwitch01(m,
-					func(change status.PreferenceChange) { saved = change },
-					func(status.PreferenceRequest) {},
+					func(change settings.PreferenceChange) { saved = change },
+					func(settings.PreferenceRequest) {},
 				)
 			})
 		}, 480, 200)

@@ -1,4 +1,4 @@
-package status
+package statusbar
 
 import (
 	"runtime"
@@ -15,65 +15,65 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// BarStatusID identifies one discrete status category in a [Bar] or [BarLegend].
+// StatusID identifies one discrete status category in a [Bar] or [Legend].
 // Built-in constants cover common service states; callers may also define custom
-// identifiers alongside matching [BarStatus] entries.
-type BarStatusID string
+// identifiers alongside matching [Status] entries.
+type StatusID string
 
 const (
-	// BarOperational represents healthy, normal service operation.
-	BarOperational BarStatusID = "operational"
-	// BarDegraded represents elevated latency, partial capacity, or non-fatal degradation.
-	BarDegraded BarStatusID = "degraded"
-	// BarOutage represents a service interruption or critical failure.
-	BarOutage BarStatusID = "outage"
-	// BarMaintenance represents planned maintenance or intentional downtime.
-	BarMaintenance BarStatusID = "maintenance"
-	// BarUnknown represents missing telemetry, uncollected periods, or unrecognized states.
-	BarUnknown BarStatusID = "unknown"
+	// Operational represents healthy, normal service operation.
+	Operational StatusID = "operational"
+	// Degraded represents elevated latency, partial capacity, or non-fatal degradation.
+	Degraded StatusID = "degraded"
+	// Outage represents a service interruption or critical failure.
+	Outage StatusID = "outage"
+	// Maintenance represents planned maintenance or intentional downtime.
+	Maintenance StatusID = "maintenance"
+	// Unknown represents missing telemetry, uncollected periods, or unrecognized states.
+	Unknown StatusID = "unknown"
 )
 
-// BarTone selects the semantic theme color family for a [BarStatus] when Color
-// is left unset or transparent (Color.A == 0). Its zero value is [BarToneNeutral].
-type BarTone uint8
+// Tone selects the semantic theme color family for a [Status] when Color
+// is left unset or transparent (Color.A == 0). Its zero value is [ToneNeutral].
+type Tone uint8
 
 const (
-	// BarToneNeutral is the zero-value tone and maps to tok.Status.Neutral.
-	BarToneNeutral BarTone = iota
-	// BarToneSuccess maps to tok.Status.Success.
-	BarToneSuccess
-	// BarToneWarning maps to tok.Status.Warning.
-	BarToneWarning
-	// BarToneDanger maps to tok.Status.Danger.
-	BarToneDanger
-	// BarToneInfo maps to tok.Status.Info.
-	BarToneInfo
+	// ToneNeutral is the zero-value tone and maps to tok.Status.Neutral.
+	ToneNeutral Tone = iota
+	// ToneSuccess maps to tok.Status.Success.
+	ToneSuccess
+	// ToneWarning maps to tok.Status.Warning.
+	ToneWarning
+	// ToneDanger maps to tok.Status.Danger.
+	ToneDanger
+	// ToneInfo maps to tok.Status.Info.
+	ToneInfo
 )
 
-// BarStyle selects the visual silhouette of segments in a [Bar] and swatches
-// in a [BarLegend].
-type BarStyle uint8
+// Style selects the visual silhouette of segments in a [Bar] and swatches
+// in a [Legend].
+type Style uint8
 
 const (
-	// BarStyleStrip renders tall, slender capsule-rounded vertical strips.
-	BarStyleStrip BarStyle = iota
-	// BarStyleBlock renders shorter rounded rectangular blocks suited for
+	// StyleStrip renders tall, slender capsule-rounded vertical strips.
+	StyleStrip Style = iota
+	// StyleBlock renders shorter rounded rectangular blocks suited for
 	// compact horizontal bands.
-	BarStyleBlock
+	StyleBlock
 )
 
-// BarStatus defines one status category's localized display label, visual tone
+// Status defines one status category's localized display label, visual tone
 // or explicit seed color, and severity rank for multi-service rollups.
-type BarStatus struct {
+type Status struct {
 	// ID uniquely identifies this status category. Entries with an empty or
 	// duplicate ID are ignored (first entry wins).
-	ID BarStatusID
+	ID StatusID
 	// Label is the display name shown in tooltips and legends. When empty, ID is
 	// used as a fallback.
 	Label string
 	// Tone selects the semantic theme color family when Color is unset or
-	// transparent (Color.A == 0). Defaults to [BarToneNeutral].
-	Tone BarTone
+	// transparent (Color.A == 0). Defaults to [ToneNeutral].
+	Tone Tone
 	// Color optionally supplies an explicit non-transparent seed color resolved
 	// through [theme.ToneFromSeed]. When Color.IsSet() and resolved A > 0, Color
 	// takes precedence over Tone.
@@ -83,32 +83,32 @@ type BarStatus struct {
 	Severity int
 }
 
-// BarSegment is one ordered discrete status interval in a [Bar].
+// Segment is one ordered discrete status interval in a [Bar].
 // Supply a stable non-empty ID so live updates smoothly transition the bar's
 // color in place without replaying an entrance animation.
-type BarSegment struct {
+type Segment struct {
 	// ID is a stable caller-supplied key for matching this segment across live
 	// updates and tooltip tracking. Color transitions match by (ID, occurrence
 	// index); tooltip leave-grace requires the same slot index and key, and for
-	// empty or duplicate IDs additionally requires the full BarSegment value at
+	// empty or duplicate IDs additionally requires the full Segment value at
 	// that slot to remain identical.
 	ID string
 	// Label names the time period shown in the tooltip header and accessible
 	// name. When empty, a localized 1-based fallback period label is used.
 	Label string
-	// Status selects the category in [BarOptions.Statuses] (or
-	// [DefaultBarStatuses] when omitted). Unrecognized IDs fall back to
-	// [BarUnknown].
-	Status BarStatusID
+	// Status selects the category in [Options.Statuses] (or
+	// [DefaultStatuses] when omitted). Unrecognized IDs fall back to
+	// [Unknown].
+	Status StatusID
 	// Description optionally provides supplemental period detail. The full
 	// string is appended to the accessible label, while the visual floating
 	// tooltip clamps display to three lines.
 	Description string
 }
 
-// BarInspection coordinates bidirectional status highlighting across one or
-// more [Bar] strips and [BarLegend] views. Retain one value per window or
-// grouped view; passing nil to [Bar] or [BarLegend] falls back to
+// Inspection coordinates bidirectional status highlighting across one or
+// more [Bar] strips and [Legend] views. Retain one value per window or
+// grouped view; passing nil to [Bar] or [Legend] falls back to
 // component-local inspection state. All methods are nil-safe.
 //
 // Hovering or focusing a legend item temporarily spotlights matching segments
@@ -119,26 +119,26 @@ type BarSegment struct {
 // ActiveStatus and Pinned track state reactively when read inside MyGo reactive
 // scopes (memos, watches, styles) and may also be called directly in handlers
 // and tests.
-type BarInspection struct {
+type Inspection struct {
 	inspection statuscore.Inspection
 	rev        *ui.Signal[uint64]
 }
 
-func (insp *BarInspection) ensureRev() *ui.Signal[uint64] {
+func (insp *Inspection) ensureRev() *ui.Signal[uint64] {
 	if insp.rev == nil {
 		insp.rev = ui.NewSignal[uint64](0).OwnedWrite()
 	}
 	return insp.rev
 }
 
-func (insp *BarInspection) track() {
+func (insp *Inspection) track() {
 	if insp == nil {
 		return
 	}
 	_ = insp.ensureRev().Get()
 }
 
-func (insp *BarInspection) bump() {
+func (insp *Inspection) bump() {
 	if insp == nil {
 		return
 	}
@@ -150,42 +150,42 @@ func (insp *BarInspection) bump() {
 // active legend hover, then active legend keyboard focus (unless suppressed by
 // Escape), then pinned status. Returns an empty ID when no legend spotlight is
 // active or when s is nil.
-func (insp *BarInspection) ActiveStatus() BarStatusID {
+func (insp *Inspection) ActiveStatus() StatusID {
 	if insp == nil {
 		return ""
 	}
 	insp.track()
-	return BarStatusID(insp.inspection.Active())
+	return StatusID(insp.inspection.Active())
 }
 
-func (insp *BarInspection) activePeek() BarStatusID {
+func (insp *Inspection) activePeek() StatusID {
 	if insp == nil {
 		return ""
 	}
-	return BarStatusID(insp.inspection.Active())
+	return StatusID(insp.inspection.Active())
 }
 
 // Pinned returns the pinned status ID, or an empty ID when nothing is pinned or
 // s is nil.
-func (insp *BarInspection) Pinned() BarStatusID {
+func (insp *Inspection) Pinned() StatusID {
 	if insp == nil {
 		return ""
 	}
 	insp.track()
-	return BarStatusID(insp.inspection.Pinned())
+	return StatusID(insp.inspection.Pinned())
 }
 
-func (insp *BarInspection) pinnedPeek() BarStatusID {
+func (insp *Inspection) pinnedPeek() StatusID {
 	if insp == nil {
 		return ""
 	}
-	return BarStatusID(insp.inspection.Pinned())
+	return StatusID(insp.inspection.Pinned())
 }
 
 // SetPinned pins id for legend spotlight filtering (re-enabling focus
 // spotlighting if previously dismissed by Escape), or clears the pin when id is
 // empty. Calling SetPinned on a nil receiver is a no-op.
-func (insp *BarInspection) SetPinned(id BarStatusID) {
+func (insp *Inspection) SetPinned(id StatusID) {
 	if insp == nil {
 		return
 	}
@@ -200,11 +200,11 @@ func (insp *BarInspection) SetPinned(id BarStatusID) {
 
 // Clear removes any pinned status spotlight without disturbing live legend
 // hover or focus. Calling Clear on a nil receiver is a no-op.
-func (insp *BarInspection) Clear() {
+func (insp *Inspection) Clear() {
 	insp.SetPinned("")
 }
 
-func (insp *BarInspection) togglePin(id BarStatusID) {
+func (insp *Inspection) togglePin(id StatusID) {
 	if insp == nil {
 		return
 	}
@@ -217,7 +217,7 @@ func (insp *BarInspection) togglePin(id BarStatusID) {
 	}
 }
 
-func (insp *BarInspection) dismiss() bool {
+func (insp *Inspection) dismiss() bool {
 	if insp == nil {
 		return false
 	}
@@ -228,29 +228,29 @@ func (insp *BarInspection) dismiss() bool {
 	return false
 }
 
-func (insp *BarInspection) dismissiblePeek() bool {
+func (insp *Inspection) dismissiblePeek() bool {
 	if insp == nil {
 		return false
 	}
 	return insp.inspection.Dismissible()
 }
 
-func (insp *BarInspection) highlight() (BarStatusID, bool) {
+func (insp *Inspection) highlight() (StatusID, bool) {
 	if insp == nil {
 		return "", false
 	}
 	insp.track()
 	id, active := insp.inspection.Highlight()
-	return BarStatusID(id), active
+	return StatusID(id), active
 }
 
-func (insp *BarInspection) reconcile(valid map[BarStatusID]int) {
+func (insp *Inspection) reconcile(valid map[StatusID]int) {
 	if insp == nil {
 		return
 	}
 	prev := insp.inspection.Pinned()
 	insp.inspection.Reconcile(func(id string) bool {
-		_, ok := valid[BarStatusID(id)]
+		_, ok := valid[StatusID(id)]
 		return ok
 	})
 	if insp.inspection.Pinned() != prev {
@@ -258,31 +258,31 @@ func (insp *BarInspection) reconcile(valid map[BarStatusID]int) {
 	}
 }
 
-func (insp *BarInspection) setBarHover(owner uint64, id BarStatusID) {
+func (insp *Inspection) setBarHover(owner uint64, id StatusID) {
 	if insp != nil && insp.inspection.SetBarHover(owner, string(id)) {
 		insp.bump()
 	}
 }
 
-func (insp *BarInspection) setBarFocus(owner uint64, id BarStatusID) {
+func (insp *Inspection) setBarFocus(owner uint64, id StatusID) {
 	if insp != nil && insp.inspection.SetBarFocus(owner, string(id)) {
 		insp.bump()
 	}
 }
 
-func (insp *BarInspection) setLegendHover(owner uint64, id BarStatusID) {
+func (insp *Inspection) setLegendHover(owner uint64, id StatusID) {
 	if insp != nil && insp.inspection.SetLegendHover(owner, string(id)) {
 		insp.bump()
 	}
 }
 
-func (insp *BarInspection) setLegendFocus(owner uint64, id BarStatusID) {
+func (insp *Inspection) setLegendFocus(owner uint64, id StatusID) {
 	if insp != nil && insp.inspection.SetLegendFocus(owner, string(id)) {
 		insp.bump()
 	}
 }
 
-func (insp *BarInspection) releaseOwner(owner uint64) {
+func (insp *Inspection) releaseOwner(owner uint64) {
 	if insp != nil && insp.inspection.ReleaseOwner(owner) {
 		insp.bump()
 	}
@@ -290,14 +290,14 @@ func (insp *BarInspection) releaseOwner(owner uint64) {
 
 type barWindowTooltipState struct {
 	preferOwner *ui.Signal[uint64]
-	legends     map[*BarInspection]map[ui.Element]struct{}
+	legends     map[*Inspection]map[ui.Element]struct{}
 	legendRev   *ui.Signal[uint64]
 }
 
 // Keep mounted elements with the window, so a retained inspection never owns a view.
-func (w *barWindowTooltipState) registerLegend(insp *BarInspection, root ui.Element) {
+func (w *barWindowTooltipState) registerLegend(insp *Inspection, root ui.Element) {
 	if w.legends == nil {
-		w.legends = make(map[*BarInspection]map[ui.Element]struct{})
+		w.legends = make(map[*Inspection]map[ui.Element]struct{})
 	}
 	group := w.legends[insp]
 	if group == nil {
@@ -315,7 +315,7 @@ func (w *barWindowTooltipState) registerLegend(insp *BarInspection, root ui.Elem
 	})
 }
 
-func (w *barWindowTooltipState) legendRects(insp *BarInspection) []statuscore.Rect {
+func (w *barWindowTooltipState) legendRects(insp *Inspection) []statuscore.Rect {
 	_ = w.legendRev.Get()
 	group := w.legends[insp]
 	rects := make([]statuscore.Rect, 0, len(group))
@@ -391,32 +391,42 @@ func (w *barWindowTooltipState) clearPreferIf(owner uint64) {
 	}
 }
 
-// DefaultBarStatuses returns the built-in five-state vocabulary localized for
+func resolveTokens(tok *theme.Tokens) *theme.Tokens {
+	if tok != nil {
+		return tok
+	}
+	if mount.CurrentOrNil() != nil {
+		return theme.TokensOf().Peek()
+	}
+	return theme.TokensPtrFor(nil)
+}
+
+// DefaultStatuses returns the built-in five-state vocabulary localized for
 // the active window locale (or the library default outside a window):
 // Operational, Degraded, Outage, Maintenance, and Unknown, with severity
 // ordered Outage > Degraded > Maintenance > Unknown > Operational.
-func DefaultBarStatuses() []BarStatus {
-	return defaultBarStatusesIn(mount.CurrentOrNil())
+func DefaultStatuses() []Status {
+	return defaultStatusesIn(mount.CurrentOrNil())
 }
 
-func defaultBarStatusesIn(c *ui.Context) []BarStatus {
+func defaultStatusesIn(c *ui.Context) []Status {
 	loc := i18n.ResolveLocaleIn(c)
-	return []BarStatus{
-		{ID: BarOperational, Label: i18n.StatusBarLabelFor(loc, string(BarOperational)), Tone: BarToneSuccess, Severity: 0},
-		{ID: BarDegraded, Label: i18n.StatusBarLabelFor(loc, string(BarDegraded)), Tone: BarToneWarning, Severity: 30},
-		{ID: BarOutage, Label: i18n.StatusBarLabelFor(loc, string(BarOutage)), Tone: BarToneDanger, Severity: 40},
-		{ID: BarMaintenance, Label: i18n.StatusBarLabelFor(loc, string(BarMaintenance)), Tone: BarToneInfo, Severity: 20},
-		{ID: BarUnknown, Label: i18n.StatusBarLabelFor(loc, string(BarUnknown)), Tone: BarToneNeutral, Severity: 10},
+	return []Status{
+		{ID: Operational, Label: i18n.StatusBarLabelFor(loc, string(Operational)), Tone: ToneSuccess, Severity: 0},
+		{ID: Degraded, Label: i18n.StatusBarLabelFor(loc, string(Degraded)), Tone: ToneWarning, Severity: 30},
+		{ID: Outage, Label: i18n.StatusBarLabelFor(loc, string(Outage)), Tone: ToneDanger, Severity: 40},
+		{ID: Maintenance, Label: i18n.StatusBarLabelFor(loc, string(Maintenance)), Tone: ToneInfo, Severity: 20},
+		{ID: Unknown, Label: i18n.StatusBarLabelFor(loc, string(Unknown)), Tone: ToneNeutral, Severity: 10},
 	}
 }
 
-// ResolveBarTone resolves the contrast-verified theme [theme.Tone] for st under
+// ResolveTone resolves the contrast-verified theme [theme.Tone] for st under
 // tok (falling back to the active window's scoped tokens or default Light
 // tokens outside a window when tok is nil). Non-transparent explicit seed
 // colors pass through [theme.ToneFromSeed] (resolving symbolic palette tokens
 // against tok.Native first); unset or transparent colors map via st.Tone to
 // tok.Status.*.
-func ResolveBarTone(tok *theme.Tokens, st BarStatus) theme.Tone {
+func ResolveTone(tok *theme.Tokens, st Status) theme.Tone {
 	tok = resolveTokens(tok)
 	col := st.Color
 	if col.IsSet() {
@@ -426,31 +436,31 @@ func ResolveBarTone(tok *theme.Tokens, st BarStatus) theme.Tone {
 		}
 	}
 	switch st.Tone {
-	case BarToneSuccess:
+	case ToneSuccess:
 		return tok.Status.Success
-	case BarToneWarning:
+	case ToneWarning:
 		return tok.Status.Warning
-	case BarToneDanger:
+	case ToneDanger:
 		return tok.Status.Danger
-	case BarToneInfo:
+	case ToneInfo:
 		return tok.Status.Info
 	default:
 		return tok.Status.Neutral
 	}
 }
 
-// CountBarSegments counts segments per status ID using statuses (or built-in
+// CountSegments counts segments per status ID using statuses (or built-in
 // defaults when statuses is empty). Segments whose status is absent from the
-// dictionary are counted under [BarUnknown].
-func CountBarSegments(segments []BarSegment, statuses []BarStatus) map[BarStatusID]int {
-	counts := make(map[BarStatusID]int, max(len(statuses), 5))
-	valid := make(map[BarStatusID]struct{}, max(len(statuses), 5))
+// dictionary are counted under [Unknown].
+func CountSegments(segments []Segment, statuses []Status) map[StatusID]int {
+	counts := make(map[StatusID]int, max(len(statuses), 5))
+	valid := make(map[StatusID]struct{}, max(len(statuses), 5))
 	if len(statuses) == 0 {
-		valid[BarOperational] = struct{}{}
-		valid[BarDegraded] = struct{}{}
-		valid[BarOutage] = struct{}{}
-		valid[BarMaintenance] = struct{}{}
-		valid[BarUnknown] = struct{}{}
+		valid[Operational] = struct{}{}
+		valid[Degraded] = struct{}{}
+		valid[Outage] = struct{}{}
+		valid[Maintenance] = struct{}{}
+		valid[Unknown] = struct{}{}
 	} else {
 		for _, st := range statuses {
 			if st.ID != "" {
@@ -462,20 +472,20 @@ func CountBarSegments(segments []BarSegment, statuses []BarStatus) map[BarStatus
 		if _, ok := valid[seg.Status]; ok {
 			counts[seg.Status]++
 		} else {
-			counts[BarUnknown]++
+			counts[Unknown]++
 		}
 	}
 	return counts
 }
 
 type resolvedBarStatus struct {
-	status BarStatus
+	status Status
 	tone   theme.Tone
 }
 
 type barStatusTable struct {
 	list     []resolvedBarStatus
-	index    map[BarStatusID]int
+	index    map[StatusID]int
 	fallback resolvedBarStatus
 }
 
@@ -486,7 +496,7 @@ type barStatusCache struct {
 	hasNative   bool
 	native      ui.Theme
 	statusMarks [5]s.Color
-	custom      []BarStatus
+	custom      []Status
 	table       barStatusTable
 }
 
@@ -500,7 +510,7 @@ func statusMarksKey(tok theme.Tokens) [5]s.Color {
 	}
 }
 
-func (cache *barStatusCache) get(c *ui.Context, tok theme.Tokens, custom []BarStatus) barStatusTable {
+func (cache *barStatusCache) get(c *ui.Context, tok theme.Tokens, custom []Status) barStatusTable {
 	locale := i18n.ResolveLocaleIn(c)
 	stamp := paintutil.TokenStamp(&tok)
 	marks := statusMarksKey(tok)
@@ -529,20 +539,20 @@ func (cache *barStatusCache) get(c *ui.Context, tok theme.Tokens, custom []BarSt
 	return cache.table
 }
 
-func resolveBarStatusTable(c *ui.Context, tok theme.Tokens, custom []BarStatus) barStatusTable {
+func resolveBarStatusTable(c *ui.Context, tok theme.Tokens, custom []Status) barStatusTable {
 	source := custom
 	if len(source) == 0 {
-		source = defaultBarStatusesIn(c)
+		source = defaultStatusesIn(c)
 	}
 	loc := i18n.ResolveLocaleIn(c)
 	table := barStatusTable{
 		list:  make([]resolvedBarStatus, 0, len(source)),
-		index: make(map[BarStatusID]int, len(source)),
+		index: make(map[StatusID]int, len(source)),
 		fallback: resolvedBarStatus{
-			status: BarStatus{
-				ID:       BarUnknown,
+			status: Status{
+				ID:       Unknown,
 				Label:    i18n.TextFor(loc, "statusBarUnknown", nil),
-				Tone:     BarToneNeutral,
+				Tone:     ToneNeutral,
 				Severity: 10,
 			},
 			tone: tok.Status.Neutral,
@@ -560,18 +570,18 @@ func resolveBarStatusTable(c *ui.Context, tok theme.Tokens, custom []BarStatus) 
 		}
 		resolved := resolvedBarStatus{
 			status: st,
-			tone:   ResolveBarTone(&tok, st),
+			tone:   ResolveTone(&tok, st),
 		}
 		table.index[st.ID] = len(table.list)
 		table.list = append(table.list, resolved)
-		if st.ID == BarUnknown {
+		if st.ID == Unknown {
 			table.fallback = resolved
 		}
 	}
 	return table
 }
 
-func (t barStatusTable) lookup(id BarStatusID) resolvedBarStatus {
+func (t barStatusTable) lookup(id StatusID) resolvedBarStatus {
 	if idx, ok := t.index[id]; ok {
 		return t.list[idx]
 	}
