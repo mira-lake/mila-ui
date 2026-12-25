@@ -541,7 +541,7 @@ func TestChoiceRoutesKeepTextAreaUndoAfterLocaleChange(t *testing.T) {
 			if !ok || !tt.HasText(entry.Code) {
 				t.Fatalf("missing initial page %q", id)
 			}
-			s.RestoreBrowserHistory("#components/textarea-auto")
+			s.RestoreBrowserLocation("#components/textarea-auto")
 			tt.Frame()
 			mustClick(t, tt, "多行正文")
 			tt.Type("draft")
@@ -555,7 +555,7 @@ func TestChoiceRoutesKeepTextAreaUndoAfterLocaleChange(t *testing.T) {
 				t.Fatalf("undo in the translated editor left %q, focused=%t", got, tt.Focused("Body text"))
 			}
 
-			s.RestoreBrowserHistory("#components/" + id)
+			s.RestoreBrowserLocation("#components/" + id)
 			tt.Frame()
 			for _, language := range []string{"zh-Hans", "en"} {
 				body := s.Browser.detailBody

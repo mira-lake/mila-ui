@@ -216,11 +216,13 @@ func (g *gallerySource) renderCalls(row bindings, packages publicPackages) []con
 		}
 		return true
 	}
-	if render := fieldExpr(row, "render"); render != nil {
-		if id, ok := render.(*ast.Ident); ok && g.funcs[id.Name] != nil && g.funcs[id.Name].Body != nil {
-			ast.Inspect(g.funcs[id.Name].Body, visit)
-		} else {
-			ast.Inspect(render, visit)
+	for _, field := range []string{"customRender", "render"} {
+		if render := fieldExpr(row, field); render != nil {
+			if id, ok := render.(*ast.Ident); ok && g.funcs[id.Name] != nil && g.funcs[id.Name].Body != nil {
+				ast.Inspect(g.funcs[id.Name].Body, visit)
+			} else {
+				ast.Inspect(render, visit)
+			}
 		}
 	}
 	// Some factories take the actual render callback at the registration.
