@@ -41,7 +41,14 @@ type cardFace struct {
 	bottom      bool
 }
 
-func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui.ToastParts, clock *notificationClock, cardSeq uint64) ui.Element {
+const (
+	cardContentGap  = 3
+	cardActionGap   = theme.SpaceInline
+	cardActionSpace = theme.ControlHeightSmall + cardContentGap + cardActionGap
+)
+
+func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui.ToastParts, clock *notificationClock, card mountedCard) ui.Element {
+	cardSeq, actionSpace := card.seq, card.actionSpace
 	root := parts.Root
 	tokens := vp.tokens
 
@@ -93,6 +100,18 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		return notice.ShowProgress && clock.active && clock.life > 0 && !readFace().tucked
 	}
 
+	// Reserve the action row in the bottom inset until the button fits.
+	// Fade it in as the last gap opens, keeping its hit area at full size.
+	actionOpacity := func() float32 {
+		if actionSpace == nil {
+			return 1
+		}
+		return max(0, 1-(cardActionSpace-actionSpace.Get())/cardActionGap)
+	}
+	showAction := func() bool {
+		return readNotice().Action != "" && actionOpacity() > 0
+	}
+
 	// Keep card hover connected to the viewport hover counter without clobbering
 	// native ToastViewportBase v.OnHover.
 	root.OnHover(func(in bool) {
@@ -114,13 +133,6 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 	root.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		face := readFace()
-		prog := hasProgress()
-
-		padBottom := float32(14)
-		if prog {
-			padBottom = 16
-		}
-
 		tokenStamp := paintutil.TokenStamp(tok)
 		interpolateMaterial := true
 		if !hasPalette {
@@ -138,7 +150,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 			s.Width(s.Fill),
 			s.MinWidth(0),
 			s.NoShrink(true),
-			s.Padding(14, 16, padBottom, 16),
+			s.Padding(14, 16, 0, 16),
 			s.Gap(0),
 			s.Overflow(s.Clip),
 			surfaceAttr,
@@ -184,10 +196,11 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 
 			var animAttr s.Attr
 			if !face.reduced {
+				reflow := !vp.movingAction()
 				animAttr = s.Of(
 					ui.Animate(&ui.Transition{
-						Position:     true,
-						Height:       true,
+						Position:     reflow,
+						Height:       reflow,
 						Pose:         true,
 						Opacity:      true,
 						Colors:       interpolateMaterial,
@@ -232,6 +245,18 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 			)
 		}
 		return s.Of(base, animAttr)
+	}), s.PaddingBottom(func() float32 {
+		padding := float32(14)
+		if hasProgress() {
+			padding = 16
+		}
+		if actionSpace != nil {
+			padding += actionSpace.Get()
+			if showAction() {
+				padding -= cardActionSpace
+			}
+		}
+		return padding
 	}))
 
 	const closeSize, closeGap = float32(24), float32(8)
@@ -324,9 +349,9 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 
 		content := ui.Column().Style(s.Dynamic(func() s.Attr {
 			if readFace().compact {
-				return s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3), s.Width(s.Fill))
+				return s.Of(s.Grow(1), s.MinWidth(0), s.Gap(cardContentGap), s.Width(s.Fill))
 			}
-			return s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3))
+			return s.Of(s.Grow(1), s.MinWidth(0), s.Gap(cardContentGap))
 		}))
 		content.Children(func() {
 			// Reserve the close button's column for the title only. The close
@@ -377,22 +402,25 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 							fn()
 						}
 					})
-					b.Hidden(func() bool { return clock.noticeSig.Get().Action == "" })
+					b.Hidden(func() bool { return !showAction() })
 				}
 				button.StyleButton(b, button.Style{
 					Size: button.Small,
 				})
 				b.Style(
 					s.AlignSelf(s.Start),
-					s.Margin(6, 0, 0, 0),
+					s.Margin(cardActionGap, 0, 0, 0),
 					s.MaxWidth(s.Percent(100)),
 					s.MinWidth(0),
-					s.Height(28),
+					s.Height(theme.ControlHeightSmall),
 					s.Padding(0, 11),
 					paintutil.ControlRadius(tokens),
 					paintutil.LabelSize(tokens),
 					s.FontWeight(s.Medium),
 				)
+				if actionSpace != nil {
+					b.Style(ui.LiveOpacity(actionOpacity))
+				}
 				b.Label(func() string { return readNotice().Action })
 				b.Tooltip(func() string {
 					a := readNotice().Action
@@ -451,8 +479,23 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 
 	if clock != nil {
 		clock.cardSeq = cardSeq
-		clock.actionEl = actionBtn
 		clock.closeEl = closeBtn
+		if actionSpace == nil {
+			clock.actionEl = actionBtn
+		} else {
+			vp.trackAction(card, clock)
+			// A handoff from another notice must use Close while the new
+			// action is still hidden, even though its element is mounted.
+			readers.WatchBool(showAction, func(visible, _ bool) {
+				if !clock.active || clock.cardSeq != cardSeq {
+					return
+				}
+				clock.actionEl = ui.Element{}
+				if visible {
+					clock.actionEl = actionBtn
+				}
+			})
+		}
 		ui.OnCleanup(func() {
 			if clock.cardSeq == cardSeq {
 				clock.clearCardHandles()

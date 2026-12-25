@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -89,9 +90,18 @@ func sanitizeInsets(in NotificationInsets) NotificationInsets {
 }
 
 type mountedCard struct {
-	id       string
-	seq      uint64
-	orderSeq uint64
+	id          string
+	seq         uint64
+	orderSeq    uint64
+	actionSpace *ui.Animated
+	resizing    *ui.Signal[bool]
+}
+
+func (card mountedCard) stopAction() {
+	if card.actionSpace != nil {
+		card.actionSpace.Stop()
+		card.resizing.Set(false)
+	}
 }
 
 type viewportController struct {
@@ -153,28 +163,99 @@ func (vp *viewportController) pruneFirstSeen(mounted []mountedCard) {
 	}
 }
 
-func (vp *viewportController) registerCard(id string) uint64 {
-	vp.nextSeq++
-	seq := vp.nextSeq
+// Action space already moves the cards and the bottom viewport each frame.
+// Applying their position and height springs again would lag behind the edge.
+func (vp *viewportController) movingAction() bool {
+	cards := vp.cardsSig.Get()
+	if len(cards) > 1 && !vp.expanded.Get() {
+		cards = cards[len(cards)-1:]
+	}
+	for _, card := range cards {
+		if card.resizing != nil && card.resizing.Get() {
+			return true
+		}
+	}
+	return false
+}
+
+func actionHeight(present bool) float32 {
+	if present {
+		return cardActionSpace
+	}
+	return 0
+}
+
+func (vp *viewportController) trackAction(card mountedCard, clock *notificationClock) {
+	const (
+		current uint64 = 1 << iota
+		present
+		instant
+	)
+	hidden := vp.c.WindowHidden()
+	space := card.actionSpace
+	readers.WatchUint64(func() uint64 {
+		if !vp.mountedSig.Get() || !clock.active || clock.cardSeq != card.seq {
+			return 0
+		}
+		flags := current
+		if clock.noticeSig.Get().Action != "" {
+			flags |= present
+		}
+		depth, _ := vp.cardDepthAndCount(card.seq)
+		if (depth > 0 && !vp.expanded.Get()) || vp.reduced.Get() || hidden.Get() {
+			flags |= instant
+		}
+		return flags
+	}, func(flags, _ uint64) {
+		if flags&current == 0 {
+			return
+		}
+		height := actionHeight(flags&present != 0)
+		if flags&instant != 0 {
+			if space.Peek() != height {
+				card.resizing.Set(true)
+			}
+			paintutil.Snap(space, height)
+		} else if space.Target() != height {
+			card.resizing.Set(true)
+			space.Set(height)
+		}
+	})
+
+	// Settled changes before layout. Keep the springs off through the frame
+	// that commits the last height, including a snap when the window hides.
+	ui.AfterFrame(func() {
+		if card.resizing.Peek() && ui.Untrack(space.Settled) {
+			card.resizing.Set(false)
+		}
+	})
+}
+
+func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificationClock) mountedCard {
+	id := parts.ID
 	if vp.firstSeen == nil {
 		vp.firstSeen = make(map[string]uint64, 8)
 	}
 	orderSeq, ok := vp.firstSeen[id]
 	if !ok {
-		orderSeq = seq
+		vp.nextSeq++
+		orderSeq = vp.nextSeq
 		vp.firstSeen[id] = orderSeq
 	}
+	// A new viewport can still share a clock with an exiting row.
+	card := mountedCard{id: id, seq: parts.Root.ID(), orderSeq: orderSeq}
+	if clock != nil && vp.stack == StackCollapsible {
+		card.resizing = ui.NewSignal(false).OwnedWrite()
+		card.actionSpace = ui.NewAnimated(actionHeight(clock.noticeSig.Peek().Action != ""), ui.Animation{
+			Duration: theme.DurationNormal, Ease: ui.EaseOut,
+		})
+	}
 	cur := slices.Clone(vp.cardsSig.Peek())
-	cur = append(cur, mountedCard{id: id, seq: seq, orderSeq: orderSeq})
-	sort.SliceStable(cur, func(i, j int) bool {
-		if cur[i].orderSeq != cur[j].orderSeq {
-			return cur[i].orderSeq < cur[j].orderSeq
-		}
-		return cur[i].seq < cur[j].seq
-	})
+	cur = append(cur, card)
+	sort.SliceStable(cur, func(i, j int) bool { return cur[i].orderSeq < cur[j].orderSeq })
 	vp.pruneFirstSeen(cur)
 	vp.cardsSig.Set(cur)
-	return seq
+	return card
 }
 
 func (vp *viewportController) unregisterCard(seq uint64) {
@@ -187,6 +268,8 @@ func (vp *viewportController) unregisterCard(seq uint64) {
 	if idx < 0 {
 		return
 	}
+	// The row can still paint its Exit after the notice closes.
+	cur[idx].stopAction()
 	next := slices.Delete(slices.Clone(cur), idx, idx+1)
 	if len(next) == 0 {
 		clear(vp.firstSeen)
@@ -316,9 +399,14 @@ func viewportMaxHeight(winH float32, margin NotificationInsets) float32 {
 // toasts without host-managed timers or focus tracking.
 func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 	c := ui.Current()
-	tokens := theme.TokensOf()
+	// The native toast layer has its own owner. Keep its bindings on the
+	// last values published by this scope when the host unmounts.
+	scopeTokens, scopeReduced := theme.TokensOf(), motion.Reduced()
+	tokens := ui.NewSignal(scopeTokens.Peek()).OwnedWrite()
+	reduced := ui.NewSignal(scopeReduced.Peek()).OwnedWrite()
+	readers.WatchSnapshot(scopeTokens.Get, func(next, _ *theme.Tokens) { tokens.Set(next) })
+	readers.WatchBool(scopeReduced.Get, func(next, _ bool) { reduced.Set(next) })
 	winSize := c.Size()
-	reduced := motion.Reduced()
 	margin := sanitizeInsets(o.Margin)
 
 	vp := &viewportController{
@@ -422,7 +510,7 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 						padAttr = s.Padding(scrollShadowPadding, scrollShadowPadding, scrollShadowPadding+peekSpace, scrollShadowPadding)
 					}
 				}
-				if bottom && !red {
+				if bottom && !red && !vp.movingAction() {
 					animAttr = ui.Animate(&ui.Transition{
 						Position:  true,
 						Animation: collapsibleStackSpring,
@@ -466,16 +554,16 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 		if vp.unmounted {
 			return
 		}
-		seq := vp.registerCard(parts.ID)
-		ui.OnCleanup(func() {
-			vp.unregisterCard(seq)
-		})
 		curState := vp.state
 		var clock *notificationClock
 		if curState != nil {
 			clock = curState.clockByNativeID(parts.ID)
 		}
-		notificationCard(c, vp, curState, parts, clock, seq)
+		card := vp.registerCard(parts, clock)
+		ui.OnCleanup(func() {
+			vp.unregisterCard(card.seq)
+		})
+		notificationCard(c, vp, curState, parts, clock, card)
 	})
 
 	if st != nil {
@@ -520,6 +608,9 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 
 	ui.OnCleanup(func() {
 		vp.unmounted = true
+		for _, card := range vp.cardsSig.Peek() {
+			card.stopAction()
+		}
 		vp.mountedSig.Set(false)
 		vp.gapHovered = false
 		clear(vp.cardHovered)
