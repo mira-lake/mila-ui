@@ -353,7 +353,7 @@ func (v *view) overlays(canvas ui.Element) {
 }
 
 func (v *view) panelGuard(panel ui.Element) {
-	panel.ObserveInput(func(ui.InputEvent) {
+	mount.ObserveInput(panel, func(ui.InputEvent) {
 		if !v.available() || v.readOnlyPeek() || v.Mode() != ModeRich {
 			v.dismiss()
 		}

@@ -70,7 +70,7 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 		if !b.o.DisableExpand {
 			b.expandButton()
 		}
-		draftIndicatorMemo := ui.NewMemo(func() draftIndicatorSnap {
+		draftIndicatorMemo := readers.MemoFunc(func() draftIndicatorSnap {
 			f := view()
 			if !draftSlotIndicatorVisible(b.state, f.o) {
 				return draftIndicatorSnap{}
@@ -96,7 +96,7 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 				reduced:     f.reduced,
 				locale:      b.ctx.Locale(),
 			}
-		})
+		}, func(a, b draftIndicatorSnap) bool { return a == b })
 		ui.Dynamic(func() {
 			if !draftIndicatorMemo.Get().visible {
 				return

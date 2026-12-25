@@ -52,7 +52,7 @@ func (e *editor) copyActions() {
 			if keepFocus {
 				slot.KeepFocus()
 			}
-			slot.ObserveInput(func(ev ui.InputEvent) {
+			mount.ObserveInput(slot, func(ev ui.InputEvent) {
 				if ev.Kind == ui.InputPointerDown && ev.Button == 0 && hint.Peek() != "" && e.available() {
 					e.state.store.RevealDeferred()
 					e.sync(e.peekValues())

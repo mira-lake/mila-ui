@@ -264,7 +264,7 @@ func mountPanelOverlay(
 		// blurs any in-panel helper that may synchronously replace the draft.
 		var backdropPress backdropPressSnap
 		var backdropPressSeq uint64
-		layer.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(layer, func(ev ui.InputEvent) {
 			switch ev.Kind {
 			case ui.InputKeyDown:
 				// Let layer.OnKey handle Escape so it consumes the key and

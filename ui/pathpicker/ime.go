@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -108,7 +109,7 @@ func (h *binding) mountEditor(auto bool) {
 // key delivery, even in a single dispatch.
 func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submit func(), edit func(bool), revert func()) {
 	hub := overlay.NewInputHub()
-	ed.ObserveInput(func(ev ui.InputEvent) { hub.Dispatch(ev) })
+	mount.ObserveInput(ed.Element, func(ev ui.InputEvent) { hub.Dispatch(ev) })
 	src := overlay.TrackEditSourceOn(ed, hub, nil)
 	visible := ed.InView(ui.InViewOptions{})
 	available := func() bool {

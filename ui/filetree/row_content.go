@@ -160,7 +160,7 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 	// Guard arrow disclosure before openSet is written: require this arrow's own
 	// primary press receipt, verify live model, and check synchronous zero-frame
 	// availability (DisabledNow / clipped / hidden) before mutating expansion.
-	arrow.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(arrow, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button == 0 {
@@ -203,7 +203,8 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 			arrowHasRelease = false
 			arrowAllowRel = false
 		}
-	}).OnClick(func() {
+	})
+	arrow.OnClick(func() {
 		if !*rowAlive || !rt.alive || !rt.isAvailableNow() {
 			arrowHasRelease = false
 			arrowAllowRel = false

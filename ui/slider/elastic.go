@@ -368,7 +368,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 	// clears FocusVisible so a keyboard-focused elastic slider preserves its
 	// focus ring across pulls without occupying el's own ObserveInput slot.
 	if hoverProbe.Valid() {
-		hoverProbe.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(hoverProbe, func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputPointerDown && ev.Button == 0 && !isDisabled() {
 				dragKeepFocusVisible = ui.Untrack(el.FocusVisible)
 			}

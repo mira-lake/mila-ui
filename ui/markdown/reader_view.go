@@ -118,7 +118,7 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 			root.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 	}
-	root.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(root, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {
 			view.selection = ""
 		}

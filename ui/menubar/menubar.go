@@ -360,7 +360,7 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 
 	bar.Children(func() {
 		itemsRow := ui.Row().Style(s.Gap(2), s.MinWidth(s.Fill))
-		itemsRow.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(itemsRow, func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputPointerDown {
 				b.hoverSwitchGen++
 				b.keyboardReturn.Set("")

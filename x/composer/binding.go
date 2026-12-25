@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -634,7 +635,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			return
 		}
 		queueChanges := st.queueChanges
-		railMemo := ui.NewMemoFunc(func() *railSnap {
+		railMemo := readers.MemoFunc(func() *railSnap {
 			f := view()
 			snap := railSnap{
 				rev:      queueChanges.Get(),
@@ -649,7 +650,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			}
 			return &snap
 		}, func(a, b *railSnap) bool { return *a == *b })
-		ui.DynamicOn(railMemo.Get, func(r *railSnap) {
+		mount.Keyed(railMemo.Get, func(r *railSnap) {
 			f := b.frame.Peek()
 			_, x := f.padding()
 			if !inside {
@@ -667,7 +668,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 	card.OnHover(hovered.Set)
 	styleCard(card, view, hovered)
 	handleDrops(card, b, hovered.Peek)
-	checkoutBannerMemo := ui.NewMemo(func() checkoutBannerSnap {
+	checkoutBannerMemo := readers.MemoFunc(func() checkoutBannerSnap {
 		f := view()
 		if !f.checkout {
 			return checkoutBannerSnap{}
@@ -685,8 +686,8 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			tokStamp:   visualTokenStamp(f.tok),
 			locale:     b.ctx.Locale(),
 		}
-	})
-	attachmentErrorMemo := ui.NewMemo(func() attachmentErrorSnap {
+	}, func(a, b checkoutBannerSnap) bool { return a == b })
+	attachmentErrorMemo := readers.MemoFunc(func() attachmentErrorSnap {
 		f := view()
 		if !f.o.attEnabled || f.files == nil {
 			return attachmentErrorSnap{}
@@ -702,8 +703,8 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			tokStamp: visualTokenStamp(f.tok),
 			locale:   b.ctx.Locale(),
 		}
-	})
-	commandHintMemo := ui.NewMemo(func() commandHintSnap {
+	}, func(a, b attachmentErrorSnap) bool { return a == b })
+	commandHintMemo := readers.MemoFunc(func() commandHintSnap {
 		f := view()
 		if f.session.open || st.Text == "" || !completionConfigured(f.o) {
 			return commandHintSnap{}
@@ -732,8 +733,8 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			tokStamp:    visualTokenStamp(f.tok),
 			cmdInk:      f.palette.command.Text,
 		}
-	})
-	dropVeilMemo := ui.NewMemo(func() dropVeilSnap {
+	}, func(a, b commandHintSnap) bool { return a == b })
+	dropVeilMemo := readers.MemoFunc(func() dropVeilSnap {
 		f := view()
 		fileDrop := f.o.attEnabled && st.att.dragActive
 		refDrop := st.att.fileRefDragActive
@@ -751,8 +752,8 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			reduced:   f.reduced,
 			locale:    b.ctx.Locale(),
 		}
-	})
-	draftPreviewMemo := ui.NewMemoFunc(func() draftPreviewSnap {
+	}, func(a, b dropVeilSnap) bool { return a == b })
+	draftPreviewMemo := readers.MemoFunc(func() draftPreviewSnap {
 		f := view()
 		slots := resolveDraftBoxSlots(f.o.DraftBox)
 		if f.o.disabled || f.o.DraftBox.HidePreview || slots < 2 || f.checkout || b.gate.hidden.Get() || !b.gate.visible.Get() {
@@ -835,7 +836,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 		f := b.frame.Peek()
 		renderDraftSlotPreview(shell, st, f.o, *f.tok, f.palette, f.reduced)
 	})
-	ui.DynamicOn(func() *imageviewer.State {
+	mount.Keyed(func() *imageviewer.State {
 		f := view()
 		if !f.o.disabled && st.ownsViewer(f.viewer) {
 			return f.viewer
