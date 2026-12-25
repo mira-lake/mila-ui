@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	uibutton "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -154,22 +153,12 @@ func notificationCatalogIndex(index int) int {
 
 // Keep both commands and their neighbors in place when a label changes.
 func notificationCommand(second *ui.Signal[bool], first, next string, o uibutton.Options) ui.Element {
-	c := ui.Current()
 	return uibutton.Button(func() string {
 		if second.Get() {
 			return next
 		}
 		return first
-	}, o).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-		size := o.Style.Size
-		padding, gap := buttonface.SizeSpacing(size, tok)
-		fontSize := buttonface.FontSize(tok, buttonface.Style{Size: size})
-		width := max(buttonface.MeasureLabelWidth(c, tok, first, fontSize), buttonface.MeasureLabelWidth(c, tok, next, fontSize))
-		if o.Icon != nil {
-			width += size.IconSize() + gap
-		}
-		return style.MinWidth(width + 2*(padding+theme.BorderWidthBase))
-	}))
+	}, o).Style(buttonLabelMinWidth(first, next, o))
 }
 
 func (s *State) renderNotificationDemo(index int, d *notificationDemo) ui.Element {
@@ -329,8 +318,11 @@ func (s *State) notificationSections(index int) documentDetail {
 	if index == 2 || index == 6 {
 		feedback = func() {
 			ui.Show(textDiffers(d.feedback, ""), func() {
-				ui.Text(d.feedback).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
+				ui.Text(d.feedback).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(theme.LineHeightBody))
 			})
+		}
+		if index == 2 {
+			feedback = reserveFeedbackLine(feedback, theme.LineHeightBody)
 		}
 	}
 	return documentDetail{

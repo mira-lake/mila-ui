@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	uibutton "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -99,6 +100,19 @@ func (s *State) buttonSpecimenStage(id, title string, preview func(*buttonExampl
 	return stage
 }
 
+// Leave room for a short receipt without mounting an empty status. Longer
+// messages can still wrap and grow with the available width.
+func reserveFeedbackLine(feedback func(), lineHeight float32) func() {
+	return func() {
+		tokens := theme.TokensOf()
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(func() float32 {
+			return tokens.Get().Typography.Body * lineHeight
+		})).Children(feedback)
+	}
+}
+
+const buttonFeedbackLineHeight = 1.5
+
 func (d *buttonExample) feedback() {
 	c := ui.Current()
 	ui.Show(textDiffers(d.Last, ""), func() {
@@ -108,7 +122,7 @@ func (d *buttonExample) feedback() {
 				args = map[string]any{"action": galleryText(c.Locale(), key)}
 			}
 			return galleryText(c.Locale(), d.Last.Get(), args)
-		}).Role(ui.RoleStatus).Style(buttonBodySize(), style.LineHeight(1.5))
+		}).Role(ui.RoleStatus).Style(buttonBodySize(), style.LineHeight(buttonFeedbackLineHeight))
 	})
 }
 
@@ -131,6 +145,21 @@ func buttonStyle(_ *buttonExample) uibutton.Style {
 	return uibutton.Style{}
 }
 
+// Keep the full hit area when a command changes to its shorter label.
+func buttonLabelMinWidth(first, next string, o uibutton.Options) style.Attr {
+	c := ui.Current()
+	return theme.Style(func(tok *theme.Tokens) style.Attr {
+		size := o.Style.Size
+		padding, gap := buttonface.SizeSpacing(size, tok)
+		fontSize := buttonface.FontSize(tok, buttonface.Style{Size: size})
+		width := max(buttonface.MeasureLabelWidth(c, tok, first, fontSize), buttonface.MeasureLabelWidth(c, tok, next, fontSize))
+		if o.Icon != nil {
+			width += size.IconSize() + gap
+		}
+		return style.MinWidth(width + 2*(padding+theme.BorderWidthBase))
+	})
+}
+
 func (s *State) buttonDetail(kind string) documentDetail {
 	if isUndoButton(kind) {
 		return s.undoButtonDetail(kind)
@@ -145,10 +174,13 @@ func (s *State) buttonDetail(kind string) documentDetail {
 	locale := s.locale
 	switch kind {
 	case "button":
+		faces := spec("button-faces", galleryText(s.locale, "buttonSections01"), renderButtonFaces, true)
+		sizes := spec("button-sizes", galleryText(s.locale, "buttonSections03"), renderButtonSizes, false)
+		faces.Feedback = reserveFeedbackLine(faces.Feedback, buttonFeedbackLineHeight)
+		sizes.Feedback = reserveFeedbackLine(sizes.Feedback, buttonFeedbackLineHeight)
 		return documentDetail{
 			Stages: []documentStage{
-				spec("button-faces", galleryText(s.locale, "buttonSections01"), renderButtonFaces, true),
-				spec("button-sizes", galleryText(s.locale, "buttonSections03"), renderButtonSizes, false),
+				faces, sizes,
 				spec("button-disabled", galleryText(s.locale, "buttonSections05"), func(d *buttonExample) {
 					c := ui.Current()
 					uibutton.Button(galleryText(c.Locale(), "buttonSections07"), uibutton.Options{Style: uibutton.Style{}}).Disabled(true)
