@@ -43,6 +43,7 @@ type composerPalette struct {
 	skill            theme.Tone
 	command          theme.Tone
 	attachment       theme.Tone
+	verbatim         theme.Tone
 	chipBg           s.Color
 	chipHoverBg      s.Color
 	chipBorder       s.Color
@@ -97,6 +98,7 @@ func resolveComposerPalette(tok theme.Tokens, planMode bool, planTint, tagTint t
 		skill:            tok.TintTone(tok.Accent.Green, tagTint),
 		command:          tok.TintTone(tok.Accent.Teal, tagTint),
 		attachment:       tok.TintTone(tok.Accent.Amber, tagTint),
+		verbatim:         tok.TintTone(tok.Accent.Purple, tagTint),
 		chipBg:           tok.Surface.Base,
 		chipHoverBg:      neutralFace(tok, tok.Surface.Hover),
 		chipBorder:       tok.Border.Control,

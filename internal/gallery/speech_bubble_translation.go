@@ -1,0 +1,257 @@
+package gallery
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/speechbubble"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
+)
+
+const speechBubbleTranslationID = "speech-bubble-translation"
+
+type speechBubbleTranslationDemo struct {
+	initialized    bool
+	cachePolicy    threadpanel.CachePolicyState
+	cacheMode      *ui.Signal[threadpanel.CachePolicyMode]
+	sessionView    *ui.Signal[threadpanel.TranslationView]
+	userOriginal   *ui.Signal[bool]
+	thinkView      *ui.Signal[card.TranslationView]
+	thinkExpanded  *ui.Signal[bool]
+	replyView      *ui.Signal[threadpanel.TranslationView]
+	replyFlow      markdown.FlowLayout
+	clickedTagNote *ui.Signal[string]
+}
+
+func (d *speechBubbleTranslationDemo) init() {
+	if d.initialized {
+		return
+	}
+	d.initialized = true
+	d.cacheMode = ui.NewSignal(threadpanel.CachePolicyKeepWarm)
+	d.sessionView = ui.NewSignal(threadpanel.TranslationViewTranslated)
+	d.userOriginal = ui.NewSignal(false)
+	d.thinkView = ui.NewSignal(card.TranslationViewTranslated)
+	d.thinkExpanded = ui.NewSignal(false)
+	d.replyView = ui.NewSignal(threadpanel.TranslationViewTranslated)
+	d.clickedTagNote = ui.NewSignal("")
+}
+
+func (d *speechBubbleTranslationDemo) setSessionView(v threadpanel.TranslationView) {
+	d.sessionView.Set(v)
+	orig := v == threadpanel.TranslationViewOriginal
+	d.userOriginal.Set(orig)
+	if orig {
+		d.thinkView.Set(card.TranslationViewOriginal)
+	} else {
+		d.thinkView.Set(card.TranslationViewTranslated)
+	}
+	d.replyView.Set(v)
+}
+
+func verbatimTagForLiteral(text, literal, detail string) []speechbubble.InlineTag {
+	idx := strings.Index(text, literal)
+	if idx < 0 {
+		return nil
+	}
+	return []speechbubble.InlineTag{{
+		ID:     "verbatim-literal",
+		Start:  idx,
+		End:    idx + len(literal),
+		Kind:   speechbubble.TagVerbatim,
+		Detail: detail,
+	}}
+}
+
+func (d *speechBubbleTranslationDemo) preview(_ float32) {
+	d.init()
+	c := ui.Current()
+	locale := c.Locale()
+	tokens := theme.TokensOf()
+
+	literal := galleryText(locale, "translationDemoLiteral")
+	tagDetail := galleryText(locale, "translationDemoVerbatimDetail")
+	userNative := galleryText(locale, "translationDemoUserNative")
+	userSentEN := galleryText(locale, "translationDemoUserSentEN")
+	replyCode := "\n\n```go\nbutton.Button(" + `"` + literal + `"` + ", button.Options{\n\tStyle: button.Style{Variant: button.Danger},\n})\n```"
+	replyOrig := galleryText(locale, "translationDemoReplyOrig") + replyCode
+	replyTrans := galleryText(locale, "translationDemoReplyTrans") + replyCode
+
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(760), style.Gap(theme.SpaceGroup)).Children(func() {
+		// Top-right session utility cluster matching CompanionOptions.LeadingActions.
+		ui.Row().Style(
+			style.Width(style.Fill),
+			style.MinWidth(0),
+			style.Align(style.Center),
+			style.Gap(theme.SpaceControl),
+			style.Padding(6, 10),
+			style.Dynamic(func() style.Attr {
+				tok := tokens.Get()
+				return style.Of(
+					style.Radius(tok.Radius.Card),
+					style.Background(tok.RestingSurface(tok.Surface.Subtle)),
+					style.BorderWidth(theme.BorderWidthBase),
+					style.BorderColor(tok.Border.Subtle),
+				)
+			}),
+		).Children(func() {
+			ui.Text(func() string {
+				if d.sessionView.Get() == threadpanel.TranslationViewOriginal {
+					return galleryText(locale, "translationDemoHeaderOriginal")
+				}
+				return galleryText(locale, "translationDemoHeaderTranslated")
+			}).Style(style.MinWidth(0), style.Grow(1), style.Dynamic(func() style.Attr {
+				tok := tokens.Get()
+				return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Secondary))
+			}))
+
+			ui.Row().Style(style.Align(style.Center), style.Gap(6), style.NoShrink(true)).Children(func() {
+				threadpanel.CachePolicyControl(&d.cachePolicy, threadpanel.CachePolicyOptions{
+					Mode:     d.cacheMode.Get,
+					OnChange: d.cacheMode.Set,
+				}).Key("translation-demo-cache-policy")
+				threadpanel.TranslationToggle(threadpanel.TranslationToggleOptions{
+					View:     d.sessionView.Get,
+					OnChange: d.setSessionView,
+				}).Key("translation-demo-session-toggle")
+			})
+		})
+
+		// User message bubble with verbatim protected tag and in-place toggle.
+		userText := func() string {
+			if d.userOriginal.Get() {
+				return userSentEN
+			}
+			return userNative
+		}
+		speechbubble.Bubble(speechbubble.Options{
+			Text:      userText,
+			Alignment: speechbubble.End,
+			Metadata: func() string {
+				if d.userOriginal.Get() {
+					return galleryText(locale, "translationDemoUserMetaEN")
+				}
+				return galleryText(locale, "translationDemoUserMetaNative")
+			},
+			InlineTagsReader: func() []speechbubble.InlineTag {
+				return verbatimTagForLiteral(userText(), literal, tagDetail)
+			},
+			OnInlineTagClick: func(tag speechbubble.InlineTag) {
+				d.clickedTagNote.Set(tag.Label + " · " + tag.Detail)
+			},
+			Actions: func() {
+				button.CopyButton(galleryText(locale, "bubbleCopy"), userText, button.CopyButtonOptions{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+				}).Key("translation-user-copy")
+				speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
+					ShowingOriginal:     d.userOriginal.Get,
+					ShowOriginalLabel:   prop.Str(galleryText(locale, "translationDemoViewSentEN")),
+					ShowTranslatedLabel: prop.Str(galleryText(locale, "translationDemoViewUserNative")),
+					OnToggle:            func() { d.userOriginal.Set(!d.userOriginal.Peek()) },
+				}).Key("translation-user-toggle")
+			},
+		}).Key("translation-demo-user-bubble")
+
+		// Translated thinking tool card inside the conversation timeline.
+		card.ThinkingCard(d.thinkExpanded, card.ThinkingCardOptions{
+			OriginalSummary:   prop.Str(galleryText(locale, "thinkingDemoReadyOrigSummary")),
+			TranslatedSummary: prop.Str(galleryText(locale, "thinkingDemoReadyTransSummary")),
+			Elapsed:           prop.Str("0m 12s"),
+			Succeeded:         prop.True,
+			TranslationReady:  prop.True,
+			View:              d.thinkView.Get,
+			OnViewChange:      d.thinkView.Set,
+			Style:             card.ToolCallSoft,
+			Detail: func(v card.TranslationView) {
+				key := "thinkingDemoReadyOrigBody"
+				if v == card.TranslationViewTranslated {
+					key = "thinkingDemoReadyTransBody"
+				}
+				markdown.Reader(nil, galleryText(locale, key), markdown.MarkdownReaderOptions{
+					HideHeader: true,
+				})
+			},
+		}).Key("translation-demo-thinking-card")
+
+		// Assistant reply with clean in-place two-state toggle in the turn footer.
+		activeReply := func() string {
+			if d.replyView.Get() == threadpanel.TranslationViewOriginal {
+				return replyOrig
+			}
+			return replyTrans
+		}
+		threadpanel.SessionReply(nil, replyOrig, threadpanel.SessionReplyOptions{
+			Flow:                    &d.replyFlow,
+			Metadata:                prop.Str("23:18"),
+			TranslatedSource:        prop.Str(replyTrans),
+			TranslationReady:        prop.True,
+			TranslationView:         d.replyView.Get,
+			OnTranslationViewChange: d.replyView.Set,
+			Actions: func() {
+				button.CopyButton(galleryText(locale, "translationDemoCopyReply"), activeReply, button.CopyButtonOptions{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+				}).Key("translation-reply-copy")
+			},
+		}).Key("translation-demo-reply")
+	})
+}
+
+func renderSpeechBubbleTranslationPreview() {
+	c := ui.Current()
+	locale := c.Locale()
+	text := galleryText(locale, "translationDemoUserNative")
+	literal := galleryText(locale, "translationDemoLiteral")
+	detail := galleryText(locale, "translationDemoVerbatimDetail")
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
+		speechbubble.Bubble(speechbubble.Options{
+			Text:         prop.Str(text),
+			Metadata:     prop.Str("23:18"),
+			MaxWidth:     260,
+			PreviewLines: 3,
+			InlineTags:   verbatimTagForLiteral(text, literal, detail),
+		})
+	})
+}
+
+func (s *State) speechBubbleTranslationSections() documentDetail {
+	d := &s.speechBubbleTranslation
+	if s.Browser.ModuleStageOnly {
+		d = &s.moduleSpeechBubbleTranslation
+	}
+	d.init()
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:      "usage",
+			Title:   galleryText(s.locale, "translationDemoStageTitle"),
+			Preview: d.preview,
+		}},
+		Code: compiledExample("SpeechBubble-06"),
+	}
+}
+
+func speechBubbleTranslationCatalogEntry() CatalogEntry {
+	key := "catalog_" + strings.ReplaceAll(speechBubbleTranslationID, "-", "_")
+	return CatalogEntry{
+		Index:            911,
+		ID:               speechBubbleTranslationID,
+		Name:             galleryText("zh-Hans", key+"_name"),
+		ShortName:        galleryText("zh-Hans", key+"_name"),
+		Purpose:          galleryText("zh-Hans", key+"_purpose"),
+		NavigationGroup:  "AI 组件",
+		NavigationModule: "消息气泡",
+		Category:         "阅读与媒体",
+		Topic:            "speech-bubble",
+		Guide:            "speech-bubble",
+		sourceFile:       "speech_bubble_translation.go",
+		Measure:          MeasureReading,
+		LivePreview:      true,
+		frame:            scrollFrame,
+		sections:         func(s *State) documentDetail { return s.speechBubbleTranslationSections() },
+	}
+}

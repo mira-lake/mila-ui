@@ -118,6 +118,8 @@ func referenceTone(kind composercore.TriggerKind, category string, palette compo
 			}
 		}
 		return palette.attachment
+	case composercore.TriggerVerbatim:
+		return palette.verbatim
 	default:
 		return palette.mention
 	}

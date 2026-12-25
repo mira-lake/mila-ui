@@ -190,6 +190,7 @@ type editorState struct {
 	draftRevision                                     uint64 // Advances on draft replacement, including same-text replacements.
 	keyGen                                            uint64 // Generation of the State mounted at this Composer root.
 	editorHandle                                      ui.Element
+	readSelection                                     func() (int, int)
 	editorLines                                       ui.TextLines
 	editorText                                        string
 	lastEditorText                                    string
@@ -390,6 +391,13 @@ func (s *State) TextSelection() (start, end int) {
 			return s.ed.pendingSelStart, s.ed.pendingSelEnd
 		}
 		return s.ed.pendingSelEnd, s.ed.pendingSelStart
+	}
+	if s.ed.readSelection != nil {
+		a, b := s.ed.readSelection()
+		if a <= b {
+			return a, b
+		}
+		return b, a
 	}
 	return s.ed.lastSelStart, s.ed.lastSelEnd
 }
@@ -791,6 +799,11 @@ type Options struct {
 	// DisablePlanMode disables the built-in Shift+Tab plan-mode shortcut and
 	// suppresses plan-mode chrome when the host does not support native plan mode.
 	DisablePlanMode bool
+	// VerbatimWrap enables inline "[[...]]" (and fullwidth "【【...】】")
+	// verbatim literal protection: typing "[[" auto-inserts "]]" with the caret
+	// placed inside, and paired spans highlight as purple inline pills while
+	// remaining directly editable.
+	VerbatimWrap prop.Bool
 	// CollapseOnSubmit collapses State.Expanded back to compact height when submitting.
 	CollapseOnSubmit bool
 	// EscapeStop configures whether pressing Escape once or twice stops active streaming when the draft is empty.

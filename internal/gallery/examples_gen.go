@@ -28,12 +28,14 @@ func compiledGalleryExample(code string) (string, string, bool) {
 		return compiledGalleryExamplePart11(code)
 	case code <= "Skeleton-07":
 		return compiledGalleryExamplePart12(code)
-	case code <= "Table-02":
+	case code <= "Table-01":
 		return compiledGalleryExamplePart13(code)
-	case code <= "ThreadInfo-03":
+	case code <= "TextDiff-02":
 		return compiledGalleryExamplePart14(code)
-	case code <= "WorktreeMenu-01":
+	case code <= "Working-10":
 		return compiledGalleryExamplePart15(code)
+	case code <= "WorktreeMenu-01":
+		return compiledGalleryExamplePart16(code)
 	}
 	return "", "", false
 }

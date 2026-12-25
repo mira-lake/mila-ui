@@ -3324,5 +3324,18 @@
   "threadPanelArtifactNotFound": "Artifact not found",
   "threadPanelChangesSplitterLabel": "File index divider",
   "threadPanelChangesIndexPosition": "Index position",
-  "threadPanelChangesGroupByFolder": "Group by folder"
+  "threadPanelChangesGroupByFolder": "Group by folder",
+  "thinkingCardName": "Thinking",
+  "thinkingCardTranslatedBadge": "Translated",
+  "thinkingCardOriginalBadge": "Original",
+  "thinkingCardShowOriginal": "Show original",
+  "thinkingCardShowTranslated": "Show translation",
+  "translationToggleControl": "Translation view",
+  "translationShowOriginal": "Show original",
+  "translationShowTranslated": "Show translation",
+  "translationOriginalShort": "Original",
+  "translationTranslatedShort": "Translated",
+  "composerKeepVerbatimLabel": "Keep verbatim",
+  "composerKeepVerbatimDesc": "Send verbatim without translation",
+  "speechBubbleVerbatimDetail": "Sent verbatim without translation"
 }

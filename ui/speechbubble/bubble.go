@@ -87,6 +87,10 @@ type Options struct {
 	// as compact inline chips when Content is nil. Invalid, out-of-range or
 	// overlapping ranges are ignored. When empty, Bubble uses the plain-text path.
 	InlineTags []InlineTag
+	// InlineTagsReader optionally supplies reactive inline tags in place of
+	// static InlineTags, for example when toggling a message between two
+	// language views whose protected spans sit at different UTF-8 byte offsets.
+	InlineTagsReader func() []InlineTag
 	// InlineTagTint scales the semantic color concentration of InlineTags from
 	// 0% neutral monochrome to 100% full accent saturation. The zero value uses
 	// theme.DefaultTintPercent (40%).
@@ -176,7 +180,7 @@ func Bubble(o Options) ui.Element {
 	}
 	m.queued = ui.NewMemo(func() bool { return prop.ReadBool(o.Queued) })
 	m.text = ui.NewMemo(func() string { return prop.ReadText(o.Text) })
-	if len(o.InlineTags) > 0 {
+	if len(o.InlineTags) > 0 || o.InlineTagsReader != nil {
 		m.runs = ui.NewMemoFunc(func() *paragraph { return m.paragraph() }, nil)
 	}
 

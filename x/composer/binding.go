@@ -147,6 +147,7 @@ type resolvedOptions struct {
 	attDisableLongPaste bool
 	attInlineAnchors    bool
 	dockShowReferences  bool
+	verbatimWrap        bool
 	compItems           []CompletionItem
 	compCategories      []CompletionCategory
 	compLoading         bool
@@ -288,6 +289,7 @@ func (b *composerBinding) peekOptions() resolvedOptions {
 		attDisableLongPaste: readers.PeekBool(o.Attachments.DisableLongPasteCollapse),
 		attInlineAnchors:    readers.PeekBool(o.Attachments.InlineAnchors),
 		dockShowReferences:  readers.PeekBool(o.Dock.ShowReferences),
+		verbatimWrap:        readers.PeekBool(o.VerbatimWrap),
 		compItems:           readers.UntrackValue(func() []CompletionItem { return readCompletionItems(o.Completion) }),
 		compCategories:      readers.UntrackValue(func() []CompletionCategory { return readCompletionCategories(o.Completion) }),
 		compLoading:         readers.PeekBool(o.Completion.Loading),
@@ -488,6 +490,7 @@ func (b *composerBinding) observe(shell ui.Element) {
 			attDisableLongPaste: attDisableLongPaste,
 			attInlineAnchors:    attInlineAnchors,
 			dockShowReferences:  dockShowRefs,
+			verbatimWrap:        prop.ReadBool(o.VerbatimWrap),
 			compItems:           compItems,
 			compCategories:      compCategories,
 			compLoading:         compLoading,

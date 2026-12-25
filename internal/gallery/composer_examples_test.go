@@ -20,6 +20,7 @@ func TestComposerFormsUseCompiledCanonicalCode(t *testing.T) {
 		{"Composer-06", s.composerOrchestrationDetail},
 		{"Composer-07", s.composerConversationSections},
 		{"Composer-08", s.composerSettingsSections},
+		{"Composer-09", s.composerVerbatimSections},
 	}
 	for _, tc := range cases {
 		want := compiledExample(tc.code)

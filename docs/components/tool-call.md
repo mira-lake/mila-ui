@@ -38,6 +38,10 @@ The [group implementation](../../ui/card/tool_group.go) renders related calls in
 
 `card.Recap(state, o)` renders a conversation recap using the standard tool header and paints a lower-edge beam while `Busy`. Passing `nil` for `state` (`*card.RecapState`) returns a zero `ui.Element{}`. The first settled successful result with non-nil `Detail` opens automatically, and subsequent updates preserve the reader's disclosure choice.
 
+## Translated thinking card
+
+`card.ThinkingCard(expanded, o)` (`ui/card/thinking.go`, Gallery `ToolCall-08`) renders a `ToolCall` variant for reasoning traces with optional post-completion translation. While `Busy` is true or `TranslationReady` is false, it displays the original summary and waiting indicator without flashing partial translations. Once settled with `TranslationReady` true, the header appends an outer translated badge (`HeaderMetadata`), reveals a trailing `icons.Languages` toggle on hover/focus (`TrailingAction`), and includes an in-place toggle inside the expanded detail to switch between `card.TranslationViewTranslated` and `card.TranslationViewOriginal`.
+
 ## Icon color
 
 `ToolIconTint(tok, tone, tint)` resolves a category color against resolved `*theme.Tokens` (falling back to the active window or default Light tokens when `tok` is `nil`). Set `ToolCallOptions.IconTone` to a category and optionally override the appearance tint with `IconTint`. A nontransparent `IconColor` takes precedence over the category. An ordinary running call retains a supplied nontransparent icon tint, mixed slightly toward primary ink. Set `BusyIconAccent` to use the info accent. Attention and failure take priority. [Public card tests](../../tests/card)
