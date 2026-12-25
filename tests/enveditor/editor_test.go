@@ -395,8 +395,8 @@ func TestEmptyExportReceiptEndsAtInvalidDraft(t *testing.T) {
 			}
 			click(t, tt, "Remove: Variable name 1")
 			b, ok := tt.AccessByRole(ui.RoleButton, "Copy .env")
-			if !ok || b.Disabled || b.Description != "Copy .env" || f.changes != 2 {
-				t.Fatalf("back to empty: button %+v, host changes %d", b, f.changes)
+			if !ok || b.Name != "Copy .env" || b.Disabled || b.Description != "" || !tt.HasText("Copy .env") || tt.HasText(tc.feedback) || f.changes != 2 {
+				t.Fatalf("back to empty: button %+v, texts %q, host changes %d", b, tt.Texts(), f.changes)
 			}
 		})
 	}
