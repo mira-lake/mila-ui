@@ -61,15 +61,21 @@ func (tc *tableEntranceClock) sample(shared bool, cell *tablecore.EntranceCellSt
 	return p, d
 }
 
+type activeTableCellScope struct {
+	clock  *tableEntranceClock
+	widths *valueBarWidthRegistry
+	colID  string
+}
+
 var (
 	activeTableClocksMu sync.Mutex
-	activeTableClocks   = map[*ui.Context]*tableEntranceClock{}
+	activeTableClocks   = map[*ui.Context]activeTableCellScope{}
 )
 
-func swapActiveTableClock(c *ui.Context, next *tableEntranceClock) *tableEntranceClock {
+func swapActiveTableScope(c *ui.Context, next activeTableCellScope) activeTableCellScope {
 	activeTableClocksMu.Lock()
 	previous := activeTableClocks[c]
-	if next == nil {
+	if next.clock == nil && next.widths == nil {
 		delete(activeTableClocks, c)
 	} else {
 		activeTableClocks[c] = next
@@ -78,23 +84,32 @@ func swapActiveTableClock(c *ui.Context, next *tableEntranceClock) *tableEntranc
 	return previous
 }
 
-func withActiveTableEntranceClock(c *ui.Context, clock *tableEntranceClock, fn func()) {
-	if c == nil || clock == nil {
+func withActiveTableCellScope(c *ui.Context, clock *tableEntranceClock, widths *valueBarWidthRegistry, colID string, fn func()) {
+	if c == nil || (clock == nil && widths == nil) {
 		fn()
 		return
 	}
-	// Cell builders run synchronously. Keep the enclosing clock on the
+	// Cell builders run synchronously. Keep the enclosing scope on the
 	// call stack so virtualized cells need no heap-allocated stack.
-	previous := swapActiveTableClock(c, clock)
-	defer swapActiveTableClock(c, previous)
+	previous := swapActiveTableScope(c, activeTableCellScope{clock: clock, widths: widths, colID: colID})
+	defer swapActiveTableScope(c, previous)
 	fn()
 }
 
-func activeTableEntranceClock(c *ui.Context) (*tableEntranceClock, bool) {
+func activeTableScope(c *ui.Context) (*tableEntranceClock, *valueBarColumnWidth, bool) {
 	activeTableClocksMu.Lock()
-	clock := activeTableClocks[c]
+	scope := activeTableClocks[c]
 	activeTableClocksMu.Unlock()
-	return clock, clock != nil
+	var colWidth *valueBarColumnWidth
+	if scope.widths != nil && scope.colID != "" {
+		colWidth = scope.widths.column(scope.colID)
+	}
+	return scope.clock, colWidth, scope.clock != nil
+}
+
+func activeTableEntranceClock(c *ui.Context) (*tableEntranceClock, bool) {
+	clock, _, shared := activeTableScope(c)
+	return clock, shared
 }
 
 func normalizeEntranceInput(rowIndex int, key string, dur, stagger time.Duration, cellInstant, windowInstant bool) tablecore.EntranceSampleInput {
