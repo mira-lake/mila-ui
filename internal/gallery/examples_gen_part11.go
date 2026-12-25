@@ -4,6 +4,24 @@ package gallery
 
 func compiledGalleryExamplePart11(code string) (string, string, bool) {
 	switch code {
+	case "ReadingRow-03":
+		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
+	Label:      prop.Str("Primary"),
+	ValueText:  prop.Str("61%"),
+	ValueLabel: prop.Str("Left"),
+})
+var reference float64 = 30 // Host-supplied reference mark.
+meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
+	Label:      prop.Str("Weekly"),
+	ValueText:  prop.Str("4.2%"),
+	ValueLabel: prop.Str("Left"),
+	Detail:     prop.Str("30% of 7d cycle elapsed"),
+	Meta:       prop.Str("4.9d"),
+	Bar: meter.CapacityBarOptions{
+		Reference: func() *float64 { return &reference },
+		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
+	},
+})`, "examples/meter/capacity.go", true
 	case "ReadingRow-04":
 		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
 	Label:      prop.Str("Primary"),
