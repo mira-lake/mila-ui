@@ -136,6 +136,7 @@ func TestReorderableListExamplesSmoke(t *testing.T) {
 				"m1": ui.NewSignal(true),
 				"m2": ui.NewSignal(false),
 			},
+			FastMode: map[string]bool{"m1": true},
 		}
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
@@ -144,6 +145,15 @@ func TestReorderableListExamplesSmoke(t *testing.T) {
 			})
 		}, 680, 480)
 		defer tt.Close()
+		fastCount := 0
+		for _, txt := range tt.Texts() {
+			if txt == "Fast mode" {
+				fastCount++
+			}
+		}
+		if fastCount != 1 {
+			t.Fatalf("Fast mode tag count = %d, want 1 (selective)", fastCount)
+		}
 		if err := tt.Click("Show Sol"); err != nil {
 			t.Fatalf("click Show Sol: %v", err)
 		}

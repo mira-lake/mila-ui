@@ -162,10 +162,10 @@ func (s *State) SetFullHeight(full bool) {
 
 // Options configures both Popover and Panel presentations over a task list.
 // All task facts, ordering stability within status groups, and action execution
-// remain host-owned. HideWhenEmpty applies only to Popover; Flat and
-// CompactMaxHeight apply only to Panel. CompactMaxHeight bounds the Panel task
-// list in standard expanded mode (defaulting to 212 DIPs, roughly six rows,
-// when zero or non-finite).
+// remain host-owned. HideWhenEmpty and PreferAboveCompact apply only to Popover;
+// Flat and CompactMaxHeight apply only to Panel. CompactMaxHeight bounds the
+// Panel task list in standard expanded mode (defaulting to 212 DIPs, roughly six
+// rows, when zero or non-finite).
 type Options struct {
 	// Title overrides the localized monitor heading and accessible label.
 	Title prop.Text
@@ -178,6 +178,12 @@ type Options struct {
 	ProcessMode bool
 	// HideWhenEmpty hides the [Popover] trigger and closes any open popup when no tasks exist.
 	HideWhenEmpty bool
+	// PreferAboveCompact keeps [Popover] above the trigger whenever at least 220 DIPs
+	// of space remain above it, capping the popup height to fit that space instead of
+	// flipping below over nearby controls such as a composer action bar. When false
+	// (the zero value), [Popover] uses the full 340-DIP height budget to choose the
+	// roomier side.
+	PreferAboveCompact bool
 	// Flat renders [Panel] as a borderless sidebar section instead of a framed card.
 	Flat bool
 	// CompactMaxHeight caps the [Panel] task list height in DIPs when not full-height (default 212).

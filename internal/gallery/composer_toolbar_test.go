@@ -776,3 +776,27 @@ func TestComposerSettingsDockCollapsedToggleLiveAndPreservesManualState(t *testi
 		t.Fatal("subsequent DockCollapsed preference toggle did not collapse dock live")
 	}
 }
+
+func TestComposerToolbarChinesePlanTerminologyConsistent(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-04")
+	tt := newGalleryTester(t, s.View, 1280, 1050)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	// Settings switch must match the shared Chinese "规划模式" wording.
+	if _, ok := tt.AccessByRole(ui.RoleSwitch, "规划模式卡片染色"); !ok {
+		t.Fatalf("Composer-04 settings switch should use 规划模式卡片染色: texts=%v", tt.Texts())
+	}
+	// Opening the + menu must use 规划模式 consistently with the bottom toolbar 规划 pill.
+	mustClick(t, tt, "更多操作")
+	if !tt.HasText("规划模式") || tt.HasText("计划模式") {
+		t.Fatalf("Composer-04 action menu should use 规划模式 consistently: texts=%v", tt.Texts())
+	}
+	mustClick(t, tt, "规划模式")
+	if !tt.HasText("规划") {
+		t.Fatalf("enabling Plan mode did not show 规划 pill: texts=%v", tt.Texts())
+	}
+}

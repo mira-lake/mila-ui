@@ -41,9 +41,10 @@ type GroupsModel struct {
 
 // VisibilityModel holds host-owned state for two-group visible/hidden preference lists.
 type VisibilityModel struct {
-	List    reorderlist.State
-	Groups  *ui.Signal[[]reorderlist.Group]
-	Visible map[string]*ui.Signal[bool]
+	List     reorderlist.State
+	Groups   *ui.Signal[[]reorderlist.Group]
+	Visible  map[string]*ui.Signal[bool]
+	FastMode map[string]bool
 }
 
 // ReorderableList01 demonstrates a numbered priority reorderable list backed by host-owned items.
@@ -156,7 +157,8 @@ func ReorderableList04(model *GroupsModel) {
 //mila:example ReorderableList-05
 func ReorderableList05(model *VisibilityModel) {
 	// Retain model.List (reorderlist.State), model.Groups (*ui.Signal[[]reorderlist.Group])
-	// with group IDs "visible" and "hidden", and model.Visible (map[string]*ui.Signal[bool]).
+	// with group IDs "visible" and "hidden", model.Visible (map[string]*ui.Signal[bool]),
+	// and model.FastMode (map[string]bool) for models that support Fast mode.
 	syncVisible := func() {
 		for _, group := range model.Groups.Peek() {
 			for _, item := range group.Items {
@@ -174,11 +176,13 @@ func ReorderableList05(model *VisibilityModel) {
 			out[gi].Items = slices.Clone(group.Items)
 			for i, item := range out[gi].Items {
 				visible := model.Visible[item.ID]
-				out[gi].Items[i].Trailing = func() {
-					tag.Tag("Fast mode", tag.Options{
-						Tone:    func() tag.Tone { return tag.Neutral },
-						Variant: tag.Subtle,
-					})
+				if model.FastMode[item.ID] {
+					out[gi].Items[i].Trailing = func() {
+						tag.Tag("Fast mode", tag.Options{
+							Tone:    func() tag.Tone { return tag.Neutral },
+							Variant: tag.Subtle,
+						})
+					}
 				}
 				out[gi].Items[i].Actions = func() {
 					toggle.Switch(visible, toggle.SwitchOptions{
