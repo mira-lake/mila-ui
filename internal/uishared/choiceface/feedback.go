@@ -3,6 +3,7 @@ package choiceface
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -54,15 +55,21 @@ func MarkProgress(owner ui.Element, shown, instant func() bool, enter, exit ui.A
 		return 0
 	}
 	x := ui.NewAnimated(ui.Untrack(target), enter)
-	type state struct {
-		value float32
-		snap  bool
-	}
-	ui.Watch(func() state { return state{target(), off.Get()} }, func(next, _ state) {
+	readers.WatchInt(func() int {
+		var bits int
+		if target() != 0 {
+			bits |= 1
+		}
+		if off.Get() {
+			bits |= 2
+		}
+		return bits
+	}, func(next, _ int) {
+		val := float32(next & 1)
 		switch {
-		case next.snap:
-			paintutil.Snap(x, next.value)
-		case next.value == 0:
+		case next&2 != 0:
+			paintutil.Snap(x, val)
+		case val == 0:
 			x.Animate(0, exit)
 		default:
 			x.Set(1)

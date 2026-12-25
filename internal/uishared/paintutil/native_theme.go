@@ -133,26 +133,43 @@ func stampString(h uint64, str string) uint64 {
 	return h
 }
 
-func stampTone(h uint64, t theme.Tone) uint64 {
-	h = stampColor(h, t.Text)
-	h = stampColor(h, t.Mark)
-	h = stampColor(h, t.Surface)
-	h = stampColor(h, t.SurfaceHover)
-	h = stampColor(h, t.SurfacePressed)
-	h = stampColor(h, t.Border)
-	h = stampColor(h, t.Fill)
-	h = stampColor(h, t.FillHover)
-	h = stampColor(h, t.FillPressed)
-	h = stampColor(h, t.OnFill)
+func stampColors(h uint64, colors []s.Color) uint64 {
+	for i := range colors {
+		h = stampColor(h, colors[i])
+	}
 	return h
 }
 
-func stampShadow(h uint64, sh theme.ShadowSpec) uint64 {
-	h = stampFloat(h, sh.X)
-	h = stampFloat(h, sh.Y)
-	h = stampFloat(h, sh.Blur)
-	h = stampFloat(h, sh.Spread)
-	return stampColor(h, sh.Color)
+func stampFloats(h uint64, values []float32) uint64 {
+	for i := range values {
+		h = stampFloat(h, values[i])
+	}
+	return h
+}
+
+func stampTone(h uint64, t theme.Tone) uint64 {
+	return stampColors(h, []s.Color{
+		t.Text, t.Mark,
+		t.Surface, t.SurfaceHover, t.SurfacePressed,
+		t.Border,
+		t.Fill, t.FillHover, t.FillPressed, t.OnFill,
+	})
+}
+
+func stampTones(h uint64, tones []theme.Tone) uint64 {
+	for i := range tones {
+		h = stampTone(h, tones[i])
+	}
+	return h
+}
+
+func stampShadows(h uint64, shadows []theme.ShadowSpec) uint64 {
+	for i := range shadows {
+		sh := shadows[i]
+		h = stampFloats(h, []float32{sh.X, sh.Y, sh.Blur, sh.Spread})
+		h = stampColor(h, sh.Color)
+	}
+	return h
 }
 
 // TokenStamp returns a deterministic nonzero fingerprint of tok's visual
@@ -200,172 +217,66 @@ func TokenStamp(tok *theme.Tokens) uint64 {
 	}
 	h = stampMix(h, flags)
 	h = stampMix(h, uint64(tok.Radius.Style))
-	h = stampFloat(h, tok.Radius.Micro)
-	h = stampFloat(h, tok.Radius.Control)
-	h = stampFloat(h, tok.Radius.Card)
-	h = stampFloat(h, tok.Radius.Panel)
-	h = stampFloat(h, tok.Radius.Small)
-	h = stampFloat(h, tok.Radius.Pill)
 	h = stampString(h, tok.Typography.UIFont)
 	h = stampString(h, tok.Typography.MonoFont)
 	h = stampString(h, tok.Typography.ReadingFont)
-	h = stampFloat(h, tok.Typography.ReadingSize)
-	h = stampFloat(h, tok.Typography.Body)
-	h = stampFloat(h, tok.Typography.Label)
-	h = stampFloat(h, tok.Typography.Caption)
-	h = stampFloat(h, tok.Typography.Micro)
-	h = stampFloat(h, tok.Typography.Subheading)
-	h = stampFloat(h, tok.Typography.Section)
-	h = stampFloat(h, tok.Typography.Heading)
-	h = stampFloat(h, tok.Typography.Title)
-	h = stampFloat(h, tok.Typography.Display)
-	h = stampColor(h, tok.Surface.Canvas)
-	h = stampColor(h, tok.Surface.Subtle)
-	h = stampColor(h, tok.Surface.Base)
-	h = stampColor(h, tok.Surface.Inset)
-	h = stampColor(h, tok.Surface.Raised)
-	h = stampColor(h, tok.Surface.Hover)
-	h = stampColor(h, tok.Surface.Pressed)
-	h = stampColor(h, tok.Surface.Overlay)
-	h = stampColor(h, tok.Surface.Scrim)
-	h = stampColor(h, tok.Surface.ScrimSubtle)
-	h = stampColor(h, tok.Surface.Inverse)
-	h = stampColor(h, tok.Surface.Well)
-	h = stampColor(h, tok.Surface.WellHighlight)
-	h = stampColor(h, tok.Surface.Card)
-	h = stampColor(h, tok.Surface.ActivePill)
-	h = stampColor(h, tok.Surface.OverlayOpaque)
-	h = stampColor(h, tok.Border.Hairline)
-	h = stampColor(h, tok.Border.Subtle)
-	h = stampColor(h, tok.Border.Base)
-	h = stampColor(h, tok.Border.Control)
-	h = stampColor(h, tok.Border.Strong)
-	h = stampColor(h, tok.Border.Floating)
-	h = stampColor(h, tok.Border.Frame)
-	h = stampColor(h, tok.Border.FrameHover)
-	h = stampColor(h, tok.Border.FrameFocus)
-	h = stampColor(h, tok.Border.Separator)
-	h = stampColor(h, tok.Border.Quiet)
-	h = stampColor(h, tok.Border.ControlInset)
-	h = stampColor(h, tok.Border.TopHighlight)
-	h = stampColor(h, tok.Text.Primary)
-	h = stampColor(h, tok.Text.Secondary)
-	h = stampColor(h, tok.Text.Tertiary)
-	h = stampColor(h, tok.Text.Muted)
-	h = stampColor(h, tok.Text.Faint)
-	h = stampColor(h, tok.Text.OnAccent)
-	h = stampColor(h, tok.Text.OnInverse)
-	h = stampColor(h, tok.Text.OnDestructive)
-	h = stampColor(h, tok.Disabled.Text)
-	h = stampColor(h, tok.Disabled.Icon)
-	h = stampColor(h, tok.Disabled.Surface)
-	h = stampColor(h, tok.Disabled.Border)
-	h = stampColor(h, tok.Brand.Primary)
-	h = stampColor(h, tok.Brand.Surface)
-	h = stampColor(h, tok.Brand.Border)
-	h = stampColor(h, tok.Brand.Text)
-	h = stampColor(h, tok.Action.Primary)
-	h = stampColor(h, tok.Action.PrimaryHover)
-	h = stampColor(h, tok.Action.PrimaryPressed)
-	h = stampColor(h, tok.Action.PrimaryBorder)
-	h = stampColor(h, tok.Action.PrimaryBorderHover)
-	h = stampColor(h, tok.Action.PrimaryBorderPressed)
-	h = stampColor(h, tok.Action.OnPrimary)
-	h = stampColor(h, tok.Action.InlineText)
-	h = stampColor(h, tok.Action.InlineHover)
-	h = stampColor(h, tok.Action.Secondary)
-	h = stampColor(h, tok.Action.SecondaryHover)
-	h = stampColor(h, tok.Action.SecondaryPressed)
-	h = stampColor(h, tok.Action.SecondaryBorder)
-	h = stampColor(h, tok.Action.SecondaryBorderHover)
-	h = stampColor(h, tok.Action.SecondaryBorderPressed)
-	h = stampColor(h, tok.Action.OnSecondary)
-	h = stampColor(h, tok.Action.GhostHover)
-	h = stampColor(h, tok.Action.GhostPressed)
-	h = stampColor(h, tok.Action.GhostBorderHover)
-	h = stampColor(h, tok.Action.GhostBorderPressed)
-	h = stampColor(h, tok.Action.OnGhost)
-	h = stampColor(h, tok.Action.DangerSurface)
-	h = stampColor(h, tok.Action.DangerSurfaceHover)
-	h = stampColor(h, tok.Action.DangerSurfacePressed)
-	h = stampColor(h, tok.Action.DangerBorder)
-	h = stampColor(h, tok.Action.DangerText)
-	h = stampColor(h, tok.Action.DangerFill)
-	h = stampColor(h, tok.Action.OnDangerFill)
-	h = stampTone(h, tok.Status.Neutral)
-	h = stampTone(h, tok.Status.Info)
-	h = stampTone(h, tok.Status.Success)
-	h = stampTone(h, tok.Status.Warning)
-	h = stampTone(h, tok.Status.Danger)
-	h = stampTone(h, tok.Accent.Brand)
-	h = stampTone(h, tok.Accent.Blue)
-	h = stampTone(h, tok.Accent.Indigo)
-	h = stampTone(h, tok.Accent.Purple)
-	h = stampTone(h, tok.Accent.Teal)
-	h = stampTone(h, tok.Accent.Green)
-	h = stampTone(h, tok.Accent.Amber)
-	h = stampTone(h, tok.Accent.Rose)
-	h = stampColor(h, tok.Focus.Ring)
-	h = stampColor(h, tok.Focus.Halo)
-	h = stampColor(h, tok.Focus.InvalidRing)
-	h = stampColor(h, tok.Focus.InvalidHalo)
-	h = stampFloat(h, tok.Focus.Width)
-	h = stampFloat(h, tok.Focus.Offset)
-	h = stampFloat(h, tok.Focus.CompactWidth)
-	h = stampColor(h, tok.Selection.TextSurface)
-	h = stampColor(h, tok.Selection.Surface)
-	h = stampColor(h, tok.Selection.SurfaceHover)
-	h = stampColor(h, tok.Selection.SurfacePressed)
-	h = stampColor(h, tok.Selection.Border)
-	h = stampColor(h, tok.Selection.Mark)
-	h = stampColor(h, tok.Selection.Text)
-	h = stampColor(h, tok.Selection.Track)
-	h = stampColor(h, tok.Selection.Outline)
-	h = stampColor(h, tok.Selection.MatchSurface)
-	h = stampColor(h, tok.Selection.ControlFill)
-	h = stampColor(h, tok.Selection.ControlInk)
-	h = stampShadow(h, tok.Shadow.None)
-	h = stampShadow(h, tok.Shadow.Subtle)
-	h = stampShadow(h, tok.Shadow.Card)
-	h = stampShadow(h, tok.Shadow.Floating)
-	h = stampShadow(h, tok.Shadow.Modal)
-	h = stampShadow(h, tok.Shadow.LightSubtle)
-	h = stampColor(h, tok.Progress.Active)
-	h = stampColor(h, tok.Progress.ActiveDim)
-	h = stampColor(h, tok.Progress.Complete)
-	h = stampColor(h, tok.Progress.Track)
-	h = stampColor(h, tok.Chart.Axis)
-	h = stampColor(h, tok.Chart.Grid)
-	h = stampColor(h, tok.Chart.Cursor)
-	h = stampColor(h, tok.Chart.Baseline)
-	h = stampColor(h, tok.Chart.Live)
-	h = stampColor(h, tok.Chart.Threshold)
-	for i := range tok.Chart.Series {
-		h = stampColor(h, tok.Chart.Series[i])
-	}
-	h = stampColor(h, tok.Diff.AddedText)
-	h = stampColor(h, tok.Diff.AddedSurface)
-	h = stampColor(h, tok.Diff.DeletedText)
-	h = stampColor(h, tok.Diff.DeletedSurface)
-	h = stampColor(h, tok.Diff.ModifiedText)
-	h = stampColor(h, tok.Diff.ModifiedSurface)
+	h = stampFloats(h, []float32{
+		tok.Radius.Micro, tok.Radius.Control, tok.Radius.Card, tok.Radius.Panel, tok.Radius.Small, tok.Radius.Pill,
+		tok.Typography.ReadingSize, tok.Typography.Body, tok.Typography.Label, tok.Typography.Caption, tok.Typography.Micro,
+		tok.Typography.Subheading, tok.Typography.Section, tok.Typography.Heading, tok.Typography.Title, tok.Typography.Display,
+		tok.Focus.Width, tok.Focus.Offset, tok.Focus.CompactWidth,
+	})
+	h = stampColors(h, []s.Color{
+		tok.Surface.Canvas, tok.Surface.Subtle, tok.Surface.Base, tok.Surface.Inset,
+		tok.Surface.Raised, tok.Surface.Hover, tok.Surface.Pressed, tok.Surface.Overlay,
+		tok.Surface.Scrim, tok.Surface.ScrimSubtle, tok.Surface.Inverse, tok.Surface.Well,
+		tok.Surface.WellHighlight, tok.Surface.Card, tok.Surface.ActivePill, tok.Surface.OverlayOpaque,
+		tok.Border.Hairline, tok.Border.Subtle, tok.Border.Base, tok.Border.Control,
+		tok.Border.Strong, tok.Border.Floating, tok.Border.Frame, tok.Border.FrameHover,
+		tok.Border.FrameFocus, tok.Border.Separator, tok.Border.Quiet, tok.Border.ControlInset,
+		tok.Border.TopHighlight,
+		tok.Text.Primary, tok.Text.Secondary, tok.Text.Tertiary, tok.Text.Muted,
+		tok.Text.Faint, tok.Text.OnAccent, tok.Text.OnInverse, tok.Text.OnDestructive,
+		tok.Disabled.Text, tok.Disabled.Icon, tok.Disabled.Surface, tok.Disabled.Border,
+		tok.Brand.Primary, tok.Brand.Surface, tok.Brand.Border, tok.Brand.Text,
+		tok.Action.Primary, tok.Action.PrimaryHover, tok.Action.PrimaryPressed,
+		tok.Action.PrimaryBorder, tok.Action.PrimaryBorderHover, tok.Action.PrimaryBorderPressed,
+		tok.Action.OnPrimary, tok.Action.InlineText, tok.Action.InlineHover,
+		tok.Action.Secondary, tok.Action.SecondaryHover, tok.Action.SecondaryPressed,
+		tok.Action.SecondaryBorder, tok.Action.SecondaryBorderHover, tok.Action.SecondaryBorderPressed,
+		tok.Action.OnSecondary, tok.Action.GhostHover, tok.Action.GhostPressed,
+		tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed, tok.Action.OnGhost,
+		tok.Action.DangerSurface, tok.Action.DangerSurfaceHover, tok.Action.DangerSurfacePressed,
+		tok.Action.DangerBorder, tok.Action.DangerText, tok.Action.DangerFill, tok.Action.OnDangerFill,
+		tok.Focus.Ring, tok.Focus.Halo, tok.Focus.InvalidRing, tok.Focus.InvalidHalo,
+		tok.Selection.TextSurface, tok.Selection.Surface, tok.Selection.SurfaceHover, tok.Selection.SurfacePressed,
+		tok.Selection.Border, tok.Selection.Mark, tok.Selection.Text, tok.Selection.Track,
+		tok.Selection.Outline, tok.Selection.MatchSurface, tok.Selection.ControlFill, tok.Selection.ControlInk,
+		tok.Progress.Active, tok.Progress.ActiveDim, tok.Progress.Complete, tok.Progress.Track,
+		tok.Chart.Axis, tok.Chart.Grid, tok.Chart.Cursor, tok.Chart.Baseline, tok.Chart.Live, tok.Chart.Threshold,
+		tok.Diff.AddedText, tok.Diff.AddedSurface, tok.Diff.DeletedText, tok.Diff.DeletedSurface,
+		tok.Diff.ModifiedText, tok.Diff.ModifiedSurface,
+	})
+	h = stampColors(h, tok.Chart.Series[:])
+	h = stampTones(h, []theme.Tone{
+		tok.Status.Neutral, tok.Status.Info, tok.Status.Success, tok.Status.Warning, tok.Status.Danger,
+		tok.Accent.Brand, tok.Accent.Blue, tok.Accent.Indigo, tok.Accent.Purple,
+		tok.Accent.Teal, tok.Accent.Green, tok.Accent.Amber, tok.Accent.Rose,
+	})
+	h = stampShadows(h, []theme.ShadowSpec{
+		tok.Shadow.None, tok.Shadow.Subtle, tok.Shadow.Card,
+		tok.Shadow.Floating, tok.Shadow.Modal, tok.Shadow.LightSubtle,
+	})
 	if n := tok.Native; n != nil {
 		h = stampMix(h, 1)
 		if n.Dark {
 			h = stampMix(h, 2)
 		}
-		h = stampColor(h, n.Background)
-		h = stampColor(h, n.Surface)
-		h = stampColor(h, n.Text)
-		h = stampColor(h, n.TextMuted)
-		h = stampColor(h, n.Border)
-		h = stampColor(h, n.BorderStrong)
-		h = stampColor(h, n.Accent)
-		h = stampColor(h, n.InactiveAccent)
-		h = stampColor(h, n.Focus)
-		h = stampFloat(h, n.FocusRingWidth)
-		h = stampFloat(h, n.Radius)
-		h = stampFloat(h, n.FontSize)
+		h = stampColors(h, []s.Color{
+			n.Background, n.Surface, n.Text, n.TextMuted,
+			n.Border, n.BorderStrong, n.Accent, n.InactiveAccent, n.Focus,
+		})
+		h = stampFloats(h, []float32{n.FocusRingWidth, n.Radius, n.FontSize})
 		h = stampString(h, n.Font)
 	}
 	return h | 1

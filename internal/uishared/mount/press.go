@@ -3,6 +3,7 @@ package mount
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type pressGuard struct {
@@ -75,21 +76,29 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 		// may have no OnPress edge, so follow keys while focused instead.
 		g.spaceHeld = func() bool { return c.KeyDown(ui.KeySpace) }
 		ui.Untrack(c.KeysDown)
-		type keys struct{ focused, space bool }
-		ui.WatchFunc(func() keys {
+		const (
+			keyFocused = 1 << iota
+			keySpace
+		)
+		readers.WatchFunc(func() int {
 			if !btn.Focused() {
-				return keys{}
+				return 0
 			}
-			return keys{focused: true, space: g.spaceHeld()}
-		}, func(now, prev keys) {
+			if g.spaceHeld() {
+				return keyFocused | keySpace
+			}
+			return keyFocused
+		}, func(now, prev int) {
+			nowFocused, prevFocused := now&keyFocused != 0, prev&keyFocused != 0
+			nowSpace, prevSpace := now&keySpace != 0, prev&keySpace != 0
 			g.deferred = nil
 			g.blocked = false
-			if !now.focused || !prev.focused {
+			if !nowFocused || !prevFocused {
 				// Acquiring focus while Space is already held is not a press.
 				g.space = press{}
-			} else if now.space && !prev.space {
+			} else if nowSpace && !prevSpace {
 				g.space = begin()
-			} else if !now.space && prev.space {
+			} else if !nowSpace && prevSpace {
 				// Native activation follows key-up synchronously. If OnKey
 				// consumed Space there is no click to consume the snapshot.
 				c.Post(func() {
@@ -97,7 +106,7 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 						g.space = press{}
 					}
 				})
-			} else if !now.space {
+			} else if !nowSpace {
 				g.space = press{}
 			}
 		}, nil) // Any key change retires the previous pointer release.
