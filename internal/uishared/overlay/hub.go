@@ -8,6 +8,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
 // --- Unified per-window weak-keyed, weak-valued registry ---
@@ -124,7 +125,7 @@ func NewInputHub() *InputHub {
 func (h *InputHub) Wrap(build func()) ui.Element {
 	box := ui.Box().PassThrough(true)
 	if h != nil {
-		box.ObserveInput(func(ev ui.InputEvent) { h.Dispatch(ev) })
+		mount.ObserveInput(box, func(ev ui.InputEvent) { h.Dispatch(ev) })
 	}
 	if build != nil {
 		box.Children(build)

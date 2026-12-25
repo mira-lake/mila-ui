@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -291,4 +292,36 @@ func TestDisclosureVirtualRows(t *testing.T) {
 	h.SettleMotion(240 * time.Millisecond)
 	assertDisclosureIdle(t, h)
 	h.AssertBudget("rest", testkit.Budget{Painted: testkit.Zero, Bindings: testkit.Zero}, h.Frame)
+}
+
+func TestFileTreeTrailingClickWithHoverCardDoesNotToggleFolder(t *testing.T) {
+	st := outlineTestTree()
+	st.Nodes[0].Expanded = false
+	var tagEl ui.Element
+	h := testkit.New(t, func() {
+		tree := filetree.FileTree(&st, filetree.Options{
+			Label:       prop.Str("Files"),
+			HideHeader:  true,
+			Height:      160,
+			FolderClick: filetree.FileTreeFolderClickToggle,
+			Trailing: func(item filetree.Item) {
+				el := ui.Text("meta")
+				if item.ID == "src" {
+					tagEl = el
+				}
+			},
+		})
+		hovercard.HoverCard(tree, hovercard.Options{}, func() {
+			ui.Text("Tree details")
+		})
+	}, testkit.WithSize(320, 180))
+	h.Frame()
+	if !tagEl.Valid() {
+		t.Fatal("missing trailing element")
+	}
+	h.ClickAt(tagEl.Bounds().Center())
+	h.Frame()
+	if st.Nodes[0].Expanded {
+		t.Fatal("clicking Trailing slot toggled directory when HoverCard shared FileTree root")
+	}
 }

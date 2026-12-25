@@ -278,7 +278,7 @@ func (b *menuBarState) mountTriggerPopup(
 	}
 
 	navigate := func(panel ui.Element, _ bool) {
-		panel.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(panel, func(ev ui.InputEvent) {
 			if !b.alive {
 				return
 			}

@@ -238,7 +238,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 
 	ui.DialogBase(presence.Signal(), func(back, panel ui.Element) {
 		disabledAtInput.Set(false)
-		back.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(back, func(ev ui.InputEvent) {
 			switch ev.Kind {
 			case ui.InputKeyDown, ui.InputKeyUp, ui.InputPointerDown, ui.InputPointerUp:
 				if ownerDis.Peek() {
