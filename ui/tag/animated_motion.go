@@ -133,7 +133,7 @@ func (rt *animatedTagsRuntime) finishReflow() {
 func softenTransfer(soft *ui.Animated) {
 	soft.Play([]ui.Keyframe{
 		{Value: soft.Peek()},
-		{At: theme.DurationPress / 2, Value: 1, Ease: ui.EaseOut},
+		{At: theme.DurationPress, Value: 1, Ease: animatedTagExitEase},
 		{At: theme.DurationFast, Value: .95},
 		{At: theme.DurationSlow, Value: 0, Ease: ui.EaseInOut},
 	})

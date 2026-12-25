@@ -14,12 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// GoToLine builds the shared line field and close button inside the current
-// render scope (such as editor.State.RenderGoToLine's ui.Show slot).
-func GoToLine(bar ui.Element, g *editor.GoToLineBar) {
-	PanelRenderer{}.GoToLine(bar, g)
-}
-
 // GoToLine renders the line panel with a document-bound close action.
 func (p PanelRenderer) GoToLine(bar ui.Element, g *editor.GoToLineBar) {
 	p.GoToLineWithReveal(bar, g, nil)

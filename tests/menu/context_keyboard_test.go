@@ -87,7 +87,8 @@ func TestContextMenuKeyboardEdges(t *testing.T) {
 			open := ui.NewSignal(false)
 			var target ui.Element
 			h := testkit.New(t, func() {
-				target = ui.Box().Style(s.Position(s.Absolute), s.Left(tc.x), s.Top(tc.y), s.Size(88, 24)).
+				target = ui.Box().Style(s.Position(s.Absolute), s.Left(tc.x), s.Top(tc.y), s.Size(88, 24),
+					s.BorderWidth(1, 5, 2, 3)).
 					Direction(tc.dir).Focusable().Label("Target")
 				menu.ContextMenu(target, open, []menu.MenuGroup{{
 					Label: "Actions", ActionLabel: "Reset", OnAction: func() { t.Fatal("opening ran the group action") },

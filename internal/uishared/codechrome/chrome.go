@@ -280,21 +280,6 @@ func (p *PanelParts) Bind(st *editor.State, find, replace, line ui.Element) {
 	})
 }
 
-// FindBar builds the shared find controls with the editor's native bindings
-// inside the current render scope (such as editor.State.RenderFindBar).
-func FindBar(bar ui.Element, f *editor.FindBar) {
-	if bar.Valid() {
-		bar.Style(
-			s.Direction(s.Vertical),
-			s.MinWidth(0),
-			s.MaxWidth(500),
-			s.Margin(0, 6),
-		)
-	}
-	panel := FindSurface(ui.Column()).Style(s.Width(s.Fill))
-	PanelRenderer{}.buildFindBar(panel, f, findLayout{}, nil)
-}
-
 // OverlayFindBar builds the shared find controls anchored to the host's
 // top-end corner, clear of the vertical scrollbar gutter and capped to the
 // smaller of hostWidth (when positive) and the window width.

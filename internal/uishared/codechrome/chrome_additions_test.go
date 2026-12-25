@@ -185,7 +185,7 @@ func TestViewWithPanelsDistinguishesFactoryClosures(t *testing.T) {
 	makeHostFind := func(tag int, hits *int) func(ui.Element, *editor.FindBar) {
 		return func(bar ui.Element, f *editor.FindBar) {
 			*hits += tag
-			FindBar(bar, f)
+			OverlayFindBar(bar, f, nil)
 		}
 	}
 	var hits1, hits2 int

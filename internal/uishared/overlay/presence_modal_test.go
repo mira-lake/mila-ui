@@ -7,38 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestPointerMotionGate(t *testing.T) {
-	var g PointerMotionGate
-	if g.Moved() {
-		t.Fatal("zero gate reported Moved()=true")
-	}
-	// First sample establishes origin without unlocking.
-	if g.MoveWithin(10, 20, 1) || g.Moved() {
-		t.Fatal("initial sample unlocked gate")
-	}
-	// Sub-tolerance jitter stays gated.
-	if g.MoveWithin(10.5, 20.5, 1) || g.Moved() {
-		t.Fatal("sub-tolerance jitter unlocked gate")
-	}
-	// Cumulative drift beyond 1 DIP unlocks.
-	if !g.MoveWithin(11.5, 20.5, 1) || !g.Moved() {
-		t.Fatal("movement beyond 1 DIP failed to unlock gate")
-	}
-	// Reset re-arms the gate.
-	g.Reset()
-	if g.Moved() {
-		t.Fatal("Reset left gate moved")
-	}
-	// Zero tolerance unlocks on any change.
-	g.Reset()
-	if g.MoveWithin(10, 10, 0) {
-		t.Fatal("initial MoveWithin unlocked gate")
-	}
-	if !g.MoveWithin(10.1, 10, 0) {
-		t.Fatal("MoveWithin with zero tolerance did not unlock on delta")
-	}
-}
-
 func TestPresenceRefusableDismissAndAvailability(t *testing.T) {
 	ui.TakeTurn(t)
 	open := ui.NewSignal(true)

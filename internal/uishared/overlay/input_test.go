@@ -178,6 +178,7 @@ func TestPointerMoved(t *testing.T) {
 		moved     bool
 	}{
 		{10, 20, 0, false}, {10.0005, 20, 0, true},
+		{10.5, 20.5, 1, false}, {11, 19, 1, false}, {11.5, 20.5, 1, true},
 		{10.0005, 20, .001, false}, {9.998, 20, .001, true}, {10, 20.002, .001, true},
 	} {
 		if got := PointerMoved(tc.x, tc.y, 10, 20, tc.tolerance); got != tc.moved {

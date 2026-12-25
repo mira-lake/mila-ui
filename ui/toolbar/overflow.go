@@ -189,6 +189,7 @@ func renderMoreTrigger(
 		return s.Of(attrs...)
 	}))
 
+	var paintFocus bool
 	ui.Effect(func() {
 		if !trig.Valid() {
 			return
@@ -196,16 +197,16 @@ func renderMoreTrigger(
 		tok := tokens.Get()
 		if tok.Traits.StrokeElevation {
 			trig.FocusRing(false)
-			_ = readVisualDisabled()
-			_ = trig.FocusVisible()
+			paintFocus = !readVisualDisabled() && trig.FocusVisible()
 			trig.Repaint()
 		} else {
+			paintFocus = false
 			tok.ConfigureFocusRing(trig, false).FocusRingOffset(1)
 		}
 	})
 	trig.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		tok := tokens.Peek()
-		if tok.Traits.StrokeElevation && !p.Disabled() && !ui.Untrack(readVisualDisabled) && trig.Valid() && ui.Untrack(trig.FocusVisible) {
+		if paintFocus && !p.Disabled() {
+			tok := tokens.Peek()
 			tok.PaintFocusRing(p, r, tok.Radius.Control, false)
 		}
 	})

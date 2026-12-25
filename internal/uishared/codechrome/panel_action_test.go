@@ -27,7 +27,7 @@ func TestFindActionsRequireLiveRelease(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const text = "cat cat cat"
-			st := editor.State{Buffer: editor.NewBuffer(text), RenderFindBar: FindBar}
+			st := editor.State{Buffer: editor.NewBuffer(text), RenderFindBar: renderTestFindBar}
 			hidden, disabled := ui.NewSignal(false), ui.NewSignal(false)
 			var outside ui.Element
 			tt := newChromeTester(t, 720, 480, theme.AppearanceLight, func() {
