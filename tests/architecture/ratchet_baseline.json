@@ -30,7 +30,6 @@
         "ui/badge": 2,
         "ui/button": 5,
         "ui/calendar": 6,
-        "ui/card": 4,
         "ui/chart": 6,
         "ui/codeblock": 11,
         "ui/commandpalette": 1,
@@ -72,7 +71,8 @@
         "x/meter": 2,
         "x/session": 2,
         "x/sidebar": 12,
-        "x/threadpanel": 1
+        "x/threadpanel": 1,
+        "x/toolcall": 4
       }
     },
     "component_static_color_mix": {
@@ -82,7 +82,6 @@
         "internal/uishared/inputframe": 3,
         "internal/uishared/navrow": 2,
         "ui/backdrop": 18,
-        "ui/card": 3,
         "ui/chart": 7,
         "ui/codeblock": 6,
         "ui/diffviewer": 1,
@@ -100,6 +99,7 @@
         "x/quotapool": 9,
         "x/sendbutton": 1,
         "x/sidebar": 6,
+        "x/toolcall": 3,
         "x/working": 6
       }
     },
@@ -153,13 +153,12 @@
     "disabled_probe_now": {
       "packages": {
         "internal/uishared/choiceface": 1,
-        "internal/uishared/mount": 2,
+        "internal/uishared/mount": 3,
         "ui/actioncluster": 5,
         "ui/annotation": 2,
         "ui/appearance": 1,
         "ui/breadcrumb": 1,
         "ui/calendar": 2,
-        "ui/card": 1,
         "ui/checklist": 1,
         "ui/codeblock": 1,
         "ui/codeeditor": 1,

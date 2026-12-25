@@ -4,10 +4,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // The projection keeps the proposed prompt and its decision in separate records.
@@ -57,7 +57,7 @@ func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial
 		row = &r.request
 	}
 	open := toolOpen(&row.open)
-	o := toolReceipt(func() card.ToolCallOptions {
+	o := toolReceipt(func() toolcall.Options {
 		outcome := status.Get()
 		if outcome == "" {
 			outcome = m.Status
@@ -65,7 +65,7 @@ func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial
 		view := m
 		view.Status = outcome
 		statusKey := inventoryStatus(view)
-		o := card.ToolCallOptions{
+		o := toolcall.Options{
 			NameWidth: width, Name: prop.Str(text("callHeadPermissionName")), Icon: icons.Shield(), BusyIconAccent: prefs.readBusyAccent,
 			Summary: prop.Str(m.headerSummary(c.Locale())), Status: prop.Str(text(statusKey)), CompactStatus: prop.Str(toolCallCompactStatus(c.Locale(), statusKey)),
 		}
@@ -118,7 +118,7 @@ func (r *commandApprovalReplay) renderExecution(width float32, m inventoryMateri
 // Keep the proposal's batch summary while the receipt streams its own input and output.
 func (row *sessionRowState) renderApprovedCommand(width float32, m inventoryMaterial, prefs *toolCallIconSettings, read func() sessionEntry) ui.Element {
 	locale := ui.Current().Locale()
-	exec := toolReceipt(func() card.ToolCallOptions {
+	exec := toolReceipt(func() toolcall.Options {
 		entry := read()
 		return entry.header(locale)
 	})

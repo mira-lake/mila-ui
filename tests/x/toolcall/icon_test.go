@@ -1,4 +1,4 @@
-package card_test
+package toolcall_test
 
 import (
 	"bytes"
@@ -8,10 +8,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func toolIconRegion(tt *ui.Tester, head ui.Rect) []byte {
@@ -27,8 +27,8 @@ func TestToolCallAnimatedIconIdleRunningAndSmoothSettle(t *testing.T) {
 	elapsed := ui.NewSignal("1.2 s")
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-			card.ToolCall(open, card.ToolCallOptions{
-				Style:              card.ToolCallOutlined,
+			toolcall.ToolCall(open, toolcall.Options{
+				Style:              toolcall.Outlined,
 				Name:               prop.Str("Compact"),
 				NameWidth:          84,
 				Icon:               icons.Layers(),
@@ -102,12 +102,12 @@ func TestToolCallAnimatedIconIdleRunningAndSmoothSettle(t *testing.T) {
 func TestToolCallAnimatedIconHoverOneShotStopsCleanly(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-			card.ToolCall(nil, card.ToolCallOptions{
-				Style:          card.ToolCallOutlined,
+			toolcall.ToolCall(nil, toolcall.Options{
+				Style:          toolcall.Outlined,
 				Name:           prop.Str("Command"),
 				NameWidth:      84,
 				Icon:           icons.Terminal(),
-				Summary:        prop.Str("go test ./ui/card"),
+				Summary:        prop.Str("go test ./x/toolcall"),
 				Status:         prop.Str("Done"),
 				HideStatusText: prop.True,
 				Succeeded:      prop.True,
@@ -119,7 +119,7 @@ func TestToolCallAnimatedIconHoverOneShotStopsCleanly(t *testing.T) {
 	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("resting header-only ToolCall scheduled frames before hover")
 	}
-	head, ok := tt.Find("Command go test ./ui/card Done")
+	head, ok := tt.Find("Command go test ./x/toolcall Done")
 	if !ok {
 		t.Fatal("missing header-only ToolCall")
 	}
@@ -165,8 +165,8 @@ func TestToolCallAnimatedIconReduceMotionAndFallbackStayStatic(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
 				theme.WithReducedMotion(ui.NewSignal(true), func() {
-					card.ToolCall(nil, card.ToolCallOptions{
-						Style:              card.ToolCallOutlined,
+					toolcall.ToolCall(nil, toolcall.Options{
+						Style:              toolcall.Outlined,
 						Name:               prop.Str("Search"),
 						Icon:               icons.Search(),
 						Summary:            prop.Str("ToolCall"),
@@ -205,8 +205,8 @@ func TestToolCallAnimatedIconReduceMotionAndFallbackStayStatic(t *testing.T) {
 		busy := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
+				toolcall.ToolCall(nil, toolcall.Options{
+					Style:              toolcall.Outlined,
 					Name:               prop.Str("Custom"),
 					Icon:               icons.Box(),
 					Summary:            prop.Str("fallback.tool"),
@@ -245,8 +245,8 @@ func TestToolCallAnimatedIconStopsWhenHiddenInactiveOrOffscreen(t *testing.T) {
 		hidden := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Hidden(hidden).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
+				toolcall.ToolCall(nil, toolcall.Options{
+					Style:              toolcall.Outlined,
 					Name:               prop.Str("Approve"),
 					Icon:               icons.Shield(),
 					Summary:            prop.Str("go.mod"),
@@ -295,8 +295,8 @@ func TestToolCallAnimatedIconStopsWhenHiddenInactiveOrOffscreen(t *testing.T) {
 			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(sv).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 					ui.Box().Style(s.Height(600))
-					card.ToolCall(nil, card.ToolCallOptions{
-						Style:              card.ToolCallOutlined,
+					toolcall.ToolCall(nil, toolcall.Options{
+						Style:              toolcall.Outlined,
 						Name:               prop.Str("Web"),
 						Icon:               icons.Globe(),
 						Summary:            prop.Str("search docs"),
@@ -321,20 +321,20 @@ func TestToolCallAnimatedIconStopsWhenHiddenInactiveOrOffscreen(t *testing.T) {
 		}
 	})
 
-	t.Run("folded ToolGroup stops child icon frames", func(t *testing.T) {
-		group := card.NewToolGroupState()
+	t.Run("folded Group stops child icon frames", func(t *testing.T) {
+		group := toolcall.NewGroupState()
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-				card.ToolGroup(group, card.ToolGroupOptions{
+				toolcall.Group(group, toolcall.GroupOptions{
 					FollowingText: prop.True,
-					Header: card.ToolCallOptions{
+					Header: toolcall.Options{
 						Name:           prop.Str("Tools"),
 						Icon:           icons.Layers(),
 						Succeeded:      prop.True,
 						HideStatusText: prop.True,
 					},
 					Rows: func() {
-						card.ToolCall(nil, card.ToolCallOptions{
+						toolcall.ToolCall(nil, toolcall.Options{
 							Name:               prop.Str("Command"),
 							Icon:               icons.Terminal(),
 							Summary:            prop.Str("go test ./..."),
@@ -350,13 +350,13 @@ func TestToolCallAnimatedIconStopsWhenHiddenInactiveOrOffscreen(t *testing.T) {
 		tt := h.Tester
 		tt.Frame()
 		if tt.FrameRequested() || tt.Timers() != 0 {
-			t.Fatalf("folded ToolGroup with running child scheduled work: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
+			t.Fatalf("folded Group with running child scheduled work: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 		}
 		before := tt.Stats()
 		tt.Advance(250 * time.Millisecond)
 		after := tt.Stats()
 		if tt.FrameRequested() || tt.Timers() != 0 || after.Made != before.Made || after.Measured != before.Measured {
-			t.Fatalf("folded ToolGroup renewed work: req=%v timers=%d Made=%d Measured=%d", tt.FrameRequested(), tt.Timers(), after.Made-before.Made, after.Measured-before.Measured)
+			t.Fatalf("folded Group renewed work: req=%v timers=%d Made=%d Measured=%d", tt.FrameRequested(), tt.Timers(), after.Made-before.Made, after.Measured-before.Measured)
 		}
 	})
 }

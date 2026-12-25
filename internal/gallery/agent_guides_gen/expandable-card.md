@@ -10,7 +10,7 @@ Collapsible disclosure cards and flat accordion sections (`ExpandableCard`) that
 
 - Use `card.ExpandableCard` for collapsible information panels (`Flat: false`) or stacked compact sections (`Flat: true`) with optional `Summary`, `Actions`, always-visible `Overview`, and `Footer` slots.
 - Use `ExpandableCardOptions.Overview` with `card.OverviewInline` or `card.OverviewStrip` for key metrics or quick controls that must stay accessible when details fold.
-- Do not use for AI tool-call timelines or conversation recaps; use `card.ToolCall`, `card.ToolGroup`, or `card.Recap`.
+- Do not use for AI tool-call timelines or conversation recaps; use `toolcall.ToolCall`, `toolcall.Group`, or `toolcall.Recap` (`x/toolcall`, [tool-call.md](tool-call.md)).
 - Do not use for clamping plain prose with a "Read more" fade; use `expandabletext.Text` ([expandable-text.md](expandable-text.md)).
 
 ## Entry Points & Forms

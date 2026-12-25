@@ -1,4 +1,4 @@
-package card_test
+package toolcall_test
 
 import (
 	"fmt"
@@ -9,9 +9,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func runningHeader(t *testing.T, width float32, expanded, reduced bool, ms int64) *image.RGBA {
@@ -20,7 +20,7 @@ func runningHeader(t *testing.T, width float32, expanded, reduced bool, ms int64
 	// the requested point in the orbit. Each tester frame advances 16 ms.
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
-			card.ToolCall(ui.NewSignal(expanded), card.ToolCallOptions{
+			toolcall.ToolCall(ui.NewSignal(expanded), toolcall.Options{
 				Name: prop.Str("Run"), Busy: prop.True,
 				Detail: func() { ui.Text("Output").Style(s.Height(38)) },
 			})

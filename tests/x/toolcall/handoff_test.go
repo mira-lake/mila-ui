@@ -1,4 +1,4 @@
-package card_test
+package toolcall_test
 
 import (
 	"bytes"
@@ -9,11 +9,11 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func arcRegionsMatch(a, b []byte, maxChannelDiff, maxDiffPixels int) (ok bool, diffPixels, maxDiff int) {
@@ -86,8 +86,8 @@ func TestToolCallStatusHandoffAndSummaryRoll(t *testing.T) {
 		output := ui.NewSignal("line 1")
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-				card.ToolCall(open, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
+				toolcall.ToolCall(open, toolcall.Options{
+					Style:              toolcall.Outlined,
 					Name:               prop.Str("Command"),
 					NameWidth:          84,
 					Icon:               icons.Terminal(),
@@ -199,8 +199,8 @@ func TestToolCallStatusHandoffAndSummaryRoll(t *testing.T) {
 		succeeded := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
+				toolcall.ToolCall(nil, toolcall.Options{
+					Style:              toolcall.Outlined,
 					Name:               prop.Str("Command"),
 					NameWidth:          84,
 					Icon:               icons.Terminal(),
@@ -248,8 +248,8 @@ func TestToolCallStatusHandoffAndSummaryRoll(t *testing.T) {
 				busy := ui.NewSignal(true)
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-						card.ToolCall(nil, card.ToolCallOptions{
-							Style:              card.ToolCallOutlined,
+						toolcall.ToolCall(nil, toolcall.Options{
+							Style:              toolcall.Outlined,
 							Name:               prop.Str("Command"),
 							NameWidth:          72,
 							Icon:               icons.Terminal(),
@@ -317,8 +317,8 @@ func TestToolCallStatusHandoffAndSummaryRoll(t *testing.T) {
 		succeeded := ui.NewSignal(false)
 		summary := ui.NewSignal("Running tests...")
 		h := testkit.New(t, func() {
-			card.ToolCall(nil, card.ToolCallOptions{
-				Style:              card.ToolCallOutlined,
+			toolcall.ToolCall(nil, toolcall.Options{
+				Style:              toolcall.Outlined,
 				Name:               prop.Str("Command"),
 				Icon:               icons.Terminal(),
 				Summary:            summary.Get,
@@ -354,8 +354,8 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 		status := ui.NewSignal("Running")
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
+				toolcall.ToolCall(nil, toolcall.Options{
+					Style:              toolcall.Outlined,
 					Name:               prop.Str("Command"),
 					NameWidth:          76,
 					Icon:               staticIcon,
@@ -406,8 +406,8 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 		status := ui.NewSignal("Running")
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
+				toolcall.ToolCall(nil, toolcall.Options{
+					Style:              toolcall.Outlined,
 					Name:               prop.Str("Command"),
 					Icon:               staticIcon,
 					Summary:            prop.Str("rm -rf dist"),
@@ -450,8 +450,8 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 				h := testkit.New(t, func() {
 					tok := theme.TokensOf()
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-						card.ToolCall(nil, card.ToolCallOptions{
-							Style:              card.ToolCallOutlined,
+						toolcall.ToolCall(nil, toolcall.Options{
+							Style:              toolcall.Outlined,
 							Name:               prop.Str("Command"),
 							NameWidth:          76,
 							Icon:               staticIcon,
@@ -510,13 +510,13 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 		}
 	})
 
-	t.Run("expanding a running ToolGroup does not trigger spurious header completion handoff", func(t *testing.T) {
-		gs := card.NewToolGroupState()
+	t.Run("expanding a running Group does not trigger spurious header completion handoff", func(t *testing.T) {
+		gs := toolcall.NewGroupState()
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-				card.ToolGroup(gs, card.ToolGroupOptions{
+				toolcall.Group(gs, toolcall.GroupOptions{
 					FollowingText: prop.True,
-					Header: card.ToolCallOptions{
+					Header: toolcall.Options{
 						Name:               prop.Str("Process"),
 						Icon:               icons.Layers(),
 						Summary:            prop.Str("1 running"),
@@ -539,11 +539,11 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 		tt.Advance(260 * time.Millisecond)
 		headRect, ok := tt.Find("Process 1 running Working")
 		if !ok {
-			t.Fatal("missing expanded running ToolGroup header")
+			t.Fatal("missing expanded running Group header")
 		}
 		greens := countDominantGreenPixels(tt.Image(), int(headRect.X+headRect.W)-46, int(headRect.Y), int(headRect.X+headRect.W)-18, int(headRect.Y+headRect.H))
 		if greens > 0 {
-			t.Fatalf("expanding a running ToolGroup flashed %d green check pixels in the group header", greens)
+			t.Fatalf("expanding a running Group flashed %d green check pixels in the group header", greens)
 		}
 	})
 
@@ -555,8 +555,8 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 		status := ui.NewSignal("Running")
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
+				toolcall.ToolCall(nil, toolcall.Options{
+					Style:              toolcall.Outlined,
 					Name:               prop.Str("Command"),
 					NameWidth:          76,
 					Icon:               icons.Terminal(),
@@ -606,8 +606,8 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 		status := ui.NewSignal("Next turn")
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
+				toolcall.ToolCall(nil, toolcall.Options{
+					Style:              toolcall.Outlined,
 					Name:               prop.Str("Question"),
 					NameWidth:          76,
 					Icon:               icons.MessageCircle(),
@@ -669,8 +669,8 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		resultMarkMounts := 0
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
+				toolcall.ToolCall(nil, toolcall.Options{
+					Style:              toolcall.Outlined,
 					Name:               prop.Str("Edit"),
 					NameWidth:          72,
 					Icon:               icons.FilePenLine(),
@@ -683,11 +683,11 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 						resultMarkMounts++
 						ui.Box().Style(s.Width(10), s.Height(10), s.Radius(5), s.Background(s.Palette.Accent))
 					},
-					TrailingAction: func() *card.ToolCallAction {
+					TrailingAction: func() *toolcall.Action {
 						if !withTrailing.Get() {
 							return nil
 						}
-						return &card.ToolCallAction{
+						return &toolcall.Action{
 							Icon:    icons.FileDiff(),
 							Label:   "Open diff",
 							OnClick: func() {},
@@ -701,7 +701,7 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		busy.Set(false)
 		succeeded.Set(true)
 		withTrailing.Set(true)
-		summary.Set("ui/card/tool_call.go")
+		summary.Set("x/toolcall/toolcall.go")
 		tt.Frame()
 		if !tt.FrameRequested() && tt.Timers() == 0 && !tt.Animating() {
 			t.Fatal("adding TrailingAction on completion frame dropped status handoff/roll")
@@ -728,8 +728,8 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		expandedSummary := "Expanded summary view"
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-				card.ToolCall(open, card.ToolCallOptions{
-					Style:            card.ToolCallOutlined,
+				toolcall.ToolCall(open, toolcall.Options{
+					Style:            toolcall.Outlined,
 					Name:             prop.Str("Edit"),
 					NameWidth:        64,
 					Icon:             icons.FilePenLine(),
@@ -737,9 +737,9 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 					ExpandedSummary:  prop.Str(expandedSummary),
 					OnOpenSummary:    func() { opened++ },
 					OpenSummaryLabel: prop.Str("Open file"),
-					DiffStats:        func() *card.ToolCallDiffStats { return &card.ToolCallDiffStats{Added: 12} },
-					TrailingAction: func() *card.ToolCallAction {
-						return &card.ToolCallAction{Icon: icons.FileDiff(), Label: "Open diff", OnClick: func() {}}
+					DiffStats:        func() *toolcall.DiffStats { return &toolcall.DiffStats{Added: 12} },
+					TrailingAction: func() *toolcall.Action {
+						return &toolcall.Action{Icon: icons.FileDiff(), Label: "Open diff", OnClick: func() {}}
 					},
 					Elapsed:            prop.Str("0.4 s"),
 					HideStatusText:     prop.True,
@@ -817,8 +817,8 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 				status := ui.NewSignal("Running")
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-						o := card.ToolCallOptions{
-							Style:              card.ToolCallOutlined,
+						o := toolcall.Options{
+							Style:              toolcall.Outlined,
 							Name:               prop.Str("Command"),
 							Icon:               icons.Terminal(),
 							Summary:            summary.Get,
@@ -836,7 +836,7 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 							o.OnOpenSummary = func() {}
 							o.OpenSummaryLabel = prop.Str("Open result")
 						}
-						card.ToolCall(exp, o)
+						toolcall.ToolCall(exp, o)
 					})
 				}, testkit.WithSize(420, 96), testkit.WithMode(theme.AppearanceDark))
 				tt := h.Tester
@@ -895,8 +895,8 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 				s.Padding(8),
 				s.Gap(12),
 			).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:              card.ToolCallQuiet,
+				toolcall.ToolCall(nil, toolcall.Options{
+					Style:              toolcall.Quiet,
 					Name:               prop.Str("Command"),
 					Icon:               icons.Terminal(),
 					Summary:            prop.Str("Check arc"),
@@ -959,8 +959,8 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		resultMarkMounts := 0
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
+				toolcall.ToolCall(nil, toolcall.Options{
+					Style:              toolcall.Outlined,
 					Name:               prop.Str("Edit"),
 					NameWidth:          72,
 					Icon:               icons.FilePenLine(),
@@ -973,11 +973,11 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 						resultMarkMounts++
 						ui.Box().Style(s.Width(10), s.Height(10), s.Radius(5), s.Background(s.Palette.Accent))
 					},
-					TrailingAction: func() *card.ToolCallAction {
+					TrailingAction: func() *toolcall.Action {
 						if !withTrailing.Get() {
 							return nil
 						}
-						return &card.ToolCallAction{
+						return &toolcall.Action{
 							Icon:    icons.FileDiff(),
 							Label:   "Open diff",
 							OnClick: func() {},
@@ -990,7 +990,7 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 
 		busy.Set(false)
 		succeeded.Set(true)
-		summary.Set("ui/card/tool_call.go")
+		summary.Set("x/toolcall/toolcall.go")
 		tt.Frame()
 		tt.Advance(80 * time.Millisecond)
 		if resultMarkMounts != 1 {
@@ -1015,8 +1015,8 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		expandedSummary := ui.NewSignal("")
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-				card.ToolCall(open, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
+				toolcall.ToolCall(open, toolcall.Options{
+					Style:              toolcall.Outlined,
 					Name:               prop.Str("Command"),
 					Icon:               icons.Terminal(),
 					Summary:            summary.Get,
@@ -1049,8 +1049,8 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 	t.Run("always-open card with Detail and ExpandedSummary exposes visible ExpandedSummary in accessibility tree", func(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
+				toolcall.ToolCall(nil, toolcall.Options{
+					Style:              toolcall.Outlined,
 					Name:               prop.Str("Command"),
 					Icon:               icons.Terminal(),
 					Summary:            prop.Str("Short summary"),
@@ -1079,8 +1079,8 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.ScrollView().Scrollbars(false).Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(sv).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Children(func() {
-					card.ToolCall(open, card.ToolCallOptions{
-						Style:              card.ToolCallOutlined,
+					toolcall.ToolCall(open, toolcall.Options{
+						Style:              toolcall.Outlined,
 						Name:               prop.Str("Command"),
 						Icon:               icons.Terminal(),
 						Summary:            summary.Get,

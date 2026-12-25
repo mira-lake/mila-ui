@@ -9,8 +9,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 //go:embed recordings/summary-stream.json
@@ -96,7 +96,7 @@ func (r *summaryReplay) playback(frame toolReplayFrame) (ui.Reader[sessionItem],
 func (r *summaryReplay) render(width float32, prefs *toolCallIconSettings, frame toolReplayFrame) {
 	c := ui.Current()
 	current, elapsedTime, tick := r.playback(frame)
-	o := toolReceipt(func() card.ToolCallOptions {
+	o := toolReceipt(func() toolcall.Options {
 		e := sessionEntry{Item: current.Get()}
 		return e.header(c.Locale())
 	})

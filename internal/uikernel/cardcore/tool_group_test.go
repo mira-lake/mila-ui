@@ -167,10 +167,7 @@ func TestGroupStateSyncRevealFilterFoldAndLiveAction(t *testing.T) {
 	}
 }
 
-func TestGroupGeometryMetricsAndHitTest(t *testing.T) {
-	if FilterStripHitTest(10, 10, 0, 0, 100, 30) || FilterStripHitTest(float32(math.NaN()), 0, 0, 0, 0, 0) {
-		t.Fatal("FilterStripHitTest must always pass through")
-	}
+func TestGroupGeometryMetrics(t *testing.T) {
 	if got := FilterStripWidth(500); got != 320 {
 		t.Fatalf("FilterStripWidth(500) = %v, want 320", got)
 	}

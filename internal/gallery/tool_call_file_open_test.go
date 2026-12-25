@@ -329,13 +329,13 @@ func TestToolCallSettingsLivePreviewFileDrawer(t *testing.T) {
 	if !tt.HasText("+18") || !tt.HasText("−4") {
 		t.Fatal("ToolCall-07 live preview edit row missing +18 −4 diff stats")
 	}
-	diffBtn, ok := tt.AccessByRole(ui.RoleButton, text("callOpenDiff")+" · ui/card/tool_call.go")
+	diffBtn, ok := tt.AccessByRole(ui.RoleButton, text("callOpenDiff")+" · x/toolcall/toolcall.go")
 	if !ok {
 		t.Fatal("ToolCall-07 live preview edit row missing in-place trailing diff button")
 	}
 	tt.ClickAt(ui.Point{X: diffBtn.Bounds.X + diffBtn.Bounds.W/2, Y: diffBtn.Bounds.Y + diffBtn.Bounds.H/2})
 	tt.Advance(time.Second)
-	if !cfg.fileDrawer.open.Peek() || cfg.fileDrawer.target.Peek().Path != "ui/card/tool_call.go" || cfg.fileDrawer.mode.Peek() != string(toolCallFileViewDiff) {
+	if !cfg.fileDrawer.open.Peek() || cfg.fileDrawer.target.Peek().Path != "x/toolcall/toolcall.go" || cfg.fileDrawer.mode.Peek() != string(toolCallFileViewDiff) {
 		t.Fatalf("ToolCall-07 trailing diff button failed: open=%v path=%q mode=%q", cfg.fileDrawer.open.Peek(), cfg.fileDrawer.target.Peek().Path, cfg.fileDrawer.mode.Peek())
 	}
 }

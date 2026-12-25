@@ -18,7 +18,10 @@ func PassiveLeaf(host ui.Element, style s.Attr) (ui.Element, bool) {
 	return canvas(host, style, false)
 }
 
-func noHit(float32, float32, ui.Rect) bool { return false }
+// NoHit is a pass-through hit-test predicate that lets pointer input fall
+// through to underlying elements while still allowing interactive children to
+// handle hits.
+func NoHit(float32, float32, ui.Rect) bool { return false }
 
 func canvas(host ui.Element, style s.Attr, passThrough bool) (el ui.Element, ok bool) {
 	if !host.Valid() {
@@ -40,7 +43,7 @@ func canvas(host ui.Element, style s.Attr, passThrough bool) (el ui.Element, ok 
 			// Use HitTest rather than PassThrough/IgnoreInput so mounting an
 			// inert canvas inside a view build never triggers a synchronous
 			// engine rehover into an owned scope.
-			el.HitTest(noHit)
+			el.HitTest(NoHit)
 		}
 		el.AccessHidden(true).DimDisabled(false)
 	})

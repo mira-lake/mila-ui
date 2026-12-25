@@ -49,7 +49,6 @@ type baseControlReuseBudget struct {
 var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"actioncluster":      {buttonBase: 3},                  // bespoke spring-morphing action cluster pills
 	"calendar":           {buttonBase: 1},                  // date grid cells
-	"card":               {buttonBase: 1},                  // collapsible tool-call summary header target
 	"codeblock":          {rawChoice: 1},                   // KeepFocus compact reader checkbox helper
 	"colorpicker":        {buttonBase: 2},                  // swatch trigger and palette color tiles
 	"commandpalette":     {buttonBase: 1},                  // option list row container
@@ -81,6 +80,7 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"terrain":            {buttonBase: 1},                  // interactive 3D terrain canvas surface
 	"toggle":             {buttonBase: 1},                  // busy switch hit-target overlay
 	"toolbar":            {buttonBase: 1, rawChoice: 2},    // roving inline action item and compact choiceface switch/toggle
+	"x/toolcall":         {buttonBase: 1},                  // collapsible tool-call summary header target
 }
 
 var (

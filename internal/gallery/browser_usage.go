@@ -21,7 +21,7 @@ func browserUsage() map[string]string {
 		toggle.Switch(autoSave, toggle.SwitchOptions{Label: prop.Str("Auto save")})
 	})
 })`,
-			"tool-call": `card.ToolCall(row.Open, card.ToolCallOptions{
+			"tool-call": `toolcall.ToolCall(row.Open, toolcall.Options{
 	Name: prop.Str(call.Name), Summary: prop.Str(call.Summary), Status: prop.Str(call.Status),
 	Detail: func() {
 		codeblock.CodeBlock(&row.Input, call.Command, codeblock.Options{

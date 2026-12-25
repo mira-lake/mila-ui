@@ -9,9 +9,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // The native /recap result arrives as a single summary with an optional Next.
@@ -22,7 +22,7 @@ type recapResult struct {
 
 type recapReplay struct {
 	event, session string
-	reading        *card.RecapState
+	reading        *toolcall.RecapState
 	restart        bool
 	replayUntil    time.Time
 }
@@ -68,7 +68,7 @@ func (r *recapReplay) renderReceipt(nameWidth float32, source func() inventoryMa
 	getMaterial := func() result { materialVer.Get(); return curMaterial }
 	peekMaterial := func() result { materialVer.Peek(); return curMaterial }
 	if r.reading == nil {
-		r.reading = card.NewRecapState()
+		r.reading = toolcall.NewRecapState()
 	}
 	state := ui.NewSignal(r.reading)
 	live := ui.NewSignal(false)
@@ -80,7 +80,7 @@ func (r *recapReplay) renderReceipt(nameWidth float32, source func() inventoryMa
 		}
 		if r.restart {
 			r.restart = false
-			r.reading = card.NewRecapState()
+			r.reading = toolcall.NewRecapState()
 			state.Set(r.reading)
 			r.replayUntil = now.Add(duration)
 		}
@@ -97,7 +97,7 @@ func (r *recapReplay) renderReceipt(nameWidth float32, source func() inventoryMa
 		}
 	})
 	type recapKey struct {
-		reader    *card.RecapState
+		reader    *toolcall.RecapState
 		hasDetail bool
 		chrome    toolCallChromeKey
 	}
@@ -113,13 +113,13 @@ func (r *recapReplay) renderReceipt(nameWidth float32, source func() inventoryMa
 			chrome:    prefs.readChrome("system"),
 		}
 	}, func(k recapKey) {
-		o := toolReceipt(func() card.ToolCallOptions {
+		o := toolReceipt(func() toolcall.Options {
 			data := getMaterial()
 			m := data.inventoryMaterial
 			if live.Get() {
 				m.Status = "running"
 			}
-			o := card.ToolCallOptions{
+			o := toolcall.Options{
 				Name:           prop.Str(galleryText(c.Locale(), "callHeadRecapName")),
 				NameWidth:      nameWidth,
 				Icon:           icons.BookOpenText(),
@@ -159,7 +159,7 @@ func (r *recapReplay) renderReceipt(nameWidth float32, source func() inventoryMa
 				renderRecapDetail(data.inventoryMaterial, onReplay)
 			}
 		}
-		card.Recap(k.reader, o)
+		toolcall.Recap(k.reader, o)
 	})
 }
 

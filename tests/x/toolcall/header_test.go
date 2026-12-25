@@ -1,4 +1,4 @@
-package card_test
+package toolcall_test
 
 import (
 	"testing"
@@ -7,9 +7,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func TestToolCallHeaderMetadataReservesMeasuredWidth(t *testing.T) {
@@ -17,7 +17,7 @@ func TestToolCallHeaderMetadataReservesMeasuredWidth(t *testing.T) {
 	open := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(420)).Children(func() {
-			card.ToolCall(open, card.ToolCallOptions{
+			toolcall.ToolCall(open, toolcall.Options{
 				Name: prop.Str("Permission"), Summary: prop.Str("Run command"), Icon: icons.Shield(),
 				Status: prop.Str("Approval needed"), CompactStatus: prop.Str("Approve"), Elapsed: prop.Str("0.7 s"),
 				// Keep the default dot's full status label out of text lookups.
@@ -74,8 +74,8 @@ func TestToolCallDisclosureCompactTooltips(t *testing.T) {
 					if tc.compact != "" {
 						compactProp = prop.Str(tc.compact)
 					}
-					card.ToolCall(open, card.ToolCallOptions{
-						Style: card.ToolCallOutlined,
+					toolcall.ToolCall(open, toolcall.Options{
+						Style: toolcall.Outlined,
 						Name:  prop.Str("Permission"), NameWidth: 96, Icon: icons.Shield(),
 						Summary: prop.Str("Run a 6-line command"), Status: prop.Str("Approval needed"),
 						CompactStatus: compactProp, Elapsed: prop.Str("0.7 s"), Attention: prop.True,
@@ -127,15 +127,15 @@ func TestToolCallTrailingActionRemovalAndLiveSwap(t *testing.T) {
 	source := ui.NewSignal("first")
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			card.ToolCall(open, card.ToolCallOptions{
+			toolcall.ToolCall(open, toolcall.Options{
 				Name: prop.Str("Read"), Summary: prop.Str("main.go"), Status: prop.Str("Done"),
 				Detail: func() { ui.Text("body") },
-				TrailingAction: func() *card.ToolCallAction {
+				TrailingAction: func() *toolcall.Action {
 					text := source.Get()
 					if text == "" {
 						return nil
 					}
-					return &card.ToolCallAction{
+					return &toolcall.Action{
 						Label: "Copy", Icon: icons.Copy(),
 						OnClick: func() { ui.Current().WriteClipboard(text) },
 					}

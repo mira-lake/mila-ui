@@ -9,12 +9,12 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/speechbubble"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 const (
@@ -75,7 +75,7 @@ type toolCallQuestionStoryDemo struct {
 	clock     toolReplayClock
 	nameWidth narrativeNameWidth
 
-	// Top-level standalone question states (never wrapped in a ToolGroup).
+	// Top-level standalone question states (never wrapped in a toolcall.Group).
 	qBlocking questionReplay
 	qInTurn   questionReplay
 	qParkSkip questionReplay
@@ -93,10 +93,10 @@ type toolCallQuestionStoryDemo struct {
 	receipt           questionTurnReceipt
 
 	// Execution groups along the timeline (strictly peers to top-level questions).
-	prepGroup   card.ToolGroupState
-	verifyGroup card.ToolGroupState
-	finishGroup card.ToolGroupState
-	turn2Group  card.ToolGroupState
+	prepGroup   toolcall.GroupState
+	verifyGroup toolcall.GroupState
+	finishGroup toolcall.GroupState
+	turn2Group  toolcall.GroupState
 	rowOpen     [5]*ui.Signal[bool]
 }
 
@@ -129,10 +129,10 @@ func (d *toolCallQuestionStoryDemo) resetPlayback() {
 	d.inTurnReceipt = questionTurnReceipt{}
 	d.parkSkipReceipt = questionTurnReceipt{}
 	d.receipt = questionTurnReceipt{}
-	d.prepGroup = card.ToolGroupState{}
-	d.verifyGroup = card.ToolGroupState{}
-	d.finishGroup = card.ToolGroupState{}
-	d.turn2Group = card.ToolGroupState{}
+	d.prepGroup = toolcall.GroupState{}
+	d.verifyGroup = toolcall.GroupState{}
+	d.finishGroup = toolcall.GroupState{}
+	d.turn2Group = toolcall.GroupState{}
 	d.rowOpen = [5]*ui.Signal[bool]{}
 }
 
@@ -491,11 +491,11 @@ type questionStoryRow struct {
 	rowIdx                              int
 }
 
-func (r questionStoryRow) options(locale string, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) card.ToolCallOptions {
+func (r questionStoryRow) options(locale string, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) toolcall.Options {
 	text := func(k string) string { return galleryText(locale, k) }
 	busy := ui.NewMemo(func() bool { return pos.Get().elapsed < r.endMs })
 	final := toolCallElapsed(time.Duration(r.endMs-r.startMs) * time.Millisecond)
-	return card.ToolCallOptions{
+	return toolcall.Options{
 		NameWidth: nameWidth, Name: prop.Str(text(r.nameKey)), Icon: r.icon,
 		BusyIconAccent: prefs.readBusyAccent,
 		Summary:        prop.Str(r.summary),
@@ -547,7 +547,7 @@ func (pos questionStoryClock) nextBeat(d *toolCallQuestionStoryDemo) time.Durati
 	return max(time.Millisecond, next/time.Duration(questionStorySpeedValue(d.speed)))
 }
 
-func renderQuestionStorySimpleGroup(d *toolCallQuestionStoryDemo, state *card.ToolGroupState, followingAt int64, rows []questionStoryRow, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) {
+func renderQuestionStorySimpleGroup(d *toolCallQuestionStoryDemo, state *toolcall.GroupState, followingAt int64, rows []questionStoryRow, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) {
 	locale := ui.Current().Locale()
 	text := func(k string) string { return galleryText(locale, k) }
 	ui.Show(func() bool { return pos.Get().elapsed >= rows[0].startMs }, func() {
@@ -575,7 +575,7 @@ func renderQuestionStorySimpleGroup(d *toolCallQuestionStoryDemo, state *card.To
 			return false
 		})
 		progress := func() counts { progressVer.Get(); return curProgress }
-		header := toolReceipt(func() card.ToolCallOptions {
+		header := toolReceipt(func() toolcall.Options {
 			at := progress()
 			runningCount, visibleCount := at.running, at.visible
 			summary := galleryText(locale, "callGroupCount", map[string]any{"count": visibleCount})
@@ -586,7 +586,7 @@ func renderQuestionStorySimpleGroup(d *toolCallQuestionStoryDemo, state *card.To
 			if runningCount > 0 {
 				statusKey = "callBusy"
 			}
-			return card.ToolCallOptions{
+			return toolcall.Options{
 				Name: prop.Str(text("callGroupName")), Icon: icons.Layers(), BusyIconAccent: prefs.readBusyAccent,
 				Summary: prop.Str(summary), ExpandedSummary: prop.Str(summary), Status: prop.Str(text(statusKey)), Busy: prop.Flag(runningCount > 0), Succeeded: prop.Flag(at.following && runningCount == 0), HideStatusText: prop.True,
 			}
@@ -594,7 +594,7 @@ func renderQuestionStorySimpleGroup(d *toolCallQuestionStoryDemo, state *card.To
 		ui.DynamicOn(func() toolGroupChromeKey { return prefs.readGroupChrome("system") }, func(k toolGroupChromeKey) {
 			hdr := header
 			hdr.IconTone, hdr.IconTint = k.tone, k.tint
-			card.ToolGroup(state, card.ToolGroupOptions{
+			toolcall.Group(state, toolcall.GroupOptions{
 				Style:         k.style,
 				Header:        hdr,
 				FollowingText: func() bool { return progress().following },
@@ -694,7 +694,7 @@ func renderQuestionStoryLead(d *toolCallQuestionStoryDemo, pos *storyClock, cont
 	size := lead.Size()
 	minHeight := ui.NewSignal(float32(0))
 	lead.Style(s.MinHeight(minHeight))
-	// ToolGroup may publish the fold later in the same update. Once the
+	// toolcall.Group may publish the fold later in the same update. Once the
 	// following prose has been shown, a close is the reader's own action.
 	type layout struct {
 		width                            float32

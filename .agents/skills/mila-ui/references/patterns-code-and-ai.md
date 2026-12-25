@@ -1,6 +1,6 @@
 # Code, Diffs & AI Workbench Patterns
 
-Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/textdiff`, `ui/annotation`, `x/inlineedit`, `ui/markdown`, `ui/markdowneditor` ([markdown-editor](components/markdown-editor.md)), `x/composer` ([composer](components/composer.md)), `ui/card`, `x/speechbubble`, `x/messagenav`, `x/working`, `x/meter`, `x/quotapool`, and `ui/split`.
+Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/textdiff`, `ui/annotation`, `x/inlineedit`, `ui/markdown`, `ui/markdowneditor` ([markdown-editor](components/markdown-editor.md)), `x/composer` ([composer](components/composer.md)), `x/toolcall`, `x/speechbubble`, `x/messagenav`, `x/working`, `x/meter`, `x/quotapool`, and `ui/split`.
 
 ## 1. Code, Diff & Document Primitives
 
@@ -80,7 +80,7 @@ composer.Composer(&w.composerState, composer.Options{
 
 ### Tool Calls, Tasks, Quota Pools & Shell Layout
 
-- **Tool invocations (`ui/card`)**: `card.ToolCall`, `card.ToolGroup`, and `card.Recap` (`ToolCall-01`..`07`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `ToolGroupState.Dismiss()` to close the category overflow menu.
+- **Tool invocations (`x/toolcall`)**: `toolcall.ToolCall`, `toolcall.Group`, and `toolcall.Recap` (`ToolCall-01`..`07`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `toolcall.GroupState.Dismiss()` to close the category overflow menu.
 - **Messages, tasks & navigation**: `speechbubble.Bubble` (`x/speechbubble`, `SpeechBubble-01`..`05`), `messagenav.Navigator` (`x/messagenav`, `MessageNavigation-01`..`02`), `checklist.TaskChecklist` / `TodoPopover` (`TodoList-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
 - In `SpeechBubble-05`, `speechbubble.Options.InlineTags` highlights half-open UTF-8 byte ranges `[Start, End)` in `Text` when `Content == nil`.
 - **Quota pools & workbench shell (`x/quotapool`, `ui/split`, `ui/commandpalette`, `ui/searchresults`)**:
@@ -90,7 +90,7 @@ composer.Composer(&w.composerState, composer.Options{
 
 ## 3. Common Anti-Patterns
 
-- **Never retain build-scoped elements inside slot callbacks**: `Composer` (`TopTray`, `Header`, `LeadingToolbar`, `TrailingToolbar`, `Footer`) and `card.ToolCall` (`Detail`, `Actions`) run synchronously during frame build—never store `*ui.Context` or returned `ui.Element` values.
+- **Never retain build-scoped elements inside slot callbacks**: `Composer` (`TopTray`, `Header`, `LeadingToolbar`, `TrailingToolbar`, `Footer`) and `toolcall.ToolCall` (`Detail`, `Actions`) run synchronously during frame build—never store `*ui.Context` or returned `ui.Element` values.
 - **Never let UI widgets infer backend completion or run timers**: `MarkdownReader` `Streaming: false` or `WorkingBar` labels must reflect real host receipts; `WorkingBar` `ExecutionPaused` requires an actual resumable suspension.
-- **Never skip lifecycle cleanup on stateful AI/editor owners**: Call `Close()` on permanent owners (`composer.State`, `codeeditor.FileDocument`), `Dismiss()` on transient popovers (`composer.ExecutionState`, `composer.GoalState`, `card.ToolGroupState`, `taskmonitor.State`), and `Reset()` on reusable mount/query states (`quotapool.RailState`, `searchresults.State`) when leaving or disposing a tab or window.
+- **Never skip lifecycle cleanup on stateful AI/editor owners**: Call `Close()` on permanent owners (`composer.State`, `codeeditor.FileDocument`), `Dismiss()` on transient popovers (`composer.ExecutionState`, `composer.GoalState`, `toolcall.GroupState`, `taskmonitor.State`), and `Reset()` on reusable mount/query states (`quotapool.RailState`, `searchresults.State`) when leaving or disposing a tab or window.
 - **Never compare prose every frame in `textdiff.View`**: Compute `textdiff.Compare` once when source text changes and pass the immutable `*textdiff.Comparison`.

@@ -1,4 +1,4 @@
-package card
+package toolcall
 
 import (
 	s "github.com/egoist/mygo/style"
@@ -69,16 +69,16 @@ type toolHeaderActions struct {
 	openSummary     func()
 	summaryLabel    prop.Text
 	canHaveTrailing bool
-	trailing        func() *ToolCallAction
+	trailing        func() *Action
 }
 
-func newToolHeaderActions(o *ToolCallOptions) *toolHeaderActions {
+func newToolHeaderActions(o *Options) *toolHeaderActions {
 	rawTrailing := o.TrailingAction
 	return &toolHeaderActions{
 		openSummary:     o.OnOpenSummary,
 		summaryLabel:    o.OpenSummaryLabel,
 		canHaveTrailing: rawTrailing != nil,
-		trailing: func() *ToolCallAction {
+		trailing: func() *Action {
 			if rawTrailing == nil {
 				return nil
 			}

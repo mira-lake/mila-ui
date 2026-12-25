@@ -71,13 +71,23 @@ func TestWorkbenchFollowsLocalValueWithoutAdoptingIt(t *testing.T) {
 		measure(sidebar, s.Of(s.Font(typ.UIFont), s.FontSize(typ.Micro), s.FontWeight(s.Semibold)))
 		measure("18ms", s.Of(s.Font(typ.MonoFont), s.FontSize(typ.Micro)))
 		name := measure(tool, s.Of(s.Font(typ.UIFont), s.FontSize(typ.Label), s.FontWeight(s.Semibold)))
+		disc := tt.MustAccessByRole(ui.RoleDisclosure, tool)
+		if disc.Offscreen || disc.Expanded {
+			t.Fatalf("sample disclosure %q initial state = offscreen:%v expanded:%v", tool, disc.Offscreen, disc.Expanded)
+		}
 		tt.ClickRect(name)
 		tt.SettleMotion(time.Second)
+		if !tt.MustAccessByRole(ui.RoleDisclosure, tool).Expanded {
+			t.Fatalf("sample disclosure %q did not report expanded state", tool)
+		}
 		if !tt.HasText("ui/theme/layout.go") {
 			t.Fatal("expanding the sample did not reveal the file path")
 		}
 		tt.ClickRect(name)
 		tt.SettleMotion(time.Second)
+		if tt.MustAccessByRole(ui.RoleDisclosure, tool).Expanded {
+			t.Fatalf("sample disclosure %q did not collapse back", tool)
+		}
 	}
 	checkLabels("Home", "Scan")
 	old := v.Peek()

@@ -7,32 +7,32 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
-func toolIconSwatchNameKey(tone card.ToolIconTone) string {
+func toolIconSwatchNameKey(tone toolcall.IconTone) string {
 	switch tone {
-	case card.ToolIconInspect:
+	case toolcall.IconInspect:
 		return "callIconSwatchSlate"
-	case card.ToolIconMutate:
+	case toolcall.IconMutate:
 		return "callIconSwatchClay"
-	case card.ToolIconExecute:
+	case toolcall.IconExecute:
 		return "callIconSwatchSage"
-	case card.ToolIconThink:
+	case toolcall.IconThink:
 		return "callIconSwatchPlum"
-	case card.ToolIconTeal:
+	case toolcall.IconTeal:
 		return "callIconSwatchTeal"
-	case card.ToolIconSand:
+	case toolcall.IconSand:
 		return "callIconSwatchSand"
-	case card.ToolIconIndigo:
+	case toolcall.IconIndigo:
 		return "callIconSwatchIndigo"
-	case card.ToolIconMoss:
+	case toolcall.IconMoss:
 		return "callIconSwatchMoss"
 	default:
 		return "callIconSwatchNone"
@@ -126,7 +126,7 @@ func (s *toolCallIconSettings) render() {
 						MinCardWidth: 240,
 						Preview: func(id string) {
 							mount.KeyedInt(func() int { return int(s.readCardStyle()) }, func(raw int) {
-								cs := card.ToolCallStyle(raw)
+								cs := toolcall.Style(raw)
 								ui.DynamicOn(tokens.Get, func(_ *theme.Tokens) { renderToolGroupStylePreview(id, cs) })
 							})
 						},
@@ -213,12 +213,12 @@ func renderToolCardStylePreview(id string) {
 		activeFill = style.Color{}
 		activeEdge = style.Palette.Focus.Alpha(.72)
 	}
-	miniRow := func(key string, tone card.ToolIconTone, labelW, sumW float32, active bool) {
+	miniRow := func(key string, tone toolcall.IconTone, labelW, sumW float32, active bool) {
 		fill, edge := rowFill, rowEdge
 		if active {
 			fill, edge = activeFill, activeEdge
 		}
-		dotColor := card.ToolIconTint(theme.TokensOf().Peek(), tone, theme.Tint{})
+		dotColor := toolcall.IconTint(theme.TokensOf().Peek(), tone, theme.Tint{})
 		if dotColor.A == 0 {
 			dotColor = style.Palette.TextMuted.Alpha(.70)
 		}
@@ -235,13 +235,13 @@ func renderToolCardStylePreview(id string) {
 		})
 	}
 	ui.Column().Style(style.Width(style.Fill), style.Height(74), style.Padding(8), style.Gap(5), style.Radius(6), style.Overflow(style.Clip), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.45)), style.Justify(style.Center)).Children(func() {
-		miniRow("r1", card.ToolIconInspect, 24, 46, false)
-		miniRow("r2", card.ToolIconMutate, 20, 38, false)
-		miniRow("r3", card.ToolIconExecute, 28, 32, true)
+		miniRow("r1", toolcall.IconInspect, 24, 46, false)
+		miniRow("r2", toolcall.IconMutate, 20, 38, false)
+		miniRow("r3", toolcall.IconExecute, 28, 32, true)
 	})
 }
 
-func renderToolGroupStylePreview(id string, cardStyle card.ToolCallStyle) {
+func renderToolGroupStylePreview(id string, cardStyle toolcall.Style) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	black := theme.ModeOf(t) == theme.AppearanceBlack
@@ -269,7 +269,7 @@ func renderToolGroupStylePreview(id string, cardStyle card.ToolCallStyle) {
 			bar.Style(style.Radius(5), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.72)))
 		}
 		bar.Children(func() {
-			ui.Box().Style(style.Width(5), style.Height(5), style.Radius(2.5), style.NoShrink(true), style.Background(card.ToolIconTint(theme.TokensOf().Peek(), card.ToolIconThink, theme.TintAmount(.65))))
+			ui.Box().Style(style.Width(5), style.Height(5), style.Radius(2.5), style.NoShrink(true), style.Background(toolcall.IconTint(theme.TokensOf().Peek(), toolcall.IconThink, theme.TintAmount(.65))))
 			ui.Box().Style(style.Width(36), style.Height(4), style.Radius(2), style.Background(style.Palette.Text.Alpha(.58)))
 			pill := ui.Box().Style(style.Width(18), style.Height(8), style.Radius(3))
 			if black {
@@ -281,16 +281,16 @@ func renderToolGroupStylePreview(id string, cardStyle card.ToolCallStyle) {
 			ui.Box().Style(style.Width(4), style.Height(4), style.Radius(2), style.Background(style.Palette.TextMuted.Alpha(.52)))
 		})
 	}
-	childRow := func(key string, tone card.ToolIconTone, labelW, sumW float32) {
+	childRow := func(key string, tone toolcall.IconTone, labelW, sumW float32) {
 		row := ui.Row().Key(key).Style(style.Width(style.Fill), style.Height(15), style.Padding(0, 6), style.Gap(5), style.Radius(4), style.Align(style.Center))
 		switch cardStyle {
-		case card.ToolCallOutlined:
+		case toolcall.Outlined:
 			edge := style.Palette.Border.Alpha(.48)
 			if black {
 				edge = style.Palette.Border.Alpha(.60)
 			}
 			row.Style(style.BorderWidth(1), style.BorderColor(edge))
-		case card.ToolCallSoft:
+		case toolcall.Soft:
 			switch {
 			case black:
 				row.Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.50)))
@@ -301,7 +301,7 @@ func renderToolGroupStylePreview(id string, cardStyle card.ToolCallStyle) {
 			}
 		}
 		row.Children(func() {
-			ui.Box().Style(style.Width(5), style.Height(5), style.Radius(2.5), style.NoShrink(true), style.Background(card.ToolIconTint(theme.TokensOf().Peek(), tone, theme.Tint{})))
+			ui.Box().Style(style.Width(5), style.Height(5), style.Radius(2.5), style.NoShrink(true), style.Background(toolcall.IconTint(theme.TokensOf().Peek(), tone, theme.Tint{})))
 			ui.Box().Style(style.Width(labelW), style.Height(3.5), style.Radius(1.75), style.Background(style.Palette.Text.Alpha(.48)))
 			ui.Box().Style(style.Width(sumW), style.Height(3), style.Radius(1.5), style.Background(style.Palette.TextMuted.Alpha(.30)))
 			ui.Box().Style(style.Grow(1))
@@ -315,8 +315,8 @@ func renderToolGroupStylePreview(id string, cardStyle card.ToolCallStyle) {
 				ui.Row().Style(style.Width(style.Fill), style.PaddingStart(9), style.Gap(7), style.Align(style.Stretch)).Children(func() {
 					ui.Box().Style(style.Width(1), style.Background(railInk))
 					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-						childRow("c1", card.ToolIconInspect, 24, 52)
-						childRow("c2", card.ToolIconExecute, 28, 40)
+						childRow("c1", toolcall.IconInspect, 24, 52)
+						childRow("c2", toolcall.IconExecute, 28, 40)
 					})
 				})
 			})
@@ -327,8 +327,8 @@ func renderToolGroupStylePreview(id string, cardStyle card.ToolCallStyle) {
 			ui.Row().Style(style.Width(style.Fill), style.PaddingStart(9), style.Gap(7), style.Align(style.Stretch)).Style(style.Padding(4, 5, 5, 9)).Children(func() {
 				ui.Box().Style(style.Width(1), style.Background(railInk))
 				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-					childRow("c1", card.ToolIconInspect, 24, 52)
-					childRow("c2", card.ToolIconExecute, 28, 40)
+					childRow("c1", toolcall.IconInspect, 24, 52)
+					childRow("c2", toolcall.IconExecute, 28, 40)
 				})
 			})
 		})
@@ -349,9 +349,9 @@ func (s *toolCallIconSettings) renderLivePreviewBody() {
 		icon    func() *ui.SVG
 	}
 	samples := [...]previewSample{
-		{"read", "callTraceRead", "ui/card/tool_call.go", "0.1 s", icons.FileText},
-		{"edit", "callHeadEditName", "ui/card/tool_call.go", "0.2 s", icons.FilePenLine},
-		{"command", "callCommand", "go test ./tests/card", "1.4 s", icons.Terminal},
+		{"read", "callTraceRead", "x/toolcall/toolcall.go", "0.1 s", icons.FileText},
+		{"edit", "callHeadEditName", "x/toolcall/toolcall.go", "0.2 s", icons.FilePenLine},
+		{"command", "callCommand", "go test ./tests/x/toolcall", "1.4 s", icons.Terminal},
 		{"web", "callHeadWebSearchName", "mygo ui.Theme", "0.4 s", icons.Globe},
 		{"mcp", "callHeadMcpName", "workspace-memory.search", "0.3 s", icons.Plug},
 		{"think", "callHeadApproachName", text("callIconPreviewThinkSummary"), "0.8 s", icons.Sparkles},
@@ -364,8 +364,8 @@ func (s *toolCallIconSettings) renderLivePreviewBody() {
 	nameWidth += 2
 
 	countText := galleryText(locale, "callGroupCount", map[string]any{"count": len(samples) - 1})
-	s.mountToolGroup("system", &s.previewGroup, card.ToolGroupOptions{
-		Header: card.ToolCallOptions{
+	s.mountToolGroup("system", &s.previewGroup, toolcall.GroupOptions{
+		Header: toolcall.Options{
 			Name:            prop.Str(text("callGroupName")),
 			Icon:            icons.Layers(),
 			Summary:         prop.Str(countText),
@@ -379,21 +379,21 @@ func (s *toolCallIconSettings) renderLivePreviewBody() {
 
 import (
     "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/card"
     "github.com/mira-lake/mila-ui/ui/prop"
+    "github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func example() ui.Element {
     expanded := ui.NewSignal(false)
-    return card.ToolCall(expanded, card.ToolCallOptions{
+    return toolcall.ToolCall(expanded, toolcall.Options{
         Name: prop.Str("Read"), Summary: prop.Str("main.go"),
         Detail: func() { ui.Text("package main") },
     })
 }`
-			const previewDiff = "@@ -178,3 +178,9 @@ type ToolCallOptions struct {\n \tExpandedSummary string\n+\tOnOpenSummary    func()\n+\tOpenSummaryLabel string\n+\tDiffStats        *ToolCallDiffStats\n+\tTrailingAction   *ToolCallAction\n \tNameWidth       float32\n"
-			previewStats := &card.ToolCallDiffStats{Added: 18, Deleted: 4}
+			const previewDiff = "@@ -178,3 +178,9 @@ type Options struct {\n \tExpandedSummary prop.Text\n+\tOnOpenSummary    func()\n+\tOpenSummaryLabel prop.Text\n+\tDiffStats        func() *DiffStats\n+\tTrailingAction   func() *Action\n \tNameWidth       float32\n"
+			previewStats := &toolcall.DiffStats{Added: 18, Deleted: 4}
 			for _, sample := range samples {
-				o := card.ToolCallOptions{
+				o := toolcall.Options{
 					NameWidth: nameWidth,
 					Name:      prop.Str(text(sample.nameKey)),
 					Icon:      sample.icon(),
@@ -415,11 +415,11 @@ func example() ui.Element {
 					o.OnOpenSummary = func() {
 						s.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: "go", Source: previewSource, Diff: previewDiff, Stats: previewStats, Mode: toolCallFileViewSource})
 					}
-					o.DiffStats = func() *card.ToolCallDiffStats { return previewStats }
+					o.DiffStats = func() *toolcall.DiffStats { return previewStats }
 					diffAction := makeFileDiffAction(locale, path, func() {
 						s.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: "go", Source: previewSource, Diff: previewDiff, Stats: previewStats, Mode: toolCallFileViewDiff})
 					})
-					o.TrailingAction = func() *card.ToolCallAction { return diffAction }
+					o.TrailingAction = func() *toolcall.Action { return diffAction }
 				}
 				s.mountToolCall(sample.catID, nil, o)
 			}
@@ -447,7 +447,7 @@ func (s *toolCallIconSettings) renderSection(key, title string, section toolSema
 			ink := s.iconColor(cat.id)
 			sc.Row(settings.RowOptions{
 				Title: prop.Str(name), Description: prop.Str(text(cat.examplesKey)), MinLabelWidth: 200,
-				Modified: func() bool { return card.ToolIconTone(current.Get()) != cat.defaultTone },
+				Modified: func() bool { return toolcall.IconTone(current.Get()) != cat.defaultTone },
 				OnReset:  func() { current.Set(uint8(cat.defaultTone)); s.savePersisted() },
 				Leading: func() {
 					ui.Icon(cat.icon()).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(func() style.Color {
@@ -459,15 +459,15 @@ func (s *toolCallIconSettings) renderSection(key, title string, section toolSema
 				},
 			}, func() {
 				ui.RadioGroup(func() {
-					swatch := func(tone card.ToolIconTone) {
+					swatch := func(tone toolcall.IconTone) {
 						label := text(toolIconSwatchNameKey(tone))
-						color := func() style.Color { return card.ToolIconTint(tokens.Get(), tone, s.effectiveTint()) }
+						color := func() style.Color { return toolcall.IconTint(tokens.Get(), tone, s.effectiveTint()) }
 						hover := ui.NewSignal(false)
 						btn := ui.RadioBase(current, uint8(tone)).Key(int(tone)).Label(name+" · "+label).Tooltip(label).
 							Style(style.Width(22), style.Height(22), style.Radius(11), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
 								style.Dynamic(func() style.Attr {
 									black := theme.ModeOf(c.Theme()) == theme.AppearanceBlack
-									if card.ToolIconTone(current.Get()) != tone {
+									if toolcall.IconTone(current.Get()) != tone {
 										if black {
 											return style.Hover(style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.72)))
 										}
@@ -489,7 +489,7 @@ func (s *toolCallIconSettings) renderSection(key, title string, section toolSema
 								})).Disabled(inverted(s.globalEnabled))
 						btn.OnHover(hover.Set).OnChange(s.savePersisted)
 						btn.Children(func() {
-							if tone == card.ToolIconNeutral {
+							if tone == toolcall.IconNeutral {
 								ui.Icon(icons.Ban()).Style(style.Width(11), style.Height(11), style.TextColor(func() style.Color {
 									if dim() {
 										return style.Palette.TextMuted.Alpha(.38)
@@ -499,10 +499,10 @@ func (s *toolCallIconSettings) renderSection(key, title string, section toolSema
 							} else {
 								ui.Box().Style(style.Width(11), style.Height(11), style.Radius(5.5), style.Background(func() style.Color {
 									if dim() {
-										return card.ToolIconTint(tokens.Get(), tone, theme.TintAmount(.40)).Alpha(.38)
+										return toolcall.IconTint(tokens.Get(), tone, theme.TintAmount(.40)).Alpha(.38)
 									}
 									fill := color()
-									if card.ToolIconTone(current.Get()) != tone && !hover.Get() {
+									if toolcall.IconTone(current.Get()) != tone && !hover.Get() {
 										return fill.Alpha(.84)
 									}
 									return fill
@@ -510,15 +510,15 @@ func (s *toolCallIconSettings) renderSection(key, title string, section toolSema
 							}
 						})
 					}
-					swatch(card.ToolIconNeutral)
-					for _, tone := range card.ToolIconTones() {
+					swatch(toolcall.IconNeutral)
+					for _, tone := range toolcall.IconTones() {
 						swatch(tone)
 					}
 					ui.Text(func() string {
 						if dim() {
 							return text("callIconSwatchOff")
 						}
-						return text(toolIconSwatchNameKey(card.ToolIconTone(current.Get())))
+						return text(toolIconSwatchNameKey(toolcall.IconTone(current.Get())))
 					}).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.MinWidth(38), style.PaddingStart(3), style.SingleLine(true))
 				}).Key(key+cat.id).Label(name).Style(style.Direction(style.Horizontal), style.NoShrink(true), style.Wrap(true), style.Gap(5), style.Align(style.Center))
 			})

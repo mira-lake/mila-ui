@@ -1,4 +1,4 @@
-package card
+package toolcall
 
 import (
 	"github.com/egoist/mygo/ui"
@@ -52,7 +52,7 @@ func (s *RecapState) SetExpanded(open bool) {
 // The first successful result opens automatically, including a saved result.
 // Later updates preserve the reader's choice. Passing a nil state returns the
 // zero ui.Element.
-func Recap(state *RecapState, o ToolCallOptions) ui.Element {
+func Recap(state *RecapState, o Options) ui.Element {
 	if state == nil {
 		return ui.Element{}
 	}

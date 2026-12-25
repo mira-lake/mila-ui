@@ -227,6 +227,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [x/approval](x/approval) | [Review cards](docs/components/approval.md) for commands, file changes and non-secret questions |
 | | [x/working](x/working) | Execution bars, metrics, particle orb/ring and native activity animation |
 | | [x/taskmonitor](x/taskmonitor) | Background task monitoring popovers and live task status panels |
+| | [x/toolcall](x/toolcall) | Tool invocation rows, chronological execution groups with priority-ranked filters, and conversation recap cards |
 | | [x/machineview](x/machineview) | Collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollup bars |
 | | [x/taskcard](x/taskcard) | Delegated agent task cards showing execution status and raw dispatch details |
 | | [x/quotapool](x/quotapool) | Multi-provider subscription quota pool rails, indicators, and detail cards |

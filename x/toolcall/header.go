@@ -1,4 +1,4 @@
-package card
+package toolcall
 
 import (
 	s "github.com/egoist/mygo/style"
@@ -21,7 +21,7 @@ type toolCallHeaderParams struct {
 	hasFilters       bool
 	hasActiveFilters ui.Reader[bool]
 	filters          func()
-	o                ToolCallOptions
+	o                Options
 	env              toolCallActivityEnv
 }
 
@@ -206,7 +206,7 @@ func (p *toolCallHeaderParams) mountLayers(split, canDisclose bool) (box, head, 
 		if canDisclose {
 			head.Focusable().Role(ui.RoleDisclosure)
 		}
-		face = ui.Row().Style(s.ColumnStart(1), s.RowStart(1)).HitTest(filterStripHitTest)
+		face = ui.Row().Style(s.ColumnStart(1), s.RowStart(1)).HitTest(paintutil.NoHit)
 	})
 	return box, head, face, env
 }
@@ -223,7 +223,7 @@ type toolHeaderColors struct {
 // Style keys and canvas draws use the same precedence rules. Resolve symbolic
 // colors again at paint time when the native theme can be ahead of the probe.
 func toolHeaderPalette(
-	o *ToolCallOptions, receipt *toolHeaderStatus, tokens ui.Reader[*theme.Tokens],
+	o *Options, receipt *toolHeaderStatus, tokens ui.Reader[*theme.Tokens],
 	state ui.Reader[*cardcore.HeaderState], hovered ui.Reader[bool],
 ) (ui.Reader[*toolHeaderColors], func(*ui.Painter, *theme.Tokens) s.Color) {
 	iconColor := o.IconColor
@@ -236,7 +236,7 @@ func toolHeaderPalette(
 		hs := state.Get()
 		ic := paintutil.PainterColor(pt, tok, iconColor)
 		sc := paintutil.PainterColor(pt, tok, receipt.readColor())
-		if ic.A == 0 && iconTone != ToolIconNeutral {
+		if ic.A == 0 && iconTone != IconNeutral {
 			ic = toolIconTint(tok, iconTone, iconTint)
 		}
 		pres := cardcore.ResolveHeaderPresentation(cardcore.HeaderPresentationInput{

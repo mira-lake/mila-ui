@@ -1,4 +1,4 @@
-package card
+package toolcall
 
 import (
 	"slices"
@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -14,46 +15,46 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
-// ToolGroupFilterPriority ranks a category filter by urgency when horizontal
+// GroupFilterPriority ranks a category filter by urgency when horizontal
 // space is tight. Higher-priority categories appear earlier and remain visible
 // outside the overflow menu while lower-priority completed categories fold first.
-type ToolGroupFilterPriority uint8
+type GroupFilterPriority uint8
 
 const (
-	// ToolGroupFilterCompleted is the default priority for settled categories.
-	ToolGroupFilterCompleted ToolGroupFilterPriority = iota
-	// ToolGroupFilterRunning marks a category with active in-flight rows.
-	ToolGroupFilterRunning
-	// ToolGroupFilterFailed marks a category containing one or more failures.
-	ToolGroupFilterFailed
-	// ToolGroupFilterPending marks a category awaiting a user decision or approval.
-	ToolGroupFilterPending
+	// GroupFilterCompleted is the default priority for settled categories.
+	GroupFilterCompleted GroupFilterPriority = iota
+	// GroupFilterRunning marks a category with active in-flight rows.
+	GroupFilterRunning
+	// GroupFilterFailed marks a category containing one or more failures.
+	GroupFilterFailed
+	// GroupFilterPending marks a category awaiting a user decision or approval.
+	GroupFilterPending
 )
 
-// ToolGroupFilter describes one populated category with a stable ID, localized
+// GroupFilter describes one populated category with a stable ID, localized
 // name, number of matching rows and optional urgency priority. Counts are local
 // to this execution group.
-type ToolGroupFilter struct {
-	// ID is the stable category identifier matched by ToolGroupState.Includes.
+type GroupFilter struct {
+	// ID is the stable category identifier matched by GroupState.Includes.
 	ID string
 	// Label is the localized display name rendered on the category filter chip.
 	Label string
 	// Count is the number of matching rows in this execution group.
 	Count int
 	// Priority ranks urgency when horizontal space folds lower-priority chips into overflow.
-	Priority ToolGroupFilterPriority
+	Priority GroupFilterPriority
 }
 
-func (f ToolGroupFilter) populated() bool { return f.ID != "" && f.Count > 0 }
+func (f GroupFilter) populated() bool { return f.ID != "" && f.Count > 0 }
 
-func hasPopulatedFilters(filters []ToolGroupFilter) bool {
-	return slices.ContainsFunc(filters, ToolGroupFilter.populated)
+func hasPopulatedFilters(filters []GroupFilter) bool {
+	return slices.ContainsFunc(filters, GroupFilter.populated)
 }
 
 // Filter returns the selected category ID and registers a reactive dependency
 // on the first tracked read. An empty ID shows all rows. Safe on nil or outside
 // a window.
-func (st *ToolGroupState) Filter() string {
+func (st *GroupState) Filter() string {
 	if st == nil {
 		return ""
 	}
@@ -65,7 +66,7 @@ func (st *ToolGroupState) Filter() string {
 // changes on the first tracked read. Hosts render admitted rows in their
 // original order and count each only in its own category. Safe on nil or
 // outside a window.
-func (st *ToolGroupState) Includes(id, category string) bool {
+func (st *GroupState) Includes(id, category string) bool {
 	if st == nil {
 		return true
 	}
@@ -73,7 +74,7 @@ func (st *ToolGroupState) Includes(id, category string) bool {
 	return st.core.Includes(id, category)
 }
 
-func (st *ToolGroupState) copyCoreFilters(filters []ToolGroupFilter) []cardcore.GroupFilter {
+func (st *GroupState) copyCoreFilters(filters []GroupFilter) []cardcore.GroupFilter {
 	oldLen := len(st.filterBuf)
 	st.filterBuf = st.filterBuf[:0]
 	for _, f := range filters {
@@ -93,7 +94,7 @@ func (st *ToolGroupState) copyCoreFilters(filters []ToolGroupFilter) []cardcore.
 	return st.filterBuf
 }
 
-func (st *ToolGroupState) syncCheckedSigs(filters []ToolGroupFilter) {
+func (st *GroupState) syncCheckedSigs(filters []GroupFilter) {
 	if st == nil {
 		return
 	}
@@ -122,7 +123,7 @@ func (st *ToolGroupState) syncCheckedSigs(filters []ToolGroupFilter) {
 	}
 }
 
-func (st *ToolGroupState) reconcileCheckedSigs() {
+func (st *GroupState) reconcileCheckedSigs() {
 	if st == nil {
 		return
 	}
@@ -136,8 +137,8 @@ func (st *ToolGroupState) reconcileCheckedSigs() {
 }
 
 func mountToolGroupFilters(
-	state *ToolGroupState,
-	filters func() []ToolGroupFilter,
+	state *GroupState,
+	filters func() []GroupFilter,
 	hasActiveFilters ui.Reader[bool],
 	filterLabel prop.Text,
 	moreLabel prop.Text,
@@ -160,9 +161,9 @@ func mountToolGroupFilters(
 			}
 			return cardcore.FilterStripMarginStart(compactGroup.Get())
 		}),
-	).HitTest(filterStripHitTest)
+	).HitTest(paintutil.NoHit)
 
-	// Checked signals are reconciled by ToolGroup and OnAction.
+	// Checked signals are reconciled by Group and OnAction.
 	groups := func() []toolbar.Group {
 		if empty() {
 			return nil
@@ -227,17 +228,12 @@ func mountToolGroupFilters(
 			s.Width(s.Fill),
 			s.MaxWidth(cardcore.FilterStripWidth(1e6)),
 			s.MinWidth(0),
-		).HitTest(filterStripHitTest).Hidden(empty).Children(func() {
+		).HitTest(paintutil.NoHit).Hidden(empty).Children(func() {
 			ui.DynamicOn(func() float32 { return tokens.Get().Typography.Caption }, func(fontSize float32) {
 				tbOpts := opts
 				tbOpts.FontSize = fontSize
-				toolbar.Toolbar(&state.bar, groups, tbOpts).HitTest(filterStripHitTest)
+				toolbar.Toolbar(&state.bar, groups, tbOpts).HitTest(paintutil.NoHit)
 			})
 		})
 	})
-}
-
-// Only category buttons and their menu consume pointer input in this strip.
-func filterStripHitTest(x, y float32, r ui.Rect) bool {
-	return cardcore.FilterStripHitTest(x, y, r.X, r.Y, r.W, r.H)
 }

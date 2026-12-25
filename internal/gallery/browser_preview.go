@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -19,6 +18,7 @@ import (
 	"github.com/mira-lake/mila-ui/x/quotapool"
 	"github.com/mira-lake/mila-ui/x/taskcard"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -66,11 +66,11 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 
 func renderToolCallTileGroup(prefs *toolCallIconSettings, rows func()) {
 	owner := ui.Column().Key("tool-preview-group").Style(style.Width(style.Fill), style.MinWidth(0))
-	state := &card.ToolGroupState{}
+	state := &toolcall.GroupState{}
 	ui.OnCleanup(state.Dismiss)
 	owner.Children(func() {
-		prefs.mountToolGroup("", state, card.ToolGroupOptions{
-			Header: card.ToolCallOptions{Name: browserLabel("callGroupName"), Icon: icons.Layers(), Succeeded: prop.True, HideStatusText: prop.True},
+		prefs.mountToolGroup("", state, toolcall.GroupOptions{
+			Header: toolcall.Options{Name: browserLabel("callGroupName"), Icon: icons.Layers(), Succeeded: prop.True, HideStatusText: prop.True},
 			Rows:   rows,
 		}).Key("group")
 	})
@@ -574,7 +574,7 @@ func (s *State) renderNamedPreview(id string) {
 		prefs := &s.toolCall.iconSettings
 		for _, entry := range menuSession {
 			if entry.Item.Type == "CommandExecution" {
-				head := toolReceipt(func() card.ToolCallOptions { return entry.header(c.Locale()) })
+				head := toolReceipt(func() toolcall.Options { return entry.header(c.Locale()) })
 				renderToolCallTileGroup(prefs, func() { prefs.mountToolCall(entry.categoryID(), nil, head).Key("read") })
 				break
 			}
@@ -587,7 +587,7 @@ func (s *State) renderNamedPreview(id string) {
 		renderToolCallTileGroup(prefs, func() {
 			ui.DynamicOn(nameWidth.Get, func(nw float32) {
 				for _, row := range toolCallStateGroups[1].rows {
-					o := card.ToolCallOptions{
+					o := toolcall.Options{
 						NameWidth: nw,
 						Name:      browserLabel(row.tool), Icon: row.icon(),
 						BusyIconAccent: prefs.readBusyAccent, Summary: prop.Str(row.summary), Status: browserLabel(row.status),
@@ -600,7 +600,7 @@ func (s *State) renderNamedPreview(id string) {
 		})
 	case "tool-call-groups":
 		prefs := &s.toolCall.iconSettings
-		o := toolReceipt(func() card.ToolCallOptions {
+		o := toolReceipt(func() toolcall.Options {
 			head, failure := groupHeader(groupRecording[1:len(groupRecording)-1], true, prefs)
 			if failure != "" {
 				head.Summary = prop.Str(prop.ReadText(head.Summary) + " · " + failure)
@@ -612,7 +612,7 @@ func (s *State) renderNamedPreview(id string) {
 	case "tool-call-effects":
 		prefs := &s.toolCall.iconSettings
 		renderToolCallTileGroup(prefs, func() {
-			prefs.mountToolCall("command", nil, card.ToolCallOptions{Name: browserLabel("callCommand"), Icon: icons.Terminal(), BusyIconAccent: prefs.readBusyAccent,
+			prefs.mountToolCall("command", nil, toolcall.Options{Name: browserLabel("callCommand"), Icon: icons.Terminal(), BusyIconAccent: prefs.readBusyAccent,
 				Summary: browserLabel("callEffectOutline"), Status: browserLabel("callEffectIdle"), HideStatusText: prop.True}).Key("outline")
 		})
 	case "tool-call-icon-colors":
@@ -622,10 +622,10 @@ func (s *State) renderNamedPreview(id string) {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 				prefs.ensureInit()
 				tokens := theme.TokensOf()
-				for _, tone := range card.ToolIconTones() {
+				for _, tone := range toolcall.IconTones() {
 					ui.Box().Style(style.Width(10), style.Height(10), style.Radius(theme.RadiusPill), style.Background(func() style.Color {
 						if prefs.globalEnabled.Get() {
-							if col := card.ToolIconTint(tokens.Get(), tone, prefs.effectiveTint()); col.A != 0 {
+							if col := toolcall.IconTint(tokens.Get(), tone, prefs.effectiveTint()); col.A != 0 {
 								return col
 							}
 						}
@@ -634,8 +634,8 @@ func (s *State) renderNamedPreview(id string) {
 				}
 			})
 			renderToolCallTileGroup(prefs, func() {
-				prefs.mountToolCall("edit", nil, card.ToolCallOptions{Name: browserLabel("callHeadEditName"), Icon: icons.FilePenLine(),
-					Summary: prop.Str("ui/card/tool_call.go"), Status: browserLabel("callDone"), Succeeded: prop.True}).Key("edit")
+				prefs.mountToolCall("edit", nil, toolcall.Options{Name: browserLabel("callHeadEditName"), Icon: icons.FilePenLine(),
+					Summary: prop.Str("x/toolcall/toolcall.go"), Status: browserLabel("callDone"), Succeeded: prop.True}).Key("edit")
 			})
 		})
 	case "tool-call-story":
@@ -657,7 +657,7 @@ func (s *State) renderNamedPreview(id string) {
 			})
 			renderToolCallTileGroup(prefs, func() {
 				ui.DynamicOn(nameWidth.Get, func(nw float32) {
-					prefs.mountToolCall("think", nil, card.ToolCallOptions{
+					prefs.mountToolCall("think", nil, toolcall.Options{
 						NameWidth:      nw,
 						Name:           browserLabel("callHeadApproachName"),
 						Icon:           icons.Sparkles(),
@@ -665,7 +665,7 @@ func (s *State) renderNamedPreview(id string) {
 						Status:         browserLabel("callHeadApproachStatus"),
 						HideStatusText: prop.True,
 					}).Key("story-prev-think")
-					prefs.mountToolCall("edit", nil, card.ToolCallOptions{
+					prefs.mountToolCall("edit", nil, toolcall.Options{
 						NameWidth: nw,
 						Name:      browserLabel("callHeadEditName"),
 						Icon:      icons.FilePenLine(),
@@ -683,7 +683,7 @@ func (s *State) renderNamedPreview(id string) {
 		nameWidth := ui.NewMemo(s.toolCall.questionStory.measureNameWidth)
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(5)).Children(func() {
 			ui.DynamicOn(nameWidth.Get, func(nw float32) {
-				prefs.mountToolCall("interaction", nil, card.ToolCallOptions{
+				prefs.mountToolCall("interaction", nil, toolcall.Options{
 					NameWidth:      nw,
 					Name:           browserLabel("callHeadAskName"),
 					Icon:           icons.MessageCircle(),
@@ -692,7 +692,7 @@ func (s *State) renderNamedPreview(id string) {
 					Succeeded:      prop.True,
 					HideStatusText: prop.True,
 				}).Key("qstory-prev-ask")
-				prefs.mountToolCall("interaction", nil, card.ToolCallOptions{
+				prefs.mountToolCall("interaction", nil, toolcall.Options{
 					NameWidth:      nw,
 					Name:           browserLabel("callAskReceiptName"),
 					Icon:           icons.CornerDownRight(),

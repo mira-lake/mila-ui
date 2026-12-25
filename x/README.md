@@ -16,7 +16,6 @@ Packages under `github.com/mira-lake/mila-ui/x/<pkg>` are **experimental** and a
 
 ### Base Layer
 
-- `x/approval` — Review a request, inspect its details and send a choice to the host.
 - `x/inlineedit` — Selection-anchored AI rewrite controls with host-owned requests and acceptance.
 - `x/machineview` — Collapsible multi-machine service status overview panels and rollups.
 - `x/messagenav` — Conversation turn/chapter rails, search, and anchored source directory.
@@ -25,12 +24,14 @@ Packages under `github.com/mira-lake/mila-ui/x/<pkg>` are **experimental** and a
 - `x/session` — Session status dots, program tags, runtime tags, and worker/worktree badges.
 - `x/speechbubble` — Message surfaces with complete-content disclosure, inline tags, aligned actions, and image/file attachments.
 - `x/taskmonitor` — Background task monitoring popovers and collapsible panels.
+- `x/toolcall` — Tool invocation rows, chronological execution groups with category filters, and conversation recap cards.
 - `x/working` — Animated execution orbs, activity rings, and status bars.
 
 ### Dependent Layer
 
+- `x/approval` (`x/toolcall`) — Review a request, inspect its details and send a choice to the host.
 - `x/composer` (`x/meter`, `x/sendbutton`) — Native AI message composer shell with completion, attachments, queueing, and toolbar controls.
 - `x/quotapool` (`x/meter`) — Subscription quota pool indicators, workbench rails, and detail cards.
 - `x/sidebar` (`x/session`) — Workspace navigation trees, collapsible rails, and archived session views.
-- `x/taskcard` (`x/session`) — Delegated task attempt cards and dispatch trace indicators.
+- `x/taskcard` (`x/session`, `x/toolcall`) — Delegated task attempt cards and dispatch trace indicators.
 - `x/threadpanel` (`x/session`, `x/speechbubble`) — Desktop session inspector panels, launch/session canvases, and companion panes.

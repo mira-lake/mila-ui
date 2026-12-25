@@ -7,10 +7,10 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 const (
@@ -33,7 +33,7 @@ type toolSemanticCategory struct {
 	nameKey     string
 	examplesKey string
 	icon        func() *ui.SVG
-	defaultTone card.ToolIconTone
+	defaultTone toolcall.IconTone
 }
 
 // Flat 13-category tool-head taxonomy for read/search/edit/command/web/MCP/agent/
@@ -41,19 +41,19 @@ type toolSemanticCategory struct {
 // tintable; defaults keep resting chrome restrained to four quiet hue families
 // plus monochrome for infrastructure and event categories.
 var toolSemanticCategories = [...]toolSemanticCategory{
-	{"read", toolSectionCore, "callIconCatRead", "callIconCatReadEx", icons.FileText, card.ToolIconInspect},
-	{"search", toolSectionCore, "callIconCatSearch", "callIconCatSearchEx", icons.Search, card.ToolIconInspect},
-	{"edit", toolSectionCore, "callIconCatEdit", "callIconCatEditEx", icons.FilePenLine, card.ToolIconMutate},
-	{"command", toolSectionCore, "callIconCatCommand", "callIconCatCommandEx", icons.Terminal, card.ToolIconExecute},
-	{"web", toolSectionCore, "callIconCatWeb", "callIconCatWebEx", icons.Globe, card.ToolIconInspect},
-	{"mcp", toolSectionCore, "callIconCatMCP", "callIconCatMCPEx", icons.Plug, card.ToolIconNeutral},
-	{"agent", toolSectionCore, "callIconCatAgent", "callIconCatAgentEx", icons.Send, card.ToolIconMutate},
-	{"think", toolSectionCore, "callIconCatThink", "callIconCatThinkEx", icons.Sparkles, card.ToolIconThink},
-	{"plan", toolSectionCore, "callIconCatPlan", "callIconCatPlanEx", icons.ListTodo, card.ToolIconThink},
-	{"media", toolSectionEvents, "callIconCatMedia", "callIconCatMediaEx", icons.Image, card.ToolIconNeutral},
-	{"interaction", toolSectionEvents, "callIconCatInteraction", "callIconCatInteractionEx", icons.Shield, card.ToolIconNeutral},
-	{"system", toolSectionEvents, "callIconCatSystem", "callIconCatSystemEx", icons.Layers, card.ToolIconNeutral},
-	{"other", toolSectionEvents, "callIconCatOther", "callIconCatOtherEx", icons.Box, card.ToolIconNeutral},
+	{"read", toolSectionCore, "callIconCatRead", "callIconCatReadEx", icons.FileText, toolcall.IconInspect},
+	{"search", toolSectionCore, "callIconCatSearch", "callIconCatSearchEx", icons.Search, toolcall.IconInspect},
+	{"edit", toolSectionCore, "callIconCatEdit", "callIconCatEditEx", icons.FilePenLine, toolcall.IconMutate},
+	{"command", toolSectionCore, "callIconCatCommand", "callIconCatCommandEx", icons.Terminal, toolcall.IconExecute},
+	{"web", toolSectionCore, "callIconCatWeb", "callIconCatWebEx", icons.Globe, toolcall.IconInspect},
+	{"mcp", toolSectionCore, "callIconCatMCP", "callIconCatMCPEx", icons.Plug, toolcall.IconNeutral},
+	{"agent", toolSectionCore, "callIconCatAgent", "callIconCatAgentEx", icons.Send, toolcall.IconMutate},
+	{"think", toolSectionCore, "callIconCatThink", "callIconCatThinkEx", icons.Sparkles, toolcall.IconThink},
+	{"plan", toolSectionCore, "callIconCatPlan", "callIconCatPlanEx", icons.ListTodo, toolcall.IconThink},
+	{"media", toolSectionEvents, "callIconCatMedia", "callIconCatMediaEx", icons.Image, toolcall.IconNeutral},
+	{"interaction", toolSectionEvents, "callIconCatInteraction", "callIconCatInteractionEx", icons.Shield, toolcall.IconNeutral},
+	{"system", toolSectionEvents, "callIconCatSystem", "callIconCatSystemEx", icons.Layers, toolcall.IconNeutral},
+	{"other", toolSectionEvents, "callIconCatOther", "callIconCatOtherEx", icons.Box, toolcall.IconNeutral},
 }
 
 func toolSemanticCategoryIndex(id string) int {
@@ -74,51 +74,51 @@ type toolCallPrefsSnapshot struct {
 	Tones          map[string]string `json:"tones,omitempty"`
 }
 
-func toolIconToneID(tone card.ToolIconTone) string {
+func toolIconToneID(tone toolcall.IconTone) string {
 	switch tone {
-	case card.ToolIconInspect:
+	case toolcall.IconInspect:
 		return "slate"
-	case card.ToolIconMutate:
+	case toolcall.IconMutate:
 		return "clay"
-	case card.ToolIconExecute:
+	case toolcall.IconExecute:
 		return "sage"
-	case card.ToolIconThink:
+	case toolcall.IconThink:
 		return "plum"
-	case card.ToolIconTeal:
+	case toolcall.IconTeal:
 		return "teal"
-	case card.ToolIconSand:
+	case toolcall.IconSand:
 		return "sand"
-	case card.ToolIconIndigo:
+	case toolcall.IconIndigo:
 		return "indigo"
-	case card.ToolIconMoss:
+	case toolcall.IconMoss:
 		return "moss"
 	default:
 		return "none"
 	}
 }
 
-func parseToolIconToneID(id string) (card.ToolIconTone, bool) {
+func parseToolIconToneID(id string) (toolcall.IconTone, bool) {
 	switch id {
 	case "none":
-		return card.ToolIconNeutral, true
+		return toolcall.IconNeutral, true
 	case "slate":
-		return card.ToolIconInspect, true
+		return toolcall.IconInspect, true
 	case "clay":
-		return card.ToolIconMutate, true
+		return toolcall.IconMutate, true
 	case "sage":
-		return card.ToolIconExecute, true
+		return toolcall.IconExecute, true
 	case "plum":
-		return card.ToolIconThink, true
+		return toolcall.IconThink, true
 	case "teal":
-		return card.ToolIconTeal, true
+		return toolcall.IconTeal, true
 	case "sand":
-		return card.ToolIconSand, true
+		return toolcall.IconSand, true
 	case "indigo":
-		return card.ToolIconIndigo, true
+		return toolcall.IconIndigo, true
 	case "moss":
-		return card.ToolIconMoss, true
+		return toolcall.IconMoss, true
 	default:
-		return card.ToolIconNeutral, false
+		return toolcall.IconNeutral, false
 	}
 }
 
@@ -130,7 +130,7 @@ type toolCallIconSettings struct {
 	tint           *ui.Signal[theme.Tint]
 	cardStyle      *ui.Signal[string] // "quiet" | "soft" | "outlined"
 	groupStyle     *ui.Signal[string] // "contained" | "separated"
-	previewGroup   card.ToolGroupState
+	previewGroup   toolcall.GroupState
 	fileDrawer     toolCallFileDrawer
 	tones          [len(toolSemanticCategories)]*ui.Signal[uint8]
 }
@@ -233,7 +233,7 @@ func (s *toolCallIconSettings) resetTinting() {
 func (s *toolCallIconSettings) sectionModifiedCount(section toolSemanticSection) int {
 	n := 0
 	for i, cat := range toolSemanticCategories {
-		if cat.section == section && card.ToolIconTone(s.tones[i].Get()) != cat.defaultTone {
+		if cat.section == section && toolcall.IconTone(s.tones[i].Get()) != cat.defaultTone {
 			n++
 		}
 	}
@@ -260,7 +260,7 @@ func (s *toolCallIconSettings) encodeSnapshot() ([]byte, error) {
 	}
 	tones := make(map[string]string, len(toolSemanticCategories))
 	for i, cat := range toolSemanticCategories {
-		tones[cat.id] = toolIconToneID(card.ToolIconTone(s.tones[i].Get()))
+		tones[cat.id] = toolIconToneID(toolcall.IconTone(s.tones[i].Get()))
 	}
 	return json.Marshal(toolCallPrefsSnapshot{
 		GlobalEnabled:  &enabled,
@@ -332,37 +332,37 @@ func (s *toolCallIconSettings) isDefault() bool {
 		return false
 	}
 	for i, cat := range toolSemanticCategories {
-		if card.ToolIconTone(s.tones[i].Get()) != cat.defaultTone {
+		if toolcall.IconTone(s.tones[i].Get()) != cat.defaultTone {
 			return false
 		}
 	}
 	return true
 }
 
-func (s *toolCallIconSettings) readCardStyle() card.ToolCallStyle {
+func (s *toolCallIconSettings) readCardStyle() toolcall.Style {
 	if s == nil {
-		return card.ToolCallOutlined
+		return toolcall.Outlined
 	}
 	s.ensureInit()
 	switch s.cardStyle.Get() {
 	case "quiet":
-		return card.ToolCallQuiet
+		return toolcall.Quiet
 	case "soft":
-		return card.ToolCallSoft
+		return toolcall.Soft
 	default:
-		return card.ToolCallOutlined
+		return toolcall.Outlined
 	}
 }
 
-func (s *toolCallIconSettings) readGroupStyle() card.ToolGroupStyle {
+func (s *toolCallIconSettings) readGroupStyle() toolcall.GroupStyle {
 	if s == nil {
-		return card.ToolGroupContained
+		return toolcall.GroupContained
 	}
 	s.ensureInit()
 	if s.groupStyle.Get() == "separated" {
-		return card.ToolGroupSeparated
+		return toolcall.GroupSeparated
 	}
-	return card.ToolGroupContained
+	return toolcall.GroupContained
 }
 
 func (s *toolCallIconSettings) readBusyAccent() bool {
@@ -393,17 +393,17 @@ func (s *toolCallIconSettings) tintedCount() int {
 	}
 	n := 0
 	for _, tone := range s.tones {
-		if card.ToolIconTone(tone.Get()) != card.ToolIconNeutral {
+		if toolcall.IconTone(tone.Get()) != toolcall.IconNeutral {
 			n++
 		}
 	}
 	return n
 }
 
-func (s *toolCallIconSettings) selectedCardStyle() card.ToolCallStyle {
+func (s *toolCallIconSettings) selectedCardStyle() toolcall.Style {
 	return readers.UntrackValue(s.readCardStyle)
 }
-func (s *toolCallIconSettings) selectedGroupStyle() card.ToolGroupStyle {
+func (s *toolCallIconSettings) selectedGroupStyle() toolcall.GroupStyle {
 	return readers.UntrackValue(s.readGroupStyle)
 }
 func (s *toolCallIconSettings) busyIconAccentEnabled() bool { return ui.Untrack(s.readBusyAccent) }
@@ -420,12 +420,12 @@ func (s *toolCallIconSettings) iconColor(catID string) func() style.Color {
 		}
 		tok := tokens.Get()
 		if s == nil {
-			return card.ToolIconTint(tok, toolSemanticCategories[idx].defaultTone, theme.Tint{})
+			return toolcall.IconTint(tok, toolSemanticCategories[idx].defaultTone, theme.Tint{})
 		}
 		if !s.globalEnabled.Get() {
 			return style.Color{}
 		}
-		return card.ToolIconTint(tok, card.ToolIconTone(s.tones[idx].Get()), s.effectiveTint())
+		return toolcall.IconTint(tok, toolcall.IconTone(s.tones[idx].Get()), s.effectiveTint())
 	}
 }
 
@@ -434,8 +434,8 @@ func (s *toolCallIconSettings) colorForCategory(catID string) style.Color {
 }
 
 type toolCallChromeKey struct {
-	style card.ToolCallStyle
-	tone  card.ToolIconTone
+	style toolcall.Style
+	tone  toolcall.IconTone
 	tint  theme.Tint
 }
 
@@ -450,35 +450,35 @@ func (s *toolCallIconSettings) readChrome(catID string) toolCallChromeKey {
 	}
 	s.ensureInit()
 	if !s.globalEnabled.Get() {
-		return toolCallChromeKey{style: st, tone: card.ToolIconNeutral}
+		return toolCallChromeKey{style: st, tone: toolcall.IconNeutral}
 	}
 	return toolCallChromeKey{
 		style: st,
-		tone:  card.ToolIconTone(s.tones[idx].Get()),
+		tone:  toolcall.IconTone(s.tones[idx].Get()),
 		tint:  s.effectiveTint(),
 	}
 }
 
-func (s *toolCallIconSettings) mountToolCall(catID string, expanded *ui.Signal[bool], o card.ToolCallOptions) ui.Element {
+func (s *toolCallIconSettings) mountToolCall(catID string, expanded *ui.Signal[bool], o toolcall.Options) ui.Element {
 	if s == nil {
 		k := s.readChrome(catID)
 		o.Style, o.IconTone, o.IconTint = k.style, k.tone, k.tint
-		return card.ToolCall(expanded, o)
+		return toolcall.ToolCall(expanded, o)
 	}
 	box := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 	box.Children(func() {
 		ui.DynamicOn(func() toolCallChromeKey { return s.readChrome(catID) }, func(k toolCallChromeKey) {
 			cur := o
 			cur.Style, cur.IconTone, cur.IconTint = k.style, k.tone, k.tint
-			card.ToolCall(expanded, cur)
+			toolcall.ToolCall(expanded, cur)
 		})
 	})
 	return box
 }
 
 type toolGroupChromeKey struct {
-	style card.ToolGroupStyle
-	tone  card.ToolIconTone
+	style toolcall.GroupStyle
+	tone  toolcall.IconTone
 	tint  theme.Tint
 }
 
@@ -491,14 +491,14 @@ func (s *toolCallIconSettings) readGroupChrome(catID string) toolGroupChromeKey 
 	return toolGroupChromeKey{style: st, tone: c.tone, tint: c.tint}
 }
 
-func (s *toolCallIconSettings) mountToolGroup(headerCatID string, state *card.ToolGroupState, o card.ToolGroupOptions) ui.Element {
+func (s *toolCallIconSettings) mountToolGroup(headerCatID string, state *toolcall.GroupState, o toolcall.GroupOptions) ui.Element {
 	if s == nil {
 		k := s.readGroupChrome(headerCatID)
 		o.Style = k.style
 		if headerCatID != "" {
 			o.Header.IconTone, o.Header.IconTint = k.tone, k.tint
 		}
-		return card.ToolGroup(state, o)
+		return toolcall.Group(state, o)
 	}
 	box := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 	box.Children(func() {
@@ -508,7 +508,7 @@ func (s *toolCallIconSettings) mountToolGroup(headerCatID string, state *card.To
 			if headerCatID != "" {
 				cur.Header.IconTone, cur.Header.IconTint = k.tone, k.tint
 			}
-			card.ToolGroup(state, cur)
+			toolcall.Group(state, cur)
 		})
 	})
 	return box

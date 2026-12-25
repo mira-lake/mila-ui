@@ -9,10 +9,10 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/taskcard"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // Sections organize the catalog only. Recorded turns retain source order.
@@ -396,7 +396,7 @@ func (d *toolCallDemo) renderRecord(head recordedToolHead, m inventoryMaterial, 
 	}
 	summaryText := m.headerSummary(c.Locale())
 	catID := head.categoryID()
-	o := card.ToolCallOptions{NameWidth: nameWidth, Name: prop.Str(text(head.nameKey())), Summary: prop.Str(summaryText), Icon: head.icon(), BusyIconAccent: prefs.readBusyAccent}
+	o := toolcall.Options{NameWidth: nameWidth, Name: prop.Str(text(head.nameKey())), Summary: prop.Str(summaryText), Icon: head.icon(), BusyIconAccent: prefs.readBusyAccent}
 	if classified {
 		switch head.key {
 		case "callTraceRead":
@@ -410,7 +410,7 @@ func (d *toolCallDemo) renderRecord(head recordedToolHead, m inventoryMaterial, 
 			stats := countDiffStats(diffBody)
 			src := reconstructSourceFromDiff(diffBody)
 			if stats != nil {
-				o.DiffStats = func() *card.ToolCallDiffStats { return stats }
+				o.DiffStats = func() *toolcall.DiffStats { return stats }
 			}
 			o.OpenSummaryLabel = prop.Str(text("callOpenFile") + " · " + path)
 			o.OnOpenSummary = func() {
@@ -419,20 +419,20 @@ func (d *toolCallDemo) renderRecord(head recordedToolHead, m inventoryMaterial, 
 			diffAction := makeFileDiffAction(c.Locale(), path, func() {
 				d.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: src, Diff: diffBody, Stats: stats, Mode: toolCallFileViewDiff})
 			})
-			o.TrailingAction = func() *card.ToolCallAction { return diffAction }
+			o.TrailingAction = func() *toolcall.Action { return diffAction }
 		case "callHeadWrite":
 			path := m.Summary
 			_, body, _ := strings.Cut(m.Input, "\n")
 			if body == "" {
 				body = m.Input
 			}
-			var stats *card.ToolCallDiffStats
+			var stats *toolcall.DiffStats
 			if n := countTextLines(body); n > 0 {
-				stats = &card.ToolCallDiffStats{Added: n}
+				stats = &toolcall.DiffStats{Added: n}
 			}
 			diffBody := "+++ " + path + "\n+" + strings.ReplaceAll(strings.TrimSuffix(body, "\n"), "\n", "\n+")
 			if stats != nil {
-				o.DiffStats = func() *card.ToolCallDiffStats { return stats }
+				o.DiffStats = func() *toolcall.DiffStats { return stats }
 			}
 			o.OpenSummaryLabel = prop.Str(text("callOpenFile") + " · " + path)
 			o.OnOpenSummary = func() {
@@ -441,7 +441,7 @@ func (d *toolCallDemo) renderRecord(head recordedToolHead, m inventoryMaterial, 
 			diffAction := makeFileDiffAction(c.Locale(), path, func() {
 				d.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: body, Diff: diffBody, Stats: stats, Mode: toolCallFileViewDiff})
 			})
-			o.TrailingAction = func() *card.ToolCallAction { return diffAction }
+			o.TrailingAction = func() *toolcall.Action { return diffAction }
 		}
 	}
 	if classified && m.Equivalent {
@@ -527,7 +527,7 @@ func (d *toolCallDemo) renderRecord(head recordedToolHead, m inventoryMaterial, 
 		ui.DynamicOn(func() toolCallChromeKey { return prefs.readChrome(catID) }, func(k toolCallChromeKey) {
 			cur := o
 			cur.Style, cur.IconTone, cur.IconTint = k.style, k.tone, k.tint
-			card.Recap(&d.indexRecap, cur)
+			toolcall.Recap(&d.indexRecap, cur)
 		})
 		return
 	}

@@ -1,4 +1,4 @@
-package card
+package toolcall
 
 import (
 	"math"

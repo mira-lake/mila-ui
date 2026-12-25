@@ -122,7 +122,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 		s.Overflow(s.Clip),
 	).Role(ui.RoleGroup)
 	tokens := paintutil.ObserveTheme(root)
-	hostDisabled, syncDisabled := observeHostDisabled(root)
+	hostDisabled, syncDisabled := mount.ObserveHostDisabled(root)
 	dirReader := mount.WatchDirection(c, root)
 	inView := root.InView(ui.InViewOptions{})
 	syncUnavailable := func() bool {
@@ -327,7 +327,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 				s.Gap(theme.SpaceInline),
 				s.Align(s.Center),
 				facePad,
-			).HitTest(filterStripHitTest)
+			).HitTest(paintutil.NoHit)
 
 			face.Children(func() {
 				if disclosable && leadingArrow {
@@ -391,7 +391,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 					actionsRow := ui.Row().Style(
 						s.NoShrink(true),
 						s.Gap(theme.SpaceMicro),
-					).HitTest(filterStripHitTest)
+					).HitTest(paintutil.NoHit)
 					actionsRow.Children(o.Actions)
 					if o.RevealActions {
 						overlay.ApplyActionReveal(header, actionsRow, overlay.ActionRevealOptions{

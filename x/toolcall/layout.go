@@ -1,4 +1,4 @@
-package card
+package toolcall
 
 import (
 	s "github.com/egoist/mygo/style"
@@ -34,7 +34,7 @@ func makeRowPlanMemo(
 	readShowStatusPill func() bool,
 	hasHeaderMetadata bool,
 	readMetadataWidth func() float32,
-	diffStats func() *ToolCallDiffStats,
+	diffStats func() *DiffStats,
 	readHasDiffStats func() bool,
 	readShowFailure func() bool,
 	failureText prop.Text,

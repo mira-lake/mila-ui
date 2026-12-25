@@ -108,7 +108,7 @@ var motionOwners = map[string]int{
 	"internal/uishared/hold/hold.go PaintFill Painter.ReduceMotion":            1,
 	"ui/backdrop/hexagon.go paintExitingGrid Painter.ReduceMotion":             1,
 	"ui/backdrop/hexagon.go paintActiveTrail Painter.ReduceMotion":             1,
-	"ui/card/tool_call_activity.go mountBusyStatusArc Painter.ReduceMotion":    1,
+	"x/toolcall/activity.go mountBusyStatusArc Painter.ReduceMotion":           1,
 	"ui/checklist/todo_rail.go mountTodoRailSegment Painter.ReduceMotion":      1,
 	"ui/gauge/gauge.go mountGauge Painter.ReduceMotion":                        1,
 	"ui/icons/morph.go Morph Painter.ReduceMotion":                             1,

@@ -312,7 +312,7 @@ var CanonicalGuidePackages = map[string][]string{
 	"timer":                {"ui/timer"},
 	"toggle":               {"ui/toggle"},
 	"toggle-group":         {"ui/button"},
-	"tool-call":            {"ui/card"},
+	"tool-call":            {"x/toolcall"},
 	"toolbar":              {"ui/toolbar"},
 	"tree-table":           {"ui/treetable"},
 	"turn-changes":         {"ui/diffviewer"},

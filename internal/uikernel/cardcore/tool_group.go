@@ -123,7 +123,7 @@ type GroupSyncResult struct {
 	CloseOverflow bool
 }
 
-// GroupState tracks one ToolGroup stage's disclosure lifecycle, arrival reveal
+// GroupState tracks one toolcall.Group stage's disclosure lifecycle, arrival reveal
 // reconciliation, active category filter, temporary reveal exceptions, and
 // live-validated filter dispatch.
 type GroupState struct {
@@ -267,14 +267,6 @@ func (s *GroupState) ApplyFilterAction(id string) bool {
 	return true
 }
 
-// FilterStripHitTest implements the pass-through hit-test predicate for tool
-// header and filter-strip containers: only category buttons and their menu
-// consume pointer input in this strip.
-func FilterStripHitTest(x, y, rx, ry, rw, rh float32) bool {
-	_, _, _, _, _, _ = x, y, rx, ry, rw, rh
-	return false
-}
-
 // FilterStripWidth caps the category toolbar width at 320 DIP so categories
 // stay grouped on wide transcripts while preserving disclosure click area.
 func FilterStripWidth(slotW float32) float32 {
@@ -290,7 +282,7 @@ func FilterStripMarginStart(compact bool) float32 {
 }
 
 // GroupSummaryMetrics describes the header padding and column width percentages
-// for a ToolGroup heading.
+// for a toolcall.Group heading.
 type GroupSummaryMetrics struct {
 	OverrideFacePad bool
 	PadEnd          float32
@@ -300,7 +292,7 @@ type GroupSummaryMetrics struct {
 }
 
 // ResolveGroupSummaryMetrics computes header padding overrides and name/count
-// percentage caps for a ToolGroup header.
+// percentage caps for a toolcall.Group header.
 func ResolveGroupSummaryMetrics(hasFilters, showFailure, compact bool) GroupSummaryMetrics {
 	m := GroupSummaryMetrics{
 		MaxNamePct:  34,
@@ -328,7 +320,7 @@ func ResolveGroupSummaryMetrics(hasFilters, showFailure, compact bool) GroupSumm
 }
 
 // GroupRowsPadding returns the (top, end, bottom, start, gap) spacing for a
-// ToolGroup child rows container.
+// toolcall.Group child rows container.
 func GroupRowsPadding(contained, compact bool) (top, end, bottom, start, gap float32) {
 	switch {
 	case contained && compact:
@@ -384,7 +376,7 @@ func GroupRailRect(x, y, w, h float32, contained, compact, rtl bool) (rx, ry, rw
 	return rx, y + topPad, 1, rh, true
 }
 
-// GroupPanelHeightTarget resolves the animated height target for a ToolGroup
+// GroupPanelHeightTarget resolves the animated height target for a toolcall.Group
 // panel and whether the native height channel should jump to natural first.
 func GroupPanelHeightTarget(open bool, progress, natural float32) (target float32, jumpNaturalFirst bool) {
 	nat := kernelbase.ClampNonNeg32(natural)
@@ -398,7 +390,7 @@ func GroupPanelHeightTarget(open bool, progress, natural float32) (target float3
 }
 
 // GroupPanelOpacity computes the subtle row fade opacity during the lower half
-// of a ToolGroup disclosure transition.
+// of a toolcall.Group disclosure transition.
 func GroupPanelOpacity(progress float32) (opacity float32, apply bool) {
 	p := kernelbase.Clamp01(progress)
 	if p < .55 {

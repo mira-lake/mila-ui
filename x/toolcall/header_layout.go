@@ -1,4 +1,4 @@
-package card
+package toolcall
 
 import (
 	s "github.com/egoist/mygo/style"
@@ -405,7 +405,7 @@ func (l *toolHeaderLayout) mountCallSummary(
 		s.Align(s.Center),
 	).Hidden(func() bool { return l.row.Get().HideSummary })
 	if l.split {
-		summaryRow.HitTest(filterStripHitTest)
+		summaryRow.HitTest(paintutil.NoHit)
 	}
 	summaryRow.TooltipTruncated()
 

@@ -1,4 +1,4 @@
-package card
+package toolcall
 
 import (
 	"math"
@@ -21,22 +21,22 @@ var (
 	groupCloseMotion = ui.Animation{Duration: 250 * time.Millisecond, Ease: ui.CubicBezier(.36, .06, .24, 1)}
 )
 
-// ToolGroupStyle selects how a ToolGroup frames its heading and child rows.
-type ToolGroupStyle uint8
+// GroupStyle selects how a Group frames its heading and child rows.
+type GroupStyle uint8
 
 const (
-	// ToolGroupContained wraps the heading and rows in one unified container
+	// GroupContained wraps the heading and rows in one unified container
 	// that closes the group tail cleanly.
-	ToolGroupContained ToolGroupStyle = iota
-	// ToolGroupSeparated frames the heading separately above indented child
+	GroupContained GroupStyle = iota
+	// GroupSeparated frames the heading separately above indented child
 	// cards along a vertical guide rail.
-	ToolGroupSeparated
+	GroupSeparated
 )
 
-// ToolGroupState tracks one stage across streamed updates and navigation.
-// Keep one state for each stage's lifetime. A zero ToolGroupState is safe to
+// GroupState tracks one stage across streamed updates and navigation.
+// Keep one state for each stage's lifetime. A zero GroupState is safe to
 // use outside a window and initializes its reactive signals lazily on the UI thread.
-type ToolGroupState struct {
+type GroupState struct {
 	core        cardcore.GroupState
 	bar         toolbar.State
 	openSig     *ui.Signal[bool]
@@ -46,10 +46,10 @@ type ToolGroupState struct {
 	checkedSigs map[string]*ui.Signal[bool]
 }
 
-// NewToolGroupState constructs a ready-to-use ToolGroupState with initialized
+// NewGroupState constructs a ready-to-use GroupState with initialized
 // reactive signals. Safe to call outside an active window.
-func NewToolGroupState() *ToolGroupState {
-	return &ToolGroupState{
+func NewGroupState() *GroupState {
+	return &GroupState{
 		bar:       *toolbar.NewState(),
 		openSig:   ui.NewSignal(false),
 		filterSig: ui.NewSignal(""),
@@ -57,21 +57,21 @@ func NewToolGroupState() *ToolGroupState {
 	}
 }
 
-func (st *ToolGroupState) ensureOpenSig() *ui.Signal[bool] {
+func (st *GroupState) ensureOpenSig() *ui.Signal[bool] {
 	if st.openSig == nil {
 		st.openSig = ui.NewSignal(st.core.Open)
 	}
 	return st.openSig
 }
 
-func (st *ToolGroupState) ensureFilterSig() *ui.Signal[string] {
+func (st *GroupState) ensureFilterSig() *ui.Signal[string] {
 	if st.filterSig == nil {
 		st.filterSig = ui.NewSignal(st.core.Filter())
 	}
 	return st.filterSig
 }
 
-func (st *ToolGroupState) ensureRevSig() *ui.Signal[uint64] {
+func (st *GroupState) ensureRevSig() *ui.Signal[uint64] {
 	if st.revSig == nil {
 		st.revSig = ui.NewSignal[uint64](0)
 	}
@@ -80,7 +80,7 @@ func (st *ToolGroupState) ensureRevSig() *ui.Signal[uint64] {
 
 // IsOpen reports whether the tool group is currently expanded and registers a
 // reactive dependency on the first tracked read. Safe on nil or outside a window.
-func (st *ToolGroupState) IsOpen() bool {
+func (st *GroupState) IsOpen() bool {
 	if st == nil {
 		return false
 	}
@@ -89,7 +89,7 @@ func (st *ToolGroupState) IsOpen() bool {
 
 // SetOpen updates whether the tool group should be expanded. Safe on nil or
 // outside a window.
-func (st *ToolGroupState) SetOpen(open bool) {
+func (st *GroupState) SetOpen(open bool) {
 	if st == nil {
 		return
 	}
@@ -99,24 +99,24 @@ func (st *ToolGroupState) SetOpen(open bool) {
 // Dismiss closes the category overflow menu while preserving disclosure and
 // filter state so the tool group remains reusable. Safe on a nil receiver,
 // outside a window, and idempotent.
-func (st *ToolGroupState) Dismiss() {
+func (st *GroupState) Dismiss() {
 	if st != nil {
 		st.bar.Dismiss()
 	}
 }
 
-// ToolGroupOptions supplies a single stage's heading and chronological rows.
+// GroupOptions supplies a single stage's heading and chronological rows.
 // FollowingText becomes true when user-facing assistant prose arrives after
 // the stage. Reading protects an expanded child. Reveal brings an actionable
 // request or newly opened result into view and protects it while outstanding.
 // Disable the group via native Element.Disabled on the returned element or an
 // ancestor, and control reduced motion via theme.WithReducedMotion or motion.Adopt.
-type ToolGroupOptions struct {
+type GroupOptions struct {
 	// Header configures the parent summary ToolCall rendered at the top of the group.
-	Header ToolCallOptions
-	// Style selects unified-container (ToolGroupContained, default) or
-	// separated-cards (ToolGroupSeparated) framing.
-	Style ToolGroupStyle
+	Header Options
+	// Style selects unified-container (GroupContained, default) or
+	// separated-cards (GroupSeparated) framing.
+	Style GroupStyle
 	// FailureText optionally surfaces a localized failure summary (such as
 	// "1 failed") in danger ink on the collapsed header and tints the settled
 	// group dot red without framing the whole group header in red.
@@ -135,19 +135,19 @@ type ToolGroupOptions struct {
 	Rows func()
 	// Filters returns nonempty categories in host-defined display order. Rows
 	// uses state.Includes for each chronological row.
-	Filters func() []ToolGroupFilter
+	Filters func() []GroupFilter
 	// FilterLabel overrides the accessible label for the category filter toolbar.
 	FilterLabel prop.Text
 	// MoreLabel overrides the label for the category filter overflow button.
 	MoreLabel prop.Text
 }
 
-// ToolGroup presents a parent heading and chronological child rows.
+// Group presents a parent heading and chronological child rows.
 // A new stage opens as rows arrive and folds once when the next prose starts.
 // A manually reopened group, an active reader or an outstanding request keeps
-// its place when that boundary is crossed. If state is nil, ToolGroup returns
+// its place when that boundary is crossed. If state is nil, Group returns
 // the zero ui.Element.
-func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
+func Group(state *GroupState, o GroupOptions) ui.Element {
 	if state == nil {
 		return ui.Element{}
 	}
@@ -164,7 +164,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		s.MinWidth(0),
 	).Role(ui.RoleGroup)
 	tokens := paintutil.ObserveTheme(root)
-	hostDisabled, syncDisabled := observeHostDisabled(root)
+	hostDisabled, syncDisabled := mount.ObserveHostDisabled(root)
 	env := newToolActivity(c, root, tokens, hostDisabled, syncDisabled, reduced)
 	winHidden := env.winHidden
 	dirReader := mount.WatchDirection(c, root)
@@ -184,14 +184,14 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		moreOpen  bool
 		unavail   bool
 		revealIDs []string
-		filters   []ToolGroupFilter
+		filters   []GroupFilter
 	}
 	readers.WatchFunc(func() *groupSyncSnap {
 		var revealIDs []string
 		if o.RevealIDs != nil {
 			revealIDs = slices.Clone(o.RevealIDs())
 		}
-		var filters []ToolGroupFilter
+		var filters []GroupFilter
 		if o.Filters != nil {
 			filters = slices.Clone(o.Filters())
 		}
@@ -329,7 +329,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 	if hasFilters {
 		hasActiveFilters = ui.NewMemo(func() bool { return hasPopulatedFilters(o.Filters()) })
 	}
-	separated := o.Style == ToolGroupSeparated
+	separated := o.Style == GroupSeparated
 	headMode := cardcore.HeadGroupContained
 	if separated {
 		headMode = cardcore.HeadGroupSeparated

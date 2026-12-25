@@ -1,4 +1,4 @@
-package card
+package toolcall
 
 import (
 	s "github.com/egoist/mygo/style"
@@ -201,7 +201,7 @@ func (m *toolHeaderMotion) bindText(
 }
 
 func mountToolHeaderActivity(
-	head ui.Element, o *ToolCallOptions, activityOnParent bool, hsMemo ui.Reader[*cardcore.HeaderState],
+	head ui.Element, o *Options, activityOnParent bool, hsMemo ui.Reader[*cardcore.HeaderState],
 	visualBusyMemo ui.Reader[bool], env toolCallActivityEnv,
 ) {
 	if o.RecapBeam != nil {

@@ -712,8 +712,6 @@ var optionalNilStateRenderers = map[string]string{
 	"calendar.DateRangePicker":           "Omits the date-range trigger while there is no field state.",
 	"calendar.DateReel":                  "Keeps fallback date state on the mounted wheel card.",
 	"calendar.DateReelPicker":            "Keeps fallback picker state on the mounted trigger.",
-	"card.Recap":                         "Omits the recap while there is no disclosure state.",
-	"card.ToolGroup":                     "Omits the group while its caller-owned model is unavailable.",
 	"chart.BarChart":                     "Omits the chart while there is no trend state.",
 	"chart.Sparkline":                    "Shows a static chart without point scrubbing.",
 	"checklist.TodoPopover":              "Omits the checklist trigger while there is no task state.",
@@ -770,6 +768,8 @@ var optionalNilStateRenderers = map[string]string{
 	"taskmonitor.Popover":                "Omits the popup when there is no task-monitor state.",
 	"terrain.ActivityTerrain":            "Omits the stage while there is no terrain state.",
 	"toolbar.Toolbar":                    "Keeps fallback overflow and focus state on the mounted toolbar.",
+	"toolcall.Group":                     "Omits the group while its caller-owned model is unavailable.",
+	"toolcall.Recap":                     "Omits the recap while there is no disclosure state.",
 	"treetable.CollectionView":           "Retains the collection chrome and omits tree rows without a model.",
 	"treetable.TreeTable":                "Omits the table while there is no tree state.",
 }

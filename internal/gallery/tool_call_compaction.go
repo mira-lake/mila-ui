@@ -9,9 +9,9 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // These are the last reported context usage before the compact request and the
@@ -68,7 +68,7 @@ func (r *compactionReplay) render(width float32, m inventoryMaterial, prefs *too
 		return delay
 	})
 	running := ui.NewMemo(func() bool { return elapsedTime.Get() < duration })
-	r.reading.render(prefs, running.Get, func(busy bool) card.ToolCallOptions {
+	r.reading.render(prefs, running.Get, func(busy bool) toolcall.Options {
 		return compactionOptions(width, record.Before, record.After, duration, busy, prefs, func() { r.restart = true; tick() })
 	}, elapsedTime.Get)
 }
@@ -78,7 +78,7 @@ type compactionDisclosure struct {
 	running bool
 }
 
-func (d *compactionDisclosure) render(prefs *toolCallIconSettings, busy func() bool, options func(bool) card.ToolCallOptions, elapsed func() time.Duration) {
+func (d *compactionDisclosure) render(prefs *toolCallIconSettings, busy func() bool, options func(bool) toolcall.Options, elapsed func() time.Duration) {
 	open := toolOpen(&d.open)
 	ui.Watch(busy, func(on, _ bool) {
 		if d.running && !on {
@@ -86,7 +86,7 @@ func (d *compactionDisclosure) render(prefs *toolCallIconSettings, busy func() b
 		}
 		d.running = on
 	})
-	o := toolReceipt(func() card.ToolCallOptions { return options(busy()) })
+	o := toolReceipt(func() toolcall.Options { return options(busy()) })
 	o.Detail = func() {
 		ui.DynamicOn(busy, func(running bool) {
 			if body := options(running).Detail; body != nil {
@@ -98,10 +98,10 @@ func (d *compactionDisclosure) render(prefs *toolCallIconSettings, busy func() b
 	prefs.mountToolCall("system", open, o)
 }
 
-func compactionOptions(width float32, before, after int, elapsed time.Duration, running bool, prefs *toolCallIconSettings, onReplay func()) card.ToolCallOptions {
+func compactionOptions(width float32, before, after int, elapsed time.Duration, running bool, prefs *toolCallIconSettings, onReplay func()) toolcall.Options {
 	c := ui.Current()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
-	o := card.ToolCallOptions{
+	o := toolcall.Options{
 		NameWidth: width, Name: prop.Str(text("callHeadCompactName")),
 		Icon: icons.Layers(), BusyIconAccent: prefs.readBusyAccent, CompactionField: prop.True,
 		Summary: prop.Str(compactionShort(before) + " → " + compactionShort(after)), Status: prop.Str(text("callDone")), Succeeded: prop.Flag(!running),
