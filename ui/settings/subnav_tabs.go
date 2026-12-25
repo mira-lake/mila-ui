@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -410,13 +411,13 @@ func renderSubNavTab(m *subNavMount, itemID string) {
 				if !active {
 					if vert {
 						attrs = append(attrs,
-							s.Hover(s.Background(tok.RestingSurface(tok.Action.GhostHover))),
-							s.Pressed(s.Background(tok.RestingSurface(tok.Action.GhostPressed))),
+							s.Hover(s.Background(tok.Action.GhostHover)),
+							s.Pressed(s.Background(tok.Action.GhostPressed)),
 						)
 					} else {
 						attrs = append(attrs,
-							s.Hover(s.Background(tok.RestingSurface(tok.Surface.Hover))),
-							s.Pressed(s.Background(tok.RestingSurface(tok.Surface.Pressed))),
+							s.Hover(s.Background(tok.Surface.Hover)),
+							s.Pressed(s.Background(tok.Surface.Pressed)),
 						)
 					}
 				}
@@ -631,12 +632,8 @@ func bindSubNavTabOverlay(
 		}
 
 		var perimeter s.Color
-		if !dis && tok.Traits.StrokeElevation && (vert || !active) {
-			if pressed.Peek() {
-				perimeter = tok.Action.GhostBorderPressed
-			} else if tabHovered.Peek() {
-				perimeter = tok.Action.GhostBorderHover
-			}
+		if !dis && (vert || !active) {
+			perimeter = buttonface.ResolveActionFace(tok, buttonface.Quiet, false, false, dis, tabHovered.Peek(), pressed.Peek()).Border
 		}
 		if perimeter.A != 0 {
 			p.Border(r, paintutil.Color(p.Theme(), perimeter), theme.BorderWidthBase, tabRadius)

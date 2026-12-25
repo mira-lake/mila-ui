@@ -208,12 +208,8 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 	trigBusyFn := func() bool {
 		return prop.ReadBool(o.Trigger.Style.Busy)
 	}
-	variantFn := func() buttonpkg.Variant {
-		return o.Trigger.Style.Variant
-	}
 
 	popupOpen := ui.NewSignal(false).OwnedWrite()
-	hoveredSig := ui.NewSignal(false).OwnedWrite()
 	alive := true
 	desiredPopupOpen := false
 	closedByAction := false
@@ -255,23 +251,18 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 		if !alive {
 			return
 		}
-		if hoveredSig.Peek() != in {
-			hoveredSig.Set(in)
-		}
 		if hover != nil {
 			hover.setAnchorOver(in)
 		}
 	})
 
-	if o.TriggerIdentity == nil {
-		styleBlackMenuTrigger(trigger, host.tokens, variantFn, popupOpen, unavailMemo, hoveredSig)
-	} else {
+	if o.TriggerIdentity != nil {
 		styleIdentityTrigger(trigger, host.tokens, func() MenuIdentity {
 			if id := o.TriggerIdentity(); id != nil {
 				return *id
 			}
 			return MenuIdentity{}
-		}, o.Label, o.Trigger.Style, popupOpen, unavailMemo, hoveredSig)
+		}, o.Label, o.Trigger.Style, popupOpen, unavailMemo)
 	}
 
 	anchorAvail := func() bool {

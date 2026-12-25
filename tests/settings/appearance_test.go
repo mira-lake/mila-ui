@@ -86,14 +86,14 @@ func TestOLEDModifiedInactiveTabPaintsDotAndPerimeter(t *testing.T) {
 	x, y := r.X+r.W/2, r.Y+r.H/2
 	edgeX, edgeY := int(x), int(r.Y)
 	dotX, dotY := int(r.X+r.W-6), int(r.Y+7)
-	check := func(state string, wantEdge s.Color) {
+	check := func(state string, wantFill s.Color) {
 		t.Helper()
 		h.Frame()
 		img := h.Image()
 		edge := img.RGBAAt(edgeX, edgeY)
 		dot := img.RGBAAt(dotX, dotY)
-		if want := (color.RGBA{R: wantEdge.R, G: wantEdge.G, B: wantEdge.B, A: wantEdge.A}); edge != want {
-			t.Errorf("%s perimeter pixel = %v, want %v", state, edge, want)
+		if want := (color.RGBA{R: wantFill.R, G: wantFill.G, B: wantFill.B, A: wantFill.A}); edge != want {
+			t.Errorf("%s fill pixel = %v, want borderless %v", state, edge, want)
 		}
 		mark := tok.Selection.Mark
 		if want := (color.RGBA{R: mark.R, G: mark.G, B: mark.B, A: mark.A}); dot != want {
@@ -101,9 +101,9 @@ func TestOLEDModifiedInactiveTabPaintsDotAndPerimeter(t *testing.T) {
 		}
 	}
 	h.MoveTo(ui.Point{X: x, Y: y})
-	check("hovered", tok.Action.GhostBorderHover)
+	check("hovered", tok.Surface.Hover)
 	h.Press(ui.Point{X: x, Y: y}, 0)
-	check("pressed", tok.Action.GhostBorderPressed)
+	check("pressed", tok.Surface.Pressed)
 }
 
 func TestSettingsSemanticAppearance(t *testing.T) {
@@ -230,8 +230,12 @@ func TestSettingsSemanticAppearance(t *testing.T) {
 				h.MoveTo(ui.Point{X: tab.X + tab.W/2, Y: tab.Y + tab.H/2})
 				h.Frame()
 				if mode == theme.AppearanceBlack {
-					assertPixel("unselected OLED hover perimeter", tabX, tabY, tok.Action.GhostBorderHover)
-					assertPixel("unselected OLED hover face", tabX, tabY+5, tok.Surface.Canvas)
+					if highContrast {
+						assertPixel("unselected OLED HC hover perimeter", tabX, tabY, tok.Action.GhostBorderHover)
+					} else {
+						assertPixel("unselected OLED borderless hover top edge", tabX, tabY, tok.Surface.Hover)
+					}
+					assertPixel("unselected OLED hover face", tabX, tabY+5, tok.Surface.Hover)
 				} else {
 					assertPixel("unselected tab hover face", tabX, tabY+5, theme.Composite(tok.Surface.Hover, tok.Surface.Base))
 				}

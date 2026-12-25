@@ -7,7 +7,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -293,22 +292,11 @@ func styleMenuItemReactive(
 			attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent))
 		}
 		if pressed == nil && !dis {
-			down := s.Background(tok.Surface.Pressed)
-			if pal.StrokeElevation {
-				if res.DrawStroke {
-					attrs = append(attrs, theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Border.Strong))
-				}
-				down = theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Selection.Border)
-			}
-			attrs = append(attrs, s.Pressed(down))
+			attrs = append(attrs, s.Pressed(s.Background(tok.Surface.Pressed)))
 		}
 		// Keep pointer feedback when the keyboard moves focus to another row.
 		if separateFocus && !hi && !pr {
-			hover := s.Background(tok.InteractiveSurface(sel, true, false))
-			if pal.StrokeElevation {
-				hover = theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Border.Subtle)
-			}
-			attrs = append(attrs, s.Hover(hover))
+			attrs = append(attrs, s.Hover(s.Background(tok.InteractiveSurface(sel, true, false))))
 		}
 		if extraStyle != nil {
 			if ex := extraStyle(tok, res); ex != (s.Attr{}) {
@@ -316,59 +304,5 @@ func styleMenuItemReactive(
 			}
 		}
 		return s.Of(attrs...)
-	}))
-}
-
-func styleBlackMenuTrigger(trigger ui.Element, tokens ui.Reader[*theme.Tokens], readVariant func() button.Variant, open, disabled, hovered ui.Reader[bool]) {
-	if !trigger.Valid() {
-		return
-	}
-	pressedSig := trackItemPressed(trigger)
-	if hovered == nil {
-		hoveredSig := ui.NewSignal(false).OwnedWrite()
-		alive := true
-		ui.OnCleanup(func() { alive = false })
-		trigger.OnHover(func(in bool) {
-			if alive {
-				hoveredSig.Set(in)
-			}
-		})
-		hovered = hoveredSig
-	}
-
-	ui.Watch(func() bool {
-		tok := tokens.Get()
-		v := readVariant()
-		return tok.Traits.StrokeElevation && (v == button.Neutral || v == button.Quiet)
-	}, func(oled, prev bool) {
-		if trigger.Valid() && oled {
-			trigger.FocusRing(false)
-		} else if trigger.Valid() && prev && !oled {
-			trigger.FocusRing(true)
-		}
-	})
-
-	trigger.Style(s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		v := readVariant()
-		isNeutralOrQuiet := v == button.Neutral || v == button.Quiet
-		dis := readers.Flag(disabled)
-		activeOrFocus := readers.Flag(open) || pressedSig.Get() || trigger.FocusVisible()
-		border, applyBorder, clearFace := menucore.ResolveOLEDTriggerBorder(
-			tok.Traits.StrokeElevation,
-			isNeutralOrQuiet,
-			dis,
-			activeOrFocus,
-			hovered.Get(),
-			toRGBA8(tok.Focus.Ring),
-			toRGBA8(tok.Border.Strong),
-		)
-		if !clearFace {
-			return s.Attr{}
-		}
-		if applyBorder {
-			return s.Of(s.Background(s.Transparent), s.BorderColor(fromRGBA8(border)))
-		}
-		return s.Background(s.Transparent)
 	}))
 }

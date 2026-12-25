@@ -587,11 +587,17 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 				for _, pr := range []bool{false, true} {
 					for _, dis := range []bool{false, true} {
 						st := ResolveItemStyle(&pal.ItemStylePalette, sel, hi, pr, dis)
-						if cfg.oled && !dis && (hi || pr) && !st.DrawStroke {
-							t.Fatalf("%s: expected OLED stroke", cfg.name)
+						if st.DrawStroke {
+							t.Fatalf("%s: unexpected stroke border on menu item", cfg.name)
 						}
-						if cfg.oled && st.Fill != pal.SurfaceCanvas {
-							t.Fatalf("%s: OLED fill must stay pure canvas", cfg.name)
+						if cfg.oled && !sel && (dis || (!hi && !pr)) && st.Fill != pal.SurfaceCanvas {
+							t.Fatalf("%s: OLED resting/disabled fill must stay pure canvas, got %+v", cfg.name, st.Fill)
+						}
+						if cfg.oled && !dis && !sel && hi && !pr && st.Fill != pal.SurfaceHover {
+							t.Fatalf("%s: OLED highlighted fill = %+v, want SurfaceHover %+v", cfg.name, st.Fill, pal.SurfaceHover)
+						}
+						if cfg.oled && !dis && !sel && pr && st.Fill != pal.SurfacePressed {
+							t.Fatalf("%s: OLED pressed fill = %+v, want SurfacePressed %+v", cfg.name, st.Fill, pal.SurfacePressed)
 						}
 						vis := ResolveEntryVisuals(&pal.EntryVisualPalette, st, EntryVisualInput{
 							Selected: sel, Highlighted: hi, Pressed: pr, Disabled: dis,
@@ -630,6 +636,14 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 			v := ResolveEntryVisuals(&pal.EntryVisualPalette, stHi, in)
 			if v.Foreground.A == 0 {
 				t.Fatalf("%s: empty foreground for %+v", cfg.name, in)
+			}
+			if cfg.oled && in.Highlighted {
+				if v.Fill != pal.SurfaceHover {
+					t.Fatalf("oled highlighted entry fill = %+v, want neutral SurfaceHover %+v (in=%+v)", v.Fill, pal.SurfaceHover, in)
+				}
+				if in.Danger && (v.Foreground != pal.ActionDangerText || v.IconColor != pal.ActionDangerText) {
+					t.Fatalf("oled danger entry must retain ActionDangerText ink and icon: fg=%+v icon=%+v", v.Foreground, v.IconColor)
+				}
 			}
 		}
 
@@ -742,22 +756,6 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 				t.Fatalf("switch thumb WCAG contrast flat=%v pos=%.2f = %.2f < 3.0", flat, pos, cr)
 			}
 		}
-	}
-
-	if _, apply, clear := ResolveOLEDTriggerBorder(false, true, false, true, false, lightPal.FocusRing, lightPal.BorderStrong); apply || clear {
-		t.Fatal("non-OLED must not alter trigger")
-	}
-	if _, apply, clear := ResolveOLEDTriggerBorder(true, true, true, true, true, lightPal.FocusRing, lightPal.BorderStrong); apply || !clear {
-		t.Fatal("disabled OLED trigger should clear face only")
-	}
-	if b, apply, clear := ResolveOLEDTriggerBorder(true, true, false, true, false, lightPal.FocusRing, lightPal.BorderStrong); !apply || !clear || b != lightPal.FocusRing {
-		t.Fatal("active OLED trigger should use FocusRing")
-	}
-	if b, apply, clear := ResolveOLEDTriggerBorder(true, true, false, false, true, lightPal.FocusRing, lightPal.BorderStrong); !apply || !clear || b != lightPal.BorderStrong {
-		t.Fatal("hovered OLED trigger should use BorderStrong")
-	}
-	if _, apply, clear := ResolveOLEDTriggerBorder(true, true, false, false, false, lightPal.FocusRing, lightPal.BorderStrong); apply || !clear {
-		t.Fatal("resting OLED trigger should clear face without overriding border")
 	}
 
 	if ink := ResolveFooterIconInk(&lightPal.ItemStylePalette, lightPal.SurfaceOverlay, false, true); ink.A == 0 {

@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -820,10 +821,8 @@ func tabVariantChromeAttr(v Variant, tok theme.Tokens, accent s.Color, on, hover
 		case on:
 			edge = selectedTabEdge(tok, accent)
 			shadow = tok.Shadow.Subtle.Attr()
-		case pressed:
-			edge = tok.Action.GhostBorderPressed
-		case hovered && tok.Selection.Outline.A != 0:
-			edge = tok.Action.GhostBorderHover
+		case hovered || pressed:
+			edge = buttonface.ResolveActionFace(&tok, buttonface.Quiet, false, false, disabled, hovered, pressed).Border
 		}
 		return s.Of(
 			s.Radius(radius),
