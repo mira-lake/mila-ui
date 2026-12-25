@@ -505,12 +505,29 @@ func newTreeSnapshotMemo(nodes readers.List[TreeSelectNode]) (*ui.Memo[*treeSnap
 	return m, readRaw
 }
 
+const minimalFlushLeadingOutset float32 = 6
+
+func minimalVisualRect(r ui.Rect, flushLeading, rtl bool) ui.Rect {
+	if !flushLeading {
+		return r
+	}
+	if rtl {
+		r.W += minimalFlushLeadingOutset
+		return r
+	}
+	outset := min(minimalFlushLeadingOutset, max(0, r.X))
+	r.X -= outset
+	r.W += outset
+	return r
+}
+
 func attachMinimalOutline(
 	host ui.Element,
 	tokens ui.Reader[*theme.Tokens],
 	ro *resolvedSelectOpts,
 	readFocused func() bool,
 	dis *pickerDisabled,
+	rtl ui.Reader[bool],
 ) {
 	canvas, ok := paintutil.PassiveCanvas(host, passiveOutlineStyle)
 	if !ok {
@@ -530,7 +547,7 @@ func attachMinimalOutline(
 		}
 		edge = paintutil.Color(p.Theme(), edge)
 		w := max(theme.BorderWidthBase, tok.Focus.Width)
-		p.Border(r, edge, w, tok.Radius.Control)
+		p.Border(minimalVisualRect(r, ro.flushLeading, rtl.Peek()), edge, w, tok.Radius.Control)
 	})
 
 	type focusOutlineSnap struct {
@@ -547,6 +564,9 @@ func attachMinimalOutline(
 		}
 		if dis.Get() {
 			bits |= 4
+		}
+		if rtl.Get() {
+			bits |= 8
 		}
 		return focusOutlineSnap{
 			stamp: paintutil.TokenStamp(tokens.Get()),

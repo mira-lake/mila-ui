@@ -354,26 +354,44 @@ func renderTextPanelBody(
 		})
 	})
 
-	// Optional busy indicator row.
+	// Optional busy indicator row. Reserve its height while BusyText is configured
+	// so entering and leaving busy state does not shift helper or footer actions.
 	if t.opts.Busy != nil && t.opts.BusyText != nil {
-		showBusyRow := ui.NewMemo(func() bool {
-			return busyMemo.Get() && prop.ReadText(t.opts.BusyText) != ""
+		hasBusyText := ui.NewMemo(func() bool {
+			return prop.ReadText(t.opts.BusyText) != ""
 		})
-		ui.Show(showBusyRow, func() {
-			ui.Row().Style(
-				s.Width(s.Fill),
-				s.Align(s.Center),
-				s.Gap(6),
-			).Children(func() {
-				spinner.Spinner(spinner.Options{
-					Size:  spinner.XSmall,
-					Color: func() s.Color { return d.tokens.Get().Action.Primary },
-				}).AccessHidden(true).Style(s.NoShrink(true))
-				ui.Text(t.opts.BusyText).Style(
-					s.SingleLine(true),
-					s.MinWidth(0),
-					paintutil.Caption(d.tokens),
+		showBusyRow := ui.NewMemo(func() bool {
+			return busyMemo.Get() && hasBusyText.Get()
+		})
+		ui.Show(hasBusyText, func() {
+			slot := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
+			slot.Children(func() {
+				row := ui.Row().Hidden(func() bool { return !showBusyRow.Get() }).Style(
+					s.Width(s.Fill),
+					s.Align(s.Center),
+					s.Gap(6),
 				)
+				row.Children(func() {
+					ui.Box().Style(
+						s.Size(s.Px(float32(spinner.XSmall)), s.Px(float32(spinner.XSmall))),
+						s.NoShrink(true),
+						s.Align(s.Center),
+						s.Justify(s.Center),
+					).AccessHidden(true).Children(func() {
+						ui.Show(showBusyRow, func() {
+							spinner.Spinner(spinner.Options{
+								Size:  spinner.XSmall,
+								Color: func() s.Color { return d.tokens.Get().Action.Primary },
+							}).AccessHidden(true).Style(s.NoShrink(true))
+						})
+					})
+					ui.Text(t.opts.BusyText).Style(
+						s.SingleLine(true),
+						s.MinWidth(0),
+						paintutil.Caption(d.tokens),
+					)
+				})
+				slot.Measure(row.MeasureWithin)
 			})
 		})
 	}
