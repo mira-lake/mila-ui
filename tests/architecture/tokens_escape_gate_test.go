@@ -1,15 +1,21 @@
 package architecture_test
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
+	"path"
 	"slices"
 	"strings"
 	"testing"
 )
 
-const themeStylePath = "github.com/egoist/mygo/style"
+const (
+	themeStylePath            = "github.com/egoist/mygo/style"
+	ruleEscapingTokensCapture = "escaping_tokens_capture"
+)
 
 // Follow local aliases of registrations and callback literals. Leave arbitrary
 // function calls alone: a factory's arguments run before registration.
@@ -169,6 +175,116 @@ func themeCallback(f productionFile, call *ast.CallExpr, arg int) themeCallbackK
 	return immediateThemeCall
 }
 
+type tokenUseKind uint8
+
+const (
+	tokenUseUnrelated tokenUseKind = iota
+	tokenUseOverwrite
+	tokenUseEquality
+	tokenUseEscape
+)
+
+func selectionTraversesTokenSnapshot(sel *types.Selection) bool {
+	if sel == nil || len(sel.Index()) <= 1 {
+		return false
+	}
+	cur := sel.Recv()
+	for _, fieldIdx := range sel.Index()[:len(sel.Index())-1] {
+		u := types.Unalias(cur)
+		if ptr, ok := u.(*types.Pointer); ok {
+			u = types.Unalias(ptr.Elem())
+		}
+		st, ok := u.Underlying().(*types.Struct)
+		if !ok || fieldIdx < 0 || fieldIdx >= st.NumFields() {
+			return false
+		}
+		cur = st.Field(fieldIdx).Type()
+		if tokenSnapshot(cur) {
+			return true
+		}
+	}
+	return false
+}
+
+func classifyTokenCaptureUse(f productionFile, v *types.Var, id *ast.Ident, parents []ast.Node) tokenUseKind {
+	var cur ast.Expr = id
+	curType := v.Type()
+	parentIdx := len(parents) - 1
+
+	// When the captured variable is a container rather than *theme.Tokens itself,
+	// follow struct field selections to filter out accesses to unrelated fields
+	// while retaining whole-value escapes (method receivers, args, returns) and
+	// any path reaching a token snapshot.
+	if !tokenSnapshot(curType) {
+		for parentIdx >= 0 {
+			switch p := parents[parentIdx].(type) {
+			case *ast.ParenExpr:
+				cur = p
+				parentIdx--
+				continue
+			case *ast.StarExpr:
+				cur = p
+				if t := f.info.TypeOf(p); t != nil {
+					curType = t
+				}
+				parentIdx--
+				continue
+			case *ast.SelectorExpr:
+				if p.X != cur {
+					goto doneFields
+				}
+				sel := f.info.Selections[p]
+				if sel == nil || sel.Kind() != types.FieldVal {
+					goto doneFields
+				}
+				if selectionTraversesTokenSnapshot(sel) {
+					return tokenUseEscape
+				}
+				cur = p
+				if t := f.info.TypeOf(p); t != nil {
+					curType = t
+				}
+				parentIdx--
+				if tokenSnapshot(curType) {
+					return tokenUseEscape
+				}
+				continue
+			}
+			break
+		}
+	doneFields:
+		if !capturesTokens(curType) {
+			return tokenUseUnrelated
+		}
+	}
+
+	// Skip enclosing parentheses around the direct variable reference when
+	// classifying dynamic deduplication cache comparisons and overwrites.
+	expr := cur
+	idx := parentIdx
+	for idx >= 0 {
+		if p, ok := parents[idx].(*ast.ParenExpr); ok {
+			expr = p
+			idx--
+			continue
+		}
+		break
+	}
+	if cur == id && idx >= 0 {
+		switch p := parents[idx].(type) {
+		case *ast.AssignStmt:
+			if p.Tok == token.ASSIGN && slices.Contains(p.Lhs, expr) {
+				return tokenUseOverwrite
+			}
+		case *ast.BinaryExpr:
+			if (p.Op == token.EQL || p.Op == token.NEQ) && (p.X == expr || p.Y == expr) {
+				return tokenUseEquality
+			}
+		}
+	}
+	return tokenUseEscape
+}
+
 // Inspect directly registered closures. Tokens hidden behind interfaces or
 // nested aggregates require separate analysis.
 func retainedTokenUses(f productionFile) []*ast.Ident {
@@ -200,10 +316,17 @@ func retainedTokenUses(f productionFile) []*ast.Ident {
 			}
 		}
 	}
+	type varUseSummary struct {
+		firstHit  *ast.Ident
+		hasEscape bool
+		hasEq     bool
+		hasWrite  bool
+	}
 	var hits []*ast.Ident
 	for _, lit := range callbacks {
-		seen := map[*types.Var]bool{}
-		ast.Inspect(lit.Body, func(n ast.Node) bool {
+		order := []*types.Var{}
+		byVar := map[*types.Var]*varUseSummary{}
+		ast.PreorderStack(lit.Body, nil, func(n ast.Node, parents []ast.Node) bool {
 			if nested, ok := n.(*ast.FuncLit); ok && retained[nested] {
 				return false
 			}
@@ -212,15 +335,44 @@ func retainedTokenUses(f productionFile) []*ast.Ident {
 				return true
 			}
 			v, ok := f.info.Uses[id].(*types.Var)
-			if !ok || seen[v] || v.IsField() || v.Pkg() == nil || v.Parent() == v.Pkg().Scope() || v.Pos() >= lit.Pos() && v.Pos() < lit.End() {
+			if !ok || v.IsField() || v.Pkg() == nil || v.Parent() == v.Pkg().Scope() || v.Pos() >= lit.Pos() && v.Pos() < lit.End() {
 				return true
 			}
-			if capturesTokens(v.Type()) {
-				seen[v] = true
-				hits = append(hits, id)
+			if !capturesTokens(v.Type()) {
+				return true
+			}
+			kind := classifyTokenCaptureUse(f, v, id, parents)
+			if kind == tokenUseUnrelated {
+				return true
+			}
+			sum := byVar[v]
+			if sum == nil {
+				sum = &varUseSummary{}
+				byVar[v] = sum
+				order = append(order, v)
+			}
+			switch kind {
+			case tokenUseEscape:
+				sum.hasEscape = true
+				if sum.firstHit == nil {
+					sum.firstHit = id
+				}
+			case tokenUseEquality:
+				sum.hasEq = true
+				if sum.firstHit == nil {
+					sum.firstHit = id
+				}
+			case tokenUseOverwrite:
+				sum.hasWrite = true
 			}
 			return true
 		})
+		for _, v := range order {
+			sum := byVar[v]
+			if sum.hasEscape || (sum.hasEq && !sum.hasWrite) {
+				hits = append(hits, sum.firstHit)
+			}
+		}
 	}
 	return hits
 }
@@ -233,12 +385,31 @@ func tokenSnapshot(t types.Type) bool {
 }
 
 func capturesTokens(t types.Type) bool {
+	return capturesTokensSeen(t, map[types.Type]bool{})
+}
+
+func capturesTokensSeen(t types.Type, seen map[types.Type]bool) bool {
+	if t == nil {
+		return false
+	}
 	if tokenSnapshot(t) {
 		return true
 	}
-	if st, ok := t.Underlying().(*types.Struct); ok {
+	u := types.Unalias(t)
+	if seen[u] {
+		return false
+	}
+	seen[u] = true
+	if ptr, ok := u.(*types.Pointer); ok {
+		return capturesTokensSeen(ptr.Elem(), seen)
+	}
+	const reactive = "github.com/egoist/mygo/internal/reactive"
+	if namedType(u, reactive, "Signal") || namedType(u, reactive, "Memo") {
+		return false
+	}
+	if st, ok := u.Underlying().(*types.Struct); ok {
 		for field := range st.Fields() {
-			if tokenSnapshot(field.Type()) {
+			if capturesTokensSeen(field.Type(), seen) {
 				return true
 			}
 		}
@@ -247,18 +418,22 @@ func capturesTokens(t types.Type) bool {
 }
 
 func TestNoEscapingTokensCapture(t *testing.T) {
-	src, err := uiSourceFiles()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, f := range productionFiles(t) {
-		if f.info == nil || !(isPublicRelPath(name) || applicationPackage(name)) {
+	fset := productionFileSet(t)
+	files := productionFiles(t)
+	counts := map[string]int{}
+	details := map[string][]string{}
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		f := files[name]
+		if f.info == nil || !(isPublicRelPath(name) || strings.HasPrefix(name, "internal/uishared/") || applicationPackage(name)) {
 			continue
 		}
+		pkg := path.Dir(name)
 		for _, id := range retainedTokenUses(f) {
-			t.Errorf("%s:%d: retained callback captures %s", name, src.fset.Position(id.Pos()).Line, id.Name)
+			counts[pkg]++
+			details[pkg] = append(details[pkg], fmt.Sprintf("%s %s", posLabel(fset, name, id.Pos()), id.Name))
 		}
 	}
+	checkCountRatchet(t, ruleEscapingTokensCapture, counts, details)
 }
 
 func TestRetainedTokenFixtures(t *testing.T) {
@@ -362,5 +537,97 @@ func TestRetainedTokenCallbackReassignment(t *testing.T) {
 				t.Fatalf("retained captures = %d, want %d", got, test.want)
 			}
 		})
+	}
+}
+
+func TestRetainedTokenNestedAndPointerFixtures(t *testing.T) {
+	f := appearanceFixture(t, `import (
+ sdk "github.com/egoist/mygo/ui"
+ s "github.com/egoist/mygo/style"
+ th "github.com/mira-lake/mila-ui/ui/theme"
+)
+ type leaf struct { tok *th.Tokens }
+ type outer struct { inner *leaf }
+ type cycle struct { next *cycle; ink s.Color }
+ type leafAlias = *leaf
+ type reactiveBox struct { sig *sdk.Signal[*th.Tokens]; memo *sdk.Memo[*leaf] }
+ func check(e sdk.Element, p *leaf, nested outer, alias leafAlias, safe *cycle, box *reactiveBox) {
+  e.OnClick(func() {
+   _ = p
+   _ = nested
+   _ = alias
+   _ = safe
+   _ = box
+  })
+ }`)
+	var names []string
+	for _, id := range retainedTokenUses(f) {
+		names = append(names, id.Name)
+	}
+	if got, want := strings.Join(names, ","), "p,nested,alias"; got != want {
+		t.Fatalf("captures = %s, want %s", got, want)
+	}
+}
+
+func TestRetainedTokenFieldPathAndDedupFixtures(t *testing.T) {
+	f := appearanceFixture(t, `import (
+ sdk "github.com/egoist/mygo/ui"
+ s "github.com/egoist/mygo/style"
+ th "github.com/mira-lake/mila-ui/ui/theme"
+)
+ type holder struct {
+  cachedTok *th.Tokens
+  count int
+  ink s.Color
+ }
+ func (h *holder) touch() {}
+ type emb struct { th.Tokens; label string }
+ func check(e sdk.Element, reader sdk.Reader[*th.Tokens], h *holder, em emb) {
+  sdk.OnCleanup(func() {
+   h.count = 0
+   h.ink = s.Color{}
+  })
+  e.Draw(func(*sdk.Painter, sdk.Rect) {
+   h.touch()
+  })
+  e.OnClick(func() {
+   _ = h.cachedTok.Text.Primary
+  })
+  e.DrawOver(func(*sdk.Painter, sdk.Rect) {
+   _ = em.label
+  })
+  e.OnChange(func() {
+   _ = em.Text.Primary
+  })
+  lastTok := reader.Peek()
+  sdk.Watch(reader.Get, func(next, _ *th.Tokens) {
+   if next == lastTok {
+    return
+   }
+   lastTok = next
+   _ = next.Text.Primary
+  })
+  staleTok := reader.Peek()
+  sdk.Watch(reader.Get, func(next, _ *th.Tokens) {
+   if next == staleTok {
+    return
+   }
+   _ = next.Text.Primary
+  })
+  leakyTok := reader.Peek()
+  sdk.Watch(reader.Get, func(next, _ *th.Tokens) {
+   if next == leakyTok {
+    return
+   }
+   leakyTok = next
+   _ = leakyTok.Text.Primary
+  })
+ }`)
+	var names []string
+	for _, id := range retainedTokenUses(f) {
+		names = append(names, id.Name)
+	}
+	if got, want := strings.Join(names, ","), "h,h,em,staleTok,leakyTok"; got != want {
+		t.Fatalf("captures = %s, want %s", got, want)
 	}
 }
