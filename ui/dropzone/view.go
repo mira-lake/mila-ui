@@ -1,6 +1,7 @@
 package dropzone
 
 import (
+	"sync"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -90,32 +91,46 @@ type Options struct {
 }
 
 var (
-	dropzoneRootBase = s.Of(
-		s.Width(s.Fill),
-		s.MinWidth(0),
-	)
-	dropzoneZoneBase = s.Of(
-		s.Width(s.Fill),
-		s.MinWidth(0),
-	)
-	dropzoneErrorRowBase = s.Of(
-		s.Direction(s.Horizontal),
-		s.Width(s.Fill),
-		s.MinWidth(0),
-		s.Padding(10, 2, 0, 2),
-		s.Gap(6),
-		s.Align(s.Start),
-	)
-	dropzoneErrorIconWrapBase = s.Of(
-		s.Padding(2, 0, 0, 0),
-		s.NoShrink(true),
-	)
-	dropzoneErrorTextBase = s.Of(
-		s.Grow(1),
-		s.MinWidth(0),
-		s.LineHeight(1.45),
-	)
+	viewStylesOnce            sync.Once
+	dropzoneRootBase          s.Attr
+	dropzoneZoneBase          s.Attr
+	dropzoneErrorRowBase      s.Attr
+	dropzoneErrorIconWrapBase s.Attr
+	dropzoneErrorTextBase     s.Attr
 )
+
+func ensureDropzoneViewStyles() {
+	viewStylesOnce.Do(func() {
+		dropzoneRootBase = s.Of(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+		)
+		dropzoneZoneBase = s.Of(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+		)
+		dropzoneErrorRowBase = s.Of(
+			s.Direction(s.Horizontal),
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Padding(10, 2, 0, 2),
+			s.Gap(6),
+			s.Align(s.Start),
+		)
+		dropzoneErrorIconWrapBase = s.Of(
+			s.Padding(2, 0, 0, 0),
+			s.NoShrink(true),
+		)
+		dropzoneErrorTextBase = s.Of(
+			s.Grow(1),
+			s.MinWidth(0),
+			s.LineHeight(1.45),
+		)
+		initPromptStyles()
+		initRowStyles()
+		initIllustrationStyles()
+	})
+}
 
 type pendingFeedback struct {
 	active       bool
@@ -224,6 +239,7 @@ func View(s *State, o Options) ui.Element {
 	if s != nil && s.core.Closed() {
 		return ui.Element{}
 	}
+	ensureDropzoneViewStyles()
 	c := ui.Current()
 	v := &dropzoneView{
 		c:             c,

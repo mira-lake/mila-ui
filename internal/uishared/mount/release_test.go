@@ -97,7 +97,7 @@ func TestCleanupDuringDispatch(t *testing.T) {
 		})
 	})
 	windowsMu.Lock()
-	wo := windows[weak.Make(c)]
+	wo := lookupWindowOwnersLocked(weak.Make(c))
 	ch = wo.inputObservers[leaf]
 	press = wo.pressObservers[host]
 	windowsMu.Unlock()
@@ -157,7 +157,7 @@ func ReleaseHosts(c *ui.Context) []ui.Element {
 	windowsMu.Lock()
 	defer windowsMu.Unlock()
 	var hosts []ui.Element
-	if wo := windows[weak.Make(c)]; wo != nil {
+	if wo := lookupWindowOwnersLocked(weak.Make(c)); wo != nil {
 		for host := range wo.releaseLeaves {
 			hosts = append(hosts, host)
 		}

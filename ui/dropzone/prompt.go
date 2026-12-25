@@ -48,6 +48,16 @@ func computePromptLabels(
 }
 
 var (
+	promptTriggerBase    s.Attr
+	promptHeadingBase    s.Attr
+	promptDescWrapBase   s.Attr
+	promptDescTextBase   s.Attr
+	promptNoteSlotBase   s.Attr
+	promptNoteSpacerBase s.Attr
+	promptNoteTextBase   s.Attr
+)
+
+func initPromptStyles() {
 	promptTriggerBase = s.Of(
 		s.Direction(s.Vertical),
 		s.Width(s.Fill),
@@ -80,13 +90,13 @@ var (
 		s.Overflow(s.Clip),
 	)
 	promptNoteSpacerBase = s.Of(s.Height(6))
-	promptNoteTextBase   = s.Of(
+	promptNoteTextBase = s.Of(
 		s.LineHeight(1.35),
 		s.TextAlign(s.Center),
 		s.SingleLine(true),
 		s.Ellipsis("\u2026"),
 	)
-)
+}
 
 func (v *dropzoneView) mountPrompt(zoneRadius *ui.Animated) {
 	rowsInside := ui.NewMemo(func() bool {

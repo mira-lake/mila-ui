@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestFileTreeFiniteDimensions(t *testing.T) {
@@ -112,5 +113,49 @@ func TestRenameWithCollapsedViewportSettlesAndResumes(t *testing.T) {
 	h.Frame()
 	if !h.Focused("Name") {
 		t.Fatal("expanded viewport did not reveal and focus the distant draft")
+	}
+}
+
+func TestErrorRowVerticalClearanceInsideFocusRing(t *testing.T) {
+	const errMsg = "Connection failed; retry."
+	st := filetree.State{
+		CWD: "/workspace",
+		Nodes: []*filetree.FileNode{
+			{ID: "src", Name: "src", Path: "/workspace/src", Directory: true, Loaded: true},
+			{ID: "docs", Name: "remote-docs", Path: "/workspace/remote-docs", Directory: true, Loaded: false},
+			{ID: "assets", Name: "assets", Path: "/workspace/assets", Directory: true, Loaded: true},
+		},
+	}
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
+			Height: 260,
+			Read: func(q filetree.FileTreeRead) {
+				st.Apply(q, nil, errMsg)
+			},
+		})
+	}, testkit.WithSize(520, 320), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	rowBefore := h.MustAccessByRole(ui.RoleTreeItem, "remote-docs")
+	h.ClickAt(rowBefore.Bounds.Center())
+	h.SettleFrames(3)
+
+	row := h.MustAccessByRole(ui.RoleTreeItem, "remote-docs")
+	errRect := h.MustFind(errMsg)
+
+	bottomGap := (row.Bounds.Y + row.Bounds.H) - (errRect.Y + errRect.H)
+	if bottomGap < 3.5 {
+		t.Fatalf("error caption too close to row bottom focus ring: row=%+v err=%+v bottomGap=%.2f (want >= 3.5)",
+			row.Bounds, errRect, bottomGap)
+	}
+	// Top padding above primary label must also leave clear room inside the 2-DIP focus ring.
+	img := h.Image()
+	tok := h.Tokens().Peek()
+	bg := testkit.ColorFromStyle(theme.Composite(tok.Selection.Surface, tok.Surface.Canvas))
+	topInnerStrip := ui.Rect{X: errRect.X, Y: row.Bounds.Y + 2, W: errRect.W, H: 2}
+	if peak := testkit.PeakContrast(img, h.PixelRect(topInnerStrip), bg); peak > 1.3 {
+		t.Fatalf("primary label crowds top focus ring in error row: topInnerStrip contrast=%.2f (row=%+v err=%+v)",
+			peak, row.Bounds, errRect)
 	}
 }

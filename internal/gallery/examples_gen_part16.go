@@ -4,6 +4,69 @@ package gallery
 
 func compiledGalleryExamplePart16(code string) (string, string, bool) {
 	switch code {
+	case "Working-05":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityClaude})`, "examples/working/activities.go", true
+	case "Working-06":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityGemini})`, "examples/working/activities.go", true
+	case "Working-07":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityRaster})`, "examples/working/activities.go", true
+	case "Working-08":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		OrbPhase:        working.OrbWorking,
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityOrb})`, "examples/working/activities.go", true
+	case "Working-09":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		OrbPhase:        working.OrbWorking,
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityParticles})`, "examples/working/activities.go", true
+	case "Working-10":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		OrbPhase:        working.OrbWorking,
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityParticleRing})`, "examples/working/activities.go", true
 	case "Working-11":
 		return `// Retain forks (ui.NewSignal(0)) on the owning host model.
 ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}

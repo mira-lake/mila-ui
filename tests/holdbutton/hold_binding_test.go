@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/holdbutton"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -227,4 +228,40 @@ func TestHoldButtonBindingChangeClearsMotion(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHoldButtonWithHoverCardEscapeCancels(t *testing.T) {
+	confirmed := ui.NewSignal(false)
+	calls := 0
+	tt := testkit.New(t, func() {
+		btn := holdbutton.Button(confirmed, "Hold", holdbutton.Options{
+			Duration:       time.Second,
+			ConfirmedLabel: prop.Str("Done"),
+			OnConfirm:      func() { calls++ },
+		})
+		hovercard.HoverCard(btn, hovercard.Options{}, func() {
+			ui.Text("Preview")
+		})
+	})
+	tt.MustFocus("Hold")
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(400 * time.Millisecond)
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(2 * time.Second)
+	tt.KeyRelease(0, ui.KeySpace)
+	if confirmed.Peek() || calls != 0 {
+		t.Fatalf("Escape failed to cancel hold when HoverCard shared anchor: confirmed=%t calls=%d", confirmed.Peek(), calls)
+	}
+
+	// A fresh hold on the same anchor after Escape cancellation must confirm normally.
+	if !tt.Focused("Hold") {
+		tt.MustFocus("Hold")
+	}
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(time.Second)
+	tt.KeyRelease(0, ui.KeySpace)
+	if !confirmed.Peek() || calls != 1 {
+		t.Fatalf("fresh hold after Escape cancel did not confirm: confirmed=%t calls=%d", confirmed.Peek(), calls)
+	}
+	requireHoldFace(t, tt, "Done", true)
 }

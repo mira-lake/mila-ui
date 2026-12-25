@@ -91,7 +91,7 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 	panel.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.Align(s.Center)).Children(func() {
 			querySlot := ui.Column().Style(s.Grow(1), s.MinWidth(0))
-			querySlot.ObserveInput(func(ev ui.InputEvent) {
+			mount.ObserveInput(querySlot, func(ev ui.InputEvent) {
 				inputHub.Dispatch(ev)
 			})
 			querySlot.Children(func() {

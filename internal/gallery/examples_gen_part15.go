@@ -4,6 +4,88 @@ package gallery
 
 func compiledGalleryExamplePart15(code string) (string, string, bool) {
 	switch code {
+	case "TextAnnotation-05":
+		return `// Outside View: add overlapping annotation.Range entries with model.Notes.Add.
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
+	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
+		Embedded: false,
+		Label:    prop.Str("Overlapping notes"),
+	})
+	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
+		OnSubmit: submitFeedback,
+	})
+})`, "examples/annotation/annotation.go", true
+	case "TextAnnotation-06":
+		return `// Retain model.Current (*ui.Signal[*annotation.Document]) and model.Notes on the window model.
+// Replacing model.Current with a newer revision disables stale feedback submission.
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+	button.Button("Load next revision", button.Options{
+		Style: button.Style{Size: button.Small, Variant: button.Neutral},
+	}).OnClick(func() {
+		model.Current.Set(model.NextDocument)
+	})
+	annotation.Reader(&model.Notes, model.Current.Get, annotation.ReaderOptions{
+		Embedded: false,
+		Label:    prop.Str("Versioned document"),
+	})
+	annotation.Review(&model.Notes, model.Current.Get, annotation.ReviewOptions{
+		OnSubmit: submitFeedback,
+	})
+})`, "examples/annotation/annotation.go", true
+	case "TextArea-01":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+textarea.TextArea(model.Value, textarea.Options{
+	Label:       prop.Str("Body text"),
+	Placeholder: prop.Str("Write release notes…"),
+	MinLines:    4,
+	MaxLines:    4,
+})`, "examples/input/textarea.go", true
+	case "TextArea-02":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+textarea.TextArea(model.Value, textarea.Options{
+	Label:       prop.Str("Body text"),
+	Placeholder: prop.Str("Write release notes…"),
+	MinLines:    3,
+	MaxLines:    8,
+})`, "examples/input/textarea.go", true
+	case "TextDiff-01":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"The new dashboard is ready. We plan to enable it for all workspaces tomorrow.",
+		"The new dashboard is ready. We plan to enable it for a few workspaces next week.",
+		textdiff.Words,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-02":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"Hello world! cafe\u0301 (NFD: U+0065 U+0301) 👨\u200d👩\u200d👧\u200d👦 🇨🇳 👍🏽",
+		"Hello worlds! café (NFC: U+00E9) 👩\u200d👩\u200d👧\u200d👦 🇬🇧 👍🏻",
+		textdiff.Characters,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
 	case "TextDiff-03":
 		return `// Compare when inputs change outside View, and retain model.Comparison.
 if model.Comparison == nil {
@@ -804,69 +886,6 @@ if hasObservation {
 		AnimateActivity: true,
 	}
 }, working.BarOptions{Activity: working.ActivityKimi})`, "examples/working/activities.go", true
-	case "Working-05":
-		return `working.Bar(func() working.BarData {
-	return working.BarData{
-		Visible:         true,
-		Status:          "Working",
-		Execution:       working.ExecutionWorking,
-		Disconnected:    false,
-		AnimateActivity: true,
-	}
-}, working.BarOptions{Activity: working.ActivityClaude})`, "examples/working/activities.go", true
-	case "Working-06":
-		return `working.Bar(func() working.BarData {
-	return working.BarData{
-		Visible:         true,
-		Status:          "Working",
-		Execution:       working.ExecutionWorking,
-		Disconnected:    false,
-		AnimateActivity: true,
-	}
-}, working.BarOptions{Activity: working.ActivityGemini})`, "examples/working/activities.go", true
-	case "Working-07":
-		return `working.Bar(func() working.BarData {
-	return working.BarData{
-		Visible:         true,
-		Status:          "Working",
-		Execution:       working.ExecutionWorking,
-		Disconnected:    false,
-		AnimateActivity: true,
-	}
-}, working.BarOptions{Activity: working.ActivityRaster})`, "examples/working/activities.go", true
-	case "Working-08":
-		return `working.Bar(func() working.BarData {
-	return working.BarData{
-		OrbPhase:        working.OrbWorking,
-		Visible:         true,
-		Status:          "Working",
-		Execution:       working.ExecutionWorking,
-		Disconnected:    false,
-		AnimateActivity: true,
-	}
-}, working.BarOptions{Activity: working.ActivityOrb})`, "examples/working/activities.go", true
-	case "Working-09":
-		return `working.Bar(func() working.BarData {
-	return working.BarData{
-		OrbPhase:        working.OrbWorking,
-		Visible:         true,
-		Status:          "Working",
-		Execution:       working.ExecutionWorking,
-		Disconnected:    false,
-		AnimateActivity: true,
-	}
-}, working.BarOptions{Activity: working.ActivityParticles})`, "examples/working/activities.go", true
-	case "Working-10":
-		return `working.Bar(func() working.BarData {
-	return working.BarData{
-		OrbPhase:        working.OrbWorking,
-		Visible:         true,
-		Status:          "Working",
-		Execution:       working.ExecutionWorking,
-		Disconnected:    false,
-		AnimateActivity: true,
-	}
-}, working.BarOptions{Activity: working.ActivityParticleRing})`, "examples/working/activities.go", true
 	}
 	return "", "", false
 }

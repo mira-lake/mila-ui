@@ -1,6 +1,7 @@
 package button_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -188,4 +189,119 @@ func TestToggleGroupSyncReenableBeforeNextLayoutAllowsActivation(t *testing.T) {
 	if !s1.Peek() {
 		t.Fatal("ToggleGroup item rejected activation after ancestor synchronously re-enabled before next layout")
 	}
+}
+
+func TestCopyButtonDescriptionNotDuplicatedAcrossStates(t *testing.T) {
+	t.Run("standard-and-icon-only", func(t *testing.T) {
+		disabled := ui.NewSignal(false)
+		tt := testkit.New(t, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Padding(24), s.Gap(12), s.Align(s.Start)).Children(func() {
+				button.CopyButton("Copy snippet", "payload", button.CopyButtonOptions{
+					Style: button.Style{Size: button.Small, Variant: button.Quiet},
+				}).Disabled(disabled)
+				button.CopyButton("Copy message", "payload", button.CopyButtonOptions{
+					Style: button.Style{Size: button.Compact, Variant: button.Quiet, IconOnly: true},
+				}).Disabled(disabled)
+			})
+		}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		for _, name := range []string{"Copy snippet", "Copy message"} {
+			btn := tt.MustAccessByRole(ui.RoleButton, name)
+			if btn.Description != name {
+				t.Fatalf("%q resting Description = %q, want single %q", name, btn.Description, name)
+			}
+		}
+
+		// Disabled button retains single accessible description via tooltip synthesis.
+		disabled.Set(true)
+		tt.Frame()
+		for _, name := range []string{"Copy snippet", "Copy message"} {
+			btn := tt.MustAccessByRole(ui.RoleButton, name)
+			if !btn.Disabled || btn.Description != name {
+				t.Fatalf("%q disabled Description = %q (disabled=%v), want single %q", name, btn.Description, btn.Disabled, name)
+			}
+		}
+
+		// Re-enable and click to verify receipt updates accessible description without duplication.
+		disabled.Set(false)
+		tt.Frame()
+		if err := tt.Click("Copy message"); err != nil {
+			t.Fatalf("click Copy message: %v", err)
+		}
+		tt.Frame()
+		after := tt.MustAccessByRole(ui.RoleButton, "Copy message")
+		if after.Description != "Copied" {
+			t.Fatalf("receipt Description = %q, want single %q", after.Description, "Copied")
+		}
+	})
+
+	t.Run("expand-label-collapsed-expanded-and-receipt", func(t *testing.T) {
+		disabled := ui.NewSignal(false)
+		longLabel := strings.Repeat("Copy full diagnostics report ", 8)
+		tt := testkit.New(t, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Padding(24), s.Gap(12), s.Align(s.Start)).Children(func() {
+				button.CopyButton("Copy reply", "hello", button.CopyButtonOptions{
+					Style:       button.Style{Size: button.Small, Variant: button.Quiet},
+					ExpandLabel: true,
+				}).Disabled(disabled)
+				button.CopyButton(longLabel, "hello", button.CopyButtonOptions{
+					Style:       button.Style{Size: button.Small, Variant: button.Quiet},
+					ExpandLabel: true,
+				})
+			})
+		}, testkit.WithSize(640, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		// Disabled collapsed state before receipt keeps single label description.
+		disabled.Set(true)
+		tt.Frame()
+		disRest := tt.MustAccessByRole(ui.RoleButton, "Copy reply")
+		if !disRest.Disabled || disRest.Description != "Copy reply" {
+			t.Fatalf("ExpandLabel disabled resting Description = %q (disabled=%v), want single %q", disRest.Description, disRest.Disabled, "Copy reply")
+		}
+		disabled.Set(false)
+		tt.Frame()
+
+		// Collapsed resting state: tooltip supplies single description.
+		rest := tt.MustAccessByRole(ui.RoleButton, "Copy reply")
+		if rest.Description != "Copy reply" {
+			t.Fatalf("ExpandLabel collapsed Description = %q, want single %q", rest.Description, "Copy reply")
+		}
+
+		// Hovered (expanded, tooltip suppressed): Description still keeps accessible hint once.
+		tt.MoveTo(rest.Bounds.Center())
+		tt.Frame()
+		hov := tt.MustAccessByRole(ui.RoleButton, "Copy reply")
+		if hov.Description != "Copy reply" {
+			t.Fatalf("ExpandLabel expanded Description = %q, want single %q", hov.Description, "Copy reply")
+		}
+
+		// Clicking enters Succeeded receipt while expanded (tooltip suppressed): Description reports "Copied" once.
+		tt.ClickAt(rest.Bounds.Center())
+		tt.Frame()
+		rec := tt.MustAccessByRole(ui.RoleButton, "Copy reply")
+		if rec.Description != "Copied" {
+			t.Fatalf("ExpandLabel receipt Description = %q, want single %q", rec.Description, "Copied")
+		}
+
+		// Long label (> 200 DIP) hovered/expanded still shows tooltip without duplicating description.
+		longBtn := tt.MustAccessByRole(ui.RoleButton, longLabel)
+		tt.MoveTo(longBtn.Bounds.Center())
+		tt.Frame()
+		longHov := tt.MustAccessByRole(ui.RoleButton, longLabel)
+		if longHov.Description != longLabel {
+			t.Fatalf("ExpandLabel truncated Description = %q, want single %q", longHov.Description, longLabel)
+		}
+
+		// Disabling during active receipt collapses the button and keeps single receipt description via tooltip.
+		disabled.Set(true)
+		tt.Frame()
+		disRec := tt.MustAccessByRole(ui.RoleButton, "Copy reply")
+		if !disRec.Disabled || disRec.Description != "Copied" {
+			t.Fatalf("ExpandLabel disabled receipt Description = %q (disabled=%v), want single %q", disRec.Description, disRec.Disabled, "Copied")
+		}
+	})
 }

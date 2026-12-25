@@ -264,31 +264,115 @@ table.Table(items.Get, func(row ModelRow) string { return row.ID }, columns, fun
 			EntranceKey: model.EntranceKey.Get,
 		})
 	case "cost":
-		cell := ui.Row().Style(style.Width(style.Fill), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
+		c := ui.Current()
+		cell := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
 		valid := validMetric(row.CostUSD, row.CostKnown)
 		p := table.ValueBarEntranceProgress(cell, table.ValueBarEntranceOptions{
 			RowIndex:    positions.Peek()[row.ID],
 			EntranceKey: model.EntranceKey.Get,
 			Static:      !valid || row.CostUSD <= 0,
 		})
-		if !valid {
-			cell.Children(func() { ui.Text("—").Style(style.TextColor(style.Palette.TextMuted)) })
+		if !valid || row.CostUSD == 0 {
+			cell.Children(func() {
+				if valid {
+					ui.Text("$0.00").Style(style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }), style.SingleLine(true))
+				} else {
+					ui.Text("—").Style(style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tok.Get().Text.Muted }), style.SingleLine(true))
+				}
+			})
 			return
 		}
 		cell.Label(fmt.Sprintf("$%.2f", row.CostUSD))
-		rtl := ui.NewMemo(func() bool { return ui.Current().Direction() == ui.RightToLeft })
-		ui.Watch(p.Get, func(_, _ float32) { cell.Repaint() })
-		cell.Draw(func(painter *ui.Painter, r ui.Rect) {
-			text := fmt.Sprintf("$%.2f", row.CostUSD*float64(p.Peek()))
-			palette := theme.TokensPtrFor(painter.Theme())
-			attrs := style.Of(style.FontFeatures("tnum"), style.FontSize(palette.Typography.Body), style.SingleLine(true))
-			shape := painter.ShapeText(text, attrs, r.W)
-			x := r.X + r.W - shape.Width
-			if rtl.Peek() {
-				x = r.X
-				shape = ui.ShapeRichTextWith([]ui.Span{{Text: text}}, attrs, ui.TextShape{Width: r.W, RTL: true})
+		dir := ui.NewMemo(func() ui.Direction {
+			d := c.Direction()
+			if cell.Valid() {
+				cell.Children(func() { d = ui.Untrack(c.Direction) })
 			}
-			painter.Text(shape, x, r.Y+(r.H-shape.Height)/2, palette.Text.Secondary)
+			return d
+		})
+		type costShapeKey struct {
+			text    string
+			font    string
+			size    float32
+			locale  string
+			textGen uint64
+		}
+		type costState struct {
+			shape costShapeKey
+			color style.Color
+			rtl   bool
+		}
+		var (
+			shapedKey costShapeKey
+			layout    *ui.TextLayout
+			color     style.Color
+			isRTL     bool
+			ready     bool
+		)
+		ui.OnCleanup(func() {
+			layout = nil
+		})
+		ui.Watch(func() costState {
+			t := tok.Get()
+			font := ""
+			if t.Native != nil {
+				font = t.Native.Font
+			}
+			locale := c.Locale()
+			var textGen uint64
+			if sys := c.TextSystem(); sys != nil {
+				textGen = sys.Generation()
+			}
+			col := t.Text.Secondary
+			if t.Native != nil && col.Themed() {
+				col = t.Native.Resolve(col)
+			}
+			return costState{
+				shape: costShapeKey{
+					text:    fmt.Sprintf("$%.2f", row.CostUSD*float64(p.Get())),
+					font:    font,
+					size:    t.Typography.Body,
+					locale:  locale,
+					textGen: textGen,
+				},
+				color: col,
+				rtl:   dir.Get() == ui.RightToLeft,
+			}
+		}, func(next, _ costState) {
+			if layout == nil || shapedKey != next.shape {
+				attrs := style.Of(style.FontFeatures("tnum"), style.FontSize(next.shape.size), style.SingleLine(true))
+				if next.shape.font != "" {
+					attrs = style.Of(style.Font(next.shape.font), attrs)
+				}
+				layout = c.ShapeText(next.shape.text, attrs, 0)
+				shapedKey = next.shape
+			}
+			color = next.color
+			isRTL = next.rtl
+			if !ready {
+				ready = true
+				return
+			}
+			if cell.Valid() {
+				cell.Repaint()
+			}
+		})
+		cell.Draw(func(painter *ui.Painter, r ui.Rect) {
+			if layout == nil || r.W <= 0 || r.H <= 0 {
+				return
+			}
+			x := r.X + max(float32(0), r.W-layout.Width)
+			if isRTL {
+				x = r.X
+			}
+			y := r.Y + (r.H-layout.Height)/2
+			if layout.Width > r.W {
+				painter.Clip(r, 0, func() {
+					painter.Text(layout, x, y, color)
+				})
+				return
+			}
+			painter.Text(layout, x, y, color)
 		})
 	}
 }, table.Options{
@@ -806,88 +890,6 @@ ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Chi
 		OnSubmit: submitFeedback,
 	})
 })`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-05":
-		return `// Outside View: add overlapping annotation.Range entries with model.Notes.Add.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Overlapping notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-06":
-		return `// Retain model.Current (*ui.Signal[*annotation.Document]) and model.Notes on the window model.
-// Replacing model.Current with a newer revision disables stale feedback submission.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-	button.Button("Load next revision", button.Options{
-		Style: button.Style{Size: button.Small, Variant: button.Neutral},
-	}).OnClick(func() {
-		model.Current.Set(model.NextDocument)
-	})
-	annotation.Reader(&model.Notes, model.Current.Get, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Versioned document"),
-	})
-	annotation.Review(&model.Notes, model.Current.Get, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextArea-01":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-textarea.TextArea(model.Value, textarea.Options{
-	Label:       prop.Str("Body text"),
-	Placeholder: prop.Str("Write release notes…"),
-	MinLines:    4,
-	MaxLines:    4,
-})`, "examples/input/textarea.go", true
-	case "TextArea-02":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-textarea.TextArea(model.Value, textarea.Options{
-	Label:       prop.Str("Body text"),
-	Placeholder: prop.Str("Write release notes…"),
-	MinLines:    3,
-	MaxLines:    8,
-})`, "examples/input/textarea.go", true
-	case "TextDiff-01":
-		return `// Compare when inputs change outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(
-		"The new dashboard is ready. We plan to enable it for all workspaces tomorrow.",
-		"The new dashboard is ready. We plan to enable it for a few workspaces next week.",
-		textdiff.Words,
-	)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-textdiff.View(model.Comparison, textdiff.Options{
-	Description: prop.Str("Text comparison"),
-	FontSize:    16,
-	Display:     textdiff.Combined,
-})`, "examples/textdiff/textdiff.go", true
-	case "TextDiff-02":
-		return `// Compare when inputs change outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(
-		"Hello world! cafe\u0301 (NFD: U+0065 U+0301) 👨\u200d👩\u200d👧\u200d👦 🇨🇳 👍🏽",
-		"Hello worlds! café (NFC: U+00E9) 👩\u200d👩\u200d👧\u200d👦 🇬🇧 👍🏻",
-		textdiff.Characters,
-	)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-textdiff.View(model.Comparison, textdiff.Options{
-	Description: prop.Str("Text comparison"),
-	FontSize:    16,
-	Display:     textdiff.Combined,
-})`, "examples/textdiff/textdiff.go", true
 	}
 	return "", "", false
 }
