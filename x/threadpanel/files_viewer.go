@@ -101,6 +101,7 @@ func renderFilesViewerPane(
 						}
 						renderFilesImageViewer(state, prefs, cur.data.Document, o.OnPrefsChange, resolveFilesViewerWidth(state), resolveFilesViewerHeight(state, cur.showRow2))
 					})
+					imageviewer.Viewer(&state.ImageViewer, imageviewer.Options{}).Key("file-image-lightbox")
 				} else {
 					renderFilesCodeViewer(state, prefs, snapReader, doc, o, kind, viewer, viewerH)
 				}
@@ -416,8 +417,6 @@ func renderFilesImageViewer(
 			}
 		})
 	})
-
-	imageviewer.Viewer(&state.ImageViewer, imageviewer.Options{}).Key("file-image-lightbox")
 }
 
 func renderFilesHTMLViewer(

@@ -204,7 +204,6 @@ type CollaborationState struct {
 	Scroll *ui.ScrollState
 
 	fallbackPrefs        CollaborationPrefs
-	filterSel            CollabFilter
 	viewportHandle       ui.Element
 	autoContextLimit     int
 	autoChildLimit       int

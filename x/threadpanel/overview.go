@@ -3,6 +3,8 @@ package threadpanel
 import (
 	"fmt"
 	"math"
+	"slices"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -108,44 +110,256 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 		prepGen.Set(prepGen.Peek() + 1)
 	})
 
+	type overviewMetaSnap struct {
+		sizeRev      uint64
+		locale       string
+		font         string
+		size         float32
+		parent       string
+		notify       string
+		base         string
+		parentOpts   []OverviewSelectOption
+		notifyOpts   []OverviewSelectOption
+		baseOpts     []OverviewSelectOption
+		project      string
+		environment  string
+		machine      string
+		directory    string
+		branch       string
+		baseRevision string
+		ahead        int
+		behind       int
+		pullRequest  string
+		metaPtr      *descriptions.DescriptionItem
+		metaLen      int
+	}
+	metaSnap := ui.NewMemoFunc(func() *overviewMetaSnap {
+		prepGen.Get()
+		tok := tokens.Get()
+		d := peekData()
+		var metaPtr *descriptions.DescriptionItem
+		if len(d.Metadata) > 0 {
+			metaPtr = &d.Metadata[0]
+		}
+		return &overviewMetaSnap{
+			sizeRev:      sizeRev.Get(),
+			locale:       c.Locale(),
+			font:         tok.Typography.UIFont,
+			size:         tok.Typography.Label,
+			parent:       state.Parent,
+			notify:       state.Notify,
+			base:         state.Base,
+			parentOpts:   d.ParentOptions,
+			notifyOpts:   d.NotifyOptions,
+			baseOpts:     d.BaseOptions,
+			project:      d.Project,
+			environment:  d.Environment,
+			machine:      d.Machine,
+			directory:    d.Directory,
+			branch:       d.Branch,
+			baseRevision: d.BaseRevision,
+			ahead:        d.Ahead,
+			behind:       d.Behind,
+			pullRequest:  d.PullRequest,
+			metaPtr:      metaPtr,
+			metaLen:      len(d.Metadata),
+		}
+	}, func(a, b *overviewMetaSnap) bool {
+		if a == nil || b == nil {
+			return a == b
+		}
+		return a.sizeRev == b.sizeRev &&
+			a.locale == b.locale &&
+			a.font == b.font &&
+			a.size == b.size &&
+			a.parent == b.parent &&
+			a.notify == b.notify &&
+			a.base == b.base &&
+			a.project == b.project &&
+			a.environment == b.environment &&
+			a.machine == b.machine &&
+			a.directory == b.directory &&
+			a.branch == b.branch &&
+			a.baseRevision == b.baseRevision &&
+			a.ahead == b.ahead &&
+			a.behind == b.behind &&
+			a.pullRequest == b.pullRequest &&
+			a.metaPtr == b.metaPtr &&
+			a.metaLen == b.metaLen &&
+			slices.Equal(a.parentOpts, b.parentOpts) &&
+			slices.Equal(a.notifyOpts, b.notifyOpts) &&
+			slices.Equal(a.baseOpts, b.baseOpts)
+	})
+
+	type overviewAutoSnap struct {
+		locale      string
+		automations []OverviewAutomation
+		selected    string
+		expanded    bool
+	}
+	autoSnap := ui.NewMemoFunc(func() *overviewAutoSnap {
+		prepGen.Get()
+		d := peekData()
+		return &overviewAutoSnap{
+			locale:      c.Locale(),
+			automations: d.Automations,
+			selected:    state.Selected["automations"],
+			expanded:    state.Expanded["automations"],
+		}
+	}, func(a, b *overviewAutoSnap) bool {
+		if a == nil || b == nil {
+			return a == b
+		}
+		return a.locale == b.locale &&
+			a.selected == b.selected &&
+			a.expanded == b.expanded &&
+			slices.Equal(a.automations, b.automations)
+	})
+
+	type overviewCommitKey struct {
+		sha       string
+		shortSHA  string
+		subject   string
+		timestamp time.Time
+	}
+	type overviewGitSnap struct {
+		locale               string
+		font                 string
+		size                 float32
+		hasArtifacts         bool
+		rootPath             string
+		committedUnavailable bool
+		forks                []OverviewFork
+		commits              []overviewCommitKey
+		committedFiles       []GitCommitFile
+		uncommittedFiles     []GitCommitFile
+		forksSel             string
+		commitsSel           string
+		filesSel             string
+		uncommittedSel       string
+		forksExp             bool
+		commitsExp           bool
+		filesExp             bool
+		uncommittedExp       bool
+		autoCommitsLimit     int
+		autoFilesLimit       int
+		fileTreeGen          uint64
+		forksTimeWidth       float32
+		commitsTimeWidth     float32
+	}
+	gitSnap := ui.NewMemoFunc(func() *overviewGitSnap {
+		prepGen.Get()
+		tok := tokens.Get()
+		locale := c.Locale()
+		d := peekData()
+		commits := make([]overviewCommitKey, len(d.Commits))
+		var commitsTW float32
+		for i, cm := range d.Commits {
+			commits[i] = overviewCommitKey{
+				sha:       cm.SHA,
+				shortSHA:  cm.ShortSHA,
+				subject:   cm.Subject,
+				timestamp: cm.Timestamp,
+			}
+			if !cm.Timestamp.IsZero() && !d.Now.IsZero() {
+				commitsTW = max(commitsTW, overviewTimestampWidth(state, locale, cm.Timestamp, d.Now))
+			}
+		}
+		var forksTW float32
+		for _, f := range d.Forks {
+			if !f.UpdatedAt.IsZero() && !d.Now.IsZero() {
+				forksTW = max(forksTW, overviewTimestampWidth(state, locale, f.UpdatedAt, d.Now))
+			}
+		}
+		return &overviewGitSnap{
+			locale:               locale,
+			font:                 tok.Typography.UIFont,
+			size:                 tok.Typography.Caption,
+			hasArtifacts:         len(d.Artifacts) > 0 || o.OnOpenArtifacts != nil,
+			rootPath:             overviewEffectiveRootPath(d),
+			committedUnavailable: overviewCommittedFilesUnavailable(d),
+			forks:                d.Forks,
+			commits:              commits,
+			committedFiles:       d.CommittedFiles,
+			uncommittedFiles:     d.UncommittedFiles,
+			forksSel:             state.Selected["forks"],
+			commitsSel:           state.Selected["commits"],
+			filesSel:             state.Selected["files"],
+			uncommittedSel:       state.Selected["uncommitted"],
+			forksExp:             state.Expanded["forks"],
+			commitsExp:           state.Expanded["commits"],
+			filesExp:             state.FilesExpanded["files"],
+			uncommittedExp:       state.FilesExpanded["uncommitted"],
+			autoCommitsLimit:     state.autoCommitsLimit,
+			autoFilesLimit:       state.autoFilesLimit,
+			fileTreeGen:          state.fileTreeGen,
+			forksTimeWidth:       forksTW,
+			commitsTimeWidth:     commitsTW,
+		}
+	}, func(a, b *overviewGitSnap) bool {
+		if a == nil || b == nil {
+			return a == b
+		}
+		if a.locale != b.locale ||
+			a.font != b.font ||
+			a.size != b.size ||
+			a.hasArtifacts != b.hasArtifacts ||
+			a.rootPath != b.rootPath ||
+			a.committedUnavailable != b.committedUnavailable ||
+			a.forksSel != b.forksSel ||
+			a.commitsSel != b.commitsSel ||
+			a.filesSel != b.filesSel ||
+			a.uncommittedSel != b.uncommittedSel ||
+			a.forksExp != b.forksExp ||
+			a.commitsExp != b.commitsExp ||
+			a.filesExp != b.filesExp ||
+			a.uncommittedExp != b.uncommittedExp ||
+			a.autoCommitsLimit != b.autoCommitsLimit ||
+			a.autoFilesLimit != b.autoFilesLimit ||
+			a.fileTreeGen != b.fileTreeGen ||
+			a.forksTimeWidth != b.forksTimeWidth ||
+			a.commitsTimeWidth != b.commitsTimeWidth ||
+			len(a.forks) != len(b.forks) ||
+			len(a.commits) != len(b.commits) ||
+			!slices.Equal(a.committedFiles, b.committedFiles) ||
+			!slices.Equal(a.uncommittedFiles, b.uncommittedFiles) {
+			return false
+		}
+		for i := range a.forks {
+			if a.forks[i].ID != b.forks[i].ID ||
+				a.forks[i].Title != b.forks[i].Title ||
+				!sameTimeWithLocation(a.forks[i].UpdatedAt, b.forks[i].UpdatedAt) {
+				return false
+			}
+		}
+		for i := range a.commits {
+			if a.commits[i].sha != b.commits[i].sha ||
+				a.commits[i].shortSHA != b.commits[i].shortSHA ||
+				a.commits[i].subject != b.commits[i].subject ||
+				!sameTimeWithLocation(a.commits[i].timestamp, b.commits[i].timestamp) {
+				return false
+			}
+		}
+		return true
+	})
+
+	readNow := func() time.Time {
+		prepGen.Get()
+		return peekData().Now
+	}
+
 	return root.Children(func() {
 		ui.ScrollView().TrackScroll(scrollState(&state.Scroll)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(8, overviewScrollPadX, 12)).Children(func() {
 				// Metadata section.
-				ui.DynamicOn(func() any {
-					tok := tokens.Get()
-					return struct {
-						gen    uint64
-						sizeR  uint64
-						locale string
-						font   string
-						size   float32
-					}{prepGen.Get(), sizeRev.Get(), c.Locale(), tok.Typography.UIFont, tok.Typography.Label}
-				}, func(v any) {
-					locale := v.(struct {
-						gen    uint64
-						sizeR  uint64
-						locale string
-						font   string
-						size   float32
-					}).locale
-					renderOverviewMetadata(state, peekData(), o, locale)
+				ui.DynamicOn(metaSnap.Get, func(ms *overviewMetaSnap) {
+					renderOverviewMetadata(state, peekData(), o, ms.locale)
 				})
 
 				// Automations section.
-				ui.DynamicOn(func() any {
-					return struct {
-						gen    uint64
-						locale string
-					}{prepGen.Get(), c.Locale()}
-				}, func(v any) {
-					locale := v.(struct {
-						gen    uint64
-						locale string
-					}).locale
-					d := peekData()
-					if len(d.Automations) > 0 {
-						renderOverviewAutomations(state, d, locale)
+				ui.DynamicOn(autoSnap.Get, func(as *overviewAutoSnap) {
+					if len(as.automations) > 0 {
+						renderOverviewAutomations(state, prepGen, peekData(), as.locale)
 					}
 				})
 
@@ -153,24 +367,8 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 				renderOverviewCollaboration(state, peekData, prepGen, o)
 
 				// Git section (forks, commits, files changed, uncommitted).
-				ui.DynamicOn(func() any {
-					tok := tokens.Get()
-					return struct {
-						gen    uint64
-						locale string
-						font   string
-						size   float32
-					}{prepGen.Get(), c.Locale(), tok.Typography.UIFont, tok.Typography.Caption}
-				}, func(v any) {
-					locale := v.(struct {
-						gen    uint64
-						locale string
-						font   string
-						size   float32
-					}).locale
-					d := peekData()
-					hasArtifacts := len(d.Artifacts) > 0 || o.OnOpenArtifacts != nil
-					renderOverviewGit(state, d, o, hasArtifacts, locale)
+				ui.DynamicOn(gitSnap.Get, func(gs *overviewGitSnap) {
+					renderOverviewGit(state, prepGen, peekData(), readNow, o, gs.hasArtifacts, gs.locale)
 				})
 
 				// Artifacts section (outer card + SearchInput stay mounted across data, theme, and locale updates).
@@ -487,7 +685,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 	}).Style(s.Padding(0, 12, 12), s.BorderWidth(0, 0, 1, 0), seamBorderColor(tokens))
 }
 
-func renderOverviewSection(state *OverviewState, id string, title prop.Text, count func() int, revealActions bool, actions, body func()) ui.Element {
+func renderOverviewSection(state *OverviewState, prepGen *ui.Signal[uint64], id string, title prop.Text, count func() int, revealActions bool, actions, body func()) ui.Element {
 	tokens := theme.TokensOf()
 	open := state.Open[id]
 	if open == nil {
@@ -495,7 +693,15 @@ func renderOverviewSection(state *OverviewState, id string, title prop.Text, cou
 		state.Open[id] = &v
 		open = &v
 	}
-	section := card.ExpandableCard(state.bindBool(open, func() { state.Refresh() }), card.ExpandableCardOptions{
+	openSig := state.bindBool(open, func() { state.Refresh() })
+	if prepGen != nil {
+		readers.WatchUint64(prepGen.Get, func(_, _ uint64) {
+			if openSig.Peek() != *open {
+				openSig.Set(*open)
+			}
+		})
+	}
+	section := card.ExpandableCard(openSig, card.ExpandableCardOptions{
 		Title:             title,
 		Flat:              true,
 		LeadingDisclosure: true,

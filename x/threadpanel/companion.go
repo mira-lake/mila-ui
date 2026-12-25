@@ -318,49 +318,49 @@ type CompanionOptions struct {
 }
 
 func (o CompanionOptions) effectiveWidth() float32 {
-	if o.Width > 0 {
+	if isFinitePositive(o.Width) {
 		return o.Width
 	}
 	return CompanionDefaultWidth
 }
 
 func (o CompanionOptions) effectiveRightInset() float32 {
-	if o.RightInset > 0 {
+	if isFinitePositive(o.RightInset) {
 		return o.RightInset
 	}
 	return CompanionDefaultRightInset
 }
 
 func (o CompanionOptions) effectiveTopInset() float32 {
-	if o.TopInset > 0 {
+	if isFinitePositive(o.TopInset) {
 		return o.TopInset
 	}
 	return CompanionDefaultTopInset
 }
 
 func (o CompanionOptions) effectiveStackTop() float32 {
-	if o.StackTop > 0 {
+	if isFinitePositive(o.StackTop) {
 		return o.StackTop
 	}
 	return CompanionDefaultStackTop
 }
 
 func (o CompanionOptions) effectiveBottomMargin() float32 {
-	if o.BottomMargin > 0 {
+	if isFinitePositive(o.BottomMargin) {
 		return o.BottomMargin
 	}
 	return CompanionDefaultBottomMargin
 }
 
 func (o CompanionOptions) effectiveDockMinWidth() float32 {
-	if o.DockMinWidth > 0 {
+	if isFinitePositive(o.DockMinWidth) {
 		return o.DockMinWidth
 	}
 	return CompanionDefaultDockMinWidth
 }
 
 func (o CompanionOptions) effectiveOverlayWidth() float32 {
-	if o.OverlayWidth > 0 {
+	if isFinitePositive(o.OverlayWidth) {
 		return o.OverlayWidth
 	}
 	return CompanionDefaultOverlayWidth
@@ -390,7 +390,7 @@ func ResolveCompanionMetrics(availW float32, prefs *CompanionPrefs, o CompanionO
 	dockMinW := o.effectiveDockMinWidth()
 	globalDisabled := prefs != nil && prefs.GlobalDisabled
 	userOpen := prefs.IsUserOpen()
-	canDock := availW >= dockMinW && !globalDisabled
+	canDock := isFinitePositive(availW) && availW >= dockMinW && !globalDisabled
 	docked := canDock && userOpen
 	reserve := float32(0)
 	if docked {
