@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
 func TestLocaleSwitchPreservesMountedEditorsAfterCatalogVisit(t *testing.T) {
@@ -203,15 +205,8 @@ var localeRebuildControlAllowlist = map[string]bool{
 	// Markdown image fallback reads locale inside the SDK image placeholder mount.
 	"markdown-reader-fallbacks": true,
 
-	// Composer reads locale inside component bodies across dock/orchestration/popup.
-	"composer-shell":         true,
-	"composer-completion":    true,
-	"composer-attachments":   true,
-	"composer-toolbar":       true,
-	"composer-utility-rail":  true,
+	// Composer orchestration still reads locale inside its popup body.
 	"composer-orchestration": true,
-	"composer-conversation":  true,
-	"composer-settings":      true,
 
 	// PathPicker browser reads locale inside DynamicOn navigation/breadcrumb bodies.
 	"path-picker-dialog": true,
@@ -364,4 +359,138 @@ func TestProjectNavigationOpenMenuTitleFollowsLocaleSwitch(t *testing.T) {
 	if !menuHasTitle(enTitle) {
 		t.Fatalf("open row menu title did not update to English %q after locale switch (still zh=%v)", enTitle, menuHasTitle(zhTitle))
 	}
+}
+
+func TestLocaleSwitchPreservesTranslationAndThinkingCardState(t *testing.T) {
+	t.Run("SpeechBubble-06", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/SpeechBubble-06")
+		builds := 0
+		tt := newGalleryTester(t, func() {
+			builds++
+			s.View()
+		}, 1280, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+
+		d := &s.speechBubbleTranslation
+		d.userOriginal.Set(true)
+		d.thinkExpanded.Set(true)
+		d.thinkView.Set(card.TranslationViewOriginal)
+		d.replyView.Set(threadpanel.TranslationViewOriginal)
+		d.forkCount.Set(2)
+		tt.Frame()
+
+		buildsBefore := builds
+		tt.SetLocale("en")
+		tt.Frame()
+		if builds != buildsBefore {
+			t.Fatalf("SpeechBubble-06 rebuilt root view on locale switch: %d -> %d", buildsBefore, builds)
+		}
+		if !d.userOriginal.Peek() || !d.thinkExpanded.Peek() || d.thinkView.Peek() != card.TranslationViewOriginal || d.replyView.Peek() != threadpanel.TranslationViewOriginal || d.forkCount.Peek() != 2 {
+			t.Fatalf("SpeechBubble-06 lost state across locale switch: userOrig=%v thinkExp=%v thinkView=%v replyView=%v forks=%d",
+				d.userOriginal.Peek(), d.thinkExpanded.Peek(), d.thinkView.Peek(), d.replyView.Peek(), d.forkCount.Peek())
+		}
+		if !tt.HasText(galleryText("en", "translationDemoHeaderTranslated")) {
+			t.Fatalf("SpeechBubble-06 header copy did not localize to English")
+		}
+
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		if builds != buildsBefore {
+			t.Fatalf("SpeechBubble-06 rebuilt root view returning to zh-Hans: %d -> %d", buildsBefore, builds)
+		}
+		if !tt.HasText(galleryText("zh-Hans", "translationDemoHeaderTranslated")) {
+			t.Fatalf("SpeechBubble-06 header copy did not localize back to Chinese")
+		}
+	})
+
+	t.Run("ToolCall-08", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/ToolCall-08")
+		builds := 0
+		tt := newGalleryTester(t, func() {
+			builds++
+			s.View()
+		}, 1280, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+
+		d := &s.toolCallThinking
+		d.simReady.Set(true)
+		d.expPending.Set(true)
+		d.expReady.Set(false)
+		d.viewPending.Set(card.TranslationViewOriginal)
+		d.viewOrig.Set(card.TranslationViewTranslated)
+		tt.Frame()
+
+		buildsBefore := builds
+		tt.SetLocale("en")
+		tt.Frame()
+		if builds != buildsBefore {
+			t.Fatalf("ToolCall-08 rebuilt root view on locale switch: %d -> %d", buildsBefore, builds)
+		}
+		if !d.simReady.Peek() || !d.expPending.Peek() || d.expReady.Peek() || d.viewPending.Peek() != card.TranslationViewOriginal || d.viewOrig.Peek() != card.TranslationViewTranslated {
+			t.Fatalf("ToolCall-08 lost card state across locale switch: simReady=%v expPending=%v expReady=%v viewPending=%v viewOrig=%v",
+				d.simReady.Peek(), d.expPending.Peek(), d.expReady.Peek(), d.viewPending.Peek(), d.viewOrig.Peek())
+		}
+		if !tt.HasText(galleryText("en", "thinkingDemoResetWaiting")) {
+			t.Fatalf("ToolCall-08 action button did not localize to English")
+		}
+
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		if builds != buildsBefore {
+			t.Fatalf("ToolCall-08 rebuilt root view returning to zh-Hans: %d -> %d", buildsBefore, builds)
+		}
+		if !tt.HasText(galleryText("zh-Hans", "thinkingDemoResetWaiting")) {
+			t.Fatalf("ToolCall-08 action button did not localize back to Chinese")
+		}
+	})
+
+	t.Run("Composer-09", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Composer-09")
+		builds := 0
+		tt := newGalleryTester(t, func() {
+			builds++
+			s.View()
+		}, 1280, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+
+		d := &s.Composers.VerbatimForm
+		buildsBefore := builds
+		// Unedited initial draft follows locale switch.
+		tt.SetLocale("en")
+		tt.Frame()
+		if builds != buildsBefore {
+			t.Fatalf("Composer-09 rebuilt root view on locale switch: %d -> %d", buildsBefore, builds)
+		}
+		if got, want := d.draftText.Peek(), galleryText("en", "composerVerbatimInitialDraft"); got != want {
+			t.Fatalf("Composer-09 unedited draft in en = %q, want %q", got, want)
+		}
+		if !tt.HasText(galleryText("en", "composerVerbatimLiveLabel")) {
+			t.Fatalf("Composer-09 live label did not localize to English")
+		}
+
+		// User-edited draft is preserved across subsequent locale switches.
+		d.Composer.ReplaceDraft("Custom [[KeepMe]] note")
+		d.draftText.Set("Custom [[KeepMe]] note")
+		tt.Frame()
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		if builds != buildsBefore {
+			t.Fatalf("Composer-09 rebuilt root view returning to zh-Hans: %d -> %d", buildsBefore, builds)
+		}
+		if got := d.draftText.Peek(); got != "Custom [[KeepMe]] note" {
+			t.Fatalf("Composer-09 clobbered user-edited draft on locale switch: %q", got)
+		}
+		if !tt.HasText(galleryText("zh-Hans", "composerVerbatimLiveLabel")) {
+			t.Fatalf("Composer-09 live label did not localize back to Chinese")
+		}
+	})
 }
