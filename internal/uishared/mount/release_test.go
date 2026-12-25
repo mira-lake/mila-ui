@@ -164,3 +164,32 @@ func ReleaseHosts(c *ui.Context) []ui.Element {
 	}
 	return hosts
 }
+
+func TestReleaseObserverSurvivesFirstOwner(t *testing.T) {
+	show := ui.NewSignal(true)
+	var button ui.Element
+	var first, second, clicks int
+	tt := newTester(t, func() {
+		button = ui.ButtonBase().Style(s.Size(60, 28))
+		ui.Show(show, func() {
+			ObserveRelease(button, func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerUp {
+					first++
+				}
+			})
+		})
+		ObserveRelease(button, func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerUp {
+				second++
+			}
+		})
+		BindRootGuardedClick(button, nil, func() { clicks++ })
+	})
+	tt.ClickAt(button.Bounds().Center())
+	show.Set(false)
+	tt.Frame()
+	tt.ClickAt(button.Bounds().Center())
+	if first != 1 || second != 2 || clicks != 2 {
+		t.Fatalf("release counts = (%d, %d), clicks = %d", first, second, clicks)
+	}
+}

@@ -23,10 +23,7 @@ type KeyHint struct {
 // MountKeyHints mounts a wrapping keyboard shortcut hint row styled from the
 // active theme tokens. Each hint renders compact token-styled keycaps paired
 // with a muted caption and an accessible group label combining both.
-func MountKeyHints(c *ui.Context, hints []KeyHint) ui.Element {
-	if c == nil {
-		c = ui.Current()
-	}
+func MountKeyHints(_ *ui.Context, hints []KeyHint) ui.Element {
 	tokens := theme.TokensOf()
 	capStyle := theme.Style(func(tok *theme.Tokens) s.Attr {
 		return s.Of(

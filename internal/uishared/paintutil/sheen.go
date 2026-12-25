@@ -95,11 +95,19 @@ func PaintIconSheen(p *ui.Painter, icon *ui.SVG, bounds ui.Rect, now time.Time, 
 			p.Icon(icon, bounds, baseInk)
 		})
 	}
-	// Paint 1-DIP illuminated strips strictly inside the active beam so only the
-	// icon's strokes brighten while zero background pixels are touched.
-	const step float32 = 1
-	for sx := bandStart; sx < bandEnd; sx += step {
-		sw := min(step, bandEnd-sx)
+	// Use 1-DIP strips on small icons and cap the clip count on wide ones.
+	const maxStrips = 24
+	step := max(float32(1), (bandEnd-bandStart)/maxStrips)
+	for i := range maxStrips {
+		sx := bandStart + float32(i)*step
+		if sx >= bandEnd {
+			break
+		}
+		end := min(bandEnd, bandStart+float32(i+1)*step)
+		if i == maxStrips-1 {
+			end = bandEnd
+		}
+		sw := end - sx
 		if sw <= 0 {
 			continue
 		}

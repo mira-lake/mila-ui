@@ -5,6 +5,7 @@ package searchmatch
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
@@ -95,7 +96,7 @@ func (q Query) Spans(text string) []Span {
 			state, hit = token.FeedRune(state, r)
 			if hit {
 				if delta == nil {
-					delta = make([]int, len(text)+1)
+					delta = make([]int, utf8.RuneCountInString(text)+1)
 				}
 				delta[i-token.RuneCount()]++
 				delta[i]--
