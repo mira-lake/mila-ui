@@ -12,16 +12,44 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
-// waitForGC pumps bounded GC cycles and scheduler yields until cond holds.
+//go:noinline
+func armCleanupDrain() <-chan struct{} {
+	drained := make(chan struct{})
+	sentinel := new(int)
+	runtime.AddCleanup(sentinel, func(ch chan struct{}) { close(ch) }, drained)
+	return drained
+}
+
+// waitForGC pumps GC cycles and waits for the cleanup scheduler to drain until cond holds or timeout.
 func waitForGC(cond func() bool) bool {
-	for range 64 {
+	if cond() {
+		return true
+	}
+	deadline := time.NewTimer(2 * time.Second)
+	defer deadline.Stop()
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		drained := armCleanupDrain()
+		runtime.GC()
+		runtime.Gosched()
 		if cond() {
 			return true
 		}
-		runtime.GC()
-		runtime.Gosched()
+		select {
+		case <-drained:
+			if cond() {
+				return true
+			}
+			runtime.Gosched()
+		case <-tick.C:
+			if cond() {
+				return true
+			}
+		case <-deadline.C:
+			return cond()
+		}
 	}
-	return cond()
 }
 
 func TestAnchorProbePreservesDescendantInput(t *testing.T) {

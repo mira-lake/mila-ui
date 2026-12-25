@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -471,7 +472,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 		next = func() { f.Next(); step() }
 		// Leave dispatch to the native fields and bar. Buttons report only
 		// accepted activations, regardless of pointer or keyboard input.
-		panel.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(panel, func(ev ui.InputEvent) {
 			if ev.Kind != ui.InputKeyDown || winHidden.Peek() {
 				return
 			}

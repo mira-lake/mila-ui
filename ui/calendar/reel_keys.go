@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -131,7 +132,7 @@ func bindReelDrumTypeahead(
 	marked *bool,
 	window time.Duration,
 ) {
-	drum.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(drum, func(ev ui.InputEvent) {
 		sn := ctrl.snapMemo.Peek()
 		c := ctrl.ctx.Value()
 		if c == nil || sn == nil || sn.state == nil || sn.unavailable || ctrl.effDis.Peek() {

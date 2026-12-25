@@ -270,7 +270,7 @@ func calendarView(
 			state.bump()
 		}
 	})
-	body.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(body, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if state.nav.KeyNav || state.nav.PointerAnchorOK {
