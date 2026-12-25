@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -310,17 +311,20 @@ func TestDiffViewerPatchAndUsageMatch(t *testing.T) {
 	if detail := s.diffViewerSections(2); detail.BuildCode != nil || detail.resolveCode() != compiledExample("DiffViewer-03") {
 		t.Fatal("DiffViewer-03 expected static compiled example")
 	}
-	d = newDiffViewerDemo(15)
-	if d.Views[0].New.LineCount() != 10001 || len(d.Views[0].Hunks()) != 3 {
-		t.Fatal("large fixture not as documented")
-	}
-	tt = newGalleryTester(t, func() { c := ui.Current(); c.SetTheme(theme.Theme(true)); renderDiffViewer(15, d) }, 740, 460)
-	d.Views[0].GoToHunk(2)
-	tt.Frame()
-	if d.Views[0].ScrollY() <= 0 {
-		t.Fatal("large diff did not scroll to final hunk")
-	}
-	diffImage(t, tt, "large-final-hunk")
+	synctest.Test(t, func(t *testing.T) {
+		d := newDiffViewerDemo(15)
+		tt := newGalleryTester(t, func() { c := ui.Current(); c.SetTheme(theme.Theme(true)); renderDiffViewer(15, d) }, 740, 460)
+		waitLargeDiff(t, tt, d.Views[0], "0 / 3", "", false)
+		if d.Views[0].New.LineCount() != 10001 || len(d.Views[0].Hunks()) != 3 {
+			t.Fatal("large fixture not as documented")
+		}
+		d.Views[0].GoToHunk(2)
+		tt.Frame()
+		if d.Views[0].ScrollY() <= 0 {
+			t.Fatal("large diff did not scroll to final hunk")
+		}
+		diffImage(t, tt, "large-final-hunk")
+	})
 }
 
 func TestDiffViewerModuleAndEnglishRender(t *testing.T) {
@@ -674,19 +678,150 @@ func TestDiffViewerGallerySpecimenGeometryAndFeedback(t *testing.T) {
 	})
 
 	t.Run("large-jump-targets-final-hunk", func(t *testing.T) {
-		s := New()
-		defer s.Close()
-		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/DiffViewer-16")
-		tt := newGalleryTester(t, s.View, 1440, 900)
-		tt.SetLocale("en")
-		tt.Frame()
-		mustClick(t, tt, diffCopy("en", "LastChange"))
-		d := s.DiffViewers.Forms[15]
-		idx, inside := d.Views[0].CurrentHunk()
-		hunks := d.Views[0].Hunks()
-		if !inside || idx != len(hunks)-1 || hunks[idx].NewStart != 9996 {
-			t.Fatalf("DiffViewer-16 jump target: idx=%d inside=%v hunks=%+v", idx, inside, hunks)
-		}
+		synctest.Test(t, testLargeDiffJump)
 	})
+}
+
+// Drain only requested frames. Reading Comparing in the loop could deliver the
+// result itself, masking a missed update when the counter stays the same.
+func waitLargeDiff(t *testing.T, tt *ui.Tester, v *editor.DiffState, counter, label string, disabled bool) {
+	t.Helper()
+	synctest.Wait()
+	for i := 0; i < 64 && tt.FrameRequested(); i++ {
+		tt.Frame()
+		synctest.Wait()
+	}
+	jump, found := tt.AccessByRole(ui.RoleButton, label)
+	mounted := counter != ""
+	if tt.FrameRequested() || tt.Animating() || mounted && !tt.HasExactText(counter) ||
+		label != "" && (found != mounted || found && jump.Disabled != disabled) {
+		t.Fatalf("counter=%q visible=%v button=%q found=%v disabled=%v want=%v comparing=%v frameRequested=%v animating=%v",
+			counter, tt.HasExactText(counter), label, found, jump.Disabled, disabled, v.Comparing(), tt.FrameRequested(), tt.Animating())
+	}
+}
+
+func testLargeDiffJump(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/DiffViewer-16")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	d := s.DiffViewers.Forms[15]
+	v := d.Views[0]
+	label := diffCopy("en", "LastChange")
+	jump := func() ui.AccessInfo {
+		t.Helper()
+		b, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || b.Offscreen {
+			t.Fatalf("missing %q button", label)
+		}
+		return b
+	}
+	waitFor := func(counter string, disabled bool) {
+		t.Helper()
+		waitLargeDiff(t, tt, v, counter, label, disabled)
+	}
+	if jump().Disabled {
+		diffImage(t, tt, "large-comparing")
+	}
+	waitFor("0 / 3", false)
+	if v.ScrollY() != 0 {
+		t.Fatalf("unexpected initial scroll=%v", v.ScrollY())
+	}
+
+	// A reload can carry all three old changes. Check the actual binding
+	// before any frame can deliver the result or advance a frame loop.
+	reload := func(text string) ui.AccessInfo {
+		t.Helper()
+		v.Old.Reset(text)
+		if !v.Comparing() {
+			t.Fatal("expected a background comparison on reload")
+		}
+		v.Refresh()
+		b := jump()
+		// A fast result may already be ready when Refresh runs the bindings.
+		if tt.Animating() || !b.Disabled && v.Comparing() {
+			t.Fatalf("reload before first frame: disabled=%v animating=%v", b.Disabled, tt.Animating())
+		}
+		return b
+	}
+	baseline := v.Old.String()
+	if b := reload(baseline); b.Disabled {
+		tt.ClickAt(b.Bounds.Center())
+	}
+	waitFor("0 / 3", false)
+	if v.ScrollY() != 0 {
+		t.Fatal("pending click scrolled after delivery")
+	}
+
+	// Replace both buffers before release without disabling or remounting
+	// the button. These equal-version texts have a synchronous jump target.
+	pt := jump().Bounds.Center()
+	old, next := v.Old, v.New
+	tt.Press(pt, 0)
+	v.Old, v.New = editor.NewBuffer(""), editor.NewBuffer("one\nthree\n")
+	v.Old.Reset("one\ntwo\n")
+	if v.Old.Version() != old.Version() || v.New.Version() != next.Version() || jump().Disabled {
+		t.Fatal("replacement must keep both versions and the button enabled")
+	}
+	tt.Release(pt)
+	if idx, _ := v.CurrentHunk(); idx != -1 {
+		t.Fatalf("stale press selected hunk %d on equal-version buffers", idx)
+	}
+	v.Old, v.New = old, next
+	d.revision.Update(func(n uint64) uint64 { return n + 1 })
+	waitFor("0 / 3", false)
+
+	// A full replacement can also finish comparing before release.
+	tt.Press(pt, 0)
+	v.New = editor.NewBuffer(v.New.String())
+	d.revision.Update(func(n uint64) uint64 { return n + 1 })
+	waitFor("0 / 3", false)
+	tt.Release(pt)
+	if idx, _ := v.CurrentHunk(); idx != -1 {
+		t.Fatalf("stale press selected hunk %d on the replacement", idx)
+	}
+	waitFor("0 / 3", false)
+
+	checkLast := func() {
+		t.Helper()
+		waitFor("3 / 3", false)
+		idx, inside := v.CurrentHunk()
+		hunks := v.Hunks()
+		line, visible := tt.AccessByRole(ui.RoleInsertion, "var item09997 = -1")
+		if !inside || idx != 2 || len(hunks) != 3 || hunks[idx].NewStart != 9996 || !visible || line.Offscreen || !jump().Focused {
+			t.Fatalf("jump target: idx=%d inside=%v hunks=%+v line=%+v focused=%v", idx, inside, hunks, line, jump().Focused)
+		}
+	}
+	mustClick(t, tt, label)
+	checkLast()
+	mustClick(t, tt, "Previous change")
+	waitFor("2 / 3", false)
+	if err := tt.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	checkLast()
+
+	mustClick(t, tt, "Previous change")
+	waitFor("2 / 3", false)
+	reload(baseline)
+	s.RestoreBrowserLocation("#components/DiffViewer-15")
+	if _, found := tt.AccessByRole(ui.RoleButton, label); found || tt.Animating() {
+		t.Fatal("jump button or animation survived navigation before delivery")
+	}
+	waitFor("", false)
+	s.RestoreBrowserLocation("#components/DiffViewer-16")
+	waitFor("2 / 3", false)
+
+	// With identical texts the action must stay disabled even if the
+	// background work finishes before the first frame.
+	identical := reload(v.New.String())
+	if !identical.Disabled {
+		t.Fatal("jump enabled while reloading identical texts")
+	}
+	tt.ClickAt(identical.Bounds.Center())
+	diffImage(t, tt, "large-reload")
+	waitFor("No changes", true)
 }

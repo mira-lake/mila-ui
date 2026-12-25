@@ -12,7 +12,7 @@ func compiledGalleryExample(code string) (string, string, bool) {
 		return compiledGalleryExamplePart03(code)
 	case code <= "Descriptions-08":
 		return compiledGalleryExamplePart04(code)
-	case code <= "Divider-03":
+	case code <= "Divider-01":
 		return compiledGalleryExamplePart05(code)
 	case code <= "Filter-01":
 		return compiledGalleryExamplePart06(code)
