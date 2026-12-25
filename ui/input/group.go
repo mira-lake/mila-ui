@@ -420,30 +420,41 @@ func SelectInput(selected, value *ui.Signal[string], o SelectInputOptions) *ui.T
 		selected = ui.NewSignal("")
 	}
 
-	var choice ui.Element
+	const arrowWidth = 10 // Native Select drop arrow.
+	pad, _ := inputframe.FieldPadding(o.Input.Size, inputframe.Outlined)
+	chrome := pad + 2*theme.SpaceInline + arrowWidth + theme.BorderWidthBase
+	var slot, choice ui.Element
 	_, editor := inputControl(value, o.Input, inputControlCfg{
 		before: func() {
-			if o.Choices != nil {
-				choice = ui.Select(selected, o.Choices)
-			} else {
-				choice = ui.Select(selected, ([]string)(nil))
-			}
-			inputframe.BindTextLabel(choice, o.SelectLabel)
-			choice.FocusRing(false).DimDisabled(false).Style(
-				s.Width(104),
-				s.MinWidth(0),
-				s.NoShrink(true),
-				s.Height(o.Input.Size.Height()-2),
-				s.Background(s.Transparent),
-				s.Radius(0),
-				s.BorderWidth(s.Pad(0, theme.BorderWidthBase, 0, 0).Logical()),
-			)
+			// Take at most 45% of the space left after affixes (editor Grow 1).
+			// Clip from the label side to keep the arrow at the divider.
+			slot = ui.Column().Style(s.Grow(45.0/55), s.MinWidth(0), s.Align(s.End), s.Overflow(s.ClipX))
+			slot.Children(func() {
+				if o.Choices != nil {
+					choice = ui.Select(selected, o.Choices)
+				} else {
+					choice = ui.Select(selected, ([]string)(nil))
+				}
+				inputframe.BindTextLabel(choice, o.SelectLabel)
+				choice.FocusRing(false).DimDisabled(false).Style(
+					s.Width(s.Fill), s.MinWidth(chrome),
+					s.Height(inputframe.FieldEditorHeight(o.Input.Size, inputframe.Appearance(o.Input.Appearance))),
+					s.Padding(s.Pad(0, theme.SpaceInline, 0, pad).Logical()), s.Gap(theme.SpaceInline),
+					s.Background(s.Transparent),
+					s.Radius(0),
+					s.BorderWidth(s.Pad(0, theme.BorderWidthBase, 0, 0).Logical()),
+				)
+			})
 		},
 		onEditor: func(_ *ui.TextInputElement, ctx *inputSlotCtx) {
+			fontSize := func() float32 { return inputframe.FieldFontSize(ctx.Tokens.Get(), ctx.Size) }
+			// Reserve six em for the label regardless of the selected value.
+			slot.Style(s.MaxWidth(func() float32 { return chrome + 6*fontSize() }))
 			choiceDis := ui.NewMemo(func() bool {
 				return nilSelected || ctx.Disabled.Get() || ctx.ReadOnly.Get()
 			})
 			choice.Disabled(choiceDis).Style(
+				s.FontSize(fontSize),
 				s.TextColor(func() s.Color {
 					tok := ctx.Tokens.Get()
 					if choiceDis.Get() {
