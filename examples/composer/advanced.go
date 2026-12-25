@@ -34,9 +34,10 @@ func Composer05(
 						OnCancel: cancelGoal,
 					})
 					taskmonitor.Popover(&model.TasksPopover, model.Tasks.Get, taskmonitor.Options{
-						ProcessMode: true,
-						OnOpen:      openTaskLog,
-						OnStop:      stopTask,
+						ProcessMode:        true,
+						PreferAboveCompact: true,
+						OnOpen:             openTaskLog,
+						OnStop:             stopTask,
 					})
 				},
 			})

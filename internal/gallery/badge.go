@@ -682,13 +682,40 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 				})
 				ui.Text(func() string {
 					if event := d.LastNav.Get(); event != "" {
-						return badgeCopy(locale, "NavLastEvent", map[string]any{"event": event})
+						return badgeCopy(locale, "NavLastEvent", map[string]any{"event": badgeNavDestination(locale, event)})
 					}
 					return badgeCopy(locale, "NavNoEvent")
 				}).Style(caption, style.TextColor(muted), style.LineHeight(1.5))
 			})
 		})
 	})
+}
+
+func badgeNavDestination(locale, event string) string {
+	switch event {
+	case "sidebar:inbox":
+		return badgeCopy(locale, "NavSidebarPrefix") + " · " + badgeCopy(locale, "NavItemInbox")
+	case "sidebar:sent":
+		return badgeCopy(locale, "NavSidebarPrefix") + " · " + badgeCopy(locale, "NavSent")
+	case "sidebar:drafts":
+		return badgeCopy(locale, "NavSidebarPrefix") + " · " + badgeCopy(locale, "NavDrafts")
+	case "menu-inbox":
+		return badgeCopy(locale, "NavMenuMail") + " · " + badgeCopy(locale, "NavItemInbox")
+	case "menu-starred":
+		return badgeCopy(locale, "NavMenuMail") + " · " + badgeCopy(locale, "NavItemStarred")
+	case "menu-alerts":
+		return badgeCopy(locale, "NavMenuMail") + " · " + badgeCopy(locale, "NavItemAlerts")
+	case "node-cli":
+		return badgeCopy(locale, "NavMenuNodes") + " · " + badgeCopy(locale, "NavItemCLI")
+	case "node-gateway":
+		return badgeCopy(locale, "NavMenuNodes") + " · " + badgeCopy(locale, "NavItemGateway")
+	case "act-mentions":
+		return badgeCopy(locale, "NavMenuActivity") + " · " + badgeCopy(locale, "NavItemMentions")
+	case "act-builds":
+		return badgeCopy(locale, "NavMenuActivity") + " · " + badgeCopy(locale, "NavItemBuilds")
+	default:
+		return event
+	}
 }
 
 func (s *State) badgeSections(index int) documentDetail {

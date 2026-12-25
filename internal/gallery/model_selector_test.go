@@ -464,3 +464,37 @@ func TestModelSelectorFormsUseCompiledCanonicalCode(t *testing.T) {
 		}
 	}
 }
+
+func TestModelSelectorBasicFeedbackLabelAndToggleStates(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ModelSelector-02")
+	tt := newGalleryTester(t, s.View, 1280, 1200, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Feedback should match the human stop label shown in the header badge rather than raw internal IDs.
+	mustClick(t, tt, "Extra High")
+	if !tt.HasText("Current stop: Extra High · 4 stops.") {
+		t.Fatalf("ModelSelector-02 feedback did not use display label Extra High: %v", tt.Texts())
+	}
+
+	// Demo toggle buttons must expose switch role and checked state when active.
+	for _, label := range []string{modelSelectorCopy("en", "ToggleDisabled"), modelSelectorCopy("en", "ToggleReduceMotion")} {
+		sw, ok := tt.AccessByRole(ui.RoleSwitch, label)
+		if !ok || sw.Checked {
+			t.Fatalf("demo toggle %q before click: ok=%v checked=%v", label, ok, sw.Checked)
+		}
+		tt.ClickAt(sw.Bounds.Center())
+		sw, ok = tt.AccessByRole(ui.RoleSwitch, label)
+		if !ok || !sw.Checked {
+			t.Fatalf("demo toggle %q after click did not become checked: ok=%v checked=%v", label, ok, sw.Checked)
+		}
+		tt.ClickAt(sw.Bounds.Center())
+		sw, ok = tt.AccessByRole(ui.RoleSwitch, label)
+		if !ok || sw.Checked {
+			t.Fatalf("demo toggle %q second click did not uncheck: ok=%v checked=%v", label, ok, sw.Checked)
+		}
+	}
+}
