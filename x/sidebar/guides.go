@@ -49,13 +49,12 @@ func connectedRowPillRect(r ui.Rect, depth int, rtl bool) ui.Rect {
 
 func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Signal[bool]) {
 	row := r.el
-	c := ui.Current()
 	ui.Effect(func() {
 		item()
 		hover.Get()
 		press.Get()
 		row.FocusVisible()
-		c.Direction()
+		v.rtl.Get()
 		v.tokens.Get()
 		row.Repaint()
 	})
@@ -67,7 +66,7 @@ func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Sign
 		n := it.node()
 		o := v.o
 		tok := theme.TokensPtrFor(p.Theme())
-		rtl := c.Direction() == ui.RightToLeft
+		rtl := v.rtl.Peek()
 		selected := it.selected
 		interactive := !it.disabled && !p.Disabled() && (!n.Fixed || n.Selectable)
 		hovered, pressed := interactive && hover.Peek(), interactive && press.Peek()
@@ -131,7 +130,7 @@ func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Sign
 		it := readers.UntrackValue(item)
 		tok := theme.TokensPtrFor(p.Theme())
 		if v.o.TreeGuides {
-			rect = connectedRowPillRect(rect, it.depth, c.Direction() == ui.RightToLeft)
+			rect = connectedRowPillRect(rect, it.depth, v.rtl.Peek())
 		} else if tok.Traits.StrokeElevation {
 			navrow.PaintBlack(p, rect, *tok, tok.Radius.Control, row.FocusVisible(), it.selected)
 			return
@@ -143,8 +142,7 @@ func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Sign
 }
 
 func (v *navView) drawGuides() {
-	c := ui.Current()
-	ui.Effect(func() { v.model.Get(); c.Direction(); v.tokens.Get(); v.tree.Repaint() })
+	ui.Effect(func() { v.model.Get(); v.rtl.Get(); v.tokens.Get(); v.tree.Repaint() })
 	v.tree.DrawOver(func(p *ui.Painter, rect ui.Rect) {
 		if !v.tree.Valid() {
 			return
@@ -154,7 +152,7 @@ func (v *navView) drawGuides() {
 		if len(rows) == 0 {
 			return
 		}
-		rtl := c.Direction() == ui.RightToLeft
+		rtl := v.rtl.Peek()
 		tok := theme.TokensPtrFor(p.Theme())
 		base, strong, mark := tok.Border.Hairline, tok.Border.Strong, tok.Selection.Mark
 		vis := p.Visible()

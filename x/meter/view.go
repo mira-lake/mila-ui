@@ -45,7 +45,7 @@ type usageTrackConfig struct {
 	prefixShare        func(metercore.TrackItem) float32
 	decorate           func(p *ui.Painter, fp *mount.FramePacer, box ui.Rect, item metercore.TrackItem, color s.Color, still bool)
 	decorateActive     ui.Reader[bool]
-	decorateEpoch      ui.Reader[time.Time]
+	decorateEpoch      func() time.Time
 }
 
 type usageCellEntry struct {
@@ -73,6 +73,7 @@ type trackGeomCache struct {
 	geomGen    uint64
 	scale      float32
 	trackW     float32
+	rtl        bool
 	originX    float32
 	needsLead  []bool
 	cellRects  []metercore.Rect
@@ -86,15 +87,17 @@ func (g *trackGeomCache) resolve(
 	index int,
 	selfRect metercore.Rect,
 	trackW, gap, scale float32,
+	rtl bool,
 ) (box metercore.Rect, visible bool) {
 	n := len(proj.data.items)
 	if index < 0 || index >= n {
 		return metercore.Rect{}, false
 	}
-	if g.geomGen != proj.geomGen || g.scale != scale || g.trackW != trackW || len(g.needsLead) != n {
+	if g.geomGen != proj.geomGen || g.scale != scale || g.trackW != trackW || g.rtl != rtl || len(g.needsLead) != n {
 		g.geomGen = proj.geomGen
 		g.scale = scale
 		g.trackW = trackW
+		g.rtl = rtl
 		if cap(g.needsLead) < n {
 			g.needsLead = make([]bool, n)
 			g.cellRects = make([]metercore.Rect, n)
@@ -107,7 +110,13 @@ func (g *trackGeomCache) resolve(
 			clear(g.cellValid)
 		}
 		g.computedTo = 0
-		if trackW > 0 {
+		if rtl {
+			if trackW > 0 {
+				g.originX = selfRect.X + selfRect.W + trackW*proj.prefixPct[index]/100
+			} else {
+				g.originX = selfRect.X + selfRect.W
+			}
+		} else if trackW > 0 {
 			g.originX = selfRect.X - trackW*proj.prefixPct[index]/100
 		} else {
 			g.originX = selfRect.X
@@ -120,26 +129,54 @@ func (g *trackGeomCache) resolve(
 	g.cellRects[index] = selfRect
 	g.cellValid[index] = true
 	if index == 0 {
-		if trackW > 0 {
+		if rtl {
+			if trackW > 0 {
+				g.originX = selfRect.X + selfRect.W + trackW*proj.prefixPct[0]/100
+			} else {
+				g.originX = selfRect.X + selfRect.W
+			}
+		} else if trackW > 0 {
 			g.originX = selfRect.X - trackW*proj.prefixPct[0]/100
 		} else {
 			g.originX = selfRect.X
 		}
 		g.needsLead[0] = false
 	}
+	var axis float32
+	if rtl {
+		effScale := scale
+		if !metercore.FinitePositive32(effScale) {
+			effScale = 1
+		}
+		axis = float32(math.Round(float64(g.originX*effScale))) / effScale
+	}
+	mirror := func(r metercore.Rect) metercore.Rect {
+		return metercore.Rect{X: axis - (r.X + r.W), Y: r.Y, W: r.W, H: r.H}
+	}
 	rail := selfRect
+	if rtl {
+		rail = mirror(rail)
+	}
 	if trackW > 0 && g.computedTo < index {
 		for j := g.computedTo; j < index; j++ {
 			g.stepCount++
 			lj := proj.layouts[j]
+			w := trackW * lj.WidthPercent / 100
+			x := g.originX + trackW*proj.prefixPct[j]/100
+			if rtl {
+				x = g.originX - trackW*proj.prefixPct[j]/100 - w
+			}
 			span := metercore.Rect{
-				X: g.originX + trackW*proj.prefixPct[j]/100,
-				Y: rail.Y,
-				W: trackW * lj.WidthPercent / 100,
-				H: rail.H,
+				X: x,
+				Y: selfRect.Y,
+				W: w,
+				H: selfRect.H,
 			}
 			if g.cellValid[j] {
 				span = g.cellRects[j]
+			}
+			if rtl {
+				span = mirror(span)
 			}
 			_, nextGap, _ := metercore.ResolveSegmentBox(rail, span, proj.data.items[j].Value, lj.RestAfter, gap, scale, g.needsLead[j])
 			if j+1 < n {
@@ -151,7 +188,15 @@ func (g *trackGeomCache) resolve(
 	needsLead := g.needsLead[index]
 	g.stepCount++
 	li := proj.layouts[index]
-	box, nextGap, visible := metercore.ResolveSegmentBox(rail, selfRect, proj.data.items[index].Value, li.RestAfter, gap, scale, needsLead)
+	curRect := selfRect
+	if rtl {
+		curRect = mirror(curRect)
+	}
+	var nextGap bool
+	box, nextGap, visible = metercore.ResolveSegmentBox(rail, curRect, proj.data.items[index].Value, li.RestAfter, gap, scale, needsLead)
+	if rtl && visible {
+		box = mirror(box)
+	}
 	if index+1 < n && index >= g.computedTo {
 		g.needsLead[index+1] = nextGap
 		g.computedTo = index + 1
@@ -190,12 +235,13 @@ func mountUsageTrack(
 		s.Height(cfg.height),
 	).FocusGroup(ui.Horizontal | ui.Vertical)
 	root.OnKey(ic.escape(inputUnavail))
+	rtl := mount.WatchRTL(c, root)
 
 	rootSize := root.Size()
 	rootInView := root.InView(ui.InViewOptions{})
 	var geomCache trackGeomCache
 	var nextGeomGen uint64
-	projMemo := ui.NewMemoFunc(func() *usageTrackProj {
+	projMemo := readers.MemoFunc(func() *usageTrackProj {
 		nextGeomGen++
 		d := dataReader.Get()
 		railHasW := !cfg.watchWidth || rootSize.Get().Width > 0
@@ -238,7 +284,7 @@ func mountUsageTrack(
 		springs := newTrackSprings(rail, trackDur)
 		rail.Children(func() {
 			forMeterRows(func() []string { return projMemo.Get().keys }, func(k string) {
-				entryMemo := ui.NewMemoFunc(func() *usageCellEntry {
+				entryMemo := readers.MemoFunc(func() *usageCellEntry {
 					e := projMemo.Get().byKey[k]
 					return &e
 				}, func(a, b *usageCellEntry) bool { return *a == *b })
@@ -373,6 +419,7 @@ func mountUsageTrack(
 					decAct       bool
 					decEp        time.Time
 					prefVis      bool
+					rtl          bool
 				}
 				var (
 					cellWatchInit bool
@@ -383,7 +430,7 @@ func mountUsageTrack(
 					decAct := cfg.decorateActive != nil && cfg.decorateActive.Get()
 					var decEp time.Time
 					if cfg.decorateEpoch != nil {
-						decEp = cfg.decorateEpoch.Get()
+						decEp = cfg.decorateEpoch()
 					}
 					prefVis := true
 					if prefixInView != nil {
@@ -410,6 +457,7 @@ func mountUsageTrack(
 						decAct:       decAct,
 						decEp:        decEp,
 						prefVis:      prefVis,
+						rtl:          rtl.Get(),
 					}
 				}, func(nextRaw, _ any) {
 					if !cellAlive || !*alive {
@@ -442,7 +490,7 @@ func mountUsageTrack(
 						fp.Cancel()
 						return
 					}
-					box, visible := geomCache.resolve(proj, e.index, toCoreRect(r), rootSize.Peek().Width, cfg.gap, p.Scale())
+					box, visible := geomCache.resolve(proj, e.index, toCoreRect(r), rootSize.Peek().Width, cfg.gap, p.Scale(), rtl.Peek())
 					if !visible {
 						fp.Cancel()
 						return
@@ -469,7 +517,7 @@ func mountUsageTrack(
 					}
 				}
 				cell.Draw(func(p *ui.Painter, r ui.Rect) {
-					paintTrackSegment(p, r, pose.Peek(), drawSegment)
+					paintTrackSegment(p, r, pose(), drawSegment)
 				})
 			})
 		})
@@ -503,13 +551,18 @@ func mountUsageTrack(
 			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 			ink := paintutil.PainterColor(p, tok, tok.Text.Primary)
 			bg := paintutil.PainterColor(p, tok, tok.Surface.Canvas)
-			capacityReference(p, r, d.limit/d.denominator, metercore.MarkHeight(cfg.height), bg, ink)
+			share := d.limit / d.denominator
+			if rtl.Peek() {
+				share = 1 - share
+			}
+			capacityReference(p, r, share, metercore.MarkHeight(cfg.height), bg, ink)
 		})
 		type overMarkSnap struct {
 			usedBits  uint64
 			limitBits uint64
 			denomBits uint64
 			stamp     uint64
+			rtl       bool
 		}
 		paintutil.RepaintOn(func() any {
 			d := dataReader.Get()
@@ -518,6 +571,7 @@ func mountUsageTrack(
 				limitBits: normFloat64(d.limit),
 				denomBits: normFloat64(d.denominator),
 				stamp:     paintutil.TokenStamp(tokens.Get()),
+				rtl:       rtl.Get(),
 			}
 		}, overMark)
 	})
@@ -681,7 +735,9 @@ func mountUsageInspectionHeadline(
 	activeIdx ui.Reader[int],
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	headlineMemo := ui.NewMemo(func() usageHeadlineSnap {
+	var curHeadline usageHeadlineSnap
+	var hasHeadline bool
+	headlineVer := readers.VersionMemo(func() bool {
 		used := readUsed()
 		limit := readLimit()
 		unit := prop.ReadText(unitProp)
@@ -701,8 +757,15 @@ func mountUsageInspectionHeadline(
 				"percent": fmt.Sprintf("%.1f%%", val/limit*100),
 			})
 		}
-		return usageHeadlineSnap{val: val, numText: metercore.FormatUsageNumber(val), caption: capStr}
+		next := usageHeadlineSnap{val: val, numText: metercore.FormatUsageNumber(val), caption: capStr}
+		if !hasHeadline || next != curHeadline {
+			curHeadline = next
+			hasHeadline = true
+			return true
+		}
+		return false
 	})
+	readHeadline := func() usageHeadlineSnap { headlineVer.Get(); return curHeadline }
 
 	ui.Row().Style(
 		s.Width(s.Fill),
@@ -711,8 +774,8 @@ func mountUsageInspectionHeadline(
 		s.Gap(theme.SpaceInline),
 	).Children(func() {
 		metricText(
-			func() string { return headlineMemo.Get().numText },
-			func() float64 { return headlineMemo.Get().val },
+			func() string { return readHeadline().numText },
+			func() float64 { return readHeadline().val },
 		).Style(
 			s.FontWeight(s.Semibold),
 			s.NoShrink(true),
@@ -727,7 +790,7 @@ func mountUsageInspectionHeadline(
 			).Hidden(func() bool { return unitProp() == "" })
 		}
 
-		ui.Text(func() string { return headlineMemo.Get().caption }).Style(
+		ui.Text(func() string { return readHeadline().caption }).Style(
 			s.MinWidth(0),
 			s.Grow(1),
 			s.SingleLine(true),

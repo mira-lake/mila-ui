@@ -248,7 +248,18 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 	metrics := metricsFor(o.Size, tokens.Peek().Typography)
 	sliding := recordercore.IsSliding(recordercore.Expansion(o.Expansion))
 
-	anchorBoundsSig := ui.NewSignal(ui.Rect{}).OwnedWrite()
+	var anchorBounds ui.Rect
+	anchorBoundsRev := ui.NewSignal[uint64](0).OwnedWrite()
+	setAnchorBounds := func(r ui.Rect) {
+		if anchorBounds != r {
+			anchorBounds = r
+			anchorBoundsRev.Set(anchorBoundsRev.Peek() + 1)
+		}
+	}
+	getAnchorBounds := func() ui.Rect {
+		_ = anchorBoundsRev.Get()
+		return anchorBounds
+	}
 	committedWidthSig := ui.NewSignal(float32(0)).OwnedWrite()
 	var cancelMeasure func()
 	ui.OnCleanup(func() {
@@ -268,8 +279,19 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		ringStopFn func()
 		expandAnim *ui.Animated
 		curShowStr bool
-		placeSig   *ui.Signal[placementSnap]
+		curPlace   placementSnap
+		placeRev   *ui.Signal[uint64]
 	)
+	setPlace := func(pl placementSnap) {
+		if curPlace != pl {
+			curPlace = pl
+			placeRev.Set(placeRev.Peek() + 1)
+		}
+	}
+	getPlace := func() placementSnap {
+		_ = placeRev.Get()
+		return curPlace
+	}
 
 	// A transformed clip keeps the measured bounds current when an ancestor moves.
 	measure, _ := paintutil.PassiveCanvas(root, paintutil.ProbeStyle)
@@ -281,16 +303,16 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 			return
 		}
 		if sliding {
-			if r != anchorBoundsSig.Peek() && r.W > 0 {
+			if r != anchorBounds && r.W > 0 {
 				nextR := r
 				c.Post(func() {
 					if alive {
-						anchorBoundsSig.Set(nextR)
+						setAnchorBounds(nextR)
 					}
 				})
 			}
-		} else if curShowStr && r.W > 0 && placeSig != nil {
-			sigW := placeSig.Peek().extent
+		} else if curShowStr && r.W > 0 && placeRev != nil {
+			sigW := curPlace.extent
 			if cw := committedWidthSig.Peek(); cw > 0 {
 				sigW = min(sigW, cw)
 			}
@@ -374,8 +396,8 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 			if !alive {
 				return
 			}
-			if b := root.Bounds(); b.W > 0 && b != anchorBoundsSig.Peek() {
-				anchorBoundsSig.Set(b)
+			if b := root.Bounds(); b.W > 0 && b != anchorBounds {
+				setAnchorBounds(b)
 			}
 		})
 	}
@@ -395,8 +417,8 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 			hideUnmeasured: res.HideUnmeasured,
 		}
 	}
-	initPlace := computePlacement(initCorePhase, initSlideBounds, initAmount, winSize.Peek().Width, ui.Rect{})
-	placeSig = ui.NewSignal(initPlace).OwnedWrite()
+	curPlace = computePlacement(initCorePhase, initSlideBounds, initAmount, winSize.Peek().Width, ui.Rect{})
+	placeRev = ui.NewSignal[uint64](0).OwnedWrite()
 
 	// Register the primary phase & state watcher BEFORE binding child button
 	// Disabled properties so FocusWithin is inspected while the old control still
@@ -417,9 +439,10 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		commW       float32
 	}
 	firstStripWatch := true
-	readers.WatchFunc(func() stripWatchSnap {
+	var nextStrip, prevStrip stripWatchSnap
+	readers.Watch(func() bool {
 		ns, nc := recordercore.NormalizeSamples(readSamples())
-		return stripWatchSnap{
+		nextStrip = stripWatchSnap{
 			phase:       readPhase(),
 			elapsed:     readElapsed(),
 			samples:     ns,
@@ -431,10 +454,13 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 			winActive:   winActive.Get(),
 			ancDis:      effDis.Get(),
 			winW:        winSize.Get().Width,
-			anchorR:     anchorBoundsSig.Get(),
+			anchorR:     getAnchorBounds(),
 			commW:       committedWidthSig.Get(),
 		}
-	}, func(next, _ stripWatchSnap) {
+		return !firstStripWatch && nextStrip == prevStrip
+	}, func() {
+		next := nextStrip
+		prevStrip = nextStrip
 		if firstStripWatch {
 			firstStripWatch = false
 			return
@@ -473,7 +499,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 			placeAmt = 0
 		}
 		pl := computePlacement(ph, next.slideBounds, placeAmt, next.winW, next.anchorR)
-		placeSig.Set(pl)
+		setPlace(pl)
 
 		rawSamples := next.samples[recordercore.WaveformBars-next.sampleCount:]
 		visPhase, visElapsed, visSamples, showStrip := m.core.ResolveContent(ph, next.elapsed, rawSamples, amt)
@@ -523,8 +549,6 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		}
 
 		m.core.CommitPhase(ph)
-	}, func(a, b stripWatchSnap) bool {
-		return a == b
 	})
 
 	// Mirror expandAnim settlement into showStripSig and exit snapshot cleanup
@@ -572,7 +596,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 	})
 
 	readLayout := func() (recordercore.StripLayout, placementSnap, float32) {
-		pl := placeSig.Get()
+		pl := getPlace()
 		amt := expandAnim.Get()
 		ph := readPhase()
 		sigW := pl.extent
@@ -693,7 +717,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		)
 
 		pane.Children(func() {
-			ui.Show(showStripSig, func() {
+			ui.Show(showStripSig.Get, func() {
 				// The clipped signal stays opaque through most of its travel.
 				// Its actions become inert immediately when the host closes it.
 				strip := ui.Row().Direction(ui.LeftToRight)
@@ -759,7 +783,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 									return !winHidden.Get() && winActive.Get() && !effDis.Get()
 								},
 								processingAt,
-								func() bool { return placeSig.Get().right },
+								func() bool { return getPlace().right },
 								o.Size,
 								tokens,
 							)
@@ -806,7 +830,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 
 				strip.Children(func() {
 					ui.Show(func() bool {
-						return placeSig.Get().right
+						return getPlace().right
 					}, func() {
 						renderTime()
 						renderSignal()
@@ -833,7 +857,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 					readPaused: func() bool {
 						return winHidden.Get() || !winActive.Get() || effDis.Get()
 					},
-					readRight:        func() bool { return placeSig.Get().right },
+					readRight:        func() bool { return getPlace().right },
 					readProcessingAt: func() time.Time { return processingAt },
 					expandAnim:       expandAnim,
 					reduced:          reduced,

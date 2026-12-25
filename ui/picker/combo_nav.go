@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
@@ -249,7 +250,7 @@ func (n *comboNav) bindPanel(panel ui.Element, enabled func(string) bool) {
 	})
 	// Pressed moves go to the captured row. Any release over the panel,
 	// including cancellation, updates only the reference for the next move.
-	panel.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(panel, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerUp && current() {
 			last.X, last.Y = panel.LocalToWindow(ev.X, ev.Y)
 			hasLast = true

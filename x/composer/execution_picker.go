@@ -13,7 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/surface"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -42,7 +41,7 @@ func executionTrigger(eb *execBinding) {
 		ui.Box().Hidden(true)
 		return
 	}
-	tokens := theme.TokensOf()
+	tokens := eb.gate.tokens
 	open := state.open
 	hot := ui.NewSignal(false).OwnedWrite()
 	var trigger ui.Element
@@ -126,7 +125,8 @@ func executionTrigger(eb *execBinding) {
 						}
 						if effortText != "" {
 							ui.Text("·").Key("dot").Style(captionStyle(tokens), s.SingleLine(true)).AccessHidden(true)
-							ui.Text(effortText).Style(s.SingleLine(true), theme.Style(func(tok *theme.Tokens) s.Attr {
+							ui.Text(effortText).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
+								tok := tokens.Get()
 								if isUltra && !disabled {
 									return s.Of(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Accent.Purple.Text))
 								}

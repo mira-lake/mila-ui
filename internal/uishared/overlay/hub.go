@@ -8,6 +8,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
 // --- Unified per-window weak-keyed, weak-valued registry ---
@@ -124,7 +125,7 @@ func NewInputHub() *InputHub {
 func (h *InputHub) Wrap(build func()) ui.Element {
 	box := ui.Box().PassThrough(true)
 	if h != nil {
-		box.ObserveInput(func(ev ui.InputEvent) { h.Dispatch(ev) })
+		mount.ObserveInput(box, func(ev ui.InputEvent) { h.Dispatch(ev) })
 	}
 	if build != nil {
 		box.Children(build)
@@ -486,7 +487,8 @@ func lookupAnchorLifecycle(c *ui.Context, el ui.Element) ui.Reader[bool] {
 // and WatchAnchorLayout observers retire with zero manual guard calls.
 type AnchorSlot struct {
 	cur ui.Element
-	sig *ui.Signal[ui.Element]
+	pub ui.Element
+	rev *ui.Signal[uint64]
 }
 
 // NewAnchorSlot creates an empty AnchorSlot ready to bind inside a view branch.
@@ -494,11 +496,12 @@ func NewAnchorSlot() *AnchorSlot {
 	return &AnchorSlot{}
 }
 
-func (s *AnchorSlot) ensureSig() *ui.Signal[ui.Element] {
-	if s.sig == nil {
-		s.sig = ui.NewSignal(s.cur)
+func (s *AnchorSlot) ensureRev() *ui.Signal[uint64] {
+	if s.rev == nil {
+		s.pub = s.cur
+		s.rev = ui.NewSignal[uint64](0)
 	}
-	return s.sig
+	return s.rev
 }
 
 // Get reads the currently mounted anchor element and subscribes the active
@@ -507,7 +510,8 @@ func (s *AnchorSlot) Get() ui.Element {
 	if s == nil {
 		return ui.Element{}
 	}
-	return s.ensureSig().Get()
+	_ = s.ensureRev().Get()
+	return s.pub
 }
 
 // Peek reads the currently mounted anchor element without subscribing.
@@ -515,8 +519,8 @@ func (s *AnchorSlot) Peek() ui.Element {
 	if s == nil {
 		return ui.Element{}
 	}
-	if s.sig != nil {
-		return s.sig.Peek()
+	if s.rev != nil {
+		return s.pub
 	}
 	return s.cur
 }
@@ -531,20 +535,22 @@ func (s *AnchorSlot) Bind(el ui.Element) ui.Element {
 	BindAnchorLifecycle(el)
 	c := ui.Current()
 	s.cur = el
-	if s.sig != nil && s.sig.Peek() != el {
+	if s.rev != nil && s.pub != el {
 		// Defer signal write off the mount body so OwnedWrites stays zero when
 		// an observer mounted before the anchor's branch.
 		c.Post(func() {
-			if s.cur == el && s.sig != nil && s.sig.Peek() != el {
-				s.sig.Set(el)
+			if s.cur == el && s.rev != nil && s.pub != el {
+				s.pub = el
+				s.rev.Set(s.rev.Peek() + 1)
 			}
 		})
 	}
 	ui.OnCleanup(func() {
 		if s.cur == el {
 			s.cur = ui.Element{}
-			if s.sig != nil && s.sig.Peek() == el {
-				s.sig.Set(ui.Element{})
+			if s.rev != nil && s.pub == el {
+				s.pub = ui.Element{}
+				s.rev.Set(s.rev.Peek() + 1)
 			}
 		}
 	})

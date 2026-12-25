@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"image/color"
 	"math"
 	"slices"
 	"strings"
@@ -1308,4 +1309,155 @@ func TestDesignFoundation04CurrentRecipeMethodCopy(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFoundationMarkRTLReactiveAndPureDraw(t *testing.T) {
+	markPixelCount := func(tt *ui.Tester, mark style.Color, x0, x1 int) int {
+		want := color.RGBA{R: mark.R, G: mark.G, B: mark.B, A: mark.A}
+		img := tt.Image()
+		count := 0
+		for y := img.Bounds().Min.Y; y < img.Bounds().Max.Y; y++ {
+			for x := x0; x < x1; x++ {
+				if img.RGBAAt(x, y) == want {
+					count++
+				}
+			}
+		}
+		return count
+	}
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	markColor := app.Tokens().Selection.Mark
+
+	t.Run("direction-and-reactive-selection", func(t *testing.T) {
+		cases := []struct {
+			name        string
+			hasOverride bool
+			dirOverride ui.Direction
+			windowRTL   bool
+			expectRight bool
+		}{
+			{name: "ltr", expectRight: false},
+			{name: "window-rtl", windowRTL: true, expectRight: true},
+			{name: "subtree-rtl", hasOverride: true, dirOverride: ui.RightToLeft, expectRight: true},
+			{name: "subtree-ltr-in-rtl", hasOverride: true, dirOverride: ui.LeftToRight, windowRTL: true, expectRight: false},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				selected := ui.NewSignal(true)
+				var row ui.Element
+				tt := newGalleryTester(t, func() {
+					theme.AdoptAppearance(app)
+					box := ui.Box().Style(style.Width(120), style.Height(32))
+					if tc.hasOverride {
+						box.Direction(tc.dirOverride)
+					}
+					box.Children(func() {
+						row = ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill))
+						foundationMark(row, selected.Get)
+					})
+				}, 120, 32, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				if tc.windowRTL {
+					tt.SetDirection(ui.RightToLeft)
+				}
+				tt.Frame()
+
+				left := markPixelCount(tt, markColor, 0, 12)
+				right := markPixelCount(tt, markColor, 108, 120)
+				if tc.expectRight {
+					if right == 0 || left != 0 {
+						t.Fatalf("expected mark on right edge only: left=%d right=%d", left, right)
+					}
+				} else if left == 0 || right != 0 {
+					t.Fatalf("expected mark on left edge only: left=%d right=%d", left, right)
+				}
+
+				selected.Set(false)
+				tt.Frame()
+				if left, right := markPixelCount(tt, markColor, 0, 12), markPixelCount(tt, markColor, 108, 120); left != 0 || right != 0 {
+					t.Fatalf("deselected mark remained painted: left=%d right=%d", left, right)
+				}
+
+				selected.Set(true)
+				tt.Frame()
+				left = markPixelCount(tt, markColor, 0, 12)
+				right = markPixelCount(tt, markColor, 108, 120)
+				if tc.expectRight && right == 0 || !tc.expectRight && left == 0 {
+					t.Fatalf("reselected mark did not repaint: left=%d right=%d", left, right)
+				}
+
+				// Steady repaints must not mutate tree structure, shape text, run bindings, or allocate in Draw.
+				before := tt.Stats()
+				markAllocs := testing.AllocsPerRun(20, func() {
+					row.Repaint()
+					tt.Frame()
+				})
+				after := tt.Stats()
+				if after.Painted <= before.Painted {
+					t.Fatal("row.Repaint did not repaint foundationMark row")
+				}
+				if after.Made != before.Made || after.Measured != before.Measured || after.Arranged != before.Arranged ||
+					after.Shaped != before.Shaped || after.Bindings != before.Bindings {
+					t.Fatalf("foundationMark repaint did unexpected work: made=%d measured=%d arranged=%d shaped=%d bindings=%d",
+						after.Made-before.Made, after.Measured-before.Measured, after.Arranged-before.Arranged,
+						after.Shaped-before.Shaped, after.Bindings-before.Bindings)
+				}
+				if markAllocs > 0 {
+					t.Fatalf("foundationMark repaint allocated %.1f allocs/run, want 0", markAllocs)
+				}
+			})
+		}
+	})
+
+	t.Run("foundation-option-rtl-click-and-focus", func(t *testing.T) {
+		choice := ui.NewSignal("tokens")
+		tt := newGalleryTester(t, func() {
+			theme.AdoptAppearance(app)
+			ui.Column().Style(style.Width(180), style.Gap(4)).Role(ui.RoleListBox).Label("Choices").Children(func() {
+				foundationOption(choice, "overview", "Overview", false)
+				foundationOption(choice, "tokens", "Tokens", false)
+			})
+		}, 200, 96, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetDirection(ui.RightToLeft)
+		tt.Frame()
+
+		tokensOpt, ok := tt.AccessByRole(ui.RoleListItem, "Tokens")
+		if !ok || !tokensOpt.Selected {
+			t.Fatalf("missing initial selected Tokens option: ok=%v opt=%+v", ok, tokensOpt)
+		}
+		overviewOpt, ok := tt.AccessByRole(ui.RoleListItem, "Overview")
+		if !ok || overviewOpt.Selected {
+			t.Fatalf("missing initial unselected Overview option: ok=%v opt=%+v", ok, overviewOpt)
+		}
+
+		// Click real bounds of Overview in RTL: selection, focus, and right-edge mark all transfer cleanly.
+		tt.ClickAt(overviewOpt.Bounds.Center())
+		tt.Frame()
+		if choice.Peek() != "overview" {
+			t.Fatalf("choice = %q, want overview", choice.Peek())
+		}
+		overviewOpt, ok = tt.AccessByRole(ui.RoleListItem, "Overview")
+		if !ok || !overviewOpt.Selected || !overviewOpt.Focused {
+			t.Fatalf("Overview option did not gain selection and focus: ok=%v opt=%+v", ok, overviewOpt)
+		}
+		b := overviewOpt.Bounds
+		img := tt.Image()
+		want := color.RGBA{R: markColor.R, G: markColor.G, B: markColor.B, A: markColor.A}
+		leftHits, rightHits := 0, 0
+		for y := int(b.Y); y < int(b.Y+b.H); y++ {
+			for x := int(b.X); x < int(b.X+10); x++ {
+				if img.RGBAAt(x, y) == want {
+					leftHits++
+				}
+			}
+			for x := int(b.X + b.W - 10); x < int(b.X+b.W); x++ {
+				if img.RGBAAt(x, y) == want {
+					rightHits++
+				}
+			}
+		}
+		if rightHits == 0 || leftHits != 0 {
+			t.Fatalf("RTL foundationOption mark painted at wrong edge: left=%d right=%d bounds=%+v", leftHits, rightHits, b)
+		}
+	})
 }

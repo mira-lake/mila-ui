@@ -92,7 +92,7 @@ func (v *view) header() {
 					return !v.autoSave() && (!o.HideSaveWhenClean || v.Dirty())
 				}, func() { v.saveButton() })
 			}
-			ui.DynamicOn(func() bool {
+			mount.KeyedBool(func() bool {
 				w := size.Get().Width
 				return o.CompactModeToggle || o.Leading != nil && w > 0 && w < compactModeToggleWidth
 			}, func(compact bool) { v.modeSwitch(compact) })
@@ -107,16 +107,17 @@ func (v *view) saveButton() {
 	canSave := func() bool { return !v.readOnly() && v.Dirty() }
 	label := v.label("Save")
 	tip := func() string { return label() + " (" + shortcutHint("⌘S", "Ctrl+S") + ")" }
-	ui.DynamicOn(func() button.Variant {
+	mount.KeyedInt(func() int {
 		if canSave() {
-			return button.Primary
+			return int(button.Primary)
 		}
-		return button.Quiet
-	}, func(variant button.Variant) {
+		return int(button.Quiet)
+	}, func(raw int) {
+		variant := button.Variant(raw)
 		b := button.IconButton(label, icons.Save(), button.Style{
 			Variant: variant,
 			Size:    button.Compact,
-		}).Disabled(func() bool { return !canSave() }).KeepFocus().Tooltip(tip).Description(tip).KeyShortcuts(ui.Cmd, ui.KeyS)
+		}).Disabled(func() bool { return !canSave() }).KeepFocus().Tooltip(tip).KeyShortcuts(ui.Cmd, ui.KeyS)
 		bindAction(v, b, func() {
 			if !v.autoSavePeek() {
 				v.save()
@@ -137,7 +138,7 @@ func (v *view) editControls(iconOnly bool) {
 		tip := func() string { return label() + " (" + hint + ")" }
 		b := button.IconButton(label, icon, button.Style{
 			Variant: button.Quiet, Size: button.Compact,
-		}).Disabled(func() bool { return v.readOnly() || !can() }).KeepFocus().Tooltip(tip).Description(tip).KeyShortcuts(mods, ui.KeyZ)
+		}).Disabled(func() bool { return v.readOnly() || !can() }).KeepFocus().Tooltip(tip).KeyShortcuts(mods, ui.KeyZ)
 		bindAction(v, b, func() { v.history(redo) })
 	}
 	visible := func() bool { return v.Mode() == ModeRich && v.FormattingOpen() }
@@ -182,7 +183,7 @@ func (v *view) frontmatterButton() {
 	// cannot switch modes in a replacement document.
 	var pointer, space uint64
 	var primary, stale bool
-	wrapper.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(wrapper, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			pointer, primary, stale = v.epoch, ev.Button == 0, false
@@ -263,8 +264,10 @@ func (v *view) modeSwitch(compact bool) {
 		})
 		return
 	}
-	ui.DynamicOn(func() uint64 { v.revisionSignal().Get(); return v.generation }, func(owner uint64) {
-		selected := ui.NewSignal(string(readers.UntrackValue(func() Mode { return v.Mode() })))
+	mount.KeyedUint64(func() uint64 { v.revisionSignal().Get(); return v.generation }, func(owner uint64) {
+		var initMode Mode
+		readers.Untrack(func() { initMode = v.Mode() })
+		selected := ui.NewSignal(string(initMode))
 		readers.WatchString(func() string { return string(v.Mode()) }, func(m, _ string) { selected.Set(m) })
 		segmented.Segmented(selected, func() []segmented.SegmentOption {
 			return []segmented.SegmentOption{

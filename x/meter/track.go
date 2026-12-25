@@ -89,14 +89,14 @@ func paintProjection(p *ui.Painter, r ui.Rect, f projectionState, known bool, in
 
 // A shorter forecast would be completely covered by the observation.
 // Keep its endpoint visible without changing the reported meter value.
-func bindProjection(track ui.Element, forecast ui.Reader[projectionState], ink ui.Reader[s.Color], tokens ui.Reader[*theme.Tokens]) {
+func bindProjection(track ui.Element, readForecast, peekForecast func() projectionState, readInk func() s.Color, tokens ui.Reader[*theme.Tokens]) {
 	type snapshot struct {
 		forecast projectionState
 		ink      s.Color
 	}
-	paintutil.RepaintOn(func() any { return snapshot{forecast.Get(), ink.Get()} }, track)
+	paintutil.RepaintOn(func() any { return snapshot{readForecast(), readInk()} }, track)
 	track.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		f := forecast.Peek()
+		f := peekForecast()
 		if !f.exceeded || r.W <= 0 {
 			return
 		}

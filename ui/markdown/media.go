@@ -553,7 +553,7 @@ func mountImagePreviewDialog(
 		}
 	}
 
-	viewportSize := ui.NewMemoFunc(func() *[2]float32 {
+	viewportSize := readers.MemoFunc(func() *[2]float32 {
 		sz := winSize.Get()
 		vw := max(float32(1), min(float32(512), sz.Width-72))
 		vh := max(float32(80), min(float32(280), sz.Height-420))
@@ -610,7 +610,7 @@ func mountImagePreviewDialog(
 			if !panel.Valid() {
 				return
 			}
-			panel.ObserveInput(func(ev ui.InputEvent) {
+			mount.ObserveInput(panel, func(ev ui.InputEvent) {
 				if !alive {
 					return
 				}
@@ -690,7 +690,7 @@ func mountImagePreviewDialog(
 		},
 	}, func() {
 		headerBox := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0))
-		headerBox.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(headerBox, func(ev ui.InputEvent) {
 			if !alive {
 				return
 			}
@@ -766,7 +766,7 @@ func mountImagePreviewDialog(
 				idx := idx
 				build := build
 				slotOuter := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0))
-				slotOuter.ObserveInput(func(ev ui.InputEvent) {
+				mount.ObserveInput(slotOuter, func(ev ui.InputEvent) {
 					if !alive {
 						return
 					}
@@ -811,7 +811,7 @@ func mountImagePreviewDialog(
 			scale  float32
 			vw, vh float32
 		}
-		metricsMemo := ui.NewMemoFunc(func() *picMetrics {
+		metricsMemo := readers.MemoFunc(func() *picMetrics {
 			_ = revSig.Get()
 			_ = scaleSig.Get()
 			if p.request != request {
@@ -915,13 +915,14 @@ func mountImagePreviewDialog(
 			})
 			vpHost.Children(func() {
 				// Remount ui.Image only when the bitmap pointer changes on Apply.
-				ui.DynamicOn(func() *ui.Bitmap {
+				mount.KeyedAny(func() any {
 					_ = revSig.Get()
 					if p.request != request {
-						return nil
+						return (*ui.Bitmap)(nil)
 					}
 					return p.item.Picture
-				}, func(bmp *ui.Bitmap) {
+				}, func(raw any) {
+					bmp, _ := raw.(*ui.Bitmap)
 					if bmp == nil {
 						return
 					}

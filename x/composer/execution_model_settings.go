@@ -1,6 +1,8 @@
 package composer
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -153,8 +155,50 @@ func executionLevelRendererKey(activeModel ExecutionModel, optionsRenderer Execu
 	return "default"
 }
 
+func sameExecutionModel(a, b ExecutionModel) bool {
+	return a.ID == b.ID &&
+		a.Label == b.Label &&
+		a.ShortLabel == b.ShortLabel &&
+		a.ProviderID == b.ProviderID &&
+		a.Provider == b.Provider &&
+		a.Meta == b.Meta &&
+		a.Icon == b.Icon &&
+		a.Favorite == b.Favorite &&
+		a.DefaultEffort == b.DefaultEffort &&
+		a.DefaultSpeed == b.DefaultSpeed &&
+		a.SupportsFast == b.SupportsFast &&
+		a.Disabled == b.Disabled &&
+		a.RenderLevelKey == b.RenderLevelKey &&
+		(a.RenderLevel == nil) == (b.RenderLevel == nil) &&
+		slices.Equal(a.SupportedEfforts, b.SupportedEfforts) &&
+		sameExecutionSpeedModes(a.SupportedSpeeds, b.SupportedSpeeds)
+}
+
+func sameExecutionLevelContext(a, b *ExecutionLevelContext) bool {
+	if a == b {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return a.Label == b.Label &&
+		sameExecutionModel(a.Model, b.Model) &&
+		slices.Equal(a.Levels, b.Levels) &&
+		a.SelectedID == b.SelectedID &&
+		a.ActiveLevel == b.ActiveLevel &&
+		a.HasActiveLevel == b.HasActiveLevel &&
+		a.SpeedID == b.SpeedID &&
+		a.Speed == b.Speed &&
+		a.ActiveSpeed == b.ActiveSpeed &&
+		a.HasActiveSpeed == b.HasActiveSpeed &&
+		sameExecutionSpeedModes(a.SupportedSpeeds, b.SupportedSpeeds) &&
+		a.Fast == b.Fast &&
+		a.SupportsFast == b.SupportsFast &&
+		a.Disabled == b.Disabled
+}
+
 func renderExecutionModelSettings(eb *execBinding) {
-	tokens := theme.TokensOf()
+	tokens := eb.gate.tokens
 	alive := mount.Alive()
 	var modelGen uint64
 	lastModelID := eb.peekModelID()
@@ -230,7 +274,8 @@ func renderExecutionModelSettings(eb *execBinding) {
 						Pill:       true,
 						Borderless: !stroke,
 						Color:      func() s.Color { tok := tokens.Get(); return tagMark(tok, toneFor(tok)) },
-					}).Style(s.Padding(1, 7), theme.Style(func(tok *theme.Tokens) s.Attr {
+					}).Style(s.Padding(1, 7), s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
 						t := toneFor(tok)
 						if stroke {
 							return s.Of(s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Border))
@@ -265,9 +310,11 @@ func renderExecutionModelSettings(eb *execBinding) {
 		id := eb.modelID()
 		gen, _ := syncModelGen()
 		activeModel, _ := findExecutionModel(eb.models(), id)
+		activeModel.SupportedEfforts = slices.Clone(activeModel.SupportedEfforts)
+		activeModel.SupportedSpeeds = cloneExecutionSpeedModes(activeModel.SupportedSpeeds)
 		ctx := executionLevel(eb, activeModel, eb.effort(), gen, verifyModel)
 		return &ctx
-	}, nil)
+	}, sameExecutionLevelContext)
 	levelSlot := ui.Column().Key("exec-level-slot").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8))
 	levelSlot.Children(func() {
 		ui.Dynamic(func() {
@@ -468,11 +515,11 @@ func effortUnsupportedSurfaceStyle(tok *theme.Tokens) s.Attr {
 
 func renderExecutionEffortUnsupported() {
 	c := ui.Current()
-	tokens := theme.TokensOf()
-	ui.Row().
+	row := ui.Row().
 		Key("exec-reasoning-unsupported").
-		Style(s.Width(s.Fill), s.Height(slider.ReasoningBarTotalHeight), s.Padding(0, 12), s.Gap(8), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1),
-			theme.Style(effortUnsupportedSurfaceStyle)).
+		Style(s.Width(s.Fill), s.Height(slider.ReasoningBarTotalHeight), s.Padding(0, 12), s.Gap(8), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1))
+	tokens := paintutil.ObserveTheme(row)
+	row.Style(s.Dynamic(func() s.Attr { return effortUnsupportedSurfaceStyle(tokens.Get()) })).
 		Children(func() {
 			ui.Icon(icons.Sparkles()).Style(s.Width(14), s.Height(14), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
 			ui.Text(i18n.Live(c, "composerExecEffortUnsupported")).
@@ -493,7 +540,7 @@ func renderExecutionSpeedToggles(
 	isUltra, hostDisabled bool,
 	verifyModel func(uint64, string) (ExecutionModel, bool),
 ) {
-	tokens := theme.TokensOf()
+	tokens := eb.gate.tokens
 	// Resolve an enabled Standard fallback ID returned when toggling an active booster off.
 	stdMode, hasStandard := findEnabledExecutionStandardSpeed(modes)
 	boosters := make([]ExecutionSpeedMode, 0, len(modes))
@@ -600,7 +647,8 @@ func buildSpeedSwitchPill(
 }
 
 func bindSpeedStyle(tokens ui.Reader[*theme.Tokens], btn ui.Element, active, disabled, ultra bool, speed slider.ReasoningSpeed) {
-	btn.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+	btn.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
 		bg, border, fg := tok.Action.Secondary, tok.Border.Control, tok.Text.Muted
 		var hover s.Attr
 		if active && !disabled {
@@ -635,7 +683,7 @@ func renderExecutionFastToggle(
 	fastOn, supported, isUltra, hostDisabled bool,
 	verifyModel func(uint64, string) (ExecutionModel, bool),
 ) {
-	tokens := theme.TokensOf()
+	tokens := eb.gate.tokens
 	fastLabel := customLabel
 	if fastLabel == "" {
 		fastLabel = i18n.TextFor(i18n.ResolveLocaleIn(eb.ctx), "composerExecFast", nil)

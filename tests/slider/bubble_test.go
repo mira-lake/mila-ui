@@ -587,6 +587,7 @@ func TestRangeSliderSingleActiveEndpointBubbleAndOutsideRelease(t *testing.T) {
 					})
 				})
 			}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceDark))
+			h.SetLocale("en")
 			if rtl {
 				h.SetDirection(ui.RightToLeft)
 			}
@@ -813,6 +814,7 @@ func TestRangeSliderHostWriteDoesNotStealFocusOrBubble(t *testing.T) {
 			})
 		})
 	}, testkit.WithSize(360, 200), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
 
 	// Tab focuses the minimum thumb and shows its focus ring + bubble.
 	h.Key(0, ui.KeyTab)
@@ -873,6 +875,7 @@ func TestRangeSliderReduceMotionZeroPendingFramesOnPressAndRelease(t *testing.T)
 					})
 				})
 			}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
 			if h.MotionPending() {
 				t.Fatal("resting reduced-motion range slider left frames pending")
 			}
@@ -1101,6 +1104,7 @@ func TestSiblingRangeSlidersDoNotCrossTalkPointerRemount(t *testing.T) {
 			})
 		})
 	}, testkit.WithSize(400, 260), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
 
 	// 1. Pointer-click RangeA's minimum thumb so RangeA holds pointerFocusedKnob,
 	// then simultaneously mount RangeB (above A) and remount RangeA.

@@ -608,10 +608,28 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 				}
 			}
 
+			titleDesc := func(elSize ui.Reader[ui.Size]) func() string {
+				return func() string {
+					item := readItem()
+					// When auxiliary context is hidden, titleTip already includes
+					// detail and flows into the accessible description.
+					if item.Context != "" && !ctxFitMemo.Get().visible {
+						return ""
+					}
+					detail := formatDetail(item)
+					if detail == "" {
+						return ""
+					}
+					if textTruncated(item.Title, titleWidthMemo.Get(), elSize.Get().Width) && item.Title == detail {
+						return ""
+					}
+					return detail
+				}
+			}
+
 			if o.OnActivate != nil {
 				name := ui.ButtonBase().
 					Label(titleTextMemo.Get).
-					Description(func() string { return formatDetail(readItem()) }).
 					FocusRingOffset(0)
 				namePressed := ui.NewSignal(false).OwnedWrite()
 				mount.ObservePress(name, namePressed.Set)
@@ -644,7 +662,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 					}
 				})
 				nameSize := name.Size()
-				name.Tooltip(titleTip(nameSize))
+				name.Tooltip(titleTip(nameSize)).Description(titleDesc(nameSize))
 				paintutil.BindFocusRing(name, tokMemo, nil)
 				name.Children(func() {
 					titleText().
@@ -658,7 +676,6 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 				})
 			} else {
 				titleEl := titleText().
-					Description(func() string { return formatDetail(readItem()) }).
 					Style(
 						s.FontWeight(s.Medium),
 						s.SingleLine(true),
@@ -676,7 +693,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						s.Width(titleWidthMemo.Get),
 					)
 				titleSize := titleEl.Size()
-				titleEl.Tooltip(titleTip(titleSize))
+				titleEl.Tooltip(titleTip(titleSize)).Description(titleDesc(titleSize))
 			}
 
 			ui.Show(func() bool { return ctxTextMemo.Get() != "" }, func() {

@@ -33,7 +33,7 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 		}
 		return 0
 	}
-	extent := ui.NewAnimated(ui.Untrack(target), ui.Animation{Duration: theme.DurationFast, Ease: composerExpansionEase})
+	extent := ui.NewAnimated(readers.UntrackValue(target), ui.Animation{Duration: theme.DurationFast, Ease: composerExpansionEase})
 	readers.WatchSnapshot(view, func(f, _ *composerFrame) {
 		if f.reduced || f.o.DisableExpand {
 			extent.Jump(target())
@@ -65,7 +65,7 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 	region.Children(func() {
 		wrap := ui.Column().Key("editor-wrap").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Padding(3, 0, 0, 0), s.Grow(1))
 		wrap.Children(func() {
-			ui.DynamicOn(func() string { return view().slot }, func(slot string) { b.mountEditor(wrap, slot, fill) })
+			mount.KeyedString(func() string { return view().slot }, func(slot string) { b.mountEditor(wrap, slot, fill) })
 		})
 		if !b.o.DisableExpand {
 			b.expandButton()
@@ -123,30 +123,40 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 
 func (b *composerBinding) expandButton() {
 	view := func() *composerFrame { return b.frame.Get() }
-	ui.DynamicOn(func() bool { return view().expanded }, func(expanded bool) {
-		icon, tip := icons.Maximize2(), i18n.Text("composerExpand", nil)
-		if expanded {
-			icon, tip = icons.Minimize2(), i18n.Text("composerCollapse", nil)
+	tip := func() string {
+		if view().expanded {
+			return i18n.TextFor(i18n.ResolveLocaleIn(b.ctx), "composerCollapse", nil)
 		}
-		btn := button.IconButton(tip, icon, button.Style{Variant: button.Quiet, Size: button.Mini})
-		btn.Style(s.Position(s.Absolute), s.Top(0), s.InsetEnd(0), s.ZIndex(2), s.Width(composerExpandBadgeSize), s.Height(composerExpandBadgeSize), s.Dynamic(func() s.Attr {
-			f := view()
-			face := func(h, p, k bool) s.Attr {
-				bg, edge, ink := expandBadgeColors(*f.tok, f.palette, h, p, k)
-				return s.Of(s.Background(bg), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(edge), s.TextColor(ink))
-			}
-			opacity := float32(0)
-			if b.hovered.Get() {
-				opacity = composerExpandBadgeRestOpacity
-			}
-			return s.Of(s.Radius(f.tok.Radius.Control), s.Opacity(opacity), face(false, false, false), s.Focused(s.Opacity(1), face(false, false, true)), s.Hover(s.Opacity(1), face(true, false, false)), s.Pressed(s.Opacity(1), face(true, true, false)), s.Disabled(s.Opacity(0)))
-		})).KeepFocus()
-		mount.BindGuardedClick(btn, func() bool { return b.inputEnabled() }, func() {
-			b.state.Expanded = !b.state.Expanded
-			b.state.Refresh()
-			if fn := b.o.OnExpandedChange; fn != nil {
-				fn(b.state.Expanded)
-			}
-		})
+		return i18n.TextFor(i18n.ResolveLocaleIn(b.ctx), "composerExpand", nil)
+	}
+	icon := func() *ui.SVG {
+		if view().expanded {
+			return icons.Minimize2()
+		}
+		return icons.Maximize2()
+	}
+	btn := button.Button(tip, button.Options{
+		Icon:     icon,
+		Style:    button.Style{Variant: button.Quiet, Size: button.Mini, IconOnly: true},
+		Progress: true,
+	})
+	btn.Style(s.Position(s.Absolute), s.Top(0), s.InsetEnd(0), s.ZIndex(2), s.Width(composerExpandBadgeSize), s.Height(composerExpandBadgeSize), s.Dynamic(func() s.Attr {
+		f := view()
+		face := func(h, p, k bool) s.Attr {
+			bg, edge, ink := expandBadgeColors(*f.tok, f.palette, h, p, k)
+			return s.Of(s.Background(bg), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(edge), s.TextColor(ink))
+		}
+		opacity := float32(0)
+		if b.hovered.Get() {
+			opacity = composerExpandBadgeRestOpacity
+		}
+		return s.Of(s.Radius(f.tok.Radius.Control), s.Opacity(opacity), face(false, false, false), s.Focused(s.Opacity(1), face(false, false, true)), s.Hover(s.Opacity(1), face(true, false, false)), s.Pressed(s.Opacity(1), face(true, true, false)), s.Disabled(s.Opacity(0)))
+	})).KeepFocus()
+	mount.BindGuardedClick(btn, func() bool { return b.inputEnabled() }, func() {
+		b.state.Expanded = !b.state.Expanded
+		b.state.Refresh()
+		if fn := b.o.OnExpandedChange; fn != nil {
+			fn(b.state.Expanded)
+		}
 	})
 }

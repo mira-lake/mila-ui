@@ -4,12 +4,15 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
+	"github.com/mira-lake/mila-ui/ui/appearance"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -372,5 +375,115 @@ func TestGalleryShellSurfacesFollowSemanticPresetTokens(t *testing.T) {
 				t.Errorf("catalog card pixel = %v, want %v", got, toRGBA(wantCard))
 			}
 		})
+	}
+}
+
+func TestAppearanceSettingsSingleNotificationOnTooltipDelayAndReset(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Settings-03")
+	tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+
+	var settingsWrites int
+	s.window.settings = ui.NewSignalFunc(s.window.settings.Peek(), func(a, b *appearance.SettingsValue) bool {
+		settingsWrites++
+		return *a == *b
+	})
+
+	s.setTooltipDelay(300 * time.Millisecond)
+	if settingsWrites != 1 {
+		t.Fatalf("setTooltipDelay published settings %d times, want 1", settingsWrites)
+	}
+	if s.Appearance.Theme.TooltipDelay != 300*time.Millisecond || s.window.settings.Peek().TooltipDelay != 300*time.Millisecond {
+		t.Fatalf("setTooltipDelay did not apply 300ms: theme=%v settings=%v", s.Appearance.Theme.TooltipDelay, s.window.settings.Peek().TooltipDelay)
+	}
+
+	s.setCodeStyle(codeblock.CodeStyleGitHub)
+	s.setReadingWidth("wide")
+	s.setZoom(1.25)
+	settingsWrites = 0
+	s.resetAllAppearanceSettings()
+	if settingsWrites != 1 {
+		t.Fatalf("resetAllAppearanceSettings published settings %d times, want 1", settingsWrites)
+	}
+	if s.codeStyle != codeblock.CodeStyleAuto || s.effectiveReadingWidth() != "regular" || s.tooltipDelay != 0 || s.effectiveZoom() != 1 {
+		t.Fatalf("resetAllAppearanceSettings left stale values: code=%v rw=%q delay=%v zoom=%v",
+			s.codeStyle, s.effectiveReadingWidth(), s.tooltipDelay, s.effectiveZoom())
+	}
+
+	// Nil-appearance fallback still publishes once.
+	saved := s.Appearance
+	s.Appearance = nil
+	settingsWrites = 0
+	s.setTooltipDelay(500 * time.Millisecond)
+	s.Appearance = saved
+	if settingsWrites != 1 || s.tooltipDelay != 500*time.Millisecond {
+		t.Fatalf("nil-appearance setTooltipDelay writes=%d delay=%v, want 1 and 500ms", settingsWrites, s.tooltipDelay)
+	}
+}
+
+func TestStandaloneAppearanceSegmentsAvoidRedundantOuterRemake(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = false
+	s.Mode = "catalog"
+	tt := newGalleryTester(t, s.View, 1400, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	assertSingleInnerRemake := func(dir string, before int) {
+		t.Helper()
+		remade := 0
+		sawAppearance := false
+		for _, r := range tt.Remakes()[before:] {
+			if strings.Contains(r.At, "/showcase.go:") && r.Remade() {
+				t.Fatalf("crossing appearanceTextWidth %s remade redundant outer showcase DynamicOn: %+v", dir, r)
+			}
+			if r.Remade() {
+				remade += max(r.Runs, 1)
+				if strings.Contains(r.At, "/appearance.go:") && r.Inside == "" {
+					sawAppearance = true
+				}
+			}
+		}
+		if remade != 1 || !sawAppearance {
+			t.Fatalf("crossing appearanceTextWidth %s triggered %d remakes (sawAppearance=%v), want 1 in appearance.go: %+v",
+				dir, remade, sawAppearance, tt.Remakes()[before:])
+		}
+	}
+
+	oled, ok := tt.AccessByRole(ui.RoleRadio, "Pure Black OLED")
+	if !ok {
+		t.Fatal("missing Pure Black OLED segment in standalone toolbar")
+	}
+	tt.ClickAt(oled.Bounds.Center())
+	tt.Frame()
+	if theme.ModeOf(s.Appearance.Theme) != theme.AppearanceBlack {
+		t.Fatalf("standalone click did not adopt OLED mode: %v", theme.ModeOf(s.Appearance.Theme))
+	}
+
+	before := len(tt.Remakes())
+	tt.Resize(900, 900)
+	tt.Frame()
+	assertSingleInnerRemake("downward", before)
+
+	light, ok := tt.AccessByRole(ui.RoleRadio, "Moon bright")
+	if !ok {
+		t.Fatal("missing compact Moon bright segment after resize")
+	}
+	tt.ClickAt(light.Bounds.Center())
+	tt.Frame()
+	if theme.ModeOf(s.Appearance.Theme) != theme.AppearanceLight {
+		t.Fatalf("compact standalone click did not adopt Light mode: %v", theme.ModeOf(s.Appearance.Theme))
+	}
+
+	before = len(tt.Remakes())
+	tt.Resize(1400, 900)
+	tt.Frame()
+	assertSingleInnerRemake("upward", before)
+	if light, ok := tt.AccessByRole(ui.RoleRadio, "Moon bright"); !ok || !light.Checked {
+		t.Fatalf("Moon bright segment lost selection after resize back: ok=%v node=%+v", ok, light)
 	}
 }

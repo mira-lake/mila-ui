@@ -447,7 +447,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 				glyphRev    uint64
 				lastGlyph   glyphSpec
 			)
-			mount.Keyed(func() uint64 {
+			mount.KeyedUint64(func() uint64 {
 				_ = rt.viewTick.Get()
 				m := rt.boundModel
 				var next glyphSpec
@@ -549,24 +549,26 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 		// state, selection, expansion, and sibling updates never rebuild controls).
 		if rt.o.Trailing != nil {
 			trailingW := positiveSize(rt.o.TrailingWidth, 76)
-			mount.Keyed(rt.modelIDSig.Get, func(_ uint64) {
+			mount.KeyedUint64(rt.modelIDSig.Get, func(_ uint64) {
 				m := rt.boundModel
 				if m == nil {
 					return
 				}
 				item := m.keys.item(key)
-				ui.Row().Style(
+				trailing := ui.Row().Style(
 					s.MinWidth(0), s.NoShrink(true),
 					s.Align(s.Center), s.Justify(s.End),
 					s.Width(trailingW),
-				).ObserveInput(func(ev ui.InputEvent) {
+				)
+				mount.ObserveInput(trailing, func(ev ui.InputEvent) {
 					if ev.Button == 0 && ev.Kind == ui.InputPointerDown {
 						innerDownSeq = rt.pointerDownSeq
 						if bm := rt.boundModel; bm != nil {
 							bm.dirPress = nil
 						}
 					}
-				}).OnKey(func(k ui.KeyEvent) bool {
+				})
+				trailing.OnKey(func(k ui.KeyEvent) bool {
 					// Swallow tree navigation/command keys not consumed by the focused
 					// trailing child control so they never bubble into ui.TreeBase.
 					return isFileTreeBlockedChildKey(k)

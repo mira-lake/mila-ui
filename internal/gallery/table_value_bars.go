@@ -9,7 +9,9 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
@@ -161,7 +163,8 @@ func (d *valueBarTableDemo) prepare() {
 
 func (d *valueBarTableDemo) replay() { d.EntranceGen.Update(func(n int) int { return n + 1 }) }
 
-func renderValueBarCostCell(cost float64, known bool, timing table.ValueBarEntranceOptions) {
+func renderValueBarCostCell(cost float64, known bool, timing table.ValueBarEntranceOptions) ui.Element {
+	c := ui.Current()
 	tok := theme.TokensOf()
 	cell := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
 	if !validNonnegativeMetric(cost, known) || cost == 0 {
@@ -172,26 +175,95 @@ func renderValueBarCostCell(cost float64, known bool, timing table.ValueBarEntra
 				ui.Text("—").Style(style.FontFeatures("tnum"), paintutil.MutedText(tok), style.SingleLine(true))
 			}
 		})
-		return
+		return cell
 	}
 	progress := table.ValueBarEntranceProgress(cell, timing)
-	rtl := ui.NewMemo(func() bool { return ui.Current().Direction() == ui.RightToLeft })
+	rtl := mount.WatchRTL(c, cell)
 	// Expose the exact amount from the start. Paint the count without measuring
 	// the row again for every intermediate amount.
 	cell.Label(fmt.Sprintf("$%.2f", cost))
-	ui.Watch(progress.Get, func(_, _ float32) { cell.Repaint() })
-	cell.Draw(func(p *ui.Painter, r ui.Rect) {
-		palette := theme.TokensPtrFor(p.Theme())
-		attrs := style.Of(style.FontFeatures("tnum"), style.FontSize(palette.Typography.Body), style.SingleLine(true))
-		shown := fmt.Sprintf("$%.2f", cost*float64(progress.Peek()))
-		layout := p.ShapeText(shown, attrs, r.W)
-		x := r.X + r.W - layout.Width
-		if rtl.Peek() {
-			x = r.X
-			layout = ui.ShapeRichTextWith([]ui.Span{{Text: shown}}, attrs, ui.TextShape{Width: r.W, RTL: true})
-		}
-		p.Text(layout, x, r.Y+(r.H-layout.Height)/2, palette.Text.Secondary)
+
+	type costShapeKey struct {
+		text    string
+		font    string
+		size    float32
+		locale  string
+		textGen uint64
+	}
+	type costState struct {
+		shape costShapeKey
+		color style.Color
+		rtl   bool
+	}
+	var (
+		shapedKey costShapeKey
+		layout    *ui.TextLayout
+		color     style.Color
+		isRTL     bool
+		ready     bool
+	)
+	ui.OnCleanup(func() {
+		layout = nil
 	})
+	readers.WatchSnapshot(func() costState {
+		t := tok.Get()
+		font := ""
+		if t.Native != nil {
+			font = t.Native.Font
+		}
+		locale := c.Locale()
+		var textGen uint64
+		if sys := c.TextSystem(); sys != nil {
+			textGen = sys.Generation()
+		}
+		return costState{
+			shape: costShapeKey{
+				text:    fmt.Sprintf("$%.2f", cost*float64(progress.Get())),
+				font:    font,
+				size:    t.Typography.Body,
+				locale:  locale,
+				textGen: textGen,
+			},
+			color: paintutil.TokenColor(t, t.Text.Secondary),
+			rtl:   rtl.Get(),
+		}
+	}, func(next, _ costState) {
+		if layout == nil || shapedKey != next.shape {
+			attrs := style.Of(style.FontFeatures("tnum"), style.FontSize(next.shape.size), style.SingleLine(true))
+			if next.shape.font != "" {
+				attrs = style.Of(style.Font(next.shape.font), attrs)
+			}
+			layout = c.ShapeText(next.shape.text, attrs, 0)
+			shapedKey = next.shape
+		}
+		color = next.color
+		isRTL = next.rtl
+		if !ready {
+			ready = true
+			return
+		}
+		if cell.Valid() {
+			cell.Repaint()
+		}
+	})
+	cell.Draw(func(p *ui.Painter, r ui.Rect) {
+		if layout == nil || r.W <= 0 || r.H <= 0 {
+			return
+		}
+		x := r.X + max(float32(0), r.W-layout.Width)
+		if isRTL {
+			x = r.X
+		}
+		y := r.Y + (r.H-layout.Height)/2
+		if layout.Width > r.W {
+			p.Clip(r, 0, func() {
+				p.Text(layout, x, y, color)
+			})
+			return
+		}
+		p.Text(layout, x, y, color)
+	})
+	return cell
 }
 
 func renderValueBarTable(d *valueBarTableDemo, compact bool) {

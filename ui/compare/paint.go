@@ -35,14 +35,12 @@ func resolveComparePalette(tok *theme.Tokens, disabled bool) comparePalette {
 		}
 	}
 
-	lineCore := tok.Surface.Overlay
-	lineCase := tok.Surface.ScrimSubtle
+	lineCore := tok.Text.Primary
+	lineCase := tok.Surface.OverlayOpaque
 	handleEdge := tok.Border.Floating
 	if tok.Mode == theme.AppearanceDark {
-		lineCore = tok.Text.Primary
 		lineCase = tok.Surface.Scrim
 	} else if tok.Traits.FlatRestingSurfaces {
-		lineCore = tok.Text.Primary
 		lineCase = tok.Surface.Canvas
 	}
 	if tok.Traits.StrongBorders {

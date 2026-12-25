@@ -312,6 +312,7 @@ func syncInlineAttachmentAnchors(
 			return
 		}
 	} else if !holdAnchors && len(state.att.pendingTextAnchors) > 0 {
+		prevText := state.Text
 		queued := state.att.pendingTextAnchors
 		state.att.pendingTextAnchors = nil
 		for _, req := range queued {
@@ -328,6 +329,7 @@ func syncInlineAttachmentAnchors(
 				selEnd = selStart
 			}
 		}
+		notifyTextChange(prevText, state, o.OnTextChange)
 	}
 	if files == nil {
 		return
@@ -395,6 +397,7 @@ func syncInlineAttachmentAnchors(
 	state.att.knownFileIDs = current
 
 	if len(added) > 0 && o.attInlineAnchors && len(state.att.pendingFileAnchors) > 0 {
+		prevText := state.Text
 		req := state.att.pendingFileAnchors[0]
 		state.att.pendingFileAnchors = state.att.pendingFileAnchors[1:]
 		insertStart, insertEnd := req.startRune, req.endRune
@@ -412,6 +415,7 @@ func syncInlineAttachmentAnchors(
 				insertEnd = insertStart
 			}
 		}
+		notifyTextChange(prevText, state, o.OnTextChange)
 	} else if !files.PendingAsync() && len(added) == 0 && len(state.att.pendingFileAnchors) > 0 {
 		// Drop stale pending paste anchors if preparation produced no new items
 		// (for example rejected MIME/size or canceled paste).

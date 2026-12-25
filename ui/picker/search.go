@@ -136,7 +136,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		},
 	})
 	hub := overlay.NewInputHub()
-	ownerBox.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(ownerBox, func(ev ui.InputEvent) {
 		hub.Dispatch(ev)
 	})
 	nav.in, nav.preedit = in, overlay.TrackPreeditOn(in, hub, nil)
@@ -239,6 +239,9 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 	in.Element.OnClick(func() {
 		if !nav.alive || !writable || dis.Peek() || dis.syncNow() {
 			return
+		}
+		if !ui.Untrack(in.Element.Focused) {
+			in.Element.Focus()
 		}
 		if !nav.openSig.Peek() {
 			nav.open(false, 0)

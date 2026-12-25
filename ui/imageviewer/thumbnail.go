@@ -37,8 +37,9 @@ func thumbnailItem(item any) (func() Item, bool, Item) {
 		if src == nil {
 			return func() Item { return Item{} }, false, Item{}
 		}
-		initItem := readers.UntrackValue(src)
-		m := ui.NewMemoFunc(func() *Item { return new(src()) }, func(a, b *Item) bool { return *a == *b })
+		var initItem Item
+		readers.Untrack(func() { initItem = src() })
+		m := readers.MemoFunc(func() *Item { return new(src()) }, func(a, b *Item) bool { return *a == *b })
 		return func() Item {
 			if ptr := m.Get(); ptr != nil {
 				return *ptr
@@ -86,21 +87,22 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 		// Bind synchronously on mount so sibling trigger bindings observe the
 		// exact mount order, even if readItem() is suspended during a retry.
 		triggerSig := ui.NewSignal(resolveTrigger(initItem.Trigger)).OwnedWrite()
-		ui.DynamicOn(triggerSig.Get, func(trig *Trigger) {
+		mount.KeyedAny(func() any { return triggerSig.Get() }, func(raw any) {
+			trig, _ := raw.(*Trigger)
 			if trig == nil {
 				return
 			}
 			trig.Bind(btn)
 			ui.OnCleanup(func() { trig.releaseIf(btn) })
 		})
-		readers.WatchSnapshot(func() *Trigger {
+		readers.WatchFunc(func() *Trigger {
 			_ = winHidden.Get()
 			return resolveTrigger(readItem().Trigger)
 		}, func(next, _ *Trigger) {
 			if alive && next != triggerSig.Peek() {
 				triggerSig.Set(next)
 			}
-		})
+		}, func(a, b *Trigger) bool { return a == b })
 		readBoundTrigger = triggerSig.Peek
 		ui.OnCleanup(func() {
 			triggerSig.Set(nil)
@@ -191,12 +193,6 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 		})
 	}
 
-	showBadge := ui.NewMemo(func() bool {
-		dis := effectiveDisabled.Get()
-		lifted := isLifted != nil && isLifted.Get()
-		return !dis && !lifted
-	})
-
 	mountImage := func() {
 		imgEl := ui.Image(func() ui.ImageSource { return readItem().Image }).Fit(o.Fit)
 		if isLifted != nil {
@@ -222,17 +218,18 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 
 	btn.Children(func() {
 		if itemDyn {
-			hasImage := ui.NewMemo(func() bool {
-				return readItem().Image != nil
-			})
-			ui.Show(hasImage, mountImage, mountUnavailable)
+			ui.Show(func() bool { return readItem().Image != nil }, mountImage, mountUnavailable)
 		} else if initHasImage {
 			mountImage()
 		} else {
 			mountUnavailable()
 		}
 
-		ui.Show(showBadge, func() {
+		ui.Show(func() bool {
+			dis := effectiveDisabled.Get()
+			lifted := isLifted != nil && isLifted.Get()
+			return !dis && !lifted
+		}, func() {
 			ui.Box().Style(
 				s.Position(s.Absolute),
 				s.InsetEnd(8),

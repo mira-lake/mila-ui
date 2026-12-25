@@ -3,6 +3,7 @@ package slider
 import (
 	"math"
 	"slices"
+	"strconv"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -512,13 +513,17 @@ func sliderLayout(
 // The row owns the bindings to its current snapshot.
 func forPositions(count func() int, build func(int)) {
 	n := ui.NewMemo(count)
-	ui.For(func() []int {
-		keys := make([]int, n.Get())
-		for i := range keys {
-			keys[i] = i
+	var keys []string
+	mount.ForStrings(func() []string {
+		want := n.Get()
+		for len(keys) < want {
+			keys = append(keys, strconv.Itoa(len(keys)))
 		}
-		return keys
-	}, func(i int) int { return i }, build)
+		return keys[:want]
+	}, func(key string) {
+		idx, _ := strconv.Atoi(key)
+		build(idx)
+	})
 }
 
 func sliderMarks(

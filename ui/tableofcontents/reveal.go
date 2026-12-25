@@ -43,20 +43,28 @@ func (s *State) cancelForManualScroll(now time.Time) {
 	s.manualUntil = now.Add(2 * time.Second)
 }
 
-func (s *State) rowScrollRange(viewport, column ui.Element, key string) (curY, targetY, minVis, maxVis, maxY float32, inView, ok bool) {
+func (s *State) scrollViewport(viewport ui.Element, y, maxY, vpH float32) {
+	viewport.ScrollTo(0, y)
+	if s.onScroll != nil {
+		s.onScroll(y, maxY, vpH)
+	}
+}
+
+func (s *State) rowScrollRange(viewport, column ui.Element, key string) (curY, targetY, minVis, maxVis, maxY, vpH float32, inView, ok bool) {
 	if key == "" {
-		return 0, 0, 0, 0, 0, false, false
+		return 0, 0, 0, 0, 0, 0, false, false
 	}
 	rowEl, exists := s.rowSlots.Get(key)
 	if !exists {
-		return 0, 0, 0, 0, 0, false, false
+		return 0, 0, 0, 0, 0, 0, false, false
 	}
 	row := rowEl.LayoutBounds()
 	origin := column.LayoutBounds()
 	vp := viewport.LayoutBounds()
 	if row.H <= 0 || origin.H <= 0 || vp.H <= 0 {
-		return 0, 0, 0, 0, 0, false, false
+		return 0, 0, 0, 0, 0, 0, false, false
 	}
+	vpH = vp.H
 	maxY = max(float32(0), origin.H-vp.H)
 	curY = max(float32(0), min(vp.Y-origin.Y, maxY))
 	localTop := row.Y - origin.Y
@@ -80,12 +88,12 @@ func (s *State) rowScrollRange(viewport, column ui.Element, key string) (curY, t
 			targetY = curY
 		}
 	}
-	return curY, targetY, minVis, maxVis, maxY, inView, true
+	return curY, targetY, minVis, maxVis, maxY, vpH, inView, true
 }
 
-func (s *State) rowTargetY(viewport, column ui.Element, key string) (curY, targetY float32, inView, ok bool) {
-	curY, targetY, _, _, _, inView, ok = s.rowScrollRange(viewport, column, key)
-	return curY, targetY, inView, ok
+func (s *State) rowTargetY(viewport, column ui.Element, key string) (curY, targetY, maxY, vpH float32, inView, ok bool) {
+	curY, targetY, _, _, maxY, vpH, inView, ok = s.rowScrollRange(viewport, column, key)
+	return curY, targetY, maxY, vpH, inView, ok
 }
 
 func (s *State) refreshGlide(now time.Time, viewport, column ui.Element, reduced bool) bool {
@@ -146,7 +154,7 @@ func (s *State) revealActive(now time.Time, viewport, column ui.Element, key str
 // revealRow reports whether committed directory geometry was available and
 // whether a smooth directory glide is now active.
 func (s *State) revealRow(now time.Time, viewport, column ui.Element, key string, reduced, keyboard bool) (ready, gliding bool) {
-	curY, targetY, _, _, _, inView, ok := s.rowScrollRange(viewport, column, key)
+	curY, targetY, _, _, maxY, vpH, inView, ok := s.rowScrollRange(viewport, column, key)
 	if !ok {
 		return false, s.glide.active
 	}
@@ -157,7 +165,7 @@ func (s *State) revealRow(now time.Time, viewport, column ui.Element, key string
 		// If the row is visible during an older glide, keep it visible as that glide ends.
 		if reduced || (math.Abs(float64(curY)-s.glide.currentY) < 0.25 && math.Abs(s.glide.velocity) < 1) {
 			s.stopGlide()
-			viewport.ScrollTo(0, curY)
+			s.scrollViewport(viewport, curY, maxY, vpH)
 			return true, false
 		}
 		s.glide.keyboard = keyboard
@@ -175,7 +183,7 @@ func (s *State) revealRow(now time.Time, viewport, column ui.Element, key string
 	}
 	if reduced {
 		s.stopGlide()
-		viewport.ScrollTo(0, targetY)
+		s.scrollViewport(viewport, targetY, maxY, vpH)
 		return true, false
 	}
 	if !s.glide.active {
@@ -219,8 +227,8 @@ func (s *State) settleReveal(viewport, column ui.Element, reduced bool) {
 		return
 	}
 	if reduced {
-		if _, targetY, _, ok := s.rowTargetY(viewport, column, targetKey); ok {
-			viewport.ScrollTo(0, targetY)
+		if _, targetY, maxY, vpH, _, ok := s.rowTargetY(viewport, column, targetKey); ok {
+			s.scrollViewport(viewport, targetY, maxY, vpH)
 		}
 		s.stopGlide()
 	}
@@ -230,7 +238,7 @@ func (s *State) stepGlide(now time.Time, viewport, column ui.Element, reduced bo
 	if !s.glide.active {
 		return false
 	}
-	curY, targetY, minVis, maxVis, maxY, inView, ok := s.rowScrollRange(viewport, column, s.glide.targetKey)
+	curY, targetY, minVis, maxVis, maxY, vpH, inView, ok := s.rowScrollRange(viewport, column, s.glide.targetKey)
 	if !ok {
 		s.stopGlide()
 		return false
@@ -243,7 +251,7 @@ func (s *State) stepGlide(now time.Time, viewport, column ui.Element, reduced bo
 	if reduced {
 		s.stopGlide()
 		if !inView {
-			viewport.ScrollTo(0, targetY)
+			s.scrollViewport(viewport, targetY, maxY, vpH)
 		}
 		return false
 	}
@@ -258,7 +266,7 @@ func (s *State) stepGlide(now time.Time, viewport, column ui.Element, reduced bo
 		if math.Abs(s.glide.currentY-s.glide.targetY) < 0.25 && math.Abs(s.glide.velocity) < 1 {
 			finalY := max(float32(0), min(float32(s.glide.targetY), maxY))
 			s.stopGlide()
-			viewport.ScrollTo(0, finalY)
+			s.scrollViewport(viewport, finalY, maxY, vpH)
 			return false
 		}
 	} else {
@@ -269,7 +277,7 @@ func (s *State) stepGlide(now time.Time, viewport, column ui.Element, reduced bo
 	if elapsed < 0 || elapsed >= time.Second {
 		finalY := max(float32(0), min(float32(s.glide.targetY), maxY))
 		s.stopGlide()
-		viewport.ScrollTo(0, finalY)
+		s.scrollViewport(viewport, finalY, maxY, vpH)
 		return false
 	}
 	if elapsed == 0 {
@@ -284,7 +292,7 @@ func (s *State) stepGlide(now time.Time, viewport, column ui.Element, reduced bo
 	if math.Abs(nextD) < 0.25 && math.Abs(nextV) < 1 {
 		finalY := max(float32(0), min(float32(s.glide.targetY), maxY))
 		s.stopGlide()
-		viewport.ScrollTo(0, finalY)
+		s.scrollViewport(viewport, finalY, maxY, vpH)
 		return false
 	}
 	s.glide.currentY = s.glide.targetY + nextD
@@ -292,6 +300,6 @@ func (s *State) stepGlide(now time.Time, viewport, column ui.Element, reduced bo
 	clampedY := max(float32(0), min(float32(s.glide.currentY), maxY))
 	s.glide.lastAppliedY = clampedY
 	s.glide.hasApplied = true
-	viewport.ScrollTo(0, clampedY)
+	s.scrollViewport(viewport, clampedY, maxY, vpH)
 	return true
 }

@@ -70,7 +70,7 @@ func (s *State) browserAppearanceDrawer(viewportWidth float32) {
 		return max(0, w-40)
 	}
 	surface.Drawer(open, surface.DrawerOptions{
-		Title: settingsLabel("shellAppearanceSettings"),
+		Title: browserLabel("shellAppearanceSettings"),
 		Description: func() string {
 			summary := appearance.ContextSummary(value.Get())
 			if s.PreviewVersion == "" {
@@ -96,7 +96,7 @@ func (s *State) browserAppearanceDrawer(viewportWidth float32) {
 			Disabled(inverted(open)).
 			Style(style.MaxWidth(panelWidth))
 	}, func() {
-		btn := button.Button(settingsLabel("shellAppearanceRestoreDefaults"), button.Options{
+		btn := button.Button(browserLabel("shellAppearanceRestoreDefaults"), button.Options{
 			Icon: icons.RotateCcw,
 			Style: button.Style{
 				Variant: button.Quiet, Size: button.Small,

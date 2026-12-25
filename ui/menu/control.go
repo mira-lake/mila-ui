@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -44,12 +45,12 @@ type groupHeaderSnap struct {
 func renderMenuGroupHeader(
 	m *ui.MenuParts,
 	tokens ui.Reader[*theme.Tokens],
-	header ui.Reader[groupHeaderSnap],
+	readHeader func() groupHeaderSnap,
 	onAction func(),
 	initial *initialMenuFocus,
 ) {
 	ui.Show(func() bool {
-		h := header.Get()
+		h := readHeader()
 		return h.label != "" || h.actionLabel != ""
 	}, func() {
 		// Reserve the 20-DIP inline action height so showing or hiding Reset / Show all
@@ -63,8 +64,8 @@ func renderMenuGroupHeader(
 			s.Align(s.Center),
 			s.Justify(s.SpaceBetween),
 		).Children(func() {
-			ui.Show(func() bool { return header.Get().label != "" }, func() {
-				ui.Text(func() string { return header.Get().label }).Style(
+			ui.Show(func() bool { return readHeader().label != "" }, func() {
+				ui.Text(func() string { return readHeader().label }).Style(
 					s.Grow(1),
 					s.MinWidth(0),
 					s.SingleLine(true),
@@ -76,10 +77,10 @@ func renderMenuGroupHeader(
 				ui.Box().Style(s.Grow(1))
 			})
 			ui.Show(func() bool {
-				h := header.Get()
+				h := readHeader()
 				return menucore.CanDispatchGroupAction(h.actionLabel != "", h.hasAction)
 			}, func() {
-				btn := m.Item().KeepOpen().Label(func() string { return header.Get().actionLabel })
+				btn := m.Item().KeepOpen().Label(func() string { return readHeader().actionLabel })
 				initial.offer(btn, nil)
 				pressedSig := trackItemPressed(btn)
 				btn.Style(
@@ -109,7 +110,7 @@ func renderMenuGroupHeader(
 						onAction()
 					}
 				}).Children(func() {
-					ui.Text(func() string { return header.Get().actionLabel }).Style(
+					ui.Text(func() string { return readHeader().actionLabel }).Style(
 						s.FontWeight(s.Medium),
 						s.SingleLine(true),
 						s.Dynamic(func() s.Attr {
@@ -182,7 +183,7 @@ func renderMenuInlineCheckbox(
 func renderMenuInlineSwitch(
 	item ui.Element,
 	tokens ui.Reader[*theme.Tokens],
-	host ui.Reader[s.Color],
+	host func() s.Color,
 	on ui.Reader[bool],
 	pressed ui.Reader[bool],
 	disabled ui.Reader[bool],
@@ -213,7 +214,7 @@ func renderMenuInlineSwitch(
 				toRGBA8(tok.Text.Secondary),
 				toRGBA8(tok.Text.Muted),
 				toRGBA8(tok.Action.OnPrimary),
-				toRGBA8(host.Get()),
+				toRGBA8(host()),
 				tok.Traits.FlatRestingSurfaces,
 				pos,
 			)
@@ -241,19 +242,19 @@ func renderMenuInlineSwitch(
 
 func renderMenuVisibilityIcon(
 	tokens ui.Reader[*theme.Tokens],
-	backdrop ui.Reader[s.Color],
+	backdrop func() s.Color,
 	fitSupporting ui.Reader[bool],
 	visible ui.Reader[bool],
 	active ui.Reader[bool],
 	highlighted ui.Reader[bool],
 	disabled ui.Reader[bool],
 ) {
-	glyphMemo := ui.NewMemo(func() *ui.SVG {
+	glyphMemo := readers.MemoFunc(func() *ui.SVG {
 		if !readers.Flag(visible) {
 			return icons.EyeOff()
 		}
 		return icons.Eye()
-	})
+	}, func(a, b *ui.SVG) bool { return a == b })
 	ui.Box().Style(
 		s.Width(menucore.VisibilitySlotSize),
 		s.Height(menucore.VisibilitySlotSize),
@@ -272,7 +273,7 @@ func renderMenuVisibilityIcon(
 						toRGBA8(tok.Text.Muted),
 						toRGBA8(tok.Status.Info.Text),
 						toRGBA8(tok.Disabled.Icon),
-						toRGBA8(backdrop.Get()),
+						toRGBA8(backdrop()),
 						toRGBA8(tok.Selection.Text),
 						readers.Flag(visible),
 						readers.Flag(active),
@@ -409,7 +410,7 @@ func renderSubmenuSearchBar(
 		}, func(_, _ int) {
 			syncTakesText()
 		})
-		panel.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(panel, func(ev ui.InputEvent) {
 			if !alive {
 				return
 			}

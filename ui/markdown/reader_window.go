@@ -2,26 +2,58 @@ package markdown
 
 import (
 	"math"
+	"slices"
+	"strconv"
 
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // flowWindow has no scroll of its own. Its parent sees one continuous
 // document, including the space occupied by sections outside the clip.
 type flowWindow struct {
-	el       ui.Element
-	sections []flowSection
-	sizes    *flowSizes
-	active   *ui.Signal[[]int]
-	mounted  map[int]*nativemd.ViewElement
-	selected flowRange
-	initial  ui.Rect
-	shownY   float32
-	targetY  float32
-	placed   bool
-	up       bool
+	el         ui.Element
+	sections   []flowSection
+	sizes      *flowSizes
+	active     []int
+	activeKeys []string
+	activeRev  *ui.Signal[uint64]
+	mounted    map[int]*nativemd.ViewElement
+	selected   flowRange
+	initial    ui.Rect
+	shownY     float32
+	targetY    float32
+	placed     bool
+	up         bool
+}
+
+// setActive takes ownership of next (which must be strictly ascending) and
+// reuses string keys across the overlapping index range.
+func (f *flowWindow) setActive(next []int) {
+	if slices.Equal(f.active, next) {
+		return
+	}
+	oldActive, oldKeys := f.active, f.activeKeys
+	keys := make([]string, len(next))
+	j := 0
+	for i, idx := range next {
+		for j < len(oldActive) && oldActive[j] < idx {
+			j++
+		}
+		if j < len(oldActive) && oldActive[j] == idx {
+			keys[i] = oldKeys[j]
+			j++
+		} else {
+			keys[i] = strconv.Itoa(idx)
+		}
+	}
+	f.active = next
+	f.activeKeys = keys
+	if f.activeRev != nil {
+		f.activeRev.Set(f.activeRev.Peek() + 1)
+	}
 }
 
 type flowRange struct{ first, end int }
@@ -139,7 +171,7 @@ func (f *flowWindow) Place(w, h float32) {
 		y += height
 	}
 	f.sizes.estimate = estimate
-	f.active.Set(active)
+	f.setActive(active)
 	if pendingTail && f.sizes.heights[tail] > 0 && y == h {
 		// A changed content height normally triggers the next placement.
 		f.el.Relayout()
@@ -163,10 +195,12 @@ func (f *flowWindow) Place(w, h float32) {
 
 func (f *flowWindow) bindSelection(c *ui.Context, source *ui.Memo[string]) {
 	f.el.Selectable().CopyData(nativemd.CopyData)
-	ui.Watch(func() flowRange {
+	var nextRange, prevRange flowRange
+	readers.Watch(func() bool {
 		parts := f.el.SelectedTexts()
 		if len(parts) == 0 {
-			return flowRange{}
+			nextRange = flowRange{}
+			return nextRange == prevRange
 		}
 		from, to := parts[0].Element.Bounds().Center().Y, parts[len(parts)-1].Element.Bounds().Center().Y
 		r := flowRange{first: len(f.sections)}
@@ -177,8 +211,13 @@ func (f *flowWindow) bindSelection(c *ui.Context, source *ui.Memo[string]) {
 				r.end = max(r.end, i+1)
 			}
 		}
-		return r
-	}, func(r, _ flowRange) { f.selected = r; f.el.Relayout() })
+		nextRange = r
+		return nextRange == prevRange
+	}, func() {
+		f.selected = nextRange
+		f.el.Relayout()
+		prevRange = nextRange
+	})
 	copyMarkdown := func() {
 		text := source.Peek()
 		if parts := selectedTexts(f.el); len(parts) > 0 {

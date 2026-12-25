@@ -6,8 +6,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestSegmentedHorizontalShrinksInColumnUnlessBlock(t *testing.T) {
@@ -41,5 +43,38 @@ func TestSegmentedHorizontalShrinksInColumnUnlessBlock(t *testing.T) {
 	}
 	if vertical.Bounds.H <= block.Bounds.H*2 {
 		t.Fatalf("vertical segmented did not stack vertically: vertical=%+v block=%+v", vertical.Bounds, block.Bounds)
+	}
+}
+
+func TestSegmentedSmallShortLabelsKeepReadableWidthAndPadding(t *testing.T) {
+	selected := ui.NewSignal("6")
+	options := []segmented.SegmentOption{
+		{ID: "0", Label: "0"},
+		{ID: "6", Label: "6"},
+		{ID: "14", Label: "14"},
+	}
+
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Padding(16)).Children(func() {
+			segmented.Segmented(selected, options, segmented.Options{
+				Label: prop.Str("Spacing"),
+				Size:  button.Small,
+			})
+		})
+	}, testkit.WithSize(400, 100), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	tt.Frame()
+
+	tok := theme.TokensFor(nil)
+	textAttr := s.Of(s.FontSize(tok.Typography.Caption))
+	for _, opt := range options {
+		seg := tt.MustAccessByRole(ui.RoleRadio, opt.Label)
+		if seg.Bounds.W < seg.Bounds.H {
+			t.Fatalf("Small segment %q narrower than height: bounds=%+v", opt.Label, seg.Bounds)
+		}
+		textW := ui.ShapeText(opt.Label, textAttr, 0).Width
+		if seg.Bounds.W-textW < 15.5 {
+			t.Fatalf("Small segment %q horizontal padding too tight: width=%.1f textW=%.1f seg=%+v",
+				opt.Label, seg.Bounds.W, textW, seg.Bounds)
+		}
 	}
 }

@@ -183,7 +183,7 @@ func mountMarkdownReader(state *State, readSource func() string, sourceDyn bool,
 				h.visible = nil
 			}
 		})
-		ui.Watch(func() *readerHandoff {
+		readers.WatchFunc(func() *readerHandoff {
 			h := resume.Get()
 			if h.waiting() && h.visible.Get() && !h.successor.Get() {
 				return h
@@ -198,7 +198,7 @@ func mountMarkdownReader(state *State, readSource func() string, sourceDyn bool,
 				st.SetFindOpen(true)
 			}
 			revive.Set(revive.Peek() + 1)
-		})
+		}, func(a, b *readerHandoff) bool { return a == b })
 		var bodyGen uint64
 		ui.DynamicOn(revive.Get, func(_ uint64) {
 			bodyGen++

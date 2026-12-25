@@ -93,3 +93,87 @@ func TestSliderInputBatchedComposition(t *testing.T) {
 		})
 	}
 }
+
+func TestSliderInputIMEBlurAndResetFocusHistory(t *testing.T) {
+	value := ui.NewSignal(50.0)
+	lockSlider := ui.NewSignal(false)
+	var lockOnChange bool
+	var lockBtn ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			slider.Input(value, 0, 100, slider.SliderInputOptions{
+				Options: slider.Options{
+					Label: prop.Str("Level"),
+					OnChange: func() {
+						if lockOnChange && lockBtn.Valid() {
+							lockBtn.Focus()
+							lockSlider.Set(true)
+						}
+					},
+				},
+				InputLabel: prop.Str("Exact level"),
+			})
+			ui.Show(func() bool { return !lockSlider.Get() }, func() {
+				lockBtn = ui.Button("Lock target").Key("lock-target")
+			})
+		})
+	}, testkit.WithSize(360, 140))
+
+	// 1. Clicking the slider track during IME composition must transfer focus
+	// to the slider, discard the marked draft, and start a fresh editor
+	// without inheriting old undo history.
+	h.MustClick("Exact level")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("12")
+	h.Compose("3", 1)
+	track := sliderAccess(t, h, ui.RoleSlider, "Level")
+	h.ClickAt(ui.Point{X: track.Bounds.X + track.Bounds.W*0.75, Y: track.Bounds.Y + track.Bounds.H/2})
+	h.Frame()
+	if !sliderAccess(t, h, ui.RoleSlider, "Level").Focused {
+		t.Fatalf("slider did not receive focus when clicked during IME composition (editor focused=%v)",
+			sliderAccess(t, h, ui.RoleTextField, "Exact level").Focused)
+	}
+	afterTrackVal := sliderAccess(t, h, ui.RoleTextField, "Exact level").Value
+	if afterTrackVal == "12" || afterTrackVal == "123" || afterTrackVal == "50" {
+		t.Fatalf("slider click did not replace IME draft with new value: %q", afterTrackVal)
+	}
+	h.MustClick("Exact level")
+	h.Key(ui.Cmd, ui.KeyZ)
+	h.Frame()
+	if got := sliderAccess(t, h, ui.RoleTextField, "Exact level").Value; got != afterTrackVal {
+		t.Fatalf("undo after IME reset resurrected old draft: got %q, want %q", got, afterTrackVal)
+	}
+
+	// 2. If a sibling/target takes focus and unmounts during the slider click
+	// that resets an active IME composition (leaving focus empty before
+	// layout), the remounted editor must NOT steal focus back via DynamicOn's
+	// positional refocus path.
+	h.MustClick("Exact level")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("19")
+	h.Compose("8", 1)
+	h.MustClick("Lock target")
+	// Return to editor with active IME, then press slider while OnChange
+	// moves focus to Lock target and hides it so focus clears to none.
+	h.MustClick("Exact level")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("19")
+	h.Compose("8", 1)
+	lockOnChange = true
+	h.ClickAt(ui.Point{X: track.Bounds.X + track.Bounds.W*0.25, Y: track.Bounds.Y + track.Bounds.H/2})
+	lockOnChange = false
+	h.Frame()
+	if field := sliderAccess(t, h, ui.RoleTextField, "Exact level"); field.Focused {
+		t.Fatalf("remounted editor stole focus back after IME reset and focus clear: field=%+v", field)
+	}
+
+	// 3. External source change replaces an active draft cleanly.
+	h.MustClick("Exact level")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("88")
+	value.Set(30)
+	h.Frame()
+	if got := sliderAccess(t, h, ui.RoleTextField, "Exact level").Value; got != "30" {
+		t.Fatalf("external source update did not replace draft: got %q, want 30", got)
+	}
+}

@@ -676,3 +676,109 @@ func TestSelectPopupKeyboardFocusRingUnclipped(t *testing.T) {
 		})
 	}
 }
+
+func TestSearchableSelectUnfocusedActivationFocusesSearchInput(t *testing.T) {
+	t.Run("inline-single-select", func(t *testing.T) {
+		val := ui.NewSignal("")
+		query := ui.NewSignal("")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(360), s.Padding(12), s.Gap(8)).Children(func() {
+				ui.Button("Outside")
+				ui.Box().KeepFocus().Children(func() {
+					picker.Select(val, providerChoices(), picker.SelectOptions{
+						Label: prop.Str("Provider"),
+						Query: query,
+					})
+				})
+			})
+		}, testkit.WithSize(420, 360), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		h.MustClick("Outside")
+		cb := h.MustAccessByRole(ui.RoleComboBox, "Provider")
+		h.ClickAt(cb.Bounds.Center())
+		h.Frame()
+
+		cb = h.MustAccessByRole(ui.RoleComboBox, "Provider")
+		if !cb.Expanded || !cb.Focused {
+			t.Fatalf("unfocused activation did not open and focus inline single search: %+v", cb)
+		}
+		h.Type("Ki")
+		h.Frame()
+		if query.Peek() != "Ki" {
+			t.Fatalf("typing after unfocused open did not filter: query=%q", query.Peek())
+		}
+	})
+
+	t.Run("inline-multi-select", func(t *testing.T) {
+		ids := ui.NewSignalFunc([]string{"claude"}, slices.Equal)
+		query := ui.NewSignal("")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(360), s.Padding(12), s.Gap(8)).Children(func() {
+				ui.Button("Outside")
+				ui.Box().KeepFocus().Children(func() {
+					picker.MultiSelect(ids, providerChoices(), picker.MultiSelectOptions{
+						SelectOptions: picker.SelectOptions{
+							Label: prop.Str("Providers"),
+							Query: query,
+						},
+					})
+				})
+			})
+		}, testkit.WithSize(420, 360), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		h.MustClick("Outside")
+		cb := h.MustAccessByRole(ui.RoleComboBox, "Providers")
+		h.ClickAt(cb.Bounds.Center())
+		h.Frame()
+
+		cb = h.MustAccessByRole(ui.RoleComboBox, "Providers")
+		if !cb.Expanded || !cb.Focused {
+			t.Fatalf("unfocused activation did not open and focus multi search: %+v", cb)
+		}
+		h.Type("Ki")
+		h.Frame()
+		if query.Peek() != "Ki" {
+			t.Fatalf("typing after unfocused open did not filter multi select: query=%q", query.Peek())
+		}
+	})
+
+	t.Run("search-select", func(t *testing.T) {
+		query := ui.NewSignal("")
+		searchOpts := []picker.SearchOption{
+			{ID: "claude", Label: "Claude"},
+			{ID: "openai", Label: "OpenAI"},
+			{ID: "kimi", Label: "Kimi"},
+		}
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(360), s.Padding(12), s.Gap(8)).Children(func() {
+				ui.Button("Outside")
+				ui.Box().KeepFocus().Children(func() {
+					picker.SearchSelect(query, "", searchOpts, picker.SearchOptions{
+						Label: prop.Str("Search provider"),
+					})
+				})
+			})
+		}, testkit.WithSize(420, 360), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		h.MustClick("Outside")
+		cb := h.MustAccessByRole(ui.RoleComboBox, "Search provider")
+		h.ClickAt(cb.Bounds.Center())
+		h.Frame()
+
+		cb = h.MustAccessByRole(ui.RoleComboBox, "Search provider")
+		if !cb.Expanded || !cb.Focused {
+			t.Fatalf("unfocused activation did not open and focus SearchSelect: %+v", cb)
+		}
+		h.Type("Ki")
+		h.Frame()
+		if query.Peek() != "Ki" {
+			t.Fatalf("typing after unfocused open did not filter SearchSelect: query=%q", query.Peek())
+		}
+	})
+}

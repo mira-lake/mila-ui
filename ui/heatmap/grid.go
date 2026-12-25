@@ -331,7 +331,7 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 			releaseEnabled bool
 			blockClick     bool
 		)
-		cell.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(cell, func(ev ui.InputEvent) {
 			switch ev.Kind {
 			case ui.InputPointerUp:
 				if ev.Button == 0 && !ev.Canceled {

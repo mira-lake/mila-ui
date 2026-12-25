@@ -3,6 +3,7 @@ package searchresults
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -45,9 +46,11 @@ func (v *panelView) submit() {
 func (v *panelView) searchBar() {
 	st := v.state
 	hub := overlay.NewInputHub()
-	ui.Row().Style(v.barStyle(searchBarHeight, 6, 8)).ObserveInput(func(ev ui.InputEvent) {
+	bar := ui.Row().Style(v.barStyle(searchBarHeight, 6, 8))
+	mount.ObserveInput(bar, func(ev ui.InputEvent) {
 		hub.Dispatch(ev)
-	}).Children(func() {
+	})
+	bar.Children(func() {
 		ui.Icon(icons.Search()).Style(s.Size(16), paintutil.MutedText(v.tokens), s.NoShrink(true)).AccessHidden(true)
 		var field *ui.TextInputElement
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
@@ -165,7 +168,7 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 		})
 	}
 
-	el.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(el, func(ev ui.InputEvent) {
 		if !alive {
 			return
 		}

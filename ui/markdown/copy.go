@@ -231,7 +231,8 @@ func buildSourceCopyTool(
 				(isInactiveNow == nil || !isInactiveNow())
 		},
 	})
-	ui.Watch(status.Get, func(next, _ clipboard.Status) {
+	readers.WatchInt(func() int { return int(status.Get()) }, func(raw, _ int) {
+		next := clipboard.Status(raw)
 		if next != clipboard.Idle &&
 			((isInactiveNow != nil && isInactiveNow()) ||
 				(isDisabled != nil && isDisabled())) {
@@ -333,7 +334,8 @@ func buildFenceCopyButton(
 				(isInactiveNow == nil || !isInactiveNow())
 		},
 	})
-	ui.Watch(status.Get, func(next, _ clipboard.Status) {
+	readers.WatchInt(func() int { return int(status.Get()) }, func(raw, _ int) {
+		next := clipboard.Status(raw)
 		if next != clipboard.Idle &&
 			((isInactiveNow != nil && isInactiveNow()) ||
 				(isDisabled != nil && isDisabled())) {

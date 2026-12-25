@@ -3,6 +3,7 @@ package markdowneditor_test
 import (
 	"fmt"
 	"math"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -1775,4 +1776,150 @@ func TestUnifiedHeaderOptionsAndSourcePrefsPreservation(t *testing.T) {
 		t.Fatal("expected compact toggle label Switch to Rich in ModeSource")
 	}
 	_ = savedCount
+}
+
+func TestToolbarButtonsSingleDescriptionWithoutDuplication(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("# Clean note\n")
+	tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{
+		OnSave: func(string) {},
+	}, 900, 420)
+
+	undoHint, redoHint, saveHint := "Ctrl+Z", "Ctrl+Shift+Z", "Ctrl+S"
+	if runtime.GOOS == "darwin" {
+		undoHint, redoHint, saveHint = "⌘Z", "⇧⌘Z", "⌘S"
+	}
+
+	// Disabled state (clean document, empty history): descriptions remain populated and non-duplicated.
+	for _, tc := range []struct {
+		name string
+		want string
+	}{
+		{"Undo", "Undo (" + undoHint + ")"},
+		{"Redo", "Redo (" + redoHint + ")"},
+		{"Save", "Save (" + saveHint + ")"},
+	} {
+		info, ok := tt.AccessNamed(tc.name)
+		if !ok {
+			t.Fatalf("missing toolbar button %q", tc.name)
+		}
+		if info.Description != tc.want {
+			t.Fatalf("disabled %q Description = %q, want single %q", tc.name, info.Description, tc.want)
+		}
+	}
+
+	// Enabled state after edit + undo: still single non-duplicated descriptions.
+	state.Document().Edit(func(e *richtext.Edit) {
+		e.ReplaceString(0, 0, "Edit ", richtext.Attributes{})
+	})
+	tt.Frame()
+	if saveInfo, ok := tt.AccessNamed("Save"); !ok || saveInfo.Disabled || saveInfo.Description != "Save ("+saveHint+")" {
+		t.Fatalf("enabled Save = (%+v, ok=%v), want single %q", saveInfo, ok, "Save ("+saveHint+")")
+	}
+	if undoInfo, ok := tt.AccessNamed("Undo"); !ok || undoInfo.Disabled || undoInfo.Description != "Undo ("+undoHint+")" {
+		t.Fatalf("enabled Undo = (%+v, ok=%v), want single %q", undoInfo, ok, "Undo ("+undoHint+")")
+	}
+
+	// Locale switch to zh-Hans keeps single localized shortcut hint without duplication.
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	for _, tc := range []struct {
+		name string
+		want string
+	}{
+		{"撤销", "撤销 (" + undoHint + ")"},
+		{"重做", "重做 (" + redoHint + ")"},
+		{"保存", "保存 (" + saveHint + ")"},
+	} {
+		info, ok := tt.AccessNamed(tc.name)
+		if !ok {
+			t.Fatalf("missing zh-Hans toolbar button %q", tc.name)
+		}
+		if info.Description != tc.want {
+			t.Fatalf("zh-Hans %q Description = %q, want single %q", tc.name, info.Description, tc.want)
+		}
+	}
+}
+
+func TestFloatingFormatBarAlignsWithTriggerSide(t *testing.T) {
+	findFormatPill := func(t *testing.T, tt *ui.Tester) ui.AccessInfo {
+		t.Helper()
+		closeBtn, ok := tt.AccessNamed("Close formatting controls")
+		if !ok {
+			t.Fatal("missing Close formatting controls button")
+		}
+		boldBtn, ok := tt.AccessNamed("Bold")
+		if !ok {
+			t.Fatal("missing Bold button in floating format bar")
+		}
+		x0 := min(boldBtn.Bounds.X, closeBtn.Bounds.X)
+		x1 := max(boldBtn.Bounds.X+boldBtn.Bounds.W, closeBtn.Bounds.X+closeBtn.Bounds.W)
+		return ui.AccessInfo{Bounds: ui.Rect{X: x0, Y: boldBtn.Bounds.Y, W: x1 - x0, H: boldBtn.Bounds.H}}
+	}
+
+	t.Run("default-leading-start-ltr", func(t *testing.T) {
+		var state markdowneditor.State
+		state.SetMarkdown("# Title\n\nBody\n")
+		tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{
+			OnSave: func(string) {},
+		}, 1100, 480)
+		fmtBtn, ok := tt.AccessNamed("Format")
+		if !ok {
+			t.Fatal("missing Format toggle")
+		}
+		if err := tt.Click("Format"); err != nil {
+			t.Fatalf("click Format: %v", err)
+		}
+		settleFrames(tt, 4)
+		pill := findFormatPill(t, tt)
+		// Trigger is on the left; floating format bar must anchor near start (not pinned to right edge ~700+).
+		if pill.Bounds.X > 160 || math.Abs(float64(pill.Bounds.X-fmtBtn.Bounds.X)) > 160 {
+			t.Fatalf("floating format bar detached from start-side Format trigger: trigger=%+v pill=%+v", fmtBtn.Bounds, pill.Bounds)
+		}
+	})
+
+	t.Run("default-leading-start-rtl", func(t *testing.T) {
+		var state markdowneditor.State
+		state.SetMarkdown("# Title\n\nBody\n")
+		tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{
+			OnSave: func(string) {},
+		}, 1100, 480)
+		tt.SetDirection(ui.RightToLeft)
+		tt.Frame()
+		fmtBtn, ok := tt.AccessNamed("Format")
+		if !ok {
+			t.Fatal("missing Format toggle in RTL")
+		}
+		if err := tt.Click("Format"); err != nil {
+			t.Fatalf("click Format in RTL: %v", err)
+		}
+		settleFrames(tt, 4)
+		pill := findFormatPill(t, tt)
+		pillRight := pill.Bounds.X + pill.Bounds.W
+		if pillRight < 940 || math.Abs(float64(pillRight-(fmtBtn.Bounds.X+fmtBtn.Bounds.W))) > 160 {
+			t.Fatalf("RTL floating format bar detached from start-side Format trigger: trigger=%+v pill=%+v", fmtBtn.Bounds, pill.Bounds)
+		}
+	})
+
+	t.Run("custom-leading-end-ltr", func(t *testing.T) {
+		var state markdowneditor.State
+		state.SetMarkdown("# Title\n\nBody\n")
+		tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{
+			Leading: func() { ui.Text("notes.md") },
+			OnSave:  func(string) {},
+		}, 1100, 480)
+		fmtBtn, ok := tt.AccessNamed("Format")
+		if !ok {
+			t.Fatal("missing Format toggle with custom Leading")
+		}
+		if err := tt.Click("Format"); err != nil {
+			t.Fatalf("click Format with Leading: %v", err)
+		}
+		settleFrames(tt, 4)
+		pill := findFormatPill(t, tt)
+		// With Leading != nil, Format sits in the trailing cluster; pill anchors on the end side.
+		if pill.Bounds.X+pill.Bounds.W < 900 || fmtBtn.Bounds.X < 600 {
+			t.Fatalf("custom-Leading floating format bar not anchored on end side: trigger=%+v pill=%+v", fmtBtn.Bounds, pill.Bounds)
+		}
+	})
 }

@@ -131,7 +131,7 @@ func (vc *viewerController) bindModalKeys(panel ui.Element) {
 	// Observe competing pointer cancellation/secondary presses across modal
 	// controls (clearing any active stage drag cleanly) and physical numpad
 	// shortcuts when focus is on the stage, panel, or built-in toolbar controls.
-	panel.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(panel, func(ev ui.InputEvent) {
 		if !vc.alive {
 			return
 		}
@@ -176,7 +176,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 		closeSlot.Release()
 	})
 
-	metrics := ui.NewMemoFunc(func() *imagecore.ToolbarMetrics {
+	metrics := readers.MemoFunc(func() *imagecore.ToolbarMetrics {
 		return new(imagecore.ComputeToolbarMetrics(vc.winSize.Get().Width))
 	}, func(a, b *imagecore.ToolbarMetrics) bool { return *a == *b })
 
@@ -211,7 +211,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 		imagecore.ToolbarAvailability
 		hasImage bool
 	}
-	avail := ui.NewMemoFunc(func() *toolbarAvail {
+	avail := readers.MemoFunc(func() *toolbarAvail {
 		_ = vc.stateRev.Get()
 		l := vc.currentLayout()
 		return &toolbarAvail{
@@ -220,7 +220,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 		}
 	}, func(a, b *toolbarAvail) bool { return *a == *b })
 
-	// Hand focus off on the shared availability path before DynamicOn or
+	// Hand focus off on the shared availability path before KeyedInt or
 	// Disabled unmounts/disables a focused toolbar button so keyboard keys,
 	// numpad, KeepFocus stage gestures, and State commands all preserve focus.
 	slotFocused := func(slot *handlepool.Slot) bool {
@@ -228,7 +228,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 		return el.Valid() && ui.Untrack(el.Focused)
 	}
 	var focusHandoffSeq uint64
-	readers.WatchSnapshot(avail.Get, func(next, prev *toolbarAvail) {
+	readers.WatchFunc(avail.Get, func(next, prev *toolbarAvail) {
 		if prev == nil || !tbAlive || !vc.alive || !vc.state.core.IsCurrent(gen) || !vc.ownerAvailableNow() {
 			return
 		}
@@ -279,7 +279,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 				closeSlot.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 		})
-	})
+	}, func(a, b *toolbarAvail) bool { return a == b })
 
 	zoomOut := func() { vc.zoomForOpening(gen, imagecore.CommandZoomOut) }
 	zoomIn := func() { vc.zoomForOpening(gen, imagecore.CommandZoomIn) }
@@ -353,7 +353,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 			)
 
 			if hasActions {
-				ui.Show(inlineActions, func() {
+				ui.Show(inlineActions.Get, func() {
 					vc.toolbarDivider(metrics)
 					actionsRow := ui.Row().Key("caller-actions").Style(
 						s.MinWidth(0),
@@ -397,7 +397,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 		})
 
 		if hasActions {
-			ui.Show(stacked, func() {
+			ui.Show(stacked.Get, func() {
 				divider.Divider(divider.Options{Hairline: true, Decorative: true})
 				stackedRow := ui.Row().Key("caller-actions-stacked").Style(
 					s.MaxWidth(s.Percent(100)),
@@ -458,12 +458,13 @@ func (vc *viewerController) toolbarIconButton(c *ui.Context, icon *ui.SVG, label
 }
 
 func (vc *viewerController) toolbarModeButton(c *ui.Context, slot *handlepool.Slot, key, textKey, labelKey string, selectedFn, disabledFn func() bool, onClick func()) {
-	ui.DynamicOn(func() button.Variant {
+	mount.KeyedInt(func() int {
 		if selectedFn() {
-			return button.Neutral
+			return int(button.Neutral)
 		}
-		return button.Quiet
-	}, func(v button.Variant) {
+		return int(button.Quiet)
+	}, func(raw int) {
+		v := button.Variant(raw)
 		btn := button.Button(i18n.Live(c, textKey), button.Options{
 			Style: button.Style{
 				Variant: v,

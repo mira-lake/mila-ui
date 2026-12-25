@@ -442,3 +442,80 @@ func TestTreeTableGalleryHeaderColumnsFitAndPreserveSort(t *testing.T) {
 		}
 	}
 }
+
+func TestTreeTableGalleryEnglish1100FitsMonthlyCostWithoutClipping(t *testing.T) {
+	const (
+		headerHorizontalPadding float32 = 20
+		sortArrowReserve        float32 = 18
+	)
+	tok := theme.TokensFor(nil)
+	titleAttr := style.Of(style.FontSize(tok.Typography.Body), style.FontWeight(style.Semibold))
+	costAttr := style.Of(style.FontSize(tok.Typography.Body), style.FontWeight(500), style.FontFeatures("tnum"))
+	monTitle := treeTableCopy("en", "Monthly")
+	wantMonHdrW := ui.ShapeText(monTitle, titleAttr, 0).Width + headerHorizontalPadding + sortArrowReserve
+	wantCostW := ui.ShapeText("$4,450", costAttr, 0).Width
+
+	for idx, code := range treeTableCodes {
+		t.Run(code, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = "en"
+			s.RestoreBrowserLocation("#components/" + code)
+			d := s.TreeTables.demo(idx, false, false)
+			d.Reduced.Set(true)
+			tt := newGalleryTester(t, s.View, 1100, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+
+			grid, ok := tt.AccessByRole(ui.RoleTreeGrid, treeTableCopy("en", "Caption"))
+			if !ok {
+				t.Fatalf("%s missing treegrid", code)
+			}
+			monHdr, ok := tt.AccessByRole(ui.RoleColumnHeader, monTitle)
+			if !ok {
+				t.Fatalf("%s missing Monthly cost column header", code)
+			}
+			costCell, ok := tt.AccessByRole(ui.RoleText, "$4,450")
+			if !ok {
+				t.Fatalf("%s missing $4,450 cell", code)
+			}
+			if monHdr.Bounds.W+0.5 < wantMonHdrW {
+				t.Fatalf("%s Monthly cost header clipped at 1100px: gotW=%.1f want>=%.1f hdr=%+v grid=%+v",
+					code, monHdr.Bounds.W, wantMonHdrW, monHdr.Bounds, grid.Bounds)
+			}
+			if costCell.Bounds.W+0.5 < wantCostW || costCell.Bounds.X+costCell.Bounds.W > grid.Bounds.X+grid.Bounds.W+0.5 {
+				t.Fatalf("%s $4,450 cell clipped at 1100px: cell=%+v wantW=%.1f grid=%+v",
+					code, costCell.Bounds, wantCostW, grid.Bounds)
+			}
+		})
+	}
+}
+
+func TestTreeTableGalleryChinesePreservesOriginalColumnWidths(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.locale = "zh-Hans"
+	s.RestoreBrowserLocation("#components/TreeTable-01")
+	d := s.TreeTables.demo(0, false, false)
+	d.Reduced.Set(true)
+	tt := newGalleryTester(t, s.View, 1440, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	ownerHdr, ok := tt.AccessByRole(ui.RoleColumnHeader, treeTableCopy("zh-Hans", "Owner"))
+	if !ok {
+		t.Fatal("missing Chinese Owner column header")
+	}
+	if ownerHdr.Bounds.W < 135 {
+		t.Fatalf("Chinese Owner column width shrank below default 140: gotW=%.1f hdr=%+v", ownerHdr.Bounds.W, ownerHdr.Bounds)
+	}
+	nameHdr, ok := tt.AccessByRole(ui.RoleColumnHeader, treeTableCopy("zh-Hans", "Name"))
+	if !ok {
+		t.Fatal("missing Chinese Name column header")
+	}
+	if nameHdr.Bounds.W < 300 {
+		t.Fatalf("Chinese Name column width shrank below default 300: gotW=%.1f hdr=%+v", nameHdr.Bounds.W, nameHdr.Bounds)
+	}
+}

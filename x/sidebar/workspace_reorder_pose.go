@@ -127,7 +127,7 @@ func (v *workspaceView) finishDrag(outcome sidebarcore.PostCommitOutcome) {
 func (v *workspaceView) paintWell(p *ui.Painter, r ui.Rect) {
 	d := &v.drag
 	tok := theme.TokensPtrFor(p.Theme())
-	rtl := ui.Current().Direction() == ui.RightToLeft
+	rtl := v.rtl.Peek()
 	slots, activeIdx, targetIdx, isBlock := &d.slots, d.from, d.to, d.id.Kind != sidebarcore.NodeSession
 	activeSlot := slots.SlotAt(activeIdx)
 	landX := activeSlot.X
@@ -183,7 +183,6 @@ func (v *workspaceView) paintGroup(p *ui.Painter, r ui.Rect) {
 
 func (r *workspaceRow) paint() {
 	v, el := r.v, r.el
-	c := ui.Current()
 	alive := mount.Alive()
 	ui.Effect(func() {
 		if !*alive || !el.Valid() {
@@ -196,7 +195,7 @@ func (r *workspaceRow) paint() {
 		el.FocusVisible()
 		v.drag.moving.Get()
 		v.tokens.Get()
-		c.Direction()
+		v.rtl.Get()
 		el.Repaint()
 	})
 	el.Draw(func(p *ui.Painter, b ui.Rect) {
@@ -205,7 +204,7 @@ func (r *workspaceRow) paint() {
 		}
 		tok := theme.TokensPtrFor(p.Theme())
 		d := r.data.Peek()
-		rtl := c.Direction() == ui.RightToLeft
+		rtl := v.rtl.Peek()
 		interactive := !p.Disabled() && !d.disabled && !v.drag.moving.Peek()
 		hovered, pressed := interactive && r.hover.Peek(), interactive && r.press.Peek()
 		fill := navrow.Fill(*tok, d.selected, hovered, pressed)
@@ -276,7 +275,7 @@ func (r *workspaceRow) paint() {
 		tok := theme.TokensPtrFor(p.Theme())
 		if v.sweepID == r.id && !p.Disabled() {
 			if elapsed, ok := v.sweep.ActiveFor(r.id.ItemID, p.Now(), paintutil.RevealSweepDuration); ok {
-				paintutil.PaintRevealSweep(p, b, tok.Radius.Control, elapsed, paintutil.RevealSweepDuration, tok.Selection.Mark, workspaceRevealPeakAlpha(*tok), c.Direction() == ui.RightToLeft)
+				paintutil.PaintRevealSweep(p, b, tok.Radius.Control, elapsed, paintutil.RevealSweepDuration, tok.Selection.Mark, workspaceRevealPeakAlpha(*tok), v.rtl.Peek())
 			}
 		}
 		if r.lifted.Peek() {

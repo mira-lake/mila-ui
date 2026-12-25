@@ -23,7 +23,7 @@ func (v *workspaceView) navigate(id sidebarcore.NodeID, k ui.KeyEvent) bool {
 		return true
 	}
 	back, forth := ui.KeyLeft, ui.KeyRight
-	if ui.Current().Direction() == ui.RightToLeft {
+	if v.rtl.Peek() {
 		back, forth = forth, back
 	}
 	var move sidebarcore.NavMove
