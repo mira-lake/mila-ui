@@ -324,7 +324,7 @@ func TestFloatingPanelProjectFormFocusAndCorrection(t *testing.T) {
 		t.Fatal("missing project name field")
 	}
 	tt.ClickAt(ui.Point{X: name.Bounds.X + 15, Y: name.Bounds.Y + name.Bounds.H/2})
-	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Key(0, ui.KeyBackspace)
 	if err := tt.Click("Save changes"); err != nil {
 		t.Fatal(err)
@@ -621,7 +621,7 @@ func TestFloatingPanelCompactFieldCompositionBetweenBuilds(t *testing.T) {
 			}
 			wantSaved := d.ProjectSummary.Peek()
 			const draft = "Updated project summary"
-			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Key(ui.Cmd, ui.KeyA)
 			tt.Type(draft)
 			wantOpen := tc.preedit != ""
 			if !wantOpen {
