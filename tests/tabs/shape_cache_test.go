@@ -128,6 +128,7 @@ func TestTabsLabelShapeCacheHitAndInvalidation(t *testing.T) {
 	genBefore = textSys.Generation()
 	madeBefore = textSys.LayoutsMade()
 	textSys.SetUIFamily("monospace")
+	t.Cleanup(func() { textSys.SetUIFamily("") })
 	if textSys.Generation() != genBefore {
 		tt.AssertBudget("tabs UI family generation invalidation without measure", testkit.Budget{
 			Made: testkit.Zero, Measured: testkit.Zero, Arranged: testkit.Zero,
@@ -172,7 +173,9 @@ func TestTabsLabelShapeCacheHitAndInvalidation(t *testing.T) {
 		}, testkit.WithSize(360, 120), testkit.WithReduceMotion(true))
 		ref.SetLocale(loc)
 		if uiFamily != "" {
-			refCtx.TextSystem().SetUIFamily(uiFamily)
+			refSys := refCtx.TextSystem()
+			refSys.SetUIFamily(uiFamily)
+			t.Cleanup(func() { refSys.SetUIFamily("") })
 		}
 		refMounted.Set(true)
 		ref.Frame()
