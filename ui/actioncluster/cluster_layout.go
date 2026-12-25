@@ -27,6 +27,7 @@ type clusterLayoutSnap struct {
 	itemR         float64
 	isLine        bool
 	maxBridgeDist float64
+	winW, winH    float64
 }
 
 type clusterLayout struct {
@@ -113,6 +114,8 @@ func newClusterLayout(ctrl *clusterControl, o Options) *clusterLayout {
 			itemR:         itemR,
 			isLine:        isLine,
 			maxBridgeDist: maxBridgeDist,
+			winW:          float64(winW),
+			winH:          float64(winH),
 		}
 	}, func(a, b *clusterLayoutSnap) bool {
 		return a.anchorCenter == b.anchorCenter &&
@@ -121,6 +124,8 @@ func newClusterLayout(ctrl *clusterControl, o Options) *clusterLayout {
 			a.iconSize == b.iconSize &&
 			a.isLine == b.isLine &&
 			a.maxBridgeDist == b.maxBridgeDist &&
+			a.winW == b.winW &&
+			a.winH == b.winH &&
 			a.resolved.Kind == b.resolved.Kind &&
 			a.resolved.Orbit == b.resolved.Orbit &&
 			slices.Equal(a.resolved.Centers, b.resolved.Centers)
@@ -160,11 +165,73 @@ func (l *clusterLayout) itemCircle(key string) s.Attr {
 	)
 }
 
+func (l *clusterLayout) shortcutBadgeOrigin(key string) ui.Point {
+	lay := l.snap.Get()
+	prepared := l.items.Get()
+	idx, ri, ok := prepared.lookup(key)
+	if !ok || idx >= len(lay.resolved.Centers) {
+		return ui.Point{}
+	}
+	center := lay.resolved.Centers[idx]
+	hasStatus := ri.item.Status != StatusNone
+	badgeR := float64(shortcutBadgeDiameter) * 0.5
+	ox := lay.itemR - float64(shortcutBadgeDiameter)*0.22
+	oy := lay.itemR - float64(shortcutBadgeDiameter)*0.26
+
+	// Prefer the standard top-right corner when it clears neighboring circles
+	// and stays inside the viewport; otherwise pick the clearest outward corner.
+	// Exclude bottom-right whenever the item paints a status dot there.
+	candidates := [4]clustercore.Point{
+		{X: center.X + ox, Y: center.Y - oy}, // top-right (default)
+		{X: center.X - ox, Y: center.Y - oy}, // top-left
+		{X: center.X + ox, Y: center.Y + oy}, // bottom-right (reserved for status dot when set)
+		{X: center.X - ox, Y: center.Y + oy}, // bottom-left
+	}
+	const safeClearance = 6.0
+	clearanceOf := func(p clustercore.Point) (minGap float64, inView bool) {
+		inView = p.X-badgeR >= 0 && p.Y-badgeR >= 0 &&
+			(lay.winW <= 0 || p.X+badgeR <= lay.winW) &&
+			(lay.winH <= 0 || p.Y+badgeR <= lay.winH)
+		minGap = math.Hypot(p.X-lay.anchorCenter.X, p.Y-lay.anchorCenter.Y) - (badgeR + lay.trigR)
+		for j, other := range lay.resolved.Centers {
+			if j == idx {
+				continue
+			}
+			gap := math.Hypot(p.X-other.X, p.Y-other.Y) - (badgeR + lay.itemR)
+			if gap < minGap {
+				minGap = gap
+			}
+		}
+		return minGap, inView
+	}
+
+	best := candidates[0]
+	bestGap, bestIn := clearanceOf(best)
+	if !bestIn || bestGap < safeClearance {
+		bestOutward := math.Hypot(best.X-lay.anchorCenter.X, best.Y-lay.anchorCenter.Y)
+		for ci := 1; ci < len(candidates); ci++ {
+			if hasStatus && ci == 2 {
+				continue
+			}
+			cand := candidates[ci]
+			gap, inView := clearanceOf(cand)
+			outward := math.Hypot(cand.X-lay.anchorCenter.X, cand.Y-lay.anchorCenter.Y)
+			if (inView && !bestIn) ||
+				(inView == bestIn && (gap > bestGap+0.5 || (math.Abs(gap-bestGap) <= 0.5 && outward > bestOutward))) {
+				best, bestGap, bestIn, bestOutward = cand, gap, inView, outward
+			}
+		}
+	}
+	return ui.Point{X: float32(best.X - badgeR), Y: float32(best.Y - badgeR)}
+}
+
 func (l *clusterLayout) shortcutBadge(key string) s.Attr {
 	return s.Of(
 		s.Position(s.Absolute),
-		s.Left(func() s.Length { return s.Px(l.itemOrigin(key).X + l.snap.Get().itemDiam - shortcutBadgeDiameter*0.72) }),
-		s.Top(func() s.Length { return s.Px(l.itemOrigin(key).Y - shortcutBadgeDiameter*0.24) }),
+		s.Dynamic(func() s.Attr {
+			pos := l.shortcutBadgeOrigin(key)
+			return s.Of(s.Left(s.Px(pos.X)), s.Top(s.Px(pos.Y)))
+		}),
 		s.Size(shortcutBadgeDiameter),
 		s.Align(s.Center),
 		s.Justify(s.Center),

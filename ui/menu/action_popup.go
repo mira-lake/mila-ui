@@ -172,7 +172,7 @@ func (o *actionOpening) footer(m *ui.MenuParts, tokens ui.Reader[*theme.Tokens],
 				trailingMode: p.trailing,
 			}
 		}, nil)
-		menuEntryContent(ui.Current(), item, snap, tokens, o.dir, pressed, p.reduced, nil)
+		menuEntryContent(ui.Current(), item, snap, tokens, o.dir, pressed, nil, p.reduced, nil)
 		item.OnClick(func() {
 			if st := o.actionState(); st != nil {
 				st.core.CancelArmed()

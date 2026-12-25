@@ -367,7 +367,7 @@ ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Childr
 		return `// Retain host.Bar (toolbar.State) on the owning host and call Dismiss on teardown.
 groups := []toolbar.Group{
 	{ID: "session", Items: []toolbar.Item{
-		{ID: "overview", Label: "Overview", Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle},
+		{ID: "overview", Label: "Overview", Icon: icons.TableProperties()},
 		{ID: "run-checks", Label: "Run checks", Icon: icons.Play(), ShowLabel: true},
 	}},
 	{ID: "workspace", Items: []toolbar.Item{

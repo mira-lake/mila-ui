@@ -189,3 +189,52 @@ func TestToolbarCodeCacheTracksTargetEnvNotStageWidth(t *testing.T) {
 		t.Fatalf("Toolbar-04 compiled snippet missing Target: Staging")
 	}
 }
+
+func TestToolbar01NeutralOverviewAndReadableReceipt(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Toolbar-01")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	mustClick(t, tt, toolbarCopy("en", "PresetWide"))
+	tt.Frame()
+	ov, okO := tt.AccessByRole(ui.RoleButton, toolbarCopy("en", "ActOverview"))
+	rc, okR := tt.AccessByRole(ui.RoleButton, toolbarCopy("en", "ActRunChecks"))
+	if !okO || !okR {
+		t.Fatalf("missing wide Toolbar-01 buttons: overview=%v run-checks=%v", okO, okR)
+	}
+	// Move pointer away so neither button is hovered.
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	tt.Frame()
+	img := tt.Image()
+	ovBg := img.RGBAAt(int(ov.Bounds.X+2), int(ov.Bounds.Y+2))
+	rcBg := img.RGBAAt(int(rc.Bounds.X+2), int(rc.Bounds.Y+2))
+	if ovBg != rcBg {
+		t.Fatalf("Toolbar-01 non-toggle Overview painted persistent fill %v unlike resting Run checks %v", ovBg, rcBg)
+	}
+
+	tt.ClickAt(ov.Bounds.Center())
+	tt.Frame()
+	status, ok := tt.AccessByRole(ui.RoleStatus, "")
+	if !ok {
+		t.Fatal("missing toolbar status receipt")
+	}
+	wantFirst := "Invoked 1 time · Last action: " + toolbarCopy("en", "ActOverview")
+	if status.Name != wantFirst {
+		t.Fatalf("first click receipt = %q, want %q", status.Name, wantFirst)
+	}
+
+	tt.ClickAt(rc.Bounds.Center())
+	tt.Frame()
+	status, ok = tt.AccessByRole(ui.RoleStatus, "")
+	if !ok {
+		t.Fatal("missing toolbar status receipt after second click")
+	}
+	wantSecond := "Invoked 2 times · Last action: " + toolbarCopy("en", "ActRunChecks")
+	if status.Name != wantSecond {
+		t.Fatalf("second click receipt = %q, want %q", status.Name, wantSecond)
+	}
+}
