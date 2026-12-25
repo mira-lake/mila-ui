@@ -229,6 +229,9 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 		// The host can close a hover opening without going through dismiss.
 		ctrl.resetHover()
 	}
+	if ctrl.anchor.trigger.Valid() {
+		ctrl.anchor.trigger.TabStop(!isOpen)
+	}
 	if st.returnFocus && !isOpen {
 		st.returnFocus = false
 		if ctrl.anchor.trigger.Valid() {
@@ -246,11 +249,28 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 	if active && tr.canvas.Valid() {
 		tr.canvas.Repaint()
 	}
-	if isOpen && st.focusFirst {
+	if isOpen && (st.focusFirst || (ctrl.anchor.trigger.Valid() && ui.Untrack(ctrl.anchor.trigger.Focused))) {
 		c.Post(func() {
-			if st.focusFirst && ctrl.checkOpenTrigger() {
+			if !ctrl.checkOpenTrigger() {
+				return
+			}
+			if st.focusFirst {
 				st.focusFirst = false
-				ctrl.focusItemAt(firstEnabledIndex(ctrl.items.Peek().items))
+				if idx := firstEnabledIndex(ctrl.items.Peek().items); idx >= 0 {
+					ctrl.focusItemAt(idx)
+					return
+				}
+			}
+			// Keep keyboard focus off the AccessHidden underlying trigger once the
+			// overlay mounts its visible close button and action items.
+			if ctrl.anchor.trigger.Valid() && ui.Untrack(ctrl.anchor.trigger.Focused) {
+				if ctrl.closeBtn.Valid() {
+					ctrl.closeBtn.Focus(ui.FocusOptions{PreventScroll: true})
+					return
+				}
+				if idx := firstEnabledIndex(ctrl.items.Peek().items); idx >= 0 {
+					ctrl.focusItemAt(idx)
+				}
 			}
 		})
 	}

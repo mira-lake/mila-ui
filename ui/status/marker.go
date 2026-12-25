@@ -71,6 +71,9 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 		case Running:
 			return s.Of(s.Background(s.Transparent), s.BorderWidth(0), s.BorderColor(s.Transparent))
 		case Failed:
+			if tok.Status.Danger.Surface == tok.Surface.Canvas || tok.Status.Danger.Surface.A == 0 {
+				return s.Of(s.Background(tok.Status.Danger.Surface), s.BorderWidth(1.25), s.BorderColor(tok.Status.Danger.Border))
+			}
 			return s.Of(s.Background(tok.Status.Danger.Surface), s.BorderWidth(0), s.BorderColor(s.Transparent))
 		default:
 			if st == Pending && readIcon() == nil && prop.ReadText(o.Text) == "" {
