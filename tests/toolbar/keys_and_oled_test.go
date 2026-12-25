@@ -8,9 +8,58 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
+
+func TestToolbarOverflowFocusAcrossThemes(t *testing.T) {
+	h := testkit.NewCanvas(t, func() {
+		ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
+			ui.Button("Before")
+			toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
+				{ID: "edit", Label: "Edit"}, {ID: "run", Label: "Run"},
+			}}}, toolbar.Options{Width: 36, MoreLabel: prop.Str("More")})
+			ui.Button("After")
+		})
+	}, testkit.WithSize(360, 240), testkit.WithReduceMotion(true))
+	h.MustFocus("Before")
+	h.Key(0, ui.KeyTab)
+	check := func(focused bool, offset float32) {
+		t.Helper()
+		button := h.MustAccessByRole(ui.RoleMenuButton, "More")
+		tok := h.Tokens().Peek()
+		top := button.Bounds
+		// Check the straight inner edge of the expected ring. On blur both the
+		// native and manually painted ring regions must be clear.
+		top.X += top.W / 4
+		top.W /= 2
+		top.Y -= offset + 1
+		top.H = 1
+		if !focused {
+			top.Y = button.Bounds.Y - tok.Focus.Offset - tok.Focus.Width
+			top.H = button.Bounds.Y - 1 - top.Y
+		}
+		contrast := testkit.PeakContrast(h.Image(), top, testkit.ColorFromStyle(tok.Surface.Canvas))
+		if button.Focused != focused || focused && contrast < 3 || !focused && contrast != 1 {
+			t.Fatalf("overflow focus = %v, ring contrast = %.2f, want focus %v", button.Focused, contrast, focused)
+		}
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceBlack, theme.AppearanceDark} {
+		h.SetMode(mode)
+		offset := h.Tokens().Peek().Focus.Offset
+		if mode == theme.AppearanceDark {
+			offset = 1
+		}
+		check(true, offset)
+		h.Key(0, ui.KeyTab)
+		check(false, offset)
+		h.Key(ui.Shift, ui.KeyTab)
+		check(true, offset)
+	}
+	h.SetMode(theme.AppearanceBlack)
+	check(true, h.Tokens().Peek().Focus.Offset)
+}
 
 func TestToolbarOLEDToggleContrast(t *testing.T) {
 	var state toolbar.State

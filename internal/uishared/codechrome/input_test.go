@@ -14,6 +14,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func renderTestFindBar(bar ui.Element, f *editor.FindBar) {
+	OverlayFindBar(bar, f, nil)
+}
+
 func newChromeTester(t testing.TB, w, h float32, mode theme.AppearanceMode, view func()) *ui.Tester {
 	t.Helper()
 	ui.TakeTurn(t)
@@ -106,7 +110,7 @@ func TestLinePanelFitsDigitsAndCloseButton(t *testing.T) {
 		{"zh-Hans", "跳转到行", "关闭查找"},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
-			st := editor.State{Buffer: editor.NewBuffer(strings.Repeat("row\n", 11)), RenderGoToLine: GoToLine}
+			st := editor.State{Buffer: editor.NewBuffer(strings.Repeat("row\n", 11)), RenderGoToLine: PanelRenderer{}.GoToLine}
 			tt := newChromeTester(t, 720, 260, theme.AppearanceLight, func() {
 				editor.View(&st).Style(s.Size(s.Fill))
 			})
@@ -186,7 +190,7 @@ func TestReaderLinePanelLayout(t *testing.T) {
 }
 
 func TestReplacementFieldFillsPanel(t *testing.T) {
-	st := editor.State{Buffer: editor.NewBuffer("sample"), RenderFindBar: FindBar}
+	st := editor.State{Buffer: editor.NewBuffer("sample"), RenderFindBar: renderTestFindBar}
 	tt := newChromeTester(t, 720, 320, theme.AppearanceLight, func() {
 		editor.View(&st).Style(s.Size(s.Fill))
 	})
@@ -202,7 +206,7 @@ func TestReplacementFieldFillsPanel(t *testing.T) {
 }
 
 func BenchmarkFindBarFrame(b *testing.B) {
-	st := editor.State{Buffer: editor.NewBuffer("needle needle"), RenderFindBar: FindBar}
+	st := editor.State{Buffer: editor.NewBuffer("needle needle"), RenderFindBar: renderTestFindBar}
 	tt := newChromeTester(b, 720, 320, theme.AppearanceLight, func() {
 		editor.View(&st).Style(s.Size(s.Fill))
 	})
@@ -225,7 +229,7 @@ func TestFindBarStatusAndTooltip(t *testing.T) {
 		{"zh-Hans", "第 1 项，共 2 项", "第 2 项，共 2 项", "没有结果"},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
-			st := editor.State{Buffer: editor.NewBuffer("needle needle"), RenderFindBar: FindBar}
+			st := editor.State{Buffer: editor.NewBuffer("needle needle"), RenderFindBar: renderTestFindBar}
 			tt := newChromeTester(t, 720, 320, theme.AppearanceLight, func() {
 				editor.View(&st).Style(s.Size(s.Fill))
 			})
@@ -360,8 +364,8 @@ func TestOverlayFindBarLogicalEndPlacementAndChainedRTL(t *testing.T) {
 func TestViewWithPanelsBindAndReopenLifecycle(t *testing.T) {
 	st := editor.State{
 		Buffer:         editor.NewBuffer("alpha beta alpha\ngamma"),
-		RenderFindBar:  FindBar,
-		RenderGoToLine: GoToLine,
+		RenderFindBar:  renderTestFindBar,
+		RenderGoToLine: PanelRenderer{}.GoToLine,
 	}
 	var parts *PanelParts
 	tt := newChromeTester(t, 720, 360, theme.AppearanceDark, func() {
@@ -436,7 +440,7 @@ func TestViewWithPanelsBindAndReopenLifecycle(t *testing.T) {
 }
 
 func TestFindBarTabNavigationAndIMEPredictSuppression(t *testing.T) {
-	st := editor.State{Buffer: editor.NewBuffer("alpha alpha"), RenderFindBar: FindBar}
+	st := editor.State{Buffer: editor.NewBuffer("alpha alpha"), RenderFindBar: renderTestFindBar}
 	tt := newChromeTester(t, 720, 320, theme.AppearanceLight, func() {
 		editor.View(&st).Style(s.Size(s.Fill))
 	})
@@ -531,7 +535,7 @@ func TestViewWithPanelsRemountBoundedDepthAndHostRenderer(t *testing.T) {
 	origCalls := 0
 	origFind := func(bar ui.Element, f *editor.FindBar) {
 		origCalls++
-		FindBar(bar, f)
+		OverlayFindBar(bar, f, nil)
 	}
 	st.RenderFindBar = origFind
 
@@ -569,7 +573,7 @@ func TestViewWithPanelsRemountBoundedDepthAndHostRenderer(t *testing.T) {
 	hostCalls := 0
 	newHostFind := func(bar ui.Element, f *editor.FindBar) {
 		hostCalls++
-		FindBar(bar, f)
+		OverlayFindBar(bar, f, nil)
 	}
 	st.RenderFindBar = newHostFind
 	show.Set(false)
@@ -622,7 +626,7 @@ func TestGoToLinePanelsUpdateLineCountLiveWhileOpen(t *testing.T) {
 	t.Run("editor-go-to-line", func(t *testing.T) {
 		st := editor.State{
 			Buffer:         editor.NewBuffer("l1\nl2\nl3"),
-			RenderGoToLine: GoToLine,
+			RenderGoToLine: PanelRenderer{}.GoToLine,
 		}
 		tt := newChromeTester(t, 640, 260, theme.AppearanceLight, func() {
 			editor.View(&st).Style(s.Size(s.Fill))

@@ -170,55 +170,6 @@ func PointerMoved(x, y, previousX, previousY float32, tolerance float64) bool {
 	return kernelbase.PointerMoved(x, y, previousX, previousY, tolerance)
 }
 
-// PointerMotionGate suppresses hover-focus stealing when a list scrolls,
-// filters, or opens underneath a stationary cursor. The zero value is ready to
-// use; call Reset whenever the overlay opens or keyboard focus moves, then pass
-// pointer samples to MoveWithin before honoring hover updates.
-type PointerMotionGate struct {
-	has   bool
-	moved bool
-	x, y  float32
-}
-
-// Reset clears any previously recorded pointer position and movement flag so
-// hover remains gated until the pointer moves again.
-func (g *PointerMotionGate) Reset() {
-	if g == nil {
-		return
-	}
-	g.has = false
-	g.moved = false
-	g.x = 0
-	g.y = 0
-}
-
-// MoveWithin records pointer coordinates (x, y) using per-axis tolerance and
-// reports whether pointer motion has passed the gate since the last Reset. A
-// negative tolerance defaults to 1 DIP; tolerance == 0 triggers on any change.
-func (g *PointerMotionGate) MoveWithin(x, y float32, tolerance float64) bool {
-	if g == nil {
-		return false
-	}
-	if tolerance < 0 {
-		tolerance = 1
-	}
-	if !g.has {
-		g.has = true
-		g.x, g.y = x, y
-		return false
-	}
-	if PointerMoved(x, y, g.x, g.y, tolerance) {
-		g.x, g.y = x, y
-		g.moved = true
-	}
-	return g.moved
-}
-
-// Moved reports whether pointer motion has passed the gate since the last Reset.
-func (g *PointerMotionGate) Moved() bool {
-	return g != nil && g.moved
-}
-
 // TextKeyComposing reads IME state inside the originating editor's active OnTextKey callback.
 // When the SDK does not expose a live composing probe on TextKey, it uses snapshot.
 func TextKeyComposing(k ui.TextKey, snapshot bool) bool {

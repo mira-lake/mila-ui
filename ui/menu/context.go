@@ -260,8 +260,9 @@ func keyboardContextMenu(target, catcher ui.Element, open *ui.Signal[bool], dir 
 	point := ui.NewSignal(ui.Point{}).OwnedWrite()
 	update := func() {
 		r := target.Bounds()
+		rtl := dir.Peek() == ui.RightToLeft
 		x := r.X
-		if dir.Peek() == ui.RightToLeft {
+		if rtl {
 			x += r.W
 		}
 		// MenuBase flips above or below its anchor. Keep the anchor itself
@@ -269,12 +270,16 @@ func keyboardContextMenu(target, catcher ui.Element, open *ui.Signal[bool], dir 
 		height := size.Peek().Height
 		margin := min(float32(menuEdgeMargin), height/2)
 		y := min(max(r.Y+min(r.H, 32), margin), height-margin)
-		left, top, ok := catcher.WindowToLocal(x, y)
+		start, top, ok := catcher.WindowToLocal(x, y)
 		if !ok || r.W <= 0 || r.H <= 0 {
 			retire()
 			return
 		}
-		point.Set(ui.Point{X: left, Y: top})
+		// WindowToLocal measures from the left, including in RTL layouts.
+		if rtl {
+			start = catcher.LayoutBounds().W - start
+		}
+		point.Set(ui.Point{X: start, Y: top})
 	}
 	update()
 	if !open.Peek() {
@@ -284,7 +289,7 @@ func keyboardContextMenu(target, catcher ui.Element, open *ui.Signal[bool], dir 
 	var anchor ui.Element
 	catcher.Children(func() {
 		anchor = ui.Box().Style(s.Position(s.Absolute), s.Size(0, 0),
-			s.Left(func() float32 { return point.Get().X }), s.Top(func() float32 { return point.Get().Y })).
+			s.InsetStart(func() float32 { return point.Get().X }), s.Top(func() float32 { return point.Get().Y })).
 			IgnoreInput(true).AccessHidden(true).TabStop(false)
 	})
 	ui.OnCleanup(anchor.Remove)
