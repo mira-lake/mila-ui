@@ -25,7 +25,8 @@ type comboNav struct {
 	readSelected func() string
 	panel        ui.Element
 	rowEls       map[string]ui.Element
-	ptrGate      overlay.PointerMotionGate
+	hoveredID    string
+	skipNextMove bool
 	vscroll      *popupScroll
 }
 
@@ -45,6 +46,7 @@ func (n *comboNav) cleanup() {
 	n.alive = false
 	n.panel = ui.Element{}
 	n.rowEls = nil
+	n.hoveredID = ""
 	n.in = nil
 	n.preedit = nil
 	n.filtered = nil
@@ -67,7 +69,9 @@ func (n *comboNav) close() bool {
 }
 
 func (n *comboNav) pinActive(id string) {
-	n.ptrGate.Reset()
+	// Let the first sample after keyboard navigation establish a new origin.
+	// Keep the last known point in case the user confirms before moving.
+	n.skipNextMove = true
 	n.activeID.Set(id)
 }
 
@@ -96,10 +100,9 @@ func (n *comboNav) open(filtering bool, dir int) {
 		return
 	}
 	n.filterActive.Set(filtering)
-	n.ptrGate.Reset()
 	n.openSig.Set(true)
 	id := n.initialHighlight(filtering, dir)
-	n.activeID.Set(id)
+	n.pinActive(id)
 	n.vscroll.request(id)
 }
 
@@ -227,19 +230,51 @@ func (n *comboNav) bindActiveDescendant() {
 	})
 }
 
-func (n *comboNav) bindPanel(panel ui.Element) {
+func (n *comboNav) bindPanel(panel ui.Element, enabled func(string) bool) {
 	n.panel = panel
+	n.hoveredID = ""
 	n.rowEls = make(map[string]ui.Element)
 	if n.in != nil && n.in.Valid() {
 		n.in.Controls(panel)
 	}
+	var last ui.Point
+	var hasLast bool
+	current := func() bool { return n.alive && n.panel == panel && n.openSig.Peek() }
+	panel.OnHover(func(in bool) {
+		if !in && n.panel == panel {
+			// The next enter may come from layout under a stationary pointer.
+			hasLast = false
+			n.hoveredID = ""
+		}
+	})
+	// Pressed moves go to the captured row. Any release over the panel,
+	// including cancellation, updates only the reference for the next move.
+	panel.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerUp && current() {
+			last.X, last.Y = panel.LocalToWindow(ev.X, ev.Y)
+			hasLast = true
+		}
+	})
 	panel.OnPointerMove(func(x, y float32) {
-		n.ptrGate.MoveWithin(x, y, 0)
+		if !current() {
+			return
+		}
+		// Row enter precedes this callback. Modifiers also replay the point,
+		// with possible rounding error after a fractional panel shift.
+		x, y = panel.LocalToWindow(x, y)
+		moved := hasLast && !n.skipNextMove && overlay.PointerMoved(x, y, last.X, last.Y, 0.001)
+		last, hasLast = ui.Point{X: x, Y: y}, true
+		n.skipNextMove = false
+		id := n.hoveredID
+		if moved && id != "" && id != n.activeID.Peek() && (enabled == nil || enabled(id)) {
+			n.activeID.Set(id)
+		}
 	})
 	ui.OnCleanup(func() {
 		if n.panel == panel {
 			n.panel = ui.Element{}
 			n.rowEls = nil
+			n.hoveredID = ""
 			if n.in != nil && n.in.Valid() {
 				n.in.ActiveDescendant(ui.Element{})
 			}
@@ -248,6 +283,16 @@ func (n *comboNav) bindPanel(panel ui.Element) {
 }
 
 func (n *comboNav) bindRow(id string, item ui.Element) {
+	item.OnHover(func(in bool) {
+		if n.rowEls[id] != item {
+			return
+		}
+		if in {
+			n.hoveredID = id
+		} else if n.hoveredID == id {
+			n.hoveredID = ""
+		}
+	})
 	if n.rowEls != nil {
 		n.rowEls[id] = item
 	}
@@ -257,10 +302,9 @@ func (n *comboNav) bindRow(id string, item ui.Element) {
 	ui.OnCleanup(func() {
 		if n.rowEls != nil && n.rowEls[id] == item {
 			delete(n.rowEls, id)
+			if n.hoveredID == id {
+				n.hoveredID = ""
+			}
 		}
 	})
-}
-
-func (n *comboNav) canHover() bool {
-	return n.alive && n.ptrGate.Moved()
 }

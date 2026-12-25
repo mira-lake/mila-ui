@@ -314,9 +314,12 @@ func (h *popupListHost) wireOptionRow(item ui.Element, optID string, isSelected 
 		nil,
 	)
 
-	item.OnHover(func(in bool) {
-		h.onHover(optID, in, readChoice)
-	})
+	// Popup search supplies onHover. Inline pickers bind the same slot in bindRow.
+	if h.onHover != nil {
+		item.OnHover(func(in bool) {
+			h.onHover(optID, in, readChoice)
+		})
+	}
 	item.OnClick(func() {
 		h.onClick(optID, readChoice, allowClick)
 	})

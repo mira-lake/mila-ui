@@ -163,8 +163,9 @@ func selectCombo(
 			ps.queryCache.Clear()
 			if multi {
 				multiple.Set(pickercore.ToggleID(multiple.Peek(), id))
-				// Pin highlight on the toggled row until pointer moves or user arrows away.
-				nav.pinActive(id)
+				// Preserve the pointer baseline for the first move after confirmation.
+				nav.skipNextMove = false
+				nav.activeID.Set(id)
 				nav.vscroll.request(id)
 				nav.openSig.Set(true)
 				if nav.in != nil && nav.in.Valid() {
@@ -539,7 +540,10 @@ func selectCombo(
 			ui.OnCleanup(func() { available = nil })
 
 			ui.AttachTo(frame, selectPlacementToUI(ro.placement), func(panel ui.Element) {
-				nav.bindPanel(panel)
+				nav.bindPanel(panel, func(id string) bool {
+					choice, ok := snapMemo.Peek().option(id)
+					return ok && !choice.Disabled
+				})
 
 				panel.Role(ui.RoleListBox).
 					Multiselectable(multi).
@@ -586,11 +590,6 @@ func selectCombo(
 					visuals:  visuals,
 					activeID: nav.activeID,
 					bindRow:  func(id string, item ui.Element) { nav.bindRow(id, item) },
-					onHover: func(optID string, inHover bool, readChoice func() SelectOption) {
-						if inHover && nav.canHover() && !readers.UntrackValue(readChoice).Disabled {
-							nav.activeID.Set(optID)
-						}
-					},
 					onClick: func(optID string, readChoice func() SelectOption, allowClick func() bool) {
 						if !nav.alive || readers.UntrackValue(readChoice).Disabled || !allowClick() {
 							return
