@@ -36,7 +36,7 @@ type codeLayoutDemo struct {
 	Navigation, Tool             *ui.Signal[float32]
 	NavigationClosed, ToolClosed *ui.Signal[bool]
 	CardsClosed, CompactCards    *ui.Signal[bool]
-	DragCollapse                 *ui.Signal[bool]
+	DragCollapse, Maximized      *ui.Signal[bool]
 	NarrowPane                   *ui.Signal[uint8]
 	ToolID                       *ui.Signal[int]
 }
@@ -49,6 +49,7 @@ func (d *codeLayoutDemo) reset() {
 	d.CardsClosed.Set(false)
 	d.CompactCards.Set(false)
 	d.DragCollapse.Set(false)
+	d.Maximized.Set(false)
 	d.NarrowPane.Set(uint8(shell.PaneConversation))
 	d.ToolID.Set(0)
 }
@@ -179,12 +180,15 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 						renderNavToggle(compactBtn)
 					})
 				}
-				ui.Text(func() string { return shellCopy(c.Locale(), "shellWorkbench") }).Style(caption, style.SingleLine(true))
+				ui.Text(func() string { return shellCopy(c.Locale(), "shellWorkbench") }).Style(caption, style.SingleLine(true), style.MinWidth(0))
 				// Embedded showcase uses a plain flex spacer (real window hosts call .DragWindow()).
 				ui.Box().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill))
 				if platform == shellPlatformWindows {
-					ui.Show(func() bool { return !compact() }, func() {
-						split.WindowControls(split.WindowControlsOptions{})
+					split.WindowControls(split.WindowControlsOptions{
+						Maximized:        d.Maximized.Get,
+						OnMinimize:       func() {},
+						OnToggleMaximize: func() { d.Maximized.Set(!d.Maximized.Peek()) },
+						OnClose:          func() {},
 					})
 				}
 			})
@@ -198,98 +202,92 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 			renderToolButtons(true)
 		})
 	}
-	ui.DynamicOn(compact, func(isCompact bool) {
-		cardsTopInset := shellDemoPaneHeaderH + 16
-		if isCompact {
-			cardsTopInset = 0
-		}
-		shell.Layout(shell.Options{
-			HideToolSwitch:       func() bool { return !compact() },
-			TitleBarHeight:       shellDemoTitleBarHeight,
-			HeaderHeight:         shellDemoPaneHeaderH,
-			CardsTopInset:        cardsTopInset,
-			NavigationWidth:      d.Navigation,
-			ToolWidth:            d.Tool,
-			NavigationMin:        120,
-			NavigationMax:        420,
-			ConversationMin:      160,
-			ToolMin:              170,
-			DragCollapse:         d.DragCollapse.Get,
-			OnNavigationCollapse: setFlag(d.NavigationClosed, true),
-			OnToolCollapse:       setFlag(d.ToolClosed, true),
-			NavigationClosed:     d.NavigationClosed.Get,
-			ToolClosed:           d.ToolClosed.Get,
-			CardsClosed:          func() bool { return d.CardsClosed.Get() || compact() && !d.CompactCards.Get() },
-			Pane:                 pane,
-		}, shell.Slots{
-			TitleBar: titleBarSlot,
-			NavigationRail: func() {
-				ui.Column().Role(ui.RoleNavigation).Label(func() string { return shellCopy(c.Locale(), "navNavigation") }).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10, 6), style.Gap(10), style.Align(style.Center), style.Background(leftBg)).Children(func() {
-					if platform == shellPlatformWeb {
-						renderNavToggle(quiet)
-					}
+	shell.Layout(shell.Options{
+		HideToolSwitch:       func() bool { return !compact() },
+		TitleBarHeight:       shellDemoTitleBarHeight,
+		HeaderHeight:         shellDemoPaneHeaderH,
+		CardsTopInset:        shellDemoPaneHeaderH + 16,
+		NavigationWidth:      d.Navigation,
+		ToolWidth:            d.Tool,
+		NavigationMin:        120,
+		NavigationMax:        420,
+		ConversationMin:      160,
+		ToolMin:              170,
+		DragCollapse:         d.DragCollapse.Get,
+		OnNavigationCollapse: setFlag(d.NavigationClosed, true),
+		OnToolCollapse:       setFlag(d.ToolClosed, true),
+		NavigationClosed:     d.NavigationClosed.Get,
+		ToolClosed:           d.ToolClosed.Get,
+		CardsClosed:          func() bool { return d.CardsClosed.Get() || compact() && !d.CompactCards.Get() },
+		Pane:                 pane,
+	}, shell.Slots{
+		TitleBar: titleBarSlot,
+		NavigationRail: func() {
+			ui.Column().Role(ui.RoleNavigation).Label(func() string { return shellCopy(c.Locale(), "navNavigation") }).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10, 6), style.Gap(10), style.Align(style.Center), style.Background(leftBg)).Children(func() {
+				if platform == shellPlatformWeb {
+					renderNavToggle(quiet)
+				}
 
-					uibutton.IconButton(func() string { return layoutCopy(c.Locale(), "ShowB") }, icons.Square(), quiet).Hidden(func() bool { return !compact() }).OnClick(func() {
+				uibutton.IconButton(func() string { return layoutCopy(c.Locale(), "ShowB") }, icons.Square(), quiet).Hidden(func() bool { return !compact() }).OnClick(func() {
+					d.NarrowPane.Set(uint8(shell.PaneConversation))
+				})
+
+				uibutton.IconButton(func() string { return layoutCopy(c.Locale(), "ToggleCards") }, icons.Layers(), quiet).OnClick(func() {
+					if compact() {
+						d.CompactCards.Set(!d.CompactCards.Peek())
+						d.CardsClosed.Set(false)
 						d.NarrowPane.Set(uint8(shell.PaneConversation))
-					})
-
-					uibutton.IconButton(func() string { return layoutCopy(c.Locale(), "ToggleCards") }, icons.Layers(), quiet).OnClick(func() {
-						if compact() {
-							d.CompactCards.Set(!d.CompactCards.Peek())
-							d.CardsClosed.Set(false)
-							d.NarrowPane.Set(uint8(shell.PaneConversation))
-						} else {
-							d.CardsClosed.Set(!d.CardsClosed.Peek())
-						}
+					} else {
+						d.CardsClosed.Set(!d.CardsClosed.Peek())
+					}
+				})
+			})
+		},
+		Navigation: func() {
+			layoutRegion(func() string { return shellCopy(c.Locale(), "navNavigation") }).Style(style.Background(leftBg))
+		},
+		Conversation: func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Background(canvasBg)).Children(func() {
+				ui.Show(func() bool { return !compact() }, func() {
+					ui.Row().Style(style.Width(style.Fill), style.Height(shellDemoPaneHeaderH), style.NoShrink(true), style.Padding(0, 8, 0, 12), style.Align(style.Center), style.Gap(4), style.BorderColor(seam), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+						ui.Text(func() string { return shellCopy(c.Locale(), "pageTransitionConversation") }).Style(caption, style.FontWeight(500), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+						ui.Show(d.ToolClosed.Get, func() { renderToolButtons(false) })
 					})
 				})
-			},
-			Navigation: func() {
-				layoutRegion(func() string { return shellCopy(c.Locale(), "navNavigation") }).Style(style.Background(leftBg))
-			},
-			Conversation: func() {
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Background(canvasBg)).Children(func() {
-					ui.Show(func() bool { return !compact() }, func() {
-						ui.Row().Style(style.Width(style.Fill), style.Height(shellDemoPaneHeaderH), style.NoShrink(true), style.Padding(0, 8, 0, 12), style.Align(style.Center), style.Gap(4), style.BorderColor(seam), style.BorderWidth(0, 0, 1, 0)).Children(func() {
-							ui.Text(func() string { return shellCopy(c.Locale(), "pageTransitionConversation") }).Style(caption, style.FontWeight(500), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
-							ui.Show(d.ToolClosed.Get, func() { renderToolButtons(false) })
+				ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip), style.Padding(theme.SpaceGroup), style.Background(canvasBg)).Children(func() {
+					ui.Show(compact, func() {
+						ui.Text(func() string { return shellCopy(c.Locale(), "pageTransitionConversation") }).Style(paintutil.LabelSize(tokens), style.FontWeight(500), paintutil.MutedText(tokens), style.SingleLine(true))
+					})
+				})
+			})
+		},
+		Cards: func() {
+			panel := ui.Column().Style(style.Width(style.Fill), style.Height(176), style.Padding(theme.SpaceGroup), style.BorderWidth(theme.BorderWidthBase), style.Dynamic(func() style.Attr {
+				tok := tokens.Get()
+				return style.Of(style.Radius(tok.Radius.Card), style.Background(tok.Surface.Raised), style.BorderColor(tok.Border.Subtle), tok.Shadow.Card.Attr())
+			}))
+			panel.Children(func() {
+				ui.Text(func() string { return shellCopy(c.Locale(), "foundationSurfaceOverlay") }).Style(paintutil.LabelSize(tokens), style.FontWeight(500), paintutil.MutedText(tokens), style.SingleLine(true))
+			})
+		},
+		Tool: func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Background(canvasBg)).Children(func() {
+				ui.Show(func() bool { return !compact() }, func() {
+					ui.Row().Style(style.Width(style.Fill), style.MinHeight(shellDemoPaneHeaderH), style.NoShrink(true),
+						style.Padding(theme.SpaceHairline, theme.SpaceTight, theme.SpaceHairline, theme.SpaceControl),
+						style.Wrap(true), style.AlignContent(style.Center), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(theme.SpaceMicro),
+						style.BorderColor(seam), style.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
+						ui.Text(func() string { return shellCopy(c.Locale(), "panelRevealInspectorTitle") }).Style(caption, style.FontWeight(500), style.SingleLine(true), style.MinWidth(0)).TooltipTruncated()
+						ui.Show(inverted(d.ToolClosed), func() {
+							ui.Row().Style(style.Gap(theme.SpaceMicro), style.NoShrink(true)).Children(func() { renderToolButtons(true) })
 						})
 					})
-					ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip), style.Padding(theme.SpaceGroup), style.Justify(style.End), style.Background(canvasBg)).Children(func() {
-						ui.Show(compact, func() {
-							ui.Text(func() string { return shellCopy(c.Locale(), "pageTransitionConversation") }).Style(paintutil.LabelSize(tokens), style.FontWeight(500), paintutil.MutedText(tokens), style.SingleLine(true))
-						})
-					})
 				})
-			},
-			Cards: func() {
-				panel := ui.Column().Style(style.Width(style.Fill), style.Height(176), style.Padding(theme.SpaceGroup), style.BorderWidth(theme.BorderWidthBase), style.Dynamic(func() style.Attr {
-					tok := tokens.Get()
-					return style.Of(style.Radius(tok.Radius.Card), style.Background(tok.Surface.Raised), style.BorderColor(tok.Border.Subtle), tok.Shadow.Card.Attr())
-				}))
-				panel.Children(func() {
-					ui.Text(func() string { return shellCopy(c.Locale(), "foundationSurfaceOverlay") }).Style(paintutil.LabelSize(tokens), style.FontWeight(500), paintutil.MutedText(tokens), style.SingleLine(true))
-				})
-			},
-			Tool: func() {
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Background(canvasBg)).Children(func() {
-					ui.Show(func() bool { return !compact() }, func() {
-						ui.Row().Style(style.Width(style.Fill), style.MinHeight(shellDemoPaneHeaderH), style.NoShrink(true),
-							style.Padding(theme.SpaceHairline, theme.SpaceTight, theme.SpaceHairline, theme.SpaceControl),
-							style.Wrap(true), style.AlignContent(style.Center), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(theme.SpaceMicro),
-							style.BorderColor(seam), style.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
-							ui.Text(func() string { return shellCopy(c.Locale(), "panelRevealInspectorTitle") }).Style(caption, style.FontWeight(500), style.SingleLine(true), style.MinWidth(0)).TooltipTruncated()
-							ui.Show(inverted(d.ToolClosed), func() {
-								ui.Row().Style(style.Gap(theme.SpaceMicro), style.NoShrink(true)).Children(func() { renderToolButtons(true) })
-							})
-						})
-					})
-					layoutRegion(func() string { return shellToolBodies(c.Locale())[d.ToolID.Get()] }).Style(style.Background(canvasBg), style.Grow(1), style.MinHeight(0))
-				})
-			},
-			ToolSwitch: toolSwitchSlot,
-		}).Style(style.Height(style.Fill))
-	})
+				layoutRegion(func() string { return shellToolBodies(c.Locale())[d.ToolID.Get()] }).Style(style.Background(canvasBg), style.Grow(1), style.MinHeight(0))
+			})
+		},
+		ToolSwitch: toolSwitchSlot,
+	}).Style(style.Height(style.Fill))
 }
 
 func (s *State) shellLayoutDemo(platform shellPlatform) *codeLayoutDemo {

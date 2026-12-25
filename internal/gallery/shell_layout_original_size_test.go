@@ -106,6 +106,12 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 		if hasRail != (width >= 760) || !tt.HasText(fmt.Sprintf("%d × 844 DIP", width)) {
 			t.Fatalf("divider or viewport readout at %v DIP: divider=%v", width, hasRail)
 		}
+		for _, label := range []string{"Minimize", "Maximize", "Close"} {
+			btn, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok || btn.Offscreen || btn.Disabled || btn.Bounds.X+btn.Bounds.W > float32(width) {
+				t.Fatalf("caption button %q missing or clipped at %d DIP: ok=%v %+v", label, width, ok, btn)
+			}
+		}
 	}
 	clickOriginalSize(t, tt, layoutCopy("en", "ToggleA"))
 	if shell.Pane(d.NarrowPane.Peek()) != shell.PaneNavigation || !navVisible() {
@@ -121,8 +127,8 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 	}
 	conv, okConv := tt.AccessByRole(ui.RoleText, convLabel)
 	overlay, okOverlay := tt.AccessByRole(ui.RoleText, overlayLabel)
-	if !okConv || !okOverlay || conv.Offscreen || overlay.Offscreen || conv.Bounds.Y < overlay.Bounds.Y+overlay.Bounds.H {
-		t.Fatalf("conversation should remain below the floating panel: %v %v", conv, overlay)
+	if !okConv || !okOverlay || conv.Offscreen || overlay.Offscreen || overlay.Bounds.Y < conv.Bounds.Y+conv.Bounds.H {
+		t.Fatalf("floating panel should clear the top-aligned conversation label: conv=%v overlay=%v", conv, overlay)
 	}
 	tt.Key(0, ui.KeyEscape)
 	if s.Browser.OriginalSizeOpen || !tt.Focused("Original-size preview") || !tt.HasText(overlayLabel) {
