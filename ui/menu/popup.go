@@ -328,7 +328,7 @@ func buildPopupInternal(
 				nested    bool
 				hasHeader bool
 			}
-			contentLayoutMemo := ui.NewMemo(func() panelContentLayout {
+			contentLayoutMemo := readers.MemoFunc(func() panelContentLayout {
 				_ = c.Locale()
 				_ = c.Zoom()
 				tok := panelTokens.Get()
@@ -351,7 +351,7 @@ func buildPopupInternal(
 					nested:    reqW > 0 && menuHasChildren(groups),
 					hasHeader: hasHeaderID || hasTitle || hasDetail,
 				}
-			})
+			}, func(a, b panelContentLayout) bool { return a == b })
 
 			panel.Style(s.Dynamic(func() s.Attr {
 				tok := panelTokens.Get()

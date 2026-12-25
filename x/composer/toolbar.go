@@ -177,7 +177,7 @@ func toolbar(b *composerBinding) {
 		trailingSize = s.MinWidth(0)
 	}
 
-	actionsMemo := ui.NewMemoFunc(func() *toolbarActionSnap {
+	actionsMemo := readers.MemoFunc(func() *toolbarActionSnap {
 		src := readToolbarActions(o.Toolbar)
 		if len(src) == 0 {
 			return &toolbarActionSnap{}
@@ -186,7 +186,7 @@ func toolbar(b *composerBinding) {
 		copy(cp, src)
 		return &toolbarActionSnap{items: cp}
 	}, sameToolbarActionSnap)
-	keyMemo := ui.NewMemoFunc(func() *toolbarTools {
+	keyMemo := readers.MemoFunc(func() *toolbarTools {
 		f := view()
 		value := toolbarTools{
 			tok:      f.tok,
@@ -202,9 +202,8 @@ func toolbar(b *composerBinding) {
 		}
 		return &value
 	}, sameToolbarTools)
-	key := func() *toolbarTools { return keyMemo.Get() }
 	// Keep the open menu mounted as the palette changes.
-	controlKeyMemo := ui.NewMemoFunc(func() *toolbarControls {
+	controlKeyMemo := readers.MemoFunc(func() *toolbarControls {
 		f := view()
 		value := toolbarControls{
 			narrow:   f.narrow,
@@ -215,21 +214,20 @@ func toolbar(b *composerBinding) {
 		}
 		return &value
 	}, sameToolbarControls)
-	controlKey := func() *toolbarControls { return controlKeyMemo.Get() }
 	row.Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(toolbarControlHeight), s.Align(s.Center), s.Gap(gap)).Children(func() {
 		ui.Row().Key("leading-group").Style(leadingSize, s.Grow(1), s.Shrink(1), s.Align(s.Center), s.Gap(gap)).Children(func() {
-			ui.DynamicOn(controlKey, func(k *toolbarControls) {
+			mount.Keyed(controlKeyMemo.Get, func(k *toolbarControls) {
 				f := b.frame.Peek()
 				renderPlusMenu(f.state, f.o, k.actions.items, k.reduced)
 			})
-			ui.DynamicOn(key, func(k *toolbarTools) {
+			mount.Keyed(keyMemo.Get, func(k *toolbarTools) {
 				f := b.frame.Peek()
 				renderPinnedActions(f.state, f.o, k.actions.items, *k.tok, f.palette, k.narrow)
 			})
 			if o.LeadingToolbar != nil {
 				o.LeadingToolbar()
 			}
-			ui.DynamicOn(key, func(k *toolbarTools) {
+			mount.Keyed(keyMemo.Get, func(k *toolbarTools) {
 				f := b.frame.Peek()
 				if f.plan && !hasPinnedPlanAction(f.state, k.actions.items) {
 					renderPlanModePill(f.state, f.o, *k.tok, f.palette, k.narrow)
@@ -252,7 +250,7 @@ func toolbar(b *composerBinding) {
 					Disabled(func() bool { return prop.ReadBool(o.ReadOnly) })
 			})
 			renderContextCapacity(o.Toolbar.Context)
-			ui.DynamicOn(key, func(k *toolbarTools) {
+			mount.Keyed(keyMemo.Get, func(k *toolbarTools) {
 				f := b.frame.Peek()
 				if showSendModeSelector(f.o.SendModeVisibility, k.status) {
 					renderSendModeMenu(st, f.o, *k.tok, k.mode, k.narrow, k.reduced)
@@ -299,7 +297,7 @@ func (b *composerBinding) escapeStopHint(shell ui.Element) {
 		return
 	}
 	st := b.state
-	escapeStopMemo := ui.NewMemoFunc(func() escapeStopSnap {
+	escapeStopMemo := readers.MemoFunc(func() escapeStopSnap {
 		f := b.frame.Get()
 		c := ui.Current()
 		if !f.o.disabled && f.o.status == StatusStreaming && f.empty && !f.preparing &&
@@ -310,21 +308,24 @@ func (b *composerBinding) escapeStopHint(shell ui.Element) {
 	}, func(a, b escapeStopSnap) bool {
 		return a.armed == b.armed && a.armedAt.Equal(b.armedAt)
 	})
-	ui.DynamicOn(escapeStopMemo.Get, func(snap escapeStopSnap) {
+	ui.Dynamic(func() {
+		snap := escapeStopMemo.Get()
 		if !snap.armed {
 			return
 		}
-		c := ui.Current()
-		left := max(time.Millisecond, escapeStopDoubleWindow+time.Nanosecond-c.Now().Sub(snap.armedAt))
-		ui.OnCleanup(c.After(left, func() { st.tray.lastEscapeStopAt = time.Time{}; st.Refresh() }))
-		ui.DynamicOn(b.gate.tokens.Get, func(tok *theme.Tokens) {
-			ui.AttachTo(shell, ui.Placement{Side: ui.SideTop, Align: s.End, Offset: 6}, func(panel ui.Element) {
-				panel.IgnoreInput(true).
-					MaterialFunc(func() ui.Material { return b.gate.tokens.Get().FloatingMaterial() }).
-					Style(tok.FloatingStyle(), s.Padding(6, 10))
-				ui.Text(func() string {
-					return i18n.Text("composerEscapeStopArmedHint", nil)
-				}).Role(ui.RoleStatus).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Accent.Amber.Text))
+		readers.Untrack(func() {
+			c := ui.Current()
+			left := max(time.Millisecond, escapeStopDoubleWindow+time.Nanosecond-c.Now().Sub(snap.armedAt))
+			ui.OnCleanup(c.After(left, func() { st.tray.lastEscapeStopAt = time.Time{}; st.Refresh() }))
+			mount.Keyed(b.gate.tokens.Get, func(tok *theme.Tokens) {
+				ui.AttachTo(shell, ui.Placement{Side: ui.SideTop, Align: s.End, Offset: 6}, func(panel ui.Element) {
+					panel.IgnoreInput(true).
+						MaterialFunc(func() ui.Material { return b.gate.tokens.Get().FloatingMaterial() }).
+						Style(tok.FloatingStyle(), s.Padding(6, 10))
+					ui.Text(func() string {
+						return i18n.Text("composerEscapeStopArmedHint", nil)
+					}).Role(ui.RoleStatus).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Accent.Amber.Text))
+				})
 			})
 		})
 	})

@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -149,7 +150,7 @@ func ApplySearchRowFocus(row ui.Element, radius float32) ui.Element {
 	})
 
 	paintInit := false
-	ui.Watch(func() searchRowFocusSnap {
+	readers.WatchFunc(func() searchRowFocusSnap {
 		foc := row.FocusWithin()
 		tok := tokReader.Get()
 		return searchRowFocusSnap{focused: foc, tok: tok}
@@ -159,7 +160,7 @@ func ApplySearchRowFocus(row ui.Element, radius float32) ui.Element {
 			cue.Repaint()
 		}
 		paintInit = true
-	})
+	}, func(a, b searchRowFocusSnap) bool { return a == b })
 
 	return row
 }
@@ -195,12 +196,6 @@ type PreeditTracker struct {
 	marked    bool
 	markedSig *ui.Signal[bool]
 	alive     bool
-}
-
-type preeditWatchSnap struct {
-	focused   bool
-	disabled  bool
-	composing bool
 }
 
 // TrackPreedit attaches native composition tracking and non-clobbering input
@@ -258,30 +253,44 @@ func trackPreeditOn(el ui.Element, cr composingReader, hub *InputHub, state *edi
 
 	ui.OnCleanup(func() { p.alive = false })
 
-	ui.Watch(func() preeditWatchSnap {
-		foc := el.Focused()
-		dis := paintDisSig.Get()
-		comp := false
-		if cr != nil {
-			comp = cr.Composing()
+	const (
+		preeditFocused = 1 << iota
+		preeditDisabled
+		preeditComposing
+	)
+	readers.WatchInt(func() int {
+		var bits int
+		if el.Focused() {
+			bits |= preeditFocused
 		}
-		return preeditWatchSnap{focused: foc, disabled: dis, composing: comp}
-	}, func(next, prev preeditWatchSnap) {
+		if paintDisSig.Get() {
+			bits |= preeditDisabled
+		}
+		if cr != nil && cr.Composing() {
+			bits |= preeditComposing
+		}
+		return bits
+	}, func(next, prev int) {
 		if !p.alive {
 			return
 		}
-		if state != nil && (next.composing || !next.focused || next.disabled) {
+		nextFocused := next&preeditFocused != 0
+		nextDisabled := next&preeditDisabled != 0
+		nextComposing := next&preeditComposing != 0
+		prevFocused := prev&preeditFocused != 0
+		prevComposing := prev&preeditComposing != 0
+		if state != nil && (nextComposing || !nextFocused || nextDisabled) {
 			state.endedCompose = false
 		}
-		if !next.focused || next.disabled {
+		if !nextFocused || nextDisabled {
 			if state != nil {
 				state.typed, state.pasted = false, false
 			}
 			p.setMarked(false)
 			return
 		}
-		if cr != nil && (!prev.focused || next.composing != prev.composing) {
-			p.setMarked(next.composing)
+		if cr != nil && (!prevFocused || nextComposing != prevComposing) {
+			p.setMarked(nextComposing)
 		}
 	})
 
