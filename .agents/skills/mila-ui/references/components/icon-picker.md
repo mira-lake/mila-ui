@@ -16,7 +16,7 @@ Trigger-opened searchable, categorized icon selector over Mila's embedded Lucide
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/iconpicker`.
-- Primary call: `iconpicker.Picker(value, state, o)` (`*ui.Signal[string]`, `*iconpicker.State`, `iconpicker.Options` with `prop.Text` label fields, `Catalog func() *iconpicker.Catalog`, `Clearable`, `IconOnly`, and `OnChange`) and `iconpicker.NewState()`. Disable via native `.Disabled(...)` on the returned element.
+- Primary call: `iconpicker.Picker(value, state, o)` (`*ui.Signal[string]`, `*iconpicker.State`, `iconpicker.Options` with `prop.Text` label fields including `Label`, `Placeholder`, `SearchLabel`, `EmptyText`, `ClearLabel`, `UnavailableText`, `ClearSearchLabel`, `CountText`, plus `Catalog func() *iconpicker.Catalog`, `Clearable`, `IconOnly`, and `OnChange`) and `iconpicker.NewState()`. Disable via native `.Disabled(...)` on the returned element.
 - Catalog API: `iconpicker.DefaultCatalog()` (full embedded inventory), `iconpicker.NewCatalog(entries, categories)` returning an immutable `(*iconpicker.Catalog, error)` from `iconpicker.Entry` and `iconpicker.Category`, plus `Catalog.Categories`, `Catalog.Entries`, and `Catalog.Len`.
 - Forms: `IconPicker-01` (searchable categorized icon picker with full field trigger and compact `IconOnly` toolbar trigger).
 
