@@ -118,15 +118,10 @@ func (m *overflowMenu) row(
 			row.KeepOpen()
 		}
 
-		hoveredSig := ui.NewSignal(false).OwnedWrite()
 		pressedSig := ui.NewSignal(false).OwnedWrite()
-		row.OnHover(func(in bool) {
-			hoveredSig.Set(in)
-			if !in && pressedSig.Peek() {
-				pressedSig.Set(false)
-			}
-		})
 
+		// MenuParts owns OnHover: it moves focus and keeps the submenu
+		// open while the pointer crosses another row on the way to it.
 		menu.StyleMenuItem(row).
 			Label(func() string {
 				e := readEntry()
@@ -183,7 +178,7 @@ func (m *overflowMenu) row(
 				Danger:             e.Danger,
 				IsSwitch:           e.isSwitch,
 				Disabled:           isDis.Get(),
-				Highlighted:        row.Valid() && (row.Focused() || hoveredSig.Get()),
+				Highlighted:        row.Focused(),
 				Pressed:            pressedSig.Get(),
 				FlatResting:        tok.Traits.FlatRestingSurfaces,
 				HasHighlight:       e.Highlight != nil,
@@ -225,6 +220,20 @@ func (m *overflowMenu) row(
 				}
 				ovAttr := s.Of(ov...)
 				attrs = append(attrs, s.Hover(ovAttr), s.Pressed(ovAttr), s.Disabled(ovAttr))
+				// A second button can take capture without clearing the
+				// original row's native pressed state.
+				if !pressedSig.Get() && !snap.res.ApplyBackground {
+					tok := panelTokens.Get()
+					hi := row.Focused() && !isDis.Get()
+					rest := s.Background(tok.InteractiveSurface(false, hi, false))
+					if tok.Traits.StrokeElevation {
+						rest = s.Shadow(s.BoxShadow{})
+						if hi {
+							rest = theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Border.Strong)
+						}
+					}
+					attrs = append(attrs, s.Pressed(rest))
+				}
 				return s.Of(attrs...)
 			}),
 		)
@@ -329,17 +338,31 @@ func (m *overflowMenu) row(
 			}
 			return !lastDis
 		}
-		primary := false
+		ui.OnCleanup(func() {
+			if m.activePress == pressedSig {
+				m.activePress = nil
+			}
+		})
 		row.OnPointer(func(ev ui.PointerEvent) {
 			switch ev.Kind {
 			case ui.PointerPress:
-				primary = ev.Button == 0 && canChoose()
-				pressedSig.Set(primary)
-				if primary && row.Valid() {
+				// A new button can replace capture without a cancellation.
+				if m.activePress != nil {
+					m.activePress.Set(false)
+					m.activePress = nil
+				}
+				if ev.Button == 0 && canChoose() && row.Valid() {
+					m.activePress = pressedSig
+					pressedSig.Set(true)
 					row.Focus(ui.FocusOptions{PreventScroll: true})
 				}
-			case ui.PointerRelease:
-				if ev.Button == 0 && (!primary || !canChoose()) {
+			case ui.PointerRelease, ui.PointerCancel:
+				matched := m.activePress == pressedSig
+				if matched {
+					m.activePress = nil
+					pressedSig.Set(false)
+				}
+				if ev.Kind == ui.PointerRelease && ev.Button == 0 && (!matched || !canChoose()) {
 					suppressRelease.Set(true)
 					if c := m.c.Value(); c != nil {
 						c.Post(func() {
@@ -349,11 +372,6 @@ func (m *overflowMenu) row(
 						})
 					}
 				}
-				primary = false
-				pressedSig.Set(false)
-			case ui.PointerCancel:
-				primary = false
-				pressedSig.Set(false)
 			}
 		})
 

@@ -11,7 +11,7 @@ Grouped dropdown menus, right-click context menus, object-scoped action menus wi
 
 - Use `menu.DropdownMenu` for finite grouped command triggers with optional submenus, inline toggles (`ControlSwitch`, `ControlCheckbox`, `ControlVisibility`), identity headers, and footer actions.
 - Use `menu.ActionMenu` when actions belong to a specific object (`ObjectID`) and need two-step confirmation (`ActionItem.ConfirmLabel`), hold-to-confirm (`ActionItem.HoldDuration`), or both an inline `...` button and row right-click (`contextTarget`).
-- Use `menu.ContextMenu` to attach a grouped menu directly to a mounted `ui.Element` for secondary click, context-menu key, or `Shift+F10`.
+- Use `menu.ContextMenu` for a mounted region. It handles secondary clicks and keyboard entry (context-menu key or `Shift+F10`) across descendants, taking precedence over native context menus. Keyboard entry anchors to the bound target. Escape restores focus to the invoking control.
 - Do not use `ui/menu` for application-wide horizontal command bars ([menubar.md](menubar.md)) or searchable option pickers ([picker.md](picker.md)).
 - Do not build unbounded histories or large catalogs inside `ui/menu`; menus are finite command lists, not virtualized lists.
 

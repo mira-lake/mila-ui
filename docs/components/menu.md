@@ -211,12 +211,19 @@ repair the pinned SDK's [Web accessibility bridge](../architecture/publish-web.m
 
 ## Right-click targets
 
-`ContextMenu` attaches the same grouped menu to a mounted target, using
-native `ContextMenuBase`. There is no menu-button wrapper or pointer coordinate
-state to retain. A secondary click opens near its point; the context-menu key
-or Shift+F10 opens from the focused target (or one of its descendants). Native
-attachment handles window-edge flipping/shifting, scrolling, dismissal and
-focus return. Mount the target and its context menu in the same window; use `ui.DynamicOn` to
+`ContextMenu` attaches a grouped menu to a mounted target. A secondary click
+opens the menu near the pointer. When the target or a descendant has focus,
+the context-menu key or Shift+F10 opens it at the target's leading edge and
+focuses the first available command. Escape returns focus to the control
+that opened the menu.
+
+While enabled, the binding handles both entry methods across the target,
+including descendants with their own native `ContextMenuBase`. A focused
+child can still handle the key in `OnKey` first. To give a child its own
+context menu, bind the menus to separate regions. Disabling or removing the
+binding restores the native handlers.
+
+Mount the target and its menu in the same window. Use `ui.DynamicOn` to
 follow a changing target or switch open signals.
 
 ```go
