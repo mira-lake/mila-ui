@@ -196,7 +196,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/recorder](ui/recorder) | Microphone-to-strip recording with centered or adaptive anchored reveal and caller-owned audio |
 | | [ui/dropzone](ui/dropzone) | File & screenshot dropzone with folding prompt, image previews, limits, and host-owned uploads |
 | | [ui/imageviewer](ui/imageviewer) | Standard single-image zoom viewer with shared-bounds slot flight, cursor zoom, clamped drag panning, and generation-checked updates |
-| | [ui/split](ui/split) | Horizontal resizable panes, three-pane `WorkbenchLayout`, and multi-slot `ShellLayout` |
+| | [ui/split](ui/split) | Horizontal resizable panes (`Layout`), cross-platform frameless window title bars (`TitleBar`), and desktop caption controls (`WindowControls`) |
 | | [ui/table](ui/table) | Sortable, selectable tables with expandable details, optional content height, column visibility, sticky headers, empty/loading states and pagination plus five-page sliding `PageNav` |
 | | [ui/selectionbar](ui/selectionbar) | Contextual bulk actions, rolling count and explicit clear over a host-owned selection; embedded or bounded floating |
 | | [ui/treetable](ui/treetable) | Hierarchical expandable tables with sibling sort and mixed selection |
@@ -223,6 +223,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [x/messagenav](x/messagenav) | Turn/chapter rails, conversation search and chapter index |
 | | [x/speechbubble](x/speechbubble) | Message surfaces with complete-content disclosure, aligned actions and image/file attachments |
 | | [x/sendbutton](x/sendbutton) | Fixed-footprint send, submitting, and stop action button |
+| | [x/shell](x/shell) | Multi-region desktop and web workbench shell layout (`Layout`, `Prefs`, `Slots`, `Pane`) with collapsible navigation/tool panes and floating cards |
 | | [x/meter](x/meter) | Capacity bars, full-width capacity readings, aligned and stacked reading rows, shared legends, usage meters, context percentage indicators, context window breakdowns |
 | | [x/approval](x/approval) | [Review cards](docs/components/approval.md) for commands, file changes and non-secret questions |
 | | [x/working](x/working) | Execution bars, metrics, particle orb/ring and native activity animation |

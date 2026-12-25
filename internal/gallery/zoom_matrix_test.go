@@ -11,9 +11,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/shell"
 )
 
 func TestGalleryTopBarZoomMatrixNoOverflow(t *testing.T) {
@@ -171,10 +171,10 @@ func TestShellLayoutPreservedAcrossZoomRoundTrip(t *testing.T) {
 		c.SetZoom(zoom)
 		ui.Effect(func() { observedZoom = c.Zoom() })
 		galleryReduced(true, func() {
-			split.ShellLayout(split.ShellLayoutOptions{
+			shell.Layout(shell.Options{
 				NavigationWidth: navWidth,
 				ToolWidth:       toolWidth,
-			}, split.ShellLayoutSlots{
+			}, shell.Slots{
 				NavigationRail: func() {
 					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { ui.Text("R") })
 				},
@@ -211,7 +211,7 @@ func TestShellLayoutPreservedAcrossZoomRoundTrip(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	if navWidth.Peek() != 280 || toolWidth.Peek() != 340 {
-		t.Fatalf("ShellLayout widths drifted after 100%%->150%%->100%% zoom round trip: nav=%.1f tool=%.1f", navWidth.Peek(), toolWidth.Peek())
+		t.Fatalf("shell.Layout widths drifted after 100%%->150%%->100%% zoom round trip: nav=%.1f tool=%.1f", navWidth.Peek(), toolWidth.Peek())
 	}
 }
 

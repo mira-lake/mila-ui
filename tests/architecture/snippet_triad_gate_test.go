@@ -2470,6 +2470,7 @@ var publicPackageTriadMap = map[string]packageTriadEntry{
 	"x/quotapool":           {docsSlug: "quota-pool", skillSlug: "quota-pool", examplesDir: "quotapool"},
 	"x/sendbutton":          {docsSlug: "send-button", skillSlug: "send-button", examplesDir: "sendbutton"},
 	"x/session":             {docsSlug: "session-status", skillSlug: "session-status", examplesDir: "sessionstatus"},
+	"x/shell":               {docsSlug: "shell-layout", skillSlug: "shell", examplesDir: "shell"},
 	"x/sidebar":             {docsSlug: "sidebar", skillSlug: "sidebar", examplesDir: "sidebar"},
 	"x/speechbubble":        {docsSlug: "speech-bubble", skillSlug: "speech-bubble", examplesDir: "speechbubble"},
 	"x/taskcard":            {docsSlug: "task-card", skillSlug: "task-card", examplesDir: "taskcard"},

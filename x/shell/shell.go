@@ -1,4 +1,4 @@
-package split
+package shell
 
 import (
 	"math"
@@ -16,10 +16,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// ShellLayoutPrefs stores persistent desktop workbench pane widths and
-// collapsed states. Its zero value uses default widths with panes open and
-// marshals to "{}".
-type ShellLayoutPrefs struct {
+// Prefs stores persistent desktop workbench pane widths and collapsed states.
+// Its zero value uses default widths with panes open and marshals to "{}".
+type Prefs struct {
 	// NavigationWidth persists the A2 navigation sidebar width in DIPs; zero uses the reset default.
 	NavigationWidth float32 `json:"navigation_width,omitempty"`
 	// ToolWidth persists the C1 tool pane width in DIPs; zero uses the reset default.
@@ -30,28 +29,28 @@ type ShellLayoutPrefs struct {
 	ToolClosed bool `json:"tool_closed,omitempty"`
 }
 
-// ShellLayoutOptions configures the multi-region application shell layout.
+// Options configures the multi-region application shell layout.
 // Width is the optional available content width; leave non-positive to fill the
 // parent container automatically (falling back to the window width before first
 // layout). Pass Prefs and OnPrefsChange to persist pane widths and collapsed
-// states as a pure-value snapshot; when Prefs is non-nil, ShellLayout reads and
+// states as a pure-value snapshot; when Prefs is non-nil, Layout reads and
 // writes Prefs directly (treating zero widths as NavigationReset/ToolReset
 // defaults) and invokes OnPrefsChange once on resize commit (pointer release
 // after width change, double-click reset, or keyboard step) or drag-collapse.
 // When Prefs is nil, retain NavigationWidth and ToolWidth on the window model
 // (initialized to 280 and 340 DIPs).
 //
-// When ShellLayoutSlots.TitleBar is non-nil and HideTitleBar is nil or reports
-// false, a full-width top window bar (TitleBarHeight, default 34 DIP) spans
-// above A1, A2, B1, and C1 so desktop window controls never collide with
-// vertical pane seams on Windows, Linux, or macOS. Leave TitleBar nil on web
-// hosts so all four columns start at Top=0.
+// When Slots.TitleBar is non-nil and HideTitleBar is nil or reports false, a
+// full-width top window bar (TitleBarHeight, default 34 DIP) spans above A1,
+// A2, B1, and C1 so desktop window controls never collide with vertical pane
+// seams on Windows, Linux, or macOS. Leave TitleBar nil on web hosts so all
+// four columns start at Top=0.
 //
-// When ShellLayoutSlots.ToolSwitch is non-nil and HideToolSwitch is nil or
-// reports false, a right-wing header strip (HeaderHeight, default 38 DIP) spans
-// above B1 and C1 while A1 (RailWidth, default 52 DIP) and A2 (Navigation) span
-// full body height. Leave ToolSwitch nil when B1 and C1 render their own
-// aligned header or tab bars.
+// When Slots.ToolSwitch is non-nil and HideToolSwitch is nil or reports false,
+// a right-wing header strip (HeaderHeight, default 38 DIP) spans above B1 and
+// C1 while A1 (RailWidth, default 52 DIP) and A2 (Navigation) span full body
+// height. Leave ToolSwitch nil when B1 and C1 render their own aligned header
+// or tab bars.
 //
 // Optional NavigationMin/Max/MaxRatio, ToolMin/Max/MaxRatio, and ConversationMin
 // constrain live divider dragging and narrow-window compression without mutating
@@ -59,9 +58,9 @@ type ShellLayoutPrefs struct {
 // or C1 far past its minimum width and releasing to collapse via
 // Prefs/OnPrefsChange and OnNavigationCollapse/OnToolCollapse.
 // Pane selects an explicit single-region presentation for a narrow container
-// (nil defaults to WorkbenchAll). Reduced motion is read from ambient
+// (nil defaults to PaneAll). Reduced motion is read from ambient
 // motion.Reduced() and scoped theme.WithReducedMotion.
-type ShellLayoutOptions struct {
+type Options struct {
 	// Width sets the explicit content width in DIPs; non-positive fills the parent container automatically.
 	Width float32
 	// TitleBarHeight overrides the full-width top TitleBar height in DIPs; non-positive defaults to 34.
@@ -75,9 +74,9 @@ type ShellLayoutOptions struct {
 	// CardsTopInset offsets the floating B2 cards column from the top of Conversation in DIPs; non-positive defaults to 16.
 	CardsTopInset float32
 	// Prefs binds persistent pane widths and collapsed flags directly when non-nil.
-	Prefs *ui.Signal[ShellLayoutPrefs]
+	Prefs *ui.Signal[Prefs]
 	// OnPrefsChange runs once on resize commit (release, double-click reset, keyboard step) or drag-collapse.
-	OnPrefsChange func(ShellLayoutPrefs)
+	OnPrefsChange func(Prefs)
 	// NavigationWidth binds the caller-owned A2 sidebar width in DIPs when Prefs is nil.
 	NavigationWidth *ui.Signal[float32]
 	// ToolWidth binds the caller-owned C1 tool pane width in DIPs when Prefs is nil.
@@ -116,8 +115,8 @@ type ShellLayoutOptions struct {
 	ToolClosed prop.Bool
 	// CardsClosed reactively hides the floating B2 cards slot over Conversation.
 	CardsClosed prop.Bool
-	// Pane reactively selects WorkbenchAll (nil default) or a single-region narrow layout.
-	Pane func() WorkbenchPane
+	// Pane reactively selects PaneAll (nil default) or a single-region narrow layout.
+	Pane func() Pane
 	// HideTitleBar optionally hides slots.TitleBar reactively (nil defaults to
 	// false, showing TitleBar whenever slots.TitleBar != nil) while preserving
 	// all body slot identities, focus, and undo history.
@@ -128,12 +127,12 @@ type ShellLayoutOptions struct {
 	HideToolSwitch prop.Bool
 }
 
-// ShellLayoutSlots supplies region callbacks without transferring application state
-// or routing to the layout. Nil slots are empty. Body slots (NavigationRail,
+// Slots supplies region callbacks without transferring application state or
+// routing to the layout. Nil slots are empty. Body slots (NavigationRail,
 // Navigation, Conversation, Cards, Tool) retain their keyed parents across
 // visibility and TitleBar toggles and stay mounted while hidden; TitleBar and
 // ToolSwitch mount only while active. Callbacks must not start external work.
-type ShellLayoutSlots struct {
+type Slots struct {
 	// TitleBar renders an optional full-width top window/system bar above A1, A2, B1, and C1; leave nil on web hosts.
 	TitleBar func()
 	// NavigationRail renders the fixed A1 navigation rail beneath TitleBar (full height when TitleBar is nil).
@@ -150,23 +149,23 @@ type ShellLayoutSlots struct {
 	ToolSwitch func()
 }
 
-// ShellLayout renders the canonical multi-region application shell: an optional
+// Layout renders the canonical multi-region application shell: an optional
 // full-width TitleBar above a four-column body of fixed A1 rail, resizable A2
 // sidebar, flexible B1 workspace (with floating B2 cards), and resizable C1
 // tool pane, plus an optional right-wing C2 header strip.
 // Key before construction when reordering siblings and give the returned element
 // a bounded height/Grow. The layout owns no business content, routing,
 // persistence or process lifetime.
-func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
+func Layout(o Options, slots Slots) ui.Element {
 	c := ui.Current()
 	sizeReader := c.Size()
 	reducedReader := motion.Reduced()
 
-	readPane := func() WorkbenchPane {
+	readPane := func() Pane {
 		if o.Pane != nil {
 			return o.Pane()
 		}
-		return WorkbenchAll
+		return PaneAll
 	}
 	readHasTitleBar := func() bool {
 		return slots.TitleBar != nil && !prop.ReadBool(o.HideTitleBar)
@@ -228,7 +227,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 			syncing = false
 		}
 
-		ui.Watch(o.Prefs.Get, func(p, _ ShellLayoutPrefs) {
+		ui.Watch(o.Prefs.Get, func(p, _ Prefs) {
 			if syncing {
 				return
 			}
@@ -264,7 +263,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 
 	type shellLayoutFrame struct {
 		plan        splitcore.ShellPlan
-		pane        WorkbenchPane
+		pane        Pane
 		corePane    splitcore.WorkbenchPane
 		navClosed   bool
 		toolClosed  bool
@@ -274,13 +273,13 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 		fillRoot    bool
 	}
 
-	widthTrack := newSplitWidthTracker(c)
-	widthTrack.attach(root)
+	widthTrack := seamdivider.NewWidthTracker(c)
+	widthTrack.Attach(root)
 	layoutMemo := ui.NewMemoFunc(func() *shellLayoutFrame {
 		viewportW := sizeReader.Get().Width
-		minPane, _, _ := dividerMetrics(c.Theme())
+		minPane := minPaneWidth(c.Theme())
 		pane := readPane()
-		corePane := toCoreWorkbenchPane(pane)
+		corePane := toCorePane(pane)
 
 		var navSaved, toolSaved float32
 		var hasNav, hasTool bool
@@ -304,7 +303,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 
 		hasTitleBar := readHasTitleBar()
 		hasHeader := readHasHeader()
-		width, fillRoot := widthTrack.resolve(o.Width, root, viewportW)
+		width, fillRoot := widthTrack.Resolve(o.Width, root, viewportW)
 
 		plan := splitcore.PlanShell(splitcore.ShellInput{
 			Width:           width,
@@ -371,7 +370,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 			return
 		}
 		lf := layoutMemo.Peek()
-		var snap ShellLayoutPrefs
+		var snap Prefs
 		if o.NavigationWidth != nil {
 			snap.NavigationWidth = o.NavigationWidth.Peek()
 		}
@@ -666,7 +665,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 					toolRailSig.Set(toolRailEl)
 
 					// Optional C2 header strip stays reachable above B1|C1 in
-					// WorkbenchAll mode (or spanning workspace in single-pane modes).
+					// PaneAll mode (or spanning workspace in single-pane modes).
 					ui.Show(func() bool { return layoutMemo.Get().hasHeader }, func() {
 						ui.Row().
 							Key("C2").
@@ -697,8 +696,8 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 							})
 					})
 
-					// A2 spans full body height (Top=0) in WorkbenchAll and drops
-					// beneath C2 (Top=headerHeight) in single-pane WorkbenchNavigation.
+					// A2 spans full body height (Top=0) in PaneAll and drops
+					// beneath C2 (Top=headerHeight) in single-pane PaneNavigation.
 					ui.Row().
 						Key("nav-host").
 						Style(
@@ -730,7 +729,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 									step := stepMemo.Get()
 									frame := navReveal.Frame().Get()
 									return splitcore.PlanSidePane(splitcore.SidePaneInput{
-										SinglePane:      lf.pane == WorkbenchNavigation,
+										SinglePane:      lf.pane == PaneNavigation,
 										All:             lf.plan.All,
 										FrameVisible:    frame.Visible,
 										FrameActive:     frame.Active,
@@ -839,7 +838,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 									step := stepMemo.Get()
 									frame := toolReveal.Frame().Get()
 									return splitcore.PlanSidePane(splitcore.SidePaneInput{
-										SinglePane:      lf.pane == WorkbenchTool,
+										SinglePane:      lf.pane == PaneTool,
 										All:             lf.plan.All,
 										FrameVisible:    frame.Visible,
 										FrameActive:     frame.Active,
@@ -872,7 +871,7 @@ type shellCardsFrame struct {
 	bWidth   float32
 }
 
-func renderShellConversation(readCards func() shellCardsFrame, slots ShellLayoutSlots) {
+func renderShellConversation(readCards func() shellCardsFrame, slots Slots) {
 	cardsMemo := ui.NewMemoFunc(func() *shellCardsFrame {
 		v := readCards()
 		return &v

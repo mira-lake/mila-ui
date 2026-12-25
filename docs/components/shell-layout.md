@@ -1,17 +1,17 @@
 # Workbench shell layout
 
-`ShellLayout` is a reusable multi-region workbench shell. It supplies an
-optional full-width top `TitleBar` slot plus six body slots without constructing
-application navigation, conversations, projects, task cards or business panels.
-New product surfaces can adopt these slots incrementally across Windows, macOS,
-and Web hosts. It is a layout skeleton, not an application layout policy; hosts
-choose their own content, breakpoints and widths.
+`shell.Layout` (`x/shell`) is a reusable multi-region workbench shell. It
+supplies an optional full-width top `TitleBar` slot plus six body slots without
+constructing application navigation, conversations, projects, task cards or
+business panels. New product surfaces can adopt these slots incrementally across
+Windows, macOS, and Web hosts. It is a layout skeleton, not an application
+layout policy; hosts choose their own content, breakpoints and widths.
 
 | Slot | Geometry |
 | --- | --- |
 | `TitleBar` | Optional full-width top window/system bar (`TitleBarHeight`, default `34` DIP) above all four columns. Leave `nil` on web hosts so all four columns start at `Top=0`. |
 | `NavigationRail` | Fixed rail (`RailWidth`, default `52`), full body height beneath `TitleBar` (shrinks to `min(RailWidth, width)` when container width is narrower) |
-| `Navigation` | Resizable region (`Top=0` beneath `TitleBar` in `WorkbenchAll`, beneath `ToolSwitch` in single-pane `WorkbenchNavigation`); default reset width `280` DIP (`NavigationReset`) |
+| `Navigation` | Resizable region (`Top=0` beneath `TitleBar` in `PaneAll`, beneath `ToolSwitch` in single-pane `PaneNavigation`); default reset width `280` DIP (`NavigationReset`) |
 | `Conversation` | Remaining main workspace surface beneath `TitleBar` (and beneath `ToolSwitch` when supplied) |
 | `Cards` | Floating inside `Conversation`, `CardsTopInset` (default `16` DIP) from top and `16` DIP from right, up to `CardsMaxWidth` (default `280` DIP) and capped at 90% of `Conversation` width |
 | `Tool` | Resizable right tool pane beneath `TitleBar` (and beneath `ToolSwitch` when supplied); default reset width `340` DIP (`ToolReset`) |
@@ -24,13 +24,13 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/mira-lake/mila-ui/ui/split"
+	"github.com/mira-lake/mila-ui/x/shell"
 )
 ```
 
 ```go
 // Leave Width zero to fill the container automatically.
-split.ShellLayout(split.ShellLayoutOptions{
+shell.Layout(shell.Options{
 	NavigationWidth:      model.NavigationWidth,
 	ToolWidth:            model.ToolWidth,
 	DragCollapse:         model.DragCollapse.Get,
@@ -40,7 +40,7 @@ split.ShellLayout(split.ShellLayoutOptions{
 	ToolClosed:           model.ToolClosed.Get,
 	CardsClosed:          model.CardsClosed.Get,
 	Pane:                 model.Pane.Get,
-}, split.ShellLayoutSlots{
+}, shell.Slots{
 	NavigationRail: buildNavigationRail, Navigation: buildNavigation,
 	Conversation: buildConversation, Cards: buildCards,
 	Tool: buildTool, ToolSwitch: buildToolSwitch,
@@ -48,7 +48,7 @@ split.ShellLayout(split.ShellLayoutOptions{
 ```
 
 Keep the collapse and visibility flags as boolean signals and initialize
-`Pane` with `ui.NewSignal(split.WorkbenchAll)`. Leave `Width` zero to adapt
+`Pane` with `ui.NewSignal(shell.PaneAll)`. Leave `Width` zero to adapt
 to the container width automatically, or pass a positive DIP value for a fixed
 nested shell width.
 Retain `NavigationWidth` and `ToolWidth` as `*ui.Signal[float32]` on the window model,
@@ -57,16 +57,16 @@ recommended initial values and default double-click reset widths). When a width
 signal is `nil` or holds a non-finite or sub-minimum value, layout width falls
 back to the configured minimum (or `40` DIP with the Mila theme when
 unconstrained); a `nil` signal also omits that divider.
-Alternatively, pass a `Prefs` signal of type `*ui.Signal[split.ShellLayoutPrefs]`
+Alternatively, pass a `Prefs` signal of type `*ui.Signal[shell.Prefs]`
 to store widths and closed flags together. In this mode zero widths use the
 reset defaults. Use `OnPrefsChange` for resize commits and drag-collapse. Optional
 `NavigationMin`/`NavigationMax`/`NavigationMaxRatio`,
 `ToolMin`/`ToolMax`/`ToolMaxRatio`, and `ConversationMin` add desktop pane
 clamps and narrow-window compression without mutating caller-saved widths, and
 opt-in `DragCollapse` collapses a pane when dragged past its threshold and
-released. The zero `WorkbenchPane` is `WorkbenchAll`, the default three-pane
+released. The zero `shell.Pane` is `PaneAll`, the default three-pane
 presentation (`Navigation`, `Conversation`, `Tool`). Choose
-`WorkbenchNavigation`, `WorkbenchConversation` or `WorkbenchTool` explicitly
+`PaneNavigation`, `PaneConversation` or `PaneTool` explicitly
 when there is insufficient room for all three. The layout does not adopt a
 product-wide responsive breakpoint. Its gallery consumer uses 760 DIP, keeps
 `NavigationRail` and `ToolSwitch` reachable and initially hides `Cards` in this
@@ -83,7 +83,7 @@ Surface appearance and all labels/content belong to the caller.
 `Navigation` and `Tool` use flush-seam 1 DIP dividers with 9 DIP hit targets
 and shared reveal and clamp logic. Drag/capture, Tab focus,
 arrow keys and double-click reset work natively on each divider (`RoleSplitter`).
-Toggling `NavigationClosed` or `ToolClosed` in `WorkbenchAll` animates
+Toggling `NavigationClosed` or `ToolClosed` in `PaneAll` animates
 `Navigation` and `Tool` using the shared `motion.NewPanelReveal` push reveal
 cadence while preserving each mounted slot, drafts and native undo
 history. While a pane is sliding, its flush-seam divider hides its visual stroke
@@ -118,7 +118,7 @@ change.
 Find `ShellLayout-01` (`Windows`, `shell-layout`), `ShellLayout-02` (`Mac`,
 `shell-layout-mac`), and `ShellLayout-03` (`Web`, `shell-layout-web`) in
 **Layout, Overlays & Settings → Workbench Layout**. Each form demonstrates the
-same `split.ShellLayout` skeleton configured for its target host chrome without
+same `shell.Layout` skeleton configured for its target host chrome without
 implementing an application.
 
 On the detail page, **Original-size preview** opens the same live layout at
@@ -129,4 +129,4 @@ dimensions in DIP. **Back to details** or Escape restores the detail's scroll
 and focuses the preview button. Pane widths, visibility and the selected tool
 carry between the two views.
 
-[Implementation](../../ui/split)
+[Implementation](../../x/shell)

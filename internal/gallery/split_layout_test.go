@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/shell"
 )
 
 func TestResizableNativeInteraction(t *testing.T) {
@@ -267,25 +268,25 @@ func TestCodeLayoutSwitchesAndNarrowRecovery(t *testing.T) {
 	if err := tt.Click(layoutCopy("zh-Hans", "ToggleA")); err != nil {
 		t.Fatal(err)
 	}
-	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchNavigation {
+	if shell.Pane(d.NarrowPane.Peek()) != shell.PaneNavigation {
 		t.Fatal("narrow navigation pane not reachable")
 	}
 	if err := tt.Click(toolTabs[0]); err != nil {
 		t.Fatal(err)
 	}
-	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchTool {
+	if shell.Pane(d.NarrowPane.Peek()) != shell.PaneTool {
 		t.Fatal("narrow inspector pane not reachable")
 	}
 	if err := tt.Click(layoutCopy("zh-Hans", "ToggleCards")); err != nil {
 		t.Fatal(err)
 	}
-	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchConversation || !d.CompactCards.Peek() {
+	if shell.Pane(d.NarrowPane.Peek()) != shell.PaneConversation || !d.CompactCards.Peek() {
 		t.Fatal("floating panel control did not reveal its conversation owner")
 	}
 	if err := tt.Click(layoutCopy("zh-Hans", "ShowB")); err != nil {
 		t.Fatal(err)
 	}
-	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchConversation || d.Navigation.Peek() != 280 || d.Tool.Peek() != 340 {
+	if shell.Pane(d.NarrowPane.Peek()) != shell.PaneConversation || d.Navigation.Peek() != 280 || d.Tool.Peek() != 340 {
 		t.Fatal("narrow return lost saved widths")
 	}
 }

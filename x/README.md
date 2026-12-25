@@ -23,6 +23,7 @@ Packages under `github.com/mira-lake/mila-ui/x/<pkg>` are **experimental** and a
 - `x/meter` — Capacity bars, usage meters, and token context window breakdowns.
 - `x/sendbutton` — Fixed-footprint send/submitting/stop action button.
 - `x/session` — Session status dots, program tags, runtime tags, and worker/worktree badges.
+- `x/shell` — Multi-region workbench shell layout with optional full-width title bar, navigation rail, collapsible navigation and tool panes, and floating cards.
 - `x/speechbubble` — Message surfaces with complete-content disclosure, inline tags, aligned actions, and image/file attachments.
 - `x/taskmonitor` — Background task monitoring popovers and collapsible panels.
 - `x/working` — Animated execution orbs, activity rings, and status bars.

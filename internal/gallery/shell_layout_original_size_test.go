@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/split"
+	"github.com/mira-lake/mila-ui/x/shell"
 )
 
 func TestShellLayoutOriginalSize(t *testing.T) {
@@ -108,15 +108,15 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 		}
 	}
 	clickOriginalSize(t, tt, layoutCopy("en", "ToggleA"))
-	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchNavigation || !navVisible() {
+	if shell.Pane(d.NarrowPane.Peek()) != shell.PaneNavigation || !navVisible() {
 		t.Fatal("the compact navigation control did not open navigation")
 	}
 	clickOriginalSize(t, tt, toolTabs[1])
-	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchTool || !tt.HasText(toolBodies[1]) {
+	if shell.Pane(d.NarrowPane.Peek()) != shell.PaneTool || !tt.HasText(toolBodies[1]) {
 		t.Fatal("the compact tool control did not open the second inspector panel")
 	}
 	clickOriginalSize(t, tt, layoutCopy("en", "ToggleCards"))
-	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchConversation || !tt.HasText(overlayLabel) || !tt.HasText(convLabel) {
+	if shell.Pane(d.NarrowPane.Peek()) != shell.PaneConversation || !tt.HasText(overlayLabel) || !tt.HasText(convLabel) {
 		t.Fatal("the compact floating panel control did not show floating panel over conversation")
 	}
 	conv, okConv := tt.AccessByRole(ui.RoleText, convLabel)

@@ -72,7 +72,7 @@ Its cards float over the conversation without taking column space.
 
 ## Cross-platform window title bar
 
-`split.TitleBar` renders a full-width, draggable desktop window title bar configured by `split.TitleBarOptions` and `split.ChromeStyle` (`ChromeAuto`, `ChromeWindows`, `ChromeMac`, `ChromeWeb`). Use `split.ResolveChromeStyle` to detect whether the active host renders desktop chrome before mounting `ShellLayoutSlots.TitleBar`. The host keeps its maximized state in a boolean signal.
+`split.TitleBar` renders a full-width, draggable desktop window title bar configured by `split.TitleBarOptions` and `split.ChromeStyle` (`ChromeAuto`, `ChromeWindows`, `ChromeMac`, `ChromeWeb`). Use `split.ResolveChromeStyle` to detect whether the active host renders desktop chrome before mounting a shell `TitleBar` slot (such as `shell.Slots.TitleBar` in `x/shell`). The host keeps its maximized state in a boolean signal.
 
 ```go
 var titleBarSlot func()
@@ -93,7 +93,7 @@ if split.ResolveChromeStyle(host.Chrome) != split.ChromeWeb {
 }
 ```
 
-- `Height` defaults to `34` DIP (matching `ShellLayout`'s default `TitleBarHeight`) and caps to 100% of its parent slot height so `TitleBar` fits inside `ShellLayoutSlots.TitleBar` without clipping its bottom seam.
+- `Height` defaults to `34` DIP (matching `x/shell`'s default `TitleBarHeight`) and caps to 100% of its parent slot height so `TitleBar` fits inside a 34-DIP `TitleBar` slot without clipping its bottom seam.
 - `RailWidth` defaults to `44` DIP so `Leading` centers directly above a 44-DIP navigation rail on `ChromeWindows`, while `ChromeMac` clears the left inset from `ui.Current().TitleBar().Get().Left` with compact horizontal padding before `Leading` and omits `WindowControls`.
 - `Background` defaults to the active theme surface token across Light, Dark, and OLED Pure Black appearances when its alpha is zero.
 - On `ChromeWeb`, `TitleBar` safely returns a hidden zero-footprint element without invoking slot callbacks or painting Windows caption controls.

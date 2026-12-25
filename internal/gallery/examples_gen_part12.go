@@ -265,7 +265,7 @@ appearance.SettingsPanel(&model.State, model.Value, appearance.SettingsOptions{
 	case "ShellLayout-01":
 		return `// Windows / Linux desktop shell: 34-DIP full-width TitleBar above A1 | A2 | B1 | C1.
 // Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-split.ShellLayout(split.ShellLayoutOptions{
+shell.Layout(shell.Options{
 	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
 	NavigationWidth:      model.NavigationWidth,
 	ToolWidth:            model.ToolWidth,
@@ -276,7 +276,7 @@ split.ShellLayout(split.ShellLayoutOptions{
 	ToolClosed:           model.ToolClosed.Get,
 	CardsClosed:          model.CardsClosed.Get,
 	Pane:                 model.Pane.Get,
-}, split.ShellLayoutSlots{
+}, shell.Slots{
 	TitleBar: func() {
 		// Left: sidebar toggle; middle: .DragWindow(); right: split.WindowControls(...)
 		buildWindowsTitleBar()
@@ -292,7 +292,7 @@ split.ShellLayout(split.ShellLayoutOptions{
 		return `// macOS desktop shell: 34-DIP full-width TitleBar reserving top-left traffic lights.
 // All vertical seams start beneath TitleBar so X=52 never crosses macOS window controls.
 // Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-split.ShellLayout(split.ShellLayoutOptions{
+shell.Layout(shell.Options{
 	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
 	NavigationWidth:      model.NavigationWidth,
 	ToolWidth:            model.ToolWidth,
@@ -303,7 +303,7 @@ split.ShellLayout(split.ShellLayoutOptions{
 	ToolClosed:           model.ToolClosed.Get,
 	CardsClosed:          model.CardsClosed.Get,
 	Pane:                 model.Pane.Get,
-}, split.ShellLayoutSlots{
+}, shell.Slots{
 	TitleBar: func() {
 		// Reserve ui.Current().TitleBar().Get().Left for native traffic lights, then place sidebar toggle + .DragWindow().
 		buildMacTitleBar()
@@ -319,7 +319,7 @@ split.ShellLayout(split.ShellLayoutOptions{
 		return `// Web shell: leave TitleBar nil so the browser owns the outer frame and A1 | A2 | B1 | C1 start at Top=0.
 // Place the sidebar toggle inside A1; B1 and C1 own their own aligned 36-DIP header/tab bars.
 // Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-split.ShellLayout(split.ShellLayoutOptions{
+shell.Layout(shell.Options{
 	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
 	NavigationWidth:      model.NavigationWidth,
 	ToolWidth:            model.ToolWidth,
@@ -330,7 +330,7 @@ split.ShellLayout(split.ShellLayoutOptions{
 	ToolClosed:           model.ToolClosed.Get,
 	CardsClosed:          model.CardsClosed.Get,
 	Pane:                 model.Pane.Get,
-}, split.ShellLayoutSlots{
+}, shell.Slots{
 	NavigationRail: buildA1WithSidebarToggle,
 	Navigation:     buildA2,
 	Conversation:   buildB1,

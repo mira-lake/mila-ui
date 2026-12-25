@@ -4,7 +4,7 @@ package shellexamples
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/split"
+	"github.com/mira-lake/mila-ui/x/shell"
 )
 
 // Model holds host-owned workbench shell signals.
@@ -15,7 +15,7 @@ type Model struct {
 	NavigationClosed *ui.Signal[bool]
 	ToolClosed       *ui.Signal[bool]
 	CardsClosed      *ui.Signal[bool]
-	Pane             *ui.Signal[split.WorkbenchPane]
+	Pane             *ui.Signal[shell.Pane]
 }
 
 // NewModel initializes host-owned workbench shell signals with desktop defaults.
@@ -27,7 +27,7 @@ func NewModel() *Model {
 		NavigationClosed: ui.NewSignal(false),
 		ToolClosed:       ui.NewSignal(false),
 		CardsClosed:      ui.NewSignal(false),
-		Pane:             ui.NewSignal(split.WorkbenchAll),
+		Pane:             ui.NewSignal(shell.PaneAll),
 	}
 }
 
@@ -37,7 +37,7 @@ func NewModel() *Model {
 func ShellLayout01(model *Model, buildWindowsTitleBar, buildA1, buildA2, buildB1, buildB2, buildC1 func()) {
 	// Windows / Linux desktop shell: 34-DIP full-width TitleBar above A1 | A2 | B1 | C1.
 	// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-	split.ShellLayout(split.ShellLayoutOptions{
+	shell.Layout(shell.Options{
 		CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
 		NavigationWidth:      model.NavigationWidth,
 		ToolWidth:            model.ToolWidth,
@@ -48,7 +48,7 @@ func ShellLayout01(model *Model, buildWindowsTitleBar, buildA1, buildA2, buildB1
 		ToolClosed:           model.ToolClosed.Get,
 		CardsClosed:          model.CardsClosed.Get,
 		Pane:                 model.Pane.Get,
-	}, split.ShellLayoutSlots{
+	}, shell.Slots{
 		TitleBar: func() {
 			// Left: sidebar toggle; middle: .DragWindow(); right: split.WindowControls(...)
 			buildWindowsTitleBar()
@@ -69,7 +69,7 @@ func ShellLayout02(model *Model, buildMacTitleBar, buildA1, buildA2, buildB1, bu
 	// macOS desktop shell: 34-DIP full-width TitleBar reserving top-left traffic lights.
 	// All vertical seams start beneath TitleBar so X=52 never crosses macOS window controls.
 	// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-	split.ShellLayout(split.ShellLayoutOptions{
+	shell.Layout(shell.Options{
 		CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
 		NavigationWidth:      model.NavigationWidth,
 		ToolWidth:            model.ToolWidth,
@@ -80,7 +80,7 @@ func ShellLayout02(model *Model, buildMacTitleBar, buildA1, buildA2, buildB1, bu
 		ToolClosed:           model.ToolClosed.Get,
 		CardsClosed:          model.CardsClosed.Get,
 		Pane:                 model.Pane.Get,
-	}, split.ShellLayoutSlots{
+	}, shell.Slots{
 		TitleBar: func() {
 			// Reserve ui.Current().TitleBar().Get().Left for native traffic lights, then place sidebar toggle + .DragWindow().
 			buildMacTitleBar()
@@ -101,7 +101,7 @@ func ShellLayout03(model *Model, buildA1WithSidebarToggle, buildA2, buildB1, bui
 	// Web shell: leave TitleBar nil so the browser owns the outer frame and A1 | A2 | B1 | C1 start at Top=0.
 	// Place the sidebar toggle inside A1; B1 and C1 own their own aligned 36-DIP header/tab bars.
 	// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-	split.ShellLayout(split.ShellLayoutOptions{
+	shell.Layout(shell.Options{
 		CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
 		NavigationWidth:      model.NavigationWidth,
 		ToolWidth:            model.ToolWidth,
@@ -112,7 +112,7 @@ func ShellLayout03(model *Model, buildA1WithSidebarToggle, buildA2, buildB1, bui
 		ToolClosed:           model.ToolClosed.Get,
 		CardsClosed:          model.CardsClosed.Get,
 		Pane:                 model.Pane.Get,
-	}, split.ShellLayoutSlots{
+	}, shell.Slots{
 		NavigationRail: buildA1WithSidebarToggle,
 		Navigation:     buildA2,
 		Conversation:   buildB1,

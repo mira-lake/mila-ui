@@ -1,4 +1,4 @@
-package split_test
+package shell_test
 
 import (
 	"fmt"
@@ -12,8 +12,8 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/shell"
 )
 
 func almostEq(a, b float32) bool {
@@ -29,7 +29,7 @@ func TestShellRightWingGeometryBoundsAndReset(t *testing.T) {
 	var a1, a2, b1, c1, c2 ui.Element
 
 	h := testkit.New(t, func() {
-		split.ShellLayout(split.ShellLayoutOptions{
+		shell.Layout(shell.Options{
 			RailWidth:            52,
 			HeaderHeight:         38,
 			CardsMaxWidth:        280,
@@ -49,7 +49,7 @@ func TestShellRightWingGeometryBoundsAndReset(t *testing.T) {
 			NavigationClosed:     navClosed.Get,
 			ToolClosed:           toolClosed.Get,
 			CardsClosed:          prop.True,
-		}, split.ShellLayoutSlots{
+		}, shell.Slots{
 			NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a1) },
 			Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
 			Conversation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&b1) },
@@ -188,7 +188,7 @@ func TestShellRightWingDragCollapseOptIn(t *testing.T) {
 	var c1 ui.Element
 
 	h := testkit.New(t, func() {
-		split.ShellLayout(split.ShellLayoutOptions{
+		shell.Layout(shell.Options{
 			RailWidth:            52,
 			HeaderHeight:         38,
 			NavigationWidth:      navW,
@@ -208,7 +208,7 @@ func TestShellRightWingDragCollapseOptIn(t *testing.T) {
 			NavigationClosed:     navClosed.Get,
 			ToolClosed:           toolClosed.Get,
 			CardsClosed:          prop.True,
-		}, split.ShellLayoutSlots{
+		}, shell.Slots{
 			Tool: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&c1) },
 		}).Key("rw-collapse").Style(s.Height(s.Fill))
 	}, testkit.WithSize(1440, 900), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
@@ -270,7 +270,7 @@ func TestShellRightWingHairlineTJunctions(t *testing.T) {
 			navW := ui.NewSignal(float32(260))
 			toolW := ui.NewSignal(float32(340))
 			h := testkit.New(t, func() {
-				split.ShellLayout(split.ShellLayoutOptions{
+				shell.Layout(shell.Options{
 					Width:              1200,
 					RailWidth:          52,
 					HeaderHeight:       38,
@@ -284,7 +284,7 @@ func TestShellRightWingHairlineTJunctions(t *testing.T) {
 					ToolMaxRatio:       0.55,
 					ConversationMin:    420,
 					CardsClosed:        prop.True,
-				}, split.ShellLayoutSlots{
+				}, shell.Slots{
 					NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)) },
 					Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)) },
 					Conversation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)) },
@@ -335,7 +335,7 @@ func TestShellRightWingHairlineTJunctions(t *testing.T) {
 func TestShellRightWingSinglePaneKeepsC2ReachableAndPreservesIdentities(t *testing.T) {
 	navW := ui.NewSignal(float32(260))
 	toolW := ui.NewSignal(float32(340))
-	pane := ui.NewSignal(split.WorkbenchAll)
+	pane := ui.NewSignal(shell.PaneAll)
 	var mounts [6]int
 	c2Clicks := 0
 	var c2El, a2El ui.Element
@@ -344,7 +344,7 @@ func TestShellRightWingSinglePaneKeepsC2ReachableAndPreservesIdentities(t *testi
 		slot := func(i int) func() {
 			return func() { mounts[i]++; ui.Box() }
 		}
-		split.ShellLayout(split.ShellLayoutOptions{
+		shell.Layout(shell.Options{
 			RailWidth:          52,
 			HeaderHeight:       38,
 			NavigationWidth:    navW,
@@ -357,7 +357,7 @@ func TestShellRightWingSinglePaneKeepsC2ReachableAndPreservesIdentities(t *testi
 			ToolMaxRatio:       0.55,
 			ConversationMin:    420,
 			Pane:               pane.Get,
-		}, split.ShellLayoutSlots{
+		}, shell.Slots{
 			NavigationRail: slot(0),
 			Navigation:     func() { slot(1)(); ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2El) },
 			Conversation:   slot(2),
@@ -371,11 +371,11 @@ func TestShellRightWingSinglePaneKeepsC2ReachableAndPreservesIdentities(t *testi
 	}, testkit.WithSize(1280, 720), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Frame()
 
-	for i, p := range []split.WorkbenchPane{
-		split.WorkbenchNavigation,
-		split.WorkbenchConversation,
-		split.WorkbenchTool,
-		split.WorkbenchAll,
+	for i, p := range []shell.Pane{
+		shell.PaneNavigation,
+		shell.PaneConversation,
+		shell.PaneTool,
+		shell.PaneAll,
 	} {
 		pane.Set(p)
 		h.Frame()
@@ -387,8 +387,8 @@ func TestShellRightWingSinglePaneKeepsC2ReachableAndPreservesIdentities(t *testi
 		if c2Clicks != i+1 {
 			t.Fatalf("C2 click count in pane %v = %d, want %d", p, c2Clicks, i+1)
 		}
-		if p == split.WorkbenchNavigation && a2El.Bounds().Y < 37.5 {
-			t.Fatalf("single-pane WorkbenchNavigation overlapped C2 header: A2=%+v C2=%+v", a2El.Bounds(), c2El.Bounds())
+		if p == shell.PaneNavigation && a2El.Bounds().Y < 37.5 {
+			t.Fatalf("single-pane PaneNavigation overlapped C2 header: A2=%+v C2=%+v", a2El.Bounds(), c2El.Bounds())
 		}
 	}
 }
@@ -401,7 +401,7 @@ func TestShellRightWingAnimateReveal(t *testing.T) {
 	var b1 ui.Element
 
 	h := testkit.New(t, func() {
-		split.ShellLayout(split.ShellLayoutOptions{
+		shell.Layout(shell.Options{
 			RailWidth:        52,
 			HeaderHeight:     38,
 			NavigationWidth:  navW,
@@ -413,7 +413,7 @@ func TestShellRightWingAnimateReveal(t *testing.T) {
 			ConversationMin:  420,
 			NavigationClosed: navClosed.Get,
 			ToolClosed:       toolClosed.Get,
-		}, split.ShellLayoutSlots{
+		}, shell.Slots{
 			Conversation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&b1) },
 		}).Key("anim-shell").Style(s.Height(s.Fill))
 	}, testkit.WithSize(1440, 900), testkit.WithMode(theme.AppearanceDark))
@@ -468,7 +468,7 @@ func TestShellRightWingCompressedEdgeCasesAndDisabledGuard(t *testing.T) {
 		var a2 ui.Element
 
 		h := testkit.New(t, func() {
-			split.ShellLayout(split.ShellLayoutOptions{
+			shell.Layout(shell.Options{
 				RailWidth:            52,
 				HeaderHeight:         38,
 				NavigationWidth:      navW,
@@ -484,7 +484,7 @@ func TestShellRightWingCompressedEdgeCasesAndDisabledGuard(t *testing.T) {
 				ConversationMin:      420,
 				DragCollapse:         prop.True,
 				OnNavigationCollapse: func() { collapsed++ },
-			}, split.ShellLayoutSlots{
+			}, shell.Slots{
 				Navigation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
 			}).Key("rw-tight").Style(s.Height(s.Fill))
 		}, testkit.WithSize(572, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
@@ -522,7 +522,7 @@ func TestShellRightWingCompressedEdgeCasesAndDisabledGuard(t *testing.T) {
 		collapsed := 0
 
 		h := testkit.New(t, func() {
-			split.ShellLayout(split.ShellLayoutOptions{
+			shell.Layout(shell.Options{
 				Width:                1200,
 				RailWidth:            52,
 				HeaderHeight:         38,
@@ -535,7 +535,7 @@ func TestShellRightWingCompressedEdgeCasesAndDisabledGuard(t *testing.T) {
 				ConversationMin:      420,
 				DragCollapse:         prop.True,
 				OnNavigationCollapse: func() { collapsed++ },
-			}, split.ShellLayoutSlots{}).Key("rw-disabled").Style(s.Height(s.Fill)).Disabled(disabled)
+			}, shell.Slots{}).Key("rw-disabled").Style(s.Height(s.Fill)).Disabled(disabled)
 		}, testkit.WithSize(1200, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 		h.Frame()
 
@@ -559,7 +559,7 @@ func TestShellRightWingCompressedEdgeCasesAndDisabledGuard(t *testing.T) {
 		var a2, b1 ui.Element
 
 		h := testkit.New(t, func() {
-			split.ShellLayout(split.ShellLayoutOptions{
+			shell.Layout(shell.Options{
 				Width:           1052,
 				RailWidth:       52,
 				HeaderHeight:    38,
@@ -568,7 +568,7 @@ func TestShellRightWingCompressedEdgeCasesAndDisabledGuard(t *testing.T) {
 				NavigationMin:   1e30,
 				ConversationMin: 420,
 				ToolClosed:      prop.True,
-			}, split.ShellLayoutSlots{
+			}, shell.Slots{
 				Navigation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
 				Conversation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&b1) },
 			}).Key("rw-huge-min").Style(s.Height(s.Fill))
@@ -588,11 +588,11 @@ func TestShellLateDisabledReenableRestoresDividers(t *testing.T) {
 	h := testkit.New(t, func() {
 		parent := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
 		parent.Children(func() {
-			split.ShellLayout(split.ShellLayoutOptions{
+			shell.Layout(shell.Options{
 				Width:           1200,
 				NavigationWidth: navW,
 				ToolWidth:       toolW,
-			}, split.ShellLayoutSlots{}).Key("rw-late-disabled").Style(s.Height(s.Fill))
+			}, shell.Slots{}).Key("rw-late-disabled").Style(s.Height(s.Fill))
 		})
 		parent.Disabled(lateDisabled)
 	}, testkit.WithSize(1200, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
@@ -648,10 +648,10 @@ func TestShellFullWidthTitleBarAndWebMode(t *testing.T) {
 		var tb, a1, a2, b1, c1 ui.Element
 
 		h := testkit.New(t, func() {
-			split.ShellLayout(split.ShellLayoutOptions{
+			shell.Layout(shell.Options{
 				NavigationWidth: navW,
 				ToolWidth:       toolW,
-			}, split.ShellLayoutSlots{
+			}, shell.Slots{
 				TitleBar:       func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&tb) },
 				NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a1) },
 				Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
@@ -686,10 +686,10 @@ func TestShellFullWidthTitleBarAndWebMode(t *testing.T) {
 		var a1, a2, b1, c1 ui.Element
 
 		h := testkit.New(t, func() {
-			split.ShellLayout(split.ShellLayoutOptions{
+			shell.Layout(shell.Options{
 				NavigationWidth: navW,
 				ToolWidth:       toolW,
-			}, split.ShellLayoutSlots{
+			}, shell.Slots{
 				NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a1) },
 				Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
 				Conversation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&b1) },
@@ -719,12 +719,12 @@ func TestShellTitleBarShortContainerClipsAndProtectsSiblings(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(18, 18, 22))).Children(func() {
 					ui.Box().Style(s.Width(s.Fill), s.Height(shellH), s.Shrink(0)).Children(func() {
-						split.ShellLayout(split.ShellLayoutOptions{
+						shell.Layout(shell.Options{
 							Width:           800,
 							TitleBarHeight:  34,
 							NavigationWidth: navW,
 							ToolWidth:       toolW,
-						}, split.ShellLayoutSlots{
+						}, shell.Slots{
 							TitleBar: func() {
 								ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(markerColor))
 							},
@@ -770,12 +770,12 @@ func TestShellDynamicTitleBarAndToolSwitchTogglePreservesIdentity(t *testing.T) 
 	h := testkit.New(t, func() {
 		parent := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
 		parent.Children(func() {
-			split.ShellLayout(split.ShellLayoutOptions{
+			shell.Layout(shell.Options{
 				NavigationWidth: navW,
 				ToolWidth:       toolW,
 				HideTitleBar:    func() bool { return !showTitleBar.Get() },
 				HideToolSwitch:  func() bool { return !showToolSwitch.Get() },
-			}, split.ShellLayoutSlots{
+			}, shell.Slots{
 				TitleBar: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)) },
 				Conversation: func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {

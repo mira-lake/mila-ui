@@ -75,7 +75,7 @@ var ambientMotionDefaults = map[string]int{
 	"ui/slider/reasoning_basic.go mountBasicReasoningSlider":         1,
 	"ui/slider/slider.go Slider":                                     1,
 	"ui/spinner/spinner.go Spinner":                                  1,
-	"ui/split/shell.go ShellLayout":                                  1,
+	"x/shell/shell.go Layout":                                        1,
 	"ui/spoiler/text.go mountText":                                   1,
 	"ui/table/pagination.go mountPageNav":                            1,
 	"ui/table/table.go mountTable":                                   1,

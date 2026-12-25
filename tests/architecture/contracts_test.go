@@ -196,6 +196,7 @@ var xDependencies = map[string][]string{
 	"meter":        nil,
 	"sendbutton":   nil,
 	"session":      nil,
+	"shell":        nil,
 	"speechbubble": nil,
 	"taskmonitor":  nil,
 	"working":      nil,
