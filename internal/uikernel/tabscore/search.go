@@ -83,20 +83,6 @@ func (s *SearchState) ClosePopover() {
 	s.releaseScratch()
 }
 
-// togglePopover flips popover open state and returns true when it transitioned
-// from open to closed.
-func (s *SearchState) togglePopover() (closed bool) {
-	if s == nil {
-		return false
-	}
-	if s.Open {
-		s.ClosePopover()
-		return true
-	}
-	s.OpenPopover()
-	return false
-}
-
 // Reset closes the search popover, clears pending selection focus recovery, and
 // releases all cached query and scratch storage.
 func (s *SearchState) Reset() {
@@ -124,18 +110,6 @@ func (s *SearchState) HandleEscape() (clearedQuery bool) {
 	}
 	s.ClosePopover()
 	return false
-}
-
-// clearQueryIfClosed drops any stale query text and scratch when the popover is
-// closed.
-func (s *SearchState) clearQueryIfClosed() {
-	if s == nil || s.Open {
-		return
-	}
-	if s.Query != "" {
-		s.Query = ""
-	}
-	s.releaseScratch()
 }
 
 // ConsumeJustOpened returns true once after OpenPopover so the search input can

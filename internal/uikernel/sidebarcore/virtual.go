@@ -119,7 +119,7 @@ func InspectVirtualTree(
 			if needReveal || needDrag {
 				for si := range n {
 					s := tree.SessionMeta(pi, wi, si)
-					if needReveal && s.ID == reveal.ID {
+					if needReveal && !s.Exiting && s.ID == reveal.ID {
 						plan.RevealFound = true
 						plan.RevealRowIdx = runStart + si
 						plan.RevealY = firstY + float32(si)*pitch
@@ -162,7 +162,7 @@ func InspectVirtualTree(
 					needFocus = false
 				}
 			}
-			if needReveal && s.ID == reveal.ID {
+			if needReveal && !s.Exiting && s.ID == reveal.ID {
 				plan.RevealFound = true
 				plan.RevealRowIdx = runStart + si
 				plan.RevealY = firstY + float32(si)*pitch

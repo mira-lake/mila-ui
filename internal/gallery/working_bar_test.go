@@ -574,3 +574,47 @@ func TestWorking02ActivityMarkComparisonRowAndSingleLivePreview(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkingRoundForkHoverFitsWithoutDuplicateTooltip(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			f := newWorkingBarFamily()
+			d := &f.RoundForm
+			tt := newGalleryTester(t, func() {
+				ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() {
+					renderWorkingRoundMetrics(d, false)
+				})
+			}, 820, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			forkLabel := roundMetricsCopy(locale, "ActionFork")
+			btn, ok := tt.AccessByRole(ui.RoleButton, forkLabel)
+			if !ok {
+				t.Fatalf("missing fork button %q", forkLabel)
+			}
+			collapsedW := btn.Bounds.W
+			tt.MoveTo(btn.Bounds.Center())
+			tt.Advance(700 * time.Millisecond)
+			tt.Frame()
+
+			expanded, ok := tt.AccessByRole(ui.RoleButton, forkLabel)
+			if !ok {
+				t.Fatalf("fork button disappeared on hover")
+			}
+			if expanded.Bounds.W <= collapsedW+24 {
+				t.Fatalf("%s fork button did not expand on hover: collapsed=%.1f expanded=%.1f", locale, collapsedW, expanded.Bounds.W)
+			}
+			labelRect, ok := tt.Find(forkLabel)
+			if !ok {
+				t.Fatalf("%s expanded fork caption %q not rendered", locale, forkLabel)
+			}
+			if labelRect.W <= 0 || labelRect.W >= 200 {
+				t.Fatalf("%s fork caption %q text width %.1f hit 200 DIP truncation cap", locale, forkLabel, labelRect.W)
+			}
+			if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok && !tip.Offscreen {
+				t.Fatalf("%s fork hover showed duplicate tooltip %q alongside expanded caption", locale, tip.Name)
+			}
+		})
+	}
+}

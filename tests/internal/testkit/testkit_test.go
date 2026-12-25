@@ -771,3 +771,50 @@ func TestAssertStandardIdleAndUnmountAndWaitUntil(t *testing.T) {
 		t.Fatal("WaitUntil did not fail after timeout")
 	}
 }
+
+func TestAssertDisabledContractPhase2Parity(t *testing.T) {
+	churnCalls := 0
+	fires := 0
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			return ui.Button("Safe").OnClick(func() { fires++ })
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			churnCalls++
+			h.SettleFrames(1)
+		},
+		Fires: func() int { return fires },
+	})
+	if churnCalls != 2 {
+		t.Fatalf("ChurnInternal ran %d times, want 2 (once in direct phase and once in ancestor phase)", churnCalls)
+	}
+	if fires != 2 {
+		t.Fatalf("fallback re-enable clicks fired %d times, want 2 (once per phase)", fires)
+	}
+
+	// Negative: when Trigger is nil, a widget whose overlay/portal fires on the
+	// fallback click even while ancestor-disabled must be rejected in Phase 2.
+	leakedFires := 0
+	phase := 0
+	capTB := &captureTB{TB: t}
+	if !runExpectingFatal(func() {
+		testkit.AssertDisabledContractWith(capTB, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				phase++
+				inAncestorPhase := phase == 2
+				el := ui.Button("Leaky")
+				if inAncestorPhase {
+					ui.Overlay(func() {
+						ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).OnClick(func() {
+							leakedFires++
+						})
+					})
+				}
+				return el
+			},
+			Fires: func() int { return leakedFires },
+		})
+	}) {
+		t.Fatal("AssertDisabledContractWith did not fail when fallback click fired under ancestor .Disabled(true)")
+	}
+}

@@ -298,8 +298,18 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 		return true
 	})
 
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
+		if !*alive || m.state != state || effDis.Peek() || peekLocked() {
+			return func() bool { return false }
+		}
+		startRev := state.revSig.Peek()
+		return func() bool {
+			return *alive && m.state == state && !effDis.Peek() && !peekLocked() && state.revSig.Peek() == startRev
+		}
+	})
+
 	b.OnClick(func() {
-		if !*alive || effDis.Peek() || peekLocked() {
+		if blocked() || !*alive || m.state != state || effDis.Peek() || peekLocked() {
 			return
 		}
 		switch state.phasePeek() {

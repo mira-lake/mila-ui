@@ -502,3 +502,43 @@ func TestOverviewCollabIndexCyclesProjectionAndAncestors(t *testing.T) {
 		t.Fatalf("FindOverviewCollaboratorIndex empty = %d, want -1", pos)
 	}
 }
+
+func TestCollabCompletedLayer3PromotesActiveLayer4Descendants(t *testing.T) {
+	members := []CollabMemberMeta{
+		{ID: "cur", Title: "Focal", Relation: CollabRelationCurrent, Tone: SessionToneRunning},
+		{ID: "c1", ParentID: "cur", Title: "Worker L2", Relation: CollabRelationChildSession, Subscription: CollabSubscriptionSubscribed, Tone: SessionToneRunning},
+		{ID: "c1-done", ParentID: "c1", Title: "Settled L3", Relation: CollabRelationChildSession, Subscription: CollabSubscriptionSubscribed, Completed: true},
+		{ID: "c1-done-sub", ParentID: "c1-done", Title: "Settled L4", Relation: CollabRelationChildSession, Subscription: CollabSubscriptionSubscribed, Completed: true},
+		{ID: "c1-done-live", ParentID: "c1-done", Title: "Error L4", Relation: CollabRelationChildSession, Subscription: CollabSubscriptionSubscribed, Tone: SessionToneError},
+		{ID: "c1-done-live-l5", ParentID: "c1-done-live", Title: "Waiting L5", Relation: CollabRelationChildSession, Subscription: CollabSubscriptionSubscribed, Tone: SessionToneWaiting, QueuePaused: true},
+	}
+	var planner CollabPlanner
+	plan := planner.Build(len(members), "cur", func(i int) CollabMemberMeta { return members[i] })
+
+	if len(plan.Dispatched) != 1 {
+		t.Fatalf("Dispatched len=%d, want 1", len(plan.Dispatched))
+	}
+	c1 := plan.Dispatched[0]
+	if plan.ActiveCount != 2 {
+		t.Fatalf("ActiveCount=%d, want 2 (c1 + promoted c1-done-live)", plan.ActiveCount)
+	}
+	if len(plan.Completed) != 2 {
+		t.Fatalf("Completed len=%d, want 2 (c1-done + c1-done-sub)", len(plan.Completed))
+	}
+	if len(c1.Children) != 1 || c1.Children[0].Entry.Meta.ID != "c1-done-live" {
+		t.Fatalf("c1.Children = %+v, want promoted c1-done-live", c1.Children)
+	}
+	if c1.Children[0].HiddenDescendants != 1 {
+		t.Fatalf("promoted child HiddenDescendants = %d, want 1", c1.Children[0].HiddenDescendants)
+	}
+	if c1.BubbledStatus.Tone != SessionToneWaiting || !c1.BubbledStatus.QueuePaused {
+		t.Fatalf("c1.BubbledStatus = %+v, want Waiting + QueuePaused", c1.BubbledStatus)
+	}
+
+	// Steady-state zero allocations preserved with completed Layer-3 promotion.
+	if allocs := testing.AllocsPerRun(50, func() {
+		_ = planner.Build(len(members), "cur", func(i int) CollabMemberMeta { return members[i] })
+	}); allocs != 0 {
+		t.Fatalf("CollabPlanner.Build with Layer-3 promotion allocated %.2f, want 0", allocs)
+	}
+}

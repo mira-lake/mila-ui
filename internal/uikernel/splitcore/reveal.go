@@ -1,5 +1,7 @@
 package splitcore
 
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+
 // RevealPrepareInput captures the per-frame layout inputs needed to decide
 // whether A/C panel reveals should snap immediately or animate.
 type RevealPrepareInput struct {
@@ -98,11 +100,11 @@ func lerpWorkbenchAlloc(from, to WorkbenchAlloc, t float32) WorkbenchAlloc {
 }
 
 func sanitizeAlloc(a WorkbenchAlloc) WorkbenchAlloc {
-	a.AW = sanitizeNonNegative(a.AW)
-	a.AGap = sanitizeNonNegative(a.AGap)
-	a.BW = sanitizeNonNegative(a.BW)
-	a.CGap = sanitizeNonNegative(a.CGap)
-	a.CW = sanitizeNonNegative(a.CW)
+	a.AW = kernelbase.NonNegFinite32(a.AW)
+	a.AGap = kernelbase.NonNegFinite32(a.AGap)
+	a.BW = kernelbase.NonNegFinite32(a.BW)
+	a.CGap = kernelbase.NonNegFinite32(a.CGap)
+	a.CW = kernelbase.NonNegFinite32(a.CW)
 	return a
 }
 
@@ -110,9 +112,9 @@ func sanitizeAlloc(a WorkbenchAlloc) WorkbenchAlloc {
 // frame, container resize, single-pane switch, live divider edit, binding swap,
 // keyboard rail focus, or ReduceMotion) and captures pre-step transition state.
 func (st *RevealState) Prepare(in RevealPrepareInput) RevealPlan {
-	width := sanitizePositive(in.Width)
-	navFitted := sanitizeNonNegative(in.NavFitted)
-	toolFitted := sanitizeNonNegative(in.ToolFitted)
+	width := kernelbase.ClampNonNeg32(in.Width)
+	navFitted := kernelbase.NonNegFinite32(in.NavFitted)
+	toolFitted := kernelbase.NonNegFinite32(in.ToolFitted)
 	target := sanitizeAlloc(in.Target)
 
 	globalSnap := !st.initialized ||
@@ -147,7 +149,7 @@ func (st *RevealState) Prepare(in RevealPrepareInput) RevealPlan {
 // interpolation state and returning the active layout allocation and body widths.
 func (st *RevealState) Finish(plan RevealPlan, in RevealFinishInput) RevealStep {
 	navP := in.NavProgress
-	if !isFinite(navP) {
+	if !kernelbase.IsFinite32(navP) {
 		if plan.showA {
 			navP = 1
 		} else {
@@ -157,7 +159,7 @@ func (st *RevealState) Finish(plan RevealPlan, in RevealFinishInput) RevealStep 
 		navP = clampFloat32(navP, 0, 1)
 	}
 	toolP := in.ToolProgress
-	if !isFinite(toolP) {
+	if !kernelbase.IsFinite32(toolP) {
 		if plan.showC {
 			toolP = 1
 		} else {
@@ -312,8 +314,8 @@ type SidePanePlan struct {
 // PlanSidePane resolves the slot/layer presentation matrix for a workbench A or
 // C side pane, including offscreen layer flush cleanup and reveal anchoring.
 func PlanSidePane(in SidePaneInput) SidePanePlan {
-	slotW := sanitizeNonNegative(in.SlotWidth)
-	bodyW := sanitizeNonNegative(in.BodyWidth)
+	slotW := kernelbase.NonNegFinite32(in.SlotWidth)
+	bodyW := kernelbase.NonNegFinite32(in.BodyWidth)
 	flushing := !in.SinglePane && in.NeedsLayerFlush
 	visible := in.SinglePane || (in.All && in.FrameVisible)
 

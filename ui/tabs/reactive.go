@@ -196,16 +196,28 @@ func (st *tabsState) bindButtonClick(btn ui.Element, disabled func() bool, onCli
 func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dismissTip func(), onPointer func(ui.PointerEvent)) func() bool {
 	tab := row.tab
 	var pointer, primary, released, canceled, focused, blocked bool
+	var rejectGen uint64
+	clearBlocked := func() {
+		blocked = false
+		rejectGen++
+	}
 	reject := func() {
 		blocked = true
-		st.c.Post(func() { blocked = false })
+		rejectGen++
+		gen := rejectGen
+		st.c.Post(func() {
+			if st.alive && rejectGen == gen {
+				blocked = false
+			}
+		})
 	}
 	tab.ObserveInput(func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			dismissTip()
 			primary = ev.Button == 0
-			pointer, released, canceled, blocked = primary, false, false, false
+			pointer, released, canceled = primary, false, false
+			clearBlocked()
 		case ui.InputPointerUp:
 			if ev.Button == 0 {
 				canceled = ev.Canceled
@@ -215,7 +227,7 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 				}
 			}
 		case ui.InputKeyDown:
-			blocked = false
+			clearBlocked()
 		}
 	})
 	if onPointer != nil {
@@ -225,7 +237,8 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 				dismissTip()
 				if ev.Button == 0 {
 					primary = true
-					pointer, released, canceled, blocked = true, false, false, false
+					pointer, released, canceled = true, false, false
+					clearBlocked()
 					focused = ui.Untrack(tab.Focused)
 					if !disabled() {
 						row.setPressed(st, true, false)
@@ -253,7 +266,7 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 	} else {
 		tab.OnPress(func(down bool) {
 			if down {
-				blocked = false
+				clearBlocked()
 				focused = ui.Untrack(tab.Focused)
 			} else {
 				if (pointer && !released) || (focused && !ui.Untrack(tab.Focused)) || st.dis.syncNow() || disabled() {
@@ -267,7 +280,7 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 	}
 	return func() bool {
 		veto := blocked
-		blocked = false
+		clearBlocked()
 		return !veto && st.alive && tab.Valid() && !st.dis.syncNow() && !disabled()
 	}
 }

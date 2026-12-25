@@ -192,3 +192,38 @@ func TestTextPanelSingleHandlerNoFrameCompositionSequencing(t *testing.T) {
 		})
 	}
 }
+
+func TestSaveButtonIgnoredDuringComposition(t *testing.T) {
+	var state floatingpanel.State
+	source := floatingpanel.Source{ID: "note", Revision: 1, Value: "Hello"}
+	busy := ui.NewSignal(false)
+	state.OpenDraft(nil, source)
+	confirms := 0
+	tt := testkit.New(t, func() {
+		floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
+			PanelOptions:     floatingpanel.PanelOptions{Title: prop.Str("Edit")},
+			Busy:             busy.Get,
+			ConfirmUnchanged: true,
+			OnConfirm:        func(floatingpanel.Change) error { confirms++; return nil },
+		})
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+
+	tt.Compose("候", 1)
+	if err := tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !state.IsOpen() || confirms != 0 {
+		t.Fatalf("clicking Save during active IME composition submitted prematurely: open=%v confirms=%d", state.IsOpen(), confirms)
+	}
+
+	tt.Compose("", 0)
+	if err := tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if state.IsOpen() || confirms != 1 {
+		t.Fatalf("clicking Save after composition ended failed: open=%v confirms=%d", state.IsOpen(), confirms)
+	}
+}

@@ -67,14 +67,18 @@ type sparklineLayer struct {
 	gradient  [2]float32
 }
 
-func sparklineSamplePaths(s chartcore.SparklineSamples, path *ui.Path, plot ui.Rect, curve chartcore.Curve, area bool, scale float32) (*ui.Path, [2]float32) {
+func sparklineSamplePaths(s chartcore.SparklineSamples, path, areaBuf *ui.Path, plot ui.Rect, curve chartcore.Curve, area bool, scale float32) (*ui.Path, [2]float32) {
 	cr := coreRect(plot)
 	path.Reset()
 	if s.NeedsClip(plot.H, scale) {
 		if area {
-			fill := &ui.Path{}
-			top, bottom := chartcore.ClipAreaPaths(uiPathSink{fill}, uiPathSink{path}, cr, s.Xs, s.Ys, s.Lows, s.Wide, curve, scale)
-			return fill, [2]float32{top, bottom}
+			if areaBuf == nil {
+				areaBuf = &ui.Path{}
+			} else {
+				areaBuf.Reset()
+			}
+			top, bottom := chartcore.ClipAreaPaths(uiPathSink{areaBuf}, uiPathSink{path}, cr, s.Xs, s.Ys, s.Lows, s.Wide, curve, scale)
+			return areaBuf, [2]float32{top, bottom}
 		}
 		chartcore.ClipLinePath(uiPathSink{path}, cr, s.Xs, s.Ys, s.Wide, curve, scale)
 		return nil, [2]float32{0, 1}
@@ -82,7 +86,12 @@ func sparklineSamplePaths(s chartcore.SparklineSamples, path *ui.Path, plot ui.R
 	chartcore.BuildLinePath(uiPathSink{path}, cr, s.Xs, s.Ys, curve)
 	var fill *ui.Path
 	if area {
-		fill = &ui.Path{}
+		if areaBuf == nil {
+			areaBuf = &ui.Path{}
+		} else {
+			areaBuf.Reset()
+		}
+		fill = areaBuf
 		chartcore.BuildAreaPath(uiPathSink{fill}, cr, s.Xs, s.Lows, s.Ys, curve)
 	}
 	return fill, [2]float32{0, 1}
@@ -113,7 +122,7 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 	var layersBuf [2]sparklineLayer
 	layerCount := 0
 
-	buildLayer := func(samples chartcore.SparklineSamples, c chartcore.Curve, pathBuf *ui.Path, alpha float32) {
+	buildLayer := func(samples chartcore.SparklineSamples, c chartcore.Curve, pathBuf, areaBuf *ui.Path, alpha float32) {
 		last := chartcore.LastFiniteIndex(samples.Ys)
 		if last < 0 || alpha <= 1e-3 {
 			return
@@ -121,7 +130,7 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 		var lp, ap *ui.Path
 		var gradient [2]float32
 		if len(samples.Xs) >= 2 {
-			ap, gradient = sparklineSamplePaths(samples, pathBuf, plot, c, o.Area, p.Scale())
+			ap, gradient = sparklineSamplePaths(samples, pathBuf, areaBuf, plot, c, o.Area, p.Scale())
 			lp = pathBuf
 		}
 		layersBuf[layerCount] = sparklineLayer{
@@ -143,7 +152,7 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 			if len(m.core.Target.Xs) >= 2 {
 				key := chartcore.SparklinePathKey{Revision: m.core.Revision, Plot: coreRect(plot), Curve: curve, Area: o.Area, Scale: p.Scale()}
 				if !m.pathValid || m.pathKey != key {
-					m.cachedArea, m.gradient = sparklineSamplePaths(m.core.Target, &m.path, plot, curve, o.Area, p.Scale())
+					m.cachedArea, m.gradient = sparklineSamplePaths(m.core.Target, &m.path, &m.areaPath, plot, curve, o.Area, p.Scale())
 					m.pathKey, m.pathValid = key, true
 				}
 				lp, ap = &m.path, m.cachedArea
@@ -164,15 +173,15 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 		switch m.core.Mode {
 		case chartcore.SparklineMorphResample:
 			m.core.SampleResampled(dq)
-			buildLayer(m.core.Samples, chartcore.CurveLinear, &m.path, 1)
+			buildLayer(m.core.Samples, chartcore.CurveLinear, &m.path, &m.areaPath, 1)
 
 		case chartcore.SparklineMorphCrossfade:
-			buildLayer(m.core.Outgoing, m.core.FadeCurve, &m.fadePath, 1-dq)
-			buildLayer(m.core.Target, curve, &m.path, dq)
+			buildLayer(m.core.Outgoing, m.core.FadeCurve, &m.fadePath, &m.fadeAreaPath, 1-dq)
+			buildLayer(m.core.Target, curve, &m.path, &m.areaPath, dq)
 
 		default:
 			m.core.MorphPoints(&m.core.Samples, dq)
-			buildLayer(m.core.Samples, curve, &m.path, 1)
+			buildLayer(m.core.Samples, curve, &m.path, &m.areaPath, 1)
 		}
 	}
 

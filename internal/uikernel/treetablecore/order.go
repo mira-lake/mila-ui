@@ -240,12 +240,6 @@ func (t *Tree) VisibleIndex(target Key, open Set) int {
 	return -1
 }
 
-// visibleKeys flattens the currently ordered tree using open into visible
-// preorder keys.
-func (t *Tree) visibleKeys(open Set) []Key {
-	return t.AppendVisibleKeys(nil, open)
-}
-
 // AppendVisibleKeys appends the flattened visible preorder keys into dst so
 // callers can reuse backing storage across expand/collapse toggles.
 func (t *Tree) AppendVisibleKeys(dst []Key, open Set) []Key {

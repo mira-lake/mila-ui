@@ -123,7 +123,7 @@ func Table03(model *ValueBarModel, sourceRows []ModelRow) {
 				Unit:        prop.Str("h"),
 				Unknown:     func() bool { return !validMetric(row.Hours, row.HoursKnown) },
 				Tone:        table.ValueBarAccent,
-				RowIndex:    positions.Get()[row.ID],
+				RowIndex:    positions.Peek()[row.ID],
 				EntranceKey: model.EntranceKey.Get,
 			})
 		case "tokens":
@@ -133,14 +133,14 @@ func Table03(model *ValueBarModel, sourceRows []ModelRow) {
 				Unit:        prop.Str("M"),
 				Unknown:     func() bool { return !validMetric(row.TokensM, row.TokensKnown) },
 				Tone:        table.ValueBarNeutral,
-				RowIndex:    positions.Get()[row.ID],
+				RowIndex:    positions.Peek()[row.ID],
 				EntranceKey: model.EntranceKey.Get,
 			})
 		case "cost":
 			cell := ui.Row().Style(style.Width(style.Fill), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
 			valid := validMetric(row.CostUSD, row.CostKnown)
 			p := table.ValueBarEntranceProgress(cell, table.ValueBarEntranceOptions{
-				RowIndex:    positions.Get()[row.ID],
+				RowIndex:    positions.Peek()[row.ID],
 				EntranceKey: model.EntranceKey.Get,
 				Static:      !valid || row.CostUSD <= 0,
 			})

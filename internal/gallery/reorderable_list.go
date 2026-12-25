@@ -274,11 +274,13 @@ func (d *reorderListDemo) renderTaggedRowBody(title, detail, badge func() string
 		} else {
 			titleEl.Unselectable()
 		}
-		tag.Tag(badge, tag.Options{
-			Tone:    func() tag.Tone { return tag.Neutral },
-			Variant: badgeVariant,
-			Size:    tag.Micro,
-		})
+		if badge != nil {
+			tag.Tag(badge, tag.Options{
+				Tone:    func() tag.Tone { return tag.Neutral },
+				Variant: badgeVariant,
+				Size:    tag.Micro,
+			})
+		}
 	})
 	detailAttrs := []style.Attr{style.MinWidth(0), paintutil.CaptionSize(tok), style.TextColor(detailColor)}
 	if wrap {

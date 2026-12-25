@@ -1075,10 +1075,10 @@ func TestTryOnDeferredListUsesRowContextTokens(t *testing.T) {
 		theme.AdoptAppearance(outerApp)
 		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(16), style.Padding(12)).Children(func() {
 			theme.WithAppearance(smallApp, func() {
-				renderTryOnDeferredList(smallCard, "Moon Light", "en")
+				renderTryOnDeferredList(smallCard, "Moon Light", "en", nil)
 			}).Style(style.Width(260))
 			theme.WithAppearance(largeApp, func() {
-				renderTryOnDeferredList(largeCard, "Paper Ink", "en")
+				renderTryOnDeferredList(largeCard, "Paper Ink", "en", nil)
 			}).Style(style.Width(260))
 		})
 	}, 600, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -1182,5 +1182,126 @@ func TestFoundationTryOnCacheKeyTracksTypographyAndHostFont(t *testing.T) {
 	st.ensureAppearances(withUI, hostB)
 	if !strings.HasPrefix(st.lightApps[0].Theme.Font, "Inter") {
 		t.Fatalf("UIFont change did not propagate into try-on appearance: font=%q", st.lightApps[0].Theme.Font)
+	}
+}
+
+func TestFoundationTryOnWallHeightAndPresetStability(t *testing.T) {
+	t.Run("preset-switcher-stability", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/DesignFoundation-02")
+		tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		// Switching top preset buttons must not shift sibling preset targets.
+		darkHeading := foundationCopy("en", "TryOnDarkPresetLabel")
+		quietLabel := darkHeading + " · " + foundationCopy("en", "PresetQuietNoir")
+		graphiteLabel := darkHeading + " · " + foundationCopy("en", "PresetGraphiteEmber")
+		oledLabel := darkHeading + " · " + foundationCopy("en", "PresetOLEDShort")
+		quietBefore, okQ := tt.AccessByRole(ui.RoleButton, quietLabel)
+		graphiteBefore, okG := tt.AccessByRole(ui.RoleButton, graphiteLabel)
+		oledBefore, okO := tt.AccessByRole(ui.RoleButton, oledLabel)
+		if !okQ || !okG || !okO {
+			t.Fatalf("missing dark preset buttons: quiet=%v graphite=%v oled=%v", okQ, okG, okO)
+		}
+		tt.ClickAt(quietBefore.Bounds.Center())
+		tt.Frame()
+		quietAfter, okQ2 := tt.AccessByRole(ui.RoleButton, quietLabel)
+		graphiteAfter, okG2 := tt.AccessByRole(ui.RoleButton, graphiteLabel)
+		oledAfter, okO2 := tt.AccessByRole(ui.RoleButton, oledLabel)
+		if !okQ2 || !okG2 || !okO2 {
+			t.Fatal("preset buttons disappeared after switch")
+		}
+		if math.Abs(float64(quietAfter.Bounds.X-quietBefore.Bounds.X)) > 0.5 ||
+			math.Abs(float64(quietAfter.Bounds.W-quietBefore.Bounds.W)) > 0.5 {
+			t.Fatalf("Quiet Noir shifted or resized under pointer when selected: before=%+v after=%+v", quietBefore.Bounds, quietAfter.Bounds)
+		}
+		if math.Abs(float64(graphiteAfter.Bounds.X-graphiteBefore.Bounds.X)) > 0.5 ||
+			math.Abs(float64(graphiteAfter.Bounds.Y-graphiteBefore.Bounds.Y)) > 0.5 {
+			t.Fatalf("Graphite Ember shifted when switching presets: before=%+v after=%+v", graphiteBefore.Bounds, graphiteAfter.Bounds)
+		}
+		if math.Abs(float64(oledAfter.Bounds.X-oledBefore.Bounds.X)) > 0.5 ||
+			math.Abs(float64(oledAfter.Bounds.Y-oledBefore.Bounds.Y)) > 0.5 {
+			t.Fatalf("OLED Black shifted when switching presets: before=%+v after=%+v", oledBefore.Bounds, oledAfter.Bounds)
+		}
+	})
+
+	t.Run("4up-card-height-and-compact-header", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/DesignFoundation-02")
+		tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		// Switch to 4-up and check that activating or invoking card actions keeps card height constant.
+		mustClick(t, tt, foundationCopy("en", "TryOnLayout4Up"))
+		tt.Frame()
+		mistName := foundationCopy("en", "PresetMistSlate")
+		mistCardBefore, ok := tt.AccessByRole(ui.RoleGroup, mistName)
+		if !ok {
+			t.Fatalf("missing %q try-on card", mistName)
+		}
+		mustClick(t, tt, mistName+" · "+foundationCopy("en", "TryOnMenuTrigger"))
+		tt.Frame()
+		mustClick(t, tt, foundationCopy("en", "TryOnMenuApply"))
+		tt.Frame()
+		mistCardAfterApply, ok := tt.AccessByRole(ui.RoleGroup, mistName)
+		if !ok {
+			t.Fatalf("missing %q card after apply", mistName)
+		}
+		if math.Abs(float64(mistCardAfterApply.Bounds.H-mistCardBefore.Bounds.H)) > 0.5 {
+			t.Fatalf("4-up card height jumped after menu apply: before=%.1f after=%.1f", mistCardBefore.Bounds.H, mistCardAfterApply.Bounds.H)
+		}
+		activeBtn, ok := tt.AccessByRole(ui.RoleButton, mistName+" · "+foundationCopy("en", "TryOnActivePreset"))
+		if !ok || activeBtn.Bounds.W > 32 {
+			t.Fatalf("4-up active header action should stay compact while preserving accessible label: ok=%v bounds=%+v", ok, activeBtn.Bounds)
+		}
+		mustClick(t, tt, mistName+" · "+foundationCopy("en", "TryOnMenuTrigger"))
+		tt.Frame()
+		mustClick(t, tt, foundationCopy("en", "TryOnMenuInspect"))
+		tt.Frame()
+		mistCardAfterAction, ok := tt.AccessByRole(ui.RoleGroup, mistName)
+		if !ok || math.Abs(float64(mistCardAfterAction.Bounds.H-mistCardBefore.Bounds.H)) > 0.5 {
+			t.Fatalf("4-up card height jumped after long inspect receipt: before=%.1f after=%.1f", mistCardBefore.Bounds.H, mistCardAfterAction.Bounds.H)
+		}
+	})
+}
+
+func TestDesignFoundation04CurrentRecipeMethodCopy(t *testing.T) {
+	stale := []string{"ApplyInteractiveIn", "ApplyFocusRing", "ApplyDisabled", "ApplyPanel", "ApplyInset", "ApplyControl", "ApplyFloating", "ApplyToneInteractive"}
+	required := map[string][]string{
+		"InteractiveMatrixTitle": {"InteractiveStyle", "ConfigureFocusRing", "DisabledStyle"},
+		"SelectionMarkerBarDesc": {"InteractiveStyle"},
+		"StyleRecipesMeaning":    {"PanelStyle", "InsetStyle", "ControlStyle", "FloatingStyle", "InteractiveStyle", "ConfigureFocusRing", "DisabledStyle", "ToneInteractiveStyle"},
+	}
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			for key, wantMethods := range required {
+				text := foundationCopy(lang, key)
+				for _, want := range wantMethods {
+					if !strings.Contains(text, want) {
+						t.Errorf("locale=%s key=%s missing current method %q: %q", lang, key, want, text)
+					}
+				}
+				for _, old := range stale {
+					if strings.Contains(text, old) {
+						t.Errorf("locale=%s key=%s still mentions removed method %q: %q", lang, key, old, text)
+					}
+				}
+			}
+			controlDesc := foundationCopy(lang, "RecipeControlDesc")
+			if lang == "en" && !strings.Contains(controlDesc, "InsetStyle") {
+				t.Errorf("locale=%s key=RecipeControlDesc missing current method InsetStyle: %q", lang, controlDesc)
+			}
+			for _, old := range stale {
+				if strings.Contains(controlDesc, old) {
+					t.Errorf("locale=%s key=RecipeControlDesc still mentions removed method %q: %q", lang, old, controlDesc)
+				}
+			}
+		})
 	}
 }

@@ -63,7 +63,6 @@ const (
 	shapeText
 	shapeIconOnly
 	shapeLabel
-	shapeDecor
 )
 
 func classifyIndicator(v Item, text string) int {
@@ -72,11 +71,7 @@ func classifyIndicator(v Item, text string) int {
 	}
 	isDot := v.Dot || (text == "" && v.Icon == nil)
 	if isDot {
-		k := shapeVisible | shapeDot
-		if v.Decorative {
-			k |= shapeDecor
-		}
-		return k
+		return shapeVisible | shapeDot
 	}
 	hasIcon := v.Icon != nil
 	hasText := text != ""
@@ -96,9 +91,6 @@ func classifyIndicator(v Item, text string) int {
 	}
 	if v.Label != "" {
 		k |= shapeLabel
-	}
-	if v.Decorative {
-		k |= shapeDecor
 	}
 	return k
 }
@@ -262,15 +254,21 @@ func buildIndicatorNode(
 		)
 		dot.Children(mountRing)
 
-		if key&shapeDecor != 0 {
-			dot.AccessHidden(true)
-		} else if envDyn {
-			dot.Role(ui.RoleStatus).Label(func() string {
-				return accessibleSummaryIn(c, readEnv().item)
-			})
+		if envDyn {
+			dot.Role(ui.RoleStatus).
+				AccessHidden(func() bool { return readEnv().item.Decorative }).
+				Label(func() string {
+					item := readEnv().item
+					if item.Decorative {
+						return ""
+					}
+					return accessibleSummaryIn(c, item)
+				})
 		} else {
 			initV := readers.UntrackValue(readEnv).item
-			if initV.Label != "" {
+			if initV.Decorative {
+				dot.AccessHidden(true)
+			} else if initV.Label != "" {
 				dot.Role(ui.RoleStatus).Label(initV.Label)
 			} else if summary := ui.Untrack(func() string { return accessibleSummaryIn(c, initV) }); summary != "" {
 				dot.Role(ui.RoleStatus).Label(func() string {
@@ -410,20 +408,29 @@ func buildIndicatorNode(
 		}),
 	)
 
-	if key&shapeDecor != 0 {
-		pill.AccessHidden(true)
-	} else if key&shapeLabel != 0 {
-		if envDyn {
-			label := func() string { return readEnv().item.Label }
+	if envDyn {
+		pill.AccessHidden(func() bool { return readEnv().item.Decorative })
+		if key&shapeLabel != 0 {
+			label := func() string {
+				item := readEnv().item
+				if item.Decorative {
+					return ""
+				}
+				return item.Label
+			}
 			pill.Label(label)
 			if key&shapeIconOnly != 0 {
 				pill.Tooltip(label)
 			}
-		} else {
-			lbl := readers.UntrackValue(readEnv).item.Label
-			pill.Label(lbl)
+		}
+	} else {
+		initV := readers.UntrackValue(readEnv).item
+		if initV.Decorative {
+			pill.AccessHidden(true)
+		} else if key&shapeLabel != 0 {
+			pill.Label(initV.Label)
 			if key&shapeIconOnly != 0 {
-				pill.Tooltip(lbl)
+				pill.Tooltip(initV.Label)
 			}
 		}
 	}
@@ -486,7 +493,11 @@ func buildIndicatorNode(
 					return s.Of(s.FontSize(fontSize), s.TextColor(fg))
 				}),
 			)
-			if key&(shapeDecor|shapeLabel) != 0 {
+			if key&shapeLabel != 0 {
+				lbl.AccessHidden(true)
+			} else if envDyn {
+				lbl.AccessHidden(func() bool { return readEnv().item.Decorative })
+			} else if readers.UntrackValue(readEnv).item.Decorative {
 				lbl.AccessHidden(true)
 			}
 		}

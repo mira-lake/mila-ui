@@ -21,13 +21,17 @@ type State struct {
 	items     []StepItem
 	currentID string
 
-	ver *ui.Signal[uint64]
+	ver        *ui.Signal[uint64]
+	currentVer *ui.Signal[uint64]
 }
 
 // NewState constructs a zero-step State with an initialized reactive version
 // signal. Safe to call outside an active window.
 func NewState() *State {
-	return &State{ver: ui.NewSignal(uint64(0))}
+	return &State{
+		ver:        ui.NewSignal(uint64(0)),
+		currentVer: ui.NewSignal(uint64(0)),
+	}
 }
 
 func (s *State) ensureVer() *ui.Signal[uint64] {
@@ -37,8 +41,20 @@ func (s *State) ensureVer() *ui.Signal[uint64] {
 	return s.ver
 }
 
+func (s *State) ensureCurrentVer() *ui.Signal[uint64] {
+	if s.currentVer == nil {
+		s.currentVer = ui.NewSignal(uint64(0))
+	}
+	return s.currentVer
+}
+
 func (s *State) bump() {
 	sig := s.ensureVer()
+	sig.Set(sig.Peek() + 1)
+}
+
+func (s *State) bumpCurrent() {
+	sig := s.ensureCurrentVer()
 	sig.Set(sig.Peek() + 1)
 }
 
@@ -60,7 +76,7 @@ func (s *State) Current() string {
 	if s == nil {
 		return ""
 	}
-	_ = s.ensureVer().Get()
+	_ = s.ensureCurrentVer().Get()
 	return s.currentID
 }
 
@@ -85,6 +101,7 @@ func (s *State) Replace(items []StepItem, currentID string) error {
 	s.items = slices.Clone(items)
 	s.currentID = currentID
 	s.bump()
+	s.bumpCurrent()
 	return nil
 }
 
@@ -116,13 +133,13 @@ func (s *State) SetCurrent(id string) bool {
 	}
 	if id == "" {
 		s.currentID = ""
-		s.bump()
+		s.bumpCurrent()
 		return true
 	}
 	for _, item := range s.items {
 		if item.ID == id {
 			s.currentID = id
-			s.bump()
+			s.bumpCurrent()
 			return true
 		}
 	}

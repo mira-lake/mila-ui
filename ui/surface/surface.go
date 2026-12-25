@@ -14,31 +14,7 @@ import (
 )
 
 func bindAction(el ui.Element, action func()) {
-	c := ui.Current()
-	alive := mount.Alive()
-	// A secondary press can transfer capture without canceling the previous
-	// press. A focus move alone must not invalidate the click.
-	var primary, transferred bool
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			primary, transferred = ev.Button == 0, false
-		case ui.PointerRelease:
-			transferred = ev.Button == 0 && !primary
-			primary = false
-			if transferred {
-				c.Post(func() {
-					if *alive {
-						transferred = false
-					}
-				})
-			}
-		case ui.PointerCancel:
-			primary, transferred = false, false
-		}
-	})
-	el.OnKey(func(ui.KeyEvent) bool { transferred = false; return false })
-	mount.BindGuardedClick(el, func() bool { return !transferred }, action)
+	mount.BindGuardedClick(el, nil, action)
 }
 
 func namePanel(panel ui.Element, title, desc prop.Text) {

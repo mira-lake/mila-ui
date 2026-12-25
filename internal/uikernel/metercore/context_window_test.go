@@ -350,3 +350,17 @@ func TestCyclePhaseExtremeYearsNoOverflow(t *testing.T) {
 		t.Fatalf("long-period CyclePhase = %v, want [0, 1)", got)
 	}
 }
+
+func TestThresholdMarkerRightBoundaryRowDivider(t *testing.T) {
+	bounds := Rect{X: 0, Y: 0, W: 240, H: 120}
+	g := ComputeWindowGridGeometry(bounds, 1)
+	// 0.699999998 * 200 = 139.9999996 -> strictly within 1e-6 of row 7 boundary (140).
+	m := g.ThresholdMarker(bounds, 0.699999998)
+	if m.Kind != ThresholdMarkerRowDivider {
+		t.Fatalf("ThresholdMarker(0.699999998) Kind = %v, want ThresholdMarkerRowDivider", m.Kind)
+	}
+	exact := g.ThresholdMarker(bounds, 0.7)
+	if exact.Kind != ThresholdMarkerRowDivider || math.Abs(float64(m.Y-exact.Y)) > 1e-4 {
+		t.Fatalf("right-edge rollover Y=%v mismatch exact 0.7 Y=%v", m.Y, exact.Y)
+	}
+}

@@ -233,7 +233,7 @@ func TestExpansionSetVisibilityAndPruning(t *testing.T) {
 	lockedKey := RowKey("locked")
 
 	// Initially collapsed: only roots visible.
-	if got := tr.visibleKeys(&open); len(got) != 2 || got[0] != platformKey || got[1] != legacyKey {
+	if got := tr.AppendVisibleKeys(nil, &open); len(got) != 2 || got[0] != platformKey || got[1] != legacyKey {
 		t.Fatalf("collapsed visible keys = %+v", got)
 	}
 	if tr.VisibleIndex(prodKey, &open) != -1 || tr.VisibleIndex(legacyKey, &open) != 1 {

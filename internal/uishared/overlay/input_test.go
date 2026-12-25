@@ -897,3 +897,40 @@ func TestEditSourceUsesOnePreeditProbe(t *testing.T) {
 	tt.Frame()
 	internaltest.AssertClean(t, tt)
 }
+
+func TestPreeditSharedHubTracksOnlyFocusedField(t *testing.T) {
+	ui.TakeTurn(t)
+	var a, b *ui.TextInputElement
+	var first, second *PreeditTracker
+	events, escapes := 0, 0
+	tt := ui.NewTester(func() {
+		hub := NewInputHub()
+		hub.Wrap(func() {
+			ui.Column().Children(func() {
+				a = ui.TextInputBase(ui.NewSignal(""))
+				first = TrackPreeditOn(a, hub, func(ev ui.InputEvent, _ bool) {
+					if ev.Kind == ui.InputCompose {
+						events++
+					}
+				})
+				first.OnShortcut(a.Element, 0, ui.KeyEscape, func() { escapes++ })
+				b = ui.TextInputBase(ui.NewSignal(""))
+				second = TrackPreedit(b, hub)
+			})
+		})
+	}, 200, 120)
+	defer tt.Close()
+	b.Focus()
+	tt.Frame()
+	tt.Compose("ni", 2)
+	if !second.Marked() || first.MarkedReader().Peek() || events != 0 {
+		t.Errorf("composition leaked across fields: first=%v second=%v events=%d", first.Marked(), second.Marked(), events)
+	}
+	a.Focus()
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	if first.Marked() || second.Marked() || escapes != 1 {
+		t.Fatalf("after focus transfer: first=%v second=%v escapes=%d", first.Marked(), second.Marked(), escapes)
+	}
+	internaltest.AssertClean(t, tt)
+}

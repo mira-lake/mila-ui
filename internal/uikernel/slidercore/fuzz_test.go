@@ -396,7 +396,7 @@ func FuzzPrecisionAndCommit(f *testing.F) {
 		} else {
 			_ = commit.Release(currentV)
 		}
-		if commit.isActive() {
+		if commit.active {
 			t.Fatal("ElasticCommit stayed active after Release/Abort")
 		}
 	})

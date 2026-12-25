@@ -16,13 +16,15 @@ const (
 type sparklinePaint struct {
 	core chartcore.SparklineMotionState
 
-	fadePath   ui.Path
-	path       ui.Path
-	cachedArea *ui.Path
-	gradient   [2]float32
-	pathKey    chartcore.SparklinePathKey
-	pathValid  bool
-	barMarks   []chartcore.SparklineBarMark
+	fadePath     ui.Path
+	fadeAreaPath ui.Path
+	path         ui.Path
+	areaPath     ui.Path
+	cachedArea   *ui.Path
+	gradient     [2]float32
+	pathKey      chartcore.SparklinePathKey
+	pathValid    bool
+	barMarks     []chartcore.SparklineBarMark
 }
 
 func newSparklinePaint() sparklinePaint {

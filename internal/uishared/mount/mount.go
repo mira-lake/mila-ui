@@ -68,8 +68,12 @@ func getOrCreateWindowOwnersLocked(c *ui.Context, wp weak.Pointer[ui.Context]) *
 	return wo
 }
 
-func observeInput(c *ui.Context, el ui.Element, fn func(ui.InputEvent)) {
-	observeInputForHost(c, el, ui.Element{}, fn)
+// ObserveInput adds a passive input listener to el for the current UI scope.
+// Each registration receives events once, in registration order, and is
+// removed independently on cleanup. Use ObserveInput for all listeners on
+// the same element because ui.Element.ObserveInput replaces the single slot.
+func ObserveInput(el ui.Element, fn func(ui.InputEvent)) {
+	observeInputForHost(ui.Current(), el, ui.Element{}, fn)
 }
 
 func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.InputEvent)) {
@@ -83,8 +87,7 @@ func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.I
 		wo.inputObservers = make(map[ui.Element]*inputObserverChain)
 	}
 	ch := wo.inputObservers[el]
-	first := ch == nil
-	if first {
+	if ch == nil {
 		ch = &inputObserverChain{releaseHost: releaseHost}
 		wo.inputObservers[el] = ch
 	} else if !ch.releaseHost.Valid() && releaseHost.Valid() {
@@ -93,9 +96,9 @@ func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.I
 	entry := ch.add(fn)
 	windowsMu.Unlock()
 
-	if first {
-		el.ObserveInput(func(ev ui.InputEvent) { ch.dispatch(ev) })
-	}
+	// ObserveInput replaces one handler but counts observers per owner.
+	// Each mount keeps the dispatcher live independently of earlier mounts.
+	el.ObserveInput(func(ev ui.InputEvent) { ch.dispatch(ev) })
 	ui.OnCleanup(func() {
 		var removeLeaf bool
 		var cleanup runtime.Cleanup
@@ -261,10 +264,6 @@ func activeOwnersRaw(c *ui.Context, typ reflect.Type, create bool) map[any]*rawB
 	active := make(map[any]*rawBinding)
 	wo.byType[typ] = active
 	return active
-}
-
-func activeOwners[T comparable](c *ui.Context, create bool) map[any]*rawBinding {
-	return activeOwnersRaw(c, reflect.TypeFor[T](), create)
 }
 
 func pruneEmptyOwnersRaw(wp weak.Pointer[ui.Context], typ reflect.Type, active map[any]*rawBinding) {

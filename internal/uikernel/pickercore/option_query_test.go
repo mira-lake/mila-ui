@@ -486,3 +486,43 @@ func TestLargeAlternatingGroupStreamingZeroAlloc(t *testing.T) {
 		t.Fatalf("1000-item alternating-group redraw allocated %.2f times per run, want 0", allocs)
 	}
 }
+
+func TestSelectionMutationsPreserveCallerBackingArray(t *testing.T) {
+	// ToggleID removal + subsequent addition must never overwrite caller snapshot.
+	saved := []string{"a", "b"}
+	afterRemove := ToggleID(saved, "a")
+	if !slices.Equal(saved, []string{"a", "b"}) {
+		t.Fatalf("ToggleID removal mutated caller slice in place: got %q, want [a b]", saved)
+	}
+	if !slices.Equal(afterRemove, []string{"b"}) {
+		t.Fatalf("ToggleID removal result = %q, want [b]", afterRemove)
+	}
+	afterAdd := ToggleID(afterRemove, "c")
+	if !slices.Equal(saved, []string{"a", "b"}) {
+		t.Fatalf("ToggleID add after remove mutated original snapshot: got %q", saved)
+	}
+	if !slices.Equal(afterAdd, []string{"b", "c"}) {
+		t.Fatalf("ToggleID add result = %q, want [b c]", afterAdd)
+	}
+
+	// ToggleID addition into a slice with spare capacity must not clobber tail.
+	backing := []string{"a", "tail"}
+	prefix := backing[:1]
+	added := ToggleID(prefix, "x")
+	if backing[1] != "tail" {
+		t.Fatalf("ToggleID add overwrote spare capacity: backing=%q", backing)
+	}
+	if !slices.Equal(added, []string{"a", "x"}) {
+		t.Fatalf("ToggleID add = %q, want [a x]", added)
+	}
+
+	// RemoveID must not mutate caller backing array.
+	orig := []string{"x", "y", "z"}
+	rem, ok := RemoveID(orig, "x")
+	if !ok || !slices.Equal(rem, []string{"y", "z"}) {
+		t.Fatalf("RemoveID = (%q, %v)", rem, ok)
+	}
+	if !slices.Equal(orig, []string{"x", "y", "z"}) {
+		t.Fatalf("RemoveID mutated caller slice in place: got %q", orig)
+	}
+}

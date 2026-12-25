@@ -258,41 +258,6 @@ func DeliverGroupMove(
 	return true
 }
 
-// observeCommitPaint advances commit verification during the window-layer
-// post-layout observation pass. It cancels gestures when the list becomes
-// unavailable, retires suppressed ready commits without replay, and advances
-// WaitForLayout -> Verify -> Ready. It returns true when the caller should
-// invalidate the view.
-func (d *DragState) observeCommitPaint(p *MoveCommit, verifying, available, valid bool) (invalidate bool) {
-	if d == nil {
-		return false
-	}
-	if !available {
-		d.Cancel()
-		return true
-	}
-	if p == nil || d.Commit != p || p.Phase == PhaseDelivered {
-		return false
-	}
-	if p.Phase == PhaseReady {
-		// Delivery action was suppressed before paint (e.g., late disable or
-		// inert ancestor): retire the commit so re-enabling never replays it.
-		d.Commit = nil
-		return true
-	}
-	if !verifying {
-		// A paint can repeat. Advance to layout verification on the next build.
-		p.Phase = PhaseVerify
-		return true
-	}
-	if !valid {
-		d.Commit = nil
-		return true
-	}
-	p.Phase = PhaseReady
-	return true
-}
-
 // SettleCommitRows seeds per-row FLIP residuals in d after an accepted pointer
 // or keyboard move, guarding non-finite positions and fallback row heights.
 func SettleCommitRows(

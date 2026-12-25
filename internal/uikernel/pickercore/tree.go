@@ -79,9 +79,8 @@ type LiveTreeNodeInfo struct {
 }
 
 // TreeIndex holds a deduplicated, cycle-safe preorder arena of tree nodes and
-// reusable scratch buffers while a tree popup is open. Call Reset when the
-// popup closes or unmounts so host strings and large backing storage are
-// released instead of retained while closed.
+// reusable scratch buffers while a tree popup is open. Discard the index when
+// the popup closes or unmounts so host strings and backing storage are released.
 type TreeIndex struct {
 	Nodes       []IndexedTreeNode
 	ByID        map[string]int
@@ -520,10 +519,10 @@ func (idx *TreeIndex) HasBranchCheckbox(counts []TreeCounts) bool {
 	return false
 }
 
-// ToggleTargets toggles a non-empty list of target IDs against selected. For a
-// single target it adds or removes that ID; for multiple targets it appends any
-// missing target IDs in order, or removes all targets when every target is
-// already selected.
+// ToggleTargets toggles a non-empty list of target IDs against selected without
+// mutating selected's backing array. For a single target it adds or removes
+// that ID; for multiple targets it appends any missing target IDs in order, or
+// removes all targets when every target is already selected.
 func ToggleTargets(selected, targets []string) []string {
 	if len(targets) == 0 {
 		return selected
@@ -535,29 +534,31 @@ func ToggleTargets(selected, targets []string) []string {
 	for _, id := range selected {
 		selectedSet[id] = struct{}{}
 	}
-	initial := len(selected)
+	var out []string
 	for _, target := range targets {
 		if _, ok := selectedSet[target]; !ok {
-			selected = append(selected, target)
+			if out == nil {
+				out = make([]string, len(selected), len(selected)+len(targets))
+				copy(out, selected)
+			}
+			out = append(out, target)
 			selectedSet[target] = struct{}{}
 		}
 	}
-	if len(selected) != initial {
-		return selected
+	if out != nil {
+		return out
 	}
 	remove := make(map[string]struct{}, len(targets))
 	for _, target := range targets {
 		remove[target] = struct{}{}
 	}
-	n := 0
+	out = make([]string, 0, len(selected))
 	for _, id := range selected {
 		if _, drop := remove[id]; !drop {
-			selected[n] = id
-			n++
+			out = append(out, id)
 		}
 	}
-	clear(selected[n:])
-	return selected[:n]
+	return out
 }
 
 // TreeSummaryLabel formats the accessible trigger label and overflow badge text

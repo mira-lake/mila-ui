@@ -1,6 +1,7 @@
 package testkit_test
 
 import (
+	"runtime"
 	"testing"
 	"time"
 
@@ -444,6 +445,49 @@ func TestHarnessFinishCatchesDisposedMemoDuringClose(t *testing.T) {
 	if len(capTB.errors) == 0 {
 		t.Fatal("expected finish() after Close() to catch disposed memo dependency reported during Close")
 	}
+}
+
+func TestHarnessFinishResetsTextSystemUIFamily(t *testing.T) {
+	capTB := &captureTB{TB: t}
+	var cleanups []func()
+	closeTB := &cleanupCaptureTB{
+		captureTB: capTB,
+		onCleanup: func(fn func()) { cleanups = append(cleanups, fn) },
+	}
+	runCleanups := func() {
+		for i := len(cleanups) - 1; i >= 0; i-- {
+			cleanups[i]()
+		}
+		cleanups = nil
+	}
+	defer runCleanups()
+
+	var ctx *ui.Context
+	h := testkit.New(closeTB, func() {
+		ctx = ui.Current()
+		ui.Text("Beta")
+	}, testkit.WithSize(160, 60))
+	sys := ctx.TextSystem()
+	if sys == nil {
+		t.Skip("missing TextSystem")
+	}
+	before := sys.Generation()
+	sys.SetUIFamily("monospace")
+	if sys.Generation() == before {
+		t.Skip("text backend ignores SetUIFamily")
+	}
+	h.Frame()
+
+	runCleanups()
+	if len(capTB.errors) != 0 {
+		t.Fatalf("unexpected harness cleanup errors: %v", capTB.errors)
+	}
+	afterFinish := sys.Generation()
+	sys.SetUIFamily("")
+	if sys.Generation() != afterFinish {
+		t.Fatalf("finish() did not reset TextSystem UI family before pooling (gen %d -> %d)", afterFinish, sys.Generation())
+	}
+	runtime.KeepAlive(h)
 }
 
 type cleanupCaptureTB struct {

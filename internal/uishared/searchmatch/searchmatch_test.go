@@ -2,6 +2,8 @@ package searchmatch
 
 import (
 	"fmt"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -402,5 +404,21 @@ func TestMatchAllStreamsUTF8WithoutAllocation(t *testing.T) {
 		}
 	}); n != 0 {
 		t.Fatalf("MatchAll allocated %g times", n)
+	}
+}
+
+func TestSpansMultibyteWorkspace(t *testing.T) {
+	const count = 1 << 16
+	input := strings.Repeat("界", count)
+	query := Compile("界 界界", ModeTokens)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	spans := query.Spans(input)
+	runtime.ReadMemStats(&after)
+	if len(spans) != 1 || !spans[0].Matched || spans[0].End != len(input) {
+		t.Fatalf("spans=%v", spans)
+	}
+	if n := after.TotalAlloc - before.TotalAlloc; n > 2*count*(strconv.IntSize/8) {
+		t.Fatalf("%d runes allocated %d bytes", count, n)
 	}
 }

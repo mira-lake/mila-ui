@@ -6,22 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
-func isFinite(v float32) bool {
-	return kernelbase.IsFinite32(v)
-}
-
-func clampFloat64To32(v float64) float32 {
-	return kernelbase.Saturate32(v)
-}
-
-func sanitizePositive(v float32) float32 {
-	return kernelbase.ClampNonNeg32(v)
-}
-
-func sanitizeNonNegative(v float32) float32 {
-	return kernelbase.NonNegFinite32(v)
-}
-
 func clampFloat32(v, lo, hi float32) float32 {
 	if !kernelbase.IsFinite32(lo) {
 		lo = 0
@@ -58,8 +42,8 @@ func boundedWidth(proposed, fallback float32) float32 {
 }
 
 func fittedWidth(saved float32, hasSaved bool, minPane, room float32) float32 {
-	minPane = sanitizePositive(minPane)
-	room = sanitizePositive(room)
+	minPane = kernelbase.ClampNonNeg32(minPane)
+	room = kernelbase.ClampNonNeg32(room)
 	if !hasSaved || !(saved >= minPane) {
 		return minPane
 	}
@@ -71,20 +55,20 @@ func fittedWidth(saved float32, hasSaved bool, minPane, room float32) float32 {
 }
 
 func savedOrDefault(saved float32, hasSaved bool, fallback float32) float32 {
-	if !hasSaved || !isFinite(saved) || !(saved > 0) {
+	if !hasSaved || !kernelbase.IsFinite32(saved) || !(saved > 0) {
 		return fallback
 	}
 	return saved
 }
 
 func lerpFloat32(a, b, t float32) float32 {
-	if !isFinite(a) {
+	if !kernelbase.IsFinite32(a) {
 		a = 0
 	}
-	if !isFinite(b) {
+	if !kernelbase.IsFinite32(b) {
 		b = 0
 	}
-	if !isFinite(t) || t <= 0 {
+	if !kernelbase.IsFinite32(t) || t <= 0 {
 		return a
 	}
 	if t >= 1 {
@@ -98,7 +82,7 @@ func lerpFloat32(a, b, t float32) float32 {
 }
 
 func revealFraction(p, from, to float32) float32 {
-	if !isFinite(p) || !isFinite(from) || !isFinite(to) {
+	if !kernelbase.IsFinite32(p) || !kernelbase.IsFinite32(from) || !kernelbase.IsFinite32(to) {
 		return 1
 	}
 	span := float64(to) - float64(from)
@@ -118,10 +102,10 @@ func revealFraction(p, from, to float32) float32 {
 // DividerMetrics computes the minimum pane width and hit/focus gutter width in
 // DIPs from theme spacing and focus-ring metrics.
 func DividerMetrics(minPaneSpace, gripSpace, focusRingOffset, focusRingWidth float32) (minPane, gutter float32) {
-	minPane = sanitizePositive(minPaneSpace)
-	grip := sanitizePositive(gripSpace)
-	off := sanitizeNonNegative(focusRingOffset)
-	ringW := sanitizeNonNegative(focusRingWidth)
+	minPane = kernelbase.ClampNonNeg32(minPaneSpace)
+	grip := kernelbase.ClampNonNeg32(gripSpace)
+	off := kernelbase.NonNegFinite32(focusRingOffset)
+	ringW := kernelbase.NonNegFinite32(focusRingWidth)
 	rawGutter := float64(grip) + 2*(float64(off)+float64(ringW))
 	return minPane, clampGutter(rawGutter, minPane)
 }

@@ -326,6 +326,16 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 					ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceInline)).Children(func() {
 						presetButton := func(info uitheme.PresetInfo, label string) {
 							active := func() bool { return tryOnActive(tokens.Get(), info) }
+							checked := func() bool {
+								o := opts.Get()
+								return (info.Mode == uitheme.AppearanceLight && o.LightPreset == info.ID) ||
+									(info.Mode == uitheme.AppearanceDark && o.Mode != uitheme.AppearanceBlack && o.DarkPreset == info.ID) ||
+									(info.Mode == uitheme.AppearanceBlack && active())
+							}
+							const (
+								checkedPadX = float32(8)
+								iconReserve = (uitheme.IconSmall + uitheme.SpaceMicro) / 2
+							)
 							key := string(info.Mode) + "-preset-" + foundationPresetKey(info.ID)
 							if info.Mode == uitheme.AppearanceBlack {
 								key = "preset-oled"
@@ -338,16 +348,23 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 							}, func(v button.Variant) {
 								button.Button(label, button.Options{
 									Icon: func() *ui.SVG {
-										o := opts.Get()
-										if (info.Mode == uitheme.AppearanceLight && o.LightPreset == info.ID) ||
-											(info.Mode == uitheme.AppearanceDark && o.Mode != uitheme.AppearanceBlack && o.DarkPreset == info.ID) ||
-											(info.Mode == uitheme.AppearanceBlack && active()) {
+										if checked() {
 											return icons.Check()
 										}
 										return nil
 									},
 									Style: button.Style{Size: button.Small, Variant: v},
-								}).Key(key).Style(style.Padding(0, 8)).Label(heading + " · " + label).OnClick(func() { s.useTryOnPreset(info) })
+								}).Key(key).Style(
+									style.Gap(uitheme.SpaceMicro),
+									style.Dynamic(func() style.Attr {
+										if checked() {
+											return style.Padding(0, checkedPadX)
+										}
+										// Reserve the leading check-icon width symmetrically so
+										// switching presets never shifts sibling button targets.
+										return style.Padding(0, checkedPadX+iconReserve)
+									}),
+								).Label(heading + " · " + label).OnClick(func() { s.useTryOnPreset(info) })
 							})
 						}
 						for _, info := range foundationPresetsFor(section.mode) {

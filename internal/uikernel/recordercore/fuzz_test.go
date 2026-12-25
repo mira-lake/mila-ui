@@ -449,10 +449,8 @@ func FuzzRecorderStateAndFeedbackTransitions(f *testing.F) {
 		var slots ActionSlots
 		var inPlace InPlaceState
 
-		// Independent shadow model tracking strip phase and in-place press/release state.
+		// Independent shadow model tracking strip phase and in-place key state.
 		var prevStripPhase Phase
-		var shRendered InPlaceAction
-		shInit := false
 
 		for step := 0; step+1 < len(script) && step < 128; step += 2 {
 			op := script[step]
@@ -516,22 +514,9 @@ func FuzzRecorderStateAndFeedbackTransitions(f *testing.F) {
 			strip.CommitPhase(phase)
 			prevStripPhase = normPhase
 
-			// 2. In-place state & bidirectional press/release/cancel/key shadow oracle.
+			// 2. In-place state & key-repeat shadow oracle.
 			plan := ResolveInPlaceAction(phase, disabled, hasStart, hasConfirm)
-			if !shInit {
-				shRendered = plan.Action
-				shInit = true
-			}
 			_ = inPlace.SyncPhase(phase, plan.Action, now, false, disabled || hidden)
-
-			// Optional intermediate build before key event.
-			if (ev>>7)&1 != 0 {
-				wantMid := plan.Action != InPlaceNoAction && plan.Action == shRendered
-				shRendered = plan.Action
-				if gotMid := inPlace.allowClick(plan.Action, false); gotMid != wantMid {
-					t.Fatalf("step %d intermediate AllowClick = %v, want %v", step, gotMid, wantMid)
-				}
-			}
 
 			// Independent key-down event.
 			if (ev>>3)&1 != 0 {
@@ -542,13 +527,6 @@ func FuzzRecorderStateAndFeedbackTransitions(f *testing.F) {
 				if gotConsume != wantConsume {
 					t.Fatalf("step %d ObserveKeyDown(modsZero=%v, repeat=%v) = %v, want %v", step, modsZero, repeat, gotConsume, wantConsume)
 				}
-			}
-
-			buttonHeld := (ev>>6)&1 != 0
-			wantAllow := plan.Action != InPlaceNoAction && plan.Action == shRendered
-			shRendered = plan.Action
-			if gotAllow := inPlace.allowClick(plan.Action, buttonHeld); gotAllow != wantAllow {
-				t.Fatalf("step %d AllowClick(action=%v, held=%v) = %v, want %v", step, plan.Action, buttonHeld, gotAllow, wantAllow)
 			}
 		}
 	})

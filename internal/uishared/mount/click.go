@@ -29,6 +29,7 @@ const (
 
 // BindGuardedClick guards a child click against secondary-button capture steal,
 // synchronous disable during press focus, and mid-press input suppression.
+// It leaves el.ObserveInput free. Mount nested controls above the observer.
 // Hosts placing a sibling PassThrough(false) overlay over el should gate
 // overlay-suppressed input through allow or a shared ancestor observer.
 func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
@@ -65,15 +66,29 @@ func bindGuardedClick(el ui.Element, mode clickMode, allow func() bool, onClick 
 // BindAvailableClick cancels a pending press if the control becomes unavailable
 // while its native Disabled property remains under the caller's control.
 func BindAvailableClick(el ui.Element, unavailable func() bool, onClick func()) {
+	bindAvailableClick(el, focusClick, unavailable, unavailable, onClick)
+}
+
+// BindAvailableRootClick guards a leaf action whose row may move focus
+// during the press. The action must still receive the release.
+func BindAvailableRootClick(el ui.Element, unavailable ui.Reader[bool], onClick func()) {
+	if readers.IsNil(unavailable) {
+		bindGuardedClick(el, rootClick, nil, onClick)
+		return
+	}
+	bindAvailableClick(el, rootClick, unavailable.Get, unavailable.Peek, onClick)
+}
+
+func bindAvailableClick(el ui.Element, mode clickMode, read, unavailable func() bool, onClick func()) {
 	if !el.Valid() || onClick == nil {
 		return
 	}
 	if unavailable == nil {
-		bindGuardedClick(el, focusClick, nil, onClick)
+		bindGuardedClick(el, mode, nil, onClick)
 		return
 	}
-	guard := newPressGuard(el, focusClick, nil, unavailable)
-	ui.Watch(unavailable, func(off, _ bool) {
+	guard := newPressGuard(el, mode, nil, unavailable)
+	ui.Watch(read, func(off, _ bool) {
 		if off {
 			guard.pointer.active = false
 			guard.space.active = false

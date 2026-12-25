@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -127,11 +128,37 @@ func evaluateCountRatchet(def ratchetRuleDef, actual map[string]int, details map
 	return regressions, improvements
 }
 
+// tightenRatchetRule computes the next ratchet rule definition for -update-ratchet.
+// It only permits downward tightening (or removing zeroed packages) and refuses
+// any package count that exceeds its existing ceiling.
+func tightenRatchetRule(def ratchetRuleDef, actual map[string]int, details map[string][]string) (ratchetRuleDef, []string) {
+	cleaned := nonZeroCounts(actual)
+	regressions, _ := evaluateCountRatchet(def, cleaned, details)
+	if len(regressions) > 0 {
+		return def, regressions
+	}
+	return ratchetRuleDef{Packages: cleaned}, nil
+}
+
+// staleRatchetPackages returns sorted package keys in def.Packages whose
+// directories no longer exist under root.
+func staleRatchetPackages(root string, def ratchetRuleDef) []string {
+	var stale []string
+	for _, pkg := range mergeSortedKeys(def.Packages, nil) {
+		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(pkg)))
+		if err != nil || !info.IsDir() {
+			stale = append(stale, pkg)
+		}
+	}
+	return stale
+}
+
 // checkCountRatchet enforces a JSON-backed count ratchet rule from
 // ratchet_baseline.json. Locked-zero rules fail unconditionally on any positive
-// count; non-locked rules fail on regressions (got > max) and log tightening
-// hints when counts drop below max. Passing -update-ratchet updates non-locked
-// baselines with the measured counts.
+// count; non-locked rules fail on regressions (got > max), reject stale baseline
+// package directories that no longer exist on disk, and log tightening hints
+// when counts drop below max. Passing -update-ratchet lowers non-locked
+// baselines to measured counts while refusing upward regressions.
 func checkCountRatchet(t testing.TB, rule string, actual map[string]int, details map[string][]string) {
 	t.Helper()
 	ratchetMu.Lock()
@@ -153,12 +180,20 @@ func checkCountRatchet(t testing.TB, rule string, actual map[string]int, details
 	}
 
 	if *updateRatchet {
-		nextDef := ratchetRuleDef{Packages: cleaned}
+		nextDef, regressions := tightenRatchetRule(def, cleaned, details)
+		if len(regressions) > 0 {
+			t.Errorf("ratchet %q update refused upward regressions:\n  %s", rule, strings.Join(regressions, "\n  "))
+			return
+		}
 		baseline.Rules[rule] = nextDef
 		if err := saveRatchetBaselineTo(ratchetBaselineFile, baseline); err != nil {
 			t.Fatalf("write %s: %v", ratchetBaselineFile, err)
 		}
 		return
+	}
+
+	if stale := staleRatchetPackages("../..", def); len(stale) > 0 {
+		t.Errorf("ratchet %q contains stale package paths missing on disk: %s", rule, strings.Join(stale, ", "))
 	}
 
 	regressions, improvements := evaluateCountRatchet(def, cleaned, details)
@@ -210,6 +245,30 @@ func TestRatchetEngineBehavior(t *testing.T) {
 		regZero, impZero := evaluateCountRatchet(def, nil, nil)
 		if len(regZero) != 0 || len(impZero) != 0 {
 			t.Fatalf("locked_zero with 0 count produced reg=%v imp=%v", regZero, impZero)
+		}
+	})
+
+	t.Run("update refuses upward regressions and allows tightening", func(t *testing.T) {
+		def := ratchetRuleDef{Packages: map[string]int{"ui/alpha": 2, "ui/beta": 1}}
+		next, reg := tightenRatchetRule(def, map[string]int{"ui/alpha": 3}, details)
+		if len(reg) != 1 || next.Packages["ui/alpha"] != 2 {
+			t.Fatalf("expected upward update refusal, got next=%v reg=%v", next, reg)
+		}
+		next, reg = tightenRatchetRule(def, map[string]int{"ui/alpha": 1}, details)
+		if len(reg) != 0 || next.Packages["ui/alpha"] != 1 || len(next.Packages) != 1 {
+			t.Fatalf("expected clean tightening to ui/alpha=1, got next=%v reg=%v", next, reg)
+		}
+	})
+
+	t.Run("stale package detection flags missing directories", func(t *testing.T) {
+		root := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "ui", "alpha"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		def := ratchetRuleDef{Packages: map[string]int{"ui/alpha": 1, "ui/removed": 1}}
+		stale := staleRatchetPackages(root, def)
+		if !slices.Equal(stale, []string{"ui/removed"}) {
+			t.Fatalf("stale packages = %v, want [ui/removed]", stale)
 		}
 	})
 }

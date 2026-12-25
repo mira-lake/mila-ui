@@ -61,7 +61,6 @@ type morphMotionState struct {
 	lastAt        time.Time
 	dur           time.Duration
 	animating     bool
-	disabled      bool
 	explicitColor s.Color
 	checkColor    s.Color
 }
@@ -296,7 +295,7 @@ func mountMorph(variant MorphVariant, readActive func() bool, initActive bool, o
 		winAct := next.winActive
 
 		target := morphTarget(active)
-		instant := !iv || red || c.Instant() || hid || !winAct || st.disabled
+		instant := !iv || red || c.Instant() || hid || !winAct
 		if instant {
 			if st.animating || active != st.active {
 				st.active = active
@@ -338,7 +337,6 @@ func mountMorph(variant MorphVariant, readActive func() bool, initActive bool, o
 
 	return box.Draw(func(p *ui.Painter, r ui.Rect) {
 		disabled := p.Disabled()
-		st.disabled = disabled
 		ink := resolveMorphInk(p, st.explicitColor)
 		if !st.animating {
 			paintMorphRecipe(p, r, st.variant, st.to, ink, st.checkColor, strokeW)

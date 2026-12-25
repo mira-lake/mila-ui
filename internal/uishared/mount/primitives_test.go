@@ -58,7 +58,7 @@ func TestHelpersSingleArgPropBindings(t *testing.T) {
 	}
 }
 
-func TestBindBusyFocusShieldAndCallerDisabledPreservation(t *testing.T) {
+func TestBindLockoutFocusShieldAndCallerDisabledPreservation(t *testing.T) {
 	ui.TakeTurn(t)
 	busy := ui.NewSignal(false)
 	callerDis := ui.NewSignal(false)
@@ -75,7 +75,7 @@ func TestBindBusyFocusShieldAndCallerDisabledPreservation(t *testing.T) {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(8), s.Gap(8)).Children(func() {
 			// Nil busy installs zero bindings.
 			noop := ui.ButtonBase().Label("Noop").Style(s.Size(60, 24))
-			bindBusy(noop, nil, prop.True)
+			BindLockout(noop, nil, nil, prop.True)
 
 			parent := ui.ButtonBase().Label("Parent").Style(s.Size(100, 40)).OnClick(func() {
 				parentClicks++
@@ -91,21 +91,21 @@ func TestBindBusyFocusShieldAndCallerDisabledPreservation(t *testing.T) {
 						}
 						return false
 					})
-				bindBusy(btn, busy.Get, prop.True, ui.KeyDown)
+				BindLockout(btn, busy.Get, busy.Get, prop.True, ui.KeyDown)
 			})
 
 			noTabBtn = ui.ButtonBase().Label("NoTab").TabStop(false).Style(s.Size(60, 24))
-			bindBusy(noTabBtn, busy.Get, nil)
+			BindLockout(noTabBtn, busy.Get, busy.Get, nil)
 
 			staticBusyEl = ui.ButtonBase().Label("StaticBusy").Style(s.Size(60, 24))
-			bindBusy(staticBusyEl, prop.True, prop.True)
+			BindLockout(staticBusyEl, prop.True, prop.True, prop.True)
 		})
 	}, 160, 180)
 	t.Cleanup(tt.Close)
 	tt.Frame()
 
 	if got := tt.StaticEffects(); len(got) != 0 {
-		t.Fatalf("BindBusy(prop.True) triggered static effects: %v", got)
+		t.Fatalf("BindLockout(prop.True) triggered static effects: %v", got)
 	}
 
 	// Enabled + not busy: click and extra key work.
@@ -121,7 +121,7 @@ func TestBindBusyFocusShieldAndCallerDisabledPreservation(t *testing.T) {
 	busy.Set(true)
 	tt.Frame()
 	if btn.Focused() {
-		t.Fatal("BindBusy did not blur focused element when becoming busy")
+		t.Fatal("BindLockout did not blur focused element when becoming busy")
 	}
 	tt.ClickAt(btn.Bounds().Center())
 	tt.Frame()
@@ -129,14 +129,14 @@ func TestBindBusyFocusShieldAndCallerDisabledPreservation(t *testing.T) {
 		t.Fatalf("busy click leaked: btnClicks=%d parentClicks=%d", btnClicks, parentClicks)
 	}
 
-	// Caller's .Disabled(true) MUST survive busy true -> false (BindBusy never writes .Disabled).
+	// Caller's .Disabled(true) MUST survive busy true -> false (BindLockout never writes .Disabled).
 	callerDis.Set(true)
 	busy.Set(false)
 	tt.Frame()
 	tt.ClickAt(btn.Bounds().Center())
 	tt.Frame()
 	if btnClicks != 1 {
-		t.Fatalf("caller Disabled(true) was unlocked by BindBusy exit: btnClicks=%d", btnClicks)
+		t.Fatalf("caller Disabled(true) was unlocked by BindLockout exit: btnClicks=%d", btnClicks)
 	}
 
 	// Re-enabling caller Disabled restores clickability.
@@ -153,7 +153,7 @@ func TestBindBusyFocusShieldAndCallerDisabledPreservation(t *testing.T) {
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
 		if noTabBtn.Focused() {
-			t.Fatal("BindBusy exit promoted a TabStop(false) control into Tab order")
+			t.Fatal("BindLockout exit promoted a TabStop(false) control into Tab order")
 		}
 	}
 }
@@ -332,5 +332,95 @@ func TestAfterFirstLayoutRestoreDisclosureForStringsAndFrameWake(t *testing.T) {
 	tt.Advance(20 * time.Millisecond)
 	if wakeCalls != 1 {
 		t.Fatalf("canceled NewFrameWake fired: wakeCalls = %d", wakeCalls)
+	}
+}
+
+func TestBindLockoutPreservesDisabledSetDuringRelease(t *testing.T) {
+	busy, disabled := ui.NewSignal(false), ui.NewSignal(false)
+	var button ui.Element
+	clicks := 0
+	tt := newTester(t, func() {
+		button = ui.ButtonBase().Style(s.Size(60, 28)).Disabled(disabled).OnClick(func() { clicks++ })
+		button.OnPointer(func(ev ui.PointerEvent) {
+			if (ev.Kind == ui.PointerRelease || ev.Kind == ui.PointerCancel) && busy.Peek() {
+				disabled.Set(true)
+			}
+		})
+		BindLockout(button, busy.Get, busy.Get, prop.True)
+	})
+	pt := button.Bounds().Center()
+	tt.Press(pt, 0)
+	busy.Set(true)
+	ui.Flush()
+	tt.Release(pt)
+	busy.Set(false)
+	tt.Frame()
+	tt.ClickAt(pt)
+	if !disabled.Peek() || clicks != 0 {
+		t.Fatalf("disabled=%v clicks=%d after lockout", disabled.Peek(), clicks)
+	}
+	disabled.Set(false)
+	tt.Frame()
+	tt.ClickAt(pt)
+	if clicks != 1 {
+		t.Fatalf("re-enabled clicks=%d", clicks)
+	}
+}
+
+func TestLockoutCancelsAfterPressHandlers(t *testing.T) {
+	var b ui.Element
+	var before, after []ui.PointerEventKind
+	clicks := 0
+	tt := newTester(t, func() {
+		ui.Row().Style(s.Padding(12)).Children(func() {
+			b = ui.ButtonBase().Style(s.Size(60, 28), s.HitSlop(8)).OnClick(func() { clicks++ })
+			b.OnPointer(func(ev ui.PointerEvent) { before = append(before, ev.Kind) })
+			BindLockout(b, prop.True, nil, prop.True)
+			b.OnPointer(func(ev ui.PointerEvent) { after = append(after, ev.Kind) })
+		})
+	})
+	tt.ClickAt(ui.Point{X: b.Bounds().X - 3, Y: b.Bounds().Center().Y})
+	want := []ui.PointerEventKind{ui.PointerPress, ui.PointerCancel}
+	if clicks != 0 || !slices.Equal(before, want) || !slices.Equal(after, want) {
+		t.Fatalf("before=%v after=%v want=%v clicks=%d", before, after, want, clicks)
+	}
+}
+
+func TestLockoutForgetsConsumedMenuPress(t *testing.T) {
+	open, busy := ui.NewSignal(false), ui.NewSignal(false)
+	var trigger, child ui.Element
+	presses, cancels := 0, 0
+	tt := newTester(t, func() {
+		menu := ui.MenuBase(open)
+		trigger = menu.Trigger.Style(s.Size(72, 32))
+		trigger.Children(func() {
+			child = ui.ButtonBase().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(15)).OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerPress {
+					presses++
+				}
+				if ev.Kind == ui.PointerCancel {
+					cancels++
+				}
+			})
+		})
+		BindLockout(trigger, busy.Get, nil, prop.True)
+		menu.Popup(func(ui.Element) { menu.Item().Style(s.Size(70, 24)) })
+	})
+	tt.ClickAt(trigger.Bounds().Center())
+	if !open.Peek() {
+		t.Fatal("menu did not consume the press")
+	}
+	open.Set(false)
+	tt.Frame()
+	busy.Set(true)
+	tt.Frame()
+	busy.Set(false)
+	tt.Frame()
+	tt.Press(child.Bounds().Center(), 0)
+	busy.Set(true)
+	tt.Frame()
+	tt.Release(child.Bounds().Center())
+	if presses != 1 || cancels != 0 {
+		t.Fatalf("later child presses=%d cancels=%d", presses, cancels)
 	}
 }

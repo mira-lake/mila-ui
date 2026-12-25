@@ -138,15 +138,32 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 	}
 
 	var (
-		blocked bool
-		clicks  int
+		blocked    bool
+		blockedGen uint64
+		clicks     int
+		clickGen   uint64
 
 		ptrActive, ptrReleased, ptrFocused bool
 		ptrSerial, ptrFlips                uint64
 
-		spaceActive, spaceFocused bool
-		spaceSerial, spaceFlips   uint64
+		spaceDown, spaceActive, spaceFocused bool
+		spaceSerial, spaceFlips              uint64
 	)
+
+	clearBlocked := func() {
+		blockedGen++
+		blocked = false
+	}
+	rejectRelease := func() {
+		blockedGen++
+		gen := blockedGen
+		blocked = true
+		c.Post(func() {
+			if alive && blockedGen == gen {
+				blocked = false
+			}
+		})
+	}
 
 	el.ObserveInput(func(ev ui.InputEvent) {
 		if !alive {
@@ -158,8 +175,9 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 				ptrReleased = true
 			}
 		case ui.InputKeyDown:
-			blocked = false
+			clearBlocked()
 			if ev.Key == ui.KeySpace && !ev.Repeat && ui.Untrack(el.Focused) {
+				spaceDown = true
 				spaceActive = !unavailable()
 				spaceFocused = true
 				spaceFlips = v.disFlips
@@ -167,17 +185,18 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 			}
 		case ui.InputKeyUp:
 			if ev.Key == ui.KeySpace {
-				blocked = false
-				if spaceActive {
-					ok := !unavailable() &&
+				clearBlocked()
+				if spaceDown {
+					ok := spaceActive &&
+						!unavailable() &&
 						spaceSerial == currentSerial() &&
 						spaceFlips == v.disFlips &&
 						(!spaceFocused || ui.Untrack(el.Focused))
 					if !ok {
-						blocked = true
-						c.Post(func() { blocked = false })
+						rejectRelease()
 					}
 				}
+				spaceDown = false
 				spaceActive = false
 			}
 		}
@@ -189,7 +208,7 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 		}
 		switch ev.Kind {
 		case ui.PointerPress:
-			blocked = false
+			clearBlocked()
 			ptrActive = false
 			ptrReleased = false
 			if ev.Button == 0 {
@@ -200,6 +219,8 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 			}
 		case ui.PointerRelease:
 			if ev.Button == 0 {
+				clickGen++
+				cg := clickGen
 				clicks = ev.Clicks
 				ok := ptrActive && ptrReleased &&
 					!unavailable() &&
@@ -207,23 +228,26 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 					ptrFlips == v.disFlips &&
 					(!ptrFocused || ui.Untrack(el.Focused))
 				if !ok {
-					blocked = true
-					c.Post(func() { blocked = false })
+					rejectRelease()
 				}
-				c.Post(func() { clicks = 0 })
+				c.Post(func() {
+					if alive && clickGen == cg {
+						clicks = 0
+					}
+				})
 			}
 			ptrActive = false
 			ptrReleased = false
 		case ui.PointerCancel:
 			ptrActive = false
 			ptrReleased = false
-			blocked = false
+			clearBlocked()
 		}
 	}).OnClick(func() {
 		count := clicks
 		clicks = 0
 		wasBlocked := blocked
-		blocked = false
+		clearBlocked()
 		if !alive || wasBlocked {
 			return
 		}
