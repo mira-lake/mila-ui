@@ -141,7 +141,7 @@ func renderRecorderView(st *recorderController) {
 			OnHover(func(in bool) { barHovered.Set(in) })
 
 		bar.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if st.o.Compact || !triggerFocused.Peek() || st.isUnavailable() || !st.winActive.Peek() || p.Disabled() {
+			if st.o.Compact || !triggerFocused.Peek() || st.isPaintUnavailable(p) || !st.winActive.Peek() {
 				return
 			}
 			tok := paintutil.PaintTokens(st.tokReader.Peek(), p.Theme())
@@ -372,7 +372,7 @@ func renderRecorderView(st *recorderController) {
 			st.trigger = trigger
 
 			trigger.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if !st.o.Compact || !triggerFocused.Peek() || st.isUnavailable() || !st.winActive.Peek() || p.Disabled() {
+				if !st.o.Compact || !triggerFocused.Peek() || st.isPaintUnavailable(p) || !st.winActive.Peek() {
 					return
 				}
 				tok := paintutil.PaintTokens(st.tokReader.Peek(), p.Theme())
@@ -409,7 +409,7 @@ func renderRecorderView(st *recorderController) {
 				trigger.Focus()
 				c.Announce(i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutRecordingAnnounce", nil))
 			})
-			bar.ObserveInput(func(ev ui.InputEvent) {
+			mount.ObserveInput(bar, func(ev ui.InputEvent) {
 				if ui.Untrack(trigger.Focused) {
 					st.observeInput(ev)
 				}
@@ -587,8 +587,8 @@ func renderRecorderTriggerBody(
 						emphasis := paintutil.Color(p.Theme(), tok.Action.InlineText)
 						recNow := st.mountedState != nil && st.mountedState.recordingPeek()
 						visible := paintutil.VisibleOverlap(r, p.Visible())
-						active := dotAlive && recNow && !p.Disabled() && !st.isUnavailable() &&
-							!st.reduced.Peek() && !c.Instant() && !st.winHidden.Peek() && st.winActive.Peek() && visible
+						active := dotAlive && recNow && !st.isPaintUnavailable(p) &&
+							!st.reduced.Peek() && !c.Instant() && st.winActive.Peek() && visible
 
 						alpha := float32(1)
 						if active {

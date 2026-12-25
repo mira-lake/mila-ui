@@ -178,3 +178,58 @@ func TestClusterDisabledLayersAndContract(t *testing.T) {
 		Fires: func() int { return toggles },
 	})
 }
+
+func TestClusterDisabledStopsPulsingOverlayAndResumesOnReopen(t *testing.T) {
+	for _, mode := range []string{"chained", "ancestor"} {
+		t.Run(mode, func(t *testing.T) {
+			open := ui.NewSignal(true)
+			disabled := ui.NewSignal(false)
+			items := []actioncluster.Item{
+				{ID: "sync", Label: "Sync", Status: actioncluster.StatusSuccess, Pulse: true},
+			}
+			h := testkit.New(t, func() {
+				box := ui.Box().Style(fillCenter())
+				if mode == "ancestor" {
+					box.Disabled(disabled)
+				}
+				box.Children(func() {
+					el := actioncluster.Cluster(open, items, actioncluster.Options{
+						Label:      prop.Str("Open"),
+						CloseLabel: prop.Str("Close"),
+					})
+					if mode == "chained" {
+						el.Disabled(disabled)
+					}
+				})
+			}, testkit.WithSize(480, 360))
+			h.Advance(400 * time.Millisecond)
+			if !open.Peek() || (!h.Animating() && !h.FrameRequested() && h.Timers() == 0) {
+				t.Fatalf("expected active pulsing overlay: open=%v anim=%v req=%v timers=%d",
+					open.Peek(), h.Animating(), h.FrameRequested(), h.Timers())
+			}
+
+			disabled.Set(true)
+			h.SettleFrames(2)
+			if open.Peek() || h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+				t.Fatalf("disabled trigger left overlay or pulse active: open=%v anim=%v req=%v timers=%d",
+					open.Peek(), h.Animating(), h.FrameRequested(), h.Timers())
+			}
+			before := h.Stats().Frames
+			h.Advance(time.Second)
+			if h.Stats().Frames != before {
+				t.Fatalf("disabled cluster scheduled %d extra frames", h.Stats().Frames-before)
+			}
+
+			disabled.Set(false)
+			h.Frame()
+			if err := h.Click("Open"); err != nil {
+				t.Fatal(err)
+			}
+			h.Advance(400 * time.Millisecond)
+			if !open.Peek() || (!h.Animating() && !h.FrameRequested() && h.Timers() == 0) {
+				t.Fatalf("reopened cluster did not resume pulse: open=%v anim=%v req=%v timers=%d",
+					open.Peek(), h.Animating(), h.FrameRequested(), h.Timers())
+			}
+		})
+	}
+}

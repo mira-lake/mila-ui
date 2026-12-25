@@ -302,3 +302,46 @@ func TestScrolledSubNavDeckStopsWhilePanelRemainsVisible(t *testing.T) {
 		t.Fatalf("returning to navigation: tab=%+v scroll=%.1f anim=%t frame=%t", tab, scroll.Y(), h.Animating(), h.FrameRequested())
 	}
 }
+
+func TestSubNavDisabledResizeDoesNotStartPillMotion(t *testing.T) {
+	host := newMotionHost()
+	items := []settings.SubNavItem{{ID: "one", Label: "General"}, {ID: "two", Label: "Appearance"}}
+	active := ui.NewSignal(items[0].ID)
+	tok := theme.Resolve(theme.AppearanceBlack, false)
+	edge := tok.Selection.Border
+	outline := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: edge.A}
+	h := testkit.New(t, func() {
+		host.build(func() {
+			settings.SubNavLayout(active, items, settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, nil)
+		})
+	}, testkit.WithSize(360, 180), testkit.WithMode(theme.AppearanceBlack))
+	h.SettleFrames(2)
+
+	host.disabled.Set(true)
+	h.SettleFrames(2)
+	for _, w := range []float32{480, 300, 420} {
+		h.Resize(w, 180)
+		if h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+			t.Fatalf("disabled resize to %.0f scheduled pill motion: anim=%v req=%v timers=%d",
+				w, h.Animating(), h.FrameRequested(), h.Timers())
+		}
+	}
+
+	host.disabled.Set(false)
+	h.SettleFrames(2)
+	tab := h.MustAccessByRole(ui.RoleTab, items[0].Label)
+	if pixel := h.Image().RGBAAt(int(tab.Bounds.X+tab.Bounds.W/2), int(tab.Bounds.Y)); pixel != outline || h.Animating() || h.FrameRequested() {
+		t.Fatalf("re-enabled pill after disabled resize: outline=%v want %v anim=%v req=%v",
+			pixel, outline, h.Animating(), h.FrameRequested())
+	}
+
+	active.Set(items[1].ID)
+	h.Frame()
+	if !h.Animating() && !h.FrameRequested() {
+		t.Fatal("selection after re-enable did not animate pill")
+	}
+	h.Advance(time.Second)
+	if h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("pill did not settle: anim=%v req=%v timers=%d", h.Animating(), h.FrameRequested(), h.Timers())
+	}
+}
