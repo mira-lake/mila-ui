@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/skeleton"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -136,18 +135,17 @@ func skeletonComposition(index int, style skeleton.Style, compact bool) {
 }
 
 func skeletonLoaded() {
-	locale := ui.Current().Locale()
 	ui.Row().Style(s.Width(s.Fill), s.Height(84), s.Align(s.Center), s.Gap(12)).Children(func() {
 		ui.Box().Style(s.Width(40), s.Height(40), s.NoShrink(true), s.Radius(20), s.Background(s.Palette.SurfaceHover), s.Align(s.Center), s.Justify(s.Center)).Children(func() { ui.Text("Q").Style(s.FontWeight(600)) })
 		ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(6)).Children(func() {
-			ui.Text(skeletonCopy(locale, "ContentTitle")).Style(s.FontSize(16), s.FontWeight(600))
-			ui.Text(skeletonCopy(locale, "ContentBody")).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+			ui.Text(liveText(skeletonCopy, "ContentTitle")).Style(s.FontSize(16), s.FontWeight(600))
+			ui.Text(liveText(skeletonCopy, "ContentBody")).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 		})
 	})
 }
 
 func renderSkeleton(index int, d *skeletonDemo, compact bool) {
-	label := skeletonCopy(ui.Current().Locale(), "Loading")
+	label := liveText(skeletonCopy, "Loading")
 	if compact {
 		skeleton.Group(label, func() { skeletonComposition(index, skeleton.Style{Animation: skeleton.Static}, true) })
 		return
@@ -186,7 +184,6 @@ func (st *State) skeletonSections(index int) documentDetail {
 				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(previewMax), s.MinWidth(0)).Children(func() { renderSkeleton(index, d, false) })
 			},
 			Settings: func() {
-				locale := ui.Current().Locale()
 				button.ActionGroup().Children(func() {
 					for animation := range 3 {
 						animation := animation
@@ -197,13 +194,13 @@ func (st *State) skeletonSections(index int) documentDetail {
 							return button.Quiet
 						}
 						ui.DynamicOn(variant, func(v button.Variant) {
-							button.Button(skeletonCopy(locale, fmt.Sprintf("Animation%d", animation)), button.Options{Style: button.Style{Variant: v, Size: button.Small}}).OnClick(func() { d.animation.Set(uint8(skeleton.Animation(animation))) })
+							button.Button(liveText(skeletonCopy, fmt.Sprintf("Animation%d", animation)), button.Options{Style: button.Style{Variant: v, Size: button.Small}}).OnClick(func() { d.animation.Set(uint8(skeleton.Animation(animation))) })
 						})
 					}
 				})
-				checkbox.Checkbox(d.reduced, checkbox.Options{Label: prop.Str(skeletonCopy(locale, "Reduced"))})
+				checkbox.Checkbox(d.reduced, checkbox.Options{Label: liveText(skeletonCopy, "Reduced")})
 				if index == 7 {
-					checkbox.Checkbox(d.loaded, checkbox.Options{Label: prop.Str(skeletonCopy(locale, "Loaded"))})
+					checkbox.Checkbox(d.loaded, checkbox.Options{Label: liveText(skeletonCopy, "Loaded")})
 				}
 			},
 		}},

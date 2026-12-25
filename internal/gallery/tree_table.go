@@ -26,6 +26,10 @@ func treeTableCopy(locale, key string, args ...map[string]any) string {
 	return galleryText(locale, "treeTable"+key, args...)
 }
 
+func treeTableText(key string) func() string {
+	return func() string { return treeTableCopy(ui.Current().Locale(), key) }
+}
+
 type treeResource struct {
 	ID, Name, Owner    string
 	Resources, Monthly int
@@ -172,41 +176,46 @@ func (d *treeTableDemo) compare(column, a, b string) int {
 func renderTreeTable(index int, d *treeTableDemo, compact bool) {
 	c := ui.Current()
 	tok := theme.TokensOf()
-	locale := c.Locale()
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-			ui.Text(treeTableCopy(locale, "Caption")).Style(paintutil.BodySize(tok), style.FontWeight(600))
+			ui.Text(treeTableText("Caption")).Style(paintutil.BodySize(tok), style.FontWeight(600))
 			ui.Box().Style(style.Grow(1))
 			if !compact {
-				button.StyleButton(ui.Button(treeTableCopy(locale, "ResetSort")), button.Style{Size: button.Small}).Disabled(func() bool { return d.Model.Sort().Column == "" }).OnClick(func() { d.Model.SetSort(ui.SortOrder{}) })
+				button.StyleButton(ui.Button(treeTableText("ResetSort")), button.Style{Size: button.Small}).Disabled(func() bool { return d.Model.Sort().Column == "" }).OnClick(func() { d.Model.SetSort(ui.SortOrder{}) })
 
-				button.StyleButton(ui.Button(treeTableCopy(locale, "ExpandLoaded")), button.Style{Size: button.Small}).OnClick(d.Model.ExpandLoaded)
+				button.StyleButton(ui.Button(treeTableText("ExpandLoaded")), button.Style{Size: button.Small}).OnClick(d.Model.ExpandLoaded)
 
-				button.StyleButton(ui.Button(treeTableCopy(locale, "CollapseAll")), button.Style{Size: button.Small}).OnClick(d.Model.CollapseAll)
+				button.StyleButton(ui.Button(treeTableText("CollapseAll")), button.Style{Size: button.Small}).OnClick(d.Model.CollapseAll)
 			}
 		})
-		resources := ui.TableColumn{ID: "resources", Title: treeTableCopy(locale, "Resources"), Width: 110, MinWidth: 90, Align: style.End, Sortable: true}
-		monthly := ui.TableColumn{ID: "monthly", Title: treeTableCopy(locale, "Monthly"), Width: 130, MinWidth: 110, Align: style.End, Sortable: true}
-		if _, lang, _ := galleryCatalog.Message(locale, "treeTableResources"); lang == "en" {
-			resources.Width, resources.MinWidth = 168, 140
-			monthly.Width, monthly.MinWidth = 152, 128
-		}
-		columns := []ui.TableColumn{
-			{ID: "name", Title: treeTableCopy(locale, "Name"), MinWidth: 300, Sortable: true},
-			{ID: "owner", Title: treeTableCopy(locale, "Owner"), Width: 140, MinWidth: 110, Sortable: true},
-			resources, monthly,
-		}
 		height := float32(480)
 		if compact {
 			height = 220
 		}
+		type treeCfg struct {
+			chevronOnly bool
+			locale      string
+		}
 		galleryWithReduced(d.Reduced, func() {
-			ui.DynamicOn(d.ChevronOnly.Get, func(chevronOnly bool) {
+			ui.DynamicOn(func() treeCfg {
+				return treeCfg{chevronOnly: d.ChevronOnly.Get(), locale: c.Locale()}
+			}, func(cfg treeCfg) {
+				resources := ui.TableColumn{ID: "resources", Title: treeTableCopy(cfg.locale, "Resources"), Width: 110, MinWidth: 90, Align: style.End, Sortable: true}
+				monthly := ui.TableColumn{ID: "monthly", Title: treeTableCopy(cfg.locale, "Monthly"), Width: 130, MinWidth: 110, Align: style.End, Sortable: true}
+				if _, lang, _ := galleryCatalog.Message(cfg.locale, "treeTableResources"); lang == "en" {
+					resources.Width, resources.MinWidth = 168, 140
+					monthly.Width, monthly.MinWidth = 152, 128
+				}
+				columns := []ui.TableColumn{
+					{ID: "name", Title: treeTableCopy(cfg.locale, "Name"), MinWidth: 300, Sortable: true},
+					{ID: "owner", Title: treeTableCopy(cfg.locale, "Owner"), Width: 140, MinWidth: 110, Sortable: true},
+					resources, monthly,
+				}
 				expandMode := treetable.ExpandOnRowClick
-				if chevronOnly {
+				if cfg.chevronOnly {
 					expandMode = treetable.ExpandOnChevronOrDoubleClick
 				}
-				options := treetable.Options{Label: prop.Str(treeTableCopy(locale, "Caption")), Selectable: prop.Flag(index > 0), Compare: d.compare, RetainCells: true, ExpandMode: expandMode}
+				options := treetable.Options{Label: prop.Str(treeTableCopy(cfg.locale, "Caption")), Selectable: prop.Flag(index > 0), Compare: d.compare, RetainCells: true, ExpandMode: expandMode}
 				if index == 2 {
 					options.OnLoad = func(req treetable.TreeTableRequest) {
 						d.Pending = req
@@ -253,16 +262,16 @@ func renderTreeTable(index int, d *treeTableDemo, compact bool) {
 			allSig := ui.NewSignal(ui.CheckState(ui.Untrack(all.Get))).OwnedWrite()
 			readers.WatchInt(all.Get, func(v, _ int) { allSig.Set(ui.CheckState(v)) })
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
-				checkbox.TriState(allSig, checkbox.Options{Label: prop.Str(treeTableCopy(locale, "SelectAll"))}).
+				checkbox.TriState(allSig, checkbox.Options{Label: treeTableText("SelectAll")}).
 					Disabled(func() bool { return !d.Model.HasSelectableRows() }).
 					OnClick(func() { d.Model.SetAllChecked(ui.CheckState(all.Peek()) != ui.CheckOn) })
 
 				ui.Text(func() string {
-					return treeTableCopy(locale, "SelectedSummary", map[string]any{"count": d.Model.CheckedLeafCount(), "monthly": formatTreeMoney(d.selectedMonthly())})
+					return treeTableCopy(c.Locale(), "SelectedSummary", map[string]any{"count": d.Model.CheckedLeafCount(), "monthly": formatTreeMoney(d.selectedMonthly())})
 				}).Style(style.FontFeatures("tnum"), paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
 
 				ui.Show(func() bool { return d.Model.PendingBranchCount() > 0 }, func() {
-					ui.Text(treeTableCopy(locale, "PendingSelection")).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
+					ui.Text(treeTableText("PendingSelection")).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
 				})
 			})
 		}

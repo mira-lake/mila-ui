@@ -39,11 +39,10 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 	return []documentReadingSection{
 		s.foundationThemeTryOnSection(),
 		{ID: "three-modes", OutlineKey: "foundationNavModes", Title: foundationCopy(s.locale, "ThreeModesTitle"), Body: func(width float32) {
-			locale := ui.Current().Locale()
-			ui.Text(foundationCopy(locale, "ThreeModesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			ui.Text(liveFoundation("ThreeModesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-three-modes",
-				Label: foundationCopy(locale, "ThreeModesTitle"),
+				Label: foundationCopy(s.locale, "ThreeModesTitle"),
 				Code:  compiledExample("DesignFoundation-02#three-modes"),
 				Preview: func() {
 					modes := []struct {
@@ -64,18 +63,17 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 					})
 					row.Children(func() {
 						for i, item := range modes {
-							renderAppearanceMiniature(item.mode, func() *uitheme.Tokens { return &previews.Get()[i] }, foundationCopy(locale, item.titleKey), foundationCopy(locale, item.detailKey))
+							renderAppearanceMiniature(item.mode, func() *uitheme.Tokens { return &previews.Get()[i] }, liveFoundation(item.titleKey), liveFoundation(item.detailKey))
 						}
 					})
 				},
 			})
 		}},
 		{ID: "status-tones", OutlineKey: "foundationNavStatus", Title: foundationCopy(s.locale, "StatusTonesTitle"), Body: func(width float32) {
-			locale := ui.Current().Locale()
-			ui.Text(foundationCopy(locale, "StatusTonesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			ui.Text(liveFoundation("StatusTonesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-status-tones",
-				Label: foundationCopy(locale, "StatusTonesTitle"),
+				Label: foundationCopy(s.locale, "StatusTonesTitle"),
 				Code:  compiledExample("DesignFoundation-02#status-tones"),
 				Preview: func() {
 					tones := []foundationToneSpecimen{
@@ -90,16 +88,14 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 			})
 		}},
 		{ID: "accent-tones", OutlineKey: "foundationNavAccents", Title: foundationCopy(s.locale, "AccentTonesTitle"), Body: func(width float32) {
-			locale := ui.Current().Locale()
-
-			ui.Text(foundationCopy(locale, "AccentTonesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			ui.Text(liveFoundation("AccentTonesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			ui.Row().Style(style.Width(style.Fill), style.Padding(uitheme.SpaceTight, uitheme.SpaceControl), style.Gap(uitheme.SpaceTight), style.Align(style.Start), foundationInset()).Children(func() {
 				ui.Icon(icons.Info()).Style(style.Width(uitheme.IconSmall), style.Height(uitheme.IconSmall), style.TextColor(uitheme.Color(foundationSecondary)), style.Margin(2, 0, 0, 0), style.NoShrink(true))
-				foundationText(foundationCopy(locale, "StatusVsAccentNote"), uitheme.TextCaption, foundationSecondary).Style(style.Grow(1), style.MinWidth(0))
+				foundationLiveText(liveFoundation("StatusVsAccentNote"), uitheme.TextCaption, foundationSecondary).Style(style.Grow(1), style.MinWidth(0))
 			})
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-accent-tones",
-				Label: foundationCopy(locale, "AccentTonesTitle"),
+				Label: foundationCopy(s.locale, "AccentTonesTitle"),
 				Code:  compiledExample("DesignFoundation-02#accent-tones"),
 				Preview: func() {
 					tones := []foundationToneSpecimen{
@@ -117,28 +113,26 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 			})
 		}},
 		{ID: "live-catalog", OutlineKey: "foundationNavTokens", Title: foundationCopy(s.locale, "LiveCatalogTitle"), Body: func(width float32) {
-			locale := ui.Current().Locale()
-			ui.Text(foundationCopy(locale, "LiveCatalogMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			ui.Text(liveFoundation("LiveCatalogMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			owner := ui.Column().Style(style.Width(style.Fill))
 			group := s.designFoundationDemo().ensureCatalogGroup()
-			bind, feedback := s.designFoundationDemo().clipboard.section(locale, true)
+			bind, feedback := s.designFoundationDemo().clipboard.section(true)
 			options := s.foundationOptions()
 			owner.Children(func() {
 				s.documentExample(documentExampleOptions{
 					ID:       "foundation-live-catalog",
-					Label:    foundationCopy(locale, "LiveCatalogTitle"),
+					Label:    foundationCopy(s.locale, "LiveCatalogTitle"),
 					Code:     compiledExample("DesignFoundation-02#live-catalog"),
-					Preview:  func() { foundationCatalog(locale, group, options, s.setHighContrast, s.setHighContrastDiff, bind) },
+					Preview:  func() { foundationCatalog(group, options, s.setHighContrast, s.setHighContrastDiff, bind) },
 					Feedback: feedback,
 				})
 			})
 		}},
 		{ID: "chart-series", OutlineKey: "foundationNavCharts", Title: foundationCopy(s.locale, "ChartSeriesTitle"), Body: func(width float32) {
-			locale := ui.Current().Locale()
-			ui.Text(foundationCopy(locale, "ChartSeriesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			ui.Text(liveFoundation("ChartSeriesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-chart-series",
-				Label: foundationCopy(locale, "ChartSeriesTitle"),
+				Label: foundationCopy(s.locale, "ChartSeriesTitle"),
 				Code:  compiledExample("DesignFoundation-02#chart-series"),
 				Preview: func() {
 					names := [8]string{"Sky", "Mint", "Clay", "Amber", "Lavender", "Coral", "Teal", "Lime"}
@@ -172,10 +166,10 @@ type foundationToneSpecimen struct {
 
 func renderToneSpecimenList(tones []foundationToneSpecimen) {
 	c := ui.Current()
-	locale := c.Locale()
 	tokens := uitheme.TokensOf()
 	labelWidth := ui.NewMemo(func() float32 {
 		attr := tokens.Get().Typography.Attr(uitheme.TextLabel)
+		locale := c.Locale()
 		var w float32
 		for _, item := range tones {
 			w = max(w, c.ShapeText(foundationCopy(locale, item.nameKey), attr, 0).Width)
@@ -193,10 +187,10 @@ func renderToneSpecimenList(tones []foundationToneSpecimen) {
 					}
 					pill(false).Children(func() {
 						ui.Box().Style(style.Width(8), style.Height(8), style.Radius(uitheme.RadiusPill), style.Background(uitheme.Color(func(tok *uitheme.Tokens) style.Color { return item.tone(tok).Mark })))
-						ui.Text(foundationCopy(locale, item.nameKey)).Style(uitheme.TextRoleStyle(uitheme.TextLabel), style.MinWidth(labelWidth.Get))
+						ui.Text(liveFoundation(item.nameKey)).Style(uitheme.TextRoleStyle(uitheme.TextLabel), style.MinWidth(labelWidth.Get))
 					})
 					pill(true).Children(func() {
-						ui.Text(foundationCopy(locale, "ToneSolid")).Style(uitheme.TextRoleStyle(uitheme.TextCaption), style.FontWeight(style.Medium))
+						ui.Text(liveFoundation("ToneSolid")).Style(uitheme.TextRoleStyle(uitheme.TextCaption), style.FontWeight(style.Medium))
 					})
 				})
 				ui.Row().Style(style.Wrap(true), style.Gap(uitheme.SpaceControl), style.Align(style.Center)).Children(func() {
@@ -218,7 +212,7 @@ func renderToneSpecimenList(tones []foundationToneSpecimen) {
 	})
 }
 
-func renderAppearanceMiniature(mode uitheme.AppearanceMode, current func() *uitheme.Tokens, title, description string) {
+func renderAppearanceMiniature(mode uitheme.AppearanceMode, current func() *uitheme.Tokens, title, description func() string) {
 	// These three comparison cards always show the default light, dark and black palettes.
 	face := func(resolve func(*uitheme.Tokens) style.Attr) style.Attr {
 		return style.Dynamic(func() style.Attr { return resolve(current()) })

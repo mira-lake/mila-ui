@@ -268,13 +268,13 @@ func TestTimerStateCaptionsAndCountdownPresets(t *testing.T) {
 		if language == "zh-Hans" {
 			captions = []string{"就绪", "运行", "暂停", "即将结束", "结束", "超时", "不可用"}
 		}
-		samples := timerSamples(4, language)
+		samples := timerSamples(4)
 		statuses := []timer.Status{timer.Idle, timer.Running, timer.Paused, timer.Ending, timer.Finished, timer.Overdue, timer.Unknown}
 		if len(samples) != len(captions) {
 			t.Fatal("state sample removed")
 		}
 		for i, sample := range samples {
-			if sample.status != statuses[i] || sample.caption != captions[i] {
+			if sample.status != statuses[i] || timerCopy(language, sample.captionKey) != captions[i] {
 				t.Fatalf("state order/caption changed: %+v", sample)
 			}
 		}

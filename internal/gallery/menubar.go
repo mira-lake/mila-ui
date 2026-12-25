@@ -5,7 +5,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	uimenu "github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/menubar"
-	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func menuBarDemoMenus(language string, index int, d *menuDemo) []menubar.MenuBarMenu {
@@ -55,17 +54,17 @@ func menuBarDemoMenus(language string, index int, d *menuDemo) []menubar.MenuBar
 
 func renderMenuBar(index int, d *menuDemo) {
 	c := ui.Current()
-	menus := menuBarDemoMenus(c.Locale(), index, d)
+	menus := func() []menubar.MenuBarMenu { return menuBarDemoMenus(c.Locale(), index, d) }
 	invoke := func(id string) {
-		for _, m := range menus {
+		for _, m := range menus() {
 			if label := menuIntentLabel(m.Groups, id); label != "" {
 				d.Last.Set(label)
 				return
 			}
 		}
 	}
-	bar := menubar.MenuBar(d.BarOpen, menus, menubar.Options{Label: prop.Str(menuCopy(c.Locale(), "BarLabel")), Width: 224, OnAction: invoke}).Disabled(d.Disabled.Get)
-	for _, m := range menus {
+	bar := menubar.MenuBar(d.BarOpen, menus, menubar.Options{Label: liveText(menuCopy, "BarLabel"), Width: 224, OnAction: invoke}).Disabled(d.Disabled.Get)
+	for _, m := range menuBarDemoMenus("en", index, d) {
 		if !m.Disabled {
 			menuBindHints(bar, m.Groups, d, invoke)
 		}

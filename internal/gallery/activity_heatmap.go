@@ -99,29 +99,30 @@ func heatmapNumber(value float64) string {
 }
 func renderHeatmap(index int, d *heatmapDemo) {
 	c := ui.Current()
-	lang := c.Locale()
-	readers.WatchInt(func() int {
-		v := d.Year.Get() << 1
-		if d.zeroSnapshot.Get() {
-			v |= 1
-		}
-		return v
-	}, func(_, _ int) {
-		d.adopt(index, lang)
-	})
-	unit := heatmapCopy(lang, "Activities")
-	if index == 1 {
-		unit = "tokens"
+	type heatmapKey struct {
+		year int
+		zero bool
+		lang string
 	}
+	readers.WatchAny(func() any {
+		return heatmapKey{d.Year.Get(), d.zeroSnapshot.Get(), c.Locale()}
+	}, func(next, _ any) {
+		k := next.(heatmapKey)
+		d.adopt(index, k.lang)
+	})
 	ui.Watch(d.CellSize.Get, func(sz, _ float32) {
 		d.Chart.SetCellSize(sz)
 	})
 	o := heatmap.ActivityHeatmapOptions{
-		Label: prop.Str(heatmapCopy(lang, "ChartLabel")), ShowLegend: true, FormatValue: heatmapNumber,
+		Label: liveText(heatmapCopy, "ChartLabel"), ShowLegend: true, FormatValue: heatmapNumber,
 		Unit: func() string {
+			curLang := c.Locale()
 			if index == 4 {
-				curLang := c.Locale()
 				return galleryText(curLang, "heatmapQuarterUnit", map[string]any{"unit": heatmapCopy(curLang, "Activities"), "year": fmt.Sprint(d.Year.Get())})
+			}
+			unit := heatmapCopy(curLang, "Activities")
+			if index == 1 {
+				unit = "tokens"
 			}
 			return fmt.Sprintf("%s · %d", unit, d.Year.Get())
 		},
@@ -146,7 +147,7 @@ func renderHeatmap(index int, d *heatmapDemo) {
 		o.Loading = func() bool { return d.Status.Get() == 1 }
 		o.Error = func() string {
 			if d.Status.Get() == 2 {
-				return heatmapCopy(lang, "Failed")
+				return heatmapCopy(c.Locale(), "Failed")
 			}
 			return ""
 		}
@@ -185,11 +186,13 @@ func renderHeatmap(index int, d *heatmapDemo) {
 			ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
 				caption := style.Of(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
 				ui.Text(func() string {
-					return fmt.Sprintf("%s %d", heatmapCopy(lang, "ActiveDays"), d.summary.Get().ActiveDays)
+					return fmt.Sprintf("%s %d", heatmapCopy(c.Locale(), "ActiveDays"), d.summary.Get().ActiveDays)
 				}).Style(caption)
-				ui.Text(func() string { return fmt.Sprintf("%s %d", heatmapCopy(lang, "Streak"), d.summary.Get().LongestStreak) }).Style(caption)
 				ui.Text(func() string {
-					return fmt.Sprintf("%s %s", heatmapCopy(lang, "Peak"), heatmapNumber(d.summary.Get().Peak.Value))
+					return fmt.Sprintf("%s %d", heatmapCopy(c.Locale(), "Streak"), d.summary.Get().LongestStreak)
+				}).Style(caption)
+				ui.Text(func() string {
+					return fmt.Sprintf("%s %s", heatmapCopy(c.Locale(), "Peak"), heatmapNumber(d.summary.Get().Peak.Value))
 				}).Style(caption)
 			})
 		}
@@ -219,18 +222,21 @@ func (s *State) heatmapSections(index int) documentDetail {
 				ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
 					if index == 0 || index == 1 {
 						for i, size := range []float32{9, 16, 24} {
-							chartChoiceButton(heatmapCopy(c.Locale(), []string{"Compact", "Comfortable", "Large"}[i]), func() bool { return d.CellSize.Get() == size }, button.Primary, func() { d.CellSize.Set(size) })
+							i, size := i, size
+							chartChoiceButton(liveText(heatmapCopy, []string{"Compact", "Comfortable", "Large"}[i]), func() bool { return d.CellSize.Get() == size }, button.Primary, func() { d.CellSize.Set(size) })
 						}
 					}
 					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return heatmapCopy(c.Locale(), "ReduceMotion") }})
 					if index == 3 {
 						for tone, key := range []string{"Blue", "Clay", "Violet"} {
-							chartChoice(heatmapCopy(c.Locale(), key), d.Tone, tone, button.Primary)
+							tone, key := tone, key
+							chartChoice(liveText(heatmapCopy, key), d.Tone, tone, button.Primary)
 						}
 					}
 					if index == 5 {
 						for status, key := range []string{"Loaded", "Loading", "Error", "Empty"} {
-							button.Button(heatmapCopy(c.Locale(), key), button.Options{Style: button.Style{
+							status, key := status, key
+							button.Button(liveText(heatmapCopy, key), button.Options{Style: button.Style{
 								Size:     button.Small,
 								Variant:  button.Quiet,
 								Selected: func() bool { return d.Status.Get() == status },
@@ -245,16 +251,16 @@ func (s *State) heatmapSections(index int) documentDetail {
 				})
 			},
 			Feedback: func() {
-				chartSelectionFeedback(d.selected, heatmapCopy(ui.Current().Locale(), "Selected"))
+				chartSelectionFeedback(d.selected, liveText(heatmapCopy, "Selected"))
 			},
 		}},
 		Code: compiledExample(fmt.Sprintf("ActivityHeatmap-%02d", index+1)),
 	}
 }
 
-func chartSelectionFeedback(selected *ui.Signal[string], prefix string) {
+func chartSelectionFeedback(selected *ui.Signal[string], prefix prop.Text) {
 	ui.Show(textDiffers(selected, ""), func() {
-		ui.Text(func() string { return prefix + selected.Get() }).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+		ui.Text(func() string { return prefix() + selected.Get() }).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
 	})
 }
 

@@ -583,7 +583,7 @@ func (s *State) renderNamedPreview(id string) {
 		prefs := &s.toolCall.iconSettings
 		// The directory tile shows the waiting, allowed and denied cards together.
 		c := ui.Current()
-		nameWidth := ui.NewMemo(toolCallStatesNameWidth)
+		nameWidth := ui.NewMemo(func() float32 { return toolCallStatesNameWidth(c.Locale()) })
 		renderToolCallTileGroup(prefs, func() {
 			ui.DynamicOn(nameWidth.Get, func(nw float32) {
 				for _, row := range toolCallStateGroups[1].rows {
@@ -599,9 +599,10 @@ func (s *State) renderNamedPreview(id string) {
 			})
 		})
 	case "tool-call-groups":
+		c := ui.Current()
 		prefs := &s.toolCall.iconSettings
 		o := toolReceipt(func() card.ToolCallOptions {
-			head, failure := groupHeader(groupRecording[1:len(groupRecording)-1], true, prefs)
+			head, failure := groupHeader(c.Locale(), groupRecording[1:len(groupRecording)-1], true, prefs)
 			if failure != "" {
 				head.Summary = prop.Str(prop.ReadText(head.Summary) + " · " + failure)
 			}
@@ -639,9 +640,10 @@ func (s *State) renderNamedPreview(id string) {
 			})
 		})
 	case "tool-call-story":
+		c := ui.Current()
 		prefs := &s.toolCall.iconSettings
 
-		nameWidth := ui.NewMemo(s.toolCall.story.nameWidth.measure)
+		nameWidth := ui.NewMemo(func() float32 { return s.toolCall.story.nameWidth.measure(c.Locale()) })
 		bubbleEdge := style.Palette.Text.Alpha(.08)
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(5)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Justify(style.End)).Children(func() {
@@ -678,9 +680,10 @@ func (s *State) renderNamedPreview(id string) {
 			})
 		})
 	case "tool-call-question-story":
+		c := ui.Current()
 		prefs := &s.toolCall.iconSettings
 
-		nameWidth := ui.NewMemo(s.toolCall.questionStory.measureNameWidth)
+		nameWidth := ui.NewMemo(func() float32 { return s.toolCall.questionStory.measureNameWidth(c.Locale()) })
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(5)).Children(func() {
 			ui.DynamicOn(nameWidth.Get, func(nw float32) {
 				prefs.mountToolCall("interaction", nil, card.ToolCallOptions{

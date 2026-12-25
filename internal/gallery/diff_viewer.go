@@ -201,7 +201,7 @@ func (d *diffViewerDemo) renderNote(a editor.DiffAnnotation) {
 	c := ui.Current()
 	note := d.Notes[a.Key.(string)]
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(8), style.Gap(4), style.Background(style.Palette.Surface)).Children(func() {
-		ui.Text(diffCopy(c.Locale(), "Note")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
+		ui.Text(liveText(diffCopy, "Note")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 		field := textarea.TextArea(note, textarea.Options{Label: func() string { return diffCopy(c.Locale(), "Draft") }, MinLines: 2, MaxLines: 2}).Style(style.Width(style.Fill))
 		// A route can retire the field before cleanup runs. Remember the
 		// draft while it owns focus and forget it on an explicit move.
@@ -515,7 +515,7 @@ func (d *diffViewerDemo) lastChangeButton() {
 			})
 		}
 	})
-	jump := button.Button(diffCopy(ui.Current().Locale(), "LastChange"), button.Options{}).Style(style.AlignSelf(style.Start))
+	jump := button.Button(liveText(diffCopy, "LastChange"), button.Options{}).Style(style.AlignSelf(style.Start))
 	jump.Disabled(func() bool {
 		if comparing() {
 			return true
@@ -556,26 +556,34 @@ func (s *State) diffViewerSections(i int) documentDetail {
 			c := ui.Current()
 			switch i {
 			case 2:
-				options := []picker.SelectOption{{ID: "word", Label: diffCopy(c.Locale(), "Word")}, {ID: "char", Label: diffCopy(c.Locale(), "Char")}, {ID: "none", Label: diffCopy(c.Locale(), "None")}}
-				picker.Select(d.Inline, options, picker.SelectOptions{Label: prop.Str(diffCopy(c.Locale(), "Inline"))}).Style(style.Width(220))
+				options := func() []picker.SelectOption {
+					locale := c.Locale()
+					return []picker.SelectOption{{ID: "word", Label: diffCopy(locale, "Word")}, {ID: "char", Label: diffCopy(locale, "Char")}, {ID: "none", Label: diffCopy(locale, "None")}}
+				}
+				picker.Select(d.Inline, options, picker.SelectOptions{Label: liveText(diffCopy, "Inline")}).Style(style.Width(220))
 			case 11:
-				locale := c.Locale()
-				themeLabel := codeBlockCopy(locale, "Theme")
-				modeLabel := codeBlockCopy(locale, "ColorMode")
+				themeLabel := liveText(codeBlockCopy, "Theme")
+				modeLabel := liveText(codeBlockCopy, "ColorMode")
 				ui.Row().Key("theme-settings").Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
 					ui.Column().Key("style").Style(style.Width(220), style.Gap(theme.SpaceMicro)).Children(func() {
 						ui.Text(themeLabel).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).AccessHidden(true)
-						picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: prop.Str(themeLabel)}).Style(style.Width(style.Fill))
+						picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: themeLabel}).Style(style.Width(style.Fill))
 					})
 					ui.Column().Key("color-mode").Style(style.Width(220), style.Gap(theme.SpaceMicro)).Children(func() {
 						ui.Text(modeLabel).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).AccessHidden(true)
-						modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(locale, "ModeAuto")}, {ID: "light", Label: codeBlockCopy(locale, "ModeLight")}, {ID: "dark", Label: codeBlockCopy(locale, "ModeDark")}}
-						picker.Select(d.ColorMode, modes, picker.SelectOptions{Label: prop.Str(modeLabel)}).Style(style.Width(style.Fill))
+						modes := func() []picker.SelectOption {
+							locale := c.Locale()
+							return []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(locale, "ModeAuto")}, {ID: "light", Label: codeBlockCopy(locale, "ModeLight")}, {ID: "dark", Label: codeBlockCopy(locale, "ModeDark")}}
+						}
+						picker.Select(d.ColorMode, modes, picker.SelectOptions{Label: modeLabel}).Style(style.Width(style.Fill))
 					})
 				})
 			case 12:
-				modes := []picker.SelectOption{{ID: "text", Label: diffCopy(c.Locale(), "TextPatch")}, {ID: "binary", Label: diffCopy(c.Locale(), "BinaryPatch")}, {ID: "invalid", Label: diffCopy(c.Locale(), "InvalidPatch")}}
-				picker.Select(d.PatchMode, modes, picker.SelectOptions{Label: prop.Str(diffCopy(c.Locale(), "PatchInput"))}).Style(style.Width(220))
+				modes := func() []picker.SelectOption {
+					locale := c.Locale()
+					return []picker.SelectOption{{ID: "text", Label: diffCopy(locale, "TextPatch")}, {ID: "binary", Label: diffCopy(locale, "BinaryPatch")}, {ID: "invalid", Label: diffCopy(locale, "InvalidPatch")}}
+				}
+				picker.Select(d.PatchMode, modes, picker.SelectOptions{Label: liveText(diffCopy, "PatchInput")}).Style(style.Width(220))
 			case 15:
 				d.lastChangeButton()
 			}
@@ -599,7 +607,7 @@ func (s *State) diffViewerSections(i int) documentDetail {
 				return
 			}
 			key := map[int]string{7: "SelectionHint", 8: "AnnotationHint", 10: "SharedHint"}[i]
-			ui.Text(diffCopy(c.Locale(), key)).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
+			ui.Text(liveText(diffCopy, key)).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
 			if i == 7 {
 				ui.Text(d.Selection).Hidden(textEquals(d.Selection, "")).Style(theme.TextRoleStyle(theme.TextCaption))
 			}

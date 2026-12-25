@@ -559,9 +559,10 @@ func (d *navWorkbenchDemo) focusMeta(locale string, topic navSettingsTopic) navF
 	}
 }
 
-func renderNavSettingsFocusBanner(d *navWorkbenchDemo, locale string) {
+func renderNavSettingsFocusBanner(d *navWorkbenchDemo) {
+	c := ui.Current()
 	meta := ui.NewMemo(func() navFocusMeta {
-		return d.focusMeta(locale, d.SettingsUI.activeTopic.Get())
+		return d.focusMeta(c.Locale(), d.SettingsUI.activeTopic.Get())
 	})
 	tokens := theme.TokensOf()
 	ui.Column().Key("focus-banner").Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.Gap(4)).Children(func() {
@@ -587,7 +588,7 @@ func renderNavSettingsFocusBanner(d *navWorkbenchDemo, locale string) {
 	})
 }
 
-func renderNavSettingsPreviewPane(d *navWorkbenchDemo, locale string, stageHeight func() float32) {
+func renderNavSettingsPreviewPane(d *navWorkbenchDemo, stageHeight func() float32) {
 	// Reserve room for the tree, a two-line hint and wrapping actions.
 	specimenH := func() float32 { return max(136, min(196, stageHeight()-320)) }
 	tokens := theme.TokensOf()
@@ -595,7 +596,7 @@ func renderNavSettingsPreviewPane(d *navWorkbenchDemo, locale string, stageHeigh
 		style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0),
 		style.Padding(12), style.Gap(8), paintutil.Panel(tokens),
 	).Children(func() {
-		renderNavSettingsFocusBanner(d, locale)
+		renderNavSettingsFocusBanner(d)
 		renderNavWorkbenchPaneWith(d, navWorkbenchPaneOptions{
 			fillWidth:       true,
 			flexGrow:        true,
@@ -605,9 +606,9 @@ func renderNavSettingsPreviewPane(d *navWorkbenchDemo, locale string, stageHeigh
 			bindTreePointer: d.SettingsUI.bindTreePointer,
 		})
 		ui.Row().Key("spotlight-actions").Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-			d.spotlightButtons(locale, true)
+			d.spotlightButtons(true)
 		})
-		renderNavSettingsSpecimenBody(d, locale, style.Height(specimenH))
+		renderNavSettingsSpecimenBody(d, style.Height(specimenH))
 		ui.Show(textDiffers(d.LastEvent, ""), func() {
 			ui.Text(d.LastEvent.Get).TooltipTruncated().Style(
 				style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.SingleLine(true), style.Ellipsis("…"),
@@ -617,10 +618,11 @@ func renderNavSettingsPreviewPane(d *navWorkbenchDemo, locale string, stageHeigh
 	})
 }
 
-func renderNavSettingsNarrowPreview(d *navWorkbenchDemo, locale string, treeH func() float32) {
+func renderNavSettingsNarrowPreview(d *navWorkbenchDemo, treeH func() float32) {
+	c := ui.Current()
 	tokens := theme.TokensOf()
 	meta := ui.NewMemo(func() navFocusMeta {
-		return d.focusMeta(locale, d.SettingsUI.activeTopic.Get())
+		return d.focusMeta(c.Locale(), d.SettingsUI.activeTopic.Get())
 	})
 	isTree := func() bool { return d.SettingsUI.narrowViewMode.Get() != "detail" }
 	isDetail := func() bool { return d.SettingsUI.narrowViewMode.Get() == "detail" }
@@ -640,11 +642,11 @@ func renderNavSettingsNarrowPreview(d *navWorkbenchDemo, locale string, treeH fu
 				bindTreePointer: d.SettingsUI.bindTreePointer,
 			})
 			ui.Row().Key("spotlight-actions").Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-				d.spotlightButtons(locale, true)
+				d.spotlightButtons(true)
 			})
 		})
 		ui.Column().Key("narrow-detail-wrap").Hidden(isTree).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
-			renderNavSettingsSpecimenBody(d, locale, style.Height(160))
+			renderNavSettingsSpecimenBody(d, style.Height(160))
 		})
 		ui.Show(textDiffers(d.LastEvent, ""), func() {
 			ui.Text(d.LastEvent.Get).TooltipTruncated().Style(

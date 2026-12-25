@@ -149,12 +149,16 @@ func formatGroupedInt(v int) string {
 }
 
 func renderTextMotionPreview(d *textMotionDemo) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	galleryWithReduced(d.Reduced.Get, func() {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
-			headline, _ := textMotionBlurText("zh")
-			if locale == "en" {
-				headline, _ = textMotionBlurText("en")
+			headline := func() string {
+				if c.Locale() == "en" {
+					v, _ := textMotionBlurText("en")
+					return v
+				}
+				v, _ := textMotionBlurText("zh")
+				return v
 			}
 
 			motion.BlurOutUp(headline, motion.BlurOutUpOptions{
@@ -174,7 +178,7 @@ func renderTextMotionPreview(d *textMotionDemo) {
 					SingleLine:     true,
 				})
 				ui.Box().Style(style.Grow(1), style.MinWidth(0))
-				renderMotionSwap(d, locale, motion.TextSwapUp, true)
+				renderMotionSwap(d, motion.TextSwapUp, true)
 				motion.NumericText(func() string { return formatGroupedInt(d.NumericValue.Get()) }, func() float64 { return float64(d.NumericValue.Get()) }, motion.NumericOptions{
 					Tempo: motion.NumericCompact,
 				}).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(style.Palette.Text))
@@ -184,7 +188,7 @@ func renderTextMotionPreview(d *textMotionDemo) {
 }
 
 func renderTextMotion(d *textMotionDemo) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 
 	galleryWithReduced(d.Reduced.Get, func() {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
@@ -193,10 +197,10 @@ func renderTextMotion(d *textMotionDemo) {
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 					ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
 						ui.Text("BlurOutUp").Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
-						ui.Text(textMotionCopy(locale, "BlurHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+						ui.Text(liveText(textMotionCopy, "BlurHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
 					})
 
-					button.Button(textMotionCopy(locale, "Replay"), button.Options{
+					button.Button(liveText(textMotionCopy, "Replay"), button.Options{
 						Icon:  icons.RotateCw,
 						Style: button.Style{Variant: button.Neutral, Size: button.Small},
 					}).OnClick(func() { d.BlurKey.Set(d.BlurKey.Peek() + 1) })
@@ -229,18 +233,24 @@ func renderTextMotion(d *textMotionDemo) {
 				})
 
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
-					segmented.Segmented(d.BlurPhrase, []segmented.SegmentOption{
-						{ID: "zh", Label: textMotionCopy(locale, "PhraseZH")},
-						{ID: "en", Label: textMotionCopy(locale, "PhraseEN")},
-						{ID: "mixed", Label: textMotionCopy(locale, "PhraseMixed")},
-					}, segmented.Options{Label: prop.Str(textMotionCopy(locale, "PhraseLabel")), Size: button.Small})
+					segmented.Segmented(d.BlurPhrase, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "zh", Label: textMotionCopy(locale, "PhraseZH")},
+							{ID: "en", Label: textMotionCopy(locale, "PhraseEN")},
+							{ID: "mixed", Label: textMotionCopy(locale, "PhraseMixed")},
+						}
+					}, segmented.Options{Label: liveText(textMotionCopy, "PhraseLabel"), Size: button.Small})
 
-					segmented.Segmented(d.BlurMode, []segmented.SegmentOption{
-						{ID: "staggered", Label: textMotionCopy(locale, "ModeStaggered")},
-						{ID: "grapheme", Label: textMotionCopy(locale, "ModeGrapheme")},
-						{ID: "whole", Label: textMotionCopy(locale, "ModeWhole")},
+					segmented.Segmented(d.BlurMode, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "staggered", Label: textMotionCopy(locale, "ModeStaggered")},
+							{ID: "grapheme", Label: textMotionCopy(locale, "ModeGrapheme")},
+							{ID: "whole", Label: textMotionCopy(locale, "ModeWhole")},
+						}
 					}, segmented.Options{
-						Label:    prop.Str(textMotionCopy(locale, "ModeLabel")),
+						Label:    liveText(textMotionCopy, "ModeLabel"),
 						Size:     button.Small,
 						OnChange: func(string) { d.BlurKey.Set(d.BlurKey.Peek() + 1) },
 					})
@@ -252,10 +262,10 @@ func renderTextMotion(d *textMotionDemo) {
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 					ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
 						ui.Text("TextShimmer").Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
-						ui.Text(textMotionCopy(locale, "ShimmerHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+						ui.Text(liveText(textMotionCopy, "ShimmerHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
 					})
 
-					checkbox.Checkbox(d.ShimmerActive, checkbox.Options{Label: prop.Str(textMotionCopy(locale, "ShimmerActive"))})
+					checkbox.Checkbox(d.ShimmerActive, checkbox.Options{Label: liveText(textMotionCopy, "ShimmerActive")})
 				})
 
 				renderTextMotionShimmerStage(d)
@@ -266,12 +276,12 @@ func renderTextMotion(d *textMotionDemo) {
 						{ID: "zh-transcribe", Label: "转写中…"},
 						{ID: "zh-short", Label: "处理"},
 						{ID: "en-compile", Label: "Compiling…"},
-					}, segmented.Options{Label: prop.Str(textMotionCopy(locale, "PhraseLabel")), Size: button.Small})
+					}, segmented.Options{Label: liveText(textMotionCopy, "PhraseLabel"), Size: button.Small})
 
 					segmented.Segmented(d.ShimmerCadence, []segmented.SegmentOption{
 						{ID: "default", Label: "1.8s"},
 						{ID: "fast", Label: "1.2s"},
-					}, segmented.Options{Label: prop.Str(textMotionCopy(locale, "CadenceLabel")), Size: button.Small})
+					}, segmented.Options{Label: liveText(textMotionCopy, "CadenceLabel"), Size: button.Small})
 				})
 			})
 
@@ -280,14 +290,14 @@ func renderTextMotion(d *textMotionDemo) {
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 					ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
 						ui.Text("TextSwap").Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
-						ui.Text(textMotionCopy(locale, "SwapHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+						ui.Text(liveText(textMotionCopy, "SwapHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
 					})
 					ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
-						button.Button(textMotionCopy(locale, "SwapNext"), button.Options{
+						button.Button(liveText(textMotionCopy, "SwapNext"), button.Options{
 							Style: button.Style{Variant: button.Neutral, Size: button.Small},
 						}).OnClick(func() { d.SwapIndex.Set((d.SwapIndex.Peek() + 1) % 3) })
 
-						button.Button(textMotionCopy(locale, "SwapToggle"), button.Options{
+						button.Button(liveText(textMotionCopy, "SwapToggle"), button.Options{
 							Style: button.Style{Variant: button.Quiet, Size: button.Small},
 						}).OnClick(func() {
 							if d.SwapIndex.Peek() == 1 {
@@ -306,13 +316,16 @@ func renderTextMotion(d *textMotionDemo) {
 						if direction == "down" {
 							dir = motion.TextSwapDown
 						}
-						renderMotionSwap(d, locale, dir, false)
+						renderMotionSwap(d, dir, false)
 					})
 				})
-				segmented.Segmented(d.SwapDirection, []segmented.SegmentOption{
-					{ID: "up", Label: textMotionCopy(locale, "DirUp")},
-					{ID: "down", Label: textMotionCopy(locale, "DirDown")},
-				}, segmented.Options{Label: prop.Str(textMotionCopy(locale, "DirLabel")), Size: button.Small})
+				segmented.Segmented(d.SwapDirection, func() []segmented.SegmentOption {
+					locale := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "up", Label: textMotionCopy(locale, "DirUp")},
+						{ID: "down", Label: textMotionCopy(locale, "DirDown")},
+					}
+				}, segmented.Options{Label: liveText(textMotionCopy, "DirLabel"), Size: button.Small})
 			})
 
 			// 4. NumericText (coherence with existing rolling numeric primitive)
@@ -320,7 +333,7 @@ func renderTextMotion(d *textMotionDemo) {
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 					ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
 						ui.Text("NumericText").Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
-						ui.Text(textMotionCopy(locale, "NumericHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+						ui.Text(liveText(textMotionCopy, "NumericHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
 					})
 					ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
 						for _, step := range []struct {
@@ -403,7 +416,8 @@ func motionStageStyle(tok *theme.Tokens) style.Attr {
 	return style.Of(style.Radius(tok.Radius.Control), style.Background(bg), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(border))
 }
 
-func renderMotionSwap(d *textMotionDemo, locale string, direction motion.TextSwapDirection, compact bool) {
+func renderMotionSwap(d *textMotionDemo, direction motion.TextSwapDirection, compact bool) {
+	c := ui.Current()
 	type entry struct {
 		status, summary, elapsed string
 		tone                     theme.Tone
@@ -412,7 +426,7 @@ func renderMotionSwap(d *textMotionDemo, locale string, direction motion.TextSwa
 	var curEntry entry
 	var hasEntry bool
 	currentVer := memoVersion(func() bool {
-		status, summary, elapsed, tone := textMotionSwapEntry(locale, d.SwapIndex.Get(), tokens.Get())
+		status, summary, elapsed, tone := textMotionSwapEntry(c.Locale(), d.SwapIndex.Get(), tokens.Get())
 		next := entry{status, summary, elapsed, tone}
 		if !hasEntry || next != curEntry {
 			curEntry, hasEntry = next, true
@@ -454,9 +468,8 @@ func (s *State) textMotionSections() documentDetail {
 				renderTextMotion(d)
 			},
 			Settings: func() {
-				locale := ui.Current().Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(textMotionCopy(locale, "ReduceMotion"))})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: liveText(textMotionCopy, "ReduceMotion")})
 				})
 			},
 		}},

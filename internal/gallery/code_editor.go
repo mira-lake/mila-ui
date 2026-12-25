@@ -356,7 +356,7 @@ func renderCodeEditorWithStyle(index int, d *codeEditorDemo, globalStyle codeblo
 					}
 					return current
 				}, tabs.Options{
-					Label:       prop.Str(editorCopy(c.Locale(), "Documents")),
+					Label:       liveText(editorCopy, "Documents"),
 					Overflow:    tabs.TabOverflowCompress,
 					MaxTabWidth: 132,
 					Trailing: func() {
@@ -509,7 +509,7 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 						s.renderSelectItemsButton(d, noMatchText)
 					}
 					if index == 6 {
-						button.Button(editorCopy(c.Locale(), "FoldGreet"), button.Options{}).OnClick(func() { d.Handles[0].Focus(); state.Fold(3) })
+						button.Button(liveText(editorCopy, "FoldGreet"), button.Options{}).OnClick(func() { d.Handles[0].Focus(); state.Fold(3) })
 					}
 					checkbox.Checkbox(d.wrap, checkbox.Options{Label: func() string { return codeBlockCopy(c.Locale(), "Wrap") }}).OnChange(func() {
 						state.SoftWrap = d.wrap.Peek()
@@ -575,7 +575,7 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 						if token.Request == 0 {
 							return
 						}
-						button.Button(editorCopy(c.Locale(), "Reconcile"), button.Options{}).OnClick(func() {
+						button.Button(liveText(editorCopy, "Reconcile"), button.Options{}).OnClick(func() {
 							if d.Document.ApplySave(token, codeeditor.FileSaveReply{State: status.Confirmed, Version: fmt.Sprintf("version-%d", d.SaveSerial+2), Detail: editorCopy(c.Locale(), "ReconciledSimulation")}) {
 								d.SaveSerial++
 							}
@@ -584,10 +584,10 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 				})
 			}
 			if index == 11 {
-				button.Button(codeBlockCopy(c.Locale(), "LastLine"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() { d.Handles[0].Focus(); state.GoTo(editor.Pos{Line: 9999}); state.Refresh() })
+				button.Button(liveText(codeBlockCopy, "LastLine"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() { d.Handles[0].Focus(); state.GoTo(editor.Pos{Line: 9999}); state.Refresh() })
 			}
 			if index == 12 {
-				button.Button(editorCopy(c.Locale(), "Completion"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() { d.Handles[0].Focus(); state.Run(editor.ShowCompletions) })
+				button.Button(liveText(editorCopy, "Completion"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() { d.Handles[0].Focus(); state.Run(editor.ShowCompletions) })
 			}
 		}
 	}

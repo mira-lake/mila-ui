@@ -2191,6 +2191,32 @@
   "@menuIntent": {
     "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
   },
+  "@codeBlockActiveLanguage": {
+    "description": "CodeBlock-05 active syntax language feedback readout.",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "@contextPercentIdleFeedback": {
+    "description": "Context-01 initial idle feedback guidance."
+  },
+  "@fileTreeIdleFeedback": {
+    "description": "FileTree initial idle feedback guidance."
+  },
+  "@foundationAlignDark": {
+    "description": "DesignFoundation-03 control height alignment segmented Dark option."
+  },
+  "@foundationAlignLight": {
+    "description": "DesignFoundation-03 control height alignment segmented Light option."
+  },
+  "@foundationAlignStandard": {
+    "description": "DesignFoundation-03 control height alignment segmented Standard option."
+  },
+  "@menuIdleFeedback": {
+    "description": "Menu gallery initial idle feedback guidance."
+  },
   "@menuMoreProjects": {
     "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
   },
@@ -3875,7 +3901,7 @@
   "badgeNavItemBuilds": "构建流水线",
   "badgeNavItemCLI": "claude-code CLI",
   "badgeNavItemGateway": "区域网关",
-  "badgeNavItemInbox": "Inbox（收件箱）",
+  "badgeNavItemInbox": "收件箱",
   "badgeNavItemMentions": "提及我的",
   "badgeNavItemStarred": "星标会话",
   "badgeNavLastEvent": "最近导航动作：{event}",
@@ -3883,9 +3909,9 @@
   "badgeNavMenuBarHeading": "顶栏菜单与下拉菜单徽标",
   "badgeNavMenuMail": "邮件",
   "badgeNavMenuNodes": "节点",
-  "badgeNavNoEvent": "点击顶栏菜单或左侧 Inbox / Sent / Drafts 体验原生徽标联动",
+  "badgeNavNoEvent": "点击顶栏菜单或左侧收件箱 / 已发送 / 草稿体验原生徽标联动",
   "badgeNavSent": "已发送",
-  "badgeNavSidebarHeading": "侧栏导航徽标（Sidebar · Inbox / Sent / Drafts）",
+  "badgeNavSidebarHeading": "侧栏导航徽标（收件箱 / 已发送 / 草稿）",
   "badgeNavSidebarPrefix": "侧栏",
   "badgeNavTrash": "废纸篓",
   "badgeNodeCLIDesc": "本地工作台 CLI 会话进程",
@@ -5794,6 +5820,7 @@
   "codeBlockNumbers": "显示行号",
   "codeBlockPlain": "纯文本",
   "codeBlockPlainFallback": "声明语言未识别，当前按纯文本显示。",
+  "codeBlockActiveLanguage": "当前语法高亮：{language}",
   "codeBlockReset": "重置示例",
   "codeBlockTheme": "代码主题",
   "codeBlockUnknown": "模拟未知语言",
@@ -6331,6 +6358,7 @@
   "composerToolbarUsageUnknown": "当前窗剩余：—",
   "contextPercentAt": "14:30 UTC",
   "contextPercentBands": "低于 70% 用柔和绿，70% 至低于 90% 用柔和黄，90% 起用柔和红；未知为中性灰。",
+  "contextPercentIdleFeedback": "点击占比环或执行压缩操作查看触发回执。",
   "contextPercentBasis": "最近确认快照",
   "contextPercentBody": "包含已加载的消息、工具定义与指令。",
   "contextPercentCapacityLabel": "点击查看容量状态",
@@ -6683,6 +6711,7 @@
   "fileTreeIconsMonochrome": "单色",
   "fileTreeIconsOpen": "已展开",
   "fileTreeLargeEndHint": "共 5,000 个文件，按 End 跳到最后一项。",
+  "fileTreeIdleFeedback": "点击或双击文件查看预览或打开回执。",
   "fileTreeLocate": "定位 accessibility.md",
   "fileTreeMonochrome": "单色图标",
   "fileTreeMultipleHint": "按住 Shift 点击可连选一段，按住 Ctrl 或 Cmd 点击可增减单个文件。",
@@ -6871,6 +6900,9 @@
   "foundationCompositionMeaning": "当前模式、已开启选项和下一步操作放在同一区域，主次仍应清楚。模式原位切换文字和图标，不必一律填成主色。",
   "foundationConcentricRadiusTitle": "同心嵌套圆角公式（theme.NestedRadius）",
   "foundationControlAlignRow": "{token} · {height} DIP（Segmented 外轨道会额外增加边框与内边距）",
+  "foundationAlignDark": "深色",
+  "foundationAlignLight": "浅色",
+  "foundationAlignStandard": "标准",
   "foundationControlAlignmentMeaning": "Button、Input 等单行控件共享 28（Small）、36（Medium）、44（Large）三档高度常数；Segmented 内部选项采用同档高度，外轨道在此基础上增加边框与内边距。",
   "foundationControlAlignmentTitle": "跨控件高度对齐基线",
   "foundationCopiedToken": "已复制 Token",
@@ -8043,6 +8075,7 @@
   "menuIdentityTeamTitle": "团队身份菜单",
   "menuIdentityWorkspace": "Workspace",
   "menuIntent": "已请求：{action}",
+  "menuIdleFeedback": "选择任意菜单项查看已请求的动作意图。",
   "menuMoreProjects": "更多项目",
   "menuMove": "移到项目",
   "menuNew": "新建会话",
@@ -9138,7 +9171,7 @@
   "quotaPoolUpdatedNow": "刚刚更新",
   "quotaPoolUpdatedSync": "需重新同步",
   "quotaPoolVariantBadgeShort": "角标额度池",
-  "quotaPoolVariantSubmergedShort": "淹没徽标",
+  "quotaPoolVariantSubmergedShort": "浸润徽标",
   "quotaPoolWin5h": "5h 窗口",
   "quotaPoolWin7d": "7d 周期",
   "quotaPoolWinMonthly": "月度额度",

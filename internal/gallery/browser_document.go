@@ -561,6 +561,11 @@ func (s *State) renderAgentGuideRow(entry CatalogEntry) {
 			}
 			box := ui.Column().Key("agent-guide-body").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), paintutil.SurfaceInset(tok), paintutil.ControlRadius(tok), style.Overflow(style.Clip))
 			box.Children(func() {
+				if w := s.window; w != nil {
+					ui.Watch(func() codeblock.CodeStyle { return w.settings.Get().CodeStyle }, func(next, _ codeblock.CodeStyle) {
+						d.agentGuideReader.SetStyle(next)
+					})
+				}
 				uimarkdown.Reader(d.agentGuideReader, d.agentGuideMarkdown, s.snippetOptions())
 			})
 		},

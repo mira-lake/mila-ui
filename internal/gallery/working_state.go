@@ -68,19 +68,26 @@ func renderWorkingStateItem(item workingStateRow, wide func() bool, last bool) {
 	c := ui.Current()
 	tok := theme.TokensOf()
 	ref := working.MetricsRef{Round: "4", Window: "working-state-" + item.key}
-	metrics, ids := workingStateRowMetrics(c.Locale(), item)
-	data := working.BarData{
-		Visible:         true,
-		Execution:       item.exec,
-		Disconnected:    item.disconnected,
-		AnimateActivity: true,
-		Slot:            ref,
-		Snapshot: working.MetricsSnapshot{
-			Ref:      ref,
-			Terminal: item.terminal,
-			Outcome:  stateCopy(c.Locale(), item.key),
-			Metrics:  metrics,
-		},
+	ids := item.ids
+	if item.key == "Disconnected" {
+		ids = []string{"elapsed", "total"}
+	}
+	data := func() working.BarData {
+		locale := c.Locale()
+		metrics, _ := workingStateRowMetrics(locale, item)
+		return working.BarData{
+			Visible:         true,
+			Execution:       item.exec,
+			Disconnected:    item.disconnected,
+			AnimateActivity: true,
+			Slot:            ref,
+			Snapshot: working.MetricsSnapshot{
+				Ref:      ref,
+				Terminal: item.terminal,
+				Outcome:  stateCopy(locale, item.key),
+				Metrics:  metrics,
+			},
+		}
 	}
 	opts := working.BarOptions{
 		MetricsOptions: working.MetricsOptions{IDs: ids},
@@ -91,18 +98,18 @@ func renderWorkingStateItem(item workingStateRow, wide func() bool, last bool) {
 				return style.Of(style.Width(316), style.NoShrink(true))
 			}
 			return style.Width(style.Fill)
-		})).Children(func() { working.Bar(func() working.BarData { return data }, opts) })
+		})).Children(func() { working.Bar(data, opts) })
 	}
 	copyBlock := func() {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
-				ui.Text(stateCopy(c.Locale(), item.key)).Style(paintutil.BodySize(tok), style.FontWeight(600), style.SingleLine(true))
+				ui.Text(liveText(stateCopy, item.key)).Style(paintutil.BodySize(tok), style.FontWeight(600), style.SingleLine(true))
 				if item.code != "" {
 					ui.Text(item.code).Style(paintutil.MicroSize(tok), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				}
 			})
-			ui.Text(stateCopy(c.Locale(), item.key+"Meaning")).Style(paintutil.BodySize(tok), style.LineHeight(1.5))
-			ui.Text(stateCopy(c.Locale(), item.key+"Visual")).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.45))
+			ui.Text(liveText(stateCopy, item.key+"Meaning")).Style(paintutil.BodySize(tok), style.LineHeight(1.5))
+			ui.Text(liveText(stateCopy, item.key+"Visual")).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.45))
 		})
 	}
 	row := ui.Column().Key(item.key).Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, 0))
@@ -188,8 +195,7 @@ func (s *State) workingStateSections() documentDetail {
 				})
 			},
 			Settings: func() {
-				c := ui.Current()
-				button.Button(stateCopy(c.Locale(), "OpenExample"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
+				button.Button(liveText(stateCopy, "OpenExample"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
 					s.openNavCatalogCode("Working-02")
 				})
 			},

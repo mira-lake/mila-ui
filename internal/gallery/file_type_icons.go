@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,10 +16,8 @@ type fileTypeIconsDemo struct {
 }
 
 func renderIconTintSection(key string, edit *settings.SliderEdit, tint *ui.Signal[theme.Tint]) {
-	c := ui.Current()
-	locale := c.Locale()
 	settings.Section(settings.SectionOptions{
-		Title: prop.Str(galleryText(locale, "fileTreeIconTintSectionTitle")),
+		Title: liveGallery("fileTreeIconTintSectionTitle"),
 		ModifiedCount: func() int {
 			if tint.Get().IsSet() {
 				return 1
@@ -30,7 +27,7 @@ func renderIconTintSection(key string, edit *settings.SliderEdit, tint *ui.Signa
 		OnReset: func() { tint.Set(theme.Tint{}) },
 	}, func(sc *settings.Scope) {
 		sc.TintRow(edit, tint, settings.TintRowOptions{
-			Description: prop.Str(galleryText(locale, "fileTreeIconTintDesc")),
+			Description: liveGallery("fileTreeIconTintDesc"),
 		})
 	}).Key(key)
 }
@@ -75,9 +72,6 @@ func renderFileTypeIcons() {
 }
 
 func renderFileTypeIconsWithDemo(demo *fileTypeIconsDemo) {
-	c := ui.Current()
-	locale := c.Locale()
-
 	preview := ui.Column().Style(style.Width(style.Fill), style.MaxWidth(812), style.AlignSelf(style.Center), style.MinWidth(0), style.Gap(16))
 
 	if demo == nil {
@@ -95,7 +89,7 @@ func renderFileTypeIconsWithDemo(demo *fileTypeIconsDemo) {
 		})
 
 		ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-			ui.Text(galleryText(locale, "fileTreeIconsFolders")).
+			ui.Text(liveGallery("fileTreeIconsFolders")).
 				Style(body, style.FontWeight(600), style.TextColor(style.Palette.Text))
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8)).Children(func() {
 				for _, folder := range []struct {
@@ -115,7 +109,7 @@ func renderFileTypeIconsWithDemo(demo *fileTypeIconsDemo) {
 						ui.Column().Style(style.MinWidth(0), style.Gap(2)).Children(func() {
 							ui.Text(folder.path).Style(body, style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"))
 
-							ui.Text(galleryText(locale, folder.label)).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
+							ui.Text(liveGallery(folder.label)).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
 						})
 					})
 				}
@@ -123,7 +117,7 @@ func renderFileTypeIconsWithDemo(demo *fileTypeIconsDemo) {
 		})
 
 		ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-			ui.Text(galleryText(locale, "fileTreeIconsFiles")).
+			ui.Text(liveGallery("fileTreeIconsFiles")).
 				Style(body, style.FontWeight(600), style.TextColor(style.Palette.Text))
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8)).Children(func() {
 				for _, name := range []string{
