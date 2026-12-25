@@ -307,6 +307,7 @@ type overflowMenu struct {
 	onAction      func(string)
 	reduced       ui.Reader[bool]
 	available     func() bool
+	activePress   *ui.Signal[bool]
 }
 
 func buildOverflowPopup(

@@ -202,19 +202,70 @@ func (e *popupLevelEnv) dispatchGroupAction(groupKey menucore.IdentityKey) {
 	}
 }
 
+const menuEdgeMargin = 12
+
+type popupNavigation struct {
+	isButton   bool
+	focusFirst bool
+	navigate   func(ui.Element, bool)
+}
+
+// MenuBase first gives focus to its panel. Hand it to the first available
+// command in the same event, or when the host supplies the initial content.
+type initialMenuFocus struct {
+	panel ui.Element
+	first ui.Element
+	done  bool
+}
+
+func startMenuFocus(panel ui.Element) *initialMenuFocus {
+	f := &initialMenuFocus{panel: panel}
+	ui.Watch(panel.Focused, func(focused, prev bool) {
+		if focused {
+			f.take()
+		} else if prev {
+			f.done = true
+		}
+	})
+	return f
+}
+
+func (f *initialMenuFocus) offer(item ui.Element, disabled *ui.Memo[bool]) {
+	if f == nil || f.done || f.first.Valid() {
+		return
+	}
+	if disabled != nil && disabled.Peek() {
+		ui.Watch(func() bool { return !f.done && !disabled.Get() }, func(ready, _ bool) {
+			if ready {
+				f.offer(item, nil)
+			}
+		})
+		return
+	}
+	f.first = item
+	f.take()
+}
+
+func (f *initialMenuFocus) take() {
+	if !f.done && f.first.Valid() && f.panel.Focused() {
+		f.done = true
+		f.first.Focus(ui.FocusOptions{FocusVisible: true})
+	}
+}
+
 func buildPopupInternal(
 	c *ui.Context,
 	m *ui.MenuParts,
 	source readers.List[MenuGroup],
 	o Options,
-	isButton bool,
-	navigate func(ui.Element, bool),
+	nav popupNavigation,
 	hover *menuHoverState,
 	dirReader ui.Reader[ui.Direction],
 	onItemClose func(),
 	anchorAvail func() bool,
 	onAnchorRetired func(),
 ) {
+	isButton := nav.isButton
 	readGroups := readers.Replacement(source.Static, source.Live)
 	liveGroups := readers.Live(source.Static, source.Live)
 	readTitle := func() string { return prop.ReadText(o.Title) }
@@ -261,7 +312,7 @@ func buildPopupInternal(
 
 			panelTokens := paintutil.ObserveTheme(panel)
 			sizeReader := c.Size()
-			sideClampDX := attachSideClamp(c, panel, 12)
+			sideClampDX := attachSideClamp(c, panel, menuEdgeMargin)
 			var anchorLayout *overlay.AnchorLayout
 			if isButton && m.Trigger.Valid() {
 				anchorLayout = overlay.WatchAnchorLayout(m.Trigger)
@@ -349,7 +400,7 @@ func buildPopupInternal(
 					if wEst <= 0 {
 						wEst = defMinW
 					}
-					dx = overlay.SideClampShift(sz.Width, 12, offset, wEst, m.Trigger.Bounds(), place.Side)
+					dx = overlay.SideClampShift(sz.Width, menuEdgeMargin, offset, wEst, m.Trigger.Bounds(), place.Side)
 				}
 				if dx != 0 {
 					attrs = append(attrs, s.X(dx))
@@ -426,6 +477,10 @@ func buildPopupInternal(
 					})
 				}
 
+				var initial *initialMenuFocus
+				if root && nav.focusFirst {
+					initial = startMenuFocus(levelPanel)
+				}
 				kbGuard := attachKBRevealGuard(levelPanel)
 				env := &popupLevelEnv{
 					rootReadGroups:  readGroups,
@@ -478,7 +533,7 @@ func buildPopupInternal(
 						ui.Show(func() bool { return group().separator }, menuSeparator)
 						renderMenuGroupHeader(parts, levelTokens, headerReader, func() {
 							env.dispatchGroupAction(gs.key)
-						})
+						}, initial)
 
 						mountRows(func() []rowSlot { return group().items.order }, func(sl rowSlot) {
 							data := func() menuItemData { return group().items.data[sl] }
@@ -490,6 +545,7 @@ func buildPopupInternal(
 							})
 
 							item, subParts := sl.item(parts, isDisabled)
+							initial.offer(item, isDisabled)
 							switch sl.kind {
 							case menucore.KindCheck:
 								item.Role(ui.RoleMenuItemCheckBox).Checked(func() bool {
@@ -658,20 +714,20 @@ func buildPopupInternal(
 				}
 			}
 			menuFooter(panelTokens, m, readFooter, footerOnAction, anchorAvail, onAnchorRetired)
-			if navigate != nil {
-				navigate(panel, rootSubmenuFocused)
+			if nav.navigate != nil {
+				nav.navigate(panel, rootSubmenuFocused)
 			}
 		}, place)
 	}
 
 	if o.Placement != After && o.Placement != Before {
-		mountPopup(toUIPlacement(o.Placement, dirReader.Peek() == ui.RightToLeft, offset, 12))
+		mountPopup(toUIPlacement(o.Placement, dirReader.Peek() == ui.RightToLeft, offset, menuEdgeMargin))
 		return
 	}
 	readers.WatchBool(func() bool {
 		return dirReader.Get() == ui.RightToLeft
 	}, func(rtl, _ bool) {
-		mountPopup(toUIPlacement(o.Placement, rtl, offset, 12))
+		mountPopup(toUIPlacement(o.Placement, rtl, offset, menuEdgeMargin))
 	})
 }
 

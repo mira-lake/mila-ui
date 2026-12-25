@@ -312,7 +312,7 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 		host.syncProbe = ui.Element{}
 	})
 
-	buildPopupInternal(c, m, source, o, true, nil, hover, dirReader, func() {
+	buildPopupInternal(c, m, source, o, popupNavigation{isButton: true}, hover, dirReader, func() {
 		closedByAction = true
 	}, anchorAvail, retireAnchor)
 
@@ -466,7 +466,7 @@ func mountPopup(m *ui.MenuParts, source readers.List[MenuGroup], o Options, isBu
 		}
 		return true
 	}
-	buildPopupInternal(c, m, source, o, isButton, navigate, nil, dirReader, nil, anchorAvail, func() { m.Close() })
+	buildPopupInternal(c, m, source, o, popupNavigation{isButton: isButton, navigate: navigate}, nil, dirReader, nil, anchorAvail, func() { m.Close() })
 }
 
 type menuHoverState struct {

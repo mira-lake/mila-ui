@@ -46,6 +46,7 @@ func renderMenuGroupHeader(
 	tokens ui.Reader[*theme.Tokens],
 	header ui.Reader[groupHeaderSnap],
 	onAction func(),
+	initial *initialMenuFocus,
 ) {
 	ui.Show(func() bool {
 		h := header.Get()
@@ -79,6 +80,7 @@ func renderMenuGroupHeader(
 				return menucore.CanDispatchGroupAction(h.actionLabel != "", h.hasAction)
 			}, func() {
 				btn := m.Item().KeepOpen().Label(func() string { return header.Get().actionLabel })
+				initial.offer(btn, nil)
 				pressedSig := trackItemPressed(btn)
 				btn.Style(
 					s.Height(20),

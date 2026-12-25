@@ -188,8 +188,9 @@ func StyleMenuItem(item ui.Element) ui.Element {
 		return item
 	}
 	host := observeMenuTarget(item, true)
-	pressedSig := trackItemPressed(item)
-	styleMenuItemReactive(item, host.tokens, host.effDis, pressedSig, nil, nil)
+	// Let the native press style follow capture even when the release is
+	// outside. Styling a caller's element must not install input handlers.
+	styleMenuItemReactive(item, host.tokens, host.effDis, nil, nil, nil)
 	return item
 }
 
@@ -229,7 +230,10 @@ func styleMenuItemReactive(
 	item.DimDisabled(false)
 	item.FocusRing(false)
 	item.KeepFocus()
-	strokeOverlay, _ := paintutil.PassiveCanvas(item, paintutil.CanvasStyle)
+	var strokeOverlay ui.Element
+	if pressed != nil {
+		strokeOverlay, _ = paintutil.PassiveCanvas(item, paintutil.CanvasStyle)
+	}
 
 	type itemDrawSnap struct {
 		edge          s.Color
@@ -285,6 +289,16 @@ func styleMenuItemReactive(
 		}
 		if res.ClearBorder {
 			attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent))
+		}
+		if pressed == nil && !dis {
+			down := s.Background(tok.Surface.Pressed)
+			if pal.StrokeElevation {
+				if res.DrawStroke {
+					attrs = append(attrs, theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Border.Strong))
+				}
+				down = theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Selection.Border)
+			}
+			attrs = append(attrs, s.Pressed(down))
 		}
 		// Keep pointer feedback when the keyboard moves focus to another row.
 		if separateFocus && !hi && !pr {

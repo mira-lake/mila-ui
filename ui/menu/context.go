@@ -1,6 +1,7 @@
 package menu
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -37,11 +38,11 @@ type ContextMenuOptions struct {
 	OnAction func(string)
 }
 
-// ContextMenu attaches the shared action menu to target. Right click, the
-// platform context-menu key, and Shift+F10 open it natively. Opening does not
-// invoke an action or change host selection. Make target focusable for keyboard
-// entry. The host retains open and any check signals; it owns commands and
-// execution.
+// ContextMenu attaches the shared action menu to target and its descendants.
+// A secondary click opens at the pointer. The context-menu key and Shift+F10
+// open at the leading edge of target when it or a descendant has focus.
+// The enabled binding takes precedence over native context menus in the region.
+// Opening preserves host selection. The host owns open, check signals and actions.
 func ContextMenu[V ui.ListValue[MenuGroup]](target ui.Element, open *ui.Signal[bool], groups V, o ContextMenuOptions) {
 	mountContextMenu(target, open, readers.SplitList[MenuGroup](groups), o)
 }
@@ -127,8 +128,12 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 		return
 	}
 
-	m := ui.ContextMenuBase(catcher, popupOpen)
-	buildPopupInternal(c, m, source, Options{
+	pointer := ui.ContextMenuBase(catcher, popupOpen)
+	byKey := ui.NewSignal(false).OwnedWrite()
+	// A right click can follow a synchronous reopen from OnDismiss. The
+	// menu is then already open, but its source has changed.
+	catcher.OnMenuPress(func(ui.Point) { byKey.Set(false) })
+	opts := Options{
 		Label:            o.Label,
 		Title:            o.Title,
 		Detail:           o.Detail,
@@ -137,9 +142,7 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 		MaxHeight:        o.MaxHeight,
 		TrailingIconMode: o.TrailingIconMode,
 		OnAction:         o.OnAction,
-	}, false, nil, nil, dirReader, func() {
-		closedByAction = true
-	}, anchorAvail, retireAnchor)
+	}
 
 	ui.Show(func() bool {
 		return alive && target.Valid() && target.FocusWithin() && !unavailMemo.Get()
@@ -149,14 +152,30 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 				return
 			}
 			if !popupOpen.Peek() {
+				byKey.Set(true)
 				popupOpen.Set(true)
 			}
 		}
-		ui.Shortcut(0, ui.KeyContextMenu, openByKey)
-		ui.Shortcut(ui.Shift, ui.KeyF10, openByKey)
+		catcher.OverlayShortcut(0, ui.KeyContextMenu, openByKey)
+		catcher.OverlayShortcut(ui.Shift, ui.KeyF10, openByKey)
 	})
 
 	ui.Show(popupOpen, func() {
+		// Dispose the old layer and return its focus before the new layer
+		// records the element to return to.
+		ui.Watch(byKey.Get, func(keyboard, _ bool) {
+			parts := pointer
+			if keyboard {
+				parts = keyboardContextMenu(target, catcher, popupOpen, dirReader, retireAnchor)
+				if parts == nil {
+					return
+				}
+			}
+			buildPopupInternal(c, parts, source, opts, popupNavigation{focusFirst: keyboard}, nil, dirReader, func() {
+				closedByAction = true
+			}, anchorAvail, retireAnchor)
+		})
+
 		overlay.WatchAnchorWith(target, overlay.WatchAnchorOptions{
 			Open:     popupOpen,
 			Disabled: unavailMemo,
@@ -196,6 +215,10 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 	})
 
 	ui.Watch(popupOpen.Get, func(cur, prev bool) {
+		wasKey := byKey.Peek()
+		if !cur {
+			byKey.Set(false)
+		}
 		if !alive || cur == desiredPopupOpen {
 			return
 		}
@@ -221,8 +244,49 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 				o.OnDismiss()
 			}
 			if open.Peek() && anchorAvail() {
+				byKey.Set(wasKey)
 				setPopupOpen(true)
 			}
 		}
 	})
+}
+
+// The pointer catcher is a child of the host, so key events on the host
+// never reach its ContextMenuBase. Anchor the same menu to an inert point
+// at the host's leading edge, using the native context-key vertical inset.
+// Leave focus on the invoking control until the popup saves its return path.
+func keyboardContextMenu(target, catcher ui.Element, open *ui.Signal[bool], dir ui.Reader[ui.Direction], retire func()) *ui.MenuParts {
+	size := ui.Current().Size()
+	point := ui.NewSignal(ui.Point{}).OwnedWrite()
+	update := func() {
+		r := target.Bounds()
+		x := r.X
+		if dir.Peek() == ui.RightToLeft {
+			x += r.W
+		}
+		// MenuBase flips above or below its anchor. Keep the anchor itself
+		// inside the window even when a tall target is partly scrolled out.
+		height := size.Peek().Height
+		margin := min(float32(menuEdgeMargin), height/2)
+		y := min(max(r.Y+min(r.H, 32), margin), height-margin)
+		left, top, ok := catcher.WindowToLocal(x, y)
+		if !ok || r.W <= 0 || r.H <= 0 {
+			retire()
+			return
+		}
+		point.Set(ui.Point{X: left, Y: top})
+	}
+	update()
+	if !open.Peek() {
+		return nil
+	}
+	ui.AfterFrame(update)
+	var anchor ui.Element
+	catcher.Children(func() {
+		anchor = ui.Box().Style(s.Position(s.Absolute), s.Size(0, 0),
+			s.Left(func() float32 { return point.Get().X }), s.Top(func() float32 { return point.Get().Y })).
+			IgnoreInput(true).AccessHidden(true).TabStop(false)
+	})
+	ui.OnCleanup(anchor.Remove)
+	return anchor.MenuBase(open)
 }
