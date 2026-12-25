@@ -19,6 +19,7 @@ type coverFrame struct {
 	surface        s.Color
 	clipRadius     float32
 	rtl, animate   bool
+	coverFloor     float32
 	fromPointer    bool
 	hovered        bool
 	epoch          time.Time
@@ -100,13 +101,13 @@ func (f coverFrame) wave(r ui.Rect) (ui.Point, float32) {
 
 // A 54% front crosses the cover, whose remaining 46% fade runs locally.
 // Inverting the cubic front keeps this deterministic without retained particles.
-func cleared(at, origin ui.Point, far, amount float32) float32 {
+func cleared(at, origin ui.Point, far, amount, coverFloor float32) float32 {
 	if amount <= 0 {
 		return 0
 	}
 	distance := math.Hypot(float64(at.X-origin.X), float64(at.Y-origin.Y))
 	hit := .54 * (1 - math.Cbrt(1-min(1, distance/float64(far))))
-	return min(1, max(0, (amount-float32(hit))/.46))
+	return (1 - coverFloor) * min(1, max(0, (amount-float32(hit))/.46))
 }
 
 func smoothEdgeFade(pos, size, margin float32) float32 {
@@ -120,7 +121,7 @@ func smoothEdgeFade(pos, size, margin float32) float32 {
 
 func (f coverFrame) paint(p *ui.Painter, r ui.Rect, amount float32, animating bool) {
 	amount = uimath.Clamp01Finite(amount)
-	if amount >= 1 || !uimath.IsFinite(r.W) || !uimath.IsFinite(r.H) || r.W <= 16 || r.H <= 0 {
+	if (amount >= 1 && f.coverFloor == 0) || !uimath.IsFinite(r.W) || !uimath.IsFinite(r.H) || r.W <= 16 || r.H <= 0 {
 		return
 	}
 	if f.animate && !animating && amount <= 0 {
@@ -160,6 +161,9 @@ func (f coverFrame) paint(p *ui.Painter, r ui.Rect, amount float32, animating bo
 		if f.hovered {
 			hoverBoost = 1.18
 		}
+		// During concealment, keep returning particles close to the bands
+		// instead of throwing the visible silhouette outside the clip.
+		spread := (1 - f.coverFloor) * (1 - f.coverFloor)
 		for i := range count {
 			band := coverBand(r, i%lines, lines, f.rtl)
 			tier := noise(i*7 + 4)
@@ -186,13 +190,13 @@ func (f coverFrame) paint(p *ui.Painter, r ui.Rect, amount float32, animating bo
 			localY := min(max(0, anchorY+driftY), max(0, band.H-size))
 			x := band.X + localX
 			y := band.Y + localY
-			local := cleared(ui.Point{X: x, Y: y}, origin, far, amount)
+			local := cleared(ui.Point{X: x, Y: y}, origin, far, amount, f.coverFloor)
 			if local >= 1 {
 				continue
 			}
 			edgeAlpha := smoothEdgeFade(localX+size/2, band.W, 10)
 			if local > 0 {
-				eased := ui.EaseOut(local)
+				eased := ui.EaseOut(local) * spread
 				dx, dy := x-origin.X, y-origin.Y
 				d := max(1, float32(math.Hypot(float64(dx), float64(dy))))
 				throw := (18 + 30*noise(i*7+6)) * eased
@@ -268,7 +272,7 @@ func (f coverFrame) emitVeil(r, visible ui.Rect, lines int, origin ui.Point, far
 	}
 	for i := first; i < last; i++ {
 		band := coverBand(r, i, lines, f.rtl)
-		fade := 1 - cleared(ui.Point{X: band.X + band.W/2, Y: band.Y + band.H/2}, origin, far, amount)
+		fade := 1 - cleared(ui.Point{X: band.X + band.W/2, Y: band.Y + band.H/2}, origin, far, amount, f.coverFloor)
 		if fade <= 0 {
 			continue
 		}
@@ -360,7 +364,7 @@ func (f coverFrame) emitPixel(
 				if amount > 0 {
 					local = min(1, max(0, (amount-hit)/.38))
 				}
-				if local >= 1 {
+				if local >= 1 && f.coverFloor == 0 {
 					continue
 				}
 				base := float32(.10) + .16*n1
@@ -387,7 +391,7 @@ func (f coverFrame) emitPixel(
 						alpha = max(alpha, .35+.48*flash)
 					} else {
 						fade := 1 - (local-.38)/.62
-						alpha *= fade * fade
+						alpha *= max(f.coverFloor, fade*fade)
 					}
 				}
 				if alpha <= .01 {
@@ -428,7 +432,7 @@ func (f coverFrame) emitFrost(r, visible ui.Rect, lines int, origin ui.Point, fa
 	first, last := visibleBandRange(r, visible, lines, frostBlurMargin)
 	for i := first; i < last; i++ {
 		band := coverBand(r, i, lines, f.rtl)
-		fade := 1 - cleared(ui.Point{X: band.X + band.W/2, Y: band.Y + band.H/2}, origin, far, amount)
+		fade := 1 - cleared(ui.Point{X: band.X + band.W/2, Y: band.Y + band.H/2}, origin, far, amount, f.coverFloor)
 		if fade <= 0 {
 			continue
 		}
@@ -462,7 +466,7 @@ func (f coverFrame) emitFrost(r, visible ui.Rect, lines int, origin ui.Point, fa
 // blur, producing a continuous frosted-glass texture without discrete pills.
 func (f coverFrame) paintFrost(p *ui.Painter, r ui.Rect, amount float32, animating bool) {
 	amount = uimath.Clamp01Finite(amount)
-	if amount >= 1 || !uimath.IsFinite(r.W) || !uimath.IsFinite(r.H) || r.W <= 16 || r.H <= 0 {
+	if (amount >= 1 && f.coverFloor == 0) || !uimath.IsFinite(r.W) || !uimath.IsFinite(r.H) || r.W <= 16 || r.H <= 0 {
 		return
 	}
 	if f.animate && !animating && amount <= 0 {

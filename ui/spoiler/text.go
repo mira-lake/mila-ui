@@ -228,11 +228,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 	}
 	var pressed uint64
 
-	frostVisible := ui.NewMemo(func() bool {
-		return variant == Veil && reveal.Get() < 1
-	})
-
-	buildCoverFrame := func(p *ui.Painter, r ui.Rect) (coverFrame, bool) {
+	buildCoverFrame := func(p *ui.Painter, r ui.Rect, amount float32) (coverFrame, bool) {
 		clip := p.Visible()
 		if !paintutil.VisibleOverlap(r, clip) {
 			return coverFrame{}, false
@@ -264,8 +260,15 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			})
 		}
 
+		// Concealing hides text before the reveal value starts moving back.
+		// Keep the synthetic silhouette under the wave from the first frame.
+		var coverFloor float32
+		if !pres.shown && amount > 0 {
+			coverFloor = 1 - .4*amount
+		}
 		return coverFrame{
 			variant:     variant,
+			coverFloor:  coverFloor,
 			origin:      pres.origin.point,
 			pointer:     pres.pointer,
 			ink:         ink,
@@ -332,6 +335,12 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 				}),
 			).AccessHidden(true).Unselectable()
 
+			if variant != Veil {
+				return
+			}
+			frostVisible := ui.NewMemo(func() bool {
+				return !shownMemo.Get() || reveal.Get() < 1
+			})
 			// Clip the blurred frost layer vertically to the pill band envelope so
 			// Gaussian blur stays inside the pill bounds without bleeding above or below.
 			ui.Box().Key("frost-clip").Style(
@@ -341,7 +350,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 				s.Overflow(s.Clip),
 				s.Invisible(func() bool { return !frostVisible.Get() }),
 			).PassThrough(true).IgnoreInput(true).AccessHidden(true).Unselectable().Children(func() {
-				frost = ui.Box().Key("frost").Style(
+				blur := ui.Box().Key("frost").Style(
 					s.Position(s.Absolute),
 					s.Top(-coverBandTop), s.Left(-8), s.Right(-8), s.Bottom(-coverBandTop),
 					s.Blur(func() float32 {
@@ -351,16 +360,23 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 						return 6
 					}),
 				).PassThrough(true).IgnoreInput(true).AccessHidden(true).Unselectable()
+				// Repaint the content inside the blur. Repainting the effect
+				// itself would reuse its cached texture between ambient ticks.
+				blur.Children(func() {
+					frost = ui.Box().Style(
+						s.Position(s.Absolute), s.Top(0), s.Left(0), s.Bottom(0), s.Right(0),
+					).PassThrough(true).IgnoreInput(true).AccessHidden(true).Unselectable()
+				})
 				paintutil.RepaintOnWindowState(frost)
 				frost.Draw(func(p *ui.Painter, r ui.Rect) {
 					if !frostVisible.Peek() {
 						return
 					}
-					frame, ok := buildCoverFrame(p, r)
+					amount := reveal.Peek()
+					frame, ok := buildCoverFrame(p, r, amount)
 					if !ok {
 						return
 					}
-					amount := reveal.Peek()
 					isAnim := animating
 					if isAnim && !frame.animate && (p.Disabled() || unavailableMemo.Peek() || reduced.Peek() || p.ReduceMotion() || c.Instant() || !paintutil.PaintActive(c, r, p.Visible())) {
 						amount = revealTarget(pres.shown)
@@ -377,7 +393,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			if amount >= 1 && !isAnim {
 				return
 			}
-			frame, ok := buildCoverFrame(p, r)
+			frame, ok := buildCoverFrame(p, r, amount)
 			if !ok {
 				return
 			}
@@ -438,7 +454,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 		if body.Valid() {
 			body.Repaint()
 		}
-		if frost.Valid() && variant == Veil {
+		if frost.Valid() {
 			frost.Repaint()
 		}
 	}
@@ -452,10 +468,23 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 		}
 	})
 
-	// Repaint cover and frost layers as the reveal transition advances.
-	ui.Effect(func() {
-		_ = reveal.Get()
-		repaintCover()
+	resetCover := func() {
+		pres.shown = false
+		pres.origin = activation{}
+		pres.clickTriggered = false
+		reveal.Jump(0)
+	}
+	ui.Watch(reveal.Get, func(amount, _ float32) {
+		// Reset during concealment leaves the visibility signal false.
+		// Stop the previous record's wave on its next animation tick.
+		if state != nil && !pres.shown && amount > 0 && state.resetGen != pres.lastResetGen {
+			pres.lastResetGen = state.resetGen
+			resetCover()
+			return
+		}
+		if inView.Peek() && !winHidden.Peek() {
+			repaintCover()
+		}
 	})
 
 	type spoilerSnap struct {
@@ -529,17 +558,14 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			pres.lastResetGen = state.resetGen
 			valReplaced := state.seen && val != state.value
 			state.value, state.seen = val, true
-			if valReplaced || (val == "" && (rev || pres.shown)) {
+			if valReplaced || (val == "" && (rev || pres.shown)) || (wasReset && !rev) {
 				if valReplaced {
 					valueGeneration++
 				}
 				if state.PeekRevealed() {
 					state.SetRevealed(false)
 				}
-				pres.shown = false
-				pres.origin = activation{}
-				pres.clickTriggered = false
-				reveal.Jump(0)
+				resetCover()
 				if next.inView && !next.winHidden {
 					dirtyWhileOffscreen = false
 					repaintCover()
@@ -548,18 +574,9 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 				}
 				return
 			}
-			if wasReset && !rev && pres.shown {
-				pres.shown = false
-				pres.origin = activation{}
-				pres.clickTriggered = false
+			if wasReset && !pres.shown && animating {
+				// A fresh activation can arrive before the next closing tick.
 				reveal.Jump(0)
-				if next.inView && !next.winHidden {
-					dirtyWhileOffscreen = false
-					repaintCover()
-				} else {
-					dirtyWhileOffscreen = true
-				}
-				return
 			}
 		}
 
@@ -567,7 +584,8 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 		disNow := next.unavail || paintutil.DisabledNow(b, disSentinel)
 		suppress := next.reduced || disNow || c.Instant() || next.winHidden || !next.winActive || !next.inView
 
-		if shownNow != pres.shown {
+		shownChanged := shownNow != pres.shown
+		if shownChanged {
 			pres.shown = shownNow
 			if !pres.clickTriggered {
 				pres.origin = activation{}
@@ -608,7 +626,8 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			return
 		}
 		wakeActive := next.inView && !prev.inView && (!shownNow || animating)
-		if changedVisual || dirtyWhileOffscreen || wakeActive {
+		// A visible reversal changes the cover before the first animation tick.
+		if shownChanged || changedVisual || dirtyWhileOffscreen || wakeActive {
 			dirtyWhileOffscreen = false
 			repaintCover()
 		}
