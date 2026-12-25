@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/shell"
 )
 
 const (
@@ -48,7 +49,7 @@ func (d *codeLayoutDemo) reset() {
 	d.CardsClosed.Set(false)
 	d.CompactCards.Set(false)
 	d.DragCollapse.Set(false)
-	d.NarrowPane.Set(uint8(split.WorkbenchConversation))
+	d.NarrowPane.Set(uint8(shell.PaneConversation))
 	d.ToolID.Set(0)
 }
 
@@ -88,11 +89,11 @@ func renderWindowShell(platform shellPlatform, d *codeLayoutDemo) {
 func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width func() float32) {
 	c := ui.Current()
 	compact := func() bool { return width() < 760 }
-	pane := func() split.WorkbenchPane {
+	pane := func() shell.Pane {
 		if compact() {
-			return split.WorkbenchPane(d.NarrowPane.Get())
+			return shell.Pane(d.NarrowPane.Get())
 		}
-		return split.WorkbenchAll
+		return shell.PaneAll
 	}
 	tokens := theme.TokensOf()
 	leftBg := func() style.Color { return shellDemoLeftWingSurface(*tokens.Get()) }
@@ -105,7 +106,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 	renderNavToggle := func(btnStyle uibutton.Style) {
 		uibutton.IconButton(func() string { return layoutCopy(c.Locale(), "ToggleA") }, icons.PanelLeft(), btnStyle).OnClick(func() {
 			if compact() {
-				d.NarrowPane.Set(uint8(split.WorkbenchNavigation))
+				d.NarrowPane.Set(uint8(shell.PaneNavigation))
 			} else {
 				d.NavigationClosed.Set(!d.NavigationClosed.Peek())
 			}
@@ -128,7 +129,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 				idx := i
 				btnStyle := quiet
 				if showSelected {
-					btnStyle.Selected = func() bool { return (!compact() || pane() == split.WorkbenchTool) && d.ToolID.Get() == idx }
+					btnStyle.Selected = func() bool { return (!compact() || pane() == shell.PaneTool) && d.ToolID.Get() == idx }
 				}
 				btn := uibutton.Button(func() string { return shellToolLabels(c.Locale())[idx] }, uibutton.Options{Style: btnStyle}).Style(style.NoShrink(true))
 				restoreFocus(btn, idx)
@@ -139,7 +140,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 					d.ToolID.Set(idx)
 					d.ToolClosed.Set(false)
 					if compact() {
-						d.NarrowPane.Set(uint8(split.WorkbenchTool))
+						d.NarrowPane.Set(uint8(shell.PaneTool))
 					}
 				})
 			}
@@ -149,10 +150,10 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 		restoreFocus(toggle, toggleIndex)
 		toggle.OnClick(func() {
 			if compact() {
-				if split.WorkbenchPane(d.NarrowPane.Peek()) == split.WorkbenchTool {
-					d.NarrowPane.Set(uint8(split.WorkbenchConversation))
+				if shell.Pane(d.NarrowPane.Peek()) == shell.PaneTool {
+					d.NarrowPane.Set(uint8(shell.PaneConversation))
 				} else {
-					d.NarrowPane.Set(uint8(split.WorkbenchTool))
+					d.NarrowPane.Set(uint8(shell.PaneTool))
 				}
 			} else {
 				pendingFocus = toggleIndex
@@ -202,7 +203,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 		if isCompact {
 			cardsTopInset = 0
 		}
-		split.ShellLayout(split.ShellLayoutOptions{
+		shell.Layout(shell.Options{
 			HideToolSwitch:       func() bool { return !compact() },
 			TitleBarHeight:       shellDemoTitleBarHeight,
 			HeaderHeight:         shellDemoPaneHeaderH,
@@ -220,7 +221,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 			ToolClosed:           d.ToolClosed.Get,
 			CardsClosed:          func() bool { return d.CardsClosed.Get() || compact() && !d.CompactCards.Get() },
 			Pane:                 pane,
-		}, split.ShellLayoutSlots{
+		}, shell.Slots{
 			TitleBar: titleBarSlot,
 			NavigationRail: func() {
 				ui.Column().Role(ui.RoleNavigation).Label(func() string { return shellCopy(c.Locale(), "navNavigation") }).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10, 6), style.Gap(10), style.Align(style.Center), style.Background(leftBg)).Children(func() {
@@ -229,14 +230,14 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 					}
 
 					uibutton.IconButton(func() string { return layoutCopy(c.Locale(), "ShowB") }, icons.Square(), quiet).Hidden(func() bool { return !compact() }).OnClick(func() {
-						d.NarrowPane.Set(uint8(split.WorkbenchConversation))
+						d.NarrowPane.Set(uint8(shell.PaneConversation))
 					})
 
 					uibutton.IconButton(func() string { return layoutCopy(c.Locale(), "ToggleCards") }, icons.Layers(), quiet).OnClick(func() {
 						if compact() {
 							d.CompactCards.Set(!d.CompactCards.Peek())
 							d.CardsClosed.Set(false)
-							d.NarrowPane.Set(uint8(split.WorkbenchConversation))
+							d.NarrowPane.Set(uint8(shell.PaneConversation))
 						} else {
 							d.CardsClosed.Set(!d.CardsClosed.Peek())
 						}
@@ -407,7 +408,7 @@ func codeLayoutCatalogEntry(platform shellPlatform) CatalogEntry {
 		NavigationModule: "默认工作台布局",
 		Category:         "布局与容器",
 		Topic:            "shell-layout",
-		Guide:            "split",
+		Guide:            "shell",
 		sourceFile:       "shell_layout.go",
 		Measure:          MeasureWide,
 		LivePreview:      false,

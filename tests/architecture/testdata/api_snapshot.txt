@@ -6278,14 +6278,9 @@ pkg ui/split
   const ChromeWindows ChromeStyle = 1
   const Main SplitMode = 1
   const Side SplitMode = 2
-  const WorkbenchAll WorkbenchPane = 0
-  const WorkbenchConversation WorkbenchPane = 2
-  const WorkbenchNavigation WorkbenchPane = 1
-  const WorkbenchTool WorkbenchPane = 3
   func ChromeSurface(tok *theme.Tokens) style.Color
   func Layout(o Options, main func(), side func()) ui.Element
   func ResolveChromeStyle(style ChromeStyle) ChromeStyle
-  func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element
   func TitleBar(o TitleBarOptions) ui.Element
   func WindowControls(o WindowControlsOptions) ui.Element
   type ChromeStyle uint8
@@ -6295,50 +6290,6 @@ pkg ui/split
     field Reset float32
     field Mode func() SplitMode
     field OnWidthCommit func(width float32)
-  type ShellLayoutOptions struct
-    field Width float32
-    field TitleBarHeight float32
-    field RailWidth float32
-    field HeaderHeight float32
-    field CardsMaxWidth float32
-    field CardsTopInset float32
-    field Prefs *ui.Signal[ShellLayoutPrefs]
-    field OnPrefsChange func(ShellLayoutPrefs)
-    field NavigationWidth *ui.Signal[float32]
-    field ToolWidth *ui.Signal[float32]
-    field NavigationReset float32
-    field ToolReset float32
-    field NavigationMin float32
-    field NavigationMax float32
-    field NavigationMaxRatio float32
-    field ToolMin float32
-    field ToolMax float32
-    field ToolMaxRatio float32
-    field ConversationMin float32
-    field DragCollapse prop.Bool
-    field NavigationCollapseThreshold float32
-    field ToolCollapseThreshold float32
-    field OnNavigationCollapse func()
-    field OnToolCollapse func()
-    field NavigationClosed prop.Bool
-    field ToolClosed prop.Bool
-    field CardsClosed prop.Bool
-    field Pane func() WorkbenchPane
-    field HideTitleBar prop.Bool
-    field HideToolSwitch prop.Bool
-  type ShellLayoutPrefs struct
-    field NavigationWidth float32
-    field ToolWidth float32
-    field NavigationClosed bool
-    field ToolClosed bool
-  type ShellLayoutSlots struct
-    field TitleBar func()
-    field NavigationRail func()
-    field Navigation func()
-    field Conversation func()
-    field Cards func()
-    field Tool func()
-    field ToolSwitch func()
   type SplitMode uint8
   type TitleBarOptions struct
     field Chrome ChromeStyle
@@ -6364,7 +6315,6 @@ pkg ui/split
     field MinimizeDisabled prop.Bool
     field MaximizeDisabled prop.Bool
     field CloseDisabled prop.Bool
-  type WorkbenchPane uint8
 
 pkg ui/spoiler
   const Grain Variant = 0
@@ -8876,6 +8826,58 @@ pkg x/session
   type WorkerBadgeTone string
   type WorktreeOptions struct
     field Label prop.Text
+
+pkg x/shell
+  const PaneAll Pane = 0
+  const PaneConversation Pane = 2
+  const PaneNavigation Pane = 1
+  const PaneTool Pane = 3
+  func Layout(o Options, slots Slots) ui.Element
+  type Options struct
+    field Width float32
+    field TitleBarHeight float32
+    field RailWidth float32
+    field HeaderHeight float32
+    field CardsMaxWidth float32
+    field CardsTopInset float32
+    field Prefs *ui.Signal[Prefs]
+    field OnPrefsChange func(Prefs)
+    field NavigationWidth *ui.Signal[float32]
+    field ToolWidth *ui.Signal[float32]
+    field NavigationReset float32
+    field ToolReset float32
+    field NavigationMin float32
+    field NavigationMax float32
+    field NavigationMaxRatio float32
+    field ToolMin float32
+    field ToolMax float32
+    field ToolMaxRatio float32
+    field ConversationMin float32
+    field DragCollapse prop.Bool
+    field NavigationCollapseThreshold float32
+    field ToolCollapseThreshold float32
+    field OnNavigationCollapse func()
+    field OnToolCollapse func()
+    field NavigationClosed prop.Bool
+    field ToolClosed prop.Bool
+    field CardsClosed prop.Bool
+    field Pane func() Pane
+    field HideTitleBar prop.Bool
+    field HideToolSwitch prop.Bool
+  type Pane uint8
+  type Prefs struct
+    field NavigationWidth float32
+    field ToolWidth float32
+    field NavigationClosed bool
+    field ToolClosed bool
+  type Slots struct
+    field TitleBar func()
+    field NavigationRail func()
+    field Navigation func()
+    field Conversation func()
+    field Cards func()
+    field Tool func()
+    field ToolSwitch func()
 
 pkg x/sidebar
   const DefaultSessionDeleteHoldDuration time.Duration = 600000000

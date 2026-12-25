@@ -1,4 +1,4 @@
-package split_test
+package shell_test
 
 import (
 	"image/color"
@@ -7,8 +7,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/shell"
 )
 
 func TestShellDividersLocalizedLabelsAndUnifiedHoverColor(t *testing.T) {
@@ -29,14 +29,14 @@ func TestShellDividersLocalizedLabelsAndUnifiedHoverColor(t *testing.T) {
 			toolW := ui.NewSignal(float32(260))
 			tok := theme.Resolve(tc.mode, false)
 			h := testkit.New(t, func() {
-				split.ShellLayout(split.ShellLayoutOptions{
+				shell.Layout(shell.Options{
 					Width:           1000,
 					NavigationWidth: navW,
 					ToolWidth:       toolW,
 					NavigationMin:   120,
 					ConversationMin: 160,
 					ToolMin:         160,
-				}, split.ShellLayoutSlots{
+				}, shell.Slots{
 					Navigation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)) },
 					Conversation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)) },
 					Tool:         func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)) },

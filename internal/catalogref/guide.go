@@ -284,6 +284,7 @@ var CanonicalGuidePackages = map[string][]string{
 	"send-button":          {"x/sendbutton"},
 	"session-status":       {"x/session"},
 	"settings":             {"ui/settings"},
+	"shell":                {"x/shell"},
 	"shortcut":             {"ui/shortcut"},
 	"sidebar":              {"x/sidebar"},
 	"skeleton":             {"ui/skeleton"},

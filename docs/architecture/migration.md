@@ -96,7 +96,7 @@ Run your app's build and interaction tests after upgrading. The
 | `select*.go`, `selection.go` | `ui/picker/{picker.go, single.go, multi.go, search.go}` |
 | `panels.go`, `overlays.go` | `ui/surface/{surface.go, dialog.go, drawer.go}` |
 | Root action-menu composition | `ui/menu/action.go` (`ActionMenu*`, `ActionItem`) |
-| Root shell-layout composition | `ui/split/shell.go` (`ShellLayout*`) |
+| Root shell-layout composition | `x/shell/{shell.go, panes.go}` (`Layout`, `Options`, `Prefs`, `Slots`, `Pane`) |
 | `collections.go`, `table*.go` | `ui/table/{table.go, pagination.go}` |
 | `reading.go`, `markdown_reader*.go` | `ui/markdown/{reader.go, raw.go}` |
 | `chart_parts.go`, `{line,area,bar,pie}_chart*.go` | `ui/chart/{axis.go, line.go, line_state.go, line_motion.go, area.go, bar.go, bar_state.go, pie.go, pie_state.go, pie_motion.go}` |
@@ -281,5 +281,44 @@ git grep -lE '"github\.com/mira-lake/mila-ui/ui/(inlineedit|messagenav|speechbub
 | `ui/status` | `StableValue`, `ValueOptions` | Use `descriptions.Statistic` in `ui/descriptions` or host-formatted `ui.Text` with tabular numerals (`tnum`). |
 | `ui/status` | `LocalFeedback`, `LocalFeedbackOptions` | Use `status.SaveFeedback` for persistence receipts, `notification.Viewport` (`ui/notification`) for transient notices, or a host inline status row with `button.Button`. |
 | `ui/status` | `CompositionBar` | Use `meter.UsageMeter` / `meter.CapacityBar` (`x/meter`), or pair `status.CompositionTrack` with caller-supplied legends. |
+
+### Workbench shell split (`ui/split` → `x/shell`)
+
+The multi-region workbench shell (`ShellLayout*` and `WorkbenchPane*`) moved out of `ui/split` into the experimental `x/shell` package with non-stuttering package-scoped names and zero compatibility aliases. Generic two-pane splits (`split.Layout`, `split.Options`, `split.SplitMode`) and frameless window chrome (`split.TitleBar`, `split.TitleBarOptions`, `split.ChromeStyle`, `split.ResolveChromeStyle`, `split.ChromeSurface`, `split.WindowControls`, `split.WindowControlsOptions`) remain in `ui/split`.
+
+| Previous symbol (`github.com/mira-lake/mila-ui/ui/split`) | New symbol (`github.com/mira-lake/mila-ui/x/shell`) |
+| --- | --- |
+| `ShellLayout` | `shell.Layout` |
+| `ShellLayoutOptions` | `shell.Options` |
+| `ShellLayoutPrefs` | `shell.Prefs` |
+| `ShellLayoutSlots` | `shell.Slots` |
+| `WorkbenchPane` | `shell.Pane` |
+| `WorkbenchAll` | `shell.PaneAll` |
+| `WorkbenchNavigation` | `shell.PaneNavigation` |
+| `WorkbenchConversation` | `shell.PaneConversation` |
+| `WorkbenchTool` | `shell.PaneTool` |
+
+Run the following command from your module root to update references and imports across Go source files (files that also call `split.Layout`, `split.TitleBar`, or `split.WindowControls` keep their `ui/split` import alongside `x/shell`):
+
+```sh
+git grep -lE '\bsplit\.(ShellLayout(Options|Prefs|Slots)?|Workbench(Pane|All|Navigation|Conversation|Tool))\b' -- '*.go' \
+  | xargs -r perl -0777 -pi -e '
+    s#\bsplit\.ShellLayoutOptions\b#shell.Options#g;
+    s#\bsplit\.ShellLayoutPrefs\b#shell.Prefs#g;
+    s#\bsplit\.ShellLayoutSlots\b#shell.Slots#g;
+    s#\bsplit\.ShellLayout\b#shell.Layout#g;
+    s#\bsplit\.WorkbenchPane\b#shell.Pane#g;
+    s#\bsplit\.WorkbenchAll\b#shell.PaneAll#g;
+    s#\bsplit\.WorkbenchNavigation\b#shell.PaneNavigation#g;
+    s#\bsplit\.WorkbenchConversation\b#shell.PaneConversation#g;
+    s#\bsplit\.WorkbenchTool\b#shell.PaneTool#g;
+    my $has_shell = m#"github\.com/mira-lake/mila-ui/x/shell"#;
+    if (!/\bsplit\./) {
+      s#(?:\w+\s+)?"github\.com/mira-lake/mila-ui/ui/split"#($has_shell ? "" : "\"github.com/mira-lake/mila-ui/x/shell\"")#e;
+    } elsif (!$has_shell) {
+      s#("github\.com/mira-lake/mila-ui/ui/split")#$1\n\t"github.com/mira-lake/mila-ui/x/shell"#;
+    }
+  ' && gofmt -w .
+```
 
 See [Theming and display](theming-and-display.md) for host wiring.

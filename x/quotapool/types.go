@@ -46,7 +46,7 @@ const (
 	// DefaultSize is the standard 36-DIP pool indicator diameter sized for a
 	// 52-DIP workbench navigation rail.
 	DefaultSize float32 = 36
-	// DefaultRailWidth matches the 52-DIP navigation rail width of ShellLayout.
+	// DefaultRailWidth matches the 52-DIP navigation rail width of x/shell.Layout.
 	DefaultRailWidth float32 = 52
 	// DefaultWarnAt is the default remaining percentage threshold (25%) at or
 	// below which a pool or ring switches to amber warning tone.

@@ -25,7 +25,7 @@ var uiPkgCandidates = []string{
 
 var xPkgCandidates = []string{
 	"composer", "machineview", "meter", "quotapool", "sendbutton", "session",
-	"sidebar", "taskcard", "taskmonitor", "threadpanel", "working",
+	"shell", "sidebar", "taskcard", "taskmonitor", "threadpanel", "working",
 }
 
 func injectSnippetImports(source string) string {

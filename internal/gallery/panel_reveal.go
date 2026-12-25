@@ -135,7 +135,7 @@ type panelRevealItem struct {
 var panelRevealItems = []panelRevealItem{
 	{name: "ui/motion/panel.go", meta: "+312"},
 	{name: "ui/split/workbench.go", meta: "+148"},
-	{name: "ui/split/shell.go", meta: "+8"},
+	{name: "x/shell/shell.go", meta: "+8"},
 	{name: "tests/motion/panel_test.go", meta: "+290"},
 	{name: "tests/split/workbench_reveal_test.go", meta: "+184"},
 }

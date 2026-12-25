@@ -1,6 +1,6 @@
 # Code, Diffs & AI Workbench Patterns
 
-Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/textdiff`, `ui/annotation`, `x/inlineedit`, `ui/markdown`, `ui/markdowneditor` ([markdown-editor](components/markdown-editor.md)), `x/composer` ([composer](components/composer.md)), `ui/card`, `x/speechbubble`, `x/messagenav`, `x/working`, `x/meter`, `x/quotapool`, and `ui/split`.
+Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/textdiff`, `ui/annotation`, `x/inlineedit`, `ui/markdown`, `ui/markdowneditor` ([markdown-editor](components/markdown-editor.md)), `x/composer` ([composer](components/composer.md)), `ui/card`, `x/speechbubble`, `x/messagenav`, `x/working`, `x/meter`, `x/quotapool`, `ui/split`, and `x/shell` ([shell](components/shell.md)).
 
 ## 1. Code, Diff & Document Primitives
 
@@ -83,9 +83,9 @@ composer.Composer(&w.composerState, composer.Options{
 - **Tool invocations (`ui/card`)**: `card.ToolCall`, `card.ToolGroup`, and `card.Recap` (`ToolCall-01`..`07`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `ToolGroupState.Dismiss()` to close the category overflow menu.
 - **Messages, tasks & navigation**: `speechbubble.Bubble` (`x/speechbubble`, `SpeechBubble-01`..`05`), `messagenav.Navigator` (`x/messagenav`, `MessageNavigation-01`..`02`), `checklist.TaskChecklist` / `TodoPopover` (`TodoList-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
 - In `SpeechBubble-05`, `speechbubble.Options.InlineTags` highlights half-open UTF-8 byte ranges `[Start, End)` in `Text` when `Content == nil`.
-- **Quota pools & workbench shell (`x/quotapool`, `ui/split`, `ui/commandpalette`, `ui/searchresults`)**:
+- **Quota pools & workbench shell (`x/quotapool`, `x/shell`, `ui/commandpalette`, `ui/searchresults`)**:
   - `quotapool.Rail` / `Indicator` (`QuotaPool-01`..`04`): retain `quotapool.RailState` (`Dismiss()` for the detail card, `Reset()` to settle motion/scroll and timers); supports `VariantCornerBadge` and `VariantSubmergedLogo`.
-  - `split.ShellLayout` (`ShellLayout-01`): multi-pane **Layout, Overlays & Settings** layout; allocate bounded height or `Grow(1)`. See the Gallery `ThreadInfo-01` composition (`internal/gallery/threadinfo.go`) for composing session metadata, collaboration trees, git commits, and artifacts.
+  - `shell.Layout` (`x/shell`, `ShellLayout-01`..`03`): multi-pane **Layout, Overlays & Settings** workbench layout; allocate bounded height or `Grow(1)`. See the Gallery `ThreadInfo-01` composition (`internal/gallery/threadinfo.go`) for composing session metadata, collaboration trees, git commits, and artifacts.
   - `commandpalette.Palette` (`CommandPalette-01`) hands off workspace text queries to `searchresults.Panel` (`SearchResults-01`).
 
 ## 3. Common Anti-Patterns

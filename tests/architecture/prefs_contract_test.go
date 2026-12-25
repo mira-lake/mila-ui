@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/messagenav"
+	"github.com/mira-lake/mila-ui/x/shell"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
@@ -28,7 +28,7 @@ func TestPrefsPersistenceContract(t *testing.T) {
 
 	zeroValues := map[string]any{
 		"theme.AppearancePrefs":          theme.AppearancePrefs{},
-		"split.ShellLayoutPrefs":         split.ShellLayoutPrefs{},
+		"shell.Prefs":                    shell.Prefs{},
 		"messagenav.NavigatorPrefs":      messagenav.NavigatorPrefs{},
 		"sidebar.WorkspacePrefs":         sidebar.WorkspacePrefs{},
 		"threadpanel.CompanionPrefs":     threadpanel.CompanionPrefs{},

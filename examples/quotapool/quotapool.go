@@ -72,12 +72,12 @@ func QuotaPool03(model *RailModel, pools func() []quotapool.Pool) {
 	})
 }
 
-// QuotaPool04 demonstrates placing a quota pool rail in the lower region of ShellLayout A1
+// QuotaPool04 demonstrates placing a quota pool rail in the lower region of shell.Layout A1
 // with persisted display-mode and refresh callbacks.
 //
 //mila:example QuotaPool-04
 func QuotaPool04(model *RailModel, pools func() []quotapool.Pool, onRefresh func(quotapool.Pool)) {
-	// Place the rail in the lower region of ShellLayout A1.
+	// Place the rail in the lower region of shell.Layout A1.
 	// Retain one RailModel per window; initialize model.Mode with ui.NewSignal(quotapool.DisplayUsed).
 	ui.OnCleanup(model.Rail.Reset)
 	quotapool.Rail(&model.Rail, pools, quotapool.RailOptions{

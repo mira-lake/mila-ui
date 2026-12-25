@@ -1,4 +1,4 @@
-package split
+package shell
 
 import (
 	"math"
@@ -13,30 +13,30 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// WorkbenchPane selects a single visible region on narrow containers without
-// changing any pane's identity.
-type WorkbenchPane uint8
+// Pane selects a single visible region on narrow containers without changing
+// any pane's identity.
+type Pane uint8
 
 const (
-	// WorkbenchAll shows all open panes together.
-	WorkbenchAll WorkbenchPane = iota
-	// WorkbenchNavigation shows only the navigation pane.
-	WorkbenchNavigation
-	// WorkbenchConversation shows only the conversation pane.
-	WorkbenchConversation
-	// WorkbenchTool shows only the tool pane.
-	WorkbenchTool
+	// PaneAll shows all open panes together.
+	PaneAll Pane = iota
+	// PaneNavigation shows only the navigation pane.
+	PaneNavigation
+	// PaneConversation shows only the conversation pane.
+	PaneConversation
+	// PaneTool shows only the tool pane.
+	PaneTool
 )
 
-func toCoreWorkbenchPane(p WorkbenchPane) splitcore.WorkbenchPane {
+func toCorePane(p Pane) splitcore.WorkbenchPane {
 	switch p {
-	case WorkbenchAll:
+	case PaneAll:
 		return splitcore.WorkbenchAll
-	case WorkbenchNavigation:
+	case PaneNavigation:
 		return splitcore.WorkbenchNavigation
-	case WorkbenchConversation:
+	case PaneConversation:
 		return splitcore.WorkbenchConversation
-	case WorkbenchTool:
+	case PaneTool:
 		return splitcore.WorkbenchTool
 	default:
 		return splitcore.WorkbenchPane(p)
@@ -47,99 +47,13 @@ func sameFloat32Bits(a, b float32) bool {
 	return math.Float32bits(a) == math.Float32bits(b)
 }
 
-// splitWidthTracker resolves static Options.Width with a root.Size()/c.Size()
-// fallback whenever explicit is finite and <= 0. Non-finite explicit widths
-// (NaN, +/-Inf) pass through to splitcore so extreme-compression guards stay
-// deterministic.
-type splitWidthTracker struct {
-	c             *ui.Context
-	recheckSig    *ui.Signal[uint64]
-	alive         bool
-	lastViewportW float32
-	lastRootW     float32
-	assumedW      float32
-	assumed       bool
-	postPending   bool
-}
-
-func newSplitWidthTracker(c *ui.Context) *splitWidthTracker {
-	t := &splitWidthTracker{
-		c:          c,
-		recheckSig: ui.NewSignal(uint64(0)).OwnedWrite(),
-		alive:      true,
+func minPaneWidth(t *ui.Theme) float32 {
+	if t == nil {
+		minPane, _ := splitcore.DividerMetrics(40, 6, 2, 2)
+		return minPane
 	}
-	ui.OnCleanup(func() { t.alive = false })
-	return t
-}
-
-func (t *splitWidthTracker) attach(root ui.Element) {
-	if !root.Valid() {
-		return
-	}
-	layer, ok := paintutil.PassiveCanvas(root, paintutil.ProbeStyle)
-	if !ok {
-		return
-	}
-	layer.Draw(func(*ui.Painter, ui.Rect) {
-		t.calibrate(root)
-	})
-}
-
-func (t *splitWidthTracker) calibrate(root ui.Element) {
-	if !t.alive || !t.assumed || !root.Valid() {
-		return
-	}
-	actualW := root.LayoutBounds().W
-	if actualW <= 0 {
-		return
-	}
-	t.assumed = false
-	if math.Abs(float64(actualW-t.assumedW)) <= 1 {
-		t.lastRootW = actualW
-		return
-	}
-	t.lastRootW = actualW
-	if t.postPending || t.c == nil {
-		return
-	}
-	t.postPending = true
-	t.c.Post(func() {
-		t.postPending = false
-		if t.alive {
-			t.recheckSig.Set(t.recheckSig.Peek() + 1)
-		}
-	})
-}
-
-func (t *splitWidthTracker) resolve(explicit float32, root ui.Element, viewportW float32) (width float32, fillRoot bool) {
-	if t.recheckSig != nil {
-		_ = t.recheckSig.Get()
-	}
-	if math.IsNaN(float64(explicit)) || math.IsInf(float64(explicit), 0) {
-		return explicit, false
-	}
-	if explicit > 0 {
-		return explicit, false
-	}
-	if root.Valid() {
-		sz := root.Size().Get()
-		if sz.Width > 0 || sz.Height > 0 {
-			if t.lastViewportW > 0 && viewportW > 0 && viewportW != t.lastViewportW &&
-				sz.Width == t.lastRootW && math.Abs(float64(t.lastRootW-t.lastViewportW)) <= 1 {
-				t.lastViewportW = viewportW
-				t.assumedW = viewportW
-				t.assumed = true
-				return viewportW, true
-			}
-			t.assumed = false
-			t.lastViewportW = viewportW
-			t.lastRootW = sz.Width
-			return sz.Width, true
-		}
-	}
-	t.assumed = false
-	t.lastViewportW = viewportW
-	return viewportW, true
+	minPane, _ := splitcore.DividerMetrics(t.Space(10), t.Space(1.5), t.FocusRingOffset, t.FocusRingWidth)
+	return minPane
 }
 
 func shellSeamColor(tok *theme.Tokens) s.Color {

@@ -1,4 +1,4 @@
-package split_test
+package shell_test
 
 import (
 	"fmt"
@@ -11,39 +11,39 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/shell"
 )
 
 func TestShellHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 	for _, toolRail := range []bool{false, true} {
 		for _, transition := range []struct {
 			name string
-			pane split.WorkbenchPane
+			pane shell.Pane
 		}{
-			{"close", split.WorkbenchAll},
-			{"close-restore", split.WorkbenchAll},
-			{"pane-restore", split.WorkbenchConversation},
-			{"navigation", split.WorkbenchNavigation},
-			{"conversation", split.WorkbenchConversation},
-			{"tool", split.WorkbenchTool},
+			{"close", shell.PaneAll},
+			{"close-restore", shell.PaneAll},
+			{"pane-restore", shell.PaneConversation},
+			{"navigation", shell.PaneNavigation},
+			{"conversation", shell.PaneConversation},
+			{"tool", shell.PaneTool},
 		} {
 			t.Run(fmt.Sprintf("tool=%v/%s", toolRail, transition.name), func(t *testing.T) {
 				navigation := ui.NewSignal(float32(220))
 				tool := ui.NewSignal(float32(320))
 				navClosed := ui.NewSignal(false)
 				toolClosed := ui.NewSignal(false)
-				pane := ui.NewSignal(split.WorkbenchAll)
+				pane := ui.NewSignal(shell.PaneAll)
 
 				h := testkit.New(t, func() {
-					split.ShellLayout(split.ShellLayoutOptions{
+					shell.Layout(shell.Options{
 						Width:            1400,
 						NavigationWidth:  navigation,
 						ToolWidth:        tool,
 						NavigationClosed: navClosed.Get,
 						ToolClosed:       toolClosed.Get,
 						Pane:             pane.Get,
-					}, split.ShellLayoutSlots{}).Key("layout").Style(s.Height(s.Fill))
+					}, shell.Slots{}).Key("layout").Style(s.Height(s.Fill))
 				}, testkit.WithSize(1400, 600), testkit.WithMode(theme.AppearanceLight))
 
 				x, delta := float32(52+220), float32(20)
@@ -60,7 +60,7 @@ func TestShellHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 				if got := [2]float32{navigation.Peek(), tool.Peek()}; got != midDrag {
 					t.Fatalf("visible native drag: widths=%v, want %v", got, midDrag)
 				}
-				closeRail := transition.pane == split.WorkbenchAll
+				closeRail := transition.pane == shell.PaneAll
 				pane.Set(transition.pane)
 				if closeRail {
 					navClosed.Set(!toolRail)
@@ -82,7 +82,7 @@ func TestShellHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 				}
 				h.MoveTo(ui.Point{X: x + 2*delta, Y: 300})
 				if transition.name == "close-restore" || transition.name == "pane-restore" {
-					pane.Set(split.WorkbenchAll)
+					pane.Set(shell.PaneAll)
 					navClosed.Set(false)
 					toolClosed.Set(false)
 					h.Frame()
@@ -97,7 +97,7 @@ func TestShellHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 				// Hidden rails must not keep keyboard focus or regain it on
 				// restoration without a new native focus action.
 				h.Key(0, ui.KeyRight)
-				pane.Set(split.WorkbenchAll)
+				pane.Set(shell.PaneAll)
 				navClosed.Set(false)
 				toolClosed.Set(false)
 				h.Frame()
@@ -126,14 +126,14 @@ func TestShellCapturedRailsFollowKeysAndIgnoreOtherRailClosure(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					ui.For(order, func(i int) int { return i }, func(i int) {
-						split.ShellLayout(split.ShellLayoutOptions{
+						shell.Layout(shell.Options{
 							Width:            1400,
 							NavigationWidth:  navigation[i],
 							ToolWidth:        tool[i],
 							NavigationClosed: func() bool { return i == 0 && closeOther.Get() && toolRail },
 							ToolClosed:       func() bool { return i == 0 && closeOther.Get() && !toolRail },
 							CardsClosed:      closeOther.Get,
-						}, split.ShellLayoutSlots{}).Style(s.Height(300))
+						}, shell.Slots{}).Style(s.Height(300))
 					})
 				})
 			}, testkit.WithSize(1400, 600), testkit.WithMode(theme.AppearanceDark))
@@ -195,12 +195,12 @@ func TestShellNativeResetCompressionAndRestore(t *testing.T) {
 			var a, b, p ui.Element
 
 			h := testkit.New(t, func() {
-				split.ShellLayout(split.ShellLayoutOptions{
+				shell.Layout(shell.Options{
 					NavigationWidth:  navigation,
 					ToolWidth:        tool,
 					NavigationClosed: func() bool { return closeOther.Get() && toolRail },
 					ToolClosed:       func() bool { return closeOther.Get() && !toolRail },
-				}, split.ShellLayoutSlots{
+				}, shell.Slots{
 					Navigation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a) },
 					Conversation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&b) },
 					Tool:         func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&p) },
@@ -289,7 +289,7 @@ func TestShellSlotsRetainNativeUndoAcrossHiddenModesAndReorder(t *testing.T) {
 	}
 	navigation := [2]*ui.Signal[float32]{ui.NewSignal(float32(220)), ui.NewSignal(float32(220))}
 	tool := [2]*ui.Signal[float32]{ui.NewSignal(float32(320)), ui.NewSignal(float32(320))}
-	pane := ui.NewSignal(split.WorkbenchAll)
+	pane := ui.NewSignal(shell.PaneAll)
 	closed := ui.NewSignal(false)
 	order := ui.NewSignalFunc([]int{0, 1}, slices.Equal)
 
@@ -306,14 +306,14 @@ func TestShellSlotsRetainNativeUndoAcrossHiddenModesAndReorder(t *testing.T) {
 						})
 					}
 				}
-				split.ShellLayout(split.ShellLayoutOptions{
+				shell.Layout(shell.Options{
 					NavigationWidth:  navigation[i],
 					ToolWidth:        tool[i],
 					NavigationClosed: closed.Get,
 					ToolClosed:       closed.Get,
 					CardsClosed:      closed.Get,
 					Pane:             pane.Get,
-				}, split.ShellLayoutSlots{
+				}, shell.Slots{
 					NavigationRail: slot(0), Navigation: slot(1), Conversation: slot(2),
 					Cards: slot(3), Tool: slot(4), ToolSwitch: slot(5),
 				}).Style(s.Height(300))
@@ -331,14 +331,14 @@ func TestShellSlotsRetainNativeUndoAcrossHiddenModesAndReorder(t *testing.T) {
 		label := fmt.Sprintf("field-0-%d", j)
 		h.MustClick(label)
 		closed.Set(true)
-		pane.Set(split.WorkbenchConversation)
+		pane.Set(shell.PaneConversation)
 		h.Frame()
 		staysVisible := j == 0 || j == 2 || j == 5
 		if field, ok := h.AccessNamed(label); ok != staysVisible || field.Focused != staysVisible {
 			t.Fatalf("slot %d in conversation mode: accessible=%v focused=%v, want %v", j, ok, field.Focused, staysVisible)
 		}
 		closed.Set(false)
-		pane.Set(split.WorkbenchAll)
+		pane.Set(shell.PaneAll)
 		h.Frame()
 		if field, ok := h.AccessNamed(label); !ok || field.Focused != staysVisible {
 			t.Fatalf("restored slot %d: accessible=%v focused=%v, want accessible with focus=%v", j, ok, field.Focused, staysVisible)
@@ -347,7 +347,7 @@ func TestShellSlotsRetainNativeUndoAcrossHiddenModesAndReorder(t *testing.T) {
 	closed.Set(true)
 	order.Set([]int{1, 0})
 	h.Resize(390, 600)
-	for _, mode := range []split.WorkbenchPane{split.WorkbenchConversation, split.WorkbenchTool, split.WorkbenchNavigation, split.WorkbenchAll} {
+	for _, mode := range []shell.Pane{shell.PaneConversation, shell.PaneTool, shell.PaneNavigation, shell.PaneAll} {
 		pane.Set(mode)
 		h.Frame()
 		for i := range states {
@@ -387,12 +387,12 @@ func TestShellSlotsRetainNativeUndoAcrossHiddenModesAndReorder(t *testing.T) {
 func TestShellSlotsMountOnceWhileHiddenAndSettleWhenIdle(t *testing.T) {
 	navigation := ui.NewSignal(float32(220))
 	tool := ui.NewSignal(float32(320))
-	pane := ui.NewSignal(split.WorkbenchAll)
+	pane := ui.NewSignal(shell.PaneAll)
 	var calls [6]int
 
 	h := testkit.New(t, func() {
 		slot := func(i int) func() { return func() { calls[i]++ } }
-		split.ShellLayout(split.ShellLayoutOptions{
+		shell.Layout(shell.Options{
 			Width:            1400,
 			NavigationWidth:  navigation,
 			ToolWidth:        tool,
@@ -400,13 +400,13 @@ func TestShellSlotsMountOnceWhileHiddenAndSettleWhenIdle(t *testing.T) {
 			ToolClosed:       prop.True,
 			CardsClosed:      prop.True,
 			Pane:             pane.Get,
-		}, split.ShellLayoutSlots{
+		}, shell.Slots{
 			NavigationRail: slot(0), Navigation: slot(1), Conversation: slot(2),
 			Cards: slot(3), Tool: slot(4), ToolSwitch: slot(5),
 		}).Key("shell").Style(s.Height(s.Fill))
 	}, testkit.WithSize(1400, 600), testkit.WithMode(theme.AppearanceLight))
 
-	for _, mode := range []split.WorkbenchPane{split.WorkbenchAll, split.WorkbenchNavigation, split.WorkbenchConversation, split.WorkbenchTool} {
+	for _, mode := range []shell.Pane{shell.PaneAll, shell.PaneNavigation, shell.PaneConversation, shell.PaneTool} {
 		pane.Set(mode)
 		h.Frame()
 		if calls != [6]int{1, 1, 1, 1, 1, 1} {
@@ -440,13 +440,13 @@ func TestShellUsesLocalWidthAndCapsFloatingCards(t *testing.T) {
 						return s.Of(s.Width(width.Get()+40), s.Height(height.Get()))
 					}),
 				).Children(func() {
-					split.ShellLayout(split.ShellLayoutOptions{
+					shell.Layout(shell.Options{
 						NavigationWidth:  navigation,
 						ToolWidth:        tool,
 						NavigationClosed: prop.True,
 						ToolClosed:       prop.True,
 						CardsClosed:      cardsClosed.Get,
-					}, split.ShellLayoutSlots{
+					}, shell.Slots{
 						Conversation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&conversation) },
 						Cards: func() {
 							ui.Box().Style(s.Width(s.Fill), s.Height(1000), s.MaxHeight(s.Percent(100)), s.MinHeight(0)).Ref(&cards)
@@ -513,10 +513,10 @@ func TestShellCompressedRailsLeaveConversationAndIndependentDividers(t *testing.
 			s.Height(s.Fill),
 			s.Dynamic(func() s.Attr { return s.Width(width.Get() + 40) }),
 		).Children(func() {
-			split.ShellLayout(split.ShellLayoutOptions{
+			shell.Layout(shell.Options{
 				NavigationWidth: navigation,
 				ToolWidth:       tool,
-			}, split.ShellLayoutSlots{
+			}, shell.Slots{
 				Conversation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&conversation) },
 				Tool:         func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&toolRegion) },
 			}).Key("shell").Style(s.Height(s.Fill))
@@ -567,18 +567,18 @@ func TestShellCompressedRailsLeaveConversationAndIndependentDividers(t *testing.
 }
 
 func TestShellRTLDividersAndDragDirection(t *testing.T) {
-	t.Run("ShellLayout panes and seamdividers in RTL", func(t *testing.T) {
+	t.Run("shell.Layout panes and seamdividers in RTL", func(t *testing.T) {
 		const width = float32(1200)
 		nav := ui.NewSignal(float32(220))
 		tool := ui.NewSignal(float32(320))
 		var railEl, navEl, convEl, toolEl, headerEl ui.Element
 
 		h := testkit.New(t, func() {
-			split.ShellLayout(split.ShellLayoutOptions{
+			shell.Layout(shell.Options{
 				Width:           width,
 				NavigationWidth: nav,
 				ToolWidth:       tool,
-			}, split.ShellLayoutSlots{
+			}, shell.Slots{
 				NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&railEl) },
 				Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&navEl) },
 				Conversation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&convEl) },

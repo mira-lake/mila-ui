@@ -1,4 +1,4 @@
-package split_test
+package shell_test
 
 import (
 	"fmt"
@@ -8,22 +8,22 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/shell"
 )
 
-func TestShellLayoutFloatingCardsAndIndependentWidths(t *testing.T) {
+func TestShellFloatingCardsAndIndependentWidths(t *testing.T) {
 	navigation := ui.NewSignal(float32(220))
 	tool := ui.NewSignal(float32(320))
 	closed := ui.NewSignal(false)
 	var a1, a2, b1, b2, c1, c2 ui.Element
 
 	h := testkit.New(t, func() {
-		split.ShellLayout(split.ShellLayoutOptions{
+		shell.Layout(shell.Options{
 			NavigationWidth: navigation,
 			ToolWidth:       tool,
 			CardsClosed:     closed.Get,
-		}, split.ShellLayoutSlots{
+		}, shell.Slots{
 			NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a1) },
 			Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
 			Conversation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&b1) },
@@ -71,10 +71,10 @@ func TestShellLayoutFloatingCardsAndIndependentWidths(t *testing.T) {
 	}
 }
 
-func TestShellLayoutRetainsSlotsAndRecoveryControls(t *testing.T) {
+func TestShellRetainsSlotsAndRecoveryControls(t *testing.T) {
 	navigation := ui.NewSignal(float32(220))
 	tool := ui.NewSignal(float32(320))
-	pane := ui.NewSignal(split.WorkbenchAll)
+	pane := ui.NewSignal(shell.PaneAll)
 	navClosed := ui.NewSignal(false)
 	toolClosed := ui.NewSignal(false)
 	var mounts [6]int
@@ -87,19 +87,19 @@ func TestShellLayoutRetainsSlotsAndRecoveryControls(t *testing.T) {
 				ui.Box()
 			}
 		}
-		split.ShellLayout(split.ShellLayoutOptions{
+		shell.Layout(shell.Options{
 			NavigationWidth:  navigation,
 			ToolWidth:        tool,
 			NavigationClosed: navClosed.Get,
 			ToolClosed:       toolClosed.Get,
 			Pane:             pane.Get,
-		}, split.ShellLayoutSlots{
+		}, shell.Slots{
 			NavigationRail: slot(0), Navigation: slot(1), Conversation: slot(2), Cards: slot(3), Tool: slot(4),
 			ToolSwitch: func() { slot(5)(); ui.Button("recover C1").Ref(&switchEl) },
 		}).Style(s.Height(s.Fill))
 	}, testkit.WithSize(1280, 720), testkit.WithMode(theme.AppearanceLight))
 
-	for _, p := range []split.WorkbenchPane{split.WorkbenchTool, split.WorkbenchNavigation, split.WorkbenchConversation, split.WorkbenchAll} {
+	for _, p := range []shell.Pane{shell.PaneTool, shell.PaneNavigation, shell.PaneConversation, shell.PaneAll} {
 		pane.Set(p)
 		navClosed.Set(true)
 		toolClosed.Set(true)
@@ -122,15 +122,15 @@ func TestShellLayoutRetainsSlotsAndRecoveryControls(t *testing.T) {
 	}
 }
 
-func TestShellLayoutAllowsEmptySlots(t *testing.T) {
+func TestShellAllowsEmptySlots(t *testing.T) {
 	navigation := ui.NewSignal(float32(220))
 	tool := ui.NewSignal(float32(320))
 	testkit.New(t, func() {
-		split.ShellLayout(split.ShellLayoutOptions{
+		shell.Layout(shell.Options{
 			Width:           900,
 			NavigationWidth: navigation,
 			ToolWidth:       tool,
-		}, split.ShellLayoutSlots{}).Style(s.Height(500))
+		}, shell.Slots{}).Style(s.Height(500))
 	}, testkit.WithSize(900, 500), testkit.WithMode(theme.AppearanceDark))
 }
 
@@ -144,11 +144,11 @@ func TestShellDividersUseAppearanceHairline(t *testing.T) {
 			navigation := ui.NewSignal(float32(220))
 			tool := ui.NewSignal(float32(320))
 			h := testkit.New(t, func() {
-				split.ShellLayout(split.ShellLayoutOptions{
+				shell.Layout(shell.Options{
 					Width:           900,
 					NavigationWidth: navigation,
 					ToolWidth:       tool,
-				}, split.ShellLayoutSlots{
+				}, shell.Slots{
 					TitleBar:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)) },
 					ToolSwitch: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)) },
 				}).Style(s.Height(200))

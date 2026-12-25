@@ -101,8 +101,8 @@ func Layout(o Options, main, side func()) ui.Element {
 		fillRoot bool
 	}
 
-	widthTrack := newSplitWidthTracker(c)
-	widthTrack.attach(root)
+	widthTrack := seamdivider.NewWidthTracker(c)
+	widthTrack.Attach(root)
 	planMemo := ui.NewMemoFunc(func() *splitMetricsPlan {
 		viewportW := sizeReader.Get().Width
 		minPane, gutter, grip := dividerMetrics(c.Theme())
@@ -111,7 +111,7 @@ func Layout(o Options, main, side func()) ui.Element {
 		if hasSide {
 			sideSaved = o.SideWidth.Get()
 		}
-		width, fillRoot := widthTrack.resolve(o.Width, root, viewportW)
+		width, fillRoot := widthTrack.Resolve(o.Width, root, viewportW)
 		plan := splitcore.ComputeSplitLayout(splitcore.SplitInput{
 			Width:         width,
 			ViewportWidth: viewportW,
