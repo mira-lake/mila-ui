@@ -199,22 +199,52 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 		if kind == draftList {
 			renderDirectoryTools(h, v, kind, false)
 		} else if state.dir.Status == pathcore.LoadReady {
-			ui.DynamicOn(h.view.Get, func(current *view) { renderDirectorySummary(h, current) })
+			summaryKey := ui.NewMemo(func() dirSummaryKey {
+				cur := h.view.Get()
+				folder := cur.sess.activeFolder()
+				name := ""
+				if folder != "" {
+					name = cur.sess.items[cur.sess.activeIdx].Entry.Name
+				}
+				return dirSummaryKey{
+					folder:   folder,
+					name:     name,
+					count:    len(cur.sess.items),
+					style:    cur.sess.style,
+					disabled: cur.disabled,
+					pending:  state.create.Pending,
+					locale:   i18n.ResolveLocaleIn(h.c),
+					dir:      h.c.Direction(),
+				}
+			})
+			ui.DynamicOn(summaryKey.Get, func(k dirSummaryKey) { renderDirectorySummary(h, k) })
 		}
 	})
 }
 
-func renderDirectorySummary(h *binding, v *view) {
+type dirSummaryKey struct {
+	folder   string
+	name     string
+	count    int
+	style    pathcore.Style
+	disabled bool
+	pending  bool
+	locale   string
+	dir      ui.Direction
+}
+
+func renderDirectorySummary(h *binding, k dirSummaryKey) {
 	tokens := h.gate.tokens
-	sess := &v.sess
-	if folder := sess.activeFolder(); folder != "" {
-		name := sess.items[sess.activeIdx].Entry.Name
-		label := i18n.TextFor(i18n.ResolveLocaleIn(h.c), "pathPickerOpenFolder", nil)
+	if k.folder != "" {
+		folder := k.folder
+		style := k.style
+		name := k.name
+		label := i18n.TextFor(k.locale, "pathPickerOpenFolder", nil)
 		btn := button.Button(label+" "+name, button.Options{
 			Style: button.Style{Variant: button.Quiet, Size: button.Small, NoTabStop: true},
 			Content: func() {
 				arrow := icons.CornerDownRight()
-				if peekDirection(h.c) == ui.RightToLeft {
+				if k.dir == ui.RightToLeft {
 					arrow = icons.CornerDownLeft()
 				}
 				blueInk := func() s.Color { return tokens.Get().Accent.Blue.Text }
@@ -222,17 +252,17 @@ func renderDirectorySummary(h *binding, v *view) {
 				ui.Text(name).Style(paintutil.LabelSize(tokens), s.FontWeight(500), s.TextColor(blueInk), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
 				shortcut.Kbd("Tab", shortcut.KbdOptions{Size: shortcut.CapSmall})
 			},
-		}).Disabled(v.disabled || h.state.create.Pending).Style(s.MaxWidth(s.Percent(50)), s.MinWidth(0), s.Padding(0, 6), s.Gap(6)).Tooltip(folder).KeepFocus()
+		}).Disabled(k.disabled || k.pending).Style(s.MaxWidth(s.Percent(50)), s.MinWidth(0), s.Padding(0, 6), s.Gap(6)).Tooltip(folder).KeepFocus()
 		h.click(btn, func() {
 			if h.state.create.Pending || h.state.activeRowPath != folder {
 				return
 			}
-			h.state.navigateTo(folder, sess.style, true, false, h.opts.OnLoadDirectory)
+			h.state.navigateTo(folder, style, true, false, h.opts.OnLoadDirectory)
 			h.focus()
 		})
 		return
 	}
-	ui.Text(strconv.Itoa(len(sess.items))).Style(paintutil.CaptionSize(tokens), s.FontFeatures("tnum"), paintutil.MutedText(tokens), s.SingleLine(true), s.Shrink(0))
+	ui.Text(strconv.Itoa(k.count)).Style(paintutil.CaptionSize(tokens), s.FontFeatures("tnum"), paintutil.MutedText(tokens), s.SingleLine(true), s.Shrink(0))
 }
 
 func renderDirectoryTools(h *binding, v *view, kind listingKind, narrow bool) {
@@ -274,7 +304,8 @@ func renderDirectoryTools(h *binding, v *view, kind listingKind, narrow bool) {
 				Size:    button.Small,
 			}).Disabled(v.disabled || state.dir.Status == pathcore.LoadLoading).Style(s.Width(24), s.Height(24)).Tooltip(refreshLabel)
 			h.click(refresh, func() {
-				state.requestDirectory(sess.parts.Dir, sess.style, state.showHidden, true, o.OnLoadDirectory)
+				needHidden := pathcore.ShouldRevealHidden(state.showHidden, sess.parts.Query)
+				state.requestDirectory(sess.parts.Dir, sess.style, needHidden, true, o.OnLoadDirectory)
 			})
 		}
 	})

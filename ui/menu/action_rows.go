@@ -40,7 +40,7 @@ func buildActionLevel(list []ActionItem, objectID string, sum menucore.ActionSum
 	return &rows
 }
 
-func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, tokens ui.Reader[*theme.Tokens], actions func() []ActionItem, layout ui.Reader[*actionLevelLayout], prefix []menucore.ActionStep) {
+func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, holdHub *menuHoldPanelHub, tokens ui.Reader[*theme.Tokens], actions func() []ActionItem, layout ui.Reader[*actionLevelLayout], prefix []menucore.ActionStep, firstFocus *initialMenuFocus) {
 	c := ui.Current()
 	p := o.popup
 	level := ui.NewMemo(func() *menuRows[ActionItem] {
@@ -59,6 +59,9 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, tokens ui.Reader
 		})
 
 		item, sub := sl.item(m, disabled)
+		if firstFocus != nil {
+			firstFocus.offer(item, disabled)
+		}
 		if o.placement != nil && len(prefix) == 0 {
 			o.placement.track(item, sl)
 		}
@@ -81,7 +84,7 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, tokens ui.Reader
 				}
 			}, nil)
 			beforeChildren = func() {
-				bindHoldMenuItem(c, item, panel, spec, pressed, tokens, p.reduced, o.anchor.available, func() {
+				bindHoldMenuItem(c, item, panel, holdHub, spec, pressed, tokens, p.reduced, o.anchor.available, func() {
 					o.completeHold(path)
 				})
 			}
