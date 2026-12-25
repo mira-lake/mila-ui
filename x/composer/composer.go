@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 )
@@ -41,7 +41,7 @@ func handleTextKey(
 
 	if k.Key == ui.KeyEscape && k.Mods == 0 {
 		state.dismissDraftPreview()
-		voicePhase := ui.Untrack(func() recorder.Phase { return readVoicePhase(o.Voice) })
+		voicePhase := readers.UntrackValue(func() recorder.Phase { return readVoicePhase(o.Voice) })
 		if o.Voice.Enabled && (voicePhase == recorder.Recording || voicePhase == recorder.Processing) && o.Voice.OnCancel != nil && !o.disabled && !o.readOnly {
 			o.Voice.OnCancel()
 			return true

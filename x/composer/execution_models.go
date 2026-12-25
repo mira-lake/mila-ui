@@ -211,7 +211,7 @@ func execSearchInputStyle(tok *theme.Tokens) style.Attr {
 
 func renderExecutionSearch(eb *execBinding, placeholder func() string, submit func(), step func(int)) {
 	state := eb.state
-	tokens := theme.TokensOf()
+	tokens := eb.gate.tokens
 
 	searchRow := overlay.SearchRow(execModelHeaderHeight, 6).Style(style.Width(style.Fill)).Style(style.Padding(0, 8, 0, 10))
 	overlay.ApplySearchRowFocus(searchRow, 0)
@@ -239,7 +239,7 @@ func renderExecutionSearch(eb *execBinding, placeholder func() string, submit fu
 			OnClear:     collapseSearch,
 		})
 		inp.OnChange(func() { state.Query = value.Peek(); state.Refresh() })
-		inp.Ref(&state.searchInput).Style(style.Height(28), theme.Style(execSearchInputStyle))
+		inp.Ref(&state.searchInput).Style(style.Height(28), style.Dynamic(func() style.Attr { return execSearchInputStyle(tokens.Get()) }))
 		hub := overlay.NewInputHub()
 		searchRow.ObserveInput(func(ev ui.InputEvent) { hub.Dispatch(ev) })
 		keys := overlay.TrackPreedit(inp, hub)
@@ -284,7 +284,7 @@ func (s *ExecutionState) collapseSearch() {
 
 func renderExecutionScopeHeader(eb *execBinding, providers []ExecutionProvider, scope executionScope, count int, placeholder string) {
 	state := eb.state
-	tokens := theme.TokensOf()
+	tokens := eb.gate.tokens
 
 	title := i18n.Text("composerModelLabel", nil)
 	if len(providers) > 0 {
@@ -360,7 +360,7 @@ func renderExecutionModelList(
 	focusStarID *string,
 ) {
 	state := eb.state
-	tokens := theme.TokensOf()
+	tokens := eb.gate.tokens
 	amber := func() style.Color { return tokens.Get().Accent.Amber.Mark }
 	hostDisabled := eb.disabled()
 	canStar := eb.o.OnToggleFavorite != nil && !hostDisabled
@@ -416,7 +416,8 @@ func renderExecutionModelList(
 			}
 			hot := ui.NewSignal(false)
 			rowWrap.OnHover(hot.Set)
-			rowWrap.Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+			rowWrap.Style(style.Dynamic(func() style.Attr {
+				tok := tokens.Get()
 				base := style.Background(rowFill(tok, false, false))
 				if disabled {
 					return base

@@ -45,6 +45,8 @@ type hostGate struct {
 	probe           ui.Element
 	syncProbe       ui.Element
 	tokens          ui.Reader[*theme.Tokens]
+	dir             ui.Reader[ui.Direction]
+	rtl             ui.Reader[bool]
 	reduced         ui.Reader[bool]
 	visible, hidden ui.Reader[bool]
 	disabled        ui.Reader[bool]
@@ -62,7 +64,7 @@ func observeHostGate(host ui.Element) *hostGate {
 	return g
 }
 
-func observeElementGate(host ui.Element, withTheme bool) *hostGate {
+func observeElementGate(host ui.Element, withEnv bool) *hostGate {
 	c := ui.Current()
 	g := &hostGate{
 		host:    host,
@@ -70,7 +72,10 @@ func observeElementGate(host ui.Element, withTheme bool) *hostGate {
 		visible: host.InView(ui.InViewOptions{}),
 		alive:   true,
 	}
-	if withTheme {
+	if withEnv {
+		dir := mount.WatchDirection(c, host)
+		g.dir = dir
+		g.rtl = ui.NewMemo(func() bool { return dir.Get() == ui.RightToLeft })
 		g.tokens = paintutil.ObserveTheme(host)
 	}
 	probe, ok := paintutil.PassiveLeaf(host, paintutil.WatchDisabledStyle)
@@ -439,7 +444,7 @@ func (b *composerBinding) observe(shell ui.Element) {
 	reduced := b.gate.reduced
 	// A popup invalidates window direction while moving focus. Only an
 	// actual direction change should re-evaluate the editor selection.
-	rtl := ui.NewMemo(func() bool { return c.Direction() == ui.RightToLeft })
+	rtl := b.gate.rtl
 	changes := st.changes
 	readers.WatchSnapshot(func() *composerFrame {
 		changes.Get()
@@ -532,6 +537,11 @@ func (b *composerBinding) observe(shell ui.Element) {
 			st.ed.editorText = b.nativeText
 		}
 		syncCanonicalFromEditor(st, f.files, o)
+		if st.ed.selectedCommand != nil {
+			if _, ok := composercore.DetectLeadingCommand(st.Text); !ok {
+				st.ed.selectedCommand = nil
+			}
+		}
 		st.syncDraftBox(o.DraftBox)
 		if st.tray.draftBox.pendingAnnounce {
 			st.tray.draftBox.pendingAnnounce = false
@@ -574,6 +584,7 @@ type railSnap struct {
 	status                     Status
 	narrow, disabled, readOnly bool
 	rtl, paused, inFlight      bool
+	locale                     string
 }
 
 type checkoutBannerSnap struct {
@@ -651,6 +662,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 				rtl:      f.rtl,
 				paused:   prop.ReadBool(o.Orchestration.Paused),
 				inFlight: prop.ReadBool(o.Orchestration.HasInFlightWork),
+				locale:   b.ctx.Locale(),
 			}
 			return &snap
 		}, func(a, b *railSnap) bool { return *a == *b })
@@ -660,7 +672,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			if !inside {
 				x = 0
 			}
-			renderOrchestrationRail(st, f.o, *f.tok, inside, x, r.narrow, b.gate.reduced, r.paused, r.inFlight)
+			renderOrchestrationRail(st, f.o, b.gate.tokens, b.gate.dir, b.gate.rtl, *f.tok, inside, x, r.narrow, b.gate.reduced, r.paused, r.inFlight)
 		})
 	}
 	mountRail(false)
@@ -715,7 +727,6 @@ func composerContent(shell ui.Element, b *composerBinding) {
 		}
 		cmd, ok := composercore.DetectLeadingCommand(st.Text)
 		if !ok {
-			st.ed.selectedCommand = nil
 			return commandHintSnap{}
 		}
 		if !cmd.HasSpaceAfterCommand {
@@ -757,11 +768,20 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			locale:    b.ctx.Locale(),
 		}
 	}, func(a, b dropVeilSnap) bool { return a == b })
+	hideDraftPreview := ui.NewMemo(func() bool {
+		f := view()
+		slots := resolveDraftBoxSlots(f.o.DraftBox)
+		return f.o.disabled || f.o.DraftBox.HidePreview || slots < 2 || f.checkout || b.gate.hidden.Get() || !b.gate.visible.Get()
+	})
+	ui.Watch(hideDraftPreview.Get, func(hide, _ bool) {
+		if hide {
+			st.clearDraftPreviewImmediate()
+		}
+	})
 	draftPreviewMemo := readers.MemoFunc(func() draftPreviewSnap {
 		f := view()
 		slots := resolveDraftBoxSlots(f.o.DraftBox)
-		if f.o.disabled || f.o.DraftBox.HidePreview || slots < 2 || f.checkout || b.gate.hidden.Get() || !b.gate.visible.Get() {
-			st.clearDraftPreviewImmediate()
+		if hideDraftPreview.Get() {
 			return draftPreviewSnap{}
 		}
 		now := b.ctx.Now()

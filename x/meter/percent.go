@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -104,12 +105,12 @@ type percentReading struct {
 	text  string
 }
 
-func newPercentReading(c *ui.Context, readSnap func() *ContextSnapshot) *ui.Memo[percentReading] {
-	return ui.NewMemo(func() percentReading {
+func newPercentReading(c *ui.Context, readSnap func() *ContextSnapshot) ui.Reader[percentReading] {
+	return readers.MemoFunc(func() percentReading {
 		snap := readSnap()
 		r, known := contextPercentRatio(*snap)
 		return percentReading{ratio: r, known: known, text: contextPercentText(c, *snap, r, known)}
-	})
+	}, func(a, b percentReading) bool { return a == b })
 }
 
 func buildContextPercent(

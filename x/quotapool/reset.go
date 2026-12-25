@@ -31,7 +31,7 @@ func nextResetChange(at time.Time, left time.Duration) time.Time {
 // watch's deadline unchanged and keep the existing timer.
 func (card *detail) resetClock(groups ui.Reader[*occurrenceTable]) ui.Reader[resetClock] {
 	tick := ui.NewSignal(0)
-	clock := ui.NewMemo(func() resetClock {
+	clock := readers.MemoFunc(func() resetClock {
 		var clock resetClock
 		for _, group := range groups.Get().groups {
 			for _, w := range group.Windows {
@@ -55,7 +55,7 @@ func (card *detail) resetClock(groups ui.Reader[*occurrenceTable]) ui.Reader[res
 			}
 		}
 		return clock
-	})
+	}, func(a, b resetClock) bool { return a == b })
 	// A one-shot wakeup can precede the wall-clock boundary. A new tick
 	// means the previous timer was consumed even if the boundary is unchanged.
 	type wakeup struct {

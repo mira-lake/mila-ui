@@ -174,6 +174,12 @@ func leadingCommandHighlightKnown(text string, o resolvedOptions, selected *Comp
 	return lookup != nil && lookup(cmd.Command)
 }
 
+func notifyTextChange(prev string, state *State, onTextChange func(string)) {
+	if onTextChange != nil && state != nil && state.Text != prev {
+		onTextChange(state.Text)
+	}
+}
+
 func syncCanonicalFromEditor(state *State, files *dropzone.State, o resolvedOptions) {
 	if state == nil {
 		return
@@ -356,7 +362,7 @@ func (b *composerBinding) readEditor(f *composerFrame) {
 	if !o.DisableExpand {
 		f.clearance = composerExpandBadgeSize + draftIndicatorGap
 	}
-	if w := draftSlotIndicatorReserveWidth(state, o); w > 0 {
+	if w := draftSlotIndicatorReserveWidth(state, o, *f.tok); w > 0 {
 		f.clearance += w + draftIndicatorGap
 	}
 	if editor == nil || !editor.Valid() || b.display == nil || f.slot != b.frame.Peek().slot {

@@ -372,6 +372,7 @@ type archiveView struct {
 	query   *ui.Signal[string]
 	changed *ui.Signal[uint64]
 	open    *ui.Signal[bool]
+	tokens  ui.Reader[*theme.Tokens]
 	disRead ui.Reader[bool]
 	blocked func() bool
 	alive   bool
@@ -393,6 +394,7 @@ func mountArchivedSessionsView(s *ArchivedSessionsState, readEntries func() []Ar
 		return &archiveEntriesSnap{entries: readEntries()}
 	})
 	root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0))
+	tokens := paintutil.ObserveTheme(root)
 	disRead, blocked := observeHostDisabled(root)
 	v := &archiveView{
 		c:       weak.Make(ui.Current()),
@@ -403,6 +405,7 @@ func mountArchivedSessionsView(s *ArchivedSessionsState, readEntries func() []Ar
 		query:   ui.NewSignal(s.Query).OwnedWrite(),
 		changed: ui.NewSignal[uint64](0).OwnedWrite(),
 		open:    ui.NewSignal(false).OwnedWrite(),
+		tokens:  tokens,
 		disRead: disRead,
 		blocked: blocked,
 		alive:   true,
@@ -647,7 +650,7 @@ func (v *archiveView) bulkActions() []selectionbar.Action {
 
 func (v *archiveView) cell(id string, col int) {
 	s := v.state
-	tok := theme.TokensOf()
+	tok := v.tokens
 	switch col {
 	case 0:
 		ui.Dynamic(func() {

@@ -375,6 +375,7 @@ type workspaceView struct {
 	viewport            ui.Reader[ui.Size]
 	predicted           *ui.Signal[*float32]
 	visible, reduced    ui.Reader[bool]
+	rtl                 ui.Reader[bool]
 	tokens              ui.Reader[*theme.Tokens]
 	disReader           ui.Reader[bool]
 	disabledSync        func() bool
@@ -405,6 +406,7 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 	})
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
 	tokens := paintutil.ObserveTheme(root)
+	rtl := mount.WatchRTL(ui.Current(), root)
 	disReader, disSync := observeHostDisabled(root)
 	scroll := o.Scroll
 	if scroll == nil {
@@ -421,6 +423,7 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 		scroll:       scroll,
 		rows:         make(map[sidebarcore.NodeID]*workspaceRow),
 		tokens:       tokens,
+		rtl:          rtl,
 		disReader:    disReader,
 		disabledSync: disSync,
 		reduced:      motion.Reduced(),
