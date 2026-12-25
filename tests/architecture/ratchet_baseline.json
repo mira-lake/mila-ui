@@ -3,6 +3,8 @@
   "rules": {
     "atomic_identity_counter": {
       "packages": {
+        "internal/uikernel/floatingpanelcore": 1,
+        "internal/uikernel/imagecore": 2,
         "ui/codeeditor": 1,
         "ui/filetree": 1,
         "ui/hovercard": 1,
@@ -103,6 +105,23 @@
         "x/working": 6
       }
     },
+    "direct_observe_input": {
+      "packages": {
+        "internal/gallery": 6,
+        "ui/annotation": 3,
+        "ui/codeeditor": 2,
+        "ui/diffviewer": 3,
+        "ui/inlineedit": 2,
+        "ui/messagenav": 1,
+        "x/approval": 1,
+        "x/composer": 5,
+        "x/meter": 1,
+        "x/quotapool": 2,
+        "x/sidebar": 1,
+        "x/taskmonitor": 1,
+        "x/threadpanel": 5
+      }
+    },
     "disabled_probe_now": {
       "packages": {
         "internal/uishared/choiceface": 1,
@@ -169,8 +188,21 @@
         "x/working": 1
       }
     },
+    "draw_boundary_violations": {
+      "packages": {
+        "ui/codeeditor": 1,
+        "ui/filetree": 1,
+        "ui/markdown": 1
+      }
+    },
     "draw_callback_hot_alloc": {
       "locked_zero": true
+    },
+    "escaping_tokens_capture": {
+      "packages": {
+        "internal/uishared/overlay": 1,
+        "ui/markdown": 1
+      }
     },
     "event_handler_flush": {
       "packages": {
@@ -227,22 +259,13 @@
     },
     "internal_unused_functions": {
       "packages": {
-        "internal/uikernel/chartcore": 2,
-        "internal/uikernel/composercore": 9,
-        "internal/uikernel/diffviewercore": 2,
-        "internal/uikernel/dropzonecore": 1,
-        "internal/uikernel/envcore": 1,
-        "internal/uikernel/filetreecore": 1,
-        "internal/uikernel/helptipcore": 1,
-        "internal/uikernel/inputcore": 8,
-        "internal/uikernel/mdroundtrip": 1,
         "internal/uikernel/recordercore": 1,
         "internal/uikernel/reordercore": 1,
         "internal/uikernel/slidercore": 6,
         "internal/uikernel/statuscore": 1,
         "internal/uikernel/tabscore": 3,
         "internal/uikernel/toolbarcore": 1,
-        "internal/uikernel/treetablecore": 2,
+        "internal/uikernel/treetablecore": 4,
         "internal/uishared/buttonface": 1,
         "internal/uishared/diffspans": 1,
         "internal/uishared/mount": 3,
@@ -318,6 +341,33 @@
     },
     "test_literal_click_point": {
       "locked_zero": true
+    },
+    "test_only_private_decls": {
+      "packages": {
+        "internal/gallery": 31,
+        "internal/uikernel/chartcore": 2,
+        "internal/uikernel/composercore": 9,
+        "internal/uikernel/diffviewercore": 2,
+        "internal/uikernel/dropzonecore": 1,
+        "internal/uikernel/envcore": 1,
+        "internal/uikernel/filetreecore": 2,
+        "internal/uikernel/helptipcore": 1,
+        "internal/uikernel/inputcore": 8,
+        "internal/uikernel/mdroundtrip": 1,
+        "internal/uikernel/recordercore": 1,
+        "internal/uikernel/reordercore": 1,
+        "internal/uikernel/slidercore": 6,
+        "internal/uikernel/statuscore": 1,
+        "internal/uikernel/tabscore": 3,
+        "internal/uikernel/toolbarcore": 1,
+        "internal/uikernel/treetablecore": 6,
+        "internal/uishared/buttonface": 1,
+        "internal/uishared/diffspans": 1,
+        "internal/uishared/mount": 3,
+        "internal/uishared/readers": 2,
+        "ui/markdown": 1,
+        "ui/notificationcenter": 2
+      }
     },
     "test_wall_clock_polling": {
       "locked_zero": true

@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -137,7 +138,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 		widthAnim = ui.NewAnimated(initial.TargetWidth, ui.Animation{Duration: theme.DurationNormal})
 		ui.OnCleanup(widthAnim.Stop)
 		root.Style(s.Width(widthAnim.Get), s.MaxWidth(s.Percent(100)))
-	case expanded != nil && !o.Flat && !cardcore.IsValidWidth(o.Width) && cardcore.IsValidWidth(o.ExpandedWidth):
+	case expanded != nil && !o.Flat && !kernelbase.PosFinite32(o.Width) && kernelbase.PosFinite32(o.ExpandedWidth):
 		// A filling width has no numeric endpoint to interpolate.
 		root.Style(s.Dynamic(func() s.Attr {
 			plan := planMemo.Get()

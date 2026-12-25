@@ -288,10 +288,10 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		nativeTextOpacity.Jump(op)
 	}
 
-	sampleLiveEntrance := func(now time.Time, paintDisabled, fromDraw bool) (float32, time.Duration) {
+	sampleLiveEntrance := func(now time.Time, disabled, fromDraw bool) (float32, time.Duration) {
 		winInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
 		offAfterSeen := !fromDraw && seenInView && !curInView
-		cellInst := (!winInst && peekCellRed()) || paintDisabled || disNow() || offAfterSeen
+		cellInst := (!winInst && peekCellRed()) || disabled || offAfterSeen
 		return origin.sample(
 			clock, shared, cellState, now,
 			o.RowIndex, curKey, o.EntranceDuration, o.EntranceStagger,
@@ -370,7 +370,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 				return
 			}
 			drawnRatio := ratioAnim.Peek()
-			dis := paintDis || disNow()
+			dis := paintDis
 			if dis {
 				stopTimers()
 				drawnRatio = curPlan.TargetRatio
@@ -503,7 +503,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 					displayText, animates := textAnimatesFor(curVal, curText, curPlan, entP)
 					if !animates {
 						if nativeTextOpacity.Peek() != 1 {
-							if paintDis || disNow() {
+							if paintDis {
 								// While disabled, paint the settled readout
 								// directly without posting a follow-up frame.
 								displayText = curText
@@ -607,7 +607,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 					})
 
 					winInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
-					cellInst := (!winInst && peekCellRed()) || paintDis || disNow()
+					cellInst := (!winInst && peekCellRed()) || paintDis
 					if entP < 1 && !winInst && !cellInst {
 						if delay > 0 {
 							scheduleStagger(delay)

@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -59,7 +60,8 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 			Placement: curPlace, NoPadding: true, NoScroll: true,
 			Label: i18n.Live(c, "pathPickerPopupLabel"),
 			Configure: func(panel ui.Element) {
-				panel.KeepFocus().ObserveInput(func(ui.InputEvent) {
+				panel.KeepFocus()
+				mount.ObserveInput(panel, func(ui.InputEvent) {
 					if !popupAvailable() {
 						h.popup.Set(false)
 					}
@@ -78,21 +80,34 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 					s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
 					s.BorderColor(func() s.Color { return tokens.Get().Border.Separator }),
 				).Children(func() {
-					ui.DynamicOn(h.view.Get, func(v *view) {
-						sess := &v.sess
-						ui.Icon(icons.FolderOpen()).Style(s.Width(12.5), s.Height(12.5), paintutil.MutedText(tokens), s.Shrink(0)).AccessHidden(true)
-						displayDir := pathcore.CompactHome(sess.parts.Dir, v.homePath, sess.style)
-						ui.Text(displayDir).Style(
-							s.Font(func() string { return tokens.Get().Typography.MonoFont }),
-							paintutil.MicroSize(tokens),
-							s.FontWeight(600),
-							paintutil.SecondaryText(tokens),
-							s.SingleLine(true), s.MinWidth(0), s.Grow(1), s.Ellipsis("…"),
-						)
+					ui.Icon(icons.FolderOpen()).Style(s.Width(12.5), s.Height(12.5), paintutil.MutedText(tokens), s.Shrink(0)).AccessHidden(true)
+					ui.Text(func() string {
+						v := h.view.Get()
+						return pathcore.CompactHome(v.sess.parts.Dir, v.homePath, v.sess.style)
+					}).Style(
+						s.Font(func() string { return tokens.Get().Typography.MonoFont }),
+						paintutil.MicroSize(tokens),
+						s.FontWeight(600),
+						paintutil.SecondaryText(tokens),
+						s.SingleLine(true), s.MinWidth(0), s.Grow(1), s.Ellipsis("…"),
+					)
 
-						// Dotfiles quick toggle inside popover (unified icon + dot pill grammar).
-						autoDot := !state.showHidden && pathcore.ShouldRevealHidden(false, sess.parts.Query)
-						dotBtn := renderDotfilesToggle(h, autoDot, false, true)
+					// Dotfiles quick toggle inside popover (unified icon + dot pill grammar).
+					type popoverDotKey struct {
+						showHidden bool
+						autoDot    bool
+						locale     string
+					}
+					dotKey := ui.NewMemo(func() popoverDotKey {
+						v := h.view.Get()
+						return popoverDotKey{
+							showHidden: state.showHidden,
+							autoDot:    !state.showHidden && pathcore.ShouldRevealHidden(false, v.sess.parts.Query),
+							locale:     i18n.ResolveLocaleIn(c),
+						}
+					})
+					ui.DynamicOn(dotKey.Get, func(k popoverDotKey) {
+						dotBtn := renderDotfilesToggle(h, k.autoDot, false, true)
 						h.click(dotBtn, func() {
 							if !popupAvailable() {
 								return
@@ -103,9 +118,43 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 					})
 					ui.DynamicOn(func() string { return i18n.ResolveLocaleIn(c) }, func(string) { h.completionHelp() })
 				})
-				ui.DynamicOn(h.view.Get, func(v *view) {
-					if v.sess.parts.Query == "" && (len(v.favorites) > 0 || len(v.recent) > 0) {
-						renderPopoverQuickPlaces(h, v, popupAvailable)
+				quickKey := ui.NewMemo(func() popoverQuickKey {
+					v := h.view.Get()
+					if v.sess.parts.Query != "" || (len(v.favorites) == 0 && len(v.recent) == 0) {
+						return popoverQuickKey{}
+					}
+					k := popoverQuickKey{visible: true, style: v.sess.style}
+					for _, f := range v.favorites {
+						if k.count >= 4 {
+							break
+						}
+						k.items[k.count] = quickPlaceKey{label: f.Label, path: f.Path, icon: f.Icon, isFav: true}
+						k.count++
+					}
+					for _, r := range v.recent {
+						if k.count >= 6 {
+							break
+						}
+						dup := false
+						for i := range k.count {
+							if pathcore.EqualPath(k.items[i].path, r.Path, v.sess.style) {
+								dup = true
+								break
+							}
+						}
+						if !dup {
+							k.items[k.count] = quickPlaceKey{label: r.Label, path: r.Path, icon: r.Icon, isFav: false}
+							k.count++
+						}
+					}
+					if k.count == 0 {
+						return popoverQuickKey{}
+					}
+					return k
+				})
+				ui.DynamicOn(quickKey.Get, func(k popoverQuickKey) {
+					if k.visible {
+						renderPopoverQuickPlaces(h, k, popupAvailable)
 					}
 				})
 				renderDirectoryViewport(h, true, popupAvailable)
@@ -114,40 +163,27 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 	})
 }
 
-func renderPopoverQuickPlaces(h *binding, v *view, popupAvailable func() bool) {
-	state := h.state
-	sess := &v.sess
-	tokens := h.gate.tokens
+type quickPlaceKey struct {
+	label string
+	path  string
+	icon  *ui.SVG
+	isFav bool
+}
 
-	type quickEntry struct {
-		place Place
-		isFav bool
-	}
-	var quick []quickEntry
-	for _, f := range v.favorites {
-		quick = append(quick, quickEntry{f, true})
-		if len(quick) >= 4 {
-			break
-		}
-	}
-	for _, r := range v.recent {
-		if len(quick) >= 6 {
-			break
-		}
-		dup := false
-		for _, q := range quick {
-			if pathcore.EqualPath(q.place.Path, r.Path, sess.style) {
-				dup = true
-				break
-			}
-		}
-		if !dup {
-			quick = append(quick, quickEntry{r, false})
-		}
-	}
-	if len(quick) == 0 {
+type popoverQuickKey struct {
+	visible bool
+	style   pathcore.Style
+	count   int
+	items   [6]quickPlaceKey
+}
+
+func renderPopoverQuickPlaces(h *binding, k popoverQuickKey, popupAvailable func() bool) {
+	if k.count == 0 {
 		return
 	}
+	state := h.state
+	tokens := h.gate.tokens
+	style := k.style
 
 	ui.ScrollView().Style(
 		s.Overflow(s.ScrollX), s.Width(s.Fill), s.MinWidth(0), s.Shrink(0),
@@ -155,14 +191,14 @@ func renderPopoverQuickPlaces(h *binding, v *view, popupAvailable func() bool) {
 		s.BorderColor(func() s.Color { return tokens.Get().Border.Separator }),
 	).Scrollbars(false).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
-			for _, q := range quick {
-				place := q.place
-				label := place.Label
+			for _, q := range k.items[:k.count] {
+				targetPath := q.path
+				label := q.label
 				if label == "" {
-					label = pathcore.BaseName(place.Path, sess.style)
+					label = pathcore.BaseName(targetPath, style)
 				}
 
-				glyph := place.Icon
+				glyph := q.icon
 				if glyph == nil {
 					glyph = icons.Clock()
 					if q.isFav {
@@ -171,13 +207,13 @@ func renderPopoverQuickPlaces(h *binding, v *view, popupAvailable func() bool) {
 				}
 				chip := button.Button(label, button.Options{Icon: func() *ui.SVG { return glyph }, Style: button.Style{
 					Variant: button.Neutral, Size: button.Compact, NoTabStop: true,
-				}}).Tooltip(place.Path).KeepFocus()
+				}}).Tooltip(targetPath).KeepFocus()
 				h.click(chip, func() {
 					if !popupAvailable() {
 						return
 					}
-					next := pathcore.WithTrailingSep(place.Path, sess.style)
-					state.navigateTo(place.Path, sess.style, false, false, h.opts.OnLoadDirectory)
+					next := pathcore.WithTrailingSep(targetPath, style)
+					state.navigateTo(targetPath, style, false, false, h.opts.OnLoadDirectory)
 					state.inputText = next
 					state.lastInputText = next
 					state.setCaretToEnd(next)

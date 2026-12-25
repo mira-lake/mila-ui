@@ -49,6 +49,11 @@ func renderChangesJumpPopover(
 			Size:        button.Compact,
 		})
 		searchEl.Key("jump-search").Ref(&state.jumpInputHandle)
+		ui.OnCleanup(func() {
+			if state.jumpInputHandle == searchEl.Element {
+				state.jumpInputHandle = ui.Element{}
+			}
+		})
 		searchEl.OnSubmit(func() {
 			if submit != nil {
 				submit()

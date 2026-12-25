@@ -291,11 +291,6 @@ type ElasticCommit struct {
 	last   float64
 }
 
-// isActive reports whether a pointer drag preview is currently open.
-func (c *ElasticCommit) isActive() bool {
-	return c.active
-}
-
 // Begin starts tracking a new drag preview from startValue.
 func (c *ElasticCommit) Begin(startValue float64) {
 	c.active = true

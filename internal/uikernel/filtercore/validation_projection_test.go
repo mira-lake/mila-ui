@@ -390,3 +390,74 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		t.Fatalf("steady-state filtercore projection allocated %.2f allocs/run, want 0", allocs)
 	}
 }
+
+type countingFieldCatalog struct {
+	base      testFieldCatalog
+	fieldAtN  int
+	optionAtN int
+}
+
+func (c *countingFieldCatalog) FieldCount() int { return c.base.FieldCount() }
+func (c *countingFieldCatalog) FieldAt(i int) FieldMeta {
+	c.fieldAtN++
+	return c.base.FieldAt(i)
+}
+func (c *countingFieldCatalog) OperatorCount(i int) int      { return c.base.OperatorCount(i) }
+func (c *countingFieldCatalog) OperatorAt(i, j int) Operator { return c.base.OperatorAt(i, j) }
+func (c *countingFieldCatalog) OptionCount(i int) int        { return c.base.OptionCount(i) }
+func (c *countingFieldCatalog) OptionAt(i, j int) Option {
+	c.optionAtN++
+	return c.base.OptionAt(i, j)
+}
+
+func TestProjectChipsAvoidsRedundantLookupsAndSummaryWork(t *testing.T) {
+	fields := make(testFieldCatalog, 20)
+	opts := make([]Option, 20)
+	for i := range opts {
+		opts[i] = Option{ID: "opt-" + strconv.Itoa(i), Label: "Option " + strconv.Itoa(i)}
+	}
+	for i := range fields {
+		fields[i] = FieldMetaWithOpsAndOpts(i, opts)
+	}
+	conditions := make([]Condition, 12)
+	for i := range conditions {
+		conditions[i] = Condition{
+			ID:       "c-" + strconv.Itoa(i),
+			Field:    "f-" + strconv.Itoa(19-i),
+			Operator: "in",
+			Values:   []string{"opt-0", "opt-19"},
+		}
+	}
+	cc := conds(conditions...)
+	counted := &countingFieldCatalog{base: fields}
+	var scratch Scratch
+	chips := ProjectChips(counted, cc, "Unavailable", &scratch)
+	if len(chips) != len(conditions) {
+		t.Fatalf("len(chips) = %d, want %d", len(chips), len(conditions))
+	}
+	for i, chip := range chips {
+		if chip.RawSummary != "Option 0, Option 19" || chip.DisplaySummary != chip.RawSummary || chip.Issue != nil {
+			t.Fatalf("chip[%d] = %+v", i, chip)
+		}
+	}
+	// With indexed field lookup + single-pass raw/display summary, FieldAt should stay
+	// linear in fieldCount+condCount rather than scanning all fields twice per condition,
+	// and OptionAt should not rescan options twice for identical RawSummary/DisplaySummary.
+	if counted.fieldAtN > len(fields)+len(conditions)*3 {
+		t.Fatalf("ProjectChips scanned FieldAt %d times for %d fields x %d conditions", counted.fieldAtN, len(fields), len(conditions))
+	}
+	// Each condition has 2 values over 20 options: validation + single summary pass <= 12 * (20 + 20) + margin.
+	if counted.optionAtN > len(conditions)*len(opts)*2+len(conditions)*4 {
+		t.Fatalf("ProjectChips scanned OptionAt %d times (expected single summary pass without redundant rescan)", counted.optionAtN)
+	}
+}
+
+func FieldMetaWithOpsAndOpts(i int, opts []Option) testField {
+	return testField{
+		ID:        "f-" + strconv.Itoa(i),
+		Label:     "Field " + strconv.Itoa(i),
+		Kind:      KindMultiple,
+		Operators: []Operator{{ID: "in", Label: "is any of"}},
+		Options:   opts,
+	}
+}

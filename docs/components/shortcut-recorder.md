@@ -71,8 +71,8 @@ conflict rules. The host decides when the window command may run.
 
 - `Chord` pairs runtime `ui.Modifiers` (`Ctrl`, `Alt`, `Shift`, `Super`) with a primary `ui.Key` (`A`–`Z`, `0`–`9`, `F1`–`F12`, navigation/editing keys, and punctuation). `ParseChord` / `ParseChordFor` parse portable strings such as `"Ctrl+Shift+F"`, `"mod+k"`, or `"⌘⇧P"`, and `Chord.String()` emits canonical portable storage text (`"Ctrl+Shift+F"`, `"Super+K"`) that round-trips cleanly across native and Web runtimes.
 - `PlatformAuto` formats macOS symbols (`⌃`, `⌥`, `⇧`, `⌘`) on Darwin and macOS browsers while formatting standard labels (`Ctrl`, `Alt`, `Shift`, `Super`) elsewhere. On macOS browsers where Web runtimes map physical Command to `ui.Ctrl` and physical Control to `ui.Super`, `Chord` normalizes logical and runtime modifiers symmetrically across `String`, `ParseChordFor`, `Format`, `Spoken`, `ModifierParts`, and `Reserved` for both `PlatformAuto` and explicit `PlatformMac`.
-- `Kbd` renders one keycap: tactile `CapMedium` with bottom-lip depth, or flat `CapSmall` for dense hints. Both support optional `Pressed` travel (`+1px`) and default or custom spoken screen-reader text (`⌘` announces `"Command"`, `⇧` announces `"Shift"`, `⏎` announces `"Enter"`).
-- `Keys` renders a normalized chord group and optionally tracks live physical modifier/key presses when `LivePressed` is enabled.
+- `Kbd` renders one keycap: tactile `CapMedium` with bottom-lip depth, or flat `CapSmall` for dense hints. Both support optional `Pressed` travel (`+1px`), `KbdOptions.Muted` (`prop.Bool`) to lower contrast for disabled or placeholder hints, and default or custom spoken screen-reader text (`⌘` announces `"Command"`, `⇧` announces `"Shift"`, `⏎` announces `"Enter"`).
+- `Keys` renders a normalized chord group and optionally tracks live physical modifier/key presses when `LivePressed` is enabled. `KeysOptions.Muted` (`prop.Bool`) lowers contrast for disabled bindings; for unassigned chords, `KeysOptions.EmptyText` (`prop.Text`) supplies fallback text, or `KeysOptions.ShowEmpty: true` renders localized `"Unassigned"` text when `EmptyText` is empty (default false renders nothing).
 
 Single-character keycaps use a fixed centered slot: 18 × 18 DIP for `CapSmall`
 and 28 × 24 DIP for `CapMedium`. Narrow and wide letters (I and W) therefore
@@ -97,7 +97,7 @@ the standard scale's bottom lip.
     The committed chord stays intact. Wrap the recorder in `ui.DynamicOn` to
     switch value or state owners. A pending capture cannot write into the replacement.
   - When `Clearable` is true, pressing `Backspace` / `Delete` while armed or clicking the clear icon clears the committed binding directly (`ChangeCleared`).
-  - When `HasReset` is true and the current value differs from `ResetValue`, the reset icon restores `ResetValue` directly (`ChangeReset`).
+  - When `HasReset` is true and the current value differs from `ResetValue`, the reset icon restores `ResetValue` directly (`ChangeReset`). Set `RecorderOptions.HideActionButtons: true` to omit the inline reset/clear icon buttons when rendering external row actions (while preserving `Backspace`/`Delete` clearing).
 - Non-modifier single keys require at least one modifier unless `AllowSingleKey` is enabled; `F1`–`F12` are always accepted without modifiers.
 - When layout translation leaves `InputEvent.Key` unknown (for example
   `CodeNumpadAdd`), `ResolveEventKey` falls back to `InputEvent.Physical` and

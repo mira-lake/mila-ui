@@ -383,22 +383,6 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		DimDisabled(false)
 	ctrl.rootEl = root
 
-	root.ObserveInput(func(ev ui.InputEvent) {
-		if !ctrl.alive {
-			return
-		}
-		if ev.Kind == ui.InputPointerDown {
-			if st.focus.KeyboardFocusID != "" {
-				st.focus.KeyboardFocusID = ""
-				ctrl.syncVisualState()
-				ctrl.repaintAllRows()
-			}
-			if ev.Button != 0 && ctrl.ptr.active {
-				ctrl.cancelPointerGesture(true)
-			}
-		}
-	})
-
 	ctrl.effDis = paintutil.EffectiveDisabled(root)
 	ctrl.disProbe = paintutil.DisabledProbe(root)
 	ctrl.tokens = paintutil.ObserveTheme(root)
@@ -530,6 +514,21 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 			).
 			Role(ui.RoleList).
 			Label(resolvedLabel)
+		mount.ObserveInput(list, func(ev ui.InputEvent) {
+			if !ctrl.alive {
+				return
+			}
+			if ev.Kind == ui.InputPointerDown {
+				if st.focus.KeyboardFocusID != "" {
+					st.focus.KeyboardFocusID = ""
+					ctrl.syncVisualState()
+					ctrl.repaintAllRows()
+				}
+				if ev.Button != 0 && ctrl.ptr.active {
+					ctrl.cancelPointerGesture(true)
+				}
+			}
+		})
 
 		ctrl.listEl = list
 		ui.OnCleanup(func() {
@@ -747,8 +746,11 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		clear(ctrl.rows)
 		clear(ctrl.rowViewByKey)
 		clear(ctrl.rowSlots)
-		st.onCancel = nil
-		st.retire()
+		if st.owner == ctrl {
+			st.onCancel = nil
+			st.owner = nil
+			st.retire()
+		}
 	})
 
 	return root

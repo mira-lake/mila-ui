@@ -131,12 +131,6 @@ func TestInferMIMETypeClassifyAndBitmapChecks(t *testing.T) {
 		dropzonecore.ValidBitmapDimensions(4097, 1) {
 		t.Fatal("unexpected ValidBitmapDimensions result")
 	}
-	if dropzonecore.ClampPercent(float32(math.NaN())) != 0 ||
-		dropzonecore.ClampPercent(-5) != 0 ||
-		dropzonecore.ClampPercent(42.5) != 42.5 ||
-		dropzonecore.ClampPercent(120) != 100 {
-		t.Fatal("unexpected ClampPercent result")
-	}
 }
 
 func TestBatchAdmitterRulesDuplicatesAndOverflow(t *testing.T) {
@@ -200,5 +194,17 @@ func TestBatchAdmitterRulesDuplicatesAndOverflow(t *testing.T) {
 	// 6. Capacity overflow.
 	if _, dec := admitter.Evaluate(dropzonecore.CandidateInput{Name: "extra.txt", Size: -5}); dec != dropzonecore.AdmitOverflow || !admitter.Overflow() {
 		t.Fatalf("overflow decision = %v, overflow=%v", dec, admitter.Overflow())
+	}
+}
+
+func TestDecodableBitmapExtensionStripsMIMEParams(t *testing.T) {
+	for _, mime := range []string{
+		"image/png; charset=binary",
+		"IMAGE/WEBP; quality=80",
+		" image/jpeg ; foo=bar ",
+	} {
+		if !dropzonecore.DecodableBitmapExtension("blob", mime) {
+			t.Fatalf("DecodableBitmapExtension(\"blob\", %q) = false, want true", mime)
+		}
 	}
 }

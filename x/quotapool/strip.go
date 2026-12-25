@@ -124,7 +124,7 @@ func (r *rail) strip() {
 		angle := float32(180)
 		if o.Horizontal {
 			angle = 90
-			if r.c.Direction() == ui.RightToLeft {
+			if r.host.rtl.Get() {
 				start, end = end, start
 			}
 		}
@@ -179,7 +179,7 @@ func (r *rail) nudge(start bool, run func()) {
 	btn := ui.ButtonBase().Key(key).Label(i18n.Live(r.c, msgKey)).Style(
 		s.Position(s.Absolute), s.Radius(theme.RadiusPill), s.Align(s.Center), s.Justify(s.Center),
 		s.Cursor(s.CursorPointer),
-		theme.Style(func(tok *theme.Tokens) s.Attr {
+		tokensStyle(r.host.tokens, func(tok *theme.Tokens) s.Attr {
 			return s.Of(s.Background(tok.Surface.Overlay), s.Hover(s.Background(tok.Surface.Hover)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Base), tok.Shadow.Subtle.Attr())
 		}),
 		s.Dynamic(func() s.Attr {
@@ -202,7 +202,7 @@ func (r *rail) nudge(start bool, run func()) {
 	btn.Children(func() {
 		if r.o.Horizontal {
 			ui.Icon(func() *ui.SVG {
-				if start != (r.c.Direction() == ui.RightToLeft) {
+				if start != r.host.rtl.Get() {
 					return icons.ChevronLeft()
 				}
 				return icons.ChevronRight()

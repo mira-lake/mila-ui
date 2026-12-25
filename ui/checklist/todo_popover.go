@@ -183,7 +183,7 @@ func mountTodoPopover(st *TodoState, src readers.List[TodoItem], o TodoOptions) 
 	trigger.Description(summaryText.Get).HasPopup(ui.PopupDialog).Expanded(openSig.Get)
 
 	mount.BindRootGuardedClick(trigger, func() bool {
-		return alive && !effDis.Peek()
+		return alive && !mount.DisabledSync(trigger, triggerDis)
 	}, func() {
 		st.SetOpen(!openSig.Peek())
 	})
@@ -346,44 +346,11 @@ func mountTodoPopoverBody(
 					Size:    button.Compact,
 				},
 			)
-			var closePrim, closeBlocked bool
 			mount.BindGuardedClick(closeBtn, func() bool {
-				if closeBlocked {
-					closeBlocked = false
-					return false
-				}
 				return available != nil && available()
 			}, func() {
 				openSig.Set(false)
 				restoreTriggerFocus()
-			})
-			closeBtn.OnPointer(func(ev ui.PointerEvent) {
-				switch ev.Kind {
-				case ui.PointerPress:
-					closeBlocked = false
-					closePrim = ev.Button == 0
-				case ui.PointerCancel:
-					closePrim = false
-					closeBlocked = false
-				case ui.PointerRelease:
-					if ev.Button != 0 {
-						return
-					}
-					wasPrim := closePrim
-					closePrim = false
-					if !wasPrim {
-						closeBlocked = true
-						c.Post(func() {
-							if *alive {
-								closeBlocked = false
-							}
-						})
-					}
-				}
-			})
-			closeBtn.OnKey(func(ui.KeyEvent) bool {
-				closeBlocked = false
-				return false
 			})
 		})
 	})

@@ -48,7 +48,7 @@ func ValueBarScale(n int, at func(i int) (value float64, known bool)) float64 {
 	var scale float64
 	for i := range n {
 		v, ok := at(i)
-		if !ok || !isFinite64(v) || v <= 0 {
+		if !ok || !kernelbase.IsFinite64(v) || v <= 0 {
 			continue
 		}
 		if v > scale {
@@ -61,9 +61,9 @@ func ValueBarScale(n int, at func(i int) (value float64, known bool)) float64 {
 // ResolveValueBar classifies a numeric value bar cell and normalizes its target
 // ratio, height floor, horizontal anchor side, and unknown fallback readout.
 func ResolveValueBar(in ValueBarInput) ValueBarPlan {
-	isUnknown := in.Unknown || !isFinite64(in.Value) || in.Value < 0
+	isUnknown := in.Unknown || !kernelbase.IsFinite64(in.Value) || in.Value < 0
 	isZero := !isUnknown && in.Value == 0
-	hasValidScale := isFinite64(in.Scale) && in.Scale > 0
+	hasValidScale := kernelbase.IsFinite64(in.Scale) && in.Scale > 0
 	hasPositiveBar := !isUnknown && in.Value > 0 && hasValidScale
 
 	var targetRatio float32
@@ -120,8 +120,8 @@ type ValueBarRatioState struct {
 // Step decides whether the bar ratio channel jumps or animates on the current
 // build pass and updates s accordingly.
 func (s *ValueBarRatioState) Step(hasPositiveBar bool, targetRatio, entranceP float32, entranceKey string, instant, inView bool) (op ValueBarRatioOp, target float32) {
-	ratio := clamp01Finite32(targetRatio)
-	p := clamp01Finite32(entranceP)
+	ratio := kernelbase.Clamp01(targetRatio)
+	p := kernelbase.Clamp01(entranceP)
 	if s == nil {
 		if !hasPositiveBar {
 			return ValueBarRatioJump, 0
@@ -170,18 +170,18 @@ func ResolveValueBarRect(bounds Rect, plan ValueBarPlan, drawnRatio, entranceP, 
 	if plan.IsUnknown || plan.IsZero || !plan.HasPositiveBar {
 		return ValueBarRect{}, false
 	}
-	if !isFinite32(bounds.X) || !isFinite32(bounds.Y) || !isFinite32(bounds.W) || !isFinite32(bounds.H) {
+	if !kernelbase.IsFinite32(bounds.X) || !kernelbase.IsFinite32(bounds.Y) || !kernelbase.IsFinite32(bounds.W) || !kernelbase.IsFinite32(bounds.H) {
 		return ValueBarRect{}, false
 	}
 	if bounds.W <= 0 || bounds.H <= 0 {
 		return ValueBarRect{}, false
 	}
 	barH := bounds.H - valueBarInsetY*2
-	if !isFinite32(barH) || barH <= 0 {
+	if !kernelbase.IsFinite32(barH) || barH <= 0 {
 		return ValueBarRect{}, false
 	}
-	ratio := clamp01Finite32(drawnRatio)
-	progress := clamp01Finite32(entranceP)
+	ratio := kernelbase.Clamp01(drawnRatio)
+	progress := kernelbase.Clamp01(entranceP)
 	if progress <= 0 {
 		return ValueBarRect{}, false
 	}
@@ -190,16 +190,16 @@ func ResolveValueBarRect(bounds Rect, plan ValueBarPlan, drawnRatio, entranceP, 
 	baseW := max(bounds.W*ratio, sliver)
 	baseW = min(baseW, bounds.W)
 	barW := baseW * progress
-	if !isFinite32(barW) || barW <= 0 {
+	if !kernelbase.IsFinite32(barW) || barW <= 0 {
 		return ValueBarRect{}, false
 	}
 
 	x := bounds.X
 	if plan.AnchorRight {
 		x = bounds.X + bounds.W - barW
-		if !isFinite32(x) {
+		if !kernelbase.IsFinite32(x) {
 			x = float32(float64(bounds.X) + float64(bounds.W) - float64(barW))
-			if !isFinite32(x) {
+			if !kernelbase.IsFinite32(x) {
 				return ValueBarRect{}, false
 			}
 		}
@@ -208,7 +208,7 @@ func ResolveValueBarRect(bounds Rect, plan ValueBarPlan, drawnRatio, entranceP, 
 
 	maxRadius := min(barW, barH) / 2
 	radius := maxRadius
-	if isFinite32(cornerRadius) {
+	if kernelbase.IsFinite32(cornerRadius) {
 		if cornerRadius < 0 {
 			radius = 0
 		} else if cornerRadius < maxRadius {
@@ -256,7 +256,7 @@ func ValueBarEase(x float32) float32 {
 		}
 		e := curveX(t) - X
 		if math.Abs(e) < 1e-7 {
-			return clamp01Finite32(float32(((valueBarEaseAY*t+valueBarEaseBY)*t + valueBarEaseCY) * t))
+			return kernelbase.Clamp01(float32(((valueBarEaseAY*t+valueBarEaseBY)*t + valueBarEaseCY) * t))
 		}
 		t -= e / dx
 	}
@@ -274,5 +274,5 @@ func ValueBarEase(x float32) float32 {
 		}
 		t = (lo + hi) / 2
 	}
-	return clamp01Finite32(float32(((valueBarEaseAY*t+valueBarEaseBY)*t + valueBarEaseCY) * t))
+	return kernelbase.Clamp01(float32(((valueBarEaseAY*t+valueBarEaseBY)*t + valueBarEaseCY) * t))
 }

@@ -2,6 +2,8 @@ package meter_test
 
 import (
 	"fmt"
+	"image"
+	"image/color"
 	"math"
 	"testing"
 	"time"
@@ -96,5 +98,94 @@ func TestReadingRowDefaultFitsOverageAndCompactRemainsAvailable(t *testing.T) {
 		if !ok || value.W < naturalWidth {
 			t.Fatalf("size %d truncates an ordinary overage reading: slot %g, text %g", size, value.W, naturalWidth)
 		}
+	}
+}
+
+func firstTrackTopY(img *image.RGBA, x0, x1, y0, y1 int, bg color.RGBA) int {
+	for y := y0; y < y1; y++ {
+		nonBG := 0
+		for x := x0; x < x1; x++ {
+			if img.RGBAAt(x, y) != bg {
+				nonBG++
+			}
+		}
+		if nonBG >= 16 {
+			return y
+		}
+	}
+	return -1
+}
+
+func TestUsageMeterUnknownAndZeroAlignTrackTop(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			unknown := ui.NewSignal(true)
+			var meterEl ui.Element
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					meterEl = meter.UsageMeter(0.0, 20.0, meter.UsageMeterOptions{
+						Label:   prop.Str("Workspace storage"),
+						Unit:    prop.Str("GB"),
+						Unknown: unknown.Get,
+					})
+				})
+			}, testkit.WithSize(420, 200), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			titleUnk, ok := h.Find("Workspace storage")
+			if !ok {
+				t.Fatal("missing label in unknown state")
+			}
+			unkMsg, ok := h.Find("Usage unavailable")
+			if !ok {
+				t.Fatalf("missing unknown text; texts=%v", h.Texts())
+			}
+			bounds := meterEl.Bounds()
+			unkImg := h.Image()
+			bg := unkImg.RGBAAt(2, 2)
+			scanStartY := int(math.Ceil(float64(unkMsg.Y + unkMsg.H + 2)))
+			unkTrackY := firstTrackTopY(unkImg, int(bounds.X+4), int(bounds.X+bounds.W-4), scanStartY, int(bounds.Y+bounds.H+20), bg)
+			if unkTrackY < 0 {
+				t.Fatalf("could not find painted unknown dashed track below y=%d", scanStartY)
+			}
+
+			// Switch to known zero usage.
+			unknown.Set(false)
+			h.Frame()
+
+			titleZero, ok := h.Find("Workspace storage")
+			if !ok {
+				t.Fatal("missing label in known zero state")
+			}
+			if math.Abs(float64(titleZero.Y-titleUnk.Y)) > 0.5 {
+				t.Fatalf("label shifted between unknown and known zero: %.2f -> %.2f", titleUnk.Y, titleZero.Y)
+			}
+			meterNode, ok := h.AccessByRole(ui.RoleMeter, "")
+			if !ok {
+				t.Fatal("missing RoleMeter in known zero state")
+			}
+			zeroTrackY := int(math.Round(float64(meterNode.Bounds.Y)))
+			if diff := unkTrackY - zeroTrackY; diff < -1 || diff > 1 {
+				t.Fatalf("track top shifted between unknown (y=%d) and known zero (y=%d, bounds=%+v)", unkTrackY, zeroTrackY, meterNode.Bounds)
+			}
+
+			// Preserve dashed vs solid visual distinction across the track interior.
+			midY := zeroTrackY + int(meterNode.Bounds.H/2)
+			zeroImg := h.Image()
+			unkCenterBG := 0
+			zeroCenterBG := 0
+			for x := int(meterNode.Bounds.X + 12); x < int(meterNode.Bounds.X+meterNode.Bounds.W-12); x++ {
+				if unkImg.RGBAAt(x, unkTrackY+int(meterNode.Bounds.H/2)) == bg {
+					unkCenterBG++
+				}
+				if zeroImg.RGBAAt(x, midY) == bg {
+					zeroCenterBG++
+				}
+			}
+			if unkCenterBG == 0 || zeroCenterBG > 0 {
+				t.Fatalf("lost dashed vs solid rail distinction: unknownInteriorBG=%d zeroInteriorBG=%d", unkCenterBG, zeroCenterBG)
+			}
+		})
 	}
 }

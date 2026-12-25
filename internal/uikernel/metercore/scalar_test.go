@@ -28,22 +28,6 @@ func TestFiniteAndClamping(t *testing.T) {
 		t.Fatal("FinitePositive sign check failed")
 	}
 
-	if got := metercore.ClampFloat32(5, 10, 20); got != 10 {
-		t.Fatalf("ClampFloat32 low = %v, want 10", got)
-	}
-	if got := metercore.ClampFloat32(25, 10, 20); got != 20 {
-		t.Fatalf("ClampFloat32 high = %v, want 20", got)
-	}
-	if got := metercore.ClampFloat32(15, 10, 20); got != 15 {
-		t.Fatalf("ClampFloat32 mid = %v, want 15", got)
-	}
-	if got := metercore.ClampFloat32(float32(nan), 10, 20); got != 10 {
-		t.Fatalf("ClampFloat32 NaN = %v, want 10", got)
-	}
-	if got := metercore.ClampFloat32(15, 20, 10); got != 20 {
-		t.Fatalf("ClampFloat32 inverted bounds = %v, want 20", got)
-	}
-
 	for _, tc := range []struct {
 		in, want01, wantPct float64
 	}{

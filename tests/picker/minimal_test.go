@@ -315,8 +315,14 @@ func TestMinimalSearchFocusPreservesCompactWidthAndBreathingRoom(t *testing.T) {
 			if typing.Bounds.H != 24 {
 				t.Fatalf("initial=%q width=%d typing wrapped: %v", initial, width, typing.Bounds)
 			}
-			if width == 640 && typing.Bounds.W > 180 {
-				t.Fatalf("initial=%q short query bloated trigger: %v", initial, typing.Bounds)
+			if width == 640 {
+				if initial == "preview" {
+					if typing.Bounds != focused.Bounds {
+						t.Fatalf("initial=%q short query shifted trigger from open summary width: focused=%v typing=%v", initial, focused.Bounds, typing.Bounds)
+					}
+				} else if typing.Bounds.W > 180 {
+					t.Fatalf("initial=%q short query bloated trigger: %v", initial, typing.Bounds)
+				}
 			}
 		}
 	}

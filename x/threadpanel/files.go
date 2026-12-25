@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -109,6 +110,16 @@ func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) 
 		Style(s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas }))).
 		Role(ui.RoleGroup).
 		Label(panelLabel)
+	rootProbe := paintutil.DisabledProbe(root)
+	ui.OnCleanup(func() {
+		if state.rootHandle == root {
+			state.rootHandle = ui.Element{}
+		}
+		if rootProbe.Valid() {
+			rootProbe.Remove()
+		}
+		rootProbe = ui.Element{}
+	})
 
 	panelWidthSig := ui.NewSignal(resolveFilesWidth(state, o.Width))
 	if isFinitePositive(o.Width) {
@@ -255,9 +266,7 @@ func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) 
 	readers.WatchAny(func() any {
 		pw := panelWidthSig.Get()
 		pwBits := math.Float32bits(pw)
-		if math.IsNaN(float64(pw)) {
-			pwBits = math.Float32bits(float32(math.NaN()))
-		} else if pw == 0 {
+		if !isFinitePositive(pw) {
 			pwBits = 0
 		}
 		return filesSnapKey{
@@ -319,58 +328,61 @@ func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) 
 		state.Tree.Locate(activeItem, highlight)
 	}
 
-	openSearch := func() {
-		snap := snapMemo.Peek()
-		requestFilesSearchFocus(state, prefs, o.OnPrefsChange, snap.wide, snap.inlineNarrowTree, snap.treeVisible)
-	}
-	root.OnShortcut(ui.Cmd, ui.KeyP, openSearch)
-	if ui.Ctrl != ui.Cmd {
-		root.OnShortcut(ui.Ctrl, ui.KeyP, openSearch)
-	}
-	toggleTree := func() {
-		snap := snapMemo.Peek()
-		if !snap.inlineNarrowTree {
-			toggleFilesTree(state, prefs, o.OnPrefsChange, snap.wide, snap.treeVisible)
+	rootHidden := c.WindowHidden()
+	root.OnKey(func(k ui.KeyEvent) bool {
+		if rootHidden.Peek() || mount.DisabledSync(root, rootProbe) {
+			return false
 		}
-	}
-	root.OnShortcut(ui.Cmd|ui.Shift, ui.KeyY, toggleTree)
-	if ui.Ctrl != ui.Cmd {
-		root.OnShortcut(ui.Ctrl|ui.Shift, ui.KeyY, toggleTree)
-	}
-	copyAbs := func() {
-		snap := snapMemo.Peek()
-		if snap.data.Document != nil && snap.data.Document.Path != "" {
-			copyPathValue(joinRootPath(snap.data.RootPath, snap.data.Document.Path), o.OnCopyPath)
-		}
-	}
-	copyRel := func() {
-		snap := snapMemo.Peek()
-		if snap.data.Document != nil && snap.data.Document.Path != "" {
-			copyPathValue(relativeToRootPath(snap.data.RootPath, snap.data.Document.Path), o.OnCopyPath)
-		}
-	}
-	root.OnShortcut(ui.Cmd|ui.Alt, ui.KeyC, copyAbs)
-	root.OnShortcut(ui.Cmd|ui.Shift|ui.Alt, ui.KeyC, copyRel)
-	if ui.Ctrl != ui.Cmd {
-		root.OnShortcut(ui.Ctrl|ui.Alt, ui.KeyC, copyAbs)
-		root.OnShortcut(ui.Ctrl|ui.Shift|ui.Alt, ui.KeyC, copyRel)
-	}
-	if canCloseFiles(o) {
-		closeActive := func() {
+		cmdMod := k.Mods == ui.Cmd || (ui.Ctrl != ui.Cmd && k.Mods == ui.Ctrl)
+		cmdShift := k.Mods == ui.Cmd|ui.Shift || (ui.Ctrl != ui.Cmd && k.Mods == ui.Ctrl|ui.Shift)
+		cmdAlt := k.Mods == ui.Cmd|ui.Alt || (ui.Ctrl != ui.Cmd && k.Mods == ui.Ctrl|ui.Alt)
+		cmdShiftAlt := k.Mods == ui.Cmd|ui.Shift|ui.Alt || (ui.Ctrl != ui.Cmd && k.Mods == ui.Ctrl|ui.Shift|ui.Alt)
+
+		switch {
+		case cmdMod && k.Key == ui.KeyP:
 			snap := snapMemo.Peek()
-			if snap.data.Document != nil && snap.data.Document.Path != "" {
-				closeFilesBatch(state, o, []string{snap.data.Document.Path})
+			if !snap.wide && snap.data.Document == nil && len(snap.data.Tree) == 0 {
+				return false
 			}
-		}
-		root.OnShortcut(ui.Cmd, ui.KeyW, closeActive)
-		if ui.Ctrl != ui.Cmd {
-			root.OnShortcut(ui.Ctrl, ui.KeyW, closeActive)
-		}
-	}
-	root.OnShortcut(0, ui.KeyEscape, func() {
-		snap := snapMemo.Peek()
-		if snap.narrowTreeSwap && !state.optionsMenuOpen && !state.overflowMenuOpen {
+			requestFilesSearchFocus(state, prefs, o.OnPrefsChange, snap.wide, snap.inlineNarrowTree, snap.treeVisible)
+			return true
+		case cmdShift && k.Key == ui.KeyY:
+			snap := snapMemo.Peek()
+			if snap.inlineNarrowTree || (!snap.wide && snap.data.Document == nil && len(snap.data.Tree) == 0) {
+				return false
+			}
+			toggleFilesTree(state, prefs, o.OnPrefsChange, snap.wide, snap.treeVisible)
+			return true
+		case cmdAlt && k.Key == ui.KeyC:
+			snap := snapMemo.Peek()
+			if snap.data.Document == nil || snap.data.Document.Path == "" {
+				return false
+			}
+			copyPathValue(joinRootPath(snap.data.RootPath, snap.data.Document.Path), o.OnCopyPath)
+			return true
+		case cmdShiftAlt && k.Key == ui.KeyC:
+			snap := snapMemo.Peek()
+			if snap.data.Document == nil || snap.data.Document.Path == "" {
+				return false
+			}
+			copyPathValue(relativeToRootPath(snap.data.RootPath, snap.data.Document.Path), o.OnCopyPath)
+			return true
+		case cmdMod && k.Key == ui.KeyW && canCloseFiles(o):
+			snap := snapMemo.Peek()
+			if snap.data.Document == nil || snap.data.Document.Path == "" {
+				return false
+			}
+			closeFilesBatch(state, o, []string{snap.data.Document.Path})
+			return true
+		case k.Mods == 0 && k.Key == ui.KeyEscape:
+			snap := snapMemo.Peek()
+			if !snap.narrowTreeSwap || state.optionsMenuOpen || state.overflowMenuOpen {
+				return false
+			}
 			closeNarrowFilesTree(state, true)
+			return true
+		default:
+			return false
 		}
 	})
 
@@ -435,6 +447,11 @@ func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) 
 							s.MinHeight(0),
 							s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas })),
 						).Direction(parentDir).Ref(&state.dockedTreeHandle)
+						ui.OnCleanup(func() {
+							if state.dockedTreeHandle == dockedTree {
+								state.dockedTreeHandle = ui.Element{}
+							}
+						})
 						bindTreeInView(dockedTree)
 						dockedTree.Children(func() {
 							renderFilesTreePane(state, prefs, snapMemo, o, false)
@@ -596,6 +613,11 @@ func renderFilesTreeToggleButton(state *FilesState, prefs *FilesPrefs, snapReade
 			snap := snapReader.Peek()
 			if !snap.inlineNarrowTree {
 				toggleFilesTree(state, prefs, onPrefsChange, snap.wide, snap.treeVisible)
+			}
+		})
+		ui.OnCleanup(func() {
+			if state.treeToggleHandle == toggleBtn {
+				state.treeToggleHandle = ui.Element{}
 			}
 		})
 		flushTreeFocus := func() {

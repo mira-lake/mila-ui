@@ -7,8 +7,12 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/terrain"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestActivityTerrainRankedHours(t *testing.T) {
@@ -105,4 +109,91 @@ func TestActivityTerrainRankedHours(t *testing.T) {
 			}
 		})
 	}
+}
+
+func hasLeadingSelectionMark(tt *ui.Tester, bounds ui.Rect, mark style.Color) bool {
+	slot := ui.Rect{X: bounds.X + 5, Y: bounds.Y + 2, W: 10, H: max(0, bounds.H-4)}
+	return testkit.AreaHasColor(tt.Image(), slot, mark, 16)
+}
+
+func TestActivityTerrainDistinguishesCameraFocusFromSelectedReading(t *testing.T) {
+	testkit.ForEachMode(t, func(t *testing.T, mode theme.AppearanceMode) {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+		tok := app.Tokens()
+		s := terrainFixture(t)
+		tt := newReducedPlotTester(t, func() {
+			theme.AdoptAppearance(app)
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas)).Children(func() {
+				terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{
+					Unit:        prop.Str("tokens"),
+					ShowSummary: true,
+				}).Label("Activity")
+			})
+		}, 1100, 620)
+		tt.SetLocale("en")
+		tt.MoveTo(ui.Point{X: 2, Y: 2})
+		tt.Frame()
+
+		peak := s.Summary().Peak
+		peakLabel := fmt.Sprintf("%s %02d:00 · %g tokens", s.Days[peak.Day], peak.Hour, peak.Value)
+		btn, ok := tt.AccessByRole(ui.RoleToggleButton, peakLabel)
+		if !ok {
+			t.Fatalf("missing top peak button %q", peakLabel)
+		}
+		if btn.Checked || hasLeadingSelectionMark(tt, btn.Bounds, tok.Selection.Mark) {
+			t.Fatalf("unselected peak button should be unchecked and unmarked: checked=%t", btn.Checked)
+		}
+
+		// Click peak button: acquires camera focus (Checked=true) AND selected reading (leading mark + readout).
+		tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W - 6, Y: btn.Bounds.Center().Y})
+		tt.MoveTo(ui.Point{X: 2, Y: 2})
+		tt.Frame()
+		btn, _ = tt.AccessByRole(ui.RoleToggleButton, peakLabel)
+		if !btn.Checked || s.Selected != peak.ID {
+			t.Fatalf("clicking peak did not set camera focus and selection: checked=%t selected=%q", btn.Checked, s.Selected)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleStatus, peakLabel); !ok {
+			t.Fatalf("missing stage readout %q after flying to peak", peakLabel)
+		}
+		if !hasLeadingSelectionMark(tt, btn.Bounds, tok.Selection.Mark) {
+			t.Fatalf("focused/selected peak row missing leading selection mark near %+v", btn.Bounds)
+		}
+
+		// Switch to Top view: camera focus releases (Checked=false), while selected reading and leading mark persist.
+		topRadio, ok := tt.AccessByRole(ui.RoleRadio, "Top view")
+		if !ok {
+			t.Fatal("missing Top view radio control")
+		}
+		tt.ClickAt(topRadio.Bounds.Center())
+		tt.MoveTo(ui.Point{X: 2, Y: 2})
+		tt.Frame()
+		btn, _ = tt.AccessByRole(ui.RoleToggleButton, peakLabel)
+		if btn.Checked {
+			t.Fatal("switching to Top view should release camera focus toggle (Checked=false)")
+		}
+		if s.Selected != peak.ID {
+			t.Fatalf("switching to Top view lost selected reading: selected=%q want=%q", s.Selected, peak.ID)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleStatus, peakLabel); !ok {
+			t.Fatalf("switching to Top view hid stage readout %q", peakLabel)
+		}
+		if !hasLeadingSelectionMark(tt, btn.Bounds, tok.Selection.Mark) {
+			t.Fatalf("peak row lost selected-reading indicator mark after switching to Top view")
+		}
+
+		// Pressing Escape clears the selected reading and its leading mark.
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if s.Selected != "" {
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+		}
+		if s.Selected != "" {
+			t.Fatalf("Escape did not clear selected reading: %q", s.Selected)
+		}
+		btn, _ = tt.AccessByRole(ui.RoleToggleButton, peakLabel)
+		if btn.Checked || hasLeadingSelectionMark(tt, btn.Bounds, tok.Selection.Mark) {
+			t.Fatalf("cleared peak row still showed checked=%t or selection mark", btn.Checked)
+		}
+	})
 }

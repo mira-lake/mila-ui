@@ -284,3 +284,56 @@ func TestSearchResultsSuspendAndReplaceRequest(t *testing.T) {
 		t.Fatal("return lost latest search owner")
 	}
 }
+
+func TestSearchResultsPaletteShortcutScopedToSpecimen(t *testing.T) {
+	t.Run("navigating from catalog does not hijack global toolbar shortcut", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components")
+		tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		s.RestoreBrowserLocation("#components/SearchResults-01")
+		tt.Frame()
+
+		if btn, ok := tt.AccessByRole(ui.RoleButton, "Dark"); ok {
+			tt.ClickAt(btn.Bounds.Center())
+			tt.Frame()
+		}
+		tt.Key(ui.Ctrl, ui.KeyK)
+		tt.Frame()
+		srOpen := s.SearchResults.Form != nil && s.SearchResults.Form.Palette.Open != nil && s.SearchResults.Form.Palette.Open.Peek()
+		if !s.Browser.Palette.Open.Peek() || srOpen {
+			t.Fatalf("Ctrl+K from global chrome: browserPalette=%v searchResultsPalette=%v, want true/false",
+				s.Browser.Palette.Open.Peek(), srOpen)
+		}
+	})
+
+	t.Run("direct specimen route opens local palette when focused inside and blocks stacking", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/SearchResults-01")
+		tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		s.SearchResults.Form.Search.FocusQuery()
+		tt.Frame()
+		tt.Key(ui.Ctrl, ui.KeyK)
+		tt.Frame()
+		srOpen := s.SearchResults.Form != nil && s.SearchResults.Form.Palette.Open != nil && s.SearchResults.Form.Palette.Open.Peek()
+		if !srOpen || s.Browser.Palette.Open.Peek() {
+			t.Fatalf("Ctrl+K focused inside SearchResults: browserPalette=%v searchResultsPalette=%v, want false/true",
+				s.Browser.Palette.Open.Peek(), srOpen)
+		}
+
+		s.openBrowserPalette()
+		tt.Frame()
+		if s.Browser.Palette.Open.Peek() {
+			t.Fatal("openBrowserPalette stacked the global palette over an open SearchResults palette")
+		}
+	})
+}

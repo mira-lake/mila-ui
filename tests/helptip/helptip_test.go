@@ -1759,3 +1759,78 @@ func TestHelpTipHoverOwnAndAncestorDisabledBeforeAndAfterFrame(t *testing.T) {
 		}
 	}
 }
+
+func TestHoverHelpTipReflectsExpandedStateAndRTLEndIcon(t *testing.T) {
+	t.Run("hover trigger exposes expanded state while open", func(t *testing.T) {
+		tt := newEnTester(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+				helptip.HelpTip(helptip.Options{
+					Trigger:   helptip.TriggerHover,
+					Label:     prop.Str("Hover state"),
+					Title:     prop.Str("Hover Title"),
+					Markdown:  prop.Str("Hover details"),
+					OpenDelay: -1,
+				})
+			})
+		}, 420, 260, testkit.WithReduceMotion(true))
+
+		trig := tt.MustAccessByRole(ui.RoleButton, "Hover state")
+		if trig.Expanded {
+			t.Fatal("closed hover HelpTip trigger reported Expanded=true")
+		}
+		tt.MoveTo(testkit.AccessCenter(trig))
+		tt.Frame()
+		if !tt.HasText("Hover Title") {
+			t.Fatal("hover HelpTip did not open")
+		}
+		trigOpen := tt.MustAccessByRole(ui.RoleButton, "Hover state")
+		if !trigOpen.Expanded {
+			t.Fatal("open hover HelpTip trigger still reported Expanded=false")
+		}
+	})
+
+	t.Run("RTL footer button mirrors chevron direction", func(t *testing.T) {
+		render := func(dir ui.Direction) []byte {
+			tt := newEnTester(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+					helptip.HelpTip(helptip.Options{
+						Label:    prop.Str("RTL help"),
+						Title:    prop.Str("Heading"),
+						Markdown: prop.Str("Details"),
+						Footer: &helptip.Action{
+							Label:   "Open",
+							OnClick: func() {},
+						},
+					})
+				})
+			}, 420, 260, testkit.WithReduceMotion(true))
+			tt.SetDirection(dir)
+			tt.Frame()
+			clickCenter(tt, tt.MustAccessByRole(ui.RoleButton, "RTL help").Bounds)
+			btn := tt.MustAccessByRole(ui.RoleButton, "Open")
+			// Sample the trailing icon slot: right edge in LTR, left edge in RTL.
+			var box ui.Rect
+			if dir == ui.LeftToRight {
+				box = ui.Rect{X: btn.Bounds.X + btn.Bounds.W - 22, Y: btn.Bounds.Y + 4, W: 18, H: 18}
+			} else {
+				box = ui.Rect{X: btn.Bounds.X + 4, Y: btn.Bounds.Y + 4, W: 18, H: 18}
+			}
+			img := tt.Image()
+			x0, y0 := int(box.X), int(box.Y)
+			w, h := int(box.W), int(box.H)
+			out := make([]byte, 0, w*h*4)
+			for y := y0; y < y0+h; y++ {
+				for x := x0; x < x0+w; x++ {
+					px := img.RGBAAt(x, y)
+					out = append(out, px.R, px.G, px.B, px.A)
+				}
+			}
+			return out
+		}
+		ltr := render(ui.LeftToRight)
+		rtl := render(ui.RightToLeft)
+		if slices.Equal(ltr, rtl) {
+			t.Fatal("RTL footer action chevron rendered identically to LTR instead of mirroring")
+		}
+	})
+}

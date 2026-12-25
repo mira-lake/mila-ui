@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -84,7 +85,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 	s.core.EnsureReady()
 	s.updates.init()
 	height := o.Height
-	if !chartcore.FinitePositive(height) {
+	if !kernelbase.PosFinite32(height) {
 		height = 240
 	}
 	format := o.FormatValue
@@ -190,7 +191,6 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				})
 				ui.OnCleanup(func() { area = ui.Element{} })
 				guard := bindPlotMotion(area, effDisabled, reduced, func() { paint.core.StopMotion() })
-				loc := trendLocale(c)
 				reading := func() string {
 					s.updates.cursor.Get()
 					d := data.Get()
@@ -198,6 +198,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					if d.status != "" || i < 0 {
 						return ""
 					}
+					loc := trendLocale(c)
 					unit := prop.ReadText(o.Unit)
 					if d.geometry != nil {
 						return chartcore.FormatCompositionReading(&s.core, d.geometry, i, format, unit, loc)

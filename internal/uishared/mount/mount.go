@@ -52,24 +52,63 @@ func (ch *observerChain[T]) dispatch(ev T) {
 	}
 }
 
-type pressObserverChain = observerChain[bool]
+type pressObserverChain struct {
+	observerChain[bool]
+	owner *windowOwners
+}
+
 type inputObserverChain struct {
 	observerChain[ui.InputEvent]
+	owner       *windowOwners
 	releaseHost ui.Element
 }
 
-func getOrCreateWindowOwnersLocked(c *ui.Context, wp weak.Pointer[ui.Context]) *windowOwners {
-	wo := windows[wp]
+func lookupWindowOwnersLocked(wp weak.Pointer[ui.Context]) *windowOwners {
+	wt, ok := windows[wp]
+	if !ok {
+		return nil
+	}
+	wo := wt.Value()
 	if wo == nil {
-		wo = &windowOwners{byType: make(map[reflect.Type]map[any]*rawBinding)}
-		wo.cleanup = runtime.AddCleanup(c, deleteWindowOwners, windowCleanupTarget{wp: wp, wo: wo})
-		windows[wp] = wo
+		delete(windows, wp)
+		return nil
 	}
 	return wo
 }
 
-func observeInput(c *ui.Context, el ui.Element, fn func(ui.InputEvent)) {
-	observeInputForHost(c, el, ui.Element{}, fn)
+func getOrCreateWindowOwnersLocked(c *ui.Context, wp weak.Pointer[ui.Context]) *windowOwners {
+	if wo := lookupWindowOwnersLocked(wp); wo != nil {
+		return wo
+	}
+	wo := &windowOwners{byType: make(map[reflect.Type]map[any]*rawBinding)}
+	wt := weak.Make(wo)
+	wo.cleanup = runtime.AddCleanup(c, deleteWindowOwners, windowCleanupTarget{wp: wp, wt: wt})
+	windows[wp] = wt
+	return wo
+}
+
+func (wo *windowOwners) empty() bool {
+	return len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.pressObservers) == 0 && len(wo.releaseLeaves) == 0
+}
+
+func pruneWindowOwnersLocked(wp weak.Pointer[ui.Context], wo *windowOwners) runtime.Cleanup {
+	if wo == nil || !wo.empty() {
+		return runtime.Cleanup{}
+	}
+	if cur, ok := windows[wp]; ok && cur.Value() == wo {
+		delete(windows, wp)
+	}
+	cleanup := wo.cleanup
+	wo.cleanup = runtime.Cleanup{}
+	return cleanup
+}
+
+// ObserveInput adds a passive input listener to el for the current UI scope.
+// Each registration receives events once, in registration order, and is
+// removed independently on cleanup. Use ObserveInput for all listeners on
+// the same element because ui.Element.ObserveInput replaces the single slot.
+func ObserveInput(el ui.Element, fn func(ui.InputEvent)) {
+	observeInputForHost(ui.Current(), el, ui.Element{}, fn)
 }
 
 func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.InputEvent)) {
@@ -83,27 +122,33 @@ func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.I
 		wo.inputObservers = make(map[ui.Element]*inputObserverChain)
 	}
 	ch := wo.inputObservers[el]
-	first := ch == nil
-	if first {
-		ch = &inputObserverChain{releaseHost: releaseHost}
+	if ch == nil {
+		ch = &inputObserverChain{owner: wo, releaseHost: releaseHost}
 		wo.inputObservers[el] = ch
 	} else if !ch.releaseHost.Valid() && releaseHost.Valid() {
 		ch.releaseHost = releaseHost
 	}
+	if releaseHost.Valid() {
+		if wo.releaseLeaves == nil {
+			wo.releaseLeaves = make(map[ui.Element]ui.Element)
+		}
+		wo.releaseLeaves[releaseHost] = el
+	}
 	entry := ch.add(fn)
 	windowsMu.Unlock()
 
-	if first {
-		el.ObserveInput(func(ev ui.InputEvent) { ch.dispatch(ev) })
-	}
+	// ObserveInput replaces one handler but counts observers per owner.
+	// Each mount keeps the dispatcher live independently of earlier mounts.
+	el.ObserveInput(func(ev ui.InputEvent) { ch.dispatch(ev) })
 	ui.OnCleanup(func() {
 		var removeLeaf bool
 		var cleanup runtime.Cleanup
 		windowsMu.Lock()
-		if wo := windows[wp]; wo != nil {
-			if cur := wo.inputObservers[el]; cur == ch {
+		if cur := lookupWindowOwnersLocked(wp); cur == wo {
+			if curCh := wo.inputObservers[el]; curCh == ch {
 				ch.remove(entry)
 				if len(ch.entries) == 0 {
+					ch.owner = nil
 					delete(wo.inputObservers, el)
 					// A detached host is still a map key. Match the leaf so
 					// an old cleanup cannot remove its replacement.
@@ -111,12 +156,10 @@ func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.I
 						delete(wo.releaseLeaves, ch.releaseHost)
 						removeLeaf = true
 					}
+					ch.releaseHost = ui.Element{}
 				}
 			}
-			if len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.pressObservers) == 0 && len(wo.releaseLeaves) == 0 {
-				cleanup = wo.cleanup
-				delete(windows, wp)
-			}
+			cleanup = pruneWindowOwnersLocked(wp, wo)
 		}
 		windowsMu.Unlock()
 		cleanup.Stop()
@@ -145,7 +188,7 @@ func observePress(c *ui.Context, el ui.Element, fn func(bool)) {
 	ch := wo.pressObservers[el]
 	first := ch == nil
 	if first {
-		ch = &pressObserverChain{}
+		ch = &pressObserverChain{owner: wo}
 		wo.pressObservers[el] = ch
 	}
 	entry := ch.add(fn)
@@ -157,17 +200,15 @@ func observePress(c *ui.Context, el ui.Element, fn func(bool)) {
 	ui.OnCleanup(func() {
 		var cleanup runtime.Cleanup
 		windowsMu.Lock()
-		if wo := windows[wp]; wo != nil {
-			if cur := wo.pressObservers[el]; cur == ch {
+		if cur := lookupWindowOwnersLocked(wp); cur == wo {
+			if curCh := wo.pressObservers[el]; curCh == ch {
 				ch.remove(entry)
 				if len(ch.entries) == 0 {
+					ch.owner = nil
 					delete(wo.pressObservers, el)
 				}
 			}
-			if len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.pressObservers) == 0 && len(wo.releaseLeaves) == 0 {
-				cleanup = wo.cleanup
-				delete(windows, wp)
-			}
+			cleanup = pruneWindowOwnersLocked(wp, wo)
 		}
 		windowsMu.Unlock()
 		cleanup.Stop()
@@ -181,7 +222,7 @@ func observeReleaseLeaf(c *ui.Context, host ui.Element, makeLeaf func(ui.Element
 	wp := weak.Make(c)
 	windowsMu.Lock()
 	var leaf ui.Element
-	if wo := windows[wp]; wo != nil && wo.releaseLeaves != nil {
+	if wo := lookupWindowOwnersLocked(wp); wo != nil && wo.releaseLeaves != nil {
 		if existing, ok := wo.releaseLeaves[host]; ok && existing.Valid() {
 			leaf = existing
 		}
@@ -194,13 +235,6 @@ func observeReleaseLeaf(c *ui.Context, host ui.Element, makeLeaf func(ui.Element
 			return ui.Element{}, false
 		}
 		leaf = created
-		windowsMu.Lock()
-		wo := getOrCreateWindowOwnersLocked(c, wp)
-		if wo.releaseLeaves == nil {
-			wo.releaseLeaves = make(map[ui.Element]ui.Element)
-		}
-		wo.releaseLeaves[host] = leaf
-		windowsMu.Unlock()
 	}
 
 	observeInputForHost(c, leaf, host, fn)
@@ -209,81 +243,49 @@ func observeReleaseLeaf(c *ui.Context, host ui.Element, makeLeaf func(ui.Element
 
 type windowCleanupTarget struct {
 	wp weak.Pointer[ui.Context]
-	wo *windowOwners
+	wt weak.Pointer[windowOwners]
 }
 
 var (
 	windowsMu sync.Mutex
-	windows   = map[weak.Pointer[ui.Context]]*windowOwners{}
+	// Weak-keyed and weak-valued so dropping an unclosed window never pins
+	// *ui.Context. Active OnCleanup callbacks and bindings retain *windowOwners.
+	windows = map[weak.Pointer[ui.Context]]weak.Pointer[windowOwners]{}
 )
 
 func deleteWindowOwners(target windowCleanupTarget) {
 	windowsMu.Lock()
-	if windows[target.wp] == target.wo {
+	if cur, ok := windows[target.wp]; ok && cur == target.wt {
 		delete(windows, target.wp)
 	}
 	windowsMu.Unlock()
 }
 
-func activeOwnersByWeakRaw(wp weak.Pointer[ui.Context], typ reflect.Type) map[any]*rawBinding {
-	if wp == (weak.Pointer[ui.Context]{}) {
-		return nil
-	}
-	windowsMu.Lock()
-	defer windowsMu.Unlock()
-	wo := windows[wp]
-	if wo == nil {
-		return nil
-	}
-	return wo.byType[typ]
-}
-
-func activeOwnersRaw(c *ui.Context, typ reflect.Type, create bool) map[any]*rawBinding {
+func activeOwnersRaw(c *ui.Context, typ reflect.Type, create bool) (*windowOwners, map[any]*rawBinding) {
 	if c == nil {
-		return nil
+		return nil, nil
 	}
 	wp := weak.Make(c)
 	windowsMu.Lock()
 	defer windowsMu.Unlock()
-	wo := windows[wp]
-	if wo == nil {
-		if !create {
-			return nil
-		}
+	var wo *windowOwners
+	if create {
 		wo = getOrCreateWindowOwnersLocked(c, wp)
+	} else {
+		wo = lookupWindowOwnersLocked(wp)
+	}
+	if wo == nil {
+		return nil, nil
 	}
 	if active := wo.byType[typ]; active != nil {
-		return active
+		return wo, active
 	}
 	if !create {
-		return nil
+		return wo, nil
 	}
 	active := make(map[any]*rawBinding)
 	wo.byType[typ] = active
-	return active
-}
-
-func activeOwners[T comparable](c *ui.Context, create bool) map[any]*rawBinding {
-	return activeOwnersRaw(c, reflect.TypeFor[T](), create)
-}
-
-func pruneEmptyOwnersRaw(wp weak.Pointer[ui.Context], typ reflect.Type, active map[any]*rawBinding) {
-	if wp == (weak.Pointer[ui.Context]{}) || len(active) != 0 {
-		return
-	}
-	var cleanup runtime.Cleanup
-	windowsMu.Lock()
-	if wo := windows[wp]; wo != nil {
-		if cur := wo.byType[typ]; cur != nil && len(cur) == 0 {
-			delete(wo.byType, typ)
-		}
-		if len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.pressObservers) == 0 && len(wo.releaseLeaves) == 0 {
-			cleanup = wo.cleanup
-			delete(windows, wp)
-		}
-	}
-	windowsMu.Unlock()
-	cleanup.Stop()
+	return wo, active
 }
 
 func windowRegistryCount() int {
@@ -295,6 +297,7 @@ func windowRegistryCount() int {
 
 type rawBinding struct {
 	wp       weak.Pointer[ui.Context]
+	wo       *windowOwners
 	typ      reflect.Type
 	owner    any
 	retire   func(any)
@@ -331,10 +334,11 @@ func (r *rawBinding) set(owner any, hasOwner bool, retire func(any)) {
 		return
 	}
 	c := r.wp.Value()
-	active := activeOwnersRaw(c, r.typ, true)
+	wo, active := activeOwnersRaw(c, r.typ, true)
 	if active == nil {
 		return
 	}
+	r.wo = wo
 	r.owner = owner
 	r.retire = retire
 	r.attached = true
@@ -342,15 +346,28 @@ func (r *rawBinding) set(owner any, hasOwner bool, retire func(any)) {
 }
 
 func (r *rawBinding) detach() {
-	owner, retire := r.owner, r.retire
-	r.owner, r.retire, r.attached = nil, nil, false
-	active := activeOwnersByWeakRaw(r.wp, r.typ)
-	if active != nil && active[owner] == r {
-		delete(active, owner)
-		pruneEmptyOwnersRaw(r.wp, r.typ, active)
-		if retire != nil {
-			retire(owner)
+	wo, owner, retire := r.wo, r.owner, r.retire
+	r.wo, r.owner, r.retire, r.attached = nil, nil, nil, false
+	if wo == nil {
+		return
+	}
+	var cleanup runtime.Cleanup
+	var shouldRetire bool
+	windowsMu.Lock()
+	if cur := lookupWindowOwnersLocked(r.wp); cur == wo {
+		if active := wo.byType[r.typ]; active != nil && active[owner] == r {
+			delete(active, owner)
+			if len(active) == 0 {
+				delete(wo.byType, r.typ)
+			}
+			cleanup = pruneWindowOwnersLocked(r.wp, wo)
+			shouldRetire = true
 		}
+	}
+	windowsMu.Unlock()
+	cleanup.Stop()
+	if shouldRetire && retire != nil {
+		retire(owner)
 	}
 }
 

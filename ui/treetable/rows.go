@@ -210,78 +210,6 @@ func attachRowClick(
 	})
 }
 
-// bindClickReleaseCheck observes primary pointer press/release on el so
-// mid-press ancestor disablement or secondary-button hijacks cannot trigger
-// Mila-owned OnClick handlers.
-func bindClickReleaseCheck(el ui.Element) func() bool {
-	c := ui.Current()
-	alive := mount.Alive()
-	var (
-		pointerActive   bool
-		primaryDown     bool
-		awaitingRelease bool
-		clearPosted     bool
-	)
-	scheduleClear := func() {
-		if clearPosted {
-			return
-		}
-		clearPosted = true
-		c.Post(func() {
-			clearPosted = false
-			if *alive && !awaitingRelease {
-				pointerActive = false
-				primaryDown = false
-			}
-		})
-	}
-	obsMounted := mount.ObserveRelease(el, func(ev ui.InputEvent) {
-		if ev.Button == 0 {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				awaitingRelease = true
-			case ui.InputPointerUp:
-				if !ev.Canceled {
-					awaitingRelease = false
-				}
-			}
-		}
-	})
-	el.OnPress(func(down bool) {
-		if !down && awaitingRelease {
-			primaryDown = false
-			awaitingRelease = false
-			scheduleClear()
-		}
-	})
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			pointerActive = true
-			primaryDown = ev.Button == 0
-		case ui.PointerCancel:
-			pointerActive = false
-			primaryDown = false
-			awaitingRelease = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				primaryDown = false
-			}
-			scheduleClear()
-		}
-	})
-	return func() bool {
-		if !pointerActive {
-			return true
-		}
-		pointerActive = false
-		ok := primaryDown && (!obsMounted || !awaitingRelease)
-		primaryDown = false
-		awaitingRelease = false
-		return ok
-	}
-}
-
 // Row bodies require a pointer press. A disclosure also accepts keyboard activation.
 func bindTreeActivation(el ui.Element, syncRev func() uint64, disabled func() bool, selectRow func(), activate func(int, ui.Modifiers)) {
 	c := ui.Current()
@@ -294,7 +222,7 @@ func bindTreeActivation(el ui.Element, syncRev func() uint64, disabled func() bo
 		seq            uint64
 		enabledRelease bool
 	)
-	el.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(el, func(ev ui.InputEvent) {
 		if ev.Button == 0 && ev.Kind == ui.InputPointerUp && !ev.Canceled {
 			enabledRelease = true
 		}
@@ -371,9 +299,9 @@ func mountNoticeLoadButton(
 		Style: button.Style{Size: button.Small},
 	}).Disabled(isBtnDisabled).Style(s.NoShrink(true))
 
-	allowClick := bindClickReleaseCheck(btn)
+	blocked := mount.GuardSelfRelease(btn)
 	btn.OnClick(func() {
-		if !allowClick() || ui.Untrack(isBtnDisabled) {
+		if blocked() || ui.Untrack(isBtnDisabled) {
 			return
 		}
 		dispatchLoad(rowID)
@@ -421,9 +349,9 @@ func mountRowCheckbox(
 	}).Disabled(func() bool {
 		return !canSelectMemo.Get()
 	})
-	allowClick := bindClickReleaseCheck(cb)
+	blocked := mount.GuardSelfRelease(cb)
 	cb.OnClick(func() {
-		if !allowClick() || !canSelectMemo.Peek() || st.tree.Closed() {
+		if blocked() || !canSelectMemo.Peek() || st.tree.Closed() {
 			return
 		}
 		next := ui.Untrack(func() bool { return readCheck() != ui.CheckOn })

@@ -14,19 +14,6 @@ func NormalizeQuery(raw string) string {
 	return kernelbase.NormalizeQuery(raw)
 }
 
-// ContainsFold reports whether s contains lowerNeedle case-insensitively,
-// assuming lowerNeedle is already lowercased (for example via NormalizeQuery).
-// Pure-ASCII inputs match in place with zero heap allocations.
-func ContainsFold(s, lowerNeedle string) bool {
-	return kernelbase.ContainsLower(s, lowerNeedle)
-}
-
-// CompareFold orders a and b using unicode.ToLower lexicographical comparison.
-// Pure-ASCII and Unicode inputs compare in place with zero heap allocations.
-func CompareFold(a, b string) int {
-	return kernelbase.CompareLower(a, b)
-}
-
 // FilterSignature identifies the active reveal-triggering query and filter
 // inputs (query, attention mode, and facet filters) that reset temporary
 // disclosure overrides when changed.
@@ -211,7 +198,7 @@ func (s SessionMeta) matchesWorkers(filter string) bool {
 // hide-hibernated, status/runtime facets, unread mode, and worker mode in prefs.
 func SessionMatches(prefs Prefs, sess SessionMeta, projLabel, branch, lowerQuery string) bool {
 	return (!prefs.AttentionOnly || sess.Tone.NeedsAttention(sess.Exiting, sess.Unread)) &&
-		(lowerQuery == "" || ContainsFold(sess.Title, lowerQuery) || ContainsFold(branch, lowerQuery) || ContainsFold(projLabel, lowerQuery)) &&
+		(lowerQuery == "" || kernelbase.ContainsLower(sess.Title, lowerQuery) || kernelbase.ContainsLower(branch, lowerQuery) || kernelbase.ContainsLower(projLabel, lowerQuery)) &&
 		(!prefs.HideHibernated || sess.Tone != ToneHibernated) &&
 		sess.matchesStatus(prefs) && prefs.IsRuntimeIncluded(sess.runtimeFacet()) &&
 		sess.matchesUnread(prefs.UnreadFilter) && sess.matchesWorkers(prefs.WorkersFilter)
@@ -274,7 +261,7 @@ func ExpandParents(overrides map[string]*bool, projectID, worktreeID string) {
 func CompareSessions(a, b SessionMeta, mode string) int {
 	switch mode {
 	case SortName:
-		return CompareFold(a.Title, b.Title)
+		return kernelbase.CompareLower(a.Title, b.Title)
 	case SortStatus:
 		ra := a.Tone.Rank(a.Unread)
 		rb := b.Tone.Rank(b.Unread)
@@ -284,7 +271,7 @@ func CompareSessions(a, b SessionMeta, mode string) int {
 		if ra > rb {
 			return 1
 		}
-		return CompareFold(a.Title, b.Title)
+		return kernelbase.CompareLower(a.Title, b.Title)
 	default:
 		return 0
 	}
@@ -295,7 +282,7 @@ func CompareSessions(a, b SessionMeta, mode string) int {
 // individual sessions.
 func WorktreeBranchMatches(branch string, dec FilterDecision, prefs Prefs) bool {
 	return dec.Query != "" && !prefs.AttentionOnly && dec.FacetCount == 0 && !prefs.HideHibernated &&
-		ContainsFold(branch, dec.Query)
+		kernelbase.ContainsLower(branch, dec.Query)
 }
 
 // FilteredWorktree describes one surviving worktree in a filtered projection.

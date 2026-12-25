@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -108,10 +109,9 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 				Label: toolbarCopy(locale, "GroupSession"),
 				Items: []toolbar.Item{
 					{
-						ID:      "overview",
-						Label:   toolbarCopy(locale, "ActOverview"),
-						Icon:    icons.TableProperties(),
-						Variant: toolbar.VariantSubtle,
+						ID:    "overview",
+						Label: toolbarCopy(locale, "ActOverview"),
+						Icon:  icons.TableProperties(),
 					},
 					{
 						ID:        "run-checks",
@@ -545,11 +545,28 @@ func toolbarBoolLabel(locale string, on bool) string {
 	return toolbarCopy(locale, "StateOff")
 }
 
-func toolbarReceiptText(locale string, index int, d *toolbarDemo) string {
-	last := d.LastAction.Get()
-	if last == "" {
-		last = toolbarCopy(locale, "ReceiptNone")
+func toolbarActionLabel(locale string, index int, d *toolbarDemo, id string) string {
+	if id == "" {
+		return toolbarCopy(locale, "ReceiptNone")
 	}
+	groups := readers.UntrackValue(func() []toolbar.Group {
+		return toolbarBuildGroups(locale, index, d)
+	})
+	for _, g := range groups {
+		for _, it := range g.Items {
+			if it.ID == id {
+				return it.Label
+			}
+			if label := menuIntentLabel(it.Children, id); label != "" {
+				return label
+			}
+		}
+	}
+	return id
+}
+
+func toolbarReceiptText(locale string, index int, d *toolbarDemo) string {
+	last := toolbarActionLabel(locale, index, d, d.LastAction.Get())
 	switch index {
 	case 1:
 		return toolbarCopy(locale, "ReceiptSession", map[string]any{
@@ -568,8 +585,13 @@ func toolbarReceiptText(locale string, index int, d *toolbarDemo) string {
 			"last": last,
 		})
 	default:
-		return toolbarCopy(locale, "ReceiptBasic", map[string]any{
-			"count": d.ActionCount.Get(),
+		count := d.ActionCount.Get()
+		key := "ReceiptBasic"
+		if count == 1 {
+			key = "ReceiptBasicOne"
+		}
+		return toolbarCopy(locale, key, map[string]any{
+			"count": count,
 			"last":  last,
 		})
 	}

@@ -1,6 +1,8 @@
 package annotation
 
 import (
+	"strconv"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
@@ -21,18 +23,19 @@ type diffParagraph struct {
 
 type revisionDiff struct {
 	from, to *Document
+	gen      uint64
 	rows     []diffParagraph
 }
 
-func (st *State) ensureDiff(next *Document) []diffParagraph {
+func (st *State) ensureDiff(next *Document) ([]diffParagraph, uint64) {
 	if st == nil || st.doc == nil || next == nil {
 		if st != nil {
-			st.diff = revisionDiff{}
+			st.diff = revisionDiff{gen: st.diff.gen + 1}
 		}
-		return nil
+		return nil, 0
 	}
 	if st.diff.from == st.doc && st.diff.to == next {
-		return st.diff.rows
+		return st.diff.rows, st.diff.gen
 	}
 	old := st.doc
 	aligned := annotationcore.AlignRevision(old.coreDoc(), next.coreDoc(), st.diffScratch)
@@ -80,8 +83,9 @@ func (st *State) ensureDiff(next *Document) []diffParagraph {
 	}
 	clear(aligned)
 	st.diffScratch = aligned[:0]
-	st.diff = revisionDiff{from: old, to: next, rows: rows}
-	return rows
+	nextGen := st.diff.gen + 1
+	st.diff = revisionDiff{from: old, to: next, gen: nextGen, rows: rows}
+	return rows, nextGen
 }
 
 func sourceChangedNotice(c *ui.Context) ui.Element {
@@ -142,8 +146,9 @@ func renderRevisionDiff(
 		if d == nil {
 			return &revisionRows{}
 		}
-		rows := st.ensureDiff(d)
-		idx := indexParagraphs(len(rows), "annotation-diff-", func(i int) string { return rows[i].key })
+		rows, gen := st.ensureDiff(d)
+		prefix := "annotation-diff-" + strconv.FormatUint(gen, 36) + "-"
+		idx := indexParagraphs(len(rows), prefix, func(i int) string { return rows[i].key })
 		return &revisionRows{idx, rows}
 	}, nil)
 	ui.For(func() []string { return snapshot.Get().keys }, func(k string) string { return k }, func(key string) {

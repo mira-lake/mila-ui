@@ -729,6 +729,69 @@ class LocalPreviewTest(unittest.TestCase):
             build.assert_not_called()
             api.assert_not_called()
 
+    def test_version_confirmation_retries_transient_socket_and_http_errors(self):
+        import http.client
+        from build_job import BuildJob
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            goroot = root/'goroot'
+            (goroot/'lib/wasm').mkdir(parents=True)
+            (goroot/'lib/wasm/wasm_exec.js').write_text('wasm')
+            records = root/'records'
+            creds = root/'creds.env'
+            creds.write_text('CLOUDFLARE_ACCOUNT_ID=acct\nCLOUDFLARE_API_TOKEN=tok\n')
+            config = root/'publish.json'
+            config.write_text(json.dumps({
+                'output': str(records),
+                'credentials': str(creds),
+                'project': 'example',
+                'branch': 'trial',
+            }))
+            attempts = []
+
+            def output(args, **_):
+                if args[:2] == ['git', 'rev-parse']:
+                    return 'abc1234\n'
+                if args[:2] == ['git', 'status']:
+                    return ''
+                if args[:2] == ['go', 'list']:
+                    return json.dumps({'Version': 'v1.0.0'})
+                return str(goroot)+'\n'
+
+            def build(args, **_):
+                if '-o' in args:
+                    Path(args[args.index('-o')+1]).write_bytes(b'wasm')
+
+            def api(path, *args, **_):
+                if path.endswith('/projects/example'):
+                    return {'production_branch': 'main'}
+                if path.endswith('upload-token'):
+                    return {'jwt': 'fixture'}
+                if path.endswith('check-missing'):
+                    return []
+                return {'id': 'deployment', 'url': 'https://fixed.example', 'latest_stage': {'status': 'success'}}
+
+            def flaky_confirm(url, _info):
+                attempts.append(url)
+                if len(attempts) == 1:
+                    raise TimeoutError('read timed out')
+                if len(attempts) == 2:
+                    raise http.client.IncompleteRead(b'partial')
+                return True
+
+            with (BuildJob(root/'scratch', root/'cache') as job,
+                  patch.dict(os.environ, job.env),
+                  patch.object(publisher.sys, 'argv', ['publish-web.py', '--config', str(config)]),
+                  patch.object(publisher.subprocess, 'run', side_effect=build),
+                  patch.object(publisher.subprocess, 'check_output', side_effect=output),
+                  patch.object(publisher, 'api', side_effect=api),
+                  patch.object(publisher, 'confirms_version', side_effect=flaky_confirm),
+                  patch.object(publisher.time, 'sleep'),
+                  patch('sys.stdout', new_callable=io.StringIO)):
+                publisher.main()
+            self.assertEqual(len(attempts), 4)
+            self.assertTrue((records/'latest.json').is_file())
+
 
 if __name__ == '__main__':
     unittest.main()

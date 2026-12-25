@@ -8,10 +8,10 @@ import (
 // Variable is one host-owned editable row with stable identity independent of Key.
 type Variable struct{ ID, Key, Value string }
 
-// RowDraft retains editable key/value buffers and deferred-validation flags for one row.
+// RowDraft retains editable key/value buffers and deferred-validation state for one row.
 type RowDraft struct {
-	Key, Value            string
-	Deferred, SawKeyFocus bool
+	Key, Value string
+	Deferred   bool
 }
 
 // Revision identifies one synchronized host snapshot without retaining past rows.
@@ -112,14 +112,6 @@ func RowPositions(count int, at func(int) Variable) (map[string]int, bool) {
 	}
 	_, empty := positions[""]
 	return positions, len(positions) == count && !empty
-}
-
-// row returns the retained draft for id, or nil if absent.
-func (s *Store) row(id string) *RowDraft {
-	if s == nil {
-		return nil
-	}
-	return s.rows[id]
 }
 
 // HasRow reports whether id is currently tracked in the synchronized row table.
@@ -355,6 +347,7 @@ func (s *Store) ToggleImport() bool {
 	s.ImportError = ""
 	if !s.Importing {
 		s.PasteText = ""
+		s.PendingImport = nil
 	}
 	return s.Importing
 }

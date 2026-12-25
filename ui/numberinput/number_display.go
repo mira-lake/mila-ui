@@ -30,8 +30,6 @@ func (a *numberActions) bindDisplay(slot ui.Element, scrub bool) {
 		case ui.KeyDown, ui.KeyPageDown:
 			a.feedback[0]()
 		}
-		b.core.ClearDisplayEvents()
-		b.core.SetDisplaySlotWidth(slot.LayoutBounds().W)
 		apply(event)
 		b.publish()
 		return true
@@ -51,7 +49,7 @@ func (a *numberActions) bindDisplay(slot ui.Element, scrub bool) {
 		b.publish()
 	}
 	// Native capture can end without an enabled pointer-up reaching the slot.
-	slot.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(slot, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled {
 			observedUp = true
 		}
@@ -70,7 +68,6 @@ func (a *numberActions) bindDisplay(slot ui.Element, scrub bool) {
 			if !a.active() || !mount.FocusedEnabled(slot, a.disabled) {
 				return
 			}
-			b.core.SetDisplaySlotWidth(slot.LayoutBounds().W)
 			pressed, observedUp = true, false
 			pressSession = a.availSession
 			event.Kind = inputcore.DisplayPointerDown

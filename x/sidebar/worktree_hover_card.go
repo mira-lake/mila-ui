@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -68,6 +69,10 @@ func WorktreeHoverCard(anchor ui.Element, o WorktreeHoverCardOptions) ui.Reader[
 	if width <= 0 {
 		width = worktreeHoverDefaultWidth
 	}
+	var tokens ui.Reader[*theme.Tokens]
+	if anchor.Valid() {
+		tokens = paintutil.ObserveTheme(anchor)
+	}
 	return sidebarHoverCard(
 		anchor,
 		o.ID,
@@ -80,7 +85,7 @@ func WorktreeHoverCard(anchor ui.Element, o WorktreeHoverCardOptions) ui.Reader[
 		nil,
 		false,
 		o.SuppressPreview,
-		func() { WorktreeHoverCardContent(o) },
+		func() { worktreeHoverCardContent(o, tokens) },
 	)
 }
 
@@ -88,8 +93,15 @@ func WorktreeHoverCard(anchor ui.Element, o WorktreeHoverCardOptions) ui.Reader[
 // body (branch sync, working tree changes, attached sessions and active shells,
 // and host node path). It can be embedded in settings previews or custom overlays.
 func WorktreeHoverCardContent(o WorktreeHoverCardOptions) ui.Element {
-	tokens := theme.TokensOf()
-	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl)).Children(func() {
+	return worktreeHoverCardContent(o, nil)
+}
+
+func worktreeHoverCardContent(o WorktreeHoverCardOptions, tokens ui.Reader[*theme.Tokens]) ui.Element {
+	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl))
+	if tokens == nil {
+		tokens = paintutil.ObserveTheme(root)
+	}
+	root.Children(func() {
 		ui.Dynamic(func() {
 			tok := *tokens.Get()
 			clean := prop.ReadBool(o.Clean)

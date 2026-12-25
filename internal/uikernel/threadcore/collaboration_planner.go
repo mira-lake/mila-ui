@@ -82,26 +82,27 @@ func SplitCollabDispatchedInto(nodes, dstChild, dstSub []CollabTreeNode) (childS
 // reusing internal scratch buffers for zero steady-state heap allocations. Its
 // zero value is ready to use; do not share across goroutines.
 type CollabPlanner struct {
-	entries       []CollabEntry
-	byID          map[string]int
-	parents       []int
-	currents      []int
-	siblings      []int
-	rootDisp      []int
-	promoted      []int
-	allRoots      []int
-	childrenHead  []int
-	childrenTail  []int
-	childrenNext  []int
-	walkMarks     []uint32
-	walkGen       uint32
-	completedMark []uint32
-	completedGen  uint32
-	activeMarks   []uint32
-	activeGen     uint32
-	hiddenAll     []uint32
-	hiddenActive  []uint32
-	hiddenGen     uint32
+	entries          []CollabEntry
+	byID             map[string]int
+	parents          []int
+	currents         []int
+	siblings         []int
+	rootDisp         []int
+	promoted         []int
+	promotedChildren []int
+	allRoots         []int
+	childrenHead     []int
+	childrenTail     []int
+	childrenNext     []int
+	walkMarks        []uint32
+	walkGen          uint32
+	completedMark    []uint32
+	completedGen     uint32
+	activeMarks      []uint32
+	activeGen        uint32
+	hiddenAll        []uint32
+	hiddenActive     []uint32
+	hiddenGen        uint32
 
 	contextBuf         []CollabEntry
 	dispatchedBuf      []CollabTreeNode
@@ -331,6 +332,25 @@ func (p *CollabPlanner) Build(count int, currentID string, metaAt func(int) Coll
 		return total
 	}
 
+	var collectLayer3 func(parentIdx int, wGen uint32)
+	collectLayer3 = func(parentIdx int, wGen uint32) {
+		for ch := p.childrenHead[parentIdx]; ch >= 0; ch = p.childrenNext[ch] {
+			if p.walkMarks[ch] == wGen {
+				continue
+			}
+			p.walkMarks[ch] = wGen
+			child := &entries[ch]
+			if child.Meta.Completed {
+				p.completedMark[ch] = compGen
+				if child.Meta.ID != "" && child.Relation == CollabRelationChildSession && child.Subscription == CollabSubscriptionSubscribed {
+					collectLayer3(ch, wGen)
+				}
+				continue
+			}
+			p.promotedChildren = append(p.promotedChildren, ch)
+		}
+	}
+
 	oldDispLen := len(p.dispatchedBuf)
 	oldChildLen := len(p.childNodesBuf)
 	dispatched := p.dispatchedBuf[:0]
@@ -356,26 +376,16 @@ func (p *CollabPlanner) Build(count int, currentID string, metaAt func(int) Coll
 
 		// Strictly expand ONLY Layer-2 Subscribed ChildSession nodes.
 		if root.Relation == CollabRelationChildSession && root.Subscription == CollabSubscriptionSubscribed && root.Meta.ID != "" {
-			for ch := p.childrenHead[rootIdx]; ch >= 0; ch = p.childrenNext[ch] {
+			p.promotedChildren = p.promotedChildren[:0]
+			wGen := nextEpoch(&p.walkGen, p.walkMarks)
+			p.walkMarks[rootIdx] = wGen
+			collectLayer3(rootIdx, wGen)
+
+			for _, ch := range p.promotedChildren {
 				if ch == rootIdx || p.activeMarks[ch] == actGen {
 					continue
 				}
 				child := entries[ch]
-				if child.Meta.Completed {
-					p.completedMark[ch] = compGen
-					if child.Subscription == CollabSubscriptionSubscribed {
-						hGen := nextEpoch(&p.hiddenGen, p.hiddenAll)
-						if hGen == 1 {
-							clear(p.hiddenActive)
-						}
-						p.hiddenAll[rootIdx] = hGen
-						p.hiddenAll[ch] = hGen
-						p.hiddenActive[rootIdx] = hGen
-						var dummy CollabStatusSummary
-						_ = collectHidden(ch, hGen, &dummy)
-					}
-					continue
-				}
 				p.activeMarks[ch] = actGen
 				activeCount++
 

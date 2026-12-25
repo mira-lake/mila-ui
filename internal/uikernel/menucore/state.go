@@ -155,16 +155,13 @@ type ActionFramePlan struct {
 	ContextWasOpen bool
 }
 
-// ActionState owns the UI-independent confirmation, dispatch-guard, object
-// identity, and context-target tracking for ActionMenuState. The caller retains
-// the Open and ContextOpen bools as the single source of truth for native parts.
+// ActionState owns the UI-independent confirmation and dispatch-guard tracking
+// for ActionMenuState. The caller retains the Open and ContextOpen bools as the
+// single source of truth for native parts.
 type ActionState struct {
-	armed           string
-	armedPath       ActionPath
-	dispatched      string
-	objectID        string
-	hasObject       bool
-	contextTargetID uint64
+	armed      string
+	armedPath  ActionPath
+	dispatched string
 }
 
 // ArmedID returns the action awaiting two-step confirmation, or "".

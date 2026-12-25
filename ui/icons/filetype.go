@@ -161,7 +161,30 @@ func resolveFileIconColor(t *ui.Theme, base, neutral s.Color, amount float32) s.
 	return neutral.MixOklab(base, amount)
 }
 
-func classifyFileType(name string) (glyph *ui.SVG, mark string, tone fileIconTone) {
+const (
+	fileKindGeneric uint8 = iota
+	fileKindGo
+	fileKindGit
+	fileKindJS
+	fileKindTS
+	fileKindRust
+	fileKindPython
+	fileKindShell
+	fileKindSQL
+	fileKindDocker
+	fileKindMakefile
+	fileKindLock
+	fileKindJSON
+	fileKindMarkdown
+	fileKindMarkup
+	fileKindStyle
+	fileKindConfig
+	fileKindImage
+	fileKindArchive
+	fileKindText
+)
+
+func classifyFileTypeKind(name string) uint8 {
 	trimmed := strings.TrimSpace(name)
 	if strings.IndexByte(trimmed, '\\') >= 0 {
 		trimmed = strings.ReplaceAll(trimmed, "\\", "/")
@@ -174,46 +197,95 @@ func classifyFileType(name string) (glyph *ui.SVG, mark string, tone fileIconTon
 	}
 	switch key {
 	case ".go", "go.mod", "go.sum", "go.work":
-		return nil, "Go", fileIconTeal
+		return fileKindGo
 	case ".gitignore", ".gitattributes":
-		return GitBranch(), "", fileIconBrand
+		return fileKindGit
 	case ".js", ".mjs", ".cjs", ".jsx":
-		return nil, "JS", fileIconWarning
+		return fileKindJS
 	case ".ts", ".mts", ".cts", ".tsx":
-		return nil, "TS", fileIconBlue
+		return fileKindTS
 	case ".rs":
-		return nil, "Rs", fileIconBrand
+		return fileKindRust
 	case ".py", ".pyi":
-		return nil, "Py", fileIconBlue
+		return fileKindPython
 	case ".sh", ".bash", ".zsh", ".fish", ".ps1":
-		return Terminal(), "", fileIconSuccess
+		return fileKindShell
 	case ".sql":
-		return Database(), "", fileIconBlue
+		return fileKindSQL
 	case "dockerfile", ".dockerfile":
-		return Container(), "", fileIconBlue
+		return fileKindDocker
 	case "makefile":
-		return FileCode(), "", fileIconSuccess
+		return fileKindMakefile
 	case ".lock":
-		return Lock(), "", fileIconWarning
+		return fileKindLock
 	case ".json", ".jsonc", ".json5":
-		return Braces(), "", fileIconSuccess
+		return fileKindJSON
 	case ".md", ".mdx", ".markdown":
-		return nil, "M↓", fileIconBlue
+		return fileKindMarkdown
 	case ".html", ".htm", ".xml", ".vue", ".svelte":
-		return FileCode(), "", fileIconBrand
+		return fileKindMarkup
 	case ".css", ".scss", ".sass", ".less":
-		return nil, "#", fileIconIndigo
+		return fileKindStyle
 	case ".yaml", ".yml", ".toml", ".ini", ".env":
-		return FileSliders(), "", fileIconWarning
+		return fileKindConfig
 	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico":
-		return FileImage(), "", fileIconPurple
+		return fileKindImage
 	case ".zip", ".gz", ".tar", ".7z":
-		return FileArchive(), "", fileIconWarning
+		return fileKindArchive
 	case ".txt", ".log":
+		return fileKindText
+	default:
+		return fileKindGeneric
+	}
+}
+
+func fileTypeSpec(kind uint8) (glyph *ui.SVG, mark string, tone fileIconTone) {
+	switch kind {
+	case fileKindGo:
+		return nil, "Go", fileIconTeal
+	case fileKindGit:
+		return GitBranch(), "", fileIconBrand
+	case fileKindJS:
+		return nil, "JS", fileIconWarning
+	case fileKindTS:
+		return nil, "TS", fileIconBlue
+	case fileKindRust:
+		return nil, "Rs", fileIconBrand
+	case fileKindPython:
+		return nil, "Py", fileIconBlue
+	case fileKindShell:
+		return Terminal(), "", fileIconSuccess
+	case fileKindSQL:
+		return Database(), "", fileIconBlue
+	case fileKindDocker:
+		return Container(), "", fileIconBlue
+	case fileKindMakefile:
+		return FileCode(), "", fileIconSuccess
+	case fileKindLock:
+		return Lock(), "", fileIconWarning
+	case fileKindJSON:
+		return Braces(), "", fileIconSuccess
+	case fileKindMarkdown:
+		return nil, "M↓", fileIconBlue
+	case fileKindMarkup:
+		return FileCode(), "", fileIconBrand
+	case fileKindStyle:
+		return nil, "#", fileIconIndigo
+	case fileKindConfig:
+		return FileSliders(), "", fileIconWarning
+	case fileKindImage:
+		return FileImage(), "", fileIconPurple
+	case fileKindArchive:
+		return FileArchive(), "", fileIconWarning
+	case fileKindText:
 		return FileText(), "", fileIconNeutral
 	default:
 		return File(), "", fileIconNeutral
 	}
+}
+
+func classifyFileType(name string) (glyph *ui.SVG, mark string, tone fileIconTone) {
+	return fileTypeSpec(classifyFileTypeKind(name))
 }
 
 func (p FileTypePalette) colorFor(t *ui.Theme, tone fileIconTone, tint theme.Tint) s.Color {
@@ -360,21 +432,15 @@ func mountFileType(readName func() string, dynamic bool, staticName string, size
 		glyph, mark, tone := classifyFileType(staticName)
 		return drawFileTypeReactive(glyph, mark, tone, size, tint, tokens)
 	}
-	type fileClass struct {
-		glyph *ui.SVG
-		mark  string
-		tone  fileIconTone
-	}
 	return ui.Box().Style(
 		s.Width(size), s.Height(size),
 		s.NoShrink(true),
 	).AccessHidden(true).Children(func() {
-		class := ui.NewMemoFunc(func() *fileClass {
-			g, m, t := classifyFileType(readName())
-			return &fileClass{glyph: g, mark: m, tone: t}
-		}, func(a, b *fileClass) bool { return *a == *b })
-		ui.DynamicOn(class.Get, func(fc *fileClass) {
-			drawFileTypeReactive(fc.glyph, fc.mark, fc.tone, size, tint, tokens)
+		ui.DynamicOn(func() uint8 {
+			return classifyFileTypeKind(readName())
+		}, func(kind uint8) {
+			glyph, mark, tone := fileTypeSpec(kind)
+			drawFileTypeReactive(glyph, mark, tone, size, tint, tokens)
 		})
 	})
 }

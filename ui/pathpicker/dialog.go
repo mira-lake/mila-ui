@@ -103,7 +103,7 @@ func mountPickerDialog(g *gate, state *State, open *ui.Signal[bool], guard func(
 			height := min(uimath.FinitePositiveOr(o.MaxHeight, defaultDialogHeight), max(0, size.Height-24))
 			return s.Of(tok.FloatingStyle(), s.Width(w), s.Height(height), s.MinWidth(0), s.MinHeight(0), s.Padding(0), s.Overflow(s.Clip))
 		})).MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() })
-		panel.ObserveInput(func(ui.InputEvent) {
+		mount.ObserveInput(panel, func(ui.InputEvent) {
 			if !available() && alive {
 				open.Set(false)
 			}

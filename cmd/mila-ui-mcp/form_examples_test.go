@@ -100,6 +100,36 @@ func TestFormExamplesLinkToCompositionWithoutCopyCode(t *testing.T) {
 	}
 }
 
+func TestCustomRenderFormsIndexControlsAndRenderSource(t *testing.T) {
+	catalog := sharedCheckoutCatalog(t)
+	byCode := map[string]form{}
+	for _, m := range catalog.modules {
+		for _, f := range m.forms {
+			byCode[f.Code] = f
+		}
+	}
+	fileTree, ok := byCode["FileTree-01"]
+	if !ok {
+		t.Fatal("missing form FileTree-01")
+	}
+	if len(fileTree.Controls) == 0 {
+		t.Errorf("FileTree-01 indexed zero controls (usedPackages=%v sources=%+v)", fileTree.usedPackages, fileTree.sources)
+	}
+	for _, code := range []string{
+		"DesignFoundation-01", "FileTree-01", "Filter-01", "NotificationCenter-01",
+		"Pagination-01", "Settings-01", "Settings-02", "Settings-03",
+		"TableOfContents-01", "ThreadInfo-01", "ToolCall-01", "ToolCall-02", "ToolCall-03", "ToolCall-04",
+	} {
+		f, ok := byCode[code]
+		if !ok {
+			t.Fatalf("missing form %s", code)
+		}
+		if !slices.ContainsFunc(f.sources, func(loc sourceLocation) bool { return loc.Kind == "render" }) {
+			t.Errorf("%s missing render source location: %+v", code, f.sources)
+		}
+	}
+}
+
 func TestFormAssetCoversCurrentCatalog(t *testing.T) {
 	source := checkout(t)
 	catalog := sharedCheckoutCatalog(t)

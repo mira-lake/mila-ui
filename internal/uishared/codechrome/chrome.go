@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -313,7 +314,7 @@ func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidt
 		// constants from this panel's watch so the bar keeps one style layer.
 		bar.Style(s.Position(s.Absolute), s.Attach(s.AnchorTopEnd, s.AnchorTopEnd), s.Margin(0))
 		type anchor struct{ top, end, width float32 }
-		ui.Watch(func() anchor {
+		readers.WatchFunc(func() anchor {
 			tok := tokens.Get()
 			var t *ui.Theme
 			if tok != nil {
@@ -342,7 +343,7 @@ func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidt
 			return anchor{topInset, rightInset, panelW}
 		}, func(a, _ anchor) {
 			bar.Style(s.Top(a.top), s.InsetEnd(a.end), s.Width(a.width), s.MaxWidth(a.width))
-		})
+		}, func(a, b anchor) bool { return a == b })
 	}
 	p.buildFindBar(panel, f, findLayout{}, step)
 }
@@ -471,7 +472,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 		next = func() { f.Next(); step() }
 		// Leave dispatch to the native fields and bar. Buttons report only
 		// accepted activations, regardless of pointer or keyboard input.
-		panel.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(panel, func(ev ui.InputEvent) {
 			if ev.Kind != ui.InputKeyDown || winHidden.Peek() {
 				return
 			}

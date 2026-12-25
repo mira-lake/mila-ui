@@ -120,7 +120,7 @@ func Descriptions06() {
 	}, descriptions.Options{
 		Label:          prop.Str("Application profile"),
 		Vertical:       true,
-		MinColumnWidth: 100,
+		MinColumnWidth: 140,
 	})
 }
 

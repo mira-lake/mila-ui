@@ -30,10 +30,12 @@ func handleTreeDrop(card ui.Element, b *composerBinding, canEdit func() bool) {
 		files := resolveAttachmentFiles(state, o.Attachments, readers.PeekBool(o.Attachments.Enabled))
 		editorFocused := state.ed.editorHandle.Focused()
 		state.att.fileRefDragActive = false
+		prevText := state.Text
 		inserted, changed := state.insertDraggedFileReferences(dropped.Items, files, o, editorFocused, o.Completion.OnSelect != nil)
 		if changed {
 			state.clearDraftPreviewImmediate()
 			state.ed.pendingFocusEditor = true
+			notifyTextChange(prevText, state, o.OnTextChange)
 			if o.Completion.OnSelect != nil {
 				for _, ref := range inserted {
 					o.Completion.OnSelect(ref)

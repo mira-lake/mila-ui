@@ -37,9 +37,15 @@ func FuzzPositionFormatAndStep(f *testing.F) {
 	f.Add(1e300, -1e300, -0.0, false, float32(math.MaxFloat32))
 
 	f.Fuzz(func(t *testing.T, rawPos, step, absTarget float64, absolute bool, radius float32) {
-		san := comparecore.SanitizeRadius(radius)
-		if !isFinite32(san) || san < 0 {
-			t.Fatalf("SanitizeRadius(%v) = %v", radius, san)
+		lay := comparecore.ComputeDividerLayout(comparecore.DividerLayoutInput{
+			Bounds:  comparecore.Rect{W: 100, H: 100},
+			Shown:   1,
+			Edge:    comparecore.EdgeHide,
+			Focused: true,
+			Radius:  radius,
+		})
+		if lay.FrameFocus.Visible && (!isFinite32(lay.FrameFocus.RingRadius) || lay.FrameFocus.RingRadius < 0) {
+			t.Fatalf("FrameFocus.RingRadius(%v) = %v", radius, lay.FrameFocus.RingRadius)
 		}
 
 		pctStr := comparecore.FormatPercent(rawPos * 100)

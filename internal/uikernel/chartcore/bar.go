@@ -5,6 +5,8 @@ import (
 	"math"
 	"sort"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // BarMode chooses grouped side-by-side bars, signed stacks, or 0..1 normalized stacks.
@@ -174,7 +176,7 @@ func buildBarTargetIndex(points []TrendPoint, targets []BarTarget) (map[string]i
 	index := make(map[string]int, len(targets))
 	for i, t := range targets {
 		_, duplicate := index[t.CategoryID]
-		if !ids[t.CategoryID] || duplicate || !IsFinite(t.Value) || math.Abs(t.Value) > MaxDrawableValue {
+		if !ids[t.CategoryID] || duplicate || !kernelbase.IsFinite64(t.Value) || math.Abs(t.Value) > MaxDrawableValue {
 			return nil, fmt.Errorf("bar chart: invalid target for %q", t.CategoryID)
 		}
 		index[t.CategoryID] = i

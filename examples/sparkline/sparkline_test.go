@@ -22,7 +22,7 @@ func TestSparklineExamplesSmoke(t *testing.T) {
 	}{
 		{"Sparkline-01", "Generation speed", "Generation speed", sparklineexamples.Sparkline01},
 		{"Sparkline-02", "64 tok/s", "", sparklineexamples.Sparkline02},
-		{"Sparkline-03", "Daily token usage", "Daily token usage", sparklineexamples.Sparkline03},
+		{"Sparkline-03", "+8.5% vs prior 14d", "Daily token usage", sparklineexamples.Sparkline03},
 	}
 
 	for _, tc := range cases {

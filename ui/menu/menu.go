@@ -443,8 +443,8 @@ func BuildPopup[V ui.ListValue[MenuGroup]](m *ui.MenuParts, groups V, o Options,
 }
 
 // BuildPopupNavigation builds the popup as BuildPopup does, invoking navigate
-// once when the root panel mounts. The callback receives the panel and whether
-// the highlighted root entry opens a submenu.
+// once when the root panel mounts. The callback receives the mounted root panel
+// and a reserved boolean parameter (always false, kept for signature compatibility).
 func BuildPopupNavigation[V ui.ListValue[MenuGroup]](m *ui.MenuParts, groups V, o Options, isButton bool, navigate func(ui.Element, bool)) {
 	mountPopup(m, readers.SplitList[MenuGroup](groups), o, isButton, navigate)
 }

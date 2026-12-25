@@ -14,12 +14,6 @@ const (
 	activeSetPromoteThreshold = 16
 )
 
-// NormalizeQuery trims surrounding whitespace and folds case for submenu live
-// search. An empty result means filtering is inactive.
-func NormalizeQuery(query string) string {
-	return kernelbase.NormalizeQuery(query)
-}
-
 // SearchEntryMeta provides the UI-independent searchable fields of one entry.
 type SearchEntryMeta struct {
 	ID          string
@@ -243,7 +237,7 @@ func FilterGroups(
 		scratch = &SearchScratch{}
 	}
 	scratch.Reset()
-	q := NormalizeQuery(query)
+	q := kernelbase.NormalizeQuery(query)
 	if q == "" || groupCount == nil || groupInfo == nil || entryMeta == nil {
 		return nil
 	}
@@ -287,6 +281,8 @@ func FilterGroups(
 							gi, ii, 1, groupCount, groupInfo, entryMeta, levelKey, childrenOf,
 						)
 						scratch.popPathStep()
+						// Re-index trackers in case deeper recursion grew the backing slices.
+						gt, it = &scratch.groupTrackers[0], &scratch.itemTrackers[0]
 					}
 				}
 				continue
@@ -370,6 +366,8 @@ func collectMatchingLeaves(
 							origGroup, origItem, depth+1, groupCount, groupInfo, entryMeta, levelKey, childrenOf,
 						)
 						scratch.popPathStep()
+						// Re-index trackers in case deeper recursion grew the backing slices.
+						gt, it = &scratch.groupTrackers[depth], &scratch.itemTrackers[depth]
 					}
 				}
 				continue

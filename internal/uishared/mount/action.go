@@ -1,8 +1,8 @@
 package mount
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -54,6 +54,7 @@ type SchedulerOptions struct {
 type Scheduler struct {
 	c             *ui.Context
 	host          ui.Element
+	probe         ui.Element
 	hasHost       bool
 	disabledSrc   ui.Reader[bool]
 	paintDisabled bool
@@ -86,24 +87,13 @@ func NewScheduler(host ui.Element, opts ...SchedulerOptions) *Scheduler {
 	}
 	sc.host = host
 	sc.hasHost = true
-	host.Children(func() {
-		ui.Box().
-			Style(
-				s.Position(s.Absolute),
-				s.Insets(0),
-				s.MinWidth(1),
-				s.MinHeight(1),
-			).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false).
-			Draw(func(p *ui.Painter, _ ui.Rect) {
-				if sc.disposed {
-					return
-				}
-				hostDisabled := sc.disabledSrc != nil && sc.disabledSrc.Peek()
-				sc.paintDisabled = p.Disabled() && !hostDisabled
-			})
+	sc.probe, _ = paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
+	sc.probe.Draw(func(p *ui.Painter, _ ui.Rect) {
+		if sc.disposed {
+			return
+		}
+		hostDisabled := sc.disabledSrc != nil && sc.disabledSrc.Peek()
+		sc.paintDisabled = p.Disabled() && !hostDisabled
 	})
 	return sc
 }
@@ -184,6 +174,8 @@ func (sc *Scheduler) Close() {
 	}
 	sc.disposed = true
 	sc.CancelAll()
+	sc.probe.Remove()
+	sc.probe = ui.Element{}
 	sc.host = ui.Element{}
 	sc.disabledSrc = nil
 	sc.c = nil

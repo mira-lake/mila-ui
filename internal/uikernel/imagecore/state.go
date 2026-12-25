@@ -172,10 +172,11 @@ func (s *State) ApplyUpgrade(req Request, origin Origin, oldW, oldH, newW, newH 
 	}
 	validOld := ValidImageSize(oldW, oldH)
 	validNew := ValidImageSize(newW, newH)
-	if !validNew || (s.mode == zoomFit && (!validOld || oldW != newW || oldH != newH)) {
+	if !validNew || !validOld || oldW != newW || oldH != newH {
 		// A zoom command before the next layout must use the new fit scale.
 		s.lastFitScale = 0
-	} else if s.mode == zoomCustom && validOld && validNew && oldW != newW {
+	}
+	if s.mode == zoomCustom && validOld && validNew && oldW != newW {
 		adjusted := float32(float64(s.scale) * (float64(oldW) / float64(newW)))
 		if finitePositive(adjusted) {
 			s.scale = adjusted

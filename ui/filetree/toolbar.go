@@ -3,6 +3,7 @@ package filetree
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
@@ -34,69 +35,23 @@ func (rt *treeRuntime) triggerRefresh(expectedModel *fileTreeModel, ref FileRef)
 }
 
 func (rt *treeRuntime) bindToolbarButton(b ui.Element, onActivate func(pressModel *fileTreeModel)) {
-	var (
-		pressed    bool
-		pressModel *fileTreeModel
-		pressRef   FileRef
-		hasRelease bool
-		allowRel   bool
-	)
-	b.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputKeyDown {
-			hasRelease = false
-			allowRel = false
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
+		if !rt.alive || !rt.isAvailableNow() || rt.boundModel == nil || rt.st == nil {
+			return readers.False
 		}
-	}).OnPointer(func(ev ui.PointerEvent) {
-		if ev.Button != 0 {
-			if ev.Kind == ui.PointerPress {
-				pressed = false
-				pressModel = nil
-				hasRelease = false
-				allowRel = false
-			}
-			return
-		}
-		switch ev.Kind {
-		case ui.PointerPress:
-			pressed = true
-			pressModel = rt.boundModel
-			if rt.st != nil {
-				pressRef = rt.st.Ref
-			} else {
-				pressRef = FileRef{}
-			}
-			hasRelease = false
-			allowRel = false
-		case ui.PointerCancel:
-			pressed = false
-			pressModel = nil
-			hasRelease = false
-			allowRel = false
-		case ui.PointerRelease:
-			// Every primary release records a pointer receipt so a release after
-			// secondary/middle capture steal never falls through to keyboard activation.
-			hasRelease = true
-			allowRel = pressed &&
-				pressModel != nil &&
+		pressModel := rt.boundModel
+		pressRef := rt.st.Ref
+		return func() bool {
+			return rt.alive &&
+				rt.isAvailableNow() &&
 				rt.boundModel == pressModel &&
 				rt.st != nil &&
 				rt.st.Ref == pressRef
-			pressed = false
-			pressModel = nil
 		}
-	}).OnClick(func() {
-		if !rt.alive || !rt.isAvailableNow() {
-			hasRelease = false
-			allowRel = false
+	})
+	b.OnClick(func() {
+		if blocked() || !rt.alive || !rt.isAvailableNow() {
 			return
-		}
-		if hasRelease {
-			ok := allowRel
-			hasRelease = false
-			allowRel = false
-			if !ok {
-				return
-			}
 		}
 		onActivate(rt.boundModel)
 	})

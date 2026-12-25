@@ -87,13 +87,13 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 	reduced := motion.Reduced()
 
 	alive := mount.Alive()
-	var disabledAtInput bool
+	disabledAtInput := ui.NewSignal(false).OwnedWrite()
 	available := func() bool {
 		dis := ownerDis.Get()
-		return !dis && !disabledAtInput
+		return !dis && !disabledAtInput.Get()
 	}
 	availablePeek := func() bool {
-		return !disabledAtInput && !ownerDis.Peek()
+		return !disabledAtInput.Peek() && !ownerDis.Peek()
 	}
 	immediatePeek := func() bool {
 		return reduced.Peek() || winHidden.Peek() || !winActive.Peek() || !availablePeek()
@@ -237,17 +237,17 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 	}
 
 	ui.DialogBase(presence.Signal(), func(back, panel ui.Element) {
-		disabledAtInput = false
-		back.ObserveInput(func(ev ui.InputEvent) {
+		disabledAtInput.Set(false)
+		mount.ObserveInput(back, func(ev ui.InputEvent) {
 			switch ev.Kind {
 			case ui.InputKeyDown, ui.InputKeyUp, ui.InputPointerDown, ui.InputPointerUp:
 				if ownerDis.Peek() {
-					disabledAtInput = true
+					disabledAtInput.Set(true)
 					c.Post(func() {
 						if !*alive {
 							return
 						}
-						disabledAtInput = false
+						disabledAtInput.Set(false)
 						if open.Peek() && !ownerDis.Peek() {
 							presence.Set(true)
 						}

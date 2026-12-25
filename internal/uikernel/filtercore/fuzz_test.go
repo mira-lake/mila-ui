@@ -167,7 +167,7 @@ func FuzzStateSyncSelectAndMenuNav(f *testing.F) {
 					for _, c := range next {
 						if c.Field == fid {
 							found = true
-							if iss := predicateIssue(&fs, c, &s.Scratch); iss != nil {
+							if iss := predicateIssueWithFields(&fs, c, nil, &s.Scratch); iss != nil {
 								t.Fatalf("SelectValueByID(%q, %q) produced invalid condition %+v: %v", fid, optID, c, iss)
 							}
 						}

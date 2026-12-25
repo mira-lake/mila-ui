@@ -244,3 +244,88 @@ func TestDropdownMenuUsesLeadingSlotOnlyForDecoratedPanels(t *testing.T) {
 		t.Fatal("check affordance changed native toggle or keep-open semantics")
 	}
 }
+
+func TestSubmenuParentRetainsPathHighlightAcrossModes(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			open := ui.NewSignal(false)
+			groups := []menu.MenuGroup{{
+				ID: "edit",
+				Items: []menu.Entry{
+					{ID: "plain", Label: "Plain item"},
+					{ID: "other", Label: "Other item"},
+					{
+						ID:    "find",
+						Label: "Find",
+						Children: []menu.MenuGroup{{
+							ID: "find-grp",
+							Items: []menu.Entry{
+								{ID: "idle-sub", Label: "Sibling"},
+								{
+									ID:    "find-in",
+									Label: "Find in",
+									Children: []menu.MenuGroup{{
+										ID:    "scope",
+										Items: []menu.Entry{{ID: "workspace", Label: "Workspace"}},
+									}},
+								},
+							},
+						}},
+					},
+				},
+			}}
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+					menu.DropdownMenu(open, groups, menu.Options{
+						Label:    prop.Str("Actions"),
+						OnAction: func(string) {},
+					})
+				})
+			}, testkit.WithSize(720, 360), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+			tt := h.Tester
+			menuClick(t, tt, "Actions")
+
+			// Navigate via keyboard into two nested submenus: Find -> Find in -> Workspace.
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyDown)  // focus Other item
+			tt.Key(0, ui.KeyDown)  // focus Find
+			tt.Key(0, ui.KeyRight) // open Find submenu
+			tt.Key(0, ui.KeyDown)  // focus Find in
+			tt.Key(0, ui.KeyRight) // open Find in submenu -> focus Workspace
+			if !tt.Focused("Workspace") {
+				t.Fatalf("expected Workspace focused in 2nd-level submenu")
+			}
+
+			plain := menuAccess(t, tt, ui.RoleMenuItem, "Plain item").Bounds
+			find := menuAccess(t, tt, ui.RoleMenuItem, "Find").Bounds
+			idleSub := menuAccess(t, tt, ui.RoleMenuItem, "Sibling").Bounds
+			findIn := menuAccess(t, tt, ui.RoleMenuItem, "Find in").Bounds
+			img := tt.Image()
+
+			isHighlighted := func(active, idle ui.Rect) bool {
+				if mode == theme.AppearanceBlack {
+					// OLED marks active rows with an edge stroke at the top border.
+					return img.RGBAAt(int(active.X+active.W/2), int(active.Y)) != img.RGBAAt(int(idle.X+idle.W/2), int(idle.Y))
+				}
+				return img.RGBAAt(int(active.X+active.W-28), int(active.Y+active.H/2)) != img.RGBAAt(int(idle.X+idle.W-28), int(idle.Y+idle.H/2))
+			}
+
+			if !isHighlighted(find, plain) {
+				t.Errorf("mode=%s: root parent 'Find' lost path highlight while descendant submenu is open", mode)
+			}
+			if !isHighlighted(findIn, idleSub) {
+				t.Errorf("mode=%s: nested parent 'Find in' lost path highlight while child submenu is open", mode)
+			}
+
+			// Escape closes child submenu back to Find in, then back to Find; closing clears parent highlight when focus moves away.
+			tt.Key(0, ui.KeyEscape)
+			tt.Key(0, ui.KeyEscape)
+			tt.Key(0, ui.KeyHome) // move focus to Plain item; Other item stays idle
+			other := menuAccess(t, tt, ui.RoleMenuItem, "Other item").Bounds
+			img = tt.Image()
+			if isHighlighted(find, other) {
+				t.Errorf("mode=%s: 'Find' retained path highlight after its submenu closed and focus moved away", mode)
+			}
+		})
+	}
+}

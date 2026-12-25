@@ -238,8 +238,7 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 		d := meta.data
 		q, compactQ := keybindingscore.NormalizeQuery(st.Query())
 
-		var grouped keybindingscore.GroupIndex
-		groupOrder, groupIndex, matchedTotal := grouped.GroupFiltered(
+		groupOrder, groupIndex, matchedTotal := st.grouped.GroupFiltered(
 			len(d.Groups),
 			func(i int) (string, string, []string) {
 				g := d.Groups[i]
@@ -260,7 +259,7 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 		byRowKey := make(map[string]rowEntry, matchedTotal)
 		nonEmptyOrder := make([]string, 0, len(groupOrder))
 		for _, gid := range groupOrder {
-			indices := grouped.Indices(gid)
+			indices := st.grouped.Indices(gid)
 			if len(indices) == 0 {
 				continue
 			}

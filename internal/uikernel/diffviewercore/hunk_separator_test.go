@@ -74,9 +74,6 @@ func TestStatsCacheLifecycle(t *testing.T) {
 	if !c.Comparing || c.Cached || c.Count != 0 {
 		t.Fatalf("unexpected state after MarkComparing: %+v", c)
 	}
-	if !c.shouldInvalidateToolbar(false, 0, false) {
-		t.Fatal("expected toolbar invalidation on comparing start")
-	}
 	hunks := []Hunk{{OldStart: 0, OldEnd: 1, NewStart: 0, NewEnd: 2}}
 	c.Commit(2, 3, true, hunks, 2, -1)
 	if c.NeedsUpdate(2, 3, true) {
@@ -88,13 +85,7 @@ func TestStatsCacheLifecycle(t *testing.T) {
 	if c.Count != 1 || c.Added != 2 || c.Deleted != 0 {
 		t.Fatalf("unexpected committed counts: %+v", c)
 	}
-	if !c.shouldInvalidateToolbar(false, 0, false) {
-		t.Fatal("expected toolbar invalidation when attaching with hunks")
-	}
 	c.Attached = true
-	if c.shouldInvalidateToolbar(true, 1, false) {
-		t.Fatal("steady toolbar should not invalidate")
-	}
 	c.Reset()
 	if c.Cached || c.Attached || c.Comparing || len(c.Hunks) != 0 || c.Count != 0 {
 		t.Fatalf("Reset did not clear cache: %+v", c)
@@ -237,9 +228,9 @@ func TestHunkBarStateAndGeometry(t *testing.T) {
 	if res.Keep || !res.Cleared || bar.Active {
 		t.Fatalf("version mismatch sync = %+v bar=%+v", res, bar)
 	}
-	// Re-activate, mark pointer down, unobserved dismisses
+	// Re-activate, mark ClearPending on pointer down, unobserved dismisses
 	bar.Sync(true, false, true, 2, 1, LayoutSplit, false, true, 1, h0)
-	bar.markPointerDown()
+	bar.ClearPending = true
 	res = bar.Sync(true, false, true, 2, 1, LayoutSplit, false, false, 0, Hunk{})
 	if res.Keep || !res.Cleared || bar.Active {
 		t.Fatalf("pointer-down dismiss sync = %+v", res)

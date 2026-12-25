@@ -171,6 +171,9 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 				paintutil.BodySize(tokens),
 				s.FontWeight(500),
 			)
+			if kb.input != nil && kb.input.Valid() {
+				kb.input.LabelledBy(labelEl)
+			}
 			ui.OnCleanup(func() { labelEl = ui.Element{} })
 		})
 
@@ -192,7 +195,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		// Register InView at mount time so WatchAnchorWith sees true on the
 		// very first open frame even when frame has not moved since mount.
 		_ = frame.InView(ui.InViewOptions{})
-		frame.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(frame, func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputCommand && !kb.ime.chipMarked {
 				kb.ime.chipCandidate = noCandidate
 			}

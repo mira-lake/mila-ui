@@ -274,11 +274,11 @@ func TestDiffViewerDraftLeavesFocusWithSearch(t *testing.T) {
 	tt.SetLocale("en")
 	mustClick(t, tt, "Comment draft")
 	tt.Type("review")
-	s.RestoreBrowserHistory("#components/DiffViewer-01")
+	s.RestoreBrowserLocation("#components/DiffViewer-01")
 	tt.Frame()
 	search := galleryText("en", "shellSearchLabel")
 	mustClick(t, tt, search)
-	s.RestoreBrowserHistory("#components/DiffViewer-09")
+	s.RestoreBrowserLocation("#components/DiffViewer-09")
 	tt.Frame()
 	if !tt.Focused(search) {
 		t.Fatal("returning to a draft moved focus out of search")

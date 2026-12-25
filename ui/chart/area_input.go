@@ -63,7 +63,7 @@ func (in plotInput) bind(area ui.Element) {
 		releaseEnabled bool
 		last           plotEvent
 	)
-	area.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(area, func(ev ui.InputEvent) {
 		if ev.Button == 0 && ev.Kind == ui.InputPointerUp {
 			releaseEnabled = !ev.Canceled
 		}

@@ -363,7 +363,7 @@ if !model.Initialized {
 heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 	Label:       prop.Str("Daily activity heatmap"),
 	ShowLegend:  true,
-	Unit:        prop.Str("activities · 2025"),
+	Unit:        prop.Str("activities · Sep 1 – Nov 30, 2025"),
 	FormatValue: formatQuantity,
 	OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
 })`, "examples/heatmap/heatmap.go", true

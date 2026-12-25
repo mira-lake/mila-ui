@@ -136,7 +136,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		},
 	})
 	hub := overlay.NewInputHub()
-	ownerBox.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(ownerBox, func(ev ui.InputEvent) {
 		hub.Dispatch(ev)
 	})
 	nav.in, nav.preedit = in, overlay.TrackPreeditOn(in, hub, nil)
@@ -352,13 +352,14 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 						ui.DynamicOn(func() bool { return readReason() != "" }, func(blocked bool) {
 							if blocked {
 								ui.Column().Style(s.Padding(8, 12), s.Gap(theme.SpaceMicro)).Children(func() {
+									transparentFill := func(*theme.Tokens) s.Color { return s.Transparent }
 									mountMatchText(
 										tokens,
 										func() string { return readOpt().Label },
 										func() searchmatch.Query { return filteredMemo.Get().smQuery },
 										func(tok *theme.Tokens) float32 { return tok.Typography.Body },
 										func(tok *theme.Tokens) s.Color { return tok.Text.Muted },
-										func(tok *theme.Tokens) s.Color { return tok.Text.Primary },
+										transparentFill,
 										readers.True,
 										true,
 										0,
@@ -371,7 +372,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 											func() searchmatch.Query { return filteredMemo.Get().smQuery },
 											func(tok *theme.Tokens) float32 { return tok.Typography.Caption },
 											func(tok *theme.Tokens) s.Color { return tok.Text.Muted },
-											func(tok *theme.Tokens) s.Color { return tok.Text.Primary },
+											transparentFill,
 											readers.True,
 											true,
 											0,
@@ -460,10 +461,11 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 								confirmID(optID)
 							})
 
-							weightOnly := func() bool { return readSelected() || readHighlighted() }
+							rowFill := func(tok *theme.Tokens) s.Color {
+								return tok.InteractiveSurface(readSelected(), readHighlighted(), false)
+							}
 							supporting := func(tok *theme.Tokens) s.Color {
-								fill := tok.InteractiveSurface(readSelected(), readHighlighted(), false)
-								return selectRowSupportingInk(tok, fill)
+								return selectRowSupportingInk(tok, rowFill(tok))
 							}
 							primary := func(tok *theme.Tokens) s.Color { return tok.Text.Primary }
 
@@ -475,8 +477,8 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 										func() searchmatch.Query { return filteredMemo.Get().smQuery },
 										func(tok *theme.Tokens) float32 { return tok.Typography.Body },
 										primary,
-										primary,
-										weightOnly,
+										rowFill,
+										readers.False,
 										true,
 										0,
 									)
@@ -488,8 +490,8 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 											func() searchmatch.Query { return filteredMemo.Get().smQuery },
 											func(tok *theme.Tokens) float32 { return tok.Typography.Caption },
 											supporting,
-											primary,
-											weightOnly,
+											rowFill,
+											readers.False,
 											true,
 											0,
 										)

@@ -118,6 +118,7 @@ func (a *attachmentState) close() {
 func (t *trayState) retireTransient() {
 	t.sendMenuOpen = false
 	t.plusMenuOpen = false
+	t.focusPin = ""
 	t.execState.Dismiss()
 	t.dockScopeOpen = false
 	t.lastEscapeStopAt = time.Time{}

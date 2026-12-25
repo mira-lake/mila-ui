@@ -557,21 +557,6 @@ func (s *ReasoningStream) Stop() {
 	s.ticking = false
 }
 
-// isTicking reports whether the stream is currently accumulating speed phase.
-func (s *ReasoningStream) isTicking() bool {
-	return s.ticking
-}
-
-// lastTickAt returns the timestamp of the most recent Advance call.
-func (s *ReasoningStream) lastTickAt() time.Time {
-	return s.lastTick
-}
-
-// streamPhase returns the accumulated particle stream phase in seconds.
-func (s *ReasoningStream) streamPhase() float64 {
-	return s.phase
-}
-
 // Advance updates the stream phase to now when streamSpeed is active.
 func (s *ReasoningStream) Advance(now time.Time, streamSpeed bool, ultrafastBlend float32) {
 	blend := kernelbase.Clamp01(ultrafastBlend)
@@ -588,7 +573,7 @@ func (s *ReasoningStream) SampleUltraGlows(trackRect Rect, rtl, effects bool, ul
 	blend := kernelbase.Clamp01(ultraBlend)
 	drift := float32(0)
 	if effects {
-		phase := CyclePhase(s.lastTick, 6*time.Second)
+		phase := kernelbase.CyclePhase64(s.lastTick, 6*time.Second)
 		drift = float32(math.Sin(phase * 2 * math.Pi))
 	}
 	return [3]ReasoningGlowSample{
@@ -653,7 +638,7 @@ func (s *ReasoningStream) SampleParticles(
 				env = 1
 			}
 		} else {
-			phase := 2 * math.Pi * CyclePhase(s.lastTick.Add(pt.Delay), pt.Duration)
+			phase := 2 * math.Pi * kernelbase.CyclePhase64(s.lastTick.Add(pt.Delay), pt.Duration)
 			dx := float32(math.Sin(phase)) * 3.5
 			dy := float32(math.Cos(phase*0.85)) * 2.2
 			px = trackRect.X + pt.X*trackRect.W + dx

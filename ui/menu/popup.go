@@ -3,6 +3,7 @@ package menu
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -328,7 +329,7 @@ func buildPopupInternal(
 				nested    bool
 				hasHeader bool
 			}
-			contentLayoutMemo := ui.NewMemo(func() panelContentLayout {
+			contentLayoutMemo := readers.MemoFunc(func() panelContentLayout {
 				_ = c.Locale()
 				_ = c.Zoom()
 				tok := panelTokens.Get()
@@ -351,7 +352,7 @@ func buildPopupInternal(
 					nested:    reqW > 0 && menuHasChildren(groups),
 					hasHeader: hasHeaderID || hasTitle || hasDetail,
 				}
-			})
+			}, func(a, b panelContentLayout) bool { return a == b })
 
 			panel.Style(s.Dynamic(func() s.Attr {
 				tok := panelTokens.Get()
@@ -437,7 +438,6 @@ func buildPopupInternal(
 				menuHeader(panelTokens, readTitle, readDetail, readHeaderIcon)
 			})
 
-			var rootSubmenuFocused bool
 			var rootSource overlay.SubmenuSource[MenuGroup]
 			var buildLevel func(
 				parts *ui.MenuParts,
@@ -500,7 +500,7 @@ func buildPopupInternal(
 					gs, source, _ := env.resolveLiveLevel(true)
 					q := ""
 					if queryReader != nil && hasSearch.Get() {
-						q = menucore.NormalizeQuery(queryReader.Get())
+						q = kernelbase.NormalizeQuery(queryReader.Get())
 					}
 					return buildMenuLevel(gs, source, scratch, q, menuPrefixWidth(c, levelTokens.Get(), gs))
 				})
@@ -573,19 +573,16 @@ func buildPopupInternal(
 								}
 							}, nil)
 
-							menuEntryContent(c, item, renderSnap, levelTokens, dirReader, pressedSig, reduced, nil)
+							var subOpen *ui.Signal[bool]
+							if subParts != nil {
+								subOpen = ui.NewSignal(false).OwnedWrite()
+							}
+							menuEntryContent(c, item, renderSnap, levelTokens, dirReader, pressedSig, subOpen, reduced, nil)
 
 							click := func() {}
 							if subParts != nil {
-								if root {
-									ui.Watch(func() bool { return item.Focused() && !isDisabled.Get() }, func(on, _ bool) {
-										if on {
-											rootSubmenuFocused = true
-										}
-									})
-								}
 								placement := ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 2, EdgeMargin: 12}
-								mountSubmenu(subParts, levelPanel, isDisabled, placement, func(subPanel ui.Element) {
+								mountSubmenu(subParts, levelPanel, isDisabled, subOpen, placement, func(subPanel ui.Element) {
 									subPanel.Direction(dirReader.Peek())
 									readers.WatchInt(func() int { return int(dirReader.Get()) }, func(raw, _ int) {
 										if subPanel.Valid() {
@@ -715,7 +712,7 @@ func buildPopupInternal(
 			}
 			menuFooter(panelTokens, m, readFooter, footerOnAction, anchorAvail, onAnchorRetired)
 			if nav.navigate != nil {
-				nav.navigate(panel, rootSubmenuFocused)
+				nav.navigate(panel, false)
 			}
 		}, place)
 	}

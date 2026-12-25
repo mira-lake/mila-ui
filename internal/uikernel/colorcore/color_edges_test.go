@@ -2,6 +2,7 @@ package colorcore
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -303,5 +304,13 @@ func TestContrastGradesAndCustomHighlightBranches(t *testing.T) {
 	bg, fg = ResolveCustomHighlight(panelBg, translucentDarkOverlay, darkWash, RGBA8{}, panelBg, white, black, darkPole, 4.5)
 	if bg.A == 0 || fg.A == 0 {
 		t.Fatalf("inverted poles returned transparent color: (%+v, %+v)", bg, fg)
+	}
+}
+
+func TestFormatOKLCHWrapsHue360(t *testing.T) {
+	// FormatRGBA8(FormatOKLCH) must wrap hue values rounding to 360.0 to 0.
+	cNear360 := RGBA8{R: 255, G: 0, B: 136, A: 255}
+	if formatted := FormatRGBA8(cNear360, FormatOKLCH); strings.HasSuffix(formatted, " 360)") || strings.Contains(formatted, " 360 ") {
+		t.Fatalf("FormatRGBA8(%+v, FormatOKLCH) = %q emitted hue 360 instead of wrapping to 0", cNear360, formatted)
 	}
 }

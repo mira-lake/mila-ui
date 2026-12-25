@@ -8,6 +8,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
 // --- Unified per-window weak-keyed, weak-valued registry ---
@@ -26,7 +27,7 @@ type winTable struct {
 	rowHovers  map[uint64]*ui.Signal[bool]
 	probes     map[uint64]*anchorProbe
 	keyHubs    map[uint64]weak.Pointer[scopeKeyHub]
-	lifecycles map[uint64]*ui.Signal[bool]
+	lifecycles map[uint64]*anchorLifecycle
 	submenus   map[submenuSlotKey]any
 	cleanup    runtime.Cleanup
 }
@@ -124,7 +125,7 @@ func NewInputHub() *InputHub {
 func (h *InputHub) Wrap(build func()) ui.Element {
 	box := ui.Box().PassThrough(true)
 	if h != nil {
-		box.ObserveInput(func(ev ui.InputEvent) { h.Dispatch(ev) })
+		mount.ObserveInput(box, func(ev ui.InputEvent) { h.Dispatch(ev) })
 	}
 	if build != nil {
 		box.Children(build)
@@ -405,6 +406,11 @@ func registerScopeKey(c *ui.Context, scope ui.Element, fn func(ui.KeyEvent) bool
 
 // --- Anchor branch lifecycle notification & AnchorSlot ---
 
+type anchorLifecycle struct {
+	alive *ui.Signal[bool]
+	refs  int
+}
+
 // BindAnchorLifecycle binds el's branch disposal to the active reactive owner
 // (such as a ui.Show branch) so window-scoped WatchAnchor, WatchAnchorLayout,
 // and HoverDwell observers retire immediately when el unmounts without needing
@@ -420,22 +426,26 @@ func BindAnchorLifecycle(el ui.Element) ui.Element {
 	winMu.Lock()
 	tbl := getOrCreateWinTableLocked(c, wp)
 	if tbl.lifecycles == nil {
-		tbl.lifecycles = map[uint64]*ui.Signal[bool]{}
+		tbl.lifecycles = map[uint64]*anchorLifecycle{}
 	}
-	sig := tbl.lifecycles[id]
-	if sig == nil {
-		sig = ui.NewSignal(true)
-		tbl.lifecycles[id] = sig
+	life := tbl.lifecycles[id]
+	if life == nil {
+		life = &anchorLifecycle{alive: ui.NewSignal(true)}
+		tbl.lifecycles[id] = life
 	}
+	life.refs++
 	winMu.Unlock()
 
 	ui.OnCleanup(func() {
 		var stop runtime.Cleanup
 		winMu.Lock()
-		if curTbl := lookupWinTableLocked(wp); curTbl == tbl {
-			if curTbl.lifecycles[id] == sig {
-				delete(curTbl.lifecycles, id)
-			}
+		life.refs--
+		if life.refs > 0 && el.Valid() {
+			winMu.Unlock()
+			return
+		}
+		if curTbl := lookupWinTableLocked(wp); curTbl == tbl && curTbl.lifecycles[id] == life {
+			delete(curTbl.lifecycles, id)
 			if kh, ok := curTbl.keyHubs[id]; ok {
 				if hub := kh.Value(); hub == nil || len(hub.entries) == 0 {
 					delete(curTbl.keyHubs, id)
@@ -445,9 +455,7 @@ func BindAnchorLifecycle(el ui.Element) ui.Element {
 		}
 		winMu.Unlock()
 		stop.Stop()
-		if sig.Peek() {
-			sig.Set(false)
-		}
+		life.alive.Set(false)
 	})
 	return el
 }
@@ -461,7 +469,9 @@ func lookupAnchorLifecycle(c *ui.Context, el ui.Element) ui.Reader[bool] {
 	winMu.Lock()
 	var sig *ui.Signal[bool]
 	if tbl := lookupWinTableLocked(wp); tbl != nil {
-		sig = tbl.lifecycles[id]
+		if life := tbl.lifecycles[id]; life != nil {
+			sig = life.alive
+		}
 	}
 	winMu.Unlock()
 	if sig == nil {

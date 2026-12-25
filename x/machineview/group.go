@@ -22,7 +22,6 @@ type groupMotion struct {
 	open    *ui.Animated
 	chevron *ui.Animated
 	opacity *ui.Animated
-	settled *ui.Signal[bool]
 }
 
 func (v *viewEnv) newGroupMotion(openMemo *ui.Memo[bool]) groupMotion {
@@ -54,13 +53,7 @@ func (v *viewEnv) newGroupMotion(openMemo *ui.Memo[bool]) groupMotion {
 			Ease:      ui.EaseOut,
 			NonMotion: true,
 		}),
-		settled: ui.NewSignal(true).OwnedWrite(),
 	}
-	readers.WatchBool(gm.open.Settled, func(settled, _ bool) {
-		if gm.settled.Peek() != settled {
-			gm.settled.Set(settled)
-		}
-	})
 	readers.WatchInt(func() int {
 		bits := 0
 		if openMemo.Get() {
@@ -93,15 +86,9 @@ func (v *viewEnv) newGroupMotion(openMemo *ui.Memo[bool]) groupMotion {
 			paintutil.Snap(gm.open, target)
 			paintutil.Snap(gm.chevron, angle)
 			paintutil.Snap(gm.opacity, opacity)
-			if !gm.settled.Peek() {
-				gm.settled.Set(true)
-			}
 			return
 		}
 		if nextOpen != prevOpen {
-			if gm.settled.Peek() {
-				gm.settled.Set(false)
-			}
 			gm.open.Set(target)
 			gm.chevron.Set(angle)
 			gm.opacity.Set(opacity)
@@ -116,7 +103,7 @@ func (v *viewEnv) renderMachineGroup(key string) {
 	entryMemo := ui.NewMemoFunc(func() *machineEntry {
 		value := v.tableMemo.Get().byKey[key]
 		return &value
-	}, nil)
+	}, sameMachineEntry)
 
 	openMemo := ui.NewMemo(func() bool {
 		entry := entryMemo.Get()
@@ -128,7 +115,7 @@ func (v *viewEnv) renderMachineGroup(key string) {
 		dict := *v.dictMemo.Get()
 		w, aff := machineLiveHealth(entry.machine, dict)
 		return &machineHealthSnap{worst: w, affected: aff}
-	}, nil)
+	}, func(a, b *machineHealthSnap) bool { return *a == *b })
 
 	toneMemo := ui.NewMemoFunc(func() *theme.Tone {
 		tok := v.tokens.Get()
@@ -146,7 +133,7 @@ func (v *viewEnv) renderMachineGroup(key string) {
 		dict := *v.dictMemo.Get()
 		value := rollups.get(v.c, entry.machine, statuses, dict)
 		return &value
-	}, nil)
+	}, sameRollupResult)
 
 	gm := v.newGroupMotion(openMemo)
 
@@ -256,7 +243,7 @@ func (v *viewEnv) renderMachineHeader(
 				s.Justify(s.Start),
 			)
 
-		bindDisclosureClick(trigger, func() bool {
+		mount.BindGuardedClick(trigger, func() bool {
 			return !v.disabledNow()
 		}, func() {
 			entry := entryMemo.Peek()
@@ -411,12 +398,12 @@ func (v *viewEnv) renderMachineServices(
 		if openMemo.Get() {
 			return true
 		}
-		return !gm.settled.Get()
+		return !gm.open.Settled()
 	}, func() {
 		svcTableMemo := ui.NewMemoFunc(func() *serviceTable {
 			value := buildServiceTable(entryMemo.Get().machine.Services)
 			return &value
-		}, nil)
+		}, sameServiceTable)
 		hasServicesMemo := ui.NewMemo(func() bool {
 			return len(svcTableMemo.Get().keys) > 0
 		})
@@ -471,7 +458,7 @@ func (v *viewEnv) renderMachineServices(
 			s.Overflow(s.Clip),
 			s.Dynamic(func() s.Attr {
 				open := openMemo.Get()
-				settled := gm.settled.Get()
+				settled := gm.open.Settled()
 				if open && settled {
 					return s.Attr{}
 				}
@@ -496,7 +483,7 @@ func (v *viewEnv) renderServiceRow(svcKey string, svcTableMemo *ui.Memo[*service
 	entryMemo := ui.NewMemoFunc(func() *serviceEntry {
 		value := svcTableMemo.Get().byKey[svcKey]
 		return &value
-	}, nil)
+	}, sameServiceEntry)
 
 	nameMemo := ui.NewMemo(func() string {
 		e := entryMemo.Get()
@@ -512,7 +499,7 @@ func (v *viewEnv) renderServiceRow(svcKey string, svcTableMemo *ui.Memo[*service
 		dict := *v.dictMemo.Get()
 		res := dict.lookup(serviceCurrentStatus(e.service))
 		return &svcStatusSnap{resolved: res, healthy: dict.isHealthy(res)}
-	}, nil)
+	}, func(a, b *svcStatusSnap) bool { return *a == *b })
 
 	toneMemo := ui.NewMemoFunc(func() *theme.Tone {
 		tok := v.tokens.Get()

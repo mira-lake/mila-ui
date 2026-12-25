@@ -247,7 +247,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 		checkLoop.Start()
 	}
 
-	ui.Watch(func() watchAnchorEnv {
+	readers.WatchFunc(func() watchAnchorEnv {
 		hid := hidden.Get()
 		pDis := paintDisSig.Get()
 		pOK := probeOKSig.Get()
@@ -333,7 +333,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 			return
 		}
 		startFirstFrameCheck()
-	})
+	}, func(a, b watchAnchorEnv) bool { return a == b })
 
 	return func() bool {
 		if !isOpenNow() {
@@ -455,8 +455,7 @@ func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool
 			if !alive || curEl != el {
 				return
 			}
-			b := el.Bounds()
-			if d != paintDisSig.Peek() || b != boundsSig.Peek() {
+			if d != paintDisSig.Peek() || !d && el.Bounds() != boundsSig.Peek() {
 				c.Post(func() {
 					if !alive || curEl != el {
 						return
@@ -470,7 +469,7 @@ func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool
 		})
 	}
 
-	ui.Watch(func() layoutSourceSnap {
+	readers.WatchFunc(func() layoutSourceSnap {
 		el := source.Get()
 		pDis := paintDisSig.Get()
 		pOK := probeOKSig.Get()
@@ -519,7 +518,7 @@ func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool
 		} else {
 			boundsSig.Set(ui.Rect{})
 		}
-	})
+	}, func(a, b layoutSourceSnap) bool { return a == b })
 
 	return &AnchorLayout{ready: readySig, bounds: boundsSig}
 }

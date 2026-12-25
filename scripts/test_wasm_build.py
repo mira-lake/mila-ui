@@ -459,6 +459,128 @@ unused -> ui.(*virtual[string,string]).make
                 rc = size_gate.main(["--profile", "probe_core", "--budget", str(missing_budget)])
             self.assertNotEqual(rc, 0)
 
+    def test_check_wasm_enforces_existing_binary_without_rebuilding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wasm_file = root / "gallery.wasm"
+            payload = bytes(range(256)) * 8
+            wasm_file.write_bytes(payload)
+            measured = wasm_build.measure_wasm(payload)
+            budget_path = root / "size_budget.json"
+            budget_path.write_text(json.dumps({
+                "schema_version": 1,
+                "budget_metric": "gzip6_bytes",
+                "mode": "selective",
+                "profiles": {
+                    "gallery": {
+                        "current_ceiling_bytes": measured["gzip6_bytes"],
+                        "v1_target_bytes": measured["gzip6_bytes"] * 2,
+                    }
+                },
+            }), encoding="utf-8")
+
+            out_ok = io.StringIO()
+            with (
+                patch.object(size_gate, "build_profile", side_effect=AssertionError("must not rebuild")),
+                patch("sys.stdout", out_ok),
+            ):
+                rc_ok = size_gate.main([
+                    "--profile", "gallery",
+                    "--check-wasm", str(wasm_file),
+                    "--budget", str(budget_path),
+                    "--json",
+                ])
+            self.assertEqual(rc_ok, 0)
+            report = json.loads(out_ok.getvalue())
+            self.assertTrue(report["passed"])
+            self.assertEqual(report["profiles"]["gallery"]["gzip6_bytes"], measured["gzip6_bytes"])
+
+            # Lower ceiling below actual gzip6 size -> must fail without rebuilding.
+            budget_path.write_text(json.dumps({
+                "schema_version": 1,
+                "budget_metric": "gzip6_bytes",
+                "mode": "selective",
+                "profiles": {
+                    "gallery": {
+                        "current_ceiling_bytes": measured["gzip6_bytes"] - 1,
+                        "v1_target_bytes": measured["gzip6_bytes"] * 2,
+                    }
+                },
+            }), encoding="utf-8")
+            out_fail = io.StringIO()
+            with (
+                patch.object(size_gate, "build_profile", side_effect=AssertionError("must not rebuild")),
+                patch("sys.stdout", out_fail),
+            ):
+                rc_fail = size_gate.main([
+                    "--profile", "gallery",
+                    "--check-wasm", str(wasm_file),
+                    "--budget", str(budget_path),
+                    "--json",
+                ])
+            self.assertEqual(rc_fail, 1)
+            self.assertFalse(json.loads(out_fail.getvalue())["passed"])
+
+            # Multi-profile group with --check-wasm must fail fast.
+            with self.assertRaises(ValueError):
+                size_gate.main([
+                    "--profile", "probe",
+                    "--check-wasm", str(wasm_file),
+                    "--budget", str(budget_path),
+                ])
+
+            # Non-gallery profiles (e.g. probe_core) must be rejected by --check-wasm.
+            with self.assertRaises(ValueError):
+                size_gate.main([
+                    "--profile", "probe_core",
+                    "--check-wasm", str(wasm_file),
+                    "--budget", str(budget_path),
+                ])
+
+            # --check-wasm must reject --bench-allocs without running benchmarks.
+            with (
+                patch.object(size_gate, "run_alloc_benchmarks", side_effect=AssertionError("must not benchmark")),
+                self.assertRaises(ValueError),
+            ):
+                size_gate.main([
+                    "--profile", "gallery",
+                    "--check-wasm", str(wasm_file),
+                    "--budget", str(budget_path),
+                    "--bench-allocs",
+                ])
+
+            # --check-wasm must reject --update-baseline without modifying budget file.
+            before_budget = budget_path.read_text(encoding="utf-8")
+            with self.assertRaises(ValueError):
+                size_gate.main([
+                    "--profile", "gallery",
+                    "--check-wasm", str(wasm_file),
+                    "--budget", str(budget_path),
+                    "--update-baseline",
+                ])
+            self.assertEqual(budget_path.read_text(encoding="utf-8"), before_budget)
+
+            # Gallery budget with forbidden_symbols must be rejected in --check-wasm mode.
+            budget_with_symbols = root / "size_budget_symbols.json"
+            budget_with_symbols.write_text(json.dumps({
+                "schema_version": 1,
+                "budget_metric": "gzip6_bytes",
+                "mode": "selective",
+                "profiles": {
+                    "gallery": {
+                        "current_ceiling_bytes": measured["gzip6_bytes"],
+                        "v1_target_bytes": measured["gzip6_bytes"] * 2,
+                        "forbidden_symbols": ["^go/parser\\.Parse"],
+                    }
+                },
+            }), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                size_gate.main([
+                    "--profile", "gallery",
+                    "--check-wasm", str(wasm_file),
+                    "--budget", str(budget_with_symbols),
+                ])
+
 
 if __name__ == "__main__":
     unittest.main()

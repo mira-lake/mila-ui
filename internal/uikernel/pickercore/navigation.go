@@ -230,8 +230,18 @@ func TreePopupRoom(viewportH, anchorY, anchorH, edge, gap, pad, border, maxHeigh
 	viewportH = kernelbase.FiniteOrZero32(viewportH)
 	anchorY = kernelbase.FiniteOrZero32(anchorY)
 	anchorH = kernelbase.FiniteOrZero32(anchorH)
-	inset := edge + gap + 2*(pad+border)
-	return max(float32(1), min(maxHeight, max(anchorY, viewportH-anchorY-anchorH)-inset))
+	edge = kernelbase.FiniteOrZero32(edge)
+	gap = kernelbase.FiniteOrZero32(gap)
+	pad = kernelbase.FiniteOrZero32(pad)
+	border = kernelbase.FiniteOrZero32(border)
+	maxHeight = kernelbase.FiniteOrZero32(maxHeight)
+
+	maxPanel := max(float32(0), viewportH-2*edge)
+	up := max(float32(0), anchorY-edge-gap)
+	down := max(float32(0), viewportH-anchorY-anchorH-edge-gap)
+	panelAvail := min(maxPanel, max(up, down))
+	chrome := 2 * (pad + border)
+	return max(float32(1), min(maxHeight, max(float32(0), panelAvail-chrome)))
 }
 
 // TreeMultiTagHeight returns the vertical height needed to fit rows of

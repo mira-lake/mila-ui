@@ -72,6 +72,8 @@ func pickerField(
 	frame.OnHover(frameHovered.Set)
 
 	if ro.variant == SelectMinimal {
+		c := ui.Current()
+		rtl := mount.WatchRTL(c, frame)
 		frame.Style(
 			s.MinWidth(0),
 			s.Width(s.Fit),
@@ -80,35 +82,91 @@ func pickerField(
 			s.Align(s.Center),
 			s.Gap(0),
 			s.PaddingEnd(2),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				open := openReader != nil && openReader.Get()
-				disNow := dis.Get()
-				hovered := frameHovered.Get() && !disNow
-				bg := s.Transparent
-				if open && !disNow {
+		)
+		if ro.flushLeading {
+			frame.Style(
+				s.Background(s.Transparent),
+				s.Hover(s.Background(s.Transparent)),
+				s.Pressed(s.Background(s.Transparent)),
+				s.Disabled(s.Background(s.Transparent)),
+			)
+			frame.Draw(func(p *ui.Painter, r ui.Rect) {
+				if p.Disabled() || dis.Peek() {
+					return
+				}
+				pressed := p.Pressed()
+				open := openReader != nil && ui.Untrack(openReader.Get)
+				hovered := frameHovered.Peek()
+				if !pressed && !open && !hovered {
+					return
+				}
+				tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+				var bg s.Color
+				switch {
+				case pressed:
+					bg = tok.Surface.Pressed
+				case open:
 					bg = tok.Selection.Surface
-				} else if hovered {
+				default:
 					bg = tok.Surface.Hover
 				}
-				hoverBg := tok.Surface.Hover
-				pressBg := tok.Surface.Pressed
-				if disNow {
-					hoverBg = s.Transparent
-					pressBg = s.Transparent
-				} else if open {
-					hoverBg = tok.Selection.Surface
+				p.Fill(minimalVisualRect(r, true, rtl.Peek()), paintutil.Color(p.Theme(), bg), tok.Radius.Control)
+			})
+			type minimalFillSnap struct {
+				stamp uint64
+				bits  uint8
+			}
+			paintutil.RepaintOn(func() any {
+				var bits uint8
+				if openReader != nil && openReader.Get() {
+					bits |= 1
 				}
-				return s.Of(
-					s.Radius(tok.Radius.Control),
-					s.Background(bg),
-					s.Hover(s.Background(hoverBg)),
-					s.Pressed(s.Background(pressBg)),
-					s.Disabled(s.Background(s.Transparent)),
-				)
-			}),
-		)
-		attachMinimalOutline(frame, tokens, ro, frame.FocusWithin, dis)
+				if frameHovered.Get() {
+					bits |= 2
+				}
+				if dis.Get() {
+					bits |= 4
+				}
+				if rtl.Get() {
+					bits |= 8
+				}
+				return minimalFillSnap{
+					stamp: paintutil.TokenStamp(tokens.Get()),
+					bits:  bits,
+				}
+			}, frame)
+		} else {
+			frame.Style(
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					open := openReader != nil && openReader.Get()
+					disNow := dis.Get()
+					hovered := frameHovered.Get() && !disNow
+					bg := s.Transparent
+					if open && !disNow {
+						bg = tok.Selection.Surface
+					} else if hovered {
+						bg = tok.Surface.Hover
+					}
+					hoverBg := tok.Surface.Hover
+					pressBg := tok.Surface.Pressed
+					if disNow {
+						hoverBg = s.Transparent
+						pressBg = s.Transparent
+					} else if open {
+						hoverBg = tok.Selection.Surface
+					}
+					return s.Of(
+						s.Radius(tok.Radius.Control),
+						s.Background(bg),
+						s.Hover(s.Background(hoverBg)),
+						s.Pressed(s.Background(pressBg)),
+						s.Disabled(s.Background(s.Transparent)),
+					)
+				}),
+			)
+		}
+		attachMinimalOutline(frame, tokens, ro, frame.FocusWithin, dis, rtl)
 	} else {
 		frame.Style(
 			s.MinWidth(0),
@@ -271,6 +329,37 @@ func mountSelectClear(
 				ro.notifyChange()
 			},
 		)
+		// Distinguish hovering the embedded clear button from hovering the field body.
+		action.Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			disNow := dis.Get() || (ownDis != nil && ownDis())
+			if disNow {
+				return s.Of(
+					s.BorderWidth(theme.BorderWidthBase),
+					s.BorderColor(s.Transparent),
+					s.Background(s.Transparent),
+					s.TextColor(tok.Disabled.Icon),
+					s.Hover(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.TextColor(tok.Disabled.Icon)),
+					s.Pressed(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.TextColor(tok.Disabled.Icon)),
+				)
+			}
+			return s.Of(
+				s.BorderWidth(theme.BorderWidthBase),
+				s.BorderColor(s.Transparent),
+				s.Background(s.Transparent),
+				s.TextColor(tok.Text.Muted),
+				s.Hover(
+					s.Background(tok.Action.GhostPressed),
+					s.BorderColor(tok.Action.GhostBorderHover),
+					s.TextColor(tok.Action.OnGhost),
+				),
+				s.Pressed(
+					s.Background(tok.Action.GhostPressed),
+					s.BorderColor(tok.Action.GhostBorderPressed),
+					s.TextColor(tok.Action.OnGhost),
+				),
+			)
+		}))
 		clearEl = action
 		ui.OnCleanup(func() {
 			if clearEl == action {
@@ -409,28 +498,50 @@ func mountMatchText(
 	readQuery func() searchmatch.Query,
 	readSize func(tok *theme.Tokens) float32,
 	readColor func(tok *theme.Tokens) s.Color,
-	readMatchColor func(tok *theme.Tokens) s.Color,
-	readWeightOnly func() bool,
+	readRowFill func(tok *theme.Tokens) s.Color,
+	readDisabled func() bool,
 	wrap bool,
 	lineHeight float32,
 ) ui.Element {
 	el := ui.Spans(func() []ui.Span {
 		tok := tokens.Get()
-		hlStyle := searchmatch.HighlightDefault
-		if readWeightOnly() {
-			hlStyle = searchmatch.HighlightWeightOnly
+		txt := readText()
+		if txt == "" {
+			return nil
 		}
-		return searchmatch.BuildSpansWithQuery(tok, readText(), readQuery(), searchmatch.Options{
-			Mode:       searchmatch.ModeSubstring,
-			Size:       readSize(tok),
-			Color:      readColor(tok),
-			MatchColor: readMatchColor(tok),
-			Style:      hlStyle,
-		})
+		baseInk := readColor(tok)
+		q := readQuery()
+		if readDisabled() {
+			return searchmatch.BuildSpansWithQuery(tok, txt, q, searchmatch.Options{
+				Mode:       searchmatch.ModeSubstring,
+				Size:       readSize(tok),
+				Color:      baseInk,
+				MatchColor: baseInk,
+				Style:      searchmatch.HighlightWeightOnly,
+			})
+		}
+		var ranges []searchmatch.SpanRange
+		if !q.Empty() {
+			for _, seg := range q.Spans(txt) {
+				if seg.Matched {
+					ranges = append(ranges, searchmatch.SpanRange{Start: seg.Start, End: seg.End})
+				}
+			}
+		}
+		if len(ranges) == 0 {
+			if baseInk.A == 0 {
+				baseInk = tok.Text.Primary
+			}
+			return []ui.Span{{Text: txt, Style: s.TextColor(baseInk)}}
+		}
+		rowBg := selectRowCompositeFill(tok, readRowFill(tok))
+		return searchmatch.SpansForRanges(txt, ranges, *tok, baseInk, rowBg)
 	})
-	var extra [4]s.Attr
+	var extra [5]s.Attr
 	n := 0
 	extra[n] = s.MinWidth(0)
+	n++
+	extra[n] = s.FontSize(func() float32 { return readSize(tokens.Get()) })
 	n++
 	if lineHeight > 0 {
 		extra[n] = s.LineHeight(lineHeight)
@@ -446,12 +557,16 @@ func mountMatchText(
 	return el
 }
 
-func selectRowSupportingInk(tok *theme.Tokens, fill s.Color) s.Color {
+func selectRowCompositeFill(tok *theme.Tokens, fill s.Color) s.Color {
 	overlayCol := paintutil.Color(tok.Native, tok.Surface.Overlay)
 	canvasCol := paintutil.Color(tok.Native, tok.Surface.Canvas)
 	fillCol := paintutil.Color(tok.Native, fill)
 	host := theme.Composite(overlayCol, theme.ContrastPole(canvasCol))
-	bg := theme.Composite(fillCol, host)
+	return theme.Composite(fillCol, host)
+}
+
+func selectRowSupportingInk(tok *theme.Tokens, fill s.Color) s.Color {
+	bg := selectRowCompositeFill(tok, fill)
 	return paintutil.FitInk(
 		paintutil.Color(tok.Native, tok.Text.Secondary),
 		bg,
@@ -603,17 +718,20 @@ func styleSelectOptionRow(
 			}
 		})
 
-		weightOnly := func() bool {
+		rowDisabled := func() bool { return readChoice().Disabled }
+		rowFill := func(tok *theme.Tokens) s.Color {
 			ch := readChoice()
-			return (!multi && readSelected()) || readHighlighted() || ch.Disabled
+			if ch.Disabled {
+				return s.Transparent
+			}
+			rowSel := !multi && readSelected()
+			return tok.InteractiveSurface(rowSel, readHighlighted(), pressedSig.Get())
 		}
 		supportingColor := func(tok *theme.Tokens) s.Color {
 			if readChoice().Disabled {
 				return tok.Disabled.Text
 			}
-			rowSel := !multi && readSelected()
-			fill := tok.InteractiveSurface(rowSel, readHighlighted(), pressedSig.Get())
-			return selectRowSupportingInk(tok, fill)
+			return selectRowSupportingInk(tok, rowFill(tok))
 		}
 		primaryColor := func(tok *theme.Tokens) s.Color {
 			if readChoice().Disabled {
@@ -629,8 +747,8 @@ func styleSelectOptionRow(
 				readQuery,
 				func(tok *theme.Tokens) float32 { return tok.Typography.Body },
 				primaryColor,
-				primaryColor,
-				weightOnly,
+				rowFill,
+				rowDisabled,
 				true,
 				1.5,
 			).AccessHidden(true)
@@ -642,8 +760,8 @@ func styleSelectOptionRow(
 					readQuery,
 					func(tok *theme.Tokens) float32 { return tok.Typography.Caption },
 					supportingColor,
-					primaryColor,
-					weightOnly,
+					rowFill,
+					rowDisabled,
 					true,
 					1.5,
 				).AccessHidden(true)
@@ -657,8 +775,8 @@ func styleSelectOptionRow(
 				readQuery,
 				func(tok *theme.Tokens) float32 { return tok.Typography.Caption },
 				supportingColor,
-				primaryColor,
-				weightOnly,
+				rowFill,
+				rowDisabled,
 				false,
 				0,
 			).Style(s.MaxWidth(s.Percent(35)), s.NoShrink(true)).AccessHidden(true)

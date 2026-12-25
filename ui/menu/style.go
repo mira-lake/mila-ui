@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -190,7 +191,7 @@ func StyleMenuItem(item ui.Element) ui.Element {
 	host := observeMenuTarget(item, true)
 	// Let the native press style follow capture even when the release is
 	// outside. Styling a caller's element must not install input handlers.
-	styleMenuItemReactive(item, host.tokens, host.effDis, nil, nil, nil)
+	styleMenuItemReactive(item, host.tokens, host.effDis, nil, nil, nil, nil)
 	return item
 }
 
@@ -201,7 +202,7 @@ func trackItemPressed(item ui.Element) *ui.Signal[bool] {
 	}
 	alive := true
 	ui.OnCleanup(func() { alive = false })
-	item.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(item, func(ev ui.InputEvent) {
 		if !alive {
 			return
 		}
@@ -224,6 +225,7 @@ func styleMenuItemReactive(
 	tokens ui.Reader[*theme.Tokens],
 	disabled ui.Reader[bool],
 	pressed ui.Reader[bool],
+	subOpen ui.Reader[bool],
 	selection func() (selected, separateFocus bool),
 	extraStyle func(tok *theme.Tokens, res menucore.ItemStyleResult) s.Attr,
 ) {
@@ -259,7 +261,7 @@ func styleMenuItemReactive(
 		if selection != nil && !dis {
 			sel, separateFocus = selection()
 		}
-		hi := item.Focused() && !dis
+		hi := (item.Focused() || readers.Flag(subOpen)) && !dis
 		pr := readers.Flag(pressed) && !dis
 		res := menucore.ResolveItemStyle(&pal, sel, hi, pr, dis)
 

@@ -46,6 +46,9 @@ func (s *SparklineState) samePoints(points []SparklinePoint) bool {
 // leave the previous data and inspection untouched. An empty snapshot clears
 // the sparkline. Repeating a snapshot preserves animation progress.
 func (s *SparklineState) Replace(data SparklineSnapshot) error {
+	if s == nil {
+		return nil
+	}
 	if s.core.Revision() != 0 && s.samePoints(data.Points) {
 		return nil
 	}

@@ -99,7 +99,13 @@ func (m *monitor) details(st *State, available func() bool) {
 				inner.Style(s.Padding(2, theme.SpaceControl, 8))
 			} else {
 				inner.Style(s.Padding(theme.SpaceControl), paintutil.SurfaceSubtle(m.tokens))
-				inner.DrawOver(func(p *ui.Painter, r ui.Rect) { r.H = 1; p.Fill(r, theme.TokensPtrFor(p.Theme()).Border.Subtle, 0) })
+				innerTokens := paintutil.ObserveTheme(inner)
+				paintutil.Bind(func() uint64 { return paintutil.TokenStamp(innerTokens.Get()) }, inner)
+				inner.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					r.H = 1
+					tok := paintutil.PainterTokens(p.Theme(), innerTokens.Peek())
+					p.Fill(r, paintutil.PainterColor(p, tok, tok.Border.Subtle), 0)
+				})
 			}
 			inner.Children(func() {
 				ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1), s.Dynamic(func() s.Attr {

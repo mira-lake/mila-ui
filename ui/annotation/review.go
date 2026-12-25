@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -183,13 +184,18 @@ func mountReviewState(d reviewStateDeps) {
 		doc := d.docMemo.Get()
 		return st.core.ShouldShowReviewNotice(doc.coreDoc())
 	})
+	var cachedNoteIDs *noteIndex
 	noteIDsMemo := ui.NewMemoFunc(func() *noteIndex {
 		_ = versionSig.Get()
 		records := st.core.NoteRecords()
+		if cachedNoteIDs.matchesRecords(records) {
+			return cachedNoteIDs
+		}
 		out := newNoteIndex(len(records))
 		for _, n := range records {
 			out.add(n.ID)
 		}
+		cachedNoteIDs = out
 		return out
 	}, sameNoteIndex)
 	isEmptyMemo := ui.NewMemo(func() bool {
@@ -333,7 +339,7 @@ func mountReviewCard(
 
 	u := st.noteUIFor(noteID)
 	var initialComment string
-	if live, ok := st.core.NoteByID(noteID); ok {
+	if live, _, ok := st.noteLookup(noteID); ok {
 		initialComment = live.Comment
 	}
 	commentSig := st.commentSignalFor(noteID, initialComment)
@@ -377,10 +383,8 @@ func mountReviewCard(
 	})
 	expandedMemo := ui.NewMemo(func() bool {
 		_ = versionSig.Get()
-		for _, rec := range st.core.NoteRecords() {
-			if rec.ID == noteID {
-				return rec.Expanded
-			}
+		if rec, _, ok := st.noteLookup(noteID); ok {
+			return rec.Expanded
 		}
 		return false
 	})
@@ -392,10 +396,8 @@ func mountReviewCard(
 		return !editingMemo.Get()
 	})
 	quoteInfo := func() (full, preview string) {
-		for _, rec := range st.core.NoteRecords() {
-			if rec.ID == noteID {
-				return rec.Quote, rec.Preview
-			}
+		if rec, _, ok := st.noteLookup(noteID); ok {
+			return rec.Quote, rec.Preview
 		}
 		return "", ""
 	}
@@ -701,19 +703,64 @@ func mountReviewCard(
 	})
 }
 
+var emptyNoteIndex = &noteIndex{}
+
 type noteIndex struct {
-	keys []string
-	ids  map[string]uint64
+	rawIDs []uint64
+	keys   []string
+	ids    map[string]uint64
 }
 
 func newNoteIndex(n int) *noteIndex {
-	return &noteIndex{keys: make([]string, 0, n), ids: make(map[string]uint64, n)}
+	if n <= 0 {
+		return emptyNoteIndex
+	}
+	return &noteIndex{
+		rawIDs: make([]uint64, 0, n),
+		keys:   make([]string, 0, n),
+		ids:    make(map[string]uint64, n),
+	}
 }
 
 func (idx *noteIndex) add(id uint64) {
 	key := strconv.FormatUint(id, 10)
+	idx.rawIDs = append(idx.rawIDs, id)
 	idx.keys = append(idx.keys, key)
 	idx.ids[key] = id
 }
 
-func sameNoteIndex(a, b *noteIndex) bool { return slices.Equal(a.keys, b.keys) }
+func (idx *noteIndex) matchesMarkers(records []*annotationcore.NoteRecord, indices []int) bool {
+	if idx == nil {
+		return false
+	}
+	j := 0
+	for _, recIdx := range indices {
+		if recIdx < 0 || recIdx >= len(records) {
+			continue
+		}
+		if j >= len(idx.rawIDs) || idx.rawIDs[j] != records[recIdx].ID {
+			return false
+		}
+		j++
+	}
+	return j == len(idx.rawIDs)
+}
+
+func (idx *noteIndex) matchesRecords(records []*annotationcore.NoteRecord) bool {
+	if idx == nil || len(idx.rawIDs) != len(records) {
+		return false
+	}
+	for i, rec := range records {
+		if idx.rawIDs[i] != rec.ID {
+			return false
+		}
+	}
+	return true
+}
+
+func sameNoteIndex(a, b *noteIndex) bool {
+	if a == b {
+		return true
+	}
+	return slices.Equal(a.keys, b.keys)
+}

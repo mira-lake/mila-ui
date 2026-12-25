@@ -131,10 +131,10 @@ func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, actionHi
 		if bp.Failed > 0 || bp.PendingAsk > 0 {
 			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
 				if bp.Failed > 0 {
-					renderOrchBadge(icons.CircleAlert(), i18n.Text("composerOrchBatchFailed", map[string]any{"count": bp.Failed}), tok.Status.Danger)
+					renderOrchBadge(tok, icons.CircleAlert(), i18n.Text("composerOrchBatchFailed", map[string]any{"count": bp.Failed}), tok.Status.Danger)
 				}
 				if bp.PendingAsk > 0 {
-					renderOrchBadge(icons.Info(), i18n.Text("composerOrchBatchPendingAsk", map[string]any{"count": bp.PendingAsk}), tok.Status.Warning)
+					renderOrchBadge(tok, icons.Info(), i18n.Text("composerOrchBatchPendingAsk", map[string]any{"count": bp.PendingAsk}), tok.Status.Warning)
 				}
 			})
 		}
@@ -197,15 +197,14 @@ func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, actionHi
 			ui.Text(footerTitle).
 				Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0))
 			if actionHint.label != "" {
-				renderOrchBadge(actionHint.icon, actionHint.label, actionHint.tone)
+				renderOrchBadge(tok, actionHint.icon, actionHint.label, actionHint.tone)
 			} else {
-				renderOrchBadge(nil, defaultBadge, defaultBadgeTone)
+				renderOrchBadge(tok, nil, defaultBadge, defaultBadgeTone)
 			}
 		})
 }
 
-func renderOrchBadge(icon *ui.SVG, text string, tone theme.Tone) {
-	tok := *theme.TokensOf().Peek()
+func renderOrchBadge(tok theme.Tokens, icon *ui.SVG, text string, tone theme.Tone) {
 	opts := tag.Options{
 		Tone:       func() tag.Tone { return tag.Neutral },
 		Size:       tag.Micro,

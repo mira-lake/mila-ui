@@ -252,15 +252,6 @@ func selectCombo(
 					}),
 				)
 			}
-			if minimal && !multi {
-				values.Tooltip(func() string {
-					if readQueryText() == "" && !composingSig.Get() {
-						return summaryMemo.Get().value.text
-					}
-					return ""
-				})
-			}
-
 			values.Children(func() {
 				// Selected chips (when Removable) or inline summary text.
 				if removable {
@@ -287,7 +278,7 @@ func selectCombo(
 						if minimal {
 							fontSizeAttr = paintutil.LabelSize(tokens)
 						}
-						ui.Text(func() string { return summaryMemo.Get().value.text }).
+						summaryText := ui.Text(func() string { return summaryMemo.Get().value.text }).
 							Style(
 								fontSizeAttr,
 								s.SingleLine(true),
@@ -309,6 +300,9 @@ func selectCombo(
 								}),
 							).
 							AccessHidden(true)
+						if minimal && !multi {
+							summaryText.TooltipTruncated()
+						}
 					})
 				}
 
@@ -323,7 +317,7 @@ func selectCombo(
 					},
 				})
 				hub := overlay.NewInputHub()
-				ownerBox.ObserveInput(func(ev ui.InputEvent) {
+				mount.ObserveInput(ownerBox, func(ev ui.InputEvent) {
 					hub.Dispatch(ev)
 				})
 				preedit := overlay.TrackPreeditOn(in, hub, nil)
@@ -377,7 +371,7 @@ func selectCombo(
 							return s.Shrink(1)
 						}),
 					)
-					var widthMeasure textmeasure.Single
+					var widthMeasure, floorMeasure textmeasure.Single
 					in.Style(
 						s.Height(24),
 						s.Padding(0),
@@ -390,7 +384,8 @@ func selectCombo(
 							composing := preedit.MarkedReader().Get()
 							if compactEditorMemo.Get() && !composing {
 								widthMeasure = textmeasure.Single{}
-								return s.Of(s.Width(2), s.NoShrink(true))
+								floorMeasure = textmeasure.Single{}
+								return s.Of(s.Width(2), s.NoShrink(true), s.CaretWidth(-1))
 							}
 							q := readQueryText()
 							display := q
@@ -411,9 +406,23 @@ func selectCombo(
 							})
 							target := float32(math.Ceil(float64(tw))) + 2
 							if composing || q != "" || (multi && frame.FocusWithin()) {
-								target = max(float32(math.Ceil(float64(tw)))+6, 72)
+								floor := float32(72)
+								if !multi && openSearch.Get() && hasSelection.Get() {
+									pw := floorMeasure.MeasureIn(c, textmeasure.Key{
+										Font: tok.Typography.UIFont,
+										Size: tok.Typography.Label,
+										Text: summaryMemo.Get().value.text,
+									})
+									summaryFloor := float32(math.Ceil(float64(pw))) + 2
+									if composing {
+										floor = max(floor, summaryFloor)
+									} else {
+										floor = summaryFloor
+									}
+								}
+								target = max(float32(math.Ceil(float64(tw)))+6, floor)
 							}
-							return s.Width(target)
+							return s.Of(s.Width(target), s.CaretWidth(0))
 						}),
 					)
 				} else {

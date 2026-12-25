@@ -97,7 +97,7 @@ func TestCleanupDuringDispatch(t *testing.T) {
 		})
 	})
 	windowsMu.Lock()
-	wo := windows[weak.Make(c)]
+	wo := lookupWindowOwnersLocked(weak.Make(c))
 	ch = wo.inputObservers[leaf]
 	press = wo.pressObservers[host]
 	windowsMu.Unlock()
@@ -157,10 +157,73 @@ func ReleaseHosts(c *ui.Context) []ui.Element {
 	windowsMu.Lock()
 	defer windowsMu.Unlock()
 	var hosts []ui.Element
-	if wo := windows[weak.Make(c)]; wo != nil {
+	if wo := lookupWindowOwnersLocked(weak.Make(c)); wo != nil {
 		for host := range wo.releaseLeaves {
 			hosts = append(hosts, host)
 		}
 	}
 	return hosts
+}
+
+func TestReleaseObserverSurvivesFirstOwner(t *testing.T) {
+	show := ui.NewSignal(true)
+	var button ui.Element
+	var first, second, clicks int
+	tt := newTester(t, func() {
+		button = ui.ButtonBase().Style(s.Size(60, 28))
+		ui.Show(show, func() {
+			ObserveRelease(button, func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerUp {
+					first++
+				}
+			})
+		})
+		ObserveRelease(button, func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerUp {
+				second++
+			}
+		})
+		BindRootGuardedClick(button, nil, func() { clicks++ })
+	})
+	tt.ClickAt(button.Bounds().Center())
+	show.Set(false)
+	tt.Frame()
+	tt.ClickAt(button.Bounds().Center())
+	if first != 1 || second != 2 || clicks != 2 {
+		t.Fatalf("release counts = (%d, %d), clicks = %d", first, second, clicks)
+	}
+}
+
+func TestObserveInputFollowsEachScope(t *testing.T) {
+	show := ui.NewSignal(true)
+	var button ui.Element
+	var calls string
+	var releases, clicks int
+	tt := newTester(t, func() {
+		button = ui.ButtonBase().Style(s.Size(60, 28))
+		listen := func(name string) {
+			ObserveInput(button, func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerDown {
+					calls += name
+				}
+			})
+		}
+		ui.Show(show, func() { listen("a") })
+		listen("b")
+		ObserveRelease(button, func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerUp {
+				releases++
+			}
+		})
+		BindGuardedClick(button, nil, func() { clicks++ })
+	})
+	for i, want := range []string{"ab", "b", "ba", "b"} {
+		show.Set(i%2 == 0)
+		tt.Frame()
+		calls = ""
+		tt.ClickAt(button.Bounds().Center())
+		if calls != want || releases != i+1 || clicks != i+1 {
+			t.Fatalf("click %d: listeners %q, releases %d, clicks %d, want %q, %d, %d", i+1, calls, releases, clicks, want, i+1, i+1)
+		}
+	}
 }

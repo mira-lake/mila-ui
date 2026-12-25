@@ -140,8 +140,11 @@ func localChecked(readItem func() Item) *ui.Signal[bool] {
 }
 
 func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() Item, onAction func(string), disabled func() bool, pressed, checked *ui.Signal[bool]) {
-	var primary, awaitingRelease, pressCanceled, blockClick bool
-	elem.ObserveInput(func(ev ui.InputEvent) {
+	var (
+		primary, awaitingRelease, pressCanceled, blockClick bool
+		blockGen                                            uint64
+	)
+	mount.ObserveInput(elem, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button == 0 {
@@ -155,9 +158,10 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 		case ui.InputKeyDown:
 			pressCanceled = false
 			blockClick = false
+			blockGen++
 		}
 	})
-	elem.OnPress(func(down bool) {
+	mount.ObservePress(elem, func(down bool) {
 		if !down && awaitingRelease {
 			pressCanceled = true
 			primary = false
@@ -169,6 +173,7 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 		switch ev.Kind {
 		case ui.PointerPress:
 			blockClick = false
+			blockGen++
 			pressCanceled = false
 			primary = ev.Button == 0 && !disabled()
 			pressed.Set(primary)
@@ -176,8 +181,10 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 			if ev.Button == 0 {
 				if !primary || pressCanceled || awaitingRelease || disabled() {
 					blockClick = true
+					blockGen++
+					gen := blockGen
 					c.Post(func() {
-						if *alive {
+						if *alive && blockGen == gen {
 							blockClick = false
 						}
 					})
@@ -192,6 +199,7 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 			awaitingRelease = false
 			pressCanceled = false
 			blockClick = false
+			blockGen++
 			pressed.Set(false)
 		}
 	})
@@ -226,7 +234,7 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 // open signal is consumed, including a release captured from another trigger.
 func guardMenuTrigger(trig ui.Element, canOpen func() bool, block func()) {
 	var primary, awaitingRelease, pressCanceled bool
-	trig.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(trig, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button == 0 {
@@ -241,7 +249,7 @@ func guardMenuTrigger(trig ui.Element, canOpen func() bool, block func()) {
 			pressCanceled = false
 		}
 	})
-	trig.OnPress(func(down bool) {
+	mount.ObservePress(trig, func(down bool) {
 		if !down && awaitingRelease {
 			pressCanceled = true
 			primary = false

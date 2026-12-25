@@ -961,9 +961,6 @@ func FuzzExpandableAndDiffStatsMath(f *testing.F) {
 		// Independent finite-positive oracle.
 		validW := !math.IsNaN(float64(w)) && !math.IsInf(float64(w), 0) && w > 0
 		validEW := !math.IsNaN(float64(ew)) && !math.IsInf(float64(ew), 0) && ew > 0
-		if IsValidWidth(w) != validW {
-			t.Fatalf("IsValidWidth(%v) = %v, want %v", w, IsValidWidth(w), validW)
-		}
 		ceiled := CeilNonNegWidth(w)
 		if !validW {
 			if ceiled != 0 {

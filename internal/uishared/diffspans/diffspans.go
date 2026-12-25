@@ -101,12 +101,6 @@ func usesLineBackground(text string) bool {
 	return false
 }
 
-// isWhitespaceOnly reports whether text contains only ASCII whitespace and
-// line-break bytes.
-func isWhitespaceOnly(text string) bool {
-	return strings.Trim(text, " \t\r\n") == ""
-}
-
 // FormatWhitespace turns ASCII whitespace and line-break runs into visible
 // markers (· space, → tab, ⏎ line break). When inserted is true, line breaks
 // retain a trailing LF so subsequent text wraps to the next line.

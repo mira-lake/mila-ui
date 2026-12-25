@@ -260,7 +260,11 @@ func mountPanelOverlay(
 	overlay.Owner(overlayKey, func(layer ui.Element) {
 		// Re-verify owner, active anchor zero-frame availability, and session
 		// before any overlay input reaches built-in or host-supplied controls.
-		layer.ObserveInput(func(ev ui.InputEvent) {
+		// Snapshot the active session on primary InputPointerDown before focus
+		// blurs any in-panel helper that may synchronously replace the draft.
+		var backdropPress backdropPressSnap
+		var backdropPressSeq uint64
+		mount.ObserveInput(layer, func(ev ui.InputEvent) {
 			switch ev.Kind {
 			case ui.InputKeyDown:
 				// Let layer.OnKey handle Escape so it consumes the key and
@@ -273,7 +277,36 @@ func mountPanelOverlay(
 						finishExit(session.openGen)
 					}
 				}
-			case ui.InputPointerDown, ui.InputPointerUp, ui.InputText, ui.InputCommand:
+			case ui.InputPointerDown:
+				backdropPressSeq++
+				if ev.Button == 0 {
+					backdropPress.gen, backdropPress.epoch, _ = currentSession()
+					backdropPress.valid = true
+				} else {
+					backdropPress.valid = false
+				}
+				if isUnavailableNow() {
+					if !st.core.IsOpen() || !st.core.MatchesGeneration(session.openGen) {
+						finishExit(session.openGen)
+					}
+				}
+			case ui.InputPointerUp:
+				if ev.Canceled {
+					backdropPress.valid = false
+				} else if ev.Button == 0 && backdropPress.valid {
+					seq := backdropPressSeq
+					c.Post(func() {
+						if alive && backdropPressSeq == seq {
+							backdropPress.valid = false
+						}
+					})
+				}
+				if isUnavailableNow() {
+					if !st.core.IsOpen() || !st.core.MatchesGeneration(session.openGen) {
+						finishExit(session.openGen)
+					}
+				}
+			case ui.InputText, ui.InputCommand:
 				if isUnavailableNow() {
 					if !st.core.IsOpen() || !st.core.MatchesGeneration(session.openGen) {
 						finishExit(session.openGen)
@@ -327,7 +360,7 @@ func mountPanelOverlay(
 				})
 			}
 
-			attachGuardedClick(back, isUnavailableNow, currentSession, false, nil, dismiss)
+			attachGuardedBackdropClick(back, isUnavailableNow, currentSession, &backdropPress, dismiss)
 
 			// Escape key handler on the overlay layer (fires when focus is on a
 			// helper/button or Panel body; inside TextPanel's editor, OnTextKey

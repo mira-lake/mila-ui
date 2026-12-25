@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -39,6 +40,27 @@ type listSnap struct {
 }
 
 var (
+	listContainerBase      s.Attr
+	rowOuterBase           s.Attr
+	rowCardBase            s.Attr
+	rowThumbBoxBase        s.Attr
+	rowIconBoxBase         s.Attr
+	rowCopyBase            s.Attr
+	rowNameBase            s.Attr
+	rowMetaBase            s.Attr
+	rowSizeBase            s.Attr
+	rowDotBase             s.Attr
+	rowUploadingBase       s.Attr
+	rowUploadedBase        s.Attr
+	rowFailedBase          s.Attr
+	rowCaptionEllipsisBase s.Attr
+	rowFailedReasonBase    s.Attr
+	rowProgressWrapBase    s.Attr
+	rowProgressTrackBase   s.Attr
+	rowActionsBase         s.Attr
+)
+
+func initRowStyles() {
 	listContainerBase = s.Of(
 		s.Width(s.Fill),
 		s.MinWidth(0),
@@ -93,7 +115,7 @@ var (
 		s.NoShrink(true),
 		s.SingleLine(true),
 	)
-	rowDotBase       = s.Of(s.NoShrink(true))
+	rowDotBase = s.Of(s.NoShrink(true))
 	rowUploadingBase = s.Of(
 		s.FontFeatures("tnum"),
 		s.SingleLine(true),
@@ -139,7 +161,7 @@ var (
 		s.Align(s.Center),
 		s.Gap(theme.SpaceTight),
 	)
-)
+}
 
 // FileIcon returns the semantic icon SVG corresponding to name and mimeType.
 func FileIcon(name, mimeType string) *ui.SVG {
@@ -315,7 +337,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 
 	// Progress smoothing & retry reset without remounting the row or losing focus,
 	// gated by per-row visibility so offscreen progress updates jump silently.
-	initPct := dropzonecore.ClampPercent(initRow.progress)
+	initPct := kernelbase.Clamp32(initRow.progress, 0, 100)
 	progressAnim := ui.NewAnimated(initPct, smoothSpring)
 	filled100 := ui.NewSignal(initRow.status != dropzonecore.StatusUploading).OwnedWrite()
 	lastAttempt := initRow.attemptSeq
@@ -332,7 +354,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 		}
 	}, func(nextVal, _ any) {
 		next := nextVal.(progressWatchKey)
-		pct := dropzonecore.ClampPercent(math.Float32frombits(next.progressBits))
+		pct := kernelbase.Clamp32(math.Float32frombits(next.progressBits), 0, 100)
 		if !progressInit {
 			progressInit = true
 			lastAttempt = next.attemptSeq
@@ -501,7 +523,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 
 						ui.Show(func() bool { return displayPhase() == dropzonecore.StatusUploading }, func() {
 							ui.Text(func() string {
-								pctInt := int(math.Round(float64(dropzonecore.ClampPercent(progressAnim.Get()))))
+								pctInt := int(math.Round(float64(kernelbase.Clamp32(progressAnim.Get(), 0, 100))))
 								return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "dropzoneUploading", map[string]any{"percent": pctInt})
 							}).Style(
 								rowUploadingBase,
@@ -554,7 +576,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 				ui.Show(func() bool { return displayPhase() == dropzonecore.StatusUploading }, func() {
 					ui.Box().BaseStyle(rowProgressWrapBase).Children(func() {
 						pctNow := func() float64 {
-							return math.Round(float64(dropzonecore.ClampPercent(progressAnim.Get())))
+							return math.Round(float64(kernelbase.Clamp32(progressAnim.Get(), 0, 100)))
 						}
 						track := ui.Row().BaseStyle(rowProgressTrackBase).
 							Style(s.Background(func() s.Color { return v.tokReader.Get().Border.Control })).
@@ -581,7 +603,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 						})
 
 						track.Draw(func(pt *ui.Painter, r ui.Rect) {
-							pct := dropzonecore.ClampPercent(progressAnim.Peek())
+							pct := kernelbase.Clamp32(progressAnim.Peek(), 0, 100)
 							if pct <= 0 || r.W <= 0 || r.H <= 0 {
 								return
 							}
@@ -599,6 +621,24 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 			})
 
 			// Row actions: optional Retry + Remove.
+			bindRowAction := func(btn ui.Element, run func()) {
+				blocked := mount.GuardTargetRelease(btn, func() func() bool {
+					if v.state == nil {
+						return readers.False
+					}
+					pressEpoch := v.state.core.Epoch()
+					return func() bool {
+						return v.state != nil && v.state.core.Epoch() == pressEpoch
+					}
+				})
+				btn.OnClick(func() {
+					if blocked() {
+						return
+					}
+					run()
+				})
+			}
+
 			ui.Row().BaseStyle(rowActionsBase).Children(func() {
 				ui.Show(func() bool {
 					r := rowMemo.Get()
@@ -619,7 +659,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 							},
 							Icon: icons.RotateCw,
 						}).Style(s.Size(30, 30)).Label(retryAria)
-						mount.BindGuardedClick(rb, nil, func() {
+						bindRowAction(rb, func() {
 							v.retryItem(itemID)
 						})
 						v.retrySlots.Bind(itemID, rb)
@@ -631,7 +671,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 							},
 							Icon: icons.RotateCw,
 						}).Style(s.Height(30)).Label(retryAria).Tooltip(retryLabel)
-						mount.BindGuardedClick(rb, nil, func() {
+						bindRowAction(rb, func() {
 							v.retryItem(itemID)
 						})
 						v.retrySlots.Bind(itemID, rb)
@@ -648,7 +688,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 				}).Style(s.Size(32, 32)).Label(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "dropzoneRemoveFile", map[string]any{"name": rowMemo.Get().name})
 				})
-				mount.BindGuardedClick(xb, nil, func() {
+				bindRowAction(xb, func() {
 					v.removeItem(itemID)
 				})
 				v.removeSlots.Bind(itemID, xb)

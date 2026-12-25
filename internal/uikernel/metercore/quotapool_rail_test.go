@@ -256,3 +256,10 @@ func TestRailIdentitySelectionPopoverAndBottomAlign(t *testing.T) {
 		t.Fatal("RailItemTargetX mismatch")
 	}
 }
+
+func TestSampleArcCapsExcessiveSpan(t *testing.T) {
+	pts := metercore.SampleArc(nil, 20, 20, 14, 0, 100*2*math.Pi, false)
+	if len(pts) < 2 || len(pts) > 97 {
+		t.Fatalf("SampleArc with 100-turn span returned %d points, want bounded <= 97", len(pts))
+	}
+}

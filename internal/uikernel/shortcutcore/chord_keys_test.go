@@ -355,3 +355,29 @@ func TestHotPathZeroAllocations(t *testing.T) {
 	assertZeroAllocs("AppendKeyCaps", func() { _ = AppendKeyCaps(capBuf[:0], target, ModCtrl, true, PlatformMac, macWeb) })
 	assertZeroAllocs("ScopesCollide", func() { _ = ScopesCollide("editorFocus", "EDITORFOCUS") })
 }
+
+func TestUnknownModsRejectedByEventChordMatchAndRawKey(t *testing.T) {
+	ev := InputEvent{
+		Kind:        InputKeyDown,
+		Mods:        ModCtrl,
+		Key:         keyK,
+		UnknownMods: true,
+	}
+	if ch, ok := EventChord(ev); ok {
+		t.Fatalf("EventChord accepted UnknownMods event: %+v", ch)
+	}
+	if MatchEvent(ev, NewChord(ModCtrl, keyK)) {
+		t.Fatal("MatchEvent accepted UnknownMods event")
+	}
+	var r Recorder
+	r.recording = true
+	rawEv := InputEvent{
+		Kind:        InputKeyDown,
+		Mods:        ModCtrl,
+		Code:        codeKeyK,
+		UnknownMods: true,
+	}
+	if r.HandleRawKey(rawEv) {
+		t.Fatal("HandleRawKey accepted UnknownMods event")
+	}
+}

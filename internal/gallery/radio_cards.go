@@ -85,25 +85,55 @@ func radioOptions(index int, d *radioCardDemo, locale string) []radiocard.Option
 
 func radioLayoutPreview(id string) {
 	// Host-owned noninteractive layout samples, composed from native boxes.
-
+	tokens := theme.TokensOf()
 	count := 3
 	if id == "compact" {
 		count = 5
 	} else if id == "focus" {
 		count = 2
 	}
-	ui.Row().Style(style.Width(style.Fill), style.Height(88), style.Radius(6), style.Overflow(style.Clip), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface)).Children(func() {
+	ui.Row().Style(
+		style.Width(style.Fill),
+		style.Height(88),
+		style.Radius(func() float32 { return tokens.Get().Radius.Small }),
+		style.Overflow(style.Clip),
+		style.BorderWidth(1),
+		style.BorderColor(func() style.Color { return tokens.Get().Border.Subtle }),
+		style.Background(func() style.Color { return tokens.Get().Surface.Canvas }),
+	).Children(func() {
 		if id != "focus" {
-			ui.Box().Style(style.Width(style.Percent(24)), style.Height(style.Percent(100)), style.Background(style.Palette.TextMuted.Alpha(.1)))
+			ui.Box().Style(
+				style.Width(style.Percent(24)),
+				style.Height(style.Percent(100)),
+				style.Dynamic(func() style.Attr {
+					tok := tokens.Get()
+					divider := tok.Border.Hairline
+					if tok.Surface.Base == tok.Surface.Canvas {
+						divider = tok.Border.Subtle
+					}
+					return style.Of(
+						style.Background(tok.Surface.Base),
+						style.BorderWidth(0, 1, 0, 0),
+						style.BorderColor(divider),
+					)
+				}),
+			)
 		}
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(10), style.Gap(6)).Children(func() {
 			for i := range count {
-				color := style.Palette.TextMuted.Alpha(.2)
-				if i == 0 {
-					color = style.Palette.Accent.Alpha(.5)
-				}
-
-				ui.Box().Style(style.Width(style.Fill), style.Height(8), style.Radius(2), style.Background(color))
+				header := i == 0
+				ui.Box().Style(
+					style.Width(style.Fill),
+					style.Height(8),
+					style.Radius(func() float32 { return min(tokens.Get().Radius.Small, float32(2)) }),
+					style.Background(func() style.Color {
+						tok := tokens.Get()
+						if header {
+							return tok.Action.Primary
+						}
+						return tok.Border.Base
+					}),
+				)
 			}
 		})
 	})

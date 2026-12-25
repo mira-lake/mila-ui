@@ -10,20 +10,23 @@ import (
 var segmentedSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSlow, Bounce: .08}}
 
 type thumbMotion struct {
-	group        ui.Element
-	canvas       ui.Element
-	slots        map[string]ui.Element
-	animX        *ui.Animated
-	animY        *ui.Animated
-	animW        *ui.Animated
-	animH        *ui.Animated
-	hasPos       bool
-	animsSynced  bool
-	animating    bool
-	suppressTick bool
-	pendingPaint bool
-	lastID       string
-	lastRect     ui.Rect
+	group          ui.Element
+	canvas         ui.Element
+	slots          map[string]ui.Element
+	animX          *ui.Animated
+	animY          *ui.Animated
+	animW          *ui.Animated
+	animH          *ui.Animated
+	hasPos         bool
+	animsSynced    bool
+	animating      bool
+	pendingPaint   bool
+	pendingStop    bool
+	pendingSnap    bool
+	pendingTarget  ui.Rect
+	paintedSettled bool
+	lastID         string
+	lastRect       ui.Rect
 }
 
 func newThumbMotion(group ui.Element, slots map[string]ui.Element) *thumbMotion {
@@ -59,28 +62,51 @@ func (m *thumbMotion) targetRect(id string) (ui.Rect, bool) {
 }
 
 func (m *thumbMotion) snapValues(r ui.Rect) {
-	m.suppressTick = true
+	m.pendingStop = false
+	m.pendingSnap = false
+	m.animating = false
 	snapAnimated(m.animX, r.X)
 	snapAnimated(m.animY, r.Y)
 	snapAnimated(m.animW, r.W)
 	snapAnimated(m.animH, r.H)
-	m.suppressTick = false
 	m.animsSynced = true
-	m.animating = false
 	m.lastRect = r
 }
 
 func (m *thumbMotion) stopNow() {
-	m.suppressTick = true
+	m.pendingStop = false
+	m.pendingSnap = false
+	m.animating = false
 	m.animX.Stop()
 	m.animY.Stop()
 	m.animW.Stop()
 	m.animH.Stop()
-	m.suppressTick = false
-	m.animating = false
+}
+
+func (m *thumbMotion) markPendingStop(snap bool, target ui.Rect) {
+	m.pendingStop = true
+	m.pendingSnap = snap
+	m.pendingTarget = target
+}
+
+func (m *thumbMotion) flushPendingStop() {
+	if !m.pendingStop {
+		return
+	}
+	snap, target := m.pendingSnap, m.pendingTarget
+	m.pendingStop = false
+	m.pendingSnap = false
+	if snap {
+		m.snapValues(target)
+	} else {
+		m.stopNow()
+	}
 }
 
 func (m *thumbMotion) animateTo(from, to ui.Rect) {
+	m.pendingStop = false
+	m.pendingSnap = false
+	m.paintedSettled = false
 	if !m.animsSynced {
 		m.snapValues(from)
 	}
@@ -102,6 +128,7 @@ func (m *thumbMotion) watch(
 	selection segmentSelection,
 	stillReader ui.Reader[bool],
 	groupDisabled ui.Reader[bool],
+	groupSize ui.Reader[ui.Size],
 	tokens ui.Reader[*theme.Tokens],
 	thumbDimmed ui.Reader[bool],
 	optTable *ui.Memo[*optionLookup],
@@ -121,7 +148,11 @@ func (m *thumbMotion) watch(
 			settled: m.animX.Settled() && m.animY.Settled() && m.animW.Settled() && m.animH.Settled(),
 		}
 	}, func(nextRaw, prevRaw any) {
-		if prevRaw == nil || m.suppressTick {
+		if prevRaw == nil || !m.animating {
+			return
+		}
+		if m.pendingStop {
+			m.flushPendingStop()
 			return
 		}
 		if nextRaw.(thumbPose).settled {
@@ -129,6 +160,13 @@ func (m *thumbMotion) watch(
 		}
 		if m.canvas.Valid() {
 			m.canvas.Repaint()
+		}
+	})
+
+	// Flush paint-detected resize/collapse stops in afterPresent before needsFrame.
+	readers.WatchChange(func() any { return groupSize.Get() }, func() {
+		if m.pendingStop {
+			m.flushPendingStop()
 		}
 	})
 
@@ -156,23 +194,29 @@ func (m *thumbMotion) watch(
 			m.lastID = next.selID
 			return
 		}
-		visualChanged := next.tokStamp != prev.tokStamp || next.dim != prev.dim || next.optGen != prev.optGen
-		m.reconcile(c, inView, next.selID, next.still || groupDisabled.Peek(), visualChanged)
+		optChanged := next.optGen != prev.optGen
+		visualChanged := next.tokStamp != prev.tokStamp || next.dim != prev.dim || optChanged
+		m.reconcile(c, inView, next.selID, next.still || groupDisabled.Peek(), visualChanged, optChanged)
 	})
 }
 
-func (m *thumbMotion) reconcile(c *ui.Context, inView ui.Reader[bool], selID string, stillNow, visualChanged bool) {
+func (m *thumbMotion) reconcile(c *ui.Context, inView ui.Reader[bool], selID string, stillNow, visualChanged, optChanged bool) {
 	target, hasTarget := m.targetRect(selID)
 
 	if stillNow {
-		if m.animating {
+		if m.animating || m.pendingStop {
+			alreadyPainted := m.paintedSettled && selID == m.lastID && !visualChanged
+			m.paintedSettled = false
 			if hasTarget {
 				m.snapValues(target)
 			} else {
 				m.stopNow()
 			}
-			m.repaintOrDefer(c, inView)
+			if !alreadyPainted {
+				m.repaintOrDefer(c, inView)
+			}
 		} else if selID != m.lastID || visualChanged {
+			m.paintedSettled = false
 			if hasTarget {
 				m.lastRect = target
 			}
@@ -181,6 +225,10 @@ func (m *thumbMotion) reconcile(c *ui.Context, inView ui.Reader[bool], selID str
 		}
 		m.lastID = selID
 		return
+	}
+
+	if m.pendingStop {
+		m.flushPendingStop()
 	}
 
 	// Flush deferred resting repaint when returning from hidden/offscreen state.
@@ -223,6 +271,18 @@ func (m *thumbMotion) reconcile(c *ui.Context, inView ui.Reader[bool], selID str
 		return
 	}
 
+	if m.animating && (!hasTarget || optChanged) {
+		m.stopNow()
+		if !hasTarget {
+			m.hasPos = false
+		}
+		m.animsSynced = false
+		if m.canvas.Valid() {
+			m.canvas.Repaint()
+		}
+		return
+	}
+
 	if visualChanged && m.canvas.Valid() {
 		m.canvas.Repaint()
 	}
@@ -250,11 +310,12 @@ func (m *thumbMotion) paintThumb(
 	stillNow = stillNow || p.Disabled()
 	dimmed = dimmed || p.Disabled()
 	m.pendingPaint = false
+	m.paintedSettled = false
 
 	target, hasTarget := m.targetRect(curID)
 	if !hasTarget {
 		if m.animating {
-			m.stopNow()
+			m.markPendingStop(false, ui.Rect{})
 		}
 		m.hasPos = false
 		m.animsSynced = false
@@ -263,11 +324,12 @@ func (m *thumbMotion) paintThumb(
 
 	if stillNow {
 		if m.animating {
-			m.snapValues(target)
+			m.paintedSettled = true
+			m.markPendingStop(true, target)
 		} else {
-			m.lastRect = target
 			m.animsSynced = false
 		}
+		m.lastRect = target
 		m.hasPos = true
 		m.lastID = curID
 		paintThumbBox(p, ui.Rect{X: r.X + target.X, Y: r.Y + target.Y, W: target.W, H: target.H}, radius, tok, dimmed)
@@ -285,14 +347,19 @@ func (m *thumbMotion) paintThumb(
 
 	if m.animating {
 		if target != m.lastRect {
-			m.snapValues(target)
+			m.lastRect = target
 			m.lastID = curID
+			m.animsSynced = false
+			m.paintedSettled = true
+			m.markPendingStop(true, target)
 			paintThumbBox(p, ui.Rect{X: r.X + target.X, Y: r.Y + target.Y, W: target.W, H: target.H}, radius, tok, dimmed)
 			return
 		}
 		ax, ay, aw, ah := m.animX.Peek(), m.animY.Peek(), m.animW.Peek(), m.animH.Peek()
 		if aw <= 0 || ah <= 0 {
-			m.snapValues(target)
+			m.animsSynced = false
+			m.paintedSettled = true
+			m.markPendingStop(true, target)
 			paintThumbBox(p, ui.Rect{X: r.X + target.X, Y: r.Y + target.Y, W: target.W, H: target.H}, radius, tok, dimmed)
 			return
 		}

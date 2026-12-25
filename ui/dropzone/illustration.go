@@ -12,13 +12,22 @@ import (
 )
 
 var (
+	illSlotBase        s.Attr
+	illSpacerBase      s.Attr
+	illStageBase       s.Attr
+	illSheetBase       s.Attr
+	illFrontSheetExtra s.Attr
+	illArrowBoxBase    s.Attr
+)
+
+func initIllustrationStyles() {
 	illSlotBase = s.Of(
 		s.Align(s.Center),
 		s.Overflow(s.Clip),
 	)
 	illSpacerBase = s.Of(s.Height(10))
-	illStageBase  = s.Of(s.Size(76, 44))
-	illSheetBase  = s.Of(
+	illStageBase = s.Of(s.Size(76, 44))
+	illSheetBase = s.Of(
 		s.Attach(s.AnchorTop, s.AnchorTop),
 		s.Size(36, 44),
 		s.BorderWidth(1),
@@ -34,7 +43,7 @@ var (
 		s.Align(s.Center),
 		s.Justify(s.Center),
 	)
-)
+}
 
 type sheetPoseTargets struct {
 	rot float32

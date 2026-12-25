@@ -238,6 +238,8 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 
 	rowHoveredSig := ui.NewSignal(false).OwnedWrite()
 
+	needHiddenCheck := ui.NewSignal(false)
+
 	root.Children(func() {
 		groupRow = ui.Row().
 			Style(
@@ -270,7 +272,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 		// Keep the primary press with its original field or action, including
 		// the confirmation button that retains the editor's focus.
 		var secondaryPress bool
-		groupRow.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(groupRow, func(ev ui.InputEvent) {
 			switch ev.Kind {
 			case ui.InputPointerDown:
 				secondaryPress = ev.Button != 0
@@ -680,19 +682,35 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 				Style(paintutil.DangerCaption(activeTok)).
 				Role(ui.RoleAlert)
 		})
+
+		ui.Show(needHiddenCheck.Get, func() {
+			step := 0
+			ui.OnFrame(func(_ ui.Frame) bool {
+				if !alive || !st.editing {
+					needHiddenCheck.Set(false)
+					return false
+				}
+				if step == 0 {
+					step = 1
+					return true
+				}
+				needHiddenCheck.Set(false)
+				if !inView.Peek() {
+					st.retire()
+				}
+				return false
+			})
+		})
 	})
 
 	// Reactive coordinator: synchronize external source (including same-batch
 	// host rejection restoring a prior value), availability retirement, focus
 	// delivery, and blur cancellation.
-	var hiddenCheck *ui.FrameLoop
 	stopHiddenCheck := func() {
-		if hiddenCheck != nil {
-			hiddenCheck.Stop()
-			hiddenCheck = nil
+		if needHiddenCheck.Peek() {
+			needHiddenCheck.Set(false)
 		}
 	}
-	ui.OnCleanup(stopHiddenCheck)
 
 	var (
 		nextSrc         Source
@@ -740,21 +758,8 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 				stopHiddenCheck()
 				st.retire()
 				return
-			} else if hiddenCheck == nil {
-				var loop *ui.FrameLoop
-				loop = ui.OnFrame(func(_ ui.Frame) bool {
-					if hiddenCheck == loop {
-						hiddenCheck = nil
-					}
-					if !alive || !st.editing {
-						return false
-					}
-					if !inView.Peek() {
-						st.retire()
-					}
-					return false
-				})
-				hiddenCheck = loop
+			} else if !needHiddenCheck.Peek() {
+				needHiddenCheck.Set(true)
 			}
 		} else {
 			stopHiddenCheck()

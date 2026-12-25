@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -175,7 +176,7 @@ func TestTableValueBarsRouteCatalogLocaleAndUsageCode(t *testing.T) {
 			t.Fatalf("copyable usage still references undefined helper %q:\n%s", forbidden, code)
 		}
 	}
-	if n := strings.Count(code, "RowIndex:    positions.Get()[row.ID]"); n != 3 {
+	if n := strings.Count(code, "RowIndex:    positions.Peek()[row.ID]"); n != 3 {
 		t.Fatalf("expected three metrics sharing one row index, got %d", n)
 	}
 
@@ -273,5 +274,285 @@ func TestTableValueBarReplayUsesVisibleSortOrder(t *testing.T) {
 	tt.Advance(3 * time.Second)
 	if !slices.Equal(pixels(second), settledSecond) || tt.Stats().Made != before.Made || tt.Timers() != 0 {
 		t.Fatal("ranking replay did not settle on the same mounted rows")
+	}
+}
+
+func TestTableValueBarCostCellRTLAlignmentAndZeroDrawWork(t *testing.T) {
+	inkSpanX := func(tt *ui.Tester) (minX, maxX int) {
+		img := tt.Image()
+		bg := img.RGBAAt(img.Bounds().Dx()/2, 0)
+		minX, maxX = img.Bounds().Max.X, -1
+		for y := img.Bounds().Min.Y; y < img.Bounds().Max.Y; y++ {
+			for x := img.Bounds().Min.X; x < img.Bounds().Max.X; x++ {
+				if img.RGBAAt(x, y) != bg {
+					if x < minX {
+						minX = x
+					}
+					if x > maxX {
+						maxX = x
+					}
+				}
+			}
+		}
+		return minX, maxX
+	}
+
+	measureSpan := func(cost float64, hasOverride bool, dirOverride ui.Direction, windowRTL bool) (int, int) {
+		gen := ui.NewSignal("g0")
+		tt := newGalleryTester(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			box := ui.Box().Style(style.Width(200), style.Height(30))
+			if hasOverride {
+				box.Direction(dirOverride)
+			}
+			box.Children(func() {
+				renderValueBarCostCell(cost, true, table.ValueBarEntranceOptions{EntranceKey: gen.Get})
+			})
+		}, 200, 30, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		if windowRTL {
+			tt.SetDirection(ui.RightToLeft)
+		}
+		tt.Frame()
+		return inkSpanX(tt)
+	}
+
+	cases := []struct {
+		name        string
+		hasOverride bool
+		dirOverride ui.Direction
+		windowRTL   bool
+		expectLeft  bool
+	}{
+		{name: "ltr", expectLeft: false},
+		{name: "window-rtl", windowRTL: true, expectLeft: true},
+		{name: "subtree-rtl", hasOverride: true, dirOverride: ui.RightToLeft, expectLeft: true},
+		{name: "subtree-ltr-in-rtl", hasOverride: true, dirOverride: ui.LeftToRight, windowRTL: true, expectLeft: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			zMin, zMax := measureSpan(0, tc.hasOverride, tc.dirOverride, tc.windowRTL)
+			cMin, cMax := measureSpan(4.82, tc.hasOverride, tc.dirOverride, tc.windowRTL)
+			if cMax < cMin || zMax < zMin {
+				t.Fatalf("missing painted ink: zero=[%d..%d] cost=[%d..%d]", zMin, zMax, cMin, cMax)
+			}
+			if tc.expectLeft {
+				if cMax >= 100 {
+					t.Errorf("RTL cost cell painted on right half [%d..%d], want aligned near left edge like zero [%d..%d]", cMin, cMax, zMin, zMax)
+				}
+			} else if cMin <= 100 {
+				t.Errorf("LTR cost cell painted on left half [%d..%d], want aligned near right edge like zero [%d..%d]", cMin, cMax, zMin, zMax)
+			}
+			if math.Abs(float64(cMin-zMin)) > 2 || math.Abs(float64(cMax-zMax)) > 2 {
+				t.Errorf("cost cell span [%d..%d] drifted from zero cell span [%d..%d]", cMin, cMax, zMin, zMax)
+			}
+		})
+	}
+
+	t.Run("dynamic-direction-and-zero-draw-work", func(t *testing.T) {
+		var bareCell ui.Element
+		bareTT := newGalleryTester(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			ui.Box().Style(style.Width(200), style.Height(30)).Children(func() {
+				bareCell = ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
+			})
+		}, 200, 30, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		bareTT.SetDirection(ui.RightToLeft)
+		bareTT.Frame()
+		baseAllocs := testing.AllocsPerRun(20, func() {
+			bareCell.Repaint()
+			bareTT.Frame()
+		})
+
+		gen := ui.NewSignal("g0")
+		var cell ui.Element
+		tt := newGalleryTester(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			ui.Box().Style(style.Width(200), style.Height(30)).Children(func() {
+				cell = renderValueBarCostCell(64.20, true, table.ValueBarEntranceOptions{EntranceKey: gen.Get})
+			})
+		}, 200, 30, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+
+		ltrMin, ltrMax := inkSpanX(tt)
+		if ltrMin <= 100 {
+			t.Fatalf("initial LTR span = [%d..%d], want right half", ltrMin, ltrMax)
+		}
+		beforeLTR := tt.Stats()
+		ltrAllocs := testing.AllocsPerRun(20, func() {
+			cell.Repaint()
+			tt.Frame()
+		})
+		afterLTR := tt.Stats()
+		if afterLTR.Painted <= beforeLTR.Painted {
+			t.Fatal("LTR cell.Repaint did not repaint cost cell")
+		}
+		if afterLTR.Made != beforeLTR.Made || afterLTR.Measured != beforeLTR.Measured || afterLTR.Arranged != beforeLTR.Arranged ||
+			afterLTR.Shaped != beforeLTR.Shaped || afterLTR.Bindings != beforeLTR.Bindings {
+			t.Fatalf("LTR cost cell repaint did extra work: made=%d measured=%d arranged=%d shaped=%d bindings=%d",
+				afterLTR.Made-beforeLTR.Made, afterLTR.Measured-beforeLTR.Measured, afterLTR.Arranged-beforeLTR.Arranged,
+				afterLTR.Shaped-beforeLTR.Shaped, afterLTR.Bindings-beforeLTR.Bindings)
+		}
+		if ltrAllocs > baseAllocs {
+			t.Errorf("LTR cost cell repaint allocated %.1f allocs/run, bare baseline %.1f (Draw must not shape or allocate)", ltrAllocs, baseAllocs)
+		}
+
+		tt.SetDirection(ui.RightToLeft)
+		tt.Frame()
+		rtlMin, rtlMax := inkSpanX(tt)
+		if rtlMax >= 100 {
+			t.Errorf("after switching to RTL span = [%d..%d], want left half", rtlMin, rtlMax)
+		}
+
+		// Warm RTL repaints must shape zero times, run zero bindings, and avoid Draw-time allocations.
+		before := tt.Stats()
+		costAllocs := testing.AllocsPerRun(20, func() {
+			cell.Repaint()
+			tt.Frame()
+		})
+		after := tt.Stats()
+		if after.Painted <= before.Painted {
+			t.Fatal("RTL cell.Repaint did not repaint cost cell")
+		}
+		if after.Made != before.Made || after.Measured != before.Measured || after.Arranged != before.Arranged ||
+			after.Shaped != before.Shaped || after.Bindings != before.Bindings {
+			t.Fatalf("cost cell repaint did extra work: made=%d measured=%d arranged=%d shaped=%d bindings=%d",
+				after.Made-before.Made, after.Measured-before.Measured, after.Arranged-before.Arranged,
+				after.Shaped-before.Shaped, after.Bindings-before.Bindings)
+		}
+		if costAllocs > baseAllocs {
+			t.Errorf("RTL cost cell repaint allocated %.1f allocs/run, bare baseline %.1f (Draw must not shape or allocate)", costAllocs, baseAllocs)
+		}
+
+		tt.SetDirection(ui.LeftToRight)
+		tt.Frame()
+		backMin, backMax := inkSpanX(tt)
+		if backMin <= 100 {
+			t.Fatalf("after switching back to LTR span = [%d..%d], want right half", backMin, backMax)
+		}
+	})
+}
+
+func TestTableValueBarCostCellReshapesOnLocaleAndUIFamilyChange(t *testing.T) {
+	inkSpanX := func(tt *ui.Tester) (minX, maxX int) {
+		img := tt.Image()
+		bg := img.RGBAAt(img.Bounds().Dx()/2, 0)
+		minX, maxX = img.Bounds().Max.X, -1
+		for y := img.Bounds().Min.Y; y < img.Bounds().Max.Y; y++ {
+			for x := img.Bounds().Min.X; x < img.Bounds().Max.X; x++ {
+				if img.RGBAAt(x, y) != bg {
+					if x < minX {
+						minX = x
+					}
+					if x > maxX {
+						maxX = x
+					}
+				}
+			}
+		}
+		return minX, maxX
+	}
+
+	renderRefSpan := func(uiFamily, locale string) (int, int) {
+		gen := ui.NewSignal("g0")
+		mounted := ui.NewSignal(false)
+		var ctx *ui.Context
+		tt := newGalleryTester(t, func() {
+			ctx = ui.Current()
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			ui.Show(mounted, func() {
+				ui.Box().Style(style.Width(200), style.Height(30)).Children(func() {
+					renderValueBarCostCell(64.20, true, table.ValueBarEntranceOptions{EntranceKey: gen.Get})
+				})
+			})
+		}, 200, 30, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		sys := ctx.TextSystem()
+		sys.SetUIFamily(uiFamily)
+		t.Cleanup(func() { sys.SetUIFamily("") })
+		tt.SetLocale(locale)
+		mounted.Set(true)
+		tt.Frame()
+		return inkSpanX(tt)
+	}
+
+	gen := ui.NewSignal("g0")
+	mounted := ui.NewSignal(false)
+	var ctx *ui.Context
+	var cell ui.Element
+	builds := 0
+	tt := newGalleryTester(t, func() {
+		ctx = ui.Current()
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Show(mounted, func() {
+			builds++
+			ui.Box().Style(style.Width(200), style.Height(30)).Children(func() {
+				cell = renderValueBarCostCell(64.20, true, table.ValueBarEntranceOptions{EntranceKey: gen.Get})
+			})
+		})
+	}, 200, 30, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	sys := ctx.TextSystem()
+	if sys == nil {
+		t.Fatal("expected non-nil TextSystem")
+	}
+	sys.SetUIFamily("sans-serif")
+	t.Cleanup(func() { sys.SetUIFamily("") })
+	tt.SetLocale("zh-Hans")
+	mounted.Set(true)
+	tt.Frame()
+
+	// 1. Same-direction locale change with identical text and font must reshape outside Draw
+	// without triggering a full view rebuild.
+	buildsBefore := builds
+	genBefore := sys.Generation()
+	madeBefore := sys.LayoutsMade()
+	tt.SetLocale("ja")
+	tt.Frame()
+	if sys.Generation() <= genBefore {
+		t.Fatalf("SetLocale did not advance TextSystem generation: %d -> %d", genBefore, sys.Generation())
+	}
+	if builds != buildsBefore {
+		t.Fatalf("locale switch rebuilt view %d -> %d", buildsBefore, builds)
+	}
+	if got := sys.LayoutsMade() - madeBefore; got != 1 {
+		t.Fatalf("same-direction locale switch reshaped %d layouts, want 1", got)
+	}
+
+	// 2. Combining SetUIFamily with a same-direction SetLocale must reshape outside Draw
+	// and match a freshly mounted layout for the new family/locale.
+	beforeMin, beforeMax := inkSpanX(tt)
+	beforeW := beforeMax - beforeMin
+	buildsBefore = builds
+	genBefore = sys.Generation()
+	madeBefore = sys.LayoutsMade()
+	sys.SetUIFamily("monospace")
+	tt.SetLocale("en")
+	tt.Frame()
+	if sys.Generation() <= genBefore {
+		t.Fatalf("SetUIFamily+SetLocale did not advance TextSystem generation: %d -> %d", genBefore, sys.Generation())
+	}
+	if builds != buildsBefore {
+		t.Fatalf("SetUIFamily+SetLocale rebuilt view %d -> %d", buildsBefore, builds)
+	}
+	if got := sys.LayoutsMade() - madeBefore; got != 1 {
+		t.Fatalf("SetUIFamily+SetLocale reshaped %d layouts, want 1", got)
+	}
+	afterMin, afterMax := inkSpanX(tt)
+	afterW := afterMax - afterMin
+	refMin, refMax := renderRefSpan("monospace", "en")
+	refW := refMax - refMin
+	if math.Abs(float64(afterW-refW)) > 1 {
+		t.Fatalf("SetUIFamily+SetLocale(monospace, en) ink width = %d [%d..%d], want reference %d [%d..%d] (sans-serif was %d)",
+			afterW, afterMin, afterMax, refW, refMin, refMax, beforeW)
+	}
+	if refW != beforeW && afterW == beforeW {
+		t.Fatalf("SetUIFamily+SetLocale(monospace, en) kept stale sans-serif width %d (want %d)", afterW, refW)
+	}
+
+	// Subsequent steady repaints must not reshape again.
+	madeSteady := sys.LayoutsMade()
+	cell.Repaint()
+	tt.Frame()
+	if got := sys.LayoutsMade() - madeSteady; got != 0 {
+		t.Fatalf("steady repaint after SetUIFamily+SetLocale reshaped %d layouts, want 0", got)
 	}
 }

@@ -96,7 +96,7 @@ func (s *State) standalone() {
 			if s.PreviewVersion != "" {
 				ui.Text(s.PreviewVersion).Style(paintutil.Caption(theme.TokensOf()))
 			}
-			ui.DynamicOn(func() bool { return size.Get().Width < appearanceTextWidth }, func(bool) { s.appearanceSegments(size.Peek().Width) })
+			s.appearanceSegments(size.Peek().Width)
 		})
 		ui.Show(func() bool { return w.route.Get().mode == "catalog" }, func() {
 			ui.ScrollView().Key("showcase-catalog").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Padding(theme.SpaceSection), style.Gap(theme.SpaceSection)).Children(s.catalogView)
@@ -108,6 +108,7 @@ func (s *State) standalone() {
 
 func (s *State) fallbackPage(page int) {
 	s.Recorders.stopMicrophones()
+	s.closeImageViewers()
 	if page < 0 {
 		s.Mode = "catalog"
 	} else {

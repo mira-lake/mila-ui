@@ -273,3 +273,44 @@ func TestPanelGuardedActionsAndKeyboardPreview(t *testing.T) {
 		t.Fatal("preview collapse lost focus")
 	}
 }
+
+func TestModeMiniatureTracksLiveSymbolicAccent(t *testing.T) {
+	native := ui.NewSignal(theme.Theme(false))
+	val := ui.NewSignal(theme.AppearanceOptions{
+		Mode:   theme.AppearanceLight,
+		Accent: s.Palette.Accent,
+	})
+	tt := testkit.New(t, func() {
+		ui.Themed(native).Style(s.Width(s.Fill)).Children(func() {
+			appearance.ThemePicker(nil, val, appearance.ThemePickerOptions{HidePreview: true})
+		})
+	}, testkit.WithSize(840, 760), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+
+	containsColor := func(r ui.Rect, want s.Color) bool {
+		img := tt.Image()
+		x0, y0 := max(0, int(r.X)), max(0, int(r.Y))
+		x1, y1 := min(img.Bounds().Max.X, int(r.X+r.W)), min(img.Bounds().Max.Y, int(r.Y+r.H))
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				p := img.RGBAAt(x, y)
+				if p.R == want.R && p.G == want.G && p.B == want.B && p.A == want.A {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	for _, col := range []s.Color{s.Hex("#b25a43"), s.Hex("#4478bb"), s.Hex("#2f855a")} {
+		next := theme.Theme(false)
+		next.Accent = col
+		native.Set(next)
+		tt.Frame()
+		resolved := theme.ResolveOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight, Accent: col}, false)
+		card := tt.MustAccessByRole(ui.RoleRadio, "Moon bright").Bounds
+		if !containsColor(card, resolved.Action.Primary) {
+			t.Fatalf("mode miniature did not reflect live symbolic accent %v (want Action.Primary %v)", col, resolved.Action.Primary)
+		}
+	}
+}

@@ -85,13 +85,11 @@ func mountCopyButton(
 		srcReader = ui.NewMemoFunc(readContent, nil)
 	}
 
-	checkClick := bindClickFocusCheck(b)
 	status := clipboard.Bind(b, func() string { return ui.Untrack(readContent) }, clipboard.Options[string]{
 		Source:   srcReader,
 		Duration: duration,
 		Disabled: effDis,
 		Busy:     style.Busy,
-		Allow:    checkClick,
 		OnCopied: o.OnCopied,
 	})
 	// Dismiss transient pointer focus unless the host keeps it for a retry.
@@ -127,7 +125,6 @@ func mountCopyButton(
 			return readLabel()
 		}
 	})
-	b.Description(shownMemo.Get)
 
 	widthsMemo := readers.MemoFunc(func() *copyWidths {
 		tok := tokens.Get()
@@ -155,8 +152,20 @@ func mountCopyButton(
 		disabled := func() bool {
 			return status.Get() == clipboard.Pending || prop.ReadBool(style.Busy) || effDis.Get()
 		}
-		mountExpandingButton(c, b, tokens, reduced, style, shownMemo.Get, shownWidth, maxWidth, disabled, func() {
+		activeReceipt := func() bool {
+			st := status.Get()
+			return st == clipboard.Succeeded || st == clipboard.Failed
+		}
+		tipShown := mountExpandingButton(c, b, tokens, reduced, style, shownMemo.Get, shownWidth, maxWidth, disabled, activeReceipt, func() {
 			copyButtonIcon(status, style, tokens)
+		})
+		// Supply accessible description only when the visual tooltip is
+		// suppressed so receipts stay announced without duplicating Tooltip.
+		b.Description(func() string {
+			if tipShown.Get() {
+				return ""
+			}
+			return shownMemo.Get()
 		})
 	} else {
 		b.Tooltip(shownMemo.Get)

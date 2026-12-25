@@ -291,11 +291,6 @@ func resolveSource(source SourceKind, path string) SourceKind {
 	return SourceMemory
 }
 
-// ClampPercent clamps v into [0, 100], mapping NaN and negative values to 0.
-func ClampPercent(v float32) float32 {
-	return kernelbase.Clamp32(v, 0, 100)
-}
-
 // ValidBitmapDimensions reports whether (w, h) fits within thumbnail decode limits.
 func ValidBitmapDimensions(w, h int) bool {
 	if w <= 0 || h <= 0 || w > MaxThumbnailDimension || h > MaxThumbnailDimension {
@@ -556,7 +551,8 @@ func DecodableBitmapExtension(name, mimeType string) bool {
 	case "png", "jpg", "jpeg", "gif", "webp", "bmp":
 		return true
 	}
-	switch strings.ToLower(strings.TrimSpace(mimeType)) {
+	mime, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(mimeType)), ";")
+	switch strings.TrimSpace(mime) {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp":
 		return true
 	default:

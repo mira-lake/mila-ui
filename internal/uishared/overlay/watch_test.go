@@ -12,16 +12,44 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
-// waitForGC pumps bounded GC cycles and scheduler yields until cond holds.
+//go:noinline
+func armCleanupDrain() <-chan struct{} {
+	drained := make(chan struct{})
+	sentinel := new(int)
+	runtime.AddCleanup(sentinel, func(ch chan struct{}) { close(ch) }, drained)
+	return drained
+}
+
+// waitForGC pumps GC cycles and waits for the cleanup scheduler to drain until cond holds or timeout.
 func waitForGC(cond func() bool) bool {
-	for range 64 {
+	if cond() {
+		return true
+	}
+	deadline := time.NewTimer(2 * time.Second)
+	defer deadline.Stop()
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		drained := armCleanupDrain()
+		runtime.GC()
+		runtime.Gosched()
 		if cond() {
 			return true
 		}
-		runtime.GC()
-		runtime.Gosched()
+		select {
+		case <-drained:
+			if cond() {
+				return true
+			}
+			runtime.Gosched()
+		case <-tick.C:
+			if cond() {
+				return true
+			}
+		case <-deadline.C:
+			return cond()
+		}
 	}
-	return cond()
 }
 
 func TestAnchorProbePreservesDescendantInput(t *testing.T) {
@@ -430,7 +458,7 @@ func TestWindowScopedWatchAnchorAndLayoutRetireWhenShowRemovesAnchor(t *testing.
 
 	t.Run("fixed element with BindAnchorLifecycle retires without manual guard", func(t *testing.T) {
 		ui.TakeTurn(t)
-		mounted := ui.NewSignal(true)
+		mounted, nested := ui.NewSignal(true), ui.NewSignal(true)
 		open := ui.NewSignal(true)
 		discards := 0
 		var fixedAnchor ui.Element
@@ -440,6 +468,7 @@ func TestWindowScopedWatchAnchorAndLayoutRetireWhenShowRemovesAnchor(t *testing.
 			ui.Column().Style(s.Padding(6)).Children(func() {
 				ui.Show(mounted, func() {
 					fixedAnchor = BindAnchorLifecycle(ui.Button("Fixed").Style(s.Width(50), s.Height(22)))
+					ui.Show(nested, func() { BindAnchorLifecycle(fixedAnchor) })
 				})
 			})
 			// Window-scoped observers watching the fixed ui.Element directly.
@@ -456,6 +485,11 @@ func TestWindowScopedWatchAnchorAndLayoutRetireWhenShowRemovesAnchor(t *testing.
 			t.Fatalf("initial fixed state: open=%v discards=%d ready=%v", open.Peek(), discards, layout.Ready().Peek())
 		}
 
+		nested.Set(false)
+		tt.Frame()
+		if !open.Peek() || discards != 0 || !layout.Ready().Peek() {
+			t.Fatal("nested cleanup retired the live anchor")
+		}
 		mounted.Set(false)
 		tt.Frame()
 		if open.Peek() || discards != 1 || layout.Ready().Peek() || layout.Bounds().Peek() != (ui.Rect{}) {
@@ -680,5 +714,61 @@ func TestRowHoverSharesOnlyWhileMountedInOneWindow(t *testing.T) {
 	tt.Frame()
 	if a == nil || a != b || a == previous || a.Peek() {
 		t.Fatal("a fresh row registration inherited stale hover")
+	}
+}
+
+func TestDisabledAnchorPaintSkipsLayoutPosts(t *testing.T) {
+	ui.TakeTurn(t)
+	var probe *anchorProbe
+	tt := ui.NewTester(func() {
+		anchor := ui.Box().Style(s.Size(60, 20)).Disabled(true)
+		probe = ensureAnchorProbe(ui.Current(), anchor)
+		WatchAnchorLayout(anchor)
+	}, 160, 70)
+	defer tt.Close()
+	tt.Frame()
+	if !probe.disabled {
+		t.Fatal("probe did not paint disabled")
+	}
+	if allocs := testing.AllocsPerRun(16, func() { probe.notify(true) }); allocs != 0 {
+		t.Fatalf("unchanged disabled paint allocated %.0f times per notification", allocs)
+	}
+}
+
+func TestWatchAnchorAndLayoutRecomputeZeroAllocs(t *testing.T) {
+	ui.TakeTurn(t)
+	source := ui.NewSignal(ui.Element{})
+	open := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
+	var anchor ui.Element
+	var guard func() bool
+	var layout *AnchorLayout
+
+	tt := ui.NewTester(func() {
+		anchor = BindAnchorLifecycle(ui.Button("Anchor").Style(s.Width(60), s.Height(24)))
+		guard = WatchAnchorWith(ui.Element{}, WatchAnchorOptions{
+			Source:   source,
+			Open:     open,
+			Disabled: disabled,
+		})
+		layout = WatchAnchorLayoutWith(source, disabled)
+	}, 160, 80)
+	t.Cleanup(func() {
+		internaltest.AssertClean(t, tt)
+		tt.Close()
+	})
+
+	source.Set(anchor)
+	open.Set(true)
+	tt.Frame()
+	if !guard() || !layout.Ready().Peek() {
+		t.Fatalf("anchor watch/layout did not become ready: guard=%v ready=%v", guard(), layout.Ready().Peek())
+	}
+
+	if allocs := testing.AllocsPerRun(50, func() {
+		source.Notify()
+		tt.Frame()
+	}); allocs != 0 {
+		t.Fatalf("WatchAnchorWith + WatchAnchorLayoutWith recompute allocated %.0f times per frame, want 0", allocs)
 	}
 }

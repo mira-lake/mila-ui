@@ -259,6 +259,9 @@ func recipeStamp(tok *Tokens) uint64 {
 	if traits.OpaqueFloating {
 		flags |= 1 << 5
 	}
+	if traits.SuppressShadows {
+		flags |= 1 << 8
+	}
 	switch tok.Mode {
 	case AppearanceDark:
 		flags |= 1 << 6
@@ -275,20 +278,61 @@ func (r *Recipes) ValidFor(tok *Tokens) bool {
 	return r != nil && r.stamp != 0 && tok != nil && r.stamp == recipeStamp(tok)
 }
 
+//go:noinline
+func buildDisabledButtonRecipe(bg, border, ink s.Color) s.Attr {
+	return s.Disabled(
+		s.Background(bg),
+		s.BorderColor(border),
+		s.TextColor(ink),
+		s.Scale(1),
+	)
+}
+
+//go:noinline
+func buildButtonRecipe(bg, border, ink, hoverBg, hoverBorder, pressBg, pressBorder s.Color, radius float32, disabled s.Attr) s.Attr {
+	return s.Of(
+		s.Background(bg),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(border),
+		s.TextColor(ink),
+		s.Radius(radius),
+		s.Hover(s.Background(hoverBg), s.BorderColor(hoverBorder)),
+		s.Pressed(s.Background(pressBg), s.BorderColor(pressBorder)),
+		disabled,
+	)
+}
+
+//go:noinline
+func buildTextRecipe(size float32, ink s.Color) s.Attr {
+	return s.Of(s.FontSize(size), s.TextColor(ink))
+}
+
+//go:noinline
+func buildInteractiveRowRecipe(tok *Tokens, hoverBg, hoverEdge, pressBg, pressEdge s.Color, checked, focusVisible, disabled s.Attr) s.Attr {
+	return s.Of(
+		s.Background(tok.RestingSurface(s.Transparent)),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(s.Transparent),
+		s.TextColor(tok.Text.Primary),
+		s.Radius(tok.Radius.Control),
+		s.Hover(s.Background(hoverBg), s.BorderColor(hoverEdge)),
+		s.Pressed(s.Background(pressBg), s.BorderColor(pressEdge)),
+		checked,
+		focusVisible,
+		disabled,
+	)
+}
+
 func buildRecipes(tok *Tokens) Recipes {
 	traits := tok.appearanceTraits()
-	disabledState := s.Disabled(
-		s.Background(tok.Disabled.Surface),
-		s.BorderColor(tok.Disabled.Border),
-		s.TextColor(tok.Disabled.Text),
-		s.Scale(1),
+	disabledState := buildDisabledButtonRecipe(tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Text)
+	quietDisabledState := buildDisabledButtonRecipe(tok.RestingSurface(s.Transparent), s.Transparent, tok.Disabled.Text)
+	checkedRowState := s.Checked(
+		s.Background(tok.Selection.Surface),
+		s.BorderColor(tok.SelectionOutline()),
+		s.TextColor(tok.Selection.Text),
 	)
-	quietDisabledState := s.Disabled(
-		s.Background(tok.RestingSurface(s.Transparent)),
-		s.BorderColor(s.Transparent),
-		s.TextColor(tok.Disabled.Text),
-		s.Scale(1),
-	)
+	focusBorderState := s.FocusVisible(s.BorderColor(tok.Focus.Ring))
 	popupPanel := tok.FloatingStyle()
 	if tok.HighContrast && !traits.StrokeElevation {
 		popupPanel = s.Of(popupPanel, s.BorderColor(tok.Border.Control))
@@ -304,14 +348,11 @@ func buildRecipes(tok *Tokens) Recipes {
 		SurfaceBase:   s.Background(tok.Surface.Base),
 		SurfaceSubtle: s.Background(tok.Surface.Subtle),
 		Disabled:      tok.DisabledStyle(),
-		MenuItem: s.Of(
-			s.Background(tok.RestingSurface(s.Transparent)),
-			s.BorderWidth(BorderWidthBase),
-			s.BorderColor(s.Transparent),
-			s.TextColor(tok.Text.Primary),
-			s.Radius(tok.Radius.Control),
-			s.Hover(s.Background(tok.Surface.Hover), s.BorderColor(tok.Action.GhostBorderHover)),
-			s.Pressed(s.Background(tok.Surface.Pressed), s.BorderColor(tok.Action.GhostBorderPressed)),
+		MenuItem: buildInteractiveRowRecipe(
+			tok,
+			tok.Surface.Hover, tok.Action.GhostBorderHover,
+			tok.Surface.Pressed, tok.Action.GhostBorderPressed,
+			s.Attr{},
 			s.FocusVisible(s.Background(tok.Surface.Hover), s.BorderColor(tok.Focus.Ring)),
 			quietDisabledState,
 		),
@@ -334,28 +375,20 @@ func buildRecipes(tok *Tokens) Recipes {
 				s.PlaceholderColor(tok.Disabled.Text),
 			),
 		),
-		TreeRow: s.Of(
-			s.Background(tok.RestingSurface(s.Transparent)),
-			s.BorderWidth(BorderWidthBase),
-			s.BorderColor(s.Transparent),
-			s.TextColor(tok.Text.Primary),
-			s.Radius(tok.Radius.Control),
-			s.Hover(s.Background(tok.Surface.Hover), s.BorderColor(tok.Action.GhostBorderHover)),
-			s.Pressed(s.Background(tok.Surface.Pressed), s.BorderColor(tok.Action.GhostBorderPressed)),
-			s.Checked(
-				s.Background(tok.Selection.Surface),
-				s.BorderColor(tok.SelectionOutline()),
-				s.TextColor(tok.Selection.Text),
-			),
-			s.FocusVisible(s.BorderColor(tok.Focus.Ring)),
+		TreeRow: buildInteractiveRowRecipe(
+			tok,
+			tok.Surface.Hover, tok.Action.GhostBorderHover,
+			tok.Surface.Pressed, tok.Action.GhostBorderPressed,
+			checkedRowState,
+			focusBorderState,
 			quietDisabledState,
 		),
-		Caption:       s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary)),
-		MicroCaption:  s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Tertiary)),
-		PrimaryLabel:  s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary)),
-		DangerCaption: s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Status.Danger.Text)),
-		MutedBody:     s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Muted)),
-		MutedCaption:  s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted)),
+		Caption:       buildTextRecipe(tok.Typography.Caption, tok.Text.Tertiary),
+		MicroCaption:  buildTextRecipe(tok.Typography.Micro, tok.Text.Tertiary),
+		PrimaryLabel:  buildTextRecipe(tok.Typography.Label, tok.Text.Primary),
+		DangerCaption: buildTextRecipe(tok.Typography.Caption, tok.Status.Danger.Text),
+		MutedBody:     buildTextRecipe(tok.Typography.Body, tok.Text.Muted),
+		MutedCaption:  buildTextRecipe(tok.Typography.Caption, tok.Text.Muted),
 		LabelTip:      buildLabelTipRecipe(tok),
 		EditorInk: s.Of(
 			s.TextColor(tok.Text.Primary),
@@ -373,7 +406,7 @@ func buildRecipes(tok *Tokens) Recipes {
 		CompactActive:    compactControl(tok, false, true),
 		Dialog:           buildDialogRecipe(tok),
 		FloatingOpaque:   buildFloatingOpaqueRecipe(tok),
-		QuietInteractive: buildQuietInteractiveRecipe(tok, quietDisabledState),
+		QuietInteractive: buildQuietInteractiveRecipe(tok, checkedRowState, focusBorderState, quietDisabledState),
 		row: rowRecipeColors{
 			ready:           true,
 			flatResting:     traits.FlatRestingSurfaces,
@@ -405,6 +438,7 @@ func buildRecipes(tok *Tokens) Recipes {
 func buildButtons(tok *Tokens, dst *Recipes, disabledState s.Attr) {
 	a := tok.Action
 	traits := tok.appearanceTraits()
+	radius := tok.Radius.Control
 
 	neutralHoverBg, neutralPressBg := a.SecondaryHover, a.SecondaryPressed
 	quietHoverBg, quietPressBg := a.GhostHover, a.GhostPressed
@@ -417,125 +451,70 @@ func buildButtons(tok *Tokens, dst *Recipes, disabledState s.Attr) {
 		quietHoverEdge, quietPressEdge = a.GhostBorderHover, a.GhostBorderPressed
 	}
 
-	quietDisabled := s.Disabled(
-		s.Background(s.Transparent),
-		s.BorderColor(s.Transparent),
-		s.TextColor(tok.Disabled.Text),
-		s.Scale(1),
-	)
-	iconTransparentDisabled := s.Disabled(
-		s.Background(s.Transparent),
-		s.BorderColor(s.Transparent),
-		s.TextColor(tok.Disabled.Icon),
-		s.Scale(1),
-	)
-	iconPrimaryDisabled := s.Disabled(
-		s.Background(tok.Disabled.Surface),
-		s.BorderColor(tok.Disabled.Border),
-		s.TextColor(tok.Disabled.Icon),
-		s.Scale(1),
-	)
+	quietDisabled := buildDisabledButtonRecipe(s.Transparent, s.Transparent, tok.Disabled.Text)
+	iconTransparentDisabled := buildDisabledButtonRecipe(s.Transparent, s.Transparent, tok.Disabled.Icon)
+	iconPrimaryDisabled := buildDisabledButtonRecipe(tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Icon)
 
-	dst.ButtonNeutral = s.Of(
-		s.Background(a.Secondary),
-		s.BorderWidth(BorderWidthBase),
-		s.BorderColor(tok.Border.Control),
-		s.TextColor(a.OnSecondary),
-		s.Radius(tok.Radius.Control),
-		s.Hover(s.Background(neutralHoverBg), s.BorderColor(a.SecondaryBorderHover)),
-		s.Pressed(s.Background(neutralPressBg), s.BorderColor(a.SecondaryBorderPressed)),
-		disabledState,
+	dst.ButtonNeutral = buildButtonRecipe(
+		a.Secondary, tok.Border.Control, a.OnSecondary,
+		neutralHoverBg, a.SecondaryBorderHover,
+		neutralPressBg, a.SecondaryBorderPressed,
+		radius, disabledState,
 	)
-	dst.ButtonPrimary = s.Of(
-		s.Background(a.Primary),
-		s.BorderWidth(BorderWidthBase),
-		s.BorderColor(a.PrimaryBorder),
-		s.TextColor(a.OnPrimary),
-		s.Radius(tok.Radius.Control),
-		s.Hover(s.Background(a.PrimaryHover), s.BorderColor(a.PrimaryBorderHover)),
-		s.Pressed(s.Background(a.PrimaryPressed), s.BorderColor(a.PrimaryBorderPressed)),
-		disabledState,
+	dst.ButtonPrimary = buildButtonRecipe(
+		a.Primary, a.PrimaryBorder, a.OnPrimary,
+		a.PrimaryHover, a.PrimaryBorderHover,
+		a.PrimaryPressed, a.PrimaryBorderPressed,
+		radius, disabledState,
 	)
-	dst.ButtonQuiet = s.Of(
-		s.Background(s.Transparent),
-		s.BorderWidth(BorderWidthBase),
-		s.BorderColor(s.Transparent),
-		s.TextColor(a.OnGhost),
-		s.Radius(tok.Radius.Control),
-		s.Hover(s.Background(quietHoverBg), s.BorderColor(quietHoverEdge)),
-		s.Pressed(s.Background(quietPressBg), s.BorderColor(quietPressEdge)),
-		quietDisabled,
+	dst.ButtonQuiet = buildButtonRecipe(
+		s.Transparent, s.Transparent, a.OnGhost,
+		quietHoverBg, quietHoverEdge,
+		quietPressBg, quietPressEdge,
+		radius, quietDisabled,
 	)
-	dst.ButtonDanger = s.Of(
-		s.Background(a.DangerSurface),
-		s.BorderWidth(BorderWidthBase),
-		s.BorderColor(a.DangerBorder),
-		s.TextColor(a.DangerText),
-		s.Radius(tok.Radius.Control),
-		s.Hover(s.Background(a.DangerSurfaceHover), s.BorderColor(a.DangerBorder)),
-		s.Pressed(s.Background(a.DangerSurfacePressed), s.BorderColor(a.DangerBorder)),
-		disabledState,
+	dst.ButtonDanger = buildButtonRecipe(
+		a.DangerSurface, a.DangerBorder, a.DangerText,
+		a.DangerSurfaceHover, a.DangerBorder,
+		a.DangerSurfacePressed, a.DangerBorder,
+		radius, disabledState,
 	)
-	dst.ButtonSelected = s.Of(
-		s.Background(tok.Selection.Surface),
-		s.BorderWidth(BorderWidthBase),
-		s.BorderColor(tok.Selection.Border),
-		s.TextColor(tok.Selection.Text),
-		s.Radius(tok.Radius.Control),
-		s.Hover(s.Background(tok.Selection.SurfaceHover), s.BorderColor(tok.Selection.Border)),
-		s.Pressed(s.Background(tok.Selection.SurfacePressed), s.BorderColor(tok.Selection.Border)),
-		disabledState,
+	dst.ButtonSelected = buildButtonRecipe(
+		tok.Selection.Surface, tok.Selection.Border, tok.Selection.Text,
+		tok.Selection.SurfaceHover, tok.Selection.Border,
+		tok.Selection.SurfacePressed, tok.Selection.Border,
+		radius, disabledState,
 	)
 	quietSelEdge := tok.SelectionOutline()
-	dst.ButtonQuietSelected = s.Of(
-		s.Background(tok.Selection.Surface),
-		s.BorderWidth(BorderWidthBase),
-		s.BorderColor(quietSelEdge),
-		s.TextColor(tok.Selection.Text),
-		s.Radius(tok.Radius.Control),
-		s.Hover(s.Background(tok.Selection.SurfaceHover), s.BorderColor(quietSelEdge)),
-		s.Pressed(s.Background(tok.Selection.SurfacePressed), s.BorderColor(quietSelEdge)),
-		quietDisabled,
+	dst.ButtonQuietSelected = buildButtonRecipe(
+		tok.Selection.Surface, quietSelEdge, tok.Selection.Text,
+		tok.Selection.SurfaceHover, quietSelEdge,
+		tok.Selection.SurfacePressed, quietSelEdge,
+		radius, quietDisabled,
 	)
-	dst.ButtonNeutralIconOnly = s.Of(
-		s.Background(s.Transparent),
-		s.BorderWidth(BorderWidthBase),
-		s.BorderColor(s.Transparent),
-		s.TextColor(a.OnSecondary),
-		s.Radius(tok.Radius.Control),
-		s.Hover(s.Background(neutralHoverBg), s.BorderColor(a.SecondaryBorderHover)),
-		s.Pressed(s.Background(neutralPressBg), s.BorderColor(a.SecondaryBorderPressed)),
-		iconTransparentDisabled,
+	dst.ButtonNeutralIconOnly = buildButtonRecipe(
+		s.Transparent, s.Transparent, a.OnSecondary,
+		neutralHoverBg, a.SecondaryBorderHover,
+		neutralPressBg, a.SecondaryBorderPressed,
+		radius, iconTransparentDisabled,
 	)
-	dst.ButtonPrimaryIconOnly = s.Of(
-		s.Background(a.Primary),
-		s.BorderWidth(BorderWidthBase),
-		s.BorderColor(a.PrimaryBorder),
-		s.TextColor(a.OnPrimary),
-		s.Radius(tok.Radius.Control),
-		s.Hover(s.Background(a.PrimaryHover), s.BorderColor(a.PrimaryBorderHover)),
-		s.Pressed(s.Background(a.PrimaryPressed), s.BorderColor(a.PrimaryBorderPressed)),
-		iconPrimaryDisabled,
+	dst.ButtonPrimaryIconOnly = buildButtonRecipe(
+		a.Primary, a.PrimaryBorder, a.OnPrimary,
+		a.PrimaryHover, a.PrimaryBorderHover,
+		a.PrimaryPressed, a.PrimaryBorderPressed,
+		radius, iconPrimaryDisabled,
 	)
-	dst.ButtonQuietIconOnly = s.Of(
-		s.Background(s.Transparent),
-		s.BorderWidth(BorderWidthBase),
-		s.BorderColor(s.Transparent),
-		s.TextColor(a.OnGhost),
-		s.Radius(tok.Radius.Control),
-		s.Hover(s.Background(quietHoverBg), s.BorderColor(quietHoverEdge)),
-		s.Pressed(s.Background(quietPressBg), s.BorderColor(quietPressEdge)),
-		iconTransparentDisabled,
+	dst.ButtonQuietIconOnly = buildButtonRecipe(
+		s.Transparent, s.Transparent, a.OnGhost,
+		quietHoverBg, quietHoverEdge,
+		quietPressBg, quietPressEdge,
+		radius, iconTransparentDisabled,
 	)
-	dst.ButtonDangerIconOnly = s.Of(
-		s.Background(s.Transparent),
-		s.BorderWidth(BorderWidthBase),
-		s.BorderColor(s.Transparent),
-		s.TextColor(a.DangerText),
-		s.Radius(tok.Radius.Control),
-		s.Hover(s.Background(a.DangerSurfaceHover), s.BorderColor(a.DangerBorder)),
-		s.Pressed(s.Background(a.DangerSurfacePressed), s.BorderColor(a.DangerBorder)),
-		iconTransparentDisabled,
+	dst.ButtonDangerIconOnly = buildButtonRecipe(
+		s.Transparent, s.Transparent, a.DangerText,
+		a.DangerSurfaceHover, a.DangerBorder,
+		a.DangerSurfacePressed, a.DangerBorder,
+		radius, iconTransparentDisabled,
 	)
 }
 
@@ -641,7 +620,7 @@ func buildFloatingOpaqueRecipe(tok *Tokens) s.Attr {
 	)
 }
 
-func buildQuietInteractiveRecipe(tok *Tokens, quietDisabledState s.Attr) s.Attr {
+func buildQuietInteractiveRecipe(tok *Tokens, checkedRowState, focusBorderState, quietDisabledState s.Attr) s.Attr {
 	traits := tok.appearanceTraits()
 	hoverBg, pressBg := tok.Surface.Hover, tok.Surface.Pressed
 	if traits.FlatRestingSurfaces {
@@ -651,20 +630,12 @@ func buildQuietInteractiveRecipe(tok *Tokens, quietDisabledState s.Attr) s.Attr 
 	if traits.StrongBorders {
 		hoverEdge, pressEdge = tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
 	}
-	return s.Of(
-		s.Background(tok.RestingSurface(s.Transparent)),
-		s.BorderWidth(BorderWidthBase),
-		s.BorderColor(s.Transparent),
-		s.TextColor(tok.Text.Primary),
-		s.Radius(tok.Radius.Control),
-		s.Hover(s.Background(hoverBg), s.BorderColor(hoverEdge)),
-		s.Pressed(s.Background(pressBg), s.BorderColor(pressEdge)),
-		s.Checked(
-			s.Background(tok.Selection.Surface),
-			s.BorderColor(tok.SelectionOutline()),
-			s.TextColor(tok.Selection.Text),
-		),
-		s.FocusVisible(s.BorderColor(tok.Focus.Ring)),
+	return buildInteractiveRowRecipe(
+		tok,
+		hoverBg, hoverEdge,
+		pressBg, pressEdge,
+		checkedRowState,
+		focusBorderState,
 		quietDisabledState,
 	)
 }

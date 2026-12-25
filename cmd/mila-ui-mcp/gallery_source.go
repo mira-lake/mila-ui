@@ -276,7 +276,7 @@ func (g *gallerySource) entry(literal *ast.CompositeLit, scope evalScope, depth 
 				switch key.Name {
 				case "Code", "EnglishName", "Topic", "Guide", "sourceFile", "ID", "Index", "Name", "ShortName", "Purpose", "PurposeKey":
 					row[key.Name] = g.eval(field.Value, scope, depth+1)
-				case "render", "sections", "readingSections":
+				case "render", "customRender", "sections", "readingSections":
 					row[key.Name] = field.Value
 				}
 			}
@@ -379,7 +379,7 @@ func (g *gallerySource) evalBlock(stmts []ast.Stmt, scope evalScope, depth int) 
 					case *ast.SelectorExpr:
 						if fields, ok := eval(expr.X).(bindings); ok {
 							switch name := expr.Sel.Name; name {
-							case "render", "sections", "readingSections":
+							case "render", "customRender", "sections", "readingSections":
 								fields[name] = node.Rhs[i]
 							default:
 								fields[name] = values[i]

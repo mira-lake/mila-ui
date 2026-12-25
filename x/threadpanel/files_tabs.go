@@ -168,6 +168,11 @@ func renderFilesRow1Header(
 		s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
 	).Children(func() {
 		leading := ui.Row().Key("tabs-strip").Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(filesTabGap)).Ref(&state.tabStripHandle)
+		ui.OnCleanup(func() {
+			if state.tabStripHandle == leading {
+				state.tabStripHandle = ui.Element{}
+			}
+		})
 		midPress := &tabMiddlePress{}
 		leading.OnHover(func(in bool) {
 			if !in {
@@ -394,6 +399,9 @@ func renderFilesTabItem(
 		if midPress != nil && midPress.tab == tabBox {
 			midPress.clear()
 		}
+		if probe.Valid() {
+			probe.Remove()
+		}
 		tabBox = ui.Element{}
 		probe = ui.Element{}
 	})
@@ -409,7 +417,7 @@ func renderFilesTabItem(
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			midPress.clear()
-			if ev.Button == 2 && closable && !hidden.Peek() && !paintutil.DisabledNow(tabBox, probe) {
+			if ev.Button == 2 && closable && !hidden.Peek() && !mount.DisabledSync(tabBox, probe) {
 				*midPress = tabMiddlePress{active: true, path: tabPath, tab: tabBox}
 			}
 		case ui.InputPointerUp:
@@ -417,7 +425,7 @@ func renderFilesTabItem(
 				return
 			}
 			match := midPress.active && midPress.path == tabPath && midPress.tab == tabBox &&
-				!ev.Canceled && closable && !hidden.Peek() && !paintutil.DisabledNow(tabBox, probe)
+				!ev.Canceled && closable && !hidden.Peek() && !mount.DisabledSync(tabBox, probe)
 			midPress.clear()
 			if match {
 				closeFilesBatch(state, o, []string{tabPath})
@@ -487,8 +495,11 @@ func renderFilesTabItem(
 				}
 			})
 		}
-		tabBtn.ObserveInput(func(ev ui.InputEvent) {
-			if isPreview.Peek() && ev.Kind == ui.InputPointerDown && ev.Button == 0 && ev.Clicks == 2 {
+		tabBtn.OnPointer(func(ev ui.PointerEvent) {
+			if !tabAlive || !isPreview.Peek() || hidden.Peek() || mount.DisabledSync(tabBox, probe) {
+				return
+			}
+			if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks == 2 {
 				state.PreviewPath = ""
 				state.Refresh()
 			}

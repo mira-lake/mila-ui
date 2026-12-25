@@ -724,3 +724,47 @@ func TestMenuBarDisabledReasonReadability(t *testing.T) {
 		})
 	}
 }
+
+func TestMenuBarKeyboardConfirmQuietsStationaryPointerHover(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(map[bool]string{false: "light", true: "dark"}[dark], func(t *testing.T) {
+			open := ui.NewSignal("")
+			action := ""
+			style := theme.Theme(dark)
+			h := testkit.New(t, func() {
+				ui.Current().SetTheme(style)
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20), s.Background(style.Background)).Children(func() {
+					menubar.MenuBar(open, barMenus(nil), menubar.Options{
+						Label:    prop.Str("Application"),
+						OnAction: func(id string) { action = id },
+					})
+				})
+			}, testkit.WithSize(600, 360), testkit.WithReduceMotion(true))
+			tt := h.Tester
+
+			fileRect := menuAccess(t, tt, ui.RoleMenuItem, "File").Bounds
+			fx, fy := int(fileRect.X+5), int(fileRect.Y+fileRect.H/2)
+			idle := tt.Image().RGBAAt(fx, fy)
+
+			// Click File (pointer stays stationary over File), then drill into 2nd-level submenu and confirm via Enter.
+			menuClick(t, tt, "File")
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyDown)  // Recent
+			tt.Key(0, ui.KeyRight) // Project
+			tt.Key(0, ui.KeyRight) // Notes
+			tt.Key(0, ui.KeyEnter)
+			if open.Peek() != "" || action != "notes" {
+				t.Fatalf("keyboard submenu confirm failed: open=%q action=%q", open.Peek(), action)
+			}
+			if got := tt.Image().RGBAAt(fx, fy); got != idle {
+				t.Fatalf("stationary pointer left hover fill on closed trigger (dark=%t): got=%v idle=%v", dark, got, idle)
+			}
+
+			// Moving the pointer explicitly restores normal hover fill.
+			tt.MoveTo(ui.Point{X: fileRect.X + fileRect.W/2 + 2, Y: fileRect.Y + fileRect.H/2})
+			if got := tt.Image().RGBAAt(fx, fy); got == idle {
+				t.Fatalf("moving pointer did not restore hover fill (dark=%t)", dark)
+			}
+		})
+	}
+}

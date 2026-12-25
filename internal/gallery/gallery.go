@@ -246,7 +246,6 @@ func New() *State {
 		AITodo:          todoDemo{completed: 1},
 		AITodoModule:    todoDemo{completed: 1},
 		AITodoPreview:   todoDemo{completed: 1},
-		Scroll:          make([]*ui.ScrollState, len(pageNames)),
 		NavScroll:       ui.NewScrollState(),
 		zoom:            1,
 		readingWidth:    "regular",

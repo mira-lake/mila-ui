@@ -67,18 +67,6 @@ type rawOptions struct {
 	onCopied func(string)
 }
 
-func watchClipboardSource(sample func() bool, retire func()) {
-	var same bool
-	ui.WatchFunc(func() struct{} {
-		same = sample()
-		return struct{}{}
-	}, func(_, _ struct{}) {
-		retire()
-	}, func(_, _ struct{}) bool {
-		return same
-	})
-}
-
 // Bind wires click and Enter activation on b to platform clipboard writes and
 // returns a reactive Status reader. It evaluates text only on activation, marks
 // b busy and blocks activation while a write is pending, retires stale receipts on
@@ -87,14 +75,7 @@ func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Re
 	var watchSource func(func())
 	if src := mount.OptionalGetter(opts.Source); src != nil {
 		watchSource = func(retire func()) {
-			var next, prev T
-			watchClipboardSource(func() bool {
-				next = src()
-				return prev == next
-			}, func() {
-				retire()
-				prev = next
-			})
+			ui.Watch(src, func(T, T) { retire() })
 		}
 	}
 	return bind(b, text, watchSource, rawOptions{
@@ -209,6 +190,7 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 		return s.Cursor(s.CursorDefault)
 	})))
 	if ok {
+		ui.OnCleanup(shield.Remove)
 		shield.Disabled(true).Hidden(func() bool { return !blocked() })
 	}
 	// Release focus only for external locks. Pending writes keep keyboard

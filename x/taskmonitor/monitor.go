@@ -2,6 +2,7 @@ package taskmonitor
 
 import (
 	"fmt"
+	"math"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -69,7 +70,7 @@ func (m *monitor) mountPopoverTrigger(isRoot bool) ui.Element {
 		st.SetOpen(!st.open.Peek())
 	})
 	win := ui.Current().Size()
-	const edge, gap, maxH = 12, 6, 340
+	const edge, gap, minAboveH, maxH = 12, 6, 220, 340
 	place := ui.Placement{Side: ui.SideTop, Align: s.End, Offset: gap, EdgeMargin: edge}
 	valid := overlay.WatchAnchor(trigger, st.open, nil)
 	available := func() bool {
@@ -77,21 +78,89 @@ func (m *monitor) mountPopoverTrigger(isRoot bool) ui.Element {
 	}
 	// The same six-DIP gap applies on both sides, including native flips.
 	ui.PopoverBase(trigger, st.open, func(panel ui.Element) {
-		// The layer engine flips only on overflow. Ask it for the side
-		// of a full-height list too, so that short lists prefer the
-		// roomier side as the anchor moves, without replacing the popup.
-		var budget ui.Element
+		budgetH := float32(maxH)
+		if m.PreferAboveCompact {
+			budgetH = minAboveH
+		}
+		// The layer engine flips only on overflow. Probe the target height so
+		// short lists prefer the same side as a full list as the anchor moves,
+		// without replacing the popup.
+		var budget, room ui.Element
 		ui.AttachTo(trigger, place, func(guide ui.Element) {
-			budget = guide.IgnoreInput(true).AccessHidden(true).Style(s.Width(1), s.Height(maxH))
+			budget = guide.IgnoreInput(true).AccessHidden(true).Style(s.Width(1), s.Height(budgetH))
 		})
-		ui.OnCleanup(func() { budget = ui.Element{} })
+		if m.PreferAboveCompact {
+			// A full-height attached probe clamps to max(above, below) on every
+			// vertical anchor move, so its Size and AttachedPlacement reactively
+			// track anchor position changes even under whole-pixel translation.
+			ui.AttachTo(trigger, place, func(guide ui.Element) {
+				room = guide.IgnoreInput(true).AccessHidden(true).Style(s.Width(1), s.Dynamic(func() s.Attr {
+					return s.Height(max(1, win.Get().Height))
+				}))
+			})
+		}
+		ui.OnCleanup(func() {
+			budget = ui.Element{}
+			room = ui.Element{}
+		})
+		// AttachedPlacement skips subscribing when read during layout (inFrame),
+		// so mirror side flips through Watches that run in post-frame handlers.
+		budgetSide := ui.NewSignal(ui.SideTop)
+		panelSide := ui.NewSignal(ui.SideTop)
+		ui.Watch(func() ui.Side {
+			if !budget.Valid() {
+				return ui.SideTop
+			}
+			return budget.AttachedPlacement().Side
+		}, func(side, _ ui.Side) { budgetSide.Set(side) })
+		ui.Watch(func() ui.Side {
+			if !panel.Valid() {
+				return ui.SideTop
+			}
+			return panel.AttachedPlacement().Side
+		}, func(side, _ ui.Side) { panelSide.Set(side) })
+		var roomSide *ui.Signal[ui.Side]
+		if m.PreferAboveCompact && room.Valid() {
+			roomSide = ui.NewSignal(ui.SideTop)
+			ui.Watch(func() ui.Side {
+				if !room.Valid() {
+					return ui.SideTop
+				}
+				return room.AttachedPlacement().Side
+			}, func(side, _ ui.Side) { roomSide.Set(side) })
+		}
 		surface.StylePopover(panel).Label(m.title.Get).Style(s.Gap(0), s.Padding(0), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
 			sz := win.Get()
-			var shift s.Attr
-			if budget.Valid() && budget.AttachedPlacement().Side == ui.SideBottom && panel.AttachedPlacement().Side == ui.SideTop {
-				shift = s.Translate(0, panel.Size().Get().Height+trigger.Bounds().H+2*gap)
+			_ = budgetSide.Get()
+			_ = panelSide.Get()
+			if budget.Valid() {
+				_ = budget.Size().Get()
 			}
-			return s.Of(s.Width(min(368, max(1, sz.Width-2*edge))), s.MaxHeight(maxH), shift)
+			if m.PreferAboveCompact && room.Valid() {
+				_ = room.Size().Get()
+				if roomSide != nil {
+					_ = roomSide.Get()
+				}
+			}
+			panelMaxH := float32(maxH)
+			var shift s.Attr
+			if budget.Valid() {
+				switch budget.AttachedPlacement().Side {
+				case ui.SideTop:
+					if m.PreferAboveCompact {
+						if ab := trigger.Bounds(); ab.H > 0 {
+							if above := float32(math.Floor(float64(ab.Y - gap - edge))); above >= minAboveH {
+								panelMaxH = min(float32(maxH), above)
+							}
+						}
+					}
+				case ui.SideBottom:
+					if panel.AttachedPlacement().Side == ui.SideTop {
+						shift = s.Translate(0, panel.Size().Get().Height+trigger.Bounds().H+2*gap)
+					}
+				}
+			}
+			return s.Of(s.Width(min(368, max(1, sz.Width-2*edge))), s.MaxHeight(panelMaxH), shift)
 		}))
 		// An icon tooltip can otherwise take Escape before its owning popup.
 		panel.OnKey(func(k ui.KeyEvent) bool {

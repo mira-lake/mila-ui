@@ -5,12 +5,9 @@ import (
 	"testing"
 )
 
-func TestIsValidWidthAndCeilNonNegWidth(t *testing.T) {
+func TestCeilNonNegWidth(t *testing.T) {
 	invalid := []float32{0, -0.0, -1, -1e9, float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))}
 	for _, v := range invalid {
-		if IsValidWidth(v) {
-			t.Errorf("IsValidWidth(%v) = true, want false", v)
-		}
 		if got := CeilNonNegWidth(v); got != 0 {
 			t.Errorf("CeilNonNegWidth(%v) = %v, want 0", v, got)
 		}
@@ -25,9 +22,6 @@ func TestIsValidWidthAndCeilNonNegWidth(t *testing.T) {
 		{math.MaxFloat32, math.MaxFloat32},
 	}
 	for _, tc := range valid {
-		if !IsValidWidth(tc.in) {
-			t.Errorf("IsValidWidth(%v) = false, want true", tc.in)
-		}
 		if got := CeilNonNegWidth(tc.in); got != tc.want {
 			t.Errorf("CeilNonNegWidth(%v) = %v, want %v", tc.in, got, tc.want)
 		}

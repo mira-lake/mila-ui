@@ -7,16 +7,6 @@ import (
 )
 
 func TestScalarGuardsAndFormatting(t *testing.T) {
-	if !IsFinite(0) || !IsFinite(-1e300) || IsFinite(math.NaN()) || IsFinite(math.Inf(1)) || IsFinite(math.Inf(-1)) {
-		t.Fatal("IsFinite mismatch")
-	}
-	if !FinitePositive(1) || FinitePositive(0) || FinitePositive(-1) ||
-		FinitePositive(float32(math.NaN())) || FinitePositive(float32(math.Inf(1))) {
-		t.Fatal("FinitePositive mismatch")
-	}
-	if Clamp01(-0.5) != 0 || Clamp01(0.4) != 0.4 || Clamp01(1.5) != 1 || Clamp01(float32(math.NaN())) != 0 {
-		t.Fatal("Clamp01 mismatch")
-	}
 	if !SameValue(math.Float64frombits(0x7ff8000000000042), math.Float64frombits(0x7ff8000000000042)) {
 		t.Fatal("SameValue should match identical NaN payloads")
 	}
@@ -100,9 +90,6 @@ func TestScalarGuardsAndFormatting(t *testing.T) {
 	}
 	if (Span{Lo: 0.2, Hi: 0.8}).Mid() != 0.5 {
 		t.Fatal("Span.Mid mismatch")
-	}
-	if (Slice{Start: 1, End: 3}).mid() != 2 {
-		t.Fatal("Slice.Mid mismatch")
 	}
 }
 
@@ -204,19 +191,12 @@ func TestBandStackAndNearest(t *testing.T) {
 		t.Fatalf("Band.Ticks = %+v", ticks)
 	}
 	for i, tk := range ticks {
-		idx, ok := b.index(tk.At)
-		if !ok || idx != i {
-			t.Fatalf("Band.index(%g) = (%d, %v), want (%d, true)", tk.At, idx, ok, i)
+		if tk.At != b.At(i) {
+			t.Fatalf("Band.Ticks()[%d].At = %g, want %g", i, tk.At, b.At(i))
 		}
 	}
-	if _, ok := b.index(-0.5); ok {
-		t.Fatal("Band.Index should reject out-of-range")
-	}
-	if _, ok := b.index(float32(math.NaN())); ok {
-		t.Fatal("Band.Index should reject NaN")
-	}
-	if _, ok := NewBand().index(0.5); ok {
-		t.Fatal("empty band should return false")
+	if len(NewBand().Ticks()) != 0 {
+		t.Fatal("empty band should have no ticks")
 	}
 
 	raw := [][]float64{{10, -4, math.NaN()}, {20, -6, 5}}

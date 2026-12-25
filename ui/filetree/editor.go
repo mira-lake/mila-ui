@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -97,7 +98,8 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 			})
 		}).Style(s.Grow(1), s.MinWidth(0))
 
-		preedit = overlay.TrackPreeditOn(inputEl, hub, func(ev ui.InputEvent, _ bool) {
+		preedit = overlay.TrackPreedit(inputEl, hub)
+		hub.Observe(func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 				if m := rt.boundModel; m != nil {
 					m.dirPress = nil
@@ -270,12 +272,14 @@ func bindNameAction(b, editorRow ui.Element, preedit *overlay.PreeditTracker, rt
 			st.view == model &&
 			st.Ref == initRef
 	}
-	b.KeepFocus().ObserveInput(func(ev ui.InputEvent) {
+	b.KeepFocus()
+	mount.ObserveInput(b, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputKeyDown {
 			hasRelease = false
 			allowRelease = false
 		}
-	}).OnPointer(func(ev ui.PointerEvent) {
+	})
+	b.OnPointer(func(ev ui.PointerEvent) {
 		if m := rt.boundModel; m != nil {
 			m.dirPress = nil
 		}

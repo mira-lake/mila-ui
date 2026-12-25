@@ -154,7 +154,26 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 			tone:     tone,
 			segments: segs,
 		}
-	}, nil)
+	}, func(a, b *usagePlanSnap) bool {
+		if a == nil || b == nil {
+			return a == b
+		}
+		return a.status == b.status &&
+			a.tone == b.tone &&
+			a.plan.Validation == b.plan.Validation &&
+			a.plan.Classification.Valid == b.plan.Classification.Valid &&
+			a.plan.Classification.Severity == b.plan.Classification.Severity &&
+			sameFloat64(a.plan.Classification.Ratio, b.plan.Classification.Ratio) &&
+			sameFloat64(a.plan.Classification.WarnAt, b.plan.Classification.WarnAt) &&
+			sameFloat64(a.plan.Classification.Remaining, b.plan.Classification.Remaining) &&
+			sameFloat64(a.plan.Classification.Overage, b.plan.Classification.Overage) &&
+			sameFloat64(a.plan.Denominator, b.plan.Denominator) &&
+			slices.Equal(a.colors, b.colors) &&
+			slices.EqualFunc(a.plan.Items, b.plan.Items, sameTrackItem) &&
+			slices.EqualFunc(a.segments, b.segments, func(x, y UsageSegment) bool {
+				return x.ID == y.ID && x.Label == y.Label && x.Color == y.Color && sameFloat64(x.Value, y.Value)
+			})
+	})
 
 	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, avail.disabled)
 
@@ -177,7 +196,7 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 			keyboard:    o.Compact || o.Layout != nil || len(ps.segments) == 0 || !comparable,
 			saturate:    false,
 		}
-	}, nil)
+	}, sameUsageTrackData)
 
 	// Escape clears pinned inspection; bubble cleanly when nothing is pinned.
 	root.OnKey(ic.escape(avail.inputUnavailable))
@@ -228,10 +247,35 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 				).Hidden(func() bool { return mismatchKey.Get() == "" })
 			})
 		}, func() {
-			renderLabel()
-			ui.Text(i18n.Live(c, "usageUnknown")).Style(
-				paintutil.TertiaryText(tokens),
-			)
+			headlineHeight := ui.NewMemo(func() float32 {
+				tok := tokens.Get()
+				font := tok.Typography.UIFont
+				if font == "" {
+					font = c.Theme().Font
+				}
+				attrs := []s.Attr{
+					s.FontSize(tok.Typography.Section),
+					s.FontWeight(s.Semibold),
+					s.SingleLine(true),
+				}
+				if font != "" {
+					attrs = append(attrs, s.Font(font))
+				}
+				return c.ShapeText("0", s.Of(attrs...), 0).Height
+			})
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
+				renderLabel()
+				ui.Row().Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.MinHeight(headlineHeight.Get),
+					s.Align(s.End),
+				).Children(func() {
+					ui.Text(i18n.Live(c, "usageUnknown")).Style(
+						paintutil.TertiaryText(tokens),
+					)
+				})
+			})
 			unkTrack := capacityTrack(usageTrackHeight, tokens, nil)
 			unkTrack.Draw(func(p *ui.Painter, r ui.Rect) {
 				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())

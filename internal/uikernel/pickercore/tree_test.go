@@ -299,3 +299,43 @@ func TestTreeFormatting(t *testing.T) {
 		t.Fatal("TreeRowIndent mismatch")
 	}
 }
+
+func TestToggleTargetsAndLiveTreePreserveCallerBackingArray(t *testing.T) {
+	// Removal branch of ToggleTargets must preserve caller slice.
+	orig := []string{"a", "b", "keep"}
+	removed := ToggleTargets(orig, []string{"a", "b"})
+	if !slices.Equal(removed, []string{"keep"}) {
+		t.Fatalf("ToggleTargets remove = %q, want [keep]", removed)
+	}
+	if !slices.Equal(orig, []string{"a", "b", "keep"}) {
+		t.Fatalf("ToggleTargets remove mutated caller slice in place: got %q", orig)
+	}
+
+	// Addition branch of ToggleTargets must not overwrite spare capacity.
+	backing := []string{"keep", "sentinel1", "sentinel2"}
+	prefix := backing[:1]
+	added := ToggleTargets(prefix, []string{"a", "b"})
+	if !slices.Equal(added, []string{"keep", "a", "b"}) {
+		t.Fatalf("ToggleTargets add = %q, want [keep a b]", added)
+	}
+	if backing[1] != "sentinel1" || backing[2] != "sentinel2" {
+		t.Fatalf("ToggleTargets add overwrote spare capacity: backing=%q", backing)
+	}
+
+	// Cascade ToggleLiveTree must not mutate caller snapshot.
+	nodes := []testTreeNode{
+		{ID: "grp", Label: "Group", Children: []testTreeNode{
+			{ID: "a", Label: "A", Selectable: true},
+			{ID: "b", Label: "B", Selectable: true},
+		}},
+		{ID: "keep", Label: "Keep", Selectable: true},
+	}
+	liveOrig := []string{"a", "b", "keep"}
+	next, changed := ToggleLiveTree(nodes, liveOrig, "grp", true, inspectTestTree)
+	if !changed || !slices.Equal(next, []string{"keep"}) {
+		t.Fatalf("ToggleLiveTree cascade remove = (%q, %v)", next, changed)
+	}
+	if !slices.Equal(liveOrig, []string{"a", "b", "keep"}) {
+		t.Fatalf("ToggleLiveTree mutated caller slice in place: got %q", liveOrig)
+	}
+}

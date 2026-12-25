@@ -349,8 +349,9 @@ func (s *State) StepPreview(in PreviewInput) PreviewDecision {
 		decision = PreviewDecision{Mode: PreviewKeyboard, Entry: in.KBEntry}
 	case !in.KeyboardActive && in.HasHover && in.HoverEntry.ID != s.DismissedHover:
 		s.LeaveGraceSince = time.Time{}
-		warm := s.PreviewShowing || (!s.LastPreviewAt.IsZero() && in.Now.Sub(s.LastPreviewAt) <= in.WarmWindow)
-		if s.HoverSince.IsZero() {
+		warmElapsed := in.Now.Sub(s.LastPreviewAt)
+		warm := s.PreviewShowing || (!s.LastPreviewAt.IsZero() && warmElapsed >= 0 && warmElapsed <= in.WarmWindow)
+		if s.HoverSince.IsZero() || in.Now.Before(s.HoverSince) {
 			s.HoverSince = in.Now
 		}
 		if wait := in.OpenDelay - in.Now.Sub(s.HoverSince); !warm && wait > 0 {
@@ -364,7 +365,7 @@ func (s *State) StepPreview(in PreviewInput) PreviewDecision {
 			s.LeaveGraceSince = time.Time{}
 			s.PreviewEntry = Entry{}
 		} else {
-			if s.LeaveGraceSince.IsZero() {
+			if s.LeaveGraceSince.IsZero() || in.Now.Before(s.LeaveGraceSince) {
 				s.LeaveGraceSince = in.Now
 			}
 			if wait := in.CloseDelay - in.Now.Sub(s.LeaveGraceSince); wait > 0 {

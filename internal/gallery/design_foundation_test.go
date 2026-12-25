@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"image/color"
 	"math"
 	"slices"
 	"strings"
@@ -1075,10 +1076,10 @@ func TestTryOnDeferredListUsesRowContextTokens(t *testing.T) {
 		theme.AdoptAppearance(outerApp)
 		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(16), style.Padding(12)).Children(func() {
 			theme.WithAppearance(smallApp, func() {
-				renderTryOnDeferredList(smallCard, "Moon Light", "en")
+				renderTryOnDeferredList(smallCard, "Moon Light", "en", nil)
 			}).Style(style.Width(260))
 			theme.WithAppearance(largeApp, func() {
-				renderTryOnDeferredList(largeCard, "Paper Ink", "en")
+				renderTryOnDeferredList(largeCard, "Paper Ink", "en", nil)
 			}).Style(style.Width(260))
 		})
 	}, 600, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -1183,4 +1184,276 @@ func TestFoundationTryOnCacheKeyTracksTypographyAndHostFont(t *testing.T) {
 	if !strings.HasPrefix(st.lightApps[0].Theme.Font, "Inter") {
 		t.Fatalf("UIFont change did not propagate into try-on appearance: font=%q", st.lightApps[0].Theme.Font)
 	}
+}
+
+func TestFoundationTryOnWallHeightAndPresetStability(t *testing.T) {
+	t.Run("preset-switcher-stability", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/DesignFoundation-02")
+		tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		// Switching top preset buttons must not shift sibling preset targets.
+		darkHeading := foundationCopy("en", "TryOnDarkPresetLabel")
+		quietLabel := darkHeading + " · " + foundationCopy("en", "PresetQuietNoir")
+		graphiteLabel := darkHeading + " · " + foundationCopy("en", "PresetGraphiteEmber")
+		oledLabel := darkHeading + " · " + foundationCopy("en", "PresetOLEDShort")
+		quietBefore, okQ := tt.AccessByRole(ui.RoleButton, quietLabel)
+		graphiteBefore, okG := tt.AccessByRole(ui.RoleButton, graphiteLabel)
+		oledBefore, okO := tt.AccessByRole(ui.RoleButton, oledLabel)
+		if !okQ || !okG || !okO {
+			t.Fatalf("missing dark preset buttons: quiet=%v graphite=%v oled=%v", okQ, okG, okO)
+		}
+		tt.ClickAt(quietBefore.Bounds.Center())
+		tt.Frame()
+		quietAfter, okQ2 := tt.AccessByRole(ui.RoleButton, quietLabel)
+		graphiteAfter, okG2 := tt.AccessByRole(ui.RoleButton, graphiteLabel)
+		oledAfter, okO2 := tt.AccessByRole(ui.RoleButton, oledLabel)
+		if !okQ2 || !okG2 || !okO2 {
+			t.Fatal("preset buttons disappeared after switch")
+		}
+		if math.Abs(float64(quietAfter.Bounds.X-quietBefore.Bounds.X)) > 0.5 ||
+			math.Abs(float64(quietAfter.Bounds.W-quietBefore.Bounds.W)) > 0.5 {
+			t.Fatalf("Quiet Noir shifted or resized under pointer when selected: before=%+v after=%+v", quietBefore.Bounds, quietAfter.Bounds)
+		}
+		if math.Abs(float64(graphiteAfter.Bounds.X-graphiteBefore.Bounds.X)) > 0.5 ||
+			math.Abs(float64(graphiteAfter.Bounds.Y-graphiteBefore.Bounds.Y)) > 0.5 {
+			t.Fatalf("Graphite Ember shifted when switching presets: before=%+v after=%+v", graphiteBefore.Bounds, graphiteAfter.Bounds)
+		}
+		if math.Abs(float64(oledAfter.Bounds.X-oledBefore.Bounds.X)) > 0.5 ||
+			math.Abs(float64(oledAfter.Bounds.Y-oledBefore.Bounds.Y)) > 0.5 {
+			t.Fatalf("OLED Black shifted when switching presets: before=%+v after=%+v", oledBefore.Bounds, oledAfter.Bounds)
+		}
+	})
+
+	t.Run("4up-card-height-and-compact-header", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/DesignFoundation-02")
+		tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		// Switch to 4-up and check that activating or invoking card actions keeps card height constant.
+		mustClick(t, tt, foundationCopy("en", "TryOnLayout4Up"))
+		tt.Frame()
+		mistName := foundationCopy("en", "PresetMistSlate")
+		mistCardBefore, ok := tt.AccessByRole(ui.RoleGroup, mistName)
+		if !ok {
+			t.Fatalf("missing %q try-on card", mistName)
+		}
+		mustClick(t, tt, mistName+" · "+foundationCopy("en", "TryOnMenuTrigger"))
+		tt.Frame()
+		mustClick(t, tt, foundationCopy("en", "TryOnMenuApply"))
+		tt.Frame()
+		mistCardAfterApply, ok := tt.AccessByRole(ui.RoleGroup, mistName)
+		if !ok {
+			t.Fatalf("missing %q card after apply", mistName)
+		}
+		if math.Abs(float64(mistCardAfterApply.Bounds.H-mistCardBefore.Bounds.H)) > 0.5 {
+			t.Fatalf("4-up card height jumped after menu apply: before=%.1f after=%.1f", mistCardBefore.Bounds.H, mistCardAfterApply.Bounds.H)
+		}
+		activeBtn, ok := tt.AccessByRole(ui.RoleButton, mistName+" · "+foundationCopy("en", "TryOnActivePreset"))
+		if !ok || activeBtn.Bounds.W > 32 {
+			t.Fatalf("4-up active header action should stay compact while preserving accessible label: ok=%v bounds=%+v", ok, activeBtn.Bounds)
+		}
+		mustClick(t, tt, mistName+" · "+foundationCopy("en", "TryOnMenuTrigger"))
+		tt.Frame()
+		mustClick(t, tt, foundationCopy("en", "TryOnMenuInspect"))
+		tt.Frame()
+		mistCardAfterAction, ok := tt.AccessByRole(ui.RoleGroup, mistName)
+		if !ok || math.Abs(float64(mistCardAfterAction.Bounds.H-mistCardBefore.Bounds.H)) > 0.5 {
+			t.Fatalf("4-up card height jumped after long inspect receipt: before=%.1f after=%.1f", mistCardBefore.Bounds.H, mistCardAfterAction.Bounds.H)
+		}
+	})
+}
+
+func TestDesignFoundation04CurrentRecipeMethodCopy(t *testing.T) {
+	stale := []string{"ApplyInteractiveIn", "ApplyFocusRing", "ApplyDisabled", "ApplyPanel", "ApplyInset", "ApplyControl", "ApplyFloating", "ApplyToneInteractive"}
+	required := map[string][]string{
+		"InteractiveMatrixTitle": {"InteractiveStyle", "ConfigureFocusRing", "DisabledStyle"},
+		"SelectionMarkerBarDesc": {"InteractiveStyle"},
+		"StyleRecipesMeaning":    {"PanelStyle", "InsetStyle", "ControlStyle", "FloatingStyle", "InteractiveStyle", "ConfigureFocusRing", "DisabledStyle", "ToneInteractiveStyle"},
+	}
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			for key, wantMethods := range required {
+				text := foundationCopy(lang, key)
+				for _, want := range wantMethods {
+					if !strings.Contains(text, want) {
+						t.Errorf("locale=%s key=%s missing current method %q: %q", lang, key, want, text)
+					}
+				}
+				for _, old := range stale {
+					if strings.Contains(text, old) {
+						t.Errorf("locale=%s key=%s still mentions removed method %q: %q", lang, key, old, text)
+					}
+				}
+			}
+			controlDesc := foundationCopy(lang, "RecipeControlDesc")
+			if lang == "en" && !strings.Contains(controlDesc, "InsetStyle") {
+				t.Errorf("locale=%s key=RecipeControlDesc missing current method InsetStyle: %q", lang, controlDesc)
+			}
+			for _, old := range stale {
+				if strings.Contains(controlDesc, old) {
+					t.Errorf("locale=%s key=RecipeControlDesc still mentions removed method %q: %q", lang, old, controlDesc)
+				}
+			}
+		})
+	}
+}
+
+func TestFoundationMarkRTLReactiveAndPureDraw(t *testing.T) {
+	markPixelCount := func(tt *ui.Tester, mark style.Color, x0, x1 int) int {
+		want := color.RGBA{R: mark.R, G: mark.G, B: mark.B, A: mark.A}
+		img := tt.Image()
+		count := 0
+		for y := img.Bounds().Min.Y; y < img.Bounds().Max.Y; y++ {
+			for x := x0; x < x1; x++ {
+				if img.RGBAAt(x, y) == want {
+					count++
+				}
+			}
+		}
+		return count
+	}
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	markColor := app.Tokens().Selection.Mark
+
+	t.Run("direction-and-reactive-selection", func(t *testing.T) {
+		cases := []struct {
+			name        string
+			hasOverride bool
+			dirOverride ui.Direction
+			windowRTL   bool
+			expectRight bool
+		}{
+			{name: "ltr", expectRight: false},
+			{name: "window-rtl", windowRTL: true, expectRight: true},
+			{name: "subtree-rtl", hasOverride: true, dirOverride: ui.RightToLeft, expectRight: true},
+			{name: "subtree-ltr-in-rtl", hasOverride: true, dirOverride: ui.LeftToRight, windowRTL: true, expectRight: false},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				selected := ui.NewSignal(true)
+				var row ui.Element
+				tt := newGalleryTester(t, func() {
+					theme.AdoptAppearance(app)
+					box := ui.Box().Style(style.Width(120), style.Height(32))
+					if tc.hasOverride {
+						box.Direction(tc.dirOverride)
+					}
+					box.Children(func() {
+						row = ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill))
+						foundationMark(row, selected.Get)
+					})
+				}, 120, 32, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				if tc.windowRTL {
+					tt.SetDirection(ui.RightToLeft)
+				}
+				tt.Frame()
+
+				left := markPixelCount(tt, markColor, 0, 12)
+				right := markPixelCount(tt, markColor, 108, 120)
+				if tc.expectRight {
+					if right == 0 || left != 0 {
+						t.Fatalf("expected mark on right edge only: left=%d right=%d", left, right)
+					}
+				} else if left == 0 || right != 0 {
+					t.Fatalf("expected mark on left edge only: left=%d right=%d", left, right)
+				}
+
+				selected.Set(false)
+				tt.Frame()
+				if left, right := markPixelCount(tt, markColor, 0, 12), markPixelCount(tt, markColor, 108, 120); left != 0 || right != 0 {
+					t.Fatalf("deselected mark remained painted: left=%d right=%d", left, right)
+				}
+
+				selected.Set(true)
+				tt.Frame()
+				left = markPixelCount(tt, markColor, 0, 12)
+				right = markPixelCount(tt, markColor, 108, 120)
+				if tc.expectRight && right == 0 || !tc.expectRight && left == 0 {
+					t.Fatalf("reselected mark did not repaint: left=%d right=%d", left, right)
+				}
+
+				// Steady repaints must not mutate tree structure, shape text, run bindings, or allocate in Draw.
+				before := tt.Stats()
+				markAllocs := testing.AllocsPerRun(20, func() {
+					row.Repaint()
+					tt.Frame()
+				})
+				after := tt.Stats()
+				if after.Painted <= before.Painted {
+					t.Fatal("row.Repaint did not repaint foundationMark row")
+				}
+				if after.Made != before.Made || after.Measured != before.Measured || after.Arranged != before.Arranged ||
+					after.Shaped != before.Shaped || after.Bindings != before.Bindings {
+					t.Fatalf("foundationMark repaint did unexpected work: made=%d measured=%d arranged=%d shaped=%d bindings=%d",
+						after.Made-before.Made, after.Measured-before.Measured, after.Arranged-before.Arranged,
+						after.Shaped-before.Shaped, after.Bindings-before.Bindings)
+				}
+				if markAllocs > 0 {
+					t.Fatalf("foundationMark repaint allocated %.1f allocs/run, want 0", markAllocs)
+				}
+			})
+		}
+	})
+
+	t.Run("foundation-option-rtl-click-and-focus", func(t *testing.T) {
+		choice := ui.NewSignal("tokens")
+		tt := newGalleryTester(t, func() {
+			theme.AdoptAppearance(app)
+			ui.Column().Style(style.Width(180), style.Gap(4)).Role(ui.RoleListBox).Label("Choices").Children(func() {
+				foundationOption(choice, "overview", "Overview", false)
+				foundationOption(choice, "tokens", "Tokens", false)
+			})
+		}, 200, 96, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetDirection(ui.RightToLeft)
+		tt.Frame()
+
+		tokensOpt, ok := tt.AccessByRole(ui.RoleListItem, "Tokens")
+		if !ok || !tokensOpt.Selected {
+			t.Fatalf("missing initial selected Tokens option: ok=%v opt=%+v", ok, tokensOpt)
+		}
+		overviewOpt, ok := tt.AccessByRole(ui.RoleListItem, "Overview")
+		if !ok || overviewOpt.Selected {
+			t.Fatalf("missing initial unselected Overview option: ok=%v opt=%+v", ok, overviewOpt)
+		}
+
+		// Click real bounds of Overview in RTL: selection, focus, and right-edge mark all transfer cleanly.
+		tt.ClickAt(overviewOpt.Bounds.Center())
+		tt.Frame()
+		if choice.Peek() != "overview" {
+			t.Fatalf("choice = %q, want overview", choice.Peek())
+		}
+		overviewOpt, ok = tt.AccessByRole(ui.RoleListItem, "Overview")
+		if !ok || !overviewOpt.Selected || !overviewOpt.Focused {
+			t.Fatalf("Overview option did not gain selection and focus: ok=%v opt=%+v", ok, overviewOpt)
+		}
+		b := overviewOpt.Bounds
+		img := tt.Image()
+		want := color.RGBA{R: markColor.R, G: markColor.G, B: markColor.B, A: markColor.A}
+		leftHits, rightHits := 0, 0
+		for y := int(b.Y); y < int(b.Y+b.H); y++ {
+			for x := int(b.X); x < int(b.X+10); x++ {
+				if img.RGBAAt(x, y) == want {
+					leftHits++
+				}
+			}
+			for x := int(b.X + b.W - 10); x < int(b.X+b.W); x++ {
+				if img.RGBAAt(x, y) == want {
+					rightHits++
+				}
+			}
+		}
+		if rightHits == 0 || leftHits != 0 {
+			t.Fatalf("RTL foundationOption mark painted at wrong edge: left=%d right=%d bounds=%+v", leftHits, rightHits, b)
+		}
+	})
 }

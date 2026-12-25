@@ -1,6 +1,8 @@
 package gallery
 
 import (
+	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -76,7 +78,6 @@ func TestHiddenCatalogRetainsStatefulPreviewsAndModelState(t *testing.T) {
 	s.RestoreBrowserLocation("#components")
 	tt := newGalleryTester(t, s.View, 1440, 844)
 	s.Browser.CatalogScroll.ScrollTo(0, 320)
-	s.Browser.PreviewCount = 3
 	tt.Frame()
 	if s.Browser.CatalogScroll.Y() != 320 {
 		t.Fatalf("initial catalog scroll clamped: %v", s.Browser.CatalogScroll.Y())
@@ -88,8 +89,8 @@ func TestHiddenCatalogRetainsStatefulPreviewsAndModelState(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components")
 	tt.Frame()
-	if s.Browser.PreviewCount != 3 || s.Browser.CatalogScroll.Y() != 320 {
-		t.Fatalf("catalog model state lost across detail visit: count=%d scroll=%v", s.Browser.PreviewCount, s.Browser.CatalogScroll.Y())
+	if s.Browser.CatalogScroll.Y() != 320 {
+		t.Fatalf("catalog model state lost across detail visit: scroll=%v", s.Browser.CatalogScroll.Y())
 	}
 	s.RestoreBrowserLocation("#components?q=Slider-06")
 	s.Browser.CatalogScroll.ScrollTo(0, 0)
@@ -702,11 +703,11 @@ func TestBrowserWindowRouteAndNativeSearchStayInSync(t *testing.T) {
 		}
 	}
 	check()
-	s.RestoreBrowserHistory("#components/Input-01?q=Input-01")
+	s.RestoreBrowserLocation("#components/Input-01?q=Input-01")
 	tt.Frame()
 	check()
 	detail := s.Browser.detailBody
-	s.RestoreBrowserHistory("#components/Input-01?q=Badge-02")
+	s.RestoreBrowserLocation("#components/Input-01?q=Badge-02")
 	tt.Resize(1090, 820)
 	tt.Frame()
 	check()
@@ -729,7 +730,7 @@ func TestBrowserWindowRouteAndNativeSearchStayInSync(t *testing.T) {
 		t.Fatalf("search undo restored %q", s.Query)
 	}
 	before := writes
-	s.RestoreBrowserHistory("#components/module/button")
+	s.RestoreBrowserLocation("#components/module/button")
 	tt.Frame()
 	check()
 	if writes != before {
@@ -781,5 +782,107 @@ func TestBrowserLocaleRetainsDocumentEditors(t *testing.T) {
 				t.Fatal("returning from the catalog replaced the edited document")
 			}
 		})
+	}
+}
+
+func TestNewDefersFallbackScrollAllocation(t *testing.T) {
+	s0 := New()
+	s0.Close()
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	const samples = 10
+	batch := make([]*State, samples)
+	for i := range batch {
+		batch[i] = New()
+	}
+	runtime.ReadMemStats(&after)
+	for _, st := range batch {
+		st.Close()
+	}
+	allocs := testing.AllocsPerRun(5, func() {
+		st := New()
+		st.Close()
+	})
+	t.Logf("New()+Close() allocs/op=%.0f approxTotalAlloc/New=%d bytes", allocs, (after.TotalAlloc-before.TotalAlloc)/samples)
+
+	s := New()
+	defer s.Close()
+	if s.Scroll != nil {
+		t.Fatalf("New eagerly allocated fallback Scroll slice of len %d", len(s.Scroll))
+	}
+	first, ok := LookupCatalogCode("Working-01")
+	if !ok {
+		t.Fatal("missing Working-01 catalog entry")
+	}
+	s.Page, s.Mode = first.Index, ""
+	tt := newGalleryTester(t, s.View, 600, 1024, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	if first.Index >= len(s.Scroll) || s.Scroll[first.Index] == nil {
+		t.Fatalf("fallback view did not lazily allocate Scroll[%d]", first.Index)
+	}
+}
+
+func TestCatalogScrollScreenReusesLayoutPlan(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	if len(s.Browser.catalogPlan.groups) == 0 {
+		t.Fatal("expected populated catalogPlan")
+	}
+
+	// Scroll within the already-measured viewport band: planCatalog must not rebuild.
+	s.Browser.CatalogScroll.ScrollTo(0, 10)
+	tt.Frame()
+	origGroup := s.Browser.catalogPlan.groups[0].name
+	s.Browser.catalogPlan.groups[0].name = "sentinel-unchanged-plan"
+	s.Browser.CatalogScroll.ScrollTo(0, 22)
+	tt.Frame()
+	rebuiltOnSmallScroll := s.Browser.catalogPlan.groups[0].name != "sentinel-unchanged-plan"
+	s.Browser.catalogPlan.groups[0].name = origGroup
+
+	// Scroll one full screen (900 DIP) in 15px steps and measure allocations and rebuilds.
+	const steps = 60
+	var y float32 = 20
+	rebuilds := 0
+	for range steps {
+		s.Browser.catalogPlan.groups[0].name = "sentinel-unchanged-plan"
+		y += 15
+		s.Browser.CatalogScroll.ScrollTo(0, y)
+		tt.Frame()
+		if s.Browser.catalogPlan.groups[0].name != "sentinel-unchanged-plan" {
+			rebuilds++
+		} else {
+			s.Browser.catalogPlan.groups[0].name = origGroup
+		}
+	}
+	// Measure one full viewport screen (900 DIP in 60x15px steps) through catalogTiles.
+	var prevTiles []catalogTile
+	screenAllocs := testing.AllocsPerRun(5, func() {
+		win := catalogWindow{
+			visible: true,
+			locale:  "en",
+			font:    s.Appearance.Theme.Font,
+			width:   s.Browser.CatalogLayoutWidth,
+			height:  900,
+		}
+		prevTiles = nil
+		for i := range steps {
+			win.scrollY = float32(i * 15)
+			if tiles := s.catalogTiles(win, prevTiles); !catalogTilesEqual(tiles, prevTiles) {
+				prevTiles = slices.Clone(tiles)
+			}
+		}
+	})
+	t.Logf("catalog scroll metrics: smallScrollRebuilt=%v screenRebuilds=%d/%d screenCatalogTilesAllocs=%.0f",
+		rebuiltOnSmallScroll, rebuilds, steps, screenAllocs)
+	if rebuiltOnSmallScroll {
+		t.Fatal("scrolling 12px within unchanged layout rebuilt catalogPlan")
 	}
 }

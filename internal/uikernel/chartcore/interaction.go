@@ -24,11 +24,6 @@ const (
 	KeyEscape
 )
 
-// PointerMoved compares two window-space pointer samples with a per-axis tolerance.
-func PointerMoved(x, y, previousX, previousY float32, tolerance float64) bool {
-	return kernelbase.PointerMoved(x, y, previousX, previousY, tolerance)
-}
-
 func stepIndexKey(n, selected int, key KeyAction, pageStep int) (int, bool) {
 	if n <= 0 {
 		return selected, false
@@ -114,7 +109,7 @@ func (p *PlotPointer) AllowPress(held, interactive bool) bool {
 // UpdatePosition compares window-space pointer coordinates (wx, wy) against the
 // last recorded sample and records the new sample once bounds are positive.
 func (p *PlotPointer) UpdatePosition(wx, wy, boundsW, boundsH float32) (moved bool) {
-	moved = !p.Known || PointerMoved(wx, wy, p.X, p.Y, 1e-3)
+	moved = !p.Known || kernelbase.PointerMoved(wx, wy, p.X, p.Y, 1e-3)
 	if boundsW > 0 && boundsH > 0 {
 		p.X, p.Y, p.Known = wx, wy, true
 	}
@@ -401,7 +396,8 @@ func StepPieSelection(
 		index := kernelbase.StringsIndex(visible, inspected)
 		if next, moved := stepIndexKey(len(visible), index, in.Key, 0); moved {
 			inspected = visible[next]
-			keyboard, announce = true, true
+			keyboard = true
+			announce = next != index
 		} else if in.Key == KeyEscape {
 			inspected = ""
 			keyboard = true
@@ -558,7 +554,7 @@ func StepSparklineSelection(
 		if plot.W <= 0 {
 			return 0
 		}
-		frac := Clamp01((localX - plot.X) / plot.W)
+		frac := kernelbase.Clamp01((localX - plot.X) / plot.W)
 		return Nearest(xs, frac)
 	}
 

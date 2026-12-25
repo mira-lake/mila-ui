@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -484,4 +485,121 @@ func TestRowActionsFollowLocalRTL(t *testing.T) {
 		}
 	}
 	internaltest.AssertClean(t, tt)
+}
+
+func TestRowActionsResumeReverseInReadingOrder(t *testing.T) {
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		ui.TakeTurn(t)
+		showFirst := ui.NewSignal(false)
+		var first, last ui.Element
+		tt := ui.NewTester(func() {
+			row := ui.Row().Direction(dir).Focusable()
+			var group *rowActions
+			row.OnKey(func(k ui.KeyEvent) bool {
+				if k.Key == ui.KeyF9 {
+					group.resumeReverse()
+					return true
+				}
+				return false
+			}).Children(func() {
+				add := func() ui.Element {
+					b := ui.ButtonBase().Style(s.Size(32, 24))
+					group = bindActionKeys(row, &rowAction{el: b, input: ui.NewSignal(true), returning: ui.NewSignal(false)})
+					return b
+				}
+				ui.Show(showFirst, func() { first = add() })
+				last = add()
+			})
+		}, 180, 70)
+		showFirst.Set(true)
+		tt.Frame()
+		tt.Key(0, ui.KeyTab)
+		tt.Key(ui.Shift, ui.KeyF9)
+		if !last.Focused() {
+			t.Errorf("direction %v, first x=%v last x=%v, reverse entry missed last action", dir, first.LayoutBounds().X, last.LayoutBounds().X)
+		}
+		tt.Close()
+	}
+}
+
+func TestRowActionGuardsCapturedRelease(t *testing.T) {
+	ui.TakeTurn(t)
+	disabled := ui.NewSignal(false)
+	unavailable := false
+	source := readers.Pair[bool]{Read: disabled.Get, Sample: func() bool { return unavailable || disabled.Peek() }}
+	var b ui.Element
+	clicks := 0
+	tt := ui.NewTester(func() {
+		row := ui.Row().Style(s.Padding(12))
+		row.Children(func() {
+			b = ui.ButtonBase().Style(s.Size(48, 24), s.HitSlop(8))
+			StyleRowAction(row, b, true, RowActionOptions{Disabled: source, OnClick: func() { clicks++ }})
+		})
+	}, 180, 80)
+	defer tt.Close()
+	pt := b.Bounds().Center()
+	edge := ui.Point{X: b.Bounds().X - 3, Y: pt.Y}
+	tt.PressButton(pt, 0, 1)
+	tt.PressButton(pt, 1, 1)
+	tt.ReleaseButton(pt, 0)
+	tt.ReleaseButton(pt, 1)
+	if clicks != 0 {
+		t.Errorf("secondary capture activated action %d times", clicks)
+	}
+	tt.Press(pt, 0)
+	disabled.Set(true)
+	tt.Frame()
+	disabled.Set(false)
+	tt.Frame()
+	tt.Release(edge)
+	if clicks != 0 {
+		t.Errorf("interrupted press activated action %d times", clicks)
+	}
+	b.Focus()
+	tt.KeyPress(0, ui.KeySpace)
+	disabled.Set(true)
+	tt.Frame()
+	disabled.Set(false)
+	tt.Frame()
+	tt.KeyUp(0, ui.KeySpace)
+	if clicks != 0 {
+		t.Errorf("interrupted Space activated action %d times", clicks)
+	}
+	tt.Press(pt, 0)
+	unavailable = true
+	tt.Release(edge)
+	unavailable = false
+	if clicks != 0 {
+		t.Errorf("release missed synchronous disabled state, clicks=%d", clicks)
+	}
+	tt.Press(pt, 0)
+	tt.Release(edge)
+	if clicks != 1 {
+		t.Errorf("fresh hit slop release: clicks=%d", clicks)
+	}
+}
+
+func TestRowRetainsScopedSelectionWhenDimmingChanges(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := *theme.Resolve(theme.AppearanceLight, false)
+	tok.Selection.Surface = tok.Action.Primary
+	var native *ui.Signal[*ui.Theme]
+	tt := ui.NewTester(func() {
+		theme.WithTokens(ui.NewSignal(&tok), func() {
+			native = ui.NewSignal(ui.Untrack(ui.Current().Theme))
+			ui.Themed(native).Style(s.Size(s.Fill)).Children(func() {
+				StyleNavigationRow(ui.Row(), 0, true)
+			})
+		}).Style(s.Size(s.Fill))
+	}, 200, 80)
+	defer tt.Close()
+	base := tt.Image().RGBAAt(40, 16)
+	adjusted := *native.Peek()
+	adjusted.DisableAutoDimming = !adjusted.DisableAutoDimming
+	native.Set(&adjusted)
+	tt.Frame()
+	tt.Frame()
+	if got := tt.Image().RGBAAt(40, 16); got != base {
+		t.Fatalf("row lost selected color after dimming adjustment: %v -> %v", base, got)
+	}
 }

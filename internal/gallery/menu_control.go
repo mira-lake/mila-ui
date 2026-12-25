@@ -354,7 +354,12 @@ func (d *controlMenuDemo) groups(locale string) []menu.MenuGroup {
 										{ID: "f-st-run", Label: navWorkbenchCopy(locale, "FilterStatusRunning"), Checked: d.StatRunning, Control: menu.ControlCheckbox},
 										{ID: "f-st-wait", Label: navWorkbenchCopy(locale, "FilterStatusWaiting"), Checked: d.StatWaiting, Control: menu.ControlCheckbox},
 										{ID: "f-st-idle", Label: navWorkbenchCopy(locale, "FilterStatusIdle"), Checked: d.StatIdle, Control: menu.ControlCheckbox},
-										{ID: "f-st-hib", Label: navWorkbenchCopy(locale, "FilterStatusHibernated"), Checked: d.StatHib, Control: menu.ControlCheckbox},
+										{ID: "f-st-hib", Label: navWorkbenchCopy(locale, "FilterStatusHibernated"), Description: func() string {
+											if d.HideHibernated.Get() {
+												return controlMenuCopy(locale, "HibernatedOverriddenDesc")
+											}
+											return ""
+										}(), Checked: d.StatHib, Control: menu.ControlCheckbox},
 									},
 								}},
 							},
@@ -446,7 +451,7 @@ func (d *controlMenuDemo) groups(locale string) []menu.MenuGroup {
 				},
 				{ID: "sw-compact", Label: controlMenuCopy(locale, "CompactView"), Icon: icons.Minimize2(), Checked: d.CompactView, Control: menu.ControlSwitch},
 				{ID: "sw-subtasks", Label: controlMenuCopy(locale, "ShowSubtasks"), Icon: icons.GitBranch(), Checked: d.ShowSubtasks, Control: menu.ControlSwitch},
-				{ID: "sw-hide-hib", Label: controlMenuCopy(locale, "HideHibernated"), Icon: icons.Moon(), Checked: d.HideHibernated, Control: menu.ControlSwitch},
+				{ID: "sw-hide-hib", Label: controlMenuCopy(locale, "HideHibernated"), Description: controlMenuCopy(locale, "HideHibernatedDesc"), Icon: icons.Moon(), Checked: d.HideHibernated, Control: menu.ControlSwitch},
 			},
 		},
 		{
@@ -612,10 +617,12 @@ func (s *State) controlMenuSections() documentDetail {
 	}
 	d.init()
 	feedback := func() {
-		ui.Show(textDiffers(d.LastEvent, ""), func() {
-			ui.Text(d.LastEvent).Style(theme.Style(func(t *theme.Tokens) style.Attr {
-				return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
-			})).Role(ui.RoleStatus)
+		ui.Row().Style(style.MinHeight(18), style.Align(style.Center)).Children(func() {
+			ui.Show(textDiffers(d.LastEvent, ""), func() {
+				ui.Text(d.LastEvent).Style(theme.Style(func(t *theme.Tokens) style.Attr {
+					return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
+				})).Role(ui.RoleStatus)
+			})
 		})
 	}
 	return documentDetail{

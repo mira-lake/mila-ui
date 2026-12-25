@@ -186,7 +186,7 @@ func slideBadge(box Rect, travel Point, other, cap Rect) (Rect, bool) {
 // LayoutAnnotations fits measured labels around the original hour's column.
 // Text, fonts, formatting, focus and painting remain in the public component.
 func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMetrics, cell int) AnnotationLayout {
-	if cell < 0 || cell >= len(heights) {
+	if heights == nil || cell < 0 || cell >= len(heights) {
 		cell = -1
 	}
 	area := Rect{X: 8, Y: 8, W: max(1, p.Width-16), H: max(1, p.Height-16)}
@@ -197,7 +197,11 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 		var alongDay, alongHour Point
 		a.Day, alongDay, _ = axisLabel(p, area, Vec{X: -12.9, Z: float64(day) - 3}, metrics.Day, true, 0)
 		a.Hour, alongHour, _ = axisLabel(p, area, Vec{X: float64(hour) - 11.5, Z: 4.2}, metrics.Hour, false, 0)
-		cap = capBox(p, cell, heights[cell])
+		h := heights[cell]
+		if math.IsNaN(float64(h)) || math.IsInf(float64(h), 0) {
+			h = 0
+		}
+		cap = capBox(p, cell, h)
 		if overlap(a.Day, a.Hour, 4) > 0 {
 			if h, ok := slideBadge(a.Hour, alongHour, a.Day, cap); ok {
 				a.Hour = h
@@ -245,23 +249,39 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 		}
 		a.Readout = annotationBox(area, cap, column, a.Day, a.Hour, Rect{W: metrics.Readout.W, H: metrics.Readout.H})
 	}
-	var occupied [15]Rect
+	type occupiedTick struct {
+		footprint Rect
+		inset     bool
+		day       bool
+	}
+	const insetTickPad = float32(2)
+	var occupied [15]occupiedTick
 	count := 0
 	addTick := func(size Size, at Vec, day bool) (Rect, bool) {
 		box, travel, visible := axisLabel(p, area, at, size, day, 6)
 		if !visible {
 			return Rect{}, false
 		}
-		if overlap(box, cap, 4)+overlap(box, a.Day, 4)+overlap(box, a.Hour, 4)+overlap(box, a.Readout, 4) > 0 {
+		inset := travel != (Point{})
+		footprint := box
+		if inset {
+			footprint.X -= insetTickPad
+			footprint.W += 2 * insetTickPad
+		}
+		if overlap(footprint, cap, 4)+overlap(footprint, a.Day, 4)+overlap(footprint, a.Hour, 4)+overlap(footprint, a.Readout, 4) > 0 {
 			return Rect{}, false
 		}
 		for _, other := range occupied[:count] {
-			if overlap(box, other, 4) > 0 {
+			gap := float32(4)
+			if inset && other.inset && day != other.day {
+				gap = 8
+			}
+			if overlap(footprint, other.footprint, gap) > 0 {
 				return Rect{}, false
 			}
 		}
-		occupied[count], count = box, count+1
-		return box, travel != (Point{})
+		occupied[count], count = occupiedTick{footprint: footprint, inset: inset, day: day}, count+1
+		return box, inset
 	}
 	for day := range a.Days {
 		if cell >= 0 && day == cell/24 {

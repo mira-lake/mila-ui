@@ -62,7 +62,6 @@ type State struct {
 
 	measured bool
 	lastWinW float32
-	laidOut  bool
 }
 
 // SyncHost reconciles toolbar state when the caller switches State instances or
@@ -112,15 +111,6 @@ func (s *State) ResetOverflowScratch() {
 	s.OverflowGroups.Reset()
 	s.OverflowItems.Reset()
 	s.SubmenuActions.Reset()
-}
-
-// updateLayoutHidden tracks whether a previously laid-out toolbar has collapsed
-// to zero height (such as inside a Hidden ancestor route).
-func (s *State) updateLayoutHidden(boundsH float32) bool {
-	h := kernelbase.ClampNonNeg32(boundsH)
-	layoutHidden := s.laidOut && h == 0
-	s.laidOut = s.laidOut || h > 0
-	return layoutHidden
 }
 
 // ResolveBudget computes the available horizontal width, inner partition budget

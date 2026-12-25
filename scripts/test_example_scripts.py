@@ -107,12 +107,15 @@ class ExampleScriptsTest(unittest.TestCase):
         module_name = (SCRIPTS.parent/'go.mod').read_text().split()[1]
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for directory in ('docs/components', 'examples/apps/demo', 'scripts/testdata'):
+            for directory in ('docs/architecture', 'docs/components', 'examples/apps/demo', 'scripts/testdata'):
                 (root/directory).mkdir(parents=True)
             (root/'go.sum').write_bytes(b'checksums')
             (root/'README.md').write_text('```go\npackage readme\n```\n')
+            (root/'docs/architecture/display.md').write_text('```go\npackage display\n```\n')
             (root/'docs/components/demo.md').write_text('```go\nview()\n```\n```go\npackage demo\n```\n')
             (root/'examples/apps/demo/main.go').write_text('package main\n')
+            (root/'examples/apps/demo/helper.go').write_text('package main\nfunc helper() {}\n')
+            (root/'examples/apps/demo/main_test.go').write_text('package main\n')
             (root/'scripts/testdata/consumer_test.go').write_bytes(b'package consumer_test\n')
 
             def run(command, *, cwd, env):
@@ -126,7 +129,13 @@ class ExampleScriptsTest(unittest.TestCase):
                 self.assertEqual((cwd/'go.sum').read_bytes(), b'checksums')
                 self.assertEqual((cwd/'consumer/consumer_test.go').read_bytes(), b'package consumer_test\n')
                 self.assertEqual([p.read_text() for p in sorted(cwd.glob('example*/example.go'))],
-                                 ['package readme\n', 'package demo\n', 'package main\n'])
+                                 ['package readme\n', 'package display\n', 'package demo\n'])
+                app_files = {p.name: p.read_text() for p in sorted((cwd/'example003').glob('*.go'))}
+                self.assertEqual(app_files, {
+                    'helper.go': 'package main\nfunc helper() {}\n',
+                    'main.go': 'package main\n',
+                    'main_test.go': 'package main\n',
+                })
                 return subprocess.CompletedProcess(command, 0)
 
             for args, version in (([], 'v1.0.0'), (['official'], 'v1.0.1')):
@@ -138,7 +147,7 @@ class ExampleScriptsTest(unittest.TestCase):
                       patch.object(subprocess, 'run', side_effect=run) as execute):
                     self.assertEqual(main(), 0)
                     execute.assert_called_once()
-                    self.assertIn('3 complete examples; 1 contextual fragments', output.getvalue())
+                    self.assertIn('4 complete examples; 1 contextual fragments', output.getvalue())
 
     def test_doc_examples_reject_unsupported_arguments_before_starting_job(self):
         main = runpy.run_path(str(SCRIPTS/'check-doc-examples.py'))['main']

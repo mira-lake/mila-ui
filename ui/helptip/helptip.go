@@ -222,16 +222,33 @@ func HelpTip(o Options) ui.Element {
 			hostSentinel = ui.Element{}
 			disLeaf = ui.Element{}
 		})
+		hoverOpen := ui.NewSignal(false).OwnedWrite()
 		host.Children(func() {
 			btn := buildTrigger(nil)
+			btn.Expanded(hoverOpen.Get)
+			if o.Tooltip != nil {
+				btn.Tooltip(func() string {
+					if hoverOpen.Get() {
+						return ""
+					}
+					return o.Tooltip()
+				})
+			}
 			hovercard.HoverCard(btn, hovercard.Options{
-				Placement:    toHoverCard(o.Placement),
-				Width:        wantW,
-				MaxHeight:    hoverMaxH,
-				Scope:        o.Scope,
-				OpenDelay:    o.OpenDelay,
-				Disabled:     readHoverDis,
-				OnOpenChange: o.OnOpenChange,
+				Placement: toHoverCard(o.Placement),
+				Width:     wantW,
+				MaxHeight: hoverMaxH,
+				Scope:     o.Scope,
+				OpenDelay: o.OpenDelay,
+				Disabled:  readHoverDis,
+				OnOpenChange: func(open bool) {
+					if alive && hoverOpen.Peek() != open {
+						hoverOpen.Set(open)
+					}
+					if o.OnOpenChange != nil {
+						o.OnOpenChange(open)
+					}
+				},
 			}, func() {
 				renderCardBody(bodyCfg, nil, nil, nil, tokens)
 			})

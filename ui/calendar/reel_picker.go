@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -341,8 +342,9 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 				pm := metricsMemo.Get()
 				return s.Of(s.MaxHeight(pm.room), s.MinHeight(0), s.MinWidth(0))
 			})).Children(func() {
-				pm := metricsMemo.Peek()
-				dateReelCard(&state.reel, value, innerOpts, pm.panelW, popupGuard, popupCommit)
+				dateReelCard(&state.reel, value, innerOpts, readers.Func[float32](func() float32 {
+					return metricsMemo.Get().panelW
+				}), popupGuard, popupCommit)
 			})
 		})
 	}, ui.Placement{

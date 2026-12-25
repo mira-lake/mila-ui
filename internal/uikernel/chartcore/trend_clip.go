@@ -40,9 +40,9 @@ func ProjectTrendPoint(x float32, value float64, base *float64, scale Linear) Tr
 	if base != nil {
 		p.Base = scale.At(*base)
 	}
-	baseFinite := base == nil || IsFinite(*base)
+	baseFinite := base == nil || kernelbase.IsFinite64(*base)
 	// Require finite bounds and values before constructing big.Float to avoid ErrNaN panics.
-	if IsFinite(value) && baseFinite && IsFinite(scale.Lo) && IsFinite(scale.Hi) && NeedsWideOrdinate(p.Y, p.Base) {
+	if kernelbase.IsFinite64(value) && baseFinite && kernelbase.IsFinite64(scale.Lo) && kernelbase.IsFinite64(scale.Hi) && NeedsWideOrdinate(p.Y, p.Base) {
 		span := new(big.Float).Sub(big.NewFloat(scale.Hi), big.NewFloat(scale.Lo))
 		if span.Sign() != 0 {
 			fraction := func(v float64) *big.Float {
@@ -101,7 +101,7 @@ func (p TrendPaintPoint) ordinates(withBase bool) WideOrdinates {
 }
 
 func wideLerp(a, b *big.Float, t float64) *big.Float {
-	if !IsFinite(t) {
+	if !kernelbase.IsFinite64(t) {
 		t = 0
 	}
 	sa, sb := safeBigFloat(a), safeBigFloat(b)
@@ -150,7 +150,7 @@ func MixWidePoint(a, b TrendPaintPoint, q float32, withBase bool) TrendPaintPoin
 // CutFraction locates the interpolation fraction where a linear segment from a
 // to b crosses horizontal level.
 func CutFraction(a, b *big.Float, level float64) float64 {
-	if !IsFinite(level) || a == nil || b == nil || a.IsInf() || b.IsInf() {
+	if !kernelbase.IsFinite64(level) || a == nil || b == nil || a.IsInf() || b.IsInf() {
 		return 0
 	}
 	num := new(big.Float).Sub(big.NewFloat(level), a)
@@ -172,12 +172,12 @@ func MonotoneControls(xs []float32, ys []*big.Float, i int) (*big.Float, *big.Fl
 	dx := float64(xs[i+1] - xs[i])
 	tangent := func(j int) float64 {
 		h := float64(xs[j+1] - xs[j])
-		if h == 0 || dx == 0 || !IsFinite(h) || !IsFinite(dx) || delta.Sign() == 0 {
+		if h == 0 || dx == 0 || !kernelbase.IsFinite64(h) || !kernelbase.IsFinite64(dx) || delta.Sign() == 0 {
 			return 0
 		}
 		other := new(big.Float).Sub(safeBigFloat(ys[j+1]), safeBigFloat(ys[j]))
 		ratio, _ := other.Quo(other, delta).Float64()
-		if !IsFinite(ratio) {
+		if !kernelbase.IsFinite64(ratio) {
 			return 0
 		}
 		ratio *= dx / h
@@ -207,10 +207,10 @@ type trendWindow struct {
 
 func newTrendWindow(r Rect, scale float32) trendWindow {
 	pad := float64(1)
-	if FinitePositive(r.H) {
+	if kernelbase.PosFinite32(r.H) {
 		pad = max(pad, 4/float64(r.H))
 	}
-	if !FinitePositive(scale) {
+	if !kernelbase.PosFinite32(scale) {
 		scale = 1
 	}
 	// An off-screen run can follow this margin without its stroke leaking
@@ -243,7 +243,7 @@ func clippedRuns(r Rect, xs, ys, lows []float32, wide []*WideOrdinates, draw fun
 	var runY, runBase []*big.Float
 	for i := 0; i <= n; i++ {
 		// Break runs on non-finite X coordinates so off-domain infinities cannot enter path geometry.
-		if i == n || !IsFinite(float64(xs[i])) || math.IsNaN(float64(ys[i])) || (withBase && math.IsNaN(float64(lows[i]))) {
+		if i == n || !kernelbase.IsFinite64(float64(xs[i])) || math.IsNaN(float64(ys[i])) || (withBase && math.IsNaN(float64(lows[i]))) {
 			if len(runX) != 0 {
 				draw(runX, runY, runBase)
 				runX, runY, runBase = runX[:0], runY[:0], runBase[:0]
@@ -329,7 +329,7 @@ func (w trendWindow) cubic(x0, x1 float32, a, c1, c2, b *big.Float, sinks []Path
 	y1, _ := b.Float64()
 	outside := max(y0, y1) <= w.min || min(y0, y1) >= w.max
 	mid := x0 + (x1-x0)/2
-	if outside || depth >= 32 || !IsFinite(float64(x0)) || !IsFinite(float64(x1)) || !IsFinite(float64(mid)) ||
+	if outside || depth >= 32 || !kernelbase.IsFinite64(float64(x0)) || !kernelbase.IsFinite64(float64(x1)) || !kernelbase.IsFinite64(float64(mid)) ||
 		mid == x0 || mid == x1 || math.Abs(float64(x1-x0)) <= float64(w.tolerance) {
 		yb := w.y(b)
 		for _, s := range sinks {

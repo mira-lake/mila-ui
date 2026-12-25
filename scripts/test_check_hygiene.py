@@ -56,17 +56,68 @@ class CheckHygieneTest(unittest.TestCase):
             root = Path(tmp)
             self.write_files(root, {
                 "ui/theme/presets.go": 'package theme\nfunc ok(p PresetID) bool { return p == PresetMoon }\n',
-                "ui/button/button.go": 'package button\n// tok.Preset == "x" comment is ignored\nfunc bad(tok Tok) bool { return tok.Preset == "dark" }\n',
+                "ui/button/button.go": 'package button\n// tok.Preset == "x" comment is ignored\n/* tok.Preset == "block" */\nfunc bad(tok Tok) bool { return tok.Preset == "dark" }\n',
                 "x/session/session.go": 'package session\n// tok.Preset == "x" comment is ignored\nfunc bad(tok Tok) bool { return tok.Preset == "dark" }\n',
                 "x/session/session_test.go": 'package session\nfunc ignored(tok Tok) bool { return tok.Preset == "dark" }\n',
                 "internal/uikernel/core/p.go": 'package core\nfunc f(preset string) { switch preset { default: } }\n',
+                "internal/uishared/helper/p.go": 'package helper\nfunc f(tok Tok) bool { return tok.Preset == "dark" }\n',
             })
             report = hygiene.scan_repository(root)
             found = [(f["rule"], f["path"], f["line"]) for f in report["findings"]]
             self.assertEqual(found, [
                 ("preset_branching", "internal/uikernel/core/p.go", 2),
-                ("preset_branching", "ui/button/button.go", 3),
+                ("preset_branching", "internal/uishared/helper/p.go", 2),
+                ("preset_branching", "ui/button/button.go", 4),
                 ("preset_branching", "x/session/session.go", 3),
+            ])
+
+    def test_go_lexer_handles_comment_tokens_in_strings_and_multiline_literals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_files(root, {
+                "ui/demo/lex.go": (
+                    "package demo\n"
+                    'const openComment = "/*"\n'
+                    'const fakeLeak = "Wave 9z"\n'
+                    "const rawMulti = `\n"
+                    "/* not a block comment\n"
+                    "Wave 9z inside raw string\n"
+                    "`\n"
+                    "const runeSlash = '/'\n"
+                    "/*\n"
+                    "tok.Preset == \"ignored-in-block\"\n"
+                    "Wave 9z real leak in block comment\n"
+                    "*/\n"
+                    'func ok() bool { return openComment != "" }\n'
+                ),
+            })
+            report = hygiene.scan_repository(root)
+            found = [(f["rule"], f["path"], f["line"]) for f in report["findings"]]
+            self.assertEqual(found, [
+                ("internal_tracking_leak", "ui/demo/lex.go", 11),
+            ])
+
+    def test_preset_branching_ignores_string_literals_but_keeps_quote_patterns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_files(root, {
+                "internal/uishared/helper/strings.go": (
+                    "package helper\n"
+                    'const msg = "switch preset to dark"\n'
+                    'const esc = "quote \\"switch preset\\" inside"\n'
+                    "const raw = `\n"
+                    "switch preset\n"
+                    "tok.Preset == \"dark\"\n"
+                    "`\n"
+                    'func realStringCmp(preset string) bool { return preset == "dark" }\n'
+                    'func realConv() any { return PresetID("moon") }\n'
+                ),
+            })
+            report = hygiene.scan_repository(root)
+            found = [(f["rule"], f["path"], f["line"]) for f in report["findings"]]
+            self.assertEqual(found, [
+                ("preset_branching", "internal/uishared/helper/strings.go", 8),
+                ("preset_branching", "internal/uishared/helper/strings.go", 9),
             ])
 
     def test_detects_duplicate_embeds_and_orphaned_large_assets(self):
