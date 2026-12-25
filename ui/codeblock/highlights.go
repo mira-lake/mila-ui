@@ -3,6 +3,7 @@ package codeblock
 import (
 	"math"
 	"slices"
+	"sort"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -25,6 +26,19 @@ var locatePulseTiming = codeblockcore.PulseTiming{
 	ReducedHold: locatePulseReducedHoldDuration,
 	ReducedFade: theme.DurationSlow,
 }
+
+type highlightSpanList [][2]int
+
+// Len returns the number of clamped highlight line spans.
+func (s highlightSpanList) Len() int { return len(s) }
+
+// Less orders highlight spans by starting line, then ending line.
+func (s highlightSpanList) Less(i, j int) bool {
+	return s[i][0] < s[j][0] || (s[i][0] == s[j][0] && s[i][1] < s[j][1])
+}
+
+// Swap exchanges two highlight spans in place.
+func (s highlightSpanList) Swap(i, j int) { s[i], s[j] = s[j], s[i] }
 
 type highlightPaletteKey struct {
 	background       s.Color
@@ -259,13 +273,25 @@ func applyCodeHighlights(
 			st.view.GutterMarks = st.view.GutterMarks[:0]
 		}
 		st.highlightMarks = markLines
-		for _, r := range highlights {
-			if first, last, ok := codeblockcore.ClampLineRange(r.First, r.Last, st.lines); ok {
-				if markLines {
-					for line := first; line <= last; line++ {
-						st.view.GutterMarks = append(st.view.GutterMarks, editor.GutterMark{Line: line, Color: shade})
-					}
-				} else {
+		if markLines {
+			var spans [][2]int
+			for _, r := range highlights {
+				if first, last, ok := codeblockcore.ClampLineRange(r.First, r.Last, st.lines); ok {
+					spans = append(spans, [2]int{first, last})
+				}
+			}
+			sort.Sort(highlightSpanList(spans))
+			lastAdded := -1
+			for _, sp := range spans {
+				start := max(sp[0], lastAdded+1)
+				for line := start; line <= sp[1]; line++ {
+					st.view.GutterMarks = append(st.view.GutterMarks, editor.GutterMark{Line: line, Color: shade})
+					lastAdded = line
+				}
+			}
+		} else {
+			for _, r := range highlights {
+				if first, last, ok := codeblockcore.ClampLineRange(r.First, r.Last, st.lines); ok {
 					st.view.LineBackgrounds = append(st.view.LineBackgrounds, editor.LineBackground{First: first, Last: last, Color: shade})
 				}
 			}
@@ -657,11 +683,20 @@ func attachGutterHighlightOverlay(
 						p.Fill(ui.Rect{X: x, Y: r.Y + cy0, W: 2, H: cy1 - cy0}, pulseBase.Alpha(ps.pulseStrength), 0)
 					}
 					if ps.lineNumbers && len(st.view.GutterMarks) > 0 {
-						d := lh * 0.45
-						for _, m := range st.view.GutterMarks {
-							if m.Line == line {
-								p.Fill(ui.Rect{X: r.X + 3, Y: r.Y + y0 + (lh-d)/2, W: d, H: d}, resolveCol(m.Color), d/2)
+						marks := st.view.GutterMarks
+						lo, hi := 0, len(marks)
+						for lo < hi {
+							mid := int(uint(lo+hi) >> 1)
+							if marks[mid].Line < line {
+								lo = mid + 1
+							} else {
+								hi = mid
 							}
+						}
+						if lo < len(marks) && marks[lo].Line == line {
+							d := lh * 0.45
+							m := marks[lo]
+							p.Fill(ui.Rect{X: r.X + 3, Y: r.Y + y0 + (lh-d)/2, W: d, H: d}, resolveCol(m.Color), d/2)
 						}
 					}
 					if !ps.lineNumbers || hideTrailingNumber {

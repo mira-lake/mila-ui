@@ -89,10 +89,14 @@ func (d *reorderListDemo) visibilityItem(language, id string) reorderlist.Item {
 	}
 	item.Body = func() {
 		c := ui.Current()
+		var badge func() string
+		if slot == 0 || slot == 2 {
+			badge = func() string { return reorderListCopy(c.Locale(), "VisibilityMode") }
+		}
 		d.renderTaggedRowBody(
 			func() string { return reorderListCopy(c.Locale(), specKey+"Title") },
 			func() string { return slug },
-			func() string { return reorderListCopy(c.Locale(), "VisibilityMode") },
+			badge,
 			tag.Subtle,
 			false,
 		)

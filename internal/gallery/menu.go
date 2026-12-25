@@ -231,7 +231,7 @@ func renderMenu(index int, d *menuDemo) {
 	o := readers.UntrackValue(func() menu.Options { return menuDemoOptions(language, index, d) })
 	groups := readers.UntrackValue(func() []menu.MenuGroup { return menuDemoGroups(language, index, d) })
 	if index == 3 {
-		ui.Box().Style(style.Width(style.Fill), style.Height(160), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(280), style.Padding(80, 0, 0, 0), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() { menuDropdown(index, d, groups, o) })
 		})
 	} else {
@@ -265,8 +265,10 @@ func (s *State) menuSections(index int) documentDetail {
 	}
 	feedback := func() {
 		language := ui.Current().Locale()
-		ui.Show(textDiffers(d.Last, ""), func() {
-			ui.Text(func() string { return galleryText(language, "menuIntent", map[string]any{"action": d.Last.Get()}) }).Role(ui.RoleStatus).Style(paintutil.BodySize(theme.TokensOf()))
+		ui.Row().Style(style.MinHeight(20), style.Align(style.Center)).Children(func() {
+			ui.Show(textDiffers(d.Last, ""), func() {
+				ui.Text(func() string { return galleryText(language, "menuIntent", map[string]any{"action": d.Last.Get()}) }).Role(ui.RoleStatus).Style(paintutil.BodySize(theme.TokensOf()))
+			})
 		})
 	}
 	heading := "Usage"
@@ -302,8 +304,12 @@ func (s *State) menuSections(index int) documentDetail {
 						for i, id := range menuPlacements {
 							choices[i] = picker.SelectOption{ID: id, Label: menuCopy(c.Locale(), "Placement"+fmt.Sprint(i))}
 						}
-						ui.Box().Style(style.Width(220)).Children(func() {
-							picker.Select(d.Placement, choices, picker.SelectOptions{Label: prop.Str(menuCopy(c.Locale(), "Direction"))})
+						ui.Column().Style(style.Gap(theme.SpaceMicro)).Children(func() {
+							label := func() string { return menuCopy(c.Locale(), "Direction") }
+							ui.Text(label).Style(paintutil.SecondaryCaption(theme.TokensOf())).AccessHidden(true)
+							ui.Box().Style(style.Width(220)).Children(func() {
+								picker.Select(d.Placement, choices, picker.SelectOptions{Label: label})
+							})
 						})
 					}
 					if index == 6 || index == 8 {

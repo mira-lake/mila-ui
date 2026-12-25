@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -36,23 +37,26 @@ func processingLabel(
 	labelFn := func() string {
 		return recorderLabelFor(i18n.ResolveLocaleIn(c), prop.ReadText(busyLabel), "recorderBusy")
 	}
-	initMetrics := metricsFor(size, tokens.Peek().Typography)
 	slot.Children(func() {
-		motion.TextShimmer(labelFn, motion.TextShimmerOptions{
-			Active:  readActive,
-			Period:  motion.ShimmerPeriodFast,
-			Started: started,
-			BaseColor: func() s.Color {
-				return tokens.Get().Text.Muted
-			},
-			HighlightColor: func() s.Color {
-				return tokens.Get().Text.Primary
-			},
-			FontSize:   initMetrics.busyFontSize,
-			SingleLine: true,
-		}).Style(
-			s.MinWidth(0),
-			s.Overflow(s.ClipX),
-		).Role(ui.RoleStatus).Label(labelFn).Busy(true)
+		mount.Keyed(func() float32 {
+			return metricsFor(size, tokens.Get().Typography).busyFontSize
+		}, func(fontSize float32) {
+			motion.TextShimmer(labelFn, motion.TextShimmerOptions{
+				Active:  readActive,
+				Period:  motion.ShimmerPeriodFast,
+				Started: started,
+				BaseColor: func() s.Color {
+					return tokens.Get().Text.Muted
+				},
+				HighlightColor: func() s.Color {
+					return tokens.Get().Text.Primary
+				},
+				FontSize:   fontSize,
+				SingleLine: true,
+			}).Style(
+				s.MinWidth(0),
+				s.Overflow(s.ClipX),
+			).Role(ui.RoleStatus).Label(labelFn).Busy(true)
+		})
 	})
 }

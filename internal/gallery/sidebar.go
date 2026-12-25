@@ -293,7 +293,7 @@ func sidebarFormHeight(index int, compact bool) float32 {
 	}
 	switch index {
 	case 0, 1:
-		return 344
+		return 356
 	case 2:
 		return 304
 	case 3:
@@ -456,6 +456,27 @@ func (d *sidebarForm) selectNode(id string) {
 	d.Last = "view · " + id
 }
 
+func sidebarNodePath(nodes []sidebar.SidebarNode, target string) []string {
+	for i := range nodes {
+		n := &nodes[i]
+		if n.ID == target {
+			return []string{n.Label}
+		}
+		if sub := sidebarNodePath(n.Children, target); len(sub) > 0 {
+			return append([]string{n.Label}, sub...)
+		}
+	}
+	return nil
+}
+
+func (d *sidebarForm) destinationPath(index int, language string) string {
+	d.localize(index, language)
+	if path := sidebarNodePath(d.Nodes, d.Selected); len(path) > 0 {
+		return strings.Join(path, " › ")
+	}
+	return d.Selected
+}
+
 func styleSidebarPane(pane ui.Element, index int, compact bool) ui.Element {
 	pane.Style(style.Width(sidebarFormWidth(index)), style.MaxWidth(style.Percent(100)), style.Height(sidebarFormHeight(index, compact)))
 	if !compact {
@@ -501,10 +522,11 @@ func (s *State) sidebarDetail(index int) documentDetail {
 				})
 				if index >= 2 && index != sidebarIconTreeFormIndex {
 					tokens := theme.TokensOf()
-					ui.Show(func() bool { d.changed.Get(); return d.Last != "" }, func() {
-						s.renderStageControls("", "", nil, func() {
-							ui.Text(func() string { d.changed.Get(); return navCopy(c.Locale(), "Intent") + " · " + d.Last }).Style(paintutil.CaptionSize(tokens))
-						})
+					s.renderStageControls("", "", nil, func() {
+						ui.Text(func() string {
+							d.changed.Get()
+							return navCopy(c.Locale(), "Intent") + " · " + d.destinationPath(index, c.Locale())
+						}).Style(paintutil.CaptionSize(tokens))
 					})
 				}
 			},

@@ -576,3 +576,43 @@ func TestResizableRestoreShowsDistinctContentAndWrapping(t *testing.T) {
 		})
 	}
 }
+
+func TestResizable01KeyboardFocusRingSymmetricAcrossBothPanes(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, ReduceMotion: true}))
+	s.RestoreBrowserLocation("#components/Resizable-01")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	for range 60 {
+		if div, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok && div.Focused {
+			break
+		}
+		tt.Key(0, ui.KeyTab)
+	}
+	div, ok := tt.AccessByRole(ui.RoleSplitter, "")
+	if !ok || !div.Focused {
+		t.Fatalf("could not focus Resizable-01 splitter via Tab: %+v", div)
+	}
+
+	img := tt.Image()
+	midY := int(div.Bounds.Y + div.Bounds.H/2)
+	hasBlue := func(x0, x1 int) bool {
+		for x := x0; x <= x1; x++ {
+			p := img.RGBAAt(x, midY)
+			if int(p.B)-int(p.R) > 20 {
+				return true
+			}
+		}
+		return false
+	}
+	leftOK := hasBlue(int(div.Bounds.X)-5, int(div.Bounds.X)-1)
+	rightOK := hasBlue(int(div.Bounds.X+div.Bounds.W)+1, int(div.Bounds.X+div.Bounds.W)+5)
+	if !leftOK || !rightOK {
+		t.Fatalf("Resizable-01 keyboard focus ring clipped on one side at y=%d (divider=%+v): left=%t right=%t",
+			midY, div.Bounds, leftOK, rightOK)
+	}
+}

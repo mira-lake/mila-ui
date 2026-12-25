@@ -86,9 +86,13 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 		if !ok {
 			return
 		}
+		prevHighlight := m.Highlight
+		wasKeyboard := m.keyboard
 		m.keyboard = false
 		m.Highlight = terraincore.Pick(m.render.Faces, lx, ly)
-		m.refresh()
+		if m.Highlight != prevHighlight || wasKeyboard {
+			m.refresh()
+		}
 	})
 	stage.OnHover(func(on bool) {
 		if !on && !m.keyboard && !m.pressing {

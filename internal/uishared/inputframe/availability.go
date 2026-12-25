@@ -75,6 +75,7 @@ func AttachBlurProbe(host ui.Element, alive *bool, onPaint func(disabled bool)) 
 	if !ok {
 		return BlurProbe{}
 	}
+	ui.OnCleanup(leaf.Remove)
 	leaf.Draw(func(p *ui.Painter, _ ui.Rect) {
 		if (alive == nil || *alive) && onPaint != nil {
 			onPaint(p.Disabled())

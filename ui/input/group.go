@@ -365,7 +365,7 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 					}),
 				)
 			}
-			actionBtn.OnClick(func() {
+			mount.BindGuardedClick(actionBtn, nil, func() {
 				submitNow(false)
 			})
 		},

@@ -1,6 +1,10 @@
 package splitcore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 const defaultCollapseRatio float32 = 0.6
 
@@ -58,10 +62,10 @@ type WorkbenchAlloc struct {
 // SeamPositions returns the 1-DIP seam X positions for the navigation (A|B)
 // and tool (B|C) dividers in workspace-local coordinates.
 func (a WorkbenchAlloc) SeamPositions() (navSeamX, toolSeamX float32) {
-	aw := sanitizeNonNegative(a.AW)
-	aGap := sanitizeNonNegative(a.AGap)
-	bw := sanitizeNonNegative(a.BW)
-	return aw, clampFloat64To32(float64(aw) + float64(aGap) + float64(bw))
+	aw := kernelbase.NonNegFinite32(a.AW)
+	aGap := kernelbase.NonNegFinite32(a.AGap)
+	bw := kernelbase.NonNegFinite32(a.BW)
+	return aw, kernelbase.Saturate32(float64(aw) + float64(aGap) + float64(bw))
 }
 
 // BoundedAlloc combines resolved pane allocations with live drag bounds and
@@ -78,18 +82,18 @@ type BoundedAlloc struct {
 }
 
 func resolveWorkbenchBounds(width, nativeMin float32, o WorkbenchBoundsInput) WorkbenchBounds {
-	width = sanitizePositive(width)
-	nativeMin = sanitizePositive(nativeMin)
+	width = kernelbase.ClampNonNeg32(width)
+	nativeMin = kernelbase.ClampNonNeg32(nativeMin)
 
-	navMinIn := sanitizePositive(o.NavigationMin)
-	navMaxIn := sanitizePositive(o.NavigationMax)
-	navRatio := sanitizePositive(o.NavigationMaxRatio)
-	toolMinIn := sanitizePositive(o.ToolMin)
-	toolMaxIn := sanitizePositive(o.ToolMax)
-	toolRatio := sanitizePositive(o.ToolMaxRatio)
-	convMinIn := sanitizePositive(o.ConversationMin)
-	navCollapseIn := sanitizePositive(o.NavigationCollapseThreshold)
-	toolCollapseIn := sanitizePositive(o.ToolCollapseThreshold)
+	navMinIn := kernelbase.ClampNonNeg32(o.NavigationMin)
+	navMaxIn := kernelbase.ClampNonNeg32(o.NavigationMax)
+	navRatio := kernelbase.ClampNonNeg32(o.NavigationMaxRatio)
+	toolMinIn := kernelbase.ClampNonNeg32(o.ToolMin)
+	toolMaxIn := kernelbase.ClampNonNeg32(o.ToolMax)
+	toolRatio := kernelbase.ClampNonNeg32(o.ToolMaxRatio)
+	convMinIn := kernelbase.ClampNonNeg32(o.ConversationMin)
+	navCollapseIn := kernelbase.ClampNonNeg32(o.NavigationCollapseThreshold)
+	toolCollapseIn := kernelbase.ClampNonNeg32(o.ToolCollapseThreshold)
 
 	custom := navMinIn > 0 || navMaxIn > 0 || (navRatio > 0 && navRatio < 1) ||
 		toolMinIn > 0 || toolMaxIn > 0 || (toolRatio > 0 && toolRatio < 1) ||
@@ -163,18 +167,18 @@ func independentFittedWidth(saved float32, hasSaved bool, defaultWidth, minBound
 }
 
 func computeBoundedAlloc(width, nativeMin float32, showA, showC bool, navSaved float32, hasNav bool, toolSaved float32, hasTool bool, navDefault, toolDefault float32, b WorkbenchBounds) BoundedAlloc {
-	width = sanitizePositive(width)
-	nativeMin = sanitizePositive(nativeMin)
-	navDefault = sanitizePositive(navDefault)
-	toolDefault = sanitizePositive(toolDefault)
+	width = kernelbase.ClampNonNeg32(width)
+	nativeMin = kernelbase.ClampNonNeg32(nativeMin)
+	navDefault = kernelbase.ClampNonNeg32(navDefault)
+	toolDefault = kernelbase.ClampNonNeg32(toolDefault)
 
-	navMin := max(nativeMin, sanitizePositive(b.NavMin))
-	navCap := max(navMin, sanitizePositive(b.NavCap))
-	toolMin := max(nativeMin, sanitizePositive(b.ToolMin))
-	toolCap := max(toolMin, sanitizePositive(b.ToolCap))
-	convMin := max(nativeMin, sanitizePositive(b.ConvMin))
-	navStaticMax := sanitizePositive(b.NavStaticMax)
-	toolStaticMax := sanitizePositive(b.ToolStaticMax)
+	navMin := max(nativeMin, kernelbase.ClampNonNeg32(b.NavMin))
+	navCap := max(navMin, kernelbase.ClampNonNeg32(b.NavCap))
+	toolMin := max(nativeMin, kernelbase.ClampNonNeg32(b.ToolMin))
+	toolCap := max(toolMin, kernelbase.ClampNonNeg32(b.ToolCap))
+	convMin := max(nativeMin, kernelbase.ClampNonNeg32(b.ConvMin))
+	navStaticMax := kernelbase.ClampNonNeg32(b.NavStaticMax)
+	toolStaticMax := kernelbase.ClampNonNeg32(b.ToolStaticMax)
 
 	panes := 1
 	if showA {

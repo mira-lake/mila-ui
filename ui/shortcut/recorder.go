@@ -169,97 +169,33 @@ func commitRecorderChange(
 }
 
 // bindActionGuard detects late disable, non-primary button capture steals, or
-// binding-identity changes between primary PointerPress and PointerRelease
+// binding-identity changes across primary pointer or Space press-to-release
 // without modifying the element's focus or pointer-capture slots.
 func bindActionGuard(el ui.Element, isDisabledNow func() bool, snapshotKey func() string) func() bool {
 	if !el.Valid() {
 		return readers.False
 	}
-	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	var (
-		primaryDown      bool
-		releaseFromPtr   bool
-		releasePrimaryOK bool
-		enabledRelease   bool
-		pressSnap        string
-	)
-	reset := func() {
-		releaseFromPtr = false
-		releasePrimaryOK = false
-		enabledRelease = false
-		pressSnap = ""
+	capture := func() func() bool {
+		disAtPress := isDisabledNow != nil && isDisabledNow()
+		var pressSnap string
+		if snapshotKey != nil {
+			pressSnap = snapshotKey()
+		}
+		return func() bool {
+			if disAtPress || (isDisabledNow != nil && isDisabledNow()) {
+				return false
+			}
+			return snapshotKey == nil || snapshotKey() == pressSnap
+		}
 	}
-	obsMounted := mount.ObserveRelease(el, func(ev ui.InputEvent) {
-		if !alive || ev.Button != 0 {
-			return
-		}
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			reset()
-		case ui.InputPointerUp:
-			enabledRelease = !ev.Canceled
-		}
-	})
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				primaryDown = true
-				reset()
-				if snapshotKey != nil {
-					pressSnap = snapshotKey()
-				}
-			} else {
-				primaryDown = false
-			}
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				primaryDown = false
-				return
-			}
-			wasPrimary := primaryDown
-			primaryDown = false
-			r := el.LayoutBounds()
-			inBounds := ev.X >= 0 && ev.Y >= 0 && ev.X <= r.W && ev.Y <= r.H
-			releaseFromPtr = true
-			releasePrimaryOK = wasPrimary && inBounds
-			c.Post(func() {
-				if alive {
-					reset()
-				}
-			})
-		case ui.PointerCancel:
-			primaryDown = false
-			reset()
-		}
-	})
-	el.OnKey(func(ui.KeyEvent) bool {
-		reset()
-		return false
-	})
+	blocked := mount.GuardTargetRelease(el, capture)
 	return func() bool {
-		if releaseFromPtr {
-			ok := releasePrimaryOK && (!obsMounted || enabledRelease)
-			if ok && snapshotKey != nil && snapshotKey() != pressSnap {
-				ok = false
-			}
-			reset()
-			if !ok {
-				return true
-			}
+		if blocked() {
+			return true
 		}
 		return isDisabledNow != nil && isDisabledNow()
 	}
 }
-
-var disabledLayoutStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Size(0),
-	s.Disabled(s.Width(1)),
-)
 
 // observeDisabled mirrors host's effective disabled state (direct or inherited
 // from an ancestor) as a reactive reader with polarity true = disabled. It
@@ -269,7 +205,7 @@ func observeDisabled(host ui.Element) ui.Reader[bool] {
 	if !host.Valid() {
 		return paintutil.EffectiveDisabled(host)
 	}
-	leaf, ok := paintutil.PassiveLeaf(host, disabledLayoutStyle)
+	leaf, ok := paintutil.PassiveLeaf(host, paintutil.WatchDisabledStyle)
 	if !ok {
 		return paintutil.EffectiveDisabled(host)
 	}

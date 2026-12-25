@@ -213,7 +213,9 @@ func TrackPreedit[F TextField](field F, hub *InputHub) *PreeditTracker {
 
 // TrackPreeditOn tracks IME composition on field while observing input events
 // through hub without overwriting any caller ObserveInput slot. If supplied,
-// after receives each event with the updated marked state for that event.
+// after receives events while field is focused, with the updated marked state.
+// Pointer-down capture precedes focus. Observe the field's local hub directly
+// for the press that first focuses it.
 func TrackPreeditOn[F TextField](field F, hub *InputHub, after func(ui.InputEvent, bool)) *PreeditTracker {
 	el, cr := unwrapTextField(field)
 	return trackPreeditOn(el, cr, hub, nil, func(ev ui.InputEvent, _, marked bool) {
@@ -278,7 +280,7 @@ func trackPreeditOn(el ui.Element, cr composingReader, hub *InputHub, state *edi
 			p.setMarked(false)
 			return
 		}
-		if cr != nil && next.composing != prev.composing {
+		if cr != nil && (!prev.focused || next.composing != prev.composing) {
 			p.setMarked(next.composing)
 		}
 	})
@@ -286,6 +288,12 @@ func trackPreeditOn(el ui.Element, cr composingReader, hub *InputHub, state *edi
 	if hub != nil {
 		hub.Observe(func(ev ui.InputEvent) {
 			if !p.alive {
+				return
+			}
+			// A hub may enclose several editors. Only the focused one
+			// receives the native edit following this capture event.
+			if !el.Valid() || !ui.Untrack(el.Focused) {
+				p.setMarked(false)
 				return
 			}
 			previous := p.marked

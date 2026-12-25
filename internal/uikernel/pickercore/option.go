@@ -255,16 +255,19 @@ func (idx OptionIndex) UniqueIndices(scratch *IndexScratch) []int {
 }
 
 // ToggleID removes the first occurrence of id from ids when present, or appends
-// id otherwise, preserving order.
+// id otherwise, preserving order without mutating ids's backing array.
 func ToggleID(ids []string, id string) []string {
 	if i := kernelbase.StringsIndex(ids, id); i >= 0 {
 		return deleteStringAt(ids, i)
 	}
-	return append(ids, id)
+	out := make([]string, len(ids)+1)
+	copy(out, ids)
+	out[len(ids)] = id
+	return out
 }
 
-// RemoveID removes the first occurrence of id from ids and reports whether the
-// slice changed.
+// RemoveID removes the first occurrence of id from ids without mutating ids's
+// backing array and reports whether the slice changed.
 func RemoveID(ids []string, id string) ([]string, bool) {
 	if i := kernelbase.StringsIndex(ids, id); i >= 0 {
 		return deleteStringAt(ids, i), true
@@ -273,9 +276,10 @@ func RemoveID(ids []string, id string) ([]string, bool) {
 }
 
 func deleteStringAt(ids []string, i int) []string {
-	copy(ids[i:], ids[i+1:])
-	ids[len(ids)-1] = ""
-	return ids[:len(ids)-1]
+	out := make([]string, len(ids)-1)
+	copy(out, ids[:i])
+	copy(out[i:], ids[i+1:])
+	return out
 }
 
 // ClearIDs clears a selection slice to nil and reports whether it was non-empty.

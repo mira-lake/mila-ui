@@ -5,9 +5,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,16 +36,16 @@ func inlineFacePalette(tok *theme.Tokens) toolbarcore.InlineFacePalette {
 	}
 }
 
-func mapButtonVariant(v toolbarcore.ButtonVariant) button.Variant {
+func mapButtonVariant(v toolbarcore.ButtonVariant) buttonface.Variant {
 	switch v {
 	case toolbarcore.ButtonDanger:
-		return button.Danger
+		return buttonface.Danger
 	case toolbarcore.ButtonNeutral:
-		return button.Neutral
+		return buttonface.Neutral
 	case toolbarcore.ButtonPrimary:
-		return button.Primary
+		return buttonface.Primary
 	default:
-		return button.Quiet
+		return buttonface.Quiet
 	}
 }
 
@@ -66,14 +66,27 @@ func applyInlineToolbarFace(
 	readFontSize func() float32,
 	tokens ui.Reader[*theme.Tokens],
 ) ui.Reader[s.Color] {
-	initIconOnly := ui.Untrack(readIconOnly)
-	initVariant := mapButtonVariant(itemMeta(readers.UntrackValue(readItem)).ButtonVariant())
-	button.StyleButton(elem, button.Style{
-		Variant:  initVariant,
+	buttonface.StyleButton(elem, buttonface.Style{
 		Size:     size,
-		IconOnly: initIconOnly,
 		Selected: readToggled,
 		Busy:     readBusy,
+	}, buttonface.StyleOpts{
+		ApplySize: true,
+		TabStop:   prop.True,
+		Tokens:    tokens,
+		VariantRead: func() buttonface.Variant {
+			return mapButtonVariant(itemMeta(readItem()).ButtonVariant())
+		},
+		OverrideFace: func(tok *theme.Tokens, variant buttonface.Variant, selected, busy, red bool) (s.Attr, bool) {
+			face := buttonface.Style{
+				Variant:  variant,
+				Size:     size,
+				IconOnly: readIconOnly(),
+				Selected: readToggled,
+				Busy:     readBusy,
+			}
+			return buttonface.BuildFaceAttr(tok, face, variant, selected, busy, red, false, false), true
+		},
 	}).Disabled(readNativeDisabled).FocusRingOffset(1)
 
 	faceMemo := ui.NewMemoFunc(func() *toolbarcore.InlineFaceResult {

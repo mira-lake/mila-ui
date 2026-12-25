@@ -339,3 +339,98 @@ func TestFileTreeDropPrunesOverwrittenAnchorAndChecksLiveSource(t *testing.T) {
 		}
 	})
 }
+
+func TestFileTreeDropVeilClearsComposerCenter(t *testing.T) {
+	tree := &filetree.State{
+		Ref: filetree.FileRef{Server: "local", Root: "/repo", Source: "workspace"},
+		Nodes: []*filetree.FileNode{
+			{ID: "f1", Name: "retry.go", Path: "retry.go", Ref: filetree.FileRef{Path: "retry.go"}},
+		},
+	}
+	comp := composer.NewState()
+	t.Cleanup(comp.Close)
+	var cardEl ui.Element
+	tt := newTester(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(16), s.Padding(16), s.Align(s.Start)).Children(func() {
+			ui.Column().Style(s.Width(220)).Children(func() {
+				filetree.FileTree(tree, filetree.Options{
+					Label:             prop.Str("Files"),
+					Height:            240,
+					ReadOnly:          prop.True,
+					AllowExternalDrag: prop.True,
+				})
+			})
+			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+				cardEl = composer.Composer(comp, composer.Options{
+					Label:    prop.Str("Prompt"),
+					MinLines: 3,
+					Attachments: composer.AttachmentOptions{
+						Enabled:       prop.True,
+						InlineAnchors: prop.True,
+					},
+				})
+			})
+		})
+	}, 900, 420, testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	fileRect, ok := tt.Find("retry.go")
+	if !ok {
+		t.Fatal("missing retry.go row")
+	}
+	card := cardEl.Bounds()
+	if card.W <= 0 || card.H < 90 {
+		t.Fatalf("unexpected composer card bounds: %+v", card)
+	}
+	from := ui.Point{X: fileRect.X + 40, Y: fileRect.Y + fileRect.H/2}
+	center := ui.Point{X: card.X + card.W/2, Y: card.Y + card.H/2}
+
+	tt.Press(from, 0)
+	tt.MoveTo(ui.Point{X: from.X + 16, Y: from.Y})
+	tt.MoveTo(center)
+	tt.Frame()
+
+	// Locate the drop prompt pill band by scanning horizontal runs from the top
+	// of the card downward. When dragging to the card center, the dragged-row
+	// ghost sits around center.Y while the drop prompt pill must form a separate
+	// upper band with clean neutral veil pixels between them.
+	img := tt.Image()
+	bg := img.RGBAAt(int(card.X)+16, int(card.Y+card.H)-16)
+	isTinted := func(x, y int) bool {
+		p := img.RGBAAt(x, y)
+		return int(p.B)-int(p.R) >= 10 && (p.R != bg.R || p.G != bg.G || p.B != bg.B)
+	}
+	cx := int(center.X)
+	pillMinY, pillMaxY := -1, -1
+	for y := int(card.Y) + 8; y < int(card.Y+card.H)-8; y++ {
+		hits := 0
+		for x := cx - 60; x <= cx+60; x++ {
+			if isTinted(x, y) {
+				hits++
+			}
+		}
+		if hits >= 90 {
+			if pillMinY < 0 {
+				pillMinY = y
+			}
+			pillMaxY = y
+		} else if pillMinY >= 0 {
+			// End of the first contiguous tinted band (the drop prompt pill).
+			break
+		}
+	}
+	if pillMinY < 0 {
+		t.Fatalf("drop prompt pill not painted on drag-over around x=%d inside card=%+v", cx, card)
+	}
+	// Dropping into the center must not collide with the drop prompt pill.
+	if pillMaxY >= int(center.Y)-10 {
+		t.Fatalf("drop prompt pill [%d..%d] overlaps composer vertical center %.1f (card=%+v)", pillMinY, pillMaxY, center.Y, card)
+	}
+
+	tt.Release(center)
+	tt.Frame()
+	if !strings.Contains(comp.Text, "@retry.go") {
+		t.Fatalf("releasing over composer center did not insert mention: %q", comp.Text)
+	}
+}

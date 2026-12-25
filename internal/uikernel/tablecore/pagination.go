@@ -295,14 +295,14 @@ func PlanPageNavBeltStep(prevStart, windowStart, maxStart int) PageNavBeltStep {
 // RebasePageNavBelt shifts a sampled belt spring coordinate by step.Offset,
 // guarding against non-finite spring positions.
 func RebasePageNavBelt(currentX float32, step PageNavBeltStep) float32 {
-	if !isFinite32(step.Offset) {
+	if !kernelbase.IsFinite32(step.Offset) {
 		return 0
 	}
-	if !isFinite32(currentX) {
+	if !kernelbase.IsFinite32(currentX) {
 		return step.Offset
 	}
 	out := currentX + step.Offset
-	if !isFinite32(out) {
+	if !kernelbase.IsFinite32(out) {
 		return step.Offset
 	}
 	return out
@@ -356,10 +356,10 @@ func LayoutPageNavSlots(
 		return 0, 0
 	}
 	visible := min(plan.Visible, PageNavMaxWindow)
-	if !isFinite32(beltX) {
+	if !kernelbase.IsFinite32(beltX) {
 		beltX = 0
 	}
-	beltSettled := abs32(beltX) <= pageNavSettleEpsilon
+	beltSettled := kernelbase.Abs32(beltX) <= pageNavSettleEpsilon
 	if beltSettled {
 		beltX = 0
 	}
@@ -447,17 +447,17 @@ func pageNavFontTier(page int) PageNavFontTier {
 }
 
 func pageNavEdgeAlpha(slotX, maxSlotX float32) float32 {
-	if !isFinite32(slotX) || !isFinite32(maxSlotX) {
+	if !kernelbase.IsFinite32(slotX) || !kernelbase.IsFinite32(maxSlotX) {
 		return 0
 	}
 	if maxSlotX < 0 {
 		maxSlotX = 0
 	}
 	if slotX < 0 {
-		return clamp01Finite32(1 + slotX/pageNavFadeSpan)
+		return kernelbase.Clamp01(1 + slotX/pageNavFadeSpan)
 	}
 	if slotX > maxSlotX {
-		return clamp01Finite32(1 - (slotX-maxSlotX)/pageNavFadeSpan)
+		return kernelbase.Clamp01(1 - (slotX-maxSlotX)/pageNavFadeSpan)
 	}
 	return 1
 }
@@ -479,20 +479,4 @@ func clampFloatToIntRange(v float64, lo, hi int) int {
 		return hi
 	}
 	return n
-}
-
-func isFinite32(v float32) bool {
-	return kernelbase.IsFinite32(v)
-}
-
-func isFinite64(v float64) bool {
-	return kernelbase.IsFinite64(v)
-}
-
-func abs32(v float32) float32 {
-	return kernelbase.Abs32(v)
-}
-
-func clamp01Finite32(v float32) float32 {
-	return kernelbase.Clamp01(v)
 }

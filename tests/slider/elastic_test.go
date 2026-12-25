@@ -758,3 +758,108 @@ func TestElasticSliderWaveFollowsAndFadesInPlace(t *testing.T) {
 		})
 	}
 }
+
+func TestElasticSliderCallerHoverMoveAndObserveInputPreserveInternals(t *testing.T) {
+	t.Run("hover_and_observe_input", func(t *testing.T) {
+		val := ui.NewSignal(50.0)
+		callerHover := false
+		callerObs := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(320), s.Padding(20)).Children(func() {
+				slider.ElasticSlider(val, 0, 100, slider.ElasticSliderOptions{
+					Label: prop.Str("Gain"),
+				}).
+					OnHover(func(in bool) { callerHover = in }).
+					ObserveInput(func(ev ui.InputEvent) {
+						if ev.Kind == ui.InputPointerDown {
+							callerObs++
+						}
+					})
+			})
+		}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceLight))
+		h.SetLocale("en")
+		h.Advance(300 * time.Millisecond)
+
+		r := h.MustAccessByRole(ui.RoleSlider, "Gain").Bounds
+		y := r.Y + r.H/2
+		bg := h.Image().RGBAAt(2, 2)
+		colHeight := func(x float32) int {
+			img := h.Image()
+			cx := int(math.Round(float64(x)))
+			best := 0
+			for dx := -6; dx <= 6; dx++ {
+				top, bot := int(r.Y+r.H), int(r.Y)
+				for py := int(r.Y); py < int(r.Y+r.H); py++ {
+					if img.RGBAAt(cx+dx, py) != bg {
+						top = min(top, py)
+						bot = max(bot, py)
+					}
+				}
+				if bot >= top && bot-top+1 > best {
+					best = bot - top + 1
+				}
+			}
+			return best
+		}
+
+		hoverX := r.X + r.W*0.88
+		restH := colHeight(hoverX)
+		moveXY(h, hoverX, y)
+		h.Advance(300 * time.Millisecond)
+		hoverH := colHeight(hoverX)
+
+		if !callerHover {
+			t.Fatal("caller OnHover was not notified")
+		}
+		if hoverH <= restH+8 {
+			t.Fatalf("caller OnHover clobbered ElasticSlider hover crest: rest=%d hover=%d", restH, hoverH)
+		}
+
+		// Verify ObserveInput works for caller while preserving painted focus ring while held.
+		tok := theme.Resolve(theme.AppearanceLight, false)
+		focusColor := uiColorRGBA(tok.Focus.Ring)
+		ringBox := image.Rect(int(r.X)-10, int(r.Y)-10, int(r.X+r.W)+10, int(r.Y+r.H)+10).Intersect(h.Image().Bounds())
+		unfocusedRing := countMatchingPixels(h.Image(), ringBox, focusColor, 18)
+
+		h.Key(0, ui.KeyTab)
+		h.Frame()
+		tabRing := countMatchingPixels(h.Image(), ringBox, focusColor, 18)
+		if tabRing <= unfocusedRing+20 {
+			t.Fatalf("keyboard Tab did not paint ElasticSlider focus ring: unfocused=%d tab=%d", unfocusedRing, tabRing)
+		}
+
+		pressXY(h, r.X+r.W*0.5, y)
+		h.Frame()
+		heldRing := countMatchingPixels(h.Image(), ringBox, focusColor, 18)
+		if heldRing <= unfocusedRing+20 {
+			t.Fatalf("caller ObserveInput broke ElasticSlider focus ring during press: unfocused=%d tab=%d held=%d", unfocusedRing, tabRing, heldRing)
+		}
+		releaseXY(h, r.X+r.W*0.5, y)
+		if callerObs == 0 {
+			t.Fatal("caller ObserveInput did not receive pointer down")
+		}
+	})
+
+	t.Run("caller_pointer_move", func(t *testing.T) {
+		val := ui.NewSignal(50.0)
+		callerMoves := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(320), s.Padding(20)).Children(func() {
+				slider.ElasticSlider(val, 0, 100, slider.ElasticSliderOptions{
+					Label: prop.Str("Pan"),
+				}).
+					OnPointerMove(func(_, _ float32) { callerMoves++ })
+			})
+		}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceLight))
+		h.SetLocale("en")
+		h.Frame()
+
+		r := h.MustAccessByRole(ui.RoleSlider, "Pan").Bounds
+		y := r.Y + r.H/2
+		moveXY(h, r.X+r.W*0.3, y)
+		moveXY(h, r.X+r.W*0.7, y)
+		if callerMoves == 0 {
+			t.Fatal("caller OnPointerMove did not receive pointer moves over ElasticSlider")
+		}
+	})
+}

@@ -383,6 +383,16 @@ func summaryGlyph(style buttonface.Style, reduced ui.Reader[bool]) {
 
 	glyph := ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true)
 	paintutil.RepaintOnWindowState(glyph)
+	type summaryGlyphEnv struct {
+		tokStamp uint64
+		reduced  bool
+	}
+	paintutil.RepaintOn(func() any {
+		return summaryGlyphEnv{
+			tokStamp: paintutil.TokenStamp(tokens.Get()),
+			reduced:  reduced.Get(),
+		}
+	}, glyph)
 	glyph.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return

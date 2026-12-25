@@ -487,3 +487,79 @@ func TestDialogScrollableClausesAndConcreteConfirmation(t *testing.T) {
 		})
 	}
 }
+
+func TestDialog05ReopenAndEscapeClearsPreviousDiscardReceipt(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			d := &dialogDemo{}
+			tt := newGalleryTester(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					renderDialog(4, d, false)
+				})
+			}, 960, 680)
+			tt.SetLocale(lang)
+
+			openBefore, ok := tt.AccessByRole(ui.RoleButton, dialogCopy(lang, "Open"))
+			if !ok {
+				t.Fatal("missing Open button")
+			}
+
+			mustClick(t, tt, dialogCopy(lang, "Open"))
+			if !tt.Focused(dialogCopy(lang, "KeepEditing")) {
+				t.Fatal("initial focus did not land on safe KeepEditing button")
+			}
+			mustClick(t, tt, dialogCopy(lang, "Confirm"))
+			if !d.Confirmed.Peek() || !tt.HasExactText(dialogCopy(lang, "DiscardReceipt")) {
+				t.Fatal("first confirmation did not show discard receipt")
+			}
+
+			openAfterConfirm, ok := tt.AccessByRole(ui.RoleButton, dialogCopy(lang, "Open"))
+			if !ok || openAfterConfirm.Bounds.Y != openBefore.Bounds.Y {
+				t.Fatalf("Open button shifted vertically when receipt appeared: %.1f -> %.1f", openBefore.Bounds.Y, openAfterConfirm.Bounds.Y)
+			}
+
+			// Reopening and pressing Escape cancels the new cycle and must not keep the prior Discard receipt.
+			mustClick(t, tt, dialogCopy(lang, "Open"))
+			tt.Key(0, ui.KeyEscape)
+			if d.Open.Peek() || d.Confirmed.Peek() || tt.HasExactText(dialogCopy(lang, "DiscardReceipt")) {
+				t.Fatalf("reopen + Escape left stale discard receipt: open=%v confirmed=%v", d.Open.Peek(), d.Confirmed.Peek())
+			}
+		})
+	}
+}
+
+func TestDialog03EmptySubmitCancelReopenKeepsValidation(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			d := &dialogDemo{}
+			tt := newGalleryTester(t, func() {
+				ui.Current().SetTheme(theme.Theme(false))
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() {
+					renderDialog(2, d, false)
+				})
+			}, 960, 680)
+			tt.SetLocale(lang)
+
+			if _, ok := tt.AccessByRole(ui.RoleStatus, dialogCopy(lang, "Receipt")); ok {
+				t.Fatal("Dialog-03 should not mount receipt status node before confirmation")
+			}
+
+			mustClick(t, tt, dialogCopy(lang, "Open"))
+			tt.Key(0, ui.KeyEnter)
+			if !d.Open.Peek() || !d.Attempted.Peek() || !tt.HasText(dialogCopy(lang, "Required")) {
+				t.Fatalf("empty submit did not show validation error: open=%v attempted=%v", d.Open.Peek(), d.Attempted.Peek())
+			}
+
+			mustClick(t, tt, dialogCopy(lang, "Cancel"))
+			if d.Open.Peek() || d.Confirmed.Peek() {
+				t.Fatalf("cancel did not close Dialog-03 cleanly: open=%v confirmed=%v", d.Open.Peek(), d.Confirmed.Peek())
+			}
+
+			mustClick(t, tt, dialogCopy(lang, "Open"))
+			if !d.Open.Peek() || !d.Attempted.Peek() || !tt.HasText(dialogCopy(lang, "Required")) {
+				t.Fatalf("reopening Dialog-03 after empty submit and cancel lost validation error: open=%v attempted=%v", d.Open.Peek(), d.Attempted.Peek())
+			}
+		})
+	}
+}

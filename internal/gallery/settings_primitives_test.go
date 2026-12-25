@@ -126,7 +126,7 @@ func TestSettings01SectionsAndInlineResets(t *testing.T) {
 	// Repeating the rebuild action keeps the queued receipt visible.
 	for range 2 {
 		mustClick(t, tt, "Rebuild index")
-		if !tt.HasText("Local index queued for rebuild on next startup.") {
+		if !tt.HasText(galleryText("en", "settingsDemoClearCacheDone")) {
 			t.Fatal("rebuild action lost the queued receipt")
 		}
 	}
@@ -690,4 +690,27 @@ func TestSettingsNonZeroPercentageSliderBoundsAndHorizontalVisibility(t *testing
 			s.Close()
 		}
 	})
+}
+
+func TestSettings01ContextScopeAndSimulatedDangerCopy(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			var d settingsPrimitivesDemo
+			tt := newGalleryTester(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(d.renderSectionsShowcase)
+			}, 860, 1080, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(lang)
+
+			if tt.HasExactText("Workspace · Default") || tt.HasExactText("Workspace · 默认方案") {
+				t.Fatalf("%s: context pill still reads as Default state", lang)
+			}
+			if tt.HasExactText("Irreversible") || tt.HasExactText("不可撤销") {
+				t.Fatalf("%s: danger badge still claims irreversible on local simulated flag", lang)
+			}
+			if !tt.HasExactText(galleryText(lang, "settingsDemoPageContext")) || !tt.HasExactText(galleryText(lang, "settingsDemoBadgeDanger")) || !tt.HasText(galleryText(lang, "settingsDemoSecDangerDesc")) {
+				t.Fatalf("%s: missing updated context, simulated danger badge, or danger description", lang)
+			}
+		})
+	}
 }

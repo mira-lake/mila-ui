@@ -38,7 +38,7 @@ type paraLayoutKey struct {
 	locale     string
 	zoom       float32
 	rtl        bool
-	version    uint64
+	runsGen    uint64
 	doc        *Document
 	current    bool
 }
@@ -51,7 +51,53 @@ type paraRenderState struct {
 	hasDraft       bool
 	draftStartRune int
 	draftEndRune   int
+	tokStamp       uint64
+	effSelectedID  uint64
+	runs           []annotationcore.TextRun
 	key            paraLayoutKey
+}
+
+func textRunsEqual(a, b []annotationcore.TextRun) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].SpanIndex != b[i].SpanIndex ||
+			a[i].Text != b[i].Text ||
+			a[i].Draft != b[i].Draft ||
+			!slices.Equal(a[i].Notes, b[i].Notes) {
+			return false
+		}
+	}
+	return true
+}
+
+func cloneTextRuns(src []annotationcore.TextRun) []annotationcore.TextRun {
+	if len(src) == 0 {
+		return nil
+	}
+	dst := make([]annotationcore.TextRun, len(src))
+	for i, r := range src {
+		dst[i] = annotationcore.TextRun{
+			SpanIndex: r.SpanIndex,
+			Text:      r.Text,
+			Notes:     slices.Clone(r.Notes),
+			Draft:     r.Draft,
+		}
+	}
+	return dst
+}
+
+func effectiveSelectedInRuns(runs []annotationcore.TextRun, selectedID uint64) uint64 {
+	if selectedID == 0 {
+		return 0
+	}
+	for _, r := range runs {
+		if slices.Contains(r.Notes, selectedID) {
+			return selectedID
+		}
+	}
+	return 0
 }
 
 type draftAnchorPlacer struct {
@@ -118,6 +164,7 @@ func buildParagraphRuns(
 	doc *Document,
 	index int,
 	current bool,
+	runs []annotationcore.TextRun,
 	tok *theme.Tokens,
 ) (spans []ui.Span, annotated []annotatedRunSpan, hasDraft bool, draftStart, draftEnd int) {
 	if doc == nil || index < 0 || index >= len(doc.spans) {
@@ -127,7 +174,6 @@ func buildParagraphRuns(
 	if !current {
 		return slices.Clone(sourceSpans), nil, false, 0, 0
 	}
-	runs := st.core.ParagraphRuns(index)
 	spans = make([]ui.Span, 0, len(runs))
 	selectedID := st.core.SelectedID()
 	baseWash := tok.InlineWash(tok.Accent.Blue)
@@ -182,26 +228,27 @@ func buildParagraphRuns(
 }
 
 type readerParaDeps struct {
-	c              *ui.Context
-	st             *State
-	docMemo        *ui.Memo[*Document]
-	currentMemo    *ui.Memo[bool]
-	versionSig     *ui.Signal[uint64]
-	locSeqSig      *ui.Signal[uint64]
-	compactMemo    *ui.Memo[bool]
-	fontSize       float32
-	lineHeight     float32
-	tokens         ui.Reader[*theme.Tokens]
-	dirReader      ui.Reader[ui.Direction]
-	effectiveDis   ui.Reader[bool]
-	winHidden      ui.Reader[bool]
-	disabledNow    func() bool
-	onLocate       func(Note)
-	onTabAvailable func() bool
-	onTab          func()
-	onPointerUp    func()
-	readerIDs      map[uint64]string
-	registerAnchor func(paraIdx int, el ui.Element)
+	c                *ui.Context
+	st               *State
+	docMemo          *ui.Memo[*Document]
+	currentMemo      *ui.Memo[bool]
+	versionSig       *ui.Signal[uint64]
+	locSeqSig        *ui.Signal[uint64]
+	compactMemo      *ui.Memo[bool]
+	fontSize         float32
+	lineHeight       float32
+	tokens           ui.Reader[*theme.Tokens]
+	dirReader        ui.Reader[ui.Direction]
+	effectiveDis     ui.Reader[bool]
+	winHidden        ui.Reader[bool]
+	disabledNow      func() bool
+	onLocate         func(Note)
+	onTabAvailable   func() bool
+	onTab            func()
+	onPointerUp      func()
+	readerIDs        map[uint64]string
+	registerAnchor   func(paraIdx int, el ui.Element)
+	unregisterAnchor func(paraIdx int, el ui.Element)
 }
 
 func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
@@ -221,11 +268,14 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		return d.compactMemo.Get() || headingMemo.Get() > 0
 	})
 
+	var cachedPara *paraRenderState
+	var runsGen uint64
 	paraMemo := ui.NewMemoFunc(func() *paraRenderState {
-		ver := d.versionSig.Get()
+		_ = d.versionSig.Get()
 		doc := d.docMemo.Get()
 		cur := d.currentMemo.Get()
 		tok := d.tokens.Get()
+		tokStamp := paintutil.TokenStamp(tok)
 		heading := headingMemo.Get()
 		pSize := annotationcore.HeadingFontSize(d.fontSize, heading)
 		font := tok.Typography.UIFont
@@ -233,8 +283,33 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 			font = c.Theme().Font
 		}
 		rtl := d.dirReader.Get() == ui.RightToLeft
-		spans, annotated, hasDraft, dStart, dEnd := buildParagraphRuns(st, doc, index, cur, tok)
-		return &paraRenderState{
+		loc := c.Locale()
+		zoom := c.Zoom()
+		var runs []annotationcore.TextRun
+		var effSel uint64
+		if cur {
+			runs = st.core.ParagraphRuns(index)
+			effSel = effectiveSelectedInRuns(runs, st.core.SelectedID())
+		}
+		if cachedPara != nil &&
+			cachedPara.key.font == font &&
+			cachedPara.key.fontSize == pSize &&
+			cachedPara.key.lineHeight == d.lineHeight &&
+			cachedPara.key.heading == heading &&
+			cachedPara.key.locale == loc &&
+			cachedPara.key.zoom == zoom &&
+			cachedPara.key.rtl == rtl &&
+			cachedPara.key.doc == doc &&
+			cachedPara.key.current == cur &&
+			cachedPara.tokStamp == tokStamp &&
+			cachedPara.effSelectedID == effSel &&
+			textRunsEqual(cachedPara.runs, runs) {
+			return cachedPara
+		}
+		runsGen++
+		clonedRuns := cloneTextRuns(runs)
+		spans, annotated, hasDraft, dStart, dEnd := buildParagraphRuns(st, doc, index, cur, clonedRuns, tok)
+		next := &paraRenderState{
 			current:        cur,
 			spans:          spans,
 			paraAttr:       buildParagraphAttr(font, pSize, d.lineHeight, heading),
@@ -242,20 +317,25 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 			hasDraft:       hasDraft,
 			draftStartRune: dStart,
 			draftEndRune:   dEnd,
+			tokStamp:       tokStamp,
+			effSelectedID:  effSel,
+			runs:           clonedRuns,
 			key: paraLayoutKey{
 				font:       font,
 				fontSize:   pSize,
 				lineHeight: d.lineHeight,
 				heading:    heading,
-				locale:     c.Locale(),
-				zoom:       c.Zoom(),
+				locale:     loc,
+				zoom:       zoom,
 				rtl:        rtl,
-				version:    ver,
+				runsGen:    runsGen,
 				doc:        doc,
 				current:    cur,
 			},
 		}
-	}, nil)
+		cachedPara = next
+		return next
+	}, func(a, b *paraRenderState) bool { return a == b })
 
 	row := ui.Box().
 		Key(annotationSafeKey("ann-p-", paraID)).
@@ -424,8 +504,8 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				d.registerAnchor(index, draftAnchorEl)
 			}
 			ui.OnCleanup(func() {
-				if d.registerAnchor != nil {
-					d.registerAnchor(index, ui.Element{})
+				if d.unregisterAnchor != nil {
+					d.unregisterAnchor(index, draftAnchorEl)
 				}
 			})
 			type placeSnap struct {
@@ -474,19 +554,25 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				}),
 			)
 
+		var cachedMarkers *noteIndex
 		markerIDs := ui.NewMemoFunc(func() *noteIndex {
 			_ = d.versionSig.Get()
 			if !d.currentMemo.Get() {
-				return &noteIndex{}
+				cachedMarkers = emptyNoteIndex
+				return emptyNoteIndex
 			}
 			records := st.core.NoteRecords()
 			indices := st.core.ParagraphMarkers(index)
+			if cachedMarkers.matchesMarkers(records, indices) {
+				return cachedMarkers
+			}
 			out := newNoteIndex(len(indices))
 			for _, idx := range indices {
 				if idx >= 0 && idx < len(records) {
 					out.add(records[idx].ID)
 				}
 			}
+			cachedMarkers = out
 			return out
 		}, sameNoteIndex)
 
@@ -500,10 +586,8 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 }
 
 func noteOrderNumber(st *State, noteID uint64) int {
-	for i, n := range st.core.NoteRecords() {
-		if n.ID == noteID {
-			return i + 1
-		}
+	if _, order, ok := st.noteLookup(noteID); ok {
+		return order
 	}
 	return 0
 }

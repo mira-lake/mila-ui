@@ -1335,7 +1335,10 @@ func TestRecorderDisabledContract(t *testing.T) {
 			})
 		},
 		ChurnInternal: func(h *testkit.Harness) {
-			hasReset.Set(!hasReset.Peek())
+			prev := hasReset.Peek()
+			hasReset.Set(!prev)
+			h.Frame()
+			hasReset.Set(prev)
 			h.Frame()
 		},
 		Trigger: func(h *testkit.Harness) {

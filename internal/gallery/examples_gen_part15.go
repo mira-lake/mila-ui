@@ -367,7 +367,7 @@ ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Childr
 		return `// Retain host.Bar (toolbar.State) on the owning host and call Dismiss on teardown.
 groups := []toolbar.Group{
 	{ID: "session", Items: []toolbar.Item{
-		{ID: "overview", Label: "Overview", Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle},
+		{ID: "overview", Label: "Overview", Icon: icons.TableProperties()},
 		{ID: "run-checks", Label: "Run checks", Icon: icons.Play(), ShowLabel: true},
 	}},
 	{ID: "workspace", Items: []toolbar.Item{
@@ -741,7 +741,7 @@ working.RoundMetrics(
 		Actions: func() {
 			look := button.Style{Size: button.Small, Variant: button.Quiet}
 			button.CopyButton("Copy reply", replyText, button.CopyButtonOptions{Style: look, ExpandLabel: true}).Key("round-copy")
-			button.ExpandingIconButton("Fork conversation from this round", icons.GitFork(), look).Key("round-fork").OnClick(func() {
+			button.ExpandingIconButton("Fork from here", icons.GitFork(), look).Key("round-fork").OnClick(func() {
 				forks.Update(func(n int) int { return n + 1 })
 			})
 		},

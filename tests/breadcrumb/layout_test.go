@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestBreadcrumbMenuTargetsInVeryNarrowHost(t *testing.T) {
@@ -64,5 +65,40 @@ func TestBreadcrumbMenuTargetsInVeryNarrowHost(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestBreadcrumbFocusRingClearsSeparator(t *testing.T) {
+	items := []breadcrumb.Item{
+		{ID: "home", Label: "Home", URL: "https://example.com/home"},
+		{ID: "docs", Label: "Docs", URL: "https://example.com/docs"},
+		{ID: "current", Label: "Current"},
+	}
+	for _, tc := range []struct {
+		name    string
+		sep     string
+		minSpan float32 // minimum total gap between prev item right edge and next item left edge
+	}{
+		{"dot-separator", "·", 18},    // 8 DIP left + ~4 DIP dot + 8 DIP right >= 18 DIP (ring outset is 4 DIP each side)
+		{"chevron-separator", "", 28}, // 8 DIP left + 14 DIP chevron + 8 DIP right >= 28 DIP
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(20)).Children(func() {
+					breadcrumb.Breadcrumb(items, breadcrumb.Options{Separator: tc.sep})
+				})
+			}, testkit.WithSize(640, 160), testkit.WithMode(theme.AppearanceDark))
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyTab)
+			home := h.MustAccessByRole(ui.RoleLink, "Home")
+			docs := h.MustAccessByRole(ui.RoleLink, "Docs")
+			if !docs.Focused {
+				t.Fatalf("expected Docs focused after two Tabs, got %+v", docs)
+			}
+			span := docs.Bounds.X - (home.Bounds.X + home.Bounds.W)
+			if span < tc.minSpan {
+				t.Fatalf("%s separator span between Home and Docs = %.1f DIP < %.1f DIP (focus ring crowds separator)", tc.name, span, tc.minSpan)
+			}
+		})
 	}
 }

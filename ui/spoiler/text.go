@@ -295,9 +295,10 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 		).Unselectable()
 
 		body.OnPointerMove(func(x, y float32) {
+			wasOver := pres.pointerOver
 			pres.pointer = ui.Point{X: x, Y: y}
 			pres.pointerOver = true
-			if body.Valid() {
+			if body.Valid() && (!shownMemo.Peek() || reveal.Peek() < 1) && (!wasOver || variant == Pixel) {
 				body.Repaint()
 			}
 		})

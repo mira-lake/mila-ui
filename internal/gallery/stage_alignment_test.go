@@ -191,10 +191,95 @@ func TestButtonFeedbackWrap(t *testing.T) {
 		t.Fatalf("empty feedback heights: sizes %g, disabled %g", line, disabled.Bounds().H)
 	}
 	mustClick(t, tt, "Comfortable")
-	receipt := validationTarget(t, tt, ui.RoleStatus, "You pressed “Comfortable”.")
+	receipt := validationTarget(t, tt, ui.RoleStatus, "Pressed “Comfortable”.")
 	if receipt.Bounds.H <= line || receipt.Bounds.H > sizes.Bounds().H || receipt.Bounds.W > sizes.Bounds().W {
 		t.Fatalf("wrapped receipt %v does not fit feedback area %v", receipt.Bounds, sizes.Bounds())
 	}
+}
+
+func TestButtonIconAndTextFeedbackTargets(t *testing.T) {
+	t.Run("Button-02", func(t *testing.T) {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			t.Run(locale, func(t *testing.T) {
+				s := New()
+				t.Cleanup(s.Close)
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/Button-02")
+				tt := newGalleryTester(t, s.View, 1440, 1200, reducedMotionTesterOptions)
+				tt.SetLocale(locale)
+				if locale == "zh-Hans" {
+					s.setTypographyOptions(func(o *theme.TypographyOptions) { o.BaseSize = theme.BaseSizeMax })
+					tt.Frame()
+				}
+				if status, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
+					t.Fatalf("unexpected initial status: %q", status.Name)
+				}
+				addBtn := validationTarget(t, tt, ui.RoleButton, galleryText(locale, "buttonSections10"))
+				trailingHeading := validationTarget(t, tt, ui.RoleHeading, galleryText(locale, "buttonSections12"))
+				continueBtn := validationTarget(t, tt, ui.RoleButton, galleryText(locale, "buttonSections14"))
+				guideExpand := validationTarget(t, tt, ui.RoleButton, galleryText(locale, "codeAction", map[string]any{
+					"action":  galleryText(locale, "documentAgentGuideExpand"),
+					"example": "Button-02 · " + galleryText(locale, "documentAgentGuideTitle"),
+				}))
+
+				// Click near the right edge of the hit area, not only the center.
+				tt.ClickAt(ui.Point{X: addBtn.Bounds.X + addBtn.Bounds.W - 4, Y: addBtn.Bounds.Center().Y})
+				checkValidationTargets(t, tt, addBtn, trailingHeading, continueBtn, guideExpand)
+				validationTarget(t, tt, ui.RoleStatus, galleryText(locale, "buttonSections11"))
+
+				tt.ClickAt(ui.Point{X: continueBtn.Bounds.X + 4, Y: continueBtn.Bounds.Center().Y})
+				checkValidationTargets(t, tt, addBtn, trailingHeading, continueBtn, guideExpand)
+				validationTarget(t, tt, ui.RoleStatus, galleryText(locale, "buttonSections15"))
+
+				other := "zh-Hans"
+				if locale == other {
+					other = "en"
+				}
+				tt.SetLocale(other)
+				validationTarget(t, tt, ui.RoleStatus, galleryText(other, "buttonSections11"))
+				validationTarget(t, tt, ui.RoleStatus, galleryText(other, "buttonSections15"))
+			})
+		}
+	})
+
+	t.Run("Button-03", func(t *testing.T) {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			t.Run(locale, func(t *testing.T) {
+				s := New()
+				t.Cleanup(s.Close)
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/Button-03")
+				tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+				tt.SetLocale(locale)
+				removeBtn := validationTarget(t, tt, ui.RoleButton, galleryText(locale, "buttonSections22"))
+				guideExpand := validationTarget(t, tt, ui.RoleButton, galleryText(locale, "codeAction", map[string]any{
+					"action":  galleryText(locale, "documentAgentGuideExpand"),
+					"example": "Button-03 · " + galleryText(locale, "documentAgentGuideTitle"),
+				}))
+				initialMaxY := s.documentState().Scroll.MaxY()
+				tt.ClickAt(ui.Point{X: removeBtn.Bounds.X + removeBtn.Bounds.W - 4, Y: removeBtn.Bounds.Center().Y})
+				checkValidationTargets(t, tt, removeBtn, guideExpand)
+				if got := s.documentState().Scroll.MaxY(); got != initialMaxY {
+					t.Fatalf("first feedback changed scroll height: %g -> %g", initialMaxY, got)
+				}
+				want := galleryText(locale, "buttonSections24", map[string]any{"action": galleryText(locale, "buttonSections22")})
+				validationTarget(t, tt, ui.RoleStatus, want)
+			})
+		}
+	})
+
+	t.Run("ConsistentReceiptWording", func(t *testing.T) {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			sample := galleryText(locale, "buttonSections10")
+			faces := galleryText(locale, "renderButtonFaces05", map[string]any{"action": sample})
+			sizes := galleryText(locale, "renderButtonSizes04", map[string]any{"action": sample})
+			iconText := galleryText(locale, "buttonSections11")
+			iconOnly := galleryText(locale, "buttonSections24", map[string]any{"action": sample})
+			if faces != iconText || sizes != iconText || iconOnly != iconText {
+				t.Fatalf("%s button receipts diverged: faces=%q sizes=%q iconText=%q iconOnly=%q", locale, faces, sizes, iconText, iconOnly)
+			}
+		}
+	})
 }
 
 func TestNotificationFeedbackTargets(t *testing.T) {

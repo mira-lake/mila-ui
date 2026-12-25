@@ -140,7 +140,8 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 
 		// Pointer state on plot.
 		pointerOverSig = ui.NewSignal(false).OwnedWrite()
-		pointerPosSig  = ui.NewSignal(ui.Point{}).OwnedWrite()
+		pointerSegVer  = ui.NewSignal[uint64](0).OwnedWrite()
+		lastLocalPtr   ui.Point
 		lastWinPtr     ui.Point
 		hasWinPtr      bool
 
@@ -202,7 +203,7 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 	}, nil)
 
 	// Reconcile color/filter motion whenever segments, theme, filter, or reduced state changes.
-	ui.Watch(func() uint64 {
+	ui.Effect(func() {
 		prep := preparedMemo.Get()
 		red := reducedMemo.Get()
 		filterID := insp.ActiveStatus()
@@ -217,8 +218,7 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 		if plotCanvas.Valid() {
 			plotCanvas.Repaint()
 		}
-		return 0
-	}, func(_, _ uint64) {})
+	})
 
 	// Central reactive interaction & tooltip reconciliation.
 	reconcileInteraction := func() {
@@ -228,7 +228,8 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 		red := reducedMemo.Get()
 		geom := geomMemo.Get()
 		ptrOver := pointerOverSig.Get()
-		ptrPos := pointerPosSig.Get()
+		_ = pointerSegVer.Get()
+		ptrPos := lastLocalPtr
 		kbIdx := keyboardIndexSig.Get()
 		kbMode := keyboardModeSig.Get()
 		kbDism := keyboardDismissedSig.Get()
@@ -508,6 +509,17 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 				}
 			})
 
+			updatePointerPos := func(x, y float32) int {
+				prev := lastLocalPtr
+				lastLocalPtr = ui.Point{X: x, Y: y}
+				g := geomMemo.Peek()
+				nextIdx := g.At(x, y)
+				if !pointerOverSig.Peek() || nextIdx != g.At(prev.X, prev.Y) {
+					pointerSegVer.Set(pointerSegVer.Peek() + 1)
+				}
+				return nextIdx
+			}
+
 			plot.OnPointerMove(func(x, y float32) {
 				if !plotAvailableNow() {
 					return
@@ -516,12 +528,12 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 				moved := !hasWinPtr || overlay.PointerMoved(wx, wy, lastWinPtr.X, lastWinPtr.Y, 1e-3)
 				lastWinPtr = ui.Point{X: wx, Y: wy}
 				hasWinPtr = true
+				nextIdx := updatePointerPos(x, y)
 				pointerOverSig.Set(true)
-				pointerPosSig.Set(ui.Point{X: x, Y: y})
 				if moved {
 					keyboardModeSig.Set(false)
 				}
-				if geomMemo.Peek().At(x, y) >= 0 {
+				if nextIdx >= 0 {
 					winTip.setPrefer(ownerID)
 				}
 			})
@@ -536,12 +548,12 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 					moved := !hasWinPtr || overlay.PointerMoved(wx, wy, lastWinPtr.X, lastWinPtr.Y, 1e-3)
 					lastWinPtr = ui.Point{X: wx, Y: wy}
 					hasWinPtr = true
+					nextIdx := updatePointerPos(ev.X, ev.Y)
 					pointerOverSig.Set(true)
-					pointerPosSig.Set(ui.Point{X: ev.X, Y: ev.Y})
 					if moved {
 						keyboardModeSig.Set(false)
 					}
-					if geomMemo.Peek().At(ev.X, ev.Y) >= 0 {
+					if nextIdx >= 0 {
 						winTip.setPrefer(ownerID)
 					}
 				case ui.PointerPress:
@@ -550,9 +562,9 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 					// subsequent arrow keys continue from here instead of jumping.
 					keyboardModeSig.Set(false)
 					keyboardDismissedSig.Set(true)
+					idx := updatePointerPos(ev.X, ev.Y)
 					pointerOverSig.Set(true)
-					pointerPosSig.Set(ui.Point{X: ev.X, Y: ev.Y})
-					if idx := geomMemo.Peek().At(ev.X, ev.Y); idx >= 0 {
+					if idx >= 0 {
 						keyboardIndexSig.Set(idx)
 						winTip.setPrefer(ownerID)
 					}

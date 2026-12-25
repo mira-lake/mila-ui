@@ -518,7 +518,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 					return !ui.Untrack(readReadOnly) && bodyAct()
 				}
 
-				ownerBox := ui.Column().Style(
+				ownerBox := ui.Column().DimDisabled(false).Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
 					s.Padding(10),

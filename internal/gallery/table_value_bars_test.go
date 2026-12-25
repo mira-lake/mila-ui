@@ -175,7 +175,7 @@ func TestTableValueBarsRouteCatalogLocaleAndUsageCode(t *testing.T) {
 			t.Fatalf("copyable usage still references undefined helper %q:\n%s", forbidden, code)
 		}
 	}
-	if n := strings.Count(code, "RowIndex:    positions.Get()[row.ID]"); n != 3 {
+	if n := strings.Count(code, "RowIndex:    positions.Peek()[row.ID]"); n != 3 {
 		t.Fatalf("expected three metrics sharing one row index, got %d", n)
 	}
 
