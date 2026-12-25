@@ -9541,6 +9541,7 @@ pkg x/taskmonitor
     field Title prop.Text
     field ProcessMode bool
     field HideWhenEmpty bool
+    field PreferAboveCompact bool
     field Flat bool
     field CompactMaxHeight float32
     field OnOpen func(id string)
