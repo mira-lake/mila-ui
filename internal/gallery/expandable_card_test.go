@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/meter"
 )
@@ -75,6 +76,10 @@ func TestExpandableCardGalleryContracts(t *testing.T) {
 		code := fmt.Sprintf("ExpandableCard-%02d", i+1)
 		wantSettings := i == 1 || i == 2 || i == 5 || i == 6 || i == 7
 		detail := s.expandableCardSections(i)
+		wantTop := slices.Contains([]int{0, 1, 2, 3, 5}, i)
+		if got := detail.Stages[0].AlignTop; got != wantTop {
+			t.Fatalf("%s AlignTop = %v, want %v", code, got, wantTop)
+		}
 		if (detail.Stages[0].Settings != nil) != wantSettings {
 			t.Fatalf("%s Settings != nil is %v, want %v", code, detail.Stages[0].Settings != nil, wantSettings)
 		}
@@ -263,6 +268,69 @@ func TestExpandableCardDetailModuleAndPreviewOwnersIsolated(t *testing.T) {
 
 	if s.ExpandableCards.Previews[0].Open.Peek() {
 		t.Fatal("preview expandable card inherited module open state")
+	}
+}
+
+func TestExpandableCardDetailHeaderStaysInPlace(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		for _, reduced := range []bool{false, true} {
+			for _, index := range []int{1, 2, 3, 5} {
+				code := fmt.Sprintf("ExpandableCard-%02d", index+1)
+				t.Run(fmt.Sprintf("%s/%s/reduced=%t", code, locale, reduced), func(t *testing.T) {
+					s := New()
+					t.Cleanup(s.Close)
+					s.ComponentsOnly = true
+					s.RestoreBrowserLocation("#components/" + code)
+					tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{ReduceMotion: reduced})
+					tt.SetLocale(locale)
+
+					var title string
+					if index == 5 {
+						title = flatCardTitle(locale, false)
+					} else {
+						title = cardCopy(locale, fmt.Sprintf("Heading%d", index))
+					}
+					header, ok := tt.AccessByRole(ui.RoleDisclosure, title)
+					open := s.ExpandableCards.Forms[index].Open
+					initial := index != 3
+					if !ok || header.Offscreen || header.Expanded != initial || open.Peek() != initial {
+						t.Fatalf("expected visible %q with expanded=%t, got %+v", title, initial, header)
+					}
+
+					// Pick the edge that would move past the pointer if the stage recentered.
+					b := header.Bounds
+					point := ui.Point{X: b.X + b.W/4, Y: b.Y + b.H/8}
+					if !initial {
+						point.Y = b.Y + b.H*7/8
+					}
+					check := func(action string, want bool) {
+						t.Helper()
+						if !reduced {
+							tt.Advance(motion.DisclosureReveal().Duration / 2)
+							if mid, ok := tt.AccessByRole(ui.RoleDisclosure, title); !ok || mid.Bounds != b {
+								t.Errorf("%s moved header during transition: %v -> %v", action, b, mid.Bounds)
+							}
+							tt.Advance(motion.DisclosureReveal().Duration / 2)
+						}
+						got, ok := tt.AccessByRole(ui.RoleDisclosure, title)
+						if !ok || !got.Focused || got.Expanded != want || open.Peek() != want {
+							t.Fatalf("%s: want focused header with expanded=%t, got focused=%t expanded=%t open=%t", action, want, got.Focused, got.Expanded, open.Peek())
+						}
+						if got.Bounds != b {
+							t.Errorf("%s moved header: %v -> %v", action, b, got.Bounds)
+						}
+					}
+					tt.ClickAt(point)
+					check("first click", !initial)
+					tt.ClickAt(point)
+					check("repeat click", initial)
+					tt.Key(0, ui.KeyEnter)
+					check("Enter", !initial)
+					tt.Key(0, ui.KeySpace)
+					check("Space", initial)
+				})
+			}
+		}
 	}
 }
 
