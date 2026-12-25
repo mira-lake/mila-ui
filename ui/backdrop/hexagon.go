@@ -359,7 +359,7 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 		// Capture-phase presses and raw touches across both open backdrop space
 		// and foreground descendants clear any prior hover or trail immediately
 		// without intercepting clicks or ancestor touch scrolling.
-		gridLayer.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(gridLayer, func(ev ui.InputEvent) {
 			if !alive {
 				return
 			}

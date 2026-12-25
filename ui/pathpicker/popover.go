@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -59,7 +60,8 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 			Placement: curPlace, NoPadding: true, NoScroll: true,
 			Label: i18n.Live(c, "pathPickerPopupLabel"),
 			Configure: func(panel ui.Element) {
-				panel.KeepFocus().ObserveInput(func(ui.InputEvent) {
+				panel.KeepFocus()
+				mount.ObserveInput(panel, func(ui.InputEvent) {
 					if !popupAvailable() {
 						h.popup.Set(false)
 					}

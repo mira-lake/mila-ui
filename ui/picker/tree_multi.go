@@ -171,15 +171,15 @@ func mountTreeMultiTags(
 	}, func() {
 		lastKey := false
 		tagRow := ui.Row().
-			Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(treeMultiTagGap), s.Padding(treeMultiTagPad), s.Align(s.Center)).
-			ObserveInput(func(ev ui.InputEvent) {
-				switch ev.Kind {
-				case ui.InputPointerDown:
-					lastKey = false
-				case ui.InputKeyDown:
-					lastKey = true
-				}
-			})
+			Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(treeMultiTagGap), s.Padding(treeMultiTagPad), s.Align(s.Center))
+		mount.ObserveInput(tagRow, func(ev ui.InputEvent) {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				lastKey = false
+			case ui.InputKeyDown:
+				lastKey = true
+			}
+		})
 		tagRow.Children(func() {
 			mount.ForStrings(idsMemo.Get, func(tagID string) {
 				readLabel := func() string {

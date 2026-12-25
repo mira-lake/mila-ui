@@ -272,7 +272,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 		// Keep the primary press with its original field or action, including
 		// the confirmation button that retains the editor's focus.
 		var secondaryPress bool
-		groupRow.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(groupRow, func(ev ui.InputEvent) {
 			switch ev.Kind {
 			case ui.InputPointerDown:
 				secondaryPress = ev.Button != 0

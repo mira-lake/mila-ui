@@ -222,7 +222,7 @@ func bindTreeActivation(el ui.Element, syncRev func() uint64, disabled func() bo
 		seq            uint64
 		enabledRelease bool
 	)
-	el.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(el, func(ev ui.InputEvent) {
 		if ev.Button == 0 && ev.Kind == ui.InputPointerUp && !ev.Canceled {
 			enabledRelease = true
 		}

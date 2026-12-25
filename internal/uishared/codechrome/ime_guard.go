@@ -215,7 +215,8 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 	if m := g.marked; m != nil && m.ending {
 		end()
 	}
-	handle.OnFocusLeave(end).ObserveInput(func(ev ui.InputEvent) {
+	handle.OnFocusLeave(end)
+	mount.ObserveInput(handle, func(ev ui.InputEvent) {
 		if !alive || owner.Owner() != g {
 			return
 		}

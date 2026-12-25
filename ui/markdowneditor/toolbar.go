@@ -182,7 +182,7 @@ func (v *view) frontmatterButton() {
 	// cannot switch modes in a replacement document.
 	var pointer, space uint64
 	var primary, stale bool
-	wrapper.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(wrapper, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			pointer, primary, stale = v.epoch, ev.Button == 0, false

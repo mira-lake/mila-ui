@@ -160,7 +160,7 @@ func Center(state *State, o Options) ui.Element {
 				}
 				return s.Attr{}
 			})).Label(func() string { return words.Get().title })
-		panel.ObserveInput(func(ui.InputEvent) { live() })
+		mount.ObserveInput(panel, func(ui.InputEvent) { live() })
 		if o.Configure != nil {
 			o.Configure(panel)
 		}
