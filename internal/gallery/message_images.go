@@ -17,8 +17,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
-	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
 
 const messageAttachmentsID = "message-images-single"

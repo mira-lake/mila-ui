@@ -15,23 +15,23 @@
       "command": [
         "sh",
         "-c",
-        "head -n 12 ui/messagenav/rail.go\nhead -n 12 ui/messagenav/directory.go\nhead -n 12 ui/messagenav/navigator.go"
+        "head -n 12 x/messagenav/rail.go\nhead -n 12 x/messagenav/directory.go\nhead -n 12 x/messagenav/navigator.go"
       ],
       "parsed_cmd": [
         {
           "type": "read",
-          "cmd": "head -n 12 ui/messagenav/rail.go",
-          "path": "ui/messagenav/rail.go"
+          "cmd": "head -n 12 x/messagenav/rail.go",
+          "path": "x/messagenav/rail.go"
         },
         {
           "type": "read",
-          "cmd": "head -n 12 ui/messagenav/directory.go",
-          "path": "ui/messagenav/directory.go"
+          "cmd": "head -n 12 x/messagenav/directory.go",
+          "path": "x/messagenav/directory.go"
         },
         {
           "type": "read",
-          "cmd": "head -n 12 ui/messagenav/navigator.go",
-          "path": "ui/messagenav/navigator.go"
+          "cmd": "head -n 12 x/messagenav/navigator.go",
+          "path": "x/messagenav/navigator.go"
         }
       ],
       "exit_code": 0,
@@ -82,17 +82,17 @@
       "command": [
         "sh",
         "-c",
-        "rg -n \"Rail\" ui/messagenav"
+        "rg -n \"Rail\" x/messagenav"
       ],
       "parsed_cmd": [
         {
           "type": "search",
-          "path": "ui/messagenav",
+          "path": "x/messagenav",
           "query": "Rail"
         }
       ],
       "exit_code": 0,
-      "aggregated_output": "ui/messagenav/rail.go: Rail"
+      "aggregated_output": "x/messagenav/rail.go: Rail"
     }
   },
   {
@@ -219,17 +219,17 @@
       "command": [
         "sh",
         "-c",
-        "rg -n \"Focus\" ui/messagenav"
+        "rg -n \"Focus\" x/messagenav"
       ],
       "parsed_cmd": [
         {
           "type": "search",
-          "path": "ui/messagenav",
+          "path": "x/messagenav",
           "query": "Focus"
         }
       ],
       "exit_code": 0,
-      "aggregated_output": "ui/messagenav/rail.go: Focus"
+      "aggregated_output": "x/messagenav/rail.go: Focus"
     }
   },
   {
@@ -248,12 +248,12 @@
       "command": [
         "sh",
         "-c",
-        "go doc ./ui/messagenav"
+        "go doc ./x/messagenav"
       ],
       "parsed_cmd": [
         {
           "type": "unknown",
-          "cmd": "go doc ./ui/messagenav"
+          "cmd": "go doc ./x/messagenav"
         }
       ],
       "exit_code": 0,
@@ -354,16 +354,16 @@
       "command": [
         "sh",
         "-c",
-        "go test ./tests/messagenav -run TestDirectory"
+        "go test ./tests/x/messagenav -run TestDirectory"
       ],
       "parsed_cmd": [
         {
           "type": "unknown",
-          "cmd": "go test ./tests/messagenav -run TestDirectory"
+          "cmd": "go test ./tests/x/messagenav -run TestDirectory"
         }
       ],
       "exit_code": 0,
-      "aggregated_output": "ok  github.com/mira-lake/mila-ui/tests/messagenav\n"
+      "aggregated_output": "ok  github.com/mira-lake/mila-ui/tests/x/messagenav\n"
     }
   },
   {
@@ -402,20 +402,20 @@
       "type": "FileChange",
       "status": "completed",
       "changes": {
-        "ui/messagenav/directory.go": {
+        "x/messagenav/directory.go": {
           "type": "update",
           "unified_diff": "@@ -99,2 +99,3 @@\n \tchapterInk := tok.Action.InlineText\n+\treduced := o.ReduceMotion || c.Preferences().ReduceMotion\n \troot := ui.Column(c).FillWidth().MinWidth(0).Height(height).Role(ui.RoleNavigation).Label(o.Label)\n"
         },
-        "ui/messagenav/navigator.go": {
+        "x/messagenav/navigator.go": {
           "type": "update",
           "unified_diff": "@@ -113,2 +113,3 @@\n \t\trailOptions := o.Options\n+\t\trailOptions.Label = label\n \t\tvar dismissFromRail func()\n"
         },
-        "ui/messagenav/rail.go": {
+        "x/messagenav/rail.go": {
           "type": "update",
           "unified_diff": "@@ -72,2 +72,3 @@\n \tneighborInk := quietInk.Mix(tok.Text.Primary, .36)\n+\tfarNeighborInk := quietInk.Mix(tok.Text.Primary, .16)\n \tprefs := c.Preferences()\n"
         }
       },
-      "stdout": "Updated files:\nui/messagenav/directory.go\nui/messagenav/navigator.go\nui/messagenav/rail.go\n",
+      "stdout": "Updated files:\nx/messagenav/directory.go\nx/messagenav/navigator.go\nx/messagenav/rail.go\n",
       "stderr": ""
     }
   },
@@ -435,16 +435,16 @@
       "command": [
         "sh",
         "-c",
-        "go test ./tests/messagenav"
+        "go test ./tests/x/messagenav"
       ],
       "parsed_cmd": [
         {
           "type": "unknown",
-          "cmd": "go test ./tests/messagenav"
+          "cmd": "go test ./tests/x/messagenav"
         }
       ],
       "exit_code": 0,
-      "aggregated_output": "ok  github.com/mira-lake/mila-ui/tests/messagenav\n"
+      "aggregated_output": "ok  github.com/mira-lake/mila-ui/tests/x/messagenav\n"
     }
   },
   {

@@ -6,10 +6,10 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/speechbubble"
+	"github.com/mira-lake/mila-ui/x/messagenav"
+	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
 
 type messageNavDemo struct {

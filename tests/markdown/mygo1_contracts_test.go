@@ -41,7 +41,7 @@ func untrack3[A, B, C any](fn func() (A, B, C)) (A, B, C) {
 }
 
 // TestMarkdownOffWindowSafetyAndFirstReadReactivity verifies that State,
-// FocusRailState, ImagePreview, ReadingMarkdown, and FormatJSON can be
+// FocusRailState, ReadingMarkdown, and FormatJSON can be
 // constructed and inspected outside a window without panicking, and that first
 // tracked reads inside a reactive scope establish live subscriptions.
 func TestMarkdownOffWindowSafetyAndFirstReadReactivity(t *testing.T) {
@@ -74,14 +74,6 @@ func TestMarkdownOffWindowSafetyAndFirstReadReactivity(t *testing.T) {
 	}
 	nilRail.Reset()
 
-	var nilPrev *markdownui.ImagePreview
-	if nilPrev.Scroll() != nil || nilPrev.IsOpen() || nilPrev.Apply(markdownui.MediaRequest{}, markdownui.MediaItem{}) {
-		t.Fatal("nil *ImagePreview behaved as live")
-	}
-	nilPrev.Open(markdownui.MediaItem{})
-	nilPrev.Dismiss()
-	nilPrev.Invalidate(markdownui.MediaRef{})
-
 	// Zero-value off-window safety.
 	var st markdownui.State
 	if st.Scroll() == nil || st.WrapCode() || st.Revealed() || st.FindOpen() || st.FindCount() != 0 {
@@ -91,29 +83,22 @@ func TestMarkdownOffWindowSafetyAndFirstReadReactivity(t *testing.T) {
 	if fr.Scroll() == nil {
 		t.Fatal("zero-value FocusRailState off-window Scroll was nil")
 	}
-	var ip markdownui.ImagePreview
-	if ip.Scroll() == nil || ip.IsOpen() {
-		t.Fatal("zero-value ImagePreview off-window check failed")
-	}
 	_ = markdownui.ReadingMarkdown()
 
 	// First tracked read inside a window must subscribe immediately.
-	var wrapObserved, findOpenObserved, previewOpenObserved []bool
+	var wrapObserved, findOpenObserved []bool
 	var queryObserved []string
 	h := testkit.New(t, func() {
 		ui.Watch(st.WrapCode, func(v, _ bool) { wrapObserved = append(wrapObserved, v) })
 		ui.Watch(st.FindOpen, func(v, _ bool) { findOpenObserved = append(findOpenObserved, v) })
 		ui.Watch(st.FindQuery, func(v, _ string) { queryObserved = append(queryObserved, v) })
-		ui.Watch(ip.IsOpen, func(v, _ bool) { previewOpenObserved = append(previewOpenObserved, v) })
 		markdownui.Reader(&st, "# First\n\nBody text.", markdownui.MarkdownReaderOptions{Find: true, Controls: true})
-		markdownui.ImagePreviewSurface(&ip)
 	}, testkit.WithSize(480, 320))
 	h.Frame()
 
 	st.SetWrapCode(true)
 	st.SetFindOpen(true)
 	st.SetFindQuery("Body")
-	ip.Open(markdownui.MediaItem{Name: "Chart"})
 	h.Frame()
 
 	if len(wrapObserved) < 2 || !wrapObserved[len(wrapObserved)-1] {
@@ -124,9 +109,6 @@ func TestMarkdownOffWindowSafetyAndFirstReadReactivity(t *testing.T) {
 	}
 	if len(queryObserved) < 2 || queryObserved[len(queryObserved)-1] != "Body" {
 		t.Fatalf("first read of FindQuery did not subscribe: %v", queryObserved)
-	}
-	if len(previewOpenObserved) < 2 || !previewOpenObserved[len(previewOpenObserved)-1] {
-		t.Fatalf("first read of ImagePreview.IsOpen did not subscribe: %v", previewOpenObserved)
 	}
 }
 
@@ -167,12 +149,10 @@ func TestMarkdownCallerChainedDisabledPreserved(t *testing.T) {
 
 // TestMarkdownZeroFrameAncestorDisableGuard verifies that disabling an ancestor
 // in the same dispatch before pointer release synchronously blocks interactive
-// actions on MarkdownReader controls and MediaCard buttons without waiting a frame.
+// actions on MarkdownReader controls without waiting a frame.
 func TestMarkdownZeroFrameAncestorDisableGuard(t *testing.T) {
 	var st markdownui.State
 	ancDis := ui.NewSignal(false)
-	previewCalls := 0
-	downloadCalls := 0
 
 	h := testkit.New(t, func() {
 		ui.Column().Disabled(ancDis).Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
@@ -182,17 +162,12 @@ func TestMarkdownZeroFrameAncestorDisableGuard(t *testing.T) {
 				Controls:   true,
 				Find:       true,
 			})
-			markdownui.MediaCard(markdownui.MediaItem{
-				Name:       "pic.png",
-				Preview:    func(markdownui.MediaRef) { previewCalls++ },
-				OnDownload: func(markdownui.MediaRef) { downloadCalls++ },
-			})
 		})
 	}, testkit.WithSize(560, 620))
 	h.SetLocale("en")
 	h.Frame()
 
-	for _, label := range []string{"Copy original Markdown", "Wrap code lines", "Find in document", "Copy code", "Preview", "Download"} {
+	for _, label := range []string{"Copy original Markdown", "Wrap code lines", "Find in document", "Copy code"} {
 		t.Run(label, func(t *testing.T) {
 			ancDis.Set(false)
 			h.Frame()
@@ -204,9 +179,9 @@ func TestMarkdownZeroFrameAncestorDisableGuard(t *testing.T) {
 			// Flip ancestor disabled synchronously WITHOUT running a frame before release.
 			ancDis.Set(true)
 			h.Release(pt)
-			if h.Clipboard() != "keep" || ui.Untrack(st.WrapCode) || ui.Untrack(st.FindOpen) || previewCalls != 0 || downloadCalls != 0 {
-				t.Fatalf("zero-frame ancestor disable failed to block %q: clip=%q wrap=%v find=%v prev=%d dl=%d",
-					label, h.Clipboard(), ui.Untrack(st.WrapCode), ui.Untrack(st.FindOpen), previewCalls, downloadCalls)
+			if h.Clipboard() != "keep" || ui.Untrack(st.WrapCode) || ui.Untrack(st.FindOpen) {
+				t.Fatalf("zero-frame ancestor disable failed to block %q: clip=%q wrap=%v find=%v",
+					label, h.Clipboard(), ui.Untrack(st.WrapCode), ui.Untrack(st.FindOpen))
 			}
 		})
 	}
@@ -217,12 +192,10 @@ func TestMarkdownZeroFrameAncestorDisableGuard(t *testing.T) {
 // control B, and releasing the non-primary button LAST never triggers B's action.
 func TestMarkdownSiblingNonPrimaryButtonDoesNotStealClick(t *testing.T) {
 	for _, btnCode := range []int{1, 2} {
-		for _, targetLabel := range []string{"Copy original Markdown", "Wrap code lines", "Find in document", "Copy code", "Preview", "Download"} {
+		for _, targetLabel := range []string{"Copy original Markdown", "Wrap code lines", "Find in document", "Copy code"} {
 			t.Run(fmt.Sprintf("button=%d/%s", btnCode, targetLabel), func(t *testing.T) {
 				var st markdownui.State
 				sibClicks := 0
-				previewCalls := 0
-				downloadCalls := 0
 
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
@@ -232,11 +205,6 @@ func TestMarkdownSiblingNonPrimaryButtonDoesNotStealClick(t *testing.T) {
 							CopyCode:   true,
 							Controls:   true,
 							Find:       true,
-						})
-						markdownui.MediaCard(markdownui.MediaItem{
-							Name:       "pic.png",
-							Preview:    func(markdownui.MediaRef) { previewCalls++ },
-							OnDownload: func(markdownui.MediaRef) { downloadCalls++ },
 						})
 					})
 				}, testkit.WithSize(560, 620))
@@ -255,9 +223,9 @@ func TestMarkdownSiblingNonPrimaryButtonDoesNotStealClick(t *testing.T) {
 				h.ReleaseButton(ptB, 0)
 				h.ReleaseButton(ptB, btnCode)
 
-				if h.Clipboard() != "keep" || ui.Untrack(st.WrapCode) || ui.Untrack(st.FindOpen) || previewCalls != 0 || downloadCalls != 0 {
-					t.Fatalf("sibling button=%d capture triggered %q: clip=%q wrap=%v find=%v prev=%d dl=%d (sib=%d)",
-						btnCode, targetLabel, h.Clipboard(), ui.Untrack(st.WrapCode), ui.Untrack(st.FindOpen), previewCalls, downloadCalls, sibClicks)
+				if h.Clipboard() != "keep" || ui.Untrack(st.WrapCode) || ui.Untrack(st.FindOpen) {
+					t.Fatalf("sibling button=%d capture triggered %q: clip=%q wrap=%v find=%v (sib=%d)",
+						btnCode, targetLabel, h.Clipboard(), ui.Untrack(st.WrapCode), ui.Untrack(st.FindOpen), sibClicks)
 				}
 			})
 		}

@@ -1,6 +1,6 @@
 # Code, Diffs & AI Workbench Patterns
 
-Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/textdiff`, `ui/annotation`, `ui/inlineedit`, `ui/markdown`, `ui/markdowneditor` ([markdown-editor](components/markdown-editor.md)), `x/composer` ([composer](components/composer.md)), `ui/card`, `x/working`, `x/meter`, `x/quotapool`, and `ui/split`.
+Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/textdiff`, `ui/annotation`, `x/inlineedit`, `ui/markdown`, `ui/markdowneditor` ([markdown-editor](components/markdown-editor.md)), `x/composer` ([composer](components/composer.md)), `ui/card`, `x/speechbubble`, `x/messagenav`, `x/working`, `x/meter`, `x/quotapool`, and `ui/split`.
 
 ## 1. Code, Diff & Document Primitives
 
@@ -11,7 +11,7 @@ Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/t
 | Split / unified code diff | `diffviewer.DiffViewer` / `DiffStats` (`DiffViewer-01`..`16`, `DiffStats-01`..`03`) | Host owns `editor.DiffState`; `DiffStats` needs no diff state |
 | Inline prose diff | `textdiff.Compare` + `textdiff.View` (`TextDiff-01`..`06`) | Compare once on change; pass immutable `*Comparison` |
 | Versioned review notes | `annotation.Reader` / `Review` (`TextAnnotation-01`..`06`) | `OnLocate` opens source review; host owns submission |
-| Selection-anchored AI edit | `inlineedit.View` (`AIInlineEdit-01`..`06`) | `Ctrl/Super+K`; writes only via host `OnAccept` |
+| Selection-anchored AI edit | `inlineedit.View` (`x/inlineedit`, `AIInlineEdit-01`..`06`) | `Ctrl/Super+K`; writes only via host `OnAccept` |
 | Streaming / long Markdown | `markdown.Reader` (`MarkdownReader-01`..`14`, `MarkdownStream-01`..`04`) | `Streaming: true` while chunks arrive; `Paused: true` off-screen |
 | Hybrid Markdown editor | `markdowneditor.MarkdownEditor` (`MarkdownEditor-01`..`02`) | Retain `markdowneditor.State`; byte-exact until edited; call `State.Dismiss()` |
 
@@ -81,7 +81,7 @@ composer.Composer(&w.composerState, composer.Options{
 ### Tool Calls, Tasks, Quota Pools & Shell Layout
 
 - **Tool invocations (`ui/card`)**: `card.ToolCall`, `card.ToolGroup`, and `card.Recap` (`ToolCall-01`..`07`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `ToolGroupState.Dismiss()` to close the category overflow menu.
-- **Messages, tasks & navigation**: `speechbubble.Bubble` (`SpeechBubble-01`..`05`), `messagenav.Navigator` (`MessageNavigation-01`..`02`), `checklist.TaskChecklist` / `TodoPopover` (`TodoList-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
+- **Messages, tasks & navigation**: `speechbubble.Bubble` (`x/speechbubble`, `SpeechBubble-01`..`05`), `messagenav.Navigator` (`x/messagenav`, `MessageNavigation-01`..`02`), `checklist.TaskChecklist` / `TodoPopover` (`TodoList-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
 - In `SpeechBubble-05`, `speechbubble.Options.InlineTags` highlights half-open UTF-8 byte ranges `[Start, End)` in `Text` when `Content == nil`.
 - **Quota pools & workbench shell (`x/quotapool`, `ui/split`, `ui/commandpalette`, `ui/searchresults`)**:
   - `quotapool.Rail` / `Indicator` (`QuotaPool-01`..`04`): retain `quotapool.RailState` (`Dismiss()` for the detail card, `Reset()` to settle motion/scroll and timers); supports `VariantCornerBadge` and `VariantSubmergedLogo`.

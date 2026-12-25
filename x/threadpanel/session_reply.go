@@ -5,7 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/speechbubble"
+	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
 
 // SessionReplyOptions describes an inline response in a conversation.

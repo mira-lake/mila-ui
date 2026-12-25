@@ -1,8 +1,8 @@
 ---
-packages: ["ui/messagenav"]
+packages: ["x/messagenav"]
 ---
 
-# Message Navigation (`ui/messagenav`)
+# Message Navigation (`x/messagenav`)
 
 Compact wave-tick conversation turn and chapter rail with an anchored, searchable source directory popover for long AI threads.
 
@@ -10,12 +10,12 @@ Compact wave-tick conversation turn and chapter rail with an anchored, searchabl
 
 - Use `messagenav.Navigator` for the full turn/chapter wave rail paired with its anchored directory popover, turn counters, refresh/latest actions, and reverted-history filter. Use `messagenav.IndexedNavigator` when the host can search a large history without reading every message body.
 - Use `messagenav.Rail` or `messagenav.Directory` directly only when mounting the tick rail or searchable directory panel independently.
-- Do not use `ui/messagenav` for document outline headings; use `ui/tableofcontents` instead.
+- Do not use `x/messagenav` for document outline headings; use `ui/tableofcontents` instead.
 - Do not migrate a chapter ID onto another turn during compaction; chapters carry independent anchor identities.
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/messagenav`.
+- Import `github.com/mira-lake/mila-ui/x/messagenav`.
 - Primary calls: `messagenav.Navigator(s, entries, navOpts)`, `messagenav.Rail(s, entries, opts)`, `messagenav.Directory(s, entries, dirOpts)` (generic over a `ui.ListValue` of `messagenav.Entry`: `[]Entry`, `func() []Entry`, `*ui.Signal[[]Entry]`, `*ui.Memo[[]Entry]`, or `*ui.Async[[]Entry]`).
 - `messagenav.IndexedNavigator(s, read, navOpts)` takes a reactive `func(messagenav.IndexQuery) messagenav.EntryIndex`. Supply all eligible keys for an empty query. Honor `IncludeReverted` and exact positive `Round`. For lowercase trimmed `Text`, use `messagenav.IndexQuery.Matches` for label, detail and metadata or search extra fields such as attachment names. Publish results only for the current query.
 - Types: `messagenav.NavigatorState` (`Open()`, `SetOpen(open)`, `OpenSignal()`), `messagenav.NavigatorPrefs`, `messagenav.State` (`Query()`, `SetQuery(q)`, `QuerySignal()`), `messagenav.NavigatorOptions`, `messagenav.DirectoryOptions`, `messagenav.Options`, `messagenav.Entry`, `messagenav.Kind` (`messagenav.Turn`, `messagenav.Chapter`).
@@ -27,7 +27,7 @@ Compact wave-tick conversation turn and chapter rail with an anchored, searchabl
 - Supply unique, stable `Entry.ID` values in conversation order across live `entries` signal updates; display labels and `Entry.Round` numbers are not identities.
 - Publish immutable `messagenav.EntryIndex.Keys` in strictly increasing order, with a stable nonzero key per anchor across searches and page changes. Use `messagenav.EntryLookup` to resolve `Entry(key)` from metadata and return zero from `Key(id)` for unknown IDs. Provide the non-reverted turn count in `IndexedTurns` and the largest round in `MaxRound`. Keep callbacks synchronous and fetch missing data outside rendering.
 - Dynamic option fields on `Options`, `DirectoryOptions`, and `NavigatorOptions` use `prop.Text`, `prop.Bool`, and getter functions directly (`Label`, `ActiveID`, `PendingID`, `Incomplete`, `Summary`, `TotalTurns`, `SavedTurns`, `Refreshing`, `Error`), updating in place without rebuilding.
-- No public `Close()` method exists on `ui/messagenav`; wave springs and popover dismissal clean up automatically on unmount.
+- No public `Close()` method exists on `x/messagenav`; wave springs and popover dismissal clean up automatically on unmount.
 - Host owns full-text indexing, `Options.ActiveID` (current reading position), `Options.PendingID` (locating target), `TotalTurns`, `SavedTurns`, actual scrolling in `Options.OnNavigate(id)`, `OnRefresh`, `OnLatest`, and persistent `NavigatorOptions.Prefs` (`*ui.Signal[messagenav.NavigatorPrefs]`, zero `NavigatorPrefs` marshals to `{}`) + `NavigatorOptions.OnPrefsChange` (fires only on user toggles of `Pinned` or `IncludeReverted`; nil `Prefs` falls back to local `NavigatorState` storage).
 
 ## Key Contracts & Pitfalls

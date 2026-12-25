@@ -98,7 +98,7 @@ Run your app's build and interaction tests after upgrading. The
 | Root action-menu composition | `ui/menu/action.go` (`ActionMenu*`, `ActionItem`) |
 | Root shell-layout composition | `ui/split/shell.go` (`ShellLayout*`) |
 | `collections.go`, `table*.go` | `ui/table/{table.go, pagination.go}` |
-| `reading.go`, `markdown_reader*.go` | `ui/markdown/{reader.go, media.go, raw.go}` |
+| `reading.go`, `markdown_reader*.go` | `ui/markdown/{reader.go, raw.go}` |
 | `chart_parts.go`, `{line,area,bar,pie}_chart*.go` | `ui/chart/{axis.go, line.go, line_state.go, line_motion.go, area.go, bar.go, bar_state.go, pie.go, pie_state.go, pie_motion.go}` |
 
 ## v1.0 five-channel API and identifier unification
@@ -180,14 +180,12 @@ For the current stable rules, see [Public API conventions](api-conventions.md).
 | Previous API | Replacement |
 | --- | --- |
 | Divider `Options.Action` | `divider.Options.Actions` |
-| Status `LocalFeedbackOptions.Action` | `status.LocalFeedbackOptions.OnAction` |
 | Code editor `Options.Save` | `codeeditor.Options.OnSave` |
 | Surface `PanelHeaderOptions` fields `Expand` and `Close` | `surface.PanelHeaderOptions.OnExpand`, `OnClose` |
 | Table `PageOptions` fields `Previous` and `Next` | `table.PageOptions.OnPrevious`, `OnNext` |
 | File tree `Options` fields `Open`, `OpenInTab`, `Activate`, `Action`, `Refresh` | `filetree.Options.OnOpen`, `OnOpenInTab`, `OnActivate`, `OnAction`, `OnRefresh` |
 | Checklist `TaskChecklistOptions.Action` | `checklist.TaskChecklistOptions.OnAction` |
 | Input `ActionInputOptions.Submit` | `input.ActionInputOptions.OnSubmit` |
-| Markdown `MediaItem.Download` | `markdown.MediaItem.OnDownload` |
 | Menu `ActionItem.Invoke` | `menu.ActionItem.OnInvoke` |
 | Working `MetricsOptions.Settings` | `working.MetricsOptions.OnSettings` |
 | Surface `PopoverPlacement` (`PopoverAuto`, `PopoverBelowStart`, `PopoverBelowEnd`, `PopoverAboveStart`, `PopoverAboveEnd`) | `surface.Placement` (`PlacementAuto`, `PlacementBelowStart`, `PlacementBelowEnd`, `PlacementAboveStart`, `PlacementAboveEnd`) |
@@ -226,7 +224,6 @@ Public state lifecycle methods now separate permanent resource disposal from reu
 | `ui/hovercard` `Scope` | `hovercard.Scope.Dismiss()` | Dismisses active previews, cancels pending hover, and clears warm handoff. |
 | `ui/iconpicker` `State` | `iconpicker.State.Dismiss()` | Removed redundant alias; use existing `Dismiss()`. |
 | `ui/imageviewer` `State` | `imageviewer.State.Dismiss()` | Dismisses the lightbox, advances request generation, and releases item/trigger refs. |
-| `ui/markdown` `ImagePreview` | `markdown.ImagePreview.Dismiss()` | Dismisses the preview modal, stops scroll inertia, and advances generation. |
 | `ui/markdowneditor` `State` | `markdowneditor.State.Dismiss()` | Dismisses open editor popovers/menus and releases editing focus. |
 | `ui/menu` `ActionMenuState` | `menu.ActionMenuState.Dismiss()` | Dismisses button/context popups and clears confirmation and dispatch guards. |
 | `ui/toolbar` `State` | `toolbar.State.Dismiss()` | Dismisses open overflow and inline dropdown menus. |
@@ -249,5 +246,39 @@ Public state lifecycle methods now separate permanent resource disposal from reu
 | `x/threadpanel` `FilesState` | `threadpanel.FilesState.Reset()` | Cancels directory reads and auto-save timers, dismisses overlays, and clears view handles. |
 | `x/threadpanel` `GitState` | `threadpanel.GitState.Reset()` | Dismisses the Git action menu and clears diff preview caches/handles. |
 | `x/threadpanel` `LaunchState` | `threadpanel.LaunchState.Reset()` | Removed redundant alias; use existing `Reset()`. |
+
+## Package boundary cleanup and experimental moves
+
+Before v1.0, AI-specific conversation and editing packages moved out of the stable `ui/*` namespace into `x/*` and zero-caller legacy APIs were removed directly without compatibility shims or type aliases (keeping the `ui/*` packages strictly independent of `x/*`).
+
+### Moved packages (import path change only)
+
+Package names and all exported types, functions, constants, and methods remain identical; update only the import path:
+
+| Previous import path | New import path |
+| --- | --- |
+| `github.com/mira-lake/mila-ui/ui/inlineedit` | `github.com/mira-lake/mila-ui/x/inlineedit` |
+| `github.com/mira-lake/mila-ui/ui/messagenav` | `github.com/mira-lake/mila-ui/x/messagenav` |
+| `github.com/mira-lake/mila-ui/ui/speechbubble` | `github.com/mira-lake/mila-ui/x/speechbubble` |
+
+Run the following command from your module root to update imports across Go source files and re-sort import blocks:
+
+```sh
+git grep -lE '"github\.com/mira-lake/mila-ui/ui/(inlineedit|messagenav|speechbubble)"' -- '*.go' \
+  | xargs -r perl -pi -e 's#"github\.com/mira-lake/mila-ui/ui/(inlineedit|messagenav|speechbubble)"#"github.com/mira-lake/mila-ui/x/$1"#g' \
+  && gofmt -w .
+```
+
+### Removed APIs and replacements
+
+| Package | Removed symbols | Replacement |
+| --- | --- | --- |
+| `ui/markdown` | `MediaCard`, `ImagePreviewSurface`, `ImagePreview`, `MediaItem`, `MediaRef`, `MediaRequest`, `MediaAvailability`, `MediaReady`, `MediaLoading`, `MediaMissing`, `MediaFailed`, `MediaDenied`, `MediaUnsupported`, `MediaPartial` | Use `ui/imageviewer` (`imageviewer.Thumbnail`, `imageviewer.Viewer`, `imageviewer.State`) for single-image zoom inspection and compose attachment cards in the host (or `speechbubble.Attachment` in `x/speechbubble`). |
+| `ui/codeeditor` | `FileSnapshot` field `Media` | Manage image preview state on the host with `ui/imageviewer`. |
+| `ui/radiocard` | `AppearanceCards`, `AppearanceCardsOptions` | Use `appearance.ThemePicker` in `ui/appearance`. |
+| `ui/status` | `Kbd` | Use `shortcut.Kbd` in `ui/shortcut` (`shortcut.KbdOptions{Size: shortcut.CapSmall}`). |
+| `ui/status` | `StableValue`, `ValueOptions` | Use `descriptions.Statistic` in `ui/descriptions` or host-formatted `ui.Text` with tabular numerals (`tnum`). |
+| `ui/status` | `LocalFeedback`, `LocalFeedbackOptions` | Use `status.SaveFeedback` for persistence receipts, `notification.Viewport` (`ui/notification`) for transient notices, or a host inline status row with `button.Button`. |
+| `ui/status` | `CompositionBar` | Use `meter.UsageMeter` / `meter.CapacityBar` (`x/meter`), or pair `status.CompositionTrack` with caller-supplied legends. |
 
 See [Theming and display](theming-and-display.md) for host wiring.

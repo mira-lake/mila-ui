@@ -252,7 +252,7 @@ ui.Column().Key("assistant-reply").Style(style.Width(style.Fill), style.MinWidth
 	})
 })`, "examples/speechbubble/speechbubble.go", true
 	case "SpeechBubble-05":
-		return `text := "/review Please run $visual-review on @ui/speechbubble/inlinetag.go and @internal/gallery/ to check baseline alignment and themes, compare line height against [Image #1], and verify edge cases in [Paste #1]."
+		return `text := "/review Please run $visual-review on @x/speechbubble/inlinetag.go and @internal/gallery/ to check baseline alignment and themes, compare line height against [Image #1], and verify edge cases in [Paste #1]."
 speechbubble.Bubble(speechbubble.Options{
 	Text:          prop.Str(text),
 	Metadata:      prop.Str("Turn 73"),
@@ -263,10 +263,10 @@ speechbubble.Bubble(speechbubble.Options{
 	InlineTags: []speechbubble.InlineTag{
 		{ID: "cmd-review", Start: 0, End: 7, Kind: speechbubble.TagCommand, Detail: "Slash command · start code and visual review"},
 		{ID: "skill-visual", Start: 19, End: 33, Kind: speechbubble.TagSkill, Detail: "Reusable skill · inspect layout hierarchy, contrast and baseline alignment"},
-		{ID: "ref-file", Start: 37, End: 66, Kind: speechbubble.TagReference, Detail: "Repository file · ui/speechbubble/inlinetag.go"},
-		{ID: "ref-dir", Start: 71, End: 89, Kind: speechbubble.TagReference, Detail: "Repository directory · internal/gallery/"},
-		{ID: "att-image", Start: 158, End: 168, Kind: speechbubble.TagAttachment, Detail: "Screenshot · 1440×900 · 184 KB PNG"},
-		{ID: "att-paste", Start: 195, End: 205, Kind: speechbubble.TagAttachment, Detail: "Pasted snippet · 42-line edge-case checklist"},
+		{ID: "ref-file", Start: 37, End: 65, Kind: speechbubble.TagReference, Detail: "Repository file · x/speechbubble/inlinetag.go"},
+		{ID: "ref-dir", Start: 70, End: 88, Kind: speechbubble.TagReference, Detail: "Repository directory · internal/gallery/"},
+		{ID: "att-image", Start: 157, End: 167, Kind: speechbubble.TagAttachment, Detail: "Screenshot · 1440×900 · 184 KB PNG"},
+		{ID: "att-paste", Start: 194, End: 204, Kind: speechbubble.TagAttachment, Detail: "Pasted snippet · 42-line edge-case checklist"},
 	},
 	OnInlineTagClick: func(tag speechbubble.InlineTag) {
 		handleInlineTag(tag)

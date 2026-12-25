@@ -6,8 +6,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	messagenavexamples "github.com/mira-lake/mila-ui/examples/messagenav"
-	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/messagenav"
 )
 
 func TestMessageNavExamplesSmoke(t *testing.T) {

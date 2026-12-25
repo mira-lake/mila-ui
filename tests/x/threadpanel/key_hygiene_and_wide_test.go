@@ -26,7 +26,7 @@ func TestPanelNavAndBubblePackagesAvoidBadElementKeys(t *testing.T) {
 	}
 	targets := []target{
 		{dir: filepath.Join("..", "..", "..", "x", "threadpanel")},
-		{dir: filepath.Join("..", "..", "..", "ui", "speechbubble")},
+		{dir: filepath.Join("..", "..", "..", "x", "speechbubble")},
 		{dir: filepath.Join("..", "..", "..", "x", "taskmonitor")},
 		{dir: filepath.Join("..", "..", "..", "x", "sidebar"), prefix: "workspace_"},
 	}

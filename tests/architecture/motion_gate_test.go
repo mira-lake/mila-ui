@@ -149,7 +149,7 @@ var motionOwners = map[string]int{
 	"internal/uishared/overlay/watch.go WatchAnchorWith OnFrame":                   1,
 	"ui/dropzone/interaction.go (*dropzoneView).watchLifecycleAndFeedback OnFrame": 1,
 	"ui/editabletext/editor.go mountText OnFrame":                                  1,
-	"ui/inlineedit/view.go (*documentView).mount OnFrame":                          1,
+	"x/inlineedit/view.go (*documentView).mount OnFrame":                           1,
 	"ui/markdowneditor/overlays.go (*view).overlays OnFrame":                       1,
 
 	// Pre-layout updates while disabled-state probes, scroll or motion run.
@@ -172,7 +172,7 @@ var motionOwners = map[string]int{
 	"internal/uishared/overlay/watch.go WatchAnchorWith FrameLoop.Start":                      1,
 	"ui/codeblock/codeblock.go mountBlockBody FrameLoop.Start":                                1,
 	"ui/dropzone/interaction.go (*dropzoneView).queuePendingFeedback FrameLoop.Start":         1,
-	"ui/inlineedit/view.go (*documentView).mount FrameLoop.Start":                             1,
+	"x/inlineedit/view.go (*documentView).mount FrameLoop.Start":                              1,
 	"ui/markdown/focus_rail.go (*focusRailState).syncGeometry FrameLoop.Start":                1,
 	"ui/markdowneditor/overlays.go (*view).overlays FrameLoop.Start":                          1,
 	"ui/motion/numeric.go mountNumericText FrameLoop.Start":                                   1,

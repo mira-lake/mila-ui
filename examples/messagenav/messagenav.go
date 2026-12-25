@@ -3,8 +3,8 @@ package messagenavexamples
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/messagenav"
 )
 
 // Model holds host-owned navigator state and reading anchor signals.

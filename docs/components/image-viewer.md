@@ -10,7 +10,6 @@ to the opener when it is available.
 | Surface | Package / API | Responsibility |
 | --- | --- | --- |
 | Standard single-image zoom | `imageviewer.Thumbnail` + `imageviewer.Viewer` | Fits the image, animates from the trigger, supports pointer-anchored zoom and clamped panning, and checks asynchronous replacements against the active request. |
-| Markdown attachment dialog | `markdown.MediaCard` + `markdown.ImagePreview` | Uses `markdown.MediaRef` and `markdown.MediaRequest` to identify the attachment shown by `markdown.ImagePreviewSurface`. |
 | Multi-image message layouts | Host application | Arranges thumbnails into grids and manages batch expansion or navigation between images. |
 
 ## Behavioral and Ownership Contract

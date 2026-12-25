@@ -1051,7 +1051,6 @@ pkg ui/codeeditor
     field State FileContent
     field Writable bool
     field Outside bool
-    field Media markdown.MediaItem
   type Options struct
     field Title prop.Text
     field Label prop.Text
@@ -4480,83 +4479,6 @@ pkg ui/imageviewer
     method (*Trigger) Release()
     method (*Trigger) Valid() bool
 
-pkg ui/inlineedit
-  const Failed Phase = 4
-  const Generating Phase = 2
-  const Idle Phase = 0
-  const PlacementAbove BarPlacement = 1
-  const PlacementAuto BarPlacement = 2
-  const PlacementBelow BarPlacement = 0
-  const Prompt Phase = 1
-  const Review Phase = 3
-  var ErrDocumentChanged error
-  var ErrStaleRequest error
-  func View[S ui.StringValue](state *State, text S, o Options) ui.Element
-  type BarPlacement int
-  type Change struct
-    field Before string
-    field After string
-    field Selection Selection
-    field Replacement string
-  type Labels struct
-    field Ask string
-    field Instruction string
-    field Placeholder string
-    field Submit string
-    field Stop string
-    field Accept string
-    field Discard string
-    field Retry string
-    field Edit string
-    field Close string
-    field Hint string
-    field Generating string
-    field Unchanged string
-    field Conflict string
-    field Failure string
-  type Options struct
-    field Description prop.Text
-    field FontSize float32
-    field LineHeight float32
-    field Placement BarPlacement
-    field Embedded bool
-    field ReadOnly prop.Bool
-    field Labels Labels
-    field Presets []Preset
-    field OnRequest func(Request)
-    field OnCancel func(Request)
-    field OnAccept func(Change)
-  type Phase int
-  type Preset struct
-    field Label string
-    field Instruction string
-  type Request struct
-    field ID uint64
-    field Text string
-    field Instruction string
-    field Selection Selection
-    field Attempt int
-  type Selection struct
-    field Start int
-    field End int
-  type State struct
-    method (*State) Accept(document string) (Change, error)
-    method (*State) Begin() (Request, error)
-    method (*State) Discard() (Request, bool)
-    method (*State) EditInstruction() bool
-    method (*State) Error() string
-    method (*State) Fail(r Request, message string) bool
-    method (*State) Instruction() string
-    method (*State) Phase() Phase
-    method (*State) Preview(r Request, comparison *textdiff.Comparison) error
-    method (*State) Proposal() *textdiff.Comparison
-    method (*State) Resolve(r Request, comparison *textdiff.Comparison) error
-    method (*State) Select(document string, selection Selection) error
-    method (*State) Selection() (Selection, bool)
-    method (*State) SetInstruction(text string)
-    method (*State) SetPresets(presets []Preset)
-    method (*State) Stop() (Request, bool)
-
 pkg ui/input
   const Borderless Appearance = 3
   const Filled Appearance = 1
@@ -4792,17 +4714,8 @@ pkg ui/list
     method (*State) Reveal(id string)
 
 pkg ui/markdown
-  const MediaDenied MediaAvailability = 4
-  const MediaFailed MediaAvailability = 3
-  const MediaLoading MediaAvailability = 1
-  const MediaMissing MediaAvailability = 2
-  const MediaPartial MediaAvailability = 6
-  const MediaReady MediaAvailability = 0
-  const MediaUnsupported MediaAvailability = 5
   func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *FocusRailScope)) ui.Element
   func FormatJSON(source string) (string, error)
-  func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element
-  func MediaCard(item MediaItem) ui.Element
   func RawBlock[S ui.StringValue](source S, scroll *ui.ScrollState, height float32) ui.Element
   func Reader[S ui.StringValue](state *State, source S, o MarkdownReaderOptions) ui.Element
   func ReadingMarkdown() ui/markdown.Options
@@ -4831,14 +4744,6 @@ pkg ui/markdown
     field Label string
     field Level int
     field Position float32
-  type ImagePreview struct
-    method (*ImagePreview) Apply(r MediaRequest, item MediaItem) bool
-    method (*ImagePreview) Dismiss()
-    method (*ImagePreview) Invalidate(ref MediaRef)
-    method (*ImagePreview) IsOpen() bool
-    method (*ImagePreview) Open(item MediaItem) MediaRequest
-    method (*ImagePreview) Request() MediaRequest
-    method (*ImagePreview) Scroll() *ui.ScrollState
   type MarkdownReaderOptions struct
     field Title prop.Text
     field Label prop.Text
@@ -4859,25 +4764,6 @@ pkg ui/markdown
     field FocusRail bool
     field Find bool
     field Actions func()
-  type MediaAvailability int
-  type MediaItem struct
-    field Ref MediaRef
-    field Name string
-    field Metadata string
-    field Source string
-    field Detail string
-    field Availability MediaAvailability
-    field Picture *ui.Bitmap
-    field Preview func(MediaRef)
-    field OnDownload func(MediaRef)
-  type MediaRef struct
-    field Window string
-    field Target string
-    field Message string
-    field Position string
-  type MediaRequest struct
-    field Ref MediaRef
-    field Generation uint64
   type State struct
     field Native ui/markdown.Options
     method (*State) ColorMode() codeblock.CodeColorMode
@@ -5123,77 +5009,6 @@ pkg ui/menubar
     field Width float32
     field MaxHeight float32
     field OnAction func(string)
-
-pkg ui/messagenav
-  const Chapter Kind = 1
-  const Turn Kind = 0
-  func Directory[V ui.ListValue[Entry]](s *State, entries V, o DirectoryOptions) ui.Element
-  func IndexedNavigator(s *NavigatorState, read func(IndexQuery) EntryIndex, o NavigatorOptions) ui.Element
-  func Navigator[V ui.ListValue[Entry]](s *NavigatorState, entries V, o NavigatorOptions) ui.Element
-  func Rail[V ui.ListValue[Entry]](s *State, entries V, o Options) ui.Element
-  type DirectoryOptions struct
-    embedded Options Options
-    field Search bool
-    field ChaptersOnly bool
-    field Incomplete prop.Bool
-    field Numbered bool
-    field Summary prop.Text
-    field OnDismiss func()
-  type Entry struct
-    field ID string
-    field Label string
-    field Detail string
-    field Meta string
-    field Kind Kind
-    field Round int
-    field Reverted bool
-  type EntryIndex struct
-    field Keys []uint64
-    field Lookup EntryLookup
-    field IndexedTurns int
-    field MaxRound int
-  type EntryLookup interface
-    method Entry(key uint64) Entry
-    method Key(id string) uint64
-  type IndexQuery struct
-    field Text string
-    field Round int
-    field IncludeReverted bool
-    method (IndexQuery) Matches(e Entry) bool
-  type Kind uint8
-  type NavigatorOptions struct
-    embedded Options Options
-    field Width float32
-    field PanelHeight float32
-    field TotalTurns prop.Int
-    field SavedTurns prop.Int
-    field Incomplete prop.Bool
-    field Refreshing prop.Bool
-    field Error prop.Text
-    field Prefs *ui.Signal[NavigatorPrefs]
-    field OnPrefsChange func(NavigatorPrefs)
-    field OnRefresh func()
-    field OnLatest func()
-  type NavigatorPrefs struct
-    field Pinned bool
-    field IncludeReverted bool
-  type NavigatorState struct
-    field Rail State
-    field Directory State
-    method (*NavigatorState) Open() bool
-    method (*NavigatorState) OpenSignal() *ui.Signal[bool]
-    method (*NavigatorState) SetOpen(open bool)
-  type Options struct
-    field Label prop.Text
-    field ActiveID prop.Text
-    field PendingID prop.Text
-    field Height float32
-    field AvailableHeight prop.Float32
-    field OnNavigate func(string)
-  type State struct
-    method (*State) Query() string
-    method (*State) QuerySignal() *ui.Signal[string]
-    method (*State) SetQuery(q string)
 
 pkg ui/motion
   const BlurOutUpGrapheme BlurOutUpMode = 2
@@ -5793,14 +5608,7 @@ pkg ui/prop
 pkg ui/radiocard
   const Grid Layout = 0
   const List Layout = 1
-  func AppearanceCards(selected *ui.Signal[theme.AppearanceMode], o AppearanceCardsOptions) ui.Element
   func RadioCards[T ~string, V ui.ListValue[Option]](selected *ui.Signal[T], options V, o Options) ui.Element
-  type AppearanceCardsOptions struct
-    field Label prop.Text
-    field LightLabel prop.Text
-    field DarkLabel prop.Text
-    field BlackLabel prop.Text
-    field OnChange func(theme.AppearanceMode)
   type Layout uint8
   type Option struct
     field ID string
@@ -6449,53 +6257,6 @@ pkg ui/slider
     field Value float64
     field Label string
 
-pkg ui/speechbubble
-  const Center Alignment = 2
-  const End Alignment = 0
-  const Start Alignment = 1
-  const TagAttachment InlineTagKind = 3
-  const TagCommand InlineTagKind = 0
-  const TagReference InlineTagKind = 2
-  const TagSkill InlineTagKind = 1
-  func Attachment(o AttachmentOptions) ui.Element
-  func Bubble(o Options) ui.Element
-  type Alignment int
-  type AttachmentOptions struct
-    field Name prop.Text
-    field Metadata prop.Text
-    field IconTint theme.Tint
-    field Image func() ui.ImageSource
-    field OnOpen func()
-    field Unavailable prop.Bool
-  type InlineTag struct
-    field ID string
-    field Start int
-    field End int
-    field Kind InlineTagKind
-    field Label string
-    field Detail string
-    field Disabled bool
-  type InlineTagKind uint8
-  type Options struct
-    field Text prop.Text
-    field Metadata prop.Text
-    field Alignment Alignment
-    field MaxWidth float32
-    field FullWidth bool
-    field FontSize float32
-    field Content func()
-    field Actions func()
-    field SideAction func()
-    field Unframed bool
-    field Queued prop.Bool
-    field PreviewLines int
-    field Expanded *ui.Signal[bool]
-    field Attachments func()
-    field AttachmentCount int
-    field InlineTags []InlineTag
-    field InlineTagTint theme.Tint
-    field OnInlineTagClick func(InlineTag)
-
 pkg ui/spinner
   const Large Size = 24
   const Medium Size = 20
@@ -6651,16 +6412,12 @@ pkg ui/status
   const Unsaved SaveState = 1
   func Bar[V ui.ListValue[BarSegment]](segments V, o BarOptions) ui.Element
   func BarLegend[V ui.ListValue[BarStatus]](statuses V, o BarLegendOptions) ui.Element
-  func CompositionBar[F ui.FloatValue, V ui.ListValue[CompositionPart]](total F, parts V, o CompositionOptions) ui.Element
   func CompositionTrack[F ui.FloatValue, V ui.ListValue[CompositionPart]](total F, parts V, o CompositionOptions) ui.Element
   func CountBarSegments(segments []BarSegment, statuses []BarStatus) map[BarStatusID]int
   func DefaultBarStatuses() []BarStatus
   func Indicator(state func() State, o StatusIndicatorOptions) ui.Element
-  func Kbd[S ui.StringValue](hint S) ui.Element
-  func LocalFeedback[S ui.StringValue](message S, o LocalFeedbackOptions) ui.Element
   func ResolveBarTone(tok *theme.Tokens, st BarStatus) theme.Tone
   func SaveFeedback[S ui.StringValue](state func() SaveState, detail S) ui.Element
-  func StableValue[S ui.StringValue](value S, o ValueOptions) ui.Element
   func Symbol(marker ui.Element, state func() State, o SymbolOptions)
   func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element
   type BarInspection struct
@@ -6705,10 +6462,6 @@ pkg ui/status
     field Text string
     field Amount float64
     field Color style.Color
-  type LocalFeedbackOptions struct
-    field Detail prop.Text
-    field ActionLabel prop.Text
-    field OnAction func()
   type PreferenceChange struct
     embedded PreferenceRequest PreferenceRequest
     field Value any
@@ -6760,13 +6513,6 @@ pkg ui/status
   type TaskMarkerOptions struct
     field Text prop.Text
     field Icon func() *ui.SVG
-  type ValueOptions struct
-    field Label prop.Text
-    field Missing prop.Text
-    field Detail prop.Text
-    field Quality prop.Text
-    field Known prop.Bool
-    field MinWidth float32
 
 pkg ui/stepper
   const Dots Style = 2
@@ -8575,6 +8321,83 @@ pkg x/composer
     field OnConfirm func()
     field OnCancel func()
 
+pkg x/inlineedit
+  const Failed Phase = 4
+  const Generating Phase = 2
+  const Idle Phase = 0
+  const PlacementAbove BarPlacement = 1
+  const PlacementAuto BarPlacement = 2
+  const PlacementBelow BarPlacement = 0
+  const Prompt Phase = 1
+  const Review Phase = 3
+  var ErrDocumentChanged error
+  var ErrStaleRequest error
+  func View[S ui.StringValue](state *State, text S, o Options) ui.Element
+  type BarPlacement int
+  type Change struct
+    field Before string
+    field After string
+    field Selection Selection
+    field Replacement string
+  type Labels struct
+    field Ask string
+    field Instruction string
+    field Placeholder string
+    field Submit string
+    field Stop string
+    field Accept string
+    field Discard string
+    field Retry string
+    field Edit string
+    field Close string
+    field Hint string
+    field Generating string
+    field Unchanged string
+    field Conflict string
+    field Failure string
+  type Options struct
+    field Description prop.Text
+    field FontSize float32
+    field LineHeight float32
+    field Placement BarPlacement
+    field Embedded bool
+    field ReadOnly prop.Bool
+    field Labels Labels
+    field Presets []Preset
+    field OnRequest func(Request)
+    field OnCancel func(Request)
+    field OnAccept func(Change)
+  type Phase int
+  type Preset struct
+    field Label string
+    field Instruction string
+  type Request struct
+    field ID uint64
+    field Text string
+    field Instruction string
+    field Selection Selection
+    field Attempt int
+  type Selection struct
+    field Start int
+    field End int
+  type State struct
+    method (*State) Accept(document string) (Change, error)
+    method (*State) Begin() (Request, error)
+    method (*State) Discard() (Request, bool)
+    method (*State) EditInstruction() bool
+    method (*State) Error() string
+    method (*State) Fail(r Request, message string) bool
+    method (*State) Instruction() string
+    method (*State) Phase() Phase
+    method (*State) Preview(r Request, comparison *textdiff.Comparison) error
+    method (*State) Proposal() *textdiff.Comparison
+    method (*State) Resolve(r Request, comparison *textdiff.Comparison) error
+    method (*State) Select(document string, selection Selection) error
+    method (*State) Selection() (Selection, bool)
+    method (*State) SetInstruction(text string)
+    method (*State) SetPresets(presets []Preset)
+    method (*State) Stop() (Request, bool)
+
 pkg x/machineview
   func RollupMachine(m Machine, statuses []status.BarStatus) RollupResult
   func Summarize(machines []Machine, statuses []status.BarStatus) Summary
@@ -8623,6 +8446,77 @@ pkg x/machineview
     field AffectedServices int
     field WorstStatus status.BarStatusID
     field SegmentCounts map[status.BarStatusID]int
+
+pkg x/messagenav
+  const Chapter Kind = 1
+  const Turn Kind = 0
+  func Directory[V ui.ListValue[Entry]](s *State, entries V, o DirectoryOptions) ui.Element
+  func IndexedNavigator(s *NavigatorState, read func(IndexQuery) EntryIndex, o NavigatorOptions) ui.Element
+  func Navigator[V ui.ListValue[Entry]](s *NavigatorState, entries V, o NavigatorOptions) ui.Element
+  func Rail[V ui.ListValue[Entry]](s *State, entries V, o Options) ui.Element
+  type DirectoryOptions struct
+    embedded Options Options
+    field Search bool
+    field ChaptersOnly bool
+    field Incomplete prop.Bool
+    field Numbered bool
+    field Summary prop.Text
+    field OnDismiss func()
+  type Entry struct
+    field ID string
+    field Label string
+    field Detail string
+    field Meta string
+    field Kind Kind
+    field Round int
+    field Reverted bool
+  type EntryIndex struct
+    field Keys []uint64
+    field Lookup EntryLookup
+    field IndexedTurns int
+    field MaxRound int
+  type EntryLookup interface
+    method Entry(key uint64) Entry
+    method Key(id string) uint64
+  type IndexQuery struct
+    field Text string
+    field Round int
+    field IncludeReverted bool
+    method (IndexQuery) Matches(e Entry) bool
+  type Kind uint8
+  type NavigatorOptions struct
+    embedded Options Options
+    field Width float32
+    field PanelHeight float32
+    field TotalTurns prop.Int
+    field SavedTurns prop.Int
+    field Incomplete prop.Bool
+    field Refreshing prop.Bool
+    field Error prop.Text
+    field Prefs *ui.Signal[NavigatorPrefs]
+    field OnPrefsChange func(NavigatorPrefs)
+    field OnRefresh func()
+    field OnLatest func()
+  type NavigatorPrefs struct
+    field Pinned bool
+    field IncludeReverted bool
+  type NavigatorState struct
+    field Rail State
+    field Directory State
+    method (*NavigatorState) Open() bool
+    method (*NavigatorState) OpenSignal() *ui.Signal[bool]
+    method (*NavigatorState) SetOpen(open bool)
+  type Options struct
+    field Label prop.Text
+    field ActiveID prop.Text
+    field PendingID prop.Text
+    field Height float32
+    field AvailableHeight prop.Float32
+    field OnNavigate func(string)
+  type State struct
+    method (*State) Query() string
+    method (*State) QuerySignal() *ui.Signal[string]
+    method (*State) SetQuery(q string)
 
 pkg x/meter
   const CapacityBarCompact CapacityBarSize = 1
@@ -9444,6 +9338,53 @@ pkg x/sidebar
     field ExtraActions func() []menu.ActionItem
     field OnAction func(objectID string, action WorktreeMenuActionID)
     field OnOpenExternal func(objectID string, appID string)
+
+pkg x/speechbubble
+  const Center Alignment = 2
+  const End Alignment = 0
+  const Start Alignment = 1
+  const TagAttachment InlineTagKind = 3
+  const TagCommand InlineTagKind = 0
+  const TagReference InlineTagKind = 2
+  const TagSkill InlineTagKind = 1
+  func Attachment(o AttachmentOptions) ui.Element
+  func Bubble(o Options) ui.Element
+  type Alignment int
+  type AttachmentOptions struct
+    field Name prop.Text
+    field Metadata prop.Text
+    field IconTint theme.Tint
+    field Image func() ui.ImageSource
+    field OnOpen func()
+    field Unavailable prop.Bool
+  type InlineTag struct
+    field ID string
+    field Start int
+    field End int
+    field Kind InlineTagKind
+    field Label string
+    field Detail string
+    field Disabled bool
+  type InlineTagKind uint8
+  type Options struct
+    field Text prop.Text
+    field Metadata prop.Text
+    field Alignment Alignment
+    field MaxWidth float32
+    field FullWidth bool
+    field FontSize float32
+    field Content func()
+    field Actions func()
+    field SideAction func()
+    field Unframed bool
+    field Queued prop.Bool
+    field PreviewLines int
+    field Expanded *ui.Signal[bool]
+    field Attachments func()
+    field AttachmentCount int
+    field InlineTags []InlineTag
+    field InlineTagTint theme.Tint
+    field OnInlineTagClick func(InlineTag)
 
 pkg x/taskcard
   const Canceled Phase = 7

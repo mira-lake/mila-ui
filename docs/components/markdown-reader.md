@@ -185,17 +185,6 @@ fence remains source unless a host renderer is supplied. This component adds no
 formula/diagram engine, shell execution, automatic source formatter or file I/O.
 The existing `FormatJSON` contract remains separate.
 
-`MediaCard(item)` renders a media or attachment row with a thumbnail,
-expandable filename, metadata, source, status and preview/download actions.
-In a list, give each occurrence its own identity even when assets repeat.
-Keep `ImagePreviewSurface` mounted with its preview state even when closed.
-The closed surface retains its owner element and mounts dialog actions only
-while open. On explicit activation, capture the request returned by
-`ImagePreview.Open(item)`. Deliver results through `Window.Update`, verify
-the target and window are still current, then call `Apply(req, item)`.
-Use `ImagePreview.Dismiss()` or `Invalidate(ref)` to close the preview and
-reject late replies.
-
 ## Gallery and shared usage code
 
 `MarkdownReader-01`–`14` cover typography, inline text, lists/tasks, quotes/alerts,

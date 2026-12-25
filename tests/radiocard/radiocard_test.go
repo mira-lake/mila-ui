@@ -3,7 +3,6 @@ package radiocard_test
 import (
 	"context"
 	"fmt"
-	"image/color"
 	"math"
 	"slices"
 	"testing"
@@ -198,57 +197,6 @@ func TestRadioCardsParentWidthLongContentAndSemantics(t *testing.T) {
 					}
 				})
 			}
-		}
-	}
-}
-
-func TestAppearanceCardsDirectBindingAndHostAdoption(t *testing.T) {
-	mode := ui.NewSignal(theme.AppearanceDark)
-	calls := 0
-	var h *testkit.Harness
-	h = testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-			radiocard.AppearanceCards(mode, radiocard.AppearanceCardsOptions{
-				Label: prop.Str("Appearance"), LightLabel: prop.Str("Light"), DarkLabel: prop.Str("Dark"), BlackLabel: prop.Str("Black"),
-				OnChange: func(value theme.AppearanceMode) {
-					calls++
-					h.SetMode(value)
-				},
-			})
-		})
-	}, testkit.WithSize(720, 400), testkit.WithMode(theme.AppearanceDark))
-
-	if calls != 0 {
-		t.Fatal("render caused adoption")
-	}
-	h.MustClick("Light")
-	if mode.Peek() != theme.AppearanceLight || calls != 1 {
-		t.Fatal("direct named-string binding or adoption failed")
-	}
-	h.Key(0, ui.KeyEnd)
-	if mode.Peek() != theme.AppearanceBlack || calls != 2 {
-		t.Fatal("black mode did not adopt")
-	}
-	h.Frame()
-	h.Frame()
-	if calls != 2 {
-		t.Fatal("adoption repeated during rendering")
-	}
-
-	selFace := theme.Resolve(theme.AppearanceBlack, false).Selection.Surface
-	wantSelected := color.RGBA{R: selFace.R, G: selFace.G, B: selFace.B, A: 255}
-	for _, tc := range []struct {
-		label string
-		want  color.RGBA
-	}{
-		{"Black", wantSelected},
-		{"Dark", color.RGBA{A: 255}},
-	} {
-		row := h.MustAccessByRole(ui.RoleRadio, tc.label)
-		b := row.Bounds
-		x, y := int(b.X+b.W/2), int(b.Y+8)
-		if face := h.Image().RGBAAt(x, y); face != tc.want {
-			t.Errorf("option %q interior = %v, want %v", tc.label, face, tc.want)
 		}
 	}
 }
@@ -662,45 +610,5 @@ func TestRadioCardsDisabledContractAndLiveAppearanceLabels(t *testing.T) {
 			},
 			Fires: func() int { return fires },
 		})
-	})
-
-	t.Run("AppearanceCards", func(t *testing.T) {
-		mode := ui.NewSignal(theme.AppearanceDark)
-		light := ui.NewSignal("Light")
-		dark := ui.NewSignal("Dark")
-		black := ui.NewSignal("Black")
-		fires := 0
-		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
-			Build: func() ui.Element {
-				m := ui.NewSignal(theme.AppearanceDark)
-				return radiocard.AppearanceCards(m, radiocard.AppearanceCardsOptions{
-					Label:      prop.Str("Appearance"),
-					LightLabel: light.Get,
-					DarkLabel:  dark.Get,
-					BlackLabel: black.Get,
-					OnChange:   func(theme.AppearanceMode) { fires++ },
-				})
-			},
-			Trigger: func(h *testkit.Harness) {
-				h.MustClick("Light")
-			},
-			Fires: func() int { return fires },
-		})
-
-		h := testkit.New(t, func() {
-			radiocard.AppearanceCards(mode, radiocard.AppearanceCardsOptions{
-				Label:      prop.Str("Appearance"),
-				LightLabel: light.Get,
-				DarkLabel:  dark.Get,
-				BlackLabel: black.Get,
-			})
-		}, testkit.WithSize(600, 220))
-		light.Set("浅色")
-		dark.Set("深色")
-		black.Set("纯黑")
-		h.Frame()
-		h.MustAccessByRole(ui.RoleRadio, "浅色")
-		h.MustAccessByRole(ui.RoleRadio, "深色")
-		h.MustAccessByRole(ui.RoleRadio, "纯黑")
 	})
 }

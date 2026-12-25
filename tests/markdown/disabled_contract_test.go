@@ -1,7 +1,6 @@
 package markdown_test
 
 import (
-	"image"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -59,31 +58,6 @@ func TestMarkdownDisabledContract(t *testing.T) {
 				}
 			},
 			Fires: func() int { return clicks },
-		})
-	})
-
-	t.Run("MediaCard", func(t *testing.T) {
-		pic := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 64, 48)))
-		previews := 0
-		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
-			Build: func() ui.Element {
-				return markdown.MediaCard(markdown.MediaItem{
-					Ref:        markdown.MediaRef{Position: "p1"},
-					Name:       "Diagram.png",
-					Picture:    pic,
-					Preview:    func(markdown.MediaRef) { previews++ },
-					OnDownload: func(markdown.MediaRef) {},
-				})
-			},
-			Trigger: func(h *testkit.Harness) {
-				for _, label := range []string{"Preview", "预览"} {
-					if btn, ok := h.AccessByRole(ui.RoleButton, label); ok && !btn.Bounds.Empty() {
-						h.ClickRect(btn.Bounds)
-						return
-					}
-				}
-			},
-			Fires: func() int { return previews },
 		})
 	})
 }

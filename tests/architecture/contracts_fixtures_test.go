@@ -136,9 +136,9 @@ func TestPublicMotionOptionNamingFixtures(t *testing.T) {
 		pkg, decl string
 		want      int
 	}{
-		{"ui/messagenav", "type Options struct { ReducedMotion bool }", 1},
+		{"x/messagenav", "type Options struct { ReducedMotion bool }", 1},
 		{"ui/tableofcontents", "type Options struct { ReducedMotion bool }", 1},
-		{"ui/messagenav", "type Config struct { ReducedMotion bool }", 1},
+		{"x/messagenav", "type Config struct { ReducedMotion bool }", 1},
 		{"ui/tableofcontents", "type Options struct { ReducedMotion }", 1},
 		{"ui/example", "type Options struct { ReducedMotion bool }", 1},
 		{"ui/example", "type ( Config struct { Active, ReducedMotion bool }; Appearance struct { *motion.ReducedMotion } )", 2},
