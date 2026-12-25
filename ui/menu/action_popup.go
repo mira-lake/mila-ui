@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -153,7 +154,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 	holdHub := &menuHoldPanelHub{}
 	panel.OnKey(func(ev ui.KeyEvent) bool { return holdHub.onKey(ev) })
 	panel.OnPressOutside(func() { holdHub.onPressOutside() })
-	panel.ObserveInput(func(ev ui.InputEvent) { holdHub.onObserve(ev) })
+	mount.ObserveInput(panel, func(ev ui.InputEvent) { holdHub.onObserve(ev) })
 	var firstFocus *initialMenuFocus
 	if root && o.focusFirst {
 		firstFocus = startMenuFocus(panel)
