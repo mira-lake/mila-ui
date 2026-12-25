@@ -330,11 +330,11 @@ with Path(os.environ["GO_TRACE"]).open("a") as trace:
                             f"good example {example['good']!r} still violated {rule.id!r}",
                         )
 
-    def test_default_scan_covers_components_gallery_and_workbench(self):
+    def test_default_scan_covers_components_gallery_and_uishared(self):
         root = self.gallery.parent
         sources = (Path('ui/menu/item.go'), Path('x/session/item.go'),
                    Path('internal/gallery/menu.go'),
-                   Path('internal/showcase/workbench/menu.go'))
+                   Path('internal/uishared/mount/menu.go'))
         for source in sources:
             (root / source).parent.mkdir(parents=True)
             (root / source).write_text(

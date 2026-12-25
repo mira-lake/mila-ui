@@ -639,7 +639,7 @@ def _upload_and_deploy(config, publish_main, destination, public, record, info):
                         and confirms_version(info['url'], info))
             if verified:
                 break
-        except (urllib.error.URLError, ValueError):
+        except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError):
             pass
         time.sleep(1)
     if not verified:
