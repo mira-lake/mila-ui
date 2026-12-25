@@ -498,6 +498,51 @@ func (d *diffViewerDemo) preferences() (prefs [2]diffViewerPreferences) {
 	return prefs
 }
 
+func (d *diffViewerDemo) lastChangeButton() {
+	v := d.Views[0]
+	comparing := func() bool {
+		d.revision.Get()
+		return v.Comparing()
+	}
+	// The buffers request a redraw on completion. If layout consumed the
+	// result without notifying bindings, publish it after that frame.
+	ui.Watch(comparing, func(pending, _ bool) {
+		if pending {
+			ui.AfterFrame(func() {
+				if !v.Comparing() {
+					v.Refresh()
+				}
+			})
+		}
+	})
+	jump := button.Button(diffCopy(ui.Current().Locale(), "LastChange"), button.Options{}).Style(style.AlignSelf(style.Start))
+	jump.Disabled(func() bool {
+		if comparing() {
+			return true
+		}
+		added, deleted := v.Stats()
+		return added == 0 && deleted == 0
+	})
+	button.BindClick(jump, func() func() bool {
+		if v.Comparing() {
+			return prop.False
+		}
+		old, next := v.Old, v.New
+		oldVersion, newVersion := old.Version(), next.Version()
+		return func() bool {
+			return old == v.Old && next == v.New &&
+				old.Version() == oldVersion && next.Version() == newVersion
+		}
+	}, func() {
+		if v.Comparing() {
+			return
+		}
+		if n := len(v.Hunks()); n > 0 {
+			v.GoToHunk(n - 1)
+		}
+	})
+}
+
 func (s *State) diffViewerSections(i int) documentDetail {
 	var d *diffViewerDemo
 	if s.Browser.ModuleStageOnly {
@@ -532,11 +577,7 @@ func (s *State) diffViewerSections(i int) documentDetail {
 				modes := []picker.SelectOption{{ID: "text", Label: diffCopy(c.Locale(), "TextPatch")}, {ID: "binary", Label: diffCopy(c.Locale(), "BinaryPatch")}, {ID: "invalid", Label: diffCopy(c.Locale(), "InvalidPatch")}}
 				picker.Select(d.PatchMode, modes, picker.SelectOptions{Label: prop.Str(diffCopy(c.Locale(), "PatchInput"))}).Style(style.Width(220))
 			case 15:
-				button.Button(diffCopy(c.Locale(), "LastChange"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() {
-					if n := len(d.Views[0].Hunks()); n > 0 {
-						d.Views[0].GoToHunk(n - 1)
-					}
-				})
+				d.lastChangeButton()
 			}
 		}
 	}

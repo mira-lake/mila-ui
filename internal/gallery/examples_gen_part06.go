@@ -4,6 +4,18 @@ package gallery
 
 func compiledGalleryExamplePart06(code string) (string, string, bool) {
 	switch code {
+	case "Divider-02":
+		return `divider.Divider(divider.Options{
+	Variant: divider.Double,
+	Align:   divider.Center,
+	Text:    prop.Str("Today"),
+})`, "examples/divider/divider.go", true
+	case "Divider-03":
+		return `divider.Divider(divider.Options{
+	Variant: divider.Filled,
+	Align:   divider.Center,
+	Text:    prop.Str("Today"),
+})`, "examples/divider/divider.go", true
 	case "Divider-04":
 		return `// Keep model.Expanded as a *ui.Signal[bool] for this window.
 ui.Show(model.Expanded, func() {

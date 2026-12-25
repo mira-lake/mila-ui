@@ -847,7 +847,38 @@ ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Childr
 		Style:     codeblock.CodeStyleMila,
 		ColorMode: codeblock.CodeColorAuto,
 	})
-	button.Button("Jump to last hunk", button.Options{}).OnClick(func() {
+	// The buffers request a redraw on completion. If layout consumed the
+	// result without notifying bindings, publish it after that frame.
+	ui.Watch(comparison.Comparing, func(pending, _ bool) {
+		if pending {
+			ui.AfterFrame(func() {
+				if !comparison.Comparing() {
+					comparison.Refresh()
+				}
+			})
+		}
+	})
+	jump := button.Button("Jump to last hunk", button.Options{}).Disabled(func() bool {
+		if comparison.Comparing() {
+			return true
+		}
+		added, deleted := comparison.Stats()
+		return added == 0 && deleted == 0
+	})
+	button.BindClick(jump, func() func() bool {
+		if comparison.Comparing() {
+			return prop.False
+		}
+		old, next := comparison.Old, comparison.New
+		oldVersion, newVersion := old.Version(), next.Version()
+		return func() bool {
+			return old == comparison.Old && next == comparison.New &&
+				old.Version() == oldVersion && next.Version() == newVersion
+		}
+	}, func() {
+		if comparison.Comparing() {
+			return
+		}
 		if n := len(comparison.Hunks()); n > 0 {
 			comparison.GoToHunk(n - 1)
 		}
@@ -856,18 +887,6 @@ ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Childr
 	case "Divider-01":
 		return `divider.Divider(divider.Options{
 	Variant: divider.Single,
-	Align:   divider.Center,
-	Text:    prop.Str("Today"),
-})`, "examples/divider/divider.go", true
-	case "Divider-02":
-		return `divider.Divider(divider.Options{
-	Variant: divider.Double,
-	Align:   divider.Center,
-	Text:    prop.Str("Today"),
-})`, "examples/divider/divider.go", true
-	case "Divider-03":
-		return `divider.Divider(divider.Options{
-	Variant: divider.Filled,
 	Align:   divider.Center,
 	Text:    prop.Str("Today"),
 })`, "examples/divider/divider.go", true
