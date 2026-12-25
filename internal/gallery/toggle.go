@@ -2,11 +2,13 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -259,6 +261,55 @@ func renderSwitch(index int, d *switchDemo, preview bool) {
 // first row.
 const settingSwitchStageMinHeight float32 = 108
 
+// Keep space for the card, a wrapped receipt and one recovery action.
+// Neither the busy animation nor a new save changes the measure.
+func reserveAutoSaveFeedback(col ui.Element, width func() float32, maxWidth float32) {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	type metrics struct {
+		width, body, caption float32
+		font, locale         string
+	}
+	layout := ui.NewMemo(func() metrics {
+		t := tokens.Get()
+		font := t.Typography.UIFont
+		if t.Native != nil && t.Native.Font != "" {
+			font = t.Native.Font
+		}
+		return metrics{min(width(), maxWidth), t.Typography.Body, t.Typography.Caption, font, c.Locale()}
+	})
+	col.Style(style.MinHeight(func() float32 {
+		m := layout.Get()
+		w := m.width
+		if w <= 0 {
+			return settingSwitchStageMinHeight
+		}
+		// Match SwitchRow's bordered card, plain track and padded label column.
+		const trackWidth, labelPaddingY = 44, 7
+		const inset = theme.SpaceControl + theme.BorderWidthBase
+		labelWidth := max(1, w-2*inset-theme.SpaceSection-trackWidth)
+		title := style.Of(style.Font(m.font), style.FontSize(m.body), style.FontWeight(style.Medium), style.LineHeight(1.5))
+		caption := style.Of(style.Font(m.font), style.FontSize(m.caption))
+		help := style.Of(caption, style.LineHeight(theme.LineHeightBody))
+		card := 2*(inset+labelPaddingY) + theme.SpaceMicro +
+			c.ShapeText(galleryText(m.locale, "switchNotifications"), title, labelWidth).Height +
+			c.ShapeText(galleryText(m.locale, "switchAutoDescription"), help, labelWidth).Height
+		var state, detail float32
+		for _, key := range []string{"saveSaving", "saveConfirmed", "saveFailed", "saveUnknown"} {
+			state = max(state, c.ShapeText(i18n.TextFor(m.locale, key, nil), caption, w).Height)
+		}
+		// A retained receipt keeps the language of the original response.
+		receipt := style.Of(caption, style.LineHeight(1.55))
+		for _, language := range galleryCatalog.Languages() {
+			for _, key := range []string{"switchMockReceipt", "switchMockChecked"} {
+				detail = max(detail, c.ShapeText(galleryText(language, key), receipt, w).Height)
+			}
+		}
+		height := card + 2*theme.SpaceControl + state + theme.SpaceMicro + detail + theme.ControlHeightSmall
+		return float32(math.Ceil(float64(height)))
+	}))
+}
+
 func (s *State) switchDetail(index int) documentDetail {
 	d := &s.Switches.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -269,10 +320,12 @@ func (s *State) switchDetail(index int) documentDetail {
 		}
 		d = *slot
 	}
+	autoSaveDetail := index == 7 && !s.Browser.ModuleStageOnly
 	stages := []documentStage{{
-		ID:    "usage",
-		Title: galleryText(s.locale, "switchUsage"),
-		Preview: func(_ float32) {
+		ID:          "usage",
+		Title:       galleryText(s.locale, "switchUsage"),
+		DirectStage: autoSaveDetail,
+		Preview: func(width float32) {
 			maxWidth := float32(480)
 			if index == 0 {
 				maxWidth = 320
@@ -281,7 +334,10 @@ func (s *State) switchDetail(index int) documentDetail {
 			if index == 0 || index >= 6 {
 				col.Style(style.Width(style.Fill))
 			}
-			if index == 7 || index == 9 {
+			if autoSaveDetail {
+				col.Style(style.AlignSelf(style.Center), style.MarginTop(theme.SpacePanel))
+				reserveAutoSaveFeedback(col, s.previewWidth(width), maxWidth)
+			} else if index == 7 || index == 9 {
 				col.Style(style.MinHeight(settingSwitchStageMinHeight), style.Justify(style.Start))
 			}
 			col.Children(func() { renderSwitch(index, d, false) })

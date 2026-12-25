@@ -10,11 +10,12 @@ import (
 func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 	const locale = "en"
 	cases := []struct {
-		id            string
-		edit, restore string
-		settings      bool
-		values        func(*State) (detail, module any)
-		initial, set  any
+		id             string
+		edit, restore  string
+		settings       bool
+		moduleSettings bool
+		values         func(*State) (detail, module any)
+		initial, set   any
 	}{
 		{
 			id: "breadcrumb-basic", settings: true,
@@ -41,7 +42,7 @@ func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 			initial: true, set: false,
 		},
 		{
-			id: "descriptions-icons", settings: true,
+			id: "descriptions-icons", moduleSettings: true,
 			edit: metadataText(locale, "Narrow"), restore: metadataText(locale, "Narrow"),
 			values: func(s *State) (any, any) {
 				return s.Metadata.Forms[0].Narrow.Peek(), s.Metadata.Modules[0].Narrow.Peek()
@@ -105,7 +106,7 @@ func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 			tt := newGalleryTester(t, func() {
 				render := func() {
 					stage := entry.sections(s).Stages[0]
-					if tc.settings {
+					if tc.settings || tc.moduleSettings && s.Browser.ModuleStageOnly {
 						stage.Settings()
 					} else {
 						stage.Preview(1000)

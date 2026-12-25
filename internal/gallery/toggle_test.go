@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -473,4 +474,198 @@ func TestSettingSwitchFirstRowStaysAnchoredAcrossFeedbackStates(t *testing.T) {
 			s.Close()
 		}
 	})
+}
+
+func TestSettingSwitchSimulationTargets(t *testing.T) {
+	for _, size := range []string{"desktop", "wrapped"} {
+		t.Run(size, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+			s.RestoreBrowserLocation("#components/SettingSwitch-01")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale("en")
+			d := &s.Switches.Forms[7]
+			box := func(key string) ui.AccessInfo {
+				return validationTarget(t, tt, ui.RoleCheckBox, galleryText("en", key))
+			}
+			if size == "wrapped" {
+				s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: theme.BaseSizeMax}}))
+				tt.Resize(960, 1160)
+				tt.SetZoom(1.15)
+				tt.Frame()
+			}
+			row := validationTarget(t, tt, ui.RoleSwitch, galleryText("en", "switchNotifications"))
+			fail, unknown := box("switchSimulateFailure"), box("switchSimulateUnknown")
+			reduce := box("switchReduced")
+			click := func(target ui.AccessInfo) {
+				t.Helper()
+				b := target.Bounds
+				tt.ClickAt(ui.Point{X: b.X + b.H/3, Y: b.Y + b.H/3})
+				if !tt.Focused(target.Name) {
+					t.Fatalf("click at original %q bounds %v missed", target.Name, b)
+				}
+			}
+			check := func(want status.SaveState, stored bool) {
+				t.Helper()
+				if d.Field.State != want || d.Field.Stored != stored {
+					t.Fatalf("got state %v stored %t, want %v %t", d.Field.State, d.Field.Stored, want, stored)
+				}
+				checkValidationTargets(t, tt, fail, unknown, reduce)
+				assertStableY(t, row.Name, row.Bounds.Y, validationTarget(t, tt, row.Role, row.Name).Bounds.Y)
+				if want != status.Saving {
+					detail := validationTarget(t, tt, ui.RoleText, d.Field.Detail)
+					if detail.Bounds.Y < row.Bounds.Y+row.Bounds.H || detail.Bounds.Y+detail.Bounds.H >= reduce.Bounds.Y {
+						t.Fatalf("receipt %v outside switch %v and settings %v", detail.Bounds, row.Bounds, reduce.Bounds)
+					}
+				}
+			}
+			before := d.Field.Stored
+			tt.ClickAt(row.Bounds.Center())
+			check(status.Saving, before)
+			click(reduce)
+			tt.Advance(time.Second)
+			check(status.Confirmed, !before)
+			click(fail)
+			if !d.Fail.Peek() {
+				t.Fatal("failure simulation did not arm")
+			}
+			tt.ClickAt(row.Bounds.Center())
+			tt.Advance(time.Second)
+			check(status.SaveFailed, !before)
+			if d.Fail.Peek() || d.Field.Value != before {
+				t.Fatal("failure simulation was not consumed or lost the draft")
+			}
+			click(unknown)
+			tt.Key(0, ui.KeySpace)
+			retry := validationTarget(t, tt, ui.RoleButton, "Retry save")
+			if retry.Bounds.Y+retry.Bounds.H >= reduce.Bounds.Y {
+				t.Fatal("retry overlapped settings")
+			}
+			tt.ClickAt(retry.Bounds.Center())
+			check(status.Saving, !before)
+			tt.Advance(time.Second)
+			check(status.Confirmed, before)
+			click(unknown)
+			tt.ClickAt(row.Bounds.Center())
+			tt.Advance(time.Second)
+			check(status.SaveUnknown, before)
+			if d.Unknown.Peek() || d.unacknowledged != d.Field.PendingRequest() {
+				t.Fatal("unknown request not retained for reconciliation")
+			}
+			click(reduce)
+			mustClick(t, tt, "Check save result")
+			check(status.Confirmed, !before)
+			if d.unacknowledged.Request != 0 || !tt.HasExactText(galleryText("en", "switchMockChecked")) {
+				t.Fatal("check did not reconcile the original save")
+			}
+		})
+	}
+}
+
+func TestSettingSwitchRetryAfterLocaleChange(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/SettingSwitch-01")
+	tt := newGalleryTester(t, s.View, 1100, 850)
+	tt.SetLocale("en")
+	mustClick(t, tt, galleryText("en", "switchSimulateFailure"))
+	mustClick(t, tt, galleryText("en", "switchNotifications"))
+	tt.Advance(time.Second)
+	tt.SetLocale("zh-Hans")
+	fail := validationTarget(t, tt, ui.RoleCheckBox, galleryText("zh-Hans", "switchSimulateFailure"))
+	if !tt.HasExactText(galleryText("en", "switchMockReceipt")) {
+		t.Fatal("switching languages replaced the original receipt")
+	}
+	mustClick(t, tt, "重试保存")
+	checkValidationTargets(t, tt, fail)
+	tt.Advance(time.Second)
+	checkValidationTargets(t, tt, fail)
+	if !tt.HasExactText(galleryText("zh-Hans", "switchMockReceipt")) {
+		t.Fatal("retry did not show the new receipt in the active language")
+	}
+	tt.ClickAt(fail.Bounds.Center())
+	if !tt.Focused(fail.Name) || !s.Switches.Forms[7].Fail.Peek() {
+		t.Fatal("failure simulation missed after retrying a receipt in another language")
+	}
+}
+
+func TestSettingSwitchConstrainedStage(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	width := ui.NewSignal[float32](660)
+	tt := newGalleryTester(t, func() {
+		s.documentState().contentWidth = ui.NewMemo(width.Get)
+		ui.Column().Style(style.Width(width.Get)).Children(func() {
+			s.renderDocumentStage(s.switchDetail(7).Stages[0], width.Peek())
+		})
+	}, 1200, 900, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	d := &s.Switches.Forms[7]
+	row := func() ui.AccessInfo {
+		return validationTarget(t, tt, ui.RoleSwitch, galleryText("en", "switchNotifications"))
+	}
+	resize := func(w float32) ui.AccessInfo {
+		t.Helper()
+		width.Set(w)
+		tt.Frame()
+		a := row()
+		if a.Bounds.W != min(w, 480) || a.Bounds.Center().X != w/2 {
+			t.Fatalf("switch not centered in %v: %v", w, a.Bounds)
+		}
+		return a
+	}
+	// Find where the actual card starts wrapping with the test window's font.
+	full := resize(660)
+	low, high := 240, 480
+	for high-low > 1 {
+		mid := (low + high) / 2
+		if resize(float32(mid)).Bounds.H > full.Bounds.H {
+			low = mid
+		} else {
+			high = mid
+		}
+	}
+	if high >= 480 || resize(float32(low)).Bounds.H <= full.Bounds.H {
+		t.Fatalf("no card wrap boundary below the stage cap: %d", high)
+	}
+	for _, w := range []int{high - 2, high - 1, high, 300} {
+		target := resize(float32(w))
+		heading := validationTarget(t, tt, ui.RoleText, galleryText("en", "documentExample01"))
+		box := func(key string) ui.AccessInfo {
+			return validationTarget(t, tt, ui.RoleCheckBox, galleryText("en", key))
+		}
+		disable, unknown := box("switchDisable"), box("switchSimulateUnknown")
+		blocked := func(want status.SaveState) {
+			t.Helper()
+			request, value := d.Field.PendingRequest(), d.Field.Value
+			tt.ClickAt(target.Bounds.Center())
+			if !row().Disabled || d.Field.State != want || d.Field.PendingRequest() != request || d.Field.Value != value {
+				t.Fatalf("switch accepted input in state %v", want)
+			}
+		}
+		tt.ClickAt(disable.Bounds.Center())
+		blocked(d.Field.State)
+		tt.ClickAt(disable.Bounds.Center())
+		tt.ClickAt(unknown.Bounds.Center())
+		tt.ClickAt(target.Bounds.Center())
+		blocked(status.Saving)
+		checkValidationTargets(t, tt, heading, disable, unknown)
+		tt.Advance(time.Second)
+		blocked(status.SaveUnknown)
+		checkValidationTargets(t, tt, heading, disable, unknown)
+		action := validationTarget(t, tt, ui.RoleButton, "Check save result")
+		detail := validationTarget(t, tt, ui.RoleText, d.Field.Detail)
+		if detail.Bounds.Y < target.Bounds.Y+target.Bounds.H || action.Bounds.Y < detail.Bounds.Y+detail.Bounds.H ||
+			action.Bounds.Y+action.Bounds.H >= heading.Bounds.Y || action.Bounds.X != target.Bounds.X {
+			t.Fatalf("overlapping or misaligned switch at %d: %v, %v, %v, %v", w, target.Bounds, detail.Bounds, action.Bounds, heading.Bounds)
+		}
+		tt.ClickAt(action.Bounds.Center())
+		if d.Field.State != status.Confirmed || d.unacknowledged.Request != 0 {
+			t.Fatal("check action did not reconcile the original save")
+		}
+		checkValidationTargets(t, tt, heading, disable, unknown)
+	}
 }

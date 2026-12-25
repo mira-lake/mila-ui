@@ -93,12 +93,28 @@ func drawerReadingSize(t theme.TypographyTokens, id string) float32 {
 	}
 }
 
-func renderDrawerPreferences(d *drawerDemo, locale string) {
-	tok := theme.TokensOf()
-	renderDrawerDraftField(d, galleryText(locale, "drawerField"))
+const drawerSerif = "Georgia, serif"
 
-	// Live preview reflects current reading preference selections.
-	surface.Card(surface.CardInfo).Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12, 14), style.Gap(6)).Children(func() {
+func drawerUIFont(t *theme.Tokens) string {
+	if t.Typography.UIFont == "" && t.Native != nil {
+		return t.Native.Font
+	}
+	return t.Typography.UIFont
+}
+
+func renderDrawerReadingPreview(d *drawerDemo, locale string) {
+	c := ui.Current()
+	tok := theme.TokensOf()
+	paragraph := galleryText(locale, "drawerParagraph")
+	card := surface.Card(surface.CardInfo).Style(
+		style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceControl, 14),
+		style.Justify(style.Center),
+	)
+	var content, body ui.Element
+	card.Children(func() {
+		content = ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline))
+	})
+	content.Children(func() {
 		ui.Text(galleryText(locale, "settingsDemoLivePreview")).Style(cardCaption(), paintutil.MutedText(tok))
 		ui.Text(func() string {
 			if name := strings.TrimSpace(d.Draft.Get()); name != "" {
@@ -106,15 +122,15 @@ func renderDrawerPreferences(d *drawerDemo, locale string) {
 			}
 			return galleryText(locale, "foundationTitleSample")
 		}).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
-		ui.Text(galleryText(locale, "drawerParagraph")).Style(theme.Style(func(t *theme.Tokens) style.Attr {
+		body = ui.Text(paragraph).Style(style.Width(style.Fill), theme.Style(func(t *theme.Tokens) style.Attr {
 			size := drawerReadingSize(t.Typography, d.BodySize.Get())
 			lh := theme.LineHeightReading
 			if d.Density.Get() == "compact" {
 				lh = theme.LineHeightCompact
 			}
-			font := t.Typography.UIFont
+			font := drawerUIFont(t)
 			if d.FontStack.Get() == "serif" {
-				font = "Georgia, serif"
+				font = drawerSerif
 			}
 			return style.Of(
 				style.FontSize(size),
@@ -126,6 +142,35 @@ func renderDrawerPreferences(d *drawerDemo, locale string) {
 			)
 		}))
 	})
+
+	// Measure the real column before scroll restoration. Only the paragraph
+	// needs a reserve; the title and caption always take their natural height.
+	type sample struct {
+		width, size float32
+		font        string
+	}
+	var last sample
+	var reserved float32
+	card.Measure(func(w, h float32) (float32, float32) {
+		width, natural := content.MeasureWithin(w, h)
+		_, current := body.MeasureWithin(width, h)
+		t := tok.Peek()
+		next := sample{width, t.Typography.Section, drawerUIFont(t)}
+		if next != last {
+			height := func(font string) float32 {
+				attr := style.Of(style.Font(font), style.FontSize(next.size), style.LineHeight(theme.LineHeightReading))
+				return c.ShapeText(paragraph, attr, width).Height
+			}
+			last, reserved = next, max(height(next.font), height(drawerSerif))
+		}
+		return width, natural + max(0, reserved-current)
+	})
+}
+
+func renderDrawerPreferences(d *drawerDemo, locale string) {
+	tok := theme.TokensOf()
+	renderDrawerDraftField(d, galleryText(locale, "drawerField"))
+	renderDrawerReadingPreview(d, locale)
 
 	bodySizeLabel := galleryText(locale, "markdownReaderBodySize")
 	fontTitle := i18n.TextFor(locale, "appearanceReadingFontTitle", nil)
@@ -241,11 +286,17 @@ func renderDrawer(index int, d *drawerDemo) {
 	c := ui.Current()
 	locale := c.Locale()
 	title, description, saveLabel, savedReceipt := drawerSceneStrings(index, locale)
-	button.StyleButton(ui.Button(galleryText(locale, "drawerOpen")), button.Style{}).OnClick(setFlag(d.Open, true))
-
-	ui.Show(d.Saved, func() {
-		ui.Text(savedReceipt).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted))
-	})
+	launcher := func() {
+		button.StyleButton(ui.Button(galleryText(locale, "drawerOpen")), button.Style{}).OnClick(setFlag(d.Open, true))
+		ui.Show(d.Saved, func() {
+			ui.Text(savedReceipt).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted))
+		})
+	}
+	if index == 0 {
+		ui.Column().Style(style.Align(style.Center), style.Gap(theme.SpaceTight), style.MinHeight(2*theme.ControlHeightMedium)).Children(launcher)
+	} else {
+		launcher()
+	}
 
 	surface.Drawer(d.Open, surface.DrawerOptions{Title: prop.Str(title), Description: prop.Str(description), Side: surface.DrawerSide(index)}, func() {
 		if index == 1 {
