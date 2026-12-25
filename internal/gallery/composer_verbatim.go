@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -32,13 +33,39 @@ type composerVerbatimDemo struct {
 	draftText   *ui.Signal[string]
 }
 
+func initialVerbatimDraftRefs(text string) []composer.Reference {
+	var refs []composer.Reference
+	add := func(id string, trigger composer.TriggerKind, category, token, label, subtitle string) {
+		idx := strings.Index(text, token)
+		if idx < 0 {
+			return
+		}
+		start := utf8.RuneCountInString(text[:idx])
+		end := start + utf8.RuneCountInString(token)
+		refs = append(refs, composer.Reference{
+			ID:        id,
+			Trigger:   trigger,
+			Category:  category,
+			Token:     token,
+			FullToken: token,
+			Label:     label,
+			Subtitle:  subtitle,
+			RuneStart: start,
+			RuneEnd:   end,
+		})
+	}
+	add("file-button", composer.TriggerMention, "file", "@ui/button/button.go", "button.go", "ui/button/button.go")
+	add("skill-verify", composer.TriggerSkill, "skill", "$verify", "verify", "Run verification suite")
+	return refs
+}
+
 func (d *composerVerbatimDemo) init(locale string) {
 	if d.initialized {
 		return
 	}
 	d.initialized = true
 	initial := galleryText(locale, "composerVerbatimInitialDraft")
-	d.Composer.Text = initial
+	d.Composer.ReplaceDraftWithReferences(initial, initialVerbatimDraftRefs(initial))
 	d.draftText = ui.NewSignal(initial)
 	empty := []verbatimSentMessage(nil)
 	d.sent = ui.NewSignal(&empty)
@@ -204,6 +231,42 @@ func renderComposerVerbatim(d *composerVerbatimDemo, preview bool) {
 			Placeholder:    prop.Str(galleryText(locale, "composerVerbatimPlaceholder")),
 			SubmitShortcut: composer.SubmitEnter,
 			VerbatimWrap:   prop.True,
+			Completion: composer.CompletionOptions{
+				Items: func() []composer.CompletionItem {
+					return []composer.CompletionItem{
+						{
+							ID:         "file-button",
+							Trigger:    composer.TriggerMention,
+							Category:   "file",
+							Label:      "button.go",
+							ShortToken: "ui/button/button.go",
+							Subtitle:   "ui/button",
+						},
+						{
+							ID:         "file-thinking",
+							Trigger:    composer.TriggerMention,
+							Category:   "file",
+							Label:      "thinking.go",
+							ShortToken: "ui/card/thinking.go",
+							Subtitle:   "ui/card",
+						},
+						{
+							ID:       "skill-verify",
+							Trigger:  composer.TriggerSkill,
+							Category: "skill",
+							Label:    "verify",
+							Subtitle: "Run verification suite",
+						},
+						{
+							ID:       "skill-review",
+							Trigger:  composer.TriggerSkill,
+							Category: "skill",
+							Label:    "visual-review",
+							Subtitle: "Inspect layout and contrast",
+						},
+					}
+				},
+			},
 			Toolbar: composer.ToolbarOptions{
 				Actions: func() []composer.ToolbarAction {
 					ctxGroup := galleryText(locale, "composerVerbatimCtxGroup")

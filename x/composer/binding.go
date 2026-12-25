@@ -231,6 +231,7 @@ type composerFrame struct {
 	preparing, checkout      bool
 	session                  completionSession
 	armed                    int
+	armedSpan                int
 	slot                     string
 	clearance                float32
 }
@@ -503,7 +504,7 @@ func (b *composerBinding) observe(shell ui.Element) {
 		}
 		c.Locale()
 		return &composerFrame{
-			state: st, o: ropts, armed: -1,
+			state: st, o: ropts, armed: -1, armedSpan: -1,
 			files: files, viewer: resolveAttachmentViewer(st, o.Attachments, attEnabled), rules: rules,
 			tok: tokens.Get(), rtl: rtl.Get(), narrow: b.narrow.Get(),
 			reduced: red,

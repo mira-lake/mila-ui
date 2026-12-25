@@ -168,3 +168,26 @@ func TestComputeHighlightsWithVerbatim(t *testing.T) {
 		t.Fatalf("span[1] = %+v, want skill $verify", with[1])
 	}
 }
+
+func TestProjectInlinePillsPadsVerbatimLikeTags(t *testing.T) {
+	canon := "改成[[确认删除]]，12312[[1231]]"
+	spans := ComputeHighlightsWithOptions(canon, nil, nil, true)
+	proj := ProjectInlinePills(canon, spans)
+
+	wantDisplay := "改成 \u00A0[[确认删除]]\u00A0 ，12312 \u00A0[[1231]]\u00A0"
+	if !proj.HasPads || proj.Display != wantDisplay {
+		t.Fatalf("Display = %q, want %q", proj.Display, wantDisplay)
+	}
+	if len(proj.Spans) != 2 || !proj.Spans[0].Padded || !proj.Spans[1].Padded {
+		t.Fatalf("expected both verbatim spans padded, got %+v", proj.Spans)
+	}
+	if got := proj.SliceCanonical(0, len([]rune(proj.Display))); got != canon {
+		t.Fatalf("SliceCanonical = %q, want %q", got, canon)
+	}
+	// Exact canonical selection of a verbatim block maps to the full padded pill.
+	lo, hi := proj.CanonSelectionToDisplay(proj.Spans[0].RuneStart, proj.Spans[0].RuneEnd, nil)
+	if lo != proj.Spans[0].PillDisplayRuneStart || hi != proj.Spans[0].PillDisplayRuneEnd {
+		t.Fatalf("CanonSelectionToDisplay = (%d, %d), want (%d, %d)",
+			lo, hi, proj.Spans[0].PillDisplayRuneStart, proj.Spans[0].PillDisplayRuneEnd)
+	}
+}

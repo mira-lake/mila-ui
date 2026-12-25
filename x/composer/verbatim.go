@@ -126,3 +126,133 @@ func (s *State) WrapSelectionVerbatim() {
 	}
 	s.Refresh()
 }
+
+func selectedVerbatimSpanIndex(spans []composercore.ProjectedSpan, selStart, selEnd int) int {
+	if selStart >= selEnd || len(spans) == 0 {
+		return -1
+	}
+	for i, sp := range spans {
+		if sp.Kind != composercore.TriggerVerbatim || sp.RuneEnd <= sp.RuneStart {
+			continue
+		}
+		if selStart == sp.RuneStart && selEnd == sp.RuneEnd {
+			return i
+		}
+	}
+	return -1
+}
+
+func handleAtomicVerbatimDeleteKey(
+	k ui.TextKey,
+	state *State,
+	o resolvedOptions,
+	selStart, selEnd int,
+) bool {
+	if state == nil || !o.verbatimWrap || o.disabled || o.readOnly || k.Mods != 0 {
+		return false
+	}
+	if k.Key != ui.KeyBackspace && k.Key != ui.KeyDelete {
+		return false
+	}
+	liveText := liveCanonicalKeyText(k, state)
+	if liveText != state.Text {
+		return false
+	}
+	spans := composercore.ScanVerbatimSpans(liveText)
+	if len(spans) == 0 {
+		return false
+	}
+
+	effStart, effEnd := effectiveEditorSelection(state, selStart, selEnd)
+	if effStart < effEnd {
+		for _, sp := range spans {
+			if effStart == sp.RawRuneStart && effEnd == sp.RawRuneEnd {
+				prev := state.Text
+				state.Text = prev[:sp.RawByteStart] + prev[sp.RawByteEnd:]
+				state.ed.lastText = state.Text
+				state.ed.refs = composercore.ReconcileRefsAfterEdit(prev, state.Text, sp.RawRuneStart, state.ed.refs)
+				state.ed.cachedMetaValid = false
+				state.ed.pillProjValid = false
+				state.setPendingCaret(sp.RawRuneStart)
+				state.dismissDraftPreview()
+				commitCanonicalKeyText(k, state, o)
+				return true
+			}
+		}
+		return false
+	}
+
+	for _, sp := range spans {
+		switch k.Key {
+		case ui.KeyBackspace:
+			if effStart == sp.RawRuneEnd {
+				state.setPendingSelection(sp.RawRuneStart, sp.RawRuneEnd)
+				return true
+			}
+		case ui.KeyDelete:
+			if effStart == sp.RawRuneStart {
+				state.setPendingSelection(sp.RawRuneStart, sp.RawRuneEnd)
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// handleSyntheticOuterPadDeleteKey ensures Backspace immediately before a
+// padded pill (or Delete immediately after one) deletes the adjacent canonical
+// character rather than being absorbed by a synthetic outer separator space.
+func handleSyntheticOuterPadDeleteKey(
+	k ui.TextKey,
+	state *State,
+	o resolvedOptions,
+	dispStart, dispEnd, selStart, selEnd int,
+) bool {
+	if state == nil || o.disabled || o.readOnly || k.Mods != 0 || !state.ed.pillProj.HasPads {
+		return false
+	}
+	if k.Key != ui.KeyBackspace && k.Key != ui.KeyDelete {
+		return false
+	}
+	if dispStart != dispEnd || selStart != selEnd {
+		return false
+	}
+	effStart, effEnd := effectiveEditorSelection(state, selStart, selEnd)
+	if effStart != effEnd {
+		return false
+	}
+	proj := state.ed.pillProj
+	var delCanon int
+	switch k.Key {
+	case ui.KeyBackspace:
+		if dispStart <= 0 || !proj.IsPadAt(dispStart-1) || effStart <= 0 {
+			return false
+		}
+		delCanon = effStart - 1
+	case ui.KeyDelete:
+		if !proj.IsPadAt(dispEnd) {
+			return false
+		}
+		delCanon = effStart
+	default:
+		return false
+	}
+	liveText := liveCanonicalKeyText(k, state)
+	if liveText != state.Text {
+		return false
+	}
+	runes := []rune(liveText)
+	if delCanon < 0 || delCanon >= len(runes) {
+		return false
+	}
+	prev := state.Text
+	state.Text = string(runes[:delCanon]) + string(runes[delCanon+1:])
+	state.ed.lastText = state.Text
+	state.ed.refs = composercore.ReconcileRefsAfterEdit(prev, state.Text, delCanon, state.ed.refs)
+	state.ed.cachedMetaValid = false
+	state.ed.pillProjValid = false
+	state.setPendingCaret(delCanon)
+	state.dismissDraftPreview()
+	commitCanonicalKeyText(k, state, o)
+	return true
+}

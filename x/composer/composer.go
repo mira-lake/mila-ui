@@ -61,6 +61,12 @@ func handleTextKey(
 				state.setPendingCaret(refEscapeCaret(state.Text, state.ed.refs[armed]))
 				return true
 			}
+			if o.verbatimWrap {
+				if armedSpan := selectedVerbatimSpanIndex(state.ed.pillProj.Spans, effStart, effEnd); armedSpan >= 0 {
+					state.setPendingCaret(state.ed.pillProj.Spans[armedSpan].RuneEnd)
+					return true
+				}
+			}
 		}
 		if state.Expanded && !o.DisableExpand && !o.disabled {
 			state.Expanded = false

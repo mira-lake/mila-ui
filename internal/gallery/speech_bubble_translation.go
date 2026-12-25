@@ -197,7 +197,7 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 			OriginalSummary:   prop.Str(galleryText(locale, "thinkingDemoReadyOrigSummary")),
 			TranslatedSummary: prop.Str(galleryText(locale, "thinkingDemoReadyTransSummary")),
 			Status:            prop.Str(galleryText(locale, "thinkingDemoStatusDone")),
-			Elapsed:           prop.Str("12.0 s"),
+			Elapsed:           prop.Str("12.0s"),
 			Succeeded:         prop.True,
 			TranslationReady:  prop.True,
 			View:              d.thinkView.Get,

@@ -366,7 +366,6 @@ func (b *composerBinding) readEditor(f *composerFrame) {
 		end, _ := editor.TextSelection()
 		editor.ReplaceText(end, end, "")
 	}
-	textChanged := b.display.Peek() != state.ed.editorText || b.nativeText != state.ed.editorText
 	b.nativeText = state.ed.editorText
 	b.display.Set(b.nativeText)
 	if state.ed.pendingFocusEditor {
@@ -383,7 +382,7 @@ func (b *composerBinding) readEditor(f *composerFrame) {
 		lo, hi := start, end
 		selectText := func() { editor.SetTextSelection(lo, hi) }
 		selectText()
-		if a, z := editor.TextSelection(); textChanged && (a != min(lo, hi) || z != max(lo, hi)) {
+		if a, z := editor.TextSelection(); a != min(lo, hi) || z != max(lo, hi) {
 			b.syncSelection = selectText
 			ui.Current().Post(func() {
 				if editor.Valid() && b.editor == editor && b.current() && b.syncSelection != nil {
@@ -420,6 +419,9 @@ func (b *composerBinding) readEditor(f *composerFrame) {
 	chooser := state.comp.chooserKind != "" && active && (f.focused || state.comp.chooserFilterInput.Focused() || !state.comp.chooserAutoFocused)
 	if f.focused && !editor.Composing() && !o.disabled && !o.readOnly {
 		f.armed = selectedTrackedRefIndex(state.ed.refs, start, end)
+		if f.armed < 0 && o.verbatimWrap {
+			f.armedSpan = selectedVerbatimSpanIndex(proj.Spans, start, end)
+		}
 	}
 	f.session = resolveCompletionSession(state, o, start, end, editor.Composing(), f.focused || chooser)
 }
@@ -548,15 +550,19 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			edit.drillOnChange(editor, state, o)
 		}
 		syncCanonicalFromEditor(state, resolveAttachmentFiles(state, o.Attachments, o.attEnabled), o)
-		if state.ed.editorText != b.nativeText && editor.Valid() {
+		if (!state.ed.pillProjValid || state.ed.editorText != b.nativeText) && editor.Valid() {
 			proj := syncDisplayProjection(state, o)
-			b.nativeText = proj.Display
-			display.Set(b.nativeText)
+			if proj.Display != b.nativeText {
+				b.nativeText = proj.Display
+				display.Set(b.nativeText)
+			}
 			if state.ed.hasPendingSel {
 				count := utf8.RuneCountInString(state.Text)
 				s0, s1 := proj.CanonSelectionToDisplay(min(max(0, state.ed.pendingSelStart), count), min(max(0, state.ed.pendingSelEnd), count), state.ed.refs)
 				editor.SetTextSelection(s0, s1)
-				state.ed.hasPendingSel = false
+				if a, z := editor.TextSelection(); a == min(s0, s1) && z == max(s0, s1) {
+					state.ed.hasPendingSel = false
+				}
 			}
 		}
 		state.Refresh()
@@ -625,6 +631,12 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			return true
 		}
 		if handleAtomicRefDeleteKey(k, state, files, o, start, end) {
+			return true
+		}
+		if handleAtomicVerbatimDeleteKey(k, state, o, start, end) {
+			return true
+		}
+		if handleSyntheticOuterPadDeleteKey(k, state, o, lo, hi, start, end) {
 			return true
 		}
 		return handleTextKey(k, repeated, now, state, o, files, start, end, submitText)

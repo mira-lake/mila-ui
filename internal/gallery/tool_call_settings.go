@@ -349,12 +349,12 @@ func (s *toolCallIconSettings) renderLivePreviewBody() {
 		icon    func() *ui.SVG
 	}
 	samples := [...]previewSample{
-		{"read", "callTraceRead", "ui/card/tool_call.go", "0.1 s", icons.FileText},
-		{"edit", "callHeadEditName", "ui/card/tool_call.go", "0.2 s", icons.FilePenLine},
-		{"command", "callCommand", "go test ./tests/card", "1.4 s", icons.Terminal},
-		{"web", "callHeadWebSearchName", "mygo ui.Theme", "0.4 s", icons.Globe},
-		{"mcp", "callHeadMcpName", "workspace-memory.search", "0.3 s", icons.Plug},
-		{"think", "callHeadApproachName", text("callIconPreviewThinkSummary"), "0.8 s", icons.Sparkles},
+		{"read", "callTraceRead", "ui/card/tool_call.go", "0.1s", icons.FileText},
+		{"edit", "callHeadEditName", "ui/card/tool_call.go", "0.2s", icons.FilePenLine},
+		{"command", "callCommand", "go test ./tests/card", "1.4s", icons.Terminal},
+		{"web", "callHeadWebSearchName", "mygo ui.Theme", "0.4s", icons.Globe},
+		{"mcp", "callHeadMcpName", "workspace-memory.search", "0.3s", icons.Plug},
+		{"think", "callHeadApproachName", text("callIconPreviewThinkSummary"), "0.8s", icons.Sparkles},
 	}
 	var nameWidth float32
 	for _, sample := range samples {

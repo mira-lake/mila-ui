@@ -23,7 +23,7 @@ func TestThinkingCardLifecycleAndToggle(t *testing.T) {
 			card.ThinkingCard(expanded, card.ThinkingCardOptions{
 				OriginalSummary:   prop.Str("Checking schema constraints"),
 				TranslatedSummary: prop.Str("核对数据结构约束"),
-				Elapsed:           prop.Str("18.0 s"),
+				Elapsed:           prop.Str("18.0s"),
 				Busy:              busy.Get,
 				Succeeded:         func() bool { return !busy.Get() },
 				TranslationReady:  ready.Get,
@@ -46,7 +46,7 @@ func TestThinkingCardLifecycleAndToggle(t *testing.T) {
 				Icon:      icons.FileText(),
 				Summary:   prop.Str("ui/card/thinking.go"),
 				Status:    prop.Str("已完成"),
-				Elapsed:   prop.Str("0.4 s"),
+				Elapsed:   prop.Str("0.4s"),
 				Succeeded: prop.True,
 			}).Key("sibling-tool-test")
 		})
@@ -62,11 +62,11 @@ func TestThinkingCardLifecycleAndToggle(t *testing.T) {
 	if tt.HasText("已翻译") {
 		t.Fatal("translated footer status should not appear before translation completes")
 	}
-	thinkElapsedBusy, ok := tt.Find("18.0 s")
+	thinkElapsedBusy, ok := tt.Find("18.0s")
 	if !ok {
 		t.Fatal("missing thinking elapsed while busy")
 	}
-	siblingElapsed, ok := tt.Find("0.4 s")
+	siblingElapsed, ok := tt.Find("0.4s")
 	if !ok {
 		t.Fatal("missing sibling tool elapsed")
 	}
@@ -89,7 +89,7 @@ func TestThinkingCardLifecycleAndToggle(t *testing.T) {
 	if !tt.HasText("已翻译") {
 		t.Fatal("expected expanded detail footer status once translation is ready")
 	}
-	thinkElapsedReady, ok := tt.Find("18.0 s")
+	thinkElapsedReady, ok := tt.Find("18.0s")
 	if !ok {
 		t.Fatal("missing thinking elapsed after translation completes")
 	}

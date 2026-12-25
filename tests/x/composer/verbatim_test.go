@@ -112,4 +112,60 @@ func TestComposerVerbatimWrapAndExtraction(t *testing.T) {
 	if submitted.Text != "改成[[确认删除]]即可" {
 		t.Fatalf("submitted.Text = %q, want %q", submitted.Text, "改成[[确认删除]]即可")
 	}
+
+	// Verify atomic two-step Backspace deletion + Escape disarm + synthetic outer pad passthrough.
+	st.Text = "12312[[1231]]"
+	st.Refresh()
+	tt.Frame()
+	editor.Focus()
+	tt.Frame()
+	// Place caret at the trailing edge of [[1231]] ("12312 \u00A0[[1231]]\u00A0" = 16 runes).
+	editor.SetTextSelection(16, 16)
+	tt.Frame()
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	lo, hi = st.TextSelection()
+	if lo != 5 || hi != 13 {
+		t.Fatalf("1st Backspace did not arm verbatim pill: sel=(%d,%d), want (5,13)", lo, hi)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	lo, hi = st.TextSelection()
+	if lo != 13 || hi != 13 {
+		t.Fatalf("Escape did not disarm verbatim pill: sel=(%d,%d), want (13,13)", lo, hi)
+	}
+	// Arm again and press Backspace a second time to delete the entire pill atomically.
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	if st.Text != "12312" {
+		t.Fatalf("2nd Backspace did not delete armed verbatim pill: Text=%q, want %q", st.Text, "12312")
+	}
+
+	// Backspace immediately before a touching verbatim pill deletes the preceding char cleanly through outer pad.
+	st.Text = "12312[[1231]]"
+	st.Refresh()
+	tt.Frame()
+	// Caret after "12312 " (before leading inner pad of [[1231]]): display index 6.
+	editor.SetTextSelection(6, 6)
+	tt.Frame()
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	if st.Text != "1231[[1231]]" {
+		t.Fatalf("Backspace before touching verbatim pill = %q, want %q", st.Text, "1231[[1231]]")
+	}
+
+	// Delete immediately after a touching verbatim pill deletes the following char cleanly through outer pad.
+	st.Text = "[[1231]]12312"
+	st.Refresh()
+	tt.Frame()
+	// Display is "\u00A0[[1231]]\u00A0 12312": pillRuneEnd is 10, right before synthetic outer space at 10.
+	editor.SetTextSelection(10, 10)
+	tt.Frame()
+	tt.Key(0, ui.KeyDelete)
+	tt.Frame()
+	if st.Text != "[[1231]]2312" {
+		t.Fatalf("Delete after touching verbatim pill = %q, want %q", st.Text, "[[1231]]2312")
+	}
 }
