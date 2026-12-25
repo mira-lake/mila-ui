@@ -189,7 +189,7 @@ func mountAnimatedTags(selected *ui.Signal[[]string], items readers.List[Animate
 	}
 
 	ui.OnCleanup(func() { rt.alive = false })
-	ui.AfterFrame(rt.finishReflow)
+	ui.AfterFrame(func() { rt.finishReflow() })
 	// PointerEvent restarts the click count when a different button
 	// moves under the pointer. Capture the system count before retargeting.
 	body.ObserveInput(func(ev ui.InputEvent) {
