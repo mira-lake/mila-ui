@@ -125,6 +125,14 @@ func (s *State) effectiveCodeStyle() codeblock.CodeStyle {
 	return s.codeStyle
 }
 
+func (s *State) liveCodeStyleReader() func() codeblock.CodeStyle {
+	if s == nil || s.window == nil {
+		return nil
+	}
+	w := s.window
+	return func() codeblock.CodeStyle { return w.settings.Get().CodeStyle }
+}
+
 func (s *State) setCodeStyle(style codeblock.CodeStyle) {
 	s.codeStyle = style
 	s.settingsChanged()

@@ -825,3 +825,144 @@ func testLargeDiffJump(t *testing.T) {
 	diffImage(t, tt, "large-reload")
 	waitFor("No changes", true)
 }
+
+func TestDiffViewer08LocalizedSingleAndRangeSelection(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/DiffViewer-08")
+	tt := newGalleryTester(t, s.View, 1440, 1000, reducedMotionTesterOptions)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	d := s.DiffViewers.Forms[7]
+	v := d.Views[0]
+
+	gutterPoint := func(paneName string, side editor.DiffSide, line int) ui.Point {
+		t.Helper()
+		pane, ok := tt.AccessByRole(ui.RoleTextField, paneName)
+		if !ok {
+			t.Fatalf("missing diff pane %q", paneName)
+		}
+		return ui.Point{
+			X: pane.Bounds.X + 18,
+			Y: pane.Bounds.Y + float32(v.LineTop(side, line)-v.ScrollY()) + 8,
+		}
+	}
+
+	// Click line 10 (0-based 9) gutter on Old side in Chinese: localized side name, single number (not 10–10).
+	tt.ClickAt(gutterPoint("旧文本", editor.DiffOld, 9))
+	tt.Frame()
+	if !tt.HasExactText("旧版本 · 10") || tt.HasText("Old ·") || tt.HasText("10–10") {
+		t.Fatalf("zh-Hans single line selection wrong: texts=%v", tt.Texts())
+	}
+
+	// Live locale switch updates readout to English single line.
+	tt.SetLocale("en")
+	tt.Frame()
+	if !tt.HasExactText("Old · 10") || tt.HasText("10–10") {
+		t.Fatalf("en single line selection wrong: texts=%v", tt.Texts())
+	}
+
+	// Shift-click line 12 (0-based 11) gutter on Old side to form a multi-line range.
+	tt.HoldModifiers(ui.Shift)
+	tt.ClickAt(gutterPoint("Old text", editor.DiffOld, 11))
+	tt.HoldModifiers(0)
+	tt.Frame()
+	if !tt.HasExactText("Old · 10–12") {
+		t.Fatalf("en range selection wrong: texts=%v", tt.Texts())
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasExactText("旧版本 · 10–12") {
+		t.Fatalf("zh-Hans range selection wrong: texts=%v", tt.Texts())
+	}
+
+	// Click line 11 (0-based 10) gutter on New side.
+	tt.ClickAt(gutterPoint("新文本", editor.DiffNew, 10))
+	tt.Frame()
+	if !tt.HasExactText("新版本 · 11") {
+		t.Fatalf("zh-Hans new single line wrong: texts=%v", tt.Texts())
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+	if !tt.HasExactText("New · 11") {
+		t.Fatalf("en new single line wrong: texts=%v", tt.Texts())
+	}
+
+	// Pressing Escape clears the line selection and hides the selection readout.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if _, has := v.SelectedLines(); has || tt.HasExactText("New · 11") {
+		t.Fatalf("Escape did not clear DiffViewer-08 selection readout: has=%t texts=%v", has, tt.Texts())
+	}
+}
+
+func TestDiffViewer09DismissDraftAndRetentionHint(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/DiffViewer-09")
+			tt := newGalleryTester(t, s.View, 1440, 1000, reducedMotionTesterOptions)
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			d := s.DiffViewers.Forms[8]
+			v := d.Views[0]
+			if len(v.Annotations) != 1 {
+				t.Fatalf("expected 1 initial annotation, got %d", len(v.Annotations))
+			}
+			dismissLabel := diffCopy(locale, "DismissDraft")
+			if dismissLabel == "" || dismissLabel == "diffViewerDismissDraft" {
+				t.Fatalf("%s: missing diffViewerDismissDraft locale entry", locale)
+			}
+			dismissBtn := validationTarget(t, tt, ui.RoleButton, dismissLabel)
+			tt.ClickAt(dismissBtn.Bounds.Center())
+			tt.Frame()
+			if len(v.Annotations) != 0 || len(d.Notes) != 0 {
+				t.Fatalf("%s: dismissing draft did not remove annotation: annotations=%d notes=%d", locale, len(v.Annotations), len(d.Notes))
+			}
+
+			// Re-adding on the same line after dismissal must create a fresh editable draft.
+			v.OnGutterButton(editor.DiffLineRange{Side: editor.DiffNew, Start: 10, End: 10})
+			tt.Frame()
+			if len(v.Annotations) != 1 || d.Notes["1:10"] == nil {
+				t.Fatalf("%s: could not reopen draft after dismissal", locale)
+			}
+		})
+	}
+}
+
+func TestDiffViewer13SimulatedErrorExplainsReturnToSample(t *testing.T) {
+	for _, tc := range []struct {
+		locale, wantSubstr string
+	}{
+		{"en", "Partial text patch"},
+		{"zh-Hans", "局部文本补丁"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/DiffViewer-13")
+			tt := newGalleryTester(t, s.View, 1440, 1000, reducedMotionTesterOptions)
+			tt.SetLocale(tc.locale)
+			d := s.DiffViewers.Forms[12]
+
+			for _, mode := range []string{"invalid", "binary"} {
+				d.PatchMode.Set(mode)
+				tt.Frame()
+				key := "Invalid"
+				if mode == "binary" {
+					key = "Binary"
+				}
+				detail := diffCopy(tc.locale, key)
+				if !strings.Contains(detail, tc.wantSubstr) {
+					t.Fatalf("%s/%s: detail %q should explain switching back to %q", tc.locale, mode, detail, tc.wantSubstr)
+				}
+			}
+		})
+	}
+}

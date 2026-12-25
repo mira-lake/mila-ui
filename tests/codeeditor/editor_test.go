@@ -661,3 +661,49 @@ func TestCodeEditorRestoresInjectedRenderCallbacks(t *testing.T) {
 		t.Fatalf("dynamically installed RenderFindBar did not persist across frames: called=%v", customFindCalled)
 	}
 }
+
+func TestCodeEditorHeaderTooltipOnlyWhenTruncated(t *testing.T) {
+	buf := editor.NewBuffer("export const x = 1;\n")
+	buf.SetLanguage(editor.LanguageNamed("typescript"))
+	st := editor.State{Buffer: buf}
+	title := ui.NewSignal("index.ts")
+	width := ui.NewSignal(float32(560))
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20), s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+			codeeditor.CodeEditor(&st, codeeditor.Options{
+				Title:  title.Get,
+				Height: 140,
+			})
+		})
+	}, testkit.WithSize(640, 260))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	hoverTip := func(target string) (ui.AccessInfo, bool) {
+		r, ok := tt.Find(target)
+		if !ok {
+			t.Fatalf("missing CodeEditor header text %q", target)
+		}
+		tt.MoveTo(r.Center())
+		tt.Advance(time.Second)
+		return tt.AccessByRole(ui.RoleTooltip, "")
+	}
+
+	if tip, ok := hoverTip("index.ts"); ok {
+		t.Fatalf("untruncated CodeEditor title showed tooltip: %+v", tip)
+	}
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	if tip, ok := hoverTip("TypeScript"); ok {
+		t.Fatalf("untruncated CodeEditor language subtitle showed tooltip: %+v", tip)
+	}
+
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	longTitle := "packages/workbench/src/components/very-long-code-editor-file-name.ts"
+	title.Set(longTitle)
+	width.Set(220)
+	tt.Frame()
+
+	if tip, ok := hoverTip(longTitle); !ok || tip.Name != longTitle {
+		t.Fatalf("truncated CodeEditor title missing tooltip: ok=%t tip=%+v", ok, tip)
+	}
+}

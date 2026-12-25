@@ -60,7 +60,7 @@ func TestGalleryHiddenDetailPlayback(t *testing.T) {
 				if clock != nil && (clock.mounted == nil || *clock.mounted == 0 || !clock.pausedAt.IsZero() || tt.Timers() == 0) {
 					t.Fatal("visible replay did not start")
 				}
-				if detail == "ToolCall-02" && (len(s.toolCall.events) != 1 || s.toolCall.events[0].started.IsZero() || !tt.HasText("执行命令 go test 运行中 0.1 s")) {
+				if detail == "ToolCall-02" && (len(s.toolCall.events) != 1 || s.toolCall.events[0].started.IsZero() || !tt.HasText("执行命令 go test 运行中 0.1s")) {
 					t.Fatalf("check was not running: %v", s.toolCall.events)
 				}
 				s.RestoreBrowserLocation(destination)
@@ -121,7 +121,7 @@ func TestGalleryHiddenDetailPlayback(t *testing.T) {
 				if clock != nil && (!clock.pausedAt.IsZero() || now().Add(-clock.offset).Sub(virtual) < time.Second) {
 					t.Fatal("visible replay clock did not advance")
 				}
-				if detail == "ToolCall-02" && !tt.HasText("执行命令 go test ./tests/export 运行中 1.1 s") {
+				if detail == "ToolCall-02" && !tt.HasText("执行命令 go test ./tests/export 运行中 1.1s") {
 					t.Fatal("resumed check did not follow its visible time")
 				}
 				if detail == "ToolCall-04" && s.toolCall.story.elapsed <= storyElapsed {
@@ -445,7 +445,7 @@ func TestGalleryKeybindingResetResolvesOverlap(t *testing.T) {
 }
 
 func TestGalleryCodexComparisonRetainsEffort(t *testing.T) {
-	tt := newGalleryTester(t, func() { renderCodexStateMatrix("en", true) }, 780, 510, reducedMotionTesterOptions)
+	tt := newGalleryTester(t, func() { renderCodexStateMatrixWithEfforts(func() bool { return true }, nil) }, 780, 510, reducedMotionTesterOptions)
 	slider, ok := tt.AccessByRole(ui.RoleSlider, "Standard · high")
 	if !ok || slider.Offscreen {
 		t.Fatal("comparison slider missing")
@@ -694,14 +694,14 @@ func TestGalleryExecutionSpeedCallbacksFollowModelCapabilities(t *testing.T) {
 	var d composerExecutionSettings
 	d.reset()
 	change := ""
-	opts := d.options("en", func(field, _, _ string) { change = field })
+	opts := d.options(func() string { return "en" }, func(field, _, _ string) { change = field })
 	opts.OnSpeedChange("ultrafast")
 	opts.OnFastChange(true) // The native tier pill dispatches both callbacks.
 	if d.Speed != "ultrafast" || !d.Fast || change != "speed" {
 		t.Errorf("ultrafast selection became speed=%q fast=%t receipt=%q", d.Speed, d.Fast, change)
 	}
 	opts.OnModelChange("claude-sonnet-5-5")
-	opts = d.options("en", nil)
+	opts = d.options(func() string { return "en" }, nil)
 	opts.OnFastChange(true)
 	opts.OnSpeedChange("ultrafast")
 	if d.Speed != "" || d.Fast {

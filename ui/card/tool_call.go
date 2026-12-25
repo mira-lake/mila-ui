@@ -217,8 +217,8 @@ type ToolCallOptions struct {
 	// focus while keeping resting rows aligned as a single quiet column of
 	// status dots without shifting layout.
 	TrailingAction func() *ToolCallAction
-	// HeaderMetadata renders passive information before the fixed status and
-	// disclosure slots.
+	// HeaderMetadata renders passive information before the elapsed readout,
+	// fixed status slot, and disclosure chevron.
 	HeaderMetadata func()
 
 	// NameWidth sets the preferred tool-name column width in DIP; non-positive defaults to 92.

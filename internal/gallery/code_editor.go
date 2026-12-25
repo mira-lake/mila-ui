@@ -356,7 +356,7 @@ func renderCodeEditorWithStyle(index int, d *codeEditorDemo, globalStyle codeblo
 					}
 					return current
 				}, tabs.Options{
-					Label:       prop.Str(editorCopy(c.Locale(), "Documents")),
+					Label:       liveText(editorCopy, "Documents"),
 					Overflow:    tabs.TabOverflowCompress,
 					MaxTabWidth: 132,
 					Trailing: func() {
@@ -436,11 +436,32 @@ func (d *codeEditorDemo) preferences() (prefs [2]codeEditorPreferences) {
 	return prefs
 }
 
-func renderCodeEditorSaveReceipt(doc *codeeditor.FileDocument) {
+func renderCodeEditorSaveReceipt(d *codeEditorDemo) {
 	c := ui.Current()
+	doc := d.Document
 	caption := theme.TextRoleStyle(theme.TextCaption)
-	ui.Column().Key("save-receipt").Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(60), style.Gap(theme.SpaceMicro)).Children(func() {
-		for _, text := range []func(string) string{doc.ModeText, doc.ReadOnlyText, doc.LocationText} {
+	ui.Column().Key("save-receipt").Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(68), style.Gap(theme.SpaceMicro)).Children(func() {
+		ui.Row().Key("save-receipt-header").Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
+			ui.Text(func() string { return editorCopy(c.Locale(), "SaveStatus") }).Style(caption, style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
+			button.Button(func() string { return editorCopy(c.Locale(), "SaveDraft") }, button.Options{
+				Style: button.Style{Variant: button.Neutral, Size: button.Compact},
+			}).Disabled(func() bool {
+				return !doc.Editable() || !doc.Dirty() || doc.Feedback == status.Saving || doc.Feedback == status.SaveUnknown || doc.Conflict != nil
+			}).OnClick(func() {
+				d.beginSave(c.Now())
+				d.scheduleSave()
+			})
+		})
+		modeLabel := func() string {
+			locale := c.Locale()
+			text := doc.ModeText(locale)
+			if text == "" || text == i18n.TextFor(locale, "fileDocumentReading", nil) {
+				return ""
+			}
+			return text
+		}
+		ui.Text(modeLabel).Style(caption, style.TextColor(style.Palette.TextMuted)).Hidden(func() bool { return modeLabel() == "" })
+		for _, text := range []func(string) string{doc.ReadOnlyText, doc.LocationText} {
 			label := func() string { return text(c.Locale()) }
 			ui.Text(label).Style(caption, style.TextColor(style.Palette.TextMuted)).Hidden(func() bool { return label() == "" })
 		}
@@ -493,8 +514,12 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 		Preview: func(_ float32) {
 			ui.Column().Style(style.Width(style.Fill), style.MaxWidth(760), style.Gap(theme.SpaceTight)).Children(func() {
 				renderCodeEditorWithStyle(index, d, s.mountedCodeStyle(d.Style, index != 7))
+				if index == 3 && !s.Browser.ModuleStageOnly {
+					ui.Text(func() string { return editorCopy(ui.Current().Locale(), "GutterHint") }).
+						Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.5))
+				}
 				if index == 10 && !s.Browser.ModuleStageOnly {
-					renderCodeEditorSaveReceipt(d.Document)
+					renderCodeEditorSaveReceipt(d)
 				}
 			})
 		},
@@ -509,7 +534,7 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 						s.renderSelectItemsButton(d, noMatchText)
 					}
 					if index == 6 {
-						button.Button(editorCopy(c.Locale(), "FoldGreet"), button.Options{}).OnClick(func() { d.Handles[0].Focus(); state.Fold(3) })
+						button.Button(liveText(editorCopy, "FoldGreet"), button.Options{}).OnClick(func() { d.Handles[0].Focus(); state.Fold(3) })
 					}
 					checkbox.Checkbox(d.wrap, checkbox.Options{Label: func() string { return codeBlockCopy(c.Locale(), "Wrap") }}).OnChange(func() {
 						state.SoftWrap = d.wrap.Peek()
@@ -575,7 +600,7 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 						if token.Request == 0 {
 							return
 						}
-						button.Button(editorCopy(c.Locale(), "Reconcile"), button.Options{}).OnClick(func() {
+						button.Button(liveText(editorCopy, "Reconcile"), button.Options{}).OnClick(func() {
 							if d.Document.ApplySave(token, codeeditor.FileSaveReply{State: status.Confirmed, Version: fmt.Sprintf("version-%d", d.SaveSerial+2), Detail: editorCopy(c.Locale(), "ReconciledSimulation")}) {
 								d.SaveSerial++
 							}
@@ -584,10 +609,10 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 				})
 			}
 			if index == 11 {
-				button.Button(codeBlockCopy(c.Locale(), "LastLine"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() { d.Handles[0].Focus(); state.GoTo(editor.Pos{Line: 9999}); state.Refresh() })
+				button.Button(liveText(codeBlockCopy, "LastLine"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() { d.Handles[0].Focus(); state.GoTo(editor.Pos{Line: 9999}); state.Refresh() })
 			}
 			if index == 12 {
-				button.Button(editorCopy(c.Locale(), "Completion"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() { d.Handles[0].Focus(); state.Run(editor.ShowCompletions) })
+				button.Button(liveText(editorCopy, "Completion"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() { d.Handles[0].Focus(); state.Run(editor.ShowCompletions) })
 			}
 		}
 	}

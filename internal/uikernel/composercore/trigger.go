@@ -24,6 +24,9 @@ const (
 	// TriggerAttachment marks an inline attachment or pasted-snippet anchor
 	// (such as "[截图1]" or "[Image 1]") placed directly in the draft.
 	TriggerAttachment TriggerKind = "attachment"
+	// TriggerVerbatim marks an inline protected literal span delimited by
+	// "[[...]]" (or fullwidth "【【...】】") that should be sent without translation.
+	TriggerVerbatim TriggerKind = "verbatim"
 )
 
 // TriggerSpec configures recognition rules for one trigger symbol.

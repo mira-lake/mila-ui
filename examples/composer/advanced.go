@@ -197,3 +197,25 @@ func Composer08(
 		OnStop:      stopTurn,
 	}).Key("chat-composer")
 }
+
+// Composer09 demonstrates auto-paired [[...]] verbatim literal protection and the leading "+" menu action.
+//
+//mila:example Composer-09
+func Composer09(state *composer.State, sendMessage func(plain string, spans []composer.VerbatimSpan)) {
+	// Retain state on the owning window and call state.Close() on permanent retirement.
+	composer.Composer(state, composer.Options{
+		SubmitShortcut: composer.SubmitEnter,
+		VerbatimWrap:   prop.True,
+		Toolbar: composer.ToolbarOptions{
+			Actions: func() []composer.ToolbarAction {
+				return []composer.ToolbarAction{
+					composer.KeepVerbatimAction("Translation"),
+				}
+			},
+		},
+		OnSubmit: func(ev composer.SubmitEvent) {
+			plain, spans := composer.ExtractVerbatimSpans(ev.Text)
+			sendMessage(plain, spans)
+		},
+	}).Key("verbatim-composer")
+}

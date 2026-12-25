@@ -34,6 +34,10 @@ func hoverCardCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "hoverCard"+key, args...)
 }
 
+func hoverCardText(key string) func() string {
+	return func() string { return hoverCardCopy(ui.Current().Locale(), key) }
+}
+
 type hoverCardDemo struct {
 	Scope                           hovercard.Scope
 	bindRowLabels                   func(index int, title, meta ui.Element)
@@ -80,16 +84,24 @@ func hoverSecondary(t *theme.Tokens) style.Color { return t.Text.Secondary }
 func hoverAccent(*theme.Tokens) style.Color      { return style.Palette.Accent }
 func hoverSuccess(*theme.Tokens) style.Color     { return style.Palette.Success }
 
-// Summary takes a fixed icon color. Keep its content in sync with the current palette.
-func hoverCardSummary(tint hoverTint, o hovercard.SummaryOptions) {
+// Summary takes a fixed icon color and metric slice. Keep its content in sync
+// with both the current palette and the active window locale.
+func hoverCardSummary(tint hoverTint, build func(locale string) hovercard.SummaryOptions) {
+	c := ui.Current()
 	readColor := theme.Color(tint)
-	mount.KeyedAny(func() any { return readColor() }, func(raw any) {
-		o.IconColor, _ = raw.(style.Color)
+	type key struct {
+		color  style.Color
+		locale string
+	}
+	mount.KeyedAny(func() any { return key{color: readColor(), locale: c.Locale()} }, func(raw any) {
+		k := raw.(key)
+		o := build(k.locale)
+		o.IconColor = k.color
 		hovercard.Summary(o)
 	})
 }
 
-func hoverCardButton(label string, content func()) ui.Element {
+func hoverCardButton[S ui.StringValue](label S, content func()) ui.Element {
 	b := button.Button(label, button.Options{
 		Style:   button.Style{Variant: button.Quiet},
 		Content: content,
@@ -101,10 +113,25 @@ func hoverCardButton(label string, content func()) ui.Element {
 }
 
 // Inline reference chips have the same dimensions as compact attachments.
-func (d *hoverCardDemo) triggerChip(id, label string, icon *ui.SVG, tint hoverTint) ui.Element {
-	b := hoverCardButton(label, func() {
+func (d *hoverCardDemo) triggerChip(id string, label any, icon *ui.SVG, tint hoverTint) ui.Element {
+	render := func(fn func()) ui.Element {
+		switch v := label.(type) {
+		case func() string:
+			return hoverCardButton(v, fn)
+		case string:
+			return hoverCardButton(v, fn)
+		default:
+			return hoverCardButton("", fn)
+		}
+	}
+	b := render(func() {
 		ui.Icon(icon).Style(style.Width(13), style.Height(13), style.NoShrink(true), style.TextColor(theme.Color(tint))).AccessHidden(true)
-		ui.Text(label).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true))
+		switch v := label.(type) {
+		case func() string:
+			ui.Text(v).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true))
+		case string:
+			ui.Text(v).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true))
+		}
 	}).Style(style.Height(26), style.Padding(0, 8), style.Gap(6), style.Align(style.Center), style.Cursor(style.CursorPointer))
 	b.Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 		bg, border := tok.Surface.Raised, tok.Border.Control
@@ -131,7 +158,6 @@ func (d *hoverCardDemo) triggerChip(id, label string, icon *ui.SVG, tint hoverTi
 }
 
 func renderHoverCardPreview(index int, d *hoverCardDemo) {
-	c := ui.Current()
 	d.ensureSeeded()
 
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(124), style.Padding(10, 0), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
@@ -145,14 +171,16 @@ func renderHoverCardPreview(index int, d *hoverCardDemo) {
 						ID:    "preview-router",
 						Scope: &d.Scope,
 					}, func() {
-						hoverCardSummary(hoverBrand, hovercard.SummaryOptions{
-							Icon:       icons.Must("file-code"),
-							Title:      prop.Str(hoverCardCopy(c.Locale(), "RefFileTitle")),
-							Subtitle:   prop.Str("internal/http/router.go"),
-							Monospace:  true,
-							Body:       prop.Str(hoverCardCopy(c.Locale(), "RefFileBody")),
-							FooterIcon: icons.Must("clock"),
-							Footer:     prop.Str(hoverCardCopy(c.Locale(), "RefFileFooter")),
+						hoverCardSummary(hoverBrand, func(locale string) hovercard.SummaryOptions {
+							return hovercard.SummaryOptions{
+								Icon:       icons.Must("file-code"),
+								Title:      prop.Str(hoverCardCopy(locale, "RefFileTitle")),
+								Subtitle:   prop.Str("internal/http/router.go"),
+								Monospace:  true,
+								Body:       prop.Str(hoverCardCopy(locale, "RefFileBody")),
+								FooterIcon: icons.Must("clock"),
+								Footer:     prop.Str(hoverCardCopy(locale, "RefFileFooter")),
+							}
 						})
 					})
 				case 1:
@@ -170,29 +198,33 @@ func renderHoverCardPreview(index int, d *hoverCardDemo) {
 							ID:    item.id,
 							Scope: &d.Scope,
 						}, func() {
-							hoverCardSummary(item.tint, hovercard.SummaryOptions{
-								Icon:      icons.Must(item.icon),
-								Title:     prop.Str(hoverCardCopy(c.Locale(), titleKey)),
-								Subtitle:  prop.Str(item.label),
-								Monospace: true,
-								Body:      prop.Str(hoverCardCopy(c.Locale(), bodyKey)),
+							hoverCardSummary(item.tint, func(locale string) hovercard.SummaryOptions {
+								return hovercard.SummaryOptions{
+									Icon:      icons.Must(item.icon),
+									Title:     prop.Str(hoverCardCopy(locale, titleKey)),
+									Subtitle:  prop.Str(item.label),
+									Monospace: true,
+									Body:      prop.Str(hoverCardCopy(locale, bodyKey)),
+								}
 							})
 						})
 					}
 				default:
 
-					chip := d.triggerChip("preview-manifest", hoverCardCopy(c.Locale(), "ManifestTrigger"), icons.Must("sliders-horizontal"), hoverAccent)
+					chip := d.triggerChip("preview-manifest", hoverCardText("ManifestTrigger"), icons.Must("sliders-horizontal"), hoverAccent)
 					hovercard.HoverCard(chip, hovercard.Options{
 						ID:        "preview-manifest",
 						Scope:     &d.Scope,
 						Placement: hovercard.Top,
 					}, func() {
-						hoverCardSummary(hoverAccent, hovercard.SummaryOptions{
-							Icon:      icons.Must("sliders-horizontal"),
-							Title:     prop.Str(hoverCardCopy(c.Locale(), "ManifestTitle")),
-							Subtitle:  prop.Str("mygo.json"),
-							Monospace: true,
-							Body:      prop.Str(hoverCardCopy(c.Locale(), "ManifestBody")),
+						hoverCardSummary(hoverAccent, func(locale string) hovercard.SummaryOptions {
+							return hovercard.SummaryOptions{
+								Icon:      icons.Must("sliders-horizontal"),
+								Title:     prop.Str(hoverCardCopy(locale, "ManifestTitle")),
+								Subtitle:  prop.Str("mygo.json"),
+								Monospace: true,
+								Body:      prop.Str(hoverCardCopy(locale, "ManifestBody")),
+							}
 						})
 					})
 				}
@@ -202,10 +234,7 @@ func renderHoverCardPreview(index int, d *hoverCardDemo) {
 }
 
 func renderHoverCardInline(d *hoverCardDemo) {
-	c := ui.Current()
 	d.ensureSeeded()
-
-	locale := c.Locale()
 
 	activate := func(target string) {
 		d.LastOpened.Set(target)
@@ -215,9 +244,9 @@ func renderHoverCardInline(d *hoverCardDemo) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(4, 0, 20, 0)).Children(func() {
 		surface.Card(surface.CardInfo).Style(style.Width(style.Fill), style.MaxWidth(580), style.MinWidth(0), style.Padding(18, 20), style.Gap(14)).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
-				ui.Text(hoverCardCopy(locale, "NoteHeading")).Style(style.FontSize(15), style.FontWeight(600))
+				ui.Text(hoverCardText("NoteHeading")).Style(style.FontSize(15), style.FontWeight(600))
 
-				ui.Text(hoverCardCopy(locale, "NoteLead")).Style(style.FontSize(13), style.LineHeight(1.55), style.TextColor(theme.Color(hoverSecondary)))
+				ui.Text(hoverCardText("NoteLead")).Style(style.FontSize(13), style.LineHeight(1.55), style.TextColor(theme.Color(hoverSecondary)))
 			})
 
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.GapX(8), style.GapY(8), style.Align(style.Center)).Children(func() {
@@ -229,25 +258,27 @@ func renderHoverCardInline(d *hoverCardDemo) {
 						Scope:    &d.Scope,
 						Disabled: d.Disabled.Get,
 					}, func() {
-						hoverCardSummary(hoverBrand, hovercard.SummaryOptions{
-							Icon:      icons.Must("file-code"),
-							Title:     prop.Str(hoverCardCopy(locale, "RefFileTitle")),
-							Subtitle:  prop.Str("internal/http/router.go"),
-							Monospace: true,
-							Status: func() {
-								diffviewer.DiffStats(diffviewer.DiffCounts{
-									Added:   48,
-									Deleted: 11,
-									Status:  diffviewer.StatsComplete,
-								}, diffviewer.DiffStatsOptions{})
-							},
-							Body: prop.Str(hoverCardCopy(locale, "RefFileBody")),
-							Metrics: []hovercard.Metric{
-								{Value: hoverCardCopy(locale, "RefFileMetric0Val"), Label: hoverCardCopy(locale, "RefFileMetric0Label")},
-								{Value: hoverCardCopy(locale, "RefFileMetric1Val"), Label: hoverCardCopy(locale, "RefFileMetric1Label")},
-							},
-							FooterIcon: icons.Must("clock"),
-							Footer:     prop.Str(hoverCardCopy(locale, "RefFileFooter")),
+						hoverCardSummary(hoverBrand, func(locale string) hovercard.SummaryOptions {
+							return hovercard.SummaryOptions{
+								Icon:      icons.Must("file-code"),
+								Title:     prop.Str(hoverCardCopy(locale, "RefFileTitle")),
+								Subtitle:  prop.Str("internal/http/router.go"),
+								Monospace: true,
+								Status: func() {
+									diffviewer.DiffStats(diffviewer.DiffCounts{
+										Added:   48,
+										Deleted: 11,
+										Status:  diffviewer.StatsComplete,
+									}, diffviewer.DiffStatsOptions{})
+								},
+								Body: prop.Str(hoverCardCopy(locale, "RefFileBody")),
+								Metrics: []hovercard.Metric{
+									{Value: hoverCardCopy(locale, "RefFileMetric0Val"), Label: hoverCardCopy(locale, "RefFileMetric0Label")},
+									{Value: hoverCardCopy(locale, "RefFileMetric1Val"), Label: hoverCardCopy(locale, "RefFileMetric1Label")},
+								},
+								FooterIcon: icons.Must("clock"),
+								Footer:     prop.Str(hoverCardCopy(locale, "RefFileFooter")),
+							}
 						})
 					})
 				})
@@ -260,21 +291,23 @@ func renderHoverCardInline(d *hoverCardDemo) {
 						Scope:    &d.Scope,
 						Disabled: d.Disabled.Get,
 					}, func() {
-						hoverCardSummary(hoverAccent, hovercard.SummaryOptions{
-							Icon:      icons.Must("terminal"),
-							Title:     prop.Str(hoverCardCopy(locale, "RefSessionTitle")),
-							Subtitle:  prop.Str("feat/overlay-focus"),
-							Monospace: true,
-							Status: func() {
-								tag.Tag(hoverCardCopy(locale, "RefSessionTag"), tag.Options{Tone: func() tag.Tone { return tag.Success }})
-							},
-							Body: prop.Str(hoverCardCopy(locale, "RefSessionBody")),
-							Metrics: []hovercard.Metric{
-								{Value: hoverCardCopy(locale, "RefSessionMetric0Val"), Label: hoverCardCopy(locale, "RefSessionMetric0Label")},
-								{Value: hoverCardCopy(locale, "RefSessionMetric1Val"), Label: hoverCardCopy(locale, "RefSessionMetric1Label")},
-							},
-							FooterIcon: icons.Must("git-branch"),
-							Footer:     prop.Str(hoverCardCopy(locale, "RefSessionFooter")),
+						hoverCardSummary(hoverAccent, func(locale string) hovercard.SummaryOptions {
+							return hovercard.SummaryOptions{
+								Icon:      icons.Must("terminal"),
+								Title:     prop.Str(hoverCardCopy(locale, "RefSessionTitle")),
+								Subtitle:  prop.Str("feat/overlay-focus"),
+								Monospace: true,
+								Status: func() {
+									tag.Tag(hoverCardCopy(locale, "RefSessionTag"), tag.Options{Tone: func() tag.Tone { return tag.Success }})
+								},
+								Body: prop.Str(hoverCardCopy(locale, "RefSessionBody")),
+								Metrics: []hovercard.Metric{
+									{Value: hoverCardCopy(locale, "RefSessionMetric0Val"), Label: hoverCardCopy(locale, "RefSessionMetric0Label")},
+									{Value: hoverCardCopy(locale, "RefSessionMetric1Val"), Label: hoverCardCopy(locale, "RefSessionMetric1Label")},
+								},
+								FooterIcon: icons.Must("git-branch"),
+								Footer:     prop.Str(hoverCardCopy(locale, "RefSessionFooter")),
+							}
 						})
 					})
 				})
@@ -287,24 +320,26 @@ func renderHoverCardInline(d *hoverCardDemo) {
 						Scope:    &d.Scope,
 						Disabled: d.Disabled.Get,
 					}, func() {
-						hoverCardSummary(hoverSecondary, hovercard.SummaryOptions{
-							Icon:      icons.Must("link-2"),
-							Title:     prop.Str(hoverCardCopy(locale, "RefSpecTitle")),
-							Subtitle:  prop.Str("ui/surface/surface.go"),
-							Monospace: true,
-							Body:      prop.Str(hoverCardCopy(locale, "RefSpecBody")),
-							Metrics: []hovercard.Metric{
-								{Value: hoverCardCopy(locale, "RefSpecMetric0Val"), Label: hoverCardCopy(locale, "RefSpecMetric0Label")},
-								{Value: hoverCardCopy(locale, "RefSpecMetric1Val"), Label: hoverCardCopy(locale, "RefSpecMetric1Label")},
-							},
-							FooterIcon: icons.Must("book-open"),
-							Footer:     prop.Str(hoverCardCopy(locale, "RefSpecFooter")),
+						hoverCardSummary(hoverSecondary, func(locale string) hovercard.SummaryOptions {
+							return hovercard.SummaryOptions{
+								Icon:      icons.Must("link-2"),
+								Title:     prop.Str(hoverCardCopy(locale, "RefSpecTitle")),
+								Subtitle:  prop.Str("ui/surface/surface.go"),
+								Monospace: true,
+								Body:      prop.Str(hoverCardCopy(locale, "RefSpecBody")),
+								Metrics: []hovercard.Metric{
+									{Value: hoverCardCopy(locale, "RefSpecMetric0Val"), Label: hoverCardCopy(locale, "RefSpecMetric0Label")},
+									{Value: hoverCardCopy(locale, "RefSpecMetric1Val"), Label: hoverCardCopy(locale, "RefSpecMetric1Label")},
+								},
+								FooterIcon: icons.Must("book-open"),
+								Footer:     prop.Str(hoverCardCopy(locale, "RefSpecFooter")),
+							}
 						})
 					})
 				})
 			})
 
-			ui.Text(hoverCardCopy(locale, "InlineHint")).Style(cardCaption(), style.TextColor(style.Palette.TextMuted))
+			ui.Text(hoverCardText("InlineHint")).Style(cardCaption(), style.TextColor(style.Palette.TextMuted))
 		})
 	})
 }
@@ -312,8 +347,6 @@ func renderHoverCardInline(d *hoverCardDemo) {
 func renderHoverCardHandoff(d *hoverCardDemo) {
 	c := ui.Current()
 	d.ensureSeeded()
-
-	locale := c.Locale()
 
 	type rowSpec struct {
 		id, icon       string
@@ -339,20 +372,22 @@ func renderHoverCardHandoff(d *hoverCardDemo) {
 	}
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(228), style.Align(style.Start), style.Justify(justify)).Children(func() {
 		surface.Card(surface.CardInfo).Style(style.Width(style.Fill), style.MaxWidth(396), style.MinWidth(0), style.Padding(12), style.Gap(8)).Children(func() {
-			ui.Text(hoverCardCopy(locale, "ListHeading")).
+			ui.Text(hoverCardText("ListHeading")).
 				Style(cardCaption(), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Margin(2, 4, 2, 4))
 
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
 				for _, r := range rows {
-					title := hoverCardCopy(locale, fmt.Sprintf("Row%dTitle", r.idx))
-					var meta string
-					if r.footerKey != "" {
-						meta = fmt.Sprintf("+%d -%d", r.added, r.deleted)
-					} else {
-						meta = hoverCardCopy(locale, fmt.Sprintf("Row%dMeta", r.idx))
+					titleKey := fmt.Sprintf("Row%dTitle", r.idx)
+					metaKey := fmt.Sprintf("Row%dMeta", r.idx)
+					subKey := fmt.Sprintf("Row%dSub", r.idx)
+					bodyKey := fmt.Sprintf("Row%dBody", r.idx)
+					title := hoverCardText(titleKey)
+					meta := func() string {
+						if r.footerKey != "" {
+							return fmt.Sprintf("+%d -%d", r.added, r.deleted)
+						}
+						return hoverCardCopy(c.Locale(), metaKey)
 					}
-					sub := hoverCardCopy(locale, fmt.Sprintf("Row%dSub", r.idx))
-					body := hoverCardCopy(locale, fmt.Sprintf("Row%dBody", r.idx))
 					rowBtn := hoverCardButton(title, func() {
 						ui.Icon(icons.Must(r.icon)).Style(style.Width(16), style.Height(16), style.NoShrink(true), style.TextColor(theme.Color(r.tint)))
 						txt := ui.Text(title).Style(style.Grow(1), style.MinWidth(0), style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
@@ -362,7 +397,12 @@ func renderHoverCardHandoff(d *hoverCardDemo) {
 						// Reserve a permanent trailing indicator slot so activating a
 						// preview never shifts the timestamp or shrinks title width.
 						ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-							stamp := ui.Text(meta).Style(style.NoShrink(true), cardCaption(), style.FontFeatures("tnum"), paintutil.MutedText(theme.TokensOf()))
+							var stamp ui.Element
+							if r.footerKey != "" {
+								stamp = ui.Text(fmt.Sprintf("+%d -%d", r.added, r.deleted)).Style(style.NoShrink(true), cardCaption(), style.FontFeatures("tnum"), paintutil.MutedText(theme.TokensOf()))
+							} else {
+								stamp = ui.Text(meta).Style(style.NoShrink(true), cardCaption(), style.FontFeatures("tnum"), paintutil.MutedText(theme.TokensOf()))
+							}
 							if d.bindRowLabels != nil {
 								d.bindRowLabels(r.idx, txt, stamp)
 							}
@@ -413,30 +453,32 @@ func renderHoverCardHandoff(d *hoverCardDemo) {
 							Scope:     &d.Scope,
 							Placement: hovercard.EndStart,
 						}, func() {
-							footerText := meta
-							if r.footerKey != "" {
-								footerText = galleryText(locale, r.footerKey)
-							}
-							var status func()
-							if r.added > 0 || r.deleted > 0 {
-								counts := diffviewer.DiffCounts{
-									Added:   r.added,
-									Deleted: r.deleted,
-									Status:  diffviewer.StatsComplete,
+							hoverCardSummary(r.tint, func(locale string) hovercard.SummaryOptions {
+								footerText := hoverCardCopy(locale, metaKey)
+								if r.footerKey != "" {
+									footerText = galleryText(locale, r.footerKey)
 								}
-								status = func() {
-									diffviewer.DiffStats(counts, diffviewer.DiffStatsOptions{})
+								var status func()
+								if r.added > 0 || r.deleted > 0 {
+									counts := diffviewer.DiffCounts{
+										Added:   r.added,
+										Deleted: r.deleted,
+										Status:  diffviewer.StatsComplete,
+									}
+									status = func() {
+										diffviewer.DiffStats(counts, diffviewer.DiffStatsOptions{})
+									}
 								}
-							}
-							hoverCardSummary(r.tint, hovercard.SummaryOptions{
-								Icon:       icons.Must(r.icon),
-								Title:      prop.Str(title),
-								Subtitle:   prop.Str(sub),
-								Monospace:  true,
-								Status:     status,
-								Body:       prop.Str(body),
-								FooterIcon: icons.Must("clock"),
-								Footer:     prop.Str(footerText),
+								return hovercard.SummaryOptions{
+									Icon:       icons.Must(r.icon),
+									Title:      prop.Str(hoverCardCopy(locale, titleKey)),
+									Subtitle:   prop.Str(hoverCardCopy(locale, subKey)),
+									Monospace:  true,
+									Status:     status,
+									Body:       prop.Str(hoverCardCopy(locale, bodyKey)),
+									FooterIcon: icons.Must("clock"),
+									Footer:     prop.Str(footerText),
+								}
 							})
 						})
 					})
@@ -454,7 +496,6 @@ func renderHoverCardPlacement(d *hoverCardDemo) {
 	c := ui.Current()
 	d.ensureSeeded()
 
-	locale := c.Locale()
 	size := c.Size()
 	surface.Card(surface.CardInfo).Style(style.Width(style.Fill), style.MaxWidth(680), style.MinWidth(0), style.Padding(0), style.Gap(0)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(0), style.Align(style.Stretch)).Children(func() {
@@ -469,7 +510,7 @@ func renderHoverCardPlacement(d *hoverCardDemo) {
 					rail.Style(style.Width(148), style.NoShrink(true), style.BorderWidth(0, 1, 0, 0))
 				}
 				rail.Children(func() {
-					ui.Text(hoverCardCopy(locale, "PlaceLabel")).
+					ui.Text(hoverCardText("PlaceLabel")).
 						Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Margin(0, 4, 2, 4))
 
 					opts := []struct{ id, key string }{
@@ -486,7 +527,7 @@ func renderHoverCardPlacement(d *hoverCardDemo) {
 					}
 					list.Style(style.Width(style.Fill)).Children(func() {
 						for _, opt := range opts {
-							lbl := hoverCardCopy(locale, opt.key)
+							lbl := hoverCardText(opt.key)
 							selected := func() bool { return d.Placement.Get() == opt.id }
 							b := button.Button(lbl, button.Options{
 								Style: button.Style{Variant: button.Quiet, Selected: selected},
@@ -521,7 +562,7 @@ func renderHoverCardPlacement(d *hoverCardDemo) {
 			})
 
 			ui.Row().Style(style.Grow(1), style.MinWidth(220), style.Wrap(true), style.Gap(14), style.Padding(36, 20, 40, 20), style.Align(style.Center), style.Justify(style.Center), style.MinHeight(156)).Children(func() {
-				mBtn := d.triggerChip("manifest", hoverCardCopy(locale, "ManifestTrigger"), icons.Must("sliders-horizontal"), hoverAccent)
+				mBtn := d.triggerChip("manifest", hoverCardText("ManifestTrigger"), icons.Must("sliders-horizontal"), hoverAccent)
 				galleryWithReducedOverlay(d.Reduced, func() {
 					ui.DynamicOn(d.Placement.Get, func(placeKey string) {
 						placement := hoverCardPlacement(placeKey)
@@ -530,24 +571,26 @@ func renderHoverCardPlacement(d *hoverCardDemo) {
 							Scope:     &d.Scope,
 							Placement: placement,
 						}, func() {
-							hoverCardSummary(hoverAccent, hovercard.SummaryOptions{
-								Icon:      icons.Must("sliders-horizontal"),
-								Title:     prop.Str(hoverCardCopy(locale, "ManifestTitle")),
-								Subtitle:  prop.Str("mygo.json"),
-								Monospace: true,
-								Body:      prop.Str(hoverCardCopy(locale, "ManifestBody")),
-								Metrics: []hovercard.Metric{
-									{Value: hoverCardCopy(locale, "ManifestMetric0Val"), Label: hoverCardCopy(locale, "ManifestMetric0Label")},
-									{Value: hoverCardCopy(locale, "ManifestMetric1Val"), Label: hoverCardCopy(locale, "ManifestMetric1Label")},
-								},
-								FooterIcon: icons.Must("compass"),
-								Footer:     prop.Str(hoverCardCopy(locale, "ManifestFooter")),
+							hoverCardSummary(hoverAccent, func(locale string) hovercard.SummaryOptions {
+								return hovercard.SummaryOptions{
+									Icon:      icons.Must("sliders-horizontal"),
+									Title:     prop.Str(hoverCardCopy(locale, "ManifestTitle")),
+									Subtitle:  prop.Str("mygo.json"),
+									Monospace: true,
+									Body:      prop.Str(hoverCardCopy(locale, "ManifestBody")),
+									Metrics: []hovercard.Metric{
+										{Value: hoverCardCopy(locale, "ManifestMetric0Val"), Label: hoverCardCopy(locale, "ManifestMetric0Label")},
+										{Value: hoverCardCopy(locale, "ManifestMetric1Val"), Label: hoverCardCopy(locale, "ManifestMetric1Label")},
+									},
+									FooterIcon: icons.Must("compass"),
+									Footer:     prop.Str(hoverCardCopy(locale, "ManifestFooter")),
+								}
 							})
 						})
 					})
 				})
 
-				lBtn := d.triggerChip("verification-log", hoverCardCopy(locale, "LogTrigger"), icons.Must("scroll-text"), hoverBrand)
+				lBtn := d.triggerChip("verification-log", hoverCardText("LogTrigger"), icons.Must("scroll-text"), hoverBrand)
 				const logLineCount = 8
 				galleryWithReducedOverlay(d.Reduced, func() {
 					ui.DynamicOn(d.Placement.Get, func(placeKey string) {
@@ -558,23 +601,25 @@ func renderHoverCardPlacement(d *hoverCardDemo) {
 							Placement: placement,
 							MaxHeight: 208,
 						}, func() {
-							hoverCardSummary(hoverBrand, hovercard.SummaryOptions{
-								Icon:      icons.Must("scroll-text"),
-								Title:     prop.Str(hoverCardCopy(locale, "LogTitle")),
-								Subtitle:  prop.Str("logs/verification.log"),
-								Monospace: true,
-								Status: func() {
-									ui.Text(i18n.TextFor(locale, "codeEditorLineCount", map[string]any{"count": logLineCount})).
-										Style(cardCaption(), style.FontFeatures("tnum"), style.SingleLine(true), paintutil.MutedText(theme.TokensOf()))
-								},
-								Extra: func() {
-									ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(0.60)), style.Margin(0, 0, 2, 0))
-									for i := range logLineCount {
-										ui.Text(hoverCardCopy(locale, fmt.Sprintf("LogLine%d", i))).
-											Style(style.FontSize(12), style.LineHeight(1.5), hoverCardMono(), style.TextColor(theme.Color(hoverSecondary))).
-											Selectable()
-									}
-								},
+							hoverCardSummary(hoverBrand, func(locale string) hovercard.SummaryOptions {
+								return hovercard.SummaryOptions{
+									Icon:      icons.Must("scroll-text"),
+									Title:     prop.Str(hoverCardCopy(locale, "LogTitle")),
+									Subtitle:  prop.Str("logs/verification.log"),
+									Monospace: true,
+									Status: func() {
+										ui.Text(i18n.TextFor(locale, "codeEditorLineCount", map[string]any{"count": logLineCount})).
+											Style(cardCaption(), style.FontFeatures("tnum"), style.SingleLine(true), paintutil.MutedText(theme.TokensOf()))
+									},
+									Extra: func() {
+										ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(0.60)), style.Margin(0, 0, 2, 0))
+										for i := range logLineCount {
+											ui.Text(hoverCardCopy(locale, fmt.Sprintf("LogLine%d", i))).
+												Style(style.FontSize(12), style.LineHeight(1.5), hoverCardMono(), style.TextColor(theme.Color(hoverSecondary))).
+												Selectable()
+										}
+									},
+								}
 							})
 						})
 					})
@@ -590,12 +635,12 @@ func (s *State) hoverCardSections(index int) documentDetail {
 		d = &s.HoverCards.Modules[index]
 	}
 	d.ensureSeeded()
-	locale := s.locale
 	module := s.Browser.ModuleStageOnly
 	moduleID := s.Browser.Module
 	var feedback func()
 	if index < 2 {
 		feedback = func() {
+			c := ui.Current()
 			active := func() bool {
 				if index == 0 {
 					return d.LastOpened.Get() != ""
@@ -603,6 +648,7 @@ func (s *State) hoverCardSections(index int) documentDetail {
 				return d.Scope.IsOpen()
 			}
 			message := func() string {
+				locale := c.Locale()
 				if index == 0 {
 					if !active() {
 						return hoverCardCopy(locale, "FeedbackIdle")
@@ -661,12 +707,10 @@ func (s *State) hoverCardSections(index int) documentDetail {
 				}
 			},
 			Settings: func() {
-				c := ui.Current()
-				locale := c.Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(hoverCardCopy(locale, "Reduced"))})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: hoverCardText("Reduced")})
 					if index == 0 {
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(hoverCardCopy(locale, "Disabled"))})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: hoverCardText("Disabled")})
 					}
 				})
 			},

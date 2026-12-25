@@ -159,7 +159,7 @@ func (p *readOnlyPreview) sync(src *editor.DiffState) {
 	// The host can edit the same annotation slice between revisions.
 	p.dirty = p.dirty || len(dst.Annotations) != 0 || len(src.Annotations) != 0
 	dst.Annotations = src.Annotations
-	dst.RenderAnnotation = src.RenderAnnotation
+	dst.RenderAnnotation = next.annotation
 
 	dst.Editable = false
 	dst.HunkActions = false

@@ -34,6 +34,11 @@
       "term": "子助手",
       "en": "Subagent",
       "reason": "Chinese UI term for native subagents."
+    },
+    {
+      "term": "浸润徽标",
+      "en": "Submerged logo",
+      "reason": "Consistent Chinese UI term for the submerged logo quota pool variant instead of 淹没徽标."
     }
   ],
   "forbidden_zh_patterns": [
@@ -235,6 +240,17 @@
         {
           "bad": "紫色后台任务微标",
           "good": "紫色后台任务徽标"
+        }
+      ]
+    },
+    {
+      "id": "submerged_logo_mistranslation",
+      "pattern": "淹没徽标",
+      "reason": "Use 浸润徽标 consistently instead of 淹没徽标.",
+      "examples": [
+        {
+          "bad": "淹没徽标",
+          "good": "浸润徽标"
         }
       ]
     },

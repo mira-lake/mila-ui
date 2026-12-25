@@ -16,6 +16,7 @@ import (
 const sendButtonID = "send-button-standard"
 
 type sendButtonDemo struct {
+	locale                          string
 	Status                          *ui.Signal[int]
 	Disabled, Stopped, ReduceMotion *ui.Signal[bool]
 	Draft                           *ui.Signal[string]
@@ -27,16 +28,25 @@ type sendButtonFamily struct{ Form, Module sendButtonDemo }
 func sendButtonCopy(locale, key string) string { return galleryText(locale, "sendButton"+key) }
 
 func (d *sendButtonDemo) init(locale string) {
-	if d.Status != nil {
+	if d.Status == nil {
+		d.locale = locale
+		d.Status = ui.NewSignal(int(sendbutton.Idle))
+		d.Draft = ui.NewSignal(sendButtonCopy(locale, "Draft")).OwnedWrite()
+		d.Stopped, d.Disabled, d.ReduceMotion = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+		d.until = ui.NewSignal(time.Time{})
 		return
 	}
-	d.Status = ui.NewSignal(int(sendbutton.Idle))
-	d.Draft = ui.NewSignal(sendButtonCopy(locale, "Draft"))
-	d.Stopped, d.Disabled, d.ReduceMotion = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
-	d.until = ui.NewSignal(time.Time{})
+	if locale == "" || d.locale == locale {
+		return
+	}
+	if d.Draft.Peek() == sendButtonCopy(d.locale, "Draft") {
+		d.Draft.Set(sendButtonCopy(locale, "Draft"))
+	}
+	d.locale = locale
 }
 
 func (d *sendButtonDemo) reset(locale string) {
+	d.locale = locale
 	d.until.Set(time.Time{})
 	d.Status.Set(int(sendbutton.Idle))
 	d.Draft.Set(sendButtonCopy(locale, "Draft"))
@@ -65,7 +75,7 @@ func (d *sendButtonDemo) hint(locale string) string {
 
 func renderSendButtonComposer(d *sendButtonDemo) {
 	c := ui.Current()
-	d.init(c.Locale())
+	ui.Watch(c.Locale, func(locale, _ string) { d.init(locale) })
 	revision := ui.NewSignal(uint64(0))
 	submit := func() {
 		if d.Disabled.Peek() || d.Status.Peek() != int(sendbutton.Idle) || d.empty() {
@@ -80,7 +90,7 @@ func renderSendButtonComposer(d *sendButtonDemo) {
 	theme.WithReducedMotion(d.ReduceMotion, func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
 			ui.TextInput(d.Draft).OnChange(setFlag(d.Stopped, false)).OnSubmit(submit).
-				Placeholder(sendButtonCopy(c.Locale(), "Placeholder")).Label(sendButtonCopy(c.Locale(), "ComposerLabel")).
+				Placeholder(liveText(sendButtonCopy, "Placeholder")).Label(liveText(sendButtonCopy, "ComposerLabel")).
 				Disabled(d.Disabled).Style(style.Width(style.Fill))
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.End), style.Gap(theme.SpaceTight)).Children(func() {
 				ui.Text(func() string { return d.hint(c.Locale()) }).Role(ui.RoleStatus).
@@ -124,10 +134,9 @@ func sendButtonSizeWord(locale string, size button.Size) string {
 
 func renderSendButtonVariants(d *sendButtonDemo) {
 	c := ui.Current()
-	labels := sendButtonCopy(c.Locale(), "SendWord")
 	ui.Column().Style(style.Gap(14)).Children(func() {
 		ui.Column().Style(style.Gap(6)).Children(func() {
-			ui.Text(sendButtonCopy(c.Locale(), "Shapes")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
+			ui.Text(liveText(sendButtonCopy, "Shapes")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 				for _, shape := range []sendbutton.Shape{sendbutton.Round, sendbutton.Square} {
 					shape := shape
@@ -142,7 +151,7 @@ func renderSendButtonVariants(d *sendButtonDemo) {
 			})
 		})
 		ui.Column().Style(style.Gap(6)).Children(func() {
-			ui.Text(sendButtonCopy(c.Locale(), "Sizes")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
+			ui.Text(liveText(sendButtonCopy, "Sizes")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 				for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
 					size := size
@@ -157,28 +166,33 @@ func renderSendButtonVariants(d *sendButtonDemo) {
 			})
 		})
 		ui.Column().Style(style.Gap(6)).Children(func() {
-			ui.Text(sendButtonCopy(c.Locale(), "States")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
+			ui.Text(liveText(sendButtonCopy, "States")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 				for _, state := range []struct {
 					status sendbutton.Status
 					empty  bool
-					label  string
+					key    string
 				}{
-					{sendbutton.Idle, true, sendButtonCopy(c.Locale(), "StateEmpty")},
-					{sendbutton.Idle, false, sendButtonCopy(c.Locale(), "StateReady")},
-					{sendbutton.Submitting, false, sendButtonCopy(c.Locale(), "StateSubmitting")},
-					{sendbutton.Streaming, false, sendButtonCopy(c.Locale(), "StateStreaming")},
+					{sendbutton.Idle, true, "StateEmpty"},
+					{sendbutton.Idle, false, "StateReady"},
+					{sendbutton.Submitting, false, "StateSubmitting"},
+					{sendbutton.Streaming, false, "StateStreaming"},
 				} {
-					word := labels
+					state := state
+					wordKey := "SendWord"
 					if state.status == sendbutton.Streaming {
-						word = sendButtonCopy(c.Locale(), "StopWord")
+						wordKey = "StopWord"
+					}
+					label := func() string {
+						locale := c.Locale()
+						return sendButtonCopy(locale, state.key) + " " + sendButtonCopy(locale, wordKey)
 					}
 					sendbutton.Button(sendbutton.Options{
 						Status: func() sendbutton.Status { return state.status }, Empty: prop.Flag(state.empty),
 						Labels: sendbutton.Labels{
-							Send:       prop.Str(state.label + " " + word),
-							Stop:       prop.Str(state.label + " " + word),
-							Submitting: prop.Str(state.label + " " + word),
+							Send:       label,
+							Stop:       label,
+							Submitting: label,
 						},
 						OnSend: func() {}, OnStop: func() {},
 					})
@@ -190,11 +204,11 @@ func renderSendButtonVariants(d *sendButtonDemo) {
 
 func renderSendButtonSettings(d *sendButtonDemo) {
 	c := ui.Current()
-	d.init(c.Locale())
+	ui.Watch(c.Locale, func(locale, _ string) { d.init(locale) })
 	ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
-		checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: func() string { return sendButtonCopy(c.Locale(), "ReduceMotion") }})
-		checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return sendButtonCopy(c.Locale(), "Disabled") }})
-		button.Button(sendButtonCopy(c.Locale(), "Reset"), button.Options{
+		checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: liveText(sendButtonCopy, "ReduceMotion")})
+		checkbox.Checkbox(d.Disabled, checkbox.Options{Label: liveText(sendButtonCopy, "Disabled")})
+		button.Button(liveText(sendButtonCopy, "Reset"), button.Options{
 			Style: button.Style{Size: button.Small, Variant: button.Quiet},
 		}).OnClick(func() { d.reset(c.Locale()) })
 	})

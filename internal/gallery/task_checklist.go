@@ -114,11 +114,22 @@ func (f *taskChecklistFamily) detail(locale string, module bool) documentDetail 
 			ID:    id,
 			Title: galleryText(locale, titleKey),
 			Preview: func(_ float32) {
-				language := ui.Current().Locale()
-				spec := checklistHeader(language, narrow)
-				opts := spec.TaskChecklistOptions
+				c := ui.Current()
+				var opts checklist.TaskChecklistOptions
+				if narrow {
+					opts = checklist.TaskChecklistOptions{
+						Title:       liveGallery("checklistNarrowTitle"),
+						ShowSummary: true,
+					}
+				} else {
+					opts = checklist.TaskChecklistOptions{
+						Title:       liveGallery("checklistTitle"),
+						Description: liveGallery("checklistDescription"),
+						ShowSummary: true,
+					}
+				}
 				opts.OnAction = func(id string) { d.LastID.Set(id) }
-				items := func() []checklist.TaskChecklistItem { return checklistOptions(d, language, narrow).Items }
+				items := func() []checklist.TaskChecklistItem { return checklistOptions(d, c.Locale(), narrow).Items }
 				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(limit), style.MinWidth(0)).Children(func() {
 					galleryWithReduced(d.Reduced, func() {
 						checklist.TaskChecklist(items, opts)
@@ -127,17 +138,19 @@ func (f *taskChecklistFamily) detail(locale string, module bool) documentDetail 
 			},
 			Settings: func() {
 				c := ui.Current()
-				title := galleryText(c.Locale(), titleKey)
-				controlLabel := func(control string) string {
-					return galleryText(c.Locale(), "checklistControl", map[string]any{"control": control, "example": title})
+				controlLabel := func(key string) func() string {
+					return func() string {
+						loc := c.Locale()
+						return galleryText(loc, "checklistControl", map[string]any{"control": galleryText(loc, key), "example": galleryText(loc, titleKey)})
+					}
 				}
 				ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
 					for _, control := range []struct {
 						Key   string
 						Value *ui.Signal[bool]
 					}{{"checklistShowDetails", d.Details}, {"checklistShowActions", d.Actions}, {"checklistReduced", d.Reduced}} {
-						text := galleryText(c.Locale(), control.Key)
-						checkbox.Checkbox(control.Value, checkbox.Options{Label: prop.Str(text)}).Label(controlLabel(text))
+						control := control
+						checkbox.Checkbox(control.Value, checkbox.Options{Label: liveGallery(control.Key)}).Label(controlLabel(control.Key))
 					}
 				})
 				button.ActionGroup().Children(func() {
@@ -150,16 +163,17 @@ func (f *taskChecklistFamily) detail(locale string, module bool) documentDetail 
 						{"checklistReverse", toggleFlag(d.Reversed)},
 						{"checklistReset", func() { d.States.Set(new(initialChecklistStates())); d.LastID.Set("") }},
 					} {
-						text := galleryText(c.Locale(), change.Key)
-						button.Button(text, button.Options{Style: button.Style{Size: button.Small}}).Label(controlLabel(text)).OnClick(change.Do)
+						change := change
+						button.Button(liveGallery(change.Key), button.Options{Style: button.Style{Size: button.Small}}).Label(controlLabel(change.Key)).OnClick(change.Do)
 					}
 				})
 			},
 		}
 		stage.Feedback = func() {
-			locale := ui.Current().Locale()
+			c := ui.Current()
 			ui.Show(textDiffers(d.LastID, ""), func() {
 				ui.Text(func() string {
+					locale := c.Locale()
 					for _, item := range checklistOptions(d, locale, narrow).Items {
 						if item.ID == d.LastID.Get() {
 							return galleryText(locale, "checklistFeedback", map[string]any{"task": item.Title})

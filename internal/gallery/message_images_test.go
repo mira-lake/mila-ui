@@ -23,8 +23,16 @@ func TestMessageImagesRoutes(t *testing.T) {
 		}
 		s.Close()
 	}
+	retiredAttachmentIDs := map[string]bool{
+		"message-images-compact":    true,
+		"message-images-collected":  true,
+		"message-attachments-mixed": true,
+		"message-images-multiple":   true,
+		"message-images-overflow":   true,
+	}
 	for _, e := range Catalog() {
-		if e.Code == "SpeechBubble-06" || e.Code == "SpeechBubble-07" || e.ID == "message-images-multiple" || e.ID == "message-images-overflow" {
+		if retiredAttachmentIDs[e.ID] || e.Index == 633 || e.Index == 634 || e.Index == 711 ||
+			(e.sourceFile == "message_images.go" && e.Code != "SpeechBubble-04") {
 			t.Fatalf("content-count form remains discoverable: %s (%s)", e.Code, e.ID)
 		}
 	}
@@ -391,7 +399,7 @@ func TestMessageImagesNavigationDuringHostUpdate(t *testing.T) {
 				req := open(tc.start)
 				label := messageCopy("en", tc.action)
 				tt := releaseGalleryViewerAction(t, label, timing == "after-two-frames", d.navigation, func(actions func()) {
-					ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderMessageImagesWithStyle(&d, codeblock.CodeStyleAuto, actions) })
+					ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderMessageImagesWithStyle(&d, codeblock.CodeStyleAuto, nil, actions) })
 				}, func() {
 					switch tc.change {
 					case "replace":

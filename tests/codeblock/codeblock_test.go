@@ -621,3 +621,151 @@ func TestEmbeddedCodeBlockDiffHunkAndOLEDAdaptiveBorder(t *testing.T) {
 		t.Fatal("embedded CodeBlock lost its adaptive hairline border on pure-black OLED background")
 	}
 }
+
+func TestCodeBlockHeaderTooltipOnlyWhenTruncated(t *testing.T) {
+	title := ui.NewSignal("main.go")
+	lang := ui.NewSignal("Go")
+	width := ui.NewSignal(float32(560))
+	st := &codeblock.State{}
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20), s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+			codeblock.CodeBlock(st, "package main\nfunc main() {}\n", codeblock.Options{
+				Title:    title.Get,
+				Language: lang.Get,
+			})
+		})
+	}, testkit.WithSize(640, 240))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	hoverTip := func(target string) (ui.AccessInfo, bool) {
+		r, ok := tt.Find(target)
+		if !ok {
+			t.Fatalf("missing CodeBlock header text %q", target)
+		}
+		tt.MoveTo(r.Center())
+		tt.Advance(time.Second)
+		return tt.AccessByRole(ui.RoleTooltip, "")
+	}
+
+	if tip, ok := hoverTip("main.go"); ok {
+		t.Fatalf("untruncated CodeBlock title showed tooltip: %+v", tip)
+	}
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	if tip, ok := hoverTip("Go"); ok {
+		t.Fatalf("untruncated CodeBlock language showed tooltip: %+v", tip)
+	}
+
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	longTitle := "internal/gallery/very-long-code-block-title-example.go"
+	longLang := "ExtremelyLongCustomLanguageName"
+	title.Set(longTitle)
+	lang.Set(longLang)
+	width.Set(240)
+	tt.Frame()
+
+	if tip, ok := hoverTip(longTitle); !ok || tip.Name != longTitle {
+		t.Fatalf("truncated CodeBlock title missing tooltip: ok=%t tip=%+v", ok, tip)
+	}
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	if tip, ok := hoverTip(longLang); !ok || tip.Name != longLang {
+		t.Fatalf("truncated CodeBlock language missing tooltip: ok=%t tip=%+v", ok, tip)
+	}
+}
+
+func TestCodeBlockHiddenTitleTooltipLeavesEscapeToDialog(t *testing.T) {
+	const longTitle = "internal/services/compact-collapsible-very-long-code-block-title.go"
+	title := ui.NewSignal(longTitle)
+	open := ui.NewSignal(true)
+	var state codeblock.State
+	tt := testkit.New(t, func() {
+		ui.Dialog(open, func(panel ui.Element) {
+			panel.Style(s.Width(200)).Children(func() {
+				ui.Button("Before")
+				codeblock.CodeBlock(&state, "package main", codeblock.Options{
+					Title: title.Get, Compact: true, Collapsible: true,
+				})
+			})
+		})
+	}, testkit.WithSize(680, 360))
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	if err := tt.Focus("Before"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyTab)
+	checkTip := func(want string) {
+		t.Helper()
+		tt.Frame()
+		tt.Frame()
+		if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok != (want != "") || tip.Name != want {
+			t.Fatalf("keyboard tooltip=%q visible=%t want %q", tip.Name, ok, want)
+		}
+	}
+	checkTip(longTitle)
+	title.Set("another/" + longTitle)
+	checkTip(title.Peek())
+	title.Set("a.go")
+	checkTip("")
+	if !tt.Focused("a.go") {
+		t.Fatal("title lost focus")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if open.Peek() {
+		t.Fatal("hidden tooltip consumed first Escape above dialog")
+	}
+}
+
+func TestCodeBlockCompactCollapsibleHeaderShowsTruncatedTooltip(t *testing.T) {
+	longTitle := "internal/services/compact-collapsible-very-long-code-block-title.go"
+	width := ui.NewSignal(float32(180))
+	st := &codeblock.State{}
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20), s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+			codeblock.CodeBlock(st, "package main\nfunc main() {}\n", codeblock.Options{
+				Title:       prop.Str(longTitle),
+				Compact:     true,
+				Collapsible: true,
+			})
+		})
+	}, testkit.WithSize(680, 240))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	btn, ok := tt.AccessByRole(ui.RoleDisclosure, longTitle)
+	if !ok {
+		t.Fatalf("missing compact collapsible disclosure button for %q", longTitle)
+	}
+	tt.MoveTo(btn.Bounds.Center())
+	tt.Advance(time.Second)
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || tip.Name != longTitle {
+		t.Fatalf("truncated compact collapsible title missing tooltip: ok=%t tip=%+v", ok, tip)
+	}
+
+	tt.ClickAt(btn.Bounds.Center())
+	if !st.Collapsed() {
+		t.Fatal("click on truncated title did not collapse")
+	}
+	tt.ClickAt(btn.Bounds.Center())
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	tt.MoveTo(btn.Bounds.Center())
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("missing tooltip before widening")
+	}
+	// Widening without moving pointer hides the tooltip once the title fits.
+	width.Set(600)
+	tt.Frame()
+	tt.Frame()
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatalf("compact collapsible tooltip stayed visible after widening: %+v", tip)
+	}
+
+	// Clicking the disclosure button still toggles collapsed state cleanly.
+	tt.ClickAt(btn.Bounds.Center())
+	tt.Frame()
+	if !st.Collapsed() {
+		t.Fatal("compact collapsible disclosure button failed to toggle collapse")
+	}
+}

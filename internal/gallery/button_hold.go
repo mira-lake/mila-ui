@@ -41,14 +41,13 @@ func holdOptions(language string, id string, d *buttonExample, longer bool) (str
 }
 
 func renderHoldButton(id string, d *buttonExample) {
-	c := ui.Current()
 	index := stringIndex(holdButtonIDs, id)
 	kind := []string{"Archive", "Delete", "Duration"}[index]
 	theme.WithReducedMotion(d.Reduced, func() {
 		draw := func(longer bool) {
-			label, _, options := holdOptions(c.Locale(), id, d, longer)
-			options.ConfirmedLabel = func() string { return holdCopy(c.Locale(), kind+"Confirmed") }
-			holdbutton.Button(d.Confirmed, label, options).Disabled(d.Disabled.Get).Style(style.AlignSelf(style.Center))
+			_, _, options := holdOptions("en", id, d, longer)
+			options.ConfirmedLabel = liveText(holdCopy, kind+"Confirmed")
+			holdbutton.Button(d.Confirmed, liveText(holdCopy, kind+"Label"), options).Disabled(d.Disabled.Get).Style(style.AlignSelf(style.Center))
 		}
 		if index == 2 {
 			ui.DynamicOn(d.HoldLong.Get, draw)
@@ -90,7 +89,7 @@ func (s *State) holdButtonDetail(id string) documentDetail {
 					if index == 2 {
 						checkbox.Checkbox(d.HoldLong, checkbox.Options{Label: func() string { return holdCopy(c.Locale(), "Long") }})
 					}
-					button.Button(holdCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small}, Icon: icons.RotateCcw}).Disabled(inverted(d.Confirmed)).OnClick(setFlag(d.Confirmed, false))
+					button.Button(liveText(holdCopy, "Reset"), button.Options{Style: button.Style{Size: button.Small}, Icon: icons.RotateCcw}).Disabled(inverted(d.Confirmed)).OnClick(setFlag(d.Confirmed, false))
 				})
 			},
 			Feedback: func() {

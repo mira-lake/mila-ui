@@ -47,9 +47,9 @@ func bindSessionHints(owner ui.Element, peekActions func() []menu.ActionItem, ob
 
 func renderSessionMenu(d *menuDemo) {
 	c := ui.Current()
-	language := c.Locale()
 	const objectID = "example-session"
 	getActions, peekActions := memoMenuActions(func() []menu.ActionItem {
+		language := c.Locale()
 		result := sessionDemoItems(d)
 		for i := range result {
 			label := result[i].Label
@@ -75,8 +75,8 @@ func renderSessionMenu(d *menuDemo) {
 			ui.Icon(brands.OpenAI()).Style(s.Size(20), s.TextColor(s.Palette.TextMuted)).AccessHidden(true)
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-			ui.Text(menuCopy(language, "SessionTitle")).Style(paintutil.BodySize(theme.TokensOf()), s.FontWeight(600), s.SingleLine(true), s.MinWidth(0))
-			ui.Text(menuCopy(language, "SessionDetail")).Style(paintutil.CaptionSize(theme.TokensOf()), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
+			ui.Text(liveText(menuCopy, "SessionTitle")).Style(paintutil.BodySize(theme.TokensOf()), s.FontWeight(600), s.SingleLine(true), s.MinWidth(0))
+			ui.Text(liveText(menuCopy, "SessionDetail")).Style(paintutil.CaptionSize(theme.TokensOf()), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
 		})
 		ui.DynamicOn(func() uint64 {
 			var maxH float32
@@ -90,10 +90,10 @@ func renderSessionMenu(d *menuDemo) {
 			mode := menu.TrailingIconMode(packed & 0xff)
 			menu.ActionMenu(&d.Object, menu.ActionMenuOptions{
 				ObjectID:         prop.Str(objectID),
-				Title:            prop.Str(menuCopy(language, "SessionTitle")),
-				Detail:           prop.Str(menuCopy(language, "SessionDetail")),
+				Title:            liveText(menuCopy, "SessionTitle"),
+				Detail:           liveText(menuCopy, "SessionDetail"),
 				HeaderIcon:       brands.OpenAI,
-				TriggerLabel:     prop.Str(menuCopy(language, "SessionTrigger")),
+				TriggerLabel:     liveText(menuCopy, "SessionTrigger"),
 				MaxHeight:        maxH,
 				TrailingIconMode: mode,
 				Actions:          getActions,

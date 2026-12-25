@@ -75,11 +75,12 @@ func (k pieDemoKey) snapshot() chart.PieChartSnapshot {
 	return pieFixture(k.Update, k.Missing, k.Zero, k.Reversed)
 }
 
-func (d *pieChartDemo) options(index int, language string) chart.PieChartOptions {
-	o := chart.PieChartOptions{Label: prop.Str(pieCopy(language, "ChartLabel")), Description: prop.Str(pieCopy(language, "Keys")), Unit: prop.Str("kToken"), Height: 260, Donut: index > 0, ShowTotal: index >= 2, CenterLabel: prop.Str(pieCopy(language, "VisibleTotal")), Loading: d.loading, Error: func() string { return d.failure(language) }, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
+func (d *pieChartDemo) options(index int) chart.PieChartOptions {
+	c := ui.Current()
+	o := chart.PieChartOptions{Label: liveText(pieCopy, "ChartLabel"), Description: liveText(pieCopy, "Keys"), Unit: prop.Str("kToken"), Height: 260, Donut: index > 0, ShowTotal: index >= 2, CenterLabel: liveText(pieCopy, "VisibleTotal"), Loading: d.loading, Error: func() string { return d.failure(c.Locale()) }, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
 
 	if index == 3 {
-		o.Description = prop.Str(pieCopy(language, "LinkKeys"))
+		o.Description = liveText(pieCopy, "LinkKeys")
 		// The ring owns inspection. The breakdown below reports the filter.
 		o.HideReadout = true
 		o.SelectedID = d.SelectedID.Get
@@ -95,9 +96,9 @@ func (d *pieChartDemo) options(index int, language string) chart.PieChartOptions
 }
 
 func renderPieChart(index int, d *pieChartDemo, compact bool) {
+	c := ui.Current()
 	d.init()
-	language := ui.Current().Locale()
-	readers.WatchAny(func() any { return d.fixtureKey(language) }, func(next, _ any) {
+	readers.WatchAny(func() any { return d.fixtureKey(c.Locale()) }, func(next, _ any) {
 		k := next.(pieDemoKey)
 		snapshot := k.snapshot()
 		if err := d.Chart.Replace(snapshot); err != nil {
@@ -112,7 +113,7 @@ func renderPieChart(index int, d *pieChartDemo, compact bool) {
 			}
 		}
 	})
-	o := d.options(index, language)
+	o := d.options(index)
 	if compact {
 		o.Label, o.Description = nil, nil
 		o.Height, o.HideLegend, o.HideReadout = 96, true, true
@@ -144,7 +145,7 @@ func renderPieChart(index int, d *pieChartDemo, compact bool) {
 		galleryWithReduced(d.Reduced, mountChart, style.Width(style.Fill), style.MinWidth(0))
 	}
 	if index == 3 && !compact {
-		ui.Show(func() bool { return !d.empty() }, func() { d.details(language) })
+		ui.Show(func() bool { return !d.empty() }, func() { d.details() })
 	}
 }
 
@@ -186,7 +187,7 @@ func pieDetailMinWidth(typ theme.TypographyTokens) float32 { return 9.5 * typ.Bo
 // responsive to the window font and language even during that state.
 func (d *pieChartDemo) previewFlow(index int) func(*ui.Context, float32, theme.TypographyTokens) chartPreviewFlow {
 	return func(c *ui.Context, width float32, typ theme.TypographyTokens) chartPreviewFlow {
-		o := d.options(index, c.Locale())
+		o := d.options(index)
 		caption := style.Of(style.Font(typ.UIFont), style.FontSize(typ.Caption))
 		flow := chartPreviewFlow{height: c.ShapeText(o.Description(), caption, width).Height}
 
@@ -212,20 +213,21 @@ func (d *pieChartDemo) previewFlow(index int) func(*ui.Context, float32, theme.T
 	}
 }
 
-func (d *pieChartDemo) details(language string) {
-	title := pieCopy(language, "Details")
+func (d *pieChartDemo) details() {
+	c := ui.Current()
+	title := liveText(pieCopy, "Details")
 	tokens := theme.TokensOf()
 	body := paintutil.BodySize(tokens)
 	ui.Column().Style(style.Width(style.Fill)).Role(ui.RoleGroup).Label(title).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
 			ui.Text(title).Style(body, style.FontWeight(600), style.Grow(1))
-			button.Button(pieCopy(language, "Clear"), button.Options{Style: button.Style{
+			button.Button(liveText(pieCopy, "Clear"), button.Options{Style: button.Style{
 				Size: button.Small, Variant: button.Neutral,
 			}}).Disabled(func() bool { return d.Disabled.Get() || d.SelectedID.Get() == "" }).Description(title).OnClick(setText(d.SelectedID, ""))
 		})
 		var curItems []chart.PieChartItem
 		itemsVer := memoVersion(func() bool {
-			curItems = d.fixtureKey(language).snapshot().Items
+			curItems = d.fixtureKey(c.Locale()).snapshot().Items
 			return true
 		})
 		type details struct {
@@ -235,7 +237,7 @@ func (d *pieChartDemo) details(language string) {
 		var curSnap *details
 		snapVer := memoVersion(func() bool {
 			itemsVer.Get()
-			rows := pieDetailRows(curItems, d.slots, d.SelectedID.Get(), language)
+			rows := pieDetailRows(curItems, d.slots, d.SelectedID.Get(), c.Locale())
 			view := &details{ids: make([]string, len(rows)), rows: make(map[string]pieDetailRow, len(rows))}
 			for i, row := range rows {
 				view.ids[i], view.rows[row.id] = row.id, row
@@ -264,7 +266,7 @@ func (d *pieChartDemo) details(language string) {
 					return row().color(tokens.Get())
 				})).AccessHidden(true)
 				ui.Show(func() bool { return d.SelectedID.Get() == id }, func() {
-					ui.Text(pieCopy(language, "Filtered")).Role(ui.RoleStatus).Style(paintutil.SecondaryCaption(tokens))
+					ui.Text(liveText(pieCopy, "Filtered")).Role(ui.RoleStatus).Style(paintutil.SecondaryCaption(tokens))
 				})
 				ui.Text(func() string { return row().label }).Style(body, style.Grow(1))
 				ui.Text(func() string { return row().value }).Style(body, style.FontFeatures("tnum"), paintutil.SecondaryText(tokens))
@@ -298,14 +300,13 @@ func (s *State) pieChartSections(index int) documentDetail {
 				build: func() { renderPieChart(index, d, false) },
 			}),
 			Settings: func() {
-				lang := ui.Current().Locale()
 				d.controls(func() {
 					if index == 2 {
-						checkbox.Checkbox(d.HideReadout, checkbox.Options{Label: prop.Str(pieCopy(lang, "HideReadout"))})
+						checkbox.Checkbox(d.HideReadout, checkbox.Options{Label: liveText(pieCopy, "HideReadout")})
 					}
-					checkbox.Checkbox(d.Missing, checkbox.Options{Label: prop.Str(lineCopy(lang, "Missing"))})
-					checkbox.Checkbox(d.Zero, checkbox.Options{Label: prop.Str(areaCopy(lang, "Zero"))})
-					checkbox.Checkbox(d.Reversed, checkbox.Options{Label: prop.Str(barCopy(lang, "Reverse"))})
+					checkbox.Checkbox(d.Missing, checkbox.Options{Label: liveText(lineCopy, "Missing")})
+					checkbox.Checkbox(d.Zero, checkbox.Options{Label: liveText(areaCopy, "Zero")})
+					checkbox.Checkbox(d.Reversed, checkbox.Options{Label: liveText(barCopy, "Reverse")})
 				}, nil)
 			},
 		}},

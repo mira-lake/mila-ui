@@ -98,7 +98,7 @@ func (p toolPlanSteps) render() {
 		default:
 			mark, label = icons.CircleHelp(), "callStateUnknown"
 		}
-		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Start)).Label(step.Text + " · " + galleryText(c.Locale(), label)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Start)).Label(func() string { return step.Text + " · " + galleryText(c.Locale(), label) }).Children(func() {
 			ui.Icon(mark).Style(s.Width(13), s.Height(13), s.NoShrink(true), s.TextColor(s.Palette.TextMuted)).Style(s.Margin(2, 0, 0, 0)).AccessHidden(true)
 			ui.Text(step.Text).Style(s.FontSize(13), s.MinWidth(0))
 		})
