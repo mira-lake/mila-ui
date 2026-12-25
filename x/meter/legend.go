@@ -84,7 +84,7 @@ func (v usageLegendView) unavailFn() func() bool {
 }
 
 func (v usageLegendView) mount(layout legendLayout, read func() legendRows) {
-	rows := ui.NewMemoFunc(func() *legendRows { r := read(); return &r }, nil)
+	rows := readers.MemoFunc(func() *legendRows { r := read(); return &r }, nil)
 
 	var group ui.Element
 	if layout == quantityLegend {
@@ -95,7 +95,7 @@ func (v usageLegendView) mount(layout legendLayout, read func() legendRows) {
 	group.Style(s.Width(s.Fill), s.MinWidth(0)).FocusGroup(ui.Horizontal | ui.Vertical).OnKey(v.ic.escape(v.unavailFn()))
 	group.Children(func() {
 		forMeterRows(func() []string { return rows.Get().keys }, func(k string) {
-			entry := ui.NewMemoFunc(func() *legendEntry {
+			entry := readers.MemoFunc(func() *legendEntry {
 				e := rows.Get().byKey[k]
 				return &e
 			}, func(a, b *legendEntry) bool { return *a == *b })
@@ -192,7 +192,9 @@ func legendMark(key metercore.ItemKey, color func() s.Color, tokens ui.Reader[*t
 	mark := paintutil.LegendMark(tokens, 7, 7, nil)
 	mark.Draw(func(p *ui.Painter, r ui.Rect) {
 		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-		usageReservePaint(p, r, paintutil.PainterColor(p, tok, readers.UntrackValue(color)), paintutil.PainterColor(p, tok, tok.Surface.Subtle), 2)
+		var col s.Color
+		readers.Untrack(func() { col = color() })
+		usageReservePaint(p, r, paintutil.PainterColor(p, tok, col), paintutil.PainterColor(p, tok, tok.Surface.Subtle), 2)
 	})
 	type reserveMarkSnap struct {
 		col   s.Color
@@ -226,14 +228,23 @@ type rowTransition struct {
 // Both opacities run on the same clock. Keep independent endpoints so a
 // direct move between two rows can dim one while its background fades out.
 type rowFade struct {
-	transition *ui.Signal[rowTransition]
+	transition rowTransition
+	rev        *ui.Signal[uint64]
 	progress   *ui.Animated
+}
+
+func (f *rowFade) setTransition(next rowTransition) {
+	if f.transition == next {
+		return
+	}
+	f.transition = next
+	f.rev.Set(f.rev.Peek() + 1)
 }
 
 func watchRowFade(alive *bool, syncDis func() bool, read func() rowHighlight) *rowFade {
 	f := &rowFade{
-		transition: ui.NewSignal(rowTransition{}).OwnedWrite(),
-		progress:   ui.NewAnimated(1, ui.Animation{Duration: usageHoverDuration}),
+		rev:      ui.NewSignal[uint64](0).OwnedWrite(),
+		progress: ui.NewAnimated(1, ui.Animation{Duration: usageHoverDuration}),
 	}
 	ui.OnCleanup(f.progress.Stop)
 	first := true
@@ -264,11 +275,12 @@ func watchRowFade(alive *bool, syncDis func() bool, read func() rowHighlight) *r
 		instant := bits&(1<<2) != 0 || (syncDis != nil && syncDis())
 		if first || instant {
 			first = false
-			f.transition.Set(rowTransition{from: target, to: target})
+			f.setTransition(rowTransition{from: target, to: target})
 			paintutil.Snap(f.progress, 1)
-		} else if target != f.transition.Peek().to {
-			from := ui.Untrack(func() rowOpacity { return f.current() })
-			f.transition.Set(rowTransition{from: from, to: target})
+		} else if target != f.transition.to {
+			var from rowOpacity
+			readers.Untrack(func() { from = f.current() })
+			f.setTransition(rowTransition{from: from, to: target})
 			paintutil.Snap(f.progress, 0)
 			f.progress.Set(1)
 		}
@@ -277,7 +289,8 @@ func watchRowFade(alive *bool, syncDis func() bool, read func() rowHighlight) *r
 }
 
 func (f *rowFade) current() rowOpacity {
-	t, p := f.transition.Get(), f.progress.Get()
+	f.rev.Get()
+	t, p := f.transition, f.progress.Get()
 	return rowOpacity{
 		dim:        t.from.dim*(1-p) + t.to.dim*p,
 		background: t.from.background*(1-p) + t.to.background*p,

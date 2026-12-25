@@ -92,7 +92,7 @@ func (v *view) header() {
 					return !v.autoSave() && (!o.HideSaveWhenClean || v.Dirty())
 				}, func() { v.saveButton() })
 			}
-			ui.DynamicOn(func() bool {
+			mount.KeyedBool(func() bool {
 				w := size.Get().Width
 				return o.CompactModeToggle || o.Leading != nil && w > 0 && w < compactModeToggleWidth
 			}, func(compact bool) { v.modeSwitch(compact) })
@@ -107,12 +107,13 @@ func (v *view) saveButton() {
 	canSave := func() bool { return !v.readOnly() && v.Dirty() }
 	label := v.label("Save")
 	tip := func() string { return label() + " (" + shortcutHint("⌘S", "Ctrl+S") + ")" }
-	ui.DynamicOn(func() button.Variant {
+	mount.KeyedInt(func() int {
 		if canSave() {
-			return button.Primary
+			return int(button.Primary)
 		}
-		return button.Quiet
-	}, func(variant button.Variant) {
+		return int(button.Quiet)
+	}, func(raw int) {
+		variant := button.Variant(raw)
 		b := button.IconButton(label, icons.Save(), button.Style{
 			Variant: variant,
 			Size:    button.Compact,
@@ -263,8 +264,10 @@ func (v *view) modeSwitch(compact bool) {
 		})
 		return
 	}
-	ui.DynamicOn(func() uint64 { v.revisionSignal().Get(); return v.generation }, func(owner uint64) {
-		selected := ui.NewSignal(string(readers.UntrackValue(func() Mode { return v.Mode() })))
+	mount.KeyedUint64(func() uint64 { v.revisionSignal().Get(); return v.generation }, func(owner uint64) {
+		var initMode Mode
+		readers.Untrack(func() { initMode = v.Mode() })
+		selected := ui.NewSignal(string(initMode))
 		readers.WatchString(func() string { return string(v.Mode()) }, func(m, _ string) { selected.Set(m) })
 		segmented.Segmented(selected, func() []segmented.SegmentOption {
 			return []segmented.SegmentOption{

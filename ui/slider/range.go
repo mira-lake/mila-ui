@@ -319,7 +319,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 
 					knob.Label(ui.NewMemo(func() string {
 						return slidercore.RangeKnobLabel(prop.ReadText(o.Label), idx)
-					}))
+					}).Get)
 
 					knob.Style(
 						s.Position(s.Absolute),

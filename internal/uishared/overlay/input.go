@@ -150,17 +150,18 @@ func ApplySearchRowFocus(row ui.Element, radius float32) ui.Element {
 	})
 
 	paintInit := false
-	readers.WatchFunc(func() searchRowFocusSnap {
-		foc := row.FocusWithin()
-		tok := tokReader.Get()
-		return searchRowFocusSnap{focused: foc, tok: tok}
-	}, func(next, _ searchRowFocusSnap) {
-		snap = next
+	var nextSnap, prevSnap searchRowFocusSnap
+	readers.Watch(func() bool {
+		nextSnap = searchRowFocusSnap{focused: row.FocusWithin(), tok: tokReader.Get()}
+		return paintInit && nextSnap == prevSnap
+	}, func() {
+		snap = nextSnap
+		prevSnap = nextSnap
 		if paintInit {
 			cue.Repaint()
 		}
 		paintInit = true
-	}, func(a, b searchRowFocusSnap) bool { return a == b })
+	})
 
 	return row
 }

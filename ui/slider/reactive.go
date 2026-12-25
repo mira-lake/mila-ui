@@ -36,7 +36,7 @@ func observeControlDisabled(el ui.Element) (ui.Reader[bool], func() bool) {
 
 func bindPropLabel(el ui.Element, label prop.Text) {
 	if label != nil {
-		el.Label(ui.NewMemo(label))
+		el.Label(ui.NewMemo(label).Get)
 	}
 }
 

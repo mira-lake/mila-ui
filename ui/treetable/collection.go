@@ -286,7 +286,7 @@ func mountCollectionView(
 					mountEmpty()
 				case o.Empty != nil:
 					showEmpty := ui.NewMemo(func() bool { return o.Empty() })
-					ui.Show(showEmpty, mountEmpty)
+					ui.Show(showEmpty.Get, mountEmpty)
 					ui.Show(func() bool { return !showEmpty.Get() }, mountTree)
 				default:
 					mountTree()

@@ -329,7 +329,9 @@ func buildPopupInternal(
 				nested    bool
 				hasHeader bool
 			}
-			contentLayoutMemo := readers.MemoFunc(func() panelContentLayout {
+			var curLayout panelContentLayout
+			var hasLayout bool
+			contentLayoutVer := readers.VersionMemo(func() bool {
 				_ = c.Locale()
 				_ = c.Zoom()
 				tok := panelTokens.Get()
@@ -346,18 +348,25 @@ func buildPopupInternal(
 				if reqW > 0 {
 					minFloor = menucore.CommandMinPanelWidth(rootPrefixW, menuHasLeadingSlot(groups))
 				}
-				return panelContentLayout{
+				next := panelContentLayout{
 					reqW:      reqW,
 					minFloor:  minFloor,
 					nested:    reqW > 0 && menuHasChildren(groups),
 					hasHeader: hasHeaderID || hasTitle || hasDetail,
 				}
-			}, func(a, b panelContentLayout) bool { return a == b })
+				if !hasLayout || next != curLayout {
+					curLayout = next
+					hasLayout = true
+					return true
+				}
+				return false
+			})
 
 			panel.Style(s.Dynamic(func() s.Attr {
 				tok := panelTokens.Get()
 				sz := sizeReader.Get()
-				cl := contentLayoutMemo.Get()
+				contentLayoutVer.Get()
+				cl := curLayout
 				pl := o.Placement
 				reqH := o.MaxHeight
 				if !(reqH > 0) {
@@ -496,14 +505,14 @@ func buildPopupInternal(
 				scratch := &menucore.SearchScratch{}
 				ui.OnCleanup(func() { scratch.Reset() })
 
-				level := ui.NewMemo(func() *menuLevelSnapshot {
+				level := readers.MemoFunc(func() *menuLevelSnapshot {
 					gs, source, _ := env.resolveLiveLevel(true)
 					q := ""
 					if queryReader != nil && hasSearch.Get() {
 						q = kernelbase.NormalizeQuery(queryReader.Get())
 					}
 					return buildMenuLevel(gs, source, scratch, q, menuPrefixWidth(c, levelTokens.Get(), gs))
-				})
+				}, func(a, b *menuLevelSnapshot) bool { return a == b })
 
 				ui.Show(func() bool { return level.Get().noMatches }, func() {
 					ui.Text(func() string {
@@ -517,8 +526,8 @@ func buildPopupInternal(
 				mountRows(func() []rowSlot { return level.Get().groups.order }, func(gs rowSlot) {
 					group := func() menuGroupData { return level.Get().groups.data[gs] }
 					groupBox := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2))
-					headerReader := readers.Func[groupHeaderSnap](func() groupHeaderSnap { return group().header })
-					ui.Watch(func() string { return headerReader.Get().label }, func(lbl, _ string) {
+					readHeader := func() groupHeaderSnap { return group().header }
+					ui.Watch(func() string { return readHeader().label }, func(lbl, _ string) {
 						if !groupBox.Valid() {
 							return
 						}
@@ -531,7 +540,7 @@ func buildPopupInternal(
 
 					groupBox.Children(func() {
 						ui.Show(func() bool { return group().separator }, menuSeparator)
-						renderMenuGroupHeader(parts, levelTokens, headerReader, func() {
+						renderMenuGroupHeader(parts, levelTokens, readHeader, func() {
 							env.dispatchGroupAction(gs.key)
 						}, initial)
 
@@ -559,7 +568,7 @@ func buildPopupInternal(
 							kbGuard.watchItem(item)
 							pressedSig := ui.NewSignal(false).OwnedWrite()
 
-							renderSnap := ui.NewMemoFunc(func() *entryRenderSnap {
+							renderSnap := readers.MemoFunc(func() *entryRenderSnap {
 								snapshot := level.Get()
 								d := snapshot.groups.data[gs].items.data[sl]
 								return &entryRenderSnap{
@@ -795,7 +804,7 @@ func menuHeader(
 	readDetail func() string,
 	readIcon func() *ui.SVG,
 ) {
-	iconMemo := ui.NewMemo(readIcon)
+	iconMemo := readers.MemoFunc(readIcon, func(a, b *ui.SVG) bool { return a == b })
 	ui.Show(func() bool {
 		return readTitle() != "" || readDetail() != ""
 	}, func() {

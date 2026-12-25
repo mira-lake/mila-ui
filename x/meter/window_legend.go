@@ -255,10 +255,14 @@ func mountContextWindowInfoBlock(
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowThreshold", map[string]any{"percent": metercore.FormatThresholdPercent(th)})
 	})
-	capMemo := ui.NewMemo(func() windowCaption {
+	var curCap windowCaption
+	var hasCap bool
+	capVer := readers.VersionMemo(func() bool {
 		loc := i18n.ResolveLocaleIn(c)
 		snap := readSnap()
 		res := planMemo.Get()
+		var next windowCaption
+		var matched bool
 		if act := activeKeyMemo.Get(); act.ok {
 			for _, item := range res.plan.Items {
 				if item.Key != act.key {
@@ -272,25 +276,36 @@ func mountContextWindowInfoBlock(
 					}
 				}
 				amt := metercore.FormatContextUsageAmount(value)
-				return windowCaption{
+				next = windowCaption{
 					full:   metercore.JoinNonEmpty(" · ", item.Label, amt),
 					lead:   item.Label,
 					amount: amt,
 				}
+				matched = true
+				break
 			}
 		}
-		idle := i18n.TextFor(loc, "windowCellUnknown", nil)
-		if winCore := toCoreAmount(snap.Window); metercore.AmountValid(winCore) && winCore.Amount > 0 {
-			idle = i18n.TextFor(loc, "windowCell", map[string]any{
-				"amount": metercore.FormatContextUsageAmount(metercore.Amount{Known: true, Amount: winCore.Amount / metercore.WindowCells}),
-			})
+		if !matched {
+			idle := i18n.TextFor(loc, "windowCellUnknown", nil)
+			if winCore := toCoreAmount(snap.Window); metercore.AmountValid(winCore) && winCore.Amount > 0 {
+				idle = i18n.TextFor(loc, "windowCell", map[string]any{
+					"amount": metercore.FormatContextUsageAmount(metercore.Amount{Known: true, Amount: winCore.Amount / metercore.WindowCells}),
+				})
+			}
+			next = windowCaption{full: idle, lead: idle}
 		}
-		return windowCaption{full: idle, lead: idle}
+		if !hasCap || next != curCap {
+			curCap = next
+			hasCap = true
+			return true
+		}
+		return false
 	})
+	readCap := func() windowCaption { capVer.Get(); return curCap }
 
 	// A disclosure exposes its own description instead of its child text.
 	if trigger.Valid() {
-		trigger.Description(func() string { return metercore.JoinNonEmpty(" · ", threshold.Get(), capMemo.Get().full) })
+		trigger.Description(func() string { return metercore.JoinNonEmpty(" · ", threshold.Get(), readCap().full) })
 	}
 
 	mountCaption := func(grow bool) {
@@ -298,7 +313,7 @@ func mountContextWindowInfoBlock(
 		if grow {
 			widthAttr = s.Grow(1)
 		}
-		ui.Row().Role(ui.RoleText).Label(func() string { return capMemo.Get().full }).Style(
+		ui.Row().Role(ui.RoleText).Label(func() string { return readCap().full }).Style(
 			widthAttr,
 			s.MinWidth(0),
 			s.MinHeight(func() s.Length { return s.Px(lineHeight()) }),
@@ -306,11 +321,11 @@ func mountContextWindowInfoBlock(
 			s.Gap(theme.SpaceMicro),
 			s.Overflow(s.ClipX),
 		).Children(func() {
-			ui.Text(func() string { return capMemo.Get().lead }).Style(
+			ui.Text(func() string { return readCap().lead }).Style(
 				s.MinWidth(0),
 				s.Shrink(1),
 				textStyle,
-			).Hidden(func() bool { return capMemo.Get().lead == "" }).AccessHidden(true)
+			).Hidden(func() bool { return readCap().lead == "" }).AccessHidden(true)
 
 			ui.Box().Style(
 				s.Width(2),
@@ -319,16 +334,16 @@ func mountContextWindowInfoBlock(
 				s.NoShrink(true),
 				s.Background(func() s.Color { return tokens.Get().Text.Tertiary }),
 			).Hidden(func() bool {
-				cap := capMemo.Get()
+				cap := readCap()
 				return cap.lead == "" || cap.amount == ""
 			}).AccessHidden(true)
 
-			ui.Text(func() string { return capMemo.Get().amount }).Style(
+			ui.Text(func() string { return readCap().amount }).Style(
 				s.MinWidth(0),
 				s.MaxWidth(s.Fill),
 				s.NoShrink(true),
 				textStyle,
-			).Hidden(func() bool { return capMemo.Get().amount == "" }).AccessHidden(true)
+			).Hidden(func() bool { return readCap().amount == "" }).AccessHidden(true)
 		})
 	}
 

@@ -178,7 +178,7 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 	reducedReader := motion.Reduced()
 
 	var optGen uint64
-	optTable := ui.NewMemoFunc(func() *optionLookup {
+	optTable := readers.MemoFunc(func() *optionLookup {
 		list := options.Static
 		if options.Live != nil {
 			list = options.Live()
@@ -188,7 +188,7 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 	}, optionLookupEqual)
 
 	optionOrder := readers.MemoFunc(func() []string { return optTable.Get().order }, slices.Equal)
-	measureInputMemo := ui.NewMemoFunc(func() *measureInput {
+	measureInputMemo := readers.MemoFunc(func() *measureInput {
 		return buildMeasureInput(optTable.Get().list, o.Vertical, o.Block)
 	}, measureInputEqual)
 
@@ -249,7 +249,7 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 		})
 	}
 
-	measureStyleMemo := ui.NewMemoFunc(func() *segmentedMeasureStyle {
+	measureStyleMemo := readers.MemoFunc(func() *segmentedMeasureStyle {
 		tok := tokens.Get()
 		padding, fontSize := segmentedItemMetrics(*tok, o.Size)
 		family := ""
@@ -274,9 +274,9 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 		}
 	}, segmentedMeasureStyleEqual)
 
-	metricsMemo := ui.NewMemo(func() *segmentedMetrics {
+	metricsMemo := readers.MemoFunc(func() *segmentedMetrics {
 		return computeSegmentedMetrics(c, measureStyleMemo.Get(), measureInputMemo.Get())
-	})
+	}, func(a, b *segmentedMetrics) bool { return a == b })
 
 	planOpts := segmentedPlanOptions{
 		size:     o.Size,
@@ -286,7 +286,7 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 		iconOnly: o.IconOnly,
 	}
 	groupSize := group.Size()
-	layoutPlanMemo := ui.NewMemoFunc(func() *segmentedLayoutPlan {
+	layoutPlanMemo := readers.MemoFunc(func() *segmentedLayoutPlan {
 		gw := groupSize.Get().Width
 		availW := float32(0)
 		if gw > 0 {
@@ -368,7 +368,7 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 		)
 
 		choices.Children(func() {
-			ui.For(optionOrder.Get, func(id string) string { return id }, func(id string) {
+			mount.ForStrings(optionOrder.Get, func(id string) {
 				mount.KeyedAny(func() any {
 					opt, _, ok := optTable.Get().lookup(id)
 					if !ok || !opt.hasMenu() {
@@ -425,7 +425,7 @@ func handleSegmentedKey(
 	k ui.KeyEvent,
 	o Options,
 	selection segmentSelection,
-	optTable *ui.Memo[*optionLookup],
+	optTable ui.Reader[*optionLookup],
 	radios map[string]ui.Element,
 	dirReader ui.Reader[ui.Direction],
 	groupDisabled ui.Reader[bool],

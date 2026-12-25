@@ -178,12 +178,22 @@ func (card *detail) groups() {
 	groups := readers.MemoFunc(func() *occurrenceTable {
 		return occurrences(resolvedGroups(i18n.ResolveLocaleIn(card.c), card.pool.Get()), nil)
 	}, sameOccurrenceTable)
-	thresholds := readers.MemoFunc(func() [2]float64 {
+	var curThresholds [2]float64
+	var hasThresholds bool
+	thresholdsVer := readers.VersionMemo(func() bool {
 		p := card.pool.Get()
-		return [2]float64{p.WarnAt, p.DangerAt}
-	}, func(a, b [2]float64) bool {
-		return equalNumber(a[0], b[0]) && equalNumber(a[1], b[1])
+		next := [2]float64{p.WarnAt, p.DangerAt}
+		if !hasThresholds || !equalNumber(curThresholds[0], next[0]) || !equalNumber(curThresholds[1], next[1]) {
+			curThresholds = next
+			hasThresholds = true
+			return true
+		}
+		return false
 	})
+	thresholds := func() [2]float64 {
+		thresholdsVer.Get()
+		return curThresholds
+	}
 	resets := card.resetClock(groups)
 	tokens := card.host.tokens
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(13)).Children(func() {
@@ -224,10 +234,10 @@ func (card *detail) groups() {
 	})
 }
 
-func (card *detail) window(key string, resets ui.Reader[resetClock], thresholds ui.Reader[[2]float64], win func() Window) {
+func (card *detail) window(key string, resets func() resetClock, thresholds func() [2]float64, win func() Window) {
 	tokens := card.host.tokens
 	data := readers.MemoFunc(func() *reading {
-		th := thresholds.Get()
+		th := thresholds()
 		value := projectReading(i18n.ResolveLocaleIn(card.c), th[0], th[1], win(), card.mode())
 		return &value
 	}, func(a, b *reading) bool { return *a == *b })

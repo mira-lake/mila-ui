@@ -49,7 +49,9 @@ func UntrackValue[T any](fn func() T) T {
 	return out
 }
 
-func versionMemo(update func() bool) *ui.Memo[uint64] {
+// VersionMemo wraps a stateful change detector on a single shared
+// ui.Memo[uint64], advancing the version whenever update reports a change.
+func VersionMemo(update func() bool) *ui.Memo[uint64] {
 	var ver uint64
 	return ui.NewMemo(func() uint64 {
 		if update() {
@@ -58,6 +60,8 @@ func versionMemo(update func() bool) *ui.Memo[uint64] {
 		return ver
 	})
 }
+
+func equalComparable[T comparable](a, b T) bool { return a == b }
 
 type memoCell[T any] struct {
 	m   *ui.Memo[uint64]
@@ -78,24 +82,14 @@ func (c *memoCell[T]) Peek() T {
 // Memo caches a comparable computed value on a single shared ui.Memo[uint64]
 // so distinct struct or slice types do not stencil reactive.Memo[T].
 func Memo[T comparable](fn func() T) ui.Reader[T] {
-	c := &memoCell[T]{}
-	c.m = versionMemo(func() bool {
-		next := fn()
-		if !c.has || next != c.cur {
-			c.cur = next
-			c.has = true
-			return true
-		}
-		return false
-	})
-	return c
+	return MemoFunc(fn, equalComparable[T])
 }
 
 // MemoFunc caches a computed value with an optional equality predicate on a
 // single shared ui.Memo[uint64]. A nil equal notifies on every recomputation.
 func MemoFunc[T any](fn func() T, equal func(a, b T) bool) ui.Reader[T] {
 	c := &memoCell[T]{}
-	c.m = versionMemo(func() bool {
+	c.m = VersionMemo(func() bool {
 		next := fn()
 		if !c.has || equal == nil || !equal(c.cur, next) {
 			c.cur = next

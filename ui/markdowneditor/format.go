@@ -115,7 +115,7 @@ func shortcut(mac, other string, mods ui.Modifiers, key ui.Key) *menu.MenuShortc
 }
 
 func (v *view) formatTools(doc *richtext.Document) {
-	summary := ui.NewMemoFunc(func() *formatSummary {
+	summary := readers.MemoFunc(func() *formatSummary {
 		current := summarize(doc.Formatting())
 		return &current
 	}, func(a, b *formatSummary) bool { return *a == *b })

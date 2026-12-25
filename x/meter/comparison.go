@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,7 +23,9 @@ func comparisonBar(value, scale func() float64, o CapacityBarOptions) ui.Element
 	if o.Size != CapacityBarCompact {
 		geom = metercore.CapacityBarGeometry{Track: 12, Lane: 24, Mark: metercore.MarkHeight(12)}
 	}
-	reading := ui.NewMemo(func() comparisonReading {
+	var curReading comparisonReading
+	var hasReading bool
+	readingVer := readers.VersionMemo(func() bool {
 		v, high := value(), scale()
 		ratio, known := metercore.CapacityRatio(v, high, prop.ReadBool(o.Unknown))
 		r := comparisonReading{share: float32(metercore.Clamp01(ratio)), color: readColorOrZero(o.Color)}
@@ -32,7 +35,12 @@ func comparisonBar(value, scale func() float64, o CapacityBarOptions) ui.Element
 		if o.Reference != nil {
 			r.reference.share, r.reference.ok = metercore.ReferenceRatio(o.Reference(), high)
 		}
-		return r
+		if !hasReading || r != curReading {
+			curReading = r
+			hasReading = true
+			return true
+		}
+		return false
 	})
 	label := ui.NewMemo(func() string {
 		v := value()
@@ -44,13 +52,15 @@ func comparisonBar(value, scale func() float64, o CapacityBarOptions) ui.Element
 	return root.Children(func() {
 		canvas := ui.Box().Style(paintutil.CanvasStyle).IgnoreInput(true).AccessHidden(true)
 		tokens := paintutil.ObserveThemeOn(canvas, func(p *ui.Painter, area ui.Rect, tok *theme.Tokens) {
-			paintComparison(p, area, geom, reading.Peek(), tok)
+			readingVer.Peek()
+			paintComparison(p, area, geom, curReading, tok)
 		})
 		paintutil.RepaintOn(func() any {
+			readingVer.Get()
 			return struct {
 				comparisonReading
 				stamp uint64
-			}{reading.Get(), paintutil.TokenStamp(tokens.Get())}
+			}{curReading, paintutil.TokenStamp(tokens.Get())}
 		}, canvas)
 	})
 }
