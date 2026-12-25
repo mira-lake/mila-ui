@@ -192,7 +192,7 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			xs, diverging = x, div
 			still := guard.still()
 			before := paint.core.Started
-			paint.prepare(c.Now(), s, x, y, base, o.Kind, curve, still)
+			paint.prepare(start.sample(c.Now()), s, x, y, base, o.Kind, curve, still)
 			start.prepare(before, paint.core.Started)
 			paint.syncCursor(c.Now(), s.core.SelectedIndex(), still)
 			if len(xs) == 0 {
@@ -324,8 +324,11 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 				black: t.Traits.FlatRestingSurfaces,
 			}
 
-			start.align(&paint.core.Started, p.Now())
-			paint.draw(p, guard, r, o, curve, primaryColor, negColor, lineWash, s.core.SelectedIndex(), diverging, !guard.active(p, r), colors)
+			active := guard.active(p, r)
+			if active {
+				start.align(&paint.core.Started, p.Now())
+			}
+			paint.draw(p, guard, r, o, curve, primaryColor, negColor, lineWash, s.core.SelectedIndex(), diverging, !active, colors)
 		})
 	}
 

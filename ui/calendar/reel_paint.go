@@ -212,7 +212,7 @@ func attachReelDrumDraw(
 			fontAttr = s.Font(font)
 		}
 		scaleBits := canonicalFloat32Bits(painter.Scale())
-		rtl := ui.Untrack(c.Direction) == ui.RightToLeft
+		rtl := sn.rtl
 		var hasSys bool
 		var textGen uint64
 		if sys := c.TextSystem(); sys != nil {
