@@ -198,16 +198,16 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 	countdown := index == 5
 	reading := ui.NewSignalFunc(new(d.clock.Peek().reading(c.Now(), countdown, d.Total.Peek())), func(a, b *timerReading) bool { return *a == *b })
 	o := timer.Options{
-		Label:   prop.Str(timerCopy(c.Locale(), "Label")),
 		Variant: timer.Outline,
 		Status:  func() timer.Status { return reading.Get().Status },
 	}
 	if countdown {
 		o.Countdown = true
-		o.Caption = prop.Str(timerCopy(c.Locale(), "Remaining"))
+		o.Label = browserLabel("timerRemainingLabel")
+		o.Caption = browserLabel("timerRemaining")
 	} else {
 		o.Format = timer.Decimal
-		o.Label = prop.Str(timerCopy(c.Locale(), "ElapsedSeconds"))
+		o.Label = browserLabel("timerElapsedSeconds")
 		o.Caption = o.Label
 	}
 	controls := timer.Controls(func() time.Duration { return reading.Get().Duration }, o, timer.ControlOptions{

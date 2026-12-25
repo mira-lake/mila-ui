@@ -525,7 +525,7 @@ func TestChoiceRoutesKeepTextAreaUndoAfterLocaleChange(t *testing.T) {
 		{"stepper-selectable", "stepTitlelogin", "stepDetails"},
 		{"task-plan-updates", "stepTodoTitle", "stepAdvance"},
 		{"switch-icon-state", "switchIconRowTitle", "switchReduced"},
-		{"switch-text-icon", "switchLabel", "switchDisable"},
+		{"switch-text-icon", "switchHappyMood", "switchDisable"},
 		{"switch-autosave", "switchNotifications", "switchSimulateFailure"},
 		{"toggle-group-formatting", "toggleGroupSpecimen", "toggleGroupReverse"},
 		{"toggle-group-labels", "toggleGroupRegex", "toggleGroupBlockLast"},

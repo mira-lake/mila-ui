@@ -152,8 +152,11 @@ func renderAutoSaveSwitch(d *switchDemo) {
 }
 
 func switchLabelKey(index int) string {
-	if index == 3 {
+	switch index {
+	case 3:
 		return "switchDarkMode"
+	case 5:
+		return "switchHappyMood"
 	}
 	return "switchLabel"
 }
