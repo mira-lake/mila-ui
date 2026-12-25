@@ -88,7 +88,7 @@ func TestMetadataRoutesAndInstanceIsolation(t *testing.T) {
 			if tt.HasText(galleryText("zh-Hans", "documentExample02")) {
 				t.Fatal("untouched example showed an empty feedback section")
 			}
-			mustClick(t, tt, metadataText("zh-Hans", "Narrow"))
+			mustClick(t, tt, metadataNarrowLabel("zh-Hans", metadataWidth(index, true, "zh-Hans")))
 			d := &s.Metadata.Forms[index]
 			if !d.Narrow.Peek() || s.Metadata.Previews[index].Narrow.Peek() || s.Metadata.Forms[(index+1)%4].Narrow.Peek() {
 				t.Fatal("settings escaped their mounted instance")
@@ -331,7 +331,7 @@ func TestMetadataComparisonTargets(t *testing.T) {
 			tt.SetLocale(locale)
 			d := &s.Metadata.Forms[0]
 			label := func(key string) string { return metadataText(locale, key) }
-			narrow := validationTarget(t, tt, ui.RoleCheckBox, label("Narrow"))
+			narrow := validationTarget(t, tt, ui.RoleCheckBox, metadataNarrowLabel(locale, descriptionsNarrowWidth))
 			long := validationTarget(t, tt, ui.RoleCheckBox, label("LongText"))
 			check := func(isNarrow, isLong bool) {
 				t.Helper()
@@ -371,7 +371,7 @@ func TestMetadataComparisonTargets(t *testing.T) {
 			tt.SetZoom(1.25)
 			tt.Frame()
 			long = validationTarget(t, tt, ui.RoleCheckBox, label("LongText"))
-			narrow = validationTarget(t, tt, ui.RoleCheckBox, label("Narrow"))
+			narrow = validationTarget(t, tt, ui.RoleCheckBox, metadataNarrowLabel(locale, descriptionsNarrowWidth))
 			tt.Key(ui.Shift, ui.KeyTab)
 			tt.Key(0, ui.KeySpace)
 			tt.Key(0, ui.KeyTab)
@@ -397,7 +397,7 @@ func TestMetadataComparisonInConstrainedStage(t *testing.T) {
 	for _, w := range []float32{288, 460, 288} {
 		width.Set(w)
 		tt.Frame()
-		narrow := validationTarget(t, tt, ui.RoleCheckBox, metadataText("en", "Narrow"))
+		narrow := validationTarget(t, tt, ui.RoleCheckBox, "Narrow column (280 DIP)")
 		long := validationTarget(t, tt, ui.RoleCheckBox, metadataText("en", "LongText"))
 		a, b := narrow.Bounds, long.Bounds
 		if w == 288 && b.Y < a.Y+a.H || w == 460 && (b.Y != a.Y || b.X < a.X+a.W) {
@@ -439,8 +439,8 @@ func TestMetadataComparisonPreviewOwners(t *testing.T) {
 			tt.HasExactText(metadataText("en", "ShortNote")) == long {
 			t.Fatal("read-only preview used a different owner's data")
 		}
-		for _, key := range []string{"Narrow", "LongText"} {
-			if _, ok := tt.AccessByRole(ui.RoleCheckBox, metadataText("en", key)); ok {
+		for _, label := range []string{metadataNarrowLabel("en", descriptionsNarrowWidth), metadataText("en", "LongText")} {
+			if _, ok := tt.AccessByRole(ui.RoleCheckBox, label); ok {
 				t.Fatal("comparison settings leaked into a read-only preview")
 			}
 		}
@@ -455,5 +455,53 @@ func TestMetadataComparisonPreviewOwners(t *testing.T) {
 	check(false, true)
 	if s.Metadata.Forms[0].LongText.Peek() || !s.Metadata.Forms[0].Narrow.Peek() {
 		t.Fatal("preview changes reached the detail stage")
+	}
+}
+
+func TestMetadataNarrowSelectInteraction(t *testing.T) {
+	for _, tc := range []struct{ locale, narrow, channel, query, clear string }{
+		{"en", "Narrow column (180 DIP)", "Channel", "seasonal", "Clear selection"},
+		{"zh-Hans", "窄栏（180 DIP）", "渠道", "季节", "清空选择"},
+	} {
+		for _, index := range []int{2, 3} {
+			code := metadataCodes[index]
+			t.Run(code+"/"+tc.locale, func(t *testing.T) {
+				s := New()
+				t.Cleanup(s.Close)
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/" + code)
+				tt := newGalleryTester(t, s.View, 1440, 900)
+				tt.SetLocale(tc.locale)
+				mustClick(t, tt, tc.narrow)
+				row := validationTarget(t, tt, ui.RoleListItem, tc.channel)
+				if row.Bounds.W != 180 || !tt.Focused(tc.narrow) {
+					t.Fatalf("narrow row = %v, checkbox focused = %t", row.Bounds, tt.Focused(tc.narrow))
+				}
+				role := ui.RolePopUpButton
+				if index == 3 {
+					role = ui.RoleComboBox
+				}
+				d := &s.Metadata.Forms[index]
+				tt.ClickAt(validationTarget(t, tt, role, tc.channel).Bounds.Center())
+				if !validationTarget(t, tt, ui.RoleListItem, metadataText(tc.locale, "Archived")).Disabled {
+					t.Fatal("archived option should stay disabled")
+				}
+				if index == 3 {
+					tt.Type(tc.query)
+					if d.Query.Peek() != tc.query || d.Selected.Peek() != "stable" {
+						t.Fatalf("query = %q, selection = %q", d.Query.Peek(), d.Selected.Peek())
+					}
+				}
+				tt.Key(0, ui.KeyDown)
+				tt.Key(0, ui.KeyEnter)
+				if d.Selected.Peek() != "preview" || d.Query.Peek() != "" || !tt.Focused(tc.channel) {
+					t.Fatalf("after Enter: selection = %q, query = %q, focused = %t", d.Selected.Peek(), d.Query.Peek(), tt.Focused(tc.channel))
+				}
+				mustClick(t, tt, tc.clear)
+				if d.Selected.Peek() != "" || d.Changes.Peek() != 2 {
+					t.Fatalf("after clear: selection = %q, changes = %d", d.Selected.Peek(), d.Changes.Peek())
+				}
+			})
+		}
 	}
 }

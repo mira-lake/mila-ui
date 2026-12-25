@@ -43,7 +43,7 @@ func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 		},
 		{
 			id: "descriptions-icons", moduleSettings: true,
-			edit: metadataText(locale, "Narrow"), restore: metadataText(locale, "Narrow"),
+			edit: metadataNarrowLabel(locale, descriptionsNarrowWidth), restore: metadataNarrowLabel(locale, descriptionsNarrowWidth),
 			values: func(s *State) (any, any) {
 				return s.Metadata.Forms[0].Narrow.Peek(), s.Metadata.Modules[0].Narrow.Peek()
 			},

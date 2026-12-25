@@ -43,7 +43,7 @@ func compactDescriptionsOptions(d *compactDescriptionsDemo, language string) ([]
 
 func compactDescriptionsWidth(d *compactDescriptionsDemo) float32 {
 	if d.Narrow.Get() {
-		return 280
+		return descriptionsNarrowWidth
 	}
 	return 520
 }
@@ -94,7 +94,7 @@ func (s *State) compactDescriptionsSections() documentDetail {
 					style.Justify(style.Start),
 				).Children(func() {
 					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(16)).Children(func() {
-						checkbox.Checkbox(d.Narrow, checkbox.Options{Label: func() string { return metadataText(c.Locale(), "Narrow") }})
+						checkbox.Checkbox(d.Narrow, checkbox.Options{Label: func() string { return metadataNarrowLabel(c.Locale(), descriptionsNarrowWidth) }})
 						checkbox.Checkbox(d.LongText, checkbox.Options{Label: func() string { return metadataText(c.Locale(), "LongText") }})
 					})
 					renderCompactDescriptions(d)

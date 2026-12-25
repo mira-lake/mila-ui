@@ -83,7 +83,7 @@ func Button09(angle *ui.Signal[float32], expanded *ui.Signal[bool]) {
 		}
 		return 0
 	}
-	button.ToggleButton(expanded, "Expand details", button.Options{
+	button.ToggleButton(expanded, "Details", button.Options{
 		Icon:      icons.ChevronDown,
 		IconAngle: chevronAngle,
 	})

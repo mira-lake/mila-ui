@@ -105,7 +105,7 @@ func TestStandardButtonsSmoke(t *testing.T) {
 		if err := tt.Click("Rotate icon"); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.Click("Expand details"); err != nil {
+		if err := tt.Click("Details"); err != nil {
 			t.Fatal(err)
 		}
 		if angle.Peek() != 360 || !expanded.Peek() {

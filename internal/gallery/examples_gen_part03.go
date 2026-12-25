@@ -185,7 +185,7 @@ chevronAngle := func() float32 {
 	}
 	return 0
 }
-button.ToggleButton(expanded, "Expand details", button.Options{
+button.ToggleButton(expanded, "Details", button.Options{
 	Icon:      icons.ChevronDown,
 	IconAngle: chevronAngle,
 })`, "examples/button/standard.go", true

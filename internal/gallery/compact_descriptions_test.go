@@ -84,7 +84,7 @@ func TestCompactBorderedDescriptionsSettings(t *testing.T) {
 		tt := newGalleryTester(t, s.View, float32(width), 1000)
 		s.CompactDescriptions.Preview.init()
 		s.CompactDescriptions.Module.init()
-		mustClick(t, tt, metadataText("zh-Hans", "Narrow"))
+		mustClick(t, tt, "窄栏（280 DIP）")
 		mustClick(t, tt, metadataText("zh-Hans", "LongText"))
 		d := &s.CompactDescriptions.Form
 		if !d.Narrow.Peek() || !d.LongText.Peek() || s.CompactDescriptions.Preview.Narrow.Peek() || s.CompactDescriptions.Preview.LongText.Peek() ||
@@ -137,7 +137,7 @@ func TestCompactBorderedDescriptionsControlsStayFixedAboveTable(t *testing.T) {
 				tt.SetLocale(lang)
 				tt.Frame()
 
-				narrowLabel := metadataText(lang, "Narrow")
+				narrowLabel := metadataNarrowLabel(lang, descriptionsNarrowWidth)
 				longLabel := metadataText(lang, "LongText")
 				listLabel := galleryText(lang, "compactBorderedDescriptionsLabel")
 

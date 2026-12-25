@@ -174,8 +174,8 @@ func switchOptions(index int) toggle.SwitchOptions {
 		o.OnIcon = icons.Moon
 		o.OffIcon = icons.Sun
 	case 4:
-		o.OnText = prop.Str("On")
-		o.OffText = prop.Str("Off")
+		o.OnText = browserLabel("switchTrackOn")
+		o.OffText = browserLabel("switchTrackOff")
 	case 5:
 		o.OnIcon = icons.Smile
 		o.OffIcon = icons.Frown
