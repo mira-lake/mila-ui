@@ -14,11 +14,11 @@ import (
 func menuGlyph(
 	icon ui.Reader[*ui.SVG],
 	size float32,
-	ink ui.Reader[s.Color],
+	ink func() s.Color,
 	highlighted ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	svgMemo := ui.NewMemo(func() *ui.SVG { return icon.Get() })
+	svgMemo := readers.MemoFunc(func() *ui.SVG { return icon.Get() }, func(a, b *ui.SVG) bool { return a == b })
 	haloOpacity := ui.NewMemo(func() float32 {
 		if svgMemo.Get() == nil {
 			return 0
@@ -49,7 +49,7 @@ func menuGlyph(
 					s.Height(size),
 					s.Blur(1.6),
 					s.Dynamic(func() s.Attr {
-						return s.Of(s.TextColor(ink.Get()), s.Opacity(haloOpacity.Get()))
+						return s.Of(s.TextColor(ink()), s.Opacity(haloOpacity.Get()))
 					}),
 				).AccessHidden(true)
 			})
@@ -62,7 +62,7 @@ func menuGlyph(
 			ui.Icon(svg).Style(
 				s.Width(size),
 				s.Height(size),
-				s.TextColor(func() s.Color { return ink.Get() }),
+				s.TextColor(ink),
 			).AccessHidden(true)
 		})
 	})

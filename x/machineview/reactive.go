@@ -107,7 +107,7 @@ func machineSource(split readers.List[Machine]) func() []Machine {
 		return readers.Fixed(cloneMachines(split.Static))
 	}
 	live := split.Live
-	data := ui.NewMemoFunc(func() *[]Machine {
+	data := readers.MemoFunc(func() *[]Machine {
 		ms := cloneMachines(live())
 		return &ms
 	}, func(a, b *[]Machine) bool {
@@ -291,9 +291,9 @@ type viewEnv struct {
 	tokens      ui.Reader[*theme.Tokens]
 	rtl         ui.Reader[bool]
 	statuses    func() []status.BarStatus
-	dictMemo    *ui.Memo[*rollupDict]
-	tableMemo   *ui.Memo[*machineTable]
-	summaryMemo *ui.Memo[*Summary]
+	dictMemo    ui.Reader[*rollupDict]
+	tableMemo   ui.Reader[*machineTable]
+	summaryMemo ui.Reader[*Summary]
 	effDisabled ui.Reader[bool]
 	disabledNow func() bool
 	reducedMemo *ui.Memo[bool]

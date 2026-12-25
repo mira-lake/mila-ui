@@ -326,7 +326,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 							i18n.TextFor(loc, "sliderRangeMaximum", nil),
 							idx,
 						)
-					}))
+					}).Get)
 
 					knob.Style(
 						s.Position(s.Absolute),

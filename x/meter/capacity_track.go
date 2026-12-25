@@ -29,23 +29,32 @@ func ContextCapacityTrack(read func() ContextSnapshot) ui.Element {
 	)
 	tokens := paintutil.ObserveTheme(root)
 
-	planMemo := readers.MemoFunc(func() metercore.CapacityTrackPlan {
+	var curPlan metercore.CapacityTrackPlan
+	var hasPlan bool
+	planVer := readers.VersionMemo(func() bool {
 		snap := readSnap()
-		return metercore.PlanContextCapacityTrack(
+		next := metercore.PlanContextCapacityTrack(
 			toCoreAmount(snap.Used),
 			toCoreAmount(snap.Window),
 			len(snap.Categories) > 0 && snap.CategoriesComparable,
 		)
-	}, func(a, b metercore.CapacityTrackPlan) bool { return a == b })
+		if !hasPlan || next != curPlan {
+			curPlan = next
+			hasPlan = true
+			return true
+		}
+		return false
+	})
+	readPlan := func() metercore.CapacityTrackPlan { planVer.Get(); return curPlan }
 
 	root.Children(func() {
-		ui.Show(func() bool { return planMemo.Get().Mode == metercore.CapacityTrackUnknown }, func() {
+		ui.Show(func() bool { return readPlan().Mode == metercore.CapacityTrackUnknown }, func() {
 			capacityTrack(8, tokens, func() s.Color {
 				return meterEmptyTrackColor(*tokens.Get(), true)
 			}).Role(ui.RoleGroup).Label(i18n.Live(c, "capacityUnknown"))
 		}, func() {
 			partsMemo := readers.MemoFunc(func() *[]status.CompositionPart {
-				plan := planMemo.Get()
+				plan := readPlan()
 				tok := tokens.Get()
 				snap := readSnap()
 				tone := contextPercentTone(*tok, plan.Ratio, plan.Known).Mark
@@ -80,7 +89,7 @@ func ContextCapacityTrack(read func() ContextSnapshot) ui.Element {
 				return true
 			})
 			status.CompositionTrack(
-				func() float64 { return planMemo.Get().Total },
+				func() float64 { return readPlan().Total },
 				func() []status.CompositionPart { return *partsMemo.Get() },
 				status.CompositionOptions{Fallback: i18n.Live(c, "capacityCompositionUnknown")},
 			)
@@ -88,7 +97,7 @@ func ContextCapacityTrack(read func() ContextSnapshot) ui.Element {
 
 		noticeMemo := ui.NewMemo(func() string {
 			loc := i18n.ResolveLocaleIn(c)
-			switch planMemo.Get().Notice {
+			switch readPlan().Notice {
 			case metercore.NoticeContextUnknown:
 				return i18n.TextFor(loc, "capacityUnknown", nil)
 			case metercore.NoticeOver:

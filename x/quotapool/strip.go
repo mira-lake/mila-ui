@@ -56,7 +56,7 @@ func (r *rail) strip() {
 		ui.Column().Style(s.Align(s.Center), s.NoShrink(true), listStyle).Children(func() {
 			mount.ForStrings(func() []string { return r.data.Get().keys }, func(id string) {
 				k := r.data.Peek().sources[id]
-				pool := ui.NewMemoFunc(func() *Pool {
+				pool := readers.MemoFunc(func() *Pool {
 					v := r.data.Get().pool(k)
 					return &v
 				}, func(a, b *Pool) bool { return samePool(*a, *b) })
@@ -78,7 +78,7 @@ func (r *rail) strip() {
 		length, offset, end float32
 		count               int
 	}
-	position := ui.NewMemoFunc(func() *metrics {
+	position := readers.MemoFunc(func() *metrics {
 		v := viewport.Get()
 		if o.Horizontal {
 			return &metrics{v.Width, scroll.X(), scroll.MaxX(), len(r.data.Get().rows)}
@@ -88,17 +88,17 @@ func (r *rail) strip() {
 
 	if o.AlignBottom {
 		bottom := metercore.BottomAlignState{WasAtBottom: true}
-		readers.WatchSnapshot(position.Get, func(m, _ *metrics) {
+		readers.WatchFunc(position.Get, func(m, _ *metrics) {
 			if m == nil || m.length <= 0 {
 				return
 			}
 			if a := bottom.Step(m.length, m.count, m.offset, m.end); a.ShouldScroll {
 				r.scrollTo(a.ScrollToY, true)
 			}
-		})
+		}, func(a, b *metrics) bool { return a == b })
 	}
 
-	edges := ui.NewMemoFunc(func() *[2]bool {
+	edges := readers.MemoFunc(func() *[2]bool {
 		m := position.Get()
 		above, below := metercore.RailScrollIndicators(m.offset, m.end)
 		return &[2]bool{above, below}

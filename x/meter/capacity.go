@@ -53,10 +53,6 @@ type ContextCapacityOptions struct {
 	Placement surface.Placement
 }
 
-type capacityAnchorBinding struct {
-	st *ContextCapacityState
-}
-
 type ratioState struct {
 	ratio float64
 	known bool
@@ -109,8 +105,8 @@ func ContextCapacity(st *ContextCapacityState, o ContextCapacityOptions) ui.Elem
 		triggerBtn          ui.Element
 	)
 
-	mount.Bind(capacityAnchorBinding{st: st}, func(b capacityAnchorBinding) {
-		b.st.setAnchorFocused(false)
+	mount.Bind(st, func(b *ContextCapacityState) {
+		b.setAnchorFocused(false)
 	})
 	ui.OnCleanup(func() {
 		alive = false
@@ -633,7 +629,7 @@ func (pv *capacityPopoverView) mountTrackSection(
 					transitionDuration: trackDur,
 					unavailable:        pv.popoverUnavailable,
 					decorateActive:     runningMemo,
-					decorateEpoch:      pv.compCtrl.phaseAtSig,
+					decorateEpoch:      func() time.Time { return pv.compCtrl.phaseAtRead() },
 					decorate: func(p *ui.Painter, fp *mount.FramePacer, box ui.Rect, item metercore.TrackItem, color s.Color, still bool) {
 						if !runningMemo.Peek() || item.Key.Kind == metercore.ItemFree || item.Key.Kind == metercore.ItemReserve {
 							fp.Cancel()
@@ -651,7 +647,7 @@ func (pv *capacityPopoverView) mountTrackSection(
 						tok := paintutil.PainterTokens(p.Theme(), pv.tokens.Peek())
 						surf := paintutil.PainterColor(p, tok, tok.Surface.Base)
 						outline := paintutil.PainterColor(p, tok, tok.Border.Strong)
-						paintCompactionStrip(p, fp, pv.ambientPace.Peek(), box, color, surf, outline, pv.compCtrl.phaseAtSig.Peek(), still)
+						paintCompactionStrip(p, fp, pv.ambientPace.Peek(), box, color, surf, outline, pv.compCtrl.phaseAtPeek(), still)
 					},
 				})
 				track.Style(paintutil.TrackStyle(pv.tokens, contextCapacityTrackHeight, func() s.Color {

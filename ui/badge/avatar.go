@@ -150,7 +150,8 @@ func mountPresenceAvatar(readName func() string, nameDyn bool, initName string, 
 	readAvatar := func() AvatarItem {
 		return resolveAvatarItem(readName(), o)
 	}
-	initAvatar := ui.Untrack(func() AvatarItem { return resolveAvatarItem(initName, o) })
+	var initAvatar AvatarItem
+	readers.Untrack(func() { initAvatar = resolveAvatarItem(initName, o) })
 
 	renderTarget := func() {
 		host := ui.Box().AccessHidden(true)

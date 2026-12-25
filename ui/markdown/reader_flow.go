@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -9,6 +10,7 @@ import (
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // FlowLayout remembers an inline reply's measured width and section heights.
@@ -38,7 +40,7 @@ type flowDocument struct {
 }
 
 func (m *readerBodyMount) mountInline(source *ui.Memo[string], opts *nativemd.Options) {
-	doc := ui.NewMemo(func() *flowDocument {
+	doc := readers.MemoFunc(func() *flowDocument {
 		src := source.Get()
 		// Small documents and single blocks are cheaper in the native view.
 		// A reference definition can affect any block, including earlier ones.
@@ -48,7 +50,7 @@ func (m *readerBodyMount) mountInline(source *ui.Memo[string], opts *nativemd.Op
 			}
 		}
 		return m.view.flow.whileSelected(src)
-	})
+	}, func(a, b *flowDocument) bool { return a == b })
 	windowed := ui.NewSignal(false)
 	var anchor flowAnchor
 	ui.Watch(func() bool {
@@ -70,7 +72,7 @@ func (m *readerBodyMount) mountInline(source *ui.Memo[string], opts *nativemd.Op
 		m.d.o.Flow.seen = true
 		windowed.Set(next)
 	})
-	ui.Show(windowed, func() {
+	ui.Show(windowed.Get, func() {
 		m.mountSections(doc, source, opts, anchor.slice)
 	}, func() {
 		a := anchor
@@ -141,7 +143,7 @@ func splitFlow(d *parser.Document, th *nativemd.Theme) *flowDocument {
 	return p
 }
 
-func (m *readerBodyMount) mountSections(doc *ui.Memo[*flowDocument], source *ui.Memo[string], opts *nativemd.Options, initial ui.Rect) {
+func (m *readerBodyMount) mountSections(doc ui.Reader[*flowDocument], source *ui.Memo[string], opts *nativemd.Options, initial ui.Rect) {
 	layout := m.d.o.Flow
 	sizes := &flowSizes{estimate: opts.Theme.FontSize * opts.Theme.LineHeight * 36, edge: -1}
 	if prev := layout.sizes; prev != nil && initial.Y == 0 {
@@ -161,8 +163,9 @@ func (m *readerBodyMount) mountSections(doc *ui.Memo[*flowDocument], source *ui.
 			m.view.flow = nil
 		}
 	})
-	f.active = ui.NewSignalFunc([]int{0, 1, len(doc.Peek().sections) - 1}, slices.Equal)
-	ui.Watch(doc.Get, func(p, prev *flowDocument) {
+	f.setActive([]int{0, 1, len(doc.Peek().sections) - 1})
+	f.activeRev = ui.NewSignal[uint64](0)
+	readers.WatchFunc(doc.Get, func(p, prev *flowDocument) {
 		if p == nil {
 			return
 		}
@@ -188,20 +191,36 @@ func (m *readerBodyMount) mountSections(doc *ui.Memo[*flowDocument], source *ui.
 			}
 		}
 		f.el.Relayout()
-	})
+	}, func(a, b *flowDocument) bool { return a == b })
 	f.el.Children(func() {
-		ui.For(f.active, func(i int) int { return i }, func(i int) {
-			part := ui.NewMemo(func() flowSection {
+		mount.ForStrings(func() []string {
+			f.activeRev.Get()
+			return f.activeKeys
+		}, func(key string) {
+			i, _ := strconv.Atoi(key)
+			var curPart flowSection
+			var hasPart bool
+			partVer := readers.VersionMemo(func() bool {
+				next := flowSection{sealed: true}
 				if p := doc.Get(); p != nil && i < len(p.sections) {
-					return p.sections[i]
+					next = p.sections[i]
 				}
-				return flowSection{sealed: true}
+				if !hasPart || next != curPart {
+					curPart = next
+					hasPart = true
+					return true
+				}
+				return false
 			})
+			readPart := func() flowSection {
+				partVer.Get()
+				return curPart
+			}
 			local := cloneNativeOptions(opts)
 			local.Block = nil
 			local.ShareSelection = true
 			v := nativemd.Stream(func() string {
-				next := part.Get()
+				next := readPart()
 				local.Reveal = opts.Reveal
 				if next.sealed {
 					// Finish an old tail before it leaves the window. Its
@@ -209,8 +228,8 @@ func (m *readerBodyMount) mountSections(doc *ui.Memo[*flowDocument], source *ui.
 					local.Reveal = &markdownStillReveal
 				}
 				return next.text
-			}, func() bool { return part.Get().sealed || !m.readStreaming() }, local)
-			v.Element.Style(s.Width(s.Fill), s.MinWidth(0), s.PaddingTop(func() float32 { return part.Get().gap }))
+			}, func() bool { return readPart().sealed || !m.readStreaming() }, local)
+			v.Element.Style(s.Width(s.Fill), s.MinWidth(0), s.PaddingTop(func() float32 { return readPart().gap }))
 			f.mounted[i] = v
 			f.el.Relayout()
 			ui.OnCleanup(func() {

@@ -1,6 +1,8 @@
 package slider
 
 import (
+	"strconv"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
@@ -179,7 +181,7 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 				}
 			})
 			inputBox.Children(func() {
-				ui.For(func() []int { return []int{imeResetGen.Get()} }, func(gen int) int { return gen }, func(_ int) {
+				mount.ForStrings(func() []string { return []string{strconv.Itoa(imeResetGen.Get())} }, func(_ string) {
 					sig := draftSig
 					editor = inputpkg.Input(sig, inputpkg.Options{
 						Label:   o.InputLabel,

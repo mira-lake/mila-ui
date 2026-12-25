@@ -45,7 +45,7 @@ type usageTrackConfig struct {
 	prefixShare        func(metercore.TrackItem) float32
 	decorate           func(p *ui.Painter, fp *mount.FramePacer, box ui.Rect, item metercore.TrackItem, color s.Color, still bool)
 	decorateActive     ui.Reader[bool]
-	decorateEpoch      ui.Reader[time.Time]
+	decorateEpoch      func() time.Time
 }
 
 type usageCellEntry struct {
@@ -430,7 +430,7 @@ func mountUsageTrack(
 					decAct := cfg.decorateActive != nil && cfg.decorateActive.Get()
 					var decEp time.Time
 					if cfg.decorateEpoch != nil {
-						decEp = cfg.decorateEpoch.Get()
+						decEp = cfg.decorateEpoch()
 					}
 					prefVis := true
 					if prefixInView != nil {
@@ -517,7 +517,7 @@ func mountUsageTrack(
 					}
 				}
 				cell.Draw(func(p *ui.Painter, r ui.Rect) {
-					paintTrackSegment(p, r, pose.Peek(), drawSegment)
+					paintTrackSegment(p, r, pose(), drawSegment)
 				})
 			})
 		})
@@ -735,7 +735,9 @@ func mountUsageInspectionHeadline(
 	activeIdx ui.Reader[int],
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	headlineMemo := readers.MemoFunc(func() usageHeadlineSnap {
+	var curHeadline usageHeadlineSnap
+	var hasHeadline bool
+	headlineVer := readers.VersionMemo(func() bool {
 		used := readUsed()
 		limit := readLimit()
 		unit := prop.ReadText(unitProp)
@@ -755,8 +757,15 @@ func mountUsageInspectionHeadline(
 				"percent": fmt.Sprintf("%.1f%%", val/limit*100),
 			})
 		}
-		return usageHeadlineSnap{val: val, numText: metercore.FormatUsageNumber(val), caption: capStr}
-	}, func(a, b usageHeadlineSnap) bool { return a == b })
+		next := usageHeadlineSnap{val: val, numText: metercore.FormatUsageNumber(val), caption: capStr}
+		if !hasHeadline || next != curHeadline {
+			curHeadline = next
+			hasHeadline = true
+			return true
+		}
+		return false
+	})
+	readHeadline := func() usageHeadlineSnap { headlineVer.Get(); return curHeadline }
 
 	ui.Row().Style(
 		s.Width(s.Fill),
@@ -765,8 +774,8 @@ func mountUsageInspectionHeadline(
 		s.Gap(theme.SpaceInline),
 	).Children(func() {
 		metricText(
-			func() string { return headlineMemo.Get().numText },
-			func() float64 { return headlineMemo.Get().val },
+			func() string { return readHeadline().numText },
+			func() float64 { return readHeadline().val },
 		).Style(
 			s.FontWeight(s.Semibold),
 			s.NoShrink(true),
@@ -781,7 +790,7 @@ func mountUsageInspectionHeadline(
 			).Hidden(func() bool { return unitProp() == "" })
 		}
 
-		ui.Text(func() string { return headlineMemo.Get().caption }).Style(
+		ui.Text(func() string { return readHeadline().caption }).Style(
 			s.MinWidth(0),
 			s.Grow(1),
 			s.SingleLine(true),

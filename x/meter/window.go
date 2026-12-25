@@ -144,18 +144,18 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 	btnVisibleSig := ui.NewSignal(false).OwnedWrite()
 	compCtrl := newCompactionController(c, st, avail.instant, btnVisibleSig)
 
-	planMemo := ui.NewMemoFunc(func() *contextUsagePlanResult {
+	planMemo := readers.MemoFunc(func() *contextUsagePlanResult {
 		snapshot := computeContextUsagePlan(c, *tokens.Get(), *readSnap(), prop.ReadText(o.ReserveLabel), "windowMismatch", "windowOver")
 		return &snapshot
 	}, sameContextUsagePlanResult)
-	targetIdxMemo := ui.NewMemoFunc(func() *compactionTargetIndex {
+	targetIdxMemo := readers.MemoFunc(func() *compactionTargetIndex {
 		snapshot := buildCompactionTargetIndex(planMemo.Get().plan.Items, readComp().Targets)
 		return &snapshot
 	}, sameCompactionTargetIndex)
 
 	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, avail.disabled)
 
-	activeKeyMemo := ui.NewMemoFunc(func() *activeItemKey {
+	activeKeyMemo := readers.MemoFunc(func() *activeItemKey {
 		idx := activeIdxMemo.Get()
 		items := planMemo.Get().plan.Items
 		if idx >= 0 && idx < len(items) {
@@ -242,7 +242,7 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 		}
 	})
 
-	displayMetricsMemo := ui.NewMemoFunc(func() *displayWindowMetrics {
+	displayMetricsMemo := readers.MemoFunc(func() *displayWindowMetrics {
 		_ = metricsRevSig.Get()
 		p := tr.progressAnim.Get()
 		dm := displayWindowMetrics{
@@ -286,7 +286,7 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 		})
 	}
 
-	foldedTrackDataMemo := ui.NewMemoFunc(func() *usageTrackData {
+	foldedTrackDataMemo := readers.MemoFunc(func() *usageTrackData {
 		res := planMemo.Get()
 		return &usageTrackData{
 			items:       res.plan.Items,
@@ -323,7 +323,7 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 					gap:            1,
 					dimFade:        .72,
 					decorateActive: runningMemo,
-					decorateEpoch:  compCtrl.phaseAtSig,
+					decorateEpoch:  func() time.Time { compCtrl.phaseAtRev.Get(); return compCtrl.phaseAt },
 					prefixShare: func(item metercore.TrackItem) float32 {
 						if readComp().Phase != ContextCompactionRunning || item.Value <= 0 {
 							return 0
@@ -348,7 +348,7 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 						tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 						surf := paintutil.PainterColor(p, tok, tok.Surface.Base)
 						outline := paintutil.PainterColor(p, tok, tok.Border.Strong)
-						paintCompactionStrip(p, fp, ambientPace.Peek(), box, color, surf, outline, compCtrl.phaseAtSig.Peek(), still)
+						paintCompactionStrip(p, fp, ambientPace.Peek(), box, color, surf, outline, compCtrl.phaseAt, still)
 					},
 				})
 				track.Style(s.Dynamic(func() s.Attr {
@@ -488,7 +488,7 @@ func mountContextWindowSummary(
 		usedCore, winCore metercore.Amount
 		reading           ContextSnapshot
 	}
-	interpMemo := ui.NewMemoFunc(func() *interpolatedReading {
+	interpMemo := readers.MemoFunc(func() *interpolatedReading {
 		snap := readSnap()
 		dm := displayMetrics.Get()
 		usedCore, winCore, clearPct := metercore.InterpolatedSnapshotReading(toCoreAmount(snap.Used), toCoreAmount(snap.Window), dm.m)
@@ -547,7 +547,7 @@ func mountContextWindowSummary(
 }
 
 func mountContextWindowPercent(c *ui.Context, readReading func() *ContextSnapshot, tokens ui.Reader[*theme.Tokens], large bool) {
-	ratioMemo := ui.NewMemoFunc(func() *ratioState {
+	ratioMemo := readers.MemoFunc(func() *ratioState {
 		r, k := contextPercentRatio(*readReading())
 		rs := ratioState{ratio: r, known: k}
 		return &rs
@@ -775,7 +775,8 @@ type compactionController struct {
 	alive          bool
 	core           metercore.CompactionStatus
 	phaseSig       *ui.Signal[metercore.CompactionPhase]
-	phaseAtSig     *ui.Signal[time.Time]
+	phaseAt        time.Time
+	phaseAtRev     *ui.Signal[uint64]
 	lastReceiptSig *ui.Signal[*compactionReceiptSnap]
 	doneGlyphSig   *ui.Signal[bool]
 	phaseChangeGen *ui.Signal[uint64]
@@ -794,7 +795,7 @@ func newCompactionController(
 		c:              c,
 		alive:          true,
 		phaseSig:       ui.NewSignal(metercore.CompactionIdle).OwnedWrite(),
-		phaseAtSig:     ui.NewSignal(time.Time{}).OwnedWrite(),
+		phaseAtRev:     ui.NewSignal[uint64](0).OwnedWrite(),
 		lastReceiptSig: ui.NewSignal(zeroReceiptSnap).OwnedWrite(),
 		doneGlyphSig:   ui.NewSignal(false).OwnedWrite(),
 		phaseChangeGen: ui.NewSignal[uint64](0).OwnedWrite(),
@@ -832,8 +833,9 @@ func newCompactionController(
 		if cc.phaseSig.Peek() != cc.core.Phase {
 			cc.phaseSig.Set(cc.core.Phase)
 		}
-		if cc.phaseAtSig.Peek() != cc.core.PhaseAt {
-			cc.phaseAtSig.Set(cc.core.PhaseAt)
+		if cc.phaseAt != cc.core.PhaseAt {
+			cc.phaseAt = cc.core.PhaseAt
+			cc.phaseAtRev.Set(cc.phaseAtRev.Peek() + 1)
 		}
 		rec := receiptSnapOf(cc.core.LastReceipt)
 		if cur := cc.lastReceiptSig.Peek(); cur == nil || *cur != rec {
@@ -989,11 +991,7 @@ func contextWindowReceiptText(c *ui.Context, o ContextCompaction) string {
 func mountContextWindowStatus(c *ui.Context, readComp func() ContextCompaction) {
 	// Retain the explicit receipt for assistive technology without a visible
 	// result row, a second spinner or any contribution to the card's geometry.
-	ui.Box().Style(
-		s.Position(s.Absolute),
-		s.Width(0),
-		s.Height(0),
-	).Role(ui.RoleStatus).Label(func() string {
+	ui.Box().Style(s.Position(s.Absolute), s.Width(0), s.Height(0)).Role(ui.RoleStatus).Label(func() string {
 		return contextWindowReceiptText(c, readComp())
 	})
 }

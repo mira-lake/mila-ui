@@ -676,3 +676,34 @@ func TestHoldUnclosedWindowReleasedOnGC(t *testing.T) {
 		t.Fatalf("contextHubsCount after dropping unclosed window and GC = %d, want 0 (strong reference cycle)", contextHubsCount())
 	}
 }
+
+func TestBindEnvWatchRefreshZeroAllocs(t *testing.T) {
+	ui.TakeTurn(t)
+	disabled := ui.NewSignal(false)
+	reads := 0
+	tt := ui.NewTester(func() {
+		b := ui.ButtonBase().Style(s.Width(80), s.Height(40))
+		Bind(b, Options{
+			Active:   func() bool { reads++; return true },
+			Duration: func() time.Duration { return time.Second },
+			Disabled: disabled,
+		})
+	}, 120, 60)
+	t.Cleanup(func() {
+		internaltest.AssertClean(t, tt)
+		tt.Close()
+	})
+	tt.Frame()
+	before := reads
+	const runs = 50
+	allocs := testing.AllocsPerRun(runs, func() {
+		disabled.Notify()
+		tt.Frame()
+	})
+	if got := reads - before; got != runs+1 {
+		t.Fatalf("hold.Bind env watch evaluated %d times, want %d", got, runs+1)
+	}
+	if allocs != 0 {
+		t.Fatalf("hold.Bind env watch refresh allocated %.0f times per frame, want 0", allocs)
+	}
+}

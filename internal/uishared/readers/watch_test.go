@@ -83,3 +83,111 @@ func TestWatchSnapshotDeduplicatesBeforeApply(t *testing.T) {
 		t.Fatalf("reads %d, applied %v", reads, seen)
 	}
 }
+
+func TestWatchAndVersionMemoRefreshAllocFree(t *testing.T) {
+	ui.TakeTurn(t)
+	type snap struct{ a, b int }
+	src := ui.NewSignal(0)
+	var cur snap
+	var has bool
+	var applied int
+	var readVal func() snap
+	tt := ui.NewTester(func() {
+		ver := VersionMemo(func() bool {
+			next := snap{src.Get() / 2, src.Get() % 2}
+			if !has || next != cur {
+				cur = next
+				has = true
+				return true
+			}
+			return false
+		})
+		readVal = func() snap {
+			ver.Get()
+			return cur
+		}
+		var next, prev snap
+		Watch(func() bool {
+			next = readVal()
+			return next == prev
+		}, func() {
+			applied++
+			prev = next
+		})
+	}, 80, 80)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	if applied != 1 {
+		t.Fatalf("initial applied = %d, want 1", applied)
+	}
+	step := 1
+	allocs := testing.AllocsPerRun(32, func() {
+		step++
+		src.Set(step)
+		tt.Frame()
+	})
+	if allocs != 0 {
+		t.Fatalf("Watch + VersionMemo refresh allocated %.2f allocs/run, want 0", allocs)
+	}
+	if applied != step {
+		t.Fatalf("expected every step applied, got applied=%d want %d", applied, step)
+	}
+}
+
+func TestWatchFirstRunAndRetryBypassEqual(t *testing.T) {
+	ui.TakeTurn(t)
+	src := ui.NewSignal(0)
+	samples := 0
+	applied := 0
+	retrySrc := ui.NewSignal(0)
+	retryAttempts := 0
+	retrySucceeded := 0
+	tt := ui.NewTester(func() {
+		Watch(func() bool {
+			_ = src.Get()
+			samples++
+			return true
+		}, func() {
+			applied++
+		})
+
+		ui.Errored(func(err error, reset func()) {
+			_ = err
+			_ = reset
+		}, func() {
+			Watch(func() bool {
+				_ = retrySrc.Get()
+				return true
+			}, func() {
+				retryAttempts++
+				if retryAttempts == 1 {
+					panic("transient apply failure")
+				}
+				retrySucceeded++
+			})
+		})
+	}, 80, 80)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	if applied != 1 {
+		t.Fatalf("first successful sample must run apply even when equal=true: applied=%d", applied)
+	}
+	src.Set(1)
+	tt.Frame()
+	if samples < 2 || applied != 1 {
+		t.Fatalf("subsequent equal=true sample must skip apply: samples=%d applied=%d", samples, applied)
+	}
+	if retryAttempts != 1 || retrySucceeded != 0 {
+		t.Fatalf("initial failed apply state: attempts=%d succeeded=%d", retryAttempts, retrySucceeded)
+	}
+	retrySrc.Set(1)
+	tt.Frame()
+	if retryAttempts != 2 || retrySucceeded != 1 {
+		t.Fatalf("retry after failed apply must bypass equal=true: attempts=%d succeeded=%d", retryAttempts, retrySucceeded)
+	}
+	retrySrc.Set(2)
+	tt.Frame()
+	if retryAttempts != 2 || retrySucceeded != 1 {
+		t.Fatalf("after apply succeeded, equal=true must skip apply: attempts=%d succeeded=%d", retryAttempts, retrySucceeded)
+	}
+}

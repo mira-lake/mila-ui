@@ -118,7 +118,7 @@ type readerBodyMount struct {
 	winHidden ui.Reader[bool]
 	winActive ui.Reader[bool]
 
-	presMemo          *ui.Memo[*resolvedReaderPresentation]
+	presMemo          ui.Reader[*resolvedReaderPresentation]
 	readCurrentSource func() string
 	readDisplaySource func() string
 	readStreaming     func() bool
