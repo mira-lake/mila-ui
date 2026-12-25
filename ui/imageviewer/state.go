@@ -138,15 +138,15 @@ func (s *State) bumpLifted() {
 }
 
 func (s *State) bump() {
-	if s == nil {
+	if s == nil || s.rev == nil {
 		return
 	}
-	if s.rev != nil {
-		s.rev.Set(s.rev.Peek() + 1)
-	}
-	if s.liftedRev != nil {
-		s.liftedRev.Set(s.liftedRev.Peek() + 1)
-	}
+	s.rev.Set(s.rev.Peek() + 1)
+}
+
+func (s *State) bumpAll() {
+	s.bump()
+	s.bumpLifted()
 }
 
 func toCoreOrigin(o Origin) imagecore.Origin {
@@ -166,11 +166,7 @@ func fromCoreRequest(r imagecore.Request) Request {
 }
 
 func (s *State) hasLiveImage() bool {
-	if s == nil || s.item.Image == nil {
-		return false
-	}
-	iw, ih := ui.ImageSize(s.item.Image)
-	return imagecore.ValidImageSize(iw, ih)
+	return s != nil && hasValidImage(s.item.Image)
 }
 
 // Open freezes item's occurrence identity, increments the request generation,
@@ -181,7 +177,7 @@ func (s *State) Open(item Item) Request {
 	}
 	req := s.core.Open(toCoreOrigin(item.Origin))
 	s.item = item
-	s.bump()
+	s.bumpAll()
 	return fromCoreRequest(req)
 }
 
@@ -193,14 +189,11 @@ func (s *State) Dismiss() {
 	if s == nil {
 		return
 	}
-	wasActive := s.core.IsOpen() || s.core.Request().Origin != (imagecore.Origin{}) ||
-		s.item.Origin != (Origin{}) || s.item.Image != nil || s.item.Trigger != nil ||
-		s.item.Title != "" || s.item.Caption != "" || s.item.Metadata != "" ||
-		s.item.Loading || s.item.Error != ""
+	wasActive := s.core.IsOpen() || s.core.Request().Origin != (imagecore.Origin{}) || s.item != (Item{})
 	s.core.Dismiss()
 	s.item = Item{}
 	if wasActive {
-		s.bump()
+		s.bumpAll()
 	}
 }
 
@@ -211,7 +204,7 @@ func (s *State) Invalidate(origin Origin) bool {
 		return false
 	}
 	s.item = Item{}
-	s.bump()
+	s.bumpAll()
 	return true
 }
 
@@ -232,7 +225,7 @@ func (s *State) Apply(req Request, item Item) bool {
 		item.Trigger = s.item.Trigger
 	}
 	s.item = item
-	s.bump()
+	s.bumpAll()
 	return true
 }
 
@@ -288,7 +281,9 @@ func (s *State) Fit() {
 	s.bump()
 }
 
-// Reset is an alias for Fit, restoring the fitted stage scale and centered pan.
+// Reset is an alias for Fit, restoring the fitted stage scale and centered pan
+// while keeping the active opening and image intact. Call Dismiss to close the
+// viewer and release references.
 func (s *State) Reset() { s.Fit() }
 
 // ActualSize sets zoom to 1:1 (one source pixel or SVG unit per DIP) and
@@ -311,8 +306,9 @@ func (s *State) ZoomIn() {
 	s.bump()
 }
 
-// ZoomOut steps magnification down around the stage center without reversing
-// when the fitted scale lies outside manual limits.
+// ZoomOut steps magnification down around the stage center toward the manual
+// floor (min(0.1, current scale)) without reversing when already below 10%.
+// Call Fit to return directly to a sub-10% fitted scale.
 func (s *State) ZoomOut() {
 	if s == nil {
 		return

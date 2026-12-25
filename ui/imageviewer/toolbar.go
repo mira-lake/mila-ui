@@ -115,7 +115,7 @@ func (vc *viewerController) bindModalKeys(panel ui.Element) {
 			default:
 				isArrow = false
 			}
-			if isArrow && vc.state.item.Image != nil {
+			if isArrow && vc.state.hasLiveImage() {
 				layout := vc.peekLayout()
 				iw, ih := ui.ImageSize(vc.state.item.Image)
 				dx, dy := imagecore.PanStepDelta(dir, k.Mods == ui.Shift)
@@ -207,52 +207,78 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 	)
 	paintutil.FloatingSurface(bar, vc.tokens)
 
-	type toolbarAvail struct {
-		imagecore.ToolbarAvailability
-		hasImage bool
-	}
-	avail := readers.MemoFunc(func() *toolbarAvail {
-		_ = vc.stateRev.Get()
-		l := vc.currentLayout()
-		return &toolbarAvail{
-			ToolbarAvailability: vc.state.core.ToolbarAvailability(l.HasImage, l.Scale),
-			hasImage:            l.HasImage,
+	const (
+		availCanZoomOut uint8 = 1 << iota
+		availCanZoomIn
+		availFitSelected
+		availActualSelected
+		availHasImage
+	)
+	availBits := ui.NewMemo(func() uint8 {
+		_ = vc.toolbarRev.Get()
+		l := vc.peekLayout()
+		a := vc.state.core.ToolbarAvailability(l.HasImage, l.Scale)
+		var bits uint8
+		if a.CanZoomOut {
+			bits |= availCanZoomOut
 		}
-	}, func(a, b *toolbarAvail) bool { return *a == *b })
+		if a.CanZoomIn {
+			bits |= availCanZoomIn
+		}
+		if a.FitSelected {
+			bits |= availFitSelected
+		}
+		if a.ActualSelected {
+			bits |= availActualSelected
+		}
+		if l.HasImage {
+			bits |= availHasImage
+		}
+		return bits
+	})
 
-	// Hand focus off on the shared availability path before KeyedInt or
-	// Disabled unmounts/disables a focused toolbar button so keyboard keys,
-	// numpad, KeepFocus stage gestures, and State commands all preserve focus.
+	// Hand focus off on the shared availability path before Disabled locks out
+	// a focused toolbar button so keyboard keys, numpad, KeepFocus stage
+	// gestures, and State commands all preserve focus.
 	slotFocused := func(slot *handlepool.Slot) bool {
 		el := slot.Element()
 		return el.Valid() && ui.Untrack(el.Focused)
 	}
 	var focusHandoffSeq uint64
-	readers.WatchFunc(avail.Get, func(next, prev *toolbarAvail) {
-		if prev == nil || !tbAlive || !vc.alive || !vc.state.core.IsCurrent(gen) || !vc.ownerAvailableNow() {
+	hasPrevAvail := false
+	var prevAvail, nextAvail uint8
+	readers.Watch(func() bool {
+		nextAvail = availBits.Get()
+		return hasPrevAvail && nextAvail == prevAvail
+	}, func() {
+		hadPrev := hasPrevAvail
+		prevAvail = nextAvail
+		hasPrevAvail = true
+		if !hadPrev || !tbAlive || !vc.alive || !vc.state.core.IsCurrent(gen) || !vc.ownerAvailableNow() {
 			return
 		}
+		hasImg := nextAvail&availHasImage != 0
 		var fallback *handlepool.Slot
 		losingFocus := false
 		switch {
-		case slotFocused(&zoomOutSlot) && !next.CanZoomOut:
+		case slotFocused(&zoomOutSlot) && nextAvail&availCanZoomOut == 0:
 			losingFocus = true
-			if next.CanZoomIn {
+			if nextAvail&availCanZoomIn != 0 {
 				fallback = &zoomInSlot
 			}
-		case slotFocused(&zoomInSlot) && !next.CanZoomIn:
+		case slotFocused(&zoomInSlot) && nextAvail&availCanZoomIn == 0:
 			losingFocus = true
-			if next.CanZoomOut {
+			if nextAvail&availCanZoomOut != 0 {
 				fallback = &zoomOutSlot
 			}
-		case slotFocused(&fitSlot) && (!next.hasImage || next.FitSelected):
+		case slotFocused(&fitSlot) && (!hasImg || nextAvail&availFitSelected != 0):
 			losingFocus = true
-			if next.hasImage && !next.ActualSelected {
+			if hasImg && nextAvail&availActualSelected == 0 {
 				fallback = &actualSlot
 			}
-		case slotFocused(&actualSlot) && (!next.hasImage || next.ActualSelected):
+		case slotFocused(&actualSlot) && (!hasImg || nextAvail&availActualSelected != 0):
 			losingFocus = true
-			if next.hasImage && !next.FitSelected {
+			if hasImg && nextAvail&availFitSelected == 0 {
 				fallback = &fitSlot
 			}
 		}
@@ -279,7 +305,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 				closeSlot.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 		})
-	}, func(a, b *toolbarAvail) bool { return a == b })
+	})
 
 	zoomOut := func() { vc.zoomForOpening(gen, imagecore.CommandZoomOut) }
 	zoomIn := func() { vc.zoomForOpening(gen, imagecore.CommandZoomIn) }
@@ -305,7 +331,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 		row.Children(func() {
 			zoomOutSlot.Bind(vc.toolbarIconButton(
 				c, icons.ZoomOut(), "imageViewerZoomOut",
-				func() bool { return !avail.Get().CanZoomOut },
+				func() bool { return availBits.Get()&availCanZoomOut == 0 },
 				zoomOut,
 			).Key("zoom-out"))
 
@@ -318,8 +344,8 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 				s.Justify(s.Center),
 			).Children(func() {
 				ui.Text(func() string {
-					_ = vc.stateRev.Get()
-					l := vc.currentLayout()
+					_ = vc.toolbarRev.Get()
+					l := vc.peekLayout()
 					return vc.state.core.ScalePercent(l.HasImage, l.Scale)
 				}).Style(
 					paintutil.CaptionSize(vc.tokens),
@@ -332,7 +358,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 
 			zoomInSlot.Bind(vc.toolbarIconButton(
 				c, icons.ZoomIn(), "imageViewerZoomIn",
-				func() bool { return !avail.Get().CanZoomIn },
+				func() bool { return availBits.Get()&availCanZoomIn == 0 },
 				zoomIn,
 			).Key("zoom-in"))
 
@@ -340,15 +366,15 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 
 			vc.toolbarModeButton(
 				c, &fitSlot, "zoom-fit", "imageViewerFit", "imageViewerFitHint",
-				func() bool { return avail.Get().FitSelected },
-				func() bool { return !vc.currentLayout().HasImage || avail.Get().FitSelected },
+				func() bool { return availBits.Get()&availFitSelected != 0 },
+				func() bool { b := availBits.Get(); return b&availHasImage == 0 || b&availFitSelected != 0 },
 				fit,
 			)
 
 			vc.toolbarModeButton(
 				c, &actualSlot, "zoom-actual", "imageViewerActual", "imageViewerActualHint",
-				func() bool { return avail.Get().ActualSelected },
-				func() bool { return !vc.currentLayout().HasImage || avail.Get().ActualSelected },
+				func() bool { return availBits.Get()&availActualSelected != 0 },
+				func() bool { b := availBits.Get(); return b&availHasImage == 0 || b&availActualSelected != 0 },
 				actualSize,
 			)
 
@@ -413,34 +439,54 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 		}
 	})
 
-	// Passive overflow probe on bar checks committed LTR/RTL single-row bounds
-	// and stacks caller actions onto a second row when they would collide.
-	if hasActions {
-		bar.DrawOver(func(_ *ui.Painter, br ui.Rect) {
-			if !tbAlive || !inlineActions.Peek() {
-				return
+	// Passive geometry probe checks committed toolbar clearance (for wrapped or
+	// stacked bars) and LTR/RTL single-row overflow without scheduling extra
+	// frames when the standard single-row bar fits within default clearance.
+	clearancePostPending := false
+	bar.DrawOver(func(_ *ui.Painter, br ui.Rect) {
+		if !tbAlive {
+			return
+		}
+		if br.H > 0 {
+			needed := float32(0)
+			if clearance := float32(int(br.Y + br.H + 14.5)); clearance > 64 {
+				needed = clearance
 			}
-			cr := closeSlot.Bounds()
-			ar := vc.inlineActionsSlot.Bounds()
-			if br.W <= 0 || cr.W <= 0 || ar.W <= 0 {
-				return
-			}
-			w := vc.winSize.Peek().Width
-			m := imagecore.ComputeToolbarMetrics(w)
-			rtl := vc.dirSig.Peek() == ui.RightToLeft
-			if overflow.RecordOverflow(w, toCoreRect(br), toCoreRect(cr), toCoreRect(ar), m.MaxBarW, rtl) && !overflowPostPending {
-				overflowPostPending = true
+			if needed != vc.toolbarClearanceSig.Peek() && !clearancePostPending {
+				clearancePostPending = true
 				if cx := vc.ctx(); cx != nil {
 					cx.Post(func() {
-						overflowPostPending = false
-						if tbAlive {
-							overflowTick.Set(overflowTick.Peek() + 1)
+						clearancePostPending = false
+						if tbAlive && vc.alive && vc.state.core.IsCurrent(gen) {
+							vc.toolbarClearanceSig.Set(needed)
 						}
 					})
 				}
 			}
-		})
-	}
+		}
+		if !hasActions || !inlineActions.Peek() {
+			return
+		}
+		cr := closeSlot.Bounds()
+		ar := vc.inlineActionsSlot.Bounds()
+		if br.W <= 0 || cr.W <= 0 || ar.W <= 0 {
+			return
+		}
+		w := vc.winSize.Peek().Width
+		m := imagecore.ComputeToolbarMetrics(w)
+		rtl := vc.dirSig.Peek() == ui.RightToLeft
+		if overflow.RecordOverflow(w, toCoreRect(br), toCoreRect(cr), toCoreRect(ar), m.MaxBarW, rtl) && !overflowPostPending {
+			overflowPostPending = true
+			if cx := vc.ctx(); cx != nil {
+				cx.Post(func() {
+					overflowPostPending = false
+					if tbAlive {
+						overflowTick.Set(overflowTick.Peek() + 1)
+					}
+				})
+			}
+		}
+	})
 }
 
 func (vc *viewerController) toolbarIconButton(c *ui.Context, icon *ui.SVG, labelKey string, disabledFn func() bool, onClick func()) ui.Element {
@@ -458,29 +504,34 @@ func (vc *viewerController) toolbarIconButton(c *ui.Context, icon *ui.SVG, label
 }
 
 func (vc *viewerController) toolbarModeButton(c *ui.Context, slot *handlepool.Slot, key, textKey, labelKey string, selectedFn, disabledFn func() bool, onClick func()) {
-	mount.KeyedInt(func() int {
-		if selectedFn() {
-			return int(button.Neutral)
-		}
-		return int(button.Quiet)
-	}, func(raw int) {
-		v := button.Variant(raw)
-		btn := button.Button(i18n.Live(c, textKey), button.Options{
-			Style: button.Style{
-				Variant: v,
-				Size:    button.Small,
-			},
-		}).Key(key).Style(s.NoShrink(true)).Label(i18n.Live(c, labelKey))
-		if slot != nil {
-			slot.Bind(btn)
-		}
-		if disabledFn != nil {
-			btn.Disabled(disabledFn)
-		}
-		if onClick != nil {
-			mount.BindGuardedClick(btn, nil, onClick)
-		}
-	})
+	btn := button.Button(i18n.Live(c, textKey), button.Options{
+		Style: button.Style{
+			Variant: button.Quiet,
+			Size:    button.Small,
+		},
+	}).Key(key).Style(
+		s.NoShrink(true),
+		s.Dynamic(func() s.Attr {
+			if !selectedFn() {
+				return s.Attr{}
+			}
+			tok := vc.tokens.Get()
+			return s.Disabled(
+				s.Background(tok.Disabled.Surface),
+				s.BorderColor(tok.Disabled.Border),
+				s.TextColor(tok.Disabled.Text),
+			)
+		}),
+	).Label(i18n.Live(c, labelKey))
+	if slot != nil {
+		slot.Bind(btn)
+	}
+	if disabledFn != nil {
+		btn.Disabled(disabledFn)
+	}
+	if onClick != nil {
+		mount.BindGuardedClick(btn, nil, onClick)
+	}
 }
 
 func (vc *viewerController) toolbarDivider(metrics ui.Reader[*imagecore.ToolbarMetrics]) {

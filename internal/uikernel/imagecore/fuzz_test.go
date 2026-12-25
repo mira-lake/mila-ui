@@ -158,7 +158,7 @@ func FuzzCursorAnchoredZoomAndScroll(f *testing.F) {
 		}
 
 		// Apply scroll, pan, drag, and toggle operations.
-		s.HandleScroll(px, py, scrollDX, scrollDY, op&1 != 0, op&2 != 0, imgW, imgH, layout)
+		s.HandleScroll(px, py, scrollDX, scrollDY, op&1 != 0, op&2 != 0, op&32 != 0, imgW, imgH, layout)
 		checkStateInvariants("HandleScroll")
 
 		s.PanBy(scrollDX, scrollDY, imgW, imgH, layout, op&4 != 0)
@@ -338,9 +338,15 @@ func FuzzThumbnailAndToolbarControls(f *testing.F) {
 			if !strings.HasSuffix(pct, "%") || strings.Contains(pct, "NaN") || strings.Contains(pct, "Inf") {
 				t.Fatalf("ScalePercent(%v, %v) malformed: %q", hasImage, scale, pct)
 			}
-			digits := strings.TrimSuffix(pct, "%")
-			if _, err := strconv.ParseFloat(digits, 64); err != nil {
-				t.Fatalf("ScalePercent(%v, %v) = %q not numeric: %v", hasImage, scale, pct, err)
+			if scale < 0.01 {
+				if pct != "<1%" {
+					t.Fatalf("ScalePercent(%v, %v) = %q, want <1%%", hasImage, scale, pct)
+				}
+			} else {
+				digits := strings.TrimSuffix(pct, "%")
+				if _, err := strconv.ParseFloat(digits, 64); err != nil {
+					t.Fatalf("ScalePercent(%v, %v) = %q not numeric: %v", hasImage, scale, pct, err)
+				}
 			}
 			// Second call at identical scale must return the identical cached string.
 			if again := s.ScalePercent(hasImage, scale); again != pct {
@@ -352,8 +358,14 @@ func FuzzThumbnailAndToolbarControls(f *testing.F) {
 		sameTrigger := bits&16 != 0
 		for _, query := range []Origin{origin, otherOrigin, {}} {
 			got := s.IsThumbnailLifted(hasImage, sameTrigger, query)
-			want := modelOpen && modelPainted && hasImage &&
-				(sameTrigger || (query != (Origin{}) && modelOrigin == query))
+			var want bool
+			if modelOpen && modelPainted && hasImage {
+				if modelOrigin != (Origin{}) && query != (Origin{}) {
+					want = modelOrigin == query
+				} else {
+					want = sameTrigger
+				}
+			}
 			if got != want {
 				t.Fatalf("IsThumbnailLifted(query=%+v, modelOpen=%v, modelPainted=%v, modelOrigin=%+v) = %v, want %v",
 					query, modelOpen, modelPainted, modelOrigin, got, want)
@@ -389,18 +401,19 @@ func FuzzProgressiveUpgradeAndLifecycle(f *testing.F) {
 		}
 		// Independent shadow model derived strictly from operations and inputs.
 		var (
-			modelOpen     bool
-			modelPainted  bool
-			modelCustom   bool
-			modelHasFit   bool
-			modelFitScale float32
-			modelScale    float32
-			modelLastEff  float32
-			modelOrigin   Origin
-			modelGen      uint64
-			modelPending  []stageAction
-			lastReq       Request
-			curW, curH    float32
+			modelOpen          bool
+			modelPainted       bool
+			modelCustom        bool
+			modelHasFit        bool
+			modelFitScale      float32
+			modelScale         float32
+			modelLastEff       float32
+			modelOrigin        Origin
+			modelGen           uint64
+			modelPendingActual bool
+			modelPending       []stageAction
+			lastReq            Request
+			curW, curH         float32
 		)
 		modelCurrentScale := func(fit float32) float32 {
 			if modelCustom && finitePositive(modelScale) {
@@ -416,11 +429,11 @@ func FuzzProgressiveUpgradeAndLifecycle(f *testing.F) {
 				return
 			}
 			if !modelHasFit {
-				if len(modelPending) < maxPendingActions {
+				if act == actionSetActual {
+					modelPendingActual = true
+					modelPending = nil
+				} else if len(modelPending) < maxPendingActions {
 					modelPending = append(modelPending, act)
-				} else if act == actionSetActual {
-					modelPending = modelPending[:1]
-					modelPending[0] = actionSetActual
 				} else {
 					copy(modelPending, modelPending[1:])
 					modelPending[len(modelPending)-1] = act
@@ -464,6 +477,7 @@ func FuzzProgressiveUpgradeAndLifecycle(f *testing.F) {
 				modelFitScale = 0
 				modelScale = 0
 				modelLastEff = 0
+				modelPendingActual = false
 				modelPending = nil
 				curW, curH = w1, h1
 			case 1: // ResolveStage
@@ -480,8 +494,13 @@ func FuzzProgressiveUpgradeAndLifecycle(f *testing.F) {
 				} else {
 					modelHasFit = true
 					modelFitScale = fit
+					actual := modelPendingActual
 					queued := append([]stageAction(nil), modelPending...)
+					modelPendingActual = false
 					modelPending = nil
+					if actual {
+						modelZoom(actionSetActual)
+					}
 					for _, act := range queued {
 						modelZoom(act)
 					}
@@ -543,6 +562,7 @@ func FuzzProgressiveUpgradeAndLifecycle(f *testing.F) {
 				if modelOpen {
 					modelCustom = false
 					modelScale = 0
+					modelPendingActual = false
 					modelPending = nil
 				}
 			case 8: // AdvancePaint with potentially non-monotonic deltaMs
@@ -572,6 +592,8 @@ func FuzzProgressiveUpgradeAndLifecycle(f *testing.F) {
 					t.Fatalf("step %d: SuspendPaint needInvalidate=%v, shadow model painted=%v", i, needInv, modelPainted)
 				}
 				modelPainted = false
+				modelHasFit = false
+				modelFitScale = 0
 				if s.PaintedOpen() || s.DragActive() {
 					t.Fatalf("step %d: SuspendPaint left paintedOpen or dragActive", i)
 				}
@@ -589,6 +611,7 @@ func FuzzProgressiveUpgradeAndLifecycle(f *testing.F) {
 					modelGen = s.Request().Generation
 					modelOpen = false
 					modelOrigin = Origin{}
+					modelPendingActual = false
 					modelPending = nil
 				}
 			case 11: // Dismiss
@@ -603,6 +626,7 @@ func FuzzProgressiveUpgradeAndLifecycle(f *testing.F) {
 				}
 				modelOpen = false
 				modelOrigin = Origin{}
+				modelPendingActual = false
 				modelPending = nil
 				if s.IsOpen() || s.Request().Origin != (Origin{}) || s.DragActive() || s.BackdropTap() || s.pendingLen != 0 || s.cachedPctValid || s.cachedPctText != "" {
 					t.Fatalf("step %d: Dismiss did not cleanly clear state", i)

@@ -59,33 +59,33 @@ func TestZoomAroundScrollPanAndGestures(t *testing.T) {
 	}
 
 	// Scroll handling: discrete wheel up/down, zero delta, extreme precise scroll, and trackpad pan.
-	if !s.HandleScroll(px, py, 0, 0, false, false, 1800, 1200, layout) {
-		t.Fatal("zero-delta wheel should still be consumed")
+	if consumed, changed := s.HandleScroll(px, py, 0, 0, false, false, false, 1800, 1200, layout); !consumed || changed {
+		t.Fatalf("zero-delta wheel = (%v,%v), want (true,false)", consumed, changed)
 	}
 	before := s.EffectiveScale()
-	s.HandleScroll(px, py, 0, -120, false, false, 1800, 1200, layout)
+	s.HandleScroll(px, py, 0, -120, false, false, false, 1800, 1200, layout)
 	if s.EffectiveScale() <= before {
 		t.Fatal("upward discrete wheel did not zoom in")
 	}
 	before = s.EffectiveScale()
-	s.HandleScroll(px, py, 0, 120, false, false, 1800, 1200, layout)
+	s.HandleScroll(px, py, 0, 120, false, false, false, 1800, 1200, layout)
 	if s.EffectiveScale() >= before {
 		t.Fatal("downward discrete wheel did not zoom out")
 	}
 	// Extreme precise zoom scroll saturates cleanly to ceiling without NaN/Inf.
-	s.HandleScroll(px, py, 0, -1e9, true, true, 1800, 1200, layout)
+	s.HandleScroll(px, py, 0, -1e9, true, true, false, 1800, 1200, layout)
 	if s.EffectiveScale() != maxManualScale {
 		t.Fatalf("extreme precise scroll = %v, want %v", s.EffectiveScale(), maxManualScale)
 	}
 	// Precise trackpad pan moves viewport and clamps.
 	beforeX, beforeY := s.Pan()
-	s.HandleScroll(px, py, 40, -30, false, true, 1800, 1200, layout)
+	s.HandleScroll(px, py, 40, -30, false, true, false, 1800, 1200, layout)
 	afterX, afterY := s.Pan()
 	if afterX == beforeX && afterY == beforeY {
 		t.Fatal("precise trackpad scroll did not pan")
 	}
-	if s.HandleScroll(px, py, 10, 10, false, true, 0, 0, layout) {
-		t.Fatal("scroll with zero image size should not be consumed")
+	if consumed, changed := s.HandleScroll(px, py, 10, 10, false, true, false, 0, 0, layout); consumed || changed {
+		t.Fatalf("scroll with zero image size = (%v,%v), want (false,false)", consumed, changed)
 	}
 	if s.PanBy(nan, 0, 1800, 1200, layout, false) {
 		t.Fatal("PanBy accepted NaN")
@@ -205,6 +205,10 @@ func TestToolbarMetricsOverflowAvailabilityAndCommands(t *testing.T) {
 	if got := s.ScalePercent(true, 1e37); got == "—" || got[len(got)-1] != '%' {
 		t.Fatalf("huge finite scale format = %q", got)
 	}
+	// Very small fitted scales (< 1%) must not display a misleading "0%".
+	if got := s.ScalePercent(true, 0.00376); got != "<1%" {
+		t.Fatalf("sub-1%% scale format = %q, want <1%%", got)
+	}
 
 	// Commands, numpad deduplication, and pan deltas.
 	if s.ApplyCommand(CommandNone) {
@@ -287,8 +291,8 @@ func TestHotPathsZeroAllocs(t *testing.T) {
 		s.PanBy(-10, 10, 2400, 1600, layout, false)
 	})
 	checkZero("HandleScroll", func() {
-		s.HandleScroll(600, 400, 8, -8, false, true, 2400, 1600, layout)
-		s.HandleScroll(600, 400, 0, -40, true, true, 2400, 1600, layout)
+		s.HandleScroll(600, 400, 8, -8, false, true, false, 2400, 1600, layout)
+		s.HandleScroll(600, 400, 0, -40, true, true, false, 2400, 1600, layout)
 	})
 	checkZero("TogglePointZoom", func() {
 		s.TogglePointZoom(600, 400, 2400, 1600, layout)

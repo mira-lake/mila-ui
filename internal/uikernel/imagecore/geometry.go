@@ -35,20 +35,22 @@ func (r Rect) Contains(x, y float32) bool {
 	return x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H
 }
 
-// StageInput describes the window dimensions, decoded image size, and footer
-// visibility flags used to resolve the viewer stage and caption clearance.
+// StageInput describes the window dimensions, decoded image size, top toolbar
+// clearance, and footer visibility flags used to resolve the viewer stage and
+// caption clearance.
 type StageInput struct {
-	WindowW     float32
-	WindowH     float32
-	ImageW      float32
-	ImageH      float32
-	HasImage    bool
-	HasTitle    bool
-	HasCaption  bool
-	HasMetadata bool
-	Loading     bool
-	HasError    bool
-	HideCaption bool
+	WindowW          float32
+	WindowH          float32
+	ImageW           float32
+	ImageH           float32
+	ToolbarClearance float32
+	HasImage         bool
+	HasTitle         bool
+	HasCaption       bool
+	HasMetadata      bool
+	Loading          bool
+	HasError         bool
+	HideCaption      bool
 }
 
 // StageLayout holds the computed stage bounds, caption-clearance geometry,
@@ -104,6 +106,32 @@ func (l StageLayout) ImageRect(shownW, shownH, shownPanX, shownPanY float32) Rec
 	}
 }
 
+// ScreenImageRect returns the image rectangle in window DIPs after composing
+// the outer flight translation and scale (anchored at the stage center) over
+// the inner shown dimensions and pan offset.
+func (l StageLayout) ScreenImageRect(shownW, shownH, shownPanX, shownPanY, flightX, flightY, flightScale float32) Rect {
+	w := finiteNonNegative(shownW)
+	h := finiteNonNegative(shownH)
+	fs := finiteNonNegative(flightScale)
+	if w <= 0 || h <= 0 || fs <= 0 {
+		return Rect{}
+	}
+	px := finiteOrZero(shownPanX)
+	py := finiteOrZero(shownPanY)
+	fx := finiteOrZero(flightX)
+	fy := finiteOrZero(flightY)
+	cx := finiteOrZero(l.CenterX) + fx + fs*px
+	cy := finiteOrZero(l.CenterY) + fy + fs*py
+	sw := finiteNonNegative(w * fs)
+	sh := finiteNonNegative(h * fs)
+	return Rect{
+		X: cx - sw*0.5,
+		Y: cy - sh*0.5,
+		W: sw,
+		H: sh,
+	}
+}
+
 // ImageOverflows reports whether the shown image dimensions exceed the fitted
 // stage bounds on either axis.
 func (l StageLayout) ImageOverflows(shownW, shownH float32) bool {
@@ -115,8 +143,8 @@ func (l StageLayout) ImageOverflows(shownW, shownH float32) bool {
 
 // FlightMotion computes continuous enter and exit flight deltas from a live
 // trigger rectangle to the fitted and currently shown stage boxes. When trigger
-// or image dimensions are invalid, HasTrigger is false so callers fall back to
-// an in-place fade.
+// is invalid or lies completely outside the window, HasTrigger is false so
+// callers fall back to an in-place fade.
 func (l StageLayout) FlightMotion(shownW, shownH, shownPanX, shownPanY float32, trigger Rect) FlightMotion {
 	if !trigger.valid() || !finitePositive(l.FitW) || !finitePositive(l.FitH) || !finitePositive(shownW) || !finitePositive(shownH) {
 		return FlightMotion{}
@@ -124,11 +152,14 @@ func (l StageLayout) FlightMotion(shownW, shownH, shownPanX, shownPanY float32, 
 	if !isFinite(l.CenterX) || !isFinite(l.CenterY) {
 		return FlightMotion{}
 	}
+	if finitePositive(l.WindowW) && finitePositive(l.WindowH) {
+		if trigger.X+trigger.W <= 0 || trigger.X >= l.WindowW ||
+			trigger.Y+trigger.H <= 0 || trigger.Y >= l.WindowH {
+			return FlightMotion{}
+		}
+	}
 	tcx := trigger.X + trigger.W*0.5
 	tcy := trigger.Y + trigger.H*0.5
-	img := l.ImageRect(shownW, shownH, shownPanX, shownPanY)
-	imgCX := img.X + img.W*0.5
-	imgCY := img.Y + img.H*0.5
 
 	enterRatio := minFiniteRatio(trigger.W, l.FitW, trigger.H, l.FitH)
 	exitRatio := minFiniteRatio(trigger.W, shownW, trigger.H, shownH)
@@ -137,8 +168,10 @@ func (l StageLayout) FlightMotion(shownW, shownH, shownPanX, shownPanY float32, 
 
 	enterX := tcx - l.CenterX
 	enterY := tcy - l.CenterY
-	exitX := tcx - imgCX
-	exitY := tcy - imgCY
+	// Outer flight scale multiplies inner pan around (CenterX, CenterY), so the
+	// exit translation compensates for exitScale * shownPan to land on (tcx, tcy).
+	exitX := tcx - l.CenterX - exitScale*finiteOrZero(shownPanX)
+	exitY := tcy - l.CenterY - exitScale*finiteOrZero(shownPanY)
 	if !isFinite(enterX) || !isFinite(enterY) || !isFinite(exitX) || !isFinite(exitY) {
 		return FlightMotion{}
 	}
