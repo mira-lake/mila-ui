@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -409,7 +410,7 @@ func renderSubmenuSearchBar(
 		}, func(_, _ int) {
 			syncTakesText()
 		})
-		panel.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(panel, func(ev ui.InputEvent) {
 			if !alive {
 				return
 			}

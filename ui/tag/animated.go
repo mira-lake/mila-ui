@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -192,7 +193,7 @@ func mountAnimatedTags(selected *ui.Signal[[]string], items readers.List[Animate
 	ui.AfterFrame(func() { rt.finishReflow() })
 	// PointerEvent restarts the click count when a different button
 	// moves under the pointer. Capture the system count before retargeting.
-	body.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(body, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 			rt.multiPress = ev.Clicks > 1
 		}

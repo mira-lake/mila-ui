@@ -144,7 +144,7 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 		primary, awaitingRelease, pressCanceled, blockClick bool
 		blockGen                                            uint64
 	)
-	elem.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(elem, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button == 0 {
@@ -234,7 +234,7 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 // open signal is consumed, including a release captured from another trigger.
 func guardMenuTrigger(trig ui.Element, canOpen func() bool, block func()) {
 	var primary, awaitingRelease, pressCanceled bool
-	trig.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(trig, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button == 0 {

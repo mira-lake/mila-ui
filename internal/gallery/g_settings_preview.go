@@ -50,7 +50,7 @@ func (d *settingsPrimitivesDemo) renderSettingsPreview(scale ui.Reader[float64],
 						theme.Style(func(t *theme.Tokens) s.Attr {
 							return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted))
 						}))
-					ui.Text(settingsLabel("settingsDemoPreviewSample")).Style(
+					ui.Text(browserLabel("settingsDemoPreviewSample")).Style(
 						s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.FontWeight(500),
 						theme.Style(func(t *theme.Tokens) s.Attr {
 							return s.Of(s.Font(t.Typography.ReadingFont), s.FontSize(t.Typography.ReadingSize), s.TextColor(t.Text.Primary))
@@ -71,7 +71,7 @@ func (d *settingsPrimitivesDemo) renderSettingsPreview(scale ui.Reader[float64],
 			})
 			ui.Show(d.pinSubNav, func() {
 				divider.Divider(divider.Options{Hairline: true, Decorative: true})
-				pinned, flowing := settingsLabel("settingsDemoPreviewHintPinned"), settingsLabel("settingsDemoPreviewHintUnpinned")
+				pinned, flowing := browserLabel("settingsDemoPreviewHintPinned"), browserLabel("settingsDemoPreviewHintUnpinned")
 				ui.Text(func() string {
 					if d.pinnedPreview.Get() {
 						return pinned()
@@ -96,13 +96,13 @@ func (d *settingsPrimitivesDemo) renderAccountPanel() {
 		}),
 	).Children(func() {
 		settings.Section(settings.SectionOptions{
-			Title:       settingsLabel("settingsDemoAccountSec"),
-			Description: settingsLabel("settingsDemoAccountSecDesc"),
+			Title:       browserLabel("settingsDemoAccountSec"),
+			Description: browserLabel("settingsDemoAccountSecDesc"),
 			Surface:     settings.SurfaceFlat,
 		}, func(sc *settings.Scope) {
 			sc.Row(settings.RowOptions{
-				Title:       settingsLabel("settingsDemoPlan"),
-				Description: settingsLabel("settingsDemoPlanDesc"),
+				Title:       browserLabel("settingsDemoPlan"),
+				Description: browserLabel("settingsDemoPlanDesc"),
 			}, func() {
 				ui.Row().Style(s.NoShrink(true), s.Padding(2, 8), s.BorderWidth(theme.BorderWidthBase), s.Align(s.Center),
 					theme.Style(func(t *theme.Tokens) s.Attr {
@@ -115,8 +115,8 @@ func (d *settingsPrimitivesDemo) renderAccountPanel() {
 				})
 			}).Key("plan")
 			sc.Row(settings.RowOptions{
-				Title:       settingsLabel("settingsDemoRegion"),
-				Description: settingsLabel("settingsDemoRegionDesc"),
+				Title:       browserLabel("settingsDemoRegion"),
+				Description: browserLabel("settingsDemoRegionDesc"),
 			}, func() {
 				ui.Text("US-West").Style(s.FontFeatures("tnum"),
 					theme.Style(func(t *theme.Tokens) s.Attr {

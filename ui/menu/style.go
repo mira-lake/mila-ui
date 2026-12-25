@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -201,7 +202,7 @@ func trackItemPressed(item ui.Element) *ui.Signal[bool] {
 	}
 	alive := true
 	ui.OnCleanup(func() { alive = false })
-	item.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(item, func(ev ui.InputEvent) {
 		if !alive {
 			return
 		}

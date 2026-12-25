@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -656,7 +657,7 @@ func buildReaderFindBar(d findBarDeps) {
 	slot := ui.Column().
 		Key("md-find-bar-"+strconv.FormatUint(d.mountGen, 16)+"-"+strconv.FormatUint(d.sessionGen, 16)).
 		Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 0, 8, 0))
-	slot.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(slot, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			slotHijacked = ev.Button != 0

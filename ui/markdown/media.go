@@ -610,7 +610,7 @@ func mountImagePreviewDialog(
 			if !panel.Valid() {
 				return
 			}
-			panel.ObserveInput(func(ev ui.InputEvent) {
+			mount.ObserveInput(panel, func(ev ui.InputEvent) {
 				if !alive {
 					return
 				}
@@ -690,7 +690,7 @@ func mountImagePreviewDialog(
 		},
 	}, func() {
 		headerBox := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0))
-		headerBox.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(headerBox, func(ev ui.InputEvent) {
 			if !alive {
 				return
 			}
@@ -766,7 +766,7 @@ func mountImagePreviewDialog(
 				idx := idx
 				build := build
 				slotOuter := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0))
-				slotOuter.ObserveInput(func(ev ui.InputEvent) {
+				mount.ObserveInput(slotOuter, func(ev ui.InputEvent) {
 					if !alive {
 						return
 					}

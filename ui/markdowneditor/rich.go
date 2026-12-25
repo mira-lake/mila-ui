@@ -212,7 +212,8 @@ func (v *view) mountRich(cfg richConfig) {
 		el = ui.Element{}
 		doc = nil
 	})
-	el.OnFocusLeave(clearMark).ObserveInput(func(ev ui.InputEvent) {
+	el.OnFocusLeave(clearMark)
+	mount.ObserveInput(el, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputCompose, ui.InputText:
 			if ev.Kind == ui.InputCompose && ev.Text != "" && !cfg.readOnly && el.Focused() && live() {
@@ -244,7 +245,8 @@ func (v *view) mountRich(cfg richConfig) {
 				}
 			}
 		}
-	}).OnPointer(func(ev ui.PointerEvent) {
+	})
+	el.OnPointer(func(ev ui.PointerEvent) {
 		open = false
 		switch ev.Kind {
 		case ui.PointerPress:

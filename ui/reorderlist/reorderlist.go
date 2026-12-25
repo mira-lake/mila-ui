@@ -512,23 +512,23 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 				s.Padding(topPad),
 				s.Gap(gap),
 			).
-			ObserveInput(func(ev ui.InputEvent) {
-				if !ctrl.alive {
-					return
-				}
-				if ev.Kind == ui.InputPointerDown {
-					if st.focus.KeyboardFocusID != "" {
-						st.focus.KeyboardFocusID = ""
-						ctrl.syncVisualState()
-						ctrl.repaintAllRows()
-					}
-					if ev.Button != 0 && ctrl.ptr.active {
-						ctrl.cancelPointerGesture(true)
-					}
-				}
-			}).
 			Role(ui.RoleList).
 			Label(resolvedLabel)
+		mount.ObserveInput(list, func(ev ui.InputEvent) {
+			if !ctrl.alive {
+				return
+			}
+			if ev.Kind == ui.InputPointerDown {
+				if st.focus.KeyboardFocusID != "" {
+					st.focus.KeyboardFocusID = ""
+					ctrl.syncVisualState()
+					ctrl.repaintAllRows()
+				}
+				if ev.Button != 0 && ctrl.ptr.active {
+					ctrl.cancelPointerGesture(true)
+				}
+			}
+		})
 
 		ctrl.listEl = list
 		ui.OnCleanup(func() {

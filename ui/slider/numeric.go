@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -147,7 +148,7 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 				// Observe slider press/key intent in capture phase BEFORE focus
 				// transfers from the text input so blur never commits a stale
 				// draft or IME composition onto the slider.
-				sliderEl.ObserveInput(func(ev ui.InputEvent) {
+				mount.ObserveInput(sliderEl, func(ev ui.InputEvent) {
 					if isDisabled() {
 						return
 					}
@@ -171,7 +172,7 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 				s.NoShrink(true),
 				s.Width(inputWidth),
 			)
-			inputBox.ObserveInput(func(ev ui.InputEvent) {
+			mount.ObserveInput(inputBox, func(ev ui.InputEvent) {
 				hub.Dispatch(ev)
 				if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyTab {
 					userBlurIntent = true
