@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
@@ -138,7 +139,7 @@ func (v *viewer) install() {
 			// Their text clients own independent compositions. Focus can
 			// leave and return between two presented frames.
 			slot := ui.Box().Style(s.Size(s.Fill)).OnFocusLeave(func() { v.composing = false })
-			slot.ObserveInput(func(ev ui.InputEvent) {
+			mount.ObserveInput(slot, func(ev ui.InputEvent) {
 				if ev.Kind == ui.InputCompose {
 					v.composing = false
 				}
