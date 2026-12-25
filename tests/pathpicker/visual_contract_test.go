@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -99,6 +101,63 @@ func TestRowPressVisualAfterSecondaryCapture(t *testing.T) {
 			h.ClickAt(a)
 			if st.SelectedPath() != "~/workspaces/mila-ui" {
 				t.Fatal("new primary click lost")
+			}
+		})
+	}
+}
+
+func TestPathInputFavoriteButtonMatchesBrowserAmberTransparentStyle(t *testing.T) {
+	for _, ac := range testkit.StandardAppearances() {
+		t.Run(ac.Name, func(t *testing.T) {
+			fs := newFakeFS()
+			st := pathpicker.NewState("~/workspaces")
+			defer st.Close()
+			value := ui.NewSignal("~/workspaces/")
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(24)).Children(func() {
+					pathpicker.PathInput(value, st, pathpicker.InputOptions{
+						Label: prop.Str("Workspace"),
+						Options: pathpicker.Options{
+							HomePath:         prop.Str("~"),
+							OnLoadDirectory:  fs.load(st),
+							OnToggleFavorite: func(string, bool) {},
+							Favorites:        placesOf(pathpicker.Place{Label: "mila-ui", Path: "~/workspaces/mila-ui"}),
+						},
+					}).Style(s.Width(520))
+				})
+			}, testkit.WithSize(640, 480), testkit.WithAppearanceOptions(ac.Opts), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			ed, ok := h.AccessByRole(ui.RoleComboBox, "")
+			if !ok {
+				t.Fatal("missing PathInput combobox")
+			}
+			h.ClickAt(ui.Point{X: ed.Bounds.X + 40, Y: ed.Bounds.Center().Y})
+			h.SettleFrames(4)
+
+			// Move pointer away from dropdown rows so hover fill does not affect resting pixels.
+			h.MoveTo(ui.Point{X: ed.Bounds.X + 8, Y: ed.Bounds.Y - 12})
+			h.Frame()
+
+			star, ok := h.AccessByRole(ui.RoleButton, "Remove from favorites mila-ui")
+			if !ok {
+				t.Fatalf("missing favorite button for mila-ui in PathInput dropdown")
+			}
+			img := h.Image()
+			tok := h.Tokens().Peek()
+
+			// Favorited star glyph must use Accent.Amber.Text (matching Browser rows).
+			if !testkit.AreaHasColor(img, h.PixelRect(star.Bounds), tok.Accent.Amber.Text, 24) {
+				t.Fatalf("%s PathInput favorite star missing amber glyph ink %v inside %+v", ac.Name, tok.Accent.Amber.Text, star.Bounds)
+			}
+
+			// Resting button interior corner must stay transparent (matching adjacent row surface, not opaque selected box fill).
+			insideCorner := img.RGBAAt(int(star.Bounds.X+3), int(star.Bounds.Y+3))
+			outsideRow := img.RGBAAt(int(star.Bounds.X-4), int(star.Bounds.Y+3))
+			if !testkit.RGBANear(insideCorner, outsideRow, 4) {
+				t.Fatalf("%s PathInput favorite button painted opaque resting background %v, want transparent matching row %v",
+					ac.Name, insideCorner, outsideRow)
 			}
 		})
 	}

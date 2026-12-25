@@ -114,3 +114,74 @@ func TestCompareOutOfRangePositionAndInvalidStepFallback(t *testing.T) {
 		})
 	}
 }
+
+func TestCompareDividerLineContrastAcrossAppearances(t *testing.T) {
+	for _, ac := range testkit.ContrastAppearances() {
+		t.Run(ac.Name, func(t *testing.T) {
+			pos := ui.NewSignal(0.5)
+			h := testkit.NewCanvas(t, func() {
+				tok := theme.TokensOf()
+				compare.Compare(pos, compare.Options{
+					Label: prop.Str("Divider contrast"),
+				}, func() {
+					ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(func() s.Color { return tok.Get().Surface.Canvas }))
+				}, func() {
+					ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(func() s.Color { return tok.Get().Surface.Canvas }))
+				}).Style(s.Size(320, 160))
+			}, testkit.WithSize(360, 200), testkit.WithAppearanceOptions(ac.Opts), testkit.WithReduceMotion(true))
+			h.Frame()
+
+			rail := h.MustAccessByRole(ui.RoleSlider, "Divider contrast")
+			tok := h.Tokens().Peek()
+			bg := testkit.ColorFromStyle(tok.Surface.Canvas)
+			seam := ui.Rect{
+				X: rail.Bounds.X + rail.Bounds.W*0.5 - 4,
+				Y: rail.Bounds.Y + 12,
+				W: 8,
+				H: 28,
+			}
+			peak := testkit.PeakContrast(h.Image(), h.PixelRect(seam), bg)
+			if peak < theme.ContrastNonText {
+				t.Fatalf("%s divider seam peak contrast = %.2f:1 against canvas %v, want >= %.1f:1",
+					ac.Name, peak, bg, theme.ContrastNonText)
+			}
+		})
+	}
+
+	// Light mode divider must stay clearly visible against both bright white and deep dark panes.
+	for _, pane := range []struct {
+		name string
+		fill s.Color
+	}{
+		{"bright-pane", s.RGB(255, 255, 255)},
+		{"dark-pane", s.RGB(24, 24, 28)},
+	} {
+		t.Run("light/"+pane.name, func(t *testing.T) {
+			pos := ui.NewSignal(0.5)
+			h := testkit.NewCanvas(t, func() {
+				compare.Compare(pos, compare.Options{
+					Label: prop.Str("Divider dual contrast"),
+				}, func() {
+					ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(pane.fill))
+				}, func() {
+					ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(pane.fill))
+				}).Style(s.Size(320, 160))
+			}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			h.Frame()
+
+			rail := h.MustAccessByRole(ui.RoleSlider, "Divider dual contrast")
+			bg := testkit.ColorFromStyle(pane.fill)
+			seam := ui.Rect{
+				X: rail.Bounds.X + rail.Bounds.W*0.5 - 4,
+				Y: rail.Bounds.Y + 12,
+				W: 8,
+				H: 28,
+			}
+			peak := testkit.PeakContrast(h.Image(), h.PixelRect(seam), bg)
+			if peak < theme.ContrastNonText {
+				t.Fatalf("light/%s divider seam peak contrast = %.2f:1 against %v, want >= %.1f:1",
+					pane.name, peak, bg, theme.ContrastNonText)
+			}
+		})
+	}
+}
