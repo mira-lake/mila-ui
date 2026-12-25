@@ -77,3 +77,33 @@ func TestToolCallExamplesInteraction(t *testing.T) {
 		t.Fatal("ConversationRecap did not auto-open on first settled result")
 	}
 }
+
+func TestTranslatedThinkingFollowsReadinessAndView(t *testing.T) {
+	ui.TakeTurn(t)
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, ReduceMotion: true})
+	expanded := ui.NewSignal(true)
+	ready := ui.NewSignal(false)
+	view := ui.NewSignal(toolcall.TranslationViewTranslated)
+
+	h := ui.NewTester(func() {
+		theme.AdoptAppearance(app)
+		toolcallexamples.TranslatedThinking(expanded, ready, view)
+	}, 720, 480)
+	defer h.Close()
+	h.SetLocale("en")
+	h.Frame()
+
+	if !h.HasText("Checking the schema") || h.HasText("Vérification du schéma") {
+		t.Fatalf("before translation is ready, want original summary only: %v", h.Texts())
+	}
+	ready.Set(true)
+	h.Frame()
+	if !h.HasText("Vérification du schéma") || !h.HasText("Les deux tables utilisent la même clé.") {
+		t.Fatalf("ready translation should show translated summary and detail: %v", h.Texts())
+	}
+	view.Set(toolcall.TranslationViewOriginal)
+	h.Frame()
+	if !h.HasText("Both tables use the same key.") || h.HasText("Les deux tables utilisent la même clé.") {
+		t.Fatalf("original view should show the original detail: %v", h.Texts())
+	}
+}

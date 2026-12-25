@@ -31,6 +31,6 @@ Retain one `State`, `CompanionState`, `CachePolicyState`, or `LaunchState` per m
 
 ## Implementation
 
-- Public package: [x/sessioncanvas](../../x/sessioncanvas/doc.go) (`doc.go`, `canvas.go`, `list.go`, `reply.go`, `env_footer.go`, `launch_canvas.go`, `companion.go`, `companion_cards.go`, `companion_config.go`, `cache_policy.go`)
+- Public package: [x/sessioncanvas](../../x/sessioncanvas/doc.go) (`doc.go`, `canvas.go`, `list.go`, `reply.go`, `env_footer.go`, `launch_canvas.go`, `companion.go`, `companion_cards.go`, `companion_config.go`, `cache_policy.go`, `translation_toggle.go`)
 - Black-box tests: [tests/x/sessioncanvas](../../tests/x/sessioncanvas/session_canvas_test.go)
 - Standalone examples: [examples/sessioncanvas](../../examples/sessioncanvas/sessioncanvas.go)
