@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -35,7 +36,7 @@ func (st *tabsState) mountStrip() {
 		stripRow.OnPointerMove(func(x, y float32) {
 			st.plucked.onStripPointerMove(st, x, y)
 		})
-		stripRow.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(stripRow, func(ev ui.InputEvent) {
 			st.plucked.onStripObserveInput(st, ev)
 		})
 		stripRow.OnHover(func(h bool) {
@@ -192,7 +193,7 @@ func (st *tabsState) mountViewport() {
 
 	scrollView.Scrollbars(st.overflow != TabOverflowCompress && st.variant == Deck)
 
-	scrollView.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(scrollView, func(ev ui.InputEvent) {
 		st.drag.observeViewportInput(st, ev)
 	})
 

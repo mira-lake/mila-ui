@@ -156,12 +156,9 @@ func TestOrchestrationQueuePriorityAndAutoMerge(t *testing.T) {
 		if q.MergeRange([]string{u1.ID, batch.ID, u2.ID}) {
 			t.Fatal("MergeRange must reject selected work batch")
 		}
-		// Split / SplitMessage must reject system-managed callback blocks.
+		// Split must reject system-managed callback blocks.
 		if _, ok := q.Split(cb.ID); ok {
 			t.Fatal("Split must reject system-managed callback block")
-		}
-		if _, ok := q.splitMessage(cb.ID, cbMerged.Messages[1].ID); ok {
-			t.Fatal("SplitMessage must reject system-managed callback block")
 		}
 
 		// ClearUserBlocks must zero truncated tail elements so large user payloads are GC-eligible.

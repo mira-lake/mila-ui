@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -39,7 +40,7 @@ func mountClusterOverlay(ctrl *clusterControl, tr *clusterTransition, look *clus
 func (ctrl *clusterControl) mountDismissal(layer ui.Element) {
 	// Retire disabled actions before overlay navigation can move focus.
 	// Direct activation and shortcuts still check at dispatch.
-	layer.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(layer, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputKeyUp || ev.Kind == ui.InputPointerUp {
 			ctrl.checkOpenTrigger()
 		}

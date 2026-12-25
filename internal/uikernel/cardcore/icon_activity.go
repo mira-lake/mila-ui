@@ -267,7 +267,7 @@ func SampleActivityOutline(rectX, rectY, rectW, rectH float32, expandedHeader bo
 	for i := range frame.Parts {
 		perimeter += frame.Parts[i].Length
 	}
-	if !IsValidWidth(perimeter) {
+	if !kernelbase.PosFinite32(perimeter) {
 		return ActivityOutlineFrame{}
 	}
 	// Measure from each part's start to the head, wrapping once. The trail
@@ -313,7 +313,7 @@ func SampleRecapBeam(rectX, rectW, rectH, phase float32) RecapBeamFrame {
 	envelope := float32(math.Sin(math.Pi * float64(p)))
 	envelope = .35 + .65*envelope
 	w := min(float32(156), rectW*.38)
-	if !IsValidWidth(w) {
+	if !kernelbase.PosFinite32(w) {
 		return RecapBeamFrame{}
 	}
 	x := rectX - w + p*(rectW+w)

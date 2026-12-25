@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -84,7 +85,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 	s.core.EnsureReady()
 	s.updates.init()
 	height := o.Height
-	if !chartcore.FinitePositive(height) {
+	if !kernelbase.PosFinite32(height) {
 		height = 240
 	}
 	format := o.FormatValue

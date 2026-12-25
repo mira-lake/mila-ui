@@ -207,7 +207,9 @@ for the primary action. During checkout, Save commits the edited turn.
 
 Bind `SubmitDisabled` to a permission or queue check when users may still
 edit text or stop a running turn. It suppresses both the send button and
-the submit shortcut. `CaptureTarget` can record the session and permission
+the submit shortcut. Bind `StopDisabled` to temporarily block the Stop button
+and `EscapeStop` shortcut without preventing editing or follow-up submits.
+`CaptureTarget` can record the session and permission
 revision on press. Return a predicate that rejects release after either
 has changed. Always check the destination again in the host callback.
 

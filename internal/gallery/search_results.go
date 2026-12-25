@@ -60,15 +60,27 @@ func (f *searchResultsFamily) demo(module bool) *searchResultsDemo {
 	}
 	return *owner
 }
+func (f *searchResultsFamily) isOpen() bool {
+	for _, d := range []*searchResultsDemo{f.Form, f.Module} {
+		if d != nil && d.Palette.Open != nil && d.Palette.Open.Peek() {
+			return true
+		}
+	}
+	return false
+}
 func (f *searchResultsFamily) close() {
 	for _, d := range []*searchResultsDemo{f.Form, f.Module} {
 		if d != nil {
 			d.Search.Reset()
+			if d.Palette.Open != nil {
+				d.Palette.Open.Set(false)
+			}
 			d.Opened.Set(nil)
 			d.Pending.Set(nil)
 			d.Readers = nil
 		}
 	}
+	f.Form, f.Module = nil, nil
 }
 func searchResultsCopy(locale, key string) string { return galleryText(locale, "searchResults"+key) }
 func newSearchResultsDemo() *searchResultsDemo {
@@ -266,10 +278,12 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced u
 	}
 	palette := func() { d.Palette.Query.Set(d.Search.Query()); d.Palette.Open.Set(true) }
 	frame := ui.Column().IgnoreInput(c.WindowHidden().Get).Style(style.Width(panelWidth), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Gap(10))
+	frame.OnShortcut(ui.Cmd, ui.KeyK, palette)
+	if ui.Ctrl != ui.Cmd {
+		frame.OnShortcut(ui.Ctrl, ui.KeyK, palette)
+	}
 	d.watchSearch(frame)
 	frame.Children(func() {
-		ui.Shortcut(ui.Ctrl, ui.KeyK, palette)
-		ui.Shortcut(ui.Cmd, ui.KeyK, palette)
 		ui.Row().Key("entry").Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			button.Button(text("Palette"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}, Content: func() {
 				ui.Icon(icons.Search()).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted), style.NoShrink(true)).AccessHidden(true)

@@ -10,7 +10,7 @@ Single-choice segmented control built on native radio semantics with animated se
 
 - Use `segmented.Segmented` for 2–5 mutually exclusive, always-visible mode or view switches (`Day` / `Week` / `Month`, `List` / `Grid`, compact density/size modes).
 - Use `segmented.StyleChoice` when applying the same segmented face styling to custom native `SegmentedBase` or `TabsBase` choices.
-- Do not use `ui/segmented` for long or searchable option lists (`components/picker.md`), rich descriptions (`components/radio-cards.md`), or independent boolean toggles (`ui/toggle`).
+- Do not use `ui/segmented` for long or searchable option lists ([picker.md](picker.md)), rich descriptions ([radio-cards.md](radio-cards.md)), or independent boolean toggles (`ui/toggle`).
 - Do not omit `SegmentOption.Label` when `Options.IconOnly: true`; labels remain mandatory for tooltips and screen-reader accessibility.
 
 ## Entry Points & Forms

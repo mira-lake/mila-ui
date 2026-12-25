@@ -12,7 +12,7 @@ import (
 )
 
 func (s *State) openBrowserPalette() {
-	if s.Browser.OriginalSizeOpen || s.CommandPalettes.Form.isOpen() || s.CommandPalettes.Module.isOpen() || s.CommandPalettes.Preview.isOpen() {
+	if s.Browser.OriginalSizeOpen || s.CommandPalettes.Form.isOpen() || s.CommandPalettes.Module.isOpen() || s.CommandPalettes.Preview.isOpen() || s.SearchResults.isOpen() {
 		return
 	}
 	s.Browser.init()
@@ -38,7 +38,6 @@ func (s *State) browserPaletteButton() {
 func (s *State) browserPalette() {
 	b := &s.Browser
 	registerGalleryModShortcut(0, ui.KeyK, s.openBrowserPalette)
-	ui.Watch(b.Palette.Open.Get, func(open, _ bool) { b.paletteMounted = open })
 
 	commandpalette.Palette(&b.Palette, func() []commandpalette.Item {
 		locale := s.currentLocale()

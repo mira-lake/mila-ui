@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -140,7 +141,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 	}
 	s := &state.core.Trend
 	s.EnsureReady()
-	if !chartcore.FinitePositive(o.Height) {
+	if !kernelbase.PosFinite32(o.Height) {
 		o.Height = 250
 	}
 	format := o.FormatValue

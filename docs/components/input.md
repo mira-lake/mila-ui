@@ -68,9 +68,12 @@ its intent. Placeholders appear only while empty and never imply a stored value.
 `ReadOnly`, `Invalid`, `MaxLength`, `Appearance` and optional resting `BorderColor`.
 Chain `.Disabled(...)` on the returned editor element (or an ancestor) to disable the field.
 For search fields, `input.SearchInput` (`input.SearchOptions`) uses the same
-`Size` and `Appearance` tokens and offers `DisableEscapeClear` to suppress
-Escape-to-clear so an enclosing popover or dialog can handle Escape first while
-keeping the inline clear button active.
+`Size` and `Appearance` tokens, adds `Pill` (capsule radius for collection
+headers; zero `false` uses the standard control radius) and `HideIcon` (omits
+the leading magnifying-glass icon for compact find bars; zero `false` shows it),
+and offers `DisableEscapeClear` to suppress Escape-to-clear so an enclosing
+popover or dialog can handle Escape first while keeping the inline clear button
+active.
 Read-only uses a flat face and remains selectable; disabled dims the complete
 frame once, including its decorations, and does not edit. A separate focus halo
 remains visible alongside the invalid edge. Invalid marks the native
@@ -327,6 +330,14 @@ and read-only fields block edits. Scrubbing applies steps as you drag.
 Canceling the gesture ends the scrub without entering text editing. A host
 write supersedes a draft or scrub. Remounting with `ui.DynamicOn` to switch
 signals ends the previous interaction cleanly.
+
+## Auto-value click-to-edit (`numberinput.AutoValue`)
+
+`numberinput.AutoValue` binds a `*ui.Signal[string]` where `""` renders the
+automatic display (`AutoValueOptions.AutoValue` and optional `BadgeLabel`) and
+clicking or pressing Enter/Space switches in-place to a focused editor seeded
+with `SeedText`. Set `AutoValueOptions.Monospace: true` to render both the
+display and editor in the theme's monospace font (zero uses the body font).
 
 ## Presentation and scope
 

@@ -231,3 +231,53 @@ func TestTabsSemanticSurfacesAndFocus(t *testing.T) {
 		}
 	}
 }
+
+func TestTabsDeckDividerFollowsDisabledState(t *testing.T) {
+	selected := ui.NewSignal("first")
+	disabled := ui.NewSignal(false)
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).
+			Disabled(disabled).
+			DimDisabled(false).
+			Children(func() {
+				tabs.Tabs(selected, []tabs.Item{
+					{ID: "first", Label: "Overview"},
+					{ID: "second", Label: "History"},
+					{ID: "third", Label: "Details"},
+				}, tabs.Options{Variant: tabs.Deck})
+			})
+	}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+
+	history := h.MustAccessByRole(ui.RoleTab, "History").Bounds
+	details := h.MustAccessByRole(ui.RoleTab, "Details").Bounds
+	divY := int(history.Y + history.H/2)
+	hasDivider := func() bool {
+		img := h.Image()
+		rail := tabPixel(tok.Surface.Inset)
+		for x := int(history.X + history.W); x < int(details.X); x++ {
+			if img.RGBAAt(x, divY) != rail {
+				return true
+			}
+		}
+		return false
+	}
+
+	if !hasDivider() {
+		t.Fatal("expected inactive Deck divider between History and Details at rest")
+	}
+
+	// Hovering an enabled inactive tab suppresses its adjacent divider.
+	h.MoveTo(history.Center())
+	if hasDivider() {
+		t.Fatal("expected Deck divider to hide while hovering enabled History tab")
+	}
+
+	// Disabling the strip restores the divider from live Painter.Disabled state.
+	disabled.Set(true)
+	h.Frame()
+	if !hasDivider() {
+		t.Fatal("expected Deck divider to reappear when strip becomes disabled")
+	}
+	assertNoIdleFrames(t, h)
+}

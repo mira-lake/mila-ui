@@ -24,7 +24,7 @@ Experimental synchronized background task and background process inspector in tw
 ## State, Identity & Host Ownership
 
 - Chain `.Key(...)` on `taskmonitor.Popover` and `taskmonitor.Panel` among siblings and retain one `*taskmonitor.State` per surface and window (zero value starts `Panel` expanded in compact scroll mode unless `State.SetExpanded(false)` was called beforehand; `Open()`, `Expanded()`, and `FullHeight()` track changes inside reactive bindings). Passing a `nil` state renders nothing; wrap in `ui.DynamicOn` to switch state owners or static options (`ProcessMode`, `HideWhenEmpty`, `Flat`, `CompactMaxHeight`).
-- `Options.Title` is `prop.Text` (`prop.Str` or `func() string`), while `ProcessMode`, `HideWhenEmpty`, `Flat`, `CompactMaxHeight`, and action callbacks are mount-time static. Chain native `.Disabled(...)` on the returned `ui.Element` to disable controls, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
+- `Options.Title` is `prop.Text` (`prop.Str` or `func() string`), while `ProcessMode`, `HideWhenEmpty`, `PreferAboveCompact`, `Flat`, `CompactMaxHeight`, and action callbacks are mount-time static. Chain native `.Disabled(...)` on the returned `ui.Element` to disable controls, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - No public `Close()` method exists on `x/taskmonitor`. Call `State.Dismiss()` to close an open `Popover` programmatically while keeping the state reusable; disabling, hiding, or unmounting the trigger also closes the popover.
 - The host owns `tasks` and mutates item state in `OnOpen(id)`, `OnStop(id)`, `OnDismiss(id)`, `OnClearFinished()`, and `OnExpandAll()`.
 

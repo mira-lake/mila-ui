@@ -162,6 +162,11 @@ outstanding work and close each retired model when its owner is done.
 
 For full-height directory pages with a header search field, on-demand batch
 selection toggle, empty state, and floating bulk-action bar, compose
-`treetable.CollectionView` with `treetable.CollectionOptions`.
+`treetable.CollectionView` with `treetable.CollectionOptions`:
+
+- **Header & layout**: `Title` (`prop.Text`), `Subtitle` (`prop.Text`, subdued secondary context beside `Title`), `MaxWidth` (`float32`, `<= 0` expands to available width), `Boxed` (`bool`, false renders borderless full-canvas), and `HeaderActions` (`func()`, extra trailing header controls).
+- **Search**: `Query` (`*ui.Signal[string]`, nil omits search input), `SearchPlaceholder` (`prop.Text`), `SearchLabel` (`prop.Text`), `SearchWidth` (`float32`), and `OnSearchClear` (`func()`).
+- **Batch selection & bulk bar**: `BatchMode` (`*ui.Signal[bool]`, nil omits batch toggle; leaving batch mode clears selections), `BatchEnterLabel` / `BatchExitLabel` (`prop.Text`), `BatchDisabled` (`prop.Bool`), `TotalLeaves` (`prop.Int`, reserves digit width in the floating bar), `BulkNoun` / `BulkNounPlural` (`prop.Text`), and `BulkActions` (`func() []selectionbar.Action`).
+- **Empty state**: `Empty` (`prop.Bool`), `EmptyIcon` (`func() *ui.SVG`), `EmptyTitle` / `EmptyDetail` / `EmptyActionLabel` (`prop.Text`), and `OnEmptyAction` (`func()`).
 
 [Implementation](../../ui/treetable)

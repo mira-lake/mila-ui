@@ -30,23 +30,14 @@ func candidateTokens(value ui.Reader[theme.AppearanceOptions], mode theme.Appear
 }
 
 // A miniature can deliberately preview a different theme than the window.
-type miniaturePalette struct {
-	options theme.AppearanceOptions
-	tokens  *theme.Tokens
-}
-
-func (m *miniaturePalette) resolve(opts theme.AppearanceOptions, native *ui.Theme) *theme.Tokens {
+func resolveMiniatureTokens(opts theme.AppearanceOptions, native *ui.Theme) *theme.Tokens {
 	if opts.Accent.Themed() {
 		if native == nil {
 			native = theme.Resolve(opts.Mode, opts.HighContrast).Native
 		}
 		opts.Accent = native.Resolve(opts.Accent)
 	}
-	if m.tokens == nil || opts != m.options {
-		m.options = opts
-		m.tokens = theme.ResolveOptions(opts, false)
-	}
-	return m.tokens
+	return theme.ResolveOptions(opts, false)
 }
 
 func illustration(height float32, candidate *ui.Memo[*theme.AppearanceOptions], paint func(*ui.Painter, ui.Rect, *theme.Tokens, bool)) {
@@ -76,7 +67,6 @@ func illustration(height float32, candidate *ui.Memo[*theme.AppearanceOptions], 
 			dir  ui.Direction
 		}{candidate.Get(), previewTokens.Get(), dir.Get()}
 	}, el)
-	palette := &miniaturePalette{}
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
@@ -87,7 +77,7 @@ func illustration(height float32, candidate *ui.Memo[*theme.AppearanceOptions], 
 			if tok != nil {
 				cand.HighContrast = tok.HighContrast
 			}
-			tok = palette.resolve(cand, p.Theme())
+			tok = resolveMiniatureTokens(cand, p.Theme())
 		} else if tok == nil {
 			tok = theme.ResolveOptions(cand, false)
 		}

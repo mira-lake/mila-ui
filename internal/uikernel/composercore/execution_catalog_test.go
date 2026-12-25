@@ -315,3 +315,28 @@ func TestExecutionMultiStepDeltaWrapsByStride(t *testing.T) {
 		t.Fatalf("ExecutionRows.Step(m1, -2) = (%q, %v), want (m2, true)", got, ok)
 	}
 }
+
+func TestExecutionRowsStepNegativeFromEmptyStartsAtLast(t *testing.T) {
+	models := []composercore.ExecutionModelView{
+		{ID: "m1", ProviderID: "a", Label: "M1"},
+		{ID: "m2", ProviderID: "a", Label: "M2"},
+		{ID: "m3", ProviderID: "a", Label: "M3"},
+	}
+	mAt := func(i int) composercore.ExecutionModelView { return models[i] }
+	var cat composercore.ExecutionCatalog
+	rows := cat.Project(len(models), mAt, composercore.ExecutionScope{ProviderID: "a"})
+
+	if got, ok := rows.Step(mAt, "", -1); !ok || got != "m3" {
+		t.Fatalf("Step(\"\", -1) = (%q, %v), want (m3, true)", got, ok)
+	}
+	if got, ok := rows.Step(mAt, "absent", -1); !ok || got != "m3" {
+		t.Fatalf("Step(\"absent\", -1) = (%q, %v), want (m3, true)", got, ok)
+	}
+	if got, ok := rows.Step(mAt, "", 1); !ok || got != "m1" {
+		t.Fatalf("Step(\"\", +1) = (%q, %v), want (m1, true)", got, ok)
+	}
+	models[2].Disabled = true
+	if got, ok := rows.Step(mAt, "", -1); !ok || got != "m2" {
+		t.Fatalf("Step(\"\", -1) with disabled last = (%q, %v), want (m2, true)", got, ok)
+	}
+}

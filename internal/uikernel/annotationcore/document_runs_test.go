@@ -419,6 +419,44 @@ func TestZeroAllocHotPaths(t *testing.T) {
 	}
 }
 
+func TestDraftSliceTailClearedOnShrinkAndCancel(t *testing.T) {
+	doc, err := NewDocument("doc", "v1", []ParagraphSpec{
+		{ID: "p0", Spans: []SpanSpec{{Text: "Alpha beta gamma delta"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s State
+	s.Reset(doc)
+	if _, err := s.Add(Range{Start: Position{"p0", 0}, End: Position{"p0", 22}}, "outer"); err != nil {
+		t.Fatal(err)
+	}
+	// Middle selection splits into 3 draft runs (len=3, cap>=3).
+	if err := s.Select(doc, Range{Start: Position{"p0", 6}, End: Position{"p0", 10}}); err != nil {
+		t.Fatal(err)
+	}
+	// Full-paragraph selection shrinks draft to 1 run while keeping cap>=3.
+	if err := s.Select(doc, Range{Start: Position{"p0", 0}, End: Position{"p0", 22}}); err != nil {
+		t.Fatal(err)
+	}
+	p := &s.runs[0]
+	if cap(p.draft) <= len(p.draft) {
+		t.Fatalf("expected spare draft capacity after shrink: len=%d cap=%d", len(p.draft), cap(p.draft))
+	}
+	for i := len(p.draft); i < cap(p.draft); i++ {
+		tail := p.draft[:cap(p.draft)][i]
+		if tail.Text != "" || tail.Notes != nil {
+			t.Fatalf("shrunk draft tail[%d] retained references: %+v", i, tail)
+		}
+	}
+	s.Cancel()
+	for i, slot := range p.draft[:cap(p.draft)] {
+		if slot.Text != "" || slot.Notes != nil {
+			t.Fatalf("canceled draft slot[%d] retained references: %+v", i, slot)
+		}
+	}
+}
+
 func TestSweep1000DisjointNotesAndOverlapOrdering(t *testing.T) {
 	// 1,000 disjoint 2-rune notes separated by single spaces in one paragraph (3,000 runes).
 	const noteCount = 1000

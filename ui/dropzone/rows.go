@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -336,7 +337,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 
 	// Progress smoothing & retry reset without remounting the row or losing focus,
 	// gated by per-row visibility so offscreen progress updates jump silently.
-	initPct := dropzonecore.ClampPercent(initRow.progress)
+	initPct := kernelbase.Clamp32(initRow.progress, 0, 100)
 	progressAnim := ui.NewAnimated(initPct, smoothSpring)
 	filled100 := ui.NewSignal(initRow.status != dropzonecore.StatusUploading).OwnedWrite()
 	lastAttempt := initRow.attemptSeq
@@ -353,7 +354,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 		}
 	}, func(nextVal, _ any) {
 		next := nextVal.(progressWatchKey)
-		pct := dropzonecore.ClampPercent(math.Float32frombits(next.progressBits))
+		pct := kernelbase.Clamp32(math.Float32frombits(next.progressBits), 0, 100)
 		if !progressInit {
 			progressInit = true
 			lastAttempt = next.attemptSeq
@@ -522,7 +523,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 
 						ui.Show(func() bool { return displayPhase() == dropzonecore.StatusUploading }, func() {
 							ui.Text(func() string {
-								pctInt := int(math.Round(float64(dropzonecore.ClampPercent(progressAnim.Get()))))
+								pctInt := int(math.Round(float64(kernelbase.Clamp32(progressAnim.Get(), 0, 100))))
 								return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "dropzoneUploading", map[string]any{"percent": pctInt})
 							}).Style(
 								rowUploadingBase,
@@ -575,7 +576,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 				ui.Show(func() bool { return displayPhase() == dropzonecore.StatusUploading }, func() {
 					ui.Box().BaseStyle(rowProgressWrapBase).Children(func() {
 						pctNow := func() float64 {
-							return math.Round(float64(dropzonecore.ClampPercent(progressAnim.Get())))
+							return math.Round(float64(kernelbase.Clamp32(progressAnim.Get(), 0, 100)))
 						}
 						track := ui.Row().BaseStyle(rowProgressTrackBase).
 							Style(s.Background(func() s.Color { return v.tokReader.Get().Border.Control })).
@@ -602,7 +603,7 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 						})
 
 						track.Draw(func(pt *ui.Painter, r ui.Rect) {
-							pct := dropzonecore.ClampPercent(progressAnim.Peek())
+							pct := kernelbase.Clamp32(progressAnim.Peek(), 0, 100)
 							if pct <= 0 || r.W <= 0 || r.H <= 0 {
 								return
 							}

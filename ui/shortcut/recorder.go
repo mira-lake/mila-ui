@@ -297,6 +297,10 @@ func (st *recorderController) isUnavailable() bool {
 	return st.isDisabledNow() || st.winHidden.Peek() || st.hiddenRoute
 }
 
+func (st *recorderController) isPaintUnavailable(p *ui.Painter) bool {
+	return st.duplicateMount || p.Disabled() || st.winHidden.Peek() || st.hiddenRoute
+}
+
 func (st *recorderController) isInteractive() bool {
 	return !st.isUnavailable() && st.winActive.Peek()
 }

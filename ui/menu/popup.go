@@ -3,6 +3,7 @@ package menu
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -499,7 +500,7 @@ func buildPopupInternal(
 					gs, source, _ := env.resolveLiveLevel(true)
 					q := ""
 					if queryReader != nil && hasSearch.Get() {
-						q = menucore.NormalizeQuery(queryReader.Get())
+						q = kernelbase.NormalizeQuery(queryReader.Get())
 					}
 					return buildMenuLevel(gs, source, scratch, q, menuPrefixWidth(c, levelTokens.Get(), gs))
 				})

@@ -559,3 +559,96 @@ func TestSegmentedLateDisabledStillGateAndRecovery(t *testing.T) {
 		t.Fatalf("Disabled(true) -> Disabled(false) kept painting frames at rest: %d -> %d", beforeIdle.Frames, tt.Stats().Frames)
 	}
 }
+
+func TestSegmentedMidFlightResizeAndOptionRemovalSettleCleanly(t *testing.T) {
+	t.Run("mid-flight-resize", func(t *testing.T) {
+		selected := ui.NewSignal("a")
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
+				segmented.Segmented(selected, []segmented.SegmentOption{
+					{ID: "a", Label: "Day"},
+					{ID: "b", Label: "Week"},
+					{ID: "c", Label: "Month"},
+				}, segmented.Options{
+					Label: prop.Str("Motion"),
+					Block: true,
+				})
+			})
+		}, testkit.WithSize(520, 160))
+
+		tt.MustClick("Month")
+		if !tt.FrameRequested() {
+			t.Fatal("expected foreground click to start thumb animation")
+		}
+		tt.Advance(60 * time.Millisecond)
+		tt.Frame()
+
+		// Resizing mid-flight must snap immediately to the new target geometry without mutating animations inside Draw.
+		tt.Resize(360, 160)
+		want := radioMotionBounds(t, tt, "Month")
+		if got := segmentedFaceCenter(t, tt); math.Abs(got-float64(want.X+want.W/2)) > 2 || tt.FrameRequested() {
+			t.Fatalf("mid-flight resize left thumb off-target or active: got=%.1f want=%.1f pending=%v",
+				got, float64(want.X+want.W/2), tt.FrameRequested())
+		}
+		before := tt.Stats().Frames
+		tt.Advance(time.Second)
+		if tt.Stats().Frames != before || tt.FrameRequested() {
+			t.Fatalf("settled resize scheduled %d extra frames (pending=%v)", tt.Stats().Frames-before, tt.FrameRequested())
+		}
+
+		// Subsequent selection animates smoothly after recovery.
+		tt.MustClick("Day")
+		if !tt.FrameRequested() {
+			t.Fatal("selection after mid-flight resize did not animate")
+		}
+		tt.Advance(2 * time.Second)
+		dayBox := radioMotionBounds(t, tt, "Day")
+		if got := segmentedFaceCenter(t, tt); math.Abs(got-float64(dayBox.X+dayBox.W/2)) > 2 || tt.FrameRequested() {
+			t.Fatalf("recovery click did not settle on Day: got=%.1f want=%.1f pending=%v",
+				got, float64(dayBox.X+dayBox.W/2), tt.FrameRequested())
+		}
+	})
+
+	t.Run("mid-flight-option-removal", func(t *testing.T) {
+		selected := ui.NewSignal("a")
+		opts := ui.NewSignalFunc([]segmented.SegmentOption{
+			{ID: "a", Label: "Day"},
+			{ID: "b", Label: "Week"},
+			{ID: "c", Label: "Month"},
+		}, nil)
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
+				segmented.Segmented(selected, opts, segmented.Options{Label: prop.Str("Motion")})
+			})
+		}, testkit.WithSize(520, 160))
+
+		tt.MustClick("Month")
+		if !tt.FrameRequested() {
+			t.Fatal("expected click to start thumb animation")
+		}
+		tt.Advance(60 * time.Millisecond)
+		tt.Frame()
+
+		// Removing the animated target option mid-flight must halt springs cleanly.
+		opts.Set([]segmented.SegmentOption{
+			{ID: "a", Label: "Day"},
+			{ID: "b", Label: "Week"},
+		})
+		tt.SettleFrames(2)
+		if tt.FrameRequested() || tt.Animating() {
+			t.Fatalf("removed target option kept animation active: req=%v anim=%v", tt.FrameRequested(), tt.Animating())
+		}
+		before := tt.Stats().Frames
+		tt.Advance(time.Second)
+		if tt.Stats().Frames != before {
+			t.Fatalf("removed target option scheduled %d idle frames", tt.Stats().Frames-before)
+		}
+
+		tt.MustClick("Week")
+		tt.Advance(2 * time.Second)
+		weekBox := radioMotionBounds(t, tt, "Week")
+		if selected.Peek() != "b" || math.Abs(segmentedFaceCenter(t, tt)-float64(weekBox.X+weekBox.W/2)) > 2 || tt.FrameRequested() {
+			t.Fatalf("re-selecting after target removal failed: sel=%q pending=%v", selected.Peek(), tt.FrameRequested())
+		}
+	})
+}

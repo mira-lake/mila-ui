@@ -44,6 +44,8 @@ and `prop.Bool` getters directly. The returned
 `ui.Reader[ui.Element]` tracks the open panel. For a directly disabled `ui.Text`
 trigger, also supply `Options.Disabled` or disable its enclosing container.
 
+Inside `hovercard.Summary(hovercard.SummaryOptions{...})`, `Icon` renders an 18-DIP glyph in a 36x36 rounded well tinted by `IconColor` (zero uses theme secondary text), while `Leading` (`func()`, nil omits) supplies a custom leading visual when `Icon` is nil. `Status` (`func()`, nil omits) adds a trailing read-only badge or status indicator in the header, and `Extra` (`func()`, nil omits) inserts supplementary read-only lines (such as diff statistics or tags) between `Body` and `Metrics`.
+
 Hover over the file to read the summary. Click the same button to select the
 file and dismiss its preview.
 

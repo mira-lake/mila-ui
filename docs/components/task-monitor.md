@@ -108,7 +108,11 @@ The clear action reads the latest snapshot and leaves the previous slice intact.
   naturally to fit all rows and scrolls internally only when it reaches the
   parent container's height limit.
 - Use `State.SetOpen(true)` to open a popover and `State.Dismiss()` to close
-  it. Disabling, hiding or unmounting its trigger closes the popover.
+  it. Disabling, hiding or unmounting its trigger closes the popover. Set
+  `Options.PreferAboveCompact: true` when `Popover` sits above a composer or
+  bottom bar to keep it anchored above the trigger whenever at least 220 DIPs of
+  space remain above it (capping height to fit instead of flipping below over
+  adjacent controls; false uses the full 340-DIP budget).
 - The host owns task lifecycle, elapsed formatting, log/output navigation
   (`OnOpen`), cancellation (`OnStop`), per-row removal (`OnDismiss`), and bulk
   cleanup (`OnClearFinished`). The monitor performs no task I/O. Running

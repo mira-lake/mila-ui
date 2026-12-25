@@ -42,7 +42,7 @@ Single-line text inputs, floating-label inputs, write-only password inputs, exac
 
 ## Layout & Sizing
 
-- `input.Options.Size` and `input.SearchOptions.Size` align heights (`20`/`24`/`28`/`36`/`44` DIP) with `ui/button`; `input.Borderless` omits outer frame border and focus ring across `input.Input`, `input.SearchInput`, `floatinput.Input`, and `numberinput.NumberInput` for embedded popup/header inputs; `floatinput.Inside` uses taller contained lanes (`46`/`52`/`58` DIP) with zero top overhang for clipped containers.
+- `input.Options.Size` and `input.SearchOptions.Size` align heights (`20`/`24`/`28`/`36`/`44` DIP) with `ui/button`; `input.Borderless` omits outer frame border and focus ring across `input.Input`, `input.SearchInput`, `floatinput.Input`, and `numberinput.NumberInput` for embedded popup/header inputs; `floatinput.Inside` uses taller contained lanes (`46`/`52`/`58` DIP) with zero top overhang for clipped containers. `numberinput.AutoValueOptions.Monospace` switches both display and editor to the theme monospace font.
 - `input.InputSegment.Width <= 0` shares remaining row width; `input.FieldOptions.Stacked` or `input.FieldOptions.FullWidth` places the label above the control; `input.SettingRow`'s `build` callback runs once on mount.
 
 ## Related & Next Hop

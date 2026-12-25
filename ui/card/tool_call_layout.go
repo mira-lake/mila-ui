@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -11,7 +12,7 @@ import (
 
 func resolveAvailableWidth(c *ui.Context, elSize ui.Reader[ui.Size]) float32 {
 	if elSize != nil {
-		if width := elSize.Get().Width; cardcore.IsValidWidth(width) {
+		if width := elSize.Get().Width; kernelbase.PosFinite32(width) {
 			return width
 		}
 	}
