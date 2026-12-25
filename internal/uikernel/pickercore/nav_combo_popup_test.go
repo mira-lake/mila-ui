@@ -228,3 +228,31 @@ func TestPopupSearchStateLifecycle(t *testing.T) {
 		t.Fatal("reopen without pointer failed")
 	}
 }
+
+func TestTreePopupRoomSanitizesNonFiniteAndClampsToViewport(t *testing.T) {
+	nan := float32(math.NaN())
+	inf := float32(math.Inf(1))
+
+	// Non-finite layout parameters must not leak NaN/Inf.
+	if got := TreePopupRoom(600, 100, 32, nan, 4, 4, 1, 300); math.IsNaN(float64(got)) || math.IsInf(float64(got), 0) {
+		t.Fatalf("TreePopupRoom with NaN edge leaked %v", got)
+	}
+	if got := TreePopupRoom(600, 100, 32, 8, nan, 4, 1, 300); math.IsNaN(float64(got)) || math.IsInf(float64(got), 0) {
+		t.Fatalf("TreePopupRoom with NaN gap leaked %v", got)
+	}
+	if got := TreePopupRoom(600, 100, 32, 8, 4, 4, 1, nan); math.IsNaN(float64(got)) || got != 1 {
+		t.Fatalf("TreePopupRoom with NaN maxHeight = %v, want 1", got)
+	}
+	if got := TreePopupRoom(600, 100, 32, 8, 4, 4, 1, inf); math.IsNaN(float64(got)) || math.IsInf(float64(got), 0) {
+		t.Fatalf("TreePopupRoom with Inf maxHeight leaked %v", got)
+	}
+
+	// Off-screen anchor above or below viewport must not exceed viewport height budget.
+	// viewportH=400, edge=8 -> maxPanel=384, chrome=2*(4+1)=10 -> inner room <= 374.
+	if got := TreePopupRoom(400, -200, 32, 8, 4, 4, 1, 1000); got > 374 {
+		t.Fatalf("TreePopupRoom(anchorY=-200) = %v, exceeds viewport budget 374", got)
+	}
+	if got := TreePopupRoom(400, 900, 32, 8, 4, 4, 1, 1000); got > 374 {
+		t.Fatalf("TreePopupRoom(anchorY=900) = %v, exceeds viewport budget 374", got)
+	}
+}

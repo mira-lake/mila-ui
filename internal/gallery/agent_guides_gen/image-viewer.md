@@ -16,7 +16,7 @@ Single-image zoom and pan modal stage with continuous shared-bounds flight from 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/imageviewer`.
-- Primary calls: `imageviewer.Thumbnail(&state, item, thumbOpts)` (generic over `imageviewer.ItemValue`, accepting a static `imageviewer.Item` or a `func() imageviewer.Item` getter such as a signal or memo getter, paired with `imageviewer.ThumbnailOptions`) and `imageviewer.Viewer(&state, opts)` (with `imageviewer.Options`). Dynamic labels use `prop.Text`; disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`.
+- Primary calls: `imageviewer.Thumbnail(&state, item, thumbOpts)` (generic over `imageviewer.ItemValue`, accepting a static `imageviewer.Item` or a `func() imageviewer.Item` getter such as a signal or memo getter, paired with `imageviewer.ThumbnailOptions` including `Radius` defaulting to panel radius when non-positive) and `imageviewer.Viewer(&state, opts)` (with `imageviewer.Options`: `Label`, `Actions`, `HideCaption`). Dynamic labels use `prop.Text`; disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`.
 - Types: `imageviewer.State`, `imageviewer.Trigger`, `imageviewer.Item`, `imageviewer.ItemValue`, `imageviewer.Origin`, `imageviewer.Request`, `imageviewer.Options`, `imageviewer.ThumbnailOptions`.
 - Forms: `ImageViewer-01..ImageViewer-02` (standard shared-bounds diagram viewer with caption/actions; aspect-ratio switcher across tall, wide, and compact images).
 

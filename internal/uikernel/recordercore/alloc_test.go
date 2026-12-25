@@ -149,14 +149,13 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 			hint := ResolveInPlaceHint(PhaseRecording, true)
 			snap := s.SyncPhase(PhaseRecording, plan.Action, t0.Add(450*time.Millisecond), false, false)
 			tip := s.SyncTooltip(snap.PhaseChanged, true, true)
-			allow := s.allowClick(plan.Action, false)
 			pf := SampleInPlacePulse(bounds, t0.Add(620*time.Millisecond), snap.RecordingAt, 1500*time.Millisecond, sig, false, true)
 			tf := SampleInPlaceTransition(PhaseRecording, PhaseIdle, true, t0, t0.Add(95*time.Millisecond), 220*time.Millisecond, false, false)
 			eq := SampleInPlaceEqualizer(glyphBounds, testInPlaceSpecs, sig, 0.8, false, false, t0.Add(620*time.Millisecond), snap.RecordingAt, med)
 			mic := InPlaceMicRect(glyphBounds, 16, 0.6, false)
 
 			allocSinkInt = int(hint)
-			allocSinkBool = tip || allow
+			allocSinkBool = tip
 			allocSinkPulse = pf
 			allocSinkTrans = tf
 			allocSinkEq = eq

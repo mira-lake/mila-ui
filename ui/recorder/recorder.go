@@ -948,6 +948,6 @@ func recorderButton(
 		}
 		return false
 	})
-	bindRecorderPress(c, b, readArmed, peekArmed, func(uint8) { action() })
+	bindRecorderPress(b, readArmed, peekArmed, func(uint8) { action() })
 	return b
 }

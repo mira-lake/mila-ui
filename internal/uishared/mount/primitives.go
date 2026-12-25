@@ -16,17 +16,6 @@ var busyShieldStyle = s.Of(
 	s.ZIndex(100),
 )
 
-// bindBusy wires busy accessibility semantics, focus removal, TabStop
-// suppression, a parent click-through shield, in-flight press release
-// suppression, and Space/Enter/extra-key suppression onto el without binding
-// el.Disabled. tabStop supplies the element's non-busy TabStop policy (pass
-// prop.True for normally tabbable controls, or nil / prop.False for
-// non-tabbable controls so exiting busy never promotes a TabStop(false)
-// element into Tab order). A nil busy installs zero bindings.
-func bindBusy(el ui.Element, busy prop.Bool, tabStop prop.Bool, keys ...ui.Key) {
-	BindLockout(el, busy, busy, tabStop, keys...)
-}
-
 // BindLockout wires lockout and optional busy accessibility semantics onto el
 // without installing a reactive el.Disabled binding. locked controls the input
 // shield, focus removal, TabStop suppression, key suppression, and release
@@ -46,8 +35,9 @@ func BindLockout(el ui.Element, locked, busy, tabStop prop.Bool, keys ...ui.Key)
 		el.Busy(busy)
 	}
 	el.AccessDisabled(locked)
+	var shield ui.Element
 	el.Children(func() {
-		ui.ButtonBase().
+		shield = ui.ButtonBase().
 			Style(busyShieldStyle).
 			Disabled(true).
 			AccessHidden(true).
@@ -55,29 +45,35 @@ func BindLockout(el ui.Element, locked, busy, tabStop prop.Bool, keys ...ui.Key)
 	})
 
 	c := ui.Current()
-	alive := Alive()
 	disSentinel := paintutil.DisabledProbe(el)
-	var pointerPressed bool
+	alive := Alive()
+	ui.OnCleanup(func() {
+		shield.Remove()
+		disSentinel.Remove()
+	})
+	pointerPressed := ui.NewSignal(false).OwnedWrite()
+	cancelPress := func() {
+		if !pointerPressed.Peek() {
+			return
+		}
+		// A popup may have consumed the press without a release or cancel.
+		pointerPressed.Set(false)
+		if !paintutil.DisabledNow(el, disSentinel) {
+			// Disabled synchronously cancels native capture. Restore the
+			// enabled state in this turn, before the caller's reactive
+			// bindings run. IgnoreInput alone would still allow a click.
+			el.Disabled(true).Disabled(false)
+		}
+	}
 	el.OnPointer(func(ev ui.PointerEvent) {
+		if !*alive {
+			return
+		}
 		switch ev.Kind {
 		case ui.PointerPress:
-			pointerPressed = ev.Button == 0
-		case ui.PointerRelease:
-			wasPressed := pointerPressed
-			pointerPressed = false
-			if ev.Button == 0 && wasPressed && ui.Untrack(locked) && !paintutil.DisabledNow(el, disSentinel) {
-				// Block native pointerUp click dispatch for a press that began
-				// before entering busy/locked without touching caller reactive
-				// Disabled bindings, then restore immediately before paint.
-				el.Disabled(true)
-				c.Post(func() {
-					if *alive && el.Valid() {
-						el.Disabled(false)
-					}
-				})
-			}
-		case ui.PointerCancel:
-			pointerPressed = false
+			pointerPressed.Set(ev.Button == 0)
+		case ui.PointerRelease, ui.PointerCancel:
+			pointerPressed.Set(false)
 		}
 	})
 
@@ -96,6 +92,11 @@ func BindLockout(el ui.Element, locked, busy, tabStop prop.Bool, keys ...ui.Key)
 			state |= 1
 			if el.Valid() && el.FocusWithin() {
 				state |= 2
+			}
+			// A hit-slop press can miss the shield. Cancel after all pointer
+			// handlers have received the press, regardless of registration order.
+			if pointerPressed.Get() {
+				state |= 8
 			}
 		}
 		if wantTab {
@@ -124,6 +125,7 @@ func BindLockout(el ui.Element, locked, busy, tabStop prop.Bool, keys ...ui.Key)
 			return
 		}
 		if isLocked {
+			cancelPress()
 			if !wasLocked || lastTab {
 				el.TabStop(false)
 			}
@@ -142,7 +144,7 @@ func BindLockout(el ui.Element, locked, busy, tabStop prop.Bool, keys ...ui.Key)
 		extra = append([]ui.Key(nil), keys...)
 	}
 	el.OnKey(func(ev ui.KeyEvent) bool {
-		if !ui.Untrack(locked) || ev.Mods != 0 {
+		if !*alive || !ui.Untrack(locked) || ev.Mods != 0 {
 			return false
 		}
 		if ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter {

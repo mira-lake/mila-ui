@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -112,7 +113,7 @@ func PaintGutterNumber(p *ui.Painter, paneX, gutterW, charWidth, rowY, rowH floa
 	}
 	x := GutterNumberRight(paneX, gutterW, charWidth) - l.Width
 	y := rowY + (rowH-l.Height)/2
-	p.Text(l, x, y, resolveColor(p.Theme(), ink))
+	p.Text(l, x, y, paintutil.Color(p.Theme(), ink))
 }
 
 func extendedRGB(c s.Color) (r, g, b float64) {
@@ -133,7 +134,7 @@ func IsDarkBackground(bg s.Color) bool {
 // IsDarkBackgroundInTheme resolves bg against t before reporting whether it
 // uses the native diff editor's dark tint curve.
 func IsDarkBackgroundInTheme(t *ui.Theme, bg s.Color) bool {
-	return IsDarkBackground(resolveColor(t, bg))
+	return IsDarkBackground(paintutil.Color(t, bg))
 }
 
 // SolveDiffGutterTint computes the translucent tint in ink's own hue that lifts
@@ -172,5 +173,5 @@ func SolveDiffGutterTint(bg, ink s.Color, dark bool) s.Color {
 // SolveDiffGutterTintInTheme resolves symbolic bg and ink colors against t
 // before computing the diff gutter tint.
 func SolveDiffGutterTintInTheme(t *ui.Theme, bg, ink s.Color, dark bool) s.Color {
-	return SolveDiffGutterTint(resolveColor(t, bg), resolveColor(t, ink), dark)
+	return SolveDiffGutterTint(paintutil.Color(t, bg), paintutil.Color(t, ink), dark)
 }

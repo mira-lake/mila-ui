@@ -1,10 +1,7 @@
 // Package statuscore resolves status observations, save receipts and bar geometry.
 package statuscore
 
-import (
-	"strconv"
-	"strings"
-)
+import "strings"
 
 // Tone is the primary observation reported by a session.
 type Tone string
@@ -101,15 +98,4 @@ func RuntimeText(kind, profile string) string {
 	default:
 		return ""
 	}
-}
-
-// badgeCount formats a count with a positive cap, defaulting to 99.
-func badgeCount(count, limit int) string {
-	if limit <= 0 {
-		limit = 99
-	}
-	if count > limit {
-		return strconv.Itoa(limit) + "+"
-	}
-	return strconv.Itoa(count)
 }

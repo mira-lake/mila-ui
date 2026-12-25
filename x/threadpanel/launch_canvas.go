@@ -220,7 +220,11 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 		loop.Stop()
 		pending = false
 		wasActive = active.Peek()
-		progress.Set(0)
+		if wasActive {
+			progress.Set(1)
+		} else {
+			progress.Set(0)
+		}
 	}
 	mount.Bind(state, func(s *LaunchState) { *s = LaunchState{} })
 	ui.OnCleanup(func() { alive = false; loop.Stop() })

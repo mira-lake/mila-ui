@@ -437,3 +437,22 @@ func TestRowClickFollowsItsHitWithinTheSearch(t *testing.T) {
 		})
 	}
 }
+
+func TestSpacePressWhileBlockedDoesNotFireOnRelease(t *testing.T) {
+	rows := hits(t, searchresults.NewDocument("notes", "1", "Notes", "notes.txt", "hit hit hit"), "hit")
+	replacement := hits(t, searchresults.NewDocument("notes", "2", "Notes", "notes.txt", "hit hit hit"), "hit")
+
+	p := newActionPanel(t, 900, rows)
+	p.tabTo(t, "Open source ↗")
+	p.before = func() {
+		if !p.state.Apply(p.request, searchresults.Batch{Results: replacement}) {
+			t.Fatal("replacement rejected")
+		}
+	}
+	p.tester.KeyPress(0, ui.KeySpace)
+	p.tester.KeyUp(0, ui.KeySpace)
+
+	if len(p.opened) != 0 {
+		t.Fatalf("Space pressed while blocked fired OnOpen on release: opened=%+v", p.opened)
+	}
+}

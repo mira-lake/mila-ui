@@ -25,7 +25,6 @@ type tabDragHost struct {
 	core tabscore.DragState
 
 	activeIDSig *ui.Signal[string]
-	zIndexID    string
 	activeIdx   int
 	targetIdx   int
 	activeSlots []tabscore.Slot
@@ -51,11 +50,11 @@ func newTabDragHost() tabDragHost {
 	}
 }
 
-func (d *tabDragHost) hasActiveWork() bool {
+func (d *tabDragHost) hasActiveWork(st *tabsState) bool {
 	return d.core.PressID() != "" ||
 		d.core.IsLifted() ||
 		(d.activeIDSig != nil && d.activeIDSig.Peek() != "") ||
-		d.zIndexID != "" ||
+		(st != nil && st.zIndexIDSig != nil && st.zIndexIDSig.Peek() != "") ||
 		d.autoScrollCancel != nil ||
 		d.settleCancel != nil
 }

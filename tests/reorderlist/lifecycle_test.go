@@ -907,6 +907,127 @@ func TestHandleRowReadOnlyPassesClicksToParentAndDynamicReorderIsolates(t *testi
 	}
 }
 
+func TestHandleRowSingleItemWithRevisionOrPassiveBodyPassesClicksToParent(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		item  reorderlist.Item
+		label string
+	}{
+		{
+			name:  "revision",
+			item:  reorderlist.Item{ID: "a", Title: "Alpha Revision", Revision: 1},
+			label: "Alpha Revision",
+		},
+		{
+			name: "passive_body",
+			item: reorderlist.Item{
+				ID:    "a",
+				Title: "Alpha Body",
+				Body:  func() { ui.Text("Passive Body Text") },
+			},
+			label: "Passive Body Text",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state reorderlist.State
+			parentClicks := 0
+			items := ui.NewSignalFunc([]reorderlist.Item{tc.item}, nil)
+
+			tt := testkit.New(t, func() {
+				ui.Row().Style(s.Width(s.Fill), s.Padding(8)).OnClick(func() { parentClicks++ }).Children(func() {
+					reorderlist.List(&state, items, reorderlist.Options{
+						DragHandle: reorderlist.HandleRow,
+						OnReorder:  func(reorderlist.Move) {},
+					})
+				})
+			}, testkit.WithSize(420, 220), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+
+			r, ok := tt.Find(tc.label)
+			if !ok {
+				t.Fatalf("missing %q", tc.label)
+			}
+			tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+			if parentClicks != 1 {
+				t.Fatalf("single-item HandleRow (%s) swallowed parent click: parentClicks=%d, want 1", tc.name, parentClicks)
+			}
+		})
+	}
+}
+
+func TestHandleRowMidDragSiblingDeleteCleansUpAndDoesNotSelect(t *testing.T) {
+	var state reorderlist.State
+	selected := 0
+	moves := 0
+	itemA := reorderlist.Item{ID: "a", Title: "Alpha Drag", Revision: 1}
+	itemB := reorderlist.Item{ID: "b", Title: "Beta Drag", Revision: 1}
+	items := ui.NewSignalFunc([]reorderlist.Item{itemA, itemB}, nil)
+
+	tt := testkit.New(t, func() {
+		reorderlist.List(&state, items, reorderlist.Options{
+			DragHandle: reorderlist.HandleRow,
+			OnReorder: func(m reorderlist.Move) {
+				moves++
+				items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+			},
+			OnSelect: func(string) { selected++ },
+		})
+	}, testkit.WithSize(420, 260), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+
+	rAlpha, ok := tt.Find("Alpha Drag")
+	if !ok {
+		t.Fatal("missing Alpha Drag")
+	}
+	rBeta, ok := tt.Find("Beta Drag")
+	if !ok {
+		t.Fatal("missing Beta Drag")
+	}
+
+	startPt := ui.Point{X: rAlpha.X + rAlpha.W/2, Y: rAlpha.Y + rAlpha.H/2}
+	dragPt := ui.Point{X: rAlpha.X + rAlpha.W/2, Y: rBeta.Y + rBeta.H/2}
+	tt.Press(startPt, 0)
+	tt.MoveTo(dragPt)
+	if !state.Dragging() {
+		t.Fatal("expected HandleRow drag to lift before deleting sibling")
+	}
+
+	// Delete the sibling while dragging so row becomes non-reorderable mid-gesture,
+	// then release over the remaining row surface.
+	items.Set([]reorderlist.Item{itemA})
+	tt.Frame()
+	tt.Release(startPt)
+	tt.Frame()
+
+	if selected != 0 {
+		t.Fatalf("mid-drag sibling deletion misfired OnSelect on release: selected=%d", selected)
+	}
+	if state.Dragging() {
+		t.Fatal("mid-drag sibling deletion left drag state active after release")
+	}
+
+	// Restoring a second item must allow a fresh drag cleanly without stale ptr state.
+	items.Set([]reorderlist.Item{itemA, itemB})
+	tt.Frame()
+	rAlpha2, ok := tt.Find("Alpha Drag")
+	if !ok {
+		t.Fatal("missing Alpha Drag after restore")
+	}
+	rBeta2, ok := tt.Find("Beta Drag")
+	if !ok {
+		t.Fatal("missing Beta Drag after restore")
+	}
+	pA := ui.Point{X: rAlpha2.X + rAlpha2.W/2, Y: rAlpha2.Y + rAlpha2.H/2}
+	pB := ui.Point{X: rAlpha2.X + rAlpha2.W/2, Y: rBeta2.Y + rBeta2.H/2}
+	tt.Press(pA, 0)
+	tt.MoveTo(pB)
+	tt.Release(pB)
+	tt.Frame()
+	if moves != 1 {
+		t.Fatalf("fresh drag after mid-drag sibling delete cleanup did not commit: moves=%d, want 1", moves)
+	}
+}
+
 func TestHandleRowDragEscapeYieldsToFocusedTextEditor(t *testing.T) {
 	var state reorderlist.State
 	items := ui.NewSignalFunc([]reorderlist.Item{

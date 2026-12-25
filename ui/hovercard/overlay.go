@@ -86,7 +86,7 @@ func (st *cardController) wireInput(c *ui.Context, anchor ui.Element) {
 	// Non-click-capturing ObserveInput dismisses preview on primary press
 	// without setting flagClickable, so inert anchors inside clickable rows
 	// let clicks reach the parent row cleanly.
-	anchor.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(anchor, func(ev ui.InputEvent) {
 		owner := inputOwner
 		if owner == nil || ev.Button != 0 {
 			return

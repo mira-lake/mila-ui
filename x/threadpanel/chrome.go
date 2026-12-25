@@ -195,6 +195,8 @@ func renderPromoteTabIconButton(
 		},
 		Content: func() {
 			glyph := ui.Box().Key("glyph").Style(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true)).AccessHidden(true)
+			glyphTokens := paintutil.ObserveTheme(glyph)
+			paintutil.Bind(func() uint64 { return paintutil.TokenStamp(glyphTokens.Get()) }, glyph)
 			inView := glyph.InView(ui.InViewOptions{})
 			disabled := paintutil.EffectiveDisabled(glyph)
 			active, hidden, still := c.WindowActive(), c.WindowHidden(), motion.Reduced()
@@ -232,8 +234,10 @@ func renderPromoteTabIconButton(
 					cancel()
 					return
 				}
-				baseInk, hiInk := paintutil.IconSheenColors(*theme.TokensPtrFor(p.Theme()))
-				baseInk, hiInk = p.Theme().Resolve(baseInk), p.Theme().Resolve(hiInk)
+				tok := paintutil.PainterTokens(p.Theme(), glyphTokens.Peek())
+				baseInk, hiInk := paintutil.IconSheenColors(*tok)
+				baseInk = paintutil.PainterColor(p, tok, baseInk)
+				hiInk = paintutil.PainterColor(p, tok, hiInk)
 				if !mounted || p.Disabled() || !running.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
 					cancel()
 					p.Icon(icon, r, baseInk)

@@ -9,164 +9,38 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
-// bindTriggerClick observes pointer input on a passive child of target so
-// callers keep Draw, DrawOver, OnHover, OnPointer, OnPress, and ObserveInput
-// on the returned trigger element. It rejects secondary-button capture steals
-// and primary releases whose host/ancestor became disabled mid-press.
-func bindTriggerClick(target ui.Element, a *clusterAnchor, click func()) func() {
-	c := ui.Current()
-	alive := mount.Alive()
-	var (
-		pointerActive   bool
-		primaryDown     bool
-		awaitingRelease bool
-		canceled        bool
-		clearPosted     bool
-	)
-	reset := func() {
-		pointerActive = false
-		primaryDown = false
-		awaitingRelease = false
-		canceled = false
-	}
-	scheduleClear := func() {
-		if clearPosted {
-			return
-		}
-		clearPosted = true
-		c.Post(func() {
-			clearPosted = false
-			if *alive && !awaitingRelease {
-				pointerActive = false
-				primaryDown = false
-				canceled = false
-			}
-		})
-	}
+// bindTriggerClick guards clicks on the returned trigger via mount's root
+// click guard (keeping ObserveInput, OnHover, OnPress, Draw, and DrawOver free
+// for callers) while mirroring primary press state into a.pressed for the
+// trigger's own face paint.
+func bindTriggerClick(target ui.Element, a *clusterAnchor, click func()) {
 	ui.Watch(a.disabled.Get, func(dis, _ bool) {
-		if dis && pointerActive {
-			canceled = true
-			primaryDown = false
+		if dis {
 			a.pressed.Set(false)
 		}
 	})
-	obsMounted := mount.ObserveRelease(target, func(ev ui.InputEvent) {
+	mount.ObserveRelease(target, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
-			pointerActive = true
-			if ev.Button == 0 {
-				primaryDown = true
-				awaitingRelease = true
-				canceled = false
-				a.pressed.Set(true)
-			} else {
-				primaryDown = false
-				canceled = true
-				a.pressed.Set(false)
-			}
+			a.pressed.Set(ev.Button == 0 && !mount.DisabledSync(target, a.disProbe))
 		case ui.InputPointerUp:
 			if ev.Button == 0 {
 				a.pressed.Set(false)
-				awaitingRelease = false
-				if ev.Canceled {
-					canceled = true
-					primaryDown = false
-				}
-				scheduleClear()
 			}
 		}
 	})
-	target.OnClick(func() {
-		if pointerActive {
-			ok := primaryDown && !canceled && (!obsMounted || !awaitingRelease)
-			reset()
-			if !ok {
-				return
-			}
-		}
-		click()
-	})
-	return reset
+	mount.BindRootGuardedClick(target, func() bool {
+		return !a.hidden.Peek() && !mount.DisabledSync(target, a.disProbe)
+	}, click)
 }
 
 // bindOverlayClick guards overlay item, close-button, and backdrop clicks
-// against secondary-button capture steals and mid-press disable cancellation.
+// through mount.BindGuardedClick while forwarding visual press state.
 func bindOverlayClick(target ui.Element, pressed *ui.Signal[bool], click func()) {
-	c := ui.Current()
-	alive := mount.Alive()
-	var (
-		pointerActive   bool
-		primaryDown     bool
-		awaitingRelease bool
-		canceled        bool
-		clearPosted     bool
-	)
-	reset := func() {
-		pointerActive = false
-		primaryDown = false
-		awaitingRelease = false
-		canceled = false
-	}
-	scheduleClear := func() {
-		if clearPosted {
-			return
-		}
-		clearPosted = true
-		c.Post(func() {
-			clearPosted = false
-			if *alive && !awaitingRelease {
-				pointerActive = false
-				primaryDown = false
-				canceled = false
-			}
-		})
-	}
-	obsMounted := mount.ObserveRelease(target, func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			pointerActive = true
-			if ev.Button == 0 {
-				primaryDown = true
-				awaitingRelease = true
-				canceled = false
-			} else {
-				primaryDown = false
-				canceled = true
-			}
-		case ui.InputPointerUp:
-			if ev.Button == 0 {
-				awaitingRelease = false
-				if ev.Canceled {
-					canceled = true
-					primaryDown = false
-				}
-				scheduleClear()
-			}
-		}
-	})
 	if pressed != nil {
-		target.OnPress(func(down bool) {
-			pressed.Set(down)
-			if !down && awaitingRelease {
-				canceled = true
-				primaryDown = false
-			}
-		})
-		target.OnKey(func(ui.KeyEvent) bool {
-			reset()
-			return false
-		})
+		mount.ObservePress(target, pressed.Set)
 	}
-	target.OnClick(func() {
-		if pointerActive {
-			ok := primaryDown && !canceled && (!obsMounted || !awaitingRelease)
-			reset()
-			if !ok {
-				return
-			}
-		}
-		click()
-	})
+	mount.BindGuardedClick(target, nil, click)
 }
 
 type resolvedItem struct {

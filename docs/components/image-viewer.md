@@ -29,7 +29,7 @@ to the opener when it is available.
   - `theme.WithReducedMotion` and the system reduced-motion preference each make opening and closing immediate. At rest the viewer requests no animation frames.
 - **Keyboard, Pointer, and Dismissal**
   - Use `=` or `+` to zoom in, `-` to zoom out, and the arrow keys to pan an overflowing image. Zoom and pan shortcuts yield to text entry and focused caller actions. At widths up to 420 DIPs, caller-provided `Actions` move to a second row. The zoom controls, `Fit`, `1:1` and Close remain reachable by pointer and keyboard.
-  - The rounded image has a neutral theme background so transparent PNGs stay legible against the dark backdrop. The optional footer fits the title, metadata and caption to the available width.
+  - The rounded image has a neutral theme background so transparent PNGs stay legible against the dark backdrop. The optional footer fits the title, metadata and caption to the available width; set `Options.HideCaption: true` (zero `false`) to suppress the bottom caption and metadata bar.
   - Pinch, discrete wheel steps, `Ctrl` or `Super` with scrolling, and double-click zoom around the pointer. Dragging and precise trackpad scrolling pan within bounds computed from the current image dimensions, even after `Apply` and before the next layout.
   - Releasing a drag ends the gesture. A tap on empty stage margin, Close or Escape dismisses the viewer and restores focus to the available trigger.
 
@@ -41,8 +41,10 @@ that opening.
 
 `Thumbnail` accepts `imageviewer.ItemValue` (a static `imageviewer.Item` or a
 `func() imageviewer.Item` getter such as a signal or memo getter) along with
-`imageviewer.ThumbnailOptions`; `Viewer` accepts `imageviewer.Options` (with
-`prop.Text` for `Label`). Use `State.Apply` to update the image already on stage.
+`imageviewer.ThumbnailOptions` (`Radius` overrides the corner radius in DIPs when
+positive and finite, otherwise defaulting to the theme's panel radius); `Viewer`
+accepts `imageviewer.Options` (with `prop.Text` for `Label`, `Actions`, and
+`HideCaption`). Use `State.Apply` to update the image already on stage.
 
 ```go
 package main

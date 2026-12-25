@@ -28,17 +28,19 @@ func (action iconAction) button(style button.Style) ui.Element {
 
 func (s *State) iconButtonDetail() documentDetail {
 	const id = "button-icon-actions"
+	stage := s.buttonSpecimenStage(id, galleryText(s.locale, "buttonSections16"),
+		func(d *buttonExample) {
+			for _, action := range iconActions {
+				action.button(buttonStyle(d)).Disabled(d.Disabled.Get).OnClick(func() {
+					d.report("buttonSections24", action.labelKey)
+				})
+			}
+		}, true)
+	stage.Feedback = reserveFeedbackLineFor(stage.Feedback, buttonFeedbackLineHeight, func(loc string) string {
+		return galleryText(loc, "buttonSections24", map[string]any{"action": galleryText(loc, iconActions[0].labelKey)})
+	})
 	return documentDetail{
-		Stages: []documentStage{
-			s.buttonSpecimenStage(id, galleryText(s.locale, "buttonSections16"),
-				func(d *buttonExample) {
-					for _, action := range iconActions {
-						action.button(buttonStyle(d)).Disabled(d.Disabled.Get).OnClick(func() {
-							d.report("buttonSections24", action.labelKey)
-						})
-					}
-				}, true),
-		},
-		Code: compiledExample("Button-03"),
+		Stages: []documentStage{stage},
+		Code:   compiledExample("Button-03"),
 	}
 }

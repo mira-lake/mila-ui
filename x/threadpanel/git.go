@@ -258,7 +258,6 @@ func renderGitSummary(state *GitState, data gitSummary, options []GitBranchOptio
 			})
 
 			if showBase {
-				state.baseSelected = data.BaseBranch
 				currentBase := data.BaseBranch
 				onSelectBase := o.OnSelectBase
 				baseDisplay := currentBase

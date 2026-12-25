@@ -141,17 +141,7 @@ func TestGeometrySlotsSpanLandingHysteresisAndNonFiniteGuards(t *testing.T) {
 		t.Fatalf("AllowedLandingSlot normalized = (%d, %d, %v)", target, raw, dis)
 	}
 
-	// NeighborShift & ClampDragVisualY & ComputeGrabOffsetY & ScrollEdgeFade.
-	if s := NeighborShift(1, 0, 2, 48); s != -48 {
-		t.Fatalf("NeighborShift down = %v, want -48", s)
-	}
-	if s := NeighborShift(1, 2, 0, 48); s != 48 {
-		t.Fatalf("NeighborShift up = %v, want 48", s)
-	}
-	if s := NeighborShift(1, 0, 2, nan); s != 0 {
-		t.Fatalf("NeighborShift NaN = %v, want 0", s)
-	}
-
+	// ClampDragVisualY & ComputeGrabOffsetY & ScrollEdgeFade.
 	if y := ClampDragVisualY(slots, 0, -500, 10); y != 2 {
 		t.Fatalf("ClampDragVisualY low clamp = %v, want 2 (6-4)", y)
 	}
@@ -428,5 +418,31 @@ func TestPlanRowPosesSettlingConvergenceAndZeroSteadyAllocs(t *testing.T) {
 	})
 	if allocsSlots != 0 {
 		t.Fatalf("steady-state CaptureRowSlots allocated %.1f times/op, want 0", allocsSlots)
+	}
+}
+
+func TestStepAutoScrollLargeBackwardClockJumpRecovers(t *testing.T) {
+	cfg := DefaultAutoScrollConfig(16*time.Millisecond, 40*time.Millisecond)
+	vp := Rect{X: 0, Y: 0, W: 200, H: 200}
+	lb := Rect{X: 0, Y: -100, W: 200, H: 800}
+	t0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	var last time.Time
+
+	res0 := StepAutoScroll(&last, AutoScrollInput{
+		Viewport: vp, ListBounds: lb, ScrollY: 100, MaxScrollY: 600,
+		PointerLocalX: 100, PointerLocalY: 290, Now: t0,
+	}, cfg)
+	if !res0.Scrolled {
+		t.Fatalf("initial auto-scroll failed: %+v", res0)
+	}
+
+	// Large backward NTP clock step (-10s) must recover immediately instead of stalling 10s.
+	tBack := t0.Add(-10 * time.Second)
+	resBack := StepAutoScroll(&last, AutoScrollInput{
+		Viewport: vp, ListBounds: lb, ScrollY: res0.NextScrollY, MaxScrollY: 600,
+		PointerLocalX: 100, PointerLocalY: 290, Now: tBack,
+	}, cfg)
+	if !resBack.Scrolled || !resBack.Schedule || resBack.Wait <= 0 || resBack.Wait > cfg.MaxDT || last != tBack {
+		t.Fatalf("large backward clock step stalled: res=%+v last=%v want last=%v", resBack, last, tBack)
 	}
 }

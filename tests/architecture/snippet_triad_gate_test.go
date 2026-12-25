@@ -2105,6 +2105,61 @@ func checkMarkdownInlineCalls(relPath, prose string, pageImports documentImports
 					errs = append(errs, msg)
 				}
 			}
+		case *ast.SelectorExpr:
+			if inner, ok := ast.Unparen(fun.X).(*ast.SelectorExpr); ok {
+				if pkgID, ok := ast.Unparen(inner.X).(*ast.Ident); ok {
+					var pkg *types.Package
+					if impPath, found := pageImports.paths[pkgID.Name]; found {
+						if rel, ok := strings.CutPrefix(impPath, modulePath+"/"); ok {
+							pkg = idx.byPath[rel]
+						}
+					}
+					if pkg == nil && len(idx.byName[pkgID.Name]) == 1 {
+						pkg = idx.byPath[idx.byName[pkgID.Name][0]]
+					}
+					if pkg != nil {
+						if tn, ok := pkg.Scope().Lookup(inner.Sel.Name).(*types.TypeName); ok && tn.Exported() {
+							imp := documentImports{
+								paths:      map[string]string{pkgID.Name: pkg.Path()},
+								hasLibrary: true,
+							}
+							for alias, impPath := range pageImports.paths {
+								if _, exists := imp.paths[alias]; !exists {
+									imp.paths[alias] = impPath
+								}
+							}
+							// Check the original expression first so valid Go method
+							// expressions (e.g. pkg.Type.Method(recv, ...)) pass as-is;
+							// fall back to receiver-less prose shorthand only on failure.
+							if len(checkPublicGoSnippet(loc, span, imp, idx)) == 0 {
+								continue
+							}
+							argsSrc := ""
+							if len(call.Args) > 0 {
+								parts := make([]string, len(call.Args))
+								for i, arg := range call.Args {
+									parts[i] = types.ExprString(arg)
+								}
+								argsSrc = strings.Join(parts, ", ")
+							}
+							rewritten := fmt.Sprintf("var _recv %s.%s\n_recv.%s(%s)", pkgID.Name, inner.Sel.Name, fun.Sel.Name, argsSrc)
+							for _, msg := range checkPublicGoSnippet(loc, rewritten, imp, idx) {
+								if !seen[msg] {
+									seen[msg] = true
+									errs = append(errs, msg)
+								}
+							}
+							continue
+						}
+					}
+				}
+			}
+			for _, msg := range checkPublicGoSnippet(loc, span, pageImports, idx) {
+				if !seen[msg] {
+					seen[msg] = true
+					errs = append(errs, msg)
+				}
+			}
 		default:
 			for _, msg := range checkPublicGoSnippet(loc, span, pageImports, idx) {
 				if !seen[msg] {
@@ -2216,8 +2271,10 @@ func extractGallerySnippets(f productionFile, relPath string) []struct {
 }
 
 // TestPublicSnippetTypecheck validates non-package Go fragments in
-// docs/components/*.md and internal/gallery/*.go that reference public ui/* or
-// x/* packages using the cached go/types package index, ratcheted per file.
+// docs/components/*.md, docs/guides/*.md, docs/architecture/*.md,
+// .agents/skills/mila-ui/*.md (excluding references/components/*.md), and
+// internal/gallery/*.go that reference public ui/* or x/* packages using the
+// cached go/types package index, ratcheted per file.
 func TestPublicSnippetTypecheck(t *testing.T) {
 	root := repoRoot(t)
 	idx := loadPublicUITypeIndex(t)
@@ -2226,22 +2283,34 @@ func TestPublicSnippetTypecheck(t *testing.T) {
 	details := map[string][]string{}
 
 	tree := os.DirFS(root)
-	err := fs.WalkDir(tree, "docs/components", func(rel string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil || d.IsDir() || filepath.Ext(rel) != ".md" {
-			return walkErr
-		}
-		data, err := fs.ReadFile(tree, rel)
+	for _, docRoot := range []string{"docs/components", "docs/guides", "docs/architecture", ".agents/skills/mila-ui"} {
+		err := fs.WalkDir(tree, docRoot, func(rel string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() {
+				if rel == ".agents/skills/mila-ui/references/components" {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if filepath.Ext(rel) != ".md" || rel == "docs/architecture/migration.md" {
+				// Historical migration notes intentionally reference removed APIs.
+				return nil
+			}
+			data, err := fs.ReadFile(tree, rel)
+			if err != nil {
+				return err
+			}
+			for _, msg := range checkMarkdownDocumentSnippets(rel, string(data), idx) {
+				counts[rel]++
+				details[rel] = append(details[rel], msg)
+			}
+			return nil
+		})
 		if err != nil {
-			return err
+			t.Fatal(err)
 		}
-		for _, msg := range checkMarkdownDocumentSnippets(rel, string(data), idx) {
-			counts[rel]++
-			details[rel] = append(details[rel], msg)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 
 	prod := productionFiles(t)
@@ -2267,6 +2336,23 @@ func TestPublicSnippetTypecheck(t *testing.T) {
 	}
 
 	checkCountRatchet(t, rulePublicSnippetTypecheck, counts, details)
+}
+
+func TestCheckMarkdownInlineMethodExpressionAndShorthand(t *testing.T) {
+	idx := loadPublicUITypeIndex(t)
+	imports := documentImports{
+		paths:      map[string]string{"theme": modulePath + "/ui/theme"},
+		hasLibrary: true,
+	}
+	prose := "Use `theme.PanelMaterial.IsZero(theme.PanelSolid)` or shorthand `theme.PanelMaterial.IsZero()`."
+	if errs := checkMarkdownInlineCalls("docs/sample.md", prose, imports, idx); len(errs) != 0 {
+		t.Fatalf("valid method expression and shorthand should pass, got: %v", errs)
+	}
+	badProse := "Bad `theme.PanelMaterial.IsZero(1, 2)` and `theme.PanelMaterial.NoSuchMethod()`."
+	errs := checkMarkdownInlineCalls("docs/sample.md", badProse, imports, idx)
+	if len(errs) != 2 {
+		t.Fatalf("expected 2 errors for invalid calls, got %d: %v", len(errs), errs)
+	}
 }
 
 type packageTriadEntry struct {

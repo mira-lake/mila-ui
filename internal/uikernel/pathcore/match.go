@@ -21,14 +21,25 @@ type preparedQuery struct {
 	lowQueryRunes []rune
 }
 
+const unicodeQueryStackCap = 32
+
 func prepareQuery(query string) preparedQuery {
 	if strings.TrimSpace(query) == "" {
 		return preparedQuery{empty: true}
 	}
 	if kernelbase.IsASCII(query) {
+		low := strings.ToLower(query)
+		var lowRunes []rune
+		if len(low) > unicodeQueryStackCap {
+			lowRunes = make([]rune, len(low))
+			for i := range len(low) {
+				lowRunes[i] = rune(low[i])
+			}
+		}
 		return preparedQuery{
-			ascii:    true,
-			lowASCII: strings.ToLower(query),
+			ascii:         true,
+			lowASCII:      low,
+			lowQueryRunes: lowRunes,
 		}
 	}
 	return preparedQuery{
@@ -258,18 +269,79 @@ func lowerRunes(text string) []rune {
 }
 
 func fuzzyMatchUnicodeInto(name, lowerName string, pq preparedQuery, dst []MatchSpan) (int, []MatchSpan, bool) {
+	var queryBuf [unicodeQueryStackCap]rune
 	lowQueryRunes := pq.lowQueryRunes
 	if len(lowQueryRunes) == 0 {
-		lowQueryRunes = []rune(pq.lowASCII)
+		if len(pq.lowASCII) <= len(queryBuf) {
+			lowQueryRunes = queryBuf[:len(pq.lowASCII)]
+		} else {
+			lowQueryRunes = make([]rune, len(pq.lowASCII))
+		}
+		for i := 0; i < len(pq.lowASCII); i++ {
+			lowQueryRunes[i] = rune(pq.lowASCII[i])
+		}
 	}
-	lowStr := lowerName
-	if lowStr == "" {
-		lowStr = strings.ToLower(name)
+
+	var rawBuf [64]rune
+	var rawRunes []rune
+	if len(name) <= len(rawBuf) {
+		rawRunes = rawBuf[:0]
+		for _, r := range name {
+			rawRunes = append(rawRunes, r)
+		}
+	} else {
+		n := 0
+		overflow := false
+		for _, r := range name {
+			if n == len(rawBuf) {
+				overflow = true
+				break
+			}
+			rawBuf[n] = r
+			n++
+		}
+		if overflow {
+			rawRunes = []rune(name)
+		} else {
+			rawRunes = rawBuf[:n]
+		}
 	}
-	rawRunes := []rune(name)
-	lowNameRunes := []rune(lowStr)
+
+	var lowBuf [64]rune
+	var lowNameRunes []rune
+	if lowerName != "" {
+		if len(lowerName) <= len(lowBuf) {
+			lowNameRunes = lowBuf[:0]
+			for _, r := range lowerName {
+				lowNameRunes = append(lowNameRunes, r)
+			}
+		} else {
+			n := 0
+			overflow := false
+			for _, r := range lowerName {
+				if n == len(lowBuf) {
+					overflow = true
+					break
+				}
+				lowBuf[n] = r
+				n++
+			}
+			if overflow {
+				lowNameRunes = []rune(lowerName)
+			} else {
+				lowNameRunes = lowBuf[:n]
+			}
+		}
+	}
 	if len(lowNameRunes) != len(rawRunes) {
-		lowNameRunes = lowerRunes(name)
+		if len(rawRunes) <= len(lowBuf) {
+			lowNameRunes = lowBuf[:len(rawRunes)]
+		} else {
+			lowNameRunes = make([]rune, len(rawRunes))
+		}
+		for i, r := range rawRunes {
+			lowNameRunes[i] = unicode.ToLower(r)
+		}
 	}
 
 	if len(lowNameRunes) < len(lowQueryRunes) {
@@ -300,11 +372,7 @@ func fuzzyMatchUnicodeInto(name, lowerName string, pq preparedQuery, dst []Match
 	}
 
 	// 5. Ordered fuzzy subsequence favoring word boundaries and consecutive runs.
-	indices, score, ok := fuzzySubsequence(rawRunes, lowNameRunes, lowQueryRunes)
-	if !ok {
-		return 0, dst, false
-	}
-	return score, appendMergedSpans(dst, indices), true
+	return fuzzySubsequenceInto(rawRunes, lowNameRunes, lowQueryRunes, dst)
 }
 
 func findBoundarySubstring(raw, low, needle []rune) int {
@@ -330,29 +398,57 @@ func findSubstringRunes(haystack, needle []rune) int {
 	return -1
 }
 
-func fuzzySubsequence(raw, low, needle []rune) ([]int, int, bool) {
+func fuzzySubsequenceInto(raw, low, needle []rune, dst []MatchSpan) (int, []MatchSpan, bool) {
 	n := len(low)
 	m := len(needle)
 	if m == 0 || n < m {
-		return nil, 0, false
+		return 0, dst, false
 	}
 
-	// Quick forward feasibility check before scoring.
-	positions := make([]int, m)
-	qi := 0
-	for i := 0; i < n && qi < m; i++ {
-		if low[i] == needle[qi] {
-			positions[qi] = i
-			qi++
+	// Quick forward feasibility check before allocating for long queries.
+	var posBuf [32]int
+	var positions []int
+	if m <= len(posBuf) {
+		positions = posBuf[:m]
+		qi := 0
+		for i := 0; i < n && qi < m; i++ {
+			if low[i] == needle[qi] {
+				positions[qi] = i
+				qi++
+			}
 		}
-	}
-	if qi < m {
-		return nil, 0, false
+		if qi < m {
+			return 0, dst, false
+		}
+	} else {
+		qi := 0
+		for i := 0; i < n && qi < m; i++ {
+			if low[i] == needle[qi] {
+				qi++
+			}
+		}
+		if qi < m {
+			return 0, dst, false
+		}
+		positions = make([]int, m)
+		qi = 0
+		for i := 0; i < n && qi < m; i++ {
+			if low[i] == needle[qi] {
+				positions[qi] = i
+				qi++
+			}
+		}
 	}
 
 	// Backward tighten pass pulls earlier matches closer to the end to produce
 	// more compact, natural contiguous clusters.
-	best := make([]int, m)
+	var bestBuf [32]int
+	var best []int
+	if m <= len(bestBuf) {
+		best = bestBuf[:m]
+	} else {
+		best = make([]int, m)
+	}
 	copy(best, positions)
 	rightBound := positions[m-1]
 	for k := m - 2; k >= 0; k-- {
@@ -370,9 +466,9 @@ func fuzzySubsequence(raw, low, needle []rune) ([]int, int, bool) {
 	fwdScore := scorePositions(raw, positions)
 	tightScore := scorePositions(raw, best)
 	if tightScore > fwdScore {
-		return best, tightScore, true
+		return tightScore, appendMergedSpans(dst, best), true
 	}
-	return positions, fwdScore, true
+	return fwdScore, appendMergedSpans(dst, positions), true
 }
 
 func scorePositions(raw []rune, pos []int) int {

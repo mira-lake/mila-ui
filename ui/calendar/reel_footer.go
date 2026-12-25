@@ -31,10 +31,10 @@ func (ctrl *reelCardCtrl) footerFits(sn *reelCardSnap, tok *theme.Tokens, showRe
 		return true
 	}
 	font := reelFontFamily(tok)
-	confirmW := measureReelTextWidth(c, font, sn.confirmText, tok.Typography.Body, s.Medium, false)
+	confirmW := measureReelTextWidth(c, font, ctrl.confirmTextMemo.Get(), tok.Typography.Body, s.Medium, false)
 	var cancelW float32
 	if showReset {
-		cancelW = measureReelTextWidth(c, font, sn.cancelText, tok.Typography.Body, s.Medium, false)
+		cancelW = measureReelTextWidth(c, font, ctrl.cancelTextMemo.Get(), tok.Typography.Body, s.Medium, false)
 	}
 	remaining := calendarcore.ReelFooterRemainingWidth(sn.contentW, confirmW, cancelW, showReset, len(sn.presets))
 	for _, preset := range sn.presets {
@@ -222,12 +222,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 		row.Children(func() {
 			ui.Show(showResetMemo, func() {
 				cancelBtn := button.Button(
-					func() string {
-						if sn := ctrl.snapMemo.Get(); sn != nil {
-							return sn.cancelText
-						}
-						return ""
-					},
+					ctrl.cancelTextMemo.Get,
 					button.Options{
 						Style: button.Style{
 							Variant: button.Quiet,
@@ -250,12 +245,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 			})
 
 			confirmBtn := button.Button(
-				func() string {
-					if sn := ctrl.snapMemo.Get(); sn != nil {
-						return sn.confirmText
-					}
-					return ""
-				},
+				ctrl.confirmTextMemo.Get,
 				button.Options{
 					Style: button.Style{
 						Variant: button.Primary,

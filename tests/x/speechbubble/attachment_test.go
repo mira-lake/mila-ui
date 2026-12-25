@@ -126,3 +126,66 @@ func TestBlackBubbleAndAttachmentFaces(t *testing.T) {
 		}
 	}
 }
+
+func TestAttachmentCallerOnFocusLeavePreservesClickGuard(t *testing.T) {
+	opens, leaves := 0, 0
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(280), s.Padding(12), s.Gap(8)).Children(func() {
+			speechbubble.Attachment(speechbubble.AttachmentOptions{
+				Name:   prop.Str("report.pdf"),
+				OnOpen: func() { opens++ },
+			}).OnFocusLeave(func() { leaves++ })
+			ui.Button("Other")
+		})
+	}, testkit.WithSize(320, 180), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+
+	card := tt.MustAccessByRole(ui.RoleButton, "report.pdf")
+	if err := tt.Focus("report.pdf"); err != nil {
+		t.Fatalf("focus attachment failed: %v", err)
+	}
+	pt := ui.Point{X: card.Bounds.X + card.Bounds.W/2, Y: card.Bounds.Y + card.Bounds.H/2}
+	tt.Press(pt, 0)
+	if err := tt.Focus("Other"); err != nil {
+		t.Fatalf("focus Other failed: %v", err)
+	}
+	tt.Release(pt)
+	tt.Frame()
+
+	if leaves == 0 {
+		t.Fatal("caller OnFocusLeave did not run")
+	}
+	if opens != 0 {
+		t.Fatalf("caller OnFocusLeave clobbered attachment focus-loss click guard: opens=%d", opens)
+	}
+
+	// Press attachment, shift focus away to Other, then restore focus back to
+	// attachment before releasing: focus-leave mid-press must still reject open.
+	if err := tt.Focus("report.pdf"); err != nil {
+		t.Fatalf("refocus attachment failed: %v", err)
+	}
+	tt.Frame()
+	leavesBefore := leaves
+	tt.Press(pt, 0)
+	if err := tt.Focus("Other"); err != nil {
+		t.Fatalf("focus Other failed: %v", err)
+	}
+	if err := tt.Focus("report.pdf"); err != nil {
+		t.Fatalf("return focus to attachment failed: %v", err)
+	}
+	tt.Release(pt)
+	tt.Frame()
+	if leaves <= leavesBefore {
+		t.Fatal("caller OnFocusLeave did not run on focus-away-and-back press")
+	}
+	if opens != 0 {
+		t.Fatalf("returning focus mid-press reopened attachment on release: opens=%d", opens)
+	}
+
+	// A clean subsequent click without focus loss must still open.
+	tt.ClickAt(pt)
+	tt.Frame()
+	if opens != 1 {
+		t.Fatalf("fresh click after guarded release did not open: opens=%d, want 1", opens)
+	}
+}

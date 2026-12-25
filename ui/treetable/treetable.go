@@ -24,6 +24,7 @@ const (
 	treeRowHeightDIP  float32 = 40
 	treeCheckboxWidth float32 = 28
 	treeBodyGap       float32 = 8
+	treeCellPadXDIP   float32 = 10
 )
 
 // RowExpandMode selects how pointer clicks on a branch row toggle expansion.
@@ -458,6 +459,7 @@ func buildTreeTable(
 				s.MinWidth(0),
 				s.Grow(1),
 				s.Align(s.Center),
+				s.HitSlopStart(treeCellPadXDIP),
 			)
 			slot := &mountedRowSlot{key: key, el: container}
 			mountedRows[key] = slot
@@ -582,80 +584,6 @@ func buildTreeTable(
 	}, func(dis, prev bool) {
 		if dis && !prev {
 			syncRev++
-		}
-	})
-
-	// Handle single clicks landing in the outer 10px cell horizontal padding
-	// strips (outside column-0 container bounds) so the entire row width obeys
-	// ExpandOnRowClick without intercepting embedded buttons or checkboxes.
-	var (
-		marginPressKey   string
-		marginPressSync  uint64
-		marginPressArmed bool
-	)
-	rowKeyForOuterStrip := func(winX, winY float32) (string, bool) {
-		rowsBounds := tbl.Rows.Bounds()
-		if winX < rowsBounds.X || winX > rowsBounds.X+rowsBounds.W {
-			return "", false
-		}
-		for _, slot := range mountedRows {
-			if !slot.el.Valid() {
-				continue
-			}
-			b := slot.el.Bounds()
-			if b.H <= 0 || winY < b.Y || winY > b.Y+b.H {
-				continue
-			}
-			if winX < b.X {
-				return slot.key, true
-			}
-		}
-		return "", false
-	}
-	tbl.Rows.ObserveInput(func(ev ui.InputEvent) {
-		if !alive {
-			return
-		}
-		switch ev.Kind {
-		case ui.InputKeyDown:
-			marginPressArmed = false
-		case ui.InputPointerDown:
-			if ev.Button != 0 || ev.Clicks != 1 || ev.Mods != 0 {
-				marginPressArmed = false
-				return
-			}
-			wx, wy := tbl.Rows.LocalToWindow(ev.X, ev.Y)
-			if key, ok := rowKeyForOuterStrip(wx, wy); ok {
-				marginPressKey = key
-				marginPressSync = currentSyncRev()
-				marginPressArmed = true
-			} else {
-				marginPressArmed = false
-			}
-		case ui.InputPointerUp:
-			if ev.Button != 0 {
-				marginPressArmed = false
-				return
-			}
-			armed := marginPressArmed
-			key := marginPressKey
-			ticket := marginPressSync
-			marginPressArmed = false
-			if !armed || ev.Canceled || ticket != currentSyncRev() || key == "" {
-				return
-			}
-			n := st.tree.Node(treetablecore.KeyRowID(key))
-			if n == nil || n.Disabled {
-				return
-			}
-			wx, wy := tbl.Rows.LocalToWindow(ev.X, ev.Y)
-			upKey, ok := rowKeyForOuterStrip(wx, wy)
-			if !ok || upKey != key {
-				return
-			}
-			if treetablecore.IsNoticeKey(key) || o.ExpandMode == ExpandOnRowClick {
-				submitKey(key)
-			}
 		}
 	})
 

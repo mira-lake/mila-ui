@@ -255,10 +255,11 @@ func effectiveReadingWidth(w ReadingWidth) ReadingWidth {
 }
 
 func effectiveBaseSizeDIP(opts theme.AppearanceOptions) int {
-	if opts.Typography.BaseSize <= 0 {
+	bs := opts.Typography.BaseSize
+	if bs <= 0 || math.IsNaN(float64(bs)) || math.IsInf(float64(bs), 0) {
 		return 14
 	}
-	v := int(math.Round(float64(opts.Typography.BaseSize)))
+	v := int(math.Round(float64(bs)))
 	if v < int(theme.BaseSizeMin) {
 		return int(theme.BaseSizeMin)
 	}

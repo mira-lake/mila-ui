@@ -182,6 +182,9 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 				}
 				repaintCanvas()
 			})
+			c.Post(func() {
+				firedThisTurn = false
+			})
 		},
 	})
 
@@ -270,11 +273,16 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		}
 
 		if next.effDis && !next.done {
+			firedThisTurn = false
 			binding.Cancel()
 			sched.CancelAll()
 			m.retract.Clear()
 			m.confirmStart = time.Time{}
 			return
+		}
+
+		if next.busy && !next.done {
+			firedThisTurn = false
 		}
 
 		visOK := (!seenInView || next.inView) && !next.winHidden
@@ -284,6 +292,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		}
 
 		if !next.start.IsZero() {
+			firedThisTurn = false
 			tok := tokens.Peek()
 			base, fill, edge, _ := resolveHoldColors(tok, tok.Native, face, next.selected, hoveredSig.Peek() && !next.effDis && !next.busy)
 			m.retract.TrackActive(next.start, binding.Duration())

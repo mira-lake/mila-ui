@@ -96,23 +96,12 @@ func TestInPlaceStateInputLifecycleAndTooltip(t *testing.T) {
 		t.Fatalf("initial Idle snap = %+v", snap)
 	}
 
-	// Auto-repeat on Enter/Space is consumed; non-repeat clears rejectRelease.
+	// Auto-repeat on Enter/Space is consumed; non-repeat or modified key is not.
 	if !s.ObserveKeyDown(true, true, true) {
 		t.Fatal("repeat activate key should be consumed")
 	}
 	if s.ObserveKeyDown(true, true, false) || s.ObserveKeyDown(false, true, true) {
 		t.Fatal("non-repeat or modified key should not be consumed")
-	}
-
-	// Same-phase click is allowed; cross-phase click is rejected until rendered catches up.
-	if !s.allowClick(InPlaceStart, false) {
-		t.Fatal("same-phase click was rejected")
-	}
-	if s.allowClick(InPlaceConfirm, true) {
-		t.Fatal("intermediate frame cross-phase click allowed")
-	}
-	if !s.allowClick(InPlaceConfirm, false) {
-		t.Fatal("subsequent same-phase click was rejected")
 	}
 
 	// Phase transitions start crossfade when animated, skip when reduced/paused.

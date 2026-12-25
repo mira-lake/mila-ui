@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -92,21 +93,81 @@ func dividerEdgeColor(t *theme.Tokens, hairline bool) s.Color {
 	return t.Border.Subtle
 }
 
-func filledDividerSurface(hairline bool) s.Attr {
-	return theme.Style(func(t *theme.Tokens) s.Attr {
-		bw := float32(0)
-		bc := s.Transparent
-		if t.Traits.StrokeElevation {
-			bw = theme.BorderWidthBase
-			bc = dividerEdgeColor(t, hairline)
+func filledDividerSurfaceAttr(t *theme.Tokens, hairline bool) s.Attr {
+	bw := float32(0)
+	bc := s.Transparent
+	if t.Traits.StrokeElevation {
+		bw = theme.BorderWidthBase
+		bc = dividerEdgeColor(t, hairline)
+	}
+	return s.Of(
+		s.Background(t.Surface.Base),
+		s.Radius(t.Radius.Small),
+		s.BorderWidth(bw),
+		s.BorderColor(bc),
+	)
+}
+
+func dividerRowAttr(variant Variant, t *theme.Tokens, hairline, populated bool) s.Attr {
+	edge := dividerEdgeColor(t, hairline)
+	if !populated {
+		switch variant {
+		case Double:
+			return s.Of(
+				s.Height(8),
+				s.Padding(0),
+				s.Background(s.Transparent),
+				s.Radius(0),
+				s.BorderWidth(theme.BorderWidthBase, 0),
+				s.BorderColor(edge),
+			)
+		case Filled:
+			return s.Of(
+				s.Height(8),
+				s.Padding(0),
+				filledDividerSurfaceAttr(t, hairline),
+			)
+		default:
+			return s.Of(
+				s.Height(theme.BorderWidthBase),
+				s.Padding(0),
+				s.Background(edge),
+				s.Radius(0),
+				s.BorderWidth(0),
+				s.BorderColor(s.Transparent),
+			)
 		}
+	}
+	switch variant {
+	case Double:
 		return s.Of(
-			s.Background(t.Surface.Base),
-			s.Radius(t.Radius.Small),
-			s.BorderWidth(bw),
-			s.BorderColor(bc),
+			s.MinHeight(32),
+			s.Padding(theme.SpaceInline, 0),
+			s.Background(s.Transparent),
+			s.Radius(0),
+			s.BorderWidth(theme.BorderWidthBase, 0),
+			s.BorderColor(edge),
 		)
-	})
+	case Filled:
+		return s.Of(
+			s.MinHeight(32),
+			s.Padding(theme.SpaceInline, 0),
+			filledDividerSurfaceAttr(t, hairline),
+		)
+	default:
+		return s.Of(
+			s.MinHeight(24),
+			s.Padding(0),
+			s.Background(s.Transparent),
+			s.Radius(0),
+			s.BorderWidth(0),
+			s.BorderColor(s.Transparent),
+		)
+	}
+}
+
+func finitePositiveLength(v float32) bool {
+	return uimath.IsFinite(float64(v)) && v > 0
 }
 
 // Divider renders a horizontal or vertical section break following the active
@@ -114,17 +175,17 @@ func filledDividerSurface(hairline bool) s.Attr {
 // Decorative is set; populated horizontal breaks expose a group so native
 // controls in Content and Actions remain accessible.
 func Divider(o Options) ui.Element {
-	tokens := theme.TokensOf()
-	edgeColor := func() s.Color {
-		return dividerEdgeColor(tokens.Get(), o.Hairline)
-	}
-
 	if o.Orientation == ui.Vertical {
 		height := s.Fill
-		if o.Length > 0 {
+		if finitePositiveLength(o.Length) {
 			height = s.Px(o.Length)
 		}
-		rule := ui.Box().Style(
+		rule := ui.Box()
+		tokens := paintutil.ObserveTheme(rule)
+		edgeColor := func() s.Color {
+			return dividerEdgeColor(tokens.Get(), o.Hairline)
+		}
+		rule.Style(
 			s.Width(theme.BorderWidthBase),
 			s.Height(height),
 			s.NoShrink(true),
@@ -139,13 +200,35 @@ func Divider(o Options) ui.Element {
 	variant := normalizeVariant(o.Variant)
 	align := normalizeAlign(o.Align)
 	populated := o.Text != nil || o.Content != nil || o.Actions != nil
+	dynamicTextOnly := o.Text != nil && o.Content == nil && o.Actions == nil
 
-	width := s.Fill
-	if !populated && o.Length > 0 {
-		width = s.Px(o.Length)
+	var hasText *ui.Memo[bool]
+	if dynamicTextOnly {
+		hasText = ui.NewMemo(func() bool { return o.Text() != "" })
 	}
-	row := ui.Row().Style(
-		s.Width(width),
+
+	row := ui.Row()
+	tokens := paintutil.ObserveTheme(row)
+	edgeColor := func() s.Color {
+		return dividerEdgeColor(tokens.Get(), o.Hairline)
+	}
+
+	hasFixedLength := finitePositiveLength(o.Length)
+	if dynamicTextOnly && hasFixedLength {
+		row.Style(s.Width(func() s.Length {
+			if hasText.Get() {
+				return s.Fill
+			}
+			return s.Px(o.Length)
+		}))
+	} else {
+		width := s.Fill
+		if !populated && hasFixedLength {
+			width = s.Px(o.Length)
+		}
+		row.Style(s.Width(width))
+	}
+	row.Style(
 		s.MinWidth(0),
 		s.NoShrink(true),
 		s.Align(s.Center),
@@ -159,57 +242,23 @@ func Divider(o Options) ui.Element {
 	}
 
 	if !populated {
-		switch variant {
-		case Double:
-			row.Style(
-				s.Height(8),
-				s.Background(s.Transparent),
-				s.Radius(0),
-				s.BorderWidth(theme.BorderWidthBase, 0),
-				s.BorderColor(edgeColor),
-			)
-		case Filled:
-			row.Style(s.Height(8), filledDividerSurface(o.Hairline))
-		default:
-			row.Style(
-				s.Height(theme.BorderWidthBase),
-				s.Background(edgeColor),
-				s.Radius(0),
-				s.BorderWidth(0),
-				s.BorderColor(s.Transparent),
-			)
-		}
+		row.Style(s.Dynamic(func() s.Attr {
+			return dividerRowAttr(variant, tokens.Get(), o.Hairline, false)
+		}))
 		return row
 	}
 
-	switch variant {
-	case Double:
-		row.Style(
-			s.MinHeight(32),
-			s.Padding(theme.SpaceInline, 0),
-			s.Background(s.Transparent),
-			s.Radius(0),
-			s.BorderWidth(theme.BorderWidthBase, 0),
-			s.BorderColor(edgeColor),
-		)
-	case Filled:
-		row.Style(
-			s.MinHeight(32),
-			s.Padding(theme.SpaceInline, 0),
-			filledDividerSurface(o.Hairline),
-		)
-	default:
-		row.Style(
-			s.MinHeight(24),
-			s.Padding(0),
-			s.Background(s.Transparent),
-			s.Radius(0),
-			s.BorderWidth(0),
-			s.BorderColor(s.Transparent),
-		)
+	if dynamicTextOnly {
+		row.Style(s.Dynamic(func() s.Attr {
+			return dividerRowAttr(variant, tokens.Get(), o.Hairline, hasText.Get())
+		}))
+	} else {
+		row.Style(s.Dynamic(func() s.Attr {
+			return dividerRowAttr(variant, tokens.Get(), o.Hairline, true)
+		}))
 	}
 
-	row.Children(func() {
+	mountPopulatedChildren := func() {
 		action := func() {
 			ui.Row().Key("action").Style(s.MinWidth(0), s.NoShrink(true), s.Align(s.Center)).Children(o.Actions)
 		}
@@ -280,6 +329,14 @@ func Divider(o Options) ui.Element {
 		if variant != Single {
 			spacing("end-padding")
 		}
+	}
+
+	row.Children(func() {
+		if dynamicTextOnly {
+			ui.Show(hasText, mountPopulatedChildren)
+			return
+		}
+		mountPopulatedChildren()
 	})
 	return row
 }

@@ -329,27 +329,36 @@ func (ctrl *PanelRevealController) WatchDisabled(probe ui.Element) {
 	if ctrl == nil || !probe.Valid() {
 		return
 	}
+	var pending, bumpTick bool
+	flush := func() {
+		pending = false
+		tick := bumpTick
+		bumpTick = false
+		if !ctrl.alive {
+			return
+		}
+		d := ctrl.hostDisabled
+		changed := ctrl.disabledSig.Peek() != d
+		if changed {
+			ctrl.disabledSig.Set(d)
+		}
+		if tick || (!d && changed) {
+			ctrl.disableTick.Set(ctrl.disableTick.Peek() + 1)
+		}
+	}
 	mountDisabledProbe(probe, func(d bool) {
 		if !ctrl.alive {
 			return
 		}
 		ctrl.hostDisabled = d
 		if d && ctrl.active {
-			ctrl.c.Post(func() {
-				if !ctrl.alive {
-					return
-				}
-				ctrl.disabledSig.Set(true)
-				ctrl.disableTick.Set(ctrl.disableTick.Peek() + 1)
-			})
-		} else if !d && ctrl.disabledSig.Peek() {
-			ctrl.c.Post(func() {
-				if !ctrl.alive {
-					return
-				}
-				ctrl.disabledSig.Set(false)
-				ctrl.disableTick.Set(ctrl.disableTick.Peek() + 1)
-			})
+			bumpTick = true
+		}
+		if d != ctrl.disabledSig.Peek() || bumpTick {
+			if !pending {
+				pending = true
+				ctrl.c.Post(flush)
+			}
 		}
 	})
 }

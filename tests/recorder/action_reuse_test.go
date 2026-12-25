@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestRecorderSecondaryPressCancelsAction(t *testing.T) {
@@ -55,5 +56,34 @@ func TestRecorderSecondaryPressCancelsAction(t *testing.T) {
 		if hits != before+1 {
 			t.Fatalf("%s did not accept a fresh click", name)
 		}
+	}
+}
+
+func TestRecorderProcessingLabelFollowsDynamicTypographyScale(t *testing.T) {
+	base := *theme.ResolveOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}, false)
+	scaled := base
+	scaled.Typography.Label = base.Typography.Label * 2
+	scaled.Typography.Caption = base.Typography.Caption * 2
+	tokSig := ui.NewSignalFunc(&base, nil)
+
+	h := testkit.New(t, func() {
+		theme.WithTokens(tokSig, func() {
+			recorder.Recorder(recorder.Options{
+				Phase:     constPhase(recorder.Processing),
+				BusyLabel: prop.Str("Transcribing"),
+				OnCancel:  func() {},
+				Width:     320,
+			})
+		})
+	}, testkit.WithSize(360, 120), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	before := h.MustAccessByRole(ui.RoleStatus, "Transcribing").Bounds
+	tokSig.Set(&scaled)
+	h.Frame()
+	after := h.MustAccessByRole(ui.RoleStatus, "Transcribing").Bounds
+	if after.H <= before.H+4 {
+		t.Fatalf("processing label did not scale with dynamic typography: before=%+v after=%+v", before, after)
 	}
 }

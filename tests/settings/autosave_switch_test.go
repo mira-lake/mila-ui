@@ -282,10 +282,11 @@ func TestAutoSaveSwitchDisabledContract(t *testing.T) {
 			})
 		},
 		ChurnInternal: func(h *testkit.Harness) {
+			prev := field.State
 			field.State = status.SaveUnknown
 			field.Refresh()
 			h.Frame()
-			field.State = status.Unchanged
+			field.State = prev
 			field.Refresh()
 			h.Frame()
 		},
@@ -634,5 +635,35 @@ func TestAutoSaveSwitchBusyPaintAvailability(t *testing.T) {
 				t.Fatalf("%s: visible indicator did not resume", reason)
 			}
 		})
+	}
+}
+
+func TestAutoSaveSwitchEarlyReturnResyncsVisualToggle(t *testing.T) {
+	field := status.PreferenceField[bool]{
+		Known:       true,
+		StoredKnown: true,
+		Value:       false,
+	}
+	saves := 0
+	h := testkit.New(t, func() {
+		settings.AutoSaveSwitch(&field, settings.AutoSaveSwitchOptions{
+			Title:  prop.Str("Notifications"),
+			OnSave: func(status.PreferenceChange) { saves++ },
+		})
+	}, testkit.WithSize(320, 140), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	// Mutate ReadOnly directly before Refresh() so the inner SwitchRow still
+	// accepts the click and flips its local signal before AutoSaveSwitch rejects it.
+	field.ReadOnly = true
+	autoSaveSwitchClick(t, h, "Notifications")
+	h.Frame()
+
+	if saves != 0 || field.Value {
+		t.Fatalf("expected save blocked and field unchanged, saves=%d value=%v", saves, field.Value)
+	}
+	if info := autoSaveSwitchAccess(t, h, "Notifications"); info.Checked {
+		t.Fatalf("visual switch stayed checked after OnChange rejected toggle: %+v", info)
 	}
 }

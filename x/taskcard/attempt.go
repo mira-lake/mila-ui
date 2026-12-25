@@ -107,7 +107,10 @@ type Intent struct {
 // rendering. Copy uses the native clipboard receipt and always copies the full
 // Instruction.
 type Actions struct {
-	// Session supplies the accessible label for the open-session action; nil or empty hides it.
+	// Session supplies the accessible label for the open-session action; nil or
+	// empty hides it. Tool-row Sent cards (Options.Side == Sent with a non-empty
+	// Options.ToolName) also require a non-empty Attempt.TargetID before
+	// exposing the action.
 	Session prop.Text
 	// Origin supplies the accessible label for the open-origin action on Received cards; nil or empty hides it.
 	Origin prop.Text

@@ -95,7 +95,11 @@ ink for the solid fill by contrast ratio.
 standalone circular icon badge when neither `Text` nor `Count` is active (with
 `Label` supplying the accessible name and tooltip). `Options.Anchor` defaults to
 `AnchorAuto` (`0`), which resolves to `BottomEnd` for presence badges
-and `TopEnd` for count, text, and icon badges.
+and `TopEnd` for count, text, and icon badges. `Options.Offset` (`[2]float32`,
+zero `[0, 0]`) shifts the anchored corner overlay in `badge.Box` by `(dx, dy)`
+in DIPs (non-finite values are treated as `0`). Set `Options.Decorative` (zero
+`false`) to hide a standalone badge, corner overlay, or `StatusBadge` from the
+accessibility tree when enclosing copy already describes it.
 
 ## CLI, server and collaborator presence
 
@@ -125,7 +129,10 @@ badge.StatusBadge("Regional Gateway", badge.Options{
 (`~14.64%`) so bottom-end presence dots sit directly on circular avatars, while
 `AvatarTile` pairs rounded-square CLI/server tiles with rectangular corner
 anchoring. `PresenceAvatar` and `StatusBadge` expose localized accessible status
-names (`"{name}, {status}"`) across `zh-Hans` and `en`.
+names (`"{name}, {status}"`) across `zh-Hans` and `en`; set
+`PresenceAvatarOptions.Decorative` (zero `false`) to hide the avatar and its
+presence dot from the accessibility tree when adjacent visible text already
+names the collaborator or endpoint.
 
 ## Menubar, menu entry, and sidebar badges
 

@@ -19,15 +19,25 @@ func renderReadingComparison(index int, d *usageDemo, locale string) {
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceGroup)).Children(func() {
 		if index == 15 {
-			meter.CapacityLegend(meter.CapacityLegendOptions{
-				Fill: prop.Str(usageCopy(locale, "Actual")), Reference: prop.Str(usageCopy(locale, "Elapsed")),
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Wrap(true), s.Gap(theme.SpaceControl)).Children(func() {
+				meter.CapacityLegend(meter.CapacityLegendOptions{
+					Fill:  prop.Str(usageCopy(locale, "Actual")),
+					Color: func() s.Color { return tok.Get().Text.Secondary },
+				})
+				meter.CapacityLegend(meter.CapacityLegendOptions{
+					Fill:      prop.Str(usageCopy(locale, "NearLimitLegend")),
+					Reference: prop.Str(usageCopy(locale, "Elapsed")),
+					Color:     func() s.Color { return tok.Get().Status.Warning.Mark },
+				})
 			})
 		}
 		for i, label := range []string{"Primary", "Weekly"} {
 			name := usageCopy(locale, label)
 			used := func() float64 {
 				base := []float64{54, 33}[i]
-				if index == 15 && i == 1 {
+				if index == 14 && i == 1 {
+					base = 65
+				} else if index == 15 && i == 1 {
 					base = 93
 				}
 				if d.Added.Get() {
@@ -37,6 +47,9 @@ func renderReadingComparison(index int, d *usageDemo, locale string) {
 			}
 			if index == 14 || index == 15 {
 				elapsed := []float64{60, 43}[i]
+				if index == 14 && i == 1 {
+					elapsed = 40
+				}
 				timeText := fmt.Sprintf("%s %.0f%%", usageCopy(locale, "Elapsed"), elapsed)
 				options := meter.ReadingRowOptions{
 					Stacked:    index == 15,

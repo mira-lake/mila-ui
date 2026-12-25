@@ -153,7 +153,6 @@ func TestSlideConfirmCancellationMatrix(t *testing.T) {
 								return targetBind{sig: activeConfirmed.Get(), key: targetKey.Get()}
 							}, func(tb targetBind) {
 								slideconfirm.Confirm(tb.sig, "Slide action", slideconfirm.Options{
-									TargetKey: tb.key,
 									Busy:      busy.Get,
 									OnConfirm: func() { calls++ },
 								}).Disabled(disabled)
@@ -668,5 +667,142 @@ func TestSlideConfirmChecksParentOnRelease(t *testing.T) {
 	tt.Release(end)
 	if !confirmed.Peek() || calls != 1 {
 		t.Fatalf("fresh release confirmed=%v calls=%d", confirmed.Peek(), calls)
+	}
+}
+
+func slideHasOuterRing(tt *testkit.Harness, r ui.Rect) bool {
+	img := tt.Image()
+	bg := img.RGBAAt(4, 4)
+	// Check focus ring band 2..5 DIP above the horizontal center of the capsule track.
+	cx := int(r.X + r.W/2)
+	for dy := 2; dy <= 5; dy++ {
+		px := img.RGBAAt(cx, int(r.Y)-dy)
+		dr := int(px.R) - int(bg.R)
+		dg := int(px.G) - int(bg.G)
+		db := int(px.B) - int(bg.B)
+		if dr*dr+dg*dg+db*db > 30*30 {
+			return true
+		}
+	}
+	return false
+}
+
+func TestSlideConfirmPointerToKeyboardFocusRing(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			confirmed := ui.NewSignal(false)
+			calls := 0
+			var slider ui.Element
+			tt := testkit.New(t, func() {
+				tokens := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16),
+					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+				).Children(func() {
+					slider = slideconfirm.Confirm(confirmed, "Slide to authorize", slideconfirm.Options{
+						Variant:   slideconfirm.Neutral,
+						OnConfirm: func() { calls++ },
+					})
+					ui.Button("Other")
+				})
+			}, testkit.WithSize(440, 180), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			row := tt.MustAccessByRole(ui.RoleSlider, "Slide to authorize")
+			h := slideHandleCenter(row.Bounds, false)
+
+			// 1. Pointer click on grip gives focus without a keyboard focus ring.
+			tt.ClickAt(h)
+			if slider.FocusVisible() || slideHasOuterRing(tt, row.Bounds) {
+				t.Fatal("pointer click painted an unexpected keyboard focus ring")
+			}
+
+			// 2. Switching to keyboard (End) after pointer click must restore native FocusVisible and the focus ring.
+			tt.Key(0, ui.KeyEnd)
+			if !slider.FocusVisible() || !slideHasOuterRing(tt, row.Bounds) {
+				t.Fatalf("pressing End after pointer click did not paint a keyboard focus ring: focusVisible=%v", slider.FocusVisible())
+			}
+
+			// 3. Returning to pointer click on the empty left track clears the restored keyboard focus ring without confirming.
+			tt.ClickAt(h)
+			if confirmed.Peek() || calls != 0 {
+				t.Fatalf("empty-track click unexpectedly confirmed: confirmed=%v calls=%d", confirmed.Peek(), calls)
+			}
+			if slider.FocusVisible() || slideHasOuterRing(tt, row.Bounds) {
+				t.Fatal("subsequent pointer press did not clear the keyboard focus ring")
+			}
+
+			// 4. Reset to rest with Home, clear focus visibility with a pointer click on the grip,
+			// then verify stepping with Right arrow restores the ring and blur clears it.
+			tt.Key(0, ui.KeyHome)
+			tt.ClickAt(h)
+			if slider.FocusVisible() || slideHasOuterRing(tt, row.Bounds) {
+				t.Fatal("pointer click on resting grip after Home painted an unexpected keyboard focus ring")
+			}
+			tt.Key(0, ui.KeyRight)
+			if !slider.FocusVisible() || !slideHasOuterRing(tt, row.Bounds) {
+				t.Fatalf("pressing Right after pointer click did not paint a keyboard focus ring: focusVisible=%v", slider.FocusVisible())
+			}
+			tt.Key(0, ui.KeyTab)
+			if slider.FocusVisible() || slideHasOuterRing(tt, row.Bounds) {
+				t.Fatal("focus ring remained after focus moved away")
+			}
+
+			// 5. Pointer click -> End -> Enter still shows focus ring while armed and confirms once.
+			tt.ClickAt(h)
+			tt.Key(0, ui.KeyEnd)
+			if !slider.FocusVisible() || !slideHasOuterRing(tt, row.Bounds) {
+				t.Fatalf("re-arming with End after pointer click did not show focus ring: focusVisible=%v", slider.FocusVisible())
+			}
+			tt.Key(0, ui.KeyEnter)
+			if !confirmed.Peek() || calls != 1 {
+				t.Fatalf("keyboard confirm after pointer click: confirmed=%v calls=%d", confirmed.Peek(), calls)
+			}
+			if slideHasOuterRing(tt, row.Bounds) {
+				t.Fatal("confirmed state kept focus ring painted")
+			}
+		})
+	}
+}
+
+func TestSlideConfirmHostFocusNoRing(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			confirmed := ui.NewSignal(false)
+			var slider ui.Element
+			tt := testkit.New(t, func() {
+				tokens := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16),
+					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+				).Children(func() {
+					slider = slideconfirm.Confirm(confirmed, "Slide to authorize", slideconfirm.Options{
+						Variant: slideconfirm.Neutral,
+					})
+					ui.Button("Other")
+				})
+			}, testkit.WithSize(440, 180), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			row := tt.MustAccessByRole(ui.RoleSlider, "Slide to authorize")
+			h := slideHandleCenter(row.Bounds, false)
+
+			tt.ClickAt(h)
+			tt.Key(0, ui.KeyEnd)
+			if !slider.FocusVisible() || !slideHasOuterRing(tt, row.Bounds) {
+				t.Fatalf("pressing End after pointer click did not paint a keyboard focus ring: focusVisible=%v", slider.FocusVisible())
+			}
+
+			slider.Focus(ui.FocusOptions{NoRing: true})
+			tt.Frame()
+			if !slider.Focused() {
+				t.Fatal("host Focus(NoRing: true) dropped focus from the slider")
+			}
+			if slider.FocusVisible() || slideHasOuterRing(tt, row.Bounds) {
+				t.Fatalf("host Focus(NoRing: true) kept focus ring visible: focusVisible=%v", slider.FocusVisible())
+			}
+		})
 	}
 }

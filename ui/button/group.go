@@ -109,16 +109,30 @@ func toggleItemWritable(r ui.Reader[bool]) bool {
 func buildToggleGroupIndex(items []ToggleItem) *toggleGroupIndex {
 	keys := make([]string, len(items))
 	byKey := make(map[string]toggleIndexedItem, len(items))
+	used := make(map[string]struct{}, len(items))
 	seen := make(map[string]int, len(items))
 	for i, it := range items {
-		k := it.ID
-		if k == "" {
-			k = fmt.Sprintf("__mila-tg-empty-%d", i)
+		base := it.ID
+		if base == "" {
+			base = fmt.Sprintf("__mila-tg-empty-%d", i)
 		}
-		if cnt := seen[k]; cnt > 0 {
-			k = fmt.Sprintf("%s#%d", k, cnt)
+		k := base
+		if _, dup := used[k]; dup {
+			cnt := seen[base]
+			if cnt == 0 {
+				cnt = 1
+			}
+			for {
+				cand := fmt.Sprintf("%s#%d", base, cnt)
+				cnt++
+				if _, taken := used[cand]; !taken {
+					k = cand
+					break
+				}
+			}
+			seen[base] = cnt
 		}
-		seen[it.ID]++
+		used[k] = struct{}{}
 		keys[i] = k
 	}
 	for i, it := range items {

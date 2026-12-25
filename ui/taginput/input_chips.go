@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -120,55 +121,20 @@ func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, ho
 		ime.endChip(id)
 	})
 
-	var (
-		pressActive   bool
-		pressFocused  bool
-		suppressClick bool
-		suppressSeq   uint64
-	)
-	ui.Watch(chip.Focused, func(in, was bool) {
-		if was && !in && pressActive {
-			pressActive = false
-			suppressClick = true
+	var blurGen uint64
+	blocked := mount.GuardTargetRelease(chip, func() func() bool {
+		if !edits.canEdit() {
+			return func() bool { return false }
 		}
-	})
-	chip.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 && edits.canEdit() {
-				pressActive = true
-				pressFocused = ui.Untrack(chip.Focused)
-				suppressClick = false
-			} else {
-				pressActive = false
-				suppressClick = true
-			}
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				pressActive = false
-				suppressClick = true
-				return
-			}
-			ok := pressActive && !suppressClick && edits.canEdit() && (!pressFocused || ui.Untrack(chip.Focused))
-			pressActive = false
-			if !ok {
-				suppressClick = true
-				suppressSeq++
-				seq := suppressSeq
-				c.Post(func() {
-					if suppressSeq == seq {
-						suppressClick = false
-					}
-				})
-			}
-		case ui.PointerCancel:
-			pressActive = false
-			suppressClick = false
+		startBlur := blurGen
+		return func() bool {
+			return edits.canEdit() && blurGen == startBlur
 		}
 	})
 	chip.OnHover(hovered.Set).OnPress(pressed.Set)
 	chip.OnFocus(func(focused bool) {
 		if !focused {
+			blurGen++
 			ime.endChip(id)
 		}
 	})
@@ -181,9 +147,7 @@ func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, ho
 		edits.remove(key)
 	}
 	chip.OnClick(func() {
-		blocked := suppressClick
-		suppressClick = false
-		if !blocked && chip.Valid() && edits.canEdit() {
+		if !blocked() && chip.Valid() && edits.canEdit() {
 			remove()
 		}
 	})

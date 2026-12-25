@@ -35,16 +35,13 @@ func bindPressCheck(el ui.Element, onPointer func(ui.PointerEvent), onKey func(u
 		pointerActive   bool
 		primaryDown     bool
 		awaitingRelease bool
-		clearPosted     bool
+		clearGen        uint64
 	)
 	scheduleClear := func() {
-		if clearPosted {
-			return
-		}
-		clearPosted = true
+		clearGen++
+		gen := clearGen
 		c.Post(func() {
-			clearPosted = false
-			if *alive && !awaitingRelease {
+			if *alive && clearGen == gen && !awaitingRelease {
 				pointerActive = false
 				primaryDown = false
 			}
@@ -70,9 +67,11 @@ func bindPressCheck(el ui.Element, onPointer func(ui.PointerEvent), onKey func(u
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
+			clearGen++
 			pointerActive = true
 			primaryDown = ev.Button == 0
 		case ui.PointerCancel:
+			clearGen++
 			pointerActive = false
 			primaryDown = false
 			awaitingRelease = false
@@ -87,6 +86,7 @@ func bindPressCheck(el ui.Element, onPointer func(ui.PointerEvent), onKey func(u
 		}
 	})
 	el.OnKey(func(ev ui.KeyEvent) bool {
+		clearGen++
 		pointerActive = false
 		primaryDown = false
 		if onKey != nil {

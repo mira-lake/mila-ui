@@ -35,13 +35,12 @@ type filesRow2ActionsSnap struct {
 	kind           FileKind
 	isMarkdown     bool
 	editableCode   bool
-	showCodeSave   bool
+	canSaveCode    bool
 	showDualToggle bool
 	previewMode    bool
 	compactSwitch  bool
 	readOnly       bool
 	autoSaveActive bool
-	tools          editorTools
 }
 
 func renderFilesRow2Header(
@@ -254,11 +253,11 @@ func renderFilesRow2Header(
 			})
 		})
 
-		// A jump within the same source revision leaves the action handles intact.
+		// Structural key excludes per-edit undo/redo/dirty/format/mode flags so
+		// Row 2 action buttons stay mounted and retain focus across edits and toggles.
 		actionsSnap := ui.NewMemoFunc(func() *filesRow2ActionsSnap {
 			locale := c.Locale()
 			snap := snapReader.Get()
-			tools := *toolsReader.Get()
 			doc := snap.data.Document
 			if doc == nil {
 				return &filesRow2ActionsSnap{locale: locale}
@@ -269,7 +268,7 @@ func renderFilesRow2Header(
 			showDualToggle := display.SupportsDualPreviewSource()
 			previewMode := state.reveal.preview(prefs)
 			editableCode := display.ShowsCodeEditor(previewMode) && !snap.readOnly
-			showCodeSave := editableCode && o.OnSave != nil && !prefs.AutoSave && tools.dirty
+			canSaveCode := editableCode && o.OnSave != nil && !prefs.AutoSave
 			compactSwitch := isFinitePositive(snap.panelWidth) && snap.panelWidth < filesCompactSwitchW
 			return &filesRow2ActionsSnap{
 				rootPath:       snap.data.RootPath,
@@ -279,13 +278,12 @@ func renderFilesRow2Header(
 				kind:           snap.kind,
 				isMarkdown:     isMarkdown,
 				editableCode:   editableCode,
-				showCodeSave:   showCodeSave,
+				canSaveCode:    canSaveCode,
 				showDualToggle: showDualToggle,
 				previewMode:    previewMode,
 				compactSwitch:  compactSwitch,
 				readOnly:       snap.readOnly,
 				autoSaveActive: snap.autoSaveActive,
-				tools:          tools,
 			}
 		}, func(a, b *filesRow2ActionsSnap) bool {
 			return a != nil && b != nil && *a == *b
@@ -297,19 +295,21 @@ func renderFilesRow2Header(
 					return
 				}
 				if a.isMarkdown {
-					renderFilesMarkdownRow2Actions(state, prefs, a.docPath, a.locale, o, a.readOnly, a.autoSaveActive, a.compactSwitch, a.tools)
+					renderFilesMarkdownRow2Actions(state, prefs, a.docPath, a.locale, o, a.readOnly, a.autoSaveActive, a.compactSwitch, toolsReader)
 					return
 				}
 
+				showCodeSave := ui.NewMemo(func() bool {
+					return a.canSaveCode && toolsReader.Get().dirty
+				})
+
 				if a.editableCode {
-					canUndo := a.tools.undo
-					canRedo := a.tools.redo
 					undoLabel := panelTextFor(a.locale, "markdownEditorUndo", nil)
 					undoTip := undoLabel + " (" + filesShortcutHint("⌘Z", "Ctrl+Z") + ")"
 					bindPanelClick(button.IconButton(undoLabel, icons.Undo2(), button.Style{
 						Variant: button.Quiet,
 						Size:    button.Compact,
-					}).Disabled(!canUndo).Key("code-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
+					}).Disabled(func() bool { return !toolsReader.Get().undo }).Key("code-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
 						KeyShortcuts(ui.Cmd, ui.KeyZ), func() {
 						defer state.Refresh()
 						if !state.Code.Run(editor.Undo) && state.Code.Buffer != nil {
@@ -323,7 +323,7 @@ func renderFilesRow2Header(
 					bindPanelClick(button.IconButton(redoLabel, icons.Redo2(), button.Style{
 						Variant: button.Quiet,
 						Size:    button.Compact,
-					}).Disabled(!canRedo).Key("code-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
+					}).Disabled(func() bool { return !toolsReader.Get().redo }).Key("code-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
 						KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ), func() {
 						defer state.Refresh()
 						if !state.Code.Run(editor.Redo) && state.Code.Buffer != nil {
@@ -332,12 +332,12 @@ func renderFilesRow2Header(
 						state.focusCode = true
 					})
 
-					if a.showCodeSave || a.showDualToggle {
+					ui.Show(func() bool { return showCodeSave.Get() || a.showDualToggle }, func() {
 						renderFilesHeaderDivider("code-edit-divider")
-					}
+					})
 				}
 
-				if a.showCodeSave {
+				ui.Show(showCodeSave.Get, func() {
 					onSave := o.OnSave
 					saveLabel := panelTextFor(a.locale, "threadPanelFilesSave", nil)
 					saveTip := saveLabel + " (" + filesShortcutHint("⌘S", "Ctrl+S") + ")"
@@ -351,7 +351,7 @@ func renderFilesRow2Header(
 							state.Refresh()
 						}
 					})
-				}
+				})
 
 				if a.showDualToggle {
 					if a.compactSwitch {
@@ -459,13 +459,16 @@ func renderFilesMarkdownRow2Actions(
 	docPath, locale string,
 	o FilesOptions,
 	readOnly, autoSaveActive, compactMode bool,
-	tools editorTools,
+	toolsReader ui.Reader[*editorTools],
 ) {
 	c := ui.Current()
-	isRich := tools.mode == markdowneditor.ModeRich
-	fmtVisible := isRich && tools.format
-	canUndo := !readOnly && tools.undo
-	canRedo := !readOnly && tools.redo
+	isRich := func() bool { return toolsReader.Get().mode == markdowneditor.ModeRich }
+	fmtVisible := func() bool {
+		t := toolsReader.Get()
+		return t.mode == markdowneditor.ModeRich && t.format
+	}
+	canUndo := func() bool { return !readOnly && toolsReader.Get().undo }
+	canRedo := func() bool { return !readOnly && toolsReader.Get().redo }
 
 	notifyMDChange := func() {
 		if state.composing() {
@@ -488,7 +491,7 @@ func renderFilesMarkdownRow2Actions(
 	bindPanelClick(button.IconButton(undoLabel, icons.Undo2(), button.Style{
 		Variant: button.Quiet,
 		Size:    button.Compact,
-	}).Disabled(!canUndo).Key("md-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
+	}).Disabled(func() bool { return !canUndo() }).Key("md-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
 		KeyShortcuts(ui.Cmd, ui.KeyZ), func() {
 		defer state.Refresh()
 		if !readOnly && ui.Untrack(func() bool { return state.Markdown.CanUndo() }) {
@@ -502,7 +505,7 @@ func renderFilesMarkdownRow2Actions(
 	bindPanelClick(button.IconButton(redoLabel, icons.Redo2(), button.Style{
 		Variant: button.Quiet,
 		Size:    button.Compact,
-	}).Disabled(!canRedo).Key("md-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
+	}).Disabled(func() bool { return !canRedo() }).Key("md-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
 		KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ), func() {
 		defer state.Refresh()
 		if !readOnly && ui.Untrack(func() bool { return state.Markdown.CanRedo() }) {
@@ -516,8 +519,8 @@ func renderFilesMarkdownRow2Actions(
 	bindPanelClick(button.IconButton(formatLabel, icons.Type(), button.Style{
 		Variant:  button.Quiet,
 		Size:     button.Compact,
-		Selected: prop.Flag(fmtVisible),
-	}).Disabled(!isRich).Key("md-format-toggle").KeepFocus().Tooltip(formatTip).Expanded(fmtVisible), func() {
+		Selected: fmtVisible,
+	}).Disabled(func() bool { return !isRich() }).Key("md-format-toggle").KeepFocus().Tooltip(formatTip).Expanded(fmtVisible), func() {
 		defer state.Refresh()
 		if readers.UntrackValue(func() markdowneditor.Mode { return state.Markdown.Mode() }) == markdowneditor.ModeRich {
 			state.Markdown.SetFormattingOpen(!ui.Untrack(func() bool { return state.Markdown.FormattingOpen() }))
@@ -526,7 +529,10 @@ func renderFilesMarkdownRow2Actions(
 
 	renderFilesHeaderDivider("md-edit-divider")
 
-	if o.OnSave != nil && !prefs.AutoSave && tools.dirty {
+	showSave := ui.NewMemo(func() bool {
+		return o.OnSave != nil && !prefs.AutoSave && toolsReader.Get().dirty
+	})
+	ui.Show(showSave.Get, func() {
 		onSave := o.OnSave
 		saveLabel := panelTextFor(locale, "markdownEditorSave", nil)
 		saveTip := saveLabel + " (" + filesShortcutHint("⌘S", "Ctrl+S") + ")"
@@ -540,25 +546,39 @@ func renderFilesMarkdownRow2Actions(
 				state.saveDocument(state.mdSyncedKey, state.Markdown.Markdown(), onSave)
 			}
 		})
-	}
+	})
 
 	if compactMode {
-		isSource := tools.mode == markdowneditor.ModeSource
-		icon := icons.CodeXml()
-		label := panelTextFor(locale, "markdownEditorSwitchToSource", nil)
-		nextMode := markdowneditor.ModeSource
-		if isSource {
-			icon = icons.BookOpen()
-			label = panelTextFor(locale, "markdownEditorSwitchToRich", nil)
-			nextMode = markdowneditor.ModeRich
+		isSource := func() bool { return toolsReader.Get().mode == markdowneditor.ModeSource }
+		toSourceLabel := panelTextFor(locale, "markdownEditorSwitchToSource", nil)
+		toRichLabel := panelTextFor(locale, "markdownEditorSwitchToRich", nil)
+		modeLabel := func() string {
+			if isSource() {
+				return toRichLabel
+			}
+			return toSourceLabel
 		}
-		bindPanelClick(button.IconButton(label, icon, button.Style{
-			Variant:  button.Quiet,
-			Size:     button.Compact,
-			Selected: prop.Flag(isSource),
-		}).Key("md-mode-switch").KeepFocus().Style(s.NoShrink(true)).Tooltip(label), func() {
+		bindPanelClick(button.Button(modeLabel, button.Options{
+			Icon: func() *ui.SVG {
+				if isSource() {
+					return icons.BookOpen()
+				}
+				return icons.CodeXml()
+			},
+			Style: button.Style{
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				IconOnly: true,
+				Selected: isSource,
+			},
+		}).Key("md-mode-switch").KeepFocus().Style(s.NoShrink(true)).Tooltip(modeLabel), func() {
 			defer state.Refresh()
-			if nextMode != readers.UntrackValue(func() markdowneditor.Mode { return state.Markdown.Mode() }) {
+			cur := readers.UntrackValue(func() markdowneditor.Mode { return state.Markdown.Mode() })
+			nextMode := markdowneditor.ModeSource
+			if cur == markdowneditor.ModeSource {
+				nextMode = markdowneditor.ModeRich
+			}
+			if nextMode != cur {
 				state.Markdown.SetMode(nextMode)
 				state.reveal.syncMarkdownMode(&state.Markdown)
 			}
@@ -566,8 +586,15 @@ func renderFilesMarkdownRow2Actions(
 		return
 	}
 
-	state.mdModeSel = string(tools.mode)
-	segmented.Segmented(state.bindString(&state.mdModeSel), []segmented.SegmentOption{
+	state.mdModeSel = string(toolsReader.Peek().mode)
+	modeSig := state.bindString(&state.mdModeSel)
+	readers.WatchString(func() string { return string(toolsReader.Get().mode) }, func(next, _ string) {
+		state.mdModeSel = next
+		if modeSig.Peek() != next {
+			modeSig.Set(next)
+		}
+	})
+	segmented.Segmented(modeSig, []segmented.SegmentOption{
 		{ID: string(markdowneditor.ModeRich), Label: panelTextFor(locale, "markdownEditorModeRich", nil)},
 		{ID: string(markdowneditor.ModeSource), Label: panelTextFor(locale, "markdownEditorModeSource", nil)},
 	}, segmented.Options{

@@ -97,6 +97,7 @@ func (g *rowActions) resumeReverse() {
 	if !g.row.Valid() || !g.row.Focused() || !g.row.FocusVisible() || ui.Current().Modifiers() != ui.Shift {
 		return
 	}
+	g.sortItems()
 	for i := len(g.items) - 1; i >= 0; i-- {
 		if g.items[i].focus() || !g.row.Focused() {
 			return
@@ -104,13 +105,7 @@ func (g *rowActions) resumeReverse() {
 	}
 }
 
-// Follow displayed reading order, including an action remounted before a
-// surviving sibling. Focus itself checks hidden and disabled ancestors in
-// the current input turn, before the next paint.
-func (g *rowActions) key(k ui.KeyEvent) bool {
-	if k.Key != ui.KeyTab || k.Mods&^ui.Shift != 0 || !g.row.Valid() || len(g.items) == 0 {
-		return false
-	}
+func (g *rowActions) sortItems() {
 	if len(g.items) > 1 {
 		rtl := mount.Direction(ui.Current(), g.row) == ui.RightToLeft
 		slices.SortStableFunc(g.items, func(a, b *rowAction) int {
@@ -121,6 +116,16 @@ func (g *rowActions) key(k ui.KeyEvent) bool {
 			return d
 		})
 	}
+}
+
+// Follow displayed reading order, including an action remounted before a
+// surviving sibling. Focus itself checks hidden and disabled ancestors in
+// the current input turn, before the next paint.
+func (g *rowActions) key(k ui.KeyEvent) bool {
+	if k.Key != ui.KeyTab || k.Mods&^ui.Shift != 0 || !g.row.Valid() || len(g.items) == 0 {
+		return false
+	}
+	g.sortItems()
 	origin := g.row
 	index := -1
 	if !ui.Untrack(g.row.Focused) {

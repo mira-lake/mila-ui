@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -77,23 +76,24 @@ func renderInlineCreateRow(h *binding) {
 				}
 				return false
 			}, submit, func(bool) { state.create.Draft = draft.Peek(); state.create.Error = ""; state.changed() }, func() { draft.Set(state.create.Draft) })
-			ui.DynamicOn(h.view.Get, func(v *view) {
-				canSubmit := !state.create.Pending && state.validateCreateName(state.create.Draft, v.sess.style) == pathcore.NameOK && h.opts.OnCreateDirectory != nil
-				createButton := button.Button(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateConfirm", nil), button.Options{
-					Style: button.Style{
-						Variant: button.Primary,
-						Size:    button.Small,
-						Busy:    prop.Flag(state.create.Pending),
-					},
-				}).Disabled(!canSubmit)
-				h.click(createButton, submit)
-
-				cancelButton := button.IconButton(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCancel", nil), icons.X(), button.Style{
-					Variant: button.Quiet,
-					Size:    button.Small,
-				}).Disabled(state.create.Pending)
-				h.click(cancelButton, cancel)
+			canSubmit := ui.NewMemo(func() bool {
+				v := h.view.Get()
+				return !state.create.Pending && state.validateCreateName(draft.Get(), v.sess.style) == pathcore.NameOK && h.opts.OnCreateDirectory != nil
 			})
+			createButton := button.Button(i18n.Live(c, "pathPickerCreateConfirm"), button.Options{
+				Style: button.Style{
+					Variant: button.Primary,
+					Size:    button.Small,
+					Busy:    pending,
+				},
+			}).Disabled(func() bool { return !canSubmit.Get() })
+			h.click(createButton, submit)
+
+			cancelButton := button.IconButton(i18n.Live(c, "pathPickerCancel"), icons.X(), button.Style{
+				Variant: button.Quiet,
+				Size:    button.Small,
+			}).Disabled(pending)
+			h.click(cancelButton, cancel)
 		})
 		ui.Show(func() bool { return errText.Get() != "" }, func() {
 			ui.Text(errText).Role(ui.RoleAlert).Style(paintutil.DangerText(tokens), s.PaddingStart(23))

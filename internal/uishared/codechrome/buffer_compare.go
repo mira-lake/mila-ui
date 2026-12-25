@@ -36,3 +36,28 @@ func SnapshotTextEquals(snap editor.Snapshot, want string) bool {
 	})
 	return matched && len(rest) == 0
 }
+
+// edited compares snapshots of the same buffer. An undo may restore
+// the original bytes under a new version and different chunk boundaries.
+func (m *editorComposition) edited() bool {
+	current := m.buffer.Snapshot()
+	if current.Version() == m.before.Version() {
+		return false
+	}
+	if current.Len() != m.before.Len() {
+		return true
+	}
+	offset := 0
+	current.Chunks(0, current.Len(), func(chunk string) bool {
+		m.before.Chunks(offset, offset+len(chunk), func(part string) bool {
+			if !strings.HasPrefix(chunk, part) {
+				return false
+			}
+			chunk = chunk[len(part):]
+			offset += len(part)
+			return true
+		})
+		return len(chunk) == 0
+	})
+	return offset != current.Len()
+}

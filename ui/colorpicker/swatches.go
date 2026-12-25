@@ -245,9 +245,14 @@ func swatchesStrip(
 
 		row.Children(func() {
 			ui.For[string, string](func() []string { return entriesMemo.Get().keys }, func(k string) string { return k }, func(id string) {
-				key := entriesMemo.Peek().byKey[id].key
+				initEntry := entriesMemo.Peek().byKey[id]
+				key := initEntry.key
+				lastColor := initEntry.color
 				resolvedMemo := ui.NewMemoFunc(func() *colorcore.RGBA8 {
-					value := toCoreRGBAResolved(nativeTheme(tokens.Get()), entriesMemo.Get().byKey[id].color)
+					if entry, ok := entriesMemo.Get().byKey[id]; ok {
+						lastColor = entry.color
+					}
+					value := toCoreRGBAResolved(nativeTheme(tokens.Get()), lastColor)
 					return &value
 				}, func(a, b *colorcore.RGBA8) bool { return *a == *b })
 				hexNameFn := func() string {
@@ -338,28 +343,20 @@ func swatchesStrip(
 					}),
 				)
 
+				guardBlocked := mount.GuardSelfRelease(btn)
 				var (
-					suppressClick  bool
-					releaseEnabled bool
-					blockClick     bool
+					suppressClick bool
+					suppressSeq   uint64
 				)
-				btn.ObserveInput(func(ev ui.InputEvent) {
-					switch ev.Kind {
-					case ui.InputPointerUp:
-						if ev.Button == 0 && !ev.Canceled {
-							releaseEnabled = true
-						}
-					case ui.InputKeyDown, ui.InputKeyUp, ui.InputPointerDown:
-						blockClick = false
-					}
-				})
+				clearSuppress := func() {
+					suppressSeq++
+					suppressClick = false
+				}
 
 				btn.OnPointer(func(ev ui.PointerEvent) {
 					switch ev.Kind {
 					case ui.PointerPress:
-						suppressClick = false
-						blockClick = false
-						releaseEnabled = false
+						clearSuppress()
 						if ev.Button != 0 {
 							if drag.active && drag.captured == key {
 								drag.reset()
@@ -394,39 +391,26 @@ func swatchesStrip(
 						}
 					case ui.PointerRelease:
 						pressedSig.Set(false)
-						if ev.Button == 0 {
-							r := btn.LayoutBounds()
-							inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
-							if !releaseEnabled && inBox {
-								blockClick = true
-								c.Post(func() {
-									if alive {
-										blockClick = false
-									}
-								})
-							}
-							releaseEnabled = false
-						}
 						if drag.active && drag.captured == key {
 							wasMoved := drag.moved
 							drag.reset()
 							if ev.Button == 0 && wasMoved {
+								suppressSeq++
+								seq := suppressSeq
 								suppressClick = true
 								c.Post(func() {
-									if alive {
+									if alive && suppressSeq == seq {
 										suppressClick = false
 									}
 								})
 							} else {
-								suppressClick = false
+								clearSuppress()
 							}
 						} else if ev.Button != 0 {
-							suppressClick = false
+							clearSuppress()
 						}
 					case ui.PointerCancel:
-						suppressClick = false
-						blockClick = false
-						releaseEnabled = false
+						clearSuppress()
 						pressedSig.Set(false)
 						if drag.active && drag.captured == key {
 							drag.reset()
@@ -434,9 +418,7 @@ func swatchesStrip(
 					}
 				})
 				btn.OnPressOutside(func() {
-					suppressClick = false
-					blockClick = false
-					releaseEnabled = false
+					clearSuppress()
 					pressedSig.Set(false)
 					if drag.active && drag.captured == key {
 						drag.reset()
@@ -447,9 +429,7 @@ func swatchesStrip(
 						if transferringDragFocus {
 							return
 						}
-						suppressClick = false
-						blockClick = false
-						releaseEnabled = false
+						clearSuppress()
 						pressedSig.Set(false)
 						if drag.active && drag.captured == key {
 							drag.reset()
@@ -458,12 +438,12 @@ func swatchesStrip(
 				})
 
 				btn.OnClick(func() {
+					blocked := guardBlocked()
 					if suppressClick {
-						suppressClick = false
+						clearSuppress()
 						return
 					}
-					if blockClick {
-						blockClick = false
+					if blocked {
 						return
 					}
 					if !ui.Untrack(editableFn) {
@@ -477,8 +457,7 @@ func swatchesStrip(
 				later := func() { runAction(swatchAction{kind: swatchMove, source: key, step: 1}) }
 
 				btn.OnKey(func(ev ui.KeyEvent) bool {
-					suppressClick = false
-					blockClick = false
+					clearSuppress()
 					if onSwatchesChange == nil || !ui.Untrack(canMutateFn) {
 						return false
 					}
@@ -577,7 +556,11 @@ func swatchesStrip(
 				btn.Draw(func(p *ui.Painter, r ui.Rect) {
 					tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 					swatchRadius := tok.Radius.Control
-					color := entriesMemo.Peek().byKey[id].color
+					color := lastColor
+					if entry, ok := entriesMemo.Peek().byKey[id]; ok {
+						color = entry.color
+						lastColor = color
+					}
 					paintColorWell(p, r, swatchRadius, color, isDarkCanvas(tok), tok.Border.Subtle)
 					if selectedMemo.Peek() {
 						resolved := paintutil.Color(p.Theme(), color).SRGB()

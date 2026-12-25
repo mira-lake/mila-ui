@@ -524,3 +524,224 @@ func TestTabsHostRemovalRecoversLostTabOrPanelFocus(t *testing.T) {
 		})
 	}
 }
+
+func TestTabsSelectionWidthStableAndCloseHoverDistinct(t *testing.T) {
+	for _, variant := range []tabs.Variant{tabs.Card, tabs.Line} {
+		t.Run(fmt.Sprintf("width-stable/%d", variant), func(t *testing.T) {
+			selected := ui.NewSignal("overview")
+			items := []tabs.Item{
+				{ID: "overview", Label: "Overview", Closable: true},
+				{ID: "plan", Label: "Plan", Closable: true},
+				{ID: "notes", Label: "Notes", Closable: true},
+			}
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+					tabs.Tabs(selected, items, tabs.Options{Variant: variant, OnClose: func(string) {}})
+				})
+			}, testkit.WithSize(640, 160), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			ovBefore := h.MustAccessByRole(ui.RoleTab, "Overview").Bounds
+			planBefore := h.MustAccessByRole(ui.RoleTab, "Plan").Bounds
+			notesBefore := h.MustAccessByRole(ui.RoleTab, "Notes").Bounds
+
+			if err := h.Click("Plan"); err != nil {
+				t.Fatal(err)
+			}
+			h.Frame()
+
+			ovAfter := h.MustAccessByRole(ui.RoleTab, "Overview").Bounds
+			planAfter := h.MustAccessByRole(ui.RoleTab, "Plan").Bounds
+			notesAfter := h.MustAccessByRole(ui.RoleTab, "Notes").Bounds
+
+			checkSteady := func(name string, a, b ui.Rect) {
+				t.Helper()
+				if dx := a.X - b.X; dx < -0.5 || dx > 0.5 {
+					t.Errorf("%s X shifted on selection change: before=%.2f after=%.2f", name, a.X, b.X)
+				}
+				if dw := a.W - b.W; dw < -0.5 || dw > 0.5 {
+					t.Errorf("%s width jumped on selection change: before=%.2f after=%.2f", name, a.W, b.W)
+				}
+			}
+			checkSteady("Overview", ovBefore, ovAfter)
+			checkSteady("Plan", planBefore, planAfter)
+			checkSteady("Notes", notesBefore, notesAfter)
+		})
+	}
+
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run("close-hover/"+string(mode), func(t *testing.T) {
+			selected := ui.NewSignal("overview")
+			items := []tabs.Item{
+				{ID: "overview", Label: "Overview", Closable: true},
+				{ID: "plan", Label: "Plan", Closable: true},
+			}
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Dynamic(func() s.Attr {
+					return s.Background(tok.Get().Surface.Canvas)
+				})).Children(func() {
+					tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Card, OnClose: func(string) {}})
+				})
+			}, testkit.WithSize(520, 160), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			planTab := h.MustAccessByRole(ui.RoleTab, "Plan").Bounds
+			closeBtn := h.MustAccessByRole(ui.RoleButton, "Close Plan").Bounds
+
+			// Hover the tab body away from the close button, then move onto the close button.
+			h.MoveTo(ui.Point{X: planTab.X + 12, Y: planTab.Y + planTab.H/2})
+			h.Frame()
+			imgTabHover := h.Image()
+			tabBg := imgTabHover.RGBAAt(int(closeBtn.X+2), int(closeBtn.Y+2))
+
+			h.MoveTo(closeBtn.Center())
+			h.Frame()
+			imgCloseHover := h.Image()
+			diffPixels := 0
+			for y := int(closeBtn.Y); y < int(closeBtn.Y+closeBtn.H); y++ {
+				for x := int(closeBtn.X); x < int(closeBtn.X+closeBtn.W); x++ {
+					if imgCloseHover.RGBAAt(x, y) != imgTabHover.RGBAAt(x, y) {
+						diffPixels++
+					}
+				}
+			}
+			if diffPixels == 0 {
+				t.Fatalf("mode=%s hovering Close Plan painted no visual change over hovered tab fill %v", mode, tabBg)
+			}
+		})
+	}
+}
+
+func TestTabsInheritedTypographyWideBarNoEllipsisAndStableWidth(t *testing.T) {
+	measureOverview := func(t *testing.T, letterSpacing float32, maxTabW float32) (ovW, planX float32, ovAfterW, planAfterX float32, labelTruncated bool) {
+		t.Helper()
+		selected := ui.NewSignal("overview")
+		items := []tabs.Item{
+			{ID: "overview", Label: "Overview", Closable: true},
+			{ID: "plan", Label: "Plan", Closable: true},
+			{ID: "notes", Label: "Notes", Closable: true},
+		}
+		h := testkit.New(t, func() {
+			box := ui.Column().Style(s.Width(s.Fill), s.Padding(16))
+			if letterSpacing > 0 {
+				box.Style(s.LetterSpacing(letterSpacing))
+			}
+			box.Children(func() {
+				tabs.Tabs(selected, items, tabs.Options{
+					Variant:     tabs.Card,
+					MaxTabWidth: maxTabW,
+					OnClose:     func(string) {},
+				})
+			})
+		}, testkit.WithSize(640, 160), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		ovBefore := h.MustAccessByRole(ui.RoleTab, "Overview").Bounds
+		planBefore := h.MustAccessByRole(ui.RoleTab, "Plan").Bounds
+
+		// Measure actual letter-spaced semibold text width by hovering a non-clipped tab
+		// and also checking visible label bounds against natural letter-spaced rendering.
+		if err := h.Click("Plan"); err != nil {
+			t.Fatal(err)
+		}
+		h.Frame()
+		ovAfter := h.MustAccessByRole(ui.RoleTab, "Overview").Bounds
+		planAfter := h.MustAccessByRole(ui.RoleTab, "Plan").Bounds
+
+		// Check whether a clipped-label tooltip appears when hovering Overview.
+		h.MoveTo(ovAfter.Center())
+		h.Advance(time.Second)
+		_, clippedTip := h.AccessByRole(ui.RoleTooltip, "Overview")
+		return ovBefore.W, planBefore.X, ovAfter.W, planAfter.X, clippedTip
+	}
+
+	plainW, _, plainAfterW, _, _ := measureOverview(t, 0, 0)
+	spacedW, spacedPlanX, spacedAfterW, spacedPlanAfterX, spacedClipped := measureOverview(t, 3, 0)
+
+	// Ancestor LetterSpacing(3) adds ~21 DIP across "Overview"; the tab must grow
+	// to fit the inherited typography rather than locking to unspaced theme width.
+	if spacedW <= plainW+10 {
+		t.Fatalf("inherited LetterSpacing(3) did not widen tab beyond unspaced width: plain=%.2f spaced=%.2f", plainW, spacedW)
+	}
+	if spacedClipped {
+		t.Fatal("wide bar with inherited LetterSpacing(3) falsely clipped Overview")
+	}
+	if d := spacedW - spacedAfterW; d < -0.5 || d > 0.5 {
+		t.Fatalf("Overview width jumped under inherited LetterSpacing(3): before=%.2f after=%.2f", spacedW, spacedAfterW)
+	}
+	if d := spacedPlanX - spacedPlanAfterX; d < -0.5 || d > 0.5 {
+		t.Fatalf("Plan X shifted under inherited LetterSpacing(3): before=%.2f after=%.2f", spacedPlanX, spacedPlanAfterX)
+	}
+	if d := plainW - plainAfterW; d < -0.5 || d > 0.5 {
+		t.Fatalf("plain Overview width jumped: before=%.2f after=%.2f", plainW, plainAfterW)
+	}
+
+	// MaxTabWidth clamping must still shrink the tab when constrained.
+	cappedW, _, _, _, _ := measureOverview(t, 3, 96)
+	if cappedW > 96.5 {
+		t.Fatalf("MaxTabWidth(96) did not constrain tab with inherited LetterSpacing(3): got %.2f", cappedW)
+	}
+
+	// Ancestor font replacement and TextSystem UI-family replacement must both
+	// refresh the bold width reservation without locking to the initial font.
+	selected := ui.NewSignal("overview")
+	fontFamily := ui.NewSignal("")
+	items := []tabs.Item{
+		{ID: "overview", Label: "iiiiii", Closable: true},
+		{ID: "plan", Label: "Plan", Closable: true},
+	}
+	var ctx *ui.Context
+	h := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.Padding(16),
+			s.Dynamic(func() s.Attr {
+				if fam := fontFamily.Get(); fam != "" {
+					return s.Font(fam)
+				}
+				return s.Attr{}
+			}),
+		).Children(func() {
+			tabs.Tabs(selected, items, tabs.Options{
+				Variant: tabs.Card,
+				OnClose: func(string) {},
+			})
+		})
+	}, testkit.WithSize(640, 160), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	t.Cleanup(func() {
+		ctx.TextSystem().SetUIFamily("")
+		h.SetLocale("")
+	})
+	ctx.TextSystem().SetUIFamily("sans-serif")
+	h.SetLocale("en")
+	h.Frame()
+	beforeFontW := h.MustAccessByRole(ui.RoleTab, "iiiiii").Bounds.W
+	fontFamily.Set("monospace")
+	h.Frame()
+	afterAncestorFontW := h.MustAccessByRole(ui.RoleTab, "iiiiii").Bounds.W
+	if afterAncestorFontW <= beforeFontW+4 {
+		t.Fatalf("ancestor s.Font(monospace) did not widen narrow-glyph tab: before=%.2f after=%.2f", beforeFontW, afterAncestorFontW)
+	}
+	fontFamily.Set("")
+	h.Frame()
+	ctx.TextSystem().SetUIFamily("monospace")
+	h.SetLocale("ja")
+	h.Frame()
+	afterSysFontW := h.MustAccessByRole(ui.RoleTab, "iiiiii").Bounds.W
+	if afterSysFontW <= beforeFontW+4 {
+		t.Fatalf("TextSystem.SetUIFamily(monospace) relayout did not widen narrow-glyph tab: before=%.2f after=%.2f", beforeFontW, afterSysFontW)
+	}
+	if err := h.Click("Plan"); err != nil {
+		t.Fatal(err)
+	}
+	h.Frame()
+	afterSelectW := h.MustAccessByRole(ui.RoleTab, "iiiiii").Bounds.W
+	if d := afterSysFontW - afterSelectW; d < -0.5 || d > 0.5 {
+		t.Fatalf("monospace tab width jumped on selection change: before=%.2f after=%.2f", afterSysFontW, afterSelectW)
+	}
+}

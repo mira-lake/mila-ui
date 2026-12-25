@@ -588,12 +588,6 @@ func TestFilterTreeAndSignatureInvalidation(t *testing.T) {
 	if CompareSessions(SessionMeta{Title: "A"}, SessionMeta{Title: "B"}, SortRecent) != 0 {
 		t.Fatal("CompareSessions on SortRecent should return 0")
 	}
-	if CompareFold("alpha", "BETA") >= 0 || CompareFold("a", "ab") >= 0 || CompareFold("Ü", "ü") != 0 {
-		t.Fatal("CompareFold ordering mismatch")
-	}
-	if !ContainsFold("Hello World", "world") || ContainsFold("hi", "longer") || !ContainsFold("Über", "üb") {
-		t.Fatal("ContainsFold mismatch")
-	}
 	if FilterOverridePtr(nil, "k") != nil || FilterOverridePtr(&overrides, "") != nil {
 		t.Fatal("FilterOverridePtr should reject nil map ptr or empty key")
 	}

@@ -114,7 +114,6 @@ type ArtifactsState struct {
 
 	markdownState     markdown.State
 	activePreviewKey  artifactRevisionKey
-	activeCodeKey     artifactRevisionKey
 	relTimeWidthCache textmeasure.Table
 	preparedCache     artifactsPreparedCache
 }

@@ -140,7 +140,7 @@ func PlanRowPoses(
 			if i == activeIdx {
 				continue
 			}
-			shift := NeighborShift(i, activeIdx, targetIdx, step)
+			shift := kernelbase.NeighborShift(i, activeIdx, targetIdx, step, false)
 			if reduced {
 				if shift != 0 {
 					dst[i] = RowPose{Kind: PoseTranslate, OffsetY: shift}

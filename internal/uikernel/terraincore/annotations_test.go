@@ -427,3 +427,111 @@ func TestAnnotationOracleRejectsLostProtection(t *testing.T) {
 		})
 	}
 }
+
+func TestTerrainInsetTicksPreservePillClearanceOnObliqueFocus(t *testing.T) {
+	const cell = 2*24 + 15
+	// Realistic weekly height ridge matching oblique peak fly-in.
+	var heights [168]float32
+	var peakVal float64
+	var raw [168]float64
+	for day := range 7 {
+		for hour := range 24 {
+			morning := math.Exp(-math.Pow((float64(hour)-10.5)/2.7, 2))
+			afternoon := math.Exp(-math.Pow((float64(hour)-15)/2.5, 2))
+			evening := math.Exp(-math.Pow((float64(hour)-21)/2.2, 2)) * .17
+			weight := []float64{.91, 1, 1.13, 1.04, .83, .32, .24}[day]
+			v := math.Round((.035+morning*.79+afternoon+evening)*weight*3200 + float64((day*37+hour*17)%97))
+			raw[day*24+hour] = v
+			peakVal = max(peakVal, v)
+		}
+	}
+	for i, v := range raw {
+		heights[i] = .045 + float32(v/peakVal)*8
+	}
+
+	metrics := terrainCaptionMetrics(45, 194)
+	for i := range metrics.Hours {
+		metrics.Hours[i] = Size{34, 17}
+	}
+	const insetPad = float32(2)
+	pillBox := func(b Rect, inset bool) Rect {
+		if !inset {
+			return b
+		}
+		return Rect{X: b.X - insetPad, Y: b.Y, W: b.W + 2*insetPad, H: b.H}
+	}
+
+	checkLayout := func(name string, p Projection, hs *[168]float32, m AnnotationMetrics, requireBothAxes bool) {
+		t.Helper()
+		a := LayoutAnnotations(p, hs, m, cell)
+		if err := annotationMismatch(a, Scene(nil, p, hs), cell, p.Width, p.Height); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+
+		type tickEntry struct {
+			name  string
+			pill  Rect
+			inset bool
+			day   bool
+		}
+		var ticks []tickEntry
+		insetDays, insetHours := 0, 0
+		for d, box := range a.Days {
+			if box.W > 0 {
+				if a.InsetDays[d] {
+					insetDays++
+				}
+				ticks = append(ticks, tickEntry{fmt.Sprintf("day-%d", d), pillBox(box, a.InsetDays[d]), a.InsetDays[d], true})
+			}
+		}
+		for i, box := range a.Hours {
+			if box.W > 0 {
+				if a.InsetHours[i] {
+					insetHours++
+				}
+				ticks = append(ticks, tickEntry{fmt.Sprintf("hour-%02d", i*3), pillBox(box, a.InsetHours[i]), a.InsetHours[i], false})
+			}
+		}
+		if insetDays == 0 {
+			t.Fatalf("%s: expected visible inset day ticks to survive", name)
+		}
+		if requireBothAxes && insetHours == 0 {
+			t.Fatalf("%s: expected both day and hour inset ticks to survive (insetDays=%d insetHours=%d)", name, insetDays, insetHours)
+		}
+		for i, t1 := range ticks {
+			if overlap(t1.pill, a.Day, 4)+overlap(t1.pill, a.Hour, 4)+overlap(t1.pill, a.Readout, 4) > 0 {
+				t.Fatalf("%s: tick %s pill %+v crowded active badge (day=%+v hour=%+v readout=%+v)",
+					name, t1.name, t1.pill, a.Day, a.Hour, a.Readout)
+			}
+			for _, t2 := range ticks[:i] {
+				minGap := float32(4)
+				if t1.inset && t2.inset && t1.day != t2.day {
+					minGap = 8
+				}
+				if overlap(t1.pill, t2.pill, minGap) > 0 {
+					t.Fatalf("%s: ticks %s (%+v) and %s (%+v) pills closer than %g DIP",
+						name, t1.name, t1.pill, t2.name, t2.pill, minGap)
+				}
+			}
+		}
+	}
+
+	for _, width := range []float32{740, 814, 840} {
+		p := NewProjection(Camera{Yaw: -.48, Pitch: .78, Zoom: 1.55, X: 3.5, Y: heights[cell] * .6, Z: -1}, width, 420)
+		p.FitHeights(&heights)
+		checkLayout(fmt.Sprintf("ridge-w=%g", width), p, &heights, metrics, false)
+	}
+
+	// Known oblique projection with enough room along the cropped edge must retain inset ticks on both axes.
+	var spike [168]float32
+	spike[cell] = 8
+	pRoom := NewProjection(Camera{Yaw: -.48, Pitch: .78, Zoom: 1.55, X: 3.5, Y: 4.8, Z: -1}, 814, 420)
+	pRoom.FitHeights(&spike)
+	roomMetrics := terrainCaptionMetrics(45, 194)
+	checkLayout("oblique-both-axes-w=814", pRoom, &spike, roomMetrics, true)
+	if n := testing.AllocsPerRun(50, func() {
+		LayoutAnnotations(pRoom, &spike, roomMetrics, cell)
+	}); n != 0 {
+		t.Errorf("inset pill clearance layout allocated %g times per frame", n)
+	}
+}

@@ -330,14 +330,14 @@ func (s *State) modelSelectorBasicSections() documentDetail {
 
 			ui.Row().Key("basic-quick-states").Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8)).Children(func() {
 				composerAction(button.Button(modelSelectorCopy(locale, "ToggleDisabled"), button.Options{
-					Style: button.Style{Size: button.Small},
-				}).Key("basic-toggle-disabled"), func() {
+					Style: button.Style{Size: button.Small, Selected: d.Disabled.Get},
+				}).Role(ui.RoleSwitch).Checked(d.Disabled.Get).Key("basic-toggle-disabled"), func() {
 					d.Disabled.Set(!d.Disabled.Get())
 				})
 
 				composerAction(button.Button(modelSelectorCopy(locale, "ToggleReduceMotion"), button.Options{
-					Style: button.Style{Size: button.Small},
-				}).Key("basic-toggle-reduce"), func() {
+					Style: button.Style{Size: button.Small, Selected: d.ReduceMotion.Get},
+				}).Role(ui.RoleSwitch).Checked(d.ReduceMotion.Get).Key("basic-toggle-reduce"), func() {
 					d.ReduceMotion.Set(!d.ReduceMotion.Get())
 				})
 			})
@@ -346,8 +346,20 @@ func (s *State) modelSelectorBasicSections() documentDetail {
 			c := ui.Current()
 			ui.Text(func() string {
 				levels := basicReasoningLevels(d.PresetKey.Get())
+				effortID := d.Effort.Get()
+				effortLabel := effortID
+				for _, lvl := range levels {
+					if lvl.ID == effortID {
+						if lvl.Label != "" {
+							effortLabel = lvl.Label
+						} else if lvl.ShortLabel != "" {
+							effortLabel = lvl.ShortLabel
+						}
+						break
+					}
+				}
 				status := galleryText(c.Locale(), "modelSelectorBasicFeedback", map[string]any{
-					"effort": d.Effort.Get(),
+					"effort": effortLabel,
 					"count":  len(levels),
 				})
 

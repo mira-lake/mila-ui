@@ -166,7 +166,19 @@ func TestTableExamplesSmoke(t *testing.T) {
 				tableexamples.Table03(model, rows)
 			})
 		}, 920, 420)
-		defer tt.Close()
+		defer func() {
+			tt.Close()
+			for kind, issues := range map[string][]string{
+				"untracked reads": tt.Untracked(),
+				"owned writes":    tt.OwnedWrites(),
+				"static effects":  tt.StaticEffects(),
+				"store writes":    tt.StoreWrites(),
+			} {
+				if len(issues) > 0 {
+					t.Errorf("%s: %v", kind, issues)
+				}
+			}
+		}()
 
 		if !tt.HasText("Claude Sonnet 4") {
 			t.Fatal("missing ranked model row")

@@ -439,13 +439,12 @@ func sameArtifactsPreviewHeader(a, b *artifactsPreviewSnap) bool {
 		a.item.Title == b.item.Title &&
 		a.activeRev.Path == b.activeRev.Path &&
 		a.activeRev.ID == b.activeRev.ID &&
-		sameTimeWithLocation(a.now, b.now) &&
 		a.locale == b.locale &&
 		sameArtifactRevisionList(a.item.Revisions, b.item.Revisions)
 }
 
 func sameArtifactsPreviewSnap(a, b *artifactsPreviewSnap) bool {
-	return sameArtifactsPreviewHeader(a, b) && sameArtifactsPreviewBody(a, b)
+	return sameArtifactsPreviewHeader(a, b) && sameArtifactsPreviewBody(a, b) && sameTimeWithLocation(a.now, b.now)
 }
 
 func renderArtifactsPreviewPane(state *ArtifactsState, data *ui.Signal[*ArtifactsData], wide bool, o ArtifactsOptions) {
@@ -530,7 +529,7 @@ func renderArtifactsPreviewPane(state *ArtifactsState, data *ui.Signal[*Artifact
 			if !ps.hasSelected {
 				return
 			}
-			renderArtifactsPreviewHeader(state, ps.item, ps.activeRev, ps.activeID, ps.hasRev, ps.now, ps.locale, o)
+			renderArtifactsPreviewHeader(state, ps.item, ps.activeRev, ps.activeID, ps.hasRev, readNow, ps.locale, o)
 			if ps.hasRev && len(ps.item.Revisions) > 1 && !ps.isLatest {
 				renderArtifactsOlderBanner(state, ps.item, ps.activeRev, ps.activeIdx, o)
 			}
@@ -554,7 +553,7 @@ func renderArtifactsPreviewPane(state *ArtifactsState, data *ui.Signal[*Artifact
 	})
 }
 
-func renderArtifactsPreviewHeader(state *ArtifactsState, item Artifact, activeRev ArtifactRevision, activeID string, hasRev bool, now time.Time, locale string, o ArtifactsOptions) {
+func renderArtifactsPreviewHeader(state *ArtifactsState, item Artifact, activeRev ArtifactRevision, activeID string, hasRev bool, readNow func() time.Time, locale string, o ArtifactsOptions) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	copyLabel := i18n.Live(c, "threadPanelCopyPath")
@@ -577,7 +576,7 @@ func renderArtifactsPreviewHeader(state *ArtifactsState, item Artifact, activeRe
 		ui.Text(item.Title).Style(paintutil.PrimaryBody(tokens), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(artifactsTitleMinWidth), s.Grow(1)).Tooltip(item.Title)
 
 		if len(item.Revisions) > 1 && hasRev {
-			renderVersionPicker(state, item, activeID, now, locale, o)
+			renderVersionPicker(state, item, activeID, readNow, locale, o)
 		}
 
 		button.CopyButton(copyLabel, revPath, button.CopyButtonOptions{
@@ -599,28 +598,32 @@ func renderArtifactsPreviewHeader(state *ArtifactsState, item Artifact, activeRe
 	})
 }
 
-func renderVersionPicker(state *ArtifactsState, item Artifact, activeID string, now time.Time, locale string, o ArtifactsOptions) {
+func renderVersionPicker(state *ArtifactsState, item Artifact, activeID string, readNow func() time.Time, locale string, o ArtifactsOptions) {
 	c := ui.Current()
 	latestLabel := panelTextFor(locale, "threadPanelArtifactsLatest", nil)
 	versionLabel := i18n.Live(c, "threadPanelArtifactsVersion")
 	latestIdx := len(item.Revisions) - 1
-	choices := make([]picker.SelectOption, 0, len(item.Revisions))
-	for i := latestIdx; i >= 0; i-- {
-		rev := item.Revisions[i]
-		rel := ""
-		if !rev.UpdatedAt.IsZero() && !now.IsZero() {
-			rel = timer.FormatRelativeTime(rev.UpdatedAt, now, locale)
+	choices := func() []picker.SelectOption {
+		now := readNow()
+		out := make([]picker.SelectOption, 0, len(item.Revisions))
+		for i := latestIdx; i >= 0; i-- {
+			rev := item.Revisions[i]
+			rel := ""
+			if !rev.UpdatedAt.IsZero() && !now.IsZero() {
+				rel = timer.FormatRelativeTime(rev.UpdatedAt, now, locale)
+			}
+			meta := ""
+			if i == latestIdx {
+				meta = latestLabel
+			}
+			out = append(out, picker.SelectOption{
+				ID:          revisionSelectID(rev, i),
+				Label:       versionTag(rev.ID, i),
+				Description: joinMiddleDot(rel, rev.SizeLabel),
+				Meta:        meta,
+			})
 		}
-		meta := ""
-		if i == latestIdx {
-			meta = latestLabel
-		}
-		choices = append(choices, picker.SelectOption{
-			ID:          revisionSelectID(rev, i),
-			Label:       versionTag(rev.ID, i),
-			Description: joinMiddleDot(rel, rev.SizeLabel),
-			Meta:        meta,
-		})
+		return out
 	}
 	itemID := item.ID
 	selection := ui.NewSignal(activeID)
@@ -714,8 +717,6 @@ func renderArtifactsPreviewBody(state *ArtifactsState, item Artifact, rev Artifa
 			renderUnsupportedPreview(icons.FileJson(), unsupportedText)
 			return
 		}
-		codeKey := artifactRevisionKey{artifactID: item.ID, revisionID: activeID, valid: true}
-		state.activeCodeKey = codeKey
 		source := truncatePreviewContent(rev.Content)
 		codeblock.CodeBlock(&state.CodeState, source, codeblock.Options{
 			Title:     prop.Str(pathBaseOrTitle(rev.Path, item.Title)),
@@ -880,6 +881,10 @@ func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev Artifac
 		})
 	}
 
+	if state.ProvenanceOpen == nil {
+		open := false
+		state.ProvenanceOpen = &open
+	}
 	frame := ui.Column().Key("provenance-card").Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro, theme.SpaceTight), paintutil.Panel(tokens))
 	frame.Children(func() {
 		card.ExpandableCard(state.bindBool(state.ProvenanceOpen), card.ExpandableCardOptions{

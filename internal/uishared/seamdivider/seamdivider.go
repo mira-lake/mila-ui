@@ -448,10 +448,7 @@ func Render(opts Options) ui.Reader[bool] {
 			if sp.HideVisual {
 				return
 			}
-			tok := tokens.Peek()
-			if native := p.Theme(); tok == nil || tok.Native == nil || native != nil && *native != *tok.Native {
-				tok = theme.TokensPtrFor(native)
-			}
+			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 			cx := r.X + (r.W-1)/2
 			hairlineCol := SeamColor(*tok)
 			if disabled {

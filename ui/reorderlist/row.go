@@ -138,78 +138,8 @@ func (r *rowRecord) set(next rowViewState) {
 }
 
 func bindClickReleaseCheck(el ui.Element) func() bool {
-	c := ui.Current()
-	alive := mount.Alive()
-	var (
-		pointerActive   bool
-		primaryDown     bool
-		awaitingRelease bool
-		clearPosted     bool
-	)
-	scheduleClear := func() {
-		if clearPosted {
-			return
-		}
-		clearPosted = true
-		c.Post(func() {
-			clearPosted = false
-			if *alive && !awaitingRelease {
-				pointerActive = false
-				primaryDown = false
-			}
-		})
-	}
-	obsMounted := mount.ObserveRelease(el, func(ev ui.InputEvent) {
-		if ev.Button == 0 {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				awaitingRelease = true
-			case ui.InputPointerUp:
-				if !ev.Canceled {
-					awaitingRelease = false
-				}
-			}
-		}
-	})
-	el.OnPress(func(down bool) {
-		if !down && awaitingRelease {
-			primaryDown = false
-			awaitingRelease = false
-			scheduleClear()
-		}
-	})
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			pointerActive = true
-			primaryDown = ev.Button == 0
-		case ui.PointerCancel:
-			pointerActive = false
-			primaryDown = false
-			awaitingRelease = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				primaryDown = false
-			}
-			scheduleClear()
-		}
-	})
-	el.OnKey(func(ui.KeyEvent) bool {
-		pointerActive = false
-		primaryDown = false
-		awaitingRelease = false
-		return false
-	})
-	return func() bool {
-		if !pointerActive {
-			return true
-		}
-		pointerActive = false
-		ok := primaryDown && (!obsMounted || !awaitingRelease)
-		primaryDown = false
-		awaitingRelease = false
-		return ok
-	}
+	blocked := mount.GuardSelfRelease(el)
+	return func() bool { return !blocked() }
 }
 
 func (ctrl *listController) mountRow(key string) {
@@ -490,20 +420,19 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 		ctrl.mountGrip(rec)
 
 		// Layout shape switches dynamically between stacked-accessory (narrow with
-		// Trailing/Actions) and inline desktop layout.
+		// Trailing/Actions) and inline desktop layout. Keep the surface wrapper
+		// stable across reorderable/disabled toggles so mounted slot subtrees and
+		// focus are never rebuilt; bindSurfaceElement toggles PassThrough when
+		// neither drag nor selection is active so clicks pass to clickable parents.
+		useSurface := (opts.DragHandle == HandleRow && opts.OnReorder != nil) || (opts.DragHandle != HandleHeader && opts.OnSelect != nil)
 		mount.KeyedUint64(func() uint64 {
 			st := rec.get()
-			var bits uint64
 			if !opts.Compact && st.narrow && (st.hasTrail || st.hasAct) {
-				bits |= 1 << 0
+				return 1
 			}
-			if (opts.DragHandle == HandleRow && st.rowReorderable) || (opts.DragHandle != HandleHeader && opts.OnSelect != nil && !st.disabled) {
-				bits |= 1 << 1
-			}
-			return bits
+			return 0
 		}, func(mode uint64) {
-			stacked := mode&(1<<0) != 0
-			needSurface := mode&(1<<1) != 0
+			stacked := mode != 0
 			if stacked {
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6)).Children(func() {
 					primary := ui.Row().Style(
@@ -516,7 +445,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 							return gSize
 						}),
 					)
-					if needSurface {
+					if useSurface {
 						ctrl.bindSurfaceElement(rec, primary)
 					}
 					primary.Children(func() {
@@ -532,7 +461,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 				return
 			}
 
-			if needSurface {
+			if useSurface {
 				surf := ui.Row().Style(
 					s.Grow(1),
 					s.MinWidth(0),
@@ -560,6 +489,13 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 	})
 }
 
+func (ctrl *listController) surfacePassThrough(rec *rowRecord) bool {
+	st := rec.get()
+	canDrag := ctrl.opts.DragHandle.usesSurface() && st.rowReorderable
+	canSelect := ctrl.opts.OnSelect != nil && !st.disabled
+	return !canDrag && !canSelect
+}
+
 func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 	c := ui.Current()
 	alive := mount.Alive()
@@ -576,6 +512,8 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 		}
 	})
 
+	el.PassThrough(func() bool { return ctrl.surfacePassThrough(rec) })
+
 	el.Style(s.Dynamic(func() s.Attr {
 		st := rec.get()
 		if !st.available {
@@ -590,7 +528,7 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 		if opts.DragHandle.usesSurface() && st.rowReorderable {
 			return s.Cursor(s.CursorGrab)
 		}
-		if opts.OnSelect != nil {
+		if opts.OnSelect != nil && !st.disabled {
 			return s.Cursor(s.CursorPointer)
 		}
 		return s.Of()
@@ -600,33 +538,35 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 		pointerActive   bool
 		primaryDown     bool
 		awaitingRelease bool
-		clearPosted     bool
+		dragClaimed     bool
+		clearGen        uint64
 	)
 	scheduleClear := func() {
-		if clearPosted {
-			return
-		}
-		clearPosted = true
+		clearGen++
+		gen := clearGen
 		c.Post(func() {
-			clearPosted = false
-			if *alive && !awaitingRelease {
+			if *alive && clearGen == gen && !awaitingRelease {
 				pointerActive = false
 				primaryDown = false
+				dragClaimed = false
 			}
 		})
 	}
-	obsMounted := mount.ObserveRelease(el, func(ev ui.InputEvent) {
-		if ev.Button == 0 {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				awaitingRelease = true
-			case ui.InputPointerUp:
-				if !ev.Canceled {
-					awaitingRelease = false
+	obsMounted := false
+	if opts.OnSelect != nil {
+		obsMounted = mount.ObserveRelease(el, func(ev ui.InputEvent) {
+			if ev.Button == 0 {
+				switch ev.Kind {
+				case ui.InputPointerDown:
+					awaitingRelease = true
+				case ui.InputPointerUp:
+					if !ev.Canceled {
+						awaitingRelease = false
+					}
 				}
 			}
-		}
-	})
+		})
+	}
 	el.OnPress(func(down bool) {
 		if !down && awaitingRelease {
 			primaryDown = false
@@ -637,12 +577,16 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
+			clearGen++
 			pointerActive = true
 			primaryDown = ev.Button == 0
+			dragClaimed = false
 		case ui.PointerCancel:
+			clearGen++
 			pointerActive = false
 			primaryDown = false
 			awaitingRelease = false
+			dragClaimed = false
 		case ui.PointerRelease:
 			if ev.Button != 0 {
 				primaryDown = false
@@ -650,10 +594,30 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 			scheduleClear()
 		}
 		st := rec.peek()
-		if opts.DragHandle.usesSurface() && st.rowReorderable {
-			ctrl.handleSourcePointer(st.item.ID, true, el, ev)
-		} else if ev.Kind == ui.PointerPress && ev.Button != 0 && ctrl.ptr.active {
-			ctrl.cancelPointerGesture(true)
+		activeSource := ctrl.ptr.active && ctrl.ptr.sourceEl == el
+		switch ev.Kind {
+		case ui.PointerPress:
+			if opts.DragHandle.usesSurface() && st.rowReorderable {
+				dragClaimed = ev.Button == 0
+				ctrl.handleSourcePointer(st.item.ID, true, el, ev)
+			} else if ev.Button != 0 && ctrl.ptr.active {
+				ctrl.cancelPointerGesture(true)
+			}
+		case ui.PointerMove:
+			if activeSource {
+				ctrl.handleSourcePointer(ctrl.ptr.itemID, true, el, ev)
+			} else if opts.DragHandle.usesSurface() && st.rowReorderable {
+				ctrl.handleSourcePointer(st.item.ID, true, el, ev)
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			if activeSource {
+				if ev.Kind == ui.PointerRelease {
+					dragClaimed = true
+				}
+				ctrl.handleSourcePointer(ctrl.ptr.itemID, true, el, ev)
+			} else if opts.DragHandle.usesSurface() && st.rowReorderable {
+				ctrl.handleSourcePointer(st.item.ID, true, el, ev)
+			}
 		}
 	})
 	el.OnPressOutside(func() {
@@ -669,13 +633,15 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 			primaryDown = false
 			awaitingRelease = false
 		}
+		wasDrag := dragClaimed
+		dragClaimed = false
 		st := rec.peek()
-		// When a drag surface is active on a reorderable row, StepDrag handles
-		// sub-threshold tap discrimination cleanly so drags/swipes never select.
-		if opts.DragHandle.usesSurface() && st.rowReorderable {
+		// When a drag surface handled this press or is active on a reorderable
+		// row, StepDrag owns sub-threshold tap discrimination and mid-drag cleanup.
+		if wasDrag || (opts.DragHandle.usesSurface() && st.rowReorderable) {
 			return
 		}
-		if opts.OnSelect == nil || !allowClick {
+		if opts.OnSelect == nil || !allowClick || st.disabled {
 			return
 		}
 		if !ctrl.checkAvailableSync() {

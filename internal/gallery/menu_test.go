@@ -222,3 +222,61 @@ func TestMenuLongListFlipsAndRevealsLastAction(t *testing.T) {
 		t.Fatalf("last selection did not dispatch and restore focus: %q", d.Last.Peek())
 	}
 }
+
+func TestMenu01SteadyFeedbackAndMenu04PlacementHeadroom(t *testing.T) {
+	t.Run("Menu-01 steady feedback", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Menu-01")
+		tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		guideBefore, ok := tt.AccessByRole(ui.RoleButton, "Copy: Menu-01 · Agent Guide")
+		if !ok {
+			t.Fatal("missing Menu-01 Agent Guide copy button")
+		}
+		mustClick(t, tt, menuCopy("en", "Trigger"))
+		tt.Frame()
+		mustClick(t, tt, menuCopy("en", "Export"))
+		tt.Frame()
+
+		guideAfter, ok := tt.AccessByRole(ui.RoleButton, "Copy: Menu-01 · Agent Guide")
+		if !ok {
+			t.Fatal("lost Menu-01 Agent Guide copy button")
+		}
+		if dy := guideAfter.Bounds.Y - guideBefore.Bounds.Y; dy < -0.5 || dy > 0.5 {
+			t.Fatalf("Menu-01 Agent Guide shifted vertically when first feedback appeared: before=%.1f after=%.1f", guideBefore.Bounds.Y, guideAfter.Bounds.Y)
+		}
+	})
+
+	t.Run("Menu-04 placement headroom and label", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Menu-04")
+		tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		if !tt.HasExactText(menuCopy("en", "Direction")) {
+			t.Fatalf("Menu-04 settings missing visible %q caption", menuCopy("en", "Direction"))
+		}
+		heading, ok := tt.AccessByRole(ui.RoleHeading, galleryText("en", "catalog_menu_placement_name"))
+		if !ok {
+			t.Fatal("missing Menu-04 page heading")
+		}
+		s.Menus.Forms[3].Placement.Set("above-end")
+		tt.Frame()
+		mustClick(t, tt, menuCopy("en", "Trigger"))
+		tt.Frame()
+		panel, ok := tt.AccessByRole(ui.RoleMenu, menuCopy("en", "Trigger"))
+		if !ok {
+			t.Fatal("Menu-04 popup did not open")
+		}
+		if panel.Bounds.Y < heading.Bounds.Y+heading.Bounds.H {
+			t.Fatalf("Above, end-aligned menu overlapped page heading: panel=%+v heading=%+v", panel.Bounds, heading.Bounds)
+		}
+	})
+}

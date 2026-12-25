@@ -12,6 +12,8 @@ var releaseObserverStyle = s.Of(
 	s.ZIndex(100),
 )
 
+var childObserverStyle = s.Of(s.Position(s.Absolute), s.Insets(0))
+
 func observeReleaseWithLeaf(host ui.Element, observe func(ui.InputEvent)) (ui.Element, bool) {
 	return observeReleaseLeaf(ui.Current(), host, func(h ui.Element) (ui.Element, bool) {
 		return paintutil.PassiveLeaf(h, releaseObserverStyle)

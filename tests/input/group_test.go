@@ -122,3 +122,30 @@ func TestActionInputReadOnlyKeyboardSubmission(t *testing.T) {
 		t.Fatalf("read-only keyboard action changed the draft or ignored its availability: value=%q sent=%q", value.Peek(), sent)
 	}
 }
+
+func TestActionInputButtonRejectsSecondaryCaptureSteal(t *testing.T) {
+	value := ui.NewSignal("hello")
+	sent := 0
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300), s.Gap(8)).Children(func() {
+			ui.Button("Other")
+			input.ActionInput(value, input.ActionInputOptions{
+				Input:    input.Options{Label: prop.Str("Query")},
+				Action:   prop.Str("Find"),
+				OnSubmit: func(string) { sent++ },
+			})
+		})
+	}, testkit.WithSize(340, 140), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	other := h.MustAccessByRole(ui.RoleButton, "Other").Bounds.Center()
+	btn := h.MustAccessByRole(ui.RoleButton, "Find").Bounds.Center()
+	h.PressButton(other, 0, 1)
+	h.PressButton(btn, 1, 1)
+	h.ReleaseButton(btn, 0)
+	h.ReleaseButton(btn, 1)
+	h.Frame()
+	if sent != 0 {
+		t.Fatalf("ActionInput submit button fired %d times after secondary-button capture transfer", sent)
+	}
+}

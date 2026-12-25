@@ -241,11 +241,13 @@ func TestSlotAfterExitsFocusCancellation(t *testing.T) {
 		{name: "direct focus released before exit ends", trigger: "direct", cancelHow: "release", wantFocus: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var slot Slot
+			var slot, disabled Slot
+			var hidden Slots[int]
 			confirm := ui.NewSignal(false)
 			tt := newTester(t, func() {
 				ui.Column().Children(func() {
-					ui.ButtonBase().Label("other").Style(s.Width(80), s.Height(24))
+					disabled.Bind(ui.ButtonBase().Disabled(true).Style(s.Size(80, 24)))
+					hidden.Bind(1, ui.ButtonBase().Hidden(true))
 					ui.Button("Switch").OnClick(func() {
 						confirm.Set(true)
 						if tc.trigger == "request" {
@@ -288,6 +290,10 @@ func TestSlotAfterExitsFocusCancellation(t *testing.T) {
 				t.Fatal("held AfterExits element took focus while sibling exit was still running")
 			}
 
+			// Neither rejected focus request replaces the held native focus.
+			if disabled.Focus() || hidden.Focus(1) {
+				t.Fatal("unavailable control took focus")
+			}
 			switch tc.cancelHow {
 			case "cancel":
 				slot.CancelFocus()
@@ -424,5 +430,114 @@ func TestSlotsAfterExitsFocusCancellation(t *testing.T) {
 				t.Fatalf("after exit completed: Focused(confirm) = %v, want %v", got, tc.wantFocus)
 			}
 		})
+	}
+}
+
+func TestCancelOlderHeldFocusKeepsNewerTarget(t *testing.T) {
+	anim := ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.Linear}
+	var abandoned, first Slot
+	var second Slots[int]
+	show := ui.NewSignal(false)
+	tt := newTester(t, func() {
+		ui.Show(show, func() {
+			ui.Row().Style(ui.Animate(&ui.Transition{Animation: anim, AfterExits: true}), s.Enter(s.Opacity(0))).Children(func() {
+				abandoned.Bind(ui.Button("Older"))
+				first.Bind(ui.Button("First"))
+				second.Bind(1, ui.Button("Second"))
+			})
+		}, func() {
+			ui.Box().Style(s.Size(120, 30), ui.Animate(&ui.Transition{Animation: anim}), s.Exit(s.Opacity(0)))
+		})
+	}, 240, 120)
+	show.Set(true)
+	tt.Frame()
+	abandoned.Focus()
+	old := abandoned.held.child
+	if first.Focus() || second.Focus(1) {
+		t.Fatal("focus delivered before exit")
+	}
+	first.CancelFocus()
+	tt.Advance(time.Second)
+	if !second.Focused(1) {
+		t.Fatal("canceling the first request displaced the second")
+	}
+	if old.Valid() {
+		t.Error("superseded request retained its relay")
+	}
+	if second.hasHeldKey || second.heldKey != 0 || second.held.child.Valid() {
+		t.Fatal("completed handoff retained its key or relay")
+	}
+}
+
+func TestFocusRedirectKeepsEditing(t *testing.T) {
+	for _, nested := range []bool{true, false} {
+		name := "sibling"
+		if nested {
+			name = "descendant"
+		}
+		t.Run(name, func(t *testing.T) {
+			var slot Slot
+			var slots Slots[int]
+			var editor ui.Element
+			var redirects, commits int
+			tt := newTester(t, func() {
+				group := ui.Row().Focusable().OnFocus(func(on bool) {
+					if on {
+						redirects++
+						editor.Focus()
+					}
+				})
+				edit := func() {
+					editor = ui.TextInput(ui.NewSignal("draft")).Element.OnFocus(func(on bool) {
+						if !on {
+							commits++
+						}
+					})
+				}
+				if nested {
+					group.Children(edit)
+				} else {
+					edit()
+				}
+				slot.Bind(group)
+				slots.Bind(1, group)
+			}, 240, 100)
+			if slot.Focus() || !editor.Focused() {
+				t.Error("focus left the destination editor")
+			}
+			tt.Frame()
+			tt.Frame()
+			if !editor.Focused() || commits != 0 || redirects != 1 || slot.held.child.Valid() {
+				t.Errorf("direct redirect focused=%t commits=%d redirects=%d relay=%v", editor.Focused(), commits, redirects, slot.held.child.Valid())
+			}
+			slots.RequestFocus(1)
+			tt.Frame()
+			tt.Frame()
+			if !editor.Focused() || commits != 1 || redirects != 2 || slots.hasHeldKey {
+				t.Errorf("posted redirect focused=%t commits=%d redirects=%d held=%t", editor.Focused(), commits, redirects, slots.hasHeldKey)
+			}
+		})
+	}
+}
+
+func TestRejectedFocusRetiresRelay(t *testing.T) {
+	var slots Slots[int]
+	tt := newTester(t, func() {
+		ui.Column().Children(func() {
+			slots.Bind(1, ui.Button("Disabled").Disabled(true))
+			slots.Bind(2, ui.Button("Hidden").Hidden(true))
+			slots.Bind(3, ui.Button("Inert").IgnoreInput(true))
+		})
+	}, 240, 140)
+	for key := 1; key <= 3; key++ {
+		if slots.Focus(key) {
+			t.Fatalf("unavailable target %d took focus", key)
+		}
+		child := slots.held.child
+		tt.Frame()
+		tt.Frame()
+		if child.Valid() || slots.hasHeldKey || slots.heldKey != 0 {
+			t.Errorf("rejected target %d retained relay=%v key=%d", key, child.Valid(), slots.heldKey)
+		}
 	}
 }

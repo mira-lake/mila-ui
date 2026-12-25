@@ -58,3 +58,42 @@ func TestCompleteMessagePreviewFadesIntoItsOpaqueSurface(t *testing.T) {
 		}
 	}
 }
+
+func TestFadeOverlayFollowsScopedTokensAndThemeSwitch(t *testing.T) {
+	lightTok := theme.Resolve(theme.AppearanceLight, false)
+	customTok := *lightTok
+	customTok.Surface.Raised = s.RGB(20, 40, 220)
+	tokSig := ui.NewSignal(lightTok)
+	red := s.RGB(245, 30, 20)
+	var content ui.Element
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			theme.WithTokens(tokSig, func() {
+				speechbubble.Bubble(speechbubble.Options{MaxWidth: 240, Content: func() {
+					ui.Box().Style(s.Size(200, 350), s.Background(red)).Ref(&content)
+				}})
+			})
+		})
+	}, testkit.WithSize(320, 500), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+
+	toggle, ok := tt.Find("Read more")
+	if !ok || content.Bounds().W <= 0 {
+		t.Fatal("missing folded message")
+	}
+	x, y := int(content.Bounds().X+content.Bounds().W/2), int(toggle.Y-6)
+
+	// Switch scoped tokens' Surface.Raised while keeping the same native ui.Theme.
+	tokSig.Set(&customTok)
+	tt.Frame()
+	tt.Frame()
+
+	pixel := tt.Image().RGBAAt(x, y)
+	want := customTok.Surface.Raised
+	near := func(a, b uint8) bool { return int(a)-int(b) < 35 && int(b)-int(a) < 35 }
+	if !near(pixel.R, want.R) || !near(pixel.G, want.G) || !near(pixel.B, want.B) {
+		t.Fatalf("fade overlay ignored scoped Surface.Raised tokens: got %+v, want near %+v", pixel, want)
+	}
+}
