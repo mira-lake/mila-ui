@@ -118,6 +118,8 @@ func referenceTone(kind composercore.TriggerKind, category string, palette compo
 			}
 		}
 		return palette.attachment
+	case composercore.TriggerVerbatim:
+		return palette.verbatim
 	default:
 		return palette.mention
 	}
@@ -229,6 +231,7 @@ func handleAtomicRefDeleteKey(
 		if idx < 0 {
 			return false
 		}
+		prevText := state.Text
 		before := composercore.CloneTrackedRefs(state.ed.refs)
 		removeTrackedReferenceAt(state, idx)
 		shrinkShortRefsIfNeeded(state, o.Options, state.ed.pendingSelStart, state.ed.pendingSelEnd)
@@ -237,6 +240,7 @@ func handleAtomicRefDeleteKey(
 		}
 		state.dismissDraftPreview()
 		commitCanonicalKeyText(k, state, o)
+		notifyTextChange(prevText, state, o.OnTextChange)
 		return true
 	}
 

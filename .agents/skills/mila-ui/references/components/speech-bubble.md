@@ -16,9 +16,9 @@ Softly elevated message container (`Bubble`) with configurable alignment, whole-
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/x/speechbubble`.
-- Primary calls: `speechbubble.Bubble(o)` and `speechbubble.Attachment(o)` with `speechbubble.Options`, `speechbubble.AttachmentOptions`, and `speechbubble.InlineTag`.
-- `speechbubble.Alignment` & `speechbubble.InlineTagKind`: `speechbubble.End` (default), `speechbubble.Start`, `speechbubble.Center`; `speechbubble.TagCommand`, `speechbubble.TagSkill`, `speechbubble.TagReference`, `speechbubble.TagAttachment`.
-- Forms: `SpeechBubble-01..05` (user message with metadata and copy action, leading/centered/trailing alignments, long-text line disclosure, image and file attachment cards, inline tags with queued state).
+- Primary calls: `speechbubble.Bubble(o)`, `speechbubble.Attachment(o)`, and `speechbubble.TranslationToggle(o)` with `speechbubble.Options` (`InlineTagsReader` for reactive byte offsets), `speechbubble.AttachmentOptions`, `speechbubble.TranslationToggleOptions`, and `speechbubble.InlineTag`.
+- `speechbubble.Alignment` & `speechbubble.InlineTagKind`: `speechbubble.End` (default), `speechbubble.Start`, `speechbubble.Center`; `speechbubble.TagCommand`, `speechbubble.TagSkill`, `speechbubble.TagReference`, `speechbubble.TagAttachment`, `speechbubble.TagVerbatim`.
+- Forms: `SpeechBubble-01..06` (user message with metadata and copy action, leading/centered/trailing alignments, long-text line disclosure, image and file attachment cards, inline tags with queued state, session and bubble translation toggle with `TagVerbatim`).
 
 ## State, Identity & Host Ownership
 

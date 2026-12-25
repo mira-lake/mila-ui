@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 )
@@ -41,7 +41,7 @@ func handleTextKey(
 
 	if k.Key == ui.KeyEscape && k.Mods == 0 {
 		state.dismissDraftPreview()
-		voicePhase := ui.Untrack(func() recorder.Phase { return readVoicePhase(o.Voice) })
+		voicePhase := readers.UntrackValue(func() recorder.Phase { return readVoicePhase(o.Voice) })
 		if o.Voice.Enabled && (voicePhase == recorder.Recording || voicePhase == recorder.Processing) && o.Voice.OnCancel != nil && !o.disabled && !o.readOnly {
 			o.Voice.OnCancel()
 			return true
@@ -60,6 +60,12 @@ func handleTextKey(
 			if armed := selectedTrackedRefIndex(state.ed.refs, effStart, effEnd); armed >= 0 {
 				state.setPendingCaret(refEscapeCaret(state.Text, state.ed.refs[armed]))
 				return true
+			}
+			if o.verbatimWrap {
+				if armedSpan := selectedVerbatimSpanIndex(state.ed.pillProj.Spans, effStart, effEnd); armedSpan >= 0 {
+					state.setPendingCaret(state.ed.pillProj.Spans[armedSpan].RuneEnd)
+					return true
+				}
 			}
 		}
 		if state.Expanded && !o.DisableExpand && !o.disabled {

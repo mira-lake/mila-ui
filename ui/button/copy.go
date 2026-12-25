@@ -125,7 +125,6 @@ func mountCopyButton(
 			return readLabel()
 		}
 	})
-	b.Description(shownMemo.Get)
 
 	widthsMemo := readers.MemoFunc(func() *copyWidths {
 		tok := tokens.Get()
@@ -157,8 +156,16 @@ func mountCopyButton(
 			st := status.Get()
 			return st == clipboard.Succeeded || st == clipboard.Failed
 		}
-		mountExpandingButton(c, b, tokens, reduced, style, shownMemo.Get, shownWidth, maxWidth, disabled, activeReceipt, func() {
+		tipShown := mountExpandingButton(c, b, tokens, reduced, style, shownMemo.Get, shownWidth, maxWidth, disabled, activeReceipt, func() {
 			copyButtonIcon(status, style, tokens)
+		})
+		// Supply accessible description only when the visual tooltip is
+		// suppressed so receipts stay announced without duplicating Tooltip.
+		b.Description(func() string {
+			if tipShown.Get() {
+				return ""
+			}
+			return shownMemo.Get()
 		})
 	} else {
 		b.Tooltip(shownMemo.Get)

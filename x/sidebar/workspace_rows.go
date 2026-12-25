@@ -20,8 +20,8 @@ type workspaceRow struct {
 	el           ui.Element
 	id           sidebarcore.NodeID
 	key          string
-	slot         *ui.Memo[*workspaceSlot]
-	data         *ui.Memo[*workspaceData]
+	slot         ui.Reader[*workspaceSlot]
+	data         ui.Reader[*workspaceData]
 	lastData     *workspaceData
 	hover, press *ui.Signal[bool]
 	offset       *ui.Animated
@@ -119,7 +119,7 @@ func (r *workspaceRow) read() *workspaceData {
 	return d
 }
 
-func (v *workspaceView) mount(key string, slot *ui.Memo[*workspaceSlot]) {
+func (v *workspaceView) mount(key string, slot ui.Reader[*workspaceSlot]) {
 	id := slot.Peek().id
 	if id.Kind == sidebarcore.NodeWorktree {
 		var restoreFocus bool
@@ -153,7 +153,7 @@ func (v *workspaceView) mount(key string, slot *ui.Memo[*workspaceSlot]) {
 	v.mountRowElement(key, id, slot, id.Kind == sidebarcore.NodeProject)
 }
 
-func (v *workspaceView) mountRowElement(key string, id sidebarcore.NodeID, slot *ui.Memo[*workspaceSlot], expandable bool) {
+func (v *workspaceView) mountRowElement(key string, id sidebarcore.NodeID, slot ui.Reader[*workspaceSlot], expandable bool) {
 	el := ui.ButtonBase().Key(key).Role(ui.RoleTreeItem).DimDisabled(false).FocusRing(false)
 	r := &workspaceRow{
 		v:      v,
@@ -166,7 +166,7 @@ func (v *workspaceView) mountRowElement(key string, id sidebarcore.NodeID, slot 
 		lifted: ui.NewSignal(false).OwnedWrite(),
 		offset: ui.NewAnimated(0, workspaceNeighborSpring),
 	}
-	r.data = ui.NewMemo(func() *workspaceData { return r.read() })
+	r.data = readers.MemoFunc(func() *workspaceData { return r.read() }, func(a, b *workspaceData) bool { return a == b })
 	v.rows[id] = r
 	ui.OnCleanup(func() {
 		if v.rows[id] == r {
@@ -433,7 +433,7 @@ func (r *workspaceRow) project(init *workspaceData) {
 func (r *workspaceRow) worktree(init *workspaceData) {
 	v := r.v
 	ui.Show(func() bool { return len(r.data.Get().wt.Sessions) > 0 }, func() {
-		chevron(func() bool { return r.data.Get().open }, v.reduced, 12, func() s.Color {
+		chevron(func() bool { return r.data.Get().open }, v.reduced, v.rtl, 12, func() s.Color {
 			d, t := r.data.Get(), v.tokens.Get()
 			if d.disabled {
 				return t.Disabled.Icon

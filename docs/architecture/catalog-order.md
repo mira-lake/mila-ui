@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 553 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 555 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -132,7 +132,7 @@ The inventory lists all 553 active forms in display order across three sidebar p
 
 ### AI 对话与执行
 
-- **AI 输入框**: `Composer-01`, `Composer-02`, `Composer-03`, `Composer-04`, `Composer-05`, `Composer-06`, `Composer-07`, `Composer-08`.
+- **AI 输入框**: `Composer-01`, `Composer-02`, `Composer-03`, `Composer-04`, `Composer-05`, `Composer-06`, `Composer-07`, `Composer-08`, `Composer-09`.
   Keep **05 WorkingBar and visible settings → 06 input orchestration → 07
   complete conversation → 08 settings overview**. The sidebar positions and
   form codes for 05 and 06 match. Each form from 01 to 06 focuses on its own
@@ -142,7 +142,7 @@ The inventory lists all 553 active forms in display order across three sidebar p
   settings come before the usage code.
 - **发送按钮**: `SendButton-01`.
 - **模型选择器**: `ModelSelector-01`, `ModelSelector-02`, `ModelSelector-03`.
-- **消息气泡**: `SpeechBubble-01`, `SpeechBubble-02`, `SpeechBubble-03`, `SpeechBubble-04`, `SpeechBubble-05`.
+- **消息气泡**: `SpeechBubble-01`, `SpeechBubble-02`, `SpeechBubble-03`, `SpeechBubble-04`, `SpeechBubble-05`, `SpeechBubble-06`.
 - **流式回复**: `MarkdownStream-01`, `MarkdownStream-02`, `MarkdownStream-03`, `MarkdownStream-04`.
 - **Turn 与章节**: `MessageNavigation-01`, `MessageNavigation-02`.
 - **AI 行内编辑**: `AIInlineEdit-01`, `AIInlineEdit-02`, `AIInlineEdit-03`, `AIInlineEdit-04`, `AIInlineEdit-05`, `AIInlineEdit-06`.

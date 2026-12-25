@@ -247,7 +247,8 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 		checkLoop.Start()
 	}
 
-	ui.Watch(func() watchAnchorEnv {
+	var nextEnv, prevEnv watchAnchorEnv
+	readers.Watch(func() bool {
 		hid := hidden.Get()
 		pDis := paintDisSig.Get()
 		pOK := probeOKSig.Get()
@@ -269,7 +270,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 				lifeAlive = life.Get()
 			}
 		}
-		return watchAnchorEnv{
+		nextEnv = watchAnchorEnv{
 			el:            el,
 			valid:         valid,
 			open:          op,
@@ -279,7 +280,10 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 			lifeAlive:     lifeAlive,
 			probeVerified: pOK || !readers.IsNil(opts.Disabled),
 		}
-	}, func(next, prev watchAnchorEnv) {
+		return nextEnv == prevEnv
+	}, func() {
+		next, prev := nextEnv, prevEnv
+		prevEnv = nextEnv
 		if !alive {
 			return
 		}
@@ -374,10 +378,46 @@ func (l *AnchorLayout) Ready() ui.Reader[bool] {
 	return l.ready
 }
 
+type staticElementReader struct{ el ui.Element }
+
+func (r staticElementReader) Get() ui.Element  { return r.el }
+func (r staticElementReader) Peek() ui.Element { return r.el }
+
+type staticRectReader struct{}
+
+func (staticRectReader) Get() ui.Rect  { return ui.Rect{} }
+func (staticRectReader) Peek() ui.Rect { return ui.Rect{} }
+
+type rectCell struct {
+	val ui.Rect
+	rev *ui.Signal[uint64]
+}
+
+func newRectCell() *rectCell {
+	return &rectCell{rev: ui.NewSignal[uint64](0)}
+}
+
+func (r *rectCell) Get() ui.Rect {
+	_ = r.rev.Get()
+	return r.val
+}
+
+func (r *rectCell) Peek() ui.Rect {
+	return r.val
+}
+
+func (r *rectCell) Set(v ui.Rect) {
+	if r.val == v {
+		return
+	}
+	r.val = v
+	r.rev.Set(r.rev.Peek() + 1)
+}
+
 // Bounds returns the source element's latest committed visual window bounds.
 func (l *AnchorLayout) Bounds() ui.Reader[ui.Rect] {
 	if l == nil || l.bounds == nil {
-		return ui.NewSignal(ui.Rect{})
+		return staticRectReader{}
 	}
 	return l.bounds
 }
@@ -388,7 +428,7 @@ func (l *AnchorLayout) Bounds() ui.Reader[ui.Rect] {
 // branch, bind it via BindAnchorLifecycle or AnchorSlot so longer-lived layout
 // watchers clear Ready and Bounds immediately upon unmount.
 func WatchAnchorLayout(source ui.Element) *AnchorLayout {
-	return WatchAnchorLayoutWith(ui.NewSignal(source), nil)
+	return WatchAnchorLayoutWith(staticElementReader{el: source}, nil)
 }
 
 type layoutSourceSnap struct {
@@ -407,7 +447,7 @@ type layoutSourceSnap struct {
 // non-nil.
 func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool]) *AnchorLayout {
 	readySig := ui.NewSignal(false)
-	boundsSig := ui.NewSignal(ui.Rect{})
+	boundsSig := newRectCell()
 	if readers.IsNil(source) {
 		return &AnchorLayout{ready: readySig, bounds: boundsSig}
 	}
@@ -469,30 +509,35 @@ func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool
 		})
 	}
 
-	ui.Watch(func() layoutSourceSnap {
+	var nextSnap, prevSnap layoutSourceSnap
+	readers.Watch(func() bool {
 		el := source.Get()
 		pDis := paintDisSig.Get()
 		pOK := probeOKSig.Get()
 		eDis := readBoolOpt(false, disabled)
 		if !el.Valid() {
-			return layoutSourceSnap{dis: pDis || eDis, probeVerified: pOK || !readers.IsNil(disabled)}
+			nextSnap = layoutSourceSnap{dis: pDis || eDis, probeVerified: pOK || !readers.IsNil(disabled)}
+		} else {
+			lifeAlive := true
+			if life := lookupAnchorLifecycle(c, el); life != nil {
+				lifeAlive = life.Get()
+			}
+			sz := el.Size().Get()
+			iv := el.InView(ui.InViewOptions{}).Get()
+			nextSnap = layoutSourceSnap{
+				el:            el,
+				valid:         true,
+				lifeAlive:     lifeAlive,
+				size:          sz,
+				inView:        iv,
+				dis:           pDis || eDis,
+				probeVerified: pOK || !readers.IsNil(disabled),
+			}
 		}
-		lifeAlive := true
-		if life := lookupAnchorLifecycle(c, el); life != nil {
-			lifeAlive = life.Get()
-		}
-		sz := el.Size().Get()
-		iv := el.InView(ui.InViewOptions{}).Get()
-		return layoutSourceSnap{
-			el:            el,
-			valid:         true,
-			lifeAlive:     lifeAlive,
-			size:          sz,
-			inView:        iv,
-			dis:           pDis || eDis,
-			probeVerified: pOK || !readers.IsNil(disabled),
-		}
-	}, func(next, _ layoutSourceSnap) {
+		return nextSnap == prevSnap
+	}, func() {
+		next := nextSnap
+		prevSnap = nextSnap
 		if !alive {
 			return
 		}

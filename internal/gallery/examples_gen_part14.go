@@ -4,6 +4,163 @@ package gallery
 
 func compiledGalleryExamplePart14(code string) (string, string, bool) {
 	switch code {
+	case "Table-02":
+		return `// Retain model.Selected, model.Sort, model.Layout, model.Hidden, model.ColumnsOpen,
+// and model.ColumnLayout on the owning model.
+items := ui.NewMemoFunc(func() []Project {
+	order := model.Sort.Get()
+	rows := slices.Clone(sourceRows)
+	if order.Column != "" {
+		slices.SortStableFunc(rows, func(a, b Project) int {
+			return compareProjects(a, b, order)
+		})
+	}
+	return rows
+}, nil)
+columns := [...]ui.TableColumn{
+	{ID: "selection", Width: 48, Fixed: true},
+	{ID: "name", Title: "Project", MinWidth: 168, Sortable: true},
+	{ID: "owner", Title: "Owner", Width: 140, Sortable: true},
+	{ID: "status", Title: "Status", Width: 96},
+	{ID: "due", Title: "Due", Width: 88, Sortable: true},
+	{ID: "score", Title: "Score", Width: 76, Align: style.End, Sortable: true},
+}
+catalog := columns[:]
+build := func(visible []ui.TableColumn) {
+	headerCell := func(_ ui.Element, col int) {
+		if visible[col].ID != "selection" {
+			return
+		}
+		all := ui.NewMemo(func() ui.CheckState {
+			rows := items.Get()
+			checked := 0
+			for _, row := range rows {
+				if model.Selected.Has(row.ID) {
+					checked++
+				}
+			}
+			if checked == 0 {
+				return ui.CheckOff
+			}
+			if checked == len(rows) {
+				return ui.CheckOn
+			}
+			return ui.CheckMixed
+		})
+		allState := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
+		ui.Watch(all.Get, func(v, _ ui.CheckState) { allState.Set(v) })
+		checkbox.TriState(allState, checkbox.Options{
+			Label:     prop.Str("Select all projects"),
+			HideLabel: true,
+		}).Disabled(func() bool { return len(items.Get()) == 0 }).Style(style.Height(28)).OnClick(func() {
+			on := all.Peek() != ui.CheckOn
+			for _, row := range items.Peek() {
+				model.Selected.Set(row.ID, on)
+			}
+		})
+	}
+	table.Table(items.Get, func(row Project) string { return row.ID }, visible, func(row Project, col int) {
+		if visible[col].ID == "selection" {
+			checked := ui.NewMemo(func() ui.CheckState {
+				if model.Selected.Has(row.ID) {
+					return ui.CheckOn
+				}
+				return ui.CheckOff
+			})
+			rowState := ui.NewSignal(ui.Untrack(checked.Get)).OwnedWrite()
+			ui.Watch(checked.Get, func(v, _ ui.CheckState) { rowState.Set(v) })
+			checkbox.TriState(rowState, checkbox.Options{
+				Label:     prop.Str("Select " + row.Name),
+				HideLabel: true,
+			}).OnClick(func() { model.Selected.Toggle(row.ID) })
+			return
+		}
+		renderProjectCellByID(row, visible[col].ID)
+	}, table.Options{
+		HeaderCell:      headerCell,
+		Sort:            model.Sort,
+		Layout:          model.Layout,
+		Label:           prop.Str("Project health"),
+		SubtleSelection: prop.True,
+	}).RowLabel(func(row Project) string { return row.Name }).SelectMany(model.Selected).KeepOffset(true).Style(style.Height(336))
+}
+
+checked := make(map[string]*ui.Signal[bool], len(catalog))
+menuItems := make([]menu.Entry, 0, len(catalog))
+for _, col := range catalog {
+	id := col.ID
+	on := ui.NewSignal(!model.Hidden.PeekHas(id))
+	ui.Watch(func() bool { return model.Hidden.Has(id) }, func(hide, _ bool) { on.Set(!hide) })
+	checked[id] = on
+	required := id == "selection" || id == "name"
+	label, description := col.Title, ""
+	if id == "selection" {
+		label = "Row selection"
+	}
+	if required {
+		description = "Required, always visible"
+	}
+	menuItems = append(menuItems, menu.Entry{
+		ID: id, Label: label, Description: description,
+		Checked: on, Disabled: required, KeepOpen: true,
+	})
+}
+menu.DropdownMenu(model.ColumnsOpen, []menu.MenuGroup{
+	{ID: "fields", Items: menuItems},
+	{ID: "defaults", Items: []menu.Entry{{
+		ID: "restore-default-columns", Label: "Restore default visible columns", KeepOpen: true,
+	}}},
+}, menu.Options{
+	Label:     prop.Str("Columns"),
+	Placement: menu.BelowEnd,
+	Trigger:   button.Options{Style: button.Style{Size: button.Small}},
+	OnAction: func(id string) {
+		if id == "restore-default-columns" {
+			model.Hidden.Clear()
+		} else if id != "selection" && id != "name" {
+			model.Hidden.Set(id, !checked[id].Peek())
+		}
+	},
+})
+ui.Show(func() bool { return model.Sort.Get().Column != "" }, func() {
+	ui.Text(func() string {
+		order := model.Sort.Get()
+		label := order.Column
+		for _, col := range catalog {
+			if col.ID == order.Column {
+				label = col.Title
+			}
+		}
+		direction := "Ascending"
+		if order.Descending {
+			direction = "Descending"
+		}
+		if model.Hidden.Has(order.Column) {
+			label += " (hidden)"
+		}
+		return "Sorted by " + label + " · " + direction
+	}).Role(ui.RoleStatus)
+})
+ui.WatchFunc(model.Layout.Get, func(next, _ ui.TableLayout) {
+	model.ColumnLayout.Project(&next, catalog, nil)
+	model.Layout.Set(next)
+}, ui.TableLayout.Equal)
+ui.DynamicOn(func() [len(columns)]bool {
+	var mask [len(columns)]bool
+	for i, col := range catalog {
+		mask[i] = model.Hidden.Has(col.ID)
+	}
+	return mask
+}, func(mask [len(columns)]bool) {
+	omit := map[string]bool{}
+	for i, hide := range mask {
+		if hide {
+			omit[catalog[i].ID] = true
+		}
+	}
+	current := model.Layout.Peek()
+	build(model.ColumnLayout.Project(&current, catalog, omit))
+})`, "examples/table/table.go", true
 	case "Table-03":
 		return `// Initialize model.Sort with ui.NewSignal(ui.SortOrder{Column: "hours", Descending: true})
 // and model.EntranceKey with ui.NewSignal("initial") (set a new key to replay entrance).
@@ -107,31 +264,115 @@ table.Table(items.Get, func(row ModelRow) string { return row.ID }, columns, fun
 			EntranceKey: model.EntranceKey.Get,
 		})
 	case "cost":
-		cell := ui.Row().Style(style.Width(style.Fill), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
+		c := ui.Current()
+		cell := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
 		valid := validMetric(row.CostUSD, row.CostKnown)
 		p := table.ValueBarEntranceProgress(cell, table.ValueBarEntranceOptions{
 			RowIndex:    positions.Peek()[row.ID],
 			EntranceKey: model.EntranceKey.Get,
 			Static:      !valid || row.CostUSD <= 0,
 		})
-		if !valid {
-			cell.Children(func() { ui.Text("—").Style(style.TextColor(style.Palette.TextMuted)) })
+		if !valid || row.CostUSD == 0 {
+			cell.Children(func() {
+				if valid {
+					ui.Text("$0.00").Style(style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }), style.SingleLine(true))
+				} else {
+					ui.Text("—").Style(style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tok.Get().Text.Muted }), style.SingleLine(true))
+				}
+			})
 			return
 		}
 		cell.Label(fmt.Sprintf("$%.2f", row.CostUSD))
-		rtl := ui.NewMemo(func() bool { return ui.Current().Direction() == ui.RightToLeft })
-		ui.Watch(p.Get, func(_, _ float32) { cell.Repaint() })
-		cell.Draw(func(painter *ui.Painter, r ui.Rect) {
-			text := fmt.Sprintf("$%.2f", row.CostUSD*float64(p.Peek()))
-			palette := theme.TokensPtrFor(painter.Theme())
-			attrs := style.Of(style.FontFeatures("tnum"), style.FontSize(palette.Typography.Body), style.SingleLine(true))
-			shape := painter.ShapeText(text, attrs, r.W)
-			x := r.X + r.W - shape.Width
-			if rtl.Peek() {
-				x = r.X
-				shape = ui.ShapeRichTextWith([]ui.Span{{Text: text}}, attrs, ui.TextShape{Width: r.W, RTL: true})
+		dir := ui.NewMemo(func() ui.Direction {
+			d := c.Direction()
+			if cell.Valid() {
+				cell.Children(func() { d = ui.Untrack(c.Direction) })
 			}
-			painter.Text(shape, x, r.Y+(r.H-shape.Height)/2, palette.Text.Secondary)
+			return d
+		})
+		type costShapeKey struct {
+			text    string
+			font    string
+			size    float32
+			locale  string
+			textGen uint64
+		}
+		type costState struct {
+			shape costShapeKey
+			color style.Color
+			rtl   bool
+		}
+		var (
+			shapedKey costShapeKey
+			layout    *ui.TextLayout
+			color     style.Color
+			isRTL     bool
+			ready     bool
+		)
+		ui.OnCleanup(func() {
+			layout = nil
+		})
+		ui.Watch(func() costState {
+			t := tok.Get()
+			font := ""
+			if t.Native != nil {
+				font = t.Native.Font
+			}
+			locale := c.Locale()
+			var textGen uint64
+			if sys := c.TextSystem(); sys != nil {
+				textGen = sys.Generation()
+			}
+			col := t.Text.Secondary
+			if t.Native != nil && col.Themed() {
+				col = t.Native.Resolve(col)
+			}
+			return costState{
+				shape: costShapeKey{
+					text:    fmt.Sprintf("$%.2f", row.CostUSD*float64(p.Get())),
+					font:    font,
+					size:    t.Typography.Body,
+					locale:  locale,
+					textGen: textGen,
+				},
+				color: col,
+				rtl:   dir.Get() == ui.RightToLeft,
+			}
+		}, func(next, _ costState) {
+			if layout == nil || shapedKey != next.shape {
+				attrs := style.Of(style.FontFeatures("tnum"), style.FontSize(next.shape.size), style.SingleLine(true))
+				if next.shape.font != "" {
+					attrs = style.Of(style.Font(next.shape.font), attrs)
+				}
+				layout = c.ShapeText(next.shape.text, attrs, 0)
+				shapedKey = next.shape
+			}
+			color = next.color
+			isRTL = next.rtl
+			if !ready {
+				ready = true
+				return
+			}
+			if cell.Valid() {
+				cell.Repaint()
+			}
+		})
+		cell.Draw(func(painter *ui.Painter, r ui.Rect) {
+			if layout == nil || r.W <= 0 || r.H <= 0 {
+				return
+			}
+			x := r.X + max(float32(0), r.W-layout.Width)
+			if isRTL {
+				x = r.X
+			}
+			y := r.Y + (r.H-layout.Height)/2
+			if layout.Width > r.W {
+				painter.Clip(r, 0, func() {
+					painter.Text(layout, x, y, color)
+				})
+				return
+			}
+			painter.Text(layout, x, y, color)
 		})
 	}
 }, table.Options{
@@ -649,248 +890,6 @@ ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Chi
 		OnSubmit: submitFeedback,
 	})
 })`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-05":
-		return `// Outside View: add overlapping annotation.Range entries with model.Notes.Add.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Overlapping notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-06":
-		return `// Retain model.Current (*ui.Signal[*annotation.Document]) and model.Notes on the window model.
-// Replacing model.Current with a newer revision disables stale feedback submission.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-	button.Button("Load next revision", button.Options{
-		Style: button.Style{Size: button.Small, Variant: button.Neutral},
-	}).OnClick(func() {
-		model.Current.Set(model.NextDocument)
-	})
-	annotation.Reader(&model.Notes, model.Current.Get, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Versioned document"),
-	})
-	annotation.Review(&model.Notes, model.Current.Get, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextArea-01":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-textarea.TextArea(model.Value, textarea.Options{
-	Label:       prop.Str("Body text"),
-	Placeholder: prop.Str("Write release notes…"),
-	MinLines:    4,
-	MaxLines:    4,
-})`, "examples/input/textarea.go", true
-	case "TextArea-02":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-textarea.TextArea(model.Value, textarea.Options{
-	Label:       prop.Str("Body text"),
-	Placeholder: prop.Str("Write release notes…"),
-	MinLines:    3,
-	MaxLines:    8,
-})`, "examples/input/textarea.go", true
-	case "TextDiff-01":
-		return `// Compare when inputs change outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(
-		"The new dashboard is ready. We plan to enable it for all workspaces tomorrow.",
-		"The new dashboard is ready. We plan to enable it for a few workspaces next week.",
-		textdiff.Words,
-	)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-textdiff.View(model.Comparison, textdiff.Options{
-	Description: prop.Str("Text comparison"),
-	FontSize:    16,
-	Display:     textdiff.Combined,
-})`, "examples/textdiff/textdiff.go", true
-	case "TextDiff-02":
-		return `// Compare when inputs change outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(
-		"Hello world! cafe\u0301 (NFD: U+0065 U+0301) 👨\u200d👩\u200d👧\u200d👦 🇨🇳 👍🏽",
-		"Hello worlds! café (NFC: U+00E9) 👩\u200d👩\u200d👧\u200d👦 🇬🇧 👍🏻",
-		textdiff.Characters,
-	)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-textdiff.View(model.Comparison, textdiff.Options{
-	Description: prop.Str("Text comparison"),
-	FontSize:    16,
-	Display:     textdiff.Combined,
-})`, "examples/textdiff/textdiff.go", true
-	case "TextDiff-03":
-		return `// Compare when inputs change outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(
-		"Release notes\n\nThe new dashboard is ready.\nWe will enable it for all workspaces tomorrow.\n\nPlease contact Support with questions.",
-		"Release notes\n\nThe new dashboard is ready.\nWe will enable it for a few workspaces next week.\n\nPlease contact Support with questions. Thank you!",
-		textdiff.Words,
-	)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-textdiff.View(model.Comparison, textdiff.Options{
-	Description: prop.Str("Text comparison"),
-	FontSize:    16,
-	Display:     textdiff.Combined,
-})`, "examples/textdiff/textdiff.go", true
-	case "TextDiff-04":
-		return `// Compare when inputs change outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(
-		"  First line\r\n\tSecond line  \r\n",
-		" First line\n\tSecond line\n",
-		textdiff.Words,
-	)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-textdiff.View(model.Comparison, textdiff.Options{
-	Description: prop.Str("Text comparison"),
-	FontSize:    16,
-	Display:     textdiff.Combined,
-})`, "examples/textdiff/textdiff.go", true
-	case "TextDiff-05":
-		return `// Compare when inputs change outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(
-		"The same source text.",
-		"The same source text.",
-		textdiff.Words,
-	)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-textdiff.View(model.Comparison, textdiff.Options{
-	Description: prop.Str("Text comparison"),
-	FontSize:    16,
-	Display:     textdiff.Combined,
-})`, "examples/textdiff/textdiff.go", true
-	case "TextDiff-06":
-		return `// Compare large inputs once outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(original, replacement, textdiff.Words)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight)).Children(func() {
-	textdiff.View(model.Comparison, textdiff.Options{
-		Description: prop.Str("Text comparison"),
-		FontSize:    16,
-		Display:     textdiff.Combined,
-	})
-	if model.Comparison.Coarse() {
-		ui.Text("Showing coarse comparison for large input.").Style(
-			theme.TextRoleStyle(theme.TextCaption),
-			style.TextColor(style.Palette.TextMuted),
-		)
-	}
-})`, "examples/textdiff/textdiff.go", true
-	case "TextMotion-01":
-		return `// Pass the replay counter signal getter as the key.
-motion.BlurOutUp("Calm motion, anchored in clarity", motion.BlurOutUpOptions{
-	Key:  func() any { return model.ReplayCount.Get() },
-	Mode: motion.BlurOutUpStaggered,
-}).Style(style.FontSize(22), style.FontWeight(600), style.TextColor(style.Palette.Text))
-
-// Busy status shimmer across English and short CJK phrases.
-motion.TextShimmer("Thinking…", motion.TextShimmerOptions{
-	Active:         model.Busy.Get,
-	Period:         motion.ShimmerPeriodDefault,
-	BaseColor:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
-	HighlightColor: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
-	FontSize:       14,
-	SingleLine:     true,
-}).Role(ui.RoleStatus).Busy(model.Busy)
-
-// Bind model.StatusLabel to the current status signal.
-motion.TextSwap(model.StatusLabel, motion.TextSwapOptions{
-	Direction: motion.TextSwapUp,
-	Color:     func() style.Color { return style.Palette.Text },
-}).Style(style.FontSize(13))
-
-// Use model.Count.Set(next) to roll from the displayed value in either direction.
-motion.NumericText(
-	func() string { return strconv.Itoa(model.Count.Get()) },
-	func() float64 { return float64(model.Count.Get()) },
-	motion.NumericOptions{Tempo: motion.NumericMetric},
-).Style(style.FontSize(24), style.FontWeight(600))`, "examples/motion/motion.go", true
-	case "ThreadInfo-01":
-		return `// Retain state.Overview per panel and publish host snapshots through data.
-threadpanel.Overview(&state.Overview, data, threadpanel.OverviewOptions{
-	FitViewport:     true,
-	OnOpenSession:   openSession,
-	OnOpenGit:       openGitPanel,
-	OnOpenChanges:   openChangesPanel,
-	OnOpenArtifacts: openArtifactsPanel,
-}).Key("thread-overview").Style(style.MaxWidth(420))`, "examples/threadinfo/threadinfo.go", true
-	case "ThreadInfo-02":
-		return `// Retain state.Git per panel and call Reset on cleanup.
-ui.OnCleanup(state.Git.Reset)
-threadpanel.GitPanel(&state.Git, data, threadpanel.GitOptions{
-	Width:        360,
-	OnSelectBase: selectBase,
-	ValidateCommitMessage: func(message string) string {
-		if strings.TrimSpace(message) == "" {
-			return "Enter a commit message first"
-		}
-		return ""
-	},
-	OnPrimaryAction:         runGitAction,
-	OnSecondaryAction:       runSecondaryAction,
-	OnGenerateCommitMessage: generateMessage,
-	OnToggleCommitFile:      toggleCommitFile,
-	OnMenuAction:            runMenuAction,
-	OnOpenChanges:           openChangesPanel,
-	OnSelectCommit:          selectCommit,
-	OnOpenCommitFile:        openCommitFile,
-	OnOpenCommitDiff:        openCommitDiff,
-}).Key("thread-git").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
-	case "ThreadInfo-03":
-		return `// Retain state.Changes per panel and publish revision-stamped snapshots through data.
-changespanel.Panel(&state.Changes, data, changespanel.Options{
-	Width:             360,
-	Prefs:             &prefs.Changes,
-	OnPrefsChange:     saveChangesPrefs,
-	OnScopeChange:     setScope,
-	OnSelectFile:      selectFile,
-	OnStageFile:       stageFile,
-	OnUnstageFile:     unstageFile,
-	OnRevertFile:      confirmRevert,
-	OnViewedChange:    markViewed,
-	OnAttachToChat:    attachSelection,
-	OnAddNote:         addNote,
-	OnSendNoteNow:     sendNote,
-	OnDeleteNote:      deleteNote,
-	OnSendNotes:       sendNotesToChat,
-	OnOpenInWorkspace: openFile,
-	OnOpenExternal:    revealFile,
-}).Key("thread-changes").Style(style.Width(360))`, "examples/changespanel/changespanel.go", true
 	}
 	return "", "", false
 }

@@ -73,9 +73,13 @@ func (card *detail) sweep(root ui.Element) {
 			p.Clip(box, tok.Radius.Panel, func() {
 				width := r.W * 0.38
 				bar := ui.Rect{X: r.X - width + (r.W+width)*prog, Y: r.Y, W: width, H: r.H}
-				p.FillGradient(bar, ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
-					{At: 0, Color: s.Transparent}, {At: 0.5, Color: ink}, {At: 1, Color: s.Transparent},
-				}}, 1)
+				clear := paintutil.TransparentOf(ink)
+				stops := [3]ui.GradientStop{
+					{At: 0, Color: clear},
+					{At: 0.5, Color: ink},
+					{At: 1, Color: clear},
+				}
+				p.FillGradient(bar, ui.LinearGradient{Angle: 90, Stops: stops[:]}, 1)
 			})
 		})
 	})
@@ -83,6 +87,7 @@ func (card *detail) sweep(root ui.Element) {
 
 func (card *detail) refreshButton() {
 	busy := func() bool { return card.pool.Get().Refreshing }
+	interactive := card.onRefresh != nil
 	label := i18n.Live(card.c, "quotaPoolRefreshDetail")
 	btn := button.Button(label, button.Options{
 		Icon: func() *ui.SVG {
@@ -91,13 +96,20 @@ func (card *detail) refreshButton() {
 			}
 			return icons.RefreshCw()
 		},
-		Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
+		Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true, NoTabStop: !interactive},
 	}).Key("quotapool-card-refresh").KeepFocus().Busy(busy)
-	card.tooltip(btn, label)
-	btn.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+	if interactive {
+		card.tooltip(btn, label)
+	} else {
+		btn.Tooltip("").Style(s.Cursor(s.CursorDefault))
+	}
+	btn.Style(tokensStyle(card.host.tokens, func(tok *theme.Tokens) s.Attr {
+		if !interactive {
+			return s.Of(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.TextColor(tok.Text.Muted))
+		}
 		return s.Of(tok.Recipes.MutedAction, s.Pressed(s.TextColor(tok.Text.Primary)))
 	}))
-	if card.onRefresh != nil {
+	if interactive {
 		bindAction(btn, func() cardAction { return card.owner() }, func() bool { return card.available() }, func(bool) {
 			card.onRefresh()
 		})

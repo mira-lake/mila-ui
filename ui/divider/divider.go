@@ -110,60 +110,42 @@ func filledDividerSurfaceAttr(t *theme.Tokens, hairline bool) s.Attr {
 
 func dividerRowAttr(variant Variant, t *theme.Tokens, hairline, populated bool) s.Attr {
 	edge := dividerEdgeColor(t, hairline)
-	if !populated {
-		switch variant {
-		case Double:
-			return s.Of(
-				s.Height(8),
-				s.Padding(0),
-				s.Background(s.Transparent),
-				s.Radius(0),
-				s.BorderWidth(theme.BorderWidthBase, 0),
-				s.BorderColor(edge),
-			)
-		case Filled:
-			return s.Of(
-				s.Height(8),
-				s.Padding(0),
-				filledDividerSurfaceAttr(t, hairline),
-			)
-		default:
-			return s.Of(
-				s.Height(theme.BorderWidthBase),
-				s.Padding(0),
-				s.Background(edge),
-				s.Radius(0),
-				s.BorderWidth(0),
-				s.BorderColor(s.Transparent),
-			)
+	var sizeAttr, padAttr s.Attr
+	if populated {
+		if variant == Single {
+			sizeAttr = s.MinHeight(24)
+			padAttr = s.Padding(0)
+		} else {
+			sizeAttr = s.MinHeight(32)
+			padAttr = s.Padding(theme.SpaceInline, 0)
+		}
+	} else {
+		padAttr = s.Padding(0)
+		if variant == Single {
+			sizeAttr = s.Height(theme.BorderWidthBase)
+		} else {
+			sizeAttr = s.Height(8)
 		}
 	}
-	switch variant {
-	case Double:
-		return s.Of(
-			s.MinHeight(32),
-			s.Padding(theme.SpaceInline, 0),
-			s.Background(s.Transparent),
-			s.Radius(0),
-			s.BorderWidth(theme.BorderWidthBase, 0),
-			s.BorderColor(edge),
-		)
-	case Filled:
-		return s.Of(
-			s.MinHeight(32),
-			s.Padding(theme.SpaceInline, 0),
-			filledDividerSurfaceAttr(t, hairline),
-		)
-	default:
-		return s.Of(
-			s.MinHeight(24),
-			s.Padding(0),
-			s.Background(s.Transparent),
-			s.Radius(0),
-			s.BorderWidth(0),
-			s.BorderColor(s.Transparent),
-		)
+	if variant == Filled {
+		return s.Of(sizeAttr, padAttr, filledDividerSurfaceAttr(t, hairline))
 	}
+	bg, bc := s.Transparent, s.Transparent
+	bwAttr := s.BorderWidth(0)
+	if variant == Double {
+		bwAttr = s.BorderWidth(theme.BorderWidthBase, 0)
+		bc = edge
+	} else if !populated {
+		bg = edge
+	}
+	return s.Of(
+		sizeAttr,
+		padAttr,
+		s.Background(bg),
+		s.Radius(0),
+		bwAttr,
+		s.BorderColor(bc),
+	)
 }
 
 func finitePositiveLength(v float32) bool {

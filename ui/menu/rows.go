@@ -55,7 +55,7 @@ type rowOrder struct {
 // collision must never transfer a mounted action to another target.
 func mountRows(order func() []rowSlot, build func(rowSlot)) {
 	var previous *rowOrder
-	rows := ui.NewMemoFunc(func() *rowOrder {
+	rows := readers.MemoFunc(func() *rowOrder {
 		list := order()
 		next := &rowOrder{keys: make([]string, len(list)), slots: make(map[string]rowSlot, len(list))}
 		for i, sl := range list {

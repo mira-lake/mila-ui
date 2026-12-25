@@ -13,6 +13,11 @@ metadata and independent actions underneath. The gallery places it under
 - `SpeechBubble-05`: inline message tags (`/command`, `$skill`, `@file`/`@dir`,
   and attachment anchors) with hover details, optional click callbacks, narrow
   truncation, queued state and long-message folding.
+- `SpeechBubble-06`: `speechbubble.TagVerbatim` protected literal chips (with
+  reactive `InlineTagsReader` for UTF-8 byte-offset changes across languages)
+  paired with `speechbubble.TranslationToggle` for unified two-state
+  translated/original switching alongside `sessioncanvas.TranslationToggle` and
+  `sessioncanvas.Reply`.
 
 
 ## Placement and appearance

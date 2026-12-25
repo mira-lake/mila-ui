@@ -64,52 +64,76 @@ func sidebarBadgeOptions(v badge.Item) badge.Options {
 	}
 }
 
-func renderNavigationBadges(n *SidebarNode, tok *theme.Tokens, selected, rowDisabled, black bool) {
-
-	if n.Icon == nil && n.IconBadge != nil {
-		bo := *n.IconBadge
-		bo.Size = badge.Small
-		bo.Decorative = true
-		bo.NoCutout = true
-
-		badge.Count(bo.Count, sidebarBadgeOptions(bo)).Disabled(rowDisabled)
+func (v *navView) mountNavigationBadges(item func() navItem) {
+	mountInlineBadge := func(read func() *badge.Item) {
+		ui.Show(func() bool { return read() != nil }, func() {
+			ui.Dynamic(func() {
+				it := item()
+				src := read()
+				if src == nil {
+					return
+				}
+				bo := *src
+				bo.Size = badge.Small
+				bo.Decorative = true
+				bo.NoCutout = true
+				badge.Count(bo.Count, sidebarBadgeOptions(bo)).Disabled(it.disabled || v.disReader.Get())
+			})
+		})
 	}
-	if n.TrailingBadge != nil {
-		bo := *n.TrailingBadge
-		bo.Size = badge.Small
-		bo.Decorative = true
-		bo.NoCutout = true
+	mountInlineBadge(func() *badge.Item {
+		n := item().node()
+		if n.Icon != nil {
+			return nil
+		}
+		return n.IconBadge
+	})
+	mountInlineBadge(func() *badge.Item { return item().node().TrailingBadge })
 
-		badge.Count(bo.Count, sidebarBadgeOptions(bo)).Disabled(rowDisabled)
-	}
-	if n.Badge != "" {
-		badgeColor := tok.Text.Muted
-		if selected {
-			badgeColor = tok.Text.Secondary
-		}
-		if rowDisabled {
-			badgeColor = tok.Disabled.Text
-		}
-		ui.Text(n.Badge).Style(s.FontSize(tok.Typography.Caption-0.5), s.FontFeatures("tnum"), s.TextColor(badgeColor), s.NoShrink(true)).AccessHidden(true)
-	}
-	if n.Status != "" {
-		tone := tok.TintTone(tok.Accent.Blue, theme.Tint{})
-		opts := tag.Options{
-			Tone:       func() tag.Tone { return tag.Neutral },
-			Size:       tag.Micro,
-			Borderless: !black,
-		}
-		statusBg := tone.Surface
-		if black {
-			statusBg = tok.Surface.Canvas
-		} else {
-			mark := tone.Mark
-			opts.Color = func() s.Color { return mark }
-		}
-		chip := tag.Tag(n.Status, opts).Disabled(rowDisabled).Style(s.Height(18), s.Padding(0, 6), s.Justify(s.Center), s.Background(statusBg)).AccessHidden(true)
-		if black {
-			chip.Style(s.BorderWidth(1), s.BorderColor(tok.Border.Subtle))
-		}
-	}
+	ui.Show(func() bool { return item().node().Badge != "" }, func() {
+		ui.Text(func() string { return item().node().Badge }).Style(
+			s.FontSize(func() float32 { return v.tokens.Get().Typography.Caption - 0.5 }),
+			s.FontFeatures("tnum"),
+			s.TextColor(func() s.Color {
+				it, tok := item(), v.tokens.Get()
+				if it.disabled || v.disReader.Get() {
+					return tok.Disabled.Text
+				}
+				if it.selected {
+					return tok.Text.Secondary
+				}
+				return tok.Text.Muted
+			}),
+			s.NoShrink(true),
+		).AccessHidden(true)
+	})
 
+	ui.Show(func() bool { return item().node().Status != "" }, func() {
+		ui.Dynamic(func() {
+			it, tok := item(), v.tokens.Get()
+			n := it.node()
+			if n.Status == "" {
+				return
+			}
+			rowDisabled := it.disabled || v.disReader.Get()
+			black := tok.Traits.StrokeElevation
+			tone := tok.TintTone(tok.Accent.Blue, theme.Tint{})
+			opts := tag.Options{
+				Tone:       func() tag.Tone { return tag.Neutral },
+				Size:       tag.Micro,
+				Borderless: !black,
+			}
+			statusBg := tone.Surface
+			if black {
+				statusBg = tok.Surface.Canvas
+			} else {
+				mark := tone.Mark
+				opts.Color = func() s.Color { return mark }
+			}
+			chip := tag.Tag(n.Status, opts).Disabled(rowDisabled).Style(s.Height(18), s.Padding(0, 6), s.Justify(s.Center), s.Background(statusBg)).AccessHidden(true)
+			if black {
+				chip.Style(s.BorderWidth(1), s.BorderColor(tok.Border.Subtle))
+			}
+		})
+	})
 }

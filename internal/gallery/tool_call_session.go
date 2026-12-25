@@ -308,7 +308,7 @@ func (entry *sessionEntry) header(locale string) toolcall.Options {
 	if elapsed >= 100*time.Millisecond {
 		elapsedText = toolCallElapsed(elapsed)
 	} else if elapsed > 0 {
-		elapsedText = "<0.1 s"
+		elapsedText = "<0.1s"
 	}
 	switch i.Type {
 	case "CommandExecution":

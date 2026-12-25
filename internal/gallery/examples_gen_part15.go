@@ -4,6 +4,248 @@ package gallery
 
 func compiledGalleryExamplePart15(code string) (string, string, bool) {
 	switch code {
+	case "TextAnnotation-05":
+		return `// Outside View: add overlapping annotation.Range entries with model.Notes.Add.
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
+	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
+		Embedded: false,
+		Label:    prop.Str("Overlapping notes"),
+	})
+	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
+		OnSubmit: submitFeedback,
+	})
+})`, "examples/annotation/annotation.go", true
+	case "TextAnnotation-06":
+		return `// Retain model.Current (*ui.Signal[*annotation.Document]) and model.Notes on the window model.
+// Replacing model.Current with a newer revision disables stale feedback submission.
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+	button.Button("Load next revision", button.Options{
+		Style: button.Style{Size: button.Small, Variant: button.Neutral},
+	}).OnClick(func() {
+		model.Current.Set(model.NextDocument)
+	})
+	annotation.Reader(&model.Notes, model.Current.Get, annotation.ReaderOptions{
+		Embedded: false,
+		Label:    prop.Str("Versioned document"),
+	})
+	annotation.Review(&model.Notes, model.Current.Get, annotation.ReviewOptions{
+		OnSubmit: submitFeedback,
+	})
+})`, "examples/annotation/annotation.go", true
+	case "TextArea-01":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+textarea.TextArea(model.Value, textarea.Options{
+	Label:       prop.Str("Body text"),
+	Placeholder: prop.Str("Write release notes…"),
+	MinLines:    4,
+	MaxLines:    4,
+})`, "examples/input/textarea.go", true
+	case "TextArea-02":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+textarea.TextArea(model.Value, textarea.Options{
+	Label:       prop.Str("Body text"),
+	Placeholder: prop.Str("Write release notes…"),
+	MinLines:    3,
+	MaxLines:    8,
+})`, "examples/input/textarea.go", true
+	case "TextDiff-01":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"The new dashboard is ready. We plan to enable it for all workspaces tomorrow.",
+		"The new dashboard is ready. We plan to enable it for a few workspaces next week.",
+		textdiff.Words,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-02":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"Hello world! cafe\u0301 (NFD: U+0065 U+0301) 👨\u200d👩\u200d👧\u200d👦 🇨🇳 👍🏽",
+		"Hello worlds! café (NFC: U+00E9) 👩\u200d👩\u200d👧\u200d👦 🇬🇧 👍🏻",
+		textdiff.Characters,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-03":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"Release notes\n\nThe new dashboard is ready.\nWe will enable it for all workspaces tomorrow.\n\nPlease contact Support with questions.",
+		"Release notes\n\nThe new dashboard is ready.\nWe will enable it for a few workspaces next week.\n\nPlease contact Support with questions. Thank you!",
+		textdiff.Words,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-04":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"  First line\r\n\tSecond line  \r\n",
+		" First line\n\tSecond line\n",
+		textdiff.Words,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-05":
+		return `// Compare when inputs change outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(
+		"The same source text.",
+		"The same source text.",
+		textdiff.Words,
+	)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+textdiff.View(model.Comparison, textdiff.Options{
+	Description: prop.Str("Text comparison"),
+	FontSize:    16,
+	Display:     textdiff.Combined,
+})`, "examples/textdiff/textdiff.go", true
+	case "TextDiff-06":
+		return `// Compare large inputs once outside View, and retain model.Comparison.
+if model.Comparison == nil {
+	comparison, err := textdiff.Compare(original, replacement, textdiff.Words)
+	if err != nil {
+		ui.Text(err.Error()).Role(ui.RoleAlert)
+		return
+	}
+	model.Comparison = comparison
+}
+ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight)).Children(func() {
+	textdiff.View(model.Comparison, textdiff.Options{
+		Description: prop.Str("Text comparison"),
+		FontSize:    16,
+		Display:     textdiff.Combined,
+	})
+	if model.Comparison.Coarse() {
+		ui.Text("Showing coarse comparison for large input.").Style(
+			theme.TextRoleStyle(theme.TextCaption),
+			style.TextColor(style.Palette.TextMuted),
+		)
+	}
+})`, "examples/textdiff/textdiff.go", true
+	case "TextMotion-01":
+		return `// Pass the replay counter signal getter as the key.
+motion.BlurOutUp("Calm motion, anchored in clarity", motion.BlurOutUpOptions{
+	Key:  func() any { return model.ReplayCount.Get() },
+	Mode: motion.BlurOutUpStaggered,
+}).Style(style.FontSize(22), style.FontWeight(600), style.TextColor(style.Palette.Text))
+
+// Busy status shimmer across English and short CJK phrases.
+motion.TextShimmer("Thinking…", motion.TextShimmerOptions{
+	Active:         model.Busy.Get,
+	Period:         motion.ShimmerPeriodDefault,
+	BaseColor:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
+	HighlightColor: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
+	FontSize:       14,
+	SingleLine:     true,
+}).Role(ui.RoleStatus).Busy(model.Busy)
+
+// Bind model.StatusLabel to the current status signal.
+motion.TextSwap(model.StatusLabel, motion.TextSwapOptions{
+	Direction: motion.TextSwapUp,
+	Color:     func() style.Color { return style.Palette.Text },
+}).Style(style.FontSize(13))
+
+// Use model.Count.Set(next) to roll from the displayed value in either direction.
+motion.NumericText(
+	func() string { return strconv.Itoa(model.Count.Get()) },
+	func() float64 { return float64(model.Count.Get()) },
+	motion.NumericOptions{Tempo: motion.NumericMetric},
+).Style(style.FontSize(24), style.FontWeight(600))`, "examples/motion/motion.go", true
+	case "ThreadInfo-01":
+		return `// Retain state.Overview per panel and publish host snapshots through data.
+threadpanel.Overview(&state.Overview, data, threadpanel.OverviewOptions{
+	FitViewport:     true,
+	OnOpenSession:   openSession,
+	OnOpenGit:       openGitPanel,
+	OnOpenChanges:   openChangesPanel,
+	OnOpenArtifacts: openArtifactsPanel,
+}).Key("thread-overview").Style(style.MaxWidth(420))`, "examples/threadinfo/threadinfo.go", true
+	case "ThreadInfo-02":
+		return `// Retain state.Git per panel and call Reset on cleanup.
+ui.OnCleanup(state.Git.Reset)
+threadpanel.GitPanel(&state.Git, data, threadpanel.GitOptions{
+	Width:        360,
+	OnSelectBase: selectBase,
+	ValidateCommitMessage: func(message string) string {
+		if strings.TrimSpace(message) == "" {
+			return "Enter a commit message first"
+		}
+		return ""
+	},
+	OnPrimaryAction:         runGitAction,
+	OnSecondaryAction:       runSecondaryAction,
+	OnGenerateCommitMessage: generateMessage,
+	OnToggleCommitFile:      toggleCommitFile,
+	OnMenuAction:            runMenuAction,
+	OnOpenChanges:           openChangesPanel,
+	OnSelectCommit:          selectCommit,
+	OnOpenCommitFile:        openCommitFile,
+	OnOpenCommitDiff:        openCommitDiff,
+}).Key("thread-git").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
+	case "ThreadInfo-03":
+		return `// Retain state.Changes per panel and publish revision-stamped snapshots through data.
+changespanel.Panel(&state.Changes, data, changespanel.Options{
+	Width:             360,
+	Prefs:             &prefs.Changes,
+	OnPrefsChange:     saveChangesPrefs,
+	OnScopeChange:     setScope,
+	OnSelectFile:      selectFile,
+	OnStageFile:       stageFile,
+	OnUnstageFile:     unstageFile,
+	OnRevertFile:      confirmRevert,
+	OnViewedChange:    markViewed,
+	OnAttachToChat:    attachSelection,
+	OnAddNote:         addNote,
+	OnSendNoteNow:     sendNote,
+	OnDeleteNote:      deleteNote,
+	OnSendNotes:       sendNotesToChat,
+	OnOpenInWorkspace: openFile,
+	OnOpenExternal:    revealFile,
+}).Key("thread-changes").Style(style.Width(360))`, "examples/changespanel/changespanel.go", true
 	case "ThreadInfo-04":
 		return `// Retain state.Artifacts per panel and call Reset on cleanup.
 ui.OnCleanup(state.Artifacts.Reset)
@@ -100,61 +342,47 @@ list.List(&model.List, items, list.Options{
 	OnActivate:       model.Activated.Set,
 }).Style(style.MaxWidth(380))`, "examples/list/list.go", true
 	case "Timer-01":
-		return `ui.Row().Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-	timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-		Label:   prop.Str("Elapsed time"),
-		Format:  timer.Decimal,
-		Variant: timer.Soft,
-		Size:    timer.Medium,
-		Status:  func() timer.Status { return timer.Idle },
-	})
-	ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+		return `timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
+	Label:   prop.Str("Elapsed time"),
+	Format:  timer.Decimal,
+	Variant: timer.Soft,
+	Size:    timer.Medium,
+	Status:  func() timer.Status { return timer.Idle },
 })`, "examples/timer/timer.go", true
 	case "Timer-02":
 		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 	for _, variant := range []timer.Variant{timer.Soft, timer.Outline, timer.Plain} {
-		ui.Row().Key(variant).Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-			timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-				Label:   prop.Str("Elapsed time"),
-				Format:  timer.Decimal,
-				Variant: variant,
-				Size:    timer.Medium,
-				Status:  func() timer.Status { return timer.Idle },
-			})
-			ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-		})
+		timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  timer.Decimal,
+			Variant: variant,
+			Size:    timer.Medium,
+			Status:  func() timer.Status { return timer.Idle },
+		}).Key(variant)
 	}
 })`, "examples/timer/timer.go", true
 	case "Timer-03":
 		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 	for _, size := range []timer.Size{timer.Small, timer.Medium, timer.Large} {
-		ui.Row().Key(size).Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-			timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-				Label:   prop.Str("Elapsed time"),
-				Format:  timer.Decimal,
-				Variant: timer.Soft,
-				Size:    size,
-				Status:  func() timer.Status { return timer.Idle },
-			})
-			ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-		})
+		timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  timer.Decimal,
+			Variant: timer.Soft,
+			Size:    size,
+			Status:  func() timer.Status { return timer.Idle },
+		}).Key(size)
 	}
 })`, "examples/timer/timer.go", true
 	case "Timer-04":
 		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 	for _, format := range []timer.Format{timer.Clock, timer.Decimal, timer.Hours, timer.Compact} {
-		ui.Row().Key(format).Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-			timer.Timer(func() time.Duration { return 3723 * time.Second }, timer.Options{
-				Label:   prop.Str("Elapsed time"),
-				Format:  format,
-				Variant: timer.Soft,
-				Size:    timer.Medium,
-				Status:  func() timer.Status { return timer.Idle },
-			})
-			if format == timer.Decimal {
-				ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-			}
-		})
+		timer.Timer(func() time.Duration { return 3723 * time.Second }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  format,
+			Variant: timer.Soft,
+			Size:    timer.Medium,
+			Status:  func() timer.Status { return timer.Idle },
+		}).Key(format)
 	}
 })`, "examples/timer/timer.go", true
 	case "Timer-05":
@@ -174,19 +402,14 @@ list.List(&model.List, items, list.Options{
 		{"unknown", 12800 * time.Millisecond, timer.Unknown, "Unavailable"},
 	} {
 		dur, st := sample.duration, sample.status
-		ui.Row().Key(sample.key).Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-			timer.Timer(func() time.Duration { return dur }, timer.Options{
-				Label:   prop.Str("Elapsed time"),
-				Format:  timer.Decimal,
-				Variant: timer.Soft,
-				Size:    timer.Medium,
-				Status:  func() timer.Status { return st },
-				Caption: prop.Str(sample.caption),
-			})
-			if st < timer.Unknown {
-				ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-			}
-		})
+		timer.Timer(func() time.Duration { return dur }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  timer.Decimal,
+			Variant: timer.Soft,
+			Size:    timer.Medium,
+			Status:  func() timer.Status { return st },
+			Caption: prop.Str(sample.caption),
+		}).Key(sample.key)
 	}
 })`, "examples/timer/timer.go", true
 	case "Timer-06":
@@ -664,106 +887,6 @@ if hasObservation {
 		AnimateActivity: true,
 	}
 }, working.BarOptions{Activity: working.ActivityGemini})`, "examples/working/activities.go", true
-	case "Working-07":
-		return `working.Bar(func() working.BarData {
-	return working.BarData{
-		Visible:         true,
-		Status:          "Working",
-		Execution:       working.ExecutionWorking,
-		Disconnected:    false,
-		AnimateActivity: true,
-	}
-}, working.BarOptions{Activity: working.ActivityRaster})`, "examples/working/activities.go", true
-	case "Working-08":
-		return `working.Bar(func() working.BarData {
-	return working.BarData{
-		OrbPhase:        working.OrbWorking,
-		Visible:         true,
-		Status:          "Working",
-		Execution:       working.ExecutionWorking,
-		Disconnected:    false,
-		AnimateActivity: true,
-	}
-}, working.BarOptions{Activity: working.ActivityOrb})`, "examples/working/activities.go", true
-	case "Working-09":
-		return `working.Bar(func() working.BarData {
-	return working.BarData{
-		OrbPhase:        working.OrbWorking,
-		Visible:         true,
-		Status:          "Working",
-		Execution:       working.ExecutionWorking,
-		Disconnected:    false,
-		AnimateActivity: true,
-	}
-}, working.BarOptions{Activity: working.ActivityParticles})`, "examples/working/activities.go", true
-	case "Working-10":
-		return `working.Bar(func() working.BarData {
-	return working.BarData{
-		OrbPhase:        working.OrbWorking,
-		Visible:         true,
-		Status:          "Working",
-		Execution:       working.ExecutionWorking,
-		Disconnected:    false,
-		AnimateActivity: true,
-	}
-}, working.BarOptions{Activity: working.ActivityParticleRing})`, "examples/working/activities.go", true
-	case "Working-11":
-		return `// Retain forks (ui.NewSignal(0)) on the owning host model.
-ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
-snapshot := working.MetricsSnapshot{
-	Ref:      ref,
-	Terminal: true,
-	Outcome:  "Completed",
-	Source:   "In-memory demo snapshot",
-	Coverage: "Sample round readings",
-	Observed: "2026-11-12T19:00:00+08:00",
-	Metrics: []working.Metric{
-		{ID: "model", Label: "Model", Value: "Sol", Known: true, Group: "Model settings"},
-		{ID: "thinking", Label: "Reasoning effort", Value: "high", Known: true, Group: "Model settings"},
-		{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Compact: "1m 24s", Known: true, Group: "Readings"},
-		{ID: "total", Label: "Total", Value: "24,800", Compact: "24.8k", Unit: "Token", Known: true, Group: "Readings"},
-		{ID: "speed", Label: "Output speed", Value: "≈ 42", Compact: "≈ 42", Unit: "Token/s", Known: true, Group: "Readings"},
-		{ID: "hit", Label: "Cache hit rate", Value: "85.7", Compact: "85.7", Unit: "%", Known: true, Group: "Quality"},
-		{ID: "first", Label: "Time to first token", Value: "0.8", Compact: "0.8", Unit: "s", Known: true, Group: "Quality"},
-		{ID: "input", Label: "Total input", Value: "22,400", Compact: "22.4k", Unit: "Token", Known: true, Group: "Token breakdown"},
-		{ID: "read", Label: "Cache read", Value: "19,200", Compact: "19.2k", Unit: "Token", Known: true, Group: "Token breakdown"},
-		{ID: "write", Label: "Cache write", Value: "0", Compact: "0", Unit: "Token", Known: true, Group: "Token breakdown"},
-		{ID: "output", Label: "Output", Value: "2,400", Compact: "2.4k", Unit: "Token", Known: true, Group: "Token breakdown"},
-		{ID: "reasoning", Label: "Reasoning", Value: "1,200", Compact: "1.2k", Unit: "Token", Known: true, Group: "Token breakdown"},
-	},
-}
-
-replyText := "This round's changes are complete and verified.\nSplit the read and write paths into independent snapshots with boundary tests. Open the trailing icon to inspect this round's breakdown."
-working.RoundMetrics(
-	func() working.MetricsSnapshot { return snapshot },
-	func() working.MetricsRef { return ref },
-	working.MetricsOptions{
-		Actions: func() {
-			look := button.Style{Size: button.Small, Variant: button.Quiet}
-			button.CopyButton("Copy reply", replyText, button.CopyButtonOptions{Style: look, ExpandLabel: true}).Key("round-copy")
-			button.ExpandingIconButton("Fork from here", icons.GitFork(), look).Key("round-fork").OnClick(func() {
-				forks.Update(func(n int) int { return n + 1 })
-			})
-		},
-	},
-)
-ui.Show(func() bool { return forks.Get() > 0 }, func() {
-	ui.Textf("%s (#%d)", "Forked a new conversation from Round 4", forks).Role(ui.RoleStatus)
-})`, "examples/working/working.go", true
-	case "WorktreeMenu-01":
-		return `// Retain one *menu.ActionMenuState per worktree ID and window; call Dismiss() to close active popups.
-sidebar.WorktreeActionMenu(model.WorktreeMenuState(wt.ID), sidebar.WorktreeMenuOptions{
-	ObjectID:       wt.ID,
-	Branch:         prop.Str("feat/session-nav"),
-	BaseBranch:     prop.Str("main"),
-	Ahead:          prop.IntVal(0),
-	Behind:         prop.IntVal(1),
-	HasRemote:      prop.True,
-	HasUpstream:    prop.True,
-	ExternalApps:   func() []sidebar.WorktreeExternalApp { return externalTargets },
-	OnOpenExternal: openExternal,
-	OnAction:       dispatchAction,
-}, worktreeRow)`, "examples/menu/actions.go", true
 	}
 	return "", "", false
 }

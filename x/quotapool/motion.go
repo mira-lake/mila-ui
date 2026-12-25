@@ -1,6 +1,7 @@
 package quotapool
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -12,18 +13,25 @@ import (
 
 type host struct {
 	tokens   ui.Reader[*theme.Tokens]
+	dir      ui.Reader[ui.Direction]
+	rtl      ui.Reader[bool]
 	disabled ui.Reader[bool]
 	syncDis  func() bool
 	reduced  ui.Reader[bool]
 }
 
-// observeHost tracks the native theme, inherited disabled state, and scoped
-// reduced-motion policy on root without touching root's own Disabled binding.
+// observeHost tracks the native theme, inherited direction, disabled state, and
+// scoped reduced-motion policy on root without touching root's own Disabled binding.
 func observeHost(root ui.Element) *host {
+	c := ui.Current()
 	tokens := paintutil.ObserveTheme(root)
+	dir := mount.WatchDirection(c, root)
+	rtl := ui.NewMemo(func() bool { return dir.Get() == ui.RightToLeft })
 	disabled, syncDis := observeHostDisabled(root)
 	return &host{
 		tokens:   tokens,
+		dir:      dir,
+		rtl:      rtl,
 		disabled: disabled,
 		syncDis:  syncDis,
 		reduced:  motion.Reduced(),
@@ -61,6 +69,12 @@ func (h *host) disabledNow() bool {
 
 func (h *host) paintTokens(p *ui.Painter) *theme.Tokens {
 	return paintutil.PaintTokens(h.tokens.Peek(), p.Theme())
+}
+
+func tokensStyle(tokens ui.Reader[*theme.Tokens], fn func(*theme.Tokens) s.Attr) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		return fn(tokens.Get())
+	})
 }
 
 func (h *host) still(target ui.Element, ownDisabled func() bool) ui.Reader[bool] {

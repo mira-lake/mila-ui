@@ -89,6 +89,7 @@ type view struct {
 	release         func()
 	restoreBindings func()
 	hidden          ui.Reader[bool]
+	syncedVer       uint64
 }
 
 type owner struct {

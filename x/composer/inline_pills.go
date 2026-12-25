@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -59,8 +60,9 @@ type inlinePillRect struct {
 }
 
 type renderedInlinePill struct {
-	refIndex int
-	rect     ui.Rect // relative to editor element top-left
+	refIndex  int
+	spanIndex int
+	rect      ui.Rect // relative to editor element top-left
 }
 
 type inlinePillState struct {
@@ -74,6 +76,7 @@ type inlinePillState struct {
 	renderedScrollY         float32
 	renderedViewH           float32
 	hoveredRef              int
+	hoveredSpan             int
 	hoveredRect             ui.Rect
 	hoverValid              bool
 	suppressUntilMove       bool
@@ -87,6 +90,7 @@ func (s *inlinePillState) clearHover() bool {
 	}
 	s.hoverValid = false
 	s.hoveredRef = -1
+	s.hoveredSpan = -1
 	s.hoveredRect = ui.Rect{}
 	return true
 }
@@ -129,26 +133,29 @@ func (s *inlinePillState) syncPointer(x, y float32, over, pressed bool) {
 }
 
 func (s *inlinePillState) updateHover(x, y float32) bool {
-	hitIdx := -1
+	hitRef := -1
+	hitSpan := -1
 	var hitRect ui.Rect
 	for _, rp := range s.rendered {
-		if rp.refIndex < 0 {
+		if rp.refIndex < 0 && rp.spanIndex < 0 {
 			continue
 		}
 		if x >= rp.rect.X && x <= rp.rect.X+rp.rect.W && y >= rp.rect.Y && y <= rp.rect.Y+rp.rect.H {
-			hitIdx = rp.refIndex
+			hitRef = rp.refIndex
+			hitSpan = rp.spanIndex
 			hitRect = rp.rect
 			break
 		}
 	}
-	if hitIdx < 0 {
+	if hitRef < 0 && hitSpan < 0 {
 		return s.clearHover()
 	}
-	changed := !s.hoverValid || s.hoveredRef != hitIdx ||
+	changed := !s.hoverValid || s.hoveredRef != hitRef || s.hoveredSpan != hitSpan ||
 		math.Abs(float64(s.hoveredRect.X-hitRect.X)) > 0.5 ||
 		math.Abs(float64(s.hoveredRect.Y-hitRect.Y)) > 0.5
 	s.hoverValid = true
-	s.hoveredRef = hitIdx
+	s.hoveredRef = hitRef
+	s.hoveredSpan = hitSpan
 	s.hoveredRect = hitRect
 	return changed
 }
@@ -557,7 +564,7 @@ func caretParagraphIndex(text string, caretRune int) int {
 func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lines ui.Reader[ui.TextLines]) {
 	state := b.state
 	c := ui.Current()
-	hover := ui.NewSignal(-1)
+	hover := ui.NewSignal(int64(-1))
 	clear := func() { state.ed.inlinePills.clearHover(); hover.Set(-1) }
 	editor.OnHover(func(in bool) {
 		if !in {
@@ -569,7 +576,7 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 
 		ip.syncPointer(x, y, true, false)
 		if ip.hoverValid {
-			hover.Set(ip.hoveredRef)
+			hover.Set(int64(ip.hoveredRef+1)<<32 | int64(ip.hoveredSpan+1))
 		} else {
 			hover.Set(-1)
 		}
@@ -613,7 +620,7 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 		r.H = area.H
 		f := b.frame.Peek()
 		proj, trailClearance, composing, caretDisplayRune := state.ed.pillProj, f.clearance, editor.Composing(), state.ed.lastDispCaret
-		armedRefIdx, o, tok, palette, completionOpen := f.armed, f.o, *f.tok, f.palette, f.session.open
+		armedRefIdx, armedSpanIdx, o, tok, palette, completionOpen := f.armed, f.armedSpan, f.o, *f.tok, f.palette, f.session.open
 		spans := proj.Spans
 		if len(spans) == 0 {
 			state.ed.inlinePills.reset()
@@ -627,12 +634,14 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 
 			Lang: c.Locale(),
 		}
-		dir := c.Direction()
+		dir := b.gate.dir.Peek()
 		projRev := state.ed.pillProjRevision
 		disabled := o.disabled
 		hoveredRef := -1
+		hoveredSpan := -1
 		if state.ed.inlinePills.hoverValid {
 			hoveredRef = state.ed.inlinePills.hoveredRef
+			hoveredSpan = state.ed.inlinePills.hoveredSpan
 		}
 		composePara := -1
 		if composing {
@@ -690,13 +699,21 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 				if local.Y+local.H < 0 || local.Y > r.H || local.W <= 0 || local.H <= 0 {
 					continue
 				}
+				hoverSpanIdx := -1
+				if sp.Kind == composercore.TriggerVerbatim {
+					hoverSpanIdx = item.spanIndex
+				}
 				rendered = append(rendered, renderedInlinePill{
-					refIndex: sp.RefIndex,
-					rect:     local,
+					refIndex:  sp.RefIndex,
+					spanIndex: hoverSpanIdx,
+					rect:      local,
 				})
 				tone := referenceTone(sp.Kind, sp.Category, palette)
-				armed := sp.RefIndex >= 0 && sp.RefIndex == armedRefIdx
-				hovered := !disabled && !completionOpen && sp.RefIndex >= 0 && sp.RefIndex == hoveredRef
+				armed := (sp.RefIndex >= 0 && sp.RefIndex == armedRefIdx) ||
+					(sp.Kind == composercore.TriggerVerbatim && item.spanIndex == armedSpanIdx)
+				hovered := !disabled && !completionOpen &&
+					((sp.RefIndex >= 0 && sp.RefIndex == hoveredRef) ||
+						(sp.Kind == composercore.TriggerVerbatim && item.spanIndex == hoveredSpan))
 				fill, border := inlinePillColors(tone, dangerFill, dangerBorder, disabledFill, disabledBorder, black, armed, hovered, disabled)
 				drawRect := ui.Rect{
 					X: r.X + local.X,
@@ -722,18 +739,24 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 		anchor   ui.Rect
 		tokStamp uint64
 	}
-	inlineTooltipMemo := ui.NewMemo(func() inlineRefTooltipSnap {
+	inlineTooltipMemo := readers.MemoFunc(func() inlineRefTooltipSnap {
 		f := b.frame.Get()
 		hover.Get()
 		if !state.ed.inlinePills.hoverValid || editor.Composing() || f.session.open || f.o.disabled || state.tray.draftBox.previewVisible {
 			return inlineRefTooltipSnap{}
 		}
 		idx := state.ed.inlinePills.hoveredRef
-		if idx < 0 || idx >= len(state.ed.refs) {
+		spanIdx := state.ed.inlinePills.hoveredSpan
+		var tip string
+		if idx >= 0 && idx < len(state.ed.refs) {
+			tip = inlinePillTooltipText(state.ed.refs[idx])
+		} else if spanIdx >= 0 && spanIdx < len(state.ed.pillProj.Spans) &&
+			state.ed.pillProj.Spans[spanIdx].Kind == composercore.TriggerVerbatim {
+			tip = i18n.TextFor(i18n.ResolveLocaleIn(c), "composerKeepVerbatimDesc", nil)
+		} else {
 			state.ed.inlinePills.clearHover()
 			return inlineRefTooltipSnap{}
 		}
-		tip := inlinePillTooltipText(state.ed.refs[idx])
 		if tip == "" {
 			return inlineRefTooltipSnap{}
 		}
@@ -742,13 +765,16 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 			anchor:   state.ed.inlinePills.hoveredRect,
 			tokStamp: visualTokenStamp(f.tok),
 		}
-	})
-	ui.DynamicOn(inlineTooltipMemo.Get, func(snap inlineRefTooltipSnap) {
-		if snap.tip == "" {
+	}, func(a, b inlineRefTooltipSnap) bool { return a == b })
+	ui.Dynamic(func() {
+		tip := inlineTooltipMemo.Get().tip
+		if tip == "" {
 			return
 		}
-		f := b.frame.Peek()
-		renderInlineRefHoverTooltip(editor.Element, wrap, state, f.o, *f.tok, editor.Composing(), f.session.open)
+		readers.Untrack(func() {
+			f := b.frame.Peek()
+			renderInlineRefHoverTooltip(editor.Element, wrap, state, f.o, *f.tok, editor.Composing(), f.session.open, tip)
+		})
 	})
 }
 
@@ -772,17 +798,9 @@ func renderInlineRefHoverTooltip(
 	tok theme.Tokens,
 	composing bool,
 	completionOpen bool,
+	tip string,
 ) {
-	if !state.ed.inlinePills.hoverValid || composing || completionOpen || o.disabled || state.tray.draftBox.previewVisible {
-		return
-	}
-	idx := state.ed.inlinePills.hoveredRef
-	if idx < 0 || idx >= len(state.ed.refs) {
-		state.ed.inlinePills.clearHover()
-		return
-	}
-	tip := inlinePillTooltipText(state.ed.refs[idx])
-	if tip == "" {
+	if !state.ed.inlinePills.hoverValid || composing || completionOpen || o.disabled || state.tray.draftBox.previewVisible || tip == "" {
 		return
 	}
 

@@ -1,13 +1,13 @@
 package machineview
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -33,15 +33,86 @@ func cloneMachines(src []Machine) []Machine {
 	return out
 }
 
+func sameService(a, b Service) bool {
+	return a.ID == b.ID &&
+		a.Name == b.Name &&
+		a.Role == b.Role &&
+		a.Uptime == b.Uptime &&
+		a.Current == b.Current &&
+		slices.Equal(a.Segments, b.Segments)
+}
+
+func sameMachine(a, b Machine) bool {
+	return a.ID == b.ID &&
+		a.Name == b.Name &&
+		a.Role == b.Role &&
+		a.Detail == b.Detail &&
+		slices.Equal(a.SummarySegments, b.SummarySegments) &&
+		slices.EqualFunc(a.Services, b.Services, sameService)
+}
+
+func sameMachineEntry(a, b *machineEntry) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.id == b.id && a.index == b.index && sameMachine(a.machine, b.machine)
+}
+
+func sameServiceEntry(a, b *serviceEntry) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.index == b.index && sameService(a.service, b.service)
+}
+
+func sameServiceTable(a, b *serviceTable) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	if !slices.Equal(a.keys, b.keys) || len(a.byKey) != len(b.byKey) {
+		return false
+	}
+	for _, k := range a.keys {
+		ea, okA := a.byKey[k]
+		eb, okB := b.byKey[k]
+		if okA != okB || ea.index != eb.index || !sameService(ea.service, eb.service) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameRollupResult(a, b *RollupResult) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Aligned == b.Aligned && slices.Equal(a.Segments, b.Segments)
+}
+
+func sameSummary(a, b *Summary) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.TotalMachines == b.TotalMachines &&
+		a.HealthyMachines == b.HealthyMachines &&
+		a.AffectedMachines == b.AffectedMachines &&
+		a.TotalServices == b.TotalServices &&
+		a.AffectedServices == b.AffectedServices &&
+		a.WorstStatus == b.WorstStatus &&
+		maps.Equal(a.SegmentCounts, b.SegmentCounts)
+}
+
 func machineSource(split readers.List[Machine]) func() []Machine {
 	if split.Live == nil {
 		return readers.Fixed(cloneMachines(split.Static))
 	}
 	live := split.Live
-	data := ui.NewMemoFunc(func() *[]Machine {
+	data := readers.MemoFunc(func() *[]Machine {
 		ms := cloneMachines(live())
 		return &ms
-	}, nil)
+	}, func(a, b *[]Machine) bool {
+		return slices.EqualFunc(*a, *b, sameMachine)
+	})
 	return func() []Machine { return *data.Get() }
 }
 
@@ -55,6 +126,7 @@ func statusSource(fn func() []statusbar.Status) func() []statusbar.Status {
 
 type dictCache struct {
 	ready  bool
+	gen    uint64
 	locale string
 	custom []statusbar.Status
 	dict   rollupDict
@@ -66,6 +138,7 @@ func (l *dictCache) get(c *ui.Context, custom []statusbar.Status) rollupDict {
 		return l.dict
 	}
 	l.ready = true
+	l.gen++
 	l.locale = locale
 	if len(custom) == 0 {
 		l.custom = l.custom[:0]
@@ -73,6 +146,7 @@ func (l *dictCache) get(c *ui.Context, custom []statusbar.Status) rollupDict {
 		l.custom = append(l.custom[:0], custom...)
 	}
 	l.dict = buildRollupDict(c, custom)
+	l.dict.gen = l.gen
 	return l.dict
 }
 
@@ -217,57 +291,11 @@ type viewEnv struct {
 	tokens      ui.Reader[*theme.Tokens]
 	rtl         ui.Reader[bool]
 	statuses    func() []statusbar.Status
-	dictMemo    *ui.Memo[*rollupDict]
-	tableMemo   *ui.Memo[*machineTable]
-	summaryMemo *ui.Memo[*Summary]
+	dictMemo    ui.Reader[*rollupDict]
+	tableMemo   ui.Reader[*machineTable]
+	summaryMemo ui.Reader[*Summary]
 	effDisabled ui.Reader[bool]
 	disabledNow func() bool
 	reducedMemo *ui.Memo[bool]
 	padH        float32
-}
-
-func bindDisclosureClick(el ui.Element, allow func() bool, action func()) {
-	c := ui.Current()
-	alive := mount.Alive()
-	var (
-		primaryPressed bool
-		staleRelease   bool
-	)
-	mount.BindGuardedClick(el, func() bool {
-		if staleRelease {
-			staleRelease = false
-			return false
-		}
-		return el.Valid() && (allow == nil || allow())
-	}, action)
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				primaryPressed = true
-				staleRelease = false
-			}
-		case ui.PointerCancel:
-			primaryPressed = false
-			staleRelease = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			wasPrimary := primaryPressed
-			primaryPressed = false
-			if !wasPrimary {
-				staleRelease = true
-				c.Post(func() {
-					if *alive {
-						staleRelease = false
-					}
-				})
-			}
-		}
-	})
-	el.OnKey(func(ui.KeyEvent) bool {
-		staleRelease = false
-		return false
-	})
 }

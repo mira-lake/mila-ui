@@ -106,7 +106,7 @@ func source(read func() Pool) ui.Reader[Pool] {
 		return poolReader{ui.NewSignal(&zeroPool)}
 	}
 	var published *Pool
-	return poolReader{ui.NewMemoFunc(func() *Pool {
+	return poolReader{readers.MemoFunc(func() *Pool {
 		next := read()
 		if published == nil || !samePool(*published, next) {
 			snapshot := clonePool(next)

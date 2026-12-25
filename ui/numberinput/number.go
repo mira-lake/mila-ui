@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -365,7 +366,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 			})
 			// At a limit the native button stays disabled, including for accessibility.
 			// Observe the press at the row without turning it into an activation.
-			row.ObserveInput(func(ev ui.InputEvent) {
+			mount.ObserveInput(row, func(ev ui.InputEvent) {
 				if ev.Kind != ui.InputPointerDown || ev.Button != 0 || !actions.active() {
 					return
 				}

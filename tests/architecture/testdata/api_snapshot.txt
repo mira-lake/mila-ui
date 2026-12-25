@@ -7821,6 +7821,7 @@ pkg x/composer
   const TriggerEntity TriggerKind = "entity"
   const TriggerMention TriggerKind = "mention"
   const TriggerSkill TriggerKind = "skill"
+  const TriggerVerbatim TriggerKind = "verbatim"
   const TurnBlockBarrier TurnBlockKind = 1
   const TurnBlockBatch TurnBlockKind = 2
   const TurnBlockMessage TurnBlockKind = 0
@@ -7834,7 +7835,9 @@ pkg x/composer
   func DraftBoxShortcutRows(opts DraftBoxOptions) []ShortcutRow
   func ExecutionPanel(state *ExecutionState, o ExecutionOptions, width float32) ui.Element
   func ExecutionPicker(state *ExecutionState, o ExecutionOptions) ui.Element
+  func ExtractVerbatimSpans(text string) (string, []VerbatimSpan)
   func GoalPopover(state *GoalState, o GoalOptions) ui.Element
+  func KeepVerbatimAction(group string) ToolbarAction
   func NewState() *State
   func ReasoningLevelRenderer() ExecutionLevelRenderer
   func ShortcutGuide(shortcut SubmitShortcut, defaultMode SendMode, orchestration bool, escapeStop EscapeStopMode) []ShortcutRow
@@ -8054,6 +8057,7 @@ pkg x/composer
     field ExpandedHeight prop.Float32
     field DisableExpand bool
     field DisablePlanMode bool
+    field VerbatimWrap prop.Bool
     field CollapseOnSubmit bool
     field EscapeStop EscapeStopMode
     field DraftBox DraftBoxOptions
@@ -8210,6 +8214,7 @@ pkg x/composer
     method (*State) TogglePinAction(id string) bool
     method (*State) UnpinAction(id string) bool
     method (*State) UpdateBatch(blockID string, progress BatchProgress) (TurnBlock, bool)
+    method (*State) WrapSelectionVerbatim()
   type Status uint8
   type SubmitEvent struct
     field Text string
@@ -8232,6 +8237,7 @@ pkg x/composer
     field Active bool
     field Pinnable bool
     field IsPlanMode bool
+    field WrapVerbatim bool
     field Disabled bool
     field Group string
     field Completion TriggerKind
@@ -8263,6 +8269,12 @@ pkg x/composer
   type VariantCycleKey struct
     field Key ui.Key
     field Mods ui.Modifiers
+  type VerbatimSpan struct
+    field RawStart int
+    field RawEnd int
+    field PlainStart int
+    field PlainEnd int
+    field Content string
   type VoiceOptions struct
     field Unavailable prop.Text
     field Enabled bool
@@ -9011,6 +9023,8 @@ pkg x/sessioncanvas
   const LaunchCanvasDefaultMaxWidth float32 = 760
   const LaunchModeCLI LaunchMode = "cli"
   const LaunchModeChat LaunchMode = "chat"
+  const TranslationViewOriginal TranslationView = 1
+  const TranslationViewTranslated TranslationView = 0
   func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Element
   func Canvas(state *State, o Options) ui.Element
   func CompanionCollabCard[V ui.ListValue[WorkerItem]](expanded *ui.Signal[bool], workers V, o CompanionCollabCardOptions) ui.Element
@@ -9023,6 +9037,7 @@ pkg x/sessioncanvas
   func ListCanvas[T any, V ui.ListValue[T]](state *State, items V, key func(T) int, row func(T), o Options) ui.Element
   func Reply[S ui.StringValue](state *markdown.State, source S, o ReplyOptions) ui.Element
   func ResolveCompanionMetrics(availW float32, prefs *CompanionPrefs, o CompanionOptions) CompanionMetrics
+  func TranslationToggle(o TranslationToggleOptions) ui.Element
   type CachePolicyLabels struct
     field Control prop.Text
     field EnableAutoCompact prop.Text
@@ -9189,6 +9204,13 @@ pkg x/sessioncanvas
     field Metadata prop.Text
     field FileLinks *markdown.FileLinks
     field Flow *markdown.FlowLayout
+    field TranslatedSource prop.Text
+    field TranslationReady prop.Bool
+    field TranslationView func() TranslationView
+    field OnTranslationViewChange func(TranslationView)
+    field TranslationLabels TranslationToggleLabels
+    field HideTranslationAction bool
+    field Actions func()
   type State struct
     field Scroll *ui.ScrollState
     field Companion CompanionState
@@ -9199,6 +9221,17 @@ pkg x/sessioncanvas
     method (*State) ScrollBounds() ui.Rect
     method (*State) ScrollToRow(index int) bool
     method (*State) ScrollToRowEnd(index int) bool
+  type TranslationToggleLabels struct
+    field Control prop.Text
+    field ShowOriginal prop.Text
+    field ShowTranslated prop.Text
+    field Translated prop.Text
+    field Original prop.Text
+  type TranslationToggleOptions struct
+    field View func() TranslationView
+    field Labels TranslationToggleLabels
+    field OnChange func(TranslationView)
+  type TranslationView uint8
   type WorkerItem struct
     field ID string
     field Title string
@@ -9740,8 +9773,10 @@ pkg x/speechbubble
   const TagCommand InlineTagKind = 0
   const TagReference InlineTagKind = 2
   const TagSkill InlineTagKind = 1
+  const TagVerbatim InlineTagKind = 4
   func Attachment(o AttachmentOptions) ui.Element
   func Bubble(o Options) ui.Element
+  func TranslationToggle(o TranslationToggleOptions) ui.Element
   type Alignment int
   type AttachmentOptions struct
     field Name prop.Text
@@ -9776,8 +9811,15 @@ pkg x/speechbubble
     field Attachments func()
     field AttachmentCount int
     field InlineTags []InlineTag
+    field InlineTagsReader func() []InlineTag
     field InlineTagTint theme.Tint
     field OnInlineTagClick func(InlineTag)
+  type TranslationToggleOptions struct
+    field ShowingOriginal prop.Bool
+    field ShowOriginalLabel prop.Text
+    field ShowTranslatedLabel prop.Text
+    field IconOnly bool
+    field OnToggle func()
 
 pkg x/taskcard
   const Canceled Phase = 7

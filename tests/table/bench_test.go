@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -265,4 +266,33 @@ func BenchmarkPaginationPageTurn(b *testing.B) {
 			return tt.HasText("Service 0050") == !stepped && tt.HasText("Service 0075") == stepped
 		})
 	})
+}
+
+func TestTableLayoutNotifyRefreshZeroAllocs(t *testing.T) {
+	rows := benchmarkTableRows(50)
+	columns := benchmarkTableColumns()
+	layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+	h := testkit.New(t, func() {
+		table.Table(rows, func(r tableBenchRow) string { return r.id }, columns, renderTableBenchCell, table.Options{
+			Label:  prop.Str("Services"),
+			Layout: layout,
+		}).
+			RowLabel(func(r tableBenchRow) string { return r.name }).
+			Style(s.Size(s.Fill))
+	}, testkit.WithSize(480, 260))
+	for range 3 {
+		h.Frame()
+	}
+	beforeBindings := h.Stats().Bindings
+	const runs = 50
+	allocs := testing.AllocsPerRun(runs, func() {
+		layout.Notify()
+		h.Frame()
+	})
+	if got := h.Stats().Bindings - beforeBindings; got < runs+1 {
+		t.Fatalf("layout.Notify() triggered %d reactive bindings, want >= %d", got, runs+1)
+	}
+	if allocs != 0 {
+		t.Fatalf("table layout notification refresh allocated %.1f times per frame, want 0", allocs)
+	}
 }

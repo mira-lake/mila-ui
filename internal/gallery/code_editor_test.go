@@ -687,8 +687,8 @@ func TestCodeEditorDocumentMessagesFollowWindowLocale(t *testing.T) {
 		t.Fatal("save rejected")
 	}
 	tt.SetLocale("en")
-	if !tt.HasText("Reading") {
-		t.Fatal(tt.Texts())
+	if d.ModeText("en") != "Reading" || d.ModeText("zh-Hans") != "阅读" {
+		t.Fatalf("unexpected default mode text: en=%q zh=%q", d.ModeText("en"), d.ModeText("zh-Hans"))
 	}
 	s := d.Disk
 	s.Writable = false
@@ -1100,5 +1100,87 @@ func TestCodeEditorGallerySaveReceiptNearEditorOnFirstScreen(t *testing.T) {
 	confirmedDetail, ok := tt.Find(editorCopy("en", "SavedSimulation"))
 	if !ok || confirmedDetail.Y+confirmedDetail.H > pickerEl.Bounds.Y {
 		t.Fatalf("confirmed receipt not near editor: ok=%t bounds=%+v pickerY=%.1f", ok, confirmedDetail, pickerEl.Bounds.Y)
+	}
+}
+
+func TestCodeEditor04GutterDemoExplanationVisible(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/CodeEditor-04")
+			tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			view := s.CodeEditors.Forms[3].Views[0]
+			if view.LineNumbers != editor.LineNumbersRelative || view.Whitespace != editor.WhitespaceAll || len(view.WrapGuides) != 2 {
+				t.Fatalf("%s: unexpected gutter config: numbers=%v ws=%v guides=%v", locale, view.LineNumbers, view.Whitespace, view.WrapGuides)
+			}
+			hint := editorCopy(locale, "GutterHint")
+			if hint == "" || hint == "codeEditorGutterHint" {
+				t.Fatalf("%s: missing codeEditorGutterHint locale entry", locale)
+			}
+			rect, ok := tt.Find(hint)
+			if !ok || rect.H <= 0 || rect.Y+rect.H > 900 {
+				t.Fatalf("%s: gutter explanation not visible on first screen: ok=%t rect=%+v", locale, ok, rect)
+			}
+		})
+	}
+}
+
+func TestCodeEditor12SaveStatusHeadingAndNearbyAction(t *testing.T) {
+	for _, tc := range []struct {
+		locale, forbiddenReading string
+	}{
+		{"en", "Reading"},
+		{"zh-Hans", "阅读"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/CodeEditor-12")
+			tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			if tt.HasExactText(tc.forbiddenReading) {
+				t.Fatalf("%s: unexpected %q label in save receipt area", tc.locale, tc.forbiddenReading)
+			}
+			heading := editorCopy(tc.locale, "SaveStatus")
+			saveDraft := editorCopy(tc.locale, "SaveDraft")
+			if heading == "" || heading == "codeEditorSaveStatus" || saveDraft == "" || saveDraft == "codeEditorSaveDraft" {
+				t.Fatalf("%s: missing SaveStatus/SaveDraft locale entries", tc.locale)
+			}
+			headRect, ok := tt.Find(heading)
+			if !ok || headRect.H <= 0 || headRect.Y+headRect.H > 900 {
+				t.Fatalf("%s: missing visible save status heading %q: ok=%t rect=%+v", tc.locale, heading, ok, headRect)
+			}
+			saveBtn := validationTarget(t, tt, ui.RoleButton, saveDraft)
+			if !saveBtn.Disabled {
+				t.Fatalf("%s: save draft button should start disabled while unmodified", tc.locale)
+			}
+			// Edit text, save via the nearby button, and verify Confirmed transition.
+			focusGalleryEditor(t, tt, "main.go")
+			tt.Key(ui.Ctrl, ui.KeyEnd)
+			tt.Type(" // v2")
+			tt.Frame()
+			saveBtn = validationTarget(t, tt, ui.RoleButton, saveDraft)
+			if saveBtn.Disabled {
+				t.Fatalf("%s: save draft button stayed disabled after editing", tc.locale)
+			}
+			tt.ClickAt(saveBtn.Bounds.Center())
+			tt.Frame()
+			if !validationTarget(t, tt, ui.RoleButton, saveDraft).Disabled {
+				t.Fatalf("%s: save draft button stayed enabled while saving", tc.locale)
+			}
+			tt.Advance(time.Second)
+			tt.Frame()
+			if s.CodeEditors.Forms[10].Document.Feedback != status.Confirmed {
+				t.Fatalf("%s: expected Confirmed after save, got %v", tc.locale, s.CodeEditors.Forms[10].Document.Feedback)
+			}
+		})
 	}
 }

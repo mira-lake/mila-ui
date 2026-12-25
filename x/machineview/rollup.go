@@ -12,6 +12,7 @@ import (
 )
 
 type rollupDict struct {
+	gen             uint64
 	entries         map[statusbar.StatusID]statusbar.Status
 	unknown         statusbar.Status
 	explicitUnknown bool

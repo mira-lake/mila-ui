@@ -98,6 +98,9 @@ func (v *view) panelButton(labelKey string, cmd editor.Command, on func() bool, 
 func (v *view) run(cmd editor.Command) {
 	if v.st.Run(cmd) {
 		v.st.Refresh()
+		if buf := v.st.Buffer; buf != nil {
+			v.syncSharedPeers(buf, buf.Version())
+		}
 	}
 }
 

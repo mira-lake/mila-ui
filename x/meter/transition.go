@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type trackSpan struct {
@@ -28,25 +29,31 @@ func newTrackSprings(rail ui.Element, duration time.Duration) *trackSprings {
 	}
 }
 
-func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[*usageTrackProj], size ui.Reader[ui.Size], instant ui.Reader[bool]) ui.Reader[s.Transform] {
-	target := ui.NewMemo(func() trackSpan {
-		p := proj.Get()
-		if p == nil {
-			return trackSpan{instant: true}
+func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[*usageTrackProj], size ui.Reader[ui.Size], instant ui.Reader[bool]) func() s.Transform {
+	var curTarget trackSpan
+	var hasTarget bool
+	targetVer := readers.VersionMemo(func() bool {
+		next := trackSpan{instant: true}
+		if p := proj.Get(); p != nil {
+			if e, ok := p.byKey[key]; ok {
+				w := size.Get().Width
+				next = trackSpan{
+					start:   p.prefixPct[e.index] * w / 100,
+					width:   e.layout.WidthPercent * w / 100,
+					rail:    w,
+					instant: instant.Get(),
+				}
+			}
 		}
-		e, ok := p.byKey[key]
-		if !ok {
-			return trackSpan{instant: true}
+		if !hasTarget || next != curTarget {
+			curTarget = next
+			hasTarget = true
+			return true
 		}
-		w := size.Get().Width
-		return trackSpan{
-			start:   p.prefixPct[e.index] * w / 100,
-			width:   e.layout.WidthPercent * w / 100,
-			rail:    w,
-			instant: instant.Get(),
-		}
+		return false
 	})
-	initial := target.Peek()
+	targetVer.Peek()
+	initial := curTarget
 	start := ui.NewAnimated(initial.start, t.anim)
 	width := ui.NewAnimated(initial.width, t.anim)
 	ui.OnCleanup(func() {
@@ -54,43 +61,64 @@ func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[*usageTr
 		width.Stop()
 	})
 	var seen bool
-	ui.Watch(target.Get, func(in, prev trackSpan) {
-		if !seen || in.instant || in.rail != prev.rail || in.width == 0 {
+	var nextSpan, prevSpan trackSpan
+	readers.Watch(func() bool {
+		targetVer.Get()
+		nextSpan = curTarget
+		return seen && nextSpan == prevSpan
+	}, func() {
+		if !seen || nextSpan.instant || nextSpan.rail != prevSpan.rail || nextSpan.width == 0 {
 			seen = true
-			paintutil.Snap(start, in.start)
-			paintutil.Snap(width, in.width)
+			paintutil.Snap(start, nextSpan.start)
+			paintutil.Snap(width, nextSpan.width)
+			prevSpan = nextSpan
 			return
 		}
-		if start.Target() != in.start {
-			start.Set(in.start)
+		if start.Target() != nextSpan.start {
+			start.Set(nextSpan.start)
 		}
-		if width.Target() != in.width {
-			width.Set(in.width)
+		if width.Target() != nextSpan.width {
+			width.Set(nextSpan.width)
 		}
+		prevSpan = nextSpan
 	})
 
 	// Lay out the final spans once. Hit testing and accessibility follow
 	// the painted spans as their centers and widths move in DIPs.
-	pose := ui.NewMemo(func() s.Transform {
-		to := target.Get()
+	var curPose s.Transform
+	var hasPose bool
+	poseVer := readers.VersionMemo(func() bool {
+		targetVer.Get()
+		to := curTarget
 		x, w := start.Get(), width.Get()
-		if to.width <= 0 || (x == to.start && w == to.width) {
-			return s.Transform{}
+		var next s.Transform
+		if to.width > 0 && (x != to.start || w != to.width) {
+			dx := x - to.start + (w-to.width)/2
+			if t.direction.Get() == ui.RightToLeft {
+				dx = -dx
+			}
+			// Zero scale means identity. Keep a growing span invertible, and
+			// snap a subnormal target if its scale cannot be represented.
+			scale := max(w/to.width, 1e-6)
+			if isFinite64(float64(scale)) {
+				next = s.Transform{X: dx, ScaleX: scale}
+			}
 		}
-		dx := x - to.start + (w-to.width)/2
-		if t.direction.Get() == ui.RightToLeft {
-			dx = -dx
+		if !hasPose || next != curPose {
+			curPose = next
+			hasPose = true
+			return true
 		}
-		// Zero scale means identity. Keep a growing span invertible, and
-		// snap a subnormal target if its scale cannot be represented.
-		scale := max(w/to.width, 1e-6)
-		if !isFinite64(float64(scale)) {
-			return s.Transform{}
-		}
-		return s.Transform{X: dx, ScaleX: scale}
+		return false
 	})
-	cell.Style(ui.LivePose(pose.Get))
-	return pose
+	cell.Style(ui.LivePose(func() s.Transform {
+		poseVer.Get()
+		return curPose
+	}))
+	return func() s.Transform {
+		poseVer.Peek()
+		return curPose
+	}
 }
 
 // Paint in the moving box's coordinates so the pose does not stretch the

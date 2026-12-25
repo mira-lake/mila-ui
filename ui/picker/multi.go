@@ -317,7 +317,7 @@ func selectCombo(
 					},
 				})
 				hub := overlay.NewInputHub()
-				ownerBox.ObserveInput(func(ev ui.InputEvent) {
+				mount.ObserveInput(ownerBox, func(ev ui.InputEvent) {
 					hub.Dispatch(ev)
 				})
 				preedit := overlay.TrackPreeditOn(in, hub, nil)
@@ -471,6 +471,9 @@ func selectCombo(
 				in.Element.OnClick(func() {
 					if !nav.alive || !writable || dis.Peek() || dis.syncNow() {
 						return
+					}
+					if !ui.Untrack(in.Element.Focused) {
+						in.Element.Focus()
 					}
 					if !nav.openSig.Peek() {
 						nav.open(false, 0)

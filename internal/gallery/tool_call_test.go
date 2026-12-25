@@ -21,14 +21,14 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	tt := newGalleryTester(t, s.View, 1100, 5200)
 	mustClick(t, tt, galleryText("zh-Hans", "callCardIndex"))
 	mustClick(t, tt, galleryText("zh-Hans", "callInventoryExercises"))
-	head, found := tt.Find("执行命令 go test ./tests/export 已完成 2.4 s")
+	head, found := tt.Find("执行命令 go test ./tests/export 已完成 2.4s")
 	body, bodyFound := tt.Find(galleryText("zh-Hans", "callCheckIntro"))
 	if !found || !bodyFound || body.H <= 0 || head.H+2 > 1.5*body.H {
 		t.Fatalf("folded header plus border exceeds 1.5 body lines: head=%v body=%v", head, body)
 	}
 	t.Logf("folded card including border %.1f DIP, one line of assistant text %.1f DIP", head.H+2, body.H)
 	shot(t, tt, "single-call")
-	read := "读取文件 tests/export/order_test.go 已完成 0.1 s"
+	read := "读取文件 tests/export/order_test.go 已完成 0.1s"
 	mustClick(t, tt, read)
 	if !s.toolCall.history[1].open.Peek() || s.toolCall.history[0].open.Peek() || s.toolCall.initial.expanded.Peek() {
 		t.Fatal("history row did not expand independently")
@@ -38,23 +38,23 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	tt.Advance(800 * time.Millisecond)
 	sameClockEdge := func(value string) {
 		t.Helper()
-		ref, ok := tt.Find("0.3 s")
+		ref, ok := tt.Find("0.3s")
 		r, found := tt.Find(value)
 		if !ok || !found || ref.X+ref.W != r.X+r.W {
 			t.Fatalf("duration %q moved across states: %v, reference %v", value, r, ref)
 		}
 	}
-	sameClockEdge("0.8 s")
+	sameClockEdge("0.8s")
 	if r, visible := tt.Find("运行中"); visible && r.W > 16 {
 		t.Fatal("generic running status is repeated beside the spinner")
 	}
 	shot(t, tt, "tool-call-running")
-	mustClick(t, tt, "执行命令 go test ./tests/export 运行中 0.8 s")
+	mustClick(t, tt, "执行命令 go test ./tests/export 运行中 0.8s")
 	tt.Advance(2 * time.Second)
 	if !s.toolCall.events[0].expanded.Peek() || !tt.HasText("exit 1") {
 		t.Fatal("running disclosure lost its expanded failure result")
 	}
-	sameClockEdge("2.4 s")
+	sameClockEdge("2.4s")
 	shot(t, tt, "single-call-failure")
 	mustClick(t, tt, "请求写入")
 	tt.Advance(4 * time.Second)
@@ -86,9 +86,9 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	shot(t, tt, "permission-recorded")
 	mustClick(t, tt, "运行检查")
 	tt.Advance(7 * time.Second)
-	sameClockEdge("7.0 s")
+	sameClockEdge("7.0s")
 	tt.Advance(5 * time.Second)
-	sameClockEdge("12.0 s")
+	sameClockEdge("12.0s")
 	if tt.HasText("运行中") {
 		t.Fatal("activity continued after the replay finished")
 	}
@@ -123,17 +123,17 @@ func TestToolCallReadingColumns(t *testing.T) {
 						t.Fatalf("%q bounds %v, first summary %v", summary, r, first)
 					}
 				}
-				short, ok := tt.Find("0.3 s")
+				short, ok := tt.Find("0.3s")
 				if !ok {
 					t.Fatal("missing subsecond duration")
 				}
-				for _, duration := range []string{"0.1 s", "3:07", "26:04:12", "2.4 s"} {
+				for _, duration := range []string{"0.1s", "3m 07s", "26h 04m 12s", "2.4s"} {
 					r, ok := tt.Find(duration)
 					if !ok || r.X+r.W != short.X+short.W {
 						t.Fatalf("duration %q at %v, expected trailing edge %v", duration, r, short.X+short.W)
 					}
 				}
-				head, ok := tt.Find(galleryText(locale, "callTraceSearch") + " TestExportOrder " + galleryText(locale, "callDone") + " 0.3 s")
+				head, ok := tt.Find(galleryText(locale, "callTraceSearch") + " TestExportOrder " + galleryText(locale, "callDone") + " 0.3s")
 				if !ok {
 					t.Fatal("missing search disclosure")
 				}
@@ -229,11 +229,11 @@ func TestToolCallElapsedPrecision(t *testing.T) {
 		elapsed time.Duration
 		want    string
 	}{
-		{0, "0.0 s"}, {100 * time.Millisecond, "0.1 s"}, {59*time.Second + 999*time.Millisecond, "59.9 s"},
-		{time.Minute, "1:00"}, {9*time.Minute + 59*time.Second, "9:59"}, {10 * time.Minute, "10:00"},
-		{time.Hour - time.Millisecond, "59:59"},
-		{time.Hour, "1:00:00"}, {26*time.Hour + 4*time.Minute + 12*time.Second, "26:04:12"},
-		{123 * time.Hour, "123:00:00"},
+		{0, "0.0s"}, {100 * time.Millisecond, "0.1s"}, {59*time.Second + 999*time.Millisecond, "59.9s"},
+		{time.Minute, "1m 00s"}, {9*time.Minute + 59*time.Second, "9m 59s"}, {10 * time.Minute, "10m 00s"},
+		{time.Hour - time.Millisecond, "59m 59s"},
+		{time.Hour, "1h 00m 00s"}, {26*time.Hour + 4*time.Minute + 12*time.Second, "26h 04m 12s"},
+		{123 * time.Hour, "123h 00m 00s"},
 	} {
 		if got := toolCallElapsed(tc.elapsed); got != tc.want {
 			t.Errorf("elapsed %v rendered as %q, want %q", tc.elapsed, got, tc.want)
@@ -716,10 +716,10 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 					return strings.Join([]string{text((recordedToolHead{key: key}).nameKey()), m.Dispatch.Title, text(statusKey)}, " ")
 				}
 				if key == "callHeadRecap" {
-					return text("callHeadRecapName") + " " + m.recap.Summary + " " + text("callDone") + " 4.3 s"
+					return text("callHeadRecapName") + " " + m.recap.Summary + " " + text("callDone") + " 4.3s"
 				}
 				if key == "callHeadCompact" {
-					return text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 1:41"
+					return text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 1m 41s"
 				}
 				return strings.Join([]string{text((recordedToolHead{key: key}).nameKey()), m.headerSummary(locale), text(inventoryStatus(m))}, " ")
 			}
@@ -1013,7 +1013,7 @@ func TestToolCallCompactionReplay(t *testing.T) {
 		tt.SetLocale(locale)
 		text := func(k string) string { return galleryText(locale, k) }
 		mustClick(t, tt, text("callFamilySemantic"))
-		header := text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 1:41"
+		header := text("callHeadCompactName") + " 438k → 35k " + text("callDone") + " 1m 41s"
 		checkReceipt := func() {
 			t.Helper()
 			if !tt.HasText("438,335") || !tt.HasText("34,985") || !tt.HasText("−92%") {
@@ -1037,7 +1037,7 @@ func TestToolCallCompactionReplay(t *testing.T) {
 			t.Fatal("running disclosure did not keep just the known usage")
 		}
 		if locale == "en" {
-			mustClick(t, tt, text("callHeadCompactName")+" "+text("callCompactActive")+" "+text("callBusy")+" 8.0 s")
+			mustClick(t, tt, text("callHeadCompactName")+" "+text("callCompactActive")+" "+text("callBusy")+" 8.0s")
 		}
 		tt.Advance(12 * time.Second)
 		checkFolded()

@@ -118,7 +118,7 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 		tone     s.Color
 		segments []UsageSegment
 	}
-	planMemo := ui.NewMemoFunc(func() *usagePlanSnap {
+	planMemo := readers.MemoFunc(func() *usagePlanSnap {
 		tok := tokens.Get()
 		loc := i18n.ResolveLocaleIn(c)
 		segs := readUsageSegments(o.Segments)
@@ -154,11 +154,30 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 			tone:     tone,
 			segments: segs,
 		}
-	}, nil)
+	}, func(a, b *usagePlanSnap) bool {
+		if a == nil || b == nil {
+			return a == b
+		}
+		return a.status == b.status &&
+			a.tone == b.tone &&
+			a.plan.Validation == b.plan.Validation &&
+			a.plan.Classification.Valid == b.plan.Classification.Valid &&
+			a.plan.Classification.Severity == b.plan.Classification.Severity &&
+			sameFloat64(a.plan.Classification.Ratio, b.plan.Classification.Ratio) &&
+			sameFloat64(a.plan.Classification.WarnAt, b.plan.Classification.WarnAt) &&
+			sameFloat64(a.plan.Classification.Remaining, b.plan.Classification.Remaining) &&
+			sameFloat64(a.plan.Classification.Overage, b.plan.Classification.Overage) &&
+			sameFloat64(a.plan.Denominator, b.plan.Denominator) &&
+			slices.Equal(a.colors, b.colors) &&
+			slices.EqualFunc(a.plan.Items, b.plan.Items, sameTrackItem) &&
+			slices.EqualFunc(a.segments, b.segments, func(x, y UsageSegment) bool {
+				return x.ID == y.ID && x.Label == y.Label && x.Color == y.Color && sameFloat64(x.Value, y.Value)
+			})
+	})
 
 	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, avail.disabled)
 
-	trackDataMemo := ui.NewMemoFunc(func() *usageTrackData {
+	trackDataMemo := readers.MemoFunc(func() *usageTrackData {
 		ps := planMemo.Get()
 		if !ps.plan.Classification.Valid {
 			return &usageTrackData{}
@@ -177,7 +196,7 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 			keyboard:    o.Compact || o.Layout != nil || len(ps.segments) == 0 || !comparable,
 			saturate:    false,
 		}
-	}, nil)
+	}, sameUsageTrackData)
 
 	// Escape clears pinned inspection; bubble cleanly when nothing is pinned.
 	root.OnKey(ic.escape(avail.inputUnavailable))

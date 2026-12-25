@@ -21,7 +21,7 @@ func TestRecapOpensCompleteNativeReceiptOnce(t *testing.T) {
 				ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduced}})
 			tt.SetLocale(tc.locale)
 			text := func(key string) string { return galleryText(tc.locale, key) }
-			label := "/recap " + m.recap.Summary + " " + text("callDone") + " 4.3 s"
+			label := "/recap " + m.recap.Summary + " " + text("callDone") + " 4.3s"
 			header, ok := tt.AccessByRole(ui.RoleDisclosure, label)
 			if !ok || !header.Expanded || !tt.HasText(m.recap.Next) {
 				t.Fatal("saved recap should open with the full native result")

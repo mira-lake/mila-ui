@@ -9,8 +9,21 @@ division of responsibilities between the host and the controls.
 
 In the Gallery, open **AI Conversation → AI Composer** for the shell,
 completion, attachments, toolbar, utility rail, input orchestration,
-complete conversation and settings examples. **AI Conversation → Model
+complete conversation, settings, and verbatim protection block (`Composer-09`)
+examples. **AI Conversation → Model
 Selector** shows the standalone session selector and both reasoning bars.
+
+## Verbatim protection blocks
+
+Enable `Options.VerbatimWrap` (`prop.Bool`) when input translation is active so
+typing `[[` (or fullwidth `【【`) automatically inserts `]]` with the caret
+inside `[[|]]` and highlights paired spans as editable purple inline pills
+(`composer.TriggerVerbatim`). Add `composer.KeepVerbatimAction(group)` (or set
+`ToolbarAction.WrapVerbatim: true`) in the leading `+` menu to wrap the active
+selection or insert an empty `[[]]` block via `State.WrapSelectionVerbatim()`.
+Call `composer.ExtractVerbatimSpans(ev.Text)` inside `OnSubmit` to strip outer
+delimiters and obtain exact UTF-8 byte ranges (`PlainStart`, `PlainEnd`) for
+the host translation pipeline and `speechbubble.TagVerbatim` echo chips.
 
 The OLED appearance uses a black draft card and black attachment chips. A brighter neutral edge marks draft focus and follows the pointer or keyboard target in completion, action and execution lists. Attachment scope uses a check mark for inclusion. Send and recording controls retain their action styling.
 

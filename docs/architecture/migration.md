@@ -33,7 +33,7 @@ Pass that signal to `toggle.Switch` and read its value in dependent bindings.
 | Dropzone `OnChange` receiving full items | Accept `[]dropzone.ItemSummary` and fetch bytes on demand with `state.ItemData(id)`. |
 | Embedded `DatePickerOptions` in `calendar.DateRangePickerOptions` | Set the range picker’s fields directly in keyed literals. |
 | `menu.ActionMenuState.Armed` and `Dispatched` | Read `ArmedID()` and `DispatchedID()`. The menu manages both values. |
-| `card.ToolCallOptions.PixelOutline` | Set `RetryField`. |
+| `ui/card` field `ToolCallOptions.PixelOutline` | Set `toolcall.Options.RetryField`. |
 
 ## Package-scoped public type names
 
@@ -518,6 +518,7 @@ git grep -lE '\bchecklist\.(NewTodoState|Todo(List|Popover|Rail|Status|Item|Stat
 | `SessionCanvasDefaultMaxWidth`, `SessionCanvasDefaultLeftRailTop`, `SessionCanvasDefaultLeftRailLeft`, `SessionCanvasDefaultLeftRailMinWidth`, `SessionCanvasDefaultLeftRailClearance` | `sessioncanvas.DefaultMaxWidth`, `sessioncanvas.DefaultLeftRailTop`, `sessioncanvas.DefaultLeftRailLeft`, `sessioncanvas.DefaultLeftRailMinWidth`, `sessioncanvas.DefaultLeftRailClearance` |
 | `SessionListCanvas` | `sessioncanvas.ListCanvas` |
 | `SessionReply`, `SessionReplyOptions` | `sessioncanvas.Reply`, `sessioncanvas.ReplyOptions` |
+| `TranslationToggle`, `TranslationToggleOptions`, `TranslationToggleLabels`, `TranslationView`, `TranslationViewTranslated`, `TranslationViewOriginal` | `sessioncanvas.TranslationToggle`, `sessioncanvas.TranslationToggleOptions`, `sessioncanvas.TranslationToggleLabels`, `sessioncanvas.TranslationView`, `sessioncanvas.TranslationViewTranslated`, `sessioncanvas.TranslationViewOriginal` |
 | `SessionEnvFooter`, `SessionEnvFooterOptions` | `sessioncanvas.EnvFooter`, `sessioncanvas.EnvFooterOptions` |
 | `SessionEnvRestoreButton`, `SessionEnvRestoreOptions` | `sessioncanvas.EnvRestoreButton`, `sessioncanvas.EnvRestoreOptions` |
 | `LaunchCanvas`, `LaunchState`, `LaunchCanvasOptions`, `LaunchMode`, `LaunchModeChat`, `LaunchModeCLI`, `LaunchCanvasDefaultMaxWidth` | `sessioncanvas.LaunchCanvas`, `sessioncanvas.LaunchState`, `sessioncanvas.LaunchCanvasOptions`, `sessioncanvas.LaunchMode`, `sessioncanvas.LaunchModeChat`, `sessioncanvas.LaunchModeCLI`, `sessioncanvas.LaunchCanvasDefaultMaxWidth` |
@@ -587,7 +588,7 @@ git grep -l '\bthreadpanel\.' -- '*.go' \
     $need{sessioncanvas} |= s#\bthreadpanel\.SessionReply(Options)?\b#sessioncanvas.Reply$1#g;
     $need{sessioncanvas} |= s#\bthreadpanel\.SessionEnvFooter(Options)?\b#sessioncanvas.EnvFooter$1#g;
     $need{sessioncanvas} |= s#\bthreadpanel\.SessionEnvRestore(Button|Options)\b#sessioncanvas.EnvRestore$1#g;
-    $need{sessioncanvas} |= s#\bthreadpanel\.(Launch\w+|Companion\w*|ResolveCompanionMetrics|EnvironmentCard\w*|WorkerItem|CachePolicy\w+)\b#sessioncanvas.$1#g;
+    $need{sessioncanvas} |= s#\bthreadpanel\.(Launch\w+|Companion\w*|ResolveCompanionMetrics|EnvironmentCard\w*|WorkerItem|Translation\w+|CachePolicy\w+)\b#sessioncanvas.$1#g;
     my @add;
     for my $p (qw(filepanel changespanel sessioncanvas session)) {
       push @add, "\t\"github.com/mira-lake/mila-ui/x/$p\"" if $need{$p} && !m#"github\.com/mira-lake/mila-ui/x/\Q$p\E"#;

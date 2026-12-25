@@ -1,6 +1,7 @@
 package recorder
 
 import (
+	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -38,9 +39,10 @@ func processingLabel(
 		return recorderLabelFor(i18n.ResolveLocaleIn(c), prop.ReadText(busyLabel), "recorderBusy")
 	}
 	slot.Children(func() {
-		mount.Keyed(func() float32 {
-			return metricsFor(size, tokens.Get().Typography).busyFontSize
-		}, func(fontSize float32) {
+		mount.KeyedUint64(func() uint64 {
+			return uint64(math.Float32bits(metricsFor(size, tokens.Get().Typography).busyFontSize))
+		}, func(bits uint64) {
+			fontSize := math.Float32frombits(uint32(bits))
 			motion.TextShimmer(labelFn, motion.TextShimmerOptions{
 				Active:  readActive,
 				Period:  motion.ShimmerPeriodFast,

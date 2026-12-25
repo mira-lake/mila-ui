@@ -180,10 +180,10 @@ var catalogModules = []catalogModule{
 	{"阅读与开发", "变更统计", "change-statistics", strings.Fields("DiffStats-01 DiffStats-02 DiffStats-03")},
 
 	// AI 工作台 · AI 对话与执行
-	{"AI 对话与执行", "AI 输入框", "composer", strings.Fields("Composer-01 Composer-02 Composer-03 Composer-04 Composer-05 Composer-06 Composer-07 Composer-08")},
+	{"AI 对话与执行", "AI 输入框", "composer", strings.Fields("Composer-01 Composer-02 Composer-03 Composer-04 Composer-05 Composer-06 Composer-07 Composer-08 Composer-09")},
 	{"AI 对话与执行", "发送按钮", "send-button", strings.Fields("SendButton-01")},
 	{"AI 对话与执行", "模型选择器", "model-selector", strings.Fields("ModelSelector-01 ModelSelector-02 ModelSelector-03")},
-	{"AI 对话与执行", "消息气泡", "speech-bubbles", strings.Fields("SpeechBubble-01 SpeechBubble-02 SpeechBubble-03 SpeechBubble-04 SpeechBubble-05")},
+	{"AI 对话与执行", "消息气泡", "speech-bubbles", strings.Fields("SpeechBubble-01 SpeechBubble-02 SpeechBubble-03 SpeechBubble-04 SpeechBubble-05 SpeechBubble-06")},
 	{"AI 对话与执行", "流式回复", "streaming-replies", strings.Fields("MarkdownStream-01 MarkdownStream-02 MarkdownStream-03 MarkdownStream-04")},
 	{"AI 对话与执行", "Turn 与章节", "message-navigation", strings.Fields("MessageNavigation-01 MessageNavigation-02")},
 	{"AI 对话与执行", "AI 行内编辑", "ai-inline-edit", strings.Fields("AIInlineEdit-01 AIInlineEdit-02 AIInlineEdit-03 AIInlineEdit-04 AIInlineEdit-05 AIInlineEdit-06")},

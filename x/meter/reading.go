@@ -86,7 +86,7 @@ func resolveReading(value, capacity float64, unknown bool, text, label string, u
 	return resolvedReading{text: val, spoken: reading}
 }
 
-func readingBarOptions(bar CapacityBarOptions, label prop.Text, reading ui.Reader[resolvedReading]) CapacityBarOptions {
+func readingBarOptions(bar CapacityBarOptions, label prop.Text, readReading func() resolvedReading) CapacityBarOptions {
 	bar.Label = label
 	if !bar.TextIncludesValue || bar.Comparison {
 		text := bar.Text
@@ -94,7 +94,7 @@ func readingBarOptions(bar CapacityBarOptions, label prop.Text, reading ui.Reade
 			if t := prop.ReadText(text); t != "" {
 				return t
 			}
-			return reading.Get().spoken
+			return readReading().spoken
 		}
 	}
 	return bar
@@ -172,7 +172,9 @@ func mountCapacityBar(
 		avail = observeAvailability(root)
 	}
 
-	stateMemo := ui.NewMemo(func() capacityBarState {
+	var curState capacityBarState
+	var hasState bool
+	stateVer := readers.VersionMemo(func() bool {
 		v := readValue()
 		capVal := readCapacity()
 		r, k := metercore.CapacityRatio(v, capVal, prop.ReadBool(o.Unknown))
@@ -182,11 +184,19 @@ func mountCapacityBar(
 			sh = float32(metercore.Clamp01(r))
 			hi = math.Max(capVal, v)
 		}
-		return capacityBarState{ratio: r, known: k, share: sh, hi: hi, val: v}
+		next := capacityBarState{ratio: r, known: k, share: sh, hi: hi, val: v}
+		if !hasState || next != curState {
+			curState = next
+			hasState = true
+			return true
+		}
+		return false
 	})
+	readState := func() capacityBarState { stateVer.Get(); return curState }
+	peekState := func() capacityBarState { stateVer.Peek(); return curState }
 
 	labelMemo := ui.NewMemo(func() string {
-		st := stateMemo.Get()
+		st := readState()
 		return metercore.FormatCapacityBarLabel(prop.ReadText(o.Label), st.ratio, st.known, prop.ReadText(o.Text), o.TextIncludesValue)
 	})
 	root.Tooltip(labelMemo.Get)
@@ -207,7 +217,7 @@ func mountCapacityBar(
 		return extHighlight != nil && extHighlight.Get()
 	})
 
-	initShare := stateMemo.Peek().share
+	initShare := peekState().share
 	shareAnim := ui.NewAnimated(initShare, capacityFillAnim)
 	ui.OnCleanup(shareAnim.Stop)
 
@@ -225,7 +235,7 @@ func mountCapacityBar(
 	}
 	shareInit := false
 	readers.WatchAny(func() any {
-		st := stateMemo.Get()
+		st := readState()
 		return shareSnap{
 			shareBits: normFloat32(st.share),
 			known:     st.known,
@@ -277,29 +287,68 @@ func mountCapacityBar(
 		}
 	})
 
-	inkMemo := ui.NewMemo(func() s.Color {
-		return capacityInk(tokens, o.Color)
+	var curInk s.Color
+	var hasInk bool
+	inkVer := readers.VersionMemo(func() bool {
+		next := capacityInk(tokens, o.Color)
+		if !hasInk || next != curInk {
+			curInk = next
+			hasInk = true
+			return true
+		}
+		return false
 	})
+	readInk := func() s.Color { inkVer.Get(); return curInk }
+	peekInk := func() s.Color { inkVer.Peek(); return curInk }
 
-	var refMemo *ui.Memo[capacityRefState]
+	var (
+		hasRefMemo bool
+		readRef    func() capacityRefState
+		peekRef    func() capacityRefState
+	)
 	if o.Reference != nil {
-		refMemo = ui.NewMemo(func() capacityRefState {
-			p := o.Reference()
-			if p == nil {
-				return capacityRefState{}
+		hasRefMemo = true
+		var curRef capacityRefState
+		var hasRef bool
+		refVer := readers.VersionMemo(func() bool {
+			var next capacityRefState
+			if p := o.Reference(); p != nil {
+				val := *p
+				r, ok := metercore.ReferenceRatio(&val, readCapacity())
+				next = capacityRefState{share: r, ok: ok}
 			}
-			val := *p
-			r, ok := metercore.ReferenceRatio(&val, readCapacity())
-			return capacityRefState{share: r, ok: ok}
+			if !hasRef || next != curRef {
+				curRef = next
+				hasRef = true
+				return true
+			}
+			return false
 		})
+		readRef = func() capacityRefState { refVer.Get(); return curRef }
+		peekRef = func() capacityRefState { refVer.Peek(); return curRef }
 	}
 
-	var forecast *ui.Memo[projectionState]
+	var (
+		hasForecast  bool
+		readForecast func() projectionState
+		peekForecast func() projectionState
+	)
 	if o.Projection != nil {
-		forecast = ui.NewMemo(func() projectionState {
-			st := stateMemo.Get()
-			return resolveProjection(o.Projection(), readCapacity(), st.val, st.known)
+		hasForecast = true
+		var curProj projectionState
+		var hasProj bool
+		projVer := readers.VersionMemo(func() bool {
+			st := readState()
+			next := resolveProjection(o.Projection(), readCapacity(), st.val, st.known)
+			if !hasProj || next != curProj {
+				curProj = next
+				hasProj = true
+				return true
+			}
+			return false
 		})
+		readForecast = func() projectionState { projVer.Get(); return curProj }
+		peekForecast = func() projectionState { projVer.Peek(); return curProj }
 	}
 
 	trackTop := (geom.Lane - geom.Track) / 2
@@ -307,7 +356,7 @@ func mountCapacityBar(
 	root.Children(func() {
 		paintutil.MeterSemantics(func() paintutil.MeterReading {
 			_ = c.Locale()
-			st := stateMemo.Get()
+			st := readState()
 			return paintutil.MeterReading{
 				Known: st.known,
 				Min:   0,
@@ -318,7 +367,7 @@ func mountCapacityBar(
 		})
 
 		track := capacityTrack(geom.Track, tokens, func() s.Color {
-			if !stateMemo.Get().known {
+			if !readState().known {
 				return s.Transparent
 			}
 			return meterEmptyTrackColor(*tokens.Get(), false)
@@ -329,17 +378,17 @@ func mountCapacityBar(
 			s.Top(s.Px(trackTop)),
 		).AccessHidden(true)
 
-		if forecast != nil {
-			bindProjection(track, forecast, inkMemo, tokens)
+		if hasForecast {
+			bindProjection(track, readForecast, peekForecast, readInk, tokens)
 		}
 		track.Draw(func(p *ui.Painter, r ui.Rect) {
-			known := stateMemo.Peek().known
-			if known && forecast == nil {
+			known := peekState().known
+			if known && !hasForecast {
 				return
 			}
 			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-			if forecast != nil {
-				paintProjection(p, r, forecast.Peek(), known, inkMemo.Peek(), tok)
+			if hasForecast {
+				paintProjection(p, r, peekForecast(), known, peekInk(), tok)
 			}
 			if known {
 				return
@@ -353,7 +402,7 @@ func mountCapacityBar(
 		}
 		paintutil.RepaintOn(func() any {
 			return trackSnap{
-				known: stateMemo.Get().known,
+				known: readState().known,
 				stamp: paintutil.TokenStamp(tokens.Get()),
 			}
 		}, track)
@@ -365,14 +414,15 @@ func mountCapacityBar(
 				ui.LivePose(func() s.Transform {
 					return s.Transform{XPercent: (shareAnim.Get() - 1) * 100}
 				}),
-			).Hidden(func() bool { return !stateMemo.Get().known })
+			).Hidden(func() bool { return !readState().known })
 
 			fill.Draw(func(p *ui.Painter, r ui.Rect) {
-				if !stateMemo.Peek().known {
+				if !peekState().known {
 					return
 				}
 				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-				raw := ui.Untrack(func() s.Color { return readColorOrZero(o.Color) })
+				var raw s.Color
+				readers.Untrack(func() { raw = readColorOrZero(o.Color) })
 				col := paintutil.PainterColor(p, tok, raw)
 				if col == s.Transparent || !col.IsSet() {
 					col = tok.Accent.Blue.Mark
@@ -389,11 +439,12 @@ func mountCapacityBar(
 					ui.LiveOpacity(func() float32 { return 1 - fadeAnim.Get() }),
 				).IgnoreInput(true)
 				gloss.Draw(func(p *ui.Painter, r ui.Rect) {
-					if !stateMemo.Peek().known {
+					if !peekState().known {
 						return
 					}
 					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-					raw := ui.Untrack(func() s.Color { return readColorOrZero(o.Color) })
+					var raw s.Color
+					readers.Untrack(func() { raw = readColorOrZero(o.Color) })
 					col := paintutil.PainterColor(p, tok, raw)
 					if col == s.Transparent || !col.IsSet() {
 						col = tok.Accent.Blue.Mark
@@ -409,18 +460,18 @@ func mountCapacityBar(
 			}
 			paintutil.RepaintOn(func() any {
 				return fillSnap{
-					ink:   inkMemo.Get(),
+					ink:   readInk(),
 					stamp: paintutil.TokenStamp(tokens.Get()),
 				}
 			}, fill, gloss)
 		})
 
-		if refMemo != nil {
+		if hasRefMemo {
 			// Passive reference-mark overlay canvas keeps root.DrawOver free for callers.
 			refCanvas := ui.Box().Style(paintutil.OverlayStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
-				Hidden(func() bool { return !refMemo.Get().ok })
+				Hidden(func() bool { return !readRef().ok })
 			refCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-				rf := refMemo.Peek()
+				rf := peekRef()
 				if !rf.ok {
 					return
 				}
@@ -435,7 +486,7 @@ func mountCapacityBar(
 				stamp     uint64
 			}
 			paintutil.RepaintOn(func() any {
-				rf := refMemo.Get()
+				rf := readRef()
 				return refSnap{
 					shareBits: normFloat64(rf.share),
 					ok:        rf.ok,
@@ -566,14 +617,23 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 	if compact {
 		fontSizeAttr = paintutil.CaptionSize(tokens)
 	}
-	readingMemo := ui.NewMemo(func() resolvedReading {
-		return resolveReading(
+	var curReading resolvedReading
+	var hasReading bool
+	readingVer := readers.VersionMemo(func() bool {
+		next := resolveReading(
 			readValue(), readCapacity(), prop.ReadBool(o.Bar.Unknown),
 			prop.ReadText(o.ValueText), prop.ReadText(o.ValueLabel), o.UnknownText,
 		)
+		if !hasReading || next != curReading {
+			curReading = next
+			hasReading = true
+			return true
+		}
+		return false
 	})
+	readReading := func() resolvedReading { readingVer.Get(); return curReading }
 
-	barOpts := readingBarOptions(o.Bar, o.Label, readingMemo)
+	barOpts := readingBarOptions(o.Bar, o.Label, readReading)
 
 	var valueInk s.Attr
 	if !o.Stacked && o.ValueColor != nil {
@@ -587,7 +647,7 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 		mountCapacityBar(readValue, readCapacity, barOpts, activeHover, &avail)
 	}
 	mountSingleValue := func() {
-		ui.Text(func() string { return readingMemo.Get().text }).Style(
+		ui.Text(func() string { return readReading().text }).Style(
 			valueInk,
 			s.MinWidth(0),
 			s.Shrink(1),
@@ -598,7 +658,7 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 			s.FontFeatures("tnum"),
 			s.Width(valueW),
 			fontSizeAttr,
-		).Tooltip(func() string { return readingMemo.Get().text })
+		).Tooltip(func() string { return readReading().text })
 	}
 
 	root.Children(func() {
@@ -612,7 +672,7 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 		).IgnoreInput(true).AccessHidden(true)
 
 		if o.Stacked {
-			stackedReading(o, tokens, compact, readingMemo, metaTip, mountBar)
+			stackedReading(o, tokens, compact, readReading, metaTip, mountBar)
 			return
 		}
 		lbl := mount.Text(o.Label,
@@ -634,8 +694,7 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 		if o.ValueLabel == nil {
 			mountSingleValue()
 		} else {
-			hasValueLabel := ui.NewMemo(func() bool { return o.ValueLabel() != "" })
-			ui.Show(hasValueLabel, func() {
+			ui.Show(func() bool { return o.ValueLabel() != "" }, func() {
 				ui.Row().Style(
 					s.MinWidth(0),
 					s.Shrink(1),
@@ -653,7 +712,7 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 						paintutil.Caption(tokens),
 					)
 					mount.BindTooltip(vl, o.ValueLabel)
-					ui.Text(func() string { return readingMemo.Get().text }).Style(
+					ui.Text(func() string { return readReading().text }).Style(
 						valueInk,
 						s.Grow(1),
 						s.Basis(0),
@@ -670,7 +729,7 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 							}
 							return tok.Typography.Body * theme.LineHeightCaption
 						}),
-					).Tooltip(func() string { return readingMemo.Get().spoken })
+					).Tooltip(func() string { return readReading().spoken })
 				})
 			}, mountSingleValue)
 		}

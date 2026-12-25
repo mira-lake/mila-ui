@@ -37,45 +37,47 @@ func roleStyle(r ui.Reader[*theme.Tokens], role styleRole) s.Attr {
 			return s.Attr{}
 		}
 		valid := tok.Recipes.ValidFor(tok)
+		var size float32
+		var ink s.Color
 		switch role {
 		case roleCaption:
 			if valid {
 				return tok.Recipes.Caption
 			}
-			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
+			size, ink = tok.Typography.Caption, tok.Text.Tertiary
 		case roleMicroCaption:
 			if valid {
 				return tok.Recipes.MicroCaption
 			}
-			return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Tertiary))
+			size, ink = tok.Typography.Micro, tok.Text.Tertiary
 		case rolePrimaryLabel:
 			if valid {
 				return tok.Recipes.PrimaryLabel
 			}
-			return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary))
+			size, ink = tok.Typography.Label, tok.Text.Primary
 		case roleDangerCaption:
 			if valid {
 				return tok.Recipes.DangerCaption
 			}
-			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Status.Danger.Text))
+			size, ink = tok.Typography.Caption, tok.Status.Danger.Text
 		case roleSecondaryCaption:
-			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Secondary))
+			size, ink = tok.Typography.Caption, tok.Text.Secondary
 		case roleMutedCaption:
 			if valid {
 				return tok.Recipes.MutedCaption
 			}
-			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+			size, ink = tok.Typography.Caption, tok.Text.Muted
 		case roleSecondaryLabel:
-			return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Secondary))
+			size, ink = tok.Typography.Label, tok.Text.Secondary
 		case rolePrimaryBody:
-			return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Primary))
+			size, ink = tok.Typography.Body, tok.Text.Primary
 		case roleSecondaryBody:
-			return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Secondary))
+			size, ink = tok.Typography.Body, tok.Text.Secondary
 		case roleMutedBody:
 			if valid {
 				return tok.Recipes.MutedBody
 			}
-			return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Muted))
+			size, ink = tok.Typography.Body, tok.Text.Muted
 		case roleEditorInk:
 			if valid {
 				return tok.Recipes.EditorInk
@@ -133,6 +135,7 @@ func roleStyle(r ui.Reader[*theme.Tokens], role styleRole) s.Attr {
 		default:
 			return s.Attr{}
 		}
+		return s.Of(s.FontSize(size), s.TextColor(ink))
 	})
 }
 

@@ -56,8 +56,7 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 	disSentinel := paintutil.DisabledProbe(root)
 	ui.OnCleanup(func() { disSentinel = ui.Element{} })
 	disabledNow := func() bool {
-		ui.Flush()
-		return !root.Valid() || paintutil.DisabledNow(root, disSentinel)
+		return mount.DisabledSync(root, disSentinel)
 	}
 
 	rtlReader := mount.WatchRTL(c, root)
@@ -80,17 +79,19 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 	})
 
 	var dicts dictCache
-	dictMemo := ui.NewMemoFunc(func() *rollupDict {
+	dictMemo := readers.MemoFunc(func() *rollupDict {
 		value := dicts.get(c, readStatuses())
 		return &value
-	}, nil)
+	}, func(a, b *rollupDict) bool {
+		return a != nil && b != nil && a.gen == b.gen
+	})
 
-	tableMemo := ui.NewMemoFunc(func() *machineTable {
+	tableMemo := readers.MemoFunc(func() *machineTable {
 		value := buildMachineTable(readMachines())
 		return &value
 	}, nil)
 
-	summaryMemo := ui.NewMemoFunc(func() *Summary {
+	summaryMemo := readers.MemoFunc(func() *Summary {
 		dict := *dictMemo.Get()
 		machines := readMachines()
 		if o.HideHeader && o.HideLegend {
@@ -98,7 +99,7 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 		}
 		value := summarizeWithDict(machines, dict, !o.HideLegend)
 		return &value
-	}, nil)
+	}, sameSummary)
 
 	padH := theme.SpaceGroup
 	if o.Flat {
@@ -126,6 +127,7 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 		if ev.Key != ui.KeyEscape || ev.Mods != 0 || c.FocusTakesText() {
 			return false
 		}
+		ui.Flush()
 		if !availableMemo.Peek() || disabledNow() {
 			return false
 		}
@@ -146,7 +148,7 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 			v.renderFleetHeader(titleMemo)
 		}
 		if !o.HideLegend {
-			ui.Show(hasMachinesMemo, func() {
+			ui.Show(hasMachinesMemo.Get, func() {
 				statusbar.Legend(readStatuses, statusbar.LegendOptions{
 					Counts:     func() map[statusbar.StatusID]int { return summaryMemo.Get().SegmentCounts },
 					Style:      o.BarStyle,
@@ -179,7 +181,7 @@ func (v *viewEnv) renderMachineList(hasMachinesMemo *ui.Memo[bool]) {
 		})
 	})
 
-	ui.Show(hasMachinesMemo, func() {
+	ui.Show(hasMachinesMemo.Get, func() {
 		col := ui.Column().Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
@@ -225,10 +227,6 @@ func (v *viewEnv) renderRangeFooter(hasMachinesMemo *ui.Memo[bool]) {
 }
 
 func (v *viewEnv) renderFleetHeader(titleMemo *ui.Memo[string]) {
-	hasMachinesMemo := ui.NewMemo(func() bool {
-		return v.summaryMemo.Get().TotalMachines > 0
-	})
-
 	ui.Row().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
@@ -262,7 +260,7 @@ func (v *viewEnv) renderFleetHeader(titleMemo *ui.Memo[string]) {
 			s.Gap(theme.SpaceTight),
 			s.Align(s.Center),
 		).Children(func() {
-			ui.Show(hasMachinesMemo, func() {
+			ui.Show(func() bool { return v.summaryMemo.Get().TotalMachines > 0 }, func() {
 				v.renderFleetHealthPill()
 			})
 			if v.opts.HeaderActions != nil {
@@ -283,7 +281,7 @@ type healthPillSpec struct {
 }
 
 func (v *viewEnv) renderFleetHealthPill() {
-	pillMemo := ui.NewMemoFunc(func() *healthPillSpec {
+	pillMemo := readers.MemoFunc(func() *healthPillSpec {
 		summary := v.summaryMemo.Get()
 		dict := *v.dictMemo.Get()
 		locale := i18n.ResolveLocaleIn(v.c)

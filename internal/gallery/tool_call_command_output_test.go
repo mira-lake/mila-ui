@@ -27,7 +27,7 @@ func TestToolCallRecordedCommandOutputPlayback(t *testing.T) {
 			header := func(status, elapsed string) string {
 				return strings.Join([]string{label("callCommand"), label("callStreamCommand"), label(status), elapsed}, " ")
 			}
-			completed := header("callDone", "12.8 s")
+			completed := header("callDone", "12.8s")
 			if tt.HasText(label("callReplayCommand")) {
 				t.Fatal("folded command exposed the replay footer")
 			}
@@ -80,13 +80,13 @@ func TestToolCallRecordedCommandOutputPlayback(t *testing.T) {
 			if _, found := tt.AccessByRole(ui.RoleButton, tc.latest); !found {
 				t.Fatal("manual scroll did not expose the latest-output action")
 			}
-			mustClick(t, tt, header("callBusy", "5.5 s"))
+			mustClick(t, tt, header("callBusy", "5.5s"))
 			applied := r.applied
 			at(7000)
 			if r.row.open.Peek() || r.applied <= applied {
 				t.Fatal("folding the command interrupted playback")
 			}
-			mustClick(t, tt, header("callBusy", "7.0 s"))
+			mustClick(t, tt, header("callBusy", "7.0s"))
 			if r.row.blocks["out"] != reader || reader.Source() != r.output || reader.Editor().ScrollY() > 1 {
 				t.Fatal("reopening the active command changed the reader or its reading position")
 			}

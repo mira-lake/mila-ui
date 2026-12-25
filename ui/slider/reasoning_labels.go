@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -51,7 +52,7 @@ func mountReasoningLabels(
 	trackSize := track.Size()
 
 	var measuredScratch []float32
-	layoutMemo := ui.NewMemoFunc(func() *reasoningLabelsLayout {
+	layoutMemo := readers.MemoFunc(func() *reasoningLabelsLayout {
 		levels := readLevels()
 		tok := tokens.Get()
 		trackW := trackSize.Get().Width
@@ -178,7 +179,7 @@ func mountReasoningLabels(
 				})
 			}, func() {
 				// Compact active readout when labels are too narrow or numerous to fit side-by-side.
-				readoutMemo := ui.NewMemoFunc(func() *reasoningCompactReadout {
+				readoutMemo := readers.MemoFunc(func() *reasoningCompactReadout {
 					levels := readLevels()
 					idx := findReasoningIndex(levels, selSig.Get())
 					fullText := ""

@@ -38,7 +38,11 @@ func (v *view) formatBar(size ui.Reader[ui.Size], doc *richtext.Document) {
 		}
 		return min(floatingFormatMaxW, max(floatingFormatMinW, w-2*theme.SpaceControl-floatingFormatChromeW))
 	})
-	pill := ui.Row().Style(s.Position(s.Absolute), s.Top(theme.SpaceTight), s.InsetEnd(theme.SpaceControl), s.ZIndex(2),
+	align := s.InsetStart(theme.SpaceControl)
+	if v.o.Leading != nil {
+		align = s.InsetEnd(theme.SpaceControl)
+	}
+	pill := ui.Row().Style(s.Position(s.Absolute), s.Top(theme.SpaceTight), align, s.ZIndex(2),
 		s.Padding(theme.SpaceHairline, theme.SpaceMicro), s.Gap(theme.SpaceHairline), s.Align(s.Center)).
 		KeepFocus().Role(ui.RoleToolbar)
 	paintutil.FloatingSurface(pill, v.tokens)
@@ -111,7 +115,7 @@ func shortcut(mac, other string, mods ui.Modifiers, key ui.Key) *menu.MenuShortc
 }
 
 func (v *view) formatTools(doc *richtext.Document) {
-	summary := ui.NewMemoFunc(func() *formatSummary {
+	summary := readers.MemoFunc(func() *formatSummary {
 		current := summarize(doc.Formatting())
 		return &current
 	}, func(a, b *formatSummary) bool { return *a == *b })

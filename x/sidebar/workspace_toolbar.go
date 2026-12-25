@@ -145,6 +145,7 @@ func mountWorkspaceSectionBar(state *WorkspaceFilterState, readProjects func() [
 	}
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Padding(pad[0], pad[1], pad[2], pad[3]))
 	tok := paintutil.ObserveTheme(root)
+	rtl := mount.WatchRTL(ui.Current(), root)
 	reduced := motion.Reduced()
 	active := ui.NewMemo(func() int { state.Track(); return prefs.ActiveViewFilterCount(nil) })
 
@@ -187,7 +188,7 @@ func mountWorkspaceSectionBar(state *WorkspaceFilterState, readProjects func() [
 
 	root.Children(func() {
 		var trigger ui.Element
-		mountWorkspaceSectionHeader(state, prefs, readProjects, o, tok, reduced, active, title, collapsedCount, notify, &trigger)
+		mountWorkspaceSectionHeader(state, prefs, readProjects, o, tok, reduced, rtl, active, title, collapsedCount, notify, &trigger)
 		mountWorkspaceSectionSearch(state, o, &trigger)
 		mountWorkspaceSectionFilterBanner(state, prefs, o, tok, active, notify)
 	})
@@ -201,6 +202,7 @@ func mountWorkspaceSectionHeader(
 	o WorkspaceSectionBarOptions,
 	tok ui.Reader[*theme.Tokens],
 	reduced ui.Reader[bool],
+	rtl ui.Reader[bool],
 	active *ui.Memo[int],
 	title func() string,
 	collapsedCount func() int,
@@ -262,7 +264,7 @@ func mountWorkspaceSectionHeader(
 						}
 						return 0
 					})).IgnoreInput(true).AccessHidden(true).Children(func() {
-						chevron(func() bool { return !collapsed() }, reduced, theme.IconMicro, ink)
+						chevron(func() bool { return !collapsed() }, reduced, rtl, theme.IconMicro, ink)
 					})
 					ui.Show(func() bool { return collapsed() && collapsedCount() >= 0 }, func() {
 						ui.Text(func() string { return strconv.Itoa(collapsedCount()) }).Style(s.FontSize(caption), s.FontFeatures("tnum"), s.TextColor(ink), s.SingleLine(true), s.NoShrink(true)).IgnoreInput(true).AccessHidden(true)
@@ -284,7 +286,7 @@ func mountWorkspaceSectionHeader(
 						}
 						return 0
 					}))
-					dimQuietSectionButton(manage, nil)
+					dimQuietSectionButton(manage, tok, nil)
 					if o.Collapsible {
 						head.OnShortcut(0, ui.KeyTab, func() { manage.Focus(ui.FocusOptions{FocusVisible: true}) })
 						manage.OnShortcut(ui.Shift, ui.KeyTab, func() { head.Focus(ui.FocusOptions{FocusVisible: true}) })
@@ -320,7 +322,7 @@ func mountWorkspaceSectionHeader(
 								*trigger = ui.Element{}
 							}
 						})
-						dimQuietSectionButton(b, searchActive)
+						dimQuietSectionButton(b, tok, searchActive)
 					})
 				}
 				open := ui.NewSignal(state.ViewMenuOpen).OwnedWrite()
@@ -362,13 +364,13 @@ func mountWorkspaceSectionHeader(
 					}
 					return s.Attr{}
 				}))
-				dimQuietSectionButton(menuBtn, viewActive.Get)
+				dimQuietSectionButton(menuBtn, tok, viewActive.Get)
 				add := func(key string, icon *ui.SVG, fn func()) {
 					if fn != nil {
 						l := localized(key)
 						btn := button.Button(l, button.Options{Icon: func() *ui.SVG { return icon }, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}}).Tooltip(l)
 						mount.BindGuardedClick(btn, nil, fn)
-						dimQuietSectionButton(btn, nil)
+						dimQuietSectionButton(btn, tok, nil)
 					}
 				}
 				add("workspaceNavNewProject", icons.FolderPlus(), o.OnNewProject)
@@ -483,7 +485,8 @@ func WorkspaceEmptyFilterFooter(state *WorkspaceFilterState, o WorkspaceEmptyFil
 	if prefs == nil {
 		prefs = &state.fallbackPrefs
 	}
-	tok := theme.TokensOf()
+	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceGroup), s.Gap(theme.SpaceTight), s.Align(s.Center))
+	tok := paintutil.ObserveTheme(root)
 	type emptyAction uint8
 	const (
 		clearFilters emptyAction = iota
@@ -513,7 +516,7 @@ func WorkspaceEmptyFilterFooter(state *WorkspaceFilterState, o WorkspaceEmptyFil
 		}
 		return clearFilters
 	}
-	return ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceGroup), s.Gap(theme.SpaceTight), s.Align(s.Center)).Children(func() {
+	return root.Children(func() {
 		ui.DynamicOn(action, func(mode emptyAction) {
 			message, label := "workspaceNavEmptyFilter", "workspaceNavClearFilter"
 			switch mode {
@@ -557,8 +560,7 @@ func WorkspaceEmptyFilterFooter(state *WorkspaceFilterState, o WorkspaceEmptyFil
 	})
 }
 
-func dimQuietSectionButton(b ui.Element, active func() bool) {
-	tok := theme.TokensOf()
+func dimQuietSectionButton(b ui.Element, tok ui.Reader[*theme.Tokens], active func() bool) {
 	b.Style(s.Dynamic(func() s.Attr {
 		if active != nil && active() {
 			return s.Attr{}

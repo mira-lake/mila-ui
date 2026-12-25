@@ -110,7 +110,7 @@
 | `x/sessioncanvas` | Provides experimental session reading canvases, virtualized transcript canvases, inline streaming replies, launch dissolve canvases, floating dual-mode companion panes and cards. | `Options`, `State`, `CachePolicyControl`, `Canvas`, `CompanionCollabCard`, `CachePolicyOptions`, `CachePolicyState`, `CompanionPane` | [session-canvas](components/session-canvas.md) | `x/sessioncanvas/doc.go` |
 | `x/shell` | Provides a multi-region desktop and web workbench shell layout with collapsible navigation and tool panes, floating cards, and optional title and right-wing header bars. | `Options`, `Layout` | [shell](components/shell.md) | `x/shell/doc.go` |
 | `x/sidebar` | Provides experimental grouped and connected navigation trees and collapsible icon rails. | `Sidebar`, `Options`, `State`, `ActionRow`, `ArchivedSessionsView`, `Footer`, `ActionRowOptions`, `ArchivedSessionsOptions` | [project-navigation](components/project-navigation.md), [sidebar](components/sidebar.md) | `x/sidebar/doc.go` |
-| `x/speechbubble` | Provides message surfaces with complete-content disclosure, compact attachment cards, aligned metadata and caller-owned actions for MyGo. | `Options`, `Attachment`, `Bubble`, `AttachmentOptions` | [speech-bubble](components/speech-bubble.md) | `x/speechbubble/doc.go` |
+| `x/speechbubble` | Provides message surfaces with complete-content disclosure, compact attachment cards, aligned metadata and caller-owned actions for MyGo. | `Options`, `Attachment`, `Bubble`, `TranslationToggle`, `AttachmentOptions`, `TranslationToggleOptions` | [speech-bubble](components/speech-bubble.md) | `x/speechbubble/doc.go` |
 | `x/taskcard` | Presents one experimental delegated task attempt in a conversation. | `Options`, `State`, `NewState`, `Card` | [task-card](components/task-card.md) | `x/taskcard/doc.go` |
 | `x/taskmonitor` | Provides experimental background task and background process monitoring popovers and collapsible panels for MyGo. | `Options`, `State`, `Panel`, `Popover` | [task-monitor](components/task-monitor.md) | `x/taskmonitor/doc.go` |
 | `x/threadpanel` | Provides experimental reusable desktop session inspector panels composed from Mila UI controls: session Overview, Git status and commit history (GitPanel). | `ArtifactView`, `ArtifactsPanel`, `CollaborationPanel`, `ArtifactViewOptions`, `ArtifactViewState`, `GitPanel`, `Overview`, `PanelFeedbackBar` | [thread-info](components/thread-info.md) | `x/threadpanel/doc.go` |
@@ -118,7 +118,7 @@
 | `x/toolcall` | Provides experimental AI tool-invocation rows, chronological execution groups with category filtering, and conversation recap cards. | `ToolCall`, `Options`, `Style`, `NewGroupState`, `NewRecapState`, `Group`, `Recap`, `GroupOptions` | [tool-call](components/tool-call.md) | `x/toolcall/doc.go` |
 | `x/working` | Provides experimental animated particle orbs, fluid activity rings, and execution status bars. | `Activity`, `Bar`, `MetricStrip`, `ActivityOptions`, `BarOptions`, `ParticleOrb`, `ParticleRing`, `RoundMetrics` | [working](components/working.md) | `x/working/doc.go` |
 
-## Gallery showroom (553 forms, 119 modules)
+## Gallery showroom (555 forms, 119 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -275,10 +275,10 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 
 | Module | Catalog codes | Topics | Guide | Gallery source |
 | --- | --- | --- | --- | --- |
-| AI Composer | `Composer-01..Composer-08` | `composer` | [composer](components/composer.md) | `internal/gallery/composer.go`, `internal/gallery/composer_attachments.go`, `internal/gallery/composer_completion.go`, `internal/gallery/composer_conversation.go`, `internal/gallery/composer_orchestration.go`, `internal/gallery/composer_settings.go`, `internal/gallery/composer_toolbar.go`, `internal/gallery/composer_utility_rail.go` |
+| AI Composer | `Composer-01..Composer-09` | `composer` | [composer](components/composer.md) | `internal/gallery/composer.go`, `internal/gallery/composer_attachments.go`, `internal/gallery/composer_completion.go`, `internal/gallery/composer_conversation.go`, `internal/gallery/composer_orchestration.go`, `internal/gallery/composer_settings.go`, `internal/gallery/composer_toolbar.go`, `internal/gallery/composer_utility_rail.go`, `internal/gallery/composer_verbatim.go` |
 | Send Button | `SendButton-01` | `send-button` | [send-button](components/send-button.md) | `internal/gallery/send_button.go` |
 | Model Selector | `ModelSelector-01..ModelSelector-03` | `composer`, `slider` | [model-selector](components/model-selector.md) | `internal/gallery/model_selector.go` |
-| Speech Bubbles | `SpeechBubble-01..SpeechBubble-05` | `speech-bubble` | [speech-bubble](components/speech-bubble.md) | `internal/gallery/message_images.go`, `internal/gallery/speech_bubble.go`, `internal/gallery/speech_bubble_inline_tags.go` |
+| Speech Bubbles | `SpeechBubble-01..SpeechBubble-06` | `speech-bubble` | [speech-bubble](components/speech-bubble.md) | `internal/gallery/message_images.go`, `internal/gallery/speech_bubble.go`, `internal/gallery/speech_bubble_inline_tags.go`, `internal/gallery/speech_bubble_translation.go` |
 | Streaming Replies | `MarkdownStream-01..MarkdownStream-04` | `markdown-reader` | [markdown](components/markdown.md) | `internal/gallery/markdown_reader.go` |
 | Turns & Chapters | `MessageNavigation-01..MessageNavigation-02` | `message-navigation` | [message-nav](components/message-nav.md) | `internal/gallery/messagenav.go` |
 | AI Inline Edit | `AIInlineEdit-01..AIInlineEdit-06` | `inline-edit` | [inline-edit](components/inline-edit.md) | `internal/gallery/inlineedit.go` |

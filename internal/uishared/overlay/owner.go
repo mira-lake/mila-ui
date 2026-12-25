@@ -5,6 +5,7 @@ package overlay
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // AnchorKey scopes an overlay to the element it belongs to. Use a dedicated
@@ -45,17 +46,17 @@ func Owner(key any, build ...func(layer ui.Element)) ui.Element {
 			layer.Key(key)
 		}
 		if sourceMarker.Valid() {
-			ui.Watch(func() ui.Direction {
+			readers.WatchInt(func() int {
 				dir := c.Direction()
 				if sourceMarker.Valid() {
 					sourceMarker.Children(func() {
 						dir = ui.Untrack(c.Direction)
 					})
 				}
-				return dir
-			}, func(next, _ ui.Direction) {
+				return int(dir)
+			}, func(next, _ int) {
 				if layer.Valid() {
-					layer.Direction(next)
+					layer.Direction(ui.Direction(next))
 				}
 			})
 		}

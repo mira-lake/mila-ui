@@ -74,8 +74,8 @@ func buildMarkdownHeader(d readerHeaderDeps) {
 			findBtn := codechrome.QuietTool(
 				i18n.Live(c, "markdownFind"),
 				icons.Search(),
-			).Checked(d.findOpenSig).Expanded(d.findOpenSig)
-			codechrome.StyleActiveToolWhen(findBtn, d.findOpenSig, 0.1)
+			).Checked(d.findOpenSig.Get).Expanded(d.findOpenSig.Get)
+			codechrome.StyleActiveToolWhen(findBtn, d.findOpenSig.Get, 0.1)
 			bindGuardedClick(findBtn, d.isDisabledNow, d.actionStamp, d.onToggleFind)
 		}
 
@@ -83,8 +83,8 @@ func buildMarkdownHeader(d readerHeaderDeps) {
 			wrapBtn := codechrome.QuietTool(
 				i18n.Live(c, "markdownWrapCode"),
 				icons.WrapText(),
-			).Checked(d.wrapSig)
-			codechrome.StyleActiveToolWhen(wrapBtn, d.wrapSig, 0.1)
+			).Checked(d.wrapSig.Get)
+			codechrome.StyleActiveToolWhen(wrapBtn, d.wrapSig.Get, 0.1)
 			bindGuardedClick(wrapBtn, d.isDisabledNow, d.actionStamp, func() {
 				if d.isCurrentOwner != nil && !d.isCurrentOwner() {
 					return

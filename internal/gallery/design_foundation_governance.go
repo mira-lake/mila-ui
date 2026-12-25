@@ -3,7 +3,8 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -247,17 +248,27 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 
 func foundationMark(row ui.Element, selected func() bool) {
 	tokens := uitheme.TokensOf()
-	c := ui.Current()
-	dir := ui.NewMemo(func() int {
-		d := c.Direction()
-		if row.Valid() {
-			row.Children(func() { d = readers.UntrackValue(c.Direction) })
+	dir := mount.WatchDirection(ui.Current(), row)
+	type markState struct {
+		on  bool
+		dir ui.Direction
+		tok *uitheme.Tokens
+	}
+	state := paintutil.Bind(func() markState {
+		on := true
+		if selected != nil {
+			on = selected()
 		}
-		return int(d)
-	})
+		return markState{
+			on:  on,
+			dir: dir.Get(),
+			tok: tokens.Get(),
+		}
+	}, row)
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
-		if selected == nil || selected() {
-			tokens.Peek().PaintSelectionMark(p, r, ui.Direction(dir.Peek()))
+		cur := state()
+		if cur.on && cur.tok != nil {
+			cur.tok.PaintSelectionMark(p, r, cur.dir)
 		}
 	})
 }
@@ -326,6 +337,6 @@ func foundationOption(choice *ui.Signal[string], id, label string, check bool) {
 				style.Pressed(style.Background(pressed), style.BorderColor(edge), style.TextColor(hot)))
 		}))
 	if !check {
-		foundationMark(row, func() bool { return choice.Peek() == id })
+		foundationMark(row, selected)
 	}
 }

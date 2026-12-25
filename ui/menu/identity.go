@@ -44,7 +44,7 @@ func menuAvatar(
 	readAvatar func() badge.AvatarItem,
 	size float32,
 	disabled ui.Reader[bool],
-	cutout ui.Reader[s.Color],
+	cutout func() s.Color,
 ) {
 	mount.KeyedInt(func() int { return int(readAvatar().Shape) }, func(raw int) {
 		el := badge.PresenceAvatar(func() string { return readAvatar().Name }, badge.PresenceAvatarOptions{
@@ -59,7 +59,7 @@ func menuAvatar(
 			Invisible:  func() bool { return readAvatar().Invisible },
 			CutoutColor: func() s.Color {
 				if cutout != nil {
-					return cutout.Get()
+					return cutout()
 				}
 				return readAvatar().CutoutColor
 			},
@@ -78,7 +78,7 @@ func menuIdentityContent(
 	size float32,
 	disabled ui.Reader[bool],
 ) {
-	cutout := readers.Func[s.Color](func() s.Color { return tokens.Get().Surface.Overlay })
+	cutout := func() s.Color { return tokens.Get().Surface.Overlay }
 	menuAvatar(func() badge.AvatarItem {
 		id := readIdentity()
 		av := id.Avatar
@@ -95,8 +95,7 @@ func menuIdentityContent(
 			s.MinWidth(0),
 			paintutil.BodySize(tokens),
 		)
-		hasDetail := ui.NewMemo(func() bool { return readIdentity().Detail != "" })
-		ui.Show(hasDetail, func() {
+		ui.Show(func() bool { return readIdentity().Detail != "" }, func() {
 			ui.Text(func() string { return readIdentity().Detail }).Style(
 				s.SingleLine(true),
 				s.MinWidth(0),
@@ -159,7 +158,7 @@ func menuFooter(
 	anchorAvail func() bool,
 	onAnchorRetired func(),
 ) {
-	footer := ui.NewMemo(func() *menuRows[MenuFooterAction] {
+	footer := readers.MemoFunc(func() *menuRows[MenuFooterAction] {
 		actions := readFooter()
 		var tracker menucore.OccurrenceTracker
 		rows := newMenuRows[MenuFooterAction](len(actions))
@@ -167,7 +166,7 @@ func menuFooter(
 			rows.add(rowSlot{key: tracker.Next(action.ID)}, action)
 		}
 		return &rows
-	})
+	}, func(a, b *menuRows[MenuFooterAction]) bool { return a == b })
 	ui.Show(func() bool { return len(footer.Get().order) > 0 }, func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).Children(func() {
 			menuSeparator()
@@ -179,7 +178,7 @@ func menuFooter(
 						return !ok || !menucore.CanDispatchFooterAction(a.Disabled, onAction != nil)
 					})
 					label := func() string { return action().Label }
-					item := parts.Item().Label(label).Disabled(disMemo)
+					item := parts.Item().Label(label).Disabled(disMemo.Get)
 					pressedSig := trackItemPressed(item)
 					styleMenuItemReactive(item, tokens, disMemo, pressedSig, nil, nil, func(tok *theme.Tokens, _ menucore.ItemStyleResult) s.Attr {
 						return s.Of(
@@ -196,20 +195,28 @@ func menuFooter(
 
 					item.Children(func() {
 						ui.Show(func() bool { return action().Icon != nil }, func() {
-							iconReader := ui.NewMemo(func() *ui.SVG { return action().Icon })
+							iconReader := readers.MemoFunc(func() *ui.SVG { return action().Icon }, func(a, b *ui.SVG) bool { return a == b })
 							hiReader := ui.NewMemo(func() bool {
 								return item.Focused() && !disMemo.Get()
 							})
-							inkReader := ui.NewMemo(func() s.Color {
+							var curInk s.Color
+							var hasInk bool
+							inkVer := readers.VersionMemo(func() bool {
 								tok := tokens.Get()
 								pal := itemStylePalette(tok)
 								dis := disMemo.Get()
 								hi := hiReader.Get()
 								pr := pressedSig.Get() && !dis
 								st := menucore.ResolveItemStyle(&pal, false, hi, pr, dis)
-								return fromRGBA8(menucore.ResolveFooterIconInk(&pal, st.Cutout, hi, dis))
+								next := fromRGBA8(menucore.ResolveFooterIconInk(&pal, st.Cutout, hi, dis))
+								if !hasInk || next != curInk {
+									curInk = next
+									hasInk = true
+									return true
+								}
+								return false
 							})
-							menuGlyph(iconReader, 14, inkReader, hiReader, tokens)
+							menuGlyph(iconReader, 14, func() s.Color { inkVer.Get(); return curInk }, hiReader, tokens)
 						})
 						ui.Text(label).Style(s.SingleLine(true), s.MinWidth(0))
 					})

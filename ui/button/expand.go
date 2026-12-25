@@ -58,7 +58,7 @@ func mountExpandingIconButton(label buttonface.TextLabel, icon *ui.SVG, style St
 		return prop.ReadBool(style.Busy) || effDis.Get()
 	}
 
-	mountExpandingButton(c, b, tokens, reduced, style, readLabel, labelWidthMemo.Get, labelWidthMemo.Get, unavailable, nil, func() {
+	_ = mountExpandingButton(c, b, tokens, reduced, style, readLabel, labelWidthMemo.Get, labelWidthMemo.Get, unavailable, nil, func() {
 		if icon != nil {
 			sz := style.Size.IconSize()
 			ui.Icon(icon).Style(s.Width(sz), s.Height(sz)).AccessHidden(true)
@@ -79,7 +79,7 @@ func mountExpandingButton(
 	readUnavailable func() bool,
 	forceExpand func() bool,
 	icon func(),
-) {
+) ui.Reader[bool] {
 	winHidden := c.WindowHidden()
 	hovered := ui.NewSignal(false).OwnedWrite()
 	paintutil.HoverLayer(b, 0, hovered.Set, nil)
@@ -96,8 +96,11 @@ func mountExpandingButton(
 
 	// Suppress the duplicate tooltip while the label is visibly expanded; keep
 	// it when collapsed, disabled, or truncated beyond the 200-DIP cap.
+	tooltipShown := ui.NewMemo(func() bool {
+		return !expandedMemo.Get() || readShownWidth() > 200
+	})
 	b.Tooltip(func() string {
-		if !expandedMemo.Get() || readShownWidth() > 200 {
+		if tooltipShown.Get() {
 			return readShown()
 		}
 		return ""
@@ -178,4 +181,5 @@ func mountExpandingButton(
 			)
 		})
 	})
+	return tooltipShown
 }

@@ -114,6 +114,7 @@ type viewportController struct {
 	expanded      *ui.Memo[bool]
 	mountedSig    *ui.Signal[bool]
 	hoveredSig    *ui.Signal[bool]
+	shrinking     *ui.Signal[bool]
 	cardsSig      *ui.Signal[[]mountedCard]
 	focusPendSig  *ui.Signal[uint64]
 	state         *State
@@ -254,6 +255,9 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 	cur = append(cur, card)
 	sort.SliceStable(cur, func(i, j int) bool { return cur[i].orderSeq < cur[j].orderSeq })
 	vp.pruneFirstSeen(cur)
+	if vp.shrinking != nil {
+		vp.shrinking.Set(false)
+	}
 	vp.cardsSig.Set(cur)
 	return card
 }
@@ -273,6 +277,9 @@ func (vp *viewportController) unregisterCard(seq uint64) {
 	next := slices.Delete(slices.Clone(cur), idx, idx+1)
 	if len(next) == 0 {
 		clear(vp.firstSeen)
+		if vp.shrinking != nil {
+			vp.shrinking.Set(false)
+		}
 		if vp.gapHovered || len(vp.cardHovered) > 0 {
 			vp.gapHovered = false
 			clear(vp.cardHovered)
@@ -280,6 +287,9 @@ func (vp *viewportController) unregisterCard(seq uint64) {
 		}
 	} else {
 		vp.pruneFirstSeen(next)
+		if vp.shrinking != nil && vp.stack == StackExpanded && !vp.reduced.Peek() {
+			vp.shrinking.Set(true)
+		}
 	}
 	vp.cardsSig.Set(next)
 }
@@ -416,6 +426,7 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 		winSize:      winSize,
 		mountedSig:   ui.NewSignal(true).OwnedWrite(),
 		hoveredSig:   ui.NewSignal(false).OwnedWrite(),
+		shrinking:    ui.NewSignal(false).OwnedWrite(),
 		cardsSig:     ui.NewSignalFunc[[]mountedCard](nil, nil).OwnedWrite(),
 		focusPendSig: ui.NewSignal(uint64(0)).OwnedWrite(),
 		stack:        o.Stack,
@@ -520,6 +531,14 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 				padAttr = s.Padding(scrollShadowPadding)
 				gapAttr = s.Gap(12)
 				revAttr = s.Reverse(false)
+				// Ease-in height keeps the scroll clip ahead of ease-out reflow and
+				// exiting cards while a notice leaves, without clipping arriving cards.
+				if !red && vp.shrinking.Get() {
+					animAttr = ui.Animate(&ui.Transition{
+						Height:    true,
+						Animation: ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseIn},
+					})
+				}
 			}
 
 			return s.Of(
@@ -612,6 +631,7 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 			card.stopAction()
 		}
 		vp.mountedSig.Set(false)
+		vp.shrinking.Set(false)
 		vp.gapHovered = false
 		clear(vp.cardHovered)
 		vp.hoveredSig.Set(false)

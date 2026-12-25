@@ -115,7 +115,8 @@ type HoverDwell struct {
 	cancelTimer   func()
 	confirmLoop   *ui.FrameLoop
 	unlistenProbe func()
-	watchSig      *ui.Signal[dwellWatchState]
+	watchState    dwellWatchState
+	watchRev      *ui.Signal[uint64]
 }
 
 // NewHoverDwell constructs a HoverDwell whose active timers, frame confirmation
@@ -125,12 +126,11 @@ func NewHoverDwell() *HoverDwell {
 	c := ui.Current()
 	hidden := c.WindowHidden()
 	d := &HoverDwell{
-		watchSig: ui.NewSignalFunc(dwellWatchState{}, func(a, b dwellWatchState) bool {
-			return a.gen == b.gen && a.anchor == b.anchor
-		}),
+		watchRev: ui.NewSignal[uint64](0),
 	}
 	ui.Watch(func() bool {
-		st := d.watchSig.Get()
+		_ = d.watchRev.Get()
+		st := d.watchState
 		hid := hidden.Get()
 		if st.gen == 0 {
 			return true
@@ -153,7 +153,7 @@ func NewHoverDwell() *HoverDwell {
 		}
 		return true
 	}, func(ok, _ bool) {
-		if !ok && d.watchSig.Peek().gen != 0 && d.Active() {
+		if !ok && d.watchState.gen != 0 && d.Active() {
 			d.cancelAsSuppressed()
 		}
 	})
@@ -180,8 +180,9 @@ func (d *HoverDwell) stopTimers() {
 		d.unlistenProbe()
 		d.unlistenProbe = nil
 	}
-	if d.watchSig != nil && d.watchSig.Peek().gen != 0 {
-		d.watchSig.Set(dwellWatchState{})
+	if d.watchRev != nil && d.watchState.gen != 0 {
+		d.watchState = dwellWatchState{}
+		d.watchRev.Set(d.watchRev.Peek() + 1)
 	}
 	d.seenInView = false
 }
@@ -336,7 +337,7 @@ func (d *HoverDwell) StartOnWith(anchor ui.Element, delay time.Duration, opts Ho
 			}
 		})
 	}
-	if d.watchSig != nil {
+	if d.watchRev != nil {
 		st := dwellWatchState{
 			anchor:   anchor,
 			disabled: opts.Disabled,
@@ -346,7 +347,10 @@ func (d *HoverDwell) StartOnWith(anchor ui.Element, delay time.Duration, opts Ho
 			if d.gen != myGen || d.suppressed || d.confirming {
 				return
 			}
-			d.watchSig.Set(st)
+			if d.watchState.gen != st.gen || d.watchState.anchor != st.anchor {
+				d.watchState = st
+				d.watchRev.Set(d.watchRev.Peek() + 1)
+			}
 		})
 	}
 
@@ -556,11 +560,6 @@ type ActionRevealOptions struct {
 	ReduceMotionReader ui.Reader[bool]
 }
 
-type actionRevealEnv struct {
-	visible bool
-	snap    bool
-}
-
 // ApplyActionReveal reveals actions with a calm paint-only opacity fade while
 // host is hovered (via opts.HoverHub or opts.HoveredReader), has keyboard focus
 // within, or Revealed is true. It never overwrites host.OnHover, preserves the
@@ -660,8 +659,12 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 		shieldHidden = ui.NewSignal(initVisible)
 	}
 
+	const (
+		revealVisible = 1 << iota
+		revealSnap
+	)
 	initialized := false
-	ui.Watch(func() actionRevealEnv {
+	readers.WatchInt(func() int {
 		vis := visible.Get()
 		hid := hidden.Get()
 		iv := actionsInView.Get()
@@ -670,13 +673,19 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 		aDis := actionsPaintDis.Get()
 		optDis := readBoolOpt(opts.Disabled, opts.DisabledReader)
 		dis := optDis || hDis || aDis
-		return actionRevealEnv{
-			visible: vis,
-			snap:    red || dis || hid || !iv,
+		var bits int
+		if vis {
+			bits |= revealVisible
 		}
-	}, func(next, _ actionRevealEnv) {
+		if red || dis || hid || !iv {
+			bits |= revealSnap
+		}
+		return bits
+	}, func(next, _ int) {
+		nextVisible := next&revealVisible != 0
+		nextSnap := next&revealSnap != 0
 		target := float32(0)
-		if next.visible {
+		if nextVisible {
 			target = 1
 		}
 		if !initialized {
@@ -685,7 +694,7 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 			return
 		}
 		if shieldHidden != nil {
-			if next.visible {
+			if nextVisible {
 				// Defer dropping the pointer shield until the next event turn
 				// so a same-turn unhovered pointer press cannot activate an
 				// action before it has revealed, while hover-then-click works
@@ -699,7 +708,7 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 				shieldHidden.Set(false)
 			}
 		}
-		if next.snap {
+		if nextSnap {
 			paintutil.Snap(opacityAnim, target)
 			return
 		}

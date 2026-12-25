@@ -701,12 +701,12 @@ func TestToolCallQuestionStoryFinishedElapsedStopsReadingClock(t *testing.T) {
 		}
 		toolcall.ToolCall(ui.NewSignal(false), o)
 	}, 460, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	if !tt.HasText("0.2 s") {
+	if !tt.HasText("0.2s") {
 		t.Fatal("missing initial elapsed time")
 	}
 	pos.Set(&storyProgress{elapsed: 900})
 	tt.Frame()
-	if !tt.HasText("0.8 s") {
+	if !tt.HasText("0.8s") {
 		t.Fatal("running row stopped tracking elapsed time")
 	}
 	pos.Set(&storyProgress{elapsed: 1630})
@@ -717,7 +717,7 @@ func TestToolCallQuestionStoryFinishedElapsedStopsReadingClock(t *testing.T) {
 		tt.Frame()
 	}
 	t.Logf("elapsed label reads over 100 beats after completion: %d", reads-finished)
-	if !tt.HasText("1.5 s") || reads != finished {
+	if !tt.HasText("1.5s") || reads != finished {
 		t.Fatalf("finished row recalculated its elapsed label %d times", reads-finished)
 	}
 }

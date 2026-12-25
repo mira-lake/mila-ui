@@ -233,7 +233,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 				t.Fatal("the running check did not stream its output line by line")
 			}
 			advanceStory(t, tt, &story, script.events[28].At)
-			if !strings.Contains(checkOut.Source(), "12.138s") || !tt.HasText("11:21") {
+			if !strings.Contains(checkOut.Source(), "12.138s") || !tt.HasText("11m 21s") {
 				t.Fatal("the completed check lost its recorded output or duration label")
 			}
 
@@ -243,7 +243,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 				t.Fatal("compaction did not enter its active particle state")
 			}
 			advanceStory(t, tt, &story, script.events[script.compaction].At+narrativeCompaction.Milliseconds()+narrativeFrameToleranceMs)
-			compactHeader := text("callHeadCompactName") + " 449k → 34k " + text("callDone") + " 1:57"
+			compactHeader := text("callHeadCompactName") + " 449k → 34k " + text("callDone") + " 1m 57s"
 			compaction, ok := tt.AccessByRole(ui.RoleDisclosure, compactHeader)
 			if !ok || compaction.Expanded || tt.HasText("33,792") {
 				t.Fatal("compaction did not expose one completed, folded header")
@@ -348,7 +348,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 				tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			}
 			advanceStory(t, tt, &story, script.events[40].At)
-			if !tt.HasText("0.7 s") {
+			if !tt.HasText("0.7s") {
 				t.Fatal("the approval's execution lost its recorded duration label")
 			}
 			worktreeOut := story.rows["workspace-worktree"].blocks["out"]
@@ -384,7 +384,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 				t.Fatal("the recorded /recap receipt did not settle")
 			}
 			tt.Resize(780, 4000)
-			recapHeader := "/recap " + recapSummary + " " + text("callDone") + " 4.3 s"
+			recapHeader := "/recap " + recapSummary + " " + text("callDone") + " 4.3s"
 			recap, ok := tt.AccessByRole(ui.RoleDisclosure, recapHeader)
 			if !ok || !recap.Expanded || !tt.HasText(text("callRecapReplay")) {
 				t.Fatal("the full recap card did not settle open")
@@ -437,7 +437,7 @@ func TestToolCallStoryApprovalReceiptsStayUnderFilters(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleDisclosure, request); ok {
 		t.Fatal("the settled receipt followed an unrelated category filter")
 	}
-	execution := text("callCommand") + " " + m.headerSummary("en") + " " + text("callDone") + " 0.7 s"
+	execution := text("callCommand") + " " + m.headerSummary("en") + " " + text("callDone") + " 0.7s"
 	mustClick(t, tt, execution)
 	input, ok := tt.AccessByRole(ui.RoleTextField, text("callInputBlock"))
 	if !ok || !input.ReadOnly || input.Value != m.approval.Prompt || !tt.HasText("exit 0") {
@@ -619,7 +619,7 @@ func TestToolCallStoryPlaybackControlsAndHiddenPause(t *testing.T) {
 	for _, want := range []string{
 		script.userText(0, "zh-Hans"),
 		"449k → 34k",
-		"1:57",
+		"1m 57s",
 		text("callStoryRecapSummary"),
 		text("callStoryReplayLive"),
 	} {
@@ -675,7 +675,7 @@ func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
 				script.prose(30, "", tc.locale).full,                   // the line delivery
 				script.prose(script.final, "approved", tc.locale).full, // the pie delivery
 				"449k → 34k",           // real compaction counts
-				"1:57",                 // the recorded compaction span
+				"1m 57s",               // the recorded compaction span
 				text("callStorySpeed"), // the speed control
 			} {
 				if !tt.HasText(want) {
@@ -693,8 +693,8 @@ func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
 				t.Fatalf("%s missing pure-thinking group label %q", tc.name, wantThoughts)
 			}
 			// Closing /recap shares the compact elapsed clock format.
-			if tt.HasText("4.352 s") || !tt.HasText("4.3 s") {
-				t.Fatalf("%s closing /recap should format elapsed as 4.3 s", tc.name)
+			if tt.HasText("4.352s") || !tt.HasText("4.3s") {
+				t.Fatalf("%s closing /recap should format elapsed as 4.3s", tc.name)
 			}
 
 			// Settled groups fold at their prose boundaries.

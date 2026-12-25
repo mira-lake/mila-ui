@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"math"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -10,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -89,13 +91,12 @@ func (m *readerBodyMount) mountNativeView() {
 func (m *readerBodyMount) mountSingleView(streamSrc *ui.Memo[string], viewOpts *nativemd.Options) {
 	viewSig := m.d.st.viewSignal()
 	readStreaming := m.readStreaming
-	var v *nativemd.ViewElement
+	doneFn := readers.True
 	if m.d.o.Streaming != nil {
 		doneMemo := ui.NewMemo(func() bool { return !readStreaming() })
-		v = nativemd.Stream(streamSrc, doneMemo, viewOpts)
-	} else {
-		v = nativemd.Stream(streamSrc, true, viewOpts)
+		doneFn = doneMemo.Get
 	}
+	v := nativemd.Stream(streamSrc.Get, doneFn, viewOpts)
 
 	viewSig.Set(v)
 	m.bindViewInput(v.Element)
@@ -118,7 +119,7 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 			root.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 	}
-	root.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(root, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {
 			view.selection = ""
 		}
@@ -294,7 +295,7 @@ func buildDefaultCodeFence(
 	st *State,
 	gate *readerOwnerGate,
 	guards readerActionGuards,
-	presMemo *ui.Memo[*resolvedReaderPresentation],
+	presMemo ui.Reader[*resolvedReaderPresentation],
 	hostInactive *ui.Memo[bool],
 	reducedMotion ui.Reader[bool],
 	copyCode bool,
@@ -413,8 +414,11 @@ func (m *readerBodyMount) bindNativeViewElement(v *nativemd.ViewElement) {
 	mount.BindLabel(v.Element, m.d.o.Label)
 
 	if trackHeadings {
-		ui.Watch(v.Element.Size().Get, func(size, _ ui.Size) {
-			if size.Height > 0 {
+		readers.WatchUint64(func() uint64 {
+			sz := v.Element.Size().Get()
+			return uint64(math.Float32bits(sz.Width+0))<<32 | uint64(math.Float32bits(sz.Height+0))
+		}, func(packed, _ uint64) {
+			if math.Float32frombits(uint32(packed)) > 0 {
 				tracker.scheduleOutlineSync()
 			}
 		})

@@ -232,7 +232,7 @@ func TestTimerOwnersAndHiddenClocks(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Timer-07")
 	tt.Frame()
 	a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("zh-Hans", "ElapsedSeconds"))
-	if !ok || a.Value == "00.00" {
+	if !ok || strings.HasPrefix(a.Value, "00.00") {
 		t.Fatal("hidden running clock lost elapsed time")
 	}
 	mustClick(t, tt, "暂停计时")
@@ -254,7 +254,7 @@ func TestTimerZeroPauseKeepsExplicitState(t *testing.T) {
 	tt := newGalleryTester(t, func() { renderTimer(6, &d, false, true) }, 390, 100)
 	tt.SetLocale("en")
 	a, ok := tt.AccessByRole(ui.RoleTimer, "Elapsed (s)")
-	if !ok || a.Value != "00.00" || a.Description != "Paused" {
+	if !ok || a.Value != "00.00 seconds" || a.Description != "Paused" {
 		t.Fatalf("zero pause was inferred as idle: %+v", a)
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Resume timer"); !ok {
@@ -361,19 +361,19 @@ func TestTimerDecimalSamplesShowSeconds(t *testing.T) {
 			tt := newGalleryTester(t, func() { renderTimer(tc.index, &d, tc.compact, true) }, width, 144)
 			tt.SetLocale("en")
 			tt.Frame()
-			nodes := tt.AccessAll()
 			units := 0
-			for i, n := range nodes {
-				if n.Role != ui.RoleText || n.Name != "s" {
-					continue
-				}
-				units++
-				if i == 0 || nodes[i-1].Role != ui.RoleTimer || nodes[i-1].Value == "—" || n.Offscreen {
-					t.Fatalf("seconds without a visible numeric reading: %+v", nodes)
+			for _, txt := range tt.Texts() {
+				if txt == "s" {
+					units++
 				}
 			}
 			if units != tc.units {
 				t.Fatalf("got %d seconds labels, want %d: %v", units, tc.units, tt.Texts())
+			}
+			for _, n := range tt.AccessAll() {
+				if n.Role == ui.RoleText && n.Name == "s" {
+					t.Fatalf("seconds unit leaked outside timer capsule into accessibility tree: %+v", n)
+				}
 			}
 		})
 	}
@@ -400,8 +400,20 @@ func TestTimer04DecimalUnitAndTimer05GroupedStateRows(t *testing.T) {
 			if !okDec || !okHrs || !okUnit {
 				t.Fatalf("Timer-04 (%s) missing decimal/hours/unit: dec=%v hrs=%v unit=%v texts=%v", locale, okDec, okHrs, okUnit, tt.Texts())
 			}
-			if unitBounds.X <= decBounds.X+decBounds.W || unitBounds.X >= hrsBounds.X {
-				t.Fatalf("Timer-04 (%s) unit 's' not placed between decimal and hours capsules: dec=%+v unit=%+v hrs=%+v", locale, decBounds, unitBounds, hrsBounds)
+			var decCapsule ui.Rect
+			foundCapsule := false
+			for _, n := range tt.AccessAll() {
+				if n.Role == ui.RoleTimer && strings.HasPrefix(n.Value, "3723.00") {
+					decCapsule = n.Bounds
+					foundCapsule = true
+					break
+				}
+			}
+			if !foundCapsule {
+				t.Fatalf("Timer-04 (%s) missing decimal RoleTimer capsule", locale)
+			}
+			if unitBounds.X < decBounds.X+decBounds.W || unitBounds.X+unitBounds.W > decCapsule.X+decCapsule.W+0.5 || unitBounds.X >= hrsBounds.X {
+				t.Fatalf("Timer-04 (%s) unit 's' not contained inside decimal capsule: capsule=%+v dec=%+v unit=%+v hrs=%+v", locale, decCapsule, decBounds, unitBounds, hrsBounds)
 			}
 			decMidY := decBounds.Y + decBounds.H/2
 			unitMidY := unitBounds.Y + unitBounds.H/2

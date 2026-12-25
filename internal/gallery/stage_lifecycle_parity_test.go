@@ -60,7 +60,7 @@ func TestGalleryHiddenDetailPlayback(t *testing.T) {
 				if clock != nil && (clock.mounted == nil || *clock.mounted == 0 || !clock.pausedAt.IsZero() || tt.Timers() == 0) {
 					t.Fatal("visible replay did not start")
 				}
-				if detail == "ToolCall-02" && (len(s.toolCall.events) != 1 || s.toolCall.events[0].started.IsZero() || !tt.HasText("执行命令 go test 运行中 0.1 s")) {
+				if detail == "ToolCall-02" && (len(s.toolCall.events) != 1 || s.toolCall.events[0].started.IsZero() || !tt.HasText("执行命令 go test 运行中 0.1s")) {
 					t.Fatalf("check was not running: %v", s.toolCall.events)
 				}
 				s.RestoreBrowserLocation(destination)
@@ -121,7 +121,7 @@ func TestGalleryHiddenDetailPlayback(t *testing.T) {
 				if clock != nil && (!clock.pausedAt.IsZero() || now().Add(-clock.offset).Sub(virtual) < time.Second) {
 					t.Fatal("visible replay clock did not advance")
 				}
-				if detail == "ToolCall-02" && !tt.HasText("执行命令 go test ./tests/export 运行中 1.1 s") {
+				if detail == "ToolCall-02" && !tt.HasText("执行命令 go test ./tests/export 运行中 1.1s") {
 					t.Fatal("resumed check did not follow its visible time")
 				}
 				if detail == "ToolCall-04" && s.toolCall.story.elapsed <= storyElapsed {

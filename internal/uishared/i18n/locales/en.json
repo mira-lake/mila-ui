@@ -136,6 +136,12 @@
   "@sliderNumberStepInvalid": {
     "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
   },
+  "@sliderRangeMaximum": {
+    "description": "Accessible endpoint suffix for the upper thumb of a range slider."
+  },
+  "@sliderRangeMinimum": {
+    "description": "Accessible endpoint suffix for the lower thumb of a range slider."
+  },
   "@stepperEmpty": {
     "description": "Finite step sequence accessible label, empty state and unnamed-step fallback."
   },
@@ -809,6 +815,8 @@
   "skeletonLoading": "Loading content",
   "sliderNumberInvalid": "Enter a valid value from {min} to {max}.",
   "sliderNumberStepInvalid": "Enter a valid value from {min} to {max}, in steps of {step}.",
+  "sliderRangeMaximum": "maximum",
+  "sliderRangeMinimum": "minimum",
   "splitDivider": "Divider",
   "splitNavigationDivider": "Navigation divider",
   "splitToolDivider": "Tool divider",
@@ -846,6 +854,7 @@
   "terrainView": "View",
   "terrainZoomIn": "Zoom in",
   "terrainZoomOut": "Zoom out",
+  "timerDecimalValue": "{value} seconds",
   "timerEnding": "Ending soon",
   "timerFinished": "Finished",
   "timerIdle": "Ready",
@@ -1830,6 +1839,14 @@
   "@treeTableSelectRow": {
     "placeholders": {
       "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@timerDecimalValue": {
+    "description": "Accessible value reading for a decimal-seconds timer.",
+    "placeholders": {
+      "value": {
         "type": "String"
       }
     }
@@ -3324,5 +3341,13 @@
   "threadPanelArtifactNotFound": "Artifact not found",
   "threadPanelChangesSplitterLabel": "File index divider",
   "threadPanelChangesIndexPosition": "Index position",
-  "threadPanelChangesGroupByFolder": "Group by folder"
+  "threadPanelChangesGroupByFolder": "Group by folder",
+  "translationToggleControl": "Translation view",
+  "translationShowOriginal": "Show original",
+  "translationShowTranslated": "Show translation",
+  "translationOriginalShort": "Original",
+  "translationTranslatedShort": "Translated",
+  "composerKeepVerbatimLabel": "Keep verbatim",
+  "composerKeepVerbatimDesc": "Send verbatim without translation",
+  "speechBubbleVerbatimDetail": "Sent verbatim without translation"
 }

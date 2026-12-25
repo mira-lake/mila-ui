@@ -7,19 +7,21 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 type panelRenderers struct {
-	find      func(ui.Element, *editor.FindBar)
-	line      func(ui.Element, *editor.GoToLineBar)
-	separator func(ui.Element, *editor.DiffSeparator)
+	find       func(ui.Element, *editor.FindBar)
+	line       func(ui.Element, *editor.GoToLineBar)
+	separator  func(ui.Element, *editor.DiffSeparator)
+	annotation func(editor.DiffAnnotation)
 }
 
 // A source may also be mounted in a full viewer. Unwrap only the hooks
 // still owned by that viewer, leaving later host replacements intact.
 func hostRenderers(d *editor.DiffState) panelRenderers {
-	r := panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator}
+	r := panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator, d.RenderAnnotation}
 	if v := mounted[d]; v != nil {
 		p := &v.panels
 		if codechrome.SameFunc(r.find, p.installed.find) {
@@ -30,6 +32,9 @@ func hostRenderers(d *editor.DiffState) panelRenderers {
 		}
 		if codechrome.SameFunc(r.separator, p.installed.separator) {
 			r.separator = p.host.separator
+		}
+		if codechrome.SameFunc(r.annotation, p.installed.annotation) {
+			r.annotation = p.host.annotation
 		}
 	}
 	return r
@@ -48,6 +53,7 @@ type panels struct {
 	separators      map[*editor.DiffSeparator]ui.Element
 	placedOrigin    float64
 	jump            *lineJump
+	editAnchor      editAnchor
 }
 
 func (p *panels) init() {
@@ -127,11 +133,30 @@ func (v *viewer) install() {
 			renderSeparator(v, sep, ds)
 		}
 	}
+	if render := v.panels.host.annotation; render != nil {
+		d.RenderAnnotation = func(a editor.DiffAnnotation) {
+			// The native diff hosts annotations inside the editor subtree.
+			// Their text clients own independent compositions. Focus can
+			// leave and return between two presented frames.
+			slot := ui.Box().Style(s.Size(s.Fill)).OnFocusLeave(func() { v.composing = false })
+			mount.ObserveInput(slot, func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputCompose {
+					v.composing = false
+				}
+			})
+			ui.Watch(slot.FocusWithin, func(in, _ bool) {
+				if in {
+					v.composing = false
+				}
+			})
+			slot.Children(func() { render(a) })
+		}
+	}
 	v.hunk.render = hunk
 	d.RenderHunkActions = func(el ui.Element, a *editor.DiffHunkActions) {
 		v.observeHunk(el, a)
 	}
-	v.panels.installed = panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator}
+	v.panels.installed = panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator, d.RenderAnnotation}
 	installedHunk := d.RenderHunkActions
 	var installedFont string
 	v.release = func() {
@@ -140,6 +165,7 @@ func (v *viewer) install() {
 		}
 		r := hostRenderers(d)
 		d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator = r.find, r.line, r.separator
+		d.RenderAnnotation = r.annotation
 		delete(mounted, d)
 		if codechrome.SameFunc(d.RenderHunkActions, installedHunk) {
 			d.RenderHunkActions = hunk
@@ -183,6 +209,15 @@ func (v *viewer) panel(bar ui.Element, key string, build func()) {
 	})
 }
 
+// Focus can move to the divider or a tool inside the same native view
+// without a focus-leave event or an empty composition.
+func (v *viewer) checkComposition() {
+	if v.composing && (!v.d.Editable || v.d.ActiveSide() != editor.DiffNew ||
+		v.d.BarOpen() || !v.c.FocusTakesText()) {
+		v.composing = false
+	}
+}
+
 func (v *viewer) bindPanels(input ui.Element) {
 	p := &v.panels
 	input.Style(s.PaddingTop(p.findInset))
@@ -199,6 +234,8 @@ func (v *viewer) bindPanels(input ui.Element) {
 		if p.jump != nil {
 			v.finishJump()
 		}
+		v.checkComposition()
+		v.keepEditLine(false)
 	})
 	visible := input.InView(ui.InViewOptions{})
 	hidden := v.c.WindowHidden()
@@ -223,12 +260,18 @@ func (v *viewer) bindPanels(input ui.Element) {
 			p.epoch.Set(p.epoch.Peek() + 1)
 		}
 	})
-	input.ObserveInput(func(ev ui.InputEvent) {
+	ui.OnCleanup(func() { v.composing = false })
+	input.OnFocusLeave(func() { v.composing = false }).ObserveInput(func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputCompose:
 			v.composing = ev.Text != ""
+			v.checkComposition()
 		case ui.InputText:
 			v.composing = false
+		case ui.InputPointerUp, ui.InputKeyUp:
+			// A press can focus the divider or old pane and the next
+			// press can return to the editor before the next frame.
+			v.checkComposition()
 		}
 		if len(p.line.Peek())+len(p.find.Peek()) == 0 {
 			down, space = false, false

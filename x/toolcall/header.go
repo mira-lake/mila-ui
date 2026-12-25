@@ -108,8 +108,8 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 				return displayStatus.Get() != receipt.readText()
 			}, o.Status)
 		}
-		layout.mountElapsed(o.Elapsed, env.tokens)
 		metadata.mount(&alive)
+		layout.mountElapsed(o.Elapsed, env.tokens)
 
 		var trailing func()
 		if actions.canHaveTrailing {

@@ -54,7 +54,7 @@ codeblock.CodeBlock(&w.codeState, src, codeblock.Options{
 
 ### Composer, WorkingBar & Context Window
 
-- **Composer (`x/composer` + `x/sendbutton`)**: `composer.Composer` (`Composer-01`..`08`) pairs `composer.State`, `ExecutionPicker` / `ExecutionPanel`, `GoalPopover`, prompt history, inline voice strip, and `sendbutton.Button` (`SendButton-01`). Retain `composer.State` (`Close()` on permanent retire), `ExecutionState` (`Dismiss()`), and `GoalState` (`Dismiss()`) on the conversation model.
+- **Composer (`x/composer` + `x/sendbutton`)**: `composer.Composer` (`Composer-01`..`09`) pairs `composer.State`, `ExecutionPicker` / `ExecutionPanel`, `GoalPopover`, prompt history, inline voice strip, and `sendbutton.Button` (`SendButton-01`). Retain `composer.State` (`Close()` on permanent retire), `ExecutionState` (`Dismiss()`), and `GoalState` (`Dismiss()`), on the conversation model.
 - **WorkingBar (`x/working`)**: `working.Bar` and `working.RoundMetrics` (`Working-01`..`11`) render a 36-DIP (or 32-DIP `Docked: true`) execution strip above the composer driven by truthful host `ExecutionState` (`ExecutionWorking`, `ExecutionThinking`, `ExecutionWaiting`, `ExecutionPaused`, `ExecutionCompleted`, `ExecutionFailed`) and decorative `ActivityVariant` (`ActivityCodex`, `ActivityKimi`, `ActivityClaude`, `ActivityGemini`, `ActivityRaster`, `ActivityOrb`, `ActivityParticles`, `ActivityParticleRing`), plus a 36-DIP round-ending metrics footer (`RoundMetrics`, `Working-11`) with leading actions, structured readings, optional `MetricTone` semantic emphasis (`MetricToneWarning`, `MetricToneDanger`, `MetricTonePositive`), and diagnostic `AlertNote` details.
 - **Context (`x/meter`)**: `meter.ContextPercent`, `meter.ContextUsage`, and `meter.ContextWindow` (`Context-01`..`03`) report observed token usage and emit `OnCompact` intents without mutating host state.
 
@@ -81,7 +81,7 @@ composer.Composer(&w.composerState, composer.Options{
 ### Tool Calls, Tasks, Quota Pools & Shell Layout
 
 - **Tool invocations (`x/toolcall`)**: `toolcall.ToolCall`, `toolcall.Group`, and `toolcall.Recap` (`ToolCall-01`..`07`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `toolcall.GroupState.Dismiss()` to close the category overflow menu.
-- **Messages, tasks & navigation**: `speechbubble.Bubble` (`x/speechbubble`, `SpeechBubble-01`..`05`), `messagenav.Navigator` (`x/messagenav`, `MessageNavigation-01`..`02`), `checklist.TaskChecklist` (`ui/checklist`, `TaskChecklist-01`..`02`), `todo.Popover` / `todo.List` / `todo.Rail` (`x/todo`, `TodoList-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
+- **Messages, tasks & navigation**: `speechbubble.Bubble` (`x/speechbubble`, `SpeechBubble-01`..`06`), `messagenav.Navigator` (`x/messagenav`, `MessageNavigation-01`..`02`), `checklist.TaskChecklist` (`ui/checklist`, `TaskChecklist-01`..`02`), `todo.Popover` / `todo.List` / `todo.Rail` (`x/todo`, `TodoList-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
 - In `SpeechBubble-05`, `speechbubble.Options.InlineTags` highlights half-open UTF-8 byte ranges `[Start, End)` in `Text` when `Content == nil`.
 - **Quota pools & workbench shell (`x/quotapool`, `x/shell`, `ui/commandpalette`, `ui/searchresults`)**:
   - `quotapool.Rail` / `Indicator` (`QuotaPool-01`..`04`): retain `quotapool.RailState` (`Dismiss()` for the detail card, `Reset()` to settle motion/scroll and timers); supports `VariantCornerBadge` and `VariantSubmergedLogo`.

@@ -347,7 +347,7 @@ func TestRangeSliderLogicAndOverlapResolution(t *testing.T) {
 		}
 	}
 
-	if slidercore.RangeKnobLabel("", 0) != "minimum" || slidercore.RangeKnobLabel("Price", 1) != "Price maximum" {
+	if slidercore.RangeKnobLabel("", "", "", 0) != "minimum" || slidercore.RangeKnobLabel("Price", "", "", 1) != "Price maximum" || slidercore.RangeKnobLabel("消耗范围", "最小值", "最大值", 0) != "消耗范围 最小值" {
 		t.Fatal("RangeKnobLabel mismatch")
 	}
 	if slidercore.RangeActiveThumb(0, true, 1, false, false) != 1 ||

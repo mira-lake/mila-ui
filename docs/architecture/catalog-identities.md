@@ -2,7 +2,7 @@
 
 The [catalog](../../internal/gallery/catalog_entries.go) registers a stable code, name, slug and native page index for each form. Open `#components/<code>` in the Gallery or pass the index to `cmd/gallery -page`. Filtering and localization leave the identity unchanged. See [navigation](gallery.md#deep-link-routes) and the [display order](catalog-order.md).
 
-All 553 active component forms use named families.
+All 555 active component forms use named families.
 
 ## Current identity index
 
@@ -561,3 +561,5 @@ All 553 active component forms use named families.
 | `Approval-02` | File Change Approval | `file-change-approval` | 851 | [Usage](../components/approval.md) |
 | `Approval-03` | File Change Result | `file-change-result` | 852 | [Usage](../components/approval.md) |
 | `Approval-04` | Pending Questions | `pending-questions` | 853 | [Usage](../components/approval.md) |
+| `SpeechBubble-06` | Session Translation View | `speech-bubble-translation` | 911 | [Usage](../components/speech-bubble.md) |
+| `Composer-09` | Verbatim Protection Block | `composer-verbatim` | 912 | [Usage](../components/composer.md) |
