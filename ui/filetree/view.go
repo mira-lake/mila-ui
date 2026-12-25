@@ -111,6 +111,13 @@ type mountedRow struct {
 	row ui.TreeRow
 }
 
+type hoverPlacement struct {
+	visible  bool
+	top      float32
+	height   float32
+	insetEnd float32
+}
+
 type treeRuntime struct {
 	c         *ui.Context
 	o         Options
@@ -183,6 +190,7 @@ type treeRuntime struct {
 	nextHoverInst        uint64
 	hoverActionSet       map[string]struct{}
 	hoverActionVer       *ui.Signal[uint64]
+	hoverOverlays        map[string]*ui.Signal[hoverPlacement]
 
 	pointerDownSeq       uint64
 	multiHeldKey         string

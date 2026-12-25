@@ -85,13 +85,11 @@ func mountCopyButton(
 		srcReader = ui.NewMemoFunc(readContent, nil)
 	}
 
-	checkClick := bindClickFocusCheck(b)
 	status := clipboard.Bind(b, func() string { return ui.Untrack(readContent) }, clipboard.Options[string]{
 		Source:   srcReader,
 		Duration: duration,
 		Disabled: effDis,
 		Busy:     style.Busy,
-		Allow:    checkClick,
 		OnCopied: o.OnCopied,
 	})
 	// Dismiss transient pointer focus unless the host keeps it for a retry.
@@ -155,7 +153,11 @@ func mountCopyButton(
 		disabled := func() bool {
 			return status.Get() == clipboard.Pending || prop.ReadBool(style.Busy) || effDis.Get()
 		}
-		mountExpandingButton(c, b, tokens, reduced, style, shownMemo.Get, shownWidth, maxWidth, disabled, func() {
+		activeReceipt := func() bool {
+			st := status.Get()
+			return st == clipboard.Succeeded || st == clipboard.Failed
+		}
+		mountExpandingButton(c, b, tokens, reduced, style, shownMemo.Get, shownWidth, maxWidth, disabled, activeReceipt, func() {
 			copyButtonIcon(status, style, tokens)
 		})
 	} else {

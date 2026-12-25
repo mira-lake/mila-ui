@@ -274,7 +274,6 @@ var transientGlobals = map[string]int{
 	"internal/uishared/mount/mount.go:windows":                1, // The last binding prunes the window.
 	"ui/codeeditor/panel_bindings.go:mounted":                 1, // A new owner retires the old hooks before installing its own.
 	"ui/diffviewer/panel_bindings.go:mounted":                 1, // The active viewer releases its hooks on cleanup.
-	"ui/menu/hold.go:menuHoldHubs":                            1, // Window cleanup drops the weak key.
 	"ui/motion/policy.go:scopes":                              1, // Released by the last reader or provider.
 	"ui/settings/subnav_card.go:cardHosts":                    1, // The synchronous builder defers a matching pop.
 	"ui/slider/range.go:rangePointerRemountCtx":               1, // Weak context+signal keys pruned on growth and deleted when consumed on remount.
@@ -285,11 +284,135 @@ var transientGlobals = map[string]int{
 }
 
 type globalRegistry struct {
-	key    string
-	object any
-	typed  bool
-	sync   bool
-	slice  bool
+	key          string
+	object       any
+	typed        bool
+	sync         bool
+	slice        bool
+	inStruct     bool
+	structFields map[string]bool
+}
+
+func isInspectableGlobalStruct(t types.Type, currentPkg *types.Package) bool {
+	u := types.Unalias(t)
+	if _, ok := u.(*types.Struct); ok {
+		return true
+	}
+	named, ok := u.(*types.Named)
+	if !ok {
+		return false
+	}
+	if _, isStruct := named.Underlying().(*types.Struct); !isStruct {
+		return false
+	}
+	obj := named.Obj()
+	if obj == nil || obj.Pkg() == nil {
+		return true
+	}
+	if currentPkg != nil && obj.Pkg() == currentPkg {
+		return true
+	}
+	return strings.HasPrefix(obj.Pkg().Path(), modulePath+"/")
+}
+
+func inspectGlobalRegistryType(t types.Type, currentPkg *types.Package, seen map[types.Type]bool) (hasMap, hasSync, hasSlice, inStruct bool) {
+	if t == nil {
+		return false, false, false, false
+	}
+	u := types.Unalias(t)
+	if seen[u] {
+		return false, false, false, false
+	}
+	seen[u] = true
+	if namedType(u, "sync", "Map") {
+		return false, true, false, false
+	}
+	if ptr, ok := u.(*types.Pointer); ok {
+		return inspectGlobalRegistryType(ptr.Elem(), currentPkg, seen)
+	}
+	switch under := u.Underlying().(type) {
+	case *types.Map:
+		return true, false, false, false
+	case *types.Slice:
+		return false, false, true, false
+	case *types.Struct:
+		if !isInspectableGlobalStruct(u, currentPkg) {
+			return false, false, false, false
+		}
+		for field := range under.Fields() {
+			fm, fs, fsl, _ := inspectGlobalRegistryType(field.Type(), currentPkg, seen)
+			hasMap = hasMap || fm
+			hasSync = hasSync || fs
+			hasSlice = hasSlice || fsl
+		}
+		return hasMap, hasSync, hasSlice, hasMap || hasSync || hasSlice
+	}
+	return false, false, false, false
+}
+
+func inspectSyntaxGlobalType(e ast.Expr, imports map[string]string, seen map[ast.Expr]bool) (hasMap, hasSync, hasSlice, inStruct bool, fields map[string]bool) {
+	if e == nil {
+		return false, false, false, false, nil
+	}
+	e = ast.Unparen(e)
+	if seen[e] {
+		return false, false, false, false, nil
+	}
+	seen[e] = true
+	for {
+		alias := syntaxAliasTarget(e)
+		if ptr, ok := alias.(*ast.StarExpr); ok {
+			next := ast.Unparen(ptr.X)
+			if seen[next] {
+				return false, false, false, false, nil
+			}
+			seen[next] = true
+			e = next
+			continue
+		}
+		if syntaxImportMember(alias, imports, "sync") == "Map" {
+			return false, true, false, false, nil
+		}
+		decl := syntaxDeclType(e)
+		if ptr, ok := decl.(*ast.StarExpr); ok {
+			next := ast.Unparen(ptr.X)
+			if seen[next] {
+				return false, false, false, false, nil
+			}
+			seen[next] = true
+			e = next
+			continue
+		}
+		switch d := decl.(type) {
+		case *ast.MapType:
+			return true, false, false, false, nil
+		case *ast.ArrayType:
+			return false, false, d.Len == nil, false, nil
+		case *ast.StructType:
+			if d.Fields == nil {
+				return false, false, false, false, nil
+			}
+			for _, field := range d.Fields.List {
+				fm, fs, fsl, _, subFields := inspectSyntaxGlobalType(field.Type, imports, seen)
+				hasMap = hasMap || fm
+				hasSync = hasSync || fs
+				hasSlice = hasSlice || fsl
+				if fm || fs || fsl {
+					if fields == nil {
+						fields = map[string]bool{}
+					}
+					for _, fn := range field.Names {
+						fields[fn.Name] = true
+					}
+					for sf := range subFields {
+						fields[sf] = true
+					}
+				}
+			}
+			return hasMap, hasSync, hasSlice, hasMap || hasSync || hasSlice, fields
+		}
+		return false, false, false, false, nil
+	}
 }
 
 func globalRegistryDeclarations(name string, f productionFile) map[string]globalRegistry {
@@ -307,29 +430,14 @@ func globalRegistryDeclarations(name string, f productionFile) map[string]global
 				isMap := false
 				if f.info != nil {
 					if obj := f.info.Defs[id]; obj != nil {
-						typ := obj.Type()
-						candidate := types.Unalias(typ)
-						if ptr, ok := candidate.(*types.Pointer); ok {
-							candidate = ptr.Elem()
-						}
-						method.sync = namedType(candidate, "sync", "Map")
-						_, isMap = typ.Underlying().(*types.Map)
-						_, method.slice = typ.Underlying().(*types.Slice)
+						isMap, method.sync, method.slice, method.inStruct = inspectGlobalRegistryType(obj.Type(), obj.Pkg(), map[types.Type]bool{})
 					}
 				} else {
 					e := v.Type
 					if e == nil && i < len(v.Values) {
 						e = syntaxGlobalValueType(v.Values[i])
 					}
-					_, isMap = syntaxDeclType(e).(*ast.MapType)
-					if array, ok := syntaxDeclType(e).(*ast.ArrayType); ok {
-						method.slice = array.Len == nil
-					}
-					alias := syntaxAliasTarget(e)
-					if ptr, ok := alias.(*ast.StarExpr); ok {
-						alias = syntaxAliasTarget(ptr.X)
-					}
-					method.sync = syntaxImportMember(alias, imports, "sync") == "Map"
+					isMap, method.sync, method.slice, method.inStruct, method.structFields = inspectSyntaxGlobalType(e, imports, map[ast.Expr]bool{})
 				}
 				if isMap || method.sync || method.slice {
 					out[id.Name] = method
@@ -361,6 +469,29 @@ func syntaxGlobalValueType(expr ast.Expr) ast.Expr {
 		}
 	}
 	return nil
+}
+
+func globalWriteRoot(expr ast.Expr) (root *ast.Ident, traversedField bool, leafField string) {
+	cur := ast.Unparen(expr)
+	for cur != nil {
+		switch x := cur.(type) {
+		case *ast.Ident:
+			return x, traversedField, leafField
+		case *ast.SelectorExpr:
+			if !traversedField {
+				leafField = x.Sel.Name
+			}
+			traversedField = true
+			cur = ast.Unparen(x.X)
+		case *ast.IndexExpr:
+			cur = ast.Unparen(x.X)
+		case *ast.StarExpr:
+			cur = ast.Unparen(x.X)
+		default:
+			return nil, false, ""
+		}
+	}
+	return nil, false, ""
 }
 
 func globalCacheWrites(files map[string]productionFile) (map[string]int, []string) {
@@ -395,25 +526,58 @@ func globalCacheWrites(files map[string]productionFile) (map[string]int, []strin
 			if !ok || fn.Body == nil || fn.Recv == nil && fn.Name.Name == "init" {
 				continue
 			}
-			check := func(e ast.Expr) {
-				index, indexed := ast.Unparen(e).(*ast.IndexExpr)
-				if indexed {
-					e = index.X
+			matchGlobal := func(id *ast.Ident) (globalRegistry, bool) {
+				m, ok := names[id.Name]
+				if !ok {
+					return globalRegistry{}, false
 				}
-				id, ok := ast.Unparen(e).(*ast.Ident)
+				key := gateBinding(f, id)
+				syntaxMatch := false
+				if f.info == nil {
+					sameFile, found := declared[name][id.Name]
+					syntaxMatch = found && !sameFile.sync && sameFile.object == key || !found && key == nil
+				}
+				if m.object == key || syntaxMatch {
+					return m, true
+				}
+				return globalRegistry{}, false
+			}
+			check := func(e ast.Expr) {
+				target := ast.Unparen(e)
+				indexed := false
+				if index, ok := target.(*ast.IndexExpr); ok {
+					indexed = true
+					target = ast.Unparen(index.X)
+				}
+				root, traversedField, leafField := globalWriteRoot(target)
+				if root == nil {
+					return
+				}
+				m, ok := matchGlobal(root)
 				if !ok {
 					return
 				}
-				if m, ok := names[id.Name]; ok && (indexed || m.slice) {
-					key := gateBinding(f, id)
-					syntaxMatch := false
-					if f.info == nil {
-						sameFile, found := declared[name][id.Name]
-						syntaxMatch = found && !sameFile.sync && sameFile.object == key || !found && key == nil
-					}
-					if m.object == key || syntaxMatch {
+				if !traversedField {
+					if indexed || m.slice || m.inStruct {
 						dirty[m.key]++
 					}
+					return
+				}
+				if f.info != nil {
+					if targetType := f.info.TypeOf(target); targetType != nil {
+						var pkg *types.Package
+						if obj, ok := m.object.(types.Object); ok {
+							pkg = obj.Pkg()
+						}
+						fm, fs, fsl, _ := inspectGlobalRegistryType(targetType, pkg, map[types.Type]bool{})
+						if fm || fs || fsl {
+							dirty[m.key]++
+						}
+					}
+					return
+				}
+				if indexed || m.structFields[leafField] {
+					dirty[m.key]++
 				}
 			}
 			for n := range ast.Preorder(fn.Body) {
@@ -424,6 +588,29 @@ func globalCacheWrites(files map[string]productionFile) (map[string]int, []strin
 					}
 				case *ast.IncDecStmt:
 					check(a.X)
+				case *ast.CallExpr:
+					member := gateMember(f, a.Fun, "maps")
+					if (member == "Copy" || member == "Insert") && len(a.Args) >= 2 {
+						dst := ast.Unparen(a.Args[0])
+						root, _, _ := globalWriteRoot(dst)
+						if root == nil {
+							continue
+						}
+						m, ok := matchGlobal(root)
+						if !ok {
+							continue
+						}
+						if f.info != nil {
+							dstType := f.info.TypeOf(dst)
+							if dstType == nil {
+								continue
+							}
+							if _, isMap := dstType.Underlying().(*types.Map); !isMap {
+								continue
+							}
+						}
+						dirty[m.key]++
+					}
 				}
 			}
 		}
@@ -606,4 +793,69 @@ func TestGlobalCacheVariantFixtures(t *testing.T) {
 			t.Errorf("unexpected sync maps: %v", syncMaps)
 		}
 	}
+}
+
+func TestGlobalCacheStructAndMapsMutationFixtures(t *testing.T) {
+	fixtureTracks(t, `import ("maps"; syncpkg "sync")
+ type inner struct { items map[string]int }
+ type holder struct {
+  mu syncpkg.Mutex
+  count int
+  nested inner
+  rows []int
+ }
+ type syncHolder struct { sm syncpkg.Map }
+ type ptrSyncHolder struct { sm *syncpkg.Map }
+ var wrapped holder
+ var wrappedPtr = &holder{}
+ var wrappedSync syncHolder
+ var wrappedPtrSync ptrSyncHolder
+ var directMap = map[string]int{}
+ func mutate(src map[string]int) {
+  wrapped.count = 1
+  wrapped.nested.items["k"] = 1
+  wrapped.rows = append(wrapped.rows, 1)
+  wrappedPtr.nested.items["p"] = 2
+  maps.Copy(directMap, src)
+  maps.Copy(wrapped.nested.items, src)
+ }
+ `, func(t *testing.T, f productionFile) {
+		const name = "ui/example/wrapped.go"
+		writes, syncMaps := globalCacheWrites(map[string]productionFile{name: f})
+		checkGateBudget(t, writes, map[string]int{
+			name + ":directMap":  1,
+			name + ":wrapped":    3,
+			name + ":wrappedPtr": 1,
+		})
+		wantSync := []string{name + ":wrappedPtrSync", name + ":wrappedSync"}
+		if !slices.Equal(syncMaps, wantSync) {
+			t.Errorf("sync maps = %v, want %v", syncMaps, wantSync)
+		}
+	})
+}
+
+func TestGlobalCachePointerContainerFieldFixtures(t *testing.T) {
+	fixtureTracks(t, `import "maps"
+ type ptrHolder struct {
+  m *map[string]int
+  s *[]int
+  n *int
+ }
+ var g ptrHolder
+ func mutate(src map[string]int) {
+  (*g.m)["k"] = 1
+  *g.s = append(*g.s, 1)
+  maps.Copy(*g.m, src)
+  *g.n = 7
+ }
+ `, func(t *testing.T, f productionFile) {
+		const name = "ui/example/ptrfield.go"
+		writes, syncMaps := globalCacheWrites(map[string]productionFile{name: f})
+		checkGateBudget(t, writes, map[string]int{
+			name + ":g": 3,
+		})
+		if len(syncMaps) != 0 {
+			t.Errorf("unexpected sync maps = %v", syncMaps)
+		}
+	})
 }

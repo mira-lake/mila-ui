@@ -125,16 +125,29 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 			ui.Text(dialogCopy(language, "PreviewHint")).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.55))
 		}
 		ui.Row().Children(func() {
-			openBtn = button.StyleButton(ui.Button(dialogCopy(language, "Open")), button.Style{Variant: button.Neutral}).OnClick(setFlag(d.Open, true))
+			onOpen := setFlag(d.Open, true)
+			if index == 4 {
+				onOpen = func() {
+					d.Confirmed.Set(false)
+					d.Attempted.Set(false)
+					d.Open.Set(true)
+				}
+			}
+			openBtn = button.StyleButton(ui.Button(dialogCopy(language, "Open")), button.Style{Variant: button.Neutral}).OnClick(onOpen)
 		})
 		if !compact {
-			ui.Show(d.Confirmed, func() {
-				receipt := "Receipt"
-				if index == 4 {
-					receipt = "DiscardReceipt"
-				}
-				ui.Text(dialogCopy(language, receipt)).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted), paintutil.CaptionSize(theme.TokensOf()))
-			})
+			if index == 4 {
+				slot := ui.Row().Style(style.Justify(style.Center))
+				slot.Children(func() {
+					msg := ui.Text(dialogCopy(language, "DiscardReceipt")).Role(ui.RoleStatus).Hidden(inverted(d.Confirmed)).
+						Style(style.TextColor(style.Palette.TextMuted), paintutil.CaptionSize(theme.TokensOf()))
+					slot.Measure(msg.MeasureWithin)
+				})
+			} else {
+				ui.Show(d.Confirmed, func() {
+					ui.Text(dialogCopy(language, "Receipt")).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted), paintutil.CaptionSize(theme.TokensOf()))
+				})
+			}
 		}
 	})
 	o := dialogOptions(index, language, 0)

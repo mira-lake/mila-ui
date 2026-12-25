@@ -207,6 +207,7 @@ For the current stable rules, see [Public API conventions](api-conventions.md).
 | Working `WorkingActivityVariant`, `WorkingActivityOptions`, `WorkingBarOptions` | `working.ActivityVariant`, `ActivityOptions`, `BarOptions` |
 | Working `WorkingCodex`, `WorkingKimi`, `WorkingClaude`, `WorkingGemini`, `WorkingRaster`, `WorkingOrb`, `WorkingParticles`, `WorkingParticleRing` | `working.ActivityCodex`, `ActivityKimi`, `ActivityClaude`, `ActivityGemini`, `ActivityRaster`, `ActivityOrb`, `ActivityParticles`, `ActivityParticleRing` |
 | Radio card `RadioCardOption`, `RadioCardsLayout`, `RadioCardsOptions`, `RadioCardsGrid`, `RadioCardsList` | `radiocard.Option`, `Layout`, `Options`, `Grid`, `List` |
+| Slide confirm `Options.TargetKey` | Removed; wrap `slideconfirm.Confirm` in `ui.DynamicOn` keyed by both the target's stable business ID and the owner `*ui.Signal[bool]` pointer so switching targets or swapping signals under the same ID remounts the control and cancels any armed gesture. |
 
 ### Lifecycle verb unification (`Close`, `Dismiss`, `Reset`)
 

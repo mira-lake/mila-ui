@@ -191,7 +191,6 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				})
 				ui.OnCleanup(func() { area = ui.Element{} })
 				guard := bindPlotMotion(area, effDisabled, reduced, func() { paint.core.StopMotion() })
-				loc := trendLocale(c)
 				reading := func() string {
 					s.updates.cursor.Get()
 					d := data.Get()
@@ -199,6 +198,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					if d.status != "" || i < 0 {
 						return ""
 					}
+					loc := trendLocale(c)
 					unit := prop.ReadText(o.Unit)
 					if d.geometry != nil {
 						return chartcore.FormatCompositionReading(&s.core, d.geometry, i, format, unit, loc)

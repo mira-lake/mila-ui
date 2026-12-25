@@ -1054,3 +1054,247 @@ func TestPanelSummaryWithoutRunningTasks(t *testing.T) {
 		}
 	}
 }
+
+func TestPopoverPrefersAboveWhenComposerSpaceFits(t *testing.T) {
+	// Reproduces a composer utility rail positioned ~316 DIP from the top of a
+	// 900-DIP window (298 DIP available above, Stop button ~120 DIP below).
+	// The popover must stay above the trigger and must not cover the Stop button.
+	for _, tc := range []struct {
+		name  string
+		count int
+	}{
+		{"compact-3", 3},
+		{"scrollable-12", 12},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state taskmonitor.State
+			tasks := make([]taskmonitor.Task, 0, tc.count)
+			for i := range tc.count {
+				status := taskmonitor.TaskRunning
+				if i > 0 {
+					status = taskmonitor.TaskCompleted
+				}
+				tasks = append(tasks, taskmonitor.Task{
+					ID:      fmt.Sprintf("proc-%d", i+1),
+					Title:   fmt.Sprintf("worker-%d", i+1),
+					Kind:    taskmonitor.TaskCommand,
+					Status:  status,
+					Elapsed: "12s",
+					CanStop: status == taskmonitor.TaskRunning,
+				})
+			}
+			stopped := 0
+			tt := testkit.New(t, func() {
+				ui.Box().Style(s.Size(s.Fill)).Children(func() {
+					ui.Box().Style(s.Position(s.Absolute), s.Top(316), s.Right(40)).Children(func() {
+						taskmonitor.Popover(&state, tasks, taskmonitor.Options{
+							Title:              prop.Str("Background processes"),
+							ProcessMode:        true,
+							PreferAboveCompact: true,
+						})
+					})
+					ui.Box().Style(s.Position(s.Absolute), s.Top(430), s.Right(40)).Children(func() {
+						ui.Button("Stop").OnClick(func() { stopped++ })
+					})
+				})
+			}, testkit.WithSize(720, 900), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+
+			if err := tt.Click("Background processes"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			popup, ok := tt.AccessByRole(ui.RolePopup, "Background processes")
+			anchor, anchorOK := tt.AccessByRole(ui.RoleButton, "Background processes")
+			stopBtn, stopOK := tt.AccessByRole(ui.RoleButton, "Stop")
+			if !ok || !anchorOK || !stopOK {
+				t.Fatalf("missing popup/anchor/stop: popup=%v anchor=%v stop=%v", ok, anchorOK, stopOK)
+			}
+			if popup.Bounds.Y+popup.Bounds.H > anchor.Bounds.Y-5 {
+				t.Fatalf("popover opened below trigger instead of above: popup=%+v anchor=%+v", popup.Bounds, anchor.Bounds)
+			}
+			if !popup.Bounds.Intersect(stopBtn.Bounds).Empty() {
+				t.Fatalf("popover overlapped Stop button below trigger: popup=%+v stop=%+v", popup.Bounds, stopBtn.Bounds)
+			}
+			// Clicking Stop center while the popover is open must hit Stop once without interception.
+			tt.ClickAt(stopBtn.Bounds.Center())
+			tt.Frame()
+			if stopped != 1 {
+				t.Fatalf("clicking Stop while popover was open fired %d times, want 1", stopped)
+			}
+		})
+	}
+}
+
+func TestPopoverDefaultPreserves340Rule(t *testing.T) {
+	// Ordinary TaskMonitor callers keep the 340-DIP roomier-side rule: at Y=248 in a
+	// 900-DIP window (230 above < 340, 610 below >= 340), the popover opens below,
+	// then flips back above when moved to Y=400 (382 above >= 340) and below again at Y=248.
+	const gap = 6
+	for _, tc := range []struct {
+		name  string
+		count int
+	}{
+		{"compact-3", 3},
+		{"scrollable-12", 12},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state taskmonitor.State
+			tasks := make([]taskmonitor.Task, 0, tc.count)
+			for i := range tc.count {
+				tasks = append(tasks, taskmonitor.Task{
+					ID:      fmt.Sprintf("job-%d", i+1),
+					Title:   fmt.Sprintf("job-%d", i+1),
+					Kind:    taskmonitor.TaskCommand,
+					Status:  taskmonitor.TaskCompleted,
+					Elapsed: "4s",
+				})
+			}
+			y := ui.NewSignal(float32(248))
+			tt := testkit.New(t, func() {
+				ui.Box().Style(s.Size(s.Fill)).Children(func() {
+					ui.Box().Style(s.Position(s.Absolute), s.Top(y.Get), s.Right(40)).Children(func() {
+						taskmonitor.Popover(&state, tasks, taskmonitor.Options{
+							Title: prop.Str("Jobs"),
+						})
+					})
+				})
+			}, testkit.WithSize(720, 900), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+
+			if err := tt.Click("Jobs"); err != nil {
+				t.Fatal(err)
+			}
+			checkSide := func(step string, wantBelow bool) {
+				t.Helper()
+				tt.Frame()
+				tt.Frame()
+				popup, ok := tt.AccessByRole(ui.RolePopup, "Jobs")
+				anchor, anchorOK := tt.AccessByRole(ui.RoleButton, "Jobs")
+				if !ok || !anchorOK {
+					t.Fatalf("%s: missing popup=%v anchor=%v", step, ok, anchorOK)
+				}
+				if wantBelow && popup.Bounds.Y < anchor.Bounds.Y+anchor.Bounds.H+gap-1 {
+					t.Fatalf("%s: want popover below trigger: popup=%+v anchor=%+v", step, popup.Bounds, anchor.Bounds)
+				}
+				if !wantBelow && popup.Bounds.Y+popup.Bounds.H > anchor.Bounds.Y-gap+1 {
+					t.Fatalf("%s: want popover above trigger: popup=%+v anchor=%+v", step, popup.Bounds, anchor.Bounds)
+				}
+			}
+
+			checkSide("initial-y248", true)
+			y.Set(400)
+			checkSide("moved-y400", false)
+			y.Set(248)
+			checkSide("returned-y248", true)
+		})
+	}
+}
+
+func TestPopoverCompactAboveRecomputesOnTriggerMove(t *testing.T) {
+	// Opening a popover with PreferAboveCompact at Y=400 (382 above) then moving the
+	// trigger up to Y=248 (230 above) must keep it above and cap MaxHeight to fit;
+	// moving into a cramped top zone (above < 220) must flip below; moving back down
+	// to Y=248 and Y=400 must flip back above and restore full height.
+	const edge, gap = 12, 6
+	for _, tc := range []struct {
+		name     string
+		count    int
+		crampedY float32
+		tall     bool
+	}{
+		{"compact-3", 3, 180, false},
+		{"scrollable-12", 12, 120, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state taskmonitor.State
+			tasks := make([]taskmonitor.Task, 0, tc.count)
+			for i := range tc.count {
+				status := taskmonitor.TaskRunning
+				if i > 0 {
+					status = taskmonitor.TaskCompleted
+				}
+				tasks = append(tasks, taskmonitor.Task{
+					ID:      fmt.Sprintf("proc-%d", i+1),
+					Title:   fmt.Sprintf("worker-%d", i+1),
+					Kind:    taskmonitor.TaskCommand,
+					Status:  status,
+					Elapsed: "12s",
+					CanStop: status == taskmonitor.TaskRunning,
+				})
+			}
+			y := ui.NewSignal(float32(400))
+			tt := testkit.New(t, func() {
+				ui.Box().Style(s.Size(s.Fill)).Children(func() {
+					ui.Box().Style(s.Position(s.Absolute), s.Top(y.Get), s.Right(40)).Children(func() {
+						taskmonitor.Popover(&state, tasks, taskmonitor.Options{
+							Title:              prop.Str("Background processes"),
+							ProcessMode:        true,
+							PreferAboveCompact: true,
+						})
+					})
+				})
+			}, testkit.WithSize(720, 900), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+
+			if err := tt.Click("Background processes"); err != nil {
+				t.Fatal(err)
+			}
+			measure := func(step string) (ui.Rect, ui.Rect) {
+				t.Helper()
+				tt.Frame()
+				tt.Frame()
+				popup, ok := tt.AccessByRole(ui.RolePopup, "Background processes")
+				anchor, anchorOK := tt.AccessByRole(ui.RoleButton, "Background processes")
+				if !ok || !anchorOK {
+					t.Fatalf("%s: missing popup=%v anchor=%v", step, ok, anchorOK)
+				}
+				return popup.Bounds, anchor.Bounds
+			}
+
+			p400, a400 := measure("start-y400")
+			if p400.Y+p400.H > a400.Y-gap+1 || (tc.tall && p400.H < 280) {
+				t.Fatalf("start-y400: want popup above trigger, popup=%+v anchor=%+v", p400, a400)
+			}
+
+			y.Set(248)
+			p248, a248 := measure("move-up-y248")
+			if p248.Y < edge-1 || p248.Y+p248.H > a248.Y-gap+1 {
+				t.Fatalf("move-up-y248: popup flipped below or overflowed top edge: popup=%+v anchor=%+v", p248, a248)
+			}
+			if p248.H > 231 {
+				t.Fatalf("move-up-y248: popup height %.1f exceeded available 230 DIP space above trigger", p248.H)
+			}
+
+			y.Set(tc.crampedY)
+			pCramped, aCramped := measure("move-cramped")
+			if pCramped.Y < aCramped.Y+aCramped.H+gap-1 {
+				t.Fatalf("move-cramped: want popup flipped below trigger: popup=%+v anchor=%+v", pCramped, aCramped)
+			}
+
+			y.Set(248)
+			p248Back, a248Back := measure("move-back-y248")
+			if p248Back.Y < edge-1 || p248Back.Y+p248Back.H > a248Back.Y-gap+1 || p248Back.H > 231 {
+				t.Fatalf("move-back-y248: want compact popup back above trigger: popup=%+v anchor=%+v", p248Back, a248Back)
+			}
+
+			y.Set(400)
+			p400Back, a400Back := measure("move-back-y400")
+			if p400Back.Y+p400Back.H > a400Back.Y-gap+1 || p400Back.H < p400.H-2 {
+				t.Fatalf("move-back-y400: popup did not restore full height (want >= %.1f): popup=%+v anchor=%+v", p400.H, p400Back, a400Back)
+			}
+
+			// Crossing below window midpoint (above > below) and returning to Y=248 must still recompute.
+			y.Set(600)
+			p600, a600 := measure("move-down-y600")
+			if p600.Y+p600.H > a600.Y-gap+1 || (tc.tall && p600.H < 280) {
+				t.Fatalf("move-down-y600: want full-height popup above trigger: popup=%+v anchor=%+v", p600, a600)
+			}
+			y.Set(248)
+			p248Again, a248Again := measure("move-from-y600-to-y248")
+			if p248Again.Y < edge-1 || p248Again.Y+p248Again.H > a248Again.Y-gap+1 || p248Again.H > 231 {
+				t.Fatalf("move-from-y600-to-y248: want compact popup above trigger: popup=%+v anchor=%+v", p248Again, a248Again)
+			}
+		})
+	}
+}

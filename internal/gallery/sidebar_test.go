@@ -433,3 +433,79 @@ func absDiff(a, b uint8) uint8 {
 	}
 	return b - a
 }
+
+func TestSidebarZeroOverflowAndReadableSteadyFeedback(t *testing.T) {
+	// Sidebar-01 and Sidebar-02 default expanded trees must fit their cards without hidden vertical scroll overflow.
+	for i, code := range []string{"Sidebar-01", "Sidebar-02"} {
+		t.Run(code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + code)
+			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+
+			treeName := sidebarFormLabel(i, "en")
+			treeBefore, okT := tt.AccessByRole(ui.RoleTree, treeName)
+			rowBefore, ok := tt.AccessByRole(ui.RoleTreeItem, "Text button")
+			if !okT || !ok || rowBefore.Offscreen {
+				t.Fatalf("%s missing visible sidebar tree %q or Text button row: tree=%v row=%+v", code, treeName, okT, rowBefore)
+			}
+			relBefore := rowBefore.Bounds.Y - treeBefore.Bounds.Y
+			tt.Scroll(rowBefore.Bounds.Center(), 0, 160)
+			tt.Frame()
+			treeAfter, okT2 := tt.AccessByRole(ui.RoleTree, treeName)
+			rowAfter, ok2 := tt.AccessByRole(ui.RoleTreeItem, "Text button")
+			if !okT2 || !ok2 {
+				t.Fatalf("%s lost tree or Text button after wheel", code)
+			}
+			relAfter := rowAfter.Bounds.Y - treeAfter.Bounds.Y
+			if dy := relAfter - relBefore; dy < -0.5 || dy > 0.5 {
+				t.Fatalf("%s internal tree scrolled vertically by %.1f DIP despite fitting inside its preview card", code, dy)
+			}
+		})
+	}
+
+	// Sidebar-03 feedback must show a human-readable path and avoid shifting Agent Guide on first click.
+	t.Run("Sidebar-03", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Sidebar-03")
+		tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		guideBefore, ok := tt.AccessByRole(ui.RoleButton, "Copy: Sidebar-03 · Agent Guide")
+		if !ok {
+			t.Fatal("missing Sidebar-03 Agent Guide copy button")
+		}
+		inputsRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Inputs")
+		if !ok {
+			t.Fatal("missing Inputs branch")
+		}
+		tt.ClickAt(inputsRow.Bounds.Center())
+		tt.Frame()
+		fieldsRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Text fields")
+		if !ok {
+			t.Fatal("missing Text fields child")
+		}
+		tt.ClickAt(fieldsRow.Bounds.Center())
+		tt.Frame()
+
+		guideAfter, ok := tt.AccessByRole(ui.RoleButton, "Copy: Sidebar-03 · Agent Guide")
+		if !ok {
+			t.Fatal("lost Sidebar-03 Agent Guide copy button")
+		}
+		if dy := guideAfter.Bounds.Y - guideBefore.Bounds.Y; dy < -0.5 || dy > 0.5 {
+			t.Fatalf("Sidebar-03 Agent Guide shifted vertically on first destination click: before=%.1f after=%.1f", guideBefore.Bounds.Y, guideAfter.Bounds.Y)
+		}
+		if tt.HasText("view · fields") {
+			t.Fatal("Sidebar-03 feedback exposed raw internal ID 'view · fields'")
+		}
+		if !tt.HasText("Components › Inputs › Text fields") {
+			t.Fatalf("Sidebar-03 feedback missing readable path 'Components › Inputs › Text fields'; texts=%v", tt.Texts())
+		}
+	})
+}

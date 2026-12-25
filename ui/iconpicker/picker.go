@@ -295,10 +295,18 @@ func (f *field) bindClick(el ui.Element, revision *uint64, action func()) {
 		suppressClick bool
 		suppressSeq   uint64
 	)
+	clearSuppressSoon := func() {
+		suppressSeq++
+		seq := suppressSeq
+		c.Post(func() {
+			if suppressSeq == seq {
+				suppressClick = false
+			}
+		})
+	}
 	ui.Watch(el.Focused, func(in, was bool) {
 		if was && !in && pressed {
 			pressed = false
-			suppressClick = true
 		}
 	})
 	el.OnPointer(func(ev ui.PointerEvent) {
@@ -310,25 +318,17 @@ func (f *field) bindClick(el ui.Element, revision *uint64, action func()) {
 				suppressClick = false
 			} else {
 				pressed = false
-				suppressClick = true
 			}
 		case ui.PointerRelease:
 			if ev.Button != 0 {
 				pressed = false
-				suppressClick = true
 				return
 			}
 			ok := pressed && pressRev == *revision && !suppressClick && !f.disabledNowNoFlush()
 			pressed = false
 			if !ok {
 				suppressClick = true
-				suppressSeq++
-				seq := suppressSeq
-				c.Post(func() {
-					if suppressSeq == seq {
-						suppressClick = false
-					}
-				})
+				clearSuppressSoon()
 			}
 		case ui.PointerCancel:
 			pressed = false

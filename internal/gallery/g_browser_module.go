@@ -149,7 +149,7 @@ func (s *State) moduleSection(d *documentState, i int, entry CatalogEntry, secti
 // section is on screen. Editors use the persistent body above.
 func (s *State) moduleBody(entry CatalogEntry, view ui.Reader[*moduleSlot], body func()) {
 	switch entry.ID {
-	case "notification-center", "tool-call", "tool-call-effects", "tool-call-story", "tool-call-question-story", "tool-call-groups":
+	case "notification-center", "hover-card-inline", "hover-card-handoff", "hover-card-placement", "tool-call", "tool-call-effects", "tool-call-story", "tool-call-question-story", "tool-call-groups":
 		ui.DynamicOn(func() bool { return view.Get().active }, func(active bool) {
 			previous := s.Browser.ModuleStageHidden
 			s.Browser.ModuleStageHidden = !active

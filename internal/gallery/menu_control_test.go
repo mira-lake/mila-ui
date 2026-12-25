@@ -207,3 +207,74 @@ func TestControlMenu12Evidence(t *testing.T) {
 		s.Close()
 	}
 }
+
+func TestControlMenu12HibernatedScopeHintAndSteadyFeedback(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Menu-12")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	trig, ok := tt.AccessByRole(ui.RoleMenuButton, controlMenuCopy("en", "TriggerLabel"))
+	if !ok {
+		t.Fatal("missing Menu-12 trigger")
+	}
+	tt.ClickAt(trig.Bounds.Center())
+	tt.Frame()
+
+	hideRow, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, controlMenuCopy("en", "HideHibernated"))
+	if !ok {
+		t.Fatal("missing Hide hibernated switch")
+	}
+	if hideRow.Description == "" {
+		t.Fatal("Hide hibernated row is missing a scope hint clarifying how it interacts with Filter")
+	}
+	tt.ClickAt(hideRow.Bounds.Center())
+	tt.Frame()
+
+	// Open Filter -> Status and verify Hibernated remains checkable with an explicit exclusion hint.
+	filterRow, ok := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("en", "Filter"))
+	if !ok {
+		t.Fatal("missing Filter submenu")
+	}
+	tt.MoveTo(filterRow.Bounds.Center())
+	tt.Advance(250 * time.Millisecond)
+	statusRow, ok := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("en", "FacetStatus"))
+	if !ok {
+		t.Fatal("missing Status submenu")
+	}
+	tt.MoveTo(statusRow.Bounds.Center())
+	tt.Advance(250 * time.Millisecond)
+	hibItem, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, navWorkbenchCopy("en", "FilterStatusHibernated"))
+	if !ok {
+		t.Fatal("missing Hibernated status checkbox")
+	}
+	if hibItem.Disabled || hibItem.Description == "" {
+		t.Fatalf("Hibernated checkbox should stay enabled and explain Hide hibernated override: %+v", hibItem)
+	}
+
+	// Trigger a one-shot action and verify Agent Guide stays vertically steady when feedback appears.
+	guideBeforeFeedback, ok := tt.AccessByRole(ui.RoleButton, "Copy: Menu-12 · Agent Guide")
+	if !ok {
+		t.Fatal("missing Menu-12 Agent Guide copy button before feedback")
+	}
+	newFolder, ok := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("en", "ActNewFolder"))
+	if !ok {
+		t.Fatal("missing New folder action")
+	}
+	tt.ClickAt(newFolder.Bounds.Center())
+	tt.Frame()
+	wantEvent := controlMenuCopy("en", "EventNewFolder")
+	if !tt.HasText(wantEvent) {
+		t.Fatalf("clicking New folder did not render %q feedback; texts=%v", wantEvent, tt.Texts())
+	}
+	guideAfter, ok := tt.AccessByRole(ui.RoleButton, "Copy: Menu-12 · Agent Guide")
+	if !ok {
+		t.Fatal("lost Menu-12 Agent Guide copy button")
+	}
+	if dy := guideAfter.Bounds.Y - guideBeforeFeedback.Bounds.Y; dy < -0.5 || dy > 0.5 {
+		t.Fatalf("Menu-12 Agent Guide shifted vertically when feedback appeared: before=%.1f after=%.1f", guideBeforeFeedback.Bounds.Y, guideAfter.Bounds.Y)
+	}
+}

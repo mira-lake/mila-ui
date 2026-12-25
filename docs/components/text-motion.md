@@ -66,7 +66,8 @@ per unit, compressed to a total stagger span of at most 240 ms.
 `BlurOutUpWhole` moves, fades and blurs one native text label as a unit.
 Same-text replays preserve native selection. Supply a comparable revision
 through `BlurOutUpOptions.Key`. Non-reflexive values such as `NaN` normalize
-to a stable sentinel. Set `RevealOnMount: true` for a first entrance when the
+to a stable sentinel. `BlurOutUpOptions.Distance` overrides the initial
+downward Y offset in DIPs (non-positive or non-finite defaults to `10` DIP). Set `RevealOnMount: true` for a first entrance when the
 label comes into view. Reduced motion, disabled ancestors and hidden or
 inactive windows suppress motion. Offscreen updates settle immediately.
 
@@ -98,7 +99,10 @@ func renderBusyStatus(busy *ui.Signal[bool]) {
 - **Zero-tick dormancy**: When the active flag is false, reduced motion
   (`theme.WithReducedMotion`, `motion.Adopt`, or system reduced motion) is enabled, the window is hidden or inactive, an ancestor is
   disabled, or the text lies outside the visible clip rect, `TextShimmer` paints
-  plain static text and schedules zero frames.
+  plain static text and schedules zero frames. `TextShimmerOptions.Started`
+  (`time.Time`) optionally anchors the sweep phase clock across mounts (zero
+  anchors when `Active` becomes true), and `TextShimmerOptions.Spread`
+  overrides the highlight beam half-width in DIPs (`<= 0` adapts to text width).
 - **Built-in caller**: [Voice recorder](recorder.md) uses `motion.TextShimmer`
   with `ShimmerPeriodFast` (`1.2 s`) for its processing status label.
 
@@ -106,9 +110,9 @@ func renderBusyStatus(busy *ui.Signal[bool]) {
 
 `motion.TextSwap` transitions short single-line status or summary labels inside
 a clipped 1-column grid whose width stays anchored to `max(old, new)`. Neighbor
-columns and hit targets never shift during the 220 ms handoff, and only the
-current label is exposed to accessibility (`AccessHidden(true)` on the exiting
-layer):
+columns and hit targets never shift during the 220 ms handoff (`TextSwapOptions.Shift`
+and `TextSwapStepOptions.Shift` override vertical travel in DIPs; `<= 0` defaults
+to `7` DIP), and only the current label is exposed to accessibility (`AccessHidden(true)` on the exiting layer):
 
 ```go
 func renderStatusSwap(status *ui.Signal[string]) {
@@ -150,7 +154,9 @@ upward on increase and downward on decrease. Derive the displayed text and
 numeric value from the same signal to preserve direction across formatting
 changes such as `999K` to `1M`. To add tabular numerals and a native numeric
 transition to an existing `ui.Text`, use `motion.ApplyNumeric`. Both support
-`NumericCompact` (240 ms) and `NumericMetric` (320 ms) spring tempos.
+`NumericCompact` (240 ms) and `NumericMetric` (320 ms) spring tempos, or a custom
+`NumericOptions.Animation` (`*ui.Animation`; nil uses `Tempo`, negative
+`Duration` updates immediately).
 
 ```go
 func renderMetric(count *ui.Signal[int]) {

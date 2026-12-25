@@ -108,6 +108,7 @@ func (s *State) standalone() {
 
 func (s *State) fallbackPage(page int) {
 	s.Recorders.stopMicrophones()
+	s.closeImageViewers()
 	if page < 0 {
 		s.Mode = "catalog"
 	} else {

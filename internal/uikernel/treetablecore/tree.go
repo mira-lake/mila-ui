@@ -42,15 +42,6 @@ type SortOrder struct {
 	Descending bool
 }
 
-// row describes one node in a tree table snapshot.
-// Children != nil is a complete known child snapshot, including an empty one.
-// HasChildren with nil Children is an unloaded branch. IDs are unique tree-wide.
-type row struct {
-	ID, Label             string
-	Children              []row
-	HasChildren, Disabled bool
-}
-
 // RowMeta describes one caller-supplied row during snapshot indexing without
 // requiring an intermediate copy of the row tree.
 type RowMeta struct {
@@ -64,27 +55,6 @@ type RowMeta struct {
 type RowSource interface {
 	Len() int
 	At(i int) (RowMeta, RowSource)
-}
-
-// rowSlice adapts a []row slice to RowSource.
-type rowSlice []row
-
-// Len returns the number of rows in s.
-func (s rowSlice) Len() int { return len(s) }
-
-// At returns row i's metadata and child source, or nil when Children is nil.
-func (s rowSlice) At(i int) (RowMeta, RowSource) {
-	r := s[i]
-	meta := RowMeta{
-		ID:          r.ID,
-		Label:       r.Label,
-		HasChildren: r.HasChildren,
-		Disabled:    r.Disabled,
-	}
-	if r.Children == nil {
-		return meta, nil
-	}
-	return meta, rowSlice(r.Children)
 }
 
 // Request identifies an in-flight child load on a specific Tree instance.
@@ -274,15 +244,6 @@ type Tree struct {
 	leafIDs         []string
 	pendingIDs      []string
 	closed          bool
-}
-
-// newTree constructs a Tree indexed from rows.
-func newTree(rows []row) (*Tree, error) {
-	t := &Tree{generation: 1}
-	if err := t.ReplaceRows(rowSlice(rows)); err != nil {
-		return nil, err
-	}
-	return t, nil
 }
 
 // ReplaceRows adopts a full snapshot atomically from src. Surviving check

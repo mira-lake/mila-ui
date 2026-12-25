@@ -305,7 +305,7 @@ func (st *tabsState) mount() ui.Element {
 
 	// Cancel active drag if any secondary button presses anywhere inside body.
 	if st.onReorder != nil {
-		body.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(body, func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputPointerDown && ev.Button != 0 && st.drag.core.PressID() != "" {
 				st.drag.cancelByHostOrBlur(st, false)
 			}

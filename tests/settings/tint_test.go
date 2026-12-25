@@ -768,3 +768,28 @@ func TestTintRowScaleAlignmentWidthsInheritanceAndRTL(t *testing.T) {
 		}
 	})
 }
+
+func TestTintRowIndivisibleStepFallsBackToDefault(t *testing.T) {
+	for _, badStep := range []float64{3, 7, 15, 30, 150} {
+		t.Run(fmt.Sprintf("step-%g", badStep), func(t *testing.T) {
+			tint := ui.NewSignal(theme.TintPercent(50))
+			var edit settings.SliderEdit
+			h := testkit.New(t, func() {
+				settings.TintRow(&edit, tint, settings.TintRowOptions{
+					Title: prop.Str("Tint"),
+					Step:  badStep,
+				})
+			}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(2)
+
+			sl := h.MustAccessByRole(ui.RoleSlider, "Tint")
+			h.ClickRect(sl.Bounds)
+			h.Key(0, ui.KeyRight)
+			h.Frame()
+			if tint.Peek() != theme.TintPercent(55) {
+				t.Fatalf("step=%g: KeyRight from 50%% got %.0f%%, want default step 55%%", badStep, tint.Peek().Percent(0))
+			}
+		})
+	}
+}

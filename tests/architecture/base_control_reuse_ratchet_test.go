@@ -102,21 +102,19 @@ var (
 		"button":       true,
 		"checkbox":     true,
 		"checkboxcard": true,
-		"radio":        true,
 		"radiocard":    true,
 		"segmented":    true,
 		"toggle":       true,
 	}
 )
 
-// TestBaseControlReuseRatchet enforces that ui/* packages, internal/showcase/*
-// applications, and internal/gallery shell file families reuse shared L1 base
-// controls (ui/button, ui/input, ui/textarea, ui/checkbox, ui/toggle,
-// ui/segmented) instead of hand-drawing raw native control primitives.
+// TestBaseControlReuseRatchet enforces that ui/* packages and internal/gallery
+// shell file families reuse shared L1 base controls (ui/button, ui/input,
+// ui/textarea, ui/checkbox, ui/toggle, ui/segmented) instead of hand-drawing
+// raw native control primitives.
 func TestBaseControlReuseRatchet(t *testing.T) {
 	files := productionFiles(t)
 	uiActual := map[string]baseControlReuseBudget{}
-	showcaseActual := map[string]baseControlReuseBudget{}
 	const usagePath = "internal/gallery/browser_usage.go"
 	usageFile := files[usagePath].file
 
@@ -139,16 +137,6 @@ func TestBaseControlReuseRatchet(t *testing.T) {
 			sum.rawTextInput += got.rawTextInput
 			sum.rawChoice += got.rawChoice
 			uiActual[key] = sum
-		case strings.HasPrefix(filename, "internal/showcase/"):
-			rel := strings.TrimPrefix(filename, "internal/showcase/")
-			pkg := path.Dir(rel)
-			got := scanFileBaseControlPrimitives(f, "")
-			sum := showcaseActual[pkg]
-			sum.rawButton += got.rawButton
-			sum.buttonBase += got.buttonBase
-			sum.rawTextInput += got.rawTextInput
-			sum.rawChoice += got.rawChoice
-			showcaseActual[pkg] = sum
 		case isGalleryShellFile(filename):
 			if got := scanFileBaseControlPrimitives(f, ""); got != (baseControlReuseBudget{}) {
 				t.Errorf("%s: direct native control primitives %+v must be zero in gallery shell; compose public ui/* components instead", filename, got)
@@ -158,18 +146,6 @@ func TestBaseControlReuseRatchet(t *testing.T) {
 
 	for _, msg := range checkBaseControlReuseBudgets(uiActual, baseControlReuseBudgets) {
 		t.Error(msg)
-	}
-
-	showcasePkgs := make([]string, 0, len(showcaseActual))
-	for pkg := range showcaseActual {
-		showcasePkgs = append(showcasePkgs, pkg)
-	}
-	sort.Strings(showcasePkgs)
-	for _, pkg := range showcasePkgs {
-		got := showcaseActual[pkg]
-		if got != (baseControlReuseBudget{}) {
-			t.Errorf("internal/showcase/%s: direct native control primitives %+v must be zero; compose public ui/* components instead", pkg, got)
-		}
 	}
 
 	// Also scan any non-active build variants in gallery shell file families via

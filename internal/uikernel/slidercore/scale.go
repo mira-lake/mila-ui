@@ -4,7 +4,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
@@ -220,7 +219,9 @@ func SnapValue(v, minVal, maxVal, step float64) float64 {
 	if d >= 15 {
 		return normalizeZero(snapped)
 	}
-	r, err := strconv.ParseFloat(strconv.FormatFloat(snapped, 'f', d, 64), 64)
+	var buf [64]byte
+	b := strconv.AppendFloat(buf[:0], snapped, 'f', d, 64)
+	r, err := strconv.ParseFloat(string(b), 64)
 	if err != nil || !IsFinite64(r) {
 		return normalizeZero(snapped)
 	}
@@ -333,10 +334,21 @@ func FloatSignificantDigits(v float64) int {
 	if v == 0 || !IsFinite64(v) {
 		return 1
 	}
-	s := strconv.FormatFloat(math.Abs(v), 'e', -1, 64)
-	mant, _, _ := strings.Cut(s, "e")
-	if _, frac, ok := strings.Cut(mant, "."); ok {
-		return 1 + len(frac)
+	var buf [32]byte
+	b := strconv.AppendFloat(buf[:0], math.Abs(v), 'e', -1, 64)
+	mantEnd := len(b)
+	dot := -1
+	for i, c := range b {
+		if c == 'e' {
+			mantEnd = i
+			break
+		}
+		if c == '.' {
+			dot = i
+		}
+	}
+	if dot >= 0 {
+		return 1 + (mantEnd - dot - 1)
 	}
 	return 1
 }
@@ -347,12 +359,46 @@ func FloatDecimals(v float64) int {
 	if v == 0 || !IsFinite64(v) {
 		return 0
 	}
-	s := strconv.FormatFloat(math.Abs(v), 'e', -1, 64)
-	mant, expStr, _ := strings.Cut(s, "e")
-	exp, _ := strconv.Atoi(expStr)
+	var buf [32]byte
+	b := strconv.AppendFloat(buf[:0], math.Abs(v), 'e', -1, 64)
+	expIdx := -1
+	dot := -1
+	for i, c := range b {
+		if c == 'e' {
+			expIdx = i
+			break
+		}
+		if c == '.' {
+			dot = i
+		}
+	}
+	if expIdx < 0 {
+		return 0
+	}
 	digits := 0
-	if _, frac, ok := strings.Cut(mant, "."); ok {
-		digits = len(frac)
+	if dot >= 0 {
+		digits = expIdx - dot - 1
+	}
+	exp := 0
+	neg := false
+	i := expIdx + 1
+	if i < len(b) {
+		if b[i] == '-' {
+			neg = true
+			i++
+		} else if b[i] == '+' {
+			i++
+		}
+	}
+	for ; i < len(b); i++ {
+		c := b[i]
+		if c < '0' || c > '9' {
+			break
+		}
+		exp = exp*10 + int(c-'0')
+	}
+	if neg {
+		exp = -exp
 	}
 	return max(digits-exp, 0)
 }
@@ -379,12 +425,6 @@ func FocusRingGeometry(r Rect, radius, focusOffset, focusWidth, fallbackWidth fl
 		radius = 0
 	}
 	return ring, max(0, radius+d), width, true
-}
-
-// CyclePhase returns the fraction of a Unix-aligned period elapsed at now, in
-// [0, 1). A nonpositive period returns 0.
-func CyclePhase(now time.Time, period time.Duration) float64 {
-	return kernelbase.CyclePhase64(now, period)
 }
 
 func normalizeZero(v float64) float64 {

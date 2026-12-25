@@ -252,3 +252,102 @@ func TestSparklineInlineTableColumnLayoutAndHover(t *testing.T) {
 		}
 	})
 }
+
+func TestSparkline03SimultaneousReceiptsAndComparisonBasis(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.locale = lang
+			s.RestoreBrowserLocation("#components/Sparkline-03")
+			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale(lang)
+			tt.Frame()
+
+			d := &s.Sparklines.Forms[2]
+			wantBasis := galleryText(lang, "sparklineBarDailyChange", map[string]any{"change": "+8.5%"})
+			if !strings.Contains(wantBasis, "+8.5%") || !tt.HasText(wantBasis) {
+				t.Fatalf("Sparkline-03 missing comparison basis %q; texts=%v", wantBasis, tt.Texts())
+			}
+
+			// Comparison basis follows DataState and the live change value rather than literal "+8.5%".
+			prevChanges := *d.changes.Peek()
+			altChanges := prevChanges
+			altChanges[0] = "+12.3%"
+			d.changes.Set(&altChanges)
+			tt.Frame()
+			wantAltBasis := galleryText(lang, "sparklineBarDailyChange", map[string]any{"change": "+12.3%"})
+			if !strings.Contains(wantAltBasis, "+12.3%") || !tt.HasText(wantAltBasis) {
+				t.Fatalf("Sparkline-03 lost comparison basis for alternate change %q; texts=%v", wantAltBasis, tt.Texts())
+			}
+			d.changes.Set(&prevChanges)
+			tt.Frame()
+
+			plot, ok := tt.AccessByRole(ui.RoleGroup, sparklineCopy(lang, "BarDaily"))
+			if !ok || plot.Bounds.W < 100 {
+				t.Fatalf("missing daily bar sparkline plot: %+v", plot)
+			}
+
+			// Click a bar and keep pointer on the bar: both inspecting and activated receipts must be visible simultaneously.
+			hit := ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.25, Y: plot.Bounds.Y + plot.Bounds.H*0.5}
+			tt.ClickAt(hit)
+			tt.Frame()
+			clicked := *d.Activated.Peek()
+			if clicked.PointID == "" || d.Inspected.Peek().PointID != clicked.PointID {
+				t.Fatalf("click did not align inspected (%+v) and activated (%+v)", *d.Inspected.Peek(), clicked)
+			}
+			inspPrefix := sparklineCopy(lang, "InspectingPrefix") + sparklineCopy(lang, "BarDaily")
+			actPrefix := sparklineCopy(lang, "ActivatedPrefix") + sparklineCopy(lang, "BarDaily")
+			if !tt.HasText(inspPrefix+" · "+clicked.Label) || !tt.HasText(actPrefix+" · "+clicked.Label) {
+				t.Fatalf("expected simultaneous inspecting and activated receipts for %q after click; texts=%v",
+					clicked.Label, tt.Texts())
+			}
+
+			// Keyboard Right moves inspection to a new PointID; Enter must activate that new sample, not reuse the click.
+			tt.Key(0, ui.KeyRight)
+			tt.Frame()
+			moved := *d.Inspected.Peek()
+			if moved.PointID == "" || moved.PointID == clicked.PointID {
+				t.Fatalf("KeyRight did not move inspected sample off %q: got %+v", clicked.PointID, moved)
+			}
+			if d.Activated.Peek().PointID != clicked.PointID {
+				t.Fatalf("KeyRight unexpectedly mutated activated sample: got %+v, want %q", *d.Activated.Peek(), clicked.PointID)
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			activated := *d.Activated.Peek()
+			if activated.PointID != moved.PointID || activated.PointID == clicked.PointID {
+				t.Fatalf("KeyEnter did not activate moved sample %q: activated=%+v", moved.PointID, activated)
+			}
+			if !tt.HasText(inspPrefix+" · "+moved.Label) || !tt.HasText(actPrefix+" · "+moved.Label) {
+				t.Fatalf("expected simultaneous inspecting and activated receipts for moved sample %q; texts=%v",
+					moved.Label, tt.Texts())
+			}
+
+			// Moving away and pressing Escape hides inspecting while retaining the moved activated receipt.
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if d.Inspected.Peek().PointID != "" || d.Activated.Peek().PointID != moved.PointID {
+				t.Fatalf("Escape did not clear inspecting while retaining activated %q: insp=%+v act=%+v",
+					moved.PointID, *d.Inspected.Peek(), *d.Activated.Peek())
+			}
+			if tt.HasText(inspPrefix) || !tt.HasText(actPrefix+" · "+moved.Label) {
+				t.Fatalf("expected only moved activated receipt after leaving and pressing Escape; texts=%v", tt.Texts())
+			}
+
+			// Single-sample and empty states omit the 14-day comparison suffix.
+			d.DataState.Set(1)
+			tt.Frame()
+			if !tt.HasText("0%") || tt.HasText(wantBasis) {
+				t.Fatalf("single-sample state should show 0%% without 14d comparison suffix; texts=%v", tt.Texts())
+			}
+			d.DataState.Set(3)
+			tt.Frame()
+			if tt.HasText(wantBasis) {
+				t.Fatalf("empty state leaked comparison basis %q; texts=%v", wantBasis, tt.Texts())
+			}
+		})
+	}
+}

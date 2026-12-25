@@ -438,7 +438,6 @@ func buildPopupInternal(
 				menuHeader(panelTokens, readTitle, readDetail, readHeaderIcon)
 			})
 
-			var rootSubmenuFocused bool
 			var rootSource overlay.SubmenuSource[MenuGroup]
 			var buildLevel func(
 				parts *ui.MenuParts,
@@ -574,19 +573,16 @@ func buildPopupInternal(
 								}
 							}, nil)
 
-							menuEntryContent(c, item, renderSnap, levelTokens, dirReader, pressedSig, reduced, nil)
+							var subOpen *ui.Signal[bool]
+							if subParts != nil {
+								subOpen = ui.NewSignal(false).OwnedWrite()
+							}
+							menuEntryContent(c, item, renderSnap, levelTokens, dirReader, pressedSig, subOpen, reduced, nil)
 
 							click := func() {}
 							if subParts != nil {
-								if root {
-									ui.Watch(func() bool { return item.Focused() && !isDisabled.Get() }, func(on, _ bool) {
-										if on {
-											rootSubmenuFocused = true
-										}
-									})
-								}
 								placement := ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 2, EdgeMargin: 12}
-								mountSubmenu(subParts, levelPanel, isDisabled, placement, func(subPanel ui.Element) {
+								mountSubmenu(subParts, levelPanel, isDisabled, subOpen, placement, func(subPanel ui.Element) {
 									subPanel.Direction(dirReader.Peek())
 									readers.WatchInt(func() int { return int(dirReader.Get()) }, func(raw, _ int) {
 										if subPanel.Valid() {
@@ -716,7 +712,7 @@ func buildPopupInternal(
 			}
 			menuFooter(panelTokens, m, readFooter, footerOnAction, anchorAvail, onAnchorRetired)
 			if nav.navigate != nil {
-				nav.navigate(panel, rootSubmenuFocused)
+				nav.navigate(panel, false)
 			}
 		}, place)
 	}

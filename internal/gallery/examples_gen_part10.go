@@ -771,6 +771,7 @@ radiocard.RadioCards(model.Selected, options, radiocard.Options{
 	Label: prop.Str("Choose a plan"),
 	Preview: func(id string) {
 		// Noninteractive host content; keep actions outside each radio card.
+		tokens := theme.TokensOf()
 		rows := 3
 		if id == "compact" {
 			rows = 5
@@ -780,26 +781,45 @@ radiocard.RadioCards(model.Selected, options, radiocard.Options{
 		ui.Row().Style(
 			style.Width(style.Fill),
 			style.Height(88),
-			style.Radius(6),
+			style.Radius(func() float32 { return tokens.Get().Radius.Small }),
 			style.Overflow(style.Clip),
 			style.BorderWidth(1),
-			style.BorderColor(style.Palette.Border),
-			style.Background(style.Palette.Surface),
+			style.BorderColor(func() style.Color { return tokens.Get().Border.Subtle }),
+			style.Background(func() style.Color { return tokens.Get().Surface.Canvas }),
 		).Children(func() {
 			if id != "focus" {
 				ui.Box().Style(
 					style.Width(style.Percent(24)),
 					style.Height(style.Percent(100)),
-					style.Background(style.Palette.TextMuted.Alpha(.1)),
+					style.Dynamic(func() style.Attr {
+						tok := tokens.Get()
+						divider := tok.Border.Hairline
+						if tok.Surface.Base == tok.Surface.Canvas {
+							divider = tok.Border.Subtle
+						}
+						return style.Of(
+							style.Background(tok.Surface.Base),
+							style.BorderWidth(0, 1, 0, 0),
+							style.BorderColor(divider),
+						)
+					}),
 				)
 			}
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(10), style.Gap(6)).Children(func() {
 				for i := range rows {
-					color := style.Palette.TextMuted.Alpha(.2)
-					if i == 0 {
-						color = style.Palette.Accent.Alpha(.5)
-					}
-					ui.Box().Style(style.Width(style.Fill), style.Height(8), style.Radius(2), style.Background(color))
+					header := i == 0
+					ui.Box().Style(
+						style.Width(style.Fill),
+						style.Height(8),
+						style.Radius(func() float32 { return min(tokens.Get().Radius.Small, float32(2)) }),
+						style.Background(func() style.Color {
+							tok := tokens.Get()
+							if header {
+								return tok.Action.Primary
+							}
+							return tok.Border.Base
+						}),
+					)
 				}
 			})
 		})
@@ -865,24 +885,6 @@ meter.ReadingRow(112, 100, meter.ReadingRowOptions{
 	ValueText:  prop.Str("112 / 100 GB"),
 	LabelWidth: 118,
 	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-03":
-		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Primary"),
-	ValueText:  prop.Str("61%"),
-	ValueLabel: prop.Str("Left"),
-})
-var reference float64 = 30 // Host-supplied reference mark.
-meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Weekly"),
-	ValueText:  prop.Str("4.2%"),
-	ValueLabel: prop.Str("Left"),
-	Detail:     prop.Str("30% of 7d cycle elapsed"),
-	Meta:       prop.Str("4.9d"),
-	Bar: meter.CapacityBarOptions{
-		Reference: func() *float64 { return &reference },
-		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
-	},
 })`, "examples/meter/capacity.go", true
 	}
 	return "", "", false

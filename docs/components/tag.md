@@ -135,7 +135,10 @@ while exiting copies remain input-inert; neighboring tags in both single-line
 and multi-line wrapping rows spring continuously to their new positions, and
 the `Available` zone glides synchronously with tray height changes.
 
-The host owns the selected ID signal and the catalog. Pass a signal or
+The host owns the selected ID signal and the catalog. `AnimatedTagsOptions`
+also provides `SelectedTitle`, `AvailableTitle`, `SelectedEmpty`, `AvailableEmpty`,
+and `ClearLabel` (`prop.Text`) to override the localized zone headings, empty
+placeholders, and Clear button label. Pass a signal or
 function for a changing catalog. After a user transfer or default clear,
 `OnChange` calls the host's `applyCapabilities` with a detached `[]string`
 snapshot. `ShowClear` exposes a localized Clear button whenever one or more tags are selected; omit

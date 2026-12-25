@@ -1,8 +1,6 @@
 package threadpanel
 
 import (
-	"path"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -170,7 +168,7 @@ func ArtifactView(state *ArtifactViewState, artifact *ui.Signal[*Artifact], o Ar
 								}).Key("artifact-view-md").Style(s.Width(s.Fill), s.MinWidth(0))
 							case 2:
 								codeblock.CodeBlock(&state.Code, readRevContent, codeblock.Options{
-									Title:    func() string { return path.Base(readRevPath()) },
+									Title:    func() string { return pathBaseOrTitle(readRevPath(), readTitle()) },
 									Language: readRevLang,
 									Label:    readTitle,
 									Copy:     true,

@@ -181,11 +181,6 @@ func (s *State) documentStageActive() bool {
 	return s.Mode == ""
 }
 
-func (s *State) stageActive() bool {
-	c := ui.Current()
-	return s.documentStageActive() && !c.WindowHidden().Peek()
-}
-
 func (s *State) previewStageActive() bool {
 	c := ui.Current()
 	if c.WindowHidden().Peek() {
@@ -194,7 +189,7 @@ func (s *State) previewStageActive() bool {
 	if s.Browser.ModuleStageOnly {
 		return s.Mode == "module" && !s.Browser.ModuleStageHidden
 	}
-	return s.Mode == "catalog" && !s.Browser.CatalogPreviewHidden
+	return s.Mode == "catalog"
 }
 
 // stageClock removes time spent outside a replay's visible stage.

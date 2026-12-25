@@ -3,6 +3,8 @@ package sidebarcore
 import (
 	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // ArchivedRowKind classifies a row in the archived-sessions tree projection.
@@ -90,10 +92,10 @@ func ArchivedMatchesQuery(rec ArchivedRecord, lowerQuery string) bool {
 	if lowerQuery == "" {
 		return true
 	}
-	return ContainsFold(rec.Title, lowerQuery) ||
-		ContainsFold(rec.ProjectLabel, lowerQuery) ||
-		ContainsFold(rec.Worktree, lowerQuery) ||
-		ContainsFold(rec.Node, lowerQuery)
+	return kernelbase.ContainsLower(rec.Title, lowerQuery) ||
+		kernelbase.ContainsLower(rec.ProjectLabel, lowerQuery) ||
+		kernelbase.ContainsLower(rec.Worktree, lowerQuery) ||
+		kernelbase.ContainsLower(rec.Node, lowerQuery)
 }
 
 // BuildArchivedProjection deduplicates archived records (keeping the first
@@ -207,9 +209,10 @@ func BuildArchivedProjection(count int, recordAt func(int) ArchivedRecord, rawQu
 				Label:    sess.Title,
 				Children: []ArchivedTreeNode{},
 			})
+			hadEntries := parent.Count > 0
 			parent.Count++
 			parent.SessionIDs = append(parent.SessionIDs, sess.ID)
-			if parent.TimeLabel == "" || sess.ArchivedAtOrder > parent.Order {
+			if !hadEntries || sess.ArchivedAtOrder > parent.Order || (sess.ArchivedAtOrder == parent.Order && parent.TimeLabel == "") {
 				parent.Order = sess.ArchivedAtOrder
 				parent.TimeLabel = sess.ArchivedAtLabel
 			}
@@ -244,9 +247,10 @@ func BuildArchivedProjection(count int, recordAt func(int) ArchivedRecord, rawQu
 				Label:    wg.branch,
 				Children: wtChildren,
 			})
+			hadEntries := projMeta.Count > 0
 			projMeta.Count += wtMeta.Count
 			projMeta.SessionIDs = append(projMeta.SessionIDs, wtMeta.SessionIDs...)
-			if projMeta.TimeLabel == "" || wtMeta.Order > projMeta.Order {
+			if wtMeta.Count > 0 && (!hadEntries || wtMeta.Order > projMeta.Order || (wtMeta.Order == projMeta.Order && projMeta.TimeLabel == "")) {
 				projMeta.Order = wtMeta.Order
 				projMeta.TimeLabel = wtMeta.TimeLabel
 			}
@@ -283,7 +287,7 @@ func CompareArchivedRows(rows map[string]ArchivedRowMeta, col, a, b string) int 
 			return 1
 		}
 	}
-	return CompareFold(ma.Label, mb.Label)
+	return kernelbase.CompareLower(ma.Label, mb.Label)
 }
 
 // CheckedArchivedSessionIDs extracts non-empty session IDs from checked leaf

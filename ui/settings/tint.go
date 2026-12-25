@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -34,7 +35,9 @@ type TintRowOptions struct {
 	Leading func()
 	// Global selects global default tint semantics (unset tracks DefaultTintPercent 40% instead of following global).
 	Global bool
-	// Step sets the slider increment in percentage points; non-positive or non-finite values default to 5.
+	// Step sets the slider increment in percentage points; it must evenly divide
+	// the 0–100 range (for example 1, 2, 5, 10, 20, 25, or 50). Non-positive,
+	// non-finite, or non-dividing values fall back to 5.
 	Step float64
 	// ResetLabel overrides the localized label for the inline reset button.
 	ResetLabel prop.Text
@@ -96,7 +99,7 @@ func renderTintRow(surface SectionSurface, nested bool, edit *SliderEdit, tint *
 	activeEdit.ensureSignals()
 
 	step := o.Step
-	if math.IsNaN(step) || math.IsInf(step, 0) || step <= 0 {
+	if step <= 0 || slidercore.ValidateScale(0, 100, step) != slidercore.ScaleOK {
 		step = 5
 	}
 

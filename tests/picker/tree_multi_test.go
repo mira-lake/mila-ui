@@ -1,6 +1,7 @@
 package picker_test
 
 import (
+	"image"
 	"maps"
 	"slices"
 	"strconv"
@@ -748,5 +749,116 @@ func BenchmarkTreeMultiToggle(b *testing.B) {
 				b.Fatalf("received %d changes for %d toggles", f.changes, b.N)
 			}
 		})
+	}
+}
+
+func TestTreeMultiSelectLeafAfterRemovingChildrenClearsArrowHover(t *testing.T) {
+	var state picker.TreeSelectState
+	ids := ui.NewSignalFunc([]string{}, slices.Equal)
+	nodes := ui.NewSignalFunc([]picker.TreeSelectNode{
+		{
+			ID:         "branch",
+			Label:      "Branch",
+			Selectable: true,
+			Children: []picker.TreeSelectNode{
+				{ID: "child", Label: "Child", Selectable: true},
+			},
+		},
+		{
+			ID:    "other",
+			Label: "Other",
+			Children: []picker.TreeSelectNode{
+				{ID: "other-child", Label: "Other Child", Selectable: true},
+			},
+		},
+	}, nil)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(280)).Children(func() {
+			picker.TreeMultiSelect(ids, &state, nodes, picker.TreeMultiSelectOptions{
+				Label:   prop.Str("Choices"),
+				Cascade: true,
+			})
+		})
+	}, testkit.WithSize(320, 420), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+
+	pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choices")
+	// Remove children from "branch" while keeping "other" as a branch so
+	// "branch" retains its 20x20 empty arrow spacer column.
+	nodes.Set([]picker.TreeSelectNode{
+		{ID: "branch", Label: "Branch", Selectable: true},
+		{
+			ID:    "other",
+			Label: "Other",
+			Children: []picker.TreeSelectNode{
+				{ID: "other-child", Label: "Other Child", Selectable: true},
+			},
+		},
+	})
+	h.Frame()
+
+	row := h.MustAccessByRole(ui.RoleTreeItem, "Branch")
+	// Capture the 20x20 leading arrow spacer when hovering the row's label area
+	// vs hovering directly over the empty arrow spacer.
+	arrowRect := image.Rect(int(row.Bounds.X)+14, int(row.Bounds.Y)+8, int(row.Bounds.X)+30, int(row.Bounds.Y+row.Bounds.H)-8)
+	h.MoveTo(ui.Point{X: row.Bounds.X + row.Bounds.W - 20, Y: row.Bounds.Y + row.Bounds.H/2})
+	h.Frame()
+	labelHoverImg := testkit.CloneRGBA(h.Image())
+
+	arrowPt := ui.Point{X: row.Bounds.X + 20, Y: row.Bounds.Y + row.Bounds.H/2}
+	h.MoveTo(arrowPt)
+	h.Frame()
+	arrowHoverImg := h.Image()
+
+	if diffs := treePixelDiffs(labelHoverImg, arrowHoverImg, arrowRect); diffs > 0 {
+		t.Fatalf("empty arrow spacer still painted hover background after node became a leaf (%d changed pixels)", diffs)
+	}
+	// Clicking the now-empty arrow spacer must toggle row selection instead of being swallowed.
+	h.ClickAt(arrowPt)
+	if !slices.Equal(ids.Peek(), []string{"branch"}) {
+		t.Fatalf("clicking empty arrow spacer on now-leaf row did not select it: ids=%v", ids.Peek())
+	}
+}
+
+func TestTreeMultiSelectKeyboardTagRemovalPreservesFocusHighlight(t *testing.T) {
+	f := newMultiTree(t, true)
+	f.h.SetLocale("en")
+	f.state.SetExpanded("group", true)
+	f.ids.Set([]string{"a", "c"})
+	f.h.Frame()
+
+	// Open popup via keyboard so Category is active with keyboard highlight.
+	f.h.Key(0, ui.KeyTab)
+	f.h.Key(0, ui.KeyDown)
+	f.h.Frame()
+	f.h.Key(0, ui.KeyHome)
+	f.h.MoveTo(ui.Point{X: 310, Y: 480})
+	f.h.Frame()
+	catRow := f.h.MustAccessByRole(ui.RoleTreeItem, "Category")
+	if !catRow.Focused {
+		t.Fatalf("expected Category focused: %+v", catRow)
+	}
+	keyHighlightedCat := testkit.CloneRGBA(f.h.Image())
+
+	// Focus the tag's Remove Alpha button directly and activate it via keyboard Enter.
+	if err := f.h.Focus("Remove Alpha"); err != nil {
+		t.Fatalf("could not focus Remove Alpha: %v", err)
+	}
+	f.h.Frame()
+	remBtn := f.h.MustAccessByRole(ui.RoleButton, "Remove Alpha")
+	if !remBtn.Focused {
+		t.Fatalf("Remove Alpha not focused: %+v", remBtn)
+	}
+	f.h.Key(0, ui.KeyEnter)
+	f.h.MoveTo(ui.Point{X: 310, Y: 480})
+	f.h.Frame()
+
+	catAfter := f.h.MustAccessByRole(ui.RoleTreeItem, "Category")
+	if !catAfter.Focused {
+		t.Fatalf("expected keyboard tag removal to restore focus to Category: %+v", catAfter)
+	}
+	if d := treePixelDiffs(keyHighlightedCat, f.h.Image(), treeInsetRect(catAfter.Bounds, 2)); d != 0 {
+		t.Fatalf("keyboard tag removal hid keyboard focus highlight on restored row (%d pixel diffs)", d)
 	}
 }

@@ -275,7 +275,7 @@ func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 							&alive,
 						)
 					case itemKindNativeLink:
-						breadcrumbNativeLink(c, readEntry, isRootDisabledSync, tokens, &alive)
+						breadcrumbNativeLink(c, readEntry, isRootDisabledSync, tokens, dirReader, &alive)
 					case itemKindRowLink:
 						breadcrumbRowLink(c, readEntry, isRootDisabledSync, o.Router, tokens, &alive)
 					default:
@@ -364,40 +364,19 @@ func breadcrumbRowLink(
 		)
 	applyBreadcrumbFace(el, nil, itemDisabled, tokens)
 
-	var (
-		primaryDown bool
-		blockClick  bool
-	)
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			blockClick = false
-			primaryDown = ev.Button == 0
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
+	blocked := mount.GuardTargetRelease(el, func() func() bool {
+		ui.Flush()
+		if !*alive || isRootDisabledSync() || itemDisabled.Peek() {
+			return func() bool { return false }
+		}
+		startURL := readEntry.Peek().item.URL
+		return func() bool {
 			ui.Flush()
-			stale := !primaryDown || isRootDisabledSync() || itemDisabled.Peek()
-			primaryDown = false
-			if stale {
-				blockClick = true
-				c.Post(func() {
-					if *alive {
-						blockClick = false
-					}
-				})
-			} else {
-				blockClick = false
-			}
-		case ui.PointerCancel:
-			primaryDown = false
-			blockClick = false
+			return *alive && !isRootDisabledSync() && !itemDisabled.Peek() && readEntry.Peek().item.URL == startURL
 		}
 	})
 	el.OnClick(func() {
-		if blockClick {
-			blockClick = false
+		if blocked() {
 			return
 		}
 		ui.Flush()
@@ -422,6 +401,7 @@ func breadcrumbNativeLink(
 	readEntry *ui.Memo[*visibleEntry],
 	isRootDisabledSync func() bool,
 	tokens ui.Reader[*theme.Tokens],
+	dirReader ui.Reader[ui.Direction],
 	alive *bool,
 ) {
 	readURL := ui.NewMemo(func() string { return readEntry.Get().item.URL })
@@ -484,20 +464,34 @@ func breadcrumbNativeLink(
 			}),
 		)
 
-		var primaryDown bool
+		hovered := ui.NewSignal(false).OwnedWrite()
+		pressed := ui.NewSignal(false).OwnedWrite()
+		el.OnHover(hovered.Set)
+		mount.ObservePress(el, pressed.Set)
+
+		var (
+			primaryDown bool
+			suppressSeq uint64
+		)
+		ui.Watch(itemDisabled.Get, func(dis, _ bool) {
+			if dis {
+				primaryDown = false
+			}
+		})
 		el.OnPointer(func(ev ui.PointerEvent) {
 			switch ev.Kind {
 			case ui.PointerPress:
-				primaryDown = ev.Button == 0
+				primaryDown = ev.Button == 0 && !isRootDisabledSync() && !itemDisabled.Peek()
 			case ui.PointerRelease:
 				if ev.Button == 0 {
-					ui.Flush()
 					stale := !primaryDown || isRootDisabledSync() || itemDisabled.Peek()
 					primaryDown = false
 					if stale {
+						suppressSeq++
+						seq := suppressSeq
 						suppressRelease.Set(true)
 						c.Post(func() {
-							if *alive {
+							if *alive && suppressSeq == seq {
 								suppressRelease.Set(false)
 							}
 						})
@@ -508,6 +502,27 @@ func breadcrumbNativeLink(
 			}
 		})
 
+		type nativeLinkIconKey struct {
+			stamp   uint64
+			dir     ui.Direction
+			icon    *ui.SVG
+			hovered bool
+			pressed bool
+			focus   bool
+			dis     bool
+		}
+		paintutil.RepaintOn(func() any {
+			return nativeLinkIconKey{
+				stamp:   paintutil.TokenStamp(tokens.Get()),
+				dir:     dirReader.Get(),
+				icon:    readEntry.Get().item.Icon,
+				hovered: hovered.Get(),
+				pressed: pressed.Get(),
+				focus:   el.FocusVisible(),
+				dis:     itemDisabled.Get(),
+			}
+		}, el)
+
 		el.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			svg := readEntry.Peek().item.Icon
 			if svg == nil || r.W <= 0 || r.H <= 0 {
@@ -517,9 +532,11 @@ func breadcrumbNativeLink(
 			ink := tok.Text.Muted
 			if p.Disabled() {
 				ink = tok.Disabled.Text
+			} else if hovered.Peek() || pressed.Peek() || ui.Untrack(el.FocusVisible) {
+				ink = tok.Text.Primary
 			}
 			x := r.X + theme.SpaceInline
-			if mount.Direction(c, el) == ui.RightToLeft {
+			if dirReader.Peek() == ui.RightToLeft {
 				x = r.X + r.W - theme.SpaceInline - theme.IconSmall
 			}
 			y := r.Y + (r.H-theme.IconSmall)/2
@@ -567,7 +584,8 @@ func breadcrumbText(readEntry *ui.Memo[*visibleEntry], current bool, tokens ui.R
 
 func breadcrumbSeparator(sep string, tokens ui.Reader[*theme.Tokens], dirReader ui.Reader[ui.Direction]) {
 	// Put spacing inside the separator slot so it yields width before pushing
-	// controls out of a narrow breadcrumb row.
+	// controls out of a narrow breadcrumb row while keeping focus rings clear
+	// of adjacent separators at normal widths.
 	ui.Row().Style(
 		s.MinWidth(0),
 		s.Shrink(1),
@@ -576,7 +594,8 @@ func breadcrumbSeparator(sep string, tokens ui.Reader[*theme.Tokens], dirReader 
 		if sep != "" {
 			ui.Text(sep).Style(
 				s.NoShrink(true),
-				s.MarginEnd(theme.SpaceMicro),
+				s.MarginStart(theme.SpaceMicro),
+				s.MarginEnd(theme.SpaceTight),
 				paintutil.MutedText(tokens),
 			)
 			return
@@ -590,7 +609,8 @@ func breadcrumbSeparator(sep string, tokens ui.Reader[*theme.Tokens], dirReader 
 				s.Width(theme.IconSmall),
 				s.Height(theme.IconSmall),
 				s.NoShrink(true),
-				s.MarginEnd(theme.SpaceMicro),
+				s.MarginStart(theme.SpaceMicro),
+				s.MarginEnd(theme.SpaceTight),
 				paintutil.MutedText(tokens),
 			)
 		})

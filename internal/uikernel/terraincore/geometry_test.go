@@ -136,3 +136,63 @@ func TestTerrainFittedFlyGeometryMatchesRayIntersection(t *testing.T) {
 		}
 	}
 }
+
+func TestNilHeightsAndProjectionSingularityGuards(t *testing.T) {
+	p := terraincore.NewProjection(terraincore.Camera{Yaw: 0, Pitch: 0, Zoom: 1}, 600, 320)
+
+	// Nil heights must not panic in FitHeights, Scene, or LayoutAnnotations.
+	pCopy := p
+	pCopy.FitHeights(nil)
+	if faces := terraincore.Scene(nil, p, nil); len(faces) != 0 {
+		t.Fatalf("Scene(nil heights) len = %d, want 0", len(faces))
+	}
+	_ = terraincore.LayoutAnnotations(p, nil, terraincore.AnnotationMetrics{}, 10)
+
+	// Perspective singularity at depth = 90*(1/CosP + 0.65) = 148.5 and beyond must stay finite without sign inversion.
+	sing := p.Point(terraincore.Vec{X: 1, Y: 0, Z: 148.5})
+	if math.IsNaN(float64(sing.X)) || math.IsInf(float64(sing.X), 0) || math.IsNaN(float64(sing.Y)) || math.IsInf(float64(sing.Y), 0) {
+		t.Fatalf("Point at perspective singularity returned non-finite %+v", sing)
+	}
+	beyond := p.Point(terraincore.Vec{X: 1, Y: 0, Z: 200})
+	if beyond.X <= p.CenterX {
+		t.Fatalf("Point beyond perspective plane inverted X=%v <= CenterX=%v", beyond.X, p.CenterX)
+	}
+
+	// Non-finite heights in FitHeights must not corrupt Fit/CenterX/CenterY.
+	var badHeights [168]float32
+	for i := range badHeights {
+		badHeights[i] = float32(math.NaN())
+	}
+	pBad := p
+	pBad.FitHeights(&badHeights)
+	if math.IsNaN(float64(pBad.Fit)) || math.IsInf(float64(pBad.Fit), 0) ||
+		math.IsNaN(float64(pBad.CenterX)) || math.IsNaN(float64(pBad.CenterY)) {
+		t.Fatalf("FitHeights(all NaN) corrupted projection: %+v", pBad)
+	}
+}
+
+func TestFitHeightsMixedNonFiniteMatchesZeroHeight(t *testing.T) {
+	var mixed, zeroed [168]float32
+	mixed[0] = 1
+	zeroed[0] = 1
+	for i := 1; i < len(mixed); i++ {
+		mixed[i] = float32(math.NaN())
+	}
+	cam := terraincore.Camera{Pitch: 0.7, Zoom: 1}
+	pMixed := terraincore.NewProjection(cam, 600, 320)
+	pMixed.FitHeights(&mixed)
+	pZero := terraincore.NewProjection(cam, 600, 320)
+	pZero.FitHeights(&zeroed)
+
+	if pMixed.Fit != pZero.Fit || pMixed.CenterX != pZero.CenterX || pMixed.CenterY != pZero.CenterY {
+		t.Fatalf("mixed NaN FitHeights = (Fit=%v CX=%v CY=%v), want zero-height parity (Fit=%v CX=%v CY=%v)",
+			pMixed.Fit, pMixed.CenterX, pMixed.CenterY, pZero.Fit, pZero.CenterX, pZero.CenterY)
+	}
+	for _, face := range terraincore.Scene(nil, pMixed, &mixed) {
+		for _, pt := range face.Points {
+			if pt.X < 0 || pt.X > 600 || pt.Y < 0 || pt.Y > 320 {
+				t.Fatalf("mixed NaN face vertex %+v escaped 600x320 viewport", pt)
+			}
+		}
+	}
+}

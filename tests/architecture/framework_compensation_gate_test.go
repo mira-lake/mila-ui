@@ -23,17 +23,18 @@ const (
 )
 
 // TestFrameworkCompensationGates enforces ratchets on temporary framework
-// compensation patterns across ui/*, x/*, and internal/uishared/*:
+// compensation patterns across ui/*, x/*, internal/uishared/*, and (for
+// package-level atomic identity counters) internal/uikernel/*:
 //   - manual_watch_diff_boilerplate: hand-rolled WatchUint64 rev++ / Effect outer-state diffing instead of readers.WatchSnapshot / paintutil.RepaintOn.
 //   - event_handler_flush: explicit ui.Flush() calls.
-//   - atomic_identity_counter: package-level atomic.Uint64 / atomic.Int64 identity/sequence counters in ui/* and x/* (per-instance struct fields and function-local atomics are excluded).
+//   - atomic_identity_counter: package-level atomic.Uint64 / atomic.Int64 identity/sequence counters in ui/*, x/*, internal/uishared/*, and internal/uikernel/* (per-instance struct fields and function-local atomics are excluded).
 //   - disabled_probe_now: paintutil.DisabledNow() calls.
 func TestFrameworkCompensationGates(t *testing.T) {
 	fset := productionFileSet(t)
-	files := libraryFiles(t)
+	files := productionFiles(t)
 	paths := make([]string, 0, len(files))
 	for rel := range files {
-		if isPublicRelPath(rel) || strings.HasPrefix(rel, "internal/uishared/") {
+		if isPublicRelPath(rel) || strings.HasPrefix(rel, "internal/uishared/") || strings.HasPrefix(rel, "internal/uikernel/") {
 			paths = append(paths, rel)
 		}
 	}
@@ -47,23 +48,23 @@ func TestFrameworkCompensationGates(t *testing.T) {
 	for _, rel := range paths {
 		f := files[rel]
 		pkg := path.Dir(rel)
-		for _, d := range scanManualWatchDiffBoilerplate(f, fset, rel) {
-			watchCounts[pkg]++
-			watchDetails[pkg] = append(watchDetails[pkg], d)
-		}
-		for _, d := range scanEventHandlerFlush(f, fset, rel) {
-			flushCounts[pkg]++
-			flushDetails[pkg] = append(flushDetails[pkg], d)
-		}
-		if isPublicRelPath(rel) {
-			for _, d := range scanAtomicIdentityCounters(f, fset, rel) {
-				atomicCounts[pkg]++
-				atomicDetails[pkg] = append(atomicDetails[pkg], d)
+		if isPublicRelPath(rel) || strings.HasPrefix(rel, "internal/uishared/") {
+			for _, d := range scanManualWatchDiffBoilerplate(f, fset, rel) {
+				watchCounts[pkg]++
+				watchDetails[pkg] = append(watchDetails[pkg], d)
+			}
+			for _, d := range scanEventHandlerFlush(f, fset, rel) {
+				flushCounts[pkg]++
+				flushDetails[pkg] = append(flushDetails[pkg], d)
+			}
+			for _, d := range scanDisabledProbeNow(f, fset, rel) {
+				disabledCounts[pkg]++
+				disabledDetails[pkg] = append(disabledDetails[pkg], d)
 			}
 		}
-		for _, d := range scanDisabledProbeNow(f, fset, rel) {
-			disabledCounts[pkg]++
-			disabledDetails[pkg] = append(disabledDetails[pkg], d)
+		for _, d := range scanAtomicIdentityCounters(f, fset, rel) {
+			atomicCounts[pkg]++
+			atomicDetails[pkg] = append(atomicDetails[pkg], d)
 		}
 	}
 

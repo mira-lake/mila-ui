@@ -4,6 +4,57 @@ package gallery
 
 func compiledGalleryExamplePart13(code string) (string, string, bool) {
 	switch code {
+	case "Skeleton-08":
+		return `// Initialize model.Loaded with ui.NewSignal(false) on the owning model.
+look := skeleton.Style{Animation: skeleton.Pulse}
+ui.Show(model.Loaded, func() {
+	ui.Row().Style(style.Width(style.Fill), style.Height(84), style.Align(style.Center), style.Gap(12)).Children(func() {
+		ui.Box().Style(
+			style.Width(40),
+			style.Height(40),
+			style.NoShrink(true),
+			style.Radius(20),
+			style.Background(style.Palette.SurfaceHover),
+			style.Align(style.Center),
+			style.Justify(style.Center),
+		).Children(func() {
+			ui.Text("Q").Style(style.FontWeight(600))
+		})
+		ui.Column().Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Gap(6)).Children(func() {
+			ui.Text("Quarterly report").Style(style.FontSize(16), style.FontWeight(600))
+			ui.Text("The data is ready to read.").Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
+		})
+	})
+}, func() {
+	skeleton.Group("Loading content", func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(84), style.Align(style.Center), style.Gap(12)).Children(func() {
+			skeleton.Circle(40, look)
+			ui.Column().Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(func() {
+				skeleton.Block(skeleton.BlockOptions{Style: look, Height: 16, Radius: 4}).Style(style.Width(style.Percent(44)))
+				skeleton.Block(skeleton.BlockOptions{Style: look, Height: 14, Radius: 4}).Style(style.Width(style.Percent(82)))
+			})
+		})
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Slider-01":
+		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
+slider.Slider(model.Value, 0, 100, slider.Options{
+	Label: prop.Str("Volume"),
+})`, "examples/slider/slider.go", true
+	case "Slider-02":
+		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
+slider.Slider(model.Value, 0, 100, slider.Options{
+	Label:        prop.Str("Volume"),
+	FormatBubble: func(v float64) string { return fmt.Sprintf("%.0f%%", v) },
+	StartIcon:    icons.Volume1(),
+	EndIcon:      icons.Volume2(),
+})`, "examples/slider/slider.go", true
+	case "Slider-03":
+		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
+slider.Slider(model.Value, 0, 100, slider.Options{
+	Label: prop.Str("Volume"),
+	Step:  10,
+})`, "examples/slider/slider.go", true
 	case "Slider-04":
 		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
 slider.Slider(model.Value, 0, 100, slider.Options{
@@ -148,7 +199,7 @@ if !model.Initialized {
 // View
 chart.Sparkline(&model.Sparkline, chart.SparklineOptions{
 	Label:       prop.Str("Daily token usage"),
-	Change:      prop.Str("+8.5%"),
+	Change:      prop.Str("+8.5% vs prior 14d"),
 	Unit:        prop.Str("k tok"),
 	Height:      56,
 	Kind:        chart.SparklineBar,

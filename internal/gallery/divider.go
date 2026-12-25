@@ -147,7 +147,12 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 			if !preview {
 				ui.DynamicOn(align.Get, func(raw int) {
 					divider.Divider(divider.Options{Align: divider.Alignment(raw), Content: func() {
-						tag.Tag(dividerCopy(locale, "Unread"), tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Borderless: true})
+						tag.Tag(dividerCopy(locale, "Unread"), tag.Options{
+							Tone: func() tag.Tone { return tag.Brand },
+							Size: tag.Micro,
+							Pill: true,
+							Dot:  true,
+						})
 					}})
 				})
 				activity("Review")

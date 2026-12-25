@@ -39,6 +39,7 @@ func menuEntryContent(
 	tokens ui.Reader[*theme.Tokens],
 	dirReader ui.Reader[ui.Direction],
 	pressed ui.Reader[bool],
+	subOpen ui.Reader[bool],
 	reduced ui.Reader[bool],
 	beforeChildren func(),
 ) {
@@ -55,7 +56,7 @@ func menuEntryContent(
 		return sn.entry.Selected.Get(), sn.entry.Avatar != nil && !sn.submenu
 	}
 	highlightedReader := ui.NewMemo(func() bool {
-		return !disabledReader.Get() && item.Focused()
+		return !disabledReader.Get() && (item.Focused() || readers.Flag(subOpen))
 	})
 
 	type entryVisualSnap struct {
@@ -73,7 +74,7 @@ func menuEntryContent(
 		sn := snap.Get()
 		dis := sn.disabled
 		sel := !dis && readers.IsNil(sn.entry.Checked) && readers.Flag(sn.entry.Selected)
-		hi := !dis && item.Focused()
+		hi := !dis && (item.Focused() || readers.Flag(subOpen))
 		pr := !dis && readers.Flag(pressed)
 		st := menucore.ResolveItemStyle(&pal.ItemStylePalette, sel, hi, pr, dis)
 		isVisHidden := sn.entry.Control == ControlVisibility && !readers.IsNil(sn.entry.Checked) && !readers.Flag(sn.entry.Checked)
@@ -125,7 +126,7 @@ func menuEntryContent(
 		return &out
 	}, func(a, b *entryVisualSnap) bool { return *a == *b })
 
-	styleMenuItemReactive(item, tokens, disabledReader, pressed, selection, func(tok *theme.Tokens, _ menucore.ItemStyleResult) s.Attr {
+	styleMenuItemReactive(item, tokens, disabledReader, pressed, subOpen, selection, func(tok *theme.Tokens, _ menucore.ItemStyleResult) s.Attr {
 		vis := visReader.Get()
 		attrs := []s.Attr{
 			s.Gap(menucore.ItemGap),

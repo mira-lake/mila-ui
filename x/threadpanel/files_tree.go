@@ -82,6 +82,11 @@ func renderFilesTreePane(
 			Placeholder: searchLabel,
 			Size:        button.Small,
 		}).Key("files-search").Style(s.Width(s.Fill), s.MinWidth(0)).Ref(&state.searchHandle)
+		ui.OnCleanup(func() {
+			if state.searchHandle == searchEl {
+				state.searchHandle = ui.Element{}
+			}
+		})
 
 		flushSearchFocus := func() {
 			if (isNarrowSwap && state.narrowTreeJustOpened) || state.focusSearchPending {

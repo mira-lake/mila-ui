@@ -1095,3 +1095,74 @@ func TestMarkdownStream04DesktopWidthAvoidsOrphanWrapAndStillFollows(t *testing.
 		})
 	}
 }
+
+func TestMarkdownStream03CompletionCueJumpAndManualScrollBack(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/MarkdownStream-03")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	d := s.MarkdownReaders.Forms[14]
+	// Select part of the opening sentence before starting the append.
+	intro, ok := tt.Find(strings.TrimSpace(d.StreamBase))
+	if !ok {
+		t.Fatal("MarkdownStream-03 initial text missing")
+	}
+	tt.Press(ui.Point{X: intro.X + 2, Y: intro.Y + 10}, 0)
+	tt.MoveTo(ui.Point{X: intro.X + 90, Y: intro.Y + 10})
+	tt.Release(ui.Point{X: intro.X + 90, Y: intro.Y + 10})
+	tt.Key(ui.Cmd, ui.KeyC)
+	selected := tt.Clipboard()
+	if selected == "" {
+		t.Fatal("failed to select initial text in MarkdownStream-03")
+	}
+
+	mustClick(t, tt, markdownStreamActionLabel("en", 14))
+	tt.Frame()
+	for n := 0; n < 40 && !d.Done.Get(); n++ {
+		tt.Advance(150 * time.Millisecond)
+	}
+	tt.Advance(time.Second)
+
+	// Reading position and selection stay untouched during append.
+	if d.Reader.Scroll().Y() != 0 || d.Reader.Scroll().MaxY() <= 0 {
+		t.Fatalf("expected overflowing reader to stay at top: y=%g maxY=%g", d.Reader.Scroll().Y(), d.Reader.Scroll().MaxY())
+	}
+	tt.SetClipboard("")
+	tt.Key(ui.Cmd, ui.KeyC)
+	if tt.Clipboard() != selected {
+		t.Fatalf("selection corrupted during append: got %q want %q", tt.Clipboard(), selected)
+	}
+
+	// An in-viewport completion + jump-to-end pill must be visible above the fold.
+	jumpLabel := galleryText("en", "markdownStreamCompleteJump")
+	pill, ok := tt.AccessByRole(ui.RoleButton, jumpLabel)
+	if !ok || pill.Offscreen || pill.Bounds.Y+pill.Bounds.H > 900 {
+		t.Fatalf("MarkdownStream-03 missing visible in-viewport completion pill %q: ok=%v node=%+v", jumpLabel, ok, pill)
+	}
+
+	// Clicking the pill jumps smoothly to the end so the final line becomes visible.
+	tt.ClickAt(pill.Bounds.Center())
+	tt.Advance(time.Second)
+	if d.Reader.Scroll().Y() < d.Reader.Scroll().MaxY()-4 {
+		t.Fatalf("clicking completion pill did not reach end: y=%g maxY=%g", d.Reader.Scroll().Y(), d.Reader.Scroll().MaxY())
+	}
+	if _, still := tt.AccessByRole(ui.RoleButton, jumpLabel); still {
+		t.Fatal("jump-to-end pill stayed visible after reaching the bottom")
+	}
+
+	// Manual upward wheel scrolls back up without snapping back down and re-exposes the return-to-end control.
+	readerRect := d.Handles[0].Bounds()
+	tt.Wheel(ui.Point{X: readerRect.X + readerRect.W/2, Y: readerRect.Y + readerRect.H/2}, 0, -240, false, 0)
+	tt.Advance(500 * time.Millisecond)
+	if d.Reader.Scroll().Y() >= d.Reader.Scroll().MaxY()-10 {
+		t.Fatalf("manual upward wheel did not scroll back up: y=%g maxY=%g", d.Reader.Scroll().Y(), d.Reader.Scroll().MaxY())
+	}
+	returnLabel := galleryText("en", "markdownStreamJumpEnd")
+	if back, ok := tt.AccessByRole(ui.RoleButton, returnLabel); !ok || back.Offscreen {
+		t.Fatalf("manual scroll back up did not expose %q pill: ok=%v node=%+v", returnLabel, ok, back)
+	}
+}

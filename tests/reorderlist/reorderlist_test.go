@@ -1651,3 +1651,138 @@ func TestSameIDClosureRebuildDynamicThemeAndNilConstantInputs(t *testing.T) {
 		t.Fatalf("dynamic ui.Themed switch did not darken row surface: light=%+v oled=%+v", lightPx, oledPx)
 	}
 }
+
+func TestHandleRowPreservesRevisionSubtreeAndFocusWhenSiblingDeleted(t *testing.T) {
+	var state reorderlist.State
+	mounts := 0
+	makeItem := func(id, title string) reorderlist.Item {
+		return reorderlist.Item{
+			ID:       id,
+			Title:    title,
+			Revision: 1,
+			Body: func() {
+				if id == "keep" {
+					mounts++
+				}
+				ui.Button("Action " + id)
+			},
+		}
+	}
+	items := ui.NewSignalFunc([]reorderlist.Item{
+		makeItem("keep", "Keep"),
+		makeItem("drop", "Drop"),
+	}, nil)
+
+	h := testkit.New(t, func() {
+		reorderlist.List(&state, items, reorderlist.Options{
+			DragHandle: reorderlist.HandleRow,
+			OnReorder:  func(reorderlist.Move) {},
+		})
+	}, testkit.WithSize(420, 260))
+
+	if err := h.Focus("Action keep"); err != nil {
+		t.Fatalf("focus failed: %v", err)
+	}
+	beforeMounts := mounts
+	items.Set([]reorderlist.Item{makeItem("keep", "Keep")})
+	h.Frame()
+
+	if mounts != beforeMounts || !h.Focused("Action keep") {
+		t.Fatalf("HandleRow remounted Revision=1 Body or dropped focus on sibling delete: mounts %d->%d focused=%v", beforeMounts, mounts, h.Focused("Action keep"))
+	}
+}
+
+func TestListCallerObserveInputPreservesSecondaryDragCancel(t *testing.T) {
+	var state reorderlist.State
+	items := []reorderlist.Item{
+		{ID: "a", Title: "Alpha"},
+		{ID: "b", Title: "Beta"},
+	}
+	callerSaw := 0
+	h := testkit.New(t, func() {
+		reorderlist.List(&state, items, reorderlist.Options{
+			OnReorder: func(reorderlist.Move) {},
+		}).ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerDown {
+				callerSaw++
+			}
+		})
+	}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	gx, gy, _ := gripCenter(t, h, "Alpha", 1, 2)
+	h.Press(ui.Point{X: gx, Y: gy}, 0)
+	h.MoveTo(ui.Point{X: gx, Y: gy + 40})
+	if !state.Dragging() {
+		t.Fatal("expected active drag before secondary press")
+	}
+	h.PressButton(ui.Point{X: gx, Y: gy + 40}, 2, 1)
+	h.ReleaseButton(ui.Point{X: gx, Y: gy + 40}, 2)
+	h.Frame()
+	if callerSaw == 0 {
+		t.Fatal("caller ObserveInput did not receive pointer down")
+	}
+	if state.Dragging() {
+		t.Fatal("caller ObserveInput clobbered internal secondary-button drag cancel")
+	}
+}
+
+func TestSharedStateOldMountCleanupDoesNotRetireActiveMount(t *testing.T) {
+	var state reorderlist.State
+	oldItems := []reorderlist.Item{
+		{ID: "a", Title: "AlphaOld"},
+		{ID: "b", Title: "BetaOld"},
+	}
+	newItems := []reorderlist.Item{
+		{ID: "a", Title: "AlphaNew"},
+		{ID: "b", Title: "BetaNew"},
+	}
+	showOld := ui.NewSignal(true)
+	showNew := ui.NewSignal(false)
+	var moves []reorderlist.Move
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360)).Children(func() {
+			ui.Show(showOld, func() {
+				reorderlist.List(&state, oldItems, reorderlist.Options{
+					OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
+				})
+			})
+			ui.Show(showNew, func() {
+				reorderlist.List(&state, newItems, reorderlist.Options{
+					OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
+				})
+			})
+		})
+	}, testkit.WithSize(380, 360), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	// Overlapping handoff: mount new list while old list is still mounted.
+	showNew.Set(true)
+	h.Frame()
+
+	gx, gy, _ := gripCenter(t, h, "AlphaNew", 1, 2)
+	h.Press(ui.Point{X: gx, Y: gy}, 0)
+	h.MoveTo(ui.Point{X: gx, Y: gy + 45})
+	if !state.Dragging() {
+		t.Fatal("expected new list drag to start")
+	}
+
+	// Unmounting the old list must not retire the active new list's drag or onCancel hook.
+	showOld.Set(false)
+	h.Frame()
+	if !state.Dragging() {
+		t.Fatal("old list cleanup retired the active new list's drag")
+	}
+
+	// Cancel must still cleanly abort the active drag on the new list.
+	state.Cancel()
+	h.Frame()
+	h.Release(ui.Point{X: gx, Y: gy + 45})
+	h.Frame()
+	if state.Dragging() || len(moves) != 0 {
+		t.Fatalf("state.Cancel failed on active new list: dragging=%v moves=%+v", state.Dragging(), moves)
+	}
+}

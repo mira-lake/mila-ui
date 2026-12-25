@@ -469,3 +469,54 @@ func TestCatalogCacheZeroTimeInPlace(t *testing.T) {
 		t.Fatalf("in-place edit missed: %v", err)
 	}
 }
+
+type countingScanFS struct {
+	fs.FS
+	readDirPaths []string
+	readFiles    map[string]int
+}
+
+func (c *countingScanFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	c.readDirPaths = append(c.readDirPaths, name)
+	return fs.ReadDir(c.FS, name)
+}
+
+func (c *countingScanFS) ReadFile(name string) ([]byte, error) {
+	if c.readFiles != nil {
+		c.readFiles[name]++
+	}
+	return fs.ReadFile(c.FS, name)
+}
+
+func TestCatalogScanSkipsIconSVGDirectoriesAndSingleCodeScanOnMiss(t *testing.T) {
+	t.Run("stamp scan skips nested svg asset directories", func(t *testing.T) {
+		cfs := &countingScanFS{FS: checkout(t)}
+		stamp := catalogStamp{cutoff: time.Now().Add(-time.Second).UnixNano()}
+		scanner := inputScanner{source: cfs, stamp: &stamp}
+		if _, _, err := scanner.scanCode(); err != nil {
+			t.Fatalf("scanCode: %v", err)
+		}
+		for _, dir := range cfs.readDirPaths {
+			if dir == "ui/icons/svg" || dir == "ui/icons/brands/svg" {
+				t.Fatalf("scanCode visited SVG asset directory %q", dir)
+			}
+		}
+	})
+
+	t.Run("code change reads each Go file once during refresh", func(t *testing.T) {
+		base := sampleCatalog()
+		cfs := &countingScanFS{FS: base, readFiles: map[string]int{}}
+		var cache catalogCache
+		if _, err := cache.read(cfs); err != nil {
+			t.Fatal(err)
+		}
+		clear(cfs.readFiles)
+		base["ui/sample/doc.go"].Data = []byte("// Package sample updated.\npackage sample\n")
+		if _, err := cache.read(cfs); err != nil {
+			t.Fatal(err)
+		}
+		if got := cfs.readFiles["ui/sample/doc.go"]; got != 1 {
+			t.Fatalf("code invalidation read ui/sample/doc.go %d times, want 1", got)
+		}
+	})
+}

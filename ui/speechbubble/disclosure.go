@@ -142,13 +142,15 @@ func (m *message) composite(custom func()) {
 				return p.line
 			})
 			type fadeSnap struct {
-				fade   float32
-				queued bool
+				tokStamp uint64
+				fade     float32
+				queued   bool
 			}
 			paintutil.RepaintOn(func() any {
 				return fadeSnap{
-					fade:   normFloat32(fade.Get()),
-					queued: m.queued.Get(),
+					tokStamp: paintutil.TokenStamp(m.tokens.Get()),
+					fade:     normFloat32(fade.Get()),
+					queued:   m.queued.Get(),
 				}
 			}, clip)
 			clip.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -157,7 +159,7 @@ func (m *message) composite(custom func()) {
 					return
 				}
 				var bg s.Color
-				readers.Untrack(func() { bg = m.background(theme.TokensPtrFor(p.Theme())) })
+				readers.Untrack(func() { bg = m.background(paintutil.PaintTokens(m.tokens.Peek(), p.Theme())) })
 				paintFadeOverlay(p, r, bg, 1, h)
 			})
 		}

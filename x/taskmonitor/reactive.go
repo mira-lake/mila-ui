@@ -61,17 +61,7 @@ func (m *monitor) small() button.Style {
 }
 
 func (m *monitor) bindClick(el ui.Element, isRoot bool, available func() bool, action func()) {
-	c := ui.Current()
-	alive := mount.Alive()
-	var (
-		primaryPressed bool
-		staleRelease   bool
-	)
 	allow := func() bool {
-		if staleRelease {
-			staleRelease = false
-			return false
-		}
 		return el.Valid() && !m.hidden.Peek() && (available == nil || available())
 	}
 	if isRoot {
@@ -79,36 +69,6 @@ func (m *monitor) bindClick(el ui.Element, isRoot bool, available func() bool, a
 	} else {
 		mount.BindGuardedClick(el, allow, action)
 	}
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				primaryPressed = true
-				staleRelease = false
-			}
-		case ui.PointerCancel:
-			primaryPressed = false
-			staleRelease = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			wasPrimary := primaryPressed
-			primaryPressed = false
-			if !wasPrimary {
-				staleRelease = true
-				c.Post(func() {
-					if *alive {
-						staleRelease = false
-					}
-				})
-			}
-		}
-	})
-	el.OnKey(func(ui.KeyEvent) bool {
-		staleRelease = false
-		return false
-	})
 }
 
 func (m *monitor) click(el ui.Element, available func() bool, action func()) {

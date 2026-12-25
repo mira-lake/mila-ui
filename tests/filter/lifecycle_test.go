@@ -281,3 +281,39 @@ func TestFilterAddHoldAcrossDismissDoesNotReopenOnNewData(t *testing.T) {
 		})
 	}
 }
+
+func TestDynamicRemountPreservesLiveEditorCore(t *testing.T) {
+	var state filter.State
+	gen := ui.NewSignal(1)
+	values := ui.NewSignalFunc([]filter.Condition{
+		{ID: "p", Field: "project", Operator: "eq", Values: []string{"p1"}},
+	}, nil)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(560)).Children(func() {
+			ui.DynamicOn(gen.Get, func(_ int) {
+				filter.Editor(&state, values, fields(), filter.Options{
+					MenuStyle: filter.ClickMenu,
+					OnChange:  func(next []filter.Condition) { values.Set(next) },
+				})
+			})
+		})
+	}, testkit.WithSize(600, 500), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+
+	gen.Set(2)
+	h.Frame()
+
+	click(t, h.Tester, ui.RoleButton, "Add filter")
+	if !state.Open() {
+		t.Fatal("menu did not open on remounted editor")
+	}
+	values.Set([]filter.Condition{
+		{ID: "p", Field: "project", Operator: "eq", Values: []string{"p2"}},
+	})
+	h.Frame()
+	h.Advance(200 * time.Millisecond)
+	if state.Open() {
+		t.Fatal("external condition update did not close menu after dynamic remount")
+	}
+}

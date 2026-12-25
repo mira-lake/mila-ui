@@ -448,6 +448,11 @@ func renderInlineDraftCard(state *ChangesState, o ChangesOptions) {
 				FillHeight:  true,
 			})
 			ed.Key("draft-input").Ref(&state.draftInputHandle)
+			ui.OnCleanup(func() {
+				if state.draftInputHandle == ed.Element {
+					state.draftInputHandle = ui.Element{}
+				}
+			})
 
 			preedit := overlay.TrackPreedit(ed, nil)
 			ed.OnTextKey(func(k ui.TextKey) bool {

@@ -174,6 +174,9 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 			rowSwitch.OnChange(func() {
 				if !alive || isRootDisabledSync() || fieldLocked() ||
 					field.State == status.Saving || field.State == status.SaveUnknown {
+					if alive && boundSig.Peek() != field.Value {
+						boundSig.Set(field.Value)
+					}
 					return
 				}
 				field.Edit(boundSig.Peek())

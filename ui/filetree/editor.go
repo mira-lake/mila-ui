@@ -97,7 +97,8 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 			})
 		}).Style(s.Grow(1), s.MinWidth(0))
 
-		preedit = overlay.TrackPreeditOn(inputEl, hub, func(ev ui.InputEvent, _ bool) {
+		preedit = overlay.TrackPreedit(inputEl, hub)
+		hub.Observe(func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 				if m := rt.boundModel; m != nil {
 					m.dirPress = nil

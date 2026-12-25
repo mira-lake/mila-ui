@@ -98,7 +98,8 @@ func heatmapNumber(value float64) string {
 	return fmt.Sprintf("%.0f", value)
 }
 func renderHeatmap(index int, d *heatmapDemo) {
-	lang := ui.Current().Locale()
+	c := ui.Current()
+	lang := c.Locale()
 	readers.WatchInt(func() int {
 		v := d.Year.Get() << 1
 		if d.zeroSnapshot.Get() {
@@ -117,7 +118,13 @@ func renderHeatmap(index int, d *heatmapDemo) {
 	})
 	o := heatmap.ActivityHeatmapOptions{
 		Label: prop.Str(heatmapCopy(lang, "ChartLabel")), ShowLegend: true, FormatValue: heatmapNumber,
-		Unit:     func() string { return fmt.Sprintf("%s · %d", unit, d.Year.Get()) },
+		Unit: func() string {
+			if index == 4 {
+				curLang := c.Locale()
+				return galleryText(curLang, "heatmapQuarterUnit", map[string]any{"unit": heatmapCopy(curLang, "Activities"), "year": fmt.Sprint(d.Year.Get())})
+			}
+			return fmt.Sprintf("%s · %d", unit, d.Year.Get())
+		},
 		OnSelect: func(day heatmap.HeatmapDay) { d.selected.Set(day.Date) },
 	}
 	switch index {
@@ -154,7 +161,7 @@ func renderHeatmap(index int, d *heatmapDemo) {
 		}
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Dynamic(func() style.Attr {
 			if index == 4 {
-				return style.MaxWidth(212)
+				return style.MaxWidth(288)
 			}
 			if index >= 2 || d.CellSize.Get() <= 9 {
 				return style.MaxWidth(676)
@@ -165,6 +172,15 @@ func renderHeatmap(index int, d *heatmapDemo) {
 				heatmap.ActivityHeatmap(&d.Chart, o)
 			}, style.Width(style.Fill), style.MinWidth(0))
 		})
+		if index == 5 {
+			ui.Box().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(676), style.MinHeight(18)).Children(func() {
+				ui.Show(func() bool { return d.Status.Get() == 3 }, func() {
+					ui.Text(func() string {
+						return galleryText(c.Locale(), "heatmapEmptyNotice", map[string]any{"year": fmt.Sprint(d.Year.Get())})
+					}).Role(ui.RoleStatus).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+				})
+			})
+		}
 		if index == 1 {
 			ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
 				caption := style.Of(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
@@ -187,10 +203,14 @@ func (s *State) heatmapSections(index int) documentDetail {
 	} else {
 		d = s.Heatmaps.form(index)
 	}
+	stageTitle := heatmapCopy(s.locale, "Usage")
+	if index == 4 {
+		stageTitle = heatmapCopy(s.locale, "QuarterUsage")
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
-			Title: heatmapCopy(s.locale, "Usage"),
+			Title: stageTitle,
 			Preview: func(_ float32) {
 				renderHeatmap(index, d)
 			},
@@ -210,7 +230,11 @@ func (s *State) heatmapSections(index int) documentDetail {
 					}
 					if index == 5 {
 						for status, key := range []string{"Loaded", "Loading", "Error", "Empty"} {
-							button.Button(heatmapCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
+							button.Button(heatmapCopy(c.Locale(), key), button.Options{Style: button.Style{
+								Size:     button.Small,
+								Variant:  button.Quiet,
+								Selected: func() bool { return d.Status.Get() == status },
+							}}).OnClick(func() {
 								d.Status.Set(status)
 								if status == 0 || status == 3 {
 									d.zeroSnapshot.Set(status == 3)

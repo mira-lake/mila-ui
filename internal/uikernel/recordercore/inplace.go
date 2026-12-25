@@ -138,8 +138,8 @@ type InPlacePhaseSnapshot struct {
 }
 
 // InPlaceState holds persistent UI-independent state for an ExpansionInPlace
-// recorder across frames, including cross-phase pointer/key press gating,
-// phase transition timing, tooltip suppression, and elapsed-string caching.
+// recorder across frames, including phase transition timing, tooltip
+// suppression, and elapsed-string caching.
 type InPlaceState struct {
 	phase         Phase
 	phaseSet      bool
@@ -148,46 +148,23 @@ type InPlaceState struct {
 	transitioning bool
 	recordingAt   time.Time
 	processingAt  time.Time
-	rendered      InPlaceAction
-	rejectRelease bool
 	tooltip       tooltipSuppressor
 	elapsed       elapsedCache
 }
 
 // ObserveKeyDown handles Enter/Space key-down events so auto-repeat is consumed
-// and never crosses phases, while a fresh press clears stale rejections.
+// and never crosses phases.
 func (s *InPlaceState) ObserveKeyDown(modsZero, isActivateKey, repeat bool) (consume bool) {
-	if modsZero && isActivateKey {
-		if repeat {
-			return true
-		}
-		s.rejectRelease = false
-		return false
-	}
-	return false
-}
-
-// allowClick validates whether an activation for action belongs to the same
-// phase action that was rendered when the interaction began, and updates the
-// rendered action for the current build.
-func (s *InPlaceState) allowClick(action InPlaceAction, buttonHeld bool) bool {
-	allow := action != InPlaceNoAction && action == s.rendered
-	if s.rejectRelease && !buttonHeld {
-		allow = false
-		s.rejectRelease = false
-	}
-	s.rendered = action
-	return allow
+	return modsZero && isActivateKey && repeat
 }
 
 // SyncPhase updates phase-transition timestamps, crossfade activation, and
 // elapsed cache cleanup (resetting cached strings when Idle).
-func (s *InPlaceState) SyncPhase(phase Phase, action InPlaceAction, now time.Time, reduced, animPaused bool) InPlacePhaseSnapshot {
+func (s *InPlaceState) SyncPhase(phase Phase, _ InPlaceAction, now time.Time, reduced, animPaused bool) InPlacePhaseSnapshot {
 	cur := NormalizePhase(phase)
 	phaseChanged := s.phaseSet && cur != s.phase
 	if !s.phaseSet {
 		s.fromPhase = cur
-		s.rendered = action
 		s.phaseSet = true
 		if cur == PhaseRecording {
 			s.recordingAt = now

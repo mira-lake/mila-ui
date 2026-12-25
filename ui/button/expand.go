@@ -58,7 +58,7 @@ func mountExpandingIconButton(label buttonface.TextLabel, icon *ui.SVG, style St
 		return prop.ReadBool(style.Busy) || effDis.Get()
 	}
 
-	mountExpandingButton(c, b, tokens, reduced, style, readLabel, labelWidthMemo.Get, labelWidthMemo.Get, unavailable, func() {
+	mountExpandingButton(c, b, tokens, reduced, style, readLabel, labelWidthMemo.Get, labelWidthMemo.Get, unavailable, nil, func() {
 		if icon != nil {
 			sz := style.Size.IconSize()
 			ui.Icon(icon).Style(s.Width(sz), s.Height(sz)).AccessHidden(true)
@@ -77,6 +77,7 @@ func mountExpandingButton(
 	readShownWidth func() float32,
 	readReserveWidth func() float32,
 	readUnavailable func() bool,
+	forceExpand func() bool,
 	icon func(),
 ) {
 	winHidden := c.WindowHidden()
@@ -86,6 +87,9 @@ func mountExpandingButton(
 	expandedMemo := ui.NewMemo(func() bool {
 		if readUnavailable() {
 			return false
+		}
+		if forceExpand != nil && forceExpand() {
+			return true
 		}
 		return prop.ReadBool(style.Selected) || hovered.Get() || b.Focused()
 	})

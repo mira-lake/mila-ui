@@ -54,7 +54,6 @@ func newReelDomain(c *ui.Context, now time.Time, layout DateReelLayout, clock Da
 
 func (st *DateReelState) update(value, now time.Time, p calendarcore.ReelDomain, unavailable, readOnly, reduced bool, focusedCol func() int) bool {
 	valid, _, _ := st.core.Update(value, now, p, unavailable, readOnly, reduced, focusedCol)
-	st.publishDraft()
 	return valid
 }
 

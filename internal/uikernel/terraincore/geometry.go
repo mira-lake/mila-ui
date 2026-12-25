@@ -53,23 +53,42 @@ func NewProjection(camera Camera, width, height float32) Projection {
 // FitHeights fits final geometry, not the rising wave. This keeps the initial image at
 // its settled scale while allowing edge peaks and narrow containers to fit.
 func (p *Projection) FitHeights(heights *[168]float32) {
+	if p == nil || heights == nil {
+		return
+	}
 	unit := *p
 	unit.Camera.X, unit.Camera.Y, unit.Camera.Z = 0, 0, 0
 	unit.Fit, unit.CenterX, unit.CenterY = 1, 0, 0
 	left, right, Top, bottom := float32(math.Inf(1)), float32(math.Inf(-1)), float32(math.Inf(1)), float32(math.Inf(-1))
 	for i, h := range heights {
+		if !kernelbase.IsFinite32(h) {
+			h = 0
+		}
 		for _, y := range [2]float64{0, float64(h)} {
 			for _, dx := range [2]float64{-.5, .5} {
 				for _, dz := range [2]float64{-.5, .5} {
 					point := unit.Point(Vec{float64(i%24) - 11.5 + dx, y, float64(i/24) - 3 + dz})
+					if !kernelbase.IsFinite32(point.X) || !kernelbase.IsFinite32(point.Y) {
+						continue
+					}
 					left, right = min(left, point.X), max(right, point.X)
 					Top, bottom = min(Top, point.Y), max(bottom, point.Y)
 				}
 			}
 		}
 	}
-	p.Fit = max(1, min((p.Width-72)/(right-left), (p.Height-54)/(bottom-Top))) * p.Camera.Zoom
-	p.CenterX, p.CenterY = p.Width/2-(left+right)/2*p.Fit, p.Height/2-(Top+bottom)/2*p.Fit
+	if !kernelbase.IsFinite32(left) || !kernelbase.IsFinite32(right) || right <= left ||
+		!kernelbase.IsFinite32(Top) || !kernelbase.IsFinite32(bottom) || bottom <= Top {
+		return
+	}
+	fit := max(1, min((p.Width-72)/(right-left), (p.Height-54)/(bottom-Top))) * p.Camera.Zoom
+	cx := p.Width/2 - (left+right)/2*fit
+	cy := p.Height/2 - (Top+bottom)/2*fit
+	if !kernelbase.PosFinite32(fit) || !kernelbase.IsFinite32(cx) || !kernelbase.IsFinite32(cy) {
+		return
+	}
+	p.Fit = fit
+	p.CenterX, p.CenterY = cx, cy
 }
 
 // Point projects a world position through the camera and viewport envelope.
@@ -82,7 +101,11 @@ func (p Projection) Point(v Vec) Point {
 	// A long focal length keeps the grid calm; it smoothly becomes orthographic
 	// at the Top, so the same surfaces become a legible flat heatmap.
 	perspective := 1 + .65*p.CosP
-	factor := perspective / (perspective - depth/90*p.CosP)
+	denom := perspective - depth/90*p.CosP
+	if denom < 1e-3 {
+		denom = 1e-3
+	}
+	factor := perspective / denom
 	return Point{p.CenterX + float32(rx*factor)*p.Fit, p.CenterY + float32(ry*factor)*p.Fit}
 }
 
@@ -115,6 +138,10 @@ func (f Face) contains(x, y float32) bool {
 // a tall distant column must never paint over a nearer column's front surface.
 // The pitch stays above the ground and only Top/camera-facing side faces exist.
 func Scene(dst []Face, projection Projection, heights *[168]float32) []Face {
+	dst = dst[:0]
+	if heights == nil {
+		return dst
+	}
 	type column struct {
 		Cell  int
 		depth float64
@@ -127,11 +154,14 @@ func Scene(dst []Face, projection Projection, heights *[168]float32) []Face {
 	sort.SliceStable(order[:], func(i, j int) bool {
 		return order[i].depth < order[j].depth
 	})
-	dst = dst[:0]
 	for _, item := range order {
 		i := item.Cell
 		x, z := float64(i%24)-11.5, float64(i/24)-3
-		h := float64(heights[i])
+		hf := heights[i]
+		if !kernelbase.IsFinite32(hf) {
+			hf = 0
+		}
+		h := float64(hf)
 		// Inset footprints leave a stable narrow gap between adjacent columns.
 		const half = Half
 		vertices := [8]Vec{

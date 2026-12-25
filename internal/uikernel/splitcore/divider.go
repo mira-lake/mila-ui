@@ -1,5 +1,7 @@
 package splitcore
 
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+
 // DividerGeometry describes the resolved coordinates, clamp limits, and sign
 // direction of a native splitter divider inside its rail.
 type DividerGeometry struct {
@@ -15,10 +17,10 @@ type DividerGeometry struct {
 // ComputeDividerGeometry computes divider coordinates, RTL sign inversion, and
 // sanitized clamp/reset metrics in rail-local coordinates.
 func ComputeDividerGeometry(saved float32, hasSaved bool, reset, minPane, room, grip float32, rtl bool) DividerGeometry {
-	minPane = sanitizePositive(minPane)
-	room = sanitizePositive(room)
-	grip = sanitizePositive(grip)
-	if !isFinite(reset) {
+	minPane = kernelbase.ClampNonNeg32(minPane)
+	room = kernelbase.ClampNonNeg32(room)
+	grip = kernelbase.ClampNonNeg32(grip)
+	if !kernelbase.IsFinite32(reset) {
 		reset = minPane
 	}
 	maxShown := max(minPane, room-1-minPane)
@@ -30,7 +32,7 @@ func ComputeDividerGeometry(saved float32, hasSaved bool, reset, minPane, room, 
 		lineX = room - shown - 1
 	}
 	handleLeft64 := float64(lineX) - (float64(grip)-1)/2
-	handleLeft := clampFloat64To32(handleLeft64)
+	handleLeft := kernelbase.Saturate32(handleLeft64)
 	return DividerGeometry{
 		Shown:      shown,
 		MaxShown:   maxShown,

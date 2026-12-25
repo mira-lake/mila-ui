@@ -447,3 +447,64 @@ func TestDividerNoticeActionRestingAffordanceAndGeometry(t *testing.T) {
 		}
 	}
 }
+
+func TestDivider04UnreadBadgeDistinctFromInteractiveButton(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			t.Run(string(mode)+"/"+locale, func(t *testing.T) {
+				var family dividerFamily
+				d := family.demo(3, false, false)
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+				tt := newGalleryTester(t, func() {
+					theme.AdoptAppearance(app)
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.Padding(16)).Children(func() {
+						renderDivider(3, d, false)
+					})
+				}, 560, 320, ui.TesterOptions{ReduceMotion: true})
+				tt.SetLocale(locale)
+				tt.MoveTo(ui.Point{X: 2, Y: 2})
+				tt.Frame()
+
+				btn, ok := tt.AccessByRole(ui.RoleButton, dividerCopy(locale, "ShowEarlier"))
+				if !ok {
+					t.Fatal("missing Show earlier activity button")
+				}
+				unread, ok := tt.AccessByRole(ui.RoleText, dividerCopy(locale, "Unread"))
+				if !ok {
+					t.Fatal("missing static unread label")
+				}
+				if _, isBtn := tt.AccessByRole(ui.RoleButton, dividerCopy(locale, "Unread")); isBtn {
+					t.Fatal("static unread badge should not expose RoleButton")
+				}
+				// Compact micro pill height stays visibly smaller than the 28-DIP Small button.
+				if unread.Bounds.H >= btn.Bounds.H-6 {
+					t.Fatalf("unread label height (%.1f) not compact compared to button (%.1f)", unread.Bounds.H, btn.Bounds.H)
+				}
+
+				// Leading status dot & brand tint distinguish the badge from neutral quiet buttons even on OLED black.
+				img := tt.Image()
+				tok := app.Tokens()
+				wantMark := color.RGBA{R: tok.Accent.Brand.Mark.R, G: tok.Accent.Brand.Mark.G, B: tok.Accent.Brand.Mark.B, A: 255}
+				foundDot := false
+				y0 := max(0, int(unread.Bounds.Y)-4)
+				y1 := int(unread.Bounds.Y+unread.Bounds.H) + 4
+				x0 := max(0, int(unread.Bounds.X)-18)
+				x1 := int(unread.Bounds.X) + 2
+				for y := y0; y <= y1; y++ {
+					for x := x0; x <= x1; x++ {
+						if maxColorDelta(img.RGBAAt(x, y), wantMark) <= 18 {
+							foundDot = true
+							break
+						}
+					}
+					if foundDot {
+						break
+					}
+				}
+				if !foundDot {
+					t.Fatalf("unread badge missing leading brand status dot near %+v (want near %v)", unread.Bounds, wantMark)
+				}
+			})
+		}
+	}
+}

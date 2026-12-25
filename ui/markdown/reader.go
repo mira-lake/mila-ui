@@ -266,6 +266,10 @@ func (h *readerHandoff) waiting() bool {
 	return h != nil && h.visible != nil
 }
 
+// hasNativeFrontmatterBuilder reports whether EnableFrontmatter has been called
+// on src. Native markdown.Options exposes EnableFrontmatter only as a mutator
+// while keeping its renderer callback unexported, and parser.ExtFrontmatter can
+// be enabled independently without installing the native frontmatter block.
 func hasNativeFrontmatterBuilder(src *nativemd.Options) bool {
 	if src == nil {
 		return false

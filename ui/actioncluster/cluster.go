@@ -16,8 +16,11 @@ import (
 // When open is nil, Cluster renders nothing and returns a zero Element.
 // Expansion floats above surrounding content without shifting layout and closes
 // on Escape, outside clicks, anchor loss, or item selection (unless KeepOpen is
-// set). When an enabled item is activated with KeepOpen false, open is set to
-// false before Options.OnSelect and then Item.OnAction run; if a callback
+// set). When a shortcut activates an item while focus is outside the cluster,
+// focus moves into the cluster before callbacks run; if a focus handler closes,
+// reopens, disables, or replaces the cluster's items, that shortcut dispatch is
+// cancelled. When an enabled item is activated with KeepOpen false, open is set
+// to false before Options.OnSelect and then Item.OnAction run; if a callback
 // synchronously reopens open, pending focus return to the trigger is cancelled.
 // The returned Element is the trigger button; its Draw, DrawOver, OnHover,
 // OnPointer, OnPress, ObserveInput, and Disabled slots remain available to the

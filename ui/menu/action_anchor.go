@@ -14,6 +14,7 @@ import (
 // desired distinguishes session writes from native transitions.
 type actionAnchor struct {
 	open           *ui.Signal[bool]
+	byKey          *ui.Signal[bool]
 	desired        bool
 	closedByAction bool
 	unavailable    ui.Reader[bool]
@@ -26,6 +27,9 @@ func (a *actionAnchor) set(open bool) {
 	// A session write can settle an item close before watchNative runs.
 	// Its dismissal suppression belongs only to that transition.
 	a.closedByAction = false
+	if !open && a.byKey != nil && a.byKey.Peek() {
+		a.byKey.Set(false)
+	}
 	if a.open.Peek() != open {
 		a.open.Set(open)
 	}
@@ -58,6 +62,7 @@ func (a *actionAnchor) watchNative(
 			return
 		}
 		wasAction := a.closedByAction
+		wasKey := a.byKey != nil && a.byKey.Peek()
 		a.set(open)
 		if op := signal(sess.st); op.Peek() != open {
 			op.Set(open)
@@ -71,6 +76,9 @@ func (a *actionAnchor) watchNative(
 		}
 		// The callback can reopen synchronously.
 		if signal(sess.st).Peek() && a.available() {
+			if wasKey && a.byKey != nil {
+				a.byKey.Set(true)
+			}
 			sess.syncIntent()
 		}
 	})
@@ -143,7 +151,7 @@ func (sess *actionSession) mountButton(popup *actionPopup) ui.Element {
 
 	a.showPopup(func() {
 		watchActionPlacement(trigger, ui.Current().Size(), dir, popup.maxHeight, popup.estimate(), func(pl ui.Placement, placement *actionPlacement) {
-			popup.mount(m, a, dir, pl, placement)
+			popup.mount(m, a, dir, pl, placement, false)
 		})
 		a.watchTarget(trigger)
 	})
@@ -151,7 +159,10 @@ func (sess *actionSession) mountButton(popup *actionPopup) ui.Element {
 }
 
 func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, reconcile, onDismiss func()) {
-	gen := &actionAnchor{open: ui.NewSignal(false).OwnedWrite()}
+	gen := &actionAnchor{
+		open:  ui.NewSignal(false).OwnedWrite(),
+		byKey: ui.NewSignal(false).OwnedWrite(),
+	}
 	alive := true
 	current := func() bool { return sess.alive && alive }
 	host := observeMenuTarget(target, true)
@@ -187,20 +198,33 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 	// Publish ContextOpen before the popup reads lazily supplied actions.
 	gen.watchNative(sess, current, func(st *ActionMenuState) *ui.Signal[bool] { return st.ContextOpen }, onDismiss)
 	if catcher, ok := tryMountDisposableCatcher(target, gen.unavailable); ok {
-		m := ui.ContextMenuBase(catcher, gen.open)
+		pointer := ui.ContextMenuBase(catcher, gen.open)
+		// A right click can follow a synchronous reopen from OnDismiss. The
+		// menu is then already open, but its source has changed.
+		catcher.OnMenuPress(func(ui.Point) { gen.byKey.Set(false) })
 		gen.showPopup(func() {
-			popup.mountContext(m, gen, dir)
+			ui.Watch(gen.byKey.Get, func(keyboard, _ bool) {
+				parts := pointer
+				if keyboard {
+					parts = keyboardContextMenu(target, catcher, gen.open, dir, gen.retire)
+					if parts == nil {
+						return
+					}
+				}
+				popup.mountContext(parts, catcher, gen, dir, keyboard)
+			})
 		})
 		ui.Show(func() bool {
 			return alive && target.Valid() && target.FocusWithin() && !gen.unavailable.Get()
 		}, func() {
 			openByKey := func() {
 				if gen.available() && !gen.open.Peek() {
+					gen.byKey.Set(true)
 					gen.open.Set(true)
 				}
 			}
-			ui.Shortcut(0, ui.KeyContextMenu, openByKey)
-			ui.Shortcut(ui.Shift, ui.KeyF10, openByKey)
+			catcher.OverlayShortcut(0, ui.KeyContextMenu, openByKey)
+			catcher.OverlayShortcut(ui.Shift, ui.KeyF10, openByKey)
 		})
 	}
 	ui.Show(gen.open, func() { gen.watchTarget(target) })

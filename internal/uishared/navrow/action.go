@@ -3,32 +3,20 @@ package navrow
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 )
 
-var (
-	// InView skips invisible elements. Changing opacity also makes MyGo
-	// refresh visibility after paint without resizing the row.
-	rowHoverMarkerStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.Invisible(true), s.Opacity(0),
-		s.GroupHover(s.Invisible(false), s.Opacity(1)),
-	)
-	actionDisabledProbeStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
-	releaseObserverStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.ZIndex(100),
-	)
+// InView skips invisible elements. Changing opacity also makes MyGo
+// refresh visibility after paint without resizing the row.
+var rowHoverMarkerStyle = s.Of(
+	s.Position(s.Absolute),
+	s.Insets(0),
+	s.Invisible(true), s.Opacity(0),
+	s.GroupHover(s.Invisible(false), s.Opacity(1)),
 )
 
 // RowActionOptions configures optional hover, availability, and guarded
@@ -73,7 +61,7 @@ func StyleRowAction[B ui.BoolValue](row, action ui.Element, active B, opts ...Ro
 	if !action.Valid() {
 		return action
 	}
-	readActive, _, _ := boolSource(active)
+	readActive, _, _ := readers.MemoBool(active)
 	return styleRowAction(row, action, readActive, opts...)
 }
 
@@ -118,21 +106,7 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 		disabled = nil
 	}
 	if o.OnClick != nil {
-		var paintedDisabled bool
-		if probe, ok := tryMountPassiveCanvas(action, actionDisabledProbeStyle); ok {
-			probe.Draw(func(p *ui.Painter, _ ui.Rect) {
-				if alive {
-					paintedDisabled = p.Disabled()
-				}
-			})
-		}
-		unavailable := func() bool { return paintedDisabled || disabled != nil && disabled.Peek() }
-		guard := attachActionReleaseGuard(action, unavailable)
-		action.OnClick(func() {
-			if alive && !guard.consumeBlocked() && !unavailable() {
-				o.OnClick()
-			}
-		})
+		mount.BindAvailableRootClick(action, disabled, o.OnClick)
 	}
 
 	type visibility struct{ shown, marked bool }
@@ -190,120 +164,4 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 	}
 
 	return action
-}
-
-type actionReleaseGuard struct {
-	obsMounted     bool
-	releaseFromPtr bool
-	enabledRelease bool
-	fallbackBlock  bool
-}
-
-func attachActionReleaseGuard(el ui.Element, knownDisabled func() bool) *actionReleaseGuard {
-	g := &actionReleaseGuard{}
-	if !el.Valid() {
-		return g
-	}
-	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	// Mount an inert observer child (non-clickable so hitIn skips it, non-pass
-	// so deepHit hits it) to leverage MyGo's synchronous flagDisabled check in
-	// ObserveInput without clobbering el.ObserveInput.
-	func() {
-		defer func() { _ = recover() }()
-		el.Children(func() {
-			ui.Box().
-				Style(releaseObserverStyle).
-				AccessHidden(true).
-				DimDisabled(false).
-				ObserveInput(func(ev ui.InputEvent) {
-					if !alive {
-						return
-					}
-					switch ev.Kind {
-					case ui.InputPointerDown:
-						if ev.Button == 0 {
-							g.releaseFromPtr = false
-							g.enabledRelease = false
-							g.fallbackBlock = false
-						}
-					case ui.InputPointerUp:
-						if ev.Button == 0 && !ev.Canceled {
-							g.enabledRelease = true
-						}
-					}
-				})
-			g.obsMounted = true
-		})
-	}()
-
-	var pointerPressed bool
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				pointerPressed = true
-				g.releaseFromPtr = false
-				g.enabledRelease = false
-				g.fallbackBlock = false
-			}
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			wasPressed := pointerPressed
-			pointerPressed = false
-			r := el.LayoutBounds()
-			inBounds := ev.X >= 0 && ev.Y >= 0 && ev.X <= r.W && ev.Y <= r.H
-			if !wasPressed || !inBounds {
-				g.releaseFromPtr = false
-				g.enabledRelease = false
-				g.fallbackBlock = false
-				return
-			}
-			if g.obsMounted {
-				g.releaseFromPtr = true
-			} else if knownDisabled != nil && knownDisabled() {
-				g.fallbackBlock = true
-			}
-			c.Post(func() {
-				if alive {
-					g.releaseFromPtr = false
-					g.enabledRelease = false
-					g.fallbackBlock = false
-				}
-			})
-		case ui.PointerCancel:
-			pointerPressed = false
-			g.releaseFromPtr = false
-			g.enabledRelease = false
-			g.fallbackBlock = false
-		}
-	})
-	el.OnKey(func(ui.KeyEvent) bool {
-		g.releaseFromPtr = false
-		g.enabledRelease = false
-		g.fallbackBlock = false
-		return false
-	})
-	return g
-}
-
-func (g *actionReleaseGuard) consumeBlocked() bool {
-	if g == nil {
-		return false
-	}
-	if g.releaseFromPtr {
-		ok := g.enabledRelease
-		g.releaseFromPtr = false
-		g.enabledRelease = false
-		return !ok
-	}
-	if g.fallbackBlock {
-		g.fallbackBlock = false
-		return true
-	}
-	return false
 }

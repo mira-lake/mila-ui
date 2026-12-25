@@ -97,11 +97,6 @@ var (
 		Ease:      ui.EaseOut,
 		NonMotion: true,
 	}
-	disabledLayoutStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Size(0),
-		s.Disabled(s.Width(1)),
-	)
 )
 
 type barSnapshot struct {
@@ -110,6 +105,16 @@ type barSnapshot struct {
 	actions    *actionIndex
 	noun       string
 	nounPlural string
+}
+
+func sameBarSnapshot(a, b *barSnapshot) bool {
+	if a == b {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return *a == *b
 }
 
 type barFacts struct {
@@ -235,7 +240,7 @@ func mountBar(count *ui.Signal[int], list readers.List[Action], o Options) ui.El
 		opacityAnim: ui.NewAnimated(1, enterSpring),
 		mountedSig:  ui.NewSignal(initCount > 0).OwnedWrite(),
 		exitingSig:  ui.NewSignal(false).OwnedWrite(),
-		snapSig:     ui.NewSignalFunc[*barSnapshot](initSnap, nil).OwnedWrite(),
+		snapSig:     ui.NewSignalFunc[*barSnapshot](initSnap, sameBarSnapshot).OwnedWrite(),
 		alive:       mount.Alive(),
 	}
 	ui.OnCleanup(func() {
@@ -289,7 +294,7 @@ func observeDisabled(anchor ui.Element) ui.Reader[bool] {
 	if !anchor.Valid() {
 		return paintutil.EffectiveDisabled(anchor)
 	}
-	leaf, ok := paintutil.PassiveLeaf(anchor, disabledLayoutStyle)
+	leaf, ok := paintutil.PassiveLeaf(anchor, paintutil.WatchDisabledStyle)
 	if !ok {
 		return paintutil.EffectiveDisabled(anchor)
 	}

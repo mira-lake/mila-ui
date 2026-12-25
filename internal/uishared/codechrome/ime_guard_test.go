@@ -1,6 +1,8 @@
 package codechrome
 
 import (
+	"runtime"
+	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -241,5 +243,40 @@ func TestCompositionGuardResetPreservesGenerationAcrossStaleCleanup(t *testing.T
 	tt.Frame()
 	if appliedNew.Peek() != "zh-Hans" {
 		t.Fatalf("post-Reset DeferredLocale did not flush after composition end: got %q, want zh-Hans", appliedNew.Peek())
+	}
+}
+
+func TestCompositionEndComparesEqualLengthSnapshots(t *testing.T) {
+	ui.TakeTurn(t)
+	const size = 1 << 20
+	for _, changed := range []bool{false, true} {
+		buf := editor.NewBuffer(strings.Repeat("a", size))
+		before := buf.Snapshot()
+		buf.Edit(editor.Edit{Start: size - 1, End: size, Text: "b"})
+		if !changed {
+			buf.Undo()
+		}
+		st := editor.State{Buffer: buf}
+		g := CompositionGuard{marked: &editorComposition{buffer: buf, before: before, ending: true}}
+		called := false
+		var start, end runtime.MemStats
+		tt := ui.NewTester(func() {
+			g.WatchComposition(&st, ui.Box(), nil, func(edited bool) {
+				runtime.ReadMemStats(&end)
+				called = true
+				if edited != changed {
+					t.Errorf("edited=%v, want %v", edited, changed)
+				}
+			})
+			runtime.ReadMemStats(&start)
+		}, 80, 40)
+		tt.Frame()
+		tt.Close()
+		if !called {
+			t.Fatal("missing composition end")
+		}
+		if n := end.TotalAlloc - start.TotalAlloc; n >= size {
+			t.Errorf("comparing %d bytes allocated %d bytes", size, n)
+		}
 	}
 }

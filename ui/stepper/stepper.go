@@ -437,7 +437,13 @@ func stepMarker(env *stepperEnv, entryMemo *ui.Memo[*stepEntry]) {
 			var iconFn func() *ui.SVG
 			var textFn prop.Text
 			if env.style == Icons {
-				iconFn = func() *ui.SVG { return entryMemo.Get().item.Icon }
+				iconFn = func() *ui.SVG {
+					e := entryMemo.Get()
+					if e.item.State == status.Pending || e.item.State == status.Unknown {
+						return e.item.Icon
+					}
+					return nil
+				}
 			} else {
 				textFn = func() string {
 					e := entryMemo.Get()
@@ -708,47 +714,14 @@ func stepAction(env *stepperEnv, b ui.Element, entryMemo *ui.Memo[*stepEntry], t
 	bindCurrent(b, func() bool { return entryMemo.Get().item.ID == prop.ReadText(env.readCurrentID) })
 	b.Label(titleMemo).Description(stateNameMemo)
 
-	var primaryDown, primaryBlocked bool
 	mount.BindGuardedClick(b, func() bool {
 		ui.Flush()
-		if primaryBlocked {
-			primaryBlocked = false
-			return false
-		}
 		if entryMemo.Peek().item.Disabled {
 			return false
 		}
 		return env.onSelect != nil
 	}, func() {
 		env.onSelect(entryMemo.Peek().item.ID)
-	})
-	b.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			primaryBlocked = false
-			primaryDown = ev.Button == 0
-		case ui.PointerCancel:
-			primaryDown = false
-			primaryBlocked = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			wasPrimary := primaryDown
-			primaryDown = false
-			if !wasPrimary {
-				primaryBlocked = true
-				env.c.Post(func() {
-					if *env.alive {
-						primaryBlocked = false
-					}
-				})
-			}
-		}
-	})
-	b.OnKey(func(ui.KeyEvent) bool {
-		primaryBlocked = false
-		return false
 	})
 
 	return b

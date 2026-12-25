@@ -524,6 +524,12 @@ def parse_args(argv=None):
         default=BUDGET_PATH,
         help="path to size_budget.json",
     )
+    parser.add_argument(
+        "--check-wasm",
+        type=Path,
+        default=None,
+        help="read-only budget check against an existing gallery .wasm binary without rebuilding (requires --profile gallery; incompatible with --bench-allocs and --update-baseline)",
+    )
     parser.add_argument("--json", action="store_true", help="emit structured JSON output")
     parser.add_argument("--report-brotli", action="store_true", help="also report Brotli-11 size if available")
     parser.add_argument(
@@ -544,11 +550,28 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
+def measure_existing_profile(profile_name, wasm_path, *, mode="selective", include_brotli=False):
+    """Measure an already-built Wasm artifact for one concrete profile without recompiling."""
+    wasm_bytes = Path(wasm_path).read_bytes()
+    metrics = wasm_build.measure_wasm(wasm_bytes, include_brotli=include_brotli)
+    metrics["profile"] = profile_name
+    metrics["mode"] = mode
+    return metrics
+
+
 def main(argv=None):
     args = parse_args(argv)
-    owned = wasm_build.ensure_build_job(__file__, argv)
-    if owned is not None:
-        return owned
+    if args.check_wasm is not None:
+        if args.bench_allocs:
+            raise ValueError("--check-wasm cannot be combined with --bench-allocs")
+        if args.update_baseline:
+            raise ValueError("--check-wasm cannot be combined with --update-baseline")
+        if PROFILE_GROUPS[args.profile] != ("gallery",):
+            raise ValueError("--check-wasm only supports read-only measurement of --profile gallery")
+    else:
+        owned = wasm_build.ensure_build_job(__file__, argv)
+        if owned is not None:
+            return owned
 
     if args.bench_allocs:
         try:
@@ -579,13 +602,27 @@ def main(argv=None):
     budget = load_budget(args.budget)
     selected = PROFILE_GROUPS[args.profile]
     measured = {}
-    for name in selected:
-        measured[name] = build_profile(
+    if args.check_wasm is not None:
+        name = selected[0]
+        entry = budget.get("profiles", {}).get(name)
+        if entry and entry.get("forbidden_symbols"):
+            raise ValueError(f"--check-wasm cannot validate forbidden_symbols for profile {name}")
+        if not args.check_wasm.is_file():
+            raise RuntimeError(f"--check-wasm file not found: {args.check_wasm}")
+        measured[name] = measure_existing_profile(
             name,
+            args.check_wasm,
             mode=args.mode,
             include_brotli=args.report_brotli,
-            forbidden_symbols=budget.get("profiles", {}).get(name, {}).get("forbidden_symbols"),
         )
+    else:
+        for name in selected:
+            measured[name] = build_profile(
+                name,
+                mode=args.mode,
+                include_brotli=args.report_brotli,
+                forbidden_symbols=budget.get("profiles", {}).get(name, {}).get("forbidden_symbols"),
+            )
 
     if args.update_baseline:
         if args.mode != "selective":

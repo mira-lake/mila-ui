@@ -93,6 +93,7 @@ func terrainSummary(s *ActivityTerrainState, o ActivityTerrainOptions, m *terrai
 				}
 				for _, hour := range s.peaks[:min(len(s.peaks), s.summary.ActiveHours)] {
 					cell := hour.Day*24 + hour.Hour
+					hourID := hour.ID
 					on := ui.NewSignal(m.Fly == cell).OwnedWrite()
 					readers.WatchBool(func() bool { return m.fly.Get() == cell }, func(v, _ bool) { on.Set(v) })
 
@@ -103,7 +104,23 @@ func terrainSummary(s *ActivityTerrainState, o ActivityTerrainOptions, m *terrai
 							Variant: button.Quiet,
 						},
 						Content: func() {
-							ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(theme.SpaceInline)).Children(func() {
+							ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Align(mygostyle.Center), mygostyle.Gap(theme.SpaceInline)).Children(func() {
+								ui.Box().Style(
+									mygostyle.Width(6),
+									mygostyle.Height(6),
+									mygostyle.Radius(theme.RadiusPill),
+									mygostyle.NoShrink(true),
+									mygostyle.Background(func() mygostyle.Color {
+										if s.selSig.Get() != hourID {
+											return mygostyle.Transparent
+										}
+										tok := tokens.Get()
+										if ownUnavailable() {
+											return tok.Disabled.Icon
+										}
+										return tok.Selection.Mark
+									}),
+								).AccessHidden(true)
 								ui.Textf("%s %02d:00", s.adopted.days[hour.Day], hour.Hour).Style(paintutil.CaptionSize(tokens), mygostyle.Grow(1), mygostyle.MinWidth(0))
 								ui.Text(terrainValue(o, hour.Value)).Style(paintutil.CaptionSize(tokens), mygostyle.FontWeight(500), mygostyle.NoWrap(true))
 							})

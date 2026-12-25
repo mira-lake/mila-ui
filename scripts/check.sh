@@ -123,6 +123,7 @@ go tool mygo vet .
 go build -o "$check_output/gallery" ./cmd/gallery
 if [[ "$mode" != fast ]]; then
   python3 scripts/wasm_build.py build -o "$check_output/gallery.wasm" ./cmd/gallery
+  python3 scripts/size_gate.py --profile gallery --check-wasm "$check_output/gallery.wasm"
   if command -v node >/dev/null; then
     python3 scripts/wasm_build.py test ./cmd/gallery
   fi
