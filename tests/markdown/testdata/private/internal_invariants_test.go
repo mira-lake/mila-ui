@@ -701,3 +701,26 @@ func TestExtractInlineVisibleHTMLFootnotesHeadingAndSizeHash(t *testing.T) {
 		t.Fatal("changing CodeSize on inline math did not change spansHash")
 	}
 }
+
+func TestHasNativeFrontmatterBuilderDefensive(t *testing.T) {
+	if hasNativeFrontmatterBuilder(nil) {
+		t.Fatal("nil options should not report frontmatter builder")
+	}
+	var plain nativemd.Options
+	if hasNativeFrontmatterBuilder(&plain) {
+		t.Fatal("zero options should not report frontmatter builder")
+	}
+	plain.Extensions = parser.ExtFrontmatter
+	if hasNativeFrontmatterBuilder(&plain) {
+		t.Fatal("ExtFrontmatter alone should not report EnableFrontmatter builder")
+	}
+	var enabled nativemd.Options
+	enabled.EnableFrontmatter()
+	if !hasNativeFrontmatterBuilder(&enabled) {
+		t.Fatal("EnableFrontmatter options should report frontmatter builder")
+	}
+	cloned := cloneNativeOptions(&enabled)
+	if !hasNativeFrontmatterBuilder(cloned) {
+		t.Fatal("cloneNativeOptions dropped frontmatter builder")
+	}
+}

@@ -3,6 +3,7 @@ package gallery
 import (
 	"bytes"
 	"fmt"
+	"image/color"
 	"image/png"
 	"math"
 	"net/url"
@@ -913,4 +914,152 @@ func TestReadingRowCycleMeterWeeklyDualReadingNarrowFallbackAndMarkAlignment(t *
 		}
 	}
 
+}
+
+func TestCapacityBar01ShowsAlwaysVisibleReadingAtRest(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = locale
+			s.RestoreBrowserLocation("#components/CapacityBar-01")
+			tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale(locale)
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
+			tt.Frame()
+
+			storage := usageCopy(locale, "Storage")
+			nextLabel := usageCopy(locale, "NextReading")
+			for _, tc := range []struct {
+				pct, detail string
+			}{
+				{"62%", "62 / 100 GB"},
+				{"78%", "78 / 100 GB"},
+				{"112%", "112 / 100 GB"},
+			} {
+				if !tt.HasExactText(storage) || !tt.HasExactText(tc.pct) || !tt.HasExactText(tc.detail) {
+					t.Fatalf("resting CapacityBar-01 missing always-visible readout (%q, %q, %q); texts=%v",
+						storage, tc.pct, tc.detail, tt.Texts())
+				}
+				if tc.pct != "112%" {
+					nextBtn, ok := tt.AccessByRole(ui.RoleButton, nextLabel)
+					if !ok {
+						t.Fatalf("missing %q button", nextLabel)
+					}
+					tt.ClickAt(ui.Point{X: nextBtn.Bounds.X + nextBtn.Bounds.W - 4, Y: nextBtn.Bounds.Center().Y})
+					tt.MoveTo(ui.Point{X: 2, Y: 2})
+					tt.Frame()
+				}
+			}
+
+			// Unavailable hides stale percentage and amount while keeping label and em dash.
+			mustClick(t, tt, usageCopy(locale, "ReadingUnknown"))
+			if !tt.HasExactText(storage) || !tt.HasExactText("—") || tt.HasExactText("112%") || tt.HasExactText("112 / 100 GB") {
+				t.Fatalf("unavailable CapacityBar-01 leaked stale readout or lost em dash; texts=%v", tt.Texts())
+			}
+		})
+	}
+}
+
+func TestReadingRow05AlignsWeeklyRowWithCopyableSnippet(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = locale
+			s.RestoreBrowserLocation("#components/ReadingRow-05")
+			tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			if !tt.HasText("35%") || !tt.HasText("46%") {
+				t.Fatalf("ReadingRow-05 default rows did not align Weekly to 35%% left (65%% used) while keeping Primary 46%%; texts=%v", tt.Texts())
+			}
+			if !tt.HasText(usageCopy(locale, "ResetShort")) || !tt.HasText(usageCopy(locale, "ResetLong")) {
+				t.Fatalf("ReadingRow-05 lost reset time column; texts=%v", tt.Texts())
+			}
+			weeklyName := usageCopy(locale, "Weekly") + " · 65.0% · " + usageCopy(locale, "Elapsed") + " 40%"
+			if _, ok := tt.AccessByRole(ui.RoleMeter, weeklyName); !ok {
+				t.Fatalf("Weekly bar did not align to 65%% used / 40%% elapsed (%q)", weeklyName)
+			}
+
+			mustClick(t, tt, usageCopy(locale, "HigherUsage"))
+			if !tt.HasText("19%") || !tt.HasText("8%") {
+				t.Fatalf("Higher usage did not update Primary (19%%) and Weekly (8%%); texts=%v", tt.Texts())
+			}
+		})
+	}
+}
+
+func TestReadingRow06LegendMatchesNormalAndNearLimitBarColors(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = "en"
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+			s.RestoreBrowserLocation("#components/ReadingRow-06")
+			tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale("en")
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
+			tt.Frame()
+
+			tok := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Tokens()
+			usedLabel, okU := tt.Find(usageCopy("en", "Actual"))
+			nearLabel, okN := tt.Find(usageCopy("en", "NearLimitLegend"))
+			if !okU || !okN {
+				t.Fatalf("ReadingRow-06 missing legend labels: used=%v near=%v; texts=%v", okU, okN, tt.Texts())
+			}
+
+			img := tt.Image()
+			wantNormal := color.RGBA{R: tok.Text.Secondary.R, G: tok.Text.Secondary.G, B: tok.Text.Secondary.B, A: 255}
+			wantWarn := color.RGBA{R: tok.Status.Warning.Mark.R, G: tok.Status.Warning.Mark.G, B: tok.Status.Warning.Mark.B, A: 255}
+			hasSwatchColor := func(label ui.Rect, want color.RGBA) bool {
+				yMid := int(label.Y + label.H/2)
+				for y := yMid - 4; y <= yMid+4; y++ {
+					for x := max(0, int(label.X)-30); x < int(label.X); x++ {
+						if img.RGBAAt(x, y) == want {
+							return true
+						}
+					}
+				}
+				return false
+			}
+			if !hasSwatchColor(usedLabel, wantNormal) {
+				t.Fatalf("Used legend swatch beside %+v did not match normal bar color %v", usedLabel, wantNormal)
+			}
+			if !hasSwatchColor(nearLabel, wantWarn) {
+				t.Fatalf("Near-limit legend swatch beside %+v did not match warning color %v", nearLabel, wantWarn)
+			}
+
+			barHasFill := func(barName string, want color.RGBA) {
+				t.Helper()
+				curImg := tt.Image()
+				node, ok := tt.AccessByRole(ui.RoleMeter, barName)
+				if !ok {
+					t.Fatalf("missing ReadingRow-06 meter %q", barName)
+				}
+				probeX := int(node.Bounds.X + node.Bounds.W*0.25)
+				for y := int(node.Bounds.Y); y < int(node.Bounds.Y+node.Bounds.H); y++ {
+					if curImg.RGBAAt(probeX, y) == want {
+						return
+					}
+				}
+				t.Fatalf("bar %q at x=%d (bounds=%+v) did not paint legend color %v", barName, probeX, node.Bounds, want)
+			}
+			// Default usage: Primary (54% used, 46% left) matches normal legend; Weekly (93% used, 7% left) matches near-limit legend.
+			barHasFill("Primary · Used 54% · Elapsed 60%", wantNormal)
+			barHasFill("Weekly · Used 93% · Elapsed 43%", wantWarn)
+
+			// Higher usage: Primary (81% used, 19% left) stays normal legend color; Weekly (100% used, 0% left) stays near-limit warning color.
+			mustClick(t, tt, usageCopy("en", "HigherUsage"))
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
+			tt.Frame()
+			barHasFill("Primary · Used 81% · Elapsed 60%", wantNormal)
+			barHasFill("Weekly · Used 100% · Elapsed 43%", wantWarn)
+		})
+	}
 }

@@ -276,6 +276,19 @@ func renderCapacityReading(index int, d *usageDemo, size ui.Reader[ui.Size], ava
 			}
 			switch kind {
 			case 7:
+				if !capacityReadingIsSlim(index) {
+					readPct := func() string {
+						if readUnknown() {
+							return "—"
+						}
+						return fmt.Sprintf("%.0f%%", readVal()/item.capacity*100)
+					}
+					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Baseline), s.Gap(theme.SpaceInline)).Children(func() {
+						ui.Text(item.label).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.FontWeight(s.Medium))
+						ui.Text(readPct).Style(s.NoShrink(true), s.FontFeatures("tnum"), s.FontWeight(s.Semibold))
+						ui.Text(readValueText).Style(s.NoShrink(true), paintutil.Caption(tokens), s.FontFeatures("tnum")).Hidden(readUnknown)
+					})
+				}
 				bar.Label = prop.Str(item.label)
 				bar.Text = readValueText
 				meter.CapacityBar(readVal, item.capacity, bar)

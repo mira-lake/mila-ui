@@ -55,7 +55,7 @@ func renderChangesStream(
 		files := *filtered.Get()
 		locale := c.Locale()
 		tok := *tokens.Get()
-		return measureChangesStatsColumnWidth(c, tok, locale, files)
+		return measureChangesStatsColumnWidth(c, state, tok, locale, files)
 	})
 
 	model := ui.NewMemo(func() *changesStreamModel {
@@ -432,6 +432,12 @@ func renderChangeFileSection(
 					if state.pendingScrollLine <= 0 || state.pendingScrollFileKey != fileKey {
 						return
 					}
+					if entry.state.FitContent {
+						state.pendingScrollFileKey = threadcore.ChangeEntryKey{}
+						state.pendingScrollLine = 0
+						state.pendingScrollOld = false
+						return
+					}
 					mount.ScheduleAction(func() {
 						if state.pendingScrollLine > 0 && state.pendingScrollFileKey == fileKey && !entry.state.FitContent && !entry.state.Comparing() {
 							side := editor.DiffNew
@@ -451,6 +457,11 @@ func renderChangeFileSection(
 				schedulePendingScroll()
 				readers.WatchUint64(func() uint64 { return state.changes() }, func(_, _ uint64) {
 					schedulePendingScroll()
+				})
+				readers.WatchBool(entry.state.Comparing, func(comparing, prev bool) {
+					if prev && !comparing {
+						schedulePendingScroll()
+					}
 				})
 			})
 		})
@@ -552,8 +563,11 @@ func renderStickyFileHeader(
 		}),
 	)
 	over := hoverOf(headerRow)
+	fileMenuOpen := fieldBool(fileMenuFlag)
 	contextOpen := fieldBool(ctxMenuFlag)
-	rowActionsRevealed := func() bool { return over.Get() || headerRow.FocusWithin() || *fileMenuFlag || contextOpen.Get() }
+	rowActionsRevealed := func() bool {
+		return over.Get() || headerRow.FocusWithin() || fileMenuOpen.Get() || contextOpen.Get()
+	}
 	fileMenuGroups := func() []menu.MenuGroup {
 		_ = c.Locale()
 		m := model.Get()
@@ -619,7 +633,7 @@ func renderStickyFileHeader(
 						})
 					}
 
-					renderFileActionsMenu(state, filePath, fileKey, fileMenuGroups, fileMenuAction)
+					renderFileActionsMenu(fileMenuOpen, filePath, fileMenuGroups, fileMenuAction)
 				})
 			})
 

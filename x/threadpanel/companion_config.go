@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
@@ -178,6 +179,12 @@ func renderCompanionConfigPopover(
 					ui.Icon(icons.EyeOff()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), paintutil.MutedText(tokens), style.NoShrink(true)).AccessHidden(true)
 					ui.Text(globalDisable).Style(paintutil.PrimaryLabel(tokens), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 					value := ui.NewSignal(state.globalSwitch.val)
+					readers.WatchUint64(func() uint64 { return state.changes() + state.content.changes() }, func(_, _ uint64) {
+						state.globalSwitch.syncHost(prefs.GlobalDisabled)
+						if value.Peek() != state.globalSwitch.val {
+							value.Set(state.globalSwitch.val)
+						}
+					})
 					toggle.Switch(value, toggle.SwitchOptions{
 						Label: globalDisable,
 					}).Key("companion-cfg-sw-global").OnChange(func() {

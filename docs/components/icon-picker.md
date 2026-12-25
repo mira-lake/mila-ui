@@ -113,11 +113,14 @@ than exposing them as user categories. Custom status shapes (`custom-dot-fill`,
 
 The search-side clear action resets only Query and keeps the panel open; the
 footer's labelled Clear icon action clears the bound value and closes. Empty
-results use a compact centered status. CountText localizes the count unit and
-ClearSearchLabel names the query action. Keyboard navigation shows the current
-canonical name in the footer, with a stronger cell ring and a separate check on
-the selected icon. Pointer name tips are suppressed while the grid owns keyboard
-focus, so a previous hover cannot mislabel the current candidate.
+results use a compact centered status (`Options.EmptyText`, falling back to the
+localized default when nil or empty). `Options.Placeholder` supplies the trigger
+label shown when no icon is selected (nil or empty falls back to the localized
+default). `CountText` localizes the count unit and `ClearSearchLabel` names the
+query action. Keyboard navigation shows the current canonical name in the footer,
+with a stronger cell ring and a separate check on the selected icon. Pointer name
+tips are suppressed while the grid owns keyboard focus, so a previous hover cannot
+mislabel the current candidate.
 
 Initial selected-value reveal starts on a whole row below the sticky heading;
 keyboard navigation keeps the current cell visible. Wheel scrolling remains

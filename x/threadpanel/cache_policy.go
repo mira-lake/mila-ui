@@ -193,9 +193,6 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 	})
 
 	readers.WatchUint64(func() uint64 { return state.changes() }, func(_, _ uint64) {
-		if open.Peek() != state.MenuOpen {
-			open.Set(state.MenuOpen)
-		}
 		if pref := cachePolicyPreferredOrDefault(state.preferred); preferredSig.Peek() != pref {
 			preferredSig.Set(pref)
 		}
@@ -378,9 +375,15 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 			},
 		})
 		trigProbe := paintutil.DisabledProbe(parts.Trigger)
+		ui.OnCleanup(func() {
+			if trigProbe.Valid() {
+				trigProbe.Remove()
+			}
+			trigProbe = ui.Element{}
+		})
 		blocked := mount.GuardSelfRelease(parts.Trigger)
 		readers.WatchBool(open.Get, func(v, _ bool) {
-			if v && (hidden.Peek() || paintutil.DisabledNow(root, disProbe) || paintutil.DisabledNow(parts.Trigger, trigProbe) || blocked()) {
+			if v && (hidden.Peek() || mount.DisabledSync(root, disProbe) || mount.DisabledSync(parts.Trigger, trigProbe) || blocked()) {
 				state.MenuOpen = false
 				open.Set(false)
 			}
@@ -413,7 +416,7 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 			Label:     menuTooltip,
 			Placement: menu.BelowEnd,
 			OnAction: func(id string) {
-				if hidden.Peek() || paintutil.DisabledNow(root, disProbe) || paintutil.DisabledNow(parts.Trigger, trigProbe) {
+				if hidden.Peek() || mount.DisabledSync(root, disProbe) || mount.DisabledSync(parts.Trigger, trigProbe) {
 					return
 				}
 				next := CachePolicyMode(id)

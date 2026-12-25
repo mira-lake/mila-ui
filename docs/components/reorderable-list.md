@@ -24,7 +24,8 @@ Supply `Options.Header` to customize that area and keep actions in the body or t
 actions slot. Bump the item revision when replacing a retained header renderer.
 
 Give `reorderlist.Grid` a bounded height. Each `GridItem` needs a stable unique ID
-and a label. The native grid fits as many columns as the minimum tile width allows.
+and a label. `GridOptions.MinWidth` sets the minimum tile width in DIP (default `156`),
+and the native grid fits as many columns as that width allows.
 Keep custom cells presentational. Pass `SelectedID` to retain keyboard selection,
 `OnActivate` for click, Enter or Space, and `OnReorder` to apply the final indices with
 `MoveSlice`. A changed ID sequence cancels a pending drop.
@@ -96,6 +97,9 @@ Create one `PrioritySettings` per mounted list with `NewPrioritySettings`.
 The example sets the window's light theme. Omit `SetTheme` when the host
 already manages appearance. `PinTop` is a host policy checked only when a
 move arrives. Set it to true to decline moves into or out of the first slot.
+`Options.Accent` (`s.Color`) optionally overrides the active drag and selection
+highlight color (zero uses the theme default), and `Options.HideNumbers: true`
+omits the trailing two-digit 1-based ordinal readout.
 
 ## Stable IDs, host authority, and `OnReorder` lifecycle
 

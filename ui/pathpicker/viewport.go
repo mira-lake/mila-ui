@@ -115,8 +115,53 @@ func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 				statusBox.Style(s.Grow(1))
 			}
 			statusBox.Children(func() {
-				ui.DynamicOn(h.view.Get, func(v *view) {
-					renderDirectoryStatus(h, v, compact, popupAvailable)
+				type dirStatusKey struct {
+					status        pathcore.LoadStatus
+					dir           string
+					fullTarget    string
+					query         string
+					errMsg        string
+					createErr     string
+					createPending bool
+					canCreate     bool
+					disabled      bool
+					hiddenCount   int
+					willCreate    bool
+					targetPath    string
+					targetName    string
+					style         pathcore.Style
+					locale        string
+					tokens        *theme.Tokens
+				}
+				statusKey := ui.NewMemo(func() dirStatusKey {
+					v := h.view.Get()
+					if state.dir.Status == pathcore.LoadLoading {
+						return dirStatusKey{
+							status: pathcore.LoadLoading,
+							tokens: h.gate.tokens.Get(),
+						}
+					}
+					return dirStatusKey{
+						status:        state.dir.Status,
+						dir:           v.sess.parts.Dir,
+						fullTarget:    v.sess.parts.FullTarget,
+						query:         v.sess.parts.Query,
+						errMsg:        state.dir.ErrorMessage,
+						createErr:     state.create.Error,
+						createPending: state.create.Pending,
+						canCreate:     state.validateCreateName(creationName(v.sess.parts.Query, v.sess.style), v.sess.style) == pathcore.NameOK,
+						disabled:      v.disabled,
+						hiddenCount:   v.sess.hiddenCount,
+						willCreate:    v.sess.target.WillCreate,
+						targetPath:    v.sess.target.Path,
+						targetName:    v.sess.target.Name,
+						style:         v.sess.style,
+						locale:        i18n.ResolveLocaleIn(h.c),
+						tokens:        h.gate.tokens.Get(),
+					}
+				})
+				ui.DynamicOn(statusKey.Get, func(dirStatusKey) {
+					renderDirectoryStatus(h, h.view.Peek(), compact, popupAvailable)
 				})
 			})
 		})
@@ -231,7 +276,8 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 		if o.OnLoadDirectory != nil {
 			spec.secondLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRetry", nil)
 			spec.secondAction = func() {
-				state.requestDirectory(sess.parts.Dir, sess.style, state.showHidden, true, o.OnLoadDirectory)
+				needHidden := pathcore.ShouldRevealHidden(state.showHidden, sess.parts.Query)
+				state.requestDirectory(sess.parts.Dir, sess.style, needHidden, true, o.OnLoadDirectory)
 				h.focus()
 			}
 		}
@@ -312,7 +358,8 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 		if o.OnLoadDirectory != nil {
 			spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRetry", nil)
 			spec.primaryAction = func() {
-				state.requestDirectory(sess.parts.Dir, sess.style, state.showHidden, true, o.OnLoadDirectory)
+				needHidden := pathcore.ShouldRevealHidden(state.showHidden, sess.parts.Query)
+				state.requestDirectory(sess.parts.Dir, sess.style, needHidden, true, o.OnLoadDirectory)
 				h.focus()
 			}
 		}

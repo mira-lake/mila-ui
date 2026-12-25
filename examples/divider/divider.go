@@ -56,9 +56,6 @@ func Divider03() {
 //mila:example Divider-04
 func Divider04(model *Model) {
 	// Keep model.Expanded as a *ui.Signal[bool] for this window.
-	ui.Show(model.Expanded, func() {
-		ui.Text("09:18 · Feedback from the previous review collected.")
-	})
 	divider.Divider(divider.Options{
 		Align: divider.Center,
 		Content: func() {
@@ -81,13 +78,18 @@ func Divider04(model *Model) {
 			})
 		},
 	})
+	ui.Show(model.Expanded, func() {
+		ui.Text("09:18 · Feedback from the previous review collected.")
+	})
 
 	divider.Divider(divider.Options{
 		Align: divider.Center,
 		Content: func() {
 			tag.Tag("3 unread", tag.Options{
-				Tone:       func() tag.Tone { return tag.Neutral },
-				Borderless: true,
+				Tone: func() tag.Tone { return tag.Brand },
+				Size: tag.Micro,
+				Pill: true,
+				Dot:  true,
 			})
 		},
 	})

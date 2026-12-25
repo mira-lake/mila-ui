@@ -260,7 +260,7 @@ func (rows *sessionRows) reserve(count int) int {
 	return first
 }
 
-func (rows *sessionRows) row(index int, id string, depth int, open *bool, refresh func()) ui.Element {
+func (rows *sessionRows) row(index int, id string, depth int, open *bool, refresh func(), expanded ...*ui.Signal[bool]) ui.Element {
 	c := ui.Current()
 	row := ui.Row().Key(threadPanelSafeKey("session-", id)).Role(ui.RoleTreeItem).Level(depth + 1).Focusable().TabStop(true)
 	slot := &(*rows)[index]
@@ -270,7 +270,9 @@ func (rows *sessionRows) row(index int, id string, depth int, open *bool, refres
 			(*rows)[index].el = ui.Element{}
 		}
 	})
-	if open != nil {
+	if len(expanded) > 0 && expanded[0] != nil {
+		row.Expanded(expanded[0])
+	} else if open != nil {
 		row.Expanded(*open)
 	}
 	row.OnKey(func(k ui.KeyEvent) bool {
@@ -333,6 +335,17 @@ func (rows *sessionRows) row(index int, id string, depth int, open *bool, refres
 // primary-press ownership, secondary-button hijack veto, and no-layout
 // double-Flush disable invalidation across pointer and Space presses.
 func bindPanelClick(el ui.Element, action func()) ui.Element {
+	return bindPanelClickCore(el, false, action)
+}
+
+// bindPanelClickWithEnter installs bindPanelClick plus a guarded Enter key
+// handler when el itself is focused, for buttons nested inside ancestors such
+// as ui.ListElement whose own OnKey consumes Enter before native activation.
+func bindPanelClickWithEnter(el ui.Element, action func()) ui.Element {
+	return bindPanelClickCore(el, true, action)
+}
+
+func bindPanelClickCore(el ui.Element, focusedEnter bool, action func()) ui.Element {
 	if !el.Valid() || action == nil {
 		return el
 	}
@@ -342,11 +355,15 @@ func bindPanelClick(el ui.Element, action func()) ui.Element {
 	alive := true
 	ui.OnCleanup(func() {
 		alive = false
+		if probe.Valid() {
+			probe.Remove()
+		}
 		el = ui.Element{}
 		probe = ui.Element{}
 	})
 
 	var primaryOwned, pressCanceled, spaceOwned, spaceCanceled, blockClick bool
+	var spaceGen, blockGen uint64
 	cancelActive := func() {
 		if primaryOwned {
 			pressCanceled, primaryOwned = true, false
@@ -366,8 +383,10 @@ func bindPanelClick(el ui.Element, action func()) ui.Element {
 			return
 		}
 		if down {
+			blockGen++
 			blockClick = false
 			if !primaryOwned {
+				spaceGen++
 				spaceOwned = !mount.DisabledSync(el, probe)
 				spaceCanceled = !spaceOwned
 			}
@@ -381,21 +400,31 @@ func bindPanelClick(el ui.Element, action func()) ui.Element {
 			}
 		}
 		if spaceOwned {
+			spaceGen++
+			gen := spaceGen
 			c.Post(func() {
-				if alive {
+				if alive && spaceGen == gen {
 					spaceOwned, spaceCanceled = false, false
 				}
 			})
 		}
 	})
-	el.OnFocusLeave(func() { spaceOwned, spaceCanceled = false, false })
+	readers.WatchBool(el.Focused, func(focused, _ bool) {
+		if !focused {
+			spaceGen++
+			spaceOwned, spaceCanceled = false, false
+		}
+	})
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
+			blockGen++
+			spaceGen++
 			blockClick, spaceOwned, spaceCanceled = false, false, false
 			primaryOwned = ev.Button == 0 && !mount.DisabledSync(el, probe)
 			pressCanceled = !primaryOwned
 		case ui.PointerCancel:
+			blockGen++
 			primaryOwned, pressCanceled, blockClick = false, false, false
 		case ui.PointerRelease:
 			if ev.Button != 0 {
@@ -405,12 +434,12 @@ func bindPanelClick(el ui.Element, action func()) ui.Element {
 			ui.Flush()
 			wasOwned, wasCanceled := primaryOwned, pressCanceled
 			primaryOwned, pressCanceled = false, false
-			r := el.LayoutBounds()
-			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
-			if (!wasOwned || wasCanceled || mount.DisabledSync(el, probe)) && inBox {
+			blockGen++
+			if !wasOwned || wasCanceled || mount.DisabledSync(el, probe) {
 				blockClick = true
+				gen := blockGen
 				c.Post(func() {
-					if alive {
+					if alive && blockGen == gen {
 						blockClick = false
 					}
 				})
@@ -419,16 +448,31 @@ func bindPanelClick(el ui.Element, action func()) ui.Element {
 			}
 		}
 	})
-	el.OnClick(func() {
-		if blockClick || spaceCanceled {
-			blockClick, spaceCanceled, spaceOwned = false, false, false
-			return
-		}
+	invokeGuarded := func() {
 		ui.Flush()
 		if !alive || !el.Valid() || hidden.Peek() || mount.DisabledSync(el, probe) {
 			return
 		}
 		action()
+	}
+	if focusedEnter {
+		el.OnKey(func(k ui.KeyEvent) bool {
+			if k.Mods != 0 || k.Key != ui.KeyEnter || !el.Focused() {
+				return false
+			}
+			if !alive || hidden.Peek() {
+				return true
+			}
+			invokeGuarded()
+			return true
+		})
+	}
+	el.OnClick(func() {
+		if blockClick || spaceCanceled {
+			blockClick, spaceCanceled, spaceOwned = false, false, false
+			return
+		}
+		invokeGuarded()
 	})
 	return el
 }

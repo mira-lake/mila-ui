@@ -75,7 +75,13 @@ func mountDisabledProbe(host ui.Element, onSample func(disabled bool)) {
 		return
 	}
 	alive := true
-	ui.OnCleanup(func() { alive = false })
+	ui.OnCleanup(func() {
+		alive = false
+		if probe.Valid() {
+			probe.Remove()
+		}
+		probe = ui.Element{}
+	})
 	probe.Draw(func(p *ui.Painter, _ ui.Rect) {
 		if alive {
 			onSample(p.Disabled())

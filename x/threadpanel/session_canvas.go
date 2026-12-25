@@ -54,6 +54,9 @@ type SessionCanvasState struct {
 // content visible until the user scrolls away. Scrolling back to the end
 // resumes following. Call on explicit navigation, not on every text update.
 func (s *SessionCanvasState) FollowLatest() {
+	if s == nil {
+		return
+	}
 	s.follow = true
 	s.listAway = false
 	s.pendingLatest = !s.track.Valid()
@@ -144,15 +147,15 @@ func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList f
 
 	label := propTextOr(o.Label, "Session canvas")
 	maxW := o.MaxWidth
-	if maxW <= 0 {
+	if !isFinitePositive(maxW) {
 		maxW = SessionCanvasDefaultMaxWidth
 	}
 	bodyPadX := o.BodyPaddingX
-	if bodyPadX <= 0 {
+	if !isFinitePositive(bodyPadX) {
 		bodyPadX = theme.SpaceSection
 	}
 	bodyPadTop := o.BodyPaddingTop
-	if bodyPadTop <= 0 {
+	if !isFinitePositive(bodyPadTop) {
 		if len(o.Companion.Cards) > 0 {
 			bodyPadTop = o.Companion.effectiveStackTop()
 		} else {
@@ -160,23 +163,23 @@ func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList f
 		}
 	}
 	bodyPadBottom := o.BodyPaddingBottom
-	if bodyPadBottom <= 0 {
+	if !isFinitePositive(bodyPadBottom) {
 		bodyPadBottom = theme.SpaceControl
 	}
 	leftRailTop := o.LeftRailTop
-	if leftRailTop <= 0 {
+	if !isFinitePositive(leftRailTop) {
 		leftRailTop = SessionCanvasDefaultLeftRailTop
 	}
 	leftRailLeft := o.LeftRailLeft
-	if leftRailLeft <= 0 {
+	if !isFinitePositive(leftRailLeft) {
 		leftRailLeft = SessionCanvasDefaultLeftRailLeft
 	}
 	leftRailMinW := o.LeftRailMinWidth
-	if leftRailMinW <= 0 {
+	if !isFinitePositive(leftRailMinW) {
 		leftRailMinW = SessionCanvasDefaultLeftRailMinWidth
 	}
 	leftRailClearance := o.LeftRailClearance
-	if leftRailClearance <= 0 {
+	if !isFinitePositive(leftRailClearance) {
 		leftRailClearance = SessionCanvasDefaultLeftRailClearance
 	}
 
@@ -201,12 +204,12 @@ func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList f
 			v = c.Size().Get()
 		}
 		if o.Companion.AvailableWidth != nil {
-			if w := o.Companion.AvailableWidth(); w > 0 {
+			if w := o.Companion.AvailableWidth(); isFinitePositive(w) {
 				v.Width = w
 			}
 		}
 		if o.Companion.AvailableHeight != nil {
-			if h := o.Companion.AvailableHeight(); h > 0 {
+			if h := o.Companion.AvailableHeight(); isFinitePositive(h) {
 				v.Height = h
 			}
 		}
@@ -276,7 +279,9 @@ func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList f
 					}
 					if o.BottomDock != nil {
 						showFade := func() bool { return away(2) }
-						fade := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Size(style.Fill), style.ZIndex(2)).IgnoreInput(true).AccessHidden(true).Draw(func(pt *ui.Painter, r ui.Rect) {
+						fade := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Size(style.Fill), style.ZIndex(2)).IgnoreInput(true).AccessHidden(true)
+						fadeTokens := paintutil.ObserveTheme(fade)
+						fade.Draw(func(pt *ui.Painter, r ui.Rect) {
 							if !showFade() || r.W <= 0 || r.H <= 0 {
 								return
 							}
@@ -290,7 +295,8 @@ func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList f
 							if fadeH <= 0 || w <= 0 {
 								return
 							}
-							fadeBg := pt.Theme().Resolve(theme.TokensPtrFor(pt.Theme()).Surface.Canvas)
+							tok := paintutil.PainterTokens(pt.Theme(), fadeTokens.Peek())
+							fadeBg := paintutil.PainterColor(pt, tok, tok.Surface.Canvas)
 
 							pt.FillGradient(ui.Rect{X: x, Y: r.Y + r.H - fadeH, W: w, H: fadeH}, ui.LinearGradient{
 								From:  paintutil.TransparentOf(fadeBg),
@@ -299,7 +305,7 @@ func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList f
 								End:   0.92,
 							}, 0)
 						})
-						paintutil.ObserveTheme(fade)
+						paintutil.Bind(func() uint64 { return paintutil.TokenStamp(fadeTokens.Get()) }, fade)
 						ui.Watch(showFade, func(bool, bool) { fade.Repaint() })
 					}
 					if makeList == nil {
@@ -353,7 +359,12 @@ func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList f
 }
 
 // ScrollBounds returns the committed reading viewport, empty in FullBleed.
-func (s *SessionCanvasState) ScrollBounds() ui.Rect { return s.track.Bounds() }
+func (s *SessionCanvasState) ScrollBounds() ui.Rect {
+	if s == nil {
+		return ui.Rect{}
+	}
+	return s.track.Bounds()
+}
 
 // AtEnd reports whether the mounted reading track shows its end. For a
 // virtual transcript this uses the list's actual placement, even when the

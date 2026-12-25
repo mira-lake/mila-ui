@@ -62,6 +62,10 @@ Each compact pool focuses on at most two dimensions:
   completely visible from `0%` to `100%`. By default the center shows the
   primary remaining percentage; set `HidePercent: true` on `IndicatorOptions` or
   `RailOptions` to hide the center numeral for a calmer, purely visual basin.
+  `IndicatorOptions.Selected` (`prop.Bool`) controls the active selected visual
+  state of a standalone indicator, while `DetailCardOptions.ShowClose` (`bool`)
+  and `DetailCardOptions.OnClose` (`func()`) show and handle a header close
+  button on `DetailCard`.
 
 ## Semantic health palette
 

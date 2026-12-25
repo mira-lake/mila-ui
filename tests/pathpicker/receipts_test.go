@@ -343,3 +343,119 @@ func TestBrowserReloadsDirectoryWhenReturningBeforeReceipt(t *testing.T) {
 		t.Fatal("returned snapshot is missing")
 	}
 }
+
+func TestRefreshAndRetryPreserveAutoRevealedHidden(t *testing.T) {
+	const dir = "/projects"
+
+	t.Run("refresh button and State.Refresh", func(t *testing.T) {
+		for _, viaMethod := range []bool{false, true} {
+			name := "button"
+			if viaMethod {
+				name = "method"
+			}
+			t.Run(name, func(t *testing.T) {
+				state := pathpicker.NewState(dir)
+				defer state.Close()
+				var loads []pathpicker.LoadRequest
+				load := func(req pathpicker.LoadRequest) { loads = append(loads, req) }
+
+				tt := newEnTester(t, func() {
+					pathpicker.Browser(state, pathpicker.Options{
+						Mode:            pathpicker.ModeFile,
+						OnLoadDirectory: load,
+					})
+				}, 780, 540)
+
+				state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					RequestID: loads[0].RequestID, Path: dir, Status: pathpicker.LoadReady,
+					Entries: []pathpicker.Entry{{Name: "readme.md"}},
+				})
+				tt.Frame()
+
+				focusOmnibar(t, tt)
+				tt.Type(".env")
+				tt.Frame()
+				if len(loads) != 2 || !loads[1].IncludeHidden {
+					t.Fatalf("dot query did not trigger IncludeHidden load: %+v", loads)
+				}
+				state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					RequestID: loads[1].RequestID, Path: dir, Status: pathpicker.LoadReady,
+					Entries: []pathpicker.Entry{{Name: ".env"}, {Name: "readme.md"}},
+				})
+				tt.Frame()
+
+				loads = nil
+				if viaMethod {
+					state.Refresh(load)
+				} else if err := tt.Click("Refresh directory"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				if len(loads) != 1 || !loads[0].Refresh || !loads[0].IncludeHidden {
+					t.Fatalf("refresh lost auto-revealed IncludeHidden: %+v", loads)
+				}
+				state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					RequestID: loads[0].RequestID, Path: dir, Status: pathpicker.LoadReady,
+					Entries: []pathpicker.Entry{{Name: ".env"}, {Name: "readme.md"}},
+				})
+				tt.Frame()
+				if len(loads) != 1 || !tt.HasText(".env") {
+					t.Fatalf("refresh triggered duplicate load or dropped .env: loads=%+v", loads)
+				}
+			})
+		}
+	})
+
+	for _, tc := range []struct {
+		name   string
+		status pathpicker.LoadStatus
+	}{
+		{"error", pathpicker.LoadError},
+		{"permission denied", pathpicker.LoadPermissionDenied},
+	} {
+		t.Run("retry "+tc.name, func(t *testing.T) {
+			state := pathpicker.NewState(dir)
+			defer state.Close()
+			var loads []pathpicker.LoadRequest
+			load := func(req pathpicker.LoadRequest) { loads = append(loads, req) }
+
+			tt := newEnTester(t, func() {
+				pathpicker.Browser(state, pathpicker.Options{
+					Mode:            pathpicker.ModeFile,
+					OnLoadDirectory: load,
+				})
+			}, 780, 540)
+
+			state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				RequestID: loads[0].RequestID, Path: dir, Status: pathpicker.LoadReady,
+				Entries: []pathpicker.Entry{{Name: "readme.md"}},
+			})
+			tt.Frame()
+
+			focusOmnibar(t, tt)
+			tt.Type(".env")
+			tt.Frame()
+			state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				RequestID: loads[1].RequestID, Path: dir, Status: tc.status,
+			})
+			tt.Frame()
+
+			loads = nil
+			if err := tt.Click("Retry"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if len(loads) != 1 || !loads[0].Refresh || !loads[0].IncludeHidden {
+				t.Fatalf("retry lost auto-revealed IncludeHidden: %+v", loads)
+			}
+			state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				RequestID: loads[0].RequestID, Path: dir, Status: pathpicker.LoadReady,
+				Entries: []pathpicker.Entry{{Name: ".env"}, {Name: "readme.md"}},
+			})
+			tt.Frame()
+			if len(loads) != 1 || !tt.HasText(".env") {
+				t.Fatalf("retry triggered duplicate load or dropped .env: loads=%+v", loads)
+			}
+		})
+	}
+}

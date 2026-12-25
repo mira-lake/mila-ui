@@ -132,7 +132,7 @@ func Sparkline03(model *Model) {
 	// View
 	chart.Sparkline(&model.Sparkline, chart.SparklineOptions{
 		Label:       prop.Str("Daily token usage"),
-		Change:      prop.Str("+8.5%"),
+		Change:      prop.Str("+8.5% vs prior 14d"),
 		Unit:        prop.Str("k tok"),
 		Height:      56,
 		Kind:        chart.SparklineBar,
