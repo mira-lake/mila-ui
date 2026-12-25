@@ -832,7 +832,7 @@ calendar.DateReelPicker(&model.Field, model.Value, calendar.DateReelPickerOption
 }, descriptions.Options{
 	Label:          prop.Str("Application profile"),
 	Vertical:       true,
-	MinColumnWidth: 100,
+	MinColumnWidth: 140,
 })`, "examples/descriptions/descriptions.go", true
 	case "Descriptions-07":
 		return `ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(560), style.AlignSelf(style.Center), style.Gap(24)).Children(func() {
