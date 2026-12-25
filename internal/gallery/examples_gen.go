@@ -32,7 +32,7 @@ func compiledGalleryExample(code string) (string, string, bool) {
 		return compiledGalleryExamplePart13(code)
 	case code <= "TextAnnotation-04":
 		return compiledGalleryExamplePart14(code)
-	case code <= "Working-04":
+	case code <= "Working-06":
 		return compiledGalleryExamplePart15(code)
 	case code <= "WorktreeMenu-01":
 		return compiledGalleryExamplePart16(code)

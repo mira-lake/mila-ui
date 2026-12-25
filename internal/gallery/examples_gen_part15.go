@@ -867,6 +867,26 @@ if hasObservation {
 		AnimateActivity: true,
 	}
 }, working.BarOptions{Activity: working.ActivityKimi})`, "examples/working/activities.go", true
+	case "Working-05":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityClaude})`, "examples/working/activities.go", true
+	case "Working-06":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityGemini})`, "examples/working/activities.go", true
 	}
 	return "", "", false
 }

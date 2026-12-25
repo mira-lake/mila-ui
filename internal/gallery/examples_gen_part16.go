@@ -4,26 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart16(code string) (string, string, bool) {
 	switch code {
-	case "Working-05":
-		return `working.Bar(func() working.BarData {
-	return working.BarData{
-		Visible:         true,
-		Status:          "Working",
-		Execution:       working.ExecutionWorking,
-		Disconnected:    false,
-		AnimateActivity: true,
-	}
-}, working.BarOptions{Activity: working.ActivityClaude})`, "examples/working/activities.go", true
-	case "Working-06":
-		return `working.Bar(func() working.BarData {
-	return working.BarData{
-		Visible:         true,
-		Status:          "Working",
-		Execution:       working.ExecutionWorking,
-		Disconnected:    false,
-		AnimateActivity: true,
-	}
-}, working.BarOptions{Activity: working.ActivityGemini})`, "examples/working/activities.go", true
 	case "Working-07":
 		return `working.Bar(func() working.BarData {
 	return working.BarData{
