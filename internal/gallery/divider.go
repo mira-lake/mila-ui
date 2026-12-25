@@ -82,8 +82,8 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 	tokens := theme.TokensOf()
 	body := paintutil.BodySize(tokens)
 	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(640), style.MinWidth(0), style.Gap(16)).Children(func() {
-		activity := func(text string) {
-			ui.Text(dividerCopy(locale, text)).Style(body, style.TextColor(style.Palette.Text), style.LineHeight(1.6))
+		activity := func(text string) ui.Element {
+			return ui.Text(dividerCopy(locale, text)).Style(body, style.TextColor(style.Palette.Text), style.LineHeight(1.6))
 		}
 		if index >= 4 {
 			activity("EventBefore")
@@ -108,16 +108,27 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 		}
 		align := d.alignment()
 		if index == 3 {
-			ui.Show(d.Expanded, func() { activity("Earlier") })
+			if preview {
+				ui.Show(d.Expanded, func() { activity("Earlier") })
+			} else {
+				// Measure the wrapped activity even while it is absent from
+				// search, hit testing and the accessibility tree.
+				slot := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
+				slot.Children(func() {
+					row := activity("Earlier").Hidden(inverted(d.Expanded))
+					slot.Measure(row.MeasureWithin)
+				})
+			}
 			ui.DynamicOn(align.Get, func(raw int) {
 				divider.Divider(divider.Options{Align: divider.Alignment(raw), Content: func() {
+					show, hide := dividerCopy(locale, "ShowEarlier"), dividerCopy(locale, "HideEarlier")
 					label := func() string {
 						if d.Expanded.Get() {
-							return dividerCopy(locale, "HideEarlier")
+							return hide
 						}
-						return dividerCopy(locale, "ShowEarlier")
+						return show
 					}
-					button.Button(label, button.Options{
+					o := button.Options{
 						Icon: func() *ui.SVG {
 							if d.Expanded.Get() {
 								return icons.ChevronDown()
@@ -125,7 +136,11 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 							return icons.ChevronUp()
 						},
 						Style: button.Style{Size: button.Small, Variant: button.Quiet},
-					}).Expanded(d.Expanded).OnClick(d.toggle)
+					}
+					trigger := button.Button(label, o).Expanded(d.Expanded).OnClick(d.toggle)
+					if !preview {
+						trigger.Style(buttonLabelMinWidth(show, hide, o))
+					}
 				}})
 			})
 			activity("Latest")

@@ -498,9 +498,11 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 				}
 			})
 		},
-		Settings: func() {
+	}
+	if index != 8 && index != 9 {
+		stage.Settings = func() {
 			c := ui.Current()
-			if index != 8 && index != 9 && index != 10 {
+			if index != 10 {
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					noMatchText := func() string { return editorCopy(c.Locale(), "NoItemMatches") }
 					if index == 5 {
@@ -587,7 +589,7 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 			if index == 12 {
 				button.Button(editorCopy(c.Locale(), "Completion"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() { d.Handles[0].Focus(); state.Run(editor.ShowCompletions) })
 			}
-		},
+		}
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
