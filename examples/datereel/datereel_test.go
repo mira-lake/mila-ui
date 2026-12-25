@@ -36,11 +36,14 @@ func TestDateReelExamplesSmoke(t *testing.T) {
 		if err := tt.Click("Monday"); err != nil {
 			t.Fatalf("click Monday: %v", err)
 		}
-		if err := tt.Click("Schedule"); err != nil {
-			t.Fatalf("click Schedule: %v", err)
+		if !tt.HasExactText("Event time") {
+			t.Fatal("missing event time title")
+		}
+		if err := tt.Click("Apply"); err != nil {
+			t.Fatalf("click Apply: %v", err)
 		}
 		if got := model.Value.Peek(); got.Day() != 16 || got.Minute() != 30 {
-			t.Fatalf("unexpected scheduled time: %v", got)
+			t.Fatalf("unexpected event time: %v", got)
 		}
 	})
 
@@ -95,8 +98,11 @@ func TestDateReelExamplesSmoke(t *testing.T) {
 		if err := tt.Click("This evening"); err != nil {
 			t.Fatalf("click This evening: %v", err)
 		}
-		if err := tt.Click("Schedule"); err != nil {
-			t.Fatalf("click Schedule: %v", err)
+		if !tt.HasExactText("Event time") {
+			t.Fatal("missing event time title")
+		}
+		if err := tt.Click("Apply"); err != nil {
+			t.Fatalf("click Apply: %v", err)
 		}
 		if model.Field.Open() || model.Value.Peek().Hour() != 18 {
 			t.Fatalf("unexpected DateReel03 commit: open=%v val=%v", model.Field.Open(), model.Value.Peek())

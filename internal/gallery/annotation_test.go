@@ -1,6 +1,8 @@
 package gallery
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,8 +55,10 @@ func TestAnnotationFormsOwnersAndVersionChange(t *testing.T) {
 			s.RestoreBrowserLocation("#components/" + id)
 			tt := newGalleryTester(t, s.View, 1440, 1600)
 			tt.SetLocale("en")
-			if err := tt.Click("Submit feedback"); err != nil || form.Receipt.Get() == "" {
-				t.Fatalf("version form did not collect current feedback: %v", err)
+			mustClick(t, tt, "Submit feedback")
+			receipt := galleryText("en", "annotationCollected", map[string]any{"count": 2})
+			if form.SubmittedCount.Get() != 2 || !tt.HasExactText(receipt) {
+				t.Fatalf("version form did not show %q", receipt)
 			}
 			if err := tt.Click("Show a new document version"); err != nil {
 				t.Fatal(err)
@@ -68,7 +72,7 @@ func TestAnnotationFormsOwnersAndVersionChange(t *testing.T) {
 			if err := tt.Click("Reset this example"); err != nil {
 				t.Fatal(err)
 			}
-			if form.Document.Get().Revision() != "v1" || form.Receipt.Get() != "" {
+			if form.Document.Get().Revision() != "v1" || form.SubmittedCount.Get() != -1 || tt.HasExactText(receipt) {
 				t.Fatal("reset did not restore the original version form")
 			}
 		}
@@ -194,6 +198,80 @@ func TestAnnotation06VersionSwitchNearDocumentHeading(t *testing.T) {
 			if !tt.HasText(galleryText(tc.locale, "annotationDemoOpening")) {
 				t.Fatal("reset button in settings did not restore original document version")
 			}
+		})
+	}
+}
+
+func TestAnnotationSubmissionHistory(t *testing.T) {
+	for _, tc := range []struct{ locale, submit, remove, overall, summary string }{
+		{"en", "Submit feedback", "Remove annotation", "Overall feedback", "Annotations in last submission: %d."},
+		{"zh-Hans", "提交意见", "移除批注", "整体意见", "上次提交含 %d 条批注。"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			d := s.Annotations.owner(2, false, false, tc.locale)
+			s.RestoreBrowserLocation("#components/TextAnnotation-03")
+			tt := newGalleryTester(t, s.View, 1440, 1400)
+			tt.SetLocale(tc.locale)
+
+			check := func(notes, submitted int) {
+				t.Helper()
+				if got := len(d.Notes.Notes()); got != notes {
+					t.Fatalf("current notes = %d, want %d", got, notes)
+				}
+				status, ok := tt.AccessByRole(ui.RoleStatus, "")
+				if submitted < 0 {
+					if ok || d.SubmittedCount.Peek() != -1 {
+						t.Fatalf("unexpected submission after reset: %+v", status)
+					}
+					return
+				}
+				want := galleryText(tc.locale, "annotationCollected", map[string]any{"count": submitted})
+				if !ok || status.Offscreen || status.Name != want || !strings.HasPrefix(status.Name, fmt.Sprintf(tc.summary, submitted)) {
+					t.Fatalf("last submission should report %d annotations, got %+v", submitted, status)
+				}
+			}
+			removeLast := func() {
+				t.Helper()
+				for _, node := range slices.Backward(tt.AccessAll()) {
+					if node.Role == ui.RoleButton && node.Name == tc.remove && !node.Offscreen {
+						tt.ClickAt(node.Bounds.Center())
+						return
+					}
+				}
+				t.Fatal("missing remove action")
+			}
+			check(2, -1)
+			mustClick(t, tt, tc.submit)
+			check(2, 2)
+			removeLast()
+			check(1, 2)
+			mustClick(t, tt, tc.submit)
+			check(1, 1)
+			removeLast()
+			check(0, 1)
+			if submit, ok := tt.AccessByRole(ui.RoleButton, tc.submit); !ok || !submit.Disabled {
+				t.Fatal("empty review should not submit")
+			}
+			clickNodeCenter(t, tt, ui.RoleTextField, tc.overall)
+			tt.Type("OK")
+			check(0, 1)
+			mustClick(t, tt, tc.submit)
+			check(0, 0)
+			if d.Notes.Message() != "OK" {
+				t.Fatal("submission cleared overall feedback")
+			}
+			if tc.locale == "en" {
+				tt.SetLocale("zh-Hans")
+				if _, ok := tt.AccessByRole(ui.RoleStatus, galleryText("zh-Hans", "annotationCollected", map[string]any{"count": 0})); !ok {
+					t.Fatal("language change lost the overall-only receipt")
+				}
+				tt.SetLocale(tc.locale)
+			}
+			mustClick(t, tt, galleryText(tc.locale, "annotationReset"))
+			check(2, -1)
 		})
 	}
 }

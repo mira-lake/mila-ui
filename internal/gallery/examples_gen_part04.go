@@ -679,7 +679,7 @@ calendar.DateRangePicker(&model.Field, model.Range, calendar.DateRangePickerOpti
 loc := model.Today.Location()
 calendar.DateReel(&model.Reel, model.Value, calendar.DateReelOptions{
 	Label:      prop.Str("Schedule date reel"),
-	Title:      prop.Str("Send later"),
+	Title:      prop.Str("Event time"),
 	Today:      func() time.Time { return model.Today },
 	Layout:     calendar.DateReelRelative,
 	Clock:      calendar.DateReelClock12,
@@ -691,7 +691,7 @@ calendar.DateReel(&model.Reel, model.Value, calendar.DateReelOptions{
 			{ID: "monday", Label: "Monday", Time: time.Date(2026, time.November, 16, 9, 30, 0, 0, loc)},
 		}
 	},
-	ConfirmLabel: prop.Str("Schedule"),
+	ConfirmLabel: prop.Str("Apply"),
 	ShowCancel:   true,
 })`, "examples/datereel/datereel.go", true
 	case "DateReel-02":
@@ -719,7 +719,7 @@ loc := model.Today.Location()
 calendar.DateReelPicker(&model.Field, model.Value, calendar.DateReelPickerOptions{
 	DateReelOptions: calendar.DateReelOptions{
 		Label:      prop.Str("Date reel picker"),
-		Title:      prop.Str("Send later"),
+		Title:      prop.Str("Event time"),
 		Today:      func() time.Time { return model.Today },
 		Layout:     calendar.DateReelRelative,
 		Clock:      calendar.DateReelClock12,
@@ -731,7 +731,7 @@ calendar.DateReelPicker(&model.Field, model.Value, calendar.DateReelPickerOption
 				{ID: "monday", Label: "Monday", Time: time.Date(2026, time.November, 16, 9, 30, 0, 0, loc)},
 			}
 		},
-		ConfirmLabel: prop.Str("Schedule"),
+		ConfirmLabel: prop.Str("Apply"),
 	},
 	Placeholder: prop.Str("Choose schedule date and time"),
 	Clearable:   true,

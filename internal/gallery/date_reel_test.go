@@ -311,3 +311,62 @@ func TestDateReelPickerCommittedAlignmentAndPopoverCoverage(t *testing.T) {
 		}
 	}
 }
+
+func TestDateReelEventTimeBeforeToday(t *testing.T) {
+	for _, tc := range []struct{ locale, title, day, reset, cancel, apply string }{
+		{"en", "Event time", "Day", "Reset", "Cancel", "Apply"},
+		{"zh-Hans", "活动时间", "日期", "重置", "取消", "确定"},
+	} {
+		for _, index := range []int{0, 2} {
+			code := dateReelCodes[index]
+			t.Run(code+"/"+tc.locale, func(t *testing.T) {
+				s := New()
+				t.Cleanup(s.Close)
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/" + code)
+				tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{ReduceMotion: true})
+				tt.SetLocale(tc.locale)
+				d := s.DateReels.Forms[index]
+				today := demoReelToday()
+				initial, past := today.AddDate(0, 0, 1), today.AddDate(0, 0, -1)
+				picker := index == 2
+				label := reelCopy(tc.locale, "Title2")
+				draft, cancel := d.Inline.Draft, tc.reset
+				if picker {
+					draft, cancel = d.Field.Draft, tc.cancel
+				}
+				checkCommitted := func(want time.Time) {
+					t.Helper()
+					status := reelCopy(tc.locale, "Committed", map[string]any{"value": want.Format("2006-01-02 15:04 -07:00")})
+					if got := d.Moment.Peek(); !got.Equal(want) || !tt.HasExactText(status) {
+						t.Fatalf("committed %v, want %q", got, status)
+					}
+					if picker && (d.Field.Open() || !tt.Focused(label)) {
+						t.Fatal("picker did not close and restore focus")
+					}
+				}
+				for _, action := range []string{cancel, tc.apply} {
+					if picker {
+						clickNodeCenter(t, tt, ui.RolePopUpButton, label)
+					} else if err := tt.Focus(tc.day); err != nil {
+						t.Fatal(err)
+					}
+					if !tt.HasExactText(tc.title) || !tt.Focused(tc.day) || !draft().Equal(initial) {
+						t.Fatalf("expected %q with focus on %q and draft %v, got %v", tc.title, tc.day, initial, draft())
+					}
+					tt.Key(0, ui.KeyUp)
+					tt.Key(0, ui.KeyUp)
+					if !draft().Equal(past) || !d.Moment.Peek().Equal(initial) {
+						t.Fatalf("expected past draft only, got draft %v and value %v", draft(), d.Moment.Peek())
+					}
+					clickNodeCenter(t, tt, ui.RoleButton, action)
+					if action == cancel {
+						checkCommitted(initial)
+					} else {
+						checkCommitted(past)
+					}
+				}
+			})
+		}
+	}
+}

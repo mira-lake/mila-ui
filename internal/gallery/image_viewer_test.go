@@ -91,6 +91,13 @@ func TestImageViewerGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 				if s.ImageViewers.Forms[0].Viewer.IsOpen() || mediaFramePending(tt) {
 					t.Fatalf("locale=%s Escape did not cleanly close and settle viewer", locale)
 				}
+				want := "Last inspected: " + title + " · Opened 1× · Pinned 1×"
+				if locale == "zh-Hans" {
+					want = "最近查看：" + title + " · 已展开 1 次 · 工具栏标记 1 次"
+				}
+				if _, ok := tt.AccessByRole(ui.RoleStatus, want); !ok {
+					t.Fatalf("missing pin receipt %q", want)
+				}
 			}
 
 			detail := s.imageViewerSections(index)
@@ -191,7 +198,7 @@ func TestImageViewerPinDuringHostUpdate(t *testing.T) {
 				req := d.Viewer.Open(item)
 				label := imageViewerCopy("en", "PinAction")
 				tt := releaseGalleryViewerAction(t, label, timing == "after-two-frames", d.pinAction, func(actions func()) {
-					renderImageViewerStage(0, &d, "standard", actions)
+					renderImageViewerStage(0, &d, "standard", actions, false)
 				}, func() {
 					switch change {
 					case "apply":
@@ -255,8 +262,8 @@ func TestImageViewerLiveSpecimenAndCaption(t *testing.T) {
 	defer d.Viewer.Dismiss()
 	tt := newGalleryTester(t, func() {
 		ui.Column().Style(style.Width(style.Fill)).Children(func() {
-			renderImageViewerStage(1, &d, "bounds", nil)
-			d.feedback()
+			renderImageViewerStage(1, &d, "bounds", nil, false)
+			d.feedback(false)
 		})
 	}, 920, 720, ui.TesterOptions{ReduceMotion: true})
 	tt.SetLocale("en")
@@ -276,7 +283,7 @@ func TestImageViewerLiveSpecimenAndCaption(t *testing.T) {
 		if d.Viewer.Current().Origin != item.Origin {
 			t.Fatalf("opened %v instead of %v", d.Viewer.Current().Origin, item.Origin)
 		}
-		receipt := imageViewerCopy("en", "FeedbackStats", map[string]any{"target": item.Origin.Item, "opens": n + 1, "actions": 0})
+		receipt := imageViewerCopy("en", "FeedbackOpens", map[string]any{"target": item.Title, "opens": n + 1})
 		if !tt.HasText(receipt) {
 			t.Fatalf("missing viewer receipt %q", receipt)
 		}
@@ -424,7 +431,7 @@ func TestImageViewerCompactSpecimenActualSizeAndAccessibility(t *testing.T) {
 			tt := newGalleryTester(t, func() {
 				theme.AdoptAppearance(app)
 				ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.Padding(16)).Disabled(disabled).Children(func() {
-					renderImageViewerStage(1, &d, "bounds", nil)
+					renderImageViewerStage(1, &d, "bounds", nil, false)
 				})
 			}, 760, 720, ui.TesterOptions{ReduceMotion: true})
 			tt.SetLocale("en")

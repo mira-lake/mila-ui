@@ -36,13 +36,13 @@ func (f *annotationFamily) owner(i int, preview, module bool, language string) *
 }
 
 type annotationDemo struct {
-	Index    int
-	Language string
-	Embedded bool
-	Notes    annotation.State
-	Document *ui.Signal[*annotation.Document]
-	Next     *annotation.Document
-	Receipt  *ui.Signal[string]
+	Index          int
+	Language       string
+	Embedded       bool
+	Notes          annotation.State
+	Document       *ui.Signal[*annotation.Document]
+	Next           *annotation.Document
+	SubmittedCount *ui.Signal[int] // -1 before submission, 0 for overall feedback alone.
 }
 
 func (d *annotationDemo) reset() {
@@ -64,10 +64,10 @@ func (d *annotationDemo) reset() {
 	d.Notes.Reset(doc)
 	if d.Document == nil {
 		d.Document = ui.NewSignal(doc)
-		d.Receipt = ui.NewSignal("")
+		d.SubmittedCount = ui.NewSignal(-1)
 	} else {
 		d.Document.Set(doc)
-		d.Receipt.Set("")
+		d.SubmittedCount.Set(-1)
 	}
 	rangeFor := func(id string, from, to int) annotation.Range {
 		return annotation.Range{Start: annotation.Position{Paragraph: id, Offset: from}, End: annotation.Position{Paragraph: id, Offset: to}}
@@ -144,7 +144,7 @@ func renderAnnotation(d *annotationDemo, preview bool) {
 			renderDoc()
 		}
 		annotation.Review(&d.Notes, d.Document.Get, annotation.ReviewOptions{OnSubmit: func(feedback annotation.Feedback) {
-			d.Receipt.Set(galleryText(c.Locale(), "annotationCollected", map[string]any{"count": len(feedback.Notes)}))
+			d.SubmittedCount.Set(len(feedback.Notes))
 		}})
 	})
 }
@@ -167,7 +167,12 @@ func (s *State) annotationSections(i int) documentDetail {
 				})
 			},
 			Feedback: func() {
-				ui.Show(textDiffers(d.Receipt, ""), func() { ui.Text(d.Receipt).Role(ui.RoleStatus) })
+				c := ui.Current()
+				ui.Show(func() bool { return d.SubmittedCount.Get() >= 0 }, func() {
+					ui.Text(func() string {
+						return galleryText(c.Locale(), "annotationCollected", map[string]any{"count": d.SubmittedCount.Get()})
+					}).Role(ui.RoleStatus)
+				})
 			},
 		}},
 		Code: compiledExample(annotationCodes[i]),
