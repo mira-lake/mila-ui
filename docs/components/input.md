@@ -328,6 +328,14 @@ Canceling the gesture ends the scrub without entering text editing. A host
 write supersedes a draft or scrub. Remounting with `ui.DynamicOn` to switch
 signals ends the previous interaction cleanly.
 
+## Auto-value click-to-edit (`numberinput.AutoValue`)
+
+`numberinput.AutoValue` binds a `*ui.Signal[string]` where `""` renders the
+automatic display (`AutoValueOptions.AutoValue` and optional `BadgeLabel`) and
+clicking or pressing Enter/Space switches in-place to a focused editor seeded
+with `SeedText`. Set `AutoValueOptions.Monospace: true` to render both the
+display and editor in the theme's monospace font (zero uses the body font).
+
 ## Presentation and scope
 
 Text/combined inputs fill a realistically bounded example width and shrink with
