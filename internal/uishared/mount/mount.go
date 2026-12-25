@@ -68,6 +68,14 @@ func getOrCreateWindowOwnersLocked(c *ui.Context, wp weak.Pointer[ui.Context]) *
 	return wo
 }
 
+// ObserveInput adds a passive input listener to el for the current UI scope.
+// Each registration receives events once, in registration order, and is
+// removed independently on cleanup. Use ObserveInput for all listeners on
+// the same element because ui.Element.ObserveInput replaces the single slot.
+func ObserveInput(el ui.Element, fn func(ui.InputEvent)) {
+	observeInputForHost(ui.Current(), el, ui.Element{}, fn)
+}
+
 func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.InputEvent)) {
 	if c == nil || !el.Valid() || fn == nil {
 		return

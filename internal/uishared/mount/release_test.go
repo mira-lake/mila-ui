@@ -193,3 +193,37 @@ func TestReleaseObserverSurvivesFirstOwner(t *testing.T) {
 		t.Fatalf("release counts = (%d, %d), clicks = %d", first, second, clicks)
 	}
 }
+
+func TestObserveInputFollowsEachScope(t *testing.T) {
+	show := ui.NewSignal(true)
+	var button ui.Element
+	var calls string
+	var releases, clicks int
+	tt := newTester(t, func() {
+		button = ui.ButtonBase().Style(s.Size(60, 28))
+		listen := func(name string) {
+			ObserveInput(button, func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerDown {
+					calls += name
+				}
+			})
+		}
+		ui.Show(show, func() { listen("a") })
+		listen("b")
+		ObserveRelease(button, func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerUp {
+				releases++
+			}
+		})
+		BindGuardedClick(button, nil, func() { clicks++ })
+	})
+	for i, want := range []string{"ab", "b", "ba", "b"} {
+		show.Set(i%2 == 0)
+		tt.Frame()
+		calls = ""
+		tt.ClickAt(button.Bounds().Center())
+		if calls != want || releases != i+1 || clicks != i+1 {
+			t.Fatalf("click %d: listeners %q, releases %d, clicks %d, want %q, %d, %d", i+1, calls, releases, clicks, want, i+1, i+1)
+		}
+	}
+}
