@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 func TestPieStateGeometryMotionAndHitTest(t *testing.T) {
@@ -352,7 +354,7 @@ func TestSparklineStateGeomMotionBarsAndReadout(t *testing.T) {
 	m.SyncCursor(t0, 120*time.Millisecond, 0, false)
 	m.SyncCursor(t0.Add(50*time.Millisecond), 120*time.Millisecond, 2, false)
 	cx, cy := m.CursorPosition(2, 1, 0.5)
-	if !IsFinite(float64(cx)) || !IsFinite(float64(cy)) {
+	if !kernelbase.IsFinite64(float64(cx)) || !kernelbase.IsFinite64(float64(cy)) {
 		t.Fatalf("CursorPosition invalid: %g, %g", cx, cy)
 	}
 	m.SyncCursor(t0, 120*time.Millisecond, -1, false)
@@ -559,10 +561,7 @@ func TestInteractionStateMachinesExhaustive(t *testing.T) {
 }
 
 func TestInteractionStateMachines(t *testing.T) {
-	// PlotPointer & PointerMoved.
-	if !PointerMoved(1, 0, 0, 0, 0) || PointerMoved(1, 0, 1, 0, 0) {
-		t.Fatal("PointerMoved tolerance=0 mismatch")
-	}
+	// PlotPointer.
 	var ptr PlotPointer
 	if !ptr.Rebind("owner1") || ptr.Rebind("owner1") {
 		t.Fatal("Rebind mismatch")
@@ -761,5 +760,151 @@ func TestHotPathsZeroAllocations(t *testing.T) {
 		})
 	}); n != 0 {
 		t.Errorf("StepTrendSelection allocated %g times", n)
+	}
+}
+
+func TestSparklineResampleGridBoundedOnLiveGrowth(t *testing.T) {
+	var state SparklineState
+	var geom SparklineGeomCache
+	var motion SparklineMotionState
+
+	state.EnsureReady()
+	const duration = 240 * time.Millisecond
+	baseTime := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	pts := make([]SparklinePoint, 0, 120)
+	for i := range 2 {
+		pts = append(pts, SparklinePoint{ID: fmt.Sprintf("p%d", i), Value: math.Sin(float64(i)) * 10})
+	}
+	if _, err := state.Replace(pts); err != nil {
+		t.Fatal(err)
+	}
+	xs, y, base, _ := geom.Compute(&state, SparklineLine, false, Range{}, false)
+	motion.Prepare(baseTime, duration, &state, xs, y, base, SparklineLine, CurveMonotone, false)
+	motion.PaintedAt = baseTime
+
+	for n := 3; n <= 120; n++ {
+		now := baseTime.Add(time.Duration(n-2) * 50 * time.Millisecond)
+		pts = append(pts, SparklinePoint{ID: fmt.Sprintf("p%d", n-1), Value: math.Sin(float64(n)) * 10})
+		if _, err := state.Replace(pts); err != nil {
+			t.Fatal(err)
+		}
+		xs, y, base, _ = geom.Compute(&state, SparklineLine, false, Range{}, false)
+		motion.Prepare(now, duration, &state, xs, y, base, SparklineLine, CurveMonotone, false)
+		dq := EaseOutCubic(motion.Started, now.Add(16*time.Millisecond), duration)
+		motion.SampleResampled(dq)
+		motion.PaintedAt = now.Add(16 * time.Millisecond)
+
+		if n == 10 || n == 30 || n == 60 || n == 120 {
+			t.Logf("n=%3d points -> Mode=%d len(GridXs)=%d cap(GridXs)=%d len(Samples.Xs)=%d",
+				n, motion.Mode, len(motion.GridXs), cap(motion.GridXs), len(motion.Samples.Xs))
+		}
+	}
+
+	const maxGrid = 49 + 120
+	if len(motion.GridXs) > maxGrid {
+		t.Fatalf("live growing sparkline accumulated %d resample vertices for 120 points (want <= %d)", len(motion.GridXs), maxGrid)
+	}
+}
+
+func TestSparklineResampleBuffersShrinkOnDownsizeAndModeExit(t *testing.T) {
+	makePts := func(n int, prefix string) []SparklinePoint {
+		pts := make([]SparklinePoint, n)
+		for i := range n {
+			pts[i] = SparklinePoint{ID: fmt.Sprintf("%s-%d", prefix, i), Value: math.Sin(float64(i)) * 10}
+		}
+		return pts
+	}
+	const duration = 240 * time.Millisecond
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	growOversized := func() (SparklineState, SparklineGeomCache, SparklineMotionState, time.Time) {
+		var st SparklineState
+		var geom SparklineGeomCache
+		var m SparklineMotionState
+		st.EnsureReady()
+
+		step := func(pts []SparklinePoint, now time.Time) {
+			if _, err := st.Replace(pts); err != nil {
+				t.Fatal(err)
+			}
+			xs, y, base, _ := geom.Compute(&st, SparklineLine, false, Range{}, false)
+			m.Prepare(now, duration, &st, xs, y, base, SparklineLine, CurveMonotone, false)
+			if m.Mode == SparklineMorphResample {
+				m.SampleResampled(0.5)
+			}
+			m.PaintedAt = now.Add(16 * time.Millisecond)
+		}
+		// 600 -> 601 -> 602 within duration pushes Grid*, previous, and Samples caps above 512.
+		step(makePts(600, "a"), t0)
+		step(makePts(601, "a"), t0.Add(50*time.Millisecond))
+		step(makePts(602, "a"), t0.Add(100*time.Millisecond))
+		if cap(m.GridXs) <= maxRetainedSparklineGridCap ||
+			cap(m.previous.Xs) <= maxRetainedSparklineGridCap ||
+			cap(m.Samples.Xs) <= maxRetainedSparklineGridCap {
+			t.Fatalf("setup failed to grow caps > %d: grid=%d prev=%d samples=%d",
+				maxRetainedSparklineGridCap, cap(m.GridXs), cap(m.previous.Xs), cap(m.Samples.Xs))
+		}
+		return st, geom, m, t0.Add(150 * time.Millisecond)
+	}
+
+	// Case 1: Large -> small while staying in SparklineMorphResample must shrink Grid*, previous, and Samples.
+	st1, geom1, m1, t1 := growOversized()
+	if _, err := st1.Replace(makePts(8, "s")); err != nil {
+		t.Fatal(err)
+	}
+	xs, y, base, _ := geom1.Compute(&st1, SparklineLine, false, Range{}, false)
+	m1.Prepare(t1, duration, &st1, xs, y, base, SparklineLine, CurveMonotone, false)
+	if m1.Mode != SparklineMorphResample {
+		t.Fatalf("expected SparklineMorphResample on large->small line morph, got %d", m1.Mode)
+	}
+	m1.SampleResampled(0.5)
+	if cap(m1.GridXs) > maxRetainedSparklineGridCap ||
+		cap(m1.GridFromY) > maxRetainedSparklineGridCap ||
+		cap(m1.GridToY) > maxRetainedSparklineGridCap ||
+		cap(m1.previous.Xs) > maxRetainedSparklineGridCap ||
+		cap(m1.Samples.Xs) > maxRetainedSparklineGridCap {
+		t.Fatalf("large->small kept oversized caps (>%d): grid=%d fromY=%d toY=%d prev=%d samples=%d",
+			maxRetainedSparklineGridCap, cap(m1.GridXs), cap(m1.GridFromY), cap(m1.GridToY), cap(m1.previous.Xs), cap(m1.Samples.Xs))
+	}
+
+	// Case 2: Exiting SparklineMorphResample (switching to small bar series) must release Grid*, previous, and Samples.
+	st2, geom2, m2, t2 := growOversized()
+	if _, err := st2.Replace(makePts(10, "b")); err != nil {
+		t.Fatal(err)
+	}
+	xs, y, base, _ = geom2.Compute(&st2, SparklineBar, true, Range{}, false)
+	m2.Prepare(t2, duration, &st2, xs, y, base, SparklineBar, CurveMonotone, false)
+	if m2.Mode == SparklineMorphResample {
+		t.Fatal("expected bar mode to exit SparklineMorphResample")
+	}
+	if cap(m2.GridXs) > maxRetainedSparklineGridCap ||
+		cap(m2.GridFromY) > maxRetainedSparklineGridCap ||
+		cap(m2.previous.Xs) > maxRetainedSparklineGridCap ||
+		cap(m2.Samples.Xs) > maxRetainedSparklineGridCap {
+		t.Fatalf("exiting resample kept oversized caps (>%d): grid=%d fromY=%d prev=%d samples=%d",
+			maxRetainedSparklineGridCap, cap(m2.GridXs), cap(m2.GridFromY), cap(m2.previous.Xs), cap(m2.Samples.Xs))
+	}
+}
+
+func TestStepPieSelectionDoesNotReannounceAtBoundary(t *testing.T) {
+	ids := []string{"p0", "p1", "p2"}
+	var ptr PlotPointer
+	for _, tc := range []struct {
+		start string
+		key   KeyAction
+	}{
+		{"p0", KeyPrev},
+		{"p0", KeyHome},
+		{"p2", KeyNext},
+		{"p2", KeyEnd},
+	} {
+		res := StepPieSelection(&ptr, tc.start, ids, func(string) bool { return true }, nil, PieSelectInput{
+			Interactive: true,
+			Key:         tc.key,
+		})
+		if res.Inspected != tc.start || res.Announce {
+			t.Fatalf("boundary StepPieSelection(%q, %v) = %+v, want unchanged with Announce=false", tc.start, tc.key, res)
+		}
 	}
 }

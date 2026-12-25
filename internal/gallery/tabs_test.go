@@ -313,7 +313,7 @@ func TestTabsGalleryEditorFocusDoesNotFollowHistory(t *testing.T) {
 	if !tt.Focused("Page notes") {
 		t.Fatal("source editor was not focused")
 	}
-	s.RestoreBrowserHistory("#components/Tabs-03")
+	s.RestoreBrowserLocation("#components/Tabs-03")
 	tt.Frame()
 	tt.Type("next")
 	if tt.Focused("Page notes") || (*s.Tabs.Forms[2].Pages.Peek())[0].Draft.Peek() != "" {

@@ -133,7 +133,11 @@ demo click, not a document write.
 The typography defaults are defined in [theme.go](../../ui/theme/theme.go) and
 [typography.go](../../ui/theme/typography.go). Caption, body, section and title default to 12, 14, 18 and 28 DIP.
 For continuous reading, use `tok.Typography.ReadingSize` (16 DIP by default).
-Set `TypographyOptions.ReadingSize` to customize it.
+Set `TypographyOptions.ReadingSize` to customize it, `TypographyOptions.BaseSize`
+for the interface body size (clamped to `[BaseSizeMin, BaseSizeMax]`),
+`TypographyOptions.MonoFont` for code and tabular monospace text (defaults to
+`DefaultMonoFont`), and `TypographyOptions.ReadingFont` for continuous reading
+prose.
 
 | Text role | Size | Line-height multiplier | Purpose |
 | --- | --- | --- | --- |
@@ -210,7 +214,9 @@ contrast and reduced transparency. For a precomputed appearance, pass
 Use `theme.WithAppearance(appearance, build)` for a local preview; both
 `AdoptAppearance` and `WithAppearance` merge live window `HighContrast` and
 `ReduceTransparency` preferences into the resolved tokens without mutating the
-source `*theme.Appearance`.
+source `*theme.Appearance`. Set `AppearanceOptions.HighContrastDiff: true` to
+enable higher-contrast added, deleted, and modified diff colors independently of
+`HighContrast`.
 Floating components read the current scope. Light and dark panels support
 `theme.PanelSolid` and `theme.PanelTranslucent`; OLED panels use opaque black.
 

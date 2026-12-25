@@ -103,11 +103,6 @@ func (s *AutoValueState) EditorGen() uint64 { return s.editorGen }
 // SetWasEditorFocused records whether the editor was focused on this build.
 func (s *AutoValueState) SetWasEditorFocused(focused bool) { s.wasEditorFocused = focused }
 
-// blurPending reports whether the active editor just lost focus without Escape.
-func (s *AutoValueState) blurPending(escapePressed, focused bool) bool {
-	return !escapePressed && s.wasEditorFocused && !focused && s.editing
-}
-
 // TakePendingFocusEditor consumes a pending editor focus request and returns
 // the end-of-draft rune caret offset so seeded text opens with no selection.
 func (s *AutoValueState) TakePendingFocusEditor() (caret int, ok bool) {

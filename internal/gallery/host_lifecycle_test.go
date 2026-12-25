@@ -12,10 +12,14 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
@@ -610,4 +614,97 @@ func TestPartialAddCandidatesReleasesOnlyRejectedThumbnails(t *testing.T) {
 		assertThumbnailRedrawDecodes(t, shared, 0)
 		assertThumbnailRedrawDecodes(t, rejected, 1)
 	})
+}
+
+func TestStateCloseResetsActiveUndoTimersReadersAndOverlays(t *testing.T) {
+	s := New()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/button-undo-text")
+	tt := newGalleryTester(t, s.View, 1280, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	btn, ok := tt.AccessByRole(ui.RoleButton, galleryText("en", "undoArchive"))
+	if !ok {
+		t.Fatal("missing undo archive button")
+	}
+	tt.ClickAt(btn.Bounds.Center())
+	tt.Frame()
+	undoDemo := s.ButtonFamily.Examples["button-undo-text"]
+	if undoDemo.Undo.Phase() != undobutton.Pending {
+		t.Fatalf("undo button phase before Close = %v, want Pending", undoDemo.Undo.Phase())
+	}
+
+	sr := s.SearchResults.demo(false)
+	sr.Palette.Open = ui.NewSignal(true)
+	srPaletteOpen := sr.Palette.Open
+	s.CommandPalettes.Form.init()
+	s.CommandPalettes.Form.open()
+	s.Browser.Palette.Open.Set(true)
+	s.Browser.AppearanceDrawerOpen = true
+	s.drawerChanged()
+	s.AITodo.popup.Open = ui.NewSignal(true)
+	aiTodoOpen := s.AITodo.popup.Open
+	pn := projectNavigationExample(&s.projectNavigation.detail)
+	pnUndo := &undobutton.State{}
+	pnMenu := &menu.ActionMenuState{}
+	pn.Archives["row-1"] = pnUndo
+	pn.RowMenus["row-1"] = pnMenu
+	_ = s.MarkdownReaders.form(0, false)
+	_ = s.contentsDemo()
+	s.toolCall.replay = map[string]*sessionRowState{"sample": {}}
+	s.toolCall.groups = map[string]*card.ToolGroupState{"sample": {}}
+	s.toolCall.history[0].blocks = map[string]*codeblock.State{"h0": {}}
+	s.toolCall.initial.reader.blocks = map[string]*codeblock.State{"init": {}}
+	s.toolCall.commandOutput.row.blocks = map[string]*codeblock.State{"cmd": {}}
+	s.toolCall.fileDrawer.openTarget(toolCallFileTarget{
+		Path:   "main.go",
+		Source: "package main\n",
+		Diff:   "+package main\n",
+	})
+	drawerOpen := s.toolCall.fileDrawer.open
+	s.toolCall.story.elapsed = 600
+	s.Close()
+
+	if undoDemo.Undo.Phase() != undobutton.Idle {
+		t.Fatalf("Close did not reset active undo button: phase=%v", undoDemo.Undo.Phase())
+	}
+	tt.Advance(2600 * time.Millisecond)
+	if undoDemo.Undo.Phase() != undobutton.Idle {
+		t.Fatalf("undo countdown fired after Close: phase=%v", undoDemo.Undo.Phase())
+	}
+	if s.SearchResults.Form != nil || srPaletteOpen.Peek() {
+		t.Fatalf("Close left SearchResults owner or palette open: form=%v open=%v", s.SearchResults.Form != nil, srPaletteOpen.Peek())
+	}
+	if s.CommandPalettes.Form.isOpen() {
+		t.Fatal("Close left CommandPalettes.Form open")
+	}
+	if s.Browser.Palette.Open.Peek() || s.Browser.AppearanceDrawerOpen {
+		t.Fatalf("Close left browser overlays open: palette=%v drawer=%v", s.Browser.Palette.Open.Peek(), s.Browser.AppearanceDrawerOpen)
+	}
+	if aiTodoOpen.Peek() {
+		t.Fatal("Close left AITodo popup open")
+	}
+	if s.projectNavigation.detail != nil {
+		t.Fatal("Close did not clear projectNavigation owner")
+	}
+	if s.MarkdownReaders.Forms[0] != nil {
+		t.Fatal("Close did not release MarkdownReaders owners")
+	}
+	if len(s.toolCall.replay) != 0 || len(s.toolCall.groups) != 0 {
+		t.Fatalf("Close did not clear toolCall state: replay=%d groups=%d", len(s.toolCall.replay), len(s.toolCall.groups))
+	}
+	if len(s.toolCall.history[0].blocks) != 0 || len(s.toolCall.initial.reader.blocks) != 0 || len(s.toolCall.commandOutput.row.blocks) != 0 {
+		t.Fatalf("Close retained embedded toolCall code blocks: history=%d initial=%d commandOutput=%d",
+			len(s.toolCall.history[0].blocks), len(s.toolCall.initial.reader.blocks), len(s.toolCall.commandOutput.row.blocks))
+	}
+	if drawerOpen.Peek() || s.toolCall.fileDrawer.target != nil || s.toolCall.fileDrawer.sourceCode != nil ||
+		s.toolCall.fileDrawer.diffCode != nil || s.toolCall.fileDrawer.scroll != nil {
+		t.Fatalf("Close retained toolCall fileDrawer resources: open=%v target=%v sourceCode=%v diffCode=%v scroll=%v",
+			drawerOpen.Peek(), s.toolCall.fileDrawer.target != nil, s.toolCall.fileDrawer.sourceCode != nil,
+			s.toolCall.fileDrawer.diffCode != nil, s.toolCall.fileDrawer.scroll != nil)
+	}
+	if s.toolCall.story.elapsed != 600 {
+		t.Fatalf("Close did not preserve frozen story.elapsed: got %d, want 600", s.toolCall.story.elapsed)
+	}
 }

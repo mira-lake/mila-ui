@@ -6,14 +6,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
-// IsValidWidth reports whether v is a strictly positive, finite DIP dimension.
-func IsValidWidth(v float32) bool {
-	return kernelbase.PosFinite32(v)
-}
-
 // CeilNonNegWidth returns ceil(v) for positive finite widths and 0 otherwise.
 func CeilNonNegWidth(v float32) float32 {
-	if !IsValidWidth(v) {
+	if !kernelbase.PosFinite32(v) {
 		return 0
 	}
 	c := float32(math.Ceil(float64(v)))
@@ -54,14 +49,14 @@ type ExpandablePlan struct {
 // eligibility, header minimum height, disclosure flags, and arrow placement.
 func PlanExpandable(in ExpandableInput) ExpandablePlan {
 	width := in.Width
-	if !in.Flat && in.HasExpanded && in.Expanded && IsValidWidth(in.ExpandedWidth) {
+	if !in.Flat && in.HasExpanded && in.Expanded && kernelbase.PosFinite32(in.ExpandedWidth) {
 		width = in.ExpandedWidth
 	}
-	applyWidth := IsValidWidth(width)
+	applyWidth := kernelbase.PosFinite32(width)
 	if !applyWidth {
 		width = 0
 	}
-	animateWidth := !in.Flat && IsValidWidth(in.Width) && IsValidWidth(in.ExpandedWidth) && in.ExpandedWidth != in.Width
+	animateWidth := !in.Flat && kernelbase.PosFinite32(in.Width) && kernelbase.PosFinite32(in.ExpandedWidth) && in.ExpandedWidth != in.Width
 	disclosable := in.HasExpanded && in.HasContent
 	closed := disclosable && !in.Expanded
 	height := float32(40)

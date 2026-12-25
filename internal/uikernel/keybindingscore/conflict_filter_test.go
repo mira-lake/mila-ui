@@ -301,3 +301,22 @@ func TestOverridesExportJSON(t *testing.T) {
 		t.Fatalf("FormatOverridesJSONFunc tricky differs from encoding/json:\ngot:\n%s\nwant:\n%s", gotTricky, string(wantTricky))
 	}
 }
+
+func TestMatchesCandidateZeroAlloc(t *testing.T) {
+	q, compactQ := NormalizeQuery("ctrl k")
+	qUni, compactUni := NormalizeQuery("导航")
+	if !MatchesCandidate("Ctrl+K", q, compactQ) || !MatchesCandidate("Open Ctrl K Palette", q, compactQ) || MatchesCandidate("Command Palette", q, compactQ) {
+		t.Fatal("MatchesCandidate behavior mismatch")
+	}
+	if !MatchesCandidate("快捷导航栏", qUni, compactUni) {
+		t.Fatal("MatchesCandidate Unicode mismatch")
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		_ = MatchesCandidate("Command Palette", q, compactQ)
+		_ = MatchesCandidate("Ctrl+K", q, compactQ)
+		_ = MatchesCandidate("Open Ctrl K Palette", q, compactQ)
+		_ = MatchesCandidate("快捷导航栏", qUni, compactUni)
+	}); allocs != 0 {
+		t.Fatalf("MatchesCandidate allocated %.1f times/op, want 0", allocs)
+	}
+}

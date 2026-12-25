@@ -438,3 +438,19 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		t.Fatalf("steady-state messagenavcore query/highlight allocated %.2f allocs/run, want 0", allocs)
 	}
 }
+
+func TestSourceTextZeroAlloc(t *testing.T) {
+	if got := SourceText("Primary Heading", "Detailed Notes Here", "notes"); got != "Detailed Notes Here" {
+		t.Fatalf("SourceText detail hit = %q", got)
+	}
+	if got := SourceText("Primary Heading", "Detailed Notes Here", "heading"); got != "Primary Heading" {
+		t.Fatalf("SourceText label hit = %q", got)
+	}
+	allocs := testing.AllocsPerRun(100, func() {
+		_ = SourceText("Primary Heading", "Detailed Notes Here", "notes")
+		_ = SourceText("Primary Heading", "Detailed Notes Here", "heading")
+	})
+	if allocs != 0 {
+		t.Fatalf("SourceText allocated %.1f times/op, want 0", allocs)
+	}
+}

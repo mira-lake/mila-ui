@@ -241,6 +241,7 @@ func (c *ExecutionCatalog) SyncProviders(count int, idAt func(int) string) {
 		return
 	}
 	if count <= 0 || idAt == nil {
+		clear(c.providerIDs[:cap(c.providerIDs)])
 		c.providerIDs = c.providerIDs[:0]
 		clear(c.providerIndex)
 		return
@@ -257,6 +258,7 @@ func (c *ExecutionCatalog) SyncProviders(count int, idAt func(int) string) {
 	if same {
 		return
 	}
+	clear(c.providerIDs[:cap(c.providerIDs)])
 	c.providerIDs = c.providerIDs[:0]
 	if c.providerIndex == nil {
 		c.providerIndex = make(map[string]int, count)
@@ -558,6 +560,9 @@ func (rows ExecutionRows) Step(modelAt func(int) ExecutionModelView, from string
 				break
 			}
 		}
+	}
+	if current < 0 && delta < 0 {
+		current = 0
 	}
 	for range rows.count {
 		current = ((current+delta)%rows.count + rows.count) % rows.count

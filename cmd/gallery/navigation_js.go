@@ -16,9 +16,6 @@ func configureNavigation(s *gallery.State, update func(func())) func() {
 	if hash != "" {
 		s.RestoreBrowserLocation(hash)
 	}
-	// Mark gallery-owned entries so in-app traversal retains disclosure. A fresh
-	// hash link has no matching marker and reveals its destination when opened.
-	history.Call("replaceState", hash, "")
 	s.ConfigureBrowserNavigation(func(fragment string, replace bool) {
 		if hash == fragment {
 			return
@@ -36,13 +33,7 @@ func configureNavigation(s *gallery.State, update func(func())) func() {
 			return nil
 		}
 		hash = fragment
-		state := history.Get("state")
-		if state.Type() == js.TypeString && state.String() == fragment {
-			update(func() { s.RestoreBrowserHistory(fragment) })
-		} else {
-			history.Call("replaceState", fragment, "")
-			update(func() { s.RestoreBrowserLocation(fragment) })
-		}
+		update(func() { s.RestoreBrowserLocation(fragment) })
 		return nil
 	})
 	window.Call("addEventListener", "popstate", onHistory)

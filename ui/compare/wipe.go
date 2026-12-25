@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -50,7 +51,7 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 	duration := o.Duration
 
 	root := ui.Box().Style(compareRootBase)
-	if r := comparecore.SanitizeRadius(o.Radius); r > 0 {
+	if r := kernelbase.ClampNonNeg32(o.Radius); r > 0 {
 		root.Style(s.Radius(r))
 	}
 

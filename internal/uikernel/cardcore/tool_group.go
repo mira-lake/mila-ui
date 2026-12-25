@@ -378,7 +378,7 @@ func GroupRailRect(x, y, w, h float32, contained, compact, rtl bool) (rx, ry, rw
 		return 0, 0, 0, 0, false
 	}
 	rh = h - topPad - bottomPad
-	if !kernelbase.IsFinite32(rx) || !kernelbase.IsFinite32(y+topPad) || !IsValidWidth(rh) {
+	if !kernelbase.IsFinite32(rx) || !kernelbase.IsFinite32(y+topPad) || !kernelbase.PosFinite32(rh) {
 		return 0, 0, 0, 0, false
 	}
 	return rx, y + topPad, 1, rh, true

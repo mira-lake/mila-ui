@@ -449,3 +449,38 @@ func TestRailDimensionsMetricsDrawRectAndPreviewGeometry(t *testing.T) {
 		t.Fatalf("PreviewGeometry narrow = (%v, %v, %v)", pw, ph, beside)
 	}
 }
+
+func TestStepPreviewClampsBackwardClockJump(t *testing.T) {
+	t0 := time.Unix(2000, 0)
+	e := Entry{ID: "t1", Label: "Turn 1", Round: 1}
+
+	var s State
+	s.HoveredID = e.ID
+	s.HoverSince = t0
+	dec := s.StepPreview(PreviewInput{
+		Now:        t0.Add(-5 * time.Second),
+		HasHover:   true,
+		HoverEntry: e,
+		OpenDelay:  200 * time.Millisecond,
+		CloseDelay: 150 * time.Millisecond,
+		WarmWindow: 400 * time.Millisecond,
+	})
+	if dec.Wait > 200*time.Millisecond {
+		t.Fatalf("backward clock jump inflated hover OpenDelay wait to %v (want <= 200ms)", dec.Wait)
+	}
+
+	s.PreviewShowing = true
+	s.PreviewEntry = e
+	s.LeaveGraceSince = t0
+	dec = s.StepPreview(PreviewInput{
+		Now:        t0.Add(-5 * time.Second),
+		HasGrace:   true,
+		GraceEntry: e,
+		OpenDelay:  200 * time.Millisecond,
+		CloseDelay: 150 * time.Millisecond,
+		WarmWindow: 400 * time.Millisecond,
+	})
+	if dec.Wait > 150*time.Millisecond {
+		t.Fatalf("backward clock jump inflated grace CloseDelay wait to %v (want <= 150ms)", dec.Wait)
+	}
+}

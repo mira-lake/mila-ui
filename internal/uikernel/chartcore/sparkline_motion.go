@@ -25,6 +25,25 @@ func (s *SparklineSamples) Resize(n int) {
 	}
 }
 
+func (s *SparklineSamples) shrinkOversized(need, limit int) {
+	if need > limit {
+		return
+	}
+	if cap(s.Xs) > limit {
+		s.Xs = nil
+	}
+	if cap(s.Ys) > limit {
+		s.Ys = nil
+	}
+	if cap(s.Lows) > limit {
+		s.Lows = nil
+	}
+	if cap(s.Wide) > limit {
+		clear(s.Wide[:cap(s.Wide)])
+		s.Wide = nil
+	}
+}
+
 // Set writes one projected sample into index i, allocating Wide storage only when needed.
 func (s *SparklineSamples) Set(i int, point TrendPaintPoint) {
 	s.Xs[i], s.Ys[i], s.Lows[i] = point.X, point.Y, point.Base
@@ -275,9 +294,37 @@ func (m *SparklineMotionState) snapshotLiveLine(dq float32) Curve {
 	}
 }
 
-func (m *SparklineMotionState) buildResampleGrid(prevCurve, nextCurve Curve, nextBase float32) {
+const maxRetainedSparklineGridCap = 512
+
+func shrinkOversizedFloat32(s []float32, keepLen, limit int) []float32 {
+	if keepLen > limit || cap(s) <= limit {
+		return s
+	}
+	if keepLen <= 0 {
+		return nil
+	}
+	return append(make([]float32, 0, keepLen), s[:keepLen]...)
+}
+
+func (m *SparklineMotionState) trimOversizedBuffers(gridNeed, sampleNeed int) {
+	m.GridXs = shrinkOversizedFloat32(m.GridXs, gridNeed, maxRetainedSparklineGridCap)
+	m.GridFromY = shrinkOversizedFloat32(m.GridFromY, gridNeed, maxRetainedSparklineGridCap)
+	m.GridFromLow = shrinkOversizedFloat32(m.GridFromLow, gridNeed, maxRetainedSparklineGridCap)
+	m.GridToY = shrinkOversizedFloat32(m.GridToY, gridNeed, maxRetainedSparklineGridCap)
+	m.GridToLow = shrinkOversizedFloat32(m.GridToLow, gridNeed, maxRetainedSparklineGridCap)
+	if sampleNeed <= maxRetainedSparklineGridCap && cap(m.slopes) > maxRetainedSparklineGridCap {
+		m.slopes = nil
+	}
+	m.previous.shrinkOversized(sampleNeed, maxRetainedSparklineGridCap)
+	m.Samples.shrinkOversized(sampleNeed, maxRetainedSparklineGridCap)
+}
+
+func (m *SparklineMotionState) buildResampleGrid(prevCurve, nextCurve Curve, nextBase float32, includePrevXs bool) {
 	const denseSamples = 49
-	capHint := denseSamples + 2*len(m.previous.Xs) + 2*len(m.Target.Xs)
+	capHint := denseSamples + 2*len(m.Target.Xs)
+	if includePrevXs {
+		capHint += 2 * len(m.previous.Xs)
+	}
 	grid := m.GridXs[:0]
 	if cap(grid) < capHint {
 		grid = make([]float32, 0, capHint)
@@ -285,15 +332,17 @@ func (m *SparklineMotionState) buildResampleGrid(prevCurve, nextCurve Curve, nex
 	for i := range denseSamples {
 		grid = append(grid, float32(i)/float32(denseSamples-1))
 	}
-	for i, x := range m.previous.Xs {
-		cx := Clamp01(x)
-		if prevCurve == CurveStepAfter && i > 0 {
-			grid = append(grid, max(0, cx-2e-4))
+	if includePrevXs {
+		for i, x := range m.previous.Xs {
+			cx := kernelbase.Clamp01(x)
+			if prevCurve == CurveStepAfter && i > 0 {
+				grid = append(grid, max(0, cx-2e-4))
+			}
+			grid = append(grid, cx)
 		}
-		grid = append(grid, cx)
 	}
 	for i, x := range m.Target.Xs {
-		cx := Clamp01(x)
+		cx := kernelbase.Clamp01(x)
 		if nextCurve == CurveStepAfter && i > 0 {
 			grid = append(grid, max(0, cx-2e-4))
 		}
@@ -360,6 +409,7 @@ func (m *SparklineMotionState) Prepare(
 
 		isFirst := m.Revision == 0
 		prevKind := m.Kind
+		prevMode := m.Mode
 		prevBase := base
 		if !isFirst {
 			prevBase = m.FromBase + (m.Base-m.FromBase)*dqPrev
@@ -474,13 +524,21 @@ func (m *SparklineMotionState) Prepare(
 				m.Mode = SparklineMorphPoints
 			} else if len(m.previous.Ys) >= 2 && n >= 2 && m.previous.CanResample() && m.Target.CanResample() {
 				m.Mode = SparklineMorphResample
-				m.buildResampleGrid(prevCurve, curve, base)
+				includePrevXs := prevMode != SparklineMorphResample || dqPrev >= 1
+				m.buildResampleGrid(prevCurve, curve, base, includePrevXs)
 			} else {
 				m.Mode = SparklineMorphCrossfade
 				m.Outgoing.CopyFrom(m.previous)
 				m.FadeCurve = prevCurve
 			}
 		}
+		gridNeed := 0
+		sampleNeed := n
+		if m.Mode == SparklineMorphResample {
+			gridNeed = len(m.GridXs)
+			sampleNeed = gridNeed
+		}
+		m.trimOversizedBuffers(gridNeed, sampleNeed)
 		clear(m.oldMap)
 	}
 	if reduced || len(xs) == 0 {

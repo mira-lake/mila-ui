@@ -1,6 +1,11 @@
 package keybindingscore
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // RowSlotKey uniquely identifies a per-row slot even when an item has an empty
 // or duplicate ID (which falls back to its slice index).
@@ -53,17 +58,97 @@ func NormalizeQuery(query string) (string, string) {
 	return q, compactQueryReplacer.Replace(q)
 }
 
+const stackMatchRuneLimit = 64
+
+// containsLowerRunes matches lowerNeedle inside candidate under unicode.ToLower
+// without heap allocations for queries up to stackMatchRuneLimit runes. When
+// skipCompact is true, spaces and "+" separators in candidate are skipped.
+func containsLowerRunes(candidate, lowerNeedle string, skipCompact bool) bool {
+	if lowerNeedle == "" {
+		return true
+	}
+	if candidate == "" {
+		return false
+	}
+	if !skipCompact {
+		if strings.Contains(candidate, lowerNeedle) {
+			return true
+		}
+		if kernelbase.IsASCII(candidate) && kernelbase.IsASCII(lowerNeedle) {
+			return kernelbase.ContainsLower(candidate, lowerNeedle)
+		}
+	}
+	var needle [stackMatchRuneLimit]rune
+	m := 0
+	for _, r := range lowerNeedle {
+		if m >= stackMatchRuneLimit {
+			low := strings.ToLower(candidate)
+			if skipCompact {
+				low = compactQueryReplacer.Replace(low)
+			}
+			return strings.Contains(low, lowerNeedle)
+		}
+		needle[m] = kernelbase.LowerRune(r)
+		m++
+	}
+	if m == 0 {
+		return true
+	}
+	if m == 1 {
+		target := needle[0]
+		for _, r := range candidate {
+			if skipCompact && (r == ' ' || r == '+') {
+				continue
+			}
+			if kernelbase.LowerRune(r) == target {
+				return true
+			}
+		}
+		return false
+	}
+	var lps [stackMatchRuneLimit]uint8
+	for i, length := 1, 0; i < m; {
+		if needle[i] == needle[length] {
+			length++
+			lps[i] = uint8(length)
+			i++
+		} else if length > 0 {
+			length = int(lps[length-1])
+		} else {
+			i++
+		}
+	}
+	j := 0
+	for i := 0; i < len(candidate); {
+		r, size := utf8.DecodeRuneInString(candidate[i:])
+		i += size
+		if skipCompact && (r == ' ' || r == '+') {
+			continue
+		}
+		lr := kernelbase.LowerRune(r)
+		for j > 0 && lr != needle[j] {
+			j = int(lps[j-1])
+		}
+		if lr == needle[j] {
+			j++
+			if j == m {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // MatchesCandidate reports whether candidate contains q directly or after
 // stripping spaces and "+" separators.
 func MatchesCandidate(candidate, q, compactQ string) bool {
 	if candidate == "" {
 		return false
 	}
-	low := strings.ToLower(candidate)
-	if strings.Contains(low, q) {
+	if containsLowerRunes(candidate, q, false) {
 		return true
 	}
-	return compactQ != "" && strings.Contains(compactQueryReplacer.Replace(low), compactQ)
+	return compactQ != "" && containsLowerRunes(candidate, compactQ, true)
 }
 
 // MatchesQueryNormalized matches item metadata, extra search terms, and chord

@@ -221,12 +221,12 @@ func TestSegmentedMenuClosesOnBrowserHistory(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleMenuItemRadio, shell); !ok || !d.MenuOpen.Peek() || d.MenuKind.Peek() != "shell" || d.Selected.Peek() != "terminal" {
 		t.Fatal("menu did not reopen with the selected choice")
 	}
-	s.RestoreBrowserHistory("#components/checkbox")
+	s.RestoreBrowserLocation("#components/checkbox")
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleMenuItemRadio, shell); ok || d.MenuOpen.Peek() || !tt.HasText(galleryText("zh-Hans", "checkUsage")) {
 		t.Fatal("menu remained over the next route")
 	}
-	s.RestoreBrowserHistory(route)
+	s.RestoreBrowserLocation(route)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleMenuItemRadio, shell); ok || d.MenuOpen.Peek() {
 		t.Fatal("history reopened the previous menu")

@@ -143,12 +143,6 @@ func (s *HunkBarState) Clear() {
 	s.ClearPending = false
 }
 
-// markPointerDown records a pointer press inside the diff view so an
-// unobserved sticky bar dismisses on the next frame.
-func (s *HunkBarState) markPointerDown() {
-	s.ClearPending = true
-}
-
 // Sync transitions the sticky hunk bar state for the current frame according
 // to feature enablement, document version/layout/editability stability, and
 // whether a native hunk action slot was observed this build.

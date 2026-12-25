@@ -196,9 +196,3 @@ func (c *StatsCache) Commit(oldVer, newVer uint64, editable bool, hunks []Hunk, 
 	c.Cached = true
 	c.Comparing = false
 }
-
-// shouldInvalidateToolbar reports whether toolbar navigation controls need a
-// follow-up frame because attachment, hunk count, or comparison status changed.
-func (c *StatsCache) shouldInvalidateToolbar(wasAttached bool, prevCount int, prevComparing bool) bool {
-	return (!wasAttached && (c.Count > 0 || c.Comparing)) || c.Count != prevCount || c.Comparing != prevComparing
-}

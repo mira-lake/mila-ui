@@ -1,6 +1,7 @@
 package menucore
 
 import (
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -598,6 +599,45 @@ func TestSearchScratchZeroesBackingSlotsAfterPopAndReset(t *testing.T) {
 	for i, step := range scratch.pathStack[:cap(scratch.pathStack)] {
 		if step != (PathStep{}) {
 			t.Fatalf("pathStack backing slot %d not zeroed on Reset: %+v", i, step)
+		}
+	}
+}
+
+func TestSearchScratchDropsOversizedTrackerAcrossSubmenuRealloc(t *testing.T) {
+	const (
+		preItems  = 17
+		postItems = 400
+		total     = preItems + 1 + postItems
+	)
+	buildLevel := func(prefix string, child []searchTestGroup) []searchTestGroup {
+		items := make([]searchTestEntry, 0, total)
+		for i := range preItems {
+			items = append(items, searchTestEntry{meta: SearchEntryMeta{ID: prefix + "-pre-" + strconv.Itoa(i), Label: "item"}})
+		}
+		items = append(items, searchTestEntry{
+			meta:     SearchEntryMeta{ID: prefix + "-sub", Label: "Sub", HasChildren: len(child) > 0},
+			children: child,
+		})
+		for i := range postItems {
+			items = append(items, searchTestEntry{meta: SearchEntryMeta{ID: prefix + "-post-" + strconv.Itoa(i), Label: "item"}})
+		}
+		return []searchTestGroup{{id: prefix + "-g", items: items}}
+	}
+
+	leaf := []searchTestGroup{{id: "leaf-g", items: []searchTestEntry{{meta: SearchEntryMeta{ID: "leaf-1", Label: "Leaf"}}}}}
+	mid := buildLevel("mid", leaf)
+	root := buildLevel("root", mid)
+
+	var scratch SearchScratch
+	if fg, _ := filterSearchTestTree(&scratch, root, "no-such-match"); len(fg) != 0 {
+		t.Fatalf("expected 0 hits, got %d", len(fg))
+	}
+	scratch.Reset()
+
+	for depth := range 2 {
+		ov := reflect.ValueOf(&scratch.itemTrackers[depth]).Elem().FieldByName("overflow")
+		if !ov.IsNil() {
+			t.Fatalf("depth %d oversized overflow map was not released by Reset", depth)
 		}
 	}
 }

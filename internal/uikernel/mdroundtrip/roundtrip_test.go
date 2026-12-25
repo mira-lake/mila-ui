@@ -109,7 +109,7 @@ func TestInspect(t *testing.T) {
 		if rep.CodeFenceCount != 1 {
 			t.Fatalf("CodeFenceCount = %d, want 1", rep.CodeFenceCount)
 		}
-		if rep.HasTables || rep.HasHTMLBlocks || rep.HasMermaid || rep.hasLossyBlocks() {
+		if rep.HasTables || rep.HasHTMLBlocks || rep.HasMermaid {
 			t.Fatalf("unexpected lossy flags inside code block: %+v", rep)
 		}
 	})
@@ -117,7 +117,7 @@ func TestInspect(t *testing.T) {
 	t.Run("real gfm table with outer pipes", func(t *testing.T) {
 		raw := "| Key | Status |\n| :--- | ---: |\n| build | ok |\n"
 		rep := Inspect(raw)
-		if !rep.HasTables || !rep.hasLossyBlocks() {
+		if !rep.HasTables {
 			t.Fatalf("expected HasTables: %+v", rep)
 		}
 	})
@@ -125,7 +125,7 @@ func TestInspect(t *testing.T) {
 	t.Run("real gfm table without outer pipes", func(t *testing.T) {
 		raw := "Key | Status\n--- | ---\nbuild | ok\n"
 		rep := Inspect(raw)
-		if !rep.HasTables || !rep.hasLossyBlocks() {
+		if !rep.HasTables {
 			t.Fatalf("expected HasTables without outer pipes: %+v", rep)
 		}
 	})
@@ -149,7 +149,7 @@ func TestInspect(t *testing.T) {
 	t.Run("mermaid fence", func(t *testing.T) {
 		raw := "```mermaid\ngraph TD\n  A --> B\n```\n"
 		rep := Inspect(raw)
-		if !rep.HasMermaid || rep.CodeFenceCount != 1 || !rep.hasLossyBlocks() {
+		if !rep.HasMermaid || rep.CodeFenceCount != 1 {
 			t.Fatalf("expected HasMermaid: %+v", rep)
 		}
 	})
@@ -169,7 +169,7 @@ func TestInspect(t *testing.T) {
 			"<![CDATA[raw]]>\n",
 		} {
 			rep := Inspect(sample)
-			if !rep.HasHTMLBlocks || !rep.hasLossyBlocks() {
+			if !rep.HasHTMLBlocks {
 				t.Fatalf("sample %q: expected HasHTMLBlocks, got %+v", sample, rep)
 			}
 		}
@@ -219,7 +219,7 @@ func TestInspect(t *testing.T) {
 			"# Heading\n    | A | B |\n    | --- | --- |\n",
 		} {
 			rep := Inspect(sample)
-			if rep.HasTables || rep.hasLossyBlocks() {
+			if rep.HasTables {
 				t.Fatalf("indented table triggered HasTables for %q: %+v", sample, rep)
 			}
 		}

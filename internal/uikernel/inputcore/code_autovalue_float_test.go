@@ -95,13 +95,15 @@ func TestCodeNormalizationDistributionAndIME(t *testing.T) {
 		if _, _, ok := q.Take(); ok {
 			t.Fatal("second Take should be empty")
 		}
-		// Clear discards pending paste without replay.
+		// Empty Take leaves queue clear without replay.
 		if !q.Queue("ab", 0, CodeOptions{Uppercase: true}) {
 			t.Fatal("expected paste queued")
 		}
-		q.clear()
+		if _, _, ok := q.Take(); !ok {
+			t.Fatal("Take did not return queued paste")
+		}
 		if _, _, ok := q.Take(); ok {
-			t.Fatal("Clear did not discard pending paste")
+			t.Fatal("Take did not discard pending paste")
 		}
 	})
 
@@ -238,10 +240,10 @@ func TestAutoValueStateLifecycle(t *testing.T) {
 	if next, ch, valid := st.ApplyDraftChange("", gen); !valid || !ch || next != "sa-fix" {
 		t.Fatalf("custom ApplyDraftChange = (%q, %v, %v)", next, ch, valid)
 	}
-	// BlurPending check.
+	// Focus tracking during edit.
 	st.SetWasEditorFocused(true)
-	if !st.blurPending(false, false) || st.blurPending(true, false) || st.blurPending(false, true) {
-		t.Fatal("BlurPending mismatch")
+	if !st.Editing() {
+		t.Fatal("expected editor active")
 	}
 	// CancelEdit restores original "" value.
 	if origin, ch, ok := st.CancelEdit("sa-fix", gen); !ok || !ch || origin != "" || st.Editing() || !st.TakePendingFocusDisplay() {

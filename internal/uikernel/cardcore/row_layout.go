@@ -3,6 +3,8 @@ package cardcore
 import (
 	"math"
 	"strconv"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -23,10 +25,10 @@ const (
 // element's committed layout width, falling back to the window width when
 // unavailable. Non-finite or non-positive widths resolve to 0.
 func ResolveAvailableWidth(boxW, windowW float32) float32 {
-	if IsValidWidth(boxW) {
+	if kernelbase.PosFinite32(boxW) {
 		return boxW
 	}
-	if IsValidWidth(windowW) {
+	if kernelbase.PosFinite32(windowW) {
 		return windowW
 	}
 	return 0
@@ -35,7 +37,7 @@ func ResolveAvailableWidth(boxW, windowW float32) float32 {
 // IsNarrowGroup reports whether a ToolGroup should use compact header padding
 // and tightened child indentation at availW.
 func IsNarrowGroup(availW float32) bool {
-	return IsValidWidth(availW) && availW < narrowGroupWidth
+	return kernelbase.PosFinite32(availW) && availW < narrowGroupWidth
 }
 
 // HasDiffStats reports whether at least one diff count is positive.
@@ -101,22 +103,22 @@ type RowPlanKey struct {
 }
 
 func normalizeRowPlanKey(k RowPlanKey) RowPlanKey {
-	if !IsValidWidth(k.AvailW) {
+	if !kernelbase.PosFinite32(k.AvailW) {
 		k.AvailW = 0
 	}
-	if !IsValidWidth(k.NameWidth) {
+	if !kernelbase.PosFinite32(k.NameWidth) {
 		k.NameWidth = 0
 	}
-	if !IsValidWidth(k.LabelSize) {
+	if !kernelbase.PosFinite32(k.LabelSize) {
 		k.LabelSize = 0
 	}
-	if !IsValidWidth(k.CaptionSize) {
+	if !kernelbase.PosFinite32(k.CaptionSize) {
 		k.CaptionSize = 0
 	}
-	if !IsValidWidth(k.MicroSize) {
+	if !kernelbase.PosFinite32(k.MicroSize) {
 		k.MicroSize = 0
 	}
-	if !k.HasHeaderMetadata || !IsValidWidth(k.MetadataWidth) {
+	if !k.HasHeaderMetadata || !kernelbase.PosFinite32(k.MetadataWidth) {
 		k.MetadataWidth = 0
 	}
 	if !k.ShowStatusPill {
@@ -252,7 +254,7 @@ func planNormalizedRowLayout(key RowPlanKey, measure func(TextSpan) float32) Row
 	// Mount the name slot when a title is present or when the caller explicitly
 	// supplied a positive NameWidth to keep sibling summaries column-aligned.
 	// Omit the empty slot consistently across planner and renderer otherwise.
-	hasExplicitNameWidth := IsValidWidth(key.NameWidth)
+	hasExplicitNameWidth := kernelbase.PosFinite32(key.NameWidth)
 	mountName := key.Name != "" || hasExplicitNameWidth
 	requestedNameW := key.NameWidth
 	if !hasExplicitNameWidth {

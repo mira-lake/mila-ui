@@ -499,3 +499,49 @@ func TestTableSkipEntranceForNewHosts(t *testing.T) {
 		}
 	}
 }
+
+func TestValueBarChainedDisabledStopsEntranceAndRatioUpdate(t *testing.T) {
+	disabled := ui.NewSignal(false)
+	value := ui.NewSignal(50.0)
+	text := ui.NewSignal("50")
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(200), s.Padding(8)).Children(func() {
+			table.ValueBarCell(value, table.ValueBarOptions{
+				Scale: func() float64 { return 100 },
+				Text:  text.Get,
+			}).Disabled(disabled)
+		})
+	}, testkit.WithSize(240, 80), testkit.WithMode(theme.AppearanceLight))
+
+	h.Advance(60 * time.Millisecond)
+	if !tableFrameActive(h) {
+		t.Fatal("expected initial entrance to animate")
+	}
+
+	disabled.Set(true)
+	h.SettleFrames(2)
+	if tableFrameActive(h) || h.Timers() != 0 {
+		t.Fatalf("chained Disabled(true) did not halt entrance: active=%v timers=%d", tableFrameActive(h), h.Timers())
+	}
+	before := h.Stats().Frames
+	h.Advance(time.Second)
+	if h.Stats().Frames != before {
+		t.Fatalf("disabled cell scheduled %d idle frames", h.Stats().Frames-before)
+	}
+
+	disabled.Set(false)
+	h.Frame()
+	value.Set(90)
+	text.Set("90")
+	h.Frame()
+	if !tableFrameActive(h) {
+		t.Fatal("re-enabled value update did not animate")
+	}
+	h.Advance(48 * time.Millisecond)
+	disabled.Set(true)
+	h.SettleFrames(2)
+	if tableFrameActive(h) || h.Timers() != 0 || !h.HasText("90") {
+		t.Fatalf("mid-update chained Disabled(true) failed to settle: active=%v timers=%d texts=%v",
+			tableFrameActive(h), h.Timers(), h.Texts())
+	}
+}

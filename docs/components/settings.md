@@ -154,7 +154,13 @@ page built directly on `ui/settings`.
   `RowOptions` and `StackedRowOptions` accept `Badge`/`BadgeTone` for provenance
   or scope metadata (for example workspace overrides or irreversible tags) and
   `Notice`/`NoticeTone` for inline validation errors, restart reminders, and
-  status cues.
+  status cues. `RowOptions.Leading`, `StackedRowOptions.Leading`,
+  `DisclosureRowOptions.Leading`, and `TintRowOptions.Leading` (`func()`)
+  optionally render a leading icon or visual beside the row title (nil omits the
+  slot); `RowOptions.MinLabelWidth` sets the minimum label column width in DIPs
+  (`<= 0` defaults to `190`, or `160` inside `Nested`), and
+  `StackedRowOptions.HeaderTrailing` (`func()`) adds trailing controls in the
+  stacked row header beside `Value`.
 - **Page header context slot**: `PageHeaderOptions.Context` renders static
   entity metadata beside the title; `ContextSlot` mounts an interactive switcher
   (such as an account or profile selector) beside the title while keeping
@@ -197,7 +203,8 @@ page built directly on `ui/settings`.
   linkage. Supports `SubNavHorizontal` (open pill-tab strip over a full-width
   baseline divider so narrow wrapped strips stay airy without an enclosing box),
   `SubNavVertical` (full-height hairline rail with leading active accent
-  capsule), and container-width `SubNavAuto` (default `720` DIP) inside a single
+  capsule; `SubNavOptions.RailWidth` sets the vertical rail width in DIPs, with
+  `<= 0` defaulting to `176`), and container-width `SubNavAuto` (default `720` DIP) inside a single
   container with a matched spring active pill underlay (respecting
   `theme.WithReducedMotion`, system reduced motion, and OLED Black pure-black stroke hierarchy) so crossing the breakpoint
   preserves tab focus and panel state. Give each `SubNavItem` a stable, unique,
@@ -224,7 +231,10 @@ page built directly on `ui/settings`.
   preference takes effect again when the viewport has enough space. Pass a
   dedicated caller-owned `ScrollState` per page identity when restoring scroll
   across page transitions; leaving `Scroll` nil allocates a per-mount
-  `ScrollState`.
+  `ScrollState`. `PinnedStageOptions.HeaderExtra` (`func()`) adds custom
+  header controls beside the pin toggle, `PinLabel` / `UnpinLabel` (`prop.Text`)
+  override the localized toggle labels, and `OnPinChange(pinned bool)` reports
+  user pin/unpin toggles.
 
 ## Automatic save and preference receipts
 

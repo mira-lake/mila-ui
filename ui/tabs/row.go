@@ -227,8 +227,9 @@ func (row *tabRowRuntime) attachDeckDivider(st *tabsState) {
 		sel := st.peekSelection()
 		rtl := st.dirReader.Peek() == ui.RightToLeft
 		rightRow := st.rowByID(items[rightIdx].ID)
-		leftDis := items[leftIdx].Disabled || st.isDisabledPeek()
-		rightDis := items[rightIdx].Disabled || st.isDisabledPeek()
+		stripDis := p.Disabled()
+		leftDis := items[leftIdx].Disabled || stripDis
+		rightDis := items[rightIdx].Disabled || stripDis
 		leftHov := row.tabHovered || row.shellHovered
 		rightHov := rightRow != nil && (rightRow.tabHovered || rightRow.shellHovered)
 		if !tabscore.ShouldDrawDeckDivider(leftIdx, rightIdx, sel.selected, sel.index, leftDis, leftHov, rightDis, rightHov) {

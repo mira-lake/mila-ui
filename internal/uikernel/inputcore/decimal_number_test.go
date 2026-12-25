@@ -10,14 +10,13 @@ import (
 // Concrete package-level sinks prevent the compiler from eliding pure work
 // inside AllocsPerRun closures without introducing interface boxing.
 var (
-	sinkNumBool      bool
-	sinkNumErr       error
-	sinkNumStr       string
-	sinkNumF64A      float64
-	sinkNumF64B      float64
-	sinkNumF64C      float64
-	sinkNumFault     NumberFault
-	sinkNumDispSlice []DisplayEvent
+	sinkNumBool  bool
+	sinkNumErr   error
+	sinkNumStr   string
+	sinkNumF64A  float64
+	sinkNumF64B  float64
+	sinkNumF64C  float64
+	sinkNumFault NumberFault
 )
 
 func TestSecretIntent(t *testing.T) {
@@ -417,15 +416,7 @@ func TestNumberStateLimitsLifecycleScrubAndDecimal(t *testing.T) {
 	if st.AcceptDisplayEvent(DisplayEvent{Kind: DisplayEventKind(99)}) {
 		t.Fatal("unknown event kind should be rejected")
 	}
-	if !st.hasDisplayEvents() {
-		t.Fatal("expected queued display events")
-	}
-	events := st.takeDisplayEvents()
-	if len(events) != 1 || st.hasDisplayEvents() {
-		t.Fatalf("TakeDisplayEvents len=%d hasMore=%v", len(events), st.hasDisplayEvents())
-	}
-	host, _ = st.ApplyDisplayEvent(host, events[0], true)
-	st.releaseDrainedDisplayEvents()
+	host, _ = st.ApplyDisplayEvent(host, DisplayEvent{Kind: DisplayPointerDown, X: 100}, true)
 	// Move within deadzone (3px) does not scrub.
 	if next, ch := st.ApplyDisplayEvent(host, DisplayEvent{Kind: DisplayPointerMove, X: 103}, true); ch || next != host {
 		t.Fatalf("deadzone move mutated: (%q, %v)", next, ch)
@@ -483,35 +474,6 @@ func TestNumberStateLimitsLifecycleScrubAndDecimal(t *testing.T) {
 		host = next
 	}
 
-	// EditWidth clamping and slot recording.
-	if w := st.editWidth(float32(math.NaN())); w != minNumberEditWidth {
-		t.Fatalf("EditWidth(NaN) = %v, want %v", w, minNumberEditWidth)
-	}
-	if w := st.editWidth(500); w != maxNumberEditWidth {
-		t.Fatalf("EditWidth(500) = %v, want %v", w, maxNumberEditWidth)
-	}
-	if w := st.editWidth(50.2); w != 75 {
-		t.Fatalf("EditWidth(50.2) = %v, want 75", w)
-	}
-	st.SetDisplaySlotWidth(float32(math.NaN()))
-	st.SetDisplaySlotWidth(-10)
-	if st.displaySlotWidth() != 0 {
-		t.Fatalf("invalid DisplaySlotWidth recorded: %v", st.displaySlotWidth())
-	}
-	st.SetDisplaySlotWidth(88)
-	if st.editWidth(500) != 88 {
-		t.Fatalf("EditWidth with DisplaySlotWidth=88 got %v", st.editWidth(500))
-	}
-
-	// Oversized display event buffers shrink immediately on ClearDisplayEvents AND ReleaseDrainedDisplayEvents.
-	for i := range maxDisplayEventCap + 10 {
-		st.AcceptDisplayEvent(DisplayEvent{Kind: DisplayPointerMove, X: float32(i)})
-	}
-	st.ClearDisplayEvents()
-	if st.hasDisplayEvents() || cap(st.displayEvents) != 0 {
-		t.Fatalf("ClearDisplayEvents did not shrink: len=%d cap=%d", len(st.displayEvents), cap(st.displayEvents))
-	}
-
 	// DecimalInput helpers: ApplyDecimalDraft, NormalizeDecimalOnBlur, StepDecimal.
 	var dec NumberState
 	if _, err := dec.SyncLimits("0.00", "1.00", "0.05"); err != nil {
@@ -555,20 +517,16 @@ func TestNumberStateLimitsLifecycleScrubAndDecimal(t *testing.T) {
 	if ch, err := defSt.SyncLimits("", "", ""); err != nil || !ch || defSt.Scale() != 0 {
 		t.Fatalf("default step SyncLimits = (%v, %v, scale=%d)", ch, err, defSt.Scale())
 	}
-	if defSt.EditorGeneration() != 0 || defSt.wasEditorFocusedState() || defSt.TakePendingFocusEditor() || defSt.TakePendingFocusDisplay() {
+	if defSt.EditorGeneration() != 0 || defSt.wasEditorFocused || defSt.TakePendingFocusEditor() || defSt.TakePendingFocusDisplay() {
 		t.Fatal("fresh default state had unexpected flags")
 	}
 	defSt.SetWasEditorFocused(true)
-	if !defSt.wasEditorFocusedState() {
+	if !defSt.wasEditorFocused {
 		t.Fatal("SetWasEditorFocused(true) did not stick")
 	}
 	if defSt.AcceptDisplayEvent(DisplayEvent{Kind: DisplayKeyEnd}) {
 		t.Fatal("DisplayKeyEnd without max should be rejected")
 	}
-	if defSt.takeDisplayEvents() != nil {
-		t.Fatal("TakeDisplayEvents on empty queue should be nil")
-	}
-	defSt.ClearDisplayEvents()
 	defSt.AdoptHost("")
 	defSt.ApplyDisplayEvent("", DisplayEvent{Kind: DisplayPointerDown, X: 0}, true)
 	if next, ch := defSt.ApplyDisplayEvent("", DisplayEvent{Kind: DisplayPointerMove, X: 16}, true); !ch || next != "2" {
@@ -595,18 +553,6 @@ func TestNumberStateLimitsLifecycleScrubAndDecimal(t *testing.T) {
 	if next, ch := defSt.CancelEdit("100"); ch || next != "100" || defSt.Editing() {
 		t.Fatalf("superseded CancelEdit = (%q, %v, editing=%v)", next, ch, defSt.Editing())
 	}
-	// Burst > maxDisplayEventCap shrinks BOTH displayEvents and drainEvents once consumed.
-	for i := range maxDisplayEventCap + 10 {
-		defSt.AcceptDisplayEvent(DisplayEvent{Kind: DisplayPointerMove, X: float32(i)})
-	}
-	if got := defSt.takeDisplayEvents(); len(got) != maxDisplayEventCap+10 || cap(defSt.displayEvents) != 0 {
-		t.Fatalf("big TakeDisplayEvents len=%d displayCap=%d", len(got), cap(defSt.displayEvents))
-	}
-	defSt.releaseDrainedDisplayEvents()
-	if cap(defSt.drainEvents) != 0 {
-		t.Fatalf("ReleaseDrainedDisplayEvents did not shrink drainEvents: cap=%d", cap(defSt.drainEvents))
-	}
-	defSt.ClearDisplayEvents()
 }
 
 func TestNumberHotPathsZeroAllocs(t *testing.T) {
@@ -679,17 +625,11 @@ func TestNumberHotPathsZeroAllocs(t *testing.T) {
 		t.Fatalf("ValidateDraft above sink = %v, want FaultAbove", sinkNumFault)
 	}
 
-	// Prime display event queue capacity once, then verify steady-state 0 allocs.
-	st.AcceptDisplayEvent(DisplayEvent{Kind: DisplayPointerDown, X: 10})
-	_ = st.takeDisplayEvents()
-	st.releaseDrainedDisplayEvents()
-	checkZero("Accept+Take+ReleaseDisplayEvents", func() {
+	checkZero("AcceptDisplayEvent", func() {
 		sinkNumBool = st.AcceptDisplayEvent(DisplayEvent{Kind: DisplayPointerMove, X: 12})
-		sinkNumDispSlice = st.takeDisplayEvents()
-		st.releaseDrainedDisplayEvents()
 	})
-	if !sinkNumBool || len(sinkNumDispSlice) != 1 || sinkNumDispSlice[0].X != 12 {
-		t.Fatalf("display event sink = (%v, %+v)", sinkNumBool, sinkNumDispSlice)
+	if !sinkNumBool {
+		t.Fatalf("display event sink = %v", sinkNumBool)
 	}
 
 	// Stepping at max bound is a 0-alloc steady-state operation, and sink tracks the returned host.
@@ -780,6 +720,92 @@ func TestNumberStateApplyAndStepAvoidDoubleParse(t *testing.T) {
 	})
 	if allocsApply != 0 {
 		t.Fatalf("ApplyDecimalDraft steady-state allocs = %v, want 0", allocsApply)
+	}
+}
+
+func TestNumberStateStepDecimalRefreshesHost(t *testing.T) {
+	var st NumberState
+	if _, err := st.SyncLimits("0.00", "100.00", "0.25"); err != nil {
+		t.Fatal(err)
+	}
+	st.AdoptHost("10.00")
+
+	got, changed := st.StepDecimal("50.00", 1)
+	if !changed || got != "50.25" || st.Canonical() != "50.25" || st.Draft != "50.25" {
+		t.Fatalf("StepDecimal after host update = (%q, %v) canonical=%q draft=%q, want (\"50.25\", true)",
+			got, changed, st.Canonical(), st.Draft)
+	}
+
+	gotMax, changedMax := st.StepDecimal("100.00", 1)
+	if changedMax || gotMax != "100.00" || st.Canonical() != "100.00" {
+		t.Fatalf("StepDecimal at new host max = (%q, %v) canonical=%q, want (\"100.00\", false)",
+			gotMax, changedMax, st.Canonical())
+	}
+}
+
+func TestNumberStateAcceptDisplayEventPureValidation(t *testing.T) {
+	var unbounded NumberState
+	if _, err := unbounded.SyncLimits("", "", "1"); err != nil {
+		t.Fatal(err)
+	}
+	// Home/End without bounds and Shift on non-shift keys must be rejected.
+	for _, ev := range []DisplayEvent{
+		{Kind: DisplayKeyHome},
+		{Kind: DisplayKeyEnd},
+		{Kind: DisplayKeyPageUp, Shift: true},
+		{Kind: DisplayKeyPageDown, Shift: true},
+		{Kind: DisplayKeyEnter, Shift: true},
+		{Kind: DisplayKeySpace, Shift: true},
+		{Kind: DisplayEventKind(99)},
+	} {
+		if unbounded.AcceptDisplayEvent(ev) {
+			t.Fatalf("unbounded AcceptDisplayEvent(%+v) = true, want false", ev)
+		}
+	}
+
+	var bounded NumberState
+	if _, err := bounded.SyncLimits("0", "10", "1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range []DisplayEvent{
+		{Kind: DisplayKeyHome, Shift: true},
+		{Kind: DisplayKeyEnd, Shift: true},
+		{Kind: DisplayKeyPageUp, Shift: true},
+		{Kind: DisplayKeyPageDown, Shift: true},
+		{Kind: DisplayKeyEnter, Shift: true},
+		{Kind: DisplayKeySpace, Shift: true},
+	} {
+		if bounded.AcceptDisplayEvent(ev) {
+			t.Fatalf("bounded Shift AcceptDisplayEvent(%+v) = true, want false", ev)
+		}
+	}
+	for _, ev := range []DisplayEvent{
+		{Kind: DisplayPointerDown, X: 10},
+		{Kind: DisplayPointerMove, X: 12, Shift: true},
+		{Kind: DisplayPointerUp, X: 12},
+		{Kind: DisplayKeyHome},
+		{Kind: DisplayKeyEnd},
+		{Kind: DisplayKeyUp},
+		{Kind: DisplayKeyUp, Shift: true},
+		{Kind: DisplayKeyDown},
+		{Kind: DisplayKeyDown, Shift: true},
+		{Kind: DisplayKeyPageUp},
+		{Kind: DisplayKeyPageDown},
+		{Kind: DisplayKeyEnter},
+		{Kind: DisplayKeySpace},
+	} {
+		if !bounded.AcceptDisplayEvent(ev) {
+			t.Fatalf("bounded AcceptDisplayEvent(%+v) = false, want true", ev)
+		}
+	}
+
+	// Pure validation must never allocate or enqueue events on a fresh state.
+	allocs := testing.AllocsPerRun(50, func() {
+		var fresh NumberState
+		sinkNumBool = fresh.AcceptDisplayEvent(DisplayEvent{Kind: DisplayKeyUp})
+	})
+	if allocs != 0 {
+		t.Fatalf("AcceptDisplayEvent allocated %.1f times/op on fresh state (want 0 pure validation)", allocs)
 	}
 }
 

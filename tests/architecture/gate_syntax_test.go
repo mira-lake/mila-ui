@@ -34,17 +34,41 @@ func syntaxBindingValue(id *ast.Ident) ast.Expr {
 
 type syntaxTypeIndex map[string]*ast.TypeSpec
 
+type syntaxPackageVar struct {
+	typ     ast.Expr
+	value   ast.Expr
+	imports map[string]string
+}
+
+type syntaxPackageFunc struct {
+	result  ast.Expr
+	imports map[string]string
+}
+
 type syntaxPackageIndex struct {
-	types   syntaxTypeIndex
-	imports map[string]map[string]string
-	methods map[string]map[string]bool
+	types         syntaxTypeIndex
+	imports       map[string]map[string]string
+	methods       map[string]map[string]bool
+	vars          map[string]syntaxPackageVar
+	funcs         map[string]syntaxPackageFunc
+	methodResults map[string]map[string]syntaxPackageFunc
+}
+
+func firstFuncResultType(decl *ast.FuncDecl) ast.Expr {
+	if decl == nil || decl.Type == nil || decl.Type.Results == nil || len(decl.Type.Results.List) == 0 {
+		return nil
+	}
+	return decl.Type.Results.List[0].Type
 }
 
 func buildSyntaxPackageIndex(files ...productionFile) *syntaxPackageIndex {
 	idx := &syntaxPackageIndex{
-		types:   syntaxTypeIndex{},
-		imports: map[string]map[string]string{},
-		methods: map[string]map[string]bool{},
+		types:         syntaxTypeIndex{},
+		imports:       map[string]map[string]string{},
+		methods:       map[string]map[string]bool{},
+		vars:          map[string]syntaxPackageVar{},
+		funcs:         map[string]syntaxPackageFunc{},
+		methodResults: map[string]map[string]syntaxPackageFunc{},
 	}
 	// Prefer active declarations when a type appears in both active and inactive files.
 	for _, typed := range []bool{false, true} {
@@ -56,19 +80,47 @@ func buildSyntaxPackageIndex(files ...productionFile) *syntaxPackageIndex {
 			for _, d := range f.file.Decls {
 				switch decl := d.(type) {
 				case *ast.GenDecl:
-					if decl.Tok != token.TYPE {
-						continue
-					}
-					for _, spec := range decl.Specs {
-						ts, ok := spec.(*ast.TypeSpec)
-						if !ok {
-							continue
+					switch decl.Tok {
+					case token.TYPE:
+						for _, spec := range decl.Specs {
+							ts, ok := spec.(*ast.TypeSpec)
+							if !ok {
+								continue
+							}
+							idx.types[ts.Name.Name] = ts
+							idx.imports[ts.Name.Name] = imports
 						}
-						idx.types[ts.Name.Name] = ts
-						idx.imports[ts.Name.Name] = imports
+					case token.VAR:
+						for _, spec := range decl.Specs {
+							vs, ok := spec.(*ast.ValueSpec)
+							if !ok {
+								continue
+							}
+							for i, id := range vs.Names {
+								if id.Name == "_" {
+									continue
+								}
+								var val ast.Expr
+								if i < len(vs.Values) {
+									val = vs.Values[i]
+								}
+								if vs.Type == nil && val == nil {
+									continue
+								}
+								idx.vars[id.Name] = syntaxPackageVar{
+									typ:     vs.Type,
+									value:   val,
+									imports: imports,
+								}
+							}
+						}
 					}
 				case *ast.FuncDecl:
+					res := firstFuncResultType(decl)
 					if decl.Recv == nil || len(decl.Recv.List) == 0 {
+						if decl.Name != nil && decl.Name.Name != "_" && decl.Name.Name != "init" && res != nil {
+							idx.funcs[decl.Name.Name] = syntaxPackageFunc{result: res, imports: imports}
+						}
 						continue
 					}
 					recvName := syntaxRecvTypeName(decl.Recv.List[0].Type)
@@ -79,6 +131,12 @@ func buildSyntaxPackageIndex(files ...productionFile) *syntaxPackageIndex {
 						idx.methods[recvName] = map[string]bool{}
 					}
 					idx.methods[recvName][decl.Name.Name] = true
+					if res != nil {
+						if idx.methodResults[recvName] == nil {
+							idx.methodResults[recvName] = map[string]syntaxPackageFunc{}
+						}
+						idx.methodResults[recvName][decl.Name.Name] = syntaxPackageFunc{result: res, imports: imports}
+					}
 				}
 			}
 		}

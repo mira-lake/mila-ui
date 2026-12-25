@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // ReadoutStyleMetrics captures the spacing and typography metrics used to size
@@ -112,8 +114,8 @@ func PlaceTrendReadout(
 ) Rect {
 	w := min(panelW, max(0, avail.W))
 	h := min(panelH, max(0, avail.H))
-	if !FinitePositive(w) || !FinitePositive(h) || !IsFinite(float64(avail.X)) || !IsFinite(float64(avail.Y)) ||
-		!IsFinite(float64(avail.W)) || !IsFinite(float64(avail.H)) || !IsFinite(float64(anchorX)) {
+	if !kernelbase.PosFinite32(w) || !kernelbase.PosFinite32(h) || !kernelbase.IsFinite64(float64(avail.X)) || !kernelbase.IsFinite64(float64(avail.Y)) ||
+		!kernelbase.IsFinite64(float64(avail.W)) || !kernelbase.IsFinite64(float64(avail.H)) || !kernelbase.IsFinite64(float64(anchorX)) {
 		return Rect{X: avail.X, Y: avail.Y, W: max(0, w), H: max(0, h)}
 	}
 	clamp := func(x, y float32) Rect {

@@ -100,11 +100,6 @@ type Slice struct {
 	Start, End, Pad float64
 }
 
-// mid returns the angle halfway through the slice.
-func (s Slice) mid() float64 {
-	return (s.Start + s.End) / 2
-}
-
 // ValueExtent tracks the observed minimum and maximum finite values.
 type ValueExtent struct {
 	Lo, Hi float64
@@ -113,7 +108,7 @@ type ValueExtent struct {
 
 // Include updates the extent with v when v is finite.
 func (e *ValueExtent) Include(v float64) {
-	if !IsFinite(v) {
+	if !kernelbase.IsFinite64(v) {
 		return
 	}
 	if !e.Known {
@@ -121,21 +116,6 @@ func (e *ValueExtent) Include(v float64) {
 		return
 	}
 	e.Lo, e.Hi = min(e.Lo, v), max(e.Hi, v)
-}
-
-// IsFinite reports whether v is neither NaN nor infinite.
-func IsFinite(v float64) bool {
-	return kernelbase.IsFinite64(v)
-}
-
-// FinitePositive reports whether v is finite and strictly greater than zero.
-func FinitePositive(v float32) bool {
-	return kernelbase.PosFinite32(v)
-}
-
-// Clamp01 clamps v into [0, 1], mapping NaN to 0.
-func Clamp01(v float32) float32 {
-	return kernelbase.Clamp01(v)
 }
 
 // SameValue compares two float64 samples bit-for-bit so signed zeros and NaN
@@ -147,8 +127,8 @@ func SameValue(a, b float64) bool {
 // ValidRange reports whether hasRange is false or r specifies a finite increasing
 // domain within drawable magnitude bounds.
 func ValidRange(r Range, hasRange bool) bool {
-	return !hasRange || (IsFinite(r.Min) && IsFinite(r.Max) && r.Min < r.Max &&
-		IsFinite(r.Max-r.Min) && max(math.Abs(r.Min), math.Abs(r.Max)) <= MaxDrawableValue)
+	return !hasRange || (kernelbase.IsFinite64(r.Min) && kernelbase.IsFinite64(r.Max) && r.Min < r.Max &&
+		kernelbase.IsFinite64(r.Max-r.Min) && max(math.Abs(r.Min), math.Abs(r.Max)) <= MaxDrawableValue)
 }
 
 // FormatValue formats a numeric observation with compact general precision.
@@ -180,7 +160,7 @@ func TrimDefaultTicks(ticks []Tick) []Tick {
 
 // FormatCompactShare formats value/total as a concise percentage string.
 func FormatCompactShare(value, total float64) string {
-	if !IsFinite(value) || !IsFinite(total) || total <= 0 {
+	if !kernelbase.IsFinite64(value) || !kernelbase.IsFinite64(total) || total <= 0 {
 		return "—"
 	}
 	pct := 100 * StackFraction(value, total)
@@ -289,7 +269,7 @@ func (s Linear) Span(a, b float64) Span {
 // Nice expands the domain to round tick boundaries for roughly count ticks.
 func (s Linear) Nice(count int) Linear {
 	// Guard non-finite inputs, non-positive counts, and overflowed step expansions.
-	if count <= 0 || !IsFinite(s.Lo) || !IsFinite(s.Hi) || s.Lo == s.Hi {
+	if count <= 0 || !kernelbase.IsFinite64(s.Lo) || !kernelbase.IsFinite64(s.Hi) || s.Lo == s.Hi {
 		return s
 	}
 	lo, hi := s.Lo, s.Hi
@@ -297,13 +277,13 @@ func (s Linear) Nice(count int) Linear {
 	if reverse {
 		lo, hi = hi, lo
 	}
-	if !IsFinite(hi - lo) {
+	if !kernelbase.IsFinite64(hi - lo) {
 		return s
 	}
 	var prev float64
 	for range 10 {
 		step := tickIncrement(lo, hi, float64(count))
-		if step == prev || !IsFinite(step) {
+		if step == prev || !kernelbase.IsFinite64(step) {
 			break
 		}
 		var nextLo, nextHi float64
@@ -315,7 +295,7 @@ func (s Linear) Nice(count int) Linear {
 		default:
 			return s
 		}
-		if !IsFinite(nextLo) || !IsFinite(nextHi) || !IsFinite(nextHi-nextLo) {
+		if !kernelbase.IsFinite64(nextLo) || !kernelbase.IsFinite64(nextHi) || !kernelbase.IsFinite64(nextHi-nextLo) {
 			break
 		}
 		lo, hi = nextLo, nextHi
@@ -343,7 +323,7 @@ func (s Linear) TicksInto(dst []Tick, count int) []Tick {
 	if format == nil {
 		step := math.Abs(tickStep(s.Lo, s.Hi, float64(count)))
 		decimals := 0
-		if step > 0 && step < 1 && IsFinite(step) {
+		if step > 0 && step < 1 && kernelbase.IsFinite64(step) {
 			decimals = max(0, int(-math.Floor(math.Log10(step)+1e-9)))
 			if decimals <= 15 {
 				scaled := step * math.Pow10(decimals)
@@ -378,16 +358,16 @@ var (
 )
 
 func tickSpec(lo, hi, count float64) (i1, i2, inc float64) {
-	if !(count > 0) || !IsFinite(lo) || !IsFinite(hi) || !IsFinite(hi-lo) {
+	if !(count > 0) || !kernelbase.IsFinite64(lo) || !kernelbase.IsFinite64(hi) || !kernelbase.IsFinite64(hi-lo) {
 		return 1, 0, 0
 	}
 	step := (hi - lo) / max(0, count)
-	if !(step > 0) || !IsFinite(step) {
+	if !(step > 0) || !kernelbase.IsFinite64(step) {
 		return 1, 0, 0
 	}
 	power := math.Floor(math.Log10(step))
 	pow10 := math.Pow(10, power)
-	if pow10 == 0 || !IsFinite(pow10) {
+	if pow10 == 0 || !kernelbase.IsFinite64(pow10) {
 		return 1, 0, 0
 	}
 	e := step / pow10
@@ -402,7 +382,7 @@ func tickSpec(lo, hi, count float64) (i1, i2, inc float64) {
 	}
 	if power < 0 {
 		inc = math.Pow(10, -power) / factor
-		if !IsFinite(inc) || inc == 0 {
+		if !kernelbase.IsFinite64(inc) || inc == 0 {
 			return 1, 0, 0
 		}
 		i1, i2 = math.Round(lo*inc), math.Round(hi*inc)
@@ -415,7 +395,7 @@ func tickSpec(lo, hi, count float64) (i1, i2, inc float64) {
 		inc = -inc
 	} else {
 		inc = pow10 * factor
-		if !IsFinite(inc) || inc == 0 {
+		if !kernelbase.IsFinite64(inc) || inc == 0 {
 			return 1, 0, 0
 		}
 		i1, i2 = math.Round(lo/inc), math.Round(hi/inc)
@@ -433,7 +413,7 @@ func tickSpec(lo, hi, count float64) (i1, i2, inc float64) {
 }
 
 func linearTickValues(lo, hi, count float64) []float64 {
-	if !(count > 0) || !IsFinite(lo) || !IsFinite(hi) || !IsFinite(count) {
+	if !(count > 0) || !kernelbase.IsFinite64(lo) || !kernelbase.IsFinite64(hi) || !kernelbase.IsFinite64(count) {
 		return nil
 	}
 	if lo == hi {
@@ -443,16 +423,16 @@ func linearTickValues(lo, hi, count float64) []float64 {
 	if reverse {
 		lo, hi = hi, lo
 	}
-	if !IsFinite(hi - lo) {
+	if !kernelbase.IsFinite64(hi - lo) {
 		return nil
 	}
 	i1, i2, inc := tickSpec(lo, hi, count)
-	if !(i2 >= i1) || !IsFinite(inc) || inc == 0 {
+	if !(i2 >= i1) || !kernelbase.IsFinite64(inc) || inc == 0 {
 		return nil
 	}
 	span := i2 - i1
 	// Cap generated ticks to prevent adversarial counts from causing unbounded allocation.
-	if !IsFinite(span) || span > float64(maxGeneratedTicks-1) {
+	if !kernelbase.IsFinite64(span) || span > float64(maxGeneratedTicks-1) {
 		return nil
 	}
 	n := int(span) + 1
@@ -581,19 +561,6 @@ func (b Band) Band(i int) Span {
 // At returns the normalized midpoint of the i-th category band.
 func (b Band) At(i int) float32 {
 	return b.Band(i).Mid()
-}
-
-// index returns the category index whose padded step contains normalized coordinate f.
-func (b Band) index(f float32) (int, bool) {
-	if len(b.Labels) == 0 || math.IsNaN(float64(f)) {
-		return 0, false
-	}
-	step, start := b.step()
-	k := (f - start + step*b.Inner/2) / step
-	if k < 0 || k >= float32(len(b.Labels)) {
-		return 0, false
-	}
-	return int(k), true
 }
 
 // Ticks returns a centered tick for every label in the band scale.

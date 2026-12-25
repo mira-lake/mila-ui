@@ -252,11 +252,15 @@ func (s *State) SelectValueByID(conditions ConditionCatalog, fields FieldCatalog
 			return out, f.Label, optionLabel, true
 		}
 	}
-	candidate.ID = f.ID
-	for _, v := range out {
-		if v.ID == candidate.ID {
-			candidate.ID = s.nextID(out)
-			break
+	if f.ID == "" {
+		candidate.ID = s.nextID(out)
+	} else {
+		candidate.ID = f.ID
+		for _, v := range out {
+			if v.ID == candidate.ID {
+				candidate.ID = s.nextID(out)
+				break
+			}
 		}
 	}
 	return append(out, candidate), f.Label, optionLabel, true
