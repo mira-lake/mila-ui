@@ -134,7 +134,7 @@ func TestSliderInputGalleryDraftReplacement(t *testing.T) {
 	tt := newGalleryTester(t, s.View, 390, 844)
 	label := galleryText("zh-Hans", "sliderInputLabel")
 	mustClick(t, tt, label)
-	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("059.0")
 	number, ok := tt.AccessByRole(ui.RoleTextField, label)
 	if !ok || number.Value != "059.0" || s.Sliders.Forms[5].Value.Peek() != 60 {
@@ -231,7 +231,7 @@ func TestSliderSettingsKeepFocusedDraftAndControl(t *testing.T) {
 	tt := newGalleryTester(t, func() { renderSlider(5, &d) }, 480, 180)
 	label := galleryText("zh-Hans", "sliderInputLabel")
 	mustClick(t, tt, label)
-	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("059.0")
 	before := tt.Stats()
 	d.ReduceMotion.Set(true)
@@ -301,7 +301,7 @@ func TestSliderInputGalleryKeepsDraftAcrossLocale(t *testing.T) {
 	tt := newGalleryTester(t, s.View, 1280, 940)
 	d := &s.Sliders.Forms[5]
 	mustClick(t, tt, galleryText("zh-Hans", "sliderInputLabel"))
-	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("059.0")
 	for _, lang := range []string{"en", "zh-Hans"} {
 		tt.SetLocale(lang)
@@ -354,7 +354,7 @@ func TestSlider06OmitsRedundantHeaderReadoutAndPreservesSiblings(t *testing.T) {
 	}
 
 	mustClick(t, tt, inputLabel)
-	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("37")
 	tt.Key(0, ui.KeyEnter)
 	field, _ = tt.AccessByRole(ui.RoleTextField, inputLabel)

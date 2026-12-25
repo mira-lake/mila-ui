@@ -66,10 +66,11 @@ type floatingPanelDemo struct {
 	Notes      *ui.Signal[[]string]
 
 	// Variant 2: Composable multi-field project edit panel.
-	FormState                                    floatingpanel.State
-	configureForm                                func(ui.Element)
-	ProjectName, ProjectTag, ProjectSummary      *ui.Signal[string]
-	DraftName, DraftTag, DraftSummary, FormError *ui.Signal[string]
+	FormState                               floatingpanel.State
+	configureForm                           func(ui.Element)
+	ProjectName, ProjectTag, ProjectSummary *ui.Signal[string]
+	DraftName, DraftTag, DraftSummary       *ui.Signal[string]
+	NameInvalid                             *ui.Signal[bool]
 }
 
 type floatingPanelFamily struct {
@@ -148,7 +149,7 @@ func (d *floatingPanelDemo) ensure(locale string) {
 		d.ProjectTag = ui.NewSignal("atlas-")
 		d.ProjectSummary = ui.NewSignal(floatingPanelCopy(locale, "ProjectSeedSummary"))
 		d.DraftName, d.DraftTag = ui.NewSignal(""), ui.NewSignal("")
-		d.DraftSummary, d.FormError = ui.NewSignal(""), ui.NewSignal("")
+		d.DraftSummary, d.NameInvalid = ui.NewSignal(""), ui.NewSignal(false)
 		return
 	}
 	if d.localeInit == locale {
@@ -544,7 +545,7 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 		d.DraftName.Set(d.ProjectName.Peek())
 		d.DraftTag.Set(d.ProjectTag.Peek())
 		d.DraftSummary.Set(d.ProjectSummary.Peek())
-		d.FormError.Set("")
+		d.NameInvalid.Set(false)
 		d.FormState.Open(d.FormState.Anchor())
 	}
 
@@ -583,14 +584,14 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 
 	applyForm := func() {
 		if strings.TrimSpace(d.DraftName.Peek()) == "" {
-			d.FormError.Set(floatingPanelCopy(locale, "ProjectNameRequired"))
+			d.NameInvalid.Set(true)
 			nameField.Focus()
 			return
 		}
 		d.ProjectName.Set(strings.TrimSpace(d.DraftName.Peek()))
 		d.ProjectTag.Set(strings.TrimSpace(d.DraftTag.Peek()))
 		d.ProjectSummary.Set(strings.TrimSpace(d.DraftSummary.Peek()))
-		d.FormError.Set("")
+		d.NameInvalid.Set(false)
 		d.FormState.Dismiss()
 	}
 
@@ -607,11 +608,9 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 				ShowCloseButton: true,
 				Configure:       d.configureForm,
 			}, func() {
-				renderCompactField("field-name", floatingPanelCopy(locale, "ProjectNameLabel"), floatingPanelCopy(locale, "ProjectNamePlaceholder"), d.DraftName, d.FormError, false, func() {
-					d.FormError.Set("")
-				}, applyForm).Ref(&nameField).AutoFocus()
-				renderCompactField("field-prefix", floatingPanelCopy(locale, "ProjectPrefixLabel"), "atlas-", d.DraftTag, nil, false, nil, applyForm)
-				renderCompactField("field-summary", floatingPanelCopy(locale, "ProjectSummaryLabel"), floatingPanelCopy(locale, "ProjectSummaryPlaceholder"), d.DraftSummary, nil, true, nil, applyForm)
+				renderCompactField("field-name", floatingPanelCopy(locale, "ProjectNameLabel"), floatingPanelCopy(locale, "ProjectNamePlaceholder"), d.DraftName, d.NameInvalid, floatingPanelCopy(locale, "ProjectNameRequired"), false, applyForm).Ref(&nameField).AutoFocus()
+				renderCompactField("field-prefix", floatingPanelCopy(locale, "ProjectPrefixLabel"), "atlas-", d.DraftTag, nil, "", false, applyForm)
+				renderCompactField("field-summary", floatingPanelCopy(locale, "ProjectSummaryLabel"), floatingPanelCopy(locale, "ProjectSummaryPlaceholder"), d.DraftSummary, nil, "", true, applyForm)
 			}, func() {
 				button.Button(floatingPanelCopy(locale, "CancelButton"), button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Small},
@@ -625,7 +624,7 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 	})
 }
 
-func renderCompactField(key, label, placeholder string, value, validationMessage *ui.Signal[string], multiline bool, onChange, onSubmit func()) ui.Element {
+func renderCompactField(key, label, placeholder string, value *ui.Signal[string], invalid *ui.Signal[bool], required string, multiline bool, onSubmit func()) ui.Element {
 	c := ui.Current()
 	var inp ui.Element
 	ui.Column().Key(key).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(5)).Children(func() {
@@ -651,11 +650,10 @@ func renderCompactField(key, label, placeholder string, value, validationMessage
 			preedit = overlay.TrackPreedit(field, nil)
 			inp = field.Style(style.MinHeight(36))
 		}
-		invalid := func() bool { return validationMessage != nil && validationMessage.Get() != "" }
 		inp.Label(label).FocusRing(false).Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(7, 11), style.Radius(8), style.BorderWidth(1), theme.Style(func(t *theme.Tokens) style.Attr {
 			edge := style.Palette.Border
 			switch {
-			case invalid():
+			case invalid != nil && invalid.Get():
 				edge = style.Palette.Danger
 			case inp.Focused():
 				edge = style.Palette.Focus
@@ -664,19 +662,22 @@ func renderCompactField(key, label, placeholder string, value, validationMessage
 			}
 			return style.Of(style.FontSize(t.Typography.Body), style.Background(t.Surface.Inset), style.BorderColor(edge))
 		}))
-		if validationMessage != nil {
-			inp.Invalid(invalid).Description(validationMessage)
-			ui.Show(invalid, func() {
-				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(5)).Children(func() {
-					ui.Icon(icons.AlertCircle()).Style(style.Width(13), style.Height(13), style.NoShrink(true), style.TextColor(style.Palette.Danger)).AccessHidden(true)
-					ui.Text(validationMessage).Style(style.Grow(1), style.MinWidth(0), cardCaption(), style.TextColor(style.Palette.Danger), style.LineHeight(1.4)).Role(ui.RoleAlert)
+		if invalid != nil {
+			inp.Invalid(invalid).OnChange(func() { invalid.Set(false) })
+			slot := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
+			slot.Children(func() {
+				row := ui.Row().Hidden(inverted(invalid)).Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(5))
+				row.Children(func() {
+					ui.Icon(icons.AlertCircle()).Style(style.Size(13), style.NoShrink(true), style.TextColor(style.Palette.Danger)).AccessHidden(true)
+					msg := ui.Text(required).Style(style.Grow(1), style.MinWidth(0), cardCaption(), style.LineHeight(theme.LineHeightCompact), style.TextColor(style.Palette.Danger)).Role(ui.RoleAlert)
+					inp.ErrorMessage(msg)
 				})
+				// Reserve the row's natural height at the current layout width
+				// even while the message itself is hidden.
+				slot.Measure(row.MeasureWithin)
 			})
 		}
 		inp.OnKey(func(k ui.KeyEvent) bool { return (k.Key == ui.KeyEnter || k.Key == ui.KeyEscape) && preedit.Marked() })
-		if onChange != nil {
-			inp.OnChange(onChange)
-		}
 	})
 	return inp
 }

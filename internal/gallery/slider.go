@@ -180,6 +180,7 @@ func renderSlider(index int, d *sliderDemo) {
 
 func (s *State) sliderSections(index int) documentDetail {
 	d := &s.Sliders.Forms[index]
+	reserveFeedback := index == 5 && !s.Browser.ModuleStageOnly
 	if s.Browser.ModuleStageOnly {
 		slot := &s.Sliders.Modules[index]
 		if *slot == nil {
@@ -190,10 +191,20 @@ func (s *State) sliderSections(index int) documentDetail {
 	}
 	detail := documentDetail{
 		Stages: []documentStage{{
-			ID:    "usage",
-			Title: galleryText(s.locale, "sliderUsage"),
+			ID:       "usage",
+			Title:    galleryText(s.locale, "sliderUsage"),
+			AlignTop: reserveFeedback,
 			Preview: func(_ float32) {
-				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(480), style.MinWidth(0)).Children(func() { renderSlider(index, d) })
+				preview := ui.Column().Style(style.Width(style.Fill), style.MaxWidth(480), style.MinWidth(0))
+				if reserveFeedback {
+					// Leave room for one error line before settings. Longer
+					// messages grow down without moving the slider or editor.
+					preview.Style(theme.Style(func(t *theme.Tokens) style.Attr {
+						header := t.Typography.Body * theme.LineHeightBody
+						return style.MinHeight(header + sliderBubbleHeadroom + theme.ControlHeightMedium + theme.SpaceInline + inputReservedLineHeight(t))
+					}))
+				}
+				preview.Children(func() { renderSlider(index, d) })
 			},
 			Settings: func() {
 				c := ui.Current()
