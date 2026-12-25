@@ -98,3 +98,38 @@ func TestEditableTextPostCommitBlurClearsFocusAndPreservesLeftGutter(t *testing.
 		t.Fatalf("blurred EditableText retained stale focus ring above %+v", btnInfo.Bounds)
 	}
 }
+
+func TestEditableTextOffscreenMountRetiresAfterSameTurnWatchRerun(t *testing.T) {
+	src := ui.NewSignal(editabletext.Source{ID: "doc/offscreen", Revision: 1, Value: "Alpha"})
+	gen := ui.NewSignal(1)
+	var state editabletext.State
+	h := testkit.New(t, func() {
+		ui.Column().Style(
+			s.Width(300),
+			s.Height(100),
+			s.Overflow(s.Clip),
+		).Children(func() {
+			ui.DynamicOn(gen.Get, func(_ int) {
+				ui.Box().Style(s.Translate(0, 400), s.Width(240)).Children(func() {
+					editabletext.Text(&state, src.Get, editabletext.Options{
+						Label:     prop.Str("Offscreen"),
+						OnConfirm: func(editabletext.Change) error { return nil },
+					})
+				})
+			})
+		})
+	}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
+
+	// Enter edit mode on the newly remounted offscreen instance before a frame advances:
+	// WatchFunc schedules hiddenCheck via ui.OnFrame inside apply, then the same-turn
+	// posted focusReqSig rerun disposes that FrameLoop while hiddenCheck stays non-nil.
+	gen.Set(2)
+	if !state.ReplaceDraft("doc/offscreen", "Draft") {
+		t.Fatal("ReplaceDraft rejected matching source ID")
+	}
+	h.Frame()
+	h.Frame()
+	if state.Editing() {
+		t.Fatal("offscreen-mounted editing EditableText escaped first-frame retirement after same-turn Watch rerun")
+	}
+}

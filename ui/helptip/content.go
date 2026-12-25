@@ -51,6 +51,10 @@ func renderCardBody(
 	if tokens == nil {
 		tokens = paintutil.ObserveTheme(host)
 	}
+	var rtl ui.Reader[bool]
+	if cfg.footer != nil {
+		rtl = mount.WatchRTL(c, host)
+	}
 	hostSentinel := paintutil.DisabledProbe(host)
 	ui.OnCleanup(func() { hostSentinel = ui.Element{} })
 
@@ -155,7 +159,7 @@ func renderCardBody(
 				})
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(0, 14, 12, 14), s.Gap(10)).Children(func() {
 					renderHairlineDivider(tokens)
-					renderFooterAction(c, tokens, cfg.footer, cfg.readOnlyHover, beginClose, isBodyAvailable)
+					renderFooterAction(c, tokens, rtl, cfg.footer, cfg.readOnlyHover, beginClose, isBodyAvailable)
 				})
 			})
 			return
@@ -167,7 +171,7 @@ func renderCardBody(
 				if hasUpper {
 					renderHairlineDivider(tokens)
 				}
-				renderFooterAction(c, tokens, cfg.footer, cfg.readOnlyHover, beginClose, isBodyAvailable)
+				renderFooterAction(c, tokens, rtl, cfg.footer, cfg.readOnlyHover, beginClose, isBodyAvailable)
 			}
 		})
 	}
@@ -383,6 +387,7 @@ func renderShortcutNote(tokens ui.Reader[*theme.Tokens], note string) {
 func renderFooterAction(
 	c *ui.Context,
 	tokens ui.Reader[*theme.Tokens],
+	rtl ui.Reader[bool],
 	act *Action,
 	readOnlyHover bool,
 	beginClose func() func(),
@@ -475,7 +480,12 @@ func renderFooterAction(
 			Size:    button.Compact,
 			Variant: button.Quiet,
 		},
-		EndIcon: icons.ChevronRight,
+		EndIcon: func() *ui.SVG {
+			if rtl != nil && rtl.Get() {
+				return icons.ChevronLeft()
+			}
+			return icons.ChevronRight()
+		},
 	}).Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),

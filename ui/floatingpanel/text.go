@@ -204,6 +204,13 @@ func renderTextPanelBody(
 				// unmodified Enter or Escape directly to the content layer during
 				// composition, multiline TextArea must not insert newlines and
 				// unhandled Escape chords must not blur focus.
+				trackedPreedit := preedit
+				t.activePreedit = trackedPreedit
+				ui.OnCleanup(func() {
+					if t.activePreedit == trackedPreedit {
+						t.activePreedit = nil
+					}
+				})
 				editorEl.OnKey(func(ev ui.KeyEvent) bool {
 					if preedit == nil || !preedit.Marked() {
 						return false
@@ -463,7 +470,10 @@ func renderTextPanelFooter(
 			Busy:    busyMemo.Get,
 		},
 	}).Key("fp-submit")
-	attachGuardedClick(submitBtn, isUnavailableNow, currentSession, true, busyMemo, func() {
+	submitUnavailable := func() bool {
+		return isUnavailableNow() || (t.activePreedit != nil && t.activePreedit.Marked())
+	}
+	attachGuardedClick(submitBtn, submitUnavailable, currentSession, true, busyMemo, func() {
 		gen, epoch, busy := currentSession()
 		if busy || gen != session.openGen || !st.core.MatchesSession(gen, epoch) {
 			return
