@@ -236,6 +236,20 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 	v.panels.init()
 	v.tokens = paintutil.ObserveTheme(v.root)
 	v.dis = trackDisabled(v.root)
+	v.root.OnKey(func(k ui.KeyEvent) bool {
+		v.checkComposition()
+		if k.Key != ui.KeyEscape || k.Mods != 0 || !v.live() || v.composing || d.DraggingLines() || d.BarOpen() {
+			return false
+		}
+		if _, ok := d.SelectedLines(); !ok {
+			return false
+		}
+		d.SetSelectedLines(editor.DiffLineRange{}, false)
+		if d.OnLineSelection != nil {
+			d.OnLineSelection(editor.DiffLineRange{})
+		}
+		return true
+	})
 
 	var (
 		snapInit bool
@@ -341,6 +355,7 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 					ui.Show(func() bool { return v.observed.Get().empty }, func() { v.empty() })
 					v.hunkBar()
 				})
+				v.mountEditAnchor()
 				if o.Controls {
 					tools.Children(func() { v.toolbar() })
 				}

@@ -177,6 +177,9 @@ func renderInlineReadout(index int, d *inlineReadoutDemo, compact, active bool) 
 		standalone := ui.Row().Key("standalone").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(12))
 		if !compact {
 			standalone.Style(style.Padding(0, 13))
+			if index == 0 {
+				standalone.Style(style.MinHeight(30))
+			}
 		}
 		standalone.Children(func() {
 			if !compact {

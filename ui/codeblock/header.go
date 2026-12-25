@@ -264,18 +264,16 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 		} else if o.Embedded {
 			hasTitle := ui.NewMemo(func() bool { return readTitle() != "" })
 			ui.Show(hasTitle, func() {
-				ui.Text(readTitle).
-					Style(
-						s.MinWidth(0),
-						s.Grow(1),
-						s.SingleLine(true),
-						s.Ellipsis("…"),
+				codechrome.TruncatedText(
+					readTitle,
+					s.Of(s.Grow(1), s.Overflow(s.Clip)),
+					s.Of(
 						s.Overflow(s.Clip),
 						s.FontWeight(500),
 						paintutil.CaptionSize(hd.localTokens),
 						paintutil.MutedText(hd.localTokens),
-					).
-					Tooltip(readTitle)
+					),
+				)
 			}, func() {
 				ui.Spacer()
 			})
@@ -290,17 +288,15 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 				AccessHidden(true)
 			hasTitle := ui.NewMemo(func() bool { return readTitle() != "" })
 			ui.Show(hasTitle, func() {
-				ui.Text(readTitle).
-					Style(
-						s.MinWidth(0),
-						s.Grow(1),
-						s.SingleLine(true),
-						s.Ellipsis("…"),
+				codechrome.TruncatedText(
+					readTitle,
+					s.Of(s.Grow(1), s.Overflow(s.Clip)),
+					s.Of(
 						s.Overflow(s.Clip),
 						s.FontWeight(500),
 						paintutil.BodySize(hd.localTokens),
-					).
-					Tooltip(readTitle)
+					),
+				)
 			}, func() {
 				ui.Spacer()
 			})
@@ -334,17 +330,15 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 			if o.Embedded {
 				langSize = paintutil.MicroSize(hd.localTokens)
 			}
-			ui.Text(langLabel).
-				Style(
-					s.MaxWidth(90),
-					s.MinWidth(0),
-					s.SingleLine(true),
-					s.Ellipsis("…"),
+			codechrome.TruncatedText(
+				langLabel,
+				s.Of(s.MaxWidth(90), s.Overflow(s.Clip)),
+				s.Of(
 					s.Overflow(s.Clip),
 					langSize,
 					paintutil.MutedText(hd.localTokens),
-				).
-				Tooltip(langLabel)
+				),
+			)
 		})
 
 		tools := ui.Row().Style(s.Wrap(true), s.MinWidth(24), s.Gap(2), s.Align(s.Center))
@@ -497,20 +491,18 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 func buildCompactBlockTitle(hd headerDeps, readTitle func() string) {
 	st := hd.st
 	if !hd.opts.Collapsible {
-		ui.Text(readTitle).
-			Style(
-				s.Grow(1),
-				s.MinWidth(0),
-				s.Padding(0, 3),
-				s.SingleLine(true),
-				s.Ellipsis("…"),
+		codechrome.TruncatedText(
+			readTitle,
+			s.Of(s.Grow(1), s.Padding(0, 3)),
+			s.Of(
 				s.FontWeight(500),
 				paintutil.CaptionSize(hd.localTokens),
 				paintutil.MutedText(hd.localTokens),
-			).
-			Tooltip(readTitle)
+			),
+		)
 		return
 	}
+	var titleTxt ui.Element
 	b := button.Button(readTitle, button.Options{
 		Style: button.Style{
 			Variant: button.Quiet,
@@ -536,7 +528,7 @@ func buildCompactBlockTitle(hd headerDeps, readTitle func() string) {
 					).
 					AccessHidden(true)
 			})
-			ui.Text(readTitle).
+			titleTxt = ui.Text(readTitle).
 				Style(
 					s.MinWidth(0),
 					s.SingleLine(true),
@@ -551,6 +543,18 @@ func buildCompactBlockTitle(hd headerDeps, readTitle func() string) {
 		Role(ui.RoleDisclosure).
 		Expanded(func() bool { return !hd.collapsedSig.Get() }).
 		Style(s.Grow(1), s.MinWidth(0), s.Padding(0, 3), s.Gap(4), s.Justify(s.Start))
+	cut := titleTxt.Truncated()
+	ui.TooltipBase(b, func() string {
+		if cut.Get() {
+			return readTitle()
+		}
+		return ""
+	}, func(tip ui.Element) {
+		// A hidden tooltip layer still handles Escape unless it is inert.
+		hidden := func() bool { return !cut.Get() }
+		tip.Hidden(hidden).IgnoreInput(hidden).AccessHidden(hidden)
+	})
+	codechrome.BindTruncatedTooltip(b, titleTxt, readTitle)
 	bindToolClick(b, hd.isDisNow, func() {
 		st.SetCollapsed(!st.collapsed)
 	})

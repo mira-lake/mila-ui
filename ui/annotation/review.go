@@ -420,7 +420,6 @@ func mountReviewCard(
 		Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
-			s.Padding(12),
 			s.Gap(8),
 			s.Dynamic(func() s.Attr {
 				tok := d.tokens.Get()
@@ -429,19 +428,24 @@ func mountReviewCard(
 				bg := s.Transparent
 				borderColor := tok.Border.Base
 				bw := s.BorderWidth(1)
+				pad := s.Padding(12)
 				if sel {
 					bg = tok.Selection.Surface
 					borderColor = tok.Selection.Border
 					if tok.Traits.StrokeElevation {
 						borderColor = tok.Focus.Ring
+						// Compensate the +2 DIP leading accent stroke so text stays aligned.
 						if rtl {
 							bw = s.BorderWidth(1, 3, 1, 1)
+							pad = s.Padding(12, 10, 12, 12)
 						} else {
 							bw = s.BorderWidth(1, 1, 1, 3)
+							pad = s.Padding(12, 12, 12, 10)
 						}
 					}
 				}
 				return s.Of(
+					pad,
 					s.Radius(tok.Radius.Card),
 					bw,
 					s.BorderColor(borderColor),

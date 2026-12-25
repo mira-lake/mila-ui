@@ -274,3 +274,136 @@ func TestCodeEditorToolbarUndoSyncsSharedBufferSaveBaselineAndCallbackOnce(t *te
 		assertButtonDisabled(t, tt, "Save edited text", true)
 	})
 }
+
+func TestSharedBufferToolbarUndoUpdatesPeerStatusAndButtons(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		syncBeforeCB bool
+	}{
+		{"direct-toolbar", false},
+		{"peer-synced-before-post", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := editor.NewBuffer(greetEditorSample)
+			buf.SetLanguage(editor.LanguageNamed("go"))
+			st1 := editor.State{Buffer: buf, KeepScrollbars: true, NoScrollPastEnd: true}
+			st2 := editor.State{Buffer: buf, KeepScrollbars: true, NoScrollPastEnd: true}
+			showSecond := ui.NewSignal(true)
+			var input1 ui.Element
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+					codeeditor.CodeEditor(&st1, codeeditor.Options{
+						Title: prop.Str("shared-1.go"), Label: prop.Str("shared-1.go"),
+						Height: 180, Controls: true, Copy: true,
+					}).Ref(&input1)
+					ui.Show(showSecond, func() {
+						codeeditor.CodeEditor(&st2, codeeditor.Options{
+							Title: prop.Str("shared-2.go"), Label: prop.Str("shared-2.go"),
+							Height: 180, Controls: true, Copy: true,
+						})
+					})
+				})
+			}, testkit.WithSize(760, 620))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			end := buf.Offset(editor.Pos{Line: 2, Col: len(buf.Line(2))})
+			input1.Focus()
+			st1.Select(end, end)
+			st1.Refresh()
+			tt.Frame()
+
+			tt.Type(" edited")
+			tt.Frame()
+			if buf.Line(2) != "// Greet keeps the original Unicode text. edited" {
+				t.Fatalf("shared buffer edit failed: %q", buf.Line(2))
+			}
+
+			buttonsByName := func(name string) []ui.AccessInfo {
+				var out []ui.AccessInfo
+				for _, node := range tt.AccessAll() {
+					if node.Role == ui.RoleButton && node.Name == name {
+						out = append(out, node)
+					}
+				}
+				return out
+			}
+
+			undos := buttonsByName("Undo edit")
+			if len(undos) != 2 || undos[0].Disabled || undos[1].Disabled {
+				t.Fatalf("expected both Undo buttons enabled after typing: %+v", undos)
+			}
+
+			// Activate shared-2's Undo directly without blurring shared-1 or moving pointer over shared-1.
+			if tc.syncBeforeCB {
+				// Simulate platform text-input/IME querying the focused peer editor's
+				// selection (calling ed.sync without notifyChanges) before deferred
+				// buffer Post callbacks run.
+				client := tt.TextInputState().Client
+				if client == nil {
+					t.Fatal("missing focused text input client for shared-1")
+				}
+				if !st2.Run(editor.Undo) {
+					t.Fatal("shared-2 Undo failed")
+				}
+				st2.Refresh()
+				client.Selection()
+				tt.Frame()
+			} else {
+				tt.ClickAt(undos[1].Bounds.Center())
+				tt.Frame()
+			}
+
+			if buf.Line(2) != "// Greet keeps the original Unicode text." {
+				t.Fatalf("shared-2 undo did not revert buffer: %q", buf.Line(2))
+			}
+			if tt.HasText("Modified") {
+				t.Fatalf("peer shared-1 remained Modified after shared-2 toolbar Undo: texts=%v", tt.Texts())
+			}
+			if !tt.HasText("Ln 3 · Col 42") || tt.HasText("Ln 3 · Col 49") {
+				t.Fatalf("peer shared-1 caret position stayed stale after shared-2 toolbar Undo: texts=%v", tt.Texts())
+			}
+			undos = buttonsByName("Undo edit")
+			redos := buttonsByName("Redo edit")
+			if len(undos) != 2 || !undos[0].Disabled || !undos[1].Disabled {
+				t.Fatalf("expected both Undo buttons disabled after shared-2 Undo: %+v", undos)
+			}
+			if len(redos) != 2 || redos[0].Disabled || redos[1].Disabled {
+				t.Fatalf("expected both Redo buttons enabled after shared-2 Undo: %+v", redos)
+			}
+
+			// Activate shared-2's Redo directly and verify shared-1 syncs back.
+			if tc.syncBeforeCB {
+				client := tt.TextInputState().Client
+				if client == nil {
+					t.Fatal("missing focused text input client for shared-1")
+				}
+				if !st2.Run(editor.Redo) {
+					t.Fatal("shared-2 Redo failed")
+				}
+				st2.Refresh()
+				client.Selection()
+				tt.Frame()
+			} else {
+				tt.ClickAt(redos[1].Bounds.Center())
+				tt.Frame()
+			}
+			if tt.HasText("Unmodified") || !tt.HasText("Ln 3 · Col 49") {
+				t.Fatalf("peer shared-1 did not sync after shared-2 toolbar Redo: texts=%v", tt.Texts())
+			}
+			undos = buttonsByName("Undo edit")
+			if len(undos) != 2 || undos[0].Disabled || undos[1].Disabled {
+				t.Fatalf("expected both Undo buttons enabled after shared-2 Redo: %+v", undos)
+			}
+
+			// Unmounting the second view leaves the first view cleanly synced and leak-free.
+			showSecond.Set(false)
+			tt.Frame()
+			tt.ClickAt(undos[0].Bounds.Center())
+			tt.Frame()
+			if tt.HasText("Modified") || !tt.HasText("Unmodified") {
+				t.Fatalf("remaining view failed to sync after peer unmount: texts=%v", tt.Texts())
+			}
+		})
+	}
+}

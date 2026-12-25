@@ -28,13 +28,6 @@ type HeaderOptions struct {
 	Actions func()
 }
 
-var headerTruncate = s.Of(
-	s.MinWidth(0),
-	s.SingleLine(true),
-	s.Ellipsis("…"),
-	s.Overflow(s.Clip),
-)
-
 // Header builds a consistent single-row header for code blocks, code editors,
 // diff viewers, and reading surfaces.
 func Header(o HeaderOptions) ui.Element {
@@ -65,23 +58,16 @@ func Header(o HeaderOptions) ui.Element {
 			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Shrink(0)).Children(o.Leading)
 		}
 		if o.Title != nil {
-			titleText := o.Title
-			ui.Text(titleText).
-				Tooltip(titleText).
-				Style(headerTruncate, titleSize, s.FontWeight(s.Medium), s.Grow(1))
+			TruncatedText(o.Title, s.Grow(1), s.Of(titleSize, s.FontWeight(s.Medium)))
 		} else if o.Subtitle == nil {
 			ui.Box().Style(s.Grow(1), s.MinWidth(0))
 		}
 		if o.Subtitle != nil {
-			subText := o.Subtitle
-			el := ui.Text(subText).
-				Tooltip(subText).
-				Style(headerTruncate, paintutil.CaptionSize(tok), paintutil.MutedText(tok))
+			subBox := s.MaxWidth(140)
 			if o.Title == nil {
-				el.Style(s.Grow(1))
-			} else {
-				el.Style(s.MaxWidth(140))
+				subBox = s.Grow(1)
 			}
+			TruncatedText(o.Subtitle, subBox, s.Of(paintutil.CaptionSize(tok), paintutil.MutedText(tok)))
 		}
 		if o.Badge != nil {
 			badgeText := o.Badge
