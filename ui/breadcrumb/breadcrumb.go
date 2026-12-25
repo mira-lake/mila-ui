@@ -567,7 +567,8 @@ func breadcrumbText(readEntry *ui.Memo[*visibleEntry], current bool, tokens ui.R
 
 func breadcrumbSeparator(sep string, tokens ui.Reader[*theme.Tokens], dirReader ui.Reader[ui.Direction]) {
 	// Put spacing inside the separator slot so it yields width before pushing
-	// controls out of a narrow breadcrumb row.
+	// controls out of a narrow breadcrumb row while keeping focus rings clear
+	// of adjacent separators at normal widths.
 	ui.Row().Style(
 		s.MinWidth(0),
 		s.Shrink(1),
@@ -576,7 +577,8 @@ func breadcrumbSeparator(sep string, tokens ui.Reader[*theme.Tokens], dirReader 
 		if sep != "" {
 			ui.Text(sep).Style(
 				s.NoShrink(true),
-				s.MarginEnd(theme.SpaceMicro),
+				s.MarginStart(theme.SpaceMicro),
+				s.MarginEnd(theme.SpaceTight),
 				paintutil.MutedText(tokens),
 			)
 			return
@@ -590,7 +592,8 @@ func breadcrumbSeparator(sep string, tokens ui.Reader[*theme.Tokens], dirReader 
 				s.Width(theme.IconSmall),
 				s.Height(theme.IconSmall),
 				s.NoShrink(true),
-				s.MarginEnd(theme.SpaceMicro),
+				s.MarginStart(theme.SpaceMicro),
+				s.MarginEnd(theme.SpaceTight),
 				paintutil.MutedText(tokens),
 			)
 		})

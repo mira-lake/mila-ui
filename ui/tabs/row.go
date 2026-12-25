@@ -570,15 +570,38 @@ func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool
 
 		// Full label + clipped-width tooltip probe + inline attention dot.
 		ui.Show(showLabelMemo, func() {
-			labelGrow := s.Ellipsis("…")
+			readLabel := func() string { return row.item.Get().Label }
+			var labelEl ui.Element
 			if st.overflow == TabOverflowCompress {
-				labelGrow = s.Of(s.Grow(1), s.Ellipsis("…"))
+				labelEl = ui.Text(readLabel).Style(
+					s.MinWidth(0),
+					s.SingleLine(true),
+					s.Grow(1),
+					s.Ellipsis("…"),
+				)
+			} else {
+				// Pair the visible label with an opacity-0, zero-height semibold
+				// native text node so the container reserves the exact inherited
+				// bold width (including ancestor letter-spacing and font changes)
+				// without shifting on selection, adding paint-time shaping, or
+				// blocking MaxTabWidth shrinking.
+				ui.Column().Style(s.MinWidth(0), s.Shrink(1)).Children(func() {
+					labelEl = ui.Text(readLabel).Style(
+						s.MinWidth(0),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+					)
+					ui.Text(readLabel).Style(
+						s.MinWidth(0),
+						s.Height(0),
+						s.Overflow(s.Clip),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+						s.FontWeight(s.Semibold),
+						s.Opacity(0),
+					).AccessHidden(true).IgnoreInput(true)
+				})
 			}
-			labelEl := ui.Text(func() string { return row.item.Get().Label }).Style(
-				s.MinWidth(0),
-				s.SingleLine(true),
-				labelGrow,
-			)
 			labelCache := &tabLabelWidthCache{}
 			paintutil.RepaintOn(func() any {
 				return struct {
@@ -693,8 +716,23 @@ func (row *tabRowRuntime) mountClose(st *tabsState) {
 			closeBtn.Style(
 				s.Position(s.Absolute),
 				s.Top(topOff),
-				s.InsetEnd(func() float32 {
-					return row.layout.Get().ClosePad
+				s.Dynamic(func() s.Attr {
+					tok := st.tokens.Get()
+					return s.Of(
+						s.InsetEnd(row.layout.Get().ClosePad),
+						// Separate close hover from the hovered tab surface (Surface.Hover)
+						// using semantic ghost-pressed fill and strong-border hover stroke.
+						s.Hover(
+							s.Background(tok.Action.GhostPressed),
+							s.BorderColor(tok.Action.GhostBorderHover),
+							s.TextColor(tok.Text.Primary),
+						),
+						s.Pressed(
+							s.Background(tok.Action.GhostPressed),
+							s.BorderColor(tok.Border.Control),
+							s.TextColor(tok.Text.Primary),
+						),
+					)
 				}),
 			)
 			st.bindButtonClick(closeBtn, func() bool {

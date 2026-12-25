@@ -110,8 +110,8 @@ func (sl rowSlot) item(parts *ui.MenuParts, disabled *ui.Memo[bool]) (ui.Element
 	return item.Disabled(disabled), sub
 }
 
-func mountSubmenu(sub *ui.MenuParts, parent ui.Element, disabled ui.Reader[bool], placement ui.Placement, build func(ui.Element)) {
-	open := ui.NewSignal(false).OwnedWrite()
+func mountSubmenu(sub *ui.MenuParts, parent ui.Element, disabled ui.Reader[bool], open *ui.Signal[bool], placement ui.Placement, build func(ui.Element)) {
+	open = open.OwnedWrite()
 	ui.Watch(disabled.Get, func(dis, _ bool) {
 		if dis && open.Peek() {
 			sub.Close()

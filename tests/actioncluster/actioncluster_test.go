@@ -1331,3 +1331,143 @@ func BenchmarkClusterReorderScaling(b *testing.B) {
 		})
 	}
 }
+
+func TestClusterCornerShortcutBadgeClearsSiblingItems(t *testing.T) {
+	open := ui.NewSignal(true)
+	items := []actioncluster.Item{
+		{ID: "note", Label: "Quick note", Icon: icons.FileText(), Shortcut: "1"},
+		{ID: "term", Label: "Open terminal", Icon: icons.Terminal(), Shortcut: "2"},
+		{ID: "task", Label: "New task", Icon: icons.ListPlus(), Shortcut: "3"},
+	}
+	h := testkit.New(t, func() {
+		ui.Box().Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Align(s.End),
+			s.Justify(s.End),
+			s.Padding(24),
+		).Children(func() {
+			actioncluster.Cluster(open, items, actioncluster.Options{
+				Label:      prop.Str("Quick actions"),
+				CloseLabel: prop.Str("Close actions"),
+				Layout:     actioncluster.LayoutCornerTopLeft,
+				Size:       actioncluster.SizeMedium,
+			})
+		})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	trigger, ok := h.AccessByRole(ui.RoleMenuButton, "Close actions")
+	if !ok {
+		t.Fatal("missing open trigger")
+	}
+	itemBounds := make([]ui.Rect, len(items))
+	badgeBounds := make([]ui.Rect, len(items))
+	for i, it := range items {
+		acc, ok := h.AccessByRole(ui.RoleMenuItem, it.Label)
+		if !ok {
+			t.Fatalf("missing item %q", it.Label)
+		}
+		itemBounds[i] = acc.Bounds
+		br, ok := h.Find(it.Shortcut)
+		if !ok {
+			t.Fatalf("missing shortcut badge %q", it.Shortcut)
+		}
+		badgeBounds[i] = br
+	}
+
+	circleClearance := func(a, b ui.Rect) float64 {
+		ac := a.Center()
+		bc := b.Center()
+		dx := float64(ac.X - bc.X)
+		dy := float64(ac.Y - bc.Y)
+		return math.Hypot(dx, dy) - float64(a.W+b.W)*0.5
+	}
+
+	// Each shortcut badge must stay well clear of sibling item circles and the trigger circle.
+	const minClearance = 6.0
+	for i, br := range badgeBounds {
+		badgeCircle := ui.Rect{X: br.Center().X - 9, Y: br.Center().Y - 9, W: 18, H: 18}
+		if gap := circleClearance(badgeCircle, trigger.Bounds); gap < minClearance {
+			t.Errorf("shortcut badge %q crowds trigger circle: clearance=%.2f < %.1f (badge=%+v trigger=%+v)",
+				items[i].Shortcut, gap, minClearance, br, trigger.Bounds)
+		}
+		for j, ir := range itemBounds {
+			if i == j {
+				continue
+			}
+			if gap := circleClearance(badgeCircle, ir); gap < minClearance {
+				t.Errorf("shortcut badge %q crowds sibling %q: clearance=%.2f < %.1f (badge=%+v sibling=%+v)",
+					items[i].Shortcut, items[j].Label, gap, minClearance, br, ir)
+			}
+		}
+	}
+}
+
+func TestClusterShortcutBadgeAvoidsStatusDotOnSmallLineDown(t *testing.T) {
+	open := ui.NewSignal(true)
+	items := []actioncluster.Item{
+		{
+			ID:       "build-guard",
+			Label:    "Build guard",
+			Icon:     icons.ShieldCheck(),
+			Shortcut: "1",
+			Status:   actioncluster.StatusSuccess,
+		},
+	}
+	h := testkit.New(t, func() {
+		ui.Box().Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Align(s.Center),
+			s.Justify(s.Start),
+			s.Padding(40),
+		).Children(func() {
+			actioncluster.Cluster(open, items, actioncluster.Options{
+				Label:      prop.Str("Guards"),
+				CloseLabel: prop.Str("Close guards"),
+				Layout:     actioncluster.LayoutLineDown,
+				Size:       actioncluster.SizeSmall,
+			})
+		})
+	}, testkit.WithSize(360, 320), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	trigger, ok := h.AccessByRole(ui.RoleMenuButton, "Close guards")
+	if !ok {
+		t.Fatal("missing open trigger")
+	}
+	item, ok := h.AccessByRole(ui.RoleMenuItem, "Build guard")
+	if !ok {
+		t.Fatal("missing Build guard item")
+	}
+	br, ok := h.Find("1")
+	if !ok {
+		t.Fatal("missing shortcut badge 1")
+	}
+
+	// paintStatusDot places the status indicator (radius 3.5 + 1.5 cutout halo) at bottom-right.
+	const cos45 = 0.70710678
+	itemC := item.Bounds.Center()
+	itemR := float64(item.Bounds.W) * 0.5
+	dotX := float64(itemC.X) + itemR*cos45*0.82
+	dotY := float64(itemC.Y) + itemR*cos45*0.82
+	badgeC := br.Center()
+	distToDot := math.Hypot(float64(badgeC.X)-dotX, float64(badgeC.Y)-dotY)
+	const (
+		badgeR      = 9.0
+		statusHaloR = 5.0
+	)
+	if distToDot < badgeR+statusHaloR {
+		t.Fatalf("shortcut badge covers bottom-right status dot: dist=%.2f < %.1f (badge=%+v item=%+v)",
+			distToDot, badgeR+statusHaloR, br, item.Bounds)
+	}
+
+	trigC := trigger.Bounds.Center()
+	trigR := float64(trigger.Bounds.W) * 0.5
+	trigClearance := math.Hypot(float64(badgeC.X-trigC.X), float64(badgeC.Y-trigC.Y)) - (badgeR + trigR)
+	if trigClearance < 6.0 {
+		t.Fatalf("shortcut badge crowds trigger circle: clearance=%.2f < 6.0 (badge=%+v trigger=%+v)",
+			trigClearance, br, trigger.Bounds)
+	}
+}
