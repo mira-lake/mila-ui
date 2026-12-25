@@ -39,7 +39,7 @@ func ContextUsage(read func() ContextSnapshot, expanded *ui.Signal[bool]) ui.Ele
 	planMemo := ui.NewMemoFunc(func() *contextUsagePlanResult {
 		snapshot := computeContextUsagePlan(c, *tokens.Get(), *readSnap(), "", "usageContextMismatch", "usageContextOver")
 		return &snapshot
-	}, nil)
+	}, sameContextUsagePlanResult)
 
 	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, avail.disabled)
 
@@ -62,7 +62,7 @@ func ContextUsage(read func() ContextSnapshot, expanded *ui.Signal[bool]) ui.Ele
 			keyboard:    true,
 			saturate:    false,
 		}
-	}, nil)
+	}, sameUsageTrackData)
 
 	// Escape clears pinned inspection first, letting enclosing ExpandableCard handle
 	// Escape when nothing is pinned.

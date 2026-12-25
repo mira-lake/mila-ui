@@ -112,6 +112,7 @@ func mountContextWindowCategories(
 						return s.Of(attrs...)
 					}),
 				)
+			rtl := mount.WatchRTL(c, trigger)
 
 			trigger.OnHover(func(in bool) {
 				if !in && *alive && trigPressed.Peek() {
@@ -146,13 +147,22 @@ func mountContextWindowCategories(
 
 			trigger.Children(func() {
 				mountContextWindowInfoBlock(c, readSnap, planMemo, activeKeyMemo, tokens, trigger, func() {
-					ui.Icon(icons.ChevronRight()).Style(
+					ui.Icon(func() *ui.SVG {
+						if rtl.Get() {
+							return icons.ChevronLeft()
+						}
+						return icons.ChevronRight()
+					}).Style(
 						s.Width(theme.IconSmall),
 						s.Height(theme.IconSmall),
 						s.NoShrink(true),
 						paintutil.TertiaryText(tokens),
 						ui.LivePose(func() s.Transform {
-							return s.Transform{Rotate: 90 * progressAnim.Get()}
+							deg := 90 * progressAnim.Get()
+							if rtl.Get() {
+								deg = -deg
+							}
+							return s.Transform{Rotate: deg}
 						}),
 					).AccessHidden(true)
 				})

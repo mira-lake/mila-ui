@@ -46,9 +46,8 @@ func renderExecutionProviderRail(
 	selectProvider func(string),
 	attachTypeToSearch func(ui.Element),
 ) {
-	c := eb.ctx
 	state := eb.state
-	tokens := theme.TokensOf()
+	tokens := eb.gate.tokens
 	railBg := func() style.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Surface.Inset) }
 
 	focusProvider := state.focusNextProvider
@@ -76,7 +75,7 @@ func renderExecutionProviderRail(
 
 	hostDisabled := eb.disabled()
 	reduced := eb.reduced()
-	rtl := c.Direction() == ui.RightToLeft
+	rtl := eb.gate.rtl.Get()
 
 	renderBtn := func(id, label, badge string, icon *ui.SVG, isFav, disabled bool) {
 		active := scope.ProviderID == id
@@ -105,7 +104,7 @@ func renderExecutionProviderRail(
 				if badge != "" {
 					ui.Box().
 						Style(style.Position(style.Absolute), style.Bottom(1), style.InsetEnd(1), style.Padding(0, 3),
-							style.Height(12), style.BorderWidth(1), theme.Style(providerBadgeStyle),
+							style.Height(12), style.BorderWidth(1), style.Dynamic(func() style.Attr { return providerBadgeStyle(tokens.Get()) }),
 							style.Align(style.Center), style.Justify(style.Center)).
 						AccessHidden(true).
 						Children(func() {
@@ -115,7 +114,7 @@ func renderExecutionProviderRail(
 
 				// Crisp blue active indicator bar (right edge in vertical rail, bottom edge in narrow bar).
 				if active {
-					mark := ui.Box().Style(style.Position(style.Absolute), theme.Style(providerActiveMarkStyle)).AccessHidden(true)
+					mark := ui.Box().Style(style.Position(style.Absolute), style.Dynamic(func() style.Attr { return providerActiveMarkStyle(tokens.Get()) })).AccessHidden(true)
 					if narrow {
 						mark.Style(style.Bottom(0), style.InsetStart(7), style.Width(20), style.Height(2.5))
 					} else {
@@ -148,7 +147,7 @@ func renderExecutionProviderRail(
 				btn.TooltipPlacement(ui.Placement{Side: side, Align: style.Center, Offset: 6})
 			}
 			ui.TooltipBase(btn, label, func(tip ui.Element) {
-				tip.Style(theme.Style(execTooltipSurfaceStyle),
+				tip.Style(style.Dynamic(func() style.Attr { return execTooltipSurfaceStyle(tokens.Get()) }),
 					style.MaxWidth(220), style.Padding(4, 9)).Children(func() {
 					ui.Text(label).Style(paintutil.CaptionSize(tokens),
 						style.FontWeight(500), paintutil.PrimaryText(tokens), style.SingleLine(true))
@@ -156,7 +155,7 @@ func renderExecutionProviderRail(
 			})
 		}
 
-		btn.Style(style.BorderWidth(0), style.BorderColor(style.Transparent), theme.Style(func(tok *theme.Tokens) style.Attr {
+		btn.Style(style.BorderWidth(0), style.BorderColor(style.Transparent), tokensStyle(tokens, func(tok *theme.Tokens) style.Attr {
 			bg, ink := style.Transparent, tok.Text.Muted
 			var hover style.Attr
 			if active {
@@ -209,8 +208,19 @@ func renderExecutionProviderRail(
 		bar := ui.Row().Style(style.Width(style.Fill), style.Height(44), style.Padding(0, 6), style.Gap(execProviderGap), style.Align(style.Center), style.Background(railBg))
 		attachTypeToSearch(bar)
 		if !hostDisabled {
-			bar.OnShortcut(0, ui.KeyRight, func() { stepProvider(1) }).
-				OnShortcut(0, ui.KeyLeft, func() { stepProvider(-1) })
+			bar.OnShortcut(0, ui.KeyRight, func() {
+				if eb.gate.rtl.Peek() {
+					stepProvider(-1)
+				} else {
+					stepProvider(1)
+				}
+			}).OnShortcut(0, ui.KeyLeft, func() {
+				if eb.gate.rtl.Peek() {
+					stepProvider(1)
+				} else {
+					stepProvider(-1)
+				}
+			})
 		}
 		bar.Children(func() {
 			if scope.ShowFavorites {
@@ -322,7 +332,7 @@ func executionProviderNudgeButton(tokens ui.Reader[*theme.Tokens], label string,
 		TabStop(false).
 		KeepFocus().
 		Label(label)
-	btn.Style(theme.Style(providerNudgeStyle))
+	btn.Style(style.Dynamic(func() style.Attr { return providerNudgeStyle(tokens.Get()) }))
 	theme.BindCompactControl(btn, tokens, true, false)
 	return btn.Children(func() {
 		ui.Icon(icon).Style(style.Width(10), style.Height(10), paintutil.MutedText(tokens)).AccessHidden(true)
