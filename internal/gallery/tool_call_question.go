@@ -9,10 +9,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 type recordedQuestion struct {
@@ -389,7 +389,7 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 			return stage
 		}, tick)
 	}
-	o := toolReceipt(func() card.ToolCallOptions {
+	o := toolReceipt(func() toolcall.Options {
 		stage := *view.Get()
 		_ = ended.Get()
 		if stage.phase == questionPending {
@@ -401,7 +401,7 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 		text := func(key string) string { return galleryText(c.Locale(), key) }
 		answer, status := "", ""
 		name, summary := text("callHeadAskName"), m.Summary
-		o := card.ToolCallOptions{NameWidth: width, Icon: icons.MessageCircle(), BusyIconAccent: prefs.readBusyAccent}
+		o := toolcall.Options{NameWidth: width, Icon: icons.MessageCircle(), BusyIconAccent: prefs.readBusyAccent}
 		switch r.phase {
 		case questionHistory:
 			answer, status = q.Answer, q.receipt()
@@ -528,7 +528,7 @@ func (r *questionTurnReceipt) render(width float32, prefs *toolCallIconSettings)
 		"asked":    r.askedTurn,
 		"answered": r.answerTurn,
 	})
-	o := card.ToolCallOptions{
+	o := toolcall.Options{
 		NameWidth: width,
 		Name:      prop.Str(text("callAskReceiptName")),
 		Summary:   prop.Str(summary),

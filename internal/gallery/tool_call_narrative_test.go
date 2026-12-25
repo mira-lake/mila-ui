@@ -13,8 +13,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func newStoryTester(t *testing.T, story *toolCallStoryDemo, prefs *toolCallIconSettings, locale string, width, height int, dark, reduceMotion bool) *ui.Tester {
@@ -254,7 +254,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 				t.Fatal("the active compaction caption did not leave")
 			}
 
-			// 5. The question gate pauses as a standalone top-level card (never wrapped in a ToolGroup).
+			// 5. The question gate pauses as a standalone top-level card (never wrapped in a toolcall.Group).
 			advanceStory(t, tt, &story, script.events[script.question].At)
 			tt.Advance(350 * time.Millisecond) // let the reveal animation settle
 			if story.playing || !story.question.open.Peek() || story.answered {
@@ -733,8 +733,8 @@ func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
 	tt := newStoryTester(t, &story, &s.toolCall.iconSettings, "en", 780, 2600, true, true)
 	mustClick(t, tt, galleryText("en", "callStorySkipToEnd"))
 
-	if s.toolCall.iconSettings.selectedCardStyle() != card.ToolCallOutlined ||
-		s.toolCall.iconSettings.selectedGroupStyle() != card.ToolGroupContained {
+	if s.toolCall.iconSettings.selectedCardStyle() != toolcall.Outlined ||
+		s.toolCall.iconSettings.selectedGroupStyle() != toolcall.GroupContained {
 		t.Fatal("unexpected initial ToolCall-07 preferences")
 	}
 	beforePix := bytes.Clone(tt.Image().Pix)
@@ -745,7 +745,7 @@ func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
 		t.Fatalf("Outlined should be selected before Quiet: outlined=%+v quiet=%+v", outlined, quiet)
 	}
 	tt.ClickAt(ui.Point{X: quiet.Bounds.X + quiet.Bounds.W/2, Y: quiet.Bounds.Y + quiet.Bounds.H/2})
-	if s.toolCall.iconSettings.selectedCardStyle() != card.ToolCallQuiet {
+	if s.toolCall.iconSettings.selectedCardStyle() != toolcall.Quiet {
 		t.Fatalf("cardStyle did not sync to Quiet, got %q", s.toolCall.iconSettings.cardStyle.Peek())
 	}
 	afterQuietPix := bytes.Clone(tt.Image().Pix)
@@ -759,7 +759,7 @@ func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
 		t.Fatalf("Contained should be selected before Separated: contained=%+v separated=%+v", contained, separated)
 	}
 	tt.ClickAt(ui.Point{X: separated.Bounds.X + separated.Bounds.W/2, Y: separated.Bounds.Y + separated.Bounds.H/2})
-	if s.toolCall.iconSettings.selectedGroupStyle() != card.ToolGroupSeparated {
+	if s.toolCall.iconSettings.selectedGroupStyle() != toolcall.GroupSeparated {
 		t.Fatalf("groupStyle did not sync to Separated, got %q", s.toolCall.iconSettings.groupStyle.Peek())
 	}
 	afterSeparatedPix := bytes.Clone(tt.Image().Pix)

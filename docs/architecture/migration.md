@@ -158,7 +158,7 @@ Terrain's MyGo rectangle adaptation is internal SDK integration in `internal/uis
 | Static radius and font-size constants, mutable Type styles and the TextStyle Apply method | Use the scoped radius ladder, typography role sizes, and typography's `Style`, `Apply` and `ApplyStyle` methods. |
 | `PanelAuto`, `OverlayOpacity` and appearance-level `ReduceTransparency` | Choose solid or translucent panel material. Window preferences can require opacity. |
 | `DefaultTagTintPercent`, `DefaultTagTintAmount`, explicit default argument to tint helpers | Use `theme.DefaultTintPercent` and `theme.DefaultTintAmount`. Call `tok.TintTone(base, local)` or `tok.TintColor(base, neutral, local)`. |
-| Icon helpers `DrawFileTypeTinted` and `DrawFolderTinted`, and the original boolean monochrome arguments | Use `icons.DrawFileType` and `icons.DrawFolder` with a `theme.Tint`. Use `card.ToolIconTint(tok, tone, tint)`, the sidebar’s `BadgeTint`, the status badges’ `Tint`, and the filetree and diffviewer options’ `IconTint`. Session status dots retain their saturation enum. |
+| Icon helpers `DrawFileTypeTinted` and `DrawFolderTinted`, and the original boolean monochrome arguments | Use `icons.DrawFileType` and `icons.DrawFolder` with a `theme.Tint`. Use `toolcall.IconTint(tok, tone, tint)`, the sidebar’s `BadgeTint`, the status badges’ `Tint`, and the filetree and diffviewer options’ `IconTint`. Session status dots retain their saturation enum. |
 | The appearance pointer returned by the codeblock state’s `Resolve` method | The first result is a shallow appearance snapshot. Pass its address to `theme.WithAppearance` when mounting the local code surface. |
 | Fixed default syntax palette and no-argument reading options | Use `codeblock.CodeStyleAuto` for preset pairing and `markdown.ReadingMarkdown()` for scoped typography. |
 | Reasoning level's `Warning` field | Remove the field from level declarations. `Ultra` identifies the highest effort treatment. |
@@ -218,7 +218,10 @@ Public state lifecycle methods now separate permanent resource disposal from reu
 
 | Package & type (previous `Close()`) | Replacement | Behavior summary |
 | --- | --- | --- |
-| `ui/card` `ToolGroupState` | `card.ToolGroupState.Dismiss()` | Dismisses the category overflow menu; preserves disclosure and filter. |
+| `x/toolcall` `GroupState` | `toolcall.GroupState.Dismiss()` | Dismisses the category overflow menu; preserves disclosure and filter. |
+
+| `x/toolcall` `GroupState` | `toolcall.GroupState.Dismiss()` | Dismisses the category overflow menu; preserves disclosure and filter. |
+| `x/todo` `State` | `todo.State.Dismiss()` | Dismisses the to-do popover. |
 | `ui/colorpicker` `State` | `colorpicker.State.Dismiss()` | Dismisses the picker popover and clears clamped feedback. |
 | `ui/floatingpanel` `State` | `floatingpanel.State.Dismiss()` | Dismisses the floating panel and schedules focus return to its anchor. |
 | `ui/hovercard` `Scope` | `hovercard.Scope.Dismiss()` | Dismisses active previews, cancels pending hover, and clears warm handoff. |
@@ -267,6 +270,48 @@ Run the following command from your module root to update imports across Go sour
 ```sh
 git grep -lE '"github\.com/mira-lake/mila-ui/ui/(inlineedit|messagenav|speechbubble)"' -- '*.go' \
   | xargs -r perl -pi -e 's#"github\.com/mira-lake/mila-ui/ui/(inlineedit|messagenav|speechbubble)"#"github.com/mira-lake/mila-ui/x/$1"#g' \
+  && gofmt -w .
+```
+
+### Split packages (import path and symbol renames)
+
+Tool invocation rows, chronological execution groups, and conversation recap cards moved out of `ui/card` into `x/toolcall` with package-scoped symbol names (`ui/card` retains `card.ExpandableCard`, `card.ExpandableCardOptions`, `card.OverviewStyle`, `card.OverviewInline`, and `card.OverviewStrip`).
+
+| Previous package | Previous symbol | New package and symbol |
+| --- | --- | --- |
+| `ui/card` | `ToolCall` | `x/toolcall` `toolcall.ToolCall` |
+| `ui/card` | `ToolCallOptions`, `ToolCallStyle` | `x/toolcall` `toolcall.Options`, `toolcall.Style` |
+| `ui/card` | `ToolCallQuiet`, `ToolCallSoft`, `ToolCallOutlined` | `x/toolcall` `toolcall.Quiet`, `toolcall.Soft`, `toolcall.Outlined` |
+| `ui/card` | `ToolCallAction`, `ToolCallDiffStats` | `x/toolcall` `toolcall.Action`, `toolcall.DiffStats` |
+| `ui/card` | `ToolIconTone`, `ToolIconTones`, `ToolIconTint` | `x/toolcall` `toolcall.IconTone`, `toolcall.IconTones`, `toolcall.IconTint` |
+| `ui/card` | `ToolIconNeutral`, `ToolIconInspect`, `ToolIconMutate`, `ToolIconExecute`, `ToolIconThink`, `ToolIconTeal`, `ToolIconSand`, `ToolIconIndigo`, `ToolIconMoss` | `x/toolcall` `toolcall.IconNeutral`, `toolcall.IconInspect`, `toolcall.IconMutate`, `toolcall.IconExecute`, `toolcall.IconThink`, `toolcall.IconTeal`, `toolcall.IconSand`, `toolcall.IconIndigo`, `toolcall.IconMoss` |
+| `ui/card` | `ToolGroup`, `ToolGroupState`, `NewToolGroupState`, `ToolGroupOptions`, `ToolGroupStyle` | `x/toolcall` `toolcall.Group`, `toolcall.GroupState`, `toolcall.NewGroupState`, `toolcall.GroupOptions`, `toolcall.GroupStyle` |
+| `ui/card` | `ToolGroupContained`, `ToolGroupSeparated` | `x/toolcall` `toolcall.GroupContained`, `toolcall.GroupSeparated` |
+| `ui/card` | `ToolGroupFilter`, `ToolGroupFilterPriority`, `ToolGroupFilterCompleted`, `ToolGroupFilterRunning`, `ToolGroupFilterFailed`, `ToolGroupFilterPending` | `x/toolcall` `toolcall.GroupFilter`, `toolcall.GroupFilterPriority`, `toolcall.GroupFilterCompleted`, `toolcall.GroupFilterRunning`, `toolcall.GroupFilterFailed`, `toolcall.GroupFilterPending` |
+| `ui/card` | `Recap`, `RecapState`, `NewRecapState` | `x/toolcall` `toolcall.Recap`, `toolcall.RecapState`, `toolcall.NewRecapState` |
+
+Run the following command from your module root to update Go source files that call the migrated tool-call symbols (files that also use `card.ExpandableCard` automatically keep `"github.com/mira-lake/mila-ui/ui/card"` alongside `"github.com/mira-lake/mila-ui/x/toolcall"`):
+
+```sh
+git grep -lE '\bcard\.(ToolCall|ToolGroup|NewToolGroupState|ToolIcon|Recap|NewRecapState)' -- '*.go' \
+  | xargs -r perl -0777 -pi -e '
+      if (/\bcard\.(?:ExpandableCard|Overview)/) {
+        s#("github\.com/mira-lake/mila-ui/ui/card")#$1\n\t"github.com/mira-lake/mila-ui/x/toolcall"#;
+      } else {
+        s#"github\.com/mira-lake/mila-ui/ui/card"#"github.com/mira-lake/mila-ui/x/toolcall"#g;
+      }
+      s#\bcard\.ToolGroupFilter(Completed|Running|Failed|Pending|Priority)\b#toolcall.GroupFilter$1#g;
+      s#\bcard\.ToolGroupFilter\b#toolcall.GroupFilter#g;
+      s#\bcard\.ToolGroup(Contained|Separated|Options|State|Style)\b#toolcall.Group$1#g;
+      s#\bcard\.NewToolGroupState\b#toolcall.NewGroupState#g;
+      s#\bcard\.ToolGroup\b#toolcall.Group#g;
+      s#\bcard\.ToolCall(DiffStats|Outlined|Options|Action|Quiet|Style|Soft)\b#toolcall.$1#g;
+      s#\bcard\.ToolCall\b#toolcall.ToolCall#g;
+      s#\bcard\.ToolIcon(Neutral|Inspect|Execute|Mutate|Indigo|Think|Tones|Teal|Sand|Moss|Tone|Tint)\b#toolcall.Icon$1#g;
+      s#\bcard\.NewRecapState\b#toolcall.NewRecapState#g;
+      s#\bcard\.RecapState\b#toolcall.RecapState#g;
+      s#\bcard\.Recap\b#toolcall.Recap#g;
+    ' \
   && gofmt -w .
 ```
 

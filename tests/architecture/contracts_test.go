@@ -141,7 +141,6 @@ var peerComposition = map[string]map[string]bool{
 	"ui/toggle":                         {"ui/checkbox": true},
 	"ui/undobutton":                     {"ui/button": true},
 	"ui/breadcrumb":                     {"ui/menu": true},
-	"ui/card":                           {"ui/toolbar": true},
 	"ui/helptip":                        {"ui/surface": true, "ui/hovercard": true},
 	"ui/menubar":                        {"ui/menu": true},
 	"ui/notificationcenter":             {"ui/surface": true},
@@ -189,7 +188,6 @@ func isStdlibImportPath(dependency string) bool {
 // and shared internal library layers).
 var xDependencies = map[string][]string{
 	// Base layer (no x/* dependencies).
-	"approval":     nil,
 	"inlineedit":   nil,
 	"machineview":  nil,
 	"messagenav":   nil,
@@ -200,12 +198,14 @@ var xDependencies = map[string][]string{
 	"speechbubble": nil,
 	"taskmonitor":  nil,
 	"todo":         nil,
+	"toolcall":     nil,
 	"working":      nil,
 	// Dependent layer.
+	"approval":    {"toolcall"},
 	"composer":    {"meter", "sendbutton"},
 	"quotapool":   {"meter"},
 	"sidebar":     {"session"},
-	"taskcard":    {"session"},
+	"taskcard":    {"session", "toolcall"},
 	"threadpanel": {"session", "speechbubble", "todo"},
 }
 

@@ -4,10 +4,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // Command describes a shell or process command presented for review.
@@ -114,7 +114,7 @@ type Options struct {
 	// Icon optionally overrides the leading SVG glyph in the ToolCall header.
 	Icon *ui.SVG
 	// IconTone selects an optional semantic category tint for the leading icon.
-	IconTone card.ToolIconTone
+	IconTone toolcall.IconTone
 	// Summary supplies the single-line header description. When nil,
 	// a file review shows its single path or the localized file count.
 	Summary prop.Text
@@ -130,7 +130,7 @@ type Options struct {
 	StatusColor func() s.Color
 	// DiffStats optionally overrides inline header addition and deletion counts.
 	// When nil and Files has positive counts, Card sums File.Added and File.Deleted.
-	DiffStats func() *card.ToolCallDiffStats
+	DiffStats func() *toolcall.DiffStats
 
 	// Attention applies warning emphasis for a pending decision awaiting review.
 	Attention prop.Bool

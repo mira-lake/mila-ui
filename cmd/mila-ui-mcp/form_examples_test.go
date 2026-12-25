@@ -88,8 +88,8 @@ func TestFormExamplesLinkToCompositionWithoutCopyCode(t *testing.T) {
 			if got.AssetStatus != "" || len(got.Examples) != 0 || got.GalleryPath != "#components/"+tc.code {
 				t.Fatalf("unexpected composition result: %+v", got)
 			}
-			if !slices.ContainsFunc(got.Controls, func(control string) bool { return strings.HasPrefix(control, "ui/card.") }) {
-				t.Errorf("missing card control in %s: %v", tc.code, got.Controls)
+			if !slices.ContainsFunc(got.Controls, func(control string) bool { return strings.HasPrefix(control, "x/toolcall.") }) {
+				t.Errorf("missing toolcall control in %s: %v", tc.code, got.Controls)
 			}
 			if !slices.ContainsFunc(got.Sources, func(loc sourceLocation) bool {
 				return loc.Kind == "composition" && loc.Path == "internal/gallery/"+tc.file && loc.Symbol == tc.function

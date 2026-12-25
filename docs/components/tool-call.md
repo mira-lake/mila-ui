@@ -1,8 +1,8 @@
 # Tool calls and execution groups
 
-`card.ToolCall` renders a single invocation with caller-localized name, status, detail and optional actions. Retain disclosure state per invocation and key `ui.For` by invocation ID when the surrounding list changes order. The host supplies the input, output and execution outcome. [Tool call implementation](../../ui/card/tool_call.go)
+`toolcall.ToolCall` (`github.com/mira-lake/mila-ui/x/toolcall`) renders a single invocation with caller-localized name, status, detail and optional actions. Packages under `x/*` are experimental, are not covered by the stable `ui/*` v1 compatibility commitment, and may change as domain patterns evolve. Retain disclosure state per invocation and key `ui.For` by invocation ID when the surrounding list changes order. The host supplies the input, output and execution outcome. [Tool call implementation](../../x/toolcall/toolcall.go)
 
-Set `OnOpenSummary` to make the summary a focusable action. `DiffStats` shows additions and deletions inline. Hovering the header or focusing the header or its trailing button with the keyboard reveals `TrailingAction` in the status slot. It can cover the spinner while work is running without moving the other columns. Pass `nil` for `Detail` and `Actions` on `card.ToolCall` to render a header-only row. `ToolCallOptions.Style` selects the resting frame (`ToolCallQuiet`, `ToolCallSoft`, or `ToolCallOutlined`). Running, attention, failed, action-bearing, compaction-field, and expanded rows always retain their frame.
+Set `OnOpenSummary` to make the summary a focusable action. `DiffStats` shows additions and deletions inline. Hovering the header or focusing the header or its trailing button with the keyboard reveals `TrailingAction` in the status slot. It can cover the spinner while work is running without moving the other columns. Pass `nil` for `Detail` and `Actions` on `toolcall.ToolCall` to render a header-only row. `toolcall.Options.Style` selects the resting frame (`toolcall.Quiet`, `toolcall.Soft`, or `toolcall.Outlined`). Running, attention, failed, action-bearing, compaction-field, and expanded rows always retain their frame.
 
 ## Status and disclosure
 
@@ -11,14 +11,14 @@ Use `Busy` while work is running, `Attention` while a blocking decision halts pr
 ```go
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 ```
 
 ```go
 expanded := ui.NewSignal(false)
-card.ToolCall(expanded, card.ToolCallOptions{
+toolcall.ToolCall(expanded, toolcall.Options{
 	Name:      prop.Str("Compile"),
 	Status:    prop.Str("Finished"),
 	Succeeded: prop.True,
@@ -32,12 +32,12 @@ Use separate [code readers](code-block.md) for input and output, or a [Markdown 
 
 ## Execution groups
 
-The [group implementation](../../ui/card/tool_group.go) renders related calls in a disclosure section, tightening nested child indentation automatically on narrow containers. Passing `nil` for `state` in `card.ToolGroup(nil, o)` renders nothing and returns a zero `ui.Element{}`. `ToolGroupOptions.Header` (`ToolCallOptions`) configures the parent summary `ToolCall` rendered at the top of the group, `ToolGroupOptions.Style` chooses between a unified container (`ToolGroupContained`, default) and separated cards (`ToolGroupSeparated`), while `FailureText` surfaces a localized failure summary on the collapsed header. Call `ToolGroupState.Dismiss()` before unmounting or retiring to close the category overflow menu while keeping disclosure and active filter state intact for reuse. The host supplies row order, categories and summary counts. [Category controls](../../ui/card/tool_group_filter.go) present the available filters and accept a `ToolGroupFilterPriority` (`ToolGroupFilterPending` > `ToolGroupFilterFailed` > `ToolGroupFilterRunning` > `ToolGroupFilterCompleted`) so urgent categories stay visible outside the overflow menu while completed categories fold first. The [Gallery implementation](../../internal/gallery/tool_call.go) shows how to compose calls and groups.
+The [group implementation](../../x/toolcall/group.go) renders related calls in a disclosure section, tightening nested child indentation automatically on narrow containers. Passing `nil` for `state` in `toolcall.Group(nil, o)` renders nothing and returns a zero `ui.Element{}`. `toolcall.GroupOptions.Header` (`toolcall.Options`) configures the parent summary `ToolCall` rendered at the top of the group, `toolcall.GroupOptions.Style` chooses between a unified container (`toolcall.GroupContained`, default) and separated cards (`toolcall.GroupSeparated`), while `FailureText` surfaces a localized failure summary on the collapsed header. Call `toolcall.GroupState.Dismiss()` before unmounting or retiring to close the category overflow menu while keeping disclosure and active filter state intact for reuse. The host supplies row order, categories and summary counts. [Category controls](../../x/toolcall/group_filter.go) present the available filters and accept a `toolcall.GroupFilterPriority` (`toolcall.GroupFilterPending` > `toolcall.GroupFilterFailed` > `toolcall.GroupFilterRunning` > `toolcall.GroupFilterCompleted`) so urgent categories stay visible outside the overflow menu while completed categories fold first. The [Gallery implementation](../../internal/gallery/tool_call.go) shows how to compose calls and groups.
 
 ## Recap
 
-`card.Recap(state, o)` renders a conversation recap using the standard tool header and paints a lower-edge beam while `Busy`. Passing `nil` for `state` (`*card.RecapState`) returns a zero `ui.Element{}`. The first settled successful result with non-nil `Detail` opens automatically, and subsequent updates preserve the reader's disclosure choice.
+`toolcall.Recap(state, o)` renders a conversation recap using the standard tool header and paints a lower-edge beam while `Busy`. Passing `nil` for `state` (`*toolcall.RecapState`) returns a zero `ui.Element{}`. The first settled successful result with non-nil `Detail` opens automatically, and subsequent updates preserve the reader's disclosure choice.
 
 ## Icon color
 
-`ToolIconTint(tok, tone, tint)` resolves a category color against resolved `*theme.Tokens` (falling back to the active window or default Light tokens when `tok` is `nil`). Set `ToolCallOptions.IconTone` to a category and optionally override the appearance tint with `IconTint`. A nontransparent `IconColor` takes precedence over the category. An ordinary running call retains a supplied nontransparent icon tint, mixed slightly toward primary ink. Set `BusyIconAccent` to use the info accent. Attention and failure take priority. [Public card tests](../../tests/card)
+`toolcall.IconTint(tok, tone, tint)` resolves a category color against resolved `*theme.Tokens` (falling back to the active window or default Light tokens when `tok` is `nil`). Set `toolcall.Options.IconTone` to a category and optionally override the appearance tint with `IconTint`. A nontransparent `IconColor` takes precedence over the category. An ordinary running call retains a supplied nontransparent icon tint, mixed slightly toward primary ink. Set `BusyIconAccent` to use the info accent. Attention and failure take priority. [Public toolcall tests](../../tests/x/toolcall)

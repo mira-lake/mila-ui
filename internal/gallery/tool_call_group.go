@@ -7,11 +7,11 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func (i *sessionItem) hasProse() bool {
@@ -45,7 +45,7 @@ type executionGroupDemo struct {
 	source     string
 	start      time.Time
 	clock      toolReplayClock
-	group      *card.ToolGroupState
+	group      *toolcall.GroupState
 	rows       map[string]*sessionRowState
 	approval   commandApprovalReplay
 	files      fileHistoryReader
@@ -95,26 +95,26 @@ func (i *sessionItem) groupCategory() string {
 	}
 }
 
-func (i *sessionItem) groupFilterPriority() card.ToolGroupFilterPriority {
+func (i *sessionItem) groupFilterPriority() toolcall.GroupFilterPriority {
 	if i.Type == "ApprovalRequest" {
 		if i.Status == "pending" || i.Status == "waiting" {
-			return card.ToolGroupFilterPending
+			return toolcall.GroupFilterPending
 		}
-		return card.ToolGroupFilterCompleted
+		return toolcall.GroupFilterCompleted
 	}
 	stopped, _ := stoppedToolOutcome(i.Status)
 	if i.Status == "failed" || (i.Exit != nil && *i.Exit != 0 && stopped == "") {
-		return card.ToolGroupFilterFailed
+		return toolcall.GroupFilterFailed
 	}
 	if sessionRunning(i.Status) {
-		return card.ToolGroupFilterRunning
+		return toolcall.GroupFilterRunning
 	}
-	return card.ToolGroupFilterCompleted
+	return toolcall.GroupFilterCompleted
 }
 
-func groupFilters(locale string, entries []sessionEntry) []card.ToolGroupFilter {
+func groupFilters(locale string, entries []sessionEntry) []toolcall.GroupFilter {
 	counts := make(map[string]int)
-	priorities := make(map[string]card.ToolGroupFilterPriority)
+	priorities := make(map[string]toolcall.GroupFilterPriority)
 	for j := range entries {
 		cat := entries[j].Item.groupCategory()
 		counts[cat]++
@@ -122,10 +122,10 @@ func groupFilters(locale string, entries []sessionEntry) []card.ToolGroupFilter 
 			priorities[cat] = p
 		}
 	}
-	var filters []card.ToolGroupFilter
+	var filters []toolcall.GroupFilter
 	for _, id := range groupCategoryOrder {
 		if n := counts[id]; n > 0 {
-			filters = append(filters, card.ToolGroupFilter{
+			filters = append(filters, toolcall.GroupFilter{
 				ID:       id,
 				Label:    galleryText(locale, "callGroupFilter_"+id),
 				Count:    n,
@@ -136,7 +136,7 @@ func groupFilters(locale string, entries []sessionEntry) []card.ToolGroupFilter 
 	return filters
 }
 
-func groupHeader(events []sessionEntry, settled bool, prefs *toolCallIconSettings) (card.ToolCallOptions, string) {
+func groupHeader(events []sessionEntry, settled bool, prefs *toolCallIconSettings) (toolcall.Options, string) {
 	var totals groupCounts
 	for i := range events {
 		totals.add(&events[i].Item)
@@ -158,12 +158,12 @@ func (g *groupCounts) add(item *sessionItem) {
 		return
 	}
 	g.calls++
-	if item.groupFilterPriority() == card.ToolGroupFilterFailed {
+	if item.groupFilterPriority() == toolcall.GroupFilterFailed {
 		g.failures++
 	}
 }
 
-func (g groupCounts) header(settled bool, prefs *toolCallIconSettings) (card.ToolCallOptions, string) {
+func (g groupCounts) header(settled bool, prefs *toolCallIconSettings) (toolcall.Options, string) {
 	c := ui.Current()
 	countText := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": g.calls})
 	if g.calls == 0 && g.thoughts > 0 {
@@ -184,7 +184,7 @@ func (g groupCounts) header(settled bool, prefs *toolCallIconSettings) (card.Too
 	} else if settled {
 		status = "callDone"
 	}
-	return card.ToolCallOptions{Name: prop.Str(galleryText(c.Locale(), "callGroupName")), Icon: icons.Layers(), BusyIconAccent: prefs.readBusyAccent,
+	return toolcall.Options{Name: prop.Str(galleryText(c.Locale(), "callGroupName")), Icon: icons.Layers(), BusyIconAccent: prefs.readBusyAccent,
 		Summary: prop.Str(countText), ExpandedSummary: prop.Str(countText), Status: prop.Str(galleryText(c.Locale(), status)),
 		Failed: prop.Flag(g.failures > 0), Succeeded: prop.Flag(settled && g.running == 0 && g.failures == 0), HideStatusText: prop.True, Busy: prop.Flag(g.running > 0)}, failureText
 }
@@ -307,7 +307,7 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 
 	directory := d.source == "directory"
 	if d.group == nil {
-		d.group = &card.ToolGroupState{}
+		d.group = &toolcall.GroupState{}
 	}
 	state := d.group
 	stage := ui.NewSignal(&executionStage{})
@@ -321,7 +321,7 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 		ui.Watch(approval.Get, func(_, _ string) { tick() })
 	}
 	type heading struct {
-		head    card.ToolCallOptions
+		head    toolcall.Options
 		failure string
 	}
 	var curSummary heading
@@ -335,7 +335,7 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 		return true
 	})
 	summary := func() heading { summaryVer.Get(); return curSummary }
-	header := toolReceipt(func() card.ToolCallOptions { return summary().head })
+	header := toolReceipt(func() toolcall.Options { return summary().head })
 	opens := map[string]*ui.Signal[bool]{}
 	disclosure := func(id string) *ui.Signal[bool] {
 		if opens[id] == nil {
@@ -364,11 +364,11 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 			groupRecording[0].Item.renderMessage()
 		}
 		following := func() bool { return stage.Get().following }
-		prefs.mountToolGroup("system", state, card.ToolGroupOptions{
+		prefs.mountToolGroup("system", state, toolcall.GroupOptions{
 			Header:      header,
 			FailureText: func() string { return summary().failure },
 			RevealIDs:   func() []string { return stage.Get().reveals },
-			Filters:     func() []card.ToolGroupFilter { return groupFilters(c.Locale(), stage.Get().items) },
+			Filters:     func() []toolcall.GroupFilter { return groupFilters(c.Locale(), stage.Get().items) },
 			FilterLabel: prop.Str(galleryText(c.Locale(), "callGroupCategories")), MoreLabel: prop.Str(galleryText(c.Locale(), "callGroupMore")),
 			FollowingText: following, Reading: reading,
 			Rows: func() {

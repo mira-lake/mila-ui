@@ -1,4 +1,4 @@
-package card_test
+package toolcall_test
 
 import (
 	"bytes"
@@ -11,19 +11,19 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func TestToolGroupMovesActivityToTheVisibleLevel(t *testing.T) {
-	state := card.NewToolGroupState()
+	state := toolcall.NewGroupState()
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
-			card.ToolGroup(state, card.ToolGroupOptions{
-				Header: card.ToolCallOptions{Name: prop.Str("Group"), Status: prop.Str("Running"), Busy: prop.True, HideStatusText: prop.True},
+			toolcall.Group(state, toolcall.GroupOptions{
+				Header: toolcall.Options{Name: prop.Str("Group"), Status: prop.Str("Running"), Busy: prop.True, HideStatusText: prop.True},
 				Rows: func() {
-					card.ToolCall(nil, card.ToolCallOptions{Name: prop.Str("Process"), Status: prop.Str("Running"), Busy: prop.True, ActivityMarkerOnly: prop.True, HideStatusText: prop.True})
+					toolcall.ToolCall(nil, toolcall.Options{Name: prop.Str("Process"), Status: prop.Str("Running"), Busy: prop.True, ActivityMarkerOnly: prop.True, HideStatusText: prop.True})
 				},
 			})
 		})
@@ -56,11 +56,11 @@ func TestToolGroupMovesActivityToTheVisibleLevel(t *testing.T) {
 }
 
 func TestToolGroupEmptyFiltersKeepTrailingControlsAligned(t *testing.T) {
-	state := card.NewToolGroupState()
-	filters := ui.NewSignalFunc([]card.ToolGroupFilter(nil), nil)
+	state := toolcall.NewGroupState()
+	filters := ui.NewSignalFunc([]toolcall.GroupFilter(nil), nil)
 	h := testkit.New(t, func() {
-		card.ToolGroup(state, card.ToolGroupOptions{
-			Header: card.ToolCallOptions{
+		toolcall.Group(state, toolcall.GroupOptions{
+			Header: toolcall.Options{
 				Name: prop.Str("Stage"), Summary: prop.Str("1 call"), Elapsed: prop.Str("<0.1 s"),
 				Status: prop.Str("Done"), Succeeded: prop.True, HideStatusText: prop.True,
 			},
@@ -83,7 +83,7 @@ func TestToolGroupEmptyFiltersKeepTrailingControlsAligned(t *testing.T) {
 	if h.MustAccessByRole(ui.RoleDisclosure, "").Expanded {
 		t.Fatal("empty filter space intercepted the disclosure click")
 	}
-	filters.Set([]card.ToolGroupFilter{{ID: "read", Label: "Read", Count: 1}, {ID: "edit", Label: "Edit", Count: 1}})
+	filters.Set([]toolcall.GroupFilter{{ID: "read", Label: "Read", Count: 1}, {ID: "edit", Label: "Edit", Count: 1}})
 	h.Frame()
 	checkHeader()
 	read := h.MustAccessByRole(ui.RoleToggleButton, "Read 1").Bounds
@@ -95,7 +95,7 @@ func TestToolGroupEmptyFiltersKeepTrailingControlsAligned(t *testing.T) {
 	if state.Filter() != "edit" || !h.MustAccessByRole(ui.RoleDisclosure, "").Expanded {
 		t.Fatal("selecting a category should filter and reopen the group")
 	}
-	filters.Set([]card.ToolGroupFilter{})
+	filters.Set([]toolcall.GroupFilter{})
 	h.Frame()
 	head = checkHeader()
 	if _, ok := h.AccessByRole(ui.RoleToggleButton, ""); ok || state.Filter() != "" {
@@ -110,10 +110,10 @@ func TestToolGroupEmptyFiltersKeepTrailingControlsAligned(t *testing.T) {
 func TestToolGroupSummaryWidthTracksPopulatedFilters(t *testing.T) {
 	const name = "Workspace change inspection"
 	const summary = "Read configuration and update workspace files"
-	filters := ui.NewSignalFunc([]card.ToolGroupFilter(nil), nil)
+	filters := ui.NewSignalFunc([]toolcall.GroupFilter(nil), nil)
 	h := testkit.New(t, func() {
-		card.ToolGroup(card.NewToolGroupState(), card.ToolGroupOptions{
-			Header: card.ToolCallOptions{
+		toolcall.Group(toolcall.NewGroupState(), toolcall.GroupOptions{
+			Header: toolcall.Options{
 				Name: prop.Str(name), Summary: prop.Str(summary), HideStatusText: prop.True,
 			},
 			Filters: filters.Get,
@@ -132,11 +132,11 @@ func TestToolGroupSummaryWidthTracksPopulatedFilters(t *testing.T) {
 		}
 	}
 	checkWidths(.34, .36)
-	filters.Set([]card.ToolGroupFilter{{ID: "read", Label: "Read"}, {ID: "edit", Label: "Edit", Count: 1}})
+	filters.Set([]toolcall.GroupFilter{{ID: "read", Label: "Read"}, {ID: "edit", Label: "Edit", Count: 1}})
 	h.Frame()
 	checkWidths(.23, .24)
 	h.MustAccessByRole(ui.RoleToggleButton, "Edit 1")
-	for _, list := range [][]card.ToolGroupFilter{
+	for _, list := range [][]toolcall.GroupFilter{
 		{{ID: "read", Label: "Read"}, {ID: "edit", Label: "Edit"}},
 		{{Label: "Missing ID", Count: 1}, {ID: "edit", Label: "Edit", Count: -1}},
 	} {
@@ -150,12 +150,12 @@ func TestToolGroupSummaryWidthTracksPopulatedFilters(t *testing.T) {
 }
 
 func TestToolGroupCloseDismissesFilterOverflow(t *testing.T) {
-	state := card.NewToolGroupState()
+	state := toolcall.NewGroupState()
 	h := testkit.New(t, func() {
-		card.ToolGroup(state, card.ToolGroupOptions{
-			Header: card.ToolCallOptions{Name: prop.Str("Stage"), Summary: prop.Str("Four calls"), Status: prop.Str("Done")},
-			Filters: func() []card.ToolGroupFilter {
-				return []card.ToolGroupFilter{
+		toolcall.Group(state, toolcall.GroupOptions{
+			Header: toolcall.Options{Name: prop.Str("Stage"), Summary: prop.Str("Four calls"), Status: prop.Str("Done")},
+			Filters: func() []toolcall.GroupFilter {
+				return []toolcall.GroupFilter{
 					{ID: "read", Label: "Read", Count: 1},
 					{ID: "search", Label: "Search historical output", Count: 1},
 					{ID: "edit", Label: "Edit document", Count: 1},
@@ -190,13 +190,13 @@ func TestToolGroupCloseDismissesFilterOverflow(t *testing.T) {
 func TestToolGroupFoldsOnlyAtAnUnprotectedProseBoundary(t *testing.T) {
 	for _, mode := range []string{"automatic", "reader", "permission", "reopened"} {
 		t.Run(mode, func(t *testing.T) {
-			state := card.NewToolGroupState()
+			state := toolcall.NewGroupState()
 			reading := ui.NewSignal(false)
 			reveal := ui.NewSignal(false)
 			following := ui.NewSignal(false)
 			h := testkit.New(t, func() {
-				card.ToolGroup(state, card.ToolGroupOptions{
-					Header:        card.ToolCallOptions{Name: prop.Str("Process"), Summary: prop.Str("Four calls"), Status: prop.Str("Recorded")},
+				toolcall.Group(state, toolcall.GroupOptions{
+					Header:        toolcall.Options{Name: prop.Str("Process"), Summary: prop.Str("Four calls"), Status: prop.Str("Recorded")},
 					Reading:       reading.Get,
 					Reveal:        reveal.Get,
 					FollowingText: following.Get,
@@ -243,13 +243,13 @@ func TestToolGroupFoldsOnlyAtAnUnprotectedProseBoundary(t *testing.T) {
 
 func TestToolGroupFoldMovesLayoutAndReversesInPlace(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
-		state := card.NewToolGroupState()
+		state := toolcall.NewGroupState()
 		following := ui.NewSignal(false)
 		const label = "Process Four calls Done"
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-				card.ToolGroup(state, card.ToolGroupOptions{
-					Header:        card.ToolCallOptions{Name: prop.Str("Process"), Summary: prop.Str("Four calls"), Status: prop.Str("Done"), Succeeded: prop.True},
+				toolcall.Group(state, toolcall.GroupOptions{
+					Header:        toolcall.Options{Name: prop.Str("Process"), Summary: prop.Str("Four calls"), Status: prop.Str("Done"), Succeeded: prop.True},
 					FollowingText: following.Get,
 					Rows: func() {
 						for _, name := range []string{"Search", "Read", "Edit", "Run"} {
@@ -336,13 +336,13 @@ func TestToolGroupFoldMovesLayoutAndReversesInPlace(t *testing.T) {
 
 func TestToolGroupLateOutputDuringFoldKeepsTheFollowingParagraphInPlace(t *testing.T) {
 	run := func(lateGrow bool) (beforeY, afterY, endY float32) {
-		state := card.NewToolGroupState()
+		state := toolcall.NewGroupState()
 		following := ui.NewSignal(false)
 		height := ui.NewSignal[float32](120)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				card.ToolGroup(state, card.ToolGroupOptions{
-					Header:        card.ToolCallOptions{Name: prop.Str("Group"), Summary: prop.Str("Tasks"), Status: prop.Str("Done")},
+				toolcall.Group(state, toolcall.GroupOptions{
+					Header:        toolcall.Options{Name: prop.Str("Group"), Summary: prop.Str("Tasks"), Status: prop.Str("Done")},
 					FollowingText: following.Get,
 					Rows:          func() { ui.Box().Style(s.Height(height.Get)) },
 				})
@@ -383,16 +383,16 @@ func TestToolGroupLateOutputDuringFoldKeepsTheFollowingParagraphInPlace(t *testi
 }
 
 func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
-	group := card.NewToolGroupState()
+	group := toolcall.NewGroupState()
 	follow := ui.NewSignal(false)
 	requests := ui.NewSignalFunc([]string(nil), nil)
-	filters := ui.NewSignalFunc([]card.ToolGroupFilter{
+	filters := ui.NewSignalFunc([]toolcall.GroupFilter{
 		{ID: "thought", Label: "Thought", Count: 1},
 		{ID: "read", Label: "Read", Count: 99},
 	}, nil)
 	h := testkit.New(t, func() {
-		card.ToolGroup(group, card.ToolGroupOptions{
-			Header:        card.ToolCallOptions{Name: prop.Str("Process"), Status: prop.Str("Working")},
+		toolcall.Group(group, toolcall.GroupOptions{
+			Header:        toolcall.Options{Name: prop.Str("Process"), Status: prop.Str("Working")},
 			Filters:       filters.Get,
 			FollowingText: follow.Get,
 			RevealIDs:     requests.Get,
@@ -417,7 +417,7 @@ func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
 	if err := tt.Click("Read 99"); err != nil {
 		t.Fatal(err)
 	}
-	filters.Set([]card.ToolGroupFilter{
+	filters.Set([]toolcall.GroupFilter{
 		{ID: "thought", Label: "Thought", Count: 1},
 		{ID: "read", Label: "Read", Count: 200},
 	})
@@ -453,7 +453,7 @@ func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
 	if group.Includes("p2", "approval") {
 		t.Fatal("a receipt leaked into the next view")
 	}
-	filters.Set([]card.ToolGroupFilter{{ID: "thought", Label: "Thought", Count: 1}})
+	filters.Set([]toolcall.GroupFilter{{ID: "thought", Label: "Thought", Count: 1}})
 	tt.Frame()
 	if group.Filter() != "" {
 		t.Fatal("removed category left the group filtered")
@@ -461,7 +461,7 @@ func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
 }
 
 func TestToolGroupReconcilesLargeReorderedRevealSnapshots(t *testing.T) {
-	group := card.NewToolGroupState()
+	group := toolcall.NewGroupState()
 	base := make([]string, 64)
 	for i := range base {
 		base[i] = fmt.Sprintf("request-%d", i)
@@ -469,9 +469,9 @@ func TestToolGroupReconcilesLargeReorderedRevealSnapshots(t *testing.T) {
 	requests := ui.NewSignalFunc(slices.Clone(base), nil)
 	const header = "Process  Working"
 	h := testkit.New(t, func() {
-		card.ToolGroup(group, card.ToolGroupOptions{
-			Header:    card.ToolCallOptions{Name: prop.Str("Process"), Status: prop.Str("Working")},
-			Filters:   func() []card.ToolGroupFilter { return []card.ToolGroupFilter{{ID: "read", Label: "Read", Count: 64}} },
+		toolcall.Group(group, toolcall.GroupOptions{
+			Header:    toolcall.Options{Name: prop.Str("Process"), Status: prop.Str("Working")},
+			Filters:   func() []toolcall.GroupFilter { return []toolcall.GroupFilter{{ID: "read", Label: "Read", Count: 64}} },
 			RevealIDs: requests.Get,
 			Rows:      func() { ui.Text("Receipts") },
 		})
@@ -514,32 +514,32 @@ func TestToolGroupReconcilesLargeReorderedRevealSnapshots(t *testing.T) {
 }
 
 func TestToolGroupStylesAndFailureSurfacing(t *testing.T) {
-	renderStyle := func(style card.ToolGroupStyle) []byte {
-		group := card.NewToolGroupState()
+	renderStyle := func(style toolcall.GroupStyle) []byte {
+		group := toolcall.NewGroupState()
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-				card.ToolGroup(group, card.ToolGroupOptions{
+				toolcall.Group(group, toolcall.GroupOptions{
 					Style:  style,
-					Header: card.ToolCallOptions{Name: prop.Str("Execution"), Summary: prop.Str("Calls · 2"), Status: prop.Str("Done"), Succeeded: prop.True},
+					Header: toolcall.Options{Name: prop.Str("Execution"), Summary: prop.Str("Calls · 2"), Status: prop.Str("Done"), Succeeded: prop.True},
 					Rows: func() {
-						card.ToolCall(nil, card.ToolCallOptions{Name: prop.Str("Read"), Summary: prop.Str("a.go"), Succeeded: prop.True})
-						card.ToolCall(nil, card.ToolCallOptions{Name: prop.Str("Edit"), Summary: prop.Str("b.go"), Succeeded: prop.True})
+						toolcall.ToolCall(nil, toolcall.Options{Name: prop.Str("Read"), Summary: prop.Str("a.go"), Succeeded: prop.True})
+						toolcall.ToolCall(nil, toolcall.Options{Name: prop.Str("Edit"), Summary: prop.Str("b.go"), Succeeded: prop.True})
 					},
 				})
 			})
 		}, testkit.WithSize(420, 180), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 		return bytes.Clone(h.Image().Pix)
 	}
-	if bytes.Equal(renderStyle(card.ToolGroupContained), renderStyle(card.ToolGroupSeparated)) {
-		t.Fatal("ToolGroupContained and ToolGroupSeparated rendered identically")
+	if bytes.Equal(renderStyle(toolcall.GroupContained), renderStyle(toolcall.GroupSeparated)) {
+		t.Fatal("GroupContained and GroupSeparated rendered identically")
 	}
 
-	group := card.NewToolGroupState()
+	group := toolcall.NewGroupState()
 	attention := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-			card.ToolGroup(group, card.ToolGroupOptions{
-				Header: card.ToolCallOptions{
+			toolcall.Group(group, toolcall.GroupOptions{
+				Header: toolcall.Options{
 					Name:            prop.Str("Execution"),
 					Summary:         prop.Str("Calls · 4"),
 					ExpandedSummary: prop.Str("Calls · 4"),
@@ -567,13 +567,13 @@ func TestToolGroupStylesAndFailureSurfacing(t *testing.T) {
 }
 
 func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
-	group := card.NewToolGroupState()
+	group := toolcall.NewGroupState()
 	const header = "Process Three calls Done"
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-			card.ToolGroup(group, card.ToolGroupOptions{
-				Header:  card.ToolCallOptions{Name: prop.Str("Process"), Summary: prop.Str("Three calls"), Status: prop.Str("Done"), Succeeded: prop.True},
-				Filters: func() []card.ToolGroupFilter { return []card.ToolGroupFilter{{ID: "read", Label: "Read", Count: 3}} },
+			toolcall.Group(group, toolcall.GroupOptions{
+				Header:  toolcall.Options{Name: prop.Str("Process"), Summary: prop.Str("Three calls"), Status: prop.Str("Done"), Succeeded: prop.True},
+				Filters: func() []toolcall.GroupFilter { return []toolcall.GroupFilter{{ID: "read", Label: "Read", Count: 3}} },
 				Rows:    func() { ui.Button("Child") },
 			})
 		})
@@ -612,20 +612,20 @@ func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
 }
 
 func TestToolGroupUnifiedHeaderWithoutFiltersAndAttentionHierarchy(t *testing.T) {
-	state := card.NewToolGroupState()
+	state := toolcall.NewGroupState()
 	following := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-			card.ToolGroup(state, card.ToolGroupOptions{
-				Style: card.ToolGroupContained,
-				Header: card.ToolCallOptions{
+			toolcall.Group(state, toolcall.GroupOptions{
+				Style: toolcall.GroupContained,
+				Header: toolcall.Options{
 					Name: prop.Str("Stage"), Summary: prop.Str("2 calls"), ExpandedSummary: prop.Str("2 calls"),
 					Status: prop.Str("Waiting"), Attention: prop.True, HideStatusText: prop.True,
 				},
 				FollowingText: following.Get,
 				Rows: func() {
-					card.ToolCall(nil, card.ToolCallOptions{
-						Style: card.ToolCallOutlined, Name: prop.Str("Approval"), Summary: prop.Str("git push"),
+					toolcall.ToolCall(nil, toolcall.Options{
+						Style: toolcall.Outlined, Name: prop.Str("Approval"), Summary: prop.Str("git push"),
 						Status: prop.Str("Pending"), Attention: prop.True,
 					})
 				},
@@ -655,36 +655,36 @@ func TestToolGroupUnifiedHeaderWithoutFiltersAndAttentionHierarchy(t *testing.T)
 func TestToolGroupNarrowOverflowPriorityAndReducedIndentation(t *testing.T) {
 	cases := []struct {
 		name    string
-		filters []card.ToolGroupFilter
+		filters []toolcall.GroupFilter
 		keep    string
 		folded  []string
 	}{
 		{
 			name: "pending approval stays visible ahead of completed categories",
-			filters: []card.ToolGroupFilter{
-				{ID: "thought", Label: "Thinking", Count: 1, Priority: card.ToolGroupFilterCompleted},
-				{ID: "read", Label: "Read", Count: 2, Priority: card.ToolGroupFilterCompleted},
-				{ID: "approval", Label: "Approvals", Count: 1, Priority: card.ToolGroupFilterPending},
+			filters: []toolcall.GroupFilter{
+				{ID: "thought", Label: "Thinking", Count: 1, Priority: toolcall.GroupFilterCompleted},
+				{ID: "read", Label: "Read", Count: 2, Priority: toolcall.GroupFilterCompleted},
+				{ID: "approval", Label: "Approvals", Count: 1, Priority: toolcall.GroupFilterPending},
 			},
 			keep:   "Approvals 1",
 			folded: []string{"Thinking 1", "Read 2"},
 		},
 		{
 			name: "failed stays visible ahead of running and completed categories",
-			filters: []card.ToolGroupFilter{
-				{ID: "thought", Label: "Thinking", Count: 2, Priority: card.ToolGroupFilterCompleted},
-				{ID: "read", Label: "Read", Count: 3, Priority: card.ToolGroupFilterRunning},
-				{ID: "command", Label: "Command", Count: 1, Priority: card.ToolGroupFilterFailed},
+			filters: []toolcall.GroupFilter{
+				{ID: "thought", Label: "Thinking", Count: 2, Priority: toolcall.GroupFilterCompleted},
+				{ID: "read", Label: "Read", Count: 3, Priority: toolcall.GroupFilterRunning},
+				{ID: "command", Label: "Command", Count: 1, Priority: toolcall.GroupFilterFailed},
 			},
 			keep:   "Command 1",
 			folded: []string{"Thinking 2"},
 		},
 		{
 			name: "running stays visible ahead of completed categories",
-			filters: []card.ToolGroupFilter{
-				{ID: "thought", Label: "Thinking", Count: 2, Priority: card.ToolGroupFilterCompleted},
-				{ID: "read", Label: "Read", Count: 2, Priority: card.ToolGroupFilterCompleted},
-				{ID: "command", Label: "Command", Count: 1, Priority: card.ToolGroupFilterRunning},
+			filters: []toolcall.GroupFilter{
+				{ID: "thought", Label: "Thinking", Count: 2, Priority: toolcall.GroupFilterCompleted},
+				{ID: "read", Label: "Read", Count: 2, Priority: toolcall.GroupFilterCompleted},
+				{ID: "command", Label: "Command", Count: 1, Priority: toolcall.GroupFilterRunning},
 			},
 			keep:   "Command 1",
 			folded: []string{"Thinking 2", "Read 2"},
@@ -693,12 +693,12 @@ func TestToolGroupNarrowOverflowPriorityAndReducedIndentation(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			state := card.NewToolGroupState()
+			state := toolcall.NewGroupState()
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-					card.ToolGroup(state, card.ToolGroupOptions{
-						Header:    card.ToolCallOptions{Name: prop.Str("Execution"), Summary: prop.Str("Calls · 3"), Status: prop.Str("Approval needed"), HideStatusText: prop.True},
-						Filters:   func() []card.ToolGroupFilter { return tc.filters },
+					toolcall.Group(state, toolcall.GroupOptions{
+						Header:    toolcall.Options{Name: prop.Str("Execution"), Summary: prop.Str("Calls · 3"), Status: prop.Str("Approval needed"), HideStatusText: prop.True},
+						Filters:   func() []toolcall.GroupFilter { return tc.filters },
 						MoreLabel: prop.Str("More activity types"),
 						Rows:      func() { ui.Text("Child row") },
 					})
@@ -719,15 +719,15 @@ func TestToolGroupNarrowOverflowPriorityAndReducedIndentation(t *testing.T) {
 	}
 
 	measureChildOffset := func(width float32) float32 {
-		state := card.NewToolGroupState()
+		state := toolcall.NewGroupState()
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-				card.ToolGroup(state, card.ToolGroupOptions{
-					Style:  card.ToolGroupContained,
-					Header: card.ToolCallOptions{Name: prop.Str("Execution"), Summary: prop.Str("Calls · 1"), Status: prop.Str("Done"), Succeeded: prop.True, HideStatusText: prop.True},
+				toolcall.Group(state, toolcall.GroupOptions{
+					Style:  toolcall.GroupContained,
+					Header: toolcall.Options{Name: prop.Str("Execution"), Summary: prop.Str("Calls · 1"), Status: prop.Str("Done"), Succeeded: prop.True, HideStatusText: prop.True},
 					Rows: func() {
-						card.ToolCall(nil, card.ToolCallOptions{
-							Style: card.ToolCallOutlined, Name: prop.Str("Read"), Summary: prop.Str("main.go"), Succeeded: prop.True,
+						toolcall.ToolCall(nil, toolcall.Options{
+							Style: toolcall.Outlined, Name: prop.Str("Read"), Summary: prop.Str("main.go"), Succeeded: prop.True,
 						})
 					},
 				})
@@ -744,13 +744,13 @@ func TestToolGroupNarrowOverflowPriorityAndReducedIndentation(t *testing.T) {
 	narrowOffset := measureChildOffset(390)
 	desktopOffset := measureChildOffset(780)
 	if narrowOffset >= desktopOffset-8 {
-		t.Fatalf("expected narrow ToolGroup child indentation (%.1f) to be substantially tighter than desktop (%.1f)", narrowOffset, desktopOffset)
+		t.Fatalf("expected narrow Group child indentation (%.1f) to be substantially tighter than desktop (%.1f)", narrowOffset, desktopOffset)
 	}
 }
 
 func TestFilterToolbarMeasuresCaption(t *testing.T) {
 	const label = "Completed actions"
-	group := card.NewToolGroupState()
+	group := toolcall.NewGroupState()
 	var expectedWidth, expectedTextWidth float32
 	appOpts := theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 16}}
 	h := testkit.New(t, func() {
@@ -764,9 +764,9 @@ func TestFilterToolbarMeasuresCaption(t *testing.T) {
 			s.Font(th.Font), s.FontSize(typ.Micro), s.FontWeight(s.Regular), s.FontFeatures("tnum"),
 		), 0).Width
 		expectedWidth = float32(math.Ceil(float64(expectedTextWidth))+math.Ceil(float64(countWidth))) + 4 + th.Space(5)
-		card.ToolGroup(group, card.ToolGroupOptions{
-			Header:  card.ToolCallOptions{Name: prop.Str("Activity")},
-			Filters: func() []card.ToolGroupFilter { return []card.ToolGroupFilter{{ID: "done", Label: label, Count: 3}} },
+		toolcall.Group(group, toolcall.GroupOptions{
+			Header:  toolcall.Options{Name: prop.Str("Activity")},
+			Filters: func() []toolcall.GroupFilter { return []toolcall.GroupFilter{{ID: "done", Label: label, Count: 3}} },
 		})
 	}, testkit.WithSize(700, 200), testkit.WithAppearanceOptions(appOpts))
 	tt := h.Tester

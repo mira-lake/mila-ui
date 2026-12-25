@@ -9,12 +9,12 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 type toolCallFileViewMode string
@@ -29,7 +29,7 @@ type toolCallFileTarget struct {
 	Language string
 	Source   string
 	Diff     string
-	Stats    *card.ToolCallDiffStats
+	Stats    *toolcall.DiffStats
 	Mode     toolCallFileViewMode
 }
 
@@ -154,7 +154,7 @@ func countTextLines(content string) int {
 	return 1 + strings.Count(trimmed, "\n")
 }
 
-func countDiffStats(diffText string) *card.ToolCallDiffStats {
+func countDiffStats(diffText string) *toolcall.DiffStats {
 	var added, deleted int
 	for line := range strings.SplitSeq(diffText, "\n") {
 		switch {
@@ -169,28 +169,28 @@ func countDiffStats(diffText string) *card.ToolCallDiffStats {
 	if added == 0 && deleted == 0 {
 		return nil
 	}
-	return &card.ToolCallDiffStats{Added: added, Deleted: deleted}
+	return &toolcall.DiffStats{Added: added, Deleted: deleted}
 }
 
-func changeDiffStats(changeType, diffText, content string) *card.ToolCallDiffStats {
+func changeDiffStats(changeType, diffText, content string) *toolcall.DiffStats {
 	switch changeType {
 	case "add":
 		if n := countTextLines(content); n > 0 {
-			return &card.ToolCallDiffStats{Added: n}
+			return &toolcall.DiffStats{Added: n}
 		}
 	case "delete":
 		if n := countTextLines(content); n > 0 {
-			return &card.ToolCallDiffStats{Deleted: n}
+			return &toolcall.DiffStats{Deleted: n}
 		}
 	}
 	return countDiffStats(diffText)
 }
 
-func itemDiffStats(i *sessionItem) *card.ToolCallDiffStats {
+func itemDiffStats(i *sessionItem) *toolcall.DiffStats {
 	if i == nil || i.Type != "FileChange" || len(i.Changes) == 0 {
 		return nil
 	}
-	var total card.ToolCallDiffStats
+	var total toolcall.DiffStats
 	for _, change := range i.Changes {
 		if st := changeDiffStats(change.Type, change.Diff, change.Content); st != nil {
 			total.Added += st.Added
@@ -281,7 +281,7 @@ func combinedItemDiff(i *sessionItem) string {
 	return b.String()
 }
 
-func makeFileDiffAction(locale, path string, onOpen func()) *card.ToolCallAction {
+func makeFileDiffAction(locale, path string, onOpen func()) *toolcall.Action {
 	if onOpen == nil {
 		return nil
 	}
@@ -289,7 +289,7 @@ func makeFileDiffAction(locale, path string, onOpen func()) *card.ToolCallAction
 	if path != "" {
 		label += " · " + path
 	}
-	return &card.ToolCallAction{
+	return &toolcall.Action{
 		Icon:    icons.FileDiff(),
 		Label:   label,
 		Tooltip: galleryText(locale, "callOpenDiff"),

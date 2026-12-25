@@ -480,7 +480,7 @@ func independentOrderFiltersRef(filters []GroupFilter, selected string) []Ordere
 	return out
 }
 
-// groupContractOracle tracks observable ToolGroup contracts independently of
+// groupContractOracle tracks observable toolcall.Group contracts independently of
 // GroupState's internal slice/map representation and fast-path optimizations.
 type groupContractOracle struct {
 	mounted        bool
@@ -623,8 +623,8 @@ func (o *groupContractOracle) verifyApplyFilter(id string, gotApplied, gotOpen b
 }
 
 // FuzzToolGroupSyncAndFilters validates GroupState behavioral contracts,
-// independent sort-based OrderFilters priority stability, FilterStripHitTest,
-// and GroupRailRect bounds.
+// independent sort-based OrderFilters priority stability, and GroupRailRect
+// bounds.
 func FuzzToolGroupSyncAndFilters(f *testing.F) {
 	f.Add([]byte{0x01, 0x02, 0x03, 0x14, 0x25, 0x36, 0x47, 0x58, 0x69})
 	f.Add([]byte{0xFF, 0x00, 0x80, 0x40, 0x20, 0x10, 0x08, 0x04})
@@ -706,11 +706,8 @@ func FuzzToolGroupSyncAndFilters(f *testing.F) {
 				}
 			}
 
-			// FilterStripHitTest and GroupRailRect invariants.
+			// GroupRailRect invariants.
 			rx, ry, rw, rh, vis := GroupRailRect(decodeFuzzFloat32(ctrl), 0, decodeFuzzFloat32(byte(actionIdx)), decodeFuzzFloat32(byte(fCount*17)), ctrl&1 != 0, ctrl&2 != 0, ctrl&4 != 0)
-			if FilterStripHitTest(rx, ry, rx, ry, rw, rh) {
-				t.Fatal("FilterStripHitTest must always return false")
-			}
 			if vis && (!isFinite32(rx) || !isFinite32(ry) || rw != 1 || !isFinite32(rh) || rh <= 0) {
 				t.Fatalf("invalid visible GroupRailRect: (%v,%v,%v,%v)", rx, ry, rw, rh)
 			}

@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
@@ -18,6 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/speechbubble"
 	"github.com/mira-lake/mila-ui/x/taskcard"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 const planningSession = "planning"
@@ -308,7 +308,7 @@ func renderDispatchHost(h *dispatchHost) {
 						ui.Text(text("Reply")).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
 					}
 					streamCall := func(index int, name string, icon *ui.SVG, summary, detail string) {
-						card.ToolCall(h.streamOpen[index], card.ToolCallOptions{Style: card.ToolCallOutlined, Name: prop.Str(galleryText(c.Locale(), name)), Icon: icon, Summary: prop.Str(summary), Status: prop.Str(galleryText(c.Locale(), "callDone")), Succeeded: prop.True, Detail: func() { ui.Text(detail).Selectable() }}).Style(style.MaxWidth(cardWidth))
+						toolcall.ToolCall(h.streamOpen[index], toolcall.Options{Style: toolcall.Outlined, Name: prop.Str(galleryText(c.Locale(), name)), Icon: icon, Summary: prop.Str(summary), Status: prop.Str(galleryText(c.Locale(), "callDone")), Succeeded: prop.True, Detail: func() { ui.Text(detail).Selectable() }}).Style(style.MaxWidth(cardWidth))
 					}
 					if session.ID == planningSession {
 						streamCall(0, "callTraceRead", icons.FileText(), "navigation.go", "func Navigate(target string)")
@@ -342,7 +342,7 @@ func renderDispatchHost(h *dispatchHost) {
 									Attempt:     r.Envelope,
 									Observation: r.observation(),
 									Side:        side,
-									Style:       card.ToolCallOutlined,
+									Style:       toolcall.Outlined,
 									Actions:     actions,
 									Labels:      taskLabels(c.Locale()),
 									MaxWidth:    mw,

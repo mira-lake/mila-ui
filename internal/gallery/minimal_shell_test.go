@@ -371,7 +371,7 @@ func TestMinimalDetailZeroCodeAndStarterGuides(t *testing.T) {
 		{"Badge-01", "badge.Badge"},
 		{"ModelSelector-01", "ExecutionState.Dismiss"},
 		{"PathPicker-01", "State.Close"},
-		{"ToolCall-01", "ToolGroupState.Dismiss"},
+		{"ToolCall-01", "GroupState.Dismiss"},
 	} {
 		entry, ok := LookupCatalogCode(tc.code)
 		if !ok {

@@ -13,7 +13,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -44,6 +43,7 @@ import (
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 	"github.com/mira-lake/mila-ui/x/todo"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // TestPublicLifecycleNilSafeAndIdempotent verifies every public zero-argument
@@ -199,11 +199,11 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 
 	// --- Transient UI Dismiss() methods ---
 
-	run("card.ToolGroupState.Dismiss", func(t *testing.T) {
-		(*card.ToolGroupState)(nil).Dismiss()
-		(*card.ToolGroupState)(nil).Dismiss()
+	run("toolcall.GroupState.Dismiss", func(t *testing.T) {
+		(*toolcall.GroupState)(nil).Dismiss()
+		(*toolcall.GroupState)(nil).Dismiss()
 
-		s := card.NewToolGroupState()
+		s := toolcall.NewGroupState()
 		s.SetOpen(true)
 		s.Dismiss()
 		if !s.IsOpen() || s.Filter() != "" {

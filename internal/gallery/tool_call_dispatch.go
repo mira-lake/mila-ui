@@ -5,9 +5,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/taskcard"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // The overview spans multiple source conversations. Enter a source occurrence
@@ -51,7 +51,7 @@ func (d *toolCallDemo) renderDispatch(head recordedToolHead, nameWidth float32) 
 	}
 	row.Children(func() {
 		l := r.recordedLabels(c.Locale())
-		ui.DynamicOn(d.iconSettings.readCardStyle, func(cardStyle card.ToolCallStyle) {
+		ui.DynamicOn(d.iconSettings.readCardStyle, func(cardStyle toolcall.Style) {
 			options := taskcard.Options{
 				Attempt:     r.Envelope,
 				Observation: func() taskcard.Observation { return r.Fact },

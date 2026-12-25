@@ -1,4 +1,4 @@
-package card_test
+package toolcall_test
 
 import (
 	"bytes"
@@ -8,9 +8,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func TestToolCardRunningMotionStopsAndResumes(t *testing.T) {
@@ -19,8 +19,8 @@ func TestToolCardRunningMotionStopsAndResumes(t *testing.T) {
 		"folded group", "open group", "separated group",
 	} {
 		t.Run(kind, func(t *testing.T) {
-			group := card.NewToolGroupState()
-			recap := card.NewRecapState()
+			group := toolcall.NewGroupState()
+			recap := toolcall.NewRecapState()
 			expanded := ui.NewSignal(true)
 			pause := ui.NewSignal("")
 			const clipHeight = 96
@@ -42,35 +42,35 @@ func TestToolCardRunningMotionStopsAndResumes(t *testing.T) {
 							}),
 						)
 					parent.Children(func() {
-						o := card.ToolCallOptions{Name: prop.Str("Read"), Status: prop.Str("Running"), Icon: icons.Terminal(), Busy: prop.True}
+						o := toolcall.Options{Name: prop.Str("Read"), Status: prop.Str("Running"), Icon: icons.Terminal(), Busy: prop.True}
 						var el ui.Element
 						switch kind {
 						case "call", "retry", "compaction":
 							o.RetryField = prop.Flag(kind == "retry")
 							o.CompactionField = prop.Flag(kind == "compaction")
-							el = card.ToolCall(nil, o)
+							el = toolcall.ToolCall(nil, o)
 						case "expanded call":
 							o.Detail = func() { ui.Text("Details") }
-							el = card.ToolCall(expanded, o)
+							el = toolcall.ToolCall(expanded, o)
 						case "trailing call":
 							o.Detail = func() { ui.Text("Details") }
-							o.TrailingAction = func() *card.ToolCallAction {
-								return &card.ToolCallAction{Label: "Copy", Icon: icons.Copy(), OnClick: func() {}}
+							o.TrailingAction = func() *toolcall.Action {
+								return &toolcall.Action{Label: "Copy", Icon: icons.Copy(), OnClick: func() {}}
 							}
-							el = card.ToolCall(expanded, o)
+							el = toolcall.ToolCall(expanded, o)
 						case "recap":
-							el = card.Recap(recap, o)
+							el = toolcall.Recap(recap, o)
 						default:
-							style := card.ToolGroupContained
+							style := toolcall.GroupContained
 							if kind == "separated group" {
-								style = card.ToolGroupSeparated
+								style = toolcall.GroupSeparated
 							}
-							el = card.ToolGroup(group, card.ToolGroupOptions{
+							el = toolcall.Group(group, toolcall.GroupOptions{
 								Header: o, Style: style, FollowingText: prop.Flag(kind == "folded group"),
 								Rows: func() {
 									child := o
 									child.Name = prop.Str("Child")
-									card.ToolCall(nil, child)
+									toolcall.ToolCall(nil, child)
 								},
 							})
 						}
@@ -147,7 +147,7 @@ func TestToolCardRunningMotionStopsAndResumes(t *testing.T) {
 func TestToolCallIconFinishesOnWindowActivation(t *testing.T) {
 	busy := ui.NewSignal(true)
 	h := testkit.New(t, func() {
-		card.ToolCall(nil, card.ToolCallOptions{
+		toolcall.ToolCall(nil, toolcall.Options{
 			Name: prop.Str("Read"), Status: prop.Str("Ready"), Icon: icons.Layers(), Busy: busy.Get, ActivityMarkerOnly: prop.True,
 		})
 	}, testkit.WithSize(310, 60))
@@ -166,7 +166,7 @@ func TestToolCallDisclosureResumesWithEnabledAncestor(t *testing.T) {
 	open := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(disabled).Children(func() {
-			card.ToolCall(open, card.ToolCallOptions{Name: prop.Str("Read"), Detail: func() { ui.Text("Details") }})
+			toolcall.ToolCall(open, toolcall.Options{Name: prop.Str("Read"), Detail: func() { ui.Text("Details") }})
 		})
 	}, testkit.WithSize(310, 80))
 	tt := h.Tester
@@ -188,7 +188,7 @@ func TestToolCallOutlineResumesWithClippedHeader(t *testing.T) {
 	disabled := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(300), s.Height(55), s.Overflow(s.Clip)).Children(func() {
-			card.ToolCall(nil, card.ToolCallOptions{Name: prop.Str("Read"), Busy: prop.True}).
+			toolcall.ToolCall(nil, toolcall.Options{Name: prop.Str("Read"), Busy: prop.True}).
 				Style(s.Position(s.Absolute), s.Top(-100), s.Width(290), s.Height(140)).
 				Disabled(disabled)
 		})
@@ -219,11 +219,11 @@ func TestToolCardTransitionsSettleWhenDisabled(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			open := ui.NewSignal(false)
 			disabled := ui.NewSignal(false)
-			group := card.NewToolGroupState()
+			group := toolcall.NewGroupState()
 			busy := ui.NewSignal(true)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8)).Children(func() {
-					o := card.ToolCallOptions{
+					o := toolcall.Options{
 						Name:      prop.Str("Read"),
 						Icon:      icons.Terminal(),
 						Busy:      busy.Get,
@@ -245,9 +245,9 @@ func TestToolCardTransitionsSettleWhenDisabled(t *testing.T) {
 					var e ui.Element
 					switch kind {
 					case "call":
-						e = card.ToolCall(open, o)
+						e = toolcall.ToolCall(open, o)
 					case "group":
-						e = card.ToolGroup(group, card.ToolGroupOptions{
+						e = toolcall.Group(group, toolcall.GroupOptions{
 							Header:        o,
 							FollowingText: func() bool { return !busy.Get() },
 							Rows:          o.Detail,

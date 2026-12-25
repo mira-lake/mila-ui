@@ -1,4 +1,4 @@
-package card_test
+package toolcall_test
 
 import (
 	"testing"
@@ -7,10 +7,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func TestToolCallRowPlanCacheInvarianceAndRepeatFrames(t *testing.T) {
@@ -20,7 +20,7 @@ func TestToolCallRowPlanCacheInvarianceAndRepeatFrames(t *testing.T) {
 	status := ui.NewSignal("Running")
 	compactStatus := "Run"
 	elapsed := "1.2s"
-	groupState := card.NewToolGroupState()
+	groupState := toolcall.NewGroupState()
 	groupName := ui.NewSignal("Workspace Checks")
 	fontSize := ui.NewSignal[float32](14)
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
@@ -34,19 +34,19 @@ func TestToolCallRowPlanCacheInvarianceAndRepeatFrames(t *testing.T) {
 		ui.Current().DisableAnimations()
 		ui.Themed(themeSig).Children(func() {
 			ui.Column().Style(s.Width(cardW.Get), s.Gap(8)).Children(func() {
-				card.ToolCall(open, card.ToolCallOptions{
+				toolcall.ToolCall(open, toolcall.Options{
 					Name:          name.Get,
-					Summary:       prop.Str("ui/card/tool_call_layout.go"),
+					Summary:       prop.Str("x/toolcall/layout.go"),
 					Status:        status.Get,
 					CompactStatus: prop.Str(compactStatus),
 					Elapsed:       prop.Str(elapsed),
 					Icon:          icons.File(),
 					Busy:          prop.True,
-					DiffStats:     func() *card.ToolCallDiffStats { return &card.ToolCallDiffStats{Added: 12, Deleted: 4} },
+					DiffStats:     func() *toolcall.DiffStats { return &toolcall.DiffStats{Added: 12, Deleted: 4} },
 					Detail:        func() { ui.Text("body") },
 				})
-				card.ToolGroup(groupState, card.ToolGroupOptions{
-					Header: card.ToolCallOptions{
+				toolcall.Group(groupState, toolcall.GroupOptions{
+					Header: toolcall.Options{
 						Name:    groupName.Get,
 						Summary: prop.Str("2 calls"),
 						Status:  prop.Str("Done"),
@@ -62,7 +62,7 @@ func TestToolCallRowPlanCacheInvarianceAndRepeatFrames(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	call1, ok := tt.AccessByRole(ui.RoleDisclosure, "Read File ui/card/tool_call_layout.go Running 1.2s")
+	call1, ok := tt.AccessByRole(ui.RoleDisclosure, "Read File x/toolcall/layout.go Running 1.2s")
 	if !ok {
 		t.Fatal("expected initial tool call disclosure button")
 	}
@@ -74,7 +74,7 @@ func TestToolCallRowPlanCacheInvarianceAndRepeatFrames(t *testing.T) {
 	for range 5 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	callRepeat, ok := tt.AccessByRole(ui.RoleDisclosure, "Read File ui/card/tool_call_layout.go Running 1.2s")
+	callRepeat, ok := tt.AccessByRole(ui.RoleDisclosure, "Read File x/toolcall/layout.go Running 1.2s")
 	if !ok || callRepeat.Bounds != call1.Bounds {
 		t.Fatalf("repeat frame shifted tool call bounds: %+v -> %+v", call1.Bounds, callRepeat.Bounds)
 	}
@@ -86,7 +86,7 @@ func TestToolCallRowPlanCacheInvarianceAndRepeatFrames(t *testing.T) {
 	cardW.Set(240)
 	tt.Frame()
 	tt.Frame()
-	callNarrow, ok := tt.AccessByRole(ui.RoleDisclosure, "Read File ui/card/tool_call_layout.go Running 1.2s")
+	callNarrow, ok := tt.AccessByRole(ui.RoleDisclosure, "Read File x/toolcall/layout.go Running 1.2s")
 	if !ok || callNarrow.Bounds.W >= call1.Bounds.W {
 		t.Fatalf("expected narrower width after resize: wide=%+v narrow=%+v", call1.Bounds, callNarrow.Bounds)
 	}
@@ -101,7 +101,7 @@ func TestToolCallRowPlanCacheInvarianceAndRepeatFrames(t *testing.T) {
 	themeSig.Set(&th)
 	tt.Frame()
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Execute Very Long Command ui/card/tool_call_layout.go Waiting for confirmation 1.2s"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Execute Very Long Command x/toolcall/layout.go Waiting for confirmation 1.2s"); !ok {
 		t.Fatal("expected updated tool call label after text/font change")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Extended Verification Suite 2 calls Done"); !ok {

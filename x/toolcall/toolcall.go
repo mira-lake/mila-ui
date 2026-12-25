@@ -1,4 +1,4 @@
-package card
+package toolcall
 
 import (
 	"time"
@@ -14,37 +14,37 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// ToolCallStyle controls how a settled resting ToolCall row frames itself.
+// Style controls how a settled resting ToolCall row frames itself.
 // Running, attention, failed, action-bearing, compaction-field and expanded
 // rows always retain their frame.
-type ToolCallStyle uint8
+type Style uint8
 
 const (
-	// ToolCallQuiet blends settled rows into surrounding prose without a resting
+	// Quiet blends settled rows into surrounding prose without a resting
 	// outline. Hover or keyboard focus reveals the disclosure target.
-	ToolCallQuiet ToolCallStyle = iota
-	// ToolCallSoft adds a subtle surface tint and hairline. OLED keeps the face black.
-	ToolCallSoft
-	// ToolCallOutlined keeps a crisp resting outline around every card.
-	ToolCallOutlined
+	Quiet Style = iota
+	// Soft adds a subtle surface tint and hairline. OLED keeps the face black.
+	Soft
+	// Outlined keeps a crisp resting outline around every card.
+	Outlined
 )
 
-// ToolCallDiffStats supplies read-only line addition and deletion counts
+// DiffStats supplies read-only line addition and deletion counts
 // displayed inline beside the summary text (for example "+24" or "+1 −1").
 // Non-positive counts are omitted individually; a nil pointer renders nothing.
-type ToolCallDiffStats struct {
+type DiffStats struct {
 	// Added is the count of added lines; non-positive values are omitted.
 	Added int
 	// Deleted is the count of deleted lines; non-positive values are omitted.
 	Deleted int
 }
 
-// ToolCallAction describes a compact icon button revealed in place over the
+// Action describes a compact icon button revealed in place over the
 // settled status-dot slot when a ToolCall header is hovered or focused (for
 // example, opening a file diff or jumping to a destination workspace view).
 // At rest the slot renders the normal status indicator so sibling rows keep
 // one aligned status column without extra trailing chrome.
-type ToolCallAction struct {
+type Action struct {
 	// Icon is the vector glyph rendered inside the compact trailing icon button.
 	Icon *ui.SVG
 	// Label supplies the accessible name for the trailing action button.
@@ -57,43 +57,43 @@ type ToolCallAction struct {
 	OnClick func()
 }
 
-// ToolIconTone selects an opt-in category accent for resting tool-card icons.
-// Set ToolCallOptions.IconTint to override the appearance tint for the category.
-type ToolIconTone uint8
+// IconTone selects an opt-in category accent for resting tool-card icons.
+// Set Options.IconTint to override the appearance tint for the category.
+type IconTone uint8
 
 const (
-	// ToolIconNeutral leaves the leading icon untinted in neutral theme ink.
-	ToolIconNeutral ToolIconTone = iota
-	// ToolIconInspect tints inspection and read-only tool icons.
-	ToolIconInspect
-	// ToolIconMutate tints editing and file-mutation tool icons.
-	ToolIconMutate
-	// ToolIconExecute tints command and execution tool icons.
-	ToolIconExecute
-	// ToolIconThink tints planning and reasoning tool icons.
-	ToolIconThink
-	// ToolIconTeal selects the teal category accent.
-	ToolIconTeal
-	// ToolIconSand selects the warm sand category accent.
-	ToolIconSand
-	// ToolIconIndigo selects the indigo category accent.
-	ToolIconIndigo
-	// ToolIconMoss selects the yellow-green moss category accent.
-	ToolIconMoss
+	// IconNeutral leaves the leading icon untinted in neutral theme ink.
+	IconNeutral IconTone = iota
+	// IconInspect tints inspection and read-only tool icons.
+	IconInspect
+	// IconMutate tints editing and file-mutation tool icons.
+	IconMutate
+	// IconExecute tints command and execution tool icons.
+	IconExecute
+	// IconThink tints planning and reasoning tool icons.
+	IconThink
+	// IconTeal selects the teal category accent.
+	IconTeal
+	// IconSand selects the warm sand category accent.
+	IconSand
+	// IconIndigo selects the indigo category accent.
+	IconIndigo
+	// IconMoss selects the yellow-green moss category accent.
+	IconMoss
 )
 
-// ToolIconTones returns the curated chromatic icon tones in display order.
-// Hosts can pair these with ToolIconNeutral ("no tint") in settings pickers.
-func ToolIconTones() []ToolIconTone {
-	return []ToolIconTone{
-		ToolIconInspect,
-		ToolIconMutate,
-		ToolIconExecute,
-		ToolIconThink,
-		ToolIconTeal,
-		ToolIconSand,
-		ToolIconIndigo,
-		ToolIconMoss,
+// IconTones returns the curated chromatic icon tones in display order.
+// Hosts can pair these with IconNeutral ("no tint") in settings pickers.
+func IconTones() []IconTone {
+	return []IconTone{
+		IconInspect,
+		IconMutate,
+		IconExecute,
+		IconThink,
+		IconTeal,
+		IconSand,
+		IconIndigo,
+		IconMoss,
 	}
 }
 
@@ -107,24 +107,24 @@ func resolveTokens(tok *theme.Tokens) *theme.Tokens {
 	return theme.TokensPtrFor(nil)
 }
 
-func toolIconColorFromTokens(tok *theme.Tokens, tone ToolIconTone) s.Color {
+func toolIconColorFromTokens(tok *theme.Tokens, tone IconTone) s.Color {
 	accent := tok.Accent
 	switch tone {
-	case ToolIconInspect:
+	case IconInspect:
 		return accent.Blue.Mark
-	case ToolIconMutate:
+	case IconMutate:
 		return accent.Brand.Mark
-	case ToolIconExecute:
+	case IconExecute:
 		return accent.Green.Mark
-	case ToolIconThink:
+	case IconThink:
 		return accent.Purple.Mark
-	case ToolIconTeal:
+	case IconTeal:
 		return accent.Teal.Mark
-	case ToolIconSand:
+	case IconSand:
 		return accent.Amber.Mark
-	case ToolIconIndigo:
+	case IconIndigo:
 		return accent.Indigo.Mark
-	case ToolIconMoss:
+	case IconMoss:
 		// Keep moss a yellow-green distinct from execution green and sand.
 		return accent.Green.Mark.Mix(accent.Amber.Mark, .45)
 	default:
@@ -132,16 +132,16 @@ func toolIconColorFromTokens(tok *theme.Tokens, tone ToolIconTone) s.Color {
 	}
 }
 
-// ToolIconTint resolves the category ink for tone and tint against tok.
+// IconTint resolves the category ink for tone and tint against tok.
 // When tok is nil, it falls back to the active window's scoped tokens (or
 // default Light tokens outside a window). Pass theme.TintAmount(1) for a vivid
 // 100% category accent, or the zero theme.Tint to use tok's default icon tint
 // concentration.
-func ToolIconTint(tok *theme.Tokens, tone ToolIconTone, tint theme.Tint) s.Color {
+func IconTint(tok *theme.Tokens, tone IconTone, tint theme.Tint) s.Color {
 	return toolIconTint(resolveTokens(tok), tone, tint)
 }
 
-func toolIconTint(tok *theme.Tokens, tone ToolIconTone, tint theme.Tint) s.Color {
+func toolIconTint(tok *theme.Tokens, tone IconTone, tint theme.Tint) s.Color {
 	base := toolIconColorFromTokens(tok, tone)
 	if base.A == 0 {
 		return s.Color{}
@@ -155,7 +155,7 @@ var (
 	toolCallDetailMotion  = ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.CubicBezier(.22, .68, .28, 1)}
 )
 
-// ToolCallOptions describes a single invocation. All displayed strings are
+// Options describes a single invocation. All displayed strings are
 // caller-localized via prop.Text (for example prop.Str or a signal getter).
 // Disable the card via native Element.Disabled on the returned element or an
 // ancestor, and control reduced motion via theme.WithReducedMotion or motion.Adopt.
@@ -178,13 +178,13 @@ var (
 // IconColor optionally tints the leading tool icon on resting and running cards.
 // Set BusyIconAccent to switch active running icons to the info accent instead;
 // attention and failure states retain their status colors, RetryField keeps its
-// neutral wait treatment, and expanded ToolGroup headers yield running visuals
+// neutral wait treatment, and expanded Group headers yield running visuals
 // to their visible child rows.
 // StatusColor optionally tints the status text and idle mark, for example
 // for an explicit approval or denial.
 // Attention and failure retain their theme colors.
 // Elapsed is formatted by the caller and can be omitted while unknown.
-type ToolCallOptions struct {
+type Options struct {
 	// Name supplies the localized tool name displayed in the leading column.
 	Name prop.Text
 	// Summary supplies the primary single-line description shown in the header.
@@ -211,12 +211,12 @@ type ToolCallOptions struct {
 	OpenSummaryLabel prop.Text
 	// DiffStats optionally reads inline addition and deletion counts displayed
 	// immediately beside the summary text.
-	DiffStats func() *ToolCallDiffStats
+	DiffStats func() *DiffStats
 	// TrailingAction optionally reads a compact icon button mounted in place
 	// over the settled status-dot slot, revealed on header hover or keyboard
 	// focus while keeping resting rows aligned as a single quiet column of
 	// status dots without shifting layout.
-	TrailingAction func() *ToolCallAction
+	TrailingAction func() *Action
 	// HeaderMetadata renders passive information before the fixed status and
 	// disclosure slots.
 	HeaderMetadata func()
@@ -232,13 +232,13 @@ type ToolCallOptions struct {
 	// StatusColor optionally tints the status text and idle mark when not in warning or failure state.
 	StatusColor func() s.Color
 	// IconTone selects a curated semantic category accent for the leading tool icon.
-	IconTone ToolIconTone
+	IconTone IconTone
 	// IconTint overrides the tint concentration applied to IconTone.
 	IconTint theme.Tint
 
 	// BusyIconAccent switches the leading tool icon to the info running accent
 	// whenever the header renders active running visuals (Busy is true, excluding
-	// RetryField's neutral wait treatment and expanded ToolGroup headers whose
+	// RetryField's neutral wait treatment and expanded Group headers whose
 	// visible child rows own running chrome), overriding IconColor. When false
 	// (the default), a non-zero IconColor keeps its category tint while running,
 	// while monochrome icons (zero IconColor) still use the info accent.
@@ -267,8 +267,8 @@ type ToolCallOptions struct {
 	RecapBeam prop.Bool
 	// RetryField paints a continuous neutral pixel sweep across the busy header.
 	RetryField prop.Bool
-	// Style controls resting framing for settled rows (ToolCallQuiet default).
-	Style ToolCallStyle
+	// Style controls resting framing for settled rows (Quiet default).
+	Style Style
 
 	// Detail renders the collapsible body content when the card is expanded.
 	Detail func()
@@ -315,7 +315,7 @@ func resolveCallBorderColor(tok theme.Tokens, role cardcore.CallBorderRole) s.Co
 // stay visible while folded. The caller owns execution, timing and approvals.
 // Disable the card via native Element.Disabled on the returned element or an
 // ancestor, and control reduced motion via theme.WithReducedMotion or motion.Adopt.
-func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
+func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 	c := ui.Current()
 	alive := true
 
@@ -340,7 +340,7 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 		s.MinWidth(0),
 	).Role(ui.RoleGroup)
 	tokens := paintutil.ObserveTheme(root)
-	hostDisabled, syncDisabled := observeHostDisabled(root)
+	hostDisabled, syncDisabled := mount.ObserveHostDisabled(root)
 	env := newToolActivity(c, root, tokens, hostDisabled, syncDisabled, reduced)
 	winHidden, winActive := env.winHidden, env.winActive
 

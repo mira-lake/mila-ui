@@ -1,4 +1,4 @@
-package card_test
+package toolcall_test
 
 import (
 	"bytes"
@@ -9,10 +9,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func TestToolCallMotionIsConfinedToTheRunningOutlineAndMark(t *testing.T) {
@@ -20,7 +20,7 @@ func TestToolCallMotionIsConfinedToTheRunningOutlineAndMark(t *testing.T) {
 		busy := ui.NewSignal(true)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
+				toolcall.ToolCall(nil, toolcall.Options{
 					Name:      prop.Str("Read"),
 					Summary:   prop.Str("report.txt"),
 					Busy:      busy.Get,
@@ -66,7 +66,7 @@ func TestToolCallExpandedOutputStaysStillDuringExecution(t *testing.T) {
 	open := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
-			card.ToolCall(open, card.ToolCallOptions{
+			toolcall.ToolCall(open, toolcall.Options{
 				Name: prop.Str("Run"), Summary: prop.Str("go test"), Status: prop.Str("Running"), Busy: prop.True,
 				Detail: func() { ui.Text("Output").Style(s.Height(100)) },
 			})
@@ -95,7 +95,7 @@ func TestRetryFieldLivesAcrossTheHeaderUntilTheWaitEnds(t *testing.T) {
 			busy := ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
-					card.ToolCall(open, card.ToolCallOptions{
+					toolcall.ToolCall(open, toolcall.Options{
 						Name: prop.Str("Retry"), Summary: prop.Str("Attempt 2"), Status: prop.Str("Retrying"), HideStatusText: prop.True,
 						Busy: busy.Get, RetryField: prop.True,
 						Detail: func() { ui.Text("HTTP 503").Style(s.Height(60)) },
@@ -159,11 +159,11 @@ func TestRetryFieldLivesAcrossTheHeaderUntilTheWaitEnds(t *testing.T) {
 
 func TestRecapBeamStaysAtTheBottomOfTheGeneratingHeader(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
-		reading := card.NewRecapState()
+		reading := toolcall.NewRecapState()
 		busy := ui.NewSignal(true)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
-				card.Recap(reading, card.ToolCallOptions{Name: prop.Str("/recap"), Summary: prop.Str("Codex"), Busy: busy.Get})
+				toolcall.Recap(reading, toolcall.Options{Name: prop.Str("/recap"), Summary: prop.Str("Codex"), Busy: busy.Get})
 			})
 		}, testkit.WithSize(420, 80), testkit.WithReduceMotion(reduced))
 		tt := h.Tester
@@ -201,26 +201,26 @@ func TestRecapBeamStaysAtTheBottomOfTheGeneratingHeader(t *testing.T) {
 }
 
 func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
-	render := func(o card.ToolCallOptions) []byte {
+	render := func(o toolcall.Options) []byte {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
-				card.ToolCall(nil, o)
+				toolcall.ToolCall(nil, o)
 			})
 		}, testkit.WithSize(360, 72), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		return bytes.Clone(h.Image().Pix)
 	}
 	lightTok := theme.TokensPtrFor(ui.LightTheme())
-	tint := card.ToolIconTint(lightTok, card.ToolIconExecute, theme.TintAmount(1))
-	if tint.A == 0 || card.ToolIconTint(lightTok, card.ToolIconNeutral, theme.TintAmount(1)).A != 0 {
-		t.Fatal("unexpected ToolIconTint zero/non-zero behavior")
+	tint := toolcall.IconTint(lightTok, toolcall.IconExecute, theme.TintAmount(1))
+	if tint.A == 0 || toolcall.IconTint(lightTok, toolcall.IconNeutral, theme.TintAmount(1)).A != 0 {
+		t.Fatal("unexpected IconTint zero/non-zero behavior")
 	}
-	if got := card.ToolIconTint(lightTok, card.ToolIconExecute, theme.TintAmount(0)); got != lightTok.Text.Tertiary {
+	if got := toolcall.IconTint(lightTok, toolcall.IconExecute, theme.TintAmount(0)); got != lightTok.Text.Tertiary {
 		t.Fatalf("zero intensity should return tertiary ink, got %v", got)
 	}
-	if got := card.ToolIconTint(lightTok, card.ToolIconExecute, theme.TintAmount(1.5)); got != tint {
+	if got := toolcall.IconTint(lightTok, toolcall.IconExecute, theme.TintAmount(1.5)); got != tint {
 		t.Fatalf("intensity >= 1 should clamp to full tint, got %v want %v", got, tint)
 	}
-	mid := card.ToolIconTint(lightTok, card.ToolIconExecute, theme.TintAmount(0.5))
+	mid := toolcall.IconTint(lightTok, toolcall.IconExecute, theme.TintAmount(0.5))
 	if mid.A == 0 || mid == tint || mid == lightTok.Text.Tertiary {
 		t.Fatalf("intermediate intensity should blend between tertiary ink and the base tone, got %v", mid)
 	}
@@ -229,12 +229,12 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
 			seen := map[s.Color]bool{}
-			tones := card.ToolIconTones()
+			tones := toolcall.IconTones()
 			if len(tones) != 8 {
 				t.Fatalf("expected 8 curated tones, got %d", len(tones))
 			}
 			for _, tone := range tones {
-				col := card.ToolIconTint(appearance.TokensPtr(), tone, theme.TintAmount(1))
+				col := toolcall.IconTint(appearance.TokensPtr(), tone, theme.TintAmount(1))
 				if col.A == 0 || seen[col] {
 					t.Fatalf("mode=%v highContrast=%v tone=%v produced duplicate or empty color %v", mode, highContrast, tone, col)
 				}
@@ -242,12 +242,12 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 			}
 		}
 	}
-	plain := render(card.ToolCallOptions{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), Succeeded: prop.True})
-	tinted := render(card.ToolCallOptions{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), IconColor: tint, Succeeded: prop.True})
+	plain := render(toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), Succeeded: prop.True})
+	tinted := render(toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), IconColor: tint, Succeeded: prop.True})
 	if bytes.Equal(plain, tinted) {
 		t.Fatal("resting IconColor did not change rendered icon pixels")
 	}
-	category := card.ToolCallOptions{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), IconTone: card.ToolIconExecute, IconTint: theme.TintPercent(100), Succeeded: prop.True}
+	category := toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), IconTone: toolcall.IconExecute, IconTint: theme.TintPercent(100), Succeeded: prop.True}
 	if !bytes.Equal(render(category), tinted) {
 		t.Fatal("fully saturated icon tone did not paint the category ink")
 	}
@@ -256,21 +256,21 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 	if !bytes.Equal(render(category), tinted) {
 		t.Fatal("explicit icon color lost priority over the category tint")
 	}
-	busyPlain := render(card.ToolCallOptions{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), Busy: prop.True})
-	busyPreserved := render(card.ToolCallOptions{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), IconColor: tint, Busy: prop.True})
+	busyPlain := render(toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), Busy: prop.True})
+	busyPreserved := render(toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), IconColor: tint, Busy: prop.True})
 	if bytes.Equal(busyPlain, busyPreserved) {
 		t.Fatal("running card with IconColor should preserve its category tint by default")
 	}
-	busyAccent := render(card.ToolCallOptions{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), IconColor: tint, Busy: prop.True, BusyIconAccent: prop.True})
+	busyAccent := render(toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), IconColor: tint, Busy: prop.True, BusyIconAccent: prop.True})
 	if !bytes.Equal(busyPlain, busyAccent) {
 		t.Fatal("BusyIconAccent should override IconColor with the info running accent")
 	}
 	for _, tc := range []struct {
 		name string
-		o    card.ToolCallOptions
+		o    toolcall.Options
 	}{
-		{"attention", card.ToolCallOptions{Name: prop.Str("Permission"), Summary: prop.Str("notes.md"), Icon: icons.Shield(), Attention: prop.True}},
-		{"failed", card.ToolCallOptions{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), Failed: prop.True}},
+		{"attention", toolcall.Options{Name: prop.Str("Permission"), Summary: prop.Str("notes.md"), Icon: icons.Shield(), Attention: prop.True}},
+		{"failed", toolcall.Options{Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), Failed: prop.True}},
 	} {
 		withTint := tc.o
 		withTint.IconColor = tint
@@ -285,7 +285,7 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 	retryBusyAccent := ui.NewSignal(false)
 	retryH := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
-			card.ToolCall(nil, card.ToolCallOptions{
+			toolcall.ToolCall(nil, toolcall.Options{
 				Name:           prop.Str("Retry"),
 				Summary:        prop.Str("Attempt 2"),
 				Icon:           icons.RotateCw(),
@@ -311,12 +311,12 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 	}
 
 	renderGroupIcon := func(openGroup, accent bool, color s.Color) []byte {
-		state := card.NewToolGroupState()
+		state := toolcall.NewGroupState()
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-				card.ToolGroup(state, card.ToolGroupOptions{
+				toolcall.Group(state, toolcall.GroupOptions{
 					FollowingText: prop.Flag(!openGroup),
-					Header: card.ToolCallOptions{
+					Header: toolcall.Options{
 						Name:           prop.Str("Tools"),
 						Summary:        prop.Str("1 call"),
 						Icon:           icons.Layers(),
@@ -326,7 +326,7 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 						HideStatusText: prop.True,
 					},
 					Rows: func() {
-						card.ToolCall(nil, card.ToolCallOptions{
+						toolcall.ToolCall(nil, toolcall.Options{
 							Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), Busy: prop.True,
 						})
 					},
@@ -335,7 +335,7 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 		}, testkit.WithSize(280, 140), testkit.WithMode(theme.AppearanceLight))
 		head, ok := h.Find("Tools 1 call")
 		if !ok {
-			t.Fatal("missing ToolGroup header")
+			t.Fatal("missing Group header")
 		}
 		left := int(head.X) + 8
 		top := int(head.Y + (head.H-14)/2 - 1)
@@ -345,41 +345,41 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 	groupCollapsedTinted := renderGroupIcon(false, false, tint)
 	groupCollapsedAccent := renderGroupIcon(false, true, tint)
 	if bytes.Equal(groupCollapsedMono, groupCollapsedTinted) {
-		t.Fatal("collapsed busy ToolGroup header should preserve IconColor by default")
+		t.Fatal("collapsed busy Group header should preserve IconColor by default")
 	}
 	if !bytes.Equal(groupCollapsedMono, groupCollapsedAccent) {
-		t.Fatal("collapsed busy ToolGroup header should switch to info accent when BusyIconAccent is true")
+		t.Fatal("collapsed busy Group header should switch to info accent when BusyIconAccent is true")
 	}
 	groupOpenTinted := renderGroupIcon(true, false, tint)
 	groupOpenAccent := renderGroupIcon(true, true, tint)
 	if !bytes.Equal(groupOpenTinted, groupOpenAccent) {
-		t.Fatal("expanded ToolGroup header should suppress running icon override while child rows own active chrome")
+		t.Fatal("expanded Group header should suppress running icon override while child rows own active chrome")
 	}
 }
 
 func TestToolCallStylesFrameSettledAndActiveStates(t *testing.T) {
-	render := func(o card.ToolCallOptions) (*testkit.Harness, []byte) {
+	render := func(o toolcall.Options) (*testkit.Harness, []byte) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-				card.ToolCall(nil, o)
+				toolcall.ToolCall(nil, o)
 			})
 		}, testkit.WithSize(360, 72), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 		return h, bytes.Clone(h.Image().Pix)
 	}
-	quietH, quiet := render(card.ToolCallOptions{Style: card.ToolCallQuiet, Name: prop.Str("Read"), Summary: prop.Str("main.go"), Icon: icons.FileText(), Succeeded: prop.True})
-	_, soft := render(card.ToolCallOptions{Style: card.ToolCallSoft, Name: prop.Str("Read"), Summary: prop.Str("main.go"), Icon: icons.FileText(), Succeeded: prop.True})
-	_, outlined := render(card.ToolCallOptions{Style: card.ToolCallOutlined, Name: prop.Str("Read"), Summary: prop.Str("main.go"), Icon: icons.FileText(), Succeeded: prop.True})
+	quietH, quiet := render(toolcall.Options{Style: toolcall.Quiet, Name: prop.Str("Read"), Summary: prop.Str("main.go"), Icon: icons.FileText(), Succeeded: prop.True})
+	_, soft := render(toolcall.Options{Style: toolcall.Soft, Name: prop.Str("Read"), Summary: prop.Str("main.go"), Icon: icons.FileText(), Succeeded: prop.True})
+	_, outlined := render(toolcall.Options{Style: toolcall.Outlined, Name: prop.Str("Read"), Summary: prop.Str("main.go"), Icon: icons.FileText(), Succeeded: prop.True})
 	if bytes.Equal(quiet, soft) || bytes.Equal(quiet, outlined) || bytes.Equal(soft, outlined) {
-		t.Fatal("ToolCallQuiet, ToolCallSoft and ToolCallOutlined should produce distinct resting surfaces")
+		t.Fatal("Quiet, Soft and Outlined should produce distinct resting surfaces")
 	}
 	img := quietH.Image()
 	bg := img.RGBAAt(4, 4)
 	if img.RGBAAt(180, 12) != bg {
-		t.Fatalf("ToolCallQuiet settled row painted a resting top border: got %v want bg %v", img.RGBAAt(180, 12), bg)
+		t.Fatalf("Quiet settled row painted a resting top border: got %v want bg %v", img.RGBAAt(180, 12), bg)
 	}
-	failedH, _ := render(card.ToolCallOptions{Style: card.ToolCallQuiet, Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), Failed: prop.True})
+	failedH, _ := render(toolcall.Options{Style: toolcall.Quiet, Name: prop.Str("Command"), Summary: prop.Str("go test"), Icon: icons.Terminal(), Failed: prop.True})
 	if failedH.Image().RGBAAt(180, 12) == bg {
-		t.Fatal("failed ToolCallQuiet row lost its resting frame")
+		t.Fatal("failed Quiet row lost its resting frame")
 	}
 }
 
@@ -390,12 +390,12 @@ func TestToolCallDisclosureTransitionAndEscape(t *testing.T) {
 		copies := 0
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-				card.ToolCall(firstOpen, card.ToolCallOptions{
-					Style: card.ToolCallOutlined, Name: prop.Str("Read"), Summary: prop.Str("first.go"), Status: prop.Str("Done"), Succeeded: prop.True,
+				toolcall.ToolCall(firstOpen, toolcall.Options{
+					Style: toolcall.Outlined, Name: prop.Str("Read"), Summary: prop.Str("first.go"), Status: prop.Str("Done"), Succeeded: prop.True,
 					Detail: func() { ui.Button("Copy first").OnClick(func() { copies++ }) },
 				})
-				card.ToolCall(secondOpen, card.ToolCallOptions{
-					Style: card.ToolCallOutlined, Name: prop.Str("Edit"), Summary: prop.Str("second.go"), Status: prop.Str("Done"), Succeeded: prop.True,
+				toolcall.ToolCall(secondOpen, toolcall.Options{
+					Style: toolcall.Outlined, Name: prop.Str("Edit"), Summary: prop.Str("second.go"), Status: prop.Str("Done"), Succeeded: prop.True,
 					Detail: func() { ui.Button("Copy second") },
 				})
 			})
@@ -479,17 +479,17 @@ func TestToolCallSummaryTargetDiffStatsAndTrailingAction(t *testing.T) {
 	)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12), s.Gap(8)).Children(func() {
-			card.ToolCall(nil, card.ToolCallOptions{
-				Style: card.ToolCallOutlined, Name: prop.Str("Search"), NameWidth: 84, Summary: prop.Str("plain.go"),
+			toolcall.ToolCall(nil, toolcall.Options{
+				Style: toolcall.Outlined, Name: prop.Str("Search"), NameWidth: 84, Summary: prop.Str("plain.go"),
 				Icon: icons.Search(), Status: prop.Str("Done"), Elapsed: prop.Str("0.1 s"), Succeeded: prop.True,
 			})
-			card.ToolCall(open, card.ToolCallOptions{
-				Style: card.ToolCallOutlined, Name: prop.Str("Edit"), NameWidth: 84, Summary: prop.Str("VERSION-PLAN.md"),
+			toolcall.ToolCall(open, toolcall.Options{
+				Style: toolcall.Outlined, Name: prop.Str("Edit"), NameWidth: 84, Summary: prop.Str("VERSION-PLAN.md"),
 				OpenSummaryLabel: prop.Str(openFileLabel),
 				OnOpenSummary:    func() { openedFile++ },
-				DiffStats:        func() *card.ToolCallDiffStats { return &card.ToolCallDiffStats{Added: 24, Deleted: 3} },
-				TrailingAction: func() *card.ToolCallAction {
-					return &card.ToolCallAction{
+				DiffStats:        func() *toolcall.DiffStats { return &toolcall.DiffStats{Added: 24, Deleted: 3} },
+				TrailingAction: func() *toolcall.Action {
+					return &toolcall.Action{
 						Icon: icons.FileDiff(), Label: openDiffLabel, Tooltip: openDiffLabel,
 						OnClick: func() { openedDiff++ },
 					}
@@ -606,24 +606,24 @@ func TestToolCallSummaryTargetAndTrailingActionNarrowAndNonExpandable(t *testing
 	fileClicks, diffClicks := 0, 0
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8), s.Gap(6)).Children(func() {
-			card.ToolCall(nil, card.ToolCallOptions{
-				Style: card.ToolCallOutlined, Name: prop.Str("Edit"), NameWidth: 64,
+			toolcall.ToolCall(nil, toolcall.Options{
+				Style: toolcall.Outlined, Name: prop.Str("Edit"), NameWidth: 64,
 				Summary:          prop.Str("internal/gallery/very_long_component_filename_for_narrow_viewport.go"),
 				OpenSummaryLabel: prop.Str("Open long file"),
 				OnOpenSummary:    func() { fileClicks++ },
-				DiffStats:        func() *card.ToolCallDiffStats { return &card.ToolCallDiffStats{Added: 128, Deleted: 0} },
-				TrailingAction: func() *card.ToolCallAction {
-					return &card.ToolCallAction{
+				DiffStats:        func() *toolcall.DiffStats { return &toolcall.DiffStats{Added: 128, Deleted: 0} },
+				TrailingAction: func() *toolcall.Action {
+					return &toolcall.Action{
 						Icon: icons.FileDiff(), Label: "Open long diff",
 						OnClick: func() { diffClicks++ },
 					}
 				},
 				Icon: icons.FilePenLine(), Status: prop.Str("Done"), Elapsed: prop.Str("0.4 s"), Succeeded: prop.True,
 			})
-			card.ToolCall(nil, card.ToolCallOptions{
-				Style: card.ToolCallOutlined, Name: prop.Str("Edit"), NameWidth: 64,
+			toolcall.ToolCall(nil, toolcall.Options{
+				Style: toolcall.Outlined, Name: prop.Str("Edit"), NameWidth: 64,
 				Summary:   prop.Str("empty.go"),
-				DiffStats: func() *card.ToolCallDiffStats { return &card.ToolCallDiffStats{Added: 0, Deleted: 0} },
+				DiffStats: func() *toolcall.DiffStats { return &toolcall.DiffStats{Added: 0, Deleted: 0} },
 				Icon:      icons.FilePenLine(), Status: prop.Str("Done"), Succeeded: prop.True,
 			})
 		})
@@ -658,12 +658,12 @@ func TestInstanceReducedBusyFields(t *testing.T) {
 		for _, grouped := range []bool{false, true} {
 			for _, initOpen := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/group=%t/open=%t", field, grouped, initOpen), func(t *testing.T) {
-					group := card.NewToolGroupState()
+					group := toolcall.NewGroupState()
 					open := ui.NewSignal(initOpen)
 					h := testkit.New(t, func() {
 						render := func() {
 							theme.WithReducedMotion(ui.NewSignal(true), func() {
-								card.ToolCall(open, card.ToolCallOptions{
+								toolcall.ToolCall(open, toolcall.Options{
 									Name: prop.Str("Call"), Busy: prop.True,
 									RecapBeam: prop.Flag(field == "recap"), RetryField: prop.Flag(field == "retry"), CompactionField: prop.Flag(field == "compaction"),
 									Detail: func() { ui.Text("Output") },
@@ -671,7 +671,7 @@ func TestInstanceReducedBusyFields(t *testing.T) {
 							})
 						}
 						if grouped {
-							card.ToolGroup(group, card.ToolGroupOptions{Header: card.ToolCallOptions{Name: prop.Str("Group")}, Rows: render})
+							toolcall.Group(group, toolcall.GroupOptions{Header: toolcall.Options{Name: prop.Str("Group")}, Rows: render})
 						} else {
 							render()
 						}
@@ -704,31 +704,31 @@ func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tok := appearance.Tokens()
 			open := ui.NewSignal(false)
-			groupState := card.NewToolGroupState()
+			groupState := toolcall.NewGroupState()
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(12), s.Gap(8)).Children(func() {
-					card.ToolCall(nil, card.ToolCallOptions{
-						Style: card.ToolCallOutlined, Name: prop.Str("Read"), NameWidth: 80, Summary: prop.Str("export/order.go"),
+					toolcall.ToolCall(nil, toolcall.Options{
+						Style: toolcall.Outlined, Name: prop.Str("Read"), NameWidth: 80, Summary: prop.Str("export/order.go"),
 						Icon: icons.FileText(), Status: prop.Str("Done"), Elapsed: prop.Str("0.2 s"), Succeeded: prop.True,
 					})
-					card.ToolCall(open, card.ToolCallOptions{
-						Style: card.ToolCallOutlined, Name: prop.Str("Edit"), NameWidth: 80,
-						Summary:          prop.Str("ui/card/tool_call.go"),
-						OpenSummaryLabel: prop.Str("Open tool_call.go"),
+					toolcall.ToolCall(open, toolcall.Options{
+						Style: toolcall.Outlined, Name: prop.Str("Edit"), NameWidth: 80,
+						Summary:          prop.Str("x/toolcall/toolcall.go"),
+						OpenSummaryLabel: prop.Str("Open toolcall.go"),
 						OnOpenSummary:    func() {},
-						DiffStats:        func() *card.ToolCallDiffStats { return &card.ToolCallDiffStats{Added: 14, Deleted: 13} },
+						DiffStats:        func() *toolcall.DiffStats { return &toolcall.DiffStats{Added: 14, Deleted: 13} },
 						Icon:             icons.FilePenLine(), Status: prop.Str("Failed"), Elapsed: prop.Str("1.4 s"), Failed: prop.True,
 						Detail: func() { ui.Text("Details") },
 					})
-					card.ToolGroup(groupState, card.ToolGroupOptions{
+					toolcall.Group(groupState, toolcall.GroupOptions{
 						FollowingText: prop.True,
 						FailureText:   prop.Str("1 failed"),
-						Header: card.ToolCallOptions{
+						Header: toolcall.Options{
 							Name: prop.Str("Checks"), Summary: prop.Str("4 calls"), Icon: icons.Layers(),
 							Status: prop.Str("Failed"), Elapsed: prop.Str("2.1 s"),
 						},
 						Rows: func() {
-							card.ToolCall(nil, card.ToolCallOptions{
+							toolcall.ToolCall(nil, toolcall.Options{
 								Name: prop.Str("Command"), Summary: prop.Str("go test ./tests/card"), Icon: icons.Terminal(), Failed: prop.True,
 							})
 						},
@@ -738,7 +738,7 @@ func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
 			tt := h.Tester
 
 			nameRect, okName := tt.Find("Edit")
-			linkBtn, okLink := tt.AccessByRole(ui.RoleButton, "Open tool_call.go")
+			linkBtn, okLink := tt.AccessByRole(ui.RoleButton, "Open toolcall.go")
 			addedRect, okAdd := tt.Find("+14")
 			delRect, okDel := tt.Find("−13")
 			statusRect, okStatus := tt.Find("Failed")
@@ -779,14 +779,14 @@ func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
 			narrowH := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(8), s.Gap(6)).Children(func() {
 					ui.Text("caption-ref").Style(s.FontSize(tok.Typography.Caption), s.SingleLine(true))
-					card.ToolCall(narrowOpen, card.ToolCallOptions{
-						Style:            card.ToolCallOutlined,
+					toolcall.ToolCall(narrowOpen, toolcall.Options{
+						Style:            toolcall.Outlined,
 						Name:             prop.Str("Edit"),
 						NameWidth:        56,
 						Summary:          prop.Str("internal/gallery/very/long/path/tool_call_narrow_summary_truncation.go"),
 						OpenSummaryLabel: prop.Str("Open long path"),
 						OnOpenSummary:    func() { summaryClicks++ },
-						DiffStats:        func() *card.ToolCallDiffStats { return &card.ToolCallDiffStats{Added: 12, Deleted: 4} },
+						DiffStats:        func() *toolcall.DiffStats { return &toolcall.DiffStats{Added: 12, Deleted: 4} },
 						Icon:             icons.FilePenLine(),
 						Elapsed:          prop.Str("0.8 s"),
 					})
@@ -820,27 +820,27 @@ func TestToolCallSoftAttentionDistinctFromBlockingAttention(t *testing.T) {
 		t.Run(fmt.Sprintf("%v", mode), func(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tok := appearance.Tokens()
-			renderCard := func(o card.ToolCallOptions) (*testkit.Harness, []byte) {
+			renderCard := func(o toolcall.Options) (*testkit.Harness, []byte) {
 				open := ui.NewSignal(true)
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(12)).Children(func() {
 						o.Detail = func() { ui.Text("Prompt body") }
-						card.ToolCall(open, o)
+						toolcall.ToolCall(open, o)
 					})
 				}, testkit.WithSize(420, 120), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 				return h, bytes.Clone(h.Image().Pix)
 			}
 
-			neutralH, _ := renderCard(card.ToolCallOptions{
-				Style: card.ToolCallOutlined, Name: prop.Str("Ask question"), Summary: prop.Str("Theme"),
+			neutralH, _ := renderCard(toolcall.Options{
+				Style: toolcall.Outlined, Name: prop.Str("Ask question"), Summary: prop.Str("Theme"),
 				Icon: icons.MessageCircle(), Status: prop.Str("Can answer later"),
 			})
-			softH, softPix := renderCard(card.ToolCallOptions{
-				Style: card.ToolCallOutlined, Name: prop.Str("Ask question"), Summary: prop.Str("Theme"),
+			softH, softPix := renderCard(toolcall.Options{
+				Style: toolcall.Outlined, Name: prop.Str("Ask question"), Summary: prop.Str("Theme"),
 				Icon: icons.MessageCircle(), Status: prop.Str("Can answer later"), SoftAttention: prop.True,
 			})
-			blockH, blockPix := renderCard(card.ToolCallOptions{
-				Style: card.ToolCallOutlined, Name: prop.Str("Ask question"), Summary: prop.Str("Theme"),
+			blockH, blockPix := renderCard(toolcall.Options{
+				Style: toolcall.Outlined, Name: prop.Str("Ask question"), Summary: prop.Str("Theme"),
 				Icon: icons.MessageCircle(), Status: prop.Str("Can answer later"), Attention: prop.True,
 			})
 

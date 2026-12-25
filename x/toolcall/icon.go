@@ -1,4 +1,4 @@
-package card
+package toolcall
 
 import (
 	"time"
@@ -174,4 +174,8 @@ func mountToolCallIcon(
 	})
 
 	return canvas
+}
+
+func packColor(col s.Color) uint64 {
+	return uint64(col.R) | uint64(col.G)<<8 | uint64(col.B)<<16 | uint64(col.A)<<24
 }

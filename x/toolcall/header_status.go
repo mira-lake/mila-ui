@@ -1,4 +1,4 @@
-package card
+package toolcall
 
 import (
 	s "github.com/egoist/mygo/style"
@@ -29,7 +29,7 @@ type toolHeaderStatus struct {
 	resultMark    func()
 }
 
-func newToolHeaderStatus(o *ToolCallOptions, failure prop.Text) *toolHeaderStatus {
+func newToolHeaderStatus(o *Options, failure prop.Text) *toolHeaderStatus {
 	return &toolHeaderStatus{
 		text:          o.Status,
 		failure:       failure,
@@ -96,7 +96,7 @@ func mountToolHeaderStatusSlot(
 	)
 	if trailing != nil {
 		if splitLayer {
-			slot.HitTest(filterStripHitTest)
+			slot.HitTest(paintutil.NoHit)
 		}
 		slot.IgnoreInput(func() bool { return splitLayer && !hsMemo.Get().HasTrailing })
 		slot.AccessHidden(func() bool { return !hsMemo.Get().HasTrailing })

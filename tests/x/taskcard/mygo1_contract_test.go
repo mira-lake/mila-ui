@@ -9,10 +9,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/taskcard"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func TestTaskCardWindowFreeStateAndFirstReadReactive(t *testing.T) {
@@ -94,7 +94,7 @@ func TestTaskCardDisabledContract(t *testing.T) {
 				st := taskcard.NewState()
 				return taskcard.Card(st, taskcard.Options{
 					ToolName:    prop.Str("Dispatch"),
-					Style:       card.ToolCallOutlined,
+					Style:       toolcall.Outlined,
 					Attempt:     taskcard.Attempt{TaskID: "t1", ID: "a1", TargetID: "sess-1", Title: "Alpha", Instruction: "Inst", Target: "Worker"},
 					Observation: obsSig.Get,
 					Actions: taskcard.Actions{
@@ -300,7 +300,7 @@ func TestTaskCardSentAnimationsPurePaintAndImmediateTimerCancel(t *testing.T) {
 					theme.WithReducedMotion(redSig, func() {
 						taskcard.Card(st, taskcard.Options{
 							ToolName:    prop.Str("Dispatch"),
-							Style:       card.ToolCallOutlined,
+							Style:       toolcall.Outlined,
 							Attempt:     taskcard.Attempt{Title: "Deliver"},
 							Observation: func() taskcard.Observation { return taskcard.Observation{Phase: phaseSig.Get()} },
 						})
@@ -359,7 +359,7 @@ func TestTaskCardDynamicThemedConstantClosuresAndSymbolicColor(t *testing.T) {
 				// Constant-returning closures must produce zero StaticEffects (auto-checked by testkit).
 				taskcard.Card(stSent, taskcard.Options{
 					ToolName:    prop.Str("Dispatch"),
-					Style:       card.ToolCallOutlined,
+					Style:       toolcall.Outlined,
 					IconColor:   func() s.Color { return s.Palette.Accent },
 					Attempt:     taskcard.Attempt{Title: "Themed task", Instruction: "Body"},
 					Observation: fixedObs(taskcard.Observation{Phase: taskcard.Returned, Unread: true}),
@@ -689,7 +689,7 @@ func TestSentReduceMotionForwardsToToolCallDetailExpand(t *testing.T) {
 					theme.WithReducedMotion(ui.NewSignal(reduce), func() {
 						el = taskcard.Card(st, taskcard.Options{
 							ToolName: prop.Str("Dispatch"),
-							Style:    card.ToolCallOutlined,
+							Style:    toolcall.Outlined,
 							Attempt: taskcard.Attempt{
 								TaskID:      "t1",
 								ID:          "a1",
@@ -737,7 +737,7 @@ func TestSentReduceMotionForwardsToToolCallDetailExpand(t *testing.T) {
 				theme.WithReducedMotion(redSig, func() {
 					taskcard.Card(st, taskcard.Options{
 						ToolName: prop.Str("Dispatch"),
-						Style:    card.ToolCallOutlined,
+						Style:    toolcall.Outlined,
 						Attempt: taskcard.Attempt{
 							TaskID:      "t1",
 							ID:          "a1",

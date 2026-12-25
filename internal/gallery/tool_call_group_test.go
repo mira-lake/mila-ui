@@ -11,9 +11,9 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func TestParallelCommandRowsKeepTheirRunningAppearance(t *testing.T) {
@@ -521,7 +521,7 @@ func TestExecutionGroupStyleComparisonOpensCollapsedGroupAndSyncsPrefs(t *testin
 			if !ok || mark.Expanded {
 				t.Fatalf("navigation group should start folded before style switching: ok=%v expanded=%v", ok, mark.Expanded)
 			}
-			if prefs.selectedCardStyle() != card.ToolCallOutlined || prefs.selectedGroupStyle() != card.ToolGroupContained {
+			if prefs.selectedCardStyle() != toolcall.Outlined || prefs.selectedGroupStyle() != toolcall.GroupContained {
 				t.Fatalf("unexpected default style prefs: card=%v group=%v", prefs.selectedCardStyle(), prefs.selectedGroupStyle())
 			}
 
@@ -531,7 +531,7 @@ func TestExecutionGroupStyleComparisonOpensCollapsedGroupAndSyncsPrefs(t *testin
 			}
 
 			tt.ClickAt(quiet.Bounds.Center())
-			if prefs.selectedCardStyle() != card.ToolCallQuiet {
+			if prefs.selectedCardStyle() != toolcall.Quiet {
 				t.Fatalf("Quiet radio did not sync card style preference: got %v", prefs.selectedCardStyle())
 			}
 			if mark, ok = tt.AccessByRole(ui.RoleDisclosure, head); !ok || !mark.Expanded {
@@ -554,7 +554,7 @@ func TestExecutionGroupStyleComparisonOpensCollapsedGroupAndSyncsPrefs(t *testin
 				t.Fatal("missing Separated group style radio in execution group stage")
 			}
 			tt.ClickAt(separated.Bounds.Center())
-			if prefs.selectedGroupStyle() != card.ToolGroupSeparated {
+			if prefs.selectedGroupStyle() != toolcall.GroupSeparated {
 				t.Fatalf("Separated radio did not sync group style preference: got %v", prefs.selectedGroupStyle())
 			}
 			if mark, ok = tt.AccessByRole(ui.RoleDisclosure, head); !ok || !mark.Expanded || !tt.HasText("catalog.search_components") {

@@ -1,4 +1,4 @@
-package card_test
+package toolcall_test
 
 import (
 	"bytes"
@@ -8,21 +8,21 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func toolCallTesterAt(t *testing.T, at time.Time, recap bool) *testkit.Harness {
 	t.Helper()
-	state := card.NewRecapState()
+	state := toolcall.NewRecapState()
 	return testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8)).Children(func() {
-			o := card.ToolCallOptions{Name: prop.Str("Read"), Busy: prop.True}
+			o := toolcall.Options{Name: prop.Str("Read"), Busy: prop.True}
 			if recap {
-				card.Recap(state, o).Label("Card")
+				toolcall.Recap(state, o).Label("Card")
 			} else {
-				card.ToolCall(nil, o).Label("Card")
+				toolcall.ToolCall(nil, o).Label("Card")
 			}
 		})
 	}, testkit.WithSize(320, 60), testkit.WithMode(theme.AppearanceDark), testkit.WithNow(at))

@@ -1,4 +1,4 @@
-package card_test
+package toolcall_test
 
 import (
 	"bytes"
@@ -7,10 +7,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
@@ -30,18 +30,18 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 
 	t.Run("390px nested approval keeps full status badge unclipped", func(t *testing.T) {
 		for _, statusText := range []string{"Approval needed", "Allowed · Once"} {
-			group := card.NewToolGroupState()
+			group := toolcall.NewGroupState()
 			open := ui.NewSignal(false)
 			var wantStatusW float32
 			h := testkit.New(t, func() {
 				wantStatusW = measureStatus(statusText)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(16)).Children(func() {
-					card.ToolGroup(group, card.ToolGroupOptions{
-						Style:  card.ToolGroupContained,
-						Header: card.ToolCallOptions{Name: prop.Str("Execution"), Summary: prop.Str("Calls · 1"), Status: prop.Str("Pending"), Attention: prop.True, HideStatusText: prop.True},
+					toolcall.Group(group, toolcall.GroupOptions{
+						Style:  toolcall.GroupContained,
+						Header: toolcall.Options{Name: prop.Str("Execution"), Summary: prop.Str("Calls · 1"), Status: prop.Str("Pending"), Attention: prop.True, HideStatusText: prop.True},
 						Rows: func() {
-							card.ToolCall(open, card.ToolCallOptions{
-								Style:         card.ToolCallOutlined,
+							toolcall.ToolCall(open, toolcall.Options{
+								Style:         toolcall.Outlined,
 								Name:          prop.Str("Permission"),
 								NameWidth:     96,
 								Summary:       prop.Str("Run a 6-line command"),
@@ -83,8 +83,8 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 			wantCompactW = measureStatus("Approve")
 			wantElapsedW = measureElapsed("0.7 s")
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-				card.ToolCall(open, card.ToolCallOptions{
-					Style:         card.ToolCallOutlined,
+				toolcall.ToolCall(open, toolcall.Options{
+					Style:         toolcall.Outlined,
 					Name:          prop.Str("Permission"),
 					NameWidth:     96,
 					Summary:       prop.Str("Run a 6-line command"),
@@ -127,8 +127,8 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 			wantStatusW = measureStatus("Approval needed")
 			wantElapsedW = measureElapsed("0.7 s")
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-				card.ToolCall(open, card.ToolCallOptions{
-					Style:     card.ToolCallOutlined,
+				toolcall.ToolCall(open, toolcall.Options{
+					Style:     toolcall.Outlined,
 					Name:      prop.Str("Permission"),
 					NameWidth: 96,
 					Summary:   prop.Str("Run a 6-line command"),
@@ -174,8 +174,8 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 				wantStatusW = measureStatus("Approval needed")
 				wantElapsedW = measureElapsed("0.7 s")
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-					card.ToolCall(open, card.ToolCallOptions{
-						Style:     card.ToolCallOutlined,
+					toolcall.ToolCall(open, toolcall.Options{
+						Style:     toolcall.Outlined,
 						Name:      prop.Str(""),
 						NameWidth: explicitWidth,
 						Summary:   prop.Str("Run a 6-line command"),
@@ -218,10 +218,10 @@ func TestTrailingActionAlignsStatusColumnAndRevealsOnHover(t *testing.T) {
 			open := ui.NewSignal(initOpen)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Direction(direction).Children(func() {
-					card.ToolCall(open, card.ToolCallOptions{
+					toolcall.ToolCall(open, toolcall.Options{
 						Name: prop.Str("Read"), Status: prop.Str("Ready"),
-						TrailingAction: func() *card.ToolCallAction {
-							return &card.ToolCallAction{Icon: icons.Copy(), Label: "Copy", OnClick: func() {}}
+						TrailingAction: func() *toolcall.Action {
+							return &toolcall.Action{Icon: icons.Copy(), Label: "Copy", OnClick: func() {}}
 						},
 						Detail: func() { ui.Text("Body") },
 					})
@@ -250,25 +250,25 @@ func TestTrailingActionAlignsStatusColumnAndRevealsOnHover(t *testing.T) {
 	tok := darkApp.Tokens()
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(12), s.Gap(8)).Children(func() {
-			card.ToolCall(nil, card.ToolCallOptions{
-				Style: card.ToolCallOutlined, Name: prop.Str("Read"), NameWidth: 72, Summary: prop.Str("a.go"),
+			toolcall.ToolCall(nil, toolcall.Options{
+				Style: toolcall.Outlined, Name: prop.Str("Read"), NameWidth: 72, Summary: prop.Str("a.go"),
 				Icon: icons.FileText(), Status: prop.Str("Done"), Elapsed: prop.Str("0.1 s"), Succeeded: prop.True,
 			})
-			card.ToolCall(nil, card.ToolCallOptions{
-				Style: card.ToolCallOutlined, Name: prop.Str("Edit"), NameWidth: 72, Summary: prop.Str("b.go"),
+			toolcall.ToolCall(nil, toolcall.Options{
+				Style: toolcall.Outlined, Name: prop.Str("Edit"), NameWidth: 72, Summary: prop.Str("b.go"),
 				Icon: icons.FilePenLine(), Status: prop.Str("Done"), Elapsed: prop.Str("0.2 s"), Succeeded: prop.True,
-				TrailingAction: func() *card.ToolCallAction {
-					return &card.ToolCallAction{
+				TrailingAction: func() *toolcall.Action {
+					return &toolcall.Action{
 						Icon: icons.FileDiff(), Label: "Open static diff",
 						OnClick: func() { clickedPlain++ },
 					}
 				},
 			})
-			card.ToolCall(open, card.ToolCallOptions{
-				Style: card.ToolCallOutlined, Name: prop.Str("Edit"), NameWidth: 72, Summary: prop.Str("c.go"),
+			toolcall.ToolCall(open, toolcall.Options{
+				Style: toolcall.Outlined, Name: prop.Str("Edit"), NameWidth: 72, Summary: prop.Str("c.go"),
 				Icon: icons.FilePenLine(), Status: prop.Str("Done"), Elapsed: prop.Str("0.3 s"), Succeeded: prop.True,
-				TrailingAction: func() *card.ToolCallAction {
-					return &card.ToolCallAction{
+				TrailingAction: func() *toolcall.Action {
+					return &toolcall.Action{
 						Icon: icons.FileDiff(), Label: "Open diff",
 						OnClick: func() { clickedExpandable++ },
 					}
@@ -381,4 +381,11 @@ func TestTrailingActionAlignsStatusColumnAndRevealsOnHover(t *testing.T) {
 	if clickedExpandable != 1 || open.Peek() {
 		t.Fatalf("activating focused TrailingAction: clicked=%d open=%v", clickedExpandable, open.Peek())
 	}
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }

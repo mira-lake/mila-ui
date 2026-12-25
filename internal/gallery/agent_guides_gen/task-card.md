@@ -9,7 +9,7 @@ Experimental conversation dispatch card (`taskcard.Card`) rendering an immutable
 ## Use / Do Not Use
 
 - Use `taskcard.Card` to display delegated task instructions and status receipts inside coordinator (`taskcard.Sent`) or worker (`taskcard.Received`) conversations, including compact sent tool rows (`Options.ToolName`).
-- Use `x/taskmonitor` for a live summary list of running/finished background jobs, or `ui/card` (`ToolCall`) for ordinary tool invocations.
+- Use `x/taskmonitor` for a live summary list of running/finished background jobs, or `x/toolcall` (`toolcall.ToolCall`) for ordinary tool invocations.
 - Do not use `taskcard.Card` to collect progress streams, invent completion receipts, or resolve session endpoints from display names; `Attempt.SourceID` / `TargetID` carry identity.
 - Do not share one `*taskcard.State` across sender and receiver occurrences or across windows.
 
@@ -30,7 +30,7 @@ Experimental conversation dispatch card (`taskcard.Card`) rendering an immutable
 
 ## Key Contracts & Pitfalls
 
-- `taskcard.Sent` cards compose `card.ToolCall` directly (sharing `NameWidth`, `IconColor`, and `Options.Style` with adjacent `card.ToolCall` rows), with `Options.ToolName` switching into compact tool-row presentation.
+- `taskcard.Sent` cards compose `toolcall.ToolCall` directly (sharing `NameWidth`, `IconColor`, and `Options.Style` with adjacent `toolcall.ToolCall` rows), with `Options.ToolName` switching into compact tool-row presentation.
 - Leaving an action label (`Actions.Session`, `Actions.Origin`, `Actions.Details`) empty omits that button so only host-supported destinations are shown.
 - `Options.Content` renders synchronous rich instructions inside the `BodyHeight`-bounded viewport (default 224 DIPs), while copy actions always copy the full original `Attempt.Instruction`.
 - `Options.MaxWidth` defaults to 560 DIPs; `taskcard.Received` cards align to the trailing edge and cap at 90% of the conversation column width.

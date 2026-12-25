@@ -518,32 +518,7 @@ pkg ui/calendar
 pkg ui/card
   const OverviewInline OverviewStyle = 0
   const OverviewStrip OverviewStyle = 1
-  const ToolCallOutlined ToolCallStyle = 2
-  const ToolCallQuiet ToolCallStyle = 0
-  const ToolCallSoft ToolCallStyle = 1
-  const ToolGroupContained ToolGroupStyle = 0
-  const ToolGroupFilterCompleted ToolGroupFilterPriority = 0
-  const ToolGroupFilterFailed ToolGroupFilterPriority = 2
-  const ToolGroupFilterPending ToolGroupFilterPriority = 3
-  const ToolGroupFilterRunning ToolGroupFilterPriority = 1
-  const ToolGroupSeparated ToolGroupStyle = 1
-  const ToolIconExecute ToolIconTone = 3
-  const ToolIconIndigo ToolIconTone = 7
-  const ToolIconInspect ToolIconTone = 1
-  const ToolIconMoss ToolIconTone = 8
-  const ToolIconMutate ToolIconTone = 2
-  const ToolIconNeutral ToolIconTone = 0
-  const ToolIconSand ToolIconTone = 6
-  const ToolIconTeal ToolIconTone = 5
-  const ToolIconThink ToolIconTone = 4
   func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content func()) ui.Element
-  func NewRecapState() *RecapState
-  func NewToolGroupState() *ToolGroupState
-  func Recap(state *RecapState, o ToolCallOptions) ui.Element
-  func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element
-  func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element
-  func ToolIconTint(tok *theme.Tokens, tone ToolIconTone, tint theme.Tint) style.Color
-  func ToolIconTones() []ToolIconTone
   type ExpandableCardOptions struct
     field Title prop.Text
     field Description prop.Text
@@ -560,80 +535,6 @@ pkg ui/card
     field LeadingDisclosure bool
     field RevealActions bool
   type OverviewStyle uint8
-  type RecapState struct
-    method (*RecapState) IsExpanded() bool
-    method (*RecapState) SetExpanded(open bool)
-  type ToolCallAction struct
-    field Icon *ui.SVG
-    field Label string
-    field Description string
-    field Tooltip string
-    field OnClick func()
-  type ToolCallDiffStats struct
-    field Added int
-    field Deleted int
-  type ToolCallOptions struct
-    field Name prop.Text
-    field Summary prop.Text
-    field Status prop.Text
-    field Elapsed prop.Text
-    field CompactStatus prop.Text
-    field ExpandedSummary prop.Text
-    field OnOpenSummary func()
-    field OpenSummaryLabel prop.Text
-    field DiffStats func() *ToolCallDiffStats
-    field TrailingAction func() *ToolCallAction
-    field HeaderMetadata func()
-    field NameWidth float32
-    field Icon *ui.SVG
-    field StatusIcon func() *ui.SVG
-    field IconColor style.Color
-    field StatusColor func() style.Color
-    field IconTone ToolIconTone
-    field IconTint theme.Tint
-    field BusyIconAccent prop.Bool
-    field Busy prop.Bool
-    field Attention prop.Bool
-    field SoftAttention prop.Bool
-    field Failed prop.Bool
-    field Succeeded prop.Bool
-    field HideStatusText prop.Bool
-    field AttentionFrame prop.Bool
-    field ActivityMarkerOnly prop.Bool
-    field CompactionField prop.Bool
-    field RecapBeam prop.Bool
-    field RetryField prop.Bool
-    field Style ToolCallStyle
-    field Detail func()
-    field Actions func()
-    field ResultMark func()
-  type ToolCallStyle uint8
-  type ToolGroupFilter struct
-    field ID string
-    field Label string
-    field Count int
-    field Priority ToolGroupFilterPriority
-  type ToolGroupFilterPriority uint8
-  type ToolGroupOptions struct
-    field Header ToolCallOptions
-    field Style ToolGroupStyle
-    field FailureText prop.Text
-    field FollowingText prop.Bool
-    field Reading prop.Bool
-    field Reveal prop.Bool
-    field RevealIDs func() []string
-    field Rows func()
-    field Filters func() []ToolGroupFilter
-    field FilterLabel prop.Text
-    field MoreLabel prop.Text
-  type ToolGroupState struct
-    method (*ToolGroupState) Dismiss()
-    method (*ToolGroupState) Filter() string
-    method (*ToolGroupState) Includes(id string, category string) bool
-    method (*ToolGroupState) IsOpen() bool
-    method (*ToolGroupState) SetOpen(open bool)
-  type ToolGroupStyle uint8
-  type ToolIconTone uint8
 
 pkg ui/chart
   const AreaNormalized AreaChartMode = 2
@@ -7721,14 +7622,14 @@ pkg x/approval
     field Name prop.Text
     field NameWidth float32
     field Icon *ui.SVG
-    field IconTone card.ToolIconTone
+    field IconTone x/toolcall.IconTone
     field Summary prop.Text
     field ExpandedSummary prop.Text
     field Status prop.Text
     field CompactStatus prop.Text
     field Elapsed prop.Text
     field StatusColor func() style.Color
-    field DiffStats func() *card.ToolCallDiffStats
+    field DiffStats func() *x/toolcall.DiffStats
     field Attention prop.Bool
     field Failed prop.Bool
     field Succeeded prop.Bool
@@ -9436,7 +9337,7 @@ pkg x/taskcard
     field ToolName prop.Text
     field NameWidth float32
     field IconColor func() style.Color
-    field Style card.ToolCallStyle
+    field Style x/toolcall.Style
   type Phase uint8
   type Side uint8
   type State struct
@@ -10314,6 +10215,107 @@ pkg x/todo
     method (*State) IsOpen() bool
     method (*State) SetOpen(open bool)
   type Status uint8
+
+pkg x/toolcall
+  const GroupContained GroupStyle = 0
+  const GroupFilterCompleted GroupFilterPriority = 0
+  const GroupFilterFailed GroupFilterPriority = 2
+  const GroupFilterPending GroupFilterPriority = 3
+  const GroupFilterRunning GroupFilterPriority = 1
+  const GroupSeparated GroupStyle = 1
+  const IconExecute IconTone = 3
+  const IconIndigo IconTone = 7
+  const IconInspect IconTone = 1
+  const IconMoss IconTone = 8
+  const IconMutate IconTone = 2
+  const IconNeutral IconTone = 0
+  const IconSand IconTone = 6
+  const IconTeal IconTone = 5
+  const IconThink IconTone = 4
+  const Outlined Style = 2
+  const Quiet Style = 0
+  const Soft Style = 1
+  func Group(state *GroupState, o GroupOptions) ui.Element
+  func IconTint(tok *theme.Tokens, tone IconTone, tint theme.Tint) style.Color
+  func IconTones() []IconTone
+  func NewGroupState() *GroupState
+  func NewRecapState() *RecapState
+  func Recap(state *RecapState, o Options) ui.Element
+  func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element
+  type Action struct
+    field Icon *ui.SVG
+    field Label string
+    field Description string
+    field Tooltip string
+    field OnClick func()
+  type DiffStats struct
+    field Added int
+    field Deleted int
+  type GroupFilter struct
+    field ID string
+    field Label string
+    field Count int
+    field Priority GroupFilterPriority
+  type GroupFilterPriority uint8
+  type GroupOptions struct
+    field Header Options
+    field Style GroupStyle
+    field FailureText prop.Text
+    field FollowingText prop.Bool
+    field Reading prop.Bool
+    field Reveal prop.Bool
+    field RevealIDs func() []string
+    field Rows func()
+    field Filters func() []GroupFilter
+    field FilterLabel prop.Text
+    field MoreLabel prop.Text
+  type GroupState struct
+    method (*GroupState) Dismiss()
+    method (*GroupState) Filter() string
+    method (*GroupState) Includes(id string, category string) bool
+    method (*GroupState) IsOpen() bool
+    method (*GroupState) SetOpen(open bool)
+  type GroupStyle uint8
+  type IconTone uint8
+  type Options struct
+    field Name prop.Text
+    field Summary prop.Text
+    field Status prop.Text
+    field Elapsed prop.Text
+    field CompactStatus prop.Text
+    field ExpandedSummary prop.Text
+    field OnOpenSummary func()
+    field OpenSummaryLabel prop.Text
+    field DiffStats func() *DiffStats
+    field TrailingAction func() *Action
+    field HeaderMetadata func()
+    field NameWidth float32
+    field Icon *ui.SVG
+    field StatusIcon func() *ui.SVG
+    field IconColor style.Color
+    field StatusColor func() style.Color
+    field IconTone IconTone
+    field IconTint theme.Tint
+    field BusyIconAccent prop.Bool
+    field Busy prop.Bool
+    field Attention prop.Bool
+    field SoftAttention prop.Bool
+    field Failed prop.Bool
+    field Succeeded prop.Bool
+    field HideStatusText prop.Bool
+    field AttentionFrame prop.Bool
+    field ActivityMarkerOnly prop.Bool
+    field CompactionField prop.Bool
+    field RecapBeam prop.Bool
+    field RetryField prop.Bool
+    field Style Style
+    field Detail func()
+    field Actions func()
+    field ResultMark func()
+  type RecapState struct
+    method (*RecapState) IsExpanded() bool
+    method (*RecapState) SetExpanded(open bool)
+  type Style uint8
 
 pkg x/working
   const ActivityClaude ActivityVariant = 2

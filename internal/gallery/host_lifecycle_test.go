@@ -12,7 +12,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
@@ -20,6 +19,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
@@ -653,7 +653,7 @@ func TestStateCloseResetsActiveUndoTimersReadersAndOverlays(t *testing.T) {
 	_ = s.MarkdownReaders.form(0, false)
 	_ = s.contentsDemo()
 	s.toolCall.replay = map[string]*sessionRowState{"sample": {}}
-	s.toolCall.groups = map[string]*card.ToolGroupState{"sample": {}}
+	s.toolCall.groups = map[string]*toolcall.GroupState{"sample": {}}
 	s.toolCall.history[0].blocks = map[string]*codeblock.State{"h0": {}}
 	s.toolCall.initial.reader.blocks = map[string]*codeblock.State{"init": {}}
 	s.toolCall.commandOutput.row.blocks = map[string]*codeblock.State{"cmd": {}}

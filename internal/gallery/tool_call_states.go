@@ -6,15 +6,15 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // Recorded materials and the reference card use the same outcome styling.
 // Each caller supplies the actual status text, such as an exit code.
-func applyToolCallOutcome(o *card.ToolCallOptions, outcome string) {
+func applyToolCallOutcome(o *toolcall.Options, outcome string) {
 	switch outcome {
 	case "completed", "succeeded":
 		o.Succeeded = prop.True
@@ -114,7 +114,7 @@ func toolCallCompactStatus(locale, key string) string {
 func (r toolCallSpecimen) card(nameWidth float32, prefs *toolCallIconSettings) {
 	c := ui.Current()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
-	o := card.ToolCallOptions{
+	o := toolcall.Options{
 		NameWidth:      nameWidth,
 		Name:           prop.Str(text(r.tool)),
 		Icon:           r.icon(),
@@ -165,9 +165,9 @@ func renderToolCallStates(prefs *toolCallIconSettings) {
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(780), s.Gap(16)).Children(func() {
 		for _, group := range toolCallStateGroups {
 			owner := ui.Column().Key(group.title).Style(s.Width(s.Fill), s.MinWidth(0))
-			state := &card.ToolGroupState{}
+			state := &toolcall.GroupState{}
 			count := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": len(group.rows)})
-			header := card.ToolCallOptions{Name: prop.Str(text(group.title)), Summary: prop.Str(count), Icon: icons.Layers(), HideStatusText: prop.True}
+			header := toolcall.Options{Name: prop.Str(text(group.title)), Summary: prop.Str(count), Icon: icons.Layers(), HideStatusText: prop.True}
 			failures := 0
 			var hasAttention, hasBusy bool
 			for _, r := range group.rows {
@@ -197,8 +197,8 @@ func renderToolCallStates(prefs *toolCallIconSettings) {
 				header.Status = prop.Str(text("callDone"))
 			}
 			owner.Children(func() {
-				ui.DynamicOn(prefs.readGroupStyle, func(st card.ToolGroupStyle) {
-					card.ToolGroup(state, card.ToolGroupOptions{
+				ui.DynamicOn(prefs.readGroupStyle, func(st toolcall.GroupStyle) {
+					toolcall.Group(state, toolcall.GroupOptions{
 						Style: st, Header: header, FailureText: prop.Str(failureText),
 						Rows: func() {
 							for _, row := range group.rows {
