@@ -669,3 +669,31 @@ func TestSettingSwitchConstrainedStage(t *testing.T) {
 		checkValidationTargets(t, tt, heading, disable, unknown)
 	}
 }
+
+func TestSwitchTrackTextFollowsLocale(t *testing.T) {
+	d := newSwitchDemo(4, "switch-gallery")
+	t.Cleanup(d.Field.Close)
+	tt := newGalleryTester(t, func() { renderSwitch(4, &d, false) }, 420, 240)
+	check := func(name, numeric, text, digit string, on, focused bool) {
+		t.Helper()
+		first := validationTarget(t, tt, ui.RoleSwitch, name)
+		second := validationTarget(t, tt, ui.RoleSwitch, numeric)
+		if first.Checked != on || first.Focused != focused || second.Checked != (digit == "1") ||
+			!tt.HasExactText(text) || !tt.HasExactText(digit) {
+			t.Fatalf("want %q and %q, got %q, switches = %+v, %+v", text, digit, tt.Texts(), first, second)
+		}
+	}
+	tt.SetLocale("en")
+	check("Wrap lines", "Numeric state", "On", "0", true, false)
+	mustClick(t, tt, "Wrap lines")
+	check("Wrap lines", "Numeric state", "Off", "0", false, true)
+	tt.SetLocale("zh-Hans")
+	check("自动换行", "数字状态", "关", "0", false, true)
+	tt.Key(0, ui.KeySpace)
+	check("自动换行", "数字状态", "开", "0", true, true)
+	mustClick(t, tt, "数字状态")
+	check("自动换行", "数字状态", "开", "1", true, false)
+	tt.SetLocale("en")
+	tt.Key(0, ui.KeySpace)
+	check("Wrap lines", "Numeric state", "On", "0", true, false)
+}

@@ -379,3 +379,56 @@ func TestGaugeFullStorageThreshold(t *testing.T) {
 		}
 	}
 }
+
+func TestGaugeReadingAvailability(t *testing.T) {
+	for _, tc := range []struct{ locale, title, unknown, label string }{
+		{"en", "Reading availability", "Reading unavailable", "Usage percentage"},
+		{"zh-Hans", "读数状态", "暂无读数", "使用比例"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Gauge-05")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale(tc.locale)
+			validationTarget(t, tt, ui.RoleHeading, tc.title)
+			mustClick(t, tt, "67%")
+			toggle := validationTarget(t, tt, ui.RoleCheckBox, tc.unknown)
+			if !toggle.Checked {
+				t.Fatal("preset cleared the unavailable state")
+			}
+			validationTarget(t, tt, ui.RoleGroup, tc.label)
+			tt.ClickAt(toggle.Bounds.Center())
+			validationTarget(t, tt, ui.RoleHeading, tc.title)
+			meter := validationTarget(t, tt, ui.RoleMeter, tc.label)
+			if meter.Value != "67%" || meter.Now != 67 || validationTarget(t, tt, ui.RoleCheckBox, tc.unknown).Checked {
+				t.Fatalf("restored reading = %+v", meter)
+			}
+		})
+	}
+}
+
+func TestGaugeUnavailableCatalogSearch(t *testing.T) {
+	for _, tc := range []struct{ locale, name string }{
+		{"en", "Unavailable Gauge"},
+		{"zh-Hans", "暂无读数"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale(tc.locale)
+			mustClick(t, tt, galleryText(tc.locale, "shellSearchLabel"))
+			tt.Type(tc.name)
+			validationTarget(t, tt, ui.RoleTreeItem, tc.name+" · 05")
+			card := validationTarget(t, tt, ui.RoleButton, tc.name)
+			tt.ClickAt(card.Bounds.Center())
+			if s.Mode != "" || catalogEntry(s.Page).Code != "Gauge-05" {
+				t.Fatalf("search for %q opened %s, want Gauge-05", tc.name, s.BrowserLocation())
+			}
+		})
+	}
+}

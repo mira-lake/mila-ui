@@ -151,10 +151,14 @@ func (s *State) gaugeSections(index int) documentDetail {
 		d = &s.Gauges.Modules[index]
 	}
 	d.ensure(index)
+	titleKey := fmt.Sprintf("Title%d", index)
+	if index == 4 {
+		titleKey = "ReadingAvailability"
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
-			Title: gaugeCopy(s.locale, fmt.Sprintf("Title%d", index)),
+			Title: gaugeCopy(s.locale, titleKey),
 			Preview: func(_ float32) {
 				if index == 3 {
 					renderCompactGaugeRow(d)

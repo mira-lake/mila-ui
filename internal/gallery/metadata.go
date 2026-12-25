@@ -107,6 +107,12 @@ func metadataSelectOptions(d *metadataDemo, search bool) picker.SelectOptions {
 	return o
 }
 
+const descriptionsNarrowWidth = 280
+
+func metadataNarrowLabel(language string, width float32) string {
+	return galleryText(language, "metadataNarrow", map[string]any{"width": width})
+}
+
 func metadataWidth(index int, narrow bool, language string) float32 {
 	if index >= 2 {
 		if narrow {
@@ -118,7 +124,7 @@ func metadataWidth(index int, narrow bool, language string) float32 {
 		return 220
 	}
 	if narrow {
-		return 280
+		return descriptionsNarrowWidth
 	}
 	return 520
 }
@@ -192,7 +198,10 @@ func (s *State) metadataSections(index int) documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.Narrow, checkbox.Options{Label: func() string { return metadataText(c.Locale(), "Narrow") }})
+					checkbox.Checkbox(d.Narrow, checkbox.Options{Label: func() string {
+						language := c.Locale()
+						return metadataNarrowLabel(language, metadataWidth(index, true, language))
+					}})
 					if index < 2 {
 						checkbox.Checkbox(d.LongText, checkbox.Options{Label: func() string { return metadataText(c.Locale(), "LongText") }})
 					}
