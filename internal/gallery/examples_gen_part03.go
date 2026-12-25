@@ -352,9 +352,17 @@ ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(fu
 	}).Label("Date Range Calendar").Style(style.Width(280))
 })`, "examples/calendar/calendar.go", true
 	case "CapacityBar-01":
-		return `meter.CapacityBar(62, 100, meter.CapacityBarOptions{
-	Label: prop.Str("Workspace storage"),
-	Text:  prop.Str("62 / 100 GB"),
+		return `tokens := theme.TokensOf()
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Baseline), style.Gap(theme.SpaceInline)).Children(func() {
+		ui.Text("Workspace storage").Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"), style.FontWeight(style.Medium))
+		ui.Text("62%").Style(style.NoShrink(true), style.FontFeatures("tnum"), style.FontWeight(style.Semibold))
+		ui.Text("62 / 100 GB").Style(style.NoShrink(true), theme.TextRoleStyle(theme.TextCaption), style.TextColor(func() style.Color { return tokens.Get().Text.Tertiary }), style.FontFeatures("tnum"))
+	})
+	meter.CapacityBar(62, 100, meter.CapacityBarOptions{
+		Label: prop.Str("Workspace storage"),
+		Text:  prop.Str("62 / 100 GB"),
+	})
 })`, "examples/meter/capacity.go", true
 	case "CapacityBar-02":
 		return `var reference float64 = 50 // Host-supplied reference mark.

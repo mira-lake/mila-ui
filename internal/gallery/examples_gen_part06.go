@@ -18,9 +18,6 @@ func compiledGalleryExamplePart06(code string) (string, string, bool) {
 })`, "examples/divider/divider.go", true
 	case "Divider-04":
 		return `// Keep model.Expanded as a *ui.Signal[bool] for this window.
-ui.Show(model.Expanded, func() {
-	ui.Text("09:18 · Feedback from the previous review collected.")
-})
 divider.Divider(divider.Options{
 	Align: divider.Center,
 	Content: func() {
@@ -43,13 +40,18 @@ divider.Divider(divider.Options{
 		})
 	},
 })
+ui.Show(model.Expanded, func() {
+	ui.Text("09:18 · Feedback from the previous review collected.")
+})
 
 divider.Divider(divider.Options{
 	Align: divider.Center,
 	Content: func() {
 		tag.Tag("3 unread", tag.Options{
-			Tone:       func() tag.Tone { return tag.Neutral },
-			Borderless: true,
+			Tone: func() tag.Tone { return tag.Brand },
+			Size: tag.Micro,
+			Pill: true,
+			Dot:  true,
 		})
 	},
 })`, "examples/divider/divider.go", true
