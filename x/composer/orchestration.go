@@ -147,9 +147,11 @@ type OrchestrationOptions struct {
 // either above TopTray (default ghost rail) or inside the top edge
 // of the composer card.
 func renderOrchestrationRail(
-
 	state *State,
 	o resolvedOptions,
+	tokens ui.Reader[*theme.Tokens],
+	dir ui.Reader[ui.Direction],
+	rtl ui.Reader[bool],
 	tok theme.Tokens,
 	inCard bool,
 	inCardPadX float32,
@@ -218,7 +220,6 @@ func renderOrchestrationRail(
 		}
 	}
 
-	tokens := theme.TokensOf()
 	var rail ui.Element
 	var trackEl ui.Element
 	pills := make([]ui.Element, len(blocks))
@@ -360,7 +361,7 @@ func renderOrchestrationRail(
 				Key("orch-scroll").
 				Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0),
 					style.Height(trackH)).Scrollbars(false).TrackScroll(state.orch.orchScroll)
-			bindDockEdges(scrollView, state.orch.orchScroll, tokens)
+			bindDockEdges(scrollView, state.orch.orchScroll, tokens, dir)
 			scrollView.Children(func() {
 				track := ui.Row().Key("orch-track").Style(style.Height(trackH), style.Align(style.Center), style.Gap(orchTrackGap), style.Padding(0, orchTrackInset)).Disabled(o.disabled)
 				trackEl = track
@@ -374,7 +375,7 @@ func renderOrchestrationRail(
 				track.Children(func() {
 					for i, blk := range blocks {
 						if i > 0 {
-							ui.Icon(forwardChevron(peekDirection(c))).Style(style.Width(orchSeparatorWidth), style.Height(orchSeparatorWidth), style.TextColor(tok.Text.Muted), style.NoShrink(true)).AccessHidden(true)
+							ui.Icon(func() *ui.SVG { return forwardChevron(dir.Get()) }).Style(style.Width(orchSeparatorWidth), style.Height(orchSeparatorWidth), style.TextColor(tok.Text.Muted), style.NoShrink(true)).AccessHidden(true)
 						}
 
 						if blk.Kind == composercore.TurnBlockMessage && blk.Source == composercore.TurnSourceUser {
@@ -385,7 +386,7 @@ func renderOrchestrationRail(
 						if i >= firstMoving {
 							settle = fade
 						}
-						pill, actionHint := renderOrchBlockPill(state, o, blk, blocks, i, turnIdx, pillW, tokens, reduced, settle, i == firstMoving, scrollView)
+						pill, actionHint := renderOrchBlockPill(state, o, blk, blocks, i, turnIdx, pillW, tokens, dir, reduced, settle, i == firstMoving, scrollView)
 						pills[i] = pill
 						previews[i] = actionHint
 					}
@@ -406,7 +407,7 @@ func renderOrchestrationRail(
 			})
 
 			// Trailing ··· batch range-merge / overview popover button
-			renderOrchMoreButton(state, o, tok, more)
+			renderOrchMoreButton(state, o, tokens, tok, more)
 		})
 	}
 
@@ -418,7 +419,7 @@ func renderOrchestrationRail(
 	}
 	state.orch.orchFocusID = ""
 
-	stepOrchDrag(state, o, trackEl, pills, blocks, reducedReader)
+	stepOrchDrag(state, o, trackEl, pills, blocks, reducedReader, rtl)
 	timer := ui.NewSignal(0)
 	ui.Dynamic(func() {
 		timer.Get()

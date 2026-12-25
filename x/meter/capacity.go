@@ -928,33 +928,44 @@ func ContextCapacityTrack(read func() ContextSnapshot) ui.Element {
 	})
 
 	root.Children(func() {
-		ui.Dynamic(func() {
-			plan := planMemo.Get()
-			tok := tokens.Get()
-			snap := readSnap()
-			loc := i18n.ResolveLocaleIn(c)
-			tone := contextPercentTone(*tok, plan.Ratio, plan.Known).Mark
-			switch plan.Mode {
-			case metercore.CapacityTrackUnknown:
-				capacityTrack(8, tokens, func() s.Color {
-					return meterEmptyTrackColor(*tokens.Get(), true)
-				}).Role(ui.RoleGroup).Label(i18n.TextFor(loc, "capacityUnknown", nil))
-			case metercore.CapacityTrackOver:
-				// This is observed overage, not an invalid category decomposition.
-				status.CompositionTrack(plan.Total, []status.CompositionPart{{Amount: plan.Total, Color: tone}}, status.CompositionOptions{})
-			case metercore.CapacityTrackCategories:
-				parts := make([]status.CompositionPart, 0, len(snap.Categories))
-				for i, cat := range snap.Categories {
-					amount := math.NaN()
-					if cat.Value.Known {
-						amount = cat.Value.Amount
+		ui.Show(func() bool { return planMemo.Get().Mode == metercore.CapacityTrackUnknown }, func() {
+			capacityTrack(8, tokens, func() s.Color {
+				return meterEmptyTrackColor(*tokens.Get(), true)
+			}).Role(ui.RoleGroup).Label(i18n.Live(c, "capacityUnknown"))
+		}, func() {
+			partsMemo := ui.NewMemoFunc(func() *[]status.CompositionPart {
+				plan := planMemo.Get()
+				tok := tokens.Get()
+				snap := readSnap()
+				tone := contextPercentTone(*tok, plan.Ratio, plan.Known).Mark
+				var parts []status.CompositionPart
+				switch plan.Mode {
+				case metercore.CapacityTrackOver:
+					// This is observed overage, not an invalid category decomposition.
+					parts = []status.CompositionPart{{Amount: plan.Total, Color: tone}}
+				case metercore.CapacityTrackCategories:
+					parts = make([]status.CompositionPart, 0, len(snap.Categories))
+					for i, cat := range snap.Categories {
+						amount := math.NaN()
+						if cat.Value.Known {
+							amount = cat.Value.Amount
+						}
+						parts = append(parts, status.CompositionPart{Amount: amount, Color: contextCapacityCategoryColor(*tok, i, cat)})
 					}
-					parts = append(parts, status.CompositionPart{Amount: amount, Color: contextCapacityCategoryColor(*tok, i, cat)})
+				default:
+					parts = []status.CompositionPart{{Amount: snap.Used.Amount, Color: tone}}
 				}
-				status.CompositionTrack(plan.Total, parts, status.CompositionOptions{Fallback: i18n.Live(c, "capacityCompositionUnknown")})
-			default:
-				status.CompositionTrack(plan.Total, []status.CompositionPart{{Amount: snap.Used.Amount, Color: tone}}, status.CompositionOptions{Fallback: i18n.Live(c, "capacityCompositionUnknown")})
-			}
+				return &parts
+			}, func(a, b *[]status.CompositionPart) bool {
+				return slices.EqualFunc(*a, *b, func(x, y status.CompositionPart) bool {
+					return x.Color == y.Color && x.Text == y.Text && sameFloat64(x.Amount, y.Amount)
+				})
+			})
+			status.CompositionTrack(
+				func() float64 { return planMemo.Get().Total },
+				func() []status.CompositionPart { return *partsMemo.Get() },
+				status.CompositionOptions{Fallback: i18n.Live(c, "capacityCompositionUnknown")},
+			)
 		})
 
 		noticeMemo := ui.NewMemo(func() string {

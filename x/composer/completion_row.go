@@ -85,6 +85,7 @@ type completionRows struct {
 	palette   composerPalette
 	pathIcons icons.FileTypePalette
 	tokens    ui.Reader[*theme.Tokens]
+	dir       ui.Reader[ui.Direction]
 	measure   *textmeasure.Table
 	width     float32
 }
@@ -135,11 +136,11 @@ func (rows *completionRows) render(index int) {
 			on := active()
 			return s.Of(tok.InteractiveStyle(on, false, false), s.Hover(tok.InteractiveStyle(on, true, false)), s.Pressed(tok.InteractiveStyle(on, true, true)))
 		}))
-		c := ui.Current()
 		ui.Watch(active, func(_, _ bool) { row.Repaint() })
+		ui.Watch(rows.dir.Get, func(_, _ ui.Direction) { row.Repaint() })
 		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if rows.active.Peek() == index {
-				composerTokens(p).PaintSelectionMark(p, r, c.Direction())
+				composerTokens(p).PaintSelectionMark(p, r, rows.dir.Peek())
 			}
 		})
 	}
@@ -153,7 +154,9 @@ func (rows *completionRows) render(index int) {
 	row.Children(func() {
 		rows.mainButton(m, active, stackVariants, rowHovered)
 		if folder && !rows.options.Completion.DisableFolderDrillDown {
-			rows.folderButton(m, isActive, rowHovered)
+			ui.DynamicOn(active, func(isActive bool) {
+				rows.folderButton(m, isActive, rowHovered)
+			})
 		}
 		if hasVariants {
 			ui.DynamicOn(active, func(isActive bool) {
@@ -172,8 +175,10 @@ func (rows *completionRows) render(index int) {
 
 func (rows *completionRows) mainButton(m *completionMatch, active func() bool, stackVariants, rowHovered bool) {
 	item, tok := m.item, *rows.tokens.Peek()
-	isActive := ui.Untrack(active)
-	secondary, _ := popupRowInk(tok, isActive || rowHovered)
+	secondary := func() s.Color {
+		c, _ := popupRowInk(*rows.tokens.Get(), active() || rowHovered)
+		return c
+	}
 
 	// The list target spans the item glyph, label and argument hint.
 	mainBtn := ui.ButtonBase().Style(s.MinWidth(0), s.MinHeight(26), s.Align(s.Center), s.Justify(s.Start), s.Gap(8)).
@@ -187,35 +192,49 @@ func (rows *completionRows) mainButton(m *completionMatch, active func() bool, s
 		mainBtn.Tooltip(item.Description)
 	}
 	mainBtn.Children(func() {
-		iconColor := tok.Text.Muted
-		if isActive {
-			iconColor, _ = semanticSpanStyle(rows.session.trigger.Kind, item.Category, rows.palette)
+		iconColor := func() s.Color {
+			if active() {
+				c, _ := semanticSpanStyle(rows.session.trigger.Kind, item.Category, rows.palette)
+				return c
+			}
+			return rows.tokens.Get().Text.Muted
 		}
 		if item.Icon == nil && rows.session.trigger.Kind == composercore.TriggerMention {
 			ui.Box().Style(s.Width(16), s.Height(16), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).AccessHidden(true).Children(func() {
 				if isFolderMention(rows.session.trigger.Kind, item) {
-					rows.pathIcons.DrawFolder(isActive, 15, rows.options.iconTint())
+					ui.DynamicOn(active, func(isActive bool) {
+						rows.pathIcons.DrawFolder(isActive, 15, rows.options.iconTint())
+					})
 				} else {
 					rows.pathIcons.DrawFile(completionPath(item), 15, rows.options.iconTint())
 				}
 			})
 		} else {
-			renderCompletionIcon(rows.session.trigger.Kind, item.Category, item.ShortToken, item.Label, item.Icon, 15, iconColor, rows.options.iconTint())
+			glyph := item.Icon
+			if glyph == nil {
+				glyph = defaultCompletionIcon(rows.session.trigger.Kind, item.Category)
+			}
+			ui.Box().Style(s.Width(16), s.Height(16), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).AccessHidden(true).Children(func() {
+				ui.Icon(glyph).Style(s.Width(15), s.Height(15), s.TextColor(iconColor), s.NoShrink(true)).AccessHidden(true)
+			})
 		}
 
 		ui.Text(item.Label).
 			Style(s.FontSize(tok.Typography.Label), s.FontWeight(500), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
 
 		if item.ArgHint != "" {
-			argBg := tok.Surface.Hover
-			if isActive {
-				argBg = tok.Surface.Base
-			}
 			tag.Tag(item.ArgHint, tag.Options{
 				Tone:      func() tag.Tone { return tag.Neutral },
 				Size:      tag.Micro,
 				Monospace: true,
-			}).Style(s.MinWidth(0), s.MaxWidth(s.Percent(76)), s.Overflow(s.Clip), s.Shrink(1)).Style(s.Background(neutralFace(tok, argBg))).Style(s.BorderWidth(1), s.BorderColor(tok.Border.Subtle))
+			}).Style(s.MinWidth(0), s.MaxWidth(s.Percent(76)), s.Overflow(s.Clip), s.Shrink(1), s.Background(func() s.Color {
+				cur := *rows.tokens.Get()
+				bg := cur.Surface.Hover
+				if active() {
+					bg = cur.Surface.Base
+				}
+				return neutralFace(cur, bg)
+			}), s.BorderWidth(1), s.BorderColor(tok.Border.Subtle))
 		}
 
 		if item.Subtitle != "" {
@@ -227,14 +246,17 @@ func (rows *completionRows) mainButton(m *completionMatch, active func() bool, s
 		}
 
 		if item.Badge != "" {
-			badgeBg := tok.Surface.Hover
-			if isActive {
-				badgeBg = tok.Surface.Base
-			}
 			tag.Tag(item.Badge, tag.Options{
 				Tone: func() tag.Tone { return tag.Neutral },
 				Size: tag.Micro,
-			}).Style(s.Background(neutralFace(tok, badgeBg))).Style(s.BorderWidth(1), s.BorderColor(tok.Border.Subtle)).Style(s.FontFeatures("tnum"))
+			}).Style(s.Background(func() s.Color {
+				cur := *rows.tokens.Get()
+				bg := cur.Surface.Hover
+				if active() {
+					bg = cur.Surface.Base
+				}
+				return neutralFace(cur, bg)
+			}), s.BorderWidth(1), s.BorderColor(tok.Border.Subtle), s.FontFeatures("tnum"))
 		}
 	})
 	mount.BindGuardedClick(mainBtn, func() bool { return rows.session.popupAvailable() }, func() {
@@ -309,16 +331,20 @@ func (rows *completionRows) selectMatch(m *completionMatch, variant string) {
 }
 
 func (rows *completionRows) folderButton(m *completionMatch, isActive, rowHovered bool) {
-	c := ui.Current()
 	state, session, tok := rows.state, rows.session, *rows.tokens.Peek()
 
 	label := i18n.Text("composerCompletionOpenFolder", nil)
 	style := button.Style{Size: button.Compact, Variant: button.Quiet}
 	var drill ui.Element
 	if isActive {
-		drill = button.Button("Tab", button.Options{Style: style, EndIcon: func() *ui.SVG { return forwardChevron(peekDirection(c)) }}).Label(label)
+		drill = button.Button("Tab", button.Options{Style: style, EndIcon: func() *ui.SVG { return forwardChevron(rows.dir.Get()) }}).Label(label)
 	} else {
-		drill = button.IconButton(label, forwardChevron(peekDirection(c)), style)
+		style.IconOnly = true
+		drill = button.Button(label, button.Options{
+			Icon:     func() *ui.SVG { return forwardChevron(rows.dir.Get()) },
+			Style:    style,
+			Progress: true,
+		})
 	}
 	drill.KeepFocus().TabStop(false)
 	color := tok.Text.Muted
@@ -335,7 +361,7 @@ func (rows *completionRows) folderButton(m *completionMatch, isActive, rowHovere
 	mount.BindGuardedClick(drill, func() bool {
 		return session.popupAvailable() && state.Text == session.buildText
 	}, func() {
-		applyFolderDrillDown(state, session.trigger, *m, state.Text, nil)
+		applyFolderDrillDown(state, session.trigger, *m, state.Text, nil, rows.options.OnTextChange)
 		state.Refresh()
 		if session.trigger.Explicit {
 			state.comp.chooserFilterInput.Focus()

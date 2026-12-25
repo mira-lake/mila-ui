@@ -122,36 +122,33 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 	v.paintRow(r, item, hover, press)
 	row.Children(func() {
 		c := ui.Current()
-		ui.Dynamic(func() {
+		v.mountSidebarRowLeading(item, hover, press)
+		fontMemo := ui.NewMemo(func() sidebarRowFont {
 			it, t := item(), *v.tokens.Get()
 			n := it.node()
-			rowDis := it.disabled || v.disReader.Get()
-			selectedID := v.model.Get().selectedID
-			renderSidebarRowLeading(n, it.depth, it.section, n.Children != nil, it.open, it.selected, it.active, hover.Get(), rowDis, t.Traits.StrokeElevation, it.leafIcon, v.o, selectedID, t, navrow.Fill(t, it.selected, hover.Get(), press.Get()))
+			return resolveSidebarRowFont(n, it.depth, it.section, n.Children != nil, n.OnActivate != nil, it.selected, v.o, t)
 		})
-		typography := func() (float32, int, s.Color) {
+		title := ui.Text(func() string { return item().node().Label }).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.Dynamic(func() s.Attr {
+			f := fontMemo.Get()
 			it, t := item(), *v.tokens.Get()
 			n := it.node()
 			rowDis := it.disabled || v.disReader.Get()
-			return resolveSidebarRowTypography(n, it.depth, it.section, n.Children != nil, n.OnActivate != nil, it.selected, it.active, hover.Get(), rowDis, t.Traits.StrokeElevation, v.o, t)
-		}
-		title := ui.Text(func() string { return item().node().Label }).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.Dynamic(func() s.Attr {
-			size, weight, col := typography()
-			return s.Of(s.FontSize(size), s.FontWeight(s.Weight(weight)), s.TextColor(col))
+			col := resolveSidebarRowColor(n, it.depth, it.section, n.Children != nil, it.selected, it.active, hover.Get(), rowDis, t.Traits.StrokeElevation, v.o, t)
+			return s.Of(s.FontSize(f.size), s.FontWeight(s.Weight(f.weight)), s.TextColor(col))
 		}))
 		size := title.Size()
-		row.Tooltip(func() string {
+		shapedWidth := ui.NewMemo(func() float32 {
 			label := item().node().Label
-			fs, fw, _ := typography()
-			if size.Get().Width < ui.ShapeText(label, s.Of(s.Font(v.tokens.Get().Typography.UIFont), s.FontSize(fs), s.FontWeight(s.Weight(fw))), 0).Width {
-				return label
+			f := fontMemo.Get()
+			return ui.ShapeText(label, s.Of(s.Font(v.tokens.Get().Typography.UIFont), s.FontSize(f.size), s.FontWeight(s.Weight(f.weight))), 0).Width
+		})
+		row.Tooltip(func() string {
+			if size.Get().Width < shapedWidth.Get() {
+				return item().node().Label
 			}
 			return ""
 		})
-		ui.Dynamic(func() {
-			it, t := item(), v.tokens.Get()
-			renderNavigationBadges(it.node(), t, it.selected, it.disabled || v.disReader.Get(), t.Traits.StrokeElevation)
-		})
+		v.mountNavigationBadges(item)
 		if v.o.Trailing != nil {
 			overlay.ShareRowHover(row, hover)
 			row.Label(func() string {
@@ -167,7 +164,7 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 		}
 		ui.Show(func() bool { n := item().node(); return n.Children != nil && !n.Fixed && !v.o.HideDisclosure }, func() {
 			icon := func() {
-				chevron(func() bool { return item().open }, v.reduced, theme.IconSmall, func() s.Color {
+				chevron(func() bool { return item().open }, v.reduced, v.rtl, theme.IconSmall, func() s.Color {
 					it, t := item(), v.tokens.Get()
 					if it.disabled || v.disReader.Get() {
 						return t.Disabled.Icon
@@ -218,99 +215,160 @@ func sidebarRowAccessibleLabel(c *ui.Context, n *SidebarNode) string {
 	return label
 }
 
-func renderSidebarRowLeading(
+func sidebarRowIconColor(
 	n *SidebarNode,
 	depth int,
-	topSection, branch, expanded, selected, activeBranch, hovered, rowDisabled, black, siblingHasLeafIcon bool,
+	topSection, branch, selected, activeBranch, hovered, rowDisabled bool,
 	o Options,
-	selectedID string,
 	tok theme.Tokens,
-	rowFill s.Color,
-) {
-	if topSection {
-		activeSection := !n.Fixed && expanded && (selected || activeBranch || selectedID == "")
-		barColor := tok.Text.Muted
-		if activeSection {
-			barColor = tok.Brand.Primary
-		}
-		height := float32(14)
-		barRadius := float32(1.5)
-		if black && selected && !o.TreeGuides {
-			barColor, height, barRadius = tok.Selection.Mark, 18, 0
-		}
-		if rowDisabled {
-			barColor = tok.Disabled.Icon
-		}
-		ui.Box().Style(s.Width(sectionMarkWidth), s.Height(height), s.Radius(barRadius), s.NoShrink(true), s.Background(barColor)).AccessHidden(true)
-	}
-
-	if n.Icon != nil {
-		iconColor := tok.Text.Muted
-		switch {
-		case n.Danger:
-			iconColor = tok.Action.DangerText
-		case selected:
-			iconColor = tok.Selection.Mark
-			if o.NeutralSelection {
-				iconColor = tok.Text.Primary
-			}
-		case topSection || activeBranch || hovered:
+) s.Color {
+	iconColor := tok.Text.Muted
+	switch {
+	case n.Danger:
+		iconColor = tok.Action.DangerText
+	case selected:
+		iconColor = tok.Selection.Mark
+		if o.NeutralSelection {
 			iconColor = tok.Text.Primary
-		case branch || depth == 0:
-			iconColor = tok.Text.Secondary
 		}
-		if n.IconColor.IsSet() && !n.Danger {
-			iconColor = n.IconColor
-		}
-		if rowDisabled {
-			iconColor = tok.Disabled.Icon
-		}
-		if n.IconBadge != nil {
-			bo := *n.IconBadge
-			bo.Size = badge.Small
-			bo.Decorative = true
-			if !bo.CutoutColor.IsSet() && !bo.NoCutout {
-				bo.CutoutColor = theme.Composite(rowFill, tok.Surface.Canvas)
-			}
-			badge.Box(bo.Count, sidebarBadgeOptions(bo), func() {
-				ui.Icon(n.Icon).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true), s.TextColor(iconColor)).AccessHidden(true)
-			}).Disabled(rowDisabled)
-		} else {
-			ui.Icon(n.Icon).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true), s.TextColor(iconColor)).AccessHidden(true)
-		}
-	} else if !branch && (o.TreeGuides || siblingHasLeafIcon) {
-		ui.Box().Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true)).AccessHidden(true)
+	case topSection || activeBranch || hovered:
+		iconColor = tok.Text.Primary
+	case branch || depth == 0:
+		iconColor = tok.Text.Secondary
 	}
+	if n.IconColor.IsSet() && !n.Danger {
+		iconColor = n.IconColor
+	}
+	if rowDisabled {
+		iconColor = tok.Disabled.Icon
+	}
+	return iconColor
 }
 
-func resolveSidebarRowTypography(
+func (v *navView) mountSidebarRowLeading(item func() navItem, hover, press *ui.Signal[bool]) {
+	ui.Show(func() bool { return item().section }, func() {
+		ui.Box().Style(s.Width(sectionMarkWidth), s.NoShrink(true), s.Dynamic(func() s.Attr {
+			it, tok := item(), *v.tokens.Get()
+			n := it.node()
+			rowDis := it.disabled || v.disReader.Get()
+			selectedID := v.model.Get().selectedID
+			activeSection := !n.Fixed && it.open && (it.selected || it.active || selectedID == "")
+			barColor := tok.Text.Muted
+			if activeSection {
+				barColor = tok.Brand.Primary
+			}
+			height := float32(14)
+			barRadius := float32(1.5)
+			if tok.Traits.StrokeElevation && it.selected && !v.o.TreeGuides {
+				barColor, height, barRadius = tok.Selection.Mark, 18, 0
+			}
+			if rowDis {
+				barColor = tok.Disabled.Icon
+			}
+			return s.Of(s.Height(height), s.Radius(barRadius), s.Background(barColor))
+		})).AccessHidden(true)
+	})
+
+	mountIcon := func() {
+		ui.Icon(func() *ui.SVG { return item().node().Icon }).Style(
+			s.Width(theme.IconDefault),
+			s.Height(theme.IconDefault),
+			s.NoShrink(true),
+			s.TextColor(func() s.Color {
+				it, tok := item(), *v.tokens.Get()
+				n := it.node()
+				rowDis := it.disabled || v.disReader.Get()
+				return sidebarRowIconColor(n, it.depth, it.section, n.Children != nil, it.selected, it.active, hover.Get(), rowDis, v.o, tok)
+			}),
+		).AccessHidden(true)
+	}
+
+	ui.Show(func() bool { return item().node().Icon != nil }, func() {
+		ui.Show(func() bool { return item().node().IconBadge != nil }, func() {
+			badgeSpec := ui.NewMemo(func() badge.Item {
+				if bo := item().node().IconBadge; bo != nil {
+					return *bo
+				}
+				return badge.Item{}
+			})
+			ui.DynamicOn(badgeSpec.Get, func(bo badge.Item) {
+				bo.Size = badge.Small
+				bo.Decorative = true
+				rowDis := func() bool { return item().disabled || v.disReader.Get() }
+				badge.WithCutoutColor(func() s.Color {
+					it, tok := item(), *v.tokens.Get()
+					rowFill := navrow.Fill(tok, it.selected, hover.Get(), press.Get())
+					return theme.Composite(rowFill, tok.Surface.Canvas)
+				}, func() {
+					badge.Box(bo.Count, sidebarBadgeOptions(bo), mountIcon).Disabled(rowDis)
+				})
+			})
+		}, mountIcon)
+	})
+
+	ui.Show(func() bool {
+		it := item()
+		n := it.node()
+		return n.Icon == nil && n.Children == nil && (v.o.TreeGuides || it.leafIcon)
+	}, func() {
+		ui.Box().Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true)).AccessHidden(true)
+	})
+}
+
+type sidebarRowFont struct {
+	size   float32
+	weight int
+}
+
+func resolveSidebarRowFont(
 	n *SidebarNode,
 	depth int,
-	topSection, branch, command, selected, activeBranch, hovered, rowDisabled, black bool,
+	topSection, branch, command, selected bool,
 	o Options,
 	tok theme.Tokens,
-) (fontSize float32, fontWeight int, textColor s.Color) {
-	fontSize = float32(tok.Typography.Body)
-	fontWeight = 400
-	textColor = tok.Text.Muted
+) sidebarRowFont {
+	fontSize := float32(tok.Typography.Body)
+	fontWeight := 400
+	switch {
+	case topSection:
+		fontWeight = 600
+	case selected:
+		fontWeight = 500
+	case branch:
+		fontWeight = 500
+	}
+	if o.TreeGuides && branch && depth == 0 {
+		fontSize, fontWeight = tok.Typography.Subheading-1, 600
+	}
+	if command {
+		fontSize = tok.Typography.Caption
+	}
+	return sidebarRowFont{size: fontSize, weight: fontWeight}
+}
+
+func resolveSidebarRowColor(
+	n *SidebarNode,
+	depth int,
+	topSection, branch, selected, activeBranch, hovered, rowDisabled, black bool,
+	o Options,
+	tok theme.Tokens,
+) s.Color {
+	textColor := tok.Text.Muted
 	if o.TreeGuides {
 		textColor = tok.Text.Secondary
 	}
 	switch {
 	case topSection:
-		fontWeight = 600
 		textColor = tok.Text.Primary
 		if n.Fixed {
 			textColor = tok.Text.Muted
 		}
 	case selected:
-		fontWeight = 500
 		textColor = tok.Action.InlineText
 		if o.NeutralSelection || black {
 			textColor = tok.Selection.Text
 		}
 	case branch:
-		fontWeight = 500
 		textColor = tok.Text.Secondary
 		if n.Fixed {
 			textColor = tok.Text.Muted
@@ -328,7 +386,6 @@ func resolveSidebarRowTypography(
 		}
 	}
 	if o.TreeGuides && branch && depth == 0 {
-		fontSize, fontWeight = tok.Typography.Subheading-1, 600
 		textColor = tok.Text.Primary
 	}
 	if o.TreeGuides && hovered && !selected {
@@ -340,8 +397,5 @@ func resolveSidebarRowTypography(
 	if rowDisabled {
 		textColor = tok.Disabled.Text
 	}
-	if command {
-		fontSize = tok.Typography.Caption
-	}
-	return fontSize, fontWeight, textColor
+	return textColor
 }

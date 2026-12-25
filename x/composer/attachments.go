@@ -336,8 +336,7 @@ func renderPreparingAttachmentChip(tok theme.Tokens, palette composerPalette, re
 	})
 }
 
-func renderDockImageGlyph(thumb *ui.Bitmap, iconColor style.Color) {
-	tok := *theme.TokensOf().Peek()
+func renderDockImageGlyph(tok theme.Tokens, thumb *ui.Bitmap, iconColor style.Color) {
 	if thumb == nil {
 		ui.Icon(icons.Image()).Style(style.Width(13), style.Height(13), style.TextColor(iconColor), style.NoShrink(true)).AccessHidden(true)
 		return
@@ -415,7 +414,7 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 	imageInk := tok.Action.InlineText
 	spec.glyph = func() {
 		if image {
-			renderDockImageGlyph(item.Thumbnail, imageInk)
+			renderDockImageGlyph(tok, item.Thumbnail, imageInk)
 		} else {
 			ui.Icon(icon).Style(style.Width(13), style.Height(13), style.TextColor(iconColor), style.NoShrink(true)).AccessHidden(true)
 		}
@@ -428,6 +427,7 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 	if mutable {
 		spec.removeLabel = i18n.Text("composerAttachmentRemove", map[string]any{"name": item.Name})
 		spec.remove = func() {
+			prevText := state.Text
 			if state.att.viewerFiles == files && state.att.viewerRequest.Origin.Item == item.ID {
 				state.invalidateAttachmentViewer()
 			}
@@ -435,6 +435,7 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 			delete(state.att.knownFileIDs, item.ID)
 			schedulePostRemoveFocus(state, chipOrder, chipIndex)
 			files.Remove(item.ID)
+			notifyTextChange(prevText, state, o.OnTextChange)
 		}
 	}
 	return renderDockChip(state, "file-"+keyPart(item.ID), tok, palette, spec, o.reduced)

@@ -59,7 +59,7 @@ func orchInsertionX(slots []orchSlotRect, index int, rtl bool) float32 {
 	}
 }
 
-func stepOrchDrag(state *State, o resolvedOptions, track ui.Element, pills []ui.Element, blocks []composercore.TurnBlock, reduced ui.Reader[bool]) {
+func stepOrchDrag(state *State, o resolvedOptions, track ui.Element, pills []ui.Element, blocks []composercore.TurnBlock, reduced ui.Reader[bool], rtl ui.Reader[bool]) {
 	if !track.Valid() || o.disabled || o.readOnly || len(pills) < 2 {
 		return
 	}
@@ -106,7 +106,7 @@ func stepOrchDrag(state *State, o resolvedOptions, track ui.Element, pills []ui.
 	ui.Effect(func() { changes.Get(); track.Repaint() })
 	track.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if d.lifted && d.mergeTarget == "" && d.insertIndex >= 0 && len(d.slots) == len(blocks) {
-			line := r.X + orchInsertionX(d.slots, d.insertIndex, c.Direction() == ui.RightToLeft)
+			line := r.X + orchInsertionX(d.slots, d.insertIndex, rtl.Peek())
 			p.Fill(ui.Rect{X: line - 1, Y: r.Y + 3, W: 2, H: r.H - 6}, composerTokens(p).Action.InlineText, 1)
 		}
 	})
@@ -169,7 +169,7 @@ func stepOrchDrag(state *State, o resolvedOptions, track ui.Element, pills []ui.
 					return
 				}
 				if drop.lifted && orchSlotsMatch(drop.slots, visibleOrchBlocks(state.orch.orchestration.Blocks, o.Orchestration.HideBatchCards)) {
-					drop.updateTarget(state, x, c.Direction() == ui.RightToLeft)
+					drop.updateTarget(state, x, rtl.Peek())
 					drop.commit(state, o.Orchestration)
 				}
 				return
@@ -200,7 +200,7 @@ func stepOrchDrag(state *State, o resolvedOptions, track ui.Element, pills []ui.
 				state.orch.orchMoreOpen = false
 			}
 			target, allowed, index := d.mergeTarget, d.mergeAllowed, d.insertIndex
-			d.updateTarget(state, x, c.Direction() == ui.RightToLeft)
+			d.updateTarget(state, x, rtl.Peek())
 			shift.Set(dx)
 			// Only the source moves while the drop feedback stays the same.
 			if !wasLifted || target != d.mergeTarget || allowed != d.mergeAllowed || index != d.insertIndex {

@@ -23,7 +23,7 @@ import (
 
 const compactDockChipHeight float32 = 24
 
-func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *imageviewer.State, o resolvedOptions, tok theme.Tokens, palette composerPalette, armedRefIdx int, preparing, reduced bool) {
+func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *imageviewer.State, o resolvedOptions, tokens ui.Reader[*theme.Tokens], dir ui.Reader[ui.Direction], tok theme.Tokens, palette composerPalette, armedRefIdx int, preparing, reduced bool) {
 	if !state.tray.dockDefaultApplied {
 		state.tray.dockDefaultApplied = true
 		state.tray.lastDefaultCollapsed = o.Dock.DefaultCollapsed
@@ -56,7 +56,7 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *image
 		state.tray.dockScopeOpen = false
 		state.att.expandedSnippetID = ""
 		ui.Row().Key(state.key("dock")).Style(s.NoShrink(true), s.Align(s.Center), s.Gap(5)).Children(func() {
-			renderDockCollapseToggle(state, o, tok, palette, visibleCount, true)
+			renderDockCollapseToggle(state, o, dir, tok, palette, visibleCount, true)
 		})
 		return
 	}
@@ -79,16 +79,15 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *image
 	})
 	chipOrder := make([]string, 0, len(images)+len(documents)+len(state.att.pastedSnippets))
 	for _, item := range images {
-		chipOrder = append(chipOrder, "file-"+item.ID)
+		chipOrder = append(chipOrder, "file-"+keyPart(item.ID))
 	}
 	for _, item := range documents {
-		chipOrder = append(chipOrder, "file-"+item.ID)
+		chipOrder = append(chipOrder, "file-"+keyPart(item.ID))
 	}
 	for _, sn := range state.att.pastedSnippets {
-		chipOrder = append(chipOrder, "paste-"+sn.ID)
+		chipOrder = append(chipOrder, "paste-"+keyPart(sn.ID))
 	}
 
-	tokens := theme.TokensOf()
 	dock := ui.Row().Key(state.key("dock")).Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(5))
 
 	var scroll, track, toggle, scope ui.Element
@@ -97,12 +96,12 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *image
 	hasScope := len(state.att.draftAttachments) > 0 && !o.disabled && !o.readOnly
 	dock.Children(func() {
 		if !o.Dock.DisableCollapse {
-			toggle = renderDockCollapseToggle(state, o, tok, palette, visibleCount, false)
+			toggle = renderDockCollapseToggle(state, o, dir, tok, palette, visibleCount, false)
 		}
 		scroll = ui.ScrollView().
 			Key("compact-dock-scroll").
 			Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0), s.Height(compactDockChipHeight+2)).Scrollbars(false).TrackScroll(state.tray.dockScroll)
-		bindDockEdges(scroll, state.tray.dockScroll, tokens)
+		bindDockEdges(scroll, state.tray.dockScroll, tokens, dir)
 		scroll.Children(func() {
 			track = ui.Row().Style(s.Height(compactDockChipHeight+2), s.Align(s.Center), s.Gap(4), s.Padding(0, 2, 0, 0))
 			track.Children(func() {
@@ -177,12 +176,12 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *image
 				return hidden
 			}, func(hidden int) {
 				if hidden >= 0 {
-					renderDockOverflowCue(state, o, *tokens.Peek(), scroll, hidden)
+					renderDockOverflowCue(state, o, dir, *tokens.Peek(), scroll, hidden)
 				}
 			})
 		}
 		if hasScope {
-			ui.DynamicOn(func() bool { return dock.Size().Get().Width > 0 && scroll.Size().Get().Width < 36 }, func(compact bool) { scope = renderDockScope(state, o, *tokens.Peek(), palette, compact) })
+			ui.DynamicOn(func() bool { return dock.Size().Get().Width > 0 && scroll.Size().Get().Width < 36 }, func(compact bool) { scope = renderDockScope(state, o, tokens, *tokens.Peek(), palette, compact) })
 		} else {
 			state.tray.dockScopeOpen = false
 		}
@@ -190,15 +189,14 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *image
 }
 
 func renderDockCollapseToggle(
-
 	state *State,
 	o resolvedOptions,
+	dir ui.Reader[ui.Direction],
 	tok theme.Tokens,
 	palette composerPalette,
 	visibleCount int,
 	collapsed bool,
 ) ui.Element {
-	c := ui.Current()
 
 	if collapsed {
 		tip := i18n.Text("composerDockExpand", map[string]any{"count": visibleCount})
@@ -232,9 +230,14 @@ func renderDockCollapseToggle(
 	}
 
 	tip := i18n.Text("composerDockCollapse", nil)
-	btn := button.IconButton(tip, backwardChevron(peekDirection(c)), button.Style{
-		Size:    button.Compact,
-		Variant: button.Quiet,
+	btn := button.Button(tip, button.Options{
+		Icon: func() *ui.SVG { return backwardChevron(dir.Get()) },
+		Style: button.Style{
+			Size:     button.Compact,
+			Variant:  button.Quiet,
+			IconOnly: true,
+		},
+		Progress: true,
 	}).Disabled(o.disabled).Style(s.Width(22)).Expanded(true).KeepFocus()
 	if o.disabled {
 		return btn
@@ -259,8 +262,7 @@ func renderDockCollapseToggle(
 	return btn
 }
 
-func renderDockOverflowCue(state *State, o resolvedOptions, tok theme.Tokens, scroll ui.Element, hidden int) {
-	c := ui.Current()
+func renderDockOverflowCue(state *State, o resolvedOptions, dir ui.Reader[ui.Direction], tok theme.Tokens, scroll ui.Element, hidden int) {
 	tip := i18n.Text("composerDockScrollMore", nil)
 	if hidden > 0 {
 		tip = i18n.Text("composerDockOverflow", map[string]any{"count": hidden})
@@ -271,7 +273,12 @@ func renderDockOverflowCue(state *State, o resolvedOptions, tok theme.Tokens, sc
 	if hidden > 0 {
 		btn = button.Button(fmt.Sprintf("+%d", hidden), button.Options{Style: style}).Label(tip).Tooltip(tip)
 	} else {
-		btn = button.IconButton(tip, forwardChevron(peekDirection(c)), style)
+		style.IconOnly = true
+		btn = button.Button(tip, button.Options{
+			Icon:     func() *ui.SVG { return forwardChevron(dir.Get()) },
+			Style:    style,
+			Progress: true,
+		})
 	}
 	btn.Disabled(o.disabled).Style(s.MinWidth(26)).KeepFocus()
 	if o.disabled {
@@ -297,11 +304,10 @@ func renderDockOverflowCue(state *State, o resolvedOptions, tok theme.Tokens, sc
 	})
 }
 
-func bindDockEdges(scroll ui.Element, pos *ui.ScrollState, tokens ui.Reader[*theme.Tokens]) {
-	c := ui.Current()
+func bindDockEdges(scroll ui.Element, pos *ui.ScrollState, tokens ui.Reader[*theme.Tokens], dir ui.Reader[ui.Direction]) {
 	ui.Effect(func() {
 		width := scroll.Size().Get().Width
-		maskDockEdges(scroll, pos, width, tokens.Get().Text.Primary, c.Direction())
+		maskDockEdges(scroll, pos, width, tokens.Get().Text.Primary, dir.Get())
 	})
 }
 
@@ -328,7 +334,7 @@ type dockChip struct {
 	bodyAction           func(*imageviewer.Trigger)
 	cursor               s.CursorShape
 	popup                ui.Popup
-	expanded             bool
+	expanded             ui.Reader[bool]
 	excluded             bool
 	bg, border, fg       s.Color
 	retryLabel           string
@@ -352,7 +358,7 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 	strokeElevation := tok.Traits.StrokeElevation
 	if strokeElevation {
 		border = palette.chipBorder
-		if spec.expanded {
+		if spec.expanded != nil && spec.expanded.Peek() {
 			border = palette.chipActiveBorder
 		}
 	}
@@ -361,6 +367,25 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 		Style(s.Height(compactDockChipHeight), s.MaxWidth(144), s.Padding(1, 4), s.Gap(3), s.Radius(tok.Radius.Control),
 			s.Background(bg), s.BorderWidth(1), s.BorderColor(border), s.Align(s.Center), s.NoShrink(true))
 	chip.Style(tok.Shadow.Subtle.Attr())
+	if spec.expanded != nil {
+		expandedBg := tok.RestingSurface(palette.chipHoverBg)
+		chip.Style(s.Dynamic(func() s.Attr {
+			exp := spec.expanded.Get()
+			if strokeElevation {
+				if exp {
+					return s.BorderColor(palette.chipActiveBorder)
+				}
+				return s.BorderColor(palette.chipBorder)
+			}
+			if spec.border.A == 0 {
+				if exp {
+					return s.Of(s.Background(expandedBg), s.BorderColor(palette.chipActiveBorder))
+				}
+				return s.Of(s.Background(bg), s.BorderColor(border))
+			}
+			return s.Attr{}
+		}))
+	}
 	if !strokeElevation && spec.border.A == 0 {
 		chip.Style(s.Hover(s.BorderColor(palette.chipHoverBorder)))
 	}
@@ -389,7 +414,11 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 				Style(s.Cursor(spec.cursor))
 			handle.Bind(body)
 			if spec.popup != 0 {
-				body.HasPopup(spec.popup).Expanded(spec.expanded)
+				if spec.expanded != nil {
+					body.HasPopup(spec.popup).Expanded(spec.expanded.Get)
+				} else {
+					body.HasPopup(spec.popup).Expanded(false)
+				}
 			}
 			body.Style(s.Background(s.Transparent), s.Hover(s.Background(palette.chipHoverBg)))
 			if strokeElevation {
@@ -494,7 +523,7 @@ func renderDockDraftAttachment(state *State, files *dropzone.State, viewer *imag
 	switch att.Kind {
 	case "image":
 		imageInk := tok.Action.InlineText
-		spec.glyph = func() { renderDockImageGlyph(preview.Thumbnail, imageInk) }
+		spec.glyph = func() { renderDockImageGlyph(tok, preview.Thumbnail, imageInk) }
 	case "ref":
 		kind := composercore.TriggerMention
 		switch {
@@ -522,6 +551,7 @@ func renderDockDraftAttachment(state *State, files *dropzone.State, viewer *imag
 		spec.bodyAction = func(*imageviewer.Trigger) { state.ToggleDraftAttachmentIncluded(att.ID) }
 		spec.removeLabel = i18n.Text("composerAttachmentRemove", map[string]any{"name": att.Name})
 		spec.remove = func() {
+			prevText := state.Text
 			state.RemoveDraftAttachment(att.ID)
 			if att.Kind == "ref" {
 				if idx := linkedDraftReferenceIndex(state.ed.refs, att); idx >= 0 {
@@ -532,6 +562,7 @@ func renderDockDraftAttachment(state *State, files *dropzone.State, viewer *imag
 					state.ed.editorHandle.Focus()
 				}
 			}
+			notifyTextChange(prevText, state, o.OnTextChange)
 		}
 	}
 	if !o.disabled && viewer != nil && preview.Thumbnail != nil {
@@ -588,9 +619,11 @@ func renderDockReference(state *State, ref composercore.TrackedRef, idx int, arm
 		removeLabel := strings.TrimPrefix(label, string(composercore.TriggerRune(ref.Trigger)))
 		spec.removeLabel = i18n.Text("composerCompletionRemoveRef", map[string]any{"label": removeLabel})
 		spec.remove = func() {
+			prevText := state.Text
 			removeTrackedReferenceAt(state, idx)
 			shrinkShortRefsIfNeeded(state, o.Options, state.ed.pendingSelStart, state.ed.pendingSelEnd)
 			state.ed.editorHandle.Focus()
+			notifyTextChange(prevText, state, o.OnTextChange)
 		}
 	}
 	// Multiple occurrences of the same token need distinct element identities.
@@ -610,7 +643,7 @@ func dockPopoverPlacement(anchor ui.Element, height float32) surface.Placement {
 	return surface.PlacementAboveStart
 }
 
-func renderDockScope(state *State, o resolvedOptions, tok theme.Tokens, palette composerPalette, scrollCollapsed bool) ui.Element {
+func renderDockScope(state *State, o resolvedOptions, tokens ui.Reader[*theme.Tokens], tok theme.Tokens, palette composerPalette, scrollCollapsed bool) ui.Element {
 	draftAtts := state.att.draftAttachments
 	includedCount := 0
 	for _, att := range draftAtts {
@@ -638,14 +671,18 @@ func renderDockScope(state *State, o resolvedOptions, tok theme.Tokens, palette 
 	} else {
 		btn = button.Button(count, opts)
 	}
-	btn.Label(tip).Tooltip(tip).HasPopup(ui.PopupDialog).Expanded(func() bool { return state.tray.dockScopeOpen }).KeepFocus()
 	open := popupFlag(&state.tray.dockScopeOpen)
-	active := state.tray.dockScopeOpen
-	if active {
-		btn.Style(s.Background(tok.Selection.SurfaceHover)).Style(s.BorderWidth(1), s.BorderColor(tok.Selection.Border))
-	}
-	oledControl(tok, btn, true, state.tray.dockScopeOpen)
-	btn.Style(s.FontSize(tok.Typography.Micro)).Style(s.FontFeatures("tnum")).Style(s.TextColor(dockScopeInk(tok, palette.surface, tok.Action.InlineText, active)))
+	btn.Label(tip).Tooltip(tip).HasPopup(ui.PopupDialog).Expanded(open).KeepFocus()
+	bindOLEDFocus(tokens, btn)
+	btn.Style(s.FontFeatures("tnum"), s.Dynamic(func() s.Attr {
+		cur := tokens.Get()
+		active := open.Get()
+		ink := s.TextColor(dockScopeInk(*cur, palette.surface, cur.Action.InlineText, active))
+		if active {
+			return s.Of(s.FontSize(cur.Typography.Micro), s.Background(cur.Selection.SurfaceHover), s.BorderWidth(1), s.BorderColor(cur.Selection.Border), cur.CompactControlStyle(true, true), ink)
+		}
+		return s.Of(s.FontSize(cur.Typography.Micro), cur.CompactControlStyle(true, false), ink)
+	}))
 	mount.BindGuardedClick(btn, func() bool {
 		return state.canInteract != nil && state.canInteract()
 	}, func() {
@@ -747,6 +784,7 @@ type dockKey struct {
 	pastes                                                            []string
 	armed                                                             int
 	showRefs, collapsed, preparing, disabled, readOnly, plan, reduced bool
+	locale                                                            string
 }
 
 func sameDockKey(a, b *dockKey) bool {
@@ -761,6 +799,7 @@ func sameDockKey(a, b *dockKey) bool {
 		a.readOnly != b.readOnly ||
 		a.plan != b.plan ||
 		a.reduced != b.reduced ||
+		a.locale != b.locale ||
 		len(a.drafts) != len(b.drafts) ||
 		len(a.pastes) != len(b.pastes) {
 		return false
@@ -818,12 +857,13 @@ func (b *composerBinding) dock() {
 			readOnly:  f.o.readOnly,
 			plan:      f.plan,
 			reduced:   f.reduced,
+			locale:    b.ctx.Locale(),
 		}
 		return &value
 	}, sameDockKey)
 	ui.Dynamic(func() {
 		key.Get()
 		f := b.frame.Peek()
-		renderCompactToolbarDock(st, f.files, f.viewer, f.o, *f.tok, f.palette, f.armed, f.preparing, f.reduced)
+		renderCompactToolbarDock(st, f.files, f.viewer, f.o, b.gate.tokens, b.gate.dir, *f.tok, f.palette, f.armed, f.preparing, f.reduced)
 	})
 }

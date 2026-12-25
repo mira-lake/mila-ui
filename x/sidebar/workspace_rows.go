@@ -433,7 +433,7 @@ func (r *workspaceRow) project(init *workspaceData) {
 func (r *workspaceRow) worktree(init *workspaceData) {
 	v := r.v
 	ui.Show(func() bool { return len(r.data.Get().wt.Sessions) > 0 }, func() {
-		chevron(func() bool { return r.data.Get().open }, v.reduced, 12, func() s.Color {
+		chevron(func() bool { return r.data.Get().open }, v.reduced, v.rtl, 12, func() s.Color {
 			d, t := r.data.Get(), v.tokens.Get()
 			if d.disabled {
 				return t.Disabled.Icon

@@ -357,6 +357,7 @@ type navView struct {
 	disReader    ui.Reader[bool]
 	disabledSync func() bool
 	reduced      ui.Reader[bool]
+	rtl          ui.Reader[bool]
 	tokens       ui.Reader[*theme.Tokens]
 	tree         ui.Element
 }
@@ -374,6 +375,7 @@ func mountSidebar(state *State, readNodes func() []SidebarNode, o Options) ui.El
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
 	changed := ui.NewSignal[uint64](0).OwnedWrite()
 	tokens := paintutil.ObserveTheme(root)
+	rtl := mount.WatchRTL(ui.Current(), root)
 	disReader, disSync := observeHostDisabled(root)
 	v := &navView{
 		state:        state,
@@ -383,6 +385,7 @@ func mountSidebar(state *State, readNodes func() []SidebarNode, o Options) ui.El
 		disReader:    disReader,
 		disabledSync: disSync,
 		reduced:      motion.Reduced(),
+		rtl:          rtl,
 		tokens:       tokens,
 	}
 	v.model = ui.NewMemo(func() *navProjection {
@@ -398,7 +401,6 @@ func mountSidebar(state *State, readNodes func() []SidebarNode, o Options) ui.El
 	if scroll == nil {
 		scroll = ui.NewScrollState()
 	}
-	c := ui.Current()
 	padAttr := s.Dynamic(func() s.Attr {
 		pad := o.ContentPadding
 		if pad == ([4]float32{}) {
@@ -409,7 +411,7 @@ func mountSidebar(state *State, readNodes func() []SidebarNode, o Options) ui.El
 		}
 		if o.TreeGuides {
 			lead := 3
-			if c.Direction() == ui.RightToLeft {
+			if v.rtl.Get() {
 				lead = 1
 			}
 			pad[lead] = max(guideLeadingPadding, pad[lead])
@@ -523,7 +525,7 @@ func (v *navView) navigate(id string, k ui.KeyEvent) bool {
 	}
 	step := 1
 	back, forth := ui.KeyLeft, ui.KeyRight
-	if ui.Current().Direction() == ui.RightToLeft {
+	if v.rtl.Peek() {
 		back, forth = forth, back
 	}
 	switch k.Key {

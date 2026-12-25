@@ -7,25 +7,32 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderExecutionPermissions(eb *execBinding, perms []ExecutionPermission, selectedID string, useSegments bool) {
-	permLabel := i18n.TextFor(i18n.ResolveLocaleIn(eb.ctx), "composerPermissionLabel", nil)
-	hostDisabled := eb.disabled()
-	permID := ui.NewSignal(selectedID)
+func renderExecutionPermissions(eb *execBinding, perms []ExecutionPermission, useSegments, hostDisabled bool) {
+	permLabel := i18n.Live(eb.ctx, "composerPermissionLabel")
+	tokens := eb.gate.tokens
+	permID := ui.NewSignal(ui.Untrack(func() string { return eb.permissionID() }))
+	readers.WatchString(func() string {
+		eb.state.changes.Get()
+		return eb.permissionID()
+	}, func(next, _ string) {
+		permID.Set(next)
+	})
 	// A native change is a request. Only the host can publish a new permission.
 	request := func(id string) {
-		permID.Set(selectedID)
+		permID.Set(ui.Untrack(func() string { return eb.permissionID() }))
 		eb.firePermission(id)
 	}
 
 	ui.Column().Key("exec-perm-section").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(7)).Children(func() {
 		ui.Text(permLabel).
-			Style(theme.Style(captionMuted), s.FontWeight(500), s.SingleLine(true))
+			Style(s.Dynamic(func() s.Attr { return captionMuted(tokens.Get()) }), s.FontWeight(500), s.SingleLine(true))
 
 		// Up to 3 permissions on desktop: sleek single-row segmented bar.
 		if useSegments {
@@ -45,7 +52,7 @@ func renderExecutionPermissions(eb *execBinding, perms []ExecutionPermission, se
 			}
 
 			segmented.Segmented(permID, segOpts, segmented.Options{
-				Label:    i18n.Live(eb.ctx, "composerPermissionLabel"),
+				Label:    permLabel,
 				Size:     button.Small,
 				Block:    true,
 				OnChange: request,
@@ -58,9 +65,9 @@ func renderExecutionPermissions(eb *execBinding, perms []ExecutionPermission, se
 		ui.RadioGroup(func() {
 			for i := 0; i < len(perms); i += 2 {
 				ui.Row().Key(fmt.Sprintf("perm-row-%d", i/2)).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
-					renderExecutionPermTile(permID, perms[i], hostDisabled, request)
+					renderExecutionPermTile(tokens, permID, perms[i], hostDisabled, request)
 					if i+1 < len(perms) {
-						renderExecutionPermTile(permID, perms[i+1], hostDisabled, request)
+						renderExecutionPermTile(tokens, permID, perms[i+1], hostDisabled, request)
 					} else {
 						ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 					}
@@ -71,9 +78,8 @@ func renderExecutionPermissions(eb *execBinding, perms []ExecutionPermission, se
 	})
 }
 
-func renderExecutionPermTile(selected *ui.Signal[string], p ExecutionPermission, groupDisabled bool, request func(string)) {
-	tokens := theme.TokensOf()
-	active := selected.Peek() == p.ID
+func renderExecutionPermTile(tokens ui.Reader[*theme.Tokens], selected *ui.Signal[string], p ExecutionPermission, groupDisabled bool, request func(string)) {
+	active := func() bool { return selected.Get() == p.ID }
 	disabled := groupDisabled || p.Disabled
 
 	// Prefer clear full Label in the 2-column grid (falling back to ShortLabel).
@@ -93,21 +99,22 @@ func renderExecutionPermTile(selected *ui.Signal[string], p ExecutionPermission,
 
 	if disabled {
 		tile.Style(ui.LiveOpacity(0.5))
-	} else if !active {
-		tile.Style(s.Cursor(s.CursorPointer))
 	}
-	tile.Style(s.BorderWidth(1), theme.Style(func(tok *theme.Tokens) s.Attr {
+	tile.Style(s.BorderWidth(1), s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		on := active()
 		bg, border, fg := tok.Surface.Base, tok.Border.Control, tok.Text.Muted
-		var hover s.Attr
-		if active {
+		var hover, cursor s.Attr
+		if on {
 			tone := executionPermissionTone(*tok, p.Tone)
 			bg, border, fg = tone.Surface, tone.Border, tone.Text
 		} else if !disabled {
+			cursor = s.Cursor(s.CursorPointer)
 			hover = s.Of(s.Hover(s.Background(tok.RestingSurface(tok.Surface.Hover)), s.BorderColor(tok.Border.Base)), s.Pressed(s.Background(tok.RestingSurface(tok.Surface.Pressed))))
 		}
-		return s.Of(s.Radius(tok.Radius.Control), s.Background(bg), s.BorderColor(border), s.TextColor(fg), s.FontSize(tok.Typography.Caption), hover)
+		return s.Of(s.Radius(tok.Radius.Control), s.Background(bg), s.BorderColor(border), s.TextColor(fg), s.FontSize(tok.Typography.Caption), hover, cursor, tok.CompactControlStyle(true, on))
 	}))
-	theme.BindCompactControl(tile, tokens, true, active)
+	bindOLEDFocus(tokens, tile)
 
 	if !disabled {
 		tile.OnChange(func() { request(p.ID) })
@@ -117,17 +124,18 @@ func renderExecutionPermTile(selected *ui.Signal[string], p ExecutionPermission,
 		if p.Icon != nil {
 			ui.Icon(p.Icon).Style(s.Width(13), s.Height(13), s.NoShrink(true)).AccessHidden(true)
 		}
-		weight := 400
-		if active {
-			weight = 600
-		}
-		ui.Text(display).Style(s.Grow(1), s.MinWidth(0), s.FontWeight(s.Weight(weight)), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
-		if active {
+		ui.Text(display).Style(s.Grow(1), s.MinWidth(0), s.FontWeight(func() s.Weight {
+			if active() {
+				return 600
+			}
+			return 400
+		}), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
+		ui.Show(active, func() {
 			check := ui.Icon(icons.Check()).Style(s.Width(12), s.Height(12), s.NoShrink(true)).AccessHidden(true)
 			if p.Tone == PermissionToneMuted {
 				check.Style(paintutil.MutedText(tokens))
 			}
-		}
+		})
 	})
 }
 

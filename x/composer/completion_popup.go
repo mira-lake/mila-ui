@@ -147,6 +147,7 @@ func (b *composerBinding) renderPopup(card ui.Element) {
 	o, session := f.o, f.session
 	trackFocus := session.trigger.Kind == composercore.TriggerMention && o.Completion.OnMentionQuery != nil
 	tokens := ui.NewMemo(func() *theme.Tokens { return b.frame.Get().tok })
+	measureCache := new(textmeasure.Table)
 	c := ui.Current()
 	open := ui.NewSignal(true)
 	guard := overlay.WatchAnchor(card, open, nil)
@@ -207,7 +208,7 @@ func (b *composerBinding) renderPopup(card ui.Element) {
 				sess.popupAvailable = available
 				if sess.open {
 					w, _, lh, _, _, _ := computeCompletionGeometry(card, c, cur.o, sess.groupHeaders)
-					renderCompletionList(state, cur.o, sess, cur.palette, w, lh, tokens)
+					renderCompletionList(state, cur.o, sess, cur.palette, w, lh, tokens, b.gate.dir, measureCache)
 				}
 			})
 		})
@@ -216,13 +217,13 @@ func (b *composerBinding) renderPopup(card ui.Element) {
 
 func renderCompletionHeader(state *State, o resolvedOptions, session completionSession, tok theme.Tokens) {
 	if len(session.categories) > 0 {
-		renderCategoryTab(state, session, 0, "", i18n.Text("composerCompletionAll", nil), nil, o.reduced)
+		renderCategoryTab(state, session, 0, "", i18n.Text("composerCompletionAll", nil), nil, o.reduced, o.OnTextChange)
 		for ci, cat := range session.categories {
 			label := cat.Label
 			if label == "" && session.trigger.Kind == composercore.TriggerMention {
 				label = categoryGroupLabel(strings.ToLower(cat.ID), nil)
 			}
-			renderCategoryTab(state, session, ci+1, cat.ID, label, cat.Icon, o.reduced)
+			renderCategoryTab(state, session, ci+1, cat.ID, label, cat.Icon, o.reduced, o.OnTextChange)
 		}
 	} else {
 		ui.Text(triggerSectionTitle(session.trigger.Kind)).
@@ -274,7 +275,7 @@ func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerCompletionFilterPlaceholder", nil)
 	}
 	box := ui.Row().Key("chooser-filter-wrap").Style(s.Width(136), s.MinWidth(76), s.Shrink(1), s.MinHeight(24), s.Padding(0, 6), s.Gap(4), s.Align(s.Center))
-	box.Style(theme.Style(controlSurfaceStyle))
+	box.Style(s.Dynamic(func() s.Attr { return controlSurfaceStyle(tokens.Get()) }))
 	overlay.ApplySearchRowFocus(box, 0)
 	if trackFocus {
 		ui.Watch(box.FocusWithin, func(focused, wasFocused bool) {
@@ -333,7 +334,6 @@ func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme
 }
 
 func renderCategoryTab(
-
 	state *State,
 	session completionSession,
 	tabIdx int,
@@ -341,6 +341,7 @@ func renderCategoryTab(
 	label string,
 	icon *ui.SVG,
 	reduced bool,
+	onTextChange func(string),
 ) {
 	selected := strings.EqualFold(session.effectiveCategory, catID)
 
@@ -353,7 +354,7 @@ func renderCategoryTab(
 		Icon: func() *ui.SVG { return icon },
 	}).KeepFocus().TabStop(false)
 	mount.BindGuardedClick(tab, func() bool { return session.popupAvailable() }, func() {
-		selectCompletionCategory(state, session, catID, nil)
+		selectCompletionCategory(state, session, catID, nil, onTextChange)
 		state.Refresh()
 		if session.trigger.Explicit {
 			state.comp.chooserFilterInput.Focus()
@@ -443,7 +444,6 @@ func resolveCompletionVirtualSlots(state *State, session completionSession) ([]c
 }
 
 func renderCompletionList(
-
 	state *State,
 	o resolvedOptions,
 	session completionSession,
@@ -451,6 +451,8 @@ func renderCompletionList(
 	popupWidth float32,
 	listMaxH float32,
 	tokens ui.Reader[*theme.Tokens],
+	dir ui.Reader[ui.Direction],
+	measureCache *textmeasure.Table,
 ) {
 	largeList := len(session.matches) > completionVirtualThreshold
 	// Only enable fixed-height spacer virtualization when all rows share uniform
@@ -470,7 +472,6 @@ func renderCompletionList(
 	if len(session.matches) > max(1, o.Completion.MaxVisible) && len(session.matches)*completionRowEstimateHeight > int(listMaxH) {
 		list.Style(s.Height(listMaxH))
 	}
-	measureCache := new(textmeasure.Table)
 	list.Children(func() {
 		ui.Dynamic(func() {
 			// The enclosing frame owns content and font changes. Scrolling
@@ -502,7 +503,7 @@ func renderCompletionList(
 			}
 
 			rows := completionRows{active: ui.NewSignal(state.comp.activeIndex),
-				state: state, options: o, session: session, palette: palette, tokens: tokens,
+				state: state, options: o, session: session, palette: palette, tokens: tokens, dir: dir,
 				measure: measureCache, width: popupWidth,
 				pathIcons: icons.NewFileTypePalette(&tok, tok.Text.Muted),
 			}

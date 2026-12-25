@@ -46,7 +46,7 @@ func executionCard(eb *execBinding, width float32) {
 	// When its host limits the height, the card scrolls to controls below the
 	// model viewport. Native ancestor Disabled propagates from mountExecution.
 	card := ui.ScrollView().Style(s.Width(panelW), s.MaxWidth(s.Percent(100)), s.Overflow(s.Scroll))
-	card.Style(theme.Style(panelSurfaceStyle))
+	card.Style(s.Dynamic(func() s.Attr { return panelSurfaceStyle(eb.gate.tokens.Get()) }))
 	card.Children(func() {
 		narrow := ui.NewMemo(func() bool {
 			w := card.Size().Get().Width
@@ -178,7 +178,10 @@ func renderExecutionPanelContent(eb *execBinding, narrow func() bool, inPopover 
 			if hasProviders {
 				listW = execPopoverModelListWidth
 			}
-			rail := ui.Column().Style(s.MinWidth(0), s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.RestingSurface(tok.Surface.Subtle) })))
+			rail := ui.Column().Style(s.MinWidth(0), s.Background(func() s.Color {
+				tok := eb.gate.tokens.Get()
+				return tok.RestingSurface(tok.Surface.Subtle)
+			}))
 			rail.Style(s.Dynamic(func() s.Attr {
 				if narrow() {
 					return s.Width(s.Fill)
@@ -235,9 +238,23 @@ func renderExecutionControlStage(eb *execBinding, narrow func() bool) {
 		})
 	}
 	if eb.hasPerms {
-		ui.Dynamic(func() {
+		type permLayout struct {
+			perms       []ExecutionPermission
+			useSegments bool
+			disabled    bool
+		}
+		permMemo := ui.NewMemoFunc(func() *permLayout {
 			perms := eb.permissions()
-			renderExecutionPermissions(eb, perms, eb.permissionID(), len(perms) <= 3 && !narrow())
+			return &permLayout{
+				perms:       slices.Clone(perms),
+				useSegments: len(perms) <= 3 && !narrow(),
+				disabled:    eb.disabled(),
+			}
+		}, func(a, b *permLayout) bool {
+			return a.useSegments == b.useSegments && a.disabled == b.disabled && slices.Equal(a.perms, b.perms)
+		})
+		ui.DynamicOn(permMemo.Get, func(pl *permLayout) {
+			renderExecutionPermissions(eb, pl.perms, pl.useSegments, pl.disabled)
 		})
 	}
 }

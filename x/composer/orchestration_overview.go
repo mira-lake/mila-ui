@@ -19,7 +19,7 @@ import (
 
 const orchPopoverWidth float32 = 320
 
-func renderOrchMoreButton(state *State, o resolvedOptions, tok theme.Tokens, open *ui.Signal[bool]) {
+func renderOrchMoreButton(state *State, o resolvedOptions, tokens ui.Reader[*theme.Tokens], tok theme.Tokens, open *ui.Signal[bool]) {
 	c := ui.Current()
 	if o.disabled || o.readOnly {
 		state.orch.orchMoreOpen = false
@@ -32,14 +32,17 @@ func renderOrchMoreButton(state *State, o resolvedOptions, tok theme.Tokens, ope
 		Variant: button.Neutral,
 	}).Disabled(o.disabled || o.readOnly).HasPopup(ui.PopupDialog).Expanded(open).KeepFocus()
 	if !o.disabled && !o.readOnly {
-		bg, edge := tok.Action.Secondary, tok.Border.Control
-		if state.orch.orchMoreOpen {
-			bg, edge = tok.Selection.Surface, tok.Selection.Border
-		} else {
-			btn.Style(s.Hover(s.Background(neutralFace(tok, tok.Surface.Hover)), s.BorderColor(tok.Border.Strong)))
-		}
-		btn.Style(s.Background(bg)).Style(s.BorderWidth(1), s.BorderColor(edge))
-		oledControl(tok, btn, true, state.orch.orchMoreOpen)
+		bindOLEDFocus(tokens, btn)
+		btn.Style(s.BorderWidth(1), s.Dynamic(func() s.Attr {
+			cur := tokens.Get()
+			isOpen := open.Get()
+			if isOpen {
+				return s.Of(s.Background(cur.Selection.Surface), s.BorderColor(cur.Selection.Border), cur.CompactControlStyle(true, true))
+			}
+			return s.Of(s.Background(cur.Action.Secondary), s.BorderColor(cur.Border.Control),
+				s.Hover(s.Background(neutralFace(*cur, cur.Surface.Hover)), s.BorderColor(cur.Border.Strong)),
+				cur.CompactControlStyle(true, false))
+		}))
 	}
 	available := func() bool {
 		return !o.disabled && !o.readOnly && btn.Valid() && !c.WindowHidden().Peek()

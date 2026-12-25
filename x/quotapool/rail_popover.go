@@ -78,7 +78,7 @@ func (item *railItem) popover() {
 				place.Align = s.Center
 				return place
 			}
-			if r.c.Direction() == ui.RightToLeft {
+			if r.host.rtl.Get() {
 				place.Side = ui.SideLeft
 			}
 			switch l.Anchor {
@@ -135,6 +135,7 @@ func (item *railItem) mountPanel(panel ui.Element, layout ui.Reader[*metercore.P
 			r.overCard.Set(over)
 		}
 	})
+	mount.MirrorDirection(panel, r.host.dir)
 	readers.WatchBool(func() bool {
 		return panel.Valid() && panel.FocusWithin() && (!panel.Focused() || panel.FocusVisible())
 	}, func(f, _ bool) {

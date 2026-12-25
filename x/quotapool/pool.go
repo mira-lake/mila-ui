@@ -225,7 +225,7 @@ func bindIndicatorMotion(
 			pose := s.Transform{Scale: scale.Get(), X: nudge.Get()}
 			if horizontal {
 				pose.Y, pose.X = pose.X, 0
-			} else if c.Direction() == ui.RightToLeft {
+			} else if h.rtl.Get() {
 				pose.X = -pose.X
 			}
 			return pose

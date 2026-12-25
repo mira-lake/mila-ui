@@ -498,7 +498,14 @@ func mountContextWindowSummary(
 			reading.Percent = ""
 		}
 		return &interpolatedReading{usedCore: usedCore, winCore: winCore, reading: reading}
-	}, nil)
+	}, func(a, b *interpolatedReading) bool {
+		if a == nil || b == nil {
+			return a == b
+		}
+		return sameMeterAmount(a.usedCore, b.usedCore) &&
+			sameMeterAmount(a.winCore, b.winCore) &&
+			sameContextSnapshot(a.reading, b.reading)
+	})
 
 	ui.Row().Style(
 		s.Width(s.Fill),

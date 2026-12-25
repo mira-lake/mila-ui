@@ -144,9 +144,7 @@ func buildComposerScopeCheckRow(tok theme.Tokens, checked, hoverable, disabled, 
 	} else if hoverable {
 		row.Style(s.Hover(s.Background(neutralFace(tok, tok.Surface.Hover))))
 	}
-	if row.Focused() {
-		row.Style(s.BorderWidth(1), s.BorderColor(tok.Focus.Ring))
-	}
+	row.Style(s.Focused(s.BorderWidth(1), s.BorderColor(tok.Focus.Ring)))
 	oledControl(tok, row, false, false)
 	row.Children(func() {
 		renderComposerScopeCheckBox(row, tok, checked, disabled, reduceMotion)
@@ -217,9 +215,10 @@ func captionStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return paintutil.MutedCaption(tokens)
 }
 
-func peekDirection(c *ui.Context) (d ui.Direction) {
-	readers.Untrack(func() { d = c.Direction() })
-	return d
+func tokensStyle(tokens ui.Reader[*theme.Tokens], fn func(*theme.Tokens) s.Attr) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		return fn(tokens.Get())
+	})
 }
 
 func captionMuted(tok *theme.Tokens) s.Attr {

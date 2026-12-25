@@ -1,6 +1,7 @@
 package quotapool
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -21,7 +22,7 @@ type reading struct {
 	text, tip string
 }
 
-func projectReading(locale string, pool Pool, w Window, mode DisplayMode) reading {
+func projectReading(locale string, warnAt, dangerAt float64, w Window, mode DisplayMode) reading {
 	proj := metercore.ProjectWindow(metercore.WindowInput{
 		ID:         w.ID,
 		Label:      w.Label,
@@ -34,7 +35,7 @@ func projectReading(locale string, pool Pool, w Window, mode DisplayMode) readin
 		Meta:       w.Meta,
 		WarnAt:     w.WarnAt,
 		DangerAt:   w.DangerAt,
-	}, pool.WarnAt, pool.DangerAt, metercore.DisplayMode(mode))
+	}, warnAt, dangerAt, metercore.DisplayMode(mode))
 
 	var elapsedText string
 	if proj.HasElapsed {
@@ -136,6 +137,18 @@ type occurrenceTable struct {
 	windows []Window
 }
 
+func sameOccurrenceTable(a, b *occurrenceTable) bool {
+	if a == b {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return slices.Equal(a.keys, b.keys) &&
+		sameGroups(a.groups, b.groups) &&
+		slices.EqualFunc(a.windows, b.windows, sameWindow)
+}
+
 func occurrences(groups []Group, windows []Window) *occurrenceTable {
 	ids := make([]string, len(groups)+len(windows))
 	for i, g := range groups {
@@ -163,7 +176,13 @@ func eachOccurrence(prefix string, data ui.Reader[*occurrenceTable], render func
 func (card *detail) groups() {
 	groups := ui.NewMemoFunc(func() *occurrenceTable {
 		return occurrences(resolvedGroups(i18n.ResolveLocaleIn(card.c), card.pool.Get()), nil)
-	}, nil)
+	}, sameOccurrenceTable)
+	thresholds := ui.NewMemoFunc(func() [2]float64 {
+		p := card.pool.Get()
+		return [2]float64{p.WarnAt, p.DangerAt}
+	}, func(a, b [2]float64) bool {
+		return equalNumber(a[0], b[0]) && equalNumber(a[1], b[1])
+	})
 	resets := card.resetClock(groups)
 	tokens := card.host.tokens
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(13)).Children(func() {
@@ -180,7 +199,7 @@ func (card *detail) groups() {
 			ui.Column().Key(key).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Baseline), s.Gap(6)).
 					Hidden(func() bool {
-						return group().Title == "" && group().Subtitle == "" && (len(groups.Get().groups) == 1 || resets.Get().column)
+						return group().Title == "" && group().Subtitle == ""
 					}).Children(func() {
 					ui.Text(func() string { return group().Title }).Hidden(func() bool { return group().Title == "" }).Style(
 						s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"), s.FontWeight(600),
@@ -189,9 +208,9 @@ func (card *detail) groups() {
 						s.Grow(1), s.Basis(0), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.TextAlign(s.End),
 						paintutil.Caption(tokens))
 				})
-				windows := ui.NewMemoFunc(func() *occurrenceTable { return occurrences(nil, group().Windows) }, nil)
+				windows := ui.NewMemoFunc(func() *occurrenceTable { return occurrences(nil, group().Windows) }, sameOccurrenceTable)
 				eachOccurrence("window", windows, func(key, id string) {
-					card.window(key, resets, func() Window {
+					card.window(key, resets, thresholds, func() Window {
 						t := windows.Get()
 						if i, ok := t.index[id]; ok {
 							return t.windows[i]
@@ -204,10 +223,11 @@ func (card *detail) groups() {
 	})
 }
 
-func (card *detail) window(key string, resets ui.Reader[resetClock], win func() Window) {
+func (card *detail) window(key string, resets ui.Reader[resetClock], thresholds ui.Reader[[2]float64], win func() Window) {
 	tokens := card.host.tokens
 	data := ui.NewMemoFunc(func() *reading {
-		value := projectReading(i18n.ResolveLocaleIn(card.c), card.pool.Get(), win(), card.mode())
+		th := thresholds.Get()
+		value := projectReading(i18n.ResolveLocaleIn(card.c), th[0], th[1], win(), card.mode())
 		return &value
 	}, func(a, b *reading) bool { return *a == *b })
 	label := func() string { return win().Label }

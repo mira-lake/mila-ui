@@ -21,8 +21,7 @@ func rowMotion(enabled func() bool) s.Attr {
 	})
 }
 
-func chevron(open func() bool, reduced ui.Reader[bool], size float32, ink func() s.Color) {
-	c := ui.Current()
+func chevron(open func() bool, reduced, rtl ui.Reader[bool], size float32, ink func() s.Color) {
 	angle := ui.NewAnimated(0, motion.DisclosureTurn())
 	first := true
 	readers.WatchInt(func() int {
@@ -47,7 +46,7 @@ func chevron(open func() bool, reduced ui.Reader[bool], size float32, ink func()
 		first = false
 	})
 	ui.Icon(icons.ChevronDown()).Style(s.Width(size), s.Height(size), s.NoShrink(true), s.TextColor(ink), s.Rotate(func() float32 {
-		if c.Direction() == ui.RightToLeft {
+		if rtl.Get() {
 			return -angle.Get()
 		}
 		return angle.Get()
