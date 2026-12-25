@@ -69,15 +69,41 @@ func KeepVerbatimAction(group string) ToolbarAction {
 // WrapSelectionVerbatim wraps the current editor selection in "[[...]]" and
 // advances the caret past the closing delimiter, or inserts an empty "[[]]"
 // block at the caret and places the caret inside so the user can type verbatim
-// text immediately. Call on the window thread.
+// text immediately. Selections spanning multiple lines, containing paired
+// verbatim delimiters, intersecting an existing verbatim block, or forming an
+// ambiguous delimiter boundary are left unchanged. Call on the window thread.
 func (s *State) WrapSelectionVerbatim() {
 	if s == nil || s.closed {
 		return
 	}
 	s.clearDraftPreviewImmediate()
-	runes := []rune(s.Text)
-	n := len(runes)
 	lo, hi := s.TextSelection()
+	lo, hi = clampRuneSelection(s.Text, lo, hi)
+	candidate, ok := wrapVerbatimCandidate(s.Text, lo, hi)
+	if !ok {
+		s.ed.pendingFocusEditor = true
+		s.setPendingSelection(lo, hi)
+		s.Refresh()
+		return
+	}
+
+	prev := s.Text
+	s.Text = candidate
+	s.ed.lastText = s.Text
+	s.ed.refs = composercore.ReconcileRefsAfterEdit(prev, s.Text, lo, s.ed.refs)
+	s.ed.cachedMetaValid = false
+	s.ed.pillProjValid = false
+	s.ed.pendingFocusEditor = true
+	if lo == hi {
+		s.setPendingCaret(lo + 2)
+	} else {
+		s.setPendingCaret(hi + 4)
+	}
+	s.Refresh()
+}
+
+func clampRuneSelection(text string, lo, hi int) (int, int) {
+	n := len([]rune(text))
 	if lo < 0 {
 		lo = 0
 	}
@@ -93,38 +119,70 @@ func (s *State) WrapSelectionVerbatim() {
 	if hi > n {
 		hi = n
 	}
+	return lo, hi
+}
 
-	// If the caret is already inside an empty "[[]]", keep focus there without nesting.
-	if lo == hi && lo >= 2 && lo+2 <= n &&
-		runes[lo-2] == '[' && runes[lo-1] == '[' &&
-		runes[lo] == ']' && runes[lo+1] == ']' {
-		s.ed.pendingFocusEditor = true
-		s.setPendingCaret(lo)
-		s.Refresh()
-		return
+func containsVerbatimDelimiter(text string) bool {
+	return strings.Contains(text, "[[") ||
+		strings.Contains(text, "]]") ||
+		strings.Contains(text, "【【") ||
+		strings.Contains(text, "】】")
+}
+
+func wrapVerbatimCandidate(text string, lo, hi int) (string, bool) {
+	runes := []rune(text)
+	selected := string(runes[lo:hi])
+	if strings.ContainsAny(selected, "\r\n") || containsVerbatimDelimiter(selected) {
+		return "", false
+	}
+
+	existing := composercore.ScanVerbatimSpans(text)
+	for _, sp := range existing {
+		if lo < sp.RawRuneEnd && hi > sp.RawRuneStart {
+			return "", false
+		}
 	}
 
 	var b strings.Builder
-	b.Grow(len(s.Text) + 4)
+	b.Grow(len(text) + 4)
 	b.WriteString(string(runes[:lo]))
 	b.WriteString("[[")
-	b.WriteString(string(runes[lo:hi]))
+	b.WriteString(selected)
 	b.WriteString("]]")
 	b.WriteString(string(runes[hi:]))
+	candidate := b.String()
 
-	prev := s.Text
-	s.Text = b.String()
-	s.ed.lastText = s.Text
-	s.ed.refs = composercore.ReconcileRefsAfterEdit(prev, s.Text, lo, s.ed.refs)
-	s.ed.cachedMetaValid = false
-	s.ed.pillProjValid = false
-	s.ed.pendingFocusEditor = true
-	if lo == hi {
-		s.setPendingCaret(lo + 2)
-	} else {
-		s.setPendingCaret(hi + 4)
+	// Verify the candidate preserves every existing span intact and parses the
+	// newly wrapped range as the exact expected verbatim span without merging
+	// with adjacent bracket characters.
+	after := composercore.ScanVerbatimSpans(candidate)
+	if len(after) != len(existing)+1 {
+		return "", false
 	}
-	s.Refresh()
+	expIdx := 0
+	matchedNew := false
+	for _, sp := range after {
+		if !matchedNew && sp.RawRuneStart == lo && sp.RawRuneEnd == hi+4 && sp.Content == selected {
+			matchedNew = true
+			continue
+		}
+		if expIdx >= len(existing) {
+			return "", false
+		}
+		want := existing[expIdx]
+		if want.RawRuneStart >= hi {
+			want.RawRuneStart += 4
+			want.RawRuneEnd += 4
+		}
+		if sp.RawRuneStart != want.RawRuneStart || sp.RawRuneEnd != want.RawRuneEnd || sp.Content != want.Content {
+			return "", false
+		}
+		expIdx++
+	}
+	if !matchedNew || expIdx != len(existing) {
+		return "", false
+	}
+	return candidate, true
 }
 
 func selectedVerbatimSpanIndex(spans []composercore.ProjectedSpan, selStart, selEnd int) int {
