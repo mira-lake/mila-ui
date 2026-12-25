@@ -2445,6 +2445,7 @@ var publicPackageTriadMap = map[string]packageTriadEntry{
 	"ui/split":              {docsSlug: "split", skillSlug: "split", examplesDir: "split"},
 	"ui/spoiler":            {docsSlug: "spoiler", skillSlug: "spoiler", examplesDir: "spoiler"},
 	"ui/status":             {docsSlug: "status-indicator", skillSlug: "status-indicator", examplesDir: "status"},
+	"ui/statusbar":          {docsSlug: "status-bar", skillSlug: "status-bar", examplesDir: "statusbar"},
 	"ui/stepper":            {docsSlug: "stepper", skillSlug: "stepper", examplesDir: "stepper"},
 	"ui/surface":            {docsSlug: "surface", skillSlug: "surface", examplesDir: "dialog"},
 	"ui/table":              {docsSlug: "table", skillSlug: "table", examplesDir: "table"},

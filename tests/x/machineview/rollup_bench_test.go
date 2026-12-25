@@ -8,30 +8,30 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/x/machineview"
 )
 
 func benchmarkCollapsedFleet(machines, services, segments int) []machineview.Machine {
 	out := make([]machineview.Machine, machines)
-	statuses := [5]status.BarStatusID{
-		status.BarOperational,
-		status.BarOperational,
-		status.BarDegraded,
-		status.BarMaintenance,
-		status.BarOutage,
+	statuses := [5]statusbar.StatusID{
+		statusbar.Operational,
+		statusbar.Operational,
+		statusbar.Degraded,
+		statusbar.Maintenance,
+		statusbar.Outage,
 	}
 	for m := range machines {
 		svcs := make([]machineview.Service, services)
 		for idx := range services {
-			segs := make([]status.BarSegment, segments)
+			segs := make([]statusbar.Segment, segments)
 			for k := range segments {
 				st := statuses[(m+idx+k)%len(statuses)]
 				desc := ""
-				if st != status.BarOperational {
+				if st != statusbar.Operational {
 					desc = fmt.Sprintf("Event %d on svc %d", k, idx)
 				}
-				segs[k] = status.BarSegment{
+				segs[k] = statusbar.Segment{
 					ID:          fmt.Sprintf("slot-%03d", k),
 					Label:       fmt.Sprintf("%02d:%02d", k/6, (k%6)*10),
 					Status:      st,

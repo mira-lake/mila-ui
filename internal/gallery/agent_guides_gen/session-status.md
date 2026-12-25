@@ -11,7 +11,7 @@ Experimental standardized session status dot (`session.StatusDot`), orthogonal q
 - Use `session.StatusDot` with `session.Tone` (`session.Running`, `session.Waiting`, `session.Agents`, `session.Unread`, `session.Idle`, `session.Hibernated`, `session.Offline`, `session.Unknown`, `session.Error`; `session.Interrupting` is deprecated and kept only for compatibility) for consistent session state presentation.
 - Use `session.ProgramTag`, `session.RuntimeTag`, `session.ShellBadge`, `session.WorkerBadge`, `session.RunningBadge`, and `session.WorktreeBadge` for standardized sidebar and header metadata pills.
 - Do not infer unread acknowledgement from row selection, hover, or animation; unread state (`Unread`, `session.HasUnread`) is an explicit host fact.
-- Do not use `x/session` dots for general service uptime timelines; use `status.Bar` / `x/machineview` ([machine-view.md](machine-view.md)).
+- Do not use `x/session` dots for general service uptime timelines; use `statusbar.Bar` / `x/machineview` ([machine-view.md](machine-view.md)).
 
 ## Entry Points & Forms
 

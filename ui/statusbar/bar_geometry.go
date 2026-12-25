@@ -1,4 +1,4 @@
-package status
+package statusbar
 
 import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"

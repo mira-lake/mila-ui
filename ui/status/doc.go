@@ -1,2 +1,2 @@
-// Package status provides task status indicators, service status history bars, save feedback, and versioned preference field state.
+// Package status provides task status indicators, monochrome task markers, save feedback, and capacity composition tracks.
 package status

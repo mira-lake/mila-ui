@@ -293,7 +293,7 @@ var CanonicalGuidePackages = map[string][]string{
 	"spinner":              {"ui/spinner"},
 	"split":                {"ui/split"},
 	"spoiler":              {"ui/spoiler"},
-	"status-bar":           {"ui/status"},
+	"status-bar":           {"ui/statusbar"},
 	"status-indicator":     {"ui/status"},
 	"stepper":              {"ui/stepper"},
 	"surface":              {"ui/surface"},

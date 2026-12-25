@@ -1,4 +1,4 @@
-package status
+package settings
 
 import (
 	"github.com/egoist/mygo/ui"
@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 // PreferenceRef is the original preference owner and window incarnation. Scope
@@ -64,7 +65,7 @@ type PreferenceField[T comparable] struct {
 	// Version tracks the latest local edit generation for correlating host receipts.
 	Version uint64
 	// State holds the current caller-reported save receipt state.
-	State SaveState
+	State status.SaveState
 	// Detail carries optional localized receipt, error, or reconciliation copy.
 	Detail string
 	// Applied describes the effective value currently applied by the host when distinct from Stored.
@@ -141,7 +142,7 @@ func (f *PreferenceField[T]) Edit(v T) {
 	if state, ok := f.saves.Edit(statuscore.SaveState(f.State)); ok {
 		f.Value = v
 		f.Version++
-		f.State = SaveState(state)
+		f.State = status.SaveState(state)
 		f.bump()
 	}
 }
@@ -156,14 +157,14 @@ func (f *PreferenceField[T]) Begin(op string) PreferenceChange {
 	if !ok {
 		return PreferenceChange{}
 	}
-	f.State = Saving
+	f.State = status.Saving
 	f.bump()
 	return PreferenceChange{fromCoreRequest(r), f.Value}
 }
 
 // Receive runs on the original Window.Update. A newer edit or different owner
 // cannot be marked saved. Applied is independent evidence supplied by the host.
-func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detail, applied string) bool {
+func (f *PreferenceField[T]) Receive(r PreferenceRequest, state status.SaveState, detail, applied string) bool {
 	if f == nil {
 		return false
 	}
@@ -171,9 +172,9 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 	if !ok {
 		return false
 	}
-	f.State, f.Detail, f.Applied = SaveState(receipt.State), detail, applied
+	f.State, f.Detail, f.Applied = status.SaveState(receipt.State), detail, applied
 	f.earlierReceipt = nil
-	if state == Confirmed {
+	if state == status.Confirmed {
 		f.StoredKnown, f.StoredVersion = true, r.Version
 		if _, secret := receipt.Value.(input.SecretEdit); secret {
 			if receipt.Current {
@@ -186,7 +187,7 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 			f.Stored = zero
 		}
 	}
-	if f.State == Unsaved {
+	if f.State == status.Unsaved {
 		f.Detail = i18n.TextFor("", "preferenceEarlierReceipt", nil)
 		if detail != "" {
 			f.Detail += " · " + detail

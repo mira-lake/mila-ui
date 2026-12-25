@@ -8,16 +8,16 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/x/machineview"
 )
 
 func TestCrossWindowDefaultStatusDictionaryKeepsOwningWindowLocale(t *testing.T) {
 	useCustom := ui.NewSignal(true)
-	custom := []status.BarStatus{
-		{ID: status.BarOperational, Label: "Custom OK", Tone: status.BarToneSuccess, Severity: 0},
-		{ID: status.BarDegraded, Label: "Custom Slow", Tone: status.BarToneWarning, Severity: 30},
-		{ID: status.BarOutage, Label: "Custom Down", Tone: status.BarToneDanger, Severity: 40},
+	custom := []statusbar.Status{
+		{ID: statusbar.Operational, Label: "Custom OK", Tone: statusbar.ToneSuccess, Severity: 0},
+		{ID: statusbar.Degraded, Label: "Custom Slow", Tone: statusbar.ToneWarning, Severity: 30},
+		{ID: statusbar.Outage, Label: "Custom Down", Tone: statusbar.ToneDanger, Severity: 40},
 	}
 	machines := []machineview.Machine{{
 		ID:   "node-1",
@@ -25,14 +25,14 @@ func TestCrossWindowDefaultStatusDictionaryKeepsOwningWindowLocale(t *testing.T)
 		Services: []machineview.Service{
 			{
 				ID: "api", Name: "API",
-				Segments: []status.BarSegment{
-					{ID: "s1", Label: "10:00", Status: status.BarDegraded},
+				Segments: []statusbar.Segment{
+					{ID: "s1", Label: "10:00", Status: statusbar.Degraded},
 				},
 			},
 			{
 				ID: "db", Name: "DB",
-				Segments: []status.BarSegment{
-					{ID: "s1", Label: "10:00", Status: status.BarOutage},
+				Segments: []statusbar.Segment{
+					{ID: "s1", Label: "10:00", Status: statusbar.Outage},
 				},
 			},
 		},
@@ -52,7 +52,7 @@ func TestCrossWindowDefaultStatusDictionaryKeepsOwningWindowLocale(t *testing.T)
 	winB := testkit.New(t, func() {
 		machineview.View(&st, machines, machineview.Options{
 			Title: prop.Str("Cluster"),
-			Statuses: func() []status.BarStatus {
+			Statuses: func() []statusbar.Status {
 				if useCustom.Get() {
 					return custom
 				}

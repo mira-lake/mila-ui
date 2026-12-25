@@ -127,7 +127,7 @@ var motionOwners = map[string]int{
 	"ui/skeleton/appearance.go (*placeholderPaint).frame Painter.ReduceMotion": 1,
 	"ui/spinner/spinner.go Spinner Painter.ReduceMotion":                       1,
 	"ui/spoiler/text.go mountText Painter.ReduceMotion":                        3,
-	"ui/status/bar.go mountBar Painter.ReduceMotion":                           1,
+	"ui/statusbar/bar.go mountBar Painter.ReduceMotion":                        1,
 	"ui/status/indicator.go Symbol Painter.ReduceMotion":                       1,
 	"ui/status/marker.go TaskMarker Painter.ReduceMotion":                      1,
 	"x/session/session.go StatusDot Painter.ReduceMotion":                      1,

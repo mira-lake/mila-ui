@@ -38,15 +38,15 @@ func autoSaveSwitchPixel(c s.Color) color.RGBA {
 
 func TestAutoSaveSwitchKeepsTransientStatesLegible(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
-		field := status.PreferenceField[bool]{Known: true}
+		field := settings.PreferenceField[bool]{Known: true}
 		disabled := ui.NewSignal(false)
 
 		h := testkit.New(t, func() {
 			settings.AutoSaveSwitch(&field, settings.AutoSaveSwitchOptions{
 				Title:   prop.Str("Notifications"),
 				Card:    true,
-				OnSave:  func(status.PreferenceChange) {},
-				OnCheck: func(status.PreferenceRequest) {},
+				OnSave:  func(settings.PreferenceChange) {},
+				OnCheck: func(settings.PreferenceRequest) {},
 			}).Disabled(disabled)
 		}, testkit.WithSize(240, 180), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
@@ -110,19 +110,19 @@ func TestAutoSaveSwitchKeepsTransientStatesLegible(t *testing.T) {
 }
 
 func TestAutoSaveSwitchReceiptsRetryUnknownAndClose(t *testing.T) {
-	f := status.PreferenceField[bool]{
-		Ref:         status.PreferenceRef{Target: "project-a", Window: "window-a", Scope: "user"},
+	f := settings.PreferenceField[bool]{
+		Ref:         settings.PreferenceRef{Target: "project-a", Window: "window-a", Scope: "user"},
 		ID:          "notify",
 		Known:       true,
 		StoredKnown: true,
 	}
-	var requests []status.PreferenceChange
-	var checks []status.PreferenceRequest
+	var requests []settings.PreferenceChange
+	var checks []settings.PreferenceRequest
 	h := testkit.New(t, func() {
 		settings.AutoSaveSwitch(&f, settings.AutoSaveSwitchOptions{
 			Title:   prop.Str("Notify"),
-			OnSave:  func(r status.PreferenceChange) { requests = append(requests, r) },
-			OnCheck: func(r status.PreferenceRequest) { checks = append(checks, r) },
+			OnSave:  func(r settings.PreferenceChange) { requests = append(requests, r) },
+			OnCheck: func(r settings.PreferenceRequest) { checks = append(checks, r) },
 		})
 	}, testkit.WithSize(360, 300))
 	f.Detail = "Old receipt detail"
@@ -206,12 +206,12 @@ func TestAutoSaveSwitchReceiptsRetryUnknownAndClose(t *testing.T) {
 }
 
 func TestAutoSaveSwitchUnknownReadOnlyAndEnglish(t *testing.T) {
-	f := status.PreferenceField[bool]{}
+	f := settings.PreferenceField[bool]{}
 	writes := 0
 	h := testkit.New(t, func() {
 		settings.AutoSaveSwitch(&f, settings.AutoSaveSwitchOptions{
 			Title:  prop.Str("Setting"),
-			OnSave: func(status.PreferenceChange) { writes++ },
+			OnSave: func(settings.PreferenceChange) { writes++ },
 		})
 	}, testkit.WithSize(300, 220))
 	if _, ok := h.AccessByRole(ui.RoleSwitch, "Setting"); ok {
@@ -239,7 +239,7 @@ func TestAutoSaveSwitchUnknownReadOnlyAndEnglish(t *testing.T) {
 }
 
 func TestAutoSaveSwitchRecoveryActionsKeepTheirIdentity(t *testing.T) {
-	f := status.PreferenceField[bool]{Known: true}
+	f := settings.PreferenceField[bool]{Known: true}
 	f.Edit(true)
 	first := f.Begin("save")
 	f.Receive(first.PreferenceRequest, status.SaveFailed, "", "")
@@ -247,8 +247,8 @@ func TestAutoSaveSwitchRecoveryActionsKeepTheirIdentity(t *testing.T) {
 	h := testkit.New(t, func() {
 		settings.AutoSaveSwitch(&f, settings.AutoSaveSwitchOptions{
 			Title:   prop.Str("Setting"),
-			OnSave:  func(status.PreferenceChange) { saves++ },
-			OnCheck: func(status.PreferenceRequest) { checks++ },
+			OnSave:  func(settings.PreferenceChange) { saves++ },
+			OnCheck: func(settings.PreferenceRequest) { checks++ },
 		})
 	}, testkit.WithSize(300, 220), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
@@ -268,14 +268,14 @@ func TestAutoSaveSwitchRecoveryActionsKeepTheirIdentity(t *testing.T) {
 }
 
 func TestAutoSaveSwitchDisabledContract(t *testing.T) {
-	field := status.PreferenceField[bool]{Known: true}
+	field := settings.PreferenceField[bool]{Known: true}
 	saves := 0
 	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 		Build: func() ui.Element {
 			return settings.AutoSaveSwitch(&field, settings.AutoSaveSwitchOptions{
 				Title: prop.Str("AutoSaveContract"),
 				Card:  true,
-				OnSave: func(ch status.PreferenceChange) {
+				OnSave: func(ch settings.PreferenceChange) {
 					saves++
 					field.Receive(ch.PreferenceRequest, status.Confirmed, "", "")
 				},
@@ -300,8 +300,8 @@ func TestAutoSaveSwitchDisabledContract(t *testing.T) {
 
 func TestAutoSaveSwitchRetryAndCheckGestureIdentityGuards(t *testing.T) {
 	t.Run("retry press on A then remount onto B blocks stale save and fresh click on B saves once", func(t *testing.T) {
-		fieldA := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "a"}, Known: true}
-		fieldB := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "b"}, Known: true}
+		fieldA := settings.PreferenceField[bool]{Ref: settings.PreferenceRef{Target: "a"}, Known: true}
+		fieldB := settings.PreferenceField[bool]{Ref: settings.PreferenceRef{Target: "b"}, Known: true}
 		fieldA.Edit(true)
 		reqA := fieldA.Begin("save").PreferenceRequest
 		fieldA.Receive(reqA, status.SaveFailed, "fail A", "")
@@ -312,10 +312,10 @@ func TestAutoSaveSwitchRetryAndCheckGestureIdentityGuards(t *testing.T) {
 		cur := ui.NewSignal(&fieldA)
 		var saved []string
 		h := testkit.New(t, func() {
-			ui.DynamicOn(cur.Get, func(f *status.PreferenceField[bool]) {
+			ui.DynamicOn(cur.Get, func(f *settings.PreferenceField[bool]) {
 				settings.AutoSaveSwitch(f, settings.AutoSaveSwitchOptions{
 					Title:  prop.Str("AutoSave"),
-					OnSave: func(ch status.PreferenceChange) { saved = append(saved, ch.Ref.Target) },
+					OnSave: func(ch settings.PreferenceChange) { saved = append(saved, ch.Ref.Target) },
 				})
 			})
 		}, testkit.WithSize(300, 180), testkit.WithReduceMotion(true))
@@ -340,7 +340,7 @@ func TestAutoSaveSwitchRetryAndCheckGestureIdentityGuards(t *testing.T) {
 	})
 
 	t.Run("retry blocks replaced request and closed field mid-press", func(t *testing.T) {
-		fieldA := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "a"}, Known: true}
+		fieldA := settings.PreferenceField[bool]{Ref: settings.PreferenceRef{Target: "a"}, Known: true}
 		fieldA.Edit(true)
 		req1 := fieldA.Begin("save").PreferenceRequest
 		fieldA.Receive(req1, status.SaveFailed, "err1", "")
@@ -349,7 +349,7 @@ func TestAutoSaveSwitchRetryAndCheckGestureIdentityGuards(t *testing.T) {
 		h := testkit.New(t, func() {
 			settings.AutoSaveSwitch(&fieldA, settings.AutoSaveSwitchOptions{
 				Title:  prop.Str("AutoSave"),
-				OnSave: func(ch status.PreferenceChange) { cbLog = append(cbLog, ch.Ref.Target) },
+				OnSave: func(ch settings.PreferenceChange) { cbLog = append(cbLog, ch.Ref.Target) },
 			})
 		}, testkit.WithSize(300, 180), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
@@ -385,8 +385,8 @@ func TestAutoSaveSwitchRetryAndCheckGestureIdentityGuards(t *testing.T) {
 	})
 
 	t.Run("check press on A then remount onto B blocks stale check and fresh click on B checks once", func(t *testing.T) {
-		fieldA := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "a"}, Known: true}
-		fieldB := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "b"}, Known: true}
+		fieldA := settings.PreferenceField[bool]{Ref: settings.PreferenceRef{Target: "a"}, Known: true}
+		fieldB := settings.PreferenceField[bool]{Ref: settings.PreferenceRef{Target: "b"}, Known: true}
 		fieldA.Edit(true)
 		reqA := fieldA.Begin("save").PreferenceRequest
 		fieldA.Receive(reqA, status.SaveUnknown, "unk A", "")
@@ -398,11 +398,11 @@ func TestAutoSaveSwitchRetryAndCheckGestureIdentityGuards(t *testing.T) {
 		var checked []string
 
 		h := testkit.New(t, func() {
-			ui.DynamicOn(cur.Get, func(f *status.PreferenceField[bool]) {
+			ui.DynamicOn(cur.Get, func(f *settings.PreferenceField[bool]) {
 				settings.AutoSaveSwitch(f, settings.AutoSaveSwitchOptions{
 					Title:   prop.Str("AutoSave"),
-					OnSave:  func(status.PreferenceChange) {},
-					OnCheck: func(r status.PreferenceRequest) { checked = append(checked, r.Ref.Target) },
+					OnSave:  func(settings.PreferenceChange) {},
+					OnCheck: func(r settings.PreferenceRequest) { checked = append(checked, r.Ref.Target) },
 				})
 			})
 		}, testkit.WithSize(300, 180), testkit.WithReduceMotion(true))
@@ -452,13 +452,13 @@ func TestAutoSaveSwitchNilFieldAndZeroIdleTimers(t *testing.T) {
 	}
 
 	// DynamicOn swapping from nil -> known -> nil stays clean and idle.
-	f := status.PreferenceField[bool]{Known: true}
-	cur := ui.NewSignal[*status.PreferenceField[bool]](nil)
+	f := settings.PreferenceField[bool]{Known: true}
+	cur := ui.NewSignal[*settings.PreferenceField[bool]](nil)
 	h2 := testkit.New(t, func() {
-		ui.DynamicOn(cur.Get, func(field *status.PreferenceField[bool]) {
+		ui.DynamicOn(cur.Get, func(field *settings.PreferenceField[bool]) {
 			settings.AutoSaveSwitch(field, settings.AutoSaveSwitchOptions{
 				Title:  prop.Str("Dynamic"),
-				OnSave: func(status.PreferenceChange) {},
+				OnSave: func(settings.PreferenceChange) {},
 			})
 		})
 	}, testkit.WithSize(260, 140))
@@ -482,16 +482,16 @@ func TestAutoSaveSwitchNilFieldAndZeroIdleTimers(t *testing.T) {
 func TestAutoSaveSwitchRetryRejectsMouseAndSpaceVersionChange(t *testing.T) {
 	for _, input := range []string{"mouse", "space"} {
 		t.Run(input, func(t *testing.T) {
-			field := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "pref"}, Known: true}
+			field := settings.PreferenceField[bool]{Ref: settings.PreferenceRef{Target: "pref"}, Known: true}
 			field.Edit(true)
 			req1 := field.Begin("save").PreferenceRequest
 			field.Receive(req1, status.SaveFailed, "save failed", "")
 
-			var saves []status.PreferenceChange
+			var saves []settings.PreferenceChange
 			h := testkit.New(t, func() {
 				settings.AutoSaveSwitch(&field, settings.AutoSaveSwitchOptions{
 					Title:  prop.Str("AutoSave"),
-					OnSave: func(ch status.PreferenceChange) { saves = append(saves, ch) },
+					OnSave: func(ch settings.PreferenceChange) { saves = append(saves, ch) },
 				})
 			}, testkit.WithSize(320, 180), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
@@ -542,7 +542,7 @@ func TestAutoSaveSwitchRetryRejectsMouseAndSpaceVersionChange(t *testing.T) {
 
 func TestAutoSaveSwitchZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
-	pref := status.PreferenceField[bool]{Known: true, Value: true}
+	pref := settings.PreferenceField[bool]{Known: true, Value: true}
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360), s.Gap(12), s.Padding(16)).Children(func() {
@@ -550,7 +550,7 @@ func TestAutoSaveSwitchZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 				settings.AutoSaveSwitch(&pref, settings.AutoSaveSwitchOptions{
 					Title:       prop.Str("Sync drafts"),
 					Description: prop.Str("Persist local drafts automatically."),
-					OnSave:      func(status.PreferenceChange) {},
+					OnSave:      func(settings.PreferenceChange) {},
 				}).Key("settings-autosave-idle")
 			})
 		})
@@ -566,7 +566,7 @@ func TestAutoSaveSwitchBusyPaintAvailability(t *testing.T) {
 	reasons := []string{"inactive", "hidden", "past right", "past bottom", "ancestor", "chained", "late ancestor"}
 	for _, reason := range reasons {
 		t.Run(reason, func(t *testing.T) {
-			field := status.PreferenceField[bool]{Known: true, State: status.Saving}
+			field := settings.PreferenceField[bool]{Known: true, State: status.Saving}
 			paused := ui.NewSignal(false)
 			left := ui.NewSignal[float32](0)
 			top := ui.NewSignal[float32](0)
@@ -586,7 +586,7 @@ func TestAutoSaveSwitchBusyPaintAvailability(t *testing.T) {
 					scroll.Children(func() {
 						el := settings.AutoSaveSwitch(&field, settings.AutoSaveSwitchOptions{
 							Title:  prop.Str("Setting"),
-							OnSave: func(status.PreferenceChange) { t.Fatal("paint dispatched a save") },
+							OnSave: func(settings.PreferenceChange) { t.Fatal("paint dispatched a save") },
 						})
 						el.Style(
 							s.Position(s.Absolute),
@@ -639,7 +639,7 @@ func TestAutoSaveSwitchBusyPaintAvailability(t *testing.T) {
 }
 
 func TestAutoSaveSwitchEarlyReturnResyncsVisualToggle(t *testing.T) {
-	field := status.PreferenceField[bool]{
+	field := settings.PreferenceField[bool]{
 		Known:       true,
 		StoredKnown: true,
 		Value:       false,
@@ -648,7 +648,7 @@ func TestAutoSaveSwitchEarlyReturnResyncsVisualToggle(t *testing.T) {
 	h := testkit.New(t, func() {
 		settings.AutoSaveSwitch(&field, settings.AutoSaveSwitchOptions{
 			Title:  prop.Str("Notifications"),
-			OnSave: func(status.PreferenceChange) { saves++ },
+			OnSave: func(settings.PreferenceChange) { saves++ },
 		})
 	}, testkit.WithSize(320, 140), testkit.WithReduceMotion(true))
 	h.SetLocale("en")

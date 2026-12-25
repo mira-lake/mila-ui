@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -23,7 +23,7 @@ type Model struct {
 	Notifications *ui.Signal[bool]
 	SyncDevices   *ui.Signal[bool]
 	AcceptedTerms *ui.Signal[bool]
-	Preference    status.PreferenceField[bool]
+	Preference    settings.PreferenceField[bool]
 }
 
 // Switch01 demonstrates a basic switch row bound to a boolean signal.

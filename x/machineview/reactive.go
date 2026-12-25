@@ -9,7 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -45,9 +45,9 @@ func machineSource(split readers.List[Machine]) func() []Machine {
 	return func() []Machine { return *data.Get() }
 }
 
-func statusSource(fn func() []status.BarStatus) func() []status.BarStatus {
+func statusSource(fn func() []statusbar.Status) func() []statusbar.Status {
 	if fn == nil {
-		return func() []status.BarStatus { return nil }
+		return func() []statusbar.Status { return nil }
 	}
 	read, _ := readers.Slice(nil, fn)
 	return read
@@ -56,11 +56,11 @@ func statusSource(fn func() []status.BarStatus) func() []status.BarStatus {
 type dictCache struct {
 	ready  bool
 	locale string
-	custom []status.BarStatus
+	custom []statusbar.Status
 	dict   rollupDict
 }
 
-func (l *dictCache) get(c *ui.Context, custom []status.BarStatus) rollupDict {
+func (l *dictCache) get(c *ui.Context, custom []statusbar.Status) rollupDict {
 	locale := i18n.ResolveLocaleIn(c)
 	if l.ready && l.locale == locale && slices.Equal(l.custom, custom) {
 		return l.dict
@@ -81,7 +81,7 @@ type rollupCache struct {
 	override bool
 	locale   string
 	machine  Machine
-	custom   []status.BarStatus
+	custom   []statusbar.Status
 	rollup   RollupResult
 }
 
@@ -98,7 +98,7 @@ func sameRollupMachine(a, b Machine) bool {
 	return true
 }
 
-func (l *rollupCache) get(c *ui.Context, m Machine, custom []status.BarStatus, dict rollupDict) RollupResult {
+func (l *rollupCache) get(c *ui.Context, m Machine, custom []statusbar.Status, dict rollupDict) RollupResult {
 	if len(m.SummarySegments) > 0 {
 		if !l.ready || !l.override || !slices.Equal(l.rollup.Segments, m.SummarySegments) {
 			l.ready = true
@@ -216,7 +216,7 @@ type viewEnv struct {
 	state       *State
 	tokens      ui.Reader[*theme.Tokens]
 	rtl         ui.Reader[bool]
-	statuses    func() []status.BarStatus
+	statuses    func() []statusbar.Status
 	dictMemo    *ui.Memo[*rollupDict]
 	tableMemo   *ui.Memo[*machineTable]
 	summaryMemo *ui.Memo[*Summary]

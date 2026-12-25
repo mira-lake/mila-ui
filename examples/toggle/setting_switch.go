@@ -3,15 +3,14 @@ package toggleexamples
 import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
 // SettingSwitch01 demonstrates an autosaving preference switch bound to a PreferenceField.
 //
 //mila:example SettingSwitch-01
-func SettingSwitch01(model *Model, savePreference func(status.PreferenceChange), checkPreference func(status.PreferenceRequest)) {
-	// Initialize model.Preference (status.PreferenceField[bool]) with its owner, ID, and known value.
+func SettingSwitch01(model *Model, savePreference func(settings.PreferenceChange), checkPreference func(settings.PreferenceRequest)) {
+	// Initialize model.Preference (settings.PreferenceField[bool]) with its owner, ID, and known value.
 	// Close it on window disposal, and reconcile receipts on the UI thread via model.Preference.Receive(...).
 	settings.AutoSaveSwitch(&model.Preference, settings.AutoSaveSwitchOptions{
 		Title:       prop.Str("Enable notifications"),

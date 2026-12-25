@@ -1,4 +1,4 @@
-package status
+package statusbar
 
 import (
 	s "github.com/egoist/mygo/style"
@@ -14,24 +14,24 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// BarOptions configures a discrete service status history bar.
-// Statuses optionally overrides [DefaultBarStatuses]. Retain a shared
-// *BarInspection to coordinate legend spotlighting across multiple bars.
-type BarOptions struct {
+// Options configures a discrete service status history bar.
+// Statuses optionally overrides [DefaultStatuses]. Retain a shared
+// *Inspection to coordinate legend spotlighting across multiple bars.
+type Options struct {
 	// Label sets the accessible name of the bar and prefixes each inspected
 	// segment's accessible description. It does not render a visible heading;
 	// when empty, a localized default label is used.
 	Label prop.Text
-	// Statuses optionally overrides [DefaultBarStatuses]. If a custom dictionary
-	// omits [BarUnknown], unrecognized segment statuses still fall back to a
-	// neutral [BarUnknown] entry without adding it to the legend.
-	Statuses func() []BarStatus
+	// Statuses optionally overrides [DefaultStatuses]. If a custom dictionary
+	// omits [Unknown], unrecognized segment statuses still fall back to a
+	// neutral [Unknown] entry without adding it to the legend.
+	Statuses func() []Status
 	// StartLabel optionally renders the leading endpoint label below the bar.
 	StartLabel prop.Text
 	// EndLabel optionally renders the trailing endpoint label below the bar.
 	EndLabel prop.Text
-	// Style selects [BarStyleStrip] (default) or [BarStyleBlock].
-	Style BarStyle
+	// Style selects [StyleStrip] (default) or [StyleBlock].
+	Style Style
 	// Height optionally overrides the visual bar height in DIPs, clamped to
 	// [8, 64] DIP. When <= 0 or non-finite, default height follows Style and
 	// Compact (Strip: 20/16 DIP; Block: 13/10 DIP).
@@ -40,21 +40,21 @@ type BarOptions struct {
 	// minimum hit height, and narrower vertical spacing between bar, endpoints,
 	// and legend.
 	Compact bool
-	// ShowLegend mounts a coordinated [BarLegend] beneath the bar.
+	// ShowLegend mounts a coordinated [Legend] beneath the bar.
 	ShowLegend bool
 	// ShowCounts passes per-status segment counts to the built-in legend when
 	// ShowLegend is true and segments is non-empty.
 	ShowCounts bool
 	// Inspection coordinates bidirectional highlighting with a shared
-	// [BarLegend] and other bars. When nil, Bar uses component-local state.
-	Inspection *BarInspection
+	// [Legend] and other bars. When nil, Bar uses component-local state.
+	Inspection *Inspection
 }
 
 type barPrepared struct {
-	segments []BarSegment
+	segments []Segment
 	table    barStatusTable
 	targets  []s.Color
-	statuses []BarStatusID
+	statuses []StatusID
 	keys     []barSegmentKey
 }
 
@@ -62,11 +62,11 @@ type barPrepared struct {
 // hover and keyboard period inspection, an anchored floating tooltip, optional
 // endpoint labels, and an optional interactive legend. Live updates transition
 // changed segments smoothly in place by stable segment ID.
-func Bar[V ui.ListValue[BarSegment]](segments V, o BarOptions) ui.Element {
-	return mountBar(readers.SplitList[BarSegment](segments), o)
+func Bar[V ui.ListValue[Segment]](segments V, o Options) ui.Element {
+	return mountBar(readers.SplitList[Segment](segments), o)
 }
 
-func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
+func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 	c := ui.Current()
 	readSegments, _, _ := readers.InitialSlice(segSource.Static, segSource.Live)
 	readStatuses, _, _ := readers.InitialSlice(nil, o.Statuses)
@@ -83,10 +83,10 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 	insp := o.Inspection
 	usesLocalInsp := insp == nil
 	if usesLocalInsp {
-		insp = &BarInspection{}
+		insp = &Inspection{}
 	}
 
-	visualH := statuscore.BarHeight(o.Height, o.Compact, o.Style == BarStyleBlock)
+	visualH := statuscore.BarHeight(o.Height, o.Compact, o.Style == StyleBlock)
 	hitH := max(visualH+8, 26)
 	gap := theme.SpaceInline
 	if o.Compact {
@@ -114,7 +114,7 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 		segs := readSegments()
 		n := len(segs)
 		targets := make([]s.Color, n)
-		statuses := make([]BarStatusID, n)
+		statuses := make([]StatusID, n)
 		keys := fillSegmentKeys(make([]barSegmentKey, 0, n), segs)
 		for i, seg := range segs {
 			resolved := table.lookup(seg.Status)
@@ -824,21 +824,21 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 			tableMemo := ui.NewMemoFunc(func() *barStatusTable {
 				return &preparedMemo.Get().table
 			}, nil)
-			var countsFn func() map[BarStatusID]int
+			var countsFn func() map[StatusID]int
 			if o.ShowCounts {
-				countsFn = func() map[BarStatusID]int {
+				countsFn = func() map[StatusID]int {
 					prep := preparedMemo.Get()
 					if len(prep.segments) == 0 {
 						return nil
 					}
-					counts := make(map[BarStatusID]int, len(prep.table.list))
+					counts := make(map[StatusID]int, len(prep.table.list))
 					for _, id := range prep.statuses {
 						counts[id]++
 					}
 					return counts
 				}
 			}
-			mountBarLegendWithTable(c, tableMemo, BarLegendOptions{
+			mountBarLegendWithTable(c, tableMemo, LegendOptions{
 				Counts:     countsFn,
 				Style:      o.Style,
 				ShowCounts: o.ShowCounts,
@@ -851,7 +851,7 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 }
 
 // observeBar binds shared theme, inherited disabled, visibility, and motion
-// readers for [Bar] and [BarLegend].
+// readers for [Bar] and [Legend].
 func observeBar(c *ui.Context, root ui.Element, reducedReader ui.Reader[bool]) (ui.Reader[*theme.Tokens], ui.Reader[bool], ui.Reader[bool], ui.Reader[bool]) {
 	tokens := paintutil.ObserveTheme(root)
 	effDisabled := paintutil.EffectiveDisabled(root)

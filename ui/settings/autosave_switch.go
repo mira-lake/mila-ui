@@ -14,11 +14,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-// AutoSaveSwitchOptions supplies host callbacks for a status.PreferenceField[bool].
+// AutoSaveSwitchOptions supplies host callbacks for a [PreferenceField][bool].
 // OnSave runs only after an explicit toggle or retry; the host performs
 // persistence and delivers the detached original request to field.Receive.
 // OnCheck reconciles that same unknown request; it must not replay the write.
-// Direct mutations to exported fields on status.PreferenceField (such as Known,
+// Direct mutations to exported fields on [PreferenceField] (such as Known,
 // ReadOnly, State, or Detail) become visible reactively after calling
 // field.Refresh().
 //
@@ -33,9 +33,9 @@ type AutoSaveSwitchOptions struct {
 	// Card wraps the underlying toggle.SwitchRow in card framing when true.
 	Card bool
 	// OnSave handles explicit toggle or retry persistence requests; nil locks editing.
-	OnSave func(status.PreferenceChange)
+	OnSave func(PreferenceChange)
 	// OnCheck reconciles an unknown in-flight request without replaying the write.
-	OnCheck func(status.PreferenceRequest)
+	OnCheck func(PreferenceRequest)
 }
 
 // AutoSaveSwitch composes toggle.SwitchRow with preference receipt ownership.
@@ -44,7 +44,7 @@ type AutoSaveSwitchOptions struct {
 // and permits retry. Unknown blocks new writes until the host reconciles. An
 // unloaded or nil field is shown as unknown, never a fabricated Off switch.
 // Close on disposal.
-func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions) ui.Element {
+func AutoSaveSwitch(field *PreferenceField[bool], o AutoSaveSwitchOptions) ui.Element {
 	c := ui.Current()
 	alive := true
 

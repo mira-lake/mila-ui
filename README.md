@@ -160,7 +160,8 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/progressring](ui/progressring) | Discrete segmented progress rings with centered counts and continuous fallback above 8 steps |
 | | [ui/scrollprogress](ui/scrollprogress) | Minimal monochrome four-edge scroll progress hairlines (`Bar` with optional `Scrub`), compact hollow rings (`Ring`), and `Scroll` container wrapper with `HideScrollbar` |
 | | [ui/skeleton](ui/skeleton) | Composable loading blocks, circles and paragraphs with static, pulse and shimmer appearances |
-| | [ui/status](ui/status) | Task status indicators, discrete service status history bars (`Bar`, `BarLegend`), save feedback, and versioned preference field state |
+| | [ui/status](ui/status) | Task status indicators, monochrome task markers, save feedback, and capacity composition tracks |
+| | [ui/statusbar](ui/statusbar) | Discrete service status history bars (`Bar`, `Legend`), gap-snapping tooltips, and shared inspection spotlighting |
 | | [ui/expandabletext](ui/expandabletext) | Measured plain-text preview with line clamping and inline expand/collapse toggle |
 | | [ui/shortcut](ui/shortcut) | Tactile keycaps, normalized chords, and capture-scoped shortcut recorder |
 | **Navigation & Surfaces** | [ui/picker](ui/picker) | Native/custom select, searchable combobox, multi-select, removable tags, tree single and cascading multiple select |
@@ -189,7 +190,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/reorderlist](ui/reorderlist) | Grip-initiated priority stacks, compact rows, finite grouped transfers and switch-driven visibility groups with spring neighbor displacement, keyboard moves, independent row actions, and bounded edge auto-scroll |
 | | [ui/colorpicker](ui/colorpicker) | Anchored color well and floating HSV spectrum picker with format switching and swatches |
 | | [ui/iconpicker](ui/iconpicker) | Searchable, categorized picker over Mila's embedded vector icon library |
-| | [ui/settings](ui/settings) | Structured settings pages, grouped sections, rows, and sub-navigation |
+| | [ui/settings](ui/settings) | Structured settings pages, grouped sections, rows, sub-navigation, autosave switches, and versioned preference field state |
 | | [ui/appearance](ui/appearance) | Mode/preset theme pickers and full appearance settings panels (`ThemePicker`, `SettingsPanel`) |
 | **Composite Widgets** | [ui/enveditor](ui/enveditor) | Plaintext key/value rows, literal .env copy and atomic paste import |
 | | [ui/keybindings](ui/keybindings) | Searchable grouped keybindings settings panel, inline "When" scopes, conflict banners, custom binding creation, and JSON override export |

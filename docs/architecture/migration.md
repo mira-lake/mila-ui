@@ -211,7 +211,7 @@ For the current stable rules, see [Public API conventions](api-conventions.md).
 
 Public state lifecycle methods now separate permanent resource disposal from reusable dismissal and state resets. All three verbs are nil-receiver safe and idempotent:
 
-- **`Close()` (permanent disposal, not reusable)**: Permanently releases timers, channels, bitmaps, background preparation jobs, or terminal receipt guards. After `Close()`, subsequent mounts and mutations are ignored or rejected and never revive the state. Retained by seven public owners: `codeeditor.FileDocument.Close()`, `composer.State.Close()`, `dropzone.State.Close()`, `pathpicker.State.Close()`, `sidebar.ArchivedSessionsState.Close()`, `status.PreferenceField.Close()`, and `treetable.State.Close()`.
+- **`Close()` (permanent disposal, not reusable)**: Permanently releases timers, channels, bitmaps, background preparation jobs, or terminal receipt guards. After `Close()`, subsequent mounts and mutations are ignored or rejected and never revive the state. Retained by seven public owners: `codeeditor.FileDocument.Close()`, `composer.State.Close()`, `dropzone.State.Close()`, `pathpicker.State.Close()`, `settings.PreferenceField.Close()`, `sidebar.ArchivedSessionsState.Close()`, and `treetable.State.Close()`.
   - Behavioral tightening: `pathpicker.State` and `composer.State` now enforce terminal closed state permanently; do not call `SetPath`, `Navigate`, `Refresh`, or remount a closed `pathpicker.State`, and do not remount or mutate a closed `composer.State`.
 - **`Dismiss()` (reusable transient UI dismissal)**: Closes open popovers, menus, floating panels, hover cards, or image lightboxes so the same state can be opened again.
 - **`Reset()` (reusable state reset)**: Clears transient caches, active requests, mounted handles, or countdown/animation timers so the state stays reusable or remountable.
@@ -281,5 +281,70 @@ git grep -lE '"github\.com/mira-lake/mila-ui/ui/(inlineedit|messagenav|speechbub
 | `ui/status` | `StableValue`, `ValueOptions` | Use `descriptions.Statistic` in `ui/descriptions` or host-formatted `ui.Text` with tabular numerals (`tnum`). |
 | `ui/status` | `LocalFeedback`, `LocalFeedbackOptions` | Use `status.SaveFeedback` for persistence receipts, `notification.Viewport` (`ui/notification`) for transient notices, or a host inline status row with `button.Button`. |
 | `ui/status` | `CompositionBar` | Use `meter.UsageMeter` / `meter.CapacityBar` (`x/meter`), or pair `status.CompositionTrack` with caller-supplied legends. |
+
+### Split `ui/status`: service status bars to `ui/statusbar` and `PreferenceField` to `ui/settings`
+
+Discrete service status history bars moved out of `ui/status` into their own
+stable package `github.com/mira-lake/mila-ui/ui/statusbar` with redundant `Bar`
+prefixes removed, and versioned preference field state (`PreferenceField`,
+`PreferenceRef`, `PreferenceRequest`, `PreferenceChange`) moved into
+`github.com/mira-lake/mila-ui/ui/settings` alongside `settings.AutoSaveSwitch`.
+Task indicators (`Indicator`, `TaskMarker`, `Symbol`, `State`), `SaveFeedback`
+(`SaveState`), and `CompositionTrack` remain in `ui/status`. No compatibility
+shims or aliases are kept in `ui/status`.
+
+| Previous symbol (`ui/status`) | Current package & symbol |
+| --- | --- |
+| `Bar` | `statusbar.Bar` (`ui/statusbar`) |
+| `BarLegend` | `statusbar.Legend` (`ui/statusbar`) |
+| `BarOptions` | `statusbar.Options` (`ui/statusbar`) |
+| `BarLegendOptions` | `statusbar.LegendOptions` (`ui/statusbar`) |
+| `BarStatusID` | `statusbar.StatusID` (`ui/statusbar`) |
+| `BarOperational`, `BarDegraded`, `BarOutage`, `BarMaintenance`, `BarUnknown` | `statusbar.Operational`, `Degraded`, `Outage`, `Maintenance`, `Unknown` (`ui/statusbar`) |
+| `BarTone` | `statusbar.Tone` (`ui/statusbar`) |
+| `BarToneNeutral`, `BarToneSuccess`, `BarToneWarning`, `BarToneDanger`, `BarToneInfo` | `statusbar.ToneNeutral`, `ToneSuccess`, `ToneWarning`, `ToneDanger`, `ToneInfo` (`ui/statusbar`) |
+| `BarStyle` | `statusbar.Style` (`ui/statusbar`) |
+| `BarStyleStrip`, `BarStyleBlock` | `statusbar.StyleStrip`, `StyleBlock` (`ui/statusbar`) |
+| `BarStatus` | `statusbar.Status` (`ui/statusbar`) |
+| `BarSegment` | `statusbar.Segment` (`ui/statusbar`) |
+| `BarInspection` (`ActiveStatus`, `Pinned`, `SetPinned`, `Clear`) | `statusbar.Inspection` (`ActiveStatus`, `Pinned`, `SetPinned`, `Clear`) (`ui/statusbar`) |
+| `DefaultBarStatuses` | `statusbar.DefaultStatuses` (`ui/statusbar`) |
+| `ResolveBarTone` | `statusbar.ResolveTone` (`ui/statusbar`) |
+| `CountBarSegments` | `statusbar.CountSegments` (`ui/statusbar`) |
+| `PreferenceField[T]` (`Revision`, `Refresh`, `Edit`, `Begin`, `Receive`, `ReceiptDetail`, `Close`, `Closed`, `PendingRequest`) | `settings.PreferenceField[T]` (`ui/settings`) |
+| `PreferenceRef`, `PreferenceRequest`, `PreferenceChange` | `settings.PreferenceRef`, `settings.PreferenceRequest`, `settings.PreferenceChange` (`ui/settings`) |
+
+Run the following commands from your module root to migrate callers (then add
+`github.com/mira-lake/mila-ui/ui/statusbar` or `github.com/mira-lake/mila-ui/ui/settings`
+imports where needed—for example via `goimports -w .`—and remove unused `ui/status` imports):
+
+```sh
+git grep -lE '\bstatus\.(Bar|DefaultBarStatuses|CountBarSegments|ResolveBarTone)' -- '*.go' \
+  | xargs -r perl -pi -e '
+    s#\bstatus\.DefaultBarStatuses\b#statusbar.DefaultStatuses#g;
+    s#\bstatus\.CountBarSegments\b#statusbar.CountSegments#g;
+    s#\bstatus\.ResolveBarTone\b#statusbar.ResolveTone#g;
+    s#\bstatus\.BarLegendOptions\b#statusbar.LegendOptions#g;
+    s#\bstatus\.BarLegend\b#statusbar.Legend#g;
+    s#\bstatus\.BarOptions\b#statusbar.Options#g;
+    s#\bstatus\.BarInspection\b#statusbar.Inspection#g;
+    s#\bstatus\.BarSegment\b#statusbar.Segment#g;
+    s#\bstatus\.BarStatusID\b#statusbar.StatusID#g;
+    s#\bstatus\.BarStatus\b#statusbar.Status#g;
+    s#\bstatus\.BarOperational\b#statusbar.Operational#g;
+    s#\bstatus\.BarDegraded\b#statusbar.Degraded#g;
+    s#\bstatus\.BarOutage\b#statusbar.Outage#g;
+    s#\bstatus\.BarMaintenance\b#statusbar.Maintenance#g;
+    s#\bstatus\.BarUnknown\b#statusbar.Unknown#g;
+    s#\bstatus\.BarTone(Neutral|Success|Warning|Danger|Info)\b#statusbar.Tone$1#g;
+    s#\bstatus\.BarTone\b#statusbar.Tone#g;
+    s#\bstatus\.BarStyle(Strip|Block)\b#statusbar.Style$1#g;
+    s#\bstatus\.BarStyle\b#statusbar.Style#g;
+    s#\bstatus\.Bar\b#statusbar.Bar#g;
+  ' \
+  && git grep -lE '\bstatus\.Preference(Field|Ref|Request|Change)\b' -- '*.go' \
+  | xargs -r perl -pi -e 's#\bstatus\.Preference(Field|Ref|Request|Change)\b#settings.Preference$1#g' \
+  && gofmt -w .
+```
 
 See [Theming and display](theming-and-display.md) for host wiring.
