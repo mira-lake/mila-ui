@@ -458,3 +458,67 @@ func TestNotificationPlacementControlsUpdateLiveStackAndCode(t *testing.T) {
 		}
 	}
 }
+
+func TestNotificationCollapsibleControlsStayInPlace(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		for _, width := range []int{1440, 900} {
+			t.Run(fmt.Sprintf("%s/%d", locale, width), func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/Notification-07")
+				tt := newGalleryTester(t, s.View, float32(width), 900, reducedMotionTesterOptions)
+				tt.SetLocale(locale)
+				label := func(key string) string { return noticeCopy(locale, key) }
+				button := func(key string) ui.AccessInfo {
+					t.Helper()
+					b, ok := tt.AccessByRole(ui.RoleButton, label(key))
+					if !ok || b.Offscreen || b.Bounds.Empty() {
+						t.Fatalf("missing visible button %s", key)
+					}
+					return b
+				}
+				controls := func(sync, anchor string) [5]ui.Rect {
+					return [5]ui.Rect{button("FoldedOpenBatch").Bounds, button("FoldedArrival").Bounds, button(sync).Bounds, button(anchor).Bounds, button("Clear").Bounds}
+				}
+				start, finish := "FoldedSyncStart", "FoldedSyncFinish"
+				top, bottom := "FoldedAnchorTop", "FoldedAnchorBottom"
+				initial := controls(start, bottom)
+				if (initial[0].Y != initial[4].Y) != (width == 900) {
+					t.Fatalf("unexpected wrapping: %v", initial)
+				}
+				check := func(sync, anchor, focus string) {
+					t.Helper()
+					if got := controls(sync, anchor); got != initial || !button(focus).Focused || s.NoticeFamily.TopEnd.Peek() != (anchor == top) {
+						t.Fatalf("want %s focused at %s with bounds %v, got %v", focus, anchor, initial, got)
+					}
+				}
+				edge := func(r ui.Rect) ui.Point { return ui.Point{X: r.X + r.W - 3, Y: r.Center().Y} }
+				for _, anchor := range []string{top, bottom, top} {
+					tt.ClickAt(edge(initial[3]))
+					check(start, anchor, anchor)
+				}
+				point := edge(initial[2])
+				for _, next := range []string{finish, start, finish} {
+					tt.ClickAt(point)
+					check(next, top, next)
+					title := "FoldedSyncStartTitle"
+					if next == start {
+						title = "FoldedSyncDoneTitle"
+					}
+					if !tt.HasText(label(title)) {
+						t.Fatalf("missing %s after repeated click", title)
+					}
+				}
+				tt.Key(0, ui.KeyEnter)
+				check(start, top, start)
+				tt.Key(0, ui.KeyTab)
+				tt.Key(0, ui.KeySpace)
+				check(start, bottom, bottom)
+				if !tt.HasText(label("FoldedSyncDoneTitle")) {
+					t.Fatal("moving the stack lost the result")
+				}
+			})
+		}
+	}
+}

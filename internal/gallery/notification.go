@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	uibutton "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -151,6 +152,26 @@ func notificationCatalogIndex(index int) int {
 	return 203 + index
 }
 
+// Keep both commands and their neighbors in place when a label changes.
+func notificationCommand(second *ui.Signal[bool], first, next string, o uibutton.Options) ui.Element {
+	c := ui.Current()
+	return uibutton.Button(func() string {
+		if second.Get() {
+			return next
+		}
+		return first
+	}, o).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+		size := o.Style.Size
+		padding, gap := buttonface.SizeSpacing(size, tok)
+		fontSize := buttonface.FontSize(tok, buttonface.Style{Size: size})
+		width := max(buttonface.MeasureLabelWidth(c, tok, first, fontSize), buttonface.MeasureLabelWidth(c, tok, next, fontSize))
+		if o.Icon != nil {
+			width += size.IconSize() + gap
+		}
+		return style.MinWidth(width + 2*(padding+theme.BorderWidthBase))
+	}))
+}
+
 func (s *State) renderNotificationDemo(index int, d *notificationDemo) ui.Element {
 	c := ui.Current()
 	language := c.Locale()
@@ -256,12 +277,8 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) ui.Elemen
 						ShowProgress: true,
 					})
 				})
-				uibutton.Button(func() string {
-					if d.syncReady.Get() {
-						return noticeCopy(language, "FoldedSyncFinish")
-					}
-					return noticeCopy(language, "FoldedSyncStart")
-				}, uibutton.Options{Style: uibutton.Style{Variant: uibutton.Neutral}}).Key("morph").OnClick(func() {
+				notificationCommand(d.syncReady, noticeCopy(language, "FoldedSyncStart"), noticeCopy(language, "FoldedSyncFinish"),
+					uibutton.Options{}).Key("morph").OnClick(func() {
 					if !d.syncReady.Peek() {
 						d.syncReady.Set(true)
 						show(notification.Notice{
@@ -287,12 +304,8 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) ui.Elemen
 				})
 			})
 			ui.Row().Style(style.Gap(10), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-				uibutton.Button(func() string {
-					if d.topEnd.Get() {
-						return noticeCopy(language, "FoldedAnchorTop")
-					}
-					return noticeCopy(language, "FoldedAnchorBottom")
-				}, uibutton.Options{Icon: icons.ArrowUpDown, Style: uibutton.Style{Variant: uibutton.Quiet}}).Key("placement").OnClick(func() {
+				notificationCommand(d.topEnd, noticeCopy(language, "FoldedAnchorBottom"), noticeCopy(language, "FoldedAnchorTop"),
+					uibutton.Options{Icon: icons.ArrowUpDown, Style: uibutton.Style{Variant: uibutton.Quiet}}).Key("placement").OnClick(func() {
 					s.NoticeFamily.Collapsible.Set(true)
 					d.topEnd.Set(!d.topEnd.Peek())
 					s.NoticeFamily.TopEnd.Set(d.topEnd.Peek())
