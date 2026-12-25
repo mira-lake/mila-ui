@@ -13,6 +13,10 @@ func (ctrl *listController) hookStateCancel(st *State) {
 	if st == nil {
 		return
 	}
+	if st.owner != nil && st.owner != ctrl {
+		st.Cancel()
+	}
+	st.owner = ctrl
 	st.onCancel = func() {
 		if !ctrl.alive {
 			return

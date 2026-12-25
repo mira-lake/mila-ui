@@ -432,8 +432,11 @@ customizes the pointer-drag release prompt while keyboard arming uses
 `KeyArmedLabel` (defaulting to a localized Enter/Space prompt so pointer copy
 never overrides keyboard instructions). `Escape`, focus loss, pointer cancel,
 hiding, disabling or `Busy` cancels any active gesture. When switching targets
-or signals dynamically, wrap the slider in `ui.DynamicOn` and set `TargetKey`
-to the target's stable ID.
+or signals dynamically, wrap `slideconfirm.Confirm` in `ui.DynamicOn` keyed by
+both the target's stable business ID and the owner `*ui.Signal[bool]` pointer
+so switching targets—or swapping signals under the same ID—remounts the control,
+binds the new signal, and cancels any armed gesture (keying by ID alone keeps
+writing to the previous signal).
 
 The host manages execution and reset. `Busy` docks the handle with a
 paint-only orbital indicator and blocks re-entry without claiming success or

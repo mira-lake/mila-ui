@@ -153,7 +153,6 @@ func TestSlideConfirmCancellationMatrix(t *testing.T) {
 								return targetBind{sig: activeConfirmed.Get(), key: targetKey.Get()}
 							}, func(tb targetBind) {
 								slideconfirm.Confirm(tb.sig, "Slide action", slideconfirm.Options{
-									TargetKey: tb.key,
 									Busy:      busy.Get,
 									OnConfirm: func() { calls++ },
 								}).Disabled(disabled)
