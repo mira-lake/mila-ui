@@ -38,8 +38,7 @@ func draftSlotIndicatorVisible(state *State, o resolvedOptions) bool {
 	return state.DraftSlotIndex() != 0 || state.hasOtherNonEmptyDraftSlot(slots)
 }
 
-func draftSlotIndicatorReserveWidth(state *State, o resolvedOptions) float32 {
-	tok := *theme.TokensOf().Peek()
+func draftSlotIndicatorReserveWidth(state *State, o resolvedOptions, tok theme.Tokens) float32 {
 	if !draftSlotIndicatorVisible(state, o) {
 		return 0
 	}
@@ -68,8 +67,9 @@ func renderDraftSlotIndicator(
 	}
 	slots := resolveDraftBoxSlots(o.DraftBox)
 	active := state.DraftSlotIndex()
+	plan := state.PlanMode && !o.DisablePlanMode
 
-	accent := draftSlotAccent(tok, palette, state.PlanMode)
+	accent := draftSlotAccent(tok, palette, plan)
 	label := i18n.Text("composerDraftIndicatorLabel", map[string]any{
 		"current": active + 1,
 		"total":   slots,
@@ -109,7 +109,7 @@ func renderDraftSlotIndicator(
 					ui.Box().Style(s.Width(3.5), s.Height(12), s.Radius(theme.RadiusPill), s.Background(accent)).AccessHidden(true)
 				case isActive:
 					fill := tok.Selection.Surface
-					if state.PlanMode {
+					if plan {
 						fill = palette.plan.Surface
 					}
 					fill = tok.RestingSurface(fill)

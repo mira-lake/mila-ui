@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -154,7 +155,7 @@ func (d *pickerDisabled) trackPress(el ui.Element) {
 		return
 	}
 	var lastGen uint64
-	el.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(el, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			lastGen = d.beginFramePress()
@@ -222,7 +223,7 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 			}
 		})
 	}
-	el.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(el, func(ev ui.InputEvent) {
 		if trackInFrame && dis != nil {
 			switch ev.Kind {
 			case ui.InputPointerDown:

@@ -419,7 +419,7 @@ func FileTree(st *State, o Options) ui.Element {
 	}
 	root.Style(rootAttrs...)
 
-	root.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(root, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {
 			rt.pointerDownSeq++
 		}

@@ -308,7 +308,7 @@ func attachPixelFieldInput(
 			// Attachment mode: observe pointer presses passively without
 			// setting flagClickable on target so clickable parent rows still
 			// receive their native OnClick.
-			hoverProbe.ObserveInput(func(ev ui.InputEvent) {
+			mount.ObserveInput(hoverProbe, func(ev ui.InputEvent) {
 				if !*alive || isStillNow() || readers.PeekBool(busy) {
 					return
 				}

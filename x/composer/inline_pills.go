@@ -627,7 +627,7 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 
 			Lang: c.Locale(),
 		}
-		dir := c.Direction()
+		dir := b.gate.dir.Peek()
 		projRev := state.ed.pillProjRevision
 		disabled := o.disabled
 		hoveredRef := -1

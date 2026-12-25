@@ -172,7 +172,7 @@ func mountCapacityBar(
 		avail = observeAvailability(root)
 	}
 
-	stateMemo := ui.NewMemo(func() capacityBarState {
+	stateMemo := readers.MemoFunc(func() capacityBarState {
 		v := readValue()
 		capVal := readCapacity()
 		r, k := metercore.CapacityRatio(v, capVal, prop.ReadBool(o.Unknown))
@@ -183,7 +183,7 @@ func mountCapacityBar(
 			hi = math.Max(capVal, v)
 		}
 		return capacityBarState{ratio: r, known: k, share: sh, hi: hi, val: v}
-	})
+	}, func(a, b capacityBarState) bool { return a == b })
 
 	labelMemo := ui.NewMemo(func() string {
 		st := stateMemo.Get()
@@ -277,13 +277,13 @@ func mountCapacityBar(
 		}
 	})
 
-	inkMemo := ui.NewMemo(func() s.Color {
+	inkMemo := readers.MemoFunc(func() s.Color {
 		return capacityInk(tokens, o.Color)
-	})
+	}, func(a, b s.Color) bool { return a == b })
 
-	var refMemo *ui.Memo[capacityRefState]
+	var refMemo ui.Reader[capacityRefState]
 	if o.Reference != nil {
-		refMemo = ui.NewMemo(func() capacityRefState {
+		refMemo = readers.MemoFunc(func() capacityRefState {
 			p := o.Reference()
 			if p == nil {
 				return capacityRefState{}
@@ -291,15 +291,15 @@ func mountCapacityBar(
 			val := *p
 			r, ok := metercore.ReferenceRatio(&val, readCapacity())
 			return capacityRefState{share: r, ok: ok}
-		})
+		}, func(a, b capacityRefState) bool { return a == b })
 	}
 
-	var forecast *ui.Memo[projectionState]
+	var forecast ui.Reader[projectionState]
 	if o.Projection != nil {
-		forecast = ui.NewMemo(func() projectionState {
+		forecast = readers.MemoFunc(func() projectionState {
 			st := stateMemo.Get()
 			return resolveProjection(o.Projection(), readCapacity(), st.val, st.known)
-		})
+		}, func(a, b projectionState) bool { return a == b })
 	}
 
 	trackTop := (geom.Lane - geom.Track) / 2
@@ -566,12 +566,12 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 	if compact {
 		fontSizeAttr = paintutil.CaptionSize(tokens)
 	}
-	readingMemo := ui.NewMemo(func() resolvedReading {
+	readingMemo := readers.MemoFunc(func() resolvedReading {
 		return resolveReading(
 			readValue(), readCapacity(), prop.ReadBool(o.Bar.Unknown),
 			prop.ReadText(o.ValueText), prop.ReadText(o.ValueLabel), o.UnknownText,
 		)
-	})
+	}, func(a, b resolvedReading) bool { return a == b })
 
 	barOpts := readingBarOptions(o.Bar, o.Label, readingMemo)
 

@@ -1,7 +1,6 @@
 package composer
 
 import (
-	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -108,6 +107,7 @@ type toolbarTools struct {
 	status                                    Status
 	narrow, disabled, readOnly, reduced, plan bool
 	mode                                      SendMode
+	locale                                    string
 	pins                                      []string
 	actions                                   *toolbarActionSnap
 }
@@ -121,12 +121,14 @@ func sameToolbarTools(a, b *toolbarTools) bool {
 		a.reduced == b.reduced &&
 		a.plan == b.plan &&
 		a.mode == b.mode &&
+		a.locale == b.locale &&
 		a.actions == b.actions &&
 		sameStringSlice(a.pins, b.pins)
 }
 
 type toolbarControls struct {
 	narrow, disabled, readOnly, reduced bool
+	locale                              string
 	actions                             *toolbarActionSnap
 }
 
@@ -140,6 +142,7 @@ func sameToolbarControls(a, b *toolbarControls) bool {
 		a.disabled == b.disabled &&
 		a.readOnly == b.readOnly &&
 		a.reduced == b.reduced &&
+		a.locale == b.locale &&
 		a.actions == b.actions
 }
 
@@ -162,7 +165,7 @@ func toolbar(b *composerBinding) {
 			if b.narrow.Get() {
 				return 0
 			}
-			return b.ctx.ShapeText(sendModeLabel(SendModeQueue), queueHintStyle(b.gate.tokens.Get()), 0).Width
+			return b.ctx.ShapeText(sendModeLabelFor(i18n.ResolveLocaleIn(b.ctx), SendModeQueue), queueHintStyle(b.gate.tokens.Get()), 0).Width
 		})
 		// Use compact controls when the hint leaves a narrow toolbar.
 		// Let longer model names ellipsize before they displace pinned actions.
@@ -197,6 +200,7 @@ func toolbar(b *composerBinding) {
 			reduced:  f.reduced,
 			plan:     f.plan,
 			mode:     st.SendMode,
+			locale:   b.ctx.Locale(),
 			pins:     cloneStringSlice(st.PinnedActions),
 			actions:  actionsMemo.Get(),
 		}
@@ -210,6 +214,7 @@ func toolbar(b *composerBinding) {
 			disabled: f.o.disabled,
 			readOnly: f.o.readOnly,
 			reduced:  f.reduced,
+			locale:   b.ctx.Locale(),
 			actions:  actionsMemo.Get(),
 		}
 		return &value
@@ -218,7 +223,7 @@ func toolbar(b *composerBinding) {
 		ui.Row().Key("leading-group").Style(leadingSize, s.Grow(1), s.Shrink(1), s.Align(s.Center), s.Gap(gap)).Children(func() {
 			mount.Keyed(controlKeyMemo.Get, func(k *toolbarControls) {
 				f := b.frame.Peek()
-				renderPlusMenu(f.state, f.o, k.actions.items, k.reduced)
+				renderPlusMenu(f.state, f.o, b.gate.tokens, k.actions.items, k.reduced)
 			})
 			mount.Keyed(keyMemo.Get, func(k *toolbarTools) {
 				f := b.frame.Peek()
@@ -230,7 +235,7 @@ func toolbar(b *composerBinding) {
 			mount.Keyed(keyMemo.Get, func(k *toolbarTools) {
 				f := b.frame.Peek()
 				if f.plan && !hasPinnedPlanAction(f.state, k.actions.items) {
-					renderPlanModePill(f.state, f.o, *k.tok, f.palette, k.narrow)
+					renderPlanModePill(f.state, f.o, *k.tok, f.palette, k.narrow, k.locale)
 				}
 			})
 			if queueWidth != nil {
@@ -253,7 +258,7 @@ func toolbar(b *composerBinding) {
 			mount.Keyed(keyMemo.Get, func(k *toolbarTools) {
 				f := b.frame.Peek()
 				if showSendModeSelector(f.o.SendModeVisibility, k.status) {
-					renderSendModeMenu(st, f.o, *k.tok, k.mode, k.narrow, k.reduced)
+					renderSendModeMenu(st, f.o, b.gate.tokens, k.mode, k.narrow, k.reduced, k.locale)
 				}
 			})
 			if o.Voice.Enabled {
@@ -345,10 +350,10 @@ func renderContextCapacity(ctx ContextOptions) {
 	})
 }
 
-func renderPlanModePill(state *State, o resolvedOptions, tok theme.Tokens, palette composerPalette, narrow bool) {
-	tip := i18n.Text("composerPlanModeTooltip", nil)
-	activeLabel := i18n.Text("composerPlanModeActive", nil)
-	b := button.Button(i18n.Text("composerPlanMode", nil), button.Options{
+func renderPlanModePill(state *State, o resolvedOptions, tok theme.Tokens, palette composerPalette, narrow bool, locale string) {
+	tip := i18n.TextFor(locale, "composerPlanModeTooltip", nil)
+	activeLabel := i18n.TextFor(locale, "composerPlanModeActive", nil)
+	b := button.Button(i18n.TextFor(locale, "composerPlanMode", nil), button.Options{
 		Style: button.Style{
 			Size:     button.Small,
 			Variant:  button.Quiet,
@@ -393,7 +398,7 @@ func showSendModeSelector(vis SendModeVisibility, status Status) bool {
 	}
 }
 
-func renderSendModeMenu(state *State, o resolvedOptions, tok theme.Tokens, mode SendMode, narrow, reduced bool) {
+func renderSendModeMenu(state *State, o resolvedOptions, tokens ui.Reader[*theme.Tokens], mode SendMode, narrow, reduced bool, locale string) {
 	if o.disabled || o.readOnly {
 		state.tray.sendMenuOpen = false
 	}
@@ -405,31 +410,32 @@ func renderSendModeMenu(state *State, o resolvedOptions, tok theme.Tokens, mode 
 		Items: []menu.Entry{
 			{
 				ID:          sendModeIDQueue,
-				Label:       sendModeLabel(SendModeQueue),
-				Description: i18n.Text("composerSendModeQueueDesc", nil),
+				Label:       sendModeLabelFor(locale, SendModeQueue),
+				Description: i18n.TextFor(locale, "composerSendModeQueueDesc", nil),
 				Icon:        sendModeIcon(SendModeQueue),
 				Selected:    ui.NewSignal(queueSel),
 			},
 			{
 				ID:          sendModeIDSteer,
-				Label:       sendModeLabel(SendModeSteer),
-				Description: i18n.Text("composerSendModeSteerDesc", nil),
+				Label:       sendModeLabelFor(locale, SendModeSteer),
+				Description: i18n.TextFor(locale, "composerSendModeSteerDesc", nil),
 				Icon:        sendModeIcon(SendModeSteer),
 				Selected:    ui.NewSignal(steerSel),
 			},
 			{
 				ID:          sendModeIDInterrupt,
-				Label:       sendModeLabel(SendModeInterrupt),
-				Description: i18n.Text("composerSendModeInterruptDesc", nil),
+				Label:       sendModeLabelFor(locale, SendModeInterrupt),
+				Description: i18n.TextFor(locale, "composerSendModeInterruptDesc", nil),
 				Icon:        sendModeIcon(SendModeInterrupt),
 				Selected:    ui.NewSignal(interruptSel),
 			},
 		},
 	}}
 
-	activeLabel := sendModeLabel(mode)
+	activeLabel := sendModeLabelFor(locale, mode)
+	open := popupFlag(&state.tray.sendMenuOpen)
 
-	trigger := menu.DropdownMenu(popupFlag(&state.tray.sendMenuOpen), groups, menu.Options{
+	trigger := menu.DropdownMenu(open, groups, menu.Options{
 		Label:     prop.Str(activeLabel),
 		Placement: menu.AboveEnd,
 		Width:     256,
@@ -455,13 +461,17 @@ func renderSendModeMenu(state *State, o resolvedOptions, tok theme.Tokens, mode 
 			}
 		},
 	}).Disabled(o.disabled || o.readOnly)
-	oledControl(tok, trigger, false, state.tray.sendMenuOpen)
-	trigger.Style(s.FontSize(tok.Typography.Caption))
-	if !state.tray.sendMenuOpen {
-		trigger.Style(s.TextColor(tok.Text.Muted))
-	}
+	bindOLEDFocus(tokens, trigger)
+	trigger.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		isOpen := open.Get()
+		if isOpen {
+			return s.Of(s.FontSize(tok.Typography.Caption), tok.CompactControlStyle(false, true))
+		}
+		return s.Of(s.FontSize(tok.Typography.Caption), tok.CompactControlStyle(false, false), s.TextColor(tok.Text.Muted))
+	}))
 	if !narrow {
-		trigger.Tooltip(i18n.Text("composerSendModeLabel", nil) + ": " + activeLabel)
+		trigger.Tooltip(i18n.TextFor(locale, "composerSendModeLabel", nil) + ": " + activeLabel)
 	}
 }
 
@@ -539,22 +549,42 @@ func (b *composerBinding) captureSend() func() bool {
 		return st.Text == text && st.ed.draftRevision == version && st.SendMode == mode &&
 			st.PlanMode == plan && readers.PeekBool(b.o.HasAttachments) == hasFiles &&
 			readers.PeekBool(b.o.Attachments.Enabled) == enabled && files.Version() == fileRev &&
-			slices.Equal(pastes, st.att.pastedSnippets) && slices.EqualFunc(cards, st.IncludedDraftAttachments(), sameCard) &&
+			samePastedSnippets(pastes, st.att.pastedSnippets) && sameDraftCards(cards, st.IncludedDraftAttachments()) &&
 			readStatus(b.o.Status) == status && (current == nil || current())
 	}
 }
 
-func sameCard(a, b QueuedAttachment) bool {
-	return a.ID == b.ID && a.Kind == b.Kind && a.Name == b.Name && a.Subtitle == b.Subtitle
+func samePastedSnippets(a, b []PastedSnippet) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func sameDraftCards(a, b []QueuedAttachment) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID || a[i].Kind != b[i].Kind || a[i].Name != b[i].Name || a[i].Subtitle != b[i].Subtitle {
+			return false
+		}
+	}
+	return true
 }
 
 func queueHintStyle(tok *theme.Tokens) s.Attr {
 	return s.Of(tok.Typography.Attr(theme.TextCaption), s.LetterSpacing(0))
 }
 
-func (b *composerBinding) sendFace() *ui.Memo[*sendFace] {
+func (b *composerBinding) sendFace() ui.Reader[*sendFace] {
 	c := ui.Current()
-	return ui.NewMemoFunc(func() *sendFace {
+	return readers.MemoFunc(func() *sendFace {
 		f := b.frame.Get()
 		if f.checkout {
 			return &sendFace{}
@@ -584,7 +614,7 @@ func (b *composerBinding) sendFace() *ui.Memo[*sendFace] {
 
 // The slot stays in place even when Save replaces Send during checkout.
 // The action button owns the spoken label.
-func (b *composerBinding) queueHint(width *ui.Memo[float32], face *ui.Memo[*sendFace]) {
+func (b *composerBinding) queueHint(width *ui.Memo[float32], face ui.Reader[*sendFace]) {
 	ui.Show(func() bool { return !b.narrow.Get() }, func() {
 		ui.Text(func() string {
 			if v := face.Get(); v.queued && v.mode == SendModeQueue {
@@ -598,7 +628,7 @@ func (b *composerBinding) queueHint(width *ui.Memo[float32], face *ui.Memo[*send
 	})
 }
 
-func (b *composerBinding) send(face *ui.Memo[*sendFace]) {
+func (b *composerBinding) send(face ui.Reader[*sendFace]) {
 	c := ui.Current()
 	reducedMemo := ui.NewMemo(func() bool { return b.frame.Get().reduced })
 	theme.WithReducedMotion(reducedMemo, func() {
@@ -630,36 +660,57 @@ func (b *composerBinding) send(face *ui.Memo[*sendFace]) {
 					}
 				},
 			}).Disabled(func() bool { return face.Get().disabled })
-			btn.Tooltip(func() string {
+			type sendTipSnap struct {
+				tip       string
+				locale    string
+				status    sendbutton.Status
+				sendLabel string
+			}
+			tipMemo := readers.MemoFunc(func() sendTipSnap {
 				v := face.Get()
 				frame := b.frame.Get()
+				loc := i18n.ResolveLocaleIn(c)
+				snap := sendTipSnap{locale: loc, status: v.status, sendLabel: v.sendLabel}
 				if frame.preparing {
-					return ""
+					return snap
 				}
 				switch v.status {
 				case sendbutton.Streaming:
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "sendButtonStop", nil)
+					snap.tip = i18n.TextFor(loc, "sendButtonStop", nil)
+					return snap
 				case sendbutton.Submitting:
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "sendButtonSubmitting", nil)
+					snap.tip = i18n.TextFor(loc, "sendButtonSubmitting", nil)
+					return snap
 				}
 				label := v.sendLabel
 				if label == "" {
-					label = i18n.TextFor(i18n.ResolveLocaleIn(c), "sendButtonSend", nil)
+					label = i18n.TextFor(loc, "sendButtonSend", nil)
 				}
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerSendTooltipShortcut", map[string]any{"label": label, "shortcut": submitShortcutHint(frame.o.SubmitShortcut)})
-			})
+				snap.tip = i18n.TextFor(loc, "composerSendTooltipShortcut", map[string]any{"label": label, "shortcut": submitShortcutHint(frame.o.SubmitShortcut)})
+				return snap
+			}, func(a, b sendTipSnap) bool { return a == b })
+			btn.Tooltip(tipMemo.Peek().tip)
+			readers.WatchFunc(tipMemo.Get, func(snap, _ sendTipSnap) {
+				if btn.Valid() {
+					btn.Tooltip(snap.tip)
+				}
+			}, func(a, b sendTipSnap) bool { return a == b })
 		})
 	}).Style(s.NoShrink(true))
 }
 
 func sendModeLabel(mode SendMode) string {
+	return sendModeLabelFor(i18n.ResolveLocale(), mode)
+}
+
+func sendModeLabelFor(locale string, mode SendMode) string {
 	switch normalizeSendMode(mode) {
 	case SendModeSteer:
-		return i18n.Text("composerSendModeSteer", nil)
+		return i18n.TextFor(locale, "composerSendModeSteer", nil)
 	case SendModeInterrupt:
-		return i18n.Text("composerSendModeInterrupt", nil)
+		return i18n.TextFor(locale, "composerSendModeInterrupt", nil)
 	default:
-		return i18n.Text("composerSendModeQueue", nil)
+		return i18n.TextFor(locale, "composerSendModeQueue", nil)
 	}
 }
 

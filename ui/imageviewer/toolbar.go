@@ -131,7 +131,7 @@ func (vc *viewerController) bindModalKeys(panel ui.Element) {
 	// Observe competing pointer cancellation/secondary presses across modal
 	// controls (clearing any active stage drag cleanly) and physical numpad
 	// shortcuts when focus is on the stage, panel, or built-in toolbar controls.
-	panel.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(panel, func(ev ui.InputEvent) {
 		if !vc.alive {
 			return
 		}

@@ -237,7 +237,7 @@ func TestTrackGeomCacheLinearScalingAndReorder(t *testing.T) {
 		for i := range n {
 			x := float32(0.375) + trackW*proj.prefixPct[i]/100
 			w := trackW * proj.layouts[i].WidthPercent / 100
-			cache.resolve(proj, i, metercore.Rect{X: x, Y: 0, W: w, H: 8}, trackW, 1, 1.5)
+			cache.resolve(proj, i, metercore.Rect{X: x, Y: 0, W: w, H: 8}, trackW, 1, 1.5, false)
 		}
 		if cache.stepCount != n {
 			t.Fatalf("N=%d: expected linear stepCount=%d, got %d", n, n, cache.stepCount)
@@ -251,7 +251,7 @@ func TestTrackGeomCacheLinearScalingAndReorder(t *testing.T) {
 	for i := 500; i < 1000; i++ {
 		x := float32(0.375) + trackW*proj.prefixPct[i]/100
 		w := trackW * proj.layouts[i].WidthPercent / 100
-		offCache.resolve(proj, i, metercore.Rect{X: x, Y: 0, W: w, H: 8}, trackW, 1, 2)
+		offCache.resolve(proj, i, metercore.Rect{X: x, Y: 0, W: w, H: 8}, trackW, 1, 2, false)
 	}
 	if offCache.stepCount != 1000 {
 		t.Fatalf("offscreen prefix: expected total stepCount=1000, got %d", offCache.stepCount)
@@ -265,7 +265,7 @@ func TestTrackGeomCacheLinearScalingAndReorder(t *testing.T) {
 		for i := range 4 {
 			x := float32(0.375) + 200*p1.prefixPct[i]/100
 			w := 200 * p1.layouts[i].WidthPercent / 100
-			reorderCache.resolve(p1, i, metercore.Rect{X: x, Y: 0, W: w, H: 8}, 200, 1, scale)
+			reorderCache.resolve(p1, i, metercore.Rect{X: x, Y: 0, W: w, H: 8}, 200, 1, scale, false)
 		}
 		// Now resolve reordered p2 with same length=4: must match fresh cache bit-for-bit!
 		var fresh trackGeomCache
@@ -273,8 +273,8 @@ func TestTrackGeomCacheLinearScalingAndReorder(t *testing.T) {
 			x := float32(0.375) + 200*p2.prefixPct[i]/100
 			w := 200 * p2.layouts[i].WidthPercent / 100
 			rect := metercore.Rect{X: x, Y: 0, W: w, H: 8}
-			gotBox, gotVis := reorderCache.resolve(p2, i, rect, 200, 1, scale)
-			wantBox, wantVis := fresh.resolve(p2, i, rect, 200, 1, scale)
+			gotBox, gotVis := reorderCache.resolve(p2, i, rect, 200, 1, scale, false)
+			wantBox, wantVis := fresh.resolve(p2, i, rect, 200, 1, scale, false)
 			if gotBox != wantBox || gotVis != wantVis {
 				t.Fatalf("scale=%v idx=%d: reorder cache reused stale rect: got=(%v,%v) want=(%v,%v)",
 					scale, i, gotBox, gotVis, wantBox, wantVis)

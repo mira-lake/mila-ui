@@ -106,7 +106,7 @@ func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
 		s.Width(width.Get),
 		s.Height(func() float32 { return metrics.Get().height }),
 	)
-	panel.ObserveInput(func(_ ui.InputEvent) {
+	mount.ObserveInput(panel, func(_ ui.InputEvent) {
 		// The popup is a separate tree. Retire before its editor or buttons
 		// see an event dispatched after the anchor became unavailable.
 		p.act()

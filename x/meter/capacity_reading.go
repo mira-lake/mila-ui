@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -72,12 +73,12 @@ func mountCapacityReading(readValue, readCapacity func() float64, o CapacityRead
 	if compact {
 		fontSizeAttr = paintutil.CaptionSize(tokens)
 	}
-	readingMemo := ui.NewMemo(func() resolvedReading {
+	readingMemo := readers.MemoFunc(func() resolvedReading {
 		return resolveReading(
 			readValue(), readCapacity(), prop.ReadBool(o.Bar.Unknown),
 			prop.ReadText(o.ValueText), prop.ReadText(o.ValueLabel), nil,
 		)
-	})
+	}, func(a, b resolvedReading) bool { return a == b })
 
 	barOpts := readingBarOptions(o.Bar, o.Label, readingMemo)
 

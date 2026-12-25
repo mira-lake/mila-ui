@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -212,11 +213,15 @@ func mountNavRailItems(readItems func() []NavRailItem, activeID prop.Text, railD
 		items := readItems()
 		keys := make([]string, len(items))
 		byKey := make(map[string]NavRailItem, len(items))
+		seen := make(keyutil.Occurrences, len(items))
 		for i := range items {
 			it := items[i]
-			k := "item-id-" + it.ID
+			var k string
 			if it.ID == "" {
 				k = "item-anon-" + strconv.Itoa(i)
+			} else {
+				occ := seen.Next(it.ID)
+				k = "item-id-" + strconv.Itoa(occ.Index) + ":" + occ.ID
 			}
 			keys[i] = k
 			byKey[k] = it

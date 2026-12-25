@@ -555,18 +555,20 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 					return
 				}
 				item := m.keys.item(key)
-				ui.Row().Style(
+				trailing := ui.Row().Style(
 					s.MinWidth(0), s.NoShrink(true),
 					s.Align(s.Center), s.Justify(s.End),
 					s.Width(trailingW),
-				).ObserveInput(func(ev ui.InputEvent) {
+				)
+				mount.ObserveInput(trailing, func(ev ui.InputEvent) {
 					if ev.Button == 0 && ev.Kind == ui.InputPointerDown {
 						innerDownSeq = rt.pointerDownSeq
 						if bm := rt.boundModel; bm != nil {
 							bm.dirPress = nil
 						}
 					}
-				}).OnKey(func(k ui.KeyEvent) bool {
+				})
+				trailing.OnKey(func(k ui.KeyEvent) bool {
 					// Swallow tree navigation/command keys not consumed by the focused
 					// trailing child control so they never bubble into ui.TreeBase.
 					return isFileTreeBlockedChildKey(k)

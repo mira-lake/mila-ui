@@ -56,8 +56,7 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 	disSentinel := paintutil.DisabledProbe(root)
 	ui.OnCleanup(func() { disSentinel = ui.Element{} })
 	disabledNow := func() bool {
-		ui.Flush()
-		return !root.Valid() || paintutil.DisabledNow(root, disSentinel)
+		return mount.DisabledSync(root, disSentinel)
 	}
 
 	rtlReader := mount.WatchRTL(c, root)
@@ -83,7 +82,9 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 	dictMemo := ui.NewMemoFunc(func() *rollupDict {
 		value := dicts.get(c, readStatuses())
 		return &value
-	}, nil)
+	}, func(a, b *rollupDict) bool {
+		return a != nil && b != nil && a.gen == b.gen
+	})
 
 	tableMemo := ui.NewMemoFunc(func() *machineTable {
 		value := buildMachineTable(readMachines())
@@ -98,7 +99,7 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 		}
 		value := summarizeWithDict(machines, dict, !o.HideLegend)
 		return &value
-	}, nil)
+	}, sameSummary)
 
 	padH := theme.SpaceGroup
 	if o.Flat {
@@ -126,6 +127,7 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 		if ev.Key != ui.KeyEscape || ev.Mods != 0 || c.FocusTakesText() {
 			return false
 		}
+		ui.Flush()
 		if !availableMemo.Peek() || disabledNow() {
 			return false
 		}

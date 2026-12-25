@@ -107,31 +107,115 @@ table.Table(items.Get, func(row ModelRow) string { return row.ID }, columns, fun
 			EntranceKey: model.EntranceKey.Get,
 		})
 	case "cost":
-		cell := ui.Row().Style(style.Width(style.Fill), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
+		c := ui.Current()
+		cell := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
 		valid := validMetric(row.CostUSD, row.CostKnown)
 		p := table.ValueBarEntranceProgress(cell, table.ValueBarEntranceOptions{
 			RowIndex:    positions.Peek()[row.ID],
 			EntranceKey: model.EntranceKey.Get,
 			Static:      !valid || row.CostUSD <= 0,
 		})
-		if !valid {
-			cell.Children(func() { ui.Text("—").Style(style.TextColor(style.Palette.TextMuted)) })
+		if !valid || row.CostUSD == 0 {
+			cell.Children(func() {
+				if valid {
+					ui.Text("$0.00").Style(style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }), style.SingleLine(true))
+				} else {
+					ui.Text("—").Style(style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tok.Get().Text.Muted }), style.SingleLine(true))
+				}
+			})
 			return
 		}
 		cell.Label(fmt.Sprintf("$%.2f", row.CostUSD))
-		rtl := ui.NewMemo(func() bool { return ui.Current().Direction() == ui.RightToLeft })
-		ui.Watch(p.Get, func(_, _ float32) { cell.Repaint() })
-		cell.Draw(func(painter *ui.Painter, r ui.Rect) {
-			text := fmt.Sprintf("$%.2f", row.CostUSD*float64(p.Peek()))
-			palette := theme.TokensPtrFor(painter.Theme())
-			attrs := style.Of(style.FontFeatures("tnum"), style.FontSize(palette.Typography.Body), style.SingleLine(true))
-			shape := painter.ShapeText(text, attrs, r.W)
-			x := r.X + r.W - shape.Width
-			if rtl.Peek() {
-				x = r.X
-				shape = ui.ShapeRichTextWith([]ui.Span{{Text: text}}, attrs, ui.TextShape{Width: r.W, RTL: true})
+		dir := ui.NewMemo(func() ui.Direction {
+			d := c.Direction()
+			if cell.Valid() {
+				cell.Children(func() { d = ui.Untrack(c.Direction) })
 			}
-			painter.Text(shape, x, r.Y+(r.H-shape.Height)/2, palette.Text.Secondary)
+			return d
+		})
+		type costShapeKey struct {
+			text    string
+			font    string
+			size    float32
+			locale  string
+			textGen uint64
+		}
+		type costState struct {
+			shape costShapeKey
+			color style.Color
+			rtl   bool
+		}
+		var (
+			shapedKey costShapeKey
+			layout    *ui.TextLayout
+			color     style.Color
+			isRTL     bool
+			ready     bool
+		)
+		ui.OnCleanup(func() {
+			layout = nil
+		})
+		ui.Watch(func() costState {
+			t := tok.Get()
+			font := ""
+			if t.Native != nil {
+				font = t.Native.Font
+			}
+			locale := c.Locale()
+			var textGen uint64
+			if sys := c.TextSystem(); sys != nil {
+				textGen = sys.Generation()
+			}
+			col := t.Text.Secondary
+			if t.Native != nil && col.Themed() {
+				col = t.Native.Resolve(col)
+			}
+			return costState{
+				shape: costShapeKey{
+					text:    fmt.Sprintf("$%.2f", row.CostUSD*float64(p.Get())),
+					font:    font,
+					size:    t.Typography.Body,
+					locale:  locale,
+					textGen: textGen,
+				},
+				color: col,
+				rtl:   dir.Get() == ui.RightToLeft,
+			}
+		}, func(next, _ costState) {
+			if layout == nil || shapedKey != next.shape {
+				attrs := style.Of(style.FontFeatures("tnum"), style.FontSize(next.shape.size), style.SingleLine(true))
+				if next.shape.font != "" {
+					attrs = style.Of(style.Font(next.shape.font), attrs)
+				}
+				layout = c.ShapeText(next.shape.text, attrs, 0)
+				shapedKey = next.shape
+			}
+			color = next.color
+			isRTL = next.rtl
+			if !ready {
+				ready = true
+				return
+			}
+			if cell.Valid() {
+				cell.Repaint()
+			}
+		})
+		cell.Draw(func(painter *ui.Painter, r ui.Rect) {
+			if layout == nil || r.W <= 0 || r.H <= 0 {
+				return
+			}
+			x := r.X + max(float32(0), r.W-layout.Width)
+			if isRTL {
+				x = r.X
+			}
+			y := r.Y + (r.H-layout.Height)/2
+			if layout.Width > r.W {
+				painter.Clip(r, 0, func() {
+					painter.Text(layout, x, y, color)
+				})
+				return
+			}
+			painter.Text(layout, x, y, color)
 		})
 	}
 }, table.Options{
@@ -811,86 +895,6 @@ ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight)).Children
 		)
 	}
 })`, "examples/textdiff/textdiff.go", true
-	case "TextMotion-01":
-		return `// Pass the replay counter signal getter as the key.
-motion.BlurOutUp("Calm motion, anchored in clarity", motion.BlurOutUpOptions{
-	Key:  func() any { return model.ReplayCount.Get() },
-	Mode: motion.BlurOutUpStaggered,
-}).Style(style.FontSize(22), style.FontWeight(600), style.TextColor(style.Palette.Text))
-
-// Busy status shimmer across English and short CJK phrases.
-motion.TextShimmer("Thinking…", motion.TextShimmerOptions{
-	Active:         model.Busy.Get,
-	Period:         motion.ShimmerPeriodDefault,
-	BaseColor:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
-	HighlightColor: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
-	FontSize:       14,
-	SingleLine:     true,
-}).Role(ui.RoleStatus).Busy(model.Busy)
-
-// Bind model.StatusLabel to the current status signal.
-motion.TextSwap(model.StatusLabel, motion.TextSwapOptions{
-	Direction: motion.TextSwapUp,
-	Color:     func() style.Color { return style.Palette.Text },
-}).Style(style.FontSize(13))
-
-// Use model.Count.Set(next) to roll from the displayed value in either direction.
-motion.NumericText(
-	func() string { return strconv.Itoa(model.Count.Get()) },
-	func() float64 { return float64(model.Count.Get()) },
-	motion.NumericOptions{Tempo: motion.NumericMetric},
-).Style(style.FontSize(24), style.FontWeight(600))`, "examples/motion/motion.go", true
-	case "ThreadInfo-01":
-		return `// Retain state.Overview per panel and publish host snapshots through data.
-threadpanel.Overview(&state.Overview, data, threadpanel.OverviewOptions{
-	FitViewport:     true,
-	OnOpenSession:   openSession,
-	OnOpenGit:       openGitPanel,
-	OnOpenChanges:   openChangesPanel,
-	OnOpenArtifacts: openArtifactsPanel,
-}).Key("thread-overview").Style(style.MaxWidth(420))`, "examples/threadinfo/threadinfo.go", true
-	case "ThreadInfo-02":
-		return `// Retain state.Git per panel and call Reset on cleanup.
-ui.OnCleanup(state.Git.Reset)
-threadpanel.GitPanel(&state.Git, data, threadpanel.GitOptions{
-	Width:        360,
-	OnSelectBase: selectBase,
-	ValidateCommitMessage: func(message string) string {
-		if strings.TrimSpace(message) == "" {
-			return "Enter a commit message first"
-		}
-		return ""
-	},
-	OnPrimaryAction:         runGitAction,
-	OnSecondaryAction:       runSecondaryAction,
-	OnGenerateCommitMessage: generateMessage,
-	OnToggleCommitFile:      toggleCommitFile,
-	OnMenuAction:            runMenuAction,
-	OnOpenChanges:           openChangesPanel,
-	OnSelectCommit:          selectCommit,
-	OnOpenCommitFile:        openCommitFile,
-	OnOpenCommitDiff:        openCommitDiff,
-}).Key("thread-git").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
-	case "ThreadInfo-03":
-		return `// Retain state.Changes per panel and publish revision-stamped snapshots through data.
-threadpanel.ChangesPanel(&state.Changes, data, threadpanel.ChangesOptions{
-	Width:             360,
-	Prefs:             &prefs.Changes,
-	OnPrefsChange:     saveChangesPrefs,
-	OnScopeChange:     setScope,
-	OnSelectFile:      selectFile,
-	OnStageFile:       stageFile,
-	OnUnstageFile:     unstageFile,
-	OnRevertFile:      confirmRevert,
-	OnViewedChange:    markViewed,
-	OnAttachToChat:    attachSelection,
-	OnAddNote:         addNote,
-	OnSendNoteNow:     sendNote,
-	OnDeleteNote:      deleteNote,
-	OnSendNotes:       sendNotesToChat,
-	OnOpenInWorkspace: openFile,
-	OnOpenExternal:    revealFile,
-}).Key("thread-changes").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
 	}
 	return "", "", false
 }
