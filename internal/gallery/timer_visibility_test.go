@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,7 +82,19 @@ func TestTimerLocaleSwitchKeepsMountedControls(t *testing.T) {
 					name, caption = timerCopy(locale, "RemainingLabel"), timerCopy(locale, "Remaining")
 				}
 				a, ok := tt.AccessByRole(ui.RoleTimer, name)
-				if !ok || a.Description != state || !tt.HasExactText(a.Value) || !tt.HasExactText(caption) || !tt.Focused(action) {
+				wantDigits := a.Value
+				if index == 6 {
+					suffix := " 秒"
+					if locale == "en" {
+						suffix = " seconds"
+					}
+					var trimmed bool
+					wantDigits, trimmed = strings.CutSuffix(a.Value, suffix)
+					if !trimmed {
+						t.Fatalf("%s: Decimal timer value %q missing localized unit suffix %q", locale, a.Value, suffix)
+					}
+				}
+				if !ok || a.Description != state || !tt.HasExactText(wantDigits) || !tt.HasExactText(caption) || !tt.Focused(action) {
 					t.Fatalf("%s: timer=%+v, want %q, %q, %q and focus on %q", locale, a, name, caption, state, action)
 				}
 				assertTimerReadingCurrent(t, tt, index, d, now())

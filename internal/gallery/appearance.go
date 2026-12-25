@@ -210,6 +210,7 @@ func (s *State) setTooltipDelay(d time.Duration) {
 		native.TooltipDelay = d
 		next.Theme = &native
 		s.adoptPreview(&next)
+		return
 	}
 	s.settingsChanged()
 }
@@ -240,7 +241,6 @@ func (s *State) resetAllAppearanceSettings() {
 	s.moduleAppearanceSettings.ResetDrafts()
 	s.drawerAppearanceSettings.ResetDrafts()
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-	s.settingsChanged()
 }
 
 func (s *State) appearanceSegments(width float32) {
@@ -273,7 +273,7 @@ func (s *State) appearanceSegments(width float32) {
 	}
 	ui.DynamicOn(compact.Get, func(iconOnly bool) {
 		segmented.Segmented(selected, choices, segmented.Options{
-			Label: settingsLabel("shellAppearance"), Size: button.Small, IconOnly: iconOnly,
+			Label: browserLabel("shellAppearance"), Size: button.Small, IconOnly: iconOnly,
 			OnChange: func(id string) { s.selectAppearance(theme.AppearanceMode(id)) },
 		}).Key("showcase-theme").Style(style.NoShrink(true))
 	})
@@ -312,7 +312,7 @@ func (s *State) appearanceSettingsButton() {
 		}
 		return button.Quiet
 	}, func(variant button.Variant) {
-		btn := button.IconButton(settingsLabel("shellAppearanceSettings"), icons.SlidersHorizontal(), button.Style{
+		btn := button.IconButton(browserLabel("shellAppearanceSettings"), icons.SlidersHorizontal(), button.Style{
 			Variant: variant,
 			Size:    button.Small,
 		}).Key("browser-appearance-settings").Style(style.Width(28), style.Height(28), style.NoShrink(true)).Selected(s.drawerOpen)

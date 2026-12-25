@@ -350,6 +350,7 @@ func renderGitBranchBadge(h *binding, readBranch func() string, active, disabled
 
 func renderFavoriteButton(h *binding, curItem func() rankedItem, peekItem func() (rankedItem, bool), act rowActions) ui.Element {
 	c := h.c
+	tokens := h.gate.tokens
 	fav := ui.NewMemo(func() bool { return curItem().Favorite })
 	tip := func() string {
 		if fav.Get() {
@@ -362,7 +363,15 @@ func renderFavoriteButton(h *binding, curItem func() rankedItem, peekItem func()
 	}
 	btn := button.IconButton(label, icons.Star(), button.Style{
 		Variant: button.Quiet, Size: button.Compact, Selected: fav.Get, NoTabStop: true,
-	}).AccessSelected(fav).Tooltip(tip).KeepFocus()
+	}).AccessSelected(fav).Tooltip(tip).KeepFocus().Style(
+		s.Background(s.Transparent),
+		s.Dynamic(func() s.Attr {
+			if fav.Get() {
+				return s.TextColor(tokens.Get().Accent.Amber.Text)
+			}
+			return s.Attr{}
+		}),
+	)
 	h.click(btn, func() {
 		if act.available != nil && !act.available() {
 			return

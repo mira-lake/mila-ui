@@ -3,6 +3,7 @@ package overlay
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -98,7 +99,7 @@ func MountModalHost(
 			}
 			return true
 		}
-		back.ObserveInput(func(ui.InputEvent) { live() })
+		mount.ObserveInput(back, func(ui.InputEvent) { live() })
 		if build != nil {
 			build(back, panel, live)
 		}

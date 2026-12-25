@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -146,28 +145,9 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 	c := ui.Current()
 	d.ensure()
 	if index < 5 {
-		tok := theme.TokensOf()
 		samples := timerSamples(index)
 		renderSample := func(sample timerSample) {
 			dur := sample.duration
-			if sample.format == timer.Decimal && sample.status < timer.Unknown {
-				ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceMicro)).Children(func() {
-					timer.Timer(func() time.Duration { return dur }, sample.options()).Disabled(d.Disabled.Get)
-					ui.Text("s").Style(
-						paintutil.CaptionSize(tok),
-						style.SingleLine(true),
-						style.NoShrink(true),
-						style.Dynamic(func() style.Attr {
-							t := tok.Get()
-							return style.Of(
-								style.TextColor(t.Text.Tertiary),
-								style.Disabled(style.TextColor(t.Disabled.Text)),
-							)
-						}),
-					).Disabled(d.Disabled.Get).DimDisabled(false)
-				})
-				return
-			}
 			timer.Timer(func() time.Duration { return dur }, sample.options()).Disabled(d.Disabled.Get)
 		}
 		if index == 4 && !compact {

@@ -275,3 +275,65 @@ func TestAnnotationSubmissionHistory(t *testing.T) {
 		})
 	}
 }
+
+func TestAnnotation03SubmissionReceiptVisibleNearSubmitOnDesktop(t *testing.T) {
+	for _, tc := range []struct{ locale, submit, remove string }{
+		{"en", "Submit feedback", "Remove annotation"},
+		{"zh-Hans", "提交意见", "移除批注"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/TextAnnotation-03")
+			tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			// Remove the second note so one note remains, matching the desktop viewport flow.
+			for _, node := range slices.Backward(tt.AccessAll()) {
+				if node.Role == ui.RoleButton && node.Name == tc.remove && !node.Offscreen {
+					tt.ClickAt(node.Bounds.Center())
+					break
+				}
+			}
+			submitBtn := validationTarget(t, tt, ui.RoleButton, tc.submit)
+			tt.ClickAt(submitBtn.Bounds.Center())
+
+			want := galleryText(tc.locale, "annotationCollected", map[string]any{"count": 1})
+			status, ok := tt.AccessByRole(ui.RoleStatus, want)
+			if !ok || status.Offscreen || status.Bounds.Y+status.Bounds.H > 900 {
+				t.Fatalf("%s: submission receipt should be visible on the first 900px screen near Submit (%+v), got ok=%t status=%+v",
+					tc.locale, submitBtn.Bounds, ok, status)
+			}
+			if status.Bounds.Y < submitBtn.Bounds.Y || status.Bounds.Y-(submitBtn.Bounds.Y+submitBtn.Bounds.H) > 48 {
+				t.Fatalf("%s: submission receipt (%+v) is not placed near Submit button (%+v)", tc.locale, status.Bounds, submitBtn.Bounds)
+			}
+		})
+	}
+}
+
+func TestAnnotationNon03OmitsReservedSubmissionReceiptSpace(t *testing.T) {
+	measureGap := func(code string) (gap float32) {
+		t.Helper()
+		s := New()
+		t.Cleanup(s.Close)
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/" + code)
+		tt := newGalleryTester(t, s.View, 1440, 1400, reducedMotionTesterOptions)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		submit := validationTarget(t, tt, ui.RoleButton, "Submit feedback")
+		reset := validationTarget(t, tt, ui.RoleButton, "Reset this example")
+		return reset.Bounds.Y - (submit.Bounds.Y + submit.Bounds.H)
+	}
+
+	gap03 := measureGap("TextAnnotation-03")
+	for _, code := range []string{"TextAnnotation-01", "TextAnnotation-04"} {
+		gapOther := measureGap(code)
+		if gap03-gapOther < 16 {
+			t.Fatalf("%s should not reserve submission-receipt vertical space before submission: gapOther=%.1f gap03=%.1f", code, gapOther, gap03)
+		}
+	}
+}

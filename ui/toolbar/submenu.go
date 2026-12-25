@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
@@ -400,7 +401,7 @@ func buildInlinePopup(
 					return s.Of(s.Width(clampedW), s.MinWidth(minW), s.MaxWidth(clampedW))
 				}))
 			}
-			panel.ObserveInput(func(ev ui.InputEvent) {
+			mount.ObserveInput(panel, func(ev ui.InputEvent) {
 				if !alive {
 					return
 				}

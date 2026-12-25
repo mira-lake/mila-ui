@@ -222,7 +222,7 @@ func bindTreeActivation(el ui.Element, syncRev func() uint64, disabled func() bo
 		seq            uint64
 		enabledRelease bool
 	)
-	el.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(el, func(ev ui.InputEvent) {
 		if ev.Button == 0 && ev.Kind == ui.InputPointerUp && !ev.Canceled {
 			enabledRelease = true
 		}
@@ -333,10 +333,13 @@ func mountRowCheckbox(
 		checkSig.Get()
 		return st.tree.CanSelect(rowID)
 	})
-	stateSig := ui.NewSignal(readers.UntrackValue(readCheck)).OwnedWrite()
-	ui.Watch(readCheck, func(next, _ ui.CheckState) {
-		if stateSig.Peek() != next {
-			stateSig.Set(next)
+	var initCheck ui.CheckState
+	readers.Untrack(func() { initCheck = readCheck() })
+	stateSig := ui.NewSignal(initCheck).OwnedWrite()
+	readers.WatchInt(func() int { return int(readCheck()) }, func(next, _ int) {
+		st := ui.CheckState(next)
+		if stateSig.Peek() != st {
+			stateSig.Set(st)
 		}
 	})
 	cb := checkbox.TriState(stateSig, checkbox.Options{

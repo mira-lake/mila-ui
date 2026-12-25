@@ -200,17 +200,17 @@ func renderTreeTable(index int, d *treeTableDemo, compact bool) {
 			ui.DynamicOn(func() treeCfg {
 				return treeCfg{chevronOnly: d.ChevronOnly.Get(), locale: c.Locale()}
 			}, func(cfg treeCfg) {
+				name := ui.TableColumn{ID: "name", Title: treeTableCopy(cfg.locale, "Name"), MinWidth: 300, Sortable: true}
+				owner := ui.TableColumn{ID: "owner", Title: treeTableCopy(cfg.locale, "Owner"), Width: 140, MinWidth: 110, Sortable: true}
 				resources := ui.TableColumn{ID: "resources", Title: treeTableCopy(cfg.locale, "Resources"), Width: 110, MinWidth: 90, Align: style.End, Sortable: true}
 				monthly := ui.TableColumn{ID: "monthly", Title: treeTableCopy(cfg.locale, "Monthly"), Width: 130, MinWidth: 110, Align: style.End, Sortable: true}
 				if _, lang, _ := galleryCatalog.Message(cfg.locale, "treeTableResources"); lang == "en" {
-					resources.Width, resources.MinWidth = 168, 140
-					monthly.Width, monthly.MinWidth = 152, 128
+					name.MinWidth = 220
+					owner.Width, owner.MinWidth = 112, 96
+					resources.Width, resources.MinWidth = 164, 144
+					monthly.Width, monthly.MinWidth = 148, 132
 				}
-				columns := []ui.TableColumn{
-					{ID: "name", Title: treeTableCopy(cfg.locale, "Name"), MinWidth: 300, Sortable: true},
-					{ID: "owner", Title: treeTableCopy(cfg.locale, "Owner"), Width: 140, MinWidth: 110, Sortable: true},
-					resources, monthly,
-				}
+				columns := []ui.TableColumn{name, owner, resources, monthly}
 				expandMode := treetable.ExpandOnRowClick
 				if cfg.chevronOnly {
 					expandMode = treetable.ExpandOnChevronOrDoubleClick

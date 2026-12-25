@@ -21,7 +21,7 @@ func (item *railItem) popover() {
 	align := o.AlignBottom
 	horizontal := o.Horizontal
 
-	layout := ui.NewMemoFunc(func() *metercore.PopoverLayout {
+	layout := readers.MemoFunc(func() *metercore.PopoverLayout {
 		v := size.Get()
 		item.face.Size().Get()
 		r.root.Size().Get()
@@ -67,7 +67,7 @@ func (item *railItem) popover() {
 	})
 
 	ui.Show(item.visible.Get, func() {
-		ui.DynamicOn(func() ui.Placement {
+		placeMemo := readers.MemoFunc(func() ui.Placement {
 			l := layout.Get()
 			if !l.UseAnchored {
 				return ui.Placement{}
@@ -78,7 +78,7 @@ func (item *railItem) popover() {
 				place.Align = s.Center
 				return place
 			}
-			if r.c.Direction() == ui.RightToLeft {
+			if r.host.rtl.Get() {
 				place.Side = ui.SideLeft
 			}
 			switch l.Anchor {
@@ -88,22 +88,26 @@ func (item *railItem) popover() {
 				place.Align = s.Center
 			}
 			return place
-		}, func(place ui.Placement) {
-			if place.Side == 0 {
-				// Neither side has room for a readable card. Use the bounded
-				// viewport coordinates, retaining the same trigger ownership.
-				overlay.Owner(overlay.AnchorKey(item.face.ID()), func(_ ui.Element) {
-					panel := ui.Box().Style(s.Attach(s.AnchorTopLeft, s.AnchorTopLeft),
-						s.Dynamic(func() s.Attr {
-							l := layout.Get()
-							return s.Margin(l.AbsTop, 0, 0, l.AbsLeft)
-						}))
-					panel.Children(func() { item.mountPanel(panel, layout, place) })
+		}, func(a, b ui.Placement) bool { return a == b })
+		ui.Dynamic(func() {
+			place := placeMemo.Get()
+			readers.Untrack(func() {
+				if place.Side == 0 {
+					// Neither side has room for a readable card. Use the bounded
+					// viewport coordinates, retaining the same trigger ownership.
+					overlay.Owner(overlay.AnchorKey(item.face.ID()), func(_ ui.Element) {
+						panel := ui.Box().Style(s.Attach(s.AnchorTopLeft, s.AnchorTopLeft),
+							s.Dynamic(func() s.Attr {
+								l := layout.Get()
+								return s.Margin(l.AbsTop, 0, 0, l.AbsLeft)
+							}))
+						panel.Children(func() { item.mountPanel(panel, layout, place) })
+					})
+					return
+				}
+				ui.AttachTo(item.face, place, func(panel ui.Element) {
+					item.mountPanel(panel, layout, place)
 				})
-				return
-			}
-			ui.AttachTo(item.face, place, func(panel ui.Element) {
-				item.mountPanel(panel, layout, place)
 			})
 		})
 	})
@@ -135,6 +139,7 @@ func (item *railItem) mountPanel(panel ui.Element, layout ui.Reader[*metercore.P
 			r.overCard.Set(over)
 		}
 	})
+	mount.MirrorDirection(panel, r.host.dir)
 	readers.WatchBool(func() bool {
 		return panel.Valid() && panel.FocusWithin() && (!panel.Focused() || panel.FocusVisible())
 	}, func(f, _ bool) {

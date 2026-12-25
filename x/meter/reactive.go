@@ -42,7 +42,7 @@ func snapshotReader(read func() ContextSnapshot) func() *ContextSnapshot {
 	if read == nil {
 		return func() *ContextSnapshot { return &zeroContextSnapshot }
 	}
-	m := ui.NewMemoFunc(func() *ContextSnapshot {
+	m := readers.MemoFunc(func() *ContextSnapshot {
 		v := cloneContextSnapshot(read())
 		return &v
 	}, nil)
@@ -346,15 +346,19 @@ func (ic *inspectionController) Reset() {
 
 // Follow the same ordered source for pin removal and the active index.
 func (ic *inspectionController) follow(alive *bool, read func() []metercore.TrackItem, disabled ui.Reader[bool]) *ui.Memo[int] {
-	readers.WatchFunc(read, func(items, _ []metercore.TrackItem) {
+	var nextItems []metercore.TrackItem
+	readers.Watch(func() bool {
+		nextItems = read()
+		return false
+	}, func() {
 		if !*alive || !ic.core.HasPinned() {
 			return
 		}
-		ic.core.Reconcile(items)
+		ic.core.Reconcile(nextItems)
 		if !ic.core.HasPinned() {
 			ic.pinnedGen.Set(ic.pinnedGen.Peek() + 1)
 		}
-	}, nil)
+	})
 	return ui.NewMemo(func() int {
 		return ic.ActiveIndex(read(), disabled.Get())
 	})

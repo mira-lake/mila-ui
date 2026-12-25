@@ -512,6 +512,19 @@ func renderInputExample(id string, d *inputExample) []ui.Element {
 			Choices:     func() []string { return inputProvinces(c.Locale()) },
 		})
 		editor.Disabled(d.Disabled.Get)
+		syncSelectLocale := func(language string) {
+			choice := d.Choice.Peek()
+			if choice == "" || language == "" || language == d.ChoiceLocale {
+				return
+			}
+			prevLocale := d.ChoiceLocale
+			i := max(0, stringIndex(inputProvinces(prevLocale), choice))
+			d.ChoiceLocale = language
+			d.Choice.Set(inputProvinces(language)[i])
+			if d.Value.Peek() == galleryText(prevLocale, "inputAddressInitial") {
+				d.Value.Set(galleryText(language, "inputAddressInitial"))
+			}
+		}
 		if d.Choice.Peek() == "" {
 			// A route can mount before the window publishes its new locale.
 			// Seed once on the original editor, then leave the address to its owner.
@@ -526,15 +539,15 @@ func renderInputExample(id string, d *inputExample) []ui.Element {
 				d.ChoiceLocale = language
 				d.Choice.Set(inputProvinces(language)[0])
 			})
+		} else if lang := ui.Untrack(c.Locale); lang != "" && lang != d.ChoiceLocale {
+			c.Post(func() {
+				if editor.Valid() {
+					syncSelectLocale(ui.Untrack(c.Locale))
+				}
+			})
 		}
 		ui.Watch(c.Locale, func(language, _ string) {
-			choice := d.Choice.Peek()
-			if choice == "" || language == d.ChoiceLocale {
-				return
-			}
-			i := max(0, stringIndex(inputProvinces(d.ChoiceLocale), choice))
-			d.ChoiceLocale = language
-			d.Choice.Set(inputProvinces(language)[i])
+			syncSelectLocale(language)
 		})
 		return []ui.Element{editor.Element}
 	case "action-text", "action-prefix", "loading-icon", "loading-text":

@@ -301,10 +301,26 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 		return s.Color{}
 	}
 
-	counts := ui.NewMemo(func() ringCounts {
+	var curCounts ringCounts
+	var hasCounts bool
+	countsVer := readers.VersionMemo(func() bool {
 		total, completed, inProgress := resolveCounts(readRawTotal(), readRawCompleted(), readRawInProgress())
-		return ringCounts{total: total, completed: completed, inProgress: inProgress}
+		next := ringCounts{total: total, completed: completed, inProgress: inProgress}
+		if !hasCounts || next != curCounts {
+			curCounts = next
+			hasCounts = true
+			return true
+		}
+		return false
 	})
+	readCounts := func() ringCounts {
+		countsVer.Get()
+		return curCounts
+	}
+	peekCounts := func() ringCounts {
+		countsVer.Peek()
+		return curCounts
+	}
 
 	box := ui.Box().Style(
 		s.Width(diameter),
@@ -330,7 +346,7 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 		})
 	}
 
-	initCounts := counts.Peek()
+	initCounts := peekCounts()
 	initGap := segmentGap(initCounts.total, maxSegs, diameter, stroke)
 	var initDone, initEnd float32
 	if initCounts.total > 0 {
@@ -338,12 +354,14 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 		initEnd = float32(float64(initCounts.completed+initCounts.inProgress) / float64(initCounts.total))
 	}
 
+	var initColor s.Color
+	readers.Untrack(func() { initColor = readColor() })
 	st := &ringMotion{
 		total:      initCounts.total,
 		completed:  initCounts.completed,
 		inProgress: initCounts.inProgress,
 		gap:        initGap,
-		color:      readers.UntrackValue(readColor),
+		color:      initColor,
 		lastDone:   initDone,
 		lastEnd:    initEnd,
 	}
@@ -363,7 +381,7 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 	var center centerTheme
 	inView := box.InView(ui.InViewOptions{})
 	if hasCenter {
-		center.override = ui.NewSignal(s.Color{})
+		center.overrideRev = ui.NewSignal[uint64](0)
 		center.post = c.Post
 	}
 	ui.OnCleanup(func() {
@@ -383,7 +401,7 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 			meter := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).Role(ui.RoleMeter)
 			applyLabel(meter)
 			ui.Effect(func() {
-				cnt := counts.Get()
+				cnt := readCounts()
 				locale := i18n.ResolveLocaleIn(c)
 				if !alive || !meter.Valid() || cnt.total <= 0 {
 					return
@@ -397,8 +415,7 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 			applyLabel(grp)
 		}
 		if totalLive {
-			hasTotal := ui.NewMemo(func() bool { return counts.Get().total > 0 })
-			ui.Show(hasTotal, mountMeter, mountGroup)
+			ui.Show(func() bool { return readCounts().total > 0 }, mountMeter, mountGroup)
 		} else if initCounts.total > 0 {
 			mountMeter()
 		} else {
@@ -413,7 +430,7 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 			var num ui.Element
 			if totalLive || completedLive || o.InProgress != nil {
 				num = motion.NumericText(o.Center, func() float64 {
-					return float64(counts.Get().completed)
+					return float64(readCounts().completed)
 				}, numOpts)
 			} else {
 				num = motion.NumericText(o.Center, float64(initCounts.completed), numOpts)
@@ -422,7 +439,7 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 				s.FontSize(fontSize),
 				s.FontWeight(s.Semibold),
 				s.TextColor(func() s.Color {
-					if ink := center.override.Get(); ink.IsSet() {
+					if ink := center.get(); ink.IsSet() {
 						return ink
 					}
 					return tokens.Get().Text.Primary
@@ -473,7 +490,7 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 
 	initialized := false
 	ui.Effect(func() {
-		cnt := counts.Get()
+		cnt := readCounts()
 		col := readColor()
 		isRed := reduced.Get()
 		_ = i18n.ResolveLocaleIn(c)

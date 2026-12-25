@@ -334,6 +334,9 @@ func (st *State) Show(n Notice) string {
 				// the updated text and invoke the latest action/close callbacks.
 				c.AddToast(st.nativeToast(existing, n))
 			} else {
+				if st.vp.shrinking != nil {
+					st.vp.shrinking.Set(false)
+				}
 				say := n.Title
 				if n.Description != "" {
 					say += ". " + n.Description

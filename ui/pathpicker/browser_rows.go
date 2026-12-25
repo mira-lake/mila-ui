@@ -68,13 +68,6 @@ func renderBrowserActions(h *binding, curItem func() rankedItem, peekItem func()
 		fav := ui.NewMemo(func() bool { return curItem().Favorite })
 		star := renderFavoriteButton(h, curItem, peekItem, act).Style(
 			s.Size(button.Small.Height()),
-			s.Background(s.Transparent),
-			s.Dynamic(func() s.Attr {
-				if fav.Get() {
-					return s.TextColor(tokens.Get().Accent.Amber.Text)
-				}
-				return s.Attr{}
-			}),
 		)
 		hide := func() bool { return !fav.Get() && !active.Get() && !hover.Get() }
 		star.Style(s.When(hide, s.Opacity(0))).IgnoreInput(hide).AccessHidden(hide)

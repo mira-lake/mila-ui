@@ -32,7 +32,7 @@ func (vc *viewerController) mountViewerFooter() {
 		title, metadata, sub string
 		isError              bool
 	}
-	footerSnap := ui.NewMemoFunc(func() *footerInfo {
+	footerSnap := readers.MemoFunc(func() *footerInfo {
 		item := vc.currentItem()
 		layout := vc.currentLayout()
 		title, caption, metadata := item.Title, item.Caption, item.Metadata
@@ -55,23 +55,18 @@ func (vc *viewerController) mountViewerFooter() {
 		return &footerInfo{title: title, metadata: metadata, sub: sub, isError: isError}
 	}, func(a, b *footerInfo) bool { return *a == *b })
 
-	hasTopLine := ui.NewMemo(func() bool {
-		f := footerSnap.Get()
-		return f.title != "" || f.metadata != ""
-	})
-	hasTitle := ui.NewMemo(func() bool { return footerSnap.Get().title != "" })
-	hasMetadata := ui.NewMemo(func() bool { return footerSnap.Get().metadata != "" })
-	hasSub := ui.NewMemo(func() bool { return footerSnap.Get().sub != "" })
-
 	pill.Children(func() {
-		ui.Show(hasTopLine, func() {
+		ui.Show(func() bool {
+			f := footerSnap.Get()
+			return f.title != "" || f.metadata != ""
+		}, func() {
 			ui.Row().Style(
 				s.MaxWidth(s.Percent(100)),
 				s.MinWidth(0),
 				s.Gap(8),
 				s.Align(s.Center),
 			).Children(func() {
-				ui.Show(hasTitle, func() {
+				ui.Show(func() bool { return footerSnap.Get().title != "" }, func() {
 					ui.Text(func() string { return footerSnap.Get().title }).Style(
 						paintutil.CaptionSize(vc.tokens),
 						s.FontWeight(s.Semibold),
@@ -81,7 +76,7 @@ func (vc *viewerController) mountViewerFooter() {
 						s.MinWidth(0),
 					)
 				})
-				ui.Show(hasMetadata, func() {
+				ui.Show(func() bool { return footerSnap.Get().metadata != "" }, func() {
 					ui.Text(func() string { return footerSnap.Get().metadata }).Style(
 						s.NoShrink(true),
 						paintutil.CaptionSize(vc.tokens),
@@ -92,7 +87,7 @@ func (vc *viewerController) mountViewerFooter() {
 				})
 			})
 		})
-		ui.Show(hasSub, func() {
+		ui.Show(func() bool { return footerSnap.Get().sub != "" }, func() {
 			ui.Text(func() string { return footerSnap.Get().sub }).Style(
 				paintutil.CaptionSize(vc.tokens),
 				s.TextColor(func() s.Color {

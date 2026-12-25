@@ -2,12 +2,15 @@ package hold
 
 import (
 	"image/color"
+	"runtime"
 	"testing"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/internaltest"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
 func TestPointerHoldDeadlineAndRearm(t *testing.T) {
@@ -196,7 +199,7 @@ func TestUnmountMidHoldCancelsTimerWithoutConfirm(t *testing.T) {
 		t.Fatalf("unmount mid-hold left %d active timers", tt.Timers())
 	}
 	tt.Advance(2 * time.Second)
-	if ch := getCtxHubs(binding.c, false); ch != nil {
+	if ch := lookupWindowHubs(binding.c); ch != nil {
 		t.Fatalf("unmount retained window hub with %d targets", len(ch.byID))
 	}
 	if fired != 0 {
@@ -315,7 +318,9 @@ func TestSharedPanelMultipleHoldItems(t *testing.T) {
 		t.Fatalf("panel received %d Space keys after all hold items unmounted, want 1", panelSpaces)
 	}
 
-	// Remounting a new item on the same panel reuses the hub cleanly.
+	// Remounting a new item on the same panel after GC reuses the hub cleanly.
+	runtime.GC()
+	runtime.Gosched()
 	active.Set(3)
 	show3.Set(true)
 	tt.Frame()
@@ -501,4 +506,204 @@ func TestFirstHoldTracksKeysAcrossEnvironmentChanges(t *testing.T) {
 		t.Fatalf("after release: fired=%d blocked=%v", fired, h.blocked.Peek())
 	}
 	internaltest.AssertClean(t, tt)
+}
+
+func TestHoldComposesWithMountObserveInput(t *testing.T) {
+	t.Run("mount-before-hold", func(t *testing.T) {
+		ui.TakeTurn(t)
+		const duration = time.Second
+		var fired, observed int
+		var binding *Binding
+
+		tt := ui.NewTester(func() {
+			panel := ui.Column().Focusable().Style(s.Width(s.Fill), s.Height(s.Fill))
+			mount.ObserveInput(panel, func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputKeyDown {
+					observed++
+				}
+			})
+			panel.Children(func() {
+				item := ui.ButtonBase().Style(s.Width(80), s.Height(40))
+				binding = Bind(item, Options{
+					KeyboardTarget: panel,
+					Active:         func() bool { return panel.Focused() },
+					Duration:       func() time.Duration { return duration },
+					OnConfirm:      func() { fired++ },
+				})
+			})
+		}, 120, 60)
+		t.Cleanup(func() {
+			internaltest.AssertClean(t, tt)
+			tt.Close()
+		})
+
+		tt.Key(0, ui.KeyTab)
+		observed = 0
+		tt.KeyPress(0, ui.KeySpace)
+		tt.Advance(400 * time.Millisecond)
+		if binding.Start().Peek().IsZero() {
+			t.Fatal("Space did not start the hold")
+		}
+		tt.Key(0, ui.KeyX)
+		tt.Advance(2 * duration)
+		tt.KeyRelease(0, ui.KeySpace)
+		if !binding.Start().Peek().IsZero() || fired != 0 {
+			t.Fatalf("hold was not interrupted: start=%v fired=%d", binding.Start().Peek(), fired)
+		}
+		if observed != 2 {
+			t.Fatalf("mount.ObserveInput on shared KeyboardTarget saw %d keydowns, want 2", observed)
+		}
+	})
+
+	t.Run("hold-before-mount", func(t *testing.T) {
+		ui.TakeTurn(t)
+		const duration = time.Second
+		var fired, observed int
+		var binding *Binding
+
+		tt := ui.NewTester(func() {
+			btn := ui.ButtonBase().Style(s.Width(80), s.Height(40))
+			binding = Bind(btn, Options{
+				Duration:  func() time.Duration { return duration },
+				OnConfirm: func() { fired++ },
+			})
+			mount.ObserveInput(btn, func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputKeyDown {
+					observed++
+				}
+			})
+		}, 120, 60)
+		t.Cleanup(func() {
+			internaltest.AssertClean(t, tt)
+			tt.Close()
+		})
+
+		tt.Key(0, ui.KeyTab)
+		observed = 0
+		tt.KeyPress(0, ui.KeySpace)
+		tt.Advance(400 * time.Millisecond)
+		if binding.Start().Peek().IsZero() {
+			t.Fatal("Space did not start the hold")
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Advance(2 * duration)
+		tt.KeyRelease(0, ui.KeySpace)
+		if !binding.Start().Peek().IsZero() || fired != 0 {
+			t.Fatalf("Escape failed to cancel hold when mount.ObserveInput shared target: start=%v fired=%d", binding.Start().Peek(), fired)
+		}
+		if observed != 2 {
+			t.Fatalf("mount.ObserveInput saw %d keydowns, want 2", observed)
+		}
+	})
+}
+
+func lookupWindowHubs(c *ui.Context) *ctxHubs {
+	if c == nil {
+		return nil
+	}
+	hubsMu.Lock()
+	ch := lookupCtxHubsLocked(weak.Make(c))
+	hubsMu.Unlock()
+	return ch
+}
+
+func contextHubsCount() int {
+	hubsMu.Lock()
+	n := len(contextHubs)
+	hubsMu.Unlock()
+	return n
+}
+
+//go:noinline
+func armCleanupDrain() <-chan struct{} {
+	drained := make(chan struct{})
+	sentinel := new(int)
+	runtime.AddCleanup(sentinel, func(ch chan struct{}) { close(ch) }, drained)
+	return drained
+}
+
+func waitForGC(cond func() bool) bool {
+	if cond() {
+		return true
+	}
+	deadline := time.NewTimer(2 * time.Second)
+	defer deadline.Stop()
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		drained := armCleanupDrain()
+		runtime.GC()
+		runtime.Gosched()
+		if cond() {
+			return true
+		}
+		select {
+		case <-drained:
+			if cond() {
+				return true
+			}
+			runtime.Gosched()
+		case <-tick.C:
+			if cond() {
+				return true
+			}
+		case <-deadline.C:
+			return cond()
+		}
+	}
+}
+
+func TestHoldUnclosedWindowReleasedOnGC(t *testing.T) {
+	ui.TakeTurn(t)
+	before := contextHubsCount()
+	func() {
+		tt := ui.NewTester(func() {
+			b := ui.ButtonBase().Style(s.Width(80), s.Height(40))
+			Bind(b, Options{
+				Duration: func() time.Duration { return time.Second },
+			})
+		}, 120, 60)
+		tt.Frame()
+		if got := contextHubsCount(); got != before+1 {
+			tt.Close()
+			t.Fatalf("active contextHubsCount = %d, want %d", got, before+1)
+		}
+		// Intentionally drop tt without Close() to verify GC release.
+		_ = tt
+	}()
+
+	if !waitForGC(func() bool { return contextHubsCount() == 0 }) {
+		t.Fatalf("contextHubsCount after dropping unclosed window and GC = %d, want 0 (strong reference cycle)", contextHubsCount())
+	}
+}
+
+func TestBindEnvWatchRefreshZeroAllocs(t *testing.T) {
+	ui.TakeTurn(t)
+	disabled := ui.NewSignal(false)
+	reads := 0
+	tt := ui.NewTester(func() {
+		b := ui.ButtonBase().Style(s.Width(80), s.Height(40))
+		Bind(b, Options{
+			Active:   func() bool { reads++; return true },
+			Duration: func() time.Duration { return time.Second },
+			Disabled: disabled,
+		})
+	}, 120, 60)
+	t.Cleanup(func() {
+		internaltest.AssertClean(t, tt)
+		tt.Close()
+	})
+	tt.Frame()
+	before := reads
+	const runs = 50
+	allocs := testing.AllocsPerRun(runs, func() {
+		disabled.Notify()
+		tt.Frame()
+	})
+	if got := reads - before; got != runs+1 {
+		t.Fatalf("hold.Bind env watch evaluated %d times, want %d", got, runs+1)
+	}
+	if allocs != 0 {
+		t.Fatalf("hold.Bind env watch refresh allocated %.0f times per frame, want 0", allocs)
+	}
 }

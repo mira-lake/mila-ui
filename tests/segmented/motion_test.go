@@ -652,3 +652,43 @@ func TestSegmentedMidFlightResizeAndOptionRemovalSettleCleanly(t *testing.T) {
 		}
 	})
 }
+
+func TestThumbMotionRefreshZeroAllocs(t *testing.T) {
+	selected := ui.NewSignal("a")
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
+			segmented.Segmented(selected, []segmented.SegmentOption{
+				{ID: "a", Label: "Day"},
+				{ID: "b", Label: "Week"},
+			}, segmented.Options{Label: prop.Str("Motion")})
+		})
+	}, testkit.WithSize(360, 120))
+	tt.Frame()
+	// Drive live thumb slide animation by switching selection so thumbPose and
+	// thumbState watches actually run on every frame.
+	selected.Set("b")
+	tt.Frame()
+	if !tt.Animating() {
+		t.Fatal("selection change did not start thumb slide animation")
+	}
+	beforeFrames := tt.Stats().Frames
+	var animSteps int
+	allocs := testing.AllocsPerRun(12, func() {
+		if !tt.Animating() {
+			if selected.Peek() == "a" {
+				selected.Set("b")
+			} else {
+				selected.Set("a")
+			}
+			tt.Frame()
+		}
+		tt.Advance(8 * time.Millisecond)
+		animSteps++
+	})
+	if got := tt.Stats().Frames - beforeFrames; got < animSteps {
+		t.Fatalf("expected at least %d animation frames, got %d", animSteps, got)
+	}
+	if allocs != 0 {
+		t.Fatalf("segmented thumb motion refresh allocated %.1f times per step, want 0", allocs)
+	}
+}

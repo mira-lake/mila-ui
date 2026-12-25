@@ -17,7 +17,7 @@ func TestSliderRangeGalleryOverlappingThumb(t *testing.T) {
 	d.High.Set(100)
 	tt := newGalleryTester(t, s.View, 390, 844)
 	label := galleryText("zh-Hans", "sliderRangeLabel")
-	minimum, ok := tt.AccessByRole(ui.RoleSlider, label+" minimum")
+	minimum, ok := tt.AccessByRole(ui.RoleSlider, label+" 最小值")
 	if !ok {
 		t.Fatal("missing minimum thumb")
 	}
@@ -33,7 +33,7 @@ func TestSliderRangeGalleryOverlappingThumb(t *testing.T) {
 	}
 	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.MoveTo(ui.Point{X: x - dx, Y: y})
-	minimum, _ = tt.AccessByRole(ui.RoleSlider, label+" minimum")
+	minimum, _ = tt.AccessByRole(ui.RoleSlider, label+" 最小值")
 	if d.Low.Peek() != 85 || d.High.Peek() != 100 || !tt.HasText("85 – 100") || !minimum.Focused {
 		t.Fatalf("overlap drag did not update and focus the minimum: %g–%g", d.Low.Peek(), d.High.Peek())
 	}
@@ -44,7 +44,7 @@ func TestSliderRangeGalleryOverlappingThumb(t *testing.T) {
 		t.Fatalf("canceled range drag interfered with rest: %g–%g pending=%t", d.Low.Peek(), d.High.Peek(), choiceMotionPending(tt))
 	}
 	tt.Key(0, ui.KeyTab)
-	maximum, _ := tt.AccessByRole(ui.RoleSlider, label+" maximum")
+	maximum, _ := tt.AccessByRole(ui.RoleSlider, label+" 最大值")
 	if !maximum.Focused {
 		t.Fatal("keyboard could not reach the other endpoint")
 	}

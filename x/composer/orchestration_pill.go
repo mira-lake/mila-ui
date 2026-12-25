@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -62,7 +63,6 @@ func (a orchBlockAccess) canReorder() bool {
 }
 
 func renderOrchBlockPill(
-
 	state *State,
 	o resolvedOptions,
 	blk composercore.TurnBlock,
@@ -71,6 +71,7 @@ func renderOrchBlockPill(
 	turnIdx int,
 	pillW float32,
 	tokens ui.Reader[*theme.Tokens],
+	dir ui.Reader[ui.Direction],
 	reduced bool,
 	settle *ui.Animated,
 	replacement bool, scroll ui.Element,
@@ -135,7 +136,7 @@ func renderOrchBlockPill(
 				return false
 			})
 		}
-		bindOrchReorderKeys(pill, state, o.Orchestration, visibleBlocks, blockIdx)
+		bindOrchReorderKeys(pill, state, o.Orchestration, visibleBlocks, blockIdx, dir)
 	}
 	hot := ui.NewSignal(false).OwnedWrite()
 	pill.OnHover(hot.Set)
@@ -143,7 +144,7 @@ func renderOrchBlockPill(
 
 	// Resolve both ends once per palette, outside the animation frames.
 	type pillColors struct{ base, edge, hover, hoverEdge, text s.Color }
-	colors := ui.NewMemoFunc(func() *pillColors {
+	colors := readers.MemoFunc(func() *pillColors {
 		tok := *tokens.Get()
 		// Restrained neutral foundation palette: prefixes (+2, ⚡ /compact) carry
 		// structural meaning without noisy permanent blue/yellow background washes.
@@ -213,8 +214,7 @@ func renderOrchBlockPill(
 	// stays strictly zero-shadow and zero gray elevation fill while remaining
 	// crisp across Light, Dark, OLED, High Contrast, and RTL.
 	if isMerged {
-		rtl := peekDirection(c) == ui.RightToLeft
-		ui.Effect(func() { d.changes.Get(); pill.Repaint() })
+		ui.Effect(func() { d.changes.Get(); dir.Get(); pill.Repaint() })
 		pill.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if !d.lifted || d.pressID != blk.ID {
 				tok := composerTokens(p)
@@ -224,7 +224,7 @@ func renderOrchBlockPill(
 				} else if access.callback && d.lifted && d.mergeTarget == blk.ID {
 					stackEdge = tok.Status.Info.Border
 				}
-				paintOrchMergedStack(p, r, tok.Surface.Base, stackEdge, tok.Radius.Control, tok.Traits.StrokeElevation, rtl)
+				paintOrchMergedStack(p, r, tok.Surface.Base, stackEdge, tok.Radius.Control, tok.Traits.StrokeElevation, dir.Peek() == ui.RightToLeft)
 			}
 		})
 	}
@@ -234,11 +234,10 @@ func renderOrchBlockPill(
 		// Only the content glides. The pill and its native action hit targets
 		// take their new slot immediately, including during rapid deletion.
 
-		rtl := peekDirection(c) == ui.RightToLeft
 		if settle != nil {
 			content.Style(s.Dynamic(func() s.Attr {
 				dx := 6 * settle.Get()
-				if rtl {
+				if dir.Get() == ui.RightToLeft {
 					dx = -dx
 				}
 				return s.Of(s.Pose(s.Transform{X: dx}), s.Opacity(1-.55*settle.Get()))
@@ -246,6 +245,7 @@ func renderOrchBlockPill(
 		}
 		if canAct {
 			ui.Show(hovered, func() {
+				ui.OnCleanup(func() { activeHint.Set(&orchActionHint{}) })
 				tok := *tokens.Peek()
 				tray := ui.Row().
 					Key("actions").
@@ -351,7 +351,7 @@ func renderOrchBlockPill(
 						actionWidth := float32(actionCount)*(orchMicroBtnSize+orchMicroBtnGap) - orchMicroBtnGap
 						edge := contentWidth - actionWidth
 						angle := float32(90)
-						if rtl {
+						if dir.Get() == ui.RightToLeft {
 							angle = 270
 						}
 						opaque := theme.WithAlpha8(tokens.Get().Text.Primary, 255)
@@ -378,8 +378,7 @@ func renderOrchBlockPill(
 	}
 }
 
-func bindOrchReorderKeys(pill ui.Element, state *State, o OrchestrationOptions, blocks []composercore.TurnBlock, index int) {
-	c := ui.Current()
+func bindOrchReorderKeys(pill ui.Element, state *State, o OrchestrationOptions, blocks []composercore.TurnBlock, index int, dir ui.Reader[ui.Direction]) {
 	id := blocks[index].ID
 	bind := func(key ui.Key, insert int) {
 		var beforeID string
@@ -409,7 +408,7 @@ func bindOrchReorderKeys(pill ui.Element, state *State, o OrchestrationOptions, 
 		})
 	}
 	previous, next := ui.KeyLeft, ui.KeyRight
-	if peekDirection(c) == ui.RightToLeft {
+	if dir.Peek() == ui.RightToLeft {
 		previous, next = next, previous
 	}
 	if index > 0 {

@@ -268,3 +268,57 @@ func TestBusyReviewKeepsEditingAndDetachedSubmission(t *testing.T) {
 		t.Fatal("read-only review hid the current comment")
 	}
 }
+
+func TestBlackReviewSelectionPreservesContentHorizontalBounds(t *testing.T) {
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		name := "LTR"
+		if dir == ui.RightToLeft {
+			name = "RTL"
+		}
+		t.Run(name, func(t *testing.T) {
+			d := document(t, "v1")
+			var st annotation.State
+			st.Reset(d)
+			_, _ = st.Add(selected("first", 0, 10), "First comment")
+			_, _ = st.Add(selected("second", 0, 10), "Second comment")
+
+			tt := testkit.New(t, func() {
+				ui.Column().Direction(dir).Style(s.Width(s.Fill)).Children(func() {
+					annotation.Review(&st, d, annotation.ReviewOptions{})
+				})
+			}, testkit.WithSize(780, 900), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+
+			boundsOf := func(quoteLabel, commentLabel string) (ui.Rect, ui.Rect) {
+				t.Helper()
+				q, ok := tt.AccessByRole(ui.RoleButton, quoteLabel)
+				if !ok {
+					t.Fatalf("missing quote button %q", quoteLabel)
+				}
+				c, ok := tt.AccessByRole(ui.RoleButton, commentLabel)
+				if !ok {
+					t.Fatalf("missing comment button %q", commentLabel)
+				}
+				return q.Bounds, c.Bounds
+			}
+
+			// Initially note 2 is selected and note 1 is unselected.
+			q1Before, c1Before := boundsOf("Locate source for annotation 1", "Annotation 1")
+			q2Before, c2Before := boundsOf("Locate source for annotation 2", "Annotation 2")
+
+			if err := tt.Click("Locate source for annotation 1"); err != nil {
+				t.Fatal(err)
+			}
+
+			q1After, c1After := boundsOf("Locate source for annotation 1", "Annotation 1")
+			q2After, c2After := boundsOf("Locate source for annotation 2", "Annotation 2")
+
+			if q1Before.X != q1After.X || q1Before.W != q1After.W || c1Before.X != c1After.X || c1Before.W != c1After.W {
+				t.Fatalf("%s: selecting note 1 shifted its content: quote %+v->%+v comment %+v->%+v", name, q1Before, q1After, c1Before, c1After)
+			}
+			if q2Before.X != q2After.X || q2Before.W != q2After.W || c2Before.X != c2After.X || c2Before.W != c2After.W {
+				t.Fatalf("%s: deselecting note 2 shifted its content: quote %+v->%+v comment %+v->%+v", name, q2Before, q2After, c2Before, c2After)
+			}
+		})
+	}
+}

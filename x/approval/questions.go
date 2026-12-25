@@ -51,9 +51,12 @@ type answer struct {
 
 func (a *answer) restoreChecks() {
 	var labels []string
-	if raw := a.text.Peek(); raw != "" && json.Unmarshal([]byte(raw), &labels) != nil {
+	raw := a.text.Peek()
+	malformed := false
+	if raw != "" && json.Unmarshal([]byte(raw), &labels) != nil {
 		// Ignore partial results from malformed or older answers.
 		labels = nil
+		malformed = true
 	}
 	counts := make(map[string]int, len(labels))
 	for _, label := range labels {
@@ -70,33 +73,40 @@ func (a *answer) restoreChecks() {
 			a.checked[i].Set(on)
 		}
 	}
+	// A label matching any preset always restores as a preset.
+	for _, opt := range a.options {
+		delete(counts, opt.Label)
+	}
+	var draft string
+	unmatched := malformed
+	for label := range counts {
+		if strings.TrimSpace(label) == "" {
+			continue
+		}
+		if !a.other {
+			unmatched = true
+			break
+		}
+		// One editor cannot represent multiple distinct custom labels.
+		if draft != "" {
+			draft = ""
+			unmatched = true
+			break
+		}
+		draft = label
+	}
+	if a.unmatched == nil {
+		a.unmatched = ui.NewSignal(unmatched)
+	} else {
+		a.unmatched.Set(unmatched)
+	}
 	if a.other {
-		// A label matching any preset always restores as a preset.
-		for _, opt := range a.options {
-			delete(counts, opt.Label)
-		}
-		var draft string
-		var unmatched bool
-		for label := range counts {
-			if strings.TrimSpace(label) == "" {
-				continue
-			}
-			// One editor cannot represent multiple distinct custom labels.
-			if draft != "" {
-				draft = ""
-				unmatched = true
-				break
-			}
-			draft = label
-		}
 		a.saved = draft
 		if a.otherChecked == nil {
 			a.otherDraft = ui.NewSignal(draft)
 			a.otherChecked = ui.NewSignal(draft != "")
-			a.unmatched = ui.NewSignal(unmatched)
 			return
 		}
-		a.unmatched.Set(unmatched)
 		if draft == "" {
 			a.otherChecked.Set(false)
 			a.otherDraft.Set("")

@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bool, innerDownSeq *uint64) {
@@ -160,7 +161,7 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 	// Guard arrow disclosure before openSet is written: require this arrow's own
 	// primary press receipt, verify live model, and check synchronous zero-frame
 	// availability (DisabledNow / clipped / hidden) before mutating expansion.
-	arrow.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(arrow, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button == 0 {
@@ -203,7 +204,8 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 			arrowHasRelease = false
 			arrowAllowRel = false
 		}
-	}).OnClick(func() {
+	})
+	arrow.OnClick(func() {
 		if !*rowAlive || !rt.alive || !rt.isAvailableNow() {
 			arrowHasRelease = false
 			arrowAllowRel = false
@@ -259,7 +261,34 @@ func (rt *treeRuntime) mountRowLabels(
 		return s.Regular
 	}
 
-	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+	hasError := func() bool {
+		_ = rt.viewTick.Get()
+		m := rt.boundModel
+		if m == nil {
+			return false
+		}
+		n := m.node(key)
+		return n != nil && n.Error != ""
+	}
+	hasSearchPath := func() bool {
+		_ = rt.viewTick.Get()
+		m := rt.boundModel
+		if m == nil || m.compiledQuery.Empty() {
+			return false
+		}
+		n := m.node(key)
+		return n != nil && !n.Directory
+	}
+
+	ui.Column().Style(
+		s.Grow(1), s.MinWidth(0), s.Gap(2),
+		s.Dynamic(func() s.Attr {
+			if hasError() || hasSearchPath() {
+				return s.Padding(theme.SpaceMicro, 0)
+			}
+			return s.Padding(0)
+		}),
+	).Children(func() {
 		// Primary label (switches cleanly between plain Text and searchmatch highlights).
 		ui.DynamicOn(func() bool {
 			_ = rt.viewTick.Get()
@@ -308,15 +337,7 @@ func (rt *treeRuntime) mountRowLabels(
 		})
 
 		// Matching parent directory path caption for file results under active Search.
-		ui.Show(func() bool {
-			_ = rt.viewTick.Get()
-			m := rt.boundModel
-			if m == nil || m.compiledQuery.Empty() {
-				return false
-			}
-			n := m.node(key)
-			return n != nil && !n.Directory
-		}, func() {
+		ui.Show(hasSearchPath, func() {
 			searchmatch.TextFunc(func() (string, searchmatch.Query, searchmatch.Options) {
 				_ = rt.viewTick.Get()
 				tok := rt.tokens()
@@ -344,15 +365,7 @@ func (rt *treeRuntime) mountRowLabels(
 		})
 
 		// Inline directory/file error caption.
-		ui.Show(func() bool {
-			_ = rt.viewTick.Get()
-			m := rt.boundModel
-			if m == nil {
-				return false
-			}
-			n := m.node(key)
-			return n != nil && n.Error != ""
-		}, func() {
+		ui.Show(hasError, func() {
 			ui.Text(func() string {
 				_ = rt.viewTick.Get()
 				m := rt.boundModel
@@ -377,7 +390,7 @@ func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Co
 		accRev    uint64
 		lastAcc   accessorySpec
 	)
-	mount.Keyed(func() uint64 {
+	mount.KeyedUint64(func() uint64 {
 		_ = rt.viewTick.Get()
 		m := rt.boundModel
 		var next accessorySpec

@@ -1,9 +1,6 @@
 package meter
 
 import (
-	"maps"
-	"math"
-	"slices"
 	"strings"
 	"time"
 
@@ -19,7 +16,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -57,10 +53,6 @@ type ContextCapacityOptions struct {
 	Placement surface.Placement
 }
 
-type capacityAnchorBinding struct {
-	st *ContextCapacityState
-}
-
 type ratioState struct {
 	ratio float64
 	known bool
@@ -88,7 +80,7 @@ func ContextCapacity(st *ContextCapacityState, o ContextCapacityOptions) ui.Elem
 	tokens := paintutil.ObserveTheme(root)
 	avail := observeAvailability(root)
 
-	ratioMemo := ui.NewMemoFunc(func() *ratioState {
+	ratioMemo := readers.MemoFunc(func() *ratioState {
 		r, k := contextPercentRatio(*readSnap())
 		rs := ratioState{ratio: r, known: k}
 		return &rs
@@ -113,8 +105,8 @@ func ContextCapacity(st *ContextCapacityState, o ContextCapacityOptions) ui.Elem
 		triggerBtn          ui.Element
 	)
 
-	mount.Bind(capacityAnchorBinding{st: st}, func(b capacityAnchorBinding) {
-		b.st.setAnchorFocused(false)
+	mount.Bind(st, func(b *ContextCapacityState) {
+		b.setAnchorFocused(false)
 	})
 	ui.OnCleanup(func() {
 		alive = false
@@ -352,17 +344,48 @@ type capacityDetailRows struct {
 }
 
 func sameCapacityPlanSnap(a, b *capacityPlanSnap) bool {
-	return a.ratioText == b.ratioText && sameMeterAmount(a.snap.Used, b.snap.Used) &&
+	if !(a.ratioText == b.ratioText && sameMeterAmount(a.snap.Used, b.snap.Used) &&
 		sameMeterAmount(a.snap.Window, b.snap.Window) && sameMeterAmount(a.snap.Remaining, b.snap.Remaining) &&
 		a.snap.CategoriesEstimated == b.snap.CategoriesEstimated && a.snap.CategoriesComparable == b.snap.CategoriesComparable &&
 		sameFloat64(a.plan.Denominator, b.plan.Denominator) && a.plan.HasDetails == b.plan.HasDetails &&
 		a.plan.BufRow == b.plan.BufRow && a.plan.RemRow == b.plan.RemRow &&
-		slices.EqualFunc(a.plan.Items, b.plan.Items, sameTrackItem) &&
-		slices.Equal(a.plan.CatRows, b.plan.CatRows) && slices.Equal(a.colors, b.colors)
+		len(a.plan.Items) == len(b.plan.Items) && len(a.plan.CatRows) == len(b.plan.CatRows) &&
+		len(a.colors) == len(b.colors)) {
+		return false
+	}
+	for i := range a.plan.Items {
+		if !sameTrackItem(a.plan.Items[i], b.plan.Items[i]) {
+			return false
+		}
+	}
+	for i := range a.plan.CatRows {
+		if a.plan.CatRows[i] != b.plan.CatRows[i] {
+			return false
+		}
+	}
+	for i := range a.colors {
+		if a.colors[i] != b.colors[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func sameCapacityDetailRows(a, b *capacityDetailRows) bool {
-	return slices.Equal(a.keys, b.keys) && maps.Equal(a.byKey, b.byKey)
+	if len(a.keys) != len(b.keys) || len(a.byKey) != len(b.byKey) {
+		return false
+	}
+	for i := range a.keys {
+		if a.keys[i] != b.keys[i] {
+			return false
+		}
+	}
+	for k, av := range a.byKey {
+		if bv, ok := b.byKey[k]; !ok || av != bv {
+			return false
+		}
+	}
+	return true
 }
 
 func capacityAmounts(used, window metercore.Amount) string {
@@ -378,7 +401,7 @@ func mountContextCapacityPopover(pv *capacityPopoverView) {
 		}
 	})
 
-	planMemo := ui.NewMemoFunc(func() *capacityPlanSnap {
+	planMemo := readers.MemoFunc(func() *capacityPlanSnap {
 		tok := pv.tokens.Get()
 		loc := i18n.ResolveLocaleIn(pv.c)
 		v := pv.readSnap()
@@ -462,7 +485,7 @@ func (pv *capacityPopoverView) mountHeroHeader(popAlive *bool, planMemo ui.Reade
 			s.Overflow(s.Clip),
 		).IgnoreInput(true)
 
-		heroInspMemo := ui.NewMemoFunc(func() *heroInsp {
+		heroInspMemo := readers.MemoFunc(func() *heroInsp {
 			if pv.st.Expanded() {
 				return &heroInsp{}
 			}
@@ -581,7 +604,7 @@ func (pv *capacityPopoverView) mountTrackSection(
 					})
 				})
 			default:
-				trackData := ui.NewMemoFunc(func() *usageTrackData {
+				trackData := readers.MemoFunc(func() *usageTrackData {
 					ps := planMemo.Get()
 					return &usageTrackData{
 						items:       ps.plan.Items,
@@ -594,7 +617,7 @@ func (pv *capacityPopoverView) mountTrackSection(
 						saturate:    true,
 					}
 				}, sameUsageTrackData)
-				targetIdxMemo := ui.NewMemoFunc(func() *compactionTargetIndex {
+				targetIdxMemo := readers.MemoFunc(func() *compactionTargetIndex {
 					snapshot := buildCompactionTargetIndex(planMemo.Get().plan.Items, pv.readComp().Targets)
 					return &snapshot
 				}, sameCompactionTargetIndex)
@@ -606,7 +629,7 @@ func (pv *capacityPopoverView) mountTrackSection(
 					transitionDuration: trackDur,
 					unavailable:        pv.popoverUnavailable,
 					decorateActive:     runningMemo,
-					decorateEpoch:      pv.compCtrl.phaseAtSig,
+					decorateEpoch:      func() time.Time { return pv.compCtrl.phaseAtRead() },
 					decorate: func(p *ui.Painter, fp *mount.FramePacer, box ui.Rect, item metercore.TrackItem, color s.Color, still bool) {
 						if !runningMemo.Peek() || item.Key.Kind == metercore.ItemFree || item.Key.Kind == metercore.ItemReserve {
 							fp.Cancel()
@@ -624,7 +647,7 @@ func (pv *capacityPopoverView) mountTrackSection(
 						tok := paintutil.PainterTokens(p.Theme(), pv.tokens.Peek())
 						surf := paintutil.PainterColor(p, tok, tok.Surface.Base)
 						outline := paintutil.PainterColor(p, tok, tok.Border.Strong)
-						paintCompactionStrip(p, fp, pv.ambientPace.Peek(), box, color, surf, outline, pv.compCtrl.phaseAtSig.Peek(), still)
+						paintCompactionStrip(p, fp, pv.ambientPace.Peek(), box, color, surf, outline, pv.compCtrl.phaseAtPeek(), still)
 					},
 				})
 				track.Style(paintutil.TrackStyle(pv.tokens, contextCapacityTrackHeight, func() s.Color {
@@ -646,7 +669,7 @@ func (pv *capacityPopoverView) mountDetailRows(planMemo ui.Reader[*capacityPlanS
 		mount.KeyedUint64(func() uint64 { return pv.st.refGen() }, func(mountedRefGen uint64) {
 			ref := pv.st.publishedPeek().snap.Ref
 			hasRead := pv.o.Read != nil
-			rows := ui.NewMemoFunc(func() *capacityDetailRows {
+			rows := readers.MemoFunc(func() *capacityDetailRows {
 				plan := planMemo.Get().plan
 				v := pv.readSnap()
 				tok := pv.tokens.Get()
@@ -687,7 +710,7 @@ func (pv *capacityPopoverView) mountDetailRows(planMemo ui.Reader[*capacityPlanS
 
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
 				forMeterRows(func() []string { return rows.Get().keys }, func(k string) {
-					entry := ui.NewMemoFunc(func() *capacityDetailRow {
+					entry := readers.MemoFunc(func() *capacityDetailRow {
 						r := rows.Get().byKey[k]
 						return &r
 					}, func(a, b *capacityDetailRow) bool { return *a == *b })
@@ -900,89 +923,4 @@ func (pv *capacityPopoverView) mountFooterActions(popAlive *bool, planMemo ui.Re
 			}
 		})
 	})
-}
-
-// ContextCapacityTrack draws comparable category amounts against the window,
-// falling back to observed usage when categories are absent or incomparable.
-// Known overage saturates the rail and retains a specific over-window notice;
-// unknown/invalid observations keep an empty rail and an unavailable reading.
-// Invalid comparable compositions retain CompositionTrack's fallback.
-func ContextCapacityTrack(read func() ContextSnapshot) ui.Element {
-	c := ui.Current()
-	readSnap := snapshotReader(read)
-
-	root := ui.Column().Style(
-		s.Width(s.Fill),
-		s.MinWidth(0),
-		s.Gap(theme.SpaceInline),
-	)
-	tokens := paintutil.ObserveTheme(root)
-
-	planMemo := ui.NewMemo(func() metercore.CapacityTrackPlan {
-		snap := readSnap()
-		return metercore.PlanContextCapacityTrack(
-			toCoreAmount(snap.Used),
-			toCoreAmount(snap.Window),
-			len(snap.Categories) > 0 && snap.CategoriesComparable,
-		)
-	})
-
-	root.Children(func() {
-		ui.Dynamic(func() {
-			plan := planMemo.Get()
-			tok := tokens.Get()
-			snap := readSnap()
-			loc := i18n.ResolveLocaleIn(c)
-			tone := contextPercentTone(*tok, plan.Ratio, plan.Known).Mark
-			switch plan.Mode {
-			case metercore.CapacityTrackUnknown:
-				capacityTrack(8, tokens, func() s.Color {
-					return meterEmptyTrackColor(*tokens.Get(), true)
-				}).Role(ui.RoleGroup).Label(i18n.TextFor(loc, "capacityUnknown", nil))
-			case metercore.CapacityTrackOver:
-				// This is observed overage, not an invalid category decomposition.
-				status.CompositionTrack(plan.Total, []status.CompositionPart{{Amount: plan.Total, Color: tone}}, status.CompositionOptions{})
-			case metercore.CapacityTrackCategories:
-				parts := make([]status.CompositionPart, 0, len(snap.Categories))
-				for i, cat := range snap.Categories {
-					amount := math.NaN()
-					if cat.Value.Known {
-						amount = cat.Value.Amount
-					}
-					parts = append(parts, status.CompositionPart{Amount: amount, Color: contextCapacityCategoryColor(*tok, i, cat)})
-				}
-				status.CompositionTrack(plan.Total, parts, status.CompositionOptions{Fallback: i18n.Live(c, "capacityCompositionUnknown")})
-			default:
-				status.CompositionTrack(plan.Total, []status.CompositionPart{{Amount: snap.Used.Amount, Color: tone}}, status.CompositionOptions{Fallback: i18n.Live(c, "capacityCompositionUnknown")})
-			}
-		})
-
-		noticeMemo := ui.NewMemo(func() string {
-			loc := i18n.ResolveLocaleIn(c)
-			switch planMemo.Get().Notice {
-			case metercore.NoticeContextUnknown:
-				return i18n.TextFor(loc, "capacityUnknown", nil)
-			case metercore.NoticeOver:
-				return i18n.TextFor(loc, "capacityOver", nil)
-			default:
-				return ""
-			}
-		})
-		ui.Text(noticeMemo.Get).Style(
-			s.SingleLine(true),
-			paintutil.Caption(tokens),
-		).Tooltip(noticeMemo.Get).Role(ui.RoleStatus).Hidden(func() bool { return noticeMemo.Get() == "" })
-	})
-
-	return root
-}
-
-func contextCapacityCategoryColor(tok theme.Tokens, index int, cat ContextCategory) s.Color {
-	if cat.Color.Themed() {
-		return cat.Color
-	}
-	if cat.Color != s.Transparent && cat.Color.IsSet() {
-		return cat.Color
-	}
-	return usageColor(tok.Accent, index)
 }

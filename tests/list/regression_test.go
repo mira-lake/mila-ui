@@ -469,3 +469,93 @@ func TestListWindowHiddenPreservesCustomSlots(t *testing.T) {
 		})
 	}
 }
+
+func TestRowTitleDescriptionNotDuplicatedWhenContextHidden(t *testing.T) {
+	ctxText := "Check keyboard controls and focus order"
+	longTitle := "Very long document title that truncates at narrow widths"
+
+	t.Run("interactive-button", func(t *testing.T) {
+		var st list.State
+		width := ui.NewSignal(float32(560))
+		items := ui.NewSignalFunc([]list.Item{{
+			ID:      "r1",
+			Title:   "Keyboard navigation report",
+			Context: ctxText,
+		}}, nil)
+		h := testkit.New(t, func() {
+			list.List(&st, items, list.Options{
+				Label:      prop.Str("Artifacts"),
+				OnActivate: func(string) {},
+			}).Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) }))
+		}, testkit.WithSize(600, 100), testkit.WithReduceMotion(true))
+
+		// Wide: title fits and context is visible; description still exposes context once.
+		wideBtn := h.MustAccessByRole(ui.RoleButton, "Keyboard navigation report")
+		if wideBtn.Description != ctxText {
+			t.Fatalf("wide interactive title Description = %q, want %q", wideBtn.Description, ctxText)
+		}
+
+		// Narrow enough to hide context while keeping title untruncated: description must not duplicate.
+		width.Set(195)
+		h.SettleFrames(3)
+		tightBtn := h.MustAccessByRole(ui.RoleButton, "Keyboard navigation report")
+		if tightBtn.Description != ctxText {
+			t.Fatalf("hidden-context interactive title Description = %q, want single %q", tightBtn.Description, ctxText)
+		}
+
+		// Both title truncated and context hidden: title + single detail, no repeated detail line.
+		items.Set([]list.Item{{ID: "r1", Title: longTitle, Context: ctxText}})
+		width.Set(180)
+		h.SettleFrames(3)
+		truncBtn := h.MustAccessByRole(ui.RoleButton, longTitle)
+		wantTrunc := longTitle + "\n" + ctxText
+		if truncBtn.Description != wantTrunc {
+			t.Fatalf("truncated+hidden-context Description = %q, want %q", truncBtn.Description, wantTrunc)
+		}
+
+		// Disabled row keeps single accessible description without duplication.
+		items.Set([]list.Item{{ID: "r1", Title: "Keyboard navigation report", Context: ctxText, Disabled: true}})
+		width.Set(195)
+		h.SettleFrames(3)
+		disBtn := h.MustAccessByRole(ui.RoleButton, "Keyboard navigation report")
+		if disBtn.Description != ctxText {
+			t.Fatalf("disabled hidden-context Description = %q, want single %q", disBtn.Description, ctxText)
+		}
+	})
+
+	t.Run("static-text", func(t *testing.T) {
+		var st list.State
+		width := ui.NewSignal(float32(560))
+		items := ui.NewSignalFunc([]list.Item{{
+			ID:      "r1",
+			Title:   "Keyboard navigation report",
+			Context: ctxText,
+		}}, nil)
+		h := testkit.New(t, func() {
+			list.List(&st, items, list.Options{
+				Label: prop.Str("Artifacts"),
+			}).Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) }))
+		}, testkit.WithSize(600, 100), testkit.WithReduceMotion(true))
+
+		wideTxt := h.MustAccessByRole(ui.RoleText, "Keyboard navigation report")
+		if wideTxt.Description != ctxText {
+			t.Fatalf("wide static title Description = %q, want %q", wideTxt.Description, ctxText)
+		}
+
+		width.Set(195)
+		h.SettleFrames(3)
+		tightTxt := h.MustAccessByRole(ui.RoleText, "Keyboard navigation report")
+		if tightTxt.Description != ctxText {
+			t.Fatalf("hidden-context static title Description = %q, want single %q", tightTxt.Description, ctxText)
+		}
+
+		items.Set([]list.Item{{ID: "r1", Title: longTitle, Context: ctxText}})
+		width.Set(180)
+		h.SettleFrames(3)
+		truncTxt := h.MustAccessByRole(ui.RoleText, longTitle)
+		wantTrunc := longTitle + "\n" + ctxText
+		if truncTxt.Description != wantTrunc {
+			t.Fatalf("truncated+hidden-context static Description = %q, want %q", truncTxt.Description, wantTrunc)
+		}
+	})
+}

@@ -152,7 +152,7 @@ func renderPastedSnippetChip(
 		label:    i18n.Text("composerPastedInspect", map[string]any{"lines": lineStr}),
 		cursor:   s.CursorPointer,
 		popup:    ui.PopupDialog,
-		expanded: isOpen,
+		expanded: open,
 		glyph: func() {
 			ui.Icon(icons.ClipboardList()).Style(s.Width(13), s.Height(13), s.TextColor(palette.pasteAccent), s.NoShrink(true)).AccessHidden(true)
 		},
@@ -161,9 +161,6 @@ func renderPastedSnippetChip(
 		spec.bg = tok.Status.Danger.Surface
 		spec.border = tok.Status.Danger.Border
 		spec.fg = tok.Status.Danger.Text
-	} else if isOpen {
-		spec.border = palette.chipActiveBorder
-		spec.bg = palette.chipHoverBg
 	}
 	if !o.disabled {
 		spec.bodyAction = func(*imageviewer.Trigger) {
@@ -176,11 +173,13 @@ func renderPastedSnippetChip(
 		}
 	}
 	remove := func() {
+		prevText := state.Text
 		removeAttachmentAnchorsForID(state, sn.ID)
 		schedulePostRemoveFocus(state, chipOrder, chipIndex)
 		if state.RemovePastedSnippet(sn.ID) && o.Attachments.OnAttachmentsChange != nil {
 			o.Attachments.OnAttachmentsChange()
 		}
+		notifyTextChange(prevText, state, o.OnTextChange)
 	}
 	if !o.disabled && !o.readOnly {
 		spec.removeLabel = i18n.Text("composerPastedRemove", map[string]any{"lines": lineStr})
@@ -266,10 +265,12 @@ func renderPastedSnippetChip(
 						})
 						mount.BindGuardedClick(restoreBtn, allow, func() {
 							open.Set(false)
+							prevText := state.Text
 							if state.RestorePastedSnippet(sn.ID) {
 								if o.Attachments.OnAttachmentsChange != nil {
 									o.Attachments.OnAttachmentsChange()
 								}
+								notifyTextChange(prevText, state, o.OnTextChange)
 								state.ed.editorHandle.Focus()
 							}
 						})

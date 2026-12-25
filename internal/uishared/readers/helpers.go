@@ -3,7 +3,7 @@ package readers
 // WatchBool tracks a bool on the shared non-generic watcher.
 func WatchBool(read func() bool, apply func(next, prev bool)) {
 	var next, previous bool
-	watchDriver(func() bool {
+	Watch(func() bool {
 		next = read()
 		return previous == next
 	}, func() {
@@ -15,7 +15,7 @@ func WatchBool(read func() bool, apply func(next, prev bool)) {
 // WatchString tracks a string on the shared non-generic watcher.
 func WatchString(read func() string, apply func(next, prev string)) {
 	var next, previous string
-	watchDriver(func() bool {
+	Watch(func() bool {
 		next = read()
 		return previous == next
 	}, func() {
@@ -27,7 +27,7 @@ func WatchString(read func() string, apply func(next, prev string)) {
 // WatchInt tracks an int on the shared non-generic watcher.
 func WatchInt(read func() int, apply func(next, prev int)) {
 	var next, previous int
-	watchDriver(func() bool {
+	Watch(func() bool {
 		next = read()
 		return previous == next
 	}, func() {
@@ -39,7 +39,7 @@ func WatchInt(read func() int, apply func(next, prev int)) {
 // WatchUint64 tracks a uint64 on the shared non-generic watcher.
 func WatchUint64(read func() uint64, apply func(next, prev uint64)) {
 	var next, previous uint64
-	watchDriver(func() bool {
+	Watch(func() bool {
 		next = read()
 		return previous == next
 	}, func() {
@@ -51,7 +51,7 @@ func WatchUint64(read func() uint64, apply func(next, prev uint64)) {
 // WatchFloat32 tracks a float32 on the shared non-generic watcher.
 func WatchFloat32(read func() float32, apply func(next, prev float32)) {
 	var next, previous float32
-	watchDriver(func() bool {
+	Watch(func() bool {
 		next = read()
 		return previous == next
 	}, func() {

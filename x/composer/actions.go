@@ -96,7 +96,7 @@ func invokeToolbarAction(state *State, o resolvedOptions, a ToolbarAction) {
 	}
 }
 
-func renderPlusMenu(state *State, o resolvedOptions, actions []ToolbarAction, reduced bool) {
+func renderPlusMenu(state *State, o resolvedOptions, tokens ui.Reader[*theme.Tokens], actions []ToolbarAction, reduced bool) {
 	c := ui.Current()
 	if len(actions) == 0 {
 		state.tray.plusMenuOpen = false
@@ -106,9 +106,13 @@ func renderPlusMenu(state *State, o resolvedOptions, actions []ToolbarAction, re
 	if disabled {
 		state.tray.plusMenuOpen = false
 	}
-	tokens := theme.TokensOf()
 	label := func() string { return i18n.Text("composerPlusMenuLabel", nil) }
 	open := popupFlag(&state.tray.plusMenuOpen)
+	ui.Watch(open.Get, func(isOpen, prev bool) {
+		if prev && !isOpen {
+			state.tray.focusPin = ""
+		}
+	})
 
 	plusBtn := button.IconButton(ui.Untrack(label), icons.Plus(), button.Style{
 		Variant:  button.Quiet,
@@ -154,9 +158,13 @@ func renderPlusMenu(state *State, o resolvedOptions, actions []ToolbarAction, re
 		MaxHeight: 380,
 		NoPadding: true,
 	}, func() {
-		hasPinnable := slices.ContainsFunc(actions, func(a ToolbarAction) bool {
-			return a.Pinnable && a.ID != ""
-		})
+		hasPinnable := false
+		for _, a := range actions {
+			if a.Pinnable && a.ID != "" {
+				hasPinnable = true
+				break
+			}
+		}
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(6), s.Gap(2)).Children(func() {
 			group := ""
 			seen := make(composercore.ItemOccurrences, len(actions))
@@ -194,7 +202,7 @@ func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinn
 	row.Key(key)
 	hot := ui.NewSignal(false)
 	row.OnHover(hot.Set)
-	row.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+	row.Style(tokensStyle(tokens, func(tok *theme.Tokens) s.Attr {
 		radius := s.Radius(tok.Radius.Control)
 		if rowDisabled {
 			return s.Of(radius, s.Background(tok.RestingSurface(s.Transparent)))
@@ -223,7 +231,7 @@ func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinn
 	var main ui.Element
 	row.Children(func() {
 		// The menu row lays out the action summary and shortcut separately.
-		mainBtn := ui.ButtonBase().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(28), s.Padding(4, 6), theme.Style(smallRadiusStyle), s.Background(s.Transparent), s.Align(s.Center), s.Gap(8)).Label(a.Label).Disabled(rowDisabled)
+		mainBtn := ui.ButtonBase().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(28), s.Padding(4, 6), s.Dynamic(func() s.Attr { return smallRadiusStyle(tokens.Get()) }), s.Background(s.Transparent), s.Align(s.Center), s.Gap(8)).Label(a.Label).Disabled(rowDisabled)
 		main = mainBtn
 		readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
 			tok.ConfigureFocusRing(mainBtn, false).FocusRing(!tok.Traits.FlatRestingSurfaces)
@@ -240,7 +248,7 @@ func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinn
 		if active {
 			iconColor = accent
 		} else if !rowDisabled {
-			mainBtn.Style(theme.Style(hoverPrimaryTextStyle))
+			mainBtn.Style(s.Dynamic(func() s.Attr { return hoverPrimaryTextStyle(tokens.Get()) }))
 		}
 
 		mainBtn.Children(func() {
@@ -292,7 +300,7 @@ func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinn
 			}, Style: button.Style{IconOnly: true, Size: button.Compact, Variant: button.Quiet, Selected: prop.Flag(ui.Untrack(pinned))}}).Disabled(pinDisabled).Label(pinLabel).AccessSelected(pinned)
 			pinBtn.OnHover(pinHot.Set)
 			ui.OnCleanup(func() {
-				if pinBtn.Focused() {
+				if state.tray.plusMenuOpen && pinBtn.Focused() {
 					state.tray.focusPin = a.ID
 				}
 			})

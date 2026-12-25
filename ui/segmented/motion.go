@@ -131,7 +131,7 @@ func (m *thumbMotion) watch(
 	groupSize ui.Reader[ui.Size],
 	tokens ui.Reader[*theme.Tokens],
 	thumbDimmed ui.Reader[bool],
-	optTable *ui.Memo[*optionLookup],
+	optTable ui.Reader[*optionLookup],
 	inView ui.Reader[bool],
 ) {
 	// Drive pure-paint thumb repaints ONLY while springs advance.
@@ -139,23 +139,30 @@ func (m *thumbMotion) watch(
 		x, y, w, h float32
 		settled    bool
 	}
-	readers.WatchAny(func() any {
-		return thumbPose{
+	var nextPose, prevPose thumbPose
+	hasPrevPose := false
+	readers.Watch(func() bool {
+		nextPose = thumbPose{
 			x:       m.animX.Get(),
 			y:       m.animY.Get(),
 			w:       m.animW.Get(),
 			h:       m.animH.Get(),
 			settled: m.animX.Settled() && m.animY.Settled() && m.animW.Settled() && m.animH.Settled(),
 		}
-	}, func(nextRaw, prevRaw any) {
-		if prevRaw == nil || !m.animating {
+		return hasPrevPose && nextPose == prevPose
+	}, func() {
+		first := !hasPrevPose
+		pose := nextPose
+		prevPose = nextPose
+		hasPrevPose = true
+		if first || !m.animating {
 			return
 		}
 		if m.pendingStop {
 			m.flushPendingStop()
 			return
 		}
-		if nextRaw.(thumbPose).settled {
+		if pose.settled {
 			m.animating = false
 		}
 		if m.canvas.Valid() {
@@ -164,7 +171,14 @@ func (m *thumbMotion) watch(
 	})
 
 	// Flush paint-detected resize/collapse stops in afterPresent before needsFrame.
-	readers.WatchChange(func() any { return groupSize.Get() }, func() {
+	var nextSz, prevSz ui.Size
+	hasPrevSz := false
+	readers.Watch(func() bool {
+		nextSz = groupSize.Get()
+		return hasPrevSz && nextSz == prevSz
+	}, func() {
+		prevSz = nextSz
+		hasPrevSz = true
 		if m.pendingStop {
 			m.flushPendingStop()
 		}
@@ -179,18 +193,22 @@ func (m *thumbMotion) watch(
 		dim      bool
 		optGen   uint64
 	}
-	readers.WatchAny(func() any {
-		return thumbState{
+	var nextState, prevState thumbState
+	hasPrevState := false
+	readers.Watch(func() bool {
+		nextState = thumbState{
 			selID:    selection.read(),
 			still:    stillReader.Get(),
 			tokStamp: paintutil.TokenStamp(tokens.Get()),
 			dim:      thumbDimmed.Get(),
 			optGen:   optTable.Get().gen,
 		}
-	}, func(nextRaw, prevRaw any) {
-		next := nextRaw.(thumbState)
-		prev, hasPrev := prevRaw.(thumbState)
-		if !hasPrev {
+		return hasPrevState && nextState == prevState
+	}, func() {
+		next, prev, hadPrev := nextState, prevState, hasPrevState
+		prevState = nextState
+		hasPrevState = true
+		if !hadPrev {
 			m.lastID = next.selID
 			return
 		}

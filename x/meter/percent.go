@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -77,16 +78,16 @@ func ContextPercent(read func() ContextSnapshot) ui.Element {
 	root.Style(
 		paintutil.BodySize(tokens),
 		s.TextColor(func() s.Color {
-			rk := reading.Get()
+			rk := reading()
 			return contextPercentTone(*tokens.Get(), rk.ratio, rk.known).Text
 		}),
 	)
 
 	root.Children(func() {
 		metricText(
-			func() string { return reading.Get().text },
+			func() string { return reading().text },
 			func() float64 {
-				r := reading.Get()
+				r := reading()
 				if !r.known {
 					return math.NaN()
 				}
@@ -104,12 +105,21 @@ type percentReading struct {
 	text  string
 }
 
-func newPercentReading(c *ui.Context, readSnap func() *ContextSnapshot) *ui.Memo[percentReading] {
-	return ui.NewMemo(func() percentReading {
+func newPercentReading(c *ui.Context, readSnap func() *ContextSnapshot) func() percentReading {
+	var cur percentReading
+	var has bool
+	ver := readers.VersionMemo(func() bool {
 		snap := readSnap()
 		r, known := contextPercentRatio(*snap)
-		return percentReading{ratio: r, known: known, text: contextPercentText(c, *snap, r, known)}
+		next := percentReading{ratio: r, known: known, text: contextPercentText(c, *snap, r, known)}
+		if !has || next != cur {
+			cur = next
+			has = true
+			return true
+		}
+		return false
 	})
+	return func() percentReading { ver.Get(); return cur }
 }
 
 func buildContextPercent(
@@ -119,9 +129,9 @@ func buildContextPercent(
 ) ui.Element {
 	reading := newPercentReading(c, readSnap)
 	return metricText(
-		func() string { return reading.Get().text },
+		func() string { return reading().text },
 		func() float64 {
-			r := reading.Get()
+			r := reading()
 			if !r.known {
 				return math.NaN()
 			}
@@ -131,7 +141,7 @@ func buildContextPercent(
 		s.FontWeight(s.Medium),
 		paintutil.BodySize(tokens),
 		s.TextColor(func() s.Color {
-			rk := reading.Get()
+			rk := reading()
 			return contextPercentTone(*tokens.Get(), rk.ratio, rk.known).Text
 		}),
 	)

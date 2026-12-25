@@ -192,10 +192,21 @@ func mountBarStrip(readItems func() []BarStripItem, o BarStripOptions) ui.Elemen
 	tokenStamp := ui.NewMemo(func() uint64 { return paintutil.TokenStamp(tokens.Get()) })
 	avail := observeAvailability(root)
 
-	itemsMemo := ui.NewMemoFunc(readItems, equalBarStripItems)
+	var curItems []BarStripItem
+	var hasItems bool
+	itemsVer := readers.VersionMemo(func() bool {
+		next := readItems()
+		if !hasItems || !equalBarStripItems(curItems, next) {
+			curItems = next
+			hasItems = true
+			return true
+		}
+		return false
+	})
 
-	rowsMemo := ui.NewMemoFunc(func() *barStripRowsPlan {
-		src := itemsMemo.Get()
+	rowsMemo := readers.MemoFunc(func() *barStripRowsPlan {
+		itemsVer.Get()
+		src := curItems
 		samples := make([]metercore.BarStripSample, len(src))
 		keys := make([]string, 0, len(src))
 		byKey := make(map[string]barStripRow, len(src))
@@ -239,7 +250,7 @@ func mountBarStripTile(
 	rowKey string,
 	alive *bool,
 	dims metercore.BarStripDimensions,
-	rowsMemo *ui.Memo[*barStripRowsPlan],
+	rowsMemo ui.Reader[*barStripRowsPlan],
 	scaleMemo *ui.Memo[float64],
 	tokenStamp ui.Reader[uint64],
 	selectedID prop.Text,
@@ -247,23 +258,45 @@ func mountBarStripTile(
 	tokens ui.Reader[*theme.Tokens],
 	avail hostAvailability,
 ) {
-	rowMemo := ui.NewMemo(func() barStripRow {
-		return rowsMemo.Get().byKey[rowKey]
+	var curRow barStripRow
+	var hasRow bool
+	rowVer := readers.VersionMemo(func() bool {
+		next := rowsMemo.Get().byKey[rowKey]
+		if !hasRow || next != curRow {
+			curRow = next
+			hasRow = true
+			return true
+		}
+		return false
 	})
-	shareMemo := ui.NewMemo(func() metercore.BarStripShare {
-		it := rowMemo.Get().item
-		return metercore.ComputeBarStripShare(metercore.BarStripSample{
+	readRow := func() barStripRow { rowVer.Get(); return curRow }
+	peekRow := func() barStripRow { rowVer.Peek(); return curRow }
+
+	var curShare metercore.BarStripShare
+	var hasShare bool
+	shareVer := readers.VersionMemo(func() bool {
+		it := readRow().item
+		next := metercore.ComputeBarStripShare(metercore.BarStripSample{
 			Value:      it.Value,
 			Projection: it.Projection,
 			Unknown:    it.Unknown,
 		}, scaleMemo.Get())
+		if !hasShare || next != curShare {
+			curShare = next
+			hasShare = true
+			return true
+		}
+		return false
 	})
+	readShare := func() metercore.BarStripShare { shareVer.Get(); return curShare }
+	peekShare := func() metercore.BarStripShare { shareVer.Peek(); return curShare }
+
 	isSelected := ui.NewMemo(func() bool {
-		row := rowMemo.Get()
+		row := readRow()
 		return row.selectable && prop.ReadText(selectedID) == row.item.ID
 	})
 	itemDisabled := ui.NewMemo(func() bool {
-		row := rowMemo.Get()
+		row := readRow()
 		return !row.selectable || row.item.Disabled
 	})
 	tileDisabled := ui.NewMemo(func() bool {
@@ -271,14 +304,14 @@ func mountBarStripTile(
 	})
 
 	tile := button.Button(
-		func() string { return rowMemo.Get().a11yName },
+		func() string { return readRow().a11yName },
 		button.Options{
 			Style: button.Style{
 				Variant:  button.Quiet,
 				Selected: isSelected.Get,
 			},
 			Content: func() {
-				ui.Text(func() string { return rowMemo.Get().topText }).Style(
+				ui.Text(func() string { return readRow().topText }).Style(
 					paintutil.MicroSize(tokens),
 					s.FontWeight(s.Semibold),
 					s.FontFeatures("tnum"),
@@ -310,8 +343,8 @@ func mountBarStripTile(
 						return
 					}
 					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-					row := rowMemo.Peek()
-					share := shareMemo.Peek()
+					row := peekRow()
+					share := peekShare()
 					active := isSelected.Peek()
 					disabled := tileDisabled.Peek()
 
@@ -358,15 +391,15 @@ func mountBarStripTile(
 				}
 				paintutil.RepaintOn(func() any {
 					return barPaintSnap{
-						share:    shareMemo.Get(),
+						share:    readShare(),
 						selected: isSelected.Get(),
 						disabled: tileDisabled.Get(),
-						color:    rowMemo.Get().item.Color,
+						color:    readRow().item.Color,
 						stamp:    tokenStamp.Get(),
 					}
 				}, bar)
 
-				ui.Text(func() string { return rowMemo.Get().item.Label }).Style(
+				ui.Text(func() string { return readRow().item.Label }).Style(
 					paintutil.MicroSize(tokens),
 					s.FontFeatures("tnum"),
 					s.LineHeight(theme.LineHeightCompact),
@@ -393,7 +426,7 @@ func mountBarStripTile(
 				)
 			},
 		},
-	).Key(rowKey).Tooltip(func() string { return rowMemo.Get().tooltip }).
+	).Key(rowKey).Tooltip(func() string { return readRow().tooltip }).
 		Disabled(itemDisabled.Get).
 		Style(
 			s.Grow(1),
@@ -433,10 +466,10 @@ func mountBarStripTile(
 		bindMeterAction(tile, alive, meterActionOpts{
 			unavailable: avail.inputUnavailable,
 			token: func() uint64 {
-				return rowMemo.Peek().targetToken
+				return peekRow().targetToken
 			},
 		}, func() {
-			row := rowMemo.Peek()
+			row := peekRow()
 			if row.targetToken == 0 {
 				return
 			}

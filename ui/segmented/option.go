@@ -15,9 +15,9 @@ type optionContext struct {
 	c             *ui.Context
 	o             Options
 	selection     segmentSelection
-	optTable      *ui.Memo[*optionLookup]
-	measureStyle  *ui.Memo[*segmentedMeasureStyle]
-	layoutPlan    *ui.Memo[*segmentedLayoutPlan]
+	optTable      ui.Reader[*optionLookup]
+	measureStyle  ui.Reader[*segmentedMeasureStyle]
+	layoutPlan    ui.Reader[*segmentedLayoutPlan]
 	tokens        ui.Reader[*theme.Tokens]
 	dir           ui.Reader[ui.Direction]
 	groupDisabled ui.Reader[bool]
@@ -609,12 +609,12 @@ func renderSegmentedMenuOption(
 			)
 		}))
 
-		ui.Watch(ctx.optTable.Get, func(options, _ *optionLookup) {
+		readers.WatchFunc(ctx.optTable.Get, func(options, _ *optionLookup) {
 			opt, _, _ := options.lookup(id)
 			if opt.RenderMenu != nil {
 				opt.RenderMenu(parts)
 			}
-		})
+		}, func(a, b *optionLookup) bool { return a == b })
 	})
 
 	slot.Style(s.Dynamic(func() s.Attr {
@@ -670,9 +670,9 @@ func segmentedSlotStyle(
 func segmentedContent(
 	readOpt func() SegmentOption,
 	o Options,
-	measureStyle *ui.Memo[*segmentedMeasureStyle],
+	measureStyle ui.Reader[*segmentedMeasureStyle],
 ) {
-	iconMemo := ui.NewMemo(func() *ui.SVG { return readOpt().Icon })
+	iconMemo := readers.MemoFunc(func() *ui.SVG { return readOpt().Icon }, func(a, b *ui.SVG) bool { return a == b })
 	iconSize := o.Size.IconSize()
 	ui.Row().
 		AccessHidden(true).
@@ -684,7 +684,8 @@ func segmentedContent(
 			s.Justify(s.Center),
 		)).
 		Children(func() {
-			ui.DynamicOn(iconMemo.Get, func(svg *ui.SVG) {
+			mount.KeyedAny(func() any { return iconMemo.Get() }, func(raw any) {
+				svg, _ := raw.(*ui.SVG)
 				if svg == nil {
 					return
 				}

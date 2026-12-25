@@ -26,11 +26,20 @@ func actionPlacementFor(kind int) ui.Placement {
 }
 
 type actionPlacement struct {
-	submenu *ui.Signal[ui.Element]
-	current int
-	next    ui.Reader[int]
-	focused rowSlot
-	restore ui.Element
+	submenu    ui.Element
+	submenuRev *ui.Signal[uint64]
+	current    int
+	next       ui.Reader[int]
+	focused    rowSlot
+	restore    ui.Element
+}
+
+func (p *actionPlacement) setSubmenu(el ui.Element) {
+	if p.submenu == el {
+		return
+	}
+	p.submenu = el
+	p.submenuRev.Set(p.submenuRev.Peek() + 1)
 }
 
 func (p *actionPlacement) track(item ui.Element, key rowSlot) {
@@ -47,10 +56,10 @@ func (p *actionPlacement) track(item ui.Element, key rowSlot) {
 }
 
 func (p *actionPlacement) trackSubmenu(panel ui.Element) {
-	p.submenu.Set(panel)
+	p.setSubmenu(panel)
 	ui.OnCleanup(func() {
-		if p.submenu.Peek() == panel {
-			p.submenu.Set(ui.Element{})
+		if p.submenu == panel {
+			p.setSubmenu(ui.Element{})
 		}
 	})
 }
@@ -76,11 +85,12 @@ func watchActionPlacement(
 		)
 		room := probe.Size()
 		size := trigger.Size()
-		p := &actionPlacement{submenu: ui.NewSignal(ui.Element{}).OwnedWrite()}
+		p := &actionPlacement{submenuRev: ui.NewSignal[uint64](0).OwnedWrite()}
 		p.next = ui.NewMemo(func() int {
 			// Replacing the root while a submenu owns focus would tear down
 			// its native keyboard path. Apply the latest side on return.
-			if p.submenu.Get().Valid() {
+			p.submenuRev.Get()
+			if p.submenu.Valid() {
 				return p.current
 			}
 			_ = room.Get()

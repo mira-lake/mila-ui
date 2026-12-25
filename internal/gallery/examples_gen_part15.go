@@ -4,6 +4,86 @@ package gallery
 
 func compiledGalleryExamplePart15(code string) (string, string, bool) {
 	switch code {
+	case "TextMotion-01":
+		return `// Pass the replay counter signal getter as the key.
+motion.BlurOutUp("Calm motion, anchored in clarity", motion.BlurOutUpOptions{
+	Key:  func() any { return model.ReplayCount.Get() },
+	Mode: motion.BlurOutUpStaggered,
+}).Style(style.FontSize(22), style.FontWeight(600), style.TextColor(style.Palette.Text))
+
+// Busy status shimmer across English and short CJK phrases.
+motion.TextShimmer("Thinking…", motion.TextShimmerOptions{
+	Active:         model.Busy.Get,
+	Period:         motion.ShimmerPeriodDefault,
+	BaseColor:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
+	HighlightColor: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
+	FontSize:       14,
+	SingleLine:     true,
+}).Role(ui.RoleStatus).Busy(model.Busy)
+
+// Bind model.StatusLabel to the current status signal.
+motion.TextSwap(model.StatusLabel, motion.TextSwapOptions{
+	Direction: motion.TextSwapUp,
+	Color:     func() style.Color { return style.Palette.Text },
+}).Style(style.FontSize(13))
+
+// Use model.Count.Set(next) to roll from the displayed value in either direction.
+motion.NumericText(
+	func() string { return strconv.Itoa(model.Count.Get()) },
+	func() float64 { return float64(model.Count.Get()) },
+	motion.NumericOptions{Tempo: motion.NumericMetric},
+).Style(style.FontSize(24), style.FontWeight(600))`, "examples/motion/motion.go", true
+	case "ThreadInfo-01":
+		return `// Retain state.Overview per panel and publish host snapshots through data.
+threadpanel.Overview(&state.Overview, data, threadpanel.OverviewOptions{
+	FitViewport:     true,
+	OnOpenSession:   openSession,
+	OnOpenGit:       openGitPanel,
+	OnOpenChanges:   openChangesPanel,
+	OnOpenArtifacts: openArtifactsPanel,
+}).Key("thread-overview").Style(style.MaxWidth(420))`, "examples/threadinfo/threadinfo.go", true
+	case "ThreadInfo-02":
+		return `// Retain state.Git per panel and call Reset on cleanup.
+ui.OnCleanup(state.Git.Reset)
+threadpanel.GitPanel(&state.Git, data, threadpanel.GitOptions{
+	Width:        360,
+	OnSelectBase: selectBase,
+	ValidateCommitMessage: func(message string) string {
+		if strings.TrimSpace(message) == "" {
+			return "Enter a commit message first"
+		}
+		return ""
+	},
+	OnPrimaryAction:         runGitAction,
+	OnSecondaryAction:       runSecondaryAction,
+	OnGenerateCommitMessage: generateMessage,
+	OnToggleCommitFile:      toggleCommitFile,
+	OnMenuAction:            runMenuAction,
+	OnOpenChanges:           openChangesPanel,
+	OnSelectCommit:          selectCommit,
+	OnOpenCommitFile:        openCommitFile,
+	OnOpenCommitDiff:        openCommitDiff,
+}).Key("thread-git").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
+	case "ThreadInfo-03":
+		return `// Retain state.Changes per panel and publish revision-stamped snapshots through data.
+threadpanel.ChangesPanel(&state.Changes, data, threadpanel.ChangesOptions{
+	Width:             360,
+	Prefs:             &prefs.Changes,
+	OnPrefsChange:     saveChangesPrefs,
+	OnScopeChange:     setScope,
+	OnSelectFile:      selectFile,
+	OnStageFile:       stageFile,
+	OnUnstageFile:     unstageFile,
+	OnRevertFile:      confirmRevert,
+	OnViewedChange:    markViewed,
+	OnAttachToChat:    attachSelection,
+	OnAddNote:         addNote,
+	OnSendNoteNow:     sendNote,
+	OnDeleteNote:      deleteNote,
+	OnSendNotes:       sendNotesToChat,
+	OnOpenInWorkspace: openFile,
+	OnOpenExternal:    revealFile,
+}).Key("thread-changes").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
 	case "ThreadInfo-04":
 		return `// Retain state.Artifacts per panel and call Reset on cleanup.
 ui.OnCleanup(state.Artifacts.Reset)
@@ -100,61 +180,47 @@ list.List(&model.List, items, list.Options{
 	OnActivate:       model.Activated.Set,
 }).Style(style.MaxWidth(380))`, "examples/list/list.go", true
 	case "Timer-01":
-		return `ui.Row().Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-	timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-		Label:   prop.Str("Elapsed time"),
-		Format:  timer.Decimal,
-		Variant: timer.Soft,
-		Size:    timer.Medium,
-		Status:  func() timer.Status { return timer.Idle },
-	})
-	ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+		return `timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
+	Label:   prop.Str("Elapsed time"),
+	Format:  timer.Decimal,
+	Variant: timer.Soft,
+	Size:    timer.Medium,
+	Status:  func() timer.Status { return timer.Idle },
 })`, "examples/timer/timer.go", true
 	case "Timer-02":
 		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 	for _, variant := range []timer.Variant{timer.Soft, timer.Outline, timer.Plain} {
-		ui.Row().Key(variant).Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-			timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-				Label:   prop.Str("Elapsed time"),
-				Format:  timer.Decimal,
-				Variant: variant,
-				Size:    timer.Medium,
-				Status:  func() timer.Status { return timer.Idle },
-			})
-			ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-		})
+		timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  timer.Decimal,
+			Variant: variant,
+			Size:    timer.Medium,
+			Status:  func() timer.Status { return timer.Idle },
+		}).Key(variant)
 	}
 })`, "examples/timer/timer.go", true
 	case "Timer-03":
 		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 	for _, size := range []timer.Size{timer.Small, timer.Medium, timer.Large} {
-		ui.Row().Key(size).Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-			timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-				Label:   prop.Str("Elapsed time"),
-				Format:  timer.Decimal,
-				Variant: timer.Soft,
-				Size:    size,
-				Status:  func() timer.Status { return timer.Idle },
-			})
-			ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-		})
+		timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  timer.Decimal,
+			Variant: timer.Soft,
+			Size:    size,
+			Status:  func() timer.Status { return timer.Idle },
+		}).Key(size)
 	}
 })`, "examples/timer/timer.go", true
 	case "Timer-04":
 		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 	for _, format := range []timer.Format{timer.Clock, timer.Decimal, timer.Hours, timer.Compact} {
-		ui.Row().Key(format).Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-			timer.Timer(func() time.Duration { return 3723 * time.Second }, timer.Options{
-				Label:   prop.Str("Elapsed time"),
-				Format:  format,
-				Variant: timer.Soft,
-				Size:    timer.Medium,
-				Status:  func() timer.Status { return timer.Idle },
-			})
-			if format == timer.Decimal {
-				ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-			}
-		})
+		timer.Timer(func() time.Duration { return 3723 * time.Second }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  format,
+			Variant: timer.Soft,
+			Size:    timer.Medium,
+			Status:  func() timer.Status { return timer.Idle },
+		}).Key(format)
 	}
 })`, "examples/timer/timer.go", true
 	case "Timer-05":
@@ -174,19 +240,14 @@ list.List(&model.List, items, list.Options{
 		{"unknown", 12800 * time.Millisecond, timer.Unknown, "Unavailable"},
 	} {
 		dur, st := sample.duration, sample.status
-		ui.Row().Key(sample.key).Style(style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-			timer.Timer(func() time.Duration { return dur }, timer.Options{
-				Label:   prop.Str("Elapsed time"),
-				Format:  timer.Decimal,
-				Variant: timer.Soft,
-				Size:    timer.Medium,
-				Status:  func() timer.Status { return st },
-				Caption: prop.Str(sample.caption),
-			})
-			if st < timer.Unknown {
-				ui.Text("s").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-			}
-		})
+		timer.Timer(func() time.Duration { return dur }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  timer.Decimal,
+			Variant: timer.Soft,
+			Size:    timer.Medium,
+			Status:  func() timer.Status { return st },
+			Caption: prop.Str(sample.caption),
+		}).Key(sample.key)
 	}
 })`, "examples/timer/timer.go", true
 	case "Timer-06":

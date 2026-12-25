@@ -40,6 +40,27 @@ type listSnap struct {
 }
 
 var (
+	listContainerBase      s.Attr
+	rowOuterBase           s.Attr
+	rowCardBase            s.Attr
+	rowThumbBoxBase        s.Attr
+	rowIconBoxBase         s.Attr
+	rowCopyBase            s.Attr
+	rowNameBase            s.Attr
+	rowMetaBase            s.Attr
+	rowSizeBase            s.Attr
+	rowDotBase             s.Attr
+	rowUploadingBase       s.Attr
+	rowUploadedBase        s.Attr
+	rowFailedBase          s.Attr
+	rowCaptionEllipsisBase s.Attr
+	rowFailedReasonBase    s.Attr
+	rowProgressWrapBase    s.Attr
+	rowProgressTrackBase   s.Attr
+	rowActionsBase         s.Attr
+)
+
+func initRowStyles() {
 	listContainerBase = s.Of(
 		s.Width(s.Fill),
 		s.MinWidth(0),
@@ -94,7 +115,7 @@ var (
 		s.NoShrink(true),
 		s.SingleLine(true),
 	)
-	rowDotBase       = s.Of(s.NoShrink(true))
+	rowDotBase = s.Of(s.NoShrink(true))
 	rowUploadingBase = s.Of(
 		s.FontFeatures("tnum"),
 		s.SingleLine(true),
@@ -140,7 +161,7 @@ var (
 		s.Align(s.Center),
 		s.Gap(theme.SpaceTight),
 	)
-)
+}
 
 // FileIcon returns the semantic icon SVG corresponding to name and mimeType.
 func FileIcon(name, mimeType string) *ui.SVG {

@@ -210,3 +210,199 @@ func TestDefaultDiffPanelComposition(t *testing.T) {
 		}
 	}
 }
+
+func TestDiffViewerEscapeClearsLineSelectionThenBubbles(t *testing.T) {
+	var outerEscapes, selectionEvents int
+	var lastSelection editor.DiffLineRange
+	d := editor.DiffState{
+		Old:             editor.NewBuffer("alpha\nbeta\ngamma\n"),
+		New:             editor.NewBuffer("alpha\nbeta2\ngamma\n"),
+		LineSelection:   true,
+		ExpandUnchanged: true,
+		OnLineSelection: func(r editor.DiffLineRange) {
+			selectionEvents++
+			lastSelection = r
+		},
+	}
+	tt := tester(t, func() {
+		ui.Column().Style(st.Width(st.Fill)).OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEscape && k.Mods == 0 {
+				outerEscapes++
+				return true
+			}
+			return false
+		}).Children(func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 180})
+		})
+	}, 720, 320)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Without line selection, Escape must bubble cleanly to the enclosing container.
+	focusNativeCode(t, tt, "Old text")
+	tt.Key(0, ui.KeyEscape)
+	if outerEscapes != 1 {
+		t.Fatalf("Escape without line selection did not bubble: outerEscapes=%d, want 1", outerEscapes)
+	}
+
+	// Click line 2 (0-based 1) in the Old gutter to select a line.
+	oldPane, ok := tt.AccessByRole(ui.RoleTextField, "Old text")
+	if !ok {
+		t.Fatal("missing Old text pane")
+	}
+	gutterPt := ui.Point{
+		X: oldPane.Bounds.X + 18,
+		Y: oldPane.Bounds.Y + float32(d.LineTop(editor.DiffOld, 1)-d.ScrollY()) + 8,
+	}
+	tt.ClickAt(gutterPt)
+	tt.Frame()
+	if sel, has := d.SelectedLines(); !has || sel.Side != editor.DiffOld || sel.Start != 1 || sel.End != 1 {
+		t.Fatalf("gutter click did not select Old line 1: has=%t sel=%+v", has, sel)
+	}
+	eventsBefore := selectionEvents
+
+	// First Escape clears line selection, notifies OnLineSelection, and consumes the key.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if sel, has := d.SelectedLines(); has {
+		t.Fatalf("Escape did not clear line selection: still selected %+v", sel)
+	}
+	if selectionEvents != eventsBefore+1 || lastSelection != (editor.DiffLineRange{}) {
+		t.Fatalf("Escape did not notify OnLineSelection with cleared range: events=%d->%d last=%+v", eventsBefore, selectionEvents, lastSelection)
+	}
+	if outerEscapes != 1 {
+		t.Fatalf("Escape with line selection leaked to outer container: outerEscapes=%d, want 1", outerEscapes)
+	}
+
+	// Second Escape now bubbles to the enclosing container.
+	tt.Key(0, ui.KeyEscape)
+	if outerEscapes != 2 {
+		t.Fatalf("second Escape after clearing selection did not bubble: outerEscapes=%d, want 2", outerEscapes)
+	}
+}
+
+func TestDiffViewerEscapeClearsLineSelectionAfterBlurDuringIMEComposition(t *testing.T) {
+	for _, target := range []string{"outside", "splitter", "splitter round trip", "annotation", "annotation compose", "annotation round trip"} {
+		t.Run(target, func(t *testing.T) {
+			d := editor.DiffState{
+				Old:             editor.NewBuffer("alpha\nbeta\ngamma\n"),
+				New:             editor.NewBuffer("alpha\nbeta2\ngamma\n"),
+				Editable:        true,
+				LineSelection:   true,
+				ExpandUnchanged: true,
+			}
+			outerEscapes := 0
+			var outside, note, root ui.Element
+			var c *ui.Context
+			switch target {
+			case "annotation", "annotation compose", "annotation round trip":
+				d.Annotations = []editor.DiffAnnotation{{Side: editor.DiffNew, Line: 2, Height: 36}}
+				d.RenderAnnotation = func(editor.DiffAnnotation) {
+					note = ui.TextInput(ui.NewSignal("")).Label("Note")
+				}
+			}
+			tt := tester(t, func() {
+				ui.Column().Style(st.Size(st.Fill), st.Gap(8)).OnKey(func(k ui.KeyEvent) bool {
+					if k.Key == ui.KeyEscape && k.Mods == 0 {
+						outerEscapes++
+						return true
+					}
+					return false
+				}).Children(func() {
+					c = ui.Current()
+					outside = ui.Button("Outside")
+					root = diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 180})
+				})
+			}, 720, 360)
+			tt.SetLocale("en")
+			tt.Frame()
+
+			focusNativeCode(t, tt, "New text")
+			if target == "annotation compose" {
+				note.Focus()
+				tt.Frame()
+			}
+			tt.Compose("ni", 2)
+			client := tt.TextInputState().Client
+			if client == nil {
+				t.Fatal("missing input client")
+			}
+			if _, marked := client.MarkedRange(); !marked {
+				t.Fatal("composition did not start")
+			}
+			switch target {
+			case "outside":
+				outside.Focus()
+			case "splitter":
+				if err := tt.Focus("Divider"); err != nil {
+					t.Fatal(err)
+				}
+				if active, _ := tt.TextInputActive(); active || !tt.Focused("Divider") || d.ActiveSide() != editor.DiffNew {
+					t.Fatal("divider did not blur new editor")
+				}
+			case "splitter round trip":
+				// Let the grip take focus directly on press, then restore
+				// the editor after release but before the frame is drawn.
+				div, ok := tt.AccessByRole(ui.RoleSplitter, "Divider")
+				if !ok {
+					t.Fatal("missing divider")
+				}
+				root.KeepFocus()
+				c.Post(func() {
+					if !tt.Focused("Divider") {
+						t.Error("divider never received focus")
+					}
+					d.Focus()
+				})
+				tt.ClickAt(div.Bounds.Center())
+				if !tt.Focused("New text") {
+					t.Fatal("editor did not regain focus before painting")
+				}
+			case "annotation", "annotation round trip":
+				note.Focus()
+				if !note.Focused() {
+					t.Fatal("note did not receive focus")
+				}
+				if target == "annotation round trip" {
+					d.Focus()
+					if !tt.Focused("New text") {
+						t.Fatal("annotation did not return focus to editor")
+					}
+				}
+			}
+			tt.Frame()
+
+			// Select a line in the diff gutter, then press Escape.
+			newPane, ok := tt.AccessByRole(ui.RoleTextField, "New text")
+			if !ok {
+				t.Fatal("missing New text pane")
+			}
+			gutterPt := ui.Point{
+				X: newPane.Bounds.X + 18,
+				Y: newPane.Bounds.Y + float32(d.LineTop(editor.DiffNew, 1)-d.ScrollY()) + 8,
+			}
+			tt.ClickAt(gutterPt)
+			tt.Frame()
+			if active, _ := tt.TextInputActive(); !active || !tt.Focused("New text") {
+				t.Fatal("gutter did not focus new editor")
+			}
+			if sel, has := d.SelectedLines(); !has || sel.Side != editor.DiffNew || sel.Start != 1 || sel.End != 1 {
+				t.Fatalf("gutter click did not select New line 1: has=%t sel=%+v", has, sel)
+			}
+
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if sel, has := d.SelectedLines(); has {
+				t.Fatalf("Escape after IME blur did not clear line selection: still selected %+v", sel)
+			}
+			if outerEscapes != 0 {
+				t.Fatalf("Escape after IME blur leaked to outer container: outerEscapes=%d, want 0", outerEscapes)
+			}
+
+			tt.Key(0, ui.KeyEscape)
+			if outerEscapes != 1 {
+				t.Fatalf("second Escape after clearing selection did not bubble: outerEscapes=%d, want 1", outerEscapes)
+			}
+		})
+	}
+}

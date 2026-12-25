@@ -157,7 +157,7 @@ func GoalPopover(state *GoalState, o GoalOptions) ui.Element {
 			if st == GoalInactive && !o.ShowWhenInactive {
 				return
 			}
-			renderGoal(state, o, st, func() bool {
+			renderGoal(state, o, st, gate.tokens, func() bool {
 				return state.open == open && ui.Untrack(func() GoalStatus { return readGoalStatus(o.Status) }) == st && !gate.inputBlocked()
 			})
 		})
@@ -165,11 +165,10 @@ func GoalPopover(state *GoalState, o GoalOptions) ui.Element {
 	return host
 }
 
-func renderGoal(state *GoalState, o GoalOptions, status GoalStatus, enabled func() bool) {
+func renderGoal(state *GoalState, o GoalOptions, status GoalStatus, tokens ui.Reader[*theme.Tokens], enabled func() bool) {
 	c := ui.Current()
 	goalLabel := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerGoalLabel", nil) }
 	statusText := func() string { return goalStatusLabelIn(c, status) }
-	tokens := theme.TokensOf()
 	tone := func() theme.Tone { return goalStatusTone(*tokens.Get(), status) }
 	accentCol := func() style.Color { return tone().Text }
 	title := func() string { return strings.TrimSpace(prop.ReadText(o.Title)) }

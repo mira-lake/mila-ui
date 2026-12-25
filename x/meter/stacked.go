@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -30,7 +31,7 @@ func resolveStackedValueStyle(tok *theme.Tokens, colorFn func() s.Color) stacked
 // Keep the bar full-width while placing label, status, quiet numeric readout,
 // and optional monospace meta on one aligned header line above it.
 func stackedReading(o ReadingRowOptions, tokens ui.Reader[*theme.Tokens], compact bool,
-	reading ui.Reader[resolvedReading], metaTip prop.Text, bar func()) {
+	readReading func() resolvedReading, metaTip prop.Text, bar func()) {
 	gap := theme.SpaceMicro
 	labelSize := paintutil.BodySize(tokens)
 	valueSize := paintutil.CaptionSize(tokens)
@@ -39,8 +40,16 @@ func stackedReading(o ReadingRowOptions, tokens ui.Reader[*theme.Tokens], compac
 		labelSize = paintutil.CaptionSize(tokens)
 		valueSize = paintutil.MicroSize(tokens)
 	}
-	valueStyle := ui.NewMemo(func() stackedValueStyle {
-		return resolveStackedValueStyle(tokens.Get(), o.ValueColor)
+	var curStyle stackedValueStyle
+	var hasStyle bool
+	styleVer := readers.VersionMemo(func() bool {
+		next := resolveStackedValueStyle(tokens.Get(), o.ValueColor)
+		if !hasStyle || next != curStyle {
+			curStyle = next
+			hasStyle = true
+			return true
+		}
+		return false
 	})
 
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(gap)).Children(func() {
@@ -61,7 +70,7 @@ func stackedReading(o ReadingRowOptions, tokens ui.Reader[*theme.Tokens], compac
 						return ""
 					}).Style(valueSize, paintutil.MutedText(tokens), s.FontWeight(s.Regular))
 				}
-				ui.Text(func() string { return reading.Get().text })
+				ui.Text(func() string { return readReading().text })
 			}).Style(
 				valueSize,
 				s.MinWidth(0),
@@ -71,9 +80,9 @@ func stackedReading(o ReadingRowOptions, tokens ui.Reader[*theme.Tokens], compac
 				s.TextAlign(s.End),
 				s.LineHeight(theme.LineHeightCaption),
 				s.FontFeatures("tnum"),
-				s.TextColor(func() s.Color { return valueStyle.Get().color }),
-				s.FontWeight(func() s.Weight { return valueStyle.Get().weight }),
-			).Tooltip(func() string { return reading.Get().spoken })
+				s.TextColor(func() s.Color { styleVer.Get(); return curStyle.color }),
+				s.FontWeight(func() s.Weight { styleVer.Get(); return curStyle.weight }),
+			).Tooltip(func() string { return readReading().spoken })
 			if o.Meta != nil {
 				attrs := []s.Attr{
 					valueSize,

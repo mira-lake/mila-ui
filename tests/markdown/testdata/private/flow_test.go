@@ -2,8 +2,10 @@ package markdown
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"unsafe"
 
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
@@ -90,5 +92,57 @@ func TestFlowAppendedSourceMatchesWholeDocument(t *testing.T) {
 	st.Reset()
 	if st.parsed != nil {
 		t.Fatal("retained a document after reset")
+	}
+}
+
+func TestFlowWindowSetActiveTakesSliceAndReusesKeys(t *testing.T) {
+	var f flowWindow
+	initial := []int{0, 1, 120, 121, 122, 123, 124, 200}
+	f.setActive(initial)
+	if unsafe.SliceData(f.active) != unsafe.SliceData(initial) {
+		t.Fatal("setActive copied initial slice instead of taking ownership")
+	}
+	prevKeys := slices.Clone(f.activeKeys)
+
+	next := []int{0, 1, 121, 122, 123, 124, 125, 200}
+	f.setActive(next)
+	if unsafe.SliceData(f.active) != unsafe.SliceData(next) {
+		t.Fatal("setActive copied next slice instead of taking ownership")
+	}
+	wantKeys := []string{"0", "1", "121", "122", "123", "124", "125", "200"}
+	if !slices.Equal(f.activeKeys, wantKeys) {
+		t.Fatalf("activeKeys = %v, want %v", f.activeKeys, wantKeys)
+	}
+	// Overlapping indices >= 100 must reuse existing string headers rather than calling Itoa again.
+	overlapPairs := [][2]int{{3, 2}, {4, 3}, {5, 4}, {6, 5}, {7, 7}}
+	for _, pair := range overlapPairs {
+		oldIdx, newIdx := pair[0], pair[1]
+		if unsafe.StringData(f.activeKeys[newIdx]) != unsafe.StringData(prevKeys[oldIdx]) {
+			t.Fatalf("overlapping key %q (index %d -> %d) was reallocated instead of reused", f.activeKeys[newIdx], oldIdx, newIdx)
+		}
+	}
+
+	winA := make([]int, 0, 23)
+	winB := make([]int, 0, 23)
+	winA = append(winA, 0, 1)
+	winB = append(winB, 0, 1)
+	for i := 150; i < 170; i++ {
+		winA = append(winA, i)
+		winB = append(winB, i+1)
+	}
+	winA = append(winA, 300)
+	winB = append(winB, 300)
+	f.setActive(winA)
+	flip := false
+	allocs := testing.AllocsPerRun(50, func() {
+		flip = !flip
+		if flip {
+			f.setActive(winB)
+		} else {
+			f.setActive(winA)
+		}
+	})
+	if allocs > 2 {
+		t.Fatalf("sliding 20-section window allocated %.1f times per update, want <= 2", allocs)
 	}
 }

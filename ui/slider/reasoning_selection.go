@@ -50,7 +50,8 @@ func mountReasoningTrack(
 	selectID func(string),
 ) {
 	draggingSig = ui.NewSignal(false).OwnedWrite()
-	initLevels := readers.UntrackValue(readLevels)
+	var initLevels []ReasoningLevel
+	readers.Untrack(func() { initLevels = readLevels() })
 
 	// Structural single-stop / empty-stop locking lives on an enclosing wrapper
 	// only when needed so reactive stop updates never overwrite caller-chained
@@ -76,7 +77,7 @@ func mountReasoningTrack(
 			return findReasoningIndex(levels, sel) >= 0
 		}
 		trackHost := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
-		trackHost.Disabled(ui.NewMemo(isSingleLocked))
+		trackHost.Disabled(ui.NewMemo(isSingleLocked).Get)
 		trackHost.Children(func() {
 			track = newTrack()
 		})

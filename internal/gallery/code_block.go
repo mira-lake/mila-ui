@@ -354,6 +354,8 @@ func (s *State) codeBlockSections(index int) documentDetail {
 							})
 						})
 					} else {
+						langLabel := liveText(codeBlockCopy, "Language")
+						modeLabel := liveText(codeBlockCopy, "ColorMode")
 						modes := func() []picker.SelectOption {
 							locale := c.Locale()
 							return []picker.SelectOption{
@@ -362,15 +364,13 @@ func (s *State) codeBlockSections(index int) documentDetail {
 								{ID: "dark", Label: codeBlockCopy(locale, "ModeDark")},
 							}
 						}
-						langLabel := liveText(codeBlockCopy, "Language")
-						modeLabel := liveText(codeBlockCopy, "ColorMode")
-						ui.Row().Key("theme-controls").Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceGroup), style.Align(style.End)).Children(func() {
+						ui.Row().Key("theme-settings").Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.End)).Children(func() {
 							codeLabeledField("language", langLabel, 220, func() {
 								picker.Select(d.Language, choices, picker.SelectOptions{Label: langLabel}).Style(style.Width(style.Fill))
 							})
 							if index == 9 {
 								themeLabel := liveText(codeBlockCopy, "Theme")
-								codeLabeledField("theme", themeLabel, 220, func() {
+								codeLabeledField("style", themeLabel, 220, func() {
 									picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: themeLabel}).Style(style.Width(style.Fill))
 								})
 							}

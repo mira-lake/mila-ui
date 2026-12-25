@@ -7,7 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -151,6 +153,12 @@ func SessionHoverCard(anchor ui.Element, o SessionHoverCardOptions) ui.Reader[ui
 	if interactive {
 		label = o.Title
 	}
+	var tokens ui.Reader[*theme.Tokens]
+	var rtl ui.Reader[bool]
+	if anchor.Valid() {
+		tokens = paintutil.ObserveTheme(anchor)
+		rtl = mount.WatchRTL(ui.Current(), anchor)
+	}
 	return sidebarHoverCard(
 		anchor,
 		o.ID,
@@ -163,7 +171,7 @@ func SessionHoverCard(anchor ui.Element, o SessionHoverCardOptions) ui.Reader[ui
 		label,
 		interactive,
 		o.SuppressPreview,
-		func() { SessionHoverCardContent(o) },
+		func() { sessionHoverCardContent(o, tokens, rtl) },
 	)
 }
 
@@ -193,10 +201,19 @@ func readIntFunc(fn func() int) int {
 // subagent summary with an optional collaboration link). It can be used
 // directly inside settings previews or custom overlays.
 func SessionHoverCardContent(o SessionHoverCardOptions) ui.Element {
-	tokens := theme.TokensOf()
-	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl)).Children(func() {
+	return sessionHoverCardContent(o, nil, nil)
+}
+
+func sessionHoverCardContent(o SessionHoverCardOptions, tokens ui.Reader[*theme.Tokens], rtl ui.Reader[bool]) ui.Element {
+	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl))
+	if tokens == nil {
+		tokens = paintutil.ObserveTheme(root)
+	}
+	if rtl == nil {
+		rtl = mount.WatchRTL(ui.Current(), root)
+	}
+	root.Children(func() {
 		ui.Dynamic(func() {
-			c := ui.Current()
 			tok := *tokens.Get()
 			active := readIntFunc(o.ActiveWorkers)
 			st := readSessionStatus(o.Status).withActiveWorkers(active)
@@ -214,7 +231,7 @@ func SessionHoverCardContent(o SessionHoverCardOptions) ui.Element {
 			if o.Workers != nil {
 				workers = o.Workers()
 			}
-			renderSessionHoverWorkers(c, tok, o, workers, active, readIntFunc(o.FamilyWorkers))
+			renderSessionHoverWorkers(tok, rtl, o, workers, active, readIntFunc(o.FamilyWorkers))
 		})
 	})
 	return root
@@ -337,7 +354,7 @@ func sessionHoverCount(tok theme.Tokens, caption string, count int, tone session
 	})
 }
 
-func renderSessionHoverWorkers(c *ui.Context, tok theme.Tokens, o SessionHoverCardOptions, workers []SessionHoverWorker, activeWorkers, familyWorkers int) {
+func renderSessionHoverWorkers(tok theme.Tokens, rtl ui.Reader[bool], o SessionHoverCardOptions, workers []SessionHoverWorker, activeWorkers, familyWorkers int) {
 	hasWorkers := len(workers) > 0 || activeWorkers > 0 || familyWorkers > 0
 	if !hasWorkers && o.OnOpenFamily == nil {
 		return
@@ -397,7 +414,7 @@ func renderSessionHoverWorkers(c *ui.Context, tok theme.Tokens, o SessionHoverCa
 						ui.Text(actionLabel).Style(s.FontSize(captionSize), s.FontWeight(500), s.TextColor(inlineText), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
 					})
 					chevronIcon := icons.ChevronRight()
-					if c.Direction() == ui.RightToLeft {
+					if rtl.Get() {
 						chevronIcon = icons.ChevronLeft()
 					}
 					ui.Icon(chevronIcon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.TextColor(mutedInk)).AccessHidden(true)

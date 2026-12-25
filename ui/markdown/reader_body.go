@@ -118,7 +118,7 @@ type readerBodyMount struct {
 	winHidden ui.Reader[bool]
 	winActive ui.Reader[bool]
 
-	presMemo          *ui.Memo[*resolvedReaderPresentation]
+	presMemo          ui.Reader[*resolvedReaderPresentation]
 	readCurrentSource func() string
 	readDisplaySource func() string
 	readStreaming     func() bool
@@ -414,7 +414,7 @@ func (m *readerBodyMount) buildViewportSection() {
 					vp.KeepScrollbars(overflow)
 				}
 			})
-			vp.ObserveInput(func(ev ui.InputEvent) { st.outlineInput(ev) })
+			mount.ObserveInput(vp, func(ev ui.InputEvent) { st.outlineInput(ev) })
 			vp.OnScroll(func(ev ui.ScrollEvent) bool { return st.handleViewportScroll(ev) })
 			st.outline.viewportEl = vp
 			vp.Children(func() {

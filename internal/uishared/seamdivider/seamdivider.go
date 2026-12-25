@@ -184,7 +184,19 @@ func Render(opts Options) ui.Reader[bool] {
 	if readSpec == nil {
 		readSpec = func() Spec { return Spec{} }
 	}
-	specMemo := ui.NewMemoFunc(readSpec, nil)
+	var curSpec Spec
+	specVer := readers.VersionMemo(func() bool {
+		curSpec = readSpec()
+		return true
+	})
+	getSpec := func() Spec {
+		specVer.Get()
+		return curSpec
+	}
+	peekSpec := func() Spec {
+		specVer.Peek()
+		return curSpec
+	}
 
 	var drag seamDrag
 	var rtl, focusVis, seenInView, unmounted bool
@@ -254,7 +266,7 @@ func Render(opts Options) ui.Reader[bool] {
 		s.Width(seamHitWidth),
 		s.ZIndex(3),
 		s.Dynamic(func() s.Attr {
-			sp := specMemo.Get()
+			sp := getSpec()
 			seamOffset := sp.SeamX - (seamHitWidth-1)/2
 			if sp.Physical {
 				return s.Of(s.Top(sp.TopInset), s.Left(seamOffset))
@@ -262,7 +274,7 @@ func Render(opts Options) ui.Reader[bool] {
 			return s.Of(s.Top(sp.TopInset), s.InsetStart(seamOffset))
 		}),
 	).Hidden(func() bool {
-		sp := specMemo.Get()
+		sp := getSpec()
 		return !sp.Visible || sp.Width == nil || hidden.Get()
 	})
 
@@ -276,7 +288,7 @@ func Render(opts Options) ui.Reader[bool] {
 				s.Height(s.Fill),
 				s.Cursor(s.CursorResizeEW),
 				s.Opacity(func() float32 {
-					if specMemo.Get().HideVisual {
+					if getSpec().HideVisual {
 						return 0
 					}
 					return 1
@@ -285,7 +297,7 @@ func Render(opts Options) ui.Reader[bool] {
 			Focusable().
 			Role(ui.RoleSplitter).
 			Label(func() string {
-				if l := specMemo.Get().Label; l != "" {
+				if l := getSpec().Label; l != "" {
 					return l
 				}
 				return "Divider"
@@ -313,7 +325,7 @@ func Render(opts Options) ui.Reader[bool] {
 			if ev.Mods != 0 || unmounted {
 				return false
 			}
-			sp := specMemo.Peek()
+			sp := peekSpec()
 			if !available(sp) {
 				rollback()
 				return false
@@ -362,7 +374,7 @@ func Render(opts Options) ui.Reader[bool] {
 				if ev.Button != 0 {
 					return
 				}
-				sp := specMemo.Peek()
+				sp := peekSpec()
 				if !available(sp) {
 					return
 				}
@@ -378,7 +390,7 @@ func Render(opts Options) ui.Reader[bool] {
 				if drag.width == nil {
 					return
 				}
-				sp := specMemo.Peek()
+				sp := peekSpec()
 				if ev.Button != 0 || !available(sp) || sp.Width != drag.width || !drag.ownsWidth() {
 					rollback()
 					return
@@ -438,13 +450,13 @@ func Render(opts Options) ui.Reader[bool] {
 				cancelPending = true
 				c.Post(func() {
 					cancelPending = false
-					if !unmounted && drag.width != nil && !available(specMemo.Peek()) {
+					if !unmounted && drag.width != nil && !available(peekSpec()) {
 						rollback()
 					}
 				})
 			}
 
-			sp := specMemo.Peek()
+			sp := peekSpec()
 			if sp.HideVisual {
 				return
 			}
@@ -501,16 +513,16 @@ func Render(opts Options) ui.Reader[bool] {
 
 	// Subscribe to window and subtree direction changes while querying the
 	// handle's effective subtree direction so explicit Direction overrides stay honored.
-	ui.Watch(func() ui.Direction {
+	readers.WatchInt(func() int {
 		dir := c.Direction()
 		if handle.Valid() {
 			handle.Children(func() {
 				dir = ui.Untrack(c.Direction)
 			})
 		}
-		return dir
-	}, func(next, _ ui.Direction) {
-		rtl = next == ui.RightToLeft
+		return int(dir)
+	}, func(next, _ int) {
+		rtl = ui.Direction(next) == ui.RightToLeft
 	})
 
 	type seamWatchSnap struct {
@@ -524,7 +536,7 @@ func Render(opts Options) ui.Reader[bool] {
 	}
 	seeded := false
 	readers.WatchAny(func() any {
-		sp := specMemo.Get()
+		sp := getSpec()
 		return seamWatchSnap{
 			vis:     sp.Visible,
 			hideVis: sp.HideVisual,

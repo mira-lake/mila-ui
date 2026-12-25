@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/recorder"
@@ -93,32 +94,14 @@ func composerCaptionSize() style.Attr {
 // on a secondary press. Keyboard and accessibility activate without a release.
 func composerAction(el ui.Element, run func()) ui.Element {
 	c := ui.Current()
-	var primary, focused, reject bool
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			primary, reject = ev.Button == 0, false
-			focused = primary && ui.Untrack(el.Focused)
-		case ui.PointerCancel:
-			primary, reject = false, false
-		case ui.PointerRelease:
-			reject = ev.Button == 0 && (!primary || focused && !ui.Untrack(el.Focused))
-			primary = false
-			if reject {
-				// A release outside the control has no following click.
-				c.Post(func() { reject = false })
-			}
-		}
-	})
-	return el.OnClick(func() {
-		if reject {
-			reject = false
-			return
-		}
-		if el.Valid() && !c.WindowHidden().Peek() && c.WindowActive().Peek() {
-			run()
-		}
-	})
+	if c == nil || !el.Valid() || run == nil {
+		return el
+	}
+	hidden, active := c.WindowHidden(), c.WindowActive()
+	mount.BindFocusedClick(el, func() bool {
+		return el.Valid() && !hidden.Peek() && active.Peek()
+	}, run)
+	return el
 }
 
 func composerCopy(language, key string) string {

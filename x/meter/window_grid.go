@@ -84,7 +84,7 @@ func mountContextWindowGrid(
 			" / " + metercore.FormatContextUsageAmount(toCoreAmount(snap.Window))
 	}
 
-	affectedMemo := ui.NewMemoFunc(func() *[metercore.WindowCells]bool {
+	affectedMemo := readers.MemoFunc(func() *[metercore.WindowCells]bool {
 		var affected [metercore.WindowCells]bool
 		snap := readSnap()
 		res := planMemo.Get()
@@ -334,7 +334,7 @@ func mountContextWindowGrid(
 		snap := st.publishedPeek().snap
 		comp := snap.Compaction
 		phase, summary := comp.Phase, comp.SummaryCategoryID
-		epoch := compCtrl.phaseAtSig.Peek()
+		epoch := compCtrl.phaseAtPeek()
 		threshold := snap.Threshold
 		affected := affectedMemo.Peek()
 		act := activeKeyMemo.Peek()
@@ -392,4 +392,13 @@ func mountContextWindowGrid(
 			fp.Cancel()
 		}
 	})
+}
+
+func (cc *compactionController) phaseAtRead() time.Time {
+	cc.phaseAtRev.Get()
+	return cc.phaseAt
+}
+
+func (cc *compactionController) phaseAtPeek() time.Time {
+	return cc.phaseAt
 }
