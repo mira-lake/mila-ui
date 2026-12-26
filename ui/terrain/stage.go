@@ -210,7 +210,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		m.pointerKnown, m.hovering = false, false
 		m.returnToWeek()
 		m.Highlight = -1
-		m.selected = ""
+		m.selected, m.cursorID = "", ""
 		m.from = [168]float32{}
 		m.To = [168]float32{}
 	})

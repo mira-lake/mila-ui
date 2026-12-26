@@ -9,6 +9,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/terrain"
 )
 
+func thu17Point(t *testing.T, tt *ui.Tester) ui.Point {
+	t.Helper()
+	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	if !ok {
+		t.Fatal("missing stage")
+	}
+	p := stage.Bounds.Center()
+	p.X += 5.5 * (stage.Bounds.W - 72) / 24
+	return p
+}
+
 func topStage(t *testing.T) (*terrain.ActivityTerrainState, *ui.Tester, ui.Point, *string) {
 	t.Helper()
 	s := terrainFixture(t)
@@ -18,12 +29,7 @@ func topStage(t *testing.T) (*terrain.ActivityTerrainState, *ui.Tester, ui.Point
 		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{OnSelect: func(hour terrain.TerrainHour) { id = hour.ID }})
 	}, 800, 600)
 	focusTerrainStage(t, tt)
-	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
-	if !ok {
-		t.Fatal("missing stage")
-	}
-	p := stage.Bounds.Center()
-	p.X += 5.5 * (stage.Bounds.W - 72) / 24
+	p := thu17Point(t, tt)
 	tt.MoveTo(p)
 	if r, ok := tt.AccessByRole(ui.RoleStatus, ""); !ok || !strings.Contains(r.Name, "Thu 17:00") {
 		t.Fatalf("unexpected initial hour %q", r.Name)
@@ -163,5 +169,71 @@ func TestActiveBadgesClearControls(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestActivationRefreshKeepsCursor(t *testing.T) {
+	for _, entry := range []string{"stage", "peak"} {
+		t.Run(entry, func(t *testing.T) {
+			s := terrainFixture(t)
+			s.SetTopView(true)
+			tt := newReducedPlotTester(t, func() {
+				terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{ShowSummary: true, OnSelect: func(hour terrain.TerrainHour) {
+					hours := s.Hours
+					i := hour.Day*24 + hour.Hour
+					hours[i].ID, hours[i+1].ID = hours[i+1].ID, hour.ID
+					replaceWeek(t, s, hours[:])
+				}})
+			}, 1100, 680)
+			focusTerrainStage(t, tt)
+			wantID, wantLabel := "hour-16", "Mon 17:00"
+			if entry == "peak" {
+				tt.Key(0, ui.KeyHome)
+				if err := tt.Focus("Mon 16:00 · 16"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				tt.MoveTo(thu17Point(t, tt))
+				wantID, wantLabel = "hour-89", "Thu 18:00"
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			r, ok := tt.AccessByRole(ui.RoleStatus, "")
+			if s.Selected != wantID || !ok || !strings.Contains(r.Name, wantLabel) {
+				t.Fatalf("selected %q, status %q, want %q at %q", s.Selected, r.Name, wantID, wantLabel)
+			}
+		})
+	}
+}
+
+func TestEscapeCancelsDragBeforeBubbling(t *testing.T) {
+	s := terrainFixture(t)
+	escapes := 0
+	tt := newReducedPlotTester(t, func() {
+		ui.Column().Style(style.Size(style.Fill)).OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEscape {
+				escapes++
+			}
+			return false
+		}).Children(func() { terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{}) })
+	}, 800, 600)
+	focusTerrainStage(t, tt)
+	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	if !ok {
+		t.Fatal("missing stage")
+	}
+	p := stage.Bounds.Center()
+	tt.Press(p, 0)
+	p.X += 25
+	tt.MoveTo(p)
+	tt.Key(0, ui.KeyEscape)
+	if escapes != 0 {
+		t.Error("drag cancellation reached the parent")
+	}
+	tt.Release(p)
+	tt.MoveTo(ui.Point{})
+	tt.Key(0, ui.KeyEscape)
+	if escapes != 1 {
+		t.Errorf("parent received %d escapes, want one", escapes)
 	}
 }

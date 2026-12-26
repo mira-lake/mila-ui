@@ -268,7 +268,7 @@ func (m *terrainMotion) activate(s *ActivityTerrainState, cell int, o ActivityTe
 		return
 	}
 	m.hovering = false
-	m.Highlight = cell
+	m.Highlight, m.cursorID = cell, hour.ID
 	if m.Fly == cell {
 		m.returnToWeek()
 		return
@@ -340,22 +340,21 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 		if key.Key != ui.KeyEscape || key.Mods != 0 || unavailablePeek() {
 			return false
 		}
-		m.cancelDrag()
-		m.hovering = false
-		if m.Fly >= 0 || m.Target.Zoom != 1 || m.Target.X != 0 || m.Target.Z != 0 {
+		switch {
+		case m.Fly >= 0 || m.Target.Zoom != 1 || m.Target.X != 0 || m.Target.Z != 0:
 			m.keyboard = true
 			m.returnToWeek()
-			m.refresh()
-			return true
-		}
-		if m.Highlight >= 0 || s.Selected != "" {
+		case m.Highlight >= 0 || s.Selected != "":
 			m.keyboard = true
 			m.Highlight = -1
 			m.setSelected(s, "")
-			m.refresh()
-			return true
+		case !m.pressing:
+			return false
 		}
-		return false
+		m.cancelDrag()
+		m.hovering = false
+		m.refresh()
+		return true
 	})
 	root.Children(func() {
 		ui.Row().Style(mygostyle.Wrap(true), mygostyle.Gap(theme.SpaceInline), mygostyle.Align(mygostyle.Center)).Children(func() {

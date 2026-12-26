@@ -24,7 +24,16 @@ func readoutPreview(label string) string {
 			_, size := utf8.DecodeRuneInString(label[i:])
 			var seg segmenter.Segmenter
 			if seg.InitWithString(label[:i+size]) != nil {
-				return "…"
+				// Preserve complete runes up to the first malformed byte.
+				end := 0
+				for end < i {
+					r, width := utf8.DecodeRuneInString(label[end:i])
+					if r == utf8.RuneError && width == 1 {
+						break
+					}
+					end += width
+				}
+				return label[:end] + "…"
 			}
 			it := seg.GraphemeIterator()
 			end := 0

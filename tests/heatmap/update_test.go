@@ -223,3 +223,19 @@ func BenchmarkReadoutLongLabel(b *testing.B) {
 		h.Advance(time.Second)
 	}
 }
+
+func TestReadoutPreviewMalformedLabel(t *testing.T) {
+	var st heatmap.ActivityHeatmapState
+	const prefix = "记录\uFFFD"
+	label := prefix + "\xe4\xb8" + strings.Repeat("x", 128)
+	mustReplace(t, &st, yearStart, yearStart, []heatmap.HeatmapDay{{Date: yearStart, Label: label}})
+	h := testkit.New(t, func() {
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{})
+	}, testkit.WithReduceMotion(true))
+	h.MoveTo(h.MustAccessByRole(ui.RoleButton, label).Bounds.Center())
+	h.Frame()
+	h.MustAccessByRole(ui.RoleTooltip, label)
+	if !h.HasText(prefix + "…") {
+		t.Errorf("missing valid prefix in %q", h.Texts())
+	}
+}
