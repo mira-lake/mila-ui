@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -100,11 +101,19 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 		h.control(frame)
 		frame.Children(func() {
 			type pathStatus struct{ disabled, create, missing, filter bool }
-			ui.DynamicOn(func() pathStatus {
+			var current pathStatus
+			statusVersion := readers.VersionMemo(func() bool {
 				v := h.view.Get()
 				sess := &v.sess
-				return pathStatus{v.disabled, sess.target.WillCreate, v.pathMissing(), sess.parts.Query != ""}
-			}, func(status pathStatus) {
+				next := pathStatus{v.disabled, sess.target.WillCreate, v.pathMissing(), sess.parts.Query != ""}
+				if next == current {
+					return false
+				}
+				current = next
+				return true
+			})
+			mount.KeyedUint64(statusVersion.Get, func(uint64) {
+				status := current
 				leadIcon := icons.FolderOpen()
 				switch {
 				case status.create:
@@ -256,14 +265,15 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 		if kind == draftList {
 			renderDirectoryTools(h, kind, nil)
 		} else if state.dir.Status == pathcore.LoadReady {
-			summaryKey := ui.NewMemo(func() dirSummaryKey {
+			var summary dirSummaryKey
+			summaryKey := readers.VersionMemo(func() bool {
 				cur := h.view.Get()
 				folder := cur.sess.activeFolder()
 				name := ""
 				if folder != "" {
 					name = cur.sess.itemAt(cur.sess.activeIdx).Entry.Name
 				}
-				return dirSummaryKey{
+				next := dirSummaryKey{
 					folder:   folder,
 					name:     name,
 					count:    len(cur.sess.items),
@@ -272,8 +282,13 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 					pending:  !state.canActivate(),
 					dir:      h.c.Direction(),
 				}
+				if next == summary {
+					return false
+				}
+				summary = next
+				return true
 			})
-			ui.DynamicOn(summaryKey.Get, func(k dirSummaryKey) { renderDirectorySummary(h, k) })
+			mount.KeyedUint64(summaryKey.Get, func(uint64) { renderDirectorySummary(h, summary) })
 		}
 	})
 }

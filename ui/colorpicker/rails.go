@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -183,7 +184,7 @@ func channelSlider(
 	})
 
 	if ch == hueChannel {
-		ui.Watch(func() [4]uint64 {
+		readers.WatchFunc(func() [4]uint64 {
 			st.trackHSV()
 			var flags uint64
 			if el.FocusVisible() {
@@ -200,9 +201,9 @@ func channelSlider(
 			if el.Valid() {
 				el.Repaint()
 			}
-		})
+		}, func(a, b [4]uint64) bool { return a == b })
 	} else {
-		ui.Watch(func() [6]uint64 {
+		readers.WatchFunc(func() [6]uint64 {
 			st.trackHSV()
 			tok := tokens.Get()
 			var flags uint64
@@ -225,7 +226,7 @@ func channelSlider(
 			if el.Valid() {
 				el.Repaint()
 			}
-		})
+		}, func(a, b [6]uint64) bool { return a == b })
 	}
 
 	var hueStops [len(hueGradientStops) + 2]ui.GradientStop

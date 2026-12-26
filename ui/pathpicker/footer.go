@@ -8,7 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -35,20 +37,32 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 	inDialog := onDismiss != nil
 	browser := kind == browserList
 
-	readoutKey := ui.NewMemo(func() footerReadoutKey {
+	var readout footerReadoutKey
+	readoutKey := readers.VersionMemo(func() bool {
 		v := h.view.Get()
-		return footerReadoutKey{
+		next := footerReadoutKey{
 			target:     v.sess.target,
 			fullTarget: v.sess.parts.FullTarget,
 		}
+		if next == readout {
+			return false
+		}
+		readout = next
+		return true
 	})
-	confirmKey := ui.NewMemo(func() footerConfirmKey {
+	var confirmation footerConfirmKey
+	confirmKey := readers.VersionMemo(func() bool {
 		v := h.view.Get()
-		return footerConfirmKey{
+		next := footerConfirmKey{
 			style:     v.sess.style,
 			target:    v.sess.target,
 			direction: c.Direction(),
 		}
+		if next == confirmation {
+			return false
+		}
+		confirmation = next
+		return true
 	})
 	ctaDisabled := ui.NewMemo(func() bool {
 		v := h.view.Get()
@@ -70,7 +84,8 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
 			if browser {
 				ui.Row().Style(s.Grow(1), s.MinWidth(140), s.Gap(10), s.Align(s.Center)).Children(func() {
-					ui.DynamicOn(readoutKey.Get, func(rv footerReadoutKey) {
+					mount.KeyedUint64(readoutKey.Get, func(uint64) {
+						rv := readout
 						targetPath := rv.target.Path
 						if targetPath == "" {
 							targetPath = rv.fullTarget
@@ -87,7 +102,8 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 				})
 			} else {
 				ui.Column().Style(s.Grow(1), s.MinWidth(140), s.Gap(2)).Children(func() {
-					ui.DynamicOn(readoutKey.Get, func(rv footerReadoutKey) {
+					mount.KeyedUint64(readoutKey.Get, func(uint64) {
+						rv := readout
 						renderFooterReadout(c, tokens, rv, false)
 					})
 				})
@@ -110,7 +126,8 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 					})
 				}
 
-				ui.DynamicOn(confirmKey.Get, func(v footerConfirmKey) {
+				mount.KeyedUint64(confirmKey.Get, func(uint64) {
+					v := confirmation
 					willCreate := v.target.WillCreate
 					canConfirm := v.target.CanConfirm
 					target := v.target
