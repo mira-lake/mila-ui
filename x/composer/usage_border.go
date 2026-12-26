@@ -69,21 +69,13 @@ type UsageBorderOptions struct {
 }
 
 func readUsageBorder(u UsageBorderOptions) (float64, bool) {
-	unknown := prop.ReadBool(u.Unknown)
-	var rem float64
-	if u.Remaining != nil {
-		rem = u.Remaining()
+	if prop.ReadBool(u.Unknown) {
+		return 0, true
 	}
-	return rem, unknown
-}
-
-func peekUsageBorder(u UsageBorderOptions) (float64, bool) {
-	unknown := readers.PeekBool(u.Unknown)
-	var rem float64
-	if u.Remaining != nil {
-		rem = readers.UntrackValue(u.Remaining)
+	if u.Remaining == nil {
+		return 0, false
 	}
-	return rem, unknown
+	return u.Remaining(), false
 }
 
 func resolveUsageTrack(
@@ -258,6 +250,7 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 	c := ui.Current()
 	pace := motion.PaceOf(motion.CadenceInteractive)
 	var progress usageProgress
+	var tier usageTier
 	card.Style(s.Dynamic(func() s.Attr {
 		f := view()
 		tok := f.tok
@@ -301,7 +294,8 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 		if f.o.UsageBorder.Enabled {
 			u := f.o.UsageBorder
 			rem, unk := readUsageBorder(u)
-			frac, tier := classifyUsage(rem, unk, u.WarnAt, u.DangerAt)
+			var frac float32
+			frac, tier = classifyUsage(rem, unk, u.WarnAt, u.DangerAt)
 			progress.update(c.Now(), frac, tier != usageUnknown, f.reduced)
 			pace.Get()
 			hover.Get()
@@ -318,8 +312,7 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 			return
 		}
 		tok := composerTokens(p)
-		rem, unk := peekUsageBorder(u)
-		_, tier := classifyUsage(rem, unk, u.WarnAt, u.DangerAt)
+
 		v, moving := progress.value(p.Now())
 		if moving {
 			rate := pace.Peek()
