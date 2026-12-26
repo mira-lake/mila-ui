@@ -124,7 +124,7 @@ var peerComposition = map[string]map[string]bool{
 	"internal/uishared/overlaychrome":   {"ui/button": true},
 	"internal/uishared/paintutil":       {"internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},
 	"internal/uishared/readers":         {"ui/prop": true},
-	"internal/uishared/seamdivider":     {"internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/theme": true},
+	"internal/uishared/seamdivider":     {"internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/theme": true},
 	"internal/uishared/searchmatch":     {"ui/theme": true},
 	"internal/uishared/spinnerpaint":    {"internal/uishared/paintutil": true},
 	"ui/icons":                          {"internal/uishared/readers": true, "ui/motion": true, "internal/uishared/paintutil": true, "ui/theme": true},
