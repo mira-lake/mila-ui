@@ -121,7 +121,7 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 	initPlan := recordercore.ResolveInPlaceAction(initPhase, false, o.OnStart != nil, o.OnConfirm != nil)
 	initPaused := winHidden.Peek() || !winActive.Peek() || initPlan.NativeDisabled
 	initSignal := recordercore.RecentInPlaceSamples(initSamples)
-	initSnap := st.core.SyncPhase(initPhase, initPlan.Action, c.Now(), reduced.Peek(), initPaused)
+	initSnap := st.core.SyncPhase(initPhase, c.Now(), inPlaceTransition, reduced.Peek(), initPaused)
 	refreshActions(&st.ActionSlots, initPhase, o, winHidden.Peek())
 
 	curGlyphState := inPlaceGlyphState{
@@ -278,9 +278,6 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 				return true
 			}
 			if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
-				if st.core.ObserveKeyDown(true, true, ev.Repeat) {
-					return true
-				}
 				if !ev.Repeat {
 					if act := peekLiveAction(); act != 0 {
 						dispatchAction(act)
@@ -365,10 +362,6 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 		plan := recordercore.ResolveInPlaceAction(ph, false, o.OnStart != nil, o.OnConfirm != nil)
 		controlDis := next.ancDis
 		effDisabled := plan.NativeDisabled || next.ancDis
-		action := plan.Action
-		if controlDis {
-			action = recordercore.InPlaceNoAction
-		}
 		refreshActions(&st.ActionSlots, ph, o, controlDis || next.winHidden)
 
 		animPaused := next.winHidden || !next.winActive || effDisabled
@@ -379,7 +372,7 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 			return
 		}
 
-		snap := st.core.SyncPhase(ph, action, c.Now(), next.reduced, animPaused)
+		snap := st.core.SyncPhase(ph, c.Now(), inPlaceTransition, next.reduced, animPaused)
 		curGlyphState = inPlaceGlyphState{
 			phase:      ph,
 			appearance: o.Appearance,

@@ -252,6 +252,8 @@ func (s *StripState) BeginFrame(phase Phase, now time.Time, disabled, windowHidd
 
 // ResolveContent preserves the active recording's exit snapshot while closing
 // and clears retained samples and elapsed strings once the strip settles closed.
+// The read-only result borrows samples or, while closing, the exit buffer
+// until the next ResolveContent call.
 func (s *StripState) ResolveContent(phase Phase, elapsed time.Duration, samples []float32, amount float32) (visiblePhase Phase, visibleElapsed time.Duration, visibleSamples []float32, showStrip bool) {
 	cur := NormalizePhase(phase)
 	active := cur != PhaseIdle
@@ -266,7 +268,7 @@ func (s *StripState) ResolveContent(phase Phase, elapsed time.Duration, samples 
 	}
 	showStrip = active || kernelbase.Clamp01(amount) > stripVisibleEps
 	if !active && showStrip {
-		return s.exitPhase, s.exitElapsed, s.exitSamples[:s.exitCount], true
+		return s.exitPhase, s.exitElapsed, s.exitSamples[:s.exitCount:s.exitCount], true
 	}
 	if !active && !showStrip {
 		clear(s.exitSamples[:])

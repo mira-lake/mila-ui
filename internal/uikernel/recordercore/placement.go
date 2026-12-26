@@ -68,7 +68,8 @@ func (s *StripState) ResolveSlidePlacement(in SlidePlacementInput) SlidePlacemen
 	}
 
 	// Bounds come from the committed frame. Remeasure once after mounting,
-	// window/split-pane resize, slot-size change, or anchor repositioning, without polling.
+	// window or slide-bounds resize, or slot-size change. The caller observes
+	// anchor movement separately.
 	p := &s.placement
 	needsMeasure := !p.boundsSet || p.windowWidth != window || p.slideLeft != left || p.slideEnd != end || p.slot != slot
 	if needsMeasure {
@@ -91,7 +92,11 @@ func (s *StripState) ResolveSlidePlacement(in SlidePlacementInput) SlidePlacemen
 
 	right := in.Expansion == ExpansionSlideRight
 	if in.Expansion == ExpansionSlideAuto {
-		if !p.slideSet || (s.phase == PhaseIdle && amount <= stripVisibleEps) {
+		// Reopening during a close also starts a new choice, even when
+		// motion is suppressed and the strip is already fully expanded.
+		opening := s.phase == PhaseIdle && phase != PhaseIdle
+		closed := phase == PhaseIdle && amount <= stripVisibleEps
+		if !p.slideSet || opening || closed {
 			p.slideRight = leftSpace < width && rightSpace > leftSpace
 			p.slideSet = true
 		}

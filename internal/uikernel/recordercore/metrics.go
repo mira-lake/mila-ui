@@ -333,7 +333,7 @@ var processingArcs = [3][processingArcPts][2]float32{
 }
 
 // ProcessingArcPoints returns the precomputed polyline points for the
-// processing waiting arc at size, with zero allocations.
+// processing waiting arc at size. The shared array is read-only.
 func ProcessingArcPoints(size Size) *[processingArcPts][2]float32 {
 	return &processingArcs[normalizeSize(size)]
 }

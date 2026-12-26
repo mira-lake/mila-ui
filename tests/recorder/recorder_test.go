@@ -269,6 +269,9 @@ func TestRecorderSilenceRailStaysStill(t *testing.T) {
 	if !bytes.Equal(before, h.Image().Pix) {
 		t.Fatal("sub-visible amplitudes made the silence rail move or flicker")
 	}
+	if frameActive(h) {
+		t.Fatal("silent waveform requested another frame")
+	}
 	h.Advance(time.Second)
 	if frameActive(h) {
 		t.Fatal("a settled silence rail kept requesting frames")
@@ -1634,4 +1637,30 @@ func TestRecorderWaveformRapidABABeforePaintSkipsStaleB(t *testing.T) {
 		t.Fatal("rapid A -> B -> A update before paint painted stale B pixels")
 	}
 	h.AssertClean()
+}
+
+func TestRecorderReduceDuringWaveformMorph(t *testing.T) {
+	samples := ui.NewSignalFunc([]float32{0}, nil)
+	reduced := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		theme.WithReducedMotion(reduced, func() {
+			recorder.Recorder(recorder.Options{Phase: constPhase(recorder.Recording), Samples: samples.Get})
+		})
+	}, testkit.WithSize(360, 100), testkit.WithMode(theme.AppearanceLight))
+	h.Advance(time.Second)
+	silent := bytes.Clone(h.Image().Pix)
+	samples.Set([]float32{1})
+	h.Frame()
+	h.Advance(time.Second)
+	samples.Set([]float32{0})
+	h.Frame()
+	h.Advance(20 * time.Millisecond)
+	if bytes.Equal(h.Image().Pix, silent) {
+		t.Fatal("expected intermediate waveform")
+	}
+	reduced.Set(true)
+	h.Frame()
+	if !bytes.Equal(h.Image().Pix, silent) || frameActive(h) {
+		t.Fatal("reduced motion did not settle to silence")
+	}
 }

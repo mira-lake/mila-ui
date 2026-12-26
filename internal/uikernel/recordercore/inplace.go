@@ -13,10 +13,10 @@ const (
 	InPlaceEqBarCount = 4
 
 	inPlaceAudibleThreshold float32 = 0.001
-	inPlaceAlphaThreshold   float32 = 0.01
-	inPlaceOpaqueThreshold  float32 = 0.999
-	inPlaceMicScaleBase     float32 = 0.84
-	inPlaceMicScaleRange    float32 = 0.16
+
+	inPlaceOpaqueThreshold float32 = 0.999
+	inPlaceMicScaleBase    float32 = 0.84
+	inPlaceMicScaleRange   float32 = 0.16
 )
 
 // InPlaceAction identifies the primary button intent in ExpansionInPlace mode.
@@ -129,78 +129,52 @@ func ResolveInPlaceHint(phase Phase, hasCancel bool) InPlaceHintKind {
 // InPlacePhaseSnapshot captures the phase transition state and active clock
 // origins produced by InPlaceState.SyncPhase for one build pass.
 type InPlacePhaseSnapshot struct {
-	PhaseChanged  bool
-	FromPhase     Phase
-	Transitioning bool
-	TransitionAt  time.Time
-	RecordingAt   time.Time
-	ProcessingAt  time.Time
+	PhaseChanged bool
+	phase        Phase
+	from         [3]float32
+	transitionAt time.Time
+	duration     time.Duration
+	RecordingAt  time.Time
+	ProcessingAt time.Time
 }
 
-// InPlaceState holds persistent UI-independent state for an ExpansionInPlace
-// recorder across frames, including phase transition timing, tooltip
-// suppression, and elapsed-string caching.
+// InPlaceState holds the current glyph transition, tooltip suppression and
+// elapsed-string cache across builds.
 type InPlaceState struct {
-	phase         Phase
-	phaseSet      bool
-	fromPhase     Phase
-	transitionAt  time.Time
-	transitioning bool
-	recordingAt   time.Time
-	processingAt  time.Time
-	tooltip       tooltipSuppressor
-	elapsed       elapsedCache
+	snap     InPlacePhaseSnapshot
+	phaseSet bool
+	tooltip  tooltipSuppressor
+	elapsed  elapsedCache
 }
 
-// ObserveKeyDown handles Enter/Space key-down events so auto-repeat is consumed
-// and never crosses phases.
-func (s *InPlaceState) ObserveKeyDown(modsZero, isActivateKey, repeat bool) (consume bool) {
-	return modsZero && isActivateKey && repeat
-}
-
-// SyncPhase updates phase-transition timestamps, crossfade activation, and
-// elapsed cache cleanup (resetting cached strings when Idle).
-func (s *InPlaceState) SyncPhase(phase Phase, _ InPlaceAction, now time.Time, reduced, animPaused bool) InPlacePhaseSnapshot {
+// SyncPhase starts a crossfade from the current glyph weights, including
+// partially faded glyphs when another phase interrupts the transition.
+func (s *InPlaceState) SyncPhase(phase Phase, now time.Time, duration time.Duration, reduced, animPaused bool) InPlacePhaseSnapshot {
 	cur := NormalizePhase(phase)
-	phaseChanged := s.phaseSet && cur != s.phase
-	if !s.phaseSet {
-		s.fromPhase = cur
-		s.phaseSet = true
+	snap := &s.snap
+	snap.PhaseChanged = s.phaseSet && cur != snap.phase
+	if !s.phaseSet || snap.PhaseChanged {
 		if cur == PhaseRecording {
-			s.recordingAt = now
+			snap.RecordingAt = now
 		} else if cur == PhaseProcessing {
-			s.processingAt = now
+			snap.ProcessingAt = now
 		}
-	} else if phaseChanged {
-		if cur == PhaseRecording {
-			s.recordingAt = now
-		} else if cur == PhaseProcessing {
-			s.processingAt = now
-		}
-		if reduced || animPaused {
-			s.fromPhase = cur
-			s.transitioning = false
-		} else {
-			s.fromPhase = s.phase
-			s.transitionAt = now
-			s.transitioning = true
-		}
-	} else if reduced || animPaused {
-		s.fromPhase = cur
-		s.transitioning = false
+	}
+	if reduced || animPaused || duration <= 0 {
+		snap.duration = 0
+	} else if snap.PhaseChanged {
+		snap.from = snap.Transition(now, false, false).Alpha
+		snap.transitionAt = now
+		snap.duration = duration
+	} else if now.Sub(snap.transitionAt) >= snap.duration {
+		snap.duration = 0
 	}
 	if cur == PhaseIdle {
 		s.elapsed.reset()
 	}
-	s.phase = cur
-	return InPlacePhaseSnapshot{
-		PhaseChanged:  phaseChanged,
-		FromPhase:     s.fromPhase,
-		Transitioning: s.transitioning,
-		TransitionAt:  s.transitionAt,
-		RecordingAt:   s.recordingAt,
-		ProcessingAt:  s.processingAt,
-	}
+	snap.phase = cur
+	s.phaseSet = true
+	return *snap
 }
 
 // SyncTooltip updates hover tooltip suppression across phase changes and
@@ -264,51 +238,27 @@ func SampleInPlacePulse(bounds Rect, now, started time.Time, period time.Duratio
 	}
 }
 
-// InPlaceTransitionFrame describes the cubic ease-out glyph crossfade between
-// fromPhase and phase at time now.
+// InPlaceTransitionFrame gives the opacity of each glyph indexed by Phase.
 type InPlaceTransitionFrame struct {
-	HasFrom    bool
-	FromPhase  Phase
-	FromAlpha  float32
-	HasTo      bool
-	ToPhase    Phase
-	ToAlpha    float32
+	Alpha      [3]float32
 	NeedsFrame bool
 }
 
-// SampleInPlaceTransition evaluates the glyph crossfade weights for one paint
-// pass. Non-monotonic clocks clamp to 0; nonpositive durations or reduced/paused
-// modes settle immediately to phase with alpha 1.
-func SampleInPlaceTransition(phase, fromPhase Phase, transitioning bool, transitionAt, now time.Time, duration time.Duration, reduced, paused bool) InPlaceTransitionFrame {
-	cur := NormalizePhase(phase)
-	prev := NormalizePhase(fromPhase)
-	if !transitioning || reduced || paused || prev == cur || duration <= 0 {
-		return InPlaceTransitionFrame{
-			HasTo:   true,
-			ToPhase: cur,
-			ToAlpha: 1,
-		}
+// Transition samples the cubic ease-out crossfade at paint time.
+func (s InPlacePhaseSnapshot) Transition(now time.Time, reduced, paused bool) InPlaceTransitionFrame {
+	var f InPlaceTransitionFrame
+	dt := max(time.Duration(0), now.Sub(s.transitionAt))
+	if reduced || paused || dt >= s.duration {
+		f.Alpha[s.phase] = 1
+		return f
 	}
-	dt := max(time.Duration(0), now.Sub(transitionAt))
-	if dt >= duration {
-		return InPlaceTransitionFrame{
-			HasTo:   true,
-			ToPhase: cur,
-			ToAlpha: 1,
-		}
+	eased := kernelbase.EaseOutCubic(float32(dt) / float32(s.duration))
+	for i, a := range s.from {
+		f.Alpha[i] = a * (1 - eased)
 	}
-	t := kernelbase.Clamp01(float32(dt) / float32(duration))
-	eased := kernelbase.EaseOutCubic(t)
-	fromAlpha := 1 - eased
-	return InPlaceTransitionFrame{
-		HasFrom:    fromAlpha > inPlaceAlphaThreshold,
-		FromPhase:  prev,
-		FromAlpha:  fromAlpha,
-		HasTo:      eased > inPlaceAlphaThreshold,
-		ToPhase:    cur,
-		ToAlpha:    eased,
-		NeedsFrame: true,
-	}
+	f.Alpha[s.phase] += eased
+	f.NeedsFrame = eased < 1
+	return f
 }
 
 // InPlaceEqSpec configures one bar of the four-bar in-place equalizer.
@@ -366,67 +316,35 @@ func SampleInPlaceEqualizer(
 		midY = kernelbase.Saturate32(float64(bounds.Y) + float64(bounds.H)/2)
 	}
 
-	hasAudibleSample := false
-	if signal.Supplied {
-		for _, v := range signal.Bins {
-			if kernelbase.Clamp01(v) > inPlaceAudibleThreshold {
-				hasAudibleSample = true
-				break
-			}
-		}
-	}
-
-	hasValidPeriod := false
-	for _, spec := range specs {
-		if spec.Period > 0 {
-			hasValidPeriod = true
-			break
-		}
-	}
-
-	animated := !reduced && !paused && hasValidPeriod && (!signal.Supplied || hasAudibleSample)
-	var elapsed time.Duration
-	if animated {
-		elapsed = max(time.Duration(0), now.Sub(started))
-	}
-
-	out := InPlaceEqFrame{
-		Radius:     barW / 2,
-		NeedsFrame: animated,
-		Valid:      true,
-	}
+	elapsed := max(time.Duration(0), now.Sub(started))
+	out := InPlaceEqFrame{Radius: barW / 2, Valid: true}
 	for i, spec := range specs {
 		peak := kernelbase.Clamp01(spec.Peak)
-		staticH := kernelbase.Clamp01(spec.StaticH)
-		phase := spec.Phase
-		if !kernelbase.IsFinite64(phase) {
-			phase = 0
-		}
-
-		var ratio float32
+		ratio := kernelbase.Clamp01(spec.StaticH)
 		if signal.Supplied {
 			sample := kernelbase.Clamp01(signal.Bins[i])
+			ratio = 0
 			if sample > inPlaceAudibleThreshold {
-				base := peak * (0.14 + 0.86*sample)
-				if animated && spec.Period > 0 {
-					sec := float64(elapsed) / float64(spec.Period)
-					w1 := 0.5 - 0.5*math.Cos(2*math.Pi*(sec+phase))
-					w2 := 0.5 - 0.5*math.Cos(2*math.Pi*(sec*1.87+phase*1.73))
-					shimmer := float32(0.88 + 0.12*(0.74*w1+0.26*w2))
-					ratio = kernelbase.Clamp01(base * shimmer)
-				} else {
-					ratio = kernelbase.Clamp01(base)
-				}
+				ratio = peak * (0.14 + 0.86*sample)
 			}
-		} else if animated && spec.Period > 0 {
+		}
+		if !paused && !reduced && spec.Period > 0 && (!signal.Supplied || ratio > 0) {
+			phase := spec.Phase
+			if !kernelbase.IsFinite64(phase) {
+				phase = 0
+			}
 			sec := float64(elapsed) / float64(spec.Period)
 			w1 := 0.5 - 0.5*math.Cos(2*math.Pi*(sec+phase))
 			w2 := 0.5 - 0.5*math.Cos(2*math.Pi*(sec*1.87+phase*1.73))
-			organic := float32(0.24 + 0.76*(0.74*w1+0.26*w2))
-			ratio = kernelbase.Clamp01(peak * organic)
-		} else {
-			ratio = staticH
+			wave := 0.74*w1 + 0.26*w2
+			if signal.Supplied {
+				ratio *= float32(0.88 + 0.12*wave)
+			} else {
+				ratio = peak * float32(0.24+0.76*wave)
+			}
+			out.NeedsFrame = out.NeedsFrame || peak > 0
 		}
+		ratio = kernelbase.Clamp01(ratio)
 
 		// Scale height smoothly out of the vertical centerline during morph-in/out.
 		targetH := kernelbase.FiniteLerp32(minH, maxH, ratio)

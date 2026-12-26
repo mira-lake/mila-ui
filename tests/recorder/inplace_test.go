@@ -193,7 +193,9 @@ func TestRecorderInPlaceKeyboardFocusAndEscape(t *testing.T) {
 	if !h.Focused("Start recording") {
 		t.Fatal("Tab did not focus idle in-place recorder")
 	}
-	h.Key(0, ui.KeyEnter)
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
 	if starts != 1 || phase.Peek() != recorder.Recording || !h.Focused("Finish recording") {
 		t.Fatalf("Enter did not start or retain focus: starts=%d phase=%v focused=%t", starts, phase.Peek(), h.Focused("Finish recording"))
 	}

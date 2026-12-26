@@ -91,22 +91,14 @@ func TestInPlaceStateInputLifecycleAndTooltip(t *testing.T) {
 	t0 := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
 	var s InPlaceState
 
-	snap := s.SyncPhase(PhaseIdle, InPlaceStart, t0, false, false)
-	if snap.PhaseChanged || snap.Transitioning {
+	snap := s.SyncPhase(PhaseIdle, t0, 200*time.Millisecond, false, false)
+	if snap.PhaseChanged || snap.duration > 0 {
 		t.Fatalf("initial Idle snap = %+v", snap)
 	}
 
-	// Auto-repeat on Enter/Space is consumed; non-repeat or modified key is not.
-	if !s.ObserveKeyDown(true, true, true) {
-		t.Fatal("repeat activate key should be consumed")
-	}
-	if s.ObserveKeyDown(true, true, false) || s.ObserveKeyDown(false, true, true) {
-		t.Fatal("non-repeat or modified key should not be consumed")
-	}
-
 	// Phase transitions start crossfade when animated, skip when reduced/paused.
-	snapRec := s.SyncPhase(PhaseRecording, InPlaceConfirm, t0.Add(time.Second), false, false)
-	if !snapRec.PhaseChanged || !snapRec.Transitioning || snapRec.FromPhase != PhaseIdle || snapRec.RecordingAt != t0.Add(time.Second) {
+	snapRec := s.SyncPhase(PhaseRecording, t0.Add(time.Second), 200*time.Millisecond, false, false)
+	if !snapRec.PhaseChanged || snapRec.duration == 0 || snapRec.from[PhaseIdle] != 1 || snapRec.RecordingAt != t0.Add(time.Second) {
 		t.Fatalf("Recording transition = %+v", snapRec)
 	}
 	if got := s.FormatElapsed(42 * time.Second); got != "0:42" {
@@ -114,29 +106,29 @@ func TestInPlaceStateInputLifecycleAndTooltip(t *testing.T) {
 	}
 
 	// Pausing mid-transition snaps immediately.
-	snapPaused := s.SyncPhase(PhaseRecording, InPlaceConfirm, t0.Add(1100*time.Millisecond), false, true)
-	if snapPaused.Transitioning || snapPaused.FromPhase != PhaseRecording {
+	snapPaused := s.SyncPhase(PhaseRecording, t0.Add(1100*time.Millisecond), 200*time.Millisecond, false, true)
+	if snapPaused.duration > 0 || snapPaused.phase != PhaseRecording {
 		t.Fatalf("paused Recording did not clear transition: %+v", snapPaused)
 	}
 
 	// Transitioning to Processing while reduced sets ProcessingAt without crossfade.
-	snapProc := s.SyncPhase(PhaseProcessing, InPlaceNoAction, t0.Add(2*time.Second), true, false)
-	if !snapProc.PhaseChanged || snapProc.Transitioning || snapProc.ProcessingAt != t0.Add(2*time.Second) {
+	snapProc := s.SyncPhase(PhaseProcessing, t0.Add(2*time.Second), 200*time.Millisecond, true, false)
+	if !snapProc.PhaseChanged || snapProc.duration > 0 || snapProc.ProcessingAt != t0.Add(2*time.Second) {
 		t.Fatalf("reduced Processing transition = %+v", snapProc)
 	}
 
 	// Returning to Idle clears elapsed cache.
-	_ = s.SyncPhase(PhaseIdle, InPlaceStart, t0.Add(3*time.Second), false, false)
+	_ = s.SyncPhase(PhaseIdle, t0.Add(3*time.Second), 200*time.Millisecond, false, false)
 	if s.elapsed.valid || s.elapsed.text != "" {
 		t.Fatalf("returning Idle retained elapsed cache: %+v", s.elapsed)
 	}
 
 	// Initial mount directly into Recording or Processing stamps respective origin.
 	var sRec, sProc InPlaceState
-	if got := sRec.SyncPhase(PhaseRecording, InPlaceConfirm, t0, false, false); got.RecordingAt != t0 {
+	if got := sRec.SyncPhase(PhaseRecording, t0, 200*time.Millisecond, false, false); got.RecordingAt != t0 {
 		t.Fatalf("initial Recording mount origin = %v", got.RecordingAt)
 	}
-	if got := sProc.SyncPhase(PhaseProcessing, InPlaceNoAction, t0, false, false); got.ProcessingAt != t0 {
+	if got := sProc.SyncPhase(PhaseProcessing, t0, 200*time.Millisecond, false, false); got.ProcessingAt != t0 {
 		t.Fatalf("initial Processing mount origin = %v", got.ProcessingAt)
 	}
 
@@ -169,19 +161,20 @@ func TestInPlacePulseTransitionEqualizerAndMicRect(t *testing.T) {
 	}
 
 	// Transition crossfade.
-	if tf := SampleInPlaceTransition(PhaseRecording, PhaseIdle, false, t0, t0, 200*time.Millisecond, false, false); tf.NeedsFrame || !tf.HasTo || tf.ToAlpha != 1 {
-		t.Fatalf("non-transitioning frame = %+v", tf)
+	var state InPlaceState
+	idle := state.SyncPhase(PhaseIdle, t0, 200*time.Millisecond, false, false)
+	if tf := idle.Transition(t0, false, false); tf.NeedsFrame || tf.Alpha[PhaseIdle] != 1 {
+		t.Fatalf("idle frame = %+v", tf)
 	}
-	if tf := SampleInPlaceTransition(PhaseRecording, PhaseIdle, true, t0, t0.Add(200*time.Millisecond), 200*time.Millisecond, false, false); tf.NeedsFrame || tf.ToAlpha != 1 {
-		t.Fatalf("completed transition = %+v", tf)
+	rec := state.SyncPhase(PhaseRecording, t0, 200*time.Millisecond, false, false)
+	if tf := rec.Transition(t0.Add(200*time.Millisecond), false, false); tf.NeedsFrame || tf.Alpha[PhaseRecording] != 1 {
+		t.Fatalf("completed frame = %+v", tf)
 	}
-	tfMid := SampleInPlaceTransition(PhaseRecording, PhaseIdle, true, t0, t0.Add(100*time.Millisecond), 200*time.Millisecond, false, false)
-	if !tfMid.NeedsFrame || !tfMid.HasFrom || !tfMid.HasTo || math.Abs(float64(tfMid.ToAlpha-0.875)) > 1e-5 {
-		t.Fatalf("mid cubic ease-out transition = %+v, want ToAlpha=0.875", tfMid)
+	if tf := rec.Transition(t0.Add(100*time.Millisecond), false, false); !tf.NeedsFrame || tf.Alpha != [3]float32{.125, .875, 0} {
+		t.Fatalf("midpoint frame = %+v", tf)
 	}
-	tfBack := SampleInPlaceTransition(PhaseRecording, PhaseIdle, true, t0, t0.Add(-50*time.Millisecond), 200*time.Millisecond, false, false)
-	if !tfBack.NeedsFrame || !tfBack.HasFrom || tfBack.HasTo || tfBack.FromAlpha != 1 {
-		t.Fatalf("non-monotonic transition = %+v, want FromAlpha=1 HasTo=false", tfBack)
+	if tf := rec.Transition(t0.Add(-50*time.Millisecond), false, false); !tf.NeedsFrame || tf.Alpha != [3]float32{1, 0, 0} {
+		t.Fatalf("non-monotonic frame = %+v", tf)
 	}
 
 	// Equalizer: invalid bounds, simulated animated, reduced static, supplied silence, supplied loud, zero periods.

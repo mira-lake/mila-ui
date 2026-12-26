@@ -490,15 +490,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		}
 
 		amt := expandAnim.Peek()
-		placeAmt := amt
-		if ph == recordercore.PhaseIdle {
-			m.core.CommitPhase(ph)
-		} else if frame.PrevPhase == recordercore.PhaseIdle {
-			// Let SlideAuto re-evaluate the reveal side on a fresh opening even
-			// under ReduceMotion where expandAnim already jumped to 1.
-			placeAmt = 0
-		}
-		pl := computePlacement(ph, next.slideBounds, placeAmt, next.winW, next.anchorR)
+		pl := computePlacement(ph, next.slideBounds, amt, next.winW, next.anchorR)
 		setPlace(pl)
 
 		rawSamples := next.samples[recordercore.WaveformBars-next.sampleCount:]

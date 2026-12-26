@@ -204,15 +204,12 @@ func mountInPlaceGlyphs(
 			}
 		}
 
-		tf := recordercore.SampleInPlaceTransition(st.phase, st.snap.FromPhase, st.snap.Transitioning, st.snap.TransitionAt, now, inPlaceTransition, red, paused)
-		if tf.NeedsFrame {
-			needInteractive = true
-		}
-		if tf.HasFrom {
-			drawPhase(tok, tf.FromPhase, tf.FromAlpha)
-		}
-		if tf.HasTo {
-			drawPhase(tok, tf.ToPhase, tf.ToAlpha)
+		tf := st.snap.Transition(now, red, paused)
+		needInteractive = tf.NeedsFrame
+		for i, alpha := range tf.Alpha {
+			if alpha > .01 {
+				drawPhase(tok, recordercore.Phase(i), alpha)
+			}
 		}
 
 		switch {
