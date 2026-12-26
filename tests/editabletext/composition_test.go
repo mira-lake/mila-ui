@@ -88,30 +88,42 @@ func TestCompositionBatchKeys(t *testing.T) {
 }
 
 func TestDeliveredCandidateKey(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		key  ui.Key
+	for _, mode := range []struct {
+		name      string
+		multiline bool
+		mods      ui.Modifiers
 	}{
-		{"enter", ui.KeyEnter},
-		{"escape", ui.KeyEscape},
+		{"single", false, 0},
+		{"multi", true, ui.Ctrl},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f, h := setup(t)
-			h.MustClick("First")
-			h.Type("Draft")
-			delivered := false
-			f.root.ObserveInput(func(ev ui.InputEvent) {
-				if ev.Kind == ui.InputKeyDown && ev.Key == tc.key && !delivered {
-					delivered = true
-					h.Compose("ni", 2)
+		for _, tc := range []struct {
+			name string
+			key  ui.Key
+			mods ui.Modifiers
+		}{
+			{"enter", ui.KeyEnter, mode.mods},
+			{"escape", ui.KeyEscape, 0},
+		} {
+			t.Run(mode.name+"/"+tc.name, func(t *testing.T) {
+				f, h := setup(t)
+				f.multiline.Set(mode.multiline)
+				h.Frame()
+				h.MustClick("First")
+				h.Type("Draft")
+				delivered := false
+				f.root.ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputKeyDown && ev.Key == tc.key && !delivered {
+						delivered = true
+						h.Compose("ni", 2)
+					}
+				})
+				h.Key(tc.mods, tc.key)
+				if !delivered {
+					t.Fatal("candidate key did not reach the control")
 				}
+				f.checkDraft(t, h, "Draft")
 			})
-			h.Key(0, tc.key)
-			if !delivered {
-				t.Fatal("candidate key did not reach the control")
-			}
-			f.checkDraft(t, h, "Draft")
-		})
+		}
 	}
 }
 
