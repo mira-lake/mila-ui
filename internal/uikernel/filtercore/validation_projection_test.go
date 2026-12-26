@@ -257,7 +257,7 @@ func TestHintsValueSummaryAndRowProjection(t *testing.T) {
 	if got := valueSummary(&fs, 2, Condition{Field: "title", Operator: "contains", Text: "hello"}, "", &scratch); got != "hello" {
 		t.Fatalf("text valueSummary = %q", got)
 	}
-	if got := valueSummary(&fs, 2, Condition{Field: "title", Operator: "empty"}, "", &scratch); got != "is empty " {
+	if got := valueSummary(&fs, 2, Condition{Field: "title", Operator: "empty"}, "", &scratch); got != "is empty" {
 		t.Fatalf("unary non-primary valueSummary = %q", got)
 	}
 

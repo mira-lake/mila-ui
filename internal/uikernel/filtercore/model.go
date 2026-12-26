@@ -33,6 +33,7 @@ const (
 )
 
 // Option is a UI-independent stable choice value with a caller-provided label.
+// ID must be unique within a field; different fields may reuse the same ID.
 type Option struct {
 	ID       string
 	Label    string
@@ -226,9 +227,53 @@ func valueSummary(fields FieldCatalog, fieldIndex int, v Condition, unavailable 
 	return display
 }
 
+func findUniqueOption(fields FieldCatalog, fieldIndex int, id string) (Option, bool) {
+	if fields == nil || fieldIndex < 0 || fieldIndex >= fields.FieldCount() {
+		return Option{}, false
+	}
+	var found Option
+	count := 0
+	for i := range fields.OptionCount(fieldIndex) {
+		o := fields.OptionAt(fieldIndex, i)
+		if o.ID == id {
+			count++
+			if count > 1 {
+				return Option{}, false
+			}
+			found = o
+		}
+	}
+	return found, count == 1
+}
+
+// buildOptionIndex maps each option ID on fieldIndex to its 0-based option
+// index when unique, or to -(firstIndex + 1) when the ID appears more than
+// once within the same field.
+func buildOptionIndex(fields FieldCatalog, fieldIndex int, scratch *Scratch) map[string]int {
+	optCount := fields.OptionCount(fieldIndex)
+	var m map[string]int
+	if scratch != nil {
+		m = scratch.takeIntMap(&scratch.optionIndex, optCount)
+	} else {
+		m = make(map[string]int, optCount)
+	}
+	for i := range optCount {
+		id := fields.OptionAt(fieldIndex, i).ID
+		if prev, exists := m[id]; exists {
+			if prev >= 0 {
+				m[id] = -(prev + 1)
+			}
+		} else {
+			m[id] = i
+		}
+	}
+	return m
+}
+
 // valueSummaries builds both the raw diagnostic summary (falling back to option
 // IDs) and the display summary (falling back to unavailable) in a single pass
-// over v.Values, sharing one string whenever every value resolves to an option.
+// over v.Values, sharing one string whenever every value resolves to a unique
+// option.
 func valueSummaries(fields FieldCatalog, fieldIndex int, v Condition, unavailable string, scratch *Scratch) (raw, display string) {
 	var parts []string
 	if scratch != nil {
@@ -242,35 +287,26 @@ func valueSummaries(fields FieldCatalog, fieldIndex int, v Condition, unavailabl
 	if hasField {
 		optCount = fields.OptionCount(fieldIndex)
 	}
-	var optLabels map[string]string
+	var optIdx map[string]int
 	if len(v.Values) > 1 && optCount > linearScanThreshold {
-		if scratch != nil {
-			optLabels = scratch.takeStringMap(&scratch.optionLabels, optCount)
-			defer scratch.releaseStringMap(&scratch.optionLabels, optLabels)
-		} else {
-			optLabels = make(map[string]string, optCount)
-		}
-		for i := range optCount {
-			o := fields.OptionAt(fieldIndex, i)
-			optLabels[o.ID] = o.Label
-		}
+		optIdx = buildOptionIndex(fields, fieldIndex, scratch)
+	}
+	if optIdx != nil && scratch != nil {
+		defer scratch.releaseIntMap(&scratch.optionIndex, optIdx)
 	}
 	hasMissing := false
 	for _, id := range v.Values {
 		label := id
 		found := false
-		if optLabels != nil {
-			if resolved, ok := optLabels[id]; ok {
-				label = resolved
+		if optIdx != nil {
+			if idx, ok := optIdx[id]; ok && idx >= 0 {
+				label = fields.OptionAt(fieldIndex, idx).Label
 				found = true
 			}
-		} else {
-			for i := range optCount {
-				o := fields.OptionAt(fieldIndex, i)
-				if o.ID == id {
-					label = o.Label
-					found = true
-				}
+		} else if hasField {
+			if o, ok := findUniqueOption(fields, fieldIndex, id); ok {
+				label = o.Label
+				found = true
 			}
 		}
 		if !found {
@@ -299,15 +335,12 @@ func valueSummaries(fields FieldCatalog, fieldIndex int, v Condition, unavailabl
 		}
 		for idx, id := range v.Values {
 			found := false
-			if optLabels != nil {
-				_, found = optLabels[id]
-			} else {
-				for i := range optCount {
-					if fields.OptionAt(fieldIndex, i).ID == id {
-						found = true
-						break
-					}
+			if optIdx != nil {
+				if i, ok := optIdx[id]; ok && i >= 0 {
+					found = true
 				}
+			} else if hasField {
+				_, found = findUniqueOption(fields, fieldIndex, id)
 			}
 			if !found {
 				parts[offset+idx] = unavailable
@@ -323,12 +356,21 @@ func valueSummaries(fields FieldCatalog, fieldIndex int, v Condition, unavailabl
 			scratch.parts = nil
 		}
 	}
-	op, _ := findOperator(fields, fieldIndex, v.Operator)
+	op, opOK := findOperator(fields, fieldIndex, v.Operator)
 	primary, _ := primaryOperator(fields, fieldIndex)
-	if op.ID != primary.ID && op.Label != "" {
-		raw = op.Label + " " + raw
+	if opOK && op.Unary && v.Text == "" && len(v.Values) == 0 && op.Label != "" {
+		return op.Label, op.Label
+	}
+	if opOK && op.ID != primary.ID && op.Label != "" {
+		if raw == "" {
+			raw = op.Label
+		} else {
+			raw = op.Label + " " + raw
+		}
 		if sameSummary {
 			display = raw
+		} else if display == "" {
+			display = op.Label
 		} else {
 			display = op.Label + " " + display
 		}
@@ -376,6 +418,9 @@ func MenuListHeight(rowCount int, rowHeight, viewportHeight float32) float32 {
 		return 0
 	}
 	rowHeight = finiteOrZero(rowHeight)
+	if rowHeight <= 0 {
+		return 0
+	}
 	viewportHeight = finiteOrZero(viewportHeight)
 	return min(float32(rowCount)*rowHeight, min(float32(320), max(float32(0), viewportHeight*.55)))
 }

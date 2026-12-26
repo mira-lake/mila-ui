@@ -31,21 +31,20 @@ func TestStateSyncMenuStyleAndFocusRecovery(t *testing.T) {
 	if edited, sourceChanged = s.Sync("scope-1", 1, nilConds()); !edited || sourceChanged {
 		t.Fatalf("nil vs empty sync: edited=%v sourceChanged=%v", edited, sourceChanged)
 	}
-	// Scope or revision change clears FocusAdd and FocusRemove.
-	s.FocusAdd = true
+	// Scope or revision change clears FocusRemove.
 	s.FocusRemove = ConditionKey{ID: "a", Occurrence: 1}
-	if edited, sourceChanged = s.Sync("scope-2", 1, nilConds()); edited || !sourceChanged || s.FocusAdd || s.FocusRemove != (ConditionKey{}) {
-		t.Fatalf("scope change: edited=%v sourceChanged=%v focusAdd=%v focusRemove=%+v", edited, sourceChanged, s.FocusAdd, s.FocusRemove)
+	if edited, sourceChanged = s.Sync("scope-2", 1, nilConds()); edited || !sourceChanged || s.FocusRemove != (ConditionKey{}) {
+		t.Fatalf("scope change: edited=%v sourceChanged=%v focusRemove=%+v", edited, sourceChanged, s.FocusRemove)
 	}
 	if edited, sourceChanged = s.Sync("scope-2", 2, nilConds()); edited || !sourceChanged {
 		t.Fatalf("revision change: edited=%v sourceChanged=%v", edited, sourceChanged)
 	}
 
-	// SyncMenuStyle closes menu on style change and schedules focusAdd when wasOpen.
+	// SyncMenuStyle closes menu on style change.
 	s.Open = true
 	s.Field = "project"
-	if style := s.SyncMenuStyle(CascadingMenu, 1000, true); style != CascadingMenu || s.Open || s.Field != "" || !s.FocusAdd || s.FocusAddEpoch != s.SourceEpoch {
-		t.Fatalf("SyncMenuStyle change failed: style=%v open=%v field=%q focusAdd=%v", style, s.Open, s.Field, s.FocusAdd)
+	if style := s.SyncMenuStyle(CascadingMenu, 1000); style != CascadingMenu || s.Open || s.Field != "" {
+		t.Fatalf("SyncMenuStyle change failed: style=%v open=%v field=%q", style, s.Open, s.Field)
 	}
 
 	// ResetOnUnmount increments SourceEpoch and clears state.
@@ -67,26 +66,27 @@ func TestStateEmitAndFocusRecovery(t *testing.T) {
 
 	// CommitEmit with no focusRemove immediately requests Add focus.
 	s.Open, s.Field = true, "project"
-	if !s.CommitEmit(epoch, "Project: Atlas", ConditionKey{}, true) {
+	if !s.CommitEmit("Project: Atlas", ConditionKey{}, true) {
 		t.Fatal("expected immediate focusAddNow when focusRemove is zero")
 	}
-	if s.Open || s.Field != "" || !s.FocusAdd || s.FocusAddEpoch != epoch {
+	if s.Open || s.Field != "" {
 		t.Fatalf("CommitEmit state mismatch: %+v", s)
 	}
 	if msg := s.TakeAnnouncement(); msg != "Project: Atlas" || s.TakeAnnouncement() != "" {
 		t.Fatalf("TakeAnnouncement mismatch: %q", msg)
 	}
 
-	// CommitEmit with neighbor focusRemove defers Add focus.
-	if s.CommitEmit(s.SourceEpoch, "Removed", ConditionKey{ID: "b", Occurrence: 1}, true) {
+	// CommitEmit with neighbor focusRemove defers Add focus and records FocusRemove.
+	wantRemove := ConditionKey{ID: "b", Occurrence: 1}
+	if s.CommitEmit("Removed", wantRemove, true) || s.FocusRemove != wantRemove {
 		t.Fatal("should not focus Add immediately when focusRemove is non-zero")
 	}
 
-	// DiscardMenu clears Open and KeepLayer.
-	s.Open, s.KeepLayer = true, true
+	// DiscardMenu clears Open and Field.
+	s.Open, s.Field = true, "project"
 	s.DiscardMenu()
-	if s.Open || s.KeepLayer {
-		t.Fatal("DiscardMenu did not clear Open and KeepLayer")
+	if s.Open || s.Field != "" {
+		t.Fatal("DiscardMenu did not clear Open and Field")
 	}
 }
 
@@ -199,9 +199,8 @@ func TestClickMenuNavigationPointerAndScroll(t *testing.T) {
 	if s.TrackPointer(10, 20, false) {
 		t.Fatal("outside pointer should not report moved")
 	}
-	s.Keyboard = true
-	if !s.TrackPointer(10, 20, true) || s.Keyboard {
-		t.Fatal("first inside pointer should report moved and clear Keyboard")
+	if !s.TrackPointer(10, 20, true) {
+		t.Fatal("first inside pointer should report moved")
 	}
 	if s.TrackPointer(10, 20, true) {
 		t.Fatal("stationary pointer should not report moved")
@@ -219,7 +218,7 @@ func TestClickMenuNavigationPointerAndScroll(t *testing.T) {
 	}
 
 	// HandleMenuNav wrap-around skipping disabled rows.
-	if res := s.HandleMenuNav(rows, NavDown); res != NavContinue || s.FieldIndex != 1 || !s.Keyboard {
+	if res := s.HandleMenuNav(rows, NavDown); res != NavContinue || s.FieldIndex != 1 {
 		t.Fatalf("NavDown wrap = (%v, %d)", res, s.FieldIndex)
 	}
 	if res := s.HandleMenuNav(rows, NavUp); res != NavContinue || s.FieldIndex != 3 {
@@ -262,9 +261,9 @@ func TestClickMenuNavigationPointerAndScroll(t *testing.T) {
 		t.Fatalf("NavUp after shrink = %d, want last enabled (3)", s.FieldIndex)
 	}
 
-	// NavDismiss closes menu and schedules FocusAdd.
-	if res := s.HandleMenuNav(rows, NavDismiss); res != NavReturnEarly || s.Open || !s.FocusAdd {
-		t.Fatalf("NavDismiss = (%v, open=%v, focusAdd=%v)", res, s.Open, s.FocusAdd)
+	// NavDismiss closes menu.
+	if res := s.HandleMenuNav(rows, NavDismiss); res != NavReturnEarly || s.Open {
+		t.Fatalf("NavDismiss = (%v, open=%v)", res, s.Open)
 	}
 
 	// IndexByEnabledID and all-disabled/empty edge cases.

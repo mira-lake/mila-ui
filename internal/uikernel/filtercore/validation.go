@@ -48,9 +48,10 @@ func ValidateConditions(fields FieldCatalog, conditions ConditionCatalog, scratc
 	}
 	var fieldMap map[string]int
 	if n > 1 {
-		var release func()
-		fieldMap, release = buildFieldIndex(fields, scratch)
-		defer release()
+		fieldMap = buildFieldIndex(fields, scratch)
+	}
+	if fieldMap != nil && scratch != nil {
+		defer scratch.releaseIntMap(&scratch.fieldIndex, fieldMap)
 	}
 	validateConditionsWithFields(fields, conditions, fieldMap, scratch, report)
 }
@@ -154,32 +155,20 @@ func predicateIssueForField(fields FieldCatalog, fieldIndex int, v Condition, sc
 			return IssueMissingChoice
 		}
 		optCount := fields.OptionCount(fieldIndex)
-		var avail map[string]bool
+		var optIdx map[string]int
 		if len(v.Values) > 1 && optCount > linearScanThreshold {
-			if scratch != nil {
-				avail = scratch.takeBoolMap(&scratch.availOptions, optCount)
-				defer scratch.releaseBoolMap(&scratch.availOptions, avail)
-			} else {
-				avail = make(map[string]bool, optCount)
-			}
-			for oi := range optCount {
-				o := fields.OptionAt(fieldIndex, oi)
-				if !o.Disabled {
-					avail[o.ID] = true
-				}
-			}
+			optIdx = buildOptionIndex(fields, fieldIndex, scratch)
+		}
+		if optIdx != nil && scratch != nil {
+			defer scratch.releaseIntMap(&scratch.optionIndex, optIdx)
 		}
 		optionAvailable := func(id string) bool {
-			if avail != nil {
-				return avail[id]
+			if optIdx != nil {
+				idx, ok := optIdx[id]
+				return ok && idx >= 0 && !fields.OptionAt(fieldIndex, idx).Disabled
 			}
-			for oi := range optCount {
-				o := fields.OptionAt(fieldIndex, oi)
-				if o.ID == id && !o.Disabled {
-					return true
-				}
-			}
-			return false
+			o, ok := findUniqueOption(fields, fieldIndex, id)
+			return ok && !o.Disabled
 		}
 		if len(v.Values) <= linearScanThreshold {
 			for i, id := range v.Values {
