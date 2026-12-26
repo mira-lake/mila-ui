@@ -292,6 +292,7 @@ func TestSegmentedSingleDisabledVsEnabledAndGroupDisabledAcrossModes(t *testing.
 						t.Fatalf("OLED whole-group disabled outer border = %v, want Disabled.Border %v", outerBorder, wantDisBorder)
 					}
 				}
+				tt.Frame()
 				testkit.AssertZeroIdleRepaints(t, tt, 30)
 			})
 		}

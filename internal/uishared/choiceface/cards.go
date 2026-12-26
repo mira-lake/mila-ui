@@ -163,20 +163,27 @@ func (g *CardGroup) mountCards(group ui.Element, staticOpts []CardOption, readLi
 	// earlier owners here would keep their entire signal graphs alive.
 	var ownerIDs map[*ui.Signal[bool]]int
 	nextOwner := 0
-	indexOpts := func(opts []CardOption) *cardIndex {
+	indexOpts := func(opts []CardOption, live bool) *cardIndex {
 		idx := &cardIndex{
-			keys:  make([]string, 0, len(opts)),
-			ids:   make([]string, 0, len(opts)),
-			byID:  make(map[string]CardOption, len(opts)),
-			byKey: make(map[string]string, len(opts)),
+			ids:  make([]string, 0, len(opts)),
+			byID: make(map[string]CardOption, len(opts)),
+		}
+		if live {
+			idx.keys = make([]string, 0, len(opts))
+			idx.byKey = make(map[string]string, len(opts))
 		}
 		var nextIDs map[*ui.Signal[bool]]int
 		for _, o := range opts {
 			if _, exists := idx.byID[o.ID]; exists {
 				continue
 			}
+			idx.ids = append(idx.ids, o.ID)
+			idx.byID[o.ID] = o
+			if !live {
+				continue
+			}
 			k := keyutil.HashKey("choice-card-", o.ID)
-			if owner, _ := o.Checked.(*ui.Signal[bool]); owner != nil && readLive != nil {
+			if owner, _ := o.Checked.(*ui.Signal[bool]); owner != nil {
 				if nextIDs == nil {
 					nextIDs = make(map[*ui.Signal[bool]]int, len(opts))
 				}
@@ -192,16 +199,16 @@ func (g *CardGroup) mountCards(group ui.Element, staticOpts []CardOption, readLi
 				k += "#" + strconv.Itoa(id)
 			}
 			idx.keys = append(idx.keys, k)
-			idx.ids = append(idx.ids, o.ID)
-			idx.byID[o.ID] = o
 			idx.byKey[k] = o.ID
 		}
-		ownerIDs = nextIDs
+		if live {
+			ownerIDs = nextIDs
+		}
 		return idx
 	}
 	group.Children(func() {
 		if readLive == nil {
-			idx := indexOpts(staticOpts)
+			idx := indexOpts(staticOpts, false)
 			g.bindKeys(group, func() *cardIndex { return idx })
 			for _, id := range idx.ids {
 				opt := idx.byID[id]
@@ -209,7 +216,7 @@ func (g *CardGroup) mountCards(group ui.Element, staticOpts []CardOption, readLi
 			}
 			return
 		}
-		index := ui.NewMemoFunc(func() *cardIndex { return indexOpts(readLive()) }, nil)
+		index := ui.NewMemoFunc(func() *cardIndex { return indexOpts(readLive(), true) }, nil)
 		g.bindKeys(group, index.Peek)
 		g.mountLive(index, build)
 	})
@@ -252,6 +259,11 @@ func (g *CardGroup) mountLive(index *ui.Memo[*cardIndex], build func(*Card)) {
 	})
 }
 
+func (g *CardGroup) flushDisabled() bool {
+	ui.Flush()
+	return g.isDisabledSync() || ui.Untrack(func() bool { return g.disabled() })
+}
+
 // The native radio group records its members only at construction. Walk
 // the same snapshot as the live rows without sampling the list a second time.
 func (g *CardGroup) bindKeys(group ui.Element, read func() *cardIndex) {
@@ -272,8 +284,7 @@ func (g *CardGroup) bindKeys(group ui.Element, read func() *cardIndex) {
 		default:
 			return false
 		}
-		ui.Flush()
-		if g.isDisabledSync() || ui.Untrack(func() bool { return g.disabled() }) {
+		if g.flushDisabled() {
 			return false
 		}
 		if (k.Key == ui.KeyLeft || k.Key == ui.KeyRight) && mount.Direction(ctx, group) == ui.RightToLeft {
@@ -309,9 +320,21 @@ func (g *CardGroup) bindKeys(group ui.Element, read func() *cardIndex) {
 				continue
 			}
 			el.Focus(ui.FocusOptions{FocusVisible: true})
-			if ui.Untrack(el.Focused) {
-				g.Choose(id, el)
+			if g.flushDisabled() {
+				return true
 			}
+			curIdx := read()
+			if curIdx == nil {
+				return true
+			}
+			curOpt, exists := curIdx.byID[id]
+			if !exists || curOpt.Disabled || curOpt.DisabledReason != "" {
+				return true
+			}
+			if curEl, ok := g.radios[id]; !ok || curEl != el || !el.Valid() || !ui.Untrack(el.Focused) {
+				return true
+			}
+			g.Choose(id, el)
 			return true
 		}
 		return false

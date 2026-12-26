@@ -576,8 +576,12 @@ func TestSpringSmoothingPaintOnlyAndZeroIdleFrames(t *testing.T) {
 		})
 	}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceDark))
 
-	if motionScheduled(h) {
+	if h.Animating() || h.Timers() > 0 {
 		t.Fatal("initial mount scheduled unnecessary animation frames")
+	}
+	h.Frame()
+	if motionScheduled(h) {
+		t.Fatal("initial mount did not settle to zero idle frames")
 	}
 
 	// Jump target to 0.8: spring starts gliding with Made == 0, Measured == 0.
@@ -832,6 +836,10 @@ func TestMotionSuppressionConditions(t *testing.T) {
 		drainPacer(h)
 
 		active.Set(docB)
+		h.Frame()
+		if h.Animating() {
+			t.Fatal("swapping ScrollState source animated across unrelated documents")
+		}
 		h.Frame()
 		drainPacer(h)
 		if motionScheduled(h) {

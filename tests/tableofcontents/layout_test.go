@@ -68,6 +68,10 @@ func TestNonfiniteHeightUsesDefaultViewport(t *testing.T) {
 	for _, height := range []float64{0, math.Inf(1), math.NaN(), math.Inf(-1)} {
 		heightSig.Set(float32(height))
 		h.Frame()
+		if h.Animating() {
+			t.Errorf("height %g: unexpected animation on remount", height)
+		}
+		h.Frame()
 		scroll, ok := h.AccessByRole(ui.RoleScroll, "")
 		if !ok || scroll.Bounds.H != 360 || h.FrameRequested() || h.Timers() != 0 {
 			t.Errorf("height %g: scroll bounds %v, pending=%v, timers=%d", height, scroll.Bounds, h.FrameRequested(), h.Timers())
