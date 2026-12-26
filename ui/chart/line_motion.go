@@ -22,7 +22,11 @@ type linePaintVisual struct {
 // Paint-only finite motion keeps the retained view at rest. The cache holds
 // only the current snapshot's paths, never a history of samples or UI elements.
 type lineChartPaint struct {
+	grid           axisGrid
 	core           chartcore.TrendMotionState
+	layout         uint64
+	painted        []float32
+	unordered      bool
 	visuals        []linePaintVisual
 	readoutIdx     chartcore.TrendReadoutIndex
 	sampledAnchors []float32
@@ -32,12 +36,15 @@ type lineChartPaint struct {
 	thHeights      []float32
 }
 
-func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32, y chartcore.Linear, reduced bool, geometry *chartcore.AreaGeometry) {
-	m.core.Prepare(now, lineMotionDuration, s, &s.core, xs, y, reduced, geometry)
+func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32, y chartcore.Linear, reduced bool, geometry *chartcore.AreaGeometry) bool {
+	changed := m.core.Prepare(now, lineMotionDuration, s, &s.core, xs, y, reduced, geometry)
 	m.visuals = chartcore.ResizeSlice(m.visuals, len(m.core.Series))
+	return changed
 }
 
 func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, cursorColor, canvasColor, baselineColor style.Color, black bool, drawZero bool, zeroAt float32, crosshairThresholds []trendThreshold) {
+	m.painted = m.core.ToX
+	m.unordered = q < 1 && !m.core.Enter
 	curve := coreCurve(o.Curve)
 	cr := coreRect(r)
 	paint := func() {
@@ -46,7 +53,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOp
 				continue
 			}
 			vis := &m.visuals[k]
-			if q == 1 && v.PathSettled && v.PathRect == cr && v.PathCurve == curve && v.PathScale == p.Scale() {
+			if v.PathSettled && v.PathRect == cr && v.PathCurve == curve && v.PathScale == p.Scale() {
 				continue
 			}
 			clip := v.Sample(q, r.H, p.Scale())
@@ -72,9 +79,17 @@ func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOp
 					chartcore.BuildLinePath(uiPathSink{&vis.path}, cr, v.Xs, v.Ys, curve)
 				}
 			}
-			v.PathRect, v.PathCurve, v.PathScale, v.PathSettled = cr, curve, p.Scale(), q == 1
+			v.PathRect, v.PathCurve, v.PathScale, v.PathSettled = cr, curve, p.Scale(), q == 1 || m.core.Enter
 			if v.PathSettled {
 				v.UpdateIsolated()
+			}
+		}
+		if m.unordered {
+			for _, v := range m.core.Series {
+				if !v.Hidden {
+					m.painted = v.Xs
+					break
+				}
 			}
 		}
 		// Fill all layers first, so overlapping areas never recolor another
@@ -181,7 +196,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOp
 
 func (m *lineChartPaint) drawDashedVLineAvoiding(p *ui.Painter, x float32, r ui.Rect, width, dash, gap float32, c style.Color, thresholds []trendThreshold) {
 	if len(thresholds) == 0 {
-		drawDashedVLine(p, x, r.Y, r.Y+r.H, width, dash, gap, c)
+		m.grid.drawDashedVLine(p, x, r.Y, r.Y+r.H, width, dash, gap, c)
 		return
 	}
 	n := len(thresholds)
@@ -193,7 +208,7 @@ func (m *lineChartPaint) drawDashedVLineAvoiding(p *ui.Painter, x float32, r ui.
 	}
 	m.crossSegs = chartcore.CrosshairAvoidSegments(m.crossSegs, x, coreRect(r), m.thTops, m.thWidths, m.thHeights, thresholdInset, 2)
 	for _, seg := range m.crossSegs {
-		drawDashedVLine(p, x, seg.Lo, seg.Hi, width, dash, gap, c)
+		m.grid.drawDashedVLine(p, x, seg.Lo, seg.Hi, width, dash, gap, c)
 	}
 }
 
@@ -224,7 +239,7 @@ func (m *lineChartPaint) drawMarkers(p *ui.Painter, q float32, r ui.Rect, o Line
 					p.Fill(ui.Rect{X: x - 2.25, Y: y - 2.25, W: 4.5, H: 4.5}, color, 2.25)
 				}
 			}
-			if q == 1 && v.PathSettled && !o.ShowPoints {
+			if v.PathSettled && !o.ShowPoints {
 				// Interleave the selected marker in point order, including
 				// when it is itself an isolated point.
 				next := selected

@@ -71,8 +71,16 @@ type readoutFontSpec struct {
 
 // readoutMeasureCache reuses static series/total label measurements across hover steps.
 type readoutMeasureCache struct {
-	spec   readoutFontSpec
-	labels map[readoutLabelCacheKey]readoutLabelSize
+	revision uint64
+	spec     readoutFontSpec
+	labels   map[readoutLabelCacheKey]readoutLabelSize
+}
+
+func (c *readoutMeasureCache) sync(revision uint64) {
+	if c.revision != revision {
+		clear(c.labels)
+		c.revision = revision
+	}
 }
 
 func (c *readoutMeasureCache) measureLabel(spec readoutFontSpec, text string, bold bool, st style.Attr) (float32, float32) {
@@ -94,34 +102,39 @@ func (c *readoutMeasureCache) measureLabel(spec readoutFontSpec, text string, bo
 	if c.labels == nil {
 		c.labels = make(map[readoutLabelCacheKey]readoutLabelSize, 16)
 	} else if len(c.labels) >= 256 {
-		clear(c.labels)
+		return l.Width, l.Height
 	}
 	c.labels[key] = readoutLabelSize{w: l.Width, h: l.Height}
 	return l.Width, l.Height
 }
 
 type chartReadout struct {
-	title          string
-	titleHeight    float32
-	metrics        []chartcore.ReadoutRowMetrics
-	colors         []style.Color
-	preferredWidth float32
-	hasEmphasis    bool
-	compact        bool
-	wrapText       bool
+	title                   string
+	titleHeight, titleWidth float32
+	metrics                 []chartcore.ReadoutRowMetrics
+	colors                  []style.Color
+	preferredWidth          float32
+	hasEmphasis             bool
+	compact                 bool
+	wrapText                bool
 }
 
 func (r chartReadout) accessibleText() string {
 	return chartcore.ReadoutAccessibleText(r.title, r.metrics)
 }
 
-func (r *chartReadout) applyEmphasis(seriesID string) {
+func (r *chartReadout) applyEmphasis(seriesID string, t *theme.Tokens, cache *readoutMeasureCache) {
 	r.hasEmphasis = false
 	for i := range r.metrics {
 		emph := seriesID != "" && !r.metrics[i].Total && r.metrics[i].SeriesID == seriesID
 		r.metrics[i].Emphasized = emph
 		if emph {
 			r.hasEmphasis = true
+			row := &r.metrics[i]
+			st := r.style(t.Typography)
+			spec := readoutFontSpec{family: t.Typography.UIFont, size: st.FontSize, compact: r.compact}
+			row.LabelWidth, row.LabelHeight = cache.measureLabel(spec, row.Label, true, style.Of(style.Font(spec.family), style.FontSize(spec.size), style.FontWeight(600)))
+			r.preferredWidth = chartcore.ReadoutPreferredWidth(r.titleWidth, r.metrics, st, true, r.preferredWidth)
 		}
 	}
 }
@@ -168,8 +181,7 @@ func (r *chartReadout) measure(minWidth float32, tok *theme.Tokens, cache *reado
 		l := ui.ShapeText(text, st, 0)
 		return l.Width, l.Height
 	}
-	var titleW float32
-	titleW, r.titleHeight = measure(r.title, titleFont)
+	r.titleWidth, r.titleHeight = measure(r.title, titleFont)
 	for i := range r.metrics {
 		row := &r.metrics[i]
 		bold := row.Total || row.Emphasized
@@ -180,7 +192,7 @@ func (r *chartReadout) measure(minWidth float32, tok *theme.Tokens, cache *reado
 		row.LabelWidth, row.LabelHeight = cache.measureLabel(spec, row.Label, bold, lf)
 		row.ValueWidth, row.ValueHeight = measure(row.Value, valueFont)
 	}
-	r.preferredWidth = chartcore.ReadoutPreferredWidth(titleW, r.metrics, st, r.hasEmphasis, minWidth)
+	r.preferredWidth = chartcore.ReadoutPreferredWidth(r.titleWidth, r.metrics, st, r.hasEmphasis, minWidth)
 }
 
 // heightForWidth computes the panel height at width from measured text line
@@ -253,4 +265,27 @@ func (r chartReadout) renderBody(t *theme.Tokens, twoColumns bool) {
 	} else {
 		rows()
 	}
+}
+
+// fitsRows allows a value to move below its label, provided that neither
+// field nor the title needs to wrap internally.
+func (r chartReadout) fitsRows(width float32, typography theme.TypographyTokens) bool {
+	st := r.style(typography)
+	inner := width - 2*st.PadX - 2
+	if r.titleWidth > inner {
+		return false
+	}
+	if r.hasEmphasis {
+		inner -= 2 * st.EmphPadX
+	}
+	for _, row := range r.metrics {
+		w := row.LabelWidth
+		if !row.Total {
+			w += st.DotSize + st.RowGap
+		}
+		if max(w, row.ValueWidth) > inner {
+			return false
+		}
+	}
+	return true
 }
