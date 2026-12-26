@@ -144,3 +144,94 @@ func BenchmarkViewportInput(b *testing.B) {
 		s.PanBy(-1, 1, 1600, 1000, l, true)
 	}
 }
+
+func TestInputAfterReturningToLayoutScale(t *testing.T) {
+	type viewport struct {
+		scale, x, y float32
+		immediate   bool
+	}
+	for _, action := range []string{"pan", "scroll", "zoom", "double click"} {
+		t.Run(action, func(t *testing.T) {
+			run := func(layoutFirst bool) viewport {
+				var s State
+				s.Open(Origin{})
+				in := StageInput{WindowW: 800, WindowH: 600, ImageW: 1600, ImageH: 1000, HasImage: true}
+				if action == "double click" {
+					in.ImageW, in.ImageH = 700, 400
+				}
+				s.ActualSize()
+				l := s.ResolveStage(in)
+				s.ZoomIn()
+				s.PanBy(824, 0, in.ImageW, in.ImageH, l, true)
+				if action == "scroll" {
+					s.ActualSize()
+				} else {
+					s.ZoomOut()
+				}
+				if layoutFirst {
+					l = s.ResolveStage(in)
+				}
+				switch action {
+				case "pan":
+					s.PanBy(-20, 0, in.ImageW, in.ImageH, l, true)
+				case "scroll":
+					s.ApplyScroll(400, 320, 20, 0, false, true, in.ImageW, in.ImageH, l)
+				case "zoom":
+					s.ZoomAround(400, 320, 1.5, true, in.ImageW, in.ImageH, l)
+				case "double click":
+					s.TogglePointZoom(400, 320, in.ImageW, in.ImageH, l)
+				}
+				x, y := s.Pan()
+				return viewport{s.EffectiveScale(), x, y, s.Immediate()}
+			}
+			if got, want := run(false), run(true); got != want {
+				t.Fatalf("without layout %+v, with layout %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestAdoptVisibleViewportSupersedesQueuedZoom(t *testing.T) {
+	for _, zoom := range []bool{false, true} {
+		var s State
+		s.Open(Origin{})
+		in := StageInput{WindowW: 800, WindowH: 600, ImageW: 1600, ImageH: 1000, HasImage: true}
+		l := s.ResolveStage(in)
+		in.HasTitle = true
+		s.UpdateFooter(in)
+		s.ActualSize()
+		s.ZoomIn()
+		if !s.AdoptVisibleViewport(0.75, 20, 0, in.ImageW, in.ImageH, l) {
+			t.Fatal("adoption failed")
+		}
+		wantScale, wantX := float32(0.75), float32(20)
+		if zoom {
+			s.ZoomAround(400, 302, 2, true, in.ImageW, in.ImageH, l)
+			wantScale, wantX = 1.5, 40
+		}
+		l = s.ResolveStage(in)
+		if x, y := s.Pan(); l.Scale != wantScale || x != wantX || y != 0 || !s.Immediate() {
+			t.Errorf("zoom=%v scale=%g pan=(%g,%g) immediate=%v", zoom, l.Scale, x, y, s.Immediate())
+		}
+	}
+}
+
+func TestUpdateFooterRejectsUnavailableImageStatus(t *testing.T) {
+	var s State
+	s.UpdateFooter(StageInput{HasTitle: true})
+	if s.footerH != 0 {
+		t.Error("footer changed while closed")
+	}
+	s.Open(Origin{})
+	for _, in := range []StageInput{
+		{HasImage: true, Loading: true},
+		{HasImage: true, ImageW: 400, ImageH: float32(math.NaN()), HasError: true},
+	} {
+		s.UpdateFooter(in)
+		height := s.footerH
+		l := s.ResolveStage(in)
+		if height != 0 || l.HasFooter {
+			t.Errorf("unavailable image: updated height=%g, layout footer=%v", height, l.HasFooter)
+		}
+	}
+}

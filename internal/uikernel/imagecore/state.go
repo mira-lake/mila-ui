@@ -379,6 +379,9 @@ func (s *State) exitFlightActive(now time.Time, exitDuration time.Duration) bool
 // UpdateFooter accounts for item changes between Apply and the next layout,
 // using the caption visibility of the mounted viewer.
 func (s *State) UpdateFooter(in StageInput) {
+	if !s.open {
+		return
+	}
 	in.HideCaption = s.hideCaption
 	if h := in.footerHeight(); h != s.footerH {
 		s.footerH = h
@@ -393,13 +396,12 @@ func (s *State) ResolveStage(in StageInput) StageLayout {
 	w := finitePositiveOr(in.WindowW, 1)
 	h := finitePositiveOr(in.WindowH, 1)
 
-	hasImage := in.HasImage && ValidImageSize(in.ImageW, in.ImageH)
+	hasImage := in.hasValidImage()
 	var iw, ih float32
 	if hasImage {
 		iw, ih = in.ImageW, in.ImageH
 	}
 
-	in.HasImage = hasImage
 	s.hideCaption = in.HideCaption
 	s.footerH = in.footerHeight()
 
@@ -484,8 +486,9 @@ func (s *State) inputStage(l StageLayout) Rect {
 
 func (s *State) inputViewport(iw, ih float32, l StageLayout) (stage Rect, fit, scale float32) {
 	stage = s.inputStage(l)
-	// Repeated moves within a frame can reuse the resolved bounds.
+	// Zooming away and back can leave pan outside the original bounds.
 	if stage.H == l.stage.H && iw == l.ImageW && ih == l.ImageH && s.lastFitScale == l.FitScale && s.currentScale(l.FitScale) == l.Scale {
+		s.clampPan(iw, ih, l.Scale, stage)
 		return stage, l.FitScale, l.Scale
 	}
 	fit, scale = s.resolveViewport(iw, ih, stage)
@@ -500,6 +503,8 @@ func (s *State) AdoptVisibleViewport(scale, panX, panY, imgW, imgH float32, layo
 	if !s.open || !finitePositive(scale) || !ValidImageSize(imgW, imgH) || !layout.stage.valid() {
 		return false
 	}
+	// The visible frame supersedes any queued zoom targets.
+	s.clearPending()
 	stage := s.inputStage(layout)
 	s.mode = zoomCustom
 	s.scale = scale

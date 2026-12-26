@@ -76,9 +76,13 @@ type StageInput struct {
 	HideCaption      bool
 }
 
+func (in StageInput) hasValidImage() bool {
+	return in.HasImage && ValidImageSize(in.ImageW, in.ImageH)
+}
+
 func (in StageInput) footerHeight() float32 {
 	top := !in.HideCaption && (in.HasTitle || in.HasMetadata)
-	sub := (!in.HideCaption && in.HasCaption) || (in.HasImage && (in.Loading || in.HasError))
+	sub := (!in.HideCaption && in.HasCaption) || ((in.Loading || in.HasError) && in.hasValidImage())
 	switch {
 	case top && sub:
 		return footerTwoLineH
