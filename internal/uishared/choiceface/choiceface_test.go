@@ -1058,6 +1058,49 @@ func TestResolveSwitchColorsPreservesLightFlatDarkTrackBrightThumb(t *testing.T)
 	}
 }
 
+func TestResolveSwitchColorsFitsLowContrastFlatHairlineReplacement(t *testing.T) {
+	// Built-in pure-black OLED keeps Border.Hairline (#3D3D3D / HC #6B6B6B) untouched.
+	for _, hc := range []bool{false, true} {
+		oled := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: hc}).Tokens()
+		cols := ResolveSwitchColors(&oled, 1, false, SwitchColorOptions{})
+		if cols.Thumb != oled.Border.Hairline {
+			t.Fatalf("built-in OLED (hc=%t) ON thumb = %v, want exact Border.Hairline %v", hc, cols.Thumb, oled.Border.Hairline)
+		}
+	}
+
+	// Custom dark flat-surface theme whose Border.Hairline (#101010) sits at only
+	// ~1.10:1 against pure-black Canvas must lift the replacement thumb to at least
+	// the 1.25 backdrop visibility floor while retaining >= 3:1 against the bright track.
+	for _, tc := range []struct {
+		name     string
+		hairline s.Color
+	}{
+		{name: "opaque_near_black", hairline: s.RGB(0x10, 0x10, 0x10)},
+		{name: "translucent_near_black", hairline: s.RGBA(0, 0, 0, 0.96)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			darkFlat := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
+			darkFlat.Border.Hairline = tc.hairline
+
+			cols := ResolveSwitchColors(&darkFlat, 1, false, SwitchColorOptions{})
+			if cr := theme.ContrastRatio(cols.Thumb, darkFlat.Surface.Canvas); cr < switchThumbBackdropBlendFloor {
+				t.Fatalf("fitted flat-surface ON thumb %v vs canvas %v contrast = %.2f, want >= %.2f",
+					cols.Thumb, darkFlat.Surface.Canvas, cr, switchThumbBackdropBlendFloor)
+			}
+			if cr := theme.ContrastRatio(cols.Thumb, cols.Track); cr < theme.ContrastNonText {
+				t.Fatalf("fitted flat-surface ON thumb %v vs track %v contrast = %.2f, want >= %.2f",
+					cols.Thumb, cols.Track, cr, theme.ContrastNonText)
+			}
+			if cols.Thumb == tc.hairline {
+				t.Fatalf("low-contrast hairline %v was returned unadjusted", tc.hairline)
+			}
+			if cols.ThumbEdge != darkFlat.Selection.Surface {
+				t.Fatalf("fitted flat-surface ON ThumbEdge = %v, want %v", cols.ThumbEdge, darkFlat.Selection.Surface)
+			}
+		})
+	}
+}
+
 func TestSwitchTrackPaintStateSeparatesTravelAndColorSprings(t *testing.T) {
 	ui.TakeTurn(t)
 	on := ui.NewSignal(false)
