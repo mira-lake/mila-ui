@@ -44,7 +44,6 @@ type guideCatalog struct {
 	byPackage       map[string][]string
 	formsByGuide    map[string][]string
 	errorsByPackage map[string]error
-	unscopedErrors  map[string]error
 }
 
 func buildGuideCatalog(files []guideSourceFile, modules []catalogModule) guideCatalog {
@@ -70,7 +69,6 @@ func buildGuideCatalog(files []guideSourceFile, modules []catalogModule) guideCa
 		byPackage:       map[string][]string{},
 		formsByGuide:    formsByGuide,
 		errorsByPackage: map[string]error{},
-		unscopedErrors:  map[string]error{},
 	}
 	for _, file := range files {
 		slug := strings.TrimSuffix(file.name, ".md")
@@ -95,13 +93,9 @@ func buildGuideCatalog(files []guideSourceFile, modules []catalogModule) guideCa
 			for pkg := range formPackagesByGuide[slug] {
 				affected[pkg] = true
 			}
-			if len(affected) == 0 {
-				catalog.unscopedErrors[slug] = err
-			} else {
-				for _, pkg := range sortedKeys(affected) {
-					if catalog.errorsByPackage[pkg] == nil {
-						catalog.errorsByPackage[pkg] = err
-					}
+			for pkg := range affected {
+				if catalog.errorsByPackage[pkg] == nil {
+					catalog.errorsByPackage[pkg] = err
 				}
 			}
 			continue
@@ -141,16 +135,6 @@ func (g guideCatalog) valid(slug string) (componentGuide, bool) {
 		return componentGuide{}, false
 	}
 	return rec.doc, true
-}
-
-func (g guideCatalog) packageError(pkg string) error {
-	if err := g.errorsByPackage[pkg]; err != nil {
-		return err
-	}
-	for _, slug := range sortedKeys(g.unscopedErrors) {
-		return g.unscopedErrors[slug]
-	}
-	return nil
 }
 
 func (g guideCatalog) pathsForPackage(pkg string) []string {
@@ -233,7 +217,7 @@ func (c componentCatalog) guidesForPackage(target, pkg string) (componentGuideRe
 	if _, ok := c.packages.byPath[pkg]; !ok && len(c.guides.byPackage[pkg]) == 0 {
 		return componentGuideResult{}, fmt.Errorf("no matching public package %q", pkg)
 	}
-	if err := c.guides.packageError(pkg); err != nil {
+	if err := c.guides.errorsByPackage[pkg]; err != nil {
 		return componentGuideResult{}, err
 	}
 	slugs := c.guides.byPackage[pkg]

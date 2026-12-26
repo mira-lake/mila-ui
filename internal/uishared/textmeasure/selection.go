@@ -14,10 +14,25 @@ func ShapeRichText(c *ui.Context, spans []ui.Span, base s.Attr, width float32, r
 	if width < 0 {
 		width = 0
 	}
-	if rtl || c == nil {
-		return ui.ShapeRichTextWith(spans, base, ui.TextShape{Width: width, RTL: rtl})
+	if c != nil && !rtl {
+		return c.ShapeRichText(spans, base, width)
 	}
-	return c.ShapeRichText(spans, base, width)
+	if c != nil {
+		// Only the package-level shaper accepts a direction. Supply the
+		// window defaults for fields left unset, including explicit zeros.
+		env := ui.Untrack(func() envKey {
+			env, _ := resolveMeasurement(c, Key{})
+			return env
+		})
+		style := s.Resolve(base)
+		if style.Font() == "" && env.font != "" {
+			base = s.Of(base, s.Font(env.font))
+		}
+		if style.FontSize() == 0 {
+			base = s.Of(base, s.FontSize(env.fontSize))
+		}
+	}
+	return ui.ShapeRichTextWith(spans, base, ui.TextShape{Width: width, RTL: rtl})
 }
 
 // SelectionRectsForRunes returns the selection rectangles covering the

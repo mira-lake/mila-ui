@@ -120,11 +120,11 @@ func draw() { widgets.Card() }`,
 		`package example
 func draw() { widgets.Card() }`,
 	} {
-		if calls, roots := catalog.packages.exampleCalls(code); len(calls) != 0 || len(roots) != 0 {
+		if calls, roots, _, _ := catalog.packages.exampleCalls(code); len(calls) != 0 || len(roots) != 0 {
 			t.Errorf("%q resolved to %+v, roots %v", code, calls, roots)
 		}
 	}
-	calls, _ := catalog.packages.exampleCalls(`package example
+	calls, _, _, _ := catalog.packages.exampleCalls(`package example
 import panels "github.com/mira-lake/mila-ui/ui/nested/widgets"
 func draw() { panels.Card() }`)
 	if !slices.Equal(calls, []controlCall{{"ui/nested/widgets", "Card", true}}) {
@@ -227,11 +227,54 @@ func NonBoolHelper[S ui.StringValue](label S, o DialogOptions, body func()) {}
 func TestExampleCallsFollowsChainedElementModifiers(t *testing.T) {
 	packages := checkoutPackages(t, "ui/button", "ui/prop")
 	const code = `button.Button("Save", button.Options{}).Disabled(prop.True).Hidden(sig.Get).Tooltip("Save file")`
-	calls, roots := packages.exampleCalls(code)
+	calls, roots, _, _ := packages.exampleCalls(code)
 	if !slices.Equal(roots, []string{"ui/button"}) {
 		t.Errorf("roots = %v, want [ui/button]", roots)
 	}
 	if !slices.Contains(calls, controlCall{pkg: "ui/button", name: "Button", render: true}) {
 		t.Errorf("calls = %+v, missing ui/button.Button", calls)
+	}
+}
+
+func TestNamedRenderWithIncompleteExamples(t *testing.T) {
+	for _, tc := range []struct {
+		examples, status string
+		count            int
+	}{
+		{"[]", "", 0}, {"null", "unreadable", 0}, {"[null]", "unreadable", 0}, {`[" "]`, "unreadable", 0}, {`["broken("]`, "unreadable", 0}, {`["broken(","one()"]`, "unreadable", 1},
+	} {
+		source := sampleCatalog()
+		source["ui/sample/doc.go"].Data = []byte("// Package sample renders views.\npackage sample\nimport \"github.com/egoist/mygo/ui\"\nfunc Card() ui.Element")
+		source["internal/gallery/views.go"] = &fstest.MapFile{Data: []byte(`package gallery
+import "github.com/mira-lake/mila-ui/ui/sample"
+func renderCard(){sample.Card()}`)}
+		file := source["internal/gallery/catalog.go"]
+		file.Data = []byte(strings.Replace(string(file.Data), `sourceFile: "catalog.go"`, `sourceFile: "catalog.go",render:(renderCard)`, 1))
+		source[galleryExamplesPath].Data = []byte(`{"Sample-01":` + tc.examples + "}")
+		var got componentExample
+		readToolResult(t, source, "get_component_example", `{"target":"Sample-01"}`, &got)
+		if got.AssetStatus != tc.status || len(got.Examples) != tc.count || !slices.Equal(got.Controls, []string{"ui/sample.Card"}) || !slices.ContainsFunc(got.Sources, func(loc sourceLocation) bool {
+			return loc.Symbol == "renderCard" && loc.Path == "internal/gallery/views.go"
+		}) {
+			t.Errorf("%s: got %+v", tc.examples, got)
+		}
+	}
+}
+
+func TestRenderFunctionShadowedByLocal(t *testing.T) {
+	source := sampleCatalog()
+	file := source["internal/gallery/catalog.go"]
+	data := strings.Replace(string(file.Data), `sourceFile: "catalog.go"`, `sourceFile: "catalog.go", render: func() {
+		renderCard := func() {}
+		renderCard()
+	}`, 1)
+	file.Data = []byte(data + "\nfunc renderCard() {}\n")
+	source[galleryExamplesPath].Data = []byte(`{"Sample-01":[]}`)
+	var got componentExample
+	readToolResult(t, source, "get_component_example", `{"target":"Sample-01"}`, &got)
+	for _, loc := range got.Sources {
+		if loc.Symbol == "renderCard" {
+			t.Errorf("shadowed package function in sources: %v", loc)
+		}
 	}
 }
