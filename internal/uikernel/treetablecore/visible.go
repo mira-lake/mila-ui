@@ -210,9 +210,11 @@ func (vp *VisibleProjection) ApplyBranch(t *Tree, open Set, id string) ([]Key, b
 		}
 		return vp.Rebuild(t, open), true
 	}
+	if oldDelCount < 0 || idx+1+oldDelCount > len(old) {
+		return vp.Rebuild(t, open), true
+	}
 
 	vp.clearSubtreeDesc(n.Parent, id)
-	prevScratch := len(vp.scratch)
 	inserted := vp.scratch[:0]
 	if wantOpen {
 		var sub int
@@ -222,10 +224,7 @@ func (vp *VisibleProjection) ApplyBranch(t *Tree, open Set, id string) ([]Key, b
 		}
 	}
 	delta := len(inserted) - oldDelCount
-	if delta == 0 && idx+1+oldDelCount <= len(old) && tokensEqualKeys(old[idx+1:idx+1+oldDelCount], inserted) {
-		if len(inserted) < prevScratch {
-			clear(vp.scratch[len(inserted):prevScratch])
-		}
+	if delta == 0 && tokensEqualKeys(old[idx+1:idx+1+oldDelCount], inserted) {
 		clear(inserted)
 		vp.scratch = inserted[:0]
 		return vp.Keys(), false
@@ -234,7 +233,7 @@ func (vp *VisibleProjection) ApplyBranch(t *Tree, open Set, id string) ([]Key, b
 	// Preserve existing volatile snapshot prefixes on unchanged leading
 	// siblings in the replaced span so notice-only updates do not spuriously
 	// remount mounted sibling rows.
-	if oldDelCount > 0 && len(inserted) > 0 && idx+1+oldDelCount <= len(old) {
+	if oldDelCount > 0 && len(inserted) > 0 {
 		oldSpan := old[idx+1 : idx+1+oldDelCount]
 		common := min(len(oldSpan), len(inserted))
 		for i := range common {
@@ -270,9 +269,6 @@ func (vp *VisibleProjection) ApplyBranch(t *Tree, open Set, id string) ([]Key, b
 	copy(next[idx+1+len(inserted):], old[idx+1+oldDelCount:])
 	if newLen < prevNextLen && cap(next) >= prevNextLen {
 		clear(next[:prevNextLen][newLen:prevNextLen])
-	}
-	if len(inserted) < prevScratch {
-		clear(vp.scratch[len(inserted):prevScratch])
 	}
 	clear(inserted)
 	vp.scratch = inserted[:0]

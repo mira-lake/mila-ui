@@ -3,6 +3,8 @@ package treetable_test
 import (
 	"errors"
 	"fmt"
+	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 
@@ -625,5 +627,623 @@ func TestTreeTableNarrowingWideColumnClampsPreviouslyUnclampedRows(t *testing.T)
 				t.Fatalf("narrowed depth 7 checkbox escaped column 0: cb=%+v colRight=%.1f", narrowCB.Bounds, colRight)
 			}
 		})
+	}
+}
+
+func TestTreeTableMixedToggleAndSubtreeMigrationDoesNotPanic(t *testing.T) {
+	rows := []treetable.TreeTableRow{
+		{ID: "r1", Label: "R1"},
+		{ID: "r2", Label: "R2"},
+		{ID: "r3", Label: "R3"},
+		{ID: "r4", Label: "R4"},
+		{ID: "r5", Label: "R5"},
+		{ID: "r6", Label: "R6"},
+		{
+			ID: "P", Label: "Parent",
+			Children: []treetable.TreeTableRow{
+				{ID: "Y", Label: "Branch Y", Children: []treetable.TreeTableRow{
+					{ID: "a", Label: "A"},
+					{ID: "b", Label: "B"},
+					{ID: "c", Label: "C"},
+				}},
+				{ID: "X", Label: "Branch X", Children: []treetable.TreeTableRow{
+					{ID: "u", Label: "U"},
+				}},
+			},
+		},
+	}
+	st, err := treetable.NewTreeTableState(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	st.SetExpanded("P", true)
+	st.SetExpanded("Y", true)
+
+	mounted := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Show(mounted.Get, func() {
+			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, nil, treetable.Options{
+				Label: prop.Str("MigrationTree"),
+			}).Style(s.Size(s.Fill, s.Fill))
+		})
+	}, testkit.WithSize(400, 600), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	req, ok := st.RequestChildren("P")
+	if !ok {
+		t.Fatal("RequestChildren(P) failed")
+	}
+	h.Frame()
+
+	mounted.Set(false)
+	h.Frame()
+
+	st.SetExpanded("X", true)
+	st.SetExpanded("Y", false)
+	if err := st.ReceiveChildren(req, []treetable.TreeTableRow{
+		{ID: "Z", Label: "Branch Z"},
+		{ID: "X", Label: "Branch X", Children: []treetable.TreeTableRow{
+			{ID: "Y", Label: "Branch Y", Children: []treetable.TreeTableRow{
+				{ID: "a", Label: "A"},
+				{ID: "b", Label: "B"},
+				{ID: "c", Label: "C"},
+			}},
+		}},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	mounted.Set(true)
+	h.Frame()
+
+	for _, label := range []string{"Parent", "Branch Z", "Branch X", "Branch Y"} {
+		if !h.HasText(label) {
+			t.Fatalf("expected migrated row %q visible; texts=%v", label, h.Texts())
+		}
+	}
+	if h.HasText("A") || h.HasText("U") {
+		t.Fatalf("unexpected collapsed/removed descendant visible; texts=%v", h.Texts())
+	}
+}
+
+func TestTreeTableReentrantCompareSameIDDisableBlocksOldButton(t *testing.T) {
+	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+
+	var clicks int
+	replaced := false
+	labels := map[string]string{"a": "Alpha", "b": "Beta"}
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{
+			{ID: "name", Title: "Name", Width: 180, Sortable: true},
+			{ID: "act", Title: "Action", Width: 120},
+		}, func(id string, col int) {
+			if col == 0 {
+				ui.Text(labels[id])
+				return
+			}
+			if id == "a" {
+				label := "Run " + labels[id]
+				ui.Button(label).OnClick(func() { clicks++ })
+			}
+		}, treetable.Options{
+			Label: prop.Str("ReentrantSameID"),
+			Compare: func(_, a, b string) int {
+				if !replaced {
+					replaced = true
+					labels["a"] = "Alpha Locked"
+					_ = st.ReplaceRows([]treetable.TreeTableRow{
+						{ID: "a", Label: "Alpha Locked", Disabled: true},
+						{ID: "b", Label: "Beta"},
+					})
+				}
+				return strings.Compare(a, b)
+			},
+		}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(400, 240), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	st.SetSort(ui.SortOrder{Column: "name"})
+	h.Frame()
+
+	if !h.HasText("Alpha Locked") {
+		t.Fatalf("reentrant same-ID snapshot did not remount updated label; texts=%v", h.Texts())
+	}
+	btn := h.MustAccessByRole(ui.RoleButton, "Run Alpha Locked")
+	if !btn.Disabled {
+		t.Fatalf("button inside reentrantly disabled row is still enabled: %+v", btn)
+	}
+	h.ClickAt(btn.Bounds.Center())
+	h.Frame()
+	if clicks != 0 {
+		t.Fatalf("disabled row button callback fired %d times", clicks)
+	}
+}
+
+func TestTreeTableSnapshotAndIndentVersionPrefixesNeverCollide(t *testing.T) {
+	buildRows := func(disableRoot bool, leafLabel string) []treetable.TreeTableRow {
+		rows := deepChainRows(8)
+		rows[0].Disabled = disableRoot
+		cur := &rows[0]
+		for len(cur.Children) > 0 {
+			cur = &cur.Children[0]
+		}
+		cur.Label = leafLabel
+		return rows
+	}
+
+	st, err := treetable.NewTreeTableState(buildRows(false, "Leaf v0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	st.ExpandLoaded()
+
+	// NewTreeTableState already runs snapshot 1, so 647 more replacements bring
+	// snapshotSeq to 648 ("i0" in base 36); the next snapshot is 649 ("i1"),
+	// which would collide with an unseparated "vi" + "1" indent stamp.
+	for range 647 {
+		if err := st.ReplaceRows(buildRows(false, "Leaf v648")); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var leafBuilds, leafClicks int
+	leafText := "Leaf v648"
+	layoutSig := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{
+			{ID: "name", Title: "Name", Width: 360, MinWidth: 120},
+			{ID: "act", Title: "Action", Width: 120},
+		}, func(id string, col int) {
+			if col == 0 {
+				ui.Text(id).Style(s.SingleLine(true), s.Ellipsis("…"))
+				return
+			}
+			if id == "n-08" {
+				leafBuilds++
+				ui.Button(leafText).OnClick(func() { leafClicks++ })
+			}
+		}, treetable.Options{
+			Label:      prop.Str("PrefixNamespace"),
+			Selectable: prop.True,
+			ExpandMode: treetable.ExpandOnChevronOrDoubleClick,
+			Layout:     layoutSig,
+		}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(520, 480), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	// Narrow column 0 to trigger the first indent restamp (seq 1).
+	layoutSig.Set(ui.TableLayout{Widths: map[string]float32{"name": 160}})
+	h.Frame()
+	h.Frame()
+	buildsAfterNarrow := leafBuilds
+
+	// Snapshot 649 disables the ancestor and updates the leaf label.
+	leafText = "Leaf Locked"
+	if err := st.ReplaceRows(buildRows(true, leafText)); err != nil {
+		t.Fatal(err)
+	}
+	h.Frame()
+
+	if leafBuilds <= buildsAfterNarrow {
+		t.Fatalf("snapshot 649 collided with indent stamp and skipped remount: builds=%d afterNarrow=%d", leafBuilds, buildsAfterNarrow)
+	}
+	btn := h.MustAccessByRole(ui.RoleButton, "Leaf Locked")
+	if !btn.Disabled {
+		t.Fatalf("leaf button should be disabled after snapshot 649: %+v", btn)
+	}
+	h.ClickAt(btn.Bounds.Center())
+	h.Frame()
+	if leafClicks != 0 {
+		t.Fatalf("disabled leaf button fired %d times", leafClicks)
+	}
+}
+
+func TestTreeTableReceiveChildrenResortsParentBranchUnderCustomCompare(t *testing.T) {
+	newBranchesFirst := func(st *treetable.State) func(string, string, string) int {
+		return func(_, a, b string) int {
+			ab, bb := st.HasChildren(a), st.HasChildren(b)
+			if ab != bb {
+				if ab {
+					return -1
+				}
+				return 1
+			}
+			return strings.Compare(a, b)
+		}
+	}
+
+	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+		{ID: "alpha", Label: "Alpha", HasChildren: true},
+		{ID: "beta", Label: "Beta", HasChildren: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	st.SetSort(ui.SortOrder{Column: "kind"})
+
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "kind", Title: "Kind", Sortable: true}}, nil, treetable.Options{
+			Label:   prop.Str("BranchFirst"),
+			Compare: newBranchesFirst(st),
+		}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(320, 200), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	if h.MustFind("Alpha").Y >= h.MustFind("Beta").Y {
+		t.Fatalf("expected Alpha before Beta initially")
+	}
+
+	// Empty reply converts Alpha from branch to leaf; Beta (still a branch) must move above Alpha.
+	req, ok := st.RequestChildren("alpha")
+	if !ok {
+		t.Fatal("RequestChildren(alpha) failed")
+	}
+	if err := st.ReceiveChildren(req, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.Frame()
+
+	alphaY := h.MustFind("Alpha").Y
+	betaY := h.MustFind("Beta").Y
+	if betaY >= alphaY {
+		t.Fatalf("ReceiveChildren did not re-sort parent siblings: beta.Y=%.1f alpha.Y=%.1f", betaY, alphaY)
+	}
+
+	// LoadState-dependent comparator also re-sorts on failed child reply.
+	stFail, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+		{ID: "alpha", Label: "Alpha", HasChildren: true},
+		{ID: "beta", Label: "Beta", HasChildren: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stFail.Close)
+	stFail.SetSort(ui.SortOrder{Column: "status"})
+	hFail := testkit.New(t, func() {
+		treetable.TreeTable(stFail, []ui.TableColumn{{ID: "status", Title: "Status", Sortable: true}}, nil, treetable.Options{
+			Label: prop.Str("LoadStatusSort"),
+			Compare: func(_, a, b string) int {
+				af := stFail.LoadState(a) == treetable.TreeTableLoadFailed
+				bf := stFail.LoadState(b) == treetable.TreeTableLoadFailed
+				if af != bf {
+					if af {
+						return 1
+					}
+					return -1
+				}
+				return strings.Compare(a, b)
+			},
+		}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(320, 200), testkit.WithReduceMotion(true))
+	hFail.Frame()
+
+	req2, ok := stFail.RequestChildren("alpha")
+	if !ok {
+		t.Fatal("RequestChildren(alpha) failed")
+	}
+	if err := stFail.ReceiveChildren(req2, nil, errors.New("offline")); err != nil {
+		t.Fatal(err)
+	}
+	hFail.Frame()
+	if hFail.MustFind("Beta").Y >= hFail.MustFind("Alpha").Y {
+		t.Fatalf("failed ReceiveChildren did not re-sort under LoadState comparator: beta.Y=%.1f alpha.Y=%.1f",
+			hFail.MustFind("Beta").Y, hFail.MustFind("Alpha").Y)
+	}
+}
+
+func TestTreeTableRetainCellsIndentClampDoesNotRemountBusinessCell(t *testing.T) {
+	st, err := treetable.NewTreeTableState(deepChainRows(8))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	st.ExpandLoaded()
+
+	var depth7Builds int
+	layoutSig := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{
+			{ID: "name", Title: "Name", Width: 360, MinWidth: 120},
+			{ID: "meta", Title: "Meta", Width: 100},
+		}, func(id string, col int) {
+			if col == 0 {
+				if id == "n-07" {
+					depth7Builds++
+				}
+				ui.Text(func() string { return st.Label(id) }).Style(s.SingleLine(true), s.Ellipsis("…"))
+				return
+			}
+			ui.Text("Meta")
+		}, treetable.Options{
+			Label:       prop.Str("RetainIndent"),
+			Selectable:  prop.True,
+			RetainCells: true,
+			ExpandMode:  treetable.ExpandOnChevronOrDoubleClick,
+			Layout:      layoutSig,
+		}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(500, 480), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	if depth7Builds != 1 {
+		t.Fatalf("initial depth 7 cell build count = %d, want 1", depth7Builds)
+	}
+	wideDisc := h.MustAccessByRole(ui.RoleDisclosure, "Collapse Node 07")
+
+	layoutSig.Set(ui.TableLayout{Widths: map[string]float32{"name": 160}})
+	h.Frame()
+	h.Frame()
+
+	narrowDisc := h.MustAccessByRole(ui.RoleDisclosure, "Collapse Node 07")
+	if narrowDisc.Bounds.X >= wideDisc.Bounds.X-40 {
+		t.Fatalf("RetainCells narrowing did not clamp depth 7: wideX=%.1f narrowX=%.1f", wideDisc.Bounds.X, narrowDisc.Bounds.X)
+	}
+	if depth7Builds != 1 {
+		t.Fatalf("RetainCells narrowing remounted depth 7 business cell: builds=%d, want 1", depth7Builds)
+	}
+}
+
+func TestTreeTableStateDifferentialRandomized(t *testing.T) {
+	rng := rand.New(rand.NewPCG(9001, 42))
+	idPool := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"}
+
+	buildRows := func(ids []string) []treetable.TreeTableRow {
+		perm := append([]string(nil), ids...)
+		rng.Shuffle(len(perm), func(i, j int) { perm[i], perm[j] = perm[j], perm[i] })
+		n := 1 + rng.IntN(len(perm))
+		rem := perm[:n]
+		var makeLevel func(depth int) []treetable.TreeTableRow
+		makeLevel = func(depth int) []treetable.TreeTableRow {
+			var out []treetable.TreeTableRow
+			for len(rem) > 0 {
+				id := rem[0]
+				rem = rem[1:]
+				r := treetable.TreeTableRow{
+					ID:       id,
+					Label:    "Row-" + id,
+					Disabled: rng.IntN(6) == 0,
+				}
+				if depth < 3 && len(rem) > 0 && rng.IntN(3) == 0 {
+					take := 1 + rng.IntN(min(3, len(rem)))
+					sub := rem[:take]
+					rem = rem[take:]
+					saved := rem
+					rem = sub
+					r.Children = makeLevel(depth + 1)
+					rem = saved
+				} else if rng.IntN(4) == 0 {
+					r.HasChildren = true
+				}
+				out = append(out, r)
+			}
+			return out
+		}
+		return makeLevel(0)
+	}
+
+	curRows := buildRows(idPool)
+	st, err := treetable.NewTreeTableState(curRows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+
+	branchFirst := func(_, a, b string) int {
+		ab, bb := st.HasChildren(a), st.HasChildren(b)
+		if ab != bb {
+			if ab {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a, b)
+	}
+
+	mounted := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Show(mounted.Get, func() {
+			treetable.TreeTable(st, []ui.TableColumn{
+				{ID: "name", Title: "Name", Width: 260, Sortable: true},
+			}, nil, treetable.Options{
+				Label:      prop.Str("DiffTree"),
+				Selectable: prop.True,
+				Compare:    branchFirst,
+			}).Style(s.Size(s.Fill, s.Fill))
+		})
+	}, testkit.WithSize(360, 640), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	var presentIDs func([]treetable.TreeTableRow, *[]string)
+	presentIDs = func(rows []treetable.TreeTableRow, dst *[]string) {
+		for _, r := range rows {
+			*dst = append(*dst, r.ID)
+			presentIDs(r.Children, dst)
+		}
+	}
+
+	var findSubtree func([]treetable.TreeTableRow, string) ([]treetable.TreeTableRow, bool)
+	findSubtree = func(rows []treetable.TreeTableRow, target string) ([]treetable.TreeTableRow, bool) {
+		for _, r := range rows {
+			if r.ID == target {
+				return r.Children, true
+			}
+			if kids, ok := findSubtree(r.Children, target); ok {
+				return kids, true
+			}
+		}
+		return nil, false
+	}
+
+	var replaceSubtree func([]treetable.TreeTableRow, string, []treetable.TreeTableRow) []treetable.TreeTableRow
+	replaceSubtree = func(rows []treetable.TreeTableRow, target string, kids []treetable.TreeTableRow) []treetable.TreeTableRow {
+		out := make([]treetable.TreeTableRow, len(rows))
+		for i, r := range rows {
+			if r.ID == target {
+				r.Children = kids
+				r.HasChildren = false
+			} else if len(r.Children) > 0 {
+				r.Children = replaceSubtree(r.Children, target, kids)
+			}
+			out[i] = r
+		}
+		return out
+	}
+
+	// Build expected visible labels via a completely independent full-tree walk.
+	expectedVisible := func(rows []treetable.TreeTableRow, sortOrder ui.SortOrder) []string {
+		var sortCopy func([]treetable.TreeTableRow) []treetable.TreeTableRow
+		sortCopy = func(in []treetable.TreeTableRow) []treetable.TreeTableRow {
+			cp := append([]treetable.TreeTableRow(nil), in...)
+			if sortOrder.Column != "" && len(cp) > 1 {
+				slices.SortStableFunc(cp, func(a, b treetable.TreeTableRow) int {
+					n := branchFirst(sortOrder.Column, a.ID, b.ID)
+					if sortOrder.Descending {
+						return -n
+					}
+					return n
+				})
+			}
+			return cp
+		}
+		var out []string
+		var walk func([]treetable.TreeTableRow)
+		walk = func(list []treetable.TreeTableRow) {
+			for _, r := range sortCopy(list) {
+				out = append(out, r.Label)
+				if st.IsExpanded(r.ID) {
+					walk(r.Children)
+					if st.LoadState(r.ID) != treetable.TreeTableReady {
+						out = append(out, "notice:"+r.ID)
+					}
+				}
+			}
+		}
+		walk(rows)
+		return out
+	}
+
+	var inFlight []treetable.TreeTableRequest
+	netErr := errors.New("transient")
+
+	for step := range 160 {
+		var ids []string
+		presentIDs(curRows, &ids)
+
+		// Occasionally batch multiple mutations while unmounted to stress pending queue.
+		unmountBatch := rng.IntN(10) == 0
+		if unmountBatch {
+			mounted.Set(false)
+			h.Frame()
+		}
+
+		ops := 1
+		if unmountBatch {
+			ops = 3
+		}
+		for range ops {
+			ids = ids[:0]
+			presentIDs(curRows, &ids)
+			switch rng.IntN(8) {
+			case 0, 1:
+				id := ids[rng.IntN(len(ids))]
+				if st.HasChildren(id) {
+					st.SetExpanded(id, !st.IsExpanded(id))
+				}
+			case 2:
+				id := ids[rng.IntN(len(ids))]
+				st.SetChecked(id, st.CheckState(id) != ui.CheckOn)
+			case 3:
+				st.SetAllChecked(st.AllCheckState() != ui.CheckOn)
+			case 4:
+				sorts := []ui.SortOrder{{}, {Column: "name"}, {Column: "name", Descending: true}}
+				st.SetSort(sorts[rng.IntN(len(sorts))])
+			case 5:
+				id := ids[rng.IntN(len(ids))]
+				if req, ok := st.RequestChildren(id); ok {
+					inFlight = append(inFlight, req)
+				}
+			case 6:
+				if len(inFlight) == 0 {
+					continue
+				}
+				idx := rng.IntN(len(inFlight))
+				req := inFlight[idx]
+				inFlight = append(inFlight[:idx], inFlight[idx+1:]...)
+				if rng.IntN(3) == 0 {
+					_ = st.ReceiveChildren(req, nil, netErr)
+					continue
+				}
+				oldKids, ok := findSubtree(curRows, req.ID)
+				if !ok {
+					_ = st.ReceiveChildren(req, nil, nil)
+					continue
+				}
+				var subIDs []string
+				presentIDs(oldKids, &subIDs)
+				used := map[string]bool{}
+				for _, id := range ids {
+					used[id] = true
+				}
+				for _, id := range subIDs {
+					delete(used, id)
+				}
+				var free []string
+				for _, id := range idPool {
+					if !used[id] {
+						free = append(free, id)
+					}
+				}
+				var nextKids []treetable.TreeTableRow
+				if len(free) > 0 && rng.IntN(4) != 0 {
+					nextKids = buildRows(free)
+				}
+				if err := st.ReceiveChildren(req, nextKids, nil); err == nil {
+					curRows = replaceSubtree(curRows, req.ID, nextKids)
+				}
+			case 7:
+				curRows = buildRows(idPool)
+				if err := st.ReplaceRows(curRows); err != nil {
+					t.Fatal(err)
+				}
+				inFlight = nil
+			}
+		}
+
+		if unmountBatch {
+			mounted.Set(true)
+		}
+		h.Frame()
+
+		want := expectedVisible(curRows, st.Sort())
+		// Verify visible row order matches the independent oracle.
+		var prevY float32 = -1
+		for _, label := range want {
+			if strings.HasPrefix(label, "notice:") {
+				continue
+			}
+			rect, ok := h.Find(label)
+			if !ok {
+				t.Fatalf("step %d: expected visible row %q missing; want=%v texts=%v", step, label, want, h.Texts())
+			}
+			if prevY >= 0 && rect.Y <= prevY {
+				t.Fatalf("step %d: row %q out of order (Y=%.1f <= prev=%.1f); want=%v", step, label, rect.Y, prevY, want)
+			}
+			prevY = rect.Y
+		}
+		// Verify check counts equal materialized ID slices.
+		if len(st.CheckedLeafIDs()) != st.CheckedLeafCount() || len(st.PendingBranchIDs()) != st.PendingBranchCount() {
+			t.Fatalf("step %d: check count mismatch leaves=%d/%d pending=%d/%d",
+				step, len(st.CheckedLeafIDs()), st.CheckedLeafCount(), len(st.PendingBranchIDs()), st.PendingBranchCount())
+		}
 	}
 }

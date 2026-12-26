@@ -34,7 +34,7 @@ func (slot *mountedRowSlot) mountPrefix(st *State, retain bool, readMaxDepth, pe
 	rowID := treetablecore.KeyRowID(slot.key)
 	render := func(depth, visDepth int, reactiveIndent bool) {
 		slot.depth = depth
-		slot.staticIndent = !reactiveIndent
+		slot.staticIndent = !retain && !reactiveIndent
 		slot.el.Level(depth + 1)
 		if reactiveIndent && depth > 0 {
 			ui.Box().Style(

@@ -410,11 +410,14 @@ func (s *State) RequestChildren(id string) (TreeTableRequest, bool) {
 	if s == nil {
 		return TreeTableRequest{}, false
 	}
+	hadNotice := s.tree.LoadState(id) != treetablecore.LoadReady
 	req, ok := s.tree.RequestChildren(id)
 	if !ok {
 		return TreeTableRequest{}, false
 	}
-	s.markVisBranch(id, true)
+	if !hadNotice {
+		s.markVisBranch(id, true)
+	}
 	s.bumpStruct()
 	return TreeTableRequest{ID: req.ID, Token: req.Token, owner: s}, true
 }
@@ -445,8 +448,6 @@ func (s *State) ReceiveChildren(req TreeTableRequest, rows []TreeTableRow, loadE
 		s.pruneAfterSnapshot()
 		s.bumpOpen()
 		s.bumpChecks()
-	} else {
-		s.markVisBranch(req.ID, true)
 	}
 	s.bumpStruct()
 	return err
@@ -471,8 +472,15 @@ func (s *State) markVisBranch(id string, orderChanged bool) {
 	}
 	for i := range s.visPendingLen {
 		if s.visPending[i] == id {
+			if s.visPendingOrderCount > 0 && s.visPendingLen > 1 {
+				s.markVisFullRebuild()
+			}
 			return
 		}
+	}
+	if s.visPendingOrderCount > 0 && s.visPendingLen > 0 {
+		s.markVisFullRebuild()
+		return
 	}
 	if s.visPendingLen >= len(s.visPending) {
 		s.markVisFullRebuild()
@@ -768,26 +776,14 @@ func (s *State) visibleKeys(sortOrder ui.SortOrder, compare func(column, a, b st
 }
 
 func (s *State) snapshotPrefix() string {
-	return "v" + strconv.FormatUint(s.snapshotSeq, 36) + "\x00"
+	return "vs:" + strconv.FormatUint(s.snapshotSeq, 36) + "\x00"
 }
 
-func (s *State) visibleTokens(sortOrder ui.SortOrder, compare func(column, a, b string) int, stampMounted func(yield func(treetablecore.Key) bool)) ([]string, bool) {
-	items, changed := s.visibleKeys(sortOrder, compare)
-	if stampMounted != nil {
-		var stamped bool
-		items, stamped = s.vis.StampKeys(&s.tree, s.snapshotPrefix(), stampMounted, !changed)
-		if stamped {
-			changed = true
-		}
-	}
-	return items, changed
-}
-
-func (s *State) stampVisibleKeys(prefix string, keys func(yield func(treetablecore.Key) bool)) ([]string, bool) {
+func (s *State) stampVisibleKeys(prefix string, keys func(yield func(treetablecore.Key) bool), needsCopy bool) ([]string, bool) {
 	if s == nil || !s.vis.Valid() || prefix == "" || keys == nil {
 		return nil, false
 	}
-	return s.vis.StampKeys(&s.tree, prefix, keys, true)
+	return s.vis.StampKeys(&s.tree, prefix, keys, needsCopy)
 }
 
 func (s *State) visibleIndex(key string) int {

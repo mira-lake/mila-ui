@@ -728,9 +728,9 @@ func buildTreeTable(
 		}
 		generation := st.tree.Generation()
 		nextSort := sortSig.Peek()
-		var stampMounted func(yield func(treetablecore.Key) bool)
+		items, changed := st.visibleKeys(nextSort, o.Compare)
 		if st.snapshotSeq != lastSnapSeq && len(mountedRows) > 0 {
-			stampMounted = func(yield func(treetablecore.Key) bool) {
+			stampedItems, stamped := st.stampVisibleKeys(st.snapshotPrefix(), func(yield func(treetablecore.Key) bool) {
 				for k := range mountedRows {
 					if o.RetainCells && !treetablecore.IsNoticeKey(k) {
 						continue
@@ -739,9 +739,12 @@ func buildTreeTable(
 						return
 					}
 				}
+			}, !changed)
+			if stamped {
+				items = stampedItems
+				changed = true
 			}
 		}
-		items, changed := st.visibleTokens(nextSort, o.Compare, stampMounted)
 		lastSnapSeq = st.snapshotSeq
 		if changed {
 			itemsSig.Set(items)
@@ -794,14 +797,14 @@ func buildTreeTable(
 			}
 			if len(restamp) > 0 {
 				indentStampSeq++
-				prefix := "vi" + strconv.FormatUint(indentStampSeq, 36) + "\x00"
+				prefix := "vi:" + strconv.FormatUint(indentStampSeq, 36) + "\x00"
 				if items, changed := st.stampVisibleKeys(prefix, func(yield func(treetablecore.Key) bool) {
 					for _, k := range restamp {
 						if !yield(k) {
 							return
 						}
 					}
-				}); changed {
+				}, true); changed {
 					itemsSig.Set(items)
 				}
 			}

@@ -228,43 +228,53 @@ func (s *KeySet) Clear() {
 // Tree retains a hierarchical tree table snapshot, lazy child-loading requests,
 // cascading three-state selection, and ordered sibling projection.
 type Tree struct {
-	nodes                map[string]*Node
-	nodesPeak            int
-	roots                []string
-	order                nodeOrder
-	rootOrder            []Key
-	sorted               SortOrder
-	revision             uint64
-	orderedRevision      uint64
-	generation           uint64
-	sequence             uint64
-	orderAllDirty        bool
-	dirtyNoticeOnly      bool
-	dirtyParent          string
-	dirtyParents         map[string]struct{}
-	lastOrderIncremental bool
-	eligibleTotal        int
-	checkedLeafCount     int
-	pendingBranchCount   int
-	checkIDsDirty        bool
-	leafIDs              []string
-	pendingIDs           []string
-	closed               bool
+	nodes                  map[string]*Node
+	nodesPeak              int
+	roots                  []string
+	order                  nodeOrder
+	rootOrder              []Key
+	sorted                 SortOrder
+	revision               uint64
+	orderedRevision        uint64
+	generation             uint64
+	sequence               uint64
+	orderAllDirty          bool
+	dirtyNoticeOnly        bool
+	dirtyNoticeContentOnly bool
+	dirtyParent            string
+	dirtyParents           map[string]struct{}
+	lastOrderIncremental   bool
+	eligibleTotal          int
+	checkedLeafCount       int
+	pendingBranchCount     int
+	checkIDsDirty          bool
+	leafIDs                []string
+	pendingIDs             []string
+	closed                 bool
 }
 
 func (t *Tree) markOrderAllDirty() {
 	t.orderAllDirty = true
 	t.dirtyNoticeOnly = false
+	t.dirtyNoticeContentOnly = false
 	t.dirtyParent = ""
 	if t.dirtyParents != nil {
 		clear(t.dirtyParents)
 	}
 }
 
+func (t *Tree) markNoticeContentDirty() {
+	if t.orderAllDirty || t.dirtyParent != "" || len(t.dirtyParents) > 0 {
+		return
+	}
+	t.dirtyNoticeContentOnly = true
+}
+
 func (t *Tree) markOrderDirty(id string, noticeOnly bool) {
 	if t.orderAllDirty || id == "" {
 		return
 	}
+	t.dirtyNoticeContentOnly = false
 	if !noticeOnly {
 		t.dirtyNoticeOnly = false
 	} else if t.dirtyParent == "" && len(t.dirtyParents) == 0 {
@@ -287,6 +297,7 @@ func (t *Tree) markOrderDirty(id string, noticeOnly bool) {
 func (t *Tree) clearDirtyOrder() {
 	t.orderAllDirty = false
 	t.dirtyNoticeOnly = false
+	t.dirtyNoticeContentOnly = false
 	t.dirtyParent = ""
 	if t.dirtyParents != nil {
 		clear(t.dirtyParents)
@@ -486,11 +497,16 @@ func (t *Tree) RequestChildren(id string) (Request, bool) {
 	if t.closed || n == nil || n.Status == LoadLoading || !t.Branch(id) {
 		return Request{}, false
 	}
+	hadNotice := n.Status != LoadReady
 	t.sequence++
 	n.Request = t.sequence
 	n.Status = LoadLoading
 	n.Message = ""
-	t.markOrderDirty(id, true)
+	if hadNotice {
+		t.markNoticeContentDirty()
+	} else {
+		t.markOrderDirty(id, true)
+	}
 	t.revision++
 	return Request{ID: id, Token: n.Request, owner: t}, true
 }
@@ -514,7 +530,7 @@ func (t *Tree) ReceiveChildren(req Request, src RowSource, loadErr error) (bool,
 	if loadErr != nil {
 		n.Status = LoadFailed
 		n.Message = loadErr.Error()
-		t.markOrderDirty(req.ID, true)
+		t.markNoticeContentDirty()
 		t.revision++
 		return false, nil
 	}
@@ -523,7 +539,7 @@ func (t *Tree) ReceiveChildren(req Request, src RowSource, loadErr error) (bool,
 	if err != nil {
 		n.Status = LoadFailed
 		n.Message = err.Error()
-		t.markOrderDirty(req.ID, true)
+		t.markNoticeContentDirty()
 		t.revision++
 		return false, err
 	}
