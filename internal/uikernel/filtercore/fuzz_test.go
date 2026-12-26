@@ -123,9 +123,8 @@ func FuzzStateSyncSelectAndMenuNav(f *testing.F) {
 			cc := &testCondCatalog{items: conditions, isNil: conditions == nil}
 			switch op % 9 {
 			case 0:
-				wasOpen := s.Open
 				s.Sync(scope, rev, cc)
-				s.SyncMenuStyle(MenuStyle(arg%2), viewportW, wasOpen)
+				s.SyncMenuStyle(MenuStyle(arg%2), viewportW)
 			case 1:
 				s.Begin(arg&1 != 0)
 			case 2:

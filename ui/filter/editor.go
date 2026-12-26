@@ -112,7 +112,7 @@ type filterEnv struct {
 	readFields     func() []Field
 	labels         Labels
 	onChange       func([]Condition)
-	menuStyle      MenuStyle
+	rootSize       ui.Reader[ui.Size]
 	readNarrow     func() bool
 	readCascade    func() bool
 	readHidden     func() bool
@@ -125,6 +125,7 @@ type filterEnv struct {
 	menuSessionGen uint64
 	stageGen       uint64
 	menuOpenStamp  sourceStamp
+	menuOpenConds  []Condition
 	menuWasOpen    bool
 	alive          bool
 }
@@ -153,6 +154,11 @@ func (env *filterEnv) sourceMatches(stamp sourceStamp) bool {
 		return false
 	}
 	return env.s.core.SourceEpoch == stamp.epoch
+}
+
+func (env *filterEnv) menuConditionsMatch() bool {
+	return env.sourceMatches(env.menuOpenStamp) &&
+		conditionsEqual(readers.UntrackValue(env.readConditions), env.menuOpenConds)
 }
 
 func (env *filterEnv) locale() string {
@@ -213,7 +219,6 @@ func (env *filterEnv) handleDismiss() {
 	liveConds := readers.UntrackValue(env.readConditions)
 	cc := conditionCatalog(liveConds)
 	env.s.core.Sync("", env.s.dismissGen, &cc)
-	env.s.core.FocusAdd = false
 	env.s.core.FocusRemove = filtercore.ConditionKey{}
 	if wasOpen {
 		env.closeMenu(true, !env.isAddDisabledNow() && !ui.Untrack(env.readHidden))
@@ -223,6 +228,7 @@ func (env *filterEnv) handleDismiss() {
 func (env *filterEnv) closeMenu(discard, returnFocus bool) {
 	env.menuWasOpen = false
 	env.menuSessionGen++
+	env.menuOpenConds = nil
 	if discard {
 		env.suppressExitSig.Set(true)
 		if env.clickPanel.Valid() {
@@ -233,6 +239,7 @@ func (env *filterEnv) closeMenu(discard, returnFocus bool) {
 		env.suppressExitSig.Set(false)
 		env.s.core.Open = false
 		env.s.core.Field = ""
+		env.s.core.ReturnField = ""
 		env.s.core.ReleaseMenuRows()
 	}
 	env.openSig.Set(false)
@@ -246,6 +253,7 @@ func (env *filterEnv) closeMenu(discard, returnFocus bool) {
 func (env *filterEnv) dismissToAdd() {
 	env.menuWasOpen = false
 	env.menuSessionGen++
+	env.menuOpenConds = nil
 	env.suppressExitSig.Set(false)
 	env.s.core.DismissToAdd()
 	env.openSig.Set(false)
@@ -254,10 +262,9 @@ func (env *filterEnv) dismissToAdd() {
 			add.Focus()
 		}
 	}
-	env.s.core.FocusAdd = false
 }
 
-func (env *filterEnv) openClickMenu(last bool, keyboard bool) {
+func (env *filterEnv) openClickMenu(last bool) {
 	if env.isAddDisabledNow() || ui.Untrack(env.readHidden) {
 		return
 	}
@@ -266,9 +273,9 @@ func (env *filterEnv) openClickMenu(last bool, keyboard bool) {
 		env.menuSessionGen++
 	}
 	env.menuOpenStamp = env.captureSource()
+	env.menuOpenConds = cloneConditions(readers.UntrackValue(env.readConditions))
 	env.suppressExitSig.Set(false)
 	env.s.core.Begin(last)
-	env.s.core.Keyboard = keyboard
 	env.openSig.Set(true)
 	env.bumpMenu()
 }
@@ -289,6 +296,7 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 	}
 	env.menuWasOpen = false
 	env.menuSessionGen++
+	env.menuOpenConds = nil
 	env.suppressExitSig.Set(false)
 	focusAddNow := env.s.core.CommitEmit(stamp.epoch, announcement, focusRemove, addFocusable)
 	env.openSig.Set(false)
@@ -299,7 +307,6 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 		if addEl := env.addSlot.Peek(); addEl.Valid() {
 			addEl.Focus()
 		}
-		env.s.core.FocusAdd = false
 	}
 	env.onChange(next)
 	// After synchronous host adoption, apply FocusRemove if the surviving
@@ -312,7 +319,6 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 				addEl.Focus()
 			}
 			env.s.core.FocusRemove = filtercore.ConditionKey{}
-			env.s.core.FocusAdd = false
 		}
 	}
 }
@@ -379,7 +385,7 @@ func mountEditor(
 
 	initCC := conditionCatalog(initConds)
 	st.core.Sync("", st.dismissGen, &initCC)
-	st.core.SyncMenuStyle(filtercore.MenuStyle(o.MenuStyle), winSize.Peek().Width, false)
+	st.core.SyncMenuStyle(filtercore.MenuStyle(o.MenuStyle), winSize.Peek().Width)
 
 	env := &filterEnv{
 		c:               c,
@@ -394,7 +400,6 @@ func mountEditor(
 		readFields:      readFields,
 		labels:          o.Labels,
 		onChange:        o.OnChange,
-		menuStyle:       o.MenuStyle,
 		condsSnap:       cloneConditions(initConds),
 		fieldsSnap:      cloneFields(initFields),
 		alive:           true,
@@ -420,13 +425,13 @@ func mountEditor(
 		if !env.alive || !disabled || prev {
 			return
 		}
-		env.s.core.FocusAdd = false
 		env.s.core.FocusRemove = filtercore.ConditionKey{}
 		env.closeMenu(true, false)
 	})
 
 	// Track layout width cleanly via native Element.Size() without DrawOver loops.
 	rootSize := root.Size()
+	env.rootSize = rootSize
 	narrowMemo := ui.NewMemo(func() bool {
 		return filtercore.IsNarrow(o.Stacked, rootSize.Get().Width)
 	})
@@ -488,7 +493,7 @@ func mountEditor(
 		}
 		wasOpen := env.openSig.Peek()
 		w := winSize.Peek().Width
-		env.s.core.SyncMenuStyle(filtercore.MenuStyle(o.MenuStyle), w, wasOpen)
+		env.s.core.SyncMenuStyle(filtercore.MenuStyle(o.MenuStyle), w)
 		if wasOpen {
 			oldAdd := env.addSlot.Peek()
 			env.closeMenu(true, false)
@@ -503,7 +508,6 @@ func mountEditor(
 					if addEl := env.addSlot.Peek(); addEl.Valid() && addEl != oldAdd {
 						addEl.Focus()
 					}
-					env.s.core.FocusAdd = false
 				}
 			})
 		}
@@ -516,7 +520,6 @@ func mountEditor(
 		if !env.alive || !unavailable {
 			return
 		}
-		env.s.core.FocusAdd = false
 		env.s.core.FocusRemove = filtercore.ConditionKey{}
 		if env.openSig.Peek() {
 			env.closeMenu(true, false)
@@ -535,47 +538,63 @@ func mountEditor(
 				env.menuSessionGen++
 			}
 			env.menuOpenStamp = env.captureSource()
+			env.menuOpenConds = cloneConditions(readers.UntrackValue(env.readConditions))
 		} else if !open && prev {
 			if env.menuWasOpen {
 				env.menuWasOpen = false
 				env.menuSessionGen++
 			}
+			env.menuOpenConds = nil
 			env.s.core.Field = ""
+			env.s.core.ReturnField = ""
 			env.s.core.ReleaseMenuRows()
 		}
 	})
 
-	// Synchronize reactive host conditions and fields.
-	if condsDyn || fieldsDyn {
-		type dataSnap struct {
-			conds  []Condition
-			fields []Field
-		}
-		firstSync := true
-		readers.WatchFunc(func() dataSnap {
-			var snap dataSnap
-			if condsDyn {
-				snap.conds = readConds()
-			}
-			if fieldsDyn {
-				snap.fields = readFields()
-			}
-			return snap
-		}, func(next, _ dataSnap) {
+	// Synchronize reactive host fields independently so condition edits never
+	// clone fields or trigger redundant menu/chip rebuilds.
+	if fieldsDyn {
+		firstFieldsSync := true
+		var nextFields []Field
+		readers.Watch(func() bool {
+			nextFields = readFields()
+			return false
+		}, func() {
 			if !env.alive {
 				return
 			}
-			if firstSync {
-				firstSync = false
+			if firstFieldsSync {
+				firstFieldsSync = false
 				return
 			}
-			nextConds := next.conds
-			if !condsDyn {
-				nextConds = env.condsSnap
+			if fieldsEqual(env.fieldsSnap, nextFields) {
+				return
 			}
-			nextFields := next.fields
-			if !fieldsDyn {
-				nextFields = env.fieldsSnap
+			env.fieldsSnap = cloneFields(nextFields)
+			env.bumpData()
+		})
+	}
+
+	// Synchronize reactive host conditions independently so equal snapshots do
+	// not clone conditions, touch fields, or bump dataVer.
+	if condsDyn {
+		firstCondsSync := true
+		var nextConds []Condition
+		readers.Watch(func() bool {
+			nextConds = readConds()
+			return false
+		}, func() {
+			if !env.alive {
+				return
+			}
+			if firstCondsSync {
+				firstCondsSync = false
+				return
+			}
+			cc := conditionCatalog(nextConds)
+			conditionsEdited, sourceChanged := env.s.core.Sync("", env.s.dismissGen, &cc)
+			if !conditionsEdited && !sourceChanged {
+				return
 			}
 
 			wasOpen := env.openSig.Peek()
@@ -591,19 +610,10 @@ func mountEditor(
 				}
 			}
 
-			cc := conditionCatalog(nextConds)
-			conditionsEdited, sourceChanged := env.s.core.Sync("", env.s.dismissGen, &cc)
-			if condsDyn {
-				env.condsSnap = cloneConditions(nextConds)
-			}
-			if fieldsDyn {
-				env.fieldsSnap = cloneFields(nextFields)
-			}
+			env.condsSnap = cloneConditions(nextConds)
 
-			if sourceChanged || conditionsEdited {
-				if wasOpen {
-					env.closeMenu(true, sourceChanged && !env.isAddDisabledNow() && !ui.Untrack(env.readHidden))
-				}
+			if wasOpen {
+				env.closeMenu(true, sourceChanged && !env.isAddDisabledNow() && !ui.Untrack(env.readHidden))
 			}
 
 			env.bumpData()
@@ -612,7 +622,6 @@ func mountEditor(
 			addDisabled := env.isAddDisabledNow()
 			hidden := ui.Untrack(env.readHidden)
 			if sourceChanged || addDisabled || hidden {
-				env.s.core.FocusAdd = false
 				env.s.core.FocusRemove = filtercore.ConditionKey{}
 				return
 			}
@@ -623,7 +632,6 @@ func mountEditor(
 					curAdd.Focus()
 				}
 				env.s.core.FocusRemove = filtercore.ConditionKey{}
-				env.s.core.FocusAdd = false
 				return
 			}
 			// If external clear removed the focused Clear all / Remove button,
@@ -635,9 +643,8 @@ func mountEditor(
 				if curAdd := env.addSlot.Peek(); curAdd.Valid() {
 					curAdd.Focus()
 				}
-				env.s.core.FocusAdd = false
 			}
-		}, nil)
+		})
 	}
 
 	// Render chips + trailing action buttons (Add trigger + optional Clear all).
@@ -760,7 +767,7 @@ func mountEditor(
 					if env.openSig.Peek() {
 						env.closeMenu(false, false)
 					} else {
-						env.openClickMenu(false, false)
+						env.openClickMenu(false)
 					}
 				})
 				add.OnKey(func(ev ui.KeyEvent) bool {
@@ -769,10 +776,10 @@ func mountEditor(
 					}
 					switch ev.Key {
 					case ui.KeyDown:
-						env.openClickMenu(false, true)
+						env.openClickMenu(false)
 						return true
 					case ui.KeyUp:
-						env.openClickMenu(true, true)
+						env.openClickMenu(true)
 						return true
 					}
 					return false
@@ -850,6 +857,7 @@ func mountEditor(
 		env.clearBtn = ui.Element{}
 		env.condsSnap = nil
 		env.fieldsSnap = nil
+		env.menuOpenConds = nil
 		env.removeBtns = nil
 		if st.env == env {
 			st.env = nil
@@ -886,15 +894,40 @@ func conditionEqual(a, b Condition) bool {
 		a.Field == b.Field &&
 		a.Operator == b.Operator &&
 		a.Text == b.Text &&
+		(a.Values == nil) == (b.Values == nil) &&
 		slices.Equal(a.Values, b.Values)
 }
 
 func conditionsEqual(a, b []Condition) bool {
-	if len(a) != len(b) {
+	if (a == nil) != (b == nil) || len(a) != len(b) {
 		return false
 	}
 	for i := range a {
 		if !conditionEqual(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func fieldEqual(a, b *Field) bool {
+	return a.ID == b.ID &&
+		a.Label == b.Label &&
+		a.Kind == b.Kind &&
+		a.DefaultOperator == b.DefaultOperator &&
+		a.Icon == b.Icon &&
+		(a.Operators == nil) == (b.Operators == nil) &&
+		slices.Equal(a.Operators, b.Operators) &&
+		(a.Options == nil) == (b.Options == nil) &&
+		slices.Equal(a.Options, b.Options)
+}
+
+func fieldsEqual(a, b []Field) bool {
+	if (a == nil) != (b == nil) || len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !fieldEqual(&a[i], &b[i]) {
 			return false
 		}
 	}

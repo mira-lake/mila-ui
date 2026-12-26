@@ -3,30 +3,27 @@ package filtercore
 import "strconv"
 
 // State owns the UI-independent transient state of one filter editor instance:
-// host source synchronization, click/cascading menu stage, pointer/keyboard
-// cursor arbitration, focus recovery epochs, and reusable per-frame scratch.
+// host source synchronization, click/cascading menu stage, pointer cursor
+// arbitration, focus recovery epochs, and reusable per-frame scratch.
 type State struct {
-	Open          bool
-	KeepLayer     bool
-	MenuStyle     MenuStyle
-	Field         string
-	FieldIndex    int
-	ValueIndex    int
-	FocusList     bool
-	LastItem      bool
-	Keyboard      bool
-	PointerX      float32
-	PointerY      float32
-	PointerKnown  bool
-	Stage         uint64
-	ScrollStage   uint64
-	ScrollIndex   int
-	SourceEpoch   uint64
-	FocusRemove   ConditionKey
-	FocusAdd      bool
-	FocusAddEpoch uint64
-	Announcement  string
-	Scratch       Scratch
+	Open         bool
+	MenuStyle    MenuStyle
+	Field        string
+	ReturnField  string
+	FieldIndex   int
+	ValueIndex   int
+	FocusList    bool
+	LastItem     bool
+	PointerX     float32
+	PointerY     float32
+	PointerKnown bool
+	Stage        uint64
+	ScrollStage  uint64
+	ScrollIndex  int
+	SourceEpoch  uint64
+	FocusRemove  ConditionKey
+	Announcement string
+	Scratch      Scratch
 
 	scope       string
 	revision    uint64
@@ -47,6 +44,7 @@ func (s *State) Sync(scope string, revision uint64, values ConditionCatalog) (co
 	sourceChanged = s.initialized && !sameHost
 	s.Open = false
 	s.Field = ""
+	s.ReturnField = ""
 	s.ReleaseMenuRows()
 	s.scope = scope
 	s.revision = revision
@@ -55,24 +53,18 @@ func (s *State) Sync(scope string, revision uint64, values ConditionCatalog) (co
 	s.initialized = true
 	s.SourceEpoch++
 	if sourceChanged {
-		s.FocusAdd = false
 		s.FocusRemove = ConditionKey{}
 	}
 	return sameHost, sourceChanged
 }
 
 // SyncMenuStyle reconciles the effective menu style for viewportWidth. When the
-// effective style changes, it closes any open menu and requests Add-trigger
-// focus recovery if the menu was open at build start.
-func (s *State) SyncMenuStyle(requested MenuStyle, viewportWidth float32, wasOpen bool) MenuStyle {
+// effective style changes, it closes any open menu.
+func (s *State) SyncMenuStyle(requested MenuStyle, viewportWidth float32) MenuStyle {
 	style := resolveMenuStyle(requested, viewportWidth)
 	if s.MenuStyle != style {
-		s.Open, s.Field, s.MenuStyle = false, "", style
+		s.Open, s.Field, s.ReturnField, s.MenuStyle = false, "", "", style
 		s.ReleaseMenuRows()
-		if wasOpen {
-			s.FocusAdd = true
-			s.FocusAddEpoch = s.SourceEpoch
-		}
 	}
 	return style
 }
@@ -91,11 +83,11 @@ func (s *State) ReleaseMenuRows() {
 	s.Scratch.rows = nil
 }
 
-// DiscardMenu removes the motion owner too, so an unavailable anchor
-// cannot leave a panel painted for the duration of its exit transition.
+// DiscardMenu closes the open menu and releases retained row scratch.
 func (s *State) DiscardMenu() {
 	s.Open = false
-	s.KeepLayer = false
+	s.Field = ""
+	s.ReturnField = ""
 	s.ReleaseMenuRows()
 }
 
@@ -104,6 +96,7 @@ func (s *State) DiscardMenu() {
 func (s *State) Begin(last bool) {
 	s.Open = true
 	s.Field = ""
+	s.ReturnField = ""
 	s.FieldIndex = 0
 	s.LastItem = last
 	s.FocusList = true
@@ -113,25 +106,29 @@ func (s *State) Begin(last bool) {
 // Enter transitions the click menu into the choice list for fieldID.
 func (s *State) Enter(fieldID string) {
 	s.Field = fieldID
+	s.ReturnField = ""
 	s.ValueIndex = 0
 	s.FocusList = true
 	s.Stage++
 }
 
-// Back returns the click menu from a field's choice list to the field list.
+// Back returns the click menu from a field's choice list to the field list,
+// remembering the field ID so returning survives host field reorders.
 func (s *State) Back() {
+	if s.Field != "" {
+		s.ReturnField = s.Field
+	}
 	s.Field = ""
 	s.FocusList = true
 	s.Stage++
 }
 
-// DismissToAdd closes the click menu and schedules focus recovery back to the
-// Add trigger for the current SourceEpoch.
+// DismissToAdd closes the click menu and clears active stage state.
 func (s *State) DismissToAdd() {
 	s.Open = false
+	s.Field = ""
+	s.ReturnField = ""
 	s.ReleaseMenuRows()
-	s.FocusAdd = true
-	s.FocusAddEpoch = s.SourceEpoch
 }
 
 // ActiveIndexPtr returns a pointer to the currently active menu list cursor
@@ -152,14 +149,27 @@ func (s *State) ApplyPendingLastItem(rows []Row) {
 	}
 }
 
-// TrackPointer records the window pointer position and clears Keyboard mode
-// whenever the pointer moves inside the window.
+// ApplyPendingReturnField resolves a pending return from a value stage back to
+// the same field ID in rows, falling back to the nearest enabled field when
+// the original field is absent or disabled.
+func (s *State) ApplyPendingReturnField(rows []Row) {
+	if s.Field != "" || s.ReturnField == "" {
+		return
+	}
+	id := s.ReturnField
+	s.ReturnField = ""
+	if idx := IndexByEnabledID(rows, id); idx >= 0 {
+		s.FieldIndex = idx
+		return
+	}
+	s.FieldIndex = NearestEnabled(rows, s.FieldIndex)
+}
+
+// TrackPointer records the window pointer position and reports whether the
+// pointer moved inside the window.
 func (s *State) TrackPointer(x, y float32, inside bool) bool {
 	moved := inside && (!s.PointerKnown || x != s.PointerX || y != s.PointerY)
 	s.PointerX, s.PointerY, s.PointerKnown = x, y, inside
-	if moved {
-		s.Keyboard = false
-	}
 	return moved
 }
 
@@ -186,15 +196,11 @@ func (s *State) CanEmit(sourceEpoch uint64, effectiveDisabled, windowHidden bool
 func (s *State) CommitEmit(sourceEpoch uint64, announcement string, focusRemove ConditionKey, addFocusable bool) (focusAddNow bool) {
 	s.Open = false
 	s.Field = ""
+	s.ReturnField = ""
 	s.ReleaseMenuRows()
 	s.FocusRemove = focusRemove
 	s.Announcement = announcement
-	if addFocusable {
-		s.FocusAdd = true
-		s.FocusAddEpoch = sourceEpoch
-		return focusRemove == (ConditionKey{})
-	}
-	return false
+	return addFocusable && focusRemove == (ConditionKey{})
 }
 
 // TakeAnnouncement returns and clears any pending accessibility announcement.
@@ -205,17 +211,31 @@ func (s *State) TakeAnnouncement() string {
 }
 
 func (s *State) nextID(values []Condition) string {
+	if len(values) <= linearScanThreshold {
+		for {
+			s.serial++
+			id := "condition-" + strconv.FormatUint(s.serial, 10)
+			used := false
+			for i := range values {
+				if values[i].ID == id {
+					used = true
+					break
+				}
+			}
+			if !used {
+				return id
+			}
+		}
+	}
+	used := s.Scratch.takeBoolMap(&s.Scratch.seenIDs, len(values))
+	defer s.Scratch.releaseBoolMap(&s.Scratch.seenIDs, used)
+	for i := range values {
+		used[values[i].ID] = true
+	}
 	for {
 		s.serial++
 		id := "condition-" + strconv.FormatUint(s.serial, 10)
-		used := false
-		for i := range values {
-			if values[i].ID == id {
-				used = true
-				break
-			}
-		}
-		if !used {
+		if !used[id] {
 			return id
 		}
 	}
@@ -237,12 +257,8 @@ func (s *State) SelectValueByID(conditions ConditionCatalog, fields FieldCatalog
 		return nil, "", "", false
 	}
 	optionLabel = optionID
-	for i := range fields.OptionCount(fieldIndex) {
-		o := fields.OptionAt(fieldIndex, i)
-		if o.ID == optionID && !o.Disabled {
-			optionLabel = o.Label
-			break
-		}
+	if o, found := findUniqueOption(fields, fieldIndex, optionID); found && !o.Disabled {
+		optionLabel = o.Label
 	}
 	out := copyConditions(conditions)
 	for i, v := range out {

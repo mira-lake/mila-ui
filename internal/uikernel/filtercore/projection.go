@@ -2,6 +2,12 @@ package filtercore
 
 const maxReusableEntries = 256
 
+var (
+	maxReusableRowCap   = cap(make([]Row, 0, maxReusableEntries))
+	maxReusableChipCap  = cap(make([]Chip, 0, maxReusableEntries))
+	maxReusableIssueCap = cap(make([]*Issue, 0, maxReusableEntries))
+)
+
 // Scratch holds reusable per-frame working storage owned by one filter State
 // across builds. Maps and slices stay bounded at maxReusableEntries and are
 // cleared or detached when inactive so host strings and oversized buffers are
@@ -10,10 +16,10 @@ type Scratch struct {
 	seenIDs         map[string]bool
 	seenFields      map[string]bool
 	seenValues      map[string]bool
-	availOptions    map[string]bool
 	seenOccurrences map[string]int
 	fieldIndex      map[string]int
-	optionLabels    map[string]string
+	optionIndex     map[string]int
+	fieldConds      map[string]int
 	issues          []*Issue
 	chips           []Chip
 	rows            []Row
@@ -60,39 +66,16 @@ func (sc *Scratch) releaseIntMap(slot *map[string]int, m map[string]int) {
 	*slot = m
 }
 
-func (sc *Scratch) takeStringMap(slot *map[string]string, hint int) map[string]string {
-	m := *slot
-	if m == nil {
-		m = make(map[string]string, min(hint, maxReusableEntries))
-	} else {
-		clear(m)
-	}
-	*slot = nil
-	return m
-}
-
-func (sc *Scratch) releaseStringMap(slot *map[string]string, m map[string]string) {
-	if len(m) > maxReusableEntries {
-		*slot = nil
-		return
-	}
-	clear(m)
-	*slot = m
-}
-
-func buildFieldIndex(fields FieldCatalog, scratch *Scratch) (map[string]int, func()) {
+func buildFieldIndex(fields FieldCatalog, scratch *Scratch) map[string]int {
 	if fields == nil || fields.FieldCount() <= linearScanThreshold {
-		return nil, func() {}
+		return nil
 	}
 	n := fields.FieldCount()
 	var m map[string]int
-	var release func()
 	if scratch != nil {
 		m = scratch.takeIntMap(&scratch.fieldIndex, n)
-		release = func() { scratch.releaseIntMap(&scratch.fieldIndex, m) }
 	} else {
 		m = make(map[string]int, n)
-		release = func() {}
 	}
 	for i := range n {
 		id := fields.FieldAt(i).ID
@@ -100,7 +83,7 @@ func buildFieldIndex(fields FieldCatalog, scratch *Scratch) (map[string]int, fun
 			m[id] = i
 		}
 	}
-	return m, release
+	return m
 }
 
 func lookupFieldIndex(fields FieldCatalog, id string, fieldMap map[string]int) int {
@@ -113,11 +96,54 @@ func lookupFieldIndex(fields FieldCatalog, id string, fieldMap map[string]int) i
 	return FindFieldIndex(fields, id)
 }
 
+// buildFieldCondIndex maps each field ID present in conditions to its single
+// condition index (>= 0), or to -1 when more than one condition targets it.
+func buildFieldCondIndex(conditions ConditionCatalog, scratch *Scratch) map[string]int {
+	n := conditions.ConditionCount()
+	var m map[string]int
+	if scratch != nil {
+		m = scratch.takeIntMap(&scratch.fieldConds, n)
+	} else {
+		m = make(map[string]int, n)
+	}
+	for i := range n {
+		fid := conditions.ConditionAt(i).Field
+		if _, exists := m[fid]; exists {
+			m[fid] = -1
+		} else {
+			m[fid] = i
+		}
+	}
+	return m
+}
+
 // FieldHint describes a field row's trailing hint and disabled state.
 type FieldHint struct {
 	LocaleKey string
 	Summary   string
 	Disabled  bool
+}
+
+// checkFieldEditableWith evaluates toolbar editability using pre-resolved
+// condition state so batch field projection and single-field checks share one
+// source of truth.
+func checkFieldEditableWith(fields FieldCatalog, fieldIndex int, existing Condition, count int) (f FieldMeta, op Operator, localeKey string, editable bool) {
+	if fields == nil || fieldIndex < 0 || fieldIndex >= fields.FieldCount() {
+		return FieldMeta{}, Operator{}, "filterFiniteChoices", false
+	}
+	f = fields.FieldAt(fieldIndex)
+	if count > 1 {
+		return f, Operator{}, "filterDuplicateField", false
+	}
+	var ok bool
+	op, ok = primaryOperator(fields, fieldIndex)
+	if f.Kind != KindChoice || !ok || op.Unary {
+		return f, op, "filterFiniteChoices", false
+	}
+	if count == 1 && existing.Operator != op.ID {
+		return f, op, "filterDifferentOperator", false
+	}
+	return f, op, "", true
 }
 
 // checkFieldEditable is the single source of truth shared by menu presentation
@@ -130,24 +156,12 @@ func checkFieldEditable(fields FieldCatalog, fieldIndex int, conditions Conditio
 	}
 	f = fields.FieldAt(fieldIndex)
 	existing, count = FieldCondition(conditions, f.ID)
-	if count > 1 {
-		return f, Operator{}, existing, count, "filterDuplicateField", false
-	}
-	var ok bool
-	op, ok = primaryOperator(fields, fieldIndex)
-	if f.Kind != KindChoice || !ok || op.Unary {
-		return f, op, existing, count, "filterFiniteChoices", false
-	}
-	if count == 1 && existing.Operator != op.ID {
-		return f, op, existing, count, "filterDifferentOperator", false
-	}
-	return f, op, existing, count, "", true
+	f, op, localeKey, editable = checkFieldEditableWith(fields, fieldIndex, existing, count)
+	return f, op, existing, count, localeKey, editable
 }
 
-// ComputeFieldHint determines whether fields[fieldIndex] can be edited via the
-// finite-choice menu and computes its trailing hint or localized disabled key.
-func ComputeFieldHint(fields FieldCatalog, fieldIndex int, conditions ConditionCatalog, unavailableText string, scratch *Scratch) FieldHint {
-	_, _, existing, count, localeKey, editable := checkFieldEditable(fields, fieldIndex, conditions)
+func computeFieldHintWith(fields FieldCatalog, fieldIndex int, existing Condition, count int, unavailableText string, scratch *Scratch) FieldHint {
+	_, _, localeKey, editable := checkFieldEditableWith(fields, fieldIndex, existing, count)
 	if !editable {
 		return FieldHint{LocaleKey: localeKey, Disabled: true}
 	}
@@ -157,6 +171,16 @@ func ComputeFieldHint(fields FieldCatalog, fieldIndex int, conditions ConditionC
 		}
 	}
 	return FieldHint{}
+}
+
+// ComputeFieldHint determines whether fields[fieldIndex] can be edited via the
+// finite-choice menu and computes its trailing hint or localized disabled key.
+func ComputeFieldHint(fields FieldCatalog, fieldIndex int, conditions ConditionCatalog, unavailableText string, scratch *Scratch) FieldHint {
+	if fields == nil || fieldIndex < 0 || fieldIndex >= fields.FieldCount() {
+		return FieldHint{LocaleKey: "filterFiniteChoices", Disabled: true}
+	}
+	existing, count := FieldCondition(conditions, fields.FieldAt(fieldIndex).ID)
+	return computeFieldHintWith(fields, fieldIndex, existing, count, unavailableText, scratch)
 }
 
 // Row is a UI-independent menu row projection for either a field list or a
@@ -194,11 +218,13 @@ func allocRows(scratch *Scratch, n int) (rows []Row, keepInScratch bool) {
 	}
 	if scratch != nil && n <= maxReusableEntries {
 		prev := scratch.rows
-		if cap(prev) <= maxReusableEntries {
+		if cap(prev) >= n && cap(prev) <= maxReusableRowCap {
 			return prev[:0], true
 		}
 		scratch.rows = nil
-	} else if scratch != nil {
+		return make([]Row, 0, n), true
+	}
+	if scratch != nil {
 		scratch.rows = nil
 	}
 	return make([]Row, 0, n), false
@@ -208,7 +234,7 @@ func storeRows(scratch *Scratch, rows []Row, keep bool) {
 	if scratch == nil {
 		return
 	}
-	if !keep || cap(rows) > maxReusableEntries {
+	if !keep || cap(rows) > maxReusableRowCap {
 		scratch.rows = nil
 		return
 	}
@@ -220,6 +246,9 @@ func storeRows(scratch *Scratch, rows []Row, keep bool) {
 
 // ProjectFieldRows projects all filter fields into menu rows, reusing bounded
 // scratch storage when provided.
+//
+// The returned slice borrows scratch storage until the next row projection on
+// the same Scratch (or ReleaseMenuRows).
 func ProjectFieldRows(fields FieldCatalog, conditions ConditionCatalog, effectiveDisabled bool, unavailableText string, scratch *Scratch) []Row {
 	if fields == nil {
 		if scratch != nil {
@@ -228,10 +257,35 @@ func ProjectFieldRows(fields FieldCatalog, conditions ConditionCatalog, effectiv
 		return nil
 	}
 	n := fields.FieldCount()
+	condCount := 0
+	if conditions != nil {
+		condCount = conditions.ConditionCount()
+	}
+	var condStats map[string]int
+	if n > 1 && condCount > 0 && (n > linearScanThreshold || condCount > linearScanThreshold) {
+		condStats = buildFieldCondIndex(conditions, scratch)
+	}
+	if condStats != nil && scratch != nil {
+		defer scratch.releaseIntMap(&scratch.fieldConds, condStats)
+	}
 	rows, keep := allocRows(scratch, n)
 	for i := range n {
 		f := fields.FieldAt(i)
-		hint := ComputeFieldHint(fields, i, conditions, unavailableText, scratch)
+		var existing Condition
+		count := 0
+		if condStats != nil {
+			if idx, ok := condStats[f.ID]; ok {
+				if idx < 0 {
+					count = 2
+				} else {
+					count = 1
+					existing = conditions.ConditionAt(idx)
+				}
+			}
+		} else if condCount > 0 {
+			existing, count = FieldCondition(conditions, f.ID)
+		}
+		hint := computeFieldHintWith(fields, i, existing, count, unavailableText, scratch)
 		rows = append(rows, Row{
 			ID:            f.ID,
 			Label:         f.Label,
@@ -246,7 +300,11 @@ func ProjectFieldRows(fields FieldCatalog, conditions ConditionCatalog, effectiv
 }
 
 // ProjectValueRows projects the options of fields[fieldIndex] into menu rows,
-// reusing bounded scratch storage when provided.
+// deduplicating ambiguous repeated option IDs into a single disabled,
+// unselected row at their first occurrence.
+//
+// The returned slice borrows scratch storage until the next row projection on
+// the same Scratch (or ReleaseMenuRows).
 func ProjectValueRows(fields FieldCatalog, fieldIndex int, conditions ConditionCatalog, parentDisabled bool, scratch *Scratch) []Row {
 	if fields == nil || fieldIndex < 0 || fieldIndex >= fields.FieldCount() {
 		if scratch != nil {
@@ -258,8 +316,61 @@ func ProjectValueRows(fields FieldCatalog, fieldIndex int, conditions ConditionC
 	current, _ := FieldCondition(conditions, f.ID)
 	n := fields.OptionCount(fieldIndex)
 	rows, keep := allocRows(scratch, n)
-	for i := range n {
-		rows = append(rows, BuildValueRow(fields.OptionAt(fieldIndex, i), i, current, parentDisabled))
+	if n <= linearScanThreshold {
+		for i := range n {
+			opt := fields.OptionAt(fieldIndex, i)
+			seenBefore := false
+			for j := range i {
+				if fields.OptionAt(fieldIndex, j).ID == opt.ID {
+					seenBefore = true
+					break
+				}
+			}
+			if seenBefore {
+				continue
+			}
+			dupAfter := false
+			for j := i + 1; j < n; j++ {
+				if fields.OptionAt(fieldIndex, j).ID == opt.ID {
+					dupAfter = true
+					break
+				}
+			}
+			if dupAfter {
+				rows = append(rows, Row{
+					ID:          opt.ID,
+					Label:       opt.Label,
+					Hint:        opt.Hint,
+					SourceIndex: i,
+					Disabled:    true,
+					Selected:    false,
+				})
+				continue
+			}
+			rows = append(rows, BuildValueRow(opt, i, current, parentDisabled))
+		}
+	} else {
+		optIdx := buildOptionIndex(fields, fieldIndex, scratch)
+		if scratch != nil {
+			defer scratch.releaseIntMap(&scratch.optionIndex, optIdx)
+		}
+		for i := range n {
+			opt := fields.OptionAt(fieldIndex, i)
+			v := optIdx[opt.ID]
+			switch {
+			case v == i:
+				rows = append(rows, BuildValueRow(opt, i, current, parentDisabled))
+			case v == -(i + 1):
+				rows = append(rows, Row{
+					ID:          opt.ID,
+					Label:       opt.Label,
+					Hint:        opt.Hint,
+					SourceIndex: i,
+					Disabled:    true,
+					Selected:    false,
+				})
+			}
+		}
 	}
 	storeRows(scratch, rows, keep)
 	return rows
@@ -294,16 +405,16 @@ func ProjectChips(fields FieldCatalog, conditions ConditionCatalog, unavailableT
 		return nil
 	}
 
-	fieldMap, releaseFields := buildFieldIndex(fields, scratch)
-	defer releaseFields()
+	fieldMap := buildFieldIndex(fields, scratch)
+	if fieldMap != nil && scratch != nil {
+		defer scratch.releaseIntMap(&scratch.fieldIndex, fieldMap)
+	}
 
 	var issues []*Issue
 	keepIssues := scratch != nil && n <= maxReusableEntries
-	if keepIssues && cap(scratch.issues) >= n && cap(scratch.issues) <= maxReusableEntries {
+	if keepIssues && cap(scratch.issues) >= n && cap(scratch.issues) <= maxReusableIssueCap {
 		issues = scratch.issues[:n]
 		clear(issues)
-	} else if scratch != nil {
-		issues = make([]*Issue, n)
 	}
 	validateConditionsWithFields(fields, conditions, fieldMap, scratch, func(index int, issue *Issue) {
 		if issues == nil {
@@ -314,7 +425,7 @@ func ProjectChips(fields FieldCatalog, conditions ConditionCatalog, unavailableT
 
 	var chips []Chip
 	keepChips := scratch != nil && n <= maxReusableEntries
-	if keepChips && cap(scratch.chips) <= maxReusableEntries {
+	if keepChips && cap(scratch.chips) >= n && cap(scratch.chips) <= maxReusableChipCap {
 		chips = scratch.chips[:0]
 	} else {
 		if scratch != nil {
@@ -367,13 +478,17 @@ func ProjectChips(fields FieldCatalog, conditions ConditionCatalog, unavailableT
 	}
 
 	if scratch != nil {
-		if keepIssues && cap(issues) <= maxReusableEntries {
-			clear(issues)
-			scratch.issues = issues[:0]
-		} else {
+		if issues != nil {
+			if keepIssues && cap(issues) <= maxReusableIssueCap {
+				clear(issues)
+				scratch.issues = issues[:0]
+			} else {
+				scratch.issues = nil
+			}
+		} else if cap(scratch.issues) > maxReusableIssueCap {
 			scratch.issues = nil
 		}
-		if keepChips && cap(chips) <= maxReusableEntries {
+		if keepChips && cap(chips) <= maxReusableChipCap {
 			if len(chips) < len(scratch.chips) {
 				clear(scratch.chips[len(chips):])
 			}

@@ -1,6 +1,9 @@
 package filter
 
 import (
+	"slices"
+	"strings"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
@@ -25,9 +28,22 @@ var clickMenuTransition = &ui.Transition{
 	Flip:         true,
 }
 
+// clickRowKeyPrefix namespaces list keys so an empty option ID ("row:") is
+// distinct from the empty string sentinel ("") representing no active row.
+const clickRowKeyPrefix = "row:"
+
+func clickRowKeyFor(id string) string {
+	return clickRowKeyPrefix + id
+}
+
+func clickRowIDFromKey(key string) (string, bool) {
+	return strings.CutPrefix(key, clickRowKeyPrefix)
+}
+
 type clickSnapshot struct {
-	ids  []string
-	byID map[string]clickRowItem
+	ids        []string
+	byID       map[string]clickRowItem
+	fieldIndex int
 }
 
 type clickRowItem struct {
@@ -35,6 +51,28 @@ type clickRowItem struct {
 	icon     *ui.SVG
 	hint     string
 	isValues bool
+}
+
+func clickRowRenderEqual(a, b clickRowItem) bool {
+	return a.data.ID == b.data.ID &&
+		a.data.Label == b.data.Label &&
+		a.data.Disabled == b.data.Disabled &&
+		a.data.Selected == b.data.Selected &&
+		a.icon == b.icon &&
+		a.hint == b.hint &&
+		a.isValues == b.isValues
+}
+
+func packClickPlaceKey(narrow, rtl bool, align s.Alignment) uint64 {
+	k := uint64(1)
+	if narrow {
+		k |= 1 << 1
+	}
+	if rtl {
+		k |= 1 << 2
+	}
+	k |= uint64(align) << 3
+	return k
 }
 
 func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
@@ -45,21 +83,41 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 		return env.openSig.Get() && !env.readCascade() && !env.isAddDisabled() && !env.readHidden()
 	})
 
-	ui.Show(showMenu, func() {
-		// Compute anchor & placement cleanly for narrow vs wide toolbars.
-		narrow := ui.Untrack(env.readNarrow)
-		anchor := add
+	// Recompute placement only when discrete placement inputs change so pixel
+	// resizes that keep the same anchor/alignment never rebuild the popup.
+	placeKey := ui.NewMemo(func() uint64 {
+		if !showMenu.Get() {
+			return 0
+		}
+		narrow := env.readNarrow()
+		rtl := env.rtl.Get()
+		sz := winSize.Get()
+		if env.rootSize != nil {
+			_ = env.rootSize.Get()
+		}
 		align := s.Start
 		if narrow {
-			anchor = env.root
 			align = s.End
 		} else {
-			sz := winSize.Peek()
 			width := filtercore.ClickMenuWidth(sz.Width)
 			aBounds, rBounds := add.Bounds(), env.root.Bounds()
-			if filtercore.ClickMenuFitsEnd(aBounds.X, aBounds.W, rBounds.X, rBounds.W, width, env.rtl.Peek()) {
+			if filtercore.ClickMenuFitsEnd(aBounds.X, aBounds.W, rBounds.X, rBounds.W, width, rtl) {
 				align = s.End
 			}
+		}
+		return packClickPlaceKey(narrow, rtl, align)
+	})
+
+	mount.KeyedUint64(placeKey.Get, func(pk uint64) {
+		if pk == 0 {
+			return
+		}
+		narrow := pk&(1<<1) != 0
+		rtl := pk&(1<<2) != 0
+		align := s.Alignment(pk >> 3)
+		anchor := add
+		if narrow {
+			anchor = env.root
 		}
 		place := ui.Placement{
 			Side:       ui.SideBottom,
@@ -71,10 +129,19 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 		ui.AttachTo(anchor, place, func(panel ui.Element) {
 			panelAlive := true
 			env.clickPanel = panel
+			if rtl {
+				panel.Direction(ui.RightToLeft)
+			} else {
+				panel.Direction(ui.LeftToRight)
+			}
 			ui.OnCleanup(func() {
 				panelAlive = false
 				if env.clickPanel == panel {
 					env.clickPanel = ui.Element{}
+				}
+				if env.alive && env.openSig.Peek() {
+					// Re-anchoring an open menu: restore keyboard focus to the new list.
+					env.s.core.FocusList = true
 				}
 				env.s.core.ReleaseMenuRows()
 			})
@@ -236,9 +303,9 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					})
 				}
 
-				computeRows := func() ([]filtercore.Row, *clickSnapshot) {
-					fc := fieldCatalog(env.fieldsSnap)
-					cc := conditionCatalog(env.condsSnap)
+				computeRowsFrom := func(fields []Field, conds []Condition) ([]filtercore.Row, *clickSnapshot) {
+					fc := fieldCatalog(fields)
+					cc := conditionCatalog(conds)
 					loc := env.locale()
 					unavailableText := localizedIssue(loc, filtercore.IssueUnavailableValue)
 					var scratch filtercore.Scratch
@@ -253,18 +320,23 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 							rows = filtercore.ProjectValueRows(&fc, activeFieldIdx, &cc, hintInfo.Disabled || env.isDisabledNow() || !env.canChange(), &scratch)
 						}
 					}
-					items := &clickSnapshot{ids: make([]string, len(rows)), byID: make(map[string]clickRowItem, len(rows))}
+					items := &clickSnapshot{
+						ids:        make([]string, len(rows)),
+						byID:       make(map[string]clickRowItem, len(rows)),
+						fieldIndex: activeFieldIdx,
+					}
 					for i, r := range rows {
 						var icon *ui.SVG
 						if stageField == "" {
-							if r.SourceIndex >= 0 && r.SourceIndex < len(env.fieldsSnap) {
-								icon = env.fieldsSnap[r.SourceIndex].Icon
+							if r.SourceIndex >= 0 && r.SourceIndex < len(fields) {
+								icon = fields[r.SourceIndex].Icon
 							}
-						} else if activeFieldIdx >= 0 && r.SourceIndex >= 0 && r.SourceIndex < len(env.fieldsSnap[activeFieldIdx].Options) {
-							icon = env.fieldsSnap[activeFieldIdx].Options[r.SourceIndex].Icon
+						} else if activeFieldIdx >= 0 && r.SourceIndex >= 0 && r.SourceIndex < len(fields[activeFieldIdx].Options) {
+							icon = fields[activeFieldIdx].Options[r.SourceIndex].Icon
 						}
-						items.ids[i] = r.ID
-						items.byID[r.ID] = clickRowItem{
+						key := clickRowKeyFor(r.ID)
+						items.ids[i] = key
+						items.byID[key] = clickRowItem{
 							data:     r,
 							icon:     icon,
 							hint:     rowHintText(loc, r),
@@ -274,7 +346,73 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					return rows, items
 				}
 
-				initRows, initItems := computeRows()
+				// stageMatchesLive verifies whether the current stage's projected rows
+				// still match live caller slices without cloning or scanning unrelated fields.
+				stageMatchesLive := func(rows []filtercore.Row, snap *clickSnapshot, liveFields []Field, liveConds []Condition) bool {
+					if stageField != "" {
+						fi := snap.fieldIndex
+						if fi < 0 || fi >= len(liveFields) || liveFields[fi].ID != stageField {
+							fc := fieldCatalog(liveFields)
+							fi = filtercore.FindFieldIndex(&fc, stageField)
+							if fi < 0 {
+								return len(rows) == 0
+							}
+						}
+						f := &liveFields[fi]
+						if len(f.Options) != len(rows) {
+							return false
+						}
+						fc := fieldCatalog(liveFields)
+						cc := conditionCatalog(liveConds)
+						loc := env.locale()
+						hintInfo := filtercore.ComputeFieldHint(&fc, fi, &cc, localizedIssue(loc, filtercore.IssueUnavailableValue), nil)
+						parentDisabled := hintInfo.Disabled || env.isDisabledNow() || !env.canChange()
+						current, _ := filtercore.FieldCondition(&cc, stageField)
+						for i := range f.Options {
+							opt := &f.Options[i]
+							r := rows[i]
+							if r.ID != opt.ID || r.Label != opt.Label || r.Hint != opt.Hint {
+								return false
+							}
+							wantSel := len(current.Values) == 1 && current.Values[0] == opt.ID
+							wantDis := parentDisabled || opt.Disabled
+							if r.Selected != wantSel || r.Disabled != wantDis {
+								return false
+							}
+							if it, ok := snap.byID[clickRowKeyFor(r.ID)]; !ok || it.icon != opt.Icon {
+								return false
+							}
+						}
+						return true
+					}
+					if len(liveFields) != len(rows) || !conditionsEqual(liveConds, env.condsSnap) {
+						return false
+					}
+					for i := range liveFields {
+						lf := &liveFields[i]
+						r := rows[i]
+						if r.ID != lf.ID || r.Label != lf.Label {
+							return false
+						}
+						if i < len(env.fieldsSnap) {
+							sf := &env.fieldsSnap[i]
+							if lf.ID == sf.ID && lf.Kind == sf.Kind && lf.DefaultOperator == sf.DefaultOperator &&
+								lf.Icon == sf.Icon && slices.Equal(lf.Operators, sf.Operators) {
+								if r.Hint == "" {
+									continue
+								}
+								if slices.Equal(lf.Options, sf.Options) {
+									continue
+								}
+							}
+						}
+						return false
+					}
+					return true
+				}
+
+				initRows, initItems := computeRowsFrom(env.fieldsSnap, env.condsSnap)
+				env.s.core.ApplyPendingReturnField(initRows)
 				env.s.core.ApplyPendingLastItem(initRows)
 				activePtr := env.s.core.ActiveIndexPtr()
 				filtercore.ReconcileActive(initRows, activePtr)
@@ -283,14 +421,14 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 				itemsSig := ui.NewSignal(initItems).OwnedWrite()
 				ids := func() []string { return itemsSig.Get().ids }
 
-				activeID := ""
+				activeKey := ""
 				if *activePtr >= 0 && *activePtr < len(initRows) {
-					activeID = initRows[*activePtr].ID
+					activeKey = clickRowKeyFor(initRows[*activePtr].ID)
 				}
-				activeIDSig := ui.NewSignal(activeID).OwnedWrite()
+				activeKeySig := ui.NewSignal(activeKey).OwnedWrite()
 
-				// Track activeID by identity across reorders/refreshes.
-				lastActiveID := activeID
+				// Track active row by identity across reorders/refreshes.
+				lastActiveKey := activeKey
 
 				ui.Show(func() bool { return len(ids()) == 0 }, func() {
 					ui.Text(func() string {
@@ -319,14 +457,14 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 				syncActive := func(idx int, scroll bool) {
 					*activePtr = idx
 					if idx >= 0 && idx < len(rowsSnap) && !rowsSnap[idx].Disabled {
-						lastActiveID = rowsSnap[idx].ID
-						activeIDSig.Set(lastActiveID)
+						lastActiveKey = clickRowKeyFor(rowsSnap[idx].ID)
+						activeKeySig.Set(lastActiveKey)
 						if scroll && list != nil && list.Valid() {
 							list.ScrollTo(idx, 0)
 						}
 					} else {
-						lastActiveID = ""
-						activeIDSig.Set("")
+						lastActiveKey = ""
+						activeKeySig.Set("")
 					}
 				}
 
@@ -337,7 +475,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					if available != nil && !available() {
 						return
 					}
-					if !env.sourceMatches(env.menuOpenStamp) {
+					if !env.menuConditionsMatch() {
 						return
 					}
 					if idx < 0 || idx >= len(rowsSnap) || rowsSnap[idx].Disabled {
@@ -355,7 +493,8 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					env.chooseValueByID(stageField, rowID, env.captureSource())
 				}
 
-				list = ui.List[string, string](ids, func(id string) string { return id }, func(rowID string, r ui.ListRow) {
+				list = ui.List[string, string](ids, func(k string) string { return k }, func(rowKey string, r ui.ListRow) {
+					rowID, _ := clickRowIDFromKey(rowKey)
 					var (
 						initRow  bool
 						curItem  clickRowItem
@@ -363,8 +502,8 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						rowState uint64
 					)
 					mount.KeyedUint64(func() uint64 {
-						next, ok := itemsSig.Get().byID[rowID]
-						if !initRow || ok != hasCur || next != curItem {
+						next, ok := itemsSig.Get().byID[rowKey]
+						if !initRow || ok != hasCur || !clickRowRenderEqual(next, curItem) {
 							initRow = true
 							hasCur = ok
 							curItem = next
@@ -381,7 +520,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 							role = ui.RoleMenuItemRadio
 						}
 						isHighlighted := func() bool {
-							return !it.data.Disabled && activeIDSig.Get() == rowID
+							return !it.data.Disabled && activeKeySig.Get() == rowKey
 						}
 						rowEl := ui.ButtonBase().
 							Role(role).
@@ -441,12 +580,12 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 
 				list.Role(ui.RoleMenu).
 					Label(titleFn).
-					Select(activeIDSig).
+					Select(activeKeySig).
 					RowHeight(filterRowHeight).
 					SelectionColor(s.Transparent).
 					SelectionTextColor(s.Palette.Text).
-					RowLabel(func(id string) string {
-						it := itemsSig.Peek().byID[id]
+					RowLabel(func(k string) string {
+						it := itemsSig.Peek().byID[k]
 						if it.data.Disabled {
 							return ""
 						}
@@ -463,19 +602,30 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						}),
 					)
 
-				// Sync type-ahead selection changes written directly by ListElement
-				// into activeIDSig back into filtercore's active index.
-				ui.Watch(activeIDSig.Get, func(id, prev string) {
-					if !stageAlive || id == prev {
+				// Keep native list selection (e.g. type-ahead) synchronized with
+				// filtercore's active index; reject disabled or stale selections.
+				ui.Watch(activeKeySig.Get, func(key, prev string) {
+					if !stageAlive || key == prev {
 						return
 					}
-					if id == "" {
+					rowID, ok := clickRowIDFromKey(key)
+					if !ok {
+						if *activePtr >= 0 {
+							*activePtr = -1
+							lastActiveKey = ""
+						}
 						return
 					}
-					if idx := filtercore.IndexByEnabledID(rowsSnap, id); idx >= 0 {
+					if idx := filtercore.IndexByEnabledID(rowsSnap, rowID); idx >= 0 {
 						*activePtr = idx
-						lastActiveID = id
-						env.s.core.Keyboard = true
+						lastActiveKey = key
+						return
+					}
+					// Native list landed on a disabled or missing row; reconcile.
+					if *activePtr >= 0 && *activePtr < len(rowsSnap) && !rowsSnap[*activePtr].Disabled {
+						syncActive(*activePtr, false)
+					} else {
+						syncActive(-1, false)
 					}
 				})
 
@@ -502,14 +652,14 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						initData = true
 						return
 					}
-					nextRows, nextItems := computeRows()
+					nextRows, nextItems := computeRowsFrom(env.fieldsSnap, env.condsSnap)
 					rowsSnap = nextRows
 					// Preserve active option by immutable ID across reorders.
 					// When rows shrink past *activePtr, leave *activePtr out of
 					// range so HandleMenuNav seeds Down at first enabled and Up
 					// at last enabled.
-					if lastActiveID != "" {
-						if idx := filtercore.IndexByEnabledID(rowsSnap, lastActiveID); idx >= 0 {
+					if lastID, ok := clickRowIDFromKey(lastActiveKey); ok {
+						if idx := filtercore.IndexByEnabledID(rowsSnap, lastID); idx >= 0 {
 							*activePtr = idx
 						}
 					}
@@ -521,6 +671,22 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					itemsSig.Set(nextItems)
 					syncActive(*activePtr, false)
 				})
+
+				refreshLiveIfStale := func() {
+					liveConds := readers.UntrackValue(env.readConditions)
+					liveFields := readers.UntrackValue(env.readFields)
+					if stageMatchesLive(rowsSnap, itemsSig.Peek(), liveFields, liveConds) {
+						return
+					}
+					var nextItems *clickSnapshot
+					rowsSnap, nextItems = computeRowsFrom(liveFields, liveConds)
+					if lastID, ok := clickRowIDFromKey(lastActiveKey); ok {
+						if idx := filtercore.IndexByEnabledID(rowsSnap, lastID); idx >= 0 {
+							*activePtr = idx
+						}
+					}
+					itemsSig.Set(nextItems)
+				}
 
 				// Handle keyboard navigation directly before ListElement's own OnKey.
 				list.OnKey(func(ev ui.KeyEvent) bool {
@@ -541,6 +707,21 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					}
 					if ev.Mods != 0 {
 						return false
+					}
+					if ev.Key == ui.KeyPageDown || ev.Key == ui.KeyPageUp {
+						refreshLiveIfStale()
+						listH := list.Bounds().H
+						if listH <= 0 {
+							listH = filtercore.MenuListHeight(len(rowsSnap), filterRowHeight, winSize.Peek().Height)
+						}
+						pageSize := max(1, int(listH/filterRowHeight))
+						dir := 1
+						if ev.Key == ui.KeyPageUp {
+							dir = -1
+						}
+						env.s.core.HandleMenuPageNav(rowsSnap, dir, pageSize)
+						syncActive(*activePtr, true)
+						return true
 					}
 					rtl := env.rtl.Peek()
 					into, back := ui.KeyRight, ui.KeyLeft
@@ -565,21 +746,8 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						// Let printable type-ahead keys fall through to ListElement.
 						return false
 					}
-					// Refresh rows from live caller slices before stepping so
-					// in-place mutations (such as shrinking options) seed cleanly.
-					liveConds := readers.UntrackValue(env.readConditions)
-					liveFields := readers.UntrackValue(env.readFields)
-					env.condsSnap = cloneConditions(liveConds)
-					env.fieldsSnap = cloneFields(liveFields)
-					var nextItems *clickSnapshot
-					rowsSnap, nextItems = computeRows()
-					if lastActiveID != "" {
-						if idx := filtercore.IndexByEnabledID(rowsSnap, lastActiveID); idx >= 0 {
-							*activePtr = idx
-						}
-					}
+					refreshLiveIfStale()
 					res := env.s.core.HandleMenuNav(rowsSnap, action)
-					itemsSig.Set(nextItems)
 					switch res {
 					case filtercore.NavChooseField:
 						chooseIndex(*activePtr)

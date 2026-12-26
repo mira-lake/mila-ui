@@ -40,14 +40,16 @@ func renderFilterChips(env *filterEnv) {
 		}),
 	)
 
+	var chipScratch filtercore.Scratch
+	ui.OnCleanup(func() { chipScratch = filtercore.Scratch{} })
+
 	projected := ui.NewMemo(func() *chipSnapshot {
 		_ = env.dataVer.Get()
 		loc := env.locale()
 		unavailableText := localizedIssue(loc, filtercore.IssueUnavailableValue)
 		fc := fieldCatalog(env.fieldsSnap)
 		cc := conditionCatalog(env.condsSnap)
-		var scratch filtercore.Scratch
-		items := filtercore.ProjectChips(&fc, &cc, unavailableText, &scratch)
+		items := filtercore.ProjectChips(&fc, &cc, unavailableText, &chipScratch)
 		snap := &chipSnapshot{keys: make([]string, len(items)), byKey: make(map[string]filtercore.Chip, len(items))}
 		for i, chip := range items {
 			k := "cond:" + chip.Key.ID + ":" + strconv.Itoa(chip.Key.Occurrence)
@@ -195,6 +197,7 @@ func renderFilterChips(env *filterEnv) {
 				}).Style(
 					s.MinWidth(0),
 					s.Shrink(1),
+					s.SingleLine(true),
 					s.LineHeight(1.3),
 					paintutil.LabelSize(env.tokens),
 				)
@@ -210,7 +213,7 @@ func renderFilterChips(env *filterEnv) {
 				removeBtn := button.IconButton(removeLabel, icons.X(), button.Style{
 					Variant: button.Quiet,
 					Size:    button.Mini,
-				}).Description(chipDescription)
+				}).Description(chipDescription).Style(s.NoShrink(true))
 				if !env.canChange() {
 					removeBtn.Disabled(true)
 				}
@@ -223,7 +226,9 @@ func renderFilterChips(env *filterEnv) {
 				releaseBlocked := mount.GuardTargetRelease(removeBtn, func() func() bool {
 					stamp := env.captureSource()
 					want, found := conditionByKey(readers.UntrackValue(env.readConditions), key)
-					// Reordering or editing the value preserves the same chip.
+					// In-place reorders or value edits within the same source epoch keep
+					// this chip removable; synchronized snapshot updates advance SourceEpoch
+					// and cancel the held release.
 					field := want.Field
 					return func() bool {
 						if !found || !env.sourceMatches(stamp) {
