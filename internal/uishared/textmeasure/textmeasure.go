@@ -4,6 +4,7 @@ package textmeasure
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // DefaultCap is the default entry limit per generation of a Table.
@@ -29,7 +30,7 @@ func (k Key) Attr() s.Attr {
 		attrs[n] = s.Font(k.Font)
 		n++
 	}
-	if k.Size > 0 {
+	if kernelbase.PosFinite32(k.Size) {
 		attrs[n] = s.FontSize(k.Size)
 		n++
 	}
@@ -45,7 +46,7 @@ func (k Key) Attr() s.Attr {
 		attrs[n] = s.FontFeatures(k.Features)
 		n++
 	}
-	if k.Tracking != 0 {
+	if k.Tracking != 0 && kernelbase.IsFinite32(k.Tracking) {
 		attrs[n] = s.LetterSpacing(k.Tracking)
 		n++
 	}
@@ -68,12 +69,12 @@ type envKey struct {
 	fontSize float32
 }
 
-func (k Key) hasNaN() bool {
-	return k.Size != k.Size || k.Tracking != k.Tracking
+func (k Key) nonFinite() bool {
+	return !kernelbase.IsFinite32(k.Size) || !kernelbase.IsFinite32(k.Tracking)
 }
 
-func (e envKey) hasNaN() bool {
-	return e.zoom != e.zoom || e.fontSize != e.fontSize
+func (e envKey) nonFinite() bool {
+	return !kernelbase.IsFinite32(e.zoom) || !kernelbase.IsFinite32(e.fontSize)
 }
 
 func resolveMeasurement(c *ui.Context, key Key) (envKey, Key) {
@@ -92,7 +93,7 @@ func resolveMeasurement(c *ui.Context, key Key) (envKey, Key) {
 	if eff.Font == "" {
 		eff.Font = env.font
 	}
-	if eff.Size == 0 {
+	if eff.Size == 0 || !kernelbase.IsFinite32(eff.Size) {
 		eff.Size = env.fontSize
 	}
 	return env, eff
@@ -132,7 +133,7 @@ func (m *Single) measure(c *ui.Context, key Key, fn func(*ui.Context, Key) float
 	if m == nil {
 		return fn(c, eff)
 	}
-	if eff.hasNaN() || env.hasNaN() {
+	if key.nonFinite() || env.nonFinite() {
 		return fn(c, eff)
 	}
 	if m.valid && m.env == env && m.key == eff {
@@ -150,7 +151,8 @@ func (m *Single) measure(c *ui.Context, key Key, fn func(*ui.Context, Key) float
 // becomes the previous one on the next insertion. Hits in the previous
 // generation are promoted to the current one. A change to the window's
 // typography environment invalidates both generations.
-// Its zero value is ready to use on the UI thread.
+// Its zero value is ready to use on the UI thread. A Table must not be
+// copied after first use because copies share maps but track environments separately.
 type Table struct {
 	// Cap limits each generation. The table holds at most twice this many entries.
 	// Non-positive values use DefaultCap.
@@ -185,7 +187,7 @@ func (t *Table) measure(c *ui.Context, key Key, fn func(*ui.Context, Key) float3
 	if t == nil {
 		return fn(c, eff)
 	}
-	if eff.hasNaN() || env.hasNaN() {
+	if key.nonFinite() || env.nonFinite() {
 		return fn(c, eff)
 	}
 	limit := t.limit()
