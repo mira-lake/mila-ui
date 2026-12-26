@@ -4,7 +4,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/menu"
-	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func (f *tableFamily) columnsDemo(preview, module bool) *tableDemo {
@@ -21,29 +20,40 @@ func (f *tableFamily) columnsDemo(preview, module bool) *tableDemo {
 	return *target
 }
 
-func renderColumnMenu(d *tableDemo, catalog []ui.TableColumn) {
+func renderColumnMenu(d *tableDemo, readCatalog func(string) []ui.TableColumn) {
 	c := ui.Current()
-	checked := make(map[string]*ui.Signal[bool], len(catalog))
-	items := make([]menu.Entry, 0, len(catalog))
-	for _, col := range catalog {
+	baseCatalog := readCatalog("en")
+	checked := make(map[string]*ui.Signal[bool], len(baseCatalog))
+	for _, col := range baseCatalog {
 		id := col.ID
 		on := ui.NewSignal(!d.Hidden.PeekHas(id))
 		ui.Watch(func() bool { return d.Hidden.Has(id) }, func(hidden, _ bool) { on.Set(!hidden) })
 		checked[id] = on
-		required := id == "selection" || id == "name"
-		label := col.Title
-		if id == "selection" {
-			label = tableCopy(c.Locale(), "SelectionColumn")
-		}
-		description := ""
-		if required {
-			description = tableCopy(c.Locale(), "RequiredColumn")
-		}
-		items = append(items, menu.Entry{ID: id, Label: label, Description: description, Checked: on, Disabled: required, KeepOpen: true})
 	}
 
-	menu.DropdownMenu(d.ColumnsOpen, []menu.MenuGroup{{ID: "fields", Items: items}, {ID: "defaults", Items: []menu.Entry{{ID: "restore-default-columns", Label: tableCopy(c.Locale(), "RestoreColumns"), KeepOpen: true}}}}, menu.Options{
-		Label: prop.Str(tableCopy(c.Locale(), "Columns")), Placement: menu.BelowStart,
+	menu.DropdownMenu(d.ColumnsOpen, func() []menu.MenuGroup {
+		locale := c.Locale()
+		catalog := readCatalog(locale)
+		items := make([]menu.Entry, 0, len(catalog))
+		for _, col := range catalog {
+			id := col.ID
+			required := id == "selection" || id == "name"
+			label := col.Title
+			if id == "selection" {
+				label = tableCopy(locale, "SelectionColumn")
+			}
+			description := ""
+			if required {
+				description = tableCopy(locale, "RequiredColumn")
+			}
+			items = append(items, menu.Entry{ID: id, Label: label, Description: description, Checked: checked[id], Disabled: required, KeepOpen: true})
+		}
+		return []menu.MenuGroup{
+			{ID: "fields", Items: items},
+			{ID: "defaults", Items: []menu.Entry{{ID: "restore-default-columns", Label: tableCopy(locale, "RestoreColumns"), KeepOpen: true}}},
+		}
+	}, menu.Options{
+		Label: tableText("Columns"), Placement: menu.BelowStart,
 		Trigger: button.Options{Style: button.Style{Size: button.Small}},
 		OnAction: func(id string) {
 			// Consume the menu's updated bool; do not toggle it again.

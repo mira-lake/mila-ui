@@ -71,6 +71,11 @@ func badgeCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "badge"+key, args...)
 }
 
+func badgeLive(key string, args ...map[string]any) func() string {
+	c := ui.Current()
+	return func() string { return badgeCopy(c.Locale(), key, args...) }
+}
+
 func (d *badgeDemo) sizeOpt() badge.Size {
 	if d.Small.Get() {
 		return badge.Small
@@ -78,7 +83,7 @@ func (d *badgeDemo) sizeOpt() badge.Size {
 	return badge.Medium
 }
 
-func (d *badgeDemo) iconTile(glyph *ui.SVG, label string, cutout style.Color, count func() int, opts func(sz badge.Size, noCutout bool) badge.Options) {
+func (d *badgeDemo) iconTile(glyph *ui.SVG, label func() string, cutout style.Color, count func() int, opts func(sz badge.Size, noCutout bool) badge.Options) {
 	galleryWithReduced(d.Reduced, func() {
 		ui.DynamicOn(func() [2]bool { return [2]bool{d.Small.Get(), d.NoCutout.Get()} }, func(cfg [2]bool) {
 			sz := badge.Medium
@@ -91,7 +96,7 @@ func (d *badgeDemo) iconTile(glyph *ui.SVG, label string, cutout style.Color, co
 			o.CutoutColor = func() style.Color { return cutout }
 			badge.Box(count, o, func() {
 				box := ui.Box().Style(style.Width(36), style.Height(36), style.Radius(8), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.SurfaceHover.Alpha(.65)), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.75)))
-				if label != "" {
+				if label != nil {
 					box.Label(label).Tooltip(label)
 				}
 				box.Children(func() {
@@ -102,12 +107,12 @@ func (d *badgeDemo) iconTile(glyph *ui.SVG, label string, cutout style.Color, co
 	})
 }
 
-func badgeActionBtn(text string, ariaLabel string, variant button.Variant, disabled func() bool, icon *ui.SVG, onClick func()) {
+func badgeActionBtn[S ui.StringValue](text S, ariaLabel func() string, variant button.Variant, disabled func() bool, icon *ui.SVG, onClick func()) {
 	btn := button.Button(text, button.Options{
 		Style: button.Style{Variant: variant, Size: button.Small},
 		Icon:  func() *ui.SVG { return icon },
 	}).Disabled(disabled)
-	if ariaLabel != "" {
+	if ariaLabel != nil {
 		btn.Label(ariaLabel)
 	}
 	btn.OnClick(onClick)
@@ -127,9 +132,6 @@ func presenceSubtitle(locale string, p badge.BadgePresence) string {
 }
 
 func renderBadge(index int, d *badgeDemo, compact bool) {
-	c := ui.Current()
-	locale := c.Locale()
-
 	surfaceCutout := style.Palette.Surface
 	if compact {
 		surfaceCutout = style.Palette.Background
@@ -137,48 +139,49 @@ func renderBadge(index int, d *badgeDemo, compact bool) {
 
 	switch index {
 	case 0:
-		renderBadgeCount(d, locale, surfaceCutout, compact)
+		renderBadgeCount(d, surfaceCutout, compact)
 	case 1:
-		renderBadgeDot(d, locale, surfaceCutout, compact)
+		renderBadgeDot(d, surfaceCutout, compact)
 	case 2:
-		renderBadgeVisibility(d, locale, surfaceCutout, compact)
+		renderBadgeVisibility(d, surfaceCutout, compact)
 	case 3:
-		renderBadgeColor(d, locale, surfaceCutout, compact)
+		renderBadgeColor(d, surfaceCutout, compact)
 	case 4:
-		renderBadgePresence(d, locale, surfaceCutout, compact)
+		renderBadgePresence(d, surfaceCutout, compact)
 	case 5:
-		renderBadgeNavigation(d, locale, compact)
+		renderBadgeNavigation(d, compact)
 	}
 }
 
-func renderBadgeCount(d *badgeDemo, locale string, surfaceCutout style.Color, compact bool) {
+func renderBadgeCount(d *badgeDemo, surfaceCutout style.Color, compact bool) {
+	c := ui.Current()
 	tokens := theme.TokensOf()
 	caption := paintutil.CaptionSize(tokens)
 	muted := style.Palette.TextMuted
 	ui.Column().Style(style.MinWidth(0), style.Gap(16)).Children(func() {
 		if !compact {
-			ui.Text(badgeCopy(locale, "CornerHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
+			ui.Text(badgeLive("CornerHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 		}
 		ui.Row().Style(style.Wrap(true), style.Gap(22), style.Padding(6, 4), style.Align(style.Center)).Children(func() {
-			d.iconTile(icons.Inbox(), badgeCopy(locale, "MailSingle"), surfaceCutout, func() int { return 4 }, func(badge.Size, bool) badge.Options {
+			d.iconTile(icons.Inbox(), badgeLive("MailSingle"), surfaceCutout, func() int { return 4 }, func(badge.Size, bool) badge.Options {
 				return badge.Options{
 					Tone: func() badge.Tone { return badge.Accent },
 				}
 			})
 
-			d.iconTile(icons.Mail(), badgeCopy(locale, "MailBatch"), surfaceCutout, d.LiveCount.Get, func(badge.Size, bool) badge.Options {
+			d.iconTile(icons.Mail(), badgeLive("MailBatch"), surfaceCutout, d.LiveCount.Get, func(badge.Size, bool) badge.Options {
 				return badge.Options{
 					Tone: func() badge.Tone { return badge.Brand },
 				}
 			})
 
-			d.iconTile(icons.Mail(), badgeCopy(locale, "MailOverflow"), surfaceCutout, func() int { return 128 }, func(badge.Size, bool) badge.Options {
+			d.iconTile(icons.Mail(), badgeLive("MailOverflow"), surfaceCutout, func() int { return 128 }, func(badge.Size, bool) badge.Options {
 				return badge.Options{
 					Max: 99, Color: func() style.Color { return style.Hex("#c98ee0") },
 				}
 			})
 			if !compact {
-				d.iconTile(icons.Bell(), badgeCopy(locale, "BellLargeCap"), surfaceCutout, func() int { return 1240 }, func(badge.Size, bool) badge.Options {
+				d.iconTile(icons.Bell(), badgeLive("BellLargeCap"), surfaceCutout, func() int { return 1240 }, func(badge.Size, bool) badge.Options {
 					return badge.Options{
 						Max: 999, Tone: func() badge.Tone { return badge.Danger },
 					}
@@ -188,19 +191,21 @@ func renderBadgeCount(d *badgeDemo, locale string, surfaceCutout style.Color, co
 
 		if !compact {
 			ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-				badgeActionBtn("-", badgeCopy(locale, "Decrease"), button.Neutral, func() bool { return d.Disabled.Get() || d.LiveCount.Get() <= 0 }, nil, func() {
+				badgeActionBtn("-", badgeLive("Decrease"), button.Neutral, func() bool { return d.Disabled.Get() || d.LiveCount.Get() <= 0 }, nil, func() {
 					d.LiveCount.Set(max(0, d.LiveCount.Peek()-1))
 				})
-				badgeActionBtn("+", badgeCopy(locale, "Increase"), button.Neutral, d.Disabled.Get, nil, func() { d.LiveCount.Set(d.LiveCount.Peek() + 1) })
-				badgeActionBtn(badgeCopy(locale, "JumpOverflow"), "", button.Quiet, d.Disabled.Get, nil, func() { d.LiveCount.Set(108) })
-				ui.Text(func() string { return badgeCopy(locale, "LiveCountLabel", map[string]any{"count": d.LiveCount.Get()}) }).
+				badgeActionBtn("+", badgeLive("Increase"), button.Neutral, d.Disabled.Get, nil, func() { d.LiveCount.Set(d.LiveCount.Peek() + 1) })
+				badgeActionBtn(badgeLive("JumpOverflow"), nil, button.Quiet, d.Disabled.Get, nil, func() { d.LiveCount.Set(108) })
+				ui.Text(func() string {
+					return badgeCopy(c.Locale(), "LiveCountLabel", map[string]any{"count": d.LiveCount.Get()})
+				}).
 					Style(caption, style.TextColor(muted))
 			})
 
-			ui.Text(badgeCopy(locale, "InlineHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
+			ui.Text(badgeLive("InlineHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 				ui.DynamicOn(d.sizeOpt, func(sz badge.Size) {
-					badge.Text(badgeCopy(locale, "InlineRelease"), badge.Options{
+					badge.Text(badgeLive("InlineRelease"), badge.Options{
 						Tone: func() badge.Tone { return badge.Accent }, Size: sz,
 					}).Disabled(d.Disabled.Get)
 				})
@@ -212,7 +217,7 @@ func renderBadgeCount(d *badgeDemo, locale string, surfaceCutout style.Color, co
 				})
 
 				ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Padding(4, 10), style.Radius(6), style.Background(style.Palette.SurfaceHover.Alpha(.5)), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
-					ui.Text(badgeCopy(locale, "InlineQueue")).Style(caption)
+					ui.Text(badgeLive("InlineQueue")).Style(caption)
 					galleryWithReduced(d.Reduced, func() {
 						badge.Count(d.LiveCount.Get, badge.Options{
 							Tone: func() badge.Tone { return badge.Neutral }, Size: badge.Small,
@@ -224,29 +229,30 @@ func renderBadgeCount(d *badgeDemo, locale string, surfaceCutout style.Color, co
 	})
 }
 
-func renderBadgeDot(d *badgeDemo, locale string, surfaceCutout style.Color, compact bool) {
+func renderBadgeDot(d *badgeDemo, surfaceCutout style.Color, compact bool) {
+	c := ui.Current()
 	tokens := theme.TokensOf()
 	caption := paintutil.CaptionSize(tokens)
 	muted := style.Palette.TextMuted
 	ui.Column().Style(style.MinWidth(0), style.Gap(16)).Children(func() {
 		if !compact {
-			ui.Text(badgeCopy(locale, "DotCornerHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
+			ui.Text(badgeLive("DotCornerHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 		}
 		ui.Row().Style(style.Wrap(true), style.Gap(22), style.Padding(6, 4), style.Align(style.Center)).Children(func() {
 			dotHidden := func() bool { return !d.DotUnread.Get() }
-			d.iconTile(icons.Bell(), badgeCopy(locale, "DotBell"), surfaceCutout, nil, func(badge.Size, bool) badge.Options {
+			d.iconTile(icons.Bell(), badgeLive("DotBell"), surfaceCutout, nil, func(badge.Size, bool) badge.Options {
 				return badge.Options{
 					Dot: true, Invisible: dotHidden, Color: func() style.Color { return style.Hex("#c98ee0") },
 				}
 			})
 
-			d.iconTile(icons.Mail(), badgeCopy(locale, "DotMail"), surfaceCutout, nil, func(badge.Size, bool) badge.Options {
+			d.iconTile(icons.Mail(), badgeLive("DotMail"), surfaceCutout, nil, func(badge.Size, bool) badge.Options {
 				return badge.Options{
 					Dot: true, Invisible: dotHidden, Tone: func() badge.Tone { return badge.Danger },
 				}
 			})
 
-			d.iconTile(icons.GitPullRequest(), badgeCopy(locale, "DotPR"), surfaceCutout, nil, func(badge.Size, bool) badge.Options {
+			d.iconTile(icons.GitPullRequest(), badgeLive("DotPR"), surfaceCutout, nil, func(badge.Size, bool) badge.Options {
 				return badge.Options{
 					Dot: true, Invisible: dotHidden, Tone: func() badge.Tone { return badge.Accent },
 				}
@@ -262,7 +268,7 @@ func renderBadgeDot(d *badgeDemo, locale string, surfaceCutout style.Color, comp
 							Dot: true, Invisible: dotHidden, Tone: func() badge.Tone { return badge.Brand }, Size: sz,
 							CutoutColor: func() style.Color { return surfaceCutout }, NoCutout: cfg[1],
 						}, func() {
-							badgeActionBtn(badgeCopy(locale, "DotInboxBtn"), "", button.Neutral, d.Disabled.Get, icons.Inbox(), toggleFlag(d.DotUnread))
+							badgeActionBtn(badgeLive("DotInboxBtn"), nil, button.Neutral, d.Disabled.Get, icons.Inbox(), toggleFlag(d.DotUnread))
 						}).Disabled(d.Disabled.Get)
 					})
 				})
@@ -272,34 +278,34 @@ func renderBadgeDot(d *badgeDemo, locale string, surfaceCutout style.Color, comp
 		if !compact {
 			btnLabel := func() string {
 				if d.DotUnread.Get() {
-					return badgeCopy(locale, "ClearDot")
+					return badgeCopy(c.Locale(), "ClearDot")
 				}
-				return badgeCopy(locale, "RestoreDot")
+				return badgeCopy(c.Locale(), "RestoreDot")
 			}
 			ui.Row().Children(func() {
 				button.Button(btnLabel, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).Disabled(d.Disabled.Get).OnClick(toggleFlag(d.DotUnread))
 			})
 
-			ui.Text(badgeCopy(locale, "DotInlineHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
+			ui.Text(badgeLive("DotInlineHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 			ui.Row().Style(style.Wrap(true), style.Gap(18), style.Align(style.Center)).Children(func() {
-				badge.StatusBadge(badgeCopy(locale, "StatusGateway"), badge.Options{Presence: func() badge.BadgePresence { return badge.PresenceOnline }}).Disabled(d.Disabled.Get)
-				badge.StatusBadge(badgeCopy(locale, "StatusSync"), badge.Options{Presence: func() badge.BadgePresence { return badge.PresenceBusy }}).Disabled(d.Disabled.Get)
-				badge.StatusBadge(badgeCopy(locale, "StatusWebhook"), badge.Options{Presence: func() badge.BadgePresence { return badge.PresenceError }}).Disabled(d.Disabled.Get)
+				badge.StatusBadge(badgeLive("StatusGateway"), badge.Options{Presence: func() badge.BadgePresence { return badge.PresenceOnline }}).Disabled(d.Disabled.Get)
+				badge.StatusBadge(badgeLive("StatusSync"), badge.Options{Presence: func() badge.BadgePresence { return badge.PresenceBusy }}).Disabled(d.Disabled.Get)
+				badge.StatusBadge(badgeLive("StatusWebhook"), badge.Options{Presence: func() badge.BadgePresence { return badge.PresenceError }}).Disabled(d.Disabled.Get)
 			})
 		}
 	})
 }
 
-func renderBadgeVisibility(d *badgeDemo, locale string, surfaceCutout style.Color, compact bool) {
+func renderBadgeVisibility(d *badgeDemo, surfaceCutout style.Color, compact bool) {
 	tokens := theme.TokensOf()
 	caption := paintutil.CaptionSize(tokens)
 	muted := style.Palette.TextMuted
 	ui.Column().Style(style.MinWidth(0), style.Gap(16)).Children(func() {
 		if !compact {
-			ui.Text(badgeCopy(locale, "VisSwitchHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
+			ui.Text(badgeLive("VisSwitchHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 		}
 		ui.Row().Style(style.Wrap(true), style.Gap(20), style.Padding(6, 4), style.Align(style.Center)).Children(func() {
-			d.iconTile(icons.Mail(), badgeCopy(locale, "MailSingle"), surfaceCutout, func() int { return max(1, d.UnreadCount.Get()) }, func(badge.Size, bool) badge.Options {
+			d.iconTile(icons.Mail(), badgeLive("MailSingle"), surfaceCutout, func() int { return max(1, d.UnreadCount.Get()) }, func(badge.Size, bool) badge.Options {
 				return badge.Options{
 					Invisible: func() bool { return !d.ShowUnread.Get() },
 					Color:     func() style.Color { return style.Hex("#c98ee0") },
@@ -308,16 +314,16 @@ func renderBadgeVisibility(d *badgeDemo, locale string, surfaceCutout style.Colo
 
 			galleryWithReduced(d.Reduced, func() {
 				toggle.Switch(d.ShowUnread, toggle.SwitchOptions{
-					Label: prop.Str(badgeCopy(locale, "VisShowUnread")),
+					Label: badgeLive("VisShowUnread"),
 				}).Disabled(d.Disabled.Get)
 			})
 		})
 
 		if !compact {
-			ui.Text(badgeCopy(locale, "VisZeroHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
+			ui.Text(badgeLive("VisZeroHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 			ui.Row().Style(style.Wrap(true), style.Gap(18), style.Padding(6, 4), style.Align(style.Center)).Children(func() {
 				ui.DynamicOn(d.ShowZero.Get, func(showZero bool) {
-					d.iconTile(icons.Inbox(), badgeCopy(locale, "MailBatch"), surfaceCutout, d.UnreadCount.Get, func(badge.Size, bool) badge.Options {
+					d.iconTile(icons.Inbox(), badgeLive("MailBatch"), surfaceCutout, d.UnreadCount.Get, func(badge.Size, bool) badge.Options {
 						return badge.Options{
 							ShowZero: showZero,
 							Tone:     func() badge.Tone { return badge.Accent },
@@ -325,40 +331,40 @@ func renderBadgeVisibility(d *badgeDemo, locale string, surfaceCutout style.Colo
 					})
 				})
 				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-					badgeActionBtn("-", badgeCopy(locale, "Decrease"), button.Neutral, func() bool { return d.Disabled.Get() || d.UnreadCount.Get() <= 0 }, nil, func() {
+					badgeActionBtn("-", badgeLive("Decrease"), button.Neutral, func() bool { return d.Disabled.Get() || d.UnreadCount.Get() <= 0 }, nil, func() {
 						d.UnreadCount.Set(max(0, d.UnreadCount.Peek()-1))
 					})
-					badgeActionBtn("+", badgeCopy(locale, "Increase"), button.Neutral, d.Disabled.Get, nil, func() { d.UnreadCount.Set(d.UnreadCount.Peek() + 1) })
-					badgeActionBtn(badgeCopy(locale, "VisResetZero"), "", button.Quiet, func() bool { return d.Disabled.Get() || d.UnreadCount.Get() == 0 }, nil, func() { d.UnreadCount.Set(0) })
+					badgeActionBtn("+", badgeLive("Increase"), button.Neutral, d.Disabled.Get, nil, func() { d.UnreadCount.Set(d.UnreadCount.Peek() + 1) })
+					badgeActionBtn(badgeLive("VisResetZero"), nil, button.Quiet, func() bool { return d.Disabled.Get() || d.UnreadCount.Get() == 0 }, nil, func() { d.UnreadCount.Set(0) })
 				})
 				checkbox.Checkbox(d.ShowZero, checkbox.Options{
-					Label: prop.Str(badgeCopy(locale, "VisShowZero")),
+					Label: badgeLive("VisShowZero"),
 				}).Disabled(d.Disabled.Get)
 			})
-			ui.Text(badgeCopy(locale, "VisNote")).Style(caption, style.TextColor(muted), style.LineHeight(1.5))
+			ui.Text(badgeLive("VisNote")).Style(caption, style.TextColor(muted), style.LineHeight(1.5))
 		}
 	})
 }
 
-func renderBadgeColor(d *badgeDemo, locale string, surfaceCutout style.Color, compact bool) {
+func renderBadgeColor(d *badgeDemo, surfaceCutout style.Color, compact bool) {
 	tokens := theme.TokensOf()
 	caption := paintutil.CaptionSize(tokens)
 	muted := style.Palette.TextMuted
 	ui.Column().Style(style.MinWidth(0), style.Gap(16)).Children(func() {
 		if !compact {
-			ui.Text(badgeCopy(locale, "ColorCustomHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
+			ui.Text(badgeLive("ColorCustomHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 		}
 		customItems := []struct {
 			icon  *ui.SVG
-			label string
+			label func() string
 			count int
 			hex   string
 		}{
-			{icons.Folder(), badgeCopy(locale, "ColorFolder"), 8, "#93c5fd"},
-			{icons.Calendar(), badgeCopy(locale, "ColorCalendar"), 2, "#68b86c"},
-			{icons.TriangleAlert(), badgeCopy(locale, "ColorAlert"), 1, "#dc3545"},
-			{icons.Bell(), badgeCopy(locale, "ColorLilac"), 108, "#d8b4fe"},
-			{icons.Server(), badgeCopy(locale, "ColorCobalt"), 5, "#2563eb"},
+			{icons.Folder(), badgeLive("ColorFolder"), 8, "#93c5fd"},
+			{icons.Calendar(), badgeLive("ColorCalendar"), 2, "#68b86c"},
+			{icons.TriangleAlert(), badgeLive("ColorAlert"), 1, "#dc3545"},
+			{icons.Bell(), badgeLive("ColorLilac"), 108, "#d8b4fe"},
+			{icons.Server(), badgeLive("ColorCobalt"), 5, "#2563eb"},
 		}
 		limit := len(customItems)
 		if compact {
@@ -376,18 +382,18 @@ func renderBadgeColor(d *badgeDemo, locale string, surfaceCutout style.Color, co
 		})
 
 		if !compact {
-			ui.Text(badgeCopy(locale, "ColorToneHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
+			ui.Text(badgeLive("ColorToneHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 			tones := []struct {
-				label string
+				label func() string
 				tone  badge.Tone
 				count int
 			}{
-				{badgeCopy(locale, "ToneDanger"), badge.Danger, 3},
-				{badgeCopy(locale, "ToneBrand"), badge.Brand, 12},
-				{badgeCopy(locale, "ToneAccent"), badge.Accent, 8},
-				{badgeCopy(locale, "ToneSuccess"), badge.Success, 2},
-				{badgeCopy(locale, "ToneWarning"), badge.Warning, 5},
-				{badgeCopy(locale, "ToneNeutral"), badge.Neutral, 24},
+				{badgeLive("ToneDanger"), badge.Danger, 3},
+				{badgeLive("ToneBrand"), badge.Brand, 12},
+				{badgeLive("ToneAccent"), badge.Accent, 8},
+				{badgeLive("ToneSuccess"), badge.Success, 2},
+				{badgeLive("ToneWarning"), badge.Warning, 5},
+				{badgeLive("ToneNeutral"), badge.Neutral, 24},
 			}
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 				for _, entry := range tones {
@@ -404,7 +410,8 @@ func renderBadgeColor(d *badgeDemo, locale string, surfaceCutout style.Color, co
 	})
 }
 
-func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color, compact bool) {
+func renderBadgePresence(d *badgeDemo, surfaceCutout style.Color, compact bool) {
+	c := ui.Current()
 	tokens := theme.TokensOf()
 	caption := paintutil.CaptionSize(tokens)
 	muted := style.Palette.TextMuted
@@ -439,35 +446,47 @@ func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color,
 	cardCutout := style.Palette.Background
 	galleryWithReduced(d.Reduced, func() {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-			ui.Text(badgeCopy(locale, "PresenceNodesHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
+			ui.Text(badgeLive("PresenceNodesHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, 12), style.Gap(10), style.Radius(8), style.Background(cardCutout), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
 				nodes := []struct {
 					name     string
+					liveName func() string
 					detail   func() string
 					icon     func() *ui.SVG
 					presence func() badge.BadgePresence
 				}{
-					{"claude-code CLI", func() string {
+					{"claude-code CLI", nil, func() string {
+						locale := c.Locale()
 						return badgeCopy(locale, "NodeCLIDesc") + " · " + presenceSubtitle(locale, badge.BadgePresence(d.CLIState.Get()))
 					}, icons.Terminal, func() badge.BadgePresence { return badge.BadgePresence(d.CLIState.Get()) }},
-					{badgeCopy(locale, "NavItemGateway"), func() string {
+					{"", badgeLive("NavItemGateway"), func() string {
+						locale := c.Locale()
 						return badgeCopy(locale, "NodeServerDesc") + " · " + presenceSubtitle(locale, gatewayState())
 					}, icons.Server, gatewayState},
-					{"codex-worker", func() string { return badgeCopy(locale, "NodeWorkerDesc") }, icons.Cpu, func() badge.BadgePresence { return badge.PresenceOffline }},
+					{"codex-worker", nil, badgeLive("NodeWorkerDesc"), icons.Cpu, func() badge.BadgePresence { return badge.PresenceOffline }},
 				}
 				for _, node := range nodes {
 					nd := node
 					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
-						badge.PresenceAvatar(nd.name, badge.PresenceAvatarOptions{
+						opts := badge.PresenceAvatarOptions{
 							Icon:        nd.icon,
 							Shape:       badge.AvatarTile,
 							TileTint:    func() style.Color { return tokens.Get().Accent.Teal.Mark },
 							Size:        36,
 							Presence:    nd.presence,
 							CutoutColor: func() style.Color { return cardCutout },
-						}).Disabled(d.Disabled.Get)
+						}
+						if nd.liveName != nil {
+							badge.PresenceAvatar(nd.liveName, opts).Disabled(d.Disabled.Get)
+						} else {
+							badge.PresenceAvatar(nd.name, opts).Disabled(d.Disabled.Get)
+						}
 						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-							ui.Text(nd.name).Style(paintutil.BodySize(tokens), style.FontWeight(500), style.SingleLine(true))
+							if nd.liveName != nil {
+								ui.Text(nd.liveName).Style(paintutil.BodySize(tokens), style.FontWeight(500), style.SingleLine(true))
+							} else {
+								ui.Text(nd.name).Style(paintutil.BodySize(tokens), style.FontWeight(500), style.SingleLine(true))
+							}
 							ui.Text(nd.detail).Style(caption, style.TextColor(muted), style.SingleLine(true), style.Ellipsis("…"))
 						})
 					})
@@ -475,7 +494,7 @@ func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color,
 			})
 
 			ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-				badgeActionBtn(badgeCopy(locale, "CycleCLI"), "", button.Neutral, d.Disabled.Get, nil, func() {
+				badgeActionBtn(badgeLive("CycleCLI"), nil, button.Neutral, d.Disabled.Get, nil, func() {
 					switch badge.BadgePresence(d.CLIState.Peek()) {
 					case badge.PresenceOnline:
 						d.CLIState.Set(uint8(badge.PresenceBusy))
@@ -487,10 +506,10 @@ func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color,
 						d.CLIState.Set(uint8(badge.PresenceOnline))
 					}
 				})
-				badgeActionBtn(badgeCopy(locale, "ToggleGateway"), "", button.Quiet, d.Disabled.Get, nil, toggleFlag(d.GatewayError))
+				badgeActionBtn(badgeLive("ToggleGateway"), nil, button.Quiet, d.Disabled.Get, nil, toggleFlag(d.GatewayError))
 			})
 
-			ui.Text(badgeCopy(locale, "PresenceUsersHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
+			ui.Text(badgeLive("PresenceUsersHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, 12), style.Gap(12), style.Radius(8), style.Background(cardCutout), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
 				users := []struct {
 					name     string
@@ -511,7 +530,7 @@ func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color,
 						}).Disabled(d.Disabled.Get)
 						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 							ui.Text(u.name).Style(paintutil.BodySize(tokens), style.FontWeight(500), style.SingleLine(true))
-							ui.Text(presenceSubtitle(locale, u.presence)).Style(caption, style.TextColor(muted), style.SingleLine(true))
+							ui.Text(func() string { return presenceSubtitle(c.Locale(), u.presence) }).Style(caption, style.TextColor(muted), style.SingleLine(true))
 						})
 					})
 				}
@@ -520,13 +539,15 @@ func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color,
 	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
-func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
+func renderBadgeNavigation(d *badgeDemo, compact bool) {
+	c := ui.Current()
 	tokens := theme.TokensOf()
 	caption := paintutil.CaptionSize(tokens)
 	muted := style.Palette.TextMuted
 	folders := func(label string) {
 		galleryWithReduced(d.Reduced, func() {
 			sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
+				locale := c.Locale()
 				inboxBadge := &badge.Item{
 					Count:    d.InboxUnread.Get(),
 					Tone:     badge.Accent,
@@ -535,7 +556,7 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 				sidebarNodes := []sidebar.SidebarNode{
 					{
 						ID:    "inbox",
-						Label: "Inbox",
+						Label: badgeCopy(locale, "NavItemInbox"),
 						Icon:  icons.Inbox(),
 					},
 					{
@@ -575,8 +596,9 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 	}
 
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(14)).Children(func() {
-		ui.Text(badgeCopy(locale, "NavMenuBarHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
+		ui.Text(badgeLive("NavMenuBarHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 		menus := func() []menubar.MenuBarMenu {
+			locale := c.Locale()
 			return []menubar.MenuBarMenu{
 				{
 					ID:    "mail",
@@ -663,7 +685,7 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 			}).Disabled(d.Disabled.Get)
 		})
 
-		ui.Text(badgeCopy(locale, "NavSidebarHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
+		ui.Text(badgeLive("NavSidebarHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 		ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Start)).Children(func() {
 			ui.Box().Style(style.Width(248), style.Height(156), style.Radius(8), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Overflow(style.Clip)).Children(func() {
 				folders("Mail folders")
@@ -671,16 +693,17 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 
 			ui.Column().Style(style.MinWidth(180), style.Grow(1), style.Gap(8)).Children(func() {
 				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-					badgeActionBtn("-", badgeCopy(locale, "Decrease"), button.Neutral, func() bool { return d.Disabled.Get() || d.InboxUnread.Get() <= 0 }, nil, func() {
+					badgeActionBtn("-", badgeLive("Decrease"), button.Neutral, func() bool { return d.Disabled.Get() || d.InboxUnread.Get() <= 0 }, nil, func() {
 						d.InboxUnread.Set(max(0, d.InboxUnread.Peek()-1))
 					})
-					badgeActionBtn("+", badgeCopy(locale, "Increase"), button.Neutral, d.Disabled.Get, nil, func() { d.InboxUnread.Set(d.InboxUnread.Peek() + 1) })
+					badgeActionBtn("+", badgeLive("Increase"), button.Neutral, d.Disabled.Get, nil, func() { d.InboxUnread.Set(d.InboxUnread.Peek() + 1) })
 					ui.Text(func() string {
-						return badgeCopy(locale, "LiveCountLabel", map[string]any{"count": d.InboxUnread.Get()})
+						return badgeCopy(c.Locale(), "LiveCountLabel", map[string]any{"count": d.InboxUnread.Get()})
 					}).
 						Style(caption, style.TextColor(muted))
 				})
 				ui.Text(func() string {
+					locale := c.Locale()
 					if event := d.LastNav.Get(); event != "" {
 						return badgeCopy(locale, "NavLastEvent", map[string]any{"event": badgeNavDestination(locale, event)})
 					}
@@ -741,20 +764,18 @@ func (s *State) badgeSections(index int) documentDetail {
 				})
 			},
 			Settings: func() {
-				c := ui.Current()
-				locale := c.Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(badgeCopy(locale, "OptDisabled"))})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: badgeLive("OptDisabled")})
 					if index <= 3 {
-						checkbox.Checkbox(d.Small, checkbox.Options{Label: prop.Str(badgeCopy(locale, "OptSmall"))})
-						checkbox.Checkbox(d.NoCutout, checkbox.Options{Label: prop.Str(badgeCopy(locale, "OptNoCutout"))})
+						checkbox.Checkbox(d.Small, checkbox.Options{Label: badgeLive("OptSmall")})
+						checkbox.Checkbox(d.NoCutout, checkbox.Options{Label: badgeLive("OptNoCutout")})
 					}
 					if index != 3 {
-						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(badgeCopy(locale, "OptReduceMotion"))})
+						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: badgeLive("OptReduceMotion")})
 					}
 					if index == 5 {
-						checkbox.Checkbox(d.UseTrailing, checkbox.Options{Label: prop.Str(badgeCopy(locale, "OptTrailing"))})
-						checkbox.Checkbox(d.NoCutout, checkbox.Options{Label: prop.Str(badgeCopy(locale, "OptNoCutout"))})
+						checkbox.Checkbox(d.UseTrailing, checkbox.Options{Label: badgeLive("OptTrailing")})
+						checkbox.Checkbox(d.NoCutout, checkbox.Options{Label: badgeLive("OptNoCutout")})
 					}
 				})
 			},

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
@@ -21,12 +23,32 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 			s.PreviewCommit = "test-revision"
 			s.RestoreBrowserLocation("#components/" + entry.Code)
 			tt := newGalleryTester(t, s.View, float32(width), 844)
+			clickBreadcrumbLink := func(label string) {
+				t.Helper()
+				for _, node := range tt.AccessAll() {
+					if node.Name == label && node.Role == ui.RoleLink && node.Bounds.W > 0 {
+						tt.ClickAt(node.Bounds.Center())
+						return
+					}
+				}
+				t.Fatalf("missing breadcrumb link %q", label)
+			}
+			clickBreadcrumbMenu := func(label string) {
+				t.Helper()
+				for _, node := range tt.AccessAll() {
+					if node.Name == label && node.HasPopup == ui.PopupMenu && node.Bounds.W > 0 {
+						tt.ClickAt(node.Bounds.Center())
+						return
+					}
+				}
+				t.Fatalf("missing breadcrumb menu trigger %q", label)
+			}
 			if index == 0 {
-				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Components"))
+				clickBreadcrumbLink(breadcrumbCopy("zh-Hans", "Components"))
 				if !tt.HasText("/components") {
 					t.Fatalf("Breadcrumb-01 missing local location feedback after clicking Components: %v", tt.Texts())
 				}
-				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Home"))
+				clickBreadcrumbLink(breadcrumbCopy("zh-Hans", "Home"))
 				if len(tt.OpenedURLs()) != 0 {
 					t.Fatalf("Breadcrumb-01 opened external URLs instead of local demo router: %v", tt.OpenedURLs())
 				}
@@ -38,28 +60,29 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 					t.Fatalf("Breadcrumb-01 reset did not return to /components/breadcrumb: %v", tt.Texts())
 				}
 			} else if index == 3 {
-				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Components"))
+				clickBreadcrumbMenu(breadcrumbCopy("zh-Hans", "Components"))
 				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Source"))
 			} else if index == 4 {
 				mustClick(t, tt, "更多层级")
 				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Workspace"))
 			} else {
-				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Home"))
+				clickBreadcrumbLink(breadcrumbCopy("zh-Hans", "Home"))
 			}
 			if index != 0 && len(tt.OpenedURLs()) != 1 {
 				t.Fatal("gallery replaced real navigation")
 			}
 			if index >= 3 {
-				trigger, destination := breadcrumbCopy("zh-Hans", "Components"), breadcrumbCopy("zh-Hans", "Themes")
-				if index == 4 {
-					trigger, destination = "更多层级", breadcrumbCopy("zh-Hans", "Design")
+				if index == 3 {
+					clickBreadcrumbMenu(breadcrumbCopy("zh-Hans", "Components"))
+					mustClick(t, tt, breadcrumbCopy("zh-Hans", "Themes"))
+				} else {
+					mustClick(t, tt, "更多层级")
+					mustClick(t, tt, breadcrumbCopy("zh-Hans", "Design"))
 				}
-				mustClick(t, tt, trigger)
-				mustClick(t, tt, destination)
 				want := []string{repositoryURL + "/tree/test-revision/ui", repositoryURL + "/blob/test-revision/ui/theme/theme.go"}
 				if index == 4 {
 					want[0] = repositoryURL + "/tree/test-revision"
-					mustClick(t, tt, trigger)
+					mustClick(t, tt, "更多层级")
 					mustClick(t, tt, breadcrumbCopy("zh-Hans", "Source"))
 					want = append(want, repositoryURL+"/tree/test-revision/ui")
 				}
@@ -72,7 +95,7 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 			if !s.Breadcrumbs.Forms[index].disabled().Peek() || s.Breadcrumbs.Previews[index].disabled().Peek() || s.Breadcrumbs.Forms[(index+1)%5].disabled().Peek() {
 				t.Fatal("settings crossed instance owners")
 			}
-			mustClick(t, tt, breadcrumbCopy("zh-Hans", "Home"))
+			clickBreadcrumbLink(breadcrumbCopy("zh-Hans", "Home"))
 			if index == 0 && !tt.HasText("/components/breadcrumb") {
 				t.Fatalf("disabled Breadcrumb-01 navigated away from /components/breadcrumb: %v", tt.Texts())
 			}

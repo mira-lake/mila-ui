@@ -108,14 +108,20 @@ func buildTable[T any](read func() []T, live bool, initial []T, key func(T) stri
 	mountTable(columns, o, func(p *tablePresentation) tableView {
 		render := func(item T, col int) {
 			// A spanning row is rendered through column zero but belongs to no column.
-			if p.tint != nil && col >= 0 && col < len(p.columns) && (spans == nil || !spans(item)) {
-				rowKey := key(item)
-				p.cellSurface(tableColumnID(&p.columns[col]), func() bool {
-					return tbl != nil && tbl.CellSelected(rowKey, col)
-				})
+			var colID string
+			var widths *valueBarWidthRegistry
+			if col >= 0 && col < len(p.columns) && (spans == nil || !spans(item)) {
+				colID = tableColumnID(&p.columns[col])
+				widths = &p.valueBarWidths
+				if p.tint != nil {
+					rowKey := key(item)
+					p.cellSurface(colID, func() bool {
+						return tbl != nil && tbl.CellSelected(rowKey, col)
+					})
+				}
 			}
 			if cell != nil {
-				withActiveTableEntranceClock(p.context, &p.clock, func() { cell(item, col) })
+				withActiveTableCellScope(p.context, &p.clock, widths, colID, func() { cell(item, col) })
 			}
 		}
 		var empty func() bool
@@ -184,14 +190,15 @@ func mountTable(columns []ui.TableColumn, o Options, build func(*tablePresentati
 // tablePresentation shares column state and theme reads between headers and
 // virtualized cells. Only the native table needs the row type.
 type tablePresentation struct {
-	context      *ui.Context
-	clock        tableEntranceClock
-	columns      []ui.TableColumn
-	layout       *ui.Signal[ui.TableLayout]
-	orderVersion uint64
-	dropHeader   func(version uint64, order []string)
-	tint         func(string) bool
-	tokens       ui.Reader[*theme.Tokens]
+	context        *ui.Context
+	clock          tableEntranceClock
+	valueBarWidths valueBarWidthRegistry
+	columns        []ui.TableColumn
+	layout         *ui.Signal[ui.TableLayout]
+	orderVersion   uint64
+	dropHeader     func(version uint64, order []string)
+	tint           func(string) bool
+	tokens         ui.Reader[*theme.Tokens]
 }
 
 func prepareTable(columns []ui.TableColumn, o Options) *tablePresentation {

@@ -108,11 +108,15 @@ func (d *fileHistoryReader) render(prefs *toolCallIconSettings) {
 	if d.rows == nil {
 		d.rows = make(map[string]*sessionRowState)
 	}
-	text := func(key string, args ...map[string]any) string { return galleryText(c.Locale(), key, args...) }
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(780), s.MinWidth(0), s.Gap(8)).Children(func() {
-		ui.Text(text("callFileScope", map[string]any{"files": len(menuFiles.paths), "reads": menuFiles.readCalls, "edits": menuFiles.editCalls})).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		picker.Select(d.path, menuFiles.paths, picker.SelectOptions{Label: prop.Str(text("callFileSelect")), Query: d.query})
-		ui.DynamicOn(d.path.Get, func(path string) {
+		ui.Text(liveGallery("callFileScope", map[string]any{"files": len(menuFiles.paths), "reads": menuFiles.readCalls, "edits": menuFiles.editCalls})).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		picker.Select(d.path, menuFiles.paths, picker.SelectOptions{Label: liveGallery("callFileSelect"), Query: d.query})
+		type fileHistoryKey struct {
+			path, locale string
+		}
+		ui.DynamicOn(func() fileHistoryKey { return fileHistoryKey{d.path.Get(), c.Locale()} }, func(k fileHistoryKey) {
+			path, locale := k.path, k.locale
+			text := func(key string, args ...map[string]any) string { return galleryText(locale, key, args...) }
 			indices := menuFiles.byPath[path]
 			var totals groupCounts
 			var edits int
@@ -124,13 +128,13 @@ func (d *fileHistoryReader) render(prefs *toolCallIconSettings) {
 				}
 			}
 			filters := []card.ToolGroupFilter{{ID: "read", Label: text("callGroupFilter_read"), Count: len(indices) - edits}, {ID: "edit", Label: text("callGroupFilter_edit"), Count: edits}}
-			head, failures := totals.header(true, prefs)
+			head, failures := totals.header(locale, true, prefs)
 			head.Name, head.Icon = prop.Str(text("callFileTimeline")), icons.History()
 			prefs.mountToolGroup("read", &d.group, card.ToolGroupOptions{
 				Header:      head,
 				FailureText: prop.Str(failures),
 				Filters:     func() []card.ToolGroupFilter { return filters }, FilterLabel: prop.Str(text("callGroupCategories")), MoreLabel: prop.Str(text("callGroupMore")), Rows: func() {
-					width := sessionToolNameWidth()
+					width := sessionToolNameWidth(locale)
 					for _, n := range indices {
 						event := &menuFiles.events[n]
 						change, edited := event.Changes[path]
@@ -146,7 +150,7 @@ func (d *fileHistoryReader) render(prefs *toolCallIconSettings) {
 								d.rows[key] = row
 							}
 							entry := sessionEntry{Item: sessionItem{Type: "CommandExecution", Status: event.Status, Exit: event.Exit}}
-							o := entry.header(c.Locale())
+							o := entry.header(locale)
 							catID := "read"
 							name, icon := text("callTraceRead"), icons.FileText()
 							summary := text("callFilePosition", map[string]any{"turn": event.TurnNumber, "line": strconv.Itoa(event.Line)})

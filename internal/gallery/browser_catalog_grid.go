@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"strings"
-	"sync"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -13,46 +12,6 @@ import (
 )
 
 const catalogScrollTopPad float32 = 12
-
-var browserCategoryIdentities = append([]string{""}, browserGroups...)
-
-type browserCategoryLocaleSlot struct {
-	once    sync.Once
-	options []string
-}
-
-var browserCategoryLocaleSlots = sync.OnceValue(func() map[string]*browserCategoryLocaleSlot {
-	slots := make(map[string]*browserCategoryLocaleSlot)
-	for _, language := range galleryCatalog.Languages() {
-		slots[language] = &browserCategoryLocaleSlot{}
-	}
-	return slots
-})
-
-func buildBrowserCategoryOptions(locale string) []string {
-	options := make([]string, len(browserCategoryIdentities))
-	for i, group := range browserCategoryIdentities {
-		if group == "" {
-			options[i] = galleryText(locale, "shellAll")
-		} else {
-			options[i] = navigationText(locale, group)
-		}
-	}
-	return options[:len(options):len(options)]
-}
-
-func browserCategoryOptions(locale string) []string {
-	if locale == "" {
-		locale = galleryCatalog.Source()
-	}
-	if slot := browserCategoryLocaleSlots()[locale]; slot != nil {
-		slot.once.Do(func() {
-			slot.options = buildBrowserCategoryOptions(locale)
-		})
-		return slot.options
-	}
-	return buildBrowserCategoryOptions(locale)
-}
 
 func (s *State) catalogSurface() {
 	b, w := &s.Browser, s.window
@@ -109,9 +68,9 @@ func (s *State) browserCatalogToolbar(layout func() catalogMeasure) {
 	})).Children(func() {
 		ui.Row().Style(style.Dynamic(func() style.Attr {
 			l := layout()
-			return style.Of(style.Width(l.outer), style.Padding(16, l.pad, 14, l.pad))
+			return style.Of(style.Width(l.outer), style.Padding(12, l.pad, 12, l.pad))
 		}), style.Gap(12), style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
-			ui.Row().Style(style.NoShrink(true), style.MaxWidth(style.Percent(100)), style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
+			ui.Row().Style(style.NoShrink(true), style.MaxWidth(style.Percent(100)), style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 				ui.Text(func() string {
 					group := category.Get()
 					locale := s.currentLocale()
@@ -123,31 +82,17 @@ func (s *State) browserCatalogToolbar(layout func() catalogMeasure) {
 						title = galleryText(locale, "shellComponents")
 					}
 					return title
-				}).Style(style.FontSize(28), style.FontWeight(600))
+				}).Style(uitheme.TextRoleStyle(uitheme.TextHeading))
 				ui.Text(func() string {
 					s.currentFilter()
 					return galleryText(s.currentLocale(), "exampleCount", map[string]any{"count": s.cachedCatalogProjection().total})
-				}).Style(style.FontSize(12), paintutil.TertiaryText(tok))
+				}).Style(paintutil.SecondaryCaption(tok))
 			})
-			ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-				size := ui.Current().Size()
-				ui.Show(func() bool { return size.Get().Width < browserNarrowWidth }, func() { s.browserPaletteButton() })
-				title := browserLabel("shellCategory")
-				ui.Text(title).Style(paintutil.Caption(tok))
-				options := func() []string { return browserCategoryOptions(s.currentLocale()) }
-				label := ui.NewSignal("")
-				ui.Watch(func() string {
-					if i := stringIndex(browserCategoryIdentities, category.Get()); i >= 0 {
-						return options()[i]
-					}
-					return ""
-				}, func(v, _ string) { label.Set(v) })
-				ui.Select(label, options).Key("browser-category").Label(title).Style(style.Width(196)).OnChange(func() {
-					if i := stringIndex(options(), label.Peek()); i >= 0 {
-						group := browserCategoryIdentities[i]
-						s.navigateBrowser(-1, group, group != "" && !s.browserQueryIncludesTarget(group))
-					}
-				})
+			ui.Show(func() bool { return s.currentFilter() != (galleryFilter{}) }, func() {
+				button.Button(browserLabel("shellClear"), button.Options{
+					Icon:  icons.X,
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				}).Key("browser-toolbar-clear").OnClick(func() { s.navigateBrowser(-1, "", true) })
 			})
 		})
 	})

@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -78,12 +77,11 @@ func dividerVariant(index int) divider.Variant {
 }
 
 func renderDivider(index int, d *dividerDemo, preview bool) {
-	locale := ui.Current().Locale()
 	tokens := theme.TokensOf()
 	body := paintutil.BodySize(tokens)
 	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(640), style.MinWidth(0), style.Gap(16)).Children(func() {
 		activity := func(text string) ui.Element {
-			return ui.Text(dividerCopy(locale, text)).Style(body, style.TextColor(style.Palette.Text), style.LineHeight(1.6))
+			return ui.Text(liveText(dividerCopy, text)).Style(body, style.TextColor(style.Palette.Text), style.LineHeight(1.6))
 		}
 		if index >= 4 {
 			activity("EventBefore")
@@ -92,7 +90,7 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 				divider.Divider(dividerEventOptions(d, index == 5, divider.Alignment(raw), open))
 			})
 			if index == 4 {
-				summary := ui.Text(dividerCopy(locale, "Summary")).Style(body, style.TextColor(style.Palette.TextMuted), style.LineHeight(1.7))
+				summary := ui.Text(liveText(dividerCopy, "Summary")).Style(body, style.TextColor(style.Palette.TextMuted), style.LineHeight(1.7))
 				if preview {
 					summary.Hidden(inverted(d.Expanded))
 				} else {
@@ -121,12 +119,12 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 			}
 			ui.DynamicOn(align.Get, func(raw int) {
 				divider.Divider(divider.Options{Align: divider.Alignment(raw), Content: func() {
-					show, hide := dividerCopy(locale, "ShowEarlier"), dividerCopy(locale, "HideEarlier")
+					show, hide := liveText(dividerCopy, "ShowEarlier"), liveText(dividerCopy, "HideEarlier")
 					label := func() string {
 						if d.Expanded.Get() {
-							return hide
+							return hide()
 						}
-						return show
+						return show()
 					}
 					o := button.Options{
 						Icon: func() *ui.SVG {
@@ -147,7 +145,7 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 			if !preview {
 				ui.DynamicOn(align.Get, func(raw int) {
 					divider.Divider(divider.Options{Align: divider.Alignment(raw), Content: func() {
-						tag.Tag(dividerCopy(locale, "Unread"), tag.Options{
+						tag.Tag(liveText(dividerCopy, "Unread"), tag.Options{
 							Tone: func() tag.Tone { return tag.Brand },
 							Size: tag.Micro,
 							Pill: true,
@@ -161,7 +159,7 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 		}
 		activity("Previous")
 		ui.DynamicOn(align.Get, func(raw int) {
-			divider.Divider(divider.Options{Variant: dividerVariant(index), Align: divider.Alignment(raw), Text: prop.Str(dividerCopy(locale, "Today"))})
+			divider.Divider(divider.Options{Variant: dividerVariant(index), Align: divider.Alignment(raw), Text: liveText(dividerCopy, "Today")})
 		})
 		activity("Latest")
 	})
@@ -178,10 +176,13 @@ func (s *State) dividerSections(index int) documentDetail {
 			},
 			Settings: func() {
 				c := ui.Current()
-				segmented.Segmented(d.Align, []segmented.SegmentOption{
-					{ID: "start", Label: dividerCopy(c.Locale(), "Start")},
-					{ID: "center", Label: dividerCopy(c.Locale(), "Center")},
-					{ID: "end", Label: dividerCopy(c.Locale(), "End")},
+				segmented.Segmented(d.Align, func() []segmented.SegmentOption {
+					locale := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "start", Label: dividerCopy(locale, "Start")},
+						{ID: "center", Label: dividerCopy(locale, "Center")},
+						{ID: "end", Label: dividerCopy(locale, "End")},
+					}
 				}, segmented.Options{Label: func() string { return dividerCopy(c.Locale(), "Alignment") }, Size: button.Small}).Style(style.AlignSelf(style.Start))
 			},
 		}},

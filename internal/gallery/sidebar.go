@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
@@ -350,7 +349,6 @@ func (d *sidebarForm) localize(index int, language string) {
 
 func renderSidebarForm(index int, d *sidebarForm, compact bool) {
 	c := ui.Current()
-	d.localize(index, c.Locale())
 	d.syncIcons(index)
 	o := sidebar.Options{
 		TreeGuides:       index >= 6,
@@ -371,7 +369,7 @@ func renderSidebarForm(index int, d *sidebarForm, compact bool) {
 			o.ContentPadding = [4]float32{16, 14, 16, 14}
 		}
 	}
-	o.Label = prop.Str(sidebarFormLabel(index, c.Locale()))
+	o.Label = func() string { return sidebarFormLabel(index, c.Locale()) }
 	o.OnSelect = func(id string) { d.selectNode(id); d.changed.Notify() }
 	tokens := theme.TokensOf()
 	if index == 5 {
@@ -380,12 +378,12 @@ func renderSidebarForm(index int, d *sidebarForm, compact bool) {
 			o.Header = func() {
 				ui.Row().Style(style.Width(style.Fill), style.Padding(12, 16), style.Gap(8), style.Align(style.Center), style.BorderColor(style.Palette.Border.Alpha(.45)), style.BorderWidth(0, 0, 1, 0)).Children(func() {
 					ui.Icon(icons.Layers()).Style(style.Width(15), style.Height(15), style.NoShrink(true), paintutil.SecondaryText(tokens)).AccessHidden(true)
-					ui.Text(navCopy(c.Locale(), "WorkspaceTitle")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(style.Palette.Text))
+					ui.Text(liveText(navCopy, "WorkspaceTitle")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(style.Palette.Text))
 				})
 			}
 			o.Footer = func() {
 				ui.Row().Style(style.Width(style.Fill), style.Padding(10, 16), style.Align(style.Center), style.Justify(style.SpaceBetween), style.BorderColor(style.Palette.Border.Alpha(.45)), style.BorderWidth(1, 0, 0, 0)).Children(func() {
-					ui.Text(navCopy(c.Locale(), "ScrollSummary")).Style(paintutil.CaptionSize(tokens), style.TextColor(style.Palette.TextMuted))
+					ui.Text(liveText(navCopy, "ScrollSummary")).Style(paintutil.CaptionSize(tokens), style.TextColor(style.Palette.TextMuted))
 					ui.Text("v0.8").Style(style.FontSize(11.5), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
 				})
 			}
@@ -408,6 +406,7 @@ func renderSidebarForm(index int, d *sidebarForm, compact bool) {
 	o.SelectedID = func() string { d.changed.Get(); return d.Selected }
 	pane := styleSidebarPane(sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 		d.changed.Get()
+		d.localize(index, c.Locale())
 		if index == 4 {
 			setSidebarNodeIconColor(d.Nodes, "trash", tokens.Get().Status.Danger.Mark)
 		}

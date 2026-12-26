@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/meter"
 )
@@ -208,29 +207,30 @@ func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
 			return usageMeterUnknownReservedHeight(tok.Get())
 		}))
 	}
-	locale := c.Locale()
 	root.Children(func() {
 		switch {
 		case index >= 13:
-			renderReadingComparison(index, d, locale)
+			ui.DynamicOn(c.Locale, func(locale string) {
+				renderReadingComparison(index, d, locale)
+			})
 		case index >= 7:
 			renderCapacityReading(index, d, root.Size(), availW)
 		case index == 6:
 			meter.ContextUsage(func() meter.ContextSnapshot {
-				return usageContext(d, locale)
+				return usageContext(d, c.Locale())
 			}, d.Expanded).Style(style.FontFeatures("tnum"))
 		default:
 			var curSpec usageDemoSpec
 			optionsVer := memoVersion(func() bool {
-				curSpec = usageOptions(index, d, locale)
+				curSpec = usageOptions(index, d, c.Locale())
 				return true
 			})
 			options := func() usageDemoSpec { optionsVer.Get(); return curSpec }
 			optionsVer.Peek()
 			spec := curSpec
 			opts := meter.UsageMeterOptions{
-				Label:   prop.Str(spec.Label),
-				Unit:    prop.Str(spec.Unit),
+				Label:   func() string { return options().Label },
+				Unit:    func() string { return options().Unit },
 				Unknown: func() bool { return options().Unknown },
 				Compact: spec.Compact,
 			}
@@ -263,10 +263,10 @@ func (s *State) usageMeterDetail(index int) documentDetail {
 				case index == 5:
 					checkbox.Checkbox(d.Known, checkbox.Options{Label: func() string { return usageCopy(c.Locale(), "Known") }})
 				case index == 6:
-					button.ToggleButton(d.Added, usageCopy(c.Locale(), "SwitchSnapshot"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start))
+					button.ToggleButton(d.Added, liveText(usageCopy, "SwitchSnapshot"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start))
 					checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return usageCopy(c.Locale(), "UnknownContext") }})
 				case capacityReadingBaseKind(index) == 7:
-					button.Button(usageCopy(c.Locale(), "NextReading"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start)).OnClick(func() {
+					button.Button(liveText(usageCopy, "NextReading"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start)).OnClick(func() {
 						d.Step.Set((d.Step.Peek() + 1) % 3)
 					})
 				default:

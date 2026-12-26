@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -104,7 +105,7 @@ func TestFloatingPanelWrappedNameFeedback(t *testing.T) {
 		tt := newGalleryTester(t, func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(width), style.Font("monospace")).Children(func() {
-				renderCompactField("name", label, "", name, invalidName, required, false, func() { invalidName.Set(true) })
+				renderCompactField("name", prop.Str(label), "", name, invalidName, prop.Str(required), false, func() { invalidName.Set(true) })
 				ui.Text(next)
 			})
 		}, 960, 720)
