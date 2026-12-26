@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/metertrack"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -24,9 +25,8 @@ func comparisonBar(value, scale func() float64, o CapacityBarOptions) ui.Element
 	if o.Size != CapacityBarCompact {
 		geom = metercore.CapacityBarGeometry{Track: 12, Lane: 24, Mark: metercore.MarkHeight(12)}
 	}
-	var curReading comparisonReading
-	var hasReading bool
-	readingVer := readers.VersionMemo(func() bool {
+	var reading comparisonReading
+	version := readers.VersionMemo(func() bool {
 		v, high := value(), scale()
 		ratio, known := metercore.CapacityRatio(v, high, prop.ReadBool(o.Unknown))
 		r := comparisonReading{share: float32(metercore.Clamp01(ratio)), color: readColorOrZero(o.Color)}
@@ -36,12 +36,7 @@ func comparisonBar(value, scale func() float64, o CapacityBarOptions) ui.Element
 		if o.Reference != nil {
 			r.reference.share, r.reference.ok = metercore.ReferenceRatio(o.Reference(), high)
 		}
-		if !hasReading || r != curReading {
-			curReading = r
-			hasReading = true
-			return true
-		}
-		return false
+		return updateReading(&reading, r)
 	})
 	label := ui.NewMemo(func() string {
 		v := value()
@@ -50,23 +45,29 @@ func comparisonBar(value, scale func() float64, o CapacityBarOptions) ui.Element
 	})
 	root := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(geom.Lane)).
 		Role(ui.RoleImage).Label(label.Get).Tooltip(label.Get)
+	rtl := mount.WatchRTL(ui.Current(), root)
+	var painter comparisonPainter
 	return root.Children(func() {
 		canvas := ui.Box().Style(paintutil.CanvasStyle).IgnoreInput(true).AccessHidden(true)
 		tokens := paintutil.ObserveThemeOn(canvas, func(p *ui.Painter, area ui.Rect, tok *theme.Tokens) {
-			readingVer.Peek()
-			paintComparison(p, area, geom, curReading, tok)
+			version.Peek()
+			painter.paint(p, area, geom, reading, tok, rtl.Peek())
 		})
 		paintutil.RepaintOn(func() any {
-			readingVer.Get()
 			return struct {
-				comparisonReading
-				stamp uint64
-			}{curReading, paintutil.TokenStamp(tokens.Get())}
+				version, stamp uint64
+				rtl            bool
+			}{version.Get(), paintutil.TokenStamp(tokens.Get()), rtl.Get()}
 		}, canvas)
 	})
 }
 
-func paintComparison(p *ui.Painter, area ui.Rect, geom metercore.CapacityBarGeometry, r comparisonReading, tok *theme.Tokens) {
+type comparisonPainter struct {
+	lines [][2][2]float32
+	path  ui.Path
+}
+
+func (h *comparisonPainter) paint(p *ui.Painter, area ui.Rect, geom metercore.CapacityBarGeometry, r comparisonReading, tok *theme.Tokens, rtl bool) {
 	if area.W <= 0 || !paintutil.VisibleOverlap(area, p.Visible()) {
 		return
 	}
@@ -77,32 +78,40 @@ func paintComparison(p *ui.Painter, area ui.Rect, geom metercore.CapacityBarGeom
 		x := area.X + area.W*float32(i)/intervals
 		p.Line(x, rail.Y-2, x, rail.Y+rail.H+2, theme.BorderWidthBase, guide)
 	}
+	ink := metertrack.Ink(p, tok, r.color, s.Color{})
 	fill, hatch := tok.Accent.Blue.Text, tok.Accent.Blue.Mark
-	if ink := paintutil.PainterColor(p, tok, r.color); ink.IsSet() && ink != s.Transparent {
+	if ink.IsSet() {
 		fill, hatch = ink, ink
 	}
 	observed := rail
 	observed.W *= r.share
+	if rtl {
+		observed.X += rail.W - observed.W
+	}
 	if observed.W > 0 {
 		p.Fill(observed, fill, tok.Radius.Micro)
 	}
 	if f := r.forecast; f.ok {
 		extra := rail
-		extra.X += observed.W
 		extra.W = rail.W*float32(f.share) - observed.W
+		if rtl {
+			extra.X = observed.X - extra.W
+		} else {
+			extra.X += observed.W
+		}
 		if f.exceeded {
-			metertrack.CapacityReference(p, rail, f.share, rail.H, tok.Surface.Canvas, tok.Text.Primary)
+			metertrack.CapacityReference(p, rail, physicalShare(f.share, rtl), rail.H, tok.Surface.Canvas, tok.Text.Primary)
 		} else if extra.W > 0 && paintutil.VisibleOverlap(extra, p.Visible()) {
 			p.Fill(extra, projectionTint(tok, hatch, tok.Surface.Canvas), tok.Radius.Micro)
-			var lines [128][2][2]float32
-			var path ui.Path
-			for _, line := range metertrack.ClippedHatchLines(lines[:0], extra, p.Visible(), 8) {
+			h.lines = metertrack.ClippedHatchLines(h.lines, extra, p.Visible(), 8)
+			path := h.path.Reset()
+			for _, line := range h.lines {
 				path.MoveTo(line[0][0], line[0][1]).LineTo(line[1][0], line[1][1])
 			}
-			p.StrokePath(&path, 1.5, hatch)
+			p.StrokePath(path, 1.5, hatch)
 		}
 	}
 	if ref := r.reference; ref.ok {
-		metertrack.CapacityReference(p, rail, ref.share, geom.Mark, tok.Surface.Canvas, tok.Text.Primary)
+		metertrack.CapacityReference(p, rail, physicalShare(ref.share, rtl), geom.Mark, tok.Surface.Canvas, tok.Text.Primary)
 	}
 }

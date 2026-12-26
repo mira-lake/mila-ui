@@ -540,7 +540,6 @@ func TestViewportStateReplacementRetiresOldCountdown(t *testing.T) {
 		})
 		h.Frame()
 
-		a.DismissAll()
 		stateSig.Set(&b)
 		h.Frame()
 		if closedA != 1 || h.HasText("Old notice") || h.HasText("Old action") {

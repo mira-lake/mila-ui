@@ -28,6 +28,7 @@ type Data struct {
 }
 
 type Config struct {
+	UsagePalette       bool // Resolve raw UsageMeter overrides and defaults at paint time.
 	Height             float32
 	Gap                float32
 	WatchWidth         bool
@@ -493,7 +494,12 @@ func Mount(
 						return
 					}
 					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-					col := paintutil.PainterColor(p, tok, e.color)
+					var col s.Color
+					if cfg.UsagePalette {
+						col = UsageInk{Raw: e.color, Kind: e.item.Key.Kind, Slot: e.item.ColorSlot}.resolve(p, tok)
+					} else {
+						col = paintutil.PainterColor(p, tok, e.color)
+					}
 					surf := paintutil.PainterColor(p, tok, tok.Surface.Subtle)
 					if e.item.Key.Kind == metercore.ItemReserve {
 						UsageReservePaint(p, uiBox, col, surf, 0)

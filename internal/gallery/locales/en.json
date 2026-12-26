@@ -3519,7 +3519,7 @@
   "composerConversationHistory7Response": "Record both timings and keep the retry breakdown in the notes. Repeat the run once at the same traffic level before changing the default. That gives us a comparison to return to if the distribution shifts again.",
   "composerConversationHistory8Request": "What should I watch on the next run?",
   "composerConversationHistory8Response": "Watch p95 on the next run.",
-  "composerConversationQueue": "{summary} = {turns, plural, one {# turn} other {# turns}} ({messages, plural, one {# message} other {# messages}}) queued · In elapsed time, m means minutes.",
+  "composerConversationQueue": "{summary} = {turns, plural, one {# turn} other {# turns}} ({messages, plural, one {# message} other {# messages}}) queued.",
   "composerConversationQueuedFallback": "{count, plural, one {# message} other {# messages}} waiting in the conversation.",
   "composerConversationResponse": "Compare the retry intervals on either side of the spike. Check whether requests spent most of their time waiting for the fourth attempt.",
   "composerConversationRunNext": "Run next turn",

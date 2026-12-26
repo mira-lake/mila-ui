@@ -27,39 +27,34 @@ func namePanel(panel ui.Element, title, desc prop.Text) {
 }
 
 type ownerDisabledReader struct {
-	owner     ui.Element
-	effDis    ui.Reader[bool]
-	syncProbe ui.Element
+	owner       ui.Element
+	gate        *overlay.AvailabilityGate
+	syncProbe   ui.Element
+	requireView bool
 }
 
-func observeOwner(owner ui.Element) (ui.Reader[*theme.Tokens], ownerDisabledReader) {
-	return paintutil.ObserveTheme(owner), ownerDisabledReader{
+func observeOwner(owner ui.Element) (ui.Reader[*theme.Tokens], *ownerDisabledReader) {
+	return paintutil.ObserveTheme(owner), &ownerDisabledReader{
 		owner:     owner,
-		effDis:    paintutil.EffectiveDisabled(owner),
+		gate:      overlay.TrackAvailability(owner, nil, nil),
 		syncProbe: paintutil.DisabledProbe(owner),
 	}
 }
 
-// Get reports whether the surface owner is currently disabled.
-func (r ownerDisabledReader) Get() bool {
-	if !r.owner.Valid() {
-		return true
-	}
-	if r.effDis != nil && r.effDis.Get() {
-		return true
-	}
-	return paintutil.DisabledNow(r.owner, r.syncProbe)
+func (r *ownerDisabledReader) blocked(a overlay.Availability) bool {
+	return !r.owner.Valid() || a.Disabled || paintutil.DisabledNow(r.owner, r.syncProbe) ||
+		r.requireView && !a.InView && !a.BeforeLayout
+}
+
+// Get reports whether the surface owner is currently unavailable.
+func (r *ownerDisabledReader) Get() bool {
+	return r.blocked(r.gate.Get())
 }
 
 // Peek reports whether the surface owner is currently disabled without subscribing.
-func (r ownerDisabledReader) Peek() bool {
-	if !r.owner.Valid() {
-		return true
-	}
-	if r.effDis != nil && r.effDis.Peek() {
-		return true
-	}
-	return paintutil.DisabledNow(r.owner, r.syncProbe)
+func (r *ownerDisabledReader) Peek() bool {
+	a := r.gate.Peek()
+	return r.blocked(a) || r.requireView && (a.Unpainted || a.BeforeLayout)
 }
 
 // PanelHeaderOptions supplies optional content and actions for PanelHeader.
@@ -100,22 +95,24 @@ func PanelHeader(o PanelHeaderOptions) ui.Element {
 	row.Style(paintutil.BorderBase(tokens))
 
 	row.Children(func() {
-		show := ui.NewSignal(false)
-		fullTitleLabel := func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "panelFullTitle", map[string]any{"title": prop.ReadText(o.Title)})
-		}
-		titleBtn := button.Button(fullTitleLabel, button.Options{
-			Style: button.Style{Variant: button.Quiet, Size: button.Small},
-			Content: func() {
-				mount.Text(o.Title, s.SingleLine(true), s.MinWidth(0), s.FontWeight(s.Semibold))
-			},
-		}).Style(s.Grow(1), s.MinWidth(0), s.Height(32), s.Padding(0), s.Justify(s.Start)).
-			HasPopup(ui.PopupDialog).Expanded(show)
-		bindAction(titleBtn, func() { show.Set(!show.Peek()) })
-		PopoverWith(titleBtn, show, PopoverOptions{Role: ui.RoleDialog, Label: o.Title}, func() {
-			mount.Text(o.Title).Selectable()
-		})
+		ui.Show(func() bool { return prop.ReadText(o.Title) != "" }, func() {
+			show := ui.NewSignal(false)
+			fullTitleLabel := func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "panelFullTitle", map[string]any{"title": prop.ReadText(o.Title)})
+			}
+			titleBtn := button.Button(fullTitleLabel, button.Options{
+				Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				Content: func() {
+					mount.Text(o.Title, s.SingleLine(true), s.MinWidth(0), s.FontWeight(s.Semibold))
+				},
+			}).Style(s.Grow(1), s.MinWidth(0), s.Height(32), s.Padding(0), s.Justify(s.Start)).
+				HasPopup(ui.PopupDialog).Expanded(show)
+			bindAction(titleBtn, func() { show.Set(!show.Peek()) })
+			PopoverWith(titleBtn, show, PopoverOptions{Role: ui.RoleDialog, Label: o.Title}, func() {
+				mount.Text(o.Title).Selectable()
+			})
 
+		}, func() { ui.Spacer() })
 		mount.OptionalText(o.Status, paintutil.SecondaryCaption(tokens), s.SingleLine(true), s.MaxWidth(90))
 
 		if o.Actions != nil {
@@ -179,6 +176,23 @@ type Options struct {
 	OnDismiss func()
 }
 
+// Suspend the layer during capture so the same input cannot reach a child
+// after its owner becomes unavailable. Keep the host's open intent intact.
+func guardInput(layer ui.Element, blocked *ui.Signal[bool], unavailable func() bool) {
+	c := ui.Current()
+	// Presence observes this signal and rechecks the current owner on release.
+	release := func() { blocked.Set(false) }
+	mount.ObserveInput(layer, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputKeyDown, ui.InputKeyUp, ui.InputPointerDown, ui.InputPointerUp:
+			if unavailable() {
+				blocked.Set(true)
+				c.Post(release)
+			}
+		}
+	})
+}
+
 func ownedDialog(
 	owner ui.Element,
 	open *ui.Signal[bool],
@@ -192,11 +206,9 @@ func ownedDialog(
 	tokens, ownerDis := observeOwner(owner)
 	dirReader := mount.WatchDirection(c, owner)
 
-	alive := mount.Alive()
 	disabledAtInput := ui.NewSignal(false).OwnedWrite()
 	available := func() bool {
-		dis := ownerDis.Get()
-		return !dis && !disabledAtInput.Get()
+		return !disabledAtInput.Get() && !ownerDis.Get()
 	}
 
 	presence := overlay.NewPresence(open, available, onDismiss)
@@ -205,24 +217,7 @@ func ownedDialog(
 	}
 
 	ui.DialogBase(presence.Signal(), func(back, panel ui.Element) {
-		disabledAtInput.Set(false)
-		mount.ObserveInput(back, func(ev ui.InputEvent) {
-			switch ev.Kind {
-			case ui.InputKeyDown, ui.InputKeyUp, ui.InputPointerDown, ui.InputPointerUp:
-				if ownerDis.Peek() {
-					disabledAtInput.Set(true)
-					c.Post(func() {
-						if !*alive {
-							return
-						}
-						disabledAtInput.Set(false)
-						if open.Peek() && !ownerDis.Peek() {
-							presence.Set(true)
-						}
-					})
-				}
-			}
-		})
+		guardInput(back, disabledAtInput, func() bool { return ownerDis.Peek() })
 		mount.MirrorDirection(back, dirReader)
 		build(back, panel, tokens, dirReader, requestDismiss)
 	})
@@ -293,11 +288,22 @@ func Surface(open *ui.Signal[bool], o Options, header, body, footer func(), scro
 			o.Configure(panel)
 		}
 
+		// Budget the fixed regions first so short windows retain reachable actions.
+		height := func() float32 {
+			h := winSize.Get().Height
+			if o.Drawer || prop.ReadBool(o.Expanded) {
+				return max(0, h-2)
+			}
+			return max(0, min(h-24, 620)-2)
+		}
 		if header != nil {
-			header()
+			ui.ScrollView().Style(s.NoShrink(true), s.MaxHeight(func() float32 {
+				limit, _, _ := modalHeightBudget(height(), 0, body != nil, footer != nil)
+				return limit
+			})).Children(header)
 		}
 		bodyScroll := ui.ScrollView().
-			Style(s.Grow(1), s.MinHeight(0), s.Padding(20), s.Gap(theme.SpaceControl))
+			Style(s.Grow(1), s.MinHeight(0), s.Dynamic(func() s.Attr { return s.Padding(min(20, max(0, (height()-128)/2)), 20) }), s.Gap(theme.SpaceControl))
 		if scroll != nil {
 			bodyScroll.TrackScroll(scroll)
 		}
@@ -305,10 +311,12 @@ func Surface(open *ui.Signal[bool], o Options, header, body, footer func(), scro
 			bodyScroll.Children(body)
 		}
 		if footer != nil {
-			ui.Column().
-				Style(
-					s.NoShrink(true),
-					s.Padding(12, 20),
+			ui.ScrollView().
+				Style(s.NoShrink(true), s.MaxHeight(func() float32 {
+					_, limit, _ := modalHeightBudget(height(), 0, body != nil, true)
+					return limit
+				}),
+					s.Dynamic(func() s.Attr { return s.Padding(min(12, max(0, (height()-112)/2)), 20) }),
 					s.BorderWidth(1, 0, 0, 0),
 					paintutil.BorderBase(tokens),
 				).

@@ -129,6 +129,7 @@ func (local *viewer) paintGutter(input ui.Element) {
 		local.fillerStripes = nil
 		local.wordHighlights = nil
 		local.annHeights = nil
+		local.annHeightsGen = 0
 	})
 	readers.WatchUint64(func() uint64 {
 		ob := local.observed.Get()
@@ -240,10 +241,7 @@ func (local *viewer) paintGutter(input ui.Element) {
 			themeTrackW = face.ScrollbarStyle.TrackWidth
 		}
 		trackW := diffviewercore.TrackWidth(s.NoScrollbars, s.FitContent, themeTrackW)
-		pane := diffviewercore.ComputePaneLayout(
-			r.X, r.W, gutterW, charW, s.SplitPercent, face.Space(10), trackW,
-			unified, classicIndicators,
-		)
+		pane := local.splitPaneLayout(r.X, r.W, gutterW, charW, s.SplitPercent, themeTrackW, unified)
 		lh := codechrome.LineHeight(font, s.LineHeight, p.Scale())
 		lineTop := stateLineTop(s)
 
@@ -279,6 +277,8 @@ func (local *viewer) paintGutter(input ui.Element) {
 					LocalTop:          localTop,
 					LocalBottom:       localBottom,
 					ScrollY:           scrollY,
+					OldScrollX:        s.ScrollX(editor.DiffOld),
+					NewScrollX:        s.ScrollX(editor.DiffNew),
 					LineHeight:        lh,
 					GutterW:           gutterW,
 					CharW:             charW,
@@ -328,19 +328,23 @@ func (local *viewer) paintGutter(input ui.Element) {
 		sel, hasSel := s.SelectedLines()
 		var annHeights map[diffviewercore.AnnotationKey]float64
 		if s.Wrap && len(s.Annotations) > 0 {
-			if local.annHeights == nil {
-				local.annHeights = make(map[diffviewercore.AnnotationKey]float64, len(s.Annotations))
-			} else {
-				clear(local.annHeights)
-			}
-			for _, a := range s.Annotations {
-				if a.Height > 0 {
-					local.annHeights[diffviewercore.AnnotationKey{Side: toCoreSide(a.Side), Line: a.Line}] += float64(a.Height)
+			if local.annHeightsGen != local.cfgGen || local.annHeights == nil {
+				if local.annHeights == nil {
+					local.annHeights = make(map[diffviewercore.AnnotationKey]float64, len(s.Annotations))
+				} else {
+					clear(local.annHeights)
 				}
+				for _, a := range s.Annotations {
+					if isValidAnnotationHeight(a.Height) {
+						local.annHeights[diffviewercore.AnnotationKey{Side: toCoreSide(a.Side), Line: a.Line}] += float64(a.Height)
+					}
+				}
+				local.annHeightsGen = local.cfgGen
 			}
 			annHeights = local.annHeights
-		} else if len(local.annHeights) > 0 {
+		} else if local.annHeightsGen != 0 {
 			clear(local.annHeights)
+			local.annHeightsGen = 0
 		}
 
 		local.gutterBands = diffviewercore.ProjectGutterBands(

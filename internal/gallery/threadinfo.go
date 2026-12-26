@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -31,6 +32,7 @@ type threadInfoModel struct {
 	requested   *ui.Signal[string]
 	Now         time.Time
 	CurrentID   string
+	ticks       int
 	// OpenSession reports navigation to the host; it never stands in for a reader.
 	OpenSession func(string)
 }
@@ -63,18 +65,24 @@ func (d *threadInfoModel) overview(fit bool) {
 		locale string
 		extras bool
 	}
+	updateDurations := func(data *threadpanel.OverviewData) {
+		for i, item := range threadInfoCollaborators {
+			data.Collaborators[i].Duration = item.elapsed(d.ticks)
+		}
+	}
 	ui.Watch(func() overviewKey {
 		return overviewKey{locale(), d.Extras.Get()}
 	}, func(k, _ overviewKey) {
 		data := threadInfoOverviewData(k.locale, d.Now, k.extras)
 		data.CurrentCollaboratorID = d.CurrentID
+		updateDurations(&data)
 		if dataSig == nil {
 			dataSig = ui.NewSignal(&data)
 		} else {
 			dataSig.Set(&data)
 		}
 	})
-	threadpanel.Overview(&d.OverviewState, dataSig, threadpanel.OverviewOptions{
+	panel := threadpanel.Overview(&d.OverviewState, dataSig, threadpanel.OverviewOptions{
 		FitViewport: fit,
 		OnOpenSession: func(id string) {
 			d.requested.Set(id)
@@ -83,6 +91,13 @@ func (d *threadInfoModel) overview(fit bool) {
 			}
 		},
 	}).Key("thread-overview")
+	bindElapsedClock(panel, nil, nil, func(steps int) {
+		d.ticks += steps
+		next := *dataSig.Peek()
+		next.Collaborators = slices.Clone(next.Collaborators)
+		updateDurations(&next)
+		dataSig.Set(&next)
+	})
 }
 
 func renderThreadInfo(d *threadInfoModel, height float32) ui.Element {

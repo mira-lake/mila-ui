@@ -1,6 +1,8 @@
 package gallery
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -19,6 +21,7 @@ type toolCallThinkingDemo struct {
 	initialized bool
 	globalView  *ui.Signal[string]
 	simReady    *ui.Signal[bool]
+	elapsed     *ui.Signal[int]
 	expPending  *ui.Signal[bool]
 	expRead     *ui.Signal[bool]
 	expReady    *ui.Signal[bool]
@@ -39,6 +42,7 @@ func (d *toolCallThinkingDemo) init() {
 	d.initialized = true
 	d.globalView = ui.NewSignal("translated")
 	d.simReady = ui.NewSignal(false)
+	d.elapsed = ui.NewSignal(18)
 	d.expPending = ui.NewSignal(false)
 	d.expRead = ui.NewSignal(false)
 	d.expReady = ui.NewSignal(true)
@@ -88,7 +92,14 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 	const sampleEditDiff = "@@ -108,2 +108,2 @@\n-layout.mountElapsed(o.Elapsed, env.tokens)\n metadata.mount(&alive)\n+layout.mountElapsed(o.Elapsed, env.tokens)"
 	editStats := &toolcall.DiffStats{Added: 18, Deleted: 4}
 
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(760), style.Gap(theme.SpaceGroup)).Children(func() {
+	stage := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(760), style.Gap(theme.SpaceGroup))
+	bindElapsedClock(stage, func() int {
+		if d.simReady.Get() {
+			return 0
+		}
+		return 1
+	}, nil, func(steps int) { d.elapsed.Set(d.elapsed.Peek() + steps) })
+	stage.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
 			segmented.Segmented(d.globalView, func() []segmented.SegmentOption {
 				locale := c.Locale()
@@ -115,6 +126,9 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 					Size:    button.Small,
 				},
 			}).Key("thinking-sim-toggle").OnClick(func() {
+				if d.simReady.Peek() {
+					d.elapsed.Set(18)
+				}
 				d.simReady.Set(!d.simReady.Peek())
 			})
 		})
@@ -134,7 +148,7 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 						}
 						return galleryText(locale, "thinkingDemoStatusWaiting")
 					},
-					Elapsed:          prop.Str("18.0s"),
+					Elapsed:          func() string { return toolCallElapsed(time.Duration(d.elapsed.Get()) * time.Second) },
 					Busy:             func() bool { return !d.simReady.Get() },
 					Succeeded:        func() bool { return d.simReady.Get() },
 					TranslationReady: func() bool { return d.simReady.Get() },
