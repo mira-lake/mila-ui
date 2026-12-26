@@ -10,7 +10,8 @@ import (
 
 // menuGlyph keeps the sharp stroke above a small, decorative halo. Only the
 // highlighted native row mounts the blurred copy in light and dark. No
-// animation schedules frames.
+// animation schedules frames. icon must be static or deduplicated with
+// memoIcon, because it is read directly by the halo and both glyph nodes.
 func menuGlyph(
 	icon ui.Reader[*ui.SVG],
 	size float32,

@@ -130,12 +130,14 @@ func renderMenuInlineCheckbox(
 	disabled ui.Reader[bool],
 	reduced ui.Reader[bool],
 ) {
-	stateReader := readers.MemoFunc(func() ui.CheckState {
+	// checked is already deduplicated by the caller, and CheckboxBox memoizes
+	// the derived state itself.
+	stateReader := readers.Func[ui.CheckState](func() ui.CheckState {
 		if readers.Flag(checked) {
 			return ui.CheckOn
 		}
 		return ui.CheckOff
-	}, func(a, b ui.CheckState) bool { return a == b })
+	})
 	choiceface.CheckboxBox(item, choiceface.CheckboxBoxOptions{
 		Size:               16,
 		RadiusFunc:         func() float32 { return tokens.Get().Radius.Small },
