@@ -23,6 +23,15 @@ type barMark struct {
 	corners                            chartcore.BarCornerMask
 }
 
+type barMarkGeom struct {
+	x, y                         chartcore.Span
+	horizontal, hairline, target bool
+}
+
+func (v barMark) geom() barMarkGeom {
+	return barMarkGeom{x: v.x, y: v.y, horizontal: v.horizontal, hairline: v.hairline, target: v.target}
+}
+
 // barHitMark stores the per-category hit-testable subset of a non-target,
 // non-zero bar mark so hover hit-testing resolves by category index in O(series).
 type barHitMark struct {
@@ -32,26 +41,119 @@ type barHitMark struct {
 	hairline bool
 }
 
+type barHitItem struct {
+	index int
+	mark  barHitMark
+}
+
 type barMarks struct {
-	keys    []string
-	byKey   map[string]barMark
-	byCat   [][]barHitMark
-	tops    []chartcore.BarFootprint
-	started time.Time
+	keys       []string
+	items      []barMark
+	byKey      map[string]int
+	byCat      [][]barHitMark
+	hitFlat    []barHitMark
+	hitScratch []barHitItem
+	catCounts  []int
+	catOffsets []int
+	seriesInk  []style.Color
+	tops       []chartcore.BarFootprint
+	started    time.Time
+	lastCount  int
+}
+
+func (m *barMarks) release() {
+	m.keys = nil
+	m.items = nil
+	m.byKey = nil
+	m.byCat = nil
+	m.hitFlat = nil
+	m.hitScratch = nil
+	m.catCounts = nil
+	m.catOffsets = nil
+	m.seriesInk = nil
+	m.tops = nil
+	m.lastCount = 0
+}
+
+const barInitialMarkCap = 64
+
+func (m *barMarks) resetFor(numPoints, expectedMarks, prevCount int) {
+	demand := max(prevCount, m.lastCount)
+	if demand == 0 {
+		demand = min(expectedMarks, barInitialMarkCap)
+	} else {
+		demand = min(demand, expectedMarks)
+	}
+	if numPoints == 0 || expectedMarks == 0 || (cap(m.keys) > 512 && demand < cap(m.keys)/4) {
+		m.release()
+	} else {
+		clear(m.keys)
+		m.keys = m.keys[:0]
+		clear(m.items)
+		m.items = m.items[:0]
+		clear(m.byKey)
+		m.hitScratch = m.hitScratch[:0]
+		if cap(m.catCounts) > 512 && numPoints < cap(m.catCounts)/4 {
+			m.catCounts = nil
+			m.catOffsets = nil
+			m.byCat = nil
+		}
+	}
+	if m.keys == nil && demand > 0 {
+		m.keys = make([]string, 0, demand)
+		m.items = make([]barMark, 0, demand)
+		m.hitScratch = make([]barHitItem, 0, demand)
+	}
+	if m.byKey == nil {
+		m.byKey = make(map[string]int, max(8, demand))
+	}
+	m.catCounts = chartcore.ResizeSlice(m.catCounts, numPoints)
+	clear(m.catCounts)
+	m.catOffsets = chartcore.ResizeSlice(m.catOffsets, numPoints)
+	m.byCat = chartcore.ResizeSlice(m.byCat, numPoints)
+	clear(m.byCat)
+	m.tops = nil
+	m.started = time.Time{}
 }
 
 func (m *barMarks) add(key string, v barMark) {
 	v.x, v.y = chartcore.ProjectBarMarkSpans(v.category, v.numeric, v.horizontal)
 	v.fromX, v.fromY = v.x, v.y
+	idx := len(m.items)
 	m.keys = append(m.keys, key)
-	m.byKey[key] = v
-	if !v.zero && !v.target && v.index >= 0 && v.index < len(m.byCat) {
-		m.byCat[v.index] = append(m.byCat[v.index], barHitMark{
-			series:   v.series,
-			category: v.category,
-			numeric:  v.numeric,
-			hairline: v.hairline,
+	m.items = append(m.items, v)
+	m.byKey[key] = idx
+	if !v.zero && !v.target && v.index >= 0 && v.index < len(m.catCounts) {
+		lo, hi := min(v.numeric.Lo, v.numeric.Hi), max(v.numeric.Lo, v.numeric.Hi)
+		m.catCounts[v.index]++
+		m.hitScratch = append(m.hitScratch, barHitItem{
+			index: v.index,
+			mark: barHitMark{
+				series:   v.series,
+				category: v.category,
+				numeric:  chartcore.Span{Lo: lo, Hi: hi},
+				hairline: v.hairline,
+			},
 		})
+	}
+}
+
+func (m *barMarks) finalizeHits() {
+	total := len(m.hitScratch)
+	m.hitFlat = chartcore.ResizeSlice(m.hitFlat, total)
+	if total == 0 {
+		return
+	}
+	offset := 0
+	for i, c := range m.catCounts {
+		m.catOffsets[i] = offset
+		m.byCat[i] = m.hitFlat[offset : offset+c]
+		offset += c
+	}
+	for _, item := range m.hitScratch {
+		pos := m.catOffsets[item.index]
+		m.hitFlat[pos] = item.mark
+		m.catOffsets[item.index] = pos + 1
 	}
 }
 
@@ -78,7 +180,7 @@ func (m *barMarks) hitSeries(catIdx int, x, y, w, h float32, horizontal bool, se
 	return ""
 }
 
-func (state *BarChartState) makeMarks(d *barModel, o BarChartOptions, format func(float64) string, segLayout *chartcore.BarSegmentedLayout) *barMarks {
+func (state *BarChartState) makeMarksInto(result *barMarks, d *barModel, o BarChartOptions, format func(float64) string, segLayout *chartcore.BarSegmentedLayout, prevCount int) *barMarks {
 	s := &state.core.Trend
 	g, value, band := d.geometry, d.value, state.core.Categories.Band
 	points, seriesList, visible := s.Points(), s.Series(), s.VisibleCount()
@@ -90,11 +192,11 @@ func (state *BarChartState) makeMarks(d *barModel, o BarChartOptions, format fun
 	}
 	state.syncBarCacheRevision()
 	useCachedLabels := o.FormatValue == nil
-	zeroOutside := value.At(0) < 0 || value.At(0) > 1
-	result := &barMarks{
-		byKey: make(map[string]barMark),
-		byCat: make([][]barHitMark, len(points)),
+	expectedMarks := len(points)*visible + len(state.core.Targets)
+	if segmentedStacked {
+		expectedMarks += len(points)
 	}
+	result.resetFor(len(points), expectedMarks, prevCount)
 	trackFootprints := !o.Horizontal
 	if trackFootprints {
 		result.tops = state.core.ResetBarTops()
@@ -115,11 +217,20 @@ func (state *BarChartState) makeMarks(d *barModel, o BarChartOptions, format fun
 				}
 				numeric = sc.Spans[k]
 				if trackFootprints {
-					barTops[i].YHi = max(barTops[i].YHi, numeric.Hi)
+					barTops[i].YHi = max(barTops[i].YHi, max(numeric.Lo, numeric.Hi))
 				}
 			} else {
 				lo, hi := g.Low[k][i], g.High[k][i]
 				if !kernelbase.IsFinite64(lo) || !kernelbase.IsFinite64(hi) {
+					continue
+				}
+				segLo, segHi := min(lo, hi), max(lo, hi)
+				if series.Values[i] == 0 && hi == lo {
+					if lo < value.Lo || lo > value.Hi {
+						continue
+					}
+					isZeroHairline = true
+				} else if segHi <= value.Lo || segLo >= value.Hi {
 					continue
 				}
 				numeric = value.Span(lo, hi)
@@ -127,12 +238,8 @@ func (state *BarChartState) makeMarks(d *barModel, o BarChartOptions, format fun
 				numeric.Lo = kernelbase.Clamp01(numeric.Lo)
 				numeric.Hi = kernelbase.Clamp01(numeric.Hi)
 				if trackFootprints {
-					barTops[i].YHi = max(barTops[i].YHi, numeric.Hi)
+					barTops[i].YHi = max(barTops[i].YHi, max(numeric.Lo, numeric.Hi))
 				}
-				if series.Values[i] == 0 && zeroOutside {
-					continue
-				}
-				isZeroHairline = hi == lo && series.Values[i] == 0
 			}
 			category := band.Band(i)
 			if o.Mode == BarGrouped && visible > 1 {
@@ -170,19 +277,21 @@ func (state *BarChartState) makeMarks(d *barModel, o BarChartOptions, format fun
 			}
 		}
 	}
+	result.finalizeHits()
+	result.lastCount = len(result.items)
 	return result
 }
 
-func (v barMark) placement() style.Attr {
-	base := chart.RectStyle(uiSpan(v.x), uiSpan(v.y))
-	if !v.target && !v.hairline {
+func (g barMarkGeom) placement() style.Attr {
+	base := chart.RectStyle(uiSpan(g.x), uiSpan(g.y))
+	if !g.target && !g.hairline {
 		return base
 	}
 	size := float32(1)
-	if v.target {
+	if g.target {
 		size = 2
 	}
-	if v.horizontal {
+	if g.horizontal {
 		return style.Of(base, style.Width(size), style.Margin(0, 0, 0, -size/2))
 	}
 	return style.Of(base, style.Height(size), style.Margin(-size/2, 0, 0, 0))
@@ -205,18 +314,28 @@ func (v barMark) at(q float32) (chartcore.Span, chartcore.Span) {
 func (m *barMarks) transition(old *barMarks, now time.Time) {
 	m.started = now
 	q := old.progress(now)
-	for key, v := range m.byKey {
-		if prev, ok := old.byKey[key]; ok {
-			v.fromX, v.fromY = prev.at(q)
-			m.byKey[key] = v
+	for i, key := range m.keys {
+		if prevIdx, ok := old.byKey[key]; ok {
+			v := &m.items[i]
+			v.fromX, v.fromY = old.items[prevIdx].at(q)
 		}
 	}
 }
 
 func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartState, o BarChartOptions, highlight string, selected int, t *theme.Tokens) {
 	s := &state.core.Trend
-	for _, key := range m.keys {
-		v := m.byKey[key]
+	seriesList := s.Series()
+	m.seriesInk = chartcore.ResizeSlice(m.seriesInk, len(seriesList))
+	for k := range seriesList {
+		m.seriesInk[k] = paintutil.Color(p.Theme(), seriesColorAt(s, state.seriesColors, t, k))
+	}
+	hasNegColor := o.NegativeColor != (style.Color{})
+	var negInk style.Color
+	if hasNegColor {
+		negInk = paintutil.Color(p.Theme(), o.NegativeColor)
+	}
+	for i := range m.items {
+		v := m.items[i]
 		x, y := v.at(q)
 		box := ui.Rect{X: chart.X(r, min(x.Lo, x.Hi)), Y: chart.Y(r, max(y.Lo, y.Hi)), W: r.W * (max(x.Lo, x.Hi) - min(x.Lo, x.Hi)), H: r.H * (max(y.Lo, y.Hi) - min(y.Lo, y.Hi))}
 		if v.target || v.hairline {
@@ -253,8 +372,11 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 		}
 		color := t.Chart.Grid
 		if !v.zero {
-			ser := s.Series()[v.series]
-			color = paintutil.Color(p.Theme(), barSeriesColor(s, state.seriesColors, *t, v.series, ser.Values[v.index], o.NegativeColor))
+			ser := seriesList[v.series]
+			color = m.seriesInk[v.series]
+			if hasNegColor && ser.Values[v.index] < 0 {
+				color = negInk
+			}
 			if highlight != "" && highlight != ser.ID {
 				color = color.Mix(t.Surface.Canvas, .78)
 			}

@@ -66,7 +66,7 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 	}
 
 	unavailable := func() bool {
-		return state == nil || readItem().Image == nil
+		return state == nil || !hasValidImage(readItem().Image)
 	}
 
 	btn := ui.ButtonBase()
@@ -110,7 +110,7 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 	}
 	// Clear initItem references after initial binding when item is dynamic so
 	// replaced bitmaps and trigger pages can be collected while mounted.
-	initHasImage := initItem.Image != nil
+	initHasImage := hasValidImage(initItem.Image)
 	initItem = Item{}
 
 	btn.Label(func() string {
@@ -186,7 +186,7 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 			it := readItem()
 			trig := resolveTrigger(it.Trigger)
 			return state.core.IsThumbnailLifted(
-				state.item.Image != nil,
+				state.hasLiveImage(),
 				state.item.Trigger == trig,
 				toCoreOrigin(it.Origin),
 			)
@@ -218,7 +218,7 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 
 	btn.Children(func() {
 		if itemDyn {
-			ui.Show(func() bool { return readItem().Image != nil }, mountImage, mountUnavailable)
+			ui.Show(func() bool { return hasValidImage(readItem().Image) }, mountImage, mountUnavailable)
 		} else if initHasImage {
 			mountImage()
 		} else {
@@ -264,7 +264,7 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 		return alive && !winHidden.Peek() && !effDis.Peek()
 	}, func() {
 		openItem := readers.UntrackValue(readItem)
-		if state == nil || openItem.Image == nil {
+		if state == nil || !hasValidImage(openItem.Image) {
 			return
 		}
 		openItem.Trigger = readBoundTrigger()

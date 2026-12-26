@@ -182,11 +182,17 @@ func TestCollectionViewDisabledBlocksFloatingSelectionBarAndEmptyAction(t *testi
 		t.Fatalf("CheckedLeafCount = %d, want 1", st.CheckedLeafCount())
 	}
 
-	// Disabling Tree.Disabled blocks both floating bulk actions and Clear selection.
+	// Disabling CollectionView blocks both floating bulk actions and Clear selection.
 	disabled.Set(true)
 	h.Frame()
-	_ = h.Click("Restore")
-	_ = h.Click("取消选择")
+	restoreBtn := h.MustAccessByRole(ui.RoleButton, "Restore")
+	clearBtn := h.MustAccessByRole(ui.RoleButton, "清除选择")
+	if !restoreBtn.Disabled || !clearBtn.Disabled {
+		t.Fatalf("disabled CollectionView left floating controls enabled: restore=%v clear=%v",
+			restoreBtn.Disabled, clearBtn.Disabled)
+	}
+	h.ClickAt(restoreBtn.Bounds.Center())
+	h.ClickAt(clearBtn.Bounds.Center())
 	h.Frame()
 	if bulkCalls != 0 {
 		t.Fatalf("disabled CollectionView fired floating bulk action (%d)", bulkCalls)
@@ -199,8 +205,14 @@ func TestCollectionViewDisabledBlocksFloatingSelectionBarAndEmptyAction(t *testi
 	disabled.Set(false)
 	ancestorDisabled.Set(true)
 	h.Frame()
-	_ = h.Click("Restore")
-	_ = h.Click("取消选择")
+	restoreBtn = h.MustAccessByRole(ui.RoleButton, "Restore")
+	clearBtn = h.MustAccessByRole(ui.RoleButton, "清除选择")
+	if !restoreBtn.Disabled || !clearBtn.Disabled {
+		t.Fatalf("ancestor-disabled CollectionView left floating controls enabled: restore=%v clear=%v",
+			restoreBtn.Disabled, clearBtn.Disabled)
+	}
+	h.ClickAt(restoreBtn.Bounds.Center())
+	h.ClickAt(clearBtn.Bounds.Center())
 	h.Frame()
 	if bulkCalls != 0 || st.CheckedLeafCount() != 1 {
 		t.Fatalf("ancestor-disabled CollectionView allowed floating action or clear: calls=%d checked=%d", bulkCalls, st.CheckedLeafCount())
@@ -214,4 +226,238 @@ func TestCollectionViewDisabledBlocksFloatingSelectionBarAndEmptyAction(t *testi
 	if emptyCalls != 0 {
 		t.Fatalf("disabled CollectionView fired OnEmptyAction (%d)", emptyCalls)
 	}
+}
+
+func TestCollectionViewCloseBlocksBulkActionsAndPreservesReadOnlyQueries(t *testing.T) {
+	for _, withFrame := range []bool{true, false} {
+		name := "after_frame"
+		if !withFrame {
+			name = "zero_frame"
+		}
+		t.Run(name, func(t *testing.T) {
+			rows := []treetable.TreeTableRow{
+				{
+					ID:    "proj-a",
+					Label: "Project A",
+					Children: []treetable.TreeTableRow{
+						{ID: "leaf-1", Label: "Session 1", Children: []treetable.TreeTableRow{}},
+					},
+				},
+			}
+			st, err := treetable.NewTreeTableState(rows)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			st.ExpandLoaded()
+
+			batchMode := ui.NewSignal(true)
+			bulkCalls := 0
+			h := testkit.New(t, func() {
+				treetable.CollectionView(st, []ui.TableColumn{
+					{ID: "name", Title: "Name"},
+				}, func(id string, _ int) {
+					ui.Text(id).Style(s.SingleLine(true))
+				}, treetable.CollectionOptions{
+					Title:          prop.Str("Archived"),
+					BatchMode:      batchMode,
+					TotalLeaves:    func() int { return 1 },
+					BulkNoun:       prop.Str("item"),
+					BulkNounPlural: prop.Str("items"),
+					BulkActions: func() []selectionbar.Action {
+						return []selectionbar.Action{
+							{ID: "restore", Label: "Restore", Icon: icons.RotateCcw(), OnClick: func() { bulkCalls++ }},
+						}
+					},
+					Tree: treetable.Options{Label: prop.Str("Archived")},
+				})
+			}, testkit.WithSize(900, 500), testkit.WithReduceMotion(true))
+
+			if err := h.Click("选择 Session 1"); err != nil {
+				t.Fatalf("select leaf: %v", err)
+			}
+			h.Frame()
+			restoreBtn := h.MustAccessByRole(ui.RoleButton, "Restore")
+			if restoreBtn.Disabled {
+				t.Fatal("Restore button should be enabled before Close")
+			}
+
+			st.Close()
+			if withFrame {
+				h.Frame()
+				if btn, ok := h.AccessByRole(ui.RoleButton, "Restore"); ok && !btn.Disabled {
+					t.Fatal("Restore button remained visible and enabled after Close + Frame")
+				}
+			}
+			h.ClickAt(restoreBtn.Bounds.Center())
+			h.Frame()
+			if bulkCalls != 0 {
+				t.Fatalf("bulk action executed %d time(s) after State.Close()", bulkCalls)
+			}
+			// Read-only selection queries must remain intact after Close.
+			if st.CheckedLeafCount() != 1 {
+				t.Fatalf("CheckedLeafCount after Close = %d, want 1", st.CheckedLeafCount())
+			}
+			if got := st.CheckedLeafIDs(); len(got) != 1 || got[0] != "leaf-1" {
+				t.Fatalf("CheckedLeafIDs after Close = %v, want [leaf-1]", got)
+			}
+		})
+	}
+}
+
+func TestCollectionViewBatchExitClearNotificationAndFocusReturn(t *testing.T) {
+	makeState := func(t *testing.T) *treetable.State {
+		t.Helper()
+		st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+			{
+				ID:    "proj-a",
+				Label: "Project A",
+				Children: []treetable.TreeTableRow{
+					{ID: "leaf-1", Label: "Session 1", Children: []treetable.TreeTableRow{}},
+					{ID: "leaf-2", Label: "Session 2", Children: []treetable.TreeTableRow{}},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(st.Close)
+		st.ExpandLoaded()
+		return st
+	}
+
+	t.Run("external_batch_mode_exit_clears_checks", func(t *testing.T) {
+		st := makeState(t)
+		batchMode := ui.NewSignal(true)
+		selChanges := 0
+		h := testkit.New(t, func() {
+			treetable.CollectionView(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.CollectionOptions{
+				Title:     prop.Str("Archived"),
+				BatchMode: batchMode,
+				Tree: treetable.Options{
+					Label:             prop.Str("Archived"),
+					OnSelectionChange: func() { selChanges++ },
+				},
+			})
+		}, testkit.WithSize(900, 500), testkit.WithReduceMotion(true))
+
+		if err := h.Click("选择 Session 1"); err != nil {
+			t.Fatalf("select leaf: %v", err)
+		}
+		h.Frame()
+		if st.CheckedLeafCount() != 1 || selChanges != 1 {
+			t.Fatalf("precondition failed: checked=%d selChanges=%d", st.CheckedLeafCount(), selChanges)
+		}
+
+		// Programmatic BatchMode.Set(false) clears checked rows without firing user OnSelectionChange.
+		batchMode.Set(false)
+		h.Frame()
+		if st.CheckedLeafCount() != 0 || st.AllCheckState() != ui.CheckOff {
+			t.Fatalf("BatchMode.Set(false) retained checked rows: count=%d all=%v", st.CheckedLeafCount(), st.AllCheckState())
+		}
+		if selChanges != 1 {
+			t.Fatalf("programmatic BatchMode.Set(false) fired OnSelectionChange: got %d, want 1", selChanges)
+		}
+	})
+
+	t.Run("done_button_notifies_selection_change_once", func(t *testing.T) {
+		st := makeState(t)
+		batchMode := ui.NewSignal(true)
+		selChanges := 0
+		h := testkit.New(t, func() {
+			treetable.CollectionView(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.CollectionOptions{
+				Title:     prop.Str("Archived"),
+				BatchMode: batchMode,
+				Tree: treetable.Options{
+					Label:             prop.Str("Archived"),
+					OnSelectionChange: func() { selChanges++ },
+				},
+			})
+		}, testkit.WithSize(900, 500), testkit.WithReduceMotion(true))
+
+		if err := h.Click("选择 Session 1"); err != nil {
+			t.Fatalf("select leaf: %v", err)
+		}
+		h.Frame()
+		selChanges = 0
+
+		if err := h.Click("完成"); err != nil {
+			t.Fatalf("click Done: %v", err)
+		}
+		h.Frame()
+		if batchMode.Peek() || st.CheckedLeafCount() != 0 {
+			t.Fatalf("Done did not exit and clear: batch=%v checked=%d", batchMode.Peek(), st.CheckedLeafCount())
+		}
+		if selChanges != 1 {
+			t.Fatalf("Done OnSelectionChange count = %d, want 1", selChanges)
+		}
+
+		// Exiting batch mode when nothing is checked must not fire a spurious notification.
+		batchMode.Set(true)
+		h.Frame()
+		if err := h.Click("完成"); err != nil {
+			t.Fatalf("click Done with empty selection: %v", err)
+		}
+		h.Frame()
+		if selChanges != 1 {
+			t.Fatalf("Done with zero checks fired OnSelectionChange: got %d, want 1", selChanges)
+		}
+	})
+
+	t.Run("floating_clear_notifies_and_returns_focus_to_rows", func(t *testing.T) {
+		st := makeState(t)
+		batchMode := ui.NewSignal(true)
+		selChanges := 0
+		h := testkit.New(t, func() {
+			treetable.CollectionView(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.CollectionOptions{
+				Title:          prop.Str("Archived"),
+				BatchMode:      batchMode,
+				TotalLeaves:    func() int { return 2 },
+				BulkNoun:       prop.Str("item"),
+				BulkNounPlural: prop.Str("items"),
+				BulkActions: func() []selectionbar.Action {
+					return []selectionbar.Action{
+						{ID: "restore", Label: "Restore", Icon: icons.RotateCcw(), OnClick: func() {}},
+					}
+				},
+				Tree: treetable.Options{
+					Label:             prop.Str("Archived"),
+					ExpandMode:        treetable.ExpandOnChevronOrDoubleClick,
+					OnSelectionChange: func() { selChanges++ },
+				},
+			})
+		}, testkit.WithSize(900, 500), testkit.WithReduceMotion(true))
+
+		// Set current row cursor on Session 1, then check it.
+		clickTreeRow(t, h.Tester, "Session 1")
+		if st.CurrentID() != "leaf-1" {
+			t.Fatalf("expected cursor on leaf-1, got %q", st.CurrentID())
+		}
+		if err := h.Click("选择 Session 1"); err != nil {
+			t.Fatalf("select leaf: %v", err)
+		}
+		h.Frame()
+		selChanges = 0
+
+		// Focus the floating selection bar's Clear button and activate via keyboard.
+		if err := h.Focus("清除选择"); err != nil {
+			t.Fatalf("focus clear button: %v", err)
+		}
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
+
+		if st.CheckedLeafCount() != 0 {
+			t.Fatalf("Clear did not reset checks: count=%d", st.CheckedLeafCount())
+		}
+		if selChanges != 1 {
+			t.Fatalf("floating Clear OnSelectionChange count = %d, want 1", selChanges)
+		}
+
+		// Focus must return directly to the native row list so Down moves the cursor.
+		h.Key(0, ui.KeyDown)
+		h.Frame()
+		if got := st.CurrentID(); got != "leaf-2" {
+			t.Fatalf("Down after floating bar keyboard clear left cursor at %q, want leaf-2", got)
+		}
+	})
 }

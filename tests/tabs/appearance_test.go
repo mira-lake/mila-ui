@@ -281,3 +281,51 @@ func TestTabsDeckDividerFollowsDisabledState(t *testing.T) {
 	}
 	assertNoIdleFrames(t, h)
 }
+
+func TestTabsDeckUnselectedPointerBordersAcrossAppearances(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
+				selected := ui.NewSignal("first")
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+						tabs.Tabs(selected, []tabs.Item{
+							{ID: "first", Label: "Overview"},
+							{ID: "second", Label: "History"},
+						}, tabs.Options{Variant: tabs.Deck})
+					})
+				}, testkit.WithSize(320, 140), testkit.WithMode(mode), testkit.WithHighContrast(hc), testkit.WithReduceMotion(true))
+
+				tok := h.Tokens().Peek()
+				second := h.MustAccessByRole(ui.RoleTab, "History").Bounds
+				midX := int(second.X + second.W/2)
+				topY := int(second.Y)
+				center := pt(second.X+second.W/2, second.Y+second.H/2)
+
+				wantHoverEdge := tok.Surface.Hover
+				wantPressEdge := tok.Action.GhostBorderPressed
+				if mode == theme.AppearanceBlack {
+					if hc {
+						wantHoverEdge = tok.Action.GhostBorderHover
+						wantPressEdge = tok.Action.GhostBorderPressed
+					} else {
+						wantHoverEdge = tok.Surface.Hover
+						wantPressEdge = tok.Surface.Pressed
+					}
+				} else if hc {
+					wantHoverEdge = tok.Action.GhostBorderHover
+				}
+
+				h.MoveTo(center)
+				if got, want := h.Image().RGBAAt(midX, topY), tabPixel(wantHoverEdge); got != want {
+					t.Errorf("hover top edge = %v, want %v", got, want)
+				}
+				h.Press(center, 0)
+				if got, want := h.Image().RGBAAt(midX, topY), tabPixel(wantPressEdge); got != want {
+					t.Errorf("pressed top edge = %v, want %v", got, want)
+				}
+				h.Release(pt(4, 4))
+			})
+		}
+	}
+}

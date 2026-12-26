@@ -91,8 +91,9 @@ func (s *SparklineState) EnsureReady() {
 }
 
 // Replace atomically validates and copies points, preserving inspection by ID.
-func (s *SparklineState) Replace(points []SparklinePoint) (bool, error) {
-	if s.revision != 0 && SameSparklinePoints(s.points, points) {
+// When forceChange is true, the caller has already checked snapshot equality.
+func (s *SparklineState) Replace(points []SparklinePoint, forceChange bool) (bool, error) {
+	if !forceChange && s.revision != 0 && SameSparklinePoints(s.points, points) {
 		return false, nil
 	}
 	var ids map[string]struct{}
@@ -405,10 +406,21 @@ func ProjectSparklineBars(dst []SparklineBarMark, m *SparklineMotionState, r, pl
 		if math.IsNaN(raw) || math.IsNaN(float64(pt.Y)) {
 			continue
 		}
-		// An interval wholly below or above an explicit window has no mark.
-		// The displayed zero anchor is already clamped to that window's edge.
-		if (m.Lo > 0 && pt.Base <= 0 && pt.Y <= 0) || (m.Hi < 0 && pt.Base >= 1 && pt.Y >= 1) {
-			continue
+		// An interval wholly outside or only tangent to an explicit window has
+		// no mark. True zero stays visible whenever zero lies inside [Lo, Hi].
+		if raw == 0 {
+			if (dq >= 1 && (m.Lo > 0 || m.Hi < 0)) ||
+				(m.Lo > 0 && pt.Base <= 0 && pt.Y <= 0) ||
+				(m.Hi < 0 && pt.Base >= 1 && pt.Y >= 1) {
+				continue
+			}
+		} else {
+			barLo, barHi := min(0.0, raw), max(0.0, raw)
+			targetVisible := barHi > m.Lo && barLo < m.Hi
+			if (dq >= 1 && !targetVisible) ||
+				(!targetVisible && (max(pt.Base, pt.Y) <= 0 || min(pt.Base, pt.Y) >= 1)) {
+				continue
+			}
 		}
 
 		bFrac := kernelbase.Clamp01(pt.Base)

@@ -173,7 +173,7 @@ func FuzzSparklineAndReadout(f *testing.F) {
 			{ID: "p2", Value: v2},
 			{ID: "p3", Value: v3},
 		}
-		if _, err := st.Replace(pts); err == nil {
+		if _, err := st.Replace(pts, false); err == nil {
 			kind := SparklineKind(kindRaw % 2)
 			curve := SparklineCurveToCore(SparklineCurve(curveRaw % 3))
 			m := NewSparklineMotionState()
@@ -398,7 +398,7 @@ func FuzzTrendMotionAndSparklineMorph(f *testing.F) {
 			{ID: "p1", Label: "P1", Value: va1},
 			{ID: "p2", Label: "P2", Value: va2},
 		}
-		if _, err := sp.Replace(pts1); err != nil {
+		if _, err := sp.Replace(pts1, false); err != nil {
 			t.Fatalf("SparklineState.Replace(pts1) unexpected error: %v", err)
 		}
 		sxs1, sy1, base1, _ := sm.Geom.Compute(&sp, kind1, includeZero, Range{}, false)
@@ -420,7 +420,7 @@ func FuzzTrendMotionAndSparklineMorph(f *testing.F) {
 				{ID: "p4", Label: "P4", Value: va0},
 			}
 		}
-		if _, err := sp.Replace(pts2); err != nil {
+		if _, err := sp.Replace(pts2, false); err != nil {
 			t.Fatalf("SparklineState.Replace(pts2) unexpected error: %v", err)
 		}
 		sxs2, sy2, base2, _ := sm.Geom.Compute(&sp, kind2, includeZero, Range{}, false)

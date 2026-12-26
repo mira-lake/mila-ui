@@ -18,23 +18,39 @@ type FontKey struct {
 type AxisMeasureKey struct {
 	Owner      any
 	LabelRev   uint64
+	GeomRev    uint64
 	Font       FontKey
 	Horizontal bool
 }
 
+const (
+	maxAxisLabelCacheEntries = 1024
+	eagerTrendXMeasureLimit  = 16
+)
+
 // AxisFitState retains measured tick widths and thinned tick slices across frames
 // so resize and hover passes avoid redundant text measurement.
 type AxisFitState struct {
-	PlotW        float32
-	WinW         float32
-	PlotHoriz    bool
-	MeasureKey   AxisMeasureKey
-	NumericTicks []Tick
-	Widths       []float32
-	MaxW         float32
-	FittedW      float32
-	Fitted       []Tick
-	FittedGen    uint64
+	MeasureKey      AxisMeasureKey
+	NumericTicks    []Tick
+	Widths          []float32
+	MaxW            float32
+	FittedW         float32
+	Fitted          []Tick
+	FittedGen       uint64
+	fittedRegular   bool
+	trendPointCount int
+
+	labelFont  FontKey
+	labelCache map[string]float32
+
+	vertFont   FontKey
+	vertLineH  float32
+	vertKey    AxisMeasureKey
+	vertH      float32
+	vertCount  int
+	vertFitted []Tick
+	vertGen    uint64
 }
 
 // Reset discards cached label measurements and fitted ticks.
@@ -46,6 +62,37 @@ func (f *AxisFitState) Reset() {
 	f.FittedW = -1
 	f.Fitted = nil
 	f.FittedGen++
+	f.fittedRegular = false
+	f.trendPointCount = 0
+	f.labelCache = nil
+	f.vertKey = AxisMeasureKey{}
+	f.vertH = -1
+	f.vertCount = 0
+	f.vertFitted = nil
+	f.vertGen++
+}
+
+func (f *AxisFitState) measureLabel(font FontKey, label string, measure func(string) float32) float32 {
+	if f.labelFont != font {
+		if len(f.labelCache) > 0 {
+			clear(f.labelCache)
+		}
+		f.labelFont = font
+	}
+	if w, ok := f.labelCache[label]; ok {
+		return w
+	}
+	var w float32
+	if measure != nil {
+		w = measure(label)
+	}
+	if f.labelCache == nil {
+		f.labelCache = make(map[string]float32, 32)
+	} else if len(f.labelCache) >= maxAxisLabelCacheEntries {
+		clear(f.labelCache)
+	}
+	f.labelCache[label] = w
+	return w
 }
 
 // NeedsCategoriesMeasure reports whether FitCategories would call measure for key and tickCount.
@@ -58,15 +105,48 @@ func (f *AxisFitState) NeedsNumericBottomMeasure(key AxisMeasureKey, ticks []Tic
 	return len(ticks) > 1 && (f.MeasureKey != key || !ticksEqualExact(f.NumericTicks, ticks) || len(f.Widths) != len(ticks))
 }
 
-// NeedsTrendXMeasure reports whether FitTrendX would call measure for key and pointCount.
-func (f *AxisFitState) NeedsTrendXMeasure(key AxisMeasureKey, pointCount int) bool {
-	return pointCount > 1 && (f.MeasureKey != key || len(f.Widths) != pointCount)
+// NeedsTrendXFit reports whether FitTrendX needs to recompute ticks for key, pointCount, regular, and plotW.
+func (f *AxisFitState) NeedsTrendXFit(key AxisMeasureKey, pointCount int, regular bool, plotW float32) bool {
+	return pointCount > 1 && (f.MeasureKey != key || f.trendPointCount != pointCount || f.fittedRegular != regular || f.FittedW != plotW || f.Fitted == nil)
 }
 
 // FitCategories measures category ticks on key changes and returns the thinned
 // tick slice fitting plotW along with the immutable width snapshot.
 func (f *AxisFitState) FitCategories(key AxisMeasureKey, ticks []Tick, plotW float32, measure func(string) float32) ([]Tick, []float32) {
 	return f.fitTickAxis(key, ticks, plotW, measure, false)
+}
+
+// FitVerticalCategories thins vertical category ticks for horizontal bar charts
+// using the cached single-line label height so labels never overlap vertically.
+func (f *AxisFitState) FitVerticalCategories(key AxisMeasureKey, ticks []Tick, plotH float32, measureLineH func() float32) ([]Tick, uint64) {
+	if len(ticks) <= 1 {
+		if f.vertKey != key || !SameTickSlice(f.vertFitted, ticks) || f.vertH != plotH {
+			f.vertGen++
+		}
+		f.vertKey, f.vertH, f.vertCount, f.vertFitted = key, plotH, len(ticks), ticks
+		return ticks, f.vertGen
+	}
+	if f.vertFont != key.Font || f.vertLineH <= 0 {
+		var h float32
+		if measureLineH != nil {
+			h = measureLineH()
+		}
+		if !kernelbase.PosFinite32(h) {
+			h = max(key.Font.Size*1.2, 12)
+		}
+		f.vertFont = key.Font
+		f.vertLineH = h
+		f.vertH = -1
+	}
+	if f.vertKey == key && f.vertCount == len(ticks) && f.vertH == plotH && f.vertFitted != nil {
+		return f.vertFitted, f.vertGen
+	}
+	f.vertKey = key
+	f.vertCount = len(ticks)
+	f.vertH = plotH
+	f.vertFitted = SelectVerticalCategoryTicks(ticks, f.vertLineH, plotH)
+	f.vertGen++
+	return f.vertFitted, f.vertGen
 }
 
 // FitNumericBottom measures horizontal numeric value ticks and thins them to fit plotW.
@@ -92,10 +172,7 @@ func (f *AxisFitState) fitTickAxis(key AxisMeasureKey, ticks []Tick, plotW float
 		widths := make([]float32, len(ticks))
 		maxW := float32(0)
 		for i, tick := range ticks {
-			var w float32
-			if measure != nil {
-				w = measure(tick.Label)
-			}
+			w := f.measureLabel(key.Font, tick.Label, measure)
 			widths[i] = w
 			maxW = max(maxW, w)
 		}
@@ -120,44 +197,93 @@ func (f *AxisFitState) fitTickAxis(key AxisMeasureKey, ticks []Tick, plotW float
 
 // FitTrendX measures trend point labels and chooses non-overlapping bottom-axis ticks.
 func (f *AxisFitState) FitTrendX(key AxisMeasureKey, points []TrendPoint, xs []float32, regular bool, plotW float32, measure func(string) float32) ([]Tick, []float32, float32) {
-	if len(points) == 0 {
+	n := len(points)
+	if n == 0 {
 		f.Reset()
 		return nil, nil, 0
 	}
-	if len(points) == 1 {
+	if n == 1 {
 		out := []Tick{{At: xs[0], Label: points[0].Label}}
 		if f.MeasureKey != key || !SameTickSlice(f.Fitted, out) || f.FittedW != plotW {
 			f.FittedGen++
 		}
 		f.MeasureKey, f.NumericTicks, f.Widths, f.MaxW, f.FittedW, f.Fitted = key, nil, nil, 0, plotW, out
+		f.fittedRegular, f.trendPointCount = regular, 1
 		return out, nil, 0
 	}
-	if f.NeedsTrendXMeasure(key, len(points)) {
-		// Allocate a fresh slice so any Draw callback from an earlier pass keeps
-		// its own immutable measurement snapshot.
-		widths := make([]float32, len(points))
-		maxW := float32(0)
-		for i, p := range points {
-			var w float32
-			if measure != nil {
-				w = measure(p.Label)
-			}
-			widths[i] = w
-			maxW = max(maxW, w)
-		}
-		f.MeasureKey = key
-		f.NumericTicks = nil
-		f.Widths = widths
-		f.MaxW = maxW
-		f.FittedW = -1
-	}
-	if f.FittedW == plotW && f.Fitted != nil {
+	if f.MeasureKey == key && f.trendPointCount == n && f.fittedRegular == regular && f.FittedW == plotW && f.Fitted != nil {
 		return f.Fitted, f.Widths, f.MaxW
 	}
-	f.Fitted = SelectTrendXTicks(points, xs, f.Widths, f.MaxW, regular, plotW)
+	if n <= eagerTrendXMeasureLimit {
+		if f.MeasureKey != key || len(f.Widths) != n {
+			// Allocate a fresh slice so any Draw callback from an earlier pass keeps
+			// its own immutable measurement snapshot.
+			widths := make([]float32, n)
+			maxW := float32(0)
+			for i, p := range points {
+				w := f.measureLabel(key.Font, p.Label, measure)
+				widths[i] = w
+				maxW = max(maxW, w)
+			}
+			f.MeasureKey = key
+			f.NumericTicks = nil
+			f.Widths = widths
+			f.MaxW = maxW
+			f.FittedW = -1
+		}
+		f.Fitted = SelectTrendXTicks(points, xs, f.Widths, f.MaxW, regular, plotW)
+		f.FittedW = plotW
+		f.fittedRegular = regular
+		f.trendPointCount = n
+		f.FittedGen++
+		return f.Fitted, f.Widths, f.MaxW
+	}
+	fitted, maxW := selectTrendXTicksLazy(points, xs, regular, plotW, func(label string) float32 {
+		return f.measureLabel(key.Font, label, measure)
+	})
+	f.MeasureKey = key
+	f.NumericTicks = nil
+	f.Widths = nil
+	f.MaxW = maxW
+	f.Fitted = fitted
 	f.FittedW = plotW
+	f.fittedRegular = regular
+	f.trendPointCount = n
 	f.FittedGen++
-	return f.Fitted, f.Widths, f.MaxW
+	return f.Fitted, nil, f.MaxW
+}
+
+// SelectVerticalCategoryTicks picks the smallest uniform stride across vertical
+// category ticks so no two retained single-line labels overlap within plotH.
+func SelectVerticalCategoryTicks(ticks []Tick, lineH, plotH float32) []Tick {
+	n := len(ticks)
+	if n <= 1 || !kernelbase.PosFinite32(plotH) || !kernelbase.PosFinite32(lineH) {
+		return ticks
+	}
+	const minGap = float32(2)
+	need := lineH + minGap
+	for step := 1; step < n; step++ {
+		fits := true
+		for i := step; i < n; i += step {
+			prev := i - step
+			dist := kernelbase.Abs32(ticks[i].At-ticks[prev].At) * plotH
+			if !(dist >= need) {
+				fits = false
+				break
+			}
+		}
+		if fits {
+			if step == 1 {
+				return ticks
+			}
+			out := make([]Tick, 0, (n+step-1)/step)
+			for i := 0; i < n; i += step {
+				out = append(out, ticks[i])
+			}
+			return out
+		}
+	}
+	return ticks[:1]
 }
 
 // SelectCategoryTicks picks the smallest uniform stride across ticks so no two
@@ -307,6 +433,142 @@ func SelectTrendXTicks(points []TrendPoint, xs []float32, widths []float32, maxW
 		out = append(out, Tick{At: xs[last], Label: points[last].Label})
 	}
 	return out
+}
+
+func selectTrendXTicksLazy(points []TrendPoint, xs []float32, regular bool, plotW float32, measure func(string) float32) ([]Tick, float32) {
+	n := len(points)
+	if n == 0 {
+		return nil, 0
+	}
+	if n == 1 || len(xs) < n {
+		if len(xs) == 0 {
+			return []Tick{{At: 0.5, Label: points[0].Label}}, 0
+		}
+		return []Tick{{At: xs[0], Label: points[0].Label}}, 0
+	}
+	if !kernelbase.PosFinite32(plotW) {
+		plotW = 600
+	}
+	const minGap = float32(6)
+	last := n - 1
+	spanPx := (xs[last] - xs[0]) * plotW
+	w0 := max(float32(0), measure(points[0].Label))
+	wLast := max(float32(0), measure(points[last].Label))
+	maxW := max(w0, wLast)
+	endNeed := (w0+wLast)/2 + minGap
+
+	if regular && n >= 3 {
+		if spanPx <= 0 || math.IsNaN(float64(spanPx)) {
+			return []Tick{{At: xs[0], Label: points[0].Label}}, maxW
+		}
+		unitPx := spanPx / float32(last)
+		densityStep := max(1, (last+7)/8)
+		baseStep := densityStep
+		for {
+			minPitch := max(maxW+minGap, 28)
+			ratio := float64(minPitch / unitPx)
+			var minStep int
+			if unitPx <= 0 || !kernelbase.IsFinite64(ratio) || ratio >= float64(last) {
+				minStep = last
+			} else {
+				minStep = max(1, int(math.Ceil(ratio)))
+			}
+			baseStep = max(baseStep, minStep)
+			if baseStep >= last {
+				if spanPx < endNeed {
+					return []Tick{{At: xs[0], Label: points[0].Label}}, maxW
+				}
+				return []Tick{
+					{At: xs[0], Label: points[0].Label},
+					{At: xs[last], Label: points[last].Label},
+				}, maxW
+			}
+			step := baseStep
+			maxSearch := min(last-1, baseStep+max(2, baseStep/2))
+			for d := baseStep; d <= maxSearch; d++ {
+				if last%d == 0 && last/d >= 3 {
+					step = d
+					break
+				}
+			}
+			// Measure only candidate ticks for this stride and verify pairwise clearance.
+			localMaxW := maxW
+			prevIdx := 0
+			prevW := w0
+			fits := true
+			for i := step; i < n; i += step {
+				wi := max(float32(0), measure(points[i].Label))
+				if wi > localMaxW {
+					localMaxW = wi
+				}
+				if (xs[i]-xs[prevIdx])*plotW < (prevW+wi)/2+minGap {
+					fits = false
+				}
+				prevIdx, prevW = i, wi
+			}
+			if localMaxW > maxW {
+				maxW = localMaxW
+				if !fits || max(maxW+minGap, 28) > float32(step)*unitPx {
+					continue
+				}
+			}
+			if !fits {
+				baseStep = step + 1
+				continue
+			}
+			out := make([]Tick, 0, last/step+1)
+			for i := 0; i < n; i += step {
+				out = append(out, Tick{At: xs[i], Label: points[i].Label})
+			}
+			return out, maxW
+		}
+	}
+
+	// Irregular X: skip indices below the geometric lower bound via binary search,
+	// measuring only candidate points that can potentially clear the previous and last tick.
+	out := []Tick{{At: xs[0], Label: points[0].Label}}
+	lastIdx := 0
+	lastW := w0
+	endFloorX := xs[last] - (wLast/2+minGap)/plotW
+	i := 1
+	for i < last {
+		minX := xs[lastIdx] + (lastW/2+minGap)/plotW
+		if xs[i] < minX {
+			// Binary search for the first index >= i with xs[j] >= minX.
+			lo, hi := i, last
+			for lo < hi {
+				mid := int(uint(lo+hi) >> 1)
+				if xs[mid] < minX {
+					lo = mid + 1
+				} else {
+					hi = mid
+				}
+			}
+			i = lo
+			if i >= last {
+				break
+			}
+		}
+		if xs[i] > endFloorX {
+			break
+		}
+		wi := max(float32(0), measure(points[i].Label))
+		if wi > maxW {
+			maxW = wi
+		}
+		needPrev := (lastW+wi)/2 + minGap
+		needEnd := (wi+wLast)/2 + minGap
+		if (xs[i]-xs[lastIdx])*plotW >= needPrev && (xs[last]-xs[i])*plotW >= needEnd {
+			out = append(out, Tick{At: xs[i], Label: points[i].Label})
+			lastIdx = i
+			lastW = wi
+		}
+		i++
+	}
+	if (xs[last]-xs[lastIdx])*plotW >= (lastW+wLast)/2+minGap {
+		out = append(out, Tick{At: xs[last], Label: points[last].Label})
+	}
+	return out, maxW
 }
 
 // SameTickSlice reports whether a and b have matching tick positions and labels.

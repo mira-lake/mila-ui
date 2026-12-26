@@ -6,8 +6,8 @@ import (
 	"unicode/utf8"
 )
 
-// shortASCIIQueryLimit caps the zero-allocation naive ASCII scan in ContainsFold
-// so longer repetitive queries fall back to linear stdlib matching.
+// containsASCIILower uses a direct scan through shortASCIIQueryLimit bytes,
+// stack-based KMP through 256 bytes, then standard library matching.
 const shortASCIIQueryLimit = 16
 
 // HighlightSpan describes one contiguous UTF-8 byte range [Start, End) within
@@ -43,13 +43,16 @@ func compileFoldRunes(s string) FoldQuery {
 	}
 	runes := make([]rune, 0, len(s))
 	for _, r := range s {
-		runes = append(runes, CanonicalFoldRune(r))
+		runes = append(runes, canonicalFoldRune(r))
 	}
-	if len(runes) == 0 {
-		return FoldQuery{}
-	}
-	if len(runes) == 1 {
-		return FoldQuery{runes: runes}
+	return FoldQuery{runes: runes, lps: prefixTable(runes)}
+}
+
+// prefixTable records the longest proper prefix that is also a suffix
+// at each position of the mapped pattern.
+func prefixTable(runes []rune) []int {
+	if len(runes) < 2 {
+		return nil
 	}
 	lps := make([]int, len(runes))
 	for i, length := 1, 0; i < len(runes); {
@@ -64,7 +67,7 @@ func compileFoldRunes(s string) FoldQuery {
 			i++
 		}
 	}
-	return FoldQuery{runes: runes, lps: lps}
+	return lps
 }
 
 // Empty reports whether q contains no searchable runes.
@@ -95,7 +98,7 @@ func (q FoldQuery) FeedRune(state int, r rune) (int, bool) {
 	if m == 0 {
 		return 0, true
 	}
-	fr := CanonicalFoldRune(r)
+	fr := canonicalFoldRune(r)
 	if m == 1 {
 		return 0, fr == q.runes[0]
 	}
@@ -126,7 +129,7 @@ func (q FoldQuery) FeedString(state int, s string) (int, bool) {
 	if m == 1 {
 		target := q.runes[0]
 		for _, r := range s {
-			if CanonicalFoldRune(r) == target {
+			if canonicalFoldRune(r) == target {
 				return 0, true
 			}
 		}
@@ -138,7 +141,7 @@ func (q FoldQuery) FeedString(state int, s string) (int, bool) {
 		state = 0
 	}
 	for _, r := range s {
-		fr := CanonicalFoldRune(r)
+		fr := canonicalFoldRune(r)
 		for state > 0 && fr != q.runes[state] {
 			state = q.lps[state-1]
 		}
@@ -152,11 +155,11 @@ func (q FoldQuery) FeedString(state int, s string) (int, bool) {
 	return state, false
 }
 
-// CanonicalFoldRune maps r to a canonical representative of its Unicode
+// canonicalFoldRune maps r to a canonical representative of its Unicode
 // simple-folding equivalence class (via unicode.SimpleFold), folding U+0130
 // ('İ') to 'I' so dotted I matches ASCII I/i while preserving 1:1 rune counts
 // for exact UTF-8 byte-offset highlighting.
-func CanonicalFoldRune(r rune) rune {
+func canonicalFoldRune(r rune) rune {
 	if r < utf8.RuneSelf {
 		if r >= 'a' && r <= 'z' {
 			return r - ('a' - 'A')
@@ -229,22 +232,6 @@ func CompileLowerQuery(raw string) LowerQuery {
 		}
 		runes = append(runes, lr)
 	}
-	var lps []int
-	if n > 1 {
-		lps = make([]int, n)
-		for i, length := 1, 0; i < n; {
-			if runes[i] == runes[length] {
-				length++
-				lps[i] = length
-				i++
-			} else if length > 0 {
-				length = lps[length-1]
-			} else {
-				lps[i] = 0
-				i++
-			}
-		}
-	}
 	var ascii string
 	if asciiOnly {
 		if IsASCII(trimmed) {
@@ -258,7 +245,7 @@ func CompileLowerQuery(raw string) LowerQuery {
 			ascii = b.String()
 		}
 	}
-	return LowerQuery{runes: runes, lps: lps, ascii: ascii}
+	return LowerQuery{runes: runes, lps: prefixTable(runes), ascii: ascii}
 }
 
 // Empty reports whether q is empty and therefore matches every string.
@@ -407,7 +394,9 @@ func ContainsLower(haystack, lowerNeedle string) bool {
 	if lowerNeedle == "" {
 		return true
 	}
-	if haystack == "" {
+	// Lowercasing preserves rune counts, but can change byte lengths.
+	// Even the shortest encoding of the needle cannot fit in this case.
+	if haystack == "" || len(lowerNeedle)/utf8.UTFMax > len(haystack) {
 		return false
 	}
 	if IsASCII(haystack) && IsASCII(lowerNeedle) {
@@ -421,25 +410,15 @@ func ContainsLower(haystack, lowerNeedle string) bool {
 // ordering (including transitivity across mixed ASCII/Unicode keys) always
 // holds with zero heap allocations.
 func CompareLower(a, b string) int {
-	if IsASCII(a) && IsASCII(b) {
-		n := min(len(a), len(b))
-		for i := range n {
-			ca := ToLowerASCII(a[i])
-			cb := ToLowerASCII(b[i])
-			if ca < cb {
-				return -1
-			}
-			if ca > cb {
-				return 1
-			}
-		}
-		if len(a) < len(b) {
+	for len(a) > 0 && len(b) > 0 && a[0] < utf8.RuneSelf && b[0] < utf8.RuneSelf {
+		ca, cb := ToLowerASCII(a[0]), ToLowerASCII(b[0])
+		if ca < cb {
 			return -1
 		}
-		if len(a) > len(b) {
+		if ca > cb {
 			return 1
 		}
-		return 0
+		a, b = a[1:], b[1:]
 	}
 	for len(a) > 0 && len(b) > 0 {
 		ra, sa := utf8.DecodeRuneInString(a)

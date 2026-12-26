@@ -1,40 +1,65 @@
 package pathpicker
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlaychrome"
 	"github.com/mira-lake/mila-ui/ui/helptip"
+	"github.com/mira-lake/mila-ui/ui/shortcut"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type helpShortcutSpec struct {
+	labelKey string
+	keys     []string
+	noteKey  string
+}
 
 var (
-	helpKeysMove    = []string{"↑", "↓"}
-	helpKeysDrill   = []string{"Tab", "/", ">"}
-	helpKeysUp      = []string{"⌫"}
-	helpKeysConfirm = []string{"↵"}
-	helpKeysCancel  = []string{"Esc"}
+	helpNavShortcuts = []helpShortcutSpec{
+		{labelKey: "pathPickerHelpMove", keys: []string{"↑", "↓"}},
+		{labelKey: "pathPickerHelpDrill", keys: []string{"Tab", "/", ">"}},
+		{labelKey: "pathPickerHelpUp", keys: []string{"⌫"}},
+	}
+	helpConfirmShortcuts = []helpShortcutSpec{
+		{labelKey: "pathPickerHelpConfirm", keys: []string{"↵"}},
+		{labelKey: "pathPickerHelpHidden", noteKey: "pathPickerHelpHiddenKey"},
+		{labelKey: "pathPickerHelpCancel", keys: []string{"Esc"}},
+	}
 )
 
-func (s *State) ensureHelpContent(c *ui.Context) {
-	locale := i18n.ResolveLocaleIn(c)
-	if s.helpLocale == locale && len(s.helpSections) == 2 {
-		return
+func helpTipOptions(c *ui.Context, tokens ui.Reader[*theme.Tokens]) helptip.Options {
+	title := i18n.Live(c, "pathPickerHelpTitle")
+	return helptip.Options{
+		Label:    title,
+		Tooltip:  title,
+		Title:    title,
+		Markdown: i18n.Live(c, "pathPickerHelpSummary"),
+		Sections: []helptip.Section{
+			{Body: func() { renderHelpShortcutSection(c, tokens, "pathPickerHelpGroupNav", helpNavShortcuts) }},
+			{Body: func() { renderHelpShortcutSection(c, tokens, "pathPickerHelpGroupConfirm", helpConfirmShortcuts) }},
+		},
 	}
-	s.helpLocale = locale
-	s.helpTitle = i18n.TextFor(locale, "pathPickerHelpTitle", nil)
-	s.helpSummary = i18n.TextFor(locale, "pathPickerHelpSummary", nil)
-	if len(s.helpSections) != 2 {
-		s.helpSections = []helptip.Section{
-			{Shortcuts: make([]helptip.ShortcutItem, 3)},
-			{Shortcuts: make([]helptip.ShortcutItem, 3)},
+}
+
+func renderHelpShortcutSection(c *ui.Context, tokens ui.Reader[*theme.Tokens], headingKey string, specs []helpShortcutSpec) {
+	overlaychrome.HelpSectionHeading(tokens, i18n.Live(c, headingKey))
+	items := make([]overlaychrome.HelpShortcut, len(specs))
+	for i, spec := range specs {
+		items[i] = overlaychrome.HelpShortcut{
+			Label: i18n.Live(c, spec.labelKey),
+			Keys:  spec.keys,
+		}
+		if spec.noteKey != "" {
+			items[i].Note = i18n.Live(c, spec.noteKey)
 		}
 	}
-	s.helpSections[0].Heading = i18n.TextFor(locale, "pathPickerHelpGroupNav", nil)
-	s.helpSections[0].Shortcuts[0] = helptip.ShortcutItem{Label: i18n.TextFor(locale, "pathPickerHelpMove", nil), Keys: helpKeysMove}
-	s.helpSections[0].Shortcuts[1] = helptip.ShortcutItem{Label: i18n.TextFor(locale, "pathPickerHelpDrill", nil), Keys: helpKeysDrill}
-	s.helpSections[0].Shortcuts[2] = helptip.ShortcutItem{Label: i18n.TextFor(locale, "pathPickerHelpUp", nil), Keys: helpKeysUp}
-
-	s.helpSections[1].Heading = i18n.TextFor(locale, "pathPickerHelpGroupConfirm", nil)
-	s.helpSections[1].Shortcuts[0] = helptip.ShortcutItem{Label: i18n.TextFor(locale, "pathPickerHelpConfirm", nil), Keys: helpKeysConfirm}
-	s.helpSections[1].Shortcuts[1] = helptip.ShortcutItem{Label: i18n.TextFor(locale, "pathPickerHelpHidden", nil), Note: i18n.TextFor(locale, "pathPickerHelpHiddenKey", nil)}
-	s.helpSections[1].Shortcuts[2] = helptip.ShortcutItem{Label: i18n.TextFor(locale, "pathPickerHelpCancel", nil), Keys: helpKeysCancel}
+	overlaychrome.HelpShortcutRows(tokens, items, func(keyLabel string) {
+		shortcut.Kbd(keyLabel, shortcut.KbdOptions{
+			Size: shortcut.CapSmall,
+		}).Style(s.BorderColor(func() s.Color {
+			return tokens.Get().Border.Subtle
+		}))
+	})
 }

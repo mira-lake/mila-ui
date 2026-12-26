@@ -7,16 +7,26 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 )
 
-// JSONEntry represents a single override or unbind record in exported keybindings JSON.
-type JSONEntry struct {
+// jsonEntry represents a single override or unbind record in exported keybindings JSON.
+type jsonEntry struct {
 	Command string `json:"command"`
 	Key     string `json:"key"`
 	When    string `json:"when,omitempty"`
 }
 
-// IsModified reports whether a binding is custom or differs from its default
+// normalizeWhenJSON normalizes a scope expression for JSON export, returning an
+// empty string for global scopes so the "when" property is omitted.
+func normalizeWhenJSON(scope string) string {
+	s := strings.TrimSpace(scope)
+	if shortcutcore.IsGlobalScope(s) {
+		return ""
+	}
+	return s
+}
+
+// isModified reports whether a binding is custom or differs from its default
 // chord or default scope.
-func IsModified(custom bool, chord, def shortcutcore.Chord, scope, defaultScope string) bool {
+func isModified(custom bool, chord, def shortcutcore.Chord, scope, defaultScope string) bool {
 	return custom || !chord.Equal(def) || scope != defaultScope
 }
 
@@ -31,28 +41,28 @@ func ModifiedCountFunc(n int, modified func(int) bool) int {
 	return count
 }
 
-// OverrideEntriesFunc computes override entries from caller-owned rows without
+// overrideEntriesFunc computes override entries from caller-owned rows without
 // copying into []Item.
-func OverrideEntriesFunc(n int, read func(int) (id string, custom bool, defChord, chord shortcutcore.Chord, defScope, scope string)) []JSONEntry {
-	entries := make([]JSONEntry, 0, 8)
+func overrideEntriesFunc(n int, read func(int) (id string, custom bool, defChord, chord shortcutcore.Chord, defScope, scope string)) []jsonEntry {
+	entries := make([]jsonEntry, 0, 8)
 	var canonicalEnv shortcutcore.HostEnv
 	for i := range n {
 		id, custom, defChord, chord, defScope, scope := read(i)
-		if !IsModified(custom, chord, defChord, scope, defScope) {
+		if !isModified(custom, chord, defChord, scope, defScope) {
 			continue
 		}
 		if !custom && !defChord.IsZero() {
-			entries = append(entries, JSONEntry{
+			entries = append(entries, jsonEntry{
 				Command: id,
 				Key:     "-" + strings.ToLower(defChord.String(canonicalEnv)),
-				When:    NormalizeWhenJSON(defScope),
+				When:    normalizeWhenJSON(defScope),
 			})
 		}
 		if !chord.IsZero() {
-			entries = append(entries, JSONEntry{
+			entries = append(entries, jsonEntry{
 				Command: id,
 				Key:     strings.ToLower(chord.String(canonicalEnv)),
-				When:    NormalizeWhenJSON(scope),
+				When:    normalizeWhenJSON(scope),
 			})
 		}
 	}
@@ -61,10 +71,10 @@ func OverrideEntriesFunc(n int, read func(int) (id string, custom bool, defChord
 
 // FormatOverridesJSONFunc formats caller-owned override rows as indented JSON.
 func FormatOverridesJSONFunc(n int, read func(int) (id string, custom bool, defChord, chord shortcutcore.Chord, defScope, scope string)) string {
-	return marshalEntries(OverrideEntriesFunc(n, read))
+	return marshalEntries(overrideEntriesFunc(n, read))
 }
 
-func marshalEntries(entries []JSONEntry) string {
+func marshalEntries(entries []jsonEntry) string {
 	if len(entries) == 0 {
 		return "[]"
 	}

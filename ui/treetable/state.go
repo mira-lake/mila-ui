@@ -95,22 +95,12 @@ func toUILoadState(status treetablecore.LoadState) TreeTableLoadState {
 	}
 }
 
-// rowKeyFromToken strips the optional volatile snapshot prefix ("v<base36>\x00")
-// from a table item token, returning the stable treetablecore.Key ("row:<id>" or
-// "notice:<id>") with zero allocations.
-func rowKeyFromToken(tok string) string {
-	if len(tok) > 0 && tok[0] == 'v' {
-		if i := strings.IndexByte(tok, '\x00'); i >= 0 {
-			return tok[i+1:]
-		}
-	}
-	return tok
-}
-
 // State retains one window's hierarchy, open rows, active row cursor,
 // column layout, sort request, and independent cascading checkbox selection.
 // ReplaceRows and ReceiveChildren run on the UI thread, as does native input.
-// Zero-value and nil receivers are safe for queries and no-ops for mutations.
+// A nil receiver is safe for queries and returns no-ops or errors on mutations;
+// a zero-value State starts as an empty usable tree; a closed State permanently
+// rejects mutations while keeping the last rows and checkbox states readable.
 type State struct {
 	tree        treetablecore.Tree
 	open        treetablecore.KeySet
@@ -122,27 +112,31 @@ type State struct {
 	cursorSig   *ui.Signal[string]
 	cursorDirty bool
 
-	snapshotSeq uint64
-	structSeq   uint64
-	structSig   *ui.Signal[uint64]
-	structDirty bool
-	openSeq     uint64
-	openSig     *ui.Signal[uint64]
-	openDirty   bool
-	checkSeq    uint64
-	checkSig    *ui.Signal[uint64]
-	checkDirty  bool
-	closedSig   *ui.Signal[bool]
-	closedDirty bool
+	snapshotSeq    uint64
+	indentStampSeq uint64
+	structSeq      uint64
+	structSig      *ui.Signal[uint64]
+	structDirty    bool
+	openSeq        uint64
+	openSig        *ui.Signal[uint64]
+	openDirty      bool
+	checkSeq       uint64
+	checkSig       *ui.Signal[uint64]
+	checkDirty     bool
+	closedSig      *ui.Signal[bool]
+	closedDirty    bool
 
 	revealChildOf string
 	revealSeq     uint64
 	revealSig     *ui.Signal[uint64]
 
-	visibleKeysScratch []treetablecore.Key
-	tokenCacheSeq      uint64
-	tokenCachePrefix   string
-	tokenCache         map[string]string
+	vis                  treetablecore.VisibleProjection
+	visSort              treetablecore.SortOrder
+	visOrderGen          uint64
+	visFullRebuild       bool
+	visPendingOrderCount int
+	visPending           [4]string
+	visPendingLen        int
 
 	preparing bool
 }
@@ -267,10 +261,7 @@ func (s *State) Layout() ui.TableLayout {
 	if s == nil {
 		return ui.TableLayout{}
 	}
-	if s.layoutSig == nil {
-		s.layoutSig = ui.NewSignalFunc(tablecolumns.CloneLayout(s.layoutVal), ui.TableLayout.Equal)
-	}
-	return tablecolumns.CloneLayout(s.layoutSig.Get())
+	return tablecolumns.CloneLayout(s.LayoutSignal().Get())
 }
 
 // SetLayout updates the saved column layout. It has no effect on a nil or closed State.
@@ -305,10 +296,10 @@ func (s *State) cursorSignal() *ui.Signal[string] {
 }
 
 func (s *State) currentKeyPeek() string {
-	if s.cursorSig != nil {
-		return s.cursorSig.Peek()
+	if s.cursorDirty || s.cursorSig == nil {
+		return s.cursorVal
 	}
-	return s.cursorVal
+	return s.cursorSig.Peek()
 }
 
 func (s *State) setCursor(key string) {
@@ -329,8 +320,12 @@ func (s *State) revealSignal() *ui.Signal[uint64] {
 }
 
 // ReplaceRows adopts an authoritative full known snapshot atomically. Stable
-// open/check IDs survive; omitted IDs and in-flight loads do not. Call after
-// source values used by Compare change, even if hierarchy is unchanged.
+// open/check IDs survive; omitted IDs and in-flight loads do not. Enabled
+// children newly appearing under a branch that was checked before the snapshot
+// inherit that checked state (including checked unloaded branches), matching
+// ReceiveChildren, while surviving enabled rows retain their existing check
+// state. Call after source values used by Compare change, even if hierarchy is
+// unchanged.
 func (s *State) ReplaceRows(rows []TreeTableRow) error {
 	if s == nil || s.tree.Closed() {
 		return ErrTreeTableClosed
@@ -346,6 +341,7 @@ func (s *State) ReplaceRows(rows []TreeTableRow) error {
 		return err
 	}
 	s.snapshotSeq++
+	s.markVisFullRebuild()
 	s.pruneAfterSnapshot()
 	s.bumpOpen()
 	s.bumpChecks()
@@ -416,9 +412,13 @@ func (s *State) RequestChildren(id string) (TreeTableRequest, bool) {
 	if s == nil {
 		return TreeTableRequest{}, false
 	}
+	hadNotice := s.tree.LoadState(id) != treetablecore.LoadReady
 	req, ok := s.tree.RequestChildren(id)
 	if !ok {
 		return TreeTableRequest{}, false
+	}
+	if !hadNotice {
+		s.markVisBranch(id, true)
 	}
 	s.bumpStruct()
 	return TreeTableRequest{ID: req.ID, Token: req.Token, owner: s}, true
@@ -426,6 +426,8 @@ func (s *State) RequestChildren(id string) (TreeTableRequest, bool) {
 
 // ReceiveChildren adopts one reply on the original UI thread. Failed reads keep
 // existing children. Invalid snapshots fail visibly and preserve the old tree.
+// Enabled children newly appearing under a branch that was checked before the
+// reply inherit that checked state, matching ReplaceRows.
 func (s *State) ReceiveChildren(req TreeTableRequest, rows []TreeTableRow, loadErr error) error {
 	if s == nil || req.owner != s {
 		return ErrTreeTableStaleRequest
@@ -440,6 +442,11 @@ func (s *State) ReceiveChildren(req TreeTableRequest, rows []TreeTableRow, loadE
 	}
 	if adopted {
 		s.snapshotSeq++
+		if s.tree.OrderAllDirty() {
+			s.markVisFullRebuild()
+		} else {
+			s.markVisBranch(req.ID, true)
+		}
 		s.pruneAfterSnapshot()
 		s.bumpOpen()
 		s.bumpChecks()
@@ -448,67 +455,124 @@ func (s *State) ReceiveChildren(req TreeTableRequest, rows []TreeTableRow, loadE
 	return err
 }
 
-func (s *State) clearTokenCaches() {
-	clear(s.visibleKeysScratch)
-	s.visibleKeysScratch = s.visibleKeysScratch[:0]
-	if len(s.tokenCache) > 64 {
-		s.tokenCache = nil
-	} else {
-		clear(s.tokenCache)
+func (s *State) markVisFullRebuild() {
+	s.visFullRebuild = true
+	s.visPendingLen = 0
+	s.visPendingOrderCount = 0
+}
+
+func (s *State) markVisBranch(id string, orderChanged bool) {
+	if s.visFullRebuild || id == "" {
+		return
 	}
-	s.tokenCachePrefix = ""
+	if orderChanged {
+		s.visPendingOrderCount++
+		if s.visPendingOrderCount > 1 {
+			s.markVisFullRebuild()
+			return
+		}
+	}
+	for i := range s.visPendingLen {
+		if s.visPending[i] == id {
+			if s.visPendingOrderCount > 0 && s.visPendingLen > 1 {
+				s.markVisFullRebuild()
+			}
+			return
+		}
+	}
+	if s.visPendingOrderCount > 0 && s.visPendingLen > 0 {
+		s.markVisFullRebuild()
+		return
+	}
+	if s.visPendingLen >= len(s.visPending) {
+		s.markVisFullRebuild()
+		return
+	}
+	s.visPending[s.visPendingLen] = strings.Clone(id)
+	s.visPendingLen++
+}
+
+func (s *State) visibleKeyFor(key string) string {
+	if s == nil || key == "" {
+		return ""
+	}
+	id := treetablecore.KeyRowID(key)
+	if id == "" {
+		return ""
+	}
+	n := s.tree.Node(id)
+	if n == nil {
+		return ""
+	}
+	var collapsedAncestor string
+	for p := n.Parent; p != ""; {
+		pn := s.tree.Node(p)
+		if pn == nil {
+			return ""
+		}
+		if !s.open.Has(treetablecore.RowKey(p)) {
+			collapsedAncestor = p
+		}
+		p = pn.Parent
+	}
+	if collapsedAncestor != "" {
+		return treetablecore.RowKey(collapsedAncestor)
+	}
+	rowKey := treetablecore.RowKey(id)
+	if treetablecore.IsNoticeKey(key) {
+		if s.tree.LoadState(id) == treetablecore.LoadReady || !s.open.Has(rowKey) {
+			return rowKey
+		}
+		return key
+	}
+	return rowKey
+}
+
+func (s *State) reconcileCursor() {
+	cur := s.currentKeyPeek()
+	if cur == "" {
+		return
+	}
+	if next := s.visibleKeyFor(cur); next != cur {
+		s.setCursor(next)
+	}
+}
+
+func (s *State) visibleRowID(key string) string {
+	if key == "" || treetablecore.IsNoticeKey(key) {
+		return ""
+	}
+	if s.visibleKeyFor(key) != key {
+		return ""
+	}
+	return treetablecore.KeyRowID(key)
 }
 
 func (s *State) pruneAfterSnapshot() {
-	s.clearTokenCaches()
 	var next treetablecore.KeySet
 	s.tree.PruneOpen(&s.open, &next, nil, false)
 	s.open = next
 	if s.revealChildOf != "" && !s.open.Has(s.revealChildOf) {
 		s.revealChildOf = ""
 	}
-	cur := s.currentKeyPeek()
-	if cur != "" {
-		id := treetablecore.KeyRowID(cur)
-		if id == "" || s.tree.Node(id) == nil {
-			s.setCursor("")
-		} else if treetablecore.IsNoticeKey(cur) && s.tree.LoadState(id) == treetablecore.LoadReady {
-			s.setCursor(treetablecore.RowKey(id))
-		}
-	}
+	s.reconcileCursor()
 }
 
 // CurrentID returns the focused/current native row ID, independent of checkbox
-// selection. It returns an empty string when no data row is current (including
-// when focus sits on an internal load notice).
+// selection. It returns an empty string when no visible data row is current
+// (including when focus sits on an internal load notice).
 func (s *State) CurrentID() string {
 	if s == nil {
 		return ""
 	}
-	key := s.cursorSignal().Get()
-	if key == "" || treetablecore.IsNoticeKey(key) {
-		return ""
-	}
-	id := treetablecore.KeyRowID(key)
-	if id == "" || s.tree.Node(id) == nil {
-		return ""
-	}
-	return id
+	return s.visibleRowID(s.cursorSignal().Get())
 }
 
 func (s *State) currentIDPeek() string {
 	if s == nil {
 		return ""
 	}
-	key := s.currentKeyPeek()
-	if key == "" || treetablecore.IsNoticeKey(key) {
-		return ""
-	}
-	id := treetablecore.KeyRowID(key)
-	if id == "" || s.tree.Node(id) == nil {
-		return ""
-	}
-	return id
+	return s.visibleRowID(s.currentKeyPeek())
 }
 
 // SetExpanded changes presentation only; it does not start host I/O.
@@ -522,26 +586,17 @@ func (s *State) SetExpanded(id string, open bool) {
 	}
 	if open {
 		s.open.Add(key)
+		s.markVisBranch(id, false)
 		s.bumpOpen()
-		s.bumpStruct()
 		return
 	}
 	if s.revealChildOf == key {
 		s.revealChildOf = ""
 	}
-	if cur := s.currentKeyPeek(); cur != "" {
-		curID := treetablecore.KeyRowID(cur)
-		if curID != "" {
-			if treetablecore.IsNoticeKey(cur) && curID == id {
-				s.setCursor(key)
-			} else if curID != id && s.tree.HasAncestor(curID, id) {
-				s.setCursor(key)
-			}
-		}
-	}
 	s.open.Remove(key)
+	s.reconcileCursor()
+	s.markVisBranch(id, false)
 	s.bumpOpen()
-	s.bumpStruct()
 }
 
 func (s *State) markInteractiveExpand(key string) {
@@ -584,8 +639,8 @@ func (s *State) ExpandLoaded() {
 		}
 	})
 	if changed {
+		s.markVisFullRebuild()
 		s.bumpOpen()
-		s.bumpStruct()
 	}
 }
 
@@ -595,29 +650,15 @@ func (s *State) CollapseAll() {
 	if s == nil || s.tree.Closed() {
 		return
 	}
-	if s.open.Len() == 0 {
-		s.revealChildOf = ""
-		return
-	}
-	if cur := s.currentKeyPeek(); cur != "" {
-		if curID := treetablecore.KeyRowID(cur); curID != "" {
-			rootID := curID
-			for {
-				n := s.tree.Node(rootID)
-				if n == nil || n.Parent == "" {
-					break
-				}
-				rootID = n.Parent
-			}
-			if rootKey := treetablecore.RowKey(rootID); s.tree.Node(rootID) != nil && (treetablecore.IsNoticeKey(cur) || rootKey != cur) {
-				s.setCursor(rootKey)
-			}
-		}
-	}
+	hadOpen := s.open.Len() > 0
 	s.open.Clear()
 	s.revealChildOf = ""
+	s.reconcileCursor()
+	if !hadOpen {
+		return
+	}
+	s.markVisFullRebuild()
 	s.bumpOpen()
-	s.bumpStruct()
 }
 
 // Close permanently disposes the tree table state, disabling row interaction
@@ -631,7 +672,8 @@ func (s *State) Close() {
 	}
 	s.tree.Close()
 	s.revealChildOf = ""
-	s.clearTokenCaches()
+	s.vis.Reset()
+	s.markVisFullRebuild()
 	if s.preparing {
 		s.closedDirty = true
 	} else if s.closedSig != nil {
@@ -681,10 +723,10 @@ func (s *State) flushPrepared() {
 	}
 }
 
-func (s *State) prepareOrder(sortOrder ui.SortOrder, compare func(column, a, b string) int) {
+func (s *State) prepareOrder(sortOrder ui.SortOrder, compare func(column, a, b string) int) bool {
 	coreSort := toCoreSort(sortOrder)
 	if !s.tree.OrderDirty(coreSort) {
-		return
+		return false
 	}
 	s.preparing = true
 	defer func() { s.preparing = false }()
@@ -694,9 +736,11 @@ func (s *State) prepareOrder(sortOrder ui.SortOrder, compare func(column, a, b s
 		}
 		return toCoreSort(s.sortVal)
 	}
+	var changed bool
 	readers.Untrack(func() {
-		s.tree.PrepareOrder(coreSort, readSort, compare)
+		changed = s.tree.PrepareOrder(coreSort, readSort, compare)
 	})
+	return changed
 }
 
 func (s *State) siblingPlace(key string) (pos, size int) {
@@ -706,47 +750,64 @@ func (s *State) siblingPlace(key string) (pos, size int) {
 	return s.tree.SiblingPlace(key)
 }
 
-func (s *State) cachedPrefixedToken(key string) string {
-	if s.tokenCachePrefix == "" || s.tokenCacheSeq != s.snapshotSeq {
-		s.tokenCacheSeq = s.snapshotSeq
-		s.tokenCachePrefix = "v" + strconv.FormatUint(s.snapshotSeq, 36) + "\x00"
-		clear(s.tokenCache)
+func (s *State) visibleKeys(sortOrder ui.SortOrder, compare func(column, a, b string) int) ([]string, bool) {
+	coreSort := toCoreSort(sortOrder)
+	orderWasDirty := s.tree.OrderDirty(coreSort)
+	orderChanged := s.prepareOrder(sortOrder, compare)
+	gen := s.tree.Generation()
+	needRebuild := !s.vis.Valid() || s.visFullRebuild ||
+		(orderWasDirty && orderChanged && !s.tree.LastOrderIncremental()) ||
+		(s.visOrderGen != gen && !s.tree.LastOrderIncremental())
+	if needRebuild {
+		items := s.vis.Rebuild(&s.tree, &s.open)
+		s.visFullRebuild = false
+		s.visPendingLen = 0
+		s.visPendingOrderCount = 0
+		s.visSort = coreSort
+		s.visOrderGen = gen
+		return items, true
 	}
-	if s.tokenCache == nil {
-		s.tokenCache = make(map[string]string)
-	}
-	if tok, ok := s.tokenCache[key]; ok {
-		return tok
-	}
-	tok := s.tokenCachePrefix + key
-	s.tokenCache[key] = tok
-	return tok
-}
-
-func (s *State) visibleTokens(sortOrder ui.SortOrder, compare func(column, a, b string) int, retainCells bool) []string {
-	s.prepareOrder(sortOrder, compare)
-	prevLen := len(s.visibleKeysScratch)
-	keys := s.tree.AppendVisibleKeys(s.visibleKeysScratch[:0], &s.open)
-	if len(keys) < prevLen {
-		clear(s.visibleKeysScratch[len(keys):prevLen])
-	}
-	s.visibleKeysScratch = keys
-	if len(keys) == 0 {
-		return nil
-	}
-	items := make([]string, len(keys))
-	if retainCells {
-		for i, k := range keys {
-			if treetablecore.IsNoticeKey(k) {
-				items[i] = s.cachedPrefixedToken(k)
-			} else {
-				items[i] = k
+	s.visSort = coreSort
+	s.visOrderGen = gen
+	if s.visPendingLen > 0 {
+		changed := false
+		items := s.vis.Keys()
+		for i := range s.visPendingLen {
+			var ch bool
+			items, ch = s.vis.ApplyBranch(&s.tree, &s.open, s.visPending[i])
+			if ch {
+				changed = true
 			}
 		}
-		return items
+		s.visPendingLen = 0
+		s.visPendingOrderCount = 0
+		return items, changed
 	}
-	for i, k := range keys {
-		items[i] = s.cachedPrefixedToken(k)
+	return s.vis.Keys(), false
+}
+
+func (s *State) snapshotPrefix() string {
+	return "vs:" + strconv.FormatUint(s.snapshotSeq, 36) + "\x00"
+}
+
+func (s *State) nextIndentPrefix() string {
+	s.indentStampSeq++
+	return "vi:" + strconv.FormatUint(s.indentStampSeq, 36) + "\x00"
+}
+
+func (s *State) stampVisibleKeys(prefix string, keys func(yield func(treetablecore.Key) bool), needsCopy bool) ([]string, bool) {
+	if s == nil || !s.vis.Valid() || prefix == "" || keys == nil {
+		return nil, false
 	}
-	return items
+	return s.vis.StampKeys(&s.tree, prefix, keys, needsCopy)
+}
+
+func (s *State) visibleIndex(key string) int {
+	if s == nil || key == "" {
+		return -1
+	}
+	if s.vis.Valid() && !s.visFullRebuild && s.visPendingLen == 0 && !s.tree.OrderDirty(s.visSort) {
+		return s.vis.IndexOf(&s.tree, key)
+	}
+	return s.tree.VisibleIndex(key, &s.open)
 }

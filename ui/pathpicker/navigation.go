@@ -23,7 +23,7 @@ func peekDirection(c *ui.Context) (dir ui.Direction) {
 	return dir
 }
 
-func renderOmnibar(h *binding, autoFocus bool, kind listingKind, nav ui.Reader[*view]) {
+func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 	c, state := h.c, h.state
 	tokens := h.gate.tokens
 	bar := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6))
@@ -31,38 +31,68 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind, nav ui.Reader[*
 		bar.Style(s.Grow(1), s.Gap(8))
 	}
 	bar.Children(func() {
-		ui.DynamicOn(nav.Get, func(v *view) {
-			sess := &v.sess
-			parentPath, canGoUp := pathcore.Parent(sess.parts.Dir, sess.style)
-			hasHome := v.homePath != "" && !pathcore.EqualPath(sess.parts.Dir, v.homePath, sess.style)
+		// Up to parent directory.
+		upLabel := i18n.Live(c, "pathPickerUp")
+		upDisabled := ui.NewMemo(func() bool {
+			v := h.view.Get()
+			_, canGoUp := pathcore.Parent(v.sess.parts.Dir, v.sess.style)
+			return v.disabled || !canGoUp
+		})
+		up := button.IconButton(upLabel, icons.ArrowUp(), button.Style{
+			Variant: button.Quiet,
+			Size:    button.Small,
+		}).Disabled(upDisabled.Get).Tooltip(upLabel)
+		h.clickTarget(up, func() func() bool {
+			v := h.view.Peek()
+			dir, style := v.sess.parts.Dir, v.sess.style
+			if _, canGoUp := pathcore.Parent(dir, style); !canGoUp {
+				return readers.False
+			}
+			return func() bool {
+				cur := h.view.Peek()
+				return cur.sess.style == style && pathcore.EqualPath(cur.sess.parts.Dir, dir, style)
+			}
+		}, func() {
+			v := h.view.Peek()
+			if parentPath, canGoUp := pathcore.Parent(v.sess.parts.Dir, v.sess.style); canGoUp {
+				state.navigateUp(parentPath, v.sess.parts.Dir, v.sess.style, true, h.opts.OnLoadDirectory)
+				h.focus()
+			}
+		})
 
-			// Up to parent directory.
-			upLabel := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerUp", nil)
-			up := button.IconButton(upLabel, icons.ArrowUp(), button.Style{
+		// Home shortcut when configured.
+		ui.Show(func() bool { return h.view.Get().homePath != "" }, func() {
+			homeLabel := i18n.Live(c, "pathPickerHome")
+			homeDisabled := ui.NewMemo(func() bool {
+				v := h.view.Get()
+				return v.disabled || v.homePath == "" || pathcore.EqualPath(v.sess.parts.Dir, v.homePath, v.sess.style)
+			})
+			home := button.IconButton(homeLabel, icons.Home(), button.Style{
 				Variant: button.Quiet,
 				Size:    button.Small,
-			}).Disabled(v.disabled || !canGoUp).Tooltip(upLabel)
-			h.click(up, func() {
-				if canGoUp {
-					state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, h.opts.OnLoadDirectory)
+			}).Disabled(homeDisabled.Get).Tooltip(homeLabel)
+			h.clickTarget(home, func() func() bool {
+				v := h.view.Peek()
+				homePath, style := v.homePath, v.sess.style
+				if homePath == "" || pathcore.EqualPath(v.sess.parts.Dir, homePath, style) {
+					return readers.False
+				}
+				return func() bool {
+					cur := h.view.Peek()
+					return cur.sess.style == style &&
+						cur.homePath != "" &&
+						pathcore.EqualPath(cur.homePath, homePath, style) &&
+						!pathcore.EqualPath(cur.sess.parts.Dir, cur.homePath, style)
+				}
+			}, func() {
+				v := h.view.Peek()
+				if v.homePath != "" {
+					state.navigateTo(v.homePath, v.sess.style, true, false, h.opts.OnLoadDirectory)
 					h.focus()
 				}
 			})
-
-			// Home shortcut when configured.
-			if v.homePath != "" {
-				homePath := v.homePath
-				homeLabel := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerHome", nil)
-				home := button.IconButton(homeLabel, icons.Home(), button.Style{
-					Variant: button.Quiet,
-					Size:    button.Small,
-				}).Disabled(v.disabled || !hasHome).Tooltip(homeLabel)
-				h.click(home, func() {
-					state.navigateTo(homePath, sess.style, true, false, h.opts.OnLoadDirectory)
-					h.focus()
-				})
-			}
 		})
+
 		frame := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Height(theme.ControlHeightMedium), s.Padding(0, 6, 0, 10), s.Align(s.Center), s.Gap(8))
 		h.control(frame)
 		frame.Children(func() {
@@ -102,24 +132,37 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind, nav ui.Reader[*
 				}), s.Shrink(0)).AccessHidden(true)
 			})
 			h.mountEditor(autoFocus)
-			ui.DynamicOn(nav.Get, func(v *view) {
-				sess := &v.sess
-				// Clear only the query tail. Escape belongs to the enclosing picker.
-				if sess.parts.Query != "" && !v.disabled {
-					clearBtn := button.IconButton(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerClearFilter", nil), icons.X(), button.Style{
-						Variant: button.Quiet, Size: button.Mini, NoTabStop: true,
-					}).KeepFocus()
-					h.click(clearBtn, func() {
-						next := pathcore.WithTrailingSep(sess.parts.Dir, sess.style)
-						state.relativeBaseDir = ""
-						state.inputText = next
-						state.lastInputText = next
-						state.activeRowPath = ""
-						state.activeRowManual = false
-						state.setCaretToEnd(next)
-						h.focus()
-					})
-				}
+			// Clear only the query tail. Escape belongs to the enclosing picker.
+			ui.Show(func() bool {
+				v := h.view.Get()
+				return v.sess.parts.Query != "" && !v.disabled
+			}, func() {
+				clearBtn := button.IconButton(i18n.Live(c, "pathPickerClearFilter"), icons.X(), button.Style{
+					Variant: button.Quiet, Size: button.Mini, NoTabStop: true,
+				}).KeepFocus()
+				h.clickTarget(clearBtn, func() func() bool {
+					v := h.view.Peek()
+					dir, style := v.sess.parts.Dir, v.sess.style
+					if v.sess.parts.Query == "" {
+						return readers.False
+					}
+					return func() bool {
+						cur := h.view.Peek()
+						return cur.sess.style == style &&
+							cur.sess.parts.Query != "" &&
+							pathcore.EqualPath(cur.sess.parts.Dir, dir, style)
+					}
+				}, func() {
+					v := h.view.Peek()
+					next := pathcore.WithTrailingSep(v.sess.parts.Dir, v.sess.style)
+					state.relativeBaseDir = ""
+					state.inputText = next
+					state.lastInputText = next
+					state.activeRowPath = ""
+					state.activeRowManual = false
+					state.setCaretToEnd(next)
+					h.focus()
+				})
 			})
 		})
 	})
@@ -144,7 +187,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 		sc := ui.ScrollView().Style(s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0)).Scrollbars(false).TrackScroll(h.crumbs)
 		sc.Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(2)).
-				Role(ui.RoleNavigation).Label(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerBreadcrumbLabel", nil)).Children(func() {
+				Role(ui.RoleNavigation).Label(i18n.Live(c, "pathPickerBreadcrumbLabel")).Children(func() {
 				// Fold very deep paths (> 5 segments) keeping root/home + last 3 segments.
 				display := segs
 				folded := false
@@ -181,10 +224,16 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 						btn.Style(s.Padding(0, 6), paintutil.LabelSize(tokens), paintutil.MutedText(tokens))
 					}
 					if isLast {
-						btn.Current(ui.CurrentPage).Style(paintutil.PrimaryText(tokens), s.FontWeight(600))
-						if !v.disabled {
-							btn.Style(s.Disabled(s.TextColor(tokens.Peek().Text.Primary)))
-						}
+						btn.Current(ui.CurrentPage).Style(
+							paintutil.PrimaryText(tokens),
+							s.FontWeight(600),
+							s.Dynamic(func() s.Attr {
+								if h.view.Get().disabled {
+									return s.Attr{}
+								}
+								return s.Disabled(s.TextColor(tokens.Get().Text.Primary))
+							}),
+						)
 					}
 					if !isLast {
 						h.click(btn, func() {
@@ -197,7 +246,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 		})
 
 		if kind == draftList {
-			renderDirectoryTools(h, v, kind, false)
+			renderDirectoryTools(h, kind, nil)
 		} else if state.dir.Status == pathcore.LoadReady {
 			summaryKey := ui.NewMemo(func() dirSummaryKey {
 				cur := h.view.Get()
@@ -213,7 +262,6 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 					style:    cur.sess.style,
 					disabled: cur.disabled,
 					pending:  state.create.Pending,
-					locale:   i18n.ResolveLocaleIn(h.c),
 					dir:      h.c.Direction(),
 				}
 			})
@@ -229,18 +277,20 @@ type dirSummaryKey struct {
 	style    pathcore.Style
 	disabled bool
 	pending  bool
-	locale   string
 	dir      ui.Direction
 }
 
 func renderDirectorySummary(h *binding, k dirSummaryKey) {
+	c := h.c
 	tokens := h.gate.tokens
 	if k.folder != "" {
 		folder := k.folder
 		style := k.style
 		name := k.name
-		label := i18n.TextFor(k.locale, "pathPickerOpenFolder", nil)
-		btn := button.Button(label+" "+name, button.Options{
+		label := func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerOpenFolder", nil) + " " + name
+		}
+		btn := button.Button(label, button.Options{
 			Style: button.Style{Variant: button.Quiet, Size: button.Small, NoTabStop: true},
 			Content: func() {
 				arrow := icons.CornerDownRight()
@@ -265,73 +315,138 @@ func renderDirectorySummary(h *binding, k dirSummaryKey) {
 	ui.Text(strconv.Itoa(k.count)).Style(paintutil.CaptionSize(tokens), s.FontFeatures("tnum"), paintutil.MutedText(tokens), s.SingleLine(true), s.Shrink(0))
 }
 
-func renderDirectoryTools(h *binding, v *view, kind listingKind, narrow bool) {
-	c, state, o, sess := h.c, h.state, h.opts.Options, &v.sess
-	autoRevealed := !state.showHidden && pathcore.ShouldRevealHidden(false, sess.parts.Query)
+func renderDirectoryTools(h *binding, kind listingKind, narrow ui.Reader[bool]) {
+	c, state, o := h.c, h.state, h.opts.Options
+	disabled := func() bool { return h.view.Get().disabled }
+	dotMode := ui.NewMemo(func() uint8 {
+		v := h.view.Get()
+		if state.showHidden {
+			return 1
+		}
+		if pathcore.ShouldRevealHidden(false, v.sess.parts.Query) {
+			return 2
+		}
+		return 0
+	})
 	ui.Row().Style(s.Shrink(0), s.Align(s.Center), s.Gap(4)).Children(func() {
 		// Dotfiles visibility toggle.
-		hBtn := renderDotfilesToggle(h, autoRevealed, v.disabled, false)
-		h.click(hBtn, func() {
-			state.showHidden = !state.showHidden
+		ui.DynamicOn(dotMode.Get, func(mode uint8) {
+			hBtn := renderDotfilesToggle(h, mode == 2, disabled, false)
+			h.click(hBtn, func() {
+				state.showHidden = !state.showHidden
+			})
 		})
 
 		// Explicit "New Folder" button (present under CreateExplicit and CreateAuto;
 		// omitted completely under CreateForbidden).
 		if o.CreatePolicy != CreateForbidden {
-			canNew := !v.disabled && state.dir.Status == pathcore.LoadReady && o.OnCreateDirectory != nil
-
-			label := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNewFolder", nil)
-			style := button.Style{Variant: button.Quiet, Size: button.Compact, Selected: prop.Flag(state.create.Open), NoTabStop: true}
-			if kind == browserList {
-				style.Variant, style.Size, style.IconOnly = button.Neutral, button.Small, narrow
-			}
-			nfBtn := button.Button(label, button.Options{Icon: icons.FolderPlus, Style: style}).Disabled(!canNew).Tooltip(label).KeepFocus()
-			h.click(nfBtn, func() {
-				if state.create.Open {
-					state.CancelCreateFolder()
-					h.focus()
-				} else {
-					state.BeginCreateFolder("")
-				}
+			canNew := ui.NewMemo(func() bool {
+				v := h.view.Get()
+				return !v.disabled && state.dir.Status == pathcore.LoadReady && o.OnCreateDirectory != nil
 			})
+			creating := func() bool { h.view.Get(); return state.create.Open }
+			renderNewFolder := func(isNarrow bool) {
+				label := i18n.Live(c, "pathPickerNewFolder")
+				style := button.Style{Variant: button.Quiet, Size: button.Compact, Selected: creating, NoTabStop: true}
+				if kind == browserList {
+					style.Variant, style.Size, style.IconOnly = button.Neutral, button.Small, isNarrow
+				}
+				nfBtn := button.Button(label, button.Options{Icon: icons.FolderPlus, Style: style}).Disabled(func() bool { return !canNew.Get() }).Tooltip(label).KeepFocus()
+				h.clickTarget(nfBtn, func() func() bool {
+					v := h.view.Peek()
+					dir, style := v.sess.parts.Dir, v.sess.style
+					open := state.create.Open
+					if state.dir.Status != pathcore.LoadReady {
+						return readers.False
+					}
+					return func() bool {
+						cur := h.view.Peek()
+						return cur.sess.style == style &&
+							state.dir.Status == pathcore.LoadReady &&
+							state.create.Open == open &&
+							pathcore.EqualPath(cur.sess.parts.Dir, dir, style)
+					}
+				}, func() {
+					if state.create.Open {
+						state.CancelCreateFolder()
+						h.focus()
+					} else {
+						state.BeginCreateFolder("")
+					}
+				})
+			}
+			if kind == browserList && narrow != nil {
+				ui.DynamicOn(narrow.Get, renderNewFolder)
+			} else {
+				renderNewFolder(false)
+			}
 		}
 
 		// Refresh button when host provides a loader.
 		if o.OnLoadDirectory != nil {
-			refreshLabel := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRefresh", nil)
+			refreshLabel := i18n.Live(c, "pathPickerRefresh")
+			refreshDisabled := ui.NewMemo(func() bool {
+				v := h.view.Get()
+				return v.disabled || state.dir.Status == pathcore.LoadLoading
+			})
 			refresh := button.IconButton(refreshLabel, icons.RefreshCw(), button.Style{
 				Variant: button.Quiet,
 				Size:    button.Small,
-			}).Disabled(v.disabled || state.dir.Status == pathcore.LoadLoading).Style(s.Width(24), s.Height(24)).Tooltip(refreshLabel)
-			h.click(refresh, func() {
-				needHidden := pathcore.ShouldRevealHidden(state.showHidden, sess.parts.Query)
-				state.requestDirectory(sess.parts.Dir, sess.style, needHidden, true, o.OnLoadDirectory)
+			}).Disabled(refreshDisabled.Get).Style(s.Width(24), s.Height(24)).Tooltip(refreshLabel)
+			h.clickTarget(refresh, func() func() bool {
+				v := h.view.Peek()
+				dir, style := v.sess.parts.Dir, v.sess.style
+				if state.dir.Status == pathcore.LoadLoading {
+					return readers.False
+				}
+				return func() bool {
+					cur := h.view.Peek()
+					return cur.sess.style == style &&
+						state.dir.Status != pathcore.LoadLoading &&
+						pathcore.EqualPath(cur.sess.parts.Dir, dir, style)
+				}
+			}, func() {
+				v := h.view.Peek()
+				needHidden := pathcore.ShouldRevealHidden(state.showHidden, v.sess.parts.Query)
+				state.requestDirectory(v.sess.parts.Dir, v.sess.style, needHidden, true, o.OnLoadDirectory)
 			})
 		}
 	})
 }
 
 func renderPathPickerHelpTip(h *binding, triggerSize float32) ui.Element {
-	state := h.state
-	state.ensureHelpContent(h.c)
-	return helptip.HelpTip(helptip.Options{
-		Variant:      helptip.VariantHelp,
-		Trigger:      helptip.TriggerClick,
-		Placement:    helptip.PlacementBelowEnd,
-		Label:        prop.Str(state.helpTitle),
-		Tooltip:      prop.Str(state.helpTitle),
-		Title:        prop.Str(state.helpTitle),
-		Markdown:     prop.Str(state.helpSummary),
-		TriggerSize:  triggerSize,
-		Width:        268,
-		KeepFocus:    true,
-		Open:         h.help,
-		Sections:     state.helpSections,
-		OnOpenChange: func(open bool) { state.helpOpen = open },
-	}).Disabled(func() bool { return h.view.Get().disabled })
+	slotOpen := ui.NewSignal(h.help.Peek())
+	slotAlive := true
+	ui.Watch(h.help.Get, func(open, _ bool) {
+		if slotAlive && slotOpen.Peek() != open {
+			slotOpen.Set(open)
+		}
+	})
+	opts := helpTipOptions(h.c, h.gate.tokens)
+	opts.Variant = helptip.VariantHelp
+	opts.Trigger = helptip.TriggerClick
+	opts.Placement = helptip.PlacementBelowEnd
+	opts.TriggerSize = triggerSize
+	opts.Width = 268
+	opts.KeepFocus = true
+	opts.Open = slotOpen
+	opts.OnOpenChange = func(open bool) {
+		if !slotAlive {
+			return
+		}
+		h.state.helpOpen = open
+		if h.help.Peek() != open {
+			h.help.Set(open)
+		}
+	}
+	el := helptip.HelpTip(opts).Disabled(func() bool { return h.view.Get().disabled })
+	// Mark this slot retired before HelpTip's cleanup runs (LIFO) so moving
+	// the help trigger between the header and omnibar rows preserves h.help.
+	ui.OnCleanup(func() { slotAlive = false })
+	return el
 }
 
-func renderDotfilesToggle(h *binding, autoRevealed, disabled, compact bool) ui.Element {
+func renderDotfilesToggle(h *binding, autoRevealed bool, disabled func() bool, compact bool) ui.Element {
 	c, state := h.c, h.state
 	tokens := h.gate.tokens
 	size := button.Compact
@@ -339,17 +454,21 @@ func renderDotfilesToggle(h *binding, autoRevealed, disabled, compact bool) ui.E
 		size = button.Mini
 	}
 	hiddenIcon := icons.EyeOff()
-	hiddenTip := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerShowHidden", nil)
+	tipKey := "pathPickerShowHidden"
 	if state.showHidden {
 		hiddenIcon = icons.Eye()
-		hiddenTip = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerHideHidden", nil)
+		tipKey = "pathPickerHideHidden"
 	} else if autoRevealed {
 		hiddenIcon = icons.Eye()
-		hiddenTip = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerHiddenAuto", nil)
+		tipKey = "pathPickerHiddenAuto"
 	}
+	hiddenTip := i18n.Live(c, tipKey)
 	hBtn := button.Button(".", button.Options{Icon: func() *ui.SVG { return hiddenIcon }, Style: button.Style{
 		Variant: button.Quiet, Size: size, Selected: prop.Flag(state.showHidden), NoTabStop: true,
-	}}).Disabled(disabled).AccessSelected(state.showHidden).Label(hiddenTip).Tooltip(hiddenTip).KeepFocus()
+	}}).AccessSelected(state.showHidden).Label(hiddenTip).Tooltip(hiddenTip).KeepFocus()
+	if disabled != nil {
+		hBtn.Disabled(disabled)
+	}
 	if autoRevealed {
 		hBtn.Style(
 			s.TextColor(func() s.Color { return tokens.Get().Status.Info.Text }),

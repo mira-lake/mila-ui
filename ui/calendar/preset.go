@@ -10,7 +10,8 @@ type presetOccurrences map[string]int
 
 // key identifies an anonymous slot by its absolute index and a named preset
 // by its occurrence and encoded ID among siblings using strictly disjoint
-// prefixes so anonymous, named, repeated, and hashed keys never collide.
+// prefixes so anonymous, named, repeated, and hashed encoding categories never
+// cross-collide.
 func (seen presetOccurrences) key(id string, index int) string {
 	if id == "" {
 		return "preset-anon-" + strconv.Itoa(index)

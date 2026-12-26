@@ -353,7 +353,7 @@ func renderSidebarForm(index int, d *sidebarForm, compact bool) {
 	o := sidebar.Options{
 		TreeGuides:       index >= 6,
 		HideDisclosure:   index == 7,
-		AnimateChanges:   index >= 6,
+		AnimateChanges:   index == 3 || index >= 6,
 		NeutralSelection: index >= 6,
 		Accordion:        index == 3,
 		SelectOnFocus:    index <= 1,

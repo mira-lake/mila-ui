@@ -48,6 +48,11 @@ type barMarkCoord struct {
 	point  int
 }
 
+type barLabelEntry struct {
+	value float64
+	label string
+}
+
 // BarChartState retains a detached category snapshot and local inspection.
 // Keep one zero-initialized state per chart/window and update on the UI thread.
 type BarChartState struct {
@@ -58,9 +63,10 @@ type BarChartState struct {
 	uiCatRev      uint64
 	uiCatLeft     []chart.Tick
 	uiCatBottom   []chart.Tick
-	barCacheRev   uint64
+	barKeyRev     uint64
+	barLabelRev   uint64
 	barKeyCache   map[barMarkCoord]string
-	barLabelCache map[barMarkCoord]string
+	barLabelCache map[barMarkCoord]barLabelEntry
 }
 
 func (s *BarChartState) uiCategoryTicks() (left, bottom []chart.Tick) {
@@ -72,30 +78,26 @@ func (s *BarChartState) uiCategoryTicks() (left, bottom []chart.Tick) {
 	return s.uiCatLeft, s.uiCatBottom
 }
 
-func (s *BarChartState) clearBarCache(release bool) {
-	s.barCacheRev = 0
-	if release {
-		s.barKeyCache = nil
-		s.barLabelCache = nil
-		return
-	}
-	if len(s.barKeyCache) > 0 {
-		clear(s.barKeyCache)
-	}
-	if len(s.barLabelCache) > 0 {
-		clear(s.barLabelCache)
-	}
-}
-
 func (s *BarChartState) syncBarCacheRevision() {
-	rev := s.core.Trend.Revision()
-	if s.barCacheRev == rev {
-		return
-	}
+	keyRev := s.core.Trend.StructRev()
+	labelRev := s.core.Trend.TextStructRev()
 	total := len(s.core.Trend.Series()) * len(s.core.Trend.Points())
-	release := total == 0 || (len(s.barKeyCache) > 256 && len(s.barKeyCache) > total*2)
-	s.clearBarCache(release)
-	s.barCacheRev = rev
+	if s.barKeyRev != keyRev || total == 0 {
+		if total == 0 || (len(s.barKeyCache) > 256 && len(s.barKeyCache) > total*2) {
+			s.barKeyCache = nil
+		} else if len(s.barKeyCache) > 0 {
+			clear(s.barKeyCache)
+		}
+		s.barKeyRev = keyRev
+	}
+	if s.barLabelRev != labelRev || total == 0 {
+		if total == 0 || (len(s.barLabelCache) > 256 && len(s.barLabelCache) > total*2) {
+			s.barLabelCache = nil
+		} else if len(s.barLabelCache) > 0 {
+			clear(s.barLabelCache)
+		}
+		s.barLabelRev = labelRev
+	}
 }
 
 func (s *BarChartState) barMarkKeyFor(seriesIdx, pointIdx int, pointID, seriesID string) string {
@@ -113,32 +115,36 @@ func (s *BarChartState) barMarkKeyFor(seriesIdx, pointIdx int, pointID, seriesID
 
 func (s *BarChartState) barMarkDefaultLabelFor(seriesIdx, pointIdx int, pointLabel, seriesLabel string, value float64) string {
 	coord := barMarkCoord{series: seriesIdx, point: pointIdx}
-	if label, ok := s.barLabelCache[coord]; ok {
-		return label
+	if entry, ok := s.barLabelCache[coord]; ok && chartcore.SameValue(entry.value, value) {
+		return entry.label
 	}
 	if s.barLabelCache == nil {
-		s.barLabelCache = make(map[barMarkCoord]string)
+		s.barLabelCache = make(map[barMarkCoord]barLabelEntry)
 	}
 	label := pointLabel + ", " + seriesLabel + ": " + chartcore.FormatValue(value)
-	s.barLabelCache[coord] = label
+	s.barLabelCache[coord] = barLabelEntry{value: value, label: label}
 	return label
 }
 
-func (s *BarChartState) sameSnapshot(data BarChartSnapshot) bool {
-	if len(data.Targets) != len(s.core.Targets) || !sameSeriesColors(data.Series, s.seriesColors) {
+func (s *BarChartState) sameTargets(targets []BarChartTarget) bool {
+	if len(targets) != len(s.core.Targets) {
 		return false
 	}
+	for i, t := range targets {
+		cur := s.core.Targets[i]
+		if t.CategoryID != cur.CategoryID || t.Label != cur.Label || !chartcore.SameValue(t.Value, cur.Value) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *BarChartState) sameTrendData(data BarChartSnapshot) bool {
 	if !s.core.Trend.SamePoints(len(data.Categories), func(i int) (string, string, float64) {
 		c := data.Categories[i]
 		return c.ID, c.Label, float64(i)
 	}) {
 		return false
-	}
-	for i, t := range data.Targets {
-		cur := s.core.Targets[i]
-		if t.CategoryID != cur.CategoryID || t.Label != cur.Label || !chartcore.SameValue(t.Value, cur.Value) {
-			return false
-		}
 	}
 	return sameTrendSeries(&s.core.Trend, data.Series)
 }
@@ -150,10 +156,12 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 	if s == nil {
 		return nil
 	}
-	if s.core.Revision != 0 && s.sameSnapshot(data) {
+	sameColors := sameSeriesColors(data.Series, s.seriesColors)
+	sameTargets := s.sameTargets(data.Targets)
+	sameTrend := s.core.Revision != 0 && s.sameTrendData(data)
+	if s.core.Revision != 0 && sameColors && sameTargets && sameTrend {
 		return nil
 	}
-	sameColors := sameSeriesColors(data.Series, s.seriesColors)
 	cats := make([]chartcore.BarCategory, len(data.Categories))
 	for i, c := range data.Categories {
 		cats[i] = chartcore.BarCategory{ID: c.ID, Label: c.Label}
@@ -171,9 +179,16 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 		}
 	}
 	prevTrendRev := s.core.Trend.Revision()
-	changed, err := s.core.Replace(cats, trendSeries(data.Series), targets, !sameColors)
+	changed, err := s.core.Replace(cats, trendSeries(data.Series), targets, !sameTrend || !sameColors)
 	if err != nil {
 		return err
+	}
+	if s.uiCatRev != s.core.CategoriesRev {
+		s.uiCatLeft = nil
+		s.uiCatBottom = nil
+		if len(s.core.Categories.Left) == 0 {
+			s.uiCatRev = s.core.CategoriesRev
+		}
 	}
 	if changed && s.core.Trend.Revision() != prevTrendRev {
 		s.seriesColors = cloneSeriesColors(data.Series)
@@ -182,6 +197,9 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 	if changed && labelsOnly && s.core.Trend.Revision() == prevTrendRev {
 		notify(s.targetLabels)
 	} else if changed {
+		if !sameTargets {
+			notify(s.targetLabels)
+		}
 		notify(s.updates.data)
 	}
 	return nil
@@ -250,7 +268,7 @@ func (s *BarChartState) SeriesColor(tok *theme.Tokens, id string) style.Color {
 	if tok == nil {
 		tok = theme.TokensPtrFor(nil)
 	}
-	color := seriesColorAt(&s.core.Trend, s.seriesColors, *tok, i)
+	color := seriesColorAt(&s.core.Trend, s.seriesColors, tok, i)
 	if tok.Native != nil {
 		return tok.Native.Resolve(color)
 	}

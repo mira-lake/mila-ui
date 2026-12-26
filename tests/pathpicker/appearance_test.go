@@ -343,3 +343,67 @@ func TestPathPickerIconTintAndContextMonochrome(t *testing.T) {
 		t.Fatal("disabled and context rows in PathPicker must remain 0% monochrome")
 	}
 }
+
+func TestBreadcrumbCurrentSegmentUsesContrastCorrectedPrimaryText(t *testing.T) {
+	custom := *theme.Theme(false)
+	custom.Text = s.RGB(223, 223, 223)
+	wantTokens := theme.TokensFor(&custom)
+	if wantTokens.Text.Primary == custom.Text {
+		t.Fatalf("expected light theme contrast correction to adjust %v", custom.Text)
+	}
+
+	activeTheme := ui.NewSignal(theme.Theme(true))
+	state := pathpicker.NewState("~/workspaces")
+	defer state.Close()
+	load := newFakeFS().load(state)
+	tt := newEnTester(t, func() {
+		ui.Themed(activeTheme).Style(s.Size(s.Fill)).Children(func() {
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				pathpicker.Browser(state, pathpicker.Options{
+					HomePath:        prop.Str("~"),
+					OnLoadDirectory: load,
+					HideFooter:      true,
+				})
+			})
+		})
+	}, 780, 540)
+
+	// Switch dynamically from dark theme to the custom light theme with low-contrast raw Text.
+	activeTheme.Set(&custom)
+	tt.Frame()
+	tt.Frame()
+
+	cur, ok := tt.AccessByRole(ui.RoleButton, "workspaces")
+	if !ok {
+		t.Fatal("missing current directory breadcrumb button")
+	}
+	if cur.Current != ui.CurrentPage {
+		t.Fatalf("current breadcrumb Current = %v, want CurrentPage", cur.Current)
+	}
+	img := tt.Image()
+	r := cur.Bounds
+	bg := img.RGBAAt(int(r.X+2), int(r.Y+2))
+	darkest := bg
+	minLum := theme.RelativeLuminance(s.RGB(bg.R, bg.G, bg.B))
+	for y := int(r.Y) + 2; y < int(r.Y+r.H)-2; y++ {
+		for x := int(r.X) + 2; x < int(r.X+r.W)-2; x++ {
+			px := img.RGBAAt(x, y)
+			lum := theme.RelativeLuminance(s.RGB(px.R, px.G, px.B))
+			if lum < minLum {
+				minLum = lum
+				darkest = px
+			}
+		}
+	}
+	gotInk := s.RGB(darkest.R, darkest.G, darkest.B)
+	bgColor := s.RGB(bg.R, bg.G, bg.B)
+	if cr := theme.ContrastRatio(gotInk, bgColor); cr < theme.ContrastNormalText {
+		t.Fatalf("current breadcrumb ink %v on %v has contrast %.2f, want >= %.1f (corrected token Text.Primary=%v, raw=%v)",
+			darkest, bg, cr, theme.ContrastNormalText, wantTokens.Text.Primary, custom.Text)
+	}
+	wantLum := theme.RelativeLuminance(wantTokens.Text.Primary)
+	if minLum > wantLum+0.05 {
+		t.Fatalf("current breadcrumb darkest glyph pixel %v (lum %.3f) is lighter than contrast-corrected Text.Primary %v (lum %.3f)",
+			darkest, minLum, wantTokens.Text.Primary, wantLum)
+	}
+}
