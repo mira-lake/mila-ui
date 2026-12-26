@@ -39,8 +39,8 @@ const (
 // to use; retain one instance per mounted session and window. Call
 // DismissTransient when switching sessions or hiding the canvas.
 type State struct {
-	updates panelchrome.Updates
-	// Scroll binds optional external scroll tracking for the standard reading track or transcript list.
+	mountedScroll *ui.ScrollState
+	// Scroll binds external tracking at mount. Remount to replace it.
 	Scroll        *ui.ScrollState
 	track         ui.Element
 	list          *sessionList
@@ -58,7 +58,7 @@ func (s *State) Refresh() {
 	if s == nil {
 		return
 	}
-	s.updates.Refresh()
+	s.Companion.Refresh()
 }
 
 // FollowLatest moves the reading track to its end and keeps new
@@ -78,7 +78,11 @@ func (s *State) FollowLatest() {
 			s.track.FollowEnd()
 		}
 	}
-	panelchrome.ScrollState(&s.Scroll).ScrollTo(0, math.MaxFloat32)
+	scroll := s.mountedScroll
+	if scroll == nil {
+		scroll = panelchrome.ScrollState(&s.Scroll)
+	}
+	scroll.ScrollTo(0, math.MaxFloat32)
 }
 
 // DismissTransient closes open companion popovers and cancels any active
@@ -235,7 +239,6 @@ func sessionCanvas(state *State, o Options, makeList func(sessionColumn) *sessio
 		prefs.Normalize(o.Companion.Cards)
 	}
 	reserve := func() float32 {
-		state.updates.Changes()
 		if !hasCompanion {
 			return 0
 		}
@@ -387,7 +390,7 @@ func (s *State) AtEnd() bool {
 	if s.list != nil {
 		return s.list.atEnd()
 	}
-	return s.Scroll != nil && s.Scroll.Y() >= s.Scroll.MaxY()
+	return s.mountedScroll != nil && s.mountedScroll.Y() >= s.mountedScroll.MaxY()
 }
 
 func (s *State) mountTrack(lane sessionColumn, makeList func(sessionColumn) *sessionList) (ui.Element, *ui.ScrollState) {
@@ -405,6 +408,7 @@ func (s *State) mountTrack(lane sessionColumn, makeList func(sessionColumn) *ses
 		scrollEl = ui.ScrollView()
 	}
 	scroll := panelchrome.ScrollState(&s.Scroll)
+	s.mountedScroll = scroll
 	scrollEl.Key("session-canvas-scroll").TrackScroll(scroll).Ref(&s.track).
 		Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
 		ScrollbarInsets(style.Pad(4, 0, 4, 0))
@@ -431,6 +435,7 @@ func (s *State) mountTrack(lane sessionColumn, makeList func(sessionColumn) *ses
 			// The last few DIPs can round to MaxY in an estimated track.
 			s.listAway = s.list != nil && !ui.Untrack(s.list.atEnd)
 			s.track = ui.Element{}
+			s.mountedScroll = nil
 			s.list = nil
 		}
 	})
