@@ -48,8 +48,9 @@ func renderFileViewMarkdown(
 		name = docPath
 	}
 
+	initialRevision := doc.Revision
 	currentKey := func() docSyncKey {
-		rev := doc.Revision
+		rev := initialRevision
 		if cur := panelchrome.PeekPtr(docSig); cur != nil && cur.Path == docPath {
 			rev = cur.Revision
 		}
@@ -60,7 +61,7 @@ func renderFileViewMarkdown(
 	if o.OnSave != nil {
 		saveMD = func(md string) {
 			if ui.Untrack(readCanSave) {
-				state.saveMarkdown(&o, currentKey(), md)
+				state.saveMarkdown(docSig, &o, currentKey(), md)
 			}
 		}
 	}
@@ -74,7 +75,7 @@ func renderFileViewMarkdown(
 			if ui.Untrack(readRO) || state.composing() || !state.ownsDocument(&o, key) {
 				return
 			}
-			if ui.Untrack(readAutoSaveActive) {
+			if o.OnSave != nil && prefs.AutoSave {
 				state.updateAutoSave(key, ui.Untrack(func() bool { return state.Markdown.Dirty() }), edited)
 			}
 			if edited && o.OnChange != nil {
@@ -141,6 +142,11 @@ func renderFileViewMarkdown(
 			alignVer        uint64
 			alignTries      int
 			sampleQueued    bool
+			richMode        bool
+			sampleNeeded    bool
+			lastBounds      ui.Rect
+			lastCaret       ui.Rect
+			lastVersion     uint64
 			sourceUserMoved bool
 		)
 		alive := true
@@ -204,24 +210,40 @@ func renderFileViewMarkdown(
 			}
 		}
 		if o.RetainOnUnmount {
-			root.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-				if !sampleQueued {
-					sampleQueued = true
-					c.Post(sampleRich)
+			root.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {
+				if !richMode || sampleQueued {
+					return
 				}
+				// Programmatic scrolls need not send input events. A visible
+				// caret at the same position lets us skip the paragraph scan.
+				if liveRich.pending && alignRich == nil && !sampleNeeded && bounds == lastBounds {
+					caret, visible := liveRich.doc.CaretRect()
+					version := readers.UntrackValue(liveRich.doc.Version)
+					if visible && caret == lastCaret && version == lastVersion {
+						return
+					}
+					lastCaret, lastVersion = caret, version
+				}
+				sampleNeeded = false
+				lastBounds = bounds
+				sampleQueued = true
+				c.Post(sampleRich)
 			})
 			root.OnScroll(func(ui.ScrollEvent) bool {
 				alignRich = nil
+				sampleNeeded = true
 				sourceUserMoved = true
 				return false
 			}).ObserveInput(func(ev ui.InputEvent) {
 				if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
 					alignRich = nil
+					sampleNeeded = true
 					sourceUserMoved = true
 				}
 			})
 		}
 		readers.WatchString(func() string { return string(state.Markdown.Mode()) }, func(mode, _ string) {
+			richMode = mode == string(markdowneditor.ModeRich)
 			state.reveal.syncMarkdownMode(&state.Markdown)
 			if mode == string(markdowneditor.ModeSource) {
 				alignRich = nil
@@ -276,8 +298,9 @@ func renderFileViewStandard(
 	showsPreview := branch.showsPreview
 	showCode := branch.showCode
 
+	initialRevision := doc.Revision
 	currentKey := func() docSyncKey {
-		rev := doc.Revision
+		rev := initialRevision
 		if cur := panelchrome.PeekPtr(docSig); cur != nil && cur.Path == docPath {
 			rev = cur.Revision
 		}
@@ -285,10 +308,10 @@ func renderFileViewStandard(
 	}
 
 	var saveCode func()
-	if showCode && o.OnSave != nil {
+	if (showCode || showsPreview) && o.OnSave != nil {
 		saveCode = func() {
 			if ui.Untrack(readCanSave) {
-				state.saveCode(&o, currentKey())
+				state.saveCode(docSig, &o, currentKey())
 			}
 		}
 	}
@@ -303,7 +326,7 @@ func renderFileViewStandard(
 	}
 	dirtyState := ui.NewMemo(func() bool {
 		codeVer()
-		return editableCode() && state.Code.Buffer != nil && state.Code.Buffer.Modified()
+		return !readRO() && state.Code.Buffer != nil && state.Code.Buffer.Modified()
 	})
 	canUndoState := ui.NewMemo(func() bool {
 		codeVer()
@@ -380,7 +403,7 @@ func renderFileViewStandard(
 			})
 
 			if saveCode != nil {
-				ui.Show(func() bool { return editableCode() && readCanSave() && !readAutoSaveActive() && dirtyState.Get() }, func() {
+				ui.Show(func() bool { return readCanSave() && !readAutoSaveActive() && dirtyState.Get() }, func() {
 					saveLabel := i18n.Live(c, "threadPanelFilesSave")
 					saveTip := func() string { return saveLabel() + " (" + panelchrome.ShortcutHint("⌘S", "Ctrl+S") + ")" }
 					panelchrome.BindClick(button.IconButton(saveLabel, icons.Save(), button.Style{
@@ -503,7 +526,7 @@ func renderFileViewStandard(
 				// locale remounts during active IME composition and rebind watchCode per mount.
 				appliedLocale := state.deferredLocale(c)
 				mount.KeyedString(appliedLocale.Get, func(_ string) {
-					renderFileViewCodeEditor(state, docSig, docPath, o, currentKey, bodyH, readRO, readAutoSaveActive, saveCode, prefsRevSig)
+					renderFileViewCodeEditor(state, docSig, docPath, o, currentKey, bodyH, readRO, prefs, saveCode, prefsRevSig)
 				})
 			case kind == KindImage:
 				renderFilesNoticeCard(icons.Image(),
@@ -529,7 +552,7 @@ func renderFileViewCodeEditor(
 	currentKey func() docSyncKey,
 	bodyH func() float32,
 	readRO func() bool,
-	readAutoSaveActive func() bool,
+	prefs *Prefs,
 	saveCode func(),
 	prefsRevSig *ui.Signal[uint64],
 ) {
@@ -575,7 +598,7 @@ func renderFileViewCodeEditor(
 		state.reveal.syncHighlightBuffer()
 		key := currentKey()
 		if !ui.Untrack(readRO) && !state.composing() && state.ownsDocument(&o, key) {
-			if ui.Untrack(readAutoSaveActive) {
+			if o.OnSave != nil && prefs.AutoSave {
 				state.updateAutoSave(key, buf.Modified(), edited)
 			}
 			if edited && o.OnChange != nil {
@@ -593,7 +616,7 @@ func renderFileViewOptionsMenu(state *ViewState, prefs *Prefs, onPrefsChange fun
 	lbl := i18n.Live(c, "threadPanelFilesOptions")
 	menu.DropdownMenu(state.updates.BindBool(&state.optionsMenuOpen), func() []menu.MenuGroup {
 		state.updates.Changes()
-		return buildFilesEditorOptionGroups(c, &prefs.AutoSave, &prefs.Editor, &state.editorMenu, showAutoSave())
+		return buildFilesEditorOptionGroups(c, &prefs.AutoSave, &prefs.Editor, showAutoSave())
 	}, menu.Options{
 		Label:     lbl,
 		Placement: menu.BelowEnd,
@@ -608,7 +631,7 @@ func renderFileViewOptionsMenu(state *ViewState, prefs *Prefs, onPrefsChange fun
 		},
 		OnAction: func(id string) {
 			defer state.Refresh()
-			if handleFilesEditorOptionAction(id, &prefs.AutoSave, &prefs.Editor, &state.editorMenu, func() { state.cancelAutoSave() }, func() {
+			if handleFilesEditorOptionAction(id, &prefs.AutoSave, &prefs.Editor, func() { state.cancelAutoSave() }, func() {
 				state.applyEditorPrefs(prefs)
 			}) {
 				notifyPrefsChange(onPrefsChange, prefs)
@@ -656,6 +679,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	state.scopeKey = o.ScopeKey
 	state.reveal.syncDocument(cmp.Or(o.ScopeKey, rootPath), doc, &state.Markdown)
 	if !ready {
+		state.optionsMenuOpen, state.pathMenuOpen = false, false
 		state.cancelAutoSave()
 		retireEditor(state.codeHandle)
 		state.Markdown.Dismiss()
@@ -685,6 +709,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 			state.restoreGen++
 			doc.loadMarkdown(&state.Markdown)
 			state.draft = key
+			state.saveFailed = false
 			state.editorChanged()
 			state.cancelAutoSave()
 		}
@@ -704,22 +729,22 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	preview, showCode := o.displayMode(doc, kind, state.reveal.preview(prefs))
 	if preview {
 		var htmlDoc *Document
-		var content string
+
 		if kind == KindHTML {
 			htmlDoc = doc
-			content = doc.Content
+
 		}
 		nextPreview := fileViewPreviewKey{
-			active:       true,
-			root:         rootPath,
-			path:         doc.Path,
-			revision:     doc.Revision,
-			kind:         kind,
-			image:        doc.Image,
-			caption:      doc.ImageCaption,
-			metadata:     doc.ImageMetadata,
-			sizeLabel:    doc.SizeLabel,
-			content:      content,
+			active:    true,
+			root:      rootPath,
+			path:      doc.Path,
+			revision:  doc.Revision,
+			kind:      kind,
+			image:     doc.Image,
+			caption:   doc.ImageCaption,
+			metadata:  doc.ImageMetadata,
+			sizeLabel: doc.SizeLabel,
+
 			htmlDoc:      htmlDoc,
 			originSource: o.OriginSource,
 			originItem:   o.OriginItem,
@@ -739,8 +764,8 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	}
 	if !showCode {
 		state.reveal.clearHighlight()
+		state.discardComposition(nil)
 		retireEditor(state.codeHandle)
-		state.cancelAutoSave()
 		return
 	}
 	if state.Code.Buffer == nil || reload {
@@ -749,10 +774,12 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		retireEditor(state.codeHandle)
 		state.Code.Buffer = doc.newCodeBuffer()
 		state.draft = key
+		state.saveFailed = false
 		state.editorChanged()
 		state.cancelAutoSave()
 	}
 	state.ensureCodeBuffer(state.Code.Buffer)
+	doc.syncLanguage(&state.Code)
 	state.applyEditorPrefs(prefs)
 	if !state.inputPending() && state.reveal.apply(doc, kind, &state.Code, &state.Markdown, prefs, o.ColorMode) {
 		state.clearRetainedPositions()

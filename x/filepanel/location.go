@@ -217,7 +217,16 @@ func (r *fileRevealState) syncHighlightBuffer() {
 
 func (h *fileRevealHighlight) attached() bool {
 	rows := h.editor.LineBackgrounds
-	return h.index < len(rows) && rows[h.index] == h.applied
+	if h.index < len(rows) && rows[h.index] == h.applied {
+		return true
+	}
+	// A host decoration may have shifted the appended entry.
+	i := slices.Index(rows, h.applied)
+	if i < 0 || slices.Contains(rows[i+1:], h.applied) {
+		return false
+	}
+	h.index = i
+	return true
 }
 
 func (r *fileRevealState) clearHighlight() {

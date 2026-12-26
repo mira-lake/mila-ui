@@ -189,10 +189,10 @@ func (s *State) syncMarkdownBaseline() bool {
 }
 
 func (s *State) saveDocument(key docSyncKey, content string, send func(string, string)) {
-	s.save.cancelAutoSave()
-	if s.composing() {
+	if s.inputPending() {
 		return
 	}
+	s.save.cancelAutoSave()
 	// The host can publish the new revision from inside OnSave.
 	if s.submitted == nil || s.submitted.key != key {
 		s.submitted = &pendingSaves{key: key}
@@ -208,13 +208,18 @@ func (s *State) draftSubmitted() bool {
 	if saves == nil || s.composing() {
 		return false
 	}
-	var text string
-	if saves.key.kind == KindMarkdown {
-		text = readers.UntrackValue(func() string { return s.Markdown.Markdown() })
-	} else if s.Code.Buffer != nil {
-		text = s.Code.Buffer.String()
+	return sha256.Sum256([]byte(s.submittedText())) == saves.pending[len(saves.pending)-1]
+}
+
+func (s *State) submittedText() string {
+	if s.submitted.key.kind == KindMarkdown {
+		return readers.UntrackValue(func() string { return s.Markdown.Markdown() })
 	}
-	return sha256.Sum256([]byte(text)) == saves.pending[len(saves.pending)-1]
+	return s.Code.Buffer.String()
+}
+
+func (s *State) inputPending() bool {
+	return s.composing() || s.hasMDSynced && ui.Untrack(func() bool { return s.Markdown.Composing() })
 }
 
 // Revisions are opaque. Consume through the first matching save, including
@@ -226,7 +231,10 @@ func (s *State) acceptSave(doc *Document) bool {
 	if saves == nil {
 		return false
 	}
-	if doc == nil || doc.Loading || doc.Error != "" || doc.TooLarge || saves.key.path != doc.Path || saves.key.kind != resolveDocumentKind(doc) {
+	if doc != nil && doc.Path == saves.key.path && !doc.ready() {
+		return false
+	}
+	if doc == nil || saves.key.path != doc.Path || saves.key.kind != resolveDocumentKind(doc) {
 		s.submitted = nil
 		return false
 	}
@@ -249,6 +257,9 @@ func (s *State) acceptSave(doc *Document) bool {
 			return false
 		}
 		s.codeSyncedKey.revision = doc.Revision
+	}
+	if s.save.target == saves.key {
+		s.save.target.revision = doc.Revision
 	}
 	// Publish the new baseline only after advancing the queue. A host
 	// observing Dirty may submit another save from that notification.
@@ -310,22 +321,28 @@ func (s *State) scheduleAutoSave(autoSave bool, docPath string, kind Kind, dirty
 }
 
 func (s *State) scheduleAutoSaveIn(c *ui.Context, autoSave bool, docPath string, kind Kind, dirty, readOnly bool) {
-	key := docSyncKey{path: docPath, kind: kind}
+	key := s.codeSyncedKey
+	if kind == KindMarkdown {
+		key = s.mdSyncedKey
+	}
+	if key.path != docPath || key.kind != kind {
+		return
+	}
 	s.save.scheduleAutoSave(c, key, autoSave, !readOnly, dirty, s.composing(), func() { s.Refresh() })
 }
 
 func (s *State) pendingAutoSaveContent() (string, bool) {
-	if s.composing() || !s.save.activeTarget() {
+	if s.inputPending() || !s.save.activeTarget() {
 		return "", false
 	}
 	target := s.save.target
 	if target.kind == KindMarkdown {
-		if s.hasMDSynced && s.mdSyncedKey.path == target.path && ui.Untrack(func() bool { return s.Markdown.Dirty() }) {
+		if s.hasMDSynced && s.mdSyncedKey == target && ui.Untrack(func() bool { return s.Markdown.Dirty() }) {
 			return readers.UntrackValue(func() string { return s.Markdown.Markdown() }), true
 		}
 		return "", false
 	}
-	if s.hasCodeSynced && s.codeSyncedKey.path == target.path && s.Code.Buffer != nil && s.codeDirty() {
+	if s.hasCodeSynced && s.codeSyncedKey == target && s.Code.Buffer != nil && s.codeDirty() {
 		return s.Code.Buffer.String(), true
 	}
 	return "", false
@@ -346,30 +363,37 @@ func (s *ViewState) markdownText() string {
 
 // Both explicit and delayed saves can synchronously update the host. Only
 // acknowledge the editor and text that actually produced the save.
-func (s *ViewState) deliverSave(o *ViewOptions, key docSyncKey, text string) bool {
+func (s *ViewState) deliverSave(docSig *ui.Signal[*Document], o *ViewOptions, key docSyncKey, text string) bool {
 	root, gen := s.documentRoot, s.documentGeneration().Peek()
 	s.save.cancelAutoSave()
 	o.OnSave(key.path, text)
-	return s.documentGeneration().Peek() == gen && s.documentRoot == root && s.ownsDocument(o, key)
+	doc := docSig.Peek()
+	if s.documentGeneration().Peek() != gen || s.documentRoot != root || !s.ownsDocument(o, key) {
+		return false
+	}
+	s.saveFailed = !doc.ready() || doc.Binary || doc.Path != key.path || resolveDocumentKind(doc) != key.kind ||
+		doc.Revision != key.revision && doc.Content != text
+	return !s.saveFailed
 }
 
-func (s *ViewState) saveMarkdown(o *ViewOptions, key docSyncKey, text string) {
+func (s *ViewState) saveMarkdown(docSig *ui.Signal[*Document], o *ViewOptions, key docSyncKey, text string) {
 	if s.inputPending() || !s.ownsDocument(o, key) {
 		return
 	}
-	if s.deliverSave(o, key, text) && s.markdownText() == text {
+	if s.deliverSave(docSig, o, key, text) && s.markdownText() == text {
 		readers.Untrack(func() { s.Markdown.MarkSaved() })
 		s.draft = key
+		s.Refresh()
 	}
 }
 
-func (s *ViewState) saveCode(o *ViewOptions, key docSyncKey) {
+func (s *ViewState) saveCode(docSig *ui.Signal[*Document], o *ViewOptions, key docSyncKey) {
 	buf := s.Code.Buffer
 	if buf == nil || s.inputPending() || !s.ownsDocument(o, key) {
 		return
 	}
 	ver := buf.Version()
-	if s.deliverSave(o, key, buf.String()) && s.Code.Buffer == buf && buf.Version() == ver {
+	if s.deliverSave(docSig, o, key, buf.String()) && s.Code.Buffer == buf && buf.Version() == ver {
 		buf.MarkSaved()
 		s.draft = key
 		s.syncCodeBuffer(buf)

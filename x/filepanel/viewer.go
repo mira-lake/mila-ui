@@ -35,7 +35,7 @@ func renderFilesViewerPane(
 			state.viewerHandle = ui.Element{}
 		}
 	})
-	imageSizeRev := ui.NewSignal(uint64(0))
+
 	lastSize := ui.Size{Width: state.lastViewerW, Height: state.lastViewerH}
 	mount.WatchSize(viewer, &lastSize, func(wChanged, hChanged bool) {
 		if hChanged {
@@ -43,11 +43,6 @@ func renderFilesViewerPane(
 		}
 		if wChanged {
 			state.lastViewerW = lastSize.Width
-		}
-		snap := snapReader.Peek()
-		if (wChanged || hChanged) && snap != nil && snap.kind == KindImage &&
-			!snap.data.Document.display(snap.kind).ShowsCodeEditor(state.reveal.preview(prefs)) {
-			imageSizeRev.Set(imageSizeRev.Peek() + 1)
 		}
 	})
 
@@ -96,13 +91,7 @@ func renderFilesViewerPane(
 				renderFilesMarkdownViewer(state, prefs, snapReader, doc, o, viewer, viewerH)
 			case KindImage:
 				if !doc.display(kind).ShowsCodeEditor(state.reveal.preview(prefs)) {
-					mount.KeyedUint64(imageSizeRev.Get, func(uint64) {
-						cur := snapReader.Peek()
-						if cur.data.Document == nil {
-							return
-						}
-						renderFilesImageViewer(state, prefs, cur.data.Document, o.OnPrefsChange, resolveFilesViewerWidth(state), resolveFilesViewerHeight(state, cur.showRow2))
-					})
+					renderFilesImageViewer(state, prefs, doc, o.OnPrefsChange, viewer, viewerH)
 					imageviewer.Viewer(&state.ImageViewer, imageviewer.Options{}).Key("file-image-lightbox")
 				} else {
 					renderFilesCodeViewer(state, prefs, snapReader, doc, o, kind, viewer, viewerH)
@@ -260,6 +249,7 @@ func renderFilesCodeViewer(
 	viewer ui.Element,
 	viewerH float32,
 ) {
+	docPath := doc.Path
 	readRO := func() bool { return snapReader.Get().readOnly }
 	key := docSyncKey{
 		path:     doc.Path,
@@ -304,7 +294,7 @@ func renderFilesCodeViewer(
 			}
 		})
 		codeEl = codeeditor.CodeEditor(&state.Code, codeeditor.Options{
-			Label:      prop.Str(doc.Path),
+			Label:      prop.Str(docPath),
 			Frameless:  true,
 			HideHeader: true,
 			HideStatus: true,
@@ -332,14 +322,14 @@ func renderFilesCodeViewer(
 			dirty := state.syncCodeBaseline()
 			ro := snapReader.Peek().readOnly
 			if !ro {
-				if edited && state.PreviewPath == doc.Path {
+				if edited && state.PreviewPath == docPath {
 					state.PreviewPath = ""
 				}
 				if prefs.AutoSave && o.OnSave != nil && (edited || !state.draftSubmitted()) {
-					state.scheduleAutoSave(prefs.AutoSave, doc.Path, kind, dirty, ro)
+					state.scheduleAutoSave(prefs.AutoSave, docPath, kind, dirty, ro)
 				}
 				if edited {
-					o.reportEdit(doc.Path, dirty, "", buf)
+					o.reportEdit(docPath, dirty, "", buf)
 				}
 			}
 			if state.reveal.pending(snapReader.Peek().data.Document) {
@@ -354,7 +344,7 @@ func renderFilesImageViewer(
 	prefs *Prefs,
 	doc *Document,
 	onPrefsChange func(Prefs),
-	viewerW, viewerH float32,
+	viewer ui.Element, viewerH float32,
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -362,18 +352,7 @@ func renderFilesImageViewer(
 	meta := threadcore.JoinMiddleDot(doc.ImageMetadata, doc.SizeLabel)
 
 	if doc.Image == nil {
-		var viewSource func()
-		var actionLabel prop.Text
-		if doc.hasSource() {
-			actionLabel = i18n.Live(c, "threadPanelFilesViewSource")
-			viewSource = func() {
-				if !prefs.DisablePreview {
-					prefs.DisablePreview = true
-					notifyPrefsChange(onPrefsChange, prefs)
-					state.Refresh()
-				}
-			}
-		}
+		viewSource, actionLabel := sourceAction(c, state, prefs, doc, onPrefsChange)
 		renderFilesNoticeCard(icons.Image(),
 			i18n.Live(c, "threadPanelFilesImageUnavailable"),
 			prop.Str(threadcore.JoinMiddleDot(name, meta)),
@@ -381,15 +360,17 @@ func renderFilesImageViewer(
 		return
 	}
 
-	thumbW := float32(360)
-	if threadcore.IsFinitePositive(viewerW) {
-		thumbW = min(float32(560), max(float32(160), viewerW-2*theme.SpaceSection))
+	size := viewer.Size()
+	fallbackW := resolveFilesViewerWidth(state)
+	height := viewerHeight(viewer, viewerH)
+	thumbWidth := func() float32 {
+		w := size.Get().Width
+		if !threadcore.IsFinitePositive(w) {
+			w = fallbackW
+		}
+		return min(560, max(160, w-2*theme.SpaceSection))
 	}
-	thumbH := float32(260)
-	if threadcore.IsFinitePositive(viewerH) {
-		thumbH = min(float32(420), max(float32(120), viewerH-112))
-	}
-
+	thumbHeight := func() float32 { return min(420, max(120, height()-112)) }
 	ui.ScrollView().Key("image-scroll").TrackScroll(panelchrome.ScrollState(&state.Scroll)).
 		Style(
 			s.Width(s.Fill),
@@ -398,7 +379,7 @@ func renderFilesImageViewer(
 			s.MinHeight(0),
 			s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.RestingSurface(tok.Surface.Inset) })),
 		).Children(func() {
-		ui.Column().Key("image-stage").Style(s.Width(s.Fill), s.MinHeight(viewerH), s.Align(s.Center), s.Justify(s.Center), s.Padding(theme.SpaceSection), s.Gap(theme.SpaceTight)).Children(func() {
+		ui.Column().Key("image-stage").Style(s.Width(s.Fill), s.MinHeight(height), s.Align(s.Center), s.Justify(s.Center), s.Padding(theme.SpaceSection), s.Gap(theme.SpaceTight)).Children(func() {
 			item := imageviewer.Item{
 				Origin:   imageviewer.Origin{Source: DefaultSource, Item: doc.Path},
 				Image:    doc.Image,
@@ -407,10 +388,9 @@ func renderFilesImageViewer(
 				Metadata: meta,
 			}
 			imageviewer.Thumbnail(&state.ImageViewer, item, imageviewer.ThumbnailOptions{
-				Width:  thumbW,
-				Height: thumbH,
-				Fit:    ui.Contain,
-			}).Key("file-image-thumb")
+
+				Fit: ui.Contain,
+			}).Key("file-image-thumb").Style(s.Width(thumbWidth), s.Height(thumbHeight))
 			if doc.ImageCaption != "" {
 				ui.Text(doc.ImageCaption).Style(paintutil.CaptionSize(tokens), s.FontWeight(500), paintutil.SecondaryText(tokens), s.TextAlign(s.Center))
 			}
@@ -434,18 +414,7 @@ func renderFilesHTMLViewer(
 		})
 		return
 	}
-	var viewSource func()
-	var actionLabel prop.Text
-	if doc.hasSource() {
-		actionLabel = i18n.Live(c, "threadPanelFilesViewSource")
-		viewSource = func() {
-			if !prefs.DisablePreview {
-				prefs.DisablePreview = true
-				notifyPrefsChange(o.OnPrefsChange, prefs)
-				state.Refresh()
-			}
-		}
-	}
+	viewSource, actionLabel := sourceAction(c, state, prefs, doc, o.OnPrefsChange)
 	renderFilesNoticeCard(icons.Globe(),
 		i18n.Live(c, "threadPanelFilesHTMLNoticeTitle"),
 		prop.Str(threadcore.JoinMiddleDot(pathcore.LiteralBase(doc.Path), doc.SizeLabel)),
@@ -476,6 +445,16 @@ func renderFilesErrorState(detail string) {
 	})
 }
 
+func sourceAction(c *ui.Context, state *State, prefs *Prefs, doc *Document, notify func(Prefs)) (func(), prop.Text) {
+	if !doc.hasSource() {
+		return nil, nil
+	}
+	return func() {
+		state.reveal.setPreview(prefs, notify, false)
+		state.Refresh()
+	}, i18n.Live(c, "threadPanelFilesViewSource")
+}
+
 func renderFilesNoticeCard(
 	icon *ui.SVG,
 	title, meta, detail prop.Text,
@@ -486,62 +465,76 @@ func renderFilesNoticeCard(
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	ui.Column().Key("files-notice-stage").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center), s.Padding(theme.SpaceSection)).Children(func() {
-		box := ui.Column().Key("files-notice-card").Style(
-			s.MaxWidth(360),
-			s.MinWidth(0),
-			s.Align(s.Center),
-			s.Justify(s.Center),
-			s.Padding(theme.SpacePanel),
-			s.Gap(theme.SpaceTight),
-			paintutil.CardRadius(tokens),
-			s.BorderWidth(theme.BorderWidthBase),
-			paintutil.SubtleBorder(tokens),
-			s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.RestingSurface(tok.Surface.Subtle) })),
-		)
-		box.Children(func() {
-			if icon != nil {
-				ui.Icon(icon).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), paintutil.MutedText(tokens)).AccessHidden(true)
-			}
-			if title != nil {
-				ui.Text(title).Style(paintutil.PrimaryBody(tokens), s.FontWeight(600), s.TextAlign(s.Center))
-			}
-			if meta != nil {
-				ui.Show(func() bool { return meta() != "" }, func() {
-					ui.Text(meta).Style(panelchrome.MutedMicro(tokens), s.FontFeatures("tnum"), s.TextAlign(s.Center))
-				})
-			}
-			if detail != nil {
-				ui.Show(func() bool { return detail() != "" }, func() {
-					ui.Text(detail).Style(paintutil.SecondaryCaption(tokens), s.TextAlign(s.Center))
-				})
-			}
-			if (secondaryAction != nil && secondaryLabel != nil) || (onOpenInTab != nil && docPath != "") {
-				ui.Row().Key("notice-actions").Style(s.Wrap(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(theme.SpaceTight), s.Padding(theme.SpaceMicro, 0, 0, 0)).Children(func() {
-					if secondaryAction != nil && secondaryLabel != nil {
-						ui.Show(func() bool { return secondaryLabel() != "" }, func() {
-							panelchrome.BindClick(button.Button(secondaryLabel, button.Options{
-								Icon: icons.Code,
+	scroll := ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.MinWidth(0))
+	size := scroll.Size()
+	scroll.Children(func() {
+		ui.Column().Key("files-notice-stage").Style(s.Width(s.Fill), s.MinHeight(func() float32 { return size.Get().Height }), s.MinWidth(0), s.Align(s.Center), s.Justify(s.Center), s.Padding(theme.SpaceSection)).Children(func() {
+			box := ui.Column().Key("files-notice-card").Style(
+				s.MaxWidth(360),
+				s.MinWidth(0),
+				s.Align(s.Center),
+				s.Justify(s.Center),
+				s.Padding(theme.SpacePanel),
+				s.Gap(theme.SpaceTight),
+				paintutil.CardRadius(tokens),
+				s.BorderWidth(theme.BorderWidthBase),
+				paintutil.SubtleBorder(tokens),
+				s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.RestingSurface(tok.Surface.Subtle) })),
+			)
+			box.Children(func() {
+				if icon != nil {
+					ui.Icon(icon).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), paintutil.MutedText(tokens)).AccessHidden(true)
+				}
+				if title != nil {
+					ui.Text(title).Style(paintutil.PrimaryBody(tokens), s.FontWeight(600), s.TextAlign(s.Center))
+				}
+				if meta != nil {
+					ui.Show(func() bool { return meta() != "" }, func() {
+						ui.Text(meta).Style(panelchrome.MutedMicro(tokens), s.FontFeatures("tnum"), s.TextAlign(s.Center))
+					})
+				}
+				if detail != nil {
+					ui.Show(func() bool { return detail() != "" }, func() {
+						ui.Text(detail).Style(paintutil.SecondaryCaption(tokens), s.TextAlign(s.Center))
+					})
+				}
+				if (secondaryAction != nil && secondaryLabel != nil) || (onOpenInTab != nil && docPath != "") {
+					actions := ui.Row().Key("notice-actions").Style(s.Wrap(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(theme.SpaceTight), s.Padding(theme.SpaceMicro, 0, 0, 0)).Children(func() {
+						if secondaryAction != nil && secondaryLabel != nil {
+							ui.Show(func() bool { return secondaryLabel() != "" }, func() {
+								panelchrome.BindClick(button.Button(secondaryLabel, button.Options{
+									Icon: icons.Code,
+									Style: button.Style{
+										Variant: button.Neutral,
+										Size:    button.Small,
+									},
+								}).Key("notice-secondary"), secondaryAction)
+							})
+						}
+						if onOpenInTab != nil && docPath != "" {
+							target := docPath
+							cb := onOpenInTab
+							panelchrome.BindClick(button.Button(i18n.Live(c, "threadPanelOpenInWorkspace"), button.Options{
+								Icon: icons.SquareArrowOutUpLeft,
 								Style: button.Style{
-									Variant: button.Neutral,
+									Variant: button.Quiet,
 									Size:    button.Small,
 								},
-							}).Key("notice-secondary"), secondaryAction)
-						})
-					}
-					if onOpenInTab != nil && docPath != "" {
-						target := docPath
-						cb := onOpenInTab
-						panelchrome.BindClick(button.Button(i18n.Live(c, "threadPanelOpenInWorkspace"), button.Options{
-							Icon: icons.SquareArrowOutUpLeft,
-							Style: button.Style{
-								Variant: button.Quiet,
-								Size:    button.Small,
-							},
-						}).Key("notice-open-tab"), func() { cb(target) })
-					}
-				})
-			}
+							}).Key("notice-open-tab"), func() { cb(target) })
+						}
+					})
+					readers.WatchChange(func() any {
+						if !actions.FocusWithin() {
+							return nil
+						}
+						return size.Get()
+					}, func() {
+						if actions.FocusWithin() {
+							actions.ScrollIntoView(ui.ScrollIntoViewOptions{})
+						}
+					})
+				}
+			})
 		})
 	})
 }

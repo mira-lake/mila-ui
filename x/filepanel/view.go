@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -32,10 +33,12 @@ type ViewState struct {
 	documentRoot string
 	scopeKey     string
 	draft        docSyncKey
+	saveFailed   bool
 	docGen       *ui.Signal[uint64]
 	previewKey   fileViewPreviewKey
 	previewGen   uint64
 	prefsRev     uint64
+	appliedPrefs EditorPrefs
 	codeHandle   ui.Element
 	// Markdown retains the rich/source Markdown editor state.
 	Markdown markdowneditor.State
@@ -47,7 +50,7 @@ type ViewState struct {
 	Scroll *ui.ScrollState
 
 	fallbackPrefs Prefs
-	editorMenu    filesEditorMenuBools
+
 	fileEdits
 	save               savePipeline
 	optionsMenuOpen    bool
@@ -133,7 +136,7 @@ func (s *ViewState) releaseView() {
 	s.reveal.clearHighlight()
 	s.codeHandle, s.bodyHandle = ui.Element{}, ui.Element{}
 	s.previewKey = fileViewPreviewKey{}
-	s.editorMenu = filesEditorMenuBools{}
+
 	s.optionsMenuOpen, s.pathMenuOpen = false, false
 	s.resetCodeBuffer(nil)
 }
@@ -435,6 +438,7 @@ func (s *ViewState) discardDocument() {
 	hadMarkdown := s.draft.kind == KindMarkdown
 	s.clearRetainedPositions()
 	s.draft = docSyncKey{}
+	s.saveFailed = false
 	s.documentRoot = ""
 	s.scopeKey = ""
 	s.Code.Buffer = nil
@@ -463,7 +467,10 @@ func (s *ViewState) applyEditorPrefs(prefs *Prefs) {
 	}
 	applyEditorStatePrefs(&s.Code, prefs.Editor)
 	applyEditorStatePrefs(s.Markdown.SourceState(), prefs.Editor)
-	s.prefsRev++
+	if s.appliedPrefs != prefs.Editor {
+		s.appliedPrefs = prefs.Editor
+		s.prefsRev++
+	}
 }
 
 // ViewOptions configures standalone workspace document rendering, persistent
@@ -505,7 +512,9 @@ type ViewOptions struct {
 	OnChange func(path, content string)
 	// OnLink receives Markdown links for host navigation. With no handler they are inert.
 	OnLink func(target string)
-	// OnSave fires when the user saves or debounced AutoSave flushes edits.
+	// OnSave runs for explicit and debounced saves. Returning normally
+	// acknowledges the text if the same editor and document are still current.
+	// Publish Document.Error synchronously on failure to retain the draft.
 	OnSave func(path, content string)
 	// OnCopyPath optionally observes clipboard writes from the path Copy menu.
 	OnCopyPath func(value string)
@@ -525,16 +534,16 @@ const (
 )
 
 type fileViewPreviewKey struct {
-	active       bool
-	root         string
-	path         string
-	revision     string
-	kind         Kind
-	image        ui.ImageSource
-	caption      string
-	metadata     string
-	sizeLabel    string
-	content      string
+	active    bool
+	root      string
+	path      string
+	revision  string
+	kind      Kind
+	image     ui.ImageSource
+	caption   string
+	metadata  string
+	sizeLabel string
+
 	htmlDoc      *Document
 	originSource string
 	originItem   string
@@ -647,8 +656,9 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 		return !readRO() && o.OnSave != nil
 	}
 	readAutoSaveActive := func() bool {
-		state.updates.Changes()
-		return prefs.AutoSave && readCanSave()
+		d := readDoc()
+		state.documentGeneration().Get()
+		return prefs.AutoSave && !state.saveFailed && readCanSave() && d.ready() && state.draft == (docSyncKey{path: d.Path, revision: d.Revision, kind: resolveDocumentKind(d)})
 	}
 
 	branchSig := ui.NewSignal(fileViewBranchKey{}).OwnedWrite()
@@ -667,23 +677,19 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 		if kind == KindMarkdown {
 			dirty := ui.Untrack(func() bool { return state.Markdown.Dirty() })
 			if state.autoSaveReady(key, prefs.AutoSave, canSave, dirty) {
-				state.saveMarkdown(&o, key, state.markdownText())
+				state.saveMarkdown(doc, &o, key, state.markdownText())
 			}
 			return
 		}
 
-		_, showCode := o.displayMode(d, kind, state.reveal.preview(prefs))
-		if !showCode {
-			state.cancelAutoSave()
-			return
-		}
 		dirty := state.Code.Buffer != nil && state.Code.Buffer.Modified()
 		if state.autoSaveReady(key, prefs.AutoSave, canSave, dirty) {
-			state.saveCode(&o, key)
+			state.saveCode(doc, &o, key)
 		}
 	}
 
-	hidden := c.WindowHidden()
+	root := panelchrome.PanelFrame()
+	gate := overlay.TrackAvailability(root, nil, nil)
 	// Observe a mark while a revision or save is waiting. The input method
 	// can clear its mark just before delivering committed text in the same
 	// event. Let the editor finish that edit before retrying the revision.
@@ -716,7 +722,8 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 		d := panelchrome.ReadPtr(doc)
 		rev := state.updates.Changes()
 		ro := prop.ReadBool(o.ReadOnly)
-		h := hidden.Get()
+		a := gate.Get()
+		h := a.Hidden || a.Disabled
 		rp := prop.ReadText(o.RootPath)
 		return struct {
 			d      *Document
@@ -734,10 +741,13 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 			initialized = true
 			branchSig.Set(nextBranch)
 		}
-		reconcileCurrent()
+		if gate.Peek().Disabled {
+			state.pauseAutoSave()
+		} else {
+			reconcileCurrent()
+		}
 	})
 
-	root := panelchrome.PanelFrame()
 	return root.Children(func() {
 		mount.KeyedAny(func() any { return branchSig.Get() }, func(raw any) {
 			branch := raw.(fileViewBranchKey)
