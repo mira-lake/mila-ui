@@ -1296,3 +1296,154 @@ func TestTabSearchEnterSubmitShowsFocusRingUnlikePointerClick(t *testing.T) {
 		t.Fatal("Enter submit from mouse-opened tab search produced no FocusVisible ring compared to pointer click")
 	}
 }
+
+func collapsedRecentSearch(t testing.TB) (*testkit.Harness, func(int)) {
+	t.Helper()
+	entries := make([]tabs.TabSearchEntry, 1000)
+	for i := range entries {
+		id := ""
+		if i%2 == 0 {
+			id = "dup"
+		}
+		entries[i] = tabs.TabSearchEntry{ID: id, Label: fmt.Sprintf("Record %d", i)}
+	}
+	recent := ui.NewSignalFunc(entries[:10], nil)
+	selected := ui.NewSignal("a")
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, []tabs.Item{{ID: "a", Label: "Alpha"}}, tabs.Options{
+			Search: &tabs.TabSearchOptions{Label: prop.Str("Search tabs"), RecentlyClosed: recent.Get, OnRestoreClosed: func(string) {}},
+		})
+	}, testkit.WithSize(900, 640), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	for _, label := range []string{"Search tabs", "Recently closed"} {
+		btn, ok := h.AccessByRole(ui.RoleButton, label)
+		if !ok {
+			t.Fatalf("missing %s", label)
+		}
+		clickAccess(h, btn)
+		h.Frame()
+	}
+	return h, func(n int) { recent.Set(entries[:n]); h.Frame() }
+}
+
+func TestCollapsedRecentSearch(t *testing.T) {
+	h, refresh := collapsedRecentSearch(t)
+	cost := func(n int) float64 {
+		refresh(n)
+		return testing.AllocsPerRun(5, func() { refresh(n) })
+	}
+	small, large := cost(10), cost(1000)
+	if large > small+100 {
+		t.Errorf("collapsed allocations grew with row count: 10=%v 1000=%v", small, large)
+	}
+	box, ok := h.AccessByRole(ui.RoleTextField, "Search tabs")
+	if !ok {
+		t.Fatal("missing search box")
+	}
+	clickAccess(h, box)
+	for _, part := range []string{"Rec", "ord ", "1"} {
+		h.Type(part)
+		h.Frame()
+	}
+	if !h.HasText("111") || h.HasText("Record 1") {
+		t.Fatal("expected only count for collapsed matches")
+	}
+	toggle, ok := h.AccessByRole(ui.RoleButton, "Recently closed")
+	if !ok || toggle.Expanded {
+		t.Fatal("expected collapsed section")
+	}
+	clickAccess(h, toggle)
+	h.Frame()
+	for _, label := range []string{"Record 1", "Record 10", "Record 11", "Record 12"} {
+		if !h.HasText(label) {
+			t.Errorf("missing %s after expanding", label)
+		}
+	}
+}
+
+func BenchmarkCollapsedRecentSearch(b *testing.B) {
+	_, refresh := collapsedRecentSearch(b)
+	refresh(1000)
+	b.ReportAllocs()
+	for b.Loop() {
+		refresh(1000)
+	}
+}
+
+func TestSearchDelayedCloseFocus(t *testing.T) {
+	for _, leave := range []bool{false, true} {
+		selected := ui.NewSignal("a")
+		items := ui.NewSignalFunc(gestureItems(), nil)
+		closed := ""
+		h := testkit.New(t, func() {
+			tabs.Tabs(selected, items, tabs.Options{Search: &tabs.TabSearchOptions{Label: prop.Str("Search tabs")}, OnClose: func(id string) { closed = id }})
+		}, testkit.WithSize(600, 480), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Advance(time.Second)
+		h.MustClick("Search tabs")
+		h.Frame()
+		dlg := h.MustAccessByRole(ui.RoleDialog, "Search tabs")
+		for range 12 {
+			h.Key(0, ui.KeyTab)
+			if btn, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Close Bravo"); ok && btn.Focused {
+				break
+			}
+		}
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
+		if closed != "b" {
+			t.Fatalf("close %q", closed)
+		}
+		next := gestureItems()
+		next[0].Attention = "updated"
+		items.Set(next)
+		h.Frame()
+		if leave {
+			h.Key(0, ui.KeyTab)
+		}
+		items.Set(slices.Delete(slices.Clone(next), 1, 2))
+		h.Frame()
+		if box := h.MustAccessByRole(ui.RoleTextField, "Search tabs"); box.Focused == leave {
+			t.Errorf("left=%t input focused=%t", leave, box.Focused)
+		}
+	}
+}
+
+func TestSearchLongShortcut(t *testing.T) {
+	selected := ui.NewSignal("a")
+	hint := ui.NewSignal("Ctrl+K")
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, gestureItems(), tabs.Options{Search: &tabs.TabSearchOptions{Label: prop.Str("Search tabs"), ShortcutHint: hint.Get}})
+	}, testkit.WithSize(600, 420), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Advance(time.Second)
+	h.MustClick("Search tabs")
+	h.Frame()
+	for _, text := range []string{"Ctrl+K", fmt.Sprintf("%060d", 1), "Ctrl+K"} {
+		hint.Set(text)
+		h.Frame()
+		if field := h.MustAccessByRole(ui.RoleTextField, "Search tabs"); field.Bounds.W < 100 || !field.Focused {
+			t.Errorf("hint length=%d input=%v focused=%t", len(text), field.Bounds, field.Focused)
+		}
+	}
+}
+
+func TestSearchOpenSubmitSkipsRecent(t *testing.T) {
+	selected := ui.NewSignal("a")
+	calls := 0
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, gestureItems(), tabs.Options{Search: &tabs.TabSearchOptions{Label: prop.Str("Search tabs"), RecentlyClosed: func() []tabs.TabSearchEntry { calls++; return nil }, OnRestoreClosed: func(string) {}}})
+	}, testkit.WithSize(600, 420), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Advance(time.Second)
+	h.MustClick("Search tabs")
+	h.Frame()
+	h.Type("Bravo")
+	h.Frame()
+	calls = 0
+	h.Key(0, ui.KeyEnter)
+	if calls != 0 || selected.Peek() != "b" {
+		t.Fatalf("selection %q recent reads %d", selected.Peek(), calls)
+	}
+}

@@ -681,6 +681,9 @@ func TestTabsInheritedTypographyWideBarNoEllipsisAndStableWidth(t *testing.T) {
 	}
 
 	// MaxTabWidth clamping must still shrink the tab when constrained.
+	if _, _, _, _, clipped := measureOverview(t, 3, (plainW+spacedW)/2); !clipped {
+		t.Fatal("missing tooltip for label clipped by inherited spacing")
+	}
 	cappedW, _, _, _, _ := measureOverview(t, 3, 96)
 	if cappedW > 96.5 {
 		t.Fatalf("MaxTabWidth(96) did not constrain tab with inherited LetterSpacing(3): got %.2f", cappedW)

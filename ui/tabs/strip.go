@@ -274,10 +274,23 @@ func (st *tabsState) onListKey(k ui.KeyEvent) bool {
 	if k.Key == ui.KeyEscape && k.Mods == 0 {
 		return st.drag.onEscape(st)
 	}
-	if st.dis.syncNow() || st.isDisabledPeek() {
+	if k.Mods == 0 {
+		switch k.Key {
+		case ui.KeyDelete, ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd:
+		default:
+			return false
+		}
+	} else if k.Mods != ui.Alt|ui.Shift || (k.Key != ui.KeyLeft && k.Key != ui.KeyRight) {
 		return false
 	}
-	items := st.liveItemsPeek()
+	if st.drag.core.IsLifted() {
+		return true
+	}
+	if st.dis.syncNow() || !st.alive {
+		return false
+	}
+	// Choose among rendered IDs. Each action validates the target against live data.
+	items := st.peekSnapshot().list
 	focusedIdx := -1
 	for i, it := range items {
 		if st.tabFocused(it.ID) {
@@ -383,6 +396,21 @@ func (st *tabsState) drawStrip(p *ui.Painter, r ui.Rect) {
 			p.Fill(ui.Rect{X: r.X, Y: r.Y + rowH, W: r.W, H: theme.BorderWidthBase}, seamCol, 0)
 		}
 	}
+	// Font registration can change glyph widths without invalidating
+	// existing native text nodes. Refresh just the labels on the next frame.
+	if !st.fontPostQueued && st.textGeneration() != st.seenTextGen {
+		st.fontPostQueued = true
+		st.c.Post(func() {
+			st.fontPostQueued = false
+			if !st.alive {
+				return
+			}
+			if gen := st.textGeneration(); gen != st.seenTextGen {
+				st.seenTextGen = gen
+				st.fontGen.Set(gen)
+			}
+		})
+	}
 	st.measureStrip(r.W)
 }
 
@@ -422,14 +450,19 @@ func (st *tabsState) measureStrip(width float32) {
 	}
 	pending := st.stripState.Reveal && st.revealNeedsLayout
 	st.revealNeedsLayout = false
-	if st.measurePostQueued || (!changed && !pending) {
+	if st.measurePostQueued || (!changed && !pending && !st.drag.needsLayout) {
 		return
 	}
 	st.measurePostQueued = true
+	ticket := st.drag.activeTick
 	st.c.Post(func() {
 		st.measurePostQueued = false
 		if !st.alive {
 			return
+		}
+		if ticket != 0 && ticket == st.drag.activeTick && st.drag.core.IsLifted() {
+			st.drag.needsLayout = false
+			st.drag.refreshHeldDrag(st)
 		}
 		if st.overflowSig.Peek() != st.overflowState {
 			st.overflowSig.Set(st.overflowState)

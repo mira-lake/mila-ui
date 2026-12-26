@@ -131,7 +131,7 @@ func (s *OverflowState) CappedScrollMaxTabWidth(o StripOptions, m StripMetrics, 
 
 // CompressTabWidth computes the uniform per-tab width in DIP for
 // OverflowCompress mode, clamped between the 32 DIP floor and the configured
-// or default maximum width.
+// or default maximum width. The floor takes precedence even before measurement.
 func CompressTabWidth(availTabW float32, count int, o StripOptions, m StripMetrics, measured bool) float32 {
 	maxW := compressMaxTabWidth(o)
 	if !measured || count <= 0 {
@@ -148,7 +148,7 @@ func CompressTabWidth(availTabW float32, count int, o StripOptions, m StripMetri
 
 func compressMaxTabWidth(o StripOptions) float32 {
 	if kernelbase.PosFinite32(o.MaxTabWidth) {
-		return o.MaxTabWidth
+		return max(compressMinTabWidth, o.MaxTabWidth)
 	}
 	if o.Compact {
 		return compressCompactMaxWidth
@@ -443,7 +443,7 @@ func AttentionDotRect(r Rect, rtl bool) (Rect, bool) {
 	if rtl {
 		x = r.X + 3
 	}
-	return Rect{X: x, Y: r.Y + 4, W: dot, H: dot}, true
+	return checkedDecoration(Rect{X: x, Y: r.Y + 4, W: dot, H: dot})
 }
 
 // DeckAddDividerRect returns the 1 DIP separator line rectangle flanking the
@@ -459,7 +459,7 @@ func DeckAddDividerRect(r Rect, spaceMicro, divH float32, rtl bool) (Rect, bool)
 	if rtl {
 		x = r.X + r.W + spaceMicro/2 - 0.5
 	}
-	return Rect{X: x, Y: r.Y + (r.H-divH)/2, W: 1, H: divH}, true
+	return checkedDecoration(Rect{X: x, Y: r.Y + (r.H-divH)/2, W: 1, H: divH})
 }
 
 // DeckTabDividerRect returns the 1 DIP inactive tab separator line rectangle
@@ -476,5 +476,12 @@ func DeckTabDividerRect(r Rect, spaceMicro float32, rtl bool) (Rect, bool) {
 		x = r.X - spaceMicro/2 - 0.5
 	}
 	h := min(float32(14), max(float32(8), r.H-18))
-	return Rect{X: x, Y: r.Y + (r.H-h)/2, W: 1, H: h}, true
+	return checkedDecoration(Rect{X: x, Y: r.Y + (r.H-h)/2, W: 1, H: h})
+}
+
+func checkedDecoration(r Rect) (Rect, bool) {
+	if !kernelbase.IsFiniteRect(r) {
+		return Rect{}, false
+	}
+	return r, true
 }
