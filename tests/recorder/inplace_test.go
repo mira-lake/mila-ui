@@ -533,18 +533,18 @@ func TestRecorderInPlaceSamplesDriveEqualizer(t *testing.T) {
 		t.Fatal("non-finite samples did not settle to the same silence baseline as zeros")
 	}
 
-	// Passing nil explicitly selects simulated vocal cadence, which rises above
-	// the silence baseline and animates over time.
-	samples.Set(nil)
-	h.Frame()
-	simT0 := cropImageBytes(h.Image(), centerBox)
-	if bytes.Equal(silentT0, simT0) {
-		t.Fatal("nil samples stayed flat at silence baseline instead of simulated cadence")
-	}
-	h.Advance(250 * time.Millisecond)
-	simT1 := cropImageBytes(h.Image(), centerBox)
-	if bytes.Equal(simT0, simT1) {
-		t.Fatal("nil samples did not animate simulated cadence")
+	// Omitted and empty histories both select the simulated cadence.
+	for _, empty := range [][]float32{nil, {}} {
+		samples.Set(empty)
+		h.Frame()
+		simulated := cropImageBytes(h.Image(), centerBox)
+		if bytes.Equal(silentT0, simulated) {
+			t.Fatalf("missing samples (%#v) stayed at the silence baseline", empty)
+		}
+		h.Advance(250 * time.Millisecond)
+		if bytes.Equal(simulated, cropImageBytes(h.Image(), centerBox)) {
+			t.Fatalf("missing samples (%#v) did not animate", empty)
+		}
 	}
 }
 

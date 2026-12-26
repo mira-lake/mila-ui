@@ -92,9 +92,9 @@ func (s *StripState) ResolveSlidePlacement(in SlidePlacementInput) SlidePlacemen
 
 	right := in.Expansion == ExpansionSlideRight
 	if in.Expansion == ExpansionSlideAuto {
-		// Reopening during a close also starts a new choice, even when
-		// motion is suppressed and the strip is already fully expanded.
-		opening := s.phase == PhaseIdle && phase != PhaseIdle
+		// An exit snapshot keeps its side until the strip has fully closed.
+		// A fresh opening may already be at full width under reduced motion.
+		opening := s.phase == PhaseIdle && phase != PhaseIdle && s.exitPhase == PhaseIdle
 		closed := phase == PhaseIdle && amount <= stripVisibleEps
 		if !p.slideSet || opening || closed {
 			p.slideRight = leftSpace < width && rightSpace > leftSpace

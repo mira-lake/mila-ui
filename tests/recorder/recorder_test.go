@@ -11,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -1640,27 +1641,47 @@ func TestRecorderWaveformRapidABABeforePaintSkipsStaleB(t *testing.T) {
 }
 
 func TestRecorderReduceDuringWaveformMorph(t *testing.T) {
-	samples := ui.NewSignalFunc([]float32{0}, nil)
-	reduced := ui.NewSignal(false)
-	h := testkit.New(t, func() {
-		theme.WithReducedMotion(reduced, func() {
-			recorder.Recorder(recorder.Options{Phase: constPhase(recorder.Recording), Samples: samples.Get})
+	for _, source := range []string{"theme", "policy"} {
+		t.Run(source, func(t *testing.T) {
+			samples := ui.NewSignalFunc([]float32{0}, nil)
+			reduced := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				// Leave enough time between ticks to observe the policy change alone.
+				motion.Adopt(func() motion.Policy {
+					return motion.Policy{MaxFPS: 25, ReduceMotion: source == "policy" && reduced.Get()}
+				})
+				draw := func() {
+					recorder.Recorder(recorder.Options{Phase: constPhase(recorder.Recording), Samples: samples.Get})
+				}
+				if source == "theme" {
+					theme.WithReducedMotion(reduced, draw)
+				} else {
+					draw()
+				}
+			}, testkit.WithSize(360, 100), testkit.WithMode(theme.AppearanceLight))
+			h.Advance(time.Second)
+			silent := bytes.Clone(h.Image().Pix)
+			samples.Set([]float32{1})
+			h.Frame()
+			h.Advance(time.Second)
+			loud := bytes.Clone(h.Image().Pix)
+			samples.Set([]float32{0})
+			h.Frame()
+			h.Advance(40 * time.Millisecond)
+			if bytes.Equal(h.Image().Pix, silent) || bytes.Equal(h.Image().Pix, loud) {
+				t.Fatal("expected intermediate waveform")
+			}
+			if delay, ok := h.NextTimer(); !ok || delay <= 16*time.Millisecond {
+				t.Fatalf("next repaint due in %v, pending %t", delay, ok)
+			}
+			reduced.Set(true)
+			h.Frame()
+			if !bytes.Equal(h.Image().Pix, silent) {
+				t.Fatal("reduced motion did not repaint the target before the next tick")
+			}
+			if frameActive(h) {
+				t.Fatal("reduced motion kept requesting frames")
+			}
 		})
-	}, testkit.WithSize(360, 100), testkit.WithMode(theme.AppearanceLight))
-	h.Advance(time.Second)
-	silent := bytes.Clone(h.Image().Pix)
-	samples.Set([]float32{1})
-	h.Frame()
-	h.Advance(time.Second)
-	samples.Set([]float32{0})
-	h.Frame()
-	h.Advance(20 * time.Millisecond)
-	if bytes.Equal(h.Image().Pix, silent) {
-		t.Fatal("expected intermediate waveform")
-	}
-	reduced.Set(true)
-	h.Frame()
-	if !bytes.Equal(h.Image().Pix, silent) || frameActive(h) {
-		t.Fatal("reduced motion did not settle to silence")
 	}
 }

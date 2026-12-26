@@ -89,7 +89,7 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 		}
 	}
 
-	metrics := metricsFor(o.Size, tokens.Peek().Typography)
+	metrics := metricsFor(o.Size)
 
 	readPlan := func() recordercore.InPlaceActionPlan {
 		return recordercore.ResolveInPlaceAction(readPhase(), false, o.OnStart != nil, o.OnConfirm != nil)
@@ -129,7 +129,6 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 		appearance: o.Appearance,
 		snap:       initSnap,
 		signal:     initSignal,
-		metrics:    metrics,
 		disabled:   initPlan.NativeDisabled,
 		reduced:    reduced.Peek(),
 		paused:     initPaused,
@@ -138,20 +137,21 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 	var buttonHovered bool
 	showTooltipSig := ui.NewSignal(true).OwnedWrite()
 
-	readReading := func() string {
+	reading := ui.NewMemo(func() string {
 		if readPhase() == recordercore.PhaseIdle {
 			return ""
 		}
 		return st.core.FormatElapsed(readElapsed())
-	}
-	root.Value(readReading)
-	readLabelAndTip := func() (string, string) {
+	})
+	root.Value(reading.Get)
+	label := ui.NewMemo(func() string { return inPlaceLabel(i18n.ResolveLocaleIn(c), o, readPhase()) })
+	readTip := func() string {
 		ph := readPhase()
-		reading := ""
-		if ph != recordercore.PhaseIdle {
-			reading = st.core.FormatElapsed(readElapsed())
+		elapsed := ""
+		if ph == recordercore.PhaseRecording {
+			elapsed = reading.Get()
 		}
-		return inPlaceLabels(i18n.ResolveLocaleIn(c), o, ph, reading)
+		return inPlaceTip(i18n.ResolveLocaleIn(c), label.Get(), elapsed, recordercore.ResolveInPlaceHint(ph, o.OnCancel != nil))
 	}
 
 	root.Children(func() {
@@ -164,26 +164,21 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 		paintutil.BindFocusRing(b, tokens, nil)
 
 		b.DimDisabled(false)
-		b.Busy(func() bool { return readPhase() == recordercore.PhaseProcessing }).Value(readReading)
+		b.Busy(func() bool { return readPhase() == recordercore.PhaseProcessing }).Value(reading.Get)
 		b.AccessDisabled(func() bool {
 			plan := readPlan()
 			return !readEffectiveDisabled() && plan.Action == recordercore.InPlaceNoAction
 		}).
-			Label(func() string {
-				lbl, _ := readLabelAndTip()
-				return lbl
-			}).
+			Label(label.Get).
 			Tooltip(func() string {
 				if showTooltipSig.Get() {
-					_, tip := readLabelAndTip()
-					return tip
+					return readTip()
 				}
 				return ""
 			}).
 			Description(func() string {
 				if !showTooltipSig.Get() {
-					_, tip := readLabelAndTip()
-					return tip
+					return readTip()
 				}
 				return ""
 			})
@@ -365,7 +360,6 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 		refreshActions(&st.ActionSlots, ph, o, controlDis || next.winHidden)
 
 		animPaused := next.winHidden || !next.winActive || effDisabled
-		met := metricsFor(o.Size, tokens.Peek().Typography)
 
 		if firstWatch {
 			firstWatch = false
@@ -378,7 +372,6 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 			appearance: o.Appearance,
 			snap:       snap,
 			signal:     next.signal,
-			metrics:    met,
 			disabled:   effDisabled,
 			reduced:    next.reduced,
 			paused:     animPaused,
@@ -401,32 +394,34 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 	return root
 }
 
-func inPlaceLabels(locale string, o Options, phase recordercore.Phase, reading string) (label, tip string) {
+func inPlaceLabel(locale string, o Options, phase recordercore.Phase) string {
 	switch phase {
 	case recordercore.PhaseRecording:
-		label = recorderLabelFor(locale, prop.ReadText(o.ConfirmLabel), "recorderConfirm")
+		return recorderLabelFor(locale, prop.ReadText(o.ConfirmLabel), "recorderConfirm")
 	case recordercore.PhaseProcessing:
-		label = recorderLabelFor(locale, prop.ReadText(o.BusyLabel), "recorderBusy")
+		return recorderLabelFor(locale, prop.ReadText(o.BusyLabel), "recorderBusy")
 	default:
-		label = recorderLabelFor(locale, prop.ReadText(o.StartLabel), "recorderStart")
+		return recorderLabelFor(locale, prop.ReadText(o.StartLabel), "recorderStart")
 	}
-	switch recordercore.ResolveInPlaceHint(phase, o.OnCancel != nil) {
+}
+
+func inPlaceTip(locale, label, reading string, kind recordercore.InPlaceHintKind) string {
+	switch kind {
 	case recordercore.InPlaceHintRecordingWithCancel:
-		tip = i18n.TextFor(locale, "recorderInPlaceRecordingHint", map[string]any{
+		return i18n.TextFor(locale, "recorderInPlaceRecordingHint", map[string]any{
 			"label":   label,
 			"elapsed": reading,
 		})
 	case recordercore.InPlaceHintRecordingNoCancel:
-		tip = i18n.TextFor(locale, "recorderInPlaceRecordingNoCancelHint", map[string]any{
+		return i18n.TextFor(locale, "recorderInPlaceRecordingNoCancelHint", map[string]any{
 			"label":   label,
 			"elapsed": reading,
 		})
 	case recordercore.InPlaceHintBusyWithCancel:
-		tip = i18n.TextFor(locale, "recorderInPlaceBusyCancelHint", map[string]any{
+		return i18n.TextFor(locale, "recorderInPlaceBusyCancelHint", map[string]any{
 			"label": label,
 		})
 	default:
-		tip = label
+		return label
 	}
-	return label, tip
 }

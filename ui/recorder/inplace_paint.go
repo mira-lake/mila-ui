@@ -119,7 +119,6 @@ type inPlaceGlyphState struct {
 	appearance Appearance
 	snap       recordercore.InPlacePhaseSnapshot
 	signal     recordercore.InPlaceSignal
-	metrics    recorderMetrics
 	disabled   bool
 	reduced    bool
 	paused     bool
@@ -181,7 +180,7 @@ func mountInPlaceGlyphs(
 				if red {
 					reveal = 1
 				}
-				if drawInPlaceEqualizer(p, r, barPrimary, barSecondary, reveal, alpha, red, paused, now, st.snap.RecordingAt, st.signal, st.metrics) {
+				if drawInPlaceEqualizer(p, r, barPrimary, barSecondary, reveal, alpha, red, paused, now, st.snap.RecordingAt, st.signal, metrics) {
 					needInteractive = true
 				}
 			case recordercore.PhaseProcessing:
@@ -191,7 +190,7 @@ func mountInPlaceGlyphs(
 					ringInk = ringInk.Alpha(alpha)
 					track = track.Alpha(alpha)
 				}
-				if drawProcessingRing(p, r, ringInk, track, red, paused, st.snap.ProcessingAt, st.metrics) {
+				if drawProcessingRing(p, r, ringInk, track, red, paused, st.snap.ProcessingAt, metrics) {
 					needAmbient = true
 				}
 			default:
@@ -199,7 +198,7 @@ func mountInPlaceGlyphs(
 				if alpha < .999 {
 					micInk = micInk.Alpha(alpha)
 				}
-				iconRect := fromCoreRect(recordercore.InPlaceMicRect(toCoreRect(r), st.metrics.iconSize, alpha, red))
+				iconRect := fromCoreRect(recordercore.InPlaceMicRect(toCoreRect(r), metrics.iconSize, alpha, red))
 				p.Icon(icons.Mic(), iconRect, micInk)
 			}
 		}

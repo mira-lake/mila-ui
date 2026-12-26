@@ -184,6 +184,8 @@ func (m *WaveformMotion) Update(next [WaveformBars]float32, count int, now time.
 			copy(m.from[:], m.from[shift:])
 			copy(m.from[waveformSlots-shift:], clean[WaveformBars-shift:])
 			m.morphCount = min(waveformSlots, m.morphCount+shift)
+		} else {
+			m.morphDuration = 0
 		}
 		m.pastCount = min(WaveformBars, m.pastCount+curCount+shift-nCount)
 		// Keep the packet cadence and full logical travel, but compress
@@ -196,19 +198,23 @@ func (m *WaveformMotion) Update(next [WaveformBars]float32, count int, now time.
 		}
 		m.duration = scaleDurationSaturating(period, float64(m.scrollStart))
 	} else {
-		// Include the departing edge in the snapshot, but never revive
-		// columns that have already left the clip.
+		// Align the replacement to the visible window. Drop columns still
+		// beyond the right edge, carrying only the sub-column displacement.
 		_, total := m.span(amount, paintOffset)
-		for i := waveformSlots - total; i < waveformSlots; i++ {
-			m.from[i] = m.value(i, amount)
+		drop := int(math.Floor(float64(paintOffset) + 0.5))
+		kept := max(0, total-drop)
+		// Copy newest first so a second interruption can read the old heights.
+		for j := range kept {
+			i := waveformSlots - 1 - j
+			m.from[i] = m.value(i-drop, amount)
 		}
-		clear(m.from[:waveformSlots-total])
+		clear(m.from[:waveformSlots-kept])
 		clear(m.target[:WaveformBars])
 		copy(m.target[WaveformBars:], clean[:])
-		m.morphCount = max(total, nCount)
+		m.morphCount = max(kept, nCount)
 		m.pastCount = 0
-		m.scrollStart = offset
-		m.paintStart = paintOffset
+		m.paintStart = paintOffset - float32(drop)
+		m.scrollStart = m.paintStart
 		m.period = 0
 		m.duration = max(0, timing.MorphDuration)
 		m.morphAt, m.morphDuration = now, m.duration
@@ -299,7 +305,8 @@ func BuildWaveformFrame(dst *WaveformFrame, m *WaveformMotion, bounds Rect, wave
 		index := waveformSlots - 1 - i
 		value := m.value(index, amount)
 		// A peak may still be growing or waiting just beyond the right edge.
-		if (offset > 0 || amount < 1) && max(value, m.target[index])*amp > waveformMinVisibleH {
+		changing := offset != 0 || (amount < 1 && m.from[index] != m.target[index])
+		if changing && max(value, m.target[index])*amp > waveformMinVisibleH {
 			dst.NeedsFrame = true
 		}
 		if x >= rx {

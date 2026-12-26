@@ -1,7 +1,6 @@
 package recorder
 
 import (
-	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -15,7 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Phase describes the caller-reported recording state.
@@ -85,8 +83,8 @@ const (
 //
 // Phase, Elapsed, Samples, and SlideBounds are live getters read reactively;
 // nil defaults to Idle, 0, nil, and window bounds respectively. Samples is
-// amplitude history ordered oldest to newest; only its newest 56 values are
-// displayed, clamped to [0,1] with nonfinite values treated as silence.
+// amplitude history ordered oldest to newest, clamped to [0,1] with nonfinite
+// values treated as silence.
 // Elapsed is supplied by the caller and never advances on its own.
 //
 // Appearance, Size, Expansion, Width, and action callbacks are mount-stable
@@ -118,7 +116,10 @@ type Options struct {
 	Phase func() Phase
 	// Elapsed returns the caller-owned elapsed recording duration; nil defaults to 0.
 	Elapsed func() time.Duration
-	// Samples returns normalized [0, 1] amplitude history ordered oldest to newest; nil displays silence.
+	// Samples returns normalized amplitudes, oldest first. The strip shows up to
+	// 56 recent samples and treats nil or empty input as silence. InPlace uses
+	// the last four samples. With nil or empty input it simulates activity or
+	// shows static bars under reduced motion. Supply nonempty zeros for silence.
 	Samples func() []float32
 	// SlideBounds returns the allowed horizontal area in window DIPs for sliding expansion; nil uses window bounds.
 	SlideBounds func() ui.Rect
@@ -142,30 +143,24 @@ type Options struct {
 
 type recorderMetrics struct {
 	recordercore.Metrics
-	buttonSize   button.Size
-	iconSize     float32
-	timeFontSize float32
-	busyFontSize float32
+	buttonSize button.Size
+	iconSize   float32
 }
 
-func metricsFor(size Size, typography theme.TypographyTokens) recorderMetrics {
+func metricsFor(size Size) recorderMetrics {
 	core := recordercore.MetricsFor(recordercore.Size(size))
 	switch core.Size {
 	case recordercore.SizeSmall:
 		return recorderMetrics{
-			Metrics:      core,
-			buttonSize:   button.Small,
-			iconSize:     button.Small.IconSize(),
-			timeFontSize: typography.Micro,
-			busyFontSize: typography.Caption,
+			Metrics:    core,
+			buttonSize: button.Small,
+			iconSize:   button.Small.IconSize(),
 		}
 	default:
 		return recorderMetrics{
-			Metrics:      core,
-			buttonSize:   button.Medium,
-			iconSize:     button.Medium.IconSize(),
-			timeFontSize: typography.Caption,
-			busyFontSize: typography.Label,
+			Metrics:    core,
+			buttonSize: button.Medium,
+			iconSize:   button.Medium.IconSize(),
 		}
 	}
 }
@@ -208,23 +203,46 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 	winSize := c.Size()
 
 	readPhase := func() recordercore.Phase { return readCorePhase(o.Phase) }
-	readElapsed := func() time.Duration {
-		if o.Elapsed == nil {
+	sliding := recordercore.IsSliding(recordercore.Expansion(o.Expansion))
+	// Keep host inputs independent. Only the displayed second affects the
+	// strip, and a sample update must not re-read the clock or slide bounds.
+	elapsedSeconds := ui.NewMemo(func() uint64 {
+		if o.Elapsed == nil || readPhase() == recordercore.PhaseIdle {
 			return 0
 		}
-		return o.Elapsed()
-	}
-	readSamples := func() []float32 {
-		if o.Samples == nil {
-			return nil
+		return uint64(max(0, o.Elapsed()) / time.Second)
+	})
+	var samples [recordercore.WaveformBars]float32
+	var sampleCount int
+	sampleRev := readers.VersionMemo(func() bool {
+		var raw []float32
+		if o.Samples != nil && readPhase() == recordercore.PhaseRecording {
+			raw = o.Samples()
 		}
-		return o.Samples()
+		next, n := recordercore.NormalizeSamples(raw)
+		if sampleCount == n && samples == next {
+			return false
+		}
+		samples, sampleCount = next, n
+		return true
+	})
+	var slideBounds ui.Rect
+	var boundsRev *ui.Memo[uint64]
+	if sliding && o.SlideBounds != nil {
+		boundsRev = readers.VersionMemo(func() bool {
+			next := sanitizeSlideBounds(o.SlideBounds())
+			if slideBounds == next {
+				return false
+			}
+			slideBounds = next
+			return true
+		})
 	}
 	readSlideBounds := func() ui.Rect {
-		if o.SlideBounds == nil {
-			return ui.Rect{}
+		if boundsRev != nil {
+			boundsRev.Get()
 		}
-		return sanitizeSlideBounds(o.SlideBounds())
+		return slideBounds
 	}
 
 	var m recorderMotion
@@ -245,8 +263,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		return effDis.Peek()
 	}
 
-	metrics := metricsFor(o.Size, tokens.Peek().Typography)
-	sliding := recordercore.IsSliding(recordercore.Expansion(o.Expansion))
+	metrics := metricsFor(o.Size)
 
 	var anchorBounds ui.Rect
 	anchorBoundsRev := ui.NewSignal[uint64](0).OwnedWrite()
@@ -343,8 +360,9 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 	)
 	readers.Untrack(func() {
 		initCorePhase = readPhase()
-		initElapsed = readElapsed()
-		initSamples = readSamples()
+		initElapsed = time.Duration(elapsedSeconds.Get()) * time.Second
+		sampleRev.Get()
+		initSamples = samples[recordercore.WaveformBars-sampleCount:]
 		initSlideBounds = readSlideBounds()
 	})
 	initFrame := m.core.BeginFrame(initCorePhase, c.Now(), false, winHidden.Peek(), reduced.Peek())
@@ -352,11 +370,10 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 
 	initAmount := initFrame.TargetAmount
 	expandAnim = ui.NewAnimated(initAmount, recorderExpandAnim)
-	visPhase0, visElapsed0, visSamples0, showStrip0 := m.core.ResolveContent(initCorePhase, initElapsed, initSamples, initAmount)
+	visPhase0, visElapsed0, _, showStrip0 := m.core.ResolveContent(initCorePhase, initElapsed, initSamples, initAmount)
 	curShowStr = showStrip0
 	m.core.CommitPhase(initCorePhase)
 
-	normInitSamples, normInitCount := recordercore.NormalizeSamples(visSamples0)
 	var (
 		resetSeq         uint64
 		processingAt     = initFrame.ProcessingAt
@@ -368,8 +385,8 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		visPhaseSig      = ui.NewSignal(visPhase0).OwnedWrite()
 		visElapsedSig    = ui.NewSignal(visElapsed0).OwnedWrite()
 		curWaveInput     = waveformInput{
-			samples:  normInitSamples,
-			count:    normInitCount,
+			samples:  samples,
+			count:    sampleCount,
 			resetSeq: 0,
 			reduced:  reduced.Peek(),
 			paused:   winHidden.Peek() || !winActive.Peek() || initFrame.Unavailable,
@@ -426,8 +443,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 	type stripWatchSnap struct {
 		phase       recordercore.Phase
 		elapsed     time.Duration
-		samples     [recordercore.WaveformBars]float32
-		sampleCount int
+		sampleRev   uint64
 		slideBounds ui.Rect
 		tokStamp    uint64
 		reduced     bool
@@ -441,12 +457,10 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 	firstStripWatch := true
 	var nextStrip, prevStrip stripWatchSnap
 	readers.Watch(func() bool {
-		ns, nc := recordercore.NormalizeSamples(readSamples())
 		nextStrip = stripWatchSnap{
 			phase:       readPhase(),
-			elapsed:     readElapsed(),
-			samples:     ns,
-			sampleCount: nc,
+			elapsed:     time.Duration(elapsedSeconds.Get()) * time.Second,
+			sampleRev:   sampleRev.Get(),
 			slideBounds: readSlideBounds(),
 			tokStamp:    paintutil.TokenStamp(tokens.Get()),
 			reduced:     reduced.Get(),
@@ -493,7 +507,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		pl := computePlacement(ph, next.slideBounds, amt, next.winW, next.anchorR)
 		setPlace(pl)
 
-		rawSamples := next.samples[recordercore.WaveformBars-next.sampleCount:]
+		rawSamples := samples[recordercore.WaveformBars-sampleCount:]
 		visPhase, visElapsed, visSamples, showStrip := m.core.ResolveContent(ph, next.elapsed, rawSamples, amt)
 		curShowStr = showStrip
 		showStripSig.Set(showStrip)
@@ -503,7 +517,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		if frame.ResetWaveform {
 			resetSeq++
 		}
-		ns, nc := next.samples, next.sampleCount
+		ns, nc := samples, sampleCount
 		if ph == recordercore.PhaseIdle && showStrip {
 			ns, nc = recordercore.NormalizeSamples(visSamples)
 		}
@@ -543,48 +557,23 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		m.core.CommitPhase(ph)
 	})
 
-	// Mirror expandAnim settlement into showStripSig and exit snapshot cleanup
-	// via ui.Watch (never reading Settled() inside Draw).
-	readers.WatchUint64(func() uint64 {
-		amt := expandAnim.Get()
-		bits := uint64(math.Float32bits(amt))
-		if expandAnim.Settled() {
-			bits |= 1 << 32
+	// The exit snapshot is frozen during the closing animation. Release
+	// it once the strip leaves the layout without resampling host inputs.
+	readers.WatchBool(func() bool {
+		return !recordercore.StripVisible(false, expandAnim.Get())
+	}, func(closed, _ bool) {
+		if !closed || !curShowStr || readPhase() != recordercore.PhaseIdle {
+			return
 		}
-		return bits
-	}, func(next, _ uint64) {
-		amt := math.Float32frombits(uint32(next))
-		settled := next&(1<<32) != 0
-		var (
-			ph      recordercore.Phase
-			elapsed time.Duration
-			samples []float32
-		)
-		readers.Untrack(func() {
-			ph = readPhase()
-			elapsed = readElapsed()
-			samples = readSamples()
-		})
-		visPhase, visElapsed, visSamples, showStrip := m.core.ResolveContent(ph, elapsed, samples, amt)
-		curShowStr = showStrip
-		if showStripSig.Peek() != showStrip {
-			showStripSig.Set(showStrip)
-		}
-		if visPhaseSig.Peek() != visPhase {
-			visPhaseSig.Set(visPhase)
-		}
-		if visElapsedSig.Peek() != visElapsed {
-			visElapsedSig.Set(visElapsed)
-		}
-		if !showStrip && settled {
-			ns, nc := recordercore.NormalizeSamples(visSamples)
-			cur := curWaveInput
-			if cur.count != nc || cur.samples != ns {
-				cur.samples = ns
-				cur.count = nc
-				setWaveInput(cur)
-			}
-		}
+		m.core.ResolveContent(recordercore.PhaseIdle, 0, nil, 0)
+		curShowStr = false
+		showStripSig.Set(false)
+		visPhaseSig.Set(recordercore.PhaseIdle)
+		visElapsedSig.Set(0)
+		cur := curWaveInput
+		cur.count = 0
+		clear(cur.samples[:])
+		setWaveInput(cur)
 	})
 
 	readLayout := func() (recordercore.StripLayout, placementSnap, float32) {
@@ -729,7 +718,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 						layout, pl, _ := readLayout()
 						pos := s.Of(s.Left(0), s.Right(metrics.Inner), s.Justify(s.Start))
 						if pl.right {
-							pos = s.Of(s.Left(metrics.Inner), s.Right(0), s.Justify(s.End))
+							pos = s.Of(s.Left(metrics.Inner), s.Right(0), s.Reverse(true))
 						}
 						return s.Of(
 							s.Opacity(layout.StripOpacity),
@@ -820,18 +809,11 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 					})
 				}
 
+				// Reverse the row in layout so the focused button stays mounted.
 				strip.Children(func() {
-					ui.Show(func() bool {
-						return getPlace().right
-					}, func() {
-						renderTime()
-						renderSignal()
-						renderCancel()
-					}, func() {
-						renderCancel()
-						renderSignal()
-						renderTime()
-					})
+					renderCancel()
+					renderSignal()
+					renderTime()
 				})
 			})
 

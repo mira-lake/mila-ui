@@ -220,3 +220,89 @@ func BenchmarkEqualizerStatic(b *testing.B) {
 		SampleInPlaceEqualizer(Rect{W: 20, H: 20}, specs, sig, 1, false, false, time.Time{}, time.Time{}, m)
 	}
 }
+
+func TestWaveformReplacementDuringScroll(t *testing.T) {
+	history := waveHistory()
+	for _, tc := range []struct {
+		name                  string
+		shift, packets, count int
+		appendNext            bool
+	}{
+		{"replace burst", 28, 5, 56, false},
+		{"replace then append", 10, 1, 1, true},
+		{"burst then append", 28, 5, 56, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var m WaveformMotion
+			now := time.Time{}
+			a, n := NormalizeSamples(history[:WaveformBars])
+			m.Reset(a, n, now)
+			for i := 1; i <= tc.packets; i++ {
+				waveUpdate(&m, now, history[:WaveformBars+i*tc.shift]...)
+			}
+			now = now.Add(10 * time.Millisecond)
+			before := waveFrame(&m, now, false, false)
+			next := slices.Repeat([]float32{.8}, tc.count)
+			waveUpdate(&m, now, next...)
+			after := waveFrame(&m, now, false, false)
+			if !slices.Equal(before.Bars[:before.BarCount], after.Bars[:after.BarCount]) {
+				t.Fatal("replacement moved the visible bars")
+			}
+			for dt := time.Duration(0); dt <= 300*time.Millisecond; dt += 5 * time.Millisecond {
+				at := now.Add(dt)
+				if tc.appendNext && dt == 10*time.Millisecond {
+					next = append(next, .9)
+					waveUpdate(&m, at, next...)
+				}
+				frame := waveFrame(&m, at, false, false)
+				if frame.BarCount < tc.count {
+					t.Fatalf("at %v: got %d bars, want at least %d", dt, frame.BarCount, tc.count)
+				}
+			}
+			end := waveFrame(&m, now.Add(300*time.Millisecond), false, false)
+			if end.NeedsFrame || end.BarCount != min(WaveformBars, len(next)) || end.Bars[0].Rect.H != next[len(next)-1]*25 {
+				t.Fatal("replacement retained scroll travel")
+			}
+		})
+	}
+}
+
+func TestWaveformMorphVisibility(t *testing.T) {
+	var m WaveformMotion
+	now := time.Time{}
+	a, n := NormalizeSamples([]float32{1, 0})
+	m.Reset(a, n, now)
+	waveUpdate(&m, now, 1, .01)
+	if waveFrame(&m, now, false, false).NeedsFrame {
+		t.Error("unchanged peak and sub-threshold noise requested another frame")
+	}
+	m.Reset([WaveformBars]float32{}, 1, now)
+	waveUpdate(&m, now, 1)
+	if !waveFrame(&m, now, false, false).NeedsFrame {
+		t.Error("growing peak did not request another frame")
+	}
+	waveUpdate(&m, now.Add(time.Second), 1, .5)
+	if f := waveFrame(&m, now, false, false); f.BarCount != 1 || f.Bars[0].Rect.H != 25 {
+		t.Errorf("clock reversal revived a completed morph: %d bars", f.BarCount)
+	}
+}
+
+func BenchmarkWaveformStaticPeak(b *testing.B) {
+	var m WaveformMotion
+	now := time.Time{}
+	a, n := NormalizeSamples([]float32{1, 0})
+	m.Reset(a, n, now)
+	waveUpdate(&m, now, 1, .01)
+	var f WaveformFrame
+	frames := 0
+	for b.Loop() {
+		for i := 0; i < 10; i++ {
+			BuildWaveformFrame(&f, &m, Rect{W: 224, H: 28}, 25, now.Add(time.Duration(i)*16*time.Millisecond), false, false)
+			frames++
+			if !f.NeedsFrame {
+				break
+			}
+		}
+	}
+	b.ReportMetric(float64(frames)/float64(b.N), "frames/op")
+}
