@@ -99,7 +99,7 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 			}
 			pc := cache.ResolvePulseColor(pulseBase, 72, base, step.Strength)
 			zf, zl, ok := ClampLineRange(5, 20, 100)
-			in := RangeContainsLine(5, 20, 10)
+			in := SpanListContains([][2]int{{zf, zl}}, 10)
 			fv, lv, vok := ClampVisibleLines(0, 40, 100)
 			strips, sc := GutterClipStrips(0, 0, 240, 40, 10, 12, 200, 36)
 
@@ -118,8 +118,7 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		src := strings.Repeat("const v = 1;\r\n", 128)
 		breaks, meta := ScanSource(nil, src, 0)
 		allocs := testing.AllocsPerRun(100, func() {
-			kind := ClassifySourceUpdate(true, src, src, 0)
-			pref := RestoredPrefix(src, src)
+			kind, prefBytes := ClassifySourceTransition(true, src, src, true)
 			var m SourceMeta
 			breaks, m = ScanSource(breaks, src, 0)
 			add, ok := AppendLFInfo(true, true, "tail\n")
@@ -135,11 +134,11 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 			lbl := CompactToolLabel("Wrap", false, "sample.go")
 			suf := CompactToolSuffix(false, "sample.go")
 
-			allocSinkInt = int(kind) + add + raw + view + idx + meta.Lines
+			allocSinkInt = int(kind) + prefBytes + add + raw + view + idx + meta.Lines
 			allocSinkBool = ok && trail && auto && end
 			allocSinkF32 = fh
 			allocSinkF64 = uy + ey
-			allocSinkStr = pref + lbl + suf
+			allocSinkStr = lbl + suf
 		})
 		if allocs != 0 {
 			t.Fatalf("source/layout hot path allocs = %v, want 0", allocs)

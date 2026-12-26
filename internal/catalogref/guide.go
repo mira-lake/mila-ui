@@ -67,7 +67,7 @@ func ParseGuide(slug string, data []byte) (GuideMeta, string, error) {
 			return GuideMeta{}, "", fmt.Errorf("guide %q has indented frontmatter key %q", slug, trimmed)
 		}
 		key, val, ok := strings.Cut(trimmed, ":")
-		if !ok {
+		if !ok || (val != "" && val[0] != ' ' && val[0] != '\t') {
 			return GuideMeta{}, "", fmt.Errorf("guide %q has invalid frontmatter line %q", slug, trimmed)
 		}
 		key = strings.TrimSpace(key)
@@ -83,8 +83,9 @@ func ParseGuide(slug string, data []byte) (GuideMeta, string, error) {
 				for i+1 < len(lines) {
 					nextLine := lines[i+1]
 					nextTrimmed := strings.TrimSpace(nextLine)
-					if nextTrimmed == "" {
-						break
+					if nextTrimmed == "" || strings.HasPrefix(nextTrimmed, "#") {
+						i++
+						continue
 					}
 					if nextTrimmed != "-" && !strings.HasPrefix(nextTrimmed, "- ") {
 						break
@@ -206,7 +207,8 @@ func parseYAMLScalar(raw string) (string, error) {
 
 // CanonicalGuidePackages is the single authoritative mapping from every
 // canonical component guide slug to its claimed public ui/... and experimental
-// x/... packages.
+// x/... packages. Treat the map and its slices as read-only. Use
+// CanonicalPackagesFor to obtain a mutable copy for one slug.
 var CanonicalGuidePackages = map[string][]string{
 	"action-cluster":       {"ui/actioncluster"},
 	"backdrop":             {"ui/backdrop"},

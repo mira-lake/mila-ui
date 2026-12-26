@@ -13,9 +13,9 @@ const (
 	lowerHexDigits          = "0123456789abcdef"
 )
 
-// IdentityKey uniquely identifies an item by caller ID and 1-based duplicate
-// occurrence so lookups remain stable across reorders and distinguish duplicate
-// or empty IDs.
+// IdentityKey pairs an ID with its 1-based occurrence. Unique IDs survive
+// reordering. Items sharing an ID (including "") keep their keys only while
+// their relative order and occurrence numbers stay the same.
 type IdentityKey struct {
 	ID         string
 	Occurrence int

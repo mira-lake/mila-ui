@@ -7052,6 +7052,10 @@ pkg ui/theme
     field OpaqueFloating bool
     field StrongBorders bool
     field FocusHalo bool
+  type BackdropPalette struct
+    field RestSeam style.Color
+    field ActiveCore style.Color
+    field ActiveRim style.Color
   type BorderTokens struct
     field Hairline style.Color
     field Subtle style.Color
@@ -7297,6 +7301,7 @@ pkg ui/theme
     method (*Tokens) DialogStyle() style.Attr
     method (*Tokens) InlineWash(tone Tone) style.Color
     method (Tokens) AccentSeed() style.Color
+    method (Tokens) BackdropPalette() BackdropPalette
     method (Tokens) Catalog() []TokenSpec
     method (Tokens) CheckFill() (fill style.Color, ink style.Color)
     method (Tokens) ConfigureFocusRing(el ui.Element, invalid bool) ui.Element
@@ -7323,6 +7328,7 @@ pkg ui/theme
     method (Tokens) PaintFocusRing(p *ui.Painter, r ui.Rect, radius float32, invalid bool)
     method (Tokens) PaintSelectionMark(p *ui.Painter, r ui.Rect, dir ui.Direction)
     method (Tokens) PaintedFocusColors(invalid bool) (ring style.Color, halo style.Color)
+    method (Tokens) PairedPreset(mode AppearanceMode) PresetID
     method (Tokens) PanelBorder() style.Color
     method (Tokens) PanelStyle() style.Attr
     method (Tokens) QuietBorder(highContrast bool) style.Color

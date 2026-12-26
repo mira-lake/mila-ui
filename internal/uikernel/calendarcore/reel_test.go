@@ -472,7 +472,7 @@ func TestReelGesturesWheelTypeaheadAndGeometry(t *testing.T) {
 
 	// Cylinder geometry, tap hit-test, stage/card/picker metrics, FitColumnWidths, FooterRemaining.
 	rowH, fs, height, radius := StageMetrics(false, false)
-	wantRadius := float32(42) / float32(math.Sin(ReelPitchRad))
+	wantRadius := float32(42) / float32(math.Sin(reelPitchRad))
 	if rowH != 42 || fs != 20 || height != 235 || radius != wantRadius {
 		t.Fatalf("StageMetrics normal = (%v, %v, %v, %v), want (42, 20, 235, %v)", rowH, fs, height, radius, wantRadius)
 	}
@@ -603,4 +603,101 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 	assertZero("AccumulateWheel", func() {
 		_, _ = st.Cols[3].AccumulateWheel(12.5, true, false, now, 260*time.Millisecond, 42)
 	})
+}
+
+func TestReelApplySlotDSTMissingHourCalibratesTarget(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("America/New_York tzdata unavailable: %v", err)
+	}
+	// 2026-03-08 02:00..02:59 does not exist in America/New_York; Go's time.Date
+	// normalizes 02:30 back to 01:30 EST. The step must skip the missing
+	// hour and keep the target aligned with the resulting draft.
+	base := time.Date(2026, time.March, 8, 1, 30, 0, 0, ny)
+	dom := NewReelDomain(base, ReelTime, Constraints{}, true, false, 5)
+	cols, n := dom.Columns()
+	var st ReelState
+	st.Update(base, base, dom, false, false, true, nil)
+
+	st.StepColumn(0, cols[:n], 1, dom)
+	wantIdx := float32(dom.IndexFor(st.Draft, cols[0].Kind))
+	if st.Cols[0].Target != wantIdx {
+		t.Fatalf("DST missing hour left col.Target=%v while Draft=%v (index=%v)", st.Cols[0].Target, st.Draft, wantIdx)
+	}
+}
+
+func TestReelMidnightDSTClampAndPresetStayOnAllowedDay(t *testing.T) {
+	sp, err := time.LoadLocation("America/Sao_Paulo")
+	if err != nil {
+		t.Skipf("America/Sao_Paulo tzdata unavailable: %v", err)
+	}
+	// America/Sao_Paulo 2018-11-04 sprang forward at 00:00 -> 01:00.
+	onlyDay := CivilDate(2018, time.November, 4, sp)
+	cons := Constraints{Min: onlyDay, Max: onlyDay}
+	prevInput := time.Date(2018, time.November, 3, 0, 30, 0, 0, sp)
+	clamped, ok := ClampMomentToValidDay(prevInput, onlyDay, onlyDay, cons)
+	if ok && !DayAllowed(clamped, onlyDay, onlyDay, cons) {
+		t.Fatalf("ClampMomentToValidDay returned disallowed day %v with ok=true", clamped)
+	}
+	if !ok || DateNumber(clamped) != 20181104 {
+		t.Fatalf("ClampMomentToValidDay = (%v, %v), want allowed instant on 2018-11-04", clamped, ok)
+	}
+
+	// ReelTime preset at 00:30 applied to 2018-11-04 draft must stay on 2018-11-04.
+	draft := time.Date(2018, time.November, 4, 10, 0, 0, 0, sp)
+	preset := time.Date(2018, time.November, 3, 0, 30, 0, 0, sp)
+	got := ReelPresetTarget(preset, draft, draft, ReelTime, 5)
+	if DateNumber(got) != 20181104 {
+		t.Fatalf("ReelPresetTarget(ReelTime) crossed onto previous day %v, want 2018-11-04", got)
+	}
+}
+
+func TestReelSnapAndClampPreserveFallBackSecondHour(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("America/New_York tzdata unavailable: %v", err)
+	}
+	// 2024-11-03 06:30 UTC is the SECOND 01:30 (-0500 EST) in America/New_York.
+	second0130 := time.Date(2024, time.November, 3, 6, 30, 0, 0, time.UTC).In(ny)
+	snapped := SnapMomentToStep(second0130, 5)
+	if !snapped.Equal(second0130) {
+		t.Fatalf("SnapMomentToStep shifted already-aligned fallback hour: got %v, want %v", snapped, second0130)
+	}
+	minD := CivilDate(2024, time.November, 1, ny)
+	maxD := CivilDate(2024, time.November, 10, ny)
+	clamped, ok := ClampMomentToValidDay(second0130, minD, maxD, Constraints{})
+	if !ok || !clamped.Equal(second0130) {
+		t.Fatalf("ClampMomentToValidDay shifted already-valid fallback hour: got (%v, %v), want %v", clamped, ok, second0130)
+	}
+}
+
+func TestReelUpdateRefreshesSameNameDifferentRuleLocation(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("America/New_York tzdata unavailable: %v", err)
+	}
+	fixedNY := time.FixedZone("America/New_York", -5*3600)
+	t1 := time.Date(2026, time.January, 2, 1, 0, 0, 0, ny)
+	t2 := time.Date(2026, time.January, 2, 1, 0, 0, 0, fixedNY)
+
+	var st ReelState
+	dom1 := NewReelDomain(t1, ReelCalendar, Constraints{}, true, false, 5)
+	st.Update(t1, t1, dom1, false, false, true, nil)
+
+	// Switch to same-name FixedZone; Draft must adopt fixedNY location so moving to July stays -05:00.
+	dom2 := NewReelDomain(t2, ReelCalendar, Constraints{}, true, false, 5)
+	st.Update(t2, t2, dom2, false, false, true, nil)
+	if st.Draft.Location() != fixedNY {
+		t.Fatalf("ReelState.Update kept stale Location %p (%v), want fixedNY %p", st.Draft.Location(), st.Draft.Location(), fixedNY)
+	}
+	july := time.Date(2026, time.July, 2, 1, 0, 0, 0, st.Draft.Location())
+	if _, off := july.Zone(); off != -5*3600 {
+		t.Fatalf("July offset under replaced location = %d, want -18000", off)
+	}
+}
+
+func TestNearestMinuteSlotMaxIntDoesNotOverflow(t *testing.T) {
+	if got := NearestMinuteSlot(math.MaxInt, 5, 12); got != 11 {
+		t.Fatalf("NearestMinuteSlot(MaxInt, 5, 12) = %d, want 11", got)
+	}
 }
