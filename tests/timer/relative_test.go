@@ -401,6 +401,9 @@ func TestRelativeTimeHostOverrides(t *testing.T) {
 			"mila.inlineTimeLabel": "Timestamp",
 			"mila.inlineTimeCopy": "Copy timestamp"
 		}`)},
+		"en-AU.json": {Data: []byte(`{
+			"mila.inlineTimeDate": "{year}-{month}-{day}"
+		}`)},
 	}, "en")
 	if err != nil {
 		t.Fatal(err)
@@ -415,6 +418,7 @@ func TestRelativeTimeHostOverrides(t *testing.T) {
 		{"en-GB", -time.Minute, "after 1 minutes"},
 		{"en", -time.Nanosecond, "soon"},
 		{"en", 35 * 24 * time.Hour, "5:14"},
+		{"en-AU", 35 * 24 * time.Hour, "2032-5-14"},
 		{"en", -35 * 24 * time.Hour, "later 7:23"},
 		{"en", 366 * 24 * time.Hour, "2031:6:18"},
 		{"fr", time.Minute, "1 minutes"},
