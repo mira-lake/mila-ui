@@ -38,7 +38,6 @@ func pluckedSeamColor(compact bool, tok theme.Tokens) s.Color {
 type tabsPluckedHost struct {
 	core                   tabscore.PluckedState
 	path                   ui.Path
-	dirty                  bool
 	stripHovered           bool
 	stepCancel             func()
 	stepAt                 time.Time
@@ -73,7 +72,6 @@ func (p *tabsPluckedHost) cancelStep() {
 func (p *tabsPluckedHost) dispose() {
 	p.cancelStep()
 	p.core.Reset()
-	p.dirty = false
 	p.stripHovered = false
 	p.upPendingTouchCheck = false
 	p.lastUpAt = time.Time{}
@@ -86,7 +84,6 @@ func (p *tabsPluckedHost) markDirty(st *tabsState) {
 	if st == nil || !st.alive || st.variant != Plucked {
 		return
 	}
-	p.dirty = true
 	if st.pluckedCanvas.Valid() {
 		st.pluckedCanvas.Repaint()
 	}
@@ -99,7 +96,7 @@ func (p *tabsPluckedHost) handleCutoff(st *tabsState, hide, disabled bool) {
 		return
 	}
 	if hide {
-		items := st.liveItemsPeek()
+		items := st.peekSnapshot().list
 		selIdx := st.selectedIndexPeek()
 		p.core.BeginHiddenFrame()
 		for i, it := range items {
@@ -109,7 +106,6 @@ func (p *tabsPluckedHost) handleCutoff(st *tabsState, hide, disabled bool) {
 	} else if disabled && p.lastPaintedDisabled && !hadStep {
 		return
 	}
-	p.dirty = true
 	if st.pluckedCanvas.Valid() {
 		st.pluckedCanvas.Repaint()
 	}
@@ -262,7 +258,7 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 			p.cancelStep()
 			return
 		}
-		items := st.liveItemsPeek()
+		items := st.peekSnapshot().list
 		if len(items) == 0 {
 			p.cancelStep()
 			if p.core.HasState() {
@@ -292,7 +288,6 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 				p.core.SnapItemHidden(item.ID, selIdx >= 0 && selIdx == i)
 			}
 			p.core.Prune(len(items))
-			p.dirty = false
 			return
 		}
 
@@ -327,7 +322,6 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 				}
 			}
 			p.core.Prune(len(items))
-			p.dirty = false
 			p.paintSpecs(st, painter, listRect, lb, vis, specs, swingRoom, rtl, true, false)
 			return
 		}
@@ -376,8 +370,9 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 				continue
 			}
 
-			focusVis := ui.Untrack(row.tab.FocusVisible) && !row.suppressFocusVis
-			if !ui.Untrack(row.tab.FocusVisible) {
+			focused := ui.Untrack(row.tab.FocusVisible)
+			focusVis := focused && !row.suppressFocusVis
+			if !focused {
 				row.suppressFocusVis = false
 			}
 			if dragging {
@@ -423,7 +418,6 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 			})
 		}
 		p.core.EndFrame(len(items), anyArmed, p.stripHovered)
-		p.dirty = false
 
 		needFrame := p.paintSpecs(st, painter, listRect, lb, vis, specs, swingRoom, rtl, reduced, inView)
 		if needFrame && !reduced && inView && st.c.WindowActive().Peek() && !st.c.WindowHidden().Peek() {

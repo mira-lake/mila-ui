@@ -223,9 +223,8 @@ func enabledIndex(items TabList, from int) int {
 
 // ResolveInitialSelection reconciles the caller's selectedID against live items
 // before native tab input runs. Empty, missing, or disabled selections fall
-// back to the nearest enabled neighbor of s.Index (at position, then right,
-// then left). Returned index is clamped to 0 when no enabled tab exists while
-// selected is -1.
+// back to the enabled tab at s.Index, then the first enabled tab to its right,
+// then the first to its left. With no enabled tab, index is 0 and selected is -1.
 func ResolveInitialSelection(s *StripState, items TabList, selectedID string) (index, selected, previousIndex int) {
 	if s != nil {
 		previousIndex = s.Index
@@ -324,12 +323,13 @@ func revealScrollDelta(viewport, tab Rect, rtl bool) (float32, bool) {
 	if !kernelbase.IsFiniteRect(viewport) || !kernelbase.IsFiniteRect(tab) || viewport.W <= 0 || tab.W <= 0 {
 		return 0, false
 	}
-	delta := float32(0)
-	if tab.X < viewport.X {
-		delta = tab.X - viewport.X
-	} else if tab.X+tab.W > viewport.X+viewport.W {
-		delta = tab.X + tab.W - viewport.X - viewport.W
+	// For a wide tab, any position covering the viewport is already revealed.
+	left := tab.X - viewport.X
+	right := left + (tab.W - viewport.W)
+	if left > right {
+		left, right = right, left
 	}
+	delta := max(left, min(float32(0), right))
 	if !kernelbase.IsFinite32(delta) {
 		return 0, false
 	}
@@ -364,7 +364,7 @@ func KeyboardReorderSteps(rtl bool) (leftDelta, rightDelta int) {
 }
 
 // ResolveKeyboardReorder re-validates a deferred Alt+Shift+Left/Right reorder
-// against live items by immutable tab ID and computes its clamped target index.
+// against live items by immutable tab ID and rejects out-of-range targets.
 func ResolveKeyboardReorder(items TabList, id string, delta int, stripDisabled, hasOnReorder bool) (toIndex int, ok bool) {
 	if items == nil || stripDisabled || !hasOnReorder || id == "" || delta == 0 {
 		return 0, false
@@ -380,12 +380,12 @@ func ResolveKeyboardReorder(items TabList, id string, delta int, stripDisabled, 
 	return to, true
 }
 
-// FirstVisibleRune returns the first non-whitespace rune in s, or a bullet
-// fallback when s is blank. Used by text-only tabs compressed below the label
+// FirstVisibleRune returns the first printable non-space base rune in s, or a
+// bullet when none exists. Used by text-only tabs compressed below the label
 // threshold so tabs never render blank.
 func FirstVisibleRune(s string) string {
 	for _, r := range s {
-		if !unicode.IsSpace(r) {
+		if r != ' ' && unicode.IsPrint(r) && !unicode.IsMark(r) {
 			return string(r)
 		}
 	}

@@ -166,6 +166,8 @@ type PluckedState struct {
 	leftStrip      bool
 	curStripX      float32
 	curStripY      float32
+	moveBaseX      float32
+	moveBaseY      float32
 	velX           float32
 	velY           float32
 	lastMoveAt     time.Time
@@ -206,6 +208,8 @@ func (p *PluckedState) resetInputState() {
 	p.leftStrip = false
 	p.curStripX = 0
 	p.curStripY = 0
+	p.moveBaseX, p.moveBaseY = 0, 0
+	p.seenMoveSeq = p.moveSeq
 	p.velX = 0
 	p.velY = 0
 	p.lastMoveAt = time.Time{}
@@ -225,11 +229,11 @@ func (p *PluckedState) OnPointerMove(x, y float32, at time.Time, velWindow time.
 		return false
 	}
 	prevHas := p.hasPointer && !p.leftStrip
-	prevX, prevY := p.curStripX, p.curStripY
 	p.curStripX, p.curStripY = x, y
 	p.hasPointer = true
 	p.leftStrip = false
 	if !prevHas {
+		p.moveBaseX, p.moveBaseY = x, y
 		p.velX, p.velY = 0, 0
 		p.lastMoveAt = time.Time{}
 		p.moveSeq++
@@ -239,10 +243,12 @@ func (p *PluckedState) OnPointerMove(x, y float32, at time.Time, velWindow time.
 		}
 		return false
 	}
-	dx, dy := x-prevX, y-prevY
+	// Track hit coordinates on every event, but accumulate sub-threshold travel.
+	dx, dy := x-p.moveBaseX, y-p.moveBaseY
 	if !kernelbase.IsFinite32(dx) || !kernelbase.IsFinite32(dy) || (kernelbase.Abs32(dx) <= pluckedMoveEpsilonDIP && kernelbase.Abs32(dy) <= pluckedMoveEpsilonDIP) {
 		return false
 	}
+	p.moveBaseX, p.moveBaseY = x, y
 	if p.lastMoveAt.IsZero() || at.Sub(p.lastMoveAt) > velWindow ||
 		(dx*p.velX < 0) || (dy*p.velY < 0) {
 		p.velX, p.velY = dx, dy
@@ -266,6 +272,7 @@ func (p *PluckedState) OnPointerDown(x, y float32, device PointerDevice) {
 	}
 	if kernelbase.IsFinite32(x) && kernelbase.IsFinite32(y) {
 		p.curStripX, p.curStripY = x, y
+		p.moveBaseX, p.moveBaseY = x, y
 		p.hasPointer = true
 	}
 	p.velX, p.velY = 0, 0
@@ -285,6 +292,7 @@ func (p *PluckedState) OnPointerUp(x, y float32, at time.Time) {
 	p.lastDownDevice = PointerMouse
 	if kernelbase.IsFinite32(x) && kernelbase.IsFinite32(y) {
 		p.curStripX, p.curStripY = x, y
+		p.moveBaseX, p.moveBaseY = x, y
 		p.hasPointer = true
 	}
 }
@@ -444,11 +452,13 @@ func (p *PluckedState) NeedsInputSample(st *PluckedString, hovered, pressed, foc
 	if st == nil || fc == nil || st.wasDragged || fc.ReEnabled || fc.Reduced {
 		return false
 	}
-	enteringHover := hovered && !st.wasHovered
-	enteringPress := pressed && !st.wasPressed
-	enteringSelect := on && !st.wasSelected
-	enteringFocus := focusVis && !st.wasFocusVisible
-	return enteringHover || (hovered && st.armedHover) || enteringPress || enteringSelect || enteringFocus
+	hover, press, focus, selectTab := st.inputEdges(hovered, pressed, focusVis, on)
+	return hover || press || focus || selectTab
+}
+
+func (s *PluckedString) inputEdges(hovered, pressed, focusVis, on bool) (hover, press, focus, selectTab bool) {
+	return hovered && (!s.wasHovered || s.armedHover), pressed && !s.wasPressed,
+		focusVis && !s.wasFocusVisible, on && !s.wasSelected
 }
 
 type pluckedInputSample struct {
@@ -508,25 +518,14 @@ func (p *PluckedState) UpdateItem(
 	if p == nil || st == nil || fc == nil {
 		return false
 	}
-	if st.wasDragged {
+	if st.wasDragged || fc.ReEnabled {
 		st.wasDragged = false
 		reveal := float32(0)
-		if on {
+		if on || focusVis {
 			reveal = 1
 		}
 		st.snapIdle(reveal, hovered, pressed, focusVis, on)
-		return false
-	}
-
-	if fc.ReEnabled {
-		reveal := float32(0)
-		if on {
-			reveal = 1
-		}
-		st.snapIdle(reveal, hovered, pressed, focusVis, on)
-		if hovered && !fc.Reduced {
-			st.armedHover = true
-		}
+		st.armedHover = fc.ReEnabled && hovered && !fc.Reduced
 		return st.armedHover
 	}
 
@@ -539,15 +538,10 @@ func (p *PluckedState) UpdateItem(
 		return false
 	}
 
-	enteringHover := hovered && !st.wasHovered
-	enteringPress := pressed && !st.wasPressed
-	enteringSelect := on && !st.wasSelected
-	enteringFocus := focusVis && !st.wasFocusVisible
-	needSample := enteringHover || (hovered && st.armedHover) || enteringPress || enteringSelect || enteringFocus
-
+	hoverEdge, enteringPress, enteringFocus, enteringSelect := st.inputEdges(hovered, pressed, focusVis, on)
 	var sample pluckedInputSample
-	if needSample {
-		sample = p.sampleInput(tabBounds, stripBounds, hasBounds, closable, enteringHover, spaceControl, fc)
+	if hoverEdge || enteringPress || enteringFocus || enteringSelect {
+		sample = p.sampleInput(tabBounds, stripBounds, hasBounds, closable, hovered && !st.wasHovered, spaceControl, fc)
 	}
 
 	pluckedThisFrame := false
@@ -577,7 +571,7 @@ func (p *PluckedState) UpdateItem(
 	}
 
 	// Pointer hover enter, armed first-move, and leave.
-	if enteringHover || (hovered && st.armedHover) {
+	if hoverEdge {
 		if fc.TouchGuarded || !sample.moved {
 			st.armedHover = true
 		} else {
@@ -606,7 +600,7 @@ func (p *PluckedState) UpdateItem(
 	} else if !pressed {
 		st.pressPlucked = false
 	}
-	if pressCanceled && !on && !hovered && !focusVis {
+	if (pressCanceled || (st.wasPressed && !pressed)) && !on && !hovered && !focusVis {
 		st.clearMotion(0)
 	}
 
@@ -661,7 +655,7 @@ func (p *PluckedState) Prune(_ int) {
 		p.peakStrings = 0
 		return
 	}
-	if p.peakStrings > maxReusablePluckedEntries && len(p.strings) <= maxReusablePluckedEntries/4 {
+	if p.peakStrings > maxReusablePluckedEntries && len(p.strings) <= p.peakStrings/4 {
 		compact := make(map[string]*PluckedString, len(p.strings))
 		for id, st := range p.strings {
 			compact[id] = st

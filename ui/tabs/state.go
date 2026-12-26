@@ -18,7 +18,6 @@ type tabSelection struct {
 
 type compressGeom struct {
 	availViewportW float32
-	availTabW      float32
 	tabW           float32
 	measured       bool
 }
@@ -27,6 +26,7 @@ type tabsState struct {
 	c     *ui.Context
 	alive bool
 
+	fontGen         *ui.Signal[int]
 	stripRow        ui.Element
 	scrollEl        ui.Element
 	listEl          ui.Element
@@ -47,7 +47,6 @@ type tabsState struct {
 	overflow        TabOverflowMode
 	searchOpts      *TabSearchOptions
 	accent          s.Color
-	maxTabWidth     float32
 	mountActiveOnly bool
 	compact         bool
 	stripInset      float32
@@ -99,8 +98,23 @@ type tabsState struct {
 	search    tabSearchHost
 }
 
+func (st *tabsState) textGeneration() int {
+	if sys := st.c.TextSystem(); sys != nil {
+		return int(sys.Generation())
+	}
+	return 0
+}
+
 func (st *tabsState) isDisabled() bool {
 	return st.dis != nil && st.dis.Get()
+}
+
+// Flushing input bindings may synchronously unmount the strip.
+func (st *tabsState) inputEnabled() bool {
+	if !st.alive {
+		return false
+	}
+	return !st.dis.syncNow() && st.alive
 }
 
 func (st *tabsState) isDisabledPeek() bool {
@@ -169,6 +183,9 @@ func (st *tabsState) markTabBlurred(id string) {
 				st.clearTabFocPost = false
 				if st.alive {
 					st.prevFocusedTabID = ""
+					if st.stripState.CloseFocusID == id {
+						st.stripState.CloseFocusID = ""
+					}
 					st.prevFocusedTabVis = false
 				}
 			})
@@ -198,7 +215,7 @@ func (st *tabsState) activateUserSelection(id string, focusTab, focusVisible boo
 }
 
 func (st *tabsState) selectTab(id string, focusTab, focusVisible, slide bool) {
-	if !st.alive || st.dis.syncNow() || st.isDisabledPeek() || id == "" {
+	if id == "" || !st.inputEnabled() {
 		return
 	}
 	items := st.liveItemsPeek()
@@ -216,27 +233,31 @@ func (st *tabsState) selectTab(id string, focusTab, focusVisible, slide bool) {
 		st.selSig.Set(id)
 	}
 	ui.Flush()
+	if !st.alive {
+		return
+	}
 	if !changed {
+		st.stripState.Reveal = true
 		// Re-clicking an already-selected tab may still need reveal or search focus recovery.
-		st.reconcileRevealAndFocus(st.liveItemsPeek(), idx, id, prevIndex, true, false)
+		st.reconcileRevealAndFocus(st.peekSnapshot().list, idx, id, prevIndex, true, false)
 	}
 	if focusTab {
-		if row := st.rowByID(id); row != nil && row.tab.Valid() && !st.isDisabledPeek() && !st.dis.syncNow() && !st.c.WindowHidden().Peek() {
+		if row := st.rowByID(id); row != nil && row.tab.Valid() && !st.isDisabledPeek() && !st.c.WindowHidden().Peek() {
 			row.tab.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: focusVisible})
 		}
 	}
-	if st.onSelect != nil {
+	if st.alive && st.onSelect != nil {
 		st.onSelect(id)
 	}
 	st.plucked.markDirty(st)
 }
 
 func (st *tabsState) closeByID(id string) {
-	if !st.alive || st.onClose == nil || st.dis.syncNow() {
+	if st.onClose == nil || !st.inputEnabled() {
 		return
 	}
 	items := st.liveItemsPeek()
-	if !tabscore.CanCloseTab(tabItemList(items), id, st.isDisabledPeek() || st.dis.syncNow(), st.onClose != nil) {
+	if !tabscore.CanCloseTab(tabItemList(items), id, false, true) {
 		return
 	}
 	focused := st.focusedTabID == id || st.tabFocused(id)
@@ -245,15 +266,15 @@ func (st *tabsState) closeByID(id string) {
 }
 
 func (st *tabsState) reorderByID(id string, delta int) {
-	if !st.alive || st.onReorder == nil || st.dis.syncNow() {
+	if st.onReorder == nil || !st.inputEnabled() {
 		return
 	}
 	items := st.liveItemsPeek()
-	to, ok := tabscore.ResolveKeyboardReorder(tabItemList(items), id, delta, st.isDisabledPeek() || st.dis.syncNow(), st.onReorder != nil)
+	to, ok := tabscore.ResolveKeyboardReorder(tabItemList(items), id, delta, false, true)
 	if !ok {
 		return
 	}
-	st.stripState.MarkRevealForID(id, false)
+	// The selection watcher reveals the tab when its index actually changes.
 	st.onReorder(id, to)
 }
 
@@ -295,11 +316,20 @@ func (st *tabsState) scheduleRevealPass(waitLayout bool) {
 	})
 }
 
+func (st *tabsState) selectedInView(id string) bool {
+	row := st.rowByID(id)
+	if row == nil || !row.tab.Valid() || !st.scrollEl.Valid() {
+		return false
+	}
+	box, vp := row.tab.LayoutBounds(), st.scrollEl.LayoutBounds()
+	return box.W > 0 && box.X >= vp.X-0.5 && box.X+box.W <= vp.X+vp.W+0.5
+}
+
 func (st *tabsState) runRevealOnly() {
 	if !st.alive || !st.stripState.Reveal {
 		return
 	}
-	items := st.liveItemsPeek()
+	items := st.peekSnapshot().list
 	sel := st.peekSelection()
 	st.reconcileRevealAndFocus(items, sel.selected, sel.id, st.stripState.Index, false, false)
 }

@@ -1,9 +1,6 @@
 package tabs
 
 import (
-	"math"
-	"strings"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
@@ -16,59 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-const (
-	maxCachedTabLabelBytes = 2048
-	maxCachedTabFontBytes  = 256
-)
-
-type tabLabelShapeKey struct {
-	text    string
-	font    string
-	size    uint32
-	weight  s.Weight
-	scale   uint32
-	rtl     bool
-	hasSys  bool
-	textGen uint64
-}
-
-type tabLabelWidthCache struct {
-	valid bool
-	key   tabLabelShapeKey
-	width float32
-}
-
-func canonicalFloat32Bits(v float32) uint32 {
-	if math.IsNaN(float64(v)) {
-		return 0x7fc00000
-	}
-	if v == 0 {
-		return 0
-	}
-	return math.Float32bits(v)
-}
-
-func (c *tabLabelWidthCache) measureWidth(p *ui.Painter, text string, key tabLabelShapeKey, font string, size float32, weight s.Weight) float32 {
-	if c.valid && c.key == key {
-		return c.width
-	}
-	shaped := p.ShapeText(text, s.Of(s.Font(font), s.FontSize(size), s.FontWeight(weight)), 0)
-	var w float32
-	if shaped != nil {
-		w = shaped.Width
-	}
-	if len(text) <= maxCachedTabLabelBytes && len(font) <= maxCachedTabFontBytes {
-		key.text = strings.Clone(text)
-		key.font = strings.Clone(font)
-		c.key = key
-		c.width = w
-		c.valid = true
-	} else {
-		*c = tabLabelWidthCache{}
-	}
-	return w
-}
 
 type tabRowRuntime struct {
 	id               string
@@ -310,7 +254,7 @@ func (row *tabRowRuntime) bindFocus(st *tabsState, tipMemo *ui.Memo[string]) fun
 		})
 	})
 	tab.OnKey(func(k ui.KeyEvent) bool {
-		if k.Key == ui.KeyEscape && k.Mods == 0 && showFallbackTipMemo.Peek() {
+		if k.Key == ui.KeyEscape && k.Mods == 0 && !st.drag.core.IsLifted() && showFallbackTipMemo.Peek() {
 			focusTipDismissedSig.Set(true)
 			return true
 		}
@@ -502,7 +446,7 @@ func (row *tabRowRuntime) bindActivation(st *tabsState, dismissTip func()) {
 		if !allow() {
 			return
 		}
-		if st.drag.consumeClickSuppressed(st, row.id) {
+		if st.drag.consumeClickSuppressed(row.id) {
 			return
 		}
 		st.selectTab(row.id, false, false, true)
@@ -524,8 +468,6 @@ func (row *tabRowRuntime) setPressed(st *tabsState, down, canceled bool) {
 
 func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool]) {
 	tab := row.tab
-	clippedState := false
-	clippedPostQueued := false
 	// Tab content children: icon/first-rune, label (with clipped probe), attention bullet, close spacer.
 	tab.Children(func() {
 		showLabelMemo := ui.NewMemo(func() bool { return row.layout.Get().ShowLabel })
@@ -571,7 +513,15 @@ func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool
 		})
 
 		// Full label + clipped-width tooltip probe + inline attention dot.
-		ui.Show(showLabelMemo, func() {
+		ui.DynamicOn(func() int {
+			if !showLabelMemo.Get() {
+				return -1
+			}
+			return st.fontGen.Get()
+		}, func(gen int) {
+			if gen < 0 {
+				return
+			}
 			readLabel := func() string { return row.item.Get().Label }
 			var labelEl ui.Element
 			if st.overflow == TabOverflowCompress {
@@ -604,64 +554,8 @@ func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool
 					).AccessHidden(true).IgnoreInput(true)
 				})
 			}
-			labelCache := &tabLabelWidthCache{}
-			paintutil.RepaintOn(func() any {
-				return struct {
-					locale string
-					active bool
-				}{
-					locale: st.c.Locale(),
-					active: st.c.WindowActive().Get(),
-				}
-			}, labelEl)
-			ui.OnCleanup(func() {
-				*labelCache = tabLabelWidthCache{}
-			})
-			labelEl.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if !st.alive {
-					return
-				}
-				it := row.item.Peek()
-				clipped := false
-				if it.Subtitle == "" && it.Attention == "" && r.W > 0 {
-					tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
-					font := tok.Typography.UIFont
-					if pt := p.Theme(); pt != nil && pt.Font != "" {
-						font = pt.Font
-					}
-					weight := s.Medium
-					if row.selected.Peek() {
-						weight = s.Semibold
-					}
-					size := tabFontSize(*tok, st.compact)
-					key := tabLabelShapeKey{
-						text:   it.Label,
-						font:   font,
-						size:   canonicalFloat32Bits(size),
-						weight: weight,
-						scale:  canonicalFloat32Bits(p.Scale()),
-						rtl:    st.dirReader.Peek() == ui.RightToLeft,
-					}
-					if sys := st.c.TextSystem(); sys != nil {
-						key.hasSys = true
-						key.textGen = sys.Generation()
-					}
-					w := labelCache.measureWidth(p, it.Label, key, font, size, weight)
-					clipped = w > r.W+0.5
-				}
-				if clipped != clippedState {
-					clippedState = clipped
-					if !clippedPostQueued {
-						clippedPostQueued = true
-						st.c.Post(func() {
-							clippedPostQueued = false
-							if st.alive && clippedSig.Peek() != clippedState {
-								clippedSig.Set(clippedState)
-							}
-						})
-					}
-				}
-			})
+			cut := labelEl.Truncated()
+			readers.WatchBool(cut.Get, func(next, _ bool) { clippedSig.Set(next) })
 
 			ui.Show(func() bool { return row.item.Get().Attention != "" }, func() {
 				ui.Text("\u2022").Style(

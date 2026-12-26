@@ -18,7 +18,7 @@ func evictSDKTextLayouts(ctx *ui.Context) {
 	}
 }
 
-func TestTabsLabelShapeCacheHitAndInvalidation(t *testing.T) {
+func TestTabsNativeTruncationAndRepaint(t *testing.T) {
 	selected := ui.NewSignal("short")
 	mounted := ui.NewSignal(true)
 	const clippedLabel = "直签概览超长标签用于验证裁剪提示与缓存命中"
@@ -48,14 +48,14 @@ func TestTabsLabelShapeCacheHitAndInvalidation(t *testing.T) {
 		t.Fatal("missing window TextSystem")
 	}
 
-	// Verify clipped label detection from DrawOver width measurement drives the
+	// Verify clipped label detection drives the
 	// tab tooltip while the short unclipped tab omits a tooltip.
 	shortTab := tt.MustAccessByRole(ui.RoleTab, "直签概览")
 	clippedTab := tt.MustAccessByRole(ui.RoleTab, clippedLabel)
 	tt.MoveTo(ui.Point{X: clippedTab.Bounds.X + clippedTab.Bounds.W/2, Y: clippedTab.Bounds.Y + clippedTab.Bounds.H/2})
 	tt.Advance(time.Second)
 	if _, ok := tt.AccessByRole(ui.RoleTooltip, clippedLabel); !ok {
-		t.Fatal("clipped tab missing tooltip driven by DrawOver label width measurement")
+		t.Fatal("clipped tab missing tooltip")
 	}
 	tt.MoveTo(ui.Point{X: shortTab.Bounds.X + shortTab.Bounds.W/2, Y: shortTab.Bounds.Y + shortTab.Bounds.H/2})
 	tt.Advance(time.Second)
@@ -65,9 +65,7 @@ func TestTabsLabelShapeCacheHitAndInvalidation(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Advance(time.Second)
 
-	// Evict MyGo's internal TextSystem layout cache without advancing Generation()
-	// so a steady repaint can only keep LayoutsMade flat if the component's own
-	// DrawOver width cache actually hits.
+	// A steady repaint should reuse native text layout even after cache eviction.
 	zhCached := tt.SnapshotRGBA()
 	evictSDKTextLayouts(ctx)
 	madeBefore := textSys.LayoutsMade()
@@ -82,22 +80,25 @@ func TestTabsLabelShapeCacheHitAndInvalidation(t *testing.T) {
 	}
 
 	// Advance only TextSystem.Generation() while keeping c.Locale() fixed at "zh-Hans".
-	// A pure repaint (Made == 0, Measured == 0) must invalidate every tab's DrawOver cache.
+	// A generation change refreshes the native label and its width reservation,
+	// without rebuilding the tab or its panel.
+	refreshLabels := func() {
+		t.Helper()
+		madeBefore := textSys.LayoutsMade()
+		tt.AssertBudget("refresh native labels", testkit.Budget{Made: testkit.AtMost(4 * len(items))}, func() {
+			tt.SetWindowActive(true)
+			tt.SettleFrames(3)
+		})
+		if reshaped := textSys.LayoutsMade() - madeBefore; reshaped == 0 || reshaped > uint64(4*len(items)) {
+			t.Fatalf("generation change reshaped %d layouts for %d tabs", reshaped, len(items))
+		}
+	}
 	genBefore := textSys.Generation()
-	madeBefore = textSys.LayoutsMade()
 	textSys.SetLanguage("ja")
 	if textSys.Generation() == genBefore {
-		t.Fatalf("SetLanguage(ja) did not advance TextSystem.Generation (remained %d)", genBefore)
+		t.Fatal("language did not advance text generation")
 	}
-	tt.AssertBudget("tabs generation invalidation without measure", testkit.Budget{
-		Made: testkit.Zero, Measured: testkit.Zero, Arranged: testkit.Zero,
-	}, func() {
-		tt.SetWindowActive(true)
-		tt.Frame()
-	})
-	if reshaped := textSys.LayoutsMade() - madeBefore; reshaped != uint64(len(items)) {
-		t.Fatalf("tabs generation invalidation reshaped %d layouts, want %d", reshaped, len(items))
-	}
+	refreshLabels()
 
 	// Re-verify clipped tooltip still works after generation invalidation.
 	clippedTab = tt.MustAccessByRole(ui.RoleTab, clippedLabel)
@@ -109,7 +110,8 @@ func TestTabsLabelShapeCacheHitAndInvalidation(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Advance(time.Second)
 
-	// A follow-up steady repaint at the new generation hits the refreshed cache again
+	tt.SettleFrames(3)
+	// A follow-up steady repaint at the new generation reuses the same native layout
 	// even after evicting MyGo's internal TextSystem cache.
 	evictSDKTextLayouts(ctx)
 	madeBefore = textSys.LayoutsMade()
@@ -124,21 +126,12 @@ func TestTabsLabelShapeCacheHitAndInvalidation(t *testing.T) {
 	}
 
 	// Changing UI family advances Generation() on backends that support UI family overrides
-	// and invalidates every tab's DrawOver width cache without re-measuring.
+	// without requiring a separate measurement in the paint callback.
 	genBefore = textSys.Generation()
-	madeBefore = textSys.LayoutsMade()
 	textSys.SetUIFamily("monospace")
 	t.Cleanup(func() { textSys.SetUIFamily("") })
 	if textSys.Generation() != genBefore {
-		tt.AssertBudget("tabs UI family generation invalidation without measure", testkit.Budget{
-			Made: testkit.Zero, Measured: testkit.Zero, Arranged: testkit.Zero,
-		}, func() {
-			tt.SetWindowActive(true)
-			tt.Frame()
-		})
-		if reshaped := textSys.LayoutsMade() - madeBefore; reshaped != uint64(len(items)) {
-			t.Fatalf("tabs UI family invalidation reshaped %d layouts, want %d", reshaped, len(items))
-		}
+		refreshLabels()
 		evictSDKTextLayouts(ctx)
 		madeBefore = textSys.LayoutsMade()
 		tt.AssertBudget("post-uifamily steady tabs repaint", testkit.Budget{
