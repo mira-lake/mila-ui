@@ -527,3 +527,25 @@ func TestHoldNeverVisibleKeyboard(t *testing.T) {
 		t.Fatal("offscreen confirmation")
 	}
 }
+
+func TestHoldUnpaintedKeyboard(t *testing.T) {
+	confirmed := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Opacity(0)).Children(func() {
+			holdbutton.Button(confirmed, "Hold", holdbutton.Options{})
+		})
+	})
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Hold") {
+		t.Fatal("hold button did not receive keyboard focus")
+	}
+	h.KeyPress(0, ui.KeySpace)
+	if h.Timers() != 0 {
+		t.Error("unpainted hold started timer")
+	}
+	h.Advance(2 * time.Second)
+	h.KeyRelease(0, ui.KeySpace)
+	if confirmed.Peek() {
+		t.Fatal("unpainted hold confirmed")
+	}
+}

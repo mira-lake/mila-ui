@@ -191,7 +191,10 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 		el.Expanded(presence.Signal())
 		buildPanel := func(panel ui.Element) {
 			guardInput(panel, blocked, func() bool {
-				return anchorSrc.Peek() != el || !gate.Peek().CanAct() || mount.DisabledSync(el, probe)
+				a := gate.Peek()
+				// Like available, keep the panel mounted when the window loses focus.
+				a.Inactive = false
+				return anchorSrc.Peek() != el || !a.CanAct() || mount.DisabledSync(el, probe)
 			})
 			mount.MirrorDirection(panel, dirReader)
 			if o.Role != 0 {

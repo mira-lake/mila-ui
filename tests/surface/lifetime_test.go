@@ -513,23 +513,41 @@ func TestDrawerAwayFromDeclaration(t *testing.T) {
 }
 
 func TestPopoverInactiveRetainsContents(t *testing.T) {
-	builds := 0
-	h := testkit.New(t, func() {
-		surface.Popover(ui.Button("Open"), ui.NewSignal(true), func() {
-			builds++
-			ui.Text("Draft")
+	for _, input := range []string{"key", "pointer"} {
+		t.Run(input, func(t *testing.T) {
+			builds := 0
+			var draft *ui.Signal[string]
+			h := testkit.New(t, func() {
+				surface.Popover(ui.Button("Open"), ui.NewSignal(true), func() {
+					builds++
+					draft = ui.NewSignal("")
+					ui.TextInput(draft).Label("Draft").AutoFocus()
+				})
+			})
+			h.SettleFrames(4)
+			h.Type("Retained notes")
+			check := func() {
+				t.Helper()
+				h.MustFind("Draft")
+				if builds != 1 || draft.Peek() != "Retained notes" {
+					t.Fatalf("builds = %d, draft = %q", builds, draft.Peek())
+				}
+			}
+			check()
+			h.SetWindowActive(false)
+			h.SettleFrames(3)
+			check()
+			if input == "key" {
+				h.Key(0, ui.KeyLeft)
+			} else {
+				h.MustClick("Draft")
+			}
+			h.SettleFrames(3)
+			check()
+			h.SetWindowActive(true)
+			h.SettleFrames(3)
+			check()
 		})
-	})
-	h.SettleFrames(4)
-	h.SetWindowActive(false)
-	h.SettleFrames(3)
-	if !h.HasText("Draft") {
-		t.Error("discarded draft")
-	}
-	h.SetWindowActive(true)
-	h.SettleFrames(3)
-	if builds != 1 {
-		t.Fatal(builds)
 	}
 }
 
