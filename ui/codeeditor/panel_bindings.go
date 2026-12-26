@@ -88,6 +88,12 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 		panels.GoToLine(bar, g)
 	}
 	st.RenderCompletions = func(panel ui.Element, m *editor.CompletionMenu) {
+		// A completion queued before mounting can build with the native
+		// editor, before its availability gate exists.
+		if v.gate == nil {
+			m.Close()
+			return
+		}
 		// The popup is outside the editor's disabled and input ancestry.
 		v.completion = m
 		v.requested = source{owner{st.Buffer, v.revisionPeek()}, st.Buffer.Version()}
@@ -425,6 +431,9 @@ func (v *view) closeCompletion() {
 		v.completion = nil
 		v.requested = source{}
 		m.Close()
+	} else if v.st.Buffer != nil {
+		// ShowCompletions queues the menu until the next layout.
+		v.st.ShowCompletions(0, nil)
 	}
 }
 
@@ -434,16 +443,24 @@ func (v *view) completionValid() bool {
 
 func (v *view) bindAvailability(frame ui.Element) {
 	v.bindPanelKeys()
-	// The native editor owns its layout. Observe visibility on the frame
-	// and include the independently disabled input in the same gate.
-	disabled, check := mount.ObserveHostDisabled(v.input)
+	// The native editor does not size the disabled probe. Sample its
+	// transform after layout and observe visibility on the outer frame.
+	_, check := mount.ObserveHostDisabled(v.input)
 	v.disabledNow = check
+	disabled := ui.NewSignal(false)
+	ui.AfterFrame(func() {
+		if mounted[v.st] == v {
+			disabled.Set(check())
+		}
+	})
 	v.gate = overlay.TrackAvailability(frame, disabled, nil)
 	ui.Watch(func() bool { return v.gate.Get().CanAct() }, func(ok, _ bool) {
 		if !ok {
 			v.generation++
 		}
-		v.inputDisabled.Set(v.gate.Peek().Disabled)
+	})
+	ui.Watch(func() bool { return v.gate.Get().Disabled }, func(disabled, _ bool) {
+		v.inputDisabled.Set(disabled)
 	})
 }
 

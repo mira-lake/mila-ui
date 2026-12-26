@@ -349,6 +349,8 @@ func (d *FileDocument) adopt(s FileSnapshot) {
 	if v := mounted[&d.Editor]; v != nil {
 		v.endComposition(false)
 		v.closeCompletion()
+	} else if d.Editor.Buffer != nil {
+		d.Editor.ShowCompletions(0, nil)
 	}
 	d.detailMessage.set(&d.Detail, "", "")
 	// A refresh of our just-confirmed single-line text has no line ending

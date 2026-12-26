@@ -237,3 +237,83 @@ func TestCompletionFiltersTypedPrefix(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestEditorToolsFollowIndependentDisable(t *testing.T) {
+	for _, phase := range []string{"initial", "inactive"} {
+		t.Run(phase, func(t *testing.T) {
+			st := editor.State{Buffer: editor.NewBuffer("old")}
+			st.Buffer.Set("draft")
+			dis := ui.NewSignal(phase == "initial")
+			tt := testkit.New(t, func() {
+				codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, OnSave: func() {}}).Disabled(dis)
+			})
+			tt.SetLocale("en")
+			if phase == "inactive" {
+				tt.SetWindowActive(false)
+				tt.Frame()
+				dis.Set(true)
+			}
+			tt.Frame()
+			tt.Frame()
+			if phase == "inactive" {
+				tt.SetWindowActive(true)
+				tt.Frame()
+			}
+			for _, label := range []string{"Find in code", "Save edited text"} {
+				assertButtonDisabled(t, tt, label, true)
+			}
+			dis.Set(false)
+			tt.Frame()
+			tt.Frame()
+			assertButtonDisabled(t, tt, "Find in code", false)
+		})
+	}
+}
+
+func TestFileAdoptionDropsPendingCompletions(t *testing.T) {
+	for _, mode := range []string{"read", "discard", "unmounted"} {
+		t.Run(mode, func(t *testing.T) {
+			d := fileTestDocument("test")
+			defer d.Close()
+			show := ui.NewSignal(mode != "unmounted")
+			var input ui.Element
+			tt := testkit.New(t, func() {
+				ui.Show(show, func() { input = codeeditor.CodeEditor(&d.Editor, codeeditor.Options{Revision: d.Revision}) })
+			})
+			if input.Valid() {
+				input.Focus()
+			}
+			d.Editor.Select(4, 4)
+			d.Editor.ShowCompletions(0, []editor.Completion{{Label: "testOutput"}})
+			if mode == "discard" {
+				d.Discard()
+			} else {
+				s := d.Disk
+				s.Version, s.Text = "v2", "new content"
+				d.ApplyRead(d.BeginRead(), s)
+			}
+			show.Set(true)
+			tt.Frame()
+			input.Focus()
+			tt.Frame()
+			if tt.HasText("testOutput") {
+				t.Error("old completion opened after file adoption")
+			}
+			tt.Key(0, ui.KeyTab)
+			if d.Editor.Buffer.String() == "testOutput" {
+				t.Fatal("old completion replaced the adopted file")
+			}
+		})
+	}
+}
+
+func TestPendingCompletionAtFirstMount(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("test")}
+	st.Select(4, 4)
+	st.ShowCompletions(0, []editor.Completion{{Label: "testOutput"}})
+	tt := testkit.New(t, func() { codeeditor.CodeEditor(&st, codeeditor.Options{}) })
+	tt.Frame()
+	if tt.HasText("testOutput") {
+		t.Fatal("completion opened before editor became available")
+	}
+}

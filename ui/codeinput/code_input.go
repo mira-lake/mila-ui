@@ -335,11 +335,18 @@ func (cs *codeSession) bindCellEvents(i int, draft *ui.Signal[string], cellIn *u
 
 func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui.TextInputElement, hub *overlay.InputHub) *overlay.PreeditTracker {
 	accepted := cs.st.cellSignal(i)
-	var pending, deferred, published uint64
+	var pending, deferred uint64
+	var publish func()
 	var history bool
+	synced := accepted.Peek()
+	syncDraft := func(value string) {
+		synced = value
+		draft.Set(value)
+	}
 	ui.Watch(accepted.Get, func(value, _ string) {
-		if published == 0 || cs.st.getCellVer(i) != published {
-			draft.Set(value)
+		// An observer may have already started the next native edit.
+		if publish == nil && value != synced {
+			syncDraft(value)
 		}
 	})
 	mode := inputcore.CodeEditReplace
@@ -349,13 +356,38 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 	// A host write, including an equal one, supersedes both normalization
 	// and focus advance. A new preedit keeps focus until its own commit.
 	var advance func()
+	commit := func(cells []string, res inputcore.CodeChangeResult) {
+		session := editSession
+		cs.st.writeCells(cells)
+		if history || res.FocusTarget < 0 {
+			return
+		}
+		want := cs.st.getCellVer(i)
+		advance = func() {
+			if !*cs.alive || !cellIn.Valid() || cs.st.getCellVer(i) != want {
+				return
+			}
+			if focusSession != session || !cs.gate.Peek().CanAct() || cs.readOnly.Peek() || !mount.FocusedEnabled(cellIn.Element, cs.disabled) {
+				return
+			}
+			cs.focusAndSelect(res.FocusTarget, res.Reselect)
+		}
+		// Let the host react to the accepted value before moving focus.
+		cs.c.Post(func() {
+			if cs.st.getCellVer(i) == want && advance != nil && cellIn.Valid() && !ui.Untrack(cellIn.Composing) {
+				run := advance
+				advance = nil
+				run()
+			}
+		})
+	}
 	finish := func(ver uint64) {
 		if !*cs.alive || !cellIn.Valid() || pending != ver || i >= cs.st.peekLen() {
 			return
 		}
 		if cs.st.getCellVer(i) != ver || !cs.gate.Peek().CanAct() || cs.readOnly.Peek() {
 			pending = 0
-			draft.Set(accepted.Peek())
+			syncDraft(accepted.Peek())
 			return
 		}
 		if ui.Untrack(cellIn.Composing) {
@@ -366,45 +398,40 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 		before, raw := accepted.Peek(), draft.Peek()
 		// Only the newly inserted text belongs to this commit. A full
 		// replacement may itself start or end with the original digit.
+		var retained bool
 		switch mode {
 		case inputcore.CodeEditPrepend:
-			raw = strings.TrimSuffix(raw, before)
+			raw, retained = strings.CutSuffix(raw, before)
 		case inputcore.CodeEditAuto:
-			raw = strings.TrimPrefix(raw, before)
+			raw, retained = strings.CutPrefix(raw, before)
 		}
 		mode = inputcore.CodeEditReplace
 		cells := cs.st.peekCells()
 		cells[i] = raw
 		res := inputcore.ApplyCodeCellChange(cells, i, before, cs.coreOpts, true, inputcore.CodeEditReplace)
-		session := editSession
-		cs.st.writeCells(cells)
-		if history || res.FocusTarget < 0 {
-			draft.Set(cells[i])
+		if retained && before != "" && cells[i] == "" {
+			syncDraft(before)
 			return
 		}
-		published = cs.st.getCellVer(i)
-		want := published
-		advance = func() {
-			if !*cs.alive || !cellIn.Valid() || cs.st.getCellVer(i) != want {
-				return
+		// The native field follows draft in an effect. When normalizing,
+		// wait for that effect before notifying host observers, which may
+		// immediately start a new edit or composition.
+		if draft.Peek() != cells[i] {
+			publish = func() {
+				if cs.st.getCellVer(i) == ver {
+					commit(cells, res)
+				} else {
+					syncDraft(accepted.Peek())
+				}
 			}
-			published = 0
-			draft.Set(accepted.Peek())
-			if focusSession != session || !cs.gate.Peek().CanAct() || cs.readOnly.Peek() || !mount.FocusedEnabled(cellIn.Element, cs.disabled) {
-				return
-			}
-			cs.focusAndSelect(res.FocusTarget, res.Reselect)
+			syncDraft(cells[i])
+		} else {
+			synced = cells[i]
+			commit(cells, res)
 		}
-		// Let the host react to the accepted value before moving focus.
-		cs.c.Post(func() {
-			if published == want && advance != nil && cellIn.Valid() && !ui.Untrack(cellIn.Composing) {
-				run := advance
-				advance = nil
-				run()
-			}
-		})
 	}
 	schedule := func(restoring bool) {
+		publish = nil
 		history = restoring
 		advance = nil
 		deferred = 0
@@ -450,14 +477,20 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 		}
 	})
 	cellIn.OnChange(func() { schedule(false) })
-	// Native undo and redo can restore the draft without OnChange. Host
-	// writes already match the accepted value and must not be redistributed.
-	ui.Watch(draft.Get, func(value, _ string) {
-		if pending == 0 && value != accepted.Peek() {
+	// Native history can restore the draft without OnChange. A host
+	// watcher can also change accepted again before this sync runs.
+	// A repeated digit can normalize back to the last observed value in
+	// one batch. Finish the commit even when that value compares equal.
+	ui.WatchFunc(draft.Get, func(value, _ string) {
+		if publish != nil {
+			run := publish
+			publish = nil
+			run()
+		} else if pending == 0 && value != synced && value != accepted.Peek() {
 			mode = inputcore.CodeEditReplace
 			schedule(true)
 		}
-	})
+	}, nil)
 
 	return keys
 }
