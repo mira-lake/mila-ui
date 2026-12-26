@@ -7,15 +7,16 @@ import (
 )
 
 const (
-	// ReelPitchRad is the angular spacing (20 degrees) between adjacent slots
+	// reelPitchRad is the angular spacing (20 degrees) between adjacent slots
 	// on the virtual drum cylinder.
-	ReelPitchRad = math.Pi / 9
-	// ReelColonWidth is the nominal width of the hour-minute colon separator.
-	ReelColonWidth float32 = 10
-	// ReelDateTimeGap is the nominal gap separating date and time drums.
-	ReelDateTimeGap float32 = 16
+	reelPitchRad = math.Pi / 9
+	// reelColonWidth is the nominal width of the hour-minute colon separator.
+	reelColonWidth float32 = 10
+	// reelDateTimeGap is the nominal gap separating date and time drums.
+	reelDateTimeGap float32 = 16
 	// MaxProjectedReelSlots is the fixed capacity of visible cylinder slots (-5..+5).
 	MaxProjectedReelSlots = 11
+	reelProjectionHalf    = MaxProjectedReelSlots / 2
 )
 
 // ReelProjectedSlot holds perspective-projected geometry for one visible drum
@@ -30,6 +31,13 @@ type ReelProjectedSlot struct {
 	InLens   bool
 }
 
+func reelCenter(shown float32) int { return int(math.Floor(float64(shown) + 0.5)) }
+
+func reelAngle(slot int, shown float32) (float64, bool) {
+	theta := (float64(slot) - float64(shown)) * reelPitchRad
+	return theta, math.Abs(theta) < math.Pi/2-0.02
+}
+
 // ProjectReelSlots projects up to MaxProjectedReelSlots visible drum slots
 // around shown onto the virtual cylinder of radius, storing results in out
 // without heap allocation.
@@ -37,9 +45,9 @@ func ProjectReelSlots(shown, radius float32, sp ReelColSpec, out *[MaxProjectedR
 	if out == nil || sp.Count <= 0 || !kernelbase.IsFinite32(shown) || !kernelbase.PosFinite32(radius) {
 		return 0
 	}
-	centerSlot := int(math.Floor(float64(shown) + 0.5))
+	centerSlot := sp.SlotBase + reelCenter(shown)
 	count := 0
-	for k := -5; k <= 5; k++ {
+	for k := -reelProjectionHalf; k <= reelProjectionHalf; k++ {
 		slot := centerSlot + k
 		var entryIdx int
 		if sp.Cyclic {
@@ -50,9 +58,8 @@ func ProjectReelSlots(shown, radius float32, sp ReelColSpec, out *[MaxProjectedR
 			}
 			entryIdx = slot
 		}
-		delta := float32(slot) - shown
-		theta := float64(delta) * ReelPitchRad
-		if math.Abs(theta) >= math.Pi/2-0.02 {
+		theta, visible := reelAngle(slot-sp.SlotBase, shown)
+		if !visible {
 			continue
 		}
 		sinT, cosT := math.Sin(theta), math.Cos(theta)
@@ -64,7 +71,7 @@ func ProjectReelSlots(shown, radius float32, sp ReelColSpec, out *[MaxProjectedR
 			ScaleX:   persp,
 			ScaleY:   persp * float32(cosT),
 			Alpha:    float32(math.Pow(cosT, 1.5)),
-			InLens:   math.Abs(float64(delta)) < 1.18,
+			InLens:   math.Abs(theta) < 1.18*reelPitchRad,
 		}
 		count++
 	}
@@ -80,10 +87,10 @@ func TapReelSlot(shown, radius, rowH, dy float32, sp ReelColSpec) (slot int, ok 
 	if float32(math.Abs(float64(dy))) < rowH*0.45 {
 		return 0, false
 	}
-	centerSlot := int(math.Floor(float64(shown) + 0.5))
+	centerSlot := sp.SlotBase + reelCenter(shown)
 	bestK := 0
 	bestDist := float32(1e9)
-	for k := -4; k <= 4; k++ {
+	for k := -reelProjectionHalf; k <= reelProjectionHalf; k++ {
 		if k == 0 {
 			continue
 		}
@@ -91,9 +98,8 @@ func TapReelSlot(shown, radius, rowH, dy float32, sp ReelColSpec) (slot int, ok 
 		if !sp.Cyclic && (cand < 0 || cand >= sp.Count) {
 			continue
 		}
-		delta := float32(cand) - shown
-		theta := float64(delta) * ReelPitchRad
-		if math.Abs(theta) >= math.Pi/2-0.02 {
+		theta, visible := reelAngle(cand-sp.SlotBase, shown)
+		if !visible {
 			continue
 		}
 		ySlot := radius * float32(math.Sin(theta))
@@ -121,7 +127,7 @@ func StageMetrics(compact, shortViewport bool) (rowH, fontSize, height, radius f
 		rowH, fontSize, rows = 34, 16, 4.6
 	}
 	height = float32(math.Round(float64(rowH * rows)))
-	radius = rowH / float32(math.Sin(ReelPitchRad))
+	radius = rowH / float32(math.Sin(reelPitchRad))
 	return rowH, fontSize, height, radius
 }
 
@@ -200,9 +206,9 @@ func FitColumnWidths(specs []ReelColSpec, hasDateCols bool, availableWidth, star
 		w := measure(fontSize)
 		dateGap = 0
 		if hasDateCols {
-			dateGap = ReelDateTimeGap
+			dateGap = reelDateTimeGap
 		}
-		colonW = ReelColonWidth
+		colonW = reelColonWidth
 		total := dateGap + colonW
 		for i := range specs {
 			sp := &specs[i]
@@ -233,8 +239,9 @@ func FitColumnWidths(specs []ReelColSpec, hasDateCols bool, availableWidth, star
 			continue
 		}
 		scale := availableWidth / total
+		colonW = min(availableWidth, max(float32(6), float32(math.Floor(float64(colonW*scale)))))
+		scale = (availableWidth - colonW) / (total - reelColonWidth)
 		dateGap = float32(math.Floor(float64(dateGap * scale)))
-		colonW = max(float32(6), float32(math.Floor(float64(colonW*scale))))
 		for i := range specs {
 			specs[i].Width = float32(math.Floor(float64(specs[i].Width * scale)))
 			specs[i].PadL *= scale
