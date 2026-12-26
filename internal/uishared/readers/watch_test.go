@@ -191,3 +191,34 @@ func TestWatchFirstRunAndRetryBypassEqual(t *testing.T) {
 		t.Fatalf("after apply succeeded, equal=true must skip apply: attempts=%d succeeded=%d", retryAttempts, retrySucceeded)
 	}
 }
+
+func TestByteMemoAndLayoutWatchRefreshAllocFree(t *testing.T) {
+	ui.TakeTurn(t)
+	type layout struct {
+		fit           bool
+		width, height float32
+	}
+	src := ui.NewSignal(0)
+	var got, prev layout
+	tt := ui.NewTester(func() {
+		mode := Memo(func() uint8 { return uint8(src.Get() & 1) })
+		WatchFunc(func() layout {
+			return layout{mode.Get() != 0, float32(src.Get()), 32}
+		}, func(next, previous layout) {
+			got, prev = next, previous
+		}, func(a, b layout) bool { return a == b })
+	}, 80, 80)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	step := 0
+	if n := testing.AllocsPerRun(32, func() {
+		step++
+		src.Set(step)
+		tt.Frame()
+	}); n != 0 {
+		t.Fatalf("memo and layout refresh allocated %v times per frame", n)
+	}
+	if got != (layout{step%2 != 0, float32(step), 32}) || prev != (layout{step%2 == 0, float32(step - 1), 32}) {
+		t.Fatalf("layout changed from %+v to %+v at step %d", prev, got, step)
+	}
+}

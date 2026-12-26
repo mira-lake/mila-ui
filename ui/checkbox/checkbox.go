@@ -400,7 +400,7 @@ func mountIconCheckbox(
 	e.Children(func() {
 		var tokenReader ui.Reader[uint8]
 		if stateReader != nil {
-			tokenReader = ui.NewMemo(func() uint8 { return uint8(stateReader.Get()) })
+			tokenReader = readers.Memo(func() uint8 { return uint8(stateReader.Get()) })
 		}
 		swell := choiceface.PressSwell(e, choiceface.PressSwellOptions{
 			PressedReader:      pressed,

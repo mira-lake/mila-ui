@@ -52,7 +52,7 @@ func TestSwitchThumbContrastDuringTravel(t *testing.T) {
 						under, thumb := img.RGBAAt(int(trackX), y), img.RGBAAt(int(x), y)
 						offTrack, onTrack := tok.Surface.Inset, tok.Action.Primary
 						if tok.Mode == theme.AppearanceBlack {
-							offTrack, onTrack = tok.Selection.Surface, tok.Text.Primary
+							offTrack, onTrack = tok.Surface.Hover, tok.Text.Primary
 						}
 						want := theme.Composite(offTrack.Mix(onTrack, colorPos), tok.Surface.Canvas)
 						delta := func(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }

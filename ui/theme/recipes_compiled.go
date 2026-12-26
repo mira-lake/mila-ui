@@ -34,7 +34,6 @@ type RowSurface struct {
 type rowRecipeColors struct {
 	ready           bool
 	flatResting     bool
-	strongBorders   bool
 	strokeElevation bool
 	highContrast    bool
 	canvas          s.Color
@@ -45,7 +44,6 @@ type rowRecipeColors struct {
 	selPressed      s.Color
 	selBorder       s.Color
 	selText         s.Color
-	borderSubtle    s.Color
 	borderBase      s.Color
 	focusRing       s.Color
 	textPrimary     s.Color
@@ -327,9 +325,13 @@ func buildRecipes(tok *Tokens) Recipes {
 	traits := tok.appearanceTraits()
 	disabledState := buildDisabledButtonRecipe(tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Text)
 	quietDisabledState := buildDisabledButtonRecipe(tok.RestingSurface(s.Transparent), s.Transparent, tok.Disabled.Text)
+	checkedEdge := s.Transparent
+	if tok.HighContrast {
+		checkedEdge = tok.SelectionOutline()
+	}
 	checkedRowState := s.Checked(
 		s.Background(tok.Selection.Surface),
-		s.BorderColor(tok.SelectionOutline()),
+		s.BorderColor(checkedEdge),
 		s.TextColor(tok.Selection.Text),
 	)
 	focusBorderState := s.FocusVisible(s.BorderColor(tok.Focus.Ring))
@@ -338,6 +340,10 @@ func buildRecipes(tok *Tokens) Recipes {
 		popupPanel = s.Of(popupPanel, s.BorderColor(tok.Border.Control))
 	}
 	hotInk := s.TextColor(tok.Text.Primary)
+	rowHoverEdge, rowPressEdge := tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
+	if tok.Mode == AppearanceBlack && !tok.HighContrast {
+		rowHoverEdge, rowPressEdge = s.Transparent, s.Transparent
+	}
 	r := Recipes{
 		Panel:         tok.PanelStyle(),
 		Inset:         tok.InsetStyle(),
@@ -350,8 +356,8 @@ func buildRecipes(tok *Tokens) Recipes {
 		Disabled:      tok.DisabledStyle(),
 		MenuItem: buildInteractiveRowRecipe(
 			tok,
-			tok.Surface.Hover, tok.Action.GhostBorderHover,
-			tok.Surface.Pressed, tok.Action.GhostBorderPressed,
+			tok.Surface.Hover, rowHoverEdge,
+			tok.Surface.Pressed, rowPressEdge,
 			s.Attr{},
 			s.FocusVisible(s.Background(tok.Surface.Hover), s.BorderColor(tok.Focus.Ring)),
 			quietDisabledState,
@@ -377,8 +383,8 @@ func buildRecipes(tok *Tokens) Recipes {
 		),
 		TreeRow: buildInteractiveRowRecipe(
 			tok,
-			tok.Surface.Hover, tok.Action.GhostBorderHover,
-			tok.Surface.Pressed, tok.Action.GhostBorderPressed,
+			tok.Surface.Hover, rowHoverEdge,
+			tok.Surface.Pressed, rowPressEdge,
 			checkedRowState,
 			focusBorderState,
 			quietDisabledState,
@@ -410,7 +416,6 @@ func buildRecipes(tok *Tokens) Recipes {
 		row: rowRecipeColors{
 			ready:           true,
 			flatResting:     traits.FlatRestingSurfaces,
-			strongBorders:   traits.StrongBorders,
 			strokeElevation: traits.StrokeElevation,
 			highContrast:    tok.HighContrast,
 			canvas:          tok.Surface.Canvas,
@@ -421,7 +426,6 @@ func buildRecipes(tok *Tokens) Recipes {
 			selPressed:      tok.Selection.SurfacePressed,
 			selBorder:       tok.Selection.Border,
 			selText:         tok.Selection.Text,
-			borderSubtle:    tok.Border.Subtle,
 			borderBase:      tok.Border.Base,
 			focusRing:       tok.Focus.Ring,
 			textPrimary:     tok.Text.Primary,
@@ -437,17 +441,12 @@ func buildRecipes(tok *Tokens) Recipes {
 
 func buildButtons(tok *Tokens, dst *Recipes, disabledState s.Attr) {
 	a := tok.Action
-	traits := tok.appearanceTraits()
 	radius := tok.Radius.Control
 
 	neutralHoverBg, neutralPressBg := a.SecondaryHover, a.SecondaryPressed
 	quietHoverBg, quietPressBg := a.GhostHover, a.GhostPressed
-	if traits.FlatRestingSurfaces {
-		neutralHoverBg, neutralPressBg = tok.Surface.Canvas, tok.Surface.Canvas
-		quietHoverBg, quietPressBg = tok.Surface.Canvas, tok.Surface.Canvas
-	}
 	quietHoverEdge, quietPressEdge := s.Transparent, s.Transparent
-	if traits.StrongBorders {
+	if tok.HighContrast {
 		quietHoverEdge, quietPressEdge = a.GhostBorderHover, a.GhostBorderPressed
 	}
 
@@ -485,7 +484,10 @@ func buildButtons(tok *Tokens, dst *Recipes, disabledState s.Attr) {
 		tok.Selection.SurfacePressed, tok.Selection.Border,
 		radius, disabledState,
 	)
-	quietSelEdge := tok.SelectionOutline()
+	quietSelEdge := s.Transparent
+	if tok.HighContrast {
+		quietSelEdge = tok.SelectionOutline()
+	}
 	dst.ButtonQuietSelected = buildButtonRecipe(
 		tok.Selection.Surface, quietSelEdge, tok.Selection.Text,
 		tok.Selection.SurfaceHover, quietSelEdge,
@@ -621,13 +623,9 @@ func buildFloatingOpaqueRecipe(tok *Tokens) s.Attr {
 }
 
 func buildQuietInteractiveRecipe(tok *Tokens, checkedRowState, focusBorderState, quietDisabledState s.Attr) s.Attr {
-	traits := tok.appearanceTraits()
 	hoverBg, pressBg := tok.Surface.Hover, tok.Surface.Pressed
-	if traits.FlatRestingSurfaces {
-		hoverBg, pressBg = tok.Surface.Canvas, tok.Surface.Canvas
-	}
 	hoverEdge, pressEdge := s.Transparent, s.Transparent
-	if traits.StrongBorders {
+	if tok.HighContrast {
 		hoverEdge, pressEdge = tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
 	}
 	return buildInteractiveRowRecipe(
@@ -712,7 +710,7 @@ func (r *Recipes) SelectableRow(selected, hovered, pressed, focused, disabled bo
 		switch {
 		case focused:
 			edge = c.focusRing
-		case c.strongBorders || c.strokeElevation:
+		case c.highContrast:
 			edge = c.selBorder
 		}
 		muted := c.textMuted
@@ -731,22 +729,14 @@ func (r *Recipes) SelectableRow(selected, hovered, pressed, focused, disabled bo
 	case pressed:
 		fill = c.pressed
 	case hovered:
-		if c.flatResting {
-			fill = c.canvas
-		} else {
-			fill = c.hover
-		}
+		fill = c.hover
 	}
 	edge := s.Transparent
 	switch {
 	case focused:
 		edge = c.focusRing
-	case c.strokeElevation && (hovered || pressed):
-		if c.highContrast {
-			edge = c.borderBase
-		} else {
-			edge = c.borderSubtle
-		}
+	case c.strokeElevation && c.highContrast && (hovered || pressed):
+		edge = c.borderBase
 	}
 	muted := c.textMuted
 	if hovered && c.flatResting {

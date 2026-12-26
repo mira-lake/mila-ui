@@ -29,33 +29,43 @@ type SourceMeta struct {
 	ValidUTF8   bool
 }
 
-// ClassifySourceUpdate classifies a transition from prevSource to nextSource.
-func ClassifySourceUpdate(ready bool, prevSource, nextSource string, prefixBytes int) SourceUpdateKind {
+// ClassifySourceTransition classifies a transition from prevSource to nextSource
+// in a single prefix pass. When detectPrefix is true and nextSource does not
+// extend prevSource, it also checks for a unique, line-aligned leading prefix
+// restored ahead of prevSource and returns its byte length.
+func ClassifySourceTransition(ready bool, prevSource, nextSource string, detectPrefix bool) (SourceUpdateKind, int) {
 	if ready && prevSource == nextSource {
-		return SourceUnchanged
+		return SourceUnchanged, 0
 	}
 	if !ready {
-		return SourceInitial
+		return SourceInitial, 0
 	}
-	if prefixBytes > 0 {
-		return SourcePrefixed
+	if prevSource != "" {
+		if strings.HasPrefix(nextSource, prevSource) {
+			return SourceAppended, 0
+		}
+		if detectPrefix {
+			if prefix := restoredPrefix(prevSource, nextSource); prefix != "" {
+				return SourcePrefixed, len(prefix)
+			}
+		}
 	}
-	if prevSource != "" && strings.HasPrefix(nextSource, prevSource) {
-		return SourceAppended
-	}
-	return SourceUnrelated
+	return SourceUnrelated, 0
 }
 
-// RestoredPrefix detects a unique, line-aligned leading prefix restored ahead of
-// prevSource in nextSource. A completion receipt can restore leading lines missed
-// by the stream.
-func RestoredPrefix(prevSource, nextSource string) string {
-	if prevSource == "" || strings.HasPrefix(nextSource, prevSource) {
+// restoredPrefix detects a unique, line-aligned leading prefix restored ahead
+// of non-empty prevSource in nextSource (where nextSource does not already
+// start with prevSource). Overlapping duplicate occurrences are rejected.
+func restoredPrefix(prevSource, nextSource string) string {
+	i := strings.Index(nextSource, prevSource)
+	if i <= 0 {
 		return ""
 	}
-	if before, after, ok := strings.Cut(nextSource, prevSource); ok &&
-		(strings.HasSuffix(before, "\n") || strings.HasSuffix(before, "\r") && !strings.HasPrefix(prevSource, "\n")) &&
-		!strings.Contains(after, prevSource) {
+	if strings.Contains(nextSource[i+1:], prevSource) {
+		return ""
+	}
+	before := nextSource[:i]
+	if strings.HasSuffix(before, "\n") || (strings.HasSuffix(before, "\r") && !strings.HasPrefix(prevSource, "\n")) {
 		return before
 	}
 	return ""

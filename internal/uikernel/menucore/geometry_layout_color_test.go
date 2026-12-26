@@ -70,13 +70,10 @@ func sampleHoldPalette(dark, oled, translucent bool) HoldPalette {
 					SelectionSurface:   testRGB(30, 30, 34, 255),
 					SelectionHover:     testRGB(40, 40, 46, 255),
 					SelectionPressed:   testRGB(52, 52, 58, 255),
-					SelectionBorder:    testRGB(255, 255, 255, 255),
-					BorderStrong:       testRGB(160, 160, 168, 255),
 					TextPrimary:        testRGB(255, 255, 255, 255),
 					TextMuted:          testRGB(152, 152, 160, 255),
 					DisabledText:       testRGB(110, 110, 118, 255),
 					DisabledIcon:       testRGB(110, 110, 118, 255),
-					StrokeElevation:    true,
 					FlatRestingSurface: true,
 				},
 				TextSecondary:            testRGB(200, 200, 208, 255),
@@ -111,8 +108,6 @@ func sampleHoldPalette(dark, oled, translucent bool) HoldPalette {
 					SelectionSurface: testRGB(59, 130, 246, 48),
 					SelectionHover:   testRGB(59, 130, 246, 68),
 					SelectionPressed: testRGB(59, 130, 246, 88),
-					SelectionBorder:  testRGB(96, 165, 250, 255),
-					BorderStrong:     testRGB(120, 128, 140, 255),
 					TextPrimary:      testRGB(242, 244, 248, 255),
 					TextMuted:        testRGB(154, 162, 174, 255),
 					DisabledText:     testRGB(110, 118, 130, 255),
@@ -149,8 +144,6 @@ func sampleHoldPalette(dark, oled, translucent bool) HoldPalette {
 				SelectionSurface: testRGB(37, 99, 235, 28),
 				SelectionHover:   testRGB(37, 99, 235, 42),
 				SelectionPressed: testRGB(37, 99, 235, 58),
-				SelectionBorder:  testRGB(37, 99, 235, 255),
-				BorderStrong:     testRGB(100, 116, 139, 255),
 				TextPrimary:      testRGB(15, 23, 42, 255),
 				TextMuted:        testRGB(100, 116, 139, 255),
 				DisabledText:     testRGB(148, 163, 184, 255),
@@ -587,11 +580,14 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 				for _, pr := range []bool{false, true} {
 					for _, dis := range []bool{false, true} {
 						st := ResolveItemStyle(&pal.ItemStylePalette, sel, hi, pr, dis)
-						if cfg.oled && !dis && (hi || pr) && !st.DrawStroke {
-							t.Fatalf("%s: expected OLED stroke", cfg.name)
+						if cfg.oled && !sel && (dis || (!hi && !pr)) && st.Fill != pal.SurfaceCanvas {
+							t.Fatalf("%s: OLED resting/disabled fill must stay pure canvas, got %+v", cfg.name, st.Fill)
 						}
-						if cfg.oled && st.Fill != pal.SurfaceCanvas {
-							t.Fatalf("%s: OLED fill must stay pure canvas", cfg.name)
+						if cfg.oled && !dis && !sel && hi && !pr && st.Fill != pal.SurfaceHover {
+							t.Fatalf("%s: OLED highlighted fill = %+v, want SurfaceHover %+v", cfg.name, st.Fill, pal.SurfaceHover)
+						}
+						if cfg.oled && !dis && !sel && pr && st.Fill != pal.SurfacePressed {
+							t.Fatalf("%s: OLED pressed fill = %+v, want SurfacePressed %+v", cfg.name, st.Fill, pal.SurfacePressed)
 						}
 						vis := ResolveEntryVisuals(&pal.EntryVisualPalette, st, EntryVisualInput{
 							Selected: sel, Highlighted: hi, Pressed: pr, Disabled: dis,
@@ -631,6 +627,14 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 			if v.Foreground.A == 0 {
 				t.Fatalf("%s: empty foreground for %+v", cfg.name, in)
 			}
+			if cfg.oled && in.Highlighted {
+				if v.Fill != pal.SurfaceHover {
+					t.Fatalf("oled highlighted entry fill = %+v, want neutral SurfaceHover %+v (in=%+v)", v.Fill, pal.SurfaceHover, in)
+				}
+				if in.Danger && (v.Foreground != pal.ActionDangerText || v.IconColor != pal.ActionDangerText) {
+					t.Fatalf("oled danger entry must retain ActionDangerText ink and icon: fg=%+v icon=%+v", v.Foreground, v.IconColor)
+				}
+			}
 		}
 
 		// Hold colors across default, danger, custom opaque, custom translucent, mid-gray, and degenerate.
@@ -661,11 +665,11 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 		t.Fatal("OLED danger low-contrast mark should fall back to holdEdgeColor")
 	}
 
-	// FlatRestingSurface without StrokeElevation uses SurfaceCanvas on resting item.
-	flatNoStroke := sampleHoldPalette(false, false, false)
-	flatNoStroke.FlatRestingSurface = true
-	if st := ResolveItemStyle(&flatNoStroke.ItemStylePalette, false, false, false, false); st.Fill != flatNoStroke.SurfaceCanvas {
-		t.Fatalf("flat resting without stroke = %+v, want SurfaceCanvas", st.Fill)
+	// FlatRestingSurface uses SurfaceCanvas on resting item.
+	flatRest := sampleHoldPalette(false, false, false)
+	flatRest.FlatRestingSurface = true
+	if st := ResolveItemStyle(&flatRest.ItemStylePalette, false, false, false, false); st.Fill != flatRest.SurfaceCanvas {
+		t.Fatalf("flat resting fill = %+v, want SurfaceCanvas", st.Fill)
 	}
 
 	// Very translucent overlay + translucent highlight forces dual-tone >= 9:1 edge
@@ -717,7 +721,7 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 		t.Fatal("holdEdgeColor tier3 returned empty color")
 	}
 
-	// Trailing, visibility, switch, OLED trigger, footer icon, and halo helpers.
+	// Trailing, visibility, footer icon, and halo helpers.
 	lightPal := sampleHoldPalette(false, false, false)
 	_ = ResolveTrailingIconInk(TrailingHoverOnly, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, true, true, false)
 	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, false, false, true)
@@ -732,22 +736,6 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 				}
 			}
 		}
-	}
-
-	if _, apply, clear := ResolveOLEDTriggerBorder(false, true, false, true, false, lightPal.FocusRing, lightPal.BorderStrong); apply || clear {
-		t.Fatal("non-OLED must not alter trigger")
-	}
-	if _, apply, clear := ResolveOLEDTriggerBorder(true, true, true, true, true, lightPal.FocusRing, lightPal.BorderStrong); apply || !clear {
-		t.Fatal("disabled OLED trigger should clear face only")
-	}
-	if b, apply, clear := ResolveOLEDTriggerBorder(true, true, false, true, false, lightPal.FocusRing, lightPal.BorderStrong); !apply || !clear || b != lightPal.FocusRing {
-		t.Fatal("active OLED trigger should use FocusRing")
-	}
-	if b, apply, clear := ResolveOLEDTriggerBorder(true, true, false, false, true, lightPal.FocusRing, lightPal.BorderStrong); !apply || !clear || b != lightPal.BorderStrong {
-		t.Fatal("hovered OLED trigger should use BorderStrong")
-	}
-	if _, apply, clear := ResolveOLEDTriggerBorder(true, true, false, false, false, lightPal.FocusRing, lightPal.BorderStrong); apply || !clear {
-		t.Fatal("resting OLED trigger should clear face without overriding border")
 	}
 
 	if ink := ResolveFooterIconInk(&lightPal.ItemStylePalette, lightPal.SurfaceOverlay, false, true); ink.A == 0 {

@@ -387,3 +387,27 @@ func TestNavPopupAndPathOp(t *testing.T) {
 		t.Fatalf("PathOp unexpected: %+v", op)
 	}
 }
+
+func TestFiniteLerp32ExactEndpoints(t *testing.T) {
+	for _, pair := range [][2]float32{{1 << 26, 1}, {1000, 0.01}, {-1 << 26, -1}, {1, 1 << 26}} {
+		for i, want := range pair {
+			if got := FiniteLerp32(pair[0], pair[1], float32(i)); got != want {
+				t.Errorf("FiniteLerp32(%v,%v,%d) = %v, want %v", pair[0], pair[1], i, got, want)
+			}
+		}
+	}
+}
+
+func TestSmoothstepNonFiniteInputs(t *testing.T) {
+	for _, value := range []float64{math.NaN(), math.Inf(-1), math.Inf(1)} {
+		for _, args := range [][3]float64{{value, 1, 2}, {0, value, 2}, {0, 1, value}} {
+			a, b, x := args[0], args[1], args[2]
+			if got := Smoothstep64(a, b, x); got != 0 {
+				t.Errorf("Smoothstep64%v = %v, want 0", args, got)
+			}
+			if got := Smoothstep32(float32(a), float32(b), float32(x)); got != 0 {
+				t.Errorf("Smoothstep32%v = %v, want 0", args, got)
+			}
+		}
+	}
+}

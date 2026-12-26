@@ -127,9 +127,9 @@ func TestMenuInlineSwitchThumbCenteredAndOLEDContrast(t *testing.T) {
 
 				if mode == theme.AppearanceBlack {
 					// OLED ON track uses tok.Selection.ControlFill with dark charcoal thumb,
-					// and OFF track uses the recessed tok.Selection.Surface well.
+					// and OFF track uses the recessed tok.Surface.Hover well.
 					wantOnTrack := color.RGBA{R: tok.Selection.ControlFill.R, G: tok.Selection.ControlFill.G, B: tok.Selection.ControlFill.B, A: 255}
-					wantOffTrack := color.RGBA{R: tok.Selection.Surface.R, G: tok.Selection.Surface.G, B: tok.Selection.Surface.B, A: 255}
+					wantOffTrack := color.RGBA{R: tok.Surface.Hover.R, G: tok.Surface.Hover.G, B: tok.Surface.Hover.B, A: 255}
 					hasColor := func(row ui.Rect, want color.RGBA) bool {
 						for y := int(row.Y); y < int(row.Y+row.H); y++ {
 							for x := int(row.X + row.W - 44); x < int(row.X+row.W-8); x++ {
@@ -145,6 +145,26 @@ func TestMenuInlineSwitchThumbCenteredAndOLEDContrast(t *testing.T) {
 					}
 					if !hasColor(offItem.Bounds, wantOffTrack) {
 						t.Fatalf("OLED menu inline switch OFF track did not paint %v", wantOffTrack)
+					}
+					if reduceMotion {
+						// Hovering an OLED menu row raises its backing to Surface.Hover;
+						// the ON switch thumb must stay identical to its resting color.
+						row := onItem.Bounds
+						hoverFill := color.RGBA{R: tok.Surface.Hover.R, G: tok.Surface.Hover.G, B: tok.Surface.Hover.B, A: 255}
+						restCenter := img.RGBAAt(int(row.X+row.W-10-9), int(row.Y+row.H/2))
+						if restCenter != onThumb {
+							t.Fatalf("OLED resting ON switch thumb center = %v, want %v", restCenter, onThumb)
+						}
+						tt.MoveTo(ui.Point{X: row.X + 24, Y: row.Y + row.H/2})
+						tt.Frame()
+						hoverImg := tt.Image()
+						if gotBg := hoverImg.RGBAAt(int(row.X+4), int(row.Y+4)); gotBg != hoverFill {
+							t.Fatalf("OLED hovered menu row background = %v, want %v", gotBg, hoverFill)
+						}
+						hoverCenter := hoverImg.RGBAAt(int(row.X+row.W-10-9), int(row.Y+row.H/2))
+						if hoverCenter != restCenter {
+							t.Fatalf("OLED hovered ON switch thumb center = %v, want resting color %v", hoverCenter, restCenter)
+						}
 					}
 				}
 			})
