@@ -13,7 +13,7 @@ func TestSyncRetainsPublishedOrderUntilRowsMove(t *testing.T) {
 	e := editor{
 		Options: Options{Environment: true}, state: &State{},
 		rows: make(map[string]*rowState), order: ui.NewSignalFunc([]string(nil), slices.Equal),
-		valid: ui.NewSignal(false), content: ui.NewSignal(""), issues: ui.NewSignal(0),
+		valid: ui.NewSignal(false), exportRev: ui.NewSignal(0), importDiagRev: ui.NewSignal(0), issues: ui.NewSignal(0),
 	}
 	rows := make([]Variable, 256)
 	for i := range rows {

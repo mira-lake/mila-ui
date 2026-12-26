@@ -836,3 +836,41 @@ func TestAddedBlankRowDefersValidationUntilBlurOrCopyAttempt(t *testing.T) {
 	}
 	checkCopy(t, tt, "APP=\"first\"\nREGION=\"west\"\nTHIRD=\"\"\nFOURTH=\"\"\n")
 }
+
+func TestCopyUsesSyncedSnapshotWhenHostMutatesWithoutNotify(t *testing.T) {
+	const synced = "APP=\"first\"\nREGION=\"west\"\n"
+
+	t.Run("first copy before cache warm", func(t *testing.T) {
+		f, tt := setup(t)
+		// Mutate host slice in place without publishing.
+		f.values[0].Value = "unnotified"
+		checkCopy(t, tt, synced)
+		// Second copy hits the cache and must stay identical.
+		checkCopy(t, tt, synced)
+		// Once published, Copy .env exports the newly synchronized snapshot.
+		f.publish()
+		tt.Frame()
+		checkCopy(t, tt, "APP=\"unnotified\"\nREGION=\"west\"\n")
+	})
+
+	t.Run("first copy ignores unvalidated in-place invalid key", func(t *testing.T) {
+		f, tt := setup(t)
+		f.values[0].Key = "3BAD"
+		checkCopy(t, tt, synced)
+		// Second copy must still return the synced snapshot, not empty/corrupted cache.
+		checkCopy(t, tt, synced)
+		f.publish()
+		tt.Frame()
+		checkCopyBlocked(t, tt)
+	})
+
+	t.Run("second copy after cache warm stays consistent with synced snapshot", func(t *testing.T) {
+		f, tt := setup(t)
+		checkCopy(t, tt, synced)
+		f.values[0].Value = "unnotified-after-warm"
+		checkCopy(t, tt, synced)
+		f.publish()
+		tt.Frame()
+		checkCopy(t, tt, "APP=\"unnotified-after-warm\"\nREGION=\"west\"\n")
+	})
+}

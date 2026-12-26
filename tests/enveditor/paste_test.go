@@ -163,3 +163,164 @@ func TestBatchImportPreservesExistingIDsAndOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestImportPreservesLeadingHashValue(t *testing.T) {
+	f, tt := setup(t)
+	click(t, tt, "Paste .env")
+	tt.Type("COLOR=#ff0088\nCOMMENT= # ignored\nINLINE=a#b # trailing")
+	click(t, tt, "Import variables")
+	if f.changes != 1 || len(f.values) != 5 {
+		t.Fatalf("expected 5 rows after import, got %+v (%d changes)", f.values, f.changes)
+	}
+	if f.values[2].Key != "COLOR" || f.values[2].Value != "#ff0088" {
+		t.Fatalf("leading hash value corrupted: %+v", f.values[2])
+	}
+	if f.values[3].Key != "COMMENT" || f.values[3].Value != "" {
+		t.Fatalf("space-preceded comment not stripped: %+v", f.values[3])
+	}
+	if f.values[4].Key != "INLINE" || f.values[4].Value != "a#b" {
+		t.Fatalf("inline hash/comment parsed incorrectly: %+v", f.values[4])
+	}
+}
+
+func TestImportDiagnosticClearsOnUndoRedo(t *testing.T) {
+	f, tt := setup(t)
+	click(t, tt, "Paste .env")
+	tt.Type("KEY=good")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("bad")
+	click(t, tt, "Import variables")
+
+	draft, ok := tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+	if !ok || !draft.Invalid || f.changes != 0 {
+		t.Fatalf("expected invalid paste draft after parse failure: %+v, changes=%d", draft, f.changes)
+	}
+	if _, hasAlert := tt.AccessByRole(ui.RoleAlert, ""); !hasAlert {
+		t.Fatal("missing import error alert")
+	}
+
+	// Undo restores valid draft text and must clear the stale diagnostic.
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	tt.Frame()
+	draft, ok = tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+	if !ok || draft.Value != "KEY=good" || draft.Invalid || f.changes != 0 {
+		t.Fatalf("undo did not clear import error: %+v, changes=%d", draft, f.changes)
+	}
+	if _, hasAlert := tt.AccessByRole(ui.RoleAlert, ""); hasAlert {
+		t.Fatal("stale import error alert remained after undo")
+	}
+
+	// Redo restores "bad" without resurrecting stale error until re-submitted.
+	tt.Key(ui.Ctrl, ui.KeyY)
+	tt.Frame()
+	draft, ok = tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+	if !ok || draft.Value != "bad" || draft.Invalid || f.changes != 0 {
+		t.Fatalf("redo state mismatch: %+v, changes=%d", draft, f.changes)
+	}
+}
+
+func TestImportConflictClearsWhenHostRemovesConflictingKey(t *testing.T) {
+	f, tt := setup(t)
+	click(t, tt, "Paste .env")
+	tt.Type("APP=new")
+	click(t, tt, "Import variables")
+
+	draft, ok := tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+	if !ok || !draft.Invalid || f.changes != 0 {
+		t.Fatalf("expected conflict error: %+v, changes=%d", draft, f.changes)
+	}
+	if !tt.HasText("Assignment 1 · APP: Name already exists. Nothing was imported.") {
+		t.Fatalf("missing conflict message: %v", tt.Texts())
+	}
+
+	// Unrelated host value change must keep the conflict diagnostic intact.
+	f.values[1].Value = "east"
+	f.publish()
+	tt.Frame()
+	draft, _ = tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+	if !draft.Invalid || !tt.HasText("Assignment 1 · APP: Name already exists. Nothing was imported.") {
+		t.Fatalf("unrelated host update cleared conflict error: %+v, texts=%v", draft, tt.Texts())
+	}
+
+	// Renaming the conflicting host key must clear the stale conflict diagnostic.
+	f.values[0].Key = "APP2"
+	f.publish()
+	tt.Frame()
+	draft, _ = tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+	if draft.Invalid || draft.Value != "APP=new" || f.changes != 0 {
+		t.Fatalf("renaming conflicting key did not clear diagnostic: %+v, changes=%d", draft, f.changes)
+	}
+	if _, hasAlert := tt.AccessByRole(ui.RoleAlert, ""); hasAlert {
+		t.Fatal("stale conflict alert remained after host renamed key")
+	}
+
+	// Re-submitting now succeeds cleanly with a single host commit.
+	click(t, tt, "Import variables")
+	if f.changes != 1 || len(f.values) != 3 || f.values[2].Key != "APP" || f.values[2].Value != "new" {
+		t.Fatalf("import after conflict resolution failed: %+v (%d changes)", f.values, f.changes)
+	}
+}
+
+func TestImportDiagnosticTranslatesOnLocaleSwitch(t *testing.T) {
+	f, tt := setup(t)
+	click(t, tt, "Paste .env")
+	tt.Type("APP=new")
+	click(t, tt, "Import variables")
+
+	if !tt.Focused("Paste a .env file") || !tt.HasText("Assignment 1 · APP: Name already exists. Nothing was imported.") {
+		t.Fatalf("initial English conflict error missing or unfocused: %v", tt.Texts())
+	}
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.Focused("粘贴 .env 文件") {
+		t.Fatal("locale switch lost focus on paste input")
+	}
+	if !tt.HasText("赋值 1 · APP: 已有同名变量，未导入任何内容。") {
+		t.Fatalf("conflict error did not translate to zh-Hans: %v", tt.Texts())
+	}
+	if tt.HasText("Assignment 1 · APP: Name already exists. Nothing was imported.") {
+		t.Fatal("English conflict error remained after switching to zh-Hans")
+	}
+
+	tt.SetLocale("en")
+	tt.Frame()
+	if !tt.Focused("Paste a .env file") || !tt.HasText("Assignment 1 · APP: Name already exists. Nothing was imported.") || f.changes != 0 {
+		t.Fatalf("switching back to English failed: texts=%v changes=%d", tt.Texts(), f.changes)
+	}
+}
+
+func TestImportDiagnosticSurvivesTemporaryDisable(t *testing.T) {
+	var state enveditor.State
+	rows := []enveditor.Variable{{ID: "a", Key: "APP", Value: "1"}}
+	source := ui.NewSignalFunc(rows, nil)
+	disabled := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Column().Disabled(disabled).Children(func() {
+			enveditor.Editor(&state, source, enveditor.Options{
+				Environment: true,
+				OnChange:    func(next []enveditor.Variable) { rows = next; source.Set(next) },
+			})
+		})
+	}, testkit.WithSize(640, 480)).Tester
+	tt.SetLocale("en")
+	click(t, tt, "Paste .env")
+	tt.Type("APP=dup")
+	click(t, tt, "Import variables")
+	if !tt.HasText("Assignment 1 · APP: Name already exists. Nothing was imported.") {
+		t.Fatal("missing initial conflict error")
+	}
+	disabled.Set(true)
+	tt.Frame()
+	tt.Frame()
+	disabled.Set(false)
+	tt.Frame()
+	tt.Frame()
+	draft, ok := tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+	if !ok || !draft.Invalid || draft.Value != "APP=dup" {
+		t.Fatalf("diagnostic lost after temporary disable: %+v", draft)
+	}
+	if !tt.HasText("Assignment 1 · APP: Name already exists. Nothing was imported.") {
+		t.Fatalf("conflict error text lost after temporary disable: %v", tt.Texts())
+	}
+}

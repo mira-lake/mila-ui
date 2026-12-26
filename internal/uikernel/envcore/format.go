@@ -80,18 +80,26 @@ func ValidText(s string) bool {
 // unsupported character or (0, 0) if s is valid.
 func InvalidTextLocation(s string) (line, column int) {
 	line, column = 1, 1
-	for len(s) > 0 {
-		r, size := utf8.DecodeRuneInString(s)
-		if r == utf8.RuneError && size == 1 || r < 32 && r != '\n' && r != '\r' && r != '\t' || r == 127 {
+	for i := 0; i < len(s); {
+		if b := s[i]; b < utf8.RuneSelf {
+			if b < 32 && b != '\n' && b != '\r' && b != '\t' || b == 127 {
+				return line, column
+			}
+			if b == '\n' {
+				line++
+				column = 1
+			} else {
+				column++
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 || unicode.IsControl(r) {
 			return line, column
 		}
-		if r == '\n' {
-			line++
-			column = 1
-		} else {
-			column++
-		}
-		s = s[size:]
+		column++
+		i += size
 	}
 	return 0, 0
 }
@@ -110,17 +118,26 @@ func Format(pairs []Pair) (string, error) {
 
 var valueEscaper = strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "$", "\\$", "\n", "\\n", "\r", "\\r", "\t", "\\t")
 
+func writeFormattedPair(b *strings.Builder, key, value string) {
+	b.WriteString(key)
+	b.WriteString("=\"")
+	_, _ = valueEscaper.WriteString(b, value)
+	b.WriteString("\"\n")
+}
+
 // FormatPairs returns either the complete canonical export or all row diagnostics.
 func FormatPairs(pairs []Pair) (string, []Problem) {
 	if issues := Validate(pairs); len(issues) > 0 {
 		return "", issues
 	}
-	var b strings.Builder
+	var size int
 	for _, p := range pairs {
-		b.WriteString(p.Key)
-		b.WriteString("=\"")
-		b.WriteString(valueEscaper.Replace(p.Value))
-		b.WriteString("\"\n")
+		size += len(p.Key) + len(p.Value) + 4
+	}
+	var b strings.Builder
+	b.Grow(size)
+	for _, p := range pairs {
+		writeFormattedPair(&b, p.Key, p.Value)
 	}
 	return b.String(), nil
 }
@@ -162,6 +179,9 @@ func Parse(text string) ([]Pair, error) {
 		return nil, &Problem{Line: line, Column: column, Code: "text"}
 	}
 	var pairs []Pair
+	var unquoted []bool
+	var aliasedBytes int
+	trackDetach := len(p.text) >= 512
 	seen := map[string]bool{}
 	for p.i < len(p.text) {
 		p.space()
@@ -191,21 +211,54 @@ func Parse(text string) ([]Pair, error) {
 		}
 		column += utf8.RuneCountInString(rawKey[:len(rawKey)-len(key)])
 		if !ValidName(key) {
-			return nil, &Problem{Line: line, Column: column, Code: "name", Key: key}
+			return nil, &Problem{Line: line, Column: column, Code: "name", Key: strings.Clone(key)}
 		}
 		if seen[key] {
-			return nil, &Problem{Line: line, Column: column, Code: "duplicate", Key: key}
+			return nil, &Problem{Line: line, Column: column, Code: "duplicate", Key: strings.Clone(key)}
 		}
 		p.take()
 		p.space()
-		value, err := p.value()
+		value, quoted, err := p.value()
 		if err != nil {
 			return nil, err
 		}
 		seen[key] = true
 		pairs = append(pairs, Pair{Key: key, Value: value})
+		if trackDetach {
+			aliasedBytes += len(key)
+			if !quoted {
+				aliasedBytes += len(value)
+			}
+			unquoted = append(unquoted, !quoted)
+		}
+	}
+	if trackDetach && aliasedBytes > 0 && aliasedBytes*2 < len(p.text) {
+		detachAliasedPairs(pairs, unquoted, aliasedBytes)
 	}
 	return pairs, nil
+}
+
+func detachAliasedPairs(pairs []Pair, unquoted []bool, totalBytes int) {
+	var b strings.Builder
+	b.Grow(totalBytes)
+	for i := range pairs {
+		b.WriteString(pairs[i].Key)
+		if unquoted[i] {
+			b.WriteString(pairs[i].Value)
+		}
+	}
+	buf := b.String()
+	off := 0
+	for i := range pairs {
+		klen := len(pairs[i].Key)
+		pairs[i].Key = buf[off : off+klen]
+		off += klen
+		if unquoted[i] {
+			vlen := len(pairs[i].Value)
+			pairs[i].Value = buf[off : off+vlen]
+			off += vlen
+		}
+	}
 }
 
 type envParser struct {
@@ -251,19 +304,19 @@ func (p *envParser) problem(code string) error {
 	return &Problem{Line: p.line, Column: p.column, Code: code}
 }
 
-func (p *envParser) value() (string, error) {
+func (p *envParser) value() (string, bool, error) {
 	quote := p.peek()
 	if quote != '\'' && quote != '"' {
 		start := p.i
 		for p.i < len(p.text) && p.peek() != '\n' {
 			b := p.peek()
-			if b == '#' && (p.i == start || p.text[p.i-1] == ' ' || p.text[p.i-1] == '\t') {
+			if b == '#' && p.i > 0 && (p.text[p.i-1] == ' ' || p.text[p.i-1] == '\t') {
 				v := strings.TrimRight(p.text[start:p.i], " \t")
 				p.comment()
-				return v, nil
+				return v, false, nil
 			}
 			if b == '\'' || b == '"' || b == '\\' || b == '\r' {
-				return "", p.problem("quote")
+				return "", false, p.problem("quote")
 			}
 			p.take()
 		}
@@ -271,7 +324,7 @@ func (p *envParser) value() (string, error) {
 		if p.peek() == '\n' {
 			p.take()
 		}
-		return v, nil
+		return v, false, nil
 	}
 	p.take()
 	var b strings.Builder
@@ -284,13 +337,13 @@ func (p *envParser) value() (string, error) {
 			} else if p.peek() == '\n' {
 				p.take()
 			} else if p.i < len(p.text) {
-				return "", p.problem("trailing")
+				return "", true, p.problem("trailing")
 			}
-			return b.String(), nil
+			return b.String(), true, nil
 		}
 		if ch == '\\' && quote == '"' {
 			if p.i == len(p.text) {
-				return "", p.problem("escape")
+				return "", true, p.problem("escape")
 			}
 			switch p.peek() {
 			case '\\', '"', '$':
@@ -305,11 +358,11 @@ func (p *envParser) value() (string, error) {
 				p.take()
 				b.WriteByte('\t')
 			default:
-				return "", p.problem("escape")
+				return "", true, p.problem("escape")
 			}
 		} else {
 			b.WriteByte(ch)
 		}
 	}
-	return "", p.problem("unclosed")
+	return "", true, p.problem("unclosed")
 }

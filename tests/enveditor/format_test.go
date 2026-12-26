@@ -93,3 +93,15 @@ func TestEnvParseReportsNameAfterExportPrefix(t *testing.T) {
 		t.Fatalf("Parse(%q) returned %+v, %v; want name at 2:11", text, parsed, err)
 	}
 }
+
+func TestEnvParseHashAfterEqualsAndC1Controls(t *testing.T) {
+	got, err := enveditor.Parse("COLOR=#ff0088\n")
+	if err != nil || len(got) != 1 || got[0].Key != "COLOR" || got[0].Value != "#ff0088" {
+		t.Fatalf("Parse hash after equals = %#v, %v", got, err)
+	}
+	for _, bad := range []string{"A=x\u0080", "A=x\u0085", "A=x\u009f"} {
+		if pairs, err := enveditor.Parse(bad); pairs != nil || err == nil {
+			t.Errorf("Parse(%q) accepted C1 control: %#v", bad, pairs)
+		}
+	}
+}
