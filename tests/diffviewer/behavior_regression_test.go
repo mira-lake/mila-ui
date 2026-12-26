@@ -503,64 +503,75 @@ func TestSplitPaneGeometryRespectsSideMin(t *testing.T) {
 	check("updated-sidemin-240")
 }
 
-func TestWholeWordFindKeepsPeerMatchVisibleOnReplaceExpand(t *testing.T) {
-	var oldLines, newLines []string
-	for i := range 20 {
-		switch i {
-		case 0:
-			oldLines = append(oldLines, "needles on first line")
-			newLines = append(newLines, "head on new side")
-		case 9:
-			oldLines = append(oldLines, "exact needle here")
-			newLines = append(newLines, "other text on row ten")
-		default:
-			oldLines = append(oldLines, fmt.Sprintf("old line %d", i))
-			newLines = append(newLines, fmt.Sprintf("new line %d", i))
-		}
-	}
-	d := editor.DiffState{
-		Old:             editor.NewBuffer(strings.Join(oldLines, "\n") + "\n"),
-		New:             editor.NewBuffer(strings.Join(newLines, "\n") + "\n"),
-		Layout:          editor.DiffSplit,
-		Editable:        true,
-		ExpandUnchanged: true,
-		NoCaretFind:     true,
-	}
-	tt := tester(t, func() {
-		diffviewer.DiffViewer(&d, diffviewer.Options{Height: 241})
-	}, 640, 420)
-	tt.SetLocale("en")
-	tt.Frame()
+func TestFindKeepsPeerMatchVisibleOnReplaceExpand(t *testing.T) {
+	for _, tc := range []struct{ name, first, last, query, option string }{
+		{"whole", "needles", "needle", "needle", "Whole word"},
+		{"language", "$needle", "needle", "needle", "Whole word"},
+		{"ascii", "K", "K", "k", ""},
+		{"anchor", "aa", "a", "^a", "Regular expression"},
+		{"empty", "other", "za", "^|a$", "Regular expression"},
+		{"selection", "other", "needle", "needle", "Find in selection"},
+		{"long", strings.Repeat("x", 300000), "needle", "needle", ""},
+		{"dense", "other", strings.Repeat("a ", 150000), "a", ""},
+		{"chunks", "other", strings.Repeat("x", 300000) + " " + strings.Repeat("q", 5000), strings.Repeat("q", 5000), "Whole word"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			oldLines, newLines := make([]string, 20), make([]string, 20)
+			for i := range oldLines {
+				oldLines[i], newLines[i] = fmt.Sprintf("old %d", i), fmt.Sprintf("new %d", i)
+			}
+			oldLines[0], oldLines[9] = tc.first, tc.last
+			d := editor.DiffState{
+				Old:             editor.NewBuffer(strings.Join(oldLines, "\n") + "\n"),
+				New:             editor.NewBuffer(strings.Join(newLines, "\n") + "\n"),
+				Layout:          editor.DiffSplit,
+				Editable:        true,
+				ExpandUnchanged: true,
+				NoCaretFind:     true,
+			}
+			d.Old.SetLanguage(editor.LanguageNamed("javascript"))
+			tt := tester(t, func() {
+				diffviewer.DiffViewer(&d, diffviewer.Options{Height: 241})
+			}, 640, 420)
+			tt.SetLocale("en")
+			tt.Frame()
 
-	focusNativeCode(t, tt, "New text")
-	tt.Key(ui.Cmd, ui.KeyF)
-	tt.Type("needle")
-	if err := tt.Click("Whole word"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Focus("Find text"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(ui.Shift, ui.KeyEnter)
-	tt.Frame()
+			focusNativeCode(t, tt, "New text")
+			tt.Key(ui.Cmd, ui.KeyF)
+			tt.Type(tc.query)
+			if tc.option != "" {
+				if err := tt.Click(tc.option); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tt.Frame()
+			if err := tt.Focus("Find text"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(ui.Shift, ui.KeyEnter)
+			tt.Frame()
 
-	y0 := d.LineTop(editor.DiffOld, 9) - d.ScrollY()
-	y1 := d.LineTop(editor.DiffOld, 10) - d.ScrollY()
-	if y0 < 0 || y1 > d.ViewportHeight() {
-		t.Fatalf("setup match not in viewport: %g..%g in %g", y0, y1, d.ViewportHeight())
-	}
+			if tc.name == "dense" && !tt.HasText("100,000 of 100,000") {
+				t.Fatalf("did not select the final native match: %v", tt.Texts())
+			}
+			y0 := d.LineTop(editor.DiffOld, 9) - d.ScrollY()
+			y1 := d.LineTop(editor.DiffOld, 10) - d.ScrollY()
+			if y0 < 0 || y1 > d.ViewportHeight() {
+				t.Fatalf("setup match not in viewport: %g..%g in %g", y0, y1, d.ViewportHeight())
+			}
 
-	if err := tt.Click("Find and replace"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	tt.Frame()
+			if err := tt.Click("Find and replace"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			tt.Frame()
 
-	y0 = d.LineTop(editor.DiffOld, 9) - d.ScrollY()
-	y1 = d.LineTop(editor.DiffOld, 10) - d.ScrollY()
-	if y0 < 0 || y1 > d.ViewportHeight() {
-		t.Fatalf("expanding replace bar pushed whole-word match out of viewport: %g..%g in %g (scrollY=%g)", y0, y1, d.ViewportHeight(), d.ScrollY())
+			y0 = d.LineTop(editor.DiffOld, 9) - d.ScrollY()
+			y1 = d.LineTop(editor.DiffOld, 10) - d.ScrollY()
+			if y0 < 0 || y1 > d.ViewportHeight() {
+				t.Fatalf("expanding replace bar pushed peer match out of viewport: %g..%g in %g (scrollY=%g)", y0, y1, d.ViewportHeight(), d.ScrollY())
+			}
+		})
 	}
 }
 
@@ -863,66 +874,160 @@ func TestFocusedEditableIdleRepaintsSkipHostReads(t *testing.T) {
 	}
 }
 
-func TestFindBandBoundedOnDenseLongLine(t *testing.T) {
-	dense := strings.Repeat("a ", 150000) + "\n"
-	d := editor.DiffState{
-		Old:             editor.NewBuffer(dense + "tail\n"),
-		New:             editor.NewBuffer("new head\ntail\n"),
-		Layout:          editor.DiffSplit,
-		Editable:        true,
-		ExpandUnchanged: true,
-		NoCaretFind:     true,
+func TestFileNotesScrollToLast(t *testing.T) {
+	for _, fit := range []bool{false, true} {
+		t.Run(fmt.Sprint(fit), func(t *testing.T) {
+			var first, last ui.Element
+			clicked := false
+			d := editor.DiffState{Old: editor.NewBuffer(""), New: editor.NewBuffer("new"), Layout: editor.DiffSplit, FitContent: fit}
+			for i := range 8 {
+				h := float32(24)
+				if fit && i == 0 {
+					h = 1 << 20
+				}
+				d.Annotations = append(d.Annotations, editor.DiffAnnotation{Side: editor.DiffOld, Height: h, Key: i})
+			}
+			d.RenderAnnotation = func(a editor.DiffAnnotation) {
+				el := ui.Text(fmt.Sprint(a.Key)).Style(st.Width(st.Fill), st.Height(24))
+				if a.Key == 0 {
+					first = el
+				}
+				if a.Key == 7 {
+					last = el.OnClick(func() { clicked = true })
+				}
+			}
+			outer := ui.NewScrollState()
+			tt := tester(t, func() {
+				ui.ScrollView().Style(st.Size(st.Fill)).TrackScroll(outer).Children(func() {
+					diffviewer.DiffViewer(&d, diffviewer.Options{Height: 180, HideHeader: true, HideStatus: true})
+				})
+			}, 640, 260)
+			tt.Frame()
+			tt.Frame()
+			if fit {
+				outer.ScrollTo(0, outer.MaxY())
+				tt.Frame()
+			}
+			if !last.Shown().Empty() {
+				t.Fatal("last note already visible before scrolling")
+			}
+			y := first.Bounds().Y + 10
+			if fit {
+				y = 180
+			}
+			tt.Scroll(ui.Point{X: 50, Y: y}, 0, 200)
+			tt.Frame()
+			r := last.Shown()
+			if r.Empty() {
+				t.Fatalf("last note not visible after scroll: %+v", last.Bounds())
+			}
+			if err := tt.Click("7"); err != nil {
+				t.Fatal(err)
+			}
+			if !clicked {
+				t.Fatal("last note did not receive click")
+			}
+		})
 	}
-	tt := tester(t, func() {
-		diffviewer.DiffViewer(&d, diffviewer.Options{Height: 220})
-	}, 640, 380)
-	tt.SetLocale("en")
-	tt.Frame()
-
-	focusNativeCode(t, tt, "New text")
-	tt.Key(ui.Cmd, ui.KeyF)
-	tt.Type("a")
-	tt.Key(ui.Shift, ui.KeyEnter)
-	tt.Frame()
-
-	// Expanding replace bar on a >256KB dense line must complete cleanly
-	// without panicking or hanging.
-	if err := tt.Click("Find and replace"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
 }
 
-func BenchmarkWrapAnnotationRepaint(b *testing.B) {
-	var oldB, newB strings.Builder
-	anns := make([]editor.DiffAnnotation, 0, 200)
-	for i := range 200 {
-		fmt.Fprintf(&oldB, "old wrapped content line %03d with enough words to wrap across multiple rows in split view\n", i)
-		fmt.Fprintf(&newB, "new wrapped content line %03d with enough words to wrap across multiple rows in split view\n", i)
-		anns = append(anns, editor.DiffAnnotation{Side: editor.DiffNew, Line: i, Height: 20, Key: i})
-	}
-	d := editor.DiffState{
-		Old:              editor.NewBuffer(oldB.String()),
-		New:              editor.NewBuffer(newB.String()),
-		Layout:           editor.DiffSplit,
-		Wrap:             true,
-		Annotations:      anns,
-		RenderAnnotation: func(editor.DiffAnnotation) { ui.Text("note") },
-	}
-	var root ui.Element
-	tt := tester(b, func() {
-		root = diffviewer.DiffViewer(&d, diffviewer.Options{
-			Height:     240,
-			HideHeader: true,
-			HideStatus: true,
-		})
-	}, 640, 280)
-	tt.Frame()
-	tt.Frame()
-	b.ReportAllocs()
-	for b.Loop() {
-		root.Repaint()
+func TestStatisticsDismissWhileAncestorHidden(t *testing.T) {
+	for _, inactive := range []bool{false, true} {
+		hidden := ui.NewSignal(false)
+		tt := tester(t, func() {
+			ui.Column().Hidden(hidden).Children(func() {
+				diffviewer.DiffStats(diffviewer.DiffCounts{Added: 8, Status: diffviewer.StatsComplete}, diffviewer.DiffStatsOptions{Label: prop.Str("Changes"), Variant: diffviewer.StatsBar})
+			})
+		}, 300, 220)
+		tt.SetLocale("en")
+		if err := tt.Click("Changes"); err != nil {
+			t.Fatal(err)
+		}
+		if trigger, _ := tt.AccessNamed("Changes"); !trigger.Expanded {
+			t.Fatal("disclosure did not open")
+		}
+		hidden.Set(true)
 		tt.Frame()
+		if inactive {
+			tt.SetWindowActive(false)
+			tt.SetWindowActive(true)
+		} else {
+			tt.SetWindowHidden(true)
+			tt.SetWindowHidden(false)
+		}
+		hidden.Set(false)
+		tt.Frame()
+		if trigger, ok := tt.AccessNamed("Changes"); !ok || trigger.Expanded {
+			t.Errorf("inactive=%t: restored stale disclosure", inactive)
+		}
+	}
+}
+
+func TestFindSuspendsWhenOnlyNotesVisible(t *testing.T) {
+	scroll := ui.NewScrollState()
+	d := editor.DiffState{Old: editor.NewBuffer(""), New: editor.NewBuffer("new"), Layout: editor.DiffSplit,
+		Annotations: []editor.DiffAnnotation{{Side: editor.DiffOld, Height: 80}}, RenderAnnotation: func(editor.DiffAnnotation) { ui.Text("note") }}
+	tt := tester(t, func() {
+		ui.ScrollView().Style(st.Size(st.Fill)).TrackScroll(scroll).Children(func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{Height: 220, HideHeader: true, HideStatus: true})
+			ui.Box().Style(st.Height(400), st.Shrink(0))
+		})
+	}, 640, 260)
+	tt.SetLocale("en")
+	tt.Frame()
+	focusNativeCode(t, tt, "New text")
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Frame()
+	if _, ok := tt.AccessNamed("Find text"); !ok {
+		t.Fatal("find not open")
+	}
+	scroll.ScrollTo(0, 160)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessNamed("Find text"); ok {
+		t.Fatal("find remained mounted after input scrolled away")
+	}
+}
+
+func BenchmarkWrapAnnotationScroll(b *testing.B) {
+	for _, count := range []int{10, 200} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			var oldB, newB strings.Builder
+			anns := make([]editor.DiffAnnotation, 0, 200)
+			for i := range 200 {
+				fmt.Fprintf(&oldB, "old wrapped content line %03d with enough words to wrap across multiple rows in split view\n", i)
+				fmt.Fprintf(&newB, "new wrapped content line %03d with enough words to wrap across multiple rows in split view\n", i)
+				anns = append(anns, editor.DiffAnnotation{Side: editor.DiffNew, Line: i, Height: 20, Key: i})
+			}
+			d := editor.DiffState{
+				Old:              editor.NewBuffer(oldB.String()),
+				New:              editor.NewBuffer(newB.String()),
+				Layout:           editor.DiffSplit,
+				Wrap:             true,
+				Annotations:      anns[:count],
+				RenderAnnotation: func(editor.DiffAnnotation) { ui.Text("note") },
+			}
+
+			tt := tester(b, func() {
+				diffviewer.DiffViewer(&d, diffviewer.Options{
+					Height:     240,
+					HideHeader: true,
+					HideStatus: true,
+				})
+			}, 640, 280)
+			tt.Frame()
+			tt.Frame()
+			b.ReportAllocs()
+			y := float64(40)
+			for b.Loop() {
+				d.SetScrollY(y)
+				tt.Frame()
+				if d.ScrollY() != y {
+					b.Fatalf("scroll=%g, want %g", d.ScrollY(), y)
+				}
+				y = 40 - y
+			}
+		})
 	}
 }
 

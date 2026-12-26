@@ -63,29 +63,17 @@ func (v *viewer) fileNotes(input ui.Element) {
 		for _, a := range items {
 			total += float64(a.Height)
 		}
-		if math.IsNaN(total) || math.IsInf(total, 0) || total <= 0 {
-			v.notes = ui.Element{}
-			return
-		}
-		var hostH float32
-		var scrollNotes bool
-		if fit {
-			hostH = float32(min(total, float64(maxSafeAnnotationHeight)))
-		} else {
+		limit := maxSafeAnnotationHeight
+		if !fit {
 			stageH := v.height()
 			minCode := min(stageH*0.5, max(float32(72), 3*v.panelLineHeight()))
-			maxNotes := max(float32(0), stageH-minCode)
-			if !(maxNotes > 0) {
+			limit = stageH - minCode
+			if limit <= 0 {
 				v.notes = ui.Element{}
 				return
 			}
-			if total > float64(maxNotes) {
-				hostH = maxNotes
-				scrollNotes = true
-			} else {
-				hostH = float32(total)
-			}
 		}
+		hostH := float32(min(total, float64(limit)))
 		// Only one side can be empty in a non-empty comparison.
 		p := &fileNoteLayout{viewer: v, input: input, side: items[0].Side, height: hostH}
 		host := ui.Box().Style(s.Width(s.Fill), s.Height(p.height), s.Shrink(0), s.Overflow(s.Clip)).Placer(p)
@@ -96,13 +84,10 @@ func (v *viewer) fileNotes(input ui.Element) {
 					ui.Column().Style(s.Width(s.Fill), s.Height(a.Height), s.Shrink(0), s.Overflow(s.Clip)).Children(func() { d.RenderAnnotation(a) })
 				}
 			}
-			if scrollNotes {
-				p.column = ui.ScrollView().Style(s.Overflow(s.Clip)).Children(func() {
-					ui.Column().Style(s.Width(s.Fill)).Children(renderItems)
-				})
+			if total > float64(limit) {
+				p.column = ui.ScrollView().Children(renderItems)
 			} else {
-				p.column = ui.Column()
-				p.column.Children(renderItems)
+				p.column = ui.Column().Children(renderItems)
 			}
 		})
 		type relayoutKey struct {

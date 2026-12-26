@@ -149,18 +149,10 @@ func (c *ScopeHintCache) NeedsRebuild(oldVer, newVer uint64, ctx int) bool {
 	return !c.cached || c.oldVer != oldVer || c.newVer != newVer || c.ctx != ctx
 }
 
-const (
-	maxRetainedScopeLines = 4096
-	// maxScopeScanLines bounds the prefix scanned for optional separator scope
-	// hints so very large files omit distant hints instead of rescanning the
-	// whole prefix on every edit.
-	maxScopeScanLines = 16384
-)
+const maxRetainedScopeLines = 4096
 
-// RebuildPrefix recomputes the unique gap-size-to-scope-hint map from a single
-// prefix slice read up to the furthest gap within maxScopeScanLines, avoiding
-// per-line string allocations while leaving no reference to the prefix after
-// returning.
+// RebuildPrefix reads once through the last unique gap. Only the scope
+// labels are retained after the prefix has been indexed.
 func (c *ScopeHintCache) RebuildPrefix(
 	oldVer, newVer uint64,
 	ctx int,
@@ -168,44 +160,10 @@ func (c *ScopeHintCache) RebuildPrefix(
 	newLineCount int,
 	readPrefix func(maxLine int) string,
 ) {
-	if readPrefix == nil {
-		c.rebuildWith(oldVer, newVer, ctx, hunks, newLineCount, maxScopeScanLines, nil)
-		return
-	}
-	c.rebuildWith(oldVer, newVer, ctx, hunks, newLineCount, maxScopeScanLines, func(dst []string) {
-		prefix := readPrefix(len(dst))
-		for i := range dst {
-			if prefix == "" {
-				dst[i] = ""
-				continue
-			}
-			nl := strings.IndexByte(prefix, '\n')
-			var line string
-			if nl < 0 {
-				line, prefix = prefix, ""
-			} else {
-				line, prefix = prefix[:nl], prefix[nl+1:]
-			}
-			if n := len(line); n > 0 && line[n-1] == '\r' {
-				line = line[:n-1]
-			}
-			dst[i] = line
-		}
-	})
-}
-
-func (c *ScopeHintCache) rebuildWith(
-	oldVer, newVer uint64,
-	ctx int,
-	hunks []Hunk,
-	newLineCount int,
-	maxScanLines int,
-	fillLines func(dst []string),
-) {
-	needed := 0
+	maxLine := 0
 	defer func() {
 		clear(c.lineScratch)
-		if needed <= maxRetainedScopeLines && cap(c.lineScratch) > maxRetainedScopeLines {
+		if maxLine <= maxRetainedScopeLines && cap(c.lineScratch) > maxRetainedScopeLines {
 			c.lineScratch = nil
 		} else {
 			c.lineScratch = c.lineScratch[:0]
@@ -223,11 +181,10 @@ func (c *ScopeHintCache) rebuildWith(
 	c.allGaps = c.allGaps[:0]
 	clear(c.hints)
 	if newLineCount <= 0 {
-		clear(c.lineScratch)
 		c.lineScratch = nil
 		return
 	}
-	if len(hunks) < 2 || fillLines == nil {
+	if len(hunks) < 2 || readPrefix == nil {
 		return
 	}
 	if c.matchScratch == nil {
@@ -246,11 +203,8 @@ func (c *ScopeHintCache) rebuildWith(
 			continue
 		}
 		hidden := n - 2*ctx
-		if hidden <= 1 {
-			continue
-		}
-		firstHidden := max(0, prev.NewEnd+ctx)
-		beforeLine := max(0, prev.NewEnd+n-ctx)
+		firstHidden := prev.NewEnd + ctx
+		beforeLine := prev.NewEnd + n - ctx
 		lastHidden := beforeLine - 1
 		c.allGaps = append(c.allGaps, ScopeGapSpan{
 			FirstHidden: firstHidden,
@@ -265,31 +219,27 @@ func (c *ScopeHintCache) rebuildWith(
 		}
 		c.matchScratch[hidden] = m
 	}
-	maxLine := 0
 	for hidden, m := range c.matchScratch {
 		if m.count != 1 {
 			delete(c.matchScratch, hidden)
 			continue
 		}
-		bl := min(m.beforeLine, newLineCount)
-		if maxScanLines > 0 && bl > maxScanLines {
-			delete(c.matchScratch, hidden)
-			continue
-		}
-		if bl > maxLine {
-			maxLine = bl
-		}
+		maxLine = max(maxLine, min(m.beforeLine, newLineCount))
 	}
-	if len(c.matchScratch) == 0 || maxLine == 0 {
+	if maxLine == 0 {
 		return
 	}
-	needed = maxLine
 	if cap(c.lineScratch) < maxLine {
 		c.lineScratch = make([]string, maxLine)
 	} else {
 		c.lineScratch = c.lineScratch[:maxLine]
 	}
-	fillLines(c.lineScratch)
+	prefix := readPrefix(maxLine)
+	for i := range c.lineScratch {
+		line, rest, _ := strings.Cut(prefix, "\n")
+		c.lineScratch[i] = strings.TrimSuffix(line, "\r")
+		prefix = rest
+	}
 	if c.hints == nil {
 		c.hints = make(map[int]ScopeGapHint, len(c.matchScratch))
 	}
@@ -297,7 +247,7 @@ func (c *ScopeHintCache) rebuildWith(
 	for hidden, m := range c.matchScratch {
 		if scope := scopes.Enclosing(m.beforeLine); scope != "" {
 			c.hints[hidden] = ScopeGapHint{
-				Hint:        scope,
+				Hint:        strings.Clone(scope),
 				FirstHidden: m.firstHidden,
 				LastHidden:  m.lastHidden,
 			}

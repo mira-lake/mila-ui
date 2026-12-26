@@ -88,7 +88,6 @@ type statsReading struct {
 	omitZero                      bool
 	summary                       diffviewercore.StatsValue
 	cells                         [5]diffviewercore.BarCellKind
-	addedLabel, deletedLabel      string
 	label, status, detail, locale string
 }
 
@@ -125,15 +124,11 @@ func reading(counts DiffCounts, o DiffStatsOptions, resolvedLabel, locale string
 	}
 	if o.Variant == StatsBar {
 		r.cells = diffviewercore.ClassifyBarCells(counts.Added, counts.Deleted, st)
-	} else if summary.Counted {
-		a, d := diffviewercore.FormatCountLabels(counts.Added, counts.Deleted, summary.Added, summary.Deleted, diffviewercore.StatsVariant(o.Variant))
-		r.addedLabel = "+" + a
-		r.deletedLabel = "−" + d
 	}
 	return r
 }
 
-func (r statsReading) exact(add, del string) string {
+func (r *statsReading) exact(add, del string) string {
 	return r.status + ": " + i18n.TextFor(r.locale, "inlineStatsExact", map[string]any{"added": add, "deleted": del})
 }
 
@@ -298,9 +293,9 @@ func statsContent(data ui.Reader[*statsReading], isOpen func() bool, colors func
 			ui.Text(func() string {
 				r := data.Get()
 				if add {
-					return r.addedLabel
+					return "+" + diffviewercore.CountLabel(r.counts.Added, r.summary.Added, r.variant == StatsCompact)
 				}
-				return r.deletedLabel
+				return "−" + diffviewercore.CountLabel(r.counts.Deleted, r.summary.Deleted, r.variant == StatsCompact)
 			}).Style(s.FontFeatures("tnum"), s.SingleLine(true), theme.Style(func(tok *theme.Tokens) s.Attr {
 				r := data.Get()
 				c := r.counts
@@ -337,13 +332,14 @@ func statsPopup(root ui.Element, data ui.Reader[*statsReading], open *ui.Signal[
 	// Hidden subtrees suspend the disclosure. Scrolling it off screen
 	// dismisses it even while a descendant holds focus.
 	ui.Watch(func() bool {
-		return open.Get() && !avail.Get().CanAct()
+		if !open.Get() {
+			return false
+		}
+		a := avail.Get()
+		return a.Hidden || a.Inactive || a.Disabled || a.IgnoreInput || (!a.InView && root.Shown().Empty())
 	}, func(closeNow, _ bool) {
-		if closeNow && open.Peek() {
-			a := avail.Peek()
-			if a.Hidden || a.Inactive || a.Disabled || dis.now() || root.Shown().Empty() {
-				open.Set(false)
-			}
+		if closeNow {
+			open.Set(false)
 		}
 	})
 	root.Expanded(open)

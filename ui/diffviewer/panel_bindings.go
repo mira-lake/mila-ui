@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
@@ -247,13 +248,13 @@ func (v *viewer) bindPanels(input ui.Element) {
 		v.checkComposition()
 		v.keepEditLine(false)
 	})
-	// Show and suspend tools in the layout that changes their anchor, while
-	// sharing TrackAvailability for visibility, hidden, and window state.
+	// File notes may keep the stage visible after the input scrolls away.
+	avail := overlay.TrackAvailability(input, v.dis.eff, nil)
 	indicator, _ := paintutil.PassiveCanvas(v.root, paintutil.WatchDisabledStyle)
 	size := indicator.Size()
 	var down, space, pending bool
 	ui.Watch(func() bool {
-		a := v.avail.Get()
+		a := avail.Get()
 		return size.Get().Width > 0 || a.Hidden || a.Inactive || a.IgnoreInput || (!a.InView && !a.BeforeLayout)
 	}, func(blocked, _ bool) { p.blocked.Set(blocked) })
 	ui.Watch(p.blocked.Get, func(next, prev bool) {

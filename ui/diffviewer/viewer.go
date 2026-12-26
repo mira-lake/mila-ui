@@ -214,7 +214,6 @@ func (v *viewer) configure(next viewConfig, refresh bool) {
 			d.SetScrollY(0)
 		}
 	} else if prev.old != nil && prev.ignoreWhitespace != next.ignoreWhitespace {
-		v.stats.Reset()
 		v.splitWord.Reset()
 		v.scope.Reset()
 	}
@@ -251,17 +250,10 @@ func (v *viewer) statsNow() diffviewercore.StatsCache {
 	ob := v.observed.Get()
 	if ob.comparing {
 		v.stats.MarkComparing()
-		v.stats.IgnoreWhitespace = ob.ignoreWhitespace
-	} else {
-		if v.stats.IgnoreWhitespace != ob.ignoreWhitespace {
-			v.stats.Reset()
-			v.stats.IgnoreWhitespace = ob.ignoreWhitespace
-		}
-		if v.stats.NeedsUpdate(ob.oldVersion, ob.newVersion, ob.editable) {
-			hunks := copyHunks(v.stats.Hunks, v.d.Hunks())
-			added, deleted := v.d.Stats()
-			v.stats.Commit(ob.oldVersion, ob.newVersion, ob.editable, hunks, added, deleted)
-		}
+	} else if v.stats.NeedsUpdate(ob.oldVersion, ob.newVersion, ob.editable, ob.ignoreWhitespace) {
+		hunks := copyHunks(v.stats.Hunks, v.d.Hunks())
+		added, deleted := v.d.Stats()
+		v.stats.Commit(ob.oldVersion, ob.newVersion, ob.editable, ob.ignoreWhitespace, hunks, added, deleted)
 	}
 	return v.stats
 }

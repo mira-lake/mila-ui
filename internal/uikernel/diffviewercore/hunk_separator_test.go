@@ -68,7 +68,7 @@ func TestModelNormalizationAndFlags(t *testing.T) {
 
 func TestStatsCacheLifecycle(t *testing.T) {
 	var c StatsCache
-	if !c.NeedsUpdate(1, 1, false) {
+	if !c.NeedsUpdate(1, 1, false, false) {
 		t.Fatal("uncached StatsCache must need update")
 	}
 	c.MarkComparing()
@@ -76,15 +76,22 @@ func TestStatsCacheLifecycle(t *testing.T) {
 		t.Fatalf("unexpected state after MarkComparing: %+v", c)
 	}
 	hunks := []Hunk{{OldStart: 0, OldEnd: 1, NewStart: 0, NewEnd: 2}}
-	c.Commit(2, 3, true, hunks, 2, -1)
-	if c.NeedsUpdate(2, 3, true) {
+	c.Commit(2, 3, true, false, hunks, 2, -1)
+	if c.NeedsUpdate(2, 3, true, false) {
 		t.Fatal("warm StatsCache should not need update")
 	}
-	if !c.NeedsUpdate(2, 3, false) || !c.NeedsUpdate(2, 4, true) || !c.NeedsUpdate(3, 3, true) {
+	if !c.NeedsUpdate(2, 3, false, false) || !c.NeedsUpdate(2, 4, true, false) || !c.NeedsUpdate(3, 3, true, false) {
 		t.Fatal("version or editability change must invalidate StatsCache")
 	}
 	if c.Count != 1 || c.Added != 2 || c.Deleted != 0 {
 		t.Fatalf("unexpected committed counts: %+v", c)
+	}
+	if !c.NeedsUpdate(2, 3, true, true) {
+		t.Fatal("ignoring whitespace must invalidate counts")
+	}
+	c.Commit(2, 3, true, true, nil, 0, 0)
+	if c.NeedsUpdate(2, 3, true, true) || !c.NeedsUpdate(2, 3, true, false) {
+		t.Fatal("whitespace mode missing from committed key")
 	}
 	c.Attached = true
 	c.Reset()
@@ -257,16 +264,19 @@ func TestHunkBarStateAndGeometry(t *testing.T) {
 	}
 }
 
-func rebuildScopeLines(c *ScopeHintCache, oldVer, newVer uint64, ctx int, hunks []Hunk, newLineCount int, newLine func(int) string) {
-	if newLine == nil {
-		c.rebuildWith(oldVer, newVer, ctx, hunks, newLineCount, 0, nil)
-		return
+func scopePrefix(lines []string) func(int) string {
+	return func(n int) string { return strings.Join(lines[:n], "\n") }
+}
+
+func scopeLines(n int, headings map[int]string) []string {
+	lines := make([]string, n)
+	for i := range lines {
+		lines[i] = "    step()"
 	}
-	c.rebuildWith(oldVer, newVer, ctx, hunks, newLineCount, 0, func(dst []string) {
-		for i := range dst {
-			dst[i] = newLine(i)
-		}
-	})
+	for i, h := range headings {
+		lines[i] = h
+	}
+	return lines
 }
 
 func TestSeparatorChevronsActionsAndScopeHints(t *testing.T) {
@@ -291,15 +301,7 @@ func TestSeparatorChevronsActionsAndScopeHints(t *testing.T) {
 	}
 
 	// ScopeHintCache: unique gap, duplicate gap ambiguity, partial expansion
-	lines := make([]string, 60)
-	lines[0] = "package demo"
-	lines[10] = "func HandleRequest(id int) {"
-	lines[35] = "func ProcessBatch(n int) {"
-	for i := range lines {
-		if lines[i] == "" {
-			lines[i] = "    x++"
-		}
-	}
+	lines := scopeLines(60, map[int]string{10: "func HandleRequest(id int) {", 35: "func ProcessBatch(n int) {"})
 	hunks := []Hunk{
 		{OldStart: 1, OldEnd: 2, NewStart: 1, NewEnd: 2},
 		{OldStart: 20, OldEnd: 21, NewStart: 20, NewEnd: 21}, // gap n=18, ctx=3 -> hidden=12 (inside HandleRequest)
@@ -309,7 +311,7 @@ func TestSeparatorChevronsActionsAndScopeHints(t *testing.T) {
 	if !cache.NeedsRebuild(1, 1, 3) {
 		t.Fatal("cold cache must need rebuild")
 	}
-	rebuildScopeLines(&cache, 1, 1, 3, hunks, len(lines), func(i int) string { return lines[i] })
+	cache.RebuildPrefix(1, 1, 3, hunks, len(lines), scopePrefix(lines))
 	if cache.NeedsRebuild(1, 1, 3) {
 		t.Fatal("warm cache should not need rebuild")
 	}
@@ -349,7 +351,7 @@ func TestSeparatorChevronsActionsAndScopeHints(t *testing.T) {
 		{OldStart: 15, OldEnd: 16, NewStart: 15, NewEnd: 16}, // n=13, hidden=7
 		{OldStart: 29, OldEnd: 30, NewStart: 29, NewEnd: 30}, // n=13, hidden=7
 	}
-	rebuildScopeLines(&cache, 2, 2, 3, dupHunks, len(lines), func(i int) string { return lines[i] })
+	cache.RebuildPrefix(2, 2, 3, dupHunks, len(lines), scopePrefix(lines))
 	if got := cache.HintForGap(7, len(lines), func(int) float64 { return 100 }); got != "" {
 		t.Fatalf("ambiguous duplicate gap size must omit hint, got %q", got)
 	}
@@ -358,11 +360,11 @@ func TestSeparatorChevronsActionsAndScopeHints(t *testing.T) {
 		{OldStart: 1, OldEnd: 2, NewStart: 1, NewEnd: 2},
 		{OldStart: 20, OldEnd: 21, NewStart: 20, NewEnd: 21},
 	}
-	rebuildScopeLines(&cache, 3, 3, -1, smallHunks, len(lines), func(i int) string { return lines[i] })
+	cache.RebuildPrefix(3, 3, -1, smallHunks, len(lines), scopePrefix(lines))
 	if got := cache.HintForGap(18, len(lines), func(line int) float64 { return -1 }); got != "" {
 		t.Fatalf("negative lineTop must not return hint, got %q", got)
 	}
-	rebuildScopeLines(&cache, 4, 4, 3, smallHunks, len(lines), func(i int) string { return lines[i] })
+	cache.RebuildPrefix(4, 4, 3, smallHunks, len(lines), scopePrefix(lines))
 	if got := cache.HintForGap(12, len(lines), func(line int) float64 { return float64(line) * 20 }); got != "" {
 		t.Fatalf("directly expanded gap must return empty hint, got %q", got)
 	}
@@ -407,12 +409,7 @@ func TestScopeHintCachePerBuildScanIsLinear(t *testing.T) {
 	totalLines := pos + 1
 
 	var cache ScopeHintCache
-	rebuildScopeLines(&cache, 1, 1, ctx, hunks, totalLines, func(i int) string {
-		if s, ok := scopeLineAt[i]; ok {
-			return s
-		}
-		return "    step()"
-	})
+	cache.RebuildPrefix(1, 1, ctx, hunks, totalLines, scopePrefix(scopeLines(totalLines, scopeLineAt)))
 
 	// Frame 1: all 1,000 gaps unexpanded; total LineTop calls must be O(G) (<= 2*G).
 	cache.BeginFrame()
@@ -452,7 +449,7 @@ func TestScopeHintCachePerBuildScanIsLinear(t *testing.T) {
 	}
 }
 
-func TestScopeHintCacheClearExpandedAndPrefixBudget(t *testing.T) {
+func TestScopeHintCacheClearExpandedAndDistantPrefix(t *testing.T) {
 	lines := []string{
 		"package demo",
 		"func outer() {",
@@ -473,9 +470,7 @@ func TestScopeHintCacheClearExpandedAndPrefixBudget(t *testing.T) {
 		{OldStart: 11, OldEnd: 12, NewStart: 11, NewEnd: 12},
 	}
 	var cache ScopeHintCache
-	cache.RebuildPrefix(1, 1, 2, hunks, len(lines), func(maxLine int) string {
-		return strings.Join(lines[:maxLine], "\n")
-	})
+	cache.RebuildPrefix(1, 1, 2, hunks, len(lines), scopePrefix(lines))
 	cache.BeginFrame()
 	if got := cache.HintForGap(4, len(lines), func(int) float64 { return 40 }); got != "func outer() {" {
 		t.Fatalf("RebuildPrefix hint = %q, want func outer() {", got)
@@ -490,17 +485,21 @@ func TestScopeHintCacheClearExpandedAndPrefixBudget(t *testing.T) {
 		t.Fatalf("ClearExpanded did not restore hint: %q", got)
 	}
 
-	// Gaps beyond maxScopeScanLines are skipped without reading prefix text.
-	called := false
-	hugeHunks := []Hunk{
-		{OldStart: 0, OldEnd: 1, NewStart: 0, NewEnd: 1},
-		{OldStart: maxScopeScanLines + 50, OldEnd: maxScopeScanLines + 51, NewStart: maxScopeScanLines + 50, NewEnd: maxScopeScanLines + 51},
+	const offset = 17000
+	for i := range hunks {
+		h := &hunks[i]
+		h.OldStart += offset
+		h.OldEnd += offset
+		h.NewStart += offset
+		h.NewEnd += offset
 	}
-	cache.RebuildPrefix(2, 2, 2, hugeHunks, maxScopeScanLines+60, func(int) string {
-		called = true
-		return ""
+	calls := 0
+	cache.RebuildPrefix(2, 2, 2, hunks, offset+len(lines), func(n int) string {
+		calls++
+		return strings.Repeat("\n", offset) + strings.Join(lines[:n-offset], "\r\n")
 	})
-	if called {
-		t.Fatal("RebuildPrefix read prefix text even though all gaps exceeded maxScopeScanLines")
+	cache.BeginFrame()
+	if got := cache.HintForGap(4, offset+len(lines), func(int) float64 { return 40 }); got != "func outer() {" || calls != 1 {
+		t.Fatalf("distant scope=%q, prefix reads=%d", got, calls)
 	}
 }

@@ -35,7 +35,7 @@ func FuzzStatsAndAggregation(f *testing.F) {
 		if sv.Counted {
 			_ = GroupedCount(sv.Added)
 			_ = GroupedCount(sv.Deleted)
-			_, _ = FormatCountLabels(added, deleted, sv.Added, sv.Deleted, StatsVariant(rawVariant))
+			_ = CountLabel(added, sv.Added, rawVariant%2 == 0)
 		} else {
 			_, _ = CompactStatusShort(st, sv.Value)
 		}
@@ -273,7 +273,7 @@ func FuzzScopeHintsAndSeparatorTransitions(f *testing.F) {
 				ver++
 				scope.BeginFrame()
 				if scope.NeedsRebuild(ver, ver, ctx) {
-					rebuildScopeLines(&scope, ver, ver, ctx, hunks, len(lines), func(i int) string { return lines[i] })
+					scope.RebuildPrefix(ver, ver, ctx, hunks, len(lines), scopePrefix(lines))
 				}
 				_ = scope.HintForGap(int(op%40), len(lines), func(int) float64 { return 100 })
 			case 1:

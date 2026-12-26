@@ -120,16 +120,9 @@ func (v *viewer) scopeHint(ds *editor.DiffSeparator) string {
 	ctx := diffviewercore.ContextLines(d.ContextLines)
 	if v.scope.NeedsRebuild(ob.oldVersion, ob.newVersion, ctx) {
 		stats := v.statsNow()
-		lineCount := d.New.LineCount()
-		v.scope.RebuildPrefix(ob.oldVersion, ob.newVersion, ctx, stats.Hunks, lineCount, func(maxLine int) string {
-			if maxLine <= 0 {
-				return ""
-			}
-			end := d.New.Len()
-			if maxLine < lineCount {
-				end = d.New.Offset(editor.Pos{Line: maxLine, Col: 0})
-			}
-			return d.New.Slice(0, end)
+		snapshot := d.New.Snapshot()
+		v.scope.RebuildPrefix(ob.oldVersion, ob.newVersion, ctx, stats.Hunks, snapshot.LineCount(), func(maxLine int) string {
+			return snapshot.Slice(0, snapshot.LineStart(maxLine))
 		})
 		v.scope.BeginFrame()
 	}
