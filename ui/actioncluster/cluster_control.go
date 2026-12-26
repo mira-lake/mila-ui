@@ -204,15 +204,60 @@ func (ctrl *clusterControl) triggerKey(k ui.KeyEvent) bool {
 	return true
 }
 
+func (ctrl *clusterControl) itemSelectable(ri resolvedItem) bool {
+	return !ri.item.Disabled && ctrl.buttons[ri.key].Valid()
+}
+
+func (ctrl *clusterControl) firstSelectableIndex(items []resolvedItem) int {
+	for i, ri := range items {
+		if ctrl.itemSelectable(ri) {
+			return i
+		}
+	}
+	return -1
+}
+
+func (ctrl *clusterControl) lastSelectableIndex(items []resolvedItem) int {
+	for i := len(items) - 1; i >= 0; i-- {
+		if ctrl.itemSelectable(items[i]) {
+			return i
+		}
+	}
+	return -1
+}
+
+func (ctrl *clusterControl) stepSelectableIndex(items []resolvedItem, current, delta int) int {
+	n := len(items)
+	if n == 0 {
+		return -1
+	}
+	if current < 0 || current >= n {
+		if delta >= 0 {
+			return ctrl.firstSelectableIndex(items)
+		}
+		return ctrl.lastSelectableIndex(items)
+	}
+	for step := 1; step <= n; step++ {
+		idx := (current + delta*step) % n
+		if idx < 0 {
+			idx += n
+		}
+		if ctrl.itemSelectable(items[idx]) {
+			return idx
+		}
+	}
+	return -1
+}
+
 func (ctrl *clusterControl) navigate(key ui.Key, fromTrigger bool) bool {
 	items := ctrl.items.Peek().items
 	switch key {
 	case ui.KeyEscape:
 		ctrl.escape()
 	case ui.KeyHome:
-		ctrl.focusItemAt(firstEnabledIndex(items))
+		ctrl.focusItemAt(ctrl.firstSelectableIndex(items))
 	case ui.KeyEnd:
-		ctrl.focusItemAt(lastEnabledIndex(items))
+		ctrl.focusItemAt(ctrl.lastSelectableIndex(items))
 	case ui.KeyRight, ui.KeyDown, ui.KeyLeft, ui.KeyUp:
 		current, delta := -1, 1
 		if !fromTrigger {
@@ -224,7 +269,7 @@ func (ctrl *clusterControl) navigate(key ui.Key, fromTrigger bool) bool {
 		if ctrl.st.layout.Kind == clustercore.LayoutLineUp && (key == ui.KeyUp || key == ui.KeyDown) {
 			delta = -delta
 		}
-		ctrl.focusItemAt(stepEnabledIndex(items, current, delta))
+		ctrl.focusItemAt(ctrl.stepSelectableIndex(items, current, delta))
 	default:
 		return false
 	}

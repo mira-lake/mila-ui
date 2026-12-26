@@ -30,7 +30,9 @@ func mountClusterOverlay(ctrl *clusterControl, tr *clusterTransition, look *clus
 				shortcutHost := ctrl.mountShortcutHost()
 				ctrl.mountCloseButton(tr.animating, look, layout)
 				eachClusterItem(ctrl.items, func(key string) {
-					ctrl.mountItem(key, shortcutHost, tr, look, layout)
+					ui.Show(func() bool { return layout.itemPlaced(key) }, func() {
+						ctrl.mountItem(key, shortcutHost, tr, look, layout)
+					})
 				})
 			})
 		})
@@ -87,7 +89,11 @@ func mountClusterShadows(open, animating *ui.Signal[bool], look *clusterAppearan
 		ui.Show(func() bool {
 			return open.Get() && !animating.Get()
 		}, func() {
-			eachClusterItem(layout.items, func(key string) { shadow(layout.itemCircle(key)) })
+			eachClusterItem(layout.items, func(key string) {
+				ui.Show(func() bool { return layout.itemPlaced(key) }, func() {
+					shadow(layout.itemCircle(key))
+				})
+			})
 		})
 	})
 }

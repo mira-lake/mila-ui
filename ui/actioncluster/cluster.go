@@ -256,7 +256,7 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 			}
 			if st.focusFirst {
 				st.focusFirst = false
-				if idx := firstEnabledIndex(ctrl.items.Peek().items); idx >= 0 {
+				if idx := ctrl.firstSelectableIndex(ctrl.items.Peek().items); idx >= 0 {
 					ctrl.focusItemAt(idx)
 					return
 				}
@@ -268,7 +268,7 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 					ctrl.closeBtn.Focus(ui.FocusOptions{PreventScroll: true})
 					return
 				}
-				if idx := firstEnabledIndex(ctrl.items.Peek().items); idx >= 0 {
+				if idx := ctrl.firstSelectableIndex(ctrl.items.Peek().items); idx >= 0 {
 					ctrl.focusItemAt(idx)
 				}
 			}

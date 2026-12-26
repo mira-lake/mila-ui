@@ -125,47 +125,6 @@ func parseShortcutKey(raw string) (ui.Key, string, bool) {
 	}
 }
 
-func firstEnabledIndex(items []resolvedItem) int {
-	for i, ri := range items {
-		if !ri.item.Disabled {
-			return i
-		}
-	}
-	return -1
-}
-
-func lastEnabledIndex(items []resolvedItem) int {
-	for i := len(items) - 1; i >= 0; i-- {
-		if !items[i].item.Disabled {
-			return i
-		}
-	}
-	return -1
-}
-
-func stepEnabledIndex(items []resolvedItem, current, delta int) int {
-	n := len(items)
-	if n == 0 {
-		return -1
-	}
-	if current < 0 || current >= n {
-		if delta >= 0 {
-			return firstEnabledIndex(items)
-		}
-		return lastEnabledIndex(items)
-	}
-	for step := 1; step <= n; step++ {
-		idx := (current + delta*step) % n
-		if idx < 0 {
-			idx += n
-		}
-		if !items[idx].item.Disabled {
-			return idx
-		}
-	}
-	return -1
-}
-
 func fallbackLabels(c *ui.Context, label, closeLabel string) (string, string) {
 	if strings.TrimSpace(label) == "" {
 		label = resolveFallbackLabel(c, "actionClusterLabel")

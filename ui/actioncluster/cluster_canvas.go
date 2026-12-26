@@ -83,12 +83,12 @@ func (tr *clusterTransition) mountCanvas(ctrl *clusterControl, look *clusterAppe
 }
 
 func (st *clusterState) liquidGeometry(lay clusterLayoutSnap) clustercore.Circle {
-	offsets := lay.resolved.Offsets
-	n := len(offsets)
+	n := lay.placedCount()
+	offsets := lay.resolved.Offsets[:n]
 	curCircles := ensureCircles(st.paintCircles, n)
 	curProg := ensureFloats(st.paintProgress, n)
 
-	trigCircle := clustercore.Circle{CX: lay.anchorCenter.X, CY: lay.anchorCenter.Y, R: lay.trigR}
+	trigCircle := lay.settledTrigger
 	for i, off := range offsets {
 		prog := 0.0
 		if i < len(st.motion.Items) {
@@ -106,7 +106,15 @@ func (st *clusterState) liquidGeometry(lay clusterLayoutSnap) clustercore.Circle
 			R:  lay.itemR * radScale,
 		}
 	}
-	bridges := clustercore.BridgePairsInto(st.paintBridges, trigCircle, curCircles, lay.isLine, lay.maxBridgeDist)
+	bridges := clustercore.BridgePairsInto(
+		st.paintBridges,
+		trigCircle,
+		curCircles,
+		lay.settledTrigger,
+		lay.settledItems,
+		lay.isLine,
+		lay.maxBridgeDist,
+	)
 	st.paintCircles = curCircles
 	st.paintProgress = curProg
 	st.paintBridges = bridges
