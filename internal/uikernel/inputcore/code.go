@@ -120,23 +120,21 @@ func normalizeCodeBounded(text string, o CodeOptions, limit int) (prefix string,
 	return b.String(), total, true
 }
 
-// CodePasteQueue holds one normalized paste queued during an editor's OnPaste
-// callback so distribution runs after native editors consume the current event.
+// CodePasteQueue holds one normalized paste. Its zero value retains the full
+// payload for deferred distribution, even if slots expand before dispatch.
 type CodePasteQueue struct {
-	text string
-	at   int
+	text  string
+	at    int
+	limit int // Only synchronous distribution knows the final slot count.
 }
 
-// Queue normalizes text atomically and retains the full normalized payload for
-// deferred distribution against the live slot count at dispatch time. Returns
-// true when a non-empty normalized paste was queued.
+// Queue validates the entire text atomically and reports whether a non-empty
+// normalized paste was queued.
 func (q *CodePasteQueue) Queue(text string, at int, o CodeOptions) bool {
-	code, _, ok := normalizeCodeBounded(text, o, 0)
+	code, _, ok := normalizeCodeBounded(text, o, q.limit)
 	if !ok || code == "" {
 		return false
 	}
-	// Apply after native editors have consumed this event's bindings;
-	// otherwise the focused editor can write its old value over a slot.
 	q.text, q.at = code, at
 	return true
 }
@@ -153,10 +151,24 @@ func (q *CodePasteQueue) Take() (text string, at int, ok bool) {
 	return text, at, true
 }
 
+// PasteCode validates the entire paste and distributes only the prefix that
+// can fit in the current slots. Invalid input leaves every cell unchanged.
+func PasteCode(cells []string, text string, at, focused int, o CodeOptions) (int, bool) {
+	if len(cells) == 0 {
+		return -1, false
+	}
+	q := CodePasteQueue{limit: len(cells)}
+	if !q.Queue(text, at, o) {
+		return -1, false
+	}
+	code, start, _ := q.Take()
+	return DistributeCode(cells, code, start, focused)
+}
+
 // DistributeCode writes a normalized ASCII code across cells. A full-length
 // code starts at slot 0; a shorter code starts at slot at. Returns the target
-// slot to focus (or -1 if nothing changed) and whether target == focused so
-// the caller can reselect the replaced character after reload.
+// slot to focus even on equal writes, or -1 for empty cells or text. Reselect
+// indicates that the target is already focused.
 func DistributeCode(cells []string, text string, at, focused int) (target int, reselect bool) {
 	if len(cells) == 0 || text == "" {
 		return -1, false
@@ -203,11 +215,22 @@ func EvaluateCodeTextKey(cells []string, index int, key CodeKeyKind, hasMods, co
 	}
 }
 
-// ApplyCodeCellChange normalizes an edited cell value, restores prevVal or
-// clears on invalid input, distributes multi-character commits (stripping an
-// occupied final slot's previous value from prefix or suffix), and reports any
-// focus advance.
-func ApplyCodeCellChange(cells []string, index int, prevVal string, o CodeOptions, editorFocused bool) CodeChangeResult {
+// CodeEditMode identifies which part of an occupied final slot survives a
+// native text edit.
+type CodeEditMode uint8
+
+const (
+	// CodeEditAuto infers the surviving character from the edited text.
+	CodeEditAuto CodeEditMode = iota
+	// CodeEditReplace keeps the entire commit after a full selection.
+	CodeEditReplace
+	// CodeEditPrepend checks only the suffix for the original character.
+	CodeEditPrepend
+)
+
+// ApplyCodeCellChange normalizes an edited cell, restores prevVal or clears
+// on invalid input, distributes multi-character commits and reports focus advance.
+func ApplyCodeCellChange(cells []string, index int, prevVal string, o CodeOptions, editorFocused bool, mode CodeEditMode) CodeChangeResult {
 	if index < 0 || index >= len(cells) {
 		return CodeChangeResult{FocusTarget: -1}
 	}
@@ -224,8 +247,8 @@ func ApplyCodeCellChange(cells []string, index int, prevVal string, o CodeOption
 	}
 	if total > 1 {
 		incoming := normalized
-		if index == len(cells)-1 && prevVal != "" {
-			if strings.HasPrefix(incoming, prevVal) {
+		if mode != CodeEditReplace && index == len(cells)-1 && prevVal != "" {
+			if mode == CodeEditAuto && strings.HasPrefix(incoming, prevVal) {
 				incoming = incoming[len(prevVal):]
 			} else if total <= limit && strings.HasSuffix(incoming, prevVal) {
 				incoming = incoming[:len(incoming)-len(prevVal)]

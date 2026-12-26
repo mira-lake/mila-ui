@@ -58,7 +58,6 @@ type AutoValueState struct {
 	editing             bool
 	editOrigin          string
 	editSeed            string
-	wasEditorFocused    bool
 	pendingFocusEditor  bool
 	pendingFocusDisplay bool
 	editorGen           uint64
@@ -68,7 +67,6 @@ func (s *AutoValueState) retire() {
 	s.editing = false
 	s.editOrigin = ""
 	s.editSeed = ""
-	s.wasEditorFocused = false
 	s.pendingFocusEditor = false
 	s.pendingFocusDisplay = false
 }
@@ -99,9 +97,6 @@ func (s *AutoValueState) Editing() bool { return s.editing }
 
 // EditorGen returns the monotonic generation counter for active editor sessions.
 func (s *AutoValueState) EditorGen() uint64 { return s.editorGen }
-
-// SetWasEditorFocused records whether the editor was focused on this build.
-func (s *AutoValueState) SetWasEditorFocused(focused bool) { s.wasEditorFocused = focused }
 
 // TakePendingFocusEditor consumes a pending editor focus request and returns
 // the end-of-draft rune caret offset so seeded text opens with no selection.
@@ -140,15 +135,14 @@ func (s *AutoValueState) EnterEdit(hostValue, seed string, unavailable bool) boo
 	}
 	s.editing = true
 	s.editorGen++
-	s.wasEditorFocused = false
 	s.pendingFocusEditor = true
 	s.pendingFocusDisplay = false
 	return true
 }
 
 // ApplyDraftChange evaluates Draft against the snapshotted entry seed during
-// live typing. If editGen is stale or hostValue was externally superseded, it
-// adopts hostValue and reports valid=false without mutating hostValue.
+// live typing. Stale generations leave the active session intact. A current
+// edit superseded by a host write adopts that value and reports valid=false.
 func (s *AutoValueState) ApplyDraftChange(hostValue string, editGen uint64) (nextHost string, changed bool, valid bool) {
 	if !s.editing || s.editorGen != editGen {
 		return hostValue, false, false

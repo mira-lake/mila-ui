@@ -32,15 +32,18 @@ func floatConfigureEditor(ed *ui.TextInputElement, o *Options, readOnly, invalid
 
 func floatStyleEditor(ed *ui.TextInputElement, readMetrics func() *floatMetrics, state inputframe.FieldState, lift *ui.Animated, hasLabel ui.Reader[bool], placeholder prop.Text) {
 	if placeholder != nil {
+		visible := ui.NewMemo(func() bool {
+			if !hasLabel.Get() {
+				return true
+			}
+			show, _ := inputcore.FloatPlaceholderAlpha(lift.Get(), true)
+			return show
+		})
 		ed.Placeholder(func() string {
-			ph := placeholder()
-			if ph == "" {
+			if !visible.Get() {
 				return ""
 			}
-			if show, _ := inputcore.FloatPlaceholderAlpha(lift.Get(), hasLabel.Get()); !show {
-				return ""
-			}
-			return ph
+			return placeholder()
 		})
 	}
 	ed.Element.FocusRing(false).DimDisabled(false).Style(

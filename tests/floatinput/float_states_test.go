@@ -668,6 +668,8 @@ func TestFloatInputLongLabelRTLSizesAndDPIScaling(t *testing.T) {
 				size   button.Size
 				height float32
 			}{
+				{"mini", theme.ControlMini, 46},
+				{"compact", theme.ControlCompact, 46},
 				{"small", button.Small, 46},
 				{"medium", button.Medium, 52},
 				{"large", button.Large, 58},

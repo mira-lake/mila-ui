@@ -15,6 +15,8 @@ import (
 
 // DecimalInputOptions configures exact decimal editing. Min and Max may be
 // empty; Step defaults to "1" and sets the fixed decimal places.
+// Reversed bounds are swapped. There is no digit limit. Validation scans
+// the draft linearly, while stepping uses exact integer arithmetic.
 // Disable the field by chaining Disabled on the returned element or an ancestor.
 type DecimalInputOptions struct {
 	// Label sets the accessible name for the stepper group and inner editor.
@@ -188,14 +190,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 					paintutil.EditorInk(tokens),
 				)
 
-				ui.Watch(b.revision.Get, func(_, _ uint64) {
-					if !ed.Valid() {
-						return
-					}
-					if minF, maxF, nowF, ok := core.Range(); ok {
-						ed.Element.Range(minF, maxF, nowF)
-					}
-				})
+				b.bindRange(ed.Element)
 
 				keys := overlay.TrackPreedit(ed, hub)
 				ed.Element.OnKey(func(ev ui.KeyEvent) bool {

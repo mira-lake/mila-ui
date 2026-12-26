@@ -1,6 +1,7 @@
 package inputcore
 
 import (
+	"cmp"
 	"errors"
 	"math"
 	"math/big"
@@ -64,7 +65,6 @@ type NumberState struct {
 	shown         string
 	canonicalStr  string
 	hasVal        bool
-	val           big.Int
 	fault         NumberFault
 	lo, hi, step  string
 	hasMin        bool
@@ -86,20 +86,18 @@ type NumberState struct {
 	hasEditOrigin bool
 	editOrigin    string
 
-	wasEditorFocused    bool
 	pendingFocusEditor  bool
 	pendingFocusDisplay bool
 	editorGeneration    uint64
 
-	rollSeq     float64
-	lastRollVal big.Int
-	hasRollVal  bool
+	rollSeq      float64
+	lastRollText string
 
 	scrubbing    bool
 	scrubMoved   bool
 	scrubStartX  float32
 	scrubBaseVal big.Int
-	hasScrubBase bool
+	scrubOrigin  string
 
 	// Reusable scratch buffers and temporaries keep steady-state operations
 	// at zero heap allocations.
@@ -110,18 +108,24 @@ type NumberState struct {
 	fmtScratch []byte
 }
 
+func releaseLargeInt(v *big.Int) {
+	if cap(v.Bits()) > maxDecimalScratchCap {
+		*v = big.Int{}
+	}
+}
+
 func (s *NumberState) resetScrub() {
 	s.scrubbing = false
 	s.scrubMoved = false
 	s.scrubStartX = 0
-	s.hasScrubBase = false
+	s.scrubOrigin = ""
+	releaseLargeInt(&s.scrubBaseVal)
 }
 
 func (s *NumberState) retireSession() {
 	s.editing = false
 	s.hasEditOrigin = false
 	s.editOrigin = ""
-	s.wasEditorFocused = false
 	s.pendingFocusEditor = false
 	s.pendingFocusDisplay = false
 	s.resetScrub()
@@ -130,7 +134,8 @@ func (s *NumberState) retireSession() {
 // SyncLimits parses and caches minRaw, maxRaw, and stepRaw when they change.
 // Empty stepRaw defaults to "1". Inverted finite bounds are swapped. Invalid
 // step or over-precise/non-numeric bounds return an error without mutating
-// previously accepted limits.
+// previously accepted limits. Replacing limits retires active gestures and
+// revalidates the last host value under the new scale and bounds.
 func (s *NumberState) SyncLimits(minRaw, maxRaw, stepRaw string) (bool, error) {
 	step := stepRaw
 	if step == "" {
@@ -154,9 +159,7 @@ func (s *NumberState) SyncLimits(minRaw, maxRaw, stepRaw string) (bool, error) {
 	var minFinite, maxFinite bool
 	var minText, maxText string
 
-	if strings.TrimSpace(minRaw) == "" {
-		minF = math.Inf(-1)
-	} else {
+	if strings.TrimSpace(minRaw) != "" {
 		v, pbuf, bf := parseExactDecimalInto(&minV, s.parseBuf, minRaw, scale)
 		s.parseBuf = pbuf
 		if bf != FaultNone || v == nil {
@@ -167,9 +170,7 @@ func (s *NumberState) SyncLimits(minRaw, maxRaw, stepRaw string) (bool, error) {
 		minF, minFinite = exactDecimalFloat(&minV, scale, minText)
 	}
 
-	if strings.TrimSpace(maxRaw) == "" {
-		maxF = math.Inf(1)
-	} else {
+	if strings.TrimSpace(maxRaw) != "" {
 		v, pbuf, bf := parseExactDecimalInto(&maxV, s.parseBuf, maxRaw, scale)
 		s.parseBuf = pbuf
 		if bf != FaultNone || v == nil {
@@ -184,41 +185,39 @@ func (s *NumberState) SyncLimits(minRaw, maxRaw, stepRaw string) (bool, error) {
 		s.calcTmp.Set(&minV)
 		minV.Set(&maxV)
 		maxV.Set(&s.calcTmp)
+		releaseLargeInt(&s.calcTmp)
 		minF, maxF = maxF, minF
 		minFinite, maxFinite = maxFinite, minFinite
 		minText, maxText = maxText, minText
 	}
 
+	update := s.ready || s.editorGeneration != 0
+	if s.scale != scale {
+		s.lastRollText = ""
+	}
 	s.ready = true
 	s.lo, s.hi, s.step = minRaw, maxRaw, step
 	s.scale = scale
+	releaseLargeInt(&s.unitVal)
 	s.unitVal.Set(&unit)
 	s.hasMin = hasMin
-	if hasMin {
-		s.minVal.Set(&minV)
-	}
+	releaseLargeInt(&s.minVal)
+	s.minVal.Set(&minV)
 	s.minF, s.minFinite, s.minText = minF, minFinite, minText
 	s.hasMax = hasMax
-	if hasMax {
-		s.maxVal.Set(&maxV)
-	}
+	releaseLargeInt(&s.maxVal)
+	s.maxVal.Set(&maxV)
 	s.maxF, s.maxFinite, s.maxText = maxF, maxFinite, maxText
+	if update {
+		s.AdoptHost(s.shown)
+	}
 	return true, nil
 }
 
-// adoptParsed installs an already-parsed and canonically formatted exact value
-// directly without re-parsing or re-formatting formatted, retiring any active
-// edit or scrub session and advancing EditorGeneration identically to AdoptHost.
-func (s *NumberState) adoptParsed(formatted string, v *big.Int) {
-	s.retireSession()
-	s.editorGeneration++
-	s.shown = formatted
-	s.val.Set(v)
+func (s *NumberState) setCanonical(text string) {
+	s.canonicalStr, s.Draft = text, text
 	s.hasVal = true
-	s.canonicalStr = formatted
-	s.Draft = formatted
-	s.fault = s.rangeFault(&s.val)
-	s.nowF, s.nowFinite = exactDecimalFloat(&s.val, s.scale, formatted)
+	s.nowF, s.nowFinite = canonicalFloat(text)
 }
 
 // AdoptHost synchronizes state with a new caller-owned string value, retiring
@@ -238,20 +237,13 @@ func (s *NumberState) AdoptHost(raw string) {
 	if strings.TrimSpace(raw) == "" {
 		return
 	}
-	v, buf, f := parseExactDecimalInto(&s.parseTmp, s.parseBuf, raw, s.scale)
-	s.parseBuf = buf
+	d, f := scanDecimal(raw, s.scale)
 	if f != FaultNone {
 		s.fault = f
 		return
 	}
-	s.val.Set(v)
-	s.hasVal = true
-	formatted, fbuf := formatExactDecimalCached(s.fmtScratch, &s.val, s.scale, raw)
-	s.fmtScratch = fbuf
-	s.canonicalStr = formatted
-	s.Draft = formatted
-	s.fault = s.rangeFault(&s.val)
-	s.nowF, s.nowFinite = exactDecimalFloat(&s.val, s.scale, formatted)
+	s.setCanonical(d.canonical(raw, s.scale))
+	s.fault = s.rangeFault(d)
 }
 
 // RefreshHost checks whether the caller-owned string differs from the last
@@ -283,9 +275,6 @@ func (s *NumberState) Editing() bool { return s.editing }
 // the bound value is replaced.
 func (s *NumberState) EditorGeneration() uint64 { return s.editorGeneration }
 
-// SetWasEditorFocused records the editor's focus state at the end of a build pass.
-func (s *NumberState) SetWasEditorFocused(focused bool) { s.wasEditorFocused = focused }
-
 // TakePendingFocusEditor consumes a pending request to focus the text editor.
 func (s *NumberState) TakePendingFocusEditor() bool {
 	if !s.pendingFocusEditor {
@@ -314,12 +303,9 @@ func (s *NumberState) Canonical() string {
 }
 
 // Range returns finite accessibility range bounds (min, max, now) when the
-// current value and all configured bounds fit in finite float64 values.
+// current value and both bounds are present and finite.
 func (s *NumberState) Range() (minF, maxF, nowF float64, ok bool) {
-	if s.nowFinite &&
-		(!s.hasMin || s.minFinite) &&
-		(!s.hasMax || s.maxFinite) &&
-		(s.hasMin || s.hasMax) {
+	if s.nowFinite && s.minFinite && s.maxFinite {
 		return s.minF, s.maxF, s.nowF, true
 	}
 	return 0, 0, 0, false
@@ -332,39 +318,52 @@ func (s *NumberState) AtLimit(direction int64) bool {
 		return false
 	}
 	if direction < 0 {
-		return s.hasMin && s.val.Cmp(&s.minVal) <= 0
+		return s.hasMin && compareCanonical(s.canonicalStr, s.minText) <= 0
 	}
-	return s.hasMax && s.val.Cmp(&s.maxVal) >= 0
+	return s.hasMax && compareCanonical(s.canonicalStr, s.maxText) >= 0
 }
+
+// Both values have the same scale, so their widths order their magnitudes.
+func compareCanonical(a, b string) int {
+	if a == b {
+		return 0
+	}
+	if a[0] == '-' && b[0] == '-' {
+		a, b = b, a
+	} else if a[0] == '-' {
+		return -1
+	} else if b[0] == '-' {
+		return 1
+	}
+	if len(a) != len(b) {
+		return cmp.Compare(len(a), len(b))
+	}
+	return strings.Compare(a, b)
+}
+
+// ResetRollBaseline forgets the previous display when digit rolling stops.
+// The next active sample establishes a baseline without advancing the sequence.
+func (s *NumberState) ResetRollBaseline() { s.lastRollText = "" }
 
 // SyncRollSeq updates and returns the monotonic roll direction sequence used
 // by numeric digit-rolling displays. Returns NaN when no valid value is held.
 func (s *NumberState) SyncRollSeq() float64 {
 	if !s.hasVal {
-		s.hasRollVal = false
+		s.lastRollText = ""
 		return math.NaN()
 	}
-	if !s.hasRollVal {
-		s.lastRollVal.Set(&s.val)
-		s.hasRollVal = true
-		return s.rollSeq
+	if s.lastRollText != "" {
+		s.rollSeq += float64(compareCanonical(s.canonicalStr, s.lastRollText))
 	}
-	switch s.val.Cmp(&s.lastRollVal) {
-	case 1:
-		s.rollSeq++
-		s.lastRollVal.Set(&s.val)
-	case -1:
-		s.rollSeq--
-		s.lastRollVal.Set(&s.val)
-	}
+	s.lastRollText = s.canonicalStr
 	return s.rollSeq
 }
 
-func (s *NumberState) rangeFault(v *big.Int) NumberFault {
-	if s.hasMin && v.Cmp(&s.minVal) < 0 {
+func (s *NumberState) rangeFault(d decimalParts) NumberFault {
+	if s.hasMin && d.compare(s.minText) < 0 {
 		return FaultBelow
 	}
-	if s.hasMax && v.Cmp(&s.maxVal) > 0 {
+	if s.hasMax && d.compare(s.maxText) > 0 {
 		return FaultAbove
 	}
 	return FaultNone
@@ -381,14 +380,18 @@ func (s *NumberState) clampInto(dst, v *big.Int) {
 }
 
 func (s *NumberState) commit(hostValue string, v *big.Int, keepEditing bool) (string, bool) {
-	s.clampInto(&s.val, v)
-	s.hasVal = true
-	formatted, buf := formatExactDecimalCached(s.fmtScratch, &s.val, s.scale, hostValue)
+	s.clampInto(&s.calcTmp, v)
+	formatted, buf := formatExactDecimalCached(s.fmtScratch, &s.calcTmp, s.scale, hostValue)
 	s.fmtScratch = buf
+	releaseLargeInt(&s.calcTmp)
+	return s.commitText(hostValue, formatted, keepEditing)
+}
+
+func (s *NumberState) commitText(hostValue, formatted string, keepEditing bool) (string, bool) {
 	changed := formatted != hostValue
-	s.shown, s.canonicalStr, s.Draft = formatted, formatted, formatted
+	s.shown = formatted
+	s.setCanonical(formatted)
 	s.fault = FaultNone
-	s.nowF, s.nowFinite = exactDecimalFloat(&s.val, s.scale, formatted)
 	if !keepEditing {
 		s.editing = false
 		s.hasEditOrigin = false
@@ -401,7 +404,9 @@ func (s *NumberState) addSteps(hostValue string, mult int64, keepEditing bool) (
 	s.deltaTmp.SetInt64(mult)
 	s.calcTmp.Mul(&s.unitVal, &s.deltaTmp)
 	if s.hasVal {
-		s.calcTmp.Add(&s.calcTmp, &s.val)
+		_, s.parseBuf, _ = parseExactDecimalInto(&s.parseTmp, s.parseBuf, s.canonicalStr, s.scale)
+		s.calcTmp.Add(&s.calcTmp, &s.parseTmp)
+		releaseLargeInt(&s.parseTmp)
 	}
 	return s.commit(hostValue, &s.calcTmp, keepEditing)
 }
@@ -421,17 +426,18 @@ func (s *NumberState) BeginEditFromInvalid(hostValue string) {
 // host value. Empty or whitespace-only drafts temporarily clear Fault until
 // blur or submit restores the last accepted value.
 func (s *NumberState) ValidateDraft() {
-	trimmed := strings.TrimSpace(s.Draft)
-	if trimmed == "" {
-		s.fault = FaultNone
-		return
+	_, s.fault = s.scanDraft()
+}
+
+func (s *NumberState) scanDraft() (decimalParts, NumberFault) {
+	if strings.TrimSpace(s.Draft) == "" {
+		return decimalParts{}, FaultNone
 	}
-	v, buf, f := parseExactDecimalInto(&s.parseTmp, s.parseBuf, trimmed, s.scale)
-	s.parseBuf = buf
+	d, f := scanDecimal(s.Draft, s.scale)
 	if f == FaultNone {
-		f = s.rangeFault(v)
+		f = s.rangeFault(d)
 	}
-	s.fault = f
+	return d, f
 }
 
 // StepButton applies one stepper button press in direction (-1 or +1),
@@ -452,10 +458,8 @@ func (s *NumberState) CommitValidDraftForStep(hostValue string, useDraft bool) (
 	if s.RefreshHost(hostValue) || !useDraft {
 		return hostValue, false
 	}
-	v, buf, f := parseExactDecimalInto(&s.parseTmp, s.parseBuf, s.Draft, s.scale)
-	s.parseBuf = buf
-	if f == FaultNone && s.rangeFault(v) == FaultNone {
-		return s.commit(hostValue, v, true)
+	if d, f := s.scanDraft(); f == FaultNone && d.whole != "" {
+		return s.commitText(hostValue, d.canonical(s.Draft, s.scale), true)
 	}
 	return hostValue, false
 }
@@ -510,16 +514,20 @@ func (s *NumberState) FinishEdit(hostValue string, restoreFocus, clamp bool) (st
 		s.pendingFocusDisplay = restoreFocus
 		return hostValue, false
 	}
-	v, buf, f := parseExactDecimalInto(&s.parseTmp, s.parseBuf, trimmed, s.scale)
-	s.parseBuf = buf
-	if f == FaultNone && !clamp {
-		f = s.rangeFault(v)
-	}
-	if f != FaultNone {
+	d, f := s.scanDraft()
+	var text string
+	switch {
+	case f == FaultNone:
+		text = d.canonical(s.Draft, s.scale)
+	case clamp && f == FaultBelow:
+		text = s.minText
+	case clamp && f == FaultAbove:
+		text = s.maxText
+	default:
 		s.fault = f
 		return hostValue, false
 	}
-	next, changed := s.commit(hostValue, v, false)
+	next, changed := s.commitText(hostValue, text, false)
 	s.pendingFocusDisplay = restoreFocus
 	return next, changed
 }
@@ -557,14 +565,10 @@ func (s *NumberState) ApplyDisplayEvent(hostValue string, ev DisplayEvent, scrub
 		s.scrubbing = true
 		s.scrubMoved = false
 		s.scrubStartX = ev.X
-		if s.hasVal {
-			s.scrubBaseVal.Set(&s.val)
-		} else {
-			s.scrubBaseVal.SetInt64(0)
-		}
-		s.hasScrubBase = true
+		s.scrubOrigin = s.canonicalStr
+		s.scrubBaseVal.SetInt64(0)
 	case DisplayPointerMove:
-		if s.scrubbing && s.hasScrubBase && scrub {
+		if s.scrubbing && scrub {
 			return s.scrubTo(hostValue, ev.X, ev.Shift)
 		}
 	case DisplayPointerUp:
@@ -603,6 +607,10 @@ func (s *NumberState) scrubTo(hostValue string, x float32, shift bool) (string, 
 	if !kernelbase.IsFinite64(dx) || (!s.scrubMoved && math.Abs(dx) < scrubDeadzonePx) {
 		return hostValue, false
 	}
+	if !s.scrubMoved && s.scrubOrigin != "" {
+		_, s.parseBuf, _ = parseExactDecimalInto(&s.scrubBaseVal, s.parseBuf, s.scrubOrigin, s.scale)
+		s.scrubOrigin = ""
+	}
 	s.scrubMoved = true
 	steps := int64(min(maxScrubSteps, max(-maxScrubSteps, math.Round(dx/scrubPixelsPerStep))))
 	if shift {
@@ -617,37 +625,29 @@ func (s *NumberState) scrubTo(hostValue string, x float32, shift bool) (string, 
 // ApplyDecimalDraft validates and live-commits Draft for DecimalInput while
 // preserving the user's unformatted typed Draft string until blur.
 func (s *NumberState) ApplyDecimalDraft(hostValue string) (string, bool) {
-	trimmed := strings.TrimSpace(s.Draft)
-	if trimmed == "" {
-		s.fault = FaultNone
+	d, f := s.scanDraft()
+	s.fault = f
+	if f != FaultNone || d.whole == "" {
 		return hostValue, false
 	}
-	v, buf, f := parseExactDecimalInto(&s.parseTmp, s.parseBuf, trimmed, s.scale)
-	s.parseBuf = buf
-	if f == FaultNone {
-		f = s.rangeFault(v)
-	}
-	if f != FaultNone {
-		s.fault = f
-		return hostValue, false
-	}
-	keepDraft := s.Draft
-	s.clampInto(&s.calcTmp, v)
-	formatted, fbuf := formatExactDecimalCached(s.fmtScratch, &s.calcTmp, s.scale, hostValue)
-	s.fmtScratch = fbuf
-	changed := formatted != hostValue
-	s.adoptParsed(formatted, &s.calcTmp)
-	if keepDraft != "" {
-		s.Draft = keepDraft
-	}
-	return formatted, changed
+	draft := s.Draft
+	s.retireSession()
+	s.editorGeneration++
+	next, changed := s.commitText(hostValue, d.canonical(draft, s.scale), false)
+	s.Draft = draft
+	return next, changed
 }
 
 // NormalizeDecimalOnBlur formats Draft back to Canonical when unfocused and
-// valid, reporting whether Draft changed.
+// valid, restoring host validation for a blank draft. It reports any change.
 func (s *NumberState) NormalizeDecimalOnBlur() bool {
 	if s.fault != FaultNone {
 		return false
+	}
+	if strings.TrimSpace(s.Draft) == "" && s.Draft != s.shown {
+		before := s.Draft
+		s.AdoptHost(s.shown)
+		return before != s.Draft || s.fault != FaultNone
 	}
 	canonical := s.Canonical()
 	if s.Draft == canonical {
@@ -662,15 +662,7 @@ func (s *NumberState) NormalizeDecimalOnBlur() bool {
 // bounds and replacing Draft with the canonical formatted result.
 func (s *NumberState) StepDecimal(hostValue string, sign int64) (string, bool) {
 	s.RefreshHost(hostValue)
-	s.deltaTmp.SetInt64(sign)
-	s.calcTmp.Mul(&s.unitVal, &s.deltaTmp)
-	if s.hasVal {
-		s.calcTmp.Add(&s.calcTmp, &s.val)
-	}
-	s.clampInto(&s.calcTmp, &s.calcTmp)
-	formatted, fbuf := formatExactDecimalCached(s.fmtScratch, &s.calcTmp, s.scale, hostValue)
-	s.fmtScratch = fbuf
-	changed := formatted != hostValue
-	s.adoptParsed(formatted, &s.calcTmp)
-	return formatted, changed
+	s.retireSession()
+	s.editorGeneration++
+	return s.addSteps(hostValue, sign, false)
 }
