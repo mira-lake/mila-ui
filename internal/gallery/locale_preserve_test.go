@@ -255,8 +255,6 @@ var localeRebuildControlAllowlist = map[string]bool{
 	// Composer orchestration still reads locale inside its popup body.
 	"composer-orchestration": true,
 
-	// PathPicker browser reads locale inside DynamicOn navigation/breadcrumb bodies.
-	"path-picker-dialog": true,
 }
 
 func TestAllCatalogRoutesLocaleSwitchDoesNotRebuildWindow(t *testing.T) {
