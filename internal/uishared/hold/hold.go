@@ -99,6 +99,27 @@ func Smoothstep(u float32) float32 {
 	return x * x * (3 - 2*x)
 }
 
+// FillCache keeps the feather stops for one progressing hold.
+type FillCache struct {
+	stops *[4]ui.GradientStop
+}
+
+func (cache *FillCache) featherStops(span float32, fill s.Color) []ui.GradientStop {
+	if cache != nil && cache.stops != nil && cache.stops[0].At == 1-span && cache.stops[0].Color == fill {
+		return cache.stops[:]
+	}
+	stops := &[4]ui.GradientStop{
+		{At: 1 - span, Color: fill},
+		{At: 1 - (2.0/3.0)*span, Color: scaleAlpha(fill, Smoothstep(2.0/3.0))},
+		{At: 1 - (1.0/3.0)*span, Color: scaleAlpha(fill, Smoothstep(1.0/3.0))},
+		{At: 1, Color: scaleAlpha(fill, 0)},
+	}
+	if cache != nil {
+		cache.stops = stops
+	}
+	return stops[:]
+}
+
 // PaintFill paints a continuous subpixel left-to-right hold fill inside bounds
 // clipped to radius. When feathered is true and ReduceMotion is off:
 //   - with an explicit leading edge, the edge fades smoothly into and out of
@@ -106,7 +127,9 @@ func Smoothstep(u float32) float32 {
 //     directly behind it;
 //   - without a leading edge, the wash advances with a 4-stop C1 smoothstep
 //     feathered wave front in a single gradient op.
-func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, edge, edgeBack s.Color, showEdge, feathered bool) {
+//
+// An optional cache reuses stops for a progressing hold.
+func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, edge, edgeBack s.Color, showEdge, feathered bool, caches ...*FillCache) {
 	if fraction <= 0 || bounds.W <= 0 || bounds.H <= 0 {
 		return
 	}
@@ -125,17 +148,15 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 			feather := min(max(bounds.W*0.09, 6), 14)
 			totalW := bounds.W + feather
 			dx := -totalW * (1 - f)
-			pStop := feather / totalW
-			stops := [4]ui.GradientStop{
-				{At: 1 - pStop, Color: fill},
-				{At: 1 - (2.0/3.0)*pStop, Color: scaleAlpha(fill, Smoothstep(2.0/3.0))},
-				{At: 1 - (1.0/3.0)*pStop, Color: scaleAlpha(fill, Smoothstep(1.0/3.0))},
-				{At: 1, Color: scaleAlpha(fill, 0)},
+			var cache *FillCache
+			if len(caches) > 0 {
+				cache = caches[0]
 			}
+			stops := cache.featherStops(feather/totalW, fill)
 			p.Transform(ui.Translation(dx, 0), func() {
 				p.FillGradient(
 					ui.Rect{X: bounds.X, Y: bounds.Y, W: totalW, H: bounds.H},
-					ui.LinearGradient{Angle: 90, Stops: stops[:]},
+					ui.LinearGradient{Angle: 90, Stops: stops},
 					0,
 				)
 			})
@@ -274,7 +295,8 @@ type Binding struct {
 	interrupted   bool
 	paintDisabled bool
 	unmounted     bool
-	seenInView    bool
+	laidOut       bool
+	pointerAt     ui.Point
 	cancelTimer   func()
 	attempt       uint64
 }
@@ -383,7 +405,7 @@ func (h *Binding) begin(at time.Time, dur time.Duration, key ui.Key) {
 		if h.unmounted || myAttempt != h.attempt || h.startSig.Peek().IsZero() {
 			return
 		}
-		if h.isDisabledNow() || !h.isActiveNow() || h.hiddenSrc.Peek() || (h.seenInView && !h.inViewSrc.Peek()) || h.readDurationNow() != dur {
+		if h.isDisabledNow() || !h.isActiveNow() || h.hiddenSrc.Peek() || !h.inViewSrc.Peek() || (h.pointer && !h.pointerInside()) || h.readDurationNow() != dur {
 			h.interrupt()
 			return
 		}
@@ -401,6 +423,8 @@ func (h *Binding) begin(at time.Time, dur time.Duration, key ui.Key) {
 type ctxHubs struct {
 	cleanup runtime.Cleanup
 	byID    map[uint64]*panelHub
+	// Only targets still alive a frame after their last binding was removed.
+	empty map[ui.Element]struct{}
 }
 
 type panelHub struct {
@@ -452,8 +476,22 @@ func getOrCreateCtxHubsLocked(c *ui.Context, wp weak.Pointer[ui.Context]) *ctxHu
 	return ch
 }
 
+// A panel may outlive its last item by arbitrarily many frames. Sweep only
+// empty panels when growing or pruning the registry, without an idle timer.
+func sweepEmptyHubsLocked(ch *ctxHubs) {
+	for target := range ch.empty {
+		if !target.Valid() {
+			delete(ch.empty, target)
+			id := target.ID()
+			ch.byID[id].owner = nil
+			delete(ch.byID, id)
+		}
+	}
+}
+
 func pruneCtxHubsLocked(wp weak.Pointer[ui.Context], ch *ctxHubs) runtime.Cleanup {
-	if ch == nil || len(ch.byID) != 0 {
+	sweepEmptyHubsLocked(ch)
+	if len(ch.byID) != 0 {
 		return runtime.Cleanup{}
 	}
 	if cur, ok := contextHubs[wp]; ok && cur.Value() == ch {
@@ -489,6 +527,8 @@ func registerHub(c *ui.Context, kb ui.Element, h *Binding) {
 
 	hubsMu.Lock()
 	ch := getOrCreateCtxHubsLocked(c, wp)
+	sweepEmptyHubsLocked(ch)
+	delete(ch.empty, kb)
 	hub = ch.byID[id]
 	if hub == nil {
 		hub = &panelHub{owner: ch}
@@ -546,20 +586,37 @@ func unregisterHub(c *ui.Context, kb ui.Element, h *Binding) {
 	cleanup.Stop()
 
 	if needPost {
-		// If kb is being retired in the same pass, prune once retire finishes
-		// without storing kb inside panelHub.
+		// Most targets retire with the binding. Keep the installed handler
+		// available for refills when only a panel's children retired.
 		c.Post(func() {
 			var postCleanup runtime.Cleanup
 			hubsMu.Lock()
-			if cur := lookupCtxHubsLocked(wp); cur == ch && ch.byID[id] == hub && len(hub.entries) == 0 && !kb.Valid() {
-				hub.owner = nil
-				delete(ch.byID, id)
-				postCleanup = pruneCtxHubsLocked(wp, ch)
+			if cur := lookupCtxHubsLocked(wp); cur == ch && ch.byID[id] == hub && len(hub.entries) == 0 {
+				if !kb.Valid() {
+					hub.owner = nil
+					delete(ch.byID, id)
+					postCleanup = pruneCtxHubsLocked(wp, ch)
+				} else {
+					if ch.empty == nil {
+						ch.empty = make(map[ui.Element]struct{})
+					}
+					ch.empty[kb] = struct{}{}
+				}
 			}
 			hubsMu.Unlock()
 			postCleanup.Stop()
 		})
 	}
+}
+
+func (h *Binding) pointerInside() bool {
+	x, y, ok := h.b.WindowToLocal(h.pointerAt.X, h.pointerAt.Y)
+	r := h.b.LayoutBounds()
+	return ok && (ui.Rect{W: r.W, H: r.H}).Contains(ui.Point{X: x, Y: y})
+}
+
+func (h *Binding) canStart() bool {
+	return !h.blocked.Peek() && h.startSig.Peek().IsZero() && !h.hiddenSrc.Peek() && (!h.laidOut || h.inViewSrc.Peek())
 }
 
 func (h *Binding) handleKey(ev ui.KeyEvent) bool {
@@ -576,7 +633,7 @@ func (h *Binding) handleKey(ev ui.KeyEvent) bool {
 	if h.menuKeys && !active {
 		return false
 	}
-	if active && !ev.Repeat && !h.blocked.Peek() && h.startSig.Peek().IsZero() && !h.hiddenSrc.Peek() && (!h.seenInView || h.inViewSrc.Peek()) {
+	if active && !ev.Repeat && h.canStart() {
 		if dur := h.readDurationNow(); dur > 0 {
 			h.begin(h.c.Now(), dur, ev.Key)
 		}
@@ -618,9 +675,8 @@ func (h *Binding) handleObserve(ev ui.InputEvent) {
 }
 
 // Bind attaches pointer and keyboard hold-to-confirm gesture handling to b.
-// Menu items pass the focused menu panel as opts.KeyboardTarget so the panel
-// keeps roving highlight and dismissal. Timers are cleaned up automatically on
-// release, interruption, or unmount, and zero idle frames are scheduled.
+// Release, interruption, and unmount cancel the timer. Idle bindings never
+// request frames.
 func Bind(b ui.Element, opts Options) *Binding {
 	startSig := newTimeCell()
 	if !b.Valid() {
@@ -716,9 +772,6 @@ func Bind(b ui.Element, opts Options) *Binding {
 		}
 		return mask
 	}, func(next, _ int) {
-		if next&envInView != 0 {
-			h.seenInView = true
-		}
 		if !h.startSig.Peek().IsZero() {
 			keyHeld := h.key != ui.KeyUnknown && ((h.key == ui.KeySpace && next&envSpaceDown != 0) || (h.key == ui.KeyEnter && next&envEnterDown != 0))
 			if !h.pointer && !keyHeld {
@@ -726,7 +779,7 @@ func Bind(b ui.Element, opts Options) *Binding {
 				h.rearmIfReleased()
 				return
 			}
-			if next&envDisabled != 0 || h.paintDisabled || (h.seenInView && next&envInView == 0) || next&envActive == 0 || next&envHidden != 0 || next&envDurBad != 0 {
+			if next&envDisabled != 0 || h.paintDisabled || (h.laidOut && next&envInView == 0) || next&envActive == 0 || next&envHidden != 0 || next&envDurBad != 0 {
 				h.interrupt()
 				return
 			}
@@ -770,9 +823,28 @@ func Bind(b ui.Element, opts Options) *Binding {
 	})
 	ui.OnCleanup(probe.Remove)
 
-	// Register on the panel-level hub so multiple hold items sharing kb share
-	// one OnKey hook and compose input observers through mount.ObserveInput.
 	registerHub(c, kb, h)
+
+	// InView can still be unknown at mount. A stationary pointer can leave
+	// the target on any subsequent layout, even without a pointer event.
+	ui.AfterFrame(func() {
+		first := !h.laidOut
+		h.laidOut = true
+		if h.unmounted || h.startSig.Peek().IsZero() {
+			return
+		}
+		if h.pointer && !h.pointerInside() {
+			h.interrupt()
+		} else if first && !inView.Peek() {
+			// The window's InView hook can follow this hook.
+			attempt := h.attempt
+			c.Post(func() {
+				if h.attempt == attempt && !inView.Peek() {
+					h.interrupt()
+				}
+			})
+		}
+	})
 
 	b.OnPressOutside(func() {
 		if h.unmounted {
@@ -798,14 +870,16 @@ func Bind(b ui.Element, opts Options) *Binding {
 				return
 			}
 			h.pointerDown = true
-			if !h.blocked.Peek() && !h.isDisabledNow() && h.isActiveNow() && h.startSig.Peek().IsZero() && !hidden.Peek() && (!h.seenInView || inView.Peek()) {
+			h.pointerAt = ev.Window
+			if h.canStart() && !h.isDisabledNow() && h.isActiveNow() && h.pointerInside() {
 				if dur := h.readDurationNow(); dur > 0 {
 					h.begin(c.Now(), dur, ui.KeyUnknown)
 				}
 			}
 		case ui.PointerMove:
 			if h.pointerDown && h.pointer && !h.startSig.Peek().IsZero() {
-				if r := b.LayoutBounds(); r.W > 0 && r.H > 0 && (ev.X < 0 || ev.Y < 0 || ev.X > r.W || ev.Y > r.H) {
+				h.pointerAt = ev.Window
+				if !h.pointerInside() {
 					h.interrupt()
 				}
 			}

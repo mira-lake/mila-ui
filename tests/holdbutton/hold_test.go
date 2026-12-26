@@ -418,3 +418,90 @@ func TestHoldButtonSubpixelProgressAndSmoothRetract(t *testing.T) {
 		t.Fatalf("retract did not settle cleanly: frame=%v anim=%v timers=%d confirmed=%v", tt.FrameRequested(), tt.Animating(), tt.Timers(), confirmed.Peek())
 	}
 }
+
+func TestHoldButtonRetractRestoresIdleFace(t *testing.T) {
+	for _, switchTheme := range []bool{false, true} {
+		t.Run(fmt.Sprintf("switch=%t", switchTheme), func(t *testing.T) {
+			confirmed := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(20)).Children(func() {
+					holdbutton.Button(confirmed, "Hold to archive", holdbutton.Options{Style: button.Style{Variant: button.Primary}})
+				})
+			}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(false))
+			r := tt.MustFind("Hold to archive")
+			pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+			sample := func() color.RGBA { return tt.Image().RGBAAt(int(r.X+10), int(r.Y+5)) }
+			idle := sample()
+			if switchTheme {
+				tt.SetMode(theme.AppearanceLight)
+			}
+			tt.MoveTo(pt)
+			tt.Advance(time.Second)
+			tt.Press(pt, 0)
+			tt.Release(pt)
+			if switchTheme {
+				tt.SetMode(theme.AppearanceDark)
+			}
+			tt.Advance(time.Second)
+			tt.MoveTo(ui.Point{})
+			tt.Advance(time.Second)
+			if got := sample(); got != idle {
+				t.Errorf("idle after retract=%v, want %v", got, idle)
+			}
+		})
+	}
+}
+
+func TestHoldHintOnlyWhileActionable(t *testing.T) {
+	done := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			holdbutton.Button(done, "Hold", holdbutton.Options{})
+			holdbutton.Button(nil, "Unavailable", holdbutton.Options{})
+		})
+	})
+	if tt.MustAccessByRole(ui.RoleButton, "Hold").Description == "" {
+		t.Fatal("missing hold hint")
+	}
+	done.Set(true)
+	tt.Frame()
+	for _, name := range []string{"已确认", "Unavailable"} {
+		if got := tt.MustAccessByRole(ui.RoleButton, name).Description; got != "" {
+			t.Errorf("%s still hints %q", name, got)
+		}
+	}
+}
+
+func TestHoldPaintSkipsSelectionReads(t *testing.T) {
+	reads := 0
+	tt := testkit.New(t, func() {
+		holdbutton.Button(ui.NewSignal(false), "Hold", holdbutton.Options{Style: button.Style{Selected: func() bool { reads++; return false }}})
+	})
+	for _, active := range []bool{false, true} {
+		if active {
+			tt.Key(0, ui.KeyTab)
+			tt.KeyPress(0, ui.KeySpace)
+			tt.Advance(100 * time.Millisecond)
+		}
+		reads = 0
+		tt.SetScale(1)
+		if reads != 0 {
+			t.Errorf("active=%t: repaint read selection %d times", active, reads)
+		}
+	}
+}
+
+func BenchmarkHoldButtonRefresh(b *testing.B) {
+	ui.TakeTurn(b)
+	selected := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		holdbutton.Button(ui.NewSignal(false), "Hold", holdbutton.Options{Style: button.Style{Selected: selected.Get}})
+	}, 200, 60)
+	defer tt.Close()
+	b.ReportAllocs()
+	for b.Loop() {
+		selected.Notify()
+		tt.Frame()
+	}
+}

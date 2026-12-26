@@ -115,6 +115,15 @@ func TestFieldStateFrameAndHasNotch(t *testing.T) {
 		}
 	}
 
+	for _, size := range []theme.ControlSize{theme.ControlCompact, theme.ControlMini} {
+		for _, app := range []Appearance{Outlined, Filled, Underlined, Borderless} {
+			state := makeState(app)
+			state.Size = size
+			if got, want := state.Frame(ui.Element{}, false, s.Color{}).Radius, EffectiveControlRadius(tokLight, size, app, false); got != want {
+				t.Errorf("size %v appearance %v radius=%v, want %v", size, app, got, want)
+			}
+		}
+	}
 	// Outlined resting vs notched.
 	f := makeState(Outlined).Frame(ui.Element{}, false, s.Color{})
 	if f.Background != tokLight.Surface.Inset || f.Edge != tokLight.Border.Control || f.HasNotch() {
@@ -446,5 +455,25 @@ func TestBindRevealTogglesAndRespectsDisabled(t *testing.T) {
 	tt.Frame()
 	if !reveal.Peek() {
 		t.Fatal("clicking disabled reveal button must not toggle reveal")
+	}
+}
+
+func TestDisabledRelayRebind(t *testing.T) {
+	ui.TakeTurn(t)
+	a, b := ui.NewSignal(false), ui.NewSignal(false)
+	var r *DisabledRelay
+	tt := ui.NewTester(func() {
+		r = NewDisabledRelay()
+		r.Bind(a, nil)
+		r.Bind(b, nil)
+	}, 80, 40)
+	defer tt.Close()
+	for _, v := range []bool{true, false} {
+		a.Set(v)
+		b.Set(!v)
+		tt.Frame()
+		if got := r.Get(); got != b.Peek() || got != r.Peek() {
+			t.Errorf("Get=%t Peek=%t current source=%t", got, r.Peek(), b.Peek())
+		}
 	}
 }
