@@ -740,6 +740,51 @@ func TestTrendMotionSelectedXDecoupledFromMissingFirstSeries(t *testing.T) {
 	}
 }
 
+func TestTrendMotionSettledReorderDoesNotTriggerSpuriousXAnimation(t *testing.T) {
+	var st TrendState
+	y := NewLinear(0, 100)
+	t0 := time.Unix(100, 0)
+	dur := 280 * time.Millisecond
+	var m TrendMotionState
+
+	// Initial order [a, b].
+	if _, err := st.Replace(TrendSnapshot{
+		Points: []TrendPoint{{ID: "a", Label: "A", X: 0}, {ID: "b", Label: "B", X: 1}},
+		Series: []TrendSeries{{ID: "s0", Label: "M", Values: []float64{40, 60}}},
+	}, false); err != nil {
+		t.Fatal(err)
+	}
+	xs0, _ := st.XPositions()
+	m.Prepare(t0, dur, &st, &st, xs0, y, false, nil)
+
+	// Reorder to [b, a] and let the animation complete fully.
+	if _, err := st.Replace(TrendSnapshot{
+		Points: []TrendPoint{{ID: "b", Label: "B", X: 0}, {ID: "a", Label: "A", X: 1}},
+		Series: []TrendSeries{{ID: "s0", Label: "M", Values: []float64{60, 40}}},
+	}, false); err != nil {
+		t.Fatal(err)
+	}
+	xs1, _ := st.XPositions()
+	m.Prepare(t0.Add(time.Second), dur, &st, &st, xs1, y, false, nil)
+
+	// After the reorder animation has fully settled (q == 1), change only point "a"'s Y value.
+	if _, err := st.Replace(TrendSnapshot{
+		Points: []TrendPoint{{ID: "b", Label: "B", X: 0}, {ID: "a", Label: "A", X: 1}},
+		Series: []TrendSeries{{ID: "s0", Label: "M", Values: []float64{60, 80}}},
+	}, false); err != nil {
+		t.Fatal(err)
+	}
+	xs2, _ := st.XPositions()
+	m.Prepare(t0.Add(2*time.Second), dur, &st, &st, xs2, y, false, nil)
+
+	if m.FromX[0] != m.ToX[0] {
+		t.Fatalf("settled point 0 drifted on float32 rounding: FromX=%.10f ToX=%.10f", m.FromX[0], m.ToX[0])
+	}
+	if m.AnimatesSelected(0) {
+		t.Fatalf("settled point 0 spuriously reported AnimatesSelected=true (FromX=%.10f ToX=%.10f)", m.FromX[0], m.ToX[0])
+	}
+}
+
 func TestTrendReadoutIndexMostlyHiddenParity(t *testing.T) {
 	const n = 256
 	pts := make([]TrendPoint, n)

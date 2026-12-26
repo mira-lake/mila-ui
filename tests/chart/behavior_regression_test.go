@@ -903,3 +903,153 @@ func TestBarChartMultiSeriesDoubleBufferRetainsCapacity(t *testing.T) {
 		t.Fatalf("multi-series bar single-value update allocated %d B/op (want <= 300000 B/op)", bytesPerUpdate)
 	}
 }
+
+func TestLineChartDisabledReplaceThenReenableInspectReadoutAligned(t *testing.T) {
+	var s chart.LineChartState
+	makeSnap := func(midX, midY float64) chart.LineChartSnapshot {
+		return chart.LineChartSnapshot{
+			Points: []chart.LineChartPoint{
+				{ID: "a", Label: "A", X: 0},
+				{ID: "b", Label: "B", X: midX},
+				{ID: "c", Label: "C", X: 10},
+			},
+			Series: []chart.LineChartSeries{
+				{ID: "s0", Label: "Metric", Values: []float64{50, midY, 50}},
+			},
+		}
+	}
+	if err := s.Replace(makeSnap(1, 99)); err != nil {
+		t.Fatal(err)
+	}
+	disabled := ui.NewSignal(false)
+	tt := newPlotTester(t, func() {
+		chart.LineChart(&s, chart.LineChartOptions{
+			Label:      prop.Str("DisabledMotion"),
+			HideLegend: true,
+			Height:     122,
+			Range:      staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
+		}).Disabled(disabled)
+	}, 800, 240)
+	tt.Advance(time.Second)
+
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "DisabledMotion")
+	if !ok {
+		t.Fatal("missing plot")
+	}
+
+	// Disable chart and let disabled state settle before updating data.
+	disabled.Set(true)
+	tt.Frame()
+	_ = tt.Image()
+	tt.Frame()
+	if err := s.Replace(makeSnap(3, 50)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	_ = tt.Image()
+	disabled.Set(false)
+	tt.Frame()
+	_ = tt.Image()
+	tt.Advance(time.Second)
+	tt.Frame()
+	_ = tt.Image()
+
+	// Inspect middle point after re-enabling.
+	s.Inspect("b")
+	tt.Frame()
+	_ = tt.Image()
+	panel, ok := tt.AccessByRole(ui.RoleScroll, "")
+	if !ok {
+		t.Fatal("missing readout panel after re-enable")
+	}
+
+	// Compare against a fresh chart built directly at the final snapshot.
+	var refState chart.LineChartState
+	if err := refState.Replace(makeSnap(3, 50)); err != nil {
+		t.Fatal(err)
+	}
+	refState.Inspect("b")
+	refTT := newReducedPlotTester(t, func() {
+		chart.LineChart(&refState, chart.LineChartOptions{
+			Label:      prop.Str("DisabledMotionRef"),
+			HideLegend: true,
+			Height:     122,
+			Range:      staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
+		})
+	}, 800, 240)
+	refPanel, ok := refTT.AccessByRole(ui.RoleScroll, "")
+	if !ok {
+		t.Fatal("missing reference readout panel")
+	}
+
+	r := plot.Bounds
+	markerX := r.X + r.W*(0.025+0.95*0.3)
+	markerY := r.Y + r.H*0.5
+	pb := panel.Bounds
+	if markerX >= pb.X-1 && markerX <= pb.X+pb.W+1 && markerY >= pb.Y-1 && markerY <= pb.Y+pb.H+1 {
+		t.Fatalf("readout %+v covered settled marker (%.1f, %.1f) after disabled update; ref=%+v", pb, markerX, markerY, refPanel.Bounds)
+	}
+	if math.Abs(float64(pb.X-refPanel.Bounds.X)) > 2 || math.Abs(float64(pb.Y-refPanel.Bounds.Y)) > 2 {
+		t.Fatalf("readout %+v diverged from settled reference %+v after disabled update", pb, refPanel.Bounds)
+	}
+}
+
+func TestBarChartSparseLargeSeriesBoundedInitialAlloc(t *testing.T) {
+	const (
+		nCats   = 2048
+		nSeries = 64
+	)
+	for _, tc := range []struct {
+		name     string
+		fillVal  float64
+		rangePtr *chart.LineChartRange
+	}{
+		{"mostly-missing", math.NaN(), &chart.LineChartRange{Min: 0, Max: 100}},
+		{"mostly-out-of-range", -50, &chart.LineChartRange{Min: 0, Max: 100}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cats := make([]chart.BarChartCategory, nCats)
+			for i := range nCats {
+				cats[i] = chart.BarChartCategory{ID: fmt.Sprintf("c%d", i), Label: fmt.Sprintf("C%d", i)}
+			}
+			series := make([]chart.BarChartSeries, nSeries)
+			for k := range nSeries {
+				vals := make([]float64, nCats)
+				for i := range nCats {
+					vals[i] = tc.fillVal
+				}
+				vals[k] = float64(20 + k%50)
+				series[k] = chart.BarChartSeries{ID: fmt.Sprintf("s%d", k), Label: fmt.Sprintf("S%d", k), Values: vals}
+			}
+			snap := chart.BarChartSnapshot{Categories: cats, Series: series}
+			var s chart.BarChartState
+			if err := s.Replace(snap); err != nil {
+				t.Fatal(err)
+			}
+
+			tt := newReducedPlotTester(t, func() {
+				chart.BarChart(&s, chart.BarChartOptions{
+					Mode:       chart.BarGrouped,
+					HideLegend: true,
+					Range:      staticRange(tc.rangePtr),
+				})
+			}, 640, 320)
+			// Measure warming the second mark buffer and updating the first without
+			// including testkit window bootstrap overhead.
+			var memBefore, memAfter runtime.MemStats
+			runtime.GC()
+			runtime.ReadMemStats(&memBefore)
+			snap.Series[0].Values[0] = 35
+			if err := s.Replace(snap); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			runtime.ReadMemStats(&memAfter)
+			allocated := memAfter.TotalAlloc - memBefore.TotalAlloc
+			// Only 64 drawable bars exist; preallocating 2048*64 mark buffers would add ~28 MB per buffer.
+			if allocated > 6_000_000 {
+				t.Fatalf("%s sparse 2048x64 bar chart update allocated %d B (want <= 6000000 B)", tc.name, allocated)
+			}
+		})
+	}
+}

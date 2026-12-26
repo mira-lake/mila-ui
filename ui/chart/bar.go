@@ -296,7 +296,11 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 						motionState.Settling = time.Time{}
 					}
 					motionState.Prepare(now, theme.DurationSlow, key, guard.still(), snap && motionState.Key.Horizontal == o.Horizontal, false)
-					next := state.makeMarksInto(&marksPool[poolIdx], d, o, format, &layout)
+					prevCount := 0
+					if marks != nil {
+						prevCount = len(marks.items)
+					}
+					next := state.makeMarksInto(&marksPool[poolIdx], d, o, format, &layout, prevCount)
 					poolIdx = 1 - poolIdx
 					if len(next.keys) == 0 {
 						motionState.Settling = time.Time{}

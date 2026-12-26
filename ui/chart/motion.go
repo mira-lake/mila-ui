@@ -163,3 +163,7 @@ func (s *motionStart) align(start *time.Time, now time.Time) {
 	}
 	s.pending = false
 }
+
+func (s *motionStart) clear() {
+	s.pending = false
+}

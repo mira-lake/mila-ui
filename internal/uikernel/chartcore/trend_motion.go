@@ -236,8 +236,12 @@ func (m *TrendMotionState) retarget(data TrendSnapshot, xs []float32, y Linear, 
 	if !reduced && len(m.ToX) > 0 {
 		m.prevX = ResizeSlice(m.prevX, len(m.ToX))
 		prevX = m.prevX
-		for i := range m.ToX {
-			prevX[i] = m.FromX[i] + (m.ToX[i]-m.FromX[i])*q
+		if q >= 1 {
+			copy(prevX, m.ToX)
+		} else {
+			for i := range m.ToX {
+				prevX[i] = m.FromX[i] + (m.ToX[i]-m.FromX[i])*q
+			}
 		}
 	}
 	m.FromX = ResizeSlice(m.FromX, len(xs))

@@ -1,6 +1,8 @@
 package chart
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
@@ -194,8 +196,19 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				ui.OnCleanup(func() { area = ui.Element{} })
 				readoutTick := ui.NewSignal(uint64(0)).OwnedWrite()
 				var animatingReadout bool
-				guard := bindPlotMotion(area, effDisabled, reduced, func() {
+				var guard *plotMotion
+				effectiveProgress := func(now time.Time) float32 {
+					if guard.paused || guard.still() || paint.core.Started.IsZero() {
+						return 1
+					}
+					if start.pending {
+						return 0
+					}
+					return paint.core.Progress(now, lineMotionDuration)
+				}
+				guard = bindPlotMotion(area, effDisabled, reduced, func() {
 					paint.core.StopMotion()
+					start.clear()
 					if animatingReadout {
 						animatingReadout = false
 						readoutTick.Set(readoutTick.Peek() + 1)
@@ -204,10 +217,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				guard.onWake = func() {
 					sel := s.core.SelectedIndex()
 					if sel >= 0 && paint.core.AnimatesSelected(sel) {
-						q := paint.core.Progress(c.Now(), lineMotionDuration)
-						if start.pending {
-							q = 0
-						}
+						q := effectiveProgress(c.Now())
 						animatingReadout = q < 1
 						readoutTick.Set(readoutTick.Peek() + 1)
 					} else if animatingReadout {
@@ -309,6 +319,9 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					if guard.active(p, r) {
 						start.align(&paint.core.Started, p.Now())
 						q = paint.core.Progress(p.Now(), lineMotionDuration)
+					} else if !paint.core.Started.IsZero() || start.pending {
+						paint.core.StopMotion()
+						start.clear()
 					}
 					for k := range paint.visuals {
 						vis := &paint.visuals[k]
@@ -407,21 +420,15 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					xs, _ := s.core.XPositions()
 					anchorFrac := xs[rm.selected]
 					var customAnchors []float32
-					if !guard.still() && !paint.core.Started.IsZero() {
-						q := paint.core.Progress(c.Now(), lineMotionDuration)
-						if start.pending {
-							q = 0
+					if q := effectiveProgress(c.Now()); q < 1 {
+						if paint.core.AnimatesSelected(rm.selected) {
+							animatingReadout = true
 						}
-						if q < 1 {
-							if paint.core.AnimatesSelected(rm.selected) {
-								animatingReadout = true
-							}
-							if sx, ok := paint.core.SelectedX(rm.selected, q); ok {
-								anchorFrac = sx
-							}
-							paint.sampledAnchors = paint.core.CollectSampledAnchors(paint.sampledAnchors, rm.selected, q, plotBounds.H)
-							customAnchors = paint.sampledAnchors
+						if sx, ok := paint.core.SelectedX(rm.selected, q); ok {
+							anchorFrac = sx
 						}
+						paint.sampledAnchors = paint.core.CollectSampledAnchors(paint.sampledAnchors, rm.selected, q, plotBounds.H)
+						customAnchors = paint.sampledAnchors
 					}
 					anchorX := anchorFrac * plotBounds.W
 					pos := paint.readoutIdx.Place(s, &s.core, d.geometry, xs, d.y, rm.selected, plotBounds.W, plotBounds.H, avail, panelW, panelH, anchorX, customAnchors)

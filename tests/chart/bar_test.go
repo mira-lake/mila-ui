@@ -803,3 +803,55 @@ func BenchmarkBarChartMultiSeriesUpdate(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkBarChartSparseInitialBuild(b *testing.B) {
+	const (
+		nCats   = 2048
+		nSeries = 64
+	)
+	for _, tc := range []struct {
+		name    string
+		fillVal float64
+	}{
+		{"2048x64_missing", math.NaN()},
+		{"2048x64_out_of_range", -50},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			cats := make([]chart.BarChartCategory, nCats)
+			for i := range nCats {
+				cats[i] = chart.BarChartCategory{ID: fmt.Sprintf("c%d", i), Label: fmt.Sprintf("C%d", i)}
+			}
+			series := make([]chart.BarChartSeries, nSeries)
+			for k := range nSeries {
+				vals := make([]float64, nCats)
+				for i := range nCats {
+					vals[i] = tc.fillVal
+				}
+				vals[k] = float64(20 + k%50)
+				series[k] = chart.BarChartSeries{ID: fmt.Sprintf("s%d", k), Label: fmt.Sprintf("S%d", k), Values: vals}
+			}
+			snap := chart.BarChartSnapshot{Categories: cats, Series: series}
+			rng := &chart.LineChartRange{Min: 0, Max: 100}
+			b.ReportAllocs()
+			for b.Loop() {
+				var s chart.BarChartState
+				if err := s.Replace(snap); err != nil {
+					b.Fatal(err)
+				}
+				tt := newReducedPlotTester(b, func() {
+					chart.BarChart(&s, chart.BarChartOptions{
+						Mode:       chart.BarGrouped,
+						HideLegend: true,
+						Range:      staticRange(rng),
+					})
+				}, 640, 320)
+				snap.Series[0].Values[0] = 35
+				if err := s.Replace(snap); err != nil {
+					b.Fatal(err)
+				}
+				tt.Frame()
+				snap.Series[0].Values[0] = 20
+			}
+		})
+	}
+}

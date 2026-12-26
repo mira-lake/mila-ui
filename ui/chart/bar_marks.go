@@ -58,6 +58,7 @@ type barMarks struct {
 	seriesInk  []style.Color
 	tops       []chartcore.BarFootprint
 	started    time.Time
+	lastCount  int
 }
 
 func (m *barMarks) release() {
@@ -71,10 +72,19 @@ func (m *barMarks) release() {
 	m.catOffsets = nil
 	m.seriesInk = nil
 	m.tops = nil
+	m.lastCount = 0
 }
 
-func (m *barMarks) resetFor(numPoints, expectedMarks int) {
-	if numPoints == 0 || expectedMarks == 0 || (cap(m.keys) > 512 && expectedMarks < cap(m.keys)/4) {
+const barInitialMarkCap = 64
+
+func (m *barMarks) resetFor(numPoints, expectedMarks, prevCount int) {
+	demand := max(prevCount, m.lastCount)
+	if demand == 0 {
+		demand = min(expectedMarks, barInitialMarkCap)
+	} else {
+		demand = min(demand, expectedMarks)
+	}
+	if numPoints == 0 || expectedMarks == 0 || (cap(m.keys) > 512 && demand < cap(m.keys)/4) {
 		m.release()
 	} else {
 		clear(m.keys)
@@ -89,13 +99,13 @@ func (m *barMarks) resetFor(numPoints, expectedMarks int) {
 			m.byCat = nil
 		}
 	}
-	if m.keys == nil && expectedMarks > 0 {
-		m.keys = make([]string, 0, expectedMarks)
-		m.items = make([]barMark, 0, expectedMarks)
-		m.hitScratch = make([]barHitItem, 0, expectedMarks)
+	if m.keys == nil && demand > 0 {
+		m.keys = make([]string, 0, demand)
+		m.items = make([]barMark, 0, demand)
+		m.hitScratch = make([]barHitItem, 0, demand)
 	}
 	if m.byKey == nil {
-		m.byKey = make(map[string]int, max(8, expectedMarks))
+		m.byKey = make(map[string]int, max(8, demand))
 	}
 	m.catCounts = chartcore.ResizeSlice(m.catCounts, numPoints)
 	clear(m.catCounts)
@@ -170,7 +180,7 @@ func (m *barMarks) hitSeries(catIdx int, x, y, w, h float32, horizontal bool, se
 	return ""
 }
 
-func (state *BarChartState) makeMarksInto(result *barMarks, d *barModel, o BarChartOptions, format func(float64) string, segLayout *chartcore.BarSegmentedLayout) *barMarks {
+func (state *BarChartState) makeMarksInto(result *barMarks, d *barModel, o BarChartOptions, format func(float64) string, segLayout *chartcore.BarSegmentedLayout, prevCount int) *barMarks {
 	s := &state.core.Trend
 	g, value, band := d.geometry, d.value, state.core.Categories.Band
 	points, seriesList, visible := s.Points(), s.Series(), s.VisibleCount()
@@ -186,7 +196,7 @@ func (state *BarChartState) makeMarksInto(result *barMarks, d *barModel, o BarCh
 	if segmentedStacked {
 		expectedMarks += len(points)
 	}
-	result.resetFor(len(points), expectedMarks)
+	result.resetFor(len(points), expectedMarks, prevCount)
 	trackFootprints := !o.Horizontal
 	if trackFootprints {
 		result.tops = state.core.ResetBarTops()
@@ -268,6 +278,7 @@ func (state *BarChartState) makeMarksInto(result *barMarks, d *barModel, o BarCh
 		}
 	}
 	result.finalizeHits()
+	result.lastCount = len(result.items)
 	return result
 }
 
