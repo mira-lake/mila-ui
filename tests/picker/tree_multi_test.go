@@ -685,6 +685,10 @@ func TestTreeMultiWrappedTagHeightConvergesAndSupportsRTL(t *testing.T) {
 	if panel2.Bounds.Y+panel2.Bounds.H > 420 {
 		t.Fatalf("popup exceeded viewport after wrapping to 2 rows: %v", panel2.Bounds)
 	}
+	// The availability probe publishes its first paint after the frame.
+	if h.FrameRequested() && !h.Animating() {
+		h.Frame()
+	}
 	if h.FrameRequested() {
 		t.Fatal("wrapping tag rows left repaint pending")
 	}

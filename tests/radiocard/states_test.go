@@ -346,3 +346,45 @@ func TestRadioCardsLiveThemeSwitchAndScopedTokens(t *testing.T) {
 		t.Fatalf("dynamic ui.Themed Light -> Dark did not update radiocard face: %v", darkFace)
 	}
 }
+
+func TestRemovedOptionCannotAcceptPendingRelease(t *testing.T) {
+	selected := ui.NewSignal("a")
+	items := ui.NewSignalFunc([]radiocard.Option{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, slices.Equal)
+	h := testkit.New(t, func() { radiocard.RadioCards(selected, items, radiocard.Options{}) }, testkit.WithSize(460, 150))
+	b := radioMotionBounds(t, h, "Beta")
+	pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+	h.Press(pt, 0)
+	items.Set([]radiocard.Option{{ID: "a", Label: "Alpha"}, {ID: "c", Label: "Gamma"}})
+	h.Release(pt)
+	if selected.Peek() != "a" {
+		t.Fatalf("release changed selection to %q", selected.Peek())
+	}
+}
+
+func BenchmarkCardOptions(b *testing.B) {
+	options := make([]radiocard.Option, 16)
+	for i := range options {
+		options[i] = radiocard.Option{ID: fmt.Sprint(i), Label: "Option"}
+	}
+	b.Run("static", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			tt := ui.NewTester(func() { radiocard.RadioCards(ui.NewSignal("0"), options, radiocard.Options{}) }, 480, 320)
+			tt.Close()
+		}
+	})
+	b.Run("update", func(b *testing.B) {
+		options := options
+		next := slices.Clone(options)
+		next[0].Label = "Change"
+		items := ui.NewSignalFunc(options, slices.Equal)
+		tt := ui.NewTester(func() { radiocard.RadioCards(ui.NewSignal("0"), items, radiocard.Options{}) }, 480, 320)
+		defer tt.Close()
+		b.ReportAllocs()
+		for b.Loop() {
+			items.Set(next)
+			tt.Frame()
+			options, next = next, options
+		}
+	})
+}
