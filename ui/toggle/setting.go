@@ -35,7 +35,9 @@ type SwitchRowOptions struct {
 // SwitchRow places descriptive text at the start and the switch at the end.
 // Description and error share the title's visible content edge, including in
 // cards. The keyboard focus ring stays on the switch track rather than wrapping
-// the entire row.
+// the entire row. If the bound value changes while a pointer or keyboard press
+// is held, releasing that press cancels activation without mutating state or
+// firing OnChange.
 func SwitchRow(on *ui.Signal[bool], o SwitchRowOptions) ui.Element {
 	var readInvalid prop.Bool
 	if o.Switch.Invalid != nil || o.Error != nil {
