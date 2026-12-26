@@ -92,7 +92,7 @@ func waveform(
 			prev = prevAny.(waveWatchKey)
 		}
 		in := sampleInput()
-		prevPaused := curPaused
+		prevPaused, prevReduced := curPaused, curReduced
 		curReduced = in.reduced
 		curPaused = in.paused
 		wasSeen := seenInView
@@ -106,10 +106,8 @@ func waveform(
 
 		reset := in.resetSeq != lastResetSeq
 		lastResetSeq = in.resetSeq
-		snapNow := curReduced || curPaused || reset || winHidden.Peek() || !winActive.Peek() || !next.iv
-
 		if reset || curReduced {
-			changed := reset || wm.core.Changed(in.samples, in.count) || pending
+			changed := reset || !prevReduced || wm.core.Changed(in.samples, in.count) || pending
 			pending = false
 			wm.core.Reset(in.samples, in.count, c.Now())
 			pacer.Cancel()
@@ -132,14 +130,9 @@ func waveform(
 		}
 
 		if wm.core.Changed(in.samples, in.count) {
-			if snapNow {
-				pending = false
-				wm.core.Reset(in.samples, in.count, c.Now())
-			} else {
-				pending = true
-				pendingNext = in.samples
-				pendingCount = in.count
-			}
+			pending = true
+			pendingNext = in.samples
+			pendingCount = in.count
 			root.Repaint()
 			return
 		}

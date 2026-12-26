@@ -18,6 +18,7 @@ const (
 	waveformInkThreshold float32 = 0.22
 	waveformMinVisibleH  float32 = 2
 	waveformMaxShift             = WaveformBars / 2
+	waveformSlots                = 2 * WaveformBars
 )
 
 // WaveformTiming supplies the caller-owned cadence and morph durations used by
@@ -44,13 +45,18 @@ func NormalizeSamples(samples []float32) ([WaveformBars]float32, int) {
 // WaveformMotion tracks cadence-adaptive horizontal scrolling for appended
 // amplitude histories and quadratic ease-out morphing for in-place replacements.
 type WaveformMotion struct {
-	from, target, past [WaveformBars]float32
-	count, pastCount   int
-	changed            time.Time
-	duration           time.Duration
-	period             time.Duration
-	scrollStart        float32 // Remaining travel in sample slots, not DIPs.
-	morph              bool
+	// Both tracks end at the newest column and include one window of history.
+	from, target     [waveformSlots]float32
+	morphAt          time.Time
+	morphDuration    time.Duration
+	morphCount       int
+	paintStart       float32
+	count, pastCount int
+	changed          time.Time
+	duration         time.Duration
+	period           time.Duration
+	scrollStart      float32 // Remaining travel in sample slots, not DIPs.
+	appended         bool
 }
 
 // Reset snaps the waveform immediately to next with count valid trailing slots,
@@ -58,10 +64,10 @@ type WaveformMotion struct {
 func (m *WaveformMotion) Reset(next [WaveformBars]float32, count int, now time.Time) {
 	clean, n := sanitizeWaveformArray(next, count)
 	*m = WaveformMotion{
-		target:  clean,
 		count:   n,
 		changed: now,
 	}
+	copy(m.target[WaveformBars:], clean[:])
 }
 
 // Changed reports whether the sanitized trailing count samples of next or
@@ -77,7 +83,7 @@ func (m *WaveformMotion) Changed(next [WaveformBars]float32, count int) bool {
 	}
 	start := WaveformBars - count
 	for i := start; i < WaveformBars; i++ {
-		if kernelbase.Clamp01(next[i]) != m.target[i] {
+		if kernelbase.Clamp01(next[i]) != m.target[WaveformBars+i] {
 			return true
 		}
 	}
@@ -85,37 +91,44 @@ func (m *WaveformMotion) Changed(next [WaveformBars]float32, count int) bool {
 }
 
 func (m *WaveformMotion) progress(now time.Time) float32 {
-	if m.duration <= 0 {
+	return waveformProgress(now.Sub(m.changed), m.duration)
+}
+
+func waveformProgress(dt, duration time.Duration) float32 {
+	if duration <= 0 || dt >= duration {
 		return 1
 	}
-	dt := now.Sub(m.changed)
 	if dt <= 0 {
 		return 0
 	}
-	if dt >= m.duration {
+	return float32(dt) / float32(duration)
+}
+
+func (m *WaveformMotion) morphAmount(now time.Time) float32 {
+	if m.morphDuration <= 0 {
 		return 1
 	}
-	return kernelbase.Clamp01(float32(dt) / float32(m.duration))
+	t := waveformProgress(now.Sub(m.morphAt), m.morphDuration)
+	return 1 - (1-t)*(1-t)
 }
 
-func (m *WaveformMotion) offset(now time.Time) float32 {
-	if !kernelbase.PosFinite32(m.scrollStart) {
-		return 0
+func (m *WaveformMotion) value(i int, amount float32) float32 {
+	if amount >= 1 {
+		return m.target[i]
 	}
-	return m.scrollStart * (1 - m.progress(now))
+	return m.from[i] + (m.target[i]-m.from[i])*amount
 }
 
-func (m *WaveformMotion) values(now time.Time) [WaveformBars]float32 {
-	if !m.morph {
-		return m.target
+// span returns the clip width in columns and the number of samples that
+// can still enter it, including the moving left edge.
+func (m *WaveformMotion) span(amount, offset float32) (columns, total int) {
+	columns = m.count
+	total = m.count + m.pastCount
+	if amount < 1 {
+		total = max(total, m.morphCount)
+		columns = min(WaveformBars, max(columns, m.morphCount))
 	}
-	a := m.progress(now)
-	a = 1 - (1-a)*(1-a)
-	var values [WaveformBars]float32
-	for i := range values {
-		values[i] = m.from[i] + (m.target[i]-m.from[i])*a
-	}
-	return values
+	return columns, min(total, columns+int(math.Ceil(float64(offset))))
 }
 
 // Update advances the waveform toward next at time now. Overlapping histories
@@ -124,9 +137,11 @@ func (m *WaveformMotion) values(now time.Time) [WaveformBars]float32 {
 // smoothly morph column amplitudes in place.
 func (m *WaveformMotion) Update(next [WaveformBars]float32, count int, now time.Time, timing WaveformTiming) {
 	clean, nCount := sanitizeWaveformArray(next, count)
-	curCount := min(max(m.count, 0), WaveformBars)
-	curPast := min(max(m.pastCount, 0), WaveformBars)
-	offset := m.offset(now)
+	curCount := m.count
+	remaining := 1 - m.progress(now)
+	offset := m.scrollStart * remaining
+	paintOffset := m.paintStart * remaining
+	amount := m.morphAmount(now)
 
 	// An overlapping history appends new columns. Move the columns themselves;
 	// interpolating every fixed slot into its neighbor makes old peaks twitch.
@@ -135,7 +150,7 @@ func (m *WaveformMotion) Update(next [WaveformBars]float32, count int, now time.
 		overlap := nCount - n
 		match := true
 		for i := range overlap {
-			if m.target[WaveformBars-overlap+i] != clean[WaveformBars-nCount+i] {
+			if m.target[waveformSlots-overlap+i] != clean[WaveformBars-nCount+i] {
 				match = false
 				break
 			}
@@ -152,7 +167,7 @@ func (m *WaveformMotion) Update(next [WaveformBars]float32, count int, now time.
 		// whole trace to finish another fixed-duration tween.
 		interval := now.Sub(m.changed)
 		maxInterval := mulDurationSaturating(timing.MaxIntervalPerColumn, int64(shift))
-		if !m.morph && m.duration > 0 && interval > 0 && maxInterval > 0 && interval <= maxInterval {
+		if m.appended && m.duration > 0 && interval > 0 && maxInterval > 0 && interval <= maxInterval {
 			if m.period <= 0 {
 				m.period = interval / time.Duration(shift)
 			} else {
@@ -161,36 +176,51 @@ func (m *WaveformMotion) Update(next [WaveformBars]float32, count int, now time.
 				m.period = blendPeriod(m.period, interval, int64(shift))
 			}
 		}
-		// Keep a bounded tail until its columns leave the clipping window.
-		dropped := min(curCount, max(0, curCount+shift-nCount))
-		keep := min(curPast, WaveformBars-dropped)
-		copy(m.past[:keep], m.past[curPast-keep:curPast])
-		copy(m.past[keep:keep+dropped], m.target[WaveformBars-curCount:WaveformBars-curCount+dropped])
-		clear(m.past[keep+dropped:])
-		m.pastCount = keep + dropped
+		// Shift both ends of an unfinished morph together. Incoming samples
+		// already have their final height when they enter from the right.
+		copy(m.target[:], m.target[shift:])
+		copy(m.target[waveformSlots-shift:], clean[WaveformBars-shift:])
+		if amount < 1 {
+			copy(m.from[:], m.from[shift:])
+			copy(m.from[waveformSlots-shift:], clean[WaveformBars-shift:])
+			m.morphCount = min(waveformSlots, m.morphCount+shift)
+		} else {
+			m.morphDuration = 0
+		}
+		m.pastCount = min(WaveformBars, m.pastCount+curCount+shift-nCount)
+		// Keep the packet cadence and full logical travel, but compress
+		// playback to the retained history when input outruns the display.
 		m.scrollStart = kernelbase.FiniteAdd32(offset, float32(shift))
-		m.morph = false
+		m.paintStart = min(WaveformBars, paintOffset+float32(shift))
 		period := m.period
 		if period <= 0 {
 			period = timing.DefaultPeriod
 		}
 		m.duration = scaleDurationSaturating(period, float64(m.scrollStart))
 	} else {
-		// A replacement snapshot is not a history append. Preserve the existing
-		// amplitude transition for callers that edit supplied samples in place.
-		m.from = m.values(now)
-		clear(m.past[:])
-		m.pastCount = 0
-		m.scrollStart = kernelbase.ClampNonNeg32(offset)
-		m.morph = true
-		m.period = 0
-		if timing.MorphDuration > 0 {
-			m.duration = timing.MorphDuration
-		} else {
-			m.duration = 0
+		// Align the replacement to the visible window. Drop columns still
+		// beyond the right edge, carrying only the sub-column displacement.
+		_, total := m.span(amount, paintOffset)
+		drop := int(math.Floor(float64(paintOffset) + 0.5))
+		kept := max(0, total-drop)
+		// Copy newest first so a second interruption can read the old heights.
+		for j := range kept {
+			i := waveformSlots - 1 - j
+			m.from[i] = m.value(i-drop, amount)
 		}
+		clear(m.from[:waveformSlots-kept])
+		clear(m.target[:WaveformBars])
+		copy(m.target[WaveformBars:], clean[:])
+		m.morphCount = max(kept, nCount)
+		m.pastCount = 0
+		m.paintStart = paintOffset - float32(drop)
+		m.scrollStart = m.paintStart
+		m.period = 0
+		m.duration = max(0, timing.MorphDuration)
+		m.morphAt, m.morphDuration = now, m.duration
 	}
-	m.target, m.count, m.changed = clean, nCount, now
+	m.appended = shift > 0
+	m.count, m.changed = nCount, now
 }
 
 // WaveformRailDot describes one stationary silence-rail dot in DIPs.
@@ -256,31 +286,31 @@ func BuildWaveformFrame(dst *WaveformFrame, m *WaveformMotion, bounds Rect, wave
 	}
 	dst.RailCount = railCount
 
-	values, offset := m.target, float32(0)
-	if !paused {
-		values = m.values(now)
-		offset = kernelbase.Saturate32(float64(m.offset(now)) * float64(waveformStep))
+	amount, offset := float32(1), float32(0)
+	if !reduced && !paused {
+		amount = m.morphAmount(now)
+		offset = m.paintStart * (1 - m.progress(now))
 	}
-	columns := min(max(m.count, 0), WaveformBars)
-	if m.morph {
-		columns = WaveformBars
-	}
+	columns, total := m.span(amount, offset)
+	offset *= waveformStep
 	dataLeft := max(left, kernelbase.FiniteSub32(rx, float32(columns)*waveformStep))
 	clipW := max(float32(0), kernelbase.FiniteSub32(rx, dataLeft))
 	dst.Clip = Rect{X: dataLeft, Y: bounds.Y, W: clipW, H: bounds.H}
 
-	pastCount := min(max(m.pastCount, 0), WaveformBars)
-	total := columns + pastCount
 	for i := range total {
 		x := kernelbase.FiniteAdd32(kernelbase.FiniteSub32(kernelbase.FiniteSub32(rx, waveformBarWidth), float32(i)*waveformStep), offset)
-		if kernelbase.FiniteAdd32(x, waveformBarWidth) <= dataLeft || x >= rx {
-			continue
+		if kernelbase.FiniteAdd32(x, waveformBarWidth) <= dataLeft {
+			break
 		}
-		var value float32
-		if i < columns {
-			value = kernelbase.Clamp01(values[WaveformBars-1-i])
-		} else {
-			value = kernelbase.Clamp01(m.past[pastCount-1-(i-columns)])
+		index := waveformSlots - 1 - i
+		value := m.value(index, amount)
+		// A peak may still be growing or waiting just beyond the right edge.
+		changing := offset != 0 || (amount < 1 && m.from[index] != m.target[index])
+		if changing && max(value, m.target[index])*amp > waveformMinVisibleH {
+			dst.NeedsFrame = true
+		}
+		if x >= rx {
+			continue
 		}
 		height := value * amp
 		if !kernelbase.IsFinite32(height) || height <= waveformMinVisibleH {
@@ -297,8 +327,6 @@ func BuildWaveformFrame(dst *WaveformFrame, m *WaveformMotion, bounds Rect, wave
 		}
 		dst.BarCount++
 	}
-
-	dst.NeedsFrame = !reduced && !paused && m.progress(now) < 1
 }
 
 func sanitizeWaveformArray(samples [WaveformBars]float32, count int) ([WaveformBars]float32, int) {

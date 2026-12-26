@@ -64,8 +64,8 @@ func refreshActions(slots *recordercore.ActionSlots, phase recordercore.Phase, o
 }
 
 // bindRecorderPress tracks press validity on an internal recorder button so
-// secondary button presses, mid-press phase or availability shifts, or focus
-// loss before release never fire a stale action.
+// changes of action, availability or focus invalidate a held press. Cancel
+// remains the same action while a recording moves into processing.
 func bindRecorderPress(
 	btn ui.Element,
 	readAction func() uint8,
@@ -73,14 +73,27 @@ func bindRecorderPress(
 	onActivate func(uint8),
 ) {
 	var actionGen uint64
-	readers.WatchInt(func() int { return int(readAction()) }, func(_, _ int) {
+	c := ui.Current()
+	active, hidden := c.WindowActive(), c.WindowHidden()
+	readers.WatchInt(func() int {
+		if !active.Get() || hidden.Get() {
+			return 0
+		}
+		return int(readAction())
+	}, func(_, _ int) {
 		actionGen++
+	})
+	// Initial focus acquisition is part of a normal pointer press.
+	readers.WatchBool(btn.Focused, func(focused, previous bool) {
+		if previous && !focused {
+			actionGen++
+		}
 	})
 	blocked := mount.GuardTargetRelease(btn, func() func() bool {
 		armed := peekAction()
 		gen := actionGen
 		return func() bool {
-			return armed != 0 && actionGen == gen && peekAction() == armed
+			return armed != 0 && actionGen == gen && active.Peek() && !hidden.Peek() && peekAction() == armed
 		}
 	})
 	btn.OnClick(func() {
