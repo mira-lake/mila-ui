@@ -296,3 +296,56 @@ func TestTableLayoutNotifyRefreshZeroAllocs(t *testing.T) {
 		t.Fatalf("table layout notification refresh allocated %.1f times per frame, want 0", allocs)
 	}
 }
+
+func BenchmarkPageNavBeltMotionFrame(b *testing.B) {
+	page := ui.NewSignal(5)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			table.PageNav(page.Get, 20, table.PageNavOptions{
+				OnPageChange: func(int) {},
+			})
+		})
+	}, 480, 120)
+	defer tt.Close()
+	tt.Frame()
+
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		if i%2 == 0 {
+			page.Set(7)
+		} else {
+			page.Set(5)
+		}
+		tt.Frame()
+	}
+}
+
+func BenchmarkValueBarBatchScaleUpdate(b *testing.B) {
+	const rowsN = 64
+	rows := make([]int, rowsN)
+	for i := range rows {
+		rows[i] = i
+	}
+	scale := ui.NewSignal(100.0)
+	cols := []ui.TableColumn{{ID: "val", Title: "Value", Width: 180}}
+	tt := ui.NewTester(func() {
+		table.Table(rows, func(r int) string { return fmt.Sprintf("r%d", r) }, cols, func(r, _ int) {
+			table.ValueBarCell(float64(r+1), table.ValueBarOptions{
+				Scale:   scale.Get,
+				Unknown: prop.True,
+			})
+		}, table.Options{SkipEntrance: true}).Style(s.Height(2000))
+	}, 260, 2000)
+	defer tt.Close()
+	tt.Frame()
+
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		if i%2 == 0 {
+			scale.Set(200)
+		} else {
+			scale.Set(100)
+		}
+		tt.Frame()
+	}
+}

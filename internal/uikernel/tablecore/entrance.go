@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
@@ -23,12 +25,15 @@ type EntranceClock struct {
 	startedAt   time.Time
 }
 
-// EntranceCellState tracks per-cell entrance generation and monotonic progress
-// so backward clock steps or unchanged sibling keys never rewind an entrance.
+// EntranceCellState tracks per-cell entrance generation, captured generation
+// origin, and monotonic progress so backward clock steps or another cell's
+// replay never rewind or stall an in-flight entrance.
 type EntranceCellState struct {
 	entranceKey string
 	maxProgress float32
+	startedAt   time.Time
 	initialized bool
+	hasStart    bool
 }
 
 // EntranceSampleInput configures one sample of a value-bar entrance clock.
@@ -82,8 +87,18 @@ func SampleEntrance(clock *EntranceClock, shared bool, cell *EntranceCellState, 
 		return 1, 0
 	}
 
+	origin := clock.startedAt
+	if cell != nil {
+		if cell.hasStart {
+			origin = cell.startedAt
+		} else {
+			cell.startedAt = origin
+			cell.hasStart = true
+		}
+	}
+
 	stagger := valueBarEntranceDelay(in.RowIndex, in.Stagger)
-	elapsed := max(0, now.Sub(clock.startedAt))
+	elapsed := max(0, now.Sub(origin))
 	if elapsed < stagger {
 		delay = stagger - elapsed
 	} else if active := elapsed - stagger; in.Duration > 0 && active < in.Duration {
@@ -115,6 +130,36 @@ func valueBarEntranceDelay(rowIndex int, stagger time.Duration) time.Duration {
 		return math.MaxInt64
 	}
 	return n * stagger
+}
+
+// NumberTemplate caches a validated numeric span within a formatted readout
+// string so repeated entrance frames format without re-scanning or re-parsing.
+type NumberTemplate struct {
+	spec numberTemplateSpec
+}
+
+// ParseValueBarNumberTemplate validates whether text contains a single
+// unambiguous nonnegative decimal span matching value. Callers may cache the
+// returned template (and ok=false results) across frames keyed by (text, value).
+func ParseValueBarNumberTemplate(text string, value float64) (NumberTemplate, bool) {
+	if !kernelbase.IsFinite64(value) || value < 0 {
+		return NumberTemplate{}, false
+	}
+	spec, ok := parseNumberTemplate(text, value)
+	if !ok {
+		return NumberTemplate{}, false
+	}
+	return NumberTemplate{spec: spec}, true
+}
+
+// Format formats value*Clamp01(progress) into the cached template span.
+func (t NumberTemplate) Format(text string, value float64, progress float32) string {
+	p := kernelbase.Clamp01(progress)
+	current := value * float64(p)
+	if !kernelbase.IsFinite64(current) || current <= 0 {
+		current = 0
+	}
+	return t.spec.format(text, current)
 }
 
 // FormatValueBarEntranceText formats an intermediate numeric readout during
@@ -199,19 +244,25 @@ func parseNumberTemplateValue(template string, target float64, allowZero bool) (
 	}
 	// Reject adjacent sign or separator characters before/after the span.
 	if start > 0 {
-		prev := template[start-1]
-		if prev == '-' || prev == '+' || prev == '.' || prev == ',' {
+		prev, size := utf8.DecodeLastRuneInString(template[:start])
+		if isTemplateSignRune(prev) || prev == '.' || prev == ',' {
 			return numberTemplateSpec{}, false
+		}
+		if unicode.Is(unicode.Sc, prev) && start > size {
+			beforeCurr, _ := utf8.DecodeLastRuneInString(template[:start-size])
+			if isTemplateSignRune(beforeCurr) {
+				return numberTemplateSpec{}, false
+			}
 		}
 	}
 	if end < len(template) {
-		next := template[end]
-		if next == '.' || next == ',' {
+		next, size := utf8.DecodeRuneInString(template[end:])
+		if isTemplateSignRune(next) || next == '.' || next == ',' {
 			return numberTemplateSpec{}, false
 		}
-		if (next == 'e' || next == 'E') && end+1 < len(template) {
-			afterE := template[end+1]
-			if afterE == '+' || afterE == '-' || (afterE >= '0' && afterE <= '9') {
+		if (next == 'e' || next == 'E') && end+size < len(template) {
+			afterE, _ := utf8.DecodeRuneInString(template[end+size:])
+			if isTemplateSignRune(afterE) || (afterE >= '0' && afterE <= '9') {
 				return numberTemplateSpec{}, false
 			}
 		}
@@ -282,9 +333,17 @@ func parseNumberTemplateValue(template string, target float64, allowZero bool) (
 	}
 	// Ensure the displayed numeral represents target on the same unit scale.
 	step := math.Pow10(-decimals)
-	tol := 0.500001*step + 1e-9*max(1, math.Abs(target))
-	if math.Abs(parsed-target) > tol {
-		return numberTemplateSpec{}, false
+	absTarget := math.Abs(target)
+	ulp := math.Nextafter(absTarget, math.Inf(1)) - absTarget
+	if ulp >= step {
+		if parsed != target {
+			return numberTemplateSpec{}, false
+		}
+	} else {
+		tol := 0.5*step + 0.5*ulp + 1e-12*step
+		if math.Abs(parsed-target) > tol {
+			return numberTemplateSpec{}, false
+		}
 	}
 
 	return numberTemplateSpec{
@@ -293,6 +352,15 @@ func parseNumberTemplateValue(template string, target float64, allowZero bool) (
 		decimals: decimals,
 		hasComma: comma >= 0,
 	}, true
+}
+
+func isTemplateSignRune(r rune) bool {
+	switch r {
+	case '-', '+', '\u2212', '\uFF0D', '\uFF0B', '\u00B1', '\u2012', '\u2013':
+		return true
+	default:
+		return false
+	}
 }
 
 func (s numberTemplateSpec) format(template string, current float64) string {

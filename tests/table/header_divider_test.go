@@ -281,3 +281,60 @@ func TestTableWideColumnThemeAndWidthUpdatesKeepLastMask(t *testing.T) {
 	layoutSig.Notify()
 	h.Frame()
 }
+
+func TestTableDefaultLayoutReorderMovesLastColumnDividerMask(t *testing.T) {
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	cols := []ui.TableColumn{
+		{ID: "A", Title: "A", Width: 100},
+		{ID: "B", Title: "B", Width: 100},
+		{ID: "C", Title: "C", Width: 100},
+	}
+	h := testkit.New(t, func() {
+		table.Table([]int{0}, strconv.Itoa, cols, func(_, col int) {
+			ui.Text(cols[col].ID)
+		}, table.Options{
+			Label: prop.Str("DefaultReorder"),
+		}).Style(s.Size(s.Fill))
+	}, testkit.WithSize(420, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+
+	colBounds := func(title string) ui.Rect {
+		t.Helper()
+		return h.MustAccessByRole(ui.RoleColumnHeader, title).Bounds
+	}
+
+	// Drag C left over B so displayed order becomes A, C, B.
+	c0, b0 := colBounds("C"), colBounds("B")
+	h.Press(c0.Center(), 0)
+	h.MoveTo(b0.Center())
+	h.Release(b0.Center())
+	h.MoveTo(pt(2, 120))
+	h.Frame()
+
+	ha, hc, hb := colBounds("A"), colBounds("C"), colBounds("B")
+	if !(ha.X < hc.X && hc.X < hb.X) {
+		t.Fatalf("expected reordered columns A < C < B, got A=%+v C=%+v B=%+v", ha, hc, hb)
+	}
+
+	img := h.Image()
+	divider := color.RGBA{R: tok.Border.Base.R, G: tok.Border.Base.G, B: tok.Border.Base.B, A: 255}
+	midY := int(hc.Y + hc.H/2)
+
+	// Interior column C must now expose its divider.
+	foundC := false
+	for dx := -2; dx <= 1; dx++ {
+		if img.RGBAAt(int(hc.X+hc.W)+dx, midY) == divider {
+			foundC = true
+			break
+		}
+	}
+	if !foundC {
+		t.Fatalf("reordered middle column C missing interior divider near x=%d", int(hc.X+hc.W))
+	}
+
+	// New last displayed column B must mask its resting trailing divider.
+	for dx := -2; dx <= 1; dx++ {
+		if got := img.RGBAAt(int(hb.X+hb.W)+dx, midY); got == divider {
+			t.Fatalf("new last column B leaked resting trailing divider at x=%d (dx=%d): %v", int(hb.X+hb.W)+dx, dx, got)
+		}
+	}
+}

@@ -81,7 +81,7 @@ func (p *tablePresentation) bindHeaderDrop(table ui.Element, headers []ui.Elemen
 			}
 			before, moving = ui.TableLayout{}, false
 			var next []string
-			if x, _, ok := table.WindowToLocal(ev.Window.X, ev.Window.Y); ok && ev.Kind == ui.PointerRelease {
+			if x, _, ok := table.WindowToLocal(ev.Window.X, ev.Window.Y); ok && ev.Kind == ui.PointerRelease && !p.isDisabledNow() {
 				delta := x - start
 				if rtl.Peek() {
 					delta = -delta

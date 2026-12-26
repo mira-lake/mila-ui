@@ -949,6 +949,130 @@ func TestPageNavDropsMotionWhileUnavailable(t *testing.T) {
 	}
 }
 
+func TestPageNavInitiallyInvisibleDoesNotAnimate(t *testing.T) {
+	t.Run("initially-hidden", func(t *testing.T) {
+		page := ui.NewSignal(3)
+		hidden := ui.NewSignal(true)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill)).Hidden(hidden).Children(func() {
+				table.PageNav(page.Get, 20, table.PageNavOptions{OnPageChange: func(int) {}})
+			})
+		}, testkit.WithSize(380, 160), testkit.WithMode(theme.AppearanceLight))
+
+		page.Set(6)
+		h.Frame()
+		h.Frame()
+		if tableFrameActive(h) {
+			t.Fatalf("initially hidden PageNav started background motion: animating=%v frameReq=%v timers=%d",
+				h.Animating(), h.FrameRequested(), h.Timers())
+		}
+		hidden.Set(false)
+		h.Frame()
+		if tableFrameActive(h) {
+			t.Fatal("revealing initially hidden PageNav replayed obsolete motion")
+		}
+		if got := pageNumerals(h.Texts()); !reflect.DeepEqual(got, []string{"4", "5", "6", "7", "8"}) {
+			t.Fatalf("revealed numerals = %v, want [4 5 6 7 8]", got)
+		}
+		// Normal visible navigation still animates.
+		page.Set(7)
+		h.Frame()
+		if !tableFrameActive(h) {
+			t.Fatal("visible navigation after reveal did not animate")
+		}
+	})
+
+	t.Run("initially-clipped", func(t *testing.T) {
+		page := ui.NewSignal(3)
+		h := testkit.New(t, func() {
+			ui.ScrollView().Style(s.Size(s.Fill)).Children(func() {
+				ui.Box().Style(s.Height(300), s.Shrink(0))
+				table.PageNav(page.Get, 20, table.PageNavOptions{OnPageChange: func(int) {}})
+			})
+		}, testkit.WithSize(380, 160), testkit.WithMode(theme.AppearanceLight))
+
+		page.Set(6)
+		h.Frame()
+		h.Frame()
+		if tableFrameActive(h) {
+			t.Fatalf("initially clipped PageNav started background motion: animating=%v frameReq=%v timers=%d",
+				h.Animating(), h.FrameRequested(), h.Timers())
+		}
+	})
+
+	t.Run("empty-to-nonempty-while-hidden", func(t *testing.T) {
+		page := ui.NewSignal(3)
+		count := ui.NewSignal(0)
+		hidden := ui.NewSignal(true)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill)).Hidden(hidden).Children(func() {
+				table.PageNav(page.Get, count.Get, table.PageNavOptions{OnPageChange: func(int) {}})
+			})
+		}, testkit.WithSize(380, 160), testkit.WithMode(theme.AppearanceLight))
+
+		count.Set(20)
+		h.Frame()
+		page.Set(6)
+		h.Frame()
+		if tableFrameActive(h) {
+			t.Fatalf("empty-to-nonempty hidden PageNav started background motion: animating=%v frameReq=%v",
+				h.Animating(), h.FrameRequested())
+		}
+	})
+}
+
+func TestPaginationKnownTotalRespectsHasMore(t *testing.T) {
+	nextCalls := 0
+	hasMore := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			table.Pagination(table.PageOptions{
+				Page:     func() int { return 1 },
+				PageSize: func() int { return 10 },
+				Loaded:   func() int { return 10 },
+				Total:    func() int { return 100 },
+				HasMore:  hasMore.Get,
+				OnNext:   func() { nextCalls++ },
+			})
+		})
+	}, testkit.WithSize(640, 140), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
+
+	nextBtn, ok := h.AccessByRole(ui.RoleButton, "Next page")
+	if !ok || !nextBtn.Disabled {
+		t.Fatalf("known total with HasMore=false: next=%+v (ok=%v), want disabled", nextBtn, ok)
+	}
+	hasMore.Set(true)
+	h.Frame()
+	nextBtn, ok = h.AccessByRole(ui.RoleButton, "Next page")
+	if !ok || nextBtn.Disabled {
+		t.Fatalf("known total with HasMore=true: next=%+v (ok=%v), want enabled", nextBtn, ok)
+	}
+	h.ClickAt(nextBtn.Bounds.Center())
+	if nextCalls != 1 {
+		t.Fatalf("OnNext calls = %d, want 1", nextCalls)
+	}
+}
+
+func TestPageNavDynamicGetterNotDoubleReadOnMount(t *testing.T) {
+	page := ui.NewSignal(3)
+	reads := 0
+	h := testkit.New(t, func() {
+		table.PageNav(func() int {
+			reads++
+			return page.Get()
+		}, 20, table.PageNavOptions{OnPageChange: func(int) {}})
+	}, testkit.WithSize(380, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	if reads != 1 {
+		t.Fatalf("initial page getter reads = %d, want 1", reads)
+	}
+	page.Set(4)
+	h.Frame()
+	if reads != 2 {
+		t.Fatalf("page getter reads after one update = %d, want 2", reads)
+	}
+}
+
 func TestPaginationBusyDistinguishesFromExhaustedDisabled(t *testing.T) {
 	busy := ui.NewSignal(true)
 	hasMore := ui.NewSignal(true)

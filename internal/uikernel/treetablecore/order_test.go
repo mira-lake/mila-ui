@@ -14,6 +14,24 @@ func assertPlace(t *testing.T, tr *Tree, key Key, wantPos, wantSize int) {
 	}
 }
 
+func (t *Tree) appendVisibleKeys(dst []Key, open Set) []Key {
+	if t == nil || len(t.rootOrder) == 0 {
+		return dst[:0]
+	}
+	out := dst
+	var walk func([]Key)
+	walk = func(keys []Key) {
+		for _, key := range keys {
+			out = append(out, key)
+			if open != nil && open.Has(key) {
+				walk(t.order.children(key))
+			}
+		}
+	}
+	walk(t.rootOrder)
+	return out
+}
+
 func assertPublishedPlaces(t *testing.T, tr *Tree) {
 	t.Helper()
 	for i, key := range tr.rootOrder {
@@ -288,5 +306,177 @@ func TestExpansionSetVisibilityAndPruning(t *testing.T) {
 	open.Clear()
 	if open.Len() != 0 {
 		t.Fatal("Clear did not empty KeySet")
+	}
+}
+
+func TestParentChildSameBatchRequestResortsSiblings(t *testing.T) {
+	makeTree := func() *Tree {
+		t.Helper()
+		tr, err := newTree([]row{
+			{
+				ID: "P", Label: "P",
+				Children: []row{
+					{ID: "A", Label: "A", HasChildren: true},
+					{ID: "B", Label: "B"},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tr
+	}
+	cmp := func(tr *Tree) func(col, a, b string) int {
+		return func(_, a, b string) int {
+			la := tr.LoadState(a) == LoadLoading
+			lb := tr.LoadState(b) == LoadLoading
+			if la != lb {
+				if la {
+					return 1
+				}
+				return -1
+			}
+			return strings.Compare(a, b)
+		}
+	}
+	sortOrder := SortOrder{Column: "status"}
+
+	for _, order := range []string{"parent-then-child", "child-then-parent"} {
+		t.Run(order, func(t *testing.T) {
+			tr := makeTree()
+			tr.PrepareOrder(sortOrder, nil, cmp(tr))
+			assertPublishedPlaces(t, tr)
+
+			if order == "parent-then-child" {
+				if _, ok := tr.RequestChildren("P"); !ok {
+					t.Fatal("RequestChildren(P) failed")
+				}
+				if _, ok := tr.RequestChildren("A"); !ok {
+					t.Fatal("RequestChildren(A) failed")
+				}
+			} else {
+				if _, ok := tr.RequestChildren("A"); !ok {
+					t.Fatal("RequestChildren(A) failed")
+				}
+				if _, ok := tr.RequestChildren("P"); !ok {
+					t.Fatal("RequestChildren(P) failed")
+				}
+			}
+
+			tr.PrepareOrder(sortOrder, nil, cmp(tr))
+			got := slices.Clone(tr.ChildrenOrder(RowKey("P")))
+			want := []Key{RowKey("B"), RowKey("A"), NoticeKey("P")}
+			if !slices.Equal(got, want) {
+				t.Fatalf("%s incremental order = %v, want %v", order, got, want)
+			}
+			assertPublishedPlaces(t, tr)
+
+			// Verify parity with full recomputation.
+			tr.InvalidateOrder()
+			if changed := tr.PrepareOrder(sortOrder, nil, cmp(tr)); changed {
+				t.Fatalf("%s full recomputation differed from incremental: %v", order, tr.ChildrenOrder(RowKey("P")))
+			}
+			assertPublishedPlaces(t, tr)
+
+			// Child failure in the same batch as a fresh parent request must
+			// re-sort P's children (A back before B) rather than taking the
+			// notice-only shortcut on P.
+			trFail := makeTree()
+			trFail.PrepareOrder(sortOrder, nil, cmp(trFail))
+			reqAFail, ok := trFail.RequestChildren("A")
+			if !ok {
+				t.Fatal("RequestChildren(A) failed")
+			}
+			trFail.PrepareOrder(sortOrder, nil, cmp(trFail))
+			if gotPre := trFail.ChildrenOrder(RowKey("P")); !slices.Equal(gotPre, []Key{RowKey("B"), RowKey("A")}) {
+				t.Fatalf("%s pre-fail order = %v, want [row:B row:A]", order, gotPre)
+			}
+			if order == "parent-then-child" {
+				if _, ok := trFail.RequestChildren("P"); !ok {
+					t.Fatal("RequestChildren(P) failed")
+				}
+				if err := receiveChildren(trFail, reqAFail, nil, errors.New("offline")); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := receiveChildren(trFail, reqAFail, nil, errors.New("offline")); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := trFail.RequestChildren("P"); !ok {
+					t.Fatal("RequestChildren(P) failed")
+				}
+			}
+			trFail.PrepareOrder(sortOrder, nil, cmp(trFail))
+			gotAfterFail := slices.Clone(trFail.ChildrenOrder(RowKey("P")))
+			wantAfterFail := []Key{RowKey("A"), RowKey("B"), NoticeKey("P")}
+			if !slices.Equal(gotAfterFail, wantAfterFail) {
+				t.Fatalf("%s same-batch fail+parent order = %v, want %v", order, gotAfterFail, wantAfterFail)
+			}
+			assertPublishedPlaces(t, trFail)
+			trFail.InvalidateOrder()
+			if changed := trFail.PrepareOrder(sortOrder, nil, cmp(trFail)); changed {
+				t.Fatalf("%s same-batch fail+parent full recomputation differed: %v", order, trFail.ChildrenOrder(RowKey("P")))
+			}
+			assertPublishedPlaces(t, trFail)
+		})
+	}
+}
+
+func buildDeepChain(depth int) []row {
+	cur := []row{{ID: "leaf", Label: "leaf"}}
+	for i := depth - 1; i >= 0; i-- {
+		id := strings.Repeat("d", 1) + string(rune('0'+(i/1000)%10)) + string(rune('0'+(i/100)%10)) + string(rune('0'+(i/10)%10)) + string(rune('0'+i%10))
+		cur = []row{{ID: id, Label: id, Children: cur}}
+	}
+	return cur
+}
+
+func BenchmarkPrepareOrderDeepChainBatch(b *testing.B) {
+	for _, depth := range []int{1000, 4000} {
+		rows := buildDeepChain(depth)
+		sortOrder := SortOrder{Column: "id"}
+		cmp := func(_, a, b string) int { return strings.Compare(a, b) }
+		ids := make([]string, depth)
+		for i := range depth {
+			ids[i] = "d" + string(rune('0'+(i/1000)%10)) + string(rune('0'+(i/100)%10)) + string(rune('0'+(i/10)%10)) + string(rune('0'+i%10))
+		}
+		label := "depth=" + string(rune('0'+depth/1000)) + "000"
+		b.Run(label+"/incremental", func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				b.StopTimer()
+				tr, err := newTree(rows)
+				if err != nil {
+					b.Fatal(err)
+				}
+				tr.PrepareOrder(sortOrder, nil, cmp)
+				for _, id := range ids {
+					if _, ok := tr.RequestChildren(id); !ok {
+						b.Fatalf("RequestChildren(%s) failed", id)
+					}
+				}
+				b.StartTimer()
+				tr.PrepareOrder(sortOrder, nil, cmp)
+			}
+		})
+		b.Run(label+"/full", func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				b.StopTimer()
+				tr, err := newTree(rows)
+				if err != nil {
+					b.Fatal(err)
+				}
+				tr.PrepareOrder(sortOrder, nil, cmp)
+				for _, id := range ids {
+					if _, ok := tr.RequestChildren(id); !ok {
+						b.Fatalf("RequestChildren(%s) failed", id)
+					}
+				}
+				tr.InvalidateOrder()
+				b.StartTimer()
+				tr.PrepareOrder(sortOrder, nil, cmp)
+			}
+		})
 	}
 }

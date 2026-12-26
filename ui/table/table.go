@@ -38,9 +38,13 @@ type Options struct {
 	// Layout optionally supplies the reactive TableLayout signal so header
 	// resize-grip masking tracks live column order and widths and non-finite
 	// saved widths are sanitized without mutating the caller's original map.
-	// When non-nil, Table binds the sanitized layout to tbl.Columns and
-	// resolves header drops from the final pointer position. With nil Layout,
-	// the native table manages resizing and reordering directly.
+	// When non-nil, Table binds the sanitized layout to tbl.Columns, resolves
+	// header drops from the final pointer position, and protects canceled
+	// header drags; replacing Layout while a column resize drag is in progress
+	// may be overwritten when that drag finishes. With nil Layout, Table leaves
+	// tbl.Columns unbound so native resizing, single-step reordering, and any
+	// caller-chained Columns binding run directly; hosts that need header drag
+	// cancellation protection should pass Layout.
 	Layout *ui.Signal[ui.TableLayout]
 	// Sort optionally binds single-column sorting to tbl.Sort and enables
 	// sorted-column surface tinting unless HideSortColumnSurface is true.
@@ -195,6 +199,8 @@ type tablePresentation struct {
 	valueBarWidths valueBarWidthRegistry
 	columns        []ui.TableColumn
 	layout         *ui.Signal[ui.TableLayout]
+	table          ui.Element
+	disProbe       ui.Element
 	orderVersion   uint64
 	dropHeader     func(version uint64, order []string)
 	tint           func(string) bool
@@ -236,9 +242,16 @@ func (p *tablePresentation) cellSurface(id string, selected func() bool) {
 	)
 }
 
+func (p *tablePresentation) isDisabledNow() bool {
+	return p.table.Valid() && mount.DisabledSync(p.table, p.disProbe)
+}
+
 func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout], table ui.Element) {
 	// The private snapshot never shares mutable collections with the host.
 	saved := p.layout.Peek()
+	p.table = table
+	p.disProbe = paintutil.DisabledProbe(table)
+
 	var nextLayout ui.TableLayout
 	readers.Watch(func() bool {
 		nextLayout = source.Get()
@@ -257,30 +270,34 @@ func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout], table 
 	// batch as any width edits made by a header's pointer handler.
 	var pending, changed bool
 	p.dropHeader = func(version uint64, order []string) {
-		// The host may have replaced the order during the drag or in this
-		// very event, before the source watcher runs.
 		next := source.Peek()
 		changed = order != nil && version == p.orderVersion && slices.Equal(next.Order, saved.Order)
 		pending = true
-		p.layout.Notify()
-		if changed {
-			next.Order = order
-			source.Set(next)
+		if !changed {
+			p.layout.Set(saved)
+			p.layout.Notify()
+			return
 		}
+		next.Order = order
+		saved = tablecolumns.CloneLayout(next)
+		tablecolumns.Sanitize(&saved, p.columns)
+		p.orderVersion++
+		p.layout.Notify()
+		source.Set(next)
 	}
 	finish := func() {
 		pending = false
 		p.layout.Set(saved)
 	}
 	table.OnChange(func() {
-		// A custom OnPress can replace the preview reset. Native commit
-		// already delivers the event then. Discard its intermediate order.
+		// A custom OnPress or mid-flush disable can bypass the preview reset.
+		// Discard the native intermediate order rather than mutating source.
 		if pending {
 			finish()
 			return
 		}
 		if next := p.layout.Peek(); !next.Equal(saved) {
-			saved = next
+			saved = tablecolumns.CloneLayout(next)
 			source.Set(tablecolumns.CloneLayout(next))
 		}
 	})
@@ -335,53 +352,99 @@ func (p *tablePresentation) headerCell(c *ui.Context, table ui.Element, o Option
 	var headers []ui.Element
 	var peekOrder func() []int
 	var lastColMemo *ui.Memo[int]
-	if p.layout != nil && len(p.columns) > 0 {
-		headers = make([]ui.Element, len(p.columns))
-		firstByID := make(map[string]int, len(p.columns))
-		for i := range p.columns {
-			id := tableColumnID(&p.columns[i])
-			if _, exists := firstByID[id]; !exists {
-				firstByID[id] = i
-			}
-		}
-		var savedOrder []string
-		var hasSaved bool
-		savedVer := readers.VersionMemo(func() bool {
-			next := p.layout.Get().Order
-			if !hasSaved || !slices.Equal(savedOrder, next) {
-				savedOrder = next
-				hasSaved = true
-				return true
-			}
-			return false
-		})
-		var dispOrder []int
-		var hasOrder bool
-		orderVer := readers.VersionMemo(func() bool {
-			savedVer.Get()
-			next := displayedColumns(savedOrder, p.columns, firstByID)
-			if !hasOrder || !slices.Equal(dispOrder, next) {
-				dispOrder = next
-				hasOrder = true
-				return true
-			}
-			return false
-		})
-		peekOrder = func() []int {
-			orderVer.Peek()
-			return dispOrder
-		}
-		lastColMemo = ui.NewMemo(func() int {
-			orderVer.Get()
-			return dispOrder[len(p.columns)-1]
-		})
-	}
+	var lastColSig *ui.Signal[int]
 	rtlReader := mount.WatchRTL(c, table)
+	if len(p.columns) > 0 {
+		headers = make([]ui.Element, len(p.columns))
+		if p.layout != nil {
+			firstByID := make(map[string]int, len(p.columns))
+			for i := range p.columns {
+				id := tableColumnID(&p.columns[i])
+				if _, exists := firstByID[id]; !exists {
+					firstByID[id] = i
+				}
+			}
+			var savedOrder []string
+			var hasSaved bool
+			savedVer := readers.VersionMemo(func() bool {
+				next := p.layout.Get().Order
+				if !hasSaved || !slices.Equal(savedOrder, next) {
+					savedOrder = next
+					hasSaved = true
+					return true
+				}
+				return false
+			})
+			var dispOrder []int
+			var hasOrder bool
+			orderVer := readers.VersionMemo(func() bool {
+				savedVer.Get()
+				next := displayedColumns(savedOrder, p.columns, firstByID)
+				if !hasOrder || !slices.Equal(dispOrder, next) {
+					dispOrder = next
+					hasOrder = true
+					return true
+				}
+				return false
+			})
+			peekOrder = func() []int {
+				orderVer.Peek()
+				return dispOrder
+			}
+			lastColMemo = ui.NewMemo(func() int {
+				orderVer.Get()
+				return dispOrder[len(p.columns)-1]
+			})
+		} else {
+			// Track the actual trailing column from laid-out header bounds so
+			// nil-Layout tables keep native Columns unbound while still masking
+			// the real trailing separator after column reordering.
+			lastColSig = ui.NewSignal(len(p.columns) - 1).OwnedWrite()
+			alive := true
+			ui.OnCleanup(func() { alive = false })
+			syncLastCol := func() {
+				rtl := rtlReader.Peek()
+				best := -1
+				var bestX float32
+				for i := range p.columns {
+					if !headers[i].Valid() {
+						continue
+					}
+					b := headers[i].LayoutBounds()
+					if !(b.W > 0) {
+						continue
+					}
+					if best < 0 || (!rtl && b.X > bestX) || (rtl && b.X < bestX) {
+						best, bestX = i, b.X
+					}
+				}
+				if best >= 0 {
+					lastColSig.Set(best)
+				}
+			}
+			scheduleSync := func() {
+				syncLastCol()
+				c.Post(func() {
+					if alive {
+						syncLastCol()
+					}
+				})
+			}
+			table.OnChange(scheduleSync)
+			readers.WatchBool(rtlReader.Get, func(_, _ bool) {
+				if alive {
+					scheduleSync()
+				}
+			})
+		}
+	}
 
 	return func(el ui.Element, col int) {
-		if headers != nil && col >= 0 && col < len(headers) && !p.columns[col].Fixed {
+		if headers != nil && col >= 0 && col < len(headers) {
 			headers[col] = el
-			p.bindHeaderDrop(table, headers, peekOrder, rtlReader, col)
+			if p.layout != nil && !p.columns[col].Fixed {
+				p.bindHeaderDrop(table, headers, peekOrder, rtlReader, col)
+			}
 		}
 		if custom != nil {
 			custom(el, col)
@@ -420,6 +483,8 @@ func (p *tablePresentation) headerCell(c *ui.Context, table ui.Element, o Option
 				var layPtr *ui.TableLayout
 				if lastColMemo != nil {
 					lastCol = lastColMemo.Get()
+				} else if lastColSig != nil {
+					lastCol = lastColSig.Get()
 				}
 				if col != lastCol {
 					return false
