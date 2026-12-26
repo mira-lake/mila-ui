@@ -247,7 +247,7 @@ func TestCategoryIntersectionAndIdle(t *testing.T) {
 }
 
 func BenchmarkPicker(b *testing.B) {
-	for _, scenario := range []string{"closed", "open", "search", "category"} {
+	for _, scenario := range []string{"closed", "open", "search", "category", "resize"} {
 		b.Run(scenario, func(b *testing.B) {
 			var s iconpicker.State
 			v := ui.NewSignal("folder")
@@ -261,6 +261,8 @@ func BenchmarkPicker(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				switch scenario {
+				case "resize":
+					tt.Resize(float32(280+100*(i%2)), 450)
 				case "search":
 					if i%2 == 0 {
 						s.Query.Set("camera")

@@ -45,6 +45,33 @@ type SummaryOptions struct {
 	Footer prop.Text
 }
 
+func memoText(src prop.Text) (*ui.Memo[string], *ui.Memo[bool]) {
+	if src == nil {
+		return nil, nil
+	}
+	txt := ui.NewMemo(src)
+	has := ui.NewMemo(func() bool { return txt.Get() != "" })
+	return txt, has
+}
+
+func renderStatusSlot(status func(), noShrink bool, cond *ui.Memo[bool]) {
+	if status == nil {
+		return
+	}
+	build := func() {
+		row := ui.Row().Style(s.Align(s.Center))
+		if noShrink {
+			row.Style(s.NoShrink(true))
+		}
+		row.Children(status)
+	}
+	if cond == nil {
+		build()
+		return
+	}
+	ui.Show(cond, build)
+}
+
 // Summary builds a structured read-only preview layout inside a HoverCard.
 // All rendered elements are non-focusable read-only text and visuals; text is
 // selectable for copying paths or summaries without moving keyboard focus.
@@ -56,13 +83,8 @@ func Summary(o SummaryOptions) ui.Element {
 	)
 	tokens := paintutil.ObserveTheme(root)
 
-	var hasTitle, hasSubtitle *ui.Memo[bool]
-	if o.Title != nil {
-		hasTitle = ui.NewMemo(func() bool { return o.Title() != "" })
-	}
-	if o.Subtitle != nil {
-		hasSubtitle = ui.NewMemo(func() bool { return o.Subtitle() != "" })
-	}
+	titleText, hasTitle := memoText(o.Title)
+	subtitleText, hasSubtitle := memoText(o.Subtitle)
 	readTitle := func() bool { return hasTitle != nil && hasTitle.Get() }
 	readSubtitle := func() bool { return hasSubtitle != nil && hasSubtitle.Get() }
 
@@ -104,6 +126,10 @@ func Summary(o SummaryOptions) ui.Element {
 				ui.Show(showMeta, func() {
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
 						if hasTitle != nil {
+							var showTitleStatus *ui.Memo[bool]
+							if o.Status != nil && hasSubtitle != nil {
+								showTitleStatus = ui.NewMemo(func() bool { return !hasSubtitle.Get() })
+							}
 							ui.Show(hasTitle, func() {
 								ui.Row().Style(
 									s.Width(s.Percent(100)),
@@ -111,7 +137,7 @@ func Summary(o SummaryOptions) ui.Element {
 									s.Gap(8),
 									s.Align(s.Start),
 								).Children(func() {
-									ui.Text(o.Title).Style(
+									ui.Text(titleText.Get).Style(
 										s.Grow(1),
 										s.MinWidth(0),
 										s.FontWeight(s.Semibold),
@@ -120,16 +146,7 @@ func Summary(o SummaryOptions) ui.Element {
 										s.MaxLines(2),
 										paintutil.PrimaryBody(tokens),
 									).Selectable()
-									if o.Status != nil {
-										if hasSubtitle == nil {
-											ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(o.Status)
-										} else {
-											showTitleStatus := ui.NewMemo(func() bool { return !hasSubtitle.Get() })
-											ui.Show(showTitleStatus, func() {
-												ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(o.Status)
-											})
-										}
-									}
+									renderStatusSlot(o.Status, true, showTitleStatus)
 								})
 							})
 						}
@@ -141,7 +158,7 @@ func Summary(o SummaryOptions) ui.Element {
 									s.Gap(8),
 									s.Align(s.Center),
 								).Children(func() {
-									sub := ui.Text(o.Subtitle).Style(
+									sub := ui.Text(subtitleText.Get).Style(
 										s.Grow(1),
 										s.MinWidth(0),
 										s.SingleLine(true),
@@ -151,21 +168,16 @@ func Summary(o SummaryOptions) ui.Element {
 									if o.Monospace {
 										sub.Style(s.Font(func() string { return tokens.Get().Typography.MonoFont }))
 									}
-									if o.Status != nil {
-										ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(o.Status)
-									}
+									renderStatusSlot(o.Status, true, nil)
 								})
 							})
 						}
 						if o.Status != nil {
-							if hasTitle == nil && hasSubtitle == nil {
-								ui.Row().Style(s.Align(s.Center)).Children(o.Status)
-							} else {
-								showSoloStatus := ui.NewMemo(func() bool { return !readTitle() && !readSubtitle() })
-								ui.Show(showSoloStatus, func() {
-									ui.Row().Style(s.Align(s.Center)).Children(o.Status)
-								})
+							var showSoloStatus *ui.Memo[bool]
+							if hasTitle != nil || hasSubtitle != nil {
+								showSoloStatus = ui.NewMemo(func() bool { return !readTitle() && !readSubtitle() })
 							}
+							renderStatusSlot(o.Status, false, showSoloStatus)
 						}
 					})
 				})
@@ -181,10 +193,9 @@ func Summary(o SummaryOptions) ui.Element {
 			ui.Show(showHeader, renderHeader)
 		}
 
-		if o.Body != nil {
-			hasBody := ui.NewMemo(func() bool { return o.Body() != "" })
+		if bodyText, hasBody := memoText(o.Body); hasBody != nil {
 			ui.Show(hasBody, func() {
-				ui.Text(o.Body).Style(
+				ui.Text(bodyText.Get).Style(
 					s.LineHeight(1.52),
 					paintutil.SecondaryLabel(tokens),
 				).Selectable()
@@ -223,8 +234,7 @@ func Summary(o SummaryOptions) ui.Element {
 			})
 		}
 
-		if o.Footer != nil {
-			hasFooter := ui.NewMemo(func() bool { return o.Footer() != "" })
+		if footerText, hasFooter := memoText(o.Footer); hasFooter != nil {
 			ui.Show(hasFooter, func() {
 				foot := ui.Row().Style(
 					s.Width(s.Percent(100)),
@@ -244,7 +254,7 @@ func Summary(o SummaryOptions) ui.Element {
 							paintutil.MutedText(tokens),
 						)
 					}
-					ui.Text(o.Footer).Style(
+					ui.Text(footerText.Get).Style(
 						s.Grow(1),
 						s.MinWidth(0),
 						s.FontFeatures("tnum"),

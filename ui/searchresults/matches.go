@@ -249,17 +249,18 @@ func (v *panelView) emptyState() {
 		})
 		ui.Show(func() bool { return !st.Loading() }, func() {
 			ui.Icon(icons.Search()).Style(s.Size(20), paintutil.MutedText(v.tokens)).AccessHidden(true)
-			ui.Show(func() bool { st.track(); return st.failure != "" && v.options.OnSearch != nil }, func() {
+			failed := func() bool { return st.Query() == st.RanQuery() && st.failure != "" }
+			ui.Show(func() bool { return failed() && v.options.OnSearch != nil }, func() {
 				retry := button.Button(v.label("Retry"), button.Options{
 					Style: v.buttonStyle(button.Neutral),
 				}).Disabled(func() bool { return v.searchDisabled() })
 				v.action(retry, func() activation {
-					return activation{serial: st.inputEpoch, blocked: st.failure == "" || v.searchDisabled()}
+					return activation{serial: st.inputEpoch, blocked: !failed() || v.searchDisabled()}
 				}, func(int) { st.input.Focus(); v.submit() })
 			})
-			ui.Show(func() bool { st.track(); return st.failure == "" }, func() {
+			ui.Show(func() bool { return !failed() }, func() {
 				ui.Text(func() string {
-					if st.RanQuery() == "" {
+					if st.RanQuery() == "" || st.Query() != st.ran {
 						return v.text("Ready")
 					}
 					return v.text("Empty")

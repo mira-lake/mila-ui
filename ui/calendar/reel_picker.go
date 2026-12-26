@@ -285,7 +285,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 		type reelPopMetrics struct {
 			panelW, room float32
 		}
-		metricsMemo := ui.NewMemo(func() reelPopMetrics {
+		metricsMemo := readers.MemoFunc(func() reelPopMetrics {
 			curCtx := ctx.Value()
 			if curCtx == nil {
 				return reelPopMetrics{}
@@ -297,7 +297,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 			}
 			panelW, _, room := calendarcore.PickerPopoverMetrics(calendarcore.ReelLayout(o.Layout), ws.Width, ws.Height, toCoreRect(aRect))
 			return reelPopMetrics{panelW: panelW, room: room}
-		})
+		}, func(a, b reelPopMetrics) bool { return a == b })
 
 		panel.Label(groupLabel)
 		panel.MaterialFunc(func() ui.Material {

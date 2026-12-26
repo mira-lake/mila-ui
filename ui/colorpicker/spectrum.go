@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -198,7 +199,7 @@ func spectrumCanvas(
 	})
 
 	// Repaint when HSV, thumb scale, focus visibility, direction, or theme changes.
-	ui.Watch(func() [6]uint64 {
+	readers.WatchFunc(func() [6]uint64 {
 		st.trackHSV()
 		var flags uint64
 		if sq.FocusVisible() {
@@ -217,7 +218,7 @@ func spectrumCanvas(
 		if sq.Valid() {
 			sq.Repaint()
 		}
-	})
+	}, func(a, b [6]uint64) bool { return a == b })
 
 	sq.Draw(func(p *ui.Painter, r ui.Rect) {
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())

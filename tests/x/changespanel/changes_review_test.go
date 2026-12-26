@@ -729,3 +729,23 @@ func TestChangesPanelInlineNotesSkipFileLevelAndEmptyBuffer(t *testing.T) {
 		t.Fatalf("sent notes count = %d, want 4", len(sent))
 	}
 }
+
+func TestChangesPanelViewedHostRefresh(t *testing.T) {
+	data := changespanel.Data{Files: []changespanel.File{{Path: "app.go", Revision: "first", OldText: "a\n", NewText: "b\n"}}}
+	state := &changespanel.State{}
+	opts := changespanel.Options{Width: 780}
+	tt := newChangesTester(t, state, &data, &opts, 780, 640, theme.AppearanceLight, "en")
+	clickCenter(t, tt, ui.RoleToggleButton, "Mark as viewed: app.go")
+	data.Files[0].Revision = "second"
+	state.SetViewed("app.go", "second", true)
+	tt.Frame()
+	if !state.IsViewed("app.go", "second") || state.ReviewedCount(data.Files) != 1 || !tt.HasText("1/1") {
+		t.Fatal("viewed counter did not follow the host revision")
+	}
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleToggleButton && n.Name == "Mark as not viewed: app.go" {
+			return
+		}
+	}
+	t.Fatal("row did not reflect the host revision")
+}

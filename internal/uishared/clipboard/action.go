@@ -122,9 +122,8 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 		b = ui.Element{}
 	})
 
-	externalBusy := func() bool { return opts.busy != nil && opts.busy() }
-	externalLock := func() bool { return externalBusy() || (opts.disabled != nil && opts.disabled()) }
-	busy := func() bool { return status.Get() == Pending || externalBusy() }
+	externalLock := func() bool { return (opts.busy != nil && opts.busy()) || (opts.disabled != nil && opts.disabled()) }
+	busy := func() bool { return status.Get() == Pending || (opts.busy != nil && opts.busy()) }
 	blocked := func() bool { return status.Get() == Pending || externalLock() }
 
 	start := func(requireFocus bool) {
@@ -147,24 +146,14 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 			if unmounted || myAttempt != attempt {
 				return
 			}
-			if err != nil {
-				if opts.duration <= 0 {
-					status.Set(Idle)
-					return
-				}
-				status.Set(Failed)
-				cancelTimer = c.After(opts.duration, func() {
-					if !unmounted && myAttempt == attempt {
-						cancelTimer = nil
-						status.Set(Idle)
-					}
-				})
-				return
-			}
 			if opts.duration <= 0 {
 				status.Set(Idle)
 			} else {
-				status.Set(Succeeded)
+				next := Succeeded
+				if err != nil {
+					next = Failed
+				}
+				status.Set(next)
 				cancelTimer = c.After(opts.duration, func() {
 					if !unmounted && myAttempt == attempt {
 						cancelTimer = nil
@@ -172,7 +161,7 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 					}
 				})
 			}
-			if opts.onCopied != nil {
+			if err == nil && opts.onCopied != nil {
 				opts.onCopied(val)
 			}
 		})

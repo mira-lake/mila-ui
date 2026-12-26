@@ -275,7 +275,7 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		compact       bool
 		shortViewport bool
 	}
-	cardMetricsMemo := ui.NewMemo(func() cardMetricsSnap {
+	cardMetricsMemo := readers.MemoFunc(func() cardMetricsSnap {
 		ws := winSize.Get()
 		rs := rootSize.Get()
 		var fw float32
@@ -292,7 +292,7 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 			compact:       compact,
 			shortViewport: shortViewport,
 		}
-	})
+	}, func(a, b cardMetricsSnap) bool { return a == b })
 
 	ctrl.snapMemo = ui.NewMemoFunc(func() *reelCardSnap {
 		curCtx := ctrl.ctx.Value()

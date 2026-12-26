@@ -122,39 +122,27 @@ func (c *catalogCache) readAt(source fs.FS, now time.Time) (*componentCatalog, e
 }
 
 func (c *catalogCache) refresh(source fs.FS, codeHit, guideHit bool) error {
-	if codeHit {
-		if guideHit {
-			return nil
-		}
-		s := newInputScanner(source, true)
-		guides, digest, err := s.scanGuides()
-		if err != nil || digest == c.version.guides {
+	// When timestamps are unreliable, validate disk contents without
+	// retaining every file. A rebuild fingerprints its own reads again.
+	_, disk := source.(rootSource)
+	if disk && c.catalog != nil && !c.scratch.code.valid {
+		probe := newInputScanner(source, false)
+		_, version, err := probe.scanCode()
+		if err != nil {
 			return err
 		}
-		updated := *c.catalog
-		updated.guides = buildGuideCatalog(guides, updated.modules)
-		c.catalog = &updated
-		c.version.guides = digest
-		return nil
+		codeHit = version.code == c.version.code
+	}
+	if codeHit {
+		return c.refreshGuides(source, guideHit)
 	}
 	s := newInputScanner(source, true)
 	in, version, err := s.scanCode()
 	if err != nil {
 		return err
 	}
-	if c.catalog != nil && c.version.code == version.code {
-		if guideHit {
-			return nil
-		}
-		guides, digest, err := s.scanGuides()
-		if err != nil || digest == c.version.guides {
-			return err
-		}
-		updated := *c.catalog
-		updated.guides = buildGuideCatalog(guides, updated.modules)
-		c.catalog = &updated
-		c.version.guides = digest
-		return nil
+	if c.catalog != nil && version.code == c.version.code {
+		return c.refreshGuides(source, guideHit)
 	}
 	in.guides, version.guides, err = s.scanGuides()
 	if err != nil {
@@ -165,5 +153,28 @@ func (c *catalogCache) refresh(source fs.FS, codeHit, guideHit bool) error {
 		return err
 	}
 	c.catalog, c.version = &catalog, version
+	return nil
+}
+
+func (c *catalogCache) refreshGuides(source fs.FS, hit bool) error {
+	if hit {
+		return nil
+	}
+	if _, disk := source.(rootSource); disk && !c.scratch.guides.valid {
+		probe := newInputScanner(source, false)
+		_, digest, err := probe.scanGuides()
+		if err != nil || digest == c.version.guides {
+			return err
+		}
+	}
+	s := newInputScanner(source, true)
+	guides, digest, err := s.scanGuides()
+	if err != nil || digest == c.version.guides {
+		return err
+	}
+	updated := *c.catalog
+	updated.guides = buildGuideCatalog(guides, updated.modules)
+	c.catalog = &updated
+	c.version.guides = digest
 	return nil
 }

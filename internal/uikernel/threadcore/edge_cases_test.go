@@ -438,7 +438,7 @@ func TestArtifactsFilesGitPrefsAndViewportEdges(t *testing.T) {
 	if !overflowMid || len(tabsMid) < 2 {
 		t.Fatalf("anchored middle tabs = (%v, %t)", tabsMid, overflowMid)
 	}
-	PruneStringKeys([]string{"a"}, nil) // nil callback no-op
+	PruneStringKeys([]string{"a"}, map[string]bool(nil))
 
 	// Git edge cases: multi-byte ShortCommitSHA, empty filter/totals, saturating totals.
 	if got := ShortCommitSHA("一二三四五六七八九", ""); got != "一二三四五六七" || !utf8.ValidString(got) {

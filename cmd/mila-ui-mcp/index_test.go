@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestIndexSummaryOmitsEmptyText(t *testing.T) {
@@ -56,4 +57,12 @@ func TestSkillIndexIncludesPropTypes(t *testing.T) {
 		}
 	}
 	t.Fatal("missing public package row for ui/prop")
+}
+
+func TestIndexSummaryWithoutWordBreaks(t *testing.T) {
+	for _, s := range []string{strings.Repeat("a", 300), "x" + strings.Repeat("示", 100)} {
+		if got := indexSummary("ui/sample", s); len(got) > 180 || !utf8.ValidString(got) || !strings.HasSuffix(got, "…") {
+			t.Errorf("summary: %q", got)
+		}
+	}
 }

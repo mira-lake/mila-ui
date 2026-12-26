@@ -73,21 +73,41 @@ type server struct {
 
 func serve(in io.Reader, out io.Writer, source fs.FS) error {
 	s := server{source: source}
-	scanner := bufio.NewScanner(in)
-	scanner.Buffer(make([]byte, 16<<10), 1<<20)
+	reader := bufio.NewReaderSize(in, 1<<20)
 	encoder := json.NewEncoder(out)
 	encoder.SetEscapeHTML(false)
-	for scanner.Scan() {
-		if reply := s.handleRequest(scanner.Bytes()); reply != nil {
+	for {
+		line, err := reader.ReadSlice('\n')
+		var reply *response
+		if err == bufio.ErrBufferFull {
+			// Drain the rest of this request without retaining it or guessing its ID.
+			nonblank := len(bytes.TrimSpace(line)) > 0
+			for err == bufio.ErrBufferFull {
+				line, err = reader.ReadSlice('\n')
+				nonblank = nonblank || len(bytes.TrimSpace(line)) > 0
+			}
+			if nonblank {
+				reply = parseError()
+			}
+		} else if err == nil || err == io.EOF {
+			reply = s.handleRequest(line)
+		}
+		if err != nil && err != io.EOF {
+			return fmt.Errorf("read MCP request: %w", err)
+		}
+		if reply != nil {
 			if err := encoder.Encode(reply); err != nil {
 				return fmt.Errorf("write MCP response: %w", err)
 			}
 		}
+		if err == io.EOF {
+			return nil
+		}
 	}
-	if err := scanner.Err(); err != nil {
-		return fmt.Errorf("read MCP request: %w", err)
-	}
-	return nil
+}
+
+func parseError() *response {
+	return &response{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{-32700, "Parse error"}}
 }
 
 func (s *server) handleRequest(line []byte) *response {
@@ -97,8 +117,7 @@ func (s *server) handleRequest(line []byte) *response {
 	}
 	reply := &response{JSONRPC: "2.0", ID: json.RawMessage("null")}
 	if !json.Valid(line) {
-		reply.Error = &rpcError{-32700, "Parse error"}
-		return reply
+		return parseError()
 	}
 	var req request
 	if line[0] != '{' || json.Unmarshal(line, &req) != nil ||
@@ -132,7 +151,7 @@ func (s *server) dispatch(req request) (any, *rpcError) {
 		var params struct {
 			ProtocolVersion string `json:"protocolVersion"`
 		}
-		if err := decodeObject(req.Params, &params, false); err != nil {
+		if err := decodeObject(req.Params, &params, ""); err != nil {
 			return nil, invalidParams(err.Error())
 		}
 		// This server implements the 2024-11-05 contract. Return it when the
@@ -144,7 +163,7 @@ func (s *server) dispatch(req request) (any, *rpcError) {
 		}, nil
 	case "ping", "tools/list":
 		var params struct{}
-		if err := decodeObject(req.Params, &params, false); err != nil {
+		if err := decodeObject(req.Params, &params, ""); err != nil {
 			return nil, invalidParams(err.Error())
 		}
 		if req.Method == "ping" {
@@ -156,7 +175,7 @@ func (s *server) dispatch(req request) (any, *rpcError) {
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`
 		}
-		if err := decodeObject(req.Params, &params, false); err != nil {
+		if err := decodeObject(req.Params, &params, ""); err != nil {
 			return nil, invalidParams(err.Error())
 		}
 		return s.callTool(params.Name, params.Arguments)
@@ -165,7 +184,7 @@ func (s *server) dispatch(req request) (any, *rpcError) {
 	}
 }
 
-func decodeObject(raw json.RawMessage, into any, strict bool) error {
+func decodeObject(raw json.RawMessage, into any, tool string) error {
 	if len(raw) == 0 {
 		raw = json.RawMessage("{}")
 	}
@@ -174,13 +193,23 @@ func decodeObject(raw json.RawMessage, into any, strict bool) error {
 		return fmt.Errorf("expected a JSON object")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
-	if strict {
+	if tool != "" {
+		var properties map[string]any
+		for _, def := range toolDefinitions {
+			if def.Name == tool {
+				properties = def.InputSchema["properties"].(map[string]any)
+				break
+			}
+		}
 		decoder.DisallowUnknownFields()
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &fields); err != nil {
 			return err
 		}
 		for _, name := range sortedKeys(fields) {
+			if _, ok := properties[name]; !ok {
+				return fmt.Errorf("unknown field %q", name)
+			}
 			if bytes.Equal(fields[name], []byte("null")) {
 				return fmt.Errorf("%s cannot be null", name)
 			}
@@ -209,7 +238,7 @@ func (s *server) callTool(name string, raw json.RawMessage) (any, *rpcError) {
 	switch name {
 	case "search_components":
 		args := searchArguments{Limit: 15}
-		if err := decodeObject(raw, &args, true); err != nil {
+		if err := decodeObject(raw, &args, name); err != nil {
 			return nil, invalidParams(err.Error())
 		}
 		if strings.TrimSpace(args.Query) == "" || args.Limit < 1 || args.Limit > 50 {
@@ -223,7 +252,7 @@ func (s *server) callTool(name string, raw json.RawMessage) (any, *rpcError) {
 		var args struct {
 			Target string `json:"target"`
 		}
-		if err := decodeObject(raw, &args, true); err != nil {
+		if err := decodeObject(raw, &args, name); err != nil {
 			return nil, invalidParams(err.Error())
 		}
 		target := strings.TrimSpace(args.Target)
@@ -238,7 +267,7 @@ func (s *server) callTool(name string, raw json.RawMessage) (any, *rpcError) {
 		var args struct {
 			Pkg string `json:"pkg"`
 		}
-		if err := decodeObject(raw, &args, true); err != nil {
+		if err := decodeObject(raw, &args, name); err != nil {
 			return nil, invalidParams(err.Error())
 		}
 		hasDoc := func(candidate string) bool {
@@ -260,7 +289,7 @@ func (s *server) callTool(name string, raw json.RawMessage) (any, *rpcError) {
 		var args struct {
 			Target string `json:"target"`
 		}
-		if err := decodeObject(raw, &args, true); err != nil {
+		if err := decodeObject(raw, &args, name); err != nil {
 			return nil, invalidParams(err.Error())
 		}
 		target := strings.TrimSpace(args.Target)
@@ -275,7 +304,7 @@ func (s *server) callTool(name string, raw json.RawMessage) (any, *rpcError) {
 		args := struct {
 			Section string `json:"section"`
 		}{Section: "all"}
-		if err := decodeObject(raw, &args, true); err != nil {
+		if err := decodeObject(raw, &args, name); err != nil {
 			return nil, invalidParams(err.Error())
 		}
 		if !hasName(args.Section, "all", "tokens", "appearances", "syntax") {
