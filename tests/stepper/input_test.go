@@ -3,6 +3,7 @@ package stepper_test
 import (
 	"image/color"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -234,5 +235,95 @@ func TestStepperLongInlineTitleStaysInItsButton(t *testing.T) {
 	}
 	if !titlePainted {
 		t.Fatal("button did not paint its title")
+	}
+}
+
+func TestDirectListEmptyCurrentClearsAllSteps(t *testing.T) {
+	current := ui.NewSignal("b")
+	h := testkit.New(t, func() {
+		stepper.Stepper([]stepper.StepItem{{Title: "Alpha"}, {ID: "b", Title: "Beta"}},
+			stepper.Options{Current: current.Get, OnSelect: func(string) {}})
+	}, testkit.WithSize(480, 120))
+	if h.MustAccessByRole(ui.RoleButton, "Beta").Current != ui.CurrentStep {
+		t.Fatal("Beta should be current before clearing")
+	}
+	current.Set("")
+	h.SettleFrames(2)
+	for _, title := range []string{"Alpha", "Beta"} {
+		if got := h.MustAccessByRole(ui.RoleButton, title).Current; got != ui.CurrentNone {
+			t.Errorf("%s current = %v after clearing", title, got)
+		}
+	}
+}
+
+func TestReplaceMemoPair(t *testing.T) {
+	var st stepper.State
+	replace := func(id string) {
+		if err := st.Replace([]stepper.StepItem{{ID: id}}, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	replace("a")
+	var seen []string
+	testkit.New(t, func() {
+		first := ui.NewMemo(func() string { return st.StepItems()[0].ID })
+		current := ui.NewMemo(st.Current)
+		ui.Effect(func() { seen = append(seen, first.Get()+current.Get()) })
+	})
+	replace("b")
+	if !slices.Equal(seen, []string{"aa", "bb"}) {
+		t.Fatalf("observed %v", seen)
+	}
+}
+
+func TestStepPointerLosesFocus(t *testing.T) {
+	var selected []string
+	h := testkit.New(t, func() {
+		stepper.Stepper([]stepper.StepItem{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}, stepper.Options{OnSelect: func(id string) { selected = append(selected, id) }})
+	}, testkit.WithSize(480, 120))
+	p := h.MustAccessByRole(ui.RoleButton, "Alpha").Bounds.Center()
+	h.Press(p, 0)
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	h.Release(p)
+	if !slices.Equal(selected, []string{"b"}) {
+		t.Fatalf("selected %v", selected)
+	}
+}
+
+func TestFocusedStepReorderReveal(t *testing.T) {
+	items := []stepper.StepItem{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}, {ID: "d", Title: "Delta"}}
+	list := ui.NewSignalFunc(items, slices.Equal)
+	h := testkit.New(t, func() { stepper.Stepper(list, stepper.Options{OnSelect: func(string) {}}) }, testkit.WithSize(200, 120))
+	h.Key(0, ui.KeyTab)
+	list.Set([]stepper.StepItem{items[3], items[1], items[2], items[0]})
+	h.SettleFrames(2)
+	if r := h.MustAccessByRole(ui.RoleButton, "Alpha").Bounds; !h.Focused("Alpha") || r.Empty() {
+		t.Fatalf("lost visible focus %v", r)
+	}
+}
+
+func TestVerticalButtonTooltip(t *testing.T) {
+	title := strings.Repeat("Long title ", 10)
+	h := testkit.New(t, func() {
+		stepper.Stepper([]stepper.StepItem{{ID: "a", Title: title}}, stepper.Options{Vertical: true, OnSelect: func(string) {}})
+	}, testkit.WithSize(190, 120))
+	h.SettleFrames(2)
+	if d := h.MustAccessByRole(ui.RoleButton, title).Description; !strings.Contains(d, title) {
+		t.Fatalf("missing title in %q", d)
+	}
+}
+
+func TestNumberedMarkerFits(t *testing.T) {
+	items := make([]stepper.StepItem, 1000)
+	for i := range items {
+		items[i] = stepper.StepItem{ID: strconv.Itoa(i), Title: "Stage", State: status.Pending}
+	}
+	h := testkit.New(t, func() { stepper.Stepper(items, stepper.Options{Vertical: true}) }, testkit.WithSize(200, 400))
+	for _, number := range []string{"99", "100", "1000"} {
+		r := h.MustFind(number)
+		if r.Empty() || r.X < 2 || r.X+r.W > 26 || r.H > 24 {
+			t.Errorf("number %s outside marker: %v", number, r)
+		}
 	}
 }

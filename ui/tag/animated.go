@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -19,7 +20,7 @@ import (
 type AnimatedItem struct {
 	// ID uniquely identifies this transferable tag across renders and updates.
 	ID string
-	// Label is the visible text and accessible name of the tag.
+	// Label supplies the visible text and accessible name. Provide a nonempty label.
 	Label string
 	// Icon supplies an optional decorative leading SVG glyph.
 	Icon *ui.SVG
@@ -127,12 +128,16 @@ func AnimatedTags[V ui.ListValue[AnimatedItem]](selected *ui.Signal[[]string], i
 func mountAnimatedTags(selected *ui.Signal[[]string], items readers.List[AnimatedItem], o AnimatedTagsOptions) ui.Element {
 	c := ui.Current()
 	readItems := items.Getter()
-	if items.Live != nil {
-		rows := ui.NewMemoFunc(func() *[]AnimatedItem { return new(slices.Clone(items.Live())) }, func(a, b *[]AnimatedItem) bool { return slices.Equal(*a, *b) })
-		readItems = func() []AnimatedItem { return *rows.Get() }
-	}
+	var catalog *animatedCatalog
+	catalogVer := readers.VersionMemo(func() bool {
+		raw := readItems()
+		if catalog == nil || !slices.Equal(catalog.raw, raw) {
+			catalog = indexAnimatedItems(raw)
+			return true
+		}
+		return false
+	})
 	baseReduced := motion.Reduced()
-	winHidden := c.WindowHidden()
 
 	readSelected := func() []string {
 		if selected == nil {
@@ -157,20 +162,14 @@ func mountAnimatedTags(selected *ui.Signal[[]string], items readers.List[Animate
 	})
 	disabled := ui.NewMemo(func() bool { return selected == nil || effDisabled.Get() })
 
-	inView := root.InView(ui.InViewOptions{})
-	rootSize := root.Size()
-	seenInView := false
+	gate := overlay.TrackAvailability(root, disabled, nil)
 	effReduced := ui.NewMemo(func() bool {
-		visible := inView.Get()
-		seenInView = seenInView || visible
-		sz := rootSize.Get()
-		offscreen := !visible && (seenInView || sz.Width != 0 || sz.Height != 0)
-		return baseReduced.Get() || disabled.Get() || winHidden.Get() || offscreen
+		a := gate.Get()
+		return baseReduced.Get() || disabled.Get() || a.Hidden || (!a.InView && !a.BeforeLayout)
 	})
-
 	part := ui.NewMemo(func() *animatedPartition {
-		p := partitionAnimatedItems(readItems(), readSelected())
-		return &p
+		catalogVer.Get()
+		return catalog.partition(readSelected())
 	})
 	rt := &animatedTagsRuntime{
 		c:        c,
@@ -190,6 +189,8 @@ func mountAnimatedTags(selected *ui.Signal[[]string], items readers.List[Animate
 		opts:         o,
 	}
 
+	// Track held keys before any button can receive a Space press.
+	ui.Untrack(c.KeysDown)
 	ui.OnCleanup(func() { rt.alive = false })
 	ui.AfterFrame(func() { rt.finishReflow() })
 	// PointerEvent restarts the click count when a different button

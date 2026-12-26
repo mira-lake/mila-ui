@@ -24,7 +24,7 @@ func TestSplitLayoutOnWidthCommit(t *testing.T) {
 		}, func() { ui.Text("main") }, func() { ui.Text("side") }).Key("split-commit").Style(s.Height(300))
 	}, testkit.WithSize(600, 300), testkit.WithMode(theme.AppearanceLight))
 
-	r, ok := h.Find("Divider")
+	r, ok := h.Find("分隔条")
 	if !ok {
 		t.Fatal("missing divider")
 	}
@@ -51,7 +51,7 @@ func TestSplitLayoutOnWidthCommit(t *testing.T) {
 
 	// Dragging away and returning to the starting width must NOT fire OnWidthCommit.
 	h.Advance(time.Second)
-	r, _ = h.Find("Divider")
+	r, _ = h.Find("分隔条")
 	h.Press(ui.Point{X: r.X, Y: 150}, 0)
 	h.MoveTo(ui.Point{X: r.X - 40, Y: 150})
 	h.Frame()
@@ -65,7 +65,7 @@ func TestSplitLayoutOnWidthCommit(t *testing.T) {
 
 	// Canceled drag must roll back width AND must NOT fire OnWidthCommit.
 	h.Advance(time.Second)
-	r, _ = h.Find("Divider")
+	r, _ = h.Find("分隔条")
 	h.Press(ui.Point{X: r.X, Y: 150}, 0)
 	h.MoveTo(ui.Point{X: r.X - 30, Y: 150})
 	h.Frame()
@@ -80,14 +80,14 @@ func TestSplitLayoutOnWidthCommit(t *testing.T) {
 
 	// Double-click resets width to 240 and commits ONCE; second double-click at 240 does not commit.
 	h.Advance(time.Second)
-	r, _ = h.Find("Divider")
+	r, _ = h.Find("分隔条")
 	h.ClickCount(ui.Point{X: r.X, Y: 150}, 2)
 	h.Frame()
 	if width.Peek() != 240 || len(commits) != 2 || commits[1] != 240 {
 		t.Fatalf("double-click reset: width=%v commits=%v", width.Peek(), commits)
 	}
 	h.Advance(time.Second)
-	r, _ = h.Find("Divider")
+	r, _ = h.Find("分隔条")
 	h.ClickCount(ui.Point{X: r.X, Y: 150}, 2)
 	h.Frame()
 	if len(commits) != 2 {
@@ -148,7 +148,7 @@ func TestSplitLayoutDragRollbackOnEscapeSwapAndUnmount(t *testing.T) {
 	}, testkit.WithSize(600, 300), testkit.WithMode(theme.AppearanceLight))
 
 	// Escape while dragging restores width and ignores remaining motion/release.
-	r, ok := h.Find("Divider")
+	r, ok := h.Find("分隔条")
 	if !ok {
 		t.Fatal("missing divider")
 	}
@@ -169,7 +169,7 @@ func TestSplitLayoutDragRollbackOnEscapeSwapAndUnmount(t *testing.T) {
 
 	// Source swap mid-drag restores wA and leaves wB untouched with 0 commits.
 	h.Advance(time.Second)
-	r, _ = h.Find("Divider")
+	r, _ = h.Find("分隔条")
 	h.Press(ui.Point{X: r.X, Y: 150}, 0)
 	h.MoveTo(ui.Point{X: r.X - 30, Y: 150})
 	h.Frame()
@@ -187,7 +187,7 @@ func TestSplitLayoutDragRollbackOnEscapeSwapAndUnmount(t *testing.T) {
 
 	// Unmount mid-drag restores wB with 0 commits.
 	h.Advance(time.Second)
-	r, _ = h.Find("Divider")
+	r, _ = h.Find("分隔条")
 	h.Press(ui.Point{X: r.X, Y: 150}, 0)
 	h.MoveTo(ui.Point{X: r.X - 25, Y: 150})
 	h.Frame()

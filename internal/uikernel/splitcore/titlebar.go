@@ -53,6 +53,7 @@ type TitleBarInput struct {
 	RailWidth         float32
 	SystemLeftInset   float32
 	SystemRightInset  float32
+	SystemBottom      float32
 	HasLeading        bool
 	HasWindowControls bool
 }
@@ -96,6 +97,7 @@ func PlanTitleBar(in TitleBarInput) TitleBarPlan {
 
 	var macLeft, macRight float32
 	if chrome == ChromeMac {
+		height = max(height, kernelbase.ClampNonNeg32(in.SystemBottom))
 		macLeft = kernelbase.ClampNonNeg32(in.SystemLeftInset)
 		macRight = kernelbase.ClampNonNeg32(in.SystemRightInset)
 	}
@@ -115,10 +117,10 @@ func PlanTitleBar(in TitleBarInput) TitleBarPlan {
 }
 
 // WindowCaptionWidth returns the sanitized desktop window caption button width
-// in DIPs, defaulting non-positive or non-finite values to 46 DIP.
+// in DIPs, defaulting invalid or overflowing three-button widths to 46 DIP.
 func WindowCaptionWidth(proposed float32) float32 {
 	w := kernelbase.ClampNonNeg32(proposed)
-	if w == 0 {
+	if w == 0 || kernelbase.ClampNonNeg32(3*w) == 0 {
 		return defaultWindowCaptionWidth
 	}
 	return w
