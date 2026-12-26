@@ -488,3 +488,109 @@ func TestTableLayoutInPlaceWidthsAndOrderNotify(t *testing.T) {
 		t.Fatalf("native resize writeback after in-place edits = %v, want 220", w)
 	}
 }
+
+func TestTableNilLayoutNativeReorderAndChainedColumns(t *testing.T) {
+	t.Run("single-move-crosses-one-neighbor", func(t *testing.T) {
+		cols := []ui.TableColumn{{Title: "A", Width: 100}, {Title: "B", Width: 100}, {Title: "C", Width: 100}}
+		h := testkit.New(t, func() {
+			table.Table([]int{0}, strconv.Itoa, cols, func(int, int) {}, table.Options{}).
+				Style(s.Size(s.Fill))
+		}, testkit.WithSize(380, 160), testkit.WithReduceMotion(true))
+
+		center := func(name string) ui.Point { return h.MustAccessByRole(ui.RoleColumnHeader, name).Bounds.Center() }
+		a0, c0 := center("A"), center("C")
+		h.Press(a0, 0)
+		h.MoveTo(c0)
+		h.Release(c0)
+		// Native single-sample Move crosses at most one neighbor: [B, A, C].
+		ax, bx, cx := center("A").X, center("B").X, center("C").X
+		if !(bx < ax && ax < cx) {
+			t.Fatalf("nil-Layout single Move did not preserve native single-neighbor reorder: B=%v A=%v C=%v", bx, ax, cx)
+		}
+	})
+
+	t.Run("chained-columns-no-double-binding", func(t *testing.T) {
+		cols := []ui.TableColumn{{ID: "A", Title: "A", Width: 100}, {ID: "B", Title: "B", Width: 100}, {ID: "C", Title: "C", Width: 100}}
+		ext := ui.NewSignalFunc(ui.TableLayout{Order: []string{"C", "B", "A"}}, ui.TableLayout.Equal)
+		h := testkit.New(t, func() {
+			table.Table([]int{0}, strconv.Itoa, cols, func(int, int) {}, table.Options{}).
+				Columns(ext).
+				Style(s.Size(s.Fill))
+		}, testkit.WithSize(380, 160), testkit.WithReduceMotion(true))
+
+		center := func(name string) ui.Point { return h.MustAccessByRole(ui.RoleColumnHeader, name).Bounds.Center() }
+		if !(center("C").X < center("B").X && center("B").X < center("A").X) {
+			t.Fatalf("chained Columns initial order ignored: C=%v B=%v A=%v", center("C").X, center("B").X, center("A").X)
+		}
+		// Dragging C across B and releasing updates ext cleanly without private interference.
+		h.Drag(center("C"), center("B"))
+		if got := ext.Peek().Order; !slices.Equal(got, []string{"B", "C", "A"}) {
+			t.Fatalf("chained Columns drag result = %v, want [B C A]", got)
+		}
+	})
+}
+
+func TestTableHeaderDragCancelCustomOnPressAndDisabled(t *testing.T) {
+	t.Run("custom-header-onpress-cancel-and-return", func(t *testing.T) {
+		cols := []ui.TableColumn{{Title: "A", Width: 100}, {Title: "B", Width: 100}, {Title: "C", Width: 100}}
+		layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+		customPresses := 0
+		h := testkit.New(t, func() {
+			table.Table([]int{0}, strconv.Itoa, cols, func(int, int) {}, table.Options{
+				Layout: layout,
+				HeaderCell: func(el ui.Element, _ int) {
+					el.OnPress(func(bool) { customPresses++ })
+				},
+			}).Style(s.Size(s.Fill))
+		}, testkit.WithSize(380, 160), testkit.WithReduceMotion(true))
+
+		center := func(name string) ui.Point { return h.MustAccessByRole(ui.RoleColumnHeader, name).Bounds.Center() }
+		a0, b0, c0 := center("A").X, center("B").X, center("C").X
+		start := center("A")
+		h.Press(start, 0)
+		h.MoveTo(center("C"))
+		h.CancelPress()
+		if len(layout.Peek().Order) != 0 || center("A").X != a0 || center("B").X != b0 || center("C").X != c0 {
+			t.Fatalf("custom OnPress cancel mutated order: layout=%v pos=(%v,%v,%v)",
+				layout.Peek().Order, center("A").X, center("B").X, center("C").X)
+		}
+		if customPresses == 0 {
+			t.Fatal("custom HeaderCell OnPress handler was not preserved")
+		}
+
+		h.Press(start, 0)
+		h.MoveTo(center("C"))
+		h.Release(start)
+		if len(layout.Peek().Order) != 0 || center("A").X != a0 || center("B").X != b0 || center("C").X != c0 {
+			t.Fatalf("custom OnPress return-to-origin mutated order: layout=%v pos=(%v,%v,%v)",
+				layout.Peek().Order, center("A").X, center("B").X, center("C").X)
+		}
+	})
+
+	t.Run("disabled-mid-drag-release", func(t *testing.T) {
+		cols := []ui.TableColumn{{Title: "A", Width: 100}, {Title: "B", Width: 100}, {Title: "C", Width: 100}}
+		layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+		disabled := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			table.Table([]int{0}, strconv.Itoa, cols, func(int, int) {}, table.Options{
+				Layout: layout,
+			}).Disabled(disabled).Style(s.Size(s.Fill))
+		}, testkit.WithSize(380, 160), testkit.WithReduceMotion(true))
+
+		center := func(name string) ui.Point { return h.MustAccessByRole(ui.RoleColumnHeader, name).Bounds.Center() }
+		a0, b0, c0 := center("A").X, center("B").X, center("C").X
+		end := center("C")
+		h.Press(center("A"), 0)
+		h.MoveTo(end)
+		disabled.Set(true)
+		h.Frame()
+		h.Release(end)
+		if len(layout.Peek().Order) != 0 {
+			t.Fatalf("disabled mid-drag release mutated host order: %v", layout.Peek().Order)
+		}
+		if center("A").X != a0 || center("B").X != b0 || center("C").X != c0 {
+			t.Fatalf("disabled mid-drag release left reordered headers: A=%v B=%v C=%v (want %v %v %v)",
+				center("A").X, center("B").X, center("C").X, a0, b0, c0)
+		}
+	})
+}

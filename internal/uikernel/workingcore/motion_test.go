@@ -44,6 +44,28 @@ func TestWorkingAfterglowIsFiniteAndRespectsMotionDenial(t *testing.T) {
 	}
 }
 
+func TestWorkingAfterglowIsMonotonicOnBackwardClock(t *testing.T) {
+	now := time.Unix(1, 0)
+	var fade workingcore.WorkingAfterglow
+	fade.Step(now, true, true)
+	fade.Step(now, false, true)
+	half := fade.Step(now.Add(150*time.Millisecond), false, true)
+	if half <= 0 || half >= 1 {
+		t.Fatalf("mid-fade glow = %v, want in (0, 1)", half)
+	}
+	rebound := fade.Step(now.Add(60*time.Millisecond), false, true)
+	if rebound > half {
+		t.Fatalf("backward timestamp rebounded glow from %v to %v", half, rebound)
+	}
+	// Reactivating clears prior decay and starts fresh on the next stop.
+	if got := fade.Step(now.Add(200*time.Millisecond), true, true); got != 1 {
+		t.Fatalf("reactivated glow = %v, want 1", got)
+	}
+	if got := fade.Step(now.Add(200*time.Millisecond), false, true); got != 1 {
+		t.Fatalf("fresh stop glow = %v, want 1", got)
+	}
+}
+
 func TestParticleStopFreezesPoseWhileItsLightFades(t *testing.T) {
 	now := time.Unix(1, 0)
 	var motion workingcore.ParticleOrbMotion

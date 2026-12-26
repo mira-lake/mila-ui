@@ -29,7 +29,9 @@ func (t *Tree) OrderDirty(sortOrder SortOrder) bool {
 }
 
 // ChildrenOrder returns the published ordered child keys (including any load
-// notice) for key, or nil for notices and leaves.
+// notice) for key, or nil for notices and leaves. The returned slice is
+// borrowed and read-only; do not mutate or retain it across subsequent
+// PrepareOrder calls.
 func (t *Tree) ChildrenOrder(key Key) []Key {
 	if t == nil {
 		return nil
@@ -104,6 +106,46 @@ func sortSiblingKeys(
 	return keys, !allowCompare || !stale()
 }
 
+type incOrderResult struct {
+	singleID        string
+	singleKeys      []Key
+	singlePresent   bool
+	multi           map[string][]Key
+	hasRoot         bool
+	rootKeys        []Key
+	ancestorResults map[string][]Key
+	directResort    map[string]struct{}
+	activeSort      SortOrder
+	rev             uint64
+}
+
+func (t *Tree) isDirectDirty(pid string) bool {
+	if len(t.dirtyParents) > 0 {
+		_, ok := t.dirtyParents[pid]
+		return ok
+	}
+	return pid == t.dirtyParent
+}
+
+func (t *Tree) publishOrderParent(pid string, keys []Key, present, indexPos bool) bool {
+	prev, hadPrev := t.order[pid]
+	if !present {
+		if hadPrev {
+			delete(t.order, pid)
+			return true
+		}
+		return false
+	}
+	parentChanged := !hadPrev || !keysEqual(prev, keys)
+	if parentChanged {
+		t.order[strings.Clone(pid)] = keys
+	}
+	if indexPos || !hadPrev {
+		t.indexSiblingPositions(keys)
+	}
+	return parentChanged
+}
+
 // PrepareOrder computes sibling ordering for sortOrder and publishes it onto t.
 // It returns true when the published root or child key sequences differ from
 // the previous order (incrementing Generation). When currentSort is non-nil,
@@ -173,28 +215,16 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 		return true, rootOrder, childOrder, activeSort, rev
 	}
 
-	type incResult struct {
-		singleID        string
-		singleKeys      []Key
-		singlePresent   bool
-		multi           map[string][]Key
-		hasRoot         bool
-		rootKeys        []Key
-		ancestorResults map[string][]Key
-		activeSort      SortOrder
-		rev             uint64
-	}
-
-	buildIncremental := func(allowCompare bool) (ok bool, attempted bool, res incResult) {
+	buildIncremental := func(allowCompare bool) (ok bool, attempted bool, res incOrderResult) {
 		rev := t.revision
 		activeSort := readSort()
 		if t.order == nil || t.orderAllDirty || t.sorted != activeSort {
-			return false, false, incResult{}
+			return false, false, incOrderResult{}
 		}
 		attempted = true
 		useCompare := allowCompare && compare != nil && activeSort.Column != "" && !t.closed
 		if !useCompare && t.dirtyNoticeContentOnly && t.dirtyParent == "" && len(t.dirtyParents) == 0 {
-			return true, true, incResult{activeSort: activeSort, rev: rev}
+			return true, true, incOrderResult{activeSort: activeSort, rev: rev}
 		}
 		stale := func() bool {
 			return t.revision != rev || readSort() != activeSort || t.closed
@@ -240,47 +270,13 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 		res.activeSort = activeSort
 		res.rev = rev
 
-		if len(t.dirtyParents) == 0 {
-			if t.dirtyParent != "" {
-				keys, present, valid := buildForParent(t.dirtyParent, true)
-				if !valid || (allowCompare && stale()) {
-					return false, true, incResult{}
-				}
-				res.singleID = t.dirtyParent
-				res.singleKeys = keys
-				res.singlePresent = present
-			}
-		} else {
-			res.multi = make(map[string][]Key, len(t.dirtyParents))
-			for pid := range t.dirtyParents {
-				if allowCompare && stale() {
-					return false, true, incResult{}
-				}
-				keys, present, valid := buildForParent(pid, true)
-				if !valid {
-					return false, true, incResult{}
-				}
-				if present {
-					res.multi[pid] = keys
-				} else {
-					res.multi[pid] = nil
-				}
-			}
-		}
-
-		// When a custom comparator is active, re-sort only the sibling lists
-		// along the ancestor chains of affected nodes (including roots) rather
-		// than unrelated subtrees.
+		// Discover dirty ancestors before sorting direct-dirty parents. Walking
+		// stops at direct-dirty or already-visited ancestors (O(N) in deep
+		// chains) and flags direct-dirty parents whose descendants changed so
+		// they re-sort rather than reusing old sibling order.
+		var recheckRoot bool
+		var ancestorDirs map[string]struct{}
 		if useCompare {
-			isDirectDirty := func(pid string) bool {
-				if len(t.dirtyParents) > 0 {
-					_, ok := t.dirtyParents[pid]
-					return ok
-				}
-				return pid == t.dirtyParent
-			}
-			recheckRoot := false
-			var ancestorDirs map[string]struct{}
 			addAncestors := func(id string) {
 				n := t.nodes[id]
 				if n == nil {
@@ -291,15 +287,20 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 						recheckRoot = true
 						return
 					}
-					if !isDirectDirty(p) {
-						if ancestorDirs == nil {
-							ancestorDirs = make(map[string]struct{}, 4)
+					if t.isDirectDirty(p) {
+						if res.directResort == nil {
+							res.directResort = make(map[string]struct{}, 4)
 						}
-						if _, seen := ancestorDirs[p]; seen {
-							return
-						}
-						ancestorDirs[p] = struct{}{}
+						res.directResort[p] = struct{}{}
+						return
 					}
+					if ancestorDirs == nil {
+						ancestorDirs = make(map[string]struct{}, 4)
+					}
+					if _, seen := ancestorDirs[p]; seen {
+						return
+					}
+					ancestorDirs[p] = struct{}{}
 					pn := t.nodes[p]
 					if pn == nil {
 						return
@@ -321,11 +322,43 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 			} else if t.dirtyNoticeTarget != "" {
 				addAncestors(t.dirtyNoticeTarget)
 			}
+		}
 
+		if len(t.dirtyParents) == 0 {
+			if t.dirtyParent != "" {
+				_, resorted := res.directResort[t.dirtyParent]
+				keys, present, valid := buildForParent(t.dirtyParent, !resorted)
+				if !valid || (allowCompare && stale()) {
+					return false, true, incOrderResult{}
+				}
+				res.singleID = t.dirtyParent
+				res.singleKeys = keys
+				res.singlePresent = present
+			}
+		} else {
+			res.multi = make(map[string][]Key, len(t.dirtyParents))
+			for pid := range t.dirtyParents {
+				if allowCompare && stale() {
+					return false, true, incOrderResult{}
+				}
+				_, resorted := res.directResort[pid]
+				keys, present, valid := buildForParent(pid, !resorted)
+				if !valid {
+					return false, true, incOrderResult{}
+				}
+				if present {
+					res.multi[pid] = keys
+				} else {
+					res.multi[pid] = nil
+				}
+			}
+		}
+
+		if useCompare {
 			if recheckRoot {
 				rootKeys, valid := sortSiblingKeys(t.roots, activeSort, allowCompare, true, compare, stale)
 				if !valid {
-					return false, true, incResult{}
+					return false, true, incOrderResult{}
 				}
 				res.hasRoot = true
 				res.rootKeys = rootKeys
@@ -334,11 +367,11 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 				res.ancestorResults = make(map[string][]Key, len(ancestorDirs))
 				for anc := range ancestorDirs {
 					if allowCompare && stale() {
-						return false, true, incResult{}
+						return false, true, incOrderResult{}
 					}
 					keys, present, valid := buildForParent(anc, false)
 					if !valid {
-						return false, true, incResult{}
+						return false, true, incOrderResult{}
 					}
 					if present {
 						res.ancestorResults[anc] = keys
@@ -350,12 +383,12 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 		}
 
 		if allowCompare && stale() {
-			return false, true, incResult{}
+			return false, true, incOrderResult{}
 		}
 		return true, true, res
 	}
 
-	publishIncremental := func(res incResult) bool {
+	publishIncremental := func(res incOrderResult) bool {
 		changed := false
 		ancestorChanged := false
 		noticeOnly := t.dirtyNoticeOnly
@@ -366,45 +399,29 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 			ancestorChanged = true
 		}
 		for anc, keys := range res.ancestorResults {
-			prev, hadPrev := t.order[anc]
-			if keys == nil {
-				if hadPrev {
-					delete(t.order, anc)
-					changed = true
-					ancestorChanged = true
-				}
-				continue
-			}
-			if !hadPrev || !keysEqual(prev, keys) {
-				t.order[strings.Clone(anc)] = keys
-				t.indexSiblingPositions(keys)
+			if t.publishOrderParent(anc, keys, keys != nil, true) {
 				changed = true
 				ancestorChanged = true
 			}
 		}
-		apply := func(pid string, keys []Key, present bool) {
-			prev, hadPrev := t.order[pid]
-			if !present {
-				if hadPrev {
-					delete(t.order, pid)
-					changed = true
-				}
-				return
-			}
-			if !hadPrev || !keysEqual(prev, keys) {
-				changed = true
-				t.order[strings.Clone(pid)] = keys
-			}
-			if !noticeOnly || !hadPrev {
-				t.indexSiblingPositions(keys)
-			}
-		}
 		if res.multi != nil {
 			for pid, keys := range res.multi {
-				apply(pid, keys, keys != nil)
+				_, resorted := res.directResort[pid]
+				if t.publishOrderParent(pid, keys, keys != nil, !noticeOnly || resorted) {
+					changed = true
+					if resorted {
+						ancestorChanged = true
+					}
+				}
 			}
 		} else if res.singleID != "" {
-			apply(res.singleID, res.singleKeys, res.singlePresent)
+			_, resorted := res.directResort[res.singleID]
+			if t.publishOrderParent(res.singleID, res.singleKeys, res.singlePresent, !noticeOnly || resorted) {
+				changed = true
+				if resorted {
+					ancestorChanged = true
+				}
+			}
 		}
 		if changed {
 			t.generation = max(1, t.Generation()+1)
@@ -512,25 +529,6 @@ func (t *Tree) VisibleIndex(target Key, open Set) int {
 		return index
 	}
 	return -1
-}
-
-// appendVisibleKeys appends the flattened visible preorder keys into dst.
-func (t *Tree) appendVisibleKeys(dst []Key, open Set) []Key {
-	if t == nil || len(t.rootOrder) == 0 {
-		return dst[:0]
-	}
-	out := dst
-	var walk func([]Key)
-	walk = func(keys []Key) {
-		for _, key := range keys {
-			out = append(out, key)
-			if open != nil && open.Has(key) {
-				walk(t.order.children(key))
-			}
-		}
-	}
-	walk(t.rootOrder)
-	return out
 }
 
 // PruneOpen copies surviving branch disclosures from oldOpen into nextOpen,

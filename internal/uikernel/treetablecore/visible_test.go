@@ -345,23 +345,33 @@ func TestLoadingToFailedSkipsOrderWorkWhenUnsorted(t *testing.T) {
 	assertProjectionMatchesBruteForce(t, tr, &open, &vp, "after-notice-content-cycle")
 }
 
+func referenceTriState(hasChecked, hasUnchecked bool) CheckState {
+	switch {
+	case !hasChecked:
+		return CheckOff
+	case !hasUnchecked:
+		return CheckOn
+	default:
+		return CheckMixed
+	}
+}
+
 // referenceCheckOracle computes check states, counts, and ordered ID slices
 // independently by traversing the raw tree structure from scratch.
 func referenceCheckOracle(tr *Tree) (states map[string]CheckState, all CheckState, leaves []string, pending []string) {
 	states = make(map[string]CheckState, len(tr.nodes))
-	totalEligible := 0
-	var walk func(id string) (eligible, checked int)
-	walk = func(id string) (int, int) {
+	var rootChecked, rootUnchecked bool
+	var walk func(id string) (hasChecked, hasUnchecked bool)
+	walk = func(id string) (bool, bool) {
 		n := tr.nodes[id]
 		if n == nil {
-			return 0, 0
+			return false, false
 		}
 		if len(n.Children) == 0 {
 			if n.Disabled {
 				states[id] = n.Check
-				return 0, 0
+				return false, false
 			}
-			totalEligible++
 			states[id] = n.Check
 			if n.Check == CheckOn {
 				if n.UnknownChildren {
@@ -369,27 +379,29 @@ func referenceCheckOracle(tr *Tree) (states map[string]CheckState, all CheckStat
 				} else {
 					leaves = append(leaves, id)
 				}
-				return 1, 1
+				return true, false
 			}
-			return 1, 0
+			return false, true
 		}
-		var e, c int
+		var hc, hu bool
 		for _, kid := range n.Children {
-			ke, kc := walk(kid)
-			e += ke
-			c += kc
+			khc, khu := walk(kid)
+			hc = hc || khc
+			hu = hu || khu
 		}
 		if n.Disabled {
 			states[id] = CheckOff
-			return 0, 0
+			return false, false
 		}
-		states[id] = AggregateCheck(c, e)
-		return e, c
+		states[id] = referenceTriState(hc, hu)
+		return hc, hu
 	}
 	for _, r := range tr.roots {
-		walk(r)
+		rhc, rhu := walk(r)
+		rootChecked = rootChecked || rhc
+		rootUnchecked = rootUnchecked || rhu
 	}
-	all = AggregateCheck(len(leaves)+len(pending), totalEligible)
+	all = referenceTriState(rootChecked, rootUnchecked)
 	return states, all, leaves, pending
 }
 
@@ -515,6 +527,144 @@ func TestVisibleProjectionApplyBranchOutOfBoundsRebuildsSafely(t *testing.T) {
 		t.Fatalf("after defensive rebuild = %v, want %v", keys, want)
 	}
 	assertProjectionMatchesBruteForce(t, tr, &open, &vp, "defensive-rebuild")
+}
+
+func TestVisibleProjectionMultiBranchApplyPreservesPreviousSlice(t *testing.T) {
+	tr, err := newTree([]row{
+		{ID: "A", Label: "A", Children: []row{{ID: "a", Label: "a"}}},
+		{ID: "B", Label: "B", Children: []row{{ID: "b", Label: "b"}}},
+		{ID: "C", Label: "C", Children: []row{{ID: "c", Label: "c"}}},
+		{ID: "D", Label: "D", Children: []row{{ID: "d", Label: "d"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr.PrepareOrder(SortOrder{}, nil, nil)
+	var open KeySet
+	for _, id := range []string{"A", "B", "C", "D"} {
+		open.Add(RowKey(id))
+	}
+
+	var vp VisibleProjection
+	prev := vp.Rebuild(tr, &open)
+	wantPrev := []Key{"row:A", "row:a", "row:B", "row:b", "row:C", "row:c", "row:D", "row:d"}
+	if !slices.Equal(prev, wantPrev) {
+		t.Fatalf("initial Rebuild = %v, want %v", prev, wantPrev)
+	}
+
+	// Collapse four branches via consecutive ApplyBranch calls in one batch:
+	// the previously published slice must remain untouched throughout.
+	open.Clear()
+	var next []Key
+	for _, id := range []string{"A", "B", "C", "D"} {
+		next, _ = vp.ApplyBranch(tr, &open, id)
+	}
+	if !slices.Equal(prev, wantPrev) {
+		t.Fatalf("batch ApplyBranch clobbered previously published slice after Rebuild: got %v, want %v", prev, wantPrev)
+	}
+	wantNext := []Key{"row:A", "row:B", "row:C", "row:D"}
+	if !slices.Equal(next, wantNext) {
+		t.Fatalf("batch ApplyBranch result = %v, want %v", next, wantNext)
+	}
+	assertProjectionMatchesBruteForce(t, tr, &open, &vp, "multi-branch-collapse")
+
+	// Next publish cycle: pin via Keys() (as callers do before batch loops) and
+	// expand multiple branches back-to-back; the previous snapshot stays intact.
+	prev2 := vp.Keys()
+	for _, id := range []string{"A", "B", "C"} {
+		open.Add(RowKey(id))
+	}
+	for _, id := range []string{"A", "B", "C"} {
+		next, _ = vp.ApplyBranch(tr, &open, id)
+	}
+	if !slices.Equal(prev2, wantNext) {
+		t.Fatalf("batch ApplyBranch clobbered previously published slice after Keys: got %v, want %v", prev2, wantNext)
+	}
+	wantNext2 := []Key{"row:A", "row:a", "row:B", "row:b", "row:C", "row:c", "row:D"}
+	if !slices.Equal(next, wantNext2) {
+		t.Fatalf("batch ApplyBranch expand result = %v, want %v", next, wantNext2)
+	}
+	assertProjectionMatchesBruteForce(t, tr, &open, &vp, "multi-branch-expand")
+
+	// Changed -> unchanged -> changed in one batch: collapsing A hides nested
+	// open child a, so ApplyBranch(a) is a no-op and must not advance the pin
+	// before ApplyBranch(B) writes its next buffer.
+	nested, err := newTree([]row{
+		{ID: "A", Label: "A", Children: []row{
+			{ID: "a", Label: "a", Children: []row{{ID: "a1", Label: "a1"}}},
+		}},
+		{ID: "B", Label: "B", Children: []row{{ID: "b1", Label: "b1"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nested.PrepareOrder(SortOrder{}, nil, nil)
+	var nestedOpen KeySet
+	nestedOpen.Add(RowKey("A"))
+	nestedOpen.Add(RowKey("a"))
+	nestedOpen.Add(RowKey("B"))
+
+	var nvp VisibleProjection
+	prevNested := nvp.Rebuild(nested, &nestedOpen)
+	wantPrevNested := []Key{"row:A", "row:a", "row:a1", "row:B", "row:b1"}
+	if !slices.Equal(prevNested, wantPrevNested) {
+		t.Fatalf("nested Rebuild = %v, want %v", prevNested, wantPrevNested)
+	}
+	nestedOpen.Clear()
+	if _, ch := nvp.ApplyBranch(nested, &nestedOpen, "A"); !ch {
+		t.Fatal("ApplyBranch(A) should report changed=true")
+	}
+	if _, ch := nvp.ApplyBranch(nested, &nestedOpen, "a"); ch {
+		t.Fatal("ApplyBranch(a) hidden under collapsed A should report changed=false")
+	}
+	gotNested, ch := nvp.ApplyBranch(nested, &nestedOpen, "B")
+	if !ch {
+		t.Fatal("ApplyBranch(B) should report changed=true")
+	}
+	if !slices.Equal(prevNested, wantPrevNested) {
+		t.Fatalf("changed->unchanged->changed batch clobbered previous slice: got %v, want %v", prevNested, wantPrevNested)
+	}
+	wantNested := []Key{"row:A", "row:B"}
+	if !slices.Equal(gotNested, wantNested) {
+		t.Fatalf("changed->unchanged->changed result = %v, want %v", gotNested, wantNested)
+	}
+	assertProjectionMatchesBruteForce(t, nested, &nestedOpen, &nvp, "changed-unchanged-changed")
+
+	// Also verify internal fallback rebuild inside ApplyBranch and copying
+	// StampKeys preserve the previously pinned slice.
+	prevFallback := nvp.Keys()
+	wantPrevFallback := slices.Clone(prevFallback)
+	nestedOpen.Add(RowKey("A"))
+	if _, ch := nvp.ApplyBranch(nested, &nestedOpen, "A"); !ch {
+		t.Fatal("ApplyBranch(A) expand should change")
+	}
+	// Trigger defensive internal rebuild via empty branch ID; prevFallback must stay intact.
+	if _, ch := nvp.ApplyBranch(nested, &nestedOpen, ""); !ch {
+		t.Fatal("ApplyBranch(\"\") should trigger fallback rebuild")
+	}
+	if !slices.Equal(prevFallback, wantPrevFallback) {
+		t.Fatalf("internal fallback rebuild clobbered pinned slice: got %v, want %v", prevFallback, wantPrevFallback)
+	}
+	// StampKeys with needsCopy=true after ApplyBranch must preserve prevFallback too.
+	if _, stamped := nvp.StampKeys(nested, "v1\x00", func(yield func(Key) bool) { yield(RowKey("A")) }, true); !stamped {
+		t.Fatal("StampKeys should stamp row:A")
+	}
+	if !slices.Equal(prevFallback, wantPrevFallback) {
+		t.Fatalf("StampKeys copy clobbered pinned slice: got %v, want %v", prevFallback, wantPrevFallback)
+	}
+
+	// Also verify zero-eligible tri-state oracle parity (all rows disabled).
+	disabledTree, err := newTree([]row{
+		{ID: "d", Disabled: true, Children: []row{{ID: "d1", Disabled: true}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantStates, wantAll, wantLeaves, wantPending := referenceCheckOracle(disabledTree)
+	if disabledTree.AllCheckState() != wantAll || wantAll != CheckOff ||
+		disabledTree.CheckState("d") != wantStates["d"] || len(wantLeaves) != 0 || len(wantPending) != 0 {
+		t.Fatalf("zero-eligible check mismatch: all=%v state=%v", disabledTree.AllCheckState(), disabledTree.CheckState("d"))
+	}
 }
 
 func TestIncrementalDifferentialRandomized(t *testing.T) {

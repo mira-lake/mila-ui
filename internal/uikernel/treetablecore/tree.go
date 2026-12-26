@@ -692,5 +692,15 @@ func (t *Tree) Close() {
 		return
 	}
 	t.closed = true
+	if t.checkIDsDirty {
+		if len(t.leafIDs) > 0 {
+			clear(t.leafIDs)
+		}
+		t.leafIDs = nil
+		if len(t.pendingIDs) > 0 {
+			clear(t.pendingIDs)
+		}
+		t.pendingIDs = nil
+	}
 	t.trimCheckIDs()
 }
