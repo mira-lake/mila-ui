@@ -12,6 +12,7 @@ Immediate-effect boolean switches (`toggle.Switch`) and labeled setting rows (`t
 - Use `settings.AutoSaveSwitch` (in `ui/settings`) with `*settings.PreferenceField[bool]` when toggling triggers async persistence with saving/confirmed/failed/unknown receipt tracking.
 - Do not use `ui/toggle` for choices submitted later inside a form (`ui/checkbox`), multi-item inline formatting strips (`button.ToggleGroup`), or mutually exclusive options (`ui/segmented`).
 - Do not invert the bound signal a second time inside `OnChange` or `OnClick`; native `SwitchBase` mutates a writable `*ui.Signal[bool]` before notifying `OnChange`.
+- `OnClick` on `Switch` or `SwitchRow` takes the element's single click slot and replaces the built-in pointer and keyboard activation; observe changes with `OnChange`.
 
 ## Entry Points & Forms
 
