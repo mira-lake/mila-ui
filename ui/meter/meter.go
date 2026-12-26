@@ -76,11 +76,8 @@ func readFloatOrZero(fn func() float64) float64 {
 	return fn()
 }
 
-func readUsageSegments(fn func() []UsageSegment) []UsageSegment {
-	if fn == nil {
-		return nil
-	}
-	return slices.Clone(fn())
+func sameUsageSegment(a, b UsageSegment) bool {
+	return a.ID == b.ID && a.Label == b.Label && a.Color == b.Color && metertrack.SameFloat64(a.Value, b.Value)
 }
 
 // UsageMeter shows the actual used/limit pair with optional colored categories.
@@ -106,90 +103,109 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 	avail := metertrack.ObserveAvailability(root)
 	ic := metertrack.NewInspectionController()
 
-	type usagePlanSnap struct {
-		plan     metercore.UsageMeterPlan
-		colors   []s.Color
-		status   string
-		tone     s.Color
-		segments []UsageSegment
-	}
-	planMemo := readers.MemoFunc(func() *usagePlanSnap {
-		tok := tokens.Get()
-		loc := i18n.ResolveLocaleIn(c)
-		segs := readUsageSegments(o.Segments)
-		segIn := make([]metercore.UsageSegmentInput, len(segs))
-		for i, seg := range segs {
-			segIn[i] = metercore.UsageSegmentInput{ID: seg.ID, Label: seg.Label, Value: seg.Value}
+	var segments []UsageSegment
+	var seen map[string]struct{}
+	var inputs []metercore.UsageSegmentInput
+	segmentVersion := readers.VersionMemo(func() bool {
+		if o.Segments == nil {
+			return false
 		}
-		seen := make(map[string]struct{}, len(segs))
-		plan := metercore.PlanUsageMeter(
-			nil, seen, readUsed(), readLimit(), readFloatOrZero(o.WarnAt), prop.ReadBool(o.Unknown),
-			segIn, i18n.TextFor(loc, "usageUsed", nil), i18n.TextFor(loc, "usageFree", nil),
-		)
-		if !plan.Classification.Valid {
-			return &usagePlanSnap{plan: plan, segments: segs}
+		next := o.Segments()
+		if slices.EqualFunc(segments, next, sameUsageSegment) {
+			return false
 		}
-		cls := plan.Classification
-		unit := prop.ReadText(o.Unit)
-		statusStr := i18n.TextFor(loc, "usageRemaining", map[string]any{"amount": metercore.FormatUsageQuantity(cls.Remaining, unit)})
-		tone := tok.Text.Tertiary
-		switch cls.Severity {
-		case metercore.UsageOver:
-			statusStr = i18n.TextFor(loc, "usageOver", map[string]any{"amount": metercore.FormatUsageQuantity(cls.Overage, unit)})
-			tone = tok.Status.Danger.Text
-		case metercore.UsageNear:
-			statusStr = i18n.TextFor(loc, "usageNear", nil)
-			tone = tok.Status.Warning.Text
+		segments = slices.Clone(next)
+		if cap(inputs) < len(segments) || cap(inputs) > 2*len(segments) {
+			inputs = make([]metercore.UsageSegmentInput, len(segments))
+			seen = make(map[string]struct{}, len(segments))
+		} else {
+			clear(inputs)
+			inputs = inputs[:len(segments)]
 		}
-		cols := resolveUsageTrackColors(nil, *tok, segs, plan.Items)
-		return &usagePlanSnap{
-			plan:     plan,
-			colors:   cols,
-			status:   statusStr,
-			tone:     tone,
-			segments: segs,
+		for i, seg := range segments {
+			inputs[i] = metercore.UsageSegmentInput{ID: seg.ID, Label: seg.Label, Value: seg.Value}
 		}
-	}, func(a, b *usagePlanSnap) bool {
-		if a == nil || b == nil {
-			return a == b
-		}
-		return a.status == b.status &&
-			a.tone == b.tone &&
-			a.plan.Validation == b.plan.Validation &&
-			a.plan.Classification.Valid == b.plan.Classification.Valid &&
-			a.plan.Classification.Severity == b.plan.Classification.Severity &&
-			metertrack.SameFloat64(a.plan.Classification.Ratio, b.plan.Classification.Ratio) &&
-			metertrack.SameFloat64(a.plan.Classification.WarnAt, b.plan.Classification.WarnAt) &&
-			metertrack.SameFloat64(a.plan.Classification.Remaining, b.plan.Classification.Remaining) &&
-			metertrack.SameFloat64(a.plan.Classification.Overage, b.plan.Classification.Overage) &&
-			metertrack.SameFloat64(a.plan.Denominator, b.plan.Denominator) &&
-			slices.Equal(a.colors, b.colors) &&
-			slices.EqualFunc(a.plan.Items, b.plan.Items, metertrack.SameTrackItem) &&
-			slices.EqualFunc(a.segments, b.segments, func(x, y UsageSegment) bool {
-				return x.ID == y.ID && x.Label == y.Label && x.Color == y.Color && metertrack.SameFloat64(x.Value, y.Value)
-			})
+		return true
 	})
-
-	activeIdxMemo := ic.Follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, avail.Disabled)
-
+	var colors []s.Color
+	planMemo := readers.MemoFunc(func() *metercore.UsageMeterPlan {
+		segmentVersion.Get()
+		// Thresholds and localized labels do not affect geometry.
+		plan := metercore.PlanUsageMeter(nil, seen, readUsed(), readLimit(), 0, prop.ReadBool(o.Unknown), inputs, "", "")
+		if o.Compact {
+			// With no legend, a zero-width segment has no inspection target.
+			visible := plan.Items[:0]
+			for _, item := range plan.Items {
+				if metercore.Percent(item.Value, plan.Denominator) > 0 {
+					visible = append(visible, item)
+				}
+			}
+			clear(plan.Items[len(visible):])
+			plan.Items = visible
+		}
+		colors = make([]s.Color, len(plan.Items))
+		for i, item := range plan.Items {
+			if item.Key.Kind == metercore.ItemCategory {
+				colors[i] = segments[item.SourceIndex].Color
+			}
+		}
+		return &plan
+	}, nil)
+	activeIdxMemo := ic.Follow(&alive, func() []metercore.TrackItem { return planMemo.Get().Items }, avail.Disabled)
+	severity := ui.NewMemo(func() int {
+		return int(metercore.ClassifyUsage(readUsed(), readLimit(), readFloatOrZero(o.WarnAt), prop.ReadBool(o.Unknown)).Severity)
+	})
+	status := ui.NewMemo(func() string {
+		cls := planMemo.Get().Classification
+		loc := i18n.ResolveLocaleIn(c)
+		switch metercore.UsageSeverity(severity.Get()) {
+		case metercore.UsageNear:
+			return i18n.TextFor(loc, "usageNear", nil)
+		case metercore.UsageOver:
+			return i18n.TextFor(loc, "usageOver", map[string]any{"amount": metercore.FormatUsageQuantity(cls.Overage, prop.ReadText(o.Unit))})
+		}
+		return i18n.TextFor(loc, "usageRemaining", map[string]any{"amount": metercore.FormatUsageQuantity(cls.Remaining, prop.ReadText(o.Unit))})
+	})
+	tone := func() s.Color {
+		tok := tokens.Get()
+		switch metercore.UsageSeverity(severity.Get()) {
+		case metercore.UsageNear:
+			return tok.Status.Warning.Text
+		case metercore.UsageOver:
+			return tok.Status.Danger.Text
+		}
+		return tok.Text.Tertiary
+	}
+	var items []metercore.TrackItem
+	itemVersion := readers.VersionMemo(func() bool {
+		list := slices.Clone(planMemo.Get().Items)
+		loc := i18n.ResolveLocaleIn(c)
+		for i, it := range list {
+			switch it.Key.Kind {
+			case metercore.ItemUsed:
+				list[i].Label = i18n.TextFor(loc, "usageUsed", nil)
+			case metercore.ItemFree:
+				list[i].Label = i18n.TextFor(loc, "usageFree", nil)
+			}
+		}
+		items = list
+		return true
+	})
+	readItems := func() []metercore.TrackItem { itemVersion.Get(); return items }
 	trackDataMemo := readers.MemoFunc(func() *metertrack.Data {
-		ps := planMemo.Get()
-		if !ps.plan.Classification.Valid {
+		plan := planMemo.Get()
+		if !plan.Classification.Valid {
 			return &metertrack.Data{}
 		}
-		lbl := prop.ReadText(o.Label)
-		cls := ps.plan.Classification
-		comparable := ps.plan.Validation.Comparable
 		return &metertrack.Data{
-			Items:       ps.plan.Items,
-			Colors:      ps.colors,
-			Denominator: ps.plan.Denominator,
+			Items:       readItems(),
+			Colors:      colors,
+			Denominator: plan.Denominator,
 			Used:        readUsed(),
 			Limit:       readLimit(),
-			Label:       lbl + " · " + fmt.Sprintf("%.1f%%", cls.Ratio*100) + " · " + ps.status,
+			Label:       prop.ReadText(o.Label) + " · " + fmt.Sprintf("%.1f%%", plan.Classification.Ratio*100) + " · " + status.Get(),
 			Unit:        prop.ReadText(o.Unit),
-			Keyboard:    o.Compact || o.Layout != nil || len(ps.segments) == 0 || !comparable,
-			Saturate:    false,
+			Keyboard:    o.Compact || o.Layout != nil || len(segments) == 0 || !plan.Validation.Comparable,
 		}
 	}, metertrack.SameData)
 
@@ -204,29 +220,30 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 	}
 
 	overview := func() {
-		ui.Show(func() bool { return planMemo.Get().plan.Classification.Valid }, func() {
+		ui.Show(func() bool { return planMemo.Get().Classification.Valid }, func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
 				renderLabel()
-				mountUsageInspectionHeadline(c, readUsed, readLimit, o.Unit, trackDataMemo, activeIdxMemo, tokens)
+				mountUsageInspectionHeadline(c, readUsed, readLimit, o.Unit, readItems, activeIdxMemo, tokens)
 			})
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
 				metertrack.Mount(c, &alive, trackDataMemo, ic, activeIdxMemo, tokens, avail, metertrack.Config{
-					Height:     theme.CapacityTrackHeight,
-					Gap:        usageTrackGap,
-					WatchWidth: true,
-					DimFade:    .72,
+					UsagePalette: true,
+					Height:       theme.CapacityTrackHeight,
+					Gap:          usageTrackGap,
+					WatchWidth:   true,
+					DimFade:      .72,
 				})
-				ui.Text(func() string { return planMemo.Get().status }).Style(
+				ui.Text(status.Get).Style(
 					paintutil.CaptionSize(tokens),
-					s.TextColor(func() s.Color { return planMemo.Get().tone }),
+					s.TextColor(tone),
 				).Role(ui.RoleStatus)
 
 				mismatchKey := ui.NewMemo(func() string {
 					ps := planMemo.Get()
-					if len(ps.segments) == 0 || ps.plan.Validation.Comparable {
+					if len(segments) == 0 || ps.Validation.Comparable {
 						return ""
 					}
-					if ps.plan.Validation.Aligned {
+					if ps.Validation.Aligned {
 						return "usageUnidentifiedSegments"
 					}
 					return "usageMismatch"
@@ -295,9 +312,9 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 		}
 		ui.Show(func() bool {
 			ps := planMemo.Get()
-			return ps.plan.Classification.Valid && len(ps.segments) > 0
+			return ps.Classification.Valid && len(segments) > 0
 		}, func() {
-			ui.Show(func() bool { return planMemo.Get().plan.Validation.Comparable }, func() {
+			ui.Show(func() bool { return planMemo.Get().Validation.Comparable }, func() {
 				legend := metertrack.LegendView{Inspection: ic, Active: activeIdxMemo, Tokens: tokens, Availability: avail}
 				legend.Mount(metertrack.QuantityLegend, func() metertrack.LegendRows {
 					d := trackDataMemo.Get()
@@ -310,21 +327,15 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 			}, func() {
 				// Invalid estimates stay readable; they cannot select fabricated geometry.
 				ui.Dynamic(func() {
-					ps := planMemo.Get()
-					tok := tokens.Get()
-					colors := metertrack.UsageColors(tok.Accent)
+					segmentVersion.Get()
 					loc := i18n.ResolveLocaleIn(c)
 					unit := prop.ReadText(o.Unit)
-					for i, seg := range ps.segments {
+					for i, seg := range segments {
 						val := i18n.TextFor(loc, "usageUnknown", nil)
 						if metercore.IsFinite(seg.Value) && seg.Value >= 0 {
 							val = metercore.FormatUsageQuantity(seg.Value, unit)
 						}
-						col := seg.Color
-						if !col.Themed() && (col == s.Transparent || !col.IsSet()) {
-							col = colors[i%len(colors)]
-						}
-						usageLegend(seg.Label, val, col, tokens)
+						usageLegend(seg.Label, val, metertrack.UsageInk{Raw: seg.Color, Kind: metercore.ItemCategory, Slot: i}, tokens)
 					}
 				})
 			})
@@ -343,37 +354,14 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 	return root
 }
 
-func resolveUsageTrackColors(dst []s.Color, tok theme.Tokens, segments []UsageSegment, items []metercore.TrackItem) []s.Color {
-	dst = dst[:0]
-	for i := range items {
-		item := items[i]
-		switch item.Key.Kind {
-		case metercore.ItemUsed:
-			dst = append(dst, tok.Accent.Blue.Mark)
-		case metercore.ItemFree:
-			dst = append(dst, metertrack.EmptyColor(tok, false))
-		default:
-			color := s.Transparent
-			if item.SourceIndex >= 0 && item.SourceIndex < len(segments) {
-				color = segments[item.SourceIndex].Color
-			}
-			if !color.Themed() && (color == s.Transparent || !color.IsSet()) {
-				color = metertrack.UsageColor(tok.Accent, item.ColorSlot)
-			}
-			dst = append(dst, color)
-		}
-	}
-	return dst
-}
-
-func usageLegend(label, value string, color s.Color, tokens ui.Reader[*theme.Tokens]) {
+func usageLegend(label, value string, ink metertrack.UsageInk, tokens ui.Reader[*theme.Tokens]) {
 	ui.Row().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Align(s.Center),
 		s.Gap(theme.SpaceInline),
 	).Children(func() {
-		paintutil.LegendMark(tokens, 7, 7, readers.Fixed(color))
+		metertrack.UsageMark(tokens, 7, 7, readers.Fixed(ink))
 		ui.Text(label).Style(
 			s.MinWidth(0),
 			s.Grow(1),

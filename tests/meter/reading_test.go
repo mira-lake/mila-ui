@@ -511,3 +511,211 @@ func TestProjectionDistinguishesZeroMissingAndUnobserved(t *testing.T) {
 		t.Fatal("missing observation and forecast retained a fill")
 	}
 }
+
+func TestCapacityBarTransparentAndLightDarkColorFallback(t *testing.T) {
+	red := s.RGB(220, 40, 40)
+	cases := []struct {
+		name      string
+		color     s.Color
+		darkIsRed bool
+	}{
+		{"transparent", s.Transparent, false},
+		{"rgba-zero-alpha", s.RGBA(244, 55, 80, 0), false},
+		{"lightdark-transparent-light", s.LightDark(s.Transparent, red), true},
+		{"lightdark-rgba-zero-light", s.LightDark(s.RGBA(244, 55, 80, 0), red), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			proj := 75.0
+			var legendEl ui.Element
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(300), s.Gap(8)).Children(func() {
+					meter.CapacityBar(40.0, 100.0, meter.CapacityBarOptions{
+						Label:      prop.Str("Bar"),
+						Color:      func() s.Color { return tc.color },
+						Projection: func() *float64 { return &proj },
+					})
+					meter.CapacityBar(40.0, 100.0, meter.CapacityBarOptions{
+						Label:      prop.Str("Cmp"),
+						Comparison: true,
+						Color:      func() s.Color { return tc.color },
+						Projection: func() *float64 { return &proj },
+					})
+					legendEl = meter.CapacityLegend(meter.CapacityLegendOptions{
+						Fill:  prop.Str("Used"),
+						Color: func() s.Color { return tc.color },
+					})
+				})
+			}, testkit.WithSize(340, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			h.SettleFrames(3)
+
+			checkMode := func(stage string, mode theme.AppearanceMode, expectRed bool) {
+				t.Helper()
+				h.SetMode(mode)
+				h.SettleFrames(3)
+				tok := theme.Resolve(mode, false)
+				img := h.Image()
+
+				bar := h.MustAccessByRole(ui.RoleMeter, "Bar · 40.0%")
+				by := int(bar.Bounds.Y + bar.Bounds.H/2)
+				obsPx := img.RGBAAt(int(bar.Bounds.X+bar.Bounds.W*.20), by)
+				projPx := img.RGBAAt(int(bar.Bounds.X+bar.Bounds.W*.60), by)
+				emptyPx := img.RGBAAt(int(bar.Bounds.X+bar.Bounds.W*.90), by)
+				if obsPx == emptyPx {
+					t.Fatalf("%s: CapacityBar actual fill vanished into empty rail (%v)", stage, obsPx)
+				}
+				if projPx == emptyPx || projPx == obsPx {
+					t.Fatalf("%s: CapacityBar projection vanished or matched observed (obs=%v proj=%v empty=%v)", stage, obsPx, projPx, emptyPx)
+				}
+				wantBar := tok.Accent.Blue.Mark
+				if expectRed {
+					wantBar = red
+				}
+				if meterColorDist(obsPx, wantBar) > 4 {
+					t.Fatalf("%s: CapacityBar observed pixel = %v, want %v", stage, obsPx, wantBar)
+				}
+
+				cmp := h.MustAccessByRole(ui.RoleImage, "Cmp · 40")
+				cy := int(cmp.Bounds.Y + cmp.Bounds.H/2)
+				cmpObs := img.RGBAAt(int(cmp.Bounds.X+cmp.Bounds.W*.20), cy)
+				cmpEmpty := img.RGBAAt(int(cmp.Bounds.X+cmp.Bounds.W*.90), cy)
+				if cmpObs == cmpEmpty {
+					t.Fatalf("%s: Comparison actual fill vanished (%v)", stage, cmpObs)
+				}
+				wantCmp := tok.Accent.Blue.Text
+				if expectRed {
+					wantCmp = red
+				}
+				if meterColorDist(cmpObs, wantCmp) > 4 {
+					t.Fatalf("%s: Comparison observed pixel = %v, want %v", stage, cmpObs, wantCmp)
+				}
+				hasProj := false
+				for x := int(cmp.Bounds.X + cmp.Bounds.W*.50); x < int(cmp.Bounds.X+cmp.Bounds.W*.70); x++ {
+					if px := img.RGBAAt(x, cy); px != cmpEmpty && px != cmpObs {
+						hasProj = true
+						break
+					}
+				}
+				if !hasProj {
+					t.Fatalf("%s: Comparison projection vanished", stage)
+				}
+
+				if !h.AreaHasColor(legendEl.Bounds(), wantBar, 6) {
+					t.Fatalf("%s: CapacityLegend swatch missing expected color %v", stage, wantBar)
+				}
+			}
+
+			checkMode("light", theme.AppearanceLight, false)
+			checkMode("dark", theme.AppearanceDark, tc.darkIsRed)
+		})
+	}
+}
+
+func TestReadingRowValueLabelPreservesTrackAlignment(t *testing.T) {
+	qualifier := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(460)).Children(func() {
+			meter.ReadingRow(40.0, 100.0, meter.ReadingRowOptions{
+				Label:     prop.Str("Plain"),
+				ValueText: prop.Str("40%"),
+			})
+			meter.ReadingRow(40.0, 100.0, meter.ReadingRowOptions{
+				Label:      prop.Str("Qualified"),
+				ValueLabel: prop.Str("Free"),
+				ValueText:  prop.Str("60%"),
+			})
+			meter.ReadingRow(40.0, 100.0, meter.ReadingRowOptions{
+				Label:      prop.Str("Dynamic"),
+				ValueLabel: qualifier.Get,
+				ValueText:  prop.Str("60%"),
+			})
+		})
+	}, testkit.WithSize(500, 180), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+
+	plain := h.MustAccessByRole(ui.RoleMeter, "Plain · 40.0% · 40%")
+	qual := h.MustAccessByRole(ui.RoleMeter, "Qualified · 40.0% · Free 60%")
+	dynEmpty := h.MustAccessByRole(ui.RoleMeter, "Dynamic · 40.0% · 60%")
+	if plain.Bounds.X != qual.Bounds.X || plain.Bounds.W != qual.Bounds.W {
+		t.Fatalf("ValueLabel changed track alignment: plain=%+v qualified=%+v", plain.Bounds, qual.Bounds)
+	}
+	if dynEmpty.Bounds.X != plain.Bounds.X || dynEmpty.Bounds.W != plain.Bounds.W {
+		t.Fatalf("empty dynamic ValueLabel misaligned: plain=%+v dynamic=%+v", plain.Bounds, dynEmpty.Bounds)
+	}
+
+	qualifier.Set("Free")
+	h.SettleFrames(2)
+	dynSet := h.MustAccessByRole(ui.RoleMeter, "Dynamic · 40.0% · Free 60%")
+	if dynSet.Bounds.X != plain.Bounds.X || dynSet.Bounds.W != plain.Bounds.W {
+		t.Fatalf("toggling ValueLabel shifted track: plain=%+v dynamic=%+v", plain.Bounds, dynSet.Bounds)
+	}
+}
+
+func TestCapacityBarColorCallbackNotRepeatedInDraw(t *testing.T) {
+	val := ui.NewSignal(20.0)
+	colSig := ui.NewSignal(s.RGB(20, 120, 220))
+	proj := 70.0
+	calls := 0
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300)).Children(func() {
+			meter.CapacityBar(val, 100.0, meter.CapacityBarOptions{
+				Label:      prop.Str("Counted"),
+				Projection: func() *float64 { return &proj },
+				Color: func() s.Color {
+					calls++
+					return colSig.Get()
+				},
+			})
+		})
+	}, testkit.WithSize(340, 100), testkit.WithMode(theme.AppearanceLight))
+	h.Advance(time.Second)
+	calls = 0
+
+	bar := h.MustAccessByRole(ui.RoleMeter, "Counted · 20.0%")
+	val.Set(80)
+	h.MoveTo(bar.Bounds.Center())
+	for range 6 {
+		h.Advance(32 * time.Millisecond)
+	}
+	if calls != 0 {
+		t.Fatalf("host Color callback was invoked %d times during animation repaints without color change, want 0", calls)
+	}
+
+	colSig.Set(s.RGB(200, 50, 50))
+	h.Frame()
+	if calls != 1 {
+		t.Fatalf("host Color callback was invoked %d times on color change, want 1", calls)
+	}
+}
+
+func BenchmarkCapacityBarDataUpdate(b *testing.B) {
+	val := ui.NewSignal(25.0)
+	ref := ui.NewSignal(50.0)
+	proj := ui.NewSignal(75.0)
+	h := testkit.New(b, func() {
+		ui.Column().Style(s.Width(360)).Children(func() {
+			meter.CapacityBar(val, 100.0, meter.CapacityBarOptions{
+				Label: prop.Str("Storage"),
+				Reference: func() *float64 {
+					v := ref.Get()
+					return &v
+				},
+				Projection: func() *float64 {
+					v := proj.Get()
+					return &v
+				},
+			})
+		})
+	}, testkit.WithSize(400, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.Frame()
+	b.ReportAllocs()
+	var i int
+	for b.Loop() {
+		v := float64(20 + (i % 60))
+		val.Set(v)
+		ref.Set(v + 5)
+		proj.Set(v + 15)
+		h.Frame()
+		i++
+	}
+}

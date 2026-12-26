@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/metertrack"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -60,36 +59,12 @@ func mountCapacityReading(readValue, readCapacity func() float64, o CapacityRead
 	tokens := paintutil.ObserveTheme(root)
 	avail := metertrack.ObserveAvailability(root)
 
-	hoveredSig := ui.NewSignal(false).OwnedWrite()
-	root.OnHover(func(in bool) {
-		if alive && hoveredSig.Peek() != in {
-			hoveredSig.Set(in)
-		}
-	})
-	activeHover := ui.NewMemo(func() bool {
-		return !avail.Disabled.Get() && hoveredSig.Get()
-	})
-
+	activeHover := capacityHover(root, &alive, avail, nil)
 	fontSizeAttr := paintutil.BodySize(tokens)
 	if compact {
 		fontSizeAttr = paintutil.CaptionSize(tokens)
 	}
-	var curReading resolvedReading
-	var hasReading bool
-	readingVer := readers.VersionMemo(func() bool {
-		next := resolveReading(
-			readValue(), readCapacity(), prop.ReadBool(o.Bar.Unknown),
-			prop.ReadText(o.ValueText), prop.ReadText(o.ValueLabel), nil,
-		)
-		if !hasReading || next != curReading {
-			curReading = next
-			hasReading = true
-			return true
-		}
-		return false
-	})
-	readReading := func() resolvedReading { readingVer.Get(); return curReading }
-
+	readReading := readingText(readValue, readCapacity, o.Bar.Unknown, o.ValueText, o.ValueLabel, nil)
 	barOpts := readingBarOptions(o.Bar, o.Label, readReading)
 
 	root.Children(func() {
