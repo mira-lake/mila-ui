@@ -113,8 +113,9 @@ func mountNavRail(readItems func() []NavRailItem, o NavRailOptions) ui.Element {
 	_, disSync := observeHostDisabled(rail)
 	seam := func() s.Color { return sidebarSeamColor(*tok.Get()) }
 
-	readLower := o.LowerItems
-	readFooter := o.FooterItems
+	items := navRailItems(readItems)
+	lower := navRailItems(o.LowerItems)
+	footer := navRailItems(o.FooterItems)
 
 	rail.Children(func() {
 		if o.TopHeader != nil {
@@ -129,7 +130,7 @@ func mountNavRail(readItems func() []NavRailItem, o NavRailOptions) ui.Element {
 			).Children(o.TopHeader)
 		}
 
-		ui.Show(func() bool { return len(readItems()) > 0 }, func() {
+		ui.Show(func() bool { return items != nil && len(items.Get().keys) > 0 }, func() {
 			ui.Column().Style(
 				s.Width(s.Fill),
 				s.NoShrink(true),
@@ -137,7 +138,7 @@ func mountNavRail(readItems func() []NavRailItem, o NavRailOptions) ui.Element {
 				s.Gap(theme.SpaceMicro),
 				s.Align(s.Center),
 			).Children(func() {
-				mountNavRailItems(readItems, o.ActiveID, disSync)
+				mountNavRailItems(items, o.ActiveID, disSync)
 			})
 		})
 
@@ -147,7 +148,7 @@ func mountNavRail(readItems func() []NavRailItem, o NavRailOptions) ui.Element {
 		}
 
 		ui.Show(func() bool {
-			return (readLower != nil && len(readLower()) > 0) || o.Lower != nil
+			return (lower != nil && len(lower.Get().keys) > 0) || o.Lower != nil
 		}, func() {
 			ui.Column().Style(
 				s.Width(s.Fill),
@@ -156,8 +157,8 @@ func mountNavRail(readItems func() []NavRailItem, o NavRailOptions) ui.Element {
 				s.Gap(theme.SpaceMicro),
 				s.Align(s.Center),
 			).Children(func() {
-				if readLower != nil {
-					mountNavRailItems(readLower, o.ActiveID, disSync)
+				if lower != nil {
+					mountNavRailItems(lower, o.ActiveID, disSync)
 				}
 				if o.Lower != nil {
 					o.Lower()
@@ -166,34 +167,22 @@ func mountNavRail(readItems func() []NavRailItem, o NavRailOptions) ui.Element {
 		})
 
 		ui.Show(func() bool {
-			return (readFooter != nil && len(readFooter()) > 0) || o.Footer != nil
+			return (footer != nil && len(footer.Get().keys) > 0) || o.Footer != nil
 		}, func() {
 			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 				railDivider(tok, true)
-				hasFooterItems := func() bool { return readFooter != nil && len(readFooter()) > 0 }
-				ui.Show(hasFooterItems, func() {
-					ui.Column().Style(
-						s.Width(s.Fill),
-						s.MinHeight(footerH),
-						s.NoShrink(true),
-						s.Gap(theme.SpaceMicro),
-						s.Align(s.Center),
-						s.Justify(s.Center),
-					).Children(func() {
-						mountNavRailItems(readFooter, o.ActiveID, disSync)
-						if o.Footer != nil {
-							o.Footer()
-						}
-					})
-				}, func() {
+				hasFooterItems := func() bool { return footer != nil && len(footer.Get().keys) > 0 }
+				ui.Box().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Dynamic(func() s.Attr {
+					if hasFooterItems() {
+						return s.Of(s.Direction(s.Vertical), s.MinHeight(footerH), s.Gap(theme.SpaceMicro))
+					}
+					return s.Height(footerH)
+				})).Children(func() {
+					if footer != nil {
+						mountNavRailItems(footer, o.ActiveID, disSync)
+					}
 					if o.Footer != nil {
-						ui.Box().Style(
-							s.Width(s.Fill),
-							s.Height(footerH),
-							s.NoShrink(true),
-							s.Align(s.Center),
-							s.Justify(s.Center),
-						).Children(o.Footer)
+						o.Footer()
 					}
 				})
 			})
@@ -208,8 +197,11 @@ type navRailSnap struct {
 	byKey map[string]NavRailItem
 }
 
-func mountNavRailItems(readItems func() []NavRailItem, activeID prop.Text, railDisSync func() bool) {
-	snapMemo := readers.MemoFunc(func() *navRailSnap {
+func navRailItems(readItems func() []NavRailItem) ui.Reader[*navRailSnap] {
+	if readItems == nil {
+		return nil
+	}
+	return readers.MemoFunc(func() *navRailSnap {
 		items := readItems()
 		keys := make([]string, len(items))
 		byKey := make(map[string]NavRailItem, len(items))
@@ -228,7 +220,9 @@ func mountNavRailItems(readItems func() []NavRailItem, activeID prop.Text, railD
 		}
 		return &navRailSnap{keys: keys, byKey: byKey}
 	}, nil)
+}
 
+func mountNavRailItems(snapMemo ui.Reader[*navRailSnap], activeID prop.Text, railDisSync func() bool) {
 	mount.ForStrings(func() []string { return snapMemo.Get().keys }, func(key string) {
 		readItem := func() NavRailItem { return snapMemo.Get().byKey[key] }
 		selected := func() bool {

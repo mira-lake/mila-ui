@@ -132,6 +132,7 @@ func sidebarHoverCard(
 		return mountCard(0)
 	}
 	panelSig := ui.NewSignal(ui.Element{}).OwnedWrite()
+	ui.OnCleanup(func() { panelSig.Set(ui.Element{}) })
 	mount.KeyedUint64(func() uint64 {
 		return uint64(c.Theme().TooltipDelay)
 	}, func(raw uint64) {
