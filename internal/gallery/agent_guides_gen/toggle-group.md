@@ -10,7 +10,7 @@ Compact bordered strip of independent on/off formatting or filter toggles (`butt
 
 - Use `button.ToggleGroup` for compact multi-select formatting bars (`Bold`, `Italic`, `Underline`) or search filter strips (`Match Case`, `Whole Word`, `Regex`).
 - Use `ui/segmented` for mutually exclusive choices, `button.ToggleButton` for a standalone toggle button, `ui/toggle` for labeled settings switches, and `ui/checkbox` for checklists.
-- Do not toggle `ToggleItem.On` again inside `ToggleGroupOptions.OnChange`; native `ToggleBase` flips the writable `*ui.Signal[bool]` before invoking `OnChange(id, on)`.
+- Each item writes the new value to its writable `*ui.Signal[bool]` and calls `SetChanged()` before invoking `OnChange(id, on)`. Use the callback for side effects without toggling `ToggleItem.On` again.
 - Do not pass a nil or read-only `ToggleItem.On` binding if interaction is expected; read-only `ui.Reader[bool]` follows external updates while disabled, and nil renders unchecked and disabled.
 
 ## Entry Points & Forms
@@ -32,6 +32,7 @@ Compact bordered strip of independent on/off formatting or filter toggles (`butt
 
 - `ToggleItem.Label` is required even when `IconOnly: true` (used as both accessible name and tooltip); an `IconOnly` item with a nil `Icon` falls back to its visible `Label` instead of an empty square.
 - `Tab` enters the group once (restoring the last focused enabled item, else the first enabled item); `Left`/`Right` (mirrored in RTL) and `Home`/`End` move focus without toggling values or firing `OnChange`, while `Space`, `Enter`, or click toggles the focused item.
+- Labels shrink proportionally and show the full text on hover when truncated. Allow room for each minimum hit width and any icons.
 - Active adjacent items bridge the 2-DIP gap and square shared inner corners into one continuous tinted shape; joined active items show a bottom focus bar instead of slicing vertical seams.
 - Scoped `theme.WithReducedMotion`, `motion.Adopt`, and system reduced motion snap transitions immediately with zero pending frames.
 

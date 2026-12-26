@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -62,10 +63,21 @@ func mountToggleGroupItem(
 		}
 	}
 
+	if !o.IconOnly {
+		btn.TooltipTruncated()
+	}
+
 	disProbe := paintutil.DisabledProbe(btn)
-	checkClick := bindClickFocusCheck(btn)
+	var capture func() func() bool
+	if itemsDyn {
+		capture = func() func() bool {
+			start, _ := peekEntry(key).item.On.(*ui.Signal[bool])
+			return func() bool { return start != nil && peekEntry(key).item.On == start }
+		}
+	}
+	blocked := mount.GuardTargetRelease(btn, capture)
 	btn.OnClick(func() {
-		if mount.DisabledSync(btn, disProbe) || peekItemDisabled() || !checkClick() {
+		if blocked() || mount.DisabledSync(btn, disProbe) || peekItemDisabled() {
 			return
 		}
 		it := peekEntry(key).item
@@ -182,12 +194,11 @@ func mountToggleGroupItem(
 
 		sizeAttr := s.Of(s.MinWidth(itemHeight), s.Height(itemHeight), s.Padding(0, padX))
 		if o.IconOnly && it.Icon != nil {
-			sizeAttr = s.Of(s.Width(itemHeight), s.Height(itemHeight), s.Padding(0))
+			sizeAttr = s.Of(s.Width(itemHeight), s.Height(itemHeight), s.Padding(0), s.NoShrink(true))
 		}
 
 		return s.Of(
 			sizeAttr,
-			s.NoShrink(true),
 			s.Radius(innerRadius),
 			s.Background(s.Transparent),
 			s.BorderWidth(0),
@@ -206,30 +217,15 @@ func mountToggleGroupItem(
 		)
 	}))
 
-	inView := btn.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(btn, nil, nil)
 	faceMotion := &toggleFaceMotion{}
 
-	computeTarget := func(trackDeps bool) toggleFaceTarget {
-		var entry toggleIndexedItem
-		var tok *theme.Tokens
-		var rtl, gDis, on, prevOn, nextOn bool
-		if trackDeps {
-			entry = readEntry()
-			tok = tokens.Get()
-			rtl = rtlReader.Get()
-			gDis = groupDis.Get()
-			on = readToggleReader(entry.item.On)
-			prevOn = readToggleReader(entry.prevOn)
-			nextOn = readToggleReader(entry.nextOn)
-		} else {
-			entry = peekEntry(key)
-			tok = tokens.Peek()
-			rtl = rtlReader.Peek()
-			gDis = groupDis.Peek()
-			on = peekToggleReader(entry.item.On)
-			prevOn = peekToggleReader(entry.prevOn)
-			nextOn = peekToggleReader(entry.nextOn)
-		}
+	computeTarget := func(tok *theme.Tokens, gDis bool) toggleFaceTarget {
+		entry := readEntry()
+		rtl := rtlReader.Get()
+		on := readToggleReader(entry.item.On)
+		prevOn := readToggleReader(entry.prevOn)
+		nextOn := readToggleReader(entry.nextOn)
 		return toggleFaceTarget{
 			prevID:      entry.prevID,
 			nextID:      entry.nextID,
@@ -241,8 +237,6 @@ func mountToggleGroupItem(
 			radius:      buttonface.Radius(tok, buttonface.Style{Size: o.Size}),
 		}
 	}
-
-	faceMotion.next = computeTarget(false)
 
 	var fill, ringOverlay ui.Element
 	btn.Children(func() {
@@ -267,7 +261,7 @@ func mountToggleGroupItem(
 			tgt := faceMotion.next
 			tgt.radius = buttonface.Radius(tok, buttonface.Style{Size: o.Size})
 			itemDis := p.Disabled() || peekItemDisabled() || groupDis.Peek()
-			settle := reduced.Peek() || !inView.Peek() || itemDis || faceMotion.needSettle
+			settle := reduced.Peek() || !gate.Peek().InView || itemDis || faceMotion.needSettle
 			faceMotion.needSettle = false
 			now := p.Now()
 			faceMotion.sync(now, tgt, settle)
@@ -308,7 +302,7 @@ func mountToggleGroupItem(
 			}
 		})
 
-		content := ui.Row().Style(
+		content := ui.Row().Style(s.MinWidth(0), s.Shrink(1),
 			s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
 				_, contentGap, _ := toggleGroupMetrics(tok, o.Size)
@@ -338,7 +332,7 @@ func mountToggleGroupItem(
 					AccessHidden(true).
 					Hidden(func() bool { return readEntry().item.Icon == nil })
 				ui.Text(func() string { return readEntry().item.Label }).
-					Style(s.SingleLine(true)).
+					Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).
 					AccessHidden(true).
 					Hidden(func() bool { return o.IconOnly && readEntry().item.Icon != nil })
 			} else {
@@ -348,7 +342,7 @@ func mountToggleGroupItem(
 						AccessHidden(true)
 				}
 				if !o.IconOnly || initEntry.item.Icon == nil {
-					ui.Text(initEntry.item.Label).Style(s.SingleLine(true)).AccessHidden(true)
+					ui.Text(initEntry.item.Label).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).AccessHidden(true)
 				}
 			}
 		})
@@ -439,9 +433,9 @@ func mountToggleGroupItem(
 		gDis := groupDis.Get()
 		return itemWatchState{
 			tokStamp: paintutil.TokenStamp(tok),
-			tgt:      computeTarget(true),
+			tgt:      computeTarget(tok, gDis),
 			reduced:  reduced.Get(),
-			inView:   inView.Get(),
+			inView:   gate.Get().InView,
 			hovered:  hoveredSig.Get(),
 			pressed:  readPressed(),
 			focusVis: btn.FocusVisible(),
