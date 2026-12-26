@@ -111,7 +111,7 @@ func styleIdentityTrigger(
 	readIdentity func() MenuIdentity,
 	label prop.Text,
 	face button.Style,
-	open, disabled, hovered ui.Reader[bool],
+	open, disabled ui.Reader[bool],
 ) {
 	face.Variant, face.IconOnly = button.Neutral, false
 	button.StyleButton(trigger, face)
@@ -133,12 +133,11 @@ func styleIdentityTrigger(
 			tok := tokens.Get()
 			attrs := []s.Attr{s.Radius(tok.Radius.Panel)}
 			if readers.Flag(open) && !readers.Flag(disabled) {
-				attrs = append(attrs, s.Background(tok.RestingSurface(tok.Surface.Hover)))
+				attrs = append(attrs, s.Background(tok.Surface.Hover))
 			}
 			return s.Of(attrs...)
 		}),
 	)
-	styleBlackMenuTrigger(trigger, tokens, func() button.Variant { return button.Neutral }, open, disabled, hovered)
 	trigger.Children(func() {
 		menuIdentityContent(tokens, readIdentity, 32, disabled)
 		ui.Icon(icons.ChevronsUpDown()).Style(

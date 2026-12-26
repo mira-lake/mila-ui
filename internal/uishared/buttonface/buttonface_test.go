@@ -85,19 +85,36 @@ func TestResolveActionFaceStates(t *testing.T) {
 
 	oled := theme.Resolve(theme.AppearanceBlack, false)
 	oledQuietHover := ResolveActionFace(oled, Quiet, false, false, false, true, false)
-	if oled.Traits.StrongBorders && oledQuietHover.Border != oled.Action.GhostBorderHover {
-		t.Errorf("OLED quiet hover border = %v, want %v", oledQuietHover.Border, oled.Action.GhostBorderHover)
+	if oledQuietHover.Border != s.Transparent {
+		t.Errorf("OLED standard quiet hover border = %v, want transparent", oledQuietHover.Border)
 	}
-	if oled.Traits.FlatRestingSurfaces && oledQuietHover.Background != oled.Surface.Canvas {
-		t.Errorf("OLED flat resting hover background = %v, want %v", oledQuietHover.Background, oled.Surface.Canvas)
+	if oledQuietHover.Background != oled.Action.GhostHover {
+		t.Errorf("OLED quiet hover background = %v, want %v", oledQuietHover.Background, oled.Action.GhostHover)
+	}
+	oledNeutralHover := ResolveActionFace(oled, Neutral, false, false, false, true, false)
+	oledNeutralPress := ResolveActionFace(oled, Neutral, false, false, false, false, true)
+	if oledNeutralHover.Background != oled.Action.SecondaryHover || oledNeutralHover.Border != oled.Border.Control {
+		t.Errorf("OLED standard neutral hover = %+v, want fill=%v steady border=%v", oledNeutralHover, oled.Action.SecondaryHover, oled.Border.Control)
+	}
+	if oledNeutralPress.Background != oled.Action.SecondaryPressed || oledNeutralPress.Border != oled.Border.Control {
+		t.Errorf("OLED standard neutral press = %+v, want fill=%v steady border=%v", oledNeutralPress, oled.Action.SecondaryPressed, oled.Border.Control)
+	}
+	oledHC := theme.Resolve(theme.AppearanceBlack, true)
+	oledHCQuietHover := ResolveActionFace(oledHC, Quiet, false, false, false, true, false)
+	if oledHCQuietHover.Border != oledHC.Action.GhostBorderHover || oledHCQuietHover.Background != oledHC.Action.GhostHover {
+		t.Errorf("OLED HC quiet hover = %+v, want fill=%v border=%v", oledHCQuietHover, oledHC.Action.GhostHover, oledHC.Action.GhostBorderHover)
 	}
 
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			tok := theme.Resolve(mode, hc)
 			selQuiet := ResolveActionFace(tok, Quiet, false, true, false, false, false)
-			if selQuiet.Border != tok.Selection.Outline {
-				t.Errorf("%s hc=%t selected Quiet border = %v, want Selection.Outline %v", mode, hc, selQuiet.Border, tok.Selection.Outline)
+			wantSelQuietBorder := s.Transparent
+			if hc {
+				wantSelQuietBorder = tok.Selection.Outline
+			}
+			if selQuiet.Border != wantSelQuietBorder {
+				t.Errorf("%s hc=%t selected Quiet border = %v, want %v", mode, hc, selQuiet.Border, wantSelQuietBorder)
 			}
 			selNeutral := ResolveActionFace(tok, Neutral, false, true, false, false, false)
 			if selNeutral.Border != tok.Selection.Border {

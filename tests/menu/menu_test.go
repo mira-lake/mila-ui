@@ -324,7 +324,7 @@ func TestDropdownMenuDangerHighlightPixels(t *testing.T) {
 		panelBg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
 		want := theme.Composite(tok.Action.DangerSurfaceHover, panelBg)
 		if options.Mode == theme.AppearanceBlack {
-			want = tok.Surface.Canvas
+			want = tok.Surface.Hover
 		}
 		if !testkit.RGBANear(pixel, color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}, 1) {
 			t.Fatalf("danger highlight %s/high contrast=%t = %v, want %v", options.Mode, options.HighContrast, pixel, want)

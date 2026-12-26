@@ -225,7 +225,7 @@ func TestDayGridUnitGridAndCellRoles(t *testing.T) {
 func TestCalendarNavAndKeyboard(t *testing.T) {
 	var nav CalendarNav
 	seed := utcDay(2026, time.May, 12)
-	nav.Sync(Value{}, seed, ModeDay)
+	nav.Sync(Value{}, seed, ModeDay, 1)
 	if DateNumber(nav.Cursor) != 20260512 || DateNumber(nav.Month) != 20260501 {
 		t.Fatalf("initial Sync = %+v", nav)
 	}
@@ -235,13 +235,13 @@ func TestCalendarNavAndKeyboard(t *testing.T) {
 		t.Fatalf("StepPage(+1) = %v", nav.Month)
 	}
 	east := time.FixedZone("UTC+09", 9*3600)
-	nav.Sync(Value{}, time.Date(2026, time.May, 12, 0, 0, 0, 0, east), ModeDay)
+	nav.Sync(Value{}, time.Date(2026, time.May, 12, 0, 0, 0, 0, east), ModeDay, 1)
 	if DateNumber(nav.Month) != 20260601 || nav.Month.Location() != east {
 		t.Fatalf("location-only Sync = %v (%v)", nav.Month, nav.Month.Location())
 	}
 	// Mode change clears transient keyNav.
 	nav.EnterKeyNav()
-	nav.Sync(Value{}, seed, ModeRange)
+	nav.Sync(Value{}, seed, ModeRange, 1)
 	if nav.KeyNav {
 		t.Fatal("mode change must clear KeyNav")
 	}
@@ -341,18 +341,18 @@ func TestCalendarNavAndKeyboard(t *testing.T) {
 		}
 	}
 	// StepDayKey skips disabled day 14 -> 15.
-	if !nav.StepDayKey(wed, NavRight, time.Sunday, false, ModeDay, Value{}, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 14 }}) || DateNumber(nav.Cursor) != 20260515 {
+	if !nav.StepDayKey(wed, NavRight, time.Sunday, false, ModeDay, Value{}, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 14 }}, nil) || DateNumber(nav.Cursor) != 20260515 {
 		t.Fatalf("StepDayKey skip disabled = %v", nav.Cursor)
 	}
 	// StepDayKey returns false when all days disabled.
-	if nav.StepDayKey(wed, NavRight, time.Sunday, false, ModeDay, Value{}, Constraints{DisabledDate: func(time.Time) bool { return true }}) {
+	if nav.StepDayKey(wed, NavRight, time.Sunday, false, ModeDay, Value{}, Constraints{DisabledDate: func(time.Time) bool { return true }}, nil) {
 		t.Fatal("StepDayKey all disabled should fail")
 	}
 	// StepDayKey in Range mode uses FindRangeStep.
-	if !nav.StepDayKey(utcDay(2026, time.May, 10), NavRight, time.Sunday, false, ModeRange, rangeVal, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 15 }}) || DateNumber(nav.Cursor) != 20260511 {
+	if !nav.StepDayKey(utcDay(2026, time.May, 10), NavRight, time.Sunday, false, ModeRange, rangeVal, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 15 }}, nil) || DateNumber(nav.Cursor) != 20260511 {
 		t.Fatalf("StepDayKey range = %v", nav.Cursor)
 	}
-	if nav.StepDayKey(utcDay(2026, time.May, 10), NavRight, time.Sunday, false, ModeRange, rangeVal, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 11 }}) {
+	if nav.StepDayKey(utcDay(2026, time.May, 10), NavRight, time.Sunday, false, ModeRange, rangeVal, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 11 }}, nil) {
 		t.Fatal("StepDayKey range blocked forward should fail")
 	}
 
@@ -557,5 +557,90 @@ func TestRecoverFocusCursorClampedToMaxSearchesBackward(t *testing.T) {
 	navRange.Focus = true
 	if !navRange.RecoverFocusCursor(ModeRange, rangeVal, consDay, time.Sunday) || DateNumber(navRange.Cursor) != 20260116 || DateNumber(navRange.Month) != 20260101 {
 		t.Fatalf("ModeRange Max on disabled weekend: cursor=%v month=%v, want 2026-01-16 / 2026-01-01", navRange.Cursor, navRange.Month)
+	}
+}
+
+func TestSkippedCivilDayGridHidesMissingSlotAndNavigatesAcross(t *testing.T) {
+	apia, err := time.LoadLocation("Pacific/Apia")
+	if err != nil {
+		t.Skipf("Pacific/Apia tzdata unavailable: %v", err)
+	}
+	dec2011 := CivilDate(2011, time.December, 1, apia)
+	var g DayGrid
+	BuildDayGrid(dec2011, 1, ModeDay, Value{}, Constraints{}, time.Sunday, &g)
+
+	// Count how many non-hidden slots hold 2011-12-29; must be exactly 1 (Thursday col 4),
+	// Friday col 5 (slot 33) must be hidden because 2011-12-30 did not exist in Pacific/Apia.
+	dec29Count := 0
+	for slot := range SlotsPerMonth {
+		if g.Hidden[slot] {
+			continue
+		}
+		if DateNumber(g.Days[slot]) == 20111229 {
+			dec29Count++
+			if slot%7 != 4 {
+				t.Fatalf("2011-12-29 landed on weekday col %d, want Thursday (4)", slot%7)
+			}
+		}
+		if DateNumber(g.Days[slot]) == 20111230 {
+			t.Fatalf("nonexistent 2011-12-30 appeared in visible slot %d", slot)
+		}
+	}
+	if dec29Count != 1 {
+		t.Fatalf("2011-12-29 appeared in %d visible slots, want 1", dec29Count)
+	}
+
+	// Bidirectional keyboard navigation across the skipped day: Dec 29 -> Right -> Dec 31 -> Left -> Dec 29.
+	dec29 := CivilDate(2011, time.December, 29, apia)
+	dec31 := CivilDate(2011, time.December, 31, apia)
+	var nav CalendarNav
+	nav.Sync(Value{}, dec29, ModeDay, 1)
+	if !nav.StepDayKey(dec29, NavRight, time.Sunday, false, ModeDay, Value{}, Constraints{}, &g) || DateNumber(nav.Cursor) != 20111231 {
+		t.Fatalf("Right from 2011-12-29 = %v, want 2011-12-31", nav.Cursor)
+	}
+	if !nav.StepDayKey(dec31, NavLeft, time.Sunday, false, ModeDay, Value{}, Constraints{}, &g) || DateNumber(nav.Cursor) != 20111229 {
+		t.Fatalf("Left from 2011-12-31 = %v, want 2011-12-29", nav.Cursor)
+	}
+}
+
+func TestRecoverFocusCursorPreservesNavigationLocation(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("America/New_York tzdata unavailable: %v", err)
+	}
+	seed := utcDay(2026, time.January, 1)
+	consMin := Constraints{Min: CivilDate(2026, time.January, 2, ny)}
+	var nav CalendarNav
+	nav.ResetForDraft(Value{}, seed, ModeDay)
+	if !nav.RecoverFocusCursor(ModeDay, Value{}, consMin, time.Sunday) {
+		t.Fatal("expected RecoverFocusCursor to recover onto Jan 2")
+	}
+	if nav.Cursor.Location() != time.UTC || nav.Month.Location() != time.UTC {
+		t.Fatalf("RecoverFocusCursor Min leaked constraint location: cursor=%v month=%v", nav.Cursor.Location(), nav.Month.Location())
+	}
+
+	consMax := Constraints{Max: CivilDate(2025, time.December, 30, ny)}
+	nav.ResetForDraft(Value{}, seed, ModeDay)
+	if !nav.RecoverFocusCursor(ModeDay, Value{}, consMax, time.Sunday) {
+		t.Fatal("expected RecoverFocusCursor to recover onto Dec 30")
+	}
+	if nav.Cursor.Location() != time.UTC || nav.Month.Location() != time.UTC {
+		t.Fatalf("RecoverFocusCursor Max leaked constraint location: cursor=%v month=%v", nav.Cursor.Location(), nav.Month.Location())
+	}
+}
+
+func TestMoveDayParityBetweenPredicateAndNonPredicateSearchWindow(t *testing.T) {
+	start := utcDay(2026, time.January, 1)
+	val := Value{DateRange: DateRange{Start: start}}
+	target := AddCivilDays(start, -MaxNavSearchDays) // 366 days before start -> index 366, outside 366-candidate window [0..365]
+	origin := AddCivilDays(target, -1)
+
+	consNoPred := Constraints{MaxDays: 1}
+	consPred := Constraints{MaxDays: 1, DisabledDate: func(time.Time) bool { return false }}
+
+	_, okNoPred := MoveDay(origin, target, ModeRange, val, consNoPred, time.Sunday)
+	_, okPred := MoveDay(origin, target, ModeRange, val, consPred, time.Sunday)
+	if okNoPred != okPred {
+		t.Fatalf("MoveDay search budget diverged between no-predicate (%v) and predicate (%v) at offset %d", okNoPred, okPred, MaxNavSearchDays)
 	}
 }
