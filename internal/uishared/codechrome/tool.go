@@ -45,13 +45,13 @@ func StyleActiveToolWhen[V ui.BoolValue](b ui.Element, active V, alpha float32) 
 	if !activeDyn && !initActive {
 		return b
 	}
+	return styleActiveTool(b, readActive, alpha)
+}
+
+func styleActiveTool(b ui.Element, active func() bool, alpha float32) ui.Element {
 	baseTokens := theme.TokensOf()
 	b.Style(s.Dynamic(func() s.Attr {
-		on := initActive
-		if activeDyn {
-			on = readActive()
-		}
-		if !on {
+		if !active() {
 			return s.Attr{}
 		}
 		tok := baseTokens.Get()

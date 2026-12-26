@@ -194,7 +194,7 @@ func menuFooter(
 
 					item.Children(func() {
 						ui.Show(func() bool { return action().Icon != nil }, func() {
-							iconReader := readers.MemoFunc(func() *ui.SVG { return action().Icon }, func(a, b *ui.SVG) bool { return a == b })
+							iconReader := memoIcon(func() *ui.SVG { return action().Icon })
 							hiReader := ui.NewMemo(func() bool {
 								return item.Focused() && !disMemo.Get()
 							})

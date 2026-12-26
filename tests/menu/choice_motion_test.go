@@ -221,3 +221,21 @@ func TestDropdownMenuOptionsReduceMotionPropagatesToTriggerAndInlineControls(t *
 		})
 	}
 }
+
+func TestMenuCheckboxRefreshZeroAllocs(t *testing.T) {
+	open := ui.NewSignal(true)
+	checked := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{
+			{ID: "draft", Label: "Draft", Checked: checked, Control: menu.ControlCheckbox},
+		}}}, menu.Options{Label: prop.Str("View")})
+	}, testkit.WithSize(360, 260))
+	testkit.Settle(t, h, 120)
+	menuAccess(t, h.Tester, ui.RoleMenuItemCheckBox, "Draft")
+	if n := testing.AllocsPerRun(32, func() {
+		checked.Notify()
+		h.Frame()
+	}); n != 0 {
+		t.Fatalf("unchanged checkbox refresh allocated %v times per frame", n)
+	}
+}

@@ -206,27 +206,13 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 	c := ui.Current()
 	winHidden := c.WindowHidden()
 
-	trigBusyFn := func() bool {
-		return prop.ReadBool(o.Trigger.Style.Busy)
-	}
-
-	popupOpen := ui.NewSignal(false).OwnedWrite()
-	alive := true
-	desiredPopupOpen := false
-	closedByAction := false
-
-	setPopupOpen := func(v bool) {
-		desiredPopupOpen = v
-		if popupOpen.Peek() != v {
-			popupOpen.Set(v)
-		}
-	}
-
 	var hover *menuHoverState
 	if o.Hover {
 		hover = newMenuHoverState(c)
 	}
 
+	state := newPopupState(open, hover)
+	popupOpen := state.popup
 	root := ui.Row().Style(s.MinWidth(0), s.Align(s.Center))
 	rootDir := mount.WatchDirection(c, root)
 	var m *ui.MenuParts
@@ -256,11 +242,11 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 	dirReader := mount.WatchDirection(c, trigger)
 
 	unavailMemo := ui.NewMemo(func() bool {
-		return trigBusyFn() || winHidden.Get() || host.disabled()
+		return prop.ReadBool(o.Trigger.Style.Busy) || winHidden.Get() || host.disabled()
 	})
 
 	trigger.OnHover(func(in bool) {
-		if !alive {
+		if !state.alive {
 			return
 		}
 		if hover != nil {
@@ -278,10 +264,10 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 	}
 
 	anchorAvail := func() bool {
-		if !alive || !trigger.Valid() {
+		if !state.alive || !trigger.Valid() {
 			return false
 		}
-		if winHidden.Peek() || ui.Untrack(trigBusyFn) {
+		if winHidden.Peek() || readers.PeekBool(o.Trigger.Style.Busy) {
 			return false
 		}
 		if host.disabledSync() {
@@ -290,33 +276,17 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 		return true
 	}
 
-	retireAnchor := func() {
-		if !alive {
-			return
-		}
-		desiredPopupOpen = false
-		hover.reset()
-		if open.Peek() {
-			open.Set(false)
-		}
-		setPopupOpen(false)
-	}
+	retireAnchor := func() { state.retire() }
 
 	ui.OnCleanup(func() {
-		alive = false
-		if open.Peek() {
-			open.Set(false)
-		}
-		if popupOpen.Peek() {
-			popupOpen.Set(false)
-		}
+		state.close()
 		trigger = ui.Element{}
 		host.host = ui.Element{}
 		host.syncProbe = ui.Element{}
 	})
 
 	buildPopupInternal(c, m, source, o, popupNavigation{isButton: true}, hover, dirReader, func() {
-		closedByAction = true
+		state.closedByAction = true
 	}, anchorAvail, retireAnchor)
 
 	// Retire open when the anchor disappears, scrolls out of view, disables, or
@@ -325,89 +295,23 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 		overlay.WatchAnchorWith(trigger, overlay.WatchAnchorOptions{
 			Open:     popupOpen,
 			Disabled: unavailMemo,
-			Discard: func() {
-				if !alive {
-					return
-				}
-				desiredPopupOpen = false
-				hover.reset()
-				if open.Peek() {
-					open.Set(false)
-				}
-			},
+			Discard:  func() { state.discard() },
 		})
 	})
 
-	// Sync external open signal & unavailability -> popupOpen.
-	readers.WatchInt(func() int {
-		bits := 0
-		if open.Get() {
-			bits |= 1
-		}
-		if unavailMemo.Get() {
-			bits |= 2
-		}
-		return bits
-	}, func(next, _ int) {
-		if !alive {
-			return
-		}
-		if next&2 != 0 {
-			hover.reset()
-			if open.Peek() {
-				open.Set(false)
-			}
-			setPopupOpen(false)
-			return
-		}
-		setPopupOpen(next&1 != 0)
-	})
-
-	// Sync popupOpen transitions (user open/dismiss/action) -> external open + OnDismiss.
-	ui.Watch(popupOpen.Get, func(cur, prev bool) {
-		if !alive || cur == desiredPopupOpen {
-			return
-		}
-		if cur && !prev {
-			if !anchorAvail() {
-				setPopupOpen(false)
-				return
-			}
-			desiredPopupOpen = true
-			if !open.Peek() {
-				open.Set(true)
-			}
-			return
-		}
-		if prev && !cur {
-			desiredPopupOpen = false
-			wasAction := closedByAction
-			closedByAction = false
-			hover.clearSession()
-			if open.Peek() {
-				open.Set(false)
-			}
-			if !wasAction && o.OnDismiss != nil && anchorAvail() {
-				o.OnDismiss()
-			}
-			// Reconcile if OnDismiss or OnAction synchronously reopened the menu.
-			if open.Peek() && anchorAvail() {
-				setPopupOpen(true)
-			}
-		}
-	})
+	state.watch(unavailMemo, nil, anchorAvail, o.OnDismiss)
 
 	// Reactive hover-open dwell & leave-grace controller.
 	if hover != nil {
 		hover.bind(trigger, unavailMemo, popupOpen, func() {
-			if !alive || !anchorAvail() {
+			if !state.alive || !anchorAvail() {
 				return
 			}
 			if trigger.Valid() {
 				trigger.Focus()
 			}
 			hover.core.MarkOpened()
-			desiredPopupOpen = true
+			state.desired = true
 			if !open.Peek() {
 				open.Set(true)
 			}
@@ -415,11 +319,11 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 				popupOpen.Set(true)
 			}
 		}, func() {
-			if !alive {
+			if !state.alive {
 				return
 			}
 			hover.core.ClearSession()
-			desiredPopupOpen = false
+			state.desired = false
 			if open.Peek() {
 				open.Set(false)
 			}
@@ -430,7 +334,7 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 				o.OnDismiss()
 			}
 			if open.Peek() && anchorAvail() {
-				setPopupOpen(true)
+				state.set(true)
 			}
 		})
 	}
