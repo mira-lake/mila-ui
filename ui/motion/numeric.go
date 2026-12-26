@@ -69,52 +69,46 @@ func finiteFloat64(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
-// numericRollDiff marks the runes of a and b that differ when right-aligned so
-// stable prefix/suffix digits stay pinned while changed digits roll.
-func numericRollDiff(a, b string) ([]bool, []bool) {
-	ra, rb := []rune(a), []rune(b)
-	ca, cb := make([]bool, len(ra)), make([]bool, len(rb))
-	for k := 0; k < max(len(ra), len(rb)); k++ {
-		i, j := len(ra)-1-k, len(rb)-1-k
-		same := i >= 0 && j >= 0 && ra[i] == rb[j]
-		if i >= 0 {
-			ca[i] = !same
-		}
-		if j >= 0 {
-			cb[j] = !same
-		}
+// Only pin characters whose preceding advances agree. Changing length,
+// non-tabular glyphs and substitutions outside ASCII digits roll as a unit.
+func numericMask(a, b string, inherit bool) string {
+	if inherit || len(a) != len(b) {
+		return ""
 	}
-	return ca, cb
+	mask := make([]byte, len(a))
+	for i := 0; i < len(a); i++ {
+		if a[i] == b[i] {
+			continue
+		}
+		if a[i] < '0' || a[i] > '9' || b[i] < '0' || b[i] > '9' {
+			return ""
+		}
+		mask[i] = 1
+	}
+	return string(mask)
 }
 
-// numericMaskedSpans builds coalesced spans for text showing only runes whose
-// changed flag matches wantChanged (hiding the rest with s.Opacity(0)) so the
-// string shapes identically to the full text with zero layout shift.
-func numericMaskedSpans(text string, changed []bool, wantChanged bool) []ui.Span {
-	runes := []rune(text)
-	if len(runes) == 0 {
+func numericMaskedSpans(text, mask string, changed bool) []ui.Span {
+	if text == "" {
 		return nil
 	}
 	var out []ui.Span
-	start := 0
-	showAt := func(i int) bool {
-		ch := i < len(changed) && changed[i]
-		return ch == wantChanged
-	}
-	curShow := showAt(0)
-	for i := 1; i <= len(runes); i++ {
-		if i < len(runes) && showAt(i) == curShow {
-			continue
+	for start := 0; start < len(text); {
+		end := len(text)
+		show := changed
+		if mask != "" {
+			show = (mask[start] != 0) == changed
+			end = start + 1
+			for end < len(text) && mask[start] == mask[end] {
+				end++
+			}
 		}
 		var attr s.Attr
-		if !curShow {
+		if !show {
 			attr = s.Opacity(0)
 		}
-		out = append(out, ui.Span{Text: string(runes[start:i]), Style: attr})
-		if i < len(runes) {
-			start = i
-			curShow = showAt(i)
-		}
+		out = append(out, ui.Span{Text: text[start:end], Style: attr})
+		start = end
 	}
 	return out
 }
@@ -123,6 +117,7 @@ type numericRollFrame struct {
 	rolling bool
 	down    bool
 	oldText string
+	mask    string
 	newText string
 }
 
@@ -209,8 +204,7 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 				}
 				return []ui.Span{{Text: rf.newText}}
 			}
-			_, changedNew := numericRollDiff(rf.oldText, rf.newText)
-			return numericMaskedSpans(rf.newText, changedNew, false)
+			return numericMaskedSpans(rf.newText, rf.mask, false)
 		}).Style(s.ColumnStart(1), s.RowStart(1))
 
 		// Incoming and outgoing rolling changed-rune overlays stay out-of-flow
@@ -224,8 +218,7 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 				}
 				return []ui.Span{{Text: rf.newText, Style: s.Opacity(0)}}
 			}
-			_, changedNew := numericRollDiff(rf.oldText, rf.newText)
-			return numericMaskedSpans(rf.newText, changedNew, true)
+			return numericMaskedSpans(rf.newText, rf.mask, true)
 		}).Style(
 			s.Position(s.Absolute),
 			s.Top(0), s.Left(0), s.Right(0),
@@ -251,14 +244,12 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 
 		ui.Spans(func() []ui.Span {
 			rf := rollSig.Get()
-			if !rf.rolling {
-				if rf.oldText == "" {
-					return nil
-				}
+			// Preserve the outgoing shape through settlement. Changing its
+			// text here would schedule layout on the final paint-only frame.
+			if !rf.rolling && rf.oldText != "" {
 				return []ui.Span{{Text: rf.oldText, Style: s.Opacity(0)}}
 			}
-			changedOld, _ := numericRollDiff(rf.oldText, rf.newText)
-			return numericMaskedSpans(rf.oldText, changedOld, true)
+			return numericMaskedSpans(rf.oldText, rf.mask, true)
 		}).Style(
 			s.Position(s.Absolute),
 			s.Top(0), s.Left(0), s.Right(0),
@@ -293,7 +284,7 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 		paintutil.Snap(progress, 1)
 		cur := rollSig.Peek()
 		if cur.rolling || cur.newText != txt {
-			rollSig.Set(numericRollFrame{rolling: false, oldText: cur.oldText, newText: txt})
+			rollSig.Set(numericRollFrame{oldText: cur.oldText, newText: txt})
 		}
 	}
 
@@ -377,6 +368,7 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 			rolling: true,
 			down:    down,
 			oldText: prevText,
+			mask:    numericMask(prevText, curText, o.InheritFontFeatures),
 			newText: curText,
 		})
 		progress.Jump(0)
@@ -398,7 +390,7 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 		if !cur.rolling {
 			return
 		}
-		rollSig.Set(numericRollFrame{rolling: false, oldText: cur.oldText, newText: cur.newText})
+		rollSig.Set(numericRollFrame{oldText: cur.oldText, newText: cur.newText})
 	})
 
 	return host
@@ -410,7 +402,14 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 // visibility on the same mounted native text node, immediately snapping active
 // transitions when suppressed or when value becomes non-finite. For full
 // numeric-value-driven direction across unit changes (such as 999K to 1M) and
-// RollUpOnly support, prefer NumericText.
+// RollUpOnly support, prefer NumericText. With AnimateFormatChanges off,
+// formatting between rolls is immediate. Text updates within the animation
+// interval of a value change are treated as part of that roll. MyGo can keep
+// ticking a suppressed track until its deadline after the ink has settled.
+//
+// ApplyNumeric replaces any Draw handler on el. Chaining Draw after this call
+// replaces the hook that handles inherited disabled state, recovery and format
+// changes. Use NumericText if you need to install your own Draw handler.
 func ApplyNumeric[V ui.FloatValue](el ui.Element, value V, o NumericOptions) ui.Element {
 	return applyNumeric(el, value, o)
 }
@@ -432,82 +431,85 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 	reduced := Reduced()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	moving := el.Transitioning()
 
-	installed := false
-	activeRoll := false
-	valid := finiteFloat64(initVal)
-
+	// Keep native rolling armed between updates. Text bindings can run
+	// before the value watcher, especially when both use the same signal.
+	native := ui.ContentTransition{Numeric: true, Animation: anim}
+	armed := false
+	configure := func(roll bool) {
+		if armed == roll {
+			return
+		}
+		armed = roll
+		if roll {
+			el.ContentTransition(native)
+		} else {
+			el.ContentTransition(ui.ContentTransition{Animation: instantNumericAnim})
+		}
+	}
+	var rollUntil time.Time
+	duration := anim.Duration
+	available, disabled := false, false
+	rearm := func() {
+		if el.Valid() && available && !disabled {
+			configure(true)
+		}
+	}
 	type applyNumericSnap struct {
-		valBits    uint64
-		fin        bool
-		suppressed bool
-		moving     bool
+		value     float64
+		available bool
 	}
 	readers.WatchAny(func() any {
-		curVal := initVal
+		v := initVal
 		if valDyn {
-			curVal = readVal()
+			v = readVal()
 		}
-		fin := finiteFloat64(curVal)
-		var valBits uint64
-		if fin && curVal != 0 {
-			valBits = math.Float64bits(curVal)
+		if !finiteFloat64(v) || reduced.Get() || winHidden.Get() || !winActive.Get() {
+			return applyNumericSnap{}
 		}
-		return applyNumericSnap{
-			valBits:    valBits,
-			fin:        fin,
-			suppressed: reduced.Get() || winHidden.Get() || !winActive.Get(),
-			moving:     moving.Get(),
-		}
-	}, func(nextRaw, _ any) {
+		return applyNumericSnap{value: v, available: true}
+	}, func(raw, prev any) {
 		if !el.Valid() {
 			return
 		}
-		next := nextRaw.(applyNumericSnap)
-		fin := next.fin
-		suppressed := next.suppressed
-		isMoving := next.moving
-		if !fin || suppressed {
-			if !fin {
-				valid = false
+		next := raw.(applyNumericSnap)
+		available = next.available
+		switch {
+		case !available:
+			rollUntil = time.Time{}
+			configure(false)
+			el.Repaint()
+		case prev == nil:
+			configure(true)
+		case !armed:
+			// Commit the settled label first, even if this node skips paint.
+			c.Post(rearm)
+			el.Repaint()
+		case !o.AnimateFormatChanges:
+			// Only a value change opens the roll window. A paint retry or
+			// unrelated style transition must neither close nor extend it.
+			if duration == 0 {
+				duration = anim.Spring.SettleTime()
 			}
-			if installed && (activeRoll || isMoving) {
-				// Replacing ContentTransition clears cm.old immediately so any
-				// in-flight transition snaps cleanly on the same text node.
-				el.ContentTransition(ui.ContentTransition{Animation: instantNumericAnim})
-				activeRoll = false
-				el.Repaint()
-			}
-			return
-		}
-		if !valid {
-			valid = true
-			if installed {
-				// Keep the first finite value after NaN/Inf settled, then
-				// restore rolling for subsequent finite changes.
-				el.ContentTransition(ui.ContentTransition{Animation: instantNumericAnim})
-				activeRoll = false
-				el.Repaint()
-				c.Post(func() {
-					if !el.Valid() {
-						return
-					}
-					if reduced.Peek() || winHidden.Peek() || !winActive.Peek() || !finiteFloat64(ui.Untrack(readVal)) {
-						return
-					}
-					el.ContentTransition(ui.ContentTransition{Numeric: true, Animation: anim})
-					activeRoll = true
-				})
-				return
-			}
-		}
-		if !activeRoll {
-			el.ContentTransition(ui.ContentTransition{Numeric: true, Animation: anim})
-			installed = true
-			activeRoll = true
+			rollUntil = c.Now().Add(anim.Delay + duration)
 		}
 	})
-
+	// Plain Text cannot host a child disabled probe. Draw runs before
+	// native text paint, so replacing the transition here drops the old
+	// layout even if an inherited disable arrives halfway through a roll.
+	el.Draw(func(p *ui.Painter, _ ui.Rect) {
+		if !el.Valid() {
+			return
+		}
+		disabled = p.Disabled()
+		if !available || disabled {
+			rollUntil = time.Time{}
+			configure(false)
+		} else if !armed {
+			configure(true)
+		} else if !o.AnimateFormatChanges && !p.Now().Before(rollUntil) {
+			el.ContentTransition(native)
+		}
+	})
 	return el
 }

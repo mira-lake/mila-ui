@@ -47,7 +47,9 @@ type TextSwapOptions struct {
 	AccessHidden bool
 	// Build optionally constructs each visual text layer (incoming with
 	// ghost=false, outgoing with ghost=true). When nil, a default single-line
-	// ui.Text is rendered with Color applied when set.
+	// ui.Text is rendered with Color applied when set. The color argument is a
+	// snapshot. When configured, the incoming root tracks Color in place.
+	// Let descendants inherit it. The outgoing layer keeps its previous ink.
 	Build func(text string, color s.Color, ghost bool) ui.Element
 }
 
@@ -85,8 +87,6 @@ type textSwapPose struct {
 
 type textSwapSnap struct {
 	rolling   bool
-	text      string
-	color     s.Color
 	oldText   string
 	oldColor  s.Color
 	enterFrom textSwapPose
@@ -138,7 +138,6 @@ type TextSwapController struct {
 	c           *ui.Context
 	alive       bool
 	direction   TextSwapDirection
-	duration    time.Duration
 	shift       float32
 	progress    *ui.Animated
 	textSig     *ui.Signal[string]
@@ -147,10 +146,8 @@ type TextSwapController struct {
 	ghostGen    *ui.Signal[uint64]
 	disableTick *ui.Signal[int]
 
-	ownerDisabled  bool
-	renderDisabled bool
+	disabledProbes int
 
-	initialized bool
 	lastText    string
 	oldText     string
 	lastColor   s.Color
@@ -176,11 +173,24 @@ func (ctrl *TextSwapController) WatchDisabled(probe ui.Element) {
 	if ctrl == nil || !probe.Valid() {
 		return
 	}
+	disabled := false
+	ui.OnCleanup(func() {
+		if disabled {
+			ctrl.disabledProbes--
+		}
+	})
 	mountDisabledProbe(probe, func(d bool) {
 		if !ctrl.alive {
 			return
 		}
-		ctrl.ownerDisabled = d
+		if d != disabled {
+			disabled = d
+			if d {
+				ctrl.disabledProbes++
+			} else {
+				ctrl.disabledProbes--
+			}
+		}
 		if d && ctrl.rolling {
 			ctrl.postDisableInterrupt()
 		}
@@ -215,8 +225,6 @@ func (ctrl *TextSwapController) computeShift(oldText string) float32 {
 func (ctrl *TextSwapController) commitSnap(bumpGhost bool) {
 	ctrl.snap = textSwapSnap{
 		rolling:   ctrl.rolling,
-		text:      ctrl.lastText,
-		color:     ctrl.lastColor,
 		oldText:   ctrl.oldText,
 		oldColor:  ctrl.oldColor,
 		enterFrom: ctrl.snap.enterFrom,
@@ -239,11 +247,12 @@ func (ctrl *TextSwapController) commitSnap(bumpGhost bool) {
 
 // NewTextSwap creates an owner-scoped TextSwapController tracking text and the
 // gating options in o. It gates automatically on owner's committed visibility
-// (owner.InView), window liveness, ReduceMotion, and disabled ancestors while
+// (owner.InView), window liveness, ReduceMotion, and renderer disabled state while
 // keeping logical slot visibility and AllowEnterFromHidden independent from
 // host visibility. Rapid interruptions preserve the maximum measured render
 // width across the active handoff chain until final settlement while painting
-// at most one outgoing ghost.
+// at most one outgoing ghost. Use WatchDisabled for a separate owner subtree
+// or Cancel for synchronous gating before the next paint.
 func NewTextSwap[S ui.StringValue](owner ui.Element, text S, o TextSwapStepOptions) *TextSwapController {
 	readText, _, initText := readers.String(text)
 	return newTextSwap(owner, readText, initText, o)
@@ -289,7 +298,6 @@ func newTextSwap(owner ui.Element, readText func() string, initText string, o Te
 		c:           c,
 		alive:       true,
 		direction:   o.Direction,
-		duration:    dur,
 		shift:       sh,
 		progress:    ui.NewAnimated(1, anim),
 		textSig:     ui.NewSignal(initText).OwnedWrite(),
@@ -297,80 +305,43 @@ func newTextSwap(owner ui.Element, readText func() string, initText string, o Te
 		rollingSig:  ui.NewSignal(false).OwnedWrite(),
 		ghostGen:    ui.NewSignal[uint64](0).OwnedWrite(),
 		disableTick: ui.NewSignal(0).OwnedWrite(),
-		initialized: true,
 		lastText:    initText,
 		lastColor:   initColor,
 		lastVisible: initVis,
 	}
 	ctrl.snap = textSwapSnap{
-		text:  initText,
-		color: initColor,
 		shift: ctrl.computeShift(""),
 	}
 
 	ui.OnCleanup(func() {
 		ctrl.alive = false
 		ctrl.progress.Stop()
+		ctrl.finish()
+		ctrl.snap = textSwapSnap{}
+		ctrl.rollingSig.Set(false)
 	})
 
 	type textSwapWatchSnap struct {
-		text    string
-		color   s.Color
-		bits    uint8
-		disTick uint32
+		text                                       string
+		color                                      s.Color
+		visible, suppress, allowEnter, unavailable bool
+		disTick                                    int
 	}
 	readers.WatchAny(func() any {
 		txt := readText()
-		col := readColor()
-		var bits uint8
-		if readVisible(txt) {
-			bits |= 1 << 0
-		}
-		if readSuppress() {
-			bits |= 1 << 1
-		}
-		if readAllowEnter() {
-			bits |= 1 << 2
-		}
-		if readCancel() {
-			bits |= 1 << 3
-		}
-		if reduced.Get() {
-			bits |= 1 << 4
-		}
-		if inView.Get() {
-			bits |= 1 << 5
-		}
-		if winHidden.Get() {
-			bits |= 1 << 6
-		}
-		if winActive.Get() {
-			bits |= 1 << 7
-		}
 		return textSwapWatchSnap{
-			text:    txt,
-			color:   col,
-			bits:    bits,
-			disTick: uint32(ctrl.disableTick.Get()),
+			text: txt, color: readColor(), visible: readVisible(txt), suppress: readSuppress(), allowEnter: readAllowEnter(),
+			unavailable: readCancel() || reduced.Get() || !inView.Get() || winHidden.Get() || !winActive.Get(),
+			disTick:     ctrl.disableTick.Get(),
 		}
 	}, func(nextRaw, _ any) {
 		if !ctrl.alive {
 			return
 		}
 		next := nextRaw.(textSwapWatchSnap)
-		curText := next.text
-		curColor := next.color
-		vis := next.bits&(1<<0) != 0
-		sup := next.bits&(1<<1) != 0
-		allowEnter := next.bits&(1<<2) != 0
-		cancel := next.bits&(1<<3) != 0
-		red := next.bits&(1<<4) != 0
-		iv := next.bits&(1<<5) != 0
-		hid := next.bits&(1<<6) != 0
-		winAct := next.bits&(1<<7) != 0
-
-		disabledNow := ctrl.ownerDisabled || ctrl.renderDisabled
-		unavailable := cancel || !vis || !iv || red || hid || !winAct || disabledNow
+		curText, curColor := next.text, next.color
+		vis, sup, allowEnter := next.visible, next.suppress, next.allowEnter
+		unavailable := next.unavailable || !vis || ctrl.disabledProbes > 0
 		textOrColorChanged := curText != ctrl.lastText || curColor != ctrl.lastColor
 
 		if unavailable {
@@ -451,15 +422,10 @@ func newTextSwap(owner ui.Element, readText func() string, initText string, o Te
 // maximum measured width throughout each swap, keeps the incoming layer stably
 // mounted across color changes and settlement, and keeps outgoing ghost layers
 // input-inert, unselectable, and hidden from assistive technology.
+// Render uses Build, AccessHidden and Color (as fallback for the step color).
+// Direction, Duration and Shift come from NewTextSwap.
 func (ctrl *TextSwapController) Render(o TextSwapOptions) ui.Element {
-	wrap := ui.Box().Style(
-		s.Columns(s.Repeat(1, s.Fr(1))),
-		s.Overflow(s.Clip),
-		s.MinWidth(0),
-	)
-	if o.AccessHidden {
-		wrap.AccessHidden(true)
-	}
+	wrap := textSwapWrapper(o.AccessHidden)
 	if ctrl == nil {
 		return wrap
 	}
@@ -479,15 +445,20 @@ func TextSwap[S ui.StringValue](text S, o TextSwapOptions) ui.Element {
 	return mountTextSwap(read, initial, o)
 }
 
-func mountTextSwap(read func() string, initial string, o TextSwapOptions) ui.Element {
+func textSwapWrapper(hidden bool) ui.Element {
 	wrap := ui.Box().Style(
 		s.Columns(s.Repeat(1, s.Fr(1))),
 		s.Overflow(s.Clip),
 		s.MinWidth(0),
 	)
-	if o.AccessHidden {
+	if hidden {
 		wrap.AccessHidden(true)
 	}
+	return wrap
+}
+
+func mountTextSwap(read func() string, initial string, o TextSwapOptions) ui.Element {
+	wrap := textSwapWrapper(o.AccessHidden)
 	ctrl := newTextSwap(wrap, read, initial, TextSwapStepOptions{
 		Direction: o.Direction,
 		Duration:  o.Duration,
@@ -500,6 +471,7 @@ func mountTextSwap(read func() string, initial string, o TextSwapOptions) ui.Ele
 // RenderTextSwap renders an owner-scoped TextSwapController created by
 // NewTextSwap inside a clipped 1-column grid with stable maximum measured width
 // and input-inert, unselectable, accessibility-hidden outgoing layers.
+// RenderTextSwap uses the same options and precedence as TextSwapController.Render.
 func RenderTextSwap(ctrl *TextSwapController, o TextSwapOptions) ui.Element {
 	return ctrl.Render(o)
 }
@@ -508,19 +480,8 @@ func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptio
 	renderAlive := true
 	ui.OnCleanup(func() {
 		renderAlive = false
-		ctrl.renderDisabled = false
 	})
-
-	mountDisabledProbe(wrap, func(d bool) {
-		if !renderAlive || !ctrl.alive {
-			return
-		}
-		ctrl.renderDisabled = d
-		if d && ctrl.rolling {
-			ctrl.postDisableInterrupt()
-		}
-	})
-
+	ctrl.WatchDisabled(wrap)
 	readFallbackColor := func() s.Color {
 		if o.Color != nil {
 			return o.Color()
@@ -543,13 +504,11 @@ func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptio
 		lastSettledW float32
 		maxRollingW  float32
 	)
-	wrap.Style(s.MinWidth(func() s.Length {
-		if w := reservedWidthSig.Get(); w > 0 {
-			return s.Px(w)
-		}
-		return s.Px(0)
-	}))
-
+	// Keep the reservation in the grid's intrinsic width so the parent
+	// can still shrink the wrapper while a handoff is running.
+	wrap.Children(func() {
+		ui.Box().Style(s.Width(reservedWidthSig), s.Height(0), s.ColumnStart(1), s.RowStart(1)).IgnoreInput(true).AccessHidden(true)
+	})
 	readers.WatchUint64(func() uint64 {
 		var bits uint64
 		if ctrl.rollingSig.Get() {
@@ -583,6 +542,18 @@ func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptio
 		}
 	})
 
+	var previousInk s.Color
+	if o.Color != nil {
+		type labelInk struct {
+			label string
+			color s.Color
+		}
+		readers.WatchAny(func() any { return labelInk{ctrl.textSig.Get(), readIncomingColor()} }, func(next, prev any) {
+			if old, ok := prev.(labelInk); ok && old.label != next.(labelInk).label {
+				previousInk = old.color
+			}
+		})
+	}
 	enterPose := ui.LivePose(func() s.Transform {
 		if !ctrl.rollingSig.Get() {
 			return s.Transform{}
@@ -628,6 +599,9 @@ func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptio
 					var curColor s.Color
 					readers.Untrack(func() { curColor = readIncomingColor() })
 					el := o.Build(txt, curColor, false)
+					if o.Color != nil || curColor.IsSet() {
+						el.Style(s.TextColor(readIncomingColor))
+					}
 					if o.AccessHidden {
 						el.AccessHidden(true)
 					}
@@ -642,6 +616,9 @@ func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptio
 			sn := ctrl.snap
 			if !sn.rolling || sn.oldText == "" {
 				return
+			}
+			if !sn.oldColor.IsSet() {
+				sn.oldColor = previousInk
 			}
 			var outgoing ui.Element
 			if o.Build != nil {

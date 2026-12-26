@@ -1,8 +1,10 @@
 package motion_test
 
 import (
+	"runtime"
 	"testing"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -207,4 +209,28 @@ func TestTextShimmerShapeCacheHitAndInvalidation(t *testing.T) {
 
 		testkit.AssertCleanUnmount(t, tt, mounted)
 	})
+}
+
+func TestShimmerDropsInactiveLayout(t *testing.T) {
+	txt := ui.NewSignal("processing")
+	active := ui.NewSignal(true)
+	var c *ui.Context
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		motion.TextShimmer(txt, motion.TextShimmerOptions{Active: active.Get}).Style(s.Width(180))
+	})
+	layout := weak.Make(c.ShapeText(txt.Peek(), s.Of(s.Font(c.Theme().Font), s.FontSize(c.Theme().FontSize), s.FontWeight(s.Regular)), 180))
+	c.TextSystem().SetLanguage("ja")
+	runtime.GC()
+	if layout.Value() == nil {
+		t.Fatal("test did not capture active layout")
+	}
+	active.Set(false)
+	txt.Set("done")
+	h.Frame()
+	runtime.GC()
+	if layout.Value() != nil {
+		t.Error("inactive component retained old layout")
+	}
+	runtime.KeepAlive(h)
 }
