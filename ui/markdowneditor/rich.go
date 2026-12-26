@@ -188,6 +188,7 @@ func (v *view) mountRich(cfg richConfig) {
 		// The native client has already detached. Its preedit was virtual,
 		// but deleting the selection was a real undo step. Replay the two
 		// together so the next undo restores the original selection.
+		before := doc.Version()
 		if v.doc == doc && preedit != "" {
 			removed := originalLen - doc.Text().Len()
 			if removed > 0 && doc.Version() == originalVer+1 && doc.CanUndo() {
@@ -200,6 +201,18 @@ func (v *view) mountRich(cfg richConfig) {
 			}
 		}
 		clearMark()
+		// Host callbacks may replace the document. Leave the cleanup scope
+		// first and discard this notification if another edit supersedes it.
+		if after := doc.Version(); after != before && v.o.OnChange != nil {
+			owner, state, notify := doc, v.State, v.o.OnChange
+			if ctx := v.ctx(); ctx != nil {
+				ctx.Post(func() {
+					if state.doc == owner && owner.Version() == after {
+						notify(state.Markdown())
+					}
+				})
+			}
+		}
 		if v.input == el {
 			v.input = ui.Element{}
 		}

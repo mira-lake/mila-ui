@@ -102,6 +102,9 @@ func summarize(doc *richtext.Document) formatSummary {
 			}
 			p.Quote = p.Quote && style.Quote
 			p.CodeBlock = p.CodeBlock && style.CodeBlock
+			if level < 0 && p.List == richtext.NoList && !p.Quote && !p.CodeBlock {
+				break
+			}
 			_, end := text.ParagraphRange(a)
 			a = end + 1
 		}
@@ -183,7 +186,7 @@ func (v *view) formatTools(doc *richtext.Document) {
 		}
 		label, icon := items[0].Label, items[0].Icon
 		if n := heading.Get(); n < 0 {
-			label = l("GroupHeading")
+			label = l("Heading")
 		} else if n >= 4 && n <= 6 {
 			label = "H" + string(rune('0'+n))
 			icon = []func() *ui.SVG{icons.Heading4, icons.Heading5, icons.Heading6}[n-4]()

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"weak"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
@@ -162,5 +163,66 @@ func BenchmarkTypingLargeDocument(b *testing.B) {
 				b.Fatal("input lost")
 			}
 		})
+	}
+}
+
+func TestSourceHistoryThroughReadOnlyView(t *testing.T) {
+	for _, phase := range []string{"mounted", "unmounted"} {
+		t.Run(phase, func(t *testing.T) {
+			var s markdowneditor.State
+			s.SetMode(markdowneditor.ModeSource)
+			s.SetMarkdown("abc")
+			show, readOnly := ui.NewSignal(true), ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				ui.Show(show.Get, func() {
+					markdowneditor.MarkdownEditor(&s, markdowneditor.Options{ReadOnly: readOnly.Get, Label: prop.Str("Draft")})
+				})
+			}).Tester
+			tt.Frame()
+			focus(t, tt, "Draft")
+			st := s.SourceState()
+			st.Select(0, 2)
+			tt.Type("x")
+			readOnly.Set(true)
+			tt.Frame()
+			if phase == "unmounted" {
+				show.Set(false)
+				tt.Frame()
+			}
+			if !st.ReadOnly || !s.CanUndo() || s.Markdown() != "xc" {
+				t.Fatal("expected read-only source with an undo step")
+			}
+			s.Undo()
+			tt.Frame()
+			if !st.ReadOnly || s.Markdown() != "abc" || !s.CanRedo() || st.SelectedText() != "ab" {
+				t.Fatalf("undo left %q, selected %q, read-only %v", s.Markdown(), st.SelectedText(), st.ReadOnly)
+			}
+			s.Redo()
+			tt.Frame()
+			if !st.ReadOnly || s.Markdown() != "xc" || !s.CanUndo() {
+				t.Fatalf("redo left %q, read-only %v", s.Markdown(), st.ReadOnly)
+			}
+		})
+	}
+}
+
+func TestCompletedSaveReleasesState(t *testing.T) {
+	for _, stale := range []bool{false, true} {
+		s := new(markdowneditor.State)
+		s.SetMarkdown("draft")
+		confirm := s.SaveConfirmation()
+		if stale {
+			s.SetMarkdown("replacement")
+		}
+		confirm()
+		confirm()
+		ref := weak.Make(s)
+		s = nil
+		runtime.GC()
+		runtime.GC()
+		if ref.Value() != nil {
+			t.Errorf("completed confirmation retains editor, stale=%t", stale)
+		}
+		runtime.KeepAlive(confirm)
 	}
 }

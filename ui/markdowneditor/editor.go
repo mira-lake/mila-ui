@@ -37,6 +37,7 @@ type view struct {
 	epoch             uint64
 	metrics           *ui.Signal[uint64]
 	displayDirty      func() bool
+	flushMetrics      func()
 
 	pill, toggle ui.Element
 	tools        toolbar.State
@@ -231,6 +232,7 @@ func (v *view) close() {
 		v.body.IgnoreInput(true)
 		v.body.IgnoreInput(false)
 	}
+	v.flushMetrics()
 }
 
 func (v *view) changeMode(mode Mode) {

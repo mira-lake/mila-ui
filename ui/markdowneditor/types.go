@@ -132,10 +132,12 @@ type Options struct {
 	// OnChange runs after user edits in either ModeRich or ModeSource with the
 	// current serialized Markdown string. During composition this can include
 	// preedit text or omit a replaced selection. Check State.Composing before
-	// persisting changes.
+	// persisting changes. When teardown commits a rich preedit, the final
+	// notification is posted after cleanup.
 	OnChange func(markdown string)
 	// OnSave runs when the user clicks Save or presses Cmd+S / Ctrl+S while the
-	// editor is writable, dirty and not composing. For synchronous saves call
+	// editor is writable, dirty and not composing. Save requests during
+	// composition are ignored. For synchronous saves call
 	// State.MarkSaved on success. For asynchronous saves capture a
 	// State.SaveConfirmation here and invoke it on success on the UI thread.
 	OnSave func(markdown string)

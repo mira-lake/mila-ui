@@ -47,10 +47,15 @@ func TestRichCompositionTeardown(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			var s markdowneditor.State
 			s.SetMarkdown("abc")
+			var committed []string
 			show, ro, placeholder := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal("Write")
 			tt := testkit.New(t, func() {
 				ui.Show(show.Get, func() {
-					markdowneditor.MarkdownEditor(&s, markdowneditor.Options{Label: prop.Str("Draft"), ReadOnly: ro.Get, Placeholder: placeholder.Get})
+					markdowneditor.MarkdownEditor(&s, markdowneditor.Options{Label: prop.Str("Draft"), ReadOnly: ro.Get, Placeholder: placeholder.Get, OnChange: func(md string) {
+						if !s.Composing() {
+							committed = append(committed, md)
+						}
+					}})
 				})
 			}, testkit.WithSize(940, 500)).Tester
 			tt.Frame()
@@ -72,6 +77,10 @@ func TestRichCompositionTeardown(t *testing.T) {
 			tt.Frame()
 			if s.Composing() || s.Markdown() != "zhbc" || !s.Dirty() {
 				t.Fatalf("after teardown %q composing %t", s.Markdown(), s.Composing())
+			}
+			tt.Frame()
+			if len(committed) != 1 || committed[0] != "zhbc" {
+				t.Errorf("committed changes %q", committed)
 			}
 			s.Undo()
 			if s.Dirty() || s.Markdown() != "abc" {
@@ -149,7 +158,7 @@ func TestNarrowHeaderAndFormatting(t *testing.T) {
 }
 
 func TestSlashKeyboardDispatch(t *testing.T) {
-	for _, query := range []string{"ordered", "zzz"} {
+	for _, query := range []string{"ordered", "ord", "order", "zzz"} {
 		var s markdowneditor.State
 		s.SetMarkdown("first\n\nsecond")
 		tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{Label: prop.Str("Draft")}, 940, 500)
@@ -157,7 +166,7 @@ func TestSlashKeyboardDispatch(t *testing.T) {
 		s.Document().SetSelection(6, 6)
 		tt.Type("/" + query)
 		tt.Frame()
-		if query == "ordered" {
+		if query != "zzz" {
 			tt.Key(0, ui.KeyEnter)
 			tt.Type("x")
 			if !strings.Contains(s.Markdown(), "1. x") {
@@ -234,5 +243,99 @@ func TestSourceMetricsCoalescedDuringTyping(t *testing.T) {
 	}
 	if !tt.HasText("Source · 65,536 words · 131,073 chars") {
 		t.Errorf("stale count %v", tt.Texts())
+	}
+}
+
+func TestMetricsPauseAndDismiss(t *testing.T) {
+	for _, reason := range []string{"dismiss", "hidden", "inactive"} {
+		t.Run(reason, func(t *testing.T) {
+			var s markdowneditor.State
+			s.SetMode(markdowneditor.ModeSource)
+			s.SetMarkdown(strings.Repeat("a b\n", 32768))
+			tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{Label: prop.Str("Draft")}, 940, 500)
+			focus(t, tt, "Draft")
+			tt.Type("x")
+			if tt.Timers() == 0 {
+				t.Fatal("no pending metrics refresh")
+			}
+			switch reason {
+			case "dismiss":
+				s.Dismiss()
+				tt.Frame()
+			case "hidden":
+				tt.SetWindowHidden(true)
+			case "inactive":
+				tt.SetWindowActive(false)
+			}
+			if tt.Timers() != 0 {
+				t.Errorf("pending timers %d", tt.Timers())
+			}
+			tt.SetWindowHidden(false)
+			tt.SetWindowActive(true)
+			tt.Frame()
+			if !tt.HasText("Source · 65,536 words · 131,072 chars") {
+				t.Error("counts stale on resume")
+			}
+		})
+	}
+}
+
+func TestShortEditsNeedNoTimer(t *testing.T) {
+	var s markdowneditor.State
+	s.SetMarkdown("abc")
+	tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{}, 940, 500)
+	s.Document().InsertText("x")
+	s.Document().InsertText("y")
+	if tt.Timers() != 0 {
+		t.Errorf("pending timers %d", tt.Timers())
+	}
+	tt.Frame()
+	if !tt.HasText("1 words · 5 chars") {
+		t.Errorf("counts not refreshed %v", tt.Texts())
+	}
+}
+
+func TestMixedHeadingLabel(t *testing.T) {
+	var s markdowneditor.State
+	s.SetMarkdown("# Heading\n\nbody")
+	tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{FormattingDefaultOpen: true}, 940, 500)
+	s.Document().SetSelection(0, s.Document().Text().Len())
+	tt.Frame()
+	access(t, tt, "Text style")
+}
+
+func TestRichCompositionTeardownNotificationOwner(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		var s markdowneditor.State
+		s.SetMarkdown("abc")
+		show := ui.NewSignal(true)
+		var changes []string
+		tt := testkit.New(t, func() {
+			ui.Show(show.Get, func() {
+				markdowneditor.MarkdownEditor(&s, markdowneditor.Options{Label: prop.Str("Draft"), OnChange: func(md string) {
+					changes = append(changes, md)
+					s.SetMarkdown("received")
+				}})
+			})
+		}).Tester
+		tt.Frame()
+		focus(t, tt, "Draft")
+		tt.Compose("zh", 2)
+		show.Set(false)
+		if replace {
+			s.SetMarkdown("new")
+		}
+		tt.Frame()
+		tt.Frame()
+		if replace {
+			if len(changes) != 0 || s.Markdown() != "new" {
+				t.Fatalf("stale callback %v, text %q", changes, s.Markdown())
+			}
+		} else if len(changes) != 1 || changes[0] != "zhabc" || s.Markdown() != "received" {
+			t.Fatalf("unexpected changes %v, text %q", changes, s.Markdown())
+		}
+		if writes := tt.OwnedWrites(); len(writes) > 0 {
+			t.Fatalf("unexpected owned writes %v", writes)
+		}
 	}
 }

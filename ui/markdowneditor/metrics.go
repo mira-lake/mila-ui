@@ -17,34 +17,59 @@ func (v *view) watchMetrics() {
 		v.metrics.Get()
 		return ui.Untrack(func() string { return v.Markdown() }) != codechrome.SavedMarkdown(v.State).Get()
 	}).Get
-	refresh := func() { v.metrics.Set(v.metrics.Peek() + 1) }
+	var pending, posted, paused bool
+	refresh := func() {
+		if pending && v.State.view == v && !v.pausedPeek() {
+			pending = false
+			v.metrics.Set(v.metrics.Peek() + 1)
+		}
+	}
 	wake := mount.NewFrameWake(v.ctx(), refresh)
+	v.flushMetrics = func() {
+		wake.Cancel()
+		refresh()
+	}
 	var generation, version, revision uint64
 	var mode Mode
 	var buffer *editor.Buffer
 	readers.Watch(func() bool {
+		if v.paused() {
+			return paused
+		}
 		m := v.observe()
 		ver := v.activeVersion(m)
 		rev := v.revisionSignal().Get()
-		return m == mode && ver == version && rev == revision && buffer == v.sourceState.Buffer
+		return !paused && m == mode && ver == version && rev == revision && buffer == v.sourceState.Buffer
 	}, func() {
+		wake.Cancel()
+		if v.pausedPeek() {
+			paused = true
+			return
+		}
 		m := v.Mode()
 		ver := v.activeVersion(m)
-		edited := generation == v.generation && m == mode && buffer == v.sourceState.Buffer && ver != version
+		edited := !paused && generation == v.generation && m == mode && buffer == v.sourceState.Buffer && ver != version
+		paused = false
 		buffer = v.sourceState.Buffer
 		generation, mode, version, revision = v.generation, m, ver, v.revisionSignal().Peek()
-		wake.Cancel()
+		pending = true
 		if !edited {
 			refresh()
 			return
 		}
-		// Batch large exports across a short burst of typing. Avoid a running
-		// clock when the editor is idle or detached.
-		pace := motion.FramePace{FPS: motion.FPS120}
+		// Batch expensive exports until typing pauses. Small documents
+		// only need one update after the current event batch.
 		const large = 64 << 10
-		if mode == ModeSource && v.sourceState.Buffer.Len() >= large || mode == ModeRich && v.doc.Text().Len() >= large {
-			pace.FPS = 6
+		if mode == ModeSource && buffer.Len() >= large || mode == ModeRich && v.doc.Text().Len() >= large {
+			wake.Schedule(motion.FramePace{FPS: 6}, false, 0)
+		} else if !posted {
+			posted = true
+			v.ctx().Post(func() {
+				posted = false
+				if !wake.Pending() {
+					refresh()
+				}
+			})
 		}
-		wake.Schedule(pace, false, 0)
 	})
 }

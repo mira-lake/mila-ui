@@ -100,7 +100,7 @@ func (s *State) richComposition() *ui.Signal[bool] {
 }
 
 // Dirty reports whether the current Markdown differs from the baseline loaded
-// by SetMarkdown or RestoreDraft, or confirmed by MarkSaved.
+// by SetMarkdown or RestoreDraft, or confirmed by MarkSaved or SaveConfirmation.
 func (s *State) Dirty() bool {
 	return s != nil && s.Markdown() != codechrome.SavedMarkdown(s).Get()
 }
@@ -130,7 +130,8 @@ func (s *State) markCurrentSaved() {
 }
 
 // SaveConfirmation captures the current Markdown for an asynchronous save.
-// Call the returned function on the UI thread after successful persistence.
+// Capture it inside OnSave before starting the write. Call the returned
+// function on the UI thread after successful persistence.
 // Later edits remain dirty. Confirmations for replaced documents and saves
 // older than an already confirmed save are ignored.
 func (s *State) SaveConfirmation() func() {
@@ -141,15 +142,17 @@ func (s *State) SaveConfirmation() func() {
 	s.saveSeq++
 	seq, generation := s.saveSeq, s.generation
 	return func() {
-		if generation != s.generation || seq <= s.confirmedSeq {
+		state, snapshot := s, saved
+		s, saved = nil, ""
+		if state == nil || generation != state.generation || seq <= state.confirmedSeq {
 			return
 		}
-		s.confirmedSeq = seq
-		if s.Markdown() == saved {
-			s.markCurrentSaved()
+		state.confirmedSeq = seq
+		if state.Markdown() == snapshot {
+			state.markCurrentSaved()
 		}
-		codechrome.SavedMarkdown(s).Text = saved
-		s.publish()
+		codechrome.SavedMarkdown(state).Text = snapshot
+		state.publish()
 	}
 }
 
@@ -337,17 +340,34 @@ func (s *State) CanRedo() bool {
 	return s.doc.CanRedo()
 }
 
-// Undo reverts the last undo step in the active mode.
+// ReadOnly limits interactive commands. Host history operations still use
+// the native command path so they restore all selections with the edit.
+func (s *State) sourceHistory(cmd editor.Command) {
+	s.flushPendingDocInSource()
+	st := &s.sourceState
+	if !s.sourceLoaded || st.Buffer == nil {
+		return
+	}
+	readOnly := st.ReadOnly
+	st.ReadOnly = false
+	changed := st.Run(cmd)
+	if readOnly {
+		st.ReadOnly = true
+		st.Refresh()
+	}
+	if changed {
+		s.lastSourceVersion = st.Buffer.Version()
+		s.publish()
+	}
+}
+
+// Undo reverts the last undo step in the active mode, even in a read-only view.
 func (s *State) Undo() {
 	if s == nil {
 		return
 	}
 	if s.Mode() == ModeSource {
-		s.flushPendingDocInSource()
-		if s.sourceLoaded && s.sourceState.Buffer != nil && s.sourceState.Run(editor.Undo) {
-			s.lastSourceVersion = s.sourceState.Buffer.Version()
-			s.publish()
-		}
+		s.sourceHistory(editor.Undo)
 		return
 	}
 	if s.richLoaded && s.doc != nil && s.doc.CanUndo() {
@@ -355,17 +375,13 @@ func (s *State) Undo() {
 	}
 }
 
-// Redo reapplies the last undone step in the active mode.
+// Redo reapplies the last undone step in the active mode, even in a read-only view.
 func (s *State) Redo() {
 	if s == nil {
 		return
 	}
 	if s.Mode() == ModeSource {
-		s.flushPendingDocInSource()
-		if s.sourceLoaded && s.sourceState.Buffer != nil && s.sourceState.Run(editor.Redo) {
-			s.lastSourceVersion = s.sourceState.Buffer.Version()
-			s.publish()
-		}
+		s.sourceHistory(editor.Redo)
 		return
 	}
 	if s.richLoaded && s.doc != nil && s.doc.CanRedo() {

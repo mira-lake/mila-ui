@@ -115,6 +115,7 @@ type filteredSlashItem struct {
 func (v *view) slashItems() []filteredSlashItem {
 	q := strings.ToLower(strings.TrimSpace(v.slashQuery.Get()))
 	out := make([]filteredSlashItem, 0, len(slashCommands))
+	prefixes := 0
 	for _, cmd := range slashCommands {
 		label := v.text(cmd.labelKey)
 		if q == "" ||
@@ -123,9 +124,14 @@ func (v *view) slashItems() []filteredSlashItem {
 			strings.Contains(cmd.keywords, q) ||
 			strings.Contains(cmd.syntax, q) {
 			out = append(out, filteredSlashItem{cmd: cmd, label: label})
-			if q == cmd.id {
-				copy(out[1:], out[:len(out)-1])
-				out[0] = filteredSlashItem{cmd: cmd, label: label}
+			if q != "" && strings.HasPrefix(cmd.id, q) {
+				at := prefixes
+				if q == cmd.id {
+					at = 0
+				}
+				copy(out[at+1:], out[at:len(out)-1])
+				out[at] = filteredSlashItem{cmd: cmd, label: label}
+				prefixes++
 			}
 		}
 	}
