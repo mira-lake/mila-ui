@@ -196,3 +196,119 @@ func TestSwitchLabelTipFollowsAvailability(t *testing.T) {
 		t.Fatal("dismissed tip reopened or toggled its switch")
 	}
 }
+
+func TestSwitchRowPressInvalidatedUntilRelease(t *testing.T) {
+	for _, path := range []string{"title", "track", "space"} {
+		for _, reason := range []string{"busy", "locked", "disabled", "value"} {
+			t.Run(path+"/"+reason, func(t *testing.T) {
+				on, blocked := ui.NewSignal(false), ui.NewSignal(false)
+				var opts toggle.SwitchOptions
+				switch reason {
+				case "busy":
+					opts.Busy = blocked.Get
+				case "locked":
+					opts.Locked = blocked.Get
+				case "value":
+					blocked = on
+				}
+				changes := 0
+				h := testkit.New(t, func() {
+					e := toggle.SwitchRow(on, toggle.SwitchRowOptions{
+						Title: prop.Str("Notifications"), Switch: opts,
+					}).OnChange(func() { changes++ })
+					if reason == "disabled" {
+						e.Disabled(blocked)
+					}
+				}, testkit.WithSize(280, 80), testkit.WithReduceMotion(true))
+				r := switchAccess(t, h, "Notifications").Bounds
+				pt := ui.Point{X: r.X + 12, Y: r.Y + 16}
+				if path == "track" {
+					pt.X = r.X + r.W - 12
+				}
+				if path == "space" {
+					h.Key(0, ui.KeyTab)
+					if !h.Focused("Notifications") {
+						t.Fatal("missing focus")
+					}
+					h.KeyPress(0, ui.KeySpace)
+				} else {
+					h.Press(pt, 0)
+				}
+				blocked.Set(true)
+				h.Frame()
+				blocked.Set(false)
+				h.Frame()
+				if path == "space" {
+					h.KeyRelease(0, ui.KeySpace)
+				} else {
+					h.Release(pt)
+				}
+				if on.Peek() || changes != 0 {
+					t.Fatalf("stale activation: on=%v changes=%d", on.Peek(), changes)
+				}
+				if path == "space" {
+					if !h.Focused("Notifications") {
+						h.Key(0, ui.KeyTab)
+					}
+					h.Key(0, ui.KeySpace)
+				} else {
+					h.ClickAt(pt)
+				}
+				if !on.Peek() || changes != 1 {
+					t.Fatalf("fresh activation: on=%v changes=%d", on.Peek(), changes)
+				}
+			})
+		}
+	}
+}
+
+func TestTrackWidthUsesWidestState(t *testing.T) {
+	icon := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		toggle.Switch(ui.NewSignal(false), toggle.SwitchOptions{
+			Label: prop.Str("Setting"), OnText: prop.Str("Enabled"), TrackIcon: true,
+			OffIcon: func() *ui.SVG {
+				if icon.Get() {
+					return icons.Minus()
+				}
+				return nil
+			},
+		})
+	}, testkit.WithSize(200, 60))
+	width := switchAccess(t, h, "Setting").Bounds.W
+	icon.Set(true)
+	h.Frame()
+	if got := switchAccess(t, h, "Setting").Bounds.W; got != width {
+		t.Fatalf("adding an icon to the shorter state changed width from %g to %g", width, got)
+	}
+}
+
+func TestTrackTextLocaleChangeMatchesFreshMount(t *testing.T) {
+	show := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Show(show.Get, func() {
+			toggle.Switch(ui.NewSignal(true), toggle.SwitchOptions{
+				Label:  prop.Str("Setting"),
+				OnText: prop.Str("骨直"),
+				// Keep the reserved width stable across shaping changes.
+				OffText: prop.Str("Disabled"),
+			})
+		})
+	}, testkit.WithSize(130, 50), testkit.WithReduceMotion(true))
+	h.SetLocale("zh-Hans")
+	show.Set(true)
+	h.Frame()
+	before := switchAccess(t, h, "Setting").Bounds
+	h.SetLocale("ja")
+	if got := switchAccess(t, h, "Setting").Bounds; got != before {
+		t.Fatalf("locale change resized the track: %v to %v", before, got)
+	}
+	switched := h.Image()
+	show.Set(false)
+	h.Frame()
+	show.Set(true)
+	h.Frame()
+	if !bytes.Equal(switched.Pix, h.Image().Pix) {
+		t.Fatal("locale change left stale track text")
+	}
+}

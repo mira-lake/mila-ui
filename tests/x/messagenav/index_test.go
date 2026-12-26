@@ -326,3 +326,21 @@ func TestIndexedNavigatorWaitsForCompleteIndex(t *testing.T) {
 		t.Fatal("index was not refreshed")
 	}
 }
+
+func TestDirectoryPrefixSearchWithoutMetadata(t *testing.T) {
+	var state messagenav.State
+	entries := []messagenav.Entry{{ID: "a", Label: "First"}, {ID: "z", Label: "Zebra"}}
+	var jumps []string
+	h := testkit.New(t, func() {
+		messagenav.Directory(&state, entries, messagenav.DirectoryOptions{
+			Options: messagenav.Options{OnNavigate: func(id string) { jumps = append(jumps, id) }},
+		})
+	}, testkit.WithSize(500, 400))
+	if err := h.Click("First"); err != nil {
+		t.Fatal(err)
+	}
+	h.Key(0, ui.KeyZ)
+	if !slices.Equal(jumps, []string{"a", "z"}) {
+		t.Fatalf("slice prefix selection = %q", jumps)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
@@ -109,8 +110,6 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 	width := uimath.FinitePositiveOr(o.Width, 240)
 	reduced := motion.Reduced()
 	idlePace := motion.PaceOf(motion.CadenceAmbient)
-	winActive := c.WindowActive()
-	winHidden := c.WindowHidden()
 
 	const (
 		eyeSize             = 28
@@ -211,13 +210,19 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 	}
 	b.Style(paintutil.ControlRadius(effectiveTokens))
 
-	hostDisabled := paintutil.EffectiveDisabled(b)
 	disSentinel := paintutil.DisabledProbe(b)
 	mount.BindLockout(b, unavailableMemo.Get, nil, prop.True)
 
-	inView := b.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(b, nil, nil)
 	alive := true
-	ui.OnCleanup(func() { alive = false })
+	lastValue := initValue
+	ui.OnCleanup(func() {
+		alive = false
+		// A parent observing Revealed can unmount us before our watch runs.
+		if state.PeekRevealed() && !state.seen {
+			state.value, state.seen = lastValue, true
+		}
+	})
 
 	var body, frost ui.Element
 	var actionGen uint64
@@ -233,7 +238,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 		if scoped.Override != nil {
 			override = scoped.Override.Peek()
 		}
-		tok, _ := paintutil.LiveTokens(p, effectiveTokens.Peek(), override, winActive.Peek())
+		tok, _ := paintutil.LiveTokens(p, effectiveTokens.Peek(), override, !gate.Peek().Inactive)
 		t := p.Theme()
 		ink := paintutil.Color(t, tok.Text.Primary)
 		if disabledNow {
@@ -490,7 +495,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			resetCover()
 			return
 		}
-		if inView.Peek() && !winHidden.Peek() {
+		if a := gate.Peek(); a.InView && !a.Hidden {
 			repaintCover()
 		}
 	})
@@ -518,16 +523,17 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			rev = state.Revealed()
 			stateGen = state.stateGen
 		}
+		a := gate.Get()
 		return spoilerSnap{
 			val:       val,
 			rev:       rev,
 			stateGen:  stateGen,
 			unavail:   unavailableMemo.Get(),
-			hostDis:   hostDisabled.Get(),
+			hostDis:   a.Disabled,
 			reduced:   reduced.Get(),
-			winActive: winActive.Get(),
-			winHidden: winHidden.Get(),
-			inView:    inView.Get(),
+			winActive: !a.Inactive,
+			winHidden: a.Hidden,
+			inView:    a.InView,
 			tokStamp:  paintutil.TokenStamp(effectiveTokens.Get()),
 			pace:      idlePace.Get(),
 		}
@@ -538,6 +544,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 		next := nextRaw.(spoilerSnap)
 		prev, initialized := prevRaw.(spoilerSnap)
 		val, rev := next.val, next.rev
+		lastValue = val
 
 		if !initialized {
 			if tok := effectiveTokens.Peek(); tok != nil {

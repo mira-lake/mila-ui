@@ -10,6 +10,7 @@ import (
 )
 
 const (
+	maxDisplayBytes = 256 << 10
 	// MaxTabColumn caps rune-column tab stop expansion to match the native editor.
 	MaxTabColumn = 256
 	// MaxSplitWordCachePairs bounds the number of cached split-view line pairs
@@ -31,13 +32,17 @@ func SideTabSize(stateTabSize, langTabSize int) int {
 
 // ExpandTabs matches the native editor's rune-column tab stop expansion and
 // returns a byte-offset mapping from source bytes to expanded display bytes.
-// When line contains no tabs, pos is nil to indicate an identity mapping.
+// With no tabs, pos is nil. Tab expansion beyond the comparison input
+// budget returns an empty display and no mapping.
 func ExpandTabs(line string, tabSize int) (string, []int) {
 	if tabSize <= 0 {
 		tabSize = 4
 	}
 	if strings.IndexByte(line, '\t') < 0 {
 		return line, nil
+	}
+	if len(line) > maxDisplayBytes {
+		return "", nil
 	}
 	pos := make([]int, len(line)+1)
 	var out strings.Builder
@@ -53,6 +58,9 @@ func ExpandTabs(line string, tabSize int) (string, []int) {
 			w := tabSize - col%tabSize
 			if col >= MaxTabColumn {
 				w = 1
+			}
+			if w > maxDisplayBytes-out.Len()-(len(line)-i-1) {
+				return "", nil
 			}
 			for range w {
 				out.WriteByte(' ')
@@ -74,7 +82,7 @@ func DisplayOffset(pos []int, byteOff int) int {
 	if byteOff <= 0 {
 		return 0
 	}
-	if pos == nil {
+	if len(pos) == 0 {
 		return byteOff
 	}
 	if byteOff >= len(pos) {
@@ -92,6 +100,7 @@ type SplitWordSpan struct {
 // SplitWordLineCache holds cached measured intraline word spans and full-line
 // widths for one paired (oldLine, newLine) row.
 type SplitWordLineCache struct {
+	tooWide  bool
 	OldFullW float32
 	NewFullW float32
 	OldSpans []SplitWordSpan
@@ -120,100 +129,92 @@ type SplitWordCacheKey struct {
 	Scale      float32
 }
 
-type linearTextMeasurer struct {
-	measure func(string) float32
-	disp    string
-	cursor  int
-	x       float32
+// Shape the entire line once. Highlight boundaries are rune offsets in
+// that layout, so kerning, ligatures and bidi runs keep their advances.
+type projectSpan = func([]SplitWordSpan, int, int) []SplitWordSpan
+type shapeLine = func(string) (float32, projectSpan)
+
+func wordSpans(text string, pos []int, segments []textdiffcore.Segment, kind textdiffcore.Kind, mode InlineMode, ignoreSpace bool, project projectSpan) []SplitWordSpan {
+	var spans []SplitWordSpan
+	cursor, runes := 0, 0
+	offset := func(i int) int {
+		next := DisplayOffset(pos, i)
+		runes += utf8.RuneCountInString(text[cursor:next])
+		cursor = next
+		return runes
+	}
+	start, end, sourceEnd := -1, 0, 0
+	at := 0
+	for i, seg := range segments {
+		if seg.Kind == textdiffcore.Equal {
+			at += len(seg.Text)
+			continue
+		}
+		if seg.Kind != kind {
+			continue
+		}
+		lo := at
+		at += len(seg.Text)
+		change := seg.Text
+		if ignoreSpace {
+			const spaces = " \t\r\v\f"
+			change = strings.TrimLeft(change, spaces)
+			lo = at - len(change)
+			change = strings.TrimRight(change, spaces)
+			// Word tokens include following spaces. A replacement can
+			// therefore reduce to the same word on both sides.
+			peer := i + 1
+			if kind == textdiffcore.Insert {
+				peer = i - 1
+			}
+			if change == "" || (peer >= 0 && peer < len(segments) && segments[peer].Kind != textdiffcore.Equal && segments[peer].Kind != kind && change == strings.Trim(segments[peer].Text, spaces)) {
+				continue
+			}
+		}
+		sourceStart := seg.OldStart
+		if kind == textdiffcore.Insert {
+			sourceStart = seg.NewStart
+		}
+		sourceStart += lo - (at - len(seg.Text))
+		left, right := offset(lo), offset(lo+len(change))
+		if start < 0 {
+			start = left
+		} else if mode != inlineWordLine && !(mode == inlineWordAlt && sourceStart-sourceEnd <= 1) {
+			spans = project(spans, start, end)
+			start = left
+		}
+		end = right
+		sourceEnd = sourceStart + utf8.RuneCountInString(change)
+	}
+	if start >= 0 {
+		spans = project(spans, start, end)
+	}
+	return spans
 }
 
-func (m *linearTextMeasurer) advanceTo(offset int) float32 {
-	if offset <= m.cursor {
-		return m.x
-	}
-	if offset > len(m.disp) {
-		offset = len(m.disp)
-	}
-	if m.measure != nil {
-		w := m.measure(m.disp[m.cursor:offset])
-		if kernelbase.PosFinite32(w) {
-			m.x += w
-		}
-	}
-	m.cursor = offset
-	return m.x
-}
-
-// ComputeSplitWordLineCache compares oldText and newText via textdiffcore,
-// expands tabs per side, and measures deleted and inserted horizontal spans in
-// a single linear pass per side.
-func ComputeSplitWordLineCache(
-	oldText, newText string,
-	wordsMode bool,
-	oldTabSize, newTabSize int,
-	measureWidth func(string) float32,
-) SplitWordLineCache {
-	if measureWidth == nil {
-		return SplitWordLineCache{}
-	}
-	res, err := textdiffcore.Compare(oldText, newText, wordsMode)
-	if err != nil {
-		return SplitWordLineCache{}
-	}
-	hasDel, hasIns := false, false
-	for _, seg := range res.Segments {
-		switch seg.Kind {
-		case textdiffcore.Delete:
-			hasDel = true
-		case textdiffcore.Insert:
-			hasIns = true
-		}
-	}
-	if !hasDel && !hasIns {
-		return SplitWordLineCache{}
-	}
+func computePair(old, new string, key SplitWordCacheKey, ignoreSpace bool, oldAvail, newAvail float32, shape shapeLine) SplitWordLineCache {
 	var entry SplitWordLineCache
-	var oldPos, newPos []int
-	var oldMeas, newMeas linearTextMeasurer
-	if hasDel {
-		oldDisp, pos := ExpandTabs(oldText, oldTabSize)
-		oldPos = pos
-		oldMeas = linearTextMeasurer{measure: measureWidth, disp: oldDisp}
+	if old == new || len(old) > maxDisplayBytes || len(new) > maxDisplayBytes || !utf8.ValidString(old) || !utf8.ValidString(new) {
+		return entry
 	}
-	if hasIns {
-		newDisp, pos := ExpandTabs(newText, newTabSize)
-		newPos = pos
-		newMeas = linearTextMeasurer{measure: measureWidth, disp: newDisp}
+	a, ap := ExpandTabs(old, key.OldTabSize)
+	b, bp := ExpandTabs(new, key.NewTabSize)
+	aw, projectOld := shape(a)
+	bw, projectNew := shape(b)
+	entry.OldFullW, entry.NewFullW = aw, bw
+	if aw > oldAvail && bw > newAvail {
+		entry.tooWide = true
+		return entry
 	}
-	oldByte, newByte := 0, 0
-	for _, seg := range res.Segments {
-		switch seg.Kind {
-		case textdiffcore.Equal:
-			oldByte += len(seg.Text)
-			newByte += len(seg.Text)
-		case textdiffcore.Delete:
-			start, end := oldByte, oldByte+len(seg.Text)
-			oldByte = end
-			x0 := oldMeas.advanceTo(DisplayOffset(oldPos, start))
-			x1 := oldMeas.advanceTo(DisplayOffset(oldPos, end))
-			if x1 > x0 {
-				entry.OldSpans = append(entry.OldSpans, SplitWordSpan{X0: x0, X1: x1})
-			}
-		case textdiffcore.Insert:
-			start, end := newByte, newByte+len(seg.Text)
-			newByte = end
-			x0 := newMeas.advanceTo(DisplayOffset(newPos, start))
-			x1 := newMeas.advanceTo(DisplayOffset(newPos, end))
-			if x1 > x0 {
-				entry.NewSpans = append(entry.NewSpans, SplitWordSpan{X0: x0, X1: x1})
-			}
-		}
+	res, err := textdiffcore.Compare(old, new, key.Inline != InlineChar)
+	if err != nil {
+		return entry
 	}
-	if hasDel {
-		entry.OldFullW = oldMeas.advanceTo(len(oldMeas.disp))
+	if a != "" {
+		entry.OldSpans = wordSpans(a, ap, res.Segments, textdiffcore.Delete, key.Inline, ignoreSpace, projectOld)
 	}
-	if hasIns {
-		entry.NewFullW = newMeas.advanceTo(len(newMeas.disp))
+	if b != "" {
+		entry.NewSpans = wordSpans(b, bp, res.Segments, textdiffcore.Insert, key.Inline, ignoreSpace, projectNew)
 	}
 	return entry
 }
@@ -221,9 +222,10 @@ func ComputeSplitWordLineCache(
 // SplitWordCache memoizes per-line intraline word spans keyed by
 // SplitWordCacheKey and bounded to MaxSplitWordCachePairs entries.
 type SplitWordCache struct {
-	valid bool
-	key   SplitWordCacheKey
-	pairs map[SplitWordPairKey]SplitWordLineCache
+	ignoreSpace bool
+	valid       bool
+	key         SplitWordCacheKey
+	pairs       map[SplitWordPairKey]SplitWordLineCache
 }
 
 // Reset invalidates the split-word cache and clears stored entries.
@@ -246,34 +248,17 @@ func (c *SplitWordCache) SyncKey(key SplitWordCacheKey) {
 	}
 }
 
-// GetOrCompute returns the cached SplitWordLineCache for (oldLine, newLine) or
-// computes and stores it via ComputeSplitWordLineCache.
-func (c *SplitWordCache) GetOrCompute(
-	oldLine, newLine int,
-	oldText, newText func() string,
-	wordsMode bool,
-	oldTabSize, newTabSize int,
-	measureWidth func(string) float32,
-) SplitWordLineCache {
-	pairKey := SplitWordPairKey{OldLine: oldLine, NewLine: newLine}
-	if entry, ok := c.pairs[pairKey]; ok {
-		return entry
+// getOrCompute returns borrowed spans, valid until the next cache update.
+func (c *SplitWordCache) getOrCompute(pair SplitWordPairKey, read func(Side, int) string, oldAvail, newAvail float32, shape shapeLine) SplitWordLineCache {
+	if e, ok := c.pairs[pair]; ok && (!e.tooWide || e.OldFullW > oldAvail && e.NewFullW > newAvail) {
+		return e
 	}
-	if c.pairs == nil {
-		c.pairs = make(map[SplitWordPairKey]SplitWordLineCache)
-	} else if len(c.pairs) >= MaxSplitWordCachePairs {
+	if len(c.pairs) >= MaxSplitWordCachePairs {
 		clear(c.pairs)
 	}
-	var oldStr, newStr string
-	if oldText != nil {
-		oldStr = oldText()
-	}
-	if newText != nil {
-		newStr = newText()
-	}
-	entry := ComputeSplitWordLineCache(oldStr, newStr, wordsMode, oldTabSize, newTabSize, measureWidth)
-	c.pairs[pairKey] = entry
-	return entry
+	e := computePair(read(SideOld, pair.OldLine), read(SideNew, pair.NewLine), c.key, c.ignoreSpace, oldAvail, newAvail, shape)
+	c.pairs[pair] = e
+	return e
 }
 
 // ClassicSplitWordLayout computes the text start offset and available
@@ -338,10 +323,10 @@ func ProjectSplitWordHighlights(
 	hunks []Hunk,
 	lineTop func(Side, int) float64,
 	lineText func(Side, int) string,
-	measureWidth func(string) float32,
+	shape shapeLine, ignoreSpace bool,
 ) []SplitWordHighlight {
 	dst = dst[:0]
-	if cache == nil || lineTop == nil || lineText == nil || measureWidth == nil ||
+	if cache == nil || lineTop == nil || lineText == nil || shape == nil ||
 		len(hunks) == 0 || (!p.WantOld && !p.WantNew) || p.CacheKey.Inline == InlineNone {
 		return dst
 	}
@@ -365,84 +350,58 @@ func ProjectSplitWordHighlights(
 	if !kernelbase.IsFinite64(visTop) || !kernelbase.IsFinite64(visBottom) {
 		return dst
 	}
+	if cache.ignoreSpace != ignoreSpace {
+		cache.Reset()
+		cache.ignoreSpace = ignoreSpace
+	}
 	cache.SyncKey(p.CacheKey)
-	wordsMode := p.CacheKey.Inline != InlineChar
-
-	first := FirstVisibleHunk(hunks, LayoutSplit, visTop, lineTop)
-	for i := first; i < len(hunks); i++ {
-		h := hunks[i]
-		bandTop, bandBottom, ok := HunkVerticalBand(LayoutSplit, h, lineTop)
-		if !ok {
+	// Each pane has its own monotone coordinates. Seek and project only its
+	// visible rows. A shared pair hits the cache on the second side.
+	for _, side := range [...]Side{SideOld, SideNew} {
+		want, avail, scroll, clipMin, clipMax := p.WantOld, oldAvail, oldScrollX, oldClipMin, oldClipMax
+		if side == SideNew {
+			want, avail, scroll, clipMin, clipMax = p.WantNew, newAvail, newScrollX, newClipMin, newClipMax
+		}
+		if !want || !(avail > 0) || !kernelbase.IsFinite32(clipMin) || !kernelbase.IsFinite32(clipMax) {
 			continue
 		}
-		if bandTop >= visBottom {
-			break
-		}
-		if bandBottom <= visTop {
-			continue
-		}
-		if h.OldStart < 0 || h.NewStart < 0 {
-			continue
-		}
-		pairs := min(h.OldEnd-h.OldStart, h.NewEnd-h.NewStart)
-		if pairs <= 0 {
-			continue
-		}
-		firstPair := sort.Search(pairs, func(k int) bool {
-			return lineTop(SideOld, h.OldStart+k)+float64(p.LineHeight) > visTop ||
-				lineTop(SideNew, h.NewStart+k)+float64(p.LineHeight) > visTop
-		})
-		for k := firstPair; k < pairs; k++ {
-			oldLine, newLine := h.OldStart+k, h.NewStart+k
-			oldTop := lineTop(SideOld, oldLine)
-			newTop := lineTop(SideNew, newLine)
-			if !kernelbase.IsFinite64(oldTop) || !kernelbase.IsFinite64(newTop) {
-				continue
-			}
-			if oldTop >= visBottom && newTop >= visBottom {
+		first := FirstVisibleHunk(hunks, side, visTop, lineTop)
+		for _, h := range hunks[first:] {
+			start, _ := h.lines(side)
+			if lineTop(side, start) >= visBottom {
 				break
 			}
-			oldVisible := p.WantOld && oldTop+float64(p.LineHeight) > visTop && oldTop < visBottom
-			newVisible := p.WantNew && newTop+float64(p.LineHeight) > visTop && newTop < visBottom
-			if !oldVisible && !newVisible {
+			if h.OldStart < 0 || h.NewStart < 0 {
 				continue
 			}
-			entry := cache.GetOrCompute(
-				oldLine, newLine,
-				func() string { return lineText(SideOld, oldLine) },
-				func() string { return lineText(SideNew, newLine) },
-				wordsMode,
-				p.CacheKey.OldTabSize,
-				p.CacheKey.NewTabSize,
-				measureWidth,
-			)
-			if oldVisible && len(entry.OldSpans) > 0 && entry.OldFullW <= oldAvail {
-				y := p.StageY + float32(oldTop-p.ScrollY)
-				if kernelbase.IsFinite32(y) {
-					for _, sp := range entry.OldSpans {
-						x0 := max(oldClipMin, p.Pane.OldX+textOffset+sp.X0-oldScrollX)
-						x1 := min(oldClipMax, p.Pane.OldX+textOffset+sp.X1-oldScrollX)
-						if x1 > x0 {
-							dst = append(dst, SplitWordHighlight{
-								Side: SideOld,
-								Rect: Rect{X: x0, Y: y, W: x1 - x0, H: p.LineHeight},
-							})
-						}
-					}
-				}
+			pairs := min(h.OldEnd-h.OldStart, h.NewEnd-h.NewStart)
+			if pairs <= 0 {
+				continue
 			}
-			if newVisible && len(entry.NewSpans) > 0 && entry.NewFullW <= newAvail {
-				y := p.StageY + float32(newTop-p.ScrollY)
-				if kernelbase.IsFinite32(y) {
-					for _, sp := range entry.NewSpans {
-						x0 := max(newClipMin, p.Pane.NewX+textOffset+sp.X0-newScrollX)
-						x1 := min(newClipMax, p.Pane.NewX+textOffset+sp.X1-newScrollX)
-						if x1 > x0 {
-							dst = append(dst, SplitWordHighlight{
-								Side: SideNew,
-								Rect: Rect{X: x0, Y: y, W: x1 - x0, H: p.LineHeight},
-							})
-						}
+			k := sort.Search(pairs, func(k int) bool { return lineTop(side, start+k)+float64(p.LineHeight) > visTop })
+			for ; k < pairs; k++ {
+				top := lineTop(side, start+k)
+				if top >= visBottom {
+					break
+				}
+				y := p.StageY + float32(top-p.ScrollY)
+				if !kernelbase.IsFinite32(y) {
+					continue
+				}
+				pair := SplitWordPairKey{h.OldStart + k, h.NewStart + k}
+				entry := cache.getOrCompute(pair, lineText, oldAvail, newAvail, shape)
+				width, spans := entry.OldFullW, entry.OldSpans
+				if side == SideNew {
+					width, spans = entry.NewFullW, entry.NewSpans
+				}
+				if width > avail {
+					continue
+				}
+				for _, sp := range spans {
+					x0 := max(clipMin, clipMin+sp.X0-scroll)
+					x1 := min(clipMax, clipMin+sp.X1-scroll)
+					if kernelbase.PosFinite32(x1 - x0) {
+						dst = append(dst, SplitWordHighlight{side, Rect{X: x0, Y: y, W: x1 - x0, H: p.LineHeight}})
 					}
 				}
 			}

@@ -39,20 +39,12 @@ var (
 
 const previewOpenDelay = 70 * time.Millisecond
 
-const (
-	visHidden = 1 << iota
-	visActive
-	visInView
-	visDisabled
-	visHover
-)
-
-func visPaused(bits int) bool {
-	return bits&visHidden != 0 || bits&visActive == 0 || bits&visInView == 0 || bits&visDisabled != 0
+type railVisibility struct {
+	paused, canHover bool
 }
 
-func visCanHover(bits int) bool {
-	return bits&visHover != 0 && !visPaused(bits)
+func railPaused(a overlay.Availability) bool {
+	return a.Hidden || a.Inactive || !a.InView || a.Disabled
 }
 
 // Rail renders a windowed column of quiet turn ticks and longer chapter marks.
@@ -111,31 +103,14 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		)
 	mount.BindLabel(root, o.Label)
 
-	rootInView := root.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(root, nil, nil)
 	tokens := paintutil.ObserveTheme(root)
-	effDis := paintutil.EffectiveDisabled(root)
 	rootDis := paintutil.DisabledProbe(root)
 	isDisabledNow := func() bool { return paintutil.DisabledNow(root, rootDis) }
 	rtlReader := mount.WatchRTL(c, root)
-	winHidden, winActive := c.WindowHidden(), c.WindowActive()
-	visibility := ui.NewMemo(func() int {
-		bits := 0
-		if winHidden.Get() {
-			bits |= visHidden
-		}
-		if winActive.Get() {
-			bits |= visActive
-		}
-		if rootInView.Get() {
-			bits |= visInView
-		}
-		if effDis.Get() {
-			bits |= visDisabled
-		}
-		if c.Preferences().AnyHover() {
-			bits |= visHover
-		}
-		return bits
+	visibility := ui.NewMemo(func() railVisibility {
+		paused := railPaused(gate.Get())
+		return railVisibility{paused: paused, canHover: !paused && c.Preferences().AnyHover()}
 	})
 	suppressed := func() bool { return suppressPreview != nil && suppressPreview.Get() }
 
@@ -148,8 +123,7 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 	pointer := newRailPointer()
 	preview := newRailPreview(reduced)
 	stepPreview := preview.bind(&st.core, view, func() railPreviewRequest {
-		vis := visibility.Peek()
-		if visPaused(vis) || isDisabledNow() {
+		if railPaused(gate.Peek()) || isDisabledNow() {
 			return railPreviewRequest{unavailable: true}
 		}
 		if ui.Untrack(suppressed) {
@@ -158,13 +132,13 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		if ui.Untrack(keyboardActive) {
 			return railPreviewRequest{keyboard: true, key: selection.previewKey()}
 		}
-		if visCanHover(vis) && pointer.over.Peek() {
+		if visibility.Peek().canHover && pointer.over.Peek() {
 			return railPreviewRequest{key: pointer.hovered}
 		}
 		return railPreviewRequest{}
 	})
 
-	selection.bindSource(o.ActiveID, winHidden, func(idx int, cmd messagenavcore.ScrollCommand) {
+	selection.bindSource(o.ActiveID, c.WindowHidden(), func(idx int, cmd messagenavcore.ScrollCommand) {
 		if !alive || list == nil || !list.Valid() {
 			return
 		}
@@ -190,10 +164,10 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 			pitch:     view.dims.Get().pitch,
 			keyboard:  keyboardActive(),
 			reduced:   reduced.Get(),
-			paused:    visPaused(vis),
+			paused:    vis.paused,
 			palette:   makeRailPalette(tokens.Get()),
 		}
-		if !w.keyboard && visCanHover(vis) && pointer.over.Get() {
+		if !w.keyboard && vis.canHover && pointer.over.Get() {
 			w.over = true
 			w.y, w.scrollY = pointer.y.Get(), view.scroll.Y()
 		}
@@ -202,7 +176,7 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		return a != nil && b != nil && *a == *b
 	})
 	canHoverNow := func() bool {
-		return alive && visCanHover(visibility.Peek()) && !isDisabledNow()
+		return alive && visibility.Peek().canHover && !railPaused(gate.Peek()) && !isDisabledNow()
 	}
 	hover := func(key entryRowKey, k uint64, y float32, move bool) {
 		if !canHoverNow() {
@@ -230,7 +204,7 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 				hover(key, k, y, move)
 			}, stepPreview)
 			mount.BindGuardedClick(b, func() bool {
-				return alive && !hijacked() && !effDis.Peek() && !isDisabledNow()
+				return alive && !hijacked() && !gate.Peek().Disabled && !isDisabledNow()
 			}, func() {
 				selection.click(list, id, stepPreview)
 			})
@@ -279,7 +253,7 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 	})
 
 	type railEnvSnap struct {
-		vis     int
+		vis     railVisibility
 		wBits   uint32
 		hBits   uint32
 		pBits   uint32
@@ -303,10 +277,10 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 			return
 		}
 		vis := nextRaw.(railEnvSnap).vis
-		if !visCanHover(vis) {
+		if !vis.canHover {
 			pointer.clear()
 		}
-		if visPaused(vis) {
+		if vis.paused {
 			selection.keyboard.Set(false)
 		}
 		stepPreview()

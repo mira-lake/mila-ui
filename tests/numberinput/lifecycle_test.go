@@ -264,6 +264,10 @@ func TestNumberInputDisplaySlotSuppressesRollWhenOffscreenHiddenOrInactive(t *te
 
 		val.Set("11")
 		h.Frame()
+		// The availability probe publishes its first paint after the frame.
+		if h.FrameRequested() && !h.Animating() {
+			h.Frame()
+		}
 		if h.Animating() || h.FrameRequested() {
 			t.Fatalf("offscreen NumberInput started rolling: animating=%v frameReq=%v", h.Animating(), h.FrameRequested())
 		}

@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
@@ -33,13 +34,10 @@ func mountInertShield(inert prop.Bool) {
 func busyArc(ink ui.Reader[s.Color], disabled ui.Reader[bool], reduced ui.Reader[bool], liveInk func(*ui.Painter) s.Color) ui.Element {
 	c := ui.Current()
 	pace := motion.PaceOf(motion.CadenceAmbient)
-	hidden := c.WindowHidden()
-	active := c.WindowActive()
-
 	arc := ui.Box().
 		Style(s.Width(14), s.Height(14), s.NoShrink(true)).
 		AccessHidden(true)
-	inView := arc.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(arc, disabled, nil)
 
 	alive := true
 	var (
@@ -67,7 +65,7 @@ func busyArc(ink ui.Reader[s.Color], disabled ui.Reader[bool], reduced ui.Reader
 		stepCancel = c.After(delay, func() {
 			stepCancel = nil
 			stepAt = time.Time{}
-			if alive && arc.Valid() {
+			if alive && arc.Valid() && gate.Peek().CanAct() && !reduced.Peek() {
 				arc.Repaint()
 			}
 		})
@@ -77,29 +75,26 @@ func busyArc(ink ui.Reader[s.Color], disabled ui.Reader[bool], reduced ui.Reader
 		cancelStep()
 	})
 
-	type busyArcEnv struct {
-		hidden, active, inView, disabled, reduced bool
-		ink                                       s.Color
-		pace                                      motion.FramePace
+	var prev, next struct {
+		running bool
+		ink     s.Color
+		pace    motion.FramePace
 	}
-	readers.WatchAny(func() any {
-		return busyArcEnv{
-			hidden:   hidden.Get(),
-			active:   active.Get(),
-			inView:   inView.Get(),
-			disabled: disabled.Get(),
-			reduced:  reduced.Get(),
-			ink:      ink.Get(),
-			pace:     pace.Get(),
-		}
-	}, func(nextRaw, prevRaw any) {
-		next := nextRaw.(busyArcEnv)
-		if next.hidden || !next.active || !next.inView || next.disabled || next.reduced {
+	ready := false
+	readers.Watch(func() bool {
+		a := gate.Get()
+		next.running = a.InView && !a.Hidden && !a.Inactive && !a.Disabled && !reduced.Get()
+		next.ink = ink.Get()
+		next.pace = pace.Get()
+		return next == prev
+	}, func() {
+		if !next.running {
 			cancelStep()
 		}
-		if prevRaw != nil && arc.Valid() {
+		if ready && arc.Valid() {
 			arc.Repaint()
 		}
+		prev, ready = next, true
 	})
 
 	arc.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -109,10 +104,8 @@ func busyArc(ink ui.Reader[s.Color], disabled ui.Reader[bool], reduced ui.Reader
 			return
 		}
 		head := -math.Pi / 2
-		dis := p.Disabled() || disabled.Peek()
-		red := reduced.Peek()
-		activeNow := !hidden.Peek() && active.Peek() && inView.Peek()
-		if !dis && !red && activeNow {
+		a := gate.Peek()
+		if !p.Disabled() && !a.Disabled && !reduced.Peek() && a.InView && !a.Hidden && !a.Inactive {
 			// Sixteen discrete positions retain the busy thumb's 75 ms cadence.
 			const step = spinnerpaint.ArcPeriod / 16
 			now := p.Now()
