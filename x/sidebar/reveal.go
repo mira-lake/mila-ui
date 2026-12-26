@@ -161,12 +161,12 @@ func (v *navView) bindReveal(scroller ui.Element, scroll *ui.ScrollState) {
 		}
 
 		if expandChanged {
+			seq++
+			clearPending()
+			stop()
 			parentID := v.expandParentID
 			if childID := firstVisibleChildID(p, parentID); childID != "" {
-				seq++
-				clearPending()
 				pendingID = childID
-				stop()
 				ticket := seq
 				y := scroll.Y()
 				apply := func() {

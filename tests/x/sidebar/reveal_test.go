@@ -1037,3 +1037,69 @@ func TestSidebarExpandCancelsStaleRevealWhenSelectionBecomesHidden(t *testing.T)
 		}
 	})
 }
+
+func TestSidebarExpandEmptyNestedBranchCancelsPendingAccordionReveal(t *testing.T) {
+	nodes := []sidebar.SidebarNode{
+		{
+			ID:       "workspace",
+			Label:    "Workspace",
+			Fixed:    true,
+			Expanded: true,
+			Children: []sidebar.SidebarNode{
+				{ID: "overview", Label: "Overview"},
+				{ID: "empty-nested", Label: "Empty folder", Children: []sidebar.SidebarNode{}},
+			},
+		},
+		{
+			ID:       "top",
+			Label:    "Top group",
+			Expanded: true,
+			Children: []sidebar.SidebarNode{
+				{ID: "t0", Label: "Top 0"},
+			},
+		},
+		{
+			ID:    "resources",
+			Label: "Resources",
+			Children: []sidebar.SidebarNode{
+				{ID: "files", Label: "Files"},
+				{ID: "archive", Label: "Archive"},
+				{ID: "logs", Label: "Logs"},
+			},
+		},
+	}
+	navScroll := ui.NewScrollState()
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		sidebar.Sidebar(nil, nodes, sidebar.Options{
+			Label:          prop.Str("Navigation"),
+			SelectedID:     prop.Str("overview"),
+			AnimateChanges: true,
+			Accordion:      true,
+			Scroll:         navScroll,
+		}).Style(s.Width(260), s.Height(225))
+	}, testkit.WithoutTheme(), testkit.WithSize(300, 280), testkit.WithReduceMotion(false)).Tester
+	tt.Frame()
+	tt.Frame()
+
+	// 1. Expand Resources near the bottom of the viewport, arming the delayed
+	// accordion first-child reveal timer for Files.
+	if err := tt.Click("Resources"); err != nil {
+		t.Fatalf("click Resources: %v", err)
+	}
+	tt.Advance(50 * time.Millisecond)
+	if navScroll.Scrolling() || navScroll.Y() != 0 {
+		t.Fatalf("expected scroll to wait during DisclosureReveal: scrolling=%v y=%g", navScroll.Scrolling(), navScroll.Y())
+	}
+
+	// 2. Before the accordion timer fires, expand an empty nested branch in a
+	// non-sibling group. Resources remains open, yet its stale reveal timer must
+	// be invalidated so the viewport does not jump later to Resources's first child.
+	if err := tt.Click("Empty folder"); err != nil {
+		t.Fatalf("click Empty folder: %v", err)
+	}
+	tt.Advance(500 * time.Millisecond)
+	if navScroll.Scrolling() || navScroll.Y() != 0 {
+		t.Fatalf("expanding empty nested branch failed to cancel pending accordion reveal: scrolling=%v scrollY=%g", navScroll.Scrolling(), navScroll.Y())
+	}
+}
