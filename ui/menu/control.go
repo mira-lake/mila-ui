@@ -48,10 +48,12 @@ func renderMenuGroupHeader(
 	readHeader func() groupHeaderSnap,
 	onAction func(),
 	initial *initialMenuFocus,
+	press *entryPress,
+	guard *kbRevealGuard,
 ) {
 	ui.Show(func() bool {
 		h := readHeader()
-		return h.label != "" || h.actionLabel != ""
+		return h.label != "" || h.actionLabel != "" && h.hasAction
 	}, func() {
 		// Reserve the 20-DIP inline action height so showing or hiding Reset / Show all
 		// never shifts sibling items or attached submenus vertically.
@@ -82,11 +84,10 @@ func renderMenuGroupHeader(
 			}, func() {
 				btn := m.Item().KeepOpen().Label(func() string { return readHeader().actionLabel })
 				initial.offer(btn, nil)
-				pressedSig := trackItemPressed(btn)
+				guard.watchItem(btn)
+				pressedSig := ui.NewSignal(false).OwnedWrite()
 				btn.Style(
-					s.Height(20),
-					s.Padding(0, 4),
-					s.NoShrink(true),
+					s.Height(20), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Padding(0, 4),
 					s.Align(s.Center),
 					s.Cursor(s.CursorPointer),
 					s.Dynamic(func() s.Attr {
@@ -98,14 +99,10 @@ func renderMenuGroupHeader(
 						return s.Of(s.Radius(tok.Radius.Small), s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(bg))
 					}),
 				)
-				btn.OnClick(func() {
-					if onAction != nil {
-						onAction()
-					}
-				}).Children(func() {
+				press.bind(btn, pressedSig, nil, onAction)
+				btn.Children(func() {
 					ui.Text(func() string { return readHeader().actionLabel }).Style(
-						s.FontWeight(s.Medium),
-						s.SingleLine(true),
+						s.FontWeight(s.Medium), s.MinWidth(0), s.Ellipsis("…"), s.SingleLine(true),
 						s.Dynamic(func() s.Attr {
 							tok := tokens.Get()
 							ink := tok.Status.Info.Text
@@ -255,14 +252,14 @@ func renderMenuVisibilityIcon(
 // refocus the field from the panel without intercepting typing inside the input.
 func renderSubmenuSearchBar(
 	c *ui.Context,
-	panel, anchor ui.Element,
+	panel ui.Element,
+	hover *menuHoverState,
+	search *menucore.SubmenuSearchState,
+	autofocus bool,
 	tokens ui.Reader[*theme.Tokens],
 	readPlaceholder func() string,
 ) ui.Reader[string] {
 	querySig := ui.NewSignal("").OwnedWrite()
-	st := &menucore.SubmenuSearchState{}
-	st.SyncAnchor(anchor.ID())
-
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
@@ -287,13 +284,14 @@ func renderSubmenuSearchBar(
 				Placeholder: readPlaceholder,
 				ClearLabel:  func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "menuClearSearch", nil) },
 				Size:        buttonpkg.Small,
-				OnClear:     func() { st.OnClear() },
+				OnClear:     func() { search.OnClear() },
 			})
 			searchIn = in
 			in.Style(s.Width(s.Fill))
 			in.OnPointer(func(ev ui.PointerEvent) {
 				if ev.Kind == ui.PointerPress {
-					st.OnInputPressed()
+					search.OnInputPressed()
+					hover.clearSession()
 				}
 			})
 
@@ -315,7 +313,8 @@ func renderSubmenuSearchBar(
 						if !alive {
 							return
 						}
-						st.OnEscapeEmpty()
+
+						search.OnEscapeEmpty()
 						if panel.Valid() {
 							panel.Focus()
 						}
@@ -323,23 +322,6 @@ func renderSubmenuSearchBar(
 				}
 			})
 		}).Style(s.Width(s.Fill), s.MinWidth(0))
-	})
-
-	panel.OnKey(func(k ui.KeyEvent) bool {
-		if !alive {
-			return false
-		}
-		// Never steal '/' or Ctrl+F when any text editor (the submenu search
-		// input itself or another focused text input) currently accepts text.
-		if !c.FocusTakesText() && searchIn != nil && searchIn.Valid() && !ui.Untrack(searchIn.Focused) {
-			if (k.Mods == 0 && k.Key == ui.KeySlash) || (k.Mods == ui.Ctrl && k.Key == ui.KeyF) {
-				st.OnFocusShortcut()
-				searchIn.Focus()
-				return true
-			}
-		}
-		st.OnPanelNavKey(toCoreNavKey(k.Key), k.Mods == 0)
-		return false
 	})
 
 	// Register overlay-scoped '/' and Ctrl+F shortcuts strictly while keyboard
@@ -383,7 +365,8 @@ func renderSubmenuSearchBar(
 		}, func() {
 			focusSearch := func() {
 				if alive && searchIn != nil && searchIn.Valid() && !ui.Untrack(searchIn.Focused) && !c.FocusTakesText() {
-					st.OnFocusShortcut()
+					search.OnFocusShortcut()
+					hover.clearSession()
 					searchIn.Focus()
 				}
 			}
@@ -396,14 +379,13 @@ func renderSubmenuSearchBar(
 	// Auto-focus the search input right after MenuParts.Popup finishes its own
 	// initial focus placement so both pointer-opened and keyboard-opened
 	// searchable submenus start ready to type.
-	c.Post(func() {
-		if alive && searchIn != nil && searchIn.Valid() {
-			if st.ShouldFocusInput(true, false, anchor.Valid(), false, false) {
+	if autofocus {
+		c.Post(func() {
+			if alive && searchIn != nil && searchIn.Valid() && c.FocusInOverlay() && !c.FocusTakesText() {
 				searchIn.Focus()
 			}
-		}
-	})
-
+		})
+	}
 	return querySig
 }
 
@@ -469,6 +451,7 @@ func filterMenuGroups(
 }
 
 func menuEntryHasLeadingSlot(item Entry) bool {
+	item = normalizeEntry(item)
 	return menucore.EntryHasLeadingSlot(item.Icon != nil, item.Avatar != nil, !readers.IsNil(item.Checked), toCoreControl(item.Control))
 }
 
@@ -477,7 +460,7 @@ func isControlSubmenu(groups []MenuGroup, searchPlaceholder string) bool {
 		return true
 	}
 	for _, g := range groups {
-		if g.ActionLabel != "" {
+		if len(g.Items) > 0 && g.ActionLabel != "" && g.OnAction != nil {
 			return true
 		}
 		for _, e := range g.Items {
@@ -489,7 +472,7 @@ func isControlSubmenu(groups []MenuGroup, searchPlaceholder string) bool {
 	return false
 }
 
-func menuControlSubmenuWidth(c *ui.Context, tok *theme.Tokens, groups []MenuGroup, prefixWidth float32, searchPlaceholder string, maxWidth float32, trailingMode TrailingIconMode) float32 {
+func menuControlSubmenuWidth(c *menuMeasure, tok *theme.Tokens, groups []MenuGroup, prefixWidth float32, searchPlaceholder string, maxWidth float32, trailingMode TrailingIconMode) float32 {
 	return menucore.ControlSubmenuWidth(
 		menuGroupSlice(groups),
 		searchPlaceholder != "",
@@ -497,24 +480,29 @@ func menuControlSubmenuWidth(c *ui.Context, tok *theme.Tokens, groups []MenuGrou
 		maxWidth,
 		func(gl menucore.GroupList, gi int) float32 {
 			g := &gl.(menuGroupSlice)[gi]
-			if g.Label == "" && g.ActionLabel == "" {
+			if len(g.Items) == 0 || g.Label == "" && (g.ActionLabel == "" || g.OnAction == nil) {
 				return 0
 			}
 			var labelW, actionW float32
 			if g.Label != "" {
 				labelW = measureTextIn(c, g.Label, tok.Typography.UIFont, tok.Typography.Caption, s.Regular, "")
 			}
-			if g.ActionLabel != "" {
+			if len(g.Items) > 0 && g.ActionLabel != "" && g.OnAction != nil {
 				actionW = measureTextIn(c, g.ActionLabel, tok.Typography.UIFont, tok.Typography.Caption, s.Medium, "")
 			}
-			return menucore.GroupHeaderWidth(g.Label != "", labelW, g.ActionLabel != "", actionW)
+			return menucore.GroupHeaderWidth(g.Label != "", labelW, g.ActionLabel != "" && g.OnAction != nil, actionW)
 		},
 		func(gl menucore.GroupList, gi, ii int) (string, bool) {
 			e := &gl.(menuGroupSlice)[gi].Items[ii]
 			return e.Label, menuEntryHasLeadingSlot(*e)
 		},
 		func(gl menucore.GroupList, gi, ii int, leading bool) float32 {
-			return menuCommandRowWidth(c, tok, gl.(menuGroupSlice)[gi].Items[ii], prefixWidth, leading, trailingMode)
+			e := gl.(menuGroupSlice)[gi].Items[ii]
+			pw := prefixWidth
+			if searchPlaceholder != "" && e.Prefix != "" {
+				pw = max(pw, menuCommandWidth(c, tok, e.Prefix))
+			}
+			return menuCommandRowWidth(c, tok, e, pw, leading, trailingMode)
 		},
 		func(category string) float32 {
 			return menuCategoryBadgeWidth(c, tok, category)

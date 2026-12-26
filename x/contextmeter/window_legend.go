@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/metertrack"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -40,10 +41,10 @@ func mountContextWindowCategories(
 			s.MinWidth(0),
 			s.Gap(0),
 		)
-		groupInView := group.InView(ui.InViewOptions{})
+		groupGate := overlay.TrackAvailability(group, avail.Disabled, nil)
 		catInstant := readers.Pair[bool]{
-			Read:   func() bool { return avail.Instant.Get() || !groupInView.Get() },
-			Sample: func() bool { return avail.Instant.Peek() || !groupInView.Peek() },
+			Read:   func() bool { return avail.Instant.Get() || !groupGate.Get().InView },
+			Sample: func() bool { return avail.Instant.Peek() || !groupGate.Peek().InView },
 		}
 
 		initProg := float32(0)
@@ -84,7 +85,7 @@ func mountContextWindowCategories(
 
 		group.Children(func() {
 			trigPressed := ui.NewSignal(false).OwnedWrite()
-			winHidden := c.WindowHidden()
+
 			trigger := ui.ButtonBase().Role(ui.RoleDisclosure).
 				Label(i18n.Live(c, "windowCategories")).
 				Expanded(catOpenSig.Get).
@@ -127,7 +128,7 @@ func mountContextWindowCategories(
 			})
 			ui.Watch(func() bool {
 				dis := avail.Disabled.Get()
-				hid := winHidden.Get()
+				hid := groupGate.Get().Hidden
 				return dis || hid
 			}, func(unavail, _ bool) {
 				if *alive && unavail && trigPressed.Peek() {
@@ -269,14 +270,7 @@ func mountContextWindowInfoBlock(
 				if item.Key != act.key {
 					continue
 				}
-				value := toCoreAmount(snap.Used)
-				for _, row := range res.plan.Rows {
-					if row.Key == item.Key {
-						value = row.Value
-						break
-					}
-				}
-				amt := metercore.FormatContextUsageAmount(value)
+				amt := item.AmountLabel
 				next = windowCaption{
 					full:   metercore.JoinNonEmpty(" · ", item.Label, amt),
 					lead:   item.Label,

@@ -67,14 +67,14 @@ func TestGroupStateSyncRevealFilterFoldAndLiveAction(t *testing.T) {
 		{ID: "edit", Label: "Edit", Count: 1},
 	}
 	// Initial mount without FollowingText starts open.
-	res := st.Sync(GroupSyncInput{Filters: filters})
+	res := st.Sync(GroupSyncInput{Filters: filters}, false)
 	if !st.Open || res.CloseOverflow {
 		t.Fatalf("initial sync: open=%v res=%+v", st.Open, res)
 	}
 
 	// User manually closes: CloseOverflow requested.
 	st.Open = false
-	res = st.Sync(GroupSyncInput{Filters: filters})
+	res = st.Sync(GroupSyncInput{Filters: filters}, false)
 	if st.Open || !res.CloseOverflow {
 		t.Fatalf("manual close: open=%v res=%+v", st.Open, res)
 	}
@@ -89,7 +89,7 @@ func TestGroupStateSyncRevealFilterFoldAndLiveAction(t *testing.T) {
 	}
 
 	// Reveal arrival passes temporary exception through active filter.
-	res = st.Sync(GroupSyncInput{Filters: filters, RevealIDs: []string{"", "req-1"}})
+	res = st.Sync(GroupSyncInput{Filters: filters, RevealIDs: []string{"", "req-1"}}, false)
 	if !st.Open || !res.CloseOverflow || !st.Includes("req-1", "approval") || st.Includes("req-2", "approval") || !st.Includes("x", "read") {
 		t.Fatalf("reveal arrival failed: open=%v res=%+v", st.Open, res)
 	}
@@ -99,27 +99,27 @@ func TestGroupStateSyncRevealFilterFoldAndLiveAction(t *testing.T) {
 	for i := range large {
 		large[i] = fmt.Sprintf("r-%d", i)
 	}
-	_ = st.Sync(GroupSyncInput{Filters: filters, RevealIDs: large})
+	_ = st.Sync(GroupSyncInput{Filters: filters, RevealIDs: large}, false)
 	// Reorder with identical set must NOT trigger arrival.
 	st.Open = false
-	_ = st.Sync(GroupSyncInput{Filters: filters, RevealIDs: large})
+	_ = st.Sync(GroupSyncInput{Filters: filters, RevealIDs: large}, false)
 	rev := make([]string, len(large))
 	for i := range large {
 		rev[i] = large[len(large)-1-i]
 	}
-	res = st.Sync(GroupSyncInput{Filters: filters, RevealIDs: rev})
+	res = st.Sync(GroupSyncInput{Filters: filters, RevealIDs: rev}, false)
 	if st.Open {
 		t.Fatal("reordered identical RevealIDs must not reopen closed group")
 	}
 	// Shrink RevealIDs back to empty releases scratch.
-	_ = st.Sync(GroupSyncInput{Filters: filters})
+	_ = st.Sync(GroupSyncInput{Filters: filters}, false)
 
 	// Unavailable blocks ApplyFilterAction.
-	_ = st.Sync(GroupSyncInput{Filters: filters, Unavailable: true})
+	_ = st.Sync(GroupSyncInput{Filters: filters, Unavailable: true}, false)
 	if st.ApplyFilterAction("edit") {
 		t.Fatal("unavailable group should reject ApplyFilterAction")
 	}
-	_ = st.Sync(GroupSyncInput{Filters: filters, Unavailable: false})
+	_ = st.Sync(GroupSyncInput{Filters: filters, Unavailable: false}, false)
 	// Toggling same filter off clears filter and temporary exceptions.
 	if !st.ApplyFilterAction("read") || st.Filter() != "" {
 		t.Fatalf("toggling active filter off failed: filter=%q", st.Filter())
@@ -127,12 +127,12 @@ func TestGroupStateSyncRevealFilterFoldAndLiveAction(t *testing.T) {
 
 	// Prose boundary auto-fold when not manualOpen/Reading/Reveal/MoreOpen.
 	var auto GroupState
-	_ = auto.Sync(GroupSyncInput{Filters: filters})
+	_ = auto.Sync(GroupSyncInput{Filters: filters}, false)
 	_ = auto.ApplyFilterAction("edit")
 	// Reset manualOpen by testing a fresh group that folds automatically.
 	var auto2 GroupState
-	_ = auto2.Sync(GroupSyncInput{Filters: filters})
-	_ = auto2.Sync(GroupSyncInput{Filters: filters, FollowingText: true})
+	_ = auto2.Sync(GroupSyncInput{Filters: filters}, false)
+	_ = auto2.Sync(GroupSyncInput{Filters: filters, FollowingText: true}, false)
 	if auto2.Open {
 		t.Fatal("unprotected prose boundary should fold group")
 	}
@@ -148,9 +148,9 @@ func TestGroupStateSyncRevealFilterFoldAndLiveAction(t *testing.T) {
 	}
 
 	// Active filter disappears from live filters -> cleared automatically.
-	_ = auto.Sync(GroupSyncInput{Filters: filters})
+	_ = auto.Sync(GroupSyncInput{Filters: filters}, false)
 	_ = auto.ApplyFilterAction("edit")
-	_ = auto.Sync(GroupSyncInput{Filters: filters[:1]})
+	_ = auto.Sync(GroupSyncInput{Filters: filters[:1]}, false)
 	if auto.Filter() != "" {
 		t.Fatalf("removed filter was not cleared: %q", auto.Filter())
 	}
@@ -160,8 +160,8 @@ func TestGroupStateSyncRevealFilterFoldAndLiveAction(t *testing.T) {
 	for i := range manyFilters {
 		manyFilters[i] = GroupFilter{ID: fmt.Sprintf("cat-%d", i), Count: 1}
 	}
-	_ = auto.Sync(GroupSyncInput{Filters: manyFilters})
-	_ = auto.Sync(GroupSyncInput{Filters: filters})
+	_ = auto.Sync(GroupSyncInput{Filters: manyFilters}, false)
+	_ = auto.Sync(GroupSyncInput{Filters: filters}, false)
 	if cap(auto.liveFilters) > 64 {
 		t.Fatalf("liveFilters did not shrink: cap=%d", cap(auto.liveFilters))
 	}
@@ -247,5 +247,126 @@ func TestGroupGeometryMetrics(t *testing.T) {
 	}
 	if op, apply := GroupPanelOpacity(0.55); apply || op != 1 {
 		t.Fatalf("GroupPanelOpacity(0.55) = (%v, %v)", op, apply)
+	}
+}
+
+func TestCloseImmediatelyAfterFilterAction(t *testing.T) {
+	var s GroupState
+	in := GroupSyncInput{FollowingText: true, Filters: []GroupFilter{{ID: "read", Count: 1}}}
+	s.Sync(in, false)
+	if !s.ApplyFilterAction("read") || !s.Open {
+		t.Fatal("filter did not open group")
+	}
+	s.Open = false
+	if !s.Sync(in, false).CloseOverflow || s.Open {
+		t.Fatal("immediate close left overflow open")
+	}
+}
+
+func TestRetiredFilterDuringFold(t *testing.T) {
+	for _, reopen := range []bool{false, true} {
+		var s GroupState
+		s.Sync(GroupSyncInput{Filters: []GroupFilter{{ID: "read", Count: 1}}}, false)
+		s.ApplyFilterAction("read")
+		s.Open = false
+		s.Sync(GroupSyncInput{}, false)
+		s.SettleFold(.5)
+		if s.Includes("other", "edit") || s.ApplyFilterAction("read") {
+			t.Fatal("fold mounted unrelated rows or accepted a retired filter")
+		}
+		if reopen {
+			s.Open = true
+			s.Sync(GroupSyncInput{}, false)
+		} else {
+			s.SettleFold(0)
+		}
+		if !s.Includes("other", "edit") {
+			t.Fatal("retired filter survived fold or reopen")
+		}
+	}
+}
+
+func TestEmptyRevealDoesNotBlockFolding(t *testing.T) {
+	for _, mounted := range []bool{false, true} {
+		var s GroupState
+		if mounted {
+			s.Sync(GroupSyncInput{}, false)
+		}
+		s.Sync(GroupSyncInput{FollowingText: true, RevealIDs: []string{""}}, false)
+		if s.Open {
+			t.Errorf("empty reveal kept group open (mounted=%t)", mounted)
+		}
+	}
+}
+
+func TestGroupRailContained(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		for _, compact := range []bool{false, true} {
+			for _, contained := range []bool{false, true} {
+				for w := float32(-1); w <= 25; w++ {
+					x, _, width, _, ok := GroupRailRect(10, 0, w, 40, contained, compact, rtl)
+					if ok && (x < 10 || x+width > 10+w) {
+						t.Fatalf("rail %v+%v outside width %v", x, width, w)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestRevealExceptionsPersistUntilFilterChange(t *testing.T) {
+	var s GroupState
+	in := GroupSyncInput{Filters: []GroupFilter{{ID: "read", Count: 1}, {ID: "edit", Count: 1}}}
+	s.Sync(in, false)
+	s.ApplyFilterAction("read")
+	for i := range 300 {
+		in.RevealIDs = []string{fmt.Sprint(i)}
+		s.Sync(in, false)
+	}
+	in.RevealIDs = nil
+	s.Sync(in, false)
+	if !s.Includes("0", "other") || !s.Includes("299", "other") {
+		t.Fatal("lost earlier reveal")
+	}
+	s.ApplyFilterAction("edit")
+	if s.Includes("0", "other") || s.Includes("299", "other") {
+		t.Fatal("exceptions survived filter change")
+	}
+}
+
+func BenchmarkGroupRevealChurn(b *testing.B) {
+	for _, n := range []int{300, 1000, 5000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			var s GroupState
+			ids := make([]string, n)
+			for i := range ids {
+				ids[i] = fmt.Sprint(i)
+			}
+			s.Sync(GroupSyncInput{RevealIDs: ids}, false)
+			next := "new"
+			b.ReportAllocs()
+			for b.Loop() {
+				ids[0], next = next, ids[0]
+				s.Sync(GroupSyncInput{RevealIDs: ids}, false)
+			}
+		})
+	}
+}
+
+func TestOnlyFirstCategoryCanAppearOrReceiveActions(t *testing.T) {
+	filters := []GroupFilter{
+		{ID: "read", Label: "Read", Count: 2},
+		{ID: "read", Label: "Inspect", Count: 1, Priority: FilterPending},
+		{ID: "empty"},
+		{ID: "empty", Count: 1},
+	}
+	got := OrderFilters(nil, filters, "read")
+	if len(got) != 1 || got[0].Label != "Read" || !got[0].Checked {
+		t.Errorf("duplicate categories: %+v", got)
+	}
+	var st GroupState
+	st.Sync(GroupSyncInput{Filters: filters}, false)
+	if st.ApplyFilterAction("empty") || !st.ApplyFilterAction("read") {
+		t.Fatal("filter actions diverged from selectable categories")
 	}
 }
