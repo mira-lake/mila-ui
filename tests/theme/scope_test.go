@@ -961,6 +961,54 @@ func TestCrossWindowAdoptionRejectsCycle(t *testing.T) {
 	}
 }
 
+func TestThreeWindowAdoptionRejectsCycle(t *testing.T) {
+	source := ui.NewSignal(theme.Resolve(theme.AppearanceDark, false))
+	closeCycle := ui.NewSignal(false)
+	var a, b, c ui.Reader[*theme.Tokens]
+	attempted := false
+	windowC := testkit.New(t, func() {
+		theme.AdoptTokens(source)
+		c = theme.TokensOf()
+		ui.Show(closeCycle, func() {
+			attempted = true
+			before := ui.Untrack(ui.Current().Theme)
+			theme.AdoptTokens(a)
+			if ui.Untrack(ui.Current().Theme) != before {
+				t.Fatal("closing A -> B -> C -> A replaced C's native binding")
+			}
+		})
+	}, testkit.WithoutTheme())
+	windowB := testkit.New(t, func() {
+		theme.AdoptTokens(c)
+		b = theme.TokensOf()
+	}, testkit.WithoutTheme())
+	windowA := testkit.New(t, func() {
+		theme.AdoptTokens(b)
+		a = theme.TokensOf()
+	}, testkit.WithoutTheme())
+
+	checkBindings := func() {
+		t.Helper()
+		for i, reader := range []ui.Reader[*theme.Tokens]{a, b, c} {
+			if reader.Peek() != source.Peek() || reader.Get() != source.Peek() {
+				t.Fatalf("window %c lost its binding to the original source", 'A'+i)
+			}
+		}
+	}
+	checkBindings()
+	closeCycle.Set(true)
+	windowC.Frame()
+	if !attempted {
+		t.Fatal("C did not attempt to adopt A")
+	}
+	checkBindings()
+	source.Set(theme.Resolve(theme.AppearanceLight, false))
+	windowC.Frame()
+	windowB.Frame()
+	windowA.Frame()
+	checkBindings()
+}
+
 func TestCrossWindowCycleAfterRootCleanup(t *testing.T) {
 	active, reinstall := ui.NewSignal(true), ui.NewSignal(false)
 	var first, second ui.Reader[*theme.Tokens]
