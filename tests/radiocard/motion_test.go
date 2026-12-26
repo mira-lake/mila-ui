@@ -1,6 +1,7 @@
 package radiocard_test
 
 import (
+	"bytes"
 	"fmt"
 	"math"
 	"testing"
@@ -317,5 +318,32 @@ func TestRadioCardsProgrammaticSelectionWhileDisabledSnapsWithoutMotion(t *testi
 				t.Fatalf("ancestor=%t: expected Beta checked & disabled, got %+v", ancestor, info)
 			}
 		})
+	}
+}
+
+func TestDisableAndSelectInOneFrame(t *testing.T) {
+	for _, ancestor := range []bool{true, false} {
+		selected := ui.NewSignal("a")
+		disabled := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			parent := ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				group := radiocard.RadioCards(selected, []radiocard.Option{{ID: "a", Label: "A"}, {ID: "b", Label: "B"}}, radiocard.Options{})
+				if !ancestor {
+					group.Disabled(disabled)
+				}
+			})
+			if ancestor {
+				parent.Disabled(disabled)
+			}
+		}, testkit.WithSize(460, 160))
+		disabled.Set(true)
+		selected.Set("b")
+		h.Frame()
+		moving := h.Animating()
+		first := bytes.Clone(h.Image().Pix)
+		h.Frame()
+		if moving || !bytes.Equal(first, h.Image().Pix) {
+			t.Errorf("ancestor=%t: selection did not settle in first frame, animating=%t", ancestor, moving)
+		}
 	}
 }

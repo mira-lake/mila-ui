@@ -43,6 +43,7 @@ func TestCompletionCadence(t *testing.T) {
 				motion.Adopt(policy)
 				completionMarker(kind, state.Get)
 			}, testkit.WithSize(48, 48))
+			h.Frame()
 			checkCompletionTimer(t, h, 0)
 
 			run := func(delay time.Duration) int {
@@ -131,7 +132,7 @@ func TestCompletionCancellation(t *testing.T) {
 					h.Frame()
 				default:
 					stop.Set(reason)
-					h.Frame()
+					h.SettleFrames(2)
 				}
 				checkCompletionTimer(t, h, 0)
 				stop.Set("")
@@ -139,7 +140,7 @@ func TestCompletionCancellation(t *testing.T) {
 				h.SetReduceMotion(false)
 				h.SetWindowHidden(false)
 				h.SetWindowActive(true)
-				h.Frame()
+				h.SettleFrames(2)
 				checkCompletionTimer(t, h, 0)
 				h.AssertBudget("settled completion", testkit.Budget{Painted: testkit.Zero}, func() {
 					h.Advance(250 * time.Millisecond)

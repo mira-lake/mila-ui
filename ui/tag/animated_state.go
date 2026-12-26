@@ -16,62 +16,78 @@ type animatedEntry struct {
 	index int
 }
 
-type animatedPartition struct {
-	byID map[string]animatedEntry
-	// The empty ID, reserved for the full-width Available heading, separates
-	// the two sequences in the same wrapping flow.
-	order                []string
-	selected             int
-	hasRemovableSelected bool
-	firstEnabled         string
+type animatedCatalog struct {
+	raw          []AnimatedItem
+	byID         map[string]int
+	rows         []int
+	firstEnabled string
 }
 
-func partitionAnimatedItems(items []AnimatedItem, selected []string) animatedPartition {
-	p := animatedPartition{
-		byID:  make(map[string]animatedEntry, len(items)),
-		order: make([]string, 0, len(items)+1),
-	}
-	for _, it := range items {
+func indexAnimatedItems(items []AnimatedItem) *animatedCatalog {
+	c := &animatedCatalog{raw: slices.Clone(items), byID: make(map[string]int, len(items)), rows: make([]int, 0, len(items))}
+	for i, it := range c.raw {
 		if it.ID == "" {
 			continue
 		}
-		if _, dup := p.byID[it.ID]; dup {
+		if _, dup := c.byID[it.ID]; dup {
 			continue
 		}
-		p.byID[it.ID] = animatedEntry{animatedAction: animatedAction{item: it}}
-		if p.firstEnabled == "" && !it.Disabled {
-			p.firstEnabled = it.ID
+		c.byID[it.ID] = i
+		c.rows = append(c.rows, i)
+		if c.firstEnabled == "" && !it.Disabled {
+			c.firstEnabled = it.ID
 		}
 	}
+	return c
+}
+
+type animatedPartition struct {
+	*animatedCatalog
+	// The empty ID separates selected and available items in one wrapping flow.
+	order                []string
+	positions            []int
+	selected             int
+	hasRemovableSelected bool
+}
+
+func (c *animatedCatalog) partition(selected []string) *animatedPartition {
+	p := &animatedPartition{animatedCatalog: c, order: make([]string, 0, len(c.rows)+1), positions: make([]int, len(c.raw))}
 	for _, id := range selected {
-		if entry, ok := p.byID[id]; ok && !entry.selected {
-			entry.selected = true
-			entry.index = len(p.order)
-			p.byID[id] = entry
+		if i, ok := c.byID[id]; ok && p.positions[i] == 0 {
 			p.order = append(p.order, id)
-			p.hasRemovableSelected = p.hasRemovableSelected || !entry.item.Disabled
+			// Store one-based positions so zero can mark unplaced rows.
+			p.positions[i] = len(p.order)
+			p.hasRemovableSelected = p.hasRemovableSelected || !c.raw[i].Disabled
 		}
 	}
 	p.selected = len(p.order)
 	p.order = append(p.order, "")
-	for _, it := range items {
-		if entry, ok := p.byID[it.ID]; ok && !entry.selected && entry.index == 0 {
-			entry.index = len(p.order)
-			p.byID[it.ID] = entry
-			p.order = append(p.order, it.ID)
+	for _, i := range c.rows {
+		if p.positions[i] == 0 {
+			p.order = append(p.order, c.raw[i].ID)
+			p.positions[i] = len(p.order)
 		}
 	}
 	return p
 }
 
-func (p *animatedPartition) available() int { return len(p.byID) - p.selected }
+func (p *animatedPartition) entry(id string) (animatedEntry, bool) {
+	i, ok := p.byID[id]
+	if !ok {
+		return animatedEntry{}, false
+	}
+	pos := p.positions[i] - 1
+	return animatedEntry{animatedAction: animatedAction{item: p.raw[i], selected: pos < p.selected}, index: pos}, true
+}
+
+func (p *animatedPartition) available() int { return len(p.rows) - p.selected }
 
 // Stay in the source zone while it has another enabled tag. Otherwise
 // follow the transferred tag to its destination.
 func (p *animatedPartition) neighbor(entry animatedEntry) string {
 	for _, step := range [...]int{1, -1} {
 		for i := entry.index + step; i >= 0 && i < len(p.order) && i != p.selected; i += step {
-			if id := p.order[i]; !p.byID[id].item.Disabled {
+			if id := p.order[i]; !p.raw[p.byID[id]].Disabled {
 				return id
 			}
 		}
@@ -81,21 +97,20 @@ func (p *animatedPartition) neighbor(entry animatedEntry) string {
 
 func (rt *animatedTagsRuntime) transfer(id string, pointer bool) {
 	p := rt.part.Peek()
-	entry, ok := p.byID[id]
+	entry, ok := p.entry(id)
 	if !ok || entry.item.Disabled || rt.blocked() {
 		return
 	}
-	next := slices.Clone(rt.selected.Peek())
+	cur := rt.selected.Peek()
+	next := make([]string, 0, len(cur)+1)
 	if entry.selected {
-		filtered := next[:0]
-		for _, x := range next {
+		for _, x := range cur {
 			if x != id {
-				filtered = append(filtered, x)
+				next = append(next, x)
 			}
 		}
-		next = filtered
 	} else {
-		next = append(next, id)
+		next = append(append(next, cur...), id)
 	}
 	// Keep the native pointer focus, including any focus the host kept
 	// elsewhere. Keyboard navigation continues in the source zone.
@@ -111,19 +126,18 @@ func (rt *animatedTagsRuntime) change(next []string, focus string) {
 	if focus != "" {
 		rt.buttons[focus].Focus()
 	}
-	if rt.opts.OnChange == nil {
-		return
+	if rt.opts.OnChange != nil {
+		rt.opts.OnChange(slices.Clone(next))
 	}
-	rt.opts.OnChange(slices.Clone(next))
 	if focus == "" || !rt.alive || !rt.buttons[focus].Focused() {
 		return
 	}
 	p := rt.part.Peek()
-	if target, ok := p.byID[focus]; p.firstEnabled == "" || ok && !target.item.Disabled {
+	if target, ok := p.entry(focus); p.firstEnabled == "" || ok && !target.item.Disabled {
 		return
 	}
 
-	// The callback replaced or disabled our focused neighbor. Keep focus
+	// The host replaced or disabled our focused neighbor. Keep focus
 	// inside the stable container while For binds the new buttons. A host
 	// binding moving it elsewhere during the flush wins.
 	rt.body.Focus(ui.FocusOptions{PreventScroll: true})

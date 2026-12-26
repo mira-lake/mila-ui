@@ -107,14 +107,26 @@ func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 						}
 						return
 					}
-					edge := want
-					if quiet && options.Mode == theme.AppearanceBlack {
-						edge = tok.Selection.Border
-					}
+					// Subtle selection keeps top/bottom edges flush with the row fill
+					// and paints a leading vertical Selection.Mark bar instead of a full perimeter box.
 					for _, y := range []int{int(b.Y), int(b.Y+b.H) - 1} {
-						if got := img.RGBAAt(x, y); !tablePixelWithinRounding(got, tableRGBA(edge)) {
-							t.Errorf("selected row edge at (%d,%d)=%v, want %v (quiet=%v)", x, y, got, edge, quiet)
+						if got := img.RGBAAt(x, y); !tablePixelWithinRounding(got, tableRGBA(want)) {
+							t.Errorf("selected row edge at (%d,%d)=%v, want %v (quiet=%v)", x, y, got, want, quiet)
 						}
+					}
+					if quiet && tok.Selection.Mark.A > 0 {
+						gotMark := img.RGBAAt(int(b.X+1), int(b.Y+b.H/2))
+						if !tablePixelWithinRounding(gotMark, tableRGBA(tok.Selection.Mark)) {
+							t.Errorf("selected row leading mark at (%d,%d)=%v, want %v", int(b.X+1), int(b.Y+b.H/2), gotMark, tok.Selection.Mark)
+						}
+					}
+					// Hovering an unselected row paints Surface.Hover across all appearances.
+					row1 := h.MustAccessByRole(ui.RoleRow, "Record 1").Bounds
+					h.MoveTo(pt(row1.X+row1.W/2, row1.Y+row1.H/2))
+					h.Frame()
+					gotHover := h.Image().RGBAAt(int(row1.X+row1.W-8), int(row1.Y+row1.H/2))
+					if !tablePixelWithinRounding(gotHover, tableRGBA(tok.Surface.Hover)) {
+						t.Errorf("unselected row hover fill=%v, want Surface.Hover %v", gotHover, tok.Surface.Hover)
 					}
 				})
 			}
