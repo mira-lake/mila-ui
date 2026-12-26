@@ -637,7 +637,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 						paintutil.ControlRadius(tokens),
 					)
 					ui.Watch(pinnedSig.Get, func(nextVal, prevVal bool) {
-						if !panelAlive || syncingPrefs || nextVal == prevVal {
+						if !panelAlive || syncingPrefs || nextVal == prevVal || nextVal == peekPrefs().Pinned {
 							return
 						}
 						if !checkAvailable() {
@@ -736,7 +736,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 						})
 					})
 					ui.Watch(includeSig.Get, func(nextVal, prevVal bool) {
-						if !panelAlive || syncingPrefs || nextVal == prevVal {
+						if !panelAlive || syncingPrefs || nextVal == prevVal || nextVal == peekPrefs().IncludeReverted {
 							return
 						}
 						if !checkAvailable() {

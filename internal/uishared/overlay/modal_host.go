@@ -32,21 +32,8 @@ func MountModalHost(
 		DimDisabled(false)
 
 	alive := true
-	probe := ensureAnchorProbe(c, owner)
-	paintDis := ui.NewSignal(probe != nil && probe.disabled)
-	if probe != nil {
-		unlisten := probe.listen(c, func(d bool) {
-			if !alive || d == paintDis.Peek() {
-				return
-			}
-			c.Post(func() {
-				if alive {
-					paintDis.Set(d)
-				}
-			})
-		})
-		ui.OnCleanup(unlisten)
-	}
+	// The passive marker itself ignores input. The dialog receives it.
+	gate := TrackAvailability(owner, nil, nil)
 	ui.OnCleanup(func() {
 		alive = false
 		if open.Peek() {
@@ -54,50 +41,34 @@ func MountModalHost(
 		}
 	})
 
-	shown := owner.InView(ui.InViewOptions{})
-	hidden := c.WindowHidden()
-
 	ui.DialogBase(open, func(back, panel ui.Element) {
 		dialogAlive := true
 		ui.OnCleanup(func() { dialogAlive = false })
+		// Element.Remove invalidates the handle without publishing InView.
+		afterLayout(c, false, func() {
+			if !owner.Valid() {
+				open.Set(false)
+			}
+		})
 		laidOut := panel.Size()
 		readers.WatchBool(func() bool {
-			dis := paintDis.Get()
-			if probe != nil && probe.painted {
-				dis = probe.disabled
-			}
-			return hidden.Get() || dis
+			a := gate.Get()
+			return !owner.Valid() || a.Disabled || a.Hidden || !a.BeforeLayout && !a.InView && laidOut.Get().Width > 0
 		}, func(retire, _ bool) {
-			if alive && dialogAlive && retire && open.Peek() {
+			if retire && alive && dialogAlive && open.Peek() {
 				open.Set(false)
 			}
-		})
-		offscreenCheckQueued := false
-		readers.WatchBool(func() bool {
-			return !shown.Get() && laidOut.Get().Width > 0
-		}, func(offscreen, _ bool) {
-			if !alive || !dialogAlive || !offscreen || !open.Peek() || offscreenCheckQueued {
-				return
-			}
-			offscreenCheckQueued = true
-			c.Post(func() {
-				offscreenCheckQueued = false
-				if alive && dialogAlive && open.Peek() && !shown.Peek() && laidOut.Peek().Width > 0 {
-					open.Set(false)
-				}
-			})
 		})
 		live := func() bool {
-			if !alive || !owner.Valid() || !panel.Valid() || !open.Peek() {
+			if !alive || !dialogAlive || !panel.Valid() || !open.Peek() {
 				return false
 			}
-			dis := paintDis.Peek() || (probe != nil && probe.disabled)
-			offscreen := !shown.Peek() && laidOut.Peek().Width > 0
-			if dis || hidden.Peek() || offscreen {
+			state := gate.Peek()
+			if !owner.Valid() || state.Disabled || state.Hidden || !state.InView && laidOut.Peek().Width > 0 {
 				open.Set(false)
 				return false
 			}
-			return true
+			return state.CanAct()
 		}
 		mount.ObserveInput(back, func(ui.InputEvent) { live() })
 		if build != nil {

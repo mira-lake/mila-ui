@@ -51,7 +51,11 @@ func PaintSelectionMark(p *ui.Painter, bounds ui.Rect, tok *theme.Tokens, rtl bo
 	if rtl {
 		x = bounds.X + bounds.W - cfg.InsetX - w
 	}
-	p.Fill(ui.Rect{X: x, Y: bounds.Y + insetY, W: w, H: max(1, bounds.H-2*insetY)}, PainterColor(p, tok, col), rad)
+	left, right := max(bounds.X, x), min(bounds.X+bounds.W, x+w)
+	if right <= left {
+		return
+	}
+	p.Fill(ui.Rect{X: left, Y: bounds.Y + insetY, W: right - left, H: bounds.H - 2*insetY}, PainterColor(p, tok, col), min(rad, (right-left)/2))
 }
 
 // PaintDisclosureChevron paints an RTL-aware disclosure chevron inside bounds
@@ -97,17 +101,27 @@ func PaintDisclosureChevron(p *ui.Painter, bounds ui.Rect, progress float32, rtl
 // PaintTreeGuides paints vertical 1-DIP ancestor guide hairlines aligned to
 // each ancestor's disclosure column in LTR or RTL.
 func PaintTreeGuides(p *ui.Painter, bounds ui.Rect, depth int, indent, baseOffset float32, rtl bool, color s.Color) {
-	if p == nil || depth <= 0 || bounds.W <= 0 || bounds.H <= 0 || color.A == 0 || !finite32(indent) || indent <= 0 {
+	if p == nil || depth <= 0 || bounds.W <= 0 || bounds.H <= 0 || color.A == 0 || !finite32(indent) || !finite32(baseOffset) || indent <= 0 {
 		return
 	}
 	col := Color(p.Theme(), color)
-	for level := range depth {
+	first := max(0, math.Ceil((-0.5-float64(baseOffset))/float64(indent)))
+	if first >= float64(depth) {
+		return
+	}
+	for level := int(first); level < depth; level++ {
 		offset := baseOffset + float32(level)*indent
+		if offset >= bounds.W+0.5 {
+			break
+		}
 		x := bounds.X + offset
 		if rtl {
 			x = bounds.X + bounds.W - offset
 		}
-		p.Fill(ui.Rect{X: x - 0.5, Y: bounds.Y, W: 1, H: bounds.H}, col, 0)
+		left, right := max(bounds.X, x-0.5), min(bounds.X+bounds.W, x+0.5)
+		if right > left {
+			p.Fill(ui.Rect{X: left, Y: bounds.Y, W: right - left, H: bounds.H}, col, 0)
+		}
 	}
 }
 
@@ -117,9 +131,6 @@ func PaintTreeGuides(p *ui.Painter, bounds ui.Rect, depth int, indent, baseOffse
 func SupportingInk(tok *theme.Tokens, rowFill, hostFill s.Color) s.Color {
 	if tok == nil {
 		return s.Color{}
-	}
-	if rowFill.A == 0 {
-		return tok.Text.Muted
 	}
 	if hostFill.A == 0 {
 		hostFill = tok.Surface.Canvas
