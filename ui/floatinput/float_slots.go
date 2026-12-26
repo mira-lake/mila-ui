@@ -33,26 +33,21 @@ func floatLeading(icon func() *ui.SVG, size theme.ControlSize, state inputframe.
 }
 
 func floatTrailingIcon(icon func() *ui.SVG, size theme.ControlSize, state inputframe.FieldState) {
-	if icon == nil {
-		return
-	}
 	side := size.IconSize()
-	ui.Show(func() bool { return icon() != nil }, func() {
-		ui.Icon(icon).AccessHidden(true).Style(
-			s.Width(side),
-			s.Height(side),
-			s.TextColor(func() s.Color {
-				tok := state.Tokens.Get()
-				if state.Disabled.Get() {
-					return tok.Disabled.Icon
-				}
-				if state.Invalid.Get() {
-					return tok.Status.Danger.Text
-				}
-				return tok.Text.Muted
-			}),
-		)
-	})
+	ui.Icon(icon).AccessHidden(true).Style(
+		s.Width(side),
+		s.Height(side),
+		s.TextColor(func() s.Color {
+			tok := state.Tokens.Get()
+			if state.Disabled.Get() {
+				return tok.Disabled.Icon
+			}
+			if state.Invalid.Get() {
+				return tok.Status.Danger.Text
+			}
+			return tok.Text.Muted
+		}),
+	)
 }
 
 func floatTrailing(end func() *ui.SVG, reveal *ui.Signal[bool], hasReveal bool, size theme.ControlSize, readMetrics func() *floatMetrics, state inputframe.FieldState) {
@@ -68,28 +63,33 @@ func floatTrailing(end func() *ui.SVG, reveal *ui.Signal[bool], hasReveal bool, 
 				)
 			}),
 		).Children(func() {
-			floatTrailingIcon(end, size, state)
-			if hasReveal {
-				side := ui.Untrack(readMetrics).trail.RevealSide
-				inputframe.BindReveal(reveal, state.Disabled, func(label func() string, icon func() *ui.SVG) ui.Element {
-					return button.Button(label, button.Options{
-						Icon: icon,
-						Style: button.Style{
-							Variant:  button.Quiet,
-							Size:     size,
-							IconOnly: true,
-						},
-					})
-				}).Style(
-					s.Width(side),
-					s.Height(side),
-					s.BorderWidth(0),
-					s.BorderColor(s.Transparent),
-					s.Radius(func() float32 {
-						return theme.NestedRadius(state.Tokens.Get().Radius.Control, 2)
-					}),
-				)
+			if !hasReveal {
+				floatTrailingIcon(end, size, state)
+				return
 			}
+			if end != nil {
+				ui.Show(func() bool { return end() != nil }, func() { floatTrailingIcon(end, size, state) })
+			}
+
+			side := ui.Untrack(readMetrics).trail.RevealSide
+			inputframe.BindReveal(reveal, state.Disabled, func(label func() string, icon func() *ui.SVG) ui.Element {
+				return button.Button(label, button.Options{
+					Icon: icon,
+					Style: button.Style{
+						Variant:  button.Quiet,
+						Size:     size,
+						IconOnly: true,
+					},
+				})
+			}).Style(
+				s.Width(side),
+				s.Height(side),
+				s.BorderWidth(0),
+				s.BorderColor(s.Transparent),
+				s.Radius(func() float32 {
+					return theme.NestedRadius(state.Tokens.Get().Radius.Control, 2)
+				}),
+			)
 		})
 	}
 	if hasReveal {

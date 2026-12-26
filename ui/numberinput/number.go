@@ -27,6 +27,8 @@ import (
 // Min and Max may be empty. Step defaults to "1" and must be a positive decimal;
 // non-empty Min and Max must be valid decimals with at most Step's decimal
 // places (matching DecimalInput, invalid Step or bounds panic).
+// Reversed bounds are swapped. There is no digit limit. Validation scans
+// the draft linearly, while stepping and scrubbing use exact integer arithmetic.
 // Omitted fields keep horizontal scrubbing and blur clamping disabled.
 // Scrubbing commits steps live; a canceled pointer release ends the scrub
 // without entering text editing.
@@ -260,6 +262,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 				displaySlot = ui.ButtonBase().
 					FocusRing(false).DimDisabled(false).
 					Role(ui.RoleTextField).
+					Invalid(invalidMemo).
 					Disabled(edDisabled.Get).
 					Value(canonicalMemo)
 				if o.ReadOnly != nil {
@@ -268,21 +271,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 				inputframe.BindTextLabel(displaySlot, o.Label)
 				ns.display(displaySlot, showEditorMemo, o.Scrub)
 
-				// Update accessible Range whenever value changes.
-				hadRange := false
-				ui.Watch(b.revision.Get, func(_, _ uint64) {
-					if !displaySlot.Valid() {
-						return
-					}
-					minF, maxF, nowF, ok := core.Range()
-					if ok {
-						displaySlot.Range(minF, maxF, nowF)
-					} else if hadRange {
-						displaySlot.Range(0, 0, 0.0)
-					}
-					hadRange = ok
-				})
-
+				b.bindRange(displaySlot)
 				actions.bindDisplay(displaySlot, o.Scrub)
 
 				slotInView := displaySlot.InView(ui.InViewOptions{})
@@ -297,12 +286,12 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 					return !dis && !ro && !edOn && !hid && act && iv && siv
 				})
 				rollValue := func() float64 {
-					_ = b.revision.Get()
-					seq := core.SyncRollSeq()
 					if !rollActive.Get() {
+						core.ResetRollBaseline()
 						return math.NaN()
 					}
-					return seq
+					canonicalMemo.Get()
+					return core.SyncRollSeq()
 				}
 				displaySlot.Children(func() {
 					ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Overflow(s.Clip)).
@@ -432,7 +421,6 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 			} else {
 				displaySlot.IgnoreInput(false).PassThrough(false).AccessHidden(false)
 				editor.Element.IgnoreInput(true).PassThrough(true).AccessHidden(true)
-				core.SetWasEditorFocused(false)
 				setPrimary(displaySlot)
 				if !edDisabled.Peek() && core.TakePendingFocusDisplay() {
 					displaySlot.Focus()

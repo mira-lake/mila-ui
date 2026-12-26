@@ -197,3 +197,29 @@ func TestNumberInputRangeReset(t *testing.T) {
 		t.Errorf("unbounded range=(%v,%v,%v), want (0,0,0)", field.Min, field.Max, field.Now)
 	}
 }
+
+func TestNumberInputUnavailableInvalidHost(t *testing.T) {
+	for _, state := range []string{"read only", "disabled", "ancestor disabled"} {
+		t.Run(state, func(t *testing.T) {
+			value := ui.NewSignal("bad")
+			h := newNumberHost(t, value, numberinput.NumberOptions{Min: "0", Max: "10"})
+			switch state {
+			case "read only":
+				h.readOnly.Set(true)
+			case "disabled":
+				h.disabled.Set(true)
+			case "ancestor disabled":
+				h.lateDisabled.Set(true)
+			}
+			for _, raw := range []string{"bad", "12", "5", ""} {
+				value.Set(raw)
+				h.view.Frame()
+				field := h.view.MustAccessByRole(ui.RoleTextField, "Quantity")
+				invalid := raw == "bad" || raw == "12"
+				if field.Invalid != invalid || field.Value != raw || field.Role.Ranged() {
+					t.Errorf("%q invalid=%t value=%q ranged=%t", raw, field.Invalid, field.Value, field.Role.Ranged())
+				}
+			}
+		})
+	}
+}

@@ -109,6 +109,9 @@ func oracleFormatScaledInt(v *big.Int, scale int) string {
 // FuzzDecimalParseFormatStepClamp verifies exact-decimal parsing, formatting,
 // stepping, and clamping against an independent math/big.Rat oracle.
 func FuzzDecimalParseFormatStepClamp(f *testing.F) {
+	f.Add("001,234.560", "", "1234.55", "0.01", int8(-1), uint8(2))
+	f.Add("-0.51", "-0.5", "", "0.01", int8(1), uint8(2))
+	f.Add(" ", "0", "10", "1", int8(1), uint8(0))
 	f.Add("12.50", "0.00", "20.00", "0.25", int8(1), uint8(2))
 	f.Add("-0.00", "-10.00", "10.00", "0.05", int8(-1), uint8(2))
 	f.Add("9,007,199,254,740,993.10", "-1.00", "9007199254740993.20", "0.05", int8(1), uint8(2))
@@ -137,6 +140,10 @@ func FuzzDecimalParseFormatStepClamp(f *testing.F) {
 				t.Fatalf("parseExactDecimalInto(%q, %d) = %v, oracle = %v", raw, scale, gotInt, wantInt)
 			}
 			formatted, _ := formatExactDecimalCached(nil, gotInt, scale, "")
+			d, _ := scanDecimal(raw, scale)
+			if text := d.canonical(raw, scale); text != formatted {
+				t.Fatalf("canonical(%q, %d) = %q, want %q", raw, scale, text, formatted)
+			}
 			if strings.HasPrefix(formatted, "-0") && (formatted == "-0" || strings.Trim(formatted[2:], ".0") == "") {
 				t.Fatalf("negative zero formatted as %q", formatted)
 			}
@@ -186,8 +193,21 @@ func FuzzDecimalParseFormatStepClamp(f *testing.F) {
 		}
 
 		st.AdoptHost(raw)
+		startRat, startFault := oracleParseDecimal(raw, stepScale)
+		wantHostFault := startFault
+		switch {
+		case strings.TrimSpace(raw) == "":
+			wantHostFault = FaultNone
+		case startFault == FaultNone && minRat != nil && startRat.Cmp(minRat) < 0:
+			wantHostFault = FaultBelow
+		case startFault == FaultNone && maxRat != nil && startRat.Cmp(maxRat) > 0:
+			wantHostFault = FaultAbove
+		}
+		if st.Fault() != wantHostFault {
+			t.Fatalf("AdoptHost(%q) fault=%v, oracle=%v, limits=(%q,%q) step=%q", raw, st.Fault(), wantHostFault, minRaw, maxRaw, stepRaw)
+		}
 		if lo, hi, now, ok := st.Range(); ok {
-			if math.IsNaN(lo) || math.IsNaN(hi) || math.IsNaN(now) || math.IsInf(now, 0) {
+			if math.IsNaN(lo) || math.IsNaN(hi) || math.IsNaN(now) || math.IsInf(lo, 0) || math.IsInf(hi, 0) || math.IsInf(now, 0) {
 				t.Fatalf("Range exposed NaN/Inf: (%v, %v, %v)", lo, hi, now)
 			}
 		}
@@ -197,7 +217,6 @@ func FuzzDecimalParseFormatStepClamp(f *testing.F) {
 			dir = -1
 		}
 		nextStr, changed := st.StepButton(raw, dir)
-		startRat, startFault := oracleParseDecimal(raw, stepScale)
 		if startFault == FaultNone {
 			atLim := (dir < 0 && minRat != nil && startRat.Cmp(minRat) <= 0) ||
 				(dir > 0 && maxRat != nil && startRat.Cmp(maxRat) >= 0)
@@ -315,7 +334,7 @@ func FuzzCodeStateMachine(f *testing.F) {
 				prev := cells[slot]
 				cells[slot] = editText
 				shadow[slot] = editText
-				res := ApplyCodeCellChange(cells, slot, prev, opts, op&8 != 0)
+				res := ApplyCodeCellChange(cells, slot, prev, opts, op&8 != 0, 0)
 
 				norm, ok := oracleNormalizeUnbounded(editText, alpha, upper)
 				var wRes CodeChangeResult
@@ -1183,7 +1202,7 @@ func runNumberShadowSequence(t *testing.T, ops []byte, x0, x1 float32, draftText
 		}
 
 		if lo, hi, now, ok := st.Range(); ok {
-			if math.IsNaN(lo) || math.IsNaN(hi) || math.IsNaN(now) || lo > hi {
+			if math.IsNaN(lo) || math.IsNaN(hi) || math.IsNaN(now) || math.IsInf(lo, 0) || math.IsInf(hi, 0) || math.IsInf(now, 0) || lo > hi {
 				t.Fatalf("corrupted Range (%v, %v, %v)", lo, hi, now)
 			}
 		}

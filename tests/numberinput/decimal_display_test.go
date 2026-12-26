@@ -470,3 +470,22 @@ func TestNumericFocusRingOffsetFromOuterBorder(t *testing.T) {
 		}
 	}
 }
+
+func TestDecimalInputRangeReset(t *testing.T) {
+	value := ui.NewSignal("5")
+	h := testkit.New(t, func() {
+		numberinput.DecimalInput(value, numberinput.DecimalInputOptions{Label: prop.Str("Amount"), Min: "-1", Max: "10"})
+	}, testkit.WithSize(300, 100))
+	for _, raw := range []string{"5", "bad", "6", ""} {
+		value.Set(raw)
+		h.Frame()
+		field := h.MustAccessByRole(ui.RoleTextField, "Amount")
+		if raw == "" || raw == "bad" {
+			if field.Min != 0 || field.Max != 0 || field.Now != 0 {
+				t.Errorf("%q retained range (%v,%v,%v)", raw, field.Min, field.Max, field.Now)
+			}
+		} else if field.Min != -1 || field.Max != 10 || field.Now != float64(raw[0]-'0') {
+			t.Errorf("%q missing range (%v,%v,%v)", raw, field.Min, field.Max, field.Now)
+		}
+	}
+}

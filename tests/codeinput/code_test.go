@@ -235,3 +235,88 @@ func TestCodeInputAppliesPasteToCurrentSlots(t *testing.T) {
 		})
 	}
 }
+
+func TestCodeFinalCellMultiCharacterCommit(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		key        ui.Key
+		text, want string
+	}{
+		{"selected", ui.KeyA, "7123", "7123"},
+		{"selectedSuffix", ui.KeyA, "1237", "1237"},
+		{"clipboardCRLF", ui.KeyV, "1237\r\n", "1237"},
+		{"selectedCRLF", ui.KeyA, "1237\r\n", "1237"},
+		{"prependCRLF", ui.KeyHome, "123\r\n", "4821"},
+		{"prepend", ui.KeyHome, "123", "4821"},
+		{"prependMatchingPrefix", ui.KeyHome, "7123", "7123"},
+		{"append", ui.KeyEnd, "123", "4821"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := codeinput.NewState(4)
+			state.SetCells([]string{"4", "8", "2", "7"})
+			h := testkit.New(t, func() { codeinput.Input(state, codeinput.Options{Label: prop.Str("Code")}) }, testkit.WithSize(300, 100))
+			h.SetLocale("en")
+			if err := h.Click("Code, digit 4"); err != nil {
+				t.Fatal(err)
+			}
+			if tc.key == ui.KeyV {
+				h.SetClipboard(tc.text)
+				h.Command("paste")
+			} else {
+				var mods ui.Modifiers
+				if tc.key == ui.KeyA {
+					mods = ui.Ctrl
+				}
+				h.Key(mods, tc.key)
+				h.Type(tc.text)
+			}
+			if state.Value() != tc.want {
+				t.Fatalf("got %q want %q", state.Value(), tc.want)
+			}
+		})
+	}
+}
+
+func TestCodeFinalCellBatchedText(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		prepend             bool
+		first, second, want string
+	}{
+		{"replacePrefix", false, "71", "23", "7123"},
+		{"replaceSuffix", false, "12", "37", "1237"},
+		{"prepend", true, "7", "123", "7123"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := codeinput.NewState(4)
+			state.SetCells([]string{"4", "8", "2", "7"})
+			var h *testkit.Harness
+			pending := false
+			h = testkit.New(t, func() {
+				codeinput.Input(state, codeinput.Options{Label: prop.Str("Code")})
+				// Deliver another text event before the posted normalization runs.
+				ui.Watch(func() string { return state.Cell(3) }, func(_, _ string) {
+					if pending {
+						pending = false
+						h.Type(tc.second)
+					}
+				})
+			}, testkit.WithSize(300, 100))
+			h.SetLocale("en")
+			if err := h.Click("Code, digit 4"); err != nil {
+				t.Fatal(err)
+			}
+			if tc.prepend {
+				h.Key(0, ui.KeyHome)
+			} else {
+				h.Key(ui.Ctrl, ui.KeyA)
+			}
+			pending = true
+			h.Type(tc.first)
+			h.Frame()
+			if pending || state.Value() != tc.want {
+				t.Fatalf("got %q want %q (second pending=%v)", state.Value(), tc.want, pending)
+			}
+		})
+	}
+}

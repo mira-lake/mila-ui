@@ -162,7 +162,6 @@ func (a *autoCtrl) mountEditor(state inputframe.FieldState) {
 					}
 				}
 				wasFocused = now
-				a.core.SetWasEditorFocused(now)
 			})
 
 			if caret, ok := a.core.TakePendingFocusEditor(); ok && !a.disabled.Peek() && !a.readOnly.Peek() {
