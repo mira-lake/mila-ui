@@ -373,3 +373,53 @@ func TestTitleBarZeroValueAndNonFiniteInputs(t *testing.T) {
 		})
 	}
 }
+
+func TestMacTitleBarFullscreen(t *testing.T) {
+	var bar, input ui.Element
+	mounts := 0
+	h := testkit.New(t, func() {
+		split.TitleBar(split.TitleBarOptions{Chrome: split.ChromeMac, Leading: func() {
+			mounts++
+			ui.TextInput(ui.NewSignal("draft")).Label("Title").Style(s.Width(40)).Ref(&input)
+		}}).Ref(&bar)
+	}, testkit.WithSize(480, 140))
+	input.Focus()
+	for _, bottom := range []float32{80, 0, 62} {
+		h.SetTitleBar(ui.TitleBar{Height: 20, Left: bottom, Bottom: bottom})
+		h.SettleFrames(2)
+		if got := bar.Bounds().H; got != max(34, bottom) {
+			t.Errorf("bottom %v: height %v", bottom, got)
+		}
+		if mounts != 1 || !input.Focused() {
+			t.Errorf("bottom %v: mounts %d focused %v", bottom, mounts, input.Focused())
+		}
+	}
+}
+
+func TestWindowCaptionWidthOverflow(t *testing.T) {
+	var controls ui.Element
+	testkit.New(t, func() {
+		ui.Row().Style(s.Width(400), s.Height(36)).Children(func() { controls = split.WindowControls(split.WindowControlsOptions{ButtonWidth: math.MaxFloat32}) })
+	}, testkit.WithSize(400, 36))
+	if got := controls.Bounds().W; got != 138 {
+		t.Fatalf("caption width %v", got)
+	}
+}
+
+func TestDividerSourceLocale(t *testing.T) {
+	h := testkit.New(t, func() {
+		split.Layout(split.Options{SideWidth: ui.NewSignal(float32(120))}, nil, nil).Style(s.Height(100))
+	}, testkit.WithSize(400, 120))
+	h.SetLocale("")
+	h.Frame()
+	h.MustAccessByRole(ui.RoleSplitter, "分隔条")
+}
+
+func BenchmarkSideWidth(b *testing.B) {
+	w := ui.NewSignal(float32(120))
+	testkit.New(b, func() { split.Layout(split.Options{SideWidth: w}, nil, nil).Style(s.Height(100)) }, testkit.WithSize(400, 120))
+	b.ReportAllocs()
+	for b.Loop() {
+		w.Set(241 - w.Peek())
+	}
+}

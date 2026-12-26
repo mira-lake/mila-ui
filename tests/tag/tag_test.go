@@ -213,7 +213,8 @@ func TestTagStatusVariantsColorsAndPaintDrivenSpin(t *testing.T) {
 		})
 	}, testkit.WithSize(620, 260), testkit.WithMode(theme.AppearanceDark))
 
-	// Paint-driven rotation must not leave layout/rebuild frames pending.
+	// Let the first paint publish inherited availability.
+	tt.SettleFrames(2)
 	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("spinning status tag left FrameRequested/Animating true at rest")
 	}

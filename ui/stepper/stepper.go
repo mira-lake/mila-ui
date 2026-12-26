@@ -22,6 +22,7 @@ import (
 // Disabled blocks user selection, not host updates to this original ID.
 type StepItem struct {
 	// ID is the stable caller-owned identifier passed to Options.OnSelect.
+	// An empty ID is invalid and can never identify the current step.
 	ID string
 	// Title is the primary caller-localized label for the step.
 	Title string
@@ -59,7 +60,8 @@ const (
 type Options struct {
 	// Label names the step list landmark; nil or empty uses a localized default.
 	Label prop.Text
-	// Current reactively supplies the ID of the active step.
+	// Current reactively supplies the ID of the active step. A nil or empty
+	// value marks no step as current, even in a direct list with empty IDs.
 	Current prop.Text
 	// Style selects Numbers (zero value), Icons, or Dots step markers.
 	Style Style
@@ -86,7 +88,7 @@ type stepperEnv struct {
 	tokens    ui.Reader[*theme.Tokens]
 	snap      *ui.Memo[*stepSnapshot]
 	keys      *ui.Memo[[]string]
-	currentID *ui.Memo[string]
+	currentID *ui.Selector[string]
 	style     Style
 	onSelect  func(string)
 	hostWidth *ui.Memo[float32]
@@ -94,7 +96,9 @@ type stepperEnv struct {
 
 // Stepper displays explicit step states with shared status symbols and native
 // layout, scrolling and optional buttons. Keep domain updates and any
-// stale-result or authorization checks with the host.
+// stale-result or authorization checks with the host. Use unique nonempty IDs
+// for selection. Direct lists allow duplicates, which share a selection ID.
+// State.Replace validates IDs before adopting a plan.
 func Stepper[V ui.ListValue[StepItem]](items V, o Options) ui.Element {
 	return mountStepper(readers.SplitList[StepItem](items).Getter(), o)
 }
@@ -103,20 +107,18 @@ func mountStepper(readItems func() []StepItem, o Options) ui.Element {
 	c := ui.Current()
 
 	var prevSnap *stepSnapshot
-	snapMemo := ui.NewMemoFunc(func() *stepSnapshot {
+	snapMemo := ui.NewMemo(func() *stepSnapshot {
 		prevSnap = nextStepSnapshot(prevSnap, readItems())
 		return prevSnap
-	}, stepSnapshotsEqual)
+	})
 
 	keysMemo := ui.NewMemoFunc(func() []string {
 		return snapMemo.Get().keys
-	}, sameStringSliceHeader)
+	}, sameKeys)
 
-	var currentIDMemo *ui.Memo[string]
+	var current *ui.Selector[string]
 	if o.Current != nil {
-		currentIDMemo = ui.NewMemo(func() string {
-			return prop.ReadText(o.Current)
-		})
+		current = ui.NewSelector(ui.NewMemo(func() string { return prop.ReadText(o.Current) }))
 	}
 
 	root := ui.Column().
@@ -145,7 +147,7 @@ func mountStepper(readItems func() []StepItem, o Options) ui.Element {
 		tokens:    tokens,
 		snap:      snapMemo,
 		keys:      keysMemo,
-		currentID: currentIDMemo,
+		currentID: current,
 		style:     o.Style,
 		onSelect:  o.OnSelect,
 		hostWidth: hostWidthMemo,
@@ -232,24 +234,31 @@ func buildSteps(env *stepperEnv, mode stepperLayoutMode) {
 
 func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key string) {
 	c := env.c
-	entryMemo := ui.NewMemo(func() stepEntry {
-		return env.snap.Get().entry(key)
+	entryMemo := &stepBinding{}
+	entryMemo.version = readers.VersionMemo(func() bool {
+		next := env.snap.Get().entry(key)
+		if entryMemo.value == next {
+			return false
+		}
+		entryMemo.value = next
+		return true
 	})
 	isCurrentMemo := ui.NewMemo(func() bool {
 		if env.currentID == nil {
 			return false
 		}
-		return entryMemo.Get().item.ID == env.currentID.Get()
+		id := entryMemo.get().item.ID
+		return id != "" && env.currentID.Is(id)
 	})
 	titleMemo := ui.NewMemo(func() string {
-		e := entryMemo.Get()
+		e := entryMemo.get()
 		if e.item.Title != "" {
 			return e.item.Title
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "stepperNumber", map[string]any{"number": e.index + 1})
 	})
 	stateNameMemo := ui.NewMemo(func() string {
-		return i18n.StatusStateTextIn(c, uint8(entryMemo.Get().item.State))
+		return i18n.StatusStateTextIn(c, uint8(entryMemo.get().item.State))
 	})
 	row := ui.Column().
 		Role(ui.RoleListItem).
@@ -260,7 +269,7 @@ func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key string) {
 			})
 		}).
 		Description(func() string {
-			return entryMemo.Get().item.Detail
+			return entryMemo.get().item.Detail
 		}).
 		Style(
 			s.MinWidth(0),
@@ -269,10 +278,10 @@ func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key string) {
 				case layoutVertical:
 					return s.Width(s.Fill)
 				case layoutHorizontalBelow:
-					n := max(1, entryMemo.Get().total)
+					n := max(1, entryMemo.get().total)
 					return s.Of(s.Width(s.Percent(100/float32(n))), s.NoShrink(true))
 				default:
-					e := entryMemo.Get()
+					e := entryMemo.get()
 					if stepUsesInlineMinWidth(e.item, e.index, e.total) {
 						return s.Of(s.Basis(0), s.MinWidth(148), s.Grow(1), s.Shrink(1), s.MaxWidth(s.Auto))
 					}
@@ -297,9 +306,9 @@ func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key string) {
 	})
 }
 
-func inlineStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *ui.Memo[bool], titleMemo, stateNameMemo *ui.Memo[string]) {
+func inlineStep(env *stepperEnv, entryMemo *stepBinding, isCurrentMemo *ui.Memo[bool], titleMemo, stateNameMemo *ui.Memo[string]) {
 	hasNextMemo := ui.NewMemo(func() bool {
-		e := entryMemo.Get()
+		e := entryMemo.get()
 		return e.index < e.total-1
 	})
 	ui.Row().Style(
@@ -314,7 +323,7 @@ func inlineStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 				s.MinWidth(theme.SpaceSection),
 				s.Height(1),
 				s.Background(func() s.Color {
-					return stepConnectorColor(env.tokens.Get(), entryMemo.Get().item.State)
+					return stepConnectorColor(env.tokens.Get(), entryMemo.get().item.State)
 				}),
 			).AccessHidden(true)
 		})
@@ -322,8 +331,7 @@ func inlineStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 	stepDetail(env, entryMemo, isCurrentMemo, stateNameMemo, stepperMarkerSize+theme.SpaceControl, s.Start)
 }
 
-func stepHeader(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *ui.Memo[bool], titleMemo, stateNameMemo *ui.Memo[string]) {
-	c := env.c
+func stepHeader(env *stepperEnv, entryMemo *stepBinding, isCurrentMemo *ui.Memo[bool], titleMemo, stateNameMemo *ui.Memo[string]) {
 	if env.onSelect == nil {
 		ui.Row().Style(
 			s.Align(s.Center),
@@ -336,16 +344,7 @@ func stepHeader(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 			ui.Text(titleMemo).Style(
 				s.MaxWidth(150),
 				s.MinWidth(0),
-				s.Dynamic(func() s.Attr {
-					tok := env.tokens.Get()
-					it := entryMemo.Get().item
-					cur := isCurrentMemo.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Body),
-						s.FontWeight(stepTitleWeight(it.State, cur)),
-						s.TextColor(stepTextColor(tok, it, cur)),
-					)
-				}),
+				stepTitleStyle(env, entryMemo, isCurrentMemo),
 			).AccessHidden(true)
 		})
 		return
@@ -375,19 +374,10 @@ func stepHeader(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 					s.MinWidth(0),
 					s.SingleLine(true),
 					s.Ellipsis("…"),
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						it := entryMemo.Get().item
-						cur := isCurrentMemo.Get()
-						return s.Of(
-							s.FontSize(tok.Typography.Body),
-							s.FontWeight(stepTitleWeight(it.State, cur)),
-							s.TextColor(stepTextColor(tok, it, cur)),
-						)
-					}),
+					stepTitleStyle(env, entryMemo, isCurrentMemo),
 				).AccessHidden(true)
 			},
-		}).Disabled(func() bool { return entryMemo.Get().item.Disabled }).Style(
+		}).Disabled(func() bool { return entryMemo.get().item.Disabled }).Style(
 			s.BorderWidth(0),
 			s.Padding(0, 4),
 			s.Gap(theme.SpaceControl),
@@ -404,8 +394,13 @@ func stepHeader(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 		})
 	})
 
-	stepAction(env, header, entryMemo, isCurrentMemo, titleMemo, stateNameMemo, false)
+	stepAction(env, header, entryMemo, isCurrentMemo, stateNameMemo, false)
 
+	stepTitleTip(env, header, titleText, entryMemo, isCurrentMemo, titleMemo)
+}
+
+func stepTitleTip(env *stepperEnv, header, titleText ui.Element, entryMemo *stepBinding, isCurrentMemo *ui.Memo[bool], titleMemo *ui.Memo[string]) {
+	c := env.c
 	if titleText.Valid() {
 		textSize := titleText.Size()
 		textWidthMemo := ui.NewMemo(func() float32 { return textSize.Get().Width })
@@ -421,7 +416,7 @@ func stepHeader(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 				Text:   title,
 				Font:   tok.Typography.UIFont,
 				Size:   tok.Typography.Body,
-				Weight: stepTitleWeight(entryMemo.Get().item.State, isCurrentMemo.Get()),
+				Weight: stepTitleWeight(entryMemo.get().item.State, isCurrentMemo.Get()),
 			})
 			if w > avail+0.5 {
 				return title
@@ -432,9 +427,9 @@ func stepHeader(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 	}
 }
 
-func stepMarker(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *ui.Memo[bool]) {
+func stepMarker(env *stepperEnv, entryMemo *stepBinding, isCurrentMemo *ui.Memo[bool]) {
 	readDotMode := func() bool {
-		return env.style == Dots && entryMemo.Get().item.State != status.Running
+		return env.style == Dots && entryMemo.get().item.State != status.Running
 	}
 
 	ui.Box().Style(
@@ -464,7 +459,7 @@ func stepMarker(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 					s.Radius(theme.RadiusPill),
 					s.Dynamic(func() s.Attr {
 						tok := env.tokens.Get()
-						switch entryMemo.Get().item.State {
+						switch entryMemo.get().item.State {
 						case status.Done:
 							return s.Of(s.Background(tok.Status.Success.Mark), s.BorderWidth(0), s.BorderColor(s.Transparent))
 						case status.Failed:
@@ -481,7 +476,7 @@ func stepMarker(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 			var textFn prop.Text
 			if env.style == Icons {
 				iconFn = func() *ui.SVG {
-					e := entryMemo.Get()
+					e := entryMemo.get()
 					if e.item.State == status.Pending || e.item.State == status.Unknown {
 						return e.item.Icon
 					}
@@ -489,7 +484,7 @@ func stepMarker(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 				}
 			} else {
 				textFn = func() string {
-					e := entryMemo.Get()
+					e := entryMemo.get()
 					if e.item.State == status.Pending || e.item.State == status.Unknown {
 						return strconv.Itoa(e.index + 1)
 					}
@@ -497,12 +492,27 @@ func stepMarker(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 				}
 			}
 
-			status.TaskMarker(func() status.State {
-				return entryMemo.Get().item.State
+			marker := status.TaskMarker(func() status.State {
+				return entryMemo.get().item.State
 			}, status.TaskMarkerOptions{
 				Icon: iconFn,
 				Text: textFn,
 			}).Style(s.NoShrink(true))
+			if textFn != nil {
+				var measure textmeasure.Single
+				marker.Style(s.Dynamic(func() s.Attr {
+					n := textFn()
+					if len(n) < 2 {
+						return s.Attr{}
+					}
+					tok := env.tokens.Get()
+					w := measure.MeasureIn(env.c, textmeasure.Key{Text: n, Font: tok.Typography.UIFont, Size: tok.Typography.Caption, Weight: s.Medium, Features: "tnum"})
+					// Leave room for the current-step ring around the shared marker.
+					diameter := max(status.TaskMarkerSize, w+2*theme.SpaceMicro)
+					scale := min(float32(1), (stepperMarkerSize-theme.SpaceMicro)/diameter)
+					return s.Of(s.Size(s.Px(diameter), s.Px(diameter)), s.Scale(scale))
+				}))
+			}
 		})
 	})
 }
@@ -528,17 +538,17 @@ func stepConnectorColor(tok *theme.Tokens, st status.State) s.Color {
 	}
 }
 
-func stepDetail(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *ui.Memo[bool], stateNameMemo *ui.Memo[string], indent float32, align s.Alignment) {
+func stepDetail(env *stepperEnv, entryMemo *stepBinding, isCurrentMemo *ui.Memo[bool], stateNameMemo *ui.Memo[string], indent float32, align s.Alignment) {
 	isDots := env.style == Dots
 	showDetailMemo := ui.NewMemo(func() bool {
 		if isDots {
 			return true
 		}
-		it := entryMemo.Get().item
+		it := entryMemo.get().item
 		return it.Detail != "" || it.Caption != ""
 	})
-	hasCaptionMemo := ui.NewMemo(func() bool { return entryMemo.Get().item.Caption != "" })
-	hasDetailMemo := ui.NewMemo(func() bool { return entryMemo.Get().item.Detail != "" })
+	hasCaptionMemo := ui.NewMemo(func() bool { return entryMemo.get().item.Caption != "" })
+	hasDetailMemo := ui.NewMemo(func() bool { return entryMemo.get().item.Detail != "" })
 
 	textAlign := s.Start
 	if align == s.Center {
@@ -555,7 +565,7 @@ func stepDetail(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 		)
 		col.Children(func() {
 			ui.Show(hasCaptionMemo, func() {
-				ui.Text(func() string { return entryMemo.Get().item.Caption }).Style(
+				ui.Text(func() string { return entryMemo.get().item.Caption }).Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
 					s.TextAlign(textAlign),
@@ -571,13 +581,13 @@ func stepDetail(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 						tok := env.tokens.Get()
 						return s.Of(
 							s.FontSize(tok.Typography.Caption),
-							s.TextColor(stepTextColor(tok, entryMemo.Get().item, isCurrentMemo.Get())),
+							s.TextColor(stepTextColor(tok, entryMemo.get().item, isCurrentMemo.Get())),
 						)
 					}),
 				)
 			}
 			ui.Show(hasDetailMemo, func() {
-				ui.Text(func() string { return entryMemo.Get().item.Detail }).Style(
+				ui.Text(func() string { return entryMemo.get().item.Detail }).Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
 					s.LineHeight(1.6),
@@ -586,7 +596,7 @@ func stepDetail(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 						tok := env.tokens.Get()
 						return s.Of(
 							s.FontSize(tok.Typography.Caption),
-							s.TextColor(stepTextColor(tok, entryMemo.Get().item, isCurrentMemo.Get())),
+							s.TextColor(stepTextColor(tok, entryMemo.get().item, isCurrentMemo.Get())),
 						)
 					}),
 				)
@@ -595,9 +605,9 @@ func stepDetail(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *u
 	})
 }
 
-func verticalStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *ui.Memo[bool], titleMemo, stateNameMemo *ui.Memo[string]) {
+func verticalStep(env *stepperEnv, entryMemo *stepBinding, isCurrentMemo *ui.Memo[bool], titleMemo, stateNameMemo *ui.Memo[string]) {
 	hasNextMemo := ui.NewMemo(func() bool {
-		e := entryMemo.Get()
+		e := entryMemo.get()
 		return e.index < e.total-1
 	})
 	ui.Row().Style(
@@ -625,7 +635,7 @@ func verticalStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo 
 					s.MinHeight(theme.SpaceSection),
 					s.Margin(0, 0, theme.SpaceMicro, 0),
 					s.Background(func() s.Color {
-						return stepConnectorColor(env.tokens.Get(), entryMemo.Get().item.State)
+						return stepConnectorColor(env.tokens.Get(), entryMemo.get().item.State)
 					}),
 				).AccessHidden(true)
 			})
@@ -642,49 +652,33 @@ func verticalStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo 
 					s.MinHeight(button.Medium.Height()),
 					s.Justify(s.Center),
 				).Children(func() {
-					ui.Text(titleMemo).Style(s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						it := entryMemo.Get().item
-						cur := isCurrentMemo.Get()
-						return s.Of(
-							s.FontSize(tok.Typography.Body),
-							s.FontWeight(stepTitleWeight(it.State, cur)),
-							s.TextColor(stepTextColor(tok, it, cur)),
-						)
-					}))
+					ui.Text(titleMemo).Style(stepTitleStyle(env, entryMemo, isCurrentMemo))
 				})
 			} else {
+				var titleText ui.Element
 				b := button.Button(titleMemo, button.Options{
 					Style: button.Style{
 						Variant: button.Quiet,
 					},
 					Content: func() {
-						ui.Text(titleMemo).Style(
+						titleText = ui.Text(titleMemo).Style(
 							s.SingleLine(true),
 							s.Ellipsis("…"),
 							s.MinWidth(0),
 							s.Shrink(1),
-							s.Dynamic(func() s.Attr {
-								tok := env.tokens.Get()
-								it := entryMemo.Get().item
-								cur := isCurrentMemo.Get()
-								return s.Of(
-									s.FontSize(tok.Typography.Body),
-									s.FontWeight(stepTitleWeight(it.State, cur)),
-									s.TextColor(stepTextColor(tok, it, cur)),
-								)
-							}),
+							stepTitleStyle(env, entryMemo, isCurrentMemo),
 						).AccessHidden(true)
 					},
-				}).Disabled(func() bool { return entryMemo.Get().item.Disabled }).Style(s.Padding(0, 6), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Shrink(1))
-				stepAction(env, b, entryMemo, isCurrentMemo, titleMemo, stateNameMemo, true)
+				}).Disabled(func() bool { return entryMemo.get().item.Disabled }).Style(s.Padding(0, 6), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Shrink(1))
+				stepAction(env, b, entryMemo, isCurrentMemo, stateNameMemo, true)
+				stepTitleTip(env, b, titleText, entryMemo, isCurrentMemo, titleMemo)
 			}
 			stepDetail(env, entryMemo, isCurrentMemo, stateNameMemo, 0, s.Start)
 		})
 	})
 }
 
-func belowStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *ui.Memo[bool], titleMemo, stateNameMemo *ui.Memo[string]) {
+func belowStep(env *stepperEnv, entryMemo *stepBinding, isCurrentMemo *ui.Memo[bool], titleMemo, stateNameMemo *ui.Memo[string]) {
 	ui.Row().Style(
 		s.Width(s.Fill),
 		s.Align(s.Center),
@@ -694,15 +688,11 @@ func belowStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *ui
 			s.Grow(1),
 			s.Height(1),
 			s.Background(func() s.Color {
-				e := entryMemo.Get()
+				e := entryMemo.get()
 				if e.index <= 0 {
 					return s.Transparent
 				}
-				items := env.snap.Get().items
-				if e.index-1 >= len(items) {
-					return s.Transparent
-				}
-				return stepConnectorColor(env.tokens.Get(), items[e.index-1].State)
+				return stepConnectorColor(env.tokens.Get(), e.previous)
 			}),
 		).AccessHidden(true)
 
@@ -729,7 +719,7 @@ func belowStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *ui
 							s.NoShrink(true),
 						).AccessHidden(true)
 					},
-				}).Disabled(func() bool { return entryMemo.Get().item.Disabled }).Style(s.Padding(4))
+				}).Disabled(func() bool { return entryMemo.get().item.Disabled }).Style(s.Padding(4))
 				ui.Box().Style(
 					s.Position(s.Absolute),
 					s.Insets(0),
@@ -739,14 +729,14 @@ func belowStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *ui
 					stepMarker(env, entryMemo, isCurrentMemo)
 				})
 			})
-			stepAction(env, b, entryMemo, isCurrentMemo, titleMemo, stateNameMemo, false)
+			stepAction(env, b, entryMemo, isCurrentMemo, stateNameMemo, false)
 		}
 
 		ui.Box().Style(
 			s.Grow(1),
 			s.Height(1),
 			s.Background(func() s.Color {
-				e := entryMemo.Get()
+				e := entryMemo.get()
 				if e.index >= e.total-1 {
 					return s.Transparent
 				}
@@ -762,16 +752,7 @@ func belowStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], isCurrentMemo *ui
 	).Children(func() {
 		ui.Text(titleMemo).Style(
 			s.MaxWidth(160),
-			s.Dynamic(func() s.Attr {
-				tok := env.tokens.Get()
-				it := entryMemo.Get().item
-				cur := isCurrentMemo.Get()
-				return s.Of(
-					s.FontSize(tok.Typography.Body),
-					s.FontWeight(stepTitleWeight(it.State, cur)),
-					s.TextColor(stepTextColor(tok, it, cur)),
-				)
-			}),
+			stepTitleStyle(env, entryMemo, isCurrentMemo),
 		)
 		stepDetail(env, entryMemo, isCurrentMemo, stateNameMemo, 0, s.Center)
 	})
@@ -784,8 +765,13 @@ func focusRingWidth(tok *theme.Tokens) float32 {
 	return tok.Focus.Width
 }
 
-func stepAction(env *stepperEnv, b ui.Element, entryMemo *ui.Memo[stepEntry], isCurrentMemo *ui.Memo[bool], titleMemo, stateNameMemo *ui.Memo[string], vertical bool) {
+func stepAction(env *stepperEnv, b ui.Element, entryMemo *stepBinding, isCurrentMemo *ui.Memo[bool], stateNameMemo *ui.Memo[string], vertical bool) {
 	if !vertical {
+		readers.WatchInt(func() int { return entryMemo.get().index }, func(index, previous int) {
+			if index != previous && b.Valid() && b.Focused() && !entryMemo.peek().item.Disabled {
+				b.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+			}
+		})
 		if b.Valid() {
 			b.FocusRingOffset(-focusRingWidth(env.tokens.Peek()))
 		}
@@ -799,16 +785,16 @@ func stepAction(env *stepperEnv, b ui.Element, entryMemo *ui.Memo[stepEntry], is
 	}
 
 	bindCurrent(b, isCurrentMemo.Get)
-	b.Label(titleMemo).Description(stateNameMemo)
+	b.Description(stateNameMemo)
 
-	mount.BindGuardedClick(b, func() bool {
+	mount.BindFocusedClick(b, func() bool {
 		ui.Flush()
-		if entryMemo.Peek().item.Disabled {
+		if entryMemo.peek().item.Disabled {
 			return false
 		}
 		return env.onSelect != nil
 	}, func() {
-		env.onSelect(entryMemo.Peek().item.ID)
+		env.onSelect(entryMemo.peek().item.ID)
 	})
 }
 
@@ -822,6 +808,15 @@ func bindCurrent(el ui.Element, current func() bool) {
 			value = ui.CurrentStep
 		}
 		el.Current(value)
+	})
+}
+
+func stepTitleStyle(env *stepperEnv, entry *stepBinding, current *ui.Memo[bool]) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		tok := env.tokens.Get()
+		it := entry.get().item
+		cur := current.Get()
+		return s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(stepTitleWeight(it.State, cur)), s.TextColor(stepTextColor(tok, it, cur)))
 	})
 }
 
