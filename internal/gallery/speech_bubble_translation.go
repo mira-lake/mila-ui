@@ -49,10 +49,11 @@ func (d *speechBubbleTranslationDemo) init() {
 	d.forkCount = ui.NewSignal(0)
 }
 
+var translationDemoRoundRef = working.MetricsRef{Session: "translation-demo", Thread: "main", Round: "4", Window: "translation-demo-round"}
+
 func (d *speechBubbleTranslationDemo) roundSnapshot(locale string) working.MetricsSnapshot {
-	ref := working.MetricsRef{Session: "translation-demo", Thread: "main", Round: "4", Window: "translation-demo-round"}
 	return working.MetricsSnapshot{
-		Ref:      ref,
+		Ref:      translationDemoRoundRef,
 		Terminal: true,
 		Outcome:  workCopy(locale, "Completed"),
 		Source:   workCopy(locale, "SampleSource"),
@@ -104,16 +105,20 @@ func verbatimTagForLiteral(text, literal, detail string) []speechbubble.InlineTa
 func (d *speechBubbleTranslationDemo) preview(_ float32) {
 	d.init()
 	c := ui.Current()
-	locale := c.Locale()
 	tokens := theme.TokensOf()
 
-	literal := galleryText(locale, "translationDemoLiteral")
-	tagDetail := galleryText(locale, "translationDemoVerbatimDetail")
-	userNative := galleryText(locale, "translationDemoUserNative")
-	userSentEN := galleryText(locale, "translationDemoUserSentEN")
-	replyCode := "\n\n```go\nbutton.Button(" + `"` + literal + `"` + ", button.Options{\n\tStyle: button.Style{Variant: button.Danger},\n})\n```"
-	replyOrig := galleryText(locale, "translationDemoReplyOrig") + replyCode
-	replyTrans := galleryText(locale, "translationDemoReplyTrans") + replyCode
+	replyCode := func(locale string) string {
+		literal := galleryText(locale, "translationDemoLiteral")
+		return "\n\n```go\nbutton.Button(" + `"` + literal + `"` + ", button.Options{\n\tStyle: button.Style{Variant: button.Danger},\n})\n```"
+	}
+	replyOrig := func() string {
+		locale := c.Locale()
+		return galleryText(locale, "translationDemoReplyOrig") + replyCode(locale)
+	}
+	replyTrans := func() string {
+		locale := c.Locale()
+		return galleryText(locale, "translationDemoReplyTrans") + replyCode(locale)
+	}
 
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(760), style.Gap(theme.SpaceGroup)).Children(func() {
 		// Top-right session utility cluster matching CompanionOptions.LeadingActions.
@@ -134,6 +139,7 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 			}),
 		).Children(func() {
 			ui.Text(func() string {
+				locale := c.Locale()
 				if d.sessionView.Get() == threadpanel.TranslationViewOriginal {
 					return galleryText(locale, "translationDemoHeaderOriginal")
 				}
@@ -157,36 +163,43 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 
 		// User message bubble with verbatim protected tag and in-place toggle.
 		userText := func() string {
+			locale := c.Locale()
 			if d.userOriginal.Get() {
-				return userSentEN
+				return galleryText(locale, "translationDemoUserSentEN")
 			}
-			return userNative
+			return galleryText(locale, "translationDemoUserNative")
 		}
 		speechbubble.Bubble(speechbubble.Options{
 			Text:      userText,
 			Alignment: speechbubble.End,
 			Metadata: func() string {
+				locale := c.Locale()
 				if d.userOriginal.Get() {
 					return galleryText(locale, "translationDemoUserMetaEN")
 				}
 				return galleryText(locale, "translationDemoUserMetaNative")
 			},
 			InlineTagsReader: func() []speechbubble.InlineTag {
-				return verbatimTagForLiteral(userText(), literal, tagDetail)
+				locale := c.Locale()
+				return verbatimTagForLiteral(
+					userText(),
+					galleryText(locale, "translationDemoLiteral"),
+					galleryText(locale, "translationDemoVerbatimDetail"),
+				)
 			},
 			OnInlineTagClick: func(tag speechbubble.InlineTag) {
 				d.clickedTagNote.Set(tag.Label + " · " + tag.Detail)
 			},
 			Actions: func() {
 				look := button.Style{Variant: button.Quiet, Size: button.Small}
-				button.CopyButton(galleryText(locale, "bubbleCopy"), userText, button.CopyButtonOptions{
+				button.CopyButton(liveGallery("bubbleCopy"), userText, button.CopyButtonOptions{
 					Style:       look,
 					ExpandLabel: true,
 				}).Key("translation-user-copy")
 				speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
 					ShowingOriginal:     d.userOriginal.Get,
-					ShowOriginalLabel:   prop.Str(galleryText(locale, "translationDemoViewSentEN")),
-					ShowTranslatedLabel: prop.Str(galleryText(locale, "translationDemoViewUserNative")),
+					ShowOriginalLabel:   liveGallery("translationDemoViewSentEN"),
+					ShowTranslatedLabel: liveGallery("translationDemoViewUserNative"),
 					OnToggle:            func() { d.userOriginal.Set(!d.userOriginal.Peek()) },
 				}).Key("translation-user-toggle")
 			},
@@ -194,9 +207,9 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 
 		// Translated thinking tool card inside the conversation timeline.
 		card.ThinkingCard(d.thinkExpanded, card.ThinkingCardOptions{
-			OriginalSummary:   prop.Str(galleryText(locale, "thinkingDemoReadyOrigSummary")),
-			TranslatedSummary: prop.Str(galleryText(locale, "thinkingDemoReadyTransSummary")),
-			Status:            prop.Str(galleryText(locale, "thinkingDemoStatusDone")),
+			OriginalSummary:   liveGallery("thinkingDemoReadyOrigSummary"),
+			TranslatedSummary: liveGallery("thinkingDemoReadyTransSummary"),
+			Status:            liveGallery("thinkingDemoStatusDone"),
 			Elapsed:           prop.Str("12.0s"),
 			Succeeded:         prop.True,
 			TranslationReady:  prop.True,
@@ -208,7 +221,7 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 				if v == card.TranslationViewTranslated {
 					key = "thinkingDemoReadyTransBody"
 				}
-				markdown.Reader(nil, galleryText(locale, key), markdown.MarkdownReaderOptions{
+				markdown.Reader(nil, liveGallery(key), markdown.MarkdownReaderOptions{
 					HideHeader: true,
 					BodySize:   13,
 				})
@@ -218,32 +231,31 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 		// Assistant reply paired with RoundMetrics and hover-expanding turn actions.
 		activeReply := func() string {
 			if d.replyView.Get() == threadpanel.TranslationViewOriginal {
-				return replyOrig
+				return replyOrig()
 			}
-			return replyTrans
+			return replyTrans()
 		}
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 			threadpanel.SessionReply(nil, replyOrig, threadpanel.SessionReplyOptions{
 				Flow:                    &d.replyFlow,
-				TranslatedSource:        prop.Str(replyTrans),
+				TranslatedSource:        replyTrans,
 				TranslationReady:        prop.True,
 				TranslationView:         d.replyView.Get,
 				OnTranslationViewChange: d.replyView.Set,
 				HideTranslationAction:   true,
 			}).Key("translation-demo-reply")
 
-			snap := d.roundSnapshot(locale)
 			look := button.Style{Variant: button.Quiet, Size: button.Small}
 			working.RoundMetrics(
-				func() working.MetricsSnapshot { return snap },
-				func() working.MetricsRef { return snap.Ref },
+				func() working.MetricsSnapshot { return d.roundSnapshot(c.Locale()) },
+				func() working.MetricsRef { return translationDemoRoundRef },
 				working.MetricsOptions{
 					Actions: func() {
-						button.CopyButton(roundMetricsCopy(locale, "ActionCopy"), activeReply, button.CopyButtonOptions{
+						button.CopyButton(liveText(roundMetricsCopy, "ActionCopy"), activeReply, button.CopyButtonOptions{
 							Style:       look,
 							ExpandLabel: true,
 						}).Key("translation-reply-copy")
-						button.ExpandingIconButton(roundMetricsCopy(locale, "ActionFork"), icons.GitFork(), look).Key("translation-reply-fork").OnClick(func() {
+						button.ExpandingIconButton(liveText(roundMetricsCopy, "ActionFork"), icons.GitFork(), look).Key("translation-reply-fork").OnClick(func() {
 							d.forkCount.Set(d.forkCount.Peek() + 1)
 						})
 						speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
@@ -262,7 +274,7 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 
 			ui.Show(func() bool { return d.forkCount.Get() > 0 }, func() {
 				ui.Text(func() string {
-					return fmt.Sprintf("%s (#%d)", roundMetricsCopy(locale, "FeedbackForked"), d.forkCount.Get())
+					return fmt.Sprintf("%s (#%d)", roundMetricsCopy(c.Locale(), "FeedbackForked"), d.forkCount.Get())
 				}).Style(paintutil.MutedCaption(tokens)).Role(ui.RoleStatus)
 			})
 		})
@@ -271,17 +283,20 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 
 func renderSpeechBubbleTranslationPreview() {
 	c := ui.Current()
-	locale := c.Locale()
-	text := galleryText(locale, "translationDemoUserNative")
-	literal := galleryText(locale, "translationDemoLiteral")
-	detail := galleryText(locale, "translationDemoVerbatimDetail")
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
 		speechbubble.Bubble(speechbubble.Options{
-			Text:         prop.Str(text),
+			Text:         liveGallery("translationDemoUserNative"),
 			Metadata:     prop.Str("23:18"),
 			MaxWidth:     260,
 			PreviewLines: 3,
-			InlineTags:   verbatimTagForLiteral(text, literal, detail),
+			InlineTagsReader: func() []speechbubble.InlineTag {
+				locale := c.Locale()
+				return verbatimTagForLiteral(
+					galleryText(locale, "translationDemoUserNative"),
+					galleryText(locale, "translationDemoLiteral"),
+					galleryText(locale, "translationDemoVerbatimDetail"),
+				)
+			},
 		})
 	})
 }

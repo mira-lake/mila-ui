@@ -12,23 +12,30 @@ func configureNavigation(s *gallery.State, update func(func())) func() {
 	window := js.Global()
 	location := window.Get("location")
 	history := window.Get("history")
-	hash := location.Get("hash").String()
+	normalizeHash := func(fragment string) string {
+		if fragment == "#" {
+			return ""
+		}
+		return fragment
+	}
+	hash := normalizeHash(location.Get("hash").String())
 	if hash != "" {
 		s.RestoreBrowserLocation(hash)
 	}
 	s.ConfigureBrowserNavigation(func(fragment string, replace bool) {
-		if hash == fragment {
+		norm := normalizeHash(fragment)
+		if hash == norm {
 			return
 		}
 		method := "pushState"
 		if replace {
 			method = "replaceState"
 		}
-		history.Call(method, fragment, "", fragment)
-		hash = location.Get("hash").String()
+		history.Call(method, norm, "", fragment)
+		hash = normalizeHash(location.Get("hash").String())
 	}, func(delta int) { history.Call("go", delta) })
 	onHistory := js.FuncOf(func(_ js.Value, _ []js.Value) any {
-		fragment := location.Get("hash").String()
+		fragment := normalizeHash(location.Get("hash").String())
 		if fragment == hash {
 			return nil
 		}

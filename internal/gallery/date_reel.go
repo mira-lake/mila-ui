@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/calendar"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -78,14 +77,14 @@ func reelPresets(language string) []calendar.DateReelPreset {
 func renderDateReelForm(index int, d *dateReelDemo, compact bool) {
 	c := ui.Current()
 	d.init(index)
-	lang := c.Locale()
+	live := func(key string) func() string { return func() string { return reelCopy(c.Locale(), key) } }
 	today := demoReelToday()
 	o := calendar.DateReelOptions{
-		Label:        prop.Str(reelCopy(lang, fmt.Sprintf("Title%d", index))),
-		Title:        prop.Str(reelCopy(lang, "Eyebrow0")),
+		Label:        live(fmt.Sprintf("Title%d", index)),
+		Title:        live("Eyebrow0"),
 		Today:        func() time.Time { return today },
 		Layout:       calendar.DateReelRelative,
-		ConfirmLabel: prop.Str(reelCopy(lang, "Confirm0")),
+		ConfirmLabel: live("Confirm0"),
 		ShowCancel:   index < 2,
 		ReadOnly:     d.ReadOnly.Get,
 	}
@@ -93,8 +92,8 @@ func renderDateReelForm(index int, d *dateReelDemo, compact bool) {
 	switch index {
 	case 1:
 		o.Layout = calendar.DateReelCalendar
-		o.Title = prop.Str(reelCopy(lang, "Eyebrow1"))
-		o.ConfirmLabel = prop.Str(reelCopy(lang, "Confirm1"))
+		o.Title = live("Eyebrow1")
+		o.ConfirmLabel = live("Confirm1")
 		o.Constraints = func() calendar.DateConstraints {
 			return calendar.DateConstraints{
 				Min: time.Date(2024, time.January, 1, 0, 0, 0, 0, today.Location()),
@@ -103,10 +102,11 @@ func renderDateReelForm(index int, d *dateReelDemo, compact bool) {
 		}
 	case 3:
 		o.Layout = calendar.DateReelTime
-		o.Title = prop.Str(reelCopy(lang, "Eyebrow3"))
-		o.ConfirmLabel = prop.Str(reelCopy(lang, "Confirm3"))
+		o.Title = live("Eyebrow3")
+		o.ConfirmLabel = live("Confirm3")
 		placeholder = "TimePlaceholder"
 		o.Presets = func() []calendar.DateReelPreset {
+			lang := c.Locale()
 			return []calendar.DateReelPreset{
 				{ID: "morning", Label: reelCopy(lang, "Morning"), Time: today},
 				{ID: "noon", Label: reelCopy(lang, "Noon"), Time: today.Add(3 * time.Hour)},
@@ -114,7 +114,7 @@ func renderDateReelForm(index int, d *dateReelDemo, compact bool) {
 			}
 		}
 	default:
-		o.Presets = func() []calendar.DateReelPreset { return reelPresets(lang) }
+		o.Presets = func() []calendar.DateReelPreset { return reelPresets(c.Locale()) }
 	}
 	renderControl := func(align style.Alignment, fill bool) {
 		attrs := []style.Attr{style.MinWidth(0), style.Align(align)}
@@ -136,7 +136,7 @@ func renderDateReelForm(index int, d *dateReelDemo, compact bool) {
 					calendar.DateReel(&d.Inline, d.Moment, opts).Disabled(d.Disabled.Get)
 				} else {
 					calendar.DateReelPicker(&d.Field, d.Moment, calendar.DateReelPickerOptions{
-						DateReelOptions: opts, Placeholder: prop.Str(reelCopy(lang, placeholder)), Clearable: true,
+						DateReelOptions: opts, Placeholder: live(placeholder), Clearable: true,
 					}).Disabled(d.Disabled.Get)
 				}
 			})
@@ -145,6 +145,7 @@ func renderDateReelForm(index int, d *dateReelDemo, compact bool) {
 	renderCommitted := func() {
 		tok := theme.TokensOf()
 		ui.Text(func() string {
+			lang := c.Locale()
 			moment := d.Moment.Get()
 			if moment.IsZero() {
 				return reelCopy(lang, "CommittedEmpty")
@@ -205,7 +206,7 @@ func (s *State) dateReelSections(index int) documentDetail {
 					})
 					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
 						tok := theme.TokensOf()
-						ui.Text(reelCopy(c.Locale(), "StepLabel")).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
+						ui.Text(func() string { return reelCopy(c.Locale(), "StepLabel") }).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
 						for _, step := range []int{1, 5, 15, 20, 30} {
 							step := step
 							selected := func() bool { return d.MinuteStep.Get() == step }

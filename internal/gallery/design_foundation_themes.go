@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -154,9 +153,7 @@ func (s *State) foundationThemeTryOnSection() documentReadingSection {
 		OutlineKey: "foundationNavThemes",
 		Title:      foundationCopy(s.locale, "ThemeTryOnTitle"),
 		Body: func(width float32) {
-			locale := ui.Current().Locale()
-
-			foundationText(foundationCopy(locale, "ThemeTryOnMeaning"), uitheme.TextBody, foundationSecondary)
+			foundationLiveText(liveFoundation("ThemeTryOnMeaning"), uitheme.TextBody, foundationSecondary)
 			owner := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 			content := s.foundationWidth(owner, width)
 			module := s.Browser.ModuleStageOnly
@@ -180,7 +177,7 @@ func (s *State) foundationThemeTryOnSection() documentReadingSection {
 			owner.Children(func() {
 				s.documentExample(documentExampleOptions{
 					ID:    "foundation-theme-try-on",
-					Label: foundationCopy(locale, "ThemeTryOnTitle"),
+					Label: foundationCopy(s.locale, "ThemeTryOnTitle"),
 					Code:  compiledExample("DesignFoundation-02#theme-try-on"),
 					Inset: uitheme.SpaceTight,
 					Preview: func() {
@@ -193,7 +190,6 @@ func (s *State) foundationThemeTryOnSection() documentReadingSection {
 }
 
 func (s *State) renderThemeTryOnWall(st *foundationTryOnState, wallWidth func() float32) {
-	locale := ui.Current().Locale()
 	options := s.foundationOptions()
 	canPanorama := func() bool { return wallWidth() >= 820 }
 	panorama := func() bool { return canPanorama() && st.layoutMode.Get() == "panorama" }
@@ -231,7 +227,7 @@ func (s *State) renderThemeTryOnWall(st *foundationTryOnState, wallWidth func() 
 				count += " + OLED"
 			}
 			ui.Column().Key("try-on-"+string(band.mode)+"-band").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(uitheme.SpaceControl)).Children(func() {
-				renderTryOnBandHeader(foundationCopy(locale, band.title), count, foundationCopy(locale, band.desc))
+				renderTryOnBandHeader(liveFoundation(band.title), count, liveFoundation(band.desc))
 				ui.Box().Style(style.Width(style.Fill), style.Columns(func() style.TrackList {
 					return style.Repeat(columns.Get(), style.Fr(1))
 				}), style.Gap(gap), style.Align(style.Stretch)).Children(func() {
@@ -259,16 +255,16 @@ func (s *State) renderThemeTryOnWall(st *foundationTryOnState, wallWidth func() 
 	})
 }
 
-func renderTryOnBandHeader(title, count, desc string) {
+func renderTryOnBandHeader(title func() string, count string, desc func() string) {
 	ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceTight), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 		ui.Row().Style(style.Gap(uitheme.SpaceTight), style.Align(style.Center)).Children(func() {
 			ui.Box().Style(style.Width(3), style.Height(14), style.Radius(uitheme.RadiusPill), style.Background(uitheme.Color(func(t *uitheme.Tokens) style.Color { return t.Brand.Primary }))).AccessHidden(true)
-			foundationText(title, uitheme.TextHeading, foundationPrimary)
+			foundationLiveText(title, uitheme.TextHeading, foundationPrimary)
 			ui.Row().Style(style.Padding(1, 7), tryOnPill(), style.Radius(uitheme.RadiusPill)).Children(func() {
 				foundationText(count, uitheme.TextMono, foundationTertiary)
 			})
 		})
-		foundationText(desc, uitheme.TextCaption, foundationTertiary)
+		foundationLiveText(desc, uitheme.TextCaption, foundationTertiary)
 	})
 }
 
@@ -279,7 +275,7 @@ func tryOnPill() style.Attr {
 }
 
 func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[uitheme.AppearanceOptions], wallWidth func() float32, canPanorama func() bool) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	tokens := uitheme.TokensOf()
 	tightDeck := ui.NewMemo(func() bool { return wallWidth() < 400 })
 	rowGap := func() float32 {
@@ -288,7 +284,7 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 		}
 		return uitheme.SpaceGroup
 	}
-	title := foundationCopy(locale, "TryOnSwitcherTitle")
+	title := liveFoundation("TryOnSwitcherTitle")
 	ui.Column().Key("try-on-control-deck").Style(foundationPanel(), style.Width(style.Fill), style.MinWidth(0), style.Gap(uitheme.SpaceControl), style.Dynamic(func() style.Attr {
 		if tightDeck.Get() {
 			return style.Padding(uitheme.SpaceControl, uitheme.SpaceTight)
@@ -299,10 +295,10 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceTight), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 			ui.Row().Style(style.Gap(uitheme.SpaceTight), style.Align(style.Center)).Children(func() {
 				ui.Icon(icons.Palette()).Style(style.Width(uitheme.IconDefault), style.Height(uitheme.IconDefault), style.TextColor(uitheme.Color(func(t *uitheme.Tokens) style.Color { return t.Brand.Primary }))).AccessHidden(true)
-				foundationText(title, uitheme.TextLabel, foundationPrimary).Style(style.FontWeight(style.Semibold))
+				foundationLiveText(title, uitheme.TextLabel, foundationPrimary).Style(style.FontWeight(style.Semibold))
 			})
 			ui.Row().Style(style.MaxWidth(style.Percent(100)), style.Padding(2, 8), tryOnPill()).Children(func() {
-				foundationLiveText(func() string { return foundationAppearanceSummary(locale, *tokens.Get()) }, uitheme.TextMono, foundationSecondary).Style(style.MinWidth(0))
+				foundationLiveText(func() string { return foundationAppearanceSummary(c.Locale(), *tokens.Get()) }, uitheme.TextMono, foundationSecondary).Style(style.MinWidth(0))
 			})
 		})
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(rowGap), style.Align(style.Start)).Children(func() {
@@ -321,10 +317,10 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 					return style.Of(style.Grow(section.grow), style.MinWidth(section.minWidth))
 				}))
 				col.Children(func() {
-					heading := foundationCopy(locale, section.label)
-					foundationText(heading, uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(style.Semibold))
+					heading := liveFoundation(section.label)
+					foundationLiveText(heading, uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(style.Semibold))
 					ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceInline)).Children(func() {
-						presetButton := func(info uitheme.PresetInfo, label string) {
+						presetButton := func(info uitheme.PresetInfo, label func() string) {
 							active := func() bool { return tryOnActive(tokens.Get(), info) }
 							checked := func() bool {
 								o := opts.Get()
@@ -364,14 +360,15 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 										// switching presets never shifts sibling button targets.
 										return style.Padding(0, checkedPadX+iconReserve)
 									}),
-								).Label(heading + " · " + label).OnClick(func() { s.useTryOnPreset(info) })
+								).Label(func() string { return heading() + " · " + label() }).OnClick(func() { s.useTryOnPreset(info) })
 							})
 						}
 						for _, info := range foundationPresetsFor(section.mode) {
-							presetButton(info, foundationPresetLabel(locale, info))
+							presetInfo := info
+							presetButton(presetInfo, func() string { return foundationPresetLabel(c.Locale(), presetInfo) })
 						}
 						if section.mode == uitheme.AppearanceDark {
-							presetButton(uitheme.PresetInfo{Mode: uitheme.AppearanceBlack}, foundationCopy(locale, "PresetOLEDShort"))
+							presetButton(uitheme.PresetInfo{Mode: uitheme.AppearanceBlack}, liveFoundation("PresetOLEDShort"))
 						}
 					})
 				})
@@ -397,13 +394,16 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 			}
 			radiusVal := setting(func() string { return foundationRadiusID(tokens.Get().Radius.Style) })
 			deckControlCol("deck-radius").Children(func() {
-				foundationText(foundationCopy(locale, "TryOnRadiusLabel"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
-				segmented.Segmented(radiusVal, []segmented.SegmentOption{
-					{ID: "sharp", Label: foundationCopy(locale, "RadiusSharp")},
-					{ID: "compact", Label: foundationCopy(locale, "RadiusCompact")},
-					{ID: "soft", Label: foundationCopy(locale, "RadiusSoft")},
+				foundationLiveText(liveFoundation("TryOnRadiusLabel"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
+				segmented.Segmented(radiusVal, func() []segmented.SegmentOption {
+					locale := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "sharp", Label: foundationCopy(locale, "RadiusSharp")},
+						{ID: "compact", Label: foundationCopy(locale, "RadiusCompact")},
+						{ID: "soft", Label: foundationCopy(locale, "RadiusSoft")},
+					}
 				}, segmented.Options{
-					Label: prop.Str(foundationCopy(locale, "TryOnRadiusLabel")),
+					Label: liveFoundation("TryOnRadiusLabel"),
 					Size:  button.Small,
 					OnChange: func(id string) {
 						s.setRadiusStyle(foundationRadiusFromID(id))
@@ -418,12 +418,15 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 				return "solid"
 			})
 			deckControlCol("deck-material").Children(func() {
-				foundationText(foundationCopy(locale, "TryOnMaterialLabel"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
-				segmented.Segmented(matVal, []segmented.SegmentOption{
-					{ID: "solid", Label: foundationCopy(locale, "MaterialSolid")},
-					{ID: "translucent", Label: foundationCopy(locale, "MaterialTranslucent")},
+				foundationLiveText(liveFoundation("TryOnMaterialLabel"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
+				segmented.Segmented(matVal, func() []segmented.SegmentOption {
+					locale := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "solid", Label: foundationCopy(locale, "MaterialSolid")},
+						{ID: "translucent", Label: foundationCopy(locale, "MaterialTranslucent")},
+					}
 				}, segmented.Options{
-					Label: prop.Str(foundationCopy(locale, "TryOnMaterialLabel")),
+					Label: liveFoundation("TryOnMaterialLabel"),
 					Size:  button.Small,
 					OnChange: func(id string) {
 						if id == "translucent" {
@@ -437,13 +440,16 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 			// Tint quick toggle (0% / 40% / 100%) derived directly from live AppearanceOptions.Tint
 			tintVal := setting(func() string { return foundationTintID(opts.Get().Tint) })
 			deckControlCol("deck-tint").Children(func() {
-				foundationText(foundationCopy(locale, "TryOnTintLabel"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
-				segmented.Segmented(tintVal, []segmented.SegmentOption{
-					{ID: "0", Label: foundationCopy(locale, "TryOnTint0")},
-					{ID: "40", Label: foundationCopy(locale, "TryOnTint40")},
-					{ID: "100", Label: foundationCopy(locale, "TryOnTint100")},
+				foundationLiveText(liveFoundation("TryOnTintLabel"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
+				segmented.Segmented(tintVal, func() []segmented.SegmentOption {
+					locale := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "0", Label: foundationCopy(locale, "TryOnTint0")},
+						{ID: "40", Label: foundationCopy(locale, "TryOnTint40")},
+						{ID: "100", Label: foundationCopy(locale, "TryOnTint100")},
+					}
 				}, segmented.Options{
-					Label: prop.Str(foundationCopy(locale, "TryOnTintLabel")),
+					Label: liveFoundation("TryOnTintLabel"),
 					Size:  button.Small,
 					OnChange: func(id string) {
 						s.setAppearanceTint(foundationTintFromID(id))
@@ -452,12 +458,15 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 			})
 			ui.Show(canPanorama, func() {
 				deckControlCol("deck-layout").Children(func() {
-					foundationText(foundationCopy(locale, "TryOnLayoutLabel"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
-					segmented.Segmented(st.layoutMode, []segmented.SegmentOption{
-						{ID: "workbench", Label: foundationCopy(locale, "TryOnLayout2Up")},
-						{ID: "panorama", Label: foundationCopy(locale, "TryOnLayout4Up")},
+					foundationLiveText(liveFoundation("TryOnLayoutLabel"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
+					segmented.Segmented(st.layoutMode, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "workbench", Label: foundationCopy(locale, "TryOnLayout2Up")},
+							{ID: "panorama", Label: foundationCopy(locale, "TryOnLayout4Up")},
+						}
 					}, segmented.Options{
-						Label: prop.Str(foundationCopy(locale, "TryOnLayoutLabel")),
+						Label: liveFoundation("TryOnLayoutLabel"),
 						Size:  button.Small,
 					}).Key("layout-seg")
 				})
@@ -465,10 +474,10 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 		})
 		// Row 3: Optional Accent Swatch override
 		ui.Row().Key("deck-accent").Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceTight), style.Align(style.Center)).Children(func() {
-			foundationText(foundationCopy(locale, "TryOnAccentLabel"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
+			foundationLiveText(liveFoundation("TryOnAccentLabel"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
 			for _, choice := range foundationAccentChoices {
-				name := foundationCopy(locale, choice.labelKey)
-				button.Button(foundationCopy(locale, "TryOnAccentLabel")+" · "+name, button.Options{
+				name := liveFoundation(choice.labelKey)
+				button.Button(func() string { return foundationCopy(c.Locale(), "TryOnAccentLabel") + " · " + name() }, button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Small, Selected: func() bool { return opts.Get().Accent == choice.color }},
 					Content: func() {
 						dot := ui.Box().Style(style.Width(10), style.Height(10), style.Radius(uitheme.RadiusPill)).AccessHidden(true)
@@ -479,7 +488,7 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 						} else {
 							dot.Style(style.Background(choice.color))
 						}
-						foundationText(name, uitheme.TextCaption, foundationPrimary).Style(style.SingleLine(true)).AccessHidden(true)
+						foundationLiveText(name, uitheme.TextCaption, foundationPrimary).Style(style.SingleLine(true)).AccessHidden(true)
 					},
 				}).Key("accent-"+choice.id).Style(style.Height(26), style.Padding(0, 8), style.Gap(6), style.BorderWidth(uitheme.BorderWidthBase),
 					uitheme.Style(func(tok *uitheme.Tokens) style.Attr {

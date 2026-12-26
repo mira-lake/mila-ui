@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
-	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -93,12 +92,11 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 		return prop.ReadText(core.o.OffText)
 	})
 
-	var (
-		lastPos float32
-		lastDis bool
-		isRTL   bool
-	)
 	ui.DynamicOn(core.widthMemo.Get, func(width float32) {
+		var (
+			paintState choiceface.SwitchPaintState
+			isRTL      bool
+		)
 		track := choiceface.SwitchTrack(core.el, choiceface.SwitchTrackOptions{
 			Width:              width,
 			Height:             switchTrackHeight,
@@ -110,9 +108,8 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 			BusyReader:         busyReader,
 			DisabledReader:     trackDisabled,
 			ReduceMotionReader: core.reduced,
+			PaintState:         &paintState,
 			Colors: func(pos float32, disabled bool) choiceface.SwitchColors {
-				lastPos = pos
-				lastDis = disabled
 				tok := core.tokens.Get()
 				return computeSwitchColors(
 					tok,
@@ -223,45 +220,25 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 			if !core.hasSignal {
 				wantDis = true
 			}
-			disMismatch := core.hasSignal && wantDis != lastDis
+			disMismatch := core.hasSignal && wantDis != paintState.Disabled
 			if !themeMismatch && !disMismatch {
 				return
 			}
 			liveTok := paintutil.PaintTokens(core.tokens.Peek(), pt)
 			dis := wantDis
 			inv := readers.PeekBool(core.readInvalid)
+			busy := readers.PeekBool(core.o.Busy)
 			cols := computeSwitchColors(
 				liveTok,
 				pt,
-				lastPos,
+				paintState.ColorPos,
 				dis,
 				inv,
 				peekColorProp(core.o.OnColor),
 				peekColorProp(core.o.OffColor),
 			)
-			if cols.Track.A != 0 {
-				p.Fill(r, cols.Track, switchTrackRadius)
-			}
-			if cols.Edge.A != 0 {
-				p.Border(r, cols.Edge, theme.BorderWidthBase, switchTrackRadius)
-			}
-			inset := (switchTrackHeight - switchThumbSize) / 2
-			travel := max(float32(0), r.W-switchThumbSize-2*inset)
-			thumbStart := inset + lastPos*travel
-			thumbX := r.X + thumbStart
-			if isRTL {
-				thumbX = r.X + r.W - thumbStart - switchThumbSize
-			}
-			thumbRect := ui.Rect{
-				X: thumbX,
-				Y: r.Y + inset,
-				W: switchThumbSize,
-				H: switchThumbSize,
-			}
-			if cols.Thumb.A != 0 {
-				p.Fill(thumbRect, cols.Thumb, switchThumbSize/2)
-			}
-			if paintTrackFocusRing && !dis && !readers.PeekBool(core.o.Busy) && core.el.Valid() && ui.Untrack(core.el.FocusVisible) {
+			choiceface.PaintSwitchFace(p, r, switchThumbSize, paintState, cols, dis, busy, isRTL)
+			if paintTrackFocusRing && !dis && !busy && core.el.Valid() && ui.Untrack(core.el.FocusVisible) {
 				liveTok.PaintFocusRing(p, r, switchTrackRadius, inv)
 			}
 		})
@@ -310,83 +287,11 @@ func computeSwitchColors(
 	disabled, invalid bool,
 	rawOn, rawOff s.Color,
 ) choiceface.SwitchColors {
-	if disabled {
-		return choiceface.SwitchColors{
-			Track:           tok.Disabled.Surface,
-			Thumb:           tok.Disabled.Icon,
-			Edge:            tok.Disabled.Border,
-			ContentInk:      tok.Disabled.Text,
-			ThumbContentInk: tok.Disabled.Surface,
-		}
-	}
-	onColor := resolveColorWithTheme(pt, tok, rawOn)
-	offColor := resolveColorWithTheme(pt, tok, rawOff)
-	active, onInk := tok.Selection.ControlFill, tok.Selection.ControlInk
-	onThumb := onInk
-	inactive, offInk, offThumb := tok.Surface.Inset, tok.Text.Primary, tok.Border.Control
-	if inactive == tok.Surface.Canvas {
-		offThumb = tok.Text.Muted
-	}
-	if onColor.A != 0 || active.A != 255 {
-		if onColor.A != 0 {
-			active = onColor
-		}
-		active, onInk = checkbox.StateColorsFor(tok, active)
-		onThumb = switchOnThumbColor(*tok, active, onInk)
-	}
-	if offColor.A != 0 {
-		inactive, offInk = checkbox.StateColorsFor(tok, offColor)
-		offThumb = switchOnThumbColor(*tok, inactive, offInk)
-	}
-	trackColor := inactive.Mix(active, pos)
-	backdrop := theme.Composite(trackColor, tok.Surface.Canvas)
-	ink, thumb := switchInks(backdrop, offInk, offThumb, onInk, onThumb, pos)
-	edge := tok.Border.Control.Alpha(1 - pos)
-	if offColor.A != 0 {
-		edge = s.Transparent
-	}
-	if invalid {
-		edge = tok.Status.Danger.Mark
-	}
-	thumbRim := tok.Border.Strong
-	var glow s.Color
-	thumbShadow := tok.Shadow.Subtle
-	if thumbShadow.Color.A != 0 {
-		if invalid {
-			glow = tok.Status.Danger.Mark
-		} else {
-			glow = tok.Border.Strong.Mix(active, pos)
-		}
-	}
-	return choiceface.SwitchColors{
-		Track:           trackColor,
-		Thumb:           thumb,
-		Edge:            edge,
-		ContentInk:      ink,
-		ThumbContentInk: backdrop,
-		ThumbRim:        thumbRim,
-		ThumbShadow:     thumbShadow,
-		PressGlow:       glow,
-	}
-}
-
-func switchOnThumbColor(tok theme.Tokens, track, fallbackInk s.Color) s.Color {
-	white := tok.Status.Neutral.OnFill
-	if theme.ContrastRatio(white, track) >= theme.ContrastNonText {
-		return white
-	}
-	return fallbackInk
-}
-
-func switchInks(backdrop, offInk, offThumb, onInk, onThumb s.Color, pos float32) (ink, thumb s.Color) {
-	switch pos {
-	case 0:
-		return offInk, paintutil.FitInk(offThumb, backdrop, theme.ContrastNonText, offInk)
-	case 1:
-		return onInk, paintutil.FitInk(onThumb, backdrop, theme.ContrastNonText, onInk)
-	default:
-		return theme.ContrastInk(backdrop, offInk, onInk), paintutil.FitAnimatedInk(backdrop, offThumb, onThumb, theme.ContrastNonText)
-	}
+	return choiceface.ResolveSwitchColors(tok, pos, disabled, choiceface.SwitchColorOptions{
+		Invalid:  invalid,
+		OnColor:  resolveColorWithTheme(pt, tok, rawOn),
+		OffColor: resolveColorWithTheme(pt, tok, rawOff),
+	})
 }
 
 func switchWidth(c *ui.Context, font string, captionSize float32, onText, offText string, trackIcon bool, onIcon, offIcon *ui.SVG) float32 {

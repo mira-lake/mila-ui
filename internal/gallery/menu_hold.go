@@ -31,26 +31,35 @@ func newHoldMenuFamily() holdMenuFamily {
 
 func renderHoldMenu(d *holdMenuDemo) {
 	c := ui.Current()
-	language := c.Locale()
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(480), style.Gap(theme.SpaceInline)).Children(func() {
-		sessionCurrentLabel(language, d.Current)
+		sessionCurrentLabel(d.Current)
 		for i, id := range contextSessionIDs {
-			name := contextSessionName(language, id)
+			i, id := i, id
+			name := func() string { return contextSessionName(c.Locale(), id) }
 			sessionMenuRow(id, name, d.Current, 44, &d.Rows[i], func(row ui.Element, state *menu.ActionMenuState) {
 				ui.Icon(icons.MessageSquare()).Style(style.Width(theme.IconDefault), style.Height(theme.IconDefault)).AccessHidden(true)
 				ui.Text(name).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-				invoke := func(action string) func(string) {
+				invoke := func(actionKey string) func(string) {
 					return func(originalID string) {
-						d.Last.Set(galleryText(language, "menuContextObjectIntent", map[string]any{"action": action, "name": contextSessionName(language, originalID)}))
+						language := c.Locale()
+						d.Last.Set(galleryText(language, "menuContextObjectIntent", map[string]any{"action": menuCopy(language, actionKey), "name": contextSessionName(language, originalID)}))
 					}
 				}
-				menu.ActionMenu(state, menu.ActionMenuOptions{ObjectID: prop.Str(id), Title: prop.Str(name), TriggerLabel: prop.Str(galleryText(language, "menuContextSessionActions", map[string]any{"name": name})), Actions: func() []menu.ActionItem {
-					return []menu.ActionItem{
-						{ID: "rename", Label: menuCopy(language, "Rename"), OnInvoke: invoke(menuCopy(language, "Rename"))},
-						{ID: "pin", Label: menuCopy(language, "Pin"), OnInvoke: invoke(menuCopy(language, "Pin"))},
-						{ID: "delete", Label: menuCopy(language, "HoldDelete"), Danger: true, Section: 2, Disabled: d.Disabled.Get(), HoldDuration: 600 * time.Millisecond, OnInvoke: invoke(menuCopy(language, "Delete"))},
-					}
-				}}, row)
+				menu.ActionMenu(state, menu.ActionMenuOptions{
+					ObjectID: prop.Str(id),
+					Title:    name,
+					TriggerLabel: func() string {
+						return galleryText(c.Locale(), "menuContextSessionActions", map[string]any{"name": name()})
+					},
+					Actions: func() []menu.ActionItem {
+						language := c.Locale()
+						return []menu.ActionItem{
+							{ID: "rename", Label: menuCopy(language, "Rename"), OnInvoke: invoke("Rename")},
+							{ID: "pin", Label: menuCopy(language, "Pin"), OnInvoke: invoke("Pin")},
+							{ID: "delete", Label: menuCopy(language, "HoldDelete"), Danger: true, Section: 2, Disabled: d.Disabled.Get(), HoldDuration: 600 * time.Millisecond, OnInvoke: invoke("Delete")},
+						}
+					},
+				}, row)
 			})
 		}
 	})

@@ -103,7 +103,7 @@ func (d *projectNavigationForm) localize(language string) {
 	}
 }
 
-func (d *projectNavigationForm) reset() {
+func (d *projectNavigationForm) reset(locale string) {
 	for _, state := range d.Archives {
 		state.Reset()
 	}
@@ -113,13 +113,12 @@ func (d *projectNavigationForm) reset() {
 	changed := d.changed
 	*d = newProjectNavigationForm()
 	d.changed = changed
-	d.localize(ui.Current().Locale())
+	d.localize(locale)
 	changed.Notify()
 }
 
 func (d *projectNavigationForm) render(compact bool) {
 	c := ui.Current()
-	d.localize(c.Locale())
 	reduced := motion.Reduced()
 	// Keep accepted receipts independent of the row. A folded or retired row
 	// loses its success face, but it must never restore an archived object.
@@ -165,6 +164,8 @@ func (d *projectNavigationForm) render(compact bool) {
 	tokens := theme.TokensOf()
 	window := ui.NewMemo(func() *projection {
 		d.changed.Get()
+		locale := c.Locale()
+		d.localize(locale)
 		for i := range d.Nodes {
 			for j := range d.Nodes[i].Children {
 				n := &d.Nodes[i].Children[j]
@@ -175,12 +176,12 @@ func (d *projectNavigationForm) render(compact bool) {
 				}
 			}
 		}
-		nodes, badges := d.projectNavigationWindow(c.Locale(), session.UnreadColor(tokens.Get()))
+		nodes, badges := d.projectNavigationWindow(locale, session.UnreadColor(tokens.Get()))
 		return &projection{nodes: nodes, badges: badges}
 	})
 	o := compactSidebarOptions(compact)
 	o.GuideGroupGap = compactSidebarGroupGap
-	o.Label = prop.Str(sidebarFormLabel(projectNavigationFormIndex, c.Locale()))
+	o.Label = func() string { return sidebarFormLabel(projectNavigationFormIndex, c.Locale()) }
 	o.SelectedID = func() string { d.changed.Get(); return d.Selected }
 	o.Scroll = d.scroll
 	o.OnSelect = d.openSession
@@ -227,18 +228,18 @@ func (s *State) projectNavigationDetail() documentDetail {
 			ID: "usage", Title: navCopy(s.locale, "Usage"),
 			Preview: func(_ float32) { d.render(false) },
 			Settings: func() {
-				locale := ui.Current().Locale()
+				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					disabled := ui.NewSignal(d.Disabled)
 					ui.Watch(func() bool { d.changed.Get(); return d.Disabled }, func(v, _ bool) { disabled.Set(v) })
-					checkbox.Checkbox(disabled, checkbox.Options{Label: prop.Str(navCopy(locale, "Disabled"))}).OnChange(func() { d.Disabled = disabled.Peek(); d.changed.Notify() })
-					button.Button(navSettingsCopy(locale, "Reset"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Icon: icons.RotateCcw}).OnClick(d.reset)
+					checkbox.Checkbox(disabled, checkbox.Options{Label: liveText(navCopy, "Disabled")}).OnChange(func() { d.Disabled = disabled.Peek(); d.changed.Notify() })
+					button.Button(liveText(navSettingsCopy, "Reset"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Icon: icons.RotateCcw}).OnClick(func() { d.reset(c.Locale()) })
 				})
 			},
 			Feedback: func() {
-				locale := ui.Current().Locale()
+				c := ui.Current()
 				ui.Show(func() bool { d.changed.Get(); return d.Last != "" }, func() {
-					ui.Text(func() string { d.changed.Get(); return projectNavigationFeedback(locale, d.Last) }).Style(navCaption()).Role(ui.RoleStatus)
+					ui.Text(func() string { d.changed.Get(); return projectNavigationFeedback(c.Locale(), d.Last) }).Style(navCaption()).Role(ui.RoleStatus)
 				})
 			},
 		}}, Code: code,
@@ -337,20 +338,19 @@ func (d *projectNavigationForm) openSession(id string) {
 
 func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Element, reduced ui.Reader[bool]) {
 	c := ui.Current()
-	locale := c.Locale()
-	label := d.ItemLabels[id]
+	label := func() string { return projectNavigationText(c.Locale(), id) }
 	conversation := !sidebarNodesContainID(d.Nodes, id)
-	primary := projectNavigationText(locale, "new")
+	primary := liveText(projectNavigationText, "new")
 	report := func(event string) { d.Last = event + " · " + id; d.changed.Notify() }
 	archived := func() bool { d.changed.Get(); return d.Archived[id] }
 	if conversation {
-		primary = projectNavigationText(locale, "archive")
+		primary = liveText(projectNavigationText, "archive")
 		row.Group().Label(func() string {
 			d.changed.Get()
 			o := d.Observations[id]
-			name := label + " · " + i18n.SessionStatusTextIn(c, string(o.Tone))
+			name := label() + " · " + i18n.SessionStatusTextIn(c, string(o.Tone))
 			if session.HasUnread(o.Tone, o.Unread) {
-				name += " · " + projectNavigationText(locale, "unread")
+				name += " · " + projectNavigationText(c.Locale(), "unread")
 			}
 			return name
 		}).IgnoreInput(archived).AccessDisabled(archived)
@@ -366,7 +366,7 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 	slot := ui.Box().Style(projectTailStyle())
 	slot.Children(func() {
 		if !conversation {
-			action := sidebar.RowAction(row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label)
+			action := sidebar.RowAction(row, primary, icons.MessageSquarePlus()).Label(func() string { return primary() + " · " + label() })
 			mount.BindGuardedClick(action, func() bool { return !d.Disabled }, func() {
 				report("new")
 			})
@@ -398,10 +398,10 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 				return 1
 			}), style.GroupHover(style.Opacity(0)))
 		})
-		archive := undobutton.Button(st, primary+" · "+label, undobutton.Options{
+		archive := undobutton.Button(st, func() string { return primary() + " · " + label() }, undobutton.Options{
 			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive,
-			UndoLabel:    func() string { return projectNavigationText(locale, "undo") + " · " + label },
-			SuccessLabel: func() string { return projectNavigationText(locale, "archived") + " · " + label },
+			UndoLabel:    func() string { return projectNavigationText(c.Locale(), "undo") + " · " + label() },
+			SuccessLabel: func() string { return projectNavigationText(c.Locale(), "archived") + " · " + label() },
 			OnCommit: func(ticket uint64) {
 				if d.Archives[id] != st || !st.Complete(ticket, nil) {
 					return
@@ -420,13 +420,17 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 	if d.RowMenus[id] == nil {
 		d.RowMenus[id] = new(menu.ActionMenuState)
 	}
-	actions := []menu.ActionItem{{ID: "rename", Label: projectNavigationText(locale, "rename"), Icon: icons.Pencil(), OnInvoke: func(string) { report("rename") }}}
-	if !conversation {
-		actions = append(actions, menu.ActionItem{ID: "new", Label: primary, Icon: icons.MessageSquarePlus(), OnInvoke: func(string) { report("new") }})
-	}
 	menu.ActionMenu(d.RowMenus[id], menu.ActionMenuOptions{
-		ObjectID: prop.Str(id), Title: prop.Str(label), ContextOnly: true, TriggerLabel: prop.Str(projectNavigationText(locale, "actions") + " · " + label),
-		Disabled: func() bool { return archived() || d.Disabled }, Actions: func() []menu.ActionItem { return actions },
+		ObjectID: prop.Str(id), Title: label, ContextOnly: true, TriggerLabel: func() string { return projectNavigationText(c.Locale(), "actions") + " · " + label() },
+		Disabled: func() bool { return archived() || d.Disabled },
+		Actions: func() []menu.ActionItem {
+			locale := c.Locale()
+			actions := []menu.ActionItem{{ID: "rename", Label: projectNavigationText(locale, "rename"), Icon: icons.Pencil(), OnInvoke: func(string) { report("rename") }}}
+			if !conversation {
+				actions = append(actions, menu.ActionItem{ID: "new", Label: projectNavigationText(locale, "new"), Icon: icons.MessageSquarePlus(), OnInvoke: func(string) { report("new") }})
+			}
+			return actions
+		},
 	}, row)
 }
 

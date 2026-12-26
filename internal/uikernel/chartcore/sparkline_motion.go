@@ -12,6 +12,25 @@ import (
 type SparklineSamples struct {
 	Xs, Ys, Lows []float32
 	Wide         []*WideOrdinates
+	LastValid    int
+	Isolated     []int
+}
+
+// UpdateStats caches the last finite observation index and visible isolated point
+// indices in place without heap allocations when capacity suffices.
+func (s *SparklineSamples) UpdateStats() {
+	s.LastValid = LastFiniteIndex(s.Ys)
+	s.Isolated = s.Isolated[:0]
+	n := min(len(s.Xs), len(s.Ys))
+	for i := range n {
+		y := s.Ys[i]
+		if math.IsNaN(float64(y)) || y < 0 || y > 1 {
+			continue
+		}
+		if (i == 0 || math.IsNaN(float64(s.Ys[i-1]))) && (i == n-1 || math.IsNaN(float64(s.Ys[i+1]))) {
+			s.Isolated = append(s.Isolated, i)
+		}
+	}
 }
 
 // Resize grows or shrinks sample buffers in place without allocating when capacity suffices.
@@ -41,6 +60,9 @@ func (s *SparklineSamples) shrinkOversized(need, limit int) {
 	if cap(s.Wide) > limit {
 		clear(s.Wide[:cap(s.Wide)])
 		s.Wide = nil
+	}
+	if cap(s.Isolated) > limit {
+		s.Isolated = nil
 	}
 }
 
@@ -188,8 +210,7 @@ type SparklinePathKey struct {
 // SparklineMotionState retains geometry caches, morphing/resampling buffers, and
 // smooth cursor glide state across sparkline frames.
 type SparklineMotionState struct {
-	Owner any
-	Geom  SparklineGeomCache
+	Geom SparklineGeomCache
 
 	Revision  uint64
 	Kind      SparklineKind
@@ -518,6 +539,7 @@ func (m *SparklineMotionState) Prepare(
 			}
 		}
 
+		m.Target.UpdateStats()
 		m.Mode = SparklineMorphPoints
 		if kind == SparklineLine && !m.Enter && n > 0 && prevKind == SparklineLine {
 			if samePointMask {
@@ -529,6 +551,7 @@ func (m *SparklineMotionState) Prepare(
 			} else {
 				m.Mode = SparklineMorphCrossfade
 				m.Outgoing.CopyFrom(m.previous)
+				m.Outgoing.UpdateStats()
 				m.FadeCurve = prevCurve
 			}
 		}

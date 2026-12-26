@@ -89,8 +89,7 @@ func (d *composerSettingsDemo) close() {
 
 func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 	c := ui.Current()
-	locale := c.Locale()
-	d.seedDemo(locale)
+	ui.Watch(c.Locale, func(locale, _ string) { d.seedDemo(locale) })
 	if compactPreview {
 		// Compact catalog card preview highlights the Input & submission settings card.
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(680), style.Gap(10)).Children(func() {
@@ -114,11 +113,11 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 	ui.Column().Key("composer-settings-page").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(24)).Children(func() {
 		ui.Column().Key("settings-page-header-wrap").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(780)).Children(func() {
 			settings.PageHeader(settings.PageHeaderOptions{
-				Context:     func() string { return d.overviewSummaryLine(locale) },
-				Description: prop.Str(composerSettingsCopy(locale, "Description")),
+				Context:     func() string { return d.overviewSummaryLine(c.Locale()) },
+				Description: liveText(composerSettingsCopy, "Description"),
 				Divider:     true,
 				Actions: func() {
-					composerAction(button.Button(composerSettingsCopy(locale, "ResetAll"), button.Options{
+					composerAction(button.Button(liveText(composerSettingsCopy, "ResetAll"), button.Options{
 						Icon:  icons.RotateCcw,
 						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).Disabled(func() bool {
@@ -130,7 +129,7 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 						plan.Set(false)
 						d.Composer.Refresh()
 						d.tray.resetWorkingDefaults()
-						d.tray.reset(locale)
+						d.tray.reset(c.Locale())
 						if d.StreamingKey.Peek() == "idle" {
 							d.tray.WorkingExecKey = "idle"
 						}
@@ -145,19 +144,23 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 
 		ui.Column().Key("live-composer-stage").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(stageMaxWidth), style.Gap(10)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
-				ui.Text(composerSettingsCopy(locale, "LiveStageTitle")).
+				liveStageTitle := liveText(composerSettingsCopy, "LiveStageTitle")
+				ui.Text(liveStageTitle).
 					Style(composerCaptionSize(), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true))
 				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-					segmented.Segmented(d.StageWidthKey, composerWidthOptions(locale), segmented.Options{
-						Label: prop.Str(composerSettingsCopy(locale, "PreviewWidthLabel")),
+					segmented.Segmented(d.StageWidthKey, func() []segmented.SegmentOption { return composerWidthOptions(c.Locale()) }, segmented.Options{
+						Label: liveText(composerSettingsCopy, "PreviewWidthLabel"),
 						Size:  button.Small,
 					}).Key("preview-width-seg")
 
-					segmented.Segmented(d.StreamingKey, []segmented.SegmentOption{
-						{ID: "idle", Label: composerSettingsCopy(locale, "PreviewIdle")},
-						{ID: "streaming", Label: composerSettingsCopy(locale, "PreviewStreaming")},
+					segmented.Segmented(d.StreamingKey, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "idle", Label: composerSettingsCopy(locale, "PreviewIdle")},
+							{ID: "streaming", Label: composerSettingsCopy(locale, "PreviewStreaming")},
+						}
 					}, segmented.Options{
-						Label: prop.Str(composerSettingsCopy(locale, "LiveStageTitle")),
+						Label: liveStageTitle,
 						Size:  button.Small,
 						OnChange: func(string) {
 							defer d.receipt.Notify()
@@ -165,7 +168,7 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 						},
 					}).Key("preview-stream-seg")
 
-					composerAction(button.Button(composerAttachmentsCopy(locale, "InsertImage"), button.Options{
+					composerAction(button.Button(liveText(composerAttachmentsCopy, "InsertImage"), button.Options{
 						Style: button.Style{Variant: button.Neutral, Size: button.Small},
 					}).Key("preview-insert-image").Style(composerCaptionSize()), func() {
 						d.CaptureCount++
@@ -175,7 +178,7 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 						}
 					})
 
-					composerAction(button.Button(composerAttachmentsCopy(locale, "InsertLog"), button.Options{
+					composerAction(button.Button(liveText(composerAttachmentsCopy, "InsertLog"), button.Options{
 						Style: button.Style{Variant: button.Neutral, Size: button.Small},
 					}).Key("preview-insert-log").Style(composerCaptionSize()), func() {
 						sn := d.Composer.AddPastedSnippet(composerAttachmentsExtraLog)
@@ -184,7 +187,7 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 						}
 					})
 
-					composerAction(button.Button(composerSettingsCopy(locale, "PreviewPlan"), button.Options{
+					composerAction(button.Button(liveText(composerSettingsCopy, "PreviewPlan"), button.Options{
 						Icon: icons.Compass,
 						Style: button.Style{
 							Variant:  button.Quiet,
@@ -200,11 +203,12 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 			})
 
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(10)).Children(func() {
-				ui.Text(composerSettingsCopy(locale, "UsageSimLabel")).
+				usageSimLabel := liveText(composerSettingsCopy, "UsageSimLabel")
+				ui.Text(usageSimLabel).
 					Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 				ui.Box().Style(style.Grow(1), style.MinWidth(120), style.MaxWidth(240)).Children(func() {
 					slider.Slider(d.UsageRemaining, 0, 100, slider.Options{
-						Label: prop.Str(composerSettingsCopy(locale, "UsageSimLabel")),
+						Label: usageSimLabel,
 						Step:  1,
 					}).Disabled(textEquals(d.UsageBorderMode, "off")).Key("preview-usage-remaining-slider")
 				})
@@ -249,14 +253,14 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 				var topTray func()
 				if cfg.streaming {
 					topTray = func() {
-						d.tray.renderTopTray(locale, "composer-08-settings", false)
+						d.tray.renderTopTray("composer-08-settings", false)
 					}
 				}
-				comp := d.completionOptions(locale, composerCompletionItems(locale), cfg.disableFolderDrillDown)
+				comp := d.completionOptions(c.Locale, composerCompletionItems, cfg.disableFolderDrillDown)
 
 				composer.Composer(&d.Composer, composer.Options{
 					OnPlanModeChange: plan.Set,
-					Placeholder:      prop.Str(composerSettingsCopy(locale, "Placeholder")),
+					Placeholder:      liveText(composerSettingsCopy, "Placeholder"),
 					Status: func() composer.Status {
 						if d.StreamingKey.Get() == "streaming" {
 							return composer.StatusStreaming
@@ -338,6 +342,7 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 			ui.Text(func() string {
 				d.receipt.Get()
 				d.recent.Get()
+				locale := c.Locale()
 				statusLine := composerSettingsCopy(locale, "StatusIdle")
 				if d.StreamingKey.Get() == "streaming" {
 					statusLine = composerSettingsCopy(locale, "StatusStreaming")

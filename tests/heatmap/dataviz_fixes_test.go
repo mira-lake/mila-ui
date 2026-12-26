@@ -143,3 +143,63 @@ func TestActivityHeatmapDarkAndOLEDLevel1DistinctFromLevel0(t *testing.T) {
 		})
 	}
 }
+
+func TestActivityHeatmapCustomEqualBackgroundSurfaceHasNoSpuriousZeroOutline(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		dark bool
+		bg   s.Color
+	}{
+		{"light-equal-bg-surface", false, s.RGB(244, 243, 238)},
+		{"dark-equal-bg-surface", true, s.RGB(30, 30, 32)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var custom ui.Theme
+			if tc.dark {
+				custom = *ui.DarkTheme()
+			} else {
+				custom = *ui.LightTheme()
+			}
+			custom.Background = tc.bg
+			custom.Surface = tc.bg
+			// Give Border a high-contrast color so any spurious Hairline outline stands out unmistakably.
+			custom.Border = s.RGB(220, 40, 40)
+
+			var st heatmap.ActivityHeatmapState
+			if err := st.Replace("2025-01-01", "2025-01-14", []heatmap.HeatmapDay{
+				{Date: "2025-01-02", Value: 2},
+				{Date: "2025-01-03", Value: 20},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			st.SetCellSize(16)
+			thSig := ui.NewSignal(&custom)
+			h := testkit.New(t, func() {
+				ui.Themed(thSig).Style(s.Size(s.Fill)).Children(func() {
+					ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Background(custom.Background)).Children(func() {
+						heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
+							ShowLegend: true,
+						})
+					})
+				})
+			}, testkit.WithSize(480, 260), testkit.WithReduceMotion(true))
+			h.MoveTo(ui.Point{X: 2, Y: 2})
+			h.Frame()
+
+			c0, ok0 := h.Find("2025-01-01 · 0")
+			if !ok0 {
+				t.Fatal("missing zero-level cell")
+			}
+			img := h.Image()
+			for y := int(c0.Y); y < int(c0.Y+c0.H); y++ {
+				for x := int(c0.X); x < int(c0.X+c0.W); x++ {
+					px := img.RGBAAt(x, y)
+					if px.R != tc.bg.R || px.G != tc.bg.G || px.B != tc.bg.B {
+						t.Fatalf("%s: non-black zero cell drew spurious outline pixel %v at (%d,%d), want uniform background %v",
+							tc.name, px, x, y, tc.bg)
+					}
+				}
+			}
+		})
+	}
+}

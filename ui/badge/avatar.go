@@ -30,46 +30,6 @@ func resolveAvatarSize(sz float32) float32 {
 	return sz
 }
 
-func resolveAvatarItem(name string, o PresenceAvatarOptions) AvatarItem {
-	var icon *ui.SVG
-	if o.Icon != nil {
-		icon = o.Icon()
-	}
-	var img *ui.Bitmap
-	if o.Image != nil {
-		img = o.Image()
-	}
-	var bg, fg, cutout s.Color
-	if o.Background != nil {
-		bg = o.Background()
-	}
-	if o.Foreground != nil {
-		fg = o.Foreground()
-	}
-	if o.CutoutColor != nil {
-		cutout = o.CutoutColor()
-	}
-	var presence BadgePresence
-	if o.Presence != nil {
-		presence = o.Presence()
-	}
-	return AvatarItem{
-		Name:        name,
-		Monogram:    prop.ReadText(o.Monogram),
-		Icon:        icon,
-		Image:       img,
-		Background:  bg,
-		Foreground:  fg,
-		Shape:       o.Shape,
-		Size:        o.Size,
-		Presence:    presence,
-		Invisible:   prop.ReadBool(o.Invisible),
-		CutoutColor: cutout,
-		StatusLabel: prop.ReadText(o.StatusLabel),
-		Decorative:  o.Decorative,
-	}
-}
-
 func avatarBadgeOptions(o PresenceAvatarOptions) Options {
 	sz := resolveAvatarSize(o.Size)
 	overlap := Circular
@@ -80,13 +40,8 @@ func avatarBadgeOptions(o PresenceAvatarOptions) Options {
 	if sz < 28 {
 		badgeSize = Small
 	}
-	var invisible prop.Bool
-	if o.Presence == nil {
-		invisible = prop.True
-	} else {
-		invisible = func() bool {
-			return prop.ReadBool(o.Invisible) || o.Presence() == PresenceNone
-		}
+	invisible := func() bool {
+		return prop.ReadBool(o.Invisible) || o.Presence() == PresenceNone
 	}
 	return Options{
 		Presence:    o.Presence,
@@ -100,15 +55,16 @@ func avatarBadgeOptions(o PresenceAvatarOptions) Options {
 	}
 }
 
-func resolveAvatarColors(tok *theme.Tokens, v AvatarItem, isDisabled bool) (bg, fg s.Color) {
-	bg = paintutil.TokenColor(tok, v.Background)
-	fg = paintutil.TokenColor(tok, v.Foreground)
+func resolveAvatarColors(tok *theme.Tokens, rawBg, rawFg s.Color, isDisabled bool) (bg, fg s.Color) {
+	resolvedBg := paintutil.TokenColor(tok, rawBg)
+	bg = resolvedBg
+	fg = paintutil.TokenColor(tok, rawFg)
 	if bg.A == 0 {
 		bg = tok.Surface.Base
 	}
 	if fg.A == 0 {
 		fg = tok.Text.Primary
-		if paintutil.TokenColor(tok, v.Background).A != 0 {
+		if resolvedBg.A != 0 {
 			face := theme.Composite(bg, tok.Surface.Canvas)
 			fg = tok.ToneFromSeed(face).OnFill
 			// The supplied avatar background stays intact even if the recipe
@@ -124,6 +80,13 @@ func resolveAvatarColors(tok *theme.Tokens, v AvatarItem, isDisabled bool) (bg, 
 	return bg, fg
 }
 
+func readColorOpt(fn func() s.Color) s.Color {
+	if fn == nil {
+		return s.Color{}
+	}
+	return fn()
+}
+
 type avatarContentKind uint8
 
 const (
@@ -134,8 +97,9 @@ const (
 
 // PresenceAvatar renders a circular collaborator avatar or rounded-square
 // CLI/server tile with a bottom-end presence badge and surface cutout ring.
-// Invisible hides the presence indicator and its status from the accessible
-// name while keeping the avatar visible.
+// Setting Invisible or PresenceNone (or omitting Presence) hides the presence
+// indicator and suppresses any presence or StatusLabel suffix from the
+// accessible name while keeping the avatar visible.
 func PresenceAvatar[S ui.StringValue](name S, o PresenceAvatarOptions) ui.Element {
 	readName, nameDyn, initName := readers.String(name)
 	return mountPresenceAvatar(readName, nameDyn, initName, o)
@@ -144,32 +108,53 @@ func PresenceAvatar[S ui.StringValue](name S, o PresenceAvatarOptions) ui.Elemen
 func mountPresenceAvatar(readName func() string, nameDyn bool, initName string, o PresenceAvatarOptions) ui.Element {
 	c := ui.Current()
 	sz := resolveAvatarSize(o.Size)
-	avatarDyn := nameDyn || o.Monogram != nil || o.Icon != nil || o.Image != nil ||
-		o.Background != nil || o.Foreground != nil || o.Presence != nil ||
-		o.Invisible != nil || o.CutoutColor != nil || o.StatusLabel != nil
-	readAvatar := func() AvatarItem {
-		return resolveAvatarItem(readName(), o)
+	initialText := ""
+	if !nameDyn && o.Monogram == nil {
+		initialText = avatarInitials(initName)
 	}
-	var initAvatar AvatarItem
-	readers.Untrack(func() { initAvatar = resolveAvatarItem(initName, o) })
 
 	renderTarget := func() {
 		host := ui.Box().AccessHidden(true)
 		tokens := paintutil.ObserveTheme(host)
 		disabled := paintutil.EffectiveDisabled(host)
 		tinted := o.Shape == AvatarTile && o.TileTint != nil
-		ink := func() s.Color {
-			tok, v, off := tokens.Get(), readAvatar(), disabled.Get()
-			if tinted && !off && v.Image == nil {
-				tint := paintutil.TokenColor(tok, o.TileTint())
-				if v.Icon == nil {
-					return tok.IconWellText(tint)
+
+		var kindMemo *ui.Memo[int]
+		if o.Image != nil || o.Icon != nil {
+			kindMemo = ui.NewMemo(func() int {
+				if o.Image != nil && o.Image() != nil {
+					return int(avatarContentImage)
 				}
-				return tok.IconWellGlyph(tint)
+				if o.Icon != nil && o.Icon() != nil {
+					return int(avatarContentIcon)
+				}
+				return int(avatarContentText)
+			})
+		}
+		currentKind := func() avatarContentKind {
+			if kindMemo == nil {
+				return avatarContentText
 			}
-			_, fg := resolveAvatarColors(tok, v, off)
+			return avatarContentKind(kindMemo.Get())
+		}
+
+		ink := func() s.Color {
+			tok := tokens.Get()
+			off := disabled.Get()
+			if tinted && !off {
+				kind := currentKind()
+				if kind != avatarContentImage {
+					tint := paintutil.TokenColor(tok, o.TileTint())
+					if kind == avatarContentText {
+						return tok.IconWellText(tint)
+					}
+					return tok.IconWellGlyph(tint)
+				}
+			}
+			_, fg := resolveAvatarColors(tok, readColorOpt(o.Background), readColorOpt(o.Foreground), off)
 			return fg
 		}
+
 		host.Style(
 			s.Width(sz),
 			s.Height(sz),
@@ -179,7 +164,6 @@ func mountPresenceAvatar(readName func() string, nameDyn bool, initName string, 
 			s.Justify(s.Center),
 			s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
-				v := readAvatar()
 				isDis := disabled.Get()
 				radius := sz / 2
 				if o.Shape == AvatarTile {
@@ -192,18 +176,22 @@ func mountPresenceAvatar(readName func() string, nameDyn bool, initName string, 
 						radius = tok.Radius.Card
 					}
 				}
-				if tinted && !isDis && v.Image == nil {
+				if tinted && !isDis && currentKind() != avatarContentImage {
 					return s.Of(s.Radius(radius), tok.IconWellStyle(paintutil.TokenColor(tok, o.TileTint())))
 				}
-				bg, _ := resolveAvatarColors(tok, v, isDis)
-				attrs := make([]s.Attr, 0, 4)
-				attrs = append(attrs, s.Radius(radius), s.Background(bg))
-				if o.Shape == AvatarTile || (paintutil.TokenColor(tok, v.Background).A == 0 && paintutil.TokenColor(tok, bg) == paintutil.TokenColor(tok, tok.Surface.Canvas)) {
-					attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Base))
+				rawBg := readColorOpt(o.Background)
+				bg, _ := resolveAvatarColors(tok, rawBg, s.Color{}, isDis)
+				var attrs [4]s.Attr
+				attrs[0] = s.Radius(radius)
+				attrs[1] = s.Background(bg)
+				if o.Shape == AvatarTile || (paintutil.TokenColor(tok, rawBg).A == 0 && paintutil.TokenColor(tok, bg) == paintutil.TokenColor(tok, tok.Surface.Canvas)) {
+					attrs[2] = s.BorderWidth(theme.BorderWidthBase)
+					attrs[3] = s.BorderColor(tok.Border.Base)
 				} else {
-					attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent))
+					attrs[2] = s.BorderWidth(0)
+					attrs[3] = s.BorderColor(s.Transparent)
 				}
-				return s.Of(attrs...)
+				return s.Of(attrs[:]...)
 			}),
 		)
 
@@ -217,21 +205,28 @@ func mountPresenceAvatar(readName func() string, nameDyn bool, initName string, 
 					)
 				}
 			case avatarContentIcon:
-				iconSz := max(14, min(22, sz*0.48))
-				if tinted {
-					iconSz = min(theme.IconLarge, sz*0.56)
+				if o.Icon != nil {
+					iconSz := max(14, min(22, sz*0.48))
+					if tinted {
+						iconSz = min(theme.IconLarge, sz*0.56)
+					}
+					ui.Icon(o.Icon).AccessHidden(true).Style(
+						s.Width(iconSz),
+						s.Height(iconSz),
+						s.TextColor(ink),
+					)
 				}
-				ui.Icon(func() *ui.SVG { return readAvatar().Icon }).AccessHidden(true).Style(
-					s.Width(iconSz),
-					s.Height(iconSz),
-					s.TextColor(ink),
-				)
 			default:
 				var txt ui.Element
 				if nameDyn || o.Monogram != nil {
-					txt = ui.Text(func() string { return avatarText(readAvatar()) })
+					txt = ui.Text(func() string {
+						if mono := prop.ReadText(o.Monogram); mono != "" {
+							return mono
+						}
+						return avatarInitials(readName())
+					})
 				} else {
-					txt = ui.Text(avatarText(initAvatar))
+					txt = ui.Text(initialText)
 				}
 				txt.AccessHidden(true).Style(
 					s.FontWeight(s.Semibold),
@@ -245,8 +240,8 @@ func mountPresenceAvatar(readName func() string, nameDyn bool, initName string, 
 		}
 
 		host.Children(func() {
-			if o.Image != nil || o.Icon != nil {
-				mount.KeyedInt(func() int { return int(avatarKind(readAvatar())) }, func(k int) {
+			if kindMemo != nil {
+				mount.KeyedInt(kindMemo.Get, func(k int) {
 					renderContent(avatarContentKind(k))
 				})
 			} else {
@@ -260,53 +255,37 @@ func mountPresenceAvatar(readName func() string, nameDyn bool, initName string, 
 		// A plain avatar has no corner indicator to observe or animate.
 		box = badgeWrapper().Children(renderTarget)
 	} else {
-		box = mountBadgeBox(noCount, false, avatarBadgeOptions(o), renderTarget)
+		box = mountBadgeBox(noCount, avatarBadgeOptions(o), renderTarget)
+	}
+	box.Style(s.Width(sz), s.Height(sz))
+
+	if o.Decorative {
+		return box.AccessHidden(true)
 	}
 
 	computeAccLabel := func() string {
-		if o.Decorative {
-			return ""
-		}
-		v := readAvatar()
-		accLabel := v.Name
-		if !v.Invisible {
-			status := v.StatusLabel
-			if status == "" && v.Presence != PresenceNone {
-				status = presenceTextIn(c, v.Presence)
-			}
-			if accLabel == "" {
-				accLabel = status
-			} else if status != "" {
-				accLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "presenceAccessible", map[string]any{"name": v.Name, "status": status})
+		name := readName()
+		accLabel := name
+		if o.Presence != nil && !prop.ReadBool(o.Invisible) {
+			if pres := o.Presence(); pres != PresenceNone {
+				status := prop.ReadText(o.StatusLabel)
+				if status == "" {
+					status = presenceTextIn(c, pres)
+				}
+				if accLabel == "" {
+					accLabel = status
+				} else if status != "" {
+					accLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "presenceAccessible", map[string]any{"name": name, "status": status})
+				}
 			}
 		}
 		return accLabel
 	}
 
-	if o.Decorative {
-		return box.AccessHidden(true)
-	}
-	if avatarDyn || (!initAvatar.Invisible && initAvatar.StatusLabel == "" && initAvatar.Presence != PresenceNone) {
+	if nameDyn || o.Presence != nil {
 		box.Role(ui.RoleImage).Label(computeAccLabel)
-	} else if acc := ui.Untrack(computeAccLabel); acc != "" {
-		box.Role(ui.RoleImage).Label(acc)
+	} else if initName != "" {
+		box.Role(ui.RoleImage).Label(initName)
 	}
 	return box
-}
-
-func avatarKind(v AvatarItem) avatarContentKind {
-	if v.Image != nil {
-		return avatarContentImage
-	}
-	if v.Icon != nil {
-		return avatarContentIcon
-	}
-	return avatarContentText
-}
-
-func avatarText(v AvatarItem) string {
-	if v.Monogram != "" {
-		return v.Monogram
-	}
-	return avatarInitials(v.Name)
 }

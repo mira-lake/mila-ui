@@ -31,9 +31,6 @@ func renderNavDotLiveSampleStrip(d *navWorkbenchDemo) {
 }
 
 func renderNavDotSampleGrid(d *navWorkbenchDemo, framed bool) {
-	c := ui.Current()
-	locale := c.Locale()
-
 	samples := []struct {
 		tone   session.Tone
 		unread bool
@@ -80,9 +77,9 @@ func renderNavDotSampleGrid(d *navWorkbenchDemo, framed bool) {
 						if item.tone == session.Idle && item.unread {
 							captionTone = session.Unread
 						}
-						label := session.StatusText(captionTone)
+						label := func() string { return session.StatusText(captionTone) }
 						if item.paused {
-							label = navSettingsCopy(locale, "DotSamplePaused")
+							label = liveText(navSettingsCopy, "DotSamplePaused")
 						}
 						ui.Text(label).Style(paintutil.MicroSize(theme.TokensOf()), paintutil.SecondaryText(theme.TokensOf()), style.SingleLine(true))
 					})
@@ -98,8 +95,7 @@ func renderNavSettingsOverview(d *navWorkbenchDemo, openWorkbench func(), compac
 
 func renderNavSettingsOverviewAt(d *navWorkbenchDemo, openWorkbench func(), compactPreview bool, initialWidth float32) {
 	c := ui.Current()
-	locale := c.Locale()
-	d.init(locale)
+	d.ensureInit()
 	d.SettingsUI.init()
 	if compactPreview {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(640), style.Gap(10)).Children(func() {
@@ -159,17 +155,17 @@ func renderNavSettingsOverviewAt(d *navWorkbenchDemo, openWorkbench func(), comp
 	root.Children(func() {
 		ui.Column().Key("header-wrap").Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
 			settings.PageHeader(settings.PageHeaderOptions{
-				Context:     func() string { return d.summaryLine(locale) },
-				Description: prop.Str(navSettingsCopy(locale, "Description")),
+				Context:     func() string { return d.summaryLine(c.Locale()) },
+				Description: liveText(navSettingsCopy, "Description"),
 				Actions: func() {
 					ui.Row().Style(style.MaxWidth(availW), style.Wrap(true), style.Gap(theme.SpaceTight), style.Align(style.Center)).Children(func() {
 						if openWorkbench != nil {
-							button.Button(navSettingsCopy(locale, "OpenWorkbench"), button.Options{
+							button.Button(liveText(navSettingsCopy, "OpenWorkbench"), button.Options{
 								Icon:  icons.ExternalLink,
 								Style: button.Style{Variant: button.Quiet, Size: button.Small},
 							}).Style(navCaption()).OnClick(openWorkbench)
 						}
-						button.Button(navSettingsCopy(locale, "ResetAll"), button.Options{
+						button.Button(liveText(navSettingsCopy, "ResetAll"), button.Options{
 							Icon:  icons.RotateCcw,
 							Style: button.Style{Variant: button.Quiet, Size: button.Small},
 						}).Disabled(d.isPrefsDefault).Style(navCaption()).OnClick(func() { d.resetPrefs() })
@@ -197,7 +193,7 @@ func renderNavSettingsOverviewAt(d *navWorkbenchDemo, openWorkbench func(), comp
 					ui.Column().Key("nav-settings-preview-col").Style(
 						style.Width(rightPaneWidth), style.NoShrink(true), style.Height(style.Fill), style.MinHeight(0),
 					).Children(func() {
-						renderNavSettingsPreviewPane(d, locale, stageHeight)
+						renderNavSettingsPreviewPane(d, stageHeight)
 					})
 				})
 				return
@@ -210,7 +206,7 @@ func renderNavSettingsOverviewAt(d *navWorkbenchDemo, openWorkbench func(), comp
 				return 162
 			}
 			narrowMeta := ui.NewMemo(func() navFocusMeta {
-				return d.focusMeta(locale, d.SettingsUI.activeTopic.Get())
+				return d.focusMeta(c.Locale(), d.SettingsUI.activeTopic.Get())
 			})
 			ui.Column().Key("nav-settings-narrow-box").Style(
 				style.Width(style.Fill), style.MinWidth(0), style.Height(stageHeight),
@@ -219,7 +215,7 @@ func renderNavSettingsOverviewAt(d *navWorkbenchDemo, openWorkbench func(), comp
 					Title: func() string { return narrowMeta.Get().title },
 					Status: func() string {
 						if d.SettingsUI.activeTopic.Get() == navTopicOverview {
-							return d.summaryLine(locale)
+							return d.summaryLine(c.Locale())
 						}
 						return narrowMeta.Get().badge
 					},
@@ -227,16 +223,19 @@ func renderNavSettingsOverviewAt(d *navWorkbenchDemo, openWorkbench func(), comp
 					FillHeight: true,
 					Gap:        18,
 					HeaderExtra: func() {
-						segmented.Segmented(d.SettingsUI.narrowViewMode, []segmented.SegmentOption{
-							{ID: "tree", Label: navSettingsCopy(locale, "NarrowModeTree")},
-							{ID: "detail", Label: navSettingsCopy(locale, "NarrowModeDetail")},
+						segmented.Segmented(d.SettingsUI.narrowViewMode, func() []segmented.SegmentOption {
+							locale := c.Locale()
+							return []segmented.SegmentOption{
+								{ID: "tree", Label: navSettingsCopy(locale, "NarrowModeTree")},
+								{ID: "detail", Label: navSettingsCopy(locale, "NarrowModeDetail")},
+							}
 						}, segmented.Options{
-							Label: prop.Str(navSettingsCopy(locale, "NarrowModeLabel")),
+							Label: liveText(navSettingsCopy, "NarrowModeLabel"),
 							Size:  button.Small,
 						}).Key("narrow-preview-mode")
 					},
 				}, func() {
-					renderNavSettingsNarrowPreview(d, locale, narrowTreeH)
+					renderNavSettingsNarrowPreview(d, narrowTreeH)
 				}, renderSections).Key("nav-settings-narrow-stage")
 			})
 		})
@@ -245,21 +244,19 @@ func renderNavSettingsOverviewAt(d *navWorkbenchDemo, openWorkbench func(), comp
 
 func renderNavHierarchySettingsSection(d *navWorkbenchDemo) {
 	c := ui.Current()
-	locale := c.Locale()
-
 	settings.Section(settings.SectionOptions{
-		Title:         prop.Str(navSettingsCopy(locale, "SecHierarchyTitle")),
-		Description:   prop.Str(navSettingsCopy(locale, "SecHierarchyDesc")),
+		Title:         liveText(navSettingsCopy, "SecHierarchyTitle"),
+		Description:   liveText(navSettingsCopy, "SecHierarchyDesc"),
 		ModifiedCount: d.hierarchyModifiedCount,
-		ResetLabel:    prop.Str(navSettingsCopy(locale, "Reset")),
+		ResetLabel:    liveText(navSettingsCopy, "Reset"),
 		OnReset: func() {
 			d.resetHierarchy()
 			d.SettingsUI.editRow(navTopicShowWorktrees)
 		},
 	}, func(s *settings.Scope) {
 		r1 := s.Row(settings.RowOptions{
-			Title:       prop.Str(navSettingsCopy(locale, "ShowWorktreesTitle")),
-			Description: prop.Str(navSettingsCopy(locale, "ShowWorktreesDesc")),
+			Title:       liveText(navSettingsCopy, "ShowWorktreesTitle"),
+			Description: liveText(navSettingsCopy, "ShowWorktreesDesc"),
 			Leading:     renderSettingsRowIcon(icons.GitBranch()),
 			Modified:    d.worktreesHidden,
 			OnReset: func() {
@@ -269,14 +266,14 @@ func renderNavHierarchySettingsSection(d *navWorkbenchDemo) {
 			},
 		}, func() {
 			d.showSwitchEdit(&d.Prefs.HideWorktrees, toggle.SwitchOptions{
-				Label: prop.Str(navSettingsCopy(locale, "ShowWorktreesTitle")),
+				Label: liveText(navSettingsCopy, "ShowWorktreesTitle"),
 			}, nil, func() { d.SettingsUI.editRow(navTopicShowWorktrees) })
 		})
 		d.bindSettingsRowFocus(r1, navTopicShowWorktrees)
 
 		r2 := s.Row(settings.RowOptions{
-			Title:       prop.Str(navSettingsCopy(locale, "GuidesTitle")),
-			Description: prop.Str(navSettingsCopy(locale, "GuidesDesc")),
+			Title:       liveText(navSettingsCopy, "GuidesTitle"),
+			Description: liveText(navSettingsCopy, "GuidesDesc"),
 			Leading:     renderSettingsRowIcon(icons.ListTree()),
 			Modified:    func() bool { d.Filter.Track(); return !d.Prefs.ShowWorktreeGuides() },
 			OnReset: func() {
@@ -286,14 +283,14 @@ func renderNavHierarchySettingsSection(d *navWorkbenchDemo) {
 			},
 		}, func() {
 			d.showSwitchEdit(&d.Prefs.HideWorktreeGuides, toggle.SwitchOptions{
-				Label: prop.Str(navSettingsCopy(locale, "GuidesTitle")),
+				Label: liveText(navSettingsCopy, "GuidesTitle"),
 			}, d.worktreesHidden, func() { d.SettingsUI.editRow(navTopicGuides) })
 		}).Disabled(d.worktreesHidden)
 		d.bindSettingsRowFocus(r2, navTopicGuides)
 
 		r3 := s.Row(settings.RowOptions{
-			Title:       prop.Str(navSettingsCopy(locale, "WorktreeNodesTitle")),
-			Description: prop.Str(navSettingsCopy(locale, "WorktreeNodesDesc")),
+			Title:       liveText(navSettingsCopy, "WorktreeNodesTitle"),
+			Description: liveText(navSettingsCopy, "WorktreeNodesDesc"),
 			Leading:     renderSettingsRowIcon(icons.Server()),
 			Modified:    func() bool { d.Filter.Track(); return !d.Prefs.ShowWorktreeNodes() },
 			OnReset: func() {
@@ -303,7 +300,7 @@ func renderNavHierarchySettingsSection(d *navWorkbenchDemo) {
 			},
 		}, func() {
 			d.showSwitchEdit(&d.Prefs.HideWorktreeNodes, toggle.SwitchOptions{
-				Label: prop.Str(navSettingsCopy(locale, "WorktreeNodesTitle")),
+				Label: liveText(navSettingsCopy, "WorktreeNodesTitle"),
 			}, d.worktreesHidden, func() { d.SettingsUI.editRow(navTopicWorktreeNodes) })
 		}).Disabled(d.worktreesHidden)
 		d.bindSettingsRowFocus(r3, navTopicWorktreeNodes)
@@ -318,8 +315,8 @@ func renderNavHierarchySettingsSection(d *navWorkbenchDemo) {
 			return v
 		}, func(v, _ string) { sortKey.Set(v) })
 		r4 := s.Row(settings.RowOptions{
-			Title:         prop.Str(navSettingsCopy(locale, "SortTitle")),
-			Description:   prop.Str(navSettingsCopy(locale, "SortDesc")),
+			Title:         liveText(navSettingsCopy, "SortTitle"),
+			Description:   liveText(navSettingsCopy, "SortDesc"),
 			Leading:       renderSettingsRowIcon(icons.ArrowUpDown()),
 			MinLabelWidth: 164,
 			Modified: func() bool {
@@ -333,8 +330,8 @@ func renderNavHierarchySettingsSection(d *navWorkbenchDemo) {
 			},
 		}, func() {
 			ui.Box().Style(style.Width(220), style.MaxWidth(style.Percent(100))).Children(func() {
-				segmented.Segmented(sortKey, navSortOptions(locale), segmented.Options{
-					Label: prop.Str(navSettingsCopy(locale, "SortTitle")), Size: button.Small, Block: true,
+				segmented.Segmented(sortKey, func() []segmented.SegmentOption { return navSortOptions(c.Locale()) }, segmented.Options{
+					Label: liveText(navSettingsCopy, "SortTitle"), Size: button.Small, Block: true,
 					OnChange: func(v string) {
 						defer d.Filter.Invalidate()
 						if v == sidebar.WorkspaceSortRecent {
@@ -353,7 +350,6 @@ func renderNavHierarchySettingsSection(d *navWorkbenchDemo) {
 
 func renderNavBadgesSettingsSection(d *navWorkbenchDemo) {
 	c := ui.Current()
-	locale := c.Locale()
 	runtimeKey := ui.NewSignal("")
 	ui.Watch(func() string {
 		switch d.runtimeTagMode() {
@@ -366,18 +362,18 @@ func renderNavBadgesSettingsSection(d *navWorkbenchDemo) {
 		}
 	}, func(v, _ string) { runtimeKey.Set(v) })
 	settings.Section(settings.SectionOptions{
-		Title:         prop.Str(navSettingsCopy(locale, "SecBadgesTitle")),
-		Description:   prop.Str(navSettingsCopy(locale, "SecBadgesDesc")),
+		Title:         liveText(navSettingsCopy, "SecBadgesTitle"),
+		Description:   liveText(navSettingsCopy, "SecBadgesDesc"),
 		ModifiedCount: d.badgesModifiedCount,
-		ResetLabel:    prop.Str(navSettingsCopy(locale, "Reset")),
+		ResetLabel:    liveText(navSettingsCopy, "Reset"),
 		OnReset: func() {
 			d.resetBadges()
 			d.SettingsUI.editRow(navTopicRuntimeTag)
 		},
 	}, func(s *settings.Scope) {
 		r1 := s.Row(settings.RowOptions{
-			Title:       prop.Str(navSettingsCopy(locale, "WorkerBadgesTitle")),
-			Description: prop.Str(navSettingsCopy(locale, "WorkerBadgesDesc")),
+			Title:       liveText(navSettingsCopy, "WorkerBadgesTitle"),
+			Description: liveText(navSettingsCopy, "WorkerBadgesDesc"),
 			Leading:     renderSettingsRowIcon(icons.Network()),
 			Modified:    func() bool { d.Filter.Track(); return !d.Prefs.ShowWorkerBadges() },
 			OnReset: func() {
@@ -387,14 +383,14 @@ func renderNavBadgesSettingsSection(d *navWorkbenchDemo) {
 			},
 		}, func() {
 			d.showSwitchEdit(&d.Prefs.HideWorkerBadges, toggle.SwitchOptions{
-				Label: prop.Str(navSettingsCopy(locale, "WorkerBadgesTitle")),
+				Label: liveText(navSettingsCopy, "WorkerBadgesTitle"),
 			}, nil, func() { d.SettingsUI.editRow(navTopicWorkerBadges) })
 		})
 		d.bindSettingsRowFocus(r1, navTopicWorkerBadges)
 
 		r2 := s.Row(settings.RowOptions{
-			Title:         prop.Str(navSettingsCopy(locale, "RuntimeTagTitle")),
-			Description:   prop.Str(navSettingsCopy(locale, "RuntimeTagDesc")),
+			Title:         liveText(navSettingsCopy, "RuntimeTagTitle"),
+			Description:   liveText(navSettingsCopy, "RuntimeTagDesc"),
 			Leading:       renderSettingsRowIcon(icons.Terminal()),
 			MinLabelWidth: 164,
 			Modified:      textDiffers(runtimeKey, "hover"),
@@ -406,12 +402,15 @@ func renderNavBadgesSettingsSection(d *navWorkbenchDemo) {
 			},
 		}, func() {
 			ui.Box().Style(style.Width(220), style.MaxWidth(style.Percent(100))).Children(func() {
-				segmented.Segmented(runtimeKey, []segmented.SegmentOption{
-					{ID: "hover", Label: navSettingsCopy(locale, "RuntimeHover")},
-					{ID: "always", Label: navSettingsCopy(locale, "RuntimeAlways")},
-					{ID: "hidden", Label: navSettingsCopy(locale, "RuntimeHidden")},
+				segmented.Segmented(runtimeKey, func() []segmented.SegmentOption {
+					locale := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "hover", Label: navSettingsCopy(locale, "RuntimeHover")},
+						{ID: "always", Label: navSettingsCopy(locale, "RuntimeAlways")},
+						{ID: "hidden", Label: navSettingsCopy(locale, "RuntimeHidden")},
+					}
 				}, segmented.Options{
-					Label: prop.Str(navSettingsCopy(locale, "RuntimeTagTitle")), Size: button.Small, Block: true,
+					Label: liveText(navSettingsCopy, "RuntimeTagTitle"), Size: button.Small, Block: true,
 					OnChange: func(v string) {
 						defer d.Filter.Invalidate()
 						switch v {
@@ -433,8 +432,8 @@ func renderNavBadgesSettingsSection(d *navWorkbenchDemo) {
 		d.bindSettingsRowFocus(r2, navTopicRuntimeTag)
 
 		r3 := s.TintRow(&d.BadgeTintEdit, d.BadgeTint, settings.TintRowOptions{
-			Title:       prop.Str(navSettingsCopy(locale, "BadgeTintTitle")),
-			Description: prop.Str(navSettingsCopy(locale, "BadgeTintDesc")),
+			Title:       liveText(navSettingsCopy, "BadgeTintTitle"),
+			Description: liveText(navSettingsCopy, "BadgeTintDesc"),
 			Leading:     renderSettingsRowIcon(icons.Palette()),
 			OnChange:    func() { d.SettingsUI.editRow(navTopicBadgeTint) },
 			OnCommit:    func() { d.SettingsUI.editRow(navTopicBadgeTint) },
@@ -446,13 +445,11 @@ func renderNavBadgesSettingsSection(d *navWorkbenchDemo) {
 
 func renderNavDotSettingsSection(d *navWorkbenchDemo, compact bool) {
 	c := ui.Current()
-	locale := c.Locale()
-
 	settings.Section(settings.SectionOptions{
-		Title:         prop.Str(navSettingsCopy(locale, "SecDotsTitle")),
-		Description:   prop.Str(navSettingsCopy(locale, "SecDotsDesc")),
+		Title:         liveText(navSettingsCopy, "SecDotsTitle"),
+		Description:   liveText(navSettingsCopy, "SecDotsDesc"),
 		ModifiedCount: d.dotsModifiedCount,
-		ResetLabel:    prop.Str(navSettingsCopy(locale, "Reset")),
+		ResetLabel:    liveText(navSettingsCopy, "Reset"),
 		OnReset: func() {
 			d.resetDots()
 			if !compact {
@@ -461,8 +458,8 @@ func renderNavDotSettingsSection(d *navWorkbenchDemo, compact bool) {
 		},
 	}, func(s *settings.Scope) {
 		r1 := s.Row(settings.RowOptions{
-			Title:         prop.Str(navSettingsCopy(locale, "DotSemanticsTitle")),
-			Description:   prop.Str(navSettingsCopy(locale, "DotSemanticsDesc")),
+			Title:         liveText(navSettingsCopy, "DotSemanticsTitle"),
+			Description:   liveText(navSettingsCopy, "DotSemanticsDesc"),
 			Leading:       renderSettingsRowIcon(icons.CircleDot()),
 			MinLabelWidth: 164,
 			Modified:      func() bool { return d.DotSemantics.Get() != "" && d.DotSemantics.Get() != "full" },
@@ -474,8 +471,8 @@ func renderNavDotSettingsSection(d *navWorkbenchDemo, compact bool) {
 			},
 		}, func() {
 			ui.Box().Style(style.Width(220), style.MaxWidth(style.Percent(100))).Children(func() {
-				segmented.Segmented(d.DotSemantics, navDotSemanticsOptions(locale), segmented.Options{
-					Label: prop.Str(navSettingsCopy(locale, "DotSemanticsTitle")), Size: button.Small, Block: true,
+				segmented.Segmented(d.DotSemantics, func() []segmented.SegmentOption { return navDotSemanticsOptions(c.Locale()) }, segmented.Options{
+					Label: liveText(navSettingsCopy, "DotSemanticsTitle"), Size: button.Small, Block: true,
 					OnChange: func(string) {
 						if !compact {
 							d.SettingsUI.editRow(navTopicDotSemantics)
@@ -489,8 +486,8 @@ func renderNavDotSettingsSection(d *navWorkbenchDemo, compact bool) {
 		}
 
 		r2 := s.Row(settings.RowOptions{
-			Title:         prop.Str(navSettingsCopy(locale, "DotSaturationTitle")),
-			Description:   prop.Str(navSettingsCopy(locale, "DotSaturationDesc")),
+			Title:         liveText(navSettingsCopy, "DotSaturationTitle"),
+			Description:   liveText(navSettingsCopy, "DotSaturationDesc"),
 			Leading:       renderSettingsRowIcon(icons.SlidersHorizontal()),
 			MinLabelWidth: 164,
 			Modified:      func() bool { return d.DotSaturation.Get() != "" && d.DotSaturation.Get() != "standard" },
@@ -502,8 +499,8 @@ func renderNavDotSettingsSection(d *navWorkbenchDemo, compact bool) {
 			},
 		}, func() {
 			ui.Box().Style(style.Width(220), style.MaxWidth(style.Percent(100))).Children(func() {
-				segmented.Segmented(d.DotSaturation, navDotSaturationOptions(locale), segmented.Options{
-					Label: prop.Str(navSettingsCopy(locale, "DotSaturationTitle")), Size: button.Small, Block: true,
+				segmented.Segmented(d.DotSaturation, func() []segmented.SegmentOption { return navDotSaturationOptions(c.Locale()) }, segmented.Options{
+					Label: liveText(navSettingsCopy, "DotSaturationTitle"), Size: button.Small, Block: true,
 					OnChange: func(string) {
 						if !compact {
 							d.SettingsUI.editRow(navTopicDotSaturation)
@@ -520,21 +517,19 @@ func renderNavDotSettingsSection(d *navWorkbenchDemo, compact bool) {
 
 func renderNavHoverSettingsSection(d *navWorkbenchDemo) {
 	c := ui.Current()
-	locale := c.Locale()
-
 	settings.Section(settings.SectionOptions{
-		Title:         prop.Str(navSettingsCopy(locale, "SecHoverTitle")),
-		Description:   prop.Str(navSettingsCopy(locale, "SecHoverDesc")),
+		Title:         liveText(navSettingsCopy, "SecHoverTitle"),
+		Description:   liveText(navSettingsCopy, "SecHoverDesc"),
 		ModifiedCount: d.hoverModifiedCount,
-		ResetLabel:    prop.Str(navSettingsCopy(locale, "Reset")),
+		ResetLabel:    liveText(navSettingsCopy, "Reset"),
 		OnReset: func() {
 			d.resetHover()
 			d.SettingsUI.editRow(navTopicHoverEnabled)
 		},
 	}, func(s *settings.Scope) {
 		r1 := s.Row(settings.RowOptions{
-			Title:       prop.Str(navSettingsCopy(locale, "HoverEnabledTitle")),
-			Description: prop.Str(navSettingsCopy(locale, "HoverEnabledDesc")),
+			Title:       liveText(navSettingsCopy, "HoverEnabledTitle"),
+			Description: liveText(navSettingsCopy, "HoverEnabledDesc"),
 			Leading:     renderSettingsRowIcon(icons.Sparkles()),
 			Modified:    d.hoverDisabled,
 			OnReset: func() {
@@ -544,14 +539,14 @@ func renderNavHoverSettingsSection(d *navWorkbenchDemo) {
 			},
 		}, func() {
 			d.showSwitchEdit(&d.Prefs.DisableHoverCard, toggle.SwitchOptions{
-				Label: prop.Str(navSettingsCopy(locale, "HoverEnabledTitle")),
+				Label: liveText(navSettingsCopy, "HoverEnabledTitle"),
 			}, nil, func() { d.SettingsUI.editRow(navTopicHoverEnabled) })
 		})
 		d.bindSettingsRowFocus(r1, navTopicHoverEnabled)
 
 		r2 := s.Row(settings.RowOptions{
-			Title:         prop.Str(navHoverCopy(locale, "WarmLabel")),
-			Description:   prop.Str(navSettingsCopy(locale, "HoverWarmDesc")),
+			Title:         liveText(navHoverCopy, "WarmLabel"),
+			Description:   liveText(navSettingsCopy, "HoverWarmDesc"),
 			Leading:       renderSettingsRowIcon(icons.Clock()),
 			MinLabelWidth: 164,
 			Modified:      func() bool { return d.HoverWarmMode.Get() != "" && d.HoverWarmMode.Get() != "calm" },
@@ -561,11 +556,14 @@ func renderNavHoverSettingsSection(d *navWorkbenchDemo) {
 			},
 		}, func() {
 			ui.Box().Style(style.Width(212), style.MaxWidth(style.Percent(100))).Children(func() {
-				segmented.Segmented(d.HoverWarmMode, []segmented.SegmentOption{
-					{ID: "calm", Label: navHoverCopy(locale, "WarmCalm")},
-					{ID: "instant", Label: navHoverCopy(locale, "WarmInstant")},
+				segmented.Segmented(d.HoverWarmMode, func() []segmented.SegmentOption {
+					locale := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "calm", Label: navHoverCopy(locale, "WarmCalm")},
+						{ID: "instant", Label: navHoverCopy(locale, "WarmInstant")},
+					}
 				}, segmented.Options{
-					Label: prop.Str(navHoverCopy(locale, "WarmLabel")), Size: button.Small, Block: true,
+					Label: liveText(navHoverCopy, "WarmLabel"), Size: button.Small, Block: true,
 					OnChange: func(string) { d.SettingsUI.editRow(navTopicHoverWarm) },
 				}).Disabled(d.hoverDisabled)
 			})
@@ -573,8 +571,8 @@ func renderNavHoverSettingsSection(d *navWorkbenchDemo) {
 		d.bindSettingsRowFocus(r2, navTopicHoverWarm)
 
 		r3 := s.StackedRow(settings.StackedRowOptions{
-			Title:       prop.Str(navHoverCopy(locale, "FieldOrderTitle")),
-			Description: prop.Str(navSettingsCopy(locale, "HoverFieldsDesc")),
+			Title:       liveText(navHoverCopy, "FieldOrderTitle"),
+			Description: liveText(navSettingsCopy, "HoverFieldsDesc"),
 			Leading:     renderSettingsRowIcon(icons.ListOrdered()),
 			Modified:    func() bool { return !d.hoverFieldsDefault() },
 			OnReset: func() {
@@ -594,22 +592,20 @@ func renderNavHoverSettingsSection(d *navWorkbenchDemo) {
 
 func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 	c := ui.Current()
-	locale := c.Locale()
-
 	settings.Section(settings.SectionOptions{
-		Title:         prop.Str(navSettingsCopy(locale, "SecSpotlightTitle")),
-		Description:   prop.Str(navSettingsCopy(locale, "SecSpotlightDesc")),
+		Title:         liveText(navSettingsCopy, "SecSpotlightTitle"),
+		Description:   liveText(navSettingsCopy, "SecSpotlightDesc"),
 		ModifiedCount: d.spotlightModifiedCount,
-		ResetLabel:    prop.Str(navSettingsCopy(locale, "Reset")),
+		ResetLabel:    liveText(navSettingsCopy, "Reset"),
 		OnReset: func() {
 			d.resetSpotlight()
 			d.SettingsUI.editRow(navTopicJumpEnabled)
 		},
 	}, func(s *settings.Scope) {
 		r1 := s.Row(settings.RowOptions{
-			Title: prop.Str(navSettingsCopy(locale, "JumpTitle")),
+			Title: liveText(navSettingsCopy, "JumpTitle"),
 			Description: func() string {
-				return galleryText(locale, "projectNavSettingsJumpDesc", map[string]any{"mod": d.jumpModifierLabel()})
+				return galleryText(c.Locale(), "projectNavSettingsJumpDesc", map[string]any{"mod": d.jumpModifierLabel()})
 			},
 			Leading:  renderSettingsRowIcon(icons.Hash()),
 			Modified: inverted(d.JumpEnabled),
@@ -620,7 +616,7 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 		}, func() {
 			galleryWithReduced(d.Reduced, func() {
 				toggle.Switch(d.JumpEnabled, toggle.SwitchOptions{
-					Label: prop.Str(navSettingsCopy(locale, "JumpTitle")),
+					Label: liveText(navSettingsCopy, "JumpTitle"),
 				}).OnChange(func() {
 					if !d.JumpEnabled.Peek() {
 						d.JumpSimulated.Set(false)
@@ -632,8 +628,8 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 		d.bindSettingsRowFocus(r1, navTopicJumpEnabled)
 
 		r2 := s.Row(settings.RowOptions{
-			Title:         prop.Str(navSettingsCopy(locale, "JumpModTitle")),
-			Description:   prop.Str(navSettingsCopy(locale, "JumpModDesc")),
+			Title:         liveText(navSettingsCopy, "JumpModTitle"),
+			Description:   liveText(navSettingsCopy, "JumpModDesc"),
 			Leading:       renderSettingsRowIcon(icons.Keyboard()),
 			MinLabelWidth: 164,
 			Modified:      func() bool { return d.JumpModifier.Get() != "" && d.JumpModifier.Get() != "alt" },
@@ -648,7 +644,7 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 					{ID: "ctrl", Label: "Ctrl"},
 					{ID: "ctrl-alt", Label: "Ctrl+Alt"},
 				}, segmented.Options{
-					Label: prop.Str(navSettingsCopy(locale, "JumpModTitle")), Size: button.Small, Block: true,
+					Label: liveText(navSettingsCopy, "JumpModTitle"), Size: button.Small, Block: true,
 					OnChange: func(string) { d.SettingsUI.editRow(navTopicJumpModifier) },
 				}).Disabled(inverted(d.JumpEnabled))
 			})
@@ -656,9 +652,9 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 		d.bindSettingsRowFocus(r2, navTopicJumpModifier)
 
 		r3 := s.Row(settings.RowOptions{
-			Title: prop.Str(navSettingsCopy(locale, "WorktreePeekTitle")),
+			Title: liveText(navSettingsCopy, "WorktreePeekTitle"),
 			Description: func() string {
-				return galleryText(locale, "projectNavSettingsWorktreePeekDesc", map[string]any{"mod": d.worktreePeekModifierLabel()})
+				return galleryText(c.Locale(), "projectNavSettingsWorktreePeekDesc", map[string]any{"mod": d.worktreePeekModifierLabel()})
 			},
 			Leading:  renderSettingsRowIcon(icons.Eye()),
 			Modified: inverted(d.WorktreePeekEnabled),
@@ -669,7 +665,7 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 		}, func() {
 			galleryWithReduced(d.Reduced, func() {
 				toggle.Switch(d.WorktreePeekEnabled, toggle.SwitchOptions{
-					Label: prop.Str(navSettingsCopy(locale, "WorktreePeekTitle")),
+					Label: liveText(navSettingsCopy, "WorktreePeekTitle"),
 				}).Disabled(d.worktreesHidden).OnChange(func() {
 					if !d.WorktreePeekEnabled.Peek() {
 						d.WorktreePeekSimulated.Set(false)
@@ -681,8 +677,8 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 		d.bindSettingsRowFocus(r3, navTopicWorktreePeekEnabled)
 
 		r4 := s.Row(settings.RowOptions{
-			Title:         prop.Str(navSettingsCopy(locale, "WorktreePeekModTitle")),
-			Description:   prop.Str(navSettingsCopy(locale, "WorktreePeekModDesc")),
+			Title:         liveText(navSettingsCopy, "WorktreePeekModTitle"),
+			Description:   liveText(navSettingsCopy, "WorktreePeekModDesc"),
 			Leading:       renderSettingsRowIcon(icons.Keyboard()),
 			MinLabelWidth: 164,
 			Modified:      func() bool { return d.WorktreePeekModifier.Get() != "" && d.WorktreePeekModifier.Get() != "alt-shift" },
@@ -696,7 +692,7 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 					{ID: "alt-shift", Label: "Alt+Shift"},
 					{ID: "ctrl-shift", Label: "Ctrl+Shift"},
 				}, segmented.Options{
-					Label: prop.Str(navSettingsCopy(locale, "WorktreePeekModTitle")), Size: button.Small, Block: true,
+					Label: liveText(navSettingsCopy, "WorktreePeekModTitle"), Size: button.Small, Block: true,
 					OnChange: func(string) { d.SettingsUI.editRow(navTopicWorktreePeekModifier) },
 				}).Disabled(func() bool { return !d.WorktreePeekEnabled.Get() || d.worktreesHidden() })
 			})
@@ -720,8 +716,6 @@ func (s *State) projectNavigationSettingsSections() documentDetail {
 			HeadingInBody: true,
 			DirectStage:   true,
 			Preview: func(width float32) {
-				c := ui.Current()
-				d.init(c.Locale())
 				renderNavSettingsOverviewAt(d, openWB, false, width)
 			},
 		}},

@@ -266,6 +266,25 @@ func (s Linear) Span(a, b float64) Span {
 	return Span{Lo: s.At(a), Hi: s.At(b)}
 }
 
+func floatULP(v float64) float64 {
+	a := math.Abs(v)
+	return math.Nextafter(a, math.Inf(1)) - a
+}
+
+func stepResolvable(lo, hi, inc float64) bool {
+	if !kernelbase.IsFinite64(inc) || inc == 0 {
+		return false
+	}
+	step := inc
+	if inc < 0 {
+		step = 1 / -inc
+	}
+	if !kernelbase.IsFinite64(step) || step <= 0 {
+		return false
+	}
+	return step > max(floatULP(lo), floatULP(hi))
+}
+
 // Nice expands the domain to round tick boundaries for roughly count ticks.
 func (s Linear) Nice(count int) Linear {
 	// Guard non-finite inputs, non-positive counts, and overflowed step expansions.
@@ -280,22 +299,40 @@ func (s Linear) Nice(count int) Linear {
 	if !kernelbase.IsFinite64(hi - lo) {
 		return s
 	}
+	origLo, origHi := lo, hi
 	var prev float64
 	for range 10 {
 		step := tickIncrement(lo, hi, float64(count))
-		if step == prev || !kernelbase.IsFinite64(step) {
+		if step == prev || !stepResolvable(lo, hi, step) {
 			break
 		}
 		var nextLo, nextHi float64
 		switch {
 		case step > 0:
-			nextLo, nextHi = math.Floor(lo/step)*step, math.Ceil(hi/step)*step
+			fLo, cHi := math.Floor(lo/step), math.Ceil(hi/step)
+			nextLo, nextHi = fLo*step, cHi*step
+			if nextLo > origLo {
+				nextLo = (fLo - 1) * step
+			}
+			if nextHi < origHi {
+				nextHi = (cHi + 1) * step
+			}
 		case step < 0:
-			nextLo, nextHi = math.Ceil(lo*step)/step, math.Floor(hi*step)/step
+			cLo, fHi := math.Ceil(lo*step), math.Floor(hi*step)
+			nextLo, nextHi = cLo/step, fHi/step
+			if nextLo > origLo {
+				nextLo = (cLo + 1) / step
+			}
+			if nextHi < origHi {
+				nextHi = (fHi - 1) / step
+			}
 		default:
 			return s
 		}
-		if !kernelbase.IsFinite64(nextLo) || !kernelbase.IsFinite64(nextHi) || !kernelbase.IsFinite64(nextHi-nextLo) {
+		if !kernelbase.IsFinite64(nextLo) || !kernelbase.IsFinite64(nextHi) ||
+			!kernelbase.IsFinite64(nextHi-nextLo) ||
+			nextLo > origLo || nextHi < origHi ||
+			nextLo > lo || nextHi < hi {
 			break
 		}
 		lo, hi = nextLo, nextHi
@@ -332,8 +369,9 @@ func (s Linear) TicksInto(dst []Tick, count int) []Tick {
 				}
 			}
 		}
-		// Fall back to general formatting when sub-1e-15 steps would produce excessively long decimal strings.
-		if decimals > 15 {
+		// Fall back to general formatting when sub-1e-15 steps or huge magnitudes
+		// would produce excessively long fixed-decimal strings.
+		if decimals > 15 || max(math.Abs(s.Lo), math.Abs(s.Hi)) >= 1e12 {
 			format = FormatValue
 		} else {
 			format = func(v float64) string {
@@ -344,9 +382,32 @@ func (s Linear) TicksInto(dst []Tick, count int) []Tick {
 			}
 		}
 	}
-	dst = ResizeSlice(dst, len(values))
-	for i, v := range values {
-		dst[i] = Tick{At: s.At(v), Value: v, Label: format(v)}
+	reverse := s.Hi < s.Lo
+	dst = dst[:0]
+	if cap(dst) < len(values) {
+		dst = make([]Tick, 0, len(values))
+	}
+	for _, v := range values {
+		at := s.At(v)
+		if !kernelbase.IsFinite64(v) || !kernelbase.IsFinite64(float64(at)) || at < 0 || at > 1 {
+			continue
+		}
+		if len(dst) > 0 {
+			prev := dst[len(dst)-1]
+			if at <= prev.At {
+				continue
+			}
+			if (!reverse && v <= prev.Value) || (reverse && v >= prev.Value) {
+				continue
+			}
+		}
+		dst = append(dst, Tick{At: at, Value: v, Label: format(v)})
+	}
+	if len(dst) == 0 && s.Lo != s.Hi && kernelbase.IsFinite64(s.Lo) && kernelbase.IsFinite64(s.Hi) {
+		dst = append(dst,
+			Tick{At: s.At(s.Lo), Value: s.Lo, Label: format(s.Lo)},
+			Tick{At: s.At(s.Hi), Value: s.Hi, Label: format(s.Hi)},
+		)
 	}
 	return dst
 }
@@ -426,6 +487,12 @@ func linearTickValues(lo, hi, count float64) []float64 {
 	if !kernelbase.IsFinite64(hi - lo) {
 		return nil
 	}
+	endpoints := func() []float64 {
+		if reverse {
+			return []float64{hi, lo}
+		}
+		return []float64{lo, hi}
+	}
 	i1, i2, inc := tickSpec(lo, hi, count)
 	if !(i2 >= i1) || !kernelbase.IsFinite64(inc) || inc == 0 {
 		return nil
@@ -435,18 +502,38 @@ func linearTickValues(lo, hi, count float64) []float64 {
 	if !kernelbase.IsFinite64(span) || span > float64(maxGeneratedTicks-1) {
 		return nil
 	}
+	if !stepResolvable(lo, hi, inc) {
+		if count > float64(maxGeneratedTicks) {
+			return nil
+		}
+		return endpoints()
+	}
 	n := int(span) + 1
-	out := make([]float64, n)
+	out := make([]float64, 0, n)
 	for i := range n {
 		k := i
 		if reverse {
 			k = n - 1 - i
 		}
+		var v float64
 		if inc < 0 {
-			out[i] = (i1 + float64(k)) / -inc
+			v = (i1 + float64(k)) / -inc
 		} else {
-			out[i] = (i1 + float64(k)) * inc
+			v = (i1 + float64(k)) * inc
 		}
+		if !kernelbase.IsFinite64(v) || v < lo || v > hi {
+			continue
+		}
+		if len(out) > 0 {
+			prev := out[len(out)-1]
+			if (!reverse && v <= prev) || (reverse && v >= prev) {
+				continue
+			}
+		}
+		out = append(out, v)
+	}
+	if len(out) < 2 && count <= float64(maxGeneratedTicks) {
+		return endpoints()
 	}
 	return out
 }
@@ -494,7 +581,7 @@ func FinishLinearScale(lo, hi float64, domain Range, hasDomain bool, format func
 	}
 	scale.Format = AxisTickFormatter(scale, format)
 	if scale.Hi-scale.Lo >= MinTickSpan {
-		if ticks := scale.Ticks(4); len(ticks) != 0 {
+		if ticks := scale.Ticks(4); len(ticks) >= 2 {
 			if scale.Format == nil {
 				ticks = TrimDefaultTicks(ticks)
 			}
