@@ -171,9 +171,14 @@ func renderBellTrigger(readCount func() int, o BellButtonOptions, open *ui.Signa
 func bindActivate(el ui.Element, revision func() uint64, available func() bool, action func()) func() {
 	var generation uint64
 	cancel := func() { generation++ }
-	el.OnFocusLeave(cancel)
+	// Focus may move into the anchored panel without leaving its scope.
+	readers.WatchBool(el.Focused, func(now, before bool) {
+		if before && !now {
+			cancel()
+		}
+	})
 	el.OnKey(func(k ui.KeyEvent) bool {
-		return k.Repeat && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace)
+		return k.Mods == 0 && k.Repeat && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace)
 	})
 	button.BindClick(el, func() func() bool {
 		pressed := generation

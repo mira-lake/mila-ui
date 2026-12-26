@@ -40,7 +40,7 @@ type rowView struct {
 
 var rowTransition = &ui.Transition{Position: true, Animation: ui.Animation{Duration: theme.DurationNormal}, ExitDuration: 100 * time.Millisecond}
 
-func (v *inbox) renderRow(r *rowState) {
+func (v *inbox) renderRow(r *rowState, enter bool) {
 	row := &rowView{item: ui.NewMemo(func() *Item {
 		if item := v.state.snapshot.Get().rows[r.id].item; item != nil {
 			return item
@@ -72,6 +72,9 @@ func (v *inbox) renderRow(r *rowState) {
 		}), s.Dynamic(func() s.Attr {
 			if v.reduced.Get() || v.moving.Get() > 0 {
 				return ui.Animate(nil)
+			}
+			if !enter {
+				return s.Of(ui.Animate(rowTransition), s.Exit(s.Opacity(0)))
 			}
 			return s.Of(ui.Animate(rowTransition), s.Enter(s.Y(4), s.Opacity(0)), s.Exit(s.Opacity(0)))
 		}))
