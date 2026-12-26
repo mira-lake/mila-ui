@@ -367,8 +367,14 @@ func (ctrl *PanelRevealController) WatchDisabled(probe ui.Element) {
 // inertness to layer and returns layer for chaining. While Closing is true,
 // layer ignores pointer, scroll, and keyboard input, drops keyboard focus,
 // and hides descendants from assistive technology without overwriting caller
-// Disabled bindings. Opacity and blur update at paint time without layout
-// passes.
+// Disabled bindings. Bind Hidden to !Frame().Get().Visible when the layer
+// should stay inert after closing. For press cancellation, use a dedicated
+// wrapper outside the disabled probe's ancestry:
+//
+//	ctrl.ApplyContent(layer).
+//		Hidden(func() bool { return !ctrl.Frame().Get().Visible }).
+//		Disabled(func() bool { return !ctrl.Frame().Get().Open }).
+//		DimDisabled(false)
 func (ctrl *PanelRevealController) ApplyContent(layer ui.Element) ui.Element {
 	if ctrl == nil || !layer.Valid() {
 		return layer

@@ -104,17 +104,16 @@ type shimmerLayoutKey struct {
 }
 
 type shimmerCache struct {
-	key            shimmerLayoutKey
-	width          float32
-	ready          bool
-	aligned        bool
-	fallback       bool
-	fallbackLayout *ui.TextLayout
-	sizeW          float32
-	hasBounds      bool
-	minX, maxX     float32
-	minY, maxY     float32
-	paint          func(p *ui.Painter, x, y float32, c s.Color)
+	key        shimmerLayoutKey
+	width      float32
+	ready      bool
+	aligned    bool
+	fallback   bool
+	layout     *ui.TextLayout
+	sizeW      float32
+	hasBounds  bool
+	minX, maxX float32
+	minY, maxY float32
 }
 
 func hasShimmerInk(r rune) bool {
@@ -122,7 +121,7 @@ func hasShimmerInk(r rune) bool {
 	case '\u200b', '\u200c', '\u200d', '\u2060', '\ufeff':
 		return false
 	}
-	return !unicode.IsSpace(r)
+	return !unicode.IsSpace(r) && !unicode.Is(unicode.Bidi_Control, r)
 }
 
 func shimmerFontAttr(key shimmerLayoutKey, includeSingleLine bool) s.Attr {
@@ -145,127 +144,47 @@ func shimmerFontAttr(key shimmerLayoutKey, includeSingleLine bool) s.Attr {
 	return s.Of(attrs...)
 }
 
-func (sc *shimmerCache) ensureLayout(p *ui.Painter, key shimmerLayoutKey, width float32) (fallback bool) {
+func (sc *shimmerCache) ensureLayout(c *ui.Context, p *ui.Painter, key shimmerLayoutKey, width float32) bool {
 	if sc.ready && sc.key == key && sc.width == width {
 		return sc.fallback
 	}
 
 	baseAttr := shimmerFontAttr(key, false)
-	var (
-		paintFn   func(p *ui.Painter, x, y float32, c s.Color)
-		sizeW     float32
-		hasBounds bool
-		minX      float32
-		maxX      float32
-		minY      float32
-		maxY      float32
-		aligned   bool
-	)
-
-	recordLayout := func(layoutW float32, lines []struct{ x, y, w, h float32 }) {
-		sizeW = layoutW
-		if len(lines) == 0 {
-			return
-		}
-		hasBounds = true
-		minX = lines[0].x
-		maxX = lines[0].x + lines[0].w
-		minY = lines[0].y
-		maxY = lines[0].y + lines[0].h
-		for _, ln := range lines[1:] {
-			if ln.x < minX {
-				minX = ln.x
-			}
-			if end := ln.x + ln.w; end > maxX {
-				maxX = end
-			}
-			if ln.y < minY {
-				minY = ln.y
-			}
-			if end := ln.y + ln.h; end > maxY {
-				maxY = end
-			}
+	var layout *ui.TextLayout
+	fallback := false
+	aligned := width > 0
+	switch {
+	case key.singleLine && key.dir == ui.LeftToRight:
+		layout = p.ShapeText(key.text, shimmerFontAttr(key, true), width)
+		aligned = false
+	case !key.singleLine && key.align == s.Start && key.dir == ui.LeftToRight:
+		layout = p.ShapeText(key.text, baseAttr, width)
+	default:
+		layout = ui.ShapeRichTextWith([]ui.Span{{Text: key.text}}, baseAttr, ui.TextShape{Width: width, Align: key.align, RTL: key.dir == ui.RightToLeft})
+		if key.singleLine {
+			// Preserve the resolved bidi alignment when truncating the first
+			// line. ShapeText alone has no direction or alignment parameter.
+			params := layout.Params
+			params.KeepSpaces = false
+			params.MaxLines, params.Ellipsis = 1, key.ellipsis
+			layout = c.TextSystem().Layout(params)
+			fallback = layout.Truncated || strings.ContainsAny(key.text, "\r\n")
 		}
 	}
-
-	needNativeFallback := false
-	if key.singleLine {
-		if key.dir == ui.RightToLeft {
-			// Check whether RTL single-line text fits on one line without truncation.
-			// When it overflows or contains hard line breaks, delegate to native
-			// ui.Text so RTL ellipsis placement stays pixel-identical.
-			if strings.ContainsAny(key.text, "\r\n") {
-				needNativeFallback = true
-			} else {
-				unwrapped := p.ShapeText(key.text, baseAttr, 0)
-				if width > 0 && unwrapped.Width > width+0.01 || len(unwrapped.Lines) > 1 {
-					needNativeFallback = true
-				} else {
-					layout := ui.ShapeRichTextWith([]ui.Span{{Text: key.text}}, baseAttr, ui.TextShape{
-						Width: width,
-						Align: key.align,
-						RTL:   true,
-					})
-					if len(layout.Lines) > 1 {
-						needNativeFallback = true
-					} else {
-						aligned = width > 0
-						boxes := make([]struct{ x, y, w, h float32 }, len(layout.Lines))
-						for i, ln := range layout.Lines {
-							boxes[i] = struct{ x, y, w, h float32 }{ln.X, ln.Y, ln.Width, ln.Height}
-						}
-						recordLayout(layout.Width, boxes)
-						paintFn = func(pt *ui.Painter, x, y float32, c s.Color) { pt.Text(layout, x, y, c) }
-					}
-				}
-			}
-		} else {
-			slAttr := shimmerFontAttr(key, true)
-			layout := p.ShapeText(key.text, slAttr, width)
-			aligned = false
-			boxes := make([]struct{ x, y, w, h float32 }, len(layout.Lines))
-			for i, ln := range layout.Lines {
-				boxes[i] = struct{ x, y, w, h float32 }{ln.X, ln.Y, ln.Width, ln.Height}
-			}
-			recordLayout(layout.Width, boxes)
-			paintFn = func(pt *ui.Painter, x, y float32, c s.Color) { pt.Text(layout, x, y, c) }
+	*sc = shimmerCache{key: key, width: width, ready: true, aligned: aligned, fallback: fallback, sizeW: layout.Width, layout: layout}
+	for i, ln := range layout.Lines {
+		if i == 0 {
+			sc.hasBounds = true
+			sc.minX, sc.maxX = ln.X, ln.X+ln.Width
+			sc.minY, sc.maxY = ln.Y, ln.Y+ln.Height
+			continue
 		}
-	} else if key.align == s.Start && key.dir == ui.LeftToRight {
-		layout := p.ShapeText(key.text, baseAttr, width)
-		aligned = width > 0
-		boxes := make([]struct{ x, y, w, h float32 }, len(layout.Lines))
-		for i, ln := range layout.Lines {
-			boxes[i] = struct{ x, y, w, h float32 }{ln.X, ln.Y, ln.Width, ln.Height}
-		}
-		recordLayout(layout.Width, boxes)
-		paintFn = func(pt *ui.Painter, x, y float32, c s.Color) { pt.Text(layout, x, y, c) }
-	} else {
-		layout := ui.ShapeRichTextWith([]ui.Span{{Text: key.text}}, baseAttr, ui.TextShape{
-			Width: width,
-			Align: key.align,
-			RTL:   key.dir == ui.RightToLeft,
-		})
-		aligned = width > 0
-		boxes := make([]struct{ x, y, w, h float32 }, len(layout.Lines))
-		for i, ln := range layout.Lines {
-			boxes[i] = struct{ x, y, w, h float32 }{ln.X, ln.Y, ln.Width, ln.Height}
-		}
-		recordLayout(layout.Width, boxes)
-		paintFn = func(pt *ui.Painter, x, y float32, c s.Color) { pt.Text(layout, x, y, c) }
+		sc.minX = min(sc.minX, ln.X)
+		sc.maxX = max(sc.maxX, ln.X+ln.Width)
+		sc.minY = min(sc.minY, ln.Y)
+		sc.maxY = max(sc.maxY, ln.Y+ln.Height)
 	}
-
-	var fallbackLayout *ui.TextLayout
-	if needNativeFallback {
-		fallbackLayout = p.ShapeText(key.text, shimmerFontAttr(key, true), width)
-	}
-	sc.key, sc.width, sc.ready = key, width, true
-	sc.aligned, sc.fallback = aligned, needNativeFallback
-	sc.fallbackLayout = fallbackLayout
-	sc.sizeW = sizeW
-	sc.hasBounds = hasBounds
-	sc.minX, sc.maxX, sc.minY, sc.maxY = minX, maxX, minY, maxY
-	sc.paint = paintFn
-	return needNativeFallback
+	return fallback
 }
 
 func (sc *shimmerCache) drawGeometry(r ui.Rect, align s.Alignment, dir ui.Direction) (drawX, drawY, spanX, spanW, inkTop, inkBottom float32) {
@@ -350,8 +269,11 @@ func resolveShimmerFont(t *ui.Theme, famOpt string, sizeOpt float32) (fam string
 // offscreen clipping.
 func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element {
 	c := ui.Current()
-	readText, _, _ := readers.String(text)
-	return mountTextShimmer(c, o, readText, func() ui.Element { return ui.Text(text) })
+	readText, dynamic, initial := readers.MemoString(text)
+	if dynamic {
+		return mountTextShimmer(c, o, readText, func() ui.Element { return ui.Text(readText) })
+	}
+	return mountTextShimmer(c, o, readText, func() ui.Element { return ui.Text(initial) })
 }
 
 func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() string, textLeaf func() ui.Element) ui.Element {
@@ -468,18 +390,14 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 				return s.Palette.TextMuted
 			}),
 		}
-		if o.Font != "" {
-			leafAttrs = append(leafAttrs, s.Font(o.Font))
+		weight := o.FontWeight
+		if weight == 0 {
+			weight = s.Regular
 		}
-		if uimath.FinitePositive(o.FontSize) {
-			leafAttrs = append(leafAttrs, s.FontSize(o.FontSize))
-		}
-		if o.FontWeight > 0 {
-			leafAttrs = append(leafAttrs, s.FontWeight(o.FontWeight))
-		}
-		if o.TextAlign != 0 {
-			leafAttrs = append(leafAttrs, s.TextAlign(o.TextAlign))
-		}
+		leafAttrs = append(leafAttrs, s.TextAlign(align), s.FontWeight(weight), s.Dynamic(func() s.Attr {
+			fam, size := resolveShimmerFont(c.Theme(), o.Font, o.FontSize)
+			return s.Of(s.Font(fam), s.FontSize(size))
+		}))
 		if singleLine {
 			leafAttrs = append(leafAttrs, s.SingleLine(true))
 			if o.Ellipsis != nil {
@@ -545,7 +463,7 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 				ellipsis:   st.ellipsis,
 				fontFamily: fam,
 				fontSize:   sz,
-				fontWeight: o.FontWeight,
+				fontWeight: weight,
 				lang:       st.lang,
 				align:      align,
 				dir:        dir,
@@ -555,7 +473,7 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 				textGen:    textGen,
 			}
 
-			fallback := cache.ensureLayout(p, key, r.W)
+			fallback := cache.ensureLayout(c, p, key, r.W)
 			if fallback != fallbackSig.Peek() && alive {
 				nextFB := fallback
 				c.Post(func() {
@@ -565,11 +483,12 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 				})
 			}
 			if fallback {
-				if !fallbackSig.Peek() && cache.fallbackLayout != nil {
+				if !fallbackSig.Peek() && cache.layout != nil {
 					// On the single transition frame into native fallback, paint
 					// static ellipsized text so the leaf never flashes blank.
 					p.Clip(r, 0, func() {
-						p.Text(cache.fallbackLayout, r.X, r.Y, base)
+						x, y, _, _, _, _ := cache.drawGeometry(r, align, dir)
+						p.Text(cache.layout, x, y, base)
 					})
 				}
 				return
@@ -578,13 +497,13 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 				// Native leaf is still painting while transitioning out of fallback.
 				return
 			}
-			if cache.paint == nil {
+			if cache.layout == nil {
 				return
 			}
 
 			drawX, drawY, spanX, spanW, inkTop, inkBottom := cache.drawGeometry(r, align, dir)
 			if disabled || p.ReduceMotion() || !c.WindowActive().Peek() {
-				cache.paint(p, drawX, drawY, base)
+				p.Text(cache.layout, drawX, drawY, base)
 				return
 			}
 
@@ -595,7 +514,7 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 			visInkBottom := min(vis.Y+vis.H, inkBottom)
 
 			if base == hi || visInkRight <= visInkLeft || visInkBottom <= visInkTop {
-				cache.paint(p, drawX, drawY, base)
+				p.Text(cache.layout, drawX, drawY, base)
 				return
 			}
 
@@ -635,12 +554,12 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 			bandStart = max(outerLeft, bandStart)
 			bandEnd = min(outerRight, bandEnd)
 			if bandEnd <= bandStart {
-				cache.paint(p, drawX, drawY, base)
+				p.Text(cache.layout, drawX, drawY, base)
 				return
 			}
 			if bandStart > outerLeft {
 				p.Clip(ui.Rect{X: outerLeft, Y: outerTop, W: bandStart - outerLeft, H: outerH}, 0, func() {
-					cache.paint(p, drawX, drawY, base)
+					p.Text(cache.layout, drawX, drawY, base)
 				})
 			}
 			step := shimmerStripStep(bandEnd-bandStart, p.Accelerated())
@@ -659,19 +578,22 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 					}
 				}
 				p.Clip(ui.Rect{X: bx, Y: outerTop, W: bw, H: outerH}, 0, func() {
-					cache.paint(p, drawX, drawY, ink)
+					p.Text(cache.layout, drawX, drawY, ink)
 				})
 			}
 			if bandEnd < outerRight {
 				p.Clip(ui.Rect{X: bandEnd, Y: outerTop, W: outerRight - bandEnd, H: outerH}, 0, func() {
-					cache.paint(p, drawX, drawY, base)
+					p.Text(cache.layout, drawX, drawY, base)
 				})
 			}
 		})
 	})
 
 	ui.Effect(func() {
-		_ = snap.Get()
+		st := snap.Get()
+		if !st.active || st.reduced || !st.hasInk {
+			cache = shimmerCache{}
+		}
 		_ = pace.Get()
 		_ = fallbackSig.Get()
 		_ = c.Theme()

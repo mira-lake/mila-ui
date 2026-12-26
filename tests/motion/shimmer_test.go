@@ -60,7 +60,7 @@ func TestTextShimmerRestsWithoutVisibleText(t *testing.T) {
 		motion.TextShimmer(label, motion.TextShimmerOptions{Active: prop.True}).Style(s.Width(140), s.Height(36))
 	}, testkit.WithSize(160, 40), testkit.WithMode(theme.AppearanceDark))
 
-	for _, txt := range []string{"", " \t\n\u00a0\u3000", "\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u200b \u200d"} {
+	for _, txt := range []string{"", " \t\n\u00a0\u3000", "\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u200b \u200d", "\u200e\u200f\u2067\u2069"} {
 		label.Set(txt)
 		h.Frame()
 		if shimmerScheduled(h) {
@@ -895,5 +895,62 @@ func TestTextShimmerPauseAndUnmount(t *testing.T) {
 		if !shimmerScheduled(h) {
 			t.Fatal("shimmer did not resume")
 		}
+	}
+}
+
+func TestShimmerNilSources(t *testing.T) {
+	testkit.New(t, func() {
+		motion.TextShimmer((*ui.Signal[string])(nil), motion.TextShimmerOptions{})
+		motion.TextShimmer((*ui.Memo[string])(nil), motion.TextShimmerOptions{})
+		motion.TextShimmer((func() string)(nil), motion.TextShimmerOptions{})
+	})
+}
+
+func TestShimmerSingleSample(t *testing.T) {
+	src := ui.NewSignal("ready")
+	n := 0
+	h := testkit.New(t, func() { motion.TextShimmer(func() string { n++; return src.Get() }, motion.TextShimmerOptions{}) })
+	if n != 1 {
+		t.Errorf("initial reads = %d", n)
+	}
+	n = 0
+	src.Set("busy")
+	h.Frame()
+	if n != 1 || !h.HasText("busy") {
+		t.Errorf("update reads = %d", n)
+	}
+}
+
+func TestShimmerActivationTypography(t *testing.T) {
+	for _, tc := range []struct {
+		name, label string
+		dir         ui.Direction
+		align       s.Alignment
+		style       s.Attr
+	}{
+		{"size", "Processing", ui.LeftToRight, s.Start, s.FontSize(22)},
+		{"weight", "Processing", ui.LeftToRight, s.Start, s.FontWeight(800)},
+		{"alignment", "Busy", ui.LeftToRight, 0, s.TextAlign(s.Center)},
+		{"center", "مرحبا بالعالم مرحبا بالعالم", ui.RightToLeft, s.Center, s.Attr{}},
+		{"end", "مرحبا بالعالم مرحبا بالعالم", ui.RightToLeft, s.End, s.Attr{}},
+		{"newline", "مرحبا\nبالعالم", ui.RightToLeft, s.Start, s.Attr{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			active := ui.NewSignal(false)
+			ink := constColor(s.RGB(240, 50, 30))
+			h := testkit.New(t, func() {
+				ui.Column().Direction(tc.dir).Style(tc.style, s.Width(95)).Children(func() {
+					motion.TextShimmer(tc.label, motion.TextShimmerOptions{Active: active.Get, TextAlign: tc.align, SingleLine: true, BaseColor: ink, HighlightColor: ink}).Style(s.Width(95))
+				})
+			}, testkit.WithSize(160, 64))
+			before := h.SnapshotRGBA()
+			active.Set(true)
+			for i := range 2 {
+				h.Frame()
+				if !testkit.ImagesEqual(before, h.SnapshotRGBA()) {
+					t.Errorf("glyphs moved on activation frame %d", i)
+				}
+			}
+		})
 	}
 }

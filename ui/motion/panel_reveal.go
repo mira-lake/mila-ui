@@ -21,7 +21,8 @@ import (
 // keeping body laid out at its full target extent inside a clipped slot. When
 // Size is <= 0 in push mode, the first cold open from closed settles in normal
 // flow to measure body's intrinsic bounds and subsequent toggles animate using
-// that measured extent.
+// the current intrinsic extent. A body remounted on open measures in normal
+// flow again.
 //
 // In PanelRevealOverlay mode, PanelReveal returns an absolute, pre-clipped
 // pass-through overlay host filling its positioned parent that does not shift
@@ -93,7 +94,7 @@ func buildOverlayPanelReveal(
 		layer := ui.Box().Style(layerAttrs...).Hidden(hidden.Get)
 
 		ctrl.ApplyOverlayPose(layer)
-		ctrl.ApplyContent(layer)
+		ctrl.ApplyContent(layer).Disabled(func() bool { return !ctrl.frame.Get().Open }).DimDisabled(false)
 
 		layer.Children(func() {
 			mountContent := func() {
@@ -160,6 +161,7 @@ func buildPushPanelReveal(
 	explicitSize := uimath.FinitePositive(o.Size)
 
 	var (
+		content   ui.Element
 		measuredW float32
 		measuredH float32
 		visibleOk bool
@@ -184,40 +186,50 @@ func buildPushPanelReveal(
 				return false
 			}
 			target, explicit := targetFor(edge)
-			return !explicit && target <= 0
+			if explicit {
+				return false
+			}
+			// A remounted subtree has no intrinsic size until it is laid out.
+			if target <= 0 || !content.Valid() {
+				return true
+			}
+			// Recheck the natural size before fixing the animated layer's extent.
+			const unbounded = 1e30
+			if isHorizontalEdge(edge) {
+				measuredW, _ = content.MeasureWithin(unbounded, measuredH)
+				return measuredW <= 0
+			}
+			_, measuredH = content.MeasureWithin(measuredW, unbounded)
+			return measuredH <= 0
 		},
 	})
 	visibleOk = ctrl.lastOpen
 
 	inView := slot.InView(ui.InViewOptions{})
-	slotSize := slot.Size()
+	if !explicitSize {
+		slotSize := slot.Size()
 
-	// Record natural layout measurements only while settled open without an
-	// explicit Size so animated or explicitly sized frames never clobber the
-	// measured intrinsic extent.
-	readers.WatchUint64(func() uint64 {
-		sz := slotSize.Get()
-		return uint64(math.Float32bits(sz.Width))<<32 | uint64(math.Float32bits(sz.Height))
-	}, func(packed, _ uint64) {
-		if !ctrl.alive || explicitSize {
-			return
-		}
-		f := ctrl.frame.Peek()
-		if !f.Open || f.Active {
-			return
-		}
-		w := math.Float32frombits(uint32(packed >> 32))
-		h := math.Float32frombits(uint32(packed))
-		if isHorizontalEdge(f.Edge) {
-			if h > 0 {
-				measuredW = w
+		// Record natural layout measurements only while settled open without an
+		// explicit Size so animated or explicitly sized frames never clobber the
+		// measured intrinsic extent.
+		readers.WatchUint64(func() uint64 {
+			sz := slotSize.Get()
+			return uint64(math.Float32bits(sz.Width))<<32 | uint64(math.Float32bits(sz.Height))
+		}, func(packed, _ uint64) {
+			if !ctrl.alive {
+				return
 			}
-		} else {
-			if w > 0 {
-				measuredH = h
+			f := ctrl.frame.Peek()
+			if !f.Open || f.Active {
+				return
 			}
-		}
-	})
+			w := math.Float32frombits(uint32(packed >> 32))
+			h := math.Float32frombits(uint32(packed))
+			if (isHorizontalEdge(f.Edge) && h > 0) || (!isHorizontalEdge(f.Edge) && w > 0) {
+				measuredW, measuredH = w, h
+			}
+		})
+	}
 
 	// Track whether the slot has reached a visible >=1 DIP box; once it does,
 	// verify after that frame commits whether a hidden ancestor kept InView false.
@@ -412,27 +424,19 @@ func buildPushPanelReveal(
 			}),
 		).Hidden(layerHidden.Get)
 
-		ctrl.ApplyContent(layer)
+		ctrl.ApplyContent(layer).Disabled(func() bool { return !ctrl.frame.Get().Open }).DimDisabled(false)
 
 		layer.Children(func() {
 			mountContent := func() {
-				ui.Column().Style(
-					s.MinWidth(0), s.MinHeight(0),
-					s.Width(func() s.Length {
-						st := pushLayout.Get()
-						if st.explicit || (st.active && st.target > 0) || !isHorizontalEdge(st.edge) {
-							return s.Fill
-						}
-						return s.Auto
-					}),
-					s.Height(func() s.Length {
-						st := pushLayout.Get()
-						if st.explicit || (st.active && st.target > 0) || isHorizontalEdge(st.edge) {
-							return s.Fill
-						}
-						return s.Auto
-					}),
-				).Children(func() {
+				width, height := s.Fill, s.Fill
+				if !explicitSize {
+					if isHorizontalEdge(edge) {
+						width = s.Auto
+					} else {
+						height = s.Auto
+					}
+				}
+				content = ui.Column().Style(s.MinWidth(0), s.MinHeight(0), s.Width(width), s.Height(height)).Children(func() {
 					if body != nil {
 						body()
 					}

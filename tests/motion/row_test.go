@@ -341,3 +341,35 @@ func TestTableRowSurfaceAndSortedColumnTint(t *testing.T) {
 		t.Fatalf("after row surface update, selected row col 1 pixel = %v, want %v", got, wantSel)
 	}
 }
+
+func TestRowMotionInterrupted(t *testing.T) {
+	for _, kind := range []string{"local", "policy"} {
+		t.Run(kind, func(t *testing.T) {
+			items := ui.NewSignalFunc([]int{0, 1, 2, 3}, nil)
+			reduce := ui.NewSignal(false)
+			policy := ui.NewSignal(motion.Policy{})
+			h := testkit.New(t, func() {
+				motion.Adopt(policy)
+				list := ui.List(items, func(v int) int { return v }, func(v int, row ui.ListRow) { ui.Text(fmt.Sprintf("item-%d", v)) }).RowHeight(32).Style(s.Size(s.Fill))
+
+				motion.ApplyRowMotion(list, reduce)
+			}, testkit.WithSize(240, 180))
+			items.Set([]int{2, 3})
+			h.Frame()
+
+			h.Advance(48 * time.Millisecond)
+			if h.MustFind("item-2").Y <= 0 {
+				t.Fatal("no initial glide")
+			}
+			if kind == "policy" {
+				policy.Set(motion.Policy{ReduceMotion: true})
+			} else {
+				reduce.Set(true)
+			}
+			h.Frame()
+			if y := h.MustFind("item-2").Y; y != 0 {
+				t.Fatalf("reduced row still at y=%v", y)
+			}
+		})
+	}
+}

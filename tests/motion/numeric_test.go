@@ -614,3 +614,87 @@ func TestNumericTextMidRollWatchRerunPreservesFrameLoop(t *testing.T) {
 	}
 	h.AssertClean()
 }
+
+func TestNumericChangingDigitCount(t *testing.T) {
+	for _, pair := range [][2]string{{"19", "9"}, {"109", "9"}, {"1,000", "999"}, {"9", "19"}, {"9", "109"}, {"999", "1,000"}} {
+		t.Run(pair[0]+"-to-"+pair[1], func(t *testing.T) {
+			v := ui.NewSignal(0)
+			h := testkit.New(t, func() {
+				motion.NumericText(func() string { return pair[v.Get()] }, func() float64 { return float64(v.Get()) }, motion.NumericOptions{Animation: &ui.Animation{Duration: time.Second, Delay: time.Second}}).Style(s.Width(160), s.FontSize(22))
+			}, testkit.WithSize(160, 48))
+			before := h.SnapshotRGBA()
+			v.Set(1)
+			h.Advance(0)
+			if !testkit.ImagesEqual(before, h.SnapshotRGBA()) {
+				t.Fatal("first frame mixed old and new digits")
+			}
+		})
+	}
+}
+
+func TestApplyNumericSuppression(t *testing.T) {
+	for _, reason := range []string{"disabled", "disable-midway", "format", "invalid", "invalid-label-first", "reduce-midway"} {
+		t.Run(reason, func(t *testing.T) {
+			txt := ui.NewSignal("1000")
+			val := ui.NewSignal(1000.0)
+			if reason == "invalid" || reason == "invalid-label-first" {
+				val.Set(math.NaN())
+				txt.Set("—")
+			}
+			dis := ui.NewSignal(reason == "disabled")
+			reduce := ui.NewSignal(false)
+			anim := ui.Animation{Duration: 500 * time.Millisecond, Ease: ui.Linear}
+			h := testkit.New(t, func() {
+				theme.WithReducedMotion(reduce, func() {
+					ui.Column().Disabled(dis).Children(func() {
+						motion.ApplyNumeric(ui.Text(txt), val, motion.NumericOptions{Animation: &anim})
+					})
+				})
+			}, testkit.WithSize(160, 48))
+			switch reason {
+			case "format":
+				txt.Set("1,000")
+			case "invalid-label-first":
+				txt.Set("2")
+				val.Set(2)
+			default:
+				val.Set(2)
+				txt.Set("2")
+			}
+			h.Frame()
+			if reason == "reduce-midway" || reason == "disable-midway" {
+				h.Advance(80 * time.Millisecond)
+				if !h.Animating() {
+					t.Fatal("no initial roll")
+				}
+				if reason == "reduce-midway" {
+					reduce.Set(true)
+				} else {
+					dis.Set(true)
+				}
+				h.Frame()
+			}
+			before := h.SnapshotRGBA()
+			h.Advance(16 * time.Millisecond)
+			if (reason == "disabled" || reason == "invalid" || reason == "invalid-label-first") && h.Animating() {
+				t.Error("suppressed update started a roll")
+			}
+			h.SettleMotion(time.Second)
+			if !testkit.ImagesEqual(before, h.SnapshotRGBA()) {
+				t.Error("suppressed text changed pixels")
+			}
+		})
+	}
+}
+
+func TestApplyNumericSharedSource(t *testing.T) {
+	value := ui.NewSignal(1.0)
+	h := testkit.New(t, func() {
+		motion.ApplyNumeric(ui.Text(func() string { return strconv.Itoa(int(value.Get())) }), value, motion.NumericOptions{})
+	}, testkit.WithSize(160, 48))
+	value.Set(2)
+	h.Frame()
+	if !h.Animating() {
+		t.Fatal("shared source did not roll")
+	}
+}

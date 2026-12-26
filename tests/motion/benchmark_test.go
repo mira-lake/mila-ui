@@ -1,6 +1,8 @@
 package motion_test
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,6 +77,57 @@ func BenchmarkMotionColdMount(b *testing.B) {
 				gen++
 				generation.Set(gen)
 				tt.Frame()
+			}
+		})
+	}
+}
+
+func BenchmarkBlurOutUpLongLine(b *testing.B) {
+	for _, n := range []int{1000, 4000, 32000} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			label := strings.Repeat("界", n)
+			key := ui.NewSignal(0)
+			tt := ui.NewTester(func() {
+				motion.BlurOutUp(label, motion.BlurOutUpOptions{Key: func() any { return key.Get() }, SingleLine: true, RevealOnMount: true, Duration: time.Second}).Style(s.Width(220))
+			}, 240, 48)
+			defer tt.Close()
+			tt.Advance(16 * time.Millisecond)
+			b.ReportAllocs()
+			for b.Loop() {
+				if !tt.Animating() {
+					b.StopTimer()
+					key.Set(key.Peek() + 1)
+					tt.Frame()
+					b.StartTimer()
+				}
+				tt.Advance(time.Microsecond * 10)
+			}
+		})
+	}
+}
+
+func BenchmarkMotionUpdates(b *testing.B) {
+	for _, name := range []string{"Numeric", "Shimmer", "Panel"} {
+		b.Run(name, func(b *testing.B) {
+			v := ui.NewSignal(0)
+			label := func() string { return strconv.Itoa(1000 + v.Get()) }
+			tt := ui.NewTester(func() {
+				ui.Row().Style(s.Size(s.Fill)).Children(func() {
+					switch name {
+					case "Numeric":
+						motion.NumericText(label, func() float64 { return float64(v.Get()) }, motion.NumericOptions{})
+					case "Shimmer":
+						motion.TextShimmer(label, motion.TextShimmerOptions{Active: prop.True})
+					case "Panel":
+						motion.PanelReveal(func() bool { return v.Get()%2 == 0 }, motion.PanelRevealOptions{Size: 100}, func() { ui.Text("test") })
+					}
+				})
+			}, 240, 48)
+			defer tt.Close()
+			b.ReportAllocs()
+			for b.Loop() {
+				v.Set(v.Peek() + 1)
+				tt.Advance(time.Millisecond * 16)
 			}
 		})
 	}
