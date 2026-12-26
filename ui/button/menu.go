@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -23,6 +24,9 @@ type SplitOptions struct {
 // MenuButton builds a styled native menu trigger. Fill its Popup with native
 // menu items. Native MyGo owns opening, keys, positioning, dismissal, and
 // focus return. Passing a nil open signal renders a safely disabled trigger.
+// Recheck availability in item callbacks. Disabling the trigger may precede
+// dismissal of its popup. Close the menu before disabling it when native
+// check or radio items can write directly to a signal.
 func MenuButton[S ui.StringValue](open *ui.Signal[bool], label S, o Options) *ui.MenuParts {
 	return mountMenuButton(open, buttonface.Label(label), o)
 }
@@ -39,7 +43,7 @@ func menuParts(open *ui.Signal[bool]) (parts *ui.MenuParts, effOpen *ui.Signal[b
 
 func mountMenuButton(open *ui.Signal[bool], label buttonface.TextLabel, o Options) *ui.MenuParts {
 	parts, effOpen, nilOpen := menuParts(open)
-	return styleMenuButton(parts, effOpen, nilOpen, label, o, o.Style, buttonface.StyleOpts{
+	return styleMenuButton(parts, effOpen, nilOpen, label, o, o.Style, false, buttonface.StyleOpts{
 		ApplySize:     true,
 		TabStop:       prop.True,
 		ExtraBusyKeys: []ui.Key{ui.KeyDown, ui.KeyUp},
@@ -53,6 +57,7 @@ func styleMenuButton(
 	label buttonface.TextLabel,
 	o Options,
 	face Style,
+	split bool,
 	cfg buttonface.StyleOpts,
 ) *ui.MenuParts {
 	if nilOpen {
@@ -61,9 +66,16 @@ func styleMenuButton(
 		cfg.OverrideFace = buttonface.DisabledFaceOverride(face.IconOnly)
 	} else {
 		effDis := buttonface.ObserveDisabled(p.Trigger)
+		probe := paintutil.DisabledProbe(p.Trigger)
+		// Layout changes wake the watcher. A fresh press can arrive before
+		// layout reflects a re-enabled trigger, so sample the native state.
+		disabled := func() bool { return mount.DisabledSync(p.Trigger, probe) }
 		unavailable := readers.Pair[bool]{
-			Read:   func() bool { return prop.ReadBool(face.Busy) || effDis.Get() },
-			Sample: func() bool { return readers.PeekBool(face.Busy) || effDis.Peek() },
+			Read: func() bool {
+				_ = effDis.Get()
+				return prop.ReadBool(face.Busy) || disabled()
+			},
+			Sample: func() bool { return readers.PeekBool(face.Busy) || disabled() },
 		}
 		ui.Show(open, func() {
 			overlay.WatchAnchorWith(p.Trigger, overlay.WatchAnchorOptions{
@@ -79,31 +91,22 @@ func styleMenuButton(
 		cfg.ForcePressed = open
 	}
 
-	if o.Style.IconOnly && !face.IconOnly {
+	if split {
 		cfg.ApplySize = false
 	}
 	buttonface.StyleButton(p.Trigger, faceStyle(face), cfg)
-	if o.Style.IconOnly && !face.IconOnly {
+	chevron := func() *ui.SVG {
+		if !nilOpen && open.Get() {
+			return icons.ChevronUp()
+		}
+		return icons.ChevronDown()
+	}
+	if split {
 		h := o.Style.Size.Height()
 		p.Trigger.Style(s.Width(h), s.Height(h), s.Padding(0), s.Gap(0))
-		baseIcon := o.Icon
-		o.Icon = func() *ui.SVG {
-			if !nilOpen && open.Get() {
-				return icons.ChevronUp()
-			}
-			if baseIcon != nil {
-				return baseIcon()
-			}
-			return icons.ChevronDown()
-		}
-	}
-	if !o.Style.IconOnly && o.EndIcon == nil {
-		o.EndIcon = func() *ui.SVG {
-			if !nilOpen && open.Get() {
-				return icons.ChevronUp()
-			}
-			return icons.ChevronDown()
-		}
+		o.Icon = chevron
+	} else if !o.Style.IconOnly && o.EndIcon == nil {
+		o.EndIcon = chevron
 	}
 
 	buttonface.BindTextLabel(p.Trigger, label)
@@ -118,7 +121,8 @@ func styleMenuButton(
 // never opens the menu. SplitOptions.MenuLabel names the menu's purpose for
 // icon-only use. When the split becomes disabled or busy (directly or through
 // an ancestor), its menu closes automatically. To disable the entire split,
-// disable a shared ancestor or both returned elements.
+// disable a shared ancestor or both returned elements. Recheck availability
+// in the action and menu callbacks as described by Button and MenuButton.
 func SplitButton[S ui.StringValue](open *ui.Signal[bool], label S, o SplitOptions) (ui.Element, *ui.MenuParts) {
 	return mountSplitButton(open, buttonface.Label(label), buttonface.LiveLabel(o.MenuLabel), o.Button)
 }
@@ -171,7 +175,7 @@ func mountSplitButton(open *ui.Signal[bool], label, menuLabel buttonface.TextLab
 		menuOpts := Options{Style: main.Style}
 		menuOpts.Style.IconOnly = true
 		parts, effOpen, _ := menuParts(open)
-		menu = styleMenuButton(parts, effOpen, nilOpen, menuLabel, menuOpts, main.Style, buttonface.StyleOpts{
+		menu = styleMenuButton(parts, effOpen, nilOpen, menuLabel, menuOpts, main.Style, true, buttonface.StyleOpts{
 			ApplySize:     true,
 			TabStop:       prop.True,
 			NoPressScale:  true,

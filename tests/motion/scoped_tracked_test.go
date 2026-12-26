@@ -213,3 +213,63 @@ func TestTrackedAnimatedMotionReducedHiddenAndCleanup(t *testing.T) {
 	h.AssertClean()
 	h2.AssertClean()
 }
+
+func TestTrackedAnimatedManualPolicy(t *testing.T) {
+	reduced := ui.NewSignal(false)
+	var x *ui.Animated
+	h := testkit.New(t, func() {
+		theme.WithReducedMotion(reduced, func() { x = motion.TrackedAnimated(0, ui.Animation{Duration: time.Second}, nil) })
+	})
+	check := func(v float32) {
+		t.Helper()
+		ui.Flush()
+		if x.Peek() != v || !x.Settled() {
+			t.Errorf("got %v, want settled at %v", x.Peek(), v)
+		}
+	}
+	x.Set(100)
+	h.Frame()
+	if x.Settled() {
+		t.Fatal("manual animation did not start")
+	}
+	reduced.Set(true)
+	check(100)
+	x.Set(200)
+	check(200)
+	reduced.Set(false)
+	h.Frame()
+	x.Set(300)
+	h.Frame()
+	if x.Settled() {
+		t.Fatal("manual animation did not resume")
+	}
+	h.SetWindowHidden(true)
+	check(300)
+	x.Set(400)
+	check(400)
+	h.AssertClean()
+}
+
+func TestTrackedAnimatedSpringRange(t *testing.T) {
+	target := ui.NewSignal(float32(42))
+	var x *ui.Animated
+	h := testkit.New(t, func() { x = motion.TrackedAnimated(7, ui.Bouncy, target.Get) })
+	if x.Peek() != 42 || !x.Settled() {
+		t.Fatal("first sample did not settle")
+	}
+	for _, v := range []float32{math.MaxFloat32, -math.MaxFloat32, math.MaxFloat32, 0} {
+		target.Set(v)
+		for range 125 {
+			h.Frame()
+			if f := float64(x.Peek()); math.IsInf(f, 0) || math.IsNaN(f) {
+				t.Fatalf("nonfinite %v toward %v", f, v)
+			}
+		}
+	}
+	target.Set(float32(math.NaN()))
+	h.Advance(time.Second)
+	if x.Target() != 7 {
+		t.Fatalf("invalid target fallback = %v", x.Target())
+	}
+	h.AssertClean()
+}

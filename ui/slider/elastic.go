@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
@@ -181,9 +182,8 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		}
 		el.Repaint()
 	})
-	inView := el.InView(ui.InViewOptions{})
-	winActive := c.WindowActive()
-	winHidden := c.WindowHidden()
+	gate := overlay.TrackAvailability(el, disReader, nil)
+	canAct := func() bool { return gate.Peek().CanAct() && !isDisabled() }
 	paintutil.RepaintOnWindowState(el)
 
 	bloomAnim := ui.NewAnimated(0, elasticWaveFollow)
@@ -196,20 +196,14 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		dragKeepFocusVisible bool
 		hasLastOwnWrite      bool
 		lastOwnWrite         float64
-		seenInView           bool
-		lastPointer          = slidercore.VisualFraction(valSig.Peek(), lo, hi, rtlReader.Peek())
-		rawPull              float32
+
+		lastPointer = slidercore.VisualFraction(valSig.Peek(), lo, hi, rtlReader.Peek())
+		rawPull     float32
 	)
 
 	hoveredSig := ui.NewSignal(false).OwnedWrite()
 
-	isOffscreen := func() bool {
-		return seenInView && !inView.Peek()
-	}
-
-	isStill := func() bool {
-		return reduced.Peek() || isDisabled() || winHidden.Peek() || !winActive.Peek() || isOffscreen()
-	}
+	isStill := func() bool { return reduced.Peek() || isDisabled() || !gate.Peek().CanAnimate() }
 
 	curAt := func() float32 {
 		return slidercore.VisualFraction(valSig.Peek(), lo, hi, rtlReader.Peek())
@@ -217,10 +211,9 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 
 	syncAnims := func() {
 		still := isStill()
-		dis := isDisabled()
-		wa := winActive.Peek()
-		pressed := activeDrag && !dis && wa && !winHidden.Peek()
-		over := hoveredSig.Peek() && !dis && wa && !winHidden.Peek()
+		allowed := canAct()
+		pressed := activeDrag && allowed
+		over := hoveredSig.Peek() && allowed
 		follow := over || pressed
 
 		if still {
@@ -236,7 +229,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 				pullAnim.Jump(0)
 			}
 			lastPointer = curAt()
-			if !winHidden.Peek() && !isOffscreen() {
+			if a := gate.Peek(); !a.Hidden && a.InView {
 				el.Repaint()
 			}
 			return
@@ -291,7 +284,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 	}, nil)
 
 	prepareWake = func(userEdited, canceled bool) {
-		pressed := activeDrag && !isDisabled() && winActive.Peek() && !winHidden.Peek()
+		pressed := activeDrag && canAct()
 		still := isStill()
 		if still {
 			pacer.Cancel()
@@ -356,7 +349,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 	// Keep OnPointerMove on el so callers chaining OnPointerMove continue to
 	// receive events instead of an inner layer terminating move tracking.
 	el.OnPointerMove(func(x, _ float32) {
-		if isDisabled() || !winActive.Peek() || winHidden.Peek() {
+		if !canAct() {
 			return
 		}
 		if hoveredSig.Peek() || activeDrag {
@@ -403,7 +396,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 				}
 				return
 			}
-			if isDisabled() {
+			if !canAct() {
 				return
 			}
 			activeDrag = true
@@ -435,8 +428,13 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			if !activeDrag {
 				return
 			}
-			if isDisabled() {
+			a := gate.Peek()
+			if isDisabled() || a.Disabled || a.Hidden || !a.InView || a.Unpainted {
 				retireDrag(true)
+				return
+			}
+			// A window switch pauses the preview. Only its owner can end it.
+			if a.Inactive {
 				return
 			}
 			lx, _, _ := sliderface.PointerLocal(el, ev)
@@ -452,7 +450,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			if !activeDrag {
 				return
 			}
-			valid := !isDisabled()
+			valid := canAct()
 			if valid {
 				lx, _, _ := sliderface.PointerLocal(el, ev)
 				next := valueAtTrackX(lx, el.LayoutBounds().W, 0, rtlReader.Peek(), lo, hi, o.Step)
@@ -483,7 +481,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 	})
 
 	el.OnKey(func(ev ui.KeyEvent) bool {
-		if isDisabled() {
+		if !canAct() {
 			return false
 		}
 		if ev.Key == ui.KeyEscape && ev.Mods == 0 && activeDrag {
@@ -533,20 +531,18 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 	// Watch interruptions, reduced motion, window activity, color, and theme changes.
 	var (
 		envInit       bool
-		prevInView    bool
+		prevBefore    bool
+		before        bool
 		prevOtherHash uint64
-		curDis        bool
+		cut           bool
 		curInView     bool
-		curWinHidden  bool
 		curWinActive  bool
 		curReduced    bool
 		curOtherHash  uint64
 	)
 	readers.WatchUint64(func() uint64 {
-		dis := disReader.Get()
-		iv := inView.Get()
-		wh := winHidden.Get()
-		wa := winActive.Get()
+		a := gate.Get()
+		dis, iv, wh, wa := a.Disabled, a.InView, a.Hidden, !a.Inactive
 		red := reduced.Get()
 		rtl := rtlReader.Get()
 		col := readColor()
@@ -558,23 +554,20 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		other = hashColor(other, col)
 		other = sliderface.HashMix(other, tokStamp)
 
-		curDis = dis
+		// Losing active appearance alone preserves the unfinished preview.
+		cut = dis || wh || (!iv && !a.BeforeLayout)
+		before = a.BeforeLayout
 		curInView = iv
-		curWinHidden = wh
 		curWinActive = wa
 		curReduced = red
 		curOtherHash = other
 
-		return sliderface.HashMix(other, sliderface.HashBoolBits(iv))
+		return sliderface.HashMix(other, sliderface.HashBoolBits(iv, cut, before))
 	}, func(_, _ uint64) {
-		firstInView := envInit && !prevInView && curInView && !seenInView
-		if curInView {
-			seenInView = true
-		}
-		cut := curDis || curWinHidden || (seenInView && !curInView)
+		firstInView := envInit && prevBefore && curInView
 		if cut && activeDrag {
 			envInit = true
-			prevInView = curInView
+			prevBefore = before
 			prevOtherHash = curOtherHash
 			retireDrag(true)
 			return
@@ -586,7 +579,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		onlyInitialInView := firstInView && curOtherHash == prevOtherHash && !activeDrag && !hoveredSig.Peek()
 		wasInit := envInit
 		envInit = true
-		prevInView = curInView
+		prevBefore = before
 		prevOtherHash = curOtherHash
 		if !wasInit || onlyInitialInView {
 			return
@@ -603,7 +596,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 	})
 
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 0 || winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
+		if r.W <= 0 || r.H <= 0 || gate.Peek().Hidden || !paintutil.VisibleOverlap(r, p.Visible()) {
 			pacer.Cancel()
 			return
 		}
@@ -617,7 +610,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		rtl := rtlReader.Peek()
 		at := slidercore.VisualFraction(valSig.Peek(), lo, hi, rtl)
 
-		wa := winActive.Peek()
+		wa := !gate.Peek().Inactive
 		paintActive := paintutil.PaintActive(c, r, p.Visible())
 		drawStill := reduced.Peek() || drawDis || !paintActive
 

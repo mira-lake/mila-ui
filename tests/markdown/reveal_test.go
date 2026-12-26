@@ -2,6 +2,7 @@ package markdown_test
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,5 +95,58 @@ func TestStreamReducedMotionPresentsAvailableTextImmediately(t *testing.T) {
 	if !ui.Untrack(state.Revealed) || !h.HasText(source) || h.FrameRequested() || h.Timers() != 0 {
 		t.Fatalf("reduced motion delayed available text: revealed=%v frameReq=%v timers=%d",
 			ui.Untrack(state.Revealed), h.FrameRequested(), h.Timers())
+	}
+}
+
+func TestRevealAnchorAndReset(t *testing.T) {
+	for _, action := range []string{"reset", "finish", "continue", "cancel"} {
+		t.Run(action, func(t *testing.T) {
+			var st markdownui.State
+			src := ui.NewSignal("# Start\n\n" + strings.Repeat("before\n\n", 32))
+			stream := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				markdownui.Reader(&st, src, markdownui.MarkdownReaderOptions{Height: 160, Streaming: stream.Get})
+			}, testkit.WithSize(420, 280))
+			h.SettleFrames(3)
+			stream.Set(true)
+			h.Frame()
+			st.ScrollToAnchor("late")
+			src.Set(src.Peek() + strings.Repeat("more text ", 150) + "\n\n## Late\n\nrest")
+			h.Frame()
+			if st.Revealed() || h.Timers() == 0 {
+				t.Fatal("expected active reveal")
+			}
+			if action == "reset" {
+				st.Reset()
+				if h.Timers() != 0 {
+					t.Errorf("kept %d timers", h.Timers())
+				}
+				return
+			}
+			if action != "continue" {
+				stream.Set(false)
+			}
+			if action == "cancel" {
+				st.ScrollToAnchor("")
+			}
+			h.Frame()
+			h.Advance(3 * time.Second)
+			h.SettleFrames(4)
+			if !st.Revealed() || (st.Scroll().Y() > 50) != (action != "cancel") {
+				t.Errorf("revealed=%v y=%g", st.Revealed(), st.Scroll().Y())
+			}
+		})
+	}
+}
+func TestRefreshNativeBreaksAndWrap(t *testing.T) {
+	var st markdownui.State
+	h := testkit.New(t, func() { markdownui.Reader(&st, "甲\n乙", markdownui.MarkdownReaderOptions{Height: 120}) }, testkit.WithSize(420, 280))
+	h.SettleFrames(2)
+	st.Native.WrapCode = true
+	st.Native.PreserveLineBreaks = true
+	st.Refresh()
+	h.SettleFrames(3)
+	if !st.WrapCode() || !h.HasText("甲\n乙") {
+		t.Errorf("wrap=%v texts=%q", st.WrapCode(), h.Texts())
 	}
 }

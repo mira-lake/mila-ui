@@ -4,7 +4,6 @@
 // transitions, and WCAG contrast color resolution for dropdown, context,
 // control, and row-owned action menus.
 //
-// This package belongs to Layer 0 (internal/uikernel) and imports only the Go
-// standard library so host applications and any UI renderer can share menu
-// semantics without UI toolkit dependencies.
+// The package depends only on the standard library and other UI-independent
+// kernel packages.
 package menucore

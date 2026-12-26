@@ -58,9 +58,6 @@ type Options struct {
 }
 
 func splitDividerLabel(c *ui.Context) string {
-	if c == nil || c.Locale() == "" {
-		return "Divider"
-	}
 	return i18n.TextFor(i18n.ResolveLocaleIn(c), "splitDivider", nil)
 }
 
@@ -103,7 +100,9 @@ func Layout(o Options, main, side func()) ui.Element {
 
 	widthTrack := seamdivider.NewWidthTracker(c)
 	widthTrack.Attach(root)
-	planMemo := ui.NewMemoFunc(func() *splitMetricsPlan {
+	var metrics splitMetricsPlan
+	var revision uint64
+	planVersion := ui.NewMemo(func() uint64 {
 		viewportW := sizeReader.Get().Width
 		minPane, gutter, grip := dividerMetrics(c.Theme())
 		var sideSaved float32
@@ -122,16 +121,25 @@ func Layout(o Options, main, side func()) ui.Element {
 			HasSideWidth:  hasSide,
 		})
 		geom := splitcore.ComputeDividerGeometry(sideSaved, hasSide, o.Reset, minPane, plan.Width, grip, true)
-		return &splitMetricsPlan{
+		next := splitMetricsPlan{
 			plan:     plan,
 			geom:     geom,
 			minPane:  minPane,
 			fillRoot: fillRoot,
 		}
-	}, func(a, b *splitMetricsPlan) bool { return *a == *b })
+		if next != metrics {
+			metrics = next
+			revision++
+		}
+		return revision
+	})
+	readPlan := func() splitMetricsPlan {
+		planVersion.Get()
+		return metrics
+	}
 
 	root.Style(s.Dynamic(func() s.Attr {
-		mp := planMemo.Get()
+		mp := readPlan()
 		if mp.fillRoot {
 			return s.Width(s.Fill)
 		}
@@ -142,7 +150,7 @@ func Layout(o Options, main, side func()) ui.Element {
 		seamdivider.Render(seamdivider.Options{
 			Key: "split-rail",
 			Read: func() seamdivider.Spec {
-				mp := planMemo.Get()
+				mp := readPlan()
 				return seamdivider.Spec{
 					Label:     splitDividerLabel(c),
 					Visible:   mp.plan.ShowRail,
@@ -172,7 +180,7 @@ func Layout(o Options, main, side func()) ui.Element {
 						s.MinWidth(0),
 						s.Overflow(s.Clip),
 						s.Dynamic(func() s.Attr {
-							p := planMemo.Get().plan
+							p := readPlan().plan
 							if p.FixedPanes {
 								return s.Of(s.Width(p.MainWidth), s.Shrink(0))
 							}
@@ -180,7 +188,7 @@ func Layout(o Options, main, side func()) ui.Element {
 						}),
 					).
 					Hidden(func() bool {
-						return planMemo.Get().plan.HideMain
+						return readPlan().plan.HideMain
 					})
 				if main != nil {
 					m.Children(main)
@@ -191,12 +199,12 @@ func Layout(o Options, main, side func()) ui.Element {
 					Style(
 						s.Shrink(0),
 						s.Dynamic(func() s.Attr {
-							return s.Width(planMemo.Get().plan.Gutter)
+							return s.Width(readPlan().plan.Gutter)
 						}),
 					).
 					PassThrough(true).
 					Hidden(func() bool {
-						return !planMemo.Get().plan.ShowRail
+						return !readPlan().plan.ShowRail
 					})
 
 				sp := ui.Column().
@@ -205,7 +213,7 @@ func Layout(o Options, main, side func()) ui.Element {
 						s.MinWidth(0),
 						s.Overflow(s.Clip),
 						s.Dynamic(func() s.Attr {
-							p := planMemo.Get().plan
+							p := readPlan().plan
 							if p.FixedPanes {
 								return s.Of(s.Width(p.SideWidth), s.Shrink(0))
 							}
@@ -213,7 +221,7 @@ func Layout(o Options, main, side func()) ui.Element {
 						}),
 					).
 					Hidden(func() bool {
-						return planMemo.Get().plan.HideSide
+						return readPlan().plan.HideSide
 					})
 				if side != nil {
 					sp.Children(side)

@@ -1,9 +1,12 @@
 package meter
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/metertrack"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -13,11 +16,11 @@ import (
 // CompositionPart is an explicitly supplied nonnegative amount and its legend.
 // Text must identify the amount/unit; Color alone must not identify a part.
 type CompositionPart struct {
-	// Text names the part and its explicit amount or unit in the legend.
+	// Text is metadata for the caller's legend. CompositionTrack does not render it.
 	Text string
 	// Amount is the caller-supplied nonnegative quantity plotted against the total capacity.
 	Amount float64
-	// Color sets the segment and legend swatch fill color.
+	// Color sets the segment fill. Unset or transparent colors use UsageColor by index.
 	Color s.Color
 }
 
@@ -39,33 +42,91 @@ func mountCompositionTrack(total any, source readers.List[CompositionPart], fall
 	readTotal, totalDyn := floatSource(total)
 	readParts, partsDyn, initialParts := readers.InitialSlice(source.Static, source.Live)
 	if !partsDyn && !totalDyn {
-		return compositionTrack(readTotal(), initialParts, fallback)
+		value := readTotal()
+		if !validComposition(value, initialParts) {
+			return mount.Text(fallback).Role(ui.RoleStatus)
+		}
+		return compositionTrack(func() (float64, []CompositionPart) { return value, initialParts }, nil)
 	}
+	var value float64
+	var parts []CompositionPart
+	var valid bool
+	version := readers.VersionMemo(func() bool {
+		next, list := readTotal(), readParts()
+		if value == next && slices.EqualFunc(parts, list, func(a, b CompositionPart) bool { return a.Amount == b.Amount && a.Color == b.Color }) {
+			return false
+		}
+		value, parts = next, list
+		valid = validComposition(value, parts)
+		return true
+	})
 	return ui.Box().Style(s.Width(s.Fill)).Children(func() {
-		ui.Dynamic(func() { compositionTrack(readTotal(), readParts(), fallback) })
+		ui.Show(func() bool { version.Get(); return valid }, func() {
+			compositionTrack(func() (float64, []CompositionPart) { version.Peek(); return value, parts }, version)
+		}, func() { mount.Text(fallback).Role(ui.RoleStatus) })
 	})
 }
 
-func compositionTrack(total float64, parts []CompositionPart, fallback prop.Text) ui.Element {
-	if !metercore.ValidComposition(total, len(parts), func(i int) float64 { return parts[i].Amount }) {
-		return mount.Text(fallback).Role(ui.RoleStatus)
+// Compensate for repeated additions and allow the final rounding of decimal inputs.
+func validComposition(total float64, parts []CompositionPart) bool {
+	if len(parts) < 2 {
+		return metercore.ValidComposition(total, len(parts), func(i int) float64 { return parts[i].Amount })
 	}
+	if !metercore.FinitePositive(total) {
+		return false
+	}
+	var sum, correction float64
+	for _, part := range parts {
+		if !(part.Amount >= 0 && part.Amount <= total) {
+			return false
+		}
+		y := part.Amount - correction
+		next := sum + y
+		correction = (next - sum) - y
+		sum = next
+	}
+	return sum <= total || sum-total <= total*0x1p-52
+}
+
+func compositionTrack(peek func() (float64, []CompositionPart), version *ui.Memo[uint64]) ui.Element {
 	row := ui.Row().Style(s.Width(s.Fill), s.Height(8), s.Overflow(s.Clip))
 	tokens := paintutil.ObserveTheme(row)
 	row.Style(
 		s.Radius(func() float32 { return min(tokens.Get().Radius.Control, 4) }),
 		s.Background(func() s.Color { return tokens.Get().Border.Subtle }),
 	)
-	row.Children(func() {
-		for _, p := range parts {
-			if p.Amount > 0 {
-				ui.Box().Style(
-					s.Width(s.Percent(metercore.Percent(p.Amount, total))),
-					s.Height(8),
-					s.Background(p.Color),
-				)
+	rtl := mount.WatchRTL(ui.Current(), row)
+	return row.Children(func() {
+		canvas := ui.Box().Style(paintutil.CanvasStyle).IgnoreInput(true).AccessHidden(true)
+		canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+			total, parts := peek()
+			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+			right := rtl.Peek()
+			var offset float64
+			for i, part := range parts {
+				if part.Amount <= 0 {
+					continue
+				}
+				span := r
+				start := float32(offset)
+				offset += float64(r.W) * (part.Amount / total)
+				span.W = float32(offset) - start
+				span.X += start
+				if right {
+					span.X = r.X + r.W - float32(offset)
+				}
+				p.Fill(span, metertrack.Ink(p, tok, part.Color, metertrack.UsageColor(tok.Accent, i)), 0)
 			}
-		}
+		})
+		paintutil.RepaintOn(func() any {
+			var rev uint64
+			if version != nil {
+				rev = version.Get()
+			}
+			return struct {
+				rev, stamp uint64
+				rtl        bool
+			}{rev, paintutil.TokenStamp(tokens.Get()), rtl.Get()}
+		}, canvas)
 	})
-	return row
 }

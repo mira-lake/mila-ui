@@ -202,7 +202,7 @@ func renderMenuInlineSwitch(
 
 func renderMenuVisibilityIcon(
 	tokens ui.Reader[*theme.Tokens],
-	backdrop func() s.Color,
+	backdrop func() menucore.InkBackdrop,
 	fitSupporting ui.Reader[bool],
 	visible ui.Reader[bool],
 	active ui.Reader[bool],
@@ -233,7 +233,7 @@ func renderMenuVisibilityIcon(
 						toRGBA8(tok.Text.Muted),
 						toRGBA8(tok.Status.Info.Text),
 						toRGBA8(tok.Disabled.Icon),
-						toRGBA8(backdrop()),
+						backdrop(),
 						toRGBA8(tok.Selection.Text),
 						readers.Flag(visible),
 						readers.Flag(active),

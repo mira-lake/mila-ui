@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"math"
 )
 
 // Gap is the space between navigation row contents.
@@ -42,6 +43,9 @@ func Fill(tok theme.Tokens, selected, hovered, pressed bool) s.Color {
 // appearance snapshot, indentation, and selection state, using native hover,
 // press, checked, and disabled layers.
 func RowStyle(tok theme.Tokens, indent float32, selected bool) s.Attr {
+	if !(indent >= 0 && indent <= math.MaxFloat32) {
+		indent = 0
+	}
 	rest := Fill(tok, selected, false, false)
 	hover := Fill(tok, selected, true, false)
 	press := Fill(tok, selected, false, true)
@@ -62,7 +66,7 @@ func RowStyle(tok theme.Tokens, indent float32, selected bool) s.Attr {
 		s.NoShrink(true),
 		s.Align(s.Center),
 		s.Padding(0, 8),
-		s.PaddingStart(8+max(0, indent)),
+		s.PaddingStart(8+indent),
 		s.Gap(Gap),
 		s.Radius(tok.Radius.Control),
 		s.Background(rest),
@@ -108,6 +112,10 @@ func StyleIndented[S ui.BoolValue](row ui.Element, indent float32, selected S) u
 		return row
 	}
 	readSel, selDyn, initSel := readers.MemoBool(selected)
+	return styleIndented(row, indent, readSel, selDyn, initSel)
+}
+
+func styleIndented(row ui.Element, indent float32, readSel func() bool, selDyn, initSel bool) ui.Element {
 	if selDyn {
 		row.Checked(readSel)
 	} else {

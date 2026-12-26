@@ -33,7 +33,7 @@ func newReaderGeometryTracker(
 	winHidden, winActive ui.Reader[bool],
 	readFocusRail, readPaused func() bool,
 ) *readerGeometryTracker {
-	c, reducedMotion, dis, inView := d.c, d.reducedMotion, d.dis, d.inView
+	c, reducedMotion, dis, availability := d.c, d.reducedMotion, d.dis, d.availability
 	return &readerGeometryTracker{
 		c:             c,
 		st:            d.st,
@@ -48,7 +48,8 @@ func newReaderGeometryTracker(
 			if reducedMotion.Peek() || c.Instant() || winHidden.Peek() || !winActive.Peek() || dis.peek() {
 				return true
 			}
-			return gate.seenInView && !inView.Peek()
+			a := availability.Peek()
+			return !a.BeforeLayout && !a.InView
 		},
 	}
 }
@@ -60,7 +61,7 @@ func (t *readerGeometryTracker) railNeedsSync(rootRect ui.Rect) bool {
 		sy != t.lastRailY ||
 		my != t.lastRailMaxY ||
 		math.Abs(float64(vh-t.lastRailVpH)) > 0.5 ||
-		t.st.focusRail.geometryDrifted(rootRect)
+		t.st.focusRail.geometryDirty
 }
 
 func (t *readerGeometryTracker) syncRailNow() {
@@ -153,14 +154,8 @@ func (m *readerBodyMount) watchTrackingAndScroll() {
 	scroll := m.d.st.Scroll()
 	trackHeadings := m.d.o.TrackHeadings
 	readers.WatchAny(func() any {
-		snap := readerTrackingSnap{
-			focusRail: m.readFocusRail(),
-			inView:    m.d.inView.Get(),
-			hidden:    m.winHidden.Get(),
-		}
-		if snap.inView {
-			m.gate.seenInView = true
-		}
+		a := m.d.availability.Get()
+		snap := readerTrackingSnap{focusRail: m.readFocusRail(), inView: a.InView || a.BeforeLayout, hidden: a.Hidden}
 		// A hidden rail may still need clearing on return. Keep visibility
 		// current, but stop observing scroll when neither feature needs it.
 		if !snap.focusRail && !trackHeadings {
@@ -182,12 +177,7 @@ func (m *readerBodyMount) watchTrackingAndScroll() {
 		}
 		next := nextRaw.(readerTrackingSnap)
 		prev, hasPrev := prevRaw.(readerTrackingSnap)
-		wantBlock := trackHeadings || next.focusRail || m.d.o.Find
-		if wantBlock && !m.prevNeedBlock {
-			m.blockEpoch.Set(m.blockEpoch.Peek() + 1)
-		}
-
-		routeHidden := m.gate.seenInView && !next.inView
+		routeHidden := !next.inView
 		if trackHeadings {
 			m.syncOutlineTracking(next, prev, routeHidden)
 		}
@@ -198,7 +188,6 @@ func (m *readerBodyMount) watchTrackingAndScroll() {
 func (m *readerBodyMount) syncOutlineTracking(next, prev readerTrackingSnap, routeHidden bool) {
 	c, st := m.d.c, m.d.st
 	st.outline.boundedH = m.d.boundedH
-	st.outline.reduceMotion = next.reduced
 	if next.hidden || routeHidden {
 		if routeHidden && !next.hidden {
 			st.stopHeadingJumpDeferred(c)
@@ -211,7 +200,9 @@ func (m *readerBodyMount) syncOutlineTracking(next, prev readerTrackingSnap, rou
 		return
 	}
 	st.outline.tracking = true
-	if next.disabled || next.paused || m.d.boundedH <= 0 {
+	// Stop a previous glide, but keep the target of an instant host jump.
+	gliding := !st.outline.instantPending && (st.outline.jumpPending || next.scrolling)
+	if m.d.boundedH <= 0 || gliding && (next.disabled || next.paused) {
 		st.stopHeadingJump()
 	} else if st.outline.pinned != "" && next.scrolling && (next.reduced || c.Instant()) {
 		scroll := st.Scroll()

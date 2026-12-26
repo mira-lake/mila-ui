@@ -22,6 +22,10 @@ type mountedFind struct {
 	complete     bool
 }
 
+func (f *mountedFind) paintActive() bool {
+	return f.st.findOpenSignal().Peek() && f.enabled.Peek() && f.isCurrentOwner()
+}
+
 func (f *mountedFind) active() bool {
 	return f.st.findOpenSignal().Peek() && f.enabledNow()
 }
@@ -86,12 +90,18 @@ func (f *mountedFind) handleKey(c *ui.Context, k ui.KeyEvent) bool {
 	return false
 }
 
-func (f *mountedFind) sourceChanged(c *ui.Context, source string, replaced bool) {
+func (f *mountedFind) sourceChanged(c *ui.Context, replaced bool) {
 	// Setting the selection would commit a pending IME composition.
 	if replaced && f.field != nil && f.field.Valid() && !ui.Untrack(f.field.Composing) {
 		f.field.SetTextSelection(0, 0)
 	}
-	f.st.find.lastSource = source
+	idx := &f.st.find
+	idx.notesDoc, idx.notesSource, idx.notesMap = nil, "", nil
+	idx.srcLineDoc, idx.srcLineSource, idx.srcLineStarts = nil, "", nil
+	if replaced {
+		idx.lastScrolled = findScrollKey{}
+	}
+
 	f.st.find.hasScrolled = false
 	if f.st.findOpenSignal().Peek() {
 		f.resetPending = true
@@ -167,6 +177,7 @@ func (f *mountedFind) clearResults() {
 
 func (f *mountedFind) move(delta int) {
 	if f.active() {
+		f.st.find.hasScrolled = false
 		f.update(false, delta)
 	}
 }
@@ -186,7 +197,8 @@ func (f *mountedFind) update(reset bool, delta int) {
 	// change text in place before the pending block refresh is delivered.
 	index := &st.find
 	entries, matches := index.sorted, index.matches
-	if delta == 0 || !f.complete || query != index.lastQuery || index.dirtyPost || index.entriesDirty {
+	refresh := delta == 0 || !f.complete || query != index.lastQuery || index.dirtyPost || index.entriesDirty
+	if refresh {
 		index.refreshEntries(st.Native.Theme)
 		entries, matches = index.commitMatches(query)
 		f.complete = ui.Untrack(func() bool { return st.Revealed() })
@@ -201,6 +213,23 @@ func (f *mountedFind) update(reset bool, delta int) {
 		current = (current-1+delta%total+total)%total + 1
 	}
 	st.find.lastQuery = query
+	if !refresh && total > 0 {
+		old := st.findCurrentSignal().Peek()
+		for _, n := range []int{old, current} {
+			if n > 0 && n <= total {
+				entries[matches[n-1].entryIdx].el.Repaint()
+			}
+		}
+		st.findCurrentSignal().Set(current)
+		m := matches[current-1]
+		f.scrollToMatch(entries[m.entryIdx], m, current)
+		if len(index.overlayEntries) > 0 {
+			if v := st.viewSignal().Peek(); v != nil {
+				v.Element.Repaint()
+			}
+		}
+		return
+	}
 	f.publish(entries, matches, current)
 }
 

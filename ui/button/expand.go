@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -58,7 +59,7 @@ func mountExpandingIconButton(label buttonface.TextLabel, icon *ui.SVG, style St
 		return prop.ReadBool(style.Busy) || effDis.Get()
 	}
 
-	_ = mountExpandingButton(c, b, tokens, reduced, style, readLabel, labelWidthMemo.Get, labelWidthMemo.Get, unavailable, nil, func() {
+	_ = mountExpandingButton(b, tokens, reduced, style, readLabel, labelWidthMemo.Get, labelWidthMemo.Get, unavailable, nil, func() {
 		if icon != nil {
 			sz := style.Size.IconSize()
 			ui.Icon(icon).Style(s.Width(sz), s.Height(sz)).AccessHidden(true)
@@ -68,7 +69,6 @@ func mountExpandingIconButton(label buttonface.TextLabel, icon *ui.SVG, style St
 }
 
 func mountExpandingButton(
-	c *ui.Context,
 	b ui.Element,
 	tokens ui.Reader[*theme.Tokens],
 	reduced ui.Reader[bool],
@@ -80,7 +80,7 @@ func mountExpandingButton(
 	forceExpand func() bool,
 	icon func(),
 ) ui.Reader[bool] {
-	winHidden := c.WindowHidden()
+	gate := overlay.TrackAvailability(b, nil, nil)
 	hovered := ui.NewSignal(false).OwnedWrite()
 	paintutil.HoverLayer(b, 0, hovered.Set, nil)
 
@@ -117,7 +117,7 @@ func mountExpandingButton(
 		if expandedMemo.Get() {
 			state |= 1
 		}
-		if reduced.Get() || winHidden.Get() {
+		if reduced.Get() || !gate.Get().CanAnimate() {
 			state |= 2
 		}
 		return state

@@ -60,22 +60,22 @@ type BannerOptions struct {
 	Role ui.AccessRole
 }
 
-func resolveBannerPalette(tok theme.Tokens, tone BannerTone) (bg, border, iconInk, textInk s.Color, defaultIcon *ui.SVG) {
+func resolveBannerPalette(tok theme.Tokens, tone BannerTone) (bg, border, iconInk, textInk s.Color, defaultIcon func() *ui.SVG) {
 	switch tone {
 	case BannerInfo:
 		t := tok.Status.Info
-		return t.Surface, t.Border, t.Text, t.Text, icons.Info()
+		return t.Surface, t.Border, t.Text, t.Text, icons.Info
 	case BannerWarning:
 		t := tok.Status.Warning
-		return t.Surface, t.Border, t.Text, tok.Text.Primary, icons.TriangleAlert()
+		return t.Surface, t.Border, t.Text, tok.Text.Primary, icons.TriangleAlert
 	case BannerDanger:
 		t := tok.Status.Danger
-		return t.Surface, t.Border, t.Text, t.Text, icons.AlertCircle()
+		return t.Surface, t.Border, t.Text, t.Text, icons.AlertCircle
 	case BannerSuccess:
 		t := tok.Status.Success
-		return t.Surface, t.Border, t.Text, t.Text, icons.CheckCircle2()
+		return t.Surface, t.Border, t.Text, t.Text, icons.CheckCircle2
 	default:
-		return tok.Surface.Raised, tok.Border.ControlInset, tok.Text.Muted, tok.Text.Secondary, icons.Info()
+		return tok.Surface.Raised, tok.Border.ControlInset, tok.Text.Muted, tok.Text.Secondary, icons.Info
 	}
 }
 
@@ -113,7 +113,7 @@ func Banner(o BannerOptions) ui.Element {
 			}
 		}
 		_, _, _, _, def := resolveBannerPalette(theme.Tokens{}, readTone())
-		return def
+		return def()
 	}
 
 	row := ui.Row().Style(s.MinWidth(0), s.Align(s.Center)).Role(initRole)
@@ -146,17 +146,15 @@ func Banner(o BannerOptions) ui.Element {
 		})
 		style := s.Of(s.Size(s.Px(iconSize)), s.NoShrink(true), ink)
 		if o.Tone != nil || o.Icon != nil {
-			ui.Show(func() bool { return resolveGlyph() != nil }, func() {
-				ui.Icon(resolveGlyph).Style(style).AccessHidden(true)
-			})
+			ui.Icon(resolveGlyph).Style(style).AccessHidden(true)
 		} else if glyph := resolveGlyph(); glyph != nil {
 			ui.Icon(glyph).Style(style).AccessHidden(true)
 		}
 	}
 
 	if o.Borderless {
-		row.Style(s.Gap(theme.SpaceMicro))
-		row.Children(func() {
+		row.Style(s.Gap(theme.SpaceMicro), s.Wrap(o.Actions != nil))
+		renderCopy := func() {
 			renderIcon()
 			combineText := func(title, msg string) string {
 				if title != "" && msg != "" {
@@ -194,42 +192,41 @@ func Banner(o BannerOptions) ui.Element {
 					}
 				})
 			}
-			if o.Actions != nil {
-				o.Actions()
+		}
+		row.Children(func() {
+			if o.Actions == nil {
+				renderCopy()
+				return
 			}
+			// Wrap actions as siblings of the whole caption, never the icon alone.
+			ui.Row().Style(s.Width(180), s.MinWidth(0), s.MaxWidth(s.Fill), s.Grow(1), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(renderCopy)
+			o.Actions()
 		})
 		return row
 	}
 
 	row.Style(s.Width(s.Fill), s.Gap(theme.SpaceTight), s.Wrap(true), s.Padding(theme.SpaceTight, theme.SpaceControl))
+	background := s.Background(func() s.Color {
+		tok := tokens.Get()
+		tone := readTone()
+		bg, _, _, _, _ := resolveBannerPalette(*tok, tone)
+		if tone == BannerNeutral {
+			return tok.RestingSurface(bg)
+		}
+		return bg
+	})
 	if o.Flush {
 		row.Style(
 			s.Radius(0),
 			s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
 			paintutil.BorderSubtle(tokens),
-			s.Background(func() s.Color {
-				tok := tokens.Get()
-				tone := readTone()
-				bg, _, _, _, _ := resolveBannerPalette(*tok, tone)
-				if tone == BannerNeutral {
-					return tok.RestingSurface(bg)
-				}
-				return bg
-			}),
+			background,
 		)
 	} else {
 		row.Style(
 			paintutil.ControlRadius(tokens),
 			s.BorderWidth(theme.BorderWidthBase),
-			s.Background(func() s.Color {
-				tok := tokens.Get()
-				tone := readTone()
-				bg, _, _, _, _ := resolveBannerPalette(*tok, tone)
-				if tone == BannerNeutral {
-					return tok.RestingSurface(bg)
-				}
-				return bg
-			}),
+			background,
 			s.BorderColor(func() s.Color {
 				tok := tokens.Get()
 				_, border, _, _, _ := resolveBannerPalette(*tok, readTone())
@@ -240,10 +237,6 @@ func Banner(o BannerOptions) ui.Element {
 
 	row.Children(func() {
 		renderIcon()
-		minW := float32(0)
-		if o.Actions != nil {
-			minW = 180
-		}
 		textInk := s.TextColor(func() s.Color {
 			tok := tokens.Get()
 			_, _, _, ink, _ := resolveBannerPalette(*tok, readTone())
@@ -256,7 +249,11 @@ func Banner(o BannerOptions) ui.Element {
 			ui.Show(func() bool {
 				return prop.ReadText(o.Title) != "" || prop.ReadText(o.Message) != ""
 			}, func() {
-				ui.Column().Style(s.Grow(1), s.MinWidth(minW), s.Gap(2)).Children(func() {
+				copyColumn := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2))
+				if o.Actions != nil {
+					copyColumn.Style(s.Width(180), s.MaxWidth(s.Fill))
+				}
+				copyColumn.Children(func() {
 					mount.OptionalText(o.Title, titleStyle)
 					mount.OptionalText(o.Message, msgStyle)
 				})
