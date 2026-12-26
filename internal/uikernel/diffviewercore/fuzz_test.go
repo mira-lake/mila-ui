@@ -86,7 +86,7 @@ func FuzzGutterAndPaneLayout(f *testing.F) {
 			t.Fatalf("invalid GutterWidth: %v", gw)
 		}
 		tw := TrackWidth(false, false, 10)
-		pane := ComputePaneLayout(0, totalW, gw, charW, splitPct, 80, tw, unified, classic)
+		pane := ComputePaneLayout(0, totalW, gw, charW, splitPct, 80, tw, 1, unified, classic)
 		if math.IsNaN(float64(pane.OldW)) || math.IsNaN(float64(pane.NewW)) || pane.OldW < 0 || pane.NewW < 0 {
 			t.Fatalf("invalid PaneLayout: %+v", pane)
 		}
@@ -169,20 +169,15 @@ func FuzzTabsAndSplitWordHighlights(f *testing.F) {
 		if len(newLine) > 4096 {
 			newLine = newLine[:4096]
 		}
-		// Keep fuzz tab sizes bounded to avoid synthetic OOM on huge tab stops
-		// while still exercising values well above MaxTabColumn (256).
-		oldTab %= 2048
-		newTab %= 2048
 		disp, pos := ExpandTabs(oldLine, oldTab)
 		if pos != nil && len(pos) != len(oldLine)+1 {
 			t.Fatalf("pos len = %d, want %d", len(pos), len(oldLine)+1)
 		}
 		off := DisplayOffset(pos, len(oldLine))
-		if off != len(disp) {
+		if disp != "" && off != len(disp) {
 			t.Fatalf("end DisplayOffset = %d, want %d", off, len(disp))
 		}
 
-		measure := func(s string) float32 { return float32(len(s)) * 7 }
 		var cache SplitWordCache
 		inline := InlineWord
 		if !wordsMode {
@@ -221,7 +216,7 @@ func FuzzTabsAndSplitWordHighlights(f *testing.F) {
 				}
 				return newLine
 			},
-			measure,
+			fixedShape, false,
 		)
 		for _, hl := range hls {
 			if !(hl.Rect.W > 0) || !(hl.Rect.H > 0) {

@@ -88,21 +88,9 @@ func textRunsEqual(a, b []annotationcore.TextRun) bool {
 	return true
 }
 
+// The core reuses the run buffer, but each run's immutable IDs outlive it.
 func cloneTextRuns(src []annotationcore.TextRun) []annotationcore.TextRun {
-	if len(src) == 0 {
-		return nil
-	}
-	dst := make([]annotationcore.TextRun, len(src))
-	for i, r := range src {
-		dst[i] = annotationcore.TextRun{
-			SpanIndex: r.SpanIndex,
-			End:       r.End,
-			Text:      r.Text,
-			Notes:     slices.Clone(r.Notes),
-			Draft:     r.Draft,
-		}
-	}
-	return dst
+	return slices.Clone(src)
 }
 
 func effectiveSelectedInRuns(runs []annotationcore.TextRun, selectedID uint64) uint64 {
@@ -805,13 +793,11 @@ func attachLocationReveal(
 					return
 				}
 			}
-			st.core.BeginLocationPlacement()
 			target.Repaint()
 			return
 		}
 		if !initialMount && canScrollPeek() && target.Bounds().H > 0 {
 			target.ScrollIntoView(ui.ScrollIntoViewOptions{})
-			st.core.BeginLocationPlacement()
 			target.Repaint()
 		}
 	}
@@ -852,7 +838,7 @@ func attachLocationReveal(
 		if !canFocusPeek(false) {
 			return
 		}
-		expected := annotationcore.LocationRequest{ID: noteID, Source: source}
+		expected := st.core.BeginLocationPlacement()
 		postGen++
 		gen := postGen
 		c.Post(func() {
@@ -862,10 +848,10 @@ func attachLocationReveal(
 			if !canFocusPeek(false) {
 				return
 			}
-			if !st.core.MarkLocationPlaced(expected) {
+			if target.Bounds().H <= 0 || !st.core.MarkLocationPlaced(expected) {
 				return
 			}
-			if st.core.ConsumeLocationIfPlaced(noteID, source, target.Bounds().H > 0) {
+			if st.core.ConsumeLocationIfPlaced(noteID, source, true) {
 				target.ScrollIntoView(ui.ScrollIntoViewOptions{})
 				target.Focus()
 			}

@@ -98,7 +98,19 @@ func stageHeight(windowH, topPad, chromePadY, footerH float32) float32 {
 	if footerH > 0 {
 		bottomPad = chromePadY + footerH + footerClearanceGap
 	}
-	return max(float32(1), windowH-topPad-bottomPad)
+	return min(windowH, max(float32(1), windowH-topPad-bottomPad))
+}
+
+// Keep finite positive image dimensions representable at extreme scales.
+func scaledSpan(span, scale float32) float32 {
+	v := span * scale
+	if v > math.MaxFloat32 {
+		return math.MaxFloat32
+	}
+	if v == 0 && span > 0 {
+		return math.SmallestNonzeroFloat32
+	}
+	return v
 }
 
 // StageLayout holds the computed stage bounds, caption-clearance geometry,
@@ -185,6 +197,12 @@ func (l StageLayout) PaintedImageRect(shownW, shownH, shownPanX, shownPanY, dpiS
 		cy := SnapDevicePixel((raw.Y + raw.H*0.5) * scale)
 		dy0, dy1 = cy, cy+1
 	}
+	// At extreme spans the device-pixel range may exceed float32.
+	if !ValidImageSize(dx1-dx0, dy1-dy0) {
+		raw.W = max(raw.W, 1/scale)
+		raw.H = max(raw.H, 1/scale)
+		return raw
+	}
 	return Rect{
 		X: dx0 / scale,
 		Y: dy0 / scale,
@@ -265,6 +283,7 @@ func (l StageLayout) CanPanDelta(shownW, shownH, panX, panY, dx, dy float32) boo
 
 // SVGRasterSize computes integer device-pixel raster dimensions (pw, ph) for
 // an SVG drawn at (wantW, wantH) DIPs at dpiScale, capped to MaxSVGRasterPixels.
+// Cached dimensions must be from the same SVG geometry.
 // While gestureActive is true and a cached size is present, it reuses the
 // cached dimensions inside a centered 1.75x hysteresis band and otherwise picks
 // the nearest power-of-two tier so continuous pinch/wheel gestures avoid
@@ -301,7 +320,7 @@ func SVGRasterSize(wantW, wantH, dpiScale float32, cachedW, cachedH int, gesture
 		qh := max(1, min(MaxSVGRasterPixels, int(math.Round(dh*ratio))))
 		return qw, qh
 	}
-	if cachedW > 0 && cachedH > 0 {
+	if cachedW > 0 && cachedH > 0 && max(cachedW, cachedH) <= MaxSVGRasterPixels {
 		cachedMajor := float64(max(cachedW, cachedH))
 		if maxDim*svgHysteresisFactor >= cachedMajor && maxDim <= cachedMajor*svgHysteresisFactor {
 			return cachedW, cachedH
@@ -317,7 +336,7 @@ func SVGRasterSize(wantW, wantH, dpiScale float32, cachedW, cachedH int, gesture
 }
 
 // FlightMotion computes continuous enter and exit flight deltas from a live
-// trigger rectangle to the fitted and currently shown stage boxes. When trigger
+// trigger rectangle to the currently shown image. When trigger
 // is invalid or lies completely outside the window, HasTrigger is false so
 // callers fall back to an in-place fade.
 func (l StageLayout) FlightMotion(shownW, shownH, shownPanX, shownPanY float32, trigger Rect) FlightMotion {
@@ -336,28 +355,22 @@ func (l StageLayout) FlightMotion(shownW, shownH, shownPanX, shownPanY float32, 
 	tcx := trigger.X + trigger.W*0.5
 	tcy := trigger.Y + trigger.H*0.5
 
-	enterRatio := minFiniteRatio(trigger.W, l.FitW, trigger.H, l.FitH)
-	exitRatio := minFiniteRatio(trigger.W, shownW, trigger.H, shownH)
-	enterScale := clampFinite(enterRatio, minFlightScale, maxFlightScale)
-	exitScale := clampFinite(exitRatio, minFlightScale, maxFlightScale)
-
-	enterX := tcx - l.CenterX
-	enterY := tcy - l.CenterY
-	// Outer flight scale multiplies inner pan around (CenterX, CenterY), so the
-	// exit translation compensates for exitScale * shownPan to land on (tcx, tcy).
-	exitX := tcx - l.CenterX - exitScale*finiteOrZero(shownPanX)
-	exitY := tcy - l.CenterY - exitScale*finiteOrZero(shownPanY)
-	if !isFinite(enterX) || !isFinite(enterY) || !isFinite(exitX) || !isFinite(exitY) {
+	ratio := minFiniteRatio(trigger.W, shownW, trigger.H, shownH)
+	scale := clampFinite(ratio, minFlightScale, maxFlightScale)
+	// The outer flight scale also scales the inner pan about the stage center.
+	x := tcx - l.CenterX - scale*finiteOrZero(shownPanX)
+	y := tcy - l.CenterY - scale*finiteOrZero(shownPanY)
+	if !isFinite(x) || !isFinite(y) {
 		return FlightMotion{}
 	}
 	return FlightMotion{
 		HasTrigger: true,
-		EnterX:     enterX,
-		EnterY:     enterY,
-		EnterScale: enterScale,
-		ExitX:      exitX,
-		ExitY:      exitY,
-		ExitScale:  exitScale,
+		EnterX:     x,
+		EnterY:     y,
+		EnterScale: scale,
+		ExitX:      x,
+		ExitY:      y,
+		ExitScale:  scale,
 	}
 }
 

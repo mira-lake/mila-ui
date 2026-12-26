@@ -3,7 +3,6 @@
 // geometry, hover/keyboard preview arbitration, and navigator preference
 // transitions for conversation turn and chapter navigators.
 //
-// This package belongs to Layer 0 (internal/uikernel) and depends solely on
-// the Go standard library so host applications and any UI backend can reuse
-// message navigation logic without UI couplings.
+// Its dependencies are the standard library and the UI-independent
+// kernelbase package.
 package messagenavcore

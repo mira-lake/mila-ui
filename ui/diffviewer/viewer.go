@@ -213,7 +213,7 @@ func (v *viewer) configure(next viewConfig, refresh bool) {
 			d.SetSelectedLines(editor.DiffLineRange{}, false)
 			d.SetScrollY(0)
 		}
-	} else if prev.old != nil && prev.ignoreWhitespace != next.ignoreWhitespace {
+	} else if prev.old != nil && (prev.ignoreWhitespace != next.ignoreWhitespace || prev.editable != next.editable) {
 		v.splitWord.Reset()
 		v.scope.Reset()
 	}
@@ -448,14 +448,11 @@ func toCoreIndicators(ind editor.DiffIndicators) diffviewercore.Indicators {
 }
 
 func toCoreInline(in editor.DiffInline) diffviewercore.InlineMode {
-	switch in {
-	case editor.DiffInlineChar:
-		return diffviewercore.InlineChar
-	case editor.DiffInlineNone:
-		return diffviewercore.InlineNone
-	default:
+	// InlineMode mirrors the native order, including both word variants.
+	if in > editor.DiffInlineNone {
 		return diffviewercore.InlineWord
 	}
+	return diffviewercore.InlineMode(in)
 }
 
 func toCoreHunk(h editor.DiffHunk) diffviewercore.Hunk {

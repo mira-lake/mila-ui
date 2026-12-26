@@ -100,7 +100,7 @@ func TestIdentityCacheBoundedRetention(t *testing.T) {
 	if len(keys) != burstN {
 		t.Fatalf("burst Sync len = %d, want %d", len(keys), burstN)
 	}
-	if len(cache.explicitIDCount) != 0 || len(cache.pathOnlyCount) != 0 || len(cache.keyTotal) != 0 || len(cache.seen) != 0 || len(cache.used) != 0 {
+	if len(cache.explicitIDCount) != 0 || len(cache.pathOnlyCount) != 0 || len(cache.seen) != 0 {
 		t.Fatal("scratch maps must be cleared after Sync so host strings are not retained")
 	}
 	if cache.peakEntries < burstN {
@@ -133,7 +133,7 @@ func TestIdentityCacheBoundedRetention(t *testing.T) {
 	if cache.sigs != nil || cache.keys != nil {
 		t.Fatalf("oversized slices not released on empty Sync: sigs=%v keys=%v", cache.sigs != nil, cache.keys != nil)
 	}
-	if cache.explicitIDCount != nil || cache.pathOnlyCount != nil || cache.keyTotal != nil || cache.seen != nil || cache.used != nil {
+	if cache.explicitIDCount != nil || cache.pathOnlyCount != nil || cache.seen != nil {
 		t.Fatal("oversized scratch maps not nilled on empty Sync")
 	}
 	if cache.peakEntries != 0 {
