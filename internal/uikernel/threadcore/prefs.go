@@ -255,7 +255,7 @@ func fnv1aString(s string) uint64 {
 }
 
 func itemsAllUniqueNonEmpty(count int, idAt func(int) string) bool {
-	if count > 32 {
+	if count > 128 {
 		seen := make(map[string]struct{}, count)
 		for i := range count {
 			id := idAt(i)
@@ -336,7 +336,7 @@ func isAlreadyNormalizedSmall(order []string, count int, idAt func(int) string) 
 // p.Order are compacted, unseen non-empty IDs are appended in declaration order,
 // and newly discovered items with defaultHiddenAt(i) == true are recorded in
 // p.Hidden without overwriting explicit Hidden entries. Steady-state
-// declaration-order inputs allocate zero heap memory.
+// declaration-order inputs of up to 128 unique non-empty items allocate no heap memory.
 func NormalizeCompanionPrefs(p *CompanionPrefs, count int, idAt func(int) string, defaultHiddenAt func(int) bool) {
 	if p == nil || (count > 0 && idAt == nil) {
 		return
@@ -388,8 +388,8 @@ func NormalizeCompanionPrefs(p *CompanionPrefs, count int, idAt func(int) string
 // OrderCompanionItemIndices returns source indices arranged according to
 // p.Order, deduplicated by ID with unseen non-empty items appended in
 // declaration order. When items already have unique non-empty IDs matching
-// p.Order (or p.Order is empty), it returns (nil, true) without allocating so
-// callers can reuse their input slice directly.
+// p.Order (or p.Order is empty), it returns (nil, true) so callers can reuse
+// their input slice. Uniqueness checks above 128 items allocate a map.
 func OrderCompanionItemIndices(p *CompanionPrefs, count int, idAt func(int) string) (indices []int, inOrder bool) {
 	if count <= 0 || idAt == nil {
 		return nil, false
@@ -401,34 +401,31 @@ func OrderCompanionItemIndices(p *CompanionPrefs, count int, idAt func(int) stri
 		return nil, true
 	}
 	byID := make(map[string]int, count)
-	unique := make([]int, 0, count)
 	for i := range count {
 		id := idAt(i)
-		if id == "" {
-			continue
+		if id != "" {
+			if _, dup := byID[id]; !dup {
+				byID[id] = i
+			}
 		}
-		if _, dup := byID[id]; dup {
-			continue
+	}
+	out := make([]int, 0, len(byID))
+	if p != nil {
+		for _, id := range p.Order {
+			if idx, ok := byID[id]; ok {
+				out = append(out, idx)
+				delete(byID, id)
+			}
 		}
-		byID[id] = i
-		unique = append(unique, i)
 	}
-	if p == nil || len(p.Order) == 0 {
-		return unique, false
-	}
-	out := make([]int, 0, len(unique))
-	added := make(map[string]bool, len(unique))
-	for _, id := range p.Order {
-		if idx, ok := byID[id]; ok && !added[id] {
-			added[id] = true
+	for i := range count {
+		if len(byID) == 0 {
+			break
+		}
+		id := idAt(i)
+		if idx, ok := byID[id]; ok {
 			out = append(out, idx)
-		}
-	}
-	for _, idx := range unique {
-		id := idAt(idx)
-		if !added[id] {
-			added[id] = true
-			out = append(out, idx)
+			delete(byID, id)
 		}
 	}
 	return out, false

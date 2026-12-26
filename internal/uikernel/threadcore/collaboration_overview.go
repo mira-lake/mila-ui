@@ -17,7 +17,8 @@ type OverviewCollabIndex struct {
 }
 
 // BuildOverviewCollabIndex indexes collaborators by non-empty unique ID (first
-// occurrence wins) and computes cycle-safe descendant counts.
+// occurrence wins) and computes cycle-safe descendant counts. Counts for
+// unreachable cycles omit back edges and depend on traversal order.
 func BuildOverviewCollabIndex(count int, metaAt func(int) OverviewCollabMeta) OverviewCollabIndex {
 	idx := OverviewCollabIndex{
 		IndexByID:   make(map[string]int, count),
@@ -89,7 +90,8 @@ func CountVisibleOverviewCollabs(idx OverviewCollabIndex, isOpen func(id string)
 
 // ProjectOverviewCollab filters idx by case-insensitive substring query on
 // titles, returning matching root IDs and a child-projection map preserving
-// ancestor chains for matched descendants.
+// ancestor chains for matched descendants. Treat results as read-only. An
+// empty query borrows the index's child map and slices.
 func ProjectOverviewCollab(idx OverviewCollabIndex, query string, titleByID func(id string) string) (roots []string, children map[string][]string) {
 	needle := NormalizeQuery(query)
 	if needle == "" {
