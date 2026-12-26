@@ -185,3 +185,78 @@ func TestPlanSidePane(t *testing.T) {
 		t.Fatalf("settled = %+v", settled)
 	}
 }
+
+func TestRevealSnapIgnoresStaleSamples(t *testing.T) {
+	var st RevealState
+	in := RevealPrepareInput{Width: 1000, ShowA: true, Target: WorkbenchAlloc{AW: 240, AGap: 1, BW: 759, ShowA: true}}
+	st.Finish(st.Prepare(in), RevealFinishInput{NavProgress: 1})
+	in.ShowA = false
+	in.Target = WorkbenchAlloc{BW: 1000}
+	st.Finish(st.Prepare(in), RevealFinishInput{NavActive: true, NavProgress: 0.75})
+	in.Width = 600
+	in.Target.BW = 600
+	for _, p := range []float32{0.5, 0.25} {
+		step := st.Finish(st.Prepare(in), RevealFinishInput{NavActive: true, NavProgress: p})
+		if step != (RevealStep{Cur: in.Target}) {
+			t.Errorf("stale sample %v after resize: %+v", p, step)
+		}
+	}
+	in.ShowA = true
+	in.Target = WorkbenchAlloc{AW: 240, AGap: 1, BW: 359, ShowA: true}
+	step := st.Finish(st.Prepare(in), RevealFinishInput{NavActive: true, NavProgress: 0.5})
+	if step.Cur.AW != 120 {
+		t.Errorf("reopen after snap: %+v", step)
+	}
+}
+
+func TestRevealMinimumChangeUpdatesTarget(t *testing.T) {
+	var st RevealState
+	input := ShellInput{Width: 554, MinPane: 40, NavSaved: 260, HasNavSaved: true, ToolSaved: 240, HasToolSaved: true, ToolClosed: true, Bounds: WorkbenchBoundsInput{ConversationMin: 200}}
+	prepare := func() RevealPlan {
+		p := PlanShell(input)
+		return st.Prepare(RevealPrepareInput{
+			Width: p.WorkspaceWidth, ShowA: p.ShowA, ShowC: p.ShowC, Target: p.Bounded.Alloc,
+			NavFitted: p.Bounded.NavIndependentFitted, ToolFitted: p.Bounded.ToolIndependentFitted,
+		})
+	}
+	st.Finish(prepare(), RevealFinishInput{NavProgress: 1})
+	input.ToolClosed = false
+	sample := RevealFinishInput{NavProgress: 1, ToolActive: true, ToolProgress: 0.5}
+	st.Finish(prepare(), sample)
+	input.MinPane = 60
+	p := prepare()
+	step := st.Finish(p, sample)
+	if !p.GlobalSnap || step.Cur != p.target || step.CBodyW != 60 {
+		t.Fatalf("changed minimum: snap=%t target=%+v step=%+v", p.GlobalSnap, p.target, step)
+	}
+}
+
+func TestRevealStaggeredAndReversedBodyWidths(t *testing.T) {
+	var st RevealState
+	in := RevealPrepareInput{Width: 502, Target: WorkbenchAlloc{BW: 502}}
+	st.Finish(st.Prepare(in), RevealFinishInput{})
+	in.ShowA = true
+	in.Target = WorkbenchAlloc{AW: 260, AGap: 1, BW: 241, ShowA: true}
+	st.Finish(st.Prepare(in), RevealFinishInput{NavActive: true, NavProgress: 0.9})
+	both := WorkbenchAlloc{AW: 140, AGap: 1, BW: 200, CGap: 1, CW: 160, ShowA: true, ShowC: true}
+	in.ShowC = true
+	in.Target = both
+	check := func(a, c float32) {
+		t.Helper()
+		step := st.Finish(st.Prepare(in), RevealFinishInput{NavActive: true, NavProgress: a, ToolActive: true, ToolProgress: c})
+		if step.ABodyW != 260 || step.CBodyW < step.Cur.CW || step.ABodyW < step.Cur.AW {
+			t.Errorf("progress %v/%v: %+v", a, c, step)
+		}
+	}
+	check(0.92, 0.1)
+	in.ShowA = false
+	in.Target = WorkbenchAlloc{BW: 261, CGap: 1, CW: 240, ShowC: true}
+	check(0.8, 0.8)
+	in.ShowA = true
+	in.Target = both
+	check(0.85, 0.85)
+	step := st.Finish(st.Prepare(in), RevealFinishInput{NavProgress: 1, ToolProgress: 1})
+	if step.ABodyW != 140 || step.CBodyW != 160 {
+		t.Fatalf("settled: %+v", step)
+	}
+}

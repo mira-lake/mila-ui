@@ -322,7 +322,7 @@ func TestFindEnclosingScope(t *testing.T) {
 			if tc.src != "" {
 				lines = strings.Split(tc.src, "\n")
 			}
-			got := IndexScopes(lines).Enclosing(tc.beforeLine)
+			got := IndexScopes(nil, lines).Enclosing(tc.beforeLine)
 			if got != tc.want {
 				t.Fatalf("Enclosing(%d) = %q, want %q", tc.beforeLine, got, tc.want)
 			}
@@ -332,7 +332,7 @@ func TestFindEnclosingScope(t *testing.T) {
 	t.Run("truncates long scope line to at most 64 runes", func(t *testing.T) {
 		longHeader := "func VeryLongFunctionNameWithManyParameters(alpha, beta, gamma, delta, epsilon int) (string, error) {"
 		lines := []string{longHeader, "\treturn \"\", nil", "}"}
-		got := IndexScopes(lines).Enclosing(2)
+		got := IndexScopes(nil, lines).Enclosing(2)
 		if !strings.HasSuffix(got, "…") {
 			t.Fatalf("expected ellipsis suffix, got %q", got)
 		}
@@ -357,7 +357,7 @@ func TestCSSScopeHeaderAllocFree(t *testing.T) {
 
 func TestCSSScopeBeforeFirstDeclaration(t *testing.T) {
 	for _, header := range []string{"#main {", "* {", "@media (min-width: 900px) {", "@supports (display: grid) {"} {
-		if got := IndexScopes([]string{header, "  color: red;"}).Enclosing(1); got != header {
+		if got := IndexScopes(nil, []string{header, "  color: red;"}).Enclosing(1); got != header {
 			t.Errorf("%q: got %q", header, got)
 		}
 	}
@@ -367,7 +367,7 @@ func TestScopeIgnoresCommentDelimitersInText(t *testing.T) {
 	const header = "func real() {"
 	for _, body := range []string{"  // cleanup */", `  s := "*/"`, "  /*\nfunc fake() {", `  s := "/*"` + "\n  // */", "  /*\n  // */\n  func inner() {\n  }"} {
 		lines := strings.Split(header+"\n"+body, "\n")
-		if got := IndexScopes(lines).Enclosing(len(lines)); got != header {
+		if got := IndexScopes(nil, lines).Enclosing(len(lines)); got != header {
 			t.Errorf("body %q: got %q", body, got)
 		}
 	}
@@ -380,7 +380,7 @@ func TestScopeCommentOpeners(t *testing.T) {
 		{"s := `\n/*\n`\nfunc real() {\n  step()", "func real() {"},
 	} {
 		lines := strings.Split(tc.src, "\n")
-		if got := IndexScopes(lines).Enclosing(len(lines)); got != tc.want {
+		if got := IndexScopes(nil, lines).Enclosing(len(lines)); got != tc.want {
 			t.Errorf("%q: got %q, want %q", tc.src, got, tc.want)
 		}
 	}
@@ -388,7 +388,7 @@ func TestScopeCommentOpeners(t *testing.T) {
 
 func TestRejectInvalidAtRules(t *testing.T) {
 	for _, s := range []string{"@foo = {", "@a && b {", "@a => {", "@foo[bar {"} {
-		if got := IndexScopes([]string{s}).Enclosing(1); got != "" {
+		if got := IndexScopes(nil, []string{s}).Enclosing(1); got != "" {
 			t.Errorf("invalid scope %q", got)
 		}
 	}
@@ -396,7 +396,7 @@ func TestRejectInvalidAtRules(t *testing.T) {
 
 func TestIndexedScopeLookupSkipsCommentsWithoutAllocating(t *testing.T) {
 	lines := strings.Split("func real() {\n  /*\nfunc fake() {\n*/\n  work()", "\n")
-	index := IndexScopes(lines)
+	index := IndexScopes(nil, lines)
 	if n := testing.AllocsPerRun(20, func() {
 		if index.Enclosing(len(lines)) != lines[0] {
 			t.Fatal("missing function")
@@ -410,7 +410,7 @@ func BenchmarkScopeNearEnd(b *testing.B) {
 	lines := strings.Split(strings.Repeat("func example() {\n  call()\n}\n", 1365)+"func last() {\n  call()", "\n")
 	b.ReportAllocs()
 	for b.Loop() {
-		IndexScopes(lines).Enclosing(len(lines))
+		IndexScopes(nil, lines).Enclosing(len(lines))
 	}
 }
 
@@ -419,7 +419,7 @@ func TestScopeIndexHandlesOutOfOrderLookups(t *testing.T) {
 		"func first() {", "  /*", "func fake() {", "  */", "  call()",
 		"func second() {", "  /*", "func hidden() {", "  */", "  call()",
 	}
-	index := IndexScopes(lines)
+	index := IndexScopes(nil, lines)
 	for _, before := range []int{9, 3, 4, 8, 5, 7, 1, 6, 11, 0, -1} {
 		want := ""
 		if before >= 6 {
@@ -430,5 +430,20 @@ func TestScopeIndexHandlesOutOfOrderLookups(t *testing.T) {
 		if got := index.Enclosing(before); got != want {
 			t.Errorf("before %d: got %q, want %q", before, got, want)
 		}
+	}
+}
+
+func TestScopeQueryCost(t *testing.T) {
+	header := "func " + strings.Repeat("name", 30) + "() {"
+	index := IndexScopes(nil, []string{header, "  call()", "  call()"})
+	want := trimScopeLine(header)
+	if n := testing.AllocsPerRun(30, func() {
+		for _, before := range []int{3, 1, 2} {
+			if got := index.Enclosing(before); got != want {
+				t.Fatalf("before %d: got %q", before, got)
+			}
+		}
+	}); n != 0 {
+		t.Errorf("repeated header lookup allocated %v times", n)
 	}
 }

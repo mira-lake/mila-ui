@@ -69,16 +69,17 @@ type RevealState struct {
 	lastNavP       float32
 	lastToolP      float32
 
-	fromAlloc WorkbenchAlloc
-	toAlloc   WorkbenchAlloc
-	shown     WorkbenchAlloc
-	lerpFromA float32
-	lerpToA   float32
-	lerpFromC float32
-	lerpToC   float32
-	dualAnim  bool
-	aBodyW    float32
-	cBodyW    float32
+	fromAlloc             WorkbenchAlloc
+	toAlloc               WorkbenchAlloc
+	shown                 WorkbenchAlloc
+	lerpFromA             float32
+	lerpToA               float32
+	lerpFromC             float32
+	lerpToC               float32
+	dualAnim              bool
+	navActive, toolActive bool
+	aBodyW                float32
+	cBodyW                float32
 }
 
 func lerpWorkbenchAlloc(from, to WorkbenchAlloc, t float32) WorkbenchAlloc {
@@ -124,7 +125,9 @@ func (st *RevealState) Prepare(in RevealPrepareInput) RevealPlan {
 		in.ForceSnap
 	navEdited := in.NavBindingChanged || (st.initialized && navFitted != st.lastNavFitted)
 	toolEdited := in.ToolBindingChanged || (st.initialized && toolFitted != st.lastToolFitted)
-	if navEdited || toolEdited {
+	// A constraint change can alter compression without changing either
+	// independently fitted width. A toggle, in contrast, retargets the reveal.
+	if navEdited || toolEdited || (in.ShowA == st.lastShowA && in.ShowC == st.lastShowC && target != st.toAlloc) {
 		globalSnap = true
 	}
 
@@ -145,32 +148,28 @@ func (st *RevealState) Prepare(in RevealPrepareInput) RevealPlan {
 	}
 }
 
+func revealProgress(active, open bool, progress float32) float32 {
+	if active && kernelbase.IsFinite32(progress) {
+		return clampFloat32(progress, 0, 1)
+	}
+	if open {
+		return 1
+	}
+	return 0
+}
+
 // Finish completes the reveal frame using sampled A/C progress values, updating
 // interpolation state and returning the active layout allocation and body widths.
 func (st *RevealState) Finish(plan RevealPlan, in RevealFinishInput) RevealStep {
-	navP := in.NavProgress
-	if !kernelbase.IsFinite32(navP) {
-		if plan.showA {
-			navP = 1
-		} else {
-			navP = 0
-		}
-	} else {
-		navP = clampFloat32(navP, 0, 1)
-	}
-	toolP := in.ToolProgress
-	if !kernelbase.IsFinite32(toolP) {
-		if plan.showC {
-			toolP = 1
-		} else {
-			toolP = 0
-		}
-	} else {
-		toolP = clampFloat32(toolP, 0, 1)
-	}
+	// A controller may still report active samples after a snap. Only a
+	// new toggle can start interpolation again on that side.
+	st.navActive = !plan.GlobalSnap && in.NavActive && (plan.toggledA || st.navActive)
+	st.toolActive = !plan.GlobalSnap && in.ToolActive && (plan.toggledC || st.toolActive)
+	navP := revealProgress(st.navActive, plan.showA, in.NavProgress)
+	toolP := revealProgress(st.toolActive, plan.showC, in.ToolProgress)
 
 	cur := plan.target
-	anyAnim := in.NavActive || in.ToolActive
+	anyAnim := st.navActive || st.toolActive
 	if !anyAnim {
 		st.fromAlloc = plan.target
 		st.toAlloc = plan.target
@@ -180,16 +179,10 @@ func (st *RevealState) Finish(plan RevealPlan, in RevealFinishInput) RevealStep 
 		st.cBodyW = plan.target.CW
 	} else {
 		if plan.toggledA || plan.toggledC {
-			if plan.showA && plan.target.AW > 0 {
-				st.aBodyW = plan.target.AW
-			} else if st.aBodyW <= 0 {
-				st.aBodyW = plan.prevShown.AW
-			}
-			if plan.showC && plan.target.CW > 0 {
-				st.cBodyW = plan.target.CW
-			} else if st.cBodyW <= 0 {
-				st.cBodyW = plan.prevShown.CW
-			}
+			// A second toggle can compress a still-revealing pane. Keep
+			// enough content to cover both endpoints until motion settles.
+			st.aBodyW = max(st.aBodyW, plan.target.AW)
+			st.cBodyW = max(st.cBodyW, plan.target.CW)
 			st.fromAlloc = plan.prevShown
 			st.toAlloc = plan.target
 			st.lerpFromA = plan.prevNavP
@@ -204,7 +197,7 @@ func (st *RevealState) Finish(plan RevealPlan, in RevealFinishInput) RevealStep 
 			} else {
 				st.lerpToC = 0
 			}
-			st.dualAnim = (plan.toggledA && plan.toggledC) || (plan.toggledA && in.ToolActive) || (plan.toggledC && in.NavActive)
+			st.dualAnim = (plan.toggledA && plan.toggledC) || (plan.toggledA && st.toolActive) || (plan.toggledC && st.navActive)
 		}
 
 		if st.dualAnim {
@@ -236,7 +229,7 @@ func (st *RevealState) Finish(plan RevealPlan, in RevealFinishInput) RevealStep 
 				ShowA:     st.toAlloc.ShowA,
 				ShowC:     st.toAlloc.ShowC,
 			}
-		} else if in.NavActive {
+		} else if st.navActive {
 			u := revealFraction(navP, st.lerpFromA, st.lerpToA)
 			cur = lerpWorkbenchAlloc(st.fromAlloc, st.toAlloc, u)
 		} else {
@@ -256,8 +249,8 @@ func (st *RevealState) Finish(plan RevealPlan, in RevealFinishInput) RevealStep 
 	st.lastNavP = navP
 	st.lastToolP = toolP
 
-	hideNavVisual := in.NavActive || (anyAnim && (cur.AGap != plan.target.AGap || cur.AW != plan.target.AW))
-	hideToolVisual := in.ToolActive || (anyAnim && (cur.CGap != plan.target.CGap || cur.CW != plan.target.CW))
+	hideNavVisual := st.navActive || (anyAnim && (cur.AGap != plan.target.AGap || cur.AW != plan.target.AW))
+	hideToolVisual := st.toolActive || (anyAnim && (cur.CGap != plan.target.CGap || cur.CW != plan.target.CW))
 
 	return RevealStep{
 		Cur:            cur,

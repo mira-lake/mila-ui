@@ -32,40 +32,44 @@ func HelpSectionHeading(tokens ui.Reader[*theme.Tokens], heading prop.Text) ui.E
 
 // HelpInlineSpans converts parsed inline help Markdown runs into styled spans.
 func HelpInlineSpans(tok theme.Tokens, runs []helptipcore.InlineRun) []ui.Span {
-	spans := make([]ui.Span, 0, len(runs))
-	for _, r := range runs {
-		switch r.Kind {
-		case helptipcore.RunStrong:
-			spans = append(spans, ui.Span{
-				Text:  r.Text,
-				Style: s.Of(s.TextColor(tok.Text.Primary), s.FontWeight(s.Semibold)),
-			})
-		case helptipcore.RunEmphasis:
-			spans = append(spans, ui.Span{
-				Text:  r.Text,
-				Style: s.Of(s.TextColor(tok.Text.Secondary), s.Italic(true)),
-			})
-		case helptipcore.RunCode:
-			spans = append(spans, ui.Span{
-				Text: r.Text,
-				Style: s.Of(
-					s.Font(tok.Typography.MonoFont),
-					s.FontSize(tok.Typography.Micro),
-					s.FontWeight(s.Medium),
-					s.TextColor(tok.Text.Primary),
-					s.Background(tok.RestingSurface(tok.Surface.Hover)),
-					s.Radius(tok.Radius.Small),
-					s.Padding(1, 4),
-				),
-			})
-		default:
-			spans = append(spans, ui.Span{
-				Text:  r.Text,
-				Style: s.TextColor(tok.Text.Secondary),
-			})
+	return helpInlineSpans(&tok, runs)
+}
+
+func helpInlineSpans(tok *theme.Tokens, runs []helptipcore.InlineRun) []ui.Span {
+	var styles [helptipcore.RunCode + 1]s.Attr
+	spans := make([]ui.Span, len(runs))
+	for i, r := range runs {
+		kind := r.Kind
+		if kind > helptipcore.RunCode {
+			kind = helptipcore.RunText
 		}
+		if styles[kind] == (s.Attr{}) {
+			styles[kind] = inlineStyle(tok, kind)
+		}
+		spans[i] = ui.Span{Text: r.Text, Style: styles[kind]}
 	}
 	return spans
+}
+
+func inlineStyle(tok *theme.Tokens, kind helptipcore.RunKind) s.Attr {
+	switch kind {
+	case helptipcore.RunStrong:
+		return s.Of(s.TextColor(tok.Text.Primary), s.FontWeight(s.Semibold))
+	case helptipcore.RunEmphasis:
+		return s.Of(s.TextColor(tok.Text.Secondary), s.Italic(true))
+	case helptipcore.RunCode:
+		return s.Of(
+			s.Font(tok.Typography.MonoFont),
+			s.FontSize(tok.Typography.Micro),
+			s.FontWeight(s.Medium),
+			s.TextColor(tok.Text.Primary),
+			s.Background(tok.RestingSurface(tok.Surface.Hover)),
+			s.Radius(tok.Radius.Small),
+			s.Padding(1, 4),
+		)
+	default:
+		return s.TextColor(tok.Text.Secondary)
+	}
 }
 
 // HelpShortcutRows renders the wrapping action-and-shortcut rows shared by
@@ -74,7 +78,6 @@ func HelpShortcutRows(tokens ui.Reader[*theme.Tokens], items []HelpShortcut, ren
 	toks := resolveTokensReader(tokens)
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
 		for _, item := range items {
-			it := item
 			ui.Row().Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
@@ -84,11 +87,10 @@ func HelpShortcutRows(tokens ui.Reader[*theme.Tokens], items []HelpShortcut, ren
 				s.GapX(10),
 				s.GapY(4),
 			).Children(func() {
-				ui.Text(it.Label).Style(
+				ui.Text(item.Label).Style(
 					s.Grow(1),
-					s.MinWidth(72),
-					s.SingleLine(true),
-					s.Ellipsis("…"),
+					s.MinWidth(0),
+					s.MaxWidth(s.Percent(100)),
 					paintutil.SecondaryCaption(toks),
 				)
 				ui.Row().Style(
@@ -100,12 +102,12 @@ func HelpShortcutRows(tokens ui.Reader[*theme.Tokens], items []HelpShortcut, ren
 					s.Gap(3),
 				).Children(func() {
 					if renderKey != nil {
-						for _, keyLabel := range it.Keys {
+						for _, keyLabel := range item.Keys {
 							renderKey(keyLabel)
 						}
 					}
-					if it.Note != nil {
-						HelpShortcutNote(toks, it.Note)
+					if item.Note != nil {
+						helpShortcutNote(toks, item.Note)
 					}
 				})
 			})
@@ -113,13 +115,9 @@ func HelpShortcutRows(tokens ui.Reader[*theme.Tokens], items []HelpShortcut, ren
 	})
 }
 
-// HelpShortcutNote renders an inline help shortcut note, formatting a lone
+// helpShortcutNote renders an inline help shortcut note, formatting a lone
 // inline code span as a compact monospace pill and mixed prose as styled spans.
-func HelpShortcutNote(tokens ui.Reader[*theme.Tokens], note prop.Text) {
-	if note == nil {
-		return
-	}
-	toks := resolveTokensReader(tokens)
+func helpShortcutNote(toks ui.Reader[*theme.Tokens], note prop.Text) {
 	runs := ui.NewMemoFunc(func() []helptipcore.InlineRun {
 		return helptipcore.ParseInline(note())
 	}, slices.Equal)
@@ -160,7 +158,7 @@ func HelpShortcutNote(tokens ui.Reader[*theme.Tokens], note prop.Text) {
 		ui.Show(func() bool { return len(runs.Get()) > 0 }, func() {
 			ui.Row().Style(s.MaxWidth(s.Percent(100)), s.MinWidth(0), s.Shrink(1), s.Align(s.Center)).Children(func() {
 				ui.Spans(func() []ui.Span {
-					return HelpInlineSpans(*toks.Get(), runs.Get())
+					return helpInlineSpans(toks.Get(), runs.Get())
 				}).Style(
 					s.MinWidth(0),
 					s.Shrink(1),

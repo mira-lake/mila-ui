@@ -1,6 +1,8 @@
 package machineview
 
 import (
+	"maps"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/statusbar"
@@ -43,7 +45,7 @@ type Machine struct {
 	// IDs share disclosure overrides.
 	ID string
 	// Name is the primary visible heading for the machine header and accessible
-	// group label.
+	// group label. When empty, View uses ID or a 1-based index label.
 	Name string
 	// Role is an optional secondary role label rendered beside Name.
 	Role string
@@ -105,7 +107,10 @@ type Summary struct {
 // [State.Expanded] subscribes reactively when called inside MyGo reactive
 // scopes (memos, watches, styles).
 type State struct {
-	expanded   map[string]bool
+	expanded, positional map[string]bool
+	// Resolve overrides set before the first list arrives only once.
+	pending    map[string]bool
+	aliases    map[string]bool // true only for unambiguous positional keys in the mounted list
 	rev        *ui.Signal[uint64]
 	inspection statusbar.Inspection
 }
@@ -118,16 +123,10 @@ func (s *State) ensureRev() *ui.Signal[uint64] {
 }
 
 func (s *State) track() {
-	if s == nil {
-		return
-	}
 	_ = s.ensureRev().Get()
 }
 
 func (s *State) bump() {
-	if s == nil {
-		return
-	}
 	r := s.ensureRev()
 	r.Set(r.Peek() + 1)
 }
@@ -141,79 +140,88 @@ func (s *State) Expanded(machineID string, defaultExpanded bool) bool {
 		return defaultExpanded
 	}
 	s.track()
-	return s.expandedPeek(machineID, defaultExpanded)
+	return lookupOverride(*s.overrides(machineID), machineID, defaultExpanded)
 }
 
-func (s *State) expandedPeek(machineID string, defaultExpanded bool) bool {
-	if s == nil || s.expanded == nil {
-		return defaultExpanded
-	}
-	if open, ok := s.expanded[machineID]; ok {
+func lookupOverride(values map[string]bool, id string, fallback bool) bool {
+	if open, ok := values[id]; ok {
 		return open
 	}
-	return defaultExpanded
+	return fallback
+}
+
+func (s *State) overrides(id string) *map[string]bool {
+	if pos, ok := s.aliases[id]; ok {
+		if pos {
+			return &s.positional
+		}
+		return &s.expanded
+	}
+	if _, ok := s.expanded[id]; ok {
+		return &s.expanded
+	}
+	if _, ok := s.positional[id]; ok {
+		return &s.positional
+	}
+	return &s.pending
+}
+
+func (s *State) bindAliases(aliases map[string]bool) {
+	if maps.Equal(s.aliases, aliases) {
+		return
+	}
+	s.aliases = aliases
+	for id, open := range s.pending {
+		if pos, ok := aliases[id]; ok {
+			s.record(id, pos, open)
+			delete(s.pending, id)
+		}
+	}
+	s.bump()
+}
+
+func (s *State) record(id string, pos, open bool) bool {
+	if pos {
+		return setOverride(&s.positional, id, open)
+	}
+	return setOverride(&s.expanded, id, open)
+}
+
+func setOverride(values *map[string]bool, id string, open bool) bool {
+	if *values == nil {
+		*values = make(map[string]bool)
+	}
+	if prev, ok := (*values)[id]; ok && prev == open {
+		return false
+	}
+	(*values)[id] = open
+	return true
 }
 
 // SetExpanded records a sticky override expanding or collapsing machineID.
+// An explicit ID takes precedence over a positional fallback with the same text.
 // Calling SetExpanded on a nil receiver or with an empty machineID is a no-op.
 func (s *State) SetExpanded(machineID string, open bool) {
 	if s == nil || machineID == "" {
 		return
 	}
-	if s.expanded == nil {
-		s.expanded = make(map[string]bool)
+	if setOverride(s.overrides(machineID), machineID, open) {
+		s.bump()
 	}
-	if prev, ok := s.expanded[machineID]; ok && prev == open {
-		return
-	}
-	s.expanded[machineID] = open
-	s.bump()
 }
 
 // ExpandAll records a sticky expanded override for every supplied machine,
 // matching each machine by the same identity rule as [View]. Calling ExpandAll
 // on a nil receiver is a no-op.
 func (s *State) ExpandAll(machines []Machine) {
-	if s == nil {
-		return
-	}
-	if s.expanded == nil {
-		s.expanded = make(map[string]bool, len(machines))
-	}
-	changed := false
-	for i, m := range machines {
-		id := machineIdentity(m, i)
-		if prev, ok := s.expanded[id]; !ok || !prev {
-			s.expanded[id] = true
-			changed = true
-		}
-	}
-	if changed {
-		s.bump()
-	}
+	s.setAll(machines, true, nil)
 }
 
 // CollapseAll records a sticky collapsed override for every supplied machine,
 // matching each machine by the same identity rule as [View]. Calling
 // CollapseAll on a nil receiver is a no-op.
 func (s *State) CollapseAll(machines []Machine) {
-	if s == nil {
-		return
-	}
-	if s.expanded == nil {
-		s.expanded = make(map[string]bool, len(machines))
-	}
-	changed := false
-	for i, m := range machines {
-		id := machineIdentity(m, i)
-		if prev, ok := s.expanded[id]; !ok || prev {
-			s.expanded[id] = false
-			changed = true
-		}
-	}
-	if changed {
-		s.bump()
-	}
+	s.setAll(machines, false, nil)
 }
 
 // CollapseHealthy records sticky overrides that collapse a machine only when it
@@ -226,16 +234,29 @@ func (s *State) CollapseHealthy(machines []Machine, statuses []statusbar.Status)
 	if s == nil {
 		return
 	}
-	if s.expanded == nil {
-		s.expanded = make(map[string]bool, len(machines))
-	}
 	dict := buildRollupDict(nil, statuses)
+	s.setAll(machines, false, &dict)
+}
+
+func (s *State) setAll(machines []Machine, open bool, dict *rollupDict) {
+	if s == nil {
+		return
+	}
+	seen := make(map[string]bool)
 	changed := false
 	for i, m := range machines {
+		if m.ID != "" {
+			if seen[m.ID] {
+				continue
+			}
+			seen[m.ID] = true
+		}
 		id := machineIdentity(m, i)
-		want := !machineAllHealthy(m, dict)
-		if prev, ok := s.expanded[id]; !ok || prev != want {
-			s.expanded[id] = want
+		if dict != nil {
+			open = !machineAllHealthy(m, *dict)
+		}
+		delete(s.pending, id)
+		if s.record(id, m.ID == "", open) {
 			changed = true
 		}
 	}

@@ -53,7 +53,7 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 			}
 			return "const newValue = 2"
 		}
-		measure := func(s string) float32 { return float32(len(s)) * 8 }
+		measure := fixedShape
 		params := SplitWordProjectParams{
 			StageY:            0,
 			LocalTop:          0,
@@ -70,10 +70,10 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 			WantNew:           true,
 		}
 		buf := make([]SplitWordHighlight, 0, 16)
-		buf = ProjectSplitWordHighlights(buf, &cache, params, hunks, lineTop, lineText, measure)
+		buf = ProjectSplitWordHighlights(buf, &cache, params, hunks, lineTop, lineText, measure, false)
 
 		allocs := testing.AllocsPerRun(50, func() {
-			buf = ProjectSplitWordHighlights(buf, &cache, params, hunks, lineTop, lineText, measure)
+			buf = ProjectSplitWordHighlights(buf, &cache, params, hunks, lineTop, lineText, measure, false)
 		})
 		if allocs != 0 {
 			t.Fatalf("cached ProjectSplitWordHighlights allocs = %v, want 0", allocs)

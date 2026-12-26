@@ -997,9 +997,8 @@ func TestInitiallyHiddenRouteWaitsForLayoutBeforeMountingDialog(t *testing.T) {
 	if _, ok := h.AccessByRole(ui.RoleDialog, "Photo"); ok {
 		t.Fatal("modal was exposed before the hidden owner became visible")
 	}
-	if h.FrameRequested() {
-		t.Fatal("initially hidden route requested animation frames")
-	}
+	h.SettleFrames(2)
+	testkit.AssertZeroIdleRepaints(t, h, 10)
 	hidden.Set(false)
 	h.Frame()
 	if _, ok := h.AccessByRole(ui.RoleDialog, "Photo"); !ok {

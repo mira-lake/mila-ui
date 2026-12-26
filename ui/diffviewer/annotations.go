@@ -151,7 +151,7 @@ func (p *fileNoteLayout) Place(w, h float32) {
 	// The native split is computed before its editors measure the gutter.
 	// If the minimum applies, let them share the width once more with the
 	// measured text inset during this same layout.
-	if d.SplitPercent > 0 && pane.OldW != min(d.SplitPercent, 100)/100*max(w-1, 0) &&
+	if d.SplitPercent > 0 && pane.OldW != min(d.SplitPercent, 100)/100*max(w-p.splitGap(), 0) &&
 		(p.relayoutW != w || p.relayoutOldW != pane.OldW) {
 		p.relayoutW, p.relayoutOldW = w, pane.OldW
 		p.input.Relayout()
