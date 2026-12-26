@@ -32,33 +32,37 @@ type Feedback struct {
 }
 
 // NoteRecord holds one retained annotation and its review presentation state.
-// Records are heap-allocated at stable addresses so native text inputs bound
-// to &record.Comment survive insertions, sorting, and removal of other notes.
+// Its address remains stable across insertions and removal of other notes.
 type NoteRecord struct {
 	Note
 	Preview  string
 	Expanded bool
 	runeLen  int
+	window   rangeWindow
 }
 
 // LocationRequest identifies one pending scroll-and-focus reveal target in
 // either the reader (Source=true) or review panel (Source=false).
 type LocationRequest struct {
-	ID     uint64
-	Source bool
-	Placed bool
+	ID         uint64
+	Source     bool
+	Placed     bool
+	generation uint64
 }
 
 // State retains one document's annotations, active selection, editing/location
 // targets, highlight click gesture state, and precomputed paragraph runs.
 // Its zero value binds on the first SyncDocument, successful Select, or Reset.
+// Use State on a single UI thread and do not copy it after first use.
 type State struct {
 	document            *Document
 	notes               []*NoteRecord
 	serial              uint64
+	byID                map[uint64]*NoteRecord
+	locationGen         uint64
 	hasSelection        bool
 	selection           Range
-	open, capture       bool
+	capture             bool
 	focusInput          bool
 	readerNoticeVisible bool
 	selected            uint64
@@ -70,7 +74,7 @@ type State struct {
 	clickX, clickY      float32
 	clickNotes          []uint64
 	clickReady          []uint64
-	windowScratch       []rangeWindow
+	crossingScratch     []int
 	activeScratch       []noteCoverage
 	endScratch          []int
 	coverScratch        []noteCoverage
@@ -82,13 +86,8 @@ type State struct {
 // transient selection, editing, location, diff-view, and click state while
 // preserving monotonic note IDs. Passing nil unbinds the document.
 func (s *State) Reset(d *Document) {
-	s.document = d
-	s.notes = nil
-	s.hasSelection, s.selection = false, Range{}
-	s.open, s.capture, s.focusInput = false, false, false
-	s.selected, s.editing, s.location = 0, 0, LocationRequest{}
-	s.diffView = ""
-	s.clickPending, s.clickNotes, s.clickReady = false, nil, nil
+	// The mounted reader owns notice visibility across document changes.
+	*s = State{document: d, serial: s.serial, readerNoticeVisible: s.readerNoticeVisible}
 	s.rebuild()
 }
 
@@ -115,9 +114,10 @@ func (s *State) SyncDocument(d *Document) bool {
 	return current
 }
 
-// UnmountReader clears reader-owned notice visibility and transient click state.
+// UnmountReader clears reader-owned notice visibility and transient gesture state.
 func (s *State) UnmountReader() {
 	s.readerNoticeVisible = false
+	s.capture = false
 	s.clickPending = false
 	s.clickNotes = nil
 	s.clickReady = nil
@@ -151,8 +151,9 @@ func (s *State) Notes() []Note {
 }
 
 // NoteRecords returns the live slice of stable-address note records in document order.
+// Borrow it read-only until the next mutation. Use State methods to edit records.
 func (s *State) NoteRecords() []*NoteRecord {
-	return s.notes
+	return s.notes[:len(s.notes):len(s.notes)]
 }
 
 // NoteByID returns a detached copy of the note with id, if still present.
@@ -191,14 +192,13 @@ func (s *State) Cancel() {
 func (s *State) replaceSelection(has bool, r Range) {
 	hadPrev, prev := s.hasSelection, s.selection
 	s.hasSelection, s.selection = has, r
-	s.open = has
 	s.focusInput = has
 	s.refreshSelection(hadPrev, prev)
 }
 
 // HasOpenSelection reports whether an uncollected selection input is open.
 func (s *State) HasOpenSelection() bool {
-	return s.hasSelection && s.open
+	return s.hasSelection
 }
 
 // ConsumeFocusInput returns true once when a newly opened selection requests
@@ -231,22 +231,22 @@ func (s *State) TakeCapture() bool {
 // Add collects a nonblank comment against the bound document in document order
 // without opening a selection input or changing existing IDs.
 func (s *State) Add(r Range, comment string) (Note, error) {
-	note, err := s.add(r, comment)
-	if err == nil {
-		s.rebuild()
-	}
-	return note, err
-}
-
-// add changes note data only after validation; the caller rebuilds the final
-// presentation after deciding whether to clear the selection input too.
-func (s *State) add(r Range, comment string) (Note, error) {
-	quote, err := s.document.Quote(r)
+	rec, err := s.add(r, comment)
 	if err != nil {
 		return Note{}, err
 	}
+	s.rebuildRange(rec.window)
+	return rec.Note, nil
+}
+
+// add validates and inserts a record before the caller updates the affected runs.
+func (s *State) add(r Range, comment string) (*NoteRecord, error) {
+	quote, err := s.document.Quote(r)
+	if err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(comment) == "" || !utf8.ValidString(comment) {
-		return Note{}, errors.New("annotation: comment must contain valid nonblank text")
+		return nil, errors.New("annotation: comment must contain valid nonblank text")
 	}
 	s.serial++
 	note := Note{
@@ -257,35 +257,43 @@ func (s *State) add(r Range, comment string) (Note, error) {
 		Quote:      quote,
 		Comment:    comment,
 	}
-	// Native inputs and deferred actions keep the note's address through
-	// insertions, sorting and removal of other notes. s.notes is maintained in
-	// document-range order, so inserting at the upper bound preserves stability
-	// without allocating a reflection swapper.
+	// Formatting-only replacements preserve paragraph identities and rune counts.
+	w, _ := s.document.bounds(r)
 	rec := &NoteRecord{
 		Note:    note,
+		window:  w,
 		Preview: strings.Join(strings.Fields(quote), " "),
 	}
+	for i := w.first; i <= w.last; i++ {
+		start, end := w.paragraph(i, s.document.paragraphs[i].runeCount)
+		rec.runeLen += end - start
+	}
+	if s.byID == nil {
+		s.byID = make(map[uint64]*NoteRecord)
+	}
+	s.byID[note.ID] = rec
 	insertAt := sort.Search(len(s.notes), func(i int) bool {
-		return s.noteRangeLess(rec, s.notes[i])
+		return noteRangeLess(rec, s.notes[i])
 	})
 	s.notes = append(s.notes, nil)
 	copy(s.notes[insertAt+1:], s.notes[insertAt:])
 	s.notes[insertAt] = rec
 	s.selected = note.ID
-	return note, nil
+	return rec, nil
 }
 
-func (s *State) noteRangeLess(a, b *NoteRecord) bool {
-	if sa, sb := s.document.index[a.Range.Start.Paragraph], s.document.index[b.Range.Start.Paragraph]; sa != sb {
-		return sa < sb
+func noteRangeLess(a, b *NoteRecord) bool {
+	x, y := a.window, b.window
+	if x.first != y.first {
+		return x.first < y.first
 	}
-	if a.Range.Start.Offset != b.Range.Start.Offset {
-		return a.Range.Start.Offset < b.Range.Start.Offset
+	if x.start != y.start {
+		return x.start < y.start
 	}
-	if ea, eb := s.document.index[a.Range.End.Paragraph], s.document.index[b.Range.End.Paragraph]; ea != eb {
-		return ea < eb
+	if x.last != y.last {
+		return x.last < y.last
 	}
-	return a.Range.End.Offset < b.Range.End.Offset
+	return x.end < y.end
 }
 
 // Collect adds draft against the current selection and closes the selection
@@ -294,13 +302,13 @@ func (s *State) Collect(draft string) (Note, error) {
 	if !s.hasSelection {
 		return Note{}, errors.New("annotation: select text first")
 	}
-	note, err := s.add(s.selection, draft)
-	if err == nil {
-		s.hasSelection, s.selection = false, Range{}
-		s.open, s.focusInput = false, false
-		s.rebuild()
+	rec, err := s.add(s.selection, draft)
+	if err != nil {
+		return Note{}, err
 	}
-	return note, err
+	s.hasSelection, s.selection, s.focusInput = false, Range{}, false
+	s.rebuildRange(rec.window)
+	return rec.Note, nil
 }
 
 // Update replaces one current comment, including with blank text while editing.
@@ -332,7 +340,8 @@ func (s *State) Remove(id uint64) bool {
 			if s.editing == id {
 				s.editing = 0
 			}
-			s.rebuild()
+			delete(s.byID, id)
+			s.rebuildRange(note.window)
 			return true
 		}
 	}
@@ -387,39 +396,36 @@ func (s *State) locate(id uint64, source bool) bool {
 		return false
 	}
 	s.selected = id
-	s.location = LocationRequest{ID: id, Source: source}
+	s.locationGen++
+	s.location = LocationRequest{ID: id, Source: source, generation: s.locationGen}
 	return true
 }
 
 // MatchesLocation reports whether the active location request targets (id, source).
 func (s *State) MatchesLocation(id uint64, source bool) bool {
-	return s.location.ID == id && s.location.Source == source
+	return id != 0 && s.location.ID == id && s.location.Source == source
 }
 
 // ConsumeLocationIfPlaced clears and consumes the pending location request when
 // it targets (id, source), has already been laid out visibly, and has positive bounds.
 func (s *State) ConsumeLocationIfPlaced(id uint64, source, hasVisibleBounds bool) bool {
-	if s.location.ID == id && s.location.Source == source && s.location.Placed && hasVisibleBounds {
+	if s.MatchesLocation(id, source) && s.location.Placed && hasVisibleBounds {
 		s.location = LocationRequest{}
 		return true
 	}
 	return false
 }
 
-// BeginLocationPlacement resets the Placed flag and returns the unplaced token
-// for DrawOver verification.
-//
-// A Hidden ancestor still builds the target, whose previous bounds can
-// be visible. Wait for the requested target's first visible layout.
+// BeginLocationPlacement snapshots the pending request without mutating it
+// during paint. A later placement must present this exact request generation.
 func (s *State) BeginLocationPlacement() LocationRequest {
-	s.location.Placed = false
 	return s.location
 }
 
 // MarkLocationPlaced marks the pending location request as visibly placed when
 // it still matches expected, returning true if the caller should invalidate.
 func (s *State) MarkLocationPlaced(expected LocationRequest) bool {
-	if s.location != expected {
+	if expected.ID == 0 || expected.Placed || expected != s.location {
 		return false
 	}
 	s.location.Placed = true
@@ -440,6 +446,7 @@ func (s *State) BeginClick(x, y float32) {
 }
 
 // ArmClick records the covering note IDs for a pointer-down inside an annotated run.
+// The IDs are borrowed read-only through release and TakeReadyClick.
 func (s *State) ArmClick(noteIDs []uint64) {
 	s.clickPending = true
 	s.clickNotes = noteIDs
@@ -472,29 +479,19 @@ func (s *State) PickNoteClick(ids []uint64) uint64 {
 	if len(ids) == 0 || len(s.notes) == 0 {
 		return 0
 	}
-	live := make(map[uint64]struct{}, len(s.notes))
-	for _, note := range s.notes {
-		live[note.ID] = struct{}{}
-	}
-	var first, next uint64
+	var first uint64
 	seenSelected := false
 	for _, id := range ids {
-		if _, ok := live[id]; !ok {
+		if s.note(id) == nil {
 			continue
 		}
 		if first == 0 {
 			first = id
 		}
-		if seenSelected && next == 0 {
-			next = id
-			break
+		if seenSelected {
+			return id
 		}
-		if id == s.selected {
-			seenSelected = true
-		}
-	}
-	if seenSelected && next != 0 {
-		return next
+		seenSelected = id == s.selected
 	}
 	return first
 }
@@ -546,7 +543,7 @@ func (s *State) SetDiffViewMode(mode string) bool {
 	if mode == "" {
 		mode = DiffViewDocument
 	}
-	if s.diffView == mode {
+	if s.DiffViewMode() == mode {
 		return false
 	}
 	s.diffView = mode
@@ -559,10 +556,5 @@ func (s *State) IsDiffView() bool {
 }
 
 func (s *State) note(id uint64) *NoteRecord {
-	for _, note := range s.notes {
-		if note.ID == id {
-			return note
-		}
-	}
-	return nil
+	return s.byID[id]
 }

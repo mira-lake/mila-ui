@@ -96,7 +96,8 @@ func (t *turnCard) row(key string) {
 			return false
 		}
 		t.state.revision.Get()
-		return t.state.FileExpanded(key)
+		t.snapshot.Get()
+		return t.disclosures()[key]
 	})
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), theme.Style(func(tok *theme.Tokens) s.Attr {
 		if index() <= 0 {
@@ -143,7 +144,7 @@ func (r *turnRow) bind(b ui.Element, fn func(FileChange)) {
 	owner := func() rowOwner { return rowOwner{*r.file.Peek(), r.revision(), r.snapshot.Peek().index[r.key]} }
 	bindAction(b, r.dis, owner, func() {
 		i, ok := r.snapshot.Peek().index[r.key]
-		if !ok || !r.vis.Peek().Expanded || i >= r.vis.Peek().VisibleCount || r.dis.isDisabled() || r.c.WindowHidden().Peek() {
+		if !ok || !r.vis.Peek().Expanded || i >= r.vis.Peek().VisibleCount || r.dis.isDisabled() || r.dis.avail.Peek().Hidden {
 			return
 		}
 		fn(*r.file.Peek())

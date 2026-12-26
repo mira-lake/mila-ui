@@ -770,3 +770,20 @@ func TestStatisticsDescriptionOnceAcrossPopup(t *testing.T) {
 		check()
 	}
 }
+
+func TestPartialStatsAccessibleDescription(t *testing.T) {
+	for _, v := range []diffviewer.StatsVariant{diffviewer.StatsNumbers, diffviewer.StatsBar, diffviewer.StatsCompact} {
+		tt := tester(t, func() {
+			diffviewer.DiffStats(diffviewer.DiffCounts{Status: diffviewer.StatsPartial, Added: 12, Deleted: 3}, diffviewer.DiffStatsOptions{Variant: v, Label: prop.Str("Changes")})
+		}, 440, 130)
+		tt.SetLocale("en")
+		role := ui.RoleButton
+		if v == diffviewer.StatsNumbers {
+			role = ui.RoleGroup
+		}
+		a, ok := tt.AccessByRole(role, "Changes")
+		if !ok || !strings.Contains(a.Description, "at least") {
+			t.Errorf("variant %v: %+v", v, a)
+		}
+	}
+}

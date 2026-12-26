@@ -434,3 +434,31 @@ func TestModeButtonKeyboardActivationPreservesShortcuts(t *testing.T) {
 		}
 	})
 }
+
+func TestToolbarRecoversWhenActionsShrink(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{Image: solidBitmap(800, 600)})
+	wide := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{Actions: func() {
+			button.Button("Copy", button.Options{}).Style(s.Width(70))
+			ui.Show(wide, func() { button.Button("Export", button.Options{}).Style(s.Width(260)) })
+		}})
+	}, testkit.WithSize(520, 500), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	check := func(wantStacked bool) {
+		t.Helper()
+		for range 5 {
+			h.Frame()
+		}
+		a, ok := h.AccessByRole(ui.RoleButton, "Copy")
+		closeBtn, found := h.AccessByRole(ui.RoleButton, "Close image viewer")
+		if !ok || !found || (a.Bounds.Y >= closeBtn.Bounds.Y+closeBtn.Bounds.H) != wantStacked {
+			t.Fatalf("Copy=%v Close=%v want stacked=%v", a.Bounds, closeBtn.Bounds, wantStacked)
+		}
+	}
+	check(true)
+	wide.Set(false)
+	check(false)
+	testkit.AssertZeroIdleRepaints(t, h, 10)
+}

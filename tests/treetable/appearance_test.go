@@ -46,21 +46,22 @@ func TestTreeTableCurrentRowAppearance(t *testing.T) {
 			const x = 220
 			got := img.RGBAAt(x, int(row.Y+row.H/2))
 			assertTreeSelectionPixel(t, "current row fill", got, want)
-			edge := want
 			if options.Mode == theme.AppearanceBlack {
-				black := s.RGB(0, 0, 0)
-				if want == black || theme.ContrastRatio(tok.Selection.Border, want) < 3 || theme.ContrastRatio(tok.Selection.Text, want) < 4.5 {
-					t.Fatalf("OLED selection fill=%v, border=%v, text=%v", got, tok.Selection.Border, tok.Selection.Text)
+				if want == tok.Surface.Canvas || theme.ContrastRatio(tok.Selection.Mark, want) < theme.ContrastNonText ||
+					theme.ContrastRatio(tok.Selection.Text, want) < theme.ContrastNormalText {
+					t.Fatalf("OLED selection fill=%v, mark=%v, text=%v", got, tok.Selection.Mark, tok.Selection.Text)
 				}
-				edge = tok.Selection.Border
 			}
 			current, ok := h.AccessByRole(ui.RoleRow, "API")
 			if !ok {
 				t.Fatal("missing native current tree row")
 			}
 			b := current.Bounds
-			assertTreeSelectionPixel(t, "top edge", img.RGBAAt(x, int(b.Y)), edge)
-			assertTreeSelectionPixel(t, "bottom edge", img.RGBAAt(x, int(b.Y+b.H)-1), edge)
+			midY := int(b.Y + b.H/2)
+			assertTreeSelectionPixel(t, "leading mark", img.RGBAAt(int(b.X)+1, midY), tok.Selection.Mark)
+			assertTreeSelectionPixel(t, "trailing edge", img.RGBAAt(int(b.X+b.W)-2, midY), want)
+			assertTreeSelectionPixel(t, "top edge", img.RGBAAt(x, int(b.Y)), want)
+			assertTreeSelectionPixel(t, "bottom edge", img.RGBAAt(x, int(b.Y+b.H)-1), want)
 		})
 	}
 }

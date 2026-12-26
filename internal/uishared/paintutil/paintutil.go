@@ -64,6 +64,20 @@ func InsideStrokeStyle(width float32, color s.Color) s.Attr {
 	return theme.InsideStrokeStyle(width, color)
 }
 
+// LeadingSelectionMarkStyle returns an inset leading-edge bar style attribute
+// matching the horizontal selection indicator (left in LTR, right in RTL).
+// Zero-alpha colors or invalid widths clear the shadow.
+func LeadingSelectionMarkStyle(width float32, color s.Color, rtl bool) s.Attr {
+	if !(width > 0 && width <= math.MaxFloat32) || color.A == 0 {
+		return s.Shadow(s.BoxShadow{})
+	}
+	x := width
+	if rtl {
+		x = -width
+	}
+	return s.Shadow(s.BoxShadow{X: x, Color: color, Inset: true})
+}
+
 // StrokeArc strokes a circular arc from startAngle to endAngle (in radians,
 // clockwise in screen coordinates) centered at (cx, cy) with the given radius
 // and stroke width. Degenerate, transparent, non-finite, or non-positive spans

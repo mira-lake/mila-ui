@@ -112,7 +112,7 @@ func (v *viewer) live() bool {
 	if v.o.Editable != nil {
 		editable = ui.Untrack(v.o.Editable)
 	}
-	return mounted[v.d] == v && !v.dis.now() && !v.c.WindowHidden().Peek() &&
+	return mounted[v.d] == v && !v.dis.now() && !v.avail.Peek().Hidden &&
 		cfg.revision == rev &&
 		cfg.old == v.d.Old && cfg.new == v.d.New &&
 		cfg.layout == layout && cfg.editable == editable
