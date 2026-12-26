@@ -493,3 +493,55 @@ func TestRecorderKeepFocusChecksAncestorOnRelease(t *testing.T) {
 		t.Fatalf("clear failed after enabling: %v", value.Peek())
 	}
 }
+
+func TestCaptureSettlesBeforePostedChanges(t *testing.T) {
+	for _, action := range []string{"blur", "bindings", "index", "restart", "rebind", "cancel"} {
+		t.Run(action, func(t *testing.T) {
+			initial := shortcut.NewChord(ui.Ctrl, ui.KeyB)
+			candidate := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+			value := ui.NewSignal(initial)
+			id := ui.NewSignal("edit")
+			bindings := ui.NewSignalFunc([]shortcut.Binding(nil), slices.Equal)
+			var state shortcut.RecorderState
+			var c *ui.Context
+			var other ui.Element
+			h := testkit.New(t, func() {
+				c = ui.Current()
+				o := shortcut.RecorderOptions{BindingID: id.Get, Bindings: bindings.Get}
+				if action == "index" {
+					o.BindingIndex = func() *shortcut.BindingIndex { return shortcut.IndexBindings(bindings.Get(), nil) }
+				}
+				shortcut.Recorder(value, &state, o)
+				other = ui.ButtonBase().Label("Other").Style(s.Size(80, 30))
+			}, testkit.WithReduceMotion(true))
+			state.Start()
+			h.Frame()
+			c.Post(func() {
+				if state.Recording() {
+					t.Error("still listening after accepting a chord")
+				}
+				switch action {
+				case "blur":
+					other.Focus()
+				case "bindings", "index":
+					bindings.Set([]shortcut.Binding{{ID: "other", Chord: candidate}})
+				case "restart":
+					state.Start()
+				case "rebind":
+					id.Set("save")
+				case "cancel":
+					state.Cancel()
+				}
+			})
+			h.Key(candidate.Modifiers, candidate.Key)
+			want := initial
+			if action == "blur" {
+				want = candidate
+			}
+			pending := action == "bindings" || action == "index"
+			if value.Peek() != want || state.HasConflict() != pending || state.Recording() != (action == "restart") {
+				t.Fatalf("value=%v conflict=%v recording=%v", value.Peek(), state.HasConflict(), state.Recording())
+			}
+		})
+	}
+}

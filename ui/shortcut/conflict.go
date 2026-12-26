@@ -152,6 +152,7 @@ type bannerRegistration struct {
 // the active conflict generation held in RecorderState.core.
 type pendingConflictUI struct {
 	gen                   uint64
+	confirmingGen         uint64
 	value                 *ui.Signal[Chord]
 	lookup                conflictLookup
 	platform              Platform
@@ -235,20 +236,38 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 		st.commit(candidate, ChangeRecorded, nil, false)
 		return
 	}
-	rev := state.ensureRev().Peek()
+	rev, identity := state.ensureRev().Peek(), st.identityGen
 	conflict, hasConflict := lookup.resolve(candidate, false)
-	// Let host writes (including Disabled bindings) settle before completing
-	// this capture. Cancellation or a new recording invalidates the revision.
+	if !st.alive || st.mountedState != state || state.ensureRev().Peek() != rev || !state.core.CanCompleteCapture() {
+		return
+	}
+	// End capture in the key handler. Cancel also drains the remaining
+	// presses so they cannot replace the first accepted chord.
+	state.Cancel()
+	if !st.identityMatchesLive() || previous != boundChord(valSig) {
+		return
+	}
+	settleRev := rev + 1
+	st.settlingRev = settleRev
+	valid := func() bool {
+		return st.alive && st.mountedState == state && state.ensureRev().Peek() == settleRev &&
+			st.identityGen == identity && st.identityMatchesLive() && st.isInteractive() && previous == boundChord(valSig)
+	}
+	// Wait for disabled bindings and earlier host posts. Read local
+	// snapshots again without invoking a custom conflict callback twice.
 	st.c.Post(func() {
-		if state.ensureRev().Peek() != rev {
+		if st.settlingRev != settleRev {
 			return
 		}
-		if !st.alive || st.mountedState != state || !state.core.CanCompleteCapture() {
+		st.settlingRev = 0
+		if !valid() {
 			return
 		}
-		if !st.identityMatchesLive() || !st.isInteractive() || previous != boundChord(valSig) {
-			state.Cancel()
-			return
+		if lookup.conflictFunc == nil {
+			conflict, hasConflict = lookup.resolve(candidate, false)
+			if !valid() {
+				return
+			}
 		}
 		if !hasConflict || previous == candidate {
 			st.commit(candidate, ChangeRecorded, nil, false)
@@ -357,6 +376,10 @@ func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts R
 		return
 	}
 	pui := s.pendingUI
+	if pui.confirmingGen == gen {
+		return
+	}
+	pui.confirmingGen = gen
 	current, hasCurrent := pui.lookup.resolve(fromCoreChord(pending.Candidate), false)
 	// A host lookup can change a Disabled binding. Let the event's
 	// reactive writes settle before rechecking the live owner and banner.

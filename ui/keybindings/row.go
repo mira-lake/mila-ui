@@ -28,14 +28,14 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 
 	initEntry := entryMemo.Peek()
 	rec := st.rowRecorder(initEntry.slotKey)
-	scopeSig := ui.NewSignal(scopePickerID(initEntry.item.Scope))
+	scopeSig := ui.NewSignal(env.meta.Peek().selectedScope(initEntry.item.Scope))
 
 	// Each published row is authoritative, including unchanged fields when
 	// the host rejected or normalized an optimistic edit.
 	readers.WatchChange(func() any { return entryMemo.Get() }, func() {
 		it := entryMemo.Peek().item
 		rec.chordSig.Set(it.Chord)
-		scopeSig.Set(scopePickerID(it.Scope))
+		scopeSig.Set(env.meta.Peek().selectedScope(it.Scope))
 	})
 
 	chordReadOnlyMemo := ui.NewMemo(func() bool {
@@ -88,7 +88,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 	handleScopeChange := func(nextScope string) {
 		curItem := entryMemo.Peek().item
 		if env.disabledNow() || scopeDisabledMemo.Peek() {
-			scopeSig.Set(scopePickerID(curItem.Scope))
+			scopeSig.Set(env.meta.Peek().selectedScope(curItem.Scope))
 			return
 		}
 		if nextScope == curItem.Scope {
@@ -99,7 +99,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			other := items[i]
 			return other.ID, other.Scope, toCoreChord(other.Chord)
 		}); idx >= 0 {
-			scopeSig.Set(scopePickerID(curItem.Scope))
+			scopeSig.Set(env.meta.Peek().selectedScope(curItem.Scope))
 			if env.o.OnConflict != nil {
 				env.o.OnConflict(curItem.ID, items[idx])
 			}
@@ -192,8 +192,9 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			return len(whenChoices()) > 0
 		}, func() {
 			sel := picker.Select(scopeSig, whenChoices, picker.SelectOptions{
-				Variant: picker.SelectMinimal,
-				Label:   func() string { return entryMemo.Get().item.Title + " " + kbTextIn(c, "WhenLabel") },
+				Variant:       picker.SelectMinimal,
+				MissingLabels: missingScopeLabels(scopeSig),
+				Label:         func() string { return entryMemo.Get().item.Title + " " + kbTextIn(c, "WhenLabel") },
 				OnChange: func() {
 					handleScopeChange(pickerScope(scopeSig.Peek()))
 				},
@@ -315,7 +316,11 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 				if env.isNarrow.Get() {
 					return s.Of(s.ColumnStart(1), s.RowStart(2))
 				}
-				return s.Basis(0)
+				if len(whenChoices()) > 0 {
+					// Keep space for both the text trigger and its disclosure.
+					return s.Of(s.Basis(s.Auto), s.MinWidth(100))
+				}
+				return s.Basis(s.Auto)
 			})).Children(renderWhenSelect)
 			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Justify(s.End), s.ColumnStart(2), s.RowStart(1), s.Gap(4)).Children(func() {
 				ui.Show(func() bool {

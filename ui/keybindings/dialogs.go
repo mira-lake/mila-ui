@@ -66,9 +66,11 @@ func renderAddDialog(env *panelEnv, st *State) {
 		ui.Watch(effectiveGroupMemo.Get, func(next, _ string) {
 			groupPickerSig.Set(next)
 		})
-		scopePickerSig := ui.NewSignal(scopePickerID(effectiveScopeMemo.Peek()))
-		ui.Watch(effectiveScopeMemo.Get, func(next, _ string) {
-			scopePickerSig.Set(scopePickerID(next))
+		scopePickerSig := ui.NewSignal("")
+		ui.Watch(func() string {
+			return env.meta.Get().selectedScope(effectiveScopeMemo.Get())
+		}, func(next, _ string) {
+			scopePickerSig.Set(next)
 		})
 
 		readers.WatchBool(func() bool { return st.AddRecorder.HasConflict() }, func(has, _ bool) {
@@ -141,14 +143,15 @@ func renderAddDialog(env *panelEnv, st *State) {
 			}, func() {
 				renderDialogField(env.tokens, kbText(c, "WhenLabel"), func() {
 					picker.Select(scopePickerSig, whenChoices, picker.SelectOptions{
-						Label: kbText(c, "WhenLabel"),
+						Label:         kbText(c, "WhenLabel"),
+						MissingLabels: missingScopeLabels(scopePickerSig),
 						OnChange: func() {
 							if env.disabledNow() {
-								scopePickerSig.Set(scopePickerID(effectiveScopeMemo.Peek()))
+								scopePickerSig.Set(env.meta.Peek().selectedScope(effectiveScopeMemo.Peek()))
 								return
 							}
 							if !st.changeAddScopeIn(c, *env.data.Peek(), env.o, pickerScope(scopePickerSig.Peek())) {
-								scopePickerSig.Set(scopePickerID(effectiveScopeMemo.Peek()))
+								scopePickerSig.Set(env.meta.Peek().selectedScope(effectiveScopeMemo.Peek()))
 							}
 						},
 					}).Disabled(env.effDisabled.Get).Style(s.Width(s.Fill), s.MinWidth(0))
@@ -158,7 +161,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 			renderDialogField(env.tokens, kbText(c, "FieldShortcut"), func() {
 				// Stage recorded chords in a dialog-local signal so zero-frame anchor
 				// disable can never mutate the public AddChordSignal before authorization succeeds.
-				var displayed []keybindingscore.ConflictIdentity
+				var displayed []shortcut.Conflict
 				var banner *shortcut.Conflict
 				addChordDraft := ui.NewSignal(st.AddChordSignal().Peek())
 				readers.WatchUint64(func() uint64 {
@@ -178,9 +181,8 @@ func renderAddDialog(env *panelEnv, st *State) {
 						Clearable:         true,
 						HideActionButtons: true,
 						ConflictFunc: func(ch shortcut.Chord, _, scope string) *shortcut.Conflict {
-							conflicts := FindConflicts(env.data.Get().Items, "", scope, ch, env.o.ScopesOverlap)
-							displayed = conflictIdentities(conflicts)
-							banner = addConflictBanner(conflicts)
+							displayed = env.meta.Get().bindingIndex.Conflicts(ch, "", scope)
+							banner = addConflictBanner(displayed)
 							return banner
 						},
 						ActiveConflicts: func() []shortcut.Conflict {
@@ -197,7 +199,11 @@ func renderAddDialog(env *panelEnv, st *State) {
 							st.SetAddChord(detail.Current)
 							st.clearAddConfirmation()
 							if detail.Reason == shortcut.ChangeUseAnyway && banner != nil && detail.Conflict != nil && *detail.Conflict == *banner {
-								st.addConfirmation.Record(detail.Scope, toCoreChord(detail.Current), displayed)
+								ids := make([]keybindingscore.ConflictIdentity, len(displayed))
+								for i, conflict := range displayed {
+									ids[i] = keybindingscore.ConflictIdentity{ID: conflict.ID, Scope: conflict.Scope}
+								}
+								st.addConfirmation.Record(detail.Scope, toCoreChord(detail.Current), ids)
 							}
 							st.SetAddError("")
 						},
@@ -364,7 +370,7 @@ func renderJSONDialog(env *panelEnv, st *State) {
 
 // Include every affected binding in the displayed conflict. The recorder
 // compares the identity again on release, including changes to hidden IDs.
-func addConflictBanner(items []Item) *shortcut.Conflict {
+func addConflictBanner(items []shortcut.Conflict) *shortcut.Conflict {
 	if len(items) == 0 {
 		return nil
 	}
@@ -375,7 +381,7 @@ func addConflictBanner(items []Item) *shortcut.Conflict {
 		if strings.HasPrefix(id, "[") {
 			id = "[" + id
 		}
-		label := it.Title
+		label := it.Label
 		if strings.TrimSpace(label) == "" {
 			label = it.ID
 		}
@@ -387,8 +393,8 @@ func addConflictBanner(items []Item) *shortcut.Conflict {
 	for i, it := range items {
 		id.WriteString(strconv.Quote(it.ID))
 		id.WriteString(strconv.Quote(it.Scope))
-		id.WriteString(strconv.Quote(it.Title))
-		labels[i] = shortcutcore.Conflict{ID: it.ID, Scope: it.Scope, Label: it.Title}
+		id.WriteString(strconv.Quote(it.Label))
+		labels[i] = shortcutcore.Conflict{ID: it.ID, Scope: it.Scope, Label: it.Label}
 	}
 	id.WriteByte(']')
 	return &shortcut.Conflict{ID: id.String(), Label: strconv.Itoa(len(items)) + " · " + shortcutcore.JoinConflictLabels(labels)}

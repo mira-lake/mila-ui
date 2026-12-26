@@ -262,3 +262,98 @@ func BenchmarkChordSearchMiss(b *testing.B) {
 		}
 	}
 }
+
+func TestUnlistedScopes(t *testing.T) {
+	h := newTestHost()
+	h.items[0].Scope = ""
+	h.items[1].Scope = ":custom"
+	h.sync()
+	tt := panelHarness(t, h)
+	check := func(label, want string) {
+		t.Helper()
+		tt.SettleFrames(2)
+		if got := tt.MustAccessByRole(ui.RolePopUpButton, label).Value; got != want {
+			t.Errorf("%s value = %q, want %q", label, got, want)
+		}
+	}
+	check("Command Palette When", "")
+	check("Toggle Diff When", ":custom")
+	h.state.OpenAddDialog("nav", "unlisted")
+	check("When", "unlisted")
+	h.state.SetAddScope("")
+	check("When", "")
+	h.scopes = append(h.scopes, keybindings.ScopeOption{Label: "Global"})
+	h.sync()
+	check("When", "Global")
+}
+
+func TestLongTitleKeepsScopeInteractive(t *testing.T) {
+	h := newTestHost()
+	h.items[0].Title = strings.Repeat("Command ", 9) + "Palette"
+	h.items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
+	h.sync()
+	tt := panelHarness(t, h)
+	tt.Resize(612, 800) // 580 inside the host padding.
+	tt.SettleFrames(3)
+	label := h.items[0].Title + " When"
+	bounds := tt.MustAccessByRole(ui.RolePopUpButton, label).Bounds
+	reset := tt.MustAccessByRole(ui.RoleButton, "Reset shortcut").Bounds
+	if bounds.W < 40 || bounds.X+bounds.W > reset.X {
+		t.Fatalf("scope=%v reset=%v", bounds, reset)
+	}
+	tt.ClickAt(bounds.Center())
+	clickControl(t, tt, ui.RoleListItem, "diffFocus")
+	if h.items[0].Scope != "diffFocus" {
+		t.Fatal("scope did not change")
+	}
+}
+
+func TestPanelCleanupReleasesRecorders(t *testing.T) {
+	h := newTestHost()
+	show := ui.NewSignal(true)
+	tt := testkit.New(t, func() {
+		ui.Show(show, func() {
+			keybindings.Panel(&h.state, h.dataSig, h.options())
+			ui.OnCleanup(h.state.Reset)
+		})
+	}, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+	before := h.state.Recorder(h.items[0].ID)
+	show.Set(false)
+	tt.Frame()
+	if h.state.Recorder(h.items[0].ID) == before {
+		t.Fatal("retired recorder retained after cleanup")
+	}
+}
+
+func BenchmarkAddCapture(b *testing.B) {
+	for _, n := range []int{1, 30000} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			h := newTestHost()
+			it := h.items[0]
+			h.items = make([]keybindings.Item, n)
+			for i := range h.items {
+				it.ID = strconv.Itoa(i)
+				h.items[i] = it
+			}
+			h.sync()
+			h.state.SetQuery("unmatched")
+			tt := testkit.New(b, h.view(), testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+			h.state.OpenAddDialog("nav", "Always")
+			tt.SettleFrames(3)
+			k := ui.KeyL
+			for b.Loop() {
+				h.state.AddRecorder.Start()
+				tt.Frame()
+				tt.Key(ui.Cmd, k)
+				if h.state.AddChord().Key != k {
+					b.Fatal("candidate not recorded")
+				}
+				if k == ui.KeyL {
+					k = ui.KeyU
+				} else {
+					k = ui.KeyL
+				}
+			}
+		})
+	}
+}

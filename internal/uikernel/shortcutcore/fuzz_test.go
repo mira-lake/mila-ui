@@ -559,7 +559,7 @@ func oracleDarwinEditChord(cmd string, env HostEnv) (Chord, bool) {
 }
 
 func FuzzCaptureEventFiltering(f *testing.F) {
-	f.Add([]byte{6, 6, 8, 0, 6, 7, 8, 0, 6, 8, 8, 0}, uint8(5))
+	f.Add([]byte{6, 6, 8, 2, 6, 7, 8, 2, 6, 8, 8, 2}, uint8(5))
 	f.Add([]byte{0, 1, 2, 3, 3, 2, 8, 0, 1, 0, 3, 16, 2, 33, 8, 1, 8, 0}, uint8(0))
 	f.Add([]byte{4, 1, 6, 0, 3, 16, 8, 0, 2, 2, 9, 1, 9, 2}, uint8(5))
 	f.Add([]byte{10, 0, 3, 16, 10, 2, 3, 16, 8, 0, 0, 1, 3, 16, 3, 1, 8, 0}, uint8(3))

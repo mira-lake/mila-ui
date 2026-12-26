@@ -288,6 +288,7 @@ type State struct {
 	jsonCloseEl     ui.Element
 	boundCtx        weak.Pointer[ui.Context]
 	mountGen        uint64
+	releaseOnDetach bool
 	addConfirmation keybindingscore.AddConfirmation
 	grouped         keybindingscore.GroupIndex
 }
@@ -701,15 +702,23 @@ func (s *State) Reset() {
 		s.SetAddError("")
 	}
 	if s.boundCtx.Value() != nil {
+		// The caller's cleanup can run before the panel's own cleanup.
+		// Keep mounted recorders connected until this mount retires.
+		s.releaseOnDetach = true
 		return
 	}
+	s.releaseRecorders()
+	s.searchEl = ui.Element{}
+	s.jsonCloseEl = ui.Element{}
+}
+
+func (s *State) releaseRecorders() {
+	s.releaseOnDetach = false
 	s.AddRecorder.Reset()
 	for _, rec := range s.recorders {
 		rec.state.Reset()
 	}
 	s.recorders = nil
-	s.searchEl = ui.Element{}
-	s.jsonCloseEl = ui.Element{}
 }
 
 // OpenAddDialog resets the custom keybinding draft and opens the Add keybinding dialog.

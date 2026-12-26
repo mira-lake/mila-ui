@@ -241,6 +241,7 @@ type recorderController struct {
 
 	trigger     ui.Element
 	identityGen uint64
+	settlingRev uint64
 
 	winHidden   ui.Reader[bool]
 	winActive   ui.Reader[bool]

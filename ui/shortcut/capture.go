@@ -104,6 +104,12 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 		return true
 	}
 
+	// A trailing deletion in the same batch must not clear the old value
+	// while a captured chord is waiting for its host checks.
+	if st.settlingRev != 0 && st.settlingRev == state.ensureRev().Peek() {
+		return false
+	}
+
 	// Never interfere with text inputs or swallow printable characters when idle.
 	if st.c.FocusTakesText() {
 		return false

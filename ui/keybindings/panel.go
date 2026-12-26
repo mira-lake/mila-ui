@@ -32,6 +32,7 @@ type dataMeta struct {
 	rows          map[string]*rowEntry
 	rowKeys       []string
 	whenChoices   []picker.SelectOption
+	hasEmptyScope bool
 	groupChoices  []picker.SelectOption
 	bindingIndex  *shortcut.BindingIndex
 	modifiedCount int
@@ -161,11 +162,13 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 				Chord: it.Chord,
 			}
 		}
+		whenChoices, hasEmptyScope := buildScopeOptions(d.Scopes)
 		return &dataMeta{
 			data:     *d,
 			slotKeys: slotKeys,
 			rows:     rows, rowKeys: keys,
-			whenChoices:   buildScopeOptions(d.Scopes),
+			whenChoices:   whenChoices,
+			hasEmptyScope: hasEmptyScope,
 			groupChoices:  buildGroupOptions(d.Groups),
 			bindingIndex:  shortcut.IndexBindings(bindings, o.ScopesOverlap),
 			modifiedCount: ModifiedCount(d.Items),
@@ -211,12 +214,16 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 	gen := st.mountGen
 	myCtx := weak.Make(c)
 	st.boundCtx = myCtx
+	st.releaseOnDetach = false
 	ui.OnCleanup(func() {
 		env.root = ui.Element{}
 		env.disSentinel = ui.Element{}
 		if st.mountGen == gen {
 			if st.boundCtx == myCtx {
 				st.boundCtx = weak.Pointer[ui.Context]{}
+			}
+			if st.releaseOnDetach {
+				st.releaseRecorders()
 			}
 			st.searchEl = ui.Element{}
 			st.jsonCloseEl = ui.Element{}
@@ -322,16 +329,39 @@ func rowKeyFor(item Item, idx int, invalid bool) string {
 	return "id:" + item.ID
 }
 
-// Picker IDs must be nonempty even for the global empty expression.
-func scopePickerID(scope string) string { return ":" + scope }
-func pickerScope(id string) string      { return strings.TrimPrefix(id, ":") }
-
-func buildScopeOptions(scopes []ScopeOption) []picker.SelectOption {
-	if len(scopes) == 0 {
-		return nil
+// An offered empty expression needs a nonempty ID. Escape only the
+// reserved prefix so ordinary out-of-catalog values display as supplied.
+func scopePickerID(scope string) string {
+	if scope == "" || strings.HasPrefix(scope, ":") {
+		return ":" + scope
 	}
+	return scope
+}
+
+func (m *dataMeta) selectedScope(scope string) string {
+	if scope == "" && !m.hasEmptyScope {
+		return ""
+	}
+	return scopePickerID(scope)
+}
+
+func pickerScope(id string) string { return strings.TrimPrefix(id, ":") }
+
+func missingScopeLabels(selected *ui.Signal[string]) func() map[string]string {
+	return func() map[string]string {
+		id := selected.Get()
+		if !strings.HasPrefix(id, "::") {
+			return nil
+		}
+		return map[string]string{id: pickerScope(id)}
+	}
+}
+
+func buildScopeOptions(scopes []ScopeOption) ([]picker.SelectOption, bool) {
 	out := make([]picker.SelectOption, len(scopes))
+	hasEmpty := false
 	for i, sc := range scopes {
+		hasEmpty = hasEmpty || sc.ID == ""
 		label := sc.Label
 		if label == "" {
 			label = sc.ID
@@ -345,7 +375,7 @@ func buildScopeOptions(scopes []ScopeOption) []picker.SelectOption {
 			Description: sc.Description,
 		}
 	}
-	return out
+	return out, hasEmpty
 }
 
 func buildGroupOptions(groups []Group) []picker.SelectOption {
