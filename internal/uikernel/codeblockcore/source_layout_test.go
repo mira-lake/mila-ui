@@ -7,26 +7,29 @@ import (
 )
 
 func TestSourceClassifyPrefixScanAndOffsets(t *testing.T) {
-	if got := ClassifySourceUpdate(true, "a", "a", 0); got != SourceUnchanged {
-		t.Fatalf("ClassifySourceUpdate unchanged = %v", got)
+	if kind, pref := ClassifySourceTransition(true, "a", "a", true); kind != SourceUnchanged || pref != 0 {
+		t.Fatalf("ClassifySourceTransition unchanged = (%v, %d)", kind, pref)
 	}
-	if got := ClassifySourceUpdate(false, "", "a", 0); got != SourceInitial {
-		t.Fatalf("ClassifySourceUpdate initial = %v", got)
+	if kind, pref := ClassifySourceTransition(false, "", "a", true); kind != SourceInitial || pref != 0 {
+		t.Fatalf("ClassifySourceTransition initial = (%v, %d)", kind, pref)
 	}
-	if got := ClassifySourceUpdate(true, "a", "ab", 0); got != SourceAppended {
-		t.Fatalf("ClassifySourceUpdate appended = %v", got)
+	if kind, pref := ClassifySourceTransition(true, "a", "ab", true); kind != SourceAppended || pref != 0 {
+		t.Fatalf("ClassifySourceTransition appended = (%v, %d)", kind, pref)
 	}
-	if got := ClassifySourceUpdate(true, "b", "a\nb", 2); got != SourcePrefixed {
-		t.Fatalf("ClassifySourceUpdate prefixed = %v", got)
+	if kind, pref := ClassifySourceTransition(true, "b", "a\nb", true); kind != SourcePrefixed || pref != 2 {
+		t.Fatalf("ClassifySourceTransition prefixed = (%v, %d)", kind, pref)
 	}
-	if got := ClassifySourceUpdate(true, "a", "x", 0); got != SourceUnrelated {
-		t.Fatalf("ClassifySourceUpdate unrelated = %v", got)
+	if kind, pref := ClassifySourceTransition(true, "b", "a\nb", false); kind != SourceUnrelated || pref != 0 {
+		t.Fatalf("ClassifySourceTransition prefix-disabled = (%v, %d)", kind, pref)
 	}
-	if got := ClassifySourceUpdate(true, "", "x", 0); got != SourceUnrelated {
-		t.Fatalf("ClassifySourceUpdate empty-prev = %v", got)
+	if kind, pref := ClassifySourceTransition(true, "a", "x", true); kind != SourceUnrelated || pref != 0 {
+		t.Fatalf("ClassifySourceTransition unrelated = (%v, %d)", kind, pref)
+	}
+	if kind, pref := ClassifySourceTransition(true, "", "x", true); kind != SourceUnrelated || pref != 0 {
+		t.Fatalf("ClassifySourceTransition empty-prev = (%v, %d)", kind, pref)
 	}
 
-	// RestoredPrefix edge cases.
+	// Prefix detection edge cases.
 	for _, tc := range []struct {
 		prev, next, want string
 	}{
@@ -43,8 +46,13 @@ func TestSourceClassifyPrefixScanAndOffsets(t *testing.T) {
 		{"line\n", "head\nline\nxline\n", ""},  // repeated substring with only one line-aligned occurrence (first)
 		{"missing", "head\nother\n", ""},       // absent
 	} {
-		if got := RestoredPrefix(tc.prev, tc.next); got != tc.want {
-			t.Errorf("RestoredPrefix(%q, %q) = %q, want %q", tc.prev, tc.next, got, tc.want)
+		kind, prefBytes := ClassifySourceTransition(true, tc.prev, tc.next, true)
+		got := ""
+		if kind == SourcePrefixed {
+			got = tc.next[:prefBytes]
+		}
+		if got != tc.want {
+			t.Errorf("ClassifySourceTransition(%q, %q) prefix = %q (kind=%v), want %q", tc.prev, tc.next, got, kind, tc.want)
 		}
 	}
 
@@ -257,4 +265,63 @@ func TestLayoutScrollAndHeaderHelpers(t *testing.T) {
 	if CompactToolLabel("Wrap", true, "Result") != "Wrap · Result" || CompactToolLabel("Wrap", false, "Result") != "Wrap" || CompactToolLabel("Wrap", true, "") != "Wrap" {
 		t.Fatal("CompactToolLabel mismatch")
 	}
+}
+
+func TestRestoredPrefixRejectsOverlappingDuplicates(t *testing.T) {
+	cases := []struct {
+		name string
+		prev string
+		next string
+		want string
+	}{
+		{"lf-overlap", "a\na\n", "h\na\na\na\n", ""},
+		{"crlf-overlap", "a\r\na\r\n", "h\r\na\r\na\r\na\r\n", ""},
+		{"non-aligned-overlap", "ab\nab", "h\nab\nab\nab", ""},
+		{"unique-lf", "a\nb\n", "h\na\nb\n", "h\n"},
+		{"unique-crlf", "a\r\nb\r\n", "h\r\na\r\nb\r\n", "h\r\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			kind, prefBytes := ClassifySourceTransition(true, tc.prev, tc.next, true)
+			got := ""
+			if kind == SourcePrefixed {
+				got = tc.next[:prefBytes]
+			}
+			if got != tc.want {
+				t.Fatalf("ClassifySourceTransition(%q, %q) prefix = %q (kind=%v), want %q", tc.prev, tc.next, got, kind, tc.want)
+			}
+		})
+	}
+}
+
+func TestDockedFindFitsOverflowReturnsFalse(t *testing.T) {
+	if DockedFindFits(100, 0, math.MaxFloat32, 2, 80, false) {
+		t.Fatal("DockedFindFits returned true when finite fontSize*lineHeight overflowed float32")
+	}
+	if DockedFindFits(100, 0, math.MaxFloat32, math.MaxFloat32, 80, false) {
+		t.Fatal("DockedFindFits returned true when both fontSize and lineHeight were MaxFloat32")
+	}
+	// Preserve fallback behavior when font size or line height is zero or non-finite.
+	if !DockedFindFits(100, 0, 0, 1.5, 80, false) || DockedFindFits(80, 0, 0, 1.5, 80, false) {
+		t.Fatal("DockedFindFits zero-font fallback mismatch")
+	}
+}
+
+var benchSourceSink SourceUpdateKind
+
+func BenchmarkClassifySourceAppendDistinctBacking(b *testing.B) {
+	prev := strings.Repeat("0123456789abcdef", 1<<18) // 4 MiB
+	nextBytes := make([]byte, len(prev)+1)
+	copy(nextBytes, prev)
+	nextBytes[len(prev)] = '!'
+	next := string(nextBytes)
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sink SourceUpdateKind
+	for b.Loop() {
+		kind, _ := ClassifySourceTransition(true, prev, next, true)
+		sink = kind
+	}
+	benchSourceSink = sink
 }

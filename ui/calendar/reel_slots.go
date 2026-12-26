@@ -20,7 +20,8 @@ func reelEntry(c *ui.Context, p calendarcore.ReelDomain, sp calendarcore.ReelCol
 	case calendarcore.ReelColCalendarDay:
 		return p.CalendarDayEntry(draft, idx)
 	case calendarcore.ReelColYear:
-		return strconv.Itoa(p.MinDay.Year() + idx), false
+		yr := p.MinDay.Year() + idx
+		return m.yearText(yr), false
 	case calendarcore.ReelColHour:
 		return p.HourText(idx), false
 	case calendarcore.ReelColMinute:
@@ -32,6 +33,23 @@ func reelEntry(c *ui.Context, p calendarcore.ReelDomain, sp calendarcore.ReelCol
 		return m.pmText, false
 	}
 	return "", false
+}
+
+type reelYearLabel struct {
+	year  int
+	valid bool
+	text  string
+}
+
+func (m *reelMetricsCache) yearText(year int) string {
+	slot := &m.yearLabels[year&15]
+	if slot.valid && slot.year == year {
+		return slot.text
+	}
+	slot.year = year
+	slot.valid = true
+	slot.text = strconv.Itoa(year)
+	return slot.text
 }
 
 type reelDayLabel struct {
