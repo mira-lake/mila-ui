@@ -22,9 +22,23 @@ const (
 
 	// MaxSVGRasterPixels caps SVG rasterization below the 4096-pixel backend
 	// ceiling with margin for fractional display scale rounding.
-	MaxSVGRasterPixels = 4094
-	minSVGQuantizePx   = 32
+	MaxSVGRasterPixels  = 4094
+	minSVGQuantizePx    = 32
+	svgHysteresisFactor = 1.75
 )
+
+var svgRasterTiers = [...]int{32, 64, 128, 256, 512, 1024, 2048, MaxSVGRasterPixels}
+
+func nearestSVGTier(v float64) int {
+	for i := 0; i < len(svgRasterTiers)-1; i++ {
+		t0 := float64(svgRasterTiers[i])
+		t1 := float64(svgRasterTiers[i+1])
+		if v*v < t0*t1 {
+			return svgRasterTiers[i]
+		}
+	}
+	return svgRasterTiers[len(svgRasterTiers)-1]
+}
 
 // Rect represents a 2D rectangle in device-independent pixels (DIPs).
 type Rect struct {
@@ -223,9 +237,9 @@ func (l StageLayout) CanPanDelta(shownW, shownH, panX, panY, dx, dy float32) boo
 // SVGRasterSize computes integer device-pixel raster dimensions (pw, ph) for
 // an SVG drawn at (wantW, wantH) DIPs at dpiScale, capped to MaxSVGRasterPixels.
 // While gestureActive is true and a cached size is present, it reuses the
-// cached dimensions inside a 2x hysteresis band and otherwise quantizes to
-// power-of-two tiers so continuous pinch/wheel gestures avoid per-frame
-// re-rasterization.
+// cached dimensions inside a centered 1.75x hysteresis band and otherwise picks
+// the nearest power-of-two tier so continuous pinch/wheel gestures avoid
+// per-frame re-rasterization and reverse-boundary thrashing.
 func SVGRasterSize(wantW, wantH, dpiScale float32, cachedW, cachedH int, gestureActive bool) (pw, ph int) {
 	if !finitePositive(wantW) || !finitePositive(wantH) {
 		return 0, 0
@@ -236,11 +250,12 @@ func SVGRasterSize(wantW, wantH, dpiScale float32, cachedW, cachedH int, gesture
 	}
 	dw := float64(wantW) * float64(scale)
 	dh := float64(wantH) * float64(scale)
-	maxExact := max(dw, dh)
-	if maxExact > MaxSVGRasterPixels {
-		factor := float64(MaxSVGRasterPixels) / maxExact
+	maxDim := max(dw, dh)
+	if maxDim > MaxSVGRasterPixels {
+		factor := float64(MaxSVGRasterPixels) / maxDim
 		dw *= factor
 		dh *= factor
+		maxDim = float64(MaxSVGRasterPixels)
 	}
 	exactW := max(1, min(MaxSVGRasterPixels, int(math.Round(dw))))
 	exactH := max(1, min(MaxSVGRasterPixels, int(math.Round(dh))))
@@ -248,21 +263,21 @@ func SVGRasterSize(wantW, wantH, dpiScale float32, cachedW, cachedH int, gesture
 	if !gestureActive {
 		return exactW, exactH
 	}
-	exactMajor := max(exactW, exactH)
+	targetMajor := maxDim
 	if cachedW > 0 && cachedH > 0 {
-		cachedMajor := max(cachedW, cachedH)
-		if exactMajor*2 >= cachedMajor && exactMajor <= cachedMajor*2 {
+		cachedMajor := float64(max(cachedW, cachedH))
+		checkMajor := targetMajor
+		if cachedMajor >= float64(minSVGQuantizePx) && checkMajor < float64(minSVGQuantizePx) {
+			checkMajor = float64(minSVGQuantizePx)
+		}
+		if checkMajor*svgHysteresisFactor >= cachedMajor && checkMajor <= cachedMajor*svgHysteresisFactor {
 			return cachedW, cachedH
 		}
 	}
-	tier := minSVGQuantizePx
-	for tier < exactMajor && tier < MaxSVGRasterPixels {
-		tier *= 2
-	}
-	if tier > MaxSVGRasterPixels {
-		tier = MaxSVGRasterPixels
-	}
-	ratio := float64(tier) / float64(exactMajor)
+	tier := nearestSVGTier(max(targetMajor, float64(minSVGQuantizePx)))
+	// Scale from unrounded maxDim so the quantized major axis equals tier
+	// exactly without rounding drift at small sizes.
+	ratio := float64(tier) / maxDim
 	qw := max(1, min(MaxSVGRasterPixels, int(math.Round(dw*ratio))))
 	qh := max(1, min(MaxSVGRasterPixels, int(math.Round(dh*ratio))))
 	return qw, qh

@@ -378,6 +378,11 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 	vc.clearExitState()
 	item := vc.state.item
 	iw, ih := ui.ImageSize(item.Image)
+	if iw != vc.state.committedW || ih != vc.state.committedH {
+		req := vc.state.core.Request()
+		vc.state.core.ApplyUpgrade(req, req.Origin, vc.state.committedW, vc.state.committedH, iw, ih)
+		vc.state.committedW, vc.state.committedH = iw, ih
+	}
 	layout := vc.state.core.ResolveStage(imagecore.StageInput{
 		WindowW:          winSize.Width,
 		WindowH:          winSize.Height,

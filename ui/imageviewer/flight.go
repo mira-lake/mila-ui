@@ -58,6 +58,8 @@ type flightHandle struct {
 	svgGestureActive  bool
 	svgGesturePending bool
 	svgSettleCancel   func()
+	onSourceResized   func(ui.ImageSource)
+	resizePostPending bool
 	exitStarted       bool
 	openedFlight      bool
 	openPosted        bool
@@ -111,6 +113,20 @@ func (f *flightHandle) markSVGZoomGesture() {
 	}
 }
 
+// svgLogicalTargetSpan returns the pan-invariant logical target span (DIPs)
+// used by both paintSVGSafe and the post-gesture settle timer so raster cache
+// keys never depend on device-pixel snapping of translated drawRect edges.
+func (f *flightHandle) svgLogicalTargetSpan() (wantW, wantH float32) {
+	tw := f.widthAnim.Target()
+	if !(tw > 0) {
+		tw = f.widthAnim.Peek()
+	}
+	if !(tw > 0) || !imagecore.ValidImageSize(f.layout.ImageW, f.layout.ImageH) {
+		return 0, 0
+	}
+	return tw, tw * (f.layout.ImageH / f.layout.ImageW)
+}
+
 func (f *flightHandle) armSVGSettle() {
 	if f == nil || !f.alive {
 		return
@@ -136,14 +152,9 @@ func (f *flightHandle) armSVGSettle() {
 				scale = sc
 			}
 		}
-		shownW, shownH, _, _ := f.currentShown()
-		if !(shownW > 0) || !(shownH > 0) {
+		wantW, wantH := f.svgLogicalTargetSpan()
+		if !(wantW > 0) || !(wantH > 0) {
 			return
-		}
-		wantW, wantH := shownW, shownH
-		if tw := f.widthAnim.Target(); tw > 0 && tw != shownW && imagecore.ValidImageSize(f.layout.ImageW, f.layout.ImageH) {
-			wantW = tw
-			wantH = tw * (f.layout.ImageH / f.layout.ImageW)
 		}
 		pw, ph := imagecore.SVGRasterSize(wantW, wantH, scale, 0, 0, false)
 		if f.svgRasterSrc != svg || f.svgRasterPW != pw || f.svgRasterPH != ph {
@@ -418,22 +429,29 @@ func (f *flightHandle) paintSVGSafe(p *ui.Painter, svg *ui.SVG, drawRect ui.Rect
 	if svg == nil || !(drawRect.W > 0) || !(drawRect.H > 0) {
 		return
 	}
-	wantW, wantH := drawRect.W, drawRect.H
-	if tw := f.widthAnim.Target(); tw > 0 && tw != drawRect.W && imagecore.ValidImageSize(f.layout.ImageW, f.layout.ImageH) {
-		wantW = tw
-		wantH = tw * (f.layout.ImageH / f.layout.ImageW)
+	var pw, ph int
+	// Freeze the already-cached raster dimensions throughout exit flight so
+	// dismissing right after a continuous gesture never pays a full refine
+	// rasterization while fading out.
+	if f.exitStarted && f.svgRasterSrc == svg && f.svgRasterPW > 0 && f.svgRasterPH > 0 {
+		pw, ph = f.svgRasterPW, f.svgRasterPH
+	} else {
+		wantW, wantH := f.svgLogicalTargetSpan()
+		if !(wantW > 0) || !(wantH > 0) {
+			wantW, wantH = drawRect.W, drawRect.H
+		}
+		cachedW, cachedH := 0, 0
+		if f.svgRasterSrc == svg {
+			cachedW, cachedH = f.svgRasterPW, f.svgRasterPH
+		}
+		pw, ph = imagecore.SVGRasterSize(wantW, wantH, scale, cachedW, cachedH, f.svgGestureActive)
+		if pw <= 0 || ph <= 0 {
+			return
+		}
+		f.svgRasterSrc = svg
+		f.svgRasterPW = pw
+		f.svgRasterPH = ph
 	}
-	cachedW, cachedH := 0, 0
-	if f.svgRasterSrc == svg {
-		cachedW, cachedH = f.svgRasterPW, f.svgRasterPH
-	}
-	pw, ph := imagecore.SVGRasterSize(wantW, wantH, scale, cachedW, cachedH, f.svgGestureActive)
-	if pw <= 0 || ph <= 0 {
-		return
-	}
-	f.svgRasterSrc = svg
-	f.svgRasterPW = pw
-	f.svgRasterPH = ph
 
 	// Rasterize at exact integer device pixels from origin (0, 0) so panning
 	// never perturbs snapped width/height by +-1 px and aspect scaling uses the
@@ -453,6 +471,22 @@ func (f *flightHandle) drawImage(p *ui.Painter, tok *theme.Tokens) {
 	src := f.item.Image
 	if !hasValidImage(src) {
 		return
+	}
+	// If an in-place Bitmap.Update changed the source dimensions without an
+	// explicit State.Apply, post a geometry resync outside Draw so stage
+	// bounds and upgrade scaling stay accurate.
+	if !f.exitStarted && f.onSourceResized != nil && !f.resizePostPending {
+		if liveW, liveH := ui.ImageSize(src); liveW != f.layout.ImageW || liveH != f.layout.ImageH {
+			f.resizePostPending = true
+			if cx := f.ctxWeak.Value(); cx != nil {
+				cx.Post(func() {
+					f.resizePostPending = false
+					if f.alive && !f.exitStarted && f.onSourceResized != nil {
+						f.onSourceResized(src)
+					}
+				})
+			}
+		}
 	}
 	shownW, shownH, panX, panY := f.currentShown()
 	if !(shownW > 0) || !(shownH > 0) {
@@ -613,12 +647,18 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 		layout:        layout,
 		item:          item,
 		contentRev:    vc.state.contentRev,
-		alive:         true,
+		onSourceResized: func(src ui.ImageSource) {
+			if vc.alive && vc.state.core.IsCurrent(gen) {
+				vc.state.syncCommittedImageSize(src)
+			}
+		},
+		alive: true,
 	}
 	vc.activeFlight = fh
 	ui.OnCleanup(func() {
 		fh.alive = false
 		fh.cancelSVGSettle()
+		fh.onSourceResized = nil
 		fh.svgRasterSrc = nil
 		fh.outerEl = ui.Element{}
 		fh.item = Item{}

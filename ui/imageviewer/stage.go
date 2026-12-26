@@ -295,17 +295,27 @@ func (vc *viewerController) mountStageGestures() {
 		layout := vc.peekLayout()
 		zoomMod := ev.Mods&(ui.Ctrl|ui.Super) != 0
 		phase := toCoreScrollPhase(ev.Phase)
+		// Run gesture intent classification once before any animation adoption
+		// so suppressed momentum or modifier-released events never freeze a
+		// newly started zoom animation.
+		if vc.state.core.ObserveScrollGesture(zoomMod, ev.Precise, ev.Momentum, phase, ev.DX, ev.DY) {
+			return true
+		}
 		isZoomScroll := zoomMod || !ev.Precise
+		if isZoomScroll {
+			if ev.DY == 0 {
+				return true
+			}
+		} else if ev.DX == 0 && ev.DY == 0 {
+			return true
+		}
 		adopted := false
 		if vc.activeFlight != nil && vc.activeFlight.isViewportAnimating() {
 			if isZoomScroll {
-				if ev.DY != 0 {
-					adopted = vc.adoptVisibleViewport(iw, ih, layout)
-				}
+				adopted = vc.adoptVisibleViewport(iw, ih, layout)
 			} else {
 				shownW, shownH, panX, panY := vc.activeFlight.currentShown()
 				if ev.Momentum || !layout.CanPanDelta(shownW, shownH, panX, panY, -ev.DX, -ev.DY) {
-					vc.state.core.ObserveScrollGesture(zoomMod, ev.Precise, ev.Momentum, phase, ev.DX, ev.DY)
 					return true
 				}
 				adopted = vc.adoptVisibleViewport(iw, ih, layout)
@@ -315,9 +325,9 @@ func (vc *viewerController) mountStageGestures() {
 		if isZoomScroll {
 			ax, ay = vc.toInnerPoint(ev.X, ev.Y)
 		}
-		consumed, changed := vc.state.core.HandleScroll(
+		consumed, changed := vc.state.core.ApplyScroll(
 			ax, ay, ev.DX, ev.DY,
-			zoomMod, ev.Precise, ev.Momentum, phase,
+			zoomMod, ev.Precise,
 			iw, ih, layout,
 		)
 		if isZoomScroll && changed {

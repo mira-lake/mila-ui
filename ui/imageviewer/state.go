@@ -112,6 +112,8 @@ type Item struct {
 type State struct {
 	core       imagecore.State
 	item       Item
+	committedW float32
+	committedH float32
 	contentRev uint64
 	rev        *ui.Signal[uint64]
 	liftedRev  *ui.Signal[uint64]
@@ -178,6 +180,7 @@ func (s *State) Open(item Item) Request {
 	}
 	req := s.core.Open(toCoreOrigin(item.Origin))
 	s.item = item
+	s.committedW, s.committedH = ui.ImageSize(item.Image)
 	s.contentRev++
 	s.bumpAll()
 	return fromCoreRequest(req)
@@ -194,6 +197,7 @@ func (s *State) Dismiss() {
 	wasActive := s.core.IsOpen() || s.core.Request().Origin != (imagecore.Origin{}) || s.item != (Item{})
 	s.core.Dismiss()
 	s.item = Item{}
+	s.committedW, s.committedH = 0, 0
 	if wasActive {
 		s.bumpAll()
 	}
@@ -206,6 +210,7 @@ func (s *State) Invalidate(origin Origin) bool {
 		return false
 	}
 	s.item = Item{}
+	s.committedW, s.committedH = 0, 0
 	s.bumpAll()
 	return true
 }
@@ -218,7 +223,7 @@ func (s *State) Apply(req Request, item Item) bool {
 	if s == nil {
 		return false
 	}
-	oldW, oldH := ui.ImageSize(s.item.Image)
+	oldW, oldH := s.committedW, s.committedH
 	newW, newH := ui.ImageSize(item.Image)
 	if !s.core.ApplyUpgrade(toCoreRequest(req), toCoreOrigin(item.Origin), oldW, oldH, newW, newH) {
 		return false
@@ -227,6 +232,28 @@ func (s *State) Apply(req Request, item Item) bool {
 		item.Trigger = s.item.Trigger
 	}
 	s.item = item
+	s.committedW, s.committedH = newW, newH
+	s.contentRev++
+	s.bumpAll()
+	return true
+}
+
+// syncCommittedImageSize reconciles an in-place Bitmap.Update dimension change
+// against the previously committed dimensions so layout recomputes cleanly and
+// manual zoom preserves on-screen DIP span without double-scaling on a later Apply.
+func (s *State) syncCommittedImageSize(src ui.ImageSource) bool {
+	if s == nil || !s.core.IsOpen() || s.item.Image != src {
+		return false
+	}
+	newW, newH := ui.ImageSize(src)
+	if newW == s.committedW && newH == s.committedH {
+		return false
+	}
+	req := s.core.Request()
+	if !s.core.ApplyUpgrade(req, req.Origin, s.committedW, s.committedH, newW, newH) {
+		return false
+	}
+	s.committedW, s.committedH = newW, newH
 	s.contentRev++
 	s.bumpAll()
 	return true

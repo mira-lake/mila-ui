@@ -1067,3 +1067,80 @@ func TestMidOpenFlightWheelZoomAnchorsToFlyingImagePoint(t *testing.T) {
 		t.Fatalf("wheel zoom at flying image center (%.1f, %.1f) drifted pan to (%.1f, %.1f)", cx, cy, panX, panY)
 	}
 }
+
+func TestSuppressedScrollEventsDoNotInterruptNewZoomAnimation(t *testing.T) {
+	for _, name := range []string{"ctrl-held-momentum", "modifier-released-moved-same-gesture"} {
+		t.Run(name, func(t *testing.T) {
+			var state imageviewer.State
+			state.Open(imageviewer.Item{
+				Origin: imageviewer.Origin{Window: "w", Source: "suppress-anim", Item: name},
+				Image:  solidBitmap(2000, 1600),
+			})
+			h := testkit.New(t, func() {
+				imageviewer.Viewer(&state, imageviewer.Options{})
+			}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark))
+			h.Advance(time.Second)
+
+			state.ActualSize()
+			h.Advance(time.Second)
+
+			center := pt(400, 320)
+			h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollBegan, Mods: ui.Ctrl})
+			h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, Mods: ui.Ctrl, DY: -40})
+			if name == "ctrl-held-momentum" {
+				h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollEnded, Mods: ui.Ctrl})
+			}
+			h.Frame()
+
+			startScale := state.EffectiveScale()
+			wantScale := startScale * 1.5
+
+			state.ZoomIn()
+			h.Advance(32 * time.Millisecond)
+
+			if name == "ctrl-held-momentum" {
+				h.SendScroll(center, ui.ScrollEvent{Precise: true, Momentum: true, Phase: ui.ScrollNoPhase, Mods: ui.Ctrl, DY: -60})
+			} else {
+				h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, Mods: 0, DX: 20, DY: 0})
+			}
+			h.Advance(time.Second)
+
+			if math.Abs(float64(state.EffectiveScale()-wantScale)) > 0.02 {
+				t.Fatalf("%s interrupted running ZoomIn animation: got scale %.4f, want %.4f", name, state.EffectiveScale(), wantScale)
+			}
+		})
+	}
+}
+
+func TestTrackpadNewPanWithoutScrollBeganDoesNotInheritZoomSuppression(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "missing-began", Item: "img"},
+		Image:  solidBitmap(2000, 1600),
+	})
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	state.ActualSize()
+	h.Frame()
+
+	center := pt(400, 320)
+	// Finish a Ctrl+trackpad zoom gesture cleanly.
+	h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollBegan, Mods: ui.Ctrl})
+	h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, Mods: ui.Ctrl, DY: -80})
+	h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollEnded, Mods: 0})
+	h.Frame()
+
+	panX0, _ := state.Pan()
+	// Next pan gesture arrives without ScrollBegan: first a zero-delta ScrollMoved,
+	// then two 24-DIP horizontal moves.
+	h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, Mods: 0, DX: 0, DY: 0})
+	h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, Mods: 0, DX: 24, DY: 0})
+	h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, Mods: 0, DX: 24, DY: 0})
+	h.Frame()
+
+	panX1, _ := state.Pan()
+	if math.Abs(float64((panX1-panX0)-(-48))) > 0.5 {
+		t.Fatalf("new pan gesture without ScrollBegan inherited stale zoom suppression: dx=%.2f (want -48)", panX1-panX0)
+	}
+}

@@ -148,7 +148,6 @@ func (s *State) Open(origin Origin) Request {
 	s.lastEffective = 0
 	s.clearScalePercentCache()
 	s.resetGesture()
-	s.scrollGestureZoom = false
 	return s.req
 }
 
@@ -164,7 +163,6 @@ func (s *State) Dismiss() {
 	}
 	s.clearScalePercentCache()
 	s.resetGesture()
-	s.scrollGestureZoom = false
 	s.clearPending()
 }
 
@@ -301,8 +299,6 @@ func (s *State) NeedsPaintLayer(now time.Time, exitDuration time.Duration) bool 
 // invalidation.
 func (s *State) SuspendPaint() (needInvalidate bool) {
 	s.resetGesture()
-	s.scrollGestureZoom = false
-	s.scrollInProgress = false
 	s.lastFitScale = 0
 	s.exitActive = false
 	s.exitStart = time.Time{}
@@ -582,10 +578,11 @@ func (s *State) ObserveScrollGesture(zoomMod, precise, momentum bool, phase Scro
 		s.scrollGestureZoom = zoomMod
 	case ScrollMoved:
 		if !s.scrollInProgress {
-			s.scrollInProgress = true
 			if zoomMod {
+				s.scrollInProgress = true
 				s.scrollGestureZoom = true
 			} else if dx != 0 || dy != 0 {
+				s.scrollInProgress = true
 				s.scrollGestureZoom = false
 			}
 		} else if zoomMod {
@@ -607,16 +604,13 @@ func (s *State) ObserveScrollGesture(zoomMod, precise, momentum bool, phase Scro
 	return false
 }
 
-// HandleScroll applies wheel zoom (discrete notch or modifier-held precise
-// scroll) or 2D precise trackpad panning against the live image dimensions.
-// It reports whether the scroll event was consumed and whether the viewport
-// actually changed.
-func (s *State) HandleScroll(px, py, dx, dy float32, zoomMod, precise, momentum bool, phase ScrollPhase, imgW, imgH float32, layout StageLayout) (consumed, changed bool) {
+// ApplyScroll applies a previously observed (and unsuppressed) wheel zoom or
+// 2D precise trackpad pan against the live image dimensions. Callers that need
+// to guard animation adoption before applying scroll must call
+// ObserveScrollGesture once first and invoke ApplyScroll only when unsuppressed.
+func (s *State) ApplyScroll(px, py, dx, dy float32, zoomMod, precise bool, imgW, imgH float32, layout StageLayout) (consumed, changed bool) {
 	if !s.open || !ValidImageSize(imgW, imgH) || !layout.stage.valid() {
 		return false, false
-	}
-	if s.ObserveScrollGesture(zoomMod, precise, momentum, phase, dx, dy) {
-		return true, false
 	}
 	if zoomMod || !precise {
 		if !isFinite(dy) || dy == 0 {

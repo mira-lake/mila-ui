@@ -482,3 +482,254 @@ func TestSliverImageVisiblePixelClickKeepsViewerOpen(t *testing.T) {
 		})
 	}
 }
+
+func TestLargeSVGImmediateCloseAfterPinchSkipsReRasterization(t *testing.T) {
+	svg := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1500" viewBox="0 0 1500 1500"><rect width="1500" height="1500" fill="#182030"/><circle cx="750" cy="750" r="680" fill="#e62020"/></svg>`))
+	var state imageviewer.State
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "svg-exit", Item: "circle"},
+		Image:  svg,
+	})
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark))
+	h.SetScale(2)
+	h.Advance(time.Second)
+
+	state.ActualSize()
+	h.Advance(time.Second)
+
+	center := pt(400, 320)
+	for range 6 {
+		h.Pinch(center, 1.02)
+		h.Frame()
+	}
+
+	// Dismiss immediately while the SVG settle timer is still pending so exit
+	// animation runs without triggering a full-resolution re-rasterization.
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+
+	state.Dismiss()
+	h.Advance(350 * time.Millisecond)
+
+	runtime.ReadMemStats(&after)
+	allocMiB := float64(after.TotalAlloc-before.TotalAlloc) / (1024 * 1024)
+	t.Logf("immediate close after 6x SVG pinch TotalAlloc=%.3f MiB", allocMiB)
+	if allocMiB > 4 {
+		t.Fatalf("closing after continuous SVG pinch triggered re-rasterization: TotalAlloc=%.3f MiB (limit 4 MiB)", allocMiB)
+	}
+}
+
+func BenchmarkLargeSVGPinchThenExit(b *testing.B) {
+	svg := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1500" viewBox="0 0 1500 1500"><rect width="1500" height="1500" fill="#182030"/><circle cx="750" cy="750" r="680" fill="#e62020"/></svg>`))
+	origin := imageviewer.Origin{Window: "w", Source: "svg-exit-bench", Item: "circle"}
+	var state imageviewer.State
+	h := testkit.New(b, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark))
+	h.SetScale(2)
+
+	center := pt(400, 320)
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		b.StopTimer()
+		state.Open(imageviewer.Item{Origin: origin, Image: svg})
+		h.Advance(time.Second)
+		state.ActualSize()
+		h.Advance(time.Second)
+		for range 6 {
+			h.Pinch(center, 1.02)
+			h.Frame()
+		}
+		b.StartTimer()
+		state.Dismiss()
+		h.Advance(350 * time.Millisecond)
+	}
+}
+
+func TestLargeSVGCrossTierAndReversePinchBudget(t *testing.T) {
+	svg := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1500" viewBox="0 0 1500 1500"><rect width="1500" height="1500" fill="#182030"/><circle cx="750" cy="750" r="680" fill="#e62020"/></svg>`))
+	var state imageviewer.State
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "svg-cross-tier", Item: "circle"},
+		Image:  svg,
+	})
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	h.SetScale(2)
+	h.Frame()
+
+	// Fit on 800x600@2x has major axis 1024px. Step up across 2049px and reverse
+	// slightly to 2046px then back to 2049px; should only allocate one 2048px tier
+	// (~16-32 MiB) instead of jumping to 4094px (~206 MiB) and re-rasterizing back.
+	center := pt(400, 320)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+
+	for _, f := range []float32{1.94, 1.036, 0.994, 1.006} {
+		h.Pinch(center, f)
+		h.Frame()
+	}
+
+	runtime.ReadMemStats(&after)
+	allocMiB := float64(after.TotalAlloc-before.TotalAlloc) / (1024 * 1024)
+	t.Logf("SVG cross-tier 1024->2049->2046->2049 TotalAlloc=%.2f MiB", allocMiB)
+	if allocMiB > 64 {
+		t.Fatalf("SVG tier crossing over-allocated (skipped nearest tier or thrashed on reverse): TotalAlloc=%.2f MiB (limit 64 MiB)", allocMiB)
+	}
+}
+
+func TestLargeSVGFixedScalePanDoesNotReRasterize(t *testing.T) {
+	svg := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1501" viewBox="0 0 1500 1501"><rect width="1500" height="1501" fill="#182030"/><circle cx="750" cy="750" r="680" fill="#e62020"/></svg>`))
+	var state imageviewer.State
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "svg-pan", Item: "odd-h"},
+		Image:  svg,
+	})
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	h.SetScale(1.5)
+	h.Frame()
+
+	state.ActualSize()
+	h.Frame()
+	state.ZoomIn() // 150% -> 2250 x 2251.5 DIP -> 3375 x 3377.25 dev px
+	h.Frame()
+
+	center := pt(400, 320)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+
+	_, py0 := state.Pan()
+	for _, dy := range []float32{1, -1, 1, -1} {
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, DX: 0, DY: dy})
+		h.Frame()
+	}
+	h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, DX: 0, DY: 1})
+	h.Frame()
+	_, py1 := state.Pan()
+	if py1 == py0 {
+		t.Fatalf("expected vertical pan to move, stayed at %v (scale=%v)", py1, state.EffectiveScale())
+	}
+
+	runtime.ReadMemStats(&after)
+	allocMiB := float64(after.TotalAlloc-before.TotalAlloc) / (1024 * 1024)
+	t.Logf("fixed-scale 1500x1501 SVG @1.5x vertical pan TotalAlloc=%.3f MiB", allocMiB)
+	if allocMiB > 4 {
+		t.Fatalf("fixed-scale SVG panning triggered re-rasterization: TotalAlloc=%.3f MiB (limit 4 MiB)", allocMiB)
+	}
+}
+
+func TestBitmapInPlaceResizeUpdatesGeometryAndPreservesUpgradeScale(t *testing.T) {
+	solidRGBA := func(w, h int, c color.RGBA) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		for i := 0; i < len(img.Pix); i += 4 {
+			img.Pix[i] = c.R
+			img.Pix[i+1] = c.G
+			img.Pix[i+2] = c.B
+			img.Pix[i+3] = c.A
+		}
+		return img
+	}
+	red := color.RGBA{R: 240, G: 20, B: 20, A: 255}
+	blue := color.RGBA{R: 20, G: 40, B: 240, A: 255}
+
+	blueBoundingBox := func(img *image.RGBA) (minX, minY, maxX, maxY int, found bool) {
+		b := img.Bounds()
+		minX, minY = b.Max.X, b.Max.Y
+		maxX, maxY = b.Min.X-1, b.Min.Y-1
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				p := img.RGBAAt(x, y)
+				if p.B > 180 && p.R < 60 && p.G < 80 {
+					if x < minX {
+						minX = x
+					}
+					if x > maxX {
+						maxX = x
+					}
+					if y < minY {
+						minY = y
+					}
+					if y > maxY {
+						maxY = y
+					}
+					found = true
+				}
+			}
+		}
+		return minX, minY, maxX, maxY, found
+	}
+
+	t.Run("resize-without-apply", func(t *testing.T) {
+		bmp := ui.NewBitmap(solidRGBA(600, 100, red))
+		var state imageviewer.State
+		state.Open(imageviewer.Item{
+			Origin: imageviewer.Origin{Window: "w", Source: "resize", Item: "bmp"},
+			Image:  bmp,
+		})
+		h := testkit.New(t, func() {
+			imageviewer.Viewer(&state, imageviewer.Options{})
+		}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		bmp.Update(solidRGBA(100, 400, blue))
+		for range 4 {
+			if !h.FrameRequested() {
+				break
+			}
+			h.Frame()
+		}
+
+		minX, minY, maxX, maxY, ok := blueBoundingBox(h.Image())
+		if !ok {
+			t.Fatal("in-place resized blue bitmap not visible")
+		}
+		gotW, gotH := maxX-minX+1, maxY-minY+1
+		if math.Abs(float64(gotW-100)) > 2 || math.Abs(float64(gotH-400)) > 2 {
+			t.Fatalf("in-place resized bitmap rendered at %dx%d, want 100x400 (old 600x100 geometry stale)", gotW, gotH)
+		}
+		if h.FrameRequested() {
+			t.Fatal("viewer kept requesting frames after in-place resize settled")
+		}
+	})
+
+	t.Run("same-pointer-highres-upgrade", func(t *testing.T) {
+		bmp := ui.NewBitmap(solidRGBA(800, 400, red))
+		origin := imageviewer.Origin{Window: "w", Source: "upgrade-inplace", Item: "bmp"}
+		var state imageviewer.State
+		req := state.Open(imageviewer.Item{Origin: origin, Image: bmp})
+		h := testkit.New(t, func() {
+			imageviewer.Viewer(&state, imageviewer.Options{})
+		}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+		h.Frame()
+
+		state.ActualSize() // 800 DIP wide at 1.0x
+		h.Frame()
+
+		// Mutate the same Bitmap to 2x resolution and submit via Apply.
+		bmp.Update(solidRGBA(1600, 800, red))
+		if !state.Apply(req, imageviewer.Item{Origin: origin, Image: bmp}) {
+			t.Fatal("Apply with upgraded same-pointer bitmap failed")
+		}
+		h.Frame()
+		if math.Abs(float64(state.EffectiveScale()-0.5)) > 1e-3 {
+			t.Fatalf("same-pointer 2x upgrade failed to preserve DIP span: scale=%.4f, want 0.5000", state.EffectiveScale())
+		}
+
+		// Calling Apply again after layout must not double-adjust the scale.
+		if !state.Apply(req, imageviewer.Item{Origin: origin, Image: bmp}) {
+			t.Fatal("second Apply failed")
+		}
+		h.Frame()
+		if math.Abs(float64(state.EffectiveScale()-0.5)) > 1e-3 {
+			t.Fatalf("repeated Apply double-adjusted scale: got %.4f, want 0.5000", state.EffectiveScale())
+		}
+	})
+}
