@@ -372,3 +372,13 @@ func TestSummaryExpandChevronTrailingAndHeaderActions(t *testing.T) {
 		t.Fatalf("MarkLayerTransform(0.5) = (%v, %v)", opacity, scale)
 	}
 }
+
+func TestGroupFailureMatchesReceiptAndLabel(t *testing.T) {
+	for _, succeeded := range []bool{false, true} {
+		h := ResolveHeaderState(HeaderStateInput{Mode: HeadGroupContained, FailureText: "2 failed", HasResultMark: true, Succeeded: succeeded})
+		mark := ResolveSettledMark(h.Success, true, false, false, false, false, true, false, false)
+		if h.Success || h.NeedsUnknownStatus || h.FullSummary != "2 failed" || mark != SettledMarkErrorDot {
+			t.Errorf("succeeded=%v: header=%+v mark=%v", succeeded, h, mark)
+		}
+	}
+}

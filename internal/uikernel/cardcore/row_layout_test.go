@@ -306,3 +306,44 @@ func TestRowPlanCacheHitMissAndNaNStability(t *testing.T) {
 		t.Fatal("expected cache miss on AvailW change")
 	}
 }
+
+func TestInlineCountsFitBesideStatus(t *testing.T) {
+	for _, name := range []string{"", "Edit"} {
+		for width := float32(197); width <= 310; width++ {
+			p := PlanRowLayout(RowPlanKey{
+				AvailW: width, Name: name, HasIcon: true, HasSummary: true,
+				Status: "Running", ShowStatusPill: true,
+				HasDiffStats: true, DiffAdded: 1234, DiffDeleted: 1234,
+			}, fixedCharWidth(7))
+			if p.HideSummary || p.DiffAddedText != "+1234" || p.DiffDeletedText != "−1234" {
+				t.Fatalf("missing counts at %v: %+v", width, p)
+			}
+			// Icon, flexible summary with two counts, pill, status slot, chevron.
+			used := p.PadStart + p.PadEnd + 14 + 6 + 35 + 4 + 35 + 16 + 13 + 4*p.Gap
+			if !p.HideName {
+				used += p.NameWidth + p.Gap
+			}
+			pill := 7*float32(len(p.DisplayStatus)) + 2*p.PillPadX + 2
+			if p.StatusMaxWidth > 0 {
+				pill = min(pill, p.StatusMaxWidth)
+			}
+			if used+pill > width {
+				t.Errorf("%q needs %v DIP in %v: %+v", name, used+pill, width, p)
+				break
+			}
+		}
+	}
+}
+
+func TestLongElapsedDoesNotDisplaceTitle(t *testing.T) {
+	for _, width := range []float32{320, 500} {
+		p := PlanRowLayout(RowPlanKey{
+			AvailW: width, Name: "Edit", HasIcon: true, HasSummary: true,
+			Status: "Running", ShowStatusPill: true,
+			Elapsed: "123 hours, 45 minutes, 56 seconds and 987 milliseconds",
+		}, fixedCharWidth(7))
+		if p.HideName || p.NameWidth < 30 || p.StatusMaxWidth != 0 {
+			t.Errorf("elapsed displaced title or status at %v: %+v", width, p)
+		}
+	}
+}

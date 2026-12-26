@@ -92,6 +92,10 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 	anim.bindText(box, env, state, colors, displayStatus, singleCall)
 
 	layout.styleFace(face, radius)
+	if singleCall {
+		// The final compression stage keeps rigid readouts mounted.
+		face.Style(s.Overflow(s.ClipX))
+	}
 	iconHovered := ui.NewMemo(func() bool {
 		hs := state.Get()
 		return rowHovered.Get() && (hs.Disclose || hs.InteractiveSummary || hs.HasTrailing || o.Actions != nil || p.hasFilters || hs.VisualBusy)
@@ -148,6 +152,12 @@ func (p *toolCallHeaderParams) headerState(
 	summary := o.Summary
 	expandedSummary := o.ExpandedSummary
 	hideStatusText := o.HideStatusText
+	// Only the summary transition needs the disclosure threshold. The
+	// chevron and corners still follow the continuous animation directly.
+	var expandedView ui.Reader[bool]
+	if openness != nil {
+		expandedView = ui.NewMemo(func() bool { return openness.Get() > .5 })
+	}
 
 	return ui.NewMemoFunc(func() *cardcore.HeaderState {
 		var hasDS bool
@@ -157,8 +167,11 @@ func (p *toolCallHeaderParams) headerState(
 			}
 		}
 		openVal := float32(-1)
-		if openness != nil {
-			openVal = openness.Get()
+		if expandedView != nil {
+			openVal = 0
+			if expandedView.Get() {
+				openVal = 1
+			}
 		}
 		value := cardcore.ResolveHeaderState(cardcore.HeaderStateInput{
 			Mode:             mode,

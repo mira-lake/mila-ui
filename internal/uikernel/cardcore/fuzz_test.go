@@ -448,10 +448,12 @@ func independentOrderFiltersRef(filters []GroupFilter, selected string) []Ordere
 		f   GroupFilter
 	}
 	eligible := make([]indexed, 0, len(filters))
+	seen := map[string]bool{}
 	for i, fl := range filters {
-		if fl.ID != "" && fl.Count >= 1 {
+		if fl.ID != "" && !seen[fl.ID] && fl.Count >= 1 {
 			eligible = append(eligible, indexed{idx: i, f: fl})
 		}
+		seen[fl.ID] = true
 	}
 	rank := func(p FilterPriority) int {
 		if p > FilterPending {
@@ -535,7 +537,7 @@ func (o *groupContractOracle) verifySync(userToggled bool, in GroupSyncInput, go
 	}
 	o.prevRevealSet = nextRevealSet
 
-	hasAttention := in.Reveal || len(in.RevealIDs) > 0
+	hasAttention := in.Reveal || len(nextRevealSet) > 0
 	if !o.mounted {
 		o.open = !in.FollowingText || in.Reading || hasAttention
 	} else if hasNewArrival || (in.Reveal && !o.lastReveal) {
@@ -551,14 +553,14 @@ func (o *groupContractOracle) verifySync(userToggled bool, in GroupSyncInput, go
 	o.lastFollow = in.FollowingText
 	o.lastReveal = in.Reveal
 
-	// Stale filter contract: active filter disappears if removed or Count <= 0.
+	// Only open rows should change subset when a category disappears.
 	clear(o.livePopulated)
 	for _, fl := range in.Filters {
-		if fl.ID != "" && fl.Count > 0 {
-			o.livePopulated[fl.ID] = true
+		if _, seen := o.livePopulated[fl.ID]; !seen {
+			o.livePopulated[fl.ID] = fl.ID != "" && fl.Count > 0
 		}
 	}
-	if o.activeFilter != "" && !o.livePopulated[o.activeFilter] {
+	if o.open && o.activeFilter != "" && !o.livePopulated[o.activeFilter] {
 		o.activeFilter = ""
 		clear(o.tempAllowed)
 	}
@@ -674,7 +676,7 @@ func FuzzToolGroupSyncAndFilters(f *testing.F) {
 			in.Filters = filters
 			in.RevealIDs = reveals
 
-			gotRes := st.Sync(in)
+			gotRes := st.Sync(in, false)
 			if err := oracle.verifySync(userToggled, in, st.Open, gotRes, st.Filter(), st.Includes, poolIDs); err != nil {
 				t.Fatalf("step %d: %v", step, err)
 			}
@@ -810,7 +812,7 @@ func (o *iconContractOracle) verifyStepAndSample(
 	switch o.phase {
 	case IconRunning:
 		wantVal := expectedUnitLoop(paintNow, o.startedAt, loopP)
-		if gotSample.Phase != IconRunning || !gotSample.RequestAmbient || gotSample.RequestInteractive || gotSample.PhaseVal != wantVal {
+		if gotSample.Phase != IconRunning || gotSample.RequestAmbient != (loopP > 0) || gotSample.RequestInteractive || gotSample.PhaseVal != wantVal {
 			return fmt.Errorf("Running Sample=%+v, want ambient phaseVal=%v", gotSample, wantVal)
 		}
 	case IconSettling:

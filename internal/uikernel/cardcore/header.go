@@ -233,7 +233,7 @@ func ResolveHeaderState(in HeaderStateInput) HeaderState {
 	isGroup := in.Mode != HeadCall
 	visualBusy := in.Busy && !in.SuppressBusy
 	showingDetail := (!in.HasExpanded && in.HasDetail) || (in.HasExpanded && in.Expanded)
-	useExternalOpenness := !isNaN32(in.Openness) && in.Openness >= 0
+	useExternalOpenness := in.Openness >= 0
 	expandedView := (useExternalOpenness && in.Openness > .5) || (!useExternalOpenness && showingDetail)
 	summary := in.Summary
 	if in.ExpandedSummary != "" && expandedView {
@@ -248,13 +248,17 @@ func ResolveHeaderState(in HeaderStateInput) HeaderState {
 	// ResultMark. Plain standalone headers stay unsplit so callers can bind focus
 	// directly to the returned trigger.
 	splitLayer := in.HasFilters || (disclose && (in.HasStateOwner || interactiveSummary || hasTrailing || in.HasResultMark))
-	needsUnknownStatus := in.Status == "" && !visualBusy && !in.Attention && !in.SoftAttention && !in.Succeeded && !in.Failed && !in.HasStatusIcon && !in.HasStatusColor
+	outcome := ClassifyOutcome(OutcomeInput{
+		Busy: in.Busy, Attention: in.Attention, SoftAttention: in.SoftAttention,
+		Failed: in.Failed, HasFailure: in.FailureText != "", Succeeded: in.Succeeded,
+	})
+	needsUnknownStatus := outcome == OutcomeNone && in.Status == "" && !in.Busy && !in.Attention && !in.SoftAttention && !in.HasStatusIcon && !in.HasStatusColor
 	accessibleSummary := in.Summary
 	if !disclose && summary != "" {
 		accessibleSummary = summary
 	}
 	fullSummary := kernelbase.JoinPairMiddleDot(accessibleSummary, in.FailureText)
-	success := in.Succeeded && !in.Busy && !in.Attention && !in.SoftAttention && !in.Failed
+	success := outcome == OutcomeSuccess
 	showStatusPill := !success && !in.HideStatusText && in.Status != ""
 	showFailure := in.FailureText != "" && (!expandedView || in.ExpandedSummary == "")
 	hasDiffStats := !isGroup && !in.HasFilters && in.HasDiffStats
@@ -277,8 +281,6 @@ func ResolveHeaderState(in HeaderStateInput) HeaderState {
 	}
 }
 
-func isNaN32(v float32) bool { return v != v }
-
 // FormatHeaderLabel joins the header's accessible name parts with single
 // spaces and trims outer whitespace, preserving internal spacing semantics.
 func FormatHeaderLabel(name, fullSummary, statusLabel, elapsed string) string {
@@ -291,7 +293,7 @@ func FormatHeaderLabel(name, fullSummary, statusLabel, elapsed string) string {
 func SquareHeadBottomCorners(mode HeadMode, openness float32, showingDetail bool) bool {
 	switch mode {
 	case HeadGroupContained:
-		return !isNaN32(openness) && openness > 0
+		return openness > 0
 	case HeadCall:
 		return showingDetail
 	default:
@@ -420,20 +422,22 @@ const (
 // ResolveSettledMark chooses the settled status-slot indicator using the exact
 // status precedence contract.
 func ResolveSettledMark(success, hasResultMark, hasStatusIcon, failed, attention, softAttention, hasFailure, hasStatusColor, hasStatusText bool) SettledMarkKind {
+	failed = executionFailed(failed, hasFailure)
+	success = success && !failed
 	switch {
 	case success && hasResultMark:
 		return SettledMarkResult
 	case !success && hasStatusIcon:
 		return SettledMarkStatusIcon
-	case !success && !failed && !attention && softAttention && !hasFailure:
+	case !success && !failed && !attention && softAttention:
 		return SettledMarkSoftAttentionDot
-	case !success && !failed && !attention && !hasFailure && hasStatusColor:
+	case !success && !failed && !attention && hasStatusColor:
 		return SettledMarkStatusColorDot
-	case !success && !failed && !attention && !hasFailure && !hasStatusText:
+	case !success && !failed && !attention && !hasStatusText:
 		return SettledMarkUnknownIcon
 	case attention:
 		return SettledMarkWarningDot
-	case failed || hasFailure:
+	case failed:
 		return SettledMarkErrorDot
 	default:
 		return SettledMarkNeutralDot
@@ -473,14 +477,7 @@ type ChevronMotionState struct {
 // Step returns the chevron target openness (0 or 1) and whether the caller
 // should Jump instead of AnimateTo.
 func (s *ChevronMotionState) Step(expanded, instant bool) (target float32, jump bool) {
-	if expanded {
-		target = 1
-	}
-	if !s.initialized || instant {
-		s.initialized = true
-		return target, true
-	}
-	return target, false
+	return binaryMotionStep(&s.initialized, expanded, instant)
 }
 
 // DisclosureChevron selects the ToolCall header chevron glyph and rotation
@@ -502,14 +499,16 @@ type TrailingRevealState struct {
 // Step returns the trailing-action reveal target opacity (0 or 1) and whether
 // the caller should Jump instead of AnimateTo.
 func (s *TrailingRevealState) Step(wantReveal, instant, reduceMotion bool) (target float32, jump bool) {
-	if wantReveal {
+	return binaryMotionStep(&s.initialized, wantReveal, instant || reduceMotion)
+}
+
+func binaryMotionStep(initialized *bool, active, instant bool) (target float32, jump bool) {
+	if active {
 		target = 1
 	}
-	if !s.initialized || instant || reduceMotion {
-		s.initialized = true
-		return target, true
-	}
-	return target, false
+	jump = !*initialized || instant
+	*initialized = true
+	return target, jump
 }
 
 // MarkLayerTransform computes the status-dot layer opacity and scale when an
