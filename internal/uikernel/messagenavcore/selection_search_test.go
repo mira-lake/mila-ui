@@ -25,7 +25,7 @@ func TestDenseExcerptAllocations(t *testing.T) {
 	text := strings.Repeat("A", 64<<10)
 	var scratch TextScratch
 	allocs := testing.AllocsPerRun(3, func() {
-		_, spans := ExcerptHighlightSpansFit(text, "a", &scratch, nil)
+		_, spans := ExcerptHighlightSpansFit(text, "a", &scratch, nil, nil)
 		if len(spans) != len(text) || !spans[len(spans)-1].Matched {
 			t.Fatal("lost adjacent matches")
 		}
@@ -218,8 +218,29 @@ func BenchmarkDenseExcerpt(b *testing.B) {
 			var scratch TextScratch
 			b.ReportAllocs()
 			for b.Loop() {
-				ExcerptHighlightSpansFit(text, "a", &scratch, func(bool, string, string, bool) bool { return true })
+				ExcerptHighlightSpansFit(text, "a", &scratch, func(bool, string, string, bool) bool { return true }, nil)
 			}
 		})
+	}
+}
+
+func TestExcerptWindowHighlightsAcrossBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		text, query string
+		limit       int
+		want        bool
+	}{
+		{"ab ab enough text for multiple matches", "ab", 4, true},
+		{"ab ac enough text for multiple matches", "ab", 4, false},
+		{"世界 世界 世界 世界", "世界", len("世界 世"), true},
+		{strings.Repeat("x", 10000), strings.Repeat("x", 9000), 30, true},
+	} {
+		display, spans := ExcerptHighlightSpansFit(tc.text, tc.query, nil, nil, func(string) int { return tc.limit })
+		if display != tc.text[:tc.limit] || len(spans) == 0 {
+			t.Fatalf("window %q spans %v", display, spans)
+		}
+		if last := spans[len(spans)-1]; last.End != len(display) || last.Matched != tc.want {
+			t.Errorf("last span of %q = %+v", display, last)
+		}
 	}
 }
