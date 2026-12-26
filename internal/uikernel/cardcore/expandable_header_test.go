@@ -382,3 +382,26 @@ func TestGroupFailureMatchesReceiptAndLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestSuppressedBusyStatusLabel(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		failure     string
+		succeeded   bool
+		wantUnknown bool
+	}{
+		{name: "busy only", wantUnknown: true},
+		{name: "failure", failure: "2 failed"},
+		{name: "success", succeeded: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := ResolveHeaderState(HeaderStateInput{
+				Mode: HeadGroupContained, Busy: true, SuppressBusy: true,
+				FailureText: tc.failure, Succeeded: tc.succeeded,
+			})
+			if h.VisualBusy || h.NeedsUnknownStatus != tc.wantUnknown {
+				t.Fatalf("want unknown label %v with busy indicator hidden: %+v", tc.wantUnknown, h)
+			}
+		})
+	}
+}

@@ -314,7 +314,7 @@ func planNormalizedRowLayout(key RowPlanKey, measure func(TextSpan) float32) Row
 	if key.ShowFailure {
 		inlineMetaW += measureSpan(measure, key.FailureText, font, key.CaptionSize, 500, "")
 		if key.HasSummary || key.HasDiffStats {
-			inlineMetaW += 16
+			inlineMetaW += 6 + measureSpan(measure, "·", font, key.CaptionSize, 400, "") + 6
 		}
 	}
 

@@ -248,11 +248,13 @@ func ResolveHeaderState(in HeaderStateInput) HeaderState {
 	// ResultMark. Plain standalone headers stay unsplit so callers can bind focus
 	// directly to the returned trigger.
 	splitLayer := in.HasFilters || (disclose && (in.HasStateOwner || interactiveSummary || hasTrailing || in.HasResultMark))
+	hasFailure := executionFailed(in.Failed, in.FailureText != "")
 	outcome := ClassifyOutcome(OutcomeInput{
 		Busy: in.Busy, Attention: in.Attention, SoftAttention: in.SoftAttention,
-		Failed: in.Failed, HasFailure: in.FailureText != "", Succeeded: in.Succeeded,
+		Failed: hasFailure, Succeeded: in.Succeeded,
 	})
-	needsUnknownStatus := outcome == OutcomeNone && in.Status == "" && !in.Busy && !in.Attention && !in.SoftAttention && !in.HasStatusIcon && !in.HasStatusColor
+	needsUnknownStatus := in.Status == "" && !visualBusy && !in.Attention && !in.SoftAttention &&
+		!hasFailure && !in.Succeeded && !in.HasStatusIcon && !in.HasStatusColor
 	accessibleSummary := in.Summary
 	if !disclose && summary != "" {
 		accessibleSummary = summary

@@ -245,8 +245,11 @@ func TestRowLayoutCompressionStagesAndLazyNameMeasure(t *testing.T) {
 		if span.Weight == 600 {
 			return 12
 		}
-		if span.Text == "+1" {
+		switch span.Text {
+		case "+1":
 			return 14
+		case "·":
+			return 4
 		}
 		return 150
 	})
@@ -345,5 +348,29 @@ func TestLongElapsedDoesNotDisplaceTitle(t *testing.T) {
 		if p.HideName || p.NameWidth < 30 || p.StatusMaxWidth != 0 {
 			t.Errorf("elapsed displaced title or status at %v: %+v", width, p)
 		}
+	}
+}
+
+func TestFailureSeparatorFitsBesideCountsAndStatus(t *testing.T) {
+	key := RowPlanKey{
+		AvailW: 272, Name: "Edit", HasIcon: true, HasSummary: true,
+		Status: "Running", ShowStatusPill: true,
+		HasDiffStats: true, DiffAdded: 1234, DiffDeleted: 1234,
+		ShowFailure: true, FailureText: "2 failed",
+	}
+	measure := fixedCharWidth(7)
+	p := PlanRowLayout(key, measure)
+	if !p.HideName || p.HideSummary || p.DiffAddedText != "+1234" || p.DiffDeletedText != "−1234" || p.StatusMaxWidth < 40 {
+		t.Fatalf("missing rigid readouts or uncompressed title: %+v", p)
+	}
+	textWidth := func(text string) float32 { return measure(TextSpan{Text: text}) }
+	// The compressed summary keeps its gap before the counters. The
+	// separator is a text child with a gap on either side.
+	counts := textWidth(p.DiffAddedText) + 4 + textWidth(p.DiffDeletedText)
+	summary := 6 + counts + 6 + textWidth("·") + 6 + textWidth(key.FailureText)
+	pill := min(textWidth(p.DisplayStatus)+2*p.PillPadX+2, p.StatusMaxWidth)
+	width := p.PadStart + 14 + summary + pill + 16 + 13 + 4*p.Gap + p.PadEnd
+	if width != key.AvailW {
+		t.Fatalf("visible slots need %v DIP in a %v DIP row: %+v", width, key.AvailW, p)
 	}
 }
