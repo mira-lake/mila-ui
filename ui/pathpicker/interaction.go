@@ -343,6 +343,18 @@ func (h *binding) click(btn ui.Element, run func()) {
 	})
 }
 
+func (h *binding) clickTarget(btn ui.Element, capture func() func() bool, run func()) {
+	visible := btn.InView(ui.InViewOptions{})
+	blocked := mount.GuardTargetRelease(btn, capture)
+	btn.OnClick(func() {
+		if blocked() || !visible.Peek() || !h.editable() {
+			return
+		}
+		run()
+		h.commit()
+	})
+}
+
 func (h *binding) endPress() {
 	if h.activePress != nil {
 		h.activePress.Set(false)

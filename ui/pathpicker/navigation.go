@@ -42,7 +42,17 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 			Variant: button.Quiet,
 			Size:    button.Small,
 		}).Disabled(upDisabled.Get).Tooltip(upLabel)
-		h.click(up, func() {
+		h.clickTarget(up, func() func() bool {
+			v := h.view.Peek()
+			dir, style := v.sess.parts.Dir, v.sess.style
+			if _, canGoUp := pathcore.Parent(dir, style); !canGoUp {
+				return readers.False
+			}
+			return func() bool {
+				cur := h.view.Peek()
+				return cur.sess.style == style && pathcore.EqualPath(cur.sess.parts.Dir, dir, style)
+			}
+		}, func() {
 			v := h.view.Peek()
 			if parentPath, canGoUp := pathcore.Parent(v.sess.parts.Dir, v.sess.style); canGoUp {
 				state.navigateUp(parentPath, v.sess.parts.Dir, v.sess.style, true, h.opts.OnLoadDirectory)
@@ -61,7 +71,20 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 				Variant: button.Quiet,
 				Size:    button.Small,
 			}).Disabled(homeDisabled.Get).Tooltip(homeLabel)
-			h.click(home, func() {
+			h.clickTarget(home, func() func() bool {
+				v := h.view.Peek()
+				homePath, style := v.homePath, v.sess.style
+				if homePath == "" || pathcore.EqualPath(v.sess.parts.Dir, homePath, style) {
+					return readers.False
+				}
+				return func() bool {
+					cur := h.view.Peek()
+					return cur.sess.style == style &&
+						cur.homePath != "" &&
+						pathcore.EqualPath(cur.homePath, homePath, style) &&
+						!pathcore.EqualPath(cur.sess.parts.Dir, cur.homePath, style)
+				}
+			}, func() {
 				v := h.view.Peek()
 				if v.homePath != "" {
 					state.navigateTo(v.homePath, v.sess.style, true, false, h.opts.OnLoadDirectory)
@@ -117,7 +140,19 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 				clearBtn := button.IconButton(i18n.Live(c, "pathPickerClearFilter"), icons.X(), button.Style{
 					Variant: button.Quiet, Size: button.Mini, NoTabStop: true,
 				}).KeepFocus()
-				h.click(clearBtn, func() {
+				h.clickTarget(clearBtn, func() func() bool {
+					v := h.view.Peek()
+					dir, style := v.sess.parts.Dir, v.sess.style
+					if v.sess.parts.Query == "" {
+						return readers.False
+					}
+					return func() bool {
+						cur := h.view.Peek()
+						return cur.sess.style == style &&
+							cur.sess.parts.Query != "" &&
+							pathcore.EqualPath(cur.sess.parts.Dir, dir, style)
+					}
+				}, func() {
 					v := h.view.Peek()
 					next := pathcore.WithTrailingSep(v.sess.parts.Dir, v.sess.style)
 					state.relativeBaseDir = ""
@@ -317,7 +352,21 @@ func renderDirectoryTools(h *binding, kind listingKind, narrow ui.Reader[bool]) 
 					style.Variant, style.Size, style.IconOnly = button.Neutral, button.Small, isNarrow
 				}
 				nfBtn := button.Button(label, button.Options{Icon: icons.FolderPlus, Style: style}).Disabled(func() bool { return !canNew.Get() }).Tooltip(label).KeepFocus()
-				h.click(nfBtn, func() {
+				h.clickTarget(nfBtn, func() func() bool {
+					v := h.view.Peek()
+					dir, style := v.sess.parts.Dir, v.sess.style
+					open := state.create.Open
+					if state.dir.Status != pathcore.LoadReady {
+						return readers.False
+					}
+					return func() bool {
+						cur := h.view.Peek()
+						return cur.sess.style == style &&
+							state.dir.Status == pathcore.LoadReady &&
+							state.create.Open == open &&
+							pathcore.EqualPath(cur.sess.parts.Dir, dir, style)
+					}
+				}, func() {
 					if state.create.Open {
 						state.CancelCreateFolder()
 						h.focus()
@@ -344,7 +393,19 @@ func renderDirectoryTools(h *binding, kind listingKind, narrow ui.Reader[bool]) 
 				Variant: button.Quiet,
 				Size:    button.Small,
 			}).Disabled(refreshDisabled.Get).Style(s.Width(24), s.Height(24)).Tooltip(refreshLabel)
-			h.click(refresh, func() {
+			h.clickTarget(refresh, func() func() bool {
+				v := h.view.Peek()
+				dir, style := v.sess.parts.Dir, v.sess.style
+				if state.dir.Status == pathcore.LoadLoading {
+					return readers.False
+				}
+				return func() bool {
+					cur := h.view.Peek()
+					return cur.sess.style == style &&
+						state.dir.Status != pathcore.LoadLoading &&
+						pathcore.EqualPath(cur.sess.parts.Dir, dir, style)
+				}
+			}, func() {
 				v := h.view.Peek()
 				needHidden := pathcore.ShouldRevealHidden(state.showHidden, v.sess.parts.Query)
 				state.requestDirectory(v.sess.parts.Dir, v.sess.style, needHidden, true, o.OnLoadDirectory)

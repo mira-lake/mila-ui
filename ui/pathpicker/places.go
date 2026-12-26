@@ -1,8 +1,6 @@
 package pathpicker
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
@@ -59,26 +57,45 @@ func shortcutSlotsOf(v *view) []placeSlot {
 	return nil
 }
 
+func samePlaceSlots(slots []placeSlot, places []Place) bool {
+	if len(slots) != len(places) {
+		return false
+	}
+	for i, p := range places {
+		if slots[i].defaultHome || slots[i].path != p.Path || slots[i].icon != p.Icon {
+			return false
+		}
+	}
+	return true
+}
+
+func sameShortcutSlots(slots []placeSlot, v *view) bool {
+	if len(v.shortcuts) > 0 {
+		return samePlaceSlots(slots, v.shortcuts)
+	}
+	if v.homePath != "" {
+		return len(slots) == 1 && slots[0].defaultHome && slots[0].path == v.homePath
+	}
+	return len(slots) == 0
+}
+
 // Track only structural place slots (path and icon) so localized Label updates
 // refresh button text in place without remounting the rail or outer controls.
 func browserPlaces(h *binding) ui.Reader[*placesSnapshot] {
 	var previous *placesSnapshot
 	return ui.NewMemo(func() *placesSnapshot {
 		v := h.view.Get()
-		shortcuts := shortcutSlotsOf(v)
-		favorites := placeSlotsOf(v.favorites)
-		recent := placeSlotsOf(v.recent)
 		if previous != nil && previous.style == v.sess.style &&
-			slices.Equal(previous.shortcuts, shortcuts) &&
-			slices.Equal(previous.favorites, favorites) &&
-			slices.Equal(previous.recent, recent) {
+			sameShortcutSlots(previous.shortcuts, v) &&
+			samePlaceSlots(previous.favorites, v.favorites) &&
+			samePlaceSlots(previous.recent, v.recent) {
 			return previous
 		}
 		previous = &placesSnapshot{
 			style:     v.sess.style,
-			shortcuts: shortcuts,
-			favorites: favorites,
-			recent:    recent,
+			shortcuts: shortcutSlotsOf(v),
+			favorites: placeSlotsOf(v.favorites),
+			recent:    placeSlotsOf(v.recent),
 		}
 		return previous
 	})

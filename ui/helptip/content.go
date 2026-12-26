@@ -113,8 +113,14 @@ func renderCardBody(
 			})
 		}, func() {
 			ui.Show(hasMD, func() {
-				mount.KeyedString(mdText.Get, func(raw string) {
-					renderMarkdownBlocks(tokens, raw)
+				var blocks []helptipcore.Block
+				var rev uint64
+				mount.KeyedUint64(func() uint64 {
+					blocks = mdBlocks.Get()
+					rev++
+					return rev
+				}, func(uint64) {
+					renderParsedMarkdownBlocks(tokens, blocks)
 				})
 			})
 		})
@@ -236,7 +242,10 @@ func renderHairlineDivider(tokens ui.Reader[*theme.Tokens]) {
 }
 
 func renderMarkdownBlocks(tokens ui.Reader[*theme.Tokens], raw string) {
-	blocks := helptipcore.ParseBlocks(raw)
+	renderParsedMarkdownBlocks(tokens, helptipcore.ParseBlocks(raw))
+}
+
+func renderParsedMarkdownBlocks(tokens ui.Reader[*theme.Tokens], blocks []helptipcore.Block) {
 	if len(blocks) == 0 {
 		return
 	}
