@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -20,7 +21,6 @@ func holdPalette(tok *theme.Tokens) menucore.HoldPalette {
 		StatusDangerSurfacePressed: toRGBA8(tok.Status.Danger.SurfacePressed),
 		FocusRing:                  toRGBA8(tok.Focus.Ring),
 		ActionInlineHover:          toRGBA8(tok.Action.InlineHover),
-		BorderHairline:             toRGBA8(tok.Border.Hairline),
 		SelectionSurfacePressed:    toRGBA8(tok.Selection.SurfacePressed),
 		StatusInfoFill:             toRGBA8(tok.Status.Info.Fill),
 		StatusDangerFill:           toRGBA8(tok.Status.Danger.Fill),
@@ -53,9 +53,8 @@ type menuHoldBinding struct {
 	panel       ui.Element
 	activeFn    func() bool
 	durationFn  func() time.Duration
-	disabledSrc ui.Reader[bool]
-	inViewSrc   ui.Reader[bool]
-	hiddenSrc   ui.Reader[bool]
+	gate        *overlay.AvailabilityGate
+	pointerAt   ui.Point
 	anchorAvail func() bool
 	onConfirm   func()
 	duration    time.Duration
@@ -64,10 +63,10 @@ type menuHoldBinding struct {
 	pointerDown bool
 	blocked     bool
 	interrupted bool
-	effDis      ui.Reader[bool]
-	syncProbe   ui.Element
-	unmounted   bool
-	seenInView  bool
+
+	syncProbe ui.Element
+	unmounted bool
+
 	env         menuHoldEnv
 	cancelTimer func()
 	attempt     uint64
@@ -152,17 +151,14 @@ func (h *menuHoldBinding) rearmIfReleased() {
 	}
 }
 
-func (h *menuHoldBinding) isDisabledNow() bool {
-	if h.disabledSrc != nil && h.disabledSrc.Peek() {
-		return true
-	}
-	if h.syncProbe.Valid() && h.item.Valid() {
-		return paintutil.DisabledNow(h.item, h.syncProbe)
-	}
-	if h.effDis != nil {
-		return h.effDis.Peek()
-	}
-	return false
+func (h *menuHoldBinding) available() bool {
+	a := h.gate.Peek()
+	return a.CanAct() && (!h.syncProbe.Valid() || !paintutil.DisabledNow(h.item, h.syncProbe))
+}
+func (h *menuHoldBinding) inside() bool {
+	x, y, ok := h.item.WindowToLocal(h.pointerAt.X, h.pointerAt.Y)
+	r := h.item.LayoutBounds()
+	return ok && (ui.Rect{W: r.W, H: r.H}).Contains(ui.Point{X: x, Y: y})
 }
 
 func (h *menuHoldBinding) isActiveNow() bool {
@@ -207,7 +203,7 @@ func (h *menuHoldBinding) begin(at time.Time, dur time.Duration, key ui.Key) {
 		if h.unmounted || myAttempt != h.attempt || h.start.IsZero() {
 			return
 		}
-		if h.isDisabledNow() || !h.isActiveNow() || !h.isAnchorAvailNow() || h.hiddenSrc.Peek() || (h.seenInView && !h.inViewSrc.Peek()) || h.readDurationNow() != dur {
+		if !h.available() || !h.isActiveNow() || !h.isAnchorAvailNow() || h.readDurationNow() != dur || (h.pointer && !h.inside()) {
 			h.interrupt()
 			return
 		}
@@ -261,7 +257,7 @@ func (hub *menuHoldPanelHub) onKey(ev ui.KeyEvent) bool {
 		if h.unmounted || !h.isActiveNow() {
 			continue
 		}
-		if h.isDisabledNow() || !h.isAnchorAvailNow() || h.hiddenSrc.Peek() || (h.seenInView && !h.inViewSrc.Peek()) {
+		if !h.available() || !h.isAnchorAvailNow() {
 			return true
 		}
 		if ev.Repeat {
@@ -336,9 +332,7 @@ func bindHoldMenuItem(
 	})
 
 	disabledReader := readers.Func[bool](func() bool { return spec.Get().disabled })
-	winActive := c.WindowActive()
-	winHidden := c.WindowHidden()
-	inView := item.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(item, disabledReader, nil)
 	pace := motion.PaceOf(motion.CadenceInteractive)
 
 	var retract hold.RetractTracker
@@ -362,14 +356,12 @@ func bindHoldMenuItem(
 		item:     item,
 		panel:    panel,
 		activeFn: func() bool {
-			return item.Focused() && panel.FocusWithin() && winActive.Get()
+			return item.Focused() && panel.FocusWithin()
 		},
 		durationFn: func() time.Duration {
 			return spec.Get().duration
 		},
-		disabledSrc: disabledReader,
-		inViewSrc:   inView,
-		hiddenSrc:   winHidden,
+		gate:        gate,
 		anchorAvail: anchorAvail,
 		onConfirm: func() {
 			firedSinceStart = true
@@ -396,7 +388,7 @@ func bindHoldMenuItem(
 		binding.onConfirm = nil
 		binding.anchorAvail = nil
 	})
-	binding.effDis = paintutil.EffectiveDisabled(item)
+
 	binding.syncProbe = paintutil.DisabledProbe(item)
 
 	var nextEnv, prevEnv menuHoldEnv
@@ -411,12 +403,13 @@ func bindHoldMenuItem(
 				enterDown = true
 			}
 		}
+		a := gate.Get()
 		nextEnv = menuHoldEnv{
 			active:    binding.activeFn(),
 			duration:  binding.durationFn(),
-			disabled:  disabledReader.Get() || binding.effDis.Get(),
-			hidden:    winHidden.Get(),
-			inView:    inView.Get(),
+			disabled:  a.Disabled,
+			hidden:    a.Hidden || a.Inactive,
+			inView:    a.InView,
 			spaceDown: spaceDown,
 			enterDown: enterDown,
 		}
@@ -426,9 +419,6 @@ func bindHoldMenuItem(
 		prevEnv = nextEnv
 		haveEnv = true
 		binding.env = next
-		if next.inView {
-			binding.seenInView = true
-		}
 		if !binding.start.IsZero() {
 			keyHeld := binding.key != ui.KeyUnknown && ((binding.key == ui.KeySpace && next.spaceDown) || (binding.key == ui.KeyEnter && next.enterDown))
 			if !binding.pointer && !keyHeld {
@@ -436,7 +426,7 @@ func bindHoldMenuItem(
 				binding.rearmIfReleased()
 				return
 			}
-			if next.disabled || binding.isDisabledNow() || !binding.isAnchorAvailNow() || (binding.seenInView && !next.inView) || !next.active || next.hidden || next.duration <= 0 || next.duration != binding.duration {
+			if next.disabled || !binding.available() || !binding.isAnchorAvailNow() || !next.inView || !next.active || next.hidden || next.duration <= 0 || next.duration != binding.duration {
 				binding.interrupt()
 				return
 			}
@@ -459,18 +449,20 @@ func bindHoldMenuItem(
 				binding.cancelForCompetingPress()
 				return
 			}
+			binding.pointerAt = ev.Window
 			binding.pointerDown = true
-			if !binding.isDisabledNow() && !ui.Untrack(item.Focused) {
+			if binding.available() && !ui.Untrack(item.Focused) {
 				item.Focus()
 			}
-			if !binding.blocked && !binding.isDisabledNow() && binding.isActiveNow() && binding.isAnchorAvailNow() && binding.start.IsZero() && !winHidden.Peek() && (!binding.seenInView || inView.Peek()) {
+			if !binding.blocked && binding.available() && binding.isActiveNow() && binding.isAnchorAvailNow() && binding.start.IsZero() {
 				if dur := binding.readDurationNow(); dur > 0 {
 					binding.begin(c.Now(), dur, ui.KeyUnknown)
 				}
 			}
 		case ui.PointerMove:
 			if binding.pointerDown && binding.pointer && !binding.start.IsZero() {
-				if r := item.LayoutBounds(); r.W > 0 && r.H > 0 && (ev.X < 0 || ev.Y < 0 || ev.X > r.W || ev.Y > r.H) {
+				binding.pointerAt = ev.Window
+				if !binding.inside() {
 					binding.interrupt()
 				}
 			}
@@ -498,13 +490,14 @@ func bindHoldMenuItem(
 	var nextHold, prevHold holdWatchState
 	haveHoldSnap := false
 	readers.Watch(func() bool {
+		a := gate.Get()
 		nextHold = holdWatchState{
 			start:    binding.readStart(),
 			reduced:  reduced.Get(),
 			disabled: disabledReader.Get(),
-			inView:   inView.Get(),
-			hidden:   winHidden.Get(),
-			active:   winActive.Get(),
+			inView:   a.InView,
+			hidden:   a.Hidden || a.Inactive,
+			active:   !a.Inactive,
 			pressed:  pressed.Get(),
 		}
 		return haveHoldSnap && nextHold == prevHold
@@ -545,7 +538,17 @@ func bindHoldMenuItem(
 		start := binding.start
 		dur := binding.currentDuration()
 		sp := spec.Peek()
-		if p.Disabled() || sp.disabled || winHidden.Peek() || !winActive.Peek() {
+		if binding.pointer && !start.IsZero() && !binding.inside() {
+			attempt := binding.attempt
+			c.Post(func() {
+				if !binding.unmounted && binding.attempt == attempt {
+					binding.interrupt()
+				}
+			})
+			return
+		}
+		a := gate.Peek()
+		if p.Disabled() || sp.disabled || a.Hidden || a.Inactive {
 			retract.Clear()
 			return
 		}

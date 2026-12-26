@@ -139,6 +139,7 @@ type entrySelection struct {
 	key        *ui.Signal[uint64]
 	lastSynced uint64
 	pressedBy  uint64
+	revision   uint64
 }
 
 func newEntrySelection(core *messagenavcore.State, rows *ui.Signal[*entrySnapshot]) entrySelection {
@@ -196,6 +197,9 @@ func (r *entrySelection) syncKey() {
 	if i := r.core.Cursor; i >= 0 && i < len(keys) {
 		key = keys[i]
 	}
+	if r.lastSynced != key {
+		r.revision++
+	}
 	r.lastSynced = key
 	r.key.Set(key)
 }
@@ -240,86 +244,59 @@ func revealEntry(list *entryList, idx int, cmd messagenavcore.ScrollCommand) {
 	}
 }
 
-// A row can retire without a release or cancel. Its replacement can have the
-// same entry key but owns a different press. The returned predicate reports
-// whether a non-primary pointer hijack should block the next click.
-func (r *entrySelection) bindPress(b ui.Element) func() bool {
-	c := ui.Current()
+// The row owns the press until capture changes or the row retires.
+// Even moving the selection away and back cancels the pending click.
+func (r *entrySelection) bindPress(b ui.Element, allow func() bool, click func()) {
 	owner := b.ID()
-	alive := true
-	var (
-		primaryDown bool
-		hijacked    bool
-	)
 	release := func() {
 		if r.pressedBy == owner {
 			r.pressedBy = 0
 		}
-		primaryDown = false
 	}
-	ui.OnCleanup(func() {
-		alive = false
-		release()
-	})
+	ui.OnCleanup(release)
 	b.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
+			r.pressedBy = 0
 			if ev.Button == 0 {
 				r.pressedBy = owner
-				primaryDown = true
-				hijacked = false
-			} else {
-				primaryDown = false
 			}
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			wasPrimary := primaryDown
+		case ui.PointerRelease, ui.PointerCancel:
 			release()
-			if !wasPrimary {
-				hijacked = true
-				c.Post(func() {
-					if alive {
-						hijacked = false
-					}
-				})
-			} else {
-				hijacked = false
-			}
-		case ui.PointerCancel:
-			release()
-			hijacked = false
 		}
 	})
-	b.OnKey(func(ui.KeyEvent) bool {
-		hijacked = false
-		return false
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
+		revision := r.revision
+		return func() bool { return revision == r.revision }
 	})
-	return func() bool {
-		if hijacked {
-			hijacked = false
-			return true
+	b.OnClick(func() {
+		if !blocked() && allow() {
+			click()
 		}
-		return false
-	}
+	})
 }
 
-// Only keyboard and typeahead selection should navigate here. Clicks and
-// programmatic cursor changes already have their own activation semantics.
+// The native selection owns keyboard focus, even when a pointer gesture
+// defers navigation. Never activate a key after it leaves this snapshot.
+func (r *entrySelection) target(key uint64) bool {
+	rows := r.rows.Peek()
+	idx, ok := rows.indexOfKey(key)
+	if !ok || key != r.key.Peek() {
+		return false
+	}
+	r.core.Cursor = idx
+	r.core.Inspected = rows.item(idx).ID
+	return true
+}
+
 func (r *entrySelection) watchKeys(list *entryList, choose func()) {
 	ui.Watch(r.key.Get, func(next, _ uint64) {
 		if !list.Valid() || next == r.lastSynced {
 			return
 		}
 		r.lastSynced = next
-		if r.pressedBy != 0 || next == 0 {
-			return
-		}
-		rows := r.rows.Peek()
-		if idx, ok := rows.indexOfKey(next); ok {
-			r.core.Cursor = idx
-			r.core.Inspected = rows.item(idx).ID
+		r.revision++
+		if r.target(next) && r.pressedBy == 0 {
 			choose()
 		}
 	})

@@ -87,8 +87,6 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 	alive := true
 
 	hasContent := content != nil
-	disclosable := expanded != nil && hasContent
-	leadingArrow := o.Flat && o.LeadingDisclosure
 	reduced := motion.Reduced()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -108,12 +106,9 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 		return &value
 	}, func(a, b *cardcore.ExpandablePlan) bool { return *a == *b })
 
-	var closedMemo ui.Reader[bool]
-	if disclosable {
-		closedMemo = ui.NewMemo(func() bool { return !expanded.Get() })
-	} else {
-		closedMemo = readers.FlagOf(prop.False)
-	}
+	initial := planMemo.Peek()
+	disclosable := initial.Disclosable
+	closedMemo := ui.NewMemo(func() bool { return planMemo.Get().Closed })
 
 	root := ui.Column().Style(
 		s.Width(s.Fill),
@@ -131,7 +126,6 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 
 	// Give the parent the current width so it can align the card and its
 	// siblings together, including when the host itself changes size.
-	initial := planMemo.Peek()
 	var widthAnim *ui.Animated
 	switch {
 	case expanded != nil && initial.AnimateWidth:
@@ -330,7 +324,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 			).HitTest(paintutil.NoHit)
 
 			face.Children(func() {
-				if disclosable && leadingArrow {
+				if disclosable && initial.LeadingArrow {
 					expandableCardArrow(progressAnim, trigger, triggerHovered, o.Flat, true, dirReader, tokens)
 				}
 
@@ -401,7 +395,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 					}
 				}
 
-				if disclosable && !leadingArrow {
+				if disclosable && initial.TrailingArrow {
 					expandableCardArrow(progressAnim, trigger, triggerHovered, o.Flat, false, dirReader, tokens)
 				}
 			})
@@ -438,7 +432,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 
 			if disclosable {
 				clip.AccessHidden(closedMemo.Get).Hidden(func() bool {
-					return closedMemo.Get() && progressAnim.Get() == 0
+					return cardcore.ResolveExpandableDetail(true, closedMemo.Get(), progressAnim.Get(), 0).HideDetails
 				})
 				mount.RestoreDisclosureFocus(expanded, clip, trigger, readers.Func[bool](syncUnavailable))
 				clip.Disabled(closedMemo.Get)

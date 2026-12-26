@@ -161,7 +161,7 @@ func resolveMenuPathLive(
 	return ent, ancDisabled
 }
 
-func (e *popupLevelEnv) dispatchEntry(path menucore.EntryPath) {
+func (e *popupLevelEnv) dispatchEntry(path menucore.EntryPath, keepOpen bool) {
 	if e.anchorAvail != nil && !e.anchorAvail() {
 		if e.onAnchorRetired != nil {
 			e.onAnchorRetired()
@@ -170,6 +170,9 @@ func (e *popupLevelEnv) dispatchEntry(path menucore.EntryPath) {
 	}
 	fullPath := menucore.PrependEntryPath(e.prefixSteps, path)
 	cur, ancestorDisabled := resolveMenuPathLive(readers.UntrackValue(e.rootLiveGroups), e.rootSource, fullPath)
+	if !keepOpen && e.onItemClose != nil {
+		e.onItemClose()
+	}
 	if cur == nil {
 		return
 	}
@@ -195,7 +198,7 @@ func (e *popupLevelEnv) dispatchGroupAction(groupKey menucore.IdentityKey) {
 		return
 	}
 	g := resolveMenuGroup(liveGroups, nil, groupKey)
-	if g == nil {
+	if g == nil || len(g.Items) == 0 {
 		return
 	}
 	if menucore.CanDispatchGroupAction(g.ActionLabel != "", g.OnAction != nil) {
@@ -267,6 +270,8 @@ func buildPopupInternal(
 	onAnchorRetired func(),
 ) {
 	isButton := nav.isButton
+	o.Width = kernelbase.FiniteOrZero32(o.Width)
+	o.MaxHeight = kernelbase.PosFiniteOrDefault32(o.MaxHeight, 360)
 	readGroups := readers.Replacement(source.Static, source.Live)
 	liveGroups := readers.Live(source.Static, source.Live)
 	readTitle := func() string { return prop.ReadText(o.Title) }
@@ -313,7 +318,7 @@ func buildPopupInternal(
 
 			panelTokens := paintutil.ObserveTheme(panel)
 			sizeReader := c.Size()
-			sideClampDX := attachSideClamp(c, panel, menuEdgeMargin)
+			sideClampDX := attachSideClamp(c, panel, menuEdgeMargin, ui.Element{}, nil, 0)
 			var anchorLayout *overlay.AnchorLayout
 			if isButton && m.Trigger.Valid() {
 				anchorLayout = overlay.WatchAnchorLayout(m.Trigger)
@@ -323,7 +328,9 @@ func buildPopupInternal(
 				return panelTokens.Get().FloatingMaterial()
 			})
 
+			measure := &menuMeasure{ctx: c}
 			type panelContentLayout struct {
+				prefix    float32
 				reqW      float32
 				minFloor  float32
 				nested    bool
@@ -339,7 +346,12 @@ func buildPopupInternal(
 				hasHeaderID := readHeaderID() != nil
 				hasTitle := readTitle() != ""
 				hasDetail := readDetail() != ""
-				rootPrefixW, commandPanelW := menuCommandLayout(c, tok, groups, o.TrailingIconMode)
+				var rootPrefixW, commandPanelW float32
+				if o.Width > 0 {
+					rootPrefixW = menuPrefixWidth(measure, tok, groups)
+				} else {
+					rootPrefixW, commandPanelW = menuCommandLayout(measure, tok, groups, o.TrailingIconMode)
+				}
 				reqW := o.Width
 				if !(reqW > 0) && !simpleMenu(groups, hasTitle, hasDetail, readHeaderIcon() != nil, hasHeaderID, len(readFooter()) > 0, o.Placement) {
 					reqW = max(float32(280), commandPanelW)
@@ -349,6 +361,7 @@ func buildPopupInternal(
 					minFloor = menucore.CommandMinPanelWidth(rootPrefixW, menuHasLeadingSlot(groups))
 				}
 				next := panelContentLayout{
+					prefix:    rootPrefixW,
 					reqW:      reqW,
 					minFloor:  minFloor,
 					nested:    reqW > 0 && menuHasChildren(groups),
@@ -369,9 +382,6 @@ func buildPopupInternal(
 				cl := curLayout
 				pl := o.Placement
 				reqH := o.MaxHeight
-				if !(reqH > 0) {
-					reqH = 360
-				}
 				width := cl.reqW
 				if width > 0 {
 					width = menucore.PanelWidthWithFloor(sz.Width, width, cl.minFloor, cl.nested)
@@ -421,6 +431,7 @@ func buildPopupInternal(
 			bindPropLabel(panel, o.Label)
 			hover.observePanel(panel)
 			var press entryPress
+			var rootGuard *kbRevealGuard
 
 			// Sticky header identity or title/detail header.
 			ui.Show(func() bool { return readHeaderID() != nil }, func() {
@@ -450,19 +461,21 @@ func buildPopupInternal(
 			var rootSource overlay.SubmenuSource[MenuGroup]
 			var buildLevel func(
 				parts *ui.MenuParts,
-				levelPanel, levelAnchor ui.Element,
+				levelPanel ui.Element,
 				levelTokens ui.Reader[*theme.Tokens],
 				root bool,
 				readSearchPlaceholder func() string,
+				prefixWidth func() float32,
 				prefixSteps []menucore.PathStep,
 			)
 
 			buildLevel = func(
 				parts *ui.MenuParts,
-				levelPanel, levelAnchor ui.Element,
+				levelPanel ui.Element,
 				levelTokens ui.Reader[*theme.Tokens],
 				root bool,
 				readSearchPlaceholder func() string,
+				prefixWidth func() float32,
 				prefixSteps []menucore.PathStep,
 			) {
 				var hasSearch *ui.Memo[bool]
@@ -471,10 +484,22 @@ func buildPopupInternal(
 					hasSearch = ui.NewMemo(func() bool { return readSearchPlaceholder() != "" })
 					qSig := ui.NewSignal("").OwnedWrite()
 					queryReader = qSig
+					// Search focus belongs to the panel across placeholder changes.
+					search := &menucore.SubmenuSearchState{}
+					search.SyncAnchor(parts.Trigger.ID())
+					initialSearch := search.ShouldFocusInput(hasSearch.Peek(), false, parts.Trigger.Valid(), false, false)
+					levelPanel.OnKey(func(k ui.KeyEvent) bool {
+						if hasSearch.Peek() {
+							search.OnPanelNavKey(toCoreNavKey(k.Key), k.Mods == 0)
+						}
+						return false
+					})
 					ui.Show(hasSearch, func() {
-						innerQ := renderSubmenuSearchBar(c, levelPanel, levelAnchor, levelTokens, readSearchPlaceholder)
+						innerQ := renderSubmenuSearchBar(c, levelPanel, hover, search, initialSearch, levelTokens, readSearchPlaceholder)
+						initialSearch = false
 						ui.Watch(innerQ.Get, func(next, _ string) {
 							if qSig.Peek() != next {
+								hover.clearSession()
 								qSig.Set(next)
 							}
 						})
@@ -490,7 +515,10 @@ func buildPopupInternal(
 				if root && nav.focusFirst {
 					initial = startMenuFocus(levelPanel)
 				}
-				kbGuard := attachKBRevealGuard(levelPanel)
+				kbGuard := attachKBRevealGuard(levelPanel, parts)
+				if root {
+					rootGuard = kbGuard
+				}
 				env := &popupLevelEnv{
 					rootReadGroups:  readGroups,
 					rootLiveGroups:  liveGroups,
@@ -505,14 +533,24 @@ func buildPopupInternal(
 				scratch := &menucore.SearchScratch{}
 				ui.OnCleanup(func() { scratch.Reset() })
 
-				level := readers.MemoFunc(func() *menuLevelSnapshot {
+				level := readers.Memo(func() *menuLevelSnapshot {
 					gs, source, _ := env.resolveLiveLevel(true)
 					q := ""
 					if queryReader != nil && hasSearch.Get() {
 						q = kernelbase.NormalizeQuery(queryReader.Get())
 					}
-					return buildMenuLevel(gs, source, scratch, q, menuPrefixWidth(c, levelTokens.Get(), gs))
-				}, func(a, b *menuLevelSnapshot) bool { return a == b })
+					snapshot := buildMenuLevel(gs, source, scratch, q, prefixWidth())
+					if q != "" {
+						for _, group := range snapshot.groups.data {
+							for _, d := range group.items.data {
+								if len(d.path.Deep) > 0 && d.entry.Prefix != "" {
+									snapshot.prefixWidth = max(snapshot.prefixWidth, menuCommandWidth(measure, levelTokens.Get(), d.entry.Prefix))
+								}
+							}
+						}
+					}
+					return snapshot
+				})
 
 				ui.Show(func() bool { return level.Get().noMatches }, func() {
 					ui.Text(func() string {
@@ -523,7 +561,7 @@ func buildPopupInternal(
 					)
 				})
 
-				mountRows(func() []rowSlot { return level.Get().groups.order }, func(gs rowSlot) {
+				mountRows(kbGuard, func() []rowSlot { return level.Get().groups.order }, func(gs rowSlot) ui.Element {
 					group := func() menuGroupData { return level.Get().groups.data[gs] }
 					groupBox := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2))
 					readHeader := func() groupHeaderSnap { return group().header }
@@ -542,9 +580,9 @@ func buildPopupInternal(
 						ui.Show(func() bool { return group().separator }, menuSeparator)
 						renderMenuGroupHeader(parts, levelTokens, readHeader, func() {
 							env.dispatchGroupAction(gs.key)
-						}, initial)
+						}, initial, &press, kbGuard)
 
-						mountRows(func() []rowSlot { return group().items.order }, func(sl rowSlot) {
+						mountRows(kbGuard, func() []rowSlot { return group().items.order }, func(sl rowSlot) ui.Element {
 							data := func() menuItemData { return group().items.data[sl] }
 							isDisabled := ui.NewMemo(func() bool {
 								d := data()
@@ -600,7 +638,7 @@ func buildPopupInternal(
 									})
 
 									subTokens := paintutil.ObserveTheme(subPanel)
-									subClampDX := attachSideClamp(c, subPanel, 12)
+									subClampDX := attachSideClamp(c, subPanel, 12, item, dirReader, 2)
 									subPlaceholderFn := func() string { return data().entry.SearchPlaceholder }
 
 									// Resolve live child groups from root by identity and CURRENT
@@ -624,30 +662,40 @@ func buildPopupInternal(
 									subPanel.MaterialFunc(func() ui.Material {
 										return subTokens.Get().FloatingMaterial()
 									})
-									subPanel.Style(s.Dynamic(func() s.Attr {
+									var panelWidth, commandPrefix float32
+									metrics := readers.VersionMemo(func() bool {
 										tok := subTokens.Get()
 										sz := sizeReader.Get()
 										sgs := subGroupsFn()
 										sp := subPlaceholderFn()
-										reqH := o.MaxHeight
-										if !(reqH > 0) {
-											reqH = 360
-										}
-										trailMode := o.TrailingIconMode
-										var requested, minFloor float32
+										var requested, minFloor, pw float32
 										if isControlSubmenu(sgs, sp) {
-											pw := menuPrefixWidth(c, tok, sgs)
+											pw = menuPrefixWidth(measure, tok, sgs)
 											capW := menucore.PanelWidthWithFloor(sz.Width, 1e6, 0, true)
-											requested = menuControlSubmenuWidth(c, tok, sgs, pw, sp, capW, trailMode)
+											requested = menuControlSubmenuWidth(measure, tok, sgs, pw, sp, capW, o.TrailingIconMode)
 										} else {
-											pw, cmdW := menuCommandLayout(c, tok, sgs, trailMode)
 											requested = o.Width
-											if !(requested > 0) {
+											if requested > 0 {
+												pw = menuPrefixWidth(measure, tok, sgs)
+											} else {
+												var cmdW float32
+												pw, cmdW = menuCommandLayout(measure, tok, sgs, o.TrailingIconMode)
 												requested = max(float32(280), cmdW)
 											}
 											minFloor = menucore.CommandMinPanelWidth(pw, menuHasLeadingSlot(sgs))
 										}
 										w := menucore.PanelWidthWithFloor(sz.Width, requested, minFloor, true)
+										changed := panelWidth != w || commandPrefix != pw
+										panelWidth, commandPrefix = w, pw
+										return changed
+									})
+									subPanel.Style(s.Dynamic(func() s.Attr {
+										tok := subTokens.Get()
+										sz := sizeReader.Get()
+										sp := subPlaceholderFn()
+										reqH := o.MaxHeight
+										metrics.Get()
+										w := panelWidth
 										clampedW, minW, maxHClamped := menucore.ClampPopupBounds(sz.Width, sz.Height, w, reqH)
 										pad := s.Padding(6)
 										if sp != "" {
@@ -678,8 +726,8 @@ func buildPopupInternal(
 
 									hover.observePanel(subPanel)
 									buildLevel(
-										subParts, subPanel, item, subTokens,
-										false, subPlaceholderFn, nextPrefix,
+										subParts, subPanel, subTokens,
+										false, subPlaceholderFn, func() float32 { metrics.Get(); return commandPrefix }, nextPrefix,
 									)
 								})
 							} else {
@@ -690,16 +738,15 @@ func buildPopupInternal(
 										}
 										return
 									}
-									if !sl.keepOpen && env.onItemClose != nil {
-										env.onItemClose()
-									}
 									d := readers.UntrackValue(data)
-									env.dispatchEntry(d.path)
+									env.dispatchEntry(d.path, sl.keepOpen)
 								}
 							}
-							press.bind(item, pressedSig, click)
+							press.bind(item, pressedSig, isDisabled, click)
+							return item
 						})
 					})
+					return ui.Element{}
 				})
 			}
 
@@ -709,17 +756,8 @@ func buildPopupInternal(
 					rootSource = live
 				}
 			}
-			buildLevel(m, panel, m.Trigger, panelTokens, true, func() string { return "" }, nil)
-			var footerOnAction func(string)
-			if o.OnAction != nil {
-				footerOnAction = func(id string) {
-					if onItemClose != nil {
-						onItemClose()
-					}
-					o.OnAction(id)
-				}
-			}
-			menuFooter(panelTokens, m, readFooter, footerOnAction, anchorAvail, onAnchorRetired)
+			buildLevel(m, panel, panelTokens, true, func() string { return "" }, func() float32 { contentLayoutVer.Get(); return curLayout.prefix }, nil)
+			menuFooter(panelTokens, m, readFooter, o.OnAction, anchorAvail, onAnchorRetired, &press, onItemClose, rootGuard)
 			if nav.navigate != nil {
 				nav.navigate(panel, false)
 			}
