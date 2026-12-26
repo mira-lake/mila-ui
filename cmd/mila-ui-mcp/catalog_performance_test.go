@@ -14,12 +14,17 @@ func BenchmarkCatalogUnstamped(b *testing.B) {
 	source := openBenchCheckout(b)
 	var cache catalogCache
 	now := time.Unix(0, 0)
-	if _, err := cache.readAt(source, now); err != nil {
+	first, err := cache.readAt(source, now)
+	if err != nil {
 		b.Fatal(err)
 	}
 	for b.Loop() {
-		if _, err := cache.readAt(source, now); err != nil {
+		got, err := cache.readAt(source, now)
+		if err != nil {
 			b.Fatal(err)
+		}
+		if got != first {
+			b.Fatal("catalog cache missed on an unchanged checkout")
 		}
 	}
 }

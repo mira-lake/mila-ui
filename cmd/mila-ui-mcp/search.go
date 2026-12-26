@@ -22,6 +22,9 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 		return group == "" || strings.EqualFold(group, f.Group) || strings.EqualFold(group, f.groupLocal) ||
 			slices.ContainsFunc(f.partitionNames, func(name string) bool { return strings.EqualFold(group, name) })
 	}
+	if args.Limit <= 0 {
+		return nil
+	}
 	references := catalogReferences(catalog, args.Query)
 	result := make([]form, 0, args.Limit)
 	for _, f := range references {
