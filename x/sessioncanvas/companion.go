@@ -519,7 +519,7 @@ func CompanionPane(state *CompanionState, o CompanionOptions) ui.Element {
 		}
 	})
 
-	hidden := c.WindowHidden()
+	gate := overlay.TrackAvailability(layer, nil, nil)
 	const (
 		compBitWidthDock = 1 << 0
 		compBitCanDock   = 1 << 1
@@ -534,7 +534,7 @@ func CompanionPane(state *CompanionState, o CompanionOptions) ui.Element {
 		if canDock.Get() {
 			bits |= compBitCanDock
 		}
-		if hidden.Get() {
+		if gate.Get().Hidden {
 			bits |= compBitHidden
 		}
 		return bits
@@ -679,7 +679,7 @@ func renderCompanionAnchorAndPopovers(
 		)
 	}))
 
-	hidden := ui.Current().WindowHidden()
+	gate := overlay.TrackAvailability(pill, nil, nil)
 	anchorTipSuppressed := ui.NewSignal(false).OwnedWrite()
 	cfgTipSuppressed := ui.NewSignal(false).OwnedWrite()
 	readers.WatchInt(func() int {
@@ -698,7 +698,7 @@ func renderCompanionAnchorAndPopovers(
 		}
 	})
 	toggleConfig := func(fromSettings bool) {
-		if hidden.Peek() || paintutil.DisabledNow(pill, disProbe) {
+		if gate.Peek().Hidden || paintutil.DisabledNow(pill, disProbe) {
 			return
 		}
 		peek.Set(false)
@@ -824,7 +824,7 @@ func renderCompanionAnchorAndPopovers(
 			state.clearTransient()
 		}
 	})
-	popupAvailable := func() bool { return !hidden.Peek() && !paintutil.DisabledNow(pill, disProbe) && anchorAvailable() }
+	popupAvailable := func() bool { return !gate.Peek().Hidden && !paintutil.DisabledNow(pill, disProbe) && anchorAvailable() }
 	renderCompanionConfigPopover(pill, state, prefs, getOrdered, labels, overlayW, popupAvailable, onPrefsChange)
 
 	overlay.WatchAnchor(pill, peek, nil)

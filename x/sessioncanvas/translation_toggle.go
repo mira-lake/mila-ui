@@ -3,6 +3,7 @@ package sessioncanvas
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
@@ -125,10 +126,10 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 			Size:     button.Compact,
 			IconOnly: true,
 			Pill:     true,
-			Selected: isTranslated,
 		},
 		Icon: icons.Languages,
 	}).Tooltip(toggleTooltip)
+	buttonface.BindToggle(btn, isTranslated)
 
 	tokens := paintutil.ObserveTheme(btn)
 	disabled := paintutil.EffectiveDisabled(btn)

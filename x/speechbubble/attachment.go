@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -152,8 +153,7 @@ func bindProtectedClick(el ui.Element, available func() bool, run func()) {
 	if !el.Valid() || run == nil {
 		return
 	}
-	c := ui.Current()
-	hidden := c.WindowHidden()
+	gate := overlay.TrackAvailability(el, nil, nil)
 	alive := mount.Alive()
 	var focusGen uint64
 	ui.Watch(el.Focused, func(now, prev bool) {
@@ -168,7 +168,7 @@ func bindProtectedClick(el ui.Element, available func() bool, run func()) {
 		}
 	})
 	el.OnClick(func() {
-		if blocked() || !*alive || hidden.Peek() {
+		if blocked() || !*alive || gate.Peek().Hidden {
 			return
 		}
 		if available != nil && !available() {

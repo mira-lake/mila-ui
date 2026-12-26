@@ -3495,6 +3495,8 @@
   "threadPanelChangesIndexPosition": "索引位置",
   "threadPanelChangesGroupByFolder": "按文件夹分组",
   "thinkingCardName": "思考",
+  "thinkingCardTranslating": "翻译中",
+  "thinkingCardTranslationFailed": "翻译失败",
   "thinkingCardTranslatedBadge": "已翻译",
   "thinkingCardOriginalBadge": "原文",
   "thinkingCardShowOriginal": "查看原文",
