@@ -107,67 +107,65 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 		expandedHeight := ui.NewMemo(func() float32 {
 			return min(conversationExpandedEdit, max(1, maxHeight.Get()-d.draftChrome.Get()))
 		})
-		galleryReduced(compact, func() {
-			ui.Watch(d.preferences.DockCollapsed.Get, func(collapsed, _ bool) {
-				d.toolbar.Composer.SetDockCollapsed(collapsed)
-			})
-			ui.DynamicOn(d.readCfg, func(cfg composerConvCfg) {
-				var resize func(bool)
-				o := d.options(c.Locale, compact, cfg, pickFiles)
-				if !compact {
-					o.MaxHeight = maxHeight.Get
-					o.ExpandedHeight = expandedHeight.Get
-					shortLines := func() (int, int) {
-						if ui.Untrack(maxHeight.Get) < shortStageMaxHeight {
-							return 1, 2
-						}
-						return 2, 5
+		ui.Watch(d.preferences.DockCollapsed.Get, func(collapsed, _ bool) {
+			d.toolbar.Composer.SetDockCollapsed(collapsed)
+		})
+		ui.DynamicOn(d.readCfg, func(cfg composerConvCfg) {
+			var resize func(bool)
+			o := d.options(c.Locale, compact, cfg, pickFiles)
+			if !compact {
+				o.MaxHeight = maxHeight.Get
+				o.ExpandedHeight = expandedHeight.Get
+				shortLines := func() (int, int) {
+					if ui.Untrack(maxHeight.Get) < shortStageMaxHeight {
+						return 1, 2
 					}
-					o.MinLines, o.MaxLines = shortLines()
-					mount := o.OnEditor
-					o.OnEditor = func(el *ui.TextAreaElement) {
-						mount(el)
-						resize = conversationDraftResize(el, shortLines)
-						ui.Watch(func() bool { return maxHeight.Get() < shortStageMaxHeight }, func(short, _ bool) {
-							if !el.Valid() {
-								return
-							}
-							if short {
-								d.toolbar.Composer.SetLineBounds(1, 2)
-							} else {
-								d.toolbar.Composer.SetLineBounds(2, 5)
-							}
-						})
-					}
-					o.OnExpandedChange = func(open bool) {
-						if resize != nil {
-							resize(open)
-						}
-					}
+					return 2, 5
 				}
-				root := composer.Composer(&d.toolbar.Composer, o).Key("composer-conversation-editor").Style(style.MaxWidth(width))
-				watchComposerSubmitShortcut(&d.toolbar.Composer, d.preferences.submitShortcut)
-				if !compact {
-					rootSize := root.Size()
-					readers.WatchFloat32(func() float32 { return rootSize.Get().Height }, func(height, _ float32) {
-						if height > 0 && !d.toolbar.Composer.Expanded && d.editor != nil && d.editor.Valid() {
-							d.draftChrome.Set(max(0, height-d.editor.LayoutBounds().H))
+				o.MinLines, o.MaxLines = shortLines()
+				mount := o.OnEditor
+				o.OnEditor = func(el *ui.TextAreaElement) {
+					mount(el)
+					resize = conversationDraftResize(el, shortLines)
+					ui.Watch(func() bool { return maxHeight.Get() < shortStageMaxHeight }, func(short, _ bool) {
+						if !el.Valid() {
+							return
+						}
+						if short {
+							d.toolbar.Composer.SetLineBounds(1, 2)
+						} else {
+							d.toolbar.Composer.SetLineBounds(2, 5)
 						}
 					})
-					// The native editor handles its own wheel first. Consume any remaining
-					// scroll at the draft boundary so it cannot move the transcript.
-					root.OnScroll(func(ev ui.ScrollEvent) bool {
-						if ev.Mods != 0 || d.editor == nil || !d.editor.Valid() {
-							return false
-						}
-						wx, wy := root.LocalToWindow(ev.X, ev.Y)
-						x, y, ok := d.editor.WindowToLocal(wx, wy)
-						bounds := d.editor.LayoutBounds()
-						return ok && x >= 0 && x < bounds.W && y >= 0 && y < bounds.H
-					})
 				}
-			})
-		}, style.Width(style.Fill), style.MinWidth(0))
+				o.OnExpandedChange = func(open bool) {
+					if resize != nil {
+						resize(open)
+					}
+				}
+			}
+			root := composer.Composer(&d.toolbar.Composer, o).Key("composer-conversation-editor").Style(style.MaxWidth(width))
+			watchComposerSubmitShortcut(&d.toolbar.Composer, d.preferences.submitShortcut)
+			if !compact {
+				rootSize := root.Size()
+				readers.WatchFloat32(func() float32 { return rootSize.Get().Height }, func(height, _ float32) {
+					if height > 0 && !d.toolbar.Composer.Expanded && d.editor != nil && d.editor.Valid() {
+						d.draftChrome.Set(max(0, height-d.editor.LayoutBounds().H))
+					}
+				})
+				// The native editor handles its own wheel first. Consume any remaining
+				// scroll at the draft boundary so it cannot move the transcript.
+				root.OnScroll(func(ev ui.ScrollEvent) bool {
+					if ev.Mods != 0 || d.editor == nil || !d.editor.Valid() {
+						return false
+					}
+					wx, wy := root.LocalToWindow(ev.X, ev.Y)
+					x, y, ok := d.editor.WindowToLocal(wx, wy)
+					bounds := d.editor.LayoutBounds()
+					return ok && x >= 0 && x < bounds.W && y >= 0 && y < bounds.H
+				})
+			}
+		})
 	}
 	draft := ui.Column().Key("conversation-draft").Style(style.Width(style.Fill), style.NoShrink(true), style.MinWidth(0))
 	if compact {

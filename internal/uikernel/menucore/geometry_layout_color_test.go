@@ -731,7 +731,7 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 		t.Fatal("holdEdgeColor tier3 returned empty color")
 	}
 
-	// Trailing, visibility, switch, OLED trigger, footer icon, and halo helpers.
+	// Trailing, visibility, footer icon, and halo helpers.
 	lightPal := sampleHoldPalette(false, false, false)
 	_ = ResolveTrailingIconInk(TrailingHoverOnly, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, true, true, false)
 	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, false, false, true)
@@ -744,16 +744,6 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 				for _, dis := range []bool{false, true} {
 					_ = ResolveVisibilityInk(lightPal.TextPrimary, lightPal.TextSecondary, lightPal.TextMuted, lightPal.StatusInfoText, lightPal.DisabledIcon, lightPal.SurfaceOverlay, lightPal.SelectionText, vis, act, hi, dis, hi)
 				}
-			}
-		}
-	}
-
-	for _, flat := range []bool{false, true} {
-		for _, pos := range []float32{0, 0.25, 0.5, 0.75, 1} {
-			track, thumb := ResolveSwitchColors(lightPal.SurfaceInset, lightPal.SurfaceCanvas, lightPal.StatusInfoFill, lightPal.TextPrimary, lightPal.TextSecondary, lightPal.TextMuted, lightPal.StatusDangerOnFill, lightPal.SurfaceOverlay, flat, pos)
-			backdrop := wcag21Composite(track, lightPal.SurfaceOverlay)
-			if cr := wcag21ContrastRatio(thumb, backdrop); cr < contrastNonText-0.05 {
-				t.Fatalf("switch thumb WCAG contrast flat=%v pos=%.2f = %.2f < 3.0", flat, pos, cr)
 			}
 		}
 	}
@@ -790,7 +780,6 @@ func TestHotGeometryLayoutAndColorZeroAllocs(t *testing.T) {
 		st := ResolveItemStyle(&pal.ItemStylePalette, false, true, false, false)
 		_ = ResolveEntryVisuals(&pal.EntryVisualPalette, st, EntryVisualInput{Highlighted: true})
 		_ = ResolveHoldColors(&pal, HoldColorSpec{Danger: true}, nil)
-		_, _ = ResolveSwitchColors(pal.SurfaceInset, pal.SurfaceCanvas, pal.StatusInfoFill, pal.TextPrimary, pal.TextSecondary, pal.TextMuted, pal.StatusDangerOnFill, pal.SurfaceOverlay, false, 0.5)
 	}); allocs != 0 {
 		t.Fatalf("hot geometry/layout/color path allocs = %v, want 0", allocs)
 	}

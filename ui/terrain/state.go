@@ -57,7 +57,9 @@ type ActivityTerrainState struct {
 	// Keep the accepted week independent of the host-visible arrays, which
 	// can also be used to prepare the next Replace input.
 	adopted      terrainWeek
+	hasSnapshot  bool
 	dataRevision uint64
+	hasSig       *ui.Signal[bool]
 	revSig       *ui.Signal[uint64]
 	selSig       *ui.Signal[string]
 	topSig       *ui.Signal[bool]
@@ -88,7 +90,7 @@ func (s *ActivityTerrainState) Replace(days [7]string, hours []TerrainHour) erro
 	}
 	next := terrainWeek{days: days}
 	var summary TerrainSummary
-	same := s.dataRevision != 0 && s.adopted.days == days && len(hours) == s.summary.KnownHours
+	same := s.hasSnapshot && s.adopted.days == days && len(hours) == s.summary.KnownHours
 	selected := false
 	for _, hour := range hours {
 		if hour.Day < 0 || hour.Day > 6 || hour.Hour < 0 || hour.Hour > 23 {
@@ -131,6 +133,7 @@ func (s *ActivityTerrainState) Replace(days [7]string, hours []TerrainHour) erro
 		s.peaks = topHours(&next.hours)
 		summary.Peak = s.peaks[0]
 		s.adopted, s.summary = next, summary
+		s.hasSnapshot = true
 		s.dataRevision++
 	}
 	s.Days, s.Hours = days, next.hours
@@ -179,14 +182,40 @@ func (s *ActivityTerrainState) Hour(day, hour int) (TerrainHour, bool) {
 	return h, h.ID != ""
 }
 
+// Clear removes the adopted week snapshot and clears Selected, returning the
+// chart to its empty unavailable state while preserving TopView.
+func (s *ActivityTerrainState) Clear() {
+	if s == nil {
+		return
+	}
+	hadSnap := s.hasSnapshot
+	hadSel := s.Selected != ""
+	hadVisible := s.Days != [7]string{} || s.Hours != [168]TerrainHour{}
+	if !hadSnap && !hadSel && !hadVisible {
+		return
+	}
+	s.hasSnapshot = false
+	s.adopted = terrainWeek{}
+	s.Days = [7]string{}
+	s.Hours = [168]TerrainHour{}
+	s.summary = TerrainSummary{}
+	s.peaks = [3]TerrainHour{}
+	s.Selected = ""
+	if hadSnap {
+		s.dataRevision++
+	}
+	s.publish()
+}
+
 func (s *ActivityTerrainState) ensureSignals() {
 	// Reconcile fields initialized between mounts without replacing signals
 	// that still have subscribers during a dynamic view change.
-	if s.owner == s && s.revSig != nil {
+	if s.owner == s && s.revSig != nil && s.hasSig != nil {
 		s.publish()
 		return
 	}
 	s.owner = s
+	s.hasSig = ui.NewSignal(s.hasSnapshot).OwnedWrite()
 	s.revSig = ui.NewSignal(s.dataRevision).OwnedWrite()
 	s.selSig = ui.NewSignal(s.Selected).OwnedWrite()
 	s.topSig = ui.NewSignal(s.TopView).OwnedWrite()
@@ -194,6 +223,9 @@ func (s *ActivityTerrainState) ensureSignals() {
 
 func (s *ActivityTerrainState) publish() {
 	if s.owner == s && s.revSig != nil {
+		if s.hasSig != nil {
+			s.hasSig.Set(s.hasSnapshot)
+		}
 		s.revSig.Set(s.dataRevision)
 		s.selSig.Set(s.Selected)
 		s.topSig.Set(s.TopView)
