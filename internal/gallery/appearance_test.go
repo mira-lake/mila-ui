@@ -56,11 +56,14 @@ func TestGalleryAppearanceSegmentsAdoptAndRetainAllThreeModes(t *testing.T) {
 					if !ok || !group.Horizontal || group.Bounds.Y+group.Bounds.H > browserToolbarHeight {
 						t.Fatalf("missing horizontal appearance group in toolbar: %+v", group)
 					}
-					language, ok := tt.AccessByRole(ui.RolePopUpButton, label("shellLanguage"))
-					if !ok || language.Bounds.X < 0 || language.Bounds.X+language.Bounds.W > group.Bounds.X {
-						t.Fatalf("language selector overlaps appearance: %+v", language)
+					previousRight := float32(0)
+					if width >= 350 {
+						language, ok := tt.AccessByRole(ui.RolePopUpButton, label("shellLanguage"))
+						if !ok || language.Bounds.X < 0 || language.Bounds.X+language.Bounds.W > group.Bounds.X {
+							t.Fatalf("language selector overlaps appearance: %+v", language)
+						}
+						previousRight = language.Bounds.X + language.Bounds.W
 					}
-					previousRight := language.Bounds.X + language.Bounds.W
 					for i := range modes {
 						item := radio(i)
 						b := item.Bounds
@@ -86,12 +89,8 @@ func TestGalleryAppearanceSegmentsAdoptAndRetainAllThreeModes(t *testing.T) {
 					}
 				} else {
 					search, ok := tt.AccessByRole(ui.RoleTextField, label("shellSearchLabel"))
-					minSearchW := float32(306)
-					if width < 1080 {
-						minSearchW = 216
-					}
-					if !ok || search.Bounds.W < minSearchW {
-						t.Fatalf("desktop search lacks room: %+v", search)
+					if !ok || search.Bounds.W < 180 {
+						t.Fatalf("sidebar directory filter lacks room: %+v", search)
 					}
 				}
 
@@ -102,8 +101,12 @@ func TestGalleryAppearanceSegmentsAdoptAndRetainAllThreeModes(t *testing.T) {
 					assertMode(i)
 				}
 				tt.Key(ui.Shift, ui.KeyTab)
-				if !tt.Focused(label("shellLanguage")) {
-					t.Fatal("Shift+Tab did not leave the appearance group")
+				prevFocusLabel := label("shellLanguage")
+				if width < 350 {
+					prevFocusLabel = label("shellAppearanceSettings")
+				}
+				if !tt.Focused(prevFocusLabel) {
+					t.Fatalf("Shift+Tab did not leave the appearance group to %q", prevFocusLabel)
 				}
 				tt.Key(0, ui.KeyTab)
 				if !radio(1).Focused {
@@ -249,7 +252,6 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 			s.ComponentsOnly = true
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			s.AdoptAppearance(a)
-			tok := a.Tokens()
 			s.RestoreBrowserLocation("#components/Menu-01")
 			tt := newGalleryTester(t, s.View, 1440, 900)
 			tt.SetLocale("en")
@@ -263,7 +265,7 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 				}
 				b := row.Bounds
 				want := a.Overlay
-				if pointed && !black {
+				if pointed {
 					want = a.Theme.SurfaceHover
 				}
 				img := tt.Image()
@@ -272,12 +274,9 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 					t.Errorf("%s row %q: painted %v, want %v", mode, label, pixel, want)
 				}
 				if black {
-					if pointed {
-						want = tok.Border.Strong
-					}
 					edge := img.RGBAAt(int(b.X+b.W/2), int(math.Round(float64(b.Y))))
 					if edge != (color.RGBA{want.R, want.G, want.B, want.A}) {
-						t.Errorf("OLED row %q at %v: edge = %v, want %v", label, b, edge, want)
+						t.Errorf("OLED row %q at %v: top edge = %v, want borderless %v", label, b, edge, want)
 					}
 				}
 				return row

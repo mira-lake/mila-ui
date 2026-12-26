@@ -59,8 +59,7 @@ func renderToolStyleSelectors(prefs *toolCallIconSettings, onStyleChange func())
 		return
 	}
 	prefs.ensureInit()
-	locale := ui.Current().Locale()
-	text := func(key string) string { return galleryText(locale, key) }
+	c := ui.Current()
 	reduced := motion.Reduced()
 	var pending *ui.Signal[string]
 	if onStyleChange != nil {
@@ -83,21 +82,27 @@ func renderToolStyleSelectors(prefs *toolCallIconSettings, onStyleChange func())
 		}
 	}
 	ui.Row().Key("styles").Style(s.MinWidth(0), s.Wrap(true), s.Gap(8), s.Align(s.Center)).Children(func() {
-		segmented.Segmented(prefs.cardStyle, []segmented.SegmentOption{
-			{ID: "outlined", Label: text("callStyleOutlined")},
-			{ID: "quiet", Label: text("callStyleQuiet")},
-			{ID: "soft", Label: text("callStyleSoft")},
+		segmented.Segmented(prefs.cardStyle, func() []segmented.SegmentOption {
+			locale := c.Locale()
+			return []segmented.SegmentOption{
+				{ID: "outlined", Label: galleryText(locale, "callStyleOutlined")},
+				{ID: "quiet", Label: galleryText(locale, "callStyleQuiet")},
+				{ID: "soft", Label: galleryText(locale, "callStyleSoft")},
+			}
 		}, segmented.Options{
 			Size:     button.Small,
-			Label:    prop.Str(text("callStyleCardSection")),
+			Label:    liveGallery("callStyleCardSection"),
 			OnChange: handleChange,
 		})
-		segmented.Segmented(prefs.groupStyle, []segmented.SegmentOption{
-			{ID: "contained", Label: text("callStyleContained")},
-			{ID: "separated", Label: text("callStyleSeparated")},
+		segmented.Segmented(prefs.groupStyle, func() []segmented.SegmentOption {
+			locale := c.Locale()
+			return []segmented.SegmentOption{
+				{ID: "contained", Label: galleryText(locale, "callStyleContained")},
+				{ID: "separated", Label: galleryText(locale, "callStyleSeparated")},
+			}
 		}, segmented.Options{
 			Size:  button.Small,
-			Label: prop.Str(text("callStyleGroupSection")),
+			Label: liveGallery("callStyleGroupSection"),
 			OnChange: func(value string) {
 				if pending == nil || reduced.Peek() {
 					handleChange(value)
@@ -145,7 +150,7 @@ func renderQuestionStoryControls(pos *storyClock, prefs *toolCallIconSettings, s
 }
 
 func renderQuestionStoryStatus(pos *storyClock) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	tok := theme.TokensOf()
 	ui.DynamicOn(func() int {
 		status := pos.Get().transport
@@ -157,9 +162,11 @@ func renderQuestionStoryStatus(pos *storyClock) {
 		if optionalPending == 0 {
 			return
 		}
-		optText := galleryText(locale, "callQuestionStoryRunningOptionalOne")
-		if optionalPending > 1 {
-			optText = galleryText(locale, "callQuestionStoryRunningOptionalMany", map[string]any{"count": optionalPending})
+		optText := func() string {
+			if optionalPending > 1 {
+				return galleryText(c.Locale(), "callQuestionStoryRunningOptionalMany", map[string]any{"count": optionalPending})
+			}
+			return galleryText(c.Locale(), "callQuestionStoryRunningOptionalOne")
 		}
 		ui.Row().Key("running-optional-pill").Style(s.Padding(2, 7), s.Radius(func() float32 { return tok.Get().Radius.Control }), s.Gap(5), s.Background(func() s.Color { return tok.Get().Status.Neutral.Surface }), s.BorderWidth(1), s.BorderColor(func() s.Color { return tok.Get().Status.Neutral.Border }), s.Align(s.Center)).Children(func() {
 			ui.Box().Style(s.Width(theme.SpaceInline), s.Height(theme.SpaceInline), s.Radius(theme.RadiusPill), s.Background(func() s.Color { return tok.Get().Status.Info.Mark }), s.NoShrink(true))
@@ -180,8 +187,6 @@ func renderStoryControlsWithStyleChange(pos *storyClock, prefs *toolCallIconSett
 }
 
 func renderStoryToggle(pos *storyClock, toggle func()) {
-	locale := ui.Current().Locale()
-	text := func(key string) string { return galleryText(locale, key) }
 	tok := theme.TokensOf()
 	mount.Keyed(func() storyTransport {
 		status := pos.Get().transport
@@ -190,9 +195,9 @@ func renderStoryToggle(pos *storyClock, toggle func()) {
 	}, func(status storyTransport) {
 		switch {
 		case status.playing:
-			pauseLabel, pauseIcon := text("callStoryPause"), icons.Pause()
+			pauseLabel, pauseIcon := liveGallery("callStoryPause"), icons.Pause()
 			if status.paused {
-				pauseLabel, pauseIcon = text("callStoryResume"), icons.Play()
+				pauseLabel, pauseIcon = liveGallery("callStoryResume"), icons.Play()
 			}
 			button.Button(pauseLabel, button.Options{
 				Icon:  func() *ui.SVG { return pauseIcon },
@@ -200,29 +205,27 @@ func renderStoryToggle(pos *storyClock, toggle func()) {
 			}).OnClick(toggle)
 		case status.waiting:
 			ui.Row().Key("await-pill").Style(s.Padding(2, 7), s.Radius(func() float32 { return tok.Get().Radius.Control }), s.Background(func() s.Color { return tok.Get().Status.Warning.Surface }), s.BorderWidth(1), s.BorderColor(func() s.Color { return tok.Get().Status.Warning.Border }), s.Align(s.Center)).Children(func() {
-				ui.Text(text("callStoryAwaitingInput")).Style(s.FontSize(func() float32 { return tok.Get().Typography.Micro }), s.FontWeight(500), s.TextColor(func() s.Color { return tok.Get().Status.Warning.Text }))
+				ui.Text(liveGallery("callStoryAwaitingInput")).Style(s.FontSize(func() float32 { return tok.Get().Typography.Micro }), s.FontWeight(500), s.TextColor(func() s.Color { return tok.Get().Status.Warning.Text }))
 			})
 		}
 	})
 }
 
 func renderStoryActions(pos *storyClock, skip, replay func(), replayStyle s.Attr) {
-	locale := ui.Current().Locale()
-	text := func(key string) string { return galleryText(locale, key) }
 	ui.DynamicOn(func() bool {
 		status := pos.Get().transport
 		return status.playing || status.waiting
 	}, func(active bool) {
 		if !active {
-			button.Button(text("callStoryReplayLive"), button.Options{
+			button.Button(liveGallery("callStoryReplayLive"), button.Options{
 				Icon: icons.RotateCcw, Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).Style(replayStyle).OnClick(replay)
 			return
 		}
-		button.Button(text("callStorySkipToEnd"), button.Options{
+		button.Button(liveGallery("callStorySkipToEnd"), button.Options{
 			Icon: icons.SkipForward, Style: button.Style{Variant: button.Quiet, Size: button.Small},
 		}).OnClick(skip)
-		button.Button(text("callStoryReplay"), button.Options{
+		button.Button(liveGallery("callStoryReplay"), button.Options{
 			Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small},
 		}).Style(replayStyle).OnClick(replay)
 	})
@@ -357,9 +360,6 @@ func (d *toolCallStoryDemo) ensureOpenGroupForStyleComparison(script *narrativeS
 func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, active bool) {
 	c := ui.Current()
 
-	locale := c.Locale()
-	text := func(key string) string { return galleryText(locale, key) }
-
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(780), s.Gap(14))
 	if story == nil {
 		story = &toolCallStoryDemo{}
@@ -373,10 +373,16 @@ func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, 
 
 	script := narrativePlayback()
 
-	nameWidth := story.nameWidth.measure()
 	run := ui.NewSignal(0)
+	type storyKey struct {
+		id     int
+		locale string
+	}
 	root.Children(func() {
-		ui.DynamicOn(run.Get, func(id int) {
+		ui.DynamicOn(func() storyKey { return storyKey{run.Get(), c.Locale()} }, func(k storyKey) {
+			id, locale := k.id, k.locale
+			text := func(key string) string { return galleryText(locale, key) }
+			nameWidth := story.nameWidth.measure(locale)
 			reset := func() { run.Set(id + 1) }
 			frame := story.clock.toolFrame(active)
 			story.lastTick = time.Time{}
@@ -414,7 +420,7 @@ func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, 
 
 			for _, node := range script.nodes {
 				if node.kind == narrativeNodeGroup {
-					story.renderGroup(script, node.group, nameWidth, prefs, pos)
+					story.renderGroup(locale, script, node.group, nameWidth, prefs, pos)
 					continue
 				}
 				ui.Show(func() bool { _ = *pos.Get(); return story.arrived(script, node.event) }, func() {
@@ -430,7 +436,7 @@ func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, 
 					case narrativeNodeProse:
 						renderStoryProse(fmt.Sprintf("prose-%d", node.event), script.prose(node.event, story.decision, locale), script.events[node.event].At, pos)
 					case narrativeNodeSolo:
-						story.renderSolo(script, node.event, nameWidth, prefs, pos, frame, tick)
+						story.renderSolo(locale, script, node.event, nameWidth, prefs, pos, frame, tick)
 					}
 				})
 			}
@@ -441,22 +447,20 @@ func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, 
 
 // renderSolo renders top-level cards (compaction, recap, and standalone
 // questions) outside execution groups.
-func (d *toolCallStoryDemo) renderSolo(script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock, frame toolReplayFrame, tick func()) {
-	c := ui.Current()
+func (d *toolCallStoryDemo) renderSolo(locale string, script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock, frame toolReplayFrame, tick func()) {
 	switch script.events[idx].Kind {
 	case "compaction":
 		d.renderCompaction(script, idx, nameWidth, prefs, pos, frame)
 	case "recap":
-		d.renderRecap(script, idx, nameWidth, prefs, pos, frame)
+		d.renderRecap(locale, script, idx, nameWidth, prefs, pos, frame)
 	case "question":
-		material := script.questionMaterial(c.Locale())
+		material := script.questionMaterial(locale)
 		node := d.question.renderQuestion(nameWidth, &material, prefs, frame, tick)
 		storyRowEnterTransition(node, d.elapsed-script.events[idx].At < 180 && d.playing)
 	}
 }
 
-func (d *toolCallStoryDemo) renderGroup(script *narrativeScript, g *narrativeGroup, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) {
-	locale := ui.Current().Locale()
+func (d *toolCallStoryDemo) renderGroup(locale string, script *narrativeScript, g *narrativeGroup, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) {
 	// Header facts change only at arrivals, completions and decisions.
 	type groupProgress struct {
 		visible, finished int
@@ -607,7 +611,7 @@ func (d *toolCallStoryDemo) renderGroup(script *narrativeScript, g *narrativeGro
 						_ = progress()
 						return d.arrived(script, i) && state.Includes(narrativeRowID(script, i), script.events[i].category())
 					}, func() {
-						d.renderGroupRow(script, i, nameWidth, prefs, pos)
+						d.renderGroupRow(locale, script, i, nameWidth, prefs, pos)
 					})
 				}
 			},
@@ -630,16 +634,16 @@ func narrativeFilters(locale string, counts map[string]int, priorities map[strin
 	return dst
 }
 
-func (d *toolCallStoryDemo) renderGroupRow(script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) {
+func (d *toolCallStoryDemo) renderGroupRow(locale string, script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) {
 	c := ui.Current()
 	e := &script.events[idx]
 	busy := ui.NewMemo(func() bool { _ = *pos.Get(); return d.busy(script, idx) })
 	fresh := d.elapsed-e.At < 180
 	switch {
 	case e.Web != nil:
-		d.renderWebRow(script, idx, busy.Get, nameWidth, prefs)
+		d.renderWebRow(locale, script, idx, busy.Get, nameWidth, prefs)
 	case e.Kind == "plan":
-		d.renderPlanRow(script, idx, busy.Get, nameWidth, prefs)
+		d.renderPlanRow(locale, script, idx, busy.Get, nameWidth, prefs)
 	case e.Kind == "approval":
 		m := inventoryMaterials[e.Supplement]
 		d.approval.renderRequest(nameWidth, m, &d.approval.request, false, prefs)
@@ -694,17 +698,16 @@ func narrativeEntryView(script *narrativeScript, i int, elapsed int64, busy bool
 	return entry
 }
 
-func (d *toolCallStoryDemo) renderWebRow(script *narrativeScript, idx int, busy func() bool, nameWidth float32, prefs *toolCallIconSettings) {
-	c := ui.Current()
+func (d *toolCallStoryDemo) renderWebRow(locale string, script *narrativeScript, idx int, busy func() bool, nameWidth float32, prefs *toolCallIconSettings) {
 	e := &script.events[idx]
-	text := func(key string) string { return galleryText(c.Locale(), key) }
+	text := func(key string) string { return galleryText(locale, key) }
 	row := d.row(narrativeRowID(script, idx))
 	o := toolcall.Options{
 		NameWidth:      nameWidth,
 		Name:           prop.Str(text("callHeadFetchName")),
 		Icon:           icons.Link(),
 		BusyIconAccent: prefs.readBusyAccent,
-		Summary:        prop.Str(galleryText(c.Locale(), "callStoryWebFetch", map[string]any{"count": len(e.Web.Open)})),
+		Summary:        prop.Str(galleryText(locale, "callStoryWebFetch", map[string]any{"count": len(e.Web.Open)})),
 		Status:         func() string { return ternaryStr(busy(), text("callBusy"), text("callDone")) }, Busy: busy, HideStatusText: busy, Succeeded: func() bool { return !busy() },
 	}
 	o.Detail = func() {
@@ -723,9 +726,7 @@ func (d *toolCallStoryDemo) renderWebRow(script *narrativeScript, idx int, busy 
 
 // Plan rows replay the recorded update_plan steps with the shared segmented
 // progress ring and a retained per-invocation disclosure.
-func (d *toolCallStoryDemo) renderPlanRow(script *narrativeScript, idx int, busy func() bool, nameWidth float32, prefs *toolCallIconSettings) {
-	c := ui.Current()
-	locale := c.Locale()
+func (d *toolCallStoryDemo) renderPlanRow(locale string, script *narrativeScript, idx int, busy func() bool, nameWidth float32, prefs *toolCallIconSettings) {
 	text := func(key string) string { return galleryText(locale, key) }
 	e := &script.events[idx]
 
@@ -785,8 +786,7 @@ func (d *toolCallStoryDemo) renderCompaction(script *narrativeScript, idx int, n
 	}, func() time.Duration { return duration })
 }
 
-func (d *toolCallStoryDemo) renderRecap(script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock, frame toolReplayFrame) {
-	locale := ui.Current().Locale()
+func (d *toolCallStoryDemo) renderRecap(locale string, script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock, frame toolReplayFrame) {
 	m := inventoryMaterials["callHeadRecap"]
 	if m.recap != nil && !strings.HasPrefix(locale, "en") {
 		rec := *m.recap

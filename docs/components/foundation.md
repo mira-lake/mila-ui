@@ -29,13 +29,13 @@ ui.Text("Workspace").Style(theme.TextRoleStyle(theme.TextHeading))
 
 `AppearanceBlack` targets OLED displays and uses opaque `#000000` for the
 window and neutral unselected resting surfaces—ordinary controls, cards, inset
-editors and floating panels—never layered dark-gray elevation fills. For
-components that adopt the `Selection.Surface` token ladder, persistent row/item
-selection tokens step through restrained charcoal (`Selection.Surface` `#202020`,
-`Selection.SurfaceHover` `#2c2c2c`, `Selection.SurfacePressed` `#383838`)
+editors and floating panels—never layered dark-gray elevation fills. Interactive
+states step through a neutral grayscale ladder without adding hover or press
+borders: unselected `Surface.Hover` (`#242424`) and `Surface.Pressed`
+(`#3c3c3c`), and persistent selection `Selection.Surface` (`#383838`),
+`Selection.SurfaceHover` (`#464646`), and `Selection.SurfacePressed` (`#525252`)
 alongside `Selection.Border` and `Selection.Mark`, while neutral unselected
-resting surfaces (and outline-only patterns such as connected sidebars) remain
-`#000000`. Group
+resting surfaces remain `#000000`. Group
 content with spacing, draw a thin neutral line
 (`Border.Base` / `Border.Floating`) where a boundary matters, and use a brighter
 line (`Focus`) for keyboard focus. A check, underline, outline or leading bar
@@ -259,10 +259,10 @@ dynamic alpha remain allowed) derivations:
   row `Surface`/`SurfaceHover`/`SurfacePressed`/`Border`/`Mark`/`Text`/`Track`,
   plus conditional `Outline`, AA-verified inline `MatchSurface`, and checked
   indicator pair `ControlFill`/`ControlInk`, where OLED pure black keeps neutral
-  unselected resting surfaces at `#000000` and supplies charcoal
-  `#202020`/`#2c2c2c`/`#383838` token values for components that paint
-  `Selection.Surface`/`SurfaceHover`/`SurfacePressed`, while outline-only
-  patterns such as connected sidebars stay on `#000000` with borders),
+  unselected resting surfaces at `#000000` and supplies neutral grayscale
+  interactive fills (`Surface.Hover` `#242424`, `Surface.Pressed` `#3c3c3c`,
+  `Selection.Surface` `#383838`, `Selection.SurfaceHover` `#464646`, and
+  `Selection.SurfacePressed` `#525252`)),
   `Shadow` (5 elevation layers plus Light-only `LightSubtle`, zero-alpha on OLED with `s.Shadow(s.BoxShadow{})`),
   `Chart` (8 data series + AA >= 4.5:1 `Axis`), `Diff` (plus `DiffTokensFor`),
   and `Progress` (track, active peak, breathing trough, and completed arc).

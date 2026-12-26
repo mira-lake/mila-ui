@@ -126,14 +126,13 @@ func (s *sessionRowState) reasoning(source string, streaming bool) {
 }
 
 func (s *sessionRowState) reasoningStream(source func() string, streaming func() bool) {
-	c := ui.Current()
 	if s.reader == nil {
 		s.reader = &markdown.State{}
 	}
 	ui.Show(func() bool { return source() != "" }, func() {
 		ui.ScrollView().Key("summary").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxHeight(300)).TrackScroll(s.reader.Scroll()).Children(func() {
 			markdown.Reader(s.reader, source, markdown.MarkdownReaderOptions{
-				Label: prop.Str(galleryText(c.Locale(), "callHeadApproachName")), HideHeader: true, BodySize: 13, Streaming: streaming,
+				Label: liveGallery("callHeadApproachName"), HideHeader: true, BodySize: 13, Streaming: streaming,
 			})
 		})
 	})
@@ -143,7 +142,6 @@ func (s *sessionRowState) reasoningStream(source func() string, streaming func()
 // between an absent, empty and populated result changes the output slot.
 func (row *sessionRowState) liveDetail(read func() sessionItem, openFile func(toolCallFileTarget)) {
 	c := ui.Current()
-	text := func(key string) string { return galleryText(c.Locale(), key) }
 	item := readers.UntrackValue(read)
 	switch item.Type {
 	case "Reasoning":
@@ -166,7 +164,7 @@ func (row *sessionRowState) liveDetail(read func() sessionItem, openFile func(to
 			}
 		}, func(notice string) {
 			if notice != "" {
-				toolCallNotice(text("callFeedbackBlock"), text(notice))
+				toolCallNotice(liveGallery("callFeedbackBlock"), liveGallery(notice))
 				return
 			}
 			row.sourceBlock("out", func() string {
@@ -174,7 +172,7 @@ func (row *sessionRowState) liveDetail(read func() sessionItem, openFile func(to
 					return *v
 				}
 				return ""
-			}, false, codeblock.Options{Title: prop.Str(text("callFeedbackBlock")), Language: func() string {
+			}, false, codeblock.Options{Title: liveGallery("callFeedbackBlock"), Language: func() string {
 				v := read()
 				if lang := v.readLanguage(); lang != "" {
 					return lang
@@ -200,17 +198,19 @@ func sessionRunning(status string) bool {
 }
 
 func (s *sessionRowState) input(key, language, value string) {
-	c := ui.Current()
-	s.block(key, galleryText(c.Locale(), "callInputBlock"), language, value, true)
+	s.blockText(key, liveGallery("callInputBlock"), language, value, true)
 }
 
 func (s *sessionRowState) feedback(key, language, value string) {
-	c := ui.Current()
-	s.block(key, galleryText(c.Locale(), "callFeedbackBlock"), language, value, false)
+	s.blockText(key, liveGallery("callFeedbackBlock"), language, value, false)
 }
 
 func (s *sessionRowState) block(key, title, language, value string, wrap bool) {
-	o := codeblock.Options{Title: prop.Str(title)}
+	s.blockText(key, prop.Str(title), language, value, wrap)
+}
+
+func (s *sessionRowState) blockText(key string, title prop.Text, language, value string, wrap bool) {
+	o := codeblock.Options{Title: title}
 	if language != "" {
 		o.Language = prop.Str(language)
 	}
@@ -261,7 +261,7 @@ func (i *sessionItem) readLanguage() string {
 }
 
 // A receipt without a payload still occupies its place below the call.
-func toolCallNotice(title, message string) {
+func toolCallNotice[T, M ui.StringValue](title T, message M) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	edge := func() style.Color {
@@ -408,8 +408,7 @@ func (entry *sessionEntry) header(locale string) toolcall.Options {
 }
 
 func toolCallExit(code int) {
-	c := ui.Current()
-	ui.Text(galleryText(c.Locale(), "callSessionExit", map[string]any{"code": code})).Style(style.Font(theme.TokensOf().Peek().Typography.MonoFont), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+	ui.Text(liveGallery("callSessionExit", map[string]any{"code": code})).Style(style.Font(theme.TokensOf().Peek().Typography.MonoFont), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 }
 
 func (i *sessionItem) detail(row *sessionRowState) {
@@ -417,7 +416,6 @@ func (i *sessionItem) detail(row *sessionRowState) {
 }
 
 func (i *sessionItem) detailWithOpener(row *sessionRowState, openFile func(toolCallFileTarget)) {
-	c := ui.Current()
 	switch i.Type {
 	case "CommandExecution", "Reasoning":
 		row.liveDetail(func() sessionItem { return *i }, openFile)
@@ -430,12 +428,13 @@ func (i *sessionItem) detailWithOpener(row *sessionRowState, openFile func(toolC
 		multi := len(i.Changes) > 1
 		for _, path := range i.sortedChangePaths() {
 			change := i.Changes[path]
-			title, body, lang := path, change.Diff, "diff"
+			titleStr, body, lang := path, change.Diff, "diff"
 			if change.MovePath != "" {
-				title += " → " + change.MovePath
+				titleStr += " → " + change.MovePath
 			}
+			var title prop.Text = prop.Str(titleStr)
 			if change.Type == "add" {
-				title = galleryText(c.Locale(), "callSessionAdded", map[string]any{"file": path})
+				title = liveGallery("callSessionAdded", map[string]any{"file": path})
 			}
 			if change.Type == "add" || change.Type == "delete" {
 				body, lang = change.Content, ""
@@ -443,7 +442,7 @@ func (i *sessionItem) detailWithOpener(row *sessionRowState, openFile func(toolC
 					lang = l.Name
 				}
 			}
-			opts := codeblock.Options{Title: prop.Str(title), Language: prop.Str(lang)}
+			opts := codeblock.Options{Title: title, Language: prop.Str(lang)}
 			if multi && openFile != nil {
 				src := change.Content
 				if src == "" {
@@ -474,60 +473,65 @@ func (i *sessionItem) detailWithOpener(row *sessionRowState, openFile func(toolC
 
 // All recorded rows in a locale share one summary column, including when the
 // reader filters the stage down to a single kind of activity.
-func sessionToolNameWidth() float32 {
+func sessionToolNameWidth(locale string) float32 {
 	c := ui.Current()
 	var width float32
 	for _, key := range []string{"callTraceRead", "callTraceSearch", "callCommand", "callHeadListName", "callHeadEditName", "callHeadApproachName", "callHeadMcpName", "callHeadImageViewName", "callHeadPermissionName"} {
-		w := ui.ShapeRichText([]ui.Span{{Text: galleryText(c.Locale(), key)}}, style.Of(style.Font(ui.Untrack(c.Theme).Font), style.FontSize(13), style.FontWeight(600)), 0).Width
+		w := ui.ShapeRichText([]ui.Span{{Text: galleryText(locale, key)}}, style.Of(style.Font(ui.Untrack(c.Theme).Font), style.FontSize(13), style.FontWeight(600)), 0).Width
 		width = max(width, float32(math.Ceil(float64(w))))
 	}
 	return width + 2
 }
 
 func (d *toolCallDemo) renderSession(entries []sessionEntry) {
+	c := ui.Current()
 	if d.replay == nil {
 		d.replay = make(map[string]*sessionRowState)
 	}
-	width := sessionToolNameWidth()
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
-		for start := 0; start < len(entries); {
-			first := &entries[start].Item
-			if first.Type == "AgentMessage" {
-				first.renderMessage()
-				start++
-				continue
-			}
-			end := start + 1
-			for end < len(entries) && entries[end].Item.Type != "AgentMessage" {
-				end++
-			}
-			stage := entries[start:end]
-			head, failure := groupHeader(stage, true, &d.iconSettings)
-			d.renderOverviewGroupWithCat("session/"+first.ID, "system", head, failure, func() {
-				for i := range stage {
-					entry := &stage[i]
-					id := entry.Item.ID
-					row := d.replay[id]
-					if row == nil {
-						row = &sessionRowState{}
-						d.replay[id] = row
-					}
-					entry.renderRowWithFileOpener(row, width, &d.iconSettings, d.fileDrawer.openTarget)
+	ui.DynamicOn(c.Locale, func(locale string) {
+		width := sessionToolNameWidth(locale)
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
+			for start := 0; start < len(entries); {
+				first := &entries[start].Item
+				if first.Type == "AgentMessage" {
+					first.renderMessage()
+					start++
+					continue
 				}
-			})
-			start = end
-		}
+				end := start + 1
+				for end < len(entries) && entries[end].Item.Type != "AgentMessage" {
+					end++
+				}
+				stage := entries[start:end]
+				head, failure := groupHeader(locale, stage, true, &d.iconSettings)
+				d.renderOverviewGroupWithCat("session/"+first.ID, "system", head, failure, func() {
+					for i := range stage {
+						entry := &stage[i]
+						id := entry.Item.ID
+						row := d.replay[id]
+						if row == nil {
+							row = &sessionRowState{}
+							d.replay[id] = row
+						}
+						entry.renderRowWithFileOpener(row, width, &d.iconSettings, d.fileDrawer.openTarget)
+					}
+				})
+				start = end
+			}
+		})
 	})
 }
 
 func (i *sessionItem) renderMessage() ui.Element {
-	c := ui.Current()
 	message := ui.Column().Key(i.ID).Style(style.Width(style.Fill), style.MinWidth(0)).Style(style.Padding(8, 0, 4, 0))
 	return message.Children(func() {
 		for _, part := range i.Content {
 			state := &markdown.State{}
-			text := localizedSessionMessage(c.Locale(), i.ID, part.Text)
-			markdown.Reader(state, text, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: 15})
+			if key, ok := sessionMessageLocaleKeys[i.ID]; ok {
+				markdown.Reader(state, liveGallery(key), markdown.MarkdownReaderOptions{HideHeader: true, BodySize: 15})
+			} else {
+				markdown.Reader(state, part.Text, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: 15})
+			}
 		}
 	})
 }
@@ -633,12 +637,12 @@ func (entry *sessionEntry) renderRowWithFileOpener(row *sessionRowState, width f
 	return row.renderEntry(func() sessionEntry { return *entry }, width, prefs, openFile)
 }
 func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32, prefs *toolCallIconSettings, openFile func(toolCallFileTarget)) ui.Element {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	snapshot := readers.UntrackValue(read)
 	catID := snapshot.categoryID()
 	o := toolReceipt(func() toolcall.Options {
 		e := read()
-		return e.header(locale)
+		return e.header(c.Locale())
 	})
 	o.BusyIconAccent = prefs.readBusyAccent
 	o.NameWidth = width
@@ -650,7 +654,7 @@ func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32,
 		case "CommandExecution":
 			if len(snapshot.Item.Parsed) == 1 && snapshot.Item.Parsed[0].Type == "read" && snapshot.Item.Parsed[0].Path != "" {
 				path := snapshot.Item.Parsed[0].Path
-				o.OpenSummaryLabel = prop.Str(galleryText(locale, "callOpenFile") + " · " + path)
+				o.OpenSummaryLabel = func() string { return galleryText(c.Locale(), "callOpenFile") + " · " + path }
 				hasReadSource = ui.NewMemo(func() bool {
 					src := read().Item.Output
 					return src != nil && *src != ""
@@ -685,7 +689,7 @@ func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32,
 					Stats:    stats,
 				}
 				if src != "" {
-					o.OpenSummaryLabel = prop.Str(galleryText(locale, "callOpenFile") + " · " + path)
+					o.OpenSummaryLabel = func() string { return galleryText(c.Locale(), "callOpenFile") + " · " + path }
 					o.OnOpenSummary = func() {
 						t := target
 						t.Mode = toolCallFileViewSource
@@ -693,26 +697,29 @@ func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32,
 					}
 				}
 				if diffBody != "" {
-					diffAction := makeFileDiffAction(locale, path, func() {
-						t := target
-						t.Mode = toolCallFileViewDiff
-						openFile(t)
-					})
-					o.TrailingAction = func() *toolcall.Action { return diffAction }
+					o.TrailingAction = func() *toolcall.Action {
+						return makeFileDiffAction(c.Locale(), path, func() {
+							t := target
+							t.Mode = toolCallFileViewDiff
+							openFile(t)
+						})
+					}
 				}
 			} else if len(paths) > 1 {
 				diffBody := combinedItemDiff(i)
 				if diffBody != "" {
-					title := ui.Untrack(func() string { return prop.ReadText(o.Summary) })
-					diffAction := makeFileDiffAction(locale, title, func() {
-						openFile(toolCallFileTarget{
-							Path:  title,
-							Diff:  diffBody,
-							Stats: stats,
-							Mode:  toolCallFileViewDiff,
+					o.TrailingAction = func() *toolcall.Action {
+						locale := c.Locale()
+						title := prop.ReadText(o.Summary)
+						return makeFileDiffAction(locale, title, func() {
+							openFile(toolCallFileTarget{
+								Path:  title,
+								Diff:  diffBody,
+								Stats: stats,
+								Mode:  toolCallFileViewDiff,
+							})
 						})
-					})
-					o.TrailingAction = func() *toolcall.Action { return diffAction }
+					}
 				}
 			}
 		}

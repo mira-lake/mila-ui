@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -111,10 +110,10 @@ func (d *chartSettings) preview(s *State, p chartPreview) func(float32) {
 	}
 }
 
-func chartChoice(label string, selected *ui.Signal[int], value int, active button.Variant) {
+func chartChoice[S ui.StringValue](label S, selected *ui.Signal[int], value int, active button.Variant) {
 	chartChoiceButton(label, func() bool { return selected.Get() == value }, active, func() { selected.Set(value) })
 }
-func chartChoiceButton(label string, selected func() bool, active button.Variant, choose func()) {
+func chartChoiceButton[S ui.StringValue](label S, selected func() bool, active button.Variant, choose func()) {
 	ui.DynamicOn(func() button.Variant {
 		if selected() {
 			return active
@@ -129,20 +128,20 @@ func chartChoiceButton(label string, selected func() bool, active button.Variant
 }
 
 func (d *chartSettings) controls(extra, actions func()) {
-	lang := ui.Current().Locale()
 	ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
 		ui.Row().Style(style.Wrap(true), style.Gap(12)).Children(func() {
 			extra()
-			checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(lineCopy(lang, "Reduced"))})
-			checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(lineCopy(lang, "Disabled"))})
+			checkbox.Checkbox(d.Reduced, checkbox.Options{Label: liveText(lineCopy, "Reduced")})
+			checkbox.Checkbox(d.Disabled, checkbox.Options{Label: liveText(lineCopy, "Disabled")})
 		})
 		ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 			for mode := range 4 {
-				button.Button(lineCopy(lang, fmt.Sprintf("Mode%d", mode)), button.Options{Style: button.Style{
+				mode := mode
+				button.Button(liveText(lineCopy, fmt.Sprintf("Mode%d", mode)), button.Options{Style: button.Style{
 					Size: button.Small, Variant: button.Quiet, Selected: func() bool { return d.Mode.Get() == mode },
 				}}).OnClick(func() { d.Mode.Set(mode) })
 			}
-			button.Button(lineCopy(lang, "Update"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
+			button.Button(liveText(lineCopy, "Update"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
 				d.Update.Set(d.Update.Peek() + 1)
 			})
 			if actions != nil {

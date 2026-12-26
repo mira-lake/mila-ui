@@ -348,7 +348,6 @@ func (d *toolCallDemo) renderMaterial(head recordedToolHead, nameWidth float32, 
 
 func (d *toolCallDemo) renderRecord(head recordedToolHead, m inventoryMaterial, nameWidth float32, classified bool, frame toolReplayFrame) {
 	c := ui.Current()
-	text := func(k string) string { return galleryText(c.Locale(), k) }
 	if classified && head.section == hostDispatch {
 		d.renderDispatch(head, nameWidth)
 		return
@@ -394,14 +393,14 @@ func (d *toolCallDemo) renderRecord(head recordedToolHead, m inventoryMaterial, 
 		}
 		return
 	}
-	summaryText := m.headerSummary(c.Locale())
+	summaryText := func() string { return m.headerSummary(c.Locale()) }
 	catID := head.categoryID()
-	o := toolcall.Options{NameWidth: nameWidth, Name: prop.Str(text(head.nameKey())), Summary: prop.Str(summaryText), Icon: head.icon(), BusyIconAccent: prefs.readBusyAccent}
+	o := toolcall.Options{NameWidth: nameWidth, Name: liveGallery(head.nameKey()), Summary: summaryText, Icon: head.icon(), BusyIconAccent: prefs.readBusyAccent}
 	if classified {
 		switch head.key {
 		case "callTraceRead":
 			path, src := m.Summary, m.Output
-			o.OpenSummaryLabel = prop.Str(text("callOpenFile") + " · " + path)
+			o.OpenSummaryLabel = func() string { return galleryText(c.Locale(), "callOpenFile") + " · " + path }
 			o.OnOpenSummary = func() {
 				d.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: src, Mode: toolCallFileViewSource})
 			}
@@ -412,14 +411,15 @@ func (d *toolCallDemo) renderRecord(head recordedToolHead, m inventoryMaterial, 
 			if stats != nil {
 				o.DiffStats = func() *toolcall.DiffStats { return stats }
 			}
-			o.OpenSummaryLabel = prop.Str(text("callOpenFile") + " · " + path)
+			o.OpenSummaryLabel = func() string { return galleryText(c.Locale(), "callOpenFile") + " · " + path }
 			o.OnOpenSummary = func() {
 				d.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: src, Diff: diffBody, Stats: stats, Mode: toolCallFileViewSource})
 			}
-			diffAction := makeFileDiffAction(c.Locale(), path, func() {
-				d.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: src, Diff: diffBody, Stats: stats, Mode: toolCallFileViewDiff})
-			})
-			o.TrailingAction = func() *toolcall.Action { return diffAction }
+			o.TrailingAction = func() *toolcall.Action {
+				return makeFileDiffAction(c.Locale(), path, func() {
+					d.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: src, Diff: diffBody, Stats: stats, Mode: toolCallFileViewDiff})
+				})
+			}
 		case "callHeadWrite":
 			path := m.Summary
 			_, body, _ := strings.Cut(m.Input, "\n")
@@ -434,22 +434,23 @@ func (d *toolCallDemo) renderRecord(head recordedToolHead, m inventoryMaterial, 
 			if stats != nil {
 				o.DiffStats = func() *toolcall.DiffStats { return stats }
 			}
-			o.OpenSummaryLabel = prop.Str(text("callOpenFile") + " · " + path)
+			o.OpenSummaryLabel = func() string { return galleryText(c.Locale(), "callOpenFile") + " · " + path }
 			o.OnOpenSummary = func() {
 				d.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: body, Diff: diffBody, Stats: stats, Mode: toolCallFileViewSource})
 			}
-			diffAction := makeFileDiffAction(c.Locale(), path, func() {
-				d.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: body, Diff: diffBody, Stats: stats, Mode: toolCallFileViewDiff})
-			})
-			o.TrailingAction = func() *toolcall.Action { return diffAction }
+			o.TrailingAction = func() *toolcall.Action {
+				return makeFileDiffAction(c.Locale(), path, func() {
+					d.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: body, Diff: diffBody, Stats: stats, Mode: toolCallFileViewDiff})
+				})
+			}
 		}
 	}
 	if classified && m.Equivalent {
 		o.ExpandedSummary = prop.Str(m.Tool)
 	}
 	statusKey := inventoryStatus(m)
-	o.Status = prop.Str(text(statusKey))
-	o.CompactStatus = prop.Str(toolCallCompactStatus(c.Locale(), statusKey))
+	o.Status = liveGallery(statusKey)
+	o.CompactStatus = func() string { return toolCallCompactStatus(c.Locale(), statusKey) }
 	if statusKey == "callAwaitingTool" {
 		o.StatusIcon = icons.Circle
 	} else {
@@ -464,7 +465,11 @@ func (d *toolCallDemo) renderRecord(head recordedToolHead, m inventoryMaterial, 
 	}
 	if classified && (head.key == "callHeadNotify" || head.key == "callHeadServerError") {
 		o.ExpandedSummary = prop.Str(m.Provider)
-		o.Detail = func() { renderEventMessage(m, summaryText) }
+		eventMsg := m.eventMessage
+		if eventMsg == "" {
+			eventMsg = m.Summary
+		}
+		o.Detail = func() { renderEventMessage(m, eventMsg) }
 		prefs.mountToolCall(catID, toolOpen(&state.open), o)
 		return
 	}
@@ -478,7 +483,7 @@ func (d *toolCallDemo) renderRecord(head recordedToolHead, m inventoryMaterial, 
 			ref := m.Session + " / " + m.Event
 			ui.Text(ref).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…")).Tooltip(ref)
 			if m.Equivalent {
-				ui.Text(text("callInventoryEquivalent")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+				ui.Text(liveGallery("callInventoryEquivalent")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			}
 
 			if record := m.Compaction; record != nil {
@@ -511,14 +516,16 @@ func (d *toolCallDemo) renderRecord(head recordedToolHead, m inventoryMaterial, 
 			state.feedback("related-out", "", related.Output)
 		}
 		if head.customInteraction() {
-			ui.Text(text("callInventoryAuthoredMark")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Text(liveGallery("callInventoryAuthoredMark")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			if head.key == "callPlanName" {
-				steps := exercisePlan(c.Locale(), 2)
-				ui.Text(steps.summary(c.Locale(), nil)).Style(s.FontSize(13), s.FontWeight(600))
-				steps.render()
+				ui.DynamicOn(c.Locale, func(locale string) {
+					steps := exercisePlan(locale, 2)
+					ui.Text(steps.summary(locale, nil)).Style(s.FontSize(13), s.FontWeight(600))
+					steps.render()
+				})
 			} else {
-				ui.Text(text(head.key+"Target")).Style(s.FontSize(13), s.FontWeight(600))
-				ui.Text(text(head.key + "Detail")).Style(s.FontSize(13))
+				ui.Text(liveGallery(head.key+"Target")).Style(s.FontSize(13), s.FontWeight(600))
+				ui.Text(liveGallery(head.key + "Detail")).Style(s.FontSize(13))
 			}
 		}
 	}
@@ -536,19 +543,21 @@ func (d *toolCallDemo) renderRecord(head recordedToolHead, m inventoryMaterial, 
 
 func toolCatalogNameWidth(family string) float32 {
 	c := ui.Current()
+	font := ui.Untrack(c.Theme).Font
 	var width float32
-	for _, h := range recordedToolHeads {
-		if h.family() != family {
-			continue
+	for _, locale := range []string{"zh-Hans", "en"} {
+		for _, h := range recordedToolHeads {
+			if h.family() != family {
+				continue
+			}
+			w := ui.ShapeRichText([]ui.Span{{Text: galleryText(locale, h.nameKey())}}, s.Of(s.Font(font), s.FontSize(13), s.FontWeight(600)), 0).Width
+			width = max(width, float32(math.Ceil(float64(w))))
 		}
-		w := ui.ShapeRichText([]ui.Span{{Text: galleryText(c.Locale(), h.nameKey())}}, s.Of(s.Font(ui.Untrack(c.Theme).Font), s.FontSize(13), s.FontWeight(600)), 0).Width
-		width = max(width, float32(math.Ceil(float64(w))))
 	}
 	return width
 }
 
 func (d *toolCallDemo) renderInventory() {
-	c := ui.Current()
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(780), s.MinWidth(0), s.Gap(12)).Children(func() {
 		for _, family := range toolCallFamilies {
 			count := 0
@@ -563,7 +572,7 @@ func (d *toolCallDemo) renderInventory() {
 					if spec.family != family.id {
 						continue
 					}
-					ui.Text(galleryText(c.Locale(), spec.title)).Key(spec.title).Role(ui.RoleHeading).
+					ui.Text(liveGallery(spec.title)).Key(spec.title).Role(ui.RoleHeading).
 						Style(s.Padding(8, 0, 4, 0), s.FontSize(12), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
 					for _, h := range recordedToolHeads {
 						if int(h.section) == section && !isTopLevelToolCard(h.key) {

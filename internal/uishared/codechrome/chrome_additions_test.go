@@ -380,3 +380,75 @@ func TestViewWithPanelsDistinguishesFactoryClosures(t *testing.T) {
 	show2.Set(false)
 	tt.Frame()
 }
+
+func TestViewWithPanelsUntracksEditorMountSignals(t *testing.T) {
+	t.Run("dynamic-scope-ignores-editor-mount-signals", func(t *testing.T) {
+		st := editor.State{
+			Buffer: editor.NewBuffer("alpha\nbeta\ngamma"),
+		}
+		outerKey := ui.NewSignal(0)
+		mounts := 0
+		var parts *PanelParts
+
+		tt := newChromeTester(t, 480, 220, theme.AppearanceLight, func() {
+			ui.Dynamic(func() {
+				_ = outerKey.Get()
+				mounts++
+				var el ui.Element
+				el, parts = ViewWithPanels(&st)
+				el.Style(s.Size(s.Fill))
+			})
+		})
+		tt.SetLocale("en")
+		tt.Frame()
+		if mounts != 1 {
+			t.Fatalf("initial mounts = %d, want 1", mounts)
+		}
+
+		// Locale, theme, buffer edits, and native find panel transitions must
+		// not re-run the outer tracking scope that mounted ViewWithPanels.
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		tt.SetLocale("en")
+		tt.Frame()
+		st.Buffer.Set("prefix alpha\nbeta\ngamma")
+		st.Run(editor.Find)
+		tt.Frame()
+		if !parts.FindOpen().Peek() {
+			t.Fatal("expected native find bar to open")
+		}
+		if f := parts.FindBar().Peek(); f != nil {
+			f.Close()
+		}
+		tt.Frame()
+		if mounts != 1 {
+			t.Fatalf("outer Dynamic reran on editor internal signals: mounts=%d, want 1", mounts)
+		}
+
+		// Explicit outer signal change still remounts normally.
+		outerKey.Set(1)
+		tt.Frame()
+		if mounts != 2 {
+			t.Fatalf("mounts after explicit outer signal change = %d, want 2", mounts)
+		}
+	})
+
+	t.Run("body-mount-preserves-window-on-locale-switch", func(t *testing.T) {
+		st := editor.State{
+			Buffer: editor.NewBuffer("hello\nworld"),
+		}
+		rootMounts := 0
+		tt := newChromeTester(t, 480, 220, theme.AppearanceLight, func() {
+			rootMounts++
+			el, _ := ViewWithPanels(&st)
+			el.Style(s.Size(s.Fill))
+		})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		if rootMounts != 1 {
+			t.Fatalf("SetLocale rebuilt window root after ViewWithPanels: rootMounts=%d, want 1", rootMounts)
+		}
+	})
+}

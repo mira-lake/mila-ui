@@ -842,9 +842,6 @@ func TestChangesPanelUnviewedHollowCircleAndReviewedSolidDisc(t *testing.T) {
 			tok := app.Tokens()
 			headerBg := theme.Composite(tok.Surface.Subtle, tok.Surface.Canvas)
 			hoverBg := theme.Composite(tok.Action.GhostHover, headerBg)
-			if tok.Traits.FlatRestingSurfaces {
-				hoverBg = tok.Surface.Canvas
-			}
 			cx := int(viewedRest.Bounds.X + viewedRest.Bounds.W/2)
 			cy := int(viewedRest.Bounds.Y + viewedRest.Bounds.H/2)
 			faceX := int(viewedRest.Bounds.X + 3)
@@ -868,10 +865,10 @@ func TestChangesPanelUnviewedHollowCircleAndReviewedSolidDisc(t *testing.T) {
 			if face := hoverImg.RGBAAt(faceX, faceY); !rgbIs(face, hoverBg) {
 				t.Fatalf("unviewed hover face = %+v, want quiet hover bg %+v", face, hoverBg)
 			}
-			if tok.Traits.StrongBorders {
+			if tok.HighContrast {
 				wantEdge := theme.Composite(tok.Action.GhostBorderHover, headerBg)
 				if !hasRGBNear(hoverImg, int(viewedRest.Bounds.X), cy, 1, wantEdge) {
-					t.Fatalf("unviewed hover missing OLED quiet border %+v", wantEdge)
+					t.Fatalf("unviewed hover missing HC quiet border %+v", wantEdge)
 				}
 			}
 			assertHollowRingInk(t, hoverImg, cx, cy, tok.Text.Primary, hoverBg, "unviewed-hover")

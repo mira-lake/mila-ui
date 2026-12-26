@@ -192,7 +192,13 @@ func capacityReadingOptions(index int, d *usageDemo, locale string, weeklyShowUs
 
 func renderCapacityReading(index int, d *usageDemo, size ui.Reader[ui.Size], availW float32) {
 	c := ui.Current()
-	locale := c.Locale()
+	ui.DynamicOn(c.Locale, func(locale string) {
+		renderCapacityReadingForLocale(index, d, size, availW, locale)
+	})
+}
+
+func renderCapacityReadingForLocale(index int, d *usageDemo, size ui.Reader[ui.Size], availW float32, locale string) {
+	c := ui.Current()
 	tokens := theme.TokensOf()
 	kind := capacityReadingBaseKind(index)
 

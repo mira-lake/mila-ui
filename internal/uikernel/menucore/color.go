@@ -105,11 +105,6 @@ func contrastInk(bg, light, dark colorcore.RGBA8) colorcore.RGBA8 {
 	return dark
 }
 
-func fitAnimatedInk(surface, offInk, onInk colorcore.RGBA8, minContrast float64) colorcore.RGBA8 {
-	preferred := contrastInk(surface, offInk, onInk)
-	return rgbaFitInk(preferred, surface, minContrast, colorcore.RGBA8{})
-}
-
 func fitSupportingInk(preferred, backdrop, selectionText colorcore.RGBA8, fitSupporting bool) colorcore.RGBA8 {
 	if fitSupporting {
 		return rgbaFitInk(preferred, backdrop, contrastNormalText, selectionText)
@@ -136,7 +131,7 @@ func resolveDisabledDescriptionInk(textMuted, textPrimary, surfaceOverlay, surfa
 	return rgbaFitInk(textMuted, backdrop, contrastNormalText, textPrimary)
 }
 
-// ItemStylePalette carries the theme surface/text/border colors needed to style
+// ItemStylePalette carries the theme surface/text colors needed to style
 // a native menu item row and compute its cutout backdrop.
 type ItemStylePalette struct {
 	SurfaceCanvas      colorcore.RGBA8
@@ -146,24 +141,19 @@ type ItemStylePalette struct {
 	SelectionSurface   colorcore.RGBA8
 	SelectionHover     colorcore.RGBA8
 	SelectionPressed   colorcore.RGBA8
-	SelectionBorder    colorcore.RGBA8
-	BorderStrong       colorcore.RGBA8
 	TextPrimary        colorcore.RGBA8
 	TextMuted          colorcore.RGBA8
 	DisabledText       colorcore.RGBA8
 	DisabledIcon       colorcore.RGBA8
-	StrokeElevation    bool
 	FlatRestingSurface bool
 }
 
 // ItemStyleResult holds the resolved surface fill, avatar/badge cutout surface,
-// base text color, and optional OLED highlight stroke for one menu item.
+// base text color, and border clearing flag for one menu item.
 type ItemStyleResult struct {
 	Fill        colorcore.RGBA8
 	Cutout      colorcore.RGBA8
 	TextColor   colorcore.RGBA8
-	StrokeEdge  colorcore.RGBA8
-	DrawStroke  bool
 	ClearBorder bool
 }
 
@@ -188,31 +178,18 @@ func interactiveSurface(p *ItemStylePalette, selected, highlighted, pressed bool
 }
 
 // ResolveItemStyle resolves a menu item's resting, selected, highlighted,
-// pressed, and disabled surface/cutout/text styling, preserving pure-black
-// OLED stroke elevation borders without tinting the row interior.
+// pressed, and disabled surface/cutout/text styling across all appearances.
 func ResolveItemStyle(p *ItemStylePalette, selected, highlighted, pressed, disabled bool) ItemStyleResult {
 	effHighlighted := highlighted && !disabled
 	effPressed := pressed && !disabled
 	var res ItemStyleResult
-	if p.StrokeElevation {
-		res.Fill = p.SurfaceCanvas
-		res.Cutout = p.SurfaceCanvas
-		if effPressed || effHighlighted {
-			res.DrawStroke = true
-			res.StrokeEdge = p.BorderStrong
-			if effPressed {
-				res.StrokeEdge = p.SelectionBorder
-			}
-		}
+	fill := interactiveSurface(p, selected, effHighlighted, effPressed)
+	res.Fill = fill
+	res.ClearBorder = !selected
+	if selected || effHighlighted || effPressed {
+		res.Cutout = rgbaComposite(fill, p.SurfaceOverlay)
 	} else {
-		fill := interactiveSurface(p, selected, effHighlighted, effPressed)
-		res.Fill = fill
-		res.ClearBorder = !selected
-		if selected || effHighlighted || effPressed {
-			res.Cutout = rgbaComposite(fill, p.SurfaceOverlay)
-		} else {
-			res.Cutout = p.SurfaceOverlay
-		}
+		res.Cutout = p.SurfaceOverlay
 	}
 	if disabled {
 		res.TextColor, _ = resolveDisabledInks(p.DisabledText, p.DisabledIcon, p.TextMuted, p.SurfaceOverlay, p.SurfaceCanvas, res.Cutout)
@@ -460,44 +437,6 @@ func ResolveVisibilityInk(textPrimary, textSecondary, textMuted, statusInfoText,
 		ink = disabledIcon
 	}
 	return fitSupportingInk(ink, backdrop, selectionText, fitSupporting)
-}
-
-// ResolveSwitchColors interpolates the inline switch track and thumb colors at
-// spring travel position pos, ensuring the thumb keeps >= 3:1 non-text contrast
-// across the entire transition on Light, Dark, and pure-black OLED themes.
-func ResolveSwitchColors(surfaceInset, surfaceCanvas, actionPrimary, textPrimary, textSecondary, textMuted, actionOnPrimary, host colorcore.RGBA8, flatResting bool, pos float32) (track, thumb colorcore.RGBA8) {
-	offTrack, onTrack := surfaceInset, actionPrimary
-	off, on := textSecondary, actionOnPrimary
-	if flatResting {
-		offTrack, onTrack = surfaceCanvas, textPrimary
-		off, on = textMuted, surfaceCanvas
-	}
-	track = rgbaMix(offTrack, onTrack, pos)
-	backdrop := rgbaComposite(track, host)
-	thumb = rgbaMix(off, on, pos)
-	if rgbaContrastRatio(thumb, backdrop) < contrastNonText {
-		thumb = fitAnimatedInk(backdrop, off, on, contrastNonText)
-	}
-	return track, thumb
-}
-
-// ResolveOLEDTriggerBorder decides whether a Neutral/Quiet menu trigger in
-// stroke-elevation (OLED) mode clears its background and updates its border.
-func ResolveOLEDTriggerBorder(strokeElevation, isNeutralOrQuiet, disabled, activeOrFocus, hovered bool, focusRing, borderStrong colorcore.RGBA8) (border colorcore.RGBA8, applyBorder, clearFace bool) {
-	if !strokeElevation || !isNeutralOrQuiet {
-		return colorcore.RGBA8{}, false, false
-	}
-	if disabled {
-		return colorcore.RGBA8{}, false, true
-	}
-	switch {
-	case activeOrFocus:
-		return focusRing, true, true
-	case hovered:
-		return borderStrong, true, true
-	default:
-		return colorcore.RGBA8{}, false, true
-	}
 }
 
 // ResolveFooterIconInk computes the icon ink for a footer menu action item.

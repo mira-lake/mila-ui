@@ -109,7 +109,7 @@ func (r *summaryReplay) render(width float32, prefs *toolCallIconSettings, frame
 		ui.Show(inverted(busy), func() {
 			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.44))).AccessHidden(true)
 			toolCallFooter(func() {
-				button.Button(galleryText(c.Locale(), "callReplaySummary"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { r.restart = true; tick() })
+				button.Button(liveGallery("callReplaySummary"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { r.restart = true; tick() })
 			})
 		})
 	}

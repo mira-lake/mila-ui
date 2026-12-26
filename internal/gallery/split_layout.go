@@ -294,16 +294,19 @@ func (s *State) resizableSections(index int) documentDetail {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
 					if index == 5 {
-						segmented.Segmented(d.Mode, []segmented.SegmentOption{
-							{ID: "both", Label: layoutCopy(c.Locale(), "Both")},
-							{ID: "only-a", Label: layoutCopy(c.Locale(), "OnlyA")},
-							{ID: "only-b", Label: layoutCopy(c.Locale(), "OnlyB")},
+						segmented.Segmented(d.Mode, func() []segmented.SegmentOption {
+							locale := c.Locale()
+							return []segmented.SegmentOption{
+								{ID: "both", Label: layoutCopy(locale, "Both")},
+								{ID: "only-a", Label: layoutCopy(locale, "OnlyA")},
+								{ID: "only-b", Label: layoutCopy(locale, "OnlyB")},
+							}
 						}, segmented.Options{
 							Label: func() string { return layoutCopy(c.Locale(), "Title5") },
 							Size:  button.Small,
 						})
 					}
-					button.Button(layoutCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+					button.Button(liveText(layoutCopy, "Reset"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 						first, second := splitDefaults(index)
 						d.First.Set(first)
 						d.Second.Set(second)

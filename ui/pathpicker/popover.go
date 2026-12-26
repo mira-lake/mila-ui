@@ -12,7 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -96,18 +95,16 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 					type popoverDotKey struct {
 						showHidden bool
 						autoDot    bool
-						locale     string
 					}
 					dotKey := ui.NewMemo(func() popoverDotKey {
 						v := h.view.Get()
 						return popoverDotKey{
 							showHidden: state.showHidden,
 							autoDot:    !state.showHidden && pathcore.ShouldRevealHidden(false, v.sess.parts.Query),
-							locale:     i18n.ResolveLocaleIn(c),
 						}
 					})
 					ui.DynamicOn(dotKey.Get, func(k popoverDotKey) {
-						dotBtn := renderDotfilesToggle(h, k.autoDot, false, true)
+						dotBtn := renderDotfilesToggle(h, k.autoDot, nil, true)
 						h.click(dotBtn, func() {
 							if !popupAvailable() {
 								return
@@ -116,7 +113,7 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 							h.focus()
 						})
 					})
-					ui.DynamicOn(func() string { return i18n.ResolveLocaleIn(c) }, func(string) { h.completionHelp() })
+					h.completionHelp()
 				})
 				quickKey := ui.NewMemo(func() popoverQuickKey {
 					v := h.view.Get()
@@ -227,9 +224,9 @@ func renderPopoverQuickPlaces(h *binding, k popoverQuickKey, popupAvailable func
 // The help panel is nested in the completion popover. Keep its native
 // preview and keyboard popover in the anchor's theme scope.
 func (h *binding) completionHelp() {
-	st := h.state
-	st.ensureHelpContent(h.c)
-	trigger := button.IconButton(st.helpTitle, icons.CircleHelp(), button.Style{
+	c, st := h.c, h.state
+	title := i18n.Live(c, "pathPickerHelpTitle")
+	trigger := button.IconButton(title, icons.CircleHelp(), button.Style{
 		Variant: button.Quiet, Size: button.Mini, NoTabStop: true,
 	}).Style(s.Size(20)).KeepFocus()
 	hover := ui.NewSignal(false)
@@ -241,11 +238,11 @@ func (h *binding) completionHelp() {
 	})
 	h.click(trigger, func() { h.help.Set(!h.help.Peek()) })
 	content := func() {
-		helptip.RenderContent(helptip.Options{Title: prop.Str(st.helpTitle), Markdown: prop.Str(st.helpSummary), Sections: st.helpSections})
+		helptip.RenderContent(helpTipOptions(c, h.gate.tokens))
 	}
 	ui.Show(func() bool { return !h.help.Get() }, func() {
 		ui.PreviewCardBase(trigger, func(panel ui.Element) {
-			panel.AccessHidden(false).Role(ui.RoleTooltip).Label(st.helpTitle).Style(
+			panel.AccessHidden(false).Role(ui.RoleTooltip).Label(title).Style(
 				s.Width(268), s.MaxHeight(360), s.Overflow(s.Scroll), s.Padding(12),
 				theme.Style(func(tok *theme.Tokens) s.Attr { return tok.Recipes.FloatingOpaque }),
 			).Children(content)
@@ -253,6 +250,6 @@ func (h *binding) completionHelp() {
 	})
 	surface.PopoverWith(trigger, h.help, surface.PopoverOptions{
 		Width: 268, MaxHeight: 360, Placement: surface.PlacementBelowEnd, Role: ui.RoleTooltip,
-		Label: prop.Str(st.helpTitle), Configure: func(p ui.Element) { p.KeepFocus() },
+		Label: title, Configure: func(p ui.Element) { p.KeepFocus() },
 	}, content)
 }

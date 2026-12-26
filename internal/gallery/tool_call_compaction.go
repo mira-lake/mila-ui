@@ -99,16 +99,14 @@ func (d *compactionDisclosure) render(prefs *toolCallIconSettings, busy func() b
 }
 
 func compactionOptions(width float32, before, after int, elapsed time.Duration, running bool, prefs *toolCallIconSettings, onReplay func()) toolcall.Options {
-	c := ui.Current()
-	text := func(key string) string { return galleryText(c.Locale(), key) }
 	o := toolcall.Options{
-		NameWidth: width, Name: prop.Str(text("callHeadCompactName")),
+		NameWidth: width, Name: liveGallery("callHeadCompactName"),
 		Icon: icons.Layers(), BusyIconAccent: prefs.readBusyAccent, CompactionField: prop.True,
-		Summary: prop.Str(compactionShort(before) + " → " + compactionShort(after)), Status: prop.Str(text("callDone")), Succeeded: prop.Flag(!running),
+		Summary: prop.Str(compactionShort(before) + " → " + compactionShort(after)), Status: liveGallery("callDone"), Succeeded: prop.Flag(!running),
 		Elapsed: prop.Str(toolCallElapsed(elapsed)), Busy: prop.Flag(running), HideStatusText: prop.True,
 	}
 	if running {
-		o.Summary, o.Status = prop.Str(text("callCompactActive")), prop.Str(text("callBusy"))
+		o.Summary, o.Status = liveGallery("callCompactActive"), liveGallery("callBusy")
 	}
 	o.Detail = func() { renderCompactionReading(before, after, running, onReplay) }
 	return o
@@ -146,7 +144,7 @@ func renderCompactionReading(before, after int, running bool, onReplay func()) {
 		}
 		if !running && onReplay != nil {
 			ui.Box().Style(style.Grow(1)).AccessHidden(true)
-			label := galleryText(c.Locale(), "callCompactReplay")
+			label := liveGallery("callCompactReplay")
 			button.IconButton(label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).
 				Style(style.Width(26), style.Height(26)).Tooltip(label).OnClick(onReplay)
 		}

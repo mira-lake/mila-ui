@@ -610,7 +610,7 @@ func TestComposerConversationVoiceThemeScreenshots(t *testing.T) {
 				theme.AdoptAppearance(app)
 				tok := app.Tokens()
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16), style.Background(tok.Surface.Canvas), style.Justify(style.End)).Children(func() {
-					composer.Composer(&d.toolbar.Composer, d.options("en", false, ui.Untrack(d.readCfg), nil)).Key("composer-08")
+					composer.Composer(&d.toolbar.Composer, d.options(func() string { return "en" }, false, ui.Untrack(d.readCfg), nil)).Key("composer-08")
 				})
 			}, float32(width), 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")

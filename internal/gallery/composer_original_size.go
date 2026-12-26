@@ -12,7 +12,6 @@ import (
 
 func (s *State) composerOriginalSize() {
 	c := ui.Current()
-	locale := c.Locale()
 
 	size := c.Size()
 	gutter := func() float32 {
@@ -22,7 +21,7 @@ func (s *State) composerOriginalSize() {
 		return documentExampleInset
 	}
 	d := &s.Composers.AttachmentsForm
-	d.seed(locale)
+	ui.Watch(c.Locale, func(locale, _ string) { d.seed(locale) })
 	var editor *ui.TextAreaElement
 
 	// The detail and stage are mutually exclusive mounts of the same Form.
@@ -31,17 +30,17 @@ func (s *State) composerOriginalSize() {
 	ui.Column().Key("composer-original-size-stage").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background)).Children(func() {
 		s.originalSizeHeader("composer-original-size-back")
 
-		ui.ScrollView().Key("conversation").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Dynamic(func() style.Attr { return style.Padding(theme.SpaceSection, gutter()) }), style.Align(style.Center)).Label(galleryText(locale, "composerOriginalSizeTopic")).Children(func() {
+		ui.ScrollView().Key("conversation").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Dynamic(func() style.Attr { return style.Padding(theme.SpaceSection, gutter()) }), style.Align(style.Center)).Label(browserLabel("composerOriginalSizeTopic")).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.MaxWidth(composerAttachmentsWidth), style.MinWidth(0), style.Gap(20)).Children(func() {
-				ui.Text(galleryText(locale, "composerOriginalSizeTopic")).
+				ui.Text(browserLabel("composerOriginalSizeTopic")).
 					Role(ui.RoleHeading).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
 
 				speechbubble.Bubble(speechbubble.Options{
-					Text: prop.Str(galleryText(locale, "composerOriginalSizeRequest")), PreviewLines: -1,
+					Text: browserLabel("composerOriginalSizeRequest"), PreviewLines: -1,
 				}).Key("request")
 
 				speechbubble.Bubble(speechbubble.Options{
-					Text: prop.Str(galleryText(locale, "composerOriginalSizeResponse")), PreviewLines: -1,
+					Text: browserLabel("composerOriginalSizeResponse"), PreviewLines: -1,
 					Alignment: speechbubble.Start, Unframed: true,
 				}).Key("response")
 				ui.DynamicOn(func() string {

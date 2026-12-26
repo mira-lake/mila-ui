@@ -77,7 +77,6 @@ func (r *commandOutputReplay) advance(elapsed time.Duration) time.Duration {
 
 func (r *commandOutputReplay) render(width float32, prefs *toolCallIconSettings, frame toolReplayFrame) {
 	c := ui.Current()
-	text := func(k string) string { return galleryText(c.Locale(), k) }
 	output := ui.NewSignal(commandStream.FinalOutput)
 	replayed := ui.NewSignal(false)
 	elapsedTime := ui.NewSignal(time.Duration(0))
@@ -119,18 +118,18 @@ func (r *commandOutputReplay) render(width float32, prefs *toolCallIconSettings,
 	o.BusyIconAccent = prefs.readBusyAccent
 	o.NameWidth = width
 	o.Elapsed = func() string { return toolCallElapsed(elapsedTime.Get()) }
-	o.Summary = func() string { return text("callStreamCommand") }
+	o.Summary = liveGallery("callStreamCommand")
 	o.Detail = func() {
-		r.row.renderBlock("cmd", commandStream.Command, true, codeblock.Options{Title: prop.Str(text("callInputBlock")), Language: prop.Str("sh"), Compact: true})
+		r.row.renderBlock("cmd", commandStream.Command, true, codeblock.Options{Title: liveGallery("callInputBlock"), Language: prop.Str("sh"), Compact: true})
 		r.row.sourceBlock("out", output.Get, false, codeblock.Options{
-			Title: prop.Str(text("callFeedbackBlock")), Compact: true, FollowOutput: replayed.Get,
+			Title: liveGallery("callFeedbackBlock"), Compact: true, FollowOutput: replayed.Get,
 			Language: func() string { return "" }, // recorded plain text
 		})
 		ui.Show(inverted(running), func() {
 			toolCallExit(commandStream.ExitCode)
 			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.44))).AccessHidden(true)
 			toolCallFooter(func() {
-				button.Button(galleryText(c.Locale(), "callReplayCommand"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { r.restart = true; tick() })
+				button.Button(liveGallery("callReplayCommand"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { r.restart = true; tick() })
 			})
 		})
 	}

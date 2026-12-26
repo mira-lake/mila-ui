@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/progressring"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -102,12 +101,11 @@ func (s *State) progressRingSections() documentDetail {
 				renderProgressRingShowcase(d)
 			},
 			Settings: func() {
-				locale := ui.Current().Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
-					button.Button(galleryText(locale, "progressRingAdvance"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+					button.Button(liveGallery("progressRingAdvance"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 						d.completed.Set((d.completed.Peek() + 1) % (d.total.Peek() + 1))
 					})
-					button.Button(galleryText(locale, "progressRingCycleTotal"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+					button.Button(liveGallery("progressRingCycleTotal"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 						switch d.total.Peek() {
 						case 5:
 							d.total.Set(8)
@@ -120,8 +118,8 @@ func (s *State) progressRingSections() documentDetail {
 							d.completed.Set(3)
 						}
 					})
-					checkbox.Checkbox(d.inProgress, checkbox.Options{Label: prop.Str(galleryText(locale, "progressRingActive"))})
-					checkbox.Checkbox(d.reduced, checkbox.Options{Label: prop.Str(galleryText(locale, "progressRingReduced"))})
+					checkbox.Checkbox(d.inProgress, checkbox.Options{Label: liveGallery("progressRingActive")})
+					checkbox.Checkbox(d.reduced, checkbox.Options{Label: liveGallery("progressRingReduced")})
 				})
 			},
 		}},

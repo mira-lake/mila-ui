@@ -371,7 +371,7 @@ func (s *State) codeLayoutSections(platform shellPlatform) documentDetail {
 				ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 					checkbox.Checkbox(d.DragCollapse, checkbox.Options{Label: func() string { return layoutCopy(c.Locale(), "DragCollapse") }})
 
-					uibutton.Button(layoutCopy(c.Locale(), "ResetLayout"), uibutton.Options{Style: uibutton.Style{Size: uibutton.Small}}).OnClick(d.reset)
+					uibutton.Button(liveText(layoutCopy, "ResetLayout"), uibutton.Options{Style: uibutton.Style{Size: uibutton.Small}}).OnClick(d.reset)
 				})
 			},
 		}},

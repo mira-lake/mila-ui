@@ -145,6 +145,37 @@ func mountCollectionView(
 	tokens := paintutil.ObserveTheme(root)
 	root.Style(s.Background(func() s.Color { return tokens.Get().Surface.Canvas }))
 
+	var closedSig *ui.Signal[bool]
+	if st != nil {
+		closedSig = st.closedSignal()
+	}
+	isClosed := func() bool {
+		return closedSig != nil && closedSig.Get()
+	}
+	isClosedNow := func() bool {
+		return st != nil && st.tree.Closed()
+	}
+	isDisabledNow := func() bool {
+		return isClosedNow() || effDis.Peek()
+	}
+	clearSelection := func(notifyUser bool) {
+		if st == nil || st.tree.Closed() {
+			return
+		}
+		if st.setAllChecked(false) && notifyUser && o.Tree.OnSelectionChange != nil {
+			o.Tree.OnSelectionChange()
+		}
+	}
+
+	var userBatchExit bool
+	if o.BatchMode != nil && st != nil {
+		readers.WatchBool(o.BatchMode.Get, func(active, prev bool) {
+			if prev && !active {
+				clearSelection(userBatchExit)
+			}
+		})
+	}
+
 	var returnFocus ui.Element
 
 	root.Children(func() {
@@ -230,12 +261,15 @@ func mountCollectionView(
 								Selected: readBatchActive,
 							},
 						})
-						if o.BatchDisabled != nil {
-							batchBtn.Disabled(func() bool { return o.BatchDisabled() && !readBatchActive() })
-						}
+						batchBtn.Disabled(func() bool {
+							if isClosed() {
+								return true
+							}
+							return o.BatchDisabled != nil && o.BatchDisabled() && !readBatchActive()
+						})
 						blockedBatchClick := mount.GuardSelfRelease(batchBtn)
 						batchBtn.OnClick(func() {
-							if blockedBatchClick() {
+							if blockedBatchClick() || isDisabledNow() {
 								return
 							}
 							active := o.BatchMode.Peek()
@@ -243,10 +277,14 @@ func mountCollectionView(
 								return
 							}
 							next := !active
-							o.BatchMode.Set(next)
-							if !next && st != nil {
-								st.SetAllChecked(false)
+							if !next {
+								userBatchExit = true
+								o.BatchMode.Set(false)
+								clearSelection(true)
+								userBatchExit = false
+								return
 							}
+							o.BatchMode.Set(true)
 						})
 					}
 
@@ -270,11 +308,10 @@ func mountCollectionView(
 						treeOpts.Borderless = true
 						treeOpts.HideSortColumnSurface = true
 					}
-					el := mountTreeTable(st, readCols, liveCols, initCols, cell, treeOpts)
+					el := mountTreeTable(st, readCols, liveCols, initCols, cell, treeOpts, &returnFocus)
 					if el.Valid() {
 						el.Style(s.Size(s.Fill, s.Fill), s.MinHeight(0))
 					}
-					returnFocus = el
 				}
 				mountEmpty := func() {
 					returnFocus = ui.Element{}
@@ -295,9 +332,9 @@ func mountCollectionView(
 				if o.BulkActions != nil && st != nil {
 					mountBar := func() {
 						checkedCount := func() int {
-							// Keep reactive dependency on availability and empty state.
+							// Keep reactive dependency on availability, close state, and empty state.
 							_ = effDis.Get()
-							if !prop.ReadBool(readSelectable) || prop.ReadBool(o.Empty) {
+							if closedSig.Get() || !prop.ReadBool(readSelectable) || prop.ReadBool(o.Empty) {
 								return 0
 							}
 							return st.CheckedLeafCount()
@@ -308,13 +345,21 @@ func mountCollectionView(
 						})
 						actionsFn := func() []selectionbar.Action {
 							src := o.BulkActions()
-							if !effDis.Get() {
-								return src
-							}
+							blocked := effDis.Get() || closedSig.Get()
 							guarded := make([]selectionbar.Action, len(src))
 							for i, act := range src {
-								act.Disabled = true
-								act.OnClick = nil
+								if blocked {
+									act.Disabled = true
+									act.OnClick = nil
+								} else if act.OnClick != nil {
+									orig := act.OnClick
+									act.OnClick = func() {
+										if isDisabledNow() {
+											return
+										}
+										orig()
+									}
+								}
 								guarded[i] = act
 							}
 							return guarded
@@ -332,7 +377,10 @@ func mountCollectionView(
 							Floating:    true,
 							ReturnFocus: &returnFocus,
 							OnClear: func() {
-								st.SetAllChecked(false)
+								if isDisabledNow() {
+									return
+								}
+								clearSelection(true)
 							},
 						}
 						ui.Box().Style(
@@ -342,7 +390,7 @@ func mountCollectionView(
 							s.Bottom(12),
 							s.Align(s.Center),
 						).PassThrough(true).Children(func() {
-							selectionbar.Bar(countSig, actionsFn, barOpts)
+							selectionbar.Bar(countSig, actionsFn, barOpts).Disabled(closedSig.Get)
 						})
 					}
 					ui.Show(func() bool { return len(o.BulkActions()) > 0 }, mountBar)

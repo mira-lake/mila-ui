@@ -118,8 +118,12 @@ func speechBubbleInlineMetadata(locale string, queued bool) string {
 }
 
 func (d *speechBubbleInlineDemo) preview(_ float32) {
-	locale := ui.Current().Locale()
-	bubbleKey := func() uint64 {
+	c := ui.Current()
+	type inlineBubbleKey struct {
+		flags  uint64
+		locale string
+	}
+	bubbleKey := func() inlineBubbleKey {
 		t := d.tint()
 		var k uint64
 		if d.Long.Get() {
@@ -132,11 +136,12 @@ func (d *speechBubbleInlineDemo) preview(_ float32) {
 			k |= 1 << 2
 			k |= uint64(math.Float32bits(t.Amount(0))) << 3
 		}
-		return k
+		return inlineBubbleKey{flags: k, locale: c.Locale()}
 	}
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
-			ui.DynamicOn(bubbleKey, func(k uint64) {
+			ui.DynamicOn(bubbleKey, func(key inlineBubbleKey) {
+				k, locale := key.flags, key.locale
 				long := k&(1<<0) != 0
 				readOnly := k&(1<<1) != 0
 				var tint theme.Tint
@@ -172,6 +177,7 @@ func (d *speechBubbleInlineDemo) preview(_ float32) {
 			tok := theme.TokensOf()
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(8, 12), paintutil.SubtleCardSurface(tok)).Children(func() {
 				ui.Text(func() string {
+					locale := c.Locale()
 					if d.ReadOnly.Get() {
 						return galleryText(locale, "bubbleInlineFeedbackReadOnly")
 					}
@@ -187,15 +193,14 @@ func (d *speechBubbleInlineDemo) preview(_ float32) {
 }
 
 func (d *speechBubbleInlineDemo) settings() {
-	locale := ui.Current().Locale()
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(16), style.GapY(8)).Children(func() {
-			checkbox.Checkbox(d.Long, checkbox.Options{Label: prop.Str(galleryText(locale, "bubbleInlineSettingLong"))})
-			checkbox.Checkbox(d.Queued, checkbox.Options{Label: prop.Str(galleryText(locale, "bubbleInlineSettingQueued"))})
-			checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: prop.Str(galleryText(locale, "bubbleInlineSettingReadOnly"))})
+			checkbox.Checkbox(d.Long, checkbox.Options{Label: liveGallery("bubbleInlineSettingLong")})
+			checkbox.Checkbox(d.Queued, checkbox.Options{Label: liveGallery("bubbleInlineSettingQueued")})
+			checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: liveGallery("bubbleInlineSettingReadOnly")})
 		})
 		settings.Section(settings.SectionOptions{
-			Title: prop.Str(galleryText(locale, "bubbleInlineTintSectionTitle")),
+			Title: liveGallery("bubbleInlineTintSectionTitle"),
 			ModifiedCount: func() int {
 				if d.InlineTagTint.Get().IsSet() {
 					return 1
@@ -205,8 +210,8 @@ func (d *speechBubbleInlineDemo) settings() {
 			OnReset: func() { d.InlineTagTint.Set(theme.Tint{}) },
 		}, func(sc *settings.Scope) {
 			sc.TintRow(&d.TintEdit, d.InlineTagTint, settings.TintRowOptions{
-				Title:       prop.Str(galleryText(locale, "bubbleInlineTintLabel")),
-				Description: prop.Str(galleryText(locale, "bubbleInlineTintDesc")),
+				Title:       liveGallery("bubbleInlineTintLabel"),
+				Description: liveGallery("bubbleInlineTintDesc"),
 			})
 		})
 	})
@@ -226,15 +231,16 @@ func (s *State) speechBubbleInlineTagsSections() documentDetail {
 
 func renderSpeechBubbleInlinePreview() {
 	c := ui.Current()
-	locale := c.Locale()
-	text, tags := speechBubbleInlineSample(locale, false)
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
-		speechbubble.Bubble(speechbubble.Options{
-			Text:         prop.Str(text),
-			Metadata:     prop.Str(bubbleCopy(locale, "Turn")),
-			MaxWidth:     260,
-			PreviewLines: 3,
-			InlineTags:   tags,
+	ui.DynamicOn(c.Locale, func(locale string) {
+		text, tags := speechBubbleInlineSample(locale, false)
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
+				Text:         prop.Str(text),
+				Metadata:     prop.Str(bubbleCopy(locale, "Turn")),
+				MaxWidth:     260,
+				PreviewLines: 3,
+				InlineTags:   tags,
+			})
 		})
 	})
 }

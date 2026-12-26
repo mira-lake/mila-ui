@@ -110,10 +110,13 @@ type Item struct {
 // window. Retain State on the caller's window model; never store Elements or
 // Contexts in it. Mutate on the UI thread.
 type State struct {
-	core      imagecore.State
-	item      Item
-	rev       *ui.Signal[uint64]
-	liftedRev *ui.Signal[uint64]
+	core       imagecore.State
+	item       Item
+	committedW float32
+	committedH float32
+	contentRev uint64
+	rev        *ui.Signal[uint64]
+	liftedRev  *ui.Signal[uint64]
 }
 
 func (s *State) signal() *ui.Signal[uint64] {
@@ -138,15 +141,15 @@ func (s *State) bumpLifted() {
 }
 
 func (s *State) bump() {
-	if s == nil {
+	if s == nil || s.rev == nil {
 		return
 	}
-	if s.rev != nil {
-		s.rev.Set(s.rev.Peek() + 1)
-	}
-	if s.liftedRev != nil {
-		s.liftedRev.Set(s.liftedRev.Peek() + 1)
-	}
+	s.rev.Set(s.rev.Peek() + 1)
+}
+
+func (s *State) bumpAll() {
+	s.bump()
+	s.bumpLifted()
 }
 
 func toCoreOrigin(o Origin) imagecore.Origin {
@@ -166,11 +169,7 @@ func fromCoreRequest(r imagecore.Request) Request {
 }
 
 func (s *State) hasLiveImage() bool {
-	if s == nil || s.item.Image == nil {
-		return false
-	}
-	iw, ih := ui.ImageSize(s.item.Image)
-	return imagecore.ValidImageSize(iw, ih)
+	return s != nil && hasValidImage(s.item.Image)
 }
 
 // Open freezes item's occurrence identity, increments the request generation,
@@ -181,7 +180,9 @@ func (s *State) Open(item Item) Request {
 	}
 	req := s.core.Open(toCoreOrigin(item.Origin))
 	s.item = item
-	s.bump()
+	s.committedW, s.committedH = ui.ImageSize(item.Image)
+	s.contentRev++
+	s.bumpAll()
 	return fromCoreRequest(req)
 }
 
@@ -193,14 +194,12 @@ func (s *State) Dismiss() {
 	if s == nil {
 		return
 	}
-	wasActive := s.core.IsOpen() || s.core.Request().Origin != (imagecore.Origin{}) ||
-		s.item.Origin != (Origin{}) || s.item.Image != nil || s.item.Trigger != nil ||
-		s.item.Title != "" || s.item.Caption != "" || s.item.Metadata != "" ||
-		s.item.Loading || s.item.Error != ""
+	wasActive := s.core.IsOpen() || s.core.Request().Origin != (imagecore.Origin{}) || s.item != (Item{})
 	s.core.Dismiss()
 	s.item = Item{}
+	s.committedW, s.committedH = 0, 0
 	if wasActive {
-		s.bump()
+		s.bumpAll()
 	}
 }
 
@@ -211,7 +210,8 @@ func (s *State) Invalidate(origin Origin) bool {
 		return false
 	}
 	s.item = Item{}
-	s.bump()
+	s.committedW, s.committedH = 0, 0
+	s.bumpAll()
 	return true
 }
 
@@ -223,7 +223,7 @@ func (s *State) Apply(req Request, item Item) bool {
 	if s == nil {
 		return false
 	}
-	oldW, oldH := ui.ImageSize(s.item.Image)
+	oldW, oldH := s.committedW, s.committedH
 	newW, newH := ui.ImageSize(item.Image)
 	if !s.core.ApplyUpgrade(toCoreRequest(req), toCoreOrigin(item.Origin), oldW, oldH, newW, newH) {
 		return false
@@ -232,7 +232,42 @@ func (s *State) Apply(req Request, item Item) bool {
 		item.Trigger = s.item.Trigger
 	}
 	s.item = item
-	s.bump()
+	s.committedW, s.committedH = newW, newH
+	s.contentRev++
+	s.bumpAll()
+	return true
+}
+
+// reconcileLiveImageSize reconciles an in-place Bitmap.Update dimension change
+// against committedW/committedH before executing a viewport command or layout
+// pass so upgrade scaling runs once against the prior viewport state.
+func (s *State) reconcileLiveImageSize() bool {
+	if s == nil || !s.core.IsOpen() {
+		return false
+	}
+	newW, newH := ui.ImageSize(s.item.Image)
+	if newW == s.committedW && newH == s.committedH {
+		return false
+	}
+	req := s.core.Request()
+	if !s.core.ApplyUpgrade(req, req.Origin, s.committedW, s.committedH, newW, newH) {
+		return false
+	}
+	s.committedW, s.committedH = newW, newH
+	s.contentRev++
+	return true
+}
+
+// syncCommittedImageSize reconciles an in-place Bitmap.Update dimension change
+// detected during painting and publishes an update when dimensions changed.
+func (s *State) syncCommittedImageSize(src ui.ImageSource) bool {
+	if s == nil || !s.core.IsOpen() || s.item.Image != src {
+		return false
+	}
+	if !s.reconcileLiveImageSize() {
+		return false
+	}
+	s.bumpAll()
 	return true
 }
 
@@ -284,11 +319,14 @@ func (s *State) Fit() {
 	if s == nil {
 		return
 	}
+	s.reconcileLiveImageSize()
 	s.core.Fit()
 	s.bump()
 }
 
-// Reset is an alias for Fit, restoring the fitted stage scale and centered pan.
+// Reset is an alias for Fit, restoring the fitted stage scale and centered pan
+// while keeping the active opening and image intact. Call Dismiss to close the
+// viewer and release references.
 func (s *State) Reset() { s.Fit() }
 
 // ActualSize sets zoom to 1:1 (one source pixel or SVG unit per DIP) and
@@ -297,6 +335,7 @@ func (s *State) ActualSize() {
 	if s == nil {
 		return
 	}
+	s.reconcileLiveImageSize()
 	s.core.ActualSize()
 	s.bump()
 }
@@ -307,16 +346,19 @@ func (s *State) ZoomIn() {
 	if s == nil {
 		return
 	}
+	s.reconcileLiveImageSize()
 	s.core.ZoomIn()
 	s.bump()
 }
 
-// ZoomOut steps magnification down around the stage center without reversing
-// when the fitted scale lies outside manual limits.
+// ZoomOut steps magnification down around the stage center toward the manual
+// floor (min(0.1, current scale)) without reversing when already below 10%.
+// Call Fit to return directly to a sub-10% fitted scale.
 func (s *State) ZoomOut() {
 	if s == nil {
 		return
 	}
+	s.reconcileLiveImageSize()
 	s.core.ZoomOut()
 	s.bump()
 }

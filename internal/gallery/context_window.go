@@ -12,7 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
@@ -210,10 +209,9 @@ func contextWindowSnapshotsEqual(a, b contextmeter.ContextSnapshot) bool {
 func renderContextWindow(d *contextWindowDemo) {
 	c := ui.Current()
 	d.init()
-	locale := c.Locale()
-	watchReadingDeadline(d.due, func() { d.finish(locale) })
+	watchReadingDeadline(d.due, func() { d.finish(c.Locale()) })
 	o := contextmeter.ContextWindowOptions{
-		ReserveLabel:    prop.Str(windowCopy(locale, "Reserve")),
+		ReserveLabel:    liveText(windowCopy, "Reserve"),
 		OnCompact:       d.start,
 		CompactDisabled: func() bool { return d.Unknown.Get() || d.Mismatch.Get() || d.compactTarget() <= 0 },
 	}
@@ -222,7 +220,7 @@ func renderContextWindow(d *contextWindowDemo) {
 			var curSnap contextmeter.ContextSnapshot
 			var hasSnap bool
 			snapVer := memoVersion(func() bool {
-				next := contextWindowSnapshot(d, locale, c.Theme())
+				next := contextWindowSnapshot(d, c.Locale(), c.Theme())
 				if !hasSnap || !contextWindowSnapshotsEqual(curSnap, next) {
 					curSnap, hasSnap = next, true
 					return true
@@ -279,8 +277,8 @@ func (s *State) contextWindowSections() documentDetail {
 				checkbox.Checkbox(d.Mismatch, checkbox.Options{Label: func() string { return windowCopy(c.Locale(), "Mismatch") }})
 				checkbox.Checkbox(d.Fail, checkbox.Options{Label: func() string { return windowCopy(c.Locale(), "FailNext") }})
 				ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceInline)).Children(func() {
-					button.Button(windowCopy(c.Locale(), "Cancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Disabled(func() bool { return !d.running() }).OnClick(d.cancel)
-					button.Button(windowCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+					button.Button(liveText(windowCopy, "Cancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Disabled(func() bool { return !d.running() }).OnClick(d.cancel)
+					button.Button(liveText(windowCopy, "Reset"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 						// Reset starts a fresh fixture, including the window's retained receipt.
 						d.generation.Set(d.generation.Peek() + 1)
 						d.Completed.Set(false)
@@ -289,7 +287,7 @@ func (s *State) contextWindowSections() documentDetail {
 						d.due.Set(time.Time{})
 					})
 				})
-				ui.Text(windowCopy(c.Locale(), "Simulation")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
+				ui.Text(liveText(windowCopy, "Simulation")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
 		Code: compiledExample("Context-03"),

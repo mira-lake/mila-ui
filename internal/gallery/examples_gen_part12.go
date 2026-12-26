@@ -560,6 +560,7 @@ sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
 	Label:          prop.Str("Sidebar navigation"),
 	SelectedID:     selectedID.Get,
 	ContentPadding: [4]float32{16, 14, 16, 14},
+	AnimateChanges: true,
 	Accordion:      true,
 	OnSelect:       navigateOriginalDestination,
 }).Style(style.Width(344), style.MaxWidth(style.Percent(100)), style.Height(316))`, "examples/sidebar/sidebar.go", true

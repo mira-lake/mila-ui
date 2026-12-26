@@ -51,16 +51,21 @@ func TestGalleryTopBarZoomMatrixNoOverflow(t *testing.T) {
 				if contentW >= browserNarrowWidth {
 					search, ok := tt.AccessNamed("Search names or purposes")
 					if !ok {
-						t.Fatalf("missing top-bar search input at contentW=%.1f", contentW)
+						t.Fatalf("missing sidebar directory filter input at contentW=%.1f", contentW)
 					}
 					if search.Bounds.W <= 0 || search.Bounds.H <= 0 || search.Bounds.X < 0 || search.Bounds.X+search.Bounds.W > winW+1 {
-						t.Fatalf("top-bar search overflowed window width %.1f: %+v", winW, search)
+						t.Fatalf("sidebar directory filter overflowed window width %.1f: %+v", winW, search)
 					}
 				} else {
 					dirBtn, ok := tt.AccessByRole(ui.RoleButton, galleryText("en", "shellDirectory"))
 					if !ok || dirBtn.Bounds.W <= 0 || dirBtn.Bounds.X+dirBtn.Bounds.W > winW+1 {
 						t.Fatalf("compact top-bar directory button invalid at contentW=%.1f: ok=%v node=%+v", contentW, ok, dirBtn)
 					}
+				}
+				triggerName := galleryText("en", "shellSearchTrigger", map[string]any{"shortcut": browserPaletteShortcutLabel("en")})
+				paletteBtn, ok := tt.AccessByRole(ui.RoleButton, triggerName)
+				if !ok || paletteBtn.Bounds.W <= 0 || paletteBtn.Bounds.H <= 0 || paletteBtn.Bounds.X < 0 || paletteBtn.Bounds.X+paletteBtn.Bounds.W > winW+1 {
+					t.Fatalf("top-bar search trigger invalid at contentW=%.1f: ok=%v node=%+v", contentW, ok, paletteBtn)
 				}
 				appBtn, ok := tt.AccessByRole(ui.RoleButton, "Appearance & Display")
 				if !ok {

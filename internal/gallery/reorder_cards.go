@@ -33,8 +33,8 @@ func (state *State) reorderCardSections(index int, d *reorderListDemo) documentD
 }
 
 func renderReorderCards(index int, d *reorderListDemo, compact bool) {
+	c := ui.Current()
 	d.ensure(index)
-	locale := ui.Current().Locale()
 	move := func(m reorderlist.Move) { d.Order.Set(new(reorderlist.MoveSlice(*d.Order.Peek(), m.From, m.To))) }
 	if index == 5 {
 		tiles := []reorderlist.GridItem{
@@ -59,10 +59,10 @@ func renderReorderCards(index int, d *reorderListDemo, compact bool) {
 		if compact {
 			height = 166
 		}
-		reorderlist.Grid(items, reorderlist.GridOptions{SelectedID: selected, Label: prop.Str(reorderListCopy(locale, "Section5")), OnReorder: move,
+		reorderlist.Grid(items, reorderlist.GridOptions{SelectedID: selected, Label: func() string { return reorderListCopy(c.Locale(), "Section5") }, OnReorder: move,
 			OnActivate: func(id string) { selected.Set(id); open.Set(true) },
 		}).Style(s.Width(s.Fill), s.MaxWidth(596), s.Height(height))
-		surface.Dialog(open, surface.DialogOptions{Title: selectedLabel(tiles, selected), Description: prop.Str(reorderListCopy(locale, "Section5"))}, func() {
+		surface.Dialog(open, surface.DialogOptions{Title: selectedLabel(tiles, selected), Description: func() string { return reorderListCopy(c.Locale(), "Section5") }}, func() {
 			for _, tile := range tiles {
 				if tile.ID == selected.Peek() {
 					ui.Text(tile.Detail).Style(theme.TextRoleStyle(theme.TextSubheading))
@@ -72,23 +72,28 @@ func renderReorderCards(index int, d *reorderListDemo, compact bool) {
 		return
 	}
 	rows := func() []reorderlist.Item {
+		locale := c.Locale()
 		var list []reorderlist.Item
 		for _, slot := range *d.Order.Get() {
+			slot := slot
 			spec := reorderModelSpecs[slot]
 			title := reorderListCopy(locale, spec.key+"Title")
 			used := []int{42, 68, 29}[slot]
 			list = append(list, reorderlist.Item{ID: spec.id, Revision: 1, Title: title, Icon: spec.icon(),
 				Body: func() {
-					meter.CapacityBar(used, 100, meter.CapacityBarOptions{Size: meter.CapacityBarCompact, Label: prop.Str(title)})
+					meter.CapacityBar(used, 100, meter.CapacityBarOptions{Size: meter.CapacityBarCompact, Label: func() string { return reorderListCopy(c.Locale(), spec.key+"Title") }})
 				},
 				Actions: func() {
-					toggle.Switch(d.Enabled[slot], toggle.SwitchOptions{Label: prop.Str(reorderListCopy(locale, "ToggleAction", map[string]any{"name": title}))})
+					toggle.Switch(d.Enabled[slot], toggle.SwitchOptions{Label: func() string {
+						loc := c.Locale()
+						return reorderListCopy(loc, "ToggleAction", map[string]any{"name": reorderListCopy(loc, spec.key+"Title")})
+					}})
 				},
 			})
 		}
 		return list
 	}
-	reorderlist.List(&d.State, rows, reorderlist.Options{Label: prop.Str(reorderListCopy(locale, "Section6")), DragHandle: reorderlist.HandleHeader, OnReorder: move, HideNumbers: true}).Style(s.Width(s.Fill), s.MaxWidth(560))
+	reorderlist.List(&d.State, rows, reorderlist.Options{Label: func() string { return reorderListCopy(c.Locale(), "Section6") }, DragHandle: reorderlist.HandleHeader, OnReorder: move, HideNumbers: true}).Style(s.Width(s.Fill), s.MaxWidth(560))
 }
 
 func selectedLabel(tiles []reorderlist.GridItem, selected *ui.Signal[string]) prop.Text {

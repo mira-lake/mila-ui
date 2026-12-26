@@ -4,7 +4,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -14,13 +13,13 @@ import (
 func renderVisibilityReorder(d *reorderListDemo, preview bool) {
 	c := ui.Current()
 	d.ensure(4)
-	lang := c.Locale()
 	tok := theme.TokensOf()
-	items := make(map[string]reorderlist.Item, len(reorderModelSpecs))
-	for _, spec := range reorderModelSpecs {
-		items[spec.id] = d.visibilityItem(lang, spec.id)
-	}
 	groups := func() []reorderlist.Group {
+		lang := c.Locale()
+		items := make(map[string]reorderlist.Item, len(reorderModelSpecs))
+		for _, spec := range reorderModelSpecs {
+			items[spec.id] = d.visibilityItem(lang, spec.id)
+		}
 		out := d.groupItems(items)
 		out[0].Title = reorderListCopy(lang, "VisibilityVisibleGroup")
 		out[0].EmptyMessage = reorderListCopy(lang, "VisibilityVisibleEmpty")
@@ -36,7 +35,7 @@ func renderVisibilityReorder(d *reorderListDemo, preview bool) {
 		frame.Children(func() {
 			ui.Text(func() string {
 				g := *d.Groups.Get()
-				return reorderListCopy(lang, "VisibilitySummary", map[string]any{"total": len(g[0].Items) + len(g[1].Items), "hidden": len(g[1].Items)})
+				return reorderListCopy(c.Locale(), "VisibilitySummary", map[string]any{"total": len(g[0].Items) + len(g[1].Items), "hidden": len(g[1].Items)})
 			}).Style(paintutil.CaptionSize(tok), s.TextColor(s.Palette.TextMuted))
 			key := func() uint64 {
 				return uint64(d.surface())<<1 | uint64(d.dragHandle())
@@ -46,14 +45,15 @@ func renderVisibilityReorder(d *reorderListDemo, preview bool) {
 					opts := reorderlist.Options{
 						Surface:      reorderlist.Surface(k >> 1),
 						DragHandle:   reorderlist.DragHandle(k & 1),
-						Label:        prop.Str(reorderListCopy(lang, "Section4")),
-						EmptyMessage: prop.Str(reorderListCopy(lang, "Empty")),
+						Label:        func() string { return reorderListCopy(c.Locale(), "Section4") },
+						EmptyMessage: func() string { return reorderListCopy(c.Locale(), "Empty") },
 						MaxHeight:    420,
 					}
 
 					reorderlist.Groups(&d.State, groups, reorderlist.GroupOptions{
 						List: opts,
 						OnMove: func(m reorderlist.GroupMove) {
+							lang := c.Locale()
 							beforeGroup := d.visibilityGroupOf(m.ID)
 							d.Groups.Set(new(reorderlist.ApplyGroupMove(*d.Groups.Peek(), m)))
 							d.syncVisibility()
@@ -102,11 +102,14 @@ func (d *reorderListDemo) visibilityItem(language, id string) reorderlist.Item {
 		)
 	}
 	item.Actions = func() {
-		label := reorderListCopy(language, "VisibilityShowAction", map[string]any{"name": title})
+		c := ui.Current()
 		toggle.Switch(d.Visible[slot], toggle.SwitchOptions{
-			Label: prop.Str(label),
+			Label: func() string {
+				loc := c.Locale()
+				return reorderListCopy(loc, "VisibilityShowAction", map[string]any{"name": reorderListCopy(loc, specKey+"Title")})
+			},
 		}).Disabled(d.Disabled.Get).Style(s.AlignSelf(s.Center)).OnChange(func() {
-			d.toggleVisibility(language, slot)
+			d.toggleVisibility(c.Locale(), slot)
 		})
 	}
 	return item

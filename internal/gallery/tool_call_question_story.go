@@ -467,9 +467,9 @@ func (d *toolCallQuestionStoryDemo) nextWakeupMs() int64 {
 	return 0
 }
 
-func (d *toolCallQuestionStoryDemo) measureNameWidth() float32 {
+func (d *toolCallQuestionStoryDemo) measureNameWidth(locale string) float32 {
 	c := ui.Current()
-	locale, font := c.Locale(), ui.Untrack(c.Theme).Font
+	font := ui.Untrack(c.Theme).Font
 	if d.nameWidth.width > 0 && d.nameWidth.locale == locale && d.nameWidth.font == font {
 		return d.nameWidth.width
 	}
@@ -547,8 +547,7 @@ func (pos questionStoryClock) nextBeat(d *toolCallQuestionStoryDemo) time.Durati
 	return max(time.Millisecond, next/time.Duration(questionStorySpeedValue(d.speed)))
 }
 
-func renderQuestionStorySimpleGroup(d *toolCallQuestionStoryDemo, state *toolcall.GroupState, followingAt int64, rows []questionStoryRow, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) {
-	locale := ui.Current().Locale()
+func renderQuestionStorySimpleGroup(locale string, d *toolCallQuestionStoryDemo, state *toolcall.GroupState, followingAt int64, rows []questionStoryRow, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) {
 	text := func(k string) string { return galleryText(locale, k) }
 	ui.Show(func() bool { return pos.Get().elapsed >= rows[0].startMs }, func() {
 		type counts struct {
@@ -620,9 +619,7 @@ func renderQuestionStorySimpleGroup(d *toolCallQuestionStoryDemo, state *toolcal
 	})
 }
 
-func renderQuestionStoryTurn2(d *toolCallQuestionStoryDemo, nameWidth float32, prefs *toolCallIconSettings, m2, m3, m4 *inventoryMaterial, pos questionStoryClock) {
-	c := ui.Current()
-	locale := c.Locale()
+func renderQuestionStoryTurn2(locale string, d *toolCallQuestionStoryDemo, nameWidth float32, prefs *toolCallIconSettings, m2, m3, m4 *inventoryMaterial, pos questionStoryClock) {
 	text := func(k string) string { return galleryText(locale, k) }
 
 	// Turn 2 opening: compact single-line cross-turn answer receipt card(s)
@@ -676,7 +673,7 @@ func renderQuestionStoryTurn2(d *toolCallQuestionStoryDemo, nameWidth float32, p
 			prose5Body = galleryText(locale, "callQuestionStoryProse5Custom", map[string]any{"answer": d.receipt.answer})
 		}
 	}
-	renderQuestionStorySimpleGroup(d, &d.turn2Group, qStoryProse5Ms, []questionStoryRow{
+	renderQuestionStorySimpleGroup(locale, d, &d.turn2Group, qStoryProse5Ms, []questionStoryRow{
 		{"turn2-viewport", "callTraceRead", turn2File, "read", turn2Detail, icons.FileText(), qStoryTurn2CmdStartMs, qStoryTurn2CmdEndMs, 4},
 	}, nameWidth, prefs, pos.storyClock)
 	pos.prose("prose-5", prose5Body, qStoryProse5Ms)
@@ -744,8 +741,6 @@ func renderQuestionStoryLead(d *toolCallQuestionStoryDemo, pos *storyClock, cont
 
 func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIconSettings, active bool) {
 	c := ui.Current()
-	locale := c.Locale()
-	text := func(key string) string { return galleryText(locale, key) }
 
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(780), s.Gap(14))
 	if d == nil {
@@ -757,14 +752,20 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 	}
 	prefs.ensureInit()
 
-	m1 := questionStoryBlockingMaterial(locale)
-	m2 := questionStoryInTurnMaterial(locale)
-	m3 := questionStorySkipMaterial(locale)
-	m4 := questionStoryQueueMaterial(locale)
-	nameWidth := d.measureNameWidth()
 	run := ui.NewSignal(0)
+	type storyKey struct {
+		generation int
+		locale     string
+	}
 	root.Children(func() {
-		ui.DynamicOn(run.Get, func(generation int) {
+		ui.DynamicOn(func() storyKey { return storyKey{run.Get(), c.Locale()} }, func(k storyKey) {
+			generation, locale := k.generation, k.locale
+			text := func(key string) string { return galleryText(locale, key) }
+			m1 := questionStoryBlockingMaterial(locale)
+			m2 := questionStoryInTurnMaterial(locale)
+			m3 := questionStorySkipMaterial(locale)
+			m4 := questionStoryQueueMaterial(locale)
+			nameWidth := d.measureNameWidth(locale)
 			reset := func() { run.Set(generation + 1) }
 			frame := d.clock.toolFrame(active)
 			d.lastTick = time.Time{}
@@ -816,7 +817,7 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 				})
 
 				// Prep execution group (peer to standalone question cards below).
-				renderQuestionStorySimpleGroup(d, &d.prepGroup, qStoryProse1Ms, []questionStoryRow{
+				renderQuestionStorySimpleGroup(locale, d, &d.prepGroup, qStoryProse1Ms, []questionStoryRow{
 					{"prep-viewer", "callTraceRead", "ui/imageviewer/viewer.go", "read", "Viewer actions: open, zoom, close", icons.FileText(), qStoryPrepStartMs, qStoryPrepCmd1EndMs, 0},
 					{"prep-viewport", "callTraceRead", "tests/imageviewer/viewport_test.go", "read", "Viewport sizes: compact, wide", icons.FileText(), qStoryPrepCmd2StartMs, qStoryPrepCmd2EndMs, 1},
 				}, nameWidth, prefs, pos.storyClock)
@@ -837,7 +838,7 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 				})
 
 				// Concurrent background execution group during Turn 1.
-				renderQuestionStorySimpleGroup(d, &d.verifyGroup, qStoryProse3Ms, []questionStoryRow{
+				renderQuestionStorySimpleGroup(locale, d, &d.verifyGroup, qStoryProse3Ms, []questionStoryRow{
 					{"check-image", "callCommand", "file internal/gallery/preview-assets/light-384.png", "command", "PNG image data, 520 x 300, 8-bit/color RGB, non-interlaced", icons.Terminal(), qStoryVerifyStartMs, qStoryVerifyEndMs, qStoryVerifyRow},
 				}, nameWidth, prefs, pos.storyClock)
 			})
@@ -865,7 +866,7 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 			})
 
 			// Turn 1 wrap-up execution group while qQueued is spinning above.
-			renderQuestionStorySimpleGroup(d, &d.finishGroup, qStoryProse4Ms, []questionStoryRow{
+			renderQuestionStorySimpleGroup(locale, d, &d.finishGroup, qStoryProse4Ms, []questionStoryRow{
 				{"finish-tests", "callCommand", "go test ./tests/imageviewer", "command", "ok  github.com/mira-lake/mila-ui/tests/imageviewer", icons.Terminal(), qStoryFinishCmdStartMs, qStoryFinishCmdEndMs, 3},
 			}, nameWidth, prefs, pos.storyClock)
 
@@ -885,7 +886,7 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 
 			ui.DynamicOn(func() [3]bool { return *dispatched.Get() }, func(mask [3]bool) {
 				if mask != [3]bool{} {
-					renderQuestionStoryTurn2(d, nameWidth, prefs, &m2, &m3, &m4, pos)
+					renderQuestionStoryTurn2(locale, d, nameWidth, prefs, &m2, &m3, &m4, pos)
 				}
 			})
 		})

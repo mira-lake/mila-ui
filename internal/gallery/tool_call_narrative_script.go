@@ -673,9 +673,9 @@ type narrativeNameWidth struct {
 	width        float32
 }
 
-func (cache *narrativeNameWidth) measure() float32 {
+func (cache *narrativeNameWidth) measure(locale string) float32 {
 	c := ui.Current()
-	locale, font := c.Locale(), ui.Untrack(c.Theme).Font
+	font := ui.Untrack(c.Theme).Font
 	if cache.width > 0 && cache.locale == locale && cache.font == font {
 		return cache.width
 	}

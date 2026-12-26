@@ -287,21 +287,29 @@ renderHours := func(row int) {
 Set `HideSortColumnSurface: prop.True` in `table.Options` to suppress the
 sorted-column tint behind inline bars while keeping the native sort arrow.
 
-Each value-bar cell keeps tabular numerals (`s.FontFeatures("tnum")`) pinned to
-the trailing edge of the cell so exact readings remain the visual focus across
-Light, Dark, Pure Black OLED, and High Contrast themes. Readout ink retains full
-semantic token contrast on every frame, and assistive technology receives the
-exact `Text` and `Unit` from frame 0 even while visual count-up motion is
-running. Measured zero shows its formatted reading in secondary text.
-Unknown or missing values (`Unknown: prop.True`, nonfinite or negative inputs)
-display `UnknownText` (default `"—"`). Neither draws a bar or a baseline.
-Any positive finite value with a valid scale
-retains a `min(width, 3 DIP)` settled sliver so tiny non-zero magnitudes are
-never conflated with zero. If `Value` exceeds a valid `Scale`, the bar length
-saturates at the full available width and the readout keeps the original value.
+Each value-bar cell pairs a dedicated leading bar lane with a trailing
+right-aligned tabular numeric readout column (`s.FontFeatures("tnum")`)
+separated by a clean gap, so bars never overlap digits across Light, Dark, Pure
+Black OLED, and High Contrast themes. Inside `table.Table` and
+`table.DetailTable`, cells in the same column share a stable readout column
+width sized to the column's widest reading so bar baselines stay aligned across
+rows, sorts, and virtualized scrolling without row-to-row jitter. As a column
+narrows, the bar lane shrinks first and collapses cleanly to zero width before
+the readout truncates. Readout ink retains full semantic token contrast on
+every frame, and assistive technology receives the exact `Text` and `Unit` from
+frame 0 even while visual count-up motion is running. Measured zero shows its
+formatted reading in secondary text. Unknown or missing values
+(`Unknown: prop.True`, nonfinite or negative inputs) display `UnknownText`
+(default `"—"`). Neither draws a bar or a baseline. Any positive finite value
+with a valid scale retains a `min(trackWidth, 3 DIP)` settled sliver so tiny
+non-zero magnitudes are never conflated with zero. If `Value` exceeds a valid
+`Scale`, the bar saturates the available bar lane without encroaching on the
+readout column and keeps the exact readout.
 
-By default (`ValueBarEnd`), bars anchor to the trailing edge behind the numeric
-reading; callers may opt into `ValueBarStart` for leading-edge alignment. On
+By default (`ValueBarEnd`), bars anchor to the trailing edge of the bar lane
+beside the readout column and grow toward the leading edge; callers may opt into
+`ValueBarStart` to anchor at the leading edge of the bar lane and grow toward
+the readout. Both anchors mirror automatically in RTL. On
 first mount—or when `EntranceKey` changes—rows keep fixed geometry while an
 entrance clock sweeps each horizontal bar from its anchor edge
 (`2100ms`, `200ms` capped row stagger; customizable via `EntranceDuration` and
@@ -361,5 +369,8 @@ viewport to virtualize rows and keep the header visible. Render details
 from available data and perform I/O outside the renderer.
 For short fields, use [Descriptions](descriptions.md) with `Inline: true`
 inside the panel. Each value stays next to its label as the table narrows.
+Metric columns that render `table.ValueBarCell` for the active sort column
+keep the same dedicated leading bar lane and stable trailing readout alignment,
+while inactive metric columns align their readings cleanly with their headers.
 
 [Implementation](../../ui/table)

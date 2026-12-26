@@ -81,15 +81,12 @@ func (d *toolCallFileDrawer) openTarget(t toolCallFileTarget) {
 
 func (d *toolCallFileDrawer) render() {
 	c := ui.Current()
-	locale := c.Locale()
-	text := func(k string) string { return galleryText(locale, k) }
-
 	d.init()
 	modeLabel := func() string {
 		if d.mode.Get() == string(toolCallFileViewDiff) {
-			return text("callViewModeDiff")
+			return galleryText(c.Locale(), "callViewModeDiff")
 		}
-		return text("callOpenSource")
+		return galleryText(c.Locale(), "callOpenSource")
 	}
 	surface.Drawer(d.open, surface.DrawerOptions{
 		Title:       func() string { return d.target.Get().Path },
@@ -102,10 +99,13 @@ func (d *toolCallFileDrawer) render() {
 			hasDiff := target.Diff != ""
 			ui.Row().Key("bar").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10), s.Align(s.Center)).Children(func() {
 				if hasSource && hasDiff {
-					segmented.Segmented(d.mode, []segmented.SegmentOption{
-						{ID: string(toolCallFileViewSource), Label: text("callOpenSource")},
-						{ID: string(toolCallFileViewDiff), Label: text("callViewModeDiff")},
-					}, segmented.Options{Size: button.Small, Label: prop.Str(text("callFileDrawerView"))})
+					segmented.Segmented(d.mode, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: string(toolCallFileViewSource), Label: galleryText(locale, "callOpenSource")},
+							{ID: string(toolCallFileViewDiff), Label: galleryText(locale, "callViewModeDiff")},
+						}
+					}, segmented.Options{Size: button.Small, Label: liveGallery("callFileDrawerView")})
 				} else {
 					ui.Text(modeLabel).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(s.Palette.TextMuted))
 				}
@@ -303,22 +303,21 @@ func fileCodeBlockActions(openFile func(toolCallFileTarget), target toolCallFile
 		return nil
 	}
 	return func() {
-		locale := c.Locale()
 		if target.Source != "" {
-			label := galleryText(locale, "callOpenFile") + " · " + target.Path
+			label := func() string { return galleryText(c.Locale(), "callOpenFile") + " · " + target.Path }
 			src := target
 			src.Mode = toolCallFileViewSource
 			button.IconButton(label, icons.FileText(), button.Style{
 				Variant: button.Quiet, Size: button.Small,
-			}).Style(s.Width(24), s.Height(24)).Tooltip(galleryText(locale, "callOpenFile")).OnClick(func() { openFile(src) })
+			}).Style(s.Width(24), s.Height(24)).Tooltip(liveGallery("callOpenFile")).OnClick(func() { openFile(src) })
 		}
 		if target.Diff != "" {
-			label := galleryText(locale, "callOpenDiff") + " · " + target.Path
+			label := func() string { return galleryText(c.Locale(), "callOpenDiff") + " · " + target.Path }
 			diff := target
 			diff.Mode = toolCallFileViewDiff
 			button.IconButton(label, icons.FileDiff(), button.Style{
 				Variant: button.Quiet, Size: button.Small,
-			}).Style(s.Width(24), s.Height(24)).Tooltip(galleryText(locale, "callOpenDiff")).OnClick(func() { openFile(diff) })
+			}).Style(s.Width(24), s.Height(24)).Tooltip(liveGallery("callOpenDiff")).OnClick(func() { openFile(diff) })
 		}
 	}
 }

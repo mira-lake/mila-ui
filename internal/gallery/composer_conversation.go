@@ -119,17 +119,16 @@ func (d *composerConversationDemo) buildMessage(ev composer.SubmitEvent) compose
 	return msg
 }
 
-func (d *composerConversationDemo) submit(ev composer.SubmitEvent) {
+func (d *composerConversationDemo) submit(ev composer.SubmitEvent, locale string) {
 	defer d.tray.changed.Notify()
 	d.toolbar.picker = nil
 	d.voice.cancelRecording()
-	locale := ui.Current().Locale()
 	state := &d.toolbar.Composer
 	token, args := splitComposerCommand(ev.Text)
 	switch {
 	case token == "/compact" && args == "":
 		state.ReplaceDraft("")
-		d.requestCompaction()
+		d.requestCompaction(locale)
 		return
 	case d.tray.runUtility(locale, token, args):
 		state.ReplaceDraft("")
@@ -144,7 +143,7 @@ func (d *composerConversationDemo) submit(ev composer.SubmitEvent) {
 		state.EnqueueSubmission(ev)
 		d.setQueueReceipt("queue-change", locale)
 		if !running && !compacting && (!d.preferences.QueueEnabled.Get() || !d.queuePaused) {
-			d.dispatchNext(false)
+			d.dispatchNext(false, locale)
 		}
 	default:
 		d.appendMessage(d.buildMessage(ev))
@@ -202,35 +201,34 @@ func (d *composerConversationDemo) setQueueReceipt(action, locale string) {
 	d.tray.LastAction, d.tray.LastDetail = action, detail
 }
 
-func (d *composerConversationDemo) requestCompaction() {
+func (d *composerConversationDemo) requestCompaction(locale string) {
 	defer d.tray.changed.Notify()
 	d.toolbar.Composer.EnqueueBarrier("/compact")
-	d.setQueueReceipt("add-barrier", ui.Current().Locale())
+	d.setQueueReceipt("add-barrier", locale)
 	if _, running := d.tray.workingExecution(); !running && d.toolbar.Compaction.Phase != contextmeter.ContextCompactionRunning {
-		d.dispatchNext(false)
+		d.dispatchNext(false, locale)
 	}
 }
 
-func (d *composerConversationDemo) dispatchNext(fromComplete bool) bool {
+func (d *composerConversationDemo) dispatchNext(fromComplete bool, locale string) bool {
 	defer d.tray.changed.Notify()
 	if d.preferences.QueueEnabled.Get() && d.queuePaused {
 		return false
 	}
 	if block, ok := d.toolbar.Composer.PopNextBlock(); ok {
-		d.dispatch(block, false, fromComplete)
+		d.dispatch(block, false, fromComplete, locale)
 		return true
 	}
 	if d.toolbar.Composer.HasActiveCheckout() {
 		d.tray.WorkingExecKey = "waiting"
-		d.setQueueReceipt("dispatch-paused", ui.Current().Locale())
+		d.setQueueReceipt("dispatch-paused", locale)
 	}
 	return false
 }
 
-func (d *composerConversationDemo) dispatch(block composer.TurnBlock, steer, fromComplete bool) {
+func (d *composerConversationDemo) dispatch(block composer.TurnBlock, steer, fromComplete bool, locale string) {
 	defer d.tray.changed.Notify()
 	d.tray.LastAction = "dispatch"
-	locale := ui.Current().Locale()
 	if block.Kind == composer.TurnBlockBarrier {
 		d.tray.startTurn()
 		d.toolbar.startCompaction(locale)
@@ -374,9 +372,9 @@ func (d *composerConversationDemo) readCfg() composerConvCfg {
 	}
 }
 
-func (d *composerConversationDemo) options(locale string, compact bool, cfg composerConvCfg, pickFiles func()) composer.Options {
+func (d *composerConversationDemo) options(localeFn func() string, compact bool, cfg composerConvCfg, pickFiles func()) composer.Options {
 	toolbar := &d.toolbar
-	completion := d.preferences.completionOptions(locale, composerConversationCompletionItems(locale), cfg.disableFolderDrillDown)
+	completion := d.preferences.completionOptions(localeFn, composerConversationCompletionItems, cfg.disableFolderDrillDown)
 	completion.OnCommand = func(item composer.CompletionItem, _ string) {
 		if item.ID == "cmd-plan" {
 			toolbar.Composer.PlanMode = !toolbar.Composer.PlanMode
@@ -439,13 +437,13 @@ func (d *composerConversationDemo) options(locale string, compact bool, cfg comp
 			DisableLongPasteCollapse: d.preferences.disableLongPasteCollapse,
 			InlineAnchors:            d.preferences.InlineAnchors.Get,
 		},
-		TopTray: func() { d.tray.renderTopTray(locale, "composer-07", compact) },
+		TopTray: func() { d.tray.renderTopTray("composer-07", compact) },
 		Toolbar: composer.ToolbarOptions{
-			Actions: func() []composer.ToolbarAction { return composerContextActions(locale, pickFiles != nil) }, Execution: toolbar.executionOptions(locale),
+			Actions: func() []composer.ToolbarAction { return composerContextActions(localeFn(), pickFiles != nil) }, Execution: toolbar.executionOptions(localeFn),
 			Context: composer.ContextOptions{
 				State:        toolbar.Context,
-				ReserveLabel: prop.Str(windowCopy(locale, "Reserve")),
-				OnCompact:    d.requestCompaction,
+				ReserveLabel: func() string { return windowCopy(localeFn(), "Reserve") },
+				OnCompact:    func() { d.requestCompaction(localeFn()) },
 			},
 			OnAction: func(id string) {
 				if id == "add-files" && pickFiles != nil {
@@ -462,20 +460,21 @@ func (d *composerConversationDemo) options(locale string, compact bool, cfg comp
 				defer d.tray.changed.Notify()
 
 				d.queuePaused = paused
-				d.setQueueReceipt("queue-pause", ui.Current().Locale())
+				locale := localeFn()
+				d.setQueueReceipt("queue-pause", locale)
 				if paused {
 					return
 				}
 				_, running := d.tray.workingExecution()
 				if !running && d.toolbar.Compaction.Phase != contextmeter.ContextCompactionRunning {
-					d.dispatchNext(false)
+					d.dispatchNext(false, locale)
 				}
 			},
 			OnSteer: func(block composer.TurnBlock) {
 				defer d.tray.changed.Notify()
 
 				d.suppressQueueFeedback = true
-				d.dispatch(block, true, false)
+				d.dispatch(block, true, false, localeFn())
 			},
 			OnChange: func() {
 				defer d.tray.changed.Notify()
@@ -484,11 +483,11 @@ func (d *composerConversationDemo) options(locale string, compact bool, cfg comp
 					d.suppressQueueFeedback = false
 					return
 				}
-				d.setQueueReceipt("queue-change", ui.Current().Locale())
+				d.setQueueReceipt("queue-change", localeFn())
 			},
 			OnReject: func(string) {
 				defer d.tray.changed.Notify()
-				d.setQueueReceipt("reject-merge", ui.Current().Locale())
+				d.setQueueReceipt("reject-merge", localeFn())
 			},
 		},
 		OnEditor: func(el *ui.TextAreaElement) {
@@ -501,7 +500,7 @@ func (d *composerConversationDemo) options(locale string, compact bool, cfg comp
 				}
 			})
 		},
-		OnSubmit: d.submit,
+		OnSubmit: func(ev composer.SubmitEvent) { d.submit(ev, localeFn()) },
 		OnStop: func() {
 			defer d.tray.changed.Notify()
 
@@ -509,12 +508,13 @@ func (d *composerConversationDemo) options(locale string, compact bool, cfg comp
 			if d.hasQueuedWork() {
 				d.queuePaused = true
 			}
-			d.tray.LastAction, d.tray.LastDetail = "stopped", galleryText(ui.Current().Locale(), "composerConversationStopped")
+			d.tray.LastAction, d.tray.LastDetail = "stopped", galleryText(localeFn(), "composerConversationStopped")
 		},
 	}
 }
 
 func (d *composerConversationDemo) bindPlayback(stage ui.Element, compact bool) {
+	c := ui.Current()
 	d.suppressQueueFeedback = false
 	d.preferences.bindDraftShortcuts()
 	d.preferences.bindSendMode(&d.toolbar.Composer, true)
@@ -523,7 +523,7 @@ func (d *composerConversationDemo) bindPlayback(stage ui.Element, compact bool) 
 	d.toolbar.bindCompaction(stage, func() {
 		d.tray.WorkingExecKey = "completed"
 		d.tray.LastAction, d.tray.LastDetail = "compacted", d.toolbar.LastDetail
-		d.dispatchNext(false)
+		d.dispatchNext(false, c.Locale())
 	})
 	if !compact {
 		d.tray.bindTurnClock(stage)
@@ -531,9 +531,8 @@ func (d *composerConversationDemo) bindPlayback(stage ui.Element, compact bool) 
 }
 
 func (d *composerConversationDemo) transcript() ui.Element {
-	locale := ui.Current().Locale()
 	scroll := d.transcriptScroll
-	viewport := ui.ScrollView().Key("conversation-transcript").Style(style.Size(style.Fill)).TrackScroll(scroll).Role(ui.RoleRegion).Label(galleryText(locale, "composerOriginalSizeTopic"))
+	viewport := ui.ScrollView().Key("conversation-transcript").Style(style.Size(style.Fill)).TrackScroll(scroll).Role(ui.RoleRegion).Label(browserLabel("composerOriginalSizeTopic"))
 	// A change of extent on its own does not mean the reader scrolled.
 	// Keep the tail local to the transcript, even inside a scrolling page.
 	type position struct{ y, end float32 }
@@ -571,13 +570,12 @@ func (d *composerConversationDemo) transcript() ui.Element {
 
 func (s *State) renderComposerConversation(d *composerConversationDemo, stage ui.Element, height float32, compact bool) {
 	c := ui.Current()
-	locale := c.Locale()
-	d.seed(locale)
+	ui.Watch(c.Locale, func(locale, _ string) { d.seed(locale) })
 	d.stageWidthKey = s.conversationWidthKey()
 	d.bindPlayback(stage, compact)
 	var pickFiles func()
 	if s.Dropzones.pick != nil {
-		pickFiles = func() { s.pickComposerFiles(&d.toolbar) }
+		pickFiles = func() { s.pickComposerFiles(&d.toolbar, c.Locale()) }
 	}
 	stageHeight := func() float32 {
 		if height == conversationInlineHeight {
@@ -600,7 +598,7 @@ func (s *State) renderComposerConversation(d *composerConversationDemo, stage ui
 		})
 		// Keep the target laid out so it can receive the first press as
 		// soon as scrolling reveals it. The stage owns its hit region.
-		label := i18n.Text("messageNavLatest", nil)
+		label := func() string { return i18n.Text("messageNavLatest", nil) }
 		ui.Row().Key("latest-slot").Style(style.Position(style.Absolute), style.Left(0), style.Right(0),
 			style.Invisible(inverted(d.readingHistory)),
 			style.Bottom(func() float32 { return dock.Size().Get().Height + 8 }),

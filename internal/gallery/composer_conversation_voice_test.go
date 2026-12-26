@@ -497,7 +497,7 @@ func TestComposerConversationEditorSurvivesLiveSettingsAndQueueHandoff(t *testin
 			stage := ui.Column().Style(style.Size(style.Fill))
 			d.bindPlayback(stage, false)
 			stage.Children(func() {
-				d.renderTurnAction("en")
+				d.renderTurnAction()
 				ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
 					d.transcript().Children(func() {
 						ui.Column().Style(style.Width(style.Fill)).Children(func() {

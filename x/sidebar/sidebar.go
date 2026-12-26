@@ -349,17 +349,19 @@ func projectNavigation(nodes []SidebarNode, selectedID string, o Options) *navPr
 }
 
 type navView struct {
-	state        *State
-	o            Options
-	model        ui.Reader[*navProjection]
-	changed      *ui.Signal[uint64]
-	rows         map[string]*navRow
-	disReader    ui.Reader[bool]
-	disabledSync func() bool
-	reduced      ui.Reader[bool]
-	rtl          ui.Reader[bool]
-	tokens       ui.Reader[*theme.Tokens]
-	tree         ui.Element
+	state          *State
+	o              Options
+	model          ui.Reader[*navProjection]
+	changed        *ui.Signal[uint64]
+	expandSeq      *ui.Signal[uint64]
+	expandParentID string
+	rows           map[string]*navRow
+	disReader      ui.Reader[bool]
+	disabledSync   func() bool
+	reduced        ui.Reader[bool]
+	rtl            ui.Reader[bool]
+	tokens         ui.Reader[*theme.Tokens]
+	tree           ui.Element
 }
 
 type navRow struct {
@@ -381,6 +383,7 @@ func mountSidebar(state *State, readNodes func() []SidebarNode, o Options) ui.El
 		state:        state,
 		o:            o,
 		changed:      changed,
+		expandSeq:    ui.NewSignal[uint64](0).OwnedWrite(),
 		rows:         make(map[string]*navRow),
 		disReader:    disReader,
 		disabledSync: disSync,
@@ -437,19 +440,22 @@ func mountSidebar(state *State, readNodes func() []SidebarNode, o Options) ui.El
 			)
 			v.tree.Children(func() {
 				mount.ForStrings(func() []string { return v.model.Get().ids }, func(id string) {
+					lastShape := 0
 					mount.KeyedInt(func() int {
 						it, ok := v.model.Get().items[id]
 						if !ok {
-							return 0
+							return lastShape
 						}
 						n := it.node()
-						if n.Heading {
-							return 1
+						switch {
+						case n.Heading:
+							lastShape = 1
+						case n.Children != nil && !n.Fixed:
+							lastShape = 2
+						default:
+							lastShape = 3
 						}
-						if n.Children != nil && !n.Fixed {
-							return 2
-						}
-						return 3
+						return lastShape
 					}, func(shape int) {
 						if shape == 0 {
 							return
@@ -475,6 +481,12 @@ func paneSlot(build func()) {
 
 func (v *navView) toggle(item navItem, open bool) {
 	setSidebarOpen(item.siblings, item.index, open, v.o.Accordion, v.o.OnToggle)
+	if open {
+		v.expandParentID = item.node().ID
+		bumpRev(v.expandSeq)
+	} else if v.expandParentID == item.node().ID {
+		v.expandParentID = ""
+	}
 	bumpRev(v.changed)
 }
 

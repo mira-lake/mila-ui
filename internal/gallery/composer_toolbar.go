@@ -149,9 +149,9 @@ func (d *composerToolbarDemo) localizeContext(locale string) {
 	}
 }
 
-func (d *composerToolbarDemo) executionOptions(locale string) modelpicker.Options {
-	return d.composerExecutionSettings.options(locale, func(field, label, value string) {
-		d.LastAction, d.LastDetail = field, executionChangeFeedback(locale, label, value)
+func (d *composerToolbarDemo) executionOptions(localeFn func() string) modelpicker.Options {
+	return d.composerExecutionSettings.options(localeFn, func(field, label, value string) {
+		d.LastAction, d.LastDetail = field, executionChangeFeedback(localeFn(), label, value)
 		d.receipt.Notify()
 	})
 }
@@ -353,10 +353,10 @@ func (d *composerToolbarDemo) startCompaction(locale string) {
 
 func (s *State) renderComposerToolbar(d *composerToolbarDemo, compactPreview bool) {
 	c := ui.Current()
-	locale := c.Locale()
-	d.seed(locale)
+	ui.Watch(c.Locale, func(locale, _ string) { d.seed(locale) })
 	onPlanChange := func(on bool) {
 		defer d.receipt.Notify()
+		locale := c.Locale()
 		d.LastAction = "plan"
 		stateWord := composerCopy(locale, "PlanOff")
 		if on {
@@ -391,7 +391,7 @@ func (s *State) renderComposerToolbar(d *composerToolbarDemo, compactPreview boo
 		ui.DynamicOn(d.UsageBorderMode.Get, func(usageMode string) {
 			opts := composer.Options{
 				SendModeVisibility: composer.SendModeHidden,
-				Placeholder:        prop.Str(composerToolbarCopy(locale, "Placeholder")),
+				Placeholder:        liveText(composerToolbarCopy, "Placeholder"),
 				MinLines:           2,
 				MaxLines:           6,
 				UsageBorder: usageBorderOptionsLive(
@@ -405,9 +405,10 @@ func (s *State) renderComposerToolbar(d *composerToolbarDemo, compactPreview boo
 				DraftBox:    composer.DraftBoxOptions{OnSlotChange: func(int) { d.picker = nil }},
 				Completion: composer.CompletionOptions{
 					Items: func() []composer.CompletionItem {
+						locale := c.Locale()
 						return append(composerWorkspaceItems(locale), composerPlanCommand(locale))
 					},
-					Categories: func() []composer.CompletionCategory { return composerCompletionCategories(locale) },
+					Categories: func() []composer.CompletionCategory { return composerCompletionCategories(c.Locale()) },
 					OnCommand: func(item composer.CompletionItem, _ string) {
 						if item.ID == "cmd-plan" {
 							d.Composer.PlanMode = !d.Composer.PlanMode
@@ -417,14 +418,15 @@ func (s *State) renderComposerToolbar(d *composerToolbarDemo, compactPreview boo
 					},
 				},
 				Toolbar: composer.ToolbarOptions{
-					Actions: func() []composer.ToolbarAction { return composerContextActions(locale, s.Dropzones.pick != nil) },
+					Actions: func() []composer.ToolbarAction { return composerContextActions(c.Locale(), s.Dropzones.pick != nil) },
 					OnAction: func(id string) {
 						if id == "add-files" {
-							s.pickComposerFiles(d)
+							s.pickComposerFiles(d, c.Locale())
 						}
 					},
 					OnPinnedChange: func(pinned []string) {
 						defer d.receipt.Notify()
+						locale := c.Locale()
 						joined := strings.Join(pinned, ", ")
 						if joined == "" {
 							joined = composerToolbarCopy(locale, "None")
@@ -434,12 +436,13 @@ func (s *State) renderComposerToolbar(d *composerToolbarDemo, compactPreview boo
 							"pinned": joined,
 						})
 					},
-					Execution: d.executionOptions(locale),
+					Execution: d.executionOptions(c.Locale),
 					Context: composer.ContextOptions{
 						State:        d.Context,
-						ReserveLabel: prop.Str(windowCopy(locale, "Reserve")),
+						ReserveLabel: liveText(windowCopy, "Reserve"),
 						Read: func(r contextmeter.ContextRead) {
 							defer d.receipt.Notify()
+							locale := c.Locale()
 							target := r.Category
 							if target == "" {
 								target = composerToolbarCopy(locale, "ContextFull")
@@ -449,7 +452,7 @@ func (s *State) renderComposerToolbar(d *composerToolbarDemo, compactPreview boo
 								"target": target,
 							})
 						},
-						OnCompact: func() { d.startCompaction(locale) },
+						OnCompact: func() { d.startCompaction(c.Locale()) },
 					},
 				},
 				OnPlanModeChange: onPlanChange,
@@ -459,7 +462,7 @@ func (s *State) renderComposerToolbar(d *composerToolbarDemo, compactPreview boo
 					d.Composer.ClearDraft()
 					d.Files.Clear()
 					d.LastAction = "submitted"
-					d.LastDetail = galleryText(locale, "composerToolbarFeedbackSubmitted", map[string]any{
+					d.LastDetail = galleryText(c.Locale(), "composerToolbarFeedbackSubmitted", map[string]any{
 						"files": fmt.Sprint(len(ev.Attachments)),
 						"text":  ev.Text,
 					})
@@ -490,39 +493,47 @@ func (s *State) composerToolbarSections() documentDetail {
 			},
 			Settings: func() {
 				c := ui.Current()
-				locale := c.Locale()
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.End), style.Gap(16)).Children(func() {
 					ui.Column().Key("toolbar-width").Style(style.Gap(6)).Children(func() {
-						ui.Text(composerCopy(locale, "WidthLabel")).
+						widthLabel := liveText(composerCopy, "WidthLabel")
+						ui.Text(widthLabel).
 							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
-						segmented.Segmented(d.WidthKey, []segmented.SegmentOption{
-							{ID: "regular", Label: composerCopy(locale, "WidthRegular")},
-							{ID: "narrow", Label: composerCopy(locale, "WidthNarrow")},
+						segmented.Segmented(d.WidthKey, func() []segmented.SegmentOption {
+							locale := c.Locale()
+							return []segmented.SegmentOption{
+								{ID: "regular", Label: composerCopy(locale, "WidthRegular")},
+								{ID: "narrow", Label: composerCopy(locale, "WidthNarrow")},
+							}
 						}, segmented.Options{
-							Label: prop.Str(composerCopy(locale, "WidthLabel")),
+							Label: widthLabel,
 							Size:  button.Small,
 						})
 					})
 
 					ui.Column().Key("toolbar-usage-border").Style(style.Gap(6)).Children(func() {
-						ui.Text(composerSettingsCopy(locale, "UsageBorderTitle")).
+						borderLabel := liveText(composerSettingsCopy, "UsageBorderTitle")
+						ui.Text(borderLabel).
 							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
-						segmented.Segmented(d.UsageBorderMode, []segmented.SegmentOption{
-							{ID: "off", Label: composerSettingsCopy(locale, "UsageBorderOff")},
-							{ID: "monochrome", Label: composerSettingsCopy(locale, "UsageBorderMonochrome")},
-							{ID: "semantic", Label: composerSettingsCopy(locale, "UsageBorderSemantic")},
+						segmented.Segmented(d.UsageBorderMode, func() []segmented.SegmentOption {
+							locale := c.Locale()
+							return []segmented.SegmentOption{
+								{ID: "off", Label: composerSettingsCopy(locale, "UsageBorderOff")},
+								{ID: "monochrome", Label: composerSettingsCopy(locale, "UsageBorderMonochrome")},
+								{ID: "semantic", Label: composerSettingsCopy(locale, "UsageBorderSemantic")},
+							}
 						}, segmented.Options{
-							Label: prop.Str(composerSettingsCopy(locale, "UsageBorderTitle")),
+							Label: borderLabel,
 							Size:  button.Small,
 						})
 					})
 
 					ui.Row().Key("toolbar-plan-tint").Style(style.Height(button.Small.Height()), style.Align(style.Center), style.Gap(8)).Children(func() {
-						ui.Text(composerSettingsCopy(locale, "PlanTintTitle")).
+						planTintLabel := liveText(composerSettingsCopy, "PlanTintTitle")
+						ui.Text(planTintLabel).
 							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 
 						toggle.Switch(d.PlanCardTint, toggle.SwitchOptions{
-							Label: prop.Str(composerSettingsCopy(locale, "PlanTintTitle")),
+							Label: planTintLabel,
 						}).Key("toolbar-plan-tint-switch")
 					})
 				})

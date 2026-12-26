@@ -314,12 +314,18 @@ func (d *turnChangesDemo) roundFooterSnapshot(locale string) working.MetricsSnap
 }
 
 func renderTurnChanges(d *turnChangesDemo, compactPreview bool) {
-	renderTurnChangesWithStyle(d, compactPreview, codeblock.CodeStyleAuto)
+	renderTurnChangesWithStyle(d, compactPreview, codeblock.CodeStyleAuto, nil)
 }
 
-func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeStyle codeblock.CodeStyle) {
+func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, staticStyle codeblock.CodeStyle, liveStyle func() codeblock.CodeStyle) {
 	d.ensureInit(compactPreview)
-	locale := ui.Current().Locale()
+	c := ui.Current()
+	readStyle := func() codeblock.CodeStyle {
+		if liveStyle != nil {
+			return liveStyle()
+		}
+		return staticStyle
+	}
 	wrap := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl))
 	if !compactPreview {
 		wrap.Style(style.MaxWidth(760))
@@ -327,14 +333,14 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 	wrap.Children(func() {
 		if !compactPreview {
 			ui.Column().Key("reply").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline)).Children(func() {
-				ui.Text(turnChangesCopy(locale, "ReplyLead")).Style(style.LineHeight(1.6), theme.Style(func(t *theme.Tokens) style.Attr {
+				ui.Text(func() string { return turnChangesCopy(c.Locale(), "ReplyLead") }).Style(style.LineHeight(1.6), theme.Style(func(t *theme.Tokens) style.Attr {
 					return style.Of(style.FontSize(t.Typography.Body), style.TextColor(t.Text.Primary))
 				}))
 				ui.Text(func() string {
 					if d.Scenario.Get() == turnChangesScenarioSpecial {
-						return turnChangesCopy(locale, "ReplyPartial")
+						return turnChangesCopy(c.Locale(), "ReplyPartial")
 					}
-					return turnChangesCopy(locale, "ReplyBody")
+					return turnChangesCopy(c.Locale(), "ReplyBody")
 				}).Style(style.LineHeight(1.6), theme.Style(func(t *theme.Tokens) style.Attr {
 					return style.Of(style.FontSize(t.Typography.Body), style.TextColor(t.Text.Secondary))
 				}))
@@ -365,13 +371,22 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 		})
 		files := func() []turnchanges.FileChange { filesVer.Get(); return curFiles }
 		opts := turnchanges.Options{
-			Style: codeStyle, PreviewHeight: 200,
-			Revision: func() uint64 { return uint64(d.Scenario.Get()) },
+			PreviewHeight: 200,
+			Revision:      func() uint64 { return uint64(d.Scenario.Get()) },
 		}
 		if compactPreview {
-			galleryReduced(true, func() {
-				turnchanges.Card(&d.Card, files, opts)
-			}, style.Width(style.Fill), style.MinWidth(0))
+			mountCompact := func(st codeblock.CodeStyle) {
+				o := opts
+				o.Style = st
+				galleryReduced(true, func() {
+					turnchanges.Card(&d.Card, files, o)
+				}, style.Width(style.Fill), style.MinWidth(0))
+			}
+			if liveStyle != nil {
+				ui.DynamicOn(liveStyle, mountCompact)
+			} else {
+				mountCompact(staticStyle)
+			}
 			return
 		}
 		drawer := &turnChangesDrawerState{
@@ -399,7 +414,7 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 			for _, sample := range peekSamples() {
 				if sample.id == file.ID && sample.path == file.Path {
 					drawer.show(sample, mode, false)
-					d.Feedback.Set(galleryText(locale, key, map[string]any{"path": file.Path}))
+					d.Feedback.Set(galleryText(c.Locale(), key, map[string]any{"path": file.Path}))
 					return
 				}
 			}
@@ -412,40 +427,49 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 				return
 			}
 			drawer.show(items[0], "diff", true)
-			d.Feedback.Set(galleryText(locale, "turnChangesFeedbackAll", map[string]any{"count": len(items)}))
+			d.Feedback.Set(galleryText(c.Locale(), "turnChangesFeedbackAll", map[string]any{"count": len(items)}))
 		}
 		// These options determine the card's icon, limit, and marker columns at construction.
 		type columns struct {
 			iconsHidden, badgesHidden, foldLimit bool
 			tint                                 theme.Tint
+			style                                codeblock.CodeStyle
 		}
 		mount.KeyedAny(func() any {
-			c := columns{iconsHidden: d.HideFileIcons.Get(), badgesHidden: d.HideKindBadges.Get(), foldLimit: d.FoldLimit.Get()}
-			if !c.badgesHidden {
-				c.tint = d.TintEdit.PreviewTint(d.BadgeTint.Get())
+			col := columns{iconsHidden: d.HideFileIcons.Get(), badgesHidden: d.HideKindBadges.Get(), foldLimit: d.FoldLimit.Get(), style: readStyle()}
+			if !col.badgesHidden {
+				col.tint = d.TintEdit.PreviewTint(d.BadgeTint.Get())
 			}
-			return c
+			return col
 		}, func(raw any) {
-			c, _ := raw.(columns)
+			col, _ := raw.(columns)
 			o := opts
-			o.HideFileIcons, o.HideKindBadges, o.BadgeTint = c.iconsHidden, c.badgesHidden, c.tint
-			if c.foldLimit {
+			o.HideFileIcons, o.HideKindBadges, o.BadgeTint, o.Style = col.iconsHidden, col.badgesHidden, col.tint, col.style
+			if col.foldLimit {
 				o.VisibleLimit = 5
 			}
 			turnchanges.Card(&d.Card, files, o)
 		})
-		snap := d.roundFooterSnapshot(locale)
+		var curSnap working.MetricsSnapshot
+		snapVer := memoVersion(func() bool {
+			curSnap = d.roundFooterSnapshot(c.Locale())
+			return true
+		})
 		working.RoundMetrics(
-			func() working.MetricsSnapshot { return snap },
-			func() working.MetricsRef { return snap.Ref },
+			func() working.MetricsSnapshot { snapVer.Get(); return curSnap },
+			func() working.MetricsRef { snapVer.Get(); return curSnap.Ref },
 			working.MetricsOptions{
 				Actions: func() {
-					button.CopyButton(roundMetricsCopy(locale, "ActionCopy"), turnChangesCopy(locale, "ReplyLead"), button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet}, ExpandLabel: true})
+					button.CopyButton(
+						func() string { return roundMetricsCopy(c.Locale(), "ActionCopy") },
+						func() string { return turnChangesCopy(c.Locale(), "ReplyLead") },
+						button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet}, ExpandLabel: true},
+					)
 				},
 			},
 		)
 		ui.Text(d.Feedback).Style(chatCaption()).Role(ui.RoleStatus).Hidden(textEquals(d.Feedback, ""))
-		drawer.render(locale, getSamples, peekSamples, codeStyle)
+		drawer.render(getSamples, peekSamples, staticStyle, liveStyle)
 	})
 }
 
@@ -456,15 +480,16 @@ func turnChangesSampleBase(path string) string {
 	return path
 }
 
-func (d *turnChangesDrawerState) render(locale string, getSamples, peekSamples func() []turnChangesSampleFile, codeStyle codeblock.CodeStyle) {
+func (d *turnChangesDrawerState) render(getSamples, peekSamples func() []turnChangesSampleFile, staticStyle codeblock.CodeStyle, liveStyle func() codeblock.CodeStyle) {
+	c := ui.Current()
 	description := func() string {
 		if d.allMode.Get() {
-			return turnChangesCopy(locale, "DrawerAll")
+			return turnChangesCopy(c.Locale(), "DrawerAll")
 		}
 		if d.mode.Get() == "source" {
-			return turnChangesCopy(locale, "DrawerSource")
+			return turnChangesCopy(c.Locale(), "DrawerSource")
 		}
-		return turnChangesCopy(locale, "DrawerDiff")
+		return turnChangesCopy(c.Locale(), "DrawerDiff")
 	}
 	title := func() string {
 		if f := d.selected.Get(); f != nil {
@@ -493,9 +518,12 @@ func (d *turnChangesDrawerState) render(locale string, getSamples, peekSamples f
 		hasText := func() bool { file := d.selected.Get(); return file != nil && file.diff != nil }
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 			ui.Show(hasText, func() {
-				segmented.Segmented(d.mode, []segmented.SegmentOption{
-					{ID: "diff", Label: turnChangesCopy(locale, "DrawerDiff")},
-					{ID: "source", Label: turnChangesCopy(locale, "DrawerSource")},
+				segmented.Segmented(d.mode, func() []segmented.SegmentOption {
+					locale := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "diff", Label: turnChangesCopy(locale, "DrawerDiff")},
+						{ID: "source", Label: turnChangesCopy(locale, "DrawerSource")},
+					}
 				}, segmented.Options{Size: button.Small, Label: description})
 			}, func() { ui.Text(description).Style(chatCaption(), style.FontWeight(500)) })
 			ui.Spacer()
@@ -506,20 +534,34 @@ func (d *turnChangesDrawerState) render(locale string, getSamples, peekSamples f
 				return diffviewer.DiffCounts{}
 			}, diffviewer.DiffStatsOptions{})
 		})
-		ui.Text(turnChangesCopy(locale, "DrawerHint")).Style(chatCaption(), style.LineHeight(1.5))
+		ui.Text(func() string { return turnChangesCopy(c.Locale(), "DrawerHint") }).Style(chatCaption(), style.LineHeight(1.5))
 		ui.DynamicOn(d.selected.Get, func(file *turnDrawerFile) {
 			if file == nil {
 				return
 			}
 			if file.diff == nil {
-				ui.Text(turnChangesCopy(locale, "PreviewFallback")).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
+				ui.Text(func() string { return turnChangesCopy(c.Locale(), "PreviewFallback") }).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 				return
 			}
 			ui.DynamicOn(d.mode.Get, func(mode string) {
 				if mode == "diff" {
-					diffviewer.DiffViewer(file.diff, diffviewer.Options{Title: prop.Str(file.path), OldTitle: prop.Str("before"), NewTitle: prop.Str("after"), Height: 440, Style: codeStyle, Controls: true, CopyNew: true})
+					mountDiff := func(st codeblock.CodeStyle) {
+						diffviewer.DiffViewer(file.diff, diffviewer.Options{Title: prop.Str(file.path), OldTitle: prop.Str("before"), NewTitle: prop.Str("after"), Height: 440, Style: st, Controls: true, CopyNew: true})
+					}
+					if liveStyle != nil {
+						ui.DynamicOn(liveStyle, mountDiff)
+					} else {
+						mountDiff(staticStyle)
+					}
 				} else {
-					codeblock.CodeBlock(&file.code, file.source, codeblock.Options{Title: prop.Str(file.path), Language: prop.Str(file.language), Style: codeStyle, Controls: true, Copy: true, MaxHeight: 440})
+					initialStyle := staticStyle
+					if liveStyle != nil {
+						initialStyle = ui.Untrack(liveStyle)
+						ui.Watch(liveStyle, func(next, _ codeblock.CodeStyle) {
+							file.code.SetStyle(next)
+						})
+					}
+					codeblock.CodeBlock(&file.code, file.source, codeblock.Options{Title: prop.Str(file.path), Language: prop.Str(file.language), Style: initialStyle, Controls: true, Copy: true, MaxHeight: 440})
 				}
 			})
 		})
@@ -527,18 +569,21 @@ func (d *turnChangesDrawerState) render(locale string, getSamples, peekSamples f
 }
 
 func (d *turnChangesDemo) settings() {
-	locale := ui.Current().Locale()
+	c := ui.Current()
+	label := func(key string) func() string { return func() string { return turnChangesCopy(c.Locale(), key) } }
 	group := func(key string, body func()) {
-		workingSettingGroup(turnChangesCopy(locale, key), func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
+			ui.Text(label(key)).Style(paintutil.CaptionSize(theme.TokensOf()), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(body)
 		})
 	}
 	choice := func(key string, selected func() bool, choose func()) {
-		workingChoice(turnChangesCopy(locale, key), selected, choose)
+		button.Button(label(key), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small, Selected: selected}}).OnClick(choose)
 	}
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
 		group("ScenarioSettings", func() {
 			for id, key := range []string{"ScenarioCompact", "ScenarioLarge", "ScenarioSpecial"} {
+				id, key := id, key
 				choice(key, func() bool { return d.Scenario.Get() == id }, func() {
 					d.Scenario.Set(id)
 				})
@@ -551,7 +596,7 @@ func (d *turnChangesDemo) settings() {
 			choice("BadgeHide", d.HideKindBadges.Get, setFlag(d.HideKindBadges, true))
 		})
 		settings.Section(settings.SectionOptions{
-			Title: prop.Str(turnChangesCopy(locale, "BadgeSettings")),
+			Title: label("BadgeSettings"),
 			ModifiedCount: func() int {
 				if d.BadgeTint.Get().IsSet() {
 					return 1
@@ -561,8 +606,8 @@ func (d *turnChangesDemo) settings() {
 			OnReset: func() { d.BadgeTint.Set(theme.Tint{}) },
 		}, func(sc *settings.Scope) {
 			sc.TintRow(&d.TintEdit, d.BadgeTint, settings.TintRowOptions{
-				Title:       prop.Str(turnChangesCopy(locale, "BadgeTintLabel")),
-				Description: prop.Str(turnChangesCopy(locale, "BadgeTintDesc")),
+				Title:       label("BadgeTintLabel"),
+				Description: label("BadgeTintDesc"),
 			}).Disabled(d.HideKindBadges.Get)
 		})
 		group("LimitSettings", func() {
@@ -587,7 +632,7 @@ func (s *State) turnChangesSections() documentDetail {
 			ID:    "usage",
 			Title: turnChangesCopy(s.locale, "Title"),
 			Preview: func(_ float32) {
-				renderTurnChangesWithStyle(d, false, s.codeStyle)
+				renderTurnChangesWithStyle(d, false, s.effectiveCodeStyle(), s.liveCodeStyleReader())
 			},
 			Settings: func() {
 				d.settings()

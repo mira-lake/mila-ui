@@ -452,7 +452,7 @@ func composerToolbarExecutionPermissions(locale string) []modelpicker.Permission
 
 // renderDemoCustomLevelSlot demonstrates replacing the default neutral
 // modelpicker.BasicSlider with a custom stepped energy-block control via RenderLevel.
-func renderDemoCustomLevelSlot(locale string) modelpicker.LevelRenderer {
+func renderDemoCustomLevelSlot() modelpicker.LevelRenderer {
 	return func(read ui.Reader[*modelpicker.LevelContext]) {
 		ui.DynamicOn(func() string { return read.Get().Model.ID }, func(model string) {
 			ctx := read.Peek()
@@ -460,7 +460,7 @@ func renderDemoCustomLevelSlot(locale string) modelpicker.LevelRenderer {
 				ui.Row().Style(style.Width(style.Fill), style.Height(modelpicker.BarTotalHeight), style.Padding(0, 12), style.Gap(8), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Card) }), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.45))).
 					Children(func() {
 						ui.Icon(icons.Sparkles()).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted), style.NoShrink(true)).AccessHidden(true)
-						ui.Text(composerToolbarCopy(locale, "EffortHidden")).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+						ui.Text(liveText(composerToolbarCopy, "EffortHidden")).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 					})
 				return
 			}
@@ -606,7 +606,7 @@ func executionChangeFeedback(locale, label, value string) string {
 	return galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{"field": label, "value": value})
 }
 
-func (d *composerExecutionSettings) options(locale string, onChange func(string, string, string)) modelpicker.Options {
+func (d *composerExecutionSettings) options(localeFn func() string, onChange func(string, string, string)) modelpicker.Options {
 	model := func(id string) modelpicker.Model {
 		for _, m := range composerBaseExecutionModels() {
 			if m.ID == id {
@@ -627,21 +627,21 @@ func (d *composerExecutionSettings) options(locale string, onChange func(string,
 		}
 	}
 	return modelpicker.Options{
-		Providers:  func() []modelpicker.Provider { return composerToolbarExecutionProviders(locale) },
+		Providers:  func() []modelpicker.Provider { return composerToolbarExecutionProviders(localeFn()) },
 		ProviderID: func() string { d.selection.Get(); return d.Provider },
 		OnProviderChange: func(id string) {
 			d.Provider = id
-			changed("provider", composerToolbarCopy(locale, "FieldProvider"), id)
+			changed("provider", composerToolbarCopy(localeFn(), "FieldProvider"), id)
 		},
 		Models: func() []modelpicker.Model {
 			d.selection.Get()
-			return composerToolbarExecutionModels(locale, d.Favorites)
+			return composerToolbarExecutionModels(localeFn(), d.Favorites)
 		},
 		ModelID: func() string { d.selection.Get(); return d.Model },
 		OnModelChange: func(id string) {
 			d.Model = id
 			d.selectModel(model(id))
-			changed("model", composerToolbarCopy(locale, "FieldModel"), id)
+			changed("model", composerToolbarCopy(localeFn(), "FieldModel"), id)
 		},
 		OnToggleFavorite: func(modelID string) {
 			d.Favorites[modelID] = !d.Favorites[modelID]
@@ -650,12 +650,12 @@ func (d *composerExecutionSettings) options(locale string, onChange func(string,
 		Effort: func() string { d.effortChange.Get(); return d.Effort },
 		OnEffortChange: func(id string) {
 			d.Effort = id
-			changed("effort", composerToolbarCopy(locale, "FieldEffort"), id)
+			changed("effort", composerToolbarCopy(localeFn(), "FieldEffort"), id)
 		},
 		Speed: func() string { d.selection.Get(); return d.Speed },
 		OnSpeedChange: func(id string) {
 			if d.selectSpeed(model(d.Model), id) {
-				changed("speed", modelSelectorCopy(locale, "FieldSpeed"), id)
+				changed("speed", modelSelectorCopy(localeFn(), "FieldSpeed"), id)
 			}
 		},
 		Fast: func() bool { d.selection.Get(); return d.Fast },
@@ -665,17 +665,18 @@ func (d *composerExecutionSettings) options(locale string, onChange func(string,
 				return
 			}
 			d.Fast = on
+			locale := localeFn()
 			value := composerToolbarCopy(locale, "FastOff")
 			if on {
 				value = composerToolbarCopy(locale, "FastOn")
 			}
 			changed("fast", composerToolbarCopy(locale, "FieldFast"), value)
 		},
-		Permissions:  func() []modelpicker.Permission { return composerToolbarExecutionPermissions(locale) },
+		Permissions:  func() []modelpicker.Permission { return composerToolbarExecutionPermissions(localeFn()) },
 		PermissionID: func() string { d.selection.Get(); return d.Permission },
 		OnPermissionChange: func(id string) {
 			d.Permission = id
-			changed("permission", composerToolbarCopy(locale, "FieldPermission"), id)
+			changed("permission", composerToolbarCopy(localeFn(), "FieldPermission"), id)
 		},
 	}
 }

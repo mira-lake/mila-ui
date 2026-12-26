@@ -8,9 +8,11 @@ import (
 )
 
 type mountedRowSlot struct {
-	key   string
-	el    ui.Element
-	arrow ui.Element
+	key          string
+	el           ui.Element
+	arrow        ui.Element
+	depth        int
+	staticIndent bool
 }
 
 func (slot *mountedRowSlot) place(st *State) {
@@ -28,19 +30,35 @@ func (slot *mountedRowSlot) place(st *State) {
 
 // Only the indent and disclosure depend on the row's shape. Keep the
 // checkbox and host controls mounted when a row moves or gains children.
-func (slot *mountedRowSlot) mountPrefix(st *State, retain bool, disclosure func(depth int) ui.Element) {
+func (slot *mountedRowSlot) mountPrefix(st *State, retain bool, readMaxDepth, peekMaxDepth func() int, disclosure func(depth int) ui.Element) {
 	rowID := treetablecore.KeyRowID(slot.key)
-	render := func(depth int) {
+	render := func(depth, visDepth int, reactiveIndent bool) {
+		slot.depth = depth
+		slot.staticIndent = !retain && !reactiveIndent
 		slot.el.Level(depth + 1)
-		if depth > 0 {
-			ui.Box().Style(s.Width(float32(depth)*treeIndentDIP), s.Height(s.Fill), s.NoShrink(true)).AccessHidden(true)
+		if reactiveIndent && depth > 0 {
+			ui.Box().Style(
+				s.Width(func() float32 {
+					return float32(clampTreeDepth(depth, readMaxDepth())) * treeIndentDIP
+				}),
+				s.Height(s.Fill),
+				s.NoShrink(true),
+			).AccessHidden(true)
+		} else if visDepth > 0 {
+			ui.Box().Style(
+				s.Width(float32(visDepth)*treeIndentDIP),
+				s.Height(s.Fill),
+				s.NoShrink(true),
+			).AccessHidden(true)
 		}
 		slot.arrow = disclosure(depth)
 		slot.place(st)
 	}
 	if !retain {
 		if n := st.tree.Node(rowID); n != nil {
-			render(n.Depth)
+			maxD := peekMaxDepth()
+			visDepth := clampTreeDepth(n.Depth, maxD)
+			render(n.Depth, visDepth, maxD >= 0 && n.Depth > maxD)
 		}
 		return
 	}
@@ -50,7 +68,8 @@ func (slot *mountedRowSlot) mountPrefix(st *State, retain bool, disclosure func(
 		if n == nil {
 			return 1
 		}
-		bits := uint64(n.Depth) << 3
+		visDepth := clampTreeDepth(n.Depth, readMaxDepth())
+		bits := (uint64(n.Depth) << 24) | (uint64(visDepth) << 3)
 		if st.tree.Branch(rowID) {
 			bits |= 2
 		}
@@ -62,6 +81,8 @@ func (slot *mountedRowSlot) mountPrefix(st *State, retain bool, disclosure func(
 		if bits&1 != 0 {
 			return
 		}
-		render(int(bits >> 3))
+		depth := int(bits >> 24)
+		visDepth := int((bits >> 3) & ((1 << 21) - 1))
+		render(depth, visDepth, false)
 	})
 }

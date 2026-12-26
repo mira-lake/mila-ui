@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/pagetransition"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -68,7 +67,7 @@ func pageTransitionDirection(value string) pagetransition.Direction {
 	}
 }
 
-func pageTransitionLabel(label string, control func()) {
+func pageTransitionLabel[S ui.StringValue](label S, control func()) {
 	ui.Column().Style(style.Gap(5), style.MinWidth(0)).Children(func() {
 		ui.Text(label).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 			return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(style.Palette.TextMuted))
@@ -101,28 +100,30 @@ func pageTransitionPageOptions(locale string) []segmented.SegmentOption {
 }
 
 func pageTransitionSettings(d *pageTransitionDemo) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	reduced := motion.Reduced()
 	directionDisabled := func() bool { return d.Effect.Get() != "slide" || d.Reduced.Get() || reduced.Get() }
 	ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.End)).Children(func() {
-		pageTransitionLabel(pageTransitionCopy(locale, "Effect"), func() {
-			segmented.Segmented(d.Effect, pageTransitionEffectOptions(locale), segmented.Options{
-				Label: prop.Str(pageTransitionCopy(locale, "Effect")), Size: button.Small,
+		pageTransitionLabel(liveText(pageTransitionCopy, "Effect"), func() {
+			segmented.Segmented(d.Effect, func() []segmented.SegmentOption { return pageTransitionEffectOptions(c.Locale()) }, segmented.Options{
+				Label: liveText(pageTransitionCopy, "Effect"), Size: button.Small,
 			})
 		})
-		pageTransitionLabel(pageTransitionCopy(locale, "Direction"), func() {
-			segmented.Segmented(d.Direction, func() []segmented.SegmentOption { return pageTransitionDirectionOptions(locale, directionDisabled()) }, segmented.Options{
-				Label: prop.Str(pageTransitionCopy(locale, "Direction")), Size: button.Small,
+		pageTransitionLabel(liveText(pageTransitionCopy, "Direction"), func() {
+			segmented.Segmented(d.Direction, func() []segmented.SegmentOption {
+				return pageTransitionDirectionOptions(c.Locale(), directionDisabled())
+			}, segmented.Options{
+				Label: liveText(pageTransitionCopy, "Direction"), Size: button.Small,
 			}).Disabled(directionDisabled)
 		})
-		checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(pageTransitionCopy(locale, "ReduceMotion"))})
+		checkbox.Checkbox(d.Reduced, checkbox.Options{Label: liveText(pageTransitionCopy, "ReduceMotion")})
 	})
 }
 
 func pageTransitionNavigation(d *pageTransitionDemo) {
-	locale := ui.Current().Locale()
-	segmented.Segmented(d.Page, pageTransitionPageOptions(locale), segmented.Options{
-		Label: prop.Str(pageTransitionCopy(locale, "Page")), Size: button.Small,
+	c := ui.Current()
+	segmented.Segmented(d.Page, func() []segmented.SegmentOption { return pageTransitionPageOptions(c.Locale()) }, segmented.Options{
+		Label: liveText(pageTransitionCopy, "Page"), Size: button.Small,
 	})
 }
 
@@ -151,7 +152,7 @@ func pageTransitionAvatar(name string, tone style.Color) {
 	})
 }
 
-func pageTransitionRow(key, name, when, body string, tone style.Color) {
+func pageTransitionRow(key, name string, when, body func() string, tone style.Color) {
 	ui.Row().Key(key).Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Start)).Children(func() {
 		pageTransitionAvatar(name, tone)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
@@ -164,7 +165,7 @@ func pageTransitionRow(key, name, when, body string, tone style.Color) {
 	})
 }
 
-func pageTransitionFile(key, name, description string, added, deleted int) {
+func pageTransitionFile(key, name string, description func() string, added, deleted int) {
 	ui.Row().Key(key).Style(style.Width(style.Fill), style.Gap(9), style.Align(style.Center)).Children(func() {
 		ui.Icon(icons.FileCode()).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
@@ -177,8 +178,6 @@ func pageTransitionFile(key, name, description string, added, deleted int) {
 }
 
 func pageTransitionPage(page string, compact bool) {
-	locale := ui.Current().Locale()
-
 	changes := page == "changes"
 	title, summary, metadata := "ConversationTitle", "ConversationBody", "ConversationMeta"
 	if changes {
@@ -203,7 +202,7 @@ func pageTransitionPage(page string, compact bool) {
 			ui.Box().Style(style.Width(3), style.Height(barHeight), style.Radius(2), style.Background(style.Palette.Accent))
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-					ui.Text(pageTransitionCopy(locale, title)).Style(style.FontSize(titleSize), style.FontWeight(600), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+					ui.Text(liveText(pageTransitionCopy, title)).Style(style.FontSize(titleSize), style.FontWeight(600), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 					if changes {
 						pageTransitionPill(style.Palette.Text.Alpha(.05), func() {
 							ui.Text("+192").Style(style.FontSize(11), style.FontWeight(500), style.TextColor(style.Palette.Success))
@@ -211,11 +210,11 @@ func pageTransitionPage(page string, compact bool) {
 						})
 					} else {
 						pageTransitionPill(style.Palette.Accent.Alpha(.12), func() {
-							ui.Text(pageTransitionCopy(locale, "Draft")).Style(style.FontSize(11), style.FontWeight(500), style.TextColor(style.Palette.Accent))
+							ui.Text(liveText(pageTransitionCopy, "Draft")).Style(style.FontSize(11), style.FontWeight(500), style.TextColor(style.Palette.Accent))
 						})
 					}
 				})
-				ui.Text(pageTransitionCopy(locale, subtitle)).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+				ui.Text(liveText(pageTransitionCopy, subtitle)).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			})
 		})
 		if compact {
@@ -224,25 +223,25 @@ func pageTransitionPage(page string, compact bool) {
 		}
 		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border))
 		if changes {
-			pageTransitionFile("file1", "ui/pagetransition/page.go", pageTransitionCopy(locale, "File1Body"), 38, 4)
-			pageTransitionFile("file2", "ui/pagetransition/motion.go", pageTransitionCopy(locale, "File2Body"), 62, 0)
-			pageTransitionFile("file3", "tests/pagetransition/page_test.go", pageTransitionCopy(locale, "File3Body"), 92, 8)
+			pageTransitionFile("file1", "ui/pagetransition/page.go", liveText(pageTransitionCopy, "File1Body"), 38, 4)
+			pageTransitionFile("file2", "ui/pagetransition/motion.go", liveText(pageTransitionCopy, "File2Body"), 62, 0)
+			pageTransitionFile("file3", "tests/pagetransition/page_test.go", liveText(pageTransitionCopy, "File3Body"), 92, 8)
 			ui.Box().Style(style.Grow(1))
 			ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
 				ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(style.Palette.Success))
-				ui.Text(pageTransitionCopy(locale, "Prepared")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+				ui.Text(liveText(pageTransitionCopy, "Prepared")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			})
 			return
 		}
-		pageTransitionRow("row1", "Nora", pageTransitionCopy(locale, "TwoMin"), pageTransitionCopy(locale, "Message1"), style.Palette.Accent)
-		pageTransitionRow("row2", "Rowan", pageTransitionCopy(locale, "OneMin"), pageTransitionCopy(locale, "Message2"), style.Palette.Warning)
-		pageTransitionRow("row3", "Nora", pageTransitionCopy(locale, "JustNow"), pageTransitionCopy(locale, "Message3"), style.Palette.Accent)
+		pageTransitionRow("row1", "Nora", liveText(pageTransitionCopy, "TwoMin"), liveText(pageTransitionCopy, "Message1"), style.Palette.Accent)
+		pageTransitionRow("row2", "Rowan", liveText(pageTransitionCopy, "OneMin"), liveText(pageTransitionCopy, "Message2"), style.Palette.Warning)
+		pageTransitionRow("row3", "Nora", liveText(pageTransitionCopy, "JustNow"), liveText(pageTransitionCopy, "Message3"), style.Palette.Accent)
 		ui.Box().Style(style.Grow(1))
 
 		question := ui.Column().Style(style.Width(style.Fill), style.Padding(8, 10), style.Gap(2), style.Radius(8), style.BorderWidth(1), style.BorderColor(style.Palette.Accent.Alpha(.16)))
 		pageTransitionSurface(question, style.Palette.Accent.Alpha(.06)).Children(func() {
-			ui.Text(pageTransitionCopy(locale, "OpenQuestion")).Style(style.FontSize(10), style.FontWeight(600), style.TextColor(style.Palette.Accent))
-			ui.Text(pageTransitionCopy(locale, "OpenQuestionBody")).Style(style.FontSize(12), style.TextColor(style.Palette.Text))
+			ui.Text(liveText(pageTransitionCopy, "OpenQuestion")).Style(style.FontSize(10), style.FontWeight(600), style.TextColor(style.Palette.Accent))
+			ui.Text(liveText(pageTransitionCopy, "OpenQuestionBody")).Style(style.FontSize(12), style.TextColor(style.Palette.Text))
 		})
 	})
 }

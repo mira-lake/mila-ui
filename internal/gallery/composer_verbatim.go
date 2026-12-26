@@ -27,6 +27,7 @@ type verbatimSentMessage struct {
 
 type composerVerbatimDemo struct {
 	initialized bool
+	locale      string
 	Composer    composer.State
 	sent        *ui.Signal[*[]verbatimSentMessage]
 	nextID      int
@@ -60,15 +61,26 @@ func initialVerbatimDraftRefs(text string) []composer.Reference {
 }
 
 func (d *composerVerbatimDemo) init(locale string) {
-	if d.initialized {
+	if !d.initialized {
+		d.initialized = true
+		d.locale = locale
+		initial := galleryText(locale, "composerVerbatimInitialDraft")
+		d.Composer.ReplaceDraftWithReferences(initial, initialVerbatimDraftRefs(initial))
+		d.draftText = ui.NewSignal(initial).OwnedWrite()
+		empty := []verbatimSentMessage(nil)
+		d.sent = ui.NewSignal(&empty)
 		return
 	}
-	d.initialized = true
-	initial := galleryText(locale, "composerVerbatimInitialDraft")
-	d.Composer.ReplaceDraftWithReferences(initial, initialVerbatimDraftRefs(initial))
-	d.draftText = ui.NewSignal(initial)
-	empty := []verbatimSentMessage(nil)
-	d.sent = ui.NewSignal(&empty)
+	if locale == "" || d.locale == locale {
+		return
+	}
+	prev := galleryText(d.locale, "composerVerbatimInitialDraft")
+	if d.draftText.Peek() == prev {
+		next := galleryText(locale, "composerVerbatimInitialDraft")
+		d.Composer.ReplaceDraftWithReferences(next, initialVerbatimDraftRefs(next))
+		d.draftText.Set(next)
+	}
+	d.locale = locale
 }
 
 func (d *composerVerbatimDemo) close() {
@@ -124,13 +136,12 @@ func verbatimTagsForMessage(text string, spans []composer.VerbatimSpan, detail s
 
 func renderComposerVerbatim(d *composerVerbatimDemo, preview bool) {
 	c := ui.Current()
-	locale := c.Locale()
-	d.init(locale)
+	ui.Watch(c.Locale, func(locale, _ string) { d.init(locale) })
 	tokens := theme.TokensOf()
 
 	if preview {
 		composer.Composer(&d.Composer, composer.Options{
-			Placeholder:   prop.Str(galleryText(locale, "composerVerbatimPlaceholder")),
+			Placeholder:   liveGallery("composerVerbatimPlaceholder"),
 			VerbatimWrap:  prop.True,
 			DisableExpand: true,
 			MinLines:      2,
@@ -138,15 +149,13 @@ func renderComposerVerbatim(d *composerVerbatimDemo, preview bool) {
 			Toolbar: composer.ToolbarOptions{
 				Actions: func() []composer.ToolbarAction {
 					return []composer.ToolbarAction{
-						composer.KeepVerbatimAction(galleryText(locale, "composerVerbatimGroup")),
+						composer.KeepVerbatimAction(galleryText(c.Locale(), "composerVerbatimGroup")),
 					}
 				},
 			},
 		}).Key("composer-verbatim-preview")
 		return
 	}
-
-	tagDetail := galleryText(locale, "translationDemoVerbatimDetail")
 
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(760), style.Gap(theme.SpaceGroup)).Children(func() {
 		// Sent messages echoed with stripped brackets and purple verbatim chips.
@@ -163,19 +172,20 @@ func renderComposerVerbatim(d *composerVerbatimDemo, preview bool) {
 						Text:      msgText,
 						Alignment: speechbubble.End,
 						Metadata: func() string {
+							locale := c.Locale()
 							if m.showSentEN.Get() {
 								return galleryText(locale, "translationDemoUserMetaEN")
 							}
 							return galleryText(locale, "translationDemoUserMetaNative")
 						},
 						InlineTagsReader: func() []speechbubble.InlineTag {
-							return verbatimTagsForMessage(msgText(), m.spans, tagDetail)
+							return verbatimTagsForMessage(msgText(), m.spans, galleryText(c.Locale(), "translationDemoVerbatimDetail"))
 						},
 						Actions: func() {
 							speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
 								ShowingOriginal:     m.showSentEN.Get,
-								ShowOriginalLabel:   prop.Str(galleryText(locale, "translationDemoViewSentEN")),
-								ShowTranslatedLabel: prop.Str(galleryText(locale, "translationDemoViewUserNative")),
+								ShowOriginalLabel:   liveGallery("translationDemoViewSentEN"),
+								ShowTranslatedLabel: liveGallery("translationDemoViewUserNative"),
 								OnToggle:            func() { m.showSentEN.Set(!m.showSentEN.Peek()) },
 							}).Key(fmt.Sprintf("verbatim-sent-toggle-%d", m.id))
 						},
@@ -202,14 +212,14 @@ func renderComposerVerbatim(d *composerVerbatimDemo, preview bool) {
 				)
 			}),
 		).Children(func() {
-			ui.Text(galleryText(locale, "composerVerbatimLiveLabel")).Style(style.NoShrink(true), style.Dynamic(func() style.Attr {
+			ui.Text(liveGallery("composerVerbatimLiveLabel")).Style(style.NoShrink(true), style.Dynamic(func() style.Attr {
 				tok := tokens.Get()
 				return style.Of(style.FontSize(tok.Typography.Caption), style.FontWeight(style.Medium), style.TextColor(tok.Text.Secondary))
 			}))
 			ui.DynamicOn(d.draftText.Get, func(raw string) {
 				_, spans := composer.ExtractVerbatimSpans(raw)
 				if len(spans) == 0 {
-					ui.Text(galleryText(locale, "composerVerbatimLiveEmpty")).Style(style.Dynamic(func() style.Attr {
+					ui.Text(liveGallery("composerVerbatimLiveEmpty")).Style(style.Dynamic(func() style.Attr {
 						tok := tokens.Get()
 						return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted))
 					}))
@@ -228,7 +238,7 @@ func renderComposerVerbatim(d *composerVerbatimDemo, preview bool) {
 
 		// Interactive composer with [[...]] auto-pairing and "+" menu "Keep verbatim".
 		composer.Composer(&d.Composer, composer.Options{
-			Placeholder:    prop.Str(galleryText(locale, "composerVerbatimPlaceholder")),
+			Placeholder:    liveGallery("composerVerbatimPlaceholder"),
 			SubmitShortcut: composer.SubmitEnter,
 			VerbatimWrap:   prop.True,
 			Completion: composer.CompletionOptions{
@@ -269,6 +279,7 @@ func renderComposerVerbatim(d *composerVerbatimDemo, preview bool) {
 			},
 			Toolbar: composer.ToolbarOptions{
 				Actions: func() []composer.ToolbarAction {
+					locale := c.Locale()
 					ctxGroup := galleryText(locale, "composerVerbatimCtxGroup")
 					transGroup := galleryText(locale, "composerVerbatimGroup")
 					return []composer.ToolbarAction{

@@ -68,14 +68,14 @@ func (r capacityRetry) render(session string, cause inventoryMaterial, replay fu
 		renderEventMessage(cause, cause.eventMessage)
 	}
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(26), s.Wrap(true), s.Align(s.Center), s.Gap(6), s.Padding(0, 4)).Children(func() {
-		ui.Text(r.schedule(c.Locale())).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Text(func() string { return r.schedule(c.Locale()) }).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		if r.sent {
 			ui.Icon(icons.ArrowRight()).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted)).AccessHidden(true)
-			ui.Text(galleryText(c.Locale(), "callRetrySent")).Style(s.FontSize(12), s.FontWeight(500))
+			ui.Text(liveGallery("callRetrySent")).Style(s.FontSize(12), s.FontWeight(500))
 		}
 		if replay != nil {
 			ui.Box().Style(s.Grow(1))
-			label := galleryText(c.Locale(), "callRetryReplay")
+			label := liveGallery("callRetryReplay")
 			button.IconButton(label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).Style(s.Width(26), s.Height(26)).Tooltip(label).OnClick(replay)
 		}
 	})

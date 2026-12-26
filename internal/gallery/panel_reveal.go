@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -11,7 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -107,22 +107,26 @@ func panelRevealEdgeOptions(locale string) []segmented.SegmentOption {
 }
 
 func panelRevealSettings(d *panelRevealDemo) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.End)).Children(func() {
-		pageTransitionLabel(panelRevealCopy(locale, "Mode"), func() {
-			segmented.Segmented(d.Mode, panelRevealModeOptions(locale), segmented.Options{
-				Label: prop.Str(panelRevealCopy(locale, "Mode")),
+		pageTransitionLabel(liveText(panelRevealCopy, "Mode"), func() {
+			segmented.Segmented(d.Mode, func() []segmented.SegmentOption {
+				return panelRevealModeOptions(c.Locale())
+			}, segmented.Options{
+				Label: liveText(panelRevealCopy, "Mode"),
 				Size:  button.Small,
 			})
 		})
-		pageTransitionLabel(panelRevealCopy(locale, "Edge"), func() {
-			segmented.Segmented(d.Edge, panelRevealEdgeOptions(locale), segmented.Options{
-				Label: prop.Str(panelRevealCopy(locale, "Edge")),
+		pageTransitionLabel(liveText(panelRevealCopy, "Edge"), func() {
+			segmented.Segmented(d.Edge, func() []segmented.SegmentOption {
+				return panelRevealEdgeOptions(c.Locale())
+			}, segmented.Options{
+				Label: liveText(panelRevealCopy, "Edge"),
 				Size:  button.Small,
 			})
 		})
 		checkbox.Checkbox(d.Reduced, checkbox.Options{
-			Label: prop.Str(panelRevealCopy(locale, "ReduceMotion")),
+			Label: liveText(panelRevealCopy, "ReduceMotion"),
 		})
 	})
 }
@@ -199,19 +203,18 @@ func panelEdgeBorder(edge motion.PanelRevealEdge) style.Attr {
 }
 
 func renderPanelRevealInspector(d *panelRevealDemo, mode motion.PanelRevealMode, edge motion.PanelRevealEdge, horizontal bool) {
-	locale := ui.Current().Locale()
 	surface := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0))
 	surface.Style(panelEdgeBorder(edge), theme.Style(func(tok *theme.Tokens) style.Attr { return panelRevealSurface(tok, mode, edge) }))
 	surface.Children(func() {
 		ui.Row().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 			return style.Of(style.Width(style.Fill), style.Padding(8, 10), style.Gap(8), style.Align(style.Center), style.BorderColor(tok.Border.Hairline), style.BorderWidth(0, 0, 1, 0))
 		})).Children(func() {
-			ui.Text(panelRevealCopy(locale, "InspectorTitle")).
+			ui.Text(liveText(panelRevealCopy, "InspectorTitle")).
 				Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 					return style.Of(style.FontSize(tok.Typography.Label), style.FontWeight(600), style.TextColor(tok.Text.Primary), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 				}))
 
-			button.IconButton(panelRevealCopy(locale, "ClosePanel"), icons.X(), button.Style{
+			button.IconButton(liveText(panelRevealCopy, "ClosePanel"), icons.X(), button.Style{
 				Variant: button.Quiet,
 				Size:    button.Small,
 			}).Style(style.Width(24), style.Height(24)).OnClick(func() {
@@ -222,8 +225,8 @@ func renderPanelRevealInspector(d *panelRevealDemo, mode motion.PanelRevealMode,
 		body := ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Padding(10), style.Gap(8))
 		body.Children(func() {
 			input.Input(d.Filter, input.Options{
-				Label:       func() string { return panelRevealCopy(locale, "FilterLabel") },
-				Placeholder: func() string { return panelRevealCopy(locale, "FilterPlaceholder") },
+				Label:       liveText(panelRevealCopy, "FilterLabel"),
+				Placeholder: liveText(panelRevealCopy, "FilterPlaceholder"),
 				Size:        button.Small,
 			})
 			var curMatched []int
@@ -278,7 +281,7 @@ func renderPanelRevealInspector(d *panelRevealDemo, mode motion.PanelRevealMode,
 				})
 			})
 			ui.Show(func() bool { return len(matched()) == 0 }, func() {
-				ui.Text(panelRevealCopy(locale, "FilterEmpty")).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+				ui.Text(liveText(panelRevealCopy, "FilterEmpty")).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 					return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted), style.Padding(4, 2))
 				}))
 			})
@@ -287,14 +290,14 @@ func renderPanelRevealInspector(d *panelRevealDemo, mode motion.PanelRevealMode,
 }
 
 func renderPanelRevealMain(d *panelRevealDemo, mode motion.PanelRevealMode) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 
 	ui.Column().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 		return style.Of(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Padding(18), style.Gap(12), style.Background(tok.Surface.Canvas))
 	})).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Center)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-				ui.Text(panelRevealCopy(locale, "WorkspaceTitle")).
+				ui.Text(liveText(panelRevealCopy, "WorkspaceTitle")).
 					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 						return style.Of(style.FontSize(tok.Typography.Section), style.FontWeight(600), style.TextColor(tok.Text.Primary))
 					}))
@@ -303,7 +306,7 @@ func renderPanelRevealMain(d *panelRevealDemo, mode motion.PanelRevealMode) {
 					hintKey = "WorkspaceHintOverlay"
 				}
 
-				ui.Text(panelRevealCopy(locale, hintKey)).
+				ui.Text(liveText(panelRevealCopy, hintKey)).
 					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 						return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted), style.LineHeight(1.45))
 					}))
@@ -315,7 +318,7 @@ func renderPanelRevealMain(d *panelRevealDemo, mode motion.PanelRevealMode) {
 		}))
 		card.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-				ui.Text(panelRevealCopy(locale, "CardTitle")).
+				ui.Text(liveText(panelRevealCopy, "CardTitle")).
 					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 						return style.Of(style.FontSize(tok.Typography.Label), style.FontWeight(600), style.TextColor(tok.Text.Primary), style.Grow(1), style.MinWidth(0))
 					}))
@@ -324,19 +327,21 @@ func renderPanelRevealMain(d *panelRevealDemo, mode motion.PanelRevealMode) {
 					return style.Of(style.Padding(2, 8), style.Radius(theme.RadiusPill), style.Background(tok.Status.Info.Surface))
 				}))
 				pill.Children(func() {
-					ui.Textf("%s %d", panelRevealCopy(locale, "CheckpointCount"), d.Checkpoints).
+					ui.Text(func() string {
+						return fmt.Sprintf("%s %d", panelRevealCopy(c.Locale(), "CheckpointCount"), d.Checkpoints.Get())
+					}).
 						Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 							return style.Of(style.FontSize(tok.Typography.Caption), style.FontWeight(500), style.TextColor(tok.Status.Info.Text))
 						}))
 				})
 			})
 
-			ui.Text(panelRevealCopy(locale, "CardBody")).
+			ui.Text(liveText(panelRevealCopy, "CardBody")).
 				Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 					return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Secondary), style.LineHeight(1.5))
 				}))
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.GapX(8), style.GapY(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-				button.Button(panelRevealCopy(locale, "CheckpointAction"), button.Options{
+				button.Button(liveText(panelRevealCopy, "CheckpointAction"), button.Options{
 					Style: button.Style{
 						Variant: button.Neutral,
 						Size:    button.Small,
@@ -345,7 +350,7 @@ func renderPanelRevealMain(d *panelRevealDemo, mode motion.PanelRevealMode) {
 					d.Checkpoints.Set(d.Checkpoints.Peek() + 1)
 				})
 
-				ui.Text(panelRevealCopy(locale, "RetainNote")).
+				ui.Text(liveText(panelRevealCopy, "RetainNote")).
 					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 						return style.Of(style.FontSize(tok.Typography.Caption), style.LineHeight(theme.LineHeightCaption), style.TextColor(tok.Text.Muted), style.Basis(180), style.Grow(1), style.MinWidth(0))
 					}))
@@ -355,7 +360,7 @@ func renderPanelRevealMain(d *panelRevealDemo, mode motion.PanelRevealMode) {
 }
 
 func renderPanelReveal(d *panelRevealDemo) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	demo := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12))
 	size := demo.Size()
 	demo.Children(func() {
@@ -374,15 +379,15 @@ func renderPanelReveal(d *panelRevealDemo) {
 				return style.Of(style.Width(style.Fill), style.Height(42), style.NoShrink(true), style.Padding(0, 12), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween), style.BorderColor(tok.Border.Hairline), style.Background(tok.Surface.Canvas), style.BorderWidth(0, 0, 1, 0))
 			})).Children(func() {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center), style.MinWidth(0)).Children(func() {
-					ui.Text(panelRevealCopy(locale, "HeaderTitle")).
+					ui.Text(liveText(panelRevealCopy, "HeaderTitle")).
 						Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 							return style.Of(style.FontSize(tok.Typography.Label), style.FontWeight(600), style.TextColor(tok.Text.Primary), style.SingleLine(true))
 						}))
 					badgeText := func() string {
 						if d.Mode.Get() == "overlay" {
-							return panelRevealCopy(locale, "ModeOverlay")
+							return panelRevealCopy(c.Locale(), "ModeOverlay")
 						}
-						return panelRevealCopy(locale, "ModePush")
+						return panelRevealCopy(c.Locale(), "ModePush")
 					}
 					ui.Row().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 						return style.Of(style.Padding(2, 7), style.Radius(theme.RadiusPill), style.Background(tok.Surface.Inset))
@@ -393,7 +398,7 @@ func renderPanelReveal(d *panelRevealDemo) {
 					})
 				})
 
-				button.Button(panelRevealCopy(locale, "TogglePanel"), button.Options{
+				button.Button(liveText(panelRevealCopy, "TogglePanel"), button.Options{
 					Icon: func() *ui.SVG {
 						edge, _ := panelRevealEdge(d.Edge.Get())
 						return panelRevealToggleIcon(edge)
@@ -463,19 +468,17 @@ func renderPanelLayout(d *panelRevealDemo, mode motion.PanelRevealMode, edge mot
 }
 
 func renderPanelRevealPreview(d *panelRevealDemo) {
-	locale := ui.Current().Locale()
-
 	ui.Column().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 		return style.Of(style.Width(style.Fill), style.Height(112), style.MinWidth(0), style.BorderWidth(1), style.BorderColor(tok.Border.Base), style.Radius(tok.Radius.Card), style.Overflow(style.Clip), style.Background(tok.Surface.Canvas))
 	})).Children(func() {
 		ui.Row().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 			return style.Of(style.Width(style.Fill), style.Height(30), style.NoShrink(true), style.Padding(0, 8), style.Align(style.Center), style.Justify(style.SpaceBetween), style.BorderColor(tok.Border.Hairline), style.BorderWidth(0, 0, 1, 0))
 		})).Children(func() {
-			ui.Text(panelRevealCopy(locale, "HeaderTitle")).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+			ui.Text(liveText(panelRevealCopy, "HeaderTitle")).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 				return style.Of(style.FontSize(tok.Typography.Caption), style.FontWeight(600))
 			}))
 
-			btn := button.IconButton(panelRevealCopy(locale, "TogglePanel"), icons.PanelRight(), button.Style{
+			btn := button.IconButton(liveText(panelRevealCopy, "TogglePanel"), icons.PanelRight(), button.Style{
 				Variant: button.Quiet,
 				Size:    button.Small,
 			}).Style(style.Width(22), style.Height(22), panelToggleStyle(d.Open))
@@ -485,7 +488,7 @@ func renderPanelRevealPreview(d *panelRevealDemo) {
 		})
 		ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Gap(0), style.Align(style.Stretch)).Direction(ui.LeftToRight).Children(func() {
 			ui.Column().Key("preview-main").Style(style.Grow(1), style.MinWidth(0), style.Padding(8, 10), style.Gap(4)).Children(func() {
-				ui.Text(panelRevealCopy(locale, "WorkspaceTitle")).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+				ui.Text(liveText(panelRevealCopy, "WorkspaceTitle")).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 					return style.Of(style.FontSize(tok.Typography.Caption), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
 				}))
 
@@ -506,7 +509,7 @@ func renderPanelRevealPreview(d *panelRevealDemo) {
 				ui.Column().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 					return style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Padding(8), style.Gap(4), style.Background(tok.Surface.Subtle), style.BorderColor(tok.Border.Hairline), style.BorderWidth(0, 0, 0, 1))
 				})).Children(func() {
-					ui.Text(panelRevealCopy(locale, "InspectorTitle")).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+					ui.Text(liveText(panelRevealCopy, "InspectorTitle")).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 						return style.Of(style.FontSize(tok.Typography.Caption), style.FontWeight(600), style.SingleLine(true))
 					}))
 

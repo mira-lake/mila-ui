@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/progressring"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/todo"
 )
@@ -87,11 +86,10 @@ func cardCaption() style.Attr {
 }
 
 func cardOptions(index int, d *expandableCardDemo) card.ExpandableCardOptions {
-	c := ui.Current()
-	o := card.ExpandableCardOptions{Title: prop.Str(cardCopy(c.Locale(), fmt.Sprintf("Heading%d", index))), Icon: expandableCardIcon(index)}
+	o := card.ExpandableCardOptions{Title: liveText(cardCopy, fmt.Sprintf("Heading%d", index)), Icon: expandableCardIcon(index)}
 	if index == 0 {
 		o.Summary = func() {
-			ui.Text(cardCopy(c.Locale(), "StatsSummary")).Style(cardCaption(), style.SingleLine(true), style.FontFeatures("tnum"))
+			ui.Text(liveText(cardCopy, "StatsSummary")).Style(cardCaption(), style.SingleLine(true), style.FontFeatures("tnum"))
 		}
 	} else if index == 2 {
 		done := ui.NewMemo(func() int {
@@ -109,7 +107,7 @@ func cardOptions(index int, d *expandableCardDemo) card.ExpandableCardOptions {
 		o.Leading = func() {
 			progressring.Ring(5, done.Get, progressring.Options{InProgress: active, Size: progressring.Large, Center: func() string { return fmt.Sprint(done.Get()) }})
 		}
-		o.Description = prop.Str(cardCopy(c.Locale(), "PlanDescription"))
+		o.Description = liveText(cardCopy, "PlanDescription")
 		o.Summary = func() {
 			ui.Textf("%d", done).Style(cardCaption(), style.FontFeatures("tnum")).ContentTransition(ui.ContentTransition{Numeric: true})
 			ui.Text("/ 5").Style(cardCaption(), style.FontFeatures("tnum"))
@@ -119,12 +117,12 @@ func cardOptions(index int, d *expandableCardDemo) card.ExpandableCardOptions {
 			ui.Textf("v%d", d.Version).Style(cardCaption(), style.SingleLine(true), style.FontFeatures("tnum"))
 		}
 		o.Actions = func() {
-			button.IconButton(cardCopy(c.Locale(), "Refresh"), icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Version.Set(d.Version.Peek() + 1) })
+			button.IconButton(liveText(cardCopy, "Refresh"), icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Version.Set(d.Version.Peek() + 1) })
 		}
 	} else {
-		o.Description = prop.Str(cardCopy(c.Locale(), "EnvironmentDescription"))
+		o.Description = liveText(cardCopy, "EnvironmentDescription")
 		o.Summary = func() {
-			ui.Text(cardCopy(c.Locale(), "Local")).Style(cardCaption(), style.SingleLine(true))
+			ui.Text(liveText(cardCopy, "Local")).Style(cardCaption(), style.SingleLine(true))
 		}
 	}
 	if index == 4 {
@@ -155,21 +153,20 @@ func renderExpandableCard(index int, d *expandableCardDemo) {
 	col.Children(func() {
 		card.ExpandableCard(d.Open, cardOptions(index, d), func() {
 			if index == 2 {
-				locale := c.Locale()
-				todo.List(func() []todo.Item { return cardPlanItems(d, locale) }, todo.Options{Title: prop.Str(cardCopy(locale, "Heading2"))})
+				todo.List(func() []todo.Item { return cardPlanItems(d, c.Locale()) }, todo.Options{Title: liveText(cardCopy, "Heading2")})
 				return
 			}
 
-			locale := c.Locale()
 			var curRows [][2]string
 			rowsVer := memoVersion(func() bool {
-				curRows = cardRows(index, d, locale)
+				curRows = cardRows(index, d, c.Locale())
 				return true
 			})
 			rowsVer.Peek()
-			for i, pair := range curRows {
+			for i := range curRows {
+				i := i
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
-					ui.Text(pair[0]).Style(cardCaption(), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+					ui.Text(func() string { rowsVer.Get(); return curRows[i][0] }).Style(cardCaption(), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 
 					ui.Text(func() string { rowsVer.Get(); return curRows[i][1] }).Style(style.Grow(1), style.MinWidth(0), cardCaption(), style.TextAlign(style.End)).Selectable()
 				})
@@ -189,7 +186,7 @@ func (s *State) expandableCardSections(index int) documentDetail {
 		settings = func() {
 			c := ui.Current()
 			if index == 2 {
-				button.ToggleButton(d.More, cardCopy(c.Locale(), "Advance"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start))
+				button.ToggleButton(d.More, liveText(cardCopy, "Advance"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start))
 			}
 			if index == 7 {
 				checkbox.Checkbox(d.More, checkbox.Options{Label: func() string { return cardCopy(c.Locale(), "StripMore") }})
@@ -200,8 +197,7 @@ func (s *State) expandableCardSections(index int) documentDetail {
 
 			if index == 5 || index == 6 {
 				ui.Show(func() bool { return d.Version.Get() > 1 }, func() {
-					format := flatCardCopy(c.Locale(), "Revision")
-					ui.Text(func() string { return fmt.Sprintf(format, d.Version.Get()-1) }).Style(cardCaption(), style.TextColor(style.Palette.TextMuted))
+					ui.Text(func() string { return fmt.Sprintf(flatCardCopy(c.Locale(), "Revision"), d.Version.Get()-1) }).Style(cardCaption(), style.TextColor(style.Palette.TextMuted))
 				})
 			}
 		}
