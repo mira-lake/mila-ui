@@ -7,7 +7,6 @@ import (
 	"slices"
 	"sort"
 	"strconv"
-	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -15,7 +14,7 @@ import (
 )
 
 // Heading identifies a visible heading in one exact source revision. ID is a
-// source revision digest plus byte offset, not a slug: duplicate and Unicode
+// source revision digest plus display-source byte offset, not a slug: duplicate and Unicode
 // labels stay distinct.
 // Position is in the reader's content coordinates, measured from native layout.
 type Heading struct {
@@ -41,7 +40,6 @@ type headingMarker struct {
 }
 
 type outlineState struct {
-	ctx            weak.Pointer[ui.Context]
 	source         string
 	revision       string
 	markers        map[uint64]headingMarker
@@ -50,13 +48,12 @@ type outlineState struct {
 	viewportEl     ui.Element
 	boundedH       float32
 	pinned         string
-	target         float32
+	target, offset float32
 	instantPending bool
 	jumpPending    bool
 	stopGen        uint64
 	tracking       bool
-	reduceMotion   bool
-	reducedPeek    func() bool
+	instantPeek    func() bool
 
 	dirtyPost bool
 	postGen   uint64
@@ -181,10 +178,14 @@ func (st *State) syncOutlineCommitted() {
 		return
 	}
 	heads := o.snapshotHeadings(root)
-	if o.pinned != "" && !slices.ContainsFunc(heads, func(h Heading) bool { return h.ID == o.pinned }) {
-		st.stopHeadingJump()
-	}
 	o.committed = heads
+	if o.pinned != "" {
+		if h := o.heading(o.pinned); h != nil {
+			st.positionHeading(h, o.offset, true)
+		} else {
+			st.stopHeadingJump()
+		}
+	}
 	st.publishHeadings(heads)
 }
 
@@ -207,9 +208,7 @@ func (st *State) scheduleOutlineSync(c *ui.Context) {
 
 func (st *State) clearOutlineSignals() {
 	st.publishHeadings(nil)
-	if st.navHeadingSig != nil && st.navHeadingSig.Peek() != "" {
-		st.navHeadingSig.Set("")
-	}
+	st.publishNavigationHeading("")
 }
 
 func (st *State) releaseOutline() {
@@ -233,59 +232,53 @@ func (st *State) Headings() []Heading {
 }
 
 // ScrollToHeading reveals a measured heading in the bounded reader viewport.
-// Reduced motion and instant frames position it immediately; otherwise it
-// glides smoothly. Manual input cancels a glide. Unknown identities return
-// false. Offset is shared with the consuming scroll spy, in DIPs below the
-// viewport top; negative offsets clamp to zero. Focus stays on the caller's
-// navigation control.
+// Host requests position it immediately when the reader is disabled or
+// paused, during instant frames, or with reduced motion. Otherwise it glides
+// smoothly until it arrives or manual input cancels the glide. Unknown
+// identities return false. Offset is in DIPs below the viewport top and
+// clamps to zero for negative values. Focus stays on the caller's control.
 func (st *State) ScrollToHeading(id string, offset float32) bool {
 	if st == nil || id == "" || math.IsNaN(float64(offset)) {
 		return false
 	}
+	return st.positionHeading(st.outline.heading(id), max(0, offset), false)
+}
+
+func (o *outlineState) heading(id string) *Heading {
+	for i := range o.committed {
+		if o.committed[i].ID == id {
+			return &o.committed[i]
+		}
+	}
+	return nil
+}
+
+func (st *State) positionHeading(h *Heading, offset float32, reflow bool) bool {
 	o := &st.outline
-	if !o.tracking || o.boundedH <= 0 || !o.viewportEl.Valid() {
+	if h == nil || !o.tracking || o.boundedH <= 0 || !o.viewportEl.Valid() || o.viewportEl.Bounds().H <= 0 {
 		return false
 	}
-	vpH := o.viewportEl.Bounds().H
-	if vpH <= 0 {
-		return false
-	}
-	if offset < 0 {
-		offset = 0
-	}
-	heads := o.committed
-	for i := range heads {
-		if heads[i].ID != id {
-			continue
-		}
-		st.clearPendingAnchor()
-		scroll := st.Scroll()
-		maxY := ui.Untrack(scroll.MaxY)
-		curX := ui.Untrack(scroll.X)
-		target := max(0, min(maxY, heads[i].Position-offset))
-		o.pinned = id
-		o.target = target
-		o.jumpPending = true
-		o.stopGen++
-		c := o.ctx.Value()
-		instant := o.reduceMotion || (c != nil && c.Instant()) || (o.reducedPeek != nil && o.reducedPeek())
-		o.instantPending = instant
-		if instant {
-			scroll.ScrollTo(curX, target)
-			if st.navHeadingSig != nil {
-				if st.navHeadingSig.Peek() != id {
-					st.navHeadingSig.Set(id)
-				}
-			}
-		} else {
-			scroll.ScrollTo(curX, target, ui.Smooth)
-			if st.navHeadingSig != nil && st.navHeadingSig.Peek() != "" {
-				st.navHeadingSig.Set("")
-			}
-		}
+	scroll := st.Scroll()
+	target := max(0, min(ui.Untrack(scroll.MaxY), h.Position-offset))
+	if reflow && math.Abs(float64(target-o.target)) <= 0.5 {
 		return true
 	}
-	return false
+	st.clearPendingAnchor()
+	o.pinned = h.ID
+	o.target = target
+	o.offset = offset
+	o.jumpPending = true
+	o.stopGen++
+	o.instantPending = o.instantPeek != nil && o.instantPeek()
+	curX := ui.Untrack(scroll.X)
+	if o.instantPending {
+		scroll.ScrollTo(curX, target)
+		st.publishNavigationHeading(h.ID)
+	} else {
+		scroll.ScrollTo(curX, target, ui.Smooth)
+		st.publishNavigationHeading("")
+	}
+	return true
 }
 
 func (st *State) clearHeadingPin() {
@@ -299,9 +292,7 @@ func (st *State) clearHeadingPin() {
 	o.pinned = ""
 	o.instantPending = false
 	o.jumpPending = false
-	if st.navHeadingSig != nil && st.navHeadingSig.Peek() != "" {
-		st.navHeadingSig.Set("")
-	}
+	st.publishNavigationHeading("")
 }
 
 func (st *State) stopHeadingJump() {
@@ -312,11 +303,15 @@ func (st *State) stopHeadingJump() {
 	st.clearHeadingPin()
 }
 
+func (st *State) holdScrollPosition() {
+	st.scroll.ScrollTo(ui.Untrack(st.scroll.X), ui.Untrack(st.scroll.Y))
+}
+
 func (st *State) stopHeadingScroll() {
 	o := &st.outline
 	wasPending := o.jumpPending
 	if (o.pinned != "" || wasPending) && st.scroll != nil && (wasPending || ui.Untrack(st.scroll.Scrolling)) {
-		st.scroll.ScrollTo(ui.Untrack(st.scroll.X), ui.Untrack(st.scroll.Y))
+		st.holdScrollPosition()
 	}
 }
 
@@ -333,16 +328,12 @@ func (st *State) stopHeadingJumpDeferred(c *ui.Context) {
 	if st.scroll == nil || (!wasPending && !ui.Untrack(st.scroll.Scrolling)) {
 		return
 	}
-	if c == nil {
-		st.scroll.ScrollTo(ui.Untrack(st.scroll.X), ui.Untrack(st.scroll.Y))
-		return
-	}
 	gen := o.stopGen
 	c.Post(func() {
 		if o.stopGen != gen || st.scroll == nil {
 			return
 		}
-		st.scroll.ScrollTo(ui.Untrack(st.scroll.X), ui.Untrack(st.scroll.Y))
+		st.holdScrollPosition()
 	})
 }
 
@@ -374,17 +365,13 @@ func (st *State) syncNavigationHeading() {
 	o := &st.outline
 	if o.pinned == "" || st.scroll == nil {
 		o.instantPending = false
-		if st.navHeadingSig != nil && st.navHeadingSig.Peek() != "" {
-			st.navHeadingSig.Set("")
-		}
+		st.publishNavigationHeading("")
 		return
 	}
 	if ui.Untrack(st.scroll.Scrolling) {
 		o.instantPending = false
 		o.jumpPending = false
-		if st.navHeadingSig != nil && st.navHeadingSig.Peek() != "" {
-			st.navHeadingSig.Set("")
-		}
+		st.publishNavigationHeading("")
 		return
 	}
 	curY := ui.Untrack(st.scroll.Y)
@@ -393,20 +380,21 @@ func (st *State) syncNavigationHeading() {
 			return
 		}
 		o.pinned = ""
-		if st.navHeadingSig != nil && st.navHeadingSig.Peek() != "" {
-			st.navHeadingSig.Set("")
-		}
+		st.publishNavigationHeading("")
 		return
 	}
 	o.instantPending = false
 	o.jumpPending = false
-	sig := st.navHeadingSignal()
-	if sig.Peek() != o.pinned {
-		sig.Set(o.pinned)
+	st.publishNavigationHeading(o.pinned)
+}
+
+func (st *State) publishNavigationHeading(id string) {
+	if sig := st.navHeadingSig; sig != nil && sig.Peek() != id {
+		sig.Set(id)
 	}
 }
 
-// NavigationHeading returns the last clicked heading after its glide settles.
+// NavigationHeading returns the heading reached by ScrollToHeading.
 // Manual article input clears it, so an unreachable short section can remain
 // current at the bottom until the reader resumes scrolling.
 // Reading NavigationHeading inside a reactive binding subscribes to changes.

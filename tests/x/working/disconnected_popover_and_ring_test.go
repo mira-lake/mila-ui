@@ -3,6 +3,7 @@ package working_test
 import (
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	st "github.com/egoist/mygo/style"
@@ -143,5 +144,63 @@ func TestParticleRingRestingSubtleDimBelowActive(t *testing.T) {
 					workingEnergy, restingEnergy, pausedEnergy)
 			}
 		})
+	}
+}
+
+func TestWorkingBarDisconnectedHoistsSharedQualityOnce(t *testing.T) {
+	const marker = "· Last known"
+	update := func(disconnected bool, elapsed, total string) working.BarData {
+		return working.BarData{
+			Visible: true, Execution: working.ExecutionWorking, Disconnected: disconnected,
+			Snapshot: working.MetricsSnapshot{Metrics: []working.Metric{
+				{ID: working.MetricIDElapsed, Label: "Elapsed", Value: "1m 24s", Known: true, Quality: elapsed},
+				{ID: working.MetricIDTotal, Label: "Total", Value: "24.8k", Known: true, Quality: total},
+			}},
+		}
+	}
+	data := ui.NewSignalFunc(update(true, "Last known", "Last known"), nil)
+	tt := newWindow(t, func() {
+		working.Bar(data.Get, working.BarOptions{})
+	}, 780, 320, testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+	status, ok := tt.AccessByRole(ui.RoleStatus, "Connection interrupted")
+	if !ok {
+		t.Fatal("missing interrupted status")
+	}
+	details, ok := tt.AccessByRole(ui.RoleButton, "Details")
+	if !ok {
+		t.Fatal("missing details button")
+	}
+	count := 0
+	for _, text := range tt.Texts() {
+		if text == marker {
+			count++
+		}
+	}
+	label, found := tt.Find(marker)
+	elapsed, shown := tt.Find("1m 24s")
+	if !found || !shown || label.X < status.Bounds.X+status.Bounds.W || label.X >= elapsed.X ||
+		count != 1 {
+		t.Fatalf("expected one shared quality before the readings: %v", tt.Texts())
+	}
+	before := strings.Count(strings.Join(tt.Texts(), "\n"), "Last known")
+	tt.ClickAt(details.Bounds.Center())
+	tt.Frame()
+	if strings.Count(strings.Join(tt.Texts(), "\n"), "Last known") < before+2 {
+		t.Fatalf("details lost per-metric quality: %v", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	data.Set(update(false, "Estimated", ""))
+	tt.Frame()
+	after, ok := tt.AccessByRole(ui.RoleButton, "Details")
+	if !ok || after.Bounds != details.Bounds || !tt.HasText("· Estimated") || tt.HasText(marker) {
+		t.Fatalf("reconnection changed details placement or quality: %v", tt.Texts())
+	}
+	data.Set(update(true, "Last known", "Estimated"))
+	tt.Frame()
+	if !tt.HasText(marker) || !tt.HasText("· Estimated") {
+		t.Fatalf("lost distinct quality labels: %v", tt.Texts())
 	}
 }

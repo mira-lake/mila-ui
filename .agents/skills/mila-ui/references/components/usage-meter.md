@@ -34,7 +34,7 @@ Meters with category inspection, reference ticks, shared scales, and selectable 
 - `UsageMeterOptions.Segments` must sum to `used` within rounding tolerance; mismatches or invalid IDs fall back to the total bar with a notice. On `UsageMeterOptions.Layout(overview, breakdown)`, call `overview` once and `breakdown` at most once synchronously during the current build without retaining either closure.
 - `UsageMeter` rescales its denominator to `used` when `used > limit` (default `WarnAt` 0.9), whereas `CapacityBar` always uses `capacity` as denominator and clips the fill at 100% while preserving overage text.
 - On `ReadingRowOptions`, pass identical `LabelWidth`/`ValueWidth` across single-line rows. `Stacked: true` gives the bar full row width with a single-line header, aligns monospace `Meta` by positive `MetaWidth`, and renders `ValueText` in quiet tertiary regular ink unless a semantic `ValueColor` is supplied.
-- On `BarStrip`, items with empty or duplicate IDs render non-selectable and disabled; omitting `Scale` auto-scales across visible positive `Value`/`Projection`, keeps an 8% minimum positive fill, and preserves independent `Projection` caps on unknown items.
+- On `BarStrip`, items with an empty ID, and later occurrences of a repeated ID, render non-selectable and disabled; the first occurrence of each non-empty ID stays selectable; omitting `Scale` auto-scales across visible positive `Value`/`Projection`, keeps an 8% minimum positive fill, and preserves independent `Projection` caps on unknown items.
 
 ## Related & Next Hop
 

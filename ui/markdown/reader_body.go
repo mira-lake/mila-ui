@@ -3,12 +3,12 @@ package markdown
 import (
 	"strconv"
 	"strings"
-	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -25,20 +25,29 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 	gate := &readerOwnerGate{alive: true, mountGen: d.mountGen}
 	findOpenSig := st.findOpenSignal()
 	mount.Bind(st, func(st *State) {
-		if previous.waiting() && !gate.seenInView {
+		if previous.waiting() && !d.inView.Peek() {
 			previous.reopen = findOpenSig.Peek()
 		}
 		st.Reset()
 	})
 
 	m := newReaderBodyMount(d, gate)
+	ui.Watch(m.readFocusRail, func(v, _ bool) {
+		if gate.alive && !st.focusRailSet {
+			st.focusRailSignal().Set(v)
+		}
+	})
 	st.focusRail.bindLoop(m.tracker.shouldStopRail, st.focusBlockSignal(), st.focusRangeSignal())
 	m.unbindKey = d.bindKey(d.mountGen, func(k ui.KeyEvent) bool { return m.handleKey(k) })
 	ui.OnCleanup(func() { m.detach() })
 
 	scoped := m.buildScopedTree()
 	st.activeCleanup = func(next *readerHandoff) {
+		stopReveal := next == nil && m.gate.alive && !ui.Untrack(func() bool { return st.Revealed() })
 		m.detach()
+		if stopReveal {
+			m.revealStopEpoch.Set(m.revealStopEpoch.Peek() + 1)
+		}
 		if next != nil {
 			next.visible = scoped.InView(ui.InViewOptions{})
 			resume.Set(next)
@@ -71,11 +80,11 @@ func retirePreviousReaderMount(st *State, successorInView ui.Reader[bool]) *read
 // readerOwnerGate holds scalar liveness and revision stamps shared with narrow
 // closures so deferred callbacks never pin the full readerBodyMount scene.
 type readerOwnerGate struct {
-	alive      bool
-	seenInView bool
-	mountGen   uint64
-	sourceRev  uint64
-	docRev     uint64
+	alive bool
+
+	mountGen  uint64
+	sourceRev uint64
+	docRev    uint64
 }
 
 func (g *readerOwnerGate) stamp(rev uint64) uint64 {
@@ -95,12 +104,13 @@ type readerActionGuards struct {
 	actionStamp    func() uint64
 }
 
-func newReaderActionGuards(gate *readerOwnerGate, dis *disabledMonitor, winHidden, inView ui.Reader[bool]) readerActionGuards {
+func newReaderActionGuards(gate *readerOwnerGate, dis *disabledMonitor, availability *overlay.AvailabilityGate) readerActionGuards {
 	return readerActionGuards{
 		isCurrentOwner: func() bool { return gate.alive },
 		isDisabledNow:  func() bool { return dis.sync() },
 		isInactiveNow: func() bool {
-			return !gate.alive || dis.sync() || winHidden.Peek() || (gate.seenInView && !inView.Peek())
+			a := availability.Peek()
+			return !gate.alive || dis.sync() || a.Hidden || (!a.BeforeLayout && !a.InView)
 		},
 		sourceStamp: func() uint64 { return gate.stamp(gate.sourceRev) },
 		actionStamp: func() uint64 { return gate.stamp(gate.docRev) },
@@ -127,12 +137,11 @@ type readerBodyMount struct {
 	hostInactive      *ui.Memo[bool]
 	find              *mountedFind
 
-	blockEpoch      *ui.Signal[uint64]
 	themeEpoch      *ui.Signal[uint64]
 	revealStopEpoch *ui.Signal[uint64]
 
-	unbindKey       func()
-	prevNeedBlock   bool
+	unbindKey func()
+
 	mountedTheme    nativemd.Theme
 	hasMountedTheme bool
 	view            *readerViewState
@@ -154,7 +163,7 @@ func newReaderBodyMount(d readerBodyDeps, gate *readerOwnerGate) *readerBodyMoun
 
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	guards := newReaderActionGuards(gate, d.dis, winHidden, d.inView)
+	guards := newReaderActionGuards(gate, d.dis, d.availability)
 
 	readStreaming := func() bool { return gate.alive && prop.ReadBool(o.Streaming) }
 	readPaused := func() bool { return !gate.alive || prop.ReadBool(o.Paused) }
@@ -174,18 +183,21 @@ func newReaderBodyMount(d readerBodyDeps, gate *readerOwnerGate) *readerBodyMoun
 	displaySource := st.renderSource(initSource)
 	readDisplaySource := func() string {
 		if gate.alive {
+			_ = st.nativeRevSignal().Get()
 			displaySource = st.renderSource(readCurrentSource())
 		}
 		return displaySource
 	}
 
-	st.outline.ctx = weak.Make(c)
-	st.outline.reducedPeek = func() bool { return d.reducedMotion.Peek() || c.Instant() }
 	st.streamingActive = ui.Untrack(readStreaming)
-	st.resetOutlineSource(initSource)
+	if o.TrackHeadings {
+		st.outline.instantPeek = func() bool {
+			return c.Instant() || d.reducedMotion.Peek() || d.dis.peek() || ui.Untrack(readPaused)
+		}
+		st.resetOutlineSource(initSource)
+	}
 	st.outline.tracking = o.TrackHeadings
 	st.outline.boundedH = d.boundedH
-	st.outline.reduceMotion = d.reducedMotion.Peek()
 
 	var initialViewport tableViewport
 	readers.Untrack(func() {
@@ -199,11 +211,8 @@ func newReaderBodyMount(d readerBodyDeps, gate *readerOwnerGate) *readerBodyMoun
 	st.fitTables(initPres, displaySource, initialViewport)
 
 	hostInactive := ui.NewMemo(func() bool {
-		iv := d.inView.Get()
-		if iv {
-			gate.seenInView = true
-		}
-		return d.dis.get() || winHidden.Get() || (gate.seenInView && !iv)
+		a := d.availability.Get()
+		return d.dis.get() || a.Hidden || (!a.BeforeLayout && !a.InView)
 	})
 
 	findRequested := func() bool { return o.Find && !readStreaming() && !readPaused() }
@@ -235,10 +244,10 @@ func newReaderBodyMount(d readerBodyDeps, gate *readerOwnerGate) *readerBodyMoun
 		readFocusRail:     readFocusRail,
 		hostInactive:      hostInactive,
 		find:              find,
-		blockEpoch:        ui.NewSignal[uint64](0),
-		themeEpoch:        ui.NewSignal[uint64](0),
-		revealStopEpoch:   ui.NewSignal[uint64](0),
-		view:              &readerViewState{},
+
+		themeEpoch:      ui.NewSignal[uint64](0),
+		revealStopEpoch: ui.NewSignal[uint64](0),
+		view:            &readerViewState{},
 	}
 }
 
@@ -382,7 +391,6 @@ func (m *readerBodyMount) buildFindBarSlot() {
 			return
 		}
 		buildReaderFindBar(findBarDeps{
-			st:             st,
 			mountGen:       mountGen,
 			sessionGen:     sessGen,
 			querySig:       st.findQuerySignal(),
@@ -484,6 +492,7 @@ func (m *readerBodyMount) watchPresentationAndSource(previous *readerHandoff) {
 		vp.hostWidth = normFloat32(vp.hostWidth)
 		vp.windowWidth = normFloat32(vp.windowWidth)
 		return readerThemeSnapshot{
+			revision:   st.nativeRevSignal().Get(),
 			pres:       m.presMemo.Get(),
 			source:     m.readCurrentSource(),
 			displaySrc: readDisplaySource(),
@@ -517,12 +526,8 @@ func (m *readerBodyMount) watchPresentationAndSource(previous *readerHandoff) {
 		if snap.source != prev.source {
 			m.handleSourceChange(snap.source, prev.source)
 		}
-		if !snap.streaming && st.pendingAnchor != "" {
-			anchor, anchorSrc := st.pendingAnchor, st.pendingAnchorSource
-			st.clearPendingAnchor()
-			if strings.HasPrefix(snap.source, anchorSrc) {
-				postPendingAnchorEnd(c, m.gate, st, anchor)
-			}
+		if !snap.streaming && prev.streaming {
+			m.retryAnchor()
 		}
 	})
 }
@@ -533,50 +538,55 @@ func (m *readerBodyMount) handleSourceChange(source, prevSource string) {
 	replaced := !strings.HasPrefix(source, prevSource)
 	if replaced {
 		m.gate.docRev++
+		st.retireAllCopyTools()
 		m.view.selection = ""
 		st.clearPendingAnchor()
 	} else if st.pendingAnchor != "" {
-		postPendingAnchorAppend(m.d.c, m.gate, st, m.readCurrentSource, st.pendingAnchor, source)
+		m.retryAnchor()
 	}
-	st.resetOutlineSource(source)
-	m.find.sourceChanged(m.d.c, source, replaced)
-	m.tracker.scheduleOutlineSync()
+	if m.d.o.TrackHeadings {
+		st.resetOutlineSource(source)
+	}
+	m.find.sourceChanged(m.d.c, replaced)
+	if m.d.o.TrackHeadings {
+		m.tracker.scheduleOutlineSync()
+	}
 }
 
-func postPendingAnchorAppend(c *ui.Context, gate *readerOwnerGate, st *State, readCurrentSource func() string, anchor, srcSnap string) {
-	viewSig := st.viewSignal()
-	c.Post(func() {
-		if !gate.alive || st.pendingAnchor != anchor || !strings.HasPrefix(ui.Untrack(readCurrentSource), srcSnap) {
+// Retry only after native rows have caught up. A later request, input
+// or document replacement invalidates the pending post.
+func (m *readerBodyMount) retryAnchor() {
+	st := m.d.st
+	if st.pendingAnchor == "" || !m.gate.alive {
+		return
+	}
+	rev := st.anchorRev
+	src := ui.Untrack(m.readCurrentSource)
+	m.d.c.Post(func() {
+		if !m.gate.alive || rev != st.anchorRev || !strings.HasPrefix(ui.Untrack(m.readCurrentSource), src) {
 			return
 		}
-		if v := viewSig.Peek(); v != nil {
-			if v.ScrollToAnchor(anchor) {
-				st.clearPendingAnchor()
-			} else {
-				v.ScrollToAnchor("")
-			}
-		}
-	})
-}
-
-func postPendingAnchorEnd(c *ui.Context, gate *readerOwnerGate, st *State, anchor string) {
-	viewSig := st.viewSignal()
-	c.Post(func() {
-		if !gate.alive {
+		v := st.viewSignal().Peek()
+		if v == nil {
 			return
 		}
-		if v := viewSig.Peek(); v != nil {
-			v.ScrollToAnchor(anchor)
-			v.ScrollToAnchor("")
+		if v.ScrollToAnchor(st.pendingAnchor) {
+			st.clearPendingAnchor()
+			return
+		}
+		v.ScrollToAnchor("")
+		if !st.streamingActive && v.Revealed().Peek() {
+			st.clearPendingAnchor()
 		}
 	})
 }
 
 func (m *readerBodyMount) watchFindDeactivation(previous *readerHandoff) {
 	c, gate, find, dis := m.d.c, m.gate, m.find, m.d.dis
-	inView, winHidden := m.d.inView, m.winHidden
+	availability := m.d.availability
 	find.watch(func() {
-		if previous.waiting() && gate.seenInView && !inView.Peek() && !winHidden.Peek() && !dis.peek() {
+		a := availability.Peek()
+		if previous.waiting() && !a.BeforeLayout && !a.InView && !a.Hidden && !dis.peek() {
 			c.Post(func() {
 				if gate.alive && !find.enabled.Peek() {
 					find.close(!dis.peek())

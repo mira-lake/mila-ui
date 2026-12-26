@@ -1,6 +1,8 @@
 package diffviewer
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -8,16 +10,33 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 )
 
+func (v *viewer) splitMinBase(width float32) float32 {
+	m := float32(40)
+	if v.d.SideMin > m {
+		if math.IsInf(float64(v.d.SideMin), 1) {
+			return width
+		}
+		m = v.d.SideMin
+	}
+	return m
+}
+
+func (v *viewer) splitPaneLayout(rX, width, gutter, char, percent, trackWidth float32, unified bool) diffviewercore.PaneLayout {
+	d := v.d
+	track := diffviewercore.TrackWidth(d.NoScrollbars, d.FitContent, trackWidth)
+	return diffviewercore.ComputePaneLayout(rX, width, gutter, char, percent, v.splitMinBase(width), track, unified, d.Indicators == editor.DiffClassic)
+}
+
 func (v *viewer) splitPanes(width, char, percent, trackWidth float32) diffviewercore.PaneLayout {
 	d := v.d
 	gutter := diffviewercore.GutterWidth(char, d.Old.LineCount(), d.New.LineCount(), d.NoLineNumbers)
-	track := diffviewercore.TrackWidth(d.NoScrollbars, d.FitContent, trackWidth)
-	return diffviewercore.ComputePaneLayout(0, width, gutter, char, percent, 40, track, false, d.Indicators == editor.DiffClassic)
+	return v.splitPaneLayout(0, width, gutter, char, percent, trackWidth, false)
 }
 
 // The native divider owns the line and its keyboard tab stop. Its grip
 // uses window distances and accepts every button. Intercept auxiliary
-// presses and map transformed drags into local units.
+// presses, transformed drags, and drags while empty-side file notes need
+// same-frame alignment.
 func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
 	d := v.d
 	var limit, room float32
@@ -25,9 +44,22 @@ func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
 	var start, last float32
 	var active bool
 	var revision uint64
+	hidden := ui.NewSignal(true)
+	leftWidth := func() float32 {
+		if !(d.SplitPercent > 0) {
+			return room / 2
+		}
+		return min(room-limit, max(limit, room*d.SplitPercent/100))
+	}
 	grip := ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.Cursor(s.CursorResizeEW)).
-		AccessHidden(true).DimDisabled(false).KeepFocus()
-	grip.Draw(func(p *ui.Painter, _ ui.Rect) {
+		Role(ui.RoleSplitter).Label(label("splitDivider")).
+		AccessHidden(hidden.Get).
+		TabStop(false).FocusRing(false).DimDisabled(false).KeepFocus()
+	grip.OnFocus(func(in bool) {
+		hidden.Set(!in)
+		grip.Repaint()
+	})
+	grip.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !input.Valid() {
 			return
 		}
@@ -35,13 +67,13 @@ func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
 		room = max(0, width-1)
 		char := codechrome.MeasureCharWidth(p, codechrome.EditorFont(d.Font))
 		limit = v.splitPanes(width, char, 100, p.Theme().ScrollbarStyle.TrackWidth).NewW
-	})
-	leftWidth := func() float32 {
-		if !(d.SplitPercent > 0) {
-			return room / 2
+		if active || !hidden.Peek() {
+			vp := v.codeViewport(ui.Rect{X: r.X, Y: r.Y, W: width, H: input.LayoutBounds().H})
+			if vp.H > 0 {
+				p.Fill(ui.Rect{X: vp.X + leftWidth(), Y: vp.Y, W: 1, H: vp.H}, p.Theme().Accent, 0)
+			}
 		}
-		return min(room-limit, max(limit, room*d.SplitPercent/100))
-	}
+	})
 	grip.HitTest(func(x, y float32, r ui.Rect) bool {
 		left := leftWidth()
 		r.H = input.LayoutBounds().H
@@ -66,13 +98,15 @@ func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
 			last = 100 * next / room
 			d.SplitPercent = last
 			input.Relayout()
-			v.notes.Relayout()
+			if v.notes.Valid() {
+				v.notes.Relayout()
+			}
 		}
 	}
-	// The native grip lays out only the editors. When notes are present,
-	// keep the column with its pane through the drag and subsequent keys.
-	grip.TabStop(false).FocusRing(false).OnKey(func(ev ui.KeyEvent) bool {
-		if !v.live() || room <= 2*limit || ev.Mods != 0 || !v.notes.Valid() {
+	// Keep keyboard arrow resizing active even if empty-side notes disappear
+	// while the grip still holds focus from a prior drag.
+	grip.OnKey(func(ev ui.KeyEvent) bool {
+		if !v.live() || room <= 2*limit || ev.Mods != 0 {
 			return false
 		}
 		switch ev.Key {

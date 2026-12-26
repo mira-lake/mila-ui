@@ -409,7 +409,7 @@ func TestComposerTurnClockBelongsToVisibleTray(t *testing.T) {
 		}
 	}
 	tt.Frame()
-	check(0, 0)
+	check(0, 1)
 	tray.startTurn()
 	tt.Advance(time.Second)
 	check(1, 1)

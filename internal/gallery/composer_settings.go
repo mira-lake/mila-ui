@@ -142,7 +142,9 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 		// Live sandbox synced with all six settings cards below; stage width
 		// switches between Regular (680 DIP) and Expanded (960 DIP).
 
-		ui.Column().Key("live-composer-stage").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(stageMaxWidth), style.Gap(10)).Children(func() {
+		stage := ui.Column().Key("live-composer-stage").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(stageMaxWidth), style.Gap(10))
+		d.tray.bindTurnClock(stage)
+		stage.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				liveStageTitle := liveText(composerSettingsCopy, "LiveStageTitle")
 				ui.Text(liveStageTitle).

@@ -41,9 +41,9 @@ func (vp *viewportController) trackHold(card mountedCard) {
 	if card.holdSpace == nil || card.sliding == nil {
 		return
 	}
-	hidden := vp.c.WindowHidden()
+
 	readers.WatchBool(func() bool {
-		return vp.reduced.Get() || hidden.Get()
+		return vp.reduced.Get() || vp.availability.Get().Hidden
 	}, func(instant, _ bool) {
 		if !instant || !card.sliding.Peek() {
 			return
@@ -110,7 +110,7 @@ func (vp *viewportController) collapseHeldSpaces(cards []mountedCard) {
 	if vp == nil || vp.unmounted || len(cards) == 0 {
 		return
 	}
-	instant := vp.reduced.Peek() || vp.c.WindowHidden().Peek()
+	instant := vp.reduced.Peek() || vp.availability.Peek().Hidden
 	if vp.stack == StackCollapsible && len(cards) > 1 {
 		stillExpanded := vp.hoveredSig.Peek() || vp.hasViewportFocus() || (vp.state != nil && vp.state.focusNext != "")
 		if !stillExpanded {
@@ -221,7 +221,7 @@ func (vp *viewportController) applyTransferredHold(card mountedCard, hold float3
 		}
 		return
 	}
-	if !vp.reduced.Peek() && !vp.c.WindowHidden().Peek() {
+	if !vp.reduced.Peek() && !vp.availability.Peek().Hidden {
 		paintutil.Snap(card.holdSpace, hold)
 		card.sliding.Set(true)
 		card.holdSpace.Animate(0, reflowMoveAnimation)
@@ -247,7 +247,7 @@ func (vp *viewportController) undoRecentHold(cur []mountedCard, card mountedCard
 				} else if (vp.hoveredSig.Peek() || rec.wasHovered) && !vp.keyboardClosing {
 					paintutil.Snap(neighbor.holdSpace, remaining)
 					neighbor.sliding.Set(false)
-				} else if rec.prevSliding && !vp.reduced.Peek() && !vp.c.WindowHidden().Peek() {
+				} else if rec.prevSliding && !vp.reduced.Peek() && !vp.availability.Peek().Hidden {
 					paintutil.Snap(neighbor.holdSpace, remaining)
 					neighbor.sliding.Set(true)
 					neighbor.holdSpace.Animate(0, reflowMoveAnimation)
@@ -277,64 +277,4 @@ func (vp *viewportController) clearEmptyViewport(next []mountedCard) {
 		vp.hoveredSig.Set(false)
 	}
 	vp.cardsSig.Set(next)
-}
-
-func (vp *viewportController) cleanupCard(seq uint64) {
-	if vp == nil || vp.unmounted {
-		return
-	}
-	if vp.cardHasExit[seq] {
-		delete(vp.cardHasExit, seq)
-		vp.removeCardQuietly(seq)
-		return
-	}
-	vp.unregisterCard(seq)
-}
-
-func (vp *viewportController) removeCardQuietly(seq uint64) {
-	if vp == nil || vp.unmounted {
-		return
-	}
-	wasCardHovered := vp.cardHovered[seq]
-	wasHovered := vp.hoveredSig.Peek()
-	if wasCardHovered {
-		delete(vp.cardHovered, seq)
-	}
-	cur := vp.cardsSig.Peek()
-	idx := slices.IndexFunc(cur, func(c mountedCard) bool { return c.seq == seq })
-	if idx < 0 {
-		if wasCardHovered {
-			vp.scheduleHoverFlush()
-		}
-		return
-	}
-	removed := cur[idx]
-	removedHold := float32(0)
-	if removed.holdSpace != nil {
-		removedHold = max(0, removed.holdSpace.Peek())
-	}
-	removed.stopAction()
-	removed.stopHold()
-	next := slices.Delete(slices.Clone(cur), idx, idx+1)
-	if len(next) == 0 {
-		vp.clearEmptyViewport(next)
-		if removedHold > 0 {
-			vp.recordRecentHold(removed.id, recentHold{
-				removedHold: removedHold,
-				wasHovered:  wasHovered,
-			})
-		}
-		return
-	}
-	vp.pruneFirstSeen(next)
-	if removedHold > 0 {
-		vp.recordRecentHold(removed.id, recentHold{
-			removedHold: removedHold,
-			wasHovered:  wasHovered,
-		})
-	}
-	vp.cardsSig.Set(next)
-	if wasCardHovered && !vp.gapHovered && len(vp.cardHovered) == 0 {
-		vp.pendingRemovalHoverFlush = true
-	}
 }

@@ -1,6 +1,7 @@
 package mount
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -422,5 +423,74 @@ func TestLockoutForgetsConsumedMenuPress(t *testing.T) {
 	tt.Release(child.Bounds().Center())
 	if presses != 1 || cancels != 0 {
 		t.Fatalf("later child presses=%d cancels=%d", presses, cancels)
+	}
+}
+
+func TestDisclosurePreservesExternalFocus(t *testing.T) {
+	open := ui.NewSignal(true)
+	var inside, outside ui.Element
+	var c *ui.Context
+	tt := newTester(t, func() {
+		c = ui.Current()
+		trigger := ui.Button("Expand")
+		body := ui.Column().Hidden(func() bool { return !open.Get() })
+		body.Children(func() { inside = ui.Button("Inside") })
+		outside = ui.Button("Outside")
+		RestoreDisclosureFocus(open, body, trigger, nil)
+	})
+	inside.Focus()
+	tt.Frame()
+	c.Post(func() { outside.Focus(); open.Set(false) })
+	tt.Frame()
+	if !outside.Focused() {
+		t.Fatal("collapse stole focus")
+	}
+}
+
+func TestKeyHintEmptyKeys(t *testing.T) {
+	tt := newTester(t, func() { MountKeyHints(ui.Current(), []KeyHint{{Keys: []string{"", "K", ""}, Caption: "Open"}}) })
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "K Open"); !ok {
+		t.Fatal("missing normalized hint")
+	}
+}
+
+func TestInvalidRegistrationPreservesOwner(t *testing.T) {
+	retired := 0
+	newTester(t, func() {
+		b := Bind(1.0, func(float64) { retired++ })
+		b.Set(math.NaN(), nil)
+		if retired != 0 {
+			t.Fatal("invalid key retired live owner")
+		}
+		b.Close()
+		if retired != 1 {
+			t.Fatal("lost live owner")
+		}
+	})
+}
+
+func TestDisclosurePreservesOverlayFocus(t *testing.T) {
+	open := ui.NewSignal(true)
+	var inside, outside ui.Element
+	var c *ui.Context
+	tt := newTester(t, func() {
+		c = ui.Current()
+		ui.DialogBase(ui.NewSignal(true), func(_, panel ui.Element) {
+			trigger := ui.Button("Expand")
+			body := ui.Column().Hidden(func() bool { return !open.Get() })
+			body.Children(func() { inside = ui.Button("Inside") })
+			outside = ui.Button("Outside")
+			RestoreDisclosureFocus(open, body, trigger, nil)
+		})
+	})
+	inside.Focus()
+	tt.Frame()
+	if !inside.Focused() {
+		t.Fatal("cannot focus body")
+	}
+	c.Post(func() { outside.Focus(); open.Set(false) })
+	tt.Frame()
+	if !outside.Focused() {
+		t.Fatal("collapse stole focus in dialog")
 	}
 }

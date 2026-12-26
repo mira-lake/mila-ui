@@ -561,3 +561,51 @@ func TestComposerTodosRingStillOutsideWorking(t *testing.T) {
 		t.Fatalf("Composer-05 Stop receipt not localized: %q", d.LastDetail)
 	}
 }
+
+func TestComposerInitialRunningElapsedTicksAndStops(t *testing.T) {
+	for _, code := range []string{"Composer-05", "Composer-06", "Composer-07", "Composer-08"} {
+		t.Run(code, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + code)
+			tt := newGalleryTester(t, s.View, 1440, 960, reducedMotionTesterOptions)
+			tt.SetLocale("en")
+			tt.Frame()
+			if code == "Composer-08" {
+				clickOriginalSize(t, tt, "Streaming")
+			}
+			if !tt.HasText("1m 24s") {
+				t.Fatal("missing initial elapsed reading")
+			}
+			tt.Advance(3100 * time.Millisecond)
+			if !tt.HasText("1m 27s") {
+				t.Fatal("initial elapsed reading did not advance by three seconds")
+			}
+			if code == "Composer-07" || code == "Composer-08" {
+				clickOriginalSize(t, tt, "Stop")
+				tt.Advance(3 * time.Second)
+				if tt.Timers() != 0 || tt.HasText("1m 27s") != (code == "Composer-07") {
+					t.Fatalf("wrong stopped reading or deadline count: timers=%d", tt.Timers())
+				}
+			}
+		})
+	}
+}
+
+func TestComposerConversationQueueCopyMatchesPillSemantics(t *testing.T) {
+	var d composerConversationDemo
+	d.seed("en")
+	t.Cleanup(d.close)
+	d.toolbar.Composer.EnqueueBlock("First", nil, nil)
+	d.toolbar.Composer.EnqueueBlock("Second", nil, nil)
+
+	zh := d.queueFeedback("zh-Hans")
+	if !strings.Contains(zh, "2t · 2m") || strings.Contains(zh, "分钟") {
+		t.Fatalf("zh-Hans queue description contradicts pill semantics: %q", zh)
+	}
+	en := d.queueFeedback("en")
+	if !strings.Contains(en, "2t · 2m") || strings.Contains(en, "minutes") {
+		t.Fatalf("en queue description contradicts pill semantics: %q", en)
+	}
+}

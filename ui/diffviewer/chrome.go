@@ -64,7 +64,7 @@ func (v *viewer) status() {
 				}
 				return reading(DiffCounts{Added: uint64(stats.Added), Deleted: uint64(stats.Deleted), Status: status}, DiffStatsOptions{}, "", i18n.ResolveLocaleIn(v.c))
 			})
-			statsView(r, false, func() theme.DiffTokens { return v.app.Get().diff })
+			statsView(r, nil, func() theme.DiffTokens { return v.app.Get().diff })
 		})
 	})
 }
@@ -126,7 +126,7 @@ func (v *viewer) toolbar() {
 			b.Checked(on)
 			codechrome.StyleActiveToolWhen(b, on, .1)
 		}
-		bindAction(b, v.dis, v.config.Peek, func() {
+		bindAction(b, v.dis, func() any { return v.config.Peek() }, func() {
 			if v.live() {
 				run()
 			}
@@ -224,7 +224,7 @@ func (v *viewer) copyNew() {
 		return idle()
 	}
 	b := codechrome.QuietTool(idle, icons.Copy())
-	allow := allowAction(b, v.dis, src.Peek)
+	allow := allowAction(b, v.dis, func() any { return src.Peek() })
 	status = clipboard.Bind(b, func() string { return v.d.New.String() }, clipboard.Options[*source]{
 		Source:   src,
 		Duration: 2 * time.Second,
