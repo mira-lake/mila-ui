@@ -125,11 +125,14 @@ func (s *State) Configure(rules Rules) {
 	previous := s.effectiveLocale()
 	s.rules = rules
 	if s.effectiveLocale() != previous {
+		changed := s.translateRows()
 		if s.bannerKey != "" && s.core.Error() != "" {
 			s.core.TranslateError(s.msg(s.bannerKey, s.bannerArgs))
+			changed = true
+		}
+		if changed {
 			s.bump()
 		}
-		s.translateRows()
 	}
 }
 
@@ -237,7 +240,9 @@ func (s *State) setBuiltinError(key string, args map[string]any) {
 	s.bannerKey, s.bannerArgs = key, args
 }
 
-func (s *State) translateRows() {
+// Update all built-in messages before the caller publishes one revision.
+func (s *State) translateRows() bool {
+	changed := false
 	items := s.core.LiveItems()
 	for i := range items {
 		it := &items[i]
@@ -250,9 +255,10 @@ func (s *State) translateRows() {
 		}
 		if text := s.msg(it.ErrorKey, args); text != it.Error {
 			it.Error = text
-			s.bumpRow(it.ID)
+			changed = true
 		}
 	}
+	return changed
 }
 
 func (s *State) bumpRow(id string) {

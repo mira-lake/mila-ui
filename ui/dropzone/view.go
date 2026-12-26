@@ -172,6 +172,7 @@ type dropzoneView struct {
 	errorSeq     *ui.Memo[uint64]
 	promptMemo   *ui.Memo[*promptText]
 	listSnapMemo *ui.Memo[*listSnap]
+	errorLocale  *ui.Memo[string]
 
 	// Interactive signals.
 	dragging      *ui.Signal[bool]
@@ -194,7 +195,7 @@ type dropzoneView struct {
 	fallback              *State
 	seenAnnounceSeq       uint64
 	seenErrorSeq          uint64
-	pasteHeld             bool
+	pasteHeld             *ui.Signal[bool]
 	unavailableSeq        uint64
 	firstFrameDone        bool
 	alive                 bool
@@ -249,6 +250,7 @@ func View(s *State, o Options) ui.Element {
 		winHidden:     c.WindowHidden(),
 		winActive:     c.WindowActive(),
 		dragging:      ui.NewSignal(false).OwnedWrite(),
+		pasteHeld:     ui.NewSignal(false).OwnedWrite(),
 		zoneHovered:   ui.NewSignal(false).OwnedWrite(),
 		promptHovered: ui.NewSignal(false).OwnedWrite(),
 		pointerNormX:  ui.NewSignal(float32(0.5)).OwnedWrite(),
@@ -356,9 +358,9 @@ func View(s *State, o Options) ui.Element {
 		inner.OnKey(func(ev ui.KeyEvent) bool {
 			if ev.Mods == ui.Cmd && ev.Key == ui.KeyV {
 				if !ev.Repeat {
-					v.pasteHeld = v.pasteFiles()
+					v.pasteHeld.Set(v.pasteFiles())
 				}
-				return v.pasteHeld
+				return v.pasteHeld.Peek()
 			}
 			return false
 		})

@@ -124,3 +124,61 @@ func TestAcceptRulesAcrossBatchAndDialog(t *testing.T) {
 		}
 	}
 }
+
+func TestAppendBatchExtendsIndex(t *testing.T) {
+	var s Store
+	for i := range 12 {
+		s.AppendLive(Entry{ID: strconv.Itoa(i)})
+	}
+	if !s.HasItem("10") {
+		t.Fatal("missing item")
+	}
+	s.CommitAdded([]Entry{{ID: "a"}, {ID: "b"}}, false, nil)
+	if s.positions["a"] != 12 || s.positions["b"] != 13 || s.positions["10"] != 10 {
+		t.Fatalf("append discarded positions: %v", s.positions)
+	}
+	s.CommitAdded([]Entry{{ID: "only"}}, true, nil)
+	if s.positions != nil || s.HasItem("a") {
+		t.Fatal("replacement kept stale index")
+	}
+}
+
+func TestEmptyIDAndTranslationGuards(t *testing.T) {
+	var s Store
+	s.AppendLive(Entry{})
+	if s.HasItem("") {
+		t.Error("matched an empty ID")
+	}
+	for i := range 10 {
+		s.AppendLive(Entry{ID: strconv.Itoa(i)})
+	}
+	if s.HasItem("") || s.positions != nil {
+		t.Error("indexed empty ID")
+	}
+	s.SetError("original")
+	s.MarkClosed()
+	s.TranslateError("translated")
+	if s.Error() != "original" {
+		t.Error("translated a closed store")
+	}
+	var empty *Store
+	empty.TranslateError("ignored")
+}
+
+func BenchmarkAppendAndLookup(b *testing.B) {
+	rows := make([]Entry, 1000)
+	for i := range rows {
+		rows[i].ID = strconv.Itoa(i)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		var s Store
+		for i := range rows {
+			s.CommitAdded(rows[i:i+1], false, nil)
+			if !s.HasItem(rows[i].ID) {
+				b.Fatal("missing item")
+			}
+		}
+	}
+}

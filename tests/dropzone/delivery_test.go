@@ -201,3 +201,42 @@ func BenchmarkUploadProgress(b *testing.B) {
 		}
 	}
 }
+
+func TestTranslateSelectionOnce(t *testing.T) {
+	for _, restore := range []bool{false, true} {
+		st := dropzone.NewState()
+		defer st.Close()
+		rules := dropzone.Rules{Locale: "en", MaxSize: 1, Accept: ".pdf"}
+		st.Configure(rules)
+		st.AddCandidates([]dropzone.Candidate{{Name: "a.pdf", Size: 2}, {Name: "b.pdf", Size: 3}, {Name: "c.png"}})
+		rules.Locale = "zh-Hans"
+		rev := st.Version()
+		if restore {
+			id := st.StashSelection()
+			st.Configure(rules)
+			rev = st.Version()
+			st.RestoreSelection(id)
+		} else {
+			st.Configure(rules)
+		}
+		if n := st.Version() - rev; n != 1 {
+			t.Errorf("restore=%v published %d revisions", restore, n)
+		}
+		for _, r := range st.Items() {
+			if r.Error == "" || strings.Contains(r.Error, "larger") {
+				t.Errorf("stale row %q", r.Error)
+			}
+		}
+	}
+}
+
+func TestSingleFilePublishesOnceWithoutCancellation(t *testing.T) {
+	st := dropzone.NewState()
+	defer st.Close()
+	st.Configure(dropzone.Rules{SingleFile: true})
+	before := st.Version()
+	st.AddCandidates([]dropzone.Candidate{{Name: "one"}})
+	if n := st.Version() - before; n != 1 {
+		t.Errorf("published %d revisions", n)
+	}
+}

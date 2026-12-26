@@ -184,6 +184,10 @@ func categoryIcon(category FileCategory) *ui.SVG {
 }
 
 func (v *dropzoneView) initListSnap() {
+	v.errorLocale = ui.NewMemo(func() string {
+		v.state.observe()
+		return v.state.rules.Locale
+	})
 	generation := ui.NewMemo(func() uint64 {
 		v.state.observe()
 		return v.state.core.Gen()
@@ -279,6 +283,9 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 			return rowSnap{}
 		}
 		it := &st.core.LiveItems()[i]
+		if it.ErrorKey != "" {
+			_ = v.errorLocale.Get()
+		}
 		return rowSnap{
 			name:       it.Name,
 			size:       it.Size,

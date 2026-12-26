@@ -260,7 +260,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) (
 	oldCancels, epoch := s.core.CommitAdded(added, single, func(old dropzonecore.Entry) {
 		s.removeThumbnail(entryPreview(old.Preview))
 	})
-	if single {
+	if len(oldCancels) > 0 {
 		s.bump()
 		dropzonecore.CancelUploads(oldCancels)
 	}

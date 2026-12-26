@@ -60,7 +60,8 @@ func (v *dropzoneView) attachTargetOverlay(zone ui.Element, zoneRadius *ui.Anima
 	glowY := newTrackedAnimated(0.35, smoothSpring, v.pointerNormY.Get, glowReduced.Get)
 
 	initialized := false
-	readers.WatchAny(func() any {
+	var next, prev targetPaintKey
+	readers.Watch(func() bool {
 		rad := zoneRadius.Get()
 		dg := dragGlow.Get()
 		var gx, gy float32
@@ -68,7 +69,7 @@ func (v *dropzoneView) attachTargetOverlay(zone ui.Element, zoneRadius *ui.Anima
 			gx = glowX.Get()
 			gy = glowY.Get()
 		}
-		return targetPaintKey{
+		next = targetPaintKey{
 			tokenStamp:  paintutil.TokenStamp(v.tokReader.Get()),
 			radiusBits:  math.Float32bits(rad),
 			glowBits:    math.Float32bits(dg),
@@ -78,7 +79,9 @@ func (v *dropzoneView) attachTargetOverlay(zone ui.Element, zoneRadius *ui.Anima
 			promptHover: v.promptHovered.Get(),
 			disabled:    v.effDisabled.Get(),
 		}
-	}, func(_, _ any) {
+		return next == prev
+	}, func() {
+		prev = next
 		if !initialized {
 			initialized = true
 			return

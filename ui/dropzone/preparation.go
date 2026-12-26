@@ -18,8 +18,8 @@ const (
 
 // Admission covers waiting, running and ready batches across all instances.
 // Reserve before copying input or starting a goroutine. The byte budget covers
-// input, encoded previews and estimated RGBA pixels, not the host's selection
-// or the image decoder's transient allocations.
+// input, encoded previews, estimated decoded pixels and RGBA conversions.
+// Decoder scratch space and the host's selection are separate.
 var preparationBudget = dropzonecore.NewPreparationBudget(maxPreparationJobs, maxPreparationBytes)
 
 var prepareWorkerSem = make(chan struct{}, 2)

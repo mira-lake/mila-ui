@@ -290,3 +290,20 @@ func TestRemoveRespectsNewRetryFocus(t *testing.T) {
 		t.Fatal("neighbor focus replaced the user's retry focus")
 	}
 }
+
+func TestIdleTargetsIgnoreUnrelatedKeys(t *testing.T) {
+	tt := testkit.New(t, func() {
+		for range 8 {
+			dropzone.View(nil, dropzone.Options{})
+		}
+	})
+	tt.SettleFrames(3)
+	tt.Key(0, ui.KeyA)
+	before := tt.Stats().Bindings
+	tt.Key(0, ui.KeyB)
+	n := tt.Stats().Bindings - before
+	t.Logf("unrelated key ran %d bindings", n)
+	if n >= 8 {
+		t.Fatalf("unrelated key ran %d bindings", n)
+	}
+}

@@ -87,8 +87,9 @@ func preparePathsWithStats(paths []string, locale string, rules Rules, plan path
 }
 
 // PreparePNGBytes clones pngData, validates that it is a decodable PNG image,
-// and decodes an optional preview. Validation accepts up to 64 MiB encoded,
-// 16 megapixels (4096 squared), and 65535 pixels per side. It is safe
+// and decodes an optional preview. Validation accepts up to 64 MiB encoded
+// and up to 512 MiB of filtered scanlines. Images exceeding the preview
+// limits can still be attached without a bitmap. It is safe
 // to run on a background worker goroutine. The returned Data is independent
 // of the bytes the bitmap retains for redraws. Pass a BCP 47 locale tag for
 // the fallback filename when name is blank. An empty locale defaults to
@@ -115,41 +116,31 @@ func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, le
 	if len(pngData) == 0 || lease.Canceled() {
 		return Candidate{}, false, false
 	}
-	cfg, err := png.DecodeConfig(bytes.NewReader(pngData))
-	// Bound the decoder's output and row buffers even without a preview.
-	if err != nil || cfg.Width > 65535 || cfg.Height > 65535 ||
-		cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > dropzonecore.MaxThumbnailPixels {
-		return Candidate{}, false, true
-	}
-	locale = i18n.NormalizeLocale(locale)
 	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {
-		trimmed = i18n.Catalog.Format(locale, "dropzoneClipboardImage", nil)
+		trimmed = i18n.Catalog.Format(i18n.NormalizeLocale(locale), "dropzoneClipboardImage", nil)
+	}
+	preview := MatchesAccept(rules.Accept, trimmed, "image/png") &&
+		(rules.MaxSize <= 0 || int64(len(pngData)) <= rules.MaxSize)
+	// Admission can change while a queued item is waiting for delivery.
+	// Check integrity even when the current rules preclude a preview.
+	cfg, err := png.DecodeConfig(bytes.NewReader(pngData))
+	if err != nil {
+		return Candidate{}, false, true
+	}
+	chunks := pngImageData(pngData)
+	if chunks == nil {
+		return Candidate{}, false, true
 	}
 	var bmp *ui.Bitmap
-	if MatchesAccept(rules.Accept, trimmed, "image/png") && (rules.MaxSize <= 0 || int64(len(pngData)) <= rules.MaxSize) {
-		if len(pngData) <= maxThumbnailDecodeBytes && dropzonecore.ValidBitmapDimensions(cfg.Width, cfg.Height) {
-			if lease.Canceled() {
-				return Candidate{}, false, false
-			}
-			if lease.Reserve(int64(cfg.Width) * int64(cfg.Height) * 4) {
-				decoded, decErr := ui.DecodeBitmap(pngData)
-				if decErr != nil {
-					return Candidate{}, false, true
-				}
-				bmp = decoded
-			}
-		}
-	}
-	// DecodeConfig stops before the image data. When preview generation
-	// skipped decoding, still verify the pixel stream, checksums and IEND.
-	if bmp == nil {
-		if lease.Canceled() {
-			return Candidate{}, false, false
-		}
-		if _, err := png.Decode(bytes.NewReader(pngData)); err != nil {
+	if preview && len(pngData) <= maxThumbnailDecodeBytes {
+		bmp, err = previewBitmap(pngData, cfg, lease)
+		if err != nil {
 			return Candidate{}, false, true
 		}
+	}
+	if bmp == nil && !validPNGScanlines(chunks, cfg, pngData, lease) {
+		return Candidate{}, false, !lease.Canceled()
 	}
 	return Candidate{
 		Name:         trimmed,
@@ -211,15 +202,37 @@ func (p pathPreparation) decodeBytes(clonedData []byte) *ui.Bitmap {
 		return nil
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(clonedData))
-	if err != nil || !dropzonecore.ValidBitmapDimensions(cfg.Width, cfg.Height) {
+	if err != nil || p.canceled() {
 		return nil
 	}
-	if p.canceled() || !p.lease.Reserve(int64(cfg.Width)*int64(cfg.Height)*4) {
-		return nil
-	}
-	bmp, err := ui.DecodeBitmap(clonedData)
-	if err != nil {
-		return nil
-	}
+	bmp, _ := previewBitmap(clonedData, cfg, p.lease)
 	return bmp
+}
+
+// A skipped preview is not a decoding failure. Reserve both the decoded
+// pixels and their RGBA conversion before entering the bitmap decoder.
+func previewBitmap(data []byte, cfg image.Config, lease *preparationLease) (*ui.Bitmap, error) {
+	if !dropzonecore.ValidBitmapDimensions(cfg.Width, cfg.Height) || lease.Canceled() {
+		return nil, nil
+	}
+	if lease == nil {
+		lease = admitPreparation(int64(len(data)))
+		if lease == nil {
+			return nil, nil
+		}
+		defer lease.Release()
+	}
+	decoded := int64(4)
+	if len(data) >= 29 && bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		if data[24] == 16 {
+			decoded = 8
+		}
+		if data[28] == 1 {
+			decoded *= 2
+		} // Adam7 also decodes the individual passes.
+	}
+	if !lease.Reserve(int64(cfg.Width) * int64(cfg.Height) * (decoded + 4)) {
+		return nil, nil
+	}
+	return ui.DecodeBitmap(data)
 }

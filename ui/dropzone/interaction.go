@@ -146,26 +146,33 @@ func (v *dropzoneView) focusRowAction(itemID string, preferRetry bool) {
 // when the chord starts, then holds it through repeats even if the pointer moves.
 func (v *dropzoneView) mountPasteShortcut() {
 	armed := ui.NewSignal(false).OwnedWrite()
-	// KeyDown can update before the modifier state. Pointer movement can
-	// update modifiers independently, so only releasing V ends ownership.
-	type pasteChord struct{ held, command bool }
-	var next, prev pasteChord
-	readers.Watch(func() bool {
-		held := v.c.KeyDown(ui.KeyV)
-		next = pasteChord{held, held && v.c.Modifiers() == ui.Cmd}
-		return next == prev
+	// KeyDown subscribes to the entire window key set. Only listen while
+	// eligible for paste or waiting for a chord we already handled to end.
+	ui.Show(func() bool {
+		return armed.Get() || v.pasteHeld.Get() || v.inner.FocusWithin() ||
+			(v.available.Get() && (v.zoneHovered.Get() || v.promptHovered.Get()))
 	}, func() {
-		prev = next
-		if !next.held {
-			armed.Set(false)
-			v.pasteHeld = false
-			return
-		}
-		if !next.command || armed.Peek() || v.pasteHeld {
-			return
-		}
-		hovered := v.zoneHovered.Peek() || v.promptHovered.Peek()
-		armed.Set(hovered && !ui.Untrack(v.inner.FocusWithin) && v.availableNow() && !v.c.FocusTakesText() && hasPastePayload(v.c))
+		// KeyDown can update before the modifier state. Pointer movement can
+		// update modifiers independently, so only releasing V ends ownership.
+		type pasteChord struct{ held, command bool }
+		var next, prev pasteChord
+		readers.Watch(func() bool {
+			held := v.c.KeyDown(ui.KeyV)
+			next = pasteChord{held, held && v.c.Modifiers() == ui.Cmd}
+			return next == prev
+		}, func() {
+			prev = next
+			if !next.held {
+				armed.Set(false)
+				v.pasteHeld.Set(false)
+				return
+			}
+			if !next.command || armed.Peek() || v.pasteHeld.Peek() {
+				return
+			}
+			hovered := v.zoneHovered.Peek() || v.promptHovered.Peek()
+			armed.Set(hovered && !ui.Untrack(v.inner.FocusWithin) && v.availableNow() && !v.c.FocusTakesText() && hasPastePayload(v.c))
+		})
 	})
 	ui.Show(armed, func() {
 		ui.Shortcut(ui.Cmd, ui.KeyV, func() {

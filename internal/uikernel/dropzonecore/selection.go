@@ -147,10 +147,13 @@ func (s *Store) LiveItems() []Entry {
 }
 
 // Index larger selections lazily. The index belongs to the item slice and
-// moves with it when stashed. Structural edits invalidate it.
+// moves with it when stashed. Removal or replacement invalidates it.
 type itemIndex map[string]int
 
 func (idx *itemIndex) find(items []Entry, id string) int {
+	if id == "" {
+		return -1
+	}
 	if len(items) <= 8 {
 		for i := range items {
 			if items[i].ID == id {
@@ -226,7 +229,7 @@ func (s *Store) SetError(message string) {
 
 // TranslateError updates a visible refusal without replaying its cue.
 func (s *Store) TranslateError(text string) {
-	if s.errText != "" {
+	if s != nil && !s.closed && s.errText != "" {
 		s.errText = text
 	}
 }
@@ -422,10 +425,15 @@ func (s *Store) CommitAdded(added []Entry, singleFile bool, onReplacing func(Ent
 		}
 		clear(s.items)
 		s.items = append(s.items[:0], added...)
+		s.positions = nil
 	} else {
+		if s.positions != nil {
+			for i := range added {
+				s.positions[added[i].ID] = len(s.items) + i
+			}
+		}
 		s.items = append(s.items, added...)
 	}
-	s.positions = nil
 	s.itemsGen++
 	epoch = s.epoch
 	if singleFile {
