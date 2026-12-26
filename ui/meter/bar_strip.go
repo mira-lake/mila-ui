@@ -18,7 +18,8 @@ import (
 
 // BarStripItem describes one selectable vertical-bar tile in a BarStrip.
 // Give each item a unique, non-empty ID that remains stable across updates;
-// items with empty or duplicate IDs render as non-selectable disabled tiles.
+// only the first occurrence of a non-empty ID can be selected. Later
+// occurrences and items with empty IDs render as disabled tiles.
 type BarStripItem struct {
 	// ID uniquely identifies the tile for selection and reactive reconciliation.
 	ID string
@@ -88,21 +89,19 @@ func equalBarStripItems(a, b []BarStripItem) bool {
 		return false
 	}
 	for i := range a {
-		x, y := a[i], b[i]
-		if x.ID != y.ID ||
-			x.Label != y.Label ||
-			x.ValueText != y.ValueText ||
-			metertrack.NormFloat64(x.Value) != metertrack.NormFloat64(y.Value) ||
-			metertrack.NormFloat64(x.Projection) != metertrack.NormFloat64(y.Projection) ||
-			x.Unknown != y.Unknown ||
-			x.Tooltip != y.Tooltip ||
-			x.AccessibleLabel != y.AccessibleLabel ||
-			x.Color != y.Color ||
-			x.Disabled != y.Disabled {
+		if !sameBarStripItem(a[i], b[i]) {
 			return false
 		}
 	}
 	return true
+}
+
+func sameBarStripItem(x, y BarStripItem) bool {
+	if !metertrack.SameFloat64(x.Value, y.Value) || !metertrack.SameFloat64(x.Projection, y.Projection) {
+		return false
+	}
+	x.Value, y.Value, x.Projection, y.Projection = 0, 0, 0, 0
+	return x == y
 }
 
 func barStripTargetToken(id string, selectable, disabled bool) uint64 {
@@ -263,7 +262,7 @@ func mountBarStripTile(
 	var hasRow bool
 	rowVer := readers.VersionMemo(func() bool {
 		next := rowsMemo.Get().byKey[rowKey]
-		if !hasRow || next != curRow {
+		if !hasRow || next.selectable != curRow.selectable || !sameBarStripItem(next.item, curRow.item) {
 			curRow = next
 			hasRow = true
 			return true
@@ -274,7 +273,6 @@ func mountBarStripTile(
 	peekRow := func() barStripRow { rowVer.Peek(); return curRow }
 
 	var curShare metercore.BarStripShare
-	var hasShare bool
 	shareVer := readers.VersionMemo(func() bool {
 		it := readRow().item
 		next := metercore.ComputeBarStripShare(metercore.BarStripSample{
@@ -282,12 +280,7 @@ func mountBarStripTile(
 			Projection: it.Projection,
 			Unknown:    it.Unknown,
 		}, scaleMemo.Get())
-		if !hasShare || next != curShare {
-			curShare = next
-			hasShare = true
-			return true
-		}
-		return false
+		return updateReading(&curShare, next)
 	})
 	readShare := func() metercore.BarStripShare { shareVer.Get(); return curShare }
 	peekShare := func() metercore.BarStripShare { shareVer.Peek(); return curShare }
@@ -356,8 +349,8 @@ func mountBarStripTile(
 					obsH, projH := metercore.BarStripFillHeights(share, r.H)
 					fillRad := metercore.TrackRadius(r.W, tok.Radius.Small)
 
-					custom := paintutil.PainterColor(p, tok, row.item.Color)
-					hasCustom := custom.IsSet() && custom.A != 0
+					custom := meterInk(p, tok, row.item.Color, s.Color{})
+					hasCustom := custom.IsSet()
 
 					if projH > obsH {
 						capBase := tok.Text.Secondary

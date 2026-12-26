@@ -40,18 +40,10 @@ func stackedReading(o ReadingRowOptions, tokens ui.Reader[*theme.Tokens], compac
 		labelSize = paintutil.CaptionSize(tokens)
 		valueSize = paintutil.MicroSize(tokens)
 	}
-	var curStyle stackedValueStyle
-	var hasStyle bool
-	styleVer := readers.VersionMemo(func() bool {
-		next := resolveStackedValueStyle(tokens.Get(), o.ValueColor)
-		if !hasStyle || next != curStyle {
-			curStyle = next
-			hasStyle = true
-			return true
-		}
-		return false
+	var style stackedValueStyle
+	version := readers.VersionMemo(func() bool {
+		return updateReading(&style, resolveStackedValueStyle(tokens.Get(), o.ValueColor))
 	})
-
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(gap)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Baseline), s.Gap(theme.SpaceInline)).Children(func() {
 			label := mount.Text(o.Label, labelSize, s.FontWeight(s.Medium), paintutil.SecondaryText(tokens),
@@ -80,8 +72,8 @@ func stackedReading(o ReadingRowOptions, tokens ui.Reader[*theme.Tokens], compac
 				s.TextAlign(s.End),
 				s.LineHeight(theme.LineHeightCaption),
 				s.FontFeatures("tnum"),
-				s.TextColor(func() s.Color { styleVer.Get(); return curStyle.color }),
-				s.FontWeight(func() s.Weight { styleVer.Get(); return curStyle.weight }),
+				s.TextColor(func() s.Color { version.Get(); return style.color }),
+				s.FontWeight(func() s.Weight { version.Get(); return style.weight }),
 			).Tooltip(func() string { return readReading().spoken })
 			if o.Meta != nil {
 				attrs := []s.Attr{
@@ -138,7 +130,10 @@ func CapacityLegend(o CapacityLegendOptions) ui.Element {
 	return root.Children(func() {
 		entry(o.Fill, func() {
 			paintutil.LegendMark(tokens, theme.SpaceGroup, theme.CapacityTrackCompactHeight,
-				func() s.Color { return capacityInk(tokens, o.Color) })
+				func() s.Color {
+					tok := tokens.Get()
+					return meterInk(nil, tok, readColorOrZero(o.Color), tok.Accent.Blue.Mark)
+				})
 		})
 		entry(o.Reference, func() {
 			paintutil.LegendMark(nil, theme.BorderWidthBase*2, capacityGeometry(CapacityBarCompact).Mark,
