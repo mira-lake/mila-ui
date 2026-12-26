@@ -150,13 +150,12 @@ func ApplySearchRowFocus(row ui.Element, radius float32) ui.Element {
 	})
 
 	paintInit := false
-	var nextSnap, prevSnap searchRowFocusSnap
+	var next searchRowFocusSnap
 	readers.Watch(func() bool {
-		nextSnap = searchRowFocusSnap{focused: row.FocusWithin(), tok: tokReader.Get()}
-		return paintInit && nextSnap == prevSnap
+		next = searchRowFocusSnap{focused: row.FocusWithin(), tok: tokReader.Get()}
+		return next == snap
 	}, func() {
-		snap = nextSnap
-		prevSnap = nextSnap
+		snap = next
 		if paintInit {
 			cue.Repaint()
 		}
@@ -252,7 +251,15 @@ func trackPreeditOn(el ui.Element, cr composingReader, hub *InputHub, state *edi
 		ui.OnCleanup(unlisten)
 	}
 
-	ui.OnCleanup(func() { p.alive = false })
+	ui.OnCleanup(func() {
+		p.alive = false
+		p.fieldEl = ui.Element{}
+		p.composer = nil
+		if state != nil {
+			*state = editSourceState{}
+		}
+		p.setMarked(false)
+	})
 
 	const (
 		preeditFocused = 1 << iota
@@ -345,13 +352,13 @@ func (p *PreeditTracker) setMarked(on bool) {
 }
 
 func (p *PreeditTracker) isMarkedNow() bool {
-	if p == nil {
+	if p == nil || !p.alive || !p.fieldEl.Valid() {
 		return false
 	}
 	if p.marked {
 		return true
 	}
-	if p.composer != nil && p.fieldEl.Valid() {
+	if p.composer != nil {
 		return ui.Untrack(func() bool { return p.composer.Composing() })
 	}
 	return false
@@ -394,7 +401,7 @@ func (p *PreeditTracker) OnShortcut(scope ui.Element, mods ui.Modifiers, key ui.
 		if !p.alive || k.Mods != mods || k.Key != key {
 			return false
 		}
-		if p.fieldEl.Valid() && !ui.Untrack(p.fieldEl.Focused) {
+		if !p.fieldEl.Valid() || !ui.Untrack(p.fieldEl.Focused) {
 			return false
 		}
 		if p.isMarkedNow() {
@@ -442,10 +449,10 @@ func trackEditSourceOn(el ui.Element, cr composingReader, hub *InputHub, after f
 			state.pasted = ev.Text == "paste" || ev.Text == "pasteAndMatchStyle"
 			state.typed = false
 		case ui.InputKeyDown:
-			state.endedCompose = false
+			state.typed, state.endedCompose = false, false
 			state.pasted = state.pasted || (ev.Mods == ui.Cmd && ev.Key == ui.KeyV)
 		case ui.InputPointerDown:
-			state.endedCompose = false
+			*state = editSourceState{}
 		case ui.InputCompose:
 			// On Linux a cancellation followed by bare text can look exactly
 			// like an IME commit if no key or pointer press intervenes.

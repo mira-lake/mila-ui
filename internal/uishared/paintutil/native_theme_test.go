@@ -190,3 +190,78 @@ func TestTokenStampDistinguishesAppearancesAndAllocFree(t *testing.T) {
 		}
 	}
 }
+
+func TestNativePreferencesRoundTrip(t *testing.T) {
+	ui.TakeTurn(t)
+	nt := ui.LightTheme()
+	var scoped ui.Reader[*theme.Tokens]
+	tt := ui.NewTester(func() { scoped = paintutil.ScopedTokens{Override: ui.NewSignal(nt)}.WithPreferences(ui.Current()) }, 100, 100)
+	defer tt.Close()
+	for _, prefs := range []ui.Preferences{{HighContrast: true}, {ReduceTransparency: true}, {HighContrast: true, ReduceTransparency: true}, {}} {
+		tt.SetPreferences(prefs)
+		tt.Frame()
+		for i, tok := range []*theme.Tokens{scoped.Peek(), paintutil.NativeTokens(nt, prefs)} {
+			if tok.HighContrast != prefs.HighContrast || tok.ReduceTransparency != prefs.ReduceTransparency || tok.HighContrast && tok.Focus.Width < 3 || tok.ReduceTransparency && tok.Surface.Overlay.A != 255 {
+				t.Errorf("path %d contrast=%v transparency=%v focus=%v overlay=%v", i, tok.HighContrast, tok.ReduceTransparency, tok.Focus.Width, tok.Surface.Overlay)
+			}
+		}
+	}
+}
+
+func TestStampSymbolicAndNativeColorChanges(t *testing.T) {
+	tok := theme.TokensFor(ui.LightTheme())
+	tok.Border.Separator = s.Palette.Text
+	first := paintutil.TokenStamp(&tok)
+	tok.Border.Separator = s.Palette.Accent
+	second := paintutil.TokenStamp(&tok)
+	if first == second {
+		t.Error("palette identity ignored")
+	}
+	tok.Native.Success = s.RGB(1, 2, 3)
+	if second == paintutil.TokenStamp(&tok) {
+		t.Error("success ignored")
+	}
+}
+
+func TestWindowTokensRetainInactiveOverride(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := theme.TokensFor(ui.LightTheme())
+	native := *tok.Native
+	native.Radius = 31
+	native.Focus = s.RGB(200, 0, 0)
+	var radius float32
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		c.SetTheme(&native)
+		active := c.WindowActive()
+		ui.Box().Style(s.Size(32)).Draw(func(p *ui.Painter, _ ui.Rect) { radius = paintutil.WindowTokens(p, &tok, active.Peek()).Native.Radius })
+	}, 80, 80)
+	defer tt.Close()
+	for _, active := range []bool{true, false, true} {
+		tt.SetWindowActive(active)
+		tt.Frame()
+		if radius != 31 {
+			t.Errorf("active=%v radius=%v", active, radius)
+		}
+	}
+}
+
+func TestStampColorEncoding(t *testing.T) {
+	tok := theme.TokensFor(ui.LightTheme())
+	wide := s.Oklch(.7, .4, 30)
+	if !wide.IsWide() {
+		t.Fatal("expected a wide-gamut sample")
+	}
+	for _, pair := range [][2]s.Color{
+		{{}, s.Transparent},
+		{wide, wide.SRGB()},
+		{s.LightDark(s.Palette.Text, s.Palette.Accent), s.LightDark(s.Palette.Text, s.Palette.Focus)},
+	} {
+		tok.Border.Separator = pair[0]
+		before := paintutil.TokenStamp(&tok)
+		tok.Border.Separator = pair[1]
+		if before == paintutil.TokenStamp(&tok) {
+			t.Errorf("indistinguishable colors %v", pair)
+		}
+	}
+}

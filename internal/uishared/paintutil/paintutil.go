@@ -109,6 +109,7 @@ func TransparentOf(color s.Color) s.Color {
 // already covers the first value. A change repaints only live targets.
 func Bind[T comparable](compute func() T, targets ...ui.Element) func() T {
 	var current T
+	targets = append([]ui.Element(nil), targets...)
 	ready := false
 	readers.WatchSnapshot(compute, func(next, _ T) {
 		current = next

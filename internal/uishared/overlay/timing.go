@@ -742,6 +742,7 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 // is inactive and ready to use; NewLeaveGrace also registers automatic Reset
 // on the active reactive owner's cleanup.
 type LeaveGrace struct {
+	manual      bool
 	since       time.Time
 	gen         uint64
 	cancelTimer func()
@@ -757,7 +758,7 @@ func NewLeaveGrace() *LeaveGrace {
 
 // Active reports whether a leave-grace countdown is currently running.
 func (g *LeaveGrace) Active() bool {
-	return g != nil && (!g.since.IsZero() || g.cancelTimer != nil)
+	return g != nil && (g.manual || g.cancelTimer != nil)
 }
 
 // Reset cancels any pending leave-grace countdown and timer.
@@ -766,6 +767,7 @@ func (g *LeaveGrace) Reset() {
 		return
 	}
 	g.gen++
+	g.manual = false
 	if g.cancelTimer != nil {
 		g.cancelTimer()
 		g.cancelTimer = nil
@@ -781,7 +783,7 @@ func (g *LeaveGrace) Close() {
 // Start begins a timer-driven leave-grace countdown of duration delay and
 // invokes onExpire once delay elapses. It returns true while the overlay should
 // remain open and false if delay <= 0 (calling onExpire immediately). Calling
-// Reset before expiry cancels the timer with zero spurious wakeups.
+// Reset before expiry cancels the timer. Switching from Hold starts a new timer.
 func (g *LeaveGrace) Start(delay time.Duration, onExpire func()) bool {
 	if g == nil || delay <= 0 {
 		g.Reset()
@@ -790,9 +792,10 @@ func (g *LeaveGrace) Start(delay time.Duration, onExpire func()) bool {
 		}
 		return false
 	}
-	if g.Active() {
+	if g.cancelTimer != nil {
 		return true
 	}
+	g.manual = false
 	c := ui.Current()
 	g.gen++
 	myGen := g.gen
@@ -813,19 +816,26 @@ func (g *LeaveGrace) Start(delay time.Duration, onExpire func()) bool {
 // Hold synchronously starts or advances a pure time-based grace countdown of
 // duration delay at now without scheduling window timers. It returns true while
 // the overlay should remain open, or resets and returns false once delay has
-// elapsed (or delay <= 0).
+// elapsed (or delay <= 0). Switching from Start retains the original start
+// time and cancels the timer and its callback.
 func (g *LeaveGrace) Hold(now time.Time, delay time.Duration) bool {
 	if g == nil || delay <= 0 {
 		g.Reset()
 		return false
 	}
-	if g.since.IsZero() {
+	if !g.Active() {
 		g.since = now
 	}
+	if g.cancelTimer != nil {
+		g.gen++
+		g.cancelTimer()
+		g.cancelTimer = nil
+	}
+	g.manual = true
 	if now.Sub(g.since) < delay {
 		return true
 	}
-	g.since = time.Time{}
+	g.Reset()
 	return false
 }
 
@@ -851,7 +861,11 @@ func HoverDelayFor(nativeDelay, base, floor time.Duration) time.Duration {
 		return floor
 	}
 	scale := min(2, max(.4, float64(nativeDelay)/float64(defaultTooltipDelay)))
-	return max(floor, time.Duration(float64(base)*scale))
+	scaled := float64(base) * scale
+	if scaled >= 1<<63 {
+		return 1<<63 - 1
+	}
+	return max(floor, time.Duration(scaled))
 }
 
 func readBoolOpt(fallback bool, r ui.Reader[bool]) bool {

@@ -51,11 +51,12 @@ func ScrolledHairline(host ui.Element, scroll *ui.ScrollState, tokens ui.Reader[
 	if !ok {
 		return
 	}
+	active := ui.Current().WindowActive()
 	layer.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 || ui.Untrack(scroll.Y) <= 0 {
 			return
 		}
-		tok := paintutil.PaintTokens(toks.Peek(), p.Theme())
+		tok := paintutil.WindowTokens(p, toks.Peek(), active.Peek())
 		if tok == nil {
 			return
 		}
@@ -63,16 +64,20 @@ func ScrolledHairline(host ui.Element, scroll *ui.ScrollState, tokens ui.Reader[
 		p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, sep)
 	})
 
-	type scrolledHairlineSnap struct {
-		scrolled bool
-		stamp    uint64
-	}
-	paintutil.RepaintOn(func() any {
-		return scrolledHairlineSnap{
-			scrolled: scroll.Y() > 0,
-			stamp:    paintutil.TokenStamp(toks.Get()),
+	var next, previous [2]s.Color
+	readers.Watch(func() bool {
+		next = [2]s.Color{}
+		if scroll.Y() > 0 {
+			if tok := toks.Get(); tok != nil {
+				next[0] = tok.Border.Separator
+				next[1] = paintutil.TokenColor(tok, next[0])
+			}
 		}
-	}, layer)
+		return next == previous
+	}, func() {
+		previous = next
+		layer.Repaint()
+	})
 }
 
 // ActionFooter renders a wrapping, end-justified action footer row with a

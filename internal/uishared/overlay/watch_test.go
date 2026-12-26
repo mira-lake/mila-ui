@@ -772,3 +772,175 @@ func TestWatchAnchorAndLayoutRecomputeZeroAllocs(t *testing.T) {
 		t.Fatalf("WatchAnchorWith + WatchAnchorLayoutWith recompute allocated %.0f times per frame, want 0", allocs)
 	}
 }
+
+func TestLayoutTracksTranslationAndEmptyAxes(t *testing.T) {
+	ui.TakeTurn(t)
+	pad := ui.NewSignal(float32(5))
+	var el ui.Element
+	var layout *AnchorLayout
+	var empty []*AnchorLayout
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Dynamic(func() s.Attr { return s.Padding(pad.Get()) })).Children(func() {
+			el = ui.Box().Style(s.Size(40, 24))
+			layout = WatchAnchorLayoutWith(ui.NewSignal(el), ui.NewSignal(false))
+			for _, size := range [][2]float32{{40, 0}, {0, 20}, {0, 0}} {
+				box := ui.Box().Style(s.Width(size[0]), s.Height(size[1]))
+				empty = append(empty, WatchAnchorLayout(box))
+			}
+		})
+	}, 300, 180)
+	defer tt.Close()
+	if !layout.Ready().Peek() || !el.InView(ui.InViewOptions{}).Peek() {
+		t.Fatal("first-frame consumer missed visibility after layout became ready")
+	}
+	tt.Frame()
+	before := el.Bounds()
+	pad.Set(30)
+	tt.Frame()
+	tt.Frame()
+	if el.Bounds() == before || layout.Bounds().Peek() != el.Bounds() {
+		t.Errorf("bounds=%v actual=%v", layout.Bounds().Peek(), el.Bounds())
+	}
+	for i, l := range empty {
+		if l.Ready().Peek() || l.Bounds().Peek() != (ui.Rect{}) {
+			t.Errorf("empty %d ready=%v bounds=%v", i, l.Ready().Peek(), l.Bounds().Peek())
+		}
+	}
+}
+
+func TestGuardRequiresVerifiedSource(t *testing.T) {
+	ui.TakeTurn(t)
+	open := ui.NewSignal(false)
+	var hidden, visible, disabled, leaf ui.Element
+	var guard func() bool
+	var src *ui.Signal[ui.Element]
+	var c *ui.Context
+	discards := 0
+	tt := ui.NewTester(func() {
+		c = ui.Current()
+		ui.Column().Children(func() {
+			hidden = ui.Box().Style(s.Size(40, 20)).Hidden(true)
+			visible = ui.Box().Style(s.Size(40, 20))
+			disabled = ui.Box().Style(s.Size(40, 20)).Disabled(true)
+			leaf = ui.Text("leaf")
+			_ = leaf.InView(ui.InViewOptions{})
+			src = ui.NewSignal(hidden)
+			guard = WatchAnchorWith(ui.Element{}, WatchAnchorOptions{Source: src, Open: open, Discard: func() { discards++ }})
+			if WatchAnchor(disabled, nil, nil)() {
+				t.Error("accepted unpainted disabled anchor")
+			}
+		})
+	}, 300, 180)
+	defer tt.Close()
+	tt.Frame()
+	open.Set(true)
+	if guard() {
+		t.Error("accepted hidden anchor")
+	}
+	tt.Frame()
+	tt.Frame()
+	tt.Frame()
+	if open.Peek() || discards != 1 {
+		t.Fatalf("open=%v discards=%d", open.Peek(), discards)
+	}
+	src.Set(disabled)
+	tt.Frame()
+	tt.Frame()
+	c.Post(func() { src.Set(visible); open.Set(true) })
+	tt.Frame()
+	tt.Frame()
+	if !guard() {
+		t.Error("new source inherited disabled state")
+	}
+	open.Set(true)
+	tt.Frame()
+	c.Post(func() {
+		src.Set(leaf)
+		if guard() {
+			t.Error("new source inherited old probe")
+		}
+	})
+	tt.Frame()
+	tt.Frame()
+	if open.Peek() {
+		t.Error("unverified leaf stayed open")
+	}
+}
+
+func TestGuardBlocksInactiveWindow(t *testing.T) {
+	ui.TakeTurn(t)
+	var guard func() bool
+	tt := ui.NewTester(func() { guard = WatchAnchor(ui.Box().Style(s.Size(40)), nil, nil) }, 100, 100)
+	defer tt.Close()
+	tt.Frame()
+	if !guard() {
+		t.Fatal("visible anchor unavailable")
+	}
+	tt.SetWindowActive(false)
+	if guard() {
+		t.Error("inactive action")
+	}
+}
+
+type countedDisabled struct{ reads int }
+
+func (r *countedDisabled) Get() bool  { r.reads++; return false }
+func (r *countedDisabled) Peek() bool { return false }
+
+func TestClosedAnchorsSkipExplicitChecks(t *testing.T) {
+	ui.TakeTurn(t)
+	disabled := &countedDisabled{}
+	tt := ui.NewTester(func() {
+		for range 100 {
+			WatchAnchorWith(ui.Box(), WatchAnchorOptions{Open: ui.NewSignal(false), Disabled: disabled})
+		}
+	}, 100, 100)
+	defer tt.Close()
+	if disabled.reads != 0 {
+		t.Errorf("closed checks=%d", disabled.reads)
+	}
+}
+
+func TestAvailabilityBeforeLayoutAndWhileIgnored(t *testing.T) {
+	ui.TakeTurn(t)
+	ignored := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
+	var visible, offscreen func() Availability
+	var guard func() bool
+	open := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		ui.Column().IgnoreInput(ignored).Disabled(disabled).Children(func() {
+			el := ui.Box().Style(s.Size(40))
+			visible = TrackAvailability(el, nil, ignored)
+			offscreen = TrackAvailability(ui.Box().Style(s.Size(40)).Hidden(true), nil, ignored)
+			guard = WatchAnchorWith(el, WatchAnchorOptions{Open: open, IgnoreInput: ignored})
+			if visible().CanAct() || !visible().CanAnimate() {
+				t.Error("incorrect pre-layout gate")
+			}
+		})
+	}, 120, 120)
+	defer tt.Close()
+	tt.Frame()
+	if !visible().CanAct() || !guard() || offscreen().CanAct() || offscreen().CanAnimate() {
+		t.Fatal("incorrect post-layout gate")
+	}
+	ignored.Set(true)
+	if guard() || open.Peek() || visible().CanAct() || visible().CanAnimate() {
+		t.Fatal("ignored ancestor accepted")
+	}
+	ignored.Set(false)
+	disabled.Set(true)
+	tt.Frame()
+	if visible().CanAct() {
+		t.Fatal("disabled ancestor accepted")
+	}
+	disabled.Set(false)
+	tt.Frame()
+	if !visible().CanAct() {
+		t.Fatal("did not recover")
+	}
+	tt.SetWindowActive(false)
+	if visible().CanAct() || visible().CanAnimate() {
+		t.Fatal("inactive window accepted")
+	}
+}

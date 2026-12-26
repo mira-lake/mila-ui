@@ -32,21 +32,8 @@ func MountModalHost(
 		DimDisabled(false)
 
 	alive := true
-	probe := ensureAnchorProbe(c, owner)
-	paintDis := ui.NewSignal(probe != nil && probe.disabled)
-	if probe != nil {
-		unlisten := probe.listen(c, func(d bool) {
-			if !alive || d == paintDis.Peek() {
-				return
-			}
-			c.Post(func() {
-				if alive {
-					paintDis.Set(d)
-				}
-			})
-		})
-		ui.OnCleanup(unlisten)
-	}
+	// The passive marker itself ignores input. The dialog receives it.
+	sample := TrackAvailability(owner, nil, nil)
 	ui.OnCleanup(func() {
 		alive = false
 		if open.Peek() {
@@ -59,15 +46,14 @@ func MountModalHost(
 
 	ui.DialogBase(open, func(back, panel ui.Element) {
 		dialogAlive := true
+		ui.AfterFrame(func() {
+			if alive && dialogAlive && open.Peek() && (!owner.Valid() || sample().Disabled) {
+				open.Set(false)
+			}
+		})
 		ui.OnCleanup(func() { dialogAlive = false })
 		laidOut := panel.Size()
-		readers.WatchBool(func() bool {
-			dis := paintDis.Get()
-			if probe != nil && probe.painted {
-				dis = probe.disabled
-			}
-			return hidden.Get() || dis
-		}, func(retire, _ bool) {
+		readers.WatchBool(hidden.Get, func(retire, _ bool) {
 			if alive && dialogAlive && retire && open.Peek() {
 				open.Set(false)
 			}
@@ -88,16 +74,15 @@ func MountModalHost(
 			})
 		})
 		live := func() bool {
-			if !alive || !owner.Valid() || !panel.Valid() || !open.Peek() {
+			if !alive || !dialogAlive || !panel.Valid() || !open.Peek() {
 				return false
 			}
-			dis := paintDis.Peek() || (probe != nil && probe.disabled)
-			offscreen := !shown.Peek() && laidOut.Peek().Width > 0
-			if dis || hidden.Peek() || offscreen {
+			state := sample()
+			if !owner.Valid() || state.Disabled || state.Hidden || !state.InView && laidOut.Peek().Width > 0 {
 				open.Set(false)
 				return false
 			}
-			return true
+			return state.CanAct()
 		}
 		mount.ObserveInput(back, func(ui.InputEvent) { live() })
 		if build != nil {
