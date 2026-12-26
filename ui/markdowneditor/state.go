@@ -41,12 +41,12 @@ func (s *State) loadMarkdown(saved, raw string) {
 	fm, body := mdroundtrip.SplitFrontmatter(raw)
 	s.frontmatter = fm
 	s.hadTrailingNewline = strings.HasSuffix(raw, "\n")
-	s.report = mdroundtrip.Inspect(raw)
-	s.reportValid = true
+	s.reportValid = false
+	s.reportBuf, s.countsBuf = nil, nil
 	s.lossyNoticeDismissed = false
-	s.richSyncedFromSourceVer = 0
-	s.sourceDocSyncedBuf = nil
-	s.sourceDocSyncedVer = 0
+	s.syncedRichVer = 0
+	s.syncedSourceBuf = nil
+	s.syncedSourceVer = 0
 	s.cachedRichVer = 0
 	s.cachedRichMD = ""
 	s.cachedSourceBuf = nil
@@ -56,17 +56,12 @@ func (s *State) loadMarkdown(saved, raw string) {
 	if normalizeMode(s.mode) == ModeSource {
 		s.richLoaded = false
 		s.loadSource(raw)
-		s.reportMode = ModeSource
-		s.reportVersion = s.sourceState.Buffer.Version()
 	} else {
 		s.sourceLoaded = false
 		s.sourceState.Buffer = nil
 		s.loadRichBody(body, raw)
-		s.reportMode = ModeRich
-		s.reportVersion = s.doc.Version()
 	}
 	s.countsValid = false
-	s.ensureCounts()
 	codechrome.SavedMarkdown(s).Text = saved
 	s.publish()
 }
@@ -116,7 +111,15 @@ func (s *State) MarkSaved() {
 	if s == nil {
 		return
 	}
+	s.saveSeq++
+	s.confirmedSeq = s.saveSeq
 	saved := s.Markdown()
+	s.markCurrentSaved()
+	codechrome.SavedMarkdown(s).Text = saved
+	s.publish()
+}
+
+func (s *State) markCurrentSaved() {
 	if normalizeMode(s.mode) == ModeSource {
 		if buf := s.sourceState.Buffer; s.sourceLoaded && buf != nil {
 			buf.MarkSaved()
@@ -124,8 +127,30 @@ func (s *State) MarkSaved() {
 	} else if s.richLoaded {
 		s.doc.BreakUndoCoalescing()
 	}
-	codechrome.SavedMarkdown(s).Text = saved
-	s.publish()
+}
+
+// SaveConfirmation captures the current Markdown for an asynchronous save.
+// Call the returned function on the UI thread after successful persistence.
+// Later edits remain dirty. Confirmations for replaced documents and saves
+// older than an already confirmed save are ignored.
+func (s *State) SaveConfirmation() func() {
+	if s == nil {
+		return func() {}
+	}
+	saved := s.Markdown()
+	s.saveSeq++
+	seq, generation := s.saveSeq, s.generation
+	return func() {
+		if generation != s.generation || seq <= s.confirmedSeq {
+			return
+		}
+		s.confirmedSeq = seq
+		if s.Markdown() == saved {
+			s.markCurrentSaved()
+		}
+		codechrome.SavedMarkdown(s).Text = saved
+		s.publish()
+	}
 }
 
 // Mode returns the active editing mode (ModeRich by default).
@@ -163,11 +188,7 @@ func (s *State) SetMode(mode Mode) {
 	} else {
 		s.flushPendingDocInSource()
 		cur := s.sourceMarkdown()
-		if !s.richLoaded || s.exportRichMarkdown() != cur {
-			s.raw = cur
-			s.richLoaded = false
-			s.ensureRichLoaded()
-		}
+		s.syncRich(cur)
 		s.sourceSnapshotBuf = s.sourceState.Buffer
 		s.sourceSnapshotRaw = cur
 		s.sourceSnapshotVer = s.sourceState.Buffer.Version()
@@ -180,9 +201,9 @@ func (s *State) SetMode(mode Mode) {
 }
 
 func (s *State) recordSync() {
-	s.richSyncedFromSourceVer = s.doc.Version()
-	s.sourceDocSyncedBuf = s.sourceState.Buffer
-	s.sourceDocSyncedVer = s.sourceState.Buffer.Version()
+	s.syncedRichVer = s.doc.Version()
+	s.syncedSourceBuf = s.sourceState.Buffer
+	s.syncedSourceVer = s.sourceState.Buffer.Version()
 }
 
 // FormattingOpen reports whether the inline formatting toolbar controls are
@@ -323,7 +344,7 @@ func (s *State) Undo() {
 	}
 	if s.Mode() == ModeSource {
 		s.flushPendingDocInSource()
-		if s.sourceLoaded && s.sourceState.Buffer != nil && s.sourceState.Buffer.Undo() {
+		if s.sourceLoaded && s.sourceState.Buffer != nil && s.sourceState.Run(editor.Undo) {
 			s.lastSourceVersion = s.sourceState.Buffer.Version()
 			s.publish()
 		}
@@ -341,7 +362,7 @@ func (s *State) Redo() {
 	}
 	if s.Mode() == ModeSource {
 		s.flushPendingDocInSource()
-		if s.sourceLoaded && s.sourceState.Buffer != nil && s.sourceState.Buffer.Redo() {
+		if s.sourceLoaded && s.sourceState.Buffer != nil && s.sourceState.Run(editor.Redo) {
 			s.lastSourceVersion = s.sourceState.Buffer.Version()
 			s.publish()
 		}
@@ -389,21 +410,16 @@ func (s *State) CharCount() int {
 // synchronizing from the current source buffer when needed. Programmatic
 // mutations through Document are reflected by Markdown, Dirty, Info,
 // WordCount, CharCount, mode switches, and the rendered source editor in both
-// modes.
+// modes. A programmatic edit that changes the serialized source replaces
+// its buffer and resets source history. Equivalent writes preserve history.
 func (s *State) Document() *richtext.Document {
 	if s == nil {
 		return nil
 	}
 	if s.observe() == ModeSource {
 		buf := s.sourceState.Buffer
-		if !s.richLoaded || s.doc == nil || buf != s.sourceDocSyncedBuf || buf.Version() != s.sourceDocSyncedVer {
-			cur := s.sourceMarkdown()
-			s.raw = cur
-			fm, body := mdroundtrip.SplitFrontmatter(cur)
-			s.frontmatter = fm
-			s.hadTrailingNewline = strings.HasSuffix(cur, "\n")
-			s.loadRichBody(body, cur)
-			s.recordSync()
+		if !s.richLoaded || s.doc == nil || buf != s.syncedSourceBuf || buf.Version() != s.syncedSourceVer {
+			s.syncRich(s.sourceMarkdown())
 		}
 	}
 	return s.doc

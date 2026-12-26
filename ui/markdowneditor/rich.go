@@ -2,8 +2,6 @@ package markdowneditor
 
 import (
 	"math"
-	"strconv"
-	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -19,7 +17,10 @@ import (
 )
 
 func (v *view) richBody() {
-	ui.Show(func() bool { return v.Info().HasLossyBlocks() && !v.lossyNoticeDismissed }, func() {
+	ui.Show(func() bool {
+		v.metrics.Get()
+		return !v.lossyNoticeDismissed && ui.Untrack(func() bool { return v.Info().HasLossyBlocks() })
+	}, func() {
 		surface.Banner(surface.BannerOptions{
 			Tone: func() surface.BannerTone { return surface.BannerInfo }, Message: v.label("LossyNotice"), Flush: true,
 			Actions: func() {
@@ -58,16 +59,10 @@ func (v *view) richBody() {
 			canvas := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))
 			canvas.Children(func() {
 				theme.WithTokens(readers.MemoFunc(func() *theme.Tokens { return v.canvasTokens() }, func(a, b *theme.Tokens) bool { return a == b }), func() {
-					mount.KeyedString(func() string {
+					mount.KeyedAny(func() any {
 						v.revisionSignal().Get()
-						t := v.tokens.Get().Typography
-						size := uimath.FinitePositiveOr(v.o.BodySize, t.ReadingSize)
-						return richKey(v.generation, t.ReadingFont, t.MonoFont, prop.ReadText(v.o.Placeholder), size, v.readOnly())
-					}, func(_ string) {
-						var cfg richConfig
-						readers.Untrack(func() { cfg = v.readRichConfig() })
-						v.mountRich(cfg)
-					})
+						return v.readRichConfig()
+					}, func(raw any) { v.mountRich(raw.(richConfig)) })
 				}).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0))
 				v.overlays(canvas)
 			})
@@ -88,27 +83,6 @@ type richConfig struct {
 	family, mono, placeholder string
 	size                      float32
 	readOnly                  bool
-}
-
-func richKey(gen uint64, family, mono, placeholder string, size float32, readOnly bool) string {
-	var b strings.Builder
-	b.Grow(len(family) + len(mono) + len(placeholder) + 32)
-	b.WriteString(strconv.FormatUint(gen, 16))
-	b.WriteByte(':')
-	b.WriteString(strconv.FormatUint(uint64(math.Float32bits(size)), 16))
-	b.WriteByte(':')
-	if readOnly {
-		b.WriteByte('1')
-	} else {
-		b.WriteByte('0')
-	}
-	for _, part := range [3]string{family, mono, placeholder} {
-		b.WriteByte(':')
-		b.WriteString(strconv.Itoa(len(part)))
-		b.WriteByte(':')
-		b.WriteString(part)
-	}
-	return b.String()
 }
 
 func (v *view) readRichConfig() richConfig {
@@ -133,8 +107,11 @@ func (v *view) mountRich(cfg richConfig) {
 	var pressed, hit, open bool
 	mark := v.richComposition()
 	var marking bool
-	var beforeMark int
+	var beforeMark, originalLen int
+	var originalVer uint64
+	var preedit string
 	clearMark := func() {
+		preedit = ""
 		if v.State.view == v && v.input == el && mark.Peek() {
 			mark.Set(false)
 		}
@@ -208,6 +185,20 @@ func (v *view) mountRich(cfg richConfig) {
 		}
 	}, nil)
 	ui.OnCleanup(func() {
+		// The native client has already detached. Its preedit was virtual,
+		// but deleting the selection was a real undo step. Replay the two
+		// together so the next undo restores the original selection.
+		if v.doc == doc && preedit != "" {
+			removed := originalLen - doc.Text().Len()
+			if removed > 0 && doc.Version() == originalVer+1 && doc.CanUndo() {
+				_, at := doc.Selection()
+				doc.Undo()
+				doc.SetSelection(at, at+removed)
+				doc.InsertText(preedit)
+			} else if doc.Version() == originalVer {
+				doc.InsertText(preedit)
+			}
+		}
 		clearMark()
 		if v.input == el {
 			v.input = ui.Element{}
@@ -221,6 +212,10 @@ func (v *view) mountRich(cfg richConfig) {
 		case ui.InputCompose, ui.InputText:
 			if ev.Kind == ui.InputCompose && ev.Text != "" && !cfg.readOnly && el.Focused() && live() {
 				beforeMark = doc.Text().Len()
+				if !mark.Peek() {
+					originalLen, originalVer = beforeMark, doc.Version()
+				}
+				preedit = ev.Text
 				if !marking {
 					marking = true
 					ui.Current().Post(func() { marking = false })

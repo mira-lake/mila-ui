@@ -84,11 +84,27 @@ type formatSummary struct {
 	checked uint16
 }
 
-func summarize(f richtext.Formatting) formatSummary {
+func summarize(doc *richtext.Document) formatSummary {
+	f := doc.Formatting()
 	p := f.Paragraph
 	level := p.Heading
 	if f.ParagraphsMixed {
-		level = -1
+		a, z := doc.Selection()
+		a, z = min(a, z), max(a, z)
+		text := doc.Text()
+		for a < z {
+			style := text.ParagraphStyleAt(a)
+			if level != style.Heading {
+				level = -1
+			}
+			if p.List != style.List {
+				p.List = richtext.NoList
+			}
+			p.Quote = p.Quote && style.Quote
+			p.CodeBlock = p.CodeBlock && style.CodeBlock
+			_, end := text.ParagraphRange(a)
+			a = end + 1
+		}
 	}
 	var mask uint16
 	flags := [9]bool{
@@ -116,7 +132,7 @@ func shortcut(mac, other string, mods ui.Modifiers, key ui.Key) *menu.MenuShortc
 
 func (v *view) formatTools(doc *richtext.Document) {
 	summary := readers.MemoFunc(func() *formatSummary {
-		current := summarize(doc.Formatting())
+		current := summarize(doc)
 		return &current
 	}, func(a, b *formatSummary) bool { return *a == *b })
 	// Toolbar toggles are writable. Keep their signals stable and reflect
@@ -126,11 +142,12 @@ func (v *view) formatTools(doc *richtext.Document) {
 	for i := range checks {
 		checks[i] = ui.NewSignal(initial&(1<<i) != 0)
 	}
-	readers.WatchUint64(func() uint64 { return uint64(summary.Get().checked) }, func(next, _ uint64) {
+	syncChecks := func(next uint16) {
 		for i := range checks {
 			checks[i].Set(next&(1<<i) != 0)
 		}
-	})
+	}
+	readers.WatchUint64(func() uint64 { return uint64(summary.Get().checked) }, func(next, _ uint64) { syncChecks(uint16(next)) })
 	var levels [4]*ui.Memo[bool]
 	for i := range levels {
 		levels[i] = ui.NewMemo(func() bool { return summary.Get().heading == i })
@@ -165,7 +182,12 @@ func (v *view) formatTools(doc *richtext.Document) {
 			{ID: "heading-3", Label: l("Heading3"), Icon: icons.Heading3(), Selected: levels[3], Shortcut: shortcut("⌥⌘3", "Ctrl+Alt+3", ui.Cmd|ui.Alt, ui.Key3)},
 		}
 		label, icon := items[0].Label, items[0].Icon
-		if n := heading.Get(); n > 0 && n < len(items) {
+		if n := heading.Get(); n < 0 {
+			label = l("GroupHeading")
+		} else if n >= 4 && n <= 6 {
+			label = "H" + string(rune('0'+n))
+			icon = []func() *ui.SVG{icons.Heading4, icons.Heading5, icons.Heading6}[n-4]()
+		} else if n > 0 && n < len(items) {
 			label, icon = items[n].Label, items[n].Icon
 			switch n {
 			case 1:
@@ -201,10 +223,19 @@ func (v *view) formatTools(doc *richtext.Document) {
 			}},
 		}
 	}
+	blocked := v.guardPress(v.pill)
 	toolbar.Toolbar(&v.tools, groups, toolbar.Options{
 		Label: v.label("ToolbarLabel"), Size: button.Compact,
 		OnAction: func(id string) {
-			if v.doc != doc || !v.FormattingOpen() || v.Mode() != ModeRich || !v.available() || v.readOnlyPeek() {
+			// Let the toolbar publish its local toggle before correcting it.
+			if ctx := v.ctx(); ctx != nil {
+				ctx.Post(func() {
+					if v.doc == doc && v.State.view == v && v.FormattingOpen() {
+						syncChecks(summary.Peek().checked)
+					}
+				})
+			}
+			if blocked() || v.doc != doc || !v.FormattingOpen() || v.Mode() != ModeRich || !v.available() || v.readOnlyPeek() {
 				return
 			}
 			if id == "link" {

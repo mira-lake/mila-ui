@@ -22,16 +22,16 @@ import (
 const maxSlashQueryRunes = 24
 
 type slashCommand struct {
-	id       string
-	syntax   string
-	keywords string
-	icon     func() *ui.SVG
-	apply    func(p *richtext.ParagraphStyle)
+	id, labelKey string
+	syntax       string
+	keywords     string
+	icon         func() *ui.SVG
+	apply        func(p *richtext.ParagraphStyle)
 }
 
 var slashCommands = []slashCommand{
 	{
-		id:       "h1",
+		id: "h1", labelKey: "Heading1",
 		syntax:   "#",
 		keywords: "h1 heading 1 title 一级标题 标题",
 		icon:     icons.Heading1,
@@ -40,7 +40,7 @@ var slashCommands = []slashCommand{
 		},
 	},
 	{
-		id:       "h2",
+		id: "h2", labelKey: "Heading2",
 		syntax:   "##",
 		keywords: "h2 heading 2 subtitle 二级标题 标题",
 		icon:     icons.Heading2,
@@ -49,7 +49,7 @@ var slashCommands = []slashCommand{
 		},
 	},
 	{
-		id:       "h3",
+		id: "h3", labelKey: "Heading3",
 		syntax:   "###",
 		keywords: "h3 heading 3 三级标题 标题",
 		icon:     icons.Heading3,
@@ -58,7 +58,7 @@ var slashCommands = []slashCommand{
 		},
 	},
 	{
-		id:       "bullet",
+		id: "bullet", labelKey: "BulletList",
 		syntax:   "-",
 		keywords: "bullet list ul unordered 无序列表 列表",
 		icon:     icons.List,
@@ -67,7 +67,7 @@ var slashCommands = []slashCommand{
 		},
 	},
 	{
-		id:       "ordered",
+		id: "ordered", labelKey: "OrderedList",
 		syntax:   "1.",
 		keywords: "ordered numbered list ol 有序列表 编号",
 		icon:     icons.ListOrdered,
@@ -76,7 +76,7 @@ var slashCommands = []slashCommand{
 		},
 	},
 	{
-		id:       "task",
+		id: "task", labelKey: "TaskList",
 		syntax:   "[]",
 		keywords: "task todo checklist check 任务列表 待办",
 		icon:     icons.ListTodo,
@@ -85,7 +85,7 @@ var slashCommands = []slashCommand{
 		},
 	},
 	{
-		id:       "quote",
+		id: "quote", labelKey: "Quote",
 		syntax:   ">",
 		keywords: "quote blockquote 引用",
 		icon:     icons.Quote,
@@ -97,7 +97,7 @@ var slashCommands = []slashCommand{
 		},
 	},
 	{
-		id:       "code",
+		id: "code", labelKey: "CodeBlock",
 		syntax:   "```",
 		keywords: "code codeblock fence pre 代码块 代码",
 		icon:     icons.SquareCode,
@@ -107,28 +107,26 @@ var slashCommands = []slashCommand{
 	},
 }
 
-func (v *view) slashItems() []filteredSlashItem {
-	l := func(k string) string { return v.text(k) }
-	labels := [8]string{l("Heading1"), l("Heading2"), l("Heading3"), l("BulletList"), l("OrderedList"), l("TaskList"), l("Quote"), l("CodeBlock")}
-	return filterSlashCommands(labels, v.slashQuery.Get())
-}
-
 type filteredSlashItem struct {
 	cmd   slashCommand
 	label string
 }
 
-func filterSlashCommands(labels [8]string, query string) []filteredSlashItem {
-	q := strings.ToLower(strings.TrimSpace(query))
+func (v *view) slashItems() []filteredSlashItem {
+	q := strings.ToLower(strings.TrimSpace(v.slashQuery.Get()))
 	out := make([]filteredSlashItem, 0, len(slashCommands))
-	for i, cmd := range slashCommands {
-		label := labels[i]
+	for _, cmd := range slashCommands {
+		label := v.text(cmd.labelKey)
 		if q == "" ||
 			strings.Contains(cmd.id, q) ||
 			strings.Contains(strings.ToLower(label), q) ||
 			strings.Contains(cmd.keywords, q) ||
 			strings.Contains(cmd.syntax, q) {
 			out = append(out, filteredSlashItem{cmd: cmd, label: label})
+			if q == cmd.id {
+				copy(out[1:], out[:len(out)-1])
+				out[0] = filteredSlashItem{cmd: cmd, label: label}
+			}
 		}
 	}
 	return out
@@ -214,21 +212,19 @@ func (v *view) slashKey(key ui.Key, mods ui.Modifiers) bool {
 			v.slash.Set(false)
 			return false
 		}
-		items := v.slashItems()
+		items := v.commands.Peek().items
 		n := len(items)
-		if key == ui.KeyDown || key == ui.KeyUp {
-			if n > 0 {
-				delta := 1
-				if key == ui.KeyUp {
-					delta = -1
-				}
-				v.slashIndex.Set((v.slashIndex.Peek() + delta + n) % n)
-			}
-			return true
-		}
 		if n == 0 {
 			v.slash.Set(false)
 			return false
+		}
+		if key == ui.KeyDown || key == ui.KeyUp {
+			delta := 1
+			if key == ui.KeyUp {
+				delta = -1
+			}
+			v.slashIndex.Set((v.slashIndex.Peek() + delta + n) % n)
+			return true
 		}
 		v.applySlash(items[min(v.slashIndex.Peek(), n-1)].cmd)
 		return true
@@ -256,6 +252,15 @@ func (v *view) applySlash(cmd slashCommand) {
 }
 
 func (v *view) overlays(canvas ui.Element) {
+	v.commands = readers.MemoFunc(func() *slashList {
+		rows := v.slashItems()
+		list := &slashList{make([]string, len(rows)), rows, make(map[string]int, len(rows))}
+		for i, row := range rows {
+			key := "slash-" + row.cmd.id
+			list.keys[i], list.index[key] = key, i
+		}
+		return list
+	}, nil)
 	ui.OnCleanup(func() { canvas = ui.Element{} })
 	ui.Show(func() bool { return v.link.Get() || v.slash.Get() }, func() {
 		doc := v.doc
@@ -263,85 +268,68 @@ func (v *view) overlays(canvas ui.Element) {
 		size := host.Size()
 		caretRect := ui.Rect{H: 1}
 		caretRev := ui.NewSignal(uint64(0))
-		var hasPos bool
-		var lastVer uint64
-		var lastA, lastZ int
-		var curSize ui.Size
-		var pendingFrames int
-		update := func() {
-			if r, ok := doc.CaretRect(); ok {
-				h := max(1, r.H)
-				b := v.input.Bounds()
-				sz := size.Peek()
-				x, y, ok := host.WindowToLocal(b.X+r.X, b.Y+r.Y)
-				if ok {
-					next := ui.Rect{
-						X: max(0, min(x, sz.Width-1)),
-						Y: max(0, min(y, sz.Height-h)),
-						H: h,
-					}
-					if next != caretRect {
-						caretRect = next
-						caretRev.Set(caretRev.Peek() + 1)
-					}
+		// The native editor lays out and scrolls its virtual rows before the
+		// caret rectangle is available. AfterFrame tracks those movements
+		// without requesting frames while the popup is stationary.
+		update := func(final bool) {
+			if doc != v.doc || !v.input.Valid() || !host.Valid() {
+				return
+			}
+			r, visible := doc.CaretRect()
+			b := v.input.Bounds()
+			sz := size.Peek()
+			x, y, ok := host.WindowToLocal(b.X+r.X, b.Y+r.Y)
+			if !ok || sz.Height == 0 {
+				return
+			}
+			if !visible || y+r.H <= 0 || y >= sz.Height {
+				if !final {
+					return
 				}
+				v.slash.Set(false)
+				v.link.Set(false)
+				return
+			}
+			next := ui.Rect{X: max(0, min(x, sz.Width-1)), Y: max(0, min(y, sz.Height-r.H)), H: max(1, r.H)}
+			if next != caretRect {
+				caretRect = next
+				caretRev.Set(caretRev.Peek() + 1)
 			}
 		}
+		// During reflow the caret row may briefly be missing. Allow two
+		// layouts after an edit before treating a missing row as offscreen.
+		pending := 0
 		caretLoop := ui.OnFrame(func(ui.Frame) bool {
-			if pendingFrames <= 0 || doc != v.doc || !host.Valid() || v.hidden.Peek() || !v.active.Peek() {
-				pendingFrames = 0
-				return false
+			if pending > 0 {
+				pending--
 			}
-			pendingFrames--
-			if pendingFrames > 0 {
-				return true
-			}
-			update()
-			return false
+			return pending > 0
 		})
 		caretLoop.Stop()
-		ui.OnCleanup(func() {
-			pendingFrames = 0
-			caretLoop.Stop()
-			doc = nil
-			host = ui.Element{}
-		})
-		var posSeq uint64
-		readers.WatchUint64(func() uint64 {
-			ver := doc.Version()
-			a, z := doc.Selection()
-			sz := size.Get()
-			if !hasPos || ver != lastVer || a != lastA || z != lastZ || sz != curSize {
-				posSeq++
-			}
-			return posSeq
-		}, func(_, _ uint64) {
+		ui.OnCleanup(func() { caretLoop.Stop() })
+		ui.AfterFrame(func() { update(pending == 0) })
+
+		version := ui.Untrack(doc.Version)
+		var a, z int
+		readers.Untrack(func() { a, z = doc.Selection() })
+		readers.Watch(func() bool {
+			x, y := doc.Selection()
+			return doc.Version() == version && x == a && y == z
+		}, func() {
 			if doc != v.doc || v.Mode() != ModeRich {
 				return
 			}
-			ver := ui.Untrack(doc.Version)
-			var a, z int
-			readers.Untrack(func() { a, z = doc.Selection() })
-			sz := size.Peek()
-			prevHas, prevVer, prevA, prevZ := hasPos, lastVer, lastA, lastZ
-			hasPos, lastVer, lastA, lastZ, curSize = true, ver, a, z, sz
-			docChanged := !prevHas || ver != prevVer || a != prevA || z != prevZ
-			if v.link.Peek() && prevHas && prevVer != 0 && docChanged {
+			x, y := doc.Selection()
+			if v.link.Peek() && (version != doc.Version() || x != a || y != z) {
 				v.link.Set(false)
 				return
 			}
 			if v.slash.Peek() {
 				v.updateSlash()
 			}
-			// CaretRect reflects committed rows. Read again once the newly
-			// typed line has had a chance to wrap and scroll into view.
-			update()
-			if !v.hidden.Peek() && v.active.Peek() && host.Valid() {
-				if docChanged || !caretLoop.Running() {
-					pendingFrames = 2
-					caretLoop.Start()
-				}
-			}
+			version, a, z = doc.Version(), x, y
+			pending = 2
+			caretLoop.Start()
 		})
 		anchor := ui.Box().Style(s.Position(s.Absolute), s.Width(1), s.Dynamic(func() s.Attr {
 			caretRev.Get()
@@ -447,15 +435,7 @@ func (v *view) slashPanel(anchor ui.Element) {
 		Role: ui.RoleMenu, Label: v.label("SlashLabel"),
 		Configure: func(panel ui.Element) { v.panelGuard(panel) },
 	}, func() {
-		items := readers.MemoFunc(func() *slashList {
-			rows := v.slashItems()
-			list := &slashList{make([]string, len(rows)), rows, make(map[string]int, len(rows))}
-			for i, row := range rows {
-				key := "slash-" + row.cmd.id
-				list.keys[i], list.index[key] = key, i
-			}
-			return list
-		}, nil)
+		items := v.commands
 		ui.Show(func() bool { return len(items.Get().keys) == 0 }, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Padding(theme.SpaceTight, theme.SpaceControl)).Children(func() {
 				ui.Text(v.label("SlashEmpty")).Style(theme.TextRoleStyle(theme.TextCaption), s.TextColor(s.Palette.TextMuted))
