@@ -250,7 +250,7 @@ func TestScrolledHairlineRepaintsOnBorderSeparatorMutation(t *testing.T) {
 		t.Fatalf("initial ScrolledHairline pixel = %v, want ~%v", beforePx, wantBefore)
 	}
 
-	// Mutating only Border.Separator must change TokenStamp and trigger a repaint.
+	// Changing only Border.Separator must repaint the visible hairline.
 	mutated := base
 	mutated.Border.Separator = s.RGB(210, 48, 96)
 	tokSig.Set(&mutated)
@@ -405,6 +405,9 @@ func TestHelpShortcutRowsReactiveTextAndNotes(t *testing.T) {
 func TestHairlineSymbolicAndInactive(t *testing.T) {
 	ui.TakeTurn(t)
 	base := *theme.Resolve(theme.AppearanceDark, false)
+	native := *base.Native
+	native.InactiveAccent = s.RGB(88, 99, 111)
+	base.Native = &native
 	base.Border.Separator = s.Palette.Accent
 	tokens := ui.NewSignal(&base)
 	scroll := ui.NewScrollState()
@@ -420,19 +423,20 @@ func TestHairlineSymbolicAndInactive(t *testing.T) {
 	scroll.ScrollTo(0, 24)
 	tt.Frame()
 	tt.Frame()
-	for _, col := range []s.Color{s.Palette.Accent, s.Palette.Text, s.RGB(210, 48, 96)} {
-		next := base
-		next.Border.Separator = col
-		tokens.Set(&next)
-		tt.Frame()
-		want := base.Native.Resolve(col)
-		if got := tt.Image().RGBAAt(100, 39); got != (color.RGBA{want.R, want.G, want.B, 255}) {
-			t.Errorf("got=%v want=%v", got, want)
+	for _, active := range []bool{true, false} {
+		tt.SetWindowActive(active)
+		for _, col := range []s.Color{s.Palette.Accent, s.Palette.Text, s.RGB(210, 48, 96)} {
+			next := base
+			next.Border.Separator = col
+			tokens.Set(&next)
+			tt.Frame()
+			want := base.Native.Resolve(col)
+			if !active && col == s.Palette.Accent {
+				want = native.InactiveAccent
+			}
+			if got := tt.Image().RGBAAt(100, 39); got != (color.RGBA{want.R, want.G, want.B, 255}) {
+				t.Errorf("active=%t color=%v got=%v want=%v", active, col, got, want)
+			}
 		}
-	}
-	tt.SetWindowActive(false)
-	tt.Frame()
-	if got := tt.Image().RGBAAt(100, 39); got != (color.RGBA{210, 48, 96, 255}) {
-		t.Errorf("inactive=%v", got)
 	}
 }
