@@ -138,8 +138,6 @@ func reasoningLevelsEqual(a, b []slider.ReasoningLevel) bool {
 }
 
 func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
-	c := ui.Current()
-	locale := c.Locale()
 	d.seed()
 	levels := memoReasoningLevels(func() []slider.ReasoningLevel { return basicReasoningLevels(d.PresetKey.Get()) })
 	active := reasoningSelection(levels, d.Effort, false)
@@ -153,7 +151,7 @@ func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
 	if compactPreview {
 		ui.Column().Key("basic-reasoning-preview").Style(style.Width(style.Fill), style.MaxWidth(340), style.Gap(8)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
-				ui.Text(composerToolbarCopy(locale, "FieldEffort")).
+				ui.Text(liveText(composerToolbarCopy, "FieldEffort")).
 					Style(style.FontSize(12), style.FontWeight(500), paintutil.MutedText(theme.TokensOf()), style.SingleLine(true))
 
 				badge := ui.Box().Style(style.Padding(2, 8), style.Radius(10), style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Status.Neutral.Surface })), style.NoShrink(true))
@@ -170,7 +168,7 @@ func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
 
 			galleryWithReduced(d.ReduceMotion.Get, func() {
 				slider.BasicReasoningSlider(d.Effort, levels, slider.BasicReasoningSliderOptions{
-					Label: prop.Str(modelSelectorCopy(locale, "BasicTitle")),
+					Label: liveText(modelSelectorCopy, "BasicTitle"),
 				}).Key("preview-basic-slider")
 			})
 		})
@@ -211,12 +209,12 @@ func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
 					})
 				})
 
-				ui.Text(composerToolbarCopy(locale, "FieldEffort")).
+				ui.Text(liveText(composerToolbarCopy, "FieldEffort")).
 					Style(style.FontSize(12), style.FontWeight(500), paintutil.MutedText(theme.TokensOf()), style.SingleLine(true))
 
 				galleryWithReduced(d.ReduceMotion.Get, func() {
 					slider.BasicReasoningSlider(d.Effort, levels, slider.BasicReasoningSliderOptions{
-						Label: prop.Str(modelSelectorCopy(locale, "BasicTitle")),
+						Label: liveText(modelSelectorCopy, "BasicTitle"),
 						OnChange: func(id string) {
 							d.LastAction = id
 						},
@@ -226,7 +224,7 @@ func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
 	})
 }
 
-func renderBasicReasoningMatrixWithEfforts(locale string, reduceMotion func() bool, efforts *[4]*ui.Signal[string]) {
+func renderBasicReasoningMatrixWithEfforts(reduceMotion func() bool, efforts *[4]*ui.Signal[string]) {
 	cardBorder := theme.Color(func(tok *theme.Tokens) style.Color {
 		if tok.Mode == theme.AppearanceBlack {
 			return tok.Border.Control
@@ -234,17 +232,17 @@ func renderBasicReasoningMatrixWithEfforts(locale string, reduceMotion func() bo
 		return tok.Border.Subtle
 	})
 	type caseCard struct {
-		key    string
-		title  string
-		preset string
-		effort string
-		maxW   float32
+		key      string
+		titleKey string
+		preset   string
+		effort   string
+		maxW     float32
 	}
 	cards := []caseCard{
-		{key: "four", title: modelSelectorCopy(locale, "BasicMatrixStandard"), preset: "four", effort: "high", maxW: 0},
-		{key: "narrow", title: modelSelectorCopy(locale, "BasicMatrixNarrow"), preset: "dense7", effort: "high", maxW: 220},
-		{key: "long", title: modelSelectorCopy(locale, "BasicMatrixLong"), preset: "long", effort: "extended", maxW: 0},
-		{key: "dense7", title: modelSelectorCopy(locale, "BasicMatrixDense"), preset: "dense7", effort: "xhigh", maxW: 0},
+		{key: "four", titleKey: "BasicMatrixStandard", preset: "four", effort: "high", maxW: 0},
+		{key: "narrow", titleKey: "BasicMatrixNarrow", preset: "dense7", effort: "high", maxW: 220},
+		{key: "long", titleKey: "BasicMatrixLong", preset: "long", effort: "extended", maxW: 0},
+		{key: "dense7", titleKey: "BasicMatrixDense", preset: "dense7", effort: "xhigh", maxW: 0},
 	}
 
 	ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
@@ -254,6 +252,7 @@ func renderBasicReasoningMatrixWithEfforts(locale string, reduceMotion func() bo
 					idx := row + col
 					card := cards[idx]
 					levels := basicReasoningLevels(card.preset)
+					title := liveText(modelSelectorCopy, card.titleKey)
 
 					frame := ui.Column().Key("basic-matrix-"+card.key).Style(style.Grow(1), style.MinWidth(260), style.Padding(14), style.Gap(8), paintutil.PanelRadius(theme.TokensOf()), style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Surface.Base })), style.BorderWidth(1), style.BorderColor(cardBorder))
 					var effort *ui.Signal[string]
@@ -266,7 +265,7 @@ func renderBasicReasoningMatrixWithEfforts(locale string, reduceMotion func() bo
 						effort = efforts[idx]
 					}
 					frame.Children(func() {
-						ui.Text(card.title).Style(style.FontSize(12), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()), style.SingleLine(true))
+						ui.Text(title).Style(style.FontSize(12), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()), style.SingleLine(true))
 						slot := ui.Box().Style(style.Width(style.Fill), style.MinWidth(0))
 						if card.maxW > 0 {
 							slot.Style(style.MaxWidth(card.maxW))
@@ -274,7 +273,7 @@ func renderBasicReasoningMatrixWithEfforts(locale string, reduceMotion func() bo
 						slot.Children(func() {
 							galleryWithReduced(reduceMotion, func() {
 								slider.BasicReasoningSlider(effort, levels, slider.BasicReasoningSliderOptions{
-									Label: prop.Str(card.title),
+									Label: title,
 								}).Key("slider")
 							})
 						})
@@ -300,42 +299,47 @@ func (s *State) modelSelectorBasicSections() documentDetail {
 		},
 		Settings: func() {
 			c := ui.Current()
-			locale := c.Locale()
 
 			ui.Column().Key("basic-preset").Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
-				ui.Text(modelSelectorCopy(locale, "CodexPresetLabel")).
+				ui.Text(liveText(modelSelectorCopy, "CodexPresetLabel")).
 					Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
-				segmented.Segmented(d.PresetKey, []segmented.SegmentOption{
-					{ID: "std3", Label: modelSelectorCopy(locale, "BasicPreset3")},
-					{ID: "four", Label: modelSelectorCopy(locale, "BasicPreset4")},
-					{ID: "long", Label: modelSelectorCopy(locale, "BasicPresetLong")},
-					{ID: "dense7", Label: modelSelectorCopy(locale, "BasicPresetDense")},
+				segmented.Segmented(d.PresetKey, func() []segmented.SegmentOption {
+					locale := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "std3", Label: modelSelectorCopy(locale, "BasicPreset3")},
+						{ID: "four", Label: modelSelectorCopy(locale, "BasicPreset4")},
+						{ID: "long", Label: modelSelectorCopy(locale, "BasicPresetLong")},
+						{ID: "dense7", Label: modelSelectorCopy(locale, "BasicPresetDense")},
+					}
 				}, segmented.Options{
-					Label: prop.Str(modelSelectorCopy(locale, "CodexPresetLabel")),
+					Label: liveText(modelSelectorCopy, "CodexPresetLabel"),
 					Size:  button.Small,
 				})
 			})
 
 			ui.Column().Key("basic-width").Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
-				ui.Text(composerToolbarCopy(locale, "ExecPanelLayout")).
+				ui.Text(liveText(composerToolbarCopy, "ExecPanelLayout")).
 					Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
-				segmented.Segmented(d.WidthKey, []segmented.SegmentOption{
-					{ID: "regular", Label: modelSelectorCopy(locale, "BasicWidthRegular")},
-					{ID: "narrow", Label: modelSelectorCopy(locale, "BasicWidthNarrow")},
+				segmented.Segmented(d.WidthKey, func() []segmented.SegmentOption {
+					locale := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "regular", Label: modelSelectorCopy(locale, "BasicWidthRegular")},
+						{ID: "narrow", Label: modelSelectorCopy(locale, "BasicWidthNarrow")},
+					}
 				}, segmented.Options{
-					Label: prop.Str(composerToolbarCopy(locale, "ExecPanelLayout")),
+					Label: liveText(composerToolbarCopy, "ExecPanelLayout"),
 					Size:  button.Small,
 				})
 			})
 
 			ui.Row().Key("basic-quick-states").Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8)).Children(func() {
-				composerAction(button.Button(modelSelectorCopy(locale, "ToggleDisabled"), button.Options{
+				composerAction(button.Button(liveText(modelSelectorCopy, "ToggleDisabled"), button.Options{
 					Style: button.Style{Size: button.Small, Selected: d.Disabled.Get},
 				}).Role(ui.RoleSwitch).Checked(d.Disabled.Get).Key("basic-toggle-disabled"), func() {
 					d.Disabled.Set(!d.Disabled.Get())
 				})
 
-				composerAction(button.Button(modelSelectorCopy(locale, "ToggleReduceMotion"), button.Options{
+				composerAction(button.Button(liveText(modelSelectorCopy, "ToggleReduceMotion"), button.Options{
 					Style: button.Style{Size: button.Small, Selected: d.ReduceMotion.Get},
 				}).Role(ui.RoleSwitch).Checked(d.ReduceMotion.Get).Key("basic-toggle-reduce"), func() {
 					d.ReduceMotion.Set(!d.ReduceMotion.Get())
@@ -375,8 +379,7 @@ func (s *State) modelSelectorBasicSections() documentDetail {
 			Title:       modelSelectorCopy(s.locale, "BasicMatrixTitle"),
 			DirectStage: true,
 			Preview: func(_ float32) {
-				c := ui.Current()
-				renderBasicReasoningMatrixWithEfforts(c.Locale(), d.ReduceMotion.Get, &d.MatrixEfforts)
+				renderBasicReasoningMatrixWithEfforts(d.ReduceMotion.Get, &d.MatrixEfforts)
 			},
 		})
 	}
@@ -571,8 +574,6 @@ func renderCodexSpeedToggles(speedID func() string, isUltra, disabled func() boo
 }
 
 func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
-	c := ui.Current()
-	locale := c.Locale()
 	d.seed()
 	levels := memoReasoningLevels(func() []slider.ReasoningLevel { return codexReasoningLevels(d.PresetKey.Get()) })
 	active := reasoningSelection(levels, d.Effort, true)
@@ -587,7 +588,7 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 
 			galleryWithReduced(d.ReduceMotion.Get, func() {
 				slider.ReasoningSlider(d.Effort, levels, slider.ReasoningSliderOptions{
-					Label:     prop.Str(modelSelectorCopy(locale, "CodexTitle")),
+					Label:     liveText(modelSelectorCopy, "CodexTitle"),
 					DefaultID: prop.Str("xhigh"),
 					Speed:     speed,
 				}).Key("preview-slider")
@@ -642,7 +643,7 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 
 				// Effort title row + mutually-exclusive lightweight speed toggles (Fast / Ultrafast).
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
-					ui.Text(composerToolbarCopy(locale, "FieldEffort")).
+					ui.Text(liveText(composerToolbarCopy, "FieldEffort")).
 						Style(style.FontSize(12), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 					renderCodexSpeedToggles(d.Speed.Get, isUltra, d.Disabled.Get, func(id string) {
 						d.Speed.Set(id)
@@ -652,7 +653,7 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 
 				galleryWithReduced(d.ReduceMotion.Get, func() {
 					slider.ReasoningSlider(d.Effort, levels, slider.ReasoningSliderOptions{
-						Label:     prop.Str(modelSelectorCopy(locale, "CodexTitle")),
+						Label:     liveText(modelSelectorCopy, "CodexTitle"),
 						DefaultID: prop.Str("xhigh"),
 						Speed:     speed,
 						OnChange: func(id string) {
@@ -664,11 +665,7 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 	})
 }
 
-func renderCodexStateMatrix(locale string, reduceMotion bool) {
-	renderCodexStateMatrixWithEfforts(locale, func() bool { return reduceMotion }, nil)
-}
-
-func renderCodexStateMatrixWithEfforts(locale string, reduceMotion func() bool, efforts *[4]*ui.Signal[string]) {
+func renderCodexStateMatrixWithEfforts(reduceMotion func() bool, efforts *[4]*ui.Signal[string]) {
 	levels := codexReasoningLevels("codex6")
 	type presetCard struct {
 		key    string
@@ -740,17 +737,19 @@ func (s *State) modelSelectorCodexSections() documentDetail {
 		},
 		Settings: func() {
 			c := ui.Current()
-			locale := c.Locale()
 
 			ui.Column().Key("codex-preset").Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
-				ui.Text(modelSelectorCopy(locale, "CodexPresetLabel")).
+				ui.Text(liveText(modelSelectorCopy, "CodexPresetLabel")).
 					Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
-				segmented.Segmented(d.PresetKey, []segmented.SegmentOption{
-					{ID: "codex6", Label: modelSelectorCopy(locale, "CodexPreset6")},
-					{ID: "compact4", Label: modelSelectorCopy(locale, "CodexPreset4")},
-					{ID: "flex6", Label: modelSelectorCopy(locale, "CodexPresetFlex")},
+				segmented.Segmented(d.PresetKey, func() []segmented.SegmentOption {
+					locale := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "codex6", Label: modelSelectorCopy(locale, "CodexPreset6")},
+						{ID: "compact4", Label: modelSelectorCopy(locale, "CodexPreset4")},
+						{ID: "flex6", Label: modelSelectorCopy(locale, "CodexPresetFlex")},
+					}
 				}, segmented.Options{
-					Label: prop.Str(modelSelectorCopy(locale, "CodexPresetLabel")),
+					Label: liveText(modelSelectorCopy, "CodexPresetLabel"),
 					Size:  button.Small,
 				})
 			})
@@ -777,13 +776,13 @@ func (s *State) modelSelectorCodexSections() documentDetail {
 					})
 				}
 
-				composerAction(button.Button(modelSelectorCopy(locale, "ToggleDisabled"), button.Options{
+				composerAction(button.Button(liveText(modelSelectorCopy, "ToggleDisabled"), button.Options{
 					Style: button.Style{Size: button.Small},
 				}).Key("codex-toggle-disabled"), func() {
 					d.Disabled.Set(!d.Disabled.Get())
 				})
 
-				composerAction(button.Button(modelSelectorCopy(locale, "ToggleReduceMotion"), button.Options{
+				composerAction(button.Button(liveText(modelSelectorCopy, "ToggleReduceMotion"), button.Options{
 					Style: button.Style{Size: button.Small},
 				}).Key("codex-toggle-reduce"), func() {
 					d.ReduceMotion.Set(!d.ReduceMotion.Get())
@@ -810,8 +809,7 @@ func (s *State) modelSelectorCodexSections() documentDetail {
 			Title:       modelSelectorCopy(s.locale, "CodexStatesTitle"),
 			DirectStage: true,
 			Preview: func(_ float32) {
-				c := ui.Current()
-				renderCodexStateMatrixWithEfforts(c.Locale(), d.ReduceMotion.Get, &d.MatrixEfforts)
+				renderCodexStateMatrixWithEfforts(d.ReduceMotion.Get, &d.MatrixEfforts)
 			},
 		})
 	}

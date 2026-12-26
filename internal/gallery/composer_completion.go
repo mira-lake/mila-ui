@@ -12,7 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
@@ -341,7 +340,6 @@ func composerCompletionFolder(locale, name string) composer.CompletionItem {
 func renderComposerCompletion(d *composerCompletionDemo, compactPreview bool) {
 	c := ui.Current()
 	d.seed()
-	locale := c.Locale()
 
 	minLines, maxLines := 2, 7
 	if compactPreview {
@@ -351,7 +349,6 @@ func renderComposerCompletion(d *composerCompletionDemo, compactPreview bool) {
 	loading := func() bool {
 		return !compactPreview && d.LoadingKey.Get() == "loading"
 	}
-	baseItems := composerCompletionItems(locale)
 
 	type compCfg struct {
 		disableFolderDrillDown bool
@@ -367,13 +364,14 @@ func renderComposerCompletion(d *composerCompletionDemo, compactPreview bool) {
 				tagTint:                d.tagTint(),
 			}
 		}, func(cfg compCfg) {
-			completionOpts := d.completionOptions(locale, baseItems, cfg.disableFolderDrillDown)
+			completionOpts := d.completionOptions(c.Locale, composerCompletionItems, cfg.disableFolderDrillDown)
 			completionOpts.Loading = loading
 			completionOpts.Items = func() []composer.CompletionItem {
 				if loading() {
 					return nil
 				}
-				return d.items(locale, baseItems)
+				locale := c.Locale()
+				return d.items(locale, composerCompletionItems(locale))
 			}
 			completionOpts.OnCommand = func(item composer.CompletionItem, args string) {
 				defer d.receipt.Notify()
@@ -390,7 +388,7 @@ func renderComposerCompletion(d *composerCompletionDemo, compactPreview bool) {
 				_ = args
 			}
 			composer.Composer(&d.Composer, composer.Options{
-				Placeholder:   prop.Str(composerCompletionCopy(locale, "Placeholder")),
+				Placeholder:   liveText(composerCompletionCopy, "Placeholder"),
 				MinLines:      minLines,
 				MaxLines:      maxLines,
 				DisableExpand: compactPreview,
@@ -477,10 +475,9 @@ func (s *State) composerCompletionSections() documentDetail {
 		},
 		Settings: func() {
 			c := ui.Current()
-			locale := c.Locale()
 
 			ui.Column().Key("quick-triggers").Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
-				ui.Text(composerCompletionCopy(locale, "QuickLabel")).
+				ui.Text(liveText(composerCompletionCopy, "QuickLabel")).
 					Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(6)).Children(func() {
 					triggers := []struct {
@@ -495,7 +492,7 @@ func (s *State) composerCompletionSections() documentDetail {
 					for _, tr := range triggers {
 						sym := tr.sym
 
-						composerAction(button.Button(composerCompletionCopy(locale, tr.labelKey), button.Options{
+						composerAction(button.Button(liveText(composerCompletionCopy, tr.labelKey), button.Options{
 							Style: button.Style{Size: button.Small},
 						}).Key(tr.key), func() {
 							d.insertTrigger(sym)
@@ -505,24 +502,28 @@ func (s *State) composerCompletionSections() documentDetail {
 			})
 
 			ui.Column().Key("loading-mode").Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
-				ui.Text(composerCompletionCopy(locale, "LoadingLabel")).
+				loadingLabel := liveText(composerCompletionCopy, "LoadingLabel")
+				ui.Text(loadingLabel).
 					Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
-				segmented.Segmented(d.LoadingKey, []segmented.SegmentOption{
-					{ID: "ready", Label: composerCompletionCopy(locale, "LoadingReady")},
-					{ID: "loading", Label: composerCompletionCopy(locale, "LoadingActive")},
+				segmented.Segmented(d.LoadingKey, func() []segmented.SegmentOption {
+					locale := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "ready", Label: composerCompletionCopy(locale, "LoadingReady")},
+						{ID: "loading", Label: composerCompletionCopy(locale, "LoadingActive")},
+					}
 				}, segmented.Options{
-					Label: prop.Str(composerCompletionCopy(locale, "LoadingLabel")),
+					Label: loadingLabel,
 					Size:  button.Small,
 				})
 			})
 		},
 		Feedback: func() {
 			c := ui.Current()
-			locale := c.Locale()
 
 			status := func() string {
 				d.receipt.Get()
 				d.recent.Get()
+				locale := c.Locale()
 				statusText := composerCompletionCopy(locale, "FeedbackIdle")
 				switch {
 				case d.LastAction == "submitted":
@@ -548,7 +549,7 @@ func (s *State) composerCompletionSections() documentDetail {
 				renderRefs := func(label string, color style.Color, lines func() []string) {
 					ui.Show(func() bool { return len(lines()) > 0 }, func() {
 						ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
-							ui.Text(composerCompletionCopy(locale, label)).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+							ui.Text(liveText(composerCompletionCopy, label)).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 							ui.Dynamic(func() {
 								for _, line := range lines() {
 									ui.Text(line).Style(style.FontSize(11), style.TextColor(color)).Selectable()

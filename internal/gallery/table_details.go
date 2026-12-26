@@ -88,17 +88,7 @@ func (f *tableFamily) details(index int) *tableDetailsDemo {
 }
 
 func renderDetailTable(d *tableDetailsDemo, compact bool) {
-	locale := ui.Current().Locale()
-	columns := []ui.TableColumn{
-		{ID: "model", Title: tableCopy(locale, "ValueBarModel"), MinWidth: 164, Sortable: true},
-		{ID: "tokens", Title: tableCopy(locale, "DetailsTokens"), Width: 134, Align: s.End, Sortable: true},
-		{ID: "cost", Title: tableCopy(locale, "ValueBarCost"), Width: 116, Align: s.End, Sortable: true},
-		{ID: "multiplier", Title: tableCopy(locale, "DetailsMultiplier"), Width: 106, Align: s.End, Sortable: true},
-		{ID: "hit", Title: tableCopy(locale, "DetailsHit"), Width: 128, Align: s.End, Sortable: true},
-	}
-	if compact {
-		columns = columns[:2]
-	}
+	c := ui.Current()
 	scale := ui.NewMemo(func() float64 {
 		column := d.order.Get().Column
 		if column == "hit" {
@@ -109,57 +99,69 @@ func renderDetailTable(d *tableDetailsDemo, compact bool) {
 		})
 	})
 	key := func(r modelUsage) string { return r.id }
-	view := table.DetailTable(d.rows, key, columns, func(r modelUsage, col int) {
-		column := columns[col].ID
-		if column == "model" {
-			expanded := func() bool { return d.open.Has(r.id) }
-			button.Button(r.name, button.Options{
-				Style: button.Style{Size: button.Small, Variant: button.Quiet},
-				Icon:  icons.ChevronRight,
-				IconAngle: func() float32 {
-					if expanded() {
-						return 90
+	ui.DynamicOn(c.Locale, func(locale string) {
+		columns := []ui.TableColumn{
+			{ID: "model", Title: tableCopy(locale, "ValueBarModel"), MinWidth: 164, Sortable: true},
+			{ID: "tokens", Title: tableCopy(locale, "DetailsTokens"), Width: 134, Align: s.End, Sortable: true},
+			{ID: "cost", Title: tableCopy(locale, "ValueBarCost"), Width: 116, Align: s.End, Sortable: true},
+			{ID: "multiplier", Title: tableCopy(locale, "DetailsMultiplier"), Width: 106, Align: s.End, Sortable: true},
+			{ID: "hit", Title: tableCopy(locale, "DetailsHit"), Width: 128, Align: s.End, Sortable: true},
+		}
+		if compact {
+			columns = columns[:2]
+		}
+		view := table.DetailTable(d.rows, key, columns, func(r modelUsage, col int) {
+			column := columns[col].ID
+			if column == "model" {
+				expanded := func() bool { return d.open.Has(r.id) }
+				button.Button(r.name, button.Options{
+					Style: button.Style{Size: button.Small, Variant: button.Quiet},
+					Icon:  icons.ChevronRight,
+					IconAngle: func() float32 {
+						if expanded() {
+							return 90
+						}
+						return 0
+					},
+				}).Expanded(expanded).OnClick(func() { d.open.Toggle(r.id) })
+				return
+			}
+			value := r.metric(column)
+			format := "%.1f M"
+			switch column {
+			case "cost":
+				format = "$%.2f"
+			case "multiplier":
+				format = "%.1f×"
+			case "hit":
+				format = "%.1f%%"
+			}
+			table.ValueBarCell(value, table.ValueBarOptions{
+				Scale: func() float64 {
+					active := d.order.Get().Column
+					if active == "" || active == "model" {
+						active = "tokens"
+					}
+					if active == column {
+						return scale.Get()
 					}
 					return 0
 				},
-			}).Expanded(expanded).OnClick(func() { d.open.Toggle(r.id) })
-			return
-		}
-		value := r.metric(column)
-		format := "%.1f M"
-		switch column {
-		case "cost":
-			format = "$%.2f"
-		case "multiplier":
-			format = "%.1f×"
-		case "hit":
-			format = "%.1f%%"
-		}
-		table.ValueBarCell(value, table.ValueBarOptions{
-			Scale: func() float64 {
-				active := d.order.Get().Column
-				if active == "" || active == "model" {
-					active = "tokens"
-				}
-				if active == column {
-					return scale.Get()
-				}
-				return 0
+				Text: prop.Str(fmt.Sprintf(format, value)), Tone: table.ValueBarAccent,
+				Unknown: prop.Flag(math.IsNaN(value)),
+			})
+		}, table.DetailOptions[modelUsage]{
+			Table: table.Options{
+				Label: prop.Str(tableCopy(locale, "DetailsSection")), Sort: d.order,
+				HideSortColumnSurface: prop.True, FitContent: !compact,
 			},
-			Text: prop.Str(fmt.Sprintf(format, value)), Tone: table.ValueBarAccent,
-			Unknown: prop.Flag(math.IsNaN(value)),
+			Expanded: d.open,
+			Detail:   func(r modelUsage) { renderUsageBreakdown(locale, r) },
 		})
-	}, table.DetailOptions[modelUsage]{
-		Table: table.Options{
-			Label: prop.Str(tableCopy(locale, "DetailsSection")), Sort: d.order,
-			HideSortColumnSurface: prop.True, FitContent: !compact,
-		},
-		Expanded: d.open,
-		Detail:   func(r modelUsage) { renderUsageBreakdown(locale, r) },
+		if compact {
+			view.Style(s.Height(184))
+		}
 	})
-	if compact {
-		view.Style(s.Height(184))
-	}
 }
 
 func renderUsageBreakdown(locale string, r modelUsage) {
@@ -200,8 +202,10 @@ func tableDetailsCatalogEntry() CatalogEntry {
 				ID: "usage", Title: tableCopy(state.locale, "DetailsSection"),
 				Preview: func(float32) { renderDetailTable(d, false) },
 				Settings: func() {
-					button.Button(tableCopy(state.locale, "DetailsClose"), button.Options{Style: button.Style{Size: button.Small}}).
-						Disabled(func() bool { return d.open.Len() == 0 }).OnClick(func() { d.open.Clear() })
+					ui.Row().Style(s.Wrap(true), s.Gap(16), s.Align(s.Center)).Children(func() {
+						button.Button(tableText("DetailsClose"), button.Options{Style: button.Style{Size: button.Small}}).
+							Disabled(func() bool { return d.open.Len() == 0 }).OnClick(func() { d.open.Clear() })
+					})
 				},
 			}
 			return documentDetail{Stages: []documentStage{stage}, Code: compiledExample("Table-04")}

@@ -11,6 +11,56 @@ type floatingBlurMaterial struct {
 	tint   s.Color
 }
 
+// ValueScaleSpec describes the appearance-driven parameters for mapping
+// normalized activity values between a neutral resting base and an accent color.
+type ValueScaleSpec struct {
+	// Base is the neutral resting surface color for zero-activity entries.
+	Base s.Color
+	// EmptyFacet is the neutral surface color for known-zero or empty facets.
+	EmptyFacet s.Color
+	// ShadeTarget is the neutral color mixed into shaded side facets.
+	ShadeTarget s.Color
+	// ShadeStrength scales how strongly side facets darken toward ShadeTarget.
+	ShadeStrength float32
+	// FloorWeight is the minimum blend weight applied to positive values.
+	FloorWeight float32
+	// ZeroOutline reports whether zero-activity cells require a perimeter hairline
+	// on flat resting surfaces.
+	ZeroOutline bool
+	// LegendZeroBorder is the optional perimeter color for the zero-level swatch
+	// in continuous value legends; zero means no border.
+	LegendZeroBorder s.Color
+}
+
+// ValueScale returns the semantic base, floor blend weight, facet shading, and
+// zero-level outline roles for activity value scales in this appearance.
+func (tok Tokens) ValueScale() ValueScaleSpec {
+	traits := tok.appearanceTraits()
+	if tok.Mode.normalized() == AppearanceLight {
+		return ValueScaleSpec{
+			Base:          tok.Surface.Subtle,
+			EmptyFacet:    tok.Border.Base,
+			ShadeTarget:   tok.Border.Strong,
+			ShadeStrength: 0.22,
+			FloorWeight:   0.24,
+			ZeroOutline:   traits.StrokeElevation,
+		}
+	}
+	floor := float32(0.18)
+	if traits.FlatRestingSurfaces {
+		floor = 0.26
+	}
+	return ValueScaleSpec{
+		Base:             tok.Surface.Subtle,
+		EmptyFacet:       tok.Border.Subtle,
+		ShadeTarget:      tok.Surface.Subtle,
+		ShadeStrength:    0.20,
+		FloorWeight:      floor,
+		ZeroOutline:      traits.StrokeElevation,
+		LegendZeroBorder: tok.Border.Subtle,
+	}
+}
+
 // RestingSurface returns the resting face for a container or idle row.
 // Flat surfaces use Canvas even when the supplied fill is transparent.
 func (tok Tokens) RestingSurface(fill s.Color) s.Color {

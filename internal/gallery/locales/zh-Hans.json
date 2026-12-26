@@ -1655,6 +1655,20 @@
       }
     }
   },
+  "@forAIGuidesHeading": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@forAIGuidesShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@foundationControlAlignRow": {
     "description": "Design foundation · control alignment tier row label",
     "placeholders": {
@@ -1698,6 +1712,30 @@
       },
       "spaces": {
         "type": "String"
+      }
+    }
+  },
+  "@homeFooterMeta": {
+    "placeholders": {
+      "mygo": {
+        "type": "String"
+      },
+      "forms": {
+        "type": "int"
+      }
+    }
+  },
+  "@homeForAIPillGuides": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@homePartitionCount": {
+    "placeholders": {
+      "forms": {
+        "type": "int"
       }
     }
   },
@@ -2190,6 +2228,32 @@
   },
   "@menuIntent": {
     "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "@codeBlockActiveLanguage": {
+    "description": "CodeBlock-05 active syntax language feedback readout.",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "@contextPercentIdleFeedback": {
+    "description": "Context-01 initial idle feedback guidance."
+  },
+  "@fileTreeIdleFeedback": {
+    "description": "FileTree initial idle feedback guidance."
+  },
+  "@foundationAlignDark": {
+    "description": "DesignFoundation-03 control height alignment segmented Dark option."
+  },
+  "@foundationAlignLight": {
+    "description": "DesignFoundation-03 control height alignment segmented Light option."
+  },
+  "@foundationAlignStandard": {
+    "description": "DesignFoundation-03 control height alignment segmented Standard option."
+  },
+  "@menuIdleFeedback": {
+    "description": "Menu gallery initial idle feedback guidance."
   },
   "@menuMoreProjects": {
     "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
@@ -3025,6 +3089,13 @@
   "@shellBrowse": {
     "description": "Component browser"
   },
+  "@shellBrowseAllForms": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@shellCategory": {
     "description": "Component browser"
   },
@@ -3067,11 +3138,31 @@
   "@shellPaletteWorkbench": {
     "description": "Component browser · command palette entry for fullscreen workbench showcase"
   },
+  "@shellPopoverStats": {
+    "placeholders": {
+      "packages": {
+        "type": "int"
+      },
+      "modules": {
+        "type": "int"
+      },
+      "forms": {
+        "type": "int"
+      }
+    }
+  },
   "@shellSearchLabel": {
     "description": "Component browser"
   },
   "@shellSearchPlaceholder": {
     "description": "Component browser"
+  },
+  "@shellSearchTrigger": {
+    "placeholders": {
+      "shortcut": {
+        "type": "String"
+      }
+    }
   },
   "@shellWorkbench": {
     "description": "Component browser · top bar button for fullscreen workbench showcase"
@@ -3703,6 +3794,9 @@
   "actionClusterBotAlert": "日志告警助手",
   "actionClusterBotBuild": "构建巡检助手",
   "actionClusterBotHint": "点击右下角助手图标，向上拉出 3 个带状态指示点的守护助手。",
+  "actionClusterBotLegendHealthy": "运行正常",
+  "actionClusterBotLegendWarning": "告警",
+  "actionClusterBotLegendWatching": "观察中",
   "actionClusterBotTest": "测试守护助手",
   "actionClusterBotTitle": "后台守护助手 · 竖排状态簇",
   "actionClusterBotTrigger": "守护助手列表",
@@ -3875,7 +3969,7 @@
   "badgeNavItemBuilds": "构建流水线",
   "badgeNavItemCLI": "claude-code CLI",
   "badgeNavItemGateway": "区域网关",
-  "badgeNavItemInbox": "Inbox（收件箱）",
+  "badgeNavItemInbox": "收件箱",
   "badgeNavItemMentions": "提及我的",
   "badgeNavItemStarred": "星标会话",
   "badgeNavLastEvent": "最近导航动作：{event}",
@@ -3883,9 +3977,9 @@
   "badgeNavMenuBarHeading": "顶栏菜单与下拉菜单徽标",
   "badgeNavMenuMail": "邮件",
   "badgeNavMenuNodes": "节点",
-  "badgeNavNoEvent": "点击顶栏菜单或左侧 Inbox / Sent / Drafts 体验原生徽标联动",
+  "badgeNavNoEvent": "点击顶栏菜单或左侧收件箱 / 已发送 / 草稿体验原生徽标联动",
   "badgeNavSent": "已发送",
-  "badgeNavSidebarHeading": "侧栏导航徽标（Sidebar · Inbox / Sent / Drafts）",
+  "badgeNavSidebarHeading": "侧栏导航徽标（收件箱 / 已发送 / 草稿）",
   "badgeNavSidebarPrefix": "侧栏",
   "badgeNavTrash": "废纸篓",
   "badgeNodeCLIDesc": "本地工作台 CLI 会话进程",
@@ -3969,11 +4063,13 @@
   "breadcrumbCollapsedUsage": "在 GitHub 仓库中打开对应位置",
   "breadcrumbComponents": "组件",
   "breadcrumbCurrent": "面包屑",
+  "breadcrumbCurrentLocation": "当前位置：{label}（{path}）",
   "breadcrumbDesign": "主题源码（theme.go）",
   "breadcrumbDisabled": "禁用导航",
   "breadcrumbHome": "首页",
   "breadcrumbNavigation": "页面路径",
   "breadcrumbRepository": "代码仓库",
+  "breadcrumbResetPath": "回到面包屑页",
   "breadcrumbSource": "组件源码",
   "breadcrumbThemes": "主题",
   "breadcrumbUsage": "用法与交互",
@@ -5794,6 +5890,7 @@
   "codeBlockNumbers": "显示行号",
   "codeBlockPlain": "纯文本",
   "codeBlockPlainFallback": "声明语言未识别，当前按纯文本显示。",
+  "codeBlockActiveLanguage": "当前语法高亮：{language}",
   "codeBlockReset": "重置示例",
   "codeBlockTheme": "代码主题",
   "codeBlockUnknown": "模拟未知语言",
@@ -6334,6 +6431,7 @@
   "composerToolbarUsageUnknown": "当前窗剩余：—",
   "contextPercentAt": "14:30 UTC",
   "contextPercentBands": "低于 70% 用柔和绿，70% 至低于 90% 用柔和黄，90% 起用柔和红；未知为中性灰。",
+  "contextPercentIdleFeedback": "点击占比环或执行压缩操作查看触发回执。",
   "contextPercentBasis": "最近确认快照",
   "contextPercentBody": "包含已加载的消息、工具定义与指令。",
   "contextPercentCapacityLabel": "点击查看容量状态",
@@ -6689,6 +6787,7 @@
   "fileTreeIconsMonochrome": "单色",
   "fileTreeIconsOpen": "已展开",
   "fileTreeLargeEndHint": "共 5,000 个文件，按 End 跳到最后一项。",
+  "fileTreeIdleFeedback": "点击或双击文件查看预览或打开回执。",
   "fileTreeLocate": "定位 accessibility.md",
   "fileTreeMonochrome": "单色图标",
   "fileTreeMultipleHint": "按住 Shift 点击可连选一段，按住 Ctrl 或 Cmd 点击可增减单个文件。",
@@ -6843,6 +6942,56 @@
   "floatingPanelTitle0": "会话重命名浮层",
   "floatingPanelTitle1": "快捷便签浮层",
   "floatingPanelTitle2": "组合表单浮层",
+  "forAICopyPath": "复制路径",
+  "forAIGuidesCollapse": "收起列表",
+  "forAIGuidesEmpty": "没有匹配的 L2 组件指南，试试包名如 ui/button 或 x/composer。",
+  "forAIGuidesFilterLabel": "筛选 L2 指南",
+  "forAIGuidesFilterPlaceholder": "筛选 slug、ui/*、x/* 或组件名…",
+  "forAIGuidesHeading": "全部 {count} 份 L2 组件指南",
+  "forAIGuidesHint": "按 slug、公开包名或组件名实时筛选，点右侧代号直达对应展厅页（页底可直接复制整份 L2 指南）。",
+  "forAIGuidesShowAll": "展开全部 {count} 份指南",
+  "forAIJumpSection": "查看接入说明",
+  "forAIMCPCLILabel": "直接通过 CLI 运行（仓外启动可加 --root）",
+  "forAIMCPConfigLabel": "MCP 客户端配置示例",
+  "forAIMCPDesc": "在本地检出目录运行只读 MCP 服务，支持按展厅代号、粘贴链接、用途词或包名实时查询源码真相。",
+  "forAIMCPToolsLabel": "全部 5 个只读 MCP 工具",
+  "forAIOpenGitHub": "在 GitHub 查看",
+  "forAIPathMCPBadge": "本地检出优先",
+  "forAIPathMCPDesc": "零外部依赖直读当前仓库的 GoDoc、导出声明、示例源码与主题 Token，与源码实时同步。",
+  "forAIPathMCPTitle": "本地只读 MCP",
+  "forAIPathPromptsBadge": "即拷即用",
+  "forAIPathPromptsDesc": "复制结构化编码与复核提示词，约束 Agent 查核真实 Go 签名、语义 Token 与生命周期契约。",
+  "forAIPathPromptsTitle": "提示词范本",
+  "forAIPathSkillBadge": "便携上下文",
+  "forAIPathSkillDesc": "三层按需加载：先读选型决策树，再查包索引与模式，最后按需读单个组件 L2 指南。",
+  "forAIPathSkillTitle": "Mila UI Skill",
+  "forAIPromptBodyNew": "使用 Mila UI 构建这个 MyGo 界面：\n1. 先通过 mila-ui-mcp 的 search_components 或阅读 .agents/skills/mila-ui/SKILL.md 选定公开组件（ui/* 与 x/*）。\n2. 遵守五通道 API 与调用方持有状态；不手搓基础控件或裸样式。\n3. 全部颜色、边框与圆角通过 theme.TokensOf() 语义 Token 消费，确保浅色、深色与纯黑 OLED 一致成立。\n4. 核对涉及状态的 Close() / Dismiss() / Reset() 生命周期与键盘焦点路径。",
+  "forAIPromptBodyReuse": "请按展厅代号（例如 Button-13、Composer-07）复用 Mila UI 组件：\n1. 先调用 get_component_example 和 get_component_api 核对当前仓库的真实 Go 签名与零值 Options。\n2. 再调用 get_component_guide 检查所有权、Close() / Dismiss() / Reset() 清理要求与常见坑点。\n3. 不要根据记忆臆造参数名或未导出的字段。",
+  "forAIPromptBodyReview": "请复核这段 Mila UI 界面代码：\n1. 调用 list_theme_tokens 核对是否全部使用语义 Token，排查裸色、裸圆角与按预设特判。\n2. 核对纯黑 OLED 下无灰底填充、边框清晰且焦点环可见。\n3. 核对动效尊重 motion.Reduced()，静止或隐藏时零空闲帧调度。",
+  "forAIPromptTabNew": "新建界面",
+  "forAIPromptTabReuse": "按代号复用",
+  "forAIPromptTabReview": "外观与质量复核",
+  "forAIPromptsDesc": "直接复制到你的编码 Agent 对话中，约束它先查真实签名与契约再动笔。",
+  "forAISecMCP": "本地 MCP 服务",
+  "forAISecOverview": "总览与接入路径",
+  "forAISecPrompts": "Agent 提示词范本",
+  "forAISecSkill": "Skill 与 L2 指南",
+  "forAISkillDesc": "将 Agent 指向仓库内三层渐进 Skill 文件，只按当前任务加载相关组件的 API、所有权与坑点。",
+  "forAISkillTier1": "L1 总览",
+  "forAISkillTier1Desc": "快速装配、组件选型决策树、状态所有权与主题边界。",
+  "forAISkillTier2": "L2 索引",
+  "forAISkillTier2Desc": "全部公开包、展厅代号、指南路径与跨组件模式手册。",
+  "forAISkillTier3": "L3 组件指南",
+  "forAISkillTier3Desc": "逐组件精简契约，标注 Close() / Dismiss() / Reset() 生命周期与常见误用。",
+  "forAIStatGuides": "L2 组件指南",
+  "forAIStatMCPTools": "MCP 工具",
+  "forAISubtitle": "为编码 Agent 提供无幻觉的组件选型、导出符号、生命周期与三外观 Token 参考，避免盲猜 API 或解析 Wasm 画布。",
+  "forAITitle": "For AI 接入文档",
+  "forAIToolAPI": "直读 ui/* 或 x/* 公开包的实时 GoDoc、导出声明、方法与常量。",
+  "forAIToolExample": "按展厅代号、主题或包名获取可复制 Go 用法片段、路由与源码定位。",
+  "forAIToolGuide": "按展厅代号、稳定 ID、指南 slug 或公开包读取完整英文 L2 组件指南。",
+  "forAIToolSearch": "按代号、粘贴的展厅链接、中英文名称、分组或包名检索全部展厅形态。",
+  "forAIToolTokens": "按展示顺序列出语义 Token 契约、外观选项与内置语法高亮方案。",
   "foundationAccent": "交互 · blue",
   "foundationAccentAmber": "琥珀 · Amber",
   "foundationAccentBlue": "海蓝 · Blue",
@@ -6877,6 +7026,9 @@
   "foundationCompositionMeaning": "当前模式、已开启选项和下一步操作放在同一区域，主次仍应清楚。模式原位切换文字和图标，不必一律填成主色。",
   "foundationConcentricRadiusTitle": "同心嵌套圆角公式（theme.NestedRadius）",
   "foundationControlAlignRow": "{token} · {height} DIP（Segmented 外轨道会额外增加边框与内边距）",
+  "foundationAlignDark": "深色",
+  "foundationAlignLight": "浅色",
+  "foundationAlignStandard": "标准",
   "foundationControlAlignmentMeaning": "Button、Input 等单行控件共享 28（Small）、36（Medium）、44（Large）三档高度常数；Segmented 内部选项采用同档高度，外轨道在此基础上增加边框与内边距。",
   "foundationControlAlignmentTitle": "跨控件高度对齐基线",
   "foundationCopiedToken": "已复制 Token",
@@ -7278,6 +7430,36 @@
   "holdPending": "待确认",
   "holdReduced": "减少动效",
   "holdReset": "重新体验",
+  "homeActionBrowse": "浏览组件",
+  "homeCopy": "复制包路径",
+  "homeCopyInstall": "复制安装命令",
+  "homeCopyMCP": "复制 MCP 启动命令",
+  "homeDrag": "拖动分隔线，对比外观",
+  "homeFeaturedSubtitle": "跨三大分区选取 6 个真实交互控件，可直接操作，点击进入完整文档与示例。",
+  "homeFeaturedTitle": "精选活态组件速览",
+  "homeFooterMeta": "Mila UI · MyGo {mygo} · {forms} 个组件形态",
+  "homeForAIButton": "查看 For AI 文档",
+  "homeForAIDesc": "通过三层渐进 Skill、本地只读 mila-ui-mcp 与展厅内嵌 L2 指南，让 AI 直接查核真实 Go 签名、语义 Token 与生命周期契约。",
+  "homeForAIPillGuides": "{count} 份 L2 指南",
+  "homeForAIPillSkill": "3 层渐进 Skill",
+  "homeForAITitle": "为 AI Agent 准备的实时参考",
+  "homeNavBack": "返回概览",
+  "homePair": "外观对比",
+  "homePairBlack": "深色 / 纯黑 OLED",
+  "homePairLight": "浅色 / 深色",
+  "homePartitionCount": "{forms} 形态",
+  "homePartitionDescAI": "AI 对话输入、流式回复、工具调用与审批、会话协作编排、上下文与额度池观测。",
+  "homePartitionDescCore": "视觉动效、操作导航、输入编辑、选择器、集合展示、反馈状态与浮层设置。",
+  "homePartitionDescEng": "原生图表与活动地形、文件树、代码与 Markdown 编辑及 Diff 审阅。",
+  "homePartitionOpen": "进入该分区",
+  "homePartitionsSubtitle": "按基础界面、专业与工程和 AI 工作台组织全量组件，点选任一分组直达目录。",
+  "homePartitionsTitle": "三大分区直达",
+  "homePitch": "用 Go 构建原生界面，一套组件，三种外观。",
+  "homeProject": "项目名称",
+  "homeStatForms": "示例形态",
+  "homeStatGuides": "L2 指南",
+  "homeStatModules": "模块",
+  "homeStatPackages": "公开包",
   "hoverCardDisabled": "禁用预览",
   "hoverCardFeedbackIdle": "尚未点击引用；悬停或按 Tab 查看预览。",
   "hoverCardFeedbackOpened": "已执行主动作：{target}（累计激活 {count} 次）",
@@ -8049,6 +8231,7 @@
   "menuIdentityTeamTitle": "团队身份菜单",
   "menuIdentityWorkspace": "Workspace",
   "menuIntent": "已请求：{action}",
+  "menuIdleFeedback": "选择任意菜单项查看已请求的动作意图。",
   "menuMoreProjects": "更多项目",
   "menuMove": "移到项目",
   "menuNew": "新建会话",
@@ -9144,7 +9327,7 @@
   "quotaPoolUpdatedNow": "刚刚更新",
   "quotaPoolUpdatedSync": "需重新同步",
   "quotaPoolVariantBadgeShort": "角标额度池",
-  "quotaPoolVariantSubmergedShort": "淹没徽标",
+  "quotaPoolVariantSubmergedShort": "浸润徽标",
   "quotaPoolWin5h": "5h 窗口",
   "quotaPoolWin7d": "7d 周期",
   "quotaPoolWinMonthly": "月度额度",
@@ -9721,7 +9904,10 @@
   "shellAppearanceSettings": "外观与显示设置",
   "shellBack": "返回目录",
   "shellBlack": "纯黑 OLED",
+  "shellBrandHome": "Mila UI 概览",
   "shellBrowse": "按用途浏览组件",
+  "shellBrowseAllForms": "浏览全部 {count} 个组件形态",
+  "shellBrowseGroups": "浏览组件分组",
   "shellCatBasics": "基础与动作",
   "shellCatData": "数据展示",
   "shellCatFeedback": "反馈与状态",
@@ -9743,6 +9929,9 @@
   "shellLanguage": "语言",
   "shellLibrary": "组件库",
   "shellLight": "月之亮面",
+  "shellNavForAI": "For AI",
+  "shellNavFoundations": "设计基础",
+  "shellNavOverview": "概览",
   "shellNoResults": "没有找到相关组件",
   "shellNoResultsHelp": "换一个用途词，或清除筛选查看全部组件。",
   "shellOpen": "打开示例",
@@ -9750,19 +9939,26 @@
   "shellPaletteActive": "当前",
   "shellPaletteHint": "打开命令面板跳转组件或切换外观（⌘K / Ctrl+K）",
   "shellPalettePlaceholder": "搜索组件代号、名称或快捷操作…",
+  "shellPaletteScopeAll": "全部",
   "shellPaletteShort": "⌘K",
   "shellPaletteSwitchLanguage": "切换语言（简体中文 / English）",
   "shellPaletteTitle": "命令面板",
   "shellPaletteWorkbench": "打开 ADE 工作台示例（全屏）",
+  "shellPopoverStats": "{packages} 公开包 · {modules} 模块 · {forms} 形态",
+  "shellPrimaryNav": "主导航",
+  "shellSearchCapsuleLong": "搜索组件…",
+  "shellSearchCapsuleShort": "搜索",
   "shellSearchHelp": "输入组件编号后，按回车打开。",
   "shellSearchLabel": "搜索名称或用途",
   "shellSearchPlaceholder": "搜索名称、用途或编号",
+  "shellSearchTrigger": "搜索组件（{shortcut}）",
   "shellShowcaseCount": "Mila UI · {count} 个可操作组件示例。",
   "shellShowcaseMatchCount": "{matches} / {total} 个示例",
   "shellShowcaseNoMatches": "没有匹配的示例，试试名称或用途。",
   "shellShowcaseSearchPlaceholder": "例如：保存、Markdown、快捷键",
   "shellShowcaseSubtitle": "从用途寻找组件，在同一程序里体验交互与阅读。全部数据为合成示例。",
   "shellShowcaseTagline": "把界面，放回使用之中。",
+  "shellSidebarFilterPlaceholder": "筛选组件…",
   "shellWorkbench": "工作台",
   "shellWorkbenchTooltip": "打开全屏 ADE 工作台集成示例",
   "shellZoomResetTooltip": "当前缩放 {pct}%，点击重置为 100%",

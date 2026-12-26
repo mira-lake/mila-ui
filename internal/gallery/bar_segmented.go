@@ -13,7 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -205,10 +204,9 @@ func barSegmentedPlotHeight(rng barSegmentedRange, horizontal bool) float32 {
 func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 	d.init(index)
 	c := ui.Current()
-	lang := c.Locale()
 	var curData chart.BarChartSnapshot
 	dataVer := memoVersion(func() bool {
-		curData = d.dataKey(lang).snapshot()
+		curData = d.dataKey(c.Locale()).snapshot()
 		return true
 	})
 	getData := func() chart.BarChartSnapshot { dataVer.Get(); return curData }
@@ -275,12 +273,12 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 	root.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Start), style.GapX(theme.SpaceControl), style.GapY(theme.SpaceTight)).Children(func() {
 			ui.Column().Style(style.MinWidth(0), style.Shrink(1), style.Gap(theme.SpaceMicro)).Children(func() {
-				ui.Text(barSegmentedCopy(lang, "Heading")).Style(theme.TextRoleStyle(theme.TextSubheading), paintutil.PrimaryText(theme.TokensOf()), style.MinWidth(0))
+				ui.Text(liveText(barSegmentedCopy, "Heading")).Style(theme.TextRoleStyle(theme.TextSubheading), paintutil.PrimaryText(theme.TokensOf()), style.MinWidth(0))
 				ui.Text(func() string {
 					if barSegmentedRange(d.Range.Get()) == barSegmentedRange14D {
-						return barSegmentedCopy(lang, "Range14DSubtitle")
+						return barSegmentedCopy(c.Locale(), "Range14DSubtitle")
 					}
-					return barSegmentedCopy(lang, "Range7DSubtitle")
+					return barSegmentedCopy(c.Locale(), "Range7DSubtitle")
 				}).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted), style.MinWidth(0))
 			})
 			ui.Box().Style(style.Width(92), style.NoShrink(true)).Children(func() {
@@ -288,7 +286,7 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 					segmented.Segmented(d.Range, []segmented.SegmentOption{
 						{ID: string(barSegmentedRange7D), Label: "7D"},
 						{ID: string(barSegmentedRange14D), Label: "14D"},
-					}, segmented.Options{Label: prop.Str(barSegmentedCopy(lang, "RangeLabel")), Size: button.Small, Block: true}).Disabled(d.Disabled)
+					}, segmented.Options{Label: liveText(barSegmentedCopy, "RangeLabel"), Size: button.Small, Block: true}).Disabled(d.Disabled)
 				}, style.Width(style.Fill))
 			})
 		})
@@ -316,7 +314,7 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 				d.seriesToggle(&rows[i], hovered)
 			}
 		})
-		plot.Label = prop.Str(barSegmentedCopy(lang, "PlotLabel"))
+		plot.Label = liveText(barSegmentedCopy, "PlotLabel")
 		plot.ShowShares, plot.SortReadoutByValue = true, true
 		plot.HighlightSeriesID = func() string {
 			if d.Disabled.Get() || !inView.Get() || c.WindowHidden().Get() {

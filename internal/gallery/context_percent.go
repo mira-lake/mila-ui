@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/meter"
 )
@@ -219,13 +218,12 @@ func renderContextPercent(d *contextPercentDemo, window string) {
 }
 func renderContextReadings(d *contextPercentDemo, window string, labels bool) {
 	c := ui.Current()
-	locale := c.Locale()
 	d.init()
-	watchReadingDeadline(d.due, func() { d.finish(locale) })
+	watchReadingDeadline(d.due, func() { d.finish(c.Locale()) })
 	var curSnap meter.ContextSnapshot
 	var hasSnap bool
 	snapVer := memoVersion(func() bool {
-		next := d.snapshot(locale, window, c.Theme())
+		next := d.snapshot(c.Locale(), window, c.Theme())
 		if !hasSnap || !contextPercentSnapshotsEqual(curSnap, next) {
 			curSnap, hasSnap = next, true
 			return true
@@ -266,9 +264,10 @@ func renderContextReadings(d *contextPercentDemo, window string, labels bool) {
 			return percentCopy(c.Locale(), "EntryLabel")
 		}, func() {
 			meter.ContextCapacity(d.capacity, meter.ContextCapacityOptions{
-				ReserveLabel:    prop.Str(windowCopy(locale, "Reserve")),
+				ReserveLabel:    liveText(windowCopy, "Reserve"),
 				CompactDisabled: d.Unknown.Get,
 				Read: func(r meter.ContextRead) {
+					locale := c.Locale()
 					if r.Category == "" {
 						d.lastFeedback.Set(percentCopy(locale, "ReadFull"))
 						return
@@ -282,7 +281,7 @@ func renderContextReadings(d *contextPercentDemo, window string, labels bool) {
 					}
 					d.lastFeedback.Set(galleryText(locale, "contextPercentReadCategory", map[string]any{"category": name}))
 				},
-				OnCompact: func() { d.startCompact(locale) },
+				OnCompact: func() { d.startCompact(c.Locale()) },
 			})
 		})
 	})
@@ -309,7 +308,8 @@ func (s *State) contextPercentSections() documentDetail {
 						name string
 						used float64
 					}{{"Normal", 67}, {"Elevated", 82}, {"High", 95}, {"Zero", 0}, {"Overflow", 110}} {
-						button.Button(percentCopy(c.Locale(), item.name), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+						item := item
+						button.Button(liveText(percentCopy, item.name), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 							d.due.Set(time.Time{})
 							d.Compaction.Set(&meter.ContextCompaction{})
 							d.summaryTokens.Set(0)
@@ -318,7 +318,7 @@ func (s *State) contextPercentSections() documentDetail {
 							d.lastFeedback.Set("")
 						})
 					}
-					button.Button(windowCopy(c.Locale(), "Cancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).
+					button.Button(liveText(windowCopy, "Cancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).
 						Disabled(func() bool { return !d.running() }).
 						OnClick(func() {
 							d.cancel()
@@ -328,12 +328,16 @@ func (s *State) contextPercentSections() documentDetail {
 				checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return percentCopy(c.Locale(), "Unknown") }})
 				checkbox.Checkbox(d.Categories, checkbox.Options{Label: func() string { return percentCopy(c.Locale(), "Categories") }})
 				checkbox.Checkbox(d.Fail, checkbox.Options{Label: func() string { return windowCopy(c.Locale(), "FailNext") }})
-				ui.Text(percentCopy(c.Locale(), "Bands")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
+				ui.Text(liveText(percentCopy, "Bands")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			},
 			Feedback: func() {
-				ui.Show(textDiffers(d.lastFeedback, ""), func() {
-					ui.Text(d.lastFeedback).Role(ui.RoleStatus).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
-				})
+				c := ui.Current()
+				ui.Text(func() string {
+					if msg := d.lastFeedback.Get(); msg != "" {
+						return msg
+					}
+					return galleryText(c.Locale(), "contextPercentIdleFeedback")
+				}).Role(ui.RoleStatus).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
 		Code: compiledExample("Context-01"),

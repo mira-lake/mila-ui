@@ -3,6 +3,7 @@ package terrain
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	mygostyle "github.com/egoist/mygo/style"
@@ -31,7 +32,7 @@ type ActivityTerrainOptions struct {
 	Error prop.Text
 	// Loading indicates an in-flight refresh while retaining the last adopted snapshot.
 	Loading prop.Bool
-	// Color optionally returns an accent tint for peak terrain facets; nil or zero uses the neutral status mark.
+	// Color optionally returns an accent color that tints the terrain value scale and legend; nil or zero uses the neutral status mark.
 	Color func() mygostyle.Color
 	// Height sets the terrain stage height in DIPs; zero selects a responsive 280/420-DIP stage.
 	Height float32
@@ -145,7 +146,7 @@ func (m *terrainMotion) keepAnchorVisible() {
 		return
 	}
 	p := terraincore.NewProjection(m.Target, w, h)
-	if p.CosP <= 0 {
+	if p.CosP < 1e-4 || p.Fit <= 0 {
 		return
 	}
 	p.FitHeights(&m.To)
@@ -179,6 +180,13 @@ func terrainValue(o ActivityTerrainOptions, value float64) string {
 	return fmt.Sprintf("%g", value)
 }
 
+func terrainQuantityText(value, unit string) string {
+	if strings.TrimSpace(unit) == "" {
+		return value
+	}
+	return value + " " + unit
+}
+
 func terrainHourLabel(s *ActivityTerrainState, cell int, o ActivityTerrainOptions, unit string) string {
 	if cell < 0 || cell >= 168 {
 		return ""
@@ -191,7 +199,7 @@ func terrainHourLabel(s *ActivityTerrainState, cell int, o ActivityTerrainOption
 		}
 		value = terrainValue(o, h.Value)
 	}
-	return fmt.Sprintf("%s %02d:00 · %s %s", s.adopted.days[day], hour, value, unit)
+	return fmt.Sprintf("%s %02d:00 · %s", s.adopted.days[day], hour, terrainQuantityText(value, unit))
 }
 
 func terrainFocusCamera(base terrainCamera, cell int, heights *[168]float32, stageW, stageH float32) terrainCamera {
@@ -280,7 +288,7 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 	narrow := ui.NewMemo(func() bool { w := width.Get().Width; return w > 0 && w < 560 })
 	narrowPeek := func() bool { w := width.Peek().Width; return w > 0 && w < 560 }
 	wide := ui.NewMemo(func() bool { return o.ShowSummary && width.Get().Width >= 880 })
-	hasData := ui.NewMemo(func() bool { return s.revSig.Get() != 0 })
+	hasData := s.hasSig
 	coverage := ui.NewMemo(func() int { s.revSig.Get(); return s.summary.KnownHours })
 	ownUnavailable := func() bool {
 		return prop.ReadBool(o.Loading) || prop.ReadText(o.Error) != "" || !hasData.Get() || c.WindowHidden().Get()
@@ -376,8 +384,35 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 					}
 					return mygostyle.Width(mygostyle.Fill)
 				})).Children(func() {
-					m.stage(s, o, narrow.Get, narrowPeek, reduced, effDisabled, ownUnavailable, unavailablePeek, change)
-					mountTerrainLegend(c, tokens, o.Color, coverage)
+					styleCache := &terrainStyleCache{}
+					var swatches [6]ui.Element
+					stageEl := m.stage(s, o, styleCache, narrow.Get, narrowPeek, reduced, effDisabled, ownUnavailable, unavailablePeek, change)
+					mountTerrainLegend(c, tokens, styleCache, &swatches, coverage)
+					var styleInit bool
+					ui.Effect(func() {
+						tok := tokens.Get()
+						raw := readColor(o.Color)
+						changed := styleCache.update(tok, raw)
+						if !styleInit {
+							styleInit = true
+							return
+						}
+						if !changed {
+							return
+						}
+						if stageEl.Valid() {
+							stageEl.Repaint()
+						}
+						for i := range swatches {
+							if swatches[i].Valid() {
+								swatches[i].Repaint()
+							}
+						}
+					})
+					ui.OnCleanup(func() {
+						stageEl = ui.Element{}
+						swatches = [6]ui.Element{}
+					})
 				})
 				if o.ShowSummary {
 					summaryMode := ui.NewMemo(func() uint8 {
@@ -400,9 +435,8 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 	return root
 }
 
-func mountTerrainLegend(c *ui.Context, tokens ui.Reader[*theme.Tokens], colorFn func() mygostyle.Color, coverage ui.Reader[int]) {
+func mountTerrainLegend(c *ui.Context, tokens ui.Reader[*theme.Tokens], styleCache *terrainStyleCache, swatches *[6]ui.Element, coverage ui.Reader[int]) {
 	const levels = 5
-	var swatches [levels + 1]ui.Element
 	ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Wrap(true), mygostyle.Gap(theme.SpaceInline), mygostyle.Align(mygostyle.Center)).Children(func() {
 		ui.Text(i18n.Live(c, "terrainLess")).Style(paintutil.Caption(tokens))
 		for level := range levels {
@@ -410,11 +444,10 @@ func mountTerrainLegend(c *ui.Context, tokens ui.Reader[*theme.Tokens], colorFn 
 			swatches[level] = sw
 			lvl := level
 			sw.Draw(func(p *ui.Painter, r ui.Rect) {
-				t := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-				style := terrainStyle(t, paintutil.Color(p.Theme(), sampleColor(colorFn)))
-				p.Fill(r, style.floor.Mix(style.accent, float32(lvl)/4), t.Radius.Micro)
-				if lvl == 0 && !style.light {
-					p.Border(r, t.Border.Subtle, theme.BorderWidthBase, t.Radius.Micro)
+				style := styleCache.forPainter(p, tokens.Peek())
+				p.Fill(r, style.scale.Level(lvl), style.microRadius)
+				if lvl == 0 && style.scale.LegendZeroBorder.A > 0 {
+					p.Border(r, style.scale.LegendZeroBorder, theme.BorderWidthBase, style.microRadius)
 				}
 			})
 		}
@@ -426,10 +459,8 @@ func mountTerrainLegend(c *ui.Context, tokens ui.Reader[*theme.Tokens], colorFn 
 				swatches[levels] = sample
 				var path ui.Path
 				sample.Draw(func(p *ui.Painter, r ui.Rect) {
-					t := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-					style := terrainStyle(t, mygostyle.Color{})
-
-					p.Fill(r, style.empty, t.Radius.Micro)
+					style := styleCache.forPainter(p, tokens.Peek())
+					p.Fill(r, style.scale.EmptyFacet, style.microRadius)
 					style.drawMissingStroke(p, &path, r.X+1, r.Y+1, r.X+r.W-1, r.Y+r.H-1)
 				})
 				ui.Text(func() string {
@@ -437,23 +468,6 @@ func mountTerrainLegend(c *ui.Context, tokens ui.Reader[*theme.Tokens], colorFn 
 				}).Style(paintutil.Caption(tokens), mygostyle.MinWidth(0))
 			})
 		})
-	})
-	var initWatch bool
-	readers.WatchUint64(func() uint64 {
-		h := paintutil.TokenStamp(tokens.Get())
-		col := readColor(colorFn)
-		h ^= uint64(col.R) | uint64(col.G)<<8 | uint64(col.B)<<16 | uint64(col.A)<<24
-		return h
-	}, func(_, _ uint64) {
-		if !initWatch {
-			initWatch = true
-			return
-		}
-		for i := range swatches {
-			if swatches[i].Valid() {
-				swatches[i].Repaint()
-			}
-		}
 	})
 	ui.Text(i18n.Live(c, "terrainHint")).Style(paintutil.Caption(tokens), mygostyle.LineHeight(1.5))
 }

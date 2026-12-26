@@ -8,6 +8,7 @@ import (
 
 const (
 	valueBarDefaultMinHeight float32 = 26
+	valueBarMaxHeight        float32 = 16
 	valueBarInsetY           float32 = 1
 	valueBarMinPositiveW     float32 = 3
 )
@@ -132,7 +133,7 @@ func (s *ValueBarRatioState) Step(hasPositiveBar bool, targetRatio, entranceP fl
 	switch {
 	case !hasPositiveBar:
 		// Entering unknown, measured zero, or invalid scale clears any prior bar
-		// immediately instead of decaying a stale positive bar behind the readout.
+		// immediately instead of decaying a stale positive bar beside the readout.
 		s.mounted = true
 		s.entranceKey = entranceKey
 		s.hasBar = false
@@ -164,6 +165,34 @@ type ValueBarRect struct {
 	Radius float32
 }
 
+// ResolveValueBarTrack trims a trailing breathing gap from the leading bar
+// lane so the bar never collides with the adjacent readout column. When the
+// lane shrinks to or below gap, ok is false and the bar collapses cleanly
+// while the readout keeps full priority.
+func ResolveValueBarTrack(lane Rect, gap float32, rtl bool) (Rect, bool) {
+	if !kernelbase.IsFinite32(lane.X) || !kernelbase.IsFinite32(lane.Y) || !kernelbase.IsFinite32(lane.W) || !kernelbase.IsFinite32(lane.H) {
+		return Rect{}, false
+	}
+	if lane.W <= 0 || lane.H <= 0 {
+		return Rect{}, false
+	}
+	if !kernelbase.IsFinite32(gap) || gap < 0 {
+		gap = 0
+	}
+	trackW := lane.W - gap
+	if !kernelbase.IsFinite32(trackW) || trackW <= 0 {
+		return Rect{}, false
+	}
+	x := lane.X
+	if rtl {
+		x = lane.X + gap
+		if !kernelbase.IsFinite32(x) {
+			return Rect{}, false
+		}
+	}
+	return Rect{X: x, Y: lane.Y, W: trackW, H: lane.H}, true
+}
+
 // ResolveValueBarRect computes the painted bar rectangle and corner radius
 // inside bounds for one frame. It returns ok=false when no bar should paint.
 func ResolveValueBarRect(bounds Rect, plan ValueBarPlan, drawnRatio, entranceP, cornerRadius float32) (ValueBarRect, bool) {
@@ -176,10 +205,11 @@ func ResolveValueBarRect(bounds Rect, plan ValueBarPlan, drawnRatio, entranceP, 
 	if bounds.W <= 0 || bounds.H <= 0 {
 		return ValueBarRect{}, false
 	}
-	barH := bounds.H - valueBarInsetY*2
-	if !kernelbase.IsFinite32(barH) || barH <= 0 {
+	availH := bounds.H - valueBarInsetY*2
+	if !kernelbase.IsFinite32(availH) || availH <= 0 {
 		return ValueBarRect{}, false
 	}
+	barH := min(availH, valueBarMaxHeight)
 	ratio := kernelbase.Clamp01(drawnRatio)
 	progress := kernelbase.Clamp01(entranceP)
 	if progress <= 0 {
@@ -204,7 +234,10 @@ func ResolveValueBarRect(bounds Rect, plan ValueBarPlan, drawnRatio, entranceP, 
 			}
 		}
 	}
-	y := bounds.Y + valueBarInsetY
+	y := bounds.Y + (bounds.H-barH)/2
+	if !kernelbase.IsFinite32(y) {
+		return ValueBarRect{}, false
+	}
 
 	maxRadius := min(barW, barH) / 2
 	radius := maxRadius

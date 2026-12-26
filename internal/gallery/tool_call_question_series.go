@@ -36,9 +36,11 @@ func releaseQuestionMaterial(locale string) inventoryMaterial {
 
 func (d *toolCallDemo) renderQuestionSeries(width float32, frame toolReplayFrame) {
 	c := ui.Current()
-	m := releaseQuestionMaterial(c.Locale())
 	if d.questionSeries.phase == questionHistory {
 		d.questionSeries.phase = questionPending
 	}
-	d.questionSeries.render(width, &m, &d.iconSettings, frame)
+	ui.DynamicOn(c.Locale, func(locale string) {
+		m := releaseQuestionMaterial(locale)
+		d.questionSeries.render(width, &m, &d.iconSettings, frame)
+	})
 }

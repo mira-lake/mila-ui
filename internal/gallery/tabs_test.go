@@ -40,7 +40,11 @@ func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 			if (*s.Tabs.Forms[index].Pages.Peek())[1].Draft.Peek() != "" {
 				t.Fatalf("locale discarded undo in %s", entry.Code)
 			}
-			mustClick(t, tt, "Overview")
+			overviewTab, ok := tt.AccessByRole(ui.RoleTab, "Overview")
+			if !ok {
+				t.Fatalf("missing Overview tab in %s", entry.Code)
+			}
+			tt.ClickAt(overviewTab.Bounds.Center())
 			mustClick(t, tt, "Page notes")
 			if (*s.Tabs.Forms[index].Pages.Peek())[0].Draft.Peek() != "original draft" {
 				t.Fatalf("tab switch lost original draft in %s", entry.Code)
@@ -481,7 +485,15 @@ func TestTabsGalleryCompressionPreservesEditor(t *testing.T) {
 			t.Fatalf("editor lost undo when compression changed to %t", compressed)
 		}
 	}
-	mustClick(t, tt, "Overview")
+	clickOverviewTab := func() {
+		t.Helper()
+		tab, ok := tt.AccessByRole(ui.RoleTab, "Overview")
+		if !ok {
+			t.Fatal("missing Overview tab")
+		}
+		tt.ClickAt(tab.Bounds.Center())
+	}
+	clickOverviewTab()
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyA)
 	if _, open := tt.AccessByRole(ui.RoleDialog, "Search tabs"); open {
 		t.Fatal("uncompressed strip retained its search shortcut")
@@ -491,7 +503,7 @@ func TestTabsGalleryCompressionPreservesEditor(t *testing.T) {
 		t.Fatal("uncompressed tab was closable")
 	}
 	mustClick(t, tt, tabsCopy("en", "CompressOverflow"))
-	mustClick(t, tt, "Overview")
+	clickOverviewTab()
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyA)
 	if !tt.Focused("Search tabs") {
 		t.Fatal("search shortcut did not return with the compressed strip")

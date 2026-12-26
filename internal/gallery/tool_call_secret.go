@@ -77,8 +77,14 @@ func signInventory(d *signingDraft) (*inventorySignature, string) {
 
 func (r *secretRequestReplay) render(width float32, m inventoryMaterial, prefs *toolCallIconSettings, group *card.ToolGroupState) {
 	c := ui.Current()
-	text := func(k string) string { return galleryText(c.Locale(), k) }
-	o := card.ToolCallOptions{Name: prop.Str(text("callHeadSecretName")), NameWidth: width, Icon: icons.KeyRound(), BusyIconAccent: prefs.readBusyAccent, Summary: prop.Str(m.headerSummary(c.Locale())), Status: prop.Str(text(inventoryStatus(m)))}
+	o := card.ToolCallOptions{
+		Name:           liveGallery("callHeadSecretName"),
+		NameWidth:      width,
+		Icon:           icons.KeyRound(),
+		BusyIconAccent: prefs.readBusyAccent,
+		Summary:        func() string { return m.headerSummary(c.Locale()) },
+		Status:         liveGallery(inventoryStatus(m)),
+	}
 	applyToolCallOutcome(&o, m.Status)
 	attempts := ui.NewSignal(len(r.attempts))
 	pending := ui.NewSignal(len(r.attempts) > 0 && r.attempts[len(r.attempts)-1].phase == "pending")
@@ -86,7 +92,7 @@ func (r *secretRequestReplay) render(width float32, m inventoryMaterial, prefs *
 		secretRequestTimes(m)
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border.Alpha(.44))).AccessHidden(true)
 		toolCallFooter(func() {
-			button.Button(text("callSecretRequest"), button.Options{Icon: icons.KeyRound, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Disabled(pending.Get).
+			button.Button(liveGallery("callSecretRequest"), button.Options{Icon: icons.KeyRound, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Disabled(pending.Get).
 				OnClick(func() {
 					if len(r.attempts) == 0 || r.attempts[len(r.attempts)-1].phase != "pending" {
 						r.open.Set(false)
@@ -104,16 +110,16 @@ func (r *secretRequestReplay) render(width float32, m inventoryMaterial, prefs *
 func (r *signingRequest) render(width float32, prefs *toolCallIconSettings, pending *ui.Signal[bool], group *card.ToolGroupState) {
 	phase := ui.NewSignal(r.phase)
 	c := ui.Current()
-	text := func(k string) string { return galleryText(c.Locale(), k) }
 	o := toolReceipt(func() card.ToolCallOptions {
 		_ = phase.Get()
+		locale := c.Locale()
 		status := "callNeedsInput"
 		if r.phase == "approved" {
 			status = "callSecretGranted"
 		} else if r.phase == "denied" {
 			status = "callDenied"
 		}
-		o := card.ToolCallOptions{Name: prop.Str(text("callHeadSecretName")), NameWidth: width, Icon: icons.KeyRound(), BusyIconAccent: prefs.readBusyAccent, Summary: prop.Str("inventory.json · Ed25519"), Status: prop.Str(text(status))}
+		o := card.ToolCallOptions{Name: prop.Str(galleryText(locale, "callHeadSecretName")), NameWidth: width, Icon: icons.KeyRound(), BusyIconAccent: prefs.readBusyAccent, Summary: prop.Str("inventory.json · Ed25519"), Status: prop.Str(galleryText(locale, status))}
 		applyToolCallOutcome(&o, r.phase)
 		return o
 	})
@@ -139,16 +145,16 @@ func (r *signingRequest) render(width float32, prefs *toolCallIconSettings, pend
 					})
 				})
 			case "approved":
-				ui.Text(text("callSecretUsed")).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+				ui.Text(liveGallery("callSecretUsed")).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 			case "denied":
-				ui.Text(text("callSecretDeclined")).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+				ui.Text(liveGallery("callSecretDeclined")).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 			}
 		})
 	}
 	prefs.mountToolCall("interaction", toolOpen(&r.open), o)
 	ui.Show(textEquals(phase, "approved"), func() {
 		prefs.mountToolCall("command", toolOpen(&r.execution.open), card.ToolCallOptions{
-			Name: prop.Str(text("callSecretSign")), NameWidth: width, Summary: prop.Str(r.signature.File), Icon: icons.FileCheck(), Succeeded: prop.True, Status: prop.Str(text("callDone")),
+			Name: liveGallery("callSecretSign"), NameWidth: width, Summary: prop.Str(r.signature.File), Icon: icons.FileCheck(), Succeeded: prop.True, Status: liveGallery("callDone"),
 			Detail: func() {
 				r.execution.feedback("signature", "json", r.signature.formatted)
 			},
@@ -158,48 +164,47 @@ func (r *signingRequest) render(width float32, prefs *toolCallIconSettings, pend
 
 func (r *signingRequest) editor(finish func(*inventorySignature)) {
 	c := ui.Current()
-	text := func(k string) string { return galleryText(c.Locale(), k) }
 	form := ui.Column().Key("signing-request").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(9))
 	seed := ui.NewSignal("")
 	generate := ui.NewSignal(false)
 	problem := ui.NewSignal("")
 	ui.OnCleanup(setText(seed, ""))
 	form.Children(func() {
-		ui.Text(text("callSecretPurpose")).Style(s.Width(s.Fill), s.FontSize(14), s.FontWeight(550), s.LineHeight(1.45))
-		ui.Text(text("callSecretScope")).Style(s.Width(s.Fill), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Text(liveGallery("callSecretPurpose")).Style(s.Width(s.Fill), s.FontSize(14), s.FontWeight(550), s.LineHeight(1.45))
+		ui.Text(liveGallery("callSecretScope")).Style(s.Width(s.Fill), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Align(s.Center), s.Gap(6)).Children(func() {
-			ui.Text(text("callSecretField")).Style(s.Grow(1), s.FontSize(13))
+			ui.Text(liveGallery("callSecretField")).Style(s.Grow(1), s.FontSize(13))
 			button.Button(func() string {
 				if generate.Get() {
-					return text("callSecretManual")
+					return galleryText(c.Locale(), "callSecretManual")
 				}
-				return text("callSecretGenerate")
+				return galleryText(c.Locale(), "callSecretGenerate")
 			}, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { seed.Set(""); problem.Set(""); generate.Set(!generate.Peek()) })
 		})
 		ui.Show(generate, func() {
-			ui.Text(text("callSecretEphemeral")).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			ui.Text(liveGallery("callSecretEphemeral")).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 		}, func() {
 			input.PasswordInput(seed, input.Options{
-				Label:       func() string { return text("callSecretField") },
-				Placeholder: func() string { return text("callSecretFormat") },
+				Label:       liveGallery("callSecretField"),
+				Placeholder: liveGallery("callSecretFormat"),
 				Icon:        icons.LockKeyhole,
 				Size:        button.Small,
 				Invalid:     textDiffers(problem, ""),
 			}).OnChange(setText(problem, ""))
 		})
 		ui.Show(textDiffers(problem, ""), func() {
-			ui.Text(func() string { return text(problem.Get()) }).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(s.Palette.Danger))
+			ui.Text(func() string { return galleryText(c.Locale(), problem.Get()) }).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(s.Palette.Danger))
 		})
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border.Alpha(.44))).AccessHidden(true)
 		toolCallFooter(func() {
-			button.Button(text("callSecretDeny"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).
+			button.Button(liveGallery("callSecretDeny"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).
 				OnClick(func() {
 					if r.phase == "pending" {
 						seed.Set("")
 						finish(nil)
 					}
 				})
-			button.Button(text("callSecretGrant"), button.Options{Style: button.Style{Variant: button.Primary, Size: button.Small}}).Disabled(func() bool { return !generate.Get() && seed.Get() == "" }).
+			button.Button(liveGallery("callSecretGrant"), button.Options{Style: button.Style{Variant: button.Primary, Size: button.Small}}).Disabled(func() bool { return !generate.Get() && seed.Get() == "" }).
 				OnClick(func() {
 					if r.phase != "pending" {
 						return

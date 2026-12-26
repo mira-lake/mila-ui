@@ -111,9 +111,8 @@ func toolCallCompactStatus(locale, key string) string {
 	}
 }
 
-func (r toolCallSpecimen) card(nameWidth float32, prefs *toolCallIconSettings) {
-	c := ui.Current()
-	text := func(key string) string { return galleryText(c.Locale(), key) }
+func (r toolCallSpecimen) card(locale string, nameWidth float32, prefs *toolCallIconSettings) {
+	text := func(key string) string { return galleryText(locale, key) }
 	o := card.ToolCallOptions{
 		NameWidth:      nameWidth,
 		Name:           prop.Str(text(r.tool)),
@@ -123,12 +122,12 @@ func (r toolCallSpecimen) card(nameWidth float32, prefs *toolCallIconSettings) {
 	}
 	if r.status != "" {
 		o.Status = prop.Str(text(r.status))
-		o.CompactStatus = prop.Str(toolCallCompactStatus(c.Locale(), r.status))
+		o.CompactStatus = prop.Str(toolCallCompactStatus(locale, r.status))
 	}
 	if key, _ := stoppedToolOutcome(r.outcome); key != "" {
 		for _, entry := range stoppedCommands {
 			if source, _ := stoppedToolOutcome(entry.Item.Status); source == key {
-				head := entry.header(c.Locale())
+				head := entry.header(locale)
 				head.NameWidth = nameWidth
 				head.BusyIconAccent = prefs.readBusyAccent
 				prefs.mountToolCall(entry.categoryID(), nil, head)
@@ -139,19 +138,19 @@ func (r toolCallSpecimen) card(nameWidth float32, prefs *toolCallIconSettings) {
 	applyToolCallOutcome(&o, r.outcome)
 	if r.outcome == "plan" {
 		o.Succeeded = prop.True
-		steps := exercisePlan(c.Locale(), 2)[:3]
-		o.Summary = prop.Str(steps.summary(c.Locale(), nil))
+		steps := exercisePlan(locale, 2)[:3]
+		o.Summary = prop.Str(steps.summary(locale, nil))
 		o.ResultMark = toolCallPlanMark(steps.completed(), len(steps))
 	}
 	prefs.mountToolCall(r.category, nil, o)
 }
 
-func toolCallStatesNameWidth() float32 {
+func toolCallStatesNameWidth(locale string) float32 {
 	c := ui.Current()
 	var width float32
 	for _, group := range toolCallStateGroups {
 		for _, row := range group.rows {
-			w := ui.ShapeRichText([]ui.Span{{Text: galleryText(c.Locale(), row.tool)}}, s.Of(s.Font(ui.Untrack(c.Theme).Font), s.FontSize(13), s.FontWeight(600)), 0).Width
+			w := ui.ShapeRichText([]ui.Span{{Text: galleryText(locale, row.tool)}}, s.Of(s.Font(ui.Untrack(c.Theme).Font), s.FontSize(13), s.FontWeight(600)), 0).Width
 			width = max(width, float32(math.Ceil(float64(w))))
 		}
 	}
@@ -160,60 +159,62 @@ func toolCallStatesNameWidth() float32 {
 
 func renderToolCallStates(prefs *toolCallIconSettings) {
 	c := ui.Current()
-	text := func(key string) string { return galleryText(c.Locale(), key) }
-	nameWidth := toolCallStatesNameWidth()
-	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(780), s.Gap(16)).Children(func() {
-		for _, group := range toolCallStateGroups {
-			owner := ui.Column().Key(group.title).Style(s.Width(s.Fill), s.MinWidth(0))
-			state := &card.ToolGroupState{}
-			count := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": len(group.rows)})
-			header := card.ToolCallOptions{Name: prop.Str(text(group.title)), Summary: prop.Str(count), Icon: icons.Layers(), HideStatusText: prop.True}
-			failures := 0
-			var hasAttention, hasBusy bool
-			for _, r := range group.rows {
-				switch r.outcome {
-				case "failed":
-					failures++
-				case "waiting":
-					hasAttention = true
-				case "running":
-					hasBusy = true
+	ui.DynamicOn(c.Locale, func(locale string) {
+		text := func(key string) string { return galleryText(locale, key) }
+		nameWidth := toolCallStatesNameWidth(locale)
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(780), s.Gap(16)).Children(func() {
+			for _, group := range toolCallStateGroups {
+				owner := ui.Column().Key(group.title).Style(s.Width(s.Fill), s.MinWidth(0))
+				state := &card.ToolGroupState{}
+				count := galleryText(locale, "callGroupCount", map[string]any{"count": len(group.rows)})
+				header := card.ToolCallOptions{Name: prop.Str(text(group.title)), Summary: prop.Str(count), Icon: icons.Layers(), HideStatusText: prop.True}
+				failures := 0
+				var hasAttention, hasBusy bool
+				for _, r := range group.rows {
+					switch r.outcome {
+					case "failed":
+						failures++
+					case "waiting":
+						hasAttention = true
+					case "running":
+						hasBusy = true
+					}
 				}
-			}
-			header.Attention = prop.Flag(hasAttention)
-			header.Busy = prop.Flag(hasBusy)
-			failureText := ""
-			switch {
-			case failures > 0:
-				header.Failed = prop.True
-				header.Status = prop.Str(text("callSessionFailure"))
-				failureText = galleryText(c.Locale(), "callGroupFailures", map[string]any{"count": failures})
-			case hasAttention:
-				header.Status = prop.Str(text("callWaiting"))
-			case hasBusy:
-				header.Status = prop.Str(text("callBusy"))
-			default:
-				header.Succeeded = prop.True
-				header.Status = prop.Str(text("callDone"))
-			}
-			owner.Children(func() {
-				ui.DynamicOn(prefs.readGroupStyle, func(st card.ToolGroupStyle) {
-					card.ToolGroup(state, card.ToolGroupOptions{
-						Style: st, Header: header, FailureText: prop.Str(failureText),
-						Rows: func() {
-							for _, row := range group.rows {
-								ui.Row().Key(row.outcome).Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.GapX(20), s.GapY(6), s.Padding(3, 0), s.Align(s.Center)).Children(func() {
-									ui.Column().Style(s.Basis(308), s.Grow(1), s.MinWidth(0)).Children(func() { row.card(nameWidth, prefs) })
-									ui.Column().Style(s.Basis(235), s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-										ui.Text(text(row.title)).Style(s.FontSize(13), s.FontWeight(600))
-										ui.Text(text(row.meaning)).Style(s.FontSize(12), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted))
+				header.Attention = prop.Flag(hasAttention)
+				header.Busy = prop.Flag(hasBusy)
+				failureText := ""
+				switch {
+				case failures > 0:
+					header.Failed = prop.True
+					header.Status = prop.Str(text("callSessionFailure"))
+					failureText = galleryText(locale, "callGroupFailures", map[string]any{"count": failures})
+				case hasAttention:
+					header.Status = prop.Str(text("callWaiting"))
+				case hasBusy:
+					header.Status = prop.Str(text("callBusy"))
+				default:
+					header.Succeeded = prop.True
+					header.Status = prop.Str(text("callDone"))
+				}
+				owner.Children(func() {
+					ui.DynamicOn(prefs.readGroupStyle, func(st card.ToolGroupStyle) {
+						card.ToolGroup(state, card.ToolGroupOptions{
+							Style: st, Header: header, FailureText: prop.Str(failureText),
+							Rows: func() {
+								for _, row := range group.rows {
+									ui.Row().Key(row.outcome).Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.GapX(20), s.GapY(6), s.Padding(3, 0), s.Align(s.Center)).Children(func() {
+										ui.Column().Style(s.Basis(308), s.Grow(1), s.MinWidth(0)).Children(func() { row.card(locale, nameWidth, prefs) })
+										ui.Column().Style(s.Basis(235), s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+											ui.Text(text(row.title)).Style(s.FontSize(13), s.FontWeight(600))
+											ui.Text(text(row.meaning)).Style(s.FontSize(12), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted))
+										})
 									})
-								})
-							}
-						},
+								}
+							},
+						})
 					})
 				})
-			})
-		}
+			}
+		})
 	})
 }

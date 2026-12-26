@@ -22,14 +22,14 @@ type linePaintVisual struct {
 // Paint-only finite motion keeps the retained view at rest. The cache holds
 // only the current snapshot's paths, never a history of samples or UI elements.
 type lineChartPaint struct {
-	core        chartcore.TrendMotionState
-	visuals     []linePaintVisual
-	anchors     []float32
-	curvePoints []chartcore.Point2D
-	crossSegs   []chartcore.Span
-	thTops      []float32
-	thWidths    []float32
-	thHeights   []float32
+	core           chartcore.TrendMotionState
+	visuals        []linePaintVisual
+	readoutIdx     chartcore.TrendReadoutIndex
+	sampledAnchors []float32
+	crossSegs      []chartcore.Span
+	thTops         []float32
+	thWidths       []float32
+	thHeights      []float32
 }
 
 func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32, y chartcore.Linear, reduced bool, geometry *chartcore.AreaGeometry) {
@@ -65,12 +65,12 @@ func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOp
 					} else {
 						vis.fill.Reset()
 					}
-					chartcore.BuildAreaPath(uiPathSink{vis.fill}, cr, v.Xs, v.Lows, v.Ys, curve)
+					chartcore.BuildAreaAndLinePaths(uiPathSink{vis.fill}, uiPathSink{&vis.path}, cr, v.Xs, v.Lows, v.Ys, curve)
 					v.GradientTop, v.GradientBottom = 0, 1
 				} else {
 					vis.fill = nil
+					chartcore.BuildLinePath(uiPathSink{&vis.path}, cr, v.Xs, v.Ys, curve)
 				}
-				chartcore.BuildLinePath(uiPathSink{&vis.path}, cr, v.Xs, v.Ys, curve)
 			}
 			v.PathRect, v.PathCurve, v.PathScale, v.PathSettled = cr, curve, p.Scale(), q == 1
 			if v.PathSettled {
@@ -147,8 +147,8 @@ func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOp
 			zy := min(r.Y+r.H-0.5, max(r.Y+0.5, chart.Y(r, zeroAt)))
 			p.Line(r.X, zy, r.X+r.W, zy, 1, baselineColor)
 		}
-		if selected >= 0 && len(m.core.Series) > 0 && selected < len(m.core.Series[0].To) {
-			x := chart.X(r, m.core.Series[0].To[selected].X)
+		if selX, ok := m.core.SelectedX(selected, q); ok {
+			x := chart.X(r, selX)
 			m.drawDashedVLineAvoiding(p, x, r, 1, 3, 3, cursorColor, crosshairThresholds)
 		}
 		dimAmount := chartcore.LineDimFactor(black)

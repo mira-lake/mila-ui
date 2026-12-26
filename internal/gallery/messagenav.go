@@ -25,17 +25,21 @@ type conversationBlock struct {
 	response string
 }
 
-func messageNavText(key string) string {
-	c := ui.Current()
-	return galleryText(c.Locale(), "messageNav"+key)
+func messageNavCopy(locale, key string) string {
+	return galleryText(locale, "messageNav"+key)
 }
 
-func conversationBlocks() []conversationBlock {
+func messageNavText(key string) string {
+	c := ui.Current()
+	return messageNavCopy(c.Locale(), key)
+}
+
+func conversationBlocks(locale string) []conversationBlock {
 	blocks := make([]conversationBlock, 0, 12)
 	chapter := 0
 	for n := range 8 {
 		i := n + 1
-		blocks = append(blocks, conversationBlock{entry: messagenav.Entry{ID: fmt.Sprintf("turn-%d", i), Label: messageNavText(fmt.Sprintf("Prompt%d", i)), Detail: messageNavText(fmt.Sprintf("Reply%d", i)), Round: i, Meta: fmt.Sprintf(messageNavText("Turn"), i)}, response: messageNavText(fmt.Sprintf("Reply%d", i))})
+		blocks = append(blocks, conversationBlock{entry: messagenav.Entry{ID: fmt.Sprintf("turn-%d", i), Label: messageNavCopy(locale, fmt.Sprintf("Prompt%d", i)), Detail: messageNavCopy(locale, fmt.Sprintf("Reply%d", i)), Round: i, Meta: fmt.Sprintf(messageNavCopy(locale, "Turn"), i)}, response: messageNavCopy(locale, fmt.Sprintf("Reply%d", i))})
 		if i == 2 || i == 4 || i == 6 {
 			count := 1
 			if i == 4 {
@@ -43,184 +47,187 @@ func conversationBlocks() []conversationBlock {
 			}
 			for range count {
 				chapter++
-				blocks = append(blocks, conversationBlock{entry: messagenav.Entry{ID: fmt.Sprintf("chapter-%d", chapter), Kind: messagenav.Chapter, Round: i, Label: messageNavText(fmt.Sprintf("Chapter%d", chapter)), Detail: messageNavText(fmt.Sprintf("ChapterDetail%d", chapter)), Meta: fmt.Sprintf(messageNavText("ChapterMeta"), i)}, response: messageNavText(fmt.Sprintf("ChapterDetail%d", chapter))})
+				blocks = append(blocks, conversationBlock{entry: messagenav.Entry{ID: fmt.Sprintf("chapter-%d", chapter), Kind: messagenav.Chapter, Round: i, Label: messageNavCopy(locale, fmt.Sprintf("Chapter%d", chapter)), Detail: messageNavCopy(locale, fmt.Sprintf("ChapterDetail%d", chapter)), Meta: fmt.Sprintf(messageNavCopy(locale, "ChapterMeta"), i)}, response: messageNavCopy(locale, fmt.Sprintf("ChapterDetail%d", chapter))})
 			}
 		}
 		if i == 5 {
-			blocks = append(blocks, conversationBlock{entry: messagenav.Entry{ID: "reverted-5", Round: 5, Reverted: true, Label: messageNavText("RevertedPrompt"), Detail: messageNavText("RevertedReply"), Meta: messageNavText("RevertedMeta")}, response: messageNavText("RevertedReply")})
+			blocks = append(blocks, conversationBlock{entry: messagenav.Entry{ID: "reverted-5", Round: 5, Reverted: true, Label: messageNavCopy(locale, "RevertedPrompt"), Detail: messageNavCopy(locale, "RevertedReply"), Meta: messageNavCopy(locale, "RevertedMeta")}, response: messageNavCopy(locale, "RevertedReply")})
 		}
 	}
 	return blocks
 }
 
 func (d *messageNavDemo) render(_ float32, variant int) {
-	blocks := conversationBlocks()
+	c := ui.Current()
 	if d.scroll == nil {
 		d.scroll = ui.NewScrollState()
 		d.prefs = ui.NewSignal(messagenav.NavigatorPrefs{})
-		d.active = ui.NewSignal(blocks[0].entry.ID)
+		d.active = ui.NewSignal("turn-1")
 	}
-	entries := make([]messagenav.Entry, 0, len(blocks))
-	for _, b := range blocks {
-		if variant != 0 || b.entry.Kind == messagenav.Turn {
-			entries = append(entries, b.entry)
-		}
-	}
-	var origin, viewport ui.Element
-	anchors := make([]ui.Element, len(blocks))
-	reduced := motion.Reduced()
-	includeHistory := func() bool { return d.prefs.Get().IncludeReverted }
-	var settled bool
-	var lastY, destination float32
-	locate := func(id string, reflow bool) bool {
-		for i, b := range blocks {
-			if b.entry.ID != id || !anchors[i].Valid() {
-				continue
+	ui.DynamicOn(c.Locale, func(locale string) {
+		blocks := conversationBlocks(locale)
+		entries := make([]messagenav.Entry, 0, len(blocks))
+		for _, b := range blocks {
+			if variant != 0 || b.entry.Kind == messagenav.Turn {
+				entries = append(entries, b.entry)
 			}
-			target := anchors[i].LayoutBounds()
-			if target.H <= 0 {
-				return false
-			}
-			y := min(d.scroll.MaxY(), max(0, target.Y-origin.LayoutBounds().Y-16))
-			if reflow && y == destination {
-				return false
-			}
-			d.selected, destination = id, y
-			d.active.Set(id)
-			lastY = d.scroll.Y()
-			if reduced.Peek() || y == lastY || reflow && settled {
-				d.scroll.ScrollTo(0, y)
-				lastY, settled = y, true
-			} else {
-				d.scroll.ScrollTo(0, y, ui.Smooth)
-				settled = false
-			}
-			return true
 		}
-		return false
-	}
-	navigate := func(id string) { locate(id, false) }
-	stopJump := func() {
-		if d.selected == "" {
-			return
+		var origin, viewport ui.Element
+		anchors := make([]ui.Element, len(blocks))
+		reduced := motion.Reduced()
+		includeHistory := func() bool { return d.prefs.Get().IncludeReverted }
+		var settled bool
+		var lastY, destination float32
+		locate := func(id string, reflow bool) bool {
+			for i, b := range blocks {
+				if b.entry.ID != id || !anchors[i].Valid() {
+					continue
+				}
+				target := anchors[i].LayoutBounds()
+				if target.H <= 0 {
+					return false
+				}
+				y := min(d.scroll.MaxY(), max(0, target.Y-origin.LayoutBounds().Y-16))
+				if reflow && y == destination {
+					return false
+				}
+				d.selected, destination = id, y
+				d.active.Set(id)
+				lastY = d.scroll.Y()
+				if reduced.Peek() || y == lastY || reflow && settled {
+					d.scroll.ScrollTo(0, y)
+					lastY, settled = y, true
+				} else {
+					d.scroll.ScrollTo(0, y, ui.Smooth)
+					settled = false
+				}
+				return true
+			}
+			return false
 		}
-		d.selected = ""
-		if d.scroll.Scrolling() {
-			d.scroll.ScrollTo(0, d.scroll.Y())
+		navigate := func(id string) { locate(id, false) }
+		stopJump := func() {
+			if d.selected == "" {
+				return
+			}
+			d.selected = ""
+			if d.scroll.Scrolling() {
+				d.scroll.ScrollTo(0, d.scroll.Y())
+			}
 		}
-	}
-	reading := messageNavText("Reading")
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(12)).Children(func() {
-			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-				ui.Text(messageNavText("Conversation")).Style(style.FontSize(15), style.FontWeight(600))
-				ui.Text(func() string {
-					id := d.active.Get()
-					for _, b := range blocks {
-						if b.entry.ID == id {
-							return fmt.Sprintf(reading, b.entry.Round, 8)
-						}
-					}
-					return fmt.Sprintf(reading, 1, 8)
-				}).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-			})
-		})
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(12)).Children(func() {
-			messagenav.Navigator(&d.nav, entries, messagenav.NavigatorOptions{
-				Options:    messagenav.Options{Label: prop.Str(messageNavText("Label")), Height: 320, ActiveID: d.active.Get, OnNavigate: navigate},
-				Prefs:      d.prefs,
-				TotalTurns: func() int { return 8 },
-				SavedTurns: func() int { return 9 },
-				OnLatest:   func() { navigate("turn-8") },
-				OnPrefsChange: func(p messagenav.NavigatorPrefs) {
-					if !p.IncludeReverted {
+		reading := messageNavCopy(locale, "Reading")
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(12)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+					ui.Text(messageNavCopy(locale, "Conversation")).Style(style.FontSize(15), style.FontWeight(600))
+					ui.Text(func() string {
+						id := d.active.Get()
 						for _, b := range blocks {
-							if b.entry.Reverted && b.entry.ID == d.selected {
-								stopJump()
-								return
+							if b.entry.ID == id {
+								return fmt.Sprintf(reading, b.entry.Round, 8)
 							}
 						}
-					}
-				},
+						return fmt.Sprintf(reading, 1, 8)
+					}).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+				})
 			})
-			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
-				viewport = ui.ScrollView().Key("conversation").TrackScroll(d.scroll).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(400)).Role(ui.RoleLog).Label(messageNavText("Conversation"))
-				viewport.ObserveInput(func(ev ui.InputEvent) {
-					if ev.Kind == ui.InputPointerDown && ev.Button == 0 || ev.Kind == ui.InputKeyDown {
-						stopJump()
-					}
-				}).OnScroll(func(ev ui.ScrollEvent) bool {
-					jumping := d.selected != "" && d.scroll.Scrolling()
-					d.selected = ""
-					if jumping {
-						d.scroll.ScrollTo(0, d.scroll.Y()+ev.DY)
-					}
-					return jumping
-				}).Children(func() {
-					origin = ui.Column().Key("messages").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(24), style.Padding(16, 8, 80, 8))
-					origin.Children(func() {
-						for i, b := range blocks {
-							show := func() { anchors[i] = conversationMessage(b) }
-							if b.entry.Reverted {
-								ui.Show(includeHistory, show)
-							} else {
-								show()
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(12)).Children(func() {
+				messagenav.Navigator(&d.nav, entries, messagenav.NavigatorOptions{
+					Options:    messagenav.Options{Label: prop.Str(messageNavCopy(locale, "Label")), Height: 320, ActiveID: d.active.Get, OnNavigate: navigate},
+					Prefs:      d.prefs,
+					TotalTurns: func() int { return 8 },
+					SavedTurns: func() int { return 9 },
+					OnLatest:   func() { navigate("turn-8") },
+					OnPrefsChange: func(p messagenav.NavigatorPrefs) {
+						if !p.IncludeReverted {
+							for _, b := range blocks {
+								if b.entry.Reverted && b.entry.ID == d.selected {
+									stopJump()
+									return
+								}
 							}
 						}
+					},
+				})
+				ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
+					viewport = ui.ScrollView().Key("conversation").TrackScroll(d.scroll).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(400)).Role(ui.RoleLog).Label(messageNavCopy(locale, "Conversation"))
+					viewport.ObserveInput(func(ev ui.InputEvent) {
+						if ev.Kind == ui.InputPointerDown && ev.Button == 0 || ev.Kind == ui.InputKeyDown {
+							stopJump()
+						}
+					}).OnScroll(func(ev ui.ScrollEvent) bool {
+						jumping := d.selected != "" && d.scroll.Scrolling()
+						d.selected = ""
+						if jumping {
+							d.scroll.ScrollTo(0, d.scroll.Y()+ev.DY)
+						}
+						return jumping
+					}).Children(func() {
+						origin = ui.Column().Key("messages").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(24), style.Padding(16, 8, 80, 8))
+						origin.Children(func() {
+							for i, b := range blocks {
+								show := func() { anchors[i] = conversationMessage(b) }
+								if b.entry.Reverted {
+									ui.Show(includeHistory, show)
+								} else {
+									show()
+								}
+							}
+						})
 					})
 				})
 			})
 		})
-	})
 
-	// Follow the committed viewport. A jump owns the reading position only
-	// until the user intervenes or another scroll starts after it settles.
-	type position struct {
-		y, maxY         float32
-		size            ui.Size
-		moving, history bool
-	}
-	size := viewport.Size()
-	readers.WatchAny(func() any {
-		return position{d.scroll.Y(), d.scroll.MaxY(), size.Get(), d.scroll.Scrolling(), includeHistory()}
-	}, func(next, rawPrev any) {
-		p := next.(position)
-		if p.size.Height <= 0 {
-			return
+		// Follow the committed viewport. A jump owns the reading position only
+		// until the user intervenes or another scroll starts after it settles.
+		type position struct {
+			y, maxY         float32
+			size            ui.Size
+			moving, history bool
 		}
-		prev, _ := rawPrev.(position)
-		if d.selected != "" {
-			// The history preference changes before layout commits the new anchors.
-			if (p.maxY != prev.maxY || p.size != prev.size) && locate(d.selected, true) {
+		size := viewport.Size()
+		readers.WatchAny(func() any {
+			return position{d.scroll.Y(), d.scroll.MaxY(), size.Get(), d.scroll.Scrolling(), includeHistory()}
+		}, func(next, rawPrev any) {
+			p := next.(position)
+			if p.size.Height <= 0 {
 				return
 			}
-			if !settled {
-				settled = !p.moving
-				lastY = p.y
-				return
+			prev, _ := rawPrev.(position)
+			if d.selected != "" {
+				// The history preference changes before layout commits the new anchors.
+				if (p.maxY != prev.maxY || p.size != prev.size) && locate(d.selected, true) {
+					return
+				}
+				if !settled {
+					settled = !p.moving
+					lastY = p.y
+					return
+				}
+				if !p.moving && p.y == lastY {
+					return
+				}
+				d.selected = ""
 			}
-			if !p.moving && p.y == lastY {
-				return
+			line := p.y + 24
+			if p.maxY > 0 && p.y >= p.maxY-2 {
+				line = p.y + p.size.Height
 			}
-			d.selected = ""
-		}
-		line := p.y + 24
-		if p.maxY > 0 && p.y >= p.maxY-2 {
-			line = p.y + p.size.Height
-		}
-		top := origin.LayoutBounds().Y
-		id := blocks[0].entry.ID
-		for i, b := range blocks {
-			if (b.entry.Reverted && !p.history) || (variant == 0 && b.entry.Kind == messagenav.Chapter) {
-				continue
+			top := origin.LayoutBounds().Y
+			id := blocks[0].entry.ID
+			for i, b := range blocks {
+				if (b.entry.Reverted && !p.history) || (variant == 0 && b.entry.Kind == messagenav.Chapter) {
+					continue
+				}
+				if r := anchors[i].LayoutBounds(); r.H > 0 && r.Y-top <= line {
+					id = b.entry.ID
+				}
 			}
-			if r := anchors[i].LayoutBounds(); r.H > 0 && r.Y-top <= line {
-				id = b.entry.ID
-			}
-		}
-		d.active.Set(id)
+			d.active.Set(id)
+		})
+		ui.OnCleanup(func() { d.selected = "" })
 	})
-	ui.OnCleanup(func() { d.selected = "" })
 }
 
 func conversationMessage(b conversationBlock) ui.Element {

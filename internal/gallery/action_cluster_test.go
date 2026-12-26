@@ -506,3 +506,20 @@ func TestActionClusterCornerPeekShowsShortcutBadges(t *testing.T) {
 		t.Fatalf("released peek did not settle closed: open=%v timers=%d pending=%v", d.CornerOpen.Peek(), tt.Timers(), tt.FrameRequested())
 	}
 }
+
+func TestActionClusterRailBotLegendVisible(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			d := newActionClusterFamily().Forms[2]
+			d.ReduceMotion.Set(true)
+			tt := newGalleryTester(t, func() { renderActionClusterRail(&d, 900) }, 900, 520)
+			tt.SetLocale(locale)
+			for _, key := range []string{"BotLegendHealthy", "BotLegendWatching", "BotLegendWarning"} {
+				want := actionClusterCopy(locale, key)
+				if want == "" || !tt.HasText(want) {
+					t.Fatalf("locale %s missing bot status dot legend %q (key %s); texts=%v", locale, want, key, tt.Texts())
+				}
+			}
+		})
+	}
+}

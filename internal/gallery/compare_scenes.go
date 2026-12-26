@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -34,7 +33,6 @@ var compareConsoleEntries = [...]compareConsoleEntry{
 }
 
 func renderCompareBlueprintScene(rendered, compact bool) {
-	locale := ui.Current().Locale()
 	root := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip), s.Background(theme.Color(func(tok *theme.Tokens) s.Color {
 		if tok.Mode == theme.AppearanceBlack {
 			return tok.Surface.Canvas
@@ -122,7 +120,7 @@ func renderCompareBlueprintScene(rendered, compact bool) {
 					card := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(10, 12), s.Gap(4), cardStyle)
 					card.Children(func() {
 						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-							ui.Text(compareCopy(locale, metric.titleKey)).
+							ui.Text(liveText(compareCopy, metric.titleKey)).
 								Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 									return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 								}))
@@ -156,7 +154,7 @@ func renderCompareBlueprintScene(rendered, compact bool) {
 					if rendered {
 						noteKey = "SceneRenderedNote"
 					}
-					ui.Text(compareCopy(locale, noteKey)).
+					ui.Text(liveText(compareCopy, noteKey)).
 						Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 						}))
@@ -179,7 +177,7 @@ func renderCompareBlueprintScene(rendered, compact bool) {
 					ui.Box().Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 						return s.Of(s.Padding(3, 8), s.Radius(tok.Radius.Small), s.Background(badgeBg(tok)))
 					})).Children(func() {
-						ui.Text(compareCopy(locale, badgeKey)).
+						ui.Text(liveText(compareCopy, badgeKey)).
 							Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 								return s.Of(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(badgeText(tok)), s.SingleLine(true))
 							}))
@@ -191,7 +189,7 @@ func renderCompareBlueprintScene(rendered, compact bool) {
 }
 
 func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int], scroll *ui.ScrollState, compact bool) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 
 	pad := float32(16)
 	if compact {
@@ -213,13 +211,13 @@ func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int]
 				ui.Icon(icons.Sparkles()).Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 					return s.Of(s.Width(15), s.Height(15), s.TextColor(tok.Accent.Brand.Mark))
 				})).AccessHidden(true)
-				ui.Text(compareCopy(locale, "StructuredTitle")).
+				ui.Text(liveText(compareCopy, "StructuredTitle")).
 					Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 						return s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…"))
 					}))
 			})
 			if !compact {
-				button.Button(func() string { return fmt.Sprintf("%s (%d)", compareCopy(locale, "RunCheck"), runs.Get()) }, button.Options{
+				button.Button(func() string { return fmt.Sprintf("%s (%d)", compareCopy(c.Locale(), "RunCheck"), runs.Get()) }, button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).OnClick(func() { runs.Set(runs.Peek() + 1) })
 			}
@@ -233,7 +231,9 @@ func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int]
 			}
 			return n
 		})
-		ui.Textf("%d / 3 · %s", doneCount, compareCopy(locale, "StructuredSummary")).
+		ui.Text(func() string {
+			return fmt.Sprintf("%d / 3 · %s", doneCount.Get(), compareCopy(c.Locale(), "StructuredSummary"))
+		}).
 			Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 				return s.Of(s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 			}))
@@ -243,6 +243,7 @@ func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int]
 			limit = 2
 		}
 		for i := 0; i < limit; i++ {
+			i := i
 			rowBg := func(tok *theme.Tokens) s.Color {
 				if tok.Mode == theme.AppearanceBlack {
 					return tok.Surface.Canvas
@@ -253,7 +254,7 @@ func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int]
 				return s.Of(s.Width(s.Fill), s.Padding(8, 10), s.Gap(10), s.Align(s.Center), s.Radius(tok.Radius.Card), s.Background(rowBg(tok)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Subtle))
 			})).Children(func() {
 				checkbox.Checkbox(tasks[i], checkbox.Options{
-					Label: prop.Str(compareCopy(locale, itemKeys[i])),
+					Label: liveText(compareCopy, itemKeys[i]),
 				})
 				ui.Box().Style(s.Grow(1))
 				tone := func(tok *theme.Tokens) theme.Tone {
@@ -264,9 +265,9 @@ func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int]
 				}
 				status := func() string {
 					if tasks[i].Get() {
-						return compareCopy(locale, "StatusDone")
+						return compareCopy(c.Locale(), "StatusDone")
 					}
-					return compareCopy(locale, "StatusQueued")
+					return compareCopy(c.Locale(), "StatusQueued")
 				}
 				ui.Box().Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 					return s.Of(s.Padding(2, 7), s.Radius(tok.Radius.Small), s.Background(tone(tok).Surface))
@@ -282,7 +283,7 @@ func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int]
 }
 
 func renderCompareConsolePane(scroll *ui.ScrollState, compact bool) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 
 	bg := theme.Color(func(tok *theme.Tokens) s.Color {
 		if tok.Mode == theme.AppearanceBlack {
@@ -310,7 +311,7 @@ func renderCompareConsolePane(scroll *ui.ScrollState, compact bool) {
 				ui.Icon(icons.Terminal()).Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 					return s.Of(s.Width(14), s.Height(14), s.TextColor(tok.Text.Secondary))
 				})).AccessHidden(true)
-				ui.Text(compareCopy(locale, "ConsoleTitle")).
+				ui.Text(liveText(compareCopy, "ConsoleTitle")).
 					Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 						return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…"))
 					}))
@@ -326,7 +327,7 @@ func renderCompareConsolePane(scroll *ui.ScrollState, compact bool) {
 					return s.BorderWidth(0)
 				}))
 				liveBadge.Children(func() {
-					ui.Textf("127.0.0.1:8080 · %s", compareCopy(locale, "ConsoleLive")).
+					ui.Text(func() string { return fmt.Sprintf("127.0.0.1:8080 · %s", compareCopy(c.Locale(), "ConsoleLive")) }).
 						Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 							return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Status.Success.Text), s.SingleLine(true))
 						}))
@@ -339,7 +340,7 @@ func renderCompareConsolePane(scroll *ui.ScrollState, compact bool) {
 					Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 						return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.Ellipsis("…"))
 					}))
-				ui.Text(compareCopy(locale, "ConsoleEvents")).
+				ui.Text(liveText(compareCopy, "ConsoleEvents")).
 					Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 						return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 					}))

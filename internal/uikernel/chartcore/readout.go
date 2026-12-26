@@ -112,6 +112,35 @@ func PlaceTrendReadout(
 	anchors []float32,
 	curvePoints []Point2D,
 ) Rect {
+	return placeTrendReadout(avail, panelW, panelH, anchorX, anchors, func(cand Rect, leftX, rightX, centerX, w float32) (gapPen, localPen, curvePen int) {
+		for _, pt := range curvePoints {
+			if pt.X < cand.X-4 || pt.X > cand.X+cand.W+4 {
+				continue
+			}
+			if math.IsNaN(float64(pt.Y)) {
+				if pt.X >= leftX && pt.X <= rightX+w {
+					gapPen++
+				}
+				continue
+			}
+			if pt.Y >= cand.Y-4 && pt.Y <= cand.Y+cand.H+4 {
+				curvePen++
+				if pt.X >= centerX && pt.X <= centerX+w {
+					localPen++
+				}
+			}
+		}
+		return gapPen, localPen, curvePen
+	})
+}
+
+func placeTrendReadout(
+	avail Rect,
+	panelW, panelH float32,
+	anchorX float32,
+	anchors []float32,
+	scoreCurve func(cand Rect, leftX, rightX, centerX, w float32) (gapPen, localPen, curvePen int),
+) Rect {
 	w := min(panelW, max(0, avail.W))
 	h := min(panelH, max(0, avail.H))
 	if !kernelbase.PosFinite32(w) || !kernelbase.PosFinite32(h) || !kernelbase.IsFinite64(float64(avail.X)) || !kernelbase.IsFinite64(float64(avail.Y)) ||
@@ -195,26 +224,7 @@ func PlaceTrendReadout(
 		if cand.X < anchorX+4 && cand.X+cand.W > anchorX-4 {
 			crossPen = 1
 		}
-		// A break has no Y coordinate. Keep gaps within reach of either
-		// adjacent panel clear, then favor the samples around the crosshair.
-		var gapPen, localPen, curvePen int
-		for _, pt := range curvePoints {
-			if pt.X < cand.X-4 || pt.X > cand.X+cand.W+4 {
-				continue
-			}
-			if math.IsNaN(float64(pt.Y)) {
-				if pt.X >= leftX && pt.X <= rightX+w {
-					gapPen++
-				}
-				continue
-			}
-			if pt.Y >= cand.Y-4 && pt.Y <= cand.Y+cand.H+4 {
-				curvePen++
-				if pt.X >= centerX && pt.X <= centerX+w {
-					localPen++
-				}
-			}
-		}
+		gapPen, localPen, curvePen := scoreCurve(cand, leftX, rightX, centerX, w)
 		if cmp.Or(
 			cmp.Compare(anchorPen, bestAnchor),
 			cmp.Compare(crossPen, bestCross),
@@ -231,6 +241,334 @@ func PlaceTrendReadout(
 		}
 	}
 	return best
+}
+
+type trendReadoutCacheKey struct {
+	owner      any
+	revision   uint64
+	visibility uint64
+	hasGeom    bool
+	geomMode   AreaMode
+	yLo, yHi   float64
+	plotW      float32
+	plotH      float32
+}
+
+const (
+	trendReadoutDirectLimit = 64
+	trendReadoutSortedLimit = 512
+	trendReadoutGridMaxCols = 256
+	trendReadoutGridMaxRows = 128
+	trendReadoutCellSize    = float32(4)
+)
+
+// TrendReadoutIndex caches projected curve occupancy across hover steps so
+// moving the inspection cursor avoids rescanning all series points. Small plots
+// stay on direct point scanning, medium plots binary-search X-sorted points,
+// and large plots query an O(1) 2D summed-area occupancy table.
+type TrendReadoutIndex struct {
+	valid       bool
+	key         trendReadoutCacheKey
+	mode        uint8 // 0: direct, 1: sorted, 2: grid SAT
+	points      []Point2D
+	gapXs       []float32
+	cols        int
+	rows        int
+	cellW       float32
+	cellH       float32
+	sat         []int32
+	anchors     []float32
+	visibleVals [][]float64
+}
+
+// Place caches curve occupancy for (owner, s, g, xs, y, plotW, plotH) and
+// returns the optimal floating readout rectangle for selected. When customAnchors
+// is non-nil (for example during an active transition), those Y anchors are used
+// directly instead of target snapshot anchors.
+func (idx *TrendReadoutIndex) Place(
+	owner any,
+	s *TrendState,
+	g *AreaGeometry,
+	xs []float32,
+	y Linear,
+	selected int,
+	plotW, plotH float32,
+	avail Rect,
+	panelW, panelH, anchorX float32,
+	customAnchors []float32,
+) Rect {
+	if plotW <= 0 || plotH <= 0 {
+		return PlaceTrendReadout(avail, panelW, panelH, anchorX, nil, nil)
+	}
+	key := trendReadoutCacheKey{
+		owner:      owner,
+		revision:   s.Revision(),
+		visibility: s.Visibility(),
+		hasGeom:    g != nil,
+		yLo:        y.Lo,
+		yHi:        y.Hi,
+		plotW:      plotW,
+		plotH:      plotH,
+	}
+	if g != nil {
+		key.geomMode = g.Mode
+	}
+	if !idx.valid || idx.key != key {
+		idx.rebuild(key, s, g, xs, y, plotW, plotH)
+	}
+	anchors := customAnchors
+	if anchors == nil {
+		idx.anchors = collectTrendAnchors(idx.anchors, s, g, y, selected, plotH)
+		anchors = idx.anchors
+	}
+	switch idx.mode {
+	case 0:
+		return PlaceTrendReadout(avail, panelW, panelH, anchorX, anchors, idx.points)
+	case 1:
+		return placeTrendReadout(avail, panelW, panelH, anchorX, anchors, idx.scoreSorted)
+	default:
+		return placeTrendReadout(avail, panelW, panelH, anchorX, anchors, idx.scoreGrid)
+	}
+}
+
+func collectTrendAnchors(dst []float32, s *TrendState, g *AreaGeometry, y Linear, selected int, plotH float32) []float32 {
+	dst = dst[:0]
+	if selected < 0 || plotH <= 0 {
+		return dst
+	}
+	for k, series := range s.data.Series {
+		if s.hidden[series.ID] {
+			continue
+		}
+		values := series.Values
+		if g != nil && k < len(g.High) && len(g.High[k]) == len(values) {
+			values = g.High[k]
+		}
+		if selected >= len(values) {
+			continue
+		}
+		val := values[selected]
+		if math.IsNaN(val) {
+			continue
+		}
+		yf := y.At(val)
+		if yf >= 0 && yf <= 1 {
+			dst = append(dst, (1-yf)*plotH)
+		}
+	}
+	return dst
+}
+
+func (idx *TrendReadoutIndex) rebuild(key trendReadoutCacheKey, s *TrendState, g *AreaGeometry, xs []float32, y Linear, plotW, plotH float32) {
+	idx.valid = true
+	idx.key = key
+	visibleSeries := s.VisibleCount()
+	nPts := len(xs)
+	total := visibleSeries * nPts
+
+	if visibleSeries == 0 || nPts == 0 {
+		idx.mode = 0
+		idx.points = idx.points[:0]
+		idx.gapXs = idx.gapXs[:0]
+		idx.sat = nil
+		return
+	}
+
+	if total <= trendReadoutDirectLimit {
+		idx.mode = 0
+		idx.gapXs = idx.gapXs[:0]
+		idx.sat = nil
+		idx.anchors, idx.points = CollectTrendReadoutPoints(idx.anchors, idx.points, s, g, xs, y, -1, plotW, plotH)
+		return
+	}
+
+	// Pre-collect visible series slices once so the inner point loop never queries s.hidden.
+	idx.visibleVals = idx.visibleVals[:0]
+	for k, series := range s.data.Series {
+		if s.hidden[series.ID] {
+			continue
+		}
+		values := series.Values
+		if g != nil && k < len(g.High) && len(g.High[k]) == len(values) {
+			values = g.High[k]
+		}
+		if len(values) > 0 {
+			idx.visibleVals = append(idx.visibleVals, values)
+		}
+	}
+	defer func() {
+		clear(idx.visibleVals)
+		idx.visibleVals = idx.visibleVals[:0]
+	}()
+
+	if total <= trendReadoutSortedLimit {
+		idx.mode = 1
+		idx.points = idx.points[:0]
+		idx.gapXs = idx.gapXs[:0]
+		idx.sat = nil
+		for i := range nPts {
+			px := xs[i] * plotW
+			for _, values := range idx.visibleVals {
+				if i >= len(values) {
+					continue
+				}
+				val := values[i]
+				if math.IsNaN(val) {
+					if trendPointVisibleAt(values, y, i-1) || trendPointVisibleAt(values, y, i+1) {
+						idx.gapXs = append(idx.gapXs, px)
+					}
+					continue
+				}
+				yf := y.At(val)
+				if yf < 0 || yf > 1 {
+					continue
+				}
+				idx.points = append(idx.points, Point2D{X: px, Y: (1 - yf) * plotH})
+			}
+		}
+		return
+	}
+
+	// Large dataset: build 2D summed-area table for O(1) candidate overlap queries.
+	idx.mode = 2
+	idx.points = nil
+	idx.gapXs = idx.gapXs[:0]
+	cols := max(1, min(trendReadoutGridMaxCols, int(math.Ceil(float64(plotW/trendReadoutCellSize)))))
+	rows := max(1, min(trendReadoutGridMaxRows, int(math.Ceil(float64(plotH/trendReadoutCellSize)))))
+	idx.cols, idx.rows = cols, rows
+	idx.cellW, idx.cellH = plotW/float32(cols), plotH/float32(rows)
+	stride := cols + 1
+	need := (rows + 1) * stride
+	if cap(idx.sat) < need {
+		idx.sat = make([]int32, need)
+	} else {
+		idx.sat = idx.sat[:need]
+		clear(idx.sat)
+	}
+	invW, invH := float32(cols)/plotW, float32(rows)/plotH
+	for i := range nPts {
+		px := xs[i] * plotW
+		col := max(0, min(cols-1, int(px*invW)))
+		for _, values := range idx.visibleVals {
+			if i >= len(values) {
+				continue
+			}
+			val := values[i]
+			if math.IsNaN(val) {
+				if trendPointVisibleAt(values, y, i-1) || trendPointVisibleAt(values, y, i+1) {
+					idx.gapXs = append(idx.gapXs, px)
+				}
+				continue
+			}
+			yf := y.At(val)
+			if yf < 0 || yf > 1 {
+				continue
+			}
+			py := (1 - yf) * plotH
+			row := max(0, min(rows-1, int(py*invH)))
+			idx.sat[(row+1)*stride+(col+1)]++
+		}
+	}
+	// Build 2D prefix sums in place.
+	for r := 1; r <= rows; r++ {
+		rowOff := r * stride
+		prevOff := (r - 1) * stride
+		var rowSum int32
+		for c := 1; c <= cols; c++ {
+			rowSum += idx.sat[rowOff+c]
+			idx.sat[rowOff+c] = idx.sat[prevOff+c] + rowSum
+		}
+	}
+}
+
+func trendPointVisibleAt(values []float64, y Linear, i int) bool {
+	if i < 0 || i >= len(values) {
+		return false
+	}
+	yf := y.At(values[i])
+	return yf >= 0 && yf <= 1
+}
+
+func countRangeFloat32(sorted []float32, lo, hi float32) int {
+	if len(sorted) == 0 || hi < lo {
+		return 0
+	}
+	l, r := 0, len(sorted)
+	for l < r {
+		m := int(uint(l+r) >> 1)
+		if sorted[m] < lo {
+			l = m + 1
+		} else {
+			r = m
+		}
+	}
+	start := l
+	l, r = start, len(sorted)
+	for l < r {
+		m := int(uint(l+r) >> 1)
+		if sorted[m] <= hi {
+			l = m + 1
+		} else {
+			r = m
+		}
+	}
+	return l - start
+}
+
+func (idx *TrendReadoutIndex) scoreSorted(cand Rect, leftX, rightX, centerX, w float32) (gapPen, localPen, curvePen int) {
+	xLo, xHi := cand.X-4, cand.X+cand.W+4
+	yLo, yHi := cand.Y-4, cand.Y+cand.H+4
+	gapPen = countRangeFloat32(idx.gapXs, max(xLo, leftX), min(xHi, rightX+w))
+	pts := idx.points
+	// Binary search start index where pt.X >= xLo.
+	l, r := 0, len(pts)
+	for l < r {
+		m := int(uint(l+r) >> 1)
+		if pts[m].X < xLo {
+			l = m + 1
+		} else {
+			r = m
+		}
+	}
+	for i := l; i < len(pts); i++ {
+		pt := pts[i]
+		if pt.X > xHi {
+			break
+		}
+		if pt.Y >= yLo && pt.Y <= yHi {
+			curvePen++
+			if pt.X >= centerX && pt.X <= centerX+w {
+				localPen++
+			}
+		}
+	}
+	return gapPen, localPen, curvePen
+}
+
+func (idx *TrendReadoutIndex) satRectSum(xLo, xHi, yLo, yHi float32) int {
+	if xHi < xLo || yHi < yLo || idx.cols == 0 || idx.rows == 0 {
+		return 0
+	}
+	c0 := max(0, min(idx.cols, int(math.Floor(float64(xLo/idx.cellW)))))
+	c1 := max(0, min(idx.cols, int(math.Floor(float64(xHi/idx.cellW)))+1))
+	r0 := max(0, min(idx.rows, int(math.Floor(float64(yLo/idx.cellH)))))
+	r1 := max(0, min(idx.rows, int(math.Floor(float64(yHi/idx.cellH)))+1))
+	if c1 <= c0 || r1 <= r0 {
+		return 0
+	}
+	stride := idx.cols + 1
+	return int(idx.sat[r1*stride+c1] - idx.sat[r0*stride+c1] - idx.sat[r1*stride+c0] + idx.sat[r0*stride+c0])
+}
+
+func (idx *TrendReadoutIndex) scoreGrid(cand Rect, leftX, rightX, centerX, w float32) (gapPen, localPen, curvePen int) {
+	xLo, xHi := cand.X-4, cand.X+cand.W+4
+	yLo, yHi := cand.Y-4, cand.Y+cand.H+4
+	gapPen = countRangeFloat32(idx.gapXs, max(xLo, leftX), min(xHi, rightX+w))
+	curvePen = idx.satRectSum(xLo, xHi, yLo, yHi)
+	if curvePen > 0 {
+		localPen = idx.satRectSum(max(xLo, centerX), min(xHi, centerX+w), yLo, yHi)
+	}
+	return gapPen, localPen, curvePen
 }
 
 // BarFloatingPlacement describes whether a bar readout fits floating inside the

@@ -213,7 +213,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 				if isContextReceipt(strings.TrimSuffix(effect.name, "Name")) != contextReceipts {
 					continue
 				}
-				name := galleryText(c.Locale(), effect.name)
+				name := liveGallery(effect.name)
 				busy := func() bool { return playing.Get() == effect.name }
 				ui.Row().Key(effect.name).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
 					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
@@ -224,22 +224,22 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 									galleryWithReduced(func() bool { return !busy() }, func() {
 										taskcard.Card(state, taskcard.Options{
 											Attempt:     *record.Dispatch,
-											ToolName:    prop.Str(name),
+											ToolName:    name,
 											IconColor:   prefs.iconColor(effect.category),
 											Style:       cardStyle,
 											Observation: func() taskcard.Observation { return taskcard.Observation{Phase: taskcard.Dispatched} },
-											Labels:      taskLabels(c.Locale()),
+											Labels:      liveTaskLabels(),
 										})
 									}, s.Width(s.Fill), s.MinWidth(0))
 								})
 							})
 							return
 						}
-						prefs.mountToolCall(effect.category, nil, card.ToolCallOptions{Name: prop.Str(name), Icon: effect.icon, BusyIconAccent: accent.Get, Summary: prop.Str(galleryText(c.Locale(), effect.caption)),
+						prefs.mountToolCall(effect.category, nil, card.ToolCallOptions{Name: name, Icon: effect.icon, BusyIconAccent: accent.Get, Summary: liveGallery(effect.caption),
 							Status: func() string { return galleryText(c.Locale(), ternaryStr(busy(), "callBusy", "callEffectIdle")) }, Busy: busy, HideStatusText: prop.True, CompactionField: prop.Flag(effect.name == "callHeadCompactName"),
 							RetryField: prop.Flag(effect.name == "callHeadRetryName"), RecapBeam: prop.Flag(effect.name == "callHeadRecapName")})
 					})
-					label := galleryText(c.Locale(), "callEffectPlay", map[string]any{"name": name})
+					label := func() string { return galleryText(c.Locale(), "callEffectPlay", map[string]any{"name": name()}) }
 					button.IconButton(label, icons.Play(), button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(label).OnClick(func() {
 						d.active, d.until = effect.name, time.Time{}
 						if effect.name == "callHeadTaskName" {
@@ -251,7 +251,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 			}
 		}
 		prefs.mountToolGroup("", group, card.ToolGroupOptions{
-			Header: card.ToolCallOptions{Name: prop.Str(galleryText(c.Locale(), "callGroupName")), Icon: icons.Layers(), Succeeded: prop.True, HideStatusText: prop.True},
+			Header: card.ToolCallOptions{Name: liveGallery("callGroupName"), Icon: icons.Layers(), Succeeded: prop.True, HideStatusText: prop.True},
 			Rows:   func() { renderRows(false) },
 		})
 		renderRows(true)
@@ -260,7 +260,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 		ui.Column().Key("handoff-section").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
 			prefs.mountToolGroup("", transitionGroup, card.ToolGroupOptions{
 				Header: card.ToolCallOptions{
-					Name:           prop.Str(galleryText(c.Locale(), "callEffectTransitionGroup")),
+					Name:           liveGallery("callEffectTransitionGroup"),
 					Icon:           icons.CheckCheck(),
 					Busy:           func() bool { return handoffs.Get() > 0 },
 					Succeeded:      func() bool { return handoffs.Get() == 0 },
@@ -269,9 +269,9 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 				Rows: func() {
 					ui.Row().Key("handoff-bar").Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(10), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
 						checkbox.Checkbox(marker, checkbox.Options{
-							Label: func() string { return galleryText(c.Locale(), "callEffectMarkerOnly") },
+							Label: liveGallery("callEffectMarkerOnly"),
 						})
-						button.Button(galleryText(c.Locale(), "callEffectReplayAll"), button.Options{
+						button.Button(liveGallery("callEffectReplayAll"), button.Options{
 							Style: button.Style{Variant: button.Primary, Size: button.Small},
 							Icon:  icons.RotateCcw,
 						}).OnClick(func() {
@@ -291,12 +291,12 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 							}
 							return uint64(min(scenario.duration, now.Sub(d.handoffStarts[idx])))
 						})
-						scenarioName := galleryText(c.Locale(), scenario.toolKey)
+						scenarioName := liveGallery(scenario.toolKey)
 						o := toolReceipt(func() card.ToolCallOptions {
 							elapsed := time.Duration(elapsedTime.Get())
 							running := elapsed < scenario.duration
 							o := card.ToolCallOptions{
-								Name:               prop.Str(scenarioName),
+								Name:               prop.Str(scenarioName()),
 								Icon:               scenario.icon(),
 								BusyIconAccent:     accent.Get,
 								Elapsed:            prop.Str(toolCallElapsed(elapsed)),
@@ -335,7 +335,9 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 							ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 								prefs.mountToolCall(scenario.category, expanded, o)
 							})
-							replayLabel := galleryText(c.Locale(), "callEffectReplayRow", map[string]any{"name": scenarioName + " " + scenario.id})
+							replayLabel := func() string {
+								return galleryText(c.Locale(), "callEffectReplayRow", map[string]any{"name": scenarioName() + " " + scenario.id})
+							}
 							button.IconButton(replayLabel, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(replayLabel).OnClick(func() {
 								d.handoffPending[idx] = true
 								tick()
@@ -373,16 +375,16 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 						busy.Set(next)
 					}
 				})
-				cb := checkbox.Checkbox(accent, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "callIconBusyAccentTitle") }})
+				cb := checkbox.Checkbox(accent, checkbox.Options{Label: liveGallery("callIconBusyAccentTitle")})
 				if prefs != nil {
 					cb.OnChange(prefs.savePersisted)
 				}
 				tokens := theme.TokensOf()
-				ui.Text(galleryText(c.Locale(), "callEffectIconsHint")).Style(s.FontSize(12), paintutil.MutedText(tokens))
+				ui.Text(liveGallery("callEffectIconsHint")).Style(s.FontSize(12), paintutil.MutedText(tokens))
 			})
 			prefs.mountToolGroup("system", iconGroup, card.ToolGroupOptions{
 				Header: card.ToolCallOptions{
-					Name:           prop.Str(galleryText(c.Locale(), "callEffectIconGroup")),
+					Name:           liveGallery("callEffectIconGroup"),
 					Icon:           icons.Layers(),
 					BusyIconAccent: accent.Get,
 					Busy:           running.Get,
@@ -394,14 +396,14 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 						idx := i
 						row := item
 						busy := d.iconBusy[idx]
-						name := galleryText(c.Locale(), row.toolKey)
+						name := liveGallery(row.toolKey)
 						ui.Row().Key(row.id).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
 							ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 								prefs.mountToolCall(row.category, nil, card.ToolCallOptions{
-									Name:               prop.Str(name),
+									Name:               name,
 									Icon:               row.icon(),
 									BusyIconAccent:     accent.Get,
-									Summary:            prop.Str(galleryText(c.Locale(), row.summaryKey)),
+									Summary:            liveGallery(row.summaryKey),
 									Status:             func() string { return galleryText(c.Locale(), ternaryStr(busy.Get(), "callBusy", "callDone")) },
 									Busy:               busy.Get,
 									Succeeded:          inverted(busy),
@@ -410,7 +412,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 								})
 							})
 							label := func() string {
-								return galleryText(c.Locale(), ternaryStr(busy.Get(), "callEffectIconToggleStop", "callEffectIconTogglePlay"), map[string]any{"name": name})
+								return galleryText(c.Locale(), ternaryStr(busy.Get(), "callEffectIconToggleStop", "callEffectIconTogglePlay"), map[string]any{"name": name()})
 							}
 							button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: func() *ui.SVG {
 								if busy.Get() {

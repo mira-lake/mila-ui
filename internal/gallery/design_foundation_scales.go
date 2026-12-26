@@ -21,21 +21,19 @@ import (
 func (s *State) foundationScalesSections() []documentReadingSection {
 	return []documentReadingSection{
 		{ID: "type-ramp", OutlineKey: "foundationNavType", Title: foundationCopy(s.locale, "TypeRampTitle"), Body: func(width float32) {
-			locale := ui.Current().Locale()
-			ui.Text(foundationCopy(locale, "TypeRampMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			ui.Text(liveFoundation("TypeRampMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
 				ID:      "foundation-type-ramp",
-				Label:   foundationCopy(locale, "TypeRampTitle"),
+				Label:   foundationCopy(s.locale, "TypeRampTitle"),
 				Code:    compiledExample("DesignFoundation-03#type-ramp"),
-				Preview: func() { foundationTypeRamp(locale) },
+				Preview: func() { foundationTypeRamp() },
 			})
 		}},
 		{ID: "space-radius", OutlineKey: "foundationNavSpacing", Title: foundationCopy(s.locale, "SpaceRadiusTitle"), Body: func(width float32) {
-			locale := ui.Current().Locale()
-			ui.Text(foundationCopy(locale, "SpaceRadiusMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			ui.Text(liveFoundation("SpaceRadiusMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-space-radius",
-				Label: foundationCopy(locale, "SpaceRadiusTitle"),
+				Label: foundationCopy(s.locale, "SpaceRadiusTitle"),
 				Code:  compiledExample("DesignFoundation-03#space-radius"),
 				Preview: func() {
 					tokens := uitheme.TokensOf()
@@ -66,7 +64,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 					}
 					ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpacePanel)).Children(func() {
 						ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceInline)).Children(func() {
-							foundationText(foundationCopy(locale, "FullSpacingScaleTitle"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
+							foundationLiveText(liveFoundation("FullSpacingScaleTitle"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
 							for _, sp := range spaces {
 								ui.Row().Key(sp.name).Style(style.Width(style.Fill), style.Gap(uitheme.SpaceControl), style.Align(style.Center)).Children(func() {
 									foundationText(fmt.Sprintf("%s · %g", sp.name, sp.val), uitheme.TextMono, foundationSecondary).Style(style.Width(148))
@@ -82,7 +80,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 							}
 						})
 						ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceTight)).Children(func() {
-							foundationText(foundationCopy(locale, "RadiiTitle"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
+							foundationLiveText(liveFoundation("RadiiTitle"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
 							ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceControl)).Children(func() {
 								for _, rad := range radii {
 									ui.Column().Key(rad.name).Style(style.Gap(uitheme.SpaceMicro), style.Align(style.Start)).Children(func() {
@@ -96,7 +94,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 						})
 						// Concentric nested radius specimen accounting for outer 1 DIP border.
 						ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceTight)).Children(func() {
-							foundationText(foundationCopy(locale, "ConcentricRadiusTitle"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
+							foundationLiveText(liveFoundation("ConcentricRadiusTitle"), uitheme.TextCaption, foundationTertiary).Style(style.FontWeight(600))
 							ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceControl)).Children(func() {
 								const pad = uitheme.SpaceHairline
 								for _, label := range []string{"Panel", "Card"} {
@@ -130,11 +128,10 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 			})
 		}},
 		{ID: "elevation-shadows", OutlineKey: "foundationNavShadows", Title: foundationCopy(s.locale, "ElevationShadowsTitle"), Body: func(width float32) {
-			locale := ui.Current().Locale()
-			ui.Text(foundationCopy(locale, "ElevationShadowsMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			ui.Text(liveFoundation("ElevationShadowsMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-elevation-shadows",
-				Label: foundationCopy(locale, "ElevationShadowsTitle"),
+				Label: foundationCopy(s.locale, "ElevationShadowsTitle"),
 				Code:  compiledExample("DesignFoundation-03#elevation-shadows"),
 				Preview: func() {
 					tokens := uitheme.TokensOf()
@@ -183,25 +180,23 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 			})
 		}},
 		{ID: "control-alignment", OutlineKey: "foundationNavControls", Title: foundationCopy(s.locale, "ControlAlignmentTitle"), Body: func(width float32) {
-			locale := ui.Current().Locale()
-			ui.Text(foundationCopy(locale, "ControlAlignmentMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			ui.Text(liveFoundation("ControlAlignmentMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			owner := ui.Column().Style(style.Width(style.Fill))
 			bench := s.designFoundationDemo().ensureAlignBench()
 			owner.Children(func() {
 				s.documentExample(documentExampleOptions{
 					ID:      "foundation-control-alignment",
-					Label:   foundationCopy(locale, "ControlAlignmentTitle"),
+					Label:   foundationCopy(s.locale, "ControlAlignmentTitle"),
 					Code:    compiledExample("DesignFoundation-03#control-alignment"),
-					Preview: func() { foundationControlAlignment(locale, bench) },
+					Preview: func() { foundationControlAlignment(bench) },
 				})
 			})
 		}},
 		{ID: "motion-scale", OutlineKey: "foundationNavMotion", Title: foundationCopy(s.locale, "MotionScaleTitle"), Body: func(width float32) {
-			locale := ui.Current().Locale()
-			ui.Text(foundationCopy(locale, "MotionScaleMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			ui.Text(liveFoundation("MotionScaleMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-motion-scale",
-				Label: foundationCopy(locale, "MotionScaleTitle"),
+				Label: foundationCopy(s.locale, "MotionScaleTitle"),
 				Code:  compiledExample("DesignFoundation-03#motion-scale"),
 				Preview: func() {
 					items := []struct {
@@ -230,7 +225,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 
 									ui.Box().Style(style.Width(barW), style.Height(8), style.Radius(uitheme.RadiusPill), style.Background(uitheme.Color(func(tok *uitheme.Tokens) style.Color { return tok.Action.Primary })))
 								})
-								foundationText(foundationCopy(locale, item.roleKey), uitheme.TextCaption, foundationSecondary)
+								foundationLiveText(liveFoundation(item.roleKey), uitheme.TextCaption, foundationSecondary)
 							})
 						}
 					})
@@ -246,24 +241,26 @@ type foundationAlignBench struct {
 	selections                       [3]foundationInputSelection
 }
 
-func foundationTypeRamp(locale string) {
+func foundationTypeRamp() {
+	c := ui.Current()
 	tokens := uitheme.TokensOf()
 	ramp := []struct {
-		name   string
-		role   uitheme.TextRole
-		sample string
+		name      string
+		role      uitheme.TextRole
+		sampleKey string
+		sample    string
 	}{
-		{"TextDisplay", uitheme.TextDisplay, foundationCopy(locale, "RampSampleDisplay")},
-		{"TextTitle", uitheme.TextTitle, foundationCopy(locale, "RampSampleTitle")},
-		{"TextHeading", uitheme.TextHeading, foundationCopy(locale, "RampSampleHeading")},
-		{"TextSection", uitheme.TextSection, foundationCopy(locale, "RampSampleSection")},
-		{"TextSubheading", uitheme.TextSubheading, foundationCopy(locale, "RampSampleSubheading")},
-		{"TextReading", uitheme.TextReading, foundationCopy(locale, "RampSampleReading")},
-		{"TextBody", uitheme.TextBody, foundationCopy(locale, "RampSampleBody")},
-		{"TextLabel", uitheme.TextLabel, foundationCopy(locale, "RampSampleLabel")},
-		{"TextCaption", uitheme.TextCaption, foundationCopy(locale, "RampSampleCaption")},
-		{"TextCode", uitheme.TextCode, "tok := app.Tokens()"},
-		{"TextMono", uitheme.TextMono, ""},
+		{"TextDisplay", uitheme.TextDisplay, "RampSampleDisplay", ""},
+		{"TextTitle", uitheme.TextTitle, "RampSampleTitle", ""},
+		{"TextHeading", uitheme.TextHeading, "RampSampleHeading", ""},
+		{"TextSection", uitheme.TextSection, "RampSampleSection", ""},
+		{"TextSubheading", uitheme.TextSubheading, "RampSampleSubheading", ""},
+		{"TextReading", uitheme.TextReading, "RampSampleReading", ""},
+		{"TextBody", uitheme.TextBody, "RampSampleBody", ""},
+		{"TextLabel", uitheme.TextLabel, "RampSampleLabel", ""},
+		{"TextCaption", uitheme.TextCaption, "RampSampleCaption", ""},
+		{"TextCode", uitheme.TextCode, "", "tok := app.Tokens()"},
+		{"TextMono", uitheme.TextMono, "", ""},
 	}
 	ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceTight)).Children(func() {
 		// Typeface specimen banner
@@ -271,7 +268,7 @@ func foundationTypeRamp(locale string) {
 			foundationLiveText(func() string {
 				switch family := tokens.Get().Typography.UIFont; family {
 				case "":
-					return i18n.TextFor(locale, "appearanceFontSystem", nil)
+					return i18n.TextFor(c.Locale(), "appearanceFontSystem", nil)
 				case galleryfont.Family:
 					return "Geist + Noto Sans SC"
 				default:
@@ -302,18 +299,23 @@ func foundationTypeRamp(locale string) {
 						ratio := uitheme.ContrastRatio(warning.Text, bg)
 						return fmt.Sprintf("Status.Warning.Text · %s · %.1f:1 %s", uitheme.FormatHex(warning.Text), ratio, uitheme.ContrastGradeFor(ratio, uitheme.ContrastRequireText))
 					}
+					sample := item.sample
+					if item.sampleKey != "" {
+						sample = foundationCopy(c.Locale(), item.sampleKey)
+					}
 					spec := tok.Typography.Style(item.role)
 					if spec.Font == "" {
-						return fmt.Sprintf("%g · %s", spec.Size, item.sample)
+						return fmt.Sprintf("%g · %s", spec.Size, sample)
 					}
-					return item.sample
+					return sample
 				}, item.role, foundationPrimary)
 			})
 		}
 	})
 }
 
-func foundationControlAlignment(locale string, bench *foundationAlignBench) {
+func foundationControlAlignment(bench *foundationAlignBench) {
+	c := ui.Current()
 	rows := []struct {
 		id       string
 		token    string
@@ -321,38 +323,50 @@ func foundationControlAlignment(locale string, bench *foundationAlignBench) {
 		size     button.Size
 		text     *ui.Signal[string]
 		seg      *ui.Signal[string]
-		segItems []segmented.SegmentOption
+		segItems func(locale string) []segmented.SegmentOption
 	}{
 		{
 			"small", "ControlHeightSmall", uitheme.ControlHeightSmall, button.Small,
 			bench.smallText, bench.smallSeg,
-			[]segmented.SegmentOption{{ID: "day", Label: "A"}, {ID: "night", Label: "B"}},
+			func(string) []segmented.SegmentOption {
+				return []segmented.SegmentOption{{ID: "day", Label: "A"}, {ID: "night", Label: "B"}}
+			},
 		},
 		{
 			"medium", "ControlHeightMedium", uitheme.ControlHeightMedium, button.Medium,
 			bench.mediumText, bench.mediumSeg,
-			[]segmented.SegmentOption{{ID: "light", Label: "Light"}, {ID: "dark", Label: "Dark"}},
+			func(locale string) []segmented.SegmentOption {
+				return []segmented.SegmentOption{
+					{ID: "light", Label: galleryText(locale, "foundationAlignLight")},
+					{ID: "dark", Label: galleryText(locale, "foundationAlignDark")},
+				}
+			},
 		},
 		{
 			"large", "ControlHeightLarge", uitheme.ControlHeightLarge, button.Large,
 			bench.largeText, bench.largeSeg,
-			[]segmented.SegmentOption{{ID: "std", Label: "Std"}, {ID: "oled", Label: "OLED"}},
+			func(locale string) []segmented.SegmentOption {
+				return []segmented.SegmentOption{
+					{ID: "std", Label: galleryText(locale, "foundationAlignStandard")},
+					{ID: "oled", Label: "OLED"},
+				}
+			},
 		},
 	}
 	ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceGroup)).Children(func() {
 		for i, r := range rows {
-			rowLabel := galleryText(locale, "foundationControlAlignRow", map[string]any{
+			rowLabel := liveGallery("foundationControlAlignRow", map[string]any{
 				"token":  r.token,
 				"height": fmt.Sprintf("%g", r.height),
 			})
 			ui.Column().Key(r.id).Style(style.Width(style.Fill), style.Gap(uitheme.SpaceInline)).Children(func() {
-				foundationText(rowLabel, uitheme.TextMono, foundationTertiary)
+				foundationLiveText(rowLabel, uitheme.TextMono, foundationTertiary)
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceTight), style.Align(style.Center)).Children(func() {
-					button.Button(foundationCopy(locale, "MainAction"), button.Options{
+					button.Button(liveFoundation("MainAction"), button.Options{
 						Style: button.Style{Variant: button.Primary, Size: r.size},
 						Icon:  icons.Check,
 					}).Key("btn")
-					button.Button(foundationCopy(locale, "RegularAction"), button.Options{
+					button.Button(liveFoundation("RegularAction"), button.Options{
 						Style: button.Style{Variant: button.Neutral, Size: r.size},
 					}).Key("neutral")
 					ui.Box().Style(style.Width(168)).Children(func() {
@@ -364,7 +378,9 @@ func foundationControlAlignment(locale string, bench *foundationAlignBench) {
 						bench.selections[i].bind(field, r.text)
 					})
 					galleryReduced(true, func() {
-						segmented.Segmented(r.seg, r.segItems, segmented.Options{
+						segmented.Segmented(r.seg, func() []segmented.SegmentOption {
+							return r.segItems(c.Locale())
+						}, segmented.Options{
 							Label: prop.Str(r.id),
 							Size:  r.size,
 						}).Key("seg")

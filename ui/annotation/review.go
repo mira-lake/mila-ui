@@ -1,6 +1,7 @@
 package annotation
 
 import (
+	"math"
 	"slices"
 	"strconv"
 
@@ -395,24 +396,9 @@ func mountReviewCard(
 	notEditingMemo := ui.NewMemo(func() bool {
 		return !editingMemo.Get()
 	})
-	quoteInfo := func() (full, preview string) {
-		if rec, _, ok := st.noteLookup(noteID); ok {
-			return rec.Quote, rec.Preview
-		}
-		return "", ""
-	}
-	quoteFullText := func() string {
-		_ = versionSig.Get()
-		full, _ := quoteInfo()
-		return full
-	}
-	quoteDisplayText := func() string {
-		_ = versionSig.Get()
-		full, preview := quoteInfo()
-		if expandedMemo.Get() {
-			return full
-		}
-		return preview
+	var fullQuote, previewQuote string
+	if rec, _, ok := st.noteLookup(noteID); ok {
+		fullQuote, previewQuote = rec.Quote, rec.Preview
 	}
 
 	card := ui.Column().
@@ -458,95 +444,147 @@ func mountReviewCard(
 
 	card.Children(func() {
 		// Quote header row (locate button when current, informational group when historical).
-		ui.Row().
+		quoteRow := ui.Row().
 			Key("quote-row").
-			Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(8)).
-			Children(func() {
-				renderQuoteInner := func() {
-					ui.Row().
-						Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Start)).
-						Children(func() {
-							ui.Text(numText).Style(
-								s.LineHeight(1.5),
-								s.Shrink(0),
-								s.FontWeight(400),
-								paintutil.LabelSize(d.tokens),
-								s.TextColor(func() s.Color { return d.tokens.Get().Action.InlineText }),
-							)
-							ui.Text(quoteDisplayText).Style(
-								s.Grow(1),
-								s.MinWidth(0),
-								s.LineHeight(1.5),
-								s.FontWeight(400),
-								paintutil.LabelSize(d.tokens),
-								paintutil.MutedText(d.tokens),
-								s.Dynamic(func() s.Attr {
-									if expandedMemo.Get() {
-										return s.MaxLines(0)
-									}
-									return s.MaxLines(2)
-								}),
-							)
-						})
-				}
+			Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(8))
+		quoteRowSize := quoteRow.Size()
+		rowWidthMemo := ui.NewMemoFunc(func() float32 {
+			return quoteRowSize.Get().Width
+		}, func(a, b float32) bool {
+			return a > 0 && b > 0 && math.Abs(float64(a-b)) <= 0.5
+		})
+		// Measure truncation against the width available without the expand
+		// button so showing or hiding the button never feeds back into its own
+		// trigger width and oscillates.
+		quoteTruncatedMemo := ui.NewMemo(func() bool {
+			rowW := rowWidthMemo.Get()
+			if rowW <= 0 || previewQuote == "" {
+				return false
+			}
+			_ = c.Locale()
+			_ = c.Zoom()
+			tok := d.tokens.Get()
+			fontAttr := s.Of(
+				s.FontSize(tok.Typography.Label),
+				s.FontWeight(400),
+				s.LineHeight(1.5),
+			)
+			if tok.Typography.UIFont != "" {
+				fontAttr = s.Of(s.Font(tok.Typography.UIFont), fontAttr)
+			}
+			avail := rowW
+			if notReadOnlyMemo.Get() {
+				avail -= theme.ControlHeightSmall + 8
+			}
+			if validMemo.Get() {
+				avail -= 2 * theme.BorderWidthBase
+			}
+			if num := numText(); num != "" {
+				avail -= c.ShapeText(num, fontAttr, 0).Width + 8
+			}
+			if avail <= 0 {
+				return true
+			}
+			layout := c.ShapeText(previewQuote, s.Of(fontAttr, s.MaxLines(2)), avail)
+			return layout != nil && layout.Truncated
+		})
+		effectiveExpandedMemo := ui.NewMemo(func() bool {
+			return expandedMemo.Get() && quoteTruncatedMemo.Get()
+		})
+		quoteDisplayText := func() string {
+			if effectiveExpandedMemo.Get() {
+				return fullQuote
+			}
+			return previewQuote
+		}
 
-				ui.Show(validMemo, func() {
-					quoteBtn := button.Button(sourceLabel, button.Options{
-						Style: button.Style{
-							Size:    button.Small,
-							Variant: button.Quiet,
-						},
-						Content: renderQuoteInner,
-					}).
-						Key("quote-valid").
-						Tooltip(sourceLabel).
-						Description(quoteFullText).
-						Style(
+		quoteRow.Children(func() {
+			renderQuoteInner := func() {
+				ui.Row().
+					Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Start)).
+					Children(func() {
+						ui.Text(numText).Style(
+							s.LineHeight(1.5),
+							s.Shrink(0),
+							s.FontWeight(400),
+							paintutil.LabelSize(d.tokens),
+							s.TextColor(func() s.Color { return d.tokens.Get().Action.InlineText }),
+						)
+						ui.Text(quoteDisplayText).Style(
 							s.Grow(1),
 							s.MinWidth(0),
-							s.Height(s.Auto),
-							s.MinHeight(0),
-							s.Padding(2, 0),
-							s.Justify(s.Start),
-							s.Align(s.Start),
-						)
-					attachGuardedClick(quoteBtn, func() bool {
-						return alive && !d.winHidden.Peek() && !d.disabledNow() && st.core.SameDocument(d.docMemo.Peek().coreDoc())
-					}, func() {
-						if _, exists := st.core.NoteByID(noteID); !exists {
-							return
-						}
-						if st.LocateSource(noteID) {
-							if d.onLocate != nil {
-								if live, ok := st.core.NoteByID(noteID); ok {
-									d.onLocate(fromCoreNote(live))
+							s.LineHeight(1.5),
+							s.FontWeight(400),
+							paintutil.LabelSize(d.tokens),
+							paintutil.MutedText(d.tokens),
+							s.Dynamic(func() s.Attr {
+								if effectiveExpandedMemo.Get() {
+									return s.MaxLines(0)
 								}
+								return s.MaxLines(2)
+							}),
+						)
+					})
+			}
+
+			ui.Show(validMemo, func() {
+				quoteBtn := button.Button(sourceLabel, button.Options{
+					Style: button.Style{
+						Size:    button.Small,
+						Variant: button.Quiet,
+					},
+					Content: renderQuoteInner,
+				}).
+					Key("quote-valid").
+					Tooltip(sourceLabel).
+					Description(fullQuote).
+					Style(
+						s.Grow(1),
+						s.MinWidth(0),
+						s.Height(s.Auto),
+						s.MinHeight(0),
+						s.Padding(2, 0),
+						s.Justify(s.Start),
+						s.Align(s.Start),
+					)
+				attachGuardedClick(quoteBtn, func() bool {
+					return alive && !d.winHidden.Peek() && !d.disabledNow() && st.core.SameDocument(d.docMemo.Peek().coreDoc())
+				}, func() {
+					if _, exists := st.core.NoteByID(noteID); !exists {
+						return
+					}
+					if st.LocateSource(noteID) {
+						if d.onLocate != nil {
+							if live, ok := st.core.NoteByID(noteID); ok {
+								d.onLocate(fromCoreNote(live))
 							}
 						}
-					})
-					attachLocationReveal(c, st, quoteBtn, noteID, false, locSeqSig, d.winHidden, d.effectiveDis, d.disabledNow, validMemo)
+					}
 				})
+				attachLocationReveal(c, st, quoteBtn, noteID, false, locSeqSig, d.winHidden, d.effectiveDis, d.disabledNow, validMemo)
+			})
 
-				notValidMemo := ui.NewMemo(func() bool { return !validMemo.Get() })
-				ui.Show(notValidMemo, func() {
-					// The historical quote is information, not a disabled action.
-					ui.Column().
-						Key("quote-historical").
-						Role(ui.RoleGroup).
-						Label(i18n.Live(c, "annotationQuote")).
-						Description(quoteFullText).
-						Style(
-							s.Grow(1),
-							s.MinWidth(0),
-							s.Padding(2, 0),
-							paintutil.ControlRadius(d.tokens),
-						).
-						Children(renderQuoteInner)
-				})
+			notValidMemo := ui.NewMemo(func() bool { return !validMemo.Get() })
+			ui.Show(notValidMemo, func() {
+				// The historical quote is information, not a disabled action.
+				ui.Column().
+					Key("quote-historical").
+					Role(ui.RoleGroup).
+					Label(i18n.Live(c, "annotationQuote")).
+					Description(fullQuote).
+					Style(
+						s.Grow(1),
+						s.MinWidth(0),
+						s.Padding(2, 0),
+						paintutil.ControlRadius(d.tokens),
+					).
+					Children(renderQuoteInner)
+			})
 
+			ui.Show(quoteTruncatedMemo, func() {
 				expandLabel := func() string {
 					key := "annotationExpandQuote"
-					if expandedMemo.Get() {
+					if effectiveExpandedMemo.Get() {
 						key = "annotationCollapseQuote"
 					}
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
@@ -558,7 +596,7 @@ func mountReviewCard(
 						IconOnly: true,
 					},
 					Icon: func() *ui.SVG {
-						if expandedMemo.Get() {
+						if effectiveExpandedMemo.Get() {
 							return icons.ChevronUp()
 						}
 						return icons.ChevronDown()
@@ -569,19 +607,20 @@ func mountReviewCard(
 				}, func() {
 					st.toggleExpanded(noteID)
 				})
+			})
 
-				ui.Show(notReadOnlyMemo, func() {
-					removeBtn := button.IconButton(i18n.Live(c, "annotationRemove"), icons.X(), button.Style{
-						Size:    button.Small,
-						Variant: button.Quiet,
-					}).Key("remove")
-					attachGuardedClick(removeBtn, func() bool {
-						return alive && !d.winHidden.Peek() && !d.disabledNow() && !peekBool(d.readOnly)
-					}, func() {
-						st.Remove(noteID)
-					})
+			ui.Show(notReadOnlyMemo, func() {
+				removeBtn := button.IconButton(i18n.Live(c, "annotationRemove"), icons.X(), button.Style{
+					Size:    button.Small,
+					Variant: button.Quiet,
+				}).Key("remove")
+				attachGuardedClick(removeBtn, func() bool {
+					return alive && !d.winHidden.Peek() && !d.disabledNow() && !peekBool(d.readOnly)
+				}, func() {
+					st.Remove(noteID)
 				})
 			})
+		})
 
 		// Keep the native editor mounted across reading/editing and note reorders
 		// so focus, selection, and undo belong to this stable note identity.
