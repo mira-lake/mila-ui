@@ -67,7 +67,7 @@ func (c *completionState) resetPopup() {
 	c.activeVariants = nil
 	c.lastHoveredKey = composercore.ItemKey{}
 	c.scrollToActive = false
-	c.completionScroll = ui.NewScrollState()
+	c.completionScroll = nil
 	c.completionViewportHeight = 0
 	c.rankCache.clear()
 }
@@ -166,6 +166,9 @@ func (s *State) detachMount() {
 	s.ed.hasLineBounds = false
 	s.ed.minLines = 0
 	s.ed.maxLines = 0
+	if files := s.orch.mountedFiles; files != nil {
+		s.tray.draftBox.detachedFiles = files.Len() > 0 || files.PendingAsync()
+	}
 	s.releaseFileSource()
 	s.orch.mountedFiles = nil
 	s.ed.editorLines = ui.TextLines{}

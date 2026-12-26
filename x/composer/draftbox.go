@@ -4,13 +4,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
 
@@ -87,6 +88,7 @@ func (k editorSlotKey) key() string {
 
 type draftSlotRecord struct {
 	text               string
+	hasText            bool
 	runeLen            int
 	hasFullTokenRefs   bool
 	metaValid          bool
@@ -108,10 +110,16 @@ func (r draftSlotRecord) attachmentCount() int {
 }
 
 func (r draftSlotRecord) hasContent() bool {
-	return strings.TrimSpace(r.text) != "" || len(r.refs) > 0 || r.attachmentCount() > 0
+	return r.hasText || len(r.refs) > 0 || r.attachmentCount() > 0
 }
 
 type draftBoxState struct {
+	fileEpoch       uint64
+	fileSource      weak.Pointer[dropzone.State]
+	detachedFiles   bool
+	indicatorSlots  int
+	indicatorFont   float32
+	indicatorWidth  float32
 	active          int
 	limit           int
 	editorEpoch     uint64
@@ -251,56 +259,36 @@ func (s *State) draftSlotHasContent(index int) bool {
 
 // draftFirstLinePreview folds whitespace on the first non-empty line.
 func draftFirstLinePreview(text string) string {
-	const limit = 48
-	for line := range strings.SplitSeq(text, "\n") {
-		var preview [limit]rune
-		n := 0
-		pendingSpace := false
-		for _, r := range line {
-			if r == '\r' {
-				continue
-			}
-			if unicode.IsSpace(r) {
-				pendingSpace = n > 0
-				continue
-			}
-			if n == limit || (pendingSpace && n == limit-1) {
-				preview[limit-1] = '…'
-				return string(preview[:])
-			}
-			if pendingSpace {
-				preview[n] = ' '
-				n++
-				pendingSpace = false
-			}
-			preview[n] = r
-			n++
-		}
-		if n > 0 {
-			return string(preview[:n])
-		}
-	}
-	return ""
+	return firstLinePreview(text, 48)
 }
 
 // SelectDraftSlot switches the active editor draft to zero-based slot index,
 // isolating text, structured references, pasted snippets, draft attachments,
 // pending anchors, and live attachment file selections per slot. It returns
 // false when index is already active, out of bounds, an orchestration checkout
-// is active, or attachments are preparing.
+// is active, attachments are preparing, or the required file source is unavailable.
 func (s *State) SelectDraftSlot(index int) bool {
 	if s == nil || s.closed || index < 0 || index >= maxDraftBoxSlots || index == s.tray.draftBox.active || s.HasActiveCheckout() {
 		return false
 	}
 	files := s.draftFiles()
+	box := &s.tray.draftBox
+	if box.detachedFiles {
+		return false
+	}
+	if index < len(box.slots) {
+		target := box.slots[index].fileStash
+		if target.stashID != 0 && (target.files != files || target.count() == 0) {
+			return false
+		}
+	}
 	if files != nil && files.PendingAsync() {
 		return false
 	}
 	if !s.syncActionDraft(s.Text, files) {
 		return false
 	}
-	files = s.draftFiles()
-	if files != nil && files.PendingAsync() {
+	if files != s.draftFiles() || files != nil && files.PendingAsync() {
 		return false
 	}
 	if index == s.tray.draftBox.active || s.HasActiveCheckout() {
@@ -313,6 +301,10 @@ func (s *State) SelectDraftSlot(index int) bool {
 		return false
 	}
 
+	if files != s.draftFiles() || files != nil && (files.Len() != 0 || files.PendingAsync()) {
+		curFileStash.discard()
+		return false
+	}
 	s.invalidateAttachmentViewer()
 
 	need := max(cur, index) + 1
@@ -324,7 +316,7 @@ func (s *State) SelectDraftSlot(index int) bool {
 
 	var curRuneLen int
 	var curHasFull bool
-	if s.ed.cachedMetaValid && s.ed.cachedMetaText == s.Text && s.ed.cachedMetaRefLen == len(s.ed.refs) {
+	if s.ed.cachedMetaValid && s.ed.lastText == s.Text && s.ed.cachedMetaRefLen == len(s.ed.refs) {
 		curRuneLen = s.ed.cachedRuneLen
 		curHasFull = s.ed.cachedFullTokens
 	} else {
@@ -335,6 +327,7 @@ func (s *State) SelectDraftSlot(index int) bool {
 	s.tray.draftBox.slots[cur].fileStash.discard()
 	s.tray.draftBox.slots[cur] = draftSlotRecord{
 		text:               s.Text,
+		hasText:            strings.TrimSpace(s.Text) != "",
 		runeLen:            curRuneLen,
 		hasFullTokenRefs:   curHasFull,
 		metaValid:          true,
@@ -418,24 +411,16 @@ func (s *State) ClearAllDraftSlots() {
 	}
 	s.orch.checkoutPendingFile = nil
 	s.orch.checkoutPendingText = nil
-	s.att.pendingFileAnchors = nil
-	s.att.pendingTextAnchors = nil
-	s.att.attachmentAnchors = nil
 	s.replaceDraft("", nil)
 	s.tray.lastEscapeStopAt = time.Time{}
 	s.att.draftAttachments = nil
 	s.att.draftExcludedIDs = nil
-	s.tray.dockScopeOpen = false
-	s.att.pastedSnippets = nil
-	s.att.expandedSnippetID = ""
-	if files := s.draftFiles(); files != nil {
-		files.Clear()
-	}
-	s.clearAttachmentsNoRefresh(nil)
+	files := s.draftFiles()
 	s.tray.draftBox = draftBoxState{
 		limit:       s.tray.draftBox.limit,
 		editorEpoch: s.tray.draftBox.editorEpoch + 1,
 	}
+	s.clearAttachmentsNoRefresh(files)
 }
 
 func (s *State) syncDraftBox(opts DraftBoxOptions) {

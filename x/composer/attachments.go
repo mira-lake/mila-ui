@@ -5,6 +5,7 @@ import (
 	"math"
 	"path/filepath"
 	"strings"
+	"weak"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -151,9 +152,38 @@ func (s *State) releaseFileSource() {
 	s.att.seenDropAnnounceSeq = 0
 }
 
+// A dropzone ID is local to its selection. A weak identity survives
+// unmount without retaining a caller-owned container or its callbacks.
+func (s *State) bindFileSelection(files *dropzone.State) {
+	box := &s.tray.draftBox
+	box.detachedFiles = false
+	epoch := files.Epoch()
+	if box.fileSource.Value() == files && box.fileEpoch == epoch {
+		return
+	}
+	source := weak.Make(files)
+	if box.fileSource != (weak.Pointer[dropzone.State]{}) && (box.fileSource != source || s.att.knownFilesSynced) {
+		if box.fileSource != source || !s.att.detachedRules.SingleFile {
+			s.att.pendingFileAnchors = nil
+		}
+		if len(s.att.knownFileIDs) > 0 {
+			s.pruneFileAnchors(nil, true)
+		}
+		if box.fileSource != source || len(s.att.knownFileIDs) > 0 {
+			s.ed.refArchive = nil
+		}
+		s.att.knownFileIDs = nil
+		s.att.knownFilesSynced = false
+	}
+	box.fileSource, box.fileEpoch = source, epoch
+}
+
 func (b *composerBinding) syncAttachments(f *composerFrame) {
 	c := ui.Current()
 	state, o, files, viewer := b.state, f.o, f.files, f.viewer
+	if o.readOnly || o.disabled {
+		state.att.dragActive, state.att.fileRefDragActive = false, false
+	}
 	if state.orch.activeFiles != files {
 		state.releaseFileSource()
 		state.orch.activeFiles = files
@@ -165,6 +195,7 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 		state.ed.pendingFocusID = ""
 		return
 	}
+	state.bindFileSelection(files)
 	state.att.onAttachmentsChange = o.Attachments.OnAttachmentsChange
 	state.att.detachedRules = f.rules
 	dz := o.Attachments.Dropzone
@@ -438,11 +469,13 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 			removeAttachmentAnchorsForID(state, item.ID)
 			delete(state.att.knownFileIDs, item.ID)
 			schedulePostRemoveFocus(state, chipOrder, chipIndex)
-			files.Remove(item.ID)
-			notifyTextChange(prevText, state, o.OnTextChange)
+			text, rev, epoch := state.Text, state.ed.draftRevision, files.Epoch()
+			if files.Remove(item.ID) && state.orch.activeFiles == files && files.Epoch() == epoch && state.Text == text && state.ed.draftRevision == rev {
+				notifyTextChange(prevText, state, o.OnTextChange)
+			}
 		}
 	}
-	return renderDockChip(state, "file-"+keyPart(item.ID), tok, palette, spec, o.reduced)
+	return renderDockChip(state, "file-"+keyPart(item.ID), tok, palette, spec)
 }
 
 func attachmentFileIcon(it dropzone.ItemSummary) *ui.SVG {
@@ -520,6 +553,8 @@ func handleDrops(card ui.Element, b *composerBinding, over func() bool) {
 	})
 	card.OnFileDrop(func(paths []string) {
 		st := b.state
+		st.att.dragActive = false
+		defer st.Refresh()
 		if !canEdit() {
 			return
 		}
@@ -528,12 +563,45 @@ func handleDrops(card ui.Element, b *composerBinding, over func() bool) {
 		if files == nil {
 			return
 		}
-		st.att.dragActive = false
-		files.EnqueuePaths(c, paths)
-		if readers.PeekBool(o.Attachments.InlineAnchors) {
-			queuePendingFileAnchor(st, st.ed.lastSelStart, st.ed.lastSelEnd)
+		start, end := st.TextSelection()
+		req := pendingFileAnchor{startRune: start, endRune: end, textAtPaste: st.Text}
+		rev := st.ed.draftRevision
+		inline := readers.PeekBool(o.Attachments.InlineAnchors)
+		current := func() bool {
+			return canEdit() && st.ed.draftRevision == rev && st.orch.activeFiles == files && readers.PeekBool(o.Attachments.Enabled)
 		}
-		st.Refresh()
+		// Capture the live prefix immediately before this batch is committed.
+		// Unrelated additions during preparation belong to that prefix.
+		var prefix int
+		var epoch uint64
+		files.EnqueuePickedPaths(c, paths, nil, func() bool {
+			if !current() {
+				return false
+			}
+			prefix, epoch = files.Len(), files.Epoch()
+			if st.att.detachedRules.SingleFile {
+				prefix = 0
+			}
+			return true
+		}, func(count int) {
+			if count == 0 || !inline || !current() || !readers.PeekBool(o.Attachments.InlineAnchors) || files.Len() != prefix+count {
+				return
+			}
+			if !st.att.detachedRules.SingleFile && files.Epoch() != epoch {
+				return
+			}
+			files.ForEach(func(item dropzone.ItemSummary) bool {
+				if prefix > 0 {
+					prefix--
+					return true
+				}
+				st.att.pendingTextAnchors = append(st.att.pendingTextAnchors, fileAnchorRequest(item, req, files.Epoch()))
+				return true
+			})
+			// DrainAsync may commit several ready batches in one turn.
+			// Publish their placements together after the final delivery.
+			st.deferAnchors()
+		})
 	})
 
 	ui.Shortcut(ui.Cmd, ui.KeyV, func() {
@@ -544,7 +612,8 @@ func handleDrops(card ui.Element, b *composerBinding, over func() bool) {
 		o := b.o
 		if files := resolveAttachmentFiles(st, o.Attachments, readers.PeekBool(o.Attachments.Enabled)); files != nil && files.HasClipboardAttachment(c, false) && files.PasteClipboard(c, false) {
 			if readers.PeekBool(o.Attachments.InlineAnchors) {
-				queuePendingFileAnchor(st, st.ed.lastSelStart, st.ed.lastSelEnd)
+				start, end := st.TextSelection()
+				queuePendingFileAnchor(st, start, end)
 			}
 			st.Refresh()
 		}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
 
@@ -25,12 +26,15 @@ type pendingFileAnchor struct {
 }
 
 type pendingTextAnchor struct {
-	id          string
-	category    string
-	label       string
-	startRune   int
-	endRune     int
-	textAtPaste string
+	token, badge string
+	fileEpoch    uint64
+	fromFile     bool
+	id           string
+	category     string
+	label        string
+	startRune    int
+	endRune      int
+	textAtPaste  string
 }
 
 // AnchorToken returns the inline draft anchor token (for example "[截图1]" or
@@ -51,15 +55,19 @@ func (s *State) AnchorBadge(id string) string {
 	return s.att.attachmentAnchors[id].Badge
 }
 
+func (s *State) acceptsInsertion() bool {
+	return s != nil && !s.closed && (s.mountedOptions == nil || s.canInteract != nil && s.canInteract() && !readers.PeekBool(s.mountedOptions.ReadOnly))
+}
+
 // QueueAttachmentAnchor schedules a localized inline anchor token (for example
 // "[截图1]" / "[Image 1]" or "[粘贴1]" / "[Paste 1]") for attachment or snippet
 // id to be inserted at the last caret position on the next update when
 // AttachmentOptions.InlineAnchors is enabled. Use category "image", "file", or "paste".
 func (s *State) QueueAttachmentAnchor(id, category, label string) {
-	if s == nil || s.closed || id == "" {
+	if !s.acceptsInsertion() || id == "" {
 		return
 	}
-	start, end := s.ed.lastSelStart, s.ed.lastSelEnd
+	start, end := s.TextSelection()
 	if start == 0 && end == 0 && s.ed.lastText == "" && s.Text != "" {
 		total := utf8.RuneCountInString(s.Text)
 		start, end = total, total
@@ -76,16 +84,17 @@ func (s *State) QueueAttachmentAnchor(id, category, label string) {
 // for the attachment dock. Use category "image", "file", or "paste". An empty
 // category defaults to "file".
 func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string, selStart, selEnd int) bool {
-	if s == nil || s.closed || id == "" || token == "" {
+	if !s.acceptsInsertion() || id == "" || token == "" {
 		return false
 	}
-	defer s.Refresh()
-	if category == "" {
-		category = "file"
-	}
-	if badge == "" {
-		badge = strings.TrimSuffix(strings.TrimPrefix(token, "["), "]")
-	}
+	s.insertAnchors([]pendingTextAnchor{{id: id, category: category, label: label, token: token, badge: badge}}, selStart, selEnd)
+	s.Refresh()
+	return true
+}
+
+// A known selection is unambiguous even when the inserted token has
+// exactly the same bytes as the previous reference.
+func (s *State) insertAnchors(batch []pendingTextAnchor, selStart, selEnd int) []composercore.TrackedRef {
 	if s.Text != s.ed.lastText {
 		s.reconcileRefsWithCaret(-1)
 	}
@@ -94,91 +103,51 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 	if start < 0 || end < 0 {
 		start, end = total, total
 	}
-	if start > end {
-		start, end = end, start
-	}
-	start = min(max(0, start), total)
-	end = min(max(start, end), total)
-
+	start, end = clampRuneSelection(total, start, end)
 	bStart := runeByteOffset(s.Text, start)
 	bEnd := runeByteOffset(s.Text, end)
 	oldText := s.Text
 	leadSpace, trailSpace := adjacentAnchorSpacing(oldText, bStart, bEnd, s.ed.refs)
-	prefix := ""
-	if leadSpace {
-		prefix = " "
-	}
-	suffix := ""
-	if trailSpace {
-		suffix = " "
-	}
-	inserted := prefix + token + suffix
-	newText := oldText[:bStart] + inserted + oldText[bEnd:]
-
-	tokenRunes := utf8.RuneCountInString(token)
-	tokenRuneStart := start + len(prefix)
-	tokenRuneEnd := tokenRuneStart + tokenRunes
-	editEndRune := tokenRuneEnd + len(suffix)
-	tokenByteStart := bStart + len(prefix)
-	tokenByteEnd := tokenByteStart + len(token)
-
-	if s.att.attachmentAnchors == nil {
-		s.att.attachmentAnchors = make(map[string]attachmentAnchor)
-	}
-	existing := s.att.attachmentAnchors[id]
-	if existing.Seq == 0 {
-		switch category {
-		case "image":
-			s.att.nextImageAnchorSeq++
-			existing.Seq = s.att.nextImageAnchorSeq
-		case "paste":
-			s.att.nextPasteAnchorSeq++
-			existing.Seq = s.att.nextPasteAnchorSeq
-		default:
-			s.att.nextFileAnchorSeq++
-			existing.Seq = s.att.nextFileAnchorSeq
+	var draft strings.Builder
+	draft.Grow(len(oldText))
+	draft.WriteString(oldText[:bStart])
+	caret := start
+	added := make([]composercore.TrackedRef, 0, len(batch))
+	for i, req := range batch {
+		if leadSpace || i > 0 {
+			draft.WriteByte(' ')
+			caret++
 		}
+		anchor := s.bindAnchor(req)
+		meta := map[string]string{"anchor_kind": anchor.Category, "anchor_seq": strconv.Itoa(anchor.Seq)}
+		if anchor.Category == "paste" {
+			meta["snippet_id"] = req.id
+		} else {
+			meta["attachment_id"] = req.id
+		}
+		pos := draft.Len()
+		draft.WriteString(anchor.Token)
+		caret += utf8.RuneCountInString(anchor.Token)
+		added = append(added, composercore.TrackedRef{
+			ID: req.id, Trigger: composercore.TriggerAttachment, Category: anchor.Category,
+			Token: anchor.Token, Label: req.label, Meta: meta, ByteStart: pos, ByteEnd: draft.Len(),
+		})
 	}
-	existing.Token = token
-	existing.Badge = badge
-	existing.Category = category
-	s.att.attachmentAnchors[id] = existing
-
-	prevRefs := s.ed.refs
-	reconciled := composercore.ReconcileRefsAfterEdit(oldText, newText, editEndRune, prevRefs)
-	meta := map[string]string{
-		"anchor_kind": category,
+	if trailSpace {
+		draft.WriteByte(' ')
 	}
-	if category == "paste" {
-		meta["snippet_id"] = id
-	} else {
-		meta["attachment_id"] = id
-	}
-	if existing.Seq > 0 {
-		meta["anchor_seq"] = strconv.Itoa(existing.Seq)
-	}
-	tracked := composercore.TrackedRef{
-		ID:        id,
-		Trigger:   composercore.TriggerAttachment,
-		Category:  category,
-		Token:     token,
-		Label:     label,
-		Meta:      meta,
-		RuneStart: tokenRuneStart,
-		RuneEnd:   tokenRuneEnd,
-		ByteStart: tokenByteStart,
-		ByteEnd:   tokenByteEnd,
-	}
-	reconciled = append(reconciled, tracked)
-	s.Text = newText
-	s.ed.refs = composercore.ValidateRefs(newText, reconciled)
-	s.ed.lastText = newText
-	for _, dropped := range collectDroppedAttachmentRefs(prevRefs, s.ed.refs) {
-		delete(s.att.attachmentAnchors, dropped.ID)
+	draft.WriteString(oldText[bEnd:])
+	before := s.ed.refs
+	s.ed.refs = s.refsAfterReplacement(draft.String(), bStart, bEnd, added)
+	s.Text = draft.String()
+	s.ed.lastText = s.Text
+	dropped := collectDroppedAttachmentRefs(before, s.ed.refs)
+	for _, ref := range dropped {
+		delete(s.att.attachmentAnchors, ref.ID)
 	}
 	s.invalidateDisplaySync()
-	s.setPendingCaret(tokenRuneEnd)
-	return true
+	s.setPendingCaret(caret)
+	return dropped
 }
 
 // adjacentAnchorSpacing reports whether inserting an anchor token at [bStart, bEnd]
@@ -209,41 +178,38 @@ func adjacentAnchorSpacing(text string, bStart, bEnd int, refs []composercore.Tr
 	return lead, trail
 }
 
-func allocateAttachmentAnchor(state *State, id, category string) (token, badge string, seq int) {
-	if state == nil {
-		return "", "", 0
+func (s *State) bindAnchor(req pendingTextAnchor) attachmentAnchor {
+	if s.att.attachmentAnchors == nil {
+		s.att.attachmentAnchors = make(map[string]attachmentAnchor)
 	}
-	if existing, ok := state.att.attachmentAnchors[id]; ok && existing.Token != "" {
-		return existing.Token, existing.Badge, existing.Seq
+	a := s.att.attachmentAnchors[req.id]
+	if req.token == "" && a.Token != "" {
+		return a
 	}
-	switch category {
+	a.Category = req.category
+	key, seq := "composerAnchorFile", &s.att.nextFileAnchorSeq
+	switch a.Category {
 	case "image":
-		state.att.nextImageAnchorSeq++
-		seq = state.att.nextImageAnchorSeq
-		token = i18n.Text("composerAnchorImage", map[string]any{"index": seq})
-		badge = i18n.Text("composerAnchorImageBadge", map[string]any{"index": seq})
+		key, seq = "composerAnchorImage", &s.att.nextImageAnchorSeq
 	case "paste":
-		state.att.nextPasteAnchorSeq++
-		seq = state.att.nextPasteAnchorSeq
-		token = i18n.Text("composerAnchorPaste", map[string]any{"index": seq})
-		badge = i18n.Text("composerAnchorPasteBadge", map[string]any{"index": seq})
-	default:
-		category = "file"
-		state.att.nextFileAnchorSeq++
-		seq = state.att.nextFileAnchorSeq
-		token = i18n.Text("composerAnchorFile", map[string]any{"index": seq})
-		badge = i18n.Text("composerAnchorFileBadge", map[string]any{"index": seq})
+		key, seq = "composerAnchorPaste", &s.att.nextPasteAnchorSeq
+	case "":
+		a.Category = "file"
 	}
-	if state.att.attachmentAnchors == nil {
-		state.att.attachmentAnchors = make(map[string]attachmentAnchor)
+	if a.Seq == 0 {
+		*seq++
+		a.Seq = *seq
 	}
-	state.att.attachmentAnchors[id] = attachmentAnchor{
-		Token:    token,
-		Badge:    badge,
-		Category: category,
-		Seq:      seq,
+	a.Token, a.Badge = req.token, req.badge
+	if a.Token == "" {
+		args := map[string]any{"index": a.Seq}
+		a.Token = i18n.Text(key, args)
+		a.Badge = i18n.Text(key+"Badge", args)
+	} else if a.Badge == "" {
+		a.Badge = strings.TrimSuffix(strings.TrimPrefix(a.Token, "["), "]")
 	}
-	return token, badge, seq
+	s.att.attachmentAnchors[req.id] = a
+	return a
 }
 
 func queuePendingFileAnchor(state *State, selStart, selEnd int) {
@@ -269,15 +235,7 @@ func (s *State) hasBackingAnchorTarget(files *dropzone.State, id, category strin
 		}
 		return false
 	}
-	if files != nil && files.HasItem(id) {
-		return true
-	}
-	for _, att := range s.att.draftAttachments {
-		if att.ID == id {
-			return true
-		}
-	}
-	return false
+	return files.HasItem(id) || s.draftCardIndex(id) >= 0
 }
 
 func queuePendingTextAnchor(state *State, id, category, label string, selStart, selEnd int) {
@@ -295,41 +253,27 @@ func queuePendingTextAnchor(state *State, id, category, label string, selStart, 
 }
 
 func syncInlineAttachmentAnchors(
-
 	state *State,
 	files *dropzone.State,
 	o resolvedOptions,
 	holdAnchors bool,
-	selStart, selEnd int,
+	_, _ int,
 ) {
 	if state == nil || !o.attEnabled {
 		return
 	}
-	if !o.attInlineAnchors {
+	if !o.attInlineAnchors || o.disabled || o.readOnly {
 		state.att.pendingTextAnchors = nil
 		state.att.pendingFileAnchors = nil
 		if len(state.att.attachmentAnchors) == 0 {
 			return
 		}
 	} else if !holdAnchors && len(state.att.pendingTextAnchors) > 0 {
-		prevText := state.Text
 		queued := state.att.pendingTextAnchors
 		state.att.pendingTextAnchors = nil
-		for _, req := range queued {
-			if !state.hasBackingAnchorTarget(files, req.id, req.category) {
-				continue
-			}
-			insertStart, insertEnd := req.startRune, req.endRune
-			if state.Text != req.textAtPaste {
-				insertStart, insertEnd = selStart, selEnd
-			}
-			token, badge, _ := allocateAttachmentAnchor(state, req.id, req.category)
-			if state.InsertAttachmentAnchor(req.id, req.category, req.label, token, badge, insertStart, insertEnd) {
-				selStart = state.ed.pendingSelEnd
-				selEnd = selStart
-			}
+		if !state.applyPendingAnchors(queued, files, o) {
+			return
 		}
-		notifyTextChange(prevText, state, o.OnTextChange)
 	}
 	if files == nil {
 		return
@@ -381,46 +325,101 @@ func syncInlineAttachmentAnchors(
 		})
 	}
 	if seenKnown < len(state.att.knownFileIDs) {
-		removedFile := func(id string) bool {
-			_, known := state.att.knownFileIDs[id]
-			_, present := current[id]
-			anchor, anchored := state.att.attachmentAnchors[id]
-			return known && !present && anchored && anchor.Category != "paste"
-		}
-		editAttachmentAnchors(state, removedFile, "")
-		for id := range state.att.knownFileIDs {
-			if removedFile(id) {
-				delete(state.att.attachmentAnchors, id)
-			}
-		}
+		state.pruneFileAnchors(current, false)
 	}
 	state.att.knownFileIDs = current
 
 	if len(added) > 0 && o.attInlineAnchors && len(state.att.pendingFileAnchors) > 0 {
-		prevText := state.Text
 		req := state.att.pendingFileAnchors[0]
 		state.att.pendingFileAnchors = state.att.pendingFileAnchors[1:]
-		insertStart, insertEnd := req.startRune, req.endRune
-		if state.Text != req.textAtPaste {
-			insertStart, insertEnd = selStart, selEnd
-		}
+		batch := make([]pendingTextAnchor, 0, len(added))
 		for _, item := range added {
-			cat := "file"
-			if item.Category == dropzone.CategoryImage || item.Thumbnail != nil {
-				cat = "image"
-			}
-			token, badge, _ := allocateAttachmentAnchor(state, item.ID, cat)
-			if state.InsertAttachmentAnchor(item.ID, cat, item.Name, token, badge, insertStart, insertEnd) {
-				insertStart = state.ed.pendingSelEnd
-				insertEnd = insertStart
-			}
+			batch = append(batch, fileAnchorRequest(item, req, files.Epoch()))
 		}
-		notifyTextChange(prevText, state, o.OnTextChange)
+		state.applyPendingAnchors(batch, files, o)
 	} else if !files.PendingAsync() && len(added) == 0 && len(state.att.pendingFileAnchors) > 0 {
 		// Drop stale pending paste anchors if preparation produced no new items
 		// (for example rejected MIME/size or canceled paste).
 		state.att.pendingFileAnchors = nil
 	}
+}
+
+// Retiring a source also cancels pending anchors for its known files.
+func (s *State) pruneFileAnchors(current map[string]struct{}, retiring bool) {
+	removed := func(id string) bool {
+		_, known := s.att.knownFileIDs[id]
+		_, present := current[id]
+		anchor, anchored := s.att.attachmentAnchors[id]
+		return known && !present && (retiring || anchored) && anchor.Category != "paste"
+	}
+	editAttachmentAnchors(s, removed, "")
+	for id := range s.att.knownFileIDs {
+		if removed(id) {
+			delete(s.att.attachmentAnchors, id)
+		}
+	}
+}
+
+func fileAnchorRequest(item dropzone.ItemSummary, req pendingFileAnchor, epoch uint64) pendingTextAnchor {
+	category := "file"
+	if item.Category == dropzone.CategoryImage || item.Thumbnail != nil {
+		category = "image"
+	}
+	return pendingTextAnchor{id: item.ID, label: item.Name, category: category, startRune: req.startRune, endRune: req.endRune, textAtPaste: req.textAtPaste, fileEpoch: epoch, fromFile: true}
+}
+
+func (s *State) applyPendingAnchors(queued []pendingTextAnchor, files *dropzone.State, o resolvedOptions) bool {
+	prev, rev := s.Text, s.ed.draftRevision
+	for len(queued) > 0 {
+		first := queued[0]
+		batch := queued[:0]
+		for len(queued) > 0 {
+			req := queued[0]
+			if req.startRune != first.startRune || req.endRune != first.endRune || req.textAtPaste != first.textAtPaste {
+				break
+			}
+			queued = queued[1:]
+			if req.fromFile && req.fileEpoch != files.Epoch() {
+				continue
+			}
+			if s.hasBackingAnchorTarget(files, req.id, req.category) {
+				batch = append(batch, req)
+			}
+		}
+		if len(batch) == 0 {
+			continue
+		}
+		start, end := first.startRune, first.endRune
+		if s.Text != first.textAtPaste {
+			start, end = s.TextSelection()
+		}
+		before := s.Text
+		dropped := s.insertAnchors(batch, start, end)
+		// Later batches may have been delivered against the same text
+		// before the editor observed this insertion. Move disjoint ranges
+		// by this edit only, preserving the original drop order.
+		if len(queued) > 0 {
+			delta := utf8.RuneCountInString(s.Text) - utf8.RuneCountInString(before)
+			for i := range queued {
+				req := &queued[i]
+				if req.textAtPaste != before {
+					continue
+				}
+				if req.startRune >= end {
+					req.startRune += delta
+					req.endRune += delta
+				} else if req.endRune > start {
+					req.id = ""
+				}
+				req.textAtPaste = s.Text
+			}
+		}
+		if !removeBackingAttachmentsForDroppedAnchors(s, files, o.Attachments.OnAttachmentsChange, dropped) {
+			return false
+		}
+	}
+	notifyTextChange(prev, s, o.OnTextChange)
+	return !s.closed && rev == s.ed.draftRevision
 }
 
 // syncActionDraft reconciles the live edit before sampling references or attachments.
@@ -482,25 +481,20 @@ func ensureAttachmentAnchorsFromRefs(state *State, refs []composercore.TrackedRe
 		if state.att.attachmentAnchors == nil {
 			state.att.attachmentAnchors = make(map[string]attachmentAnchor)
 		}
-		cat := ref.Category
-		if cat == "" {
-			cat = ref.Meta["anchor_kind"]
-		}
-		if cat == "" {
-			cat = "file"
-		}
-		seq := 0
-		if raw := ref.Meta["anchor_seq"]; raw != "" {
-			seq, _ = strconv.Atoi(raw)
-		}
-		badge := strings.TrimSuffix(strings.TrimPrefix(ref.Token, "["), "]")
-		state.att.attachmentAnchors[ref.ID] = attachmentAnchor{
-			Token:    ref.Token,
-			Badge:    badge,
-			Category: cat,
-			Seq:      seq,
-		}
+		state.att.attachmentAnchors[ref.ID] = anchorFromRef(ref)
 	}
+}
+
+func anchorFromRef(ref composercore.TrackedRef) attachmentAnchor {
+	cat := ref.Category
+	if cat == "" {
+		cat = ref.Meta["anchor_kind"]
+	}
+	if cat == "" {
+		cat = "file"
+	}
+	seq, _ := strconv.Atoi(ref.Meta["anchor_seq"])
+	return attachmentAnchor{Token: ref.Token, Badge: strings.TrimSuffix(strings.TrimPrefix(ref.Token, "["), "]"), Category: cat, Seq: seq}
 }
 
 func reconcileAttachmentAnchorsFromRefs(state *State) {
@@ -515,24 +509,12 @@ func reconcileAttachmentAnchorsFromRefs(state *State) {
 		if rebuilt == nil {
 			rebuilt = make(map[string]attachmentAnchor)
 		}
-		cat := ref.Category
-		if cat == "" {
-			cat = ref.Meta["anchor_kind"]
+		if _, ok := rebuilt[ref.ID]; ok {
+			continue
 		}
-		if cat == "" {
-			cat = "file"
-		}
-		seq := 0
-		if raw := ref.Meta["anchor_seq"]; raw != "" {
-			seq, _ = strconv.Atoi(raw)
-		}
-		badge := strings.TrimSuffix(strings.TrimPrefix(ref.Token, "["), "]")
-		rebuilt[ref.ID] = attachmentAnchor{
-			Token:    ref.Token,
-			Badge:    badge,
-			Category: cat,
-			Seq:      seq,
-		}
+		a := anchorFromRef(ref)
+		rebuilt[ref.ID] = a
+		cat, seq := a.Category, a.Seq
 		switch cat {
 		case "image":
 			if seq > state.att.nextImageAnchorSeq {
@@ -630,7 +612,7 @@ func removeBackingAttachmentsForDroppedAnchors(
 	}
 	text, revision, fileEpoch := state.Text, state.ed.draftRevision, files.Epoch()
 	stillCurrent := func() bool {
-		return state.Text == text && state.ed.draftRevision == revision && files.Epoch() == fileEpoch
+		return !state.closed && state.Text == text && state.ed.draftRevision == revision && files.Epoch() == fileEpoch
 	}
 	pasteChanged, fileChanged := false, false
 	var fileIDs []string
@@ -641,7 +623,7 @@ func removeBackingAttachmentsForDroppedAnchors(
 		}
 		seen[ref.ID] = struct{}{}
 		delete(state.att.attachmentAnchors, ref.ID)
-		if ref.Category != "paste" {
+		if anchorFromRef(ref).Category != "paste" {
 			fileIDs = append(fileIDs, ref.ID)
 		} else if state.RemovePastedSnippet(ref.ID) {
 			pasteChanged = true
