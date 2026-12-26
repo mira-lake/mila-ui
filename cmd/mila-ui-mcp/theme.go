@@ -153,7 +153,7 @@ func readSyntaxAPI(source fs.FS) (syntaxAPI, error) {
 			publicNames[value] = d.Name
 		}
 	}
-	_, files, err := parseGoFiles(source, "internal/uikernel/codeblockcore", parser.SkipObjectResolution)
+	fset, files, err := parseGoFiles(source, "internal/uikernel/codeblockcore", parser.SkipObjectResolution)
 	if err != nil {
 		return syntaxAPI{}, err
 	}
@@ -184,6 +184,9 @@ func readSyntaxAPI(source fs.FS) (syntaxAPI, error) {
 				switch decl.Name.Name {
 				case "BuiltInStyles":
 					order = codeStyleOrder(decl.Body)
+					if len(order) == 0 {
+						return syntaxAPI{}, fmt.Errorf("%s: cannot resolve BuiltInStyles order", fset.Position(decl.Pos()))
+					}
 				case "syntaxPaletteFor":
 					faces = syntaxFaces(decl.Body)
 				}
@@ -204,30 +207,41 @@ func readSyntaxAPI(source fs.FS) (syntaxAPI, error) {
 }
 
 func codeStyleOrder(body *ast.BlockStmt) []string {
-	var order []string
+	var list *ast.CompositeLit
+	count := 0
 	ast.Inspect(body, func(node ast.Node) bool {
-		ret, ok := node.(*ast.ReturnStmt)
-		if !ok || len(ret.Results) != 1 {
-			return true
-		}
-		if list, ok := ret.Results[0].(*ast.CompositeLit); ok {
-			for _, item := range list.Elts {
-				id, ok := item.(*ast.Ident)
-				if !ok {
-					order = nil
-					return false
-				}
-				order = append(order, id.Name)
+		switch n := node.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			count++
+			if len(n.Results) == 1 {
+				list, _ = ast.Unparen(n.Results[0]).(*ast.CompositeLit)
 			}
+			return false
 		}
-		return false
+		return true
 	})
+	if count != 1 || list == nil {
+		return nil
+	}
+	var order []string
+	for _, item := range list.Elts {
+		id, ok := item.(*ast.Ident)
+		if !ok {
+			return nil
+		}
+		order = append(order, id.Name)
+	}
 	return order
 }
 
 func syntaxFaces(body *ast.BlockStmt) map[string][]string {
 	faces := map[string][]string{}
 	ast.Inspect(body, func(node ast.Node) bool {
+		if _, nested := node.(*ast.FuncLit); nested {
+			return false
+		}
 		clause, ok := node.(*ast.CaseClause)
 		if !ok {
 			return true
@@ -235,7 +249,14 @@ func syntaxFaces(body *ast.BlockStmt) map[string][]string {
 		var names []string
 		for _, stmt := range clause.Body {
 			ast.Inspect(stmt, func(node ast.Node) bool {
-				if addr, ok := node.(*ast.UnaryExpr); ok && addr.Op == token.AND {
+				if _, nested := node.(*ast.FuncLit); nested {
+					return false
+				}
+				ret, ok := node.(*ast.ReturnStmt)
+				if !ok || len(ret.Results) != 1 {
+					return true
+				}
+				if addr, ok := ast.Unparen(ret.Results[0]).(*ast.UnaryExpr); ok && addr.Op == token.AND {
 					if id, ok := addr.X.(*ast.Ident); ok {
 						names = append(names, id.Name)
 					}

@@ -659,3 +659,48 @@ func expectDeclaration(t *testing.T, declarations []declaration, name, signature
 	t.Fatalf("missing %s declaration containing %q", name, signature)
 	return declaration{}
 }
+
+func TestStdioOversizedLines(t *testing.T) {
+	const ping = `{"jsonrpc":"2.0","id":3,"method":"ping"}`
+	for _, tc := range []struct {
+		input   string
+		replies int
+	}{
+		{strings.Repeat(" ", 1<<20) + "\n" + ping, 1},
+		{strings.Repeat("x", 2<<20) + "\n" + ping, 2},
+		{strings.Repeat("x", 2<<20), 1},
+	} {
+		var out bytes.Buffer
+		if err := serve(strings.NewReader(tc.input), &out, nil); err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Count(out.Bytes(), []byte("\n")) != tc.replies || strings.HasSuffix(tc.input, ping) != strings.Contains(out.String(), `"id":3`) || strings.HasPrefix(tc.input, "x") != strings.Contains(out.String(), `"code":-32700`) {
+			t.Errorf("unexpected output %s", out.String())
+		}
+	}
+}
+
+func TestToolArgumentSpelling(t *testing.T) {
+	s := server{source: sampleCatalog()}
+	for _, args := range []string{`{"QUERY":"Sample"}`, `{"query":"Sample","QUERY":"other"}`} {
+		if _, err := s.callTool("search_components", json.RawMessage(args)); err == nil || err.Code != -32602 {
+			t.Errorf("%s: got %v", args, err)
+		}
+	}
+}
+
+func TestSyntaxReturnValues(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "styles.go", `package styles
+func styles() []style { _=func()[]style{return []style{extra}}; return []style{classic} }
+func faces() *face {switch theme {case classic: log(&extra); if dark{return &night}; return &day;default:return nil}}
+`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := codeStyleOrder(f.Decls[0].(*ast.FuncDecl).Body); !slices.Equal(got, []string{"classic"}) {
+		t.Errorf("styles: %v", got)
+	}
+	if got := syntaxFaces(f.Decls[1].(*ast.FuncDecl).Body); !slices.Equal(got["classic"], []string{"night", "day"}) {
+		t.Errorf("faces: %v", got)
+	}
+}

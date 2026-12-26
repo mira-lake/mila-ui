@@ -17,31 +17,45 @@ type searchArguments struct {
 }
 
 func (catalog componentCatalog) search(args searchArguments) []form {
-	query := catalogref.SearchText(strings.TrimSpace(args.Query))
 	group := strings.TrimSpace(args.Group)
-	inGroup := func(f form) bool {
+	inGroup := func(f *form) bool {
 		return group == "" || strings.EqualFold(group, f.Group) || strings.EqualFold(group, f.groupLocal) ||
 			slices.ContainsFunc(f.partitionNames, func(name string) bool { return strings.EqualFold(group, name) })
 	}
 	references := catalogReferences(catalog, args.Query)
 	result := make([]form, 0, args.Limit)
 	for _, f := range references {
-		if len(result) == args.Limit {
-			return result
-		}
-		if inGroup(f) {
+		if inGroup(&f) {
 			result = append(result, f)
+			if len(result) == args.Limit {
+				return result
+			}
 		}
 	}
+	query := catalogref.SearchText(strings.TrimSpace(args.Query))
 	terms := strings.Fields(query)
 	aliasPhrase := strings.Join(terms, " ")
+	// Score each distinct term once, retaining repetitions in the average and phrase.
+	var counts map[string]int
+	if len(terms) > 1 {
+		counts = map[string]int{}
+		unique := terms[:0]
+		for _, term := range terms {
+			if counts[term] == 0 {
+				unique = append(unique, term)
+			}
+			counts[term]++
+		}
+		terms = unique
+	}
 	type match struct {
 		score int
-		form  form
+		form  *form
 	}
 	var matches []match
 	for _, m := range catalog.modules {
-		for _, f := range m.forms {
+		for i := range m.forms {
+			f := &m.forms[i]
 			if !inGroup(f) || slices.ContainsFunc(references, func(ref form) bool { return ref.Code == f.Code }) {
 				continue
 			}
@@ -52,7 +66,7 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 			if len(references) == 0 {
 				columns.guide = catalog.guides.bySlug[f.Guide].searchText
 			}
-			score := columns.relevance(query, aliasPhrase, terms)
+			score := columns.relevance(query, aliasPhrase, terms, counts)
 			if score > 0 {
 				matches = append(matches, match{score, f})
 			}
@@ -60,7 +74,7 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 	}
 	slices.SortStableFunc(matches, func(a, b match) int { return b.score - a.score })
 	for _, hit := range matches[:min(len(matches), args.Limit-len(result))] {
-		result = append(result, hit.form)
+		result = append(result, *hit.form)
 	}
 	return result
 }
@@ -130,7 +144,7 @@ func (c searchFields) capabilityScore(term string) int {
 	// Prefer forms that actually use a public symbol over its package siblings.
 	if symbol := c.symbols[term]; symbol != "" {
 		for _, ex := range c.examples {
-			if strings.Contains(ex.code, symbol) {
+			if slices.Contains(ex.identifiers, symbol) {
 				return 16
 			}
 		}
@@ -142,7 +156,7 @@ func (c searchFields) capabilityScore(term string) int {
 	return 0
 }
 
-func (c searchFields) relevance(query, aliasPhrase string, terms []string) int {
+func (c searchFields) relevance(query, aliasPhrase string, terms []string, counts map[string]int) int {
 	fields, aliases := c.fields, c.aliases
 	// Field order gives exact identity and visible names priority over summaries.
 	for i, field := range fields {
@@ -160,7 +174,7 @@ func (c searchFields) relevance(query, aliasPhrase string, terms []string) int {
 			break
 		}
 	}
-	total := 0
+	total, weight := 0, 0
 	split, supplemental := false, false
 	for _, term := range terms {
 		score := c.termScore(term)
@@ -174,7 +188,9 @@ func (c searchFields) relevance(query, aliasPhrase string, terms []string) int {
 			}
 			split = true
 		}
-		total += score
+		n := max(1, counts[term])
+		total += score * n
+		weight += n
 	}
 	if split {
 		return 1
@@ -182,12 +198,12 @@ func (c searchFields) relevance(query, aliasPhrase string, terms []string) int {
 	// Preserve the order of all original field and alias matches. Within
 	// supplemental results, rank a contiguous guide phrase above fragments.
 	if supplemental {
-		if len(terms) > 1 && strings.Contains(c.guide, aliasPhrase) {
+		if weight > 1 && strings.Contains(c.guide, aliasPhrase) {
 			return 150
 		}
-		return 2 + total/len(terms)
+		return 2 + total/weight
 	}
-	return 200 + phrase + total/len(terms)
+	return 200 + phrase + total/weight
 }
 
 // discoveryAliases reads the same table Gallery uses from the selected checkout.

@@ -125,3 +125,15 @@ func TestComponentAPIPlatformBuilds(t *testing.T) {
 		t.Errorf("ordinary file with inline comment: %+v", d.Build)
 	}
 }
+
+func TestFilenameConstraintBeforeFirstDot(t *testing.T) {
+	for name, want := range map[string]string{"host_linux_test.v2.go": "linux", "host_linux_amd64_test.v2.go": "linux && amd64", "linux_amd64.go": "amd64", "foreign.v2_linux.go": ""} {
+		got := ""
+		if expr := filenameConstraint(name); expr != nil {
+			got = expr.String()
+		}
+		if got != want {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+	}
+}

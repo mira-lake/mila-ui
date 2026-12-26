@@ -153,6 +153,9 @@ func TestFormAssetCoversCurrentCatalog(t *testing.T) {
 					t.Errorf("%s has invalid source reference %q: %v", form.Code, file, err)
 				}
 			}
+			if form.assetStatus != "" {
+				t.Errorf("%s: unexpected asset status %s", form.Code, form.assetStatus)
+			}
 			if _, ok := examples[form.Code]; !ok {
 				t.Errorf("missing %s from Gallery usage asset", form.Code)
 			}
@@ -284,7 +287,7 @@ func draw() {
 	ui.Text("action.Button(label, options)")
 	// action.Button(label, options)
 }`
-	calls, _ := packages.exampleCalls(program)
+	calls, _, _, _ := packages.exampleCalls(program)
 	if !slices.Equal(calls, []controlCall{{"ui/button", "Button", true}}) {
 		t.Fatalf("public calls in program = %+v", calls)
 	}
