@@ -44,7 +44,7 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 				Types: selectDeclarations(api.Types, func(name string) bool {
 					return strings.HasSuffix(name, "Tokens") ||
 						strings.HasPrefix(name, "OLEDFrame") ||
-						hasName(name, "Tone", "Tint", "ShadowSpec", "TokenGroup", "TokenSpec", "ContrastKind", "TextRole", "TextStyle", "ControlSize", "Recipes", "RowSurface", "ValueScaleSpec")
+						hasName(name, "Tone", "Tint", "ShadowSpec", "TokenGroup", "TokenSpec", "ContrastKind", "TextRole", "TextStyle", "ControlSize", "Recipes", "RowSurface", "ValueScaleSpec", "BackdropPalette")
 				}),
 				Functions: selectDeclarations(api.Functions, func(name string) bool {
 					return strings.Contains(name, "Tokens") ||

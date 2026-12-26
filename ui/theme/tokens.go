@@ -437,6 +437,8 @@ type Tokens struct {
 	ReduceMotion       bool
 	traitsMode         AppearanceMode
 	traitsHighContrast bool
+	lightPreset        PresetID
+	darkPreset         PresetID
 	hasAccentSeed      bool
 	accentSeed         s.Color
 	// Surface holds the neutral ground, container, hover, press, and overlay fills.
@@ -480,9 +482,13 @@ type Tokens struct {
 // precompiled Recipes bundles.
 func (t Tokens) EqualValues(other Tokens) bool {
 	sameNative := (t.Native == nil && other.Native == nil) || (t.Native != nil && other.Native != nil && *t.Native == *other.Native)
+	samePaired := t.PairedPreset(AppearanceLight) == other.PairedPreset(AppearanceLight) &&
+		t.PairedPreset(AppearanceDark) == other.PairedPreset(AppearanceDark)
 	t.Native, other.Native = nil, nil
 	t.Recipes, other.Recipes = Recipes{}, Recipes{}
-	return sameNative && t == other
+	t.lightPreset, t.darkPreset = "", ""
+	other.lightPreset, other.darkPreset = "", ""
+	return sameNative && samePaired && t == other
 }
 
 func cloneNative(tok Tokens) Tokens {

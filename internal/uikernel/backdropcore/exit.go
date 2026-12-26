@@ -195,7 +195,7 @@ func NewExitFrame(style ExitStyle, progress, width, height, originX, originY flo
 // Sample computes the SeamAlpha and RimGlow multipliers for local point (px, py)
 // using the precomputed per-frame state in f.
 func (f ExitFrame) Sample(px, py float32) ExitSample {
-	if !f.valid {
+	if !f.valid || !finite32(px) || !finite32(py) {
 		return ExitSample{}
 	}
 	if f.progress <= 0 {
@@ -210,7 +210,13 @@ func (f ExitFrame) Sample(px, py float32) ExitSample {
 	case ExitSweep:
 		ny := py * f.invHeight
 		if !kernelbase.IsFinite32(ny) {
-			ny = 0
+			if math.IsInf(float64(ny), 1) {
+				ny = 1.15
+			} else if math.IsInf(float64(ny), -1) {
+				ny = 0
+			} else {
+				return ExitSample{}
+			}
 		}
 		if ny < 0 {
 			ny = 0
@@ -233,7 +239,7 @@ func (f ExitFrame) Sample(px, py float32) ExitSample {
 		dy := py - f.oy
 		d := float32(math.Hypot(float64(dx), float64(dy))) * f.invMaxDist
 		if !kernelbase.IsFinite32(d) {
-			d = 0
+			return ExitSample{}
 		}
 		u := (f.rippleLead - d) / exitRippleBand
 		localAlpha := 1 - smoothstep(u)
