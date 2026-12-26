@@ -11,16 +11,21 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/divider"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func (v *navView) mount(id string) {
 	initial := v.model.Peek().items[id]
+	last := initial
 	item := func() navItem {
 		it, ok := v.model.Get().items[id]
 		if !ok {
-			return navItem{siblings: []SidebarNode{{ID: id}}, disabled: true, guide: -1}
+			exiting := last
+			exiting.guide = -1
+			return exiting
 		}
+		last = it
 		return it
 	}
 	margins := s.Dynamic(func() s.Attr { it := item(); return s.Margin(it.top, 0, it.bottom, 0) })
@@ -51,7 +56,13 @@ func (v *navView) mount(id string) {
 	}
 	// Animate the sibling that moves in the list. The disclosure row stays
 	// at the same position inside its tree even when the group moves.
-	layout := s.Of(margins, rowMotion(func() bool { return v.o.AnimateChanges && !v.reduced.Get() }))
+	var motionAttr s.Attr
+	if v.o.Accordion {
+		motionAttr = accordionRowMotion(func() bool { return !v.reduced.Get() })
+	} else {
+		motionAttr = rowMotion(func() bool { return v.o.AnimateChanges && !v.reduced.Get() })
+	}
+	layout := s.Of(margins, motionAttr)
 	if initial.node().Children != nil && !initial.node().Fixed {
 		// Let the native disclosure own the expandable accessibility action.
 		// Its descendants remain siblings in the keyed projection, so changing
@@ -172,9 +183,31 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 		} else {
 			row.Label(func() string { return sidebarRowAccessibleLabel(c, item().node()) })
 		}
+		ui.Show(func() bool {
+			it := item()
+			n := it.node()
+			return !v.o.TreeGuides && !it.section && n.Children != nil && !it.open && it.active && !it.selected
+		}, func() {
+			ui.Box().Style(
+				s.Size(6, 6),
+				s.Radius(theme.RadiusPill),
+				s.NoShrink(true),
+				s.Background(func() s.Color {
+					it, tok := item(), v.tokens.Get()
+					if it.disabled || v.disReader.Get() {
+						return tok.Disabled.Icon
+					}
+					return tok.Selection.Mark
+				}),
+			).AccessHidden(true)
+		})
 		ui.Show(func() bool { n := item().node(); return n.Children != nil && !n.Fixed && !v.o.HideDisclosure }, func() {
+			chevronAnim := motion.DisclosureTurn()
+			if v.o.Accordion {
+				chevronAnim = motion.DisclosureReveal()
+			}
 			icon := func() {
-				chevron(func() bool { return item().open }, v.reduced, v.rtl, theme.IconSmall, func() s.Color {
+				chevronWith(func() bool { return item().open }, v.reduced, v.rtl, theme.IconSmall, chevronAnim, func() s.Color {
 					it, t := item(), v.tokens.Get()
 					if it.disabled || v.disReader.Get() {
 						return t.Disabled.Icon

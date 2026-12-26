@@ -21,7 +21,23 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 			s.PreviewCommit = "test-revision"
 			s.RestoreBrowserLocation("#components/" + entry.Code)
 			tt := newGalleryTester(t, s.View, float32(width), 844)
-			if index == 3 {
+			if index == 0 {
+				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Components"))
+				if !tt.HasText("/components") {
+					t.Fatalf("Breadcrumb-01 missing local location feedback after clicking Components: %v", tt.Texts())
+				}
+				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Home"))
+				if len(tt.OpenedURLs()) != 0 {
+					t.Fatalf("Breadcrumb-01 opened external URLs instead of local demo router: %v", tt.OpenedURLs())
+				}
+				if !tt.HasText("（/）") && !tt.HasText("(/)") {
+					t.Fatalf("Breadcrumb-01 missing home path feedback after clicking Home: %v", tt.Texts())
+				}
+				mustClick(t, tt, breadcrumbCopy("zh-Hans", "ResetPath"))
+				if !tt.HasText("/components/breadcrumb") {
+					t.Fatalf("Breadcrumb-01 reset did not return to /components/breadcrumb: %v", tt.Texts())
+				}
+			} else if index == 3 {
 				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Components"))
 				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Source"))
 			} else if index == 4 {
@@ -30,7 +46,7 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 			} else {
 				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Home"))
 			}
-			if len(tt.OpenedURLs()) != 1 {
+			if index != 0 && len(tt.OpenedURLs()) != 1 {
 				t.Fatal("gallery replaced real navigation")
 			}
 			if index >= 3 {
@@ -57,6 +73,9 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 				t.Fatal("settings crossed instance owners")
 			}
 			mustClick(t, tt, breadcrumbCopy("zh-Hans", "Home"))
+			if index == 0 && !tt.HasText("/components/breadcrumb") {
+				t.Fatalf("disabled Breadcrumb-01 navigated away from /components/breadcrumb: %v", tt.Texts())
+			}
 			if len(tt.OpenedURLs()) != opened {
 				t.Fatal("disabled gallery navigated")
 			}

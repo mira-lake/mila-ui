@@ -11,6 +11,7 @@ import (
 
 var guideAnimation = ui.Animation{Duration: theme.DurationSlow, Ease: ui.CubicBezier(.23, 1, .32, 1)}
 var rowTransition = ui.Transition{Animation: ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut}, Position: true, Colors: true, Opacity: true, ExitDuration: theme.DurationFast}
+var accordionRowTransition = ui.Transition{Animation: motion.DisclosureReveal(), Colors: true, Opacity: true}
 
 func rowMotion(enabled func() bool) s.Attr {
 	return s.Dynamic(func() s.Attr {
@@ -21,8 +22,21 @@ func rowMotion(enabled func() bool) s.Attr {
 	})
 }
 
+func accordionRowMotion(enabled func() bool) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		if !enabled() {
+			return s.Attr{}
+		}
+		return s.Of(ui.Animate(&accordionRowTransition), s.Enter(s.Collapse(true), s.Opacity(0)), s.Exit(s.Collapse(true), s.Opacity(0)))
+	})
+}
+
 func chevron(open func() bool, reduced, rtl ui.Reader[bool], size float32, ink func() s.Color) {
-	angle := ui.NewAnimated(0, motion.DisclosureTurn())
+	chevronWith(open, reduced, rtl, size, motion.DisclosureTurn(), ink)
+}
+
+func chevronWith(open func() bool, reduced, rtl ui.Reader[bool], size float32, anim ui.Animation, ink func() s.Color) {
+	angle := ui.NewAnimated(0, anim)
 	first := true
 	readers.WatchInt(func() int {
 		bits := 0
@@ -71,10 +85,11 @@ func (v *navView) animateGuides(row *navRow, item func() navItem) {
 	first := true
 	readers.WatchAny(func() any {
 		i := item()
-		if i.guide < 0 {
+		guides := v.model.Get().guides
+		if i.guide < 0 || i.guide >= len(guides) {
 			return guideAnimState{instant: true}
 		}
-		g := v.model.Get().guides[i.guide]
+		g := guides[i.guide]
 		t := guideAnimState{trunk: g.target, instant: v.reduced.Get()}
 		if g.current {
 			t.elbow = 1

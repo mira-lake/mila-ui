@@ -1,12 +1,16 @@
 package sidebar_test
 
 import (
+	"math"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
@@ -96,4 +100,108 @@ func TestSidebarTabRevealsActionAfterPointerLeavesFocusedRow(t *testing.T) {
 	if !actionFocused {
 		t.Fatal("Tab could not reveal the action after pointer exit")
 	}
+}
+
+func TestSidebarAccordionHeightAndChevronSyncWithReducedMotion(t *testing.T) {
+	makeNodes := func() []sidebar.SidebarNode {
+		return []sidebar.SidebarNode{
+			{
+				ID:       "release",
+				Label:    "Release",
+				Expanded: true,
+				Children: []sidebar.SidebarNode{
+					{ID: "prod", Label: "Production"},
+					{ID: "stage", Label: "Staging"},
+					{ID: "canary", Label: "Canary"},
+				},
+			},
+			{
+				ID:       "integration",
+				Label:    "Integration",
+				Expanded: false,
+				Children: []sidebar.SidebarNode{
+					{ID: "webhooks", Label: "Webhooks"},
+				},
+			},
+			{
+				ID:       "alerts",
+				Label:    "Alerts",
+				Expanded: false,
+				Children: []sidebar.SidebarNode{
+					{ID: "rules", Label: "Rules"},
+				},
+			},
+		}
+	}
+
+	t.Run("animated-motion-sync", func(t *testing.T) {
+		nodes := makeNodes()
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			sidebar.Sidebar(nil, nodes, sidebar.Options{
+				Label:      prop.Str("Navigation"),
+				SelectedID: prop.Str("prod"),
+				Accordion:  true,
+			}).Style(style.Width(280), style.Height(360))
+		}, testkit.WithoutTheme(), testkit.WithSize(320, 400), testkit.WithReduceMotion(false)).Tester
+
+		integStart, ok := tt.AccessByRole(ui.RoleTreeItem, "Integration")
+		if !ok {
+			t.Fatal("missing Integration row")
+		}
+		if err := tt.Click("Integration"); err != nil {
+			t.Fatalf("click Integration: %v", err)
+		}
+
+		// Halfway through DisclosureReveal (200ms), height collapse must still be in
+		// progress so Integration has moved smoothly partway up rather than snapping.
+		half := motion.DisclosureReveal().Duration / 2
+		tt.Advance(half)
+		integMid, ok := tt.AccessByRole(ui.RoleTreeItem, "Integration")
+		if !ok {
+			t.Fatal("missing mid-flight Integration row")
+		}
+		midAnimating := tt.Animating()
+
+		// After settling past DisclosureReveal, Integration reaches its final Y and stops animating.
+		tt.Advance(motion.DisclosureReveal().Duration + 100*time.Millisecond)
+		integEnd, ok := tt.AccessByRole(ui.RoleTreeItem, "Integration")
+		if !ok {
+			t.Fatal("missing settled Integration row")
+		}
+		if integEnd.Bounds.Y >= integStart.Bounds.Y-40 {
+			t.Fatalf("Integration did not shift up after Release collapsed: start=%g end=%g", integStart.Bounds.Y, integEnd.Bounds.Y)
+		}
+		if !midAnimating || math.Abs(float64(integMid.Bounds.Y-integEnd.Bounds.Y)) < 4 || math.Abs(float64(integMid.Bounds.Y-integStart.Bounds.Y)) < 4 {
+			t.Fatalf("accordion height did not animate in step with DisclosureReveal: startY=%g midY=%g endY=%g midAnimating=%v",
+				integStart.Bounds.Y, integMid.Bounds.Y, integEnd.Bounds.Y, midAnimating)
+		}
+		if tt.Animating() {
+			t.Fatal("accordion kept animating after DisclosureReveal completed")
+		}
+	})
+
+	t.Run("reduced-motion-snaps", func(t *testing.T) {
+		nodes := makeNodes()
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			sidebar.Sidebar(nil, nodes, sidebar.Options{
+				Label:      prop.Str("Navigation"),
+				SelectedID: prop.Str("prod"),
+				Accordion:  true,
+			}).Style(style.Width(280), style.Height(360))
+		}, testkit.WithoutTheme(), testkit.WithSize(320, 400), testkit.WithReduceMotion(true)).Tester
+
+		integStart, _ := tt.AccessByRole(ui.RoleTreeItem, "Integration")
+		if err := tt.Click("Integration"); err != nil {
+			t.Fatalf("click Integration: %v", err)
+		}
+		integNow, _ := tt.AccessByRole(ui.RoleTreeItem, "Integration")
+		if integNow.Bounds.Y >= integStart.Bounds.Y-40 {
+			t.Fatalf("reduced-motion accordion did not snap immediately: startY=%g nowY=%g", integStart.Bounds.Y, integNow.Bounds.Y)
+		}
+		if tt.Animating() {
+			t.Fatal("reduced-motion accordion started an animation")
+		}
+	})
 }

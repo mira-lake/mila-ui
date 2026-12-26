@@ -21,9 +21,10 @@ var revealScrollAnimation = ui.Animation{
 // it, even if the destination was previously in a collapsed branch.
 func (v *navView) bindReveal(scroller ui.Element, scroll *ui.ScrollState) {
 	type request struct {
-		id      string
-		cmdSeq  uint64
-		visible bool
+		id        string
+		cmdSeq    uint64
+		expandSeq uint64
+		visible   bool
 	}
 	var seq uint64
 	var gliding bool
@@ -46,12 +47,22 @@ func (v *navView) bindReveal(scroller ui.Element, scroll *ui.ScrollState) {
 	first := true
 	lastSelectedID := ""
 	lastVisible := false
+	var lastExpandSeq uint64
 	var pending func()
 	var pendingID string
+	var waitFullHeight bool
 	scroller.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 		if pending != nil {
+			if waitFullHeight {
+				if row := v.rows[pendingID]; row != nil && row.el.Valid() {
+					if row.el.Bounds().H+0.5 < row.el.LayoutBounds().H {
+						return
+					}
+				}
+			}
 			apply := pending
 			pending = nil
+			waitFullHeight = false
 			// A row strictly inside the safe area needs no follow-up. Scroll
 			// limits and deferred rows only become reliable after this paint.
 			if row := v.rows[pendingID]; !gliding && row != nil && row.el.Valid() && scroller.Valid() {
@@ -68,8 +79,9 @@ func (v *navView) bindReveal(scroller ui.Element, scroll *ui.ScrollState) {
 	readers.WatchChange(func() any {
 		p := v.model.Get()
 		cmdSeq := cmdSig.Get()
+		expandSeq := v.expandSeq.Get()
 		it, ok := p.items[p.selectedID]
-		return request{id: p.selectedID, cmdSeq: cmdSeq, visible: ok && it.selected}
+		return request{id: p.selectedID, cmdSeq: cmdSeq, expandSeq: expandSeq, visible: ok && it.selected}
 	}, func() {
 		p := v.model.Peek()
 		selID := p.selectedID
@@ -80,51 +92,133 @@ func (v *navView) bindReveal(scroller ui.Element, scroll *ui.ScrollState) {
 			v.state.consumedSeq = v.state.revealSeq
 		}
 		autoChanged := v.o.RevealSelected && (first || selID != lastSelectedID || (visible && !lastVisible))
+		expandSeq := v.expandSeq.Peek()
+		expandChanged := !first && expandSeq != lastExpandSeq
 		instant := first
 		first = false
 		lastSelectedID = selID
 		lastVisible = visible
+		lastExpandSeq = expandSeq
+
+		if visible && (explicit || autoChanged) {
+			seq++
+			pending = nil
+			pendingID = selID
+			waitFullHeight = false
+			ticket := seq
+			y := scroll.Y()
+			pending = func() {
+				if ticket != seq || !scroller.Valid() {
+					return
+				}
+				r := v.rows[selID]
+				if r == nil || !r.el.Valid() {
+					return
+				}
+				if !gliding && !instant && y != scroll.Y() && scroll.Y() < scroll.MaxY() {
+					return
+				}
+				next, move := revealTargetY(scroller.LayoutBounds(), r.el.LayoutBounds(), scroll.Y(), scroll.MaxY())
+				if !move {
+					stop()
+					return
+				}
+				target = next
+				gliding = !instant && !v.reduced.Peek()
+				if gliding {
+					scroll.ScrollTo(scroll.X(), next, revealScrollAnimation)
+				} else {
+					scroll.ScrollTo(scroll.X(), next)
+				}
+			}
+			scroller.Repaint()
+			return
+		}
+
+		if expandChanged {
+			parentID := v.expandParentID
+			childID := firstVisibleChildID(p, parentID)
+			if childID == "" {
+				return
+			}
+			seq++
+			pending = nil
+			pendingID = childID
+			waitFullHeight = v.o.Accordion && !v.reduced.Peek()
+			ticket := seq
+			y := scroll.Y()
+			pending = func() {
+				if ticket != seq || !scroller.Valid() {
+					return
+				}
+				cur := v.model.Peek()
+				par, parOK := cur.items[parentID]
+				if !parOK || !par.open {
+					return
+				}
+				r := v.rows[childID]
+				if r == nil || !r.el.Valid() {
+					return
+				}
+				if !gliding && y != scroll.Y() && scroll.Y() < scroll.MaxY() {
+					return
+				}
+				vp := scroller.LayoutBounds()
+				next, move := revealTargetY(vp, r.el.LayoutBounds(), scroll.Y(), scroll.MaxY())
+				if move && next > scroll.Y() {
+					if pr := v.rows[parentID]; pr != nil && pr.el.Valid() {
+						pb := pr.el.LayoutBounds()
+						maxForParent := scroll.Y() + (pb.Y - (vp.Y + revealEdgeGuard))
+						if next > maxForParent {
+							next = max(scroll.Y(), maxForParent)
+							move = next-scroll.Y() >= 0.5
+						}
+					}
+				}
+				if !move {
+					stop()
+					return
+				}
+				target = next
+				gliding = !v.reduced.Peek()
+				if gliding {
+					scroll.ScrollTo(scroll.X(), next, revealScrollAnimation)
+				} else {
+					scroll.ScrollTo(scroll.X(), next)
+				}
+			}
+			scroller.Repaint()
+			return
+		}
+
 		if !visible {
 			seq++
 			pending = nil
 			pendingID = ""
+			waitFullHeight = false
 			stop()
-			return
 		}
-		if !explicit && !autoChanged {
-			return
-		}
-		seq++
-		pending = nil
-		pendingID = selID
-		ticket := seq
-		y := scroll.Y()
-		pending = func() {
-			if ticket != seq || !scroller.Valid() {
-				return
-			}
-			r := v.rows[selID]
-			if r == nil || !r.el.Valid() {
-				return
-			}
-			if !gliding && !instant && y != scroll.Y() && scroll.Y() < scroll.MaxY() {
-				return
-			}
-			next, move := revealTargetY(scroller.LayoutBounds(), r.el.LayoutBounds(), scroll.Y(), scroll.MaxY())
-			if !move {
-				stop()
-				return
-			}
-			target = next
-			gliding = !instant && !v.reduced.Peek()
-			if gliding {
-				scroll.ScrollTo(scroll.X(), next, revealScrollAnimation)
-			} else {
-				scroll.ScrollTo(scroll.X(), next)
-			}
-		}
-		scroller.Repaint()
 	})
+}
+
+func firstVisibleChildID(p *navProjection, parentID string) string {
+	if p == nil || parentID == "" {
+		return ""
+	}
+	par, ok := p.items[parentID]
+	if !ok || !par.open {
+		return ""
+	}
+	children := par.node().Children
+	for i := range children {
+		if children[i].Heading {
+			continue
+		}
+		if _, visible := p.items[children[i].ID]; visible {
+			return children[i].ID
+		}
+	}
+	return ""
 }
 
 // revealTargetY computes a vertical scroll offset that brings row comfortably

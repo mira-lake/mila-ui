@@ -553,3 +553,102 @@ func TestVisibleSelectionNeedsNoFollowUpFrame(t *testing.T) {
 		t.Fatalf("visible selection scheduled work: requested=%v timers=%d scroll=%v", tt.FrameRequested(), tt.Timers(), scroll.Y())
 	}
 }
+
+func TestSidebarUserExpandScrollsFirstChildIntoViewWithoutMountJump(t *testing.T) {
+	open := []bool{true, false}
+	nodes := []sidebar.SidebarNode{
+		{
+			ID:    "top",
+			Label: "Top group",
+			Open:  &open[0],
+			Children: []sidebar.SidebarNode{
+				{ID: "t0", Label: "Top 0"},
+				{ID: "t1", Label: "Top 1"},
+				{ID: "t2", Label: "Top 2"},
+				{ID: "t3", Label: "Top 3"},
+			},
+		},
+		{
+			ID:    "resources",
+			Label: "Resources",
+			Open:  &open[1],
+			Children: []sidebar.SidebarNode{
+				{ID: "files", Label: "Files"},
+				{ID: "archive", Label: "Archive"},
+				{ID: "logs", Label: "Logs"},
+			},
+		},
+	}
+	navScroll := ui.NewScrollState()
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
+			data.track()
+			return nodes
+		}, sidebar.Options{
+			Label:      prop.Str("Navigation"),
+			SelectedID: prop.Str("t0"),
+			Scroll:     navScroll,
+		}).Style(s.Width(260), s.Height(240))
+	}, testkit.WithoutTheme(), testkit.WithSize(300, 280), testkit.WithReduceMotion(true)).Tester
+	tt.Frame()
+	tt.Frame()
+
+	// 1. Initial mount with expanded top branch must never jump scroll.
+	if navScroll.Y() != 0 {
+		t.Fatalf("initial mount jumped scroll to %g", navScroll.Y())
+	}
+
+	// 2. Host state restore opening Resources must not auto-scroll.
+	open[1] = true
+	data.publish()
+	tt.Frame()
+	tt.Frame()
+	if navScroll.Y() != 0 {
+		t.Fatalf("host-restored expand unexpectedly jumped scroll to %g", navScroll.Y())
+	}
+	open[1] = false
+	data.publish()
+	tt.Frame()
+	tt.Frame()
+
+	// 3. User click on Resources expands and scrolls its first child into view
+	// while keeping the parent header visible inside the viewport.
+	if err := tt.Click("Resources"); err != nil {
+		t.Fatalf("click Resources: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if navScroll.Y() <= 0 {
+		t.Fatalf("user click expand did not scroll first child into view: scrollY=%g", navScroll.Y())
+	}
+	parentRow, okP := tt.AccessByRole(ui.RoleTreeItem, "Resources")
+	firstChild, okC := tt.AccessByRole(ui.RoleTreeItem, "Files")
+	if !okP || !okC {
+		t.Fatal("missing expanded parent or first child")
+	}
+	if firstChild.Bounds.Y < 0 || firstChild.Bounds.Y+firstChild.Bounds.H > 240 {
+		t.Fatalf("first child not inside viewport [0, 240]: %+v", firstChild.Bounds)
+	}
+	if parentRow.Bounds.Y < 0 {
+		t.Fatalf("expanding scrolled parent header above viewport: %+v", parentRow.Bounds)
+	}
+
+	// 4. User keyboard Right expand also scrolls the first child into view.
+	if err := tt.Click("Resources"); err != nil {
+		t.Fatalf("collapse Resources: %v", err)
+	}
+	navScroll.ScrollTo(0, 0)
+	tt.Frame()
+	if err := tt.Focus("Resources"); err != nil {
+		t.Fatalf("focus Resources: %v", err)
+	}
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	tt.Frame()
+	firstChild, okC = tt.AccessByRole(ui.RoleTreeItem, "Files")
+	if !okC || navScroll.Y() <= 0 || firstChild.Bounds.Y+firstChild.Bounds.H > 240 {
+		t.Fatalf("keyboard expand did not scroll first child into view: scrollY=%g child=%+v", navScroll.Y(), firstChild.Bounds)
+	}
+}
