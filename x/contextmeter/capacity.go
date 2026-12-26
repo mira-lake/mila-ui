@@ -1,6 +1,7 @@
 package contextmeter
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/metertrack"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -402,12 +404,13 @@ func mountContextCapacityPopover(pv *capacityPopoverView) {
 		}
 	})
 
+	inputs := readers.MemoFunc(pv.readSnap, samePlanInputs)
 	planMemo := readers.MemoFunc(func() *capacityPlanSnap {
 		tok := pv.tokens.Get()
 		loc := i18n.ResolveLocaleIn(pv.c)
-		v := pv.readSnap()
+		v := inputs.Get()
 		rk := pv.ratioMemo.Get()
-		coreSnap, _ := toCoreSnapshot(*v, nil)
+		coreSnap := toCoreSnapshot(*v)
 		resLabel := prop.TextOr(pv.o.ReserveLabel, i18n.TextFor(loc, "usageBuffer", nil))
 		plan := metercore.PlanContextCapacity(nil, coreSnap, toCoreAmountPtr(v.Buffer), rk.ratio, rk.known, metercore.CapacityLabels{
 			Used:      i18n.TextFor(loc, "capacityUsed", nil),
@@ -415,7 +418,7 @@ func mountContextCapacityPopover(pv *capacityPopoverView) {
 			Reserve:   resLabel,
 		})
 		tone := contextPercentTone(*tok, rk.ratio, rk.known).Mark
-		cols := resolveContextItemColors(nil, *tok, v.Categories, plan.Items, tone, true)
+		cols := resolveContextItemColors(*tok, v.Categories, plan.Items, tone, true)
 		ratioText := capacityAmounts(coreSnap.Used, coreSnap.Window)
 		return &capacityPlanSnap{
 			snap:      coreSnap,
@@ -427,13 +430,13 @@ func mountContextCapacityPopover(pv *capacityPopoverView) {
 
 	activeIdxMemo := pv.ic.Follow(&popAlive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, pv.avail.Disabled)
 
-	pv.mountHeroHeader(&popAlive, planMemo, activeIdxMemo)
+	pv.mountHeroHeader(planMemo, activeIdxMemo)
 	pv.mountTrackSection(&popAlive, planMemo, activeIdxMemo, 1100*time.Millisecond)
-	pv.mountDetailRows(planMemo, activeIdxMemo)
+	pv.mountDetailRows(inputs, planMemo, activeIdxMemo)
 	pv.mountFooterActions(&popAlive, planMemo)
 }
 
-func (pv *capacityPopoverView) mountHeroHeader(popAlive *bool, planMemo ui.Reader[*capacityPlanSnap], activeIdxMemo ui.Reader[int]) {
+func (pv *capacityPopoverView) mountHeroHeader(planMemo ui.Reader[*capacityPlanSnap], activeIdxMemo ui.Reader[int]) {
 	ui.Row().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
@@ -619,10 +622,25 @@ func (pv *capacityPopoverView) mountTrackSection(
 					}
 				}, metertrack.SameData)
 				targetIdxMemo := readers.MemoFunc(func() *compactionTargetIndex {
-					snapshot := buildCompactionTargetIndex(planMemo.Get().plan.Items, pv.readComp().Targets)
+					targets := pv.readComp().Targets
+					snapshot := buildCompactionTargetIndex(planMemo.Get().plan.Items, targets)
+					snapshot.hasTargets = len(targets) > 0
 					return &snapshot
 				}, sameCompactionTargetIndex)
 				runningMemo := ui.NewMemo(func() bool { return pv.readComp().Phase == ContextCompactionRunning })
+				// The decoration changes independently of the pulse clock, including
+				// successive target changes delivered at the same frame time.
+				var epoch time.Time
+				decoration := readers.VersionMemo(func() bool {
+					targetIdxMemo.Get()
+					pv.compCtrl.phaseAtRead()
+					now := pv.c.Now()
+					if !now.After(epoch) {
+						now = epoch.Add(time.Nanosecond)
+					}
+					epoch = now
+					return true
+				})
 				track := metertrack.Mount(pv.c, popAlive, trackData, pv.ic, activeIdxMemo, pv.tokens, pv.avail, metertrack.Config{
 					Height:             contextCapacityTrackHeight,
 					Gap:                1.5,
@@ -630,15 +648,14 @@ func (pv *capacityPopoverView) mountTrackSection(
 					TransitionDuration: trackDur,
 					Unavailable:        pv.popoverUnavailable,
 					DecorateActive:     runningMemo,
-					DecorateEpoch:      func() time.Time { return pv.compCtrl.phaseAtRead() },
+					DecorateEpoch:      func() time.Time { decoration.Get(); return epoch },
 					Decorate: func(p *ui.Painter, fp *mount.FramePacer, box ui.Rect, item metercore.TrackItem, color s.Color, still bool) {
 						if !runningMemo.Peek() || item.Key.Kind == metercore.ItemFree || item.Key.Kind == metercore.ItemReserve {
 							fp.Cancel()
 							return
 						}
-						comp := pv.st.publishedPeek().snap.Compaction
-						if len(comp.Targets) > 0 {
-							amount := targetIdxMemo.Peek().amountFor(item)
+						if ix := targetIdxMemo.Peek(); ix.hasTargets {
+							amount := ix.amountFor(item)
 							if amount == 0 {
 								fp.Cancel()
 								return
@@ -659,163 +676,156 @@ func (pv *capacityPopoverView) mountTrackSection(
 	})
 }
 
-func (pv *capacityPopoverView) mountDetailRows(planMemo ui.Reader[*capacityPlanSnap], activeIdxMemo ui.Reader[int]) {
+func (pv *capacityPopoverView) mountDetailRows(inputs ui.Reader[*ContextSnapshot], planMemo ui.Reader[*capacityPlanSnap], activeIdxMemo ui.Reader[int]) {
 	ui.Show(func() bool {
 		return pv.st.Expanded() && planMemo.Get().plan.HasDetails
 	}, func() {
 		divider.Divider(divider.Options{Decorative: true})
-		// Re-key category read rows on refGen changes so input from an old snapshot
-		// can never reach a newer target, while preserving focus and held press
-		// across same-ref category renames and reorders.
-		mount.KeyedUint64(func() uint64 { return pv.st.refGen() }, func(mountedRefGen uint64) {
-			ref := pv.st.publishedPeek().snap.Ref
-			hasRead := pv.o.Read != nil
-			rows := readers.MemoFunc(func() *capacityDetailRows {
-				plan := planMemo.Get().plan
-				v := pv.readSnap()
-				tok := pv.tokens.Get()
-				n := len(plan.CatRows) + 2
-				out := capacityDetailRows{keys: make([]string, 0, n), byKey: make(map[string]capacityDetailRow, n)}
-				for _, r := range plan.CatRows {
-					if r.SourceIndex < 0 || r.SourceIndex >= len(v.Categories) {
-						continue
-					}
-					cat := v.Categories[r.SourceIndex]
-					clickable := r.Addressable && cat.Readable && hasRead
-					k := metertrack.ItemKeyString(r.Key)
-					if clickable {
-						k = "read-" + k
-					}
-					out.keys = append(out.keys, k)
-					out.byKey[k] = capacityDetailRow{
-						key: r.Key, index: r.TrackIndex, label: cat.Name, amount: r.Amount, share: r.Share, quality: cat.Value.Quality,
-						color: contextCapacityCategoryColor(*tok, r.SourceIndex, cat), clickable: clickable,
-					}
+		hasRead := pv.o.Read != nil
+		rows := readers.MemoFunc(func() *capacityDetailRows {
+			plan := planMemo.Get().plan
+			v := inputs.Get()
+			tok := pv.tokens.Get()
+			n := len(plan.CatRows) + 2
+			out := capacityDetailRows{keys: make([]string, 0, n), byKey: make(map[string]capacityDetailRow, n)}
+			for _, r := range plan.CatRows {
+				if r.SourceIndex < 0 || r.SourceIndex >= len(v.Categories) {
+					continue
 				}
-				separate := len(out.keys) > 0
-				for _, b := range [...]metercore.CapacityBudgetRow{plan.BufRow, plan.RemRow} {
-					if !b.Present {
-						continue
-					}
-					k := metertrack.ItemKeyString(b.Key)
-					color := metertrack.EmptyColor(*tok, false)
-					if b.IsReserve {
-						color = tok.Text.Tertiary
-					}
-					out.keys = append(out.keys, k)
-					out.byKey[k] = capacityDetailRow{key: b.Key, index: b.TrackIndex, label: b.Label, amount: b.Amount, share: b.Share, color: color, divider: separate}
-					separate = false
+				cat := v.Categories[r.SourceIndex]
+				clickable := r.Addressable && cat.Readable && hasRead
+				k := metertrack.ItemKeyString(r.Key)
+				if clickable {
+					// Only read actions need a new input owner on a version change.
+					k = "read-" + strconv.FormatUint(pv.st.refGen(), 10) + "-" + k
 				}
-				return &out
-			}, sameCapacityDetailRows)
+				out.keys = append(out.keys, k)
+				out.byKey[k] = capacityDetailRow{
+					key: r.Key, index: r.TrackIndex, label: cat.Name, amount: r.Amount, share: r.Share, quality: cat.Value.Quality,
+					color: contextCapacityCategoryColor(*tok, r.SourceIndex, cat), clickable: clickable,
+				}
+			}
+			separate := len(out.keys) > 0
+			for _, b := range [...]metercore.CapacityBudgetRow{plan.BufRow, plan.RemRow} {
+				if !b.Present {
+					continue
+				}
+				k := metertrack.ItemKeyString(b.Key)
+				color := metertrack.EmptyColor(*tok, false)
+				if b.IsReserve {
+					color = tok.Text.Tertiary
+				}
+				out.keys = append(out.keys, k)
+				out.byKey[k] = capacityDetailRow{key: b.Key, index: b.TrackIndex, label: b.Label, amount: b.Amount, share: b.Share, color: color, divider: separate}
+				separate = false
+			}
+			return &out
+		}, sameCapacityDetailRows)
 
-			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
-				metertrack.ForRows(func() []string { return rows.Get().keys }, func(k string) {
-					entry := readers.MemoFunc(func() *capacityDetailRow {
-						r := rows.Get().byKey[k]
-						return &r
-					}, func(a, b *capacityDetailRow) bool { return *a == *b })
-					initial := entry.Peek()
-					key := initial.key
-					category := key.Kind == metercore.ItemCategory
-					if !category {
-						ui.Show(func() bool { return entry.Get().divider }, func() {
-							divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Margin(3, 0))
-						})
-					}
-					rowAlive := true
-					ui.OnCleanup(func() {
-						rowAlive = false
-						pv.ic.SetHovered(key, false)
-						if initial.clickable {
-							pv.ic.SetFocused(key, false)
-						}
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
+			metertrack.ForRows(func() []string { return rows.Get().keys }, func(k string) {
+				entry := readers.MemoFunc(func() *capacityDetailRow {
+					r := rows.Get().byKey[k]
+					return &r
+				}, func(a, b *capacityDetailRow) bool { return *a == *b })
+				initial := entry.Peek()
+				key := initial.key
+				category := key.Kind == metercore.ItemCategory
+				if !category {
+					ui.Show(func() bool { return entry.Get().divider }, func() {
+						divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Margin(3, 0))
 					})
-					var row ui.Element
-					var hover, focus *ui.Signal[bool]
+				}
+				rowAlive := true
+				ui.OnCleanup(func() {
+					rowAlive = false
+					pv.ic.SetHovered(key, false)
 					if initial.clickable {
-						hover, focus = ui.NewSignal(false).OwnedWrite(), ui.NewSignal(false).OwnedWrite()
-						target := ContextRead{Ref: ref, Category: key.ID}
-						row = mountContextCategoryReadButton(
-							&rowAlive, pv.st, mountedRefGen, target, func() string {
-								e := entry.Get()
-								return metercore.CategoryReadLabel(e.label, e.amount, e.quality, e.share)
-							}, pv.o.Read, pv.tokens, pv.popoverUnavailable,
-							func(in bool) {
-								if rowAlive {
-									focus.Set(in)
-									if entry.Peek().index >= 0 {
-										pv.ic.SetFocused(key, in)
-									}
-								}
-								if pv.onReadFocus != nil {
-									pv.onReadFocus(in)
-								}
-							}, pv.restoreTriggerFocus,
-						)
-					} else {
-						row = ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(24), paintutil.ControlRadius(pv.tokens))
-						if key.Kind == metercore.ItemFree {
-							pv.compCtrl.attachReceiptSemantics(pv.c, row)
-						}
+						pv.ic.SetFocused(key, false)
 					}
-					row.OnHover(func(in bool) {
-						if !rowAlive {
-							return
-						}
-						if hover != nil {
-							hover.Set(in)
-						}
-						if entry.Peek().index >= 0 {
-							pv.ic.SetHovered(key, in)
-						}
-					})
-					fade := metertrack.WatchRowFade(&rowAlive, pv.avail.DisabledNow, func() metertrack.RowHighlight {
-						if idx := entry.Get().index; idx >= 0 {
-							return metertrack.TrackHighlight(idx, activeIdxMemo.Get(), pv.avail.Instant.Get())
-						}
-						active := initial.clickable && !pv.avail.Disabled.Get() && (hover.Get() || focus.Get())
-						return metertrack.RowHighlight{Active: active, Instant: true}
-					})
-					row.Children(func() {
-						fade.Background(pv.tokens)
-						ui.Row().Style(
-							s.Width(s.Fill), s.MinWidth(0), s.Padding(2, 6), s.Gap(7), s.Align(s.Center), s.ZIndex(1),
-						).Children(func() {
-							mark := metertrack.LegendMark(key, func() s.Color { return entry.Get().color }, pv.tokens)
-							mark.Style(ui.LiveOpacity(func() float32 { return fade.MarkOpacity() })).AccessHidden(true)
-							name := ui.Text(func() string { return entry.Get().label }).Style(
-								s.Grow(1), s.MinWidth(0), s.SingleLine(true), paintutil.CaptionSize(pv.tokens),
-							).AccessHidden(initial.clickable)
-							amount := ui.Text(func() string { return entry.Get().amount }).Style(
-								s.Width(52), s.MinWidth(0), s.NoShrink(true), s.SingleLine(true), s.FontFeatures("tnum"), s.TextAlign(s.End), paintutil.Caption(pv.tokens),
-							).AccessHidden(initial.clickable)
-							share := ui.Text(func() string { return entry.Get().share }).Style(
-								s.Width(44), s.MinWidth(0), s.NoShrink(true), s.SingleLine(true), s.FontFeatures("tnum"), s.TextAlign(s.End),
-							).AccessHidden(initial.clickable)
-							if category {
-								name.Style(paintutil.PrimaryText(pv.tokens))
-								amount.Tooltip(func() string {
-									e := entry.Get()
-									if e.quality != "" && !strings.Contains(e.amount, e.quality) {
-										return e.amount + " · " + e.quality
-									}
-									return ""
-								})
-								share.Style(s.FontWeight(s.Medium), paintutil.PrimaryText(pv.tokens), s.FontSize(func() float32 { return pv.tokens.Get().Typography.Caption - .5 }))
-							} else {
-								name.Style(paintutil.TertiaryText(pv.tokens))
-								share.Style(paintutil.Caption(pv.tokens))
+				})
+				var row ui.Element
+				var hover, focus *ui.Signal[bool]
+				if initial.clickable {
+					hover, focus = ui.NewSignal(false).OwnedWrite(), ui.NewSignal(false).OwnedWrite()
+					pub := pv.st.publishedPeek()
+					mountedRefGen := pub.refGen
+					target := ContextRead{Ref: pub.snap.Ref, Category: key.ID}
+					row = mountContextCategoryReadButton(
+						&rowAlive, pv.st, mountedRefGen, target, func() string {
+							e := entry.Get()
+							return metercore.CategoryReadLabel(e.label, e.amount, e.quality, e.share)
+						}, pv.o.Read, pv.tokens, pv.popoverUnavailable,
+						func(in bool) {
+							if rowAlive {
+								focus.Set(in)
+								pv.ic.SetFocused(key, in)
 							}
-						})
+							if pv.onReadFocus != nil {
+								pv.onReadFocus(in)
+							}
+						}, pv.restoreTriggerFocus,
+					)
+				} else {
+					row = ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(24), paintutil.ControlRadius(pv.tokens))
+					if key.Kind == metercore.ItemFree {
+						pv.compCtrl.attachReceiptSemantics(pv.c, row)
+					}
+				}
+				row.OnHover(func(in bool) {
+					if !rowAlive {
+						return
+					}
+					if hover != nil {
+						hover.Set(in)
+					}
+					pv.ic.SetHovered(key, in)
+				})
+				fade := metertrack.WatchRowFade(&rowAlive, pv.avail.DisabledNow, func() metertrack.RowHighlight {
+					if idx := entry.Get().index; idx >= 0 {
+						return metertrack.TrackHighlight(idx, activeIdxMemo.Get(), pv.avail.Instant.Get())
+					}
+					active := initial.clickable && !pv.avail.Disabled.Get() && (hover.Get() || focus.Get())
+					return metertrack.RowHighlight{Active: active, Instant: true}
+				})
+				row.Children(func() {
+					fade.Background(pv.tokens)
+					ui.Row().Style(
+						s.Width(s.Fill), s.MinWidth(0), s.Padding(2, 6), s.Gap(7), s.Align(s.Center), s.ZIndex(1),
+					).Children(func() {
+						mark := metertrack.LegendMark(key, func() s.Color { return entry.Get().color }, pv.tokens)
+						mark.Style(ui.LiveOpacity(func() float32 { return fade.MarkOpacity() })).AccessHidden(true)
+						name := ui.Text(func() string { return entry.Get().label }).Style(
+							s.Grow(1), s.MinWidth(0), s.SingleLine(true), paintutil.CaptionSize(pv.tokens),
+						).AccessHidden(initial.clickable)
+						amount := ui.Text(func() string { return entry.Get().amount }).Style(
+							s.Width(52), s.MinWidth(0), s.NoShrink(true), s.SingleLine(true), s.FontFeatures("tnum"), s.TextAlign(s.End), paintutil.Caption(pv.tokens),
+						).AccessHidden(initial.clickable)
+						share := ui.Text(func() string { return entry.Get().share }).Style(
+							s.Width(44), s.MinWidth(0), s.NoShrink(true), s.SingleLine(true), s.FontFeatures("tnum"), s.TextAlign(s.End),
+						).AccessHidden(initial.clickable)
+						if category {
+							name.Style(paintutil.PrimaryText(pv.tokens))
+							amount.Tooltip(func() string {
+								e := entry.Get()
+								if e.quality != "" && !strings.Contains(e.amount, e.quality) {
+									return e.amount + " · " + e.quality
+								}
+								return ""
+							})
+							share.Style(s.FontWeight(s.Medium), paintutil.PrimaryText(pv.tokens), s.FontSize(func() float32 { return pv.tokens.Get().Typography.Caption - .5 }))
+						} else {
+							name.Style(paintutil.TertiaryText(pv.tokens))
+							share.Style(paintutil.Caption(pv.tokens))
+						}
 					})
 				})
-
-				ui.Text(func() string { return pv.readSnap().Detail }).Style(
-					s.Padding(4, 0, 0, 0),
-					paintutil.MicroCaption(pv.tokens),
-				).Selectable().Hidden(func() bool { return pv.readSnap().Detail == "" })
 			})
+
+			ui.Text(func() string { return pv.readSnap().Detail }).Style(
+				s.Padding(4, 0, 0, 0),
+				paintutil.MicroCaption(pv.tokens),
+			).Selectable().Hidden(func() bool { return pv.readSnap().Detail == "" })
 		})
 	})
 }
@@ -890,13 +900,13 @@ func (pv *capacityPopoverView) mountFooterActions(popAlive *bool, planMemo ui.Re
 					}
 					return ""
 				})
-				cbInView := cb.InView(ui.InViewOptions{})
+				cbGate := overlay.TrackAvailability(cb, pv.avail.Disabled, nil)
 				ui.OnCleanup(func() {
 					if pv.capBtnVisibleSig.Peek() {
 						pv.capBtnVisibleSig.Set(false)
 					}
 				})
-				ui.Watch(cbInView.Get, func(vis, _ bool) {
+				ui.Watch(func() bool { return cbGate.Get().InView }, func(vis, _ bool) {
 					if *popAlive && *pv.alive && pv.capBtnVisibleSig.Peek() != vis {
 						pv.capBtnVisibleSig.Set(vis)
 					}

@@ -452,3 +452,51 @@ func TestShellDragRollbackOnCancelEscapeInterruptAndSourceSwap(t *testing.T) {
 		t.Fatalf("unmount mid-drag rollback failed: prefsB=%+v changes=%+v", prefsB.Peek(), changes)
 	}
 }
+
+func TestShellCompressedDragReturnsToStart(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		saved float32
+	}{
+		{"tool yields space", 280},
+		{"navigation also compressed", 360},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			start := shell.Prefs{NavigationWidth: tc.saved, ToolWidth: 340}
+			prefs := ui.NewSignal(start)
+			var nav, tool ui.Element
+			commits := 0
+			h := testkit.New(t, func() {
+				shell.Layout(shell.Options{
+					Prefs: prefs, ConversationMin: 300, ToolMin: 220,
+					OnPrefsChange: func(shell.Prefs) { commits++ },
+				}, shell.Slots{
+					Navigation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&nav) },
+					Tool:       func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&tool) },
+				}).Style(s.Height(s.Fill))
+			}, testkit.WithSize(854, 600), testkit.WithReduceMotion(true))
+			h.Frame()
+			check := func(a, c float32) {
+				t.Helper()
+				if !almostEq(nav.Bounds().W, a) || !almostEq(tool.Bounds().W, c) {
+					t.Errorf("widths = %v/%v, want %v/%v", nav.Bounds().W, tool.Bounds().W, a, c)
+				}
+			}
+			check(280, 220)
+			seam := ui.Point{X: nav.Bounds().X + nav.Bounds().W, Y: 300}
+			h.Press(seam, 0)
+			h.MoveTo(ui.Point{X: seam.X - 50, Y: seam.Y})
+			h.Frame()
+			check(230, 270)
+			h.MoveTo(seam)
+			h.Frame()
+			check(280, 220)
+			h.Release(seam)
+			h.Frame()
+			check(280, 220)
+			if prefs.Peek() != start || commits != 0 {
+				t.Fatalf("round trip changed prefs to %+v with %d commits", prefs.Peek(), commits)
+			}
+		})
+	}
+}

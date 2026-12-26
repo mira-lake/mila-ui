@@ -21,3 +21,20 @@ func snapshotReader(read func() ContextSnapshot) func() *ContextSnapshot {
 		return &zeroContextSnapshot
 	}
 }
+
+// Scalar controls must not retain caller-owned collections between reads.
+func scalarReader(read func() ContextSnapshot) func() *ContextSnapshot {
+	if read == nil {
+		return snapshotReader(nil)
+	}
+	var current ContextSnapshot
+	rev := readers.VersionMemo(func() bool {
+		v := read()
+		if sameContextAmount(current.Used, v.Used) && sameContextAmount(current.Window, v.Window) && current.Percent == v.Percent {
+			return false
+		}
+		current.Used, current.Window, current.Percent = v.Used, v.Window, v.Percent
+		return true
+	})
+	return func() *ContextSnapshot { rev.Get(); return &current }
+}

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/metertrack"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -26,7 +27,7 @@ var (
 // The ring paints on an internal child canvas so callers may chain Draw or
 // DrawOver on the returned element without replacing the graphic.
 func ContextRing(read func() ContextSnapshot) ui.Element {
-	return buildContextRing(snapshotReader(read), readers.False)
+	return buildContextRing(scalarReader(read), readers.False)
 }
 
 func buildContextRing(
@@ -44,7 +45,7 @@ func buildContextRing(
 	)
 	tokens := paintutil.ObserveTheme(host)
 	avail := metertrack.ObserveAvailability(host)
-	winHidden := c.WindowHidden()
+	visibility := overlay.TrackAvailability(host, avail.Disabled, nil)
 	ambientPace := motion.PaceOf(motion.CadenceAmbient)
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
 
@@ -142,12 +143,12 @@ func buildContextRing(
 				settleColor = accent
 			}
 			if accent != lastColor {
-				if instant || severity == prevSeverity {
+				if instant || stamp != prevStamp || severity == prevSeverity {
 					fromColor = accent
 					lastColor = accent
 					paintutil.Snap(colorAnim, 1)
 				} else {
-					fromColor = lastColor
+					fromColor = fromColor.Mix(lastColor, colorAnim.Peek())
 					lastColor = accent
 					paintutil.Snap(colorAnim, 0)
 				}
@@ -177,7 +178,7 @@ func buildContextRing(
 		prevRatio, prevKnown, prevComp, prevStamp = next.ratioBits, known, comp, stamp
 		prevInstant, prevReduced = instant, reduced
 
-		if wasInit && canvas.Valid() && avail.InView.Peek() && !winHidden.Peek() && (dataChanged || resumed || reducedToggled) {
+		if vis := visibility.Peek(); wasInit && canvas.Valid() && vis.InView && !vis.Hidden && (dataChanged || resumed || reducedToggled) {
 			canvas.Repaint()
 		}
 	})
@@ -191,6 +192,7 @@ func buildContextRing(
 		}
 	})
 
+	var path ui.Path
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			fp.Cancel()
@@ -213,8 +215,7 @@ func buildContextRing(
 
 		const k float32 = .55228475
 		x, y, rad := metercore.RingGeometry(metertrack.ToCoreRect(r))
-		var path ui.Path
-		path.MoveTo(x, y-rad).CubeTo(x+k*rad, y-rad, x+rad, y-k*rad, x+rad, y).
+		path.Reset().MoveTo(x, y-rad).CubeTo(x+k*rad, y-rad, x+rad, y-k*rad, x+rad, y).
 			CubeTo(x+rad, y+k*rad, x+k*rad, y+rad, x, y+rad).
 			CubeTo(x-k*rad, y+rad, x-rad, y+k*rad, x-rad, y).
 			CubeTo(x-rad, y-k*rad, x-k*rad, y-rad, x, y-rad)

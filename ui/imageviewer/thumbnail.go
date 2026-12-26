@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -54,7 +55,7 @@ func thumbnailItem(item any) (func() Item, bool, Item) {
 func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 	c := ui.Current()
 	readItem, itemDyn, initItem := thumbnailItem(item)
-	winHidden := c.WindowHidden()
+
 	reduced := motion.Reduced()
 
 	var localTrigger Trigger
@@ -71,10 +72,10 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 
 	btn := ui.ButtonBase()
 	tokens := paintutil.ObserveTheme(btn)
-	effDis := paintutil.EffectiveDisabled(btn)
+	availability := overlay.TrackAvailability(btn, nil, nil)
 
 	effectiveDisabled := ui.NewMemo(func() bool {
-		return effDis.Get() || unavailable()
+		return availability.Get().Disabled || unavailable()
 	})
 
 	alive := true
@@ -96,7 +97,7 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 			ui.OnCleanup(func() { trig.releaseIf(btn) })
 		})
 		readers.WatchFunc(func() *Trigger {
-			_ = winHidden.Get()
+			_ = availability.Get().Hidden
 			return resolveTrigger(readItem().Trigger)
 		}, func(next, _ *Trigger) {
 			if alive && next != triggerSig.Peek() {
@@ -261,7 +262,8 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 	// Guard against mid-press caller/ancestor disable or secondary-button hijack
 	// via a passive child observer so caller slots on btn remain unclobbered.
 	mount.BindRootGuardedClick(btn, func() bool {
-		return alive && !winHidden.Peek() && !effDis.Peek()
+		a := availability.Peek()
+		return alive && !a.Hidden && !a.Disabled
 	}, func() {
 		openItem := readers.UntrackValue(readItem)
 		if state == nil || !hasValidImage(openItem.Image) {

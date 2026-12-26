@@ -3,6 +3,7 @@ package diffviewercore
 import (
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
@@ -116,196 +117,6 @@ func ToggleFile(expanded *map[string]bool, id string) {
 // CollapseFiles clears every open file entry from expanded.
 func CollapseFiles(expanded map[string]bool) {
 	clear(expanded)
-}
-
-// IdentityInput holds the fields that determine a turn-changes row's stable
-// disambiguated key.
-type IdentityInput struct {
-	ID           string
-	Path         string
-	PreviousPath string
-	Kind         FileChangeKind
-}
-
-const maxRetainedIdentityEntries = 256
-
-// IdentityCache assigns and caches unified, collision-free row keys for both
-// UI element identity and turn-changes ExpandedFile storage, reusing
-// internal slices and maps across updates while bounding peak retained memory.
-type IdentityCache struct {
-	sigs            []IdentityInput
-	keys            []string
-	valid           bool
-	peakEntries     int
-	explicitIDCount map[string]int
-	pathOnlyCount   map[string]int
-	keyTotal        map[string]int
-	seen            map[string]int
-	used            map[string]struct{}
-}
-
-func (c *IdentityCache) clearScratchMaps(drop bool) {
-	if drop {
-		c.explicitIDCount = nil
-		c.pathOnlyCount = nil
-		c.keyTotal = nil
-		c.seen = nil
-		c.used = nil
-		c.peakEntries = 0
-		return
-	}
-	clear(c.explicitIDCount)
-	clear(c.pathOnlyCount)
-	clear(c.keyTotal)
-	clear(c.seen)
-	clear(c.used)
-}
-
-// Sync resolves collision-free row keys for n entries read via at. Unique
-// explicit IDs (or unique Paths when ID is empty and does not collide with an
-// explicit ID) keep their exact caller strings; duplicates are disambiguated
-// by path/kind first so reordering preserves disclosure state, and
-// indistinguishable duplicates or anonymous entries use isolated suffixes that
-// never collide with any other row's final key.
-func (c *IdentityCache) Sync(n int, at func(int) IdentityInput) []string {
-	if n <= 0 || at == nil {
-		if cap(c.sigs) > 0 {
-			clear(c.sigs[:cap(c.sigs)])
-			if cap(c.sigs) > maxRetainedIdentityEntries {
-				c.sigs = nil
-			} else {
-				c.sigs = c.sigs[:0]
-			}
-		}
-		c.keys = kernelbase.ResetStringSlice(c.keys, maxRetainedIdentityEntries)
-		c.clearScratchMaps(c.peakEntries > maxRetainedIdentityEntries)
-		c.valid = true
-		return nil
-	}
-	if c.valid && len(c.sigs) == n {
-		same := true
-		for i := range n {
-			if c.sigs[i] != at(i) {
-				same = false
-				break
-			}
-		}
-		if same {
-			return c.keys
-		}
-	}
-	if cap(c.sigs) < n || (cap(c.sigs) > maxRetainedIdentityEntries && n <= cap(c.sigs)/4) {
-		if cap(c.sigs) > 0 {
-			clear(c.sigs[:cap(c.sigs)])
-		}
-		c.sigs = make([]IdentityInput, n)
-	} else {
-		oldLen := len(c.sigs)
-		if n < oldLen {
-			clear(c.sigs[n:oldLen])
-		}
-		c.sigs = c.sigs[:n]
-	}
-	for i := range n {
-		c.sigs[i] = at(i)
-	}
-	if cap(c.keys) < n || (cap(c.keys) > maxRetainedIdentityEntries && n <= cap(c.keys)/4) {
-		if cap(c.keys) > 0 {
-			clear(c.keys[:cap(c.keys)])
-		}
-		c.keys = make([]string, n)
-	} else {
-		oldLen := len(c.keys)
-		if n < oldLen {
-			clear(c.keys[n:oldLen])
-		}
-		c.keys = c.keys[:n]
-	}
-	if c.peakEntries > maxRetainedIdentityEntries && n <= c.peakEntries/4 {
-		c.clearScratchMaps(true)
-	}
-	if c.explicitIDCount == nil {
-		c.explicitIDCount = make(map[string]int, n)
-	} else {
-		clear(c.explicitIDCount)
-	}
-	if c.pathOnlyCount == nil {
-		c.pathOnlyCount = make(map[string]int, n)
-	} else {
-		clear(c.pathOnlyCount)
-	}
-	if c.keyTotal == nil {
-		c.keyTotal = make(map[string]int, n)
-	} else {
-		clear(c.keyTotal)
-	}
-	if c.seen == nil {
-		c.seen = make(map[string]int, n)
-	} else {
-		clear(c.seen)
-	}
-	if c.used == nil {
-		c.used = make(map[string]struct{}, n)
-	} else {
-		clear(c.used)
-	}
-
-	for _, f := range c.sigs {
-		if f.ID != "" {
-			c.explicitIDCount[f.ID]++
-		} else if f.Path != "" {
-			c.pathOnlyCount[f.Path]++
-		}
-	}
-	for i, f := range c.sigs {
-		var key string
-		switch {
-		case f.ID != "":
-			if c.explicitIDCount[f.ID] == 1 {
-				key = f.ID
-			} else {
-				key = "\x00id:" + f.ID + "\x00path:" + f.Path + "\x00prev:" + f.PreviousPath + "\x00kind:" + strconv.Itoa(int(f.Kind))
-			}
-		case f.Path != "":
-			if c.explicitIDCount[f.Path] == 0 && c.pathOnlyCount[f.Path] == 1 {
-				key = f.Path
-			} else {
-				key = "\x00path:" + f.Path + "\x00prev:" + f.PreviousPath + "\x00kind:" + strconv.Itoa(int(f.Kind))
-			}
-		default:
-			key = "\x00anon#" + strconv.Itoa(i)
-		}
-		c.keys[i] = key
-		c.keyTotal[key]++
-	}
-	// Reserve every already-unique base key (including exact caller IDs) before
-	// assigning occurrence suffixes so a suffixed key can never collide with an
-	// explicit caller ID such as K+"\x00occ#0".
-	for _, key := range c.keys {
-		if c.keyTotal[key] == 1 {
-			c.used[key] = struct{}{}
-		}
-	}
-	for i, key := range c.keys {
-		if c.keyTotal[key] > 1 {
-			occ := c.seen[key]
-			var cand string
-			for {
-				cand = key + "\x00occ#" + strconv.Itoa(occ)
-				occ++
-				if _, taken := c.used[cand]; !taken {
-					break
-				}
-			}
-			c.seen[key] = occ
-			c.used[cand] = struct{}{}
-			c.keys[i] = cand
-		}
-	}
-	c.peakEntries = max(c.peakEntries, n, len(c.explicitIDCount), len(c.pathOnlyCount), len(c.keyTotal), len(c.seen), len(c.used))
-	c.clearScratchMaps(false)
-	c.valid = true
-	return c.keys
 }
 
 // TurnTitleSpec specifies either a caller-supplied literal card title or the
@@ -446,64 +257,65 @@ type FontKey struct {
 	Zoom     float32
 }
 
-// CountBounds tracks the maximum numeric added and deleted values across
-// visible rows so all rows share one aligned numeric column width.
-type CountBounds struct {
-	MaxAdd     uint64
-	MaxDel     uint64
-	HasNumeric bool
-}
+// CountBounds collects visible pairs. Numeric order is not a width
+// ordering for fallback fonts without tabular figures.
+type CountBounds struct{ pairs [][2]uint64 }
 
-// Observe incorporates one row's counts and status into the numeric column
-// maxima.
+// Observe includes a row's numeric values in the shared column measurement.
 func (b *CountBounds) Observe(added, deleted uint64, status StatsStatus) {
-	if !IsCountedStatus(status) {
-		return
-	}
-	b.HasNumeric = true
-	if added > b.MaxAdd {
-		b.MaxAdd = added
-	}
-	if deleted > b.MaxDel {
-		b.MaxDel = deleted
+	if IsCountedStatus(status) {
+		b.pairs = append(b.pairs, [2]uint64{added, deleted})
 	}
 }
 
-// CountWidthCache memoizes the shared numeric column width across warm frames
-// while font parameters and column maxima remain unchanged.
+// CountWidthCache memoizes the individual widths for one font.
 type CountWidthCache struct {
-	font       FontKey
-	maxAdd     uint64
-	maxDel     uint64
-	hasNumeric bool
-	width      float32
-	valid      bool
+	font   FontKey
+	widths [2]map[uint64]float32
 }
 
-// Resolve returns the cached numeric column width or measures "+MaxAdd" and
-// "−MaxDel" via measure when invalidated.
-func (c *CountWidthCache) Resolve(font FontKey, bounds CountBounds, measure func(string) float32) float32 {
-	if c.valid &&
-		c.font == font &&
-		c.hasNumeric == bounds.HasNumeric &&
-		c.maxAdd == bounds.MaxAdd &&
-		c.maxDel == bounds.MaxDel {
-		return c.width
-	}
-	var width float32
-	if bounds.HasNumeric && measure != nil {
-		width = kernelbase.NonNegFinite32(measure("+" + strconv.FormatUint(bounds.MaxAdd, 10)))
-		if delW := kernelbase.NonNegFinite32(measure("−" + strconv.FormatUint(bounds.MaxDel, 10))); delW > width {
-			width = delW
+func measured(text string, measure func(string) float32) (float32, bool) {
+	if measure != nil {
+		if w := measure(text); w >= 0 && kernelbase.IsFinite32(w) {
+			return w, true
 		}
 	}
-	c.font = font
-	c.maxAdd = bounds.MaxAdd
-	c.maxDel = bounds.MaxDel
-	c.hasNumeric = bounds.HasNumeric
-	c.width = width
-	c.valid = true
-	return width
+	return 0, false
+}
+
+// Resolve returns the widest signed count in the visible rows.
+func (c *CountWidthCache) Resolve(font FontKey, bounds CountBounds, measure func(string) float32) float32 {
+	if c.font != font {
+		c.font = font
+		clear(c.widths[0])
+		clear(c.widths[1])
+	}
+	width := func(side int, n uint64) float32 {
+		m := c.widths[side]
+		if w, ok := m[n]; ok {
+			return w
+		}
+		sign := "+"
+		if side != 0 {
+			sign = "−"
+		}
+		w, ok := measured(sign+strconv.FormatUint(n, 10), measure)
+		if ok {
+			if m == nil {
+				m = make(map[uint64]float32)
+				c.widths[side] = m
+			} else if len(m) >= 256 {
+				clear(m)
+			}
+			m[n] = w
+		}
+		return w
+	}
+	var w float32
+	for _, pair := range bounds.pairs {
+		w = max(w, width(0, pair[0]), width(1, pair[1]))
+	}
+	return w
 }
 
 // ResolvePreviewHeight clamps non-positive, NaN, or infinite preview heights
@@ -527,7 +339,7 @@ func ResolveRowDisplayName(name, id string, index int) string {
 	if id != "" {
 		return id
 	}
-	return "#" + strconv.Itoa(max(0, index)+1)
+	return "#" + strconv.FormatUint(uint64(max(0, index))+1, 10)
 }
 
 // ResolveFileTooltip resolves the plain tooltip/caption text for a file change
@@ -590,13 +402,52 @@ func CompactDirectoryPath(dir string, fullWidth, maxWidth float32, measure func(
 	if measure == nil {
 		return dir, true
 	}
-	wrapped := func(s string) float32 {
-		if s == dir {
-			return fw
-		}
-		return measure(s)
+	// For deep paths, probe progressively longer suffixes, then bisect
+	// the last interval. Prefixing another directory increases the width.
+	if len(dir) < 128 {
+		return pathcore.CompactDirectory(dir, maxWidth, func(s string) float32 {
+			if s == dir {
+				return fw
+			}
+			return measure(s)
+		}), true
 	}
-	return pathcore.CompactDirectory(dir, maxWidth, wrapped), true
+	trimmed := strings.TrimRight(dir, "/")
+	last := strings.LastIndexByte(trimmed, '/')
+	if last <= 0 {
+		return dir, true
+	}
+	starts := []int{last + 1}
+	best := "…/" + trimmed[last+1:]
+	lo, hi := 0, 1
+	for {
+		for len(starts) <= hi {
+			prev := strings.LastIndexByte(trimmed[:starts[len(starts)-1]-1], '/')
+			if prev <= 0 {
+				break
+			}
+			starts = append(starts, prev+1)
+		}
+		if hi >= len(starts) {
+			hi = len(starts)
+			break
+		}
+		candidate := "…/" + trimmed[starts[hi]:]
+		if measure(candidate) > maxWidth {
+			break
+		}
+		best, lo, hi = candidate, hi, hi*2
+	}
+	for hi-lo > 1 {
+		mid := (lo + hi) / 2
+		candidate := "…/" + trimmed[starts[mid]:]
+		if measure(candidate) <= maxWidth {
+			best, lo = candidate, mid
+		} else {
+			hi = mid
+		}
+	}
+	return best, true
 }
 
 // RowMeasureCache memoizes filename width, full directory width, and compacted
@@ -634,12 +485,7 @@ func (c *RowMeasureCache) Resolve(
 	}
 	if !c.nameValid || c.name != name {
 		c.name = name
-		if measureName != nil {
-			c.nameW = kernelbase.NonNegFinite32(measureName(name))
-		} else {
-			c.nameW = 0
-		}
-		c.nameValid = true
+		c.nameW, c.nameValid = measured(name, measureName)
 		c.dirCompactValid = false
 	}
 	nameW = c.nameW
@@ -655,26 +501,34 @@ func (c *RowMeasureCache) Resolve(
 	}
 	if !c.dirValid || c.dir != dir {
 		c.dir = dir
-		if measureDir != nil {
-			c.dirW = kernelbase.NonNegFinite32(measureDir(dir))
-		} else {
-			c.dirW = 0
-		}
-		c.dirValid = true
+		c.dirW, c.dirValid = measured(dir, measureDir)
 		c.dirCompactValid = false
 	}
 	dirW = c.dirW
 
 	dirBudget := DirectoryBudget(listWidth, nameW, countWidth, spaceInline, trailingCount, hideFileIcons, hasKindColumn)
-	if !c.dirCompactValid || math.Abs(float64(c.dirBudget-dirBudget)) > 0.5 {
+	cut := dirBudget >= 0 && dirBudget < dirW
+	if !c.dirCompactValid || c.dirCut != cut || math.Abs(float64(c.dirBudget-dirBudget)) > 0.5 {
 		c.dirBudget = dirBudget
 		if dirBudget < 0 {
 			c.displayDir = dir
 			c.dirCut = false
 		} else {
-			c.displayDir, c.dirCut = CompactDirectoryPath(dir, dirW, dirBudget, measureDir)
+			valid := true
+			c.displayDir, c.dirCut = CompactDirectoryPath(dir, dirW, dirBudget, func(text string) float32 {
+				w, ok := measured(text, measureDir)
+				if !ok {
+					valid = false
+					return math.MaxFloat32
+				}
+				return w
+			})
+			if !valid {
+				c.dirCompactValid = false
+				return nameW, dirW, c.displayDir, c.dirCut
+			}
 		}
-		c.dirCompactValid = true
+		c.dirCompactValid = c.nameValid && c.dirValid
 	}
 	return nameW, dirW, c.displayDir, c.dirCut
 }

@@ -104,10 +104,11 @@ func ThemeModifiedCount(v SettingsValue) int {
 	if normalizeMode(opts.Mode) != theme.AppearanceDark {
 		n++
 	}
-	if effectivePresetID(theme.AppearanceLight, opts.LightPreset) != theme.PresetMoon {
+	var defaults theme.AppearanceOptions
+	if effectivePresetID(theme.AppearanceLight, opts.LightPreset) != effectivePresetID(theme.AppearanceLight, defaults.LightPreset) {
 		n++
 	}
-	if effectivePresetID(theme.AppearanceDark, opts.DarkPreset) != theme.PresetMoon {
+	if effectivePresetID(theme.AppearanceDark, opts.DarkPreset) != effectivePresetID(theme.AppearanceDark, defaults.DarkPreset) {
 		n++
 	}
 	if normalizeAccentColor(opts.Accent).A != 0 {

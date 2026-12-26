@@ -77,3 +77,38 @@ func BenchmarkCollapsedFleetFrame(b *testing.B) {
 		h.Frame()
 	}
 }
+
+func BenchmarkCollapsedFleetRefresh(b *testing.B) {
+	for _, kind := range []string{"Equal", "Uptime", "Statuses"} {
+		b.Run(kind, func(b *testing.B) {
+			fleet := benchmarkCollapsedFleet(20, 5, 90)
+			machines := ui.NewSignalFunc(fleet, nil)
+			revision := ui.NewSignal(0)
+			h := testkit.New(b, func() {
+				machineview.View(nil, machines, machineview.Options{DefaultCollapsed: true, HideLegend: true, Statuses: func() []statusbar.Status { revision.Get(); return nil }})
+			}, testkit.WithSize(960, 1400), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			for range 3 {
+				h.Frame()
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				switch kind {
+				case "Uptime":
+					svc := &fleet[0].Services[0]
+					if svc.Uptime == "99.5%" {
+						svc.Uptime = "99.6%"
+					} else {
+						svc.Uptime = "99.5%"
+					}
+					machines.Notify()
+				case "Equal":
+					machines.Notify()
+				case "Statuses":
+					revision.Set(revision.Peek() + 1)
+				}
+				h.Frame()
+			}
+		})
+	}
+}

@@ -1,10 +1,13 @@
 package machineview
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -54,42 +57,50 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 	tokens := paintutil.ObserveTheme(root)
 	effDisabled := paintutil.EffectiveDisabled(root)
 	disSentinel := paintutil.DisabledProbe(root)
-	ui.OnCleanup(func() { disSentinel = ui.Element{} })
+	ui.OnCleanup(func() {
+		disSentinel = ui.Element{}
+		state.aliases = nil
+	})
 	disabledNow := func() bool {
 		return mount.DisabledSync(root, disSentinel)
 	}
 
 	rtlReader := mount.WatchRTL(c, root)
-	inView := root.InView(ui.InViewOptions{})
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
+	gate := overlay.TrackAvailability(root, effDisabled, nil)
 	reducedReader := motion.Reduced()
-
-	availableMemo := ui.NewMemo(func() bool {
-		dis := effDisabled.Get()
-		wh := winHidden.Get()
-		wa := winActive.Get()
-		iv := inView.Get()
-		return !dis && !wh && wa && iv
-	})
 	reducedMemo := ui.NewMemo(func() bool {
-		red := reducedReader.Get()
-		avail := availableMemo.Get()
-		return red || !avail
+		a := gate.Get()
+		return reducedReader.Get() || !a.InView || a.Disabled || a.Hidden || a.Inactive
 	})
 
-	var dicts dictCache
 	dictMemo := readers.MemoFunc(func() *rollupDict {
-		value := dicts.get(c, readStatuses())
+		value := buildRollupDict(c, readStatuses())
 		return &value
-	}, func(a, b *rollupDict) bool {
-		return a != nil && b != nil && a.gen == b.gen
-	})
+	}, nil)
 
 	tableMemo := readers.MemoFunc(func() *machineTable {
 		value := buildMachineTable(readMachines())
 		return &value
 	}, nil)
+
+	groups := make(map[string]groupElements)
+	var previousKeys []string
+	readers.Watch(func() bool {
+		return slices.Equal(previousKeys, tableMemo.Get().keys)
+	}, func() {
+		table := tableMemo.Peek()
+		aliases := make(map[string]bool, len(table.keys))
+		for _, entry := range table.byKey {
+			if _, seen := aliases[entry.id]; !seen || entry.machine.ID != "" {
+				aliases[entry.id] = entry.machine.ID == ""
+			}
+		}
+		state.bindAliases(aliases)
+		if len(table.keys) != 0 && len(previousKeys) != 0 && !effDisabled.Peek() && !disabledNow() {
+			restoreGroupFocus(groups, previousKeys, table.byKey)
+		}
+		previousKeys = table.keys
+	})
 
 	summaryMemo := readers.MemoFunc(func() *Summary {
 		dict := *dictMemo.Get()
@@ -106,6 +117,7 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 		padH = theme.SpaceMicro
 	}
 	v := &viewEnv{
+		groups:      groups,
 		c:           c,
 		opts:        o,
 		state:       state,
@@ -128,7 +140,7 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 			return false
 		}
 		ui.Flush()
-		if !availableMemo.Peek() || disabledNow() {
+		if a := gate.Peek(); !a.InView || a.Disabled || a.Hidden || a.Inactive || disabledNow() {
 			return false
 		}
 		insp := state.Inspection()
@@ -162,6 +174,28 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 	})
 
 	return root
+}
+
+// Before the keyed list unmounts a focused group, prefer its next surviving
+// neighbor. At equal distances the following row wins.
+func restoreGroupFocus(groups map[string]groupElements, prev []string, current map[string]machineEntry) {
+	for i, key := range prev {
+		if _, ok := current[key]; ok || !ui.Untrack(groups[key].card.FocusWithin) {
+			continue
+		}
+		for distance := 1; distance < len(prev); distance++ {
+			for _, j := range [...]int{i + distance, i - distance} {
+				if j < 0 || j >= len(prev) {
+					continue
+				}
+				if _, ok := current[prev[j]]; ok {
+					groups[prev[j]].trigger.Focus()
+					return
+				}
+			}
+		}
+		return
+	}
 }
 
 func (v *viewEnv) renderMachineList(hasMachinesMemo *ui.Memo[bool]) {
