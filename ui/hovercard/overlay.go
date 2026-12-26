@@ -89,36 +89,35 @@ func (st *cardController) wireInput(c *ui.Context, anchor ui.Element) {
 	// operation, so drop their reference to the controller on cleanup.
 	inputOwner := st
 
-	// Non-click-capturing ObserveInput dismisses preview on primary press and
-	// keyboard activation (Enter/Space) without setting flagClickable or
-	// appending to anchor's OnKey chain across remounts, so inert anchors inside
-	// clickable rows let clicks reach the parent row cleanly.
+	// Non-click-capturing ObserveInput dismisses preview on primary press
+	// without setting flagClickable, so inert anchors inside clickable rows
+	// let clicks reach the parent row cleanly.
 	mount.ObserveInput(anchor, func(ev ui.InputEvent) {
 		owner := inputOwner
-		if owner == nil {
+		if owner == nil || ev.Button != 0 {
 			return
 		}
 		switch ev.Kind {
 		case ui.InputPointerDown:
-			if ev.Button != 0 {
-				return
-			}
 			owner.anchorPressed = true
 			owner.dismiss(true)
 		case ui.InputPointerUp:
-			if ev.Button != 0 {
-				return
-			}
 			owner.anchorPressed = false
 			focusVis, focused := owner.anchorFocus()
 			if !owner.rawAnchorHovered() && !focusVis && !(owner.dismissedFocus && focused) {
 				owner.dismissed = false
 			}
-		case ui.InputKeyDown:
-			if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
-				owner.dismiss(true)
-			}
 		}
+	})
+	unregisterKey := overlay.RegisterKey(c, anchor, func(k ui.KeyEvent) bool {
+		owner := inputOwner
+		if owner == nil || k.Mods != 0 {
+			return false
+		}
+		if k.Key == ui.KeyEnter || k.Key == ui.KeySpace {
+			owner.dismiss(true)
+		}
+		return false
 	})
 
 	// Cleanup releases scope ownership, pending dwell, element/context handles,
@@ -129,10 +128,14 @@ func (st *cardController) wireInput(c *ui.Context, anchor ui.Element) {
 		warmWin := resolveDuration(st.opts.WarmWindow, DefaultWarmWindow)
 		scope := st.scope
 		inputOwner = nil
+		unregisterKey()
 		st.alive = false
 		st.hoverDwell.Reset()
 		st.leaveGrace.Reset()
 		st.notifyEnclosingHover(false)
+		if ctx := st.cWeak.Value(); ctx != nil {
+			popParentCard(ctx, st)
+		}
 		if scope != nil {
 			var now time.Time
 			if ctx := st.cWeak.Value(); ctx != nil {
@@ -254,6 +257,25 @@ func (st *cardController) watchLifecycle(c *ui.Context, anchor ui.Element) {
 				return
 			}
 
+			availNow := next.avail.CanAct()
+			prevAvail := oldPrev.avail.CanAct()
+
+			// While inactive or before initial layout/paint, keep any already-open
+			// card mounted (animations were snapped above), but cancel pending
+			// opens and skip new open attempts until CanAct recovers.
+			if !availNow {
+				if !st.openSig.Peek() {
+					st.pendingGen++
+					st.hoverDwell.Reset()
+					st.scope.clearPending(st.token)
+				} else if st.isHeld() {
+					st.leaveGrace.Reset()
+				} else {
+					st.scheduleLeaveGrace()
+				}
+				return
+			}
+
 			// Keyboard FocusVisible opens immediately when not suppressed/dismissed.
 			effectiveFocusVis := next.focusVis && !st.focusSuppressed
 			if !st.openSig.Peek() && effectiveFocusVis && !st.dismissed {
@@ -261,10 +283,7 @@ func (st *cardController) watchLifecycle(c *ui.Context, anchor ui.Element) {
 				return
 			}
 
-			availNow := next.avail.InView && !next.avail.BeforeLayout && !next.avail.Hidden && !next.avail.Disabled
-			prevAvail := oldPrev.avail.InView && !oldPrev.avail.BeforeLayout && !oldPrev.avail.Hidden && !oldPrev.avail.Disabled
-
-			// Evaluate initial external Hovered on first confirmed InView + ready layout.
+			// Evaluate initial external Hovered on first confirmed CanAct.
 			firstVisible := false
 			if !initialHoverEvaluated && availNow {
 				initialHoverEvaluated = true
@@ -416,16 +435,6 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 			}
 		})
 
-		panel.Draw(func(*ui.Painter, ui.Rect) {
-			if c := st.cWeak.Value(); c != nil && st.alive {
-				pushParentCard(c, st)
-			}
-		}).DrawOver(func(*ui.Painter, ui.Rect) {
-			if c := st.cWeak.Value(); c != nil {
-				popParentCard(c, st)
-			}
-		})
-
 		panelEscape := func() {
 			if !st.alive || !st.openSig.Peek() {
 				return
@@ -469,6 +478,9 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 		st.mountedPanel = panel
 		st.publishPanel()
 		ui.OnCleanup(func() {
+			if c := st.cWeak.Value(); c != nil {
+				popParentCard(c, st)
+			}
 			if st.mountedPanel != panel {
 				return
 			}
@@ -480,9 +492,26 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 
 		panel.Children(func() {
 			if st.content != nil {
-				if c := st.cWeak.Value(); c != nil {
-					withParentCard(c, st, st.content)
-				}
+				// Mount paired Draw/DrawOver hooks on a private container so
+				// callers attaching DrawOver to the returned panel cannot
+				// overwrite the stack pop.
+				ui.Column().
+					Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(12)).
+					Draw(func(*ui.Painter, ui.Rect) {
+						if c := st.cWeak.Value(); c != nil && st.alive {
+							pushParentCard(c, st)
+						}
+					}).
+					DrawOver(func(*ui.Painter, ui.Rect) {
+						if c := st.cWeak.Value(); c != nil {
+							popParentCard(c, st)
+						}
+					}).
+					Children(func() {
+						if c := st.cWeak.Value(); c != nil {
+							withParentCard(c, st, st.content)
+						}
+					})
 			}
 		})
 	}

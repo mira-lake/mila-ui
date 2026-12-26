@@ -679,7 +679,247 @@ func TestUnmountUsesActualTimeForWarmWindow(t *testing.T) {
 
 	immediate := run(0)
 	afterIdle := run(5 * time.Second)
-	if immediate != afterIdle {
-		t.Fatalf("warm behavior after unmount depended on prior idle duration: immediate=%v afterIdle=%v", immediate, afterIdle)
+	if !immediate || !afterIdle {
+		t.Fatalf("expected warm handoff after unmount in both cases: immediate=%v afterIdle=%v", immediate, afterIdle)
+	}
+}
+
+func TestInactiveWindowBlocksNewOpenAndCancelsPending(t *testing.T) {
+	t.Run("inactive-blocks-immediate-external-hover-and-recovers", func(t *testing.T) {
+		var scope hovercard.Scope
+		extHover := ui.NewSignal(false)
+		var events []bool
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+				anchor := ui.Button("Inactive Immediate")
+				hovercard.HoverCard(anchor, hovercard.Options{
+					ID:           "inactive-imm",
+					Scope:        &scope,
+					Hovered:      extHover.Get,
+					OpenDelay:    -1,
+					OnOpenChange: func(open bool) { events = append(events, open) },
+				}, func() { ui.Text("Inactive Preview") })
+			})
+		}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
+		h.MoveTo(ui.Point{X: 440, Y: 260})
+
+		h.SetWindowActive(false)
+		h.Frame()
+		extHover.Set(true)
+		h.Advance(100 * time.Millisecond)
+		if scope.IsOpen() || len(events) != 0 {
+			t.Fatalf("inactive window opened new hover card: open=%v events=%v", scope.IsOpen(), events)
+		}
+
+		// Reactivating window recovers external hover and opens normally.
+		h.SetWindowActive(true)
+		h.Advance(50 * time.Millisecond)
+		if !scope.IsOpen() || !slices.Equal(events, []bool{true}) {
+			t.Fatalf("reactivating window did not recover external hover: open=%v events=%v", scope.IsOpen(), events)
+		}
+	})
+
+	t.Run("inactive-cancels-pending-dwell", func(t *testing.T) {
+		var scope hovercard.Scope
+		extHover := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+				anchor := ui.Button("Inactive Dwell")
+				hovercard.HoverCard(anchor, hovercard.Options{
+					ID:        "inactive-dwell",
+					Scope:     &scope,
+					Hovered:   extHover.Get,
+					OpenDelay: 120 * time.Millisecond,
+				}, func() { ui.Text("Dwell Preview") })
+			})
+		}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
+		h.MoveTo(ui.Point{X: 440, Y: 260})
+
+		extHover.Set(true)
+		h.Advance(60 * time.Millisecond)
+		h.SetWindowActive(false)
+		h.Advance(200 * time.Millisecond)
+		if scope.IsOpen() {
+			t.Fatal("pending dwell opened while window was inactive")
+		}
+
+		// Reactivating starts a fresh dwell rather than firing stale timer immediately.
+		h.SetWindowActive(true)
+		h.Advance(40 * time.Millisecond)
+		if scope.IsOpen() {
+			t.Fatal("stale pending dwell opened early after window reactivated")
+		}
+		h.Advance(120 * time.Millisecond)
+		if !scope.IsOpen() {
+			t.Fatal("fresh dwell did not open after window reactivated")
+		}
+	})
+}
+
+func TestAnchorKeyRespectsChildAndLaterHostConsumption(t *testing.T) {
+	t.Run("child-consumes-enter", func(t *testing.T) {
+		var scope hovercard.Scope
+		extHover := ui.NewSignal(false)
+		childHandled := 0
+		var childBtn ui.Element
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+				anchor := ui.Row().Children(func() {
+					childBtn = ui.Button("Nested Action").OnKey(func(k ui.KeyEvent) bool {
+						if k.Key == ui.KeyEnter {
+							childHandled++
+							return true
+						}
+						return false
+					})
+				})
+				hovercard.HoverCard(anchor, hovercard.Options{
+					ID:        "child-key",
+					Scope:     &scope,
+					Hovered:   extHover.Get,
+					OpenDelay: -1,
+				}, func() { ui.Text("Child Key Preview") })
+			})
+		}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
+
+		extHover.Set(true)
+		h.Frame()
+		if !scope.IsOpen() {
+			t.Fatal("setup: preview did not open")
+		}
+		childBtn.Focus()
+		h.Frame()
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
+		if childHandled != 1 {
+			t.Fatalf("child OnKey count = %d, want 1", childHandled)
+		}
+		if !scope.IsOpen() {
+			t.Fatal("consumed Enter on child control dismissed enclosing hover card")
+		}
+	})
+
+	t.Run("later-host-onkey-consumes-enter", func(t *testing.T) {
+		var scope hovercard.Scope
+		hostHandled := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+				anchor := ui.Button("Host Key Anchor")
+				hovercard.HoverCard(anchor, hovercard.Options{
+					ID:        "host-key",
+					Scope:     &scope,
+					OpenDelay: -1,
+				}, func() { ui.Text("Host Key Preview") })
+				anchor.OnKey(func(k ui.KeyEvent) bool {
+					if k.Key == ui.KeyEnter {
+						hostHandled++
+						return true
+					}
+					return false
+				})
+			})
+		}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
+
+		h.Key(0, ui.KeyTab)
+		h.Frame()
+		if !scope.IsOpen() {
+			t.Fatal("setup: preview did not open on focus")
+		}
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
+		if hostHandled != 1 {
+			t.Fatalf("later host OnKey count = %d, want 1", hostHandled)
+		}
+		if !scope.IsOpen() {
+			t.Fatal("consumed Enter in later-registered host OnKey still dismissed hover card")
+		}
+	})
+}
+
+func TestCallerPanelDrawOverDoesNotLeakParentStack(t *testing.T) {
+	var scopeA, scopeB hovercard.Scope
+	var panelA ui.Reader[ui.Element]
+	showB := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Size(s.Fill), s.Padding(24), s.Gap(120)).Children(func() {
+			a := ui.Button("Independent A")
+			panelA = hovercard.HoverCard(a, hovercard.Options{
+				ID:         "A",
+				Scope:      &scopeA,
+				OpenDelay:  -1,
+				CloseDelay: 80 * time.Millisecond,
+			}, func() { ui.Text("Panel A Body") })
+
+			ui.Show(showB, func() {
+				b := ui.Button("Independent B")
+				hovercard.HoverCard(b, hovercard.Options{
+					ID:         "B",
+					Scope:      &scopeB,
+					OpenDelay:  -1,
+					CloseDelay: 80 * time.Millisecond,
+				}, func() { ui.Text("Panel B Body") })
+			})
+		})
+	}, testkit.WithSize(680, 400), testkit.WithReduceMotion(true))
+
+	moveToHoverTrigger(t, h, "Independent A")
+	if !scopeA.IsOpen() || !panelA.Peek().Valid() {
+		t.Fatal("setup: A did not open")
+	}
+	// Caller attaches DrawOver to the publicly returned panel.
+	panelA.Peek().DrawOver(func(*ui.Painter, ui.Rect) {})
+	h.Frame()
+
+	// Mount unrelated sibling B in the same window after A painted with overridden DrawOver.
+	showB.Set(true)
+	h.Frame()
+	h.Frame()
+
+	moveToHoverTrigger(t, h, "Independent B")
+	if !scopeB.IsOpen() {
+		t.Fatal("setup: B did not open")
+	}
+	bodyB := h.MustFind("Panel B Body")
+	h.MoveTo(bodyB.Center())
+	h.Advance(400 * time.Millisecond)
+
+	if !scopeB.IsOpen() {
+		t.Fatal("B closed while pointer was inside B")
+	}
+	if scopeA.IsOpen() {
+		t.Fatal("caller panel DrawOver leaked parent stack and falsely kept unrelated card A open")
+	}
+}
+
+func TestOutOfRangePlacementMatchesBottomStartWidth(t *testing.T) {
+	measure := func(p hovercard.Placement) ui.Rect {
+		t.Helper()
+		var scope hovercard.Scope
+		var panel ui.Reader[ui.Element]
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
+				anchor := ui.Button("Wide Anchor").Style(s.Width(120))
+				panel = hovercard.HoverCard(anchor, hovercard.Options{
+					ID:        "oob",
+					Scope:     &scope,
+					Placement: p,
+					Width:     320,
+					OpenDelay: -1,
+				}, func() { ui.Text("Placement body") })
+			})
+		}, testkit.WithSize(360, 320), testkit.WithReduceMotion(true))
+
+		moveToHoverTrigger(t, h, "Wide Anchor")
+		h.Frame()
+		if !panel.Peek().Valid() {
+			t.Fatalf("panel did not open for placement %d", p)
+		}
+		return panel.Peek().Bounds()
+	}
+
+	want := measure(hovercard.BottomStart)
+	got := measure(hovercard.Placement(255))
+	if got != want {
+		t.Fatalf("out-of-range Placement(255) bounds = %+v, want BottomStart %+v", got, want)
 	}
 }

@@ -210,7 +210,7 @@ func resolveHoverCardPlacement(o Options, bounds ui.Rect, winW, winH float32, rt
 	if placement == PlacementAuto {
 		placement = BottomStart
 	}
-	sidePlaced := placement >= EndStart
+	sidePlaced := placement >= EndStart && placement <= Start
 	cardW := o.Width
 	if !(cardW > 0 && cardW <= math.MaxFloat32) {
 		cardW = 320
@@ -518,8 +518,7 @@ func (st *cardController) tryOpen(byFocus bool) {
 	if c == nil || !st.alive || st.openSig.Peek() || st.dismissed {
 		return
 	}
-	a := st.avail.Peek()
-	if a.Hidden || a.Disabled || (!a.BeforeLayout && !a.InView) || st.effectiveDisabled() {
+	if !st.avail.Peek().CanAct() || st.effectiveDisabled() {
 		return
 	}
 	bounds := st.anchor.Bounds()
@@ -536,7 +535,7 @@ func (st *cardController) tryOpen(byFocus bool) {
 	owner := st.scope
 	if owner != nil {
 		swapped, warm, prevY = owner.claim(&st.scopeCB, st.scopeID(), bounds.Y, now, warmWin)
-		if !owner.owns(st.token) || !st.alive || st.dismissed || st.avail.Peek().Hidden || st.effectiveDisabled() {
+		if !owner.owns(st.token) || !st.alive || st.dismissed || !st.avail.Peek().CanAct() || st.effectiveDisabled() {
 			if owner.owns(st.token) {
 				owner.release(st.token, c.Now(), warmWin, true)
 			}
@@ -574,7 +573,7 @@ func (st *cardController) tryOpen(byFocus bool) {
 		st.opts.OnOpenChange(true)
 	}
 	lost := owner != nil && !owner.owns(st.token)
-	if lost || !st.alive || st.avail.Peek().Hidden || st.effectiveDisabled() {
+	if lost || !st.alive || !st.avail.Peek().CanAct() || st.effectiveDisabled() {
 		st.openedByFocus = false
 		if lost {
 			st.dismissed = true
@@ -618,8 +617,7 @@ func (st *cardController) startHoverOpen() {
 		return
 	}
 	bounds := st.anchor.Bounds()
-	a := st.avail.Peek()
-	if !st.rawAnchorHovered() || a.Hidden || a.Disabled || (!a.BeforeLayout && !a.InView) || st.effectiveDisabled() || bounds.W <= 0 || bounds.H <= 0 {
+	if !st.rawAnchorHovered() || !st.avail.Peek().CanAct() || st.effectiveDisabled() || bounds.W <= 0 || bounds.H <= 0 {
 		st.hoverDwell.Reset()
 		st.scope.clearPending(st.token)
 		return
@@ -652,8 +650,7 @@ func (st *cardController) startHoverOpen() {
 		if st.scope != nil && (st.scope.closeEpoch != armedEpoch || st.scope.pendingToken != st.token) {
 			return
 		}
-		cur := st.avail.Peek()
-		if !st.rawAnchorHovered() || cur.Hidden || cur.Disabled || (!cur.BeforeLayout && !cur.InView) || st.effectiveDisabled() {
+		if !st.rawAnchorHovered() || !st.avail.Peek().CanAct() || st.effectiveDisabled() {
 			st.scope.clearPending(st.token)
 			return
 		}

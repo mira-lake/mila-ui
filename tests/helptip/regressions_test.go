@@ -70,6 +70,158 @@ func TestHelpTipFooterPressWhileAncestorDisabledRejectedAfterRecovery(t *testing
 			if kind == "url" && len(tt.OpenedURLs()) != 0 {
 				t.Fatalf("url footer opened after press while ancestor disabled: urls=%v", tt.OpenedURLs())
 			}
+
+			// Positive control: a fresh click after recovery still activates.
+			footer, ok = tt.AccessByRole(role, "Run footer")
+			if !ok {
+				t.Fatalf("missing footer %s after recovery", kind)
+			}
+			clickCenter(tt, footer.Bounds)
+			if kind == "callback" && clicks != 1 {
+				t.Fatalf("fresh callback footer click after recovery failed: clicks=%d", clicks)
+			}
+			if kind == "url" && len(tt.OpenedURLs()) != 1 {
+				t.Fatalf("fresh url footer click after recovery failed: urls=%v", tt.OpenedURLs())
+			}
+		})
+	}
+}
+
+func TestHelpTipFooterPressAcrossSyncReopenRejected(t *testing.T) {
+	for _, kind := range []string{"callback", "url"} {
+		t.Run(kind, func(t *testing.T) {
+			open := ui.NewSignal(false)
+			clicks := 0
+			act := &helptip.Action{Label: "Session footer"}
+			role := ui.RoleButton
+			if kind == "url" {
+				act.URL = "https://example.com/session"
+				role = ui.RoleLink
+			} else {
+				act.OnClick = func() { clicks++ }
+			}
+
+			tt := newEnTester(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+					helptip.HelpTip(helptip.Options{
+						Label:    prop.Str("Session guard help"),
+						Title:    prop.Str("Session Guard"),
+						Markdown: prop.Str("Checks footer session generation."),
+						Open:     open,
+						Footer:   act,
+					})
+				})
+			}, 520, 420, testkit.WithReduceMotion(true))
+
+			trigger, ok := tt.AccessByRole(ui.RoleButton, "Session guard help")
+			if !ok {
+				t.Fatal("missing trigger")
+			}
+			clickCenter(tt, trigger.Bounds)
+
+			footer, ok := tt.AccessByRole(role, "Session footer")
+			if !ok {
+				t.Fatalf("missing footer %s", kind)
+			}
+			pt := footer.Bounds.Center()
+
+			// Press while enabled, then synchronously close and reopen (bumping
+			// session generation without unmounting the pressed element) before release.
+			tt.Press(pt, 0)
+			open.Set(false)
+			ui.Flush()
+			open.Set(true)
+			ui.Flush()
+			tt.Release(pt)
+			tt.Frame()
+
+			if kind == "callback" && clicks != 0 {
+				t.Fatalf("stale release activated across sync reopen: clicks=%d", clicks)
+			}
+			if kind == "url" && len(tt.OpenedURLs()) != 0 {
+				t.Fatalf("stale release opened url across sync reopen: urls=%v", tt.OpenedURLs())
+			}
+
+			// Positive control: a fresh click in the new session activates normally.
+			footer, ok = tt.AccessByRole(role, "Session footer")
+			if !ok {
+				t.Fatalf("missing footer %s in new session", kind)
+			}
+			clickCenter(tt, footer.Bounds)
+			if kind == "callback" && clicks != 1 {
+				t.Fatalf("fresh callback click in new session failed: clicks=%d", clicks)
+			}
+			if kind == "url" && len(tt.OpenedURLs()) != 1 {
+				t.Fatalf("fresh url click in new session failed: urls=%v", tt.OpenedURLs())
+			}
+		})
+	}
+}
+
+func TestHelpTipFooterReleaseWhileAncestorDisabledRetiresPopover(t *testing.T) {
+	for _, kind := range []string{"callback", "url"} {
+		t.Run(kind, func(t *testing.T) {
+			open := ui.NewSignal(false)
+			disabled := ui.NewSignal(false)
+			clicks := 0
+			var openLog []bool
+			act := &helptip.Action{Label: "Retire footer"}
+			role := ui.RoleButton
+			if kind == "url" {
+				act.URL = "https://example.com/retire"
+				role = ui.RoleLink
+			} else {
+				act.OnClick = func() { clicks++ }
+			}
+
+			var winCtx *ui.Context
+			tt := newEnTester(t, func() {
+				winCtx = ui.Current()
+				ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Disabled(disabled).Children(func() {
+					helptip.HelpTip(helptip.Options{
+						Label:        prop.Str("Retire guard help"),
+						Title:        prop.Str("Retire Guard"),
+						Markdown:     prop.Str("Retires synchronously when disabled at release."),
+						Open:         open,
+						OnOpenChange: func(next bool) { openLog = append(openLog, next) },
+						Footer:       act,
+					})
+				})
+			}, 520, 420, testkit.WithReduceMotion(true))
+
+			trigger, ok := tt.AccessByRole(ui.RoleButton, "Retire guard help")
+			if !ok {
+				t.Fatal("missing trigger")
+			}
+			clickCenter(tt, trigger.Bounds)
+
+			footer, ok := tt.AccessByRole(role, "Retire footer")
+			if !ok {
+				t.Fatalf("missing footer %s", kind)
+			}
+			pt := footer.Bounds.Center()
+
+			// Press while enabled; disable synchronously right before release,
+			// then re-enable in a post before the next frame paints. The release
+			// itself must still reject activation AND retire open immediately.
+			tt.Press(pt, 0)
+			disabled.Set(true)
+			ui.Flush()
+			winCtx.Post(func() {
+				disabled.Set(false)
+			})
+			tt.Release(pt)
+			tt.Frame()
+
+			if kind == "callback" && clicks != 0 {
+				t.Fatalf("callback footer activated while ancestor disabled at release: clicks=%d", clicks)
+			}
+			if kind == "url" && len(tt.OpenedURLs()) != 0 {
+				t.Fatalf("url footer opened while ancestor disabled at release: urls=%v", tt.OpenedURLs())
+			}
+			if open.Peek() || len(openLog) < 2 || openLog[len(openLog)-1] {
+				t.Fatalf("release while ancestor disabled failed to retire popover synchronously: open=%v log=%v", open.Peek(), openLog)
+			}
 		})
 	}
 }

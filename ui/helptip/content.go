@@ -89,10 +89,7 @@ func renderCardBody(
 				pressedGen = hooks.sessionGen()
 			}
 			return func() bool {
-				if hooks.sessionGen != nil && hooks.sessionGen() != pressedGen {
-					return false
-				}
-				return checkBody(false)
+				return hooks.sessionGen == nil || hooks.sessionGen() == pressedGen
 			}
 		}
 
