@@ -173,91 +173,96 @@ func TestBreadcrumbLinkCancelsPressWhenWindowHides(t *testing.T) {
 func TestBreadcrumbMenuRejectsMidPressTargetURLChange(t *testing.T) {
 	for _, folded := range []bool{false, true} {
 		for _, useRouter := range []bool{false, true} {
-			name := fmt.Sprintf("folded=%t/router=%t", folded, useRouter)
-			t.Run(name, func(t *testing.T) {
-				initialURL := "https://example.com/initial"
-				changedURL := "https://example.com/changed"
-				if useRouter {
-					initialURL = "/initial"
-					changedURL = "/changed"
-				}
-				targetURL := ui.NewSignal(initialURL)
-				router := ui.NewRouter("/start")
-				router.Transition = ui.PageNone
+			for _, midKey := range []ui.Key{0, ui.KeyF2} {
+				name := fmt.Sprintf("folded=%t/router=%t/key=%v", folded, useRouter, midKey)
+				t.Run(name, func(t *testing.T) {
+					initialURL := "https://example.com/initial"
+					changedURL := "https://example.com/changed"
+					if useRouter {
+						initialURL = "/initial"
+						changedURL = "/changed"
+					}
+					targetURL := ui.NewSignal(initialURL)
+					router := ui.NewRouter("/start")
+					router.Transition = ui.PageNone
 
-				buildItems := func() []breadcrumb.Item {
-					if folded {
+					buildItems := func() []breadcrumb.Item {
+						if folded {
+							return []breadcrumb.Item{
+								{ID: "root", Label: "Root", URL: initialURL},
+								{ID: "alpha", Label: "Alpha", URL: targetURL.Get()},
+								{ID: "beta", Label: "Beta", URL: initialURL},
+								{ID: "cur", Label: "Current"},
+							}
+						}
 						return []breadcrumb.Item{
-							{ID: "root", Label: "Root", URL: initialURL},
-							{ID: "alpha", Label: "Alpha", URL: targetURL.Get()},
-							{ID: "beta", Label: "Beta", URL: initialURL},
+							{ID: "docs", Label: "Docs", Children: []breadcrumb.Item{
+								{ID: "alpha", Label: "Alpha", URL: targetURL.Get()},
+								{ID: "beta", Label: "Beta", URL: initialURL},
+							}},
 							{ID: "cur", Label: "Current"},
 						}
 					}
-					return []breadcrumb.Item{
-						{ID: "docs", Label: "Docs", Children: []breadcrumb.Item{
-							{ID: "alpha", Label: "Alpha", URL: targetURL.Get()},
-							{ID: "beta", Label: "Beta", URL: initialURL},
-						}},
-						{ID: "cur", Label: "Current"},
+
+					var opts breadcrumb.Options
+					if folded {
+						opts.MaxItems = 3
 					}
-				}
+					if useRouter {
+						opts.Router = router
+					}
 
-				var opts breadcrumb.Options
-				if folded {
-					opts.MaxItems = 3
-				}
-				if useRouter {
-					opts.Router = router
-				}
-
-				h := testkit.New(t, func() {
-					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-						breadcrumb.Breadcrumb(buildItems, opts)
-					})
-				}, testkit.WithSize(420, 260), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
-				h.SetLocale("en")
-				h.Frame()
-
-				triggerLabel := "Docs"
-				if folded {
-					triggerLabel = "More ancestors"
-				}
-				openMenu := func() ui.Point {
-					t.Helper()
-					tr := h.MustAccessByRole(ui.RoleMenuButton, triggerLabel)
-					h.ClickAt(tr.Bounds.Center())
+					h := testkit.New(t, func() {
+						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+							breadcrumb.Breadcrumb(buildItems, opts)
+						})
+					}, testkit.WithSize(420, 260), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+					h.SetLocale("en")
 					h.Frame()
-					return h.MustAccessByRole(ui.RoleMenuItem, "Alpha").Bounds.Center()
-				}
 
-				ptAlpha := openMenu()
-				h.Press(ptAlpha, 0)
-				targetURL.Set(changedURL)
-				h.Frame()
-				h.Release(ptAlpha)
-				h.Frame()
-
-				if useRouter {
-					if router.Location() != "/start" {
-						t.Fatalf("mid-press menu URL change navigated router to %q", router.Location())
+					triggerLabel := "Docs"
+					if folded {
+						triggerLabel = "More ancestors"
 					}
-				} else if got := h.OpenedURLs(); len(got) != 0 {
-					t.Fatalf("mid-press menu URL change opened %v", got)
-				}
-
-				// Keyboard Enter must continue using the latest target URL.
-				openMenu()
-				h.Key(0, ui.KeyDown)
-				h.Key(0, ui.KeyEnter)
-				if useRouter {
-					if router.Location() != changedURL {
-						t.Fatalf("keyboard Enter did not use latest URL %q: got %q", changedURL, router.Location())
+					openMenu := func() ui.Point {
+						t.Helper()
+						tr := h.MustAccessByRole(ui.RoleMenuButton, triggerLabel)
+						h.ClickAt(tr.Bounds.Center())
+						h.Frame()
+						return h.MustAccessByRole(ui.RoleMenuItem, "Alpha").Bounds.Center()
 					}
-				} else if got := h.OpenedURLs(); !slices.Equal(got, []string{changedURL}) {
-					t.Fatalf("keyboard Enter opened %v, want [%s]", got, changedURL)
-				}
-			})
+
+					ptAlpha := openMenu()
+					h.Press(ptAlpha, 0)
+					targetURL.Set(changedURL)
+					h.Frame()
+					if midKey != 0 {
+						h.Key(0, midKey)
+					}
+					h.Release(ptAlpha)
+					h.Frame()
+
+					if useRouter {
+						if router.Location() != "/start" {
+							t.Fatalf("mid-press menu URL change (key=%v) navigated router to %q", midKey, router.Location())
+						}
+					} else if got := h.OpenedURLs(); len(got) != 0 {
+						t.Fatalf("mid-press menu URL change (key=%v) opened %v", midKey, got)
+					}
+
+					// Keyboard Enter must continue using the latest target URL.
+					openMenu()
+					h.Key(0, ui.KeyDown)
+					h.Key(0, ui.KeyEnter)
+					if useRouter {
+						if router.Location() != changedURL {
+							t.Fatalf("keyboard Enter did not use latest URL %q: got %q", changedURL, router.Location())
+						}
+					} else if got := h.OpenedURLs(); !slices.Equal(got, []string{changedURL}) {
+						t.Fatalf("keyboard Enter opened %v, want [%s]", got, changedURL)
+					}
+				})
+			}
 		}
 	}
 }
@@ -591,22 +596,106 @@ func TestBreadcrumbOpenFoldUnrelatedUpdateAllocationsBounded(t *testing.T) {
 	}
 }
 
-func TestBreadcrumbMenuMidPressKeyDoesNotBypassURLGuard(t *testing.T) {
-	for _, folded := range []bool{false, true} {
-		t.Run(fmt.Sprintf("folded=%t", folded), func(t *testing.T) {
-			targetURL := ui.NewSignal("/initial")
-			router := ui.NewRouter("/start")
-			router.Transition = ui.PageNone
+func makeUniqueSVG(t *testing.T) *ui.SVG {
+	t.Helper()
+	svg, err := ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svg
+}
 
-			buildItems := func() []breadcrumb.Item {
-				if folded {
-					return []breadcrumb.Item{
-						{ID: "root", Label: "Root", URL: "/root"},
-						{ID: "alpha", Label: "Alpha", URL: targetURL.Get()},
-						{ID: "beta", Label: "Beta", URL: "/beta"},
-						{ID: "cur", Label: "Current"},
-					}
+func TestBreadcrumbMenuScrolledClippedRowReleaseRejectsURLChange(t *testing.T) {
+	router := ui.NewRouter("/start")
+	router.Transition = ui.PageNone
+
+	menuItems := make([]breadcrumb.Item, 20)
+	for i := range menuItems {
+		menuItems[i] = breadcrumb.Item{
+			ID:    fmt.Sprintf("item-%d", i),
+			Label: fmt.Sprintf("Item %d", i),
+			URL:   fmt.Sprintf("/initial-%d", i),
+		}
+	}
+	rev := ui.NewSignal(0)
+	bump := func() { rev.Set(rev.Peek() + 1) }
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+				rev.Get()
+				return []breadcrumb.Item{
+					{ID: "docs", Label: "Docs", Children: menuItems},
+					{ID: "cur", Label: "Current"},
 				}
+			}, breadcrumb.Options{Router: router})
+		})
+	}, testkit.WithSize(420, 220), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+
+	tr := h.MustAccessByRole(ui.RoleMenuButton, "Docs")
+	h.ClickAt(tr.Bounds.Center())
+	h.Frame()
+
+	menu := h.MustAccessByRole(ui.RoleMenu, "Docs")
+	fullH := h.MustAccessByRole(ui.RoleMenuItem, "Item 0").Bounds.H
+	// Scroll by half a row height so a row straddles the panel's clip boundary.
+	h.Scroll(menu.Bounds.Center(), 0, fullH/2)
+	h.Frame()
+
+	menu = h.MustAccessByRole(ui.RoleMenu, "Docs")
+	var (
+		straddleIdx = -1
+		visiblePt   ui.Point
+		clippedPt   ui.Point
+	)
+	for i := range menuItems {
+		info, ok := h.AccessByRole(ui.RoleMenuItem, menuItems[i].Label)
+		if !ok || info.Bounds.H <= 6 || info.Bounds.H >= fullH-6 {
+			continue
+		}
+		r := info.Bounds
+		if r.Y <= menu.Bounds.Y+1 {
+			straddleIdx = i
+			visiblePt = r.Center()
+			clippedPt = ui.Point{X: r.X + r.W/2, Y: menu.Bounds.Y - 4}
+			break
+		}
+		if r.Y+r.H >= menu.Bounds.Y+menu.Bounds.H-1 {
+			straddleIdx = i
+			visiblePt = r.Center()
+			clippedPt = ui.Point{X: r.X + r.W/2, Y: menu.Bounds.Y + menu.Bounds.H + 4}
+			break
+		}
+	}
+	if straddleIdx < 0 {
+		t.Fatalf("failed to find a partially clipped menu row after scroll; menu=%+v fullH=%v", menu.Bounds, fullH)
+	}
+
+	h.Press(visiblePt, 0)
+	menuItems[straddleIdx].URL = "/changed-clipped"
+	bump()
+	h.Frame()
+	h.Release(clippedPt)
+	h.Frame()
+
+	if _, open := h.AccessByRole(ui.RoleMenu, "Docs"); open {
+		t.Fatal("release did not trigger native selection of the clipped row")
+	}
+	if router.Location() != "/start" {
+		t.Fatalf("releasing on clipped portion of scrolled row navigated to %q", router.Location())
+	}
+}
+
+func TestBreadcrumbMenuSpaceKeyUpAfterMouseReleaseActivatesLatestTarget(t *testing.T) {
+	router := ui.NewRouter("/start")
+	router.Transition = ui.PageNone
+	targetURL := ui.NewSignal("/initial")
+	var ctx *ui.Context
+
+	h := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			breadcrumb.Breadcrumb(func() []breadcrumb.Item {
 				return []breadcrumb.Item{
 					{ID: "docs", Label: "Docs", Children: []breadcrumb.Item{
 						{ID: "alpha", Label: "Alpha", URL: targetURL.Get()},
@@ -614,38 +703,106 @@ func TestBreadcrumbMenuMidPressKeyDoesNotBypassURLGuard(t *testing.T) {
 					}},
 					{ID: "cur", Label: "Current"},
 				}
-			}
-			opts := breadcrumb.Options{Router: router}
-			triggerLabel := "Docs"
-			if folded {
-				opts.MaxItems = 3
-				triggerLabel = "More ancestors"
-			}
+			}, breadcrumb.Options{Router: router})
+		})
+	}, testkit.WithSize(420, 260), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
-			h := testkit.New(t, func() {
-				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-					breadcrumb.Breadcrumb(buildItems, opts)
-				})
-			}, testkit.WithSize(420, 260), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
-			h.SetLocale("en")
-			h.Frame()
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyHome)
+	if !h.Focused("Alpha") {
+		t.Fatal("Alpha did not take focus")
+	}
 
-			tr := h.MustAccessByRole(ui.RoleMenuButton, triggerLabel)
-			h.ClickAt(tr.Bounds.Center())
-			h.Frame()
-			ptAlpha := h.MustAccessByRole(ui.RoleMenuItem, "Alpha").Bounds.Center()
+	alpha := h.MustAccessByRole(ui.RoleMenuItem, "Alpha")
+	menu := h.MustAccessByRole(ui.RoleMenu, "Docs")
+	blankPt := ui.Point{X: menu.Bounds.X + 2, Y: menu.Bounds.Y + 2}
 
-			h.Press(ptAlpha, 0)
-			targetURL.Set("/changed")
-			h.Frame()
-			h.Key(0, ui.KeyF2)
-			h.Release(ptAlpha)
-			h.Frame()
+	// Hold Space on Alpha, press Alpha with pointer, change URL, then release pointer on
+	// blank menu padding and release Space before Post cleanup runs.
+	h.KeyPress(0, ui.KeySpace)
+	h.Press(alpha.Bounds.Center(), 0)
+	targetURL.Set("/changed")
+	h.Frame()
+	ctx.Post(func() {
+		h.KeyRelease(0, ui.KeySpace)
+	})
+	h.Release(blankPt)
+	h.Frame()
 
-			if router.Location() != "/start" {
-				t.Fatalf("pressing F2 during mid-press URL change bypassed guard and navigated to %q", router.Location())
+	if router.Location() != "/changed" {
+		t.Fatalf("Space KeyUp after blank-area mouse release did not activate latest URL /changed: got %q", router.Location())
+	}
+}
+
+func TestBreadcrumbMenuDragOutClearsPressSnapshot(t *testing.T) {
+	router := ui.NewRouter("/start")
+	router.Transition = ui.PageNone
+	alphaSVG := makeUniqueSVG(t)
+	weakSVG := weak.Make(alphaSVG)
+
+	items := []breadcrumb.Item{
+		{ID: "docs", Label: "Docs", Children: []breadcrumb.Item{
+			{ID: "alpha", Label: "Alpha", URL: "/initial", Icon: alphaSVG},
+			{ID: "beta", Label: "Beta", URL: "/beta"},
+		}},
+		{ID: "cur", Label: "Current"},
+	}
+	alphaSVG = nil
+	rev := ui.NewSignal(0)
+	bump := func() { rev.Set(rev.Peek() + 1) }
+
+	var sawRelease bool
+	h := testkit.New(t, func() {
+		ui.Current().Root().ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerUp {
+				sawRelease = true
 			}
 		})
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+				rev.Get()
+				return items
+			}, breadcrumb.Options{Router: router})
+		})
+	}, testkit.WithSize(420, 260), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+
+	tr := h.MustAccessByRole(ui.RoleMenuButton, "Docs")
+	h.ClickAt(tr.Bounds.Center())
+	h.Frame()
+
+	alpha := h.MustAccessByRole(ui.RoleMenuItem, "Alpha")
+	cur := h.MustAccessByRole(ui.RoleGroup, "Current")
+	h.Press(alpha.Bounds.Center(), 0)
+	sawRelease = false
+	h.Release(cur.Bounds.Center())
+	h.Frame()
+	if !sawRelease {
+		t.Fatal("menu replaced the host's window input observer")
+	}
+	if router.Location() != "/start" {
+		t.Fatal("dragging out of the menu activated an item")
+	}
+
+	// Drop the icon from live items while the menu stays open; if the drag-out
+	// release cleared the press snapshot, nothing retains the unique SVG.
+	items[0].Children[0].Icon = nil
+	items[0].Children[0].URL = "/updated"
+	bump()
+	h.Frame()
+	for range 4 {
+		runtime.GC()
+	}
+	if weakSVG.Value() != nil {
+		t.Fatal("press snapshot retained unique SVG after drag-out release without click")
+	}
+
+	// Subsequent normal click must navigate to the updated URL.
+	alpha = h.MustAccessByRole(ui.RoleMenuItem, "Alpha")
+	h.ClickAt(alpha.Bounds.Center())
+	h.Frame()
+	if router.Location() != "/updated" {
+		t.Fatalf("normal click after drag-out got %q, want /updated", router.Location())
 	}
 }
 
@@ -852,11 +1009,14 @@ func TestBreadcrumbNativeLinkRelativeHoverAddIconUsesPrimaryInk(t *testing.T) {
 }
 
 func TestBreadcrumbDeepSubmenuBranchSwitchReleasesTruncatedCache(t *testing.T) {
+	leafSVG := makeUniqueSVG(t)
+	weakLeafSVG := weak.Make(leafSVG)
+
 	items := []breadcrumb.Item{
 		{ID: "root", Label: "Root", Children: []breadcrumb.Item{
 			{ID: "a", Label: "BranchA", Children: []breadcrumb.Item{
 				{ID: "a1", Label: "LevelA1", Children: []breadcrumb.Item{
-					{ID: "a2", Label: "LeafA2", URL: "/a2"},
+					{ID: "a2", Label: "LeafA2", URL: "/a2", Icon: leafSVG},
 				}},
 			}},
 			{ID: "b", Label: "BranchB", Children: []breadcrumb.Item{
@@ -865,6 +1025,7 @@ func TestBreadcrumbDeepSubmenuBranchSwitchReleasesTruncatedCache(t *testing.T) {
 		}},
 		{ID: "cur", Label: "Current"},
 	}
+	leafSVG = nil
 	rev := ui.NewSignal(0)
 	bump := func() { rev.Set(rev.Peek() + 1) }
 
@@ -885,8 +1046,8 @@ func TestBreadcrumbDeepSubmenuBranchSwitchReleasesTruncatedCache(t *testing.T) {
 		t.Fatal("LeafA2 did not take focus")
 	}
 
-	// Switch to BranchB (depth 1), drop old BranchA deep subtree, and verify GC collects it.
-	oldDeep := weak.Make(&items[0].Children[0].Children[0].Children[0])
+	// Switch to BranchB (depth 1), drop BranchA's deep subtree, and verify GC collects the
+	// leaf-only SVG that was strongly held by the truncated submenu digest.
 	h.Key(0, ui.KeyEscape)
 	h.Key(0, ui.KeyEscape)
 	h.Key(0, ui.KeyDown)
@@ -900,7 +1061,7 @@ func TestBreadcrumbDeepSubmenuBranchSwitchReleasesTruncatedCache(t *testing.T) {
 	for range 4 {
 		runtime.GC()
 	}
-	if oldDeep.Value() != nil {
-		t.Fatal("truncated deep submenu branch slice was retained after switching to shallower sibling")
+	if weakLeafSVG.Value() != nil {
+		t.Fatal("truncated deep submenu digest strongly retained leaf-only SVG after branch switch")
 	}
 }

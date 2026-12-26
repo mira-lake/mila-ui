@@ -129,6 +129,9 @@ func BenchmarkBreadcrumbFoldUpdate(b *testing.B) {
 				b.StartTimer()
 				h.ClickAt(tr)
 				h.Frame()
+				b.StopTimer()
+				h.Close()
+				b.StartTimer()
 			}
 		})
 
@@ -155,5 +158,25 @@ func BenchmarkBreadcrumbFoldUpdate(b *testing.B) {
 				b.StartTimer()
 			}
 		})
+	}
+}
+
+func BenchmarkBreadcrumbFoldPress(b *testing.B) {
+	items := breadcrumbPath(4096)
+	h := testkit.New(b, func() {
+		breadcrumb.Breadcrumb(items, breadcrumb.Options{MaxItems: 3})
+	}, testkit.WithSize(420, 300), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	h.ClickAt(h.MustAccessByRole(ui.RoleMenuButton, "More ancestors").Bounds.Center())
+	pt := h.MustAccessByRole(ui.RoleMenuItem, "Location 1").Bounds.Center()
+	h.Press(pt, 0)
+	h.CancelPress()
+	b.ReportAllocs()
+	for b.Loop() {
+		h.Press(pt, 0)
+		b.StopTimer()
+		h.CancelPress()
+		b.StartTimer()
 	}
 }

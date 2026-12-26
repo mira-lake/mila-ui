@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -190,6 +191,10 @@ func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 	// Track mounted menu open signals so opening one ancestor menu closes any
 	// other open menu and hiding or disabling the path retires open popups.
 	openMenus := map[string]*ui.Signal[bool]{}
+	// A pointer can leave a menu and release over the trail. Observe the
+	// trail before returning it without replacing the window's input handler.
+	trailInput := overlay.NewInputHub()
+	mount.ObserveInput(root, func(ev ui.InputEvent) { trailInput.Dispatch(ev) })
 	closeOthers := func(keep string) {
 		for k, sig := range openMenus {
 			if k != keep && sig.Peek() {
@@ -263,6 +268,7 @@ func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 					case itemKindMenu:
 						breadcrumbMenuSlot(
 							c,
+							trailInput,
 							rowKey,
 							readEntry,
 							rootDisabled,

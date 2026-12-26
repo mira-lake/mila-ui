@@ -18,6 +18,7 @@ import (
 
 func breadcrumbMenuSlot(
 	c *ui.Context,
+	trailInput *overlay.InputHub,
 	rowKey string,
 	readEntry *ui.Memo[*visibleEntry],
 	rootDisabled ui.Reader[bool],
@@ -57,7 +58,7 @@ func breadcrumbMenuSlot(
 		}
 		ve := readEntry.Get()
 		dis := rootDisabled.Get() || ve.item.Disabled
-		return branchCache.changed(ve.item.Children, dis)
+		return branchCache.sync(ve.item.Children, dis)
 	})
 
 	readers.WatchBool(slotDisabled.Get, func(dis, _ bool) {
@@ -174,21 +175,16 @@ func breadcrumbMenuSlot(
 		return projectBranch(parent.Children, baseDis || parent.Disabled, prefix, rootAnc, openSig, &branchCache)
 	}
 
-	var (
-		pressState menuPressState
-		pressSeq   uint64
-	)
-
+	var pending *menuPressState
 	overlay.WithSubmenuSource(parts.Trigger, rootSubmenu, func() {
 		menupkg.BuildPopupNavigation(parts, rootGroups, menupkg.Options{
 			Label: readItemLabel,
 			Width: 240,
 			OnAction: func(encodedPath string) {
-				var releasePress menuPressState
-				if pressState.active && pressState.releasing {
-					releasePress = pressState
-					pressState = menuPressState{}
-				}
+				// A clipped row can receive a native click even when the
+				// release missed the panel. Consume the press on dispatch.
+				press := pending
+				pending = nil
 				ui.Flush()
 				if !*alive || winHidden.Peek() || isRootDisabledSync() {
 					return
@@ -205,11 +201,11 @@ func breadcrumbMenuSlot(
 				if !ok || target == "" {
 					return
 				}
-				if releasePress.active && len(steps) == 1 {
-					if releasePress.canceled || releasePress.hideEpoch != *winHideEpoch {
+				if press != nil && !press.keyboard && len(steps) == 1 {
+					if press.canceled || press.hideEpoch != *winHideEpoch {
 						return
 					}
-					if snapURL, snapOK := resolvePressSnapshotStep(releasePress.items, steps[0]); !snapOK || snapURL != target {
+					if snapURL, snapOK := resolvePressSnapshotStep(press.items, steps[0]); !snapOK || snapURL != target {
 						return
 					}
 				}
@@ -218,49 +214,59 @@ func breadcrumbMenuSlot(
 		}, true, func(panel ui.Element, _ bool) {
 			panelAlive := true
 			focusPending := false
-			pressSeq++
-			pressState = menuPressState{}
+			pending = nil
 			if !branchCache.has {
 				ve := readEntry.Peek()
-				branchCache.rebuild(ve.item.Children, rootDisabled.Peek() || ve.item.Disabled)
+				branchCache.sync(ve.item.Children, rootDisabled.Peek() || ve.item.Disabled)
 			}
 
+			// Release and popup teardown may both precede the synchronous
+			// action. A posted cleanup must never clear a newer press.
+			clearAfterDispatch := func() {
+				if press := pending; press != nil {
+					c.Post(func() {
+						if pending == press {
+							pending = nil
+						}
+					})
+				}
+			}
+			release := func(ev ui.InputEvent) {
+				if pending != nil && ev.Kind == ui.InputPointerUp && (ev.Button == 0 || ev.Canceled) {
+					pending.keyboard = false
+					pending.canceled = pending.canceled || ev.Canceled
+					clearAfterDispatch()
+				}
+			}
+			trailInput.Observe(release)
 			mount.ObserveInput(panel, func(ev ui.InputEvent) {
 				switch ev.Kind {
 				case ui.InputPointerDown:
-					if ev.Button == 0 {
-						ve := readEntry.Peek()
-						pressSeq++
-						pressState = menuPressState{
-							active:    true,
-							hideEpoch: *winHideEpoch,
-							items:     snapshotPressItems(ve.item.Children),
+					if ev.Button != 0 {
+						if pending != nil {
+							pending.canceled = true
 						}
-					} else if pressState.active {
-						pressState.canceled = true
-						pressState.releasing = false
+						return
 					}
+					items := readEntry.Peek().item.Children
+					// Digests are immutable. If live data is ahead of the
+					// cache, leave its change detection intact.
+					snap := branchCache.root
+					if !branchCache.has || !sameLevelDigest(snap, items) {
+						snap = buildLevelDigest(items)
+					}
+					pending = &menuPressState{hideEpoch: *winHideEpoch, items: snap}
 				case ui.InputPointerUp:
-					if pressState.active {
-						if ev.Canceled {
-							pressState.canceled = true
-						}
-						if ev.Button == 0 {
-							pressState.releasing = true
-							pressSeq++
-							seq := pressSeq
-							c.Post(func() {
-								if *alive && pressSeq == seq {
-									pressState = menuPressState{}
-								}
-							})
-						}
+					release(ev)
+				case ui.InputKeyDown, ui.InputKeyUp:
+					// Enter activates on press, Space on release. A key
+					// that did not activate must leave the pointer guard intact.
+					press := pending
+					if press != nil && (ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEnter && ev.Mods == 0 ||
+						ev.Kind == ui.InputKeyUp && ev.Key == ui.KeySpace) {
+						press.keyboard = true
+						c.Post(func() { press.keyboard = false })
 					}
-				case ui.InputKeyDown:
-					// Clear only the transient release-dispatch window so ordinary keys
-					// held or pressed during a mouse press never drop the URL snapshot,
-					// while keyboard Enter/Space still dispatches the live destination.
-					pressState.releasing = false
 				}
 			})
 
@@ -292,13 +298,7 @@ func breadcrumbMenuSlot(
 			ui.OnCleanup(func() {
 				panelAlive = false
 				branchCache = openBranchCache{}
-				pressSeq++
-				seq := pressSeq
-				c.Post(func() {
-					if *alive && pressSeq == seq {
-						pressState = menuPressState{}
-					}
-				})
+				clearAfterDispatch()
 			})
 		})
 	})
@@ -380,10 +380,15 @@ func (bc *openBranchCache) truncate(keep int) {
 	}
 }
 
-func (bc *openBranchCache) rebuild(root []Item, disabled bool) {
+func (bc *openBranchCache) sync(root []Item, disabled bool) bool {
+	dirty := !bc.has || bc.disabled != disabled
+	if !bc.has || !sameLevelDigest(bc.root, root) {
+		bc.root = buildLevelDigest(root)
+		dirty = true
+	}
 	bc.has = true
 	bc.disabled = disabled
-	bc.root = buildLevelDigest(root)
+
 	cur := root
 	anc := pushItemAncestor(nil, cur)
 	keep := 0
@@ -398,38 +403,17 @@ func (bc *openBranchCache) rebuild(root []Item, disabled bool) {
 		}
 		cur = it.Children
 		anc = pushItemAncestor(anc, cur)
-		bc.sub[d] = buildLevelDigest(cur)
+		if !sameLevelDigest(bc.sub[d], cur) {
+			bc.sub[d] = buildLevelDigest(cur)
+			dirty = true
+		}
 		keep = d + 1
 	}
-	bc.truncate(keep)
-}
-
-func (bc *openBranchCache) changed(root []Item, disabled bool) bool {
-	if !bc.has || bc.disabled != disabled || !sameLevelDigest(bc.root, root) {
-		bc.rebuild(root, disabled)
-		return true
+	if keep < len(bc.path) {
+		bc.truncate(keep)
+		dirty = true
 	}
-	cur := root
-	anc := pushItemAncestor(nil, cur)
-	for d, st := range bc.path {
-		idx := findOccurrence(cur, st)
-		if idx < 0 {
-			bc.rebuild(root, disabled)
-			return true
-		}
-		it := cur[idx]
-		if it.Disabled || len(it.Children) == 0 || hasItemAncestor(anc, it.Children) {
-			bc.rebuild(root, disabled)
-			return true
-		}
-		cur = it.Children
-		anc = pushItemAncestor(anc, cur)
-		if !sameLevelDigest(bc.sub[d], cur) {
-			bc.rebuild(root, disabled)
-			return true
-		}
-	}
-	return false
+	return dirty
 }
 
 func (bc *openBranchCache) trackSubmenu(prefix []destStep, items []Item) {
@@ -438,7 +422,9 @@ func (bc *openBranchCache) trackSubmenu(prefix []destStep, items []Item) {
 		return
 	}
 	if depth < len(bc.path) && sameDestSteps(bc.path[:depth+1], prefix) {
-		bc.sub[depth] = buildLevelDigest(items)
+		if !sameLevelDigest(bc.sub[depth], items) {
+			bc.sub[depth] = buildLevelDigest(items)
+		}
 		return
 	}
 	bc.truncate(depth)
@@ -458,43 +444,19 @@ func sameDestSteps(a, b []destStep) bool {
 	return true
 }
 
-type menuPressItem struct {
-	id          string
-	url         string
-	disabled    bool
-	hasChildren bool
-}
-
 type menuPressState struct {
-	active    bool
-	releasing bool
+	keyboard  bool
 	canceled  bool
 	hideEpoch uint64
-	items     []menuPressItem
+	items     []itemDigest
 }
 
-func snapshotPressItems(items []Item) []menuPressItem {
-	if len(items) == 0 {
-		return nil
-	}
-	out := make([]menuPressItem, len(items))
-	for i, it := range items {
-		out[i] = menuPressItem{
-			id:          it.ID,
-			url:         it.URL,
-			disabled:    it.Disabled,
-			hasChildren: len(it.Children) > 0,
-		}
-	}
-	return out
-}
-
-func resolvePressSnapshotStep(items []menuPressItem, st destStep) (string, bool) {
+func resolvePressSnapshotStep(items []itemDigest, st destStep) (string, bool) {
 	seen := 0
 	for i := range items {
 		if items[i].id == st.id {
 			if seen == st.occ {
-				if items[i].disabled || items[i].hasChildren {
+				if items[i].disabled || items[i].childLen > 0 {
 					return "", false
 				}
 				return items[i].url, true
