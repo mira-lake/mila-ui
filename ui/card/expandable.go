@@ -117,10 +117,16 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 	tokens := paintutil.ObserveTheme(root)
 	hostDisabled, syncDisabled := mount.ObserveHostDisabled(root)
 	dirReader := mount.WatchDirection(c, root)
-	gate := overlay.TrackAvailability(root, hostDisabled, nil)
+	// The layout probe already reports inherited Disabled before paint.
+	// Track the card's bounds on a passive leaf so a second, paint-time
+	// notification won't request another frame on disable or re-enable.
+	var gate *overlay.AvailabilityGate
+	root.Children(func() {
+		bounds := ui.Text("").Style(paintutil.CanvasStyle).HitTest(paintutil.NoHit).AccessHidden(true)
+		gate = overlay.TrackAvailability(bounds, hostDisabled, nil)
+	})
 	syncUnavailable := func() bool {
-		a := gate.Peek()
-		return a.Hidden || a.Disabled || syncDisabled()
+		return syncDisabled() || gate.Peek().Hidden
 	}
 
 	// Give the parent the current width so it can align the card and its
