@@ -130,21 +130,9 @@ func (kb *tagKeyboard) bindEditor(hub *overlay.InputHub, edits *tagEdits, cb *su
 	input.OnKey(func(k ui.KeyEvent) bool {
 		return kb.editorKey(k, edits, cb)
 	})
-	var lastDraft string
-	draftReady := false
-	ui.Watch(edits.draft.Get, func(next, _ string) {
-		if !draftReady {
-			draftReady = true
-			lastDraft = next
-			return
-		}
-		if next == lastDraft {
-			return
-		}
-		lastDraft = next
-		// Native undo/redo mutates the bound draft signal directly without
-		// firing OnChange; reset stale preedit markers on empty draft.
-		if next == "" {
+	// Undo and host assignments can clear the draft without firing OnChange.
+	ui.Watch(func() bool { return edits.draft.Get() == "" }, func(empty, _ bool) {
+		if empty {
 			kb.ime.preeditComma = false
 		}
 	})
@@ -163,7 +151,6 @@ func (kb *tagKeyboard) bindEditor(hub *overlay.InputHub, edits *tagEdits, cb *su
 			edits.draft.Set(text)
 		}
 		if !edits.canEdit() {
-			lastDraft = edits.draft.Peek()
 			return
 		}
 		composing := kb.composing()
@@ -171,7 +158,6 @@ func (kb *tagKeyboard) bindEditor(hub *overlay.InputHub, edits *tagEdits, cb *su
 		if edits.commitComma("", edits.draft.Peek(), suppress) && cb != nil {
 			cb.text.Set(edits.draft.Peek())
 		}
-		lastDraft = edits.draft.Peek()
 	})
 	input.OnSubmit(func() {
 		if !kb.composing() {

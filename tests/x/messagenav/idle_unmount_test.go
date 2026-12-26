@@ -69,3 +69,16 @@ func TestMessageNavZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	h.SettleFrames(6)
 	testkit.AssertCleanUnmount(t, h, mounted)
 }
+
+func TestDisabledRailSettlesAfterPaint(t *testing.T) {
+	var state messagenav.State
+	entries := []messagenav.Entry{{ID: "a", Label: "First"}}
+	h := testkit.New(t, func() {
+		ui.Column().Disabled(true).Children(func() {
+			messagenav.Rail(&state, entries, messagenav.Options{})
+		})
+	})
+	h.Frame()
+	h.Frame()
+	h.AssertZeroIdleRepaints(30)
+}

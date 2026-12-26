@@ -108,6 +108,7 @@ type State struct {
 	panX          float32
 	panY          float32
 	immediate     bool
+	lastStage     Rect
 	lastFitScale  float32
 	lastEffective float32
 	hideCaption   bool
@@ -118,7 +119,7 @@ type State struct {
 	pendingActual bool
 
 	cachedPctValid bool
-	cachedPctScale float32
+	cachedPercent  float64
 	cachedPctText  string
 
 	gesture           stageGesture
@@ -192,6 +193,7 @@ func (s *State) ApplyUpgrade(req Request, origin Origin, oldW, oldH, newW, newH 
 	if !validNew || !validOld || oldW != newW || oldH != newH {
 		// A zoom command before the next layout must use the new fit scale.
 		s.lastFitScale = 0
+		s.cancelBackdropTap()
 	}
 	if s.mode == zoomCustom && validOld && validNew && oldW != newW {
 		adjusted := float32(float64(s.scale) * (float64(oldW) / float64(newW)))
@@ -222,7 +224,7 @@ func (s *State) PaintedOpen() bool { return s.paintedOpen }
 // When both the open request and candidate thumbnail carry non-empty origins,
 // origin identity takes precedence over trigger handle reuse.
 func (s *State) IsThumbnailLifted(hasActiveImage, sameTrigger bool, itemOrigin Origin) bool {
-	if !s.open || !s.paintedOpen || !hasActiveImage {
+	if !s.open || !s.paintedOpen || s.paintedGeneration != s.req.Generation || !hasActiveImage {
 		return false
 	}
 	if s.req.Origin != (Origin{}) && itemOrigin != (Origin{}) {
@@ -237,8 +239,8 @@ func (s *State) IsFitted() bool {
 	return s.mode == zoomFit && s.panX == 0 && s.panY == 0
 }
 
-// EffectiveScale returns the most recently resolved DIP scale factor, or 1 when
-// not yet laid out.
+// EffectiveScale returns the manual target scale when set. In fit mode it
+// returns the last resolved scale until layout runs again, or 1 before layout.
 func (s *State) EffectiveScale() float32 {
 	if s.mode == zoomCustom && finitePositive(s.scale) {
 		return s.scale
@@ -344,11 +346,8 @@ func (s *State) AdvancePaint(now time.Time, reduceMotion, windowHidden bool, exi
 	s.exitStart = time.Time{}
 	// Returning to the same open image does not start another opening flight.
 	reduceMotion = reduceMotion || (!s.paintedOpen && s.paintedGeneration == s.req.Generation)
-	needInvalidate := false
-	if !s.paintedOpen {
-		s.paintedOpen = true
-		needInvalidate = true
-	}
+	needInvalidate := !s.paintedOpen || s.paintedGeneration != s.req.Generation
+	s.paintedOpen = true
 	s.paintedGeneration = s.req.Generation
 	if windowHidden {
 		s.resetGesture()
@@ -385,6 +384,7 @@ func (s *State) UpdateFooter(in StageInput) {
 	in.HideCaption = s.hideCaption
 	if h := in.footerHeight(); h != s.footerH {
 		s.footerH = h
+		s.cancelBackdropTap()
 		s.lastFitScale = 0
 	}
 }
@@ -411,19 +411,23 @@ func (s *State) ResolveStage(in StageInput) StageLayout {
 	}
 	chromePadX, chromePadY := chromePadding(w)
 	topPad := max(stageTopPadding, finiteNonNegative(in.ToolbarClearance))
-	stageW := max(float32(1), w-2*sidePad)
+	stageW := min(w, max(float32(1), w-2*sidePad))
 	stageH := stageHeight(h, topPad, chromePadY, s.footerH)
-	stage := Rect{X: sidePad, Y: topPad, W: stageW, H: stageH}
+	stage := Rect{X: min(sidePad, w-stageW), Y: min(topPad, h-stageH), W: stageW, H: stageH}
+	if stage != s.lastStage {
+		s.cancelBackdropTap()
+		s.lastStage = stage
+	}
 	stageCX := stage.X + stageW*0.5
 	stageCY := stage.Y + stageH*0.5
 
 	fit, scale := s.resolveViewport(iw, ih, stage)
 	var fitW, fitH, targetW, targetH float32
 	if hasImage {
-		fitW = finiteNonNegative(iw * fit)
-		fitH = finiteNonNegative(ih * fit)
-		targetW = finiteNonNegative(iw * scale)
-		targetH = finiteNonNegative(ih * scale)
+		fitW = scaledSpan(iw, fit)
+		fitH = scaledSpan(ih, fit)
+		targetW = scaledSpan(iw, scale)
+		targetH = scaledSpan(ih, scale)
 	}
 	canPan := hasImage && stage.overflows(targetW, targetH)
 	return StageLayout{
@@ -474,8 +478,8 @@ func (s *State) resolveViewport(iw, ih float32, stage Rect) (fit, scale float32)
 }
 
 func (s *State) clampPan(iw, ih, scale float32, stage Rect) {
-	s.panX = clampPanAxis(s.panX, iw*scale, stage.W)
-	s.panY = clampPanAxis(s.panY, ih*scale, stage.H)
+	s.panX = clampPanAxis(s.panX, scaledSpan(iw, scale), stage.W)
+	s.panY = clampPanAxis(s.panY, scaledSpan(ih, scale), stage.H)
 }
 
 func (s *State) inputStage(l StageLayout) Rect {
@@ -504,6 +508,7 @@ func (s *State) AdoptVisibleViewport(scale, panX, panY, imgW, imgH float32, layo
 		return false
 	}
 	// The visible frame supersedes any queued zoom targets.
+	s.cancelBackdropTap()
 	s.clearPending()
 	stage := s.inputStage(layout)
 	s.mode = zoomCustom
@@ -527,10 +532,9 @@ func (s *State) ZoomAround(px, py, next float32, relative bool, imgW, imgH float
 
 func (s *State) zoomAt(px, py, cur, next float32, relative bool, imgW, imgH float32, stage Rect) bool {
 	if relative {
-		next = float32(float64(next) * float64(cur))
-	}
-	if !finitePositive(next) {
-		return false
+		// Both factors are finite and positive. Clamp overflow and underflow
+		// to the same limits as a keyboard step.
+		next *= cur
 	}
 	next = clampZoom(next, cur)
 	if next == cur {
@@ -565,7 +569,7 @@ func (s *State) PanBy(dx, dy, imgW, imgH float32, layout StageLayout, immediate 
 		return false
 	}
 	stage, _, cur := s.inputViewport(imgW, imgH, layout)
-	tw, th := imgW*cur, imgH*cur
+	tw, th := scaledSpan(imgW, cur), scaledSpan(imgH, cur)
 	if !ValidImageSize(tw, th) || !stage.overflows(tw, th) {
 		return false
 	}
@@ -584,7 +588,14 @@ func (s *State) PanBy(dx, dy, imgW, imgH float32, layout StageLayout, immediate 
 // ObserveScrollGesture updates precise-touchpad gesture intent tracking across
 // gesture phases and reports whether a trailing momentum or modifier-released
 // event belongs to an active zoom gesture and must not flip into panning.
+// Invalid deltas also suppress input before any animation is adopted.
 func (s *State) ObserveScrollGesture(zoomMod, precise, momentum bool, phase ScrollPhase, dx, dy float32) (suppressPan bool) {
+	if !isFinite(dx) || !isFinite(dy) {
+		if phase == ScrollEnded || phase == ScrollCanceled {
+			s.scrollInProgress = false
+		}
+		return true
+	}
 	if !precise {
 		s.scrollGestureZoom = false
 		s.scrollInProgress = false
@@ -633,8 +644,11 @@ func (s *State) ApplyScroll(px, py, dx, dy float32, zoomMod, precise bool, imgW,
 	if !s.open || !ValidImageSize(imgW, imgH) || !layout.stage.valid() {
 		return false, false
 	}
+	if !isFinite(dx) || !isFinite(dy) {
+		return true, false
+	}
 	if zoomMod || !precise {
-		if !isFinite(dy) || dy == 0 {
+		if dy == 0 {
 			return true, false
 		}
 		var factor float32
@@ -661,21 +675,27 @@ func (s *State) zoom(action stageAction) {
 		return
 	}
 	if !finitePositive(s.lastFitScale) {
+		s.cancelBackdropTap()
 		s.enqueuePending(action)
 		return
 	}
 	cur := s.currentScale(s.lastFitScale)
-	next := float32(1)
-	switch action {
-	case actionStepIn:
-		next = clampZoom(cur*zoomStepFactor, cur)
-	case actionStepOut:
-		next = clampZoom(cur/zoomStepFactor, cur)
-	}
+	next := nextZoomScale(cur, action)
 	// Choosing 1:1 is explicit even when the fitted image already has that scale.
 	if next != cur || action == actionSetActual {
 		s.setScale(cur, next, 0, 0, false)
 		s.cancelBackdropTap()
+	}
+}
+
+func nextZoomScale(cur float32, action stageAction) float32 {
+	switch action {
+	case actionStepIn:
+		return clampZoom(cur*zoomStepFactor, cur)
+	case actionStepOut:
+		return clampZoom(cur/zoomStepFactor, cur)
+	default:
+		return 1
 	}
 }
 
@@ -701,7 +721,7 @@ func (s *State) enqueuePending(action stageAction) {
 
 func (s *State) clearScalePercentCache() {
 	s.cachedPctValid = false
-	s.cachedPctScale = 0
+	s.cachedPercent = 0
 	s.cachedPctText = ""
 }
 

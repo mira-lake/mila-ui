@@ -269,6 +269,8 @@ func TestCountWordsAndRunes(t *testing.T) {
 		{"chinese text", "你好世界", 4, 4},
 		{"mixed cjk and english", "  你好 world，测试 42 次！ ", 7, 17},
 		{"japanese kana and kanji", "東京テスト", 5, 5},
+		{"prolonged sound marks before Latin", "スーパーAI", 5, 6},
+		{"halfwidth prolonged sound mark", "ｶｰAI", 3, 4},
 		{"punctuation only", "--- ... !!!", 0, 11},
 	}
 	for _, tc := range cases {

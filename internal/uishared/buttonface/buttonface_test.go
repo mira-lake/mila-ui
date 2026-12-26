@@ -716,3 +716,42 @@ func BenchmarkStrokeDashedAsymmetricClipped(b *testing.B) {
 		})
 	}
 }
+
+func TestIconAngleHiddenAndInvalid(t *testing.T) {
+	ui.TakeTurn(t)
+	angle := ui.NewSignal(float32(math.NaN()))
+	hidden := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		ui.Row().Hidden(hidden).Children(func() {
+			Icon(ContentOptions{
+				Icon: icons.Play, IconAngle: angle.Get,
+				TrackIcon: func(ui.Element) prop.Bool { return func() bool { return !hidden.Get() } },
+			})
+		})
+	}, 200, 80)
+	defer tt.Close()
+	tt.Frame()
+	angle.Set(90)
+	tt.Frame()
+	if !tt.Animating() {
+		t.Fatal("visible glyph did not turn")
+	}
+	hidden.Set(true)
+	tt.Frame()
+	tt.Frame()
+	angle.Set(180)
+	tt.Frame()
+	tt.Frame()
+	if tt.Animating() || tt.FrameRequested() {
+		t.Error("hidden glyph kept turning")
+	}
+	hidden.Set(false)
+	tt.Frame()
+	angle.Set(float32(math.Inf(1)))
+	tt.Frame()
+	if tt.Animating() {
+		t.Fatal("invalid angle changed the target")
+	}
+	internaltest.AssertClean(t, tt)
+}

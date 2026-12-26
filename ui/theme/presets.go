@@ -205,7 +205,7 @@ var builtinSpecs = func() [8]paletteSpec {
 }()
 
 var oledSpec = func() paletteSpec {
-	p := paletteSpec{PresetInfo: PresetInfo{Mode: AppearanceBlack}, canvas: rgb000000, base: rgb000000, inset: rgb000000, raised: rgb000000, overlay: rgb000000, subtle: rgb000000, control: rgb6B6B6B,
+	p := paletteSpec{PresetInfo: PresetInfo{Mode: AppearanceBlack}, canvas: rgb000000, base: rgb000000, inset: rgb000000, raised: rgb000000, overlay: rgb000000, subtle: rgb000000, control: rgb787878,
 		text: rgbEDEDED, secondary: rgbC6C6C6, muted: rgbA8A8A8, action: rgb3875B8, onAction: rgbFFFFFF,
 		actionShades: cobaltActionShades, brand: rgbD97757, focus: rgbDEDEDE, accents: &inkAccents}
 	p.initialize()

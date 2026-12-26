@@ -437,7 +437,6 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 			if st.core.BeginOpen() {
 				st.Directory.core.CenterActive = true
 			}
-			st.Rail.core.Preview = false
 			return
 		}
 		if prev {
@@ -464,7 +463,6 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 		if st.core.BeginOpen() {
 			st.Directory.core.CenterActive = true
 		}
-		st.Rail.core.Preview = false
 	}
 
 	// Anchored directory overlay panel.

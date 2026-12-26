@@ -24,7 +24,7 @@ func TestSplitNativeRailLifetime(t *testing.T) {
 	}, testkit.WithSize(720, 240), testkit.WithMode(theme.AppearanceLight))
 
 	h.Key(0, ui.KeyTab)
-	if !h.Focused("Divider") {
+	if !h.Focused("分隔条") {
 		t.Fatal("Tab did not focus the native rail")
 	}
 	h.Key(0, ui.KeyLeft)
@@ -33,7 +33,7 @@ func TestSplitNativeRailLifetime(t *testing.T) {
 	}
 	h.Resize(240, 240)
 	h.Frame()
-	r, ok := h.Find("Divider")
+	r, ok := h.Find("分隔条")
 	if !ok {
 		t.Fatal("compressed native rail missing")
 	}
@@ -55,7 +55,7 @@ func TestSplitNativeRailLifetime(t *testing.T) {
 	h.Resize(720, 240)
 	h.Frame()
 	for _, hiddenMode := range []split.SplitMode{split.Main, split.Side} {
-		r, ok = h.Find("Divider")
+		r, ok = h.Find("分隔条")
 		if !ok {
 			t.Fatal("restored native rail missing")
 		}
@@ -64,7 +64,7 @@ func TestSplitNativeRailLifetime(t *testing.T) {
 		h.Press(ui.Point{X: r.X, Y: 100}, 0)
 		mode.Set(hiddenMode)
 		h.Frame()
-		if _, ok := h.AccessByRole(ui.RoleSplitter, ""); ok || h.Focused("Divider") {
+		if _, ok := h.AccessByRole(ui.RoleSplitter, ""); ok || h.Focused("分隔条") {
 			t.Fatalf("mode %v: hidden rail remained accessible or focused", hiddenMode)
 		}
 		h.MoveTo(ui.Point{X: r.X - 30, Y: 100})
@@ -103,7 +103,7 @@ func TestSplitNativeRailFollowsKeyedReorder(t *testing.T) {
 		})
 	}, testkit.WithSize(720, 320), testkit.WithMode(theme.AppearanceLight))
 
-	r, ok := h.Find("Divider")
+	r, ok := h.Find("分隔条")
 	if !ok {
 		t.Fatal("native rail missing")
 	}
@@ -141,7 +141,7 @@ func TestSplitReopenedRailRequiresNewPress(t *testing.T) {
 				}, func() { ui.Text("main") }, func() { ui.Text("side") }).Style(s.Height(s.Fill))
 			}, testkit.WithSize(720, 240), testkit.WithMode(theme.AppearanceLight))
 
-			rail, ok := h.Find("Divider")
+			rail, ok := h.Find("分隔条")
 			if !ok {
 				t.Fatal("native rail missing")
 			}
@@ -165,19 +165,19 @@ func TestSplitReopenedRailRequiresNewPress(t *testing.T) {
 			}
 			h.Release(ui.Point{X: x - 70, Y: 100})
 			h.Key(0, ui.KeyLeft)
-			if width.Peek() != 180 || h.Focused("Divider") {
-				t.Fatalf("old release or focus affected reopened rail: width=%v, focused=%v", width.Peek(), h.Focused("Divider"))
+			if width.Peek() != 180 || h.Focused("分隔条") {
+				t.Fatalf("old release or focus affected reopened rail: width=%v, focused=%v", width.Peek(), h.Focused("分隔条"))
 			}
 
-			rail, ok = h.Find("Divider")
+			rail, ok = h.Find("分隔条")
 			if !ok {
 				t.Fatal("reopened native rail missing")
 			}
 			h.Press(ui.Point{X: rail.X, Y: 100}, 0)
 			h.MoveTo(ui.Point{X: rail.X + 20, Y: 100})
 			h.Release(ui.Point{X: rail.X + 20, Y: 100})
-			if width.Peek() != 160 || !h.Focused("Divider") {
-				t.Fatalf("fresh drag did not resize and focus the reopened rail: width=%v, focused=%v", width.Peek(), h.Focused("Divider"))
+			if width.Peek() != 160 || !h.Focused("分隔条") {
+				t.Fatalf("fresh drag did not resize and focus the reopened rail: width=%v, focused=%v", width.Peek(), h.Focused("分隔条"))
 			}
 		})
 	}

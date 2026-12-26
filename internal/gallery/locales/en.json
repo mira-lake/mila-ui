@@ -550,12 +550,14 @@
       }
     }
   },
-  "@homeForAIPillGuides": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
+  "@homePairBlack": {
+    "description": "Fixed appearance name. Preserve the spelling."
+  },
+  "@homePairLight": {
+    "description": "Fixed appearance name. Preserve the spelling."
+  },
+  "@shellBlack": {
+    "description": "Fixed appearance name. Preserve the spelling."
   },
   "@homePartitionCount": {
     "placeholders": {
@@ -657,10 +659,10 @@
     }
   },
   "@radioCardDark": {
-    "description": "Fixed English appearance name; preserve exact wording and casing \"Moon dark\"."
+    "description": "Fixed appearance name. Preserve the spelling."
   },
   "@radioCardLight": {
-    "description": "Fixed English appearance name; preserve exact wording and casing \"Moon bright\"."
+    "description": "Fixed appearance name. Preserve the spelling."
   },
   "@recorderInPlaceListening": {
     "placeholders": {
@@ -904,10 +906,10 @@
     }
   },
   "@shellDark": {
-    "description": "Fixed English appearance name; preserve exact wording and casing \"Moon dark\"."
+    "description": "Fixed appearance name. Preserve the spelling."
   },
   "@shellLight": {
-    "description": "Fixed English appearance name; preserve exact wording and casing \"Moon bright\"."
+    "description": "Fixed appearance name. Preserve the spelling."
   },
   "@shellPopoverStats": {
     "placeholders": {
@@ -4880,34 +4882,33 @@
   "holdReduced": "Reduce motion",
   "holdReset": "Reset confirmation",
   "homeActionBrowse": "Browse components",
-  "homeCopy": "Copy packages",
   "homeCopyInstall": "Copy install command",
   "homeCopyMCP": "Copy MCP command",
   "homeDrag": "Drag the divider to compare appearances",
-  "homeFeaturedSubtitle": "Six real interactive previews spanning all three partitions. Try them directly or open the full specimen.",
-  "homeFeaturedTitle": "Featured live components",
-  "homeFooterMeta": "Mila UI · MyGo {mygo} · {forms} component forms",
+  "homeFeaturedSubtitle": "Try each component here or select its title to open the full example.",
+  "homeFeaturedTitle": "Featured components",
+  "homeFooterMeta": "Mila UI · MyGo {mygo} · {forms} examples",
   "homeForAIButton": "Open For AI docs",
-  "homeForAIDesc": "Give AI coding agents real Go signatures, semantic tokens, and lifecycle contracts through the 3-tier Skill, local read-only mila-ui-mcp, and embedded L2 guides.",
-  "homeForAIPillGuides": "{count} L2 guides",
-  "homeForAIPillSkill": "3-tier Skill",
-  "homeForAITitle": "Built for AI Agents",
+  "homeForAIDesc": "Run this command from the repository root to start the local MCP server. Connect your AI assistant to look up components, parameters and Go examples.",
+  "homeForAITitle": "Build with AI",
   "homeNavBack": "Back to overview",
   "homePair": "Compare appearances",
-  "homePairBlack": "Dark / OLED",
-  "homePairLight": "Light / Dark",
-  "homePartitionCount": "{forms} forms",
+  "homePairBlack": "Moon dark / Pure Black OLED",
+  "homePairLight": "Moon bright / Moon dark",
+  "homePartitionCount": "{forms} examples",
   "homePartitionDescAI": "AI composers, streaming replies, tool calls, approvals, session collaboration, context meters, and quota pools.",
   "homePartitionDescCore": "Foundations, motion, actions, inputs, pickers, collections, feedback, and overlays.",
   "homePartitionDescEng": "Native charts and activity terrain, file trees, code and Markdown editors, and diff viewers.",
   "homePartitionOpen": "Explore partition",
   "homePartitionsSubtitle": "Organized across core UI, engineering tools, and AI workbench components. Pick any group to jump directly to the catalog.",
   "homePartitionsTitle": "Three catalog partitions",
+  "homePeriod": "14 days",
+  "homePoints": "Show points",
+  "homeRange": "Time range",
+  "homeRequests": "Daily requests",
+  "homeWeek": "7 days",
   "homePitch": "Native Go controls. One interface, three appearances.",
-  "homeProject": "Project name",
   "homeStatForms": "Forms",
-  "homeStatGuides": "L2 guides",
-  "homeStatModules": "Modules",
   "homeStatPackages": "Packages",
   "hoverCardDisabled": "Disable preview",
   "hoverCardFeedbackIdle": "No link clicked yet; hover or press Tab to preview.",
@@ -7355,7 +7356,7 @@
   "shellBlack": "Pure Black OLED",
   "shellBrandHome": "Mila UI overview",
   "shellBrowse": "Browse components by purpose",
-  "shellBrowseAllForms": "Browse all {count} component forms",
+  "shellBrowseAllForms": "Browse all {count} examples",
   "shellBrowseGroups": "Browse component groups",
   "shellCatBasics": "Basics & Actions",
   "shellCatData": "Data Display",

@@ -266,7 +266,7 @@ func controlSubmenuMinWidth(hasSearch bool) float32 {
 // ControlSubmenuWidth computes the desired panel width for a control or
 // searchable submenu, clamping early once maxWidth is reached and caching
 // category badge measurements across promoted descendant leaves. Active-path
-// slice-head cycle detection allows arbitrary finite acyclic depths and shared
+// slice-view cycle detection allows arbitrary finite acyclic depths and shared
 // DAG subtrees while stopping cleanly on true cycles.
 func ControlSubmenuWidth(
 	groups GroupList,
@@ -280,142 +280,115 @@ func ControlSubmenuWidth(
 ) float32 {
 	w := controlSubmenuMinWidth(hasSearch)
 	capW := kernelbase.ClampNonNeg32(maxWidth)
+	if capW > 0 && w >= capW {
+		return capW
+	}
 	if groups == nil || groupHeaderW == nil || entryInfo == nil || rowWidth == nil {
-		if capW > 0 && w >= capW {
-			return capW
-		}
 		return w
 	}
-	var catWidths map[string]float32
-	var activeBuf [16]any
-	var active []any
-	var activeSet map[any]struct{}
-	if rootKey := groups.SliceKey(); rootKey != nil {
-		active = append(activeBuf[:0], rootKey)
+	var activeBuf [activeSetPromoteThreshold]listKey
+	scan := widthScan{
+		entryInfo: entryInfo, rowWidth: rowWidth, categoryBadgeW: categoryBadgeW,
+		leading: leadingSlot, capW: capW, w: w,
 	}
+	scan.activePath = activeBuf[:0]
+	scan.pushActiveKey(listKey{groups.SliceKey(), groups.GroupCount()})
 	gCount := groups.GroupCount()
 	for gi := range gCount {
 		hw := groupHeaderW(groups, gi)
-		w = max(w, kernelbase.ClampNonNeg32(hw))
-		eCount := groups.EntryCount(gi)
-		for ii := range eCount {
-			w = max(w, kernelbase.ClampNonNeg32(rowWidth(groups, gi, ii, leadingSlot)))
-			if capW > 0 && w >= capW {
+		scan.w = max(scan.w, kernelbase.ClampNonNeg32(hw))
+		if scan.capped() {
+			return capW
+		}
+		for ii := range groups.EntryCount(gi) {
+			scan.measure(groups, gi, ii, leadingSlot, 0)
+			if scan.capped() {
 				return capW
 			}
-			if !hasSearch {
-				continue
-			}
-			children := groups.EntryChildren(gi, ii)
-			if children == nil || children.GroupCount() == 0 {
-				continue
-			}
-			label, _ := entryInfo(groups, gi, ii)
-			if catWidths == nil {
-				catWidths = make(map[string]float32, eCount)
-			}
-			w = max(w, descendantSearchWidth(children, label, capW, entryInfo, rowWidth, categoryBadgeW, catWidths, &active, &activeSet))
-			if capW > 0 && w >= capW {
-				return capW
+			if hasSearch {
+				children := groups.EntryChildren(gi, ii)
+				if children != nil {
+					label, _ := entryInfo(groups, gi, ii)
+					scan.descendants(children, label)
+					if scan.capped() {
+						return capW
+					}
+				}
 			}
 		}
 	}
-	return w
+	return scan.width()
 }
 
-func isActiveGroupKey(k any, active []any, activeSet map[any]struct{}) bool {
-	if k == nil {
-		return false
-	}
-	if activeSet != nil {
-		_, ok := activeSet[k]
-		return ok
-	}
-	for _, p := range active {
-		if p == k {
-			return true
-		}
-	}
-	return false
+type widthScan struct {
+	activeLevels
+	entryInfo      func(GroupList, int, int) (string, bool)
+	rowWidth       func(GroupList, int, int, bool) float32
+	categoryBadgeW func(string) float32
+	categories     map[string]float32
+	leading        bool
+	capW, w, plain float32
 }
 
-func descendantSearchWidth(
-	groups GroupList,
-	category string,
-	capW float32,
-	entryInfo func(g GroupList, gi, ii int) (label string, hasLeadingSlot bool),
-	rowWidth func(g GroupList, gi, ii int, leading bool) float32,
-	categoryBadgeW func(category string) float32,
-	catWidths map[string]float32,
-	active *[]any,
-	activeSet *map[any]struct{},
-) float32 {
-	if groups == nil || groups.GroupCount() == 0 {
-		return 0
+// A promoted icon can reserve a column even for earlier iconless rows.
+// Track those rows separately so their text only needs measuring once.
+func (s *widthScan) measure(g GroupList, gi, ii int, leading bool, extra float64) {
+	w := saturateNonNeg32(float64(kernelbase.ClampNonNeg32(s.rowWidth(g, gi, ii, leading))) + extra)
+	if leading {
+		s.leading = true
+		s.w = max(s.w, w)
+	} else {
+		s.plain = max(s.plain, w)
 	}
-	key := groups.SliceKey()
-	if isActiveGroupKey(key, *active, *activeSet) {
-		return 0
-	}
-	if key != nil {
-		if *activeSet == nil && len(*active) >= activeSetPromoteThreshold {
-			m := make(map[any]struct{}, len(*active)*2)
-			for _, p := range *active {
-				m[p] = struct{}{}
-			}
-			*activeSet = m
-		}
-		if *activeSet != nil {
-			(*activeSet)[key] = struct{}{}
-		}
-		*active = append(*active, key)
-		defer func() {
-			last := len(*active) - 1
-			(*active)[last] = nil
-			*active = (*active)[:last]
-			if *activeSet != nil {
-				delete(*activeSet, key)
-			}
-		}()
-	}
+}
 
-	var w float32
-	var catW float64
-	if category != "" && categoryBadgeW != nil {
-		cached, ok := catWidths[category]
+func (s *widthScan) width() float32 {
+	plain := s.plain
+	if s.leading {
+		plain += iconDefaultSize + ItemGap
+	}
+	return max(s.w, plain)
+}
+
+func (s *widthScan) capped() bool { return s.capW > 0 && s.width() >= s.capW }
+
+func (s *widthScan) descendants(g GroupList, category string) {
+	key := listKey{g.SliceKey(), g.GroupCount()}
+	if key.count == 0 || s.isActiveKey(key) {
+		return
+	}
+	s.pushActiveKey(key)
+	defer s.popActiveKey(key)
+	var extra float64
+	if category != "" && s.categoryBadgeW != nil {
+		w, ok := s.categories[category]
 		if !ok {
-			cached = kernelbase.ClampNonNeg32(categoryBadgeW(category))
-			catWidths[category] = cached
+			if s.categories == nil {
+				s.categories = make(map[string]float32)
+			}
+			w = kernelbase.ClampNonNeg32(s.categoryBadgeW(category))
+			s.categories[category] = w
 		}
-		if cached > 0 {
-			catW = float64(cached) + float64(ItemGap)
+		if w > 0 {
+			extra = float64(w) + float64(ItemGap)
 		}
 	}
-	gCount := groups.GroupCount()
-	for gi := range gCount {
-		eCount := groups.EntryCount(gi)
-		for ii := range eCount {
-			children := groups.EntryChildren(gi, ii)
-			label, hasLead := entryInfo(groups, gi, ii)
-			if children != nil && children.GroupCount() > 0 {
-				nextCat := category
-				if label != "" {
-					nextCat = label
+	for gi := range key.count {
+		for ii := range g.EntryCount(gi) {
+			label, lead := s.entryInfo(g, gi, ii)
+			if children := g.EntryChildren(gi, ii); children != nil && children.GroupCount() > 0 {
+				if label == "" {
+					label = category
 				}
-				w = max(w, descendantSearchWidth(children, nextCat, capW, entryInfo, rowWidth, categoryBadgeW, catWidths, active, activeSet))
-				if capW > 0 && w >= capW {
-					return capW
-				}
-				continue
+				s.descendants(children, label)
+			} else {
+				s.measure(g, gi, ii, lead || s.leading, extra)
 			}
-			rowW := saturateNonNeg32(float64(kernelbase.ClampNonNeg32(rowWidth(groups, gi, ii, hasLead))) + catW)
-			w = max(w, rowW)
-			if capW > 0 && w >= capW {
-				return capW
+			if s.capped() {
+				return
 			}
 		}
 	}
-	return w
 }
 
 // AccessibleMetaSummary joins optional supporting accessible metadata parts

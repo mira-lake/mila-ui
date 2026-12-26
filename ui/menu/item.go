@@ -181,7 +181,7 @@ func menuEntryContent(
 	}
 
 	cutoutReader := func() s.Color { return fromRGBA8(visReader.Get().vis.Cutout) }
-	backdropReader := func() s.Color { return fromRGBA8(visReader.Get().vis.Backdrop) }
+	backdropReader := func() menucore.InkBackdrop { return visReader.Get().vis.Backdrop }
 	fitSupportingReader := readers.Func[bool](func() bool { return visReader.Get().vis.FitSupporting })
 	iconColorReader := func() s.Color { return visReader.Get().iconColor }
 	checkInkReader := func() s.Color { return visReader.Get().checkInk }

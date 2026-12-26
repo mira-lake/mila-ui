@@ -263,6 +263,7 @@ func Layout(o Options, slots Slots) ui.Element {
 
 	type shellLayoutFrame struct {
 		plan        splitcore.ShellPlan
+		minPane     float32
 		pane        Pane
 		corePane    splitcore.WorkbenchPane
 		navClosed   bool
@@ -277,7 +278,7 @@ func Layout(o Options, slots Slots) ui.Element {
 	widthTrack.Attach(root)
 	layoutMemo := ui.NewMemoFunc(func() *shellLayoutFrame {
 		viewportW := sizeReader.Get().Width
-		minPane := minPaneWidth(c.Theme())
+		minPane := minPaneWidth(tokens.Get().Native)
 		pane := readPane()
 		corePane := toCorePane(pane)
 
@@ -342,6 +343,7 @@ func Layout(o Options, slots Slots) ui.Element {
 		})
 		return &shellLayoutFrame{
 			plan:        plan,
+			minPane:     minPane,
 			pane:        pane,
 			corePane:    corePane,
 			navClosed:   navClosed,
@@ -532,6 +534,7 @@ func Layout(o Options, slots Slots) ui.Element {
 
 				type snapKey struct {
 					widthBits      uint32
+					minPane        float32
 					pane           splitcore.WorkbenchPane
 					navFittedBits  uint32
 					toolFittedBits uint32
@@ -541,6 +544,7 @@ func Layout(o Options, slots Slots) ui.Element {
 					lf := layoutMemo.Get()
 					return snapKey{
 						widthBits:      math.Float32bits(lf.plan.WorkspaceWidth),
+						minPane:        lf.minPane,
 						pane:           lf.corePane,
 						navFittedBits:  math.Float32bits(lf.plan.Bounded.NavIndependentFitted),
 						toolFittedBits: math.Float32bits(lf.plan.Bounded.ToolIndependentFitted),
@@ -572,7 +576,7 @@ func Layout(o Options, slots Slots) ui.Element {
 						ShowC:        lf.plan.ShowC,
 						ReduceMotion: reducedReader.Get(),
 						ForceSnap:    railFocusedMemo.Get(),
-						Target:       lf.plan.Target,
+						Target:       lf.plan.Bounded.Alloc,
 					})
 					step := coord.core.Finish(plan, splitcore.RevealFinishInput{
 						NavActive:    navF.Active,
@@ -616,13 +620,13 @@ func Layout(o Options, slots Slots) ui.Element {
 								TopInset:          0,
 								Sign:              1,
 								Width:             navWidthSig,
-								Shown:             lf.plan.Bounded.AShown,
+								Shown:             lf.plan.Bounded.Alloc.AW,
 								Reset:             lf.plan.NavReset,
 								DefaultWidth:      lf.plan.NavDefault,
 								DragMin:           lf.plan.Bounded.ADragMin,
 								DragMax:           lf.plan.Bounded.ADragMax,
-								MinBound:          lf.plan.Bounded.NavMin,
-								StaticMax:         lf.plan.Bounded.NavStaticMax,
+								MinBound:          lf.plan.Bounds.NavMin,
+								StaticMax:         lf.plan.Bounds.NavStaticMax,
 								DragCollapse:      lf.plan.Bounds.DragCollapse,
 								CollapseThreshold: lf.plan.Bounds.NavCollapseAt,
 								OnCollapse:        navCol,
@@ -646,13 +650,13 @@ func Layout(o Options, slots Slots) ui.Element {
 								TopInset:          lf.plan.HeaderHeight,
 								Sign:              -1,
 								Width:             toolWidthSig,
-								Shown:             lf.plan.Bounded.CShown,
+								Shown:             lf.plan.Bounded.Alloc.CW,
 								Reset:             lf.plan.ToolReset,
 								DefaultWidth:      lf.plan.ToolDefault,
 								DragMin:           lf.plan.Bounded.CDragMin,
 								DragMax:           lf.plan.Bounded.CDragMax,
-								MinBound:          lf.plan.Bounded.ToolMin,
-								StaticMax:         lf.plan.Bounded.ToolStaticMax,
+								MinBound:          lf.plan.Bounds.ToolMin,
+								StaticMax:         lf.plan.Bounds.ToolStaticMax,
 								DragCollapse:      lf.plan.Bounds.DragCollapse,
 								CollapseThreshold: lf.plan.Bounds.ToolCollapseAt,
 								OnCollapse:        toolCol,

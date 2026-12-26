@@ -228,6 +228,8 @@ func (s *State) Invalidate(origin Origin) bool {
 	return true
 }
 
+// Apply accepts replacements within one opening in call order. Callers
+// loading multiple versions concurrently must discard stale results.
 // Apply updates the active item only while req matches the live opening and
 // item.Origin matches req.Origin. If a higher-resolution image replaces an
 // earlier preview while zoomed manually, Apply preserves the on-screen DIP
@@ -312,8 +314,8 @@ func (s *State) IsFitted() bool {
 	return s != nil && s.core.IsFitted()
 }
 
-// EffectiveScale returns the most recently resolved DIP scale factor, or 1 when
-// not yet laid out.
+// EffectiveScale returns the manual target scale when set. In fit mode it
+// returns the last resolved scale until layout runs again, or 1 before layout.
 func (s *State) EffectiveScale() float32 {
 	if s == nil {
 		return 1

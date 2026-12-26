@@ -32,7 +32,7 @@ type TaskMarkerOptions struct {
 // arc-glow spinner or filled completion check. Failure uses the theme's danger
 // cross; unknown uses a neutral minus. A nil state getter defaults to
 // [Unknown]. It is decorative; its owning row supplies accessible
-// task/state text. Reduced motion slows the shared spinner and skips the
+// task/state text. Reduced motion uses a static running icon and skips the
 // completion transition.
 func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 	c := ui.Current()
@@ -95,7 +95,6 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 	)
 
 	readKind := func() int {
-		_ = tokens.Get()
 		st := readState()
 		switch st {
 		case Done:
@@ -133,10 +132,7 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 					ink = s.TextColor(func() s.Color { return tokens.Get().Surface.Overlay })
 				}
 				if o.Icon != nil {
-					ui.DynamicOn(func() *ui.SVG {
-						_ = tokens.Get()
-						return o.Icon()
-					}, func(svg *ui.SVG) {
+					ui.DynamicOn(o.Icon, func(svg *ui.SVG) {
 						if svg != nil {
 							ui.Icon(svg).Style(s.Size(12, 12), ink)
 						}
@@ -207,7 +203,7 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 			case markerFailed:
 				ui.Icon(icons.X()).Style(s.Size(12, 12), s.TextColor(func() s.Color { return tokens.Get().Status.Danger.Mark }))
 			case markerIdleText:
-				mount.Text(o.Text, paintutil.MutedCaption(tokens), s.FontWeight(s.Medium), s.FontFeatures("tnum"))
+				mount.Text(o.Text, s.MaxWidth(TaskMarkerSize), s.SingleLine(true), s.Ellipsis("…"), paintutil.MutedCaption(tokens), s.FontWeight(s.Medium), s.FontFeatures("tnum"))
 			case markerIdleMinus:
 				ui.Icon(icons.Minus()).Style(s.Size(10, 10), paintutil.MutedText(tokens))
 			}

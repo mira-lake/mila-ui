@@ -1725,12 +1725,11 @@
       }
     }
   },
-  "@homeForAIPillGuides": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
+  "@homePairBlack": {
+    "description": "固定命名，不随翻译调整。"
+  },
+  "@homePairLight": {
+    "description": "固定命名，不随翻译调整。"
   },
   "@homePartitionCount": {
     "placeholders": {
@@ -2616,7 +2615,7 @@
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
   },
   "@radioCardDark": {
-    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+    "description": "固定命名，不随翻译调整。"
   },
   "@radioCardDedicated": {
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
@@ -2643,7 +2642,7 @@
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
   },
   "@radioCardLight": {
-    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+    "description": "固定命名，不随翻译调整。"
   },
   "@radioCardLocal": {
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
@@ -3084,7 +3083,7 @@
     "description": "Component browser"
   },
   "@shellBlack": {
-    "description": "Explicit pure black gallery window appearance."
+    "description": "固定命名，不随翻译调整。"
   },
   "@shellBrowse": {
     "description": "Component browser"
@@ -3112,7 +3111,7 @@
     "description": "Component browser"
   },
   "@shellDark": {
-    "description": "Component browser"
+    "description": "固定命名，不随翻译调整。"
   },
   "@shellDirectory": {
     "description": "Component browser"
@@ -3124,7 +3123,7 @@
     "description": "Component browser"
   },
   "@shellLight": {
-    "description": "Component browser"
+    "description": "固定命名，不随翻译调整。"
   },
   "@shellNoResults": {
     "description": "Component browser"
@@ -7431,34 +7430,33 @@
   "holdReduced": "减少动效",
   "holdReset": "重新体验",
   "homeActionBrowse": "浏览组件",
-  "homeCopy": "复制包路径",
   "homeCopyInstall": "复制安装命令",
   "homeCopyMCP": "复制 MCP 启动命令",
   "homeDrag": "拖动分隔线，对比外观",
-  "homeFeaturedSubtitle": "跨三大分区选取 6 个真实交互控件，可直接操作，点击进入完整文档与示例。",
-  "homeFeaturedTitle": "精选活态组件速览",
-  "homeFooterMeta": "Mila UI · MyGo {mygo} · {forms} 个组件形态",
+  "homeFeaturedSubtitle": "直接试用，点击标题查看完整示例。",
+  "homeFeaturedTitle": "精选组件",
+  "homeFooterMeta": "Mila UI · MyGo {mygo} · {forms} 个示例",
   "homeForAIButton": "查看 For AI 文档",
-  "homeForAIDesc": "通过三层渐进 Skill、本地只读 mila-ui-mcp 与展厅内嵌 L2 指南，让 AI 直接查核真实 Go 签名、语义 Token 与生命周期契约。",
-  "homeForAIPillGuides": "{count} 份 L2 指南",
-  "homeForAIPillSkill": "3 层渐进 Skill",
-  "homeForAITitle": "为 AI Agent 准备的实时参考",
+  "homeForAIDesc": "在仓库根目录运行下面的命令，启动本地 MCP 服务。连接后，AI 助手就能查找组件、参数和 Go 示例。",
+  "homeForAITitle": "让 AI 帮你写界面",
   "homeNavBack": "返回概览",
   "homePair": "外观对比",
-  "homePairBlack": "深色 / 纯黑 OLED",
-  "homePairLight": "浅色 / 深色",
-  "homePartitionCount": "{forms} 形态",
+  "homePairBlack": "月之暗面 / 纯黑 OLED",
+  "homePairLight": "月之亮面 / 月之暗面",
+  "homePartitionCount": "{forms} 个示例",
   "homePartitionDescAI": "AI 对话输入、流式回复、工具调用与审批、会话协作编排、上下文与额度池观测。",
   "homePartitionDescCore": "视觉动效、操作导航、输入编辑、选择器、集合展示、反馈状态与浮层设置。",
   "homePartitionDescEng": "原生图表与活动地形、文件树、代码与 Markdown 编辑及 Diff 审阅。",
   "homePartitionOpen": "进入该分区",
   "homePartitionsSubtitle": "按基础界面、专业与工程和 AI 工作台组织全量组件，点选任一分组直达目录。",
   "homePartitionsTitle": "三大分区直达",
+  "homePeriod": "14 天",
+  "homePoints": "显示数据点",
+  "homeRange": "时间范围",
+  "homeRequests": "每日请求量",
+  "homeWeek": "7 天",
   "homePitch": "用 Go 构建原生界面，一套组件，三种外观。",
-  "homeProject": "项目名称",
   "homeStatForms": "示例形态",
-  "homeStatGuides": "L2 指南",
-  "homeStatModules": "模块",
   "homeStatPackages": "公开包",
   "hoverCardDisabled": "禁用预览",
   "hoverCardFeedbackIdle": "尚未点击引用；悬停或按 Tab 查看预览。",
@@ -9906,7 +9904,7 @@
   "shellBlack": "纯黑 OLED",
   "shellBrandHome": "Mila UI 概览",
   "shellBrowse": "按用途浏览组件",
-  "shellBrowseAllForms": "浏览全部 {count} 个组件形态",
+  "shellBrowseAllForms": "浏览全部 {count} 个示例",
   "shellBrowseGroups": "浏览组件分组",
   "shellCatBasics": "基础与动作",
   "shellCatData": "数据展示",
