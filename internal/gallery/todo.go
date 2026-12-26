@@ -89,11 +89,11 @@ func (d *todoDemo) preview(_ float32) {
 		return style.Of(style.Radius(tok.Radius.Panel), style.Background(style.Palette.Text.Alpha(.025)))
 	}))
 	host.Children(func() {
-		ui.Text(galleryText(c.Locale(), "aiTodoWorkspace")).Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(600))
-		ui.Text(galleryText(c.Locale(), "aiTodoWorkspaceBody")).Style(chatCaption())
+		ui.Text(liveGallery("aiTodoWorkspace")).Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(600))
+		ui.Text(liveGallery("aiTodoWorkspaceBody")).Style(chatCaption())
 		ui.Box().Style(style.Grow(1), style.MinHeight(140))
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12)).Children(func() {
-			ui.Text(galleryText(c.Locale(), "aiTodoPlanLabel")).Style(chatCaption(), style.Grow(1))
+			ui.Text(liveGallery("aiTodoPlanLabel")).Style(chatCaption(), style.Grow(1))
 			checklist.TodoPopover(&d.popup, func() []checklist.TodoItem { return d.items(c.Locale()) }, d.options())
 		})
 	})
@@ -131,7 +131,8 @@ func (d *todoDemo) settings() {
 				d.long.Set(false)
 			}},
 		} {
-			button.Button(galleryText(c.Locale(), action.key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(action.run)
+			action := action
+			button.Button(liveGallery(action.key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(action.run)
 		}
 	})
 }

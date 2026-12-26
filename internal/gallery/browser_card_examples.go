@@ -64,9 +64,10 @@ func (s *State) contentsCard() {
 }
 
 func renderMessageRailCard(selection *string, chapters bool) {
+	c := ui.Current()
 	var curEntries []messagenav.Entry
 	entriesVer := memoVersion(func() bool {
-		blocks := conversationBlocks()
+		blocks := conversationBlocks(c.Locale())
 		entries := make([]messagenav.Entry, 0, len(blocks))
 		for _, block := range blocks {
 			if !block.entry.Reverted && (chapters || block.entry.Kind == messagenav.Turn) {

@@ -540,10 +540,10 @@ func (d *composerInputPreferences) items(locale string, base []composer.Completi
 	return items
 }
 
-func (d *composerInputPreferences) completionOptions(locale string, items []composer.CompletionItem, disableFolderDrillDown bool) composer.CompletionOptions {
+func (d *composerInputPreferences) completionOptions(localeFn func() string, itemsFn func(string) []composer.CompletionItem, disableFolderDrillDown bool) composer.CompletionOptions {
 	return composer.CompletionOptions{
-		Items:                  func() []composer.CompletionItem { return d.items(locale, items) },
-		Categories:             func() []composer.CompletionCategory { return d.categories(locale) },
+		Items:                  func() []composer.CompletionItem { loc := localeFn(); return d.items(loc, itemsFn(loc)) },
+		Categories:             func() []composer.CompletionCategory { return d.categories(localeFn()) },
 		DisableFolderDrillDown: disableFolderDrillDown,
 		DisableShortRefs:       func() bool { return !d.ShortRefs.Get() },
 		OnSelect: func(ref composer.Reference) {

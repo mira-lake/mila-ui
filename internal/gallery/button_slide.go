@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slideconfirm"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -93,12 +92,11 @@ func renderSlideConfirmDanger(d *slideConfirmDemo) {
 
 func renderSlideConfirmVariants(d *slideConfirmDemo) {
 	c := ui.Current()
-	locale := c.Locale()
 	muted := style.Palette.TextMuted
 	theme.WithReducedMotion(d.ReduceMotion, func() {
 		ui.Column().Style(style.AlignSelf(style.Center), style.Width(slideConfirmStageWidth), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Align(style.Start), style.Gap(16)).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(6)).Children(func() {
-				ui.Text(slideConfirmCopy(locale, "PrimaryCaption")).Style(buttonCaptionSize(), style.FontWeight(600), style.TextColor(muted))
+				ui.Text(func() string { return slideConfirmCopy(c.Locale(), "PrimaryCaption") }).Style(buttonCaptionSize(), style.FontWeight(600), style.TextColor(muted))
 
 				slideconfirm.Confirm(d.PrimaryConfirmed, func() string { return slideConfirmCopy(c.Locale(), "PrimaryLabel") }, slideconfirm.Options{
 					Variant:        slideconfirm.Primary,
@@ -110,7 +108,7 @@ func renderSlideConfirmVariants(d *slideConfirmDemo) {
 				}).Disabled(d.Disabled.Get).Style(style.Width(style.Fill))
 			})
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(6)).Children(func() {
-				ui.Text(slideConfirmCopy(locale, "NeutralCaption")).Style(buttonCaptionSize(), style.FontWeight(600), style.TextColor(muted))
+				ui.Text(func() string { return slideConfirmCopy(c.Locale(), "NeutralCaption") }).Style(buttonCaptionSize(), style.FontWeight(600), style.TextColor(muted))
 				slideconfirm.Confirm(d.NeutralConfirmed, func() string { return slideConfirmCopy(c.Locale(), "NeutralLabel") }, slideconfirm.Options{
 					Variant:        slideconfirm.Neutral,
 					Icon:           icons.Lock,
@@ -148,13 +146,12 @@ func (s *State) slideConfirmDetail() documentDetail {
 				},
 				Settings: func() {
 					c := ui.Current()
-					locale := c.Locale()
 					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
-						checkbox.Checkbox(d.Async, checkbox.Options{Label: prop.Str(slideConfirmCopy(locale, "OptAsync"))})
-						checkbox.Checkbox(d.Large, checkbox.Options{Label: prop.Str(slideConfirmCopy(locale, "OptLarge"))})
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(slideConfirmCopy(locale, "OptDisabled"))})
-						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(slideConfirmCopy(locale, "OptReduced"))})
-						button.Button(slideConfirmCopy(locale, "Reset"), button.Options{
+						checkbox.Checkbox(d.Async, checkbox.Options{Label: func() string { return slideConfirmCopy(c.Locale(), "OptAsync") }})
+						checkbox.Checkbox(d.Large, checkbox.Options{Label: func() string { return slideConfirmCopy(c.Locale(), "OptLarge") }})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return slideConfirmCopy(c.Locale(), "OptDisabled") }})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: func() string { return slideConfirmCopy(c.Locale(), "OptReduced") }})
+						button.Button(func() string { return slideConfirmCopy(c.Locale(), "Reset") }, button.Options{
 							Style: button.Style{Size: button.Small},
 							Icon:  icons.RotateCcw,
 						}).Disabled(func() bool { return !d.Confirmed.Get() && !d.busy() }).OnClick(d.resetDanger)
@@ -162,8 +159,8 @@ func (s *State) slideConfirmDetail() documentDetail {
 				},
 				Feedback: func() {
 					c := ui.Current()
-					locale := c.Locale()
 					ui.Text(func() string {
+						locale := c.Locale()
 						switch {
 						case d.busy():
 							return slideConfirmCopy(locale, "BusyFeedback")
@@ -181,7 +178,7 @@ func (s *State) slideConfirmDetail() documentDetail {
 				Preview: func(_ float32) { renderSlideConfirmVariants(d) },
 				Settings: func() {
 					c := ui.Current()
-					button.Button(slideConfirmCopy(c.Locale(), "ResetVariants"), button.Options{
+					button.Button(func() string { return slideConfirmCopy(c.Locale(), "ResetVariants") }, button.Options{
 						Style: button.Style{
 							Size: button.Small,
 						},

@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/backdrop"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -87,7 +86,7 @@ func backdropExitStyle(style string) backdrop.HexagonExitStyle {
 }
 
 func renderBackdropStage(d *backdropDemo, preview bool) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	height := float32(380)
 	if preview {
 		height = 96
@@ -134,9 +133,9 @@ func renderBackdropStage(d *backdropDemo, preview bool) {
 					ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(theme.SpaceSection)).PassThrough(true).Children(func() {
 						ui.Text(func() string {
 							if d.Dismissed.Get() {
-								return backdropCopy(locale, "StageHidden")
+								return backdropCopy(c.Locale(), "StageHidden")
 							}
-							return backdropCopy(locale, "StageHint")
+							return backdropCopy(c.Locale(), "StageHint")
 						}).
 							Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 								return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted))
@@ -153,39 +152,48 @@ func renderBackdropPreview(d *backdropDemo) {
 }
 
 func renderBackdropSettings(d *backdropDemo) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceSection), style.Align(style.End)).Children(func() {
 		galleryWithReduced(d.Reduced.Get, func() {
 			ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceSection), style.Align(style.End)).Children(func() {
-				pageTransitionLabel(backdropCopy(locale, "SizeLabel"), func() {
-					segmented.Segmented(d.Size, []segmented.SegmentOption{
-						{ID: "48", Label: backdropCopy(locale, "SizeCompact")},
-						{ID: "72", Label: backdropCopy(locale, "SizeStandard")},
-						{ID: "96", Label: backdropCopy(locale, "SizeSpacious")},
-					}, segmented.Options{Label: prop.Str(backdropCopy(locale, "SizeLabel")), Size: button.Small})
+				pageTransitionLabel(liveText(backdropCopy, "SizeLabel"), func() {
+					segmented.Segmented(d.Size, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "48", Label: backdropCopy(locale, "SizeCompact")},
+							{ID: "72", Label: backdropCopy(locale, "SizeStandard")},
+							{ID: "96", Label: backdropCopy(locale, "SizeSpacious")},
+						}
+					}, segmented.Options{Label: liveText(backdropCopy, "SizeLabel"), Size: button.Small})
 				})
-				pageTransitionLabel(backdropCopy(locale, "GapLabel"), func() {
-					segmented.Segmented(d.Gap, []segmented.SegmentOption{
-						{ID: "2", Label: backdropCopy(locale, "GapTight")},
-						{ID: "3", Label: backdropCopy(locale, "GapStandard")},
-						{ID: "6", Label: backdropCopy(locale, "GapWide")},
-					}, segmented.Options{Label: prop.Str(backdropCopy(locale, "GapLabel")), Size: button.Small})
+				pageTransitionLabel(liveText(backdropCopy, "GapLabel"), func() {
+					segmented.Segmented(d.Gap, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "2", Label: backdropCopy(locale, "GapTight")},
+							{ID: "3", Label: backdropCopy(locale, "GapStandard")},
+							{ID: "6", Label: backdropCopy(locale, "GapWide")},
+						}
+					}, segmented.Options{Label: liveText(backdropCopy, "GapLabel"), Size: button.Small})
 				})
-				pageTransitionLabel(backdropCopy(locale, "ExitLabel"), func() {
-					segmented.Segmented(d.ExitStyle, []segmented.SegmentOption{
-						{ID: string(backdrop.HexagonExitRipple), Label: backdropCopy(locale, "ExitRipple")},
-						{ID: string(backdrop.HexagonExitZoomFade), Label: backdropCopy(locale, "ExitZoomFade")},
-						{ID: string(backdrop.HexagonExitSweep), Label: backdropCopy(locale, "ExitSweep")},
-					}, segmented.Options{Label: prop.Str(backdropCopy(locale, "ExitLabel")), Size: button.Small})
+				pageTransitionLabel(liveText(backdropCopy, "ExitLabel"), func() {
+					segmented.Segmented(d.ExitStyle, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: string(backdrop.HexagonExitRipple), Label: backdropCopy(locale, "ExitRipple")},
+							{ID: string(backdrop.HexagonExitZoomFade), Label: backdropCopy(locale, "ExitZoomFade")},
+							{ID: string(backdrop.HexagonExitSweep), Label: backdropCopy(locale, "ExitSweep")},
+						}
+					}, segmented.Options{Label: liveText(backdropCopy, "ExitLabel"), Size: button.Small})
 				})
 			})
 		})
 
 		actionLabel := func() string {
 			if d.Dismissed.Get() {
-				return backdropCopy(locale, "Restore")
+				return backdropCopy(c.Locale(), "Restore")
 			}
-			return backdropCopy(locale, "Dismiss")
+			return backdropCopy(c.Locale(), "Dismiss")
 		}
 		button.Button(actionLabel, button.Options{
 			Style: button.Style{Variant: button.Neutral, Size: button.Small},
@@ -193,9 +201,9 @@ func renderBackdropSettings(d *backdropDemo) {
 			d.Dismissed.Set(!d.Dismissed.Peek())
 		})
 
-		checkbox.Checkbox(d.EdgeFade, checkbox.Options{Label: prop.Str(backdropCopy(locale, "EdgeFade"))})
+		checkbox.Checkbox(d.EdgeFade, checkbox.Options{Label: liveText(backdropCopy, "EdgeFade")})
 
-		checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(backdropCopy(locale, "ReduceMotion"))})
+		checkbox.Checkbox(d.Reduced, checkbox.Options{Label: liveText(backdropCopy, "ReduceMotion")})
 	})
 }
 

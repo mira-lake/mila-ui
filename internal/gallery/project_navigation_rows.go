@@ -163,7 +163,7 @@ func navWorkerSlot(workers func() int) {
 	})
 }
 
-func renderSessionElementRow(icon *ui.SVG, worktreeBranch, title string, runtime session.RuntimeKind, workers func() int, readTone func() session.Tone, dot session.StatusOptions, indented bool) {
+func renderSessionElementRow[S ui.StringValue](icon *ui.SVG, worktreeBranch string, title S, runtime session.RuntimeKind, workers func() int, readTone func() session.Tone, dot session.StatusOptions, indented bool) {
 	ink := theme.Color(func(t *theme.Tokens) style.Color {
 		var tone session.Tone
 		if readTone != nil {
@@ -197,7 +197,6 @@ func renderSessionElementRow(icon *ui.SVG, worktreeBranch, title string, runtime
 
 func renderNavRowsPreview(d *navRowsDemo, compact bool) {
 	d.init()
-	locale := ui.Current().Locale()
 	width := float32(340)
 	if compact {
 		width = 290
@@ -218,7 +217,7 @@ func renderNavRowsPreview(d *navRowsDemo, compact bool) {
 		renderWorktreeElementRow("feat/session-nav", d.Expanded, true, counts)
 		ui.Show(d.Expanded, func() {
 			galleryWithReduced(func() bool { return compact || d.Reduced.Get() }, func() {
-				renderSessionElementRow(brands.OpenAI(), "", navRowsCopy(locale, "SampleAgentTitle"), session.RuntimeAgent, func() int { return counts().workers }, func() session.Tone {
+				renderSessionElementRow(brands.OpenAI(), "", liveText(navRowsCopy, "SampleAgentTitle"), session.RuntimeAgent, func() int { return counts().workers }, func() session.Tone {
 					if counts().running > 0 {
 						return session.Running
 					}
@@ -226,7 +225,7 @@ func renderNavRowsPreview(d *navRowsDemo, compact bool) {
 				}, session.StatusOptions{
 					Unread: prop.True, QueuePaused: d.QueuePaused.Get, ReservePauseSlot: true,
 				}, true)
-				renderSessionElementRow(brands.Claude(), "", navRowsCopy(locale, "SampleCLITitle"), session.RuntimeCLI, func() int { return 0 }, func() session.Tone {
+				renderSessionElementRow(brands.Claude(), "", liveText(navRowsCopy, "SampleCLITitle"), session.RuntimeCLI, func() int { return 0 }, func() session.Tone {
 					if counts().running >= 2 {
 						return session.Running
 					}
@@ -255,60 +254,56 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 				ID:    "worktree-conservation",
 				Title: navRowsCopy(s.locale, "WorktreeTitle"),
 				Preview: func(_ float32) {
-					c := ui.Current()
-					locale := c.Locale()
 					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
 						renderNavRowsPreview(d, false)
-						ui.Text(navRowsCopy(locale, "WorktreeHint")).Style(navCaption(), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center))
+						ui.Text(liveText(navRowsCopy, "WorktreeHint")).Style(navCaption(), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center))
 					})
 				},
 				Settings: func() {
-					c := ui.Current()
-					locale := c.Locale()
 					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
-							label := navRowsCopy(locale, "ExpandedToggle")
+							label := liveText(navRowsCopy, "ExpandedToggle")
 							ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
 							galleryWithReduced(d.Reduced, func() {
-								toggle.Switch(d.Expanded, toggle.SwitchOptions{Label: prop.Str(label)})
+								toggle.Switch(d.Expanded, toggle.SwitchOptions{Label: label})
 							})
 						})
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceTight)).Children(func() {
 							ui.Column().Style(style.Grow(1), style.MinWidth(140), style.Gap(theme.SpaceMicro)).Children(func() {
-								label := navRowsCopy(locale, "ShellsLabel")
+								label := liveText(navRowsCopy, "ShellsLabel")
 								ui.Text(label).Style(navCaption(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).AccessHidden(true)
 
 								picker.Select(d.Shells, []picker.SelectOption{
 									{ID: "0", Label: "0"},
 									{ID: "1", Label: "1"},
 									{ID: "2", Label: "2"},
-								}, picker.SelectOptions{Label: prop.Str(label)})
+								}, picker.SelectOptions{Label: label})
 							})
 							ui.Column().Style(style.Grow(1), style.MinWidth(140), style.Gap(theme.SpaceMicro)).Children(func() {
-								label := navRowsCopy(locale, "WorkersLabel")
+								label := liveText(navRowsCopy, "WorkersLabel")
 								ui.Text(label).Style(navCaption(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).AccessHidden(true)
 
 								picker.Select(d.Workers, []picker.SelectOption{
 									{ID: "0", Label: "0"},
 									{ID: "3", Label: "3"},
 									{ID: "8", Label: "8"},
-								}, picker.SelectOptions{Label: prop.Str(label)})
+								}, picker.SelectOptions{Label: label})
 							})
 							ui.Column().Style(style.Grow(1), style.MinWidth(140), style.Gap(theme.SpaceMicro)).Children(func() {
-								label := navRowsCopy(locale, "RunningLabel")
+								label := liveText(navRowsCopy, "RunningLabel")
 								ui.Text(label).Style(navCaption(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).AccessHidden(true)
 
 								picker.Select(d.Running, []picker.SelectOption{
 									{ID: "0", Label: "0"},
 									{ID: "1", Label: "1"},
 									{ID: "2", Label: "2"},
-								}, picker.SelectOptions{Label: prop.Str(label)})
+								}, picker.SelectOptions{Label: label})
 							})
 						})
 
-						checkbox.Checkbox(d.QueuePaused, checkbox.Options{Label: prop.Str(navRowsCopy(locale, "QueuePausedToggle"))})
+						checkbox.Checkbox(d.QueuePaused, checkbox.Options{Label: liveText(navRowsCopy, "QueuePausedToggle")})
 						ui.Row().Style(style.Width(style.Fill), style.Justify(style.Start)).Children(func() {
-							button.Button(navSettingsCopy(locale, "Reset"), button.Options{
+							button.Button(liveText(navSettingsCopy, "Reset"), button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Small},
 								Icon:  icons.RotateCcw,
 							}).OnClick(func() { d.reset() })
@@ -320,25 +315,23 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 				ID:    "alignment",
 				Title: navRowsCopy(s.locale, "AlignmentTitle"),
 				Preview: func(_ float32) {
-					c := ui.Current()
-					locale := c.Locale()
 					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
 						navRowsPanel(340).Children(func() {
 							renderWorktreeElementRow("feat/session-nav", nil, true, func() navRowCounts { return navRowCounts{1, 3, 1} })
 
 							galleryReduced(true, func() {
-								renderSessionElementRow(brands.OpenAI(), "feat/session-nav", navRowsCopy(locale, "SampleAgentTitle"), session.RuntimeAgent, func() int { return 3 }, func() session.Tone { return session.Running }, session.StatusOptions{
+								renderSessionElementRow(brands.OpenAI(), "feat/session-nav", liveText(navRowsCopy, "SampleAgentTitle"), session.RuntimeAgent, func() int { return 3 }, func() session.Tone { return session.Running }, session.StatusOptions{
 									Unread:           prop.True,
 									QueuePaused:      prop.True,
 									ReservePauseSlot: true,
 								}, false)
 
-								renderSessionElementRow(brands.Claude(), "", navRowsCopy(locale, "SampleCLITitle"), session.RuntimeCLI, func() int { return 0 }, func() session.Tone { return session.Hibernated }, session.StatusOptions{
+								renderSessionElementRow(brands.Claude(), "", liveText(navRowsCopy, "SampleCLITitle"), session.RuntimeCLI, func() int { return 0 }, func() session.Tone { return session.Hibernated }, session.StatusOptions{
 									ReservePauseSlot: true,
 								}, false)
 							}, style.Width(style.Fill), style.MinWidth(0))
 						})
-						ui.Text(navRowsCopy(locale, "AlignmentDesc")).Style(navCaption(), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center))
+						ui.Text(liveText(navRowsCopy, "AlignmentDesc")).Style(navCaption(), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center))
 					})
 				},
 			},

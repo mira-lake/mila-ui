@@ -8,7 +8,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -53,9 +52,13 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 					if spoilerExposed(tt, value) {
 						t.Fatal("concealed demo value was exposed")
 					}
-					label := "Show " + prop.ReadText(spoilerOptions(index, language).Label)
+					labelKey := "Label"
+					if index == 1 {
+						labelKey = "Account"
+					}
+					label := "Show " + spoilerCopy(language, labelKey)
 					if language == "zh-Hans" {
-						label = "显示" + prop.ReadText(spoilerOptions(index, language).Label)
+						label = "显示" + spoilerCopy(language, labelKey)
 					}
 					mustClick(t, tt, label)
 					tt.MoveTo(ui.Point{X: 0, Y: 0})

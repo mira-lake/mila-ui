@@ -125,7 +125,7 @@ func renderPixelButtonVariants(d *pixelButtonDemo) {
 	c := ui.Current()
 	ui.Column().Style(style.Align(style.Start), style.Gap(14)).Children(func() {
 		ui.Column().Style(style.Align(style.Start), style.Gap(6)).Children(func() {
-			ui.Text(pixelButtonCopy(c.Locale(), "Motion")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
+			ui.Text(liveText(pixelButtonCopy, "Motion")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Style(style.Wrap(true), style.Gap(10)).Children(func() {
 				for _, item := range []struct {
 					name   string
@@ -133,26 +133,27 @@ func renderPixelButtonVariants(d *pixelButtonDemo) {
 				}{
 					{"Thread", pixelbutton.Thread}, {"Diamond", pixelbutton.Diamond}, {"Stars", pixelbutton.Stars},
 				} {
-					pixelbutton.Button(pixelButtonCopy(c.Locale(), item.name), pixelbutton.Options{
+					pixelbutton.Button(liveText(pixelButtonCopy, item.name), pixelbutton.Options{
 						Motion: item.motion, Style: button.Style{Size: button.Small},
 					}).Disabled(d.Disabled.Get).Style(style.MinWidth(112)).OnClick(func() {})
 				}
 			})
 		})
 		ui.Column().Style(style.Align(style.Start), style.Gap(6)).Children(func() {
-			ui.Text(pixelButtonCopy(c.Locale(), "Sizes")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
+			ui.Text(liveText(pixelButtonCopy, "Sizes")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.End)).Children(func() {
 				for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
-					pixelbutton.Button(pixelButtonSizeWord(c.Locale(), size), pixelbutton.Options{
+					size := size
+					pixelbutton.Button(func() string { return pixelButtonSizeWord(c.Locale(), size) }, pixelbutton.Options{
 						Style: button.Style{Size: size},
 					}).OnClick(func() {})
 				}
 			})
 		})
 		ui.Column().Style(style.Align(style.Start), style.Gap(6)).Children(func() {
-			ui.Text(pixelButtonCopy(c.Locale(), "Faces")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
+			ui.Text(liveText(pixelButtonCopy, "Faces")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
-				pixelbutton.Button(pixelButtonCopy(c.Locale(), "Action"), pixelbutton.Options{
+				pixelbutton.Button(liveText(pixelButtonCopy, "Action"), pixelbutton.Options{
 					Icon:  icons.Sparkles,
 					Style: button.Style{Size: button.Medium, Variant: button.Primary},
 				}).OnClick(func() {})
@@ -194,11 +195,11 @@ func (s *State) pixelButtonDetail() documentDetail {
 						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return pixelButtonCopy(c.Locale(), "Disabled") }})
 					})
 					ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
-						button.Button(pixelButtonCopy(c.Locale(), "Reset"), button.Options{
+						button.Button(liveText(pixelButtonCopy, "Reset"), button.Options{
 							Style: button.Style{Size: button.Small, Variant: button.Neutral},
 						}).OnClick(d.reset)
 
-						ui.Text(pixelButtonCopy(c.Locale(), "SettingsNote")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
+						ui.Text(liveText(pixelButtonCopy, "SettingsNote")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 					})
 				},
 			},
@@ -213,8 +214,7 @@ func (s *State) pixelButtonDetail() documentDetail {
 }
 
 func renderPixelButtonPreview() {
-	c := ui.Current()
-	pixelbutton.Button(pixelButtonCopy(c.Locale(), "Action"), pixelbutton.Options{
+	pixelbutton.Button(liveText(pixelButtonCopy, "Action"), pixelbutton.Options{
 		Icon:  icons.Sparkles,
 		Style: button.Style{Size: button.Small},
 	}).Style(style.MinWidth(112)).OnClick(func() {})

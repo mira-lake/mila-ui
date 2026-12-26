@@ -96,7 +96,7 @@ func (d *composerToolbarDemo) bindPicker(ed *ui.TextAreaElement) {
 	})
 }
 
-func (s *State) pickComposerFiles(d *composerToolbarDemo) {
+func (s *State) pickComposerFiles(d *composerToolbarDemo, locale string) {
 	c := ui.Current()
 	if s.update == nil || s.Dropzones.pick == nil || s.closed || d.closed || d.picker != nil || d.pickerEditor == nil || !d.pickerEditor.Valid() {
 		return
@@ -105,7 +105,7 @@ func (s *State) pickComposerFiles(d *composerToolbarDemo) {
 
 	request := newComposerDraftRequest(&d.Composer)
 	d.picker = request
-	s.Dropzones.pick(dropzone.PickerRequest{Title: composerToolbarCopy(c.Locale(), "ActionFiles"), Multiple: true}, func(selection HostFileSelection) {
+	s.Dropzones.pick(dropzone.PickerRequest{Title: composerToolbarCopy(locale, "ActionFiles"), Multiple: true}, func(selection HostFileSelection) {
 		discard := func() {
 			if d.picker == request {
 				d.picker = nil

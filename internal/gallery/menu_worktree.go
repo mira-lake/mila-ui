@@ -208,10 +208,10 @@ func worktreeMenuActionFeedback(locale, branch string, action sidebar.WorktreeMe
 
 func renderWorktreeMenu(d *worktreeMenuDemo, compact bool) {
 	c := ui.Current()
-	locale := c.Locale()
 	tok := theme.TokensOf()
-	ui.DynamicOn(d.Preset.Get, func(p string) {
-		opts := d.menuOptions(locale, worktreeMenuPreset(p))
+	type worktreeKey struct{ preset, locale string }
+	ui.DynamicOn(func() worktreeKey { return worktreeKey{d.Preset.Get(), c.Locale()} }, func(k worktreeKey) {
+		opts := d.menuOptions(k.locale, worktreeMenuPreset(k.preset))
 		detail := func() string { return sidebar.WorktreeMenuHeaderDetail(opts) }
 		row := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(480), style.MinHeight(52), style.Padding(8, 12), style.Align(style.Center), style.Gap(12), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Panel) }), style.Background(func() style.Color { return tok.Get().Surface.Base }), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(func() style.Color { return tok.Get().Border.Subtle }))
 		if compact {
@@ -254,23 +254,20 @@ func (s *State) worktreeMenuSections() documentDetail {
 			ID:    "usage",
 			Title: worktreeMenuCopy(s.locale, "UsageTitle"),
 			Preview: func(_ float32) {
-				c := ui.Current()
-				locale := c.Locale()
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
 					renderWorktreeMenu(d, false)
-					ui.Text(worktreeMenuCopy(locale, "Hint")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center))
+					ui.Text(liveText(worktreeMenuCopy, "Hint")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center))
 				})
 			},
 			Settings: func() {
-				c := ui.Current()
-				locale := c.Locale()
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
-						ui.Text(worktreeMenuCopy(locale, "ScenarioHeading")).Style(paintutil.CaptionSize(theme.TokensOf()), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+						ui.Text(liveText(worktreeMenuCopy, "ScenarioHeading")).Style(paintutil.CaptionSize(theme.TokensOf()), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceTight)).Children(func() {
 							for _, p := range presets {
+								p := p
 								selected := func() bool { return worktreeMenuPreset(d.Preset.Get()) == p.id }
-								button.Button(worktreeMenuCopy(locale, p.key), button.Options{
+								button.Button(liveText(worktreeMenuCopy, p.key), button.Options{
 									Style: button.Style{Variant: button.Quiet, Size: button.Small},
 								}).Checked(selected).Style(style.BorderWidth(theme.BorderWidthBase), theme.Style(func(tok *theme.Tokens) style.Attr {
 									if selected() {
@@ -281,17 +278,17 @@ func (s *State) worktreeMenuSections() documentDetail {
 							}
 						})
 					})
-					checkbox.Checkbox(d.HasRemote, checkbox.Options{Label: prop.Str(worktreeMenuCopy(locale, "OptHasRemote"))})
+					checkbox.Checkbox(d.HasRemote, checkbox.Options{Label: liveText(worktreeMenuCopy, "OptHasRemote")})
 					checkbox.Checkbox(d.Locked, checkbox.Options{
-						Label: prop.Str(worktreeMenuCopy(locale, "OptLocked")),
+						Label: liveText(worktreeMenuCopy, "OptLocked"),
 					}).Disabled(func() bool { return worktreeMenuPreset(d.Preset.Get()) == wtPresetPrimary })
-					checkbox.Checkbox(d.ExternalApps, checkbox.Options{Label: prop.Str(worktreeMenuCopy(locale, "OptExternalApps"))})
+					checkbox.Checkbox(d.ExternalApps, checkbox.Options{Label: liveText(worktreeMenuCopy, "OptExternalApps")})
 				})
 			},
 			Feedback: func() {
 				c := ui.Current()
-				locale := c.Locale()
 				ui.Text(func() string {
+					locale := c.Locale()
 					if last := d.Last.Get(); last != "" {
 						return galleryText(locale, "menuIntent", map[string]any{"action": last})
 					}

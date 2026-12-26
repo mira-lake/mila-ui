@@ -399,7 +399,7 @@ func TestMessageImagesNavigationDuringHostUpdate(t *testing.T) {
 				req := open(tc.start)
 				label := messageCopy("en", tc.action)
 				tt := releaseGalleryViewerAction(t, label, timing == "after-two-frames", d.navigation, func(actions func()) {
-					ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderMessageImagesWithStyle(&d, codeblock.CodeStyleAuto, actions) })
+					ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderMessageImagesWithStyle(&d, codeblock.CodeStyleAuto, nil, actions) })
 				}, func() {
 					switch tc.change {
 					case "replace":

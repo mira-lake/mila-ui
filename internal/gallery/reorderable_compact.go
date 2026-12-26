@@ -3,7 +3,6 @@ package gallery
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -11,16 +10,23 @@ import (
 func renderCompactReorder(index int, d *reorderListDemo, preview bool) {
 	c := ui.Current()
 	d.ensure(index)
-	lang := c.Locale()
-	items := make(map[string]reorderlist.Item, 5)
-	for slot := range 5 {
-		title := reorderListCopy(lang, reorderCommandSpecs[slot].key+"Title")
-		if slot == 0 {
-			title = reorderListCopy(lang, "LongCommand")
+	buildItems := func(lang string) map[string]reorderlist.Item {
+		items := make(map[string]reorderlist.Item, 5)
+		for slot := range 5 {
+			slot := slot
+			key := reorderCommandSpecs[slot].key + "Title"
+			if slot == 0 {
+				key = "LongCommand"
+			}
+			title := reorderListCopy(lang, key)
+			items[reorderCommandSpecs[slot].id] = reorderlist.Item{ID: reorderCommandSpecs[slot].id, Revision: 1, Title: title, Disabled: reorderCommandSpecs[slot].locked, Actions: func() {
+				toggle.Switch(d.Enabled[slot], toggle.SwitchOptions{Label: func() string {
+					loc := c.Locale()
+					return reorderListCopy(loc, "ToggleAction", map[string]any{"name": reorderListCopy(loc, key)})
+				}})
+			}}
 		}
-		items[reorderCommandSpecs[slot].id] = reorderlist.Item{ID: reorderCommandSpecs[slot].id, Revision: 1, Title: title, Disabled: reorderCommandSpecs[slot].locked, Actions: func() {
-			toggle.Switch(d.Enabled[slot], toggle.SwitchOptions{Label: prop.Str(reorderListCopy(lang, "ToggleAction", map[string]any{"name": title}))})
-		}}
+		return items
 	}
 	frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	frame.Style(d.limitWidth(440))
@@ -57,12 +63,13 @@ func renderCompactReorder(index int, d *reorderListDemo, preview bool) {
 					Compact:     true,
 					HideNumbers: true,
 					MaxHeight:   maxHeight,
-					Label:       prop.Str(reorderListCopy(lang, "Section2")),
+					Label:       func() string { return reorderListCopy(c.Locale(), "Section2") },
 				}
 
 				if index == 2 {
-					opts.OnReorder = func(m reorderlist.Move) { d.applyMove(lang, m, preview) }
+					opts.OnReorder = func(m reorderlist.Move) { d.applyMove(c.Locale(), m, preview) }
 					reorderlist.List(&d.State, func() []reorderlist.Item {
+						items := buildItems(c.Locale())
 						order := *d.Order.Get()
 						out := make([]reorderlist.Item, len(order))
 						for i, slot := range order {
@@ -73,7 +80,8 @@ func renderCompactReorder(index int, d *reorderListDemo, preview bool) {
 					return
 				}
 				groups := func() []reorderlist.Group {
-					out := d.groupItems(items)
+					lang := c.Locale()
+					out := d.groupItems(buildItems(lang))
 					for i, key := range []string{"Favorites", "Available", "Later"} {
 						out[i].Title = reorderListCopy(lang, key)
 						out[i].Collapsed = d.Collapsed.Has(out[i].ID)
@@ -82,7 +90,7 @@ func renderCompactReorder(index int, d *reorderListDemo, preview bool) {
 					out[2].EmptyMessage = reorderListCopy(lang, "LaterEmpty")
 					return out
 				}
-				opts.Label = prop.Str(reorderListCopy(lang, "Section3"))
+				opts.Label = func() string { return reorderListCopy(c.Locale(), "Section3") }
 				reorderlist.Groups(&d.State, groups, reorderlist.GroupOptions{
 					List:        opts,
 					ShowNumbers: k&1 != 0,
@@ -90,6 +98,7 @@ func renderCompactReorder(index int, d *reorderListDemo, preview bool) {
 						d.Collapsed.Set(groupID, collapsed)
 					},
 					OnMove: func(m reorderlist.GroupMove) {
+						lang := c.Locale()
 						if d.GuardTop.Get() {
 							declined := reorderListCopy(lang, "GroupDeclined")
 							d.LastReceipt.Set(declined)

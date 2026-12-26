@@ -30,7 +30,8 @@ var tryOnDeferredRows = []tryOnDeferredRowSpec{
 	{label: "Brand", role: func(t *uitheme.Tokens) (style.Color, style.Color) { return t.Brand.Primary, t.Accent.Brand.Mark }},
 }
 
-func renderTryOnDeferredList(state *foundationTryOnCardState, presetName, locale string, compact func() bool) {
+func renderTryOnDeferredList(state *foundationTryOnCardState, presetName func() string, compact func() bool) {
+	c := ui.Current()
 	tokens := uitheme.TokensOf()
 	query := ui.NewMemo(func() string { return strings.ToLower(strings.TrimSpace(state.query.Get())) })
 	// Role names stay unique and stable across filters.
@@ -78,13 +79,11 @@ func renderTryOnDeferredList(state *foundationTryOnCardState, presetName, locale
 		}
 	})
 
-	fullTitle := foundationCopy(locale, "TryOnDeferredListTitle")
-	compactTitle := foundationCopy(locale, "TryOnDeferredListTitleCompact")
 	visibleTitle := func() string {
 		if compact != nil && compact() {
-			return compactTitle
+			return foundationCopy(c.Locale(), "TryOnDeferredListTitleCompact")
 		}
-		return fullTitle
+		return foundationCopy(c.Locale(), "TryOnDeferredListTitle")
 	}
 	ui.Column().Key("deferred-list-wrap").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center), style.Gap(6)).Children(func() {
@@ -98,7 +97,7 @@ func renderTryOnDeferredList(state *foundationTryOnCardState, presetName, locale
 		})).Children(func() {
 			ui.Show(func() bool { return len(getFiltered()) == 0 }, func() {
 				ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
-					ui.Text(foundationCopy(locale, "TryOnListEmpty")).Style(tryOnMicro(), style.TextColor(uitheme.Color(foundationTertiary)))
+					ui.Text(liveFoundation("TryOnListEmpty")).Style(tryOnMicro(), style.TextColor(uitheme.Color(foundationTertiary)))
 				})
 			}, func() {
 				ui.List(getFiltered, stringKey, func(label string, r ui.ListRow) {
@@ -110,7 +109,7 @@ func renderTryOnDeferredList(state *foundationTryOnCardState, presetName, locale
 					}
 				}).RowHeight(24).Select(state.selectedRow).SelectionColor(style.Transparent).
 					RowLabel(stringKey).
-					Label(presetName+" · "+fullTitle).
+					Label(func() string { return presetName() + " · " + foundationCopy(c.Locale(), "TryOnDeferredListTitle") }).
 					Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
 					TrackScroll(state.scroll)
 			})

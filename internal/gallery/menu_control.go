@@ -492,17 +492,16 @@ func (d *controlMenuDemo) handleAction(locale, id string) {
 
 func renderControlMenu(d *controlMenuDemo, compact bool) {
 	c := ui.Current()
-	locale := c.Locale()
 	d.init()
 	trigger := func() {
 		maxHeight := float32(480)
 		if compact {
 			maxHeight = 460
 		}
-		menu.DropdownMenu(d.Open, func() []menu.MenuGroup { return d.groups(locale) }, menu.Options{
-			Label: prop.Str(controlMenuCopy(locale, "TriggerLabel")), Width: 264, MaxHeight: maxHeight,
+		menu.DropdownMenu(d.Open, func() []menu.MenuGroup { return d.groups(c.Locale()) }, menu.Options{
+			Label: liveText(controlMenuCopy, "TriggerLabel"), Width: 264, MaxHeight: maxHeight,
 			Trigger:  button.Options{Icon: icons.SlidersHorizontal, Style: button.Style{Variant: button.Neutral, Size: button.Small}},
-			OnAction: func(id string) { d.handleAction(locale, id) },
+			OnAction: func(id string) { d.handleAction(c.Locale(), id) },
 		})
 	}
 	if compact {
@@ -512,7 +511,7 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 	var curItems []controlMenuItem
 	var hasItems bool
 	itemsVer := memoVersion(func() bool {
-		next := d.filteredItems(locale)
+		next := d.filteredItems(c.Locale())
 		if !hasItems || !controlMenuItemsEqual(curItems, next) {
 			curItems, hasItems = next, true
 			return true
@@ -529,7 +528,7 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 			ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
 				trigger()
 				ui.Show(d.isModified, func() {
-					button.Button(controlMenuCopy(locale, "Reset"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.reset)
+					button.Button(liveText(controlMenuCopy, "Reset"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.reset)
 				})
 			})
 			total := len(controlMenuSampleItems())
@@ -540,7 +539,7 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 		}))
 		panel.Children(func() {
 			ui.Show(func() bool { return len(items()) == 0 }, func() {
-				ui.Text(controlMenuCopy(locale, "EmptyList")).Style(style.Padding(16, 12), caption, muted)
+				ui.Text(liveText(controlMenuCopy, "EmptyList")).Style(style.Padding(16, 12), caption, muted)
 			})
 			type listRow struct {
 				controlMenuItem
@@ -581,7 +580,7 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 					return 34
 				}
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(height), style.Padding(0, 8), style.Gap(8), paintutil.ControlRadius(theme.TokensOf()), style.Align(style.Center)).Children(func() {
-					ui.Text(controlMenuCopy(locale, it.TitleKey)).Style(style.Grow(1), style.MinWidth(0), paintutil.PrimaryLabel(tok), style.SingleLine(true), style.Ellipsis("…"))
+					ui.Text(liveText(controlMenuCopy, it.TitleKey)).Style(style.Grow(1), style.MinWidth(0), paintutil.PrimaryLabel(tok), style.SingleLine(true), style.Ellipsis("…"))
 					ui.Show(d.ShowAgentKind, func() {
 						ui.Text(strings.ToUpper(it.Kind)).Style(micro, paintutil.TertiaryText(tok), style.SingleLine(true))
 					})

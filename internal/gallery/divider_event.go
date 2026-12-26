@@ -7,18 +7,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func dividerEventAction(d *dividerDemo, popover bool, open *ui.Signal[bool]) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	label := func() string {
 		if !popover && d.Expanded.Get() {
-			return dividerCopy(locale, "HideSummary")
+			return dividerCopy(c.Locale(), "HideSummary")
 		}
-		return dividerCopy(locale, "ViewSummary")
+		return dividerCopy(c.Locale(), "ViewSummary")
 	}
 	if !popover {
 		button.Button(label, button.Options{
@@ -49,19 +48,18 @@ func dividerEventAction(d *dividerDemo, popover bool, open *ui.Signal[bool]) {
 	if open.Peek() {
 		anchor.Focus()
 	}
-	title := dividerCopy(locale, "SummaryTitle")
-	surface.PopoverWith(anchor, open, surface.PopoverOptions{Role: ui.RoleDialog, Label: prop.Str(title)}, func() {
+	title := liveText(dividerCopy, "SummaryTitle")
+	surface.PopoverWith(anchor, open, surface.PopoverOptions{Role: ui.RoleDialog, Label: title}, func() {
 		body := paintutil.BodySize(tokens)
 		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
 			ui.Text(title).Style(s.Grow(1), body, s.FontWeight(600)).Role(ui.RoleHeading)
-			button.IconButton(dividerCopy(locale, "CloseSummary"), icons.X(), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(setFlag(open, false))
+			button.IconButton(liveText(dividerCopy, "CloseSummary"), icons.X(), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(setFlag(open, false))
 		})
-		ui.Text(dividerCopy(locale, "Summary")).Style(body, s.TextColor(s.Palette.TextMuted), s.LineHeight(1.7)).Selectable()
+		ui.Text(liveText(dividerCopy, "Summary")).Style(body, s.TextColor(s.Palette.TextMuted), s.LineHeight(1.7)).Selectable()
 	})
 }
 
 func dividerEventOptions(d *dividerDemo, inset bool, align divider.Alignment, open *ui.Signal[bool]) divider.Options {
-	c := ui.Current()
 	o := divider.Options{Align: align, Inset: inset}
 	o.Content = func() {
 		icon, text := icons.NotebookPen(), "NoteReady"
@@ -69,7 +67,7 @@ func dividerEventOptions(d *dividerDemo, inset bool, align divider.Alignment, op
 			icon, text = icons.History(), "ReviewPoint"
 		}
 		ui.Icon(icon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true)).AccessHidden(true)
-		ui.Text(dividerCopy(c.Locale(), text)).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+		ui.Text(liveText(dividerCopy, text)).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		if inset {
 			ui.Text("· 10:42").Style(s.NoShrink(true))
 		} else {

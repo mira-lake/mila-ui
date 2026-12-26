@@ -21,9 +21,8 @@ var iconActions = []iconAction{
 }
 
 func (action iconAction) button(style button.Style) ui.Element {
-	c := ui.Current()
 	style.Variant = action.variant
-	return button.IconButton(galleryText(c.Locale(), action.labelKey), icons.Must(action.glyph), style).Key(action.id)
+	return button.IconButton(liveGallery(action.labelKey), icons.Must(action.glyph), style).Key(action.id)
 }
 
 func (s *State) iconButtonDetail() documentDetail {

@@ -78,67 +78,68 @@ func descriptionOptions(index int, language string) ([]descriptions.DescriptionI
 
 func renderDescriptions(index int) {
 	c := ui.Current()
-	if index == 6 {
-		locale := c.Locale()
-		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(410), style.Gap(theme.SpaceGroup)).Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
-				descriptions.Statistic("24,800", descriptions.StatisticOptions{
-					Label: prop.Str(descCopy(locale, "Requests")), Detail: prop.Str(descCopy(locale, "Window")),
-					Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Blue.Text }),
-				}).Style(style.Grow(1))
-				descriptions.Statistic("96.8%", descriptions.StatisticOptions{
-					Label: prop.Str(descCopy(locale, "HitRate")), Detail: prop.Str(descCopy(locale, "HitCount")), ValueEnd: true,
-				}).Style(style.Grow(1))
-			})
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
-				descriptions.Statistic("14.2×", descriptions.StatisticOptions{
-					Label: prop.Str(usageCopy(locale, "Actual")), Detail: prop.Str("$412.00"), Compact: true, InlineLabel: true,
-				}).Style(style.Grow(1))
-				descriptions.Statistic("22.8×", descriptions.StatisticOptions{
-					Label: prop.Str(usageCopy(locale, "Projected")), Detail: prop.Str("$661.20"), Compact: true, InlineLabel: true, ValueEnd: true,
-				}).Style(style.Grow(1))
-			})
-		})
-		return
-	}
-	maxWidth := float32(820)
-	switch index {
-	case 0:
-		if descriptionsUseWideLabels(c.Locale()) {
-			// The label column needs the full list width, but these short
-			// values leave a column of white space on the trailing edge.
-			// Spend only spare space on centering the visible text.
-			maxWidth = basicDescriptionsENWidth + basicDescriptionsENLabel
-		} else {
-			maxWidth = basicDescriptionsWidth
-		}
-	case 1:
-		maxWidth = 360
-	case 4:
-		maxWidth = 460
-		if descriptionsUseWideLabels(c.Locale()) {
-			maxWidth = verticalDescriptionsENWidth
-		}
-	case 5:
-		maxWidth = groupedDescriptionsWidth
-	}
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(maxWidth), style.Gap(24)).Children(func() {
-		if index == 5 {
-			tokens := theme.TokensOf()
-			ui.Text(descCopy(c.Locale(), "Connection")).Style(paintutil.BodySize(tokens), style.FontWeight(600))
-			status := descriptions.DescriptionItem{ID: "status", Label: func() string { return galleryText(c.Locale(), "foundationGroupStatus") }, Content: func() {
-				ui.Row().Children(func() {
-					tag.Tag(descCopy(c.Locale(), "Connected"), tag.Options{Tone: func() tag.Tone { return tag.Success }})
+	ui.DynamicOn(c.Locale, func(locale string) {
+		if index == 6 {
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(410), style.Gap(theme.SpaceGroup)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
+					descriptions.Statistic("24,800", descriptions.StatisticOptions{
+						Label: prop.Str(descCopy(locale, "Requests")), Detail: prop.Str(descCopy(locale, "Window")),
+						Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Blue.Text }),
+					}).Style(style.Grow(1))
+					descriptions.Statistic("96.8%", descriptions.StatisticOptions{
+						Label: prop.Str(descCopy(locale, "HitRate")), Detail: prop.Str(descCopy(locale, "HitCount")), ValueEnd: true,
+					}).Style(style.Grow(1))
 				})
-			}}
-			descriptions.Descriptions([]descriptions.DescriptionItem{status, {ID: "endpoint", Label: func() string { return descCopy(c.Locale(), "Endpoint") }, Value: prop.Str("local-worker")}}, descriptions.Options{Label: func() string { return descCopy(c.Locale(), "Connection") }})
-			ui.Text(descCopy(c.Locale(), "Environment")).Style(paintutil.BodySize(tokens), style.FontWeight(600))
+				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
+					descriptions.Statistic("14.2×", descriptions.StatisticOptions{
+						Label: prop.Str(usageCopy(locale, "Actual")), Detail: prop.Str("$412.00"), Compact: true, InlineLabel: true,
+					}).Style(style.Grow(1))
+					descriptions.Statistic("22.8×", descriptions.StatisticOptions{
+						Label: prop.Str(usageCopy(locale, "Projected")), Detail: prop.Str("$661.20"), Compact: true, InlineLabel: true, ValueEnd: true,
+					}).Style(style.Grow(1))
+				})
+			})
+			return
 		}
-		items, opts := descriptionOptions(index, c.Locale())
-		list := descriptions.Descriptions(items, opts)
-		if index == 0 && opts.LabelWidth > 0 {
-			list.Style(style.MaxWidth(basicDescriptionsENWidth), style.AlignSelf(style.End))
+		maxWidth := float32(820)
+		switch index {
+		case 0:
+			if descriptionsUseWideLabels(locale) {
+				// The label column needs the full list width, but these short
+				// values leave a column of white space on the trailing edge.
+				// Spend only spare space on centering the visible text.
+				maxWidth = basicDescriptionsENWidth + basicDescriptionsENLabel
+			} else {
+				maxWidth = basicDescriptionsWidth
+			}
+		case 1:
+			maxWidth = 360
+		case 4:
+			maxWidth = 460
+			if descriptionsUseWideLabels(locale) {
+				maxWidth = verticalDescriptionsENWidth
+			}
+		case 5:
+			maxWidth = groupedDescriptionsWidth
 		}
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(maxWidth), style.Gap(24)).Children(func() {
+			if index == 5 {
+				tokens := theme.TokensOf()
+				ui.Text(descCopy(locale, "Connection")).Style(paintutil.BodySize(tokens), style.FontWeight(600))
+				status := descriptions.DescriptionItem{ID: "status", Label: prop.Str(galleryText(locale, "foundationGroupStatus")), Content: func() {
+					ui.Row().Children(func() {
+						tag.Tag(descCopy(locale, "Connected"), tag.Options{Tone: func() tag.Tone { return tag.Success }})
+					})
+				}}
+				descriptions.Descriptions([]descriptions.DescriptionItem{status, {ID: "endpoint", Label: prop.Str(descCopy(locale, "Endpoint")), Value: prop.Str("local-worker")}}, descriptions.Options{Label: prop.Str(descCopy(locale, "Connection"))})
+				ui.Text(descCopy(locale, "Environment")).Style(paintutil.BodySize(tokens), style.FontWeight(600))
+			}
+			items, opts := descriptionOptions(index, locale)
+			list := descriptions.Descriptions(items, opts)
+			if index == 0 && opts.LabelWidth > 0 {
+				list.Style(style.MaxWidth(basicDescriptionsENWidth), style.AlignSelf(style.End))
+			}
+		})
 	})
 }
 

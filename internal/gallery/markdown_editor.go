@@ -131,7 +131,6 @@ func markdownEditorSample(locale string, index int, sample string) string {
 
 func (s *State) renderMarkdownEditorStage(d *markdownEditorDemo, preview bool) {
 	c := ui.Current()
-	locale := c.Locale()
 	tok := theme.TokensOf()
 	ui.Watch(c.Locale, func(locale, _ string) { d.syncLocale(locale) })
 	if s.window != nil {
@@ -164,7 +163,7 @@ func (s *State) renderMarkdownEditorStage(d *markdownEditorDemo, preview bool) {
 		frame.Children(func() {
 			ui.Row().Key("inspector-header").Style(style.Width(style.Fill), style.Height(36), style.Padding(0, theme.SpaceControl), style.Align(style.Center), style.Gap(theme.SpaceTight), paintutil.BorderHairline(tok), style.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
 				ui.Icon(icons.FilePenLine()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), paintutil.MutedText(tok)).AccessHidden(true)
-				ui.Text(galleryText(locale, "callPlanTitle")).Style(paintutil.CaptionSize(tok), style.FontWeight(600), paintutil.PrimaryText(tok))
+				ui.Text(browserLabel("callPlanTitle")).Style(paintutil.CaptionSize(tok), style.FontWeight(600), paintutil.PrimaryText(tok))
 				ui.Box().Style(style.Grow(1))
 				ui.Text("review-notes.md").Style(style.Dynamic(func() style.Attr { return style.Font(tok.Get().Typography.MonoFont) }), paintutil.MicroSize(tok), paintutil.MutedText(tok))
 			})
@@ -183,15 +182,15 @@ func (s *State) renderMarkdownEditorStage(d *markdownEditorDemo, preview bool) {
 					maxW = -1
 				}
 				markdowneditor.MarkdownEditor(&d.Editor, markdowneditor.Options{
-					Label:       prop.Str(mdEditorCopy(locale, "FramelessLabel")),
-					Placeholder: prop.Str(mdEditorCopy(locale, "Placeholder")),
+					Label:       liveText(mdEditorCopy, "FramelessLabel"),
+					Placeholder: liveText(mdEditorCopy, "Placeholder"),
 					Height:      340,
 					MaxWidth:    maxW,
 					Frameless:   true,
 					HideStatus:  bits&2 != 0,
 					CodeStyle:   s.effectiveCodeStyle(),
 					Actions: func() {
-						tip := mdEditorCopy(locale, "PopoutAction")
+						tip := liveText(mdEditorCopy, "PopoutAction")
 						button.IconButton(tip, icons.ArrowUpRight(), button.Style{
 							Variant: button.Quiet,
 							Size:    button.Compact,
@@ -207,8 +206,8 @@ func (s *State) renderMarkdownEditorStage(d *markdownEditorDemo, preview bool) {
 
 	ui.DynamicOn(d.HideToolbar.Get, func(hideToolbar bool) {
 		markdowneditor.MarkdownEditor(&d.Editor, markdowneditor.Options{
-			Label:       prop.Str(mdEditorCopy(locale, "RichLabel")),
-			Placeholder: prop.Str(mdEditorCopy(locale, "Placeholder")),
+			Label:       liveText(mdEditorCopy, "RichLabel"),
+			Placeholder: liveText(mdEditorCopy, "Placeholder"),
 			Height:      460,
 			ReadOnly:    d.ReadOnly.Get,
 			HideToolbar: hideToolbar,
@@ -223,32 +222,34 @@ func (s *State) renderMarkdownEditorStage(d *markdownEditorDemo, preview bool) {
 
 func renderMarkdownEditorSettings(d *markdownEditorDemo) {
 	c := ui.Current()
-	locale := c.Locale()
 	tok := theme.TokensOf()
 	ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceGroup), style.Align(style.Center)).Children(func() {
 		if d.Index == 0 {
-			segmented.Segmented(d.Sample, []segmented.SegmentOption{
-				{ID: "notes", Label: mdEditorCopy(locale, "SampleNotes")},
-				{ID: "doc", Label: mdEditorCopy(locale, "SampleDoc")},
-				{ID: "table", Label: mdEditorCopy(locale, "SampleTable")},
+			segmented.Segmented(d.Sample, func() []segmented.SegmentOption {
+				locale := c.Locale()
+				return []segmented.SegmentOption{
+					{ID: "notes", Label: mdEditorCopy(locale, "SampleNotes")},
+					{ID: "doc", Label: mdEditorCopy(locale, "SampleDoc")},
+					{ID: "table", Label: mdEditorCopy(locale, "SampleTable")},
+				}
 			}, segmented.Options{
-				Label: prop.Str(mdEditorCopy(locale, "SampleLabel")),
+				Label: liveText(mdEditorCopy, "SampleLabel"),
 				Size:  button.Small,
 				OnChange: func(id string) {
-					d.loadSample(locale, id)
+					d.loadSample(c.Locale(), id)
 				},
 			})
-			checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: prop.Str(mdEditorCopy(locale, "ReadOnly"))})
-			checkbox.Checkbox(d.HideToolbar, checkbox.Options{Label: prop.Str(mdEditorCopy(locale, "HideToolbar"))})
+			checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: liveText(mdEditorCopy, "ReadOnly")})
+			checkbox.Checkbox(d.HideToolbar, checkbox.Options{Label: liveText(mdEditorCopy, "HideToolbar")})
 			ui.Text(func() string {
-				return galleryText(locale, "mdEditorSavedReceipt", map[string]any{"count": d.SaveCount.Get()})
+				return galleryText(c.Locale(), "mdEditorSavedReceipt", map[string]any{"count": d.SaveCount.Get()})
 			}).Hidden(func() bool { return d.SaveCount.Get() == 0 }).Style(paintutil.CaptionSize(tok), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tok.Get().Status.Success.Text }))
 			return
 		}
-		checkbox.Checkbox(d.HideStatus, checkbox.Options{Label: prop.Str(mdEditorCopy(locale, "HideStatus"))})
-		checkbox.Checkbox(d.FullWidth, checkbox.Options{Label: prop.Str(mdEditorCopy(locale, "FullWidth"))})
+		checkbox.Checkbox(d.HideStatus, checkbox.Options{Label: liveText(mdEditorCopy, "HideStatus")})
+		checkbox.Checkbox(d.FullWidth, checkbox.Options{Label: liveText(mdEditorCopy, "FullWidth")})
 		ui.Text(func() string {
-			return galleryText(locale, "mdEditorPopoutReceipt", map[string]any{"count": d.PopoutCount.Get()})
+			return galleryText(c.Locale(), "mdEditorPopoutReceipt", map[string]any{"count": d.PopoutCount.Get()})
 		}).Hidden(func() bool { return d.PopoutCount.Get() == 0 }).Style(paintutil.CaptionSize(tok), style.FontFeatures("tnum"), paintutil.SecondaryText(tok))
 	})
 }

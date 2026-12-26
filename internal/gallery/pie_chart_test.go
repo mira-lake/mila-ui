@@ -221,7 +221,8 @@ func TestPieChartDetailRowsFollowSource(t *testing.T) {
 
 	var d pieChartDemo
 	d.init()
-	tt := newGalleryTester(t, func() { d.details("en") }, 680, 480)
+	tt := newGalleryTester(t, func() { d.details() }, 680, 480)
+	tt.SetLocale("en")
 	check := func(name string, want bool) {
 		t.Helper()
 		tt.Frame()

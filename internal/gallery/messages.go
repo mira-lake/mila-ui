@@ -3,6 +3,7 @@ package gallery
 import (
 	"strings"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/gallery/locales"
 )
 
@@ -26,6 +27,18 @@ func galleryText(language, key string, args ...map[string]any) string {
 		values = args[0]
 	}
 	return galleryCatalog.Format(language, key, values)
+}
+
+// liveText wraps a locale-keyed lookup helper in a reactive string reader so
+// examples resolve translations inside bindings instead of component bodies.
+func liveText(lookup func(string, string) string, key string) func() string {
+	c := ui.Current()
+	return func() string { return lookup(c.Locale(), key) }
+}
+
+func liveGallery(key string, args ...map[string]any) func() string {
+	c := ui.Current()
+	return func() string { return galleryText(c.Locale(), key, args...) }
 }
 
 var navigationMessageKeys = map[string]string{
