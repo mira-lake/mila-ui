@@ -476,6 +476,10 @@ func (ctrl *listController) stepAutoScroll(scroll *ui.ScrollState) {
 	viewport, listBounds := ctrl.scrollGeometry(scroll)
 	sy := ui.Untrack(scroll.Y)
 	maxY := ui.Untrack(scroll.MaxY)
+	if maxY <= 0 {
+		ctrl.stopAutoScroll()
+		return
+	}
 	res := reordercore.StepAutoScroll(&st.drag.LastAutoScroll, reordercore.AutoScrollInput{
 		Viewport:      viewport,
 		ListBounds:    listBounds,

@@ -52,6 +52,8 @@ type GridOptions struct {
 // height or grow on the returned element. Drag across rows or press Alt with
 // any arrow to move the chosen tile one slot in reading order. The host owns
 // order and persistence. Changing the key sequence invalidates a pending drop.
+// Under transformed clipped ancestors, drop-area bounds follow the
+// untransformed clip rectangle reported by the UI framework.
 func Grid[V ui.ListValue[GridItem]](items V, o GridOptions) ui.Element {
 	return mountGrid(readers.SplitList[GridItem](items).Getter(), o)
 }

@@ -337,6 +337,9 @@ func (d *gridDragState) registerCell(item GridItem, el ui.Element) {
 		if d.mounted[item.ID] == rec {
 			delete(d.mounted, item.ID)
 		}
+		if d.pressing && !d.lifted && d.pressID == item.ID {
+			d.cancel(false)
+		}
 	})
 
 	el.Style(
@@ -520,17 +523,21 @@ func (d *gridDragState) stopAutoScroll() {
 
 func (d *gridDragState) cancel(keepSuppress bool) {
 	d.stopAutoScroll()
+	hadPress := d.pressing
+	pressID := d.pressID
 	if d.lifted {
 		if keepSuppress {
-			d.suppressClickID = d.pressID
+			d.suppressClickID = pressID
 		}
 		d.finishVisuals(true)
 	}
-	if d.pressing {
-		d.canceled = true
+	if hadPress {
 		if keepSuppress {
-			d.suppressClickID = d.pressID
+			d.suppressClickID = pressID
 		}
+		d.pressing = false
+		d.pressID = ""
+		d.canceled = false
 	}
 }
 
@@ -607,7 +614,7 @@ func (d *gridDragState) refreshDragTarget(winPt ui.Point, forRelease bool) bool 
 		return false
 	}
 	pos := d.positions()
-	if !d.measureGrid(pos) {
+	if !d.measureGrid(pos, len(items)) {
 		d.invalidateCandidate()
 		return false
 	}
@@ -720,9 +727,13 @@ func (d *gridDragState) stepAutoScroll() {
 	shown := d.grid.Element.Shown()
 	sy := ui.Untrack(d.scroll.Y)
 	maxY := ui.Untrack(d.scroll.MaxY)
+	if maxY <= 0 {
+		d.stopAutoScroll()
+		return
+	}
 	res := reordercore.StepAutoScroll(&d.lastAutoScroll, reordercore.AutoScrollInput{
 		Viewport:      reordercore.Rect{X: shown.X, Y: shown.Y, W: shown.W, H: shown.H},
-		ListBounds:    reordercore.Rect{X: 0, Y: -sy, W: shown.X + shown.W, H: shown.Y + shown.H + maxY},
+		ListBounds:    reordercore.Rect{X: 0, Y: -sy, W: shown.X + shown.W, H: shown.H + maxY},
 		ScrollY:       sy,
 		MaxScrollY:    maxY,
 		PointerLocalX: d.lastLocalPt.X,

@@ -388,3 +388,36 @@ func TestNormalizeTargetDistinguishesPrecedingTailFromEmptyAndCollapsedHeaders(t
 		t.Fatalf("dragTop onto leading header A = %d, want 1", got)
 	}
 }
+
+func TestReconcileCommitUnmeasuredRowSkipsSpuriousFLIPResidual(t *testing.T) {
+	items := testItems{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}}
+	listRect := Rect{X: 0, Y: 0, W: 240, H: 400}
+	// Rows a(200), b(56), c(56), d(unmeasured 0): CaptureRowSlots drops slots,
+	// while CaptureRowVisualYs still records {a, b, c}.
+	rowRects := []Rect{
+		{X: 0, Y: 6, W: 240, H: 200},
+		{X: 0, Y: 214, W: 240, H: 56},
+		{X: 0, Y: 278, W: 240, H: 56},
+		{},
+	}
+	var idState IdentityState
+	var drag DragState
+	SyncItems(&idState, items, nil)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	if !BeginKeyboardMove(&drag, items, 0, KeyMoveDown, nil, idState.ItemIDs, listRect, func(i int) Rect { return rowRects[i] }, 6, 8, false, false, nil, nil) {
+		t.Fatal("BeginKeyboardMove failed")
+	}
+	adopted := testItems(MoveSlice(items, 0, 1))
+	drag.Commit.Phase = PhaseReady
+	drag.TryDeliverCommit(drag.Commit, true, true, nil, func(Move) {
+		SyncItems(&idState, adopted, nil)
+	})
+	rec := ReconcileCommit(&drag, &idState, adopted, true, false, nil, nil, 6, 8, false, nil, now, 150*time.Millisecond)
+	if rec.Outcome != ReconcileAccepted || rec.FocusID != "a" || !rec.Reveal {
+		t.Fatalf("ReconcileCommit = %+v, want Accepted with focus and reveal", rec)
+	}
+	if _, spurious := drag.Settles["c"]; spurious {
+		t.Fatalf("unchanged row c received spurious FLIP residual with incomplete slots: %+v", drag.Settles)
+	}
+}

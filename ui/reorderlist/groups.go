@@ -211,17 +211,11 @@ func mountGroups(state *State, readGroups func() *revision[Group], o GroupOption
 				return reordercore.GroupsMatchSnapshot(groupSlice(gs), snap)
 			},
 			position: func(i int, preview bool, from, to int) (int, int) {
-				if preview {
-					preview, from, to = st.drag.PreviewVisualOrderMatching(len(items), layout.FullSnapshot)
-				}
 				return layout.Position(i, preview, from, to)
 			},
 		}
 		if o.ShowNumbers {
 			cfg.ordinal = func(i int, preview bool, from, to int) int {
-				if preview {
-					preview, from, to = st.drag.PreviewVisualOrderMatching(len(items), layout.FullSnapshot)
-				}
 				return layout.Ordinal(i, preview, from, to)
 			}
 		}

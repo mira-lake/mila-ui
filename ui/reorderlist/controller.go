@@ -172,6 +172,7 @@ func (ctrl *listController) refreshSnapshotWith(prebuilt *listSnapshot) {
 			ctrl.lastMovableIDsValid != ctrl.idsValid ||
 			ctrl.lastMovableHasReorder != hasReorder ||
 			ctrl.lastMovableRev != stRev ||
+			ctrl.lastMovableSelectedID != ctrl.curSelectedID ||
 			(snap.config.canStart != nil && len(st.movableScratch) != len(snap.items))
 		if needMovable {
 			ctrl.cachedAnyMovable = snap.config.prepareMovable(st, snap.items)
@@ -181,6 +182,7 @@ func (ctrl *listController) refreshSnapshotWith(prebuilt *listSnapshot) {
 			ctrl.lastMovableIDsValid = ctrl.idsValid
 			ctrl.lastMovableHasReorder = hasReorder
 			ctrl.lastMovableRev = stRev
+			ctrl.lastMovableSelectedID = ctrl.curSelectedID
 		} else if snap.config.canStart != nil || snap.config.movable != nil {
 			if len(st.movableScratch) == len(snap.items) {
 				snap.config.movable = st.movableScratch
@@ -383,8 +385,12 @@ func (ctrl *listController) buildAndPushRowStates() {
 	flatSurface := ctrl.opts.Surface == SurfaceInset || ctrl.opts.Surface == SurfaceFlush
 
 	visActive, visFrom, visTo := st.drag.PreviewVisualOrder(n)
+	groupVisActive, groupVisFrom, groupVisTo := visActive, visFrom, visTo
 	sourceGroupID, targetGroupID, disallowedGroupID := "", "", ""
 	if snap.config.grouped && snap.config.layout != nil {
+		if visActive {
+			groupVisActive, groupVisFrom, groupVisTo = st.drag.PreviewVisualOrderMatching(n, snap.config.layout.FullSnapshot)
+		}
 		sourceGroupID, targetGroupID, disallowedGroupID = snap.config.layout.ActiveGroupHighlights(
 			visActive, visFrom, visTo, st.drag.DisallowedTarget, st.drag.DisallowedSlot,
 		)
@@ -422,13 +428,13 @@ func (ctrl *listController) buildAndPushRowStates() {
 
 		ordPos := reordercore.PreviewOrdinal(i, visActive, visFrom, visTo)
 		if snap.config.ordinal != nil {
-			ordPos = snap.config.ordinal(i, visActive, visFrom, visTo)
+			ordPos = snap.config.ordinal(i, groupVisActive, groupVisFrom, groupVisTo)
 		}
 		displayOrd := st.drag.DisplayOrdinal(it.ID, ordPos, ctrl.curReduced, visActive)
 
 		handlePos, handleTotal := ordPos, n
 		if snap.config.position != nil {
-			handlePos, handleTotal = snap.config.position(i, visActive, visFrom, visTo)
+			handlePos, handleTotal = snap.config.position(i, groupVisActive, groupVisFrom, groupVisTo)
 		}
 		groupTitle := ""
 		if snap.config.grouped && snap.config.groupTitle != nil {

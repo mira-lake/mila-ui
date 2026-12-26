@@ -156,6 +156,65 @@ func TestGridHiddenParentHiddenAndClippedCancelDrag(t *testing.T) {
 		}
 	})
 
+	t.Run("parent-hidden", func(t *testing.T) {
+		parentHidden := ui.NewSignal(false)
+		moves := 0
+		h := testkit.New(t, func() {
+			ui.Box().Hidden(parentHidden).Children(func() {
+				reorderlist.Grid(list, reorderlist.GridOptions{
+					MinWidth: 120,
+					Height:   56,
+					OnReorder: func(reorderlist.Move) {
+						moves++
+					},
+				}).Style(s.Width(420), s.Height(200))
+			})
+		}, testkit.WithSize(460, 260))
+		h.Frame()
+
+		r0, ok := h.Find("Card 00")
+		if !ok {
+			t.Fatal("missing Card 00")
+		}
+		h.Press(testkit.RectCenter(r0), 0)
+		h.MoveTo(ui.Point{X: r0.X + 40, Y: 192})
+		parentHidden.Set(true)
+		h.Frame()
+		h.Advance(300 * time.Millisecond)
+		h.Release(ui.Point{X: r0.X + 40, Y: 192})
+		if moves != 0 {
+			t.Fatalf("parent-hidden grid committed %d moves", moves)
+		}
+	})
+
+	t.Run("window-hidden", func(t *testing.T) {
+		moves := 0
+		h := testkit.New(t, func() {
+			reorderlist.Grid(list, reorderlist.GridOptions{
+				MinWidth: 120,
+				Height:   56,
+				OnReorder: func(reorderlist.Move) {
+					moves++
+				},
+			}).Style(s.Width(420), s.Height(200))
+		}, testkit.WithSize(460, 260))
+		h.Frame()
+
+		r0, ok := h.Find("Card 00")
+		if !ok {
+			t.Fatal("missing Card 00")
+		}
+		h.Press(testkit.RectCenter(r0), 0)
+		h.MoveTo(ui.Point{X: r0.X + 40, Y: 192})
+		h.SetWindowHidden(true)
+		h.Frame()
+		h.Advance(300 * time.Millisecond)
+		h.Release(ui.Point{X: r0.X + 40, Y: 192})
+		if moves != 0 {
+			t.Fatalf("window-hidden grid committed %d moves", moves)
+		}
+	})
+
 	t.Run("parent-clipped-release", func(t *testing.T) {
 		moves := 0
 		h := testkit.New(t, func() {
@@ -233,37 +292,58 @@ func TestGridVirtualizedFloatUpdatesWhenSourceOffscreen(t *testing.T) {
 		}
 	}
 	items := ui.NewSignalFunc(initItems, nil)
+	scroll := ui.NewScrollState()
+	var sourceEl ui.Element
+	sourceMounted := false
 	h := testkit.New(t, func() {
 		reorderlist.Grid(items, reorderlist.GridOptions{
-			MinWidth:  120,
-			Height:    56,
+			MinWidth: 120,
+			Height:   56,
+			Content: func(it reorderlist.GridItem) {
+				txt := ui.Text(it.Label)
+				if it.ID == "item-00" && !sourceMounted {
+					sourceMounted = true
+					sourceEl = txt
+				}
+			},
 			OnReorder: func(reorderlist.Move) {},
-		}).Style(s.Width(420), s.Height(200))
-	}, testkit.WithSize(460, 260))
+		}).TrackScroll(scroll).Style(s.Width(420), s.Height(160))
+	}, testkit.WithSize(460, 220))
 	h.Frame()
 
+	gridRect := h.MustAccessByRole(ui.RoleList, "").Bounds
 	r0, ok := h.Find("Old 00")
 	if !ok {
 		t.Fatal("missing Old 00")
 	}
-	h.Press(testkit.RectCenter(r0), 0)
-	// Hold near bottom edge long enough to scroll source tile off-screen.
-	h.MoveTo(ui.Point{X: r0.X + 20, Y: 192})
-	for range 30 {
-		h.Advance(32 * time.Millisecond)
+	from := testkit.RectCenter(r0)
+	edgePt := ui.Point{X: gridRect.X + gridRect.W*0.5, Y: gridRect.Y + gridRect.H - 10}
+	h.Press(from, 0)
+	h.MoveTo(ui.Point{X: from.X, Y: from.Y + 20})
+	h.MoveTo(edgePt)
+	for range 80 {
+		h.Advance(25 * time.Millisecond)
 	}
-	if _, stillVisible := h.Find("Old 00"); stillVisible {
-		// Floating overlay itself shows "Old 00"; update label and verify overlay reflects new label.
+	scrolledY := ui.Untrack(scroll.Y)
+	sourceOffscreen := !sourceEl.Valid() || sourceEl.Bounds().Y+sourceEl.Bounds().H <= gridRect.Y
+	if scrolledY < 400 || !sourceOffscreen {
+		t.Fatalf("source cell did not scroll off-screen: scrollY=%.1f valid=%v bounds=%+v grid=%+v",
+			scrolledY, sourceEl.Valid(), sourceEl.Bounds(), gridRect)
 	}
 	next := slices.Clone(items.Peek())
 	next[0].Label = "Fresh 00"
 	items.Set(next)
 	h.Frame()
-	if _, ok := h.Find("Fresh 00"); !ok {
+	freshR, ok := h.Find("Fresh 00")
+	if !ok {
 		t.Fatal("floating overlay did not update label while source cell was off-screen")
 	}
+	// Verify the found element is the lifted floating card near edgePt rather than the off-screen source cell.
+	if freshR.Y < gridRect.Y+gridRect.H*0.5 {
+		t.Fatalf("Fresh 00 found at Y=%.1f, expected floating overlay near pointer Y=%.1f", freshR.Y, edgePt.Y)
+	}
 	h.Key(0, ui.KeyEscape)
-	h.Release(ui.Point{X: r0.X + 20, Y: 192})
+	h.Release(edgePt)
 }
 
 func TestGridValidReleaseCallsCanMoveOnce(t *testing.T) {
@@ -1001,6 +1081,9 @@ func TestListTargetSwitchAllocationCount(t *testing.T) {
 	})
 	tt.Release(ui.Point{X: gx, Y: gy2})
 	t.Logf("32-row target switch allocs/move = %.1f", allocs)
+	if allocs > 120 {
+		t.Fatalf("32-row target switch allocated %.1f allocs/move, want <= 120", allocs)
+	}
 }
 
 func TestFlatSurfaceDividerUpdatesAcrossTargetChangesInReducedMotion(t *testing.T) {
@@ -1022,8 +1105,8 @@ func TestFlatSurfaceDividerUpdatesAcrossTargetChangesInReducedMotion(t *testing.
 	tt.Frame()
 
 	gx, gy0, _ := gripCenter(t, tt, "Alpha", 1, 4)
-	_, gy1, _ := gripCenter(t, tt, "Beta", 2, 4)
-	_, gy3, _ := gripCenter(t, tt, "Delta", 4, 4)
+	_, gy1, gripBeta := gripCenter(t, tt, "Beta", 2, 4)
+	_, gy3, gripDelta := gripCenter(t, tt, "Delta", 4, 4)
 	tt.Press(ui.Point{X: gx, Y: gy0}, 0)
 	tt.MoveTo(ui.Point{X: gx, Y: gy1})
 	tt.Frame()
@@ -1033,18 +1116,25 @@ func TestFlatSurfaceDividerUpdatesAcrossTargetChangesInReducedMotion(t *testing.
 	imgAt3 := tt.SnapshotRGBA()
 	tt.Release(ui.Point{X: gx, Y: gy3})
 
-	// Moving target from slot 1 to slot 3 in reduced motion must repaint affected rows (including hairline dividers).
-	diff := 0
-	b := imgAt1.Bounds()
-	for y := b.Min.Y; y < b.Max.Y; y++ {
-		for x := b.Min.X; x < b.Max.X; x++ {
-			if imgAt1.At(x, y) != imgAt3.At(x, y) {
-				diff++
+	// Compact rows have 3 DIP top padding around the grip; sample strictly along
+	// the 1px hairline band at the resting top edge of row 1 (Beta) and row 3 (Delta).
+	sampleLineDiff := func(topY float32) int {
+		yMin := max(imgAt1.Bounds().Min.Y, int(topY)-1)
+		yMax := min(imgAt1.Bounds().Max.Y, int(topY)+2)
+		xMin := max(imgAt1.Bounds().Min.X, 40)
+		xMax := min(imgAt1.Bounds().Max.X, 340)
+		diffs := 0
+		for y := yMin; y < yMax; y++ {
+			for x := xMin; x < xMax; x++ {
+				if imgAt1.At(x, y) != imgAt3.At(x, y) {
+					diffs++
+				}
 			}
 		}
+		return diffs
 	}
-	if diff == 0 {
-		t.Fatal("dragging across targets in reduced motion produced zero pixel updates")
+	if dBeta, dDelta := sampleLineDiff(gripBeta.Y-3), sampleLineDiff(gripDelta.Y-3); dBeta == 0 || dDelta == 0 {
+		t.Fatalf("expected hairline divider pixel changes on target rows: beta=%d delta=%d", dBeta, dDelta)
 	}
 }
 
@@ -1070,20 +1160,338 @@ func TestListCommitSettleTimingAndOrdinalRelease(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Alpha")
 	}
+	beforeB, ok := tt.Find("Beta")
+	if !ok {
+		t.Fatal("missing Beta")
+	}
 	state.FocusHandle("a")
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)
+	// First layout frame after delivery: order is adopted, Alpha holds pre-move visual Y near beforeA and ordinal hold "01".
 	tt.Frame()
-	// After advancing several frames, Alpha glides to slot 1 and releases its pre-move ordinal hold to "02".
-	tt.Advance(500 * time.Millisecond)
-	afterA, ok := tt.Find("Alpha")
-	if !ok {
-		t.Fatal("missing Alpha after keyboard move")
-	}
-	if afterA.Y <= beforeA.Y+10 {
-		t.Fatalf("Alpha did not settle downward: before=%.1f after=%.1f", beforeA.Y, afterA.Y)
-	}
 	if entries.Peek()[1].ID != "a" {
-		t.Fatalf("order = %+v", entries.Peek())
+		t.Fatalf("expected adopted order on delivery frame, got %+v", entries.Peek())
 	}
+	firstA, _ := tt.Find("Alpha")
+	if firstA.Y > beforeB.Y-5 {
+		t.Fatalf("Alpha jumped immediately to destination on launch frame: beforeA=%.1f firstA=%.1f beforeB=%.1f", beforeA.Y, firstA.Y, beforeB.Y)
+	}
+	// Advance a few frames: Alpha glides downward and ordinal releases from "01" to "02".
+	tt.Advance(64 * time.Millisecond)
+	midA, _ := tt.Find("Alpha")
+	if midA.Y <= beforeA.Y {
+		t.Fatalf("Alpha did not start gliding downward: beforeA=%.1f midA=%.1f", beforeA.Y, midA.Y)
+	}
+	tt.Advance(500 * time.Millisecond)
+	afterA, _ := tt.Find("Alpha")
+	if afterA.Y < beforeB.Y-2 {
+		t.Fatalf("Alpha did not settle to slot 1: afterA=%.1f want ~%.1f", afterA.Y, beforeB.Y)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Alpha, item 2 of 3"); !ok {
+		t.Fatal("expected settled accessible handle label for Alpha at position 2 of 3")
+	}
+}
+
+func TestGridCancelAllowsImmediateKeyboardReorder(t *testing.T) {
+	t.Run("pointer-cancel", func(t *testing.T) {
+		items := ui.NewSignalFunc([]reorderlist.GridItem{
+			{ID: "a", Label: "Tile A"},
+			{ID: "b", Label: "Tile B"},
+			{ID: "c", Label: "Tile C"},
+		}, nil)
+		selected := ui.NewSignal("a")
+		activates := 0
+		var moves []reorderlist.Move
+		h := testkit.New(t, func() {
+			reorderlist.Grid(items, reorderlist.GridOptions{
+				SelectedID: selected,
+				MinWidth:   120,
+				Height:     60,
+				OnActivate: func(string) { activates++ },
+				OnReorder: func(m reorderlist.Move) {
+					moves = append(moves, m)
+					items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+				},
+			}).Style(s.Width(440), s.Height(160))
+		}, testkit.WithSize(480, 220))
+		h.Frame()
+
+		rA, _ := h.Find("Tile A")
+		rC, _ := h.Find("Tile C")
+		h.ClickRect(rA)
+		activates = 0
+
+		h.Press(testkit.RectCenter(rA), 0)
+		h.MoveTo(testkit.RectCenter(rC))
+		h.CancelPress()
+		h.Frame()
+
+		// Without pressing the mouse again, Alt+Right and Enter must work immediately.
+		h.Key(ui.Alt, ui.KeyRight)
+		h.Key(0, ui.KeyEnter)
+		if len(moves) != 1 || moves[0] != (reorderlist.Move{ID: "a", From: 0, To: 1}) || activates != 1 {
+			t.Fatalf("after PointerCancel: moves=%+v activates=%d, want 1 move and 1 activate", moves, activates)
+		}
+	})
+
+	t.Run("window-deactivate", func(t *testing.T) {
+		items := ui.NewSignalFunc([]reorderlist.GridItem{
+			{ID: "a", Label: "Tile A"},
+			{ID: "b", Label: "Tile B"},
+		}, nil)
+		selected := ui.NewSignal("a")
+		var moves []reorderlist.Move
+		h := testkit.New(t, func() {
+			reorderlist.Grid(items, reorderlist.GridOptions{
+				SelectedID: selected,
+				MinWidth:   120,
+				Height:     60,
+				OnReorder: func(m reorderlist.Move) {
+					moves = append(moves, m)
+					items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+				},
+			}).Style(s.Width(440), s.Height(160))
+		}, testkit.WithSize(480, 220))
+		h.Frame()
+
+		rA, _ := h.Find("Tile A")
+		h.ClickRect(rA)
+		h.Press(testkit.RectCenter(rA), 0)
+		h.SetWindowActive(false)
+		h.Frame()
+		h.SetWindowActive(true)
+		h.Frame()
+
+		h.Key(ui.Alt, ui.KeyRight)
+		if len(moves) != 1 {
+			t.Fatalf("after window deactivate/reactivate: moves=%+v, want 1", moves)
+		}
+	})
+
+	t.Run("pre-threshold-source-delete", func(t *testing.T) {
+		items := ui.NewSignalFunc([]reorderlist.GridItem{
+			{ID: "a", Label: "Tile A"},
+			{ID: "b", Label: "Tile B"},
+			{ID: "c", Label: "Tile C"},
+		}, nil)
+		selected := ui.NewSignal("b")
+		var moves []reorderlist.Move
+		h := testkit.New(t, func() {
+			reorderlist.Grid(items, reorderlist.GridOptions{
+				SelectedID: selected,
+				MinWidth:   120,
+				Height:     60,
+				OnReorder: func(m reorderlist.Move) {
+					moves = append(moves, m)
+					items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+				},
+			}).Style(s.Width(440), s.Height(160))
+		}, testkit.WithSize(480, 220))
+		h.Frame()
+
+		rA, _ := h.Find("Tile A")
+		h.ClickRect(rA)
+		// Press Tile A without crossing drag threshold, then delete it from items.
+		h.Press(testkit.RectCenter(rA), 0)
+		items.Set([]reorderlist.GridItem{{ID: "b", Label: "Tile B"}, {ID: "c", Label: "Tile C"}})
+		selected.Set("b")
+		h.Frame()
+
+		h.Key(ui.Alt, ui.KeyRight)
+		if len(moves) != 1 || moves[0] != (reorderlist.Move{ID: "b", From: 0, To: 1}) {
+			t.Fatalf("after deleting pressed source tile: moves=%+v, want b 0->1", moves)
+		}
+	})
+}
+
+func TestListInvalidIDDowngradeAndRecoveryAllowsImmediateKeyboardReorder(t *testing.T) {
+	var state reorderlist.State
+	entries := ui.NewSignalFunc([]reorderlist.Item{
+		{ID: "a", Title: "Alpha"},
+		{ID: "b", Title: "Beta"},
+		{ID: "c", Title: "Gamma"},
+	}, nil)
+	var moves []reorderlist.Move
+	tt := testkit.New(t, func() {
+		reorderlist.List(&state, entries, reorderlist.Options{
+			Compact: true,
+			OnReorder: func(m reorderlist.Move) {
+				moves = append(moves, m)
+				entries.Set(reorderlist.MoveSlice(entries.Peek(), m.From, m.To))
+			},
+		})
+	}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	gx, gyA, _ := gripCenter(t, tt, "Alpha", 1, 3)
+	_, gyC, _ := gripCenter(t, tt, "Gamma", 3, 3)
+	tt.Press(ui.Point{X: gx, Y: gyA}, 0)
+	tt.MoveTo(ui.Point{X: gx, Y: gyC})
+	if !state.Dragging() {
+		t.Fatal("expected active grip drag")
+	}
+
+	// Mutate to duplicate IDs while keeping "a" present: row key switches from item:a to idx:0, unmounting old grip.
+	entries.Set([]reorderlist.Item{
+		{ID: "a", Title: "Alpha"},
+		{ID: "b", Title: "Beta"},
+		{ID: "b", Title: "Beta Dup"},
+	})
+	tt.Frame()
+
+	// Restore valid unique IDs without emitting another pointer release on the retired grip.
+	entries.Set([]reorderlist.Item{
+		{ID: "a", Title: "Alpha"},
+		{ID: "b", Title: "Beta"},
+		{ID: "c", Title: "Gamma"},
+	})
+	tt.Frame()
+
+	state.FocusHandle("a")
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Advance(200 * time.Millisecond)
+	if len(moves) != 1 || moves[0] != (reorderlist.Move{ID: "a", From: 0, To: 1}) {
+		t.Fatalf("keyboard reorder blocked after invalid-ID downgrade/recovery: moves=%+v", moves)
+	}
+}
+
+func TestListSelectedIDChangeRefreshesCanMoveMovability(t *testing.T) {
+	var state reorderlist.State
+	selected := ui.NewSignal("")
+	items := ui.NewSignalFunc([]reorderlist.Item{
+		{ID: "a", Title: "Alpha"},
+		{ID: "b", Title: "Beta"},
+		{ID: "c", Title: "Gamma"},
+	}, nil)
+	var moves []reorderlist.Move
+	tt := testkit.New(t, func() {
+		reorderlist.List(&state, items, reorderlist.Options{
+			Compact:    true,
+			SelectedID: selected.Get,
+			OnSelect:   func(id string) { selected.Set(id) },
+			CanMove:    func(m reorderlist.Move) bool { return m.ID == selected.Peek() },
+			OnReorder: func(m reorderlist.Move) {
+				moves = append(moves, m)
+				items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+			},
+		})
+	}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Initially nothing is selected so Beta's grip is disabled.
+	rB, ok := tt.Find("Beta")
+	if !ok {
+		t.Fatal("missing Beta")
+	}
+	tt.ClickRect(rB)
+	tt.Frame()
+	if selected.Peek() != "b" {
+		t.Fatalf("selected = %q, want b", selected.Peek())
+	}
+
+	// Selecting Beta via OnSelect must invalidate cached movability and unlock Beta's handle
+	// without calling FocusHandle or mutating items.
+	if bNode := tt.MustAccessByRole(ui.RoleButton, "Beta, item 2 of 3"); bNode.Disabled {
+		t.Fatal("Beta handle stayed disabled after SelectedID changed")
+	}
+	gxB, gyB, _ := gripCenter(t, tt, "Beta", 2, 3)
+	_, gyC, _ := gripCenter(t, tt, "Gamma", 3, 3)
+	tt.Press(ui.Point{X: gxB, Y: gyB}, 0)
+	tt.MoveTo(ui.Point{X: gxB, Y: gyC})
+	tt.Release(ui.Point{X: gxB, Y: gyC})
+	tt.Advance(200 * time.Millisecond)
+	if len(moves) != 1 || moves[0] != (reorderlist.Move{ID: "b", From: 1, To: 2}) {
+		t.Fatalf("Beta remained locked after SelectedID changed: moves=%+v", moves)
+	}
+}
+
+func TestAutoScrollStopsWhenMaxYZeroUnderClippedAncestor(t *testing.T) {
+	t.Run("grid-top-clipped-nonscrollable", func(t *testing.T) {
+		items := []reorderlist.GridItem{
+			{ID: "a", Label: "Tile A"},
+			{ID: "b", Label: "Tile B"},
+			{ID: "c", Label: "Tile C"},
+			{ID: "d", Label: "Tile D"},
+		}
+		canMoveCalls := 0
+		h := testkit.New(t, func() {
+			// Ancestor clips top 30 DIP of a non-scrollable Grid (MaxY == 0).
+			ui.Box().Style(s.Width(420), s.Height(170), s.Overflow(s.Clip)).Children(func() {
+				ui.Box().Style(s.MarginTop(-30)).Children(func() {
+					reorderlist.Grid(items, reorderlist.GridOptions{
+						MinWidth: 160,
+						Height:   64,
+						CanMove: func(reorderlist.Move) bool {
+							canMoveCalls++
+							return true
+						},
+						OnReorder: func(reorderlist.Move) {},
+					}).Style(s.Width(420), s.Height(200))
+				})
+			})
+		}, testkit.WithSize(460, 260))
+		h.Frame()
+
+		rA, _ := h.Find("Tile A")
+		h.Press(testkit.RectCenter(rA), 0)
+		// Hold stationary near bottom edge of the clipped viewport.
+		h.MoveTo(ui.Point{X: rA.X + 40, Y: 160})
+		h.Frame()
+		canMoveCalls = 0
+		for range 10 {
+			h.Advance(20 * time.Millisecond)
+		}
+		spinCalls := canMoveCalls
+		h.Release(ui.Point{X: rA.X + 40, Y: 160})
+		if spinCalls != 0 {
+			t.Fatalf("non-scrollable clipped Grid spun auto-scroll timer: %d extra CanMove calls", spinCalls)
+		}
+	})
+
+	t.Run("list-external-scroll-maxy-zero-clipped", func(t *testing.T) {
+		items := []reorderlist.Item{
+			{ID: "a", Title: "Alpha"},
+			{ID: "b", Title: "Beta"},
+			{ID: "c", Title: "Gamma"},
+			{ID: "d", Title: "Delta"},
+		}
+		scroll := ui.NewScrollState()
+		var state reorderlist.State
+		canMoveCalls := 0
+		tt := testkit.New(t, func() {
+			// External ScrollView is tall enough (MaxY == 0), while an inner ancestor clips the list.
+			ui.ScrollView().TrackScroll(scroll).Style(s.Width(400), s.Height(360)).Children(func() {
+				ui.Box().Style(s.Width(400), s.Height(150), s.Overflow(s.Clip)).Children(func() {
+					reorderlist.List(&state, items, reorderlist.Options{
+						Compact: true,
+						Scroll:  scroll,
+						CanMove: func(reorderlist.Move) bool {
+							canMoveCalls++
+							return true
+						},
+						OnReorder: func(reorderlist.Move) {},
+					})
+				})
+			})
+		}, testkit.WithSize(440, 400), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		gx, gyA, _ := gripCenter(t, tt, "Alpha", 1, 4)
+		tt.Press(ui.Point{X: gx, Y: gyA}, 0)
+		tt.MoveTo(ui.Point{X: gx, Y: 140})
+		tt.Frame()
+		canMoveCalls = 0
+		for range 10 {
+			tt.Advance(20 * time.Millisecond)
+		}
+		spinCalls := canMoveCalls
+		tt.Release(ui.Point{X: gx, Y: 140})
+		if spinCalls != 0 {
+			t.Fatalf("non-scrollable clipped List spun auto-scroll timer: %d extra CanMove calls", spinCalls)
+		}
+	})
 }

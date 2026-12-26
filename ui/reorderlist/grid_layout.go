@@ -10,8 +10,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (d *gridDragState) measureGrid(pos map[string]int) bool {
-	if d.grid == nil || !d.grid.Valid() {
+// measureGrid linearly derives grid column count and row/column strides from
+// full mounted rows. When mounted cells do not expose a complete row (or all
+// items on a single row), it stops without guessing and returns false.
+func (d *gridDragState) measureGrid(pos map[string]int, totalItems int) bool {
+	if d.grid == nil || !d.grid.Valid() || totalItems <= 0 {
 		return false
 	}
 	gridLB := d.grid.Element.LayoutBounds()
@@ -20,185 +23,127 @@ func (d *gridDragState) measureGrid(pos map[string]int) bool {
 	}
 
 	cells := d.measuredBuf[:0]
+	minIdx := math.MaxInt
+	var minCell gridMeasuredCell
 	for id, rec := range d.mounted {
 		if !rec.el.Valid() {
 			continue
 		}
 		idx, ok := pos[id]
-		if !ok {
+		if !ok || idx < 0 || idx >= totalItems {
 			continue
 		}
 		lb := rec.el.LayoutBounds()
 		if lb.W <= 0 || lb.H <= 0 {
 			continue
 		}
-		cells = append(cells, gridMeasuredCell{
+		localY := lb.Y - gridLB.Y
+		// Ignore off-screen rows pinned by virtual focus/press retention so
+		// contiguous visible rows determine column count and vertical stride.
+		if localY+lb.H <= 0 || localY >= gridLB.H {
+			continue
+		}
+		c := gridMeasuredCell{
 			idx: idx,
 			r: ui.Rect{
 				X: lb.X - gridLB.X,
-				Y: lb.Y - gridLB.Y,
+				Y: localY,
 				W: lb.W,
 				H: lb.H,
 			},
-		})
+		}
+		cells = append(cells, c)
+		if idx < minIdx {
+			minIdx = idx
+			minCell = c
+		}
 	}
 	d.measuredBuf = cells
 	if len(cells) == 0 {
 		return false
 	}
 
-	// Deterministic ascending order by index via plain insertion sort
-	// (avoids map-order nondeterminism and generic sort monomorphization).
-	for i := 1; i < len(cells); i++ {
-		cur := cells[i]
-		j := i - 1
-		for j >= 0 && cells[j].idx > cur.idx {
-			cells[j+1] = cells[j]
-			j--
-		}
-		cells[j+1] = cur
-	}
-
-	cellW := cells[0].r.W
-	cellH := cells[0].r.H
+	cellW := minCell.r.W
+	cellH := minCell.r.H
 	halfH := cellH * 0.5
 	rtl := d.rtl != nil && d.rtl.Peek()
 
 	var (
-		strideX     float32
-		wrapStart1  = -1
-		wrapStart2  = -1
-		maxInOneRow = 1
-		curRun      = 1
+		row0Count    int
+		row0MaxIdx   = minCell.idx
+		strideX      float32
+		hasNextRow   bool
+		nextRowFirst gridMeasuredCell
 	)
-	for i := 1; i < len(cells); i++ {
-		prev, cur := cells[i-1], cells[i]
-		if cur.idx == prev.idx+1 {
-			dy := cur.r.Y - prev.r.Y
-			if dy < 0 {
-				dy = -dy
+	for _, c := range cells {
+		dy := c.r.Y - minCell.r.Y
+		if dy < 0 {
+			dy = -dy
+		}
+		if dy < halfH {
+			row0Count++
+			if c.idx > row0MaxIdx {
+				row0MaxIdx = c.idx
 			}
-			if dy < halfH {
-				if strideX <= 0 {
-					dx := cur.r.X - prev.r.X
-					if dx < 0 {
-						dx = -dx
-					}
-					if dx > 0 {
-						strideX = dx
-					}
+			if c.idx == minCell.idx+1 {
+				dx := c.r.X - minCell.r.X
+				if dx < 0 {
+					dx = -dx
 				}
-				curRun++
-				if curRun > maxInOneRow {
-					maxInOneRow = curRun
+				if dx > 0 {
+					strideX = dx
 				}
-			} else if cur.r.Y > prev.r.Y {
-				if wrapStart1 < 0 {
-					wrapStart1 = cur.idx
-				} else if wrapStart2 < 0 {
-					wrapStart2 = cur.idx
-				}
-				curRun = 1
 			}
-		} else {
-			curRun = 1
+		} else if c.r.Y > minCell.r.Y {
+			if !hasNextRow || c.idx < nextRowFirst.idx {
+				hasNextRow = true
+				nextRowFirst = c
+			}
 		}
 	}
 
-	cols := 0
-	switch {
-	case wrapStart1 > 0 && wrapStart2 > wrapStart1:
-		cols = wrapStart2 - wrapStart1
-	case wrapStart1 > 0 && cells[0].idx == 0:
-		cols = wrapStart1
-	case wrapStart1 > 0:
-		// Estimate from observed row geometry and snap to a divisor of wrapStart1.
-		est := maxInOneRow
-		if strideX > 0 {
-			est = max(est, int(math.Round(float64((gridLB.W+(strideX-cellW))/strideX))))
-		}
-		bestDiff := math.MaxInt
-		for c := maxInOneRow; c <= wrapStart1; c++ {
-			if wrapStart1%c != 0 {
-				continue
-			}
-			diff := c - est
-			if diff < 0 {
-				diff = -diff
-			}
-			if diff < bestDiff {
-				bestDiff = diff
-				cols = c
-			}
-		}
-	}
-	if cols <= 0 {
-		// All mounted cells lie on a single row (or only one cell is mounted).
-		sx := strideX
-		if sx <= 0 {
-			sx = cellW + gridGapDIP
-		}
-		gap := max(float32(0), sx-cellW)
-		pad := float32(0)
-		if cells[0].idx == 0 {
-			if rtl {
-				pad = max(float32(0), gridLB.W-(cells[0].r.X+cellW))
-			} else {
-				pad = max(float32(0), cells[0].r.X)
-			}
-		}
-		innerW := max(cellW, gridLB.W-2*pad)
-		cols = max(maxInOneRow, int(math.Floor(float64((innerW+gap+0.5)/sx))))
-	}
-
-	// Measure actual vertical stride from cells on different rows.
+	var cols int
 	var strideY float32
-	for i := range cells {
-		rowI := cells[i].idx / cols
-		for j := i + 1; j < len(cells); j++ {
-			if cells[j].idx-cells[i].idx == cols && cells[j].r.Y > cells[i].r.Y {
-				strideY = cells[j].r.Y - cells[i].r.Y
-				break
-			}
+	if hasNextRow {
+		// Require a contiguous, complete leading mounted row immediately followed by the next row's first cell.
+		if row0Count <= 0 || row0MaxIdx-minCell.idx+1 != row0Count || nextRowFirst.idx != row0MaxIdx+1 {
+			return false
 		}
-		if strideY > 0 {
-			break
+		cols = row0Count
+		strideY = nextRowFirst.r.Y - minCell.r.Y
+		if strideY <= 0 {
+			return false
 		}
-		for j := i + 1; j < len(cells); j++ {
-			rowJ := cells[j].idx / cols
-			if rowJ > rowI && cells[j].r.Y > cells[i].r.Y {
-				strideY = (cells[j].r.Y - cells[i].r.Y) / float32(rowJ-rowI)
-				break
-			}
+		if cols == 1 {
+			strideX = cellW + max(float32(0), strideY-cellH)
+		} else if strideX <= 0 {
+			return false
 		}
-		if strideY > 0 {
-			break
+	} else {
+		// Only one visual row is mounted: accept only when every item in the grid lies on that single row.
+		if minCell.idx != 0 || row0Count != totalItems || row0MaxIdx != totalItems-1 {
+			return false
 		}
-	}
-	if strideY <= 0 {
-		if strideX > cellW {
-			strideY = cellH + (strideX - cellW)
+		cols = totalItems
+		if totalItems == 1 {
+			strideX = cellW
+			strideY = cellH
 		} else {
-			strideY = cellH + gridGapDIP
-		}
-	}
-	if strideX <= 0 {
-		if strideY > cellH {
-			strideX = cellW + (strideY - cellH)
-		} else {
-			strideX = cellW + gridGapDIP
+			if strideX <= 0 {
+				return false
+			}
+			strideY = cellH + max(float32(0), strideX-cellW)
 		}
 	}
 
-	anchor := cells[0]
-	aRow, aCol := anchor.idx/cols, anchor.idx%cols
+	aRow, aCol := minCell.idx/cols, minCell.idx%cols
 	var col0X float32
 	if rtl {
-		col0X = anchor.r.X + float32(aCol)*strideX
+		col0X = minCell.r.X + float32(aCol)*strideX
 	} else {
-		col0X = anchor.r.X - float32(aCol)*strideX
+		col0X = minCell.r.X - float32(aCol)*strideX
 	}
-	row0Y := anchor.r.Y - float32(aRow)*strideY
+	row0Y := minCell.r.Y - float32(aRow)*strideY
 
 	d.cols = cols
 	d.cellW = cellW

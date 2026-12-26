@@ -303,6 +303,7 @@ type listController struct {
 	lastMovableIDsValid   bool
 	lastMovableHasReorder bool
 	lastMovableRev        uint64
+	lastMovableSelectedID string
 	cachedAnyMovable      bool
 	rowViewByKey          map[string]rowViewState
 	rows                  map[string]*rowRecord

@@ -203,7 +203,7 @@ func ReconcileCommit(
 	if !reduced {
 		d.DropGlowID = id
 		d.DropGlowUntil = now.Add(dropGlowHold)
-		if len(p.Slots) == items.Len() || len(p.VisualYs) > 0 {
+		if len(p.Slots) == items.Len() {
 			d.SkipNeighborPose = true
 			SettleCommitRows(p, d, items, topPad, gap, compact, isHeader)
 		}
