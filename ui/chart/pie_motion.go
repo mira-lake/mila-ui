@@ -68,8 +68,8 @@ func (m *pieChartPaint) progress(now time.Time) float64 {
 	return m.core.Progress(now, lineMotionDuration)
 }
 
-func (m *pieChartPaint) prepare(now time.Time, g *chartcore.PieGeometry, reduced bool) {
-	m.core.Prepare(now, lineMotionDuration, g, reduced)
+func (m *pieChartPaint) prepare(now time.Time, g *chartcore.PieGeometry, reduced bool) bool {
+	return m.core.Prepare(now, lineMotionDuration, g, reduced)
 }
 
 func (m *pieChartPaint) sectorPaths(q float64, r ui.Rect, innerRatio float32) []pieSectorPaths {
@@ -82,12 +82,19 @@ func (m *pieChartPaint) sectorPaths(q float64, r ui.Rect, innerRatio float32) []
 		return m.paths
 	}
 	angles := m.core.Angles(q)
-	if len(m.paths) != len(angles) {
-		m.paths = make([]pieSectorPaths, len(angles))
+	n := len(angles)
+	if cap(m.paths) > 64 && n < cap(m.paths)/4 {
+		m.paths = nil
+	}
+	if n > cap(m.paths) {
+		m.paths = append(m.paths[:cap(m.paths)], make([]pieSectorPaths, n-cap(m.paths))...)
+	} else {
+		m.paths = m.paths[:n]
 	}
 	for i, angle := range angles {
 		entry := &m.paths[i]
 		entry.angle, entry.liftedValid = angle, false
+		entry.painted = pieSectorPath{}
 		entry.base.reset(r, innerRatio, 0, angle)
 	}
 	m.pathGeometry, m.pathRect, m.pathRatio, m.pathProgress = m.core.Geometry, r, innerRatio, q

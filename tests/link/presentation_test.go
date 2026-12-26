@@ -8,6 +8,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/link"
@@ -282,6 +283,198 @@ func BenchmarkLinkPaint(b *testing.B) {
 			b.ResetTimer()
 			for b.Loop() {
 				tt.Frame()
+			}
+		})
+	}
+}
+
+func TestNativeScopePreferences(t *testing.T) {
+	native := ui.DarkTheme()
+	native.FocusRingWidth = 1
+	h := testkit.New(t, func() {
+		ui.Themed(native).Style(s.Padding(20)).Children(func() {
+			link.Link("Guide", "archive:guide", link.Options{Icon: icons.BookOpen, External: true}).Style(s.FontSize(24))
+		})
+	}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
+	h.Key(0, ui.KeyTab)
+	for _, hc := range []bool{true, false, true} {
+		h.SetPreferences(ui.Preferences{HighContrast: hc, ReduceTransparency: hc})
+		h.SettleFrames(3)
+		a := h.MustAccessByRole(ui.RoleLink, "Guide")
+		want := *native
+		if hc {
+			want.FocusRingWidth = theme.Resolve(theme.AppearanceDark, true).Focus.Width
+			want.Scrollbar = want.TextMuted
+		}
+		tok := theme.TokensFor(&want)
+		img := h.Image()
+		x := int(a.Bounds.X + a.Bounds.W/2)
+		y := int(a.Bounds.Y - tok.Focus.Offset)
+		// Native themes may use translucent focus ink. Count painted
+		// pixels across the straight edge against the adjacent backdrop.
+		bg := img.RGBAAt(x, y-6)
+		width := 0
+		for width < 5 && img.RGBAAt(x, y-1-width) != bg {
+			width++
+		}
+		if !a.Focused || width != int(tok.Focus.Width) || !containsLinkInk(img, a.Bounds, tok.Action.InlineText) {
+			t.Fatalf("contrast=%t focus=%t ring width=%d want %v, ink=%t", hc, a.Focused, width, tok.Focus.Width, containsLinkInk(img, a.Bounds, tok.Action.InlineText))
+		}
+	}
+}
+
+func TestLinkIconSampling(t *testing.T) {
+	calls := 0
+	on := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		link.Link("Guide", "archive:guide", link.Options{Icon: func() *ui.SVG {
+			calls++
+			if on.Get() {
+				return icons.BookOpen()
+			}
+			return nil
+		}})
+	})
+	before := h.MustFind("Guide")
+	calls = 0
+	on.Set(false)
+	h.Frame()
+	if calls != 1 || h.MustFind("Guide").W >= before.W {
+		t.Fatalf("icon change calls=%d", calls)
+	}
+}
+
+func BenchmarkDecoratedTheme(b *testing.B) {
+	mode := ui.NewSignal(theme.AppearanceLight)
+	tt := ui.NewTester(func() {
+		theme.Adopt(mode)
+		for range 20 {
+			link.Link("Guide", "archive:guide", link.Options{Icon: icons.BookOpen, External: true})
+		}
+	}, 320, 500)
+	defer tt.Close()
+	b.ReportAllocs()
+	for b.Loop() {
+		if mode.Peek() == theme.AppearanceLight {
+			mode.Set(theme.AppearanceDark)
+		} else {
+			mode.Set(theme.AppearanceLight)
+		}
+		ui.Flush()
+	}
+}
+
+func TestLinkNativeRingEdges(t *testing.T) {
+	for _, nativeWidth := range []float32{0, 2} {
+		t.Run(fmt.Sprint(nativeWidth), func(t *testing.T) {
+			native := ui.DarkTheme()
+			native.FocusRingWidth = nativeWidth
+			icon := ui.NewSignal(icons.BookOpen())
+			h := testkit.New(t, func() {
+				ui.Themed(native).Style(s.Padding(20)).Children(func() {
+					link.Link("Guide", "archive:guide", link.Options{Icon: icon.Get})
+				})
+			}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
+			h.Key(0, ui.KeyTab)
+			h.SetPreferences(ui.Preferences{HighContrast: true})
+			h.SettleFrames(2)
+			edge := func(rounded bool) {
+				t.Helper()
+				a := h.MustAccessByRole(ui.RoleLink, "Guide")
+				img := h.Image()
+				x, y := int(a.Bounds.X), int(a.Bounds.Y-native.FocusRingOffset)
+				mid := x + int(a.Bounds.W/2)
+				outer, inner := img.RGBAAt(mid, y-3), img.RGBAAt(mid, y-1)
+				if !a.Focused || outer == img.RGBAAt(mid, y-5) || outer != inner {
+					t.Errorf("focus=%t outer=%v inner=%v", a.Focused, outer, inner)
+				}
+				corner := img.RGBAAt(x-int(native.FocusRingOffset)-3, y-3)
+				if (corner == outer) == rounded {
+					t.Errorf("rounded=%t corner=%v edge=%v", rounded, corner, outer)
+				}
+			}
+			edge(true)
+			icon.Set(nil)
+			h.SettleFrames(2)
+			edge(false)
+		})
+	}
+}
+
+func TestLinkRingTokenChanges(t *testing.T) {
+	base := theme.TokensFor(ui.DarkTheme())
+	source := ui.NewSignal(&base)
+	h := testkit.New(t, func() {
+		theme.WithTokens(source, func() {
+			link.Link("Guide", "archive:guide", link.Options{External: true})
+		}).Style(s.Padding(20))
+	}, testkit.WithSize(300, 100), testkit.WithPreferences(ui.Preferences{HighContrast: true}))
+	h.Key(0, ui.KeyTab)
+	h.SettleFrames(2)
+	change := func(update func(*theme.Tokens)) {
+		next := *source.Peek()
+		update(&next)
+		source.Set(&next)
+		h.SettleFrames(2)
+	}
+	change(func(tok *theme.Tokens) { tok.Focus.Ring = tok.Text.Primary })
+	check := func(rounded bool, width int) {
+		t.Helper()
+		a := h.MustAccessByRole(ui.RoleLink, "Guide")
+		tok := source.Peek()
+		d := int(tok.Focus.Offset) + width
+		y := int(a.Bounds.Y) - d
+		x := int(a.Bounds.X) - d
+		img := h.Image()
+		ink := tok.Focus.Ring
+		edge := img.RGBAAt(int(a.Bounds.Center().X), y)
+		if !a.Focused || edge.R != ink.R || edge.G != ink.G || edge.B != ink.B || (img.RGBAAt(x, y) == edge) == rounded {
+			t.Errorf("focus=%t rounded=%t ring=%v edge=%v corner=%v", a.Focused, rounded, ink, edge, img.RGBAAt(x, y))
+		}
+	}
+	check(true, 3)
+	change(func(tok *theme.Tokens) { tok.Focus.Offset++ })
+	check(true, 3)
+	change(func(tok *theme.Tokens) { tok.Radius.Small = 0 })
+	check(false, 3)
+	change(func(tok *theme.Tokens) { tok.Focus.Width = 4 })
+	check(false, 4)
+	change(func(tok *theme.Tokens) { tok.Native = nil })
+	check(false, 4)
+}
+
+func BenchmarkFocusedLinkTheme(b *testing.B) {
+	for _, tc := range []struct {
+		name            string
+		contrast, focus bool
+	}{
+		{"unfocused", false, false},
+		{"focused", false, true},
+		{"contrast", true, true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			mode := ui.NewSignal(theme.AppearanceLight)
+			tt := ui.NewTester(func() {
+				theme.Adopt(mode)
+				link.Link("Guide", "archive:guide", link.Options{External: true})
+			}, 320, 100)
+			defer tt.Close()
+			tt.SetPreferences(ui.Preferences{HighContrast: tc.contrast, ReduceTransparency: true})
+			if tc.focus {
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Guide") {
+					b.Fatal("link did not receive focus")
+				}
+			}
+			tt.Frame()
+			b.ReportAllocs()
+			for b.Loop() {
+				if mode.Peek() == theme.AppearanceLight {
+					mode.Set(theme.AppearanceDark)
+				} else {
+					mode.Set(theme.AppearanceLight)
+				}
+				ui.Flush()
 			}
 		})
 	}

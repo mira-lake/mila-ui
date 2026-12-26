@@ -525,10 +525,12 @@ func (m *PieMotionState) Angles(q float64) []Slice {
 }
 
 // Prepare retargets pie angle animation when geometry changes.
-func (m *PieMotionState) Prepare(now time.Time, duration time.Duration, g *PieGeometry, reduced bool) {
+func (m *PieMotionState) Prepare(now time.Time, duration time.Duration, g *PieGeometry, reduced bool) bool {
+	changed := false
 	if old := m.Geometry; old != g {
 		switch {
 		case old == nil:
+			changed = true
 			m.Enter, m.Started = true, now
 		case old.Visibility != g.Visibility || !kernelbase.StringsEqual(old.Visible, g.Visible) || !kernelbase.StringsEqual(old.IDs, g.IDs):
 			m.Enter, m.Started = false, time.Time{}
@@ -536,6 +538,7 @@ func (m *PieMotionState) Prepare(now time.Time, duration time.Duration, g *PieGe
 		case !pieSlicesEqual(old.Slices, g.Slices):
 			m.From = append(m.From[:0], m.Angles(m.Progress(now, duration))...)
 			m.Current = append(m.Current[:0], g.Slices...)
+			changed = true
 			m.Enter, m.Started = false, now
 		}
 		m.Geometry = g
@@ -543,6 +546,7 @@ func (m *PieMotionState) Prepare(now time.Time, duration time.Duration, g *PieGe
 	if reduced {
 		m.Started = time.Time{}
 	}
+	return changed
 }
 
 func pieSlicesEqual(a, b []Slice) bool {

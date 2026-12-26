@@ -1,8 +1,6 @@
 package appearance
 
 import (
-	"fmt"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -18,7 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (u *controls) workbench(st *ThemePickerState, value ui.Reader[*SettingsValue], width float32) {
+func (u *controls) workbench(st *ThemePickerState, value ui.Reader[SettingsValue], width float32) {
 	parent := theme.TokensOf()
 	opts := readers.Func[theme.AppearanceOptions](func() theme.AppearanceOptions {
 		v := value.Get().Theme
@@ -127,7 +125,7 @@ func (u *controls) sidebar(stacked ui.Reader[bool]) {
 	})
 }
 
-func (u *controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue]) {
+func (u *controls) sampleTools(st *ThemePickerState, v ui.Reader[SettingsValue]) {
 	tokens := theme.TokensOf()
 	card.ExpandableCard(st.toolExpanded, card.ExpandableCardOptions{
 		Title: u.label("appearanceSandboxToolTitle"),
@@ -166,7 +164,7 @@ func (u *controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue]
 			},
 		})
 		tag.Tag(func() string {
-			switch v.Get().Theme.Radius {
+			switch effectiveRadius(v.Get().Theme.Radius) {
 			case theme.RadiusSharp:
 				return u.locale().text("appearanceRadiusSharp")
 			case theme.RadiusSoft:
@@ -186,7 +184,7 @@ func (u *controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue]
 			return s.Of(s.Radius(t.Radius.Small), s.Background(t.Surface.Overlay), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(t.Border.Subtle))
 		})).Children(func() {
 			ui.Text(func() string {
-				if v.Get().Theme.PanelMaterial == theme.PanelTranslucent && !tokens.Get().OpaqueFloating() {
+				if effectivePanelMaterial(v.Get().Theme.PanelMaterial) == theme.PanelTranslucent && !tokens.Get().OpaqueFloating() {
 					return u.locale().text("appearanceMaterialTranslucent")
 				}
 				return u.locale().text("appearanceMaterialSolid")
@@ -199,25 +197,26 @@ func (u *controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue]
 	})
 }
 
-func (u *controls) sampleReading(v ui.Reader[*SettingsValue]) {
+func (u *controls) sampleReading(v ui.Reader[SettingsValue]) {
 	var mdState markdown.State
-	readers.WatchString(func() string { return string(v.Get().CodeStyle) }, func(next, _ string) {
+	codeStyle := ui.NewMemo(func() string { return string(effectiveCodeStyle(v.Get().CodeStyle)) })
+	readers.WatchString(codeStyle.Get, func(next, _ string) {
 		mdState.SetStyle(codeblock.CodeStyle(next))
 	})
 	markdown.Reader(&mdState, u.label("appearanceSandboxMarkdown"), markdown.MarkdownReaderOptions{
-		Style: v.Peek().CodeStyle, HideHeader: true,
+		Style: codeblock.CodeStyle(codeStyle.Peek()), HideHeader: true,
 	}).Style(s.Width(s.Fill), s.MinWidth(0))
-	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(6, 10), s.Gap(8), s.Align(s.Center), s.Justify(s.SpaceBetween),
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Padding(6, 10), s.Gap(8), s.Align(s.Center), s.Justify(s.SpaceBetween),
 		theme.Style(func(t *theme.Tokens) s.Attr {
 			return s.Of(s.Radius(t.Radius.Panel), s.Background(t.Surface.Inset), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(t.Border.Control))
 		}),
 	).Children(func() {
 		ui.Text(u.label("appearanceSandboxComposerHint")).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"),
 			theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) }))
-		ui.Row().Style(s.NoShrink(true), s.Gap(6), s.Align(s.Center)).Children(func() {
-			badge := s.Of(microFont(), s.FontFeatures("tnum"), s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr { return s.Font(t.Typography.MonoFont) }))
+		ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
+			meta := s.Of(microFont(), s.FontFeatures("tnum"), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"), theme.Style(func(t *theme.Tokens) s.Attr { return s.Font(t.Typography.MonoFont) }))
 			ui.Text(func() string {
-				switch v.Get().ReadingWidth {
+				switch effectiveReadingWidth(v.Get().ReadingWidth) {
 				case ReadingWidthWide:
 					return "960 / 960"
 				case ReadingWidthFull:
@@ -225,18 +224,11 @@ func (u *controls) sampleReading(v ui.Reader[*SettingsValue]) {
 				default:
 					return "680 / 680"
 				}
-			}).Style(badge, s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Secondary })))
+			}).Style(meta, s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Secondary })))
 			ui.Text("·").Style(microFont(), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Muted }))).AccessHidden(true)
 			ui.Text(func() string {
-				policy := v.Get().Motion
-				if policy.ReduceMotion {
-					return u.locale().text("appearanceMotionReducedShort")
-				}
-				if policy.MaxFPS > 0 {
-					return fmt.Sprintf("%d FPS", int(policy.MaxFPS))
-				}
-				return u.locale().text("appearanceFPSAutoShort")
-			}).Style(badge, s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Tertiary })))
+				return u.locale().motionFPSLabel(v.Get().Motion)
+			}).Style(meta, s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Tertiary })))
 		})
 	})
 }
