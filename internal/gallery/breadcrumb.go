@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 var breadcrumbIDs = []string{"breadcrumb-basic", "breadcrumb-separator", "breadcrumb-icons", "breadcrumb-dropdown", "breadcrumb-collapsed"}
@@ -62,20 +61,18 @@ func breadcrumbItems(index int, language, ref string) []breadcrumb.Item {
 	return items
 }
 
-func breadcrumbOptions(index int, language string) breadcrumb.Options {
-	o := breadcrumb.Options{Label: prop.Str(breadcrumbCopy(language, "Navigation"))}
-	if index == 1 {
-		o.Separator = "·"
-	}
-	if index == 4 {
-		o.MaxItems = 3
-	}
-	return o
-}
-
 func renderBreadcrumb(index int, d *breadcrumbDemo, ref string) {
 	c := ui.Current()
-	breadcrumb.Breadcrumb(breadcrumbItems(index, c.Locale(), ref), breadcrumbOptions(index, c.Locale())).Disabled(d.disabled().Get)
+	opts := breadcrumb.Options{Label: liveText(breadcrumbCopy, "Navigation")}
+	if index == 1 {
+		opts.Separator = "·"
+	}
+	if index == 4 {
+		opts.MaxItems = 3
+	}
+	breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+		return breadcrumbItems(index, c.Locale(), ref)
+	}, opts).Disabled(d.disabled().Get)
 }
 
 func (s *State) breadcrumbSections(index int) documentDetail {

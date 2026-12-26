@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -130,19 +129,21 @@ func renderPaginationStage(d *paginationDemo, index int) {
 func renderPaginationSettings(d *paginationDemo, index int) {
 	c := ui.Current()
 	d.ensureInit(index)
-	lang := c.Locale()
 	if index == 0 {
 		pageCountID := ui.NewSignal(strconv.Itoa(d.PageCount.Peek()))
 		ui.Watch(d.PageCount.Get, func(n, _ int) { pageCountID.Set(strconv.Itoa(n)) })
 		ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
 			galleryWithReduced(d.Reduced.Get, func() {
-				segmented.Segmented(pageCountID, []segmented.SegmentOption{
-					{ID: "3", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 3})},
-					{ID: "6", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 6})},
-					{ID: "12", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 12})},
-					{ID: "50", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 50})},
+				segmented.Segmented(pageCountID, func() []segmented.SegmentOption {
+					lang := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "3", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 3})},
+						{ID: "6", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 6})},
+						{ID: "12", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 12})},
+						{ID: "50", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 50})},
+					}
 				}, segmented.Options{
-					Label: prop.Str(galleryText(lang, "catalog_pagination_pages_name")),
+					Label: liveGallery("catalog_pagination_pages_name"),
 					Size:  button.Small,
 					OnChange: func(id string) {
 						if preset, err := strconv.Atoi(id); err == nil && preset > 0 {
@@ -154,12 +155,12 @@ func renderPaginationSettings(d *paginationDemo, index int) {
 			})
 
 			ui.Row().Key("jump-actions").Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-				button.StyleButton(ui.Button(galleryText(lang, "paginationDemoJumpFirst")), button.Style{
+				button.StyleButton(ui.Button(liveGallery("paginationDemoJumpFirst")), button.Style{
 					Size:    button.Small,
 					Variant: button.Neutral,
 				}).Disabled(func() bool { return d.Page.Get() <= 1 }).OnClick(func() { d.Page.Set(1) })
 
-				button.StyleButton(ui.Button(galleryText(lang, "paginationDemoJumpLast")), button.Style{
+				button.StyleButton(ui.Button(liveGallery("paginationDemoJumpLast")), button.Style{
 					Size:    button.Small,
 					Variant: button.Neutral,
 				}).Disabled(func() bool { return d.Page.Get() >= d.PageCount.Get() }).OnClick(func() { d.Page.Set(d.PageCount.Peek()) })
@@ -167,15 +168,15 @@ func renderPaginationSettings(d *paginationDemo, index int) {
 
 			ui.Row().Key("page-flags").Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
 				checkbox.Checkbox(d.Disabled, checkbox.Options{
-					Label: prop.Str(galleryText(lang, "paginationDemoDisabled")),
+					Label: liveGallery("paginationDemoDisabled"),
 				})
 
 				checkbox.Checkbox(d.Busy, checkbox.Options{
-					Label: prop.Str(galleryText(lang, "paginationDemoBusy")),
+					Label: liveGallery("paginationDemoBusy"),
 				})
 
 				checkbox.Checkbox(d.Reduced, checkbox.Options{
-					Label: prop.Str(galleryText(lang, "paginationDemoReduceMotion")),
+					Label: liveGallery("paginationDemoReduceMotion"),
 				})
 			})
 		})
@@ -186,15 +187,15 @@ func renderPaginationSettings(d *paginationDemo, index int) {
 		ui.Row().Key("load-mode-actions").Style(style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 			modeLabel := func() string {
 				if d.More.Get() {
-					return galleryText(lang, "paginationDemoModeCursor")
+					return galleryText(c.Locale(), "paginationDemoModeCursor")
 				}
-				return galleryText(lang, "paginationDemoModeAppend")
+				return galleryText(c.Locale(), "paginationDemoModeAppend")
 			}
 			totalLabel := func() string {
 				if d.KnownTotal.Get() {
-					return galleryText(lang, "paginationDemoTotalUnknown")
+					return galleryText(c.Locale(), "paginationDemoTotalUnknown")
 				}
-				return galleryText(lang, "paginationDemoTotalKnown")
+				return galleryText(c.Locale(), "paginationDemoTotalKnown")
 			}
 			action := button.Style{Size: button.Small, Variant: button.Neutral}
 			button.StyleButton(ui.Button(modeLabel), action).OnClick(toggleFlag(d.More))
@@ -203,10 +204,10 @@ func renderPaginationSettings(d *paginationDemo, index int) {
 
 		ui.Row().Key("load-mode-flags").Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
 			checkbox.Checkbox(d.Busy, checkbox.Options{
-				Label: prop.Str(galleryText(lang, "paginationDemoBusy")),
+				Label: liveGallery("paginationDemoBusy"),
 			})
 
-			button.StyleButton(ui.Button(galleryText(lang, "paginationDemoReset")), button.Style{
+			button.StyleButton(ui.Button(liveGallery("paginationDemoReset")), button.Style{
 				Size:    button.Small,
 				Variant: button.Quiet,
 			}).OnClick(func() {

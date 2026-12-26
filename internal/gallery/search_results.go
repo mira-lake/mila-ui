@@ -264,12 +264,18 @@ func renderSearchResults(d *searchResultsDemo, width float32, reduced bool) {
 	if reduced {
 		policy = ui.NewSignal(true)
 	}
-	renderSearchResultsWithStyle(d, width, policy, codeblock.CodeStyleAuto)
+	renderSearchResultsWithStyle(d, width, policy, codeblock.CodeStyleAuto, nil)
 }
 
-func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced ui.Reader[bool], codeStyle codeblock.CodeStyle) {
+func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced ui.Reader[bool], staticStyle codeblock.CodeStyle, liveStyle func() codeblock.CodeStyle) {
 	c := ui.Current()
-	text := func(key string) string { return searchResultsCopy(c.Locale(), key) }
+	label := func(key string) func() string { return func() string { return searchResultsCopy(c.Locale(), key) } }
+	readStyle := func() codeblock.CodeStyle {
+		if liveStyle != nil {
+			return liveStyle()
+		}
+		return staticStyle
+	}
 	panelWidth := func() float32 {
 		if d.Narrow.Get() {
 			return min(width, 430)
@@ -285,9 +291,9 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced u
 	d.watchSearch(frame)
 	frame.Children(func() {
 		ui.Row().Key("entry").Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-			button.Button(text("Palette"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}, Content: func() {
+			button.Button(label("Palette"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}, Content: func() {
 				ui.Icon(icons.Search()).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted), style.NoShrink(true)).AccessHidden(true)
-				ui.Text(text("Palette")).Style(theme.TextRoleStyle(theme.TextCaption), style.SingleLine(true))
+				ui.Text(label("Palette")).Style(theme.TextRoleStyle(theme.TextCaption), style.SingleLine(true))
 			}}).OnClick(palette)
 			ui.Row().Key("palette-keys").Style(style.Gap(4), style.Align(style.Center)).AccessHidden(true).Children(func() {
 				shortcut.Keys(shortcut.NewChord(ui.Cmd, ui.KeyK), shortcut.KeysOptions{Size: shortcut.CapSmall, Muted: prop.True})
@@ -304,11 +310,17 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced u
 				}
 				return 1 | uint64(math.Float32bits(t.Amount(0)))<<1
 			}
+			type panelAppearanceKey struct {
+				tint  uint64
+				style codeblock.CodeStyle
+			}
 			buildPanel := func() {
-				ui.DynamicOn(tintKey, func(k uint64) {
+				ui.DynamicOn(func() panelAppearanceKey {
+					return panelAppearanceKey{tint: tintKey(), style: readStyle()}
+				}, func(ak panelAppearanceKey) {
 					var iconTint theme.Tint
-					if k&1 != 0 {
-						iconTint = theme.TintAmount(math.Float32frombits(uint32(k >> 1)))
+					if ak.tint&1 != 0 {
+						iconTint = theme.TintAmount(math.Float32frombits(uint32(ak.tint >> 1)))
 					}
 					searchresults.Panel(&d.Search, searchresults.Options{Height: 480,
 						IconTint: iconTint,
@@ -324,7 +336,7 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced u
 							var selected ui.Element
 							body := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 							body.Children(func() {
-								selected = codeeditor.CodeEditor(reader.State, codeeditor.Options{Title: prop.Str(p.Document.Title()), Label: prop.Str(text("Preview")), Style: codeStyle, HideHeader: true}).Style(style.Height(func() style.Length { return style.Px(p.Height() - 28) }))
+								selected = codeeditor.CodeEditor(reader.State, codeeditor.Options{Title: prop.Str(p.Document.Title()), Label: label("Preview"), Style: ak.style, HideHeader: true}).Style(style.Height(func() style.Length { return style.Px(p.Height() - 28) }))
 							})
 							searchresults.FadePreview(body, p.Reveal)
 							return selected
@@ -345,7 +357,7 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced u
 			r := d.reader(doc)
 			ui.Column().Key("destination").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
 				ui.Row().Key("source-tools").Style(style.Width(style.Fill), style.Height(36), style.Gap(8), style.Align(style.Center)).Children(func() {
-					button.Button(text("Return"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { d.Opened.Set(nil); d.Search.FocusQuery() })
+					button.Button(label("Return"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { d.Opened.Set(nil); d.Search.FocusQuery() })
 					ui.Box().Style(style.Width(1), style.Height(14), style.NoShrink(true), theme.Style(func(t *theme.Tokens) style.Attr {
 						if t.Mode == theme.AppearanceBlack {
 							return style.Background(style.Palette.Border)
@@ -354,10 +366,17 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced u
 					}))
 					ui.Text(doc.Path()).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).Tooltip(doc.Path())
 				})
-				source := codeeditor.CodeEditor(r.Source, codeeditor.Options{Title: prop.Str(doc.Title()), Label: prop.Str(text("Source")), Height: 380, Style: codeStyle, Controls: true, Copy: true})
-				if d.FocusSource {
-					source.AutoFocus()
-					d.FocusSource = false
+				mountSource := func(st codeblock.CodeStyle) {
+					source := codeeditor.CodeEditor(r.Source, codeeditor.Options{Title: prop.Str(doc.Title()), Label: label("Source"), Height: 380, Style: st, Controls: true, Copy: true})
+					if d.FocusSource {
+						source.AutoFocus()
+						d.FocusSource = false
+					}
+				}
+				if liveStyle != nil {
+					ui.DynamicOn(liveStyle, mountSource)
+				} else {
+					mountSource(staticStyle)
 				}
 			})
 		})
@@ -384,15 +403,16 @@ func (s *State) searchResultsSections() documentDetail {
 				if !module {
 					stageWidth -= 2 * documentExampleInset
 				}
-				renderSearchResultsWithStyle(d, max(0, stageWidth), motion.Reduced(), s.codeStyle)
+				renderSearchResultsWithStyle(d, max(0, stageWidth), motion.Reduced(), s.effectiveCodeStyle(), s.liveCodeStyleReader())
 			},
 			Settings: func() {
 				c := ui.Current()
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
 					ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
-						button.Button(searchResultsCopy(c.Locale(), "Width"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(toggleFlag(d.Narrow))
+						button.Button(func() string { return searchResultsCopy(c.Locale(), "Width") }, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(toggleFlag(d.Narrow))
 						for _, phase := range []string{"Loading", "Partial", "Failed"} {
-							button.Button(searchResultsCopy(c.Locale(), phase), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
+							phase := phase
+							button.Button(func() string { return searchResultsCopy(c.Locale(), phase) }, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
 								d.Pending.Set(nil)
 								r := d.Search.Begin(d.Search.Query())
 								switch phase {

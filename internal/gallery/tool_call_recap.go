@@ -175,14 +175,14 @@ func renderRecapDetail(m inventoryMaterial, onReplay func()) {
 		Children(func() {
 			if hasNext {
 				ui.Row().Style(s.Padding(1.5, 6), s.Radius(4), s.Background(s.Palette.Focus.Alpha(.13)), s.BorderWidth(1), s.BorderColor(s.Palette.Focus.Alpha(.24)), s.NoShrink(true)).Children(func() {
-					ui.Text(galleryText(c.Locale(), "callRecapNext")).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(func() s.Color { t := c.Theme(); return t.Focus.Mix(t.Text, .32) }))
+					ui.Text(liveGallery("callRecapNext")).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(func() s.Color { t := c.Theme(); return t.Focus.Mix(t.Text, .32) }))
 				})
 				ui.Text(m.recap.Next).Style(s.MinWidth(0), s.Grow(1), s.FontSize(13)).Selectable().PreserveSpaces()
 			} else {
 				ui.Box().Style(s.Grow(1))
 			}
 			if onReplay != nil {
-				label := galleryText(c.Locale(), "callRecapReplay")
+				label := liveGallery("callRecapReplay")
 				button.IconButton(label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).
 					Style(s.NoShrink(true), s.Width(26), s.Height(26)).Tooltip(label).OnClick(onReplay)
 			}

@@ -52,6 +52,13 @@ var (
 		Bounce:    0.44,
 		Precision: 0.003,
 	}}
+	// SwitchTrackColorSpring transitions switch track and thumb colors monotonically
+	// without overshoot flicker while the elastic thumb settles.
+	SwitchTrackColorSpring = ui.Animation{Spring: ui.SpringOptions{
+		Duration:  theme.DurationSlow,
+		Bounce:    0,
+		Precision: 0.003,
+	}}
 	// SwitchLevitateSpring pops the switch thumb proud of its track immediately on press or launch.
 	SwitchLevitateSpring = ui.Animation{Spring: ui.SpringOptions{
 		Duration:  theme.DurationNormal,

@@ -297,8 +297,9 @@ func TestFoundationTryOnRowPressedColor(t *testing.T) {
 	card := newFoundationTryOnCard()
 	tt := newGalleryTester(t, func() {
 		theme.AdoptAppearance(app)
-		renderTryOnDeferredList(card, "OLED", "en", nil)
+		renderTryOnDeferredList(card, func() string { return "OLED" }, nil)
 	}, 320, 160, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
 	tt.Frame()
 	row, ok := tt.AccessByRole(ui.RoleListItem, "Canvas")
 	if !ok || !row.Selected || row.Offscreen {
@@ -368,10 +369,10 @@ func TestFoundationCatalogCopyTracksFilterAndAppearance(t *testing.T) {
 	var copies foundationClipboard
 	tt := newGalleryTester(t, func() {
 		theme.AdoptOptions(options)
-		bind, feedback := copies.section("en", true)
+		bind, feedback := copies.section(true)
 		ui.Column().Style(style.Width(style.Fill)).Children(func() {
 			feedback()
-			foundationCatalog("en", group, options, func(v bool) {
+			foundationCatalog(group, options, func(v bool) {
 				next := options.Peek()
 				next.HighContrast = v
 				options.Set(next)
@@ -382,6 +383,7 @@ func TestFoundationCatalogCopyTracksFilterAndAppearance(t *testing.T) {
 			}, bind)
 		})
 	}, 1190, 860, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
 	tt.Frame()
 	contrast := foundationCopy("en", "HighContrast")
 	mustClick(t, tt, contrast)
@@ -532,10 +534,11 @@ func TestFoundationTypeAndAlignmentFollowSettings(t *testing.T) {
 			return app
 		})
 		ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceGroup)).Children(func() {
-			foundationControlAlignment("en", bench)
-			foundationTypeRamp("en")
+			foundationControlAlignment(bench)
+			foundationTypeRamp()
 		})
 	}, 1024, 1560, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
 	tt.Frame()
 	sample := func() ui.Rect {
 		t.Helper()

@@ -734,16 +734,6 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 		}
 	}
 
-	for _, flat := range []bool{false, true} {
-		for _, pos := range []float32{0, 0.25, 0.5, 0.75, 1} {
-			track, thumb := ResolveSwitchColors(lightPal.SurfaceInset, lightPal.SurfaceCanvas, lightPal.StatusInfoFill, lightPal.TextPrimary, lightPal.TextSecondary, lightPal.TextMuted, lightPal.StatusDangerOnFill, lightPal.SurfaceOverlay, flat, pos)
-			backdrop := wcag21Composite(track, lightPal.SurfaceOverlay)
-			if cr := wcag21ContrastRatio(thumb, backdrop); cr < contrastNonText-0.05 {
-				t.Fatalf("switch thumb WCAG contrast flat=%v pos=%.2f = %.2f < 3.0", flat, pos, cr)
-			}
-		}
-	}
-
 	if _, apply, clear := ResolveOLEDTriggerBorder(false, true, false, true, false, lightPal.FocusRing, lightPal.BorderStrong); apply || clear {
 		t.Fatal("non-OLED must not alter trigger")
 	}
@@ -792,7 +782,6 @@ func TestHotGeometryLayoutAndColorZeroAllocs(t *testing.T) {
 		st := ResolveItemStyle(&pal.ItemStylePalette, false, true, false, false)
 		_ = ResolveEntryVisuals(&pal.EntryVisualPalette, st, EntryVisualInput{Highlighted: true})
 		_ = ResolveHoldColors(&pal, HoldColorSpec{Danger: true}, nil)
-		_, _ = ResolveSwitchColors(pal.SurfaceInset, pal.SurfaceCanvas, pal.StatusInfoFill, pal.TextPrimary, pal.TextSecondary, pal.TextMuted, pal.StatusDangerOnFill, pal.SurfaceOverlay, false, 0.5)
 	}); allocs != 0 {
 		t.Fatalf("hot geometry/layout/color path allocs = %v, want 0", allocs)
 	}

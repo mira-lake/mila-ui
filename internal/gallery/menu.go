@@ -14,7 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/picker"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -141,12 +140,12 @@ func menuDemoMaxHeight(d *menuDemo) float32 {
 	return 224
 }
 
-func menuDemoOptions(language string, index int, d *menuDemo) menu.Options {
+func menuDemoOptions(index int, d *menuDemo) menu.Options {
 	label := "Trigger"
 	if index == 2 {
 		label = "HoverTrigger"
 	}
-	o := menu.Options{Label: prop.Str(menuCopy(language, label)), Hover: index == 2}
+	o := menu.Options{Label: liveText(menuCopy, label), Hover: index == 2}
 	switch index {
 	case 3:
 		o.Placement = menuDemoPlacement(d)
@@ -174,27 +173,26 @@ func menuBindHints(owner ui.Element, entries []menu.MenuGroup, d *menuDemo, invo
 	}
 }
 
-func menuDropdown(index int, d *menuDemo, groups []menu.MenuGroup, o menu.Options) {
-	o.OnAction = func(id string) { d.Last.Set(menuIntentLabel(groups, id)) }
+func menuDropdown(index int, d *menuDemo, groups func() []menu.MenuGroup, hintGroups []menu.MenuGroup, o menu.Options) {
+	o.OnAction = func(id string) { d.Last.Set(menuIntentLabel(groups(), id)) }
 	switch index {
 	case 3:
 		ui.DynamicOn(func() menu.Placement { return menuDemoPlacement(d) }, func(pl menu.Placement) {
 			opts := o
 			opts.Placement = pl
 			owner := menu.DropdownMenu(d.Open, groups, opts).Disabled(d.Disabled.Get)
-			menuBindHints(owner, groups, d, o.OnAction)
+			menuBindHints(owner, hintGroups, d, o.OnAction)
 		})
 		return
 	case 4:
-		language := ui.Current().Locale()
-		menu.DropdownMenu(d.Open, func() []menu.MenuGroup { return menuDemoGroups(language, index, d) }, o).Disabled(d.Disabled.Get)
+		menu.DropdownMenu(d.Open, groups, o).Disabled(d.Disabled.Get)
 		return
 	case 5:
 		ui.DynamicOn(func() float32 { return menuDemoMaxHeight(d) }, func(mh float32) {
 			opts := o
 			opts.MaxHeight = mh
 			owner := menu.DropdownMenu(d.Open, groups, opts).Disabled(d.Disabled.Get)
-			menuBindHints(owner, groups, d, o.OnAction)
+			menuBindHints(owner, hintGroups, d, o.OnAction)
 		})
 		return
 	case 6:
@@ -202,12 +200,12 @@ func menuDropdown(index int, d *menuDemo, groups []menu.MenuGroup, o menu.Option
 			opts := o
 			opts.TrailingIconMode = tm
 			owner := menu.DropdownMenu(d.Open, groups, opts).Disabled(d.Disabled.Get)
-			menuBindHints(owner, groups, d, o.OnAction)
+			menuBindHints(owner, hintGroups, d, o.OnAction)
 		})
 		return
 	}
 	owner := menu.DropdownMenu(d.Open, groups, o).Disabled(d.Disabled.Get)
-	menuBindHints(owner, groups, d, o.OnAction)
+	menuBindHints(owner, hintGroups, d, o.OnAction)
 }
 
 func renderMenu(index int, d *menuDemo) {
@@ -227,15 +225,16 @@ func renderMenu(index int, d *menuDemo) {
 		renderSessionMenu(d)
 		return
 	}
-	language := ui.Current().Locale()
-	o := readers.UntrackValue(func() menu.Options { return menuDemoOptions(language, index, d) })
-	groups := readers.UntrackValue(func() []menu.MenuGroup { return menuDemoGroups(language, index, d) })
+	c := ui.Current()
+	o := readers.UntrackValue(func() menu.Options { return menuDemoOptions(index, d) })
+	groups := func() []menu.MenuGroup { return menuDemoGroups(c.Locale(), index, d) }
+	hintGroups := readers.UntrackValue(func() []menu.MenuGroup { return menuDemoGroups("en", index, d) })
 	if index == 3 {
 		ui.Box().Style(style.Width(style.Fill), style.Height(280), style.Padding(80, 0, 0, 0), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() { menuDropdown(index, d, groups, o) })
+			ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() { menuDropdown(index, d, groups, hintGroups, o) })
 		})
 	} else {
-		menuDropdown(index, d, groups, o)
+		menuDropdown(index, d, groups, hintGroups, o)
 	}
 }
 
@@ -264,11 +263,20 @@ func (s *State) menuSections(index int) documentDetail {
 		d = *slot
 	}
 	feedback := func() {
-		language := ui.Current().Locale()
+		c := ui.Current()
 		ui.Row().Style(style.MinHeight(20), style.Align(style.Center)).Children(func() {
-			ui.Show(textDiffers(d.Last, ""), func() {
-				ui.Text(func() string { return galleryText(language, "menuIntent", map[string]any{"action": d.Last.Get()}) }).Role(ui.RoleStatus).Style(paintutil.BodySize(theme.TokensOf()))
-			})
+			ui.Text(func() string {
+				locale := c.Locale()
+				if last := d.Last.Get(); last != "" {
+					return galleryText(locale, "menuIntent", map[string]any{"action": last})
+				}
+				return galleryText(locale, "menuIdleFeedback")
+			}).Role(ui.RoleStatus).Style(paintutil.BodySize(theme.TokensOf()), theme.Style(func(tok *theme.Tokens) style.Attr {
+				if d.Last.Get() != "" {
+					return style.TextColor(tok.Text.Primary)
+				}
+				return style.TextColor(tok.Text.Muted)
+			}))
 		})
 	}
 	heading := "Usage"
@@ -300,9 +308,13 @@ func (s *State) menuSections(index int) documentDetail {
 						}
 					})
 					if index == 3 {
-						choices := make([]picker.SelectOption, len(menuPlacements))
-						for i, id := range menuPlacements {
-							choices[i] = picker.SelectOption{ID: id, Label: menuCopy(c.Locale(), "Placement"+fmt.Sprint(i))}
+						choices := func() []picker.SelectOption {
+							locale := c.Locale()
+							out := make([]picker.SelectOption, len(menuPlacements))
+							for i, id := range menuPlacements {
+								out[i] = picker.SelectOption{ID: id, Label: menuCopy(locale, "Placement"+fmt.Sprint(i))}
+							}
+							return out
 						}
 						ui.Column().Style(style.Gap(theme.SpaceMicro)).Children(func() {
 							label := func() string { return menuCopy(c.Locale(), "Direction") }
@@ -316,10 +328,13 @@ func (s *State) menuSections(index int) documentDetail {
 						ui.Column().Style(style.Gap(theme.SpaceMicro)).Children(func() {
 							label := func() string { return menuCopy(c.Locale(), "TrailingModeLabel") }
 							ui.Text(label).Style(paintutil.SecondaryCaption(theme.TokensOf())).AccessHidden(true)
-							segmented.Segmented(d.TrailingMode, []segmented.SegmentOption{
-								{ID: "watermark", Label: menuCopy(c.Locale(), "TrailingWatermark")},
-								{ID: "hover", Label: menuCopy(c.Locale(), "TrailingHoverOnly")},
-								{ID: "off", Label: menuCopy(c.Locale(), "TrailingOff")},
+							segmented.Segmented(d.TrailingMode, func() []segmented.SegmentOption {
+								locale := c.Locale()
+								return []segmented.SegmentOption{
+									{ID: "watermark", Label: menuCopy(locale, "TrailingWatermark")},
+									{ID: "hover", Label: menuCopy(locale, "TrailingHoverOnly")},
+									{ID: "off", Label: menuCopy(locale, "TrailingOff")},
+								}
 							}, segmented.Options{Label: label, Size: button.Small})
 						})
 					}

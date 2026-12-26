@@ -131,57 +131,58 @@ func metadataWidth(index int, narrow bool, language string) float32 {
 
 func renderMetadata(index int, d *metadataDemo) {
 	c := ui.Current()
-	t := func(key string) string { return metadataText(c.Locale(), key) }
+	live := func(key string) func() string { return liveText(metadataText, key) }
 	width := func() float32 { return metadataWidth(index, d.Narrow.Get(), c.Locale()) }
 	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(width), style.MinWidth(0)).Children(func() {
 		if index >= 2 {
-			language := ui.Untrack(c.Locale)
 			descriptions.Descriptions([]descriptions.DescriptionItem{
-				{ID: "channel", Label: func() string { return t("Channel") }, Icon: icons.GitBranch, SingleLine: true, Content: func() {
+				{ID: "channel", Label: live("Channel"), Icon: icons.GitBranch, SingleLine: true, Content: func() {
 					picker.Select(d.Selected, func() []picker.SelectOption { return metadataChoices(c.Locale()) }, metadataSelectOptions(d, index == 3)).Disabled(d.Disabled.Get)
 				}},
-			}, descriptions.Options{Compact: true, LabelWidth: metadataLabelWidth(language)}).Label(func() string { return t("Profile") })
+			}, descriptions.Options{Compact: true, LabelWidth: 108}).Label(live("Profile"))
 			return
 		}
 		name := ui.NewMemo(func() string { v, _ := metadataContent(d, c.Locale()); return v })
 		note := ui.NewMemo(func() string { _, v := metadataContent(d, c.Locale()); return v })
 		items := []descriptions.DescriptionItem{
-			{ID: "object", Label: prop.Str(t("Object")), Icon: icons.Box, Value: name.Get, SingleLine: true},
-			{ID: "collection", Label: prop.Str(t("Collection")), Icon: icons.BookOpen, Value: prop.Str(t("CollectionName")), SingleLine: true},
-			{ID: "edition", Label: prop.Str(t("Edition")), Icon: icons.Tag, Value: prop.Str("2026.11"), SingleLine: true},
-			{ID: "path", Label: prop.Str(t("Directory")), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
+			{ID: "object", Label: live("Object"), Icon: icons.Box, Value: name.Get, SingleLine: true},
+			{ID: "collection", Label: live("Collection"), Icon: icons.BookOpen, Value: live("CollectionName"), SingleLine: true},
+			{ID: "edition", Label: live("Edition"), Icon: icons.Tag, Value: prop.Str("2026.11"), SingleLine: true},
+			{ID: "path", Label: live("Directory"), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
 				descriptions.PathValue(metadataPath, descriptions.PathValueOptions{Compact: true})
 			}},
-			{ID: "notes", Label: prop.Str(t("Notes")), Icon: icons.FileText, Value: note.Get},
+			{ID: "notes", Label: live("Notes"), Icon: icons.FileText, Value: note.Get},
 		}
 		if index == 1 {
 			items = []descriptions.DescriptionItem{
-				{ID: "object", Label: prop.Str(t("Object")), Icon: icons.Box, SingleLine: true, Content: func() {
+				{ID: "object", Label: live("Object"), Icon: icons.Box, SingleLine: true, Content: func() {
 					link.Link("Northstar Archive", "https://example.com/collections/northstar", link.Options{}).Style(style.SingleLine(true), style.FontSize(13))
 				}},
-				{ID: "availability", Label: prop.Str(t("Availability")), Icon: icons.Shield, SingleLine: true, Content: func() {
+				{ID: "availability", Label: live("Availability"), Icon: icons.Shield, SingleLine: true, Content: func() {
 					ui.Row().Children(func() {
-						tag.Tag(t("Ready"), tag.Options{Tone: func() tag.Tone { return tag.Success }}).Role(ui.RoleStatus).Label(t("Ready"))
+						tag.Tag(live("Ready"), tag.Options{Tone: func() tag.Tone { return tag.Success }}).Role(ui.RoleStatus).Label(live("Ready"))
 					})
 				}},
-				{ID: "path", Label: prop.Str(t("Directory")), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
+				{ID: "path", Label: live("Directory"), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
 					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
 						descriptions.PathValue(metadataPath, descriptions.PathValueOptions{Compact: true}).Style(style.Grow(1))
 
-						button.CopyButton(t("CopyPath"), metadataPath, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}}).Style(
+						button.CopyButton(live("CopyPath"), metadataPath, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}}).Style(
 							style.Width(24), style.Height(24), style.NoShrink(true), style.TextColor(style.Palette.TextMuted),
 							style.Hover(style.TextColor(style.Palette.Text)), style.Focused(style.TextColor(style.Palette.Text)))
 					})
 				}},
-				{ID: "channel", Label: func() string { return t("Channel") }, Icon: icons.GitBranch, SingleLine: true, Content: func() {
+				{ID: "channel", Label: live("Channel"), Icon: icons.GitBranch, SingleLine: true, Content: func() {
 					o := metadataSelectOptions(d, false)
 					o.Clearable = false
-					picker.Select(d.Selected, metadataChoices(c.Locale()), o)
+					picker.Select(d.Selected, func() []picker.SelectOption { return metadataChoices(c.Locale()) }, o)
 				}},
-				{ID: "notes", Label: prop.Str(t("Notes")), Icon: icons.FileText, Value: note.Get},
+				{ID: "notes", Label: live("Notes"), Icon: icons.FileText, Value: note.Get},
 			}
 		}
-		descriptions.Descriptions(items, descriptions.Options{Label: prop.Str(t("Profile")), Compact: true, LabelWidth: metadataLabelWidth(c.Locale())})
+		ui.DynamicOn(c.Locale, func(locale string) {
+			descriptions.Descriptions(items, descriptions.Options{Label: live("Profile"), Compact: true, LabelWidth: metadataLabelWidth(locale)})
+		})
 	})
 }
 

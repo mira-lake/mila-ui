@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/picker"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -114,16 +113,19 @@ func renderTextDiff(d *textDiffDemo, preview bool) {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(gap)).Children(func() {
 			if !preview {
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
-					options := []picker.SelectOption{{ID: "combined", Label: galleryText(c.Locale(), "textDiffCombined")}, {ID: "original", Label: galleryText(c.Locale(), "textDiffOriginal")}, {ID: "replacement", Label: galleryText(c.Locale(), "textDiffReplacement")}}
-					picker.Select(d.Display, options, picker.SelectOptions{Label: prop.Str(galleryText(c.Locale(), "textDiffDisplay"))}).Style(style.Width(172))
+					options := func() []picker.SelectOption {
+						locale := c.Locale()
+						return []picker.SelectOption{{ID: "combined", Label: galleryText(locale, "textDiffCombined")}, {ID: "original", Label: galleryText(locale, "textDiffOriginal")}, {ID: "replacement", Label: galleryText(locale, "textDiffReplacement")}}
+					}
+					picker.Select(d.Display, options, picker.SelectOptions{Label: browserLabel("textDiffDisplay")}).Style(style.Width(172))
 					ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
-						button.CopyButton(galleryText(c.Locale(), "textDiffCopyOriginal"), func() string {
+						button.CopyButton(browserLabel("textDiffCopyOriginal"), func() string {
 							if snap := d.Comparison.Get(); snap != nil {
 								return snap.Original()
 							}
 							return ""
 						}, button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
-						button.CopyButton(galleryText(c.Locale(), "textDiffCopyReplacement"), func() string {
+						button.CopyButton(browserLabel("textDiffCopyReplacement"), func() string {
 							if snap := d.Comparison.Get(); snap != nil {
 								return snap.Replacement()
 							}
@@ -155,7 +157,7 @@ func renderTextDiff(d *textDiffDemo, preview bool) {
 				snap := d.Comparison.Get()
 				return snap != nil && snap.Original() == "" && snap.Replacement() == ""
 			}, func() {
-				ui.Text(galleryText(c.Locale(), "textDiffEmpty")).Style(style.TextColor(style.Palette.TextMuted))
+				ui.Text(browserLabel("textDiffEmpty")).Style(style.TextColor(style.Palette.TextMuted))
 			})
 			if d.index == 4 {
 				ui.Show(func() bool {
@@ -166,7 +168,7 @@ func renderTextDiff(d *textDiffDemo, preview bool) {
 				})
 			}
 			ui.Show(func() bool { snap := d.Comparison.Get(); return snap != nil && snap.Coarse() }, func() {
-				ui.Text(galleryText(c.Locale(), "textDiffCoarse")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
+				ui.Text(browserLabel("textDiffCoarse")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			})
 		})
 	})
@@ -197,25 +199,22 @@ func (s *State) textDiffSections(i int) documentDetail {
 				preview.Children(func() { renderTextDiff(d, false) })
 			},
 			Settings: func() {
-				c := ui.Current()
-
-				origLabel := galleryText(c.Locale(), "textDiffOriginal")
-				replacementLabel := galleryText(c.Locale(), "textDiffReplacement")
+				origLabel := browserLabel("textDiffOriginal")
+				replacementLabel := browserLabel("textDiffReplacement")
 				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(760), style.Gap(theme.SpaceControl)).Children(func() {
 					ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceMicro)).Children(func() {
 						ui.Text(origLabel).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(500), paintutil.SecondaryText(theme.TokensOf()))
-						textarea.TextArea(d.Before, textarea.Options{Label: prop.Str(origLabel), MinLines: 2, MaxLines: 4})
+						textarea.TextArea(d.Before, textarea.Options{Label: origLabel, MinLines: 2, MaxLines: 4})
 					})
 					ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceMicro)).Children(func() {
 						ui.Text(replacementLabel).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(500), paintutil.SecondaryText(theme.TokensOf()))
-						textarea.TextArea(d.After, textarea.Options{Label: prop.Str(replacementLabel), MinLines: 2, MaxLines: 4})
+						textarea.TextArea(d.After, textarea.Options{Label: replacementLabel, MinLines: 2, MaxLines: 4})
 					})
-					button.Button(galleryText(c.Locale(), "textDiffCompare"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(d.compare)
+					button.Button(browserLabel("textDiffCompare"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(d.compare)
 				})
 			},
 			Feedback: func() {
-				c := ui.Current()
-				ui.Text(galleryText(c.Locale(), "textDiffContract")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
+				ui.Text(browserLabel("textDiffContract")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
 			},
 		}},
 		Code: compiledExample(textDiffCodes[i]),
