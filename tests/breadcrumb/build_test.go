@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
 )
@@ -64,6 +65,72 @@ func BenchmarkBreadcrumbFrame(b *testing.B) {
 			b.ResetTimer()
 			for b.Loop() {
 				h.Frame()
+			}
+		})
+	}
+}
+
+func BenchmarkBreadcrumbFoldUpdate(b *testing.B) {
+	b.Run("closed-4096", func(b *testing.B) {
+		items := breadcrumbPath(4096)
+		rev := ui.NewSignal(0)
+		h := testkit.New(b, func() {
+			breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+				rev.Get()
+				return items
+			}, breadcrumb.Options{MaxItems: 3})
+		}, testkit.WithSize(420, 300), testkit.WithReduceMotion(true))
+		h.Frame()
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; b.Loop(); i++ {
+			items[len(items)-1].Label = fmt.Sprintf("Current %d", i)
+			rev.Set(rev.Peek() + 1)
+			h.Frame()
+		}
+	})
+
+	b.Run("open-unrelated-4096", func(b *testing.B) {
+		items := breadcrumbPath(4096)
+		rev := ui.NewSignal(0)
+		h := testkit.New(b, func() {
+			breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+				rev.Get()
+				return items
+			}, breadcrumb.Options{MaxItems: 3})
+		}, testkit.WithSize(420, 300), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+		tr := h.MustAccessByRole(ui.RoleMenuButton, "More ancestors")
+		h.ClickAt(tr.Bounds.Center())
+		h.Frame()
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; b.Loop(); i++ {
+			items[len(items)-1].Label = fmt.Sprintf("Current %d", i)
+			rev.Set(rev.Peek() + 1)
+			h.Frame()
+		}
+	})
+
+	for _, count := range []int{128, 512} {
+		b.Run(fmt.Sprintf("first-open-%d", count), func(b *testing.B) {
+			items := breadcrumbPath(count)
+			h := testkit.New(b, func() {
+				breadcrumb.Breadcrumb(items, breadcrumb.Options{MaxItems: 3})
+			}, testkit.WithSize(420, 300), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+			tr := h.MustAccessByRole(ui.RoleMenuButton, "More ancestors").Bounds.Center()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				h.ClickAt(tr)
+				h.Frame()
+				b.StopTimer()
+				h.Key(0, ui.KeyEscape)
+				h.Frame()
+				b.StartTimer()
 			}
 		})
 	}
