@@ -331,6 +331,7 @@ func TestToggleGroupConnectedFillSplitMotionAndReduction(t *testing.T) {
 				})
 			}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceLight))
 
+			tt.Frame()
 			if testkit.MotionPending(tt) {
 				t.Fatal("idle ToggleGroup requested animation frames on mount")
 			}
@@ -509,7 +510,9 @@ func TestToggleGroupReorderAndRemountSettleNewNeighbors(t *testing.T) {
 	underline.Set(false)
 	mounted.Set(true)
 	tt.Frame()
-	if got := sample("Bold"); got != track || testkit.MotionPending(tt) {
+	got := sample("Bold")
+	tt.Frame()
+	if got != track || testkit.MotionPending(tt) {
 		t.Fatalf("remount did not paint its current state immediately: gap=%v, want %v, pending=%v",
 			got, track, testkit.MotionPending(tt))
 	}
@@ -602,6 +605,7 @@ func TestToggleGroupPaintDrivenZeroViewRebuildTailAndJoinedVisualUnity(t *testin
 		})
 	}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceDark))
 
+	tt.Frame()
 	if testkit.MotionPending(tt) {
 		t.Fatal("mount requested animation frames")
 	}
@@ -1230,5 +1234,72 @@ func TestToggleGroupJoinedTextLocalHoverAndPressFeedbackAcrossModes(t *testing.T
 			checkInkContrast("press")
 			tt.Release(restPt)
 		})
+	}
+}
+
+func TestToggleGroupNarrowRow(t *testing.T) {
+	for _, live := range []bool{false, true} {
+		items := []button.ToggleItem{
+			{ID: "one", Label: "First option", On: ui.NewSignal(false)},
+			{ID: "two", Label: "Second option", On: ui.NewSignal(false)},
+			{ID: "three", Label: "Third option", On: ui.NewSignal(false)},
+		}
+		h := testkit.New(t, func() {
+			ui.Row().Style(s.Width(220)).Children(func() {
+				if live {
+					button.ToggleGroup(ui.NewSignalFunc(items, nil), button.ToggleGroupOptions{})
+				} else {
+					button.ToggleGroup(items, button.ToggleGroupOptions{})
+				}
+				ui.Button("After").Style(s.Width(64), s.NoShrink(true))
+			})
+		}, testkit.WithSize(220, 110), testkit.WithReduceMotion(true))
+		h.Frame()
+		end := h.MustFind("After").X
+		for _, it := range items {
+			r := h.MustAccessByRole(ui.RoleToggleButton, it.Label).Bounds
+			if r.W < button.Medium.Height() || r.X+r.W > end || r.X < 0 {
+				t.Errorf("item %q outside available width %v: %v", it.Label, end, r)
+				continue
+			}
+			img := h.Image()
+			bg := img.RGBAAt(int(r.X+2), int(r.Center().Y))
+			ink := 0
+			for y := int(r.Y) + 5; y < int(r.Y+r.H)-5; y++ {
+				for x := int(r.X) + 4; x < int(r.X+r.W)-4; x++ {
+					if img.RGBAAt(x, y) != bg {
+						ink++
+					}
+				}
+			}
+			if ink == 0 {
+				t.Errorf("no visible label pixels in %v", r)
+			}
+		}
+		last := h.MustAccessByRole(ui.RoleToggleButton, items[2].Label).Bounds
+		x, y := int(last.Center().X), int(last.Y+last.H-3)
+		rest := h.Image().RGBAAt(x, y)
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyEnd)
+		if !h.Focused(items[2].Label) {
+			t.Fatal("End did not focus the last visible item")
+		}
+		if h.Image().RGBAAt(x, y) == rest {
+			t.Error("End focus indicator is not visible")
+		}
+		h.Key(0, ui.KeySpace)
+		h.Key(0, ui.KeyLeft)
+		if !items[2].On.Peek() || !h.Focused(items[1].Label) {
+			t.Fatal("narrow group lost keyboard navigation")
+		}
+		h.Key(0, ui.KeyTab)
+		if err := h.Hover(items[0].Label); err != nil {
+			t.Fatal(err)
+		}
+		h.Advance(time.Second)
+		if _, ok := h.AccessByRole(ui.RoleTooltip, items[0].Label); !ok {
+			t.Error("missing full label tooltip")
+		}
+		h.AssertClean()
 	}
 }

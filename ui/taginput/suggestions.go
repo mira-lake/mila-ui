@@ -3,7 +3,6 @@ package taginput
 import (
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
@@ -13,7 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -48,9 +46,7 @@ type suggestionBox struct {
 	quiet     *string
 	onText    func(string)
 	panel     ui.Element
-	rowEls    map[string]ui.Element
-	scrollKey string
-	scrollRow ui.Element
+	list      *ui.ListElement[string, string]
 	draftGen  uint64
 	lastPtr   ui.Point
 	hasPtr    bool
@@ -90,8 +86,6 @@ func bindSuggestions(in *ui.TextInputElement, draft, text *ui.Signal[string]) *s
 
 func (cb *suggestionBox) close() {
 	cb.start = 0
-	cb.scrollKey = ""
-	cb.scrollRow = ui.Element{}
 	cb.activeKey.Set("")
 	cb.open.Set(false)
 }
@@ -126,106 +120,19 @@ func (cb *suggestionBox) syncTextQuiet(c *ui.Context, want string) {
 	cb.text.Set(want)
 }
 
-func (cb *suggestionBox) setActive(key string) {
-	cb.scrollKey = ""
-	cb.scrollRow = ui.Element{}
-	cb.activeKey.Set(key)
-	if key != "" {
-		if row, ok := cb.rowEls[key]; ok && row.Valid() {
-			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-		}
-	}
-}
-
-type suggestionRow struct {
-	value  string
-	create bool
-}
-
-func (r suggestionRow) key() string {
-	if r.create {
-		return "create:" + r.value
-	}
-	return "candidate:" + r.value
-}
-
-// fold returns a representative of each rune's EqualFold class. Using the
-// same fold for substrings and identity keeps the first directory spelling.
-func fold(value string) string {
-	return strings.Map(func(r rune) rune {
-		if r > unicode.MaxASCII {
-			first := r
-			for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
-				first = min(first, next)
-			}
-			r = first
-		}
-		if r >= 'A' && r <= 'Z' {
-			return r + ('a' - 'A')
-		}
-		return r
-	}, value)
-}
-
-// suggestionValues projects the current host directory without mutating it.
-// Exact matches come first, and suppress the separate creation action.
-func suggestionValues(directory, selected []string, query string) (matches []string, create bool) {
-	foldedQuery := fold(query)
-	q := searchmatch.Compile(query, searchmatch.ModeSubstring)
-	seen := make(map[string]struct{}, len(selected))
-	for _, value := range selected {
-		seen[fold(strings.TrimSpace(value))] = struct{}{}
-	}
-	if _, exists := seen[foldedQuery]; query != "" && exists {
-		return nil, false
-	}
-	var exact string
-	for _, raw := range directory {
-		value := strings.TrimSpace(raw)
-		if value == "" {
-			continue
-		}
-		key := fold(value)
-		if _, exists := seen[key]; exists || (!q.Empty() && !q.MatchAll(value)) {
-			continue
-		}
-		seen[key] = struct{}{}
-		if key == foldedQuery {
-			exact = value
-		} else {
-			matches = append(matches, value)
-		}
-	}
-	if exact != "" {
-		matches = slices.Insert(matches, 0, exact)
-	}
-	return matches, query != "" && exact == ""
-}
-
-// A press cannot switch between choosing and creating when the directory changes.
-func (r suggestionRow) valid(directory, selected []string, draft string) bool {
-	if directory == nil {
-		return false
-	}
-	query := strings.TrimSpace(draft)
-	matches, create := suggestionValues(directory, selected, query)
-	if r.create {
-		return create && r.value == query
-	}
-	return slices.Contains(matches, r.value)
-}
-
 func wireSuggestionPopup(
 	c *ui.Context,
 	cb *suggestionBox,
-	field ui.Element,
+	root, field ui.Element,
 	tokens ui.Reader[*theme.Tokens],
 	edits *tagEdits,
 	directory func() []string,
+	source ui.Reader[[]string],
 	editableMemo, ownUnavailMemo ui.Reader[bool],
 	composingNow func() bool,
 ) {
-	winSize := c.Size()
+	selected := selectedIdentities(edits.values)
+	keys := suggestionKeys(source, edits.draft, selected)
 	dirReader := mount.WatchDirection(c, field)
 	gapMemo := ui.NewMemo(func() float32 {
 		return suggestionPopupGap(tokens.Get())
@@ -243,86 +150,43 @@ func wireSuggestionPopup(
 		}
 	})
 
-	type suggestions struct {
-		keys  []string
-		byKey map[string]suggestionRow
-	}
-	rowsMemo := ui.NewMemoFunc(func() *suggestions {
-		if !cb.open.Get() || !edits.completion.Get() {
-			return &suggestions{}
-		}
-		query := strings.TrimSpace(edits.draft.Get())
-		matches, create := suggestionValues(directory(), edits.values.Get(), query)
-		rows := &suggestions{make([]string, 0, len(matches)+1), make(map[string]suggestionRow, len(matches)+1)}
-		add := func(row suggestionRow) {
-			key := row.key()
-			rows.keys = append(rows.keys, key)
-			rows.byKey[key] = row
-		}
-		for _, v := range matches {
-			add(suggestionRow{value: v})
-		}
-		if create {
-			add(suggestionRow{value: query, create: true})
-		}
-		return rows
-	}, func(a, b *suggestions) bool { return slices.Equal(a.keys, b.keys) })
-
-	syncHighlight := func(rows *suggestions) {
-		if !cb.open.Peek() || rows == nil || len(rows.keys) == 0 {
+	syncHighlight := func(rows []string) {
+		if !cb.open.Peek() || len(rows) == 0 {
 			cb.activeKey.Set("")
 			return
 		}
 		switch {
 		case cb.start > 0:
-			cb.setActive(rows.keys[0])
+			cb.activeKey.Set(rows[0])
 		case cb.start < 0:
-			cb.setActive(rows.keys[len(rows.keys)-1])
+			cb.activeKey.Set(rows[len(rows)-1])
 		default:
-			if cur := cb.activeKey.Peek(); cur != "" {
-				if _, ok := rows.byKey[cur]; !ok {
-					cb.activeKey.Set("")
-				}
+			if key := cb.activeKey.Peek(); key != "" && !slices.Contains(rows, key) {
+				cb.activeKey.Set("")
 			}
 		}
+		cb.start = 0
 	}
-
-	readers.WatchFunc(rowsMemo.Get, func(rows, prev *suggestions) {
-		if !cb.open.Peek() {
-			return
+	ui.Effect(func() {
+		if cb.open.Get() && edits.completion.Get() {
+			syncHighlight(keys.Get())
 		}
-		syncHighlight(rows)
-		if prev == nil || rows == nil || cb.rowEls == nil {
-			return
-		}
-		key := cb.activeKey.Peek()
-		if key == "" {
-			return
-		}
-		prevIdx := slices.Index(prev.keys, key)
-		nextIdx := slices.Index(rows.keys, key)
-		if prevIdx >= 0 && nextIdx >= 0 && nextIdx != prevIdx {
-			if row, ok := cb.rowEls[key]; ok && row.Valid() {
-				cb.scrollKey = key
-				cb.scrollRow = row
-			}
-		}
-	}, nil)
-
-	chooseRow := func(row suggestionRow) {
+	})
+	chooseRow := func(key string) {
 		guardOK := popupGuard == nil || popupGuard()
 		cb.close()
 		if !edits.canEdit() || composingNow() || !guardOK {
 			return
 		}
-		if !row.valid(directory(), edits.values.Peek(), edits.draft.Peek()) {
+		if !validSuggestion(key, directory(), edits.values.Peek(), edits.draft.Peek()) {
 			return
 		}
 		// Record an undoable clear on the native editor before committing, then
 		// reconcile with whatever draft the host callback left behind.
 		cb.clearEditorQuiet(c)
 		defer func() { cb.syncTextQuiet(c, edits.draft.Peek()) }()
-		edits.commit(row.value, true)
+		value, _ := suggestionValue(key)
+		edits.commit(value, true)
 	}
 
 	cb.onText = func(v string) {
@@ -335,18 +199,19 @@ func wireSuggestionPopup(
 		if !cb.input.Valid() || !ui.Untrack(cb.input.Focused) || !editableMemo.Peek() || !edits.completion.Peek() || composingNow() {
 			return
 		}
-		if strings.TrimSpace(v) == "" {
+		query := strings.TrimSpace(v)
+		if query != "" && !cb.open.Peek() {
+			cb.open.Set(true)
+		}
+		// A duplicate still needs Enter for feedback, even when a longer
+		// match was highlighted for the preceding prefix.
+		if query == "" || selected.Peek()[fold(query)] {
 			cb.start = 0
-			cb.scrollKey = ""
-			cb.scrollRow = ui.Element{}
 			cb.activeKey.Set("")
 			return
 		}
 		cb.start = 1
-		if !cb.open.Peek() {
-			cb.open.Set(true)
-		}
-		syncHighlight(rowsMemo.Peek())
+		syncHighlight(keys.Peek())
 	}
 
 	cb.input.OnClick(func() {
@@ -371,50 +236,60 @@ func wireSuggestionPopup(
 			return false
 		}
 		switch k.Key {
-		case ui.KeyDown, ui.KeyUp:
-			dir := 1
-			if k.Key == ui.KeyUp {
-				dir = -1
-			}
+		case ui.KeyDown, ui.KeyUp, ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown:
 			if !cb.open.Peek() {
-				cb.start = dir
+				if k.Key != ui.KeyDown && k.Key != ui.KeyUp {
+					return false
+				}
+				cb.start = 1
+				if k.Key == ui.KeyUp {
+					cb.start = -1
+				}
 				cb.open.Set(true)
-				syncHighlight(rowsMemo.Peek())
+				syncHighlight(keys.Peek())
 				return true
 			}
-			cb.start = 0
-			keys := rowsMemo.Peek().keys
-			if len(keys) == 0 {
-				cb.activeKey.Set("")
-				return true
-			}
-			at := slices.Index(keys, cb.activeKey.Peek())
-			switch {
-			case at < 0 && dir > 0:
-				at = 0
-			case at < 0:
-				at = len(keys) - 1
-			default:
-				at = min(max(at+dir, 0), len(keys)-1)
-			}
-			cb.setActive(keys[at])
-			return true
-		case ui.KeyEnter:
-			if !cb.open.Peek() {
+			rows := keys.Peek()
+			if len(rows) == 0 {
 				return false
 			}
-			rows := rowsMemo.Peek()
-			key := cb.activeKey.Peek()
-			if key == "" && cb.start != 0 && len(rows.keys) > 0 {
-				if cb.start > 0 {
-					key = rows.keys[0]
+			cb.start = 0
+			at := slices.Index(rows, cb.activeKey.Peek())
+			last := len(rows) - 1
+			step := 1
+			if (k.Key == ui.KeyPageUp || k.Key == ui.KeyPageDown) && cb.list != nil {
+				first, end := cb.list.Visible()
+				step = max(1, end-first-1)
+			}
+			switch k.Key {
+			case ui.KeyHome:
+				at = 0
+			case ui.KeyEnd:
+				at = last
+			case ui.KeyUp, ui.KeyPageUp:
+				if at < 0 {
+					at = last
 				} else {
-					key = rows.keys[len(rows.keys)-1]
+					at = max(0, at-step)
+				}
+			default:
+				if at < 0 {
+					at = 0
+				} else {
+					at = min(last, at+step)
 				}
 			}
-			if row, ok := rows.byKey[key]; ok {
-				chooseRow(row)
-				return true
+			cb.activeKey.Set(rows[at])
+			if cb.list != nil {
+				cb.list.ScrollTo(at, 0)
+			}
+			return true
+		case ui.KeyEnter:
+			if cb.open.Peek() {
+				if key := cb.activeKey.Peek(); key != "" && slices.Contains(keys.Peek(), key) {
+					chooseRow(key)
+					return true
+				}
 			}
 		case ui.KeyEscape:
 			if cb.open.Peek() {
@@ -426,36 +301,12 @@ func wireSuggestionPopup(
 	})
 
 	ui.Effect(func() {
-		key := cb.activeKey.Get()
-		open := cb.open.Get()
-		if !cb.input.Valid() {
-			return
+		if cb.activeKey.Get() == "" && cb.input.Valid() {
+			cb.input.ActiveDescendant(ui.Element{})
 		}
-		if open && key != "" && cb.rowEls != nil {
-			if row, ok := cb.rowEls[key]; ok && row.Valid() {
-				cb.input.ActiveDescendant(row)
-				return
-			}
-		}
-		cb.input.ActiveDescendant(ui.Element{})
 	})
 
 	ui.Show(cb.open, func() {
-		ui.AfterFrame(func() {
-			key := cb.scrollKey
-			if key == "" {
-				return
-			}
-			expected := cb.scrollRow
-			cb.scrollKey = ""
-			cb.scrollRow = ui.Element{}
-			if !cb.open.Peek() || cb.activeKey.Peek() != key || cb.rowEls == nil {
-				return
-			}
-			if row, ok := cb.rowEls[key]; ok && row.Valid() && row == expected {
-				row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-			}
-		})
 		// Mount anchor availability watcher only while the popup is open so
 		// restoring a disabled ancestor never inherits a stale probe reading.
 		g := overlay.WatchAnchorWith(field, overlay.WatchAnchorOptions{
@@ -469,23 +320,26 @@ func wireSuggestionPopup(
 			popupGuard = nil
 		})
 
-		ui.DynamicOn(gapMemo.Get, func(gap float32) {
-			ui.AttachTo(field, ui.Placement{
+		// Leave the duplicate status visible while the other matches stay open.
+		ui.Dynamic(func() {
+			anchor := field
+			if edits.duplicate.Get() != "" {
+				anchor = root
+			}
+			ui.AttachTo(anchor, ui.Placement{
 				Side:       ui.SideBottom,
 				Align:      s.Start,
-				Offset:     gap,
+				Offset:     gapMemo.Get(),
 				EdgeMargin: suggestionPopupEdge,
 				MatchWidth: true,
 			}, func(panel ui.Element) {
 				cb.panel = panel
-				cb.rowEls = make(map[string]ui.Element)
 				if cb.input.Valid() {
 					cb.input.Controls(panel)
 				}
 				ui.OnCleanup(func() {
 					if cb.panel == panel {
 						cb.panel = ui.Element{}
-						cb.rowEls = nil
 						cb.hasPtr = false
 						if cb.input.Valid() {
 							cb.input.ActiveDescendant(ui.Element{})
@@ -517,113 +371,150 @@ func wireSuggestionPopup(
 					}
 				})
 
-				ui.Column().Style(
-					s.Width(s.Percent(100)),
-					s.MinWidth(0),
-					s.MinHeight(0),
-					s.Shrink(1),
-					s.Overflow(s.Scroll),
-					s.MaxHeight(func() s.Length {
-						h := winSize.Get().Height
-						return s.Px(min(float32(280), max(float32(64), h-40)))
-					}),
-				).Children(func() {
-					ui.For[string, string](func() []string { return rowsMemo.Get().keys }, func(k string) string { return k }, func(key string) {
-						row := rowsMemo.Peek().byKey[key]
-						item := ui.Row().
-							Role(ui.RoleOption).
-							KeepFocus().
-							Checked(func() bool { return cb.activeSel.Is(key) }).
-							Style(
-								theme.Style(func(tok *theme.Tokens) s.Attr { return tok.Recipes.TreeRow }),
-								s.Width(s.Percent(100)),
-								s.MinWidth(0),
-								s.Padding(7, 11),
-							)
-						var createLabel func() string
-						if row.create {
-							createLabel = func() string {
-								return i18n.TextFor(i18n.ResolveLocaleIn(c), "tagInputCreate", map[string]any{"label": row.value})
-							}
-							item.Label(createLabel)
-						} else {
-							item.Label(row.value)
-						}
-						cb.rowEls[key] = item
-						if cb.open.Peek() && cb.activeKey.Peek() == key && cb.input.Valid() {
-							cb.input.ActiveDescendant(item)
-							item.ScrollIntoView(ui.ScrollIntoViewOptions{})
-						}
-						ui.OnCleanup(func() {
-							if cb.rowEls != nil && cb.rowEls[key] == item {
-								delete(cb.rowEls, key)
-							}
-						})
-						item.OnPointerMove(func(x, y float32) {
-							if !editableMemo.Peek() {
-								return
-							}
-							wx, wy := item.LocalToWindow(x, y)
-							if cb.hasPtr && !overlay.PointerMoved(wx, wy, cb.lastPtr.X, cb.lastPtr.Y, 0.001) {
-								return
-							}
-							cb.lastPtr, cb.hasPtr = ui.Point{X: wx, Y: wy}, true
-							cb.start = 0
-							cb.scrollKey = ""
-							cb.scrollRow = ui.Element{}
-							cb.activeKey.Set(key)
-						})
-						var pressDraftGen, pressSeq uint64
-						item.OnPress(func(down bool) {
-							if down {
-								pressSeq++
-								pressDraftGen = cb.draftGen
-								return
-							}
-							seq := pressSeq
-							c.Post(func() {
-								if pressSeq == seq {
-									pressDraftGen = 0
-								}
-							})
-						})
-						item.OnClick(func() {
-							gen := pressDraftGen
-							pressDraftGen = 0
-							if gen != 0 && gen != cb.draftGen {
-								return
-							}
-							chooseRow(row)
-						})
-						item.Children(func() {
-							var textEl ui.Element
-							if createLabel != nil {
-								textEl = ui.Text(createLabel)
-							} else {
-								textEl = ui.Text(row.value)
-							}
-							textEl.
-								Style(
-									paintutil.BodySize(tokens),
-									s.MinWidth(0),
-									s.LineHeight(1.5),
-								).
-								AccessHidden(true)
-						})
-					})
-					ui.Show(func() bool { return len(rowsMemo.Get().keys) == 0 }, func() {
-						msg := ui.NewMemo(i18n.Live(c, "selectEmpty"))
-						ui.Text(msg.Get).Style(
-							paintutil.BodySize(tokens),
-							s.Padding(8, 12),
-							paintutil.MutedText(tokens),
-						)
-						if message := msg.Peek(); message != "" {
-							c.Announce(message)
-						}
-					})
+				ui.Show(func() bool { return len(keys.Get()) != 0 }, func() {
+					cb.mountList(c, keys, tokens, editableMemo, chooseRow)
+				})
+				ui.Show(func() bool { return len(keys.Get()) == 0 }, func() {
+					msg := ui.NewMemo(i18n.Live(c, "selectEmpty"))
+					ui.Text(msg.Get).Style(
+						paintutil.BodySize(tokens),
+						s.Padding(8, 12),
+						paintutil.MutedText(tokens),
+					)
+					if message := msg.Peek(); message != "" {
+						c.Announce(message)
+					}
 				})
 			})
 		})
+	})
+}
+
+func (cb *suggestionBox) mountList(c *ui.Context, keys *ui.Memo[[]string], tokens ui.Reader[*theme.Tokens], editableMemo ui.Reader[bool], chooseRow func(string)) {
+	winSize := c.Size()
+	list := ui.List(keys.Get, func(k string) string { return k }, func(key string, r ui.ListRow) {
+		r.Element().Role(ui.RoleNone)
+		value, create := suggestionValue(key)
+		item := ui.Row().Role(ui.RoleOption).KeepFocus().
+			Checked(func() bool { return cb.activeSel.Is(key) }).
+			Style(
+				theme.Style(func(tok *theme.Tokens) s.Attr { return tok.Recipes.TreeRow }),
+				s.Width(s.Percent(100)), s.MinWidth(0), s.Padding(7, 11),
+			)
+		ui.Effect(func() { item.PositionInSet(r.Index()+1, len(keys.Get())) })
+		var createLabel func() string
+		if create {
+			createLabel = func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "tagInputCreate", map[string]any{"label": value})
+			}
+			item.Label(createLabel)
+		} else {
+			item.Label(value)
+		}
+		ui.Effect(func() {
+			if cb.activeSel.Is(key) && cb.input.Valid() {
+				cb.input.ActiveDescendant(item)
+			}
+		})
+		item.OnPointerMove(func(x, y float32) {
+			if !editableMemo.Peek() {
+				return
+			}
+			wx, wy := item.LocalToWindow(x, y)
+			if cb.hasPtr && !overlay.PointerMoved(wx, wy, cb.lastPtr.X, cb.lastPtr.Y, 0.001) {
+				return
+			}
+			cb.lastPtr, cb.hasPtr = ui.Point{X: wx, Y: wy}, true
+			cb.start = 0
+			cb.activeKey.Set(key)
+		})
+
+		// GuardTargetRelease installs OnPointer, so a horizontal touch drag
+		// stays with the row instead of being cancelled by the scroller.
+		const dragSlop = 8
+		var origin ui.Point
+		var dragged bool
+		item.OnPointer(func(ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				origin, dragged = ev.Window, false
+			case ui.PointerMove, ui.PointerRelease:
+				if overlay.PointerMoved(ev.Window.X, ev.Window.Y, origin.X, origin.Y, dragSlop) {
+					dragged = true
+				}
+			}
+		})
+		blocked := mount.GuardTargetRelease(item, func() func() bool {
+			gen := cb.draftGen
+			return func() bool { return !dragged && gen == cb.draftGen && item.Valid() && cb.open.Peek() }
+		})
+		item.OnClick(func() {
+			if !blocked() {
+				chooseRow(key)
+			}
+		})
+		item.Children(func() {
+			var textEl ui.Element
+			if createLabel != nil {
+				textEl = ui.Text(createLabel)
+			} else {
+				textEl = ui.Text(value)
+			}
+			textEl.
+				Style(
+					paintutil.BodySize(tokens),
+					s.MinWidth(0),
+					s.LineHeight(1.5),
+				).
+				AccessHidden(true)
+		})
+	})
+
+	list.Element.OnKey(func(ui.KeyEvent) bool { return false })
+	list.Role(ui.RoleNone).RowStyle(s.Radius(0)).EstimatedRowHeight(37).KeepOffset(true).KeepFocus().Style(
+		s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1),
+		s.MaxHeight(func() s.Length {
+			h := winSize.Get().Height
+			return s.Px(min(float32(280), max(float32(64), h-40)))
+		}))
+	cb.list = list
+	ui.OnCleanup(func() {
+		if cb.list == list {
+			cb.list = nil
+		}
+	})
+	var kept [1]int
+	keep := func() []int {
+		if kept[0] < 0 {
+			return nil
+		}
+		return kept[:]
+	}
+	var viewport ui.Rect
+	// Applying a new item set resets pending list scrolls. Reveal
+	// the retained selection once the new ordering has been laid out.
+	reveal := false
+	ui.Effect(func() {
+		_ = keys.Get()
+		reveal = true
+	})
+	ui.Effect(func() {
+		rows := keys.Get()
+		key := cb.activeKey.Get()
+		at := -1
+		if key != "" {
+			at = slices.Index(rows, key)
+		}
+		kept[0] = at
+		list.Keep(keep)
+	})
+	ui.AfterFrame(func() {
+		if bounds := list.LayoutBounds(); reveal || bounds != viewport {
+			reveal = false
+			viewport = bounds
+			if kept[0] >= 0 {
+				list.ScrollTo(kept[0], 0)
+			}
+		}
 	})
 }

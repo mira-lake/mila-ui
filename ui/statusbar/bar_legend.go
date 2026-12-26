@@ -55,17 +55,27 @@ func Legend[V ui.ListValue[Status]](statuses V, o LegendOptions) ui.Element {
 func mountBarLegend(source readers.List[Status], o LegendOptions) ui.Element {
 	c := ui.Current()
 	readStatuses, _, _ := readers.InitialSlice(source.Static, source.Live)
-	return mountBarLegendWithTable(c, nil, o, readStatuses)
+	return mountBarLegendWithTable(c, o, func(tokens ui.Reader[*theme.Tokens]) ui.Reader[*barStatusTable] {
+		return barTableMemo(c, tokens, readStatuses)
+	})
 }
 
-func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTable], o LegendOptions, readStatuses ...func() []Status) ui.Element {
+func barTableMemo(c *ui.Context, tokens ui.Reader[*theme.Tokens], read func() []Status) ui.Reader[*barStatusTable] {
+	var cache barStatusCache
+	return ui.NewMemoFunc(func() *barStatusTable {
+		table := cache.get(c, *tokens.Get(), read())
+		return &table
+	}, nil)
+}
+
+func mountBarLegendWithTable(c *ui.Context, o LegendOptions, tableFor func(ui.Reader[*theme.Tokens]) ui.Reader[*barStatusTable]) ui.Element {
 	insp := o.Inspection
 	if insp == nil {
 		insp = &Inspection{}
 	}
 
 	var readCounts func() map[StatusID]int
-	if o.Counts == nil {
+	if o.Counts == nil || !(o.HideZero || o.ShowCounts) {
 		readCounts = func() map[StatusID]int { return nil }
 	} else {
 		countsMemo := ui.NewMemoFunc(func() map[StatusID]int {
@@ -84,39 +94,24 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 		Label(i18n.Live(c, "statusBarLegendLabel")).
 		FocusGroup(ui.Horizontal | ui.Vertical)
 
-	tokens, effDisabled, availableMemo, reducedMemo := observeBar(c, root, motion.Reduced())
-	rootDis := paintutil.DisabledProbe(root)
+	tokens, effDisabled, availability, reducedMemo := observeBar(c, root, motion.Reduced())
+
 	ownerID := root.ID()
 	if o.Inspection != nil {
 		barWindowTooltipFor(c).registerLegend(insp, root)
 	}
 
-	tableMemo := sharedTable
-	if tableMemo == nil {
-		var statusReader func() []Status
-		if len(readStatuses) > 0 && readStatuses[0] != nil {
-			statusReader = readStatuses[0]
-		} else {
-			statusReader = func() []Status { return nil }
-		}
-		var cache barStatusCache
-		tableMemo = ui.NewMemoFunc(func() *barStatusTable {
-			tok := *tokens.Get()
-			snapshot := cache.get(c, tok, statusReader())
-			return &snapshot
-		}, nil)
-	}
-
+	tableMemo := tableFor(tokens)
 	var (
 		hoveredID StatusID
 		focusedID StatusID
 	)
 
 	ui.Effect(func() {
-		insp.reconcile(tableMemo.Get().index)
+		insp.reconcile(ownerID, tableMemo.Get().index)
 	})
 
-	ui.Watch(availableMemo.Get, func(avail, _ bool) {
+	ui.Watch(func() bool { return barAvailable(availability.Get()) }, func(avail, _ bool) {
 		if !avail {
 			insp.setLegendHover(ownerID, "")
 			insp.setLegendFocus(ownerID, "")
@@ -127,7 +122,7 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 	})
 
 	ui.OnCleanup(func() {
-		rootDis = ui.Element{}
+
 		insp.releaseOwner(ownerID)
 	})
 
@@ -137,7 +132,7 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 		if ev.Key != ui.KeyEscape || ev.Mods != 0 {
 			return false
 		}
-		if !availableMemo.Peek() {
+		if !barAvailable(availability.Peek()) {
 			return false
 		}
 		if !insp.dismissiblePeek() {
@@ -148,7 +143,10 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 
 	visibleIDsMemo := ui.NewMemoFunc(func() []string {
 		tbl := tableMemo.Get()
-		counts := readCounts()
+		var counts map[StatusID]int
+		if o.HideZero {
+			counts = readCounts()
+		}
 		out := make([]string, 0, len(tbl.list))
 		for _, entry := range tbl.list {
 			if o.HideZero && counts != nil && counts[entry.status.ID] == 0 {
@@ -171,8 +169,10 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 
 			accessibleMemo := ui.NewMemo(func() string {
 				entry := entryForID()
-				counts := readCounts()
-				if o.ShowCounts && counts != nil {
+				if !o.ShowCounts {
+					return entry.status.Label
+				}
+				if counts := readCounts(); counts != nil {
 					return fmt.Sprintf("%s %d", entry.status.Label, counts[id])
 				}
 				return entry.status.Label
@@ -334,8 +334,8 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 			)
 
 			pill.OnChange(func() {
-				if !effDisabled.Peek() {
-					insp.togglePin(id)
+				if !availability.Peek().Disabled {
+					insp.togglePin(ownerID, id)
 				}
 				if want := insp.pinnedPeek() == id; pinnedSig.Peek() != want {
 					pinnedSig.Set(want)
@@ -345,7 +345,7 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 			pill.OnHover(func(in bool) {
 				if in {
 					hoveredID = id
-					if availableMemo.Peek() && !paintutil.DisabledNow(root, rootDis) {
+					if barAvailable(availability.Peek()) {
 						insp.setLegendHover(ownerID, id)
 					}
 				} else if hoveredID == id {
@@ -357,7 +357,7 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 			ui.Watch(pill.Focused, func(foc, _ bool) {
 				if foc {
 					focusedID = id
-					if availableMemo.Peek() && !paintutil.DisabledNow(root, rootDis) {
+					if barAvailable(availability.Peek()) {
 						insp.setLegendFocus(ownerID, id)
 					}
 				} else if focusedID == id {

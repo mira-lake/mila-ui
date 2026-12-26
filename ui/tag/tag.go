@@ -74,7 +74,7 @@ const (
 // OnClose adds a trailing native remove button on Tag; the consuming host owns
 // the collection and may approve, defer or reject removal (preventing default).
 // Spin continuously rotates Icon during painting without rebuilding the view;
-// system and scoped reduced motion keep the glyph static.
+// CheckableTag rotates only when checked. Reduced motion keeps the glyph static.
 // Pill rounds the tag into a full capsule (theme.RadiusPill).
 // Dot renders a 6x6 semantic status indicator before the label when neither
 // Spin nor Icon is set (precedence: Spin > Icon > Dot).
@@ -104,7 +104,7 @@ type Options struct {
 	Borderless bool
 	// Icon returns an optional decorative leading SVG glyph.
 	Icon func() *ui.SVG
-	// Spin continuously rotates Icon during painting unless reduced motion is active.
+	// Spin rotates Icon when motion is enabled. CheckableTag also requires a checked state.
 	Spin prop.Bool
 	// OnClose adds a trailing native remove button and runs when the user requests removal.
 	OnClose func()
@@ -164,19 +164,19 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 	}
 
 	var (
-		cachedStamp uint64
-		cachedFg    s.Color
-		cachedDis   s.Color
-		repaintIcon func()
+		cachedTokens *theme.Tokens
+		cachedFg     s.Color
+		cachedDis    s.Color
+		repaintIcon  func()
 	)
 
 	row.Style(s.Dynamic(func() s.Attr {
 		tokPtr := tokens.Get()
 		tok := *tokPtr
-		stamp := paintutil.TokenStamp(tokPtr)
+
 		_, colors, disColors := resolveColors(tok)
-		inkChanged := cachedStamp != 0 && (cachedFg != colors.fg || cachedDis != disColors.fg)
-		cachedStamp, cachedFg, cachedDis = stamp, colors.fg, disColors.fg
+		inkChanged := cachedTokens != nil && (cachedFg != colors.fg || cachedDis != disColors.fg)
+		cachedTokens, cachedFg, cachedDis = tokPtr, colors.fg, disColors.fg
 		if inkChanged && repaintIcon != nil {
 			repaintIcon()
 		}
@@ -195,7 +195,7 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 			s.MinWidth(0),
 			s.MaxWidth(s.Percent(100)),
 			s.MinHeight(m.minH),
-			s.Padding(m.padY, m.padEnd, m.padY, m.padStart),
+			s.Padding(s.Pad(m.padY, m.padEnd, m.padY, m.padStart).Logical()),
 			s.Gap(tagGap),
 			s.Align(s.Center),
 			s.Radius(radius),
@@ -216,10 +216,10 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 	row.Children(func() {
 		renderLabel := func() {
 			tagLeadingIcon(
-				readIcon, o.Icon != nil,
+				o.Icon,
 				readSpin, reduced, tokens,
 				func(tok *theme.Tokens, disabled bool) s.Color {
-					if cachedStamp != 0 && tok != nil && paintutil.TokenStamp(tok) == cachedStamp {
+					if tok == cachedTokens {
 						if disabled {
 							return cachedDis
 						}
@@ -232,7 +232,7 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 					}
 					return colors.fg
 				},
-				o.Spin == nil,
+				o.Spin != nil, nil,
 				&repaintIcon,
 			)
 
@@ -344,7 +344,6 @@ func mountLinkTag(c *ui.Context, url string, readLabel func() string, o LinkTagO
 		Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Stretch)).
 		DimDisabled(false)
 	tokens := paintutil.ObserveTheme(box)
-	dirReader := mount.WatchDirection(c, box)
 
 	alive := true
 	ui.OnCleanup(func() { alive = false })
@@ -416,16 +415,15 @@ func mountLinkTag(c *ui.Context, url string, readLabel func() string, o LinkTagO
 		}
 
 		var (
-			cachedStamp uint64
-			cachedFg    s.Color
-			cachedDis   s.Color
+			cachedFg  s.Color
+			cachedDis s.Color
 		)
 
 		link.Style(s.Dynamic(func() s.Attr {
 			tokPtr := tokens.Get()
 			tok := *tokPtr
 			colors, disColors := resolveLinkColors(tok)
-			cachedStamp, cachedFg, cachedDis = paintutil.TokenStamp(tokPtr), colors.fg, disColors.fg
+			cachedFg, cachedDis = colors.fg, disColors.fg
 			red := reduced.Get()
 
 			padStart := tagPadX
@@ -449,7 +447,7 @@ func mountLinkTag(c *ui.Context, url string, readLabel func() string, o LinkTagO
 				s.MaxWidth(s.Percent(100)),
 				s.Shrink(1),
 				s.MinHeight(tagHeight),
-				s.Padding(3, padEnd, 3, padStart),
+				s.Padding(s.Pad(3, padEnd, 3, padStart).Logical()),
 				s.Radius(tok.Radius.Small),
 				s.FontSize(tok.Typography.Caption),
 				s.FontWeight(s.Medium),
@@ -476,61 +474,65 @@ func mountLinkTag(c *ui.Context, url string, readLabel func() string, o LinkTagO
 			)
 		}))
 
-		type linkDecorSnap struct {
-			icon  *ui.SVG
-			dir   ui.Direction
-			stamp uint64
-		}
-		paintutil.RepaintOn(func() any {
-			return linkDecorSnap{
-				icon:  readIcon(),
-				dir:   dirReader.Get(),
-				stamp: paintutil.TokenStamp(tokens.Get()),
-			}
-		}, link)
-
-		// Paint leading and external icons over the native ui.Link so the link
-		// retains RoleLink, keyboard Enter navigation, and Router/URL dispatch.
-		link.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if o.Icon != nil || o.External {
+			dirReader := mount.WatchDirection(c, box)
 			var startIcon *ui.SVG
-			readers.Untrack(func() { startIcon = readIcon() })
-			if startIcon == nil && !o.External {
-				return
+			type linkDecorSnap struct {
+				icon   *ui.SVG
+				dir    ui.Direction
+				tokens *theme.Tokens
 			}
-			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-			var fg s.Color
-			if cachedStamp != 0 && tok != nil && paintutil.TokenStamp(tok) == cachedStamp {
-				if p.Disabled() {
-					fg = cachedDis
-				} else {
-					fg = cachedFg
+			paintutil.RepaintOn(func() any {
+				startIcon = readIcon()
+				return linkDecorSnap{
+					icon:   startIcon,
+					dir:    dirReader.Get(),
+					tokens: tokens.Get(),
 				}
-			} else {
-				var normal, disabled tagFaceColors
-				readers.Untrack(func() { normal, disabled = resolveLinkColors(*tok) })
-				fg = normal.fg
-				if p.Disabled() {
-					fg = disabled.fg
-				}
-			}
-			fg = p.Theme().Resolve(fg)
-			rtl := dirReader.Peek() == ui.RightToLeft
-			if startIcon != nil {
-				x := r.X + tagIconPad
-				if rtl {
-					x = r.X + r.W - tagIconPad - tagIconSize
-				}
-				p.Icon(startIcon, ui.Rect{X: x, Y: r.Y + (r.H-tagIconSize)/2, W: tagIconSize, H: tagIconSize}, fg)
-			}
-			if o.External {
-				x := r.X + r.W - tagIconPad - tagCloseIconSize
-				if rtl {
-					x = r.X + tagIconPad
-				}
-				p.Icon(icons.ExternalLink(), ui.Rect{X: x, Y: r.Y + (r.H-tagCloseIconSize)/2, W: tagCloseIconSize, H: tagCloseIconSize}, fg)
-			}
-		})
+			}, link)
 
+			// Paint leading and external icons over the native ui.Link so the link
+			// retains RoleLink, keyboard Enter navigation, and Router/URL dispatch.
+			link.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				if startIcon == nil && !o.External {
+					return
+				}
+				base := tokens.Peek()
+				tok := paintutil.PaintTokens(base, p.Theme())
+				var fg s.Color
+				if tok == base {
+					if p.Disabled() {
+						fg = cachedDis
+					} else {
+						fg = cachedFg
+					}
+				} else {
+					var normal, disabled tagFaceColors
+					readers.Untrack(func() { normal, disabled = resolveLinkColors(*tok) })
+					fg = normal.fg
+					if p.Disabled() {
+						fg = disabled.fg
+					}
+				}
+				fg = p.Theme().Resolve(fg)
+				rtl := dirReader.Peek() == ui.RightToLeft
+				if startIcon != nil {
+					x := r.X + tagIconPad
+					if rtl {
+						x = r.X + r.W - tagIconPad - tagIconSize
+					}
+					p.Icon(startIcon, ui.Rect{X: x, Y: r.Y + (r.H-tagIconSize)/2, W: tagIconSize, H: tagIconSize}, fg)
+				}
+				if o.External {
+					x := r.X + r.W - tagIconPad - tagCloseIconSize
+					if rtl {
+						x = r.X + tagIconPad
+					}
+					p.Icon(icons.ExternalLink(), ui.Rect{X: x, Y: r.Y + (r.H-tagCloseIconSize)/2, W: tagCloseIconSize, H: tagCloseIconSize}, fg)
+				}
+			})
+
+		}
 		// Passive sibling observer detects ancestor/box Disabled(true) synchronously
 		// at PointerRelease without touching caller-owned box.Disabled.
 		mount.ObserveRelease(box, func(ev ui.InputEvent) {
@@ -558,6 +560,7 @@ func mountLinkTag(c *ui.Context, url string, readLabel func() string, o LinkTagO
 
 // CheckableTag edits a boolean filter or category selection with native checkbox
 // semantics (RoleCheckBox, Space and pointer toggle, OnChange notices).
+// Use OnChange to observe edits. OnClick replaces the toggle handler.
 // Unchecked tags rest in a quiet neutral state; checked tags adopt Tone or Color
 // (defaulting to Processing when Tone is Neutral and Color is unset).
 // Passing a nil signal renders an inert checkbox with disabled accessibility
@@ -578,25 +581,18 @@ func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Opti
 		readChecked = checked.Get
 	}
 
-	var (
-		cb             ui.Element
-		tokens         ui.Reader[*theme.Tokens]
-		consumeBlocked func() bool
-		unavailable    ui.Reader[bool]
-	)
+	var consumeBlocked func() bool
+	var unavailable ui.Reader[bool]
 	if writable {
-		unavailable = readers.Func[bool](func() bool {
-			return consumeBlocked != nil && consumeBlocked()
-		})
+		unavailable = readers.Func[bool](func() bool { return consumeBlocked != nil && consumeBlocked() })
 	}
-	cb = choiceinput.Checkbox(checked, unavailable).DimDisabled(false)
-	cb.Label(readLabel)
-	tokens = paintutil.ObserveTheme(cb)
+	cb := choiceinput.Checkbox(checked, unavailable).DimDisabled(false).Label(readLabel)
+	tokens := paintutil.ObserveTheme(cb)
 	if writable {
 		consumeBlocked = bindReleaseBlocked(cb, nil)
 		bindTagFocusRing(cb, tokens)
 	} else {
-		cb.AccessDisabled(true).TabStop(false)
+		cb.KeepFocus()
 	}
 
 	showDot := func() bool {
@@ -657,21 +653,21 @@ func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Opti
 	}
 
 	var (
-		cachedStamp uint64
-		cachedOn    bool
-		cachedFg    s.Color
-		cachedDis   s.Color
-		repaintIcon func()
+		cachedTokens *theme.Tokens
+		cachedOn     bool
+		cachedFg     s.Color
+		cachedDis    s.Color
+		repaintIcon  func()
 	)
 
 	cb.Style(s.Dynamic(func() s.Attr {
 		tokPtr := tokens.Get()
 		tok := *tokPtr
 		on := readChecked()
-		stamp := paintutil.TokenStamp(tokPtr)
+
 		_, colors, disColors, hoverFg := resolveCheckColors(tok, on)
-		inkChanged := cachedStamp != 0 && (cachedFg != colors.fg || cachedDis != disColors.fg || cachedOn != on)
-		cachedStamp, cachedOn, cachedFg, cachedDis = stamp, on, colors.fg, disColors.fg
+		inkChanged := cachedTokens != nil && (cachedFg != colors.fg || cachedDis != disColors.fg || cachedOn != on)
+		cachedTokens, cachedOn, cachedFg, cachedDis = tokPtr, on, colors.fg, disColors.fg
 		if inkChanged && repaintIcon != nil {
 			repaintIcon()
 		}
@@ -689,7 +685,7 @@ func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Opti
 				s.MinWidth(0),
 				s.MaxWidth(s.Percent(100)),
 				s.MinHeight(m.minH),
-				s.Padding(m.padY, m.padEnd, m.padY, m.padStart),
+				s.Padding(s.Pad(m.padY, m.padEnd, m.padY, m.padStart).Logical()),
 				s.Gap(tagGap),
 				s.Align(s.Center),
 				s.Radius(radius),
@@ -713,7 +709,7 @@ func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Opti
 			s.MinWidth(0),
 			s.MaxWidth(s.Percent(100)),
 			s.MinHeight(m.minH),
-			s.Padding(m.padY, m.padEnd, m.padY, m.padStart),
+			s.Padding(s.Pad(m.padY, m.padEnd, m.padY, m.padStart).Logical()),
 			s.Gap(tagGap),
 			s.Align(s.Center),
 			s.Radius(radius),
@@ -738,12 +734,12 @@ func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Opti
 
 	cb.Children(func() {
 		tagLeadingIcon(
-			readIcon, o.Icon != nil,
+			o.Icon,
 			func() bool { return writable && readSpin() && readChecked() },
 			reduced, tokens,
 			func(tok *theme.Tokens, disabled bool) s.Color {
 				on := ui.Untrack(readChecked)
-				if cachedStamp != 0 && tok != nil && paintutil.TokenStamp(tok) == cachedStamp && on == cachedOn {
+				if tok == cachedTokens && on == cachedOn {
 					if !writable || disabled {
 						return cachedDis
 					}
@@ -756,7 +752,7 @@ func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Opti
 				}
 				return colors.fg
 			},
-			!writable || o.Spin == nil,
+			writable && o.Spin != nil, readChecked,
 			&repaintIcon,
 		)
 
