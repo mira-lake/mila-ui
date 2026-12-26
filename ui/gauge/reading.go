@@ -5,6 +5,8 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/gaugecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -22,9 +24,32 @@ type reading struct {
 	tone, baseTone   Tone
 }
 
+func resolveBounds(rawMin, rawMax float64, unknown bool) (lo, hi float64, known bool) {
+	lo, hi = rawMin, rawMax
+	if lo == 0 && hi == 0 {
+		hi = 100
+	}
+	known = !unknown && uimath.IsFinite(lo) && uimath.IsFinite(hi) && hi > lo && uimath.IsFinite(hi-lo)
+	if !known {
+		return 0, 100, false
+	}
+	return lo, hi, true
+}
+
+func readToneOrDefault(fn func() Tone) Tone {
+	if fn == nil {
+		return Accent
+	}
+	return fn()
+}
+
 // Only the highest start at or below the minimum can be active there.
 // Stable sorting keeps the last supplied band at each equal start.
-func reachableBands(raw []GaugeThreshold, bounds gaugeRange) []GaugeThreshold {
+func reachableBands(read func() []GaugeThreshold, bounds gaugeRange) []GaugeThreshold {
+	if read == nil || !bounds.valid {
+		return nil
+	}
+	raw := read()
 	bands := make([]GaugeThreshold, 0, len(raw))
 	for _, b := range raw {
 		if uimath.IsFinite(b.From) && b.From <= bounds.hi {
@@ -43,6 +68,17 @@ func reachableBands(raw []GaugeThreshold, bounds gaugeRange) []GaugeThreshold {
 	return out
 }
 
+// gaugeBand searches the finite ascending starts returned by reachableBands.
+func gaugeBand(defaultTone Tone, thresholds []GaugeThreshold, reached func(float64) bool) (Tone, string) {
+	for i := len(thresholds) - 1; i >= 0; i-- {
+		b := thresholds[i]
+		if reached(b.From) {
+			return b.Tone, b.Label
+		}
+	}
+	return defaultTone, ""
+}
+
 func hasCaption(bands []GaugeThreshold) bool {
 	for _, b := range bands {
 		if b.Label != "" {
@@ -52,31 +88,57 @@ func hasCaption(bands []GaugeThreshold) bool {
 	return false
 }
 
-func observeReading(readValue func() float64, o Options) (*ui.Memo[gaugeRange], *ui.Memo[[]GaugeThreshold], *ui.Memo[string], *ui.Memo[reading]) {
-	bounds := ui.NewMemo(func() gaugeRange {
-		lo, hi, valid := resolveBounds(readFloatOrZero(o.Min), readFloatOrZero(o.Max), prop.ReadBool(o.Unknown))
-		return gaugeRange{lo, hi, valid}
+func gaugeText(value, fraction float64, unit string, decimals int) string {
+	return gaugecore.FormatReading(value, fraction, unit, decimals, "")
+}
+
+type readingSource struct {
+	bounds func() gaugeRange
+	bands  func() []GaugeThreshold
+	unit   func() string
+	fact   func() reading
+}
+
+func observeReading(readValue func() float64, o Options) readingSource {
+	var bounds gaugeRange
+	boundsVersion := readers.VersionMemo(func() bool {
+		lo, hi, valid := resolveBounds(prop.ReadFloat64(o.Min), prop.ReadFloat64(o.Max), prop.ReadBool(o.Unknown))
+		next := gaugeRange{lo, hi, valid}
+		changed := next != bounds
+		bounds = next
+		return changed
 	})
-	bands := ui.NewMemoFunc(func() []GaugeThreshold {
-		if o.Thresholds == nil {
-			return nil
+	readBounds := func() gaugeRange { boundsVersion.Get(); return bounds }
+
+	var bands []GaugeThreshold
+	bandsVersion := readers.VersionMemo(func() bool {
+		next := reachableBands(o.Thresholds, readBounds())
+		if slices.Equal(next, bands) {
+			return false
 		}
-		return reachableBands(o.Thresholds(), bounds.Get())
-	}, slices.Equal[[]GaugeThreshold])
+		bands = next
+		return true
+	})
+	readBands := func() []GaugeThreshold { bandsVersion.Get(); return bands }
+
 	unit := ui.NewMemo(func() string { return prop.ReadText(o.Unit) })
-	base := ui.NewMemo(func() Tone { return readToneOrDefault(o.Tone) })
-	fact := ui.NewMemo(func() reading {
-		r := reading{gaugeRange: bounds.Get(), unit: unit.Get(), baseTone: base.Get(), text: "—"}
-		raw := readValue()
-		if !r.valid || !uimath.IsFinite(raw) {
-			return r
+	base := ui.NewMemo(func() int { return int(readToneOrDefault(o.Tone)) })
+	var fact reading
+	factVersion := readers.VersionMemo(func() bool {
+		next := reading{gaugeRange: readBounds(), unit: unit.Get(), baseTone: Tone(base.Get()), text: "—"}
+		if raw := readValue(); next.valid && uimath.IsFinite(raw) {
+			next.known = true
+			next.value = min(max(raw, next.lo), next.hi)
+			next.target = (next.value - next.lo) / (next.hi - next.lo)
+			next.text = gaugeText(next.value, next.target, next.unit, o.Decimals)
+			next.tone, next.band = gaugeBand(next.baseTone, readBands(), func(start float64) bool { return start <= next.value })
 		}
-		r.known = true
-		r.value = min(max(raw, r.lo), r.hi)
-		r.target = (r.value - r.lo) / (r.hi - r.lo)
-		r.text = gaugeText(r.value, r.target, r.unit, o.Decimals)
-		r.tone, r.band = gaugeBand(r.baseTone, bands.Get(), func(start float64) bool { return start <= r.value })
-		return r
+		changed := next != fact
+		fact = next
+		return changed
 	})
-	return bounds, bands, unit, fact
+	return readingSource{
+		bounds: readBounds, bands: readBands, unit: unit.Get,
+		fact: func() reading { factVersion.Get(); return fact },
+	}
 }

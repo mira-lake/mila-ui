@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	themepkg "github.com/mira-lake/mila-ui/ui/theme"
@@ -106,8 +105,7 @@ type gaugeState struct {
 	thresholds              []GaugeThreshold
 	anim                    gaugecore.Motion
 	hasPending              bool
-
-	pendingAt time.Time
+	pendingAt               time.Time
 
 	attrKey       gaugeAttrKey
 	readoutAttr   s.Attr
@@ -133,6 +131,37 @@ func gaugeShapeFont(tok *themepkg.Tokens, native *ui.Theme) string {
 		return native.Font
 	}
 	return ""
+}
+
+// A constrained RTL line starts at the right of its layout box.
+// Center the glyphs using their advance and the actual line origin.
+func centerTextX(center float32, layout *ui.TextLayout) float32 {
+	x := center - layout.Width/2
+	if len(layout.Lines) > 0 {
+		x -= layout.Lines[0].X
+	}
+	return x
+}
+
+func fitReadout(p *ui.Painter, key gaugeTextKey, natural *ui.TextLayout) *ui.TextLayout {
+	if key.width == 0 || (natural.Width <= key.width && len(natural.Lines) <= 1) {
+		return natural
+	}
+	size := key.size
+	if natural.Width > key.width {
+		size = max(key.minimum, size*(key.width-1)/natural.Width)
+	}
+	// Rounded glyph advances can exceed the estimate. Retry one size step
+	// down, then try the minimum before accepting an ellipsis.
+	layout := natural
+	for _, candidate := range [...]float32{size, max(key.minimum, size-1), key.minimum} {
+		attr := s.Of(gaugeTextAttr(key.font, candidate, key.weight, true), s.SingleLine(true), s.Ellipsis("…"))
+		layout = p.ShapeText(key.text, attr, key.width)
+		if !layout.Truncated || candidate == key.minimum || len(natural.Lines) > 1 {
+			break
+		}
+	}
+	return layout
 }
 
 func (st *gaugeState) shapeReadout(c *ui.Context, p *ui.Painter, tok *themepkg.Tokens, text string, size float32, compact, rtl bool) *ui.TextLayout {
@@ -163,12 +192,8 @@ func (st *gaugeState) shapeReadout(c *ui.Context, p *ui.Painter, tok *themepkg.T
 		key.minimum = min(fontSize, tok.Typography.Micro)
 	}
 	if st.readoutLayout == nil || st.readoutKey != key {
-		st.readoutLayout = p.ShapeText(text, readoutAttr, 0)
-		if key.width > 0 && (st.readoutLayout.Width > key.width || len(st.readoutLayout.Lines) > 1) {
-			fitted := max(key.minimum, fontSize*(key.width-1)/max(st.readoutLayout.Width, key.width))
-			attr := s.Of(gaugeTextAttr(key.font, fitted, weight, true), s.SingleLine(true), s.Ellipsis("…"))
-			st.readoutLayout = p.ShapeText(text, attr, key.width)
-		}
+		natural := p.ShapeText(text, readoutAttr, 0)
+		st.readoutLayout = fitReadout(p, key, natural)
 		st.readoutKey = key
 	}
 	return st.readoutLayout
@@ -246,20 +271,6 @@ func gaugeTextAttr(font string, size float32, weight s.Weight, tabular bool) s.A
 	return s.Of(attrs[:n]...)
 }
 
-func readFloatOrZero(fn func() float64) float64 {
-	if fn == nil {
-		return 0
-	}
-	return fn()
-}
-
-func readToneOrDefault(fn func() Tone) Tone {
-	if fn == nil {
-		return Accent
-	}
-	return fn()
-}
-
 // Gauge draws a complete clockwise ring starting at twelve o'clock. Ring,
 // readout and band share a bounded, paint-only transition with no overshoot.
 // Accessible meter metadata always exposes the current supplied fact.
@@ -302,8 +313,8 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 		effectiveTokens = paintutil.ObserveTheme(root)
 	}
 
-	bounds, bands, unitText, fact := observeReading(readValue, o)
-	known := ui.NewMemo(func() bool { return fact.Get().known })
+	source := observeReading(readValue, o)
+	known := ui.NewMemo(func() bool { return source.fact().known })
 	dynamicKnown := valDyn || o.Min != nil || o.Max != nil || o.Unknown != nil
 
 	var dial ui.Element
@@ -315,7 +326,7 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 			meter := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).Role(ui.RoleMeter)
 			applyAccessMeta(meter)
 			ui.Effect(func() {
-				r := fact.Get()
+				r := source.fact()
 				if !alive || !meter.Valid() || !r.known {
 					return
 				}
@@ -348,9 +359,9 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 				s.Width(func() s.Length {
 					tok := effectiveTokens.Get()
 					_ = c.Locale()
-					limits := bounds.Get()
-					thresholds := bands.Get()
-					unit := unitText.Get()
+					limits := source.bounds()
+					thresholds := source.bands()
+					unit := source.unit()
 					font := gaugeTokenFont(tok)
 					bodyAttr := gaugeTextAttr(font, tok.Typography.Body, s.Medium, true)
 					a := c.ShapeText(gaugeText(limits.lo, 0, unit, o.Decimals), bodyAttr, 0).Width
@@ -378,7 +389,7 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 			if o.Thresholds != nil {
 				dialAttrs = append(dialAttrs, s.Height(func() s.Length {
 					h := size
-					if hasCaption(bands.Get()) {
+					if hasCaption(source.bands()) {
 						h += 26
 					}
 					return s.Px(h)
@@ -474,7 +485,7 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 			}
 
 			readoutLayout := st.shapeReadout(c, p, tok, readout, size, o.Compact, rtl)
-			x, y := cx-readoutLayout.Width/2, cy-readoutLayout.Height/2
+			x, y := centerTextX(cx, readoutLayout), cy-readoutLayout.Height/2
 			if o.Compact {
 				if rtl {
 					x = r.X + r.W - 28 - readoutLayout.Width
@@ -487,7 +498,7 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 
 			if label != "" {
 				captionLayout := st.shapeCaption(c, p, tok, label, size, o.Compact, rtl)
-				lx, ly := r.X+(r.W-captionLayout.Width)/2, r.Y+size+4
+				lx, ly := centerTextX(cx, captionLayout), r.Y+size+4
 				if o.Compact {
 					if rtl {
 						lx = r.X
@@ -508,8 +519,8 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 
 	initialized := false
 	ui.Effect(func() {
-		next := fact.Get()
-		thresholds := bands.Get()
+		next := source.fact()
+		thresholds := source.bands()
 		isReduced := reduced.Get()
 		_ = c.Locale()
 		_ = tokens.Get()
@@ -568,18 +579,6 @@ func mountCaption(read prop.Text, size float32, tokens ui.Reader[*themepkg.Token
 	})
 }
 
-func resolveBounds(rawMin, rawMax float64, unknown bool) (lo, hi float64, known bool) {
-	lo, hi = rawMin, rawMax
-	if lo == 0 && hi == 0 {
-		hi = 100
-	}
-	known = !unknown && uimath.IsFinite(lo) && uimath.IsFinite(hi) && hi > lo && uimath.IsFinite(hi-lo)
-	if !known {
-		return 0, 100, false
-	}
-	return lo, hi, true
-}
-
 func gaugeValueAtFraction(lo, hi, fraction float64) float64 {
 	// Work from the nearer bound so cancellation in a wide range cannot
 	// destroy the value at the other endpoint during a retarget.
@@ -588,20 +587,6 @@ func gaugeValueAtFraction(lo, hi, fraction float64) float64 {
 		return math.FMA(fraction, span, lo)
 	}
 	return math.FMA(fraction-1, span, hi)
-}
-
-func gaugeText(value, fraction float64, unit string, decimals int) string {
-	return gaugecore.FormatReading(value, fraction, unit, decimals, "")
-}
-
-func gaugeBand(defaultTone Tone, thresholds []GaugeThreshold, reached func(float64) bool) (Tone, string) {
-	for i := len(thresholds) - 1; i >= 0; i-- {
-		b := thresholds[i]
-		if reached(b.From) {
-			return b.Tone, b.Label
-		}
-	}
-	return defaultTone, ""
 }
 
 func gaugeColor(tok *themepkg.Tokens, tone Tone) s.Color {
