@@ -38,16 +38,22 @@ type SearchOptions struct {
 	// clear button and OnClear active.
 	DisableEscapeClear bool
 	// ReadOnly prevents editing and hides the inline clear action while allowing focus and selection.
+	// Use this option rather than chaining ReadOnly on the returned editor so the inline clear action and Escape shortcut stay in sync.
 	ReadOnly prop.Bool
-	// MaxLength caps the number of editable runes when positive; nonpositive leaves length unbounded.
+	// MaxLength caps editable text length in UTF-16 code units (matching native
+	// TextInputElement.MaxLength: supplementary-plane characters count as 2, and
+	// host Signal.Set values are not truncated); nonpositive leaves length unbounded.
 	MaxLength int
-	// OnClear runs after the inline clear control or Escape resets a non-empty query.
+	// OnClear runs after the inline clear control or Escape resets a non-empty query
+	// and restores focus to the editor, so the callback has final focus authority.
 	OnClear func()
 }
 
 // SearchInput renders a native text input with a leading search glyph, an
 // inline clear button whenever value is non-empty, and Escape-to-clear.
-// It returns the underlying editor element.
+// It returns the underlying editor element. Chaining ReadOnly on the returned
+// editor affects only the native editor; pass SearchOptions.ReadOnly to lock
+// the clear button and Escape shortcut together.
 func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement {
 	c := ui.Current()
 
@@ -79,25 +85,23 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 		opts.Icon = icons.Search
 	}
 
-	hub := overlay.NewInputHub()
+	var hub *overlay.InputHub
+	if !o.DisableEscapeClear {
+		hub = overlay.NewInputHub()
+	}
 	clearQuery := func(ctx *inputSlotCtx, fromKey bool) {
-		if ctx.Disabled.Peek() || ctx.ReadOnly.Peek() {
+		if fromKey && !mount.FocusedEnabled(ctx.editor.Element, ctx.Disabled) {
 			return
 		}
-		if fromKey {
-			if !mount.FocusedEnabled(ctx.editor.Element, ctx.Disabled) {
-				return
-			}
-		}
-		if ctx.value.Peek() == "" {
+		if ctx.disabledNow() || ctx.ReadOnly.Peek() || ctx.value.Peek() == "" {
 			return
 		}
 		ctx.value.Set("")
-		if o.OnClear != nil {
-			o.OnClear()
-		}
 		if ctx.editor.Valid() {
 			ctx.editor.Focus()
+		}
+		if o.OnClear != nil {
+			o.OnClear()
 		}
 	}
 
@@ -106,8 +110,9 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 	}
 
 	_, editor := inputControl(value, opts, inputControlCfg{
-		pill: o.Pill,
-		hub:  hub,
+		pill:             o.Pill,
+		hub:              hub,
+		needDisabledSync: true,
 		onEditor: func(ed *ui.TextInputElement, ctx *inputSlotCtx) {
 			ed.Search()
 			if o.DisableEscapeClear {
@@ -157,7 +162,7 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 				if o.Pill {
 					clearBtn.Style(s.Radius(func() float32 { return ctx.Tokens.Get().Radius.Pill }))
 				}
-				clearBtn.OnClick(func() {
+				mount.BindGuardedClick(clearBtn, nil, func() {
 					clearQuery(ctx, false)
 				})
 			})

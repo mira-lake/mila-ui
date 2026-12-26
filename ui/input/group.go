@@ -1,6 +1,7 @@
 package input
 
 import (
+	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -9,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -39,46 +41,90 @@ type indexedSegment struct {
 }
 
 type preparedSegments struct {
-	keys  []string
-	byKey map[string]*indexedSegment
+	ids      []string
+	keys     []string
+	keyIndex map[string]int
+	slots    []indexedSegment
+}
+
+func (p *preparedSegments) lookup(k string) *indexedSegment {
+	if idx, ok := p.keyIndex[k]; ok {
+		return &p.slots[idx]
+	}
+	return nil
 }
 
 type segmentMountKey struct {
 	val        *ui.Signal[string]
-	ref        *ui.Element
 	size       theme.ControlSize
 	appearance Appearance
 	password   bool
 	reveal     *ui.Signal[bool]
-	maxLength  int
 }
 
 func mountKeyForSegment(seg InputSegment) segmentMountKey {
 	return segmentMountKey{
 		val:        seg.Value,
-		ref:        seg.Ref,
 		size:       seg.Options.Size,
 		appearance: seg.Options.Appearance,
 		password:   seg.Options.Password,
 		reveal:     seg.Options.Reveal,
-		maxLength:  seg.Options.MaxLength,
 	}
 }
 
-func prepareSegments(items []InputSegment) *preparedSegments {
-	keys := make([]string, len(items))
-	byKey := make(map[string]*indexedSegment, len(items))
-	counts := make(keyutil.Occurrences, len(items))
-	for i, seg := range items {
-		id := seg.ID
-		if id == "" {
-			id = "#" + strconv.Itoa(i)
+func segmentID(seg InputSegment, i int) string {
+	if seg.ID != "" {
+		return seg.ID
+	}
+	return "#" + strconv.Itoa(i)
+}
+
+func prepareSegments(items []InputSegment, prevList ...*preparedSegments) *preparedSegments {
+	var prev *preparedSegments
+	if len(prevList) > 0 {
+		prev = prevList[0]
+	}
+	n := len(items)
+	slots := make([]indexedSegment, n)
+	if prev != nil && len(prev.ids) == n {
+		same := true
+		for i, seg := range items {
+			if segmentID(seg, i) != prev.ids[i] {
+				same = false
+				break
+			}
 		}
+		if same {
+			for i, seg := range items {
+				slots[i] = indexedSegment{seg: seg, index: i, total: n}
+			}
+			return &preparedSegments{
+				ids:      prev.ids,
+				keys:     prev.keys,
+				keyIndex: prev.keyIndex,
+				slots:    slots,
+			}
+		}
+	}
+
+	ids := make([]string, n)
+	keys := make([]string, n)
+	keyIndex := make(map[string]int, n)
+	counts := make(keyutil.Occurrences, n)
+	for i, seg := range items {
+		id := segmentID(seg, i)
+		ids[i] = id
 		k := counts.Next(id).Label("input-segment-")
 		keys[i] = k
-		byKey[k] = &indexedSegment{seg: seg, index: i, total: len(items)}
+		keyIndex[k] = i
+		slots[i] = indexedSegment{seg: seg, index: i, total: n}
 	}
-	return &preparedSegments{keys: keys, byKey: byKey}
+	return &preparedSegments{
+		ids:      ids,
+		keys:     keys,
+		keyIndex: keyIndex,
+		slots:    slots,
+	}
 }
 
 func bindSegmentRef(ref *ui.Element, ed *ui.TextInputElement) {
@@ -178,28 +224,101 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 		return root
 	}
 
+	var prevPrepared *preparedSegments
 	entries := ui.NewMemoFunc(func() *preparedSegments {
-		return prepareSegments(segments.Live())
+		prevPrepared = prepareSegments(segments.Live(), prevPrepared)
+		return prevPrepared
 	}, nil)
+	var cachedKeys []string
+	var hasKeys bool
+	keysVer := readers.VersionMemo(func() bool {
+		next := entries.Get().keys
+		if !hasKeys || !slices.Equal(cachedKeys, next) {
+			cachedKeys, hasKeys = next, true
+			return true
+		}
+		return false
+	})
+	keysFn := func() []string {
+		keysVer.Get()
+		return cachedKeys
+	}
 	winHidden := ui.Current().WindowHidden()
 
 	root.Children(func() {
-		ui.For[string, string](func() []string { return entries.Get().keys }, func(k string) string { return k }, func(k string) {
+		ui.For[string, string](keysFn, func(k string) string { return k }, func(k string) {
 			rowAlive := true
-			ui.OnCleanup(func() { rowAlive = false })
+			var (
+				localDraft *ui.Signal[string]
+				curRowBox  ui.Element
+				curEd      *ui.TextInputElement
+				boundRef   *ui.Element
+				boundEl    ui.Element
+			)
+			syncRef := func(nextRef *ui.Element, el ui.Element) {
+				if boundRef != nil && boundRef != nextRef && *boundRef == boundEl {
+					*boundRef = ui.Element{}
+				}
+				boundRef = nextRef
+				boundEl = el
+				if boundRef != nil && el.Valid() {
+					*boundRef = el
+				}
+			}
+			ui.OnCleanup(func() {
+				rowAlive = false
+				if boundRef != nil && *boundRef == boundEl {
+					*boundRef = ui.Element{}
+				}
+				boundRef = nil
+				boundEl = ui.Element{}
+				curEd = nil
+			})
 
-			lastEntry := entries.Peek().byKey[k]
+			lastEntry := entries.Peek().lookup(k)
 			entryMemo := ui.NewMemoFunc(func() *indexedSegment {
 				p := entries.Get()
-				if e := p.byKey[k]; e != nil {
+				if e := p.lookup(k); e != nil {
 					lastEntry = e
 					return e
 				}
 				return &indexedSegment{seg: lastEntry.seg, index: -1, total: len(p.keys)}
 			}, nil)
 
+			var curWidth float32
+			var hasWidth bool
+			widthVer := readers.VersionMemo(func() bool {
+				next := entryMemo.Get().seg.Width
+				if !hasWidth || next != curWidth {
+					curWidth, hasWidth = next, true
+					return true
+				}
+				return false
+			})
+			var curMask int
+			var hasMask bool
+			cornerVer := readers.VersionMemo(func() bool {
+				e := entryMemo.Get()
+				var m int
+				if e.index == 0 {
+					m |= 1
+				}
+				if e.index >= 0 && e.index == e.total-1 {
+					m |= 2
+				}
+				if e.index > 0 {
+					m |= 4
+				}
+				if !hasMask || m != curMask {
+					curMask, hasMask = m, true
+					return true
+				}
+				return false
+			})
+			disabledMemo := ui.NewMemo(func() bool { return prop.ReadBool(entryMemo.Get().seg.Disabled) })
+			borderlessMemo := ui.NewMemo(func() bool { return entryMemo.Get().seg.Options.Appearance == Borderless })
+
 			rowGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
-			var curRowBox ui.Element
 			readers.WatchAny(func() any {
 				_ = winHidden.Get()
 				return mountKeyForSegment(entryMemo.Get().seg)
@@ -210,17 +329,39 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 				mount.Blur(curRowBox)
 				rowGenSig.Set(rowGenSig.Peek() + 1)
 			})
+			readers.WatchAny(func() any {
+				_ = winHidden.Get()
+				return entryMemo.Get().seg.Ref
+			}, func(next, prev any) {
+				if !rowAlive || prev == nil || curEd == nil || !curEd.Valid() {
+					return
+				}
+				ref, _ := next.(*ui.Element)
+				syncRef(ref, curEd.Element)
+			})
+			readers.WatchAny(func() any {
+				_ = winHidden.Get()
+				return entryMemo.Get().seg.Options.MaxLength
+			}, func(next, prev any) {
+				if !rowAlive || prev == nil || curEd == nil || !curEd.Valid() {
+					return
+				}
+				n := next.(int)
+				if n < 0 {
+					n = 0
+				}
+				curEd.MaxLength(n)
+			})
 
 			cell := ui.Column().Style(s.MinWidth(0), s.Dynamic(func() s.Attr {
-				w := entryMemo.Get().seg.Width
-				if w > 0 {
-					return s.Of(s.Width(w), s.NoShrink(true))
+				widthVer.Get()
+				if curWidth > 0 {
+					return s.Of(s.Width(curWidth), s.NoShrink(true))
 				}
 				return s.Grow(1)
 			}))
 			cell.Style(s.ZIndex(func() int {
-				e := entryMemo.Get()
-				if e.seg.Options.Appearance != Borderless && !prop.ReadBool(e.seg.Disabled) && cell.Valid() && cell.FocusWithin() {
+				if !borderlessMemo.Get() && !disabledMemo.Get() && cell.Valid() && cell.FocusWithin() {
 					return 1
 				}
 				return 0
@@ -228,6 +369,15 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 			cell.Children(func() {
 				ui.DynamicOn(rowGenSig.Get, func(_ uint64) {
 					seg := entryMemo.Peek().seg
+					val := seg.Value
+					if val != nil {
+						localDraft = nil
+					} else {
+						if localDraft == nil {
+							localDraft = ui.NewSignal("")
+						}
+						val = localDraft
+					}
 					box := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
 					curRowBox = box
 					ui.OnCleanup(func() {
@@ -237,16 +387,20 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 					})
 					box.Children(func() {
 						liveOpts := liveSegmentOptions(entryMemo, seg.Options)
-						_, ed := inputControl(seg.Value, liveOpts, inputControlCfg{
+						_, ed := inputControl(val, liveOpts, inputControlCfg{
 							groupCorners: func() (bool, bool, bool) {
-								e := entryMemo.Get()
-								return e.index == 0, e.index >= 0 && e.index == e.total-1, e.index > 0
+								cornerVer.Get()
+								return curMask&1 != 0, curMask&2 != 0, curMask&4 != 0
 							},
 						})
-						ed.Element.Disabled(func() bool {
-							return prop.ReadBool(entryMemo.Get().seg.Disabled)
+						curEd = ed
+						ui.OnCleanup(func() {
+							if curEd == ed {
+								curEd = nil
+							}
 						})
-						bindSegmentRef(seg.Ref, ed)
+						ed.Element.Disabled(disabledMemo.Get)
+						syncRef(seg.Ref, ed.Element)
 					})
 				})
 			})
@@ -257,11 +411,14 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 }
 
 // ActionInputOptions combines an editor with one real host-owned action.
-// Busy disables repeated submission, not editing. OnSubmit receives current text
-// at activation; it must own the actual request and subsequent outcome.
-// Disable the field by chaining Disabled on the returned editor or an ancestor.
+// Busy disables repeated submission, not editing; held Enter key-repeats are
+// ignored so one physical press submits at most once.
+// OnSubmit receives current text at activation; it must own the actual request
+// and subsequent outcome. Disable the field by chaining Disabled on the
+// returned editor or an ancestor.
 type ActionInputOptions struct {
 	// Input configures the embedded single-line Input field.
+	// Use Input.ReadOnly rather than chaining ReadOnly on the returned editor so Shift+Enter handling and frame chrome stay in sync.
 	Input Options
 	// Action sets the visible text or accessible label of the attached submit button.
 	Action prop.Text
@@ -281,29 +438,38 @@ type ActionInputOptions struct {
 
 // ActionInput routes Enter and the attached button to the same explicit action.
 // It preserves the draft and never clears or submits from rendering/OnChange.
-// Use ActionInputOptions.OnSubmit for submission; OnChange and OnTextKey on
-// the returned editor compose freely with ActionInput.
+// Register only ActionInputOptions.OnSubmit for ordinary submission: chaining
+// native TextInputElement.OnSubmit on the returned editor intercepts Enter and
+// Shift+Enter before ActionInput's handler and is not gated by Busy, while the
+// attached button still invokes ActionInputOptions.OnSubmit. OnChange and
+// OnTextKey on the returned editor compose freely with ActionInput. Chaining
+// ReadOnly on the returned editor affects only the native editor; pass
+// ActionInputOptions.Input.ReadOnly to keep Shift+Enter and frame chrome aligned.
 func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputElement {
 	hub := overlay.NewInputHub()
 	var slotCtx *inputSlotCtx
 	var activeKeys *overlay.PreeditTracker
 
-	submitNow := func(fromKey bool) {
-		if slotCtx == nil || o.OnSubmit == nil || readers.PeekBool(o.Busy) {
-			return
+	trySubmit := func(fromKey bool) bool {
+		if slotCtx == nil || o.OnSubmit == nil {
+			return false
 		}
 		if fromKey {
 			if !mount.FocusedEnabled(slotCtx.editor.Element, slotCtx.Disabled) {
-				return
+				return false
 			}
-		} else if slotCtx.Disabled.Peek() || readers.PeekBool(o.Busy) {
-			return
+		}
+		if slotCtx.disabledNow() || readers.PeekBool(o.Busy) {
+			return false
 		}
 		o.OnSubmit(slotCtx.value.Peek())
+		return true
 	}
 
 	frame, editor := inputControl(value, o.Input, inputControlCfg{
-		hub: hub,
+		hub:              hub,
+		needRTL:          !o.IconOnly,
+		needDisabledSync: true,
 		onEditor: func(ed *ui.TextInputElement, ctx *inputSlotCtx) {
 			slotCtx = ctx
 			keys := overlay.TrackPreedit(ed, hub)
@@ -365,8 +531,11 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 					}),
 				)
 			}
+			actionBtn.OnKey(func(k ui.KeyEvent) bool {
+				return k.Repeat && k.Key == ui.KeyEnter
+			})
 			mount.BindGuardedClick(actionBtn, nil, func() {
-				submitNow(false)
+				trySubmit(false)
 			})
 		},
 	})
@@ -391,11 +560,10 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 		} else if k.Mods&^ui.Shift != 0 {
 			return false
 		}
-		if slotCtx.Disabled.Peek() || readers.PeekBool(o.Busy) || o.OnSubmit == nil {
-			return false
+		if k.Repeat {
+			return true
 		}
-		submitNow(true)
-		return true
+		return trySubmit(true)
 	})
 
 	return editor
@@ -404,6 +572,7 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 // SelectInputOptions configures the independent choice preceding an editor.
 type SelectInputOptions struct {
 	// Input configures the trailing single-line Input field.
+	// Use Input.ReadOnly rather than chaining ReadOnly on the returned editor so the leading dropdown stays locked in sync.
 	Input Options
 	// SelectLabel sets the accessible label for the leading native dropdown selector.
 	SelectLabel prop.Text
@@ -412,45 +581,81 @@ type SelectInputOptions struct {
 }
 
 // SelectInput keeps the selection and typed value separate; choosing an option
-// never clears, replaces or submits the text. Native Select owns its popup/keys.
-// Passing a nil selected signal locks only the dropdown while keeping text editable.
+// never clears, replaces or submits the text. Passing a nil selected signal
+// locks only the dropdown while keeping text editable. Chaining ReadOnly on
+// the returned editor affects only the native editor; pass
+// SelectInputOptions.Input.ReadOnly to lock the dropdown selector together.
 func SelectInput(selected, value *ui.Signal[string], o SelectInputOptions) *ui.TextInputElement {
+	c := ui.Current()
 	nilSelected := selected == nil
 	if selected == nil {
 		selected = ui.NewSignal("")
 	}
 
-	const arrowWidth = 10 // Native Select drop arrow.
+	const arrowWidth = 10 // Drop arrow glyph width.
 	pad, _ := inputframe.FieldPadding(o.Input.Size, inputframe.Outlined)
 	chrome := pad + 2*theme.SpaceInline + arrowWidth + theme.BorderWidthBase
-	var slot, choice ui.Element
+
+	pending := ui.NewSignal(selected.Peek()).OwnedWrite()
+	open := ui.NewSignal(false).OwnedWrite()
+	var (
+		slot      ui.Element
+		choice    ui.Element
+		sel       *ui.SelectParts[string]
+		slotCtx   *inputSlotCtx
+		choiceDis *ui.Memo[bool]
+	)
+
 	_, editor := inputControl(value, o.Input, inputControlCfg{
+		needDisabledSync: true,
 		before: func() {
 			// Take at most 45% of the space left after affixes (editor Grow 1).
 			// Clip from the label side to keep the arrow at the divider.
 			slot = ui.Column().Style(s.Grow(45.0/55), s.MinWidth(0), s.Align(s.End), s.Overflow(s.ClipX))
 			slot.Children(func() {
-				if o.Choices != nil {
-					choice = ui.Select(selected, o.Choices)
-				} else {
-					choice = ui.Select(selected, ([]string)(nil))
-				}
+				sel = ui.SelectBaseOpen(pending, open)
+				choice = sel.Trigger
+				choice.Value(selected.Get)
 				inputframe.BindTextLabel(choice, o.SelectLabel)
 				choice.FocusRing(false).DimDisabled(false).Style(
+					s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.SpaceBetween),
 					s.Width(s.Fill), s.MinWidth(chrome),
 					s.Height(inputframe.FieldEditorHeight(o.Input.Size, inputframe.Appearance(o.Input.Appearance))),
 					s.Padding(s.Pad(0, theme.SpaceInline, 0, pad).Logical()), s.Gap(theme.SpaceInline),
 					s.Background(s.Transparent),
 					s.Radius(0),
 					s.BorderWidth(s.Pad(0, theme.BorderWidthBase, 0, 0).Logical()),
-				)
+				).Children(func() {
+					ui.Text(selected).Style(s.SingleLine(true))
+					arrow := ui.Box().Style(
+						s.Width(arrowWidth), s.Height(arrowWidth),
+						s.NoShrink(true), s.AlignSelf(s.Center),
+					).AccessHidden(true)
+					arrow.Draw(func(p *ui.Painter, r ui.Rect) {
+						var tok *theme.Tokens
+						if slotCtx != nil {
+							tok = slotCtx.Tokens.Peek()
+						}
+						tok = paintutil.PaintTokens(tok, p.Theme())
+						ink := tok.Text.Muted
+						if p.Disabled() || (choiceDis != nil && choiceDis.Peek()) {
+							ink = tok.Disabled.Icon
+						}
+						var path ui.Path
+						path.MoveTo(r.X+r.W*0.1, r.Y+r.H*0.3).
+							LineTo(r.X+r.W*0.5, r.Y+r.H*0.7).
+							LineTo(r.X+r.W*0.9, r.Y+r.H*0.3)
+						p.StrokePath(&path, 1.5, paintutil.PainterColor(p, tok, ink))
+					})
+				})
 			})
 		},
 		onEditor: func(_ *ui.TextInputElement, ctx *inputSlotCtx) {
+			slotCtx = ctx
 			fontSize := func() float32 { return inputframe.FieldFontSize(ctx.Tokens.Get(), ctx.Size) }
 			// Reserve six em for the label regardless of the selected value.
 			slot.Style(s.MaxWidth(func() float32 { return chrome + 6*fontSize() }))
-			choiceDis := ui.NewMemo(func() bool {
+			choiceDis = ui.NewMemo(func() bool {
 				return nilSelected || ctx.Disabled.Get() || ctx.ReadOnly.Get()
 			})
 			choice.Disabled(choiceDis).Style(
@@ -470,6 +675,113 @@ func SelectInput(selected, value *ui.Signal[string], o SelectInputOptions) *ui.T
 					return tok.Border.Control
 				}),
 			)
+
+			// Keep trigger value in sync with host changes, and validate every
+			// user selection against the live enabled state and current choices.
+			readers.WatchString(selected.Get, func(v, _ string) {
+				pending.Set(v)
+			})
+			readers.WatchString(pending.Get, func(next, _ string) {
+				cur := selected.Peek()
+				if next == cur {
+					return
+				}
+				if nilSelected || ctx.disabledNow() || ctx.ReadOnly.Peek() || o.Choices == nil || !slices.Contains(ui.Untrack(o.Choices), next) {
+					pending.Set(cur)
+					return
+				}
+				selected.Set(next)
+			})
+
+			sel.Popup(func(panel ui.Element) {
+				if nilSelected || ctx.disabledNow() || ctx.ReadOnly.Peek() {
+					c.Post(sel.Close)
+					return
+				}
+				var curChoices []string
+				var hasChoices bool
+				choicesVer := readers.VersionMemo(func() bool {
+					if !open.Get() || o.Choices == nil {
+						if !hasChoices || len(curChoices) != 0 {
+							curChoices, hasChoices = nil, true
+							return true
+						}
+						return false
+					}
+					next := slices.Clone(o.Choices())
+					if !hasChoices || !slices.Equal(curChoices, next) {
+						curChoices, hasChoices = next, true
+						return true
+					}
+					return false
+				})
+				choicesVer.Peek()
+				items := curChoices
+				if len(items) == 0 {
+					c.Post(sel.Close)
+					return
+				}
+				readers.Watch(func() bool {
+					choicesVer.Get()
+					return slices.Equal(curChoices, items)
+				}, func() {
+					if !slices.Equal(curChoices, items) {
+						sel.Close()
+					}
+				})
+				readers.WatchBool(choiceDis.Get, func(dis, _ bool) {
+					if dis {
+						sel.Close()
+					}
+				})
+
+				panel.Style(
+					s.Padding(4),
+					s.MinWidth(160),
+					s.MaxHeight(280),
+					s.Overflow(s.Scroll),
+					s.Radius(func() float32 { return ctx.Tokens.Get().Radius.Panel }),
+					s.Background(func() s.Color { return ctx.Tokens.Get().Surface.OverlayOpaque }),
+					s.BorderWidth(theme.BorderWidthBase),
+					s.BorderColor(func() s.Color { return ctx.Tokens.Get().Border.Floating }),
+					s.Shadow(func() s.BoxShadow { return ctx.Tokens.Get().Shadow.Floating.BoxShadow() }),
+				)
+				for _, opt := range items {
+					opt := opt
+					var item ui.Element
+					item = sel.Item(opt).Label(opt)
+					item.Style(
+						s.Direction(s.Horizontal),
+						s.Align(s.Center),
+						s.Gap(8),
+						s.Padding(4, 8),
+						s.MinHeight(24),
+						s.Radius(func() float32 { return ctx.Tokens.Get().Radius.Small }),
+						s.Background(func() s.Color {
+							if item.Valid() && item.Focused() {
+								return ctx.Tokens.Get().Selection.Surface
+							}
+							return s.Transparent
+						}),
+						s.TextColor(func() s.Color {
+							tok := ctx.Tokens.Get()
+							if item.Valid() && item.Focused() {
+								return tok.Selection.Text
+							}
+							return tok.Text.Primary
+						}),
+					)
+					item.Children(func() {
+						ui.Text(func() string {
+							if selected.Get() == opt {
+								return "✓"
+							}
+							return ""
+						}).Style(s.Width(12), s.NoShrink(true))
+						ui.Text(opt)
+					})
+				}
+			})
 		},
 	})
 	return editor

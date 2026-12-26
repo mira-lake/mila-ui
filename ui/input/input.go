@@ -4,10 +4,12 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -54,6 +56,9 @@ type Options struct {
 	// Invalid state takes priority.
 	BorderColor func() s.Color
 	// ReadOnly prevents editing while allowing focus, selection, and copying.
+	// On composite controls (SearchInput, SelectInput, ActionInput), prefer
+	// Options.ReadOnly over chaining ReadOnly on the returned editor so the
+	// frame chrome and attached controls stay in sync.
 	ReadOnly prop.Bool
 	// Invalid marks the field as invalid for border, focus ring, and accessibility state.
 	Invalid prop.Bool
@@ -62,7 +67,9 @@ type Options struct {
 	// Reveal optionally enables an inline visibility button for a local password.
 	// It never reads a stored credential or changes the current text.
 	Reveal *ui.Signal[bool]
-	// MaxLength caps the number of editable runes when positive; nonpositive leaves length unbounded.
+	// MaxLength caps editable text length in UTF-16 code units (matching native
+	// TextInputElement.MaxLength: supplementary-plane characters count as 2, and
+	// host Signal.Set values are not truncated); nonpositive leaves length unbounded.
 	MaxLength int
 }
 
@@ -85,18 +92,57 @@ func PasswordInput(value *ui.Signal[string], o Options) *ui.TextInputElement {
 
 type inputSlotCtx struct {
 	inputframe.FieldState
-	rtl    ui.Reader[bool]
-	value  *ui.Signal[string]
-	editor *ui.TextInputElement
+	rtl        ui.Reader[bool]
+	value      *ui.Signal[string]
+	editor     *ui.TextInputElement
+	edDisProbe ui.Element
+}
+
+func (ctx *inputSlotCtx) disabledNow() bool {
+	if ctx == nil || ctx.editor == nil || !ctx.editor.Valid() {
+		return true
+	}
+	if ctx.Disabled != nil && ctx.Disabled.Peek() {
+		return true
+	}
+	return ctx.edDisProbe.Valid() && mount.DisabledSync(ctx.editor.Element, ctx.edDisProbe)
 }
 
 type inputControlCfg struct {
-	pill         bool
-	groupCorners func() (first, last, trail bool)
-	hub          *overlay.InputHub
-	before       func()
-	onEditor     func(ed *ui.TextInputElement, ctx *inputSlotCtx)
-	after        func(ctx *inputSlotCtx)
+	pill             bool
+	needRTL          bool
+	needDisabledSync bool
+	groupCorners     func() (first, last, trail bool)
+	hub              *overlay.InputHub
+	before           func()
+	onEditor         func(ed *ui.TextInputElement, ctx *inputSlotCtx)
+	after            func(ctx *inputSlotCtx)
+}
+
+func mountAffixRow(state inputframe.FieldState, leading bool, capPct float32, icon func() *ui.SVG, text prop.Text) {
+	outer, gap := inputframe.FieldPadding(state.Size, state.Appearance)
+	start, end := outer, gap
+	if !leading {
+		start, end = end, start
+	}
+	limit := s.NoShrink(true)
+	if text != nil {
+		limit = s.Of(s.MinWidth(0), s.Overflow(s.ClipX), s.MaxWidth(s.Percent(capPct)))
+	}
+	ui.Row().Style(
+		limit,
+		s.Align(s.Center),
+		s.Gap(gap),
+		s.Padding(s.Pad(0, end, 0, start).Logical()),
+	).Children(func() {
+		if leading {
+			state.AffixIcon(icon)
+			state.AffixText(text, s.MinWidth(0))
+		} else {
+			state.AffixText(text, s.MinWidth(0))
+			state.AffixIcon(icon)
+		}
+	})
 }
 
 func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.Element, *ui.TextInputElement) {
@@ -109,28 +155,52 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 	}
 	readOnly := inputframe.PropBoolReader(o.ReadOnly)
 	invalid := inputframe.PropBoolReader(o.Invalid)
+	var rowScope *fieldRowScope
+	if mergeFieldRowInvalid != nil {
+		invalid, rowScope = mergeFieldRowInvalid(c, invalid, o.Invalid != nil)
+	}
 	app := inputframe.Appearance(o.Appearance)
 
 	frame := inputframe.NewFieldFrame()
 	tokens := paintutil.ObserveTheme(frame)
 	var rtlReader ui.Reader[bool]
-	if cfg.groupCorners != nil || cfg.before != nil || cfg.after != nil {
+	if cfg.groupCorners != nil || cfg.needRTL {
 		rtlReader = mount.WatchRTL(c, frame)
 	}
 
-	needLeading := o.Icon != nil || o.Prefix != nil
+	var prefixFn, suffixFn prop.Text
+	if o.Prefix != nil {
+		prefixFn, _, _ = readers.InitialString("", o.Prefix)
+	}
+	if o.Suffix != nil {
+		suffixFn, _, _ = readers.InitialString("", o.Suffix)
+	}
+
+	needLeading := o.Icon != nil || prefixFn != nil
 	var hasLeading func() bool
 	if needLeading {
 		hasLeading = ui.NewMemo(func() bool {
-			return (o.Icon != nil && o.Icon() != nil) || prop.ReadText(o.Prefix) != ""
+			return (o.Icon != nil && o.Icon() != nil) || (prefixFn != nil && prefixFn() != "")
 		}).Get
 	}
-	needTrailing := o.Suffix != nil || o.EndIcon != nil
+	needTrailing := suffixFn != nil || o.EndIcon != nil
 	var hasTrailing func() bool
 	if needTrailing {
 		hasTrailing = ui.NewMemo(func() bool {
-			return prop.ReadText(o.Suffix) != "" || (o.EndIcon != nil && o.EndIcon() != nil)
+			return (suffixFn != nil && suffixFn() != "") || (o.EndIcon != nil && o.EndIcon() != nil)
 		}).Get
+	}
+
+	affixCapPct := float32(40)
+	bothAffixText := prefixFn != nil && suffixFn != nil
+	if cfg.before != nil {
+		if bothAffixText {
+			affixCapPct = 20
+		} else {
+			affixCapPct = 25
+		}
+	} else if bothAffixText {
+		affixCapPct = 30
 	}
 
 	var leadingDis *inputframe.DisabledRelay
@@ -140,6 +210,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 
 	var editor *ui.TextInputElement
 	var edDisabled ui.Reader[bool]
+	var edDisProbe ui.Element
 	var state inputframe.FieldState
 
 	frame.Children(func() {
@@ -153,10 +224,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 				ReadOnly: readOnly, Invalid: invalid,
 			}
 			ui.Show(hasLeading, func() {
-				leadState.AffixRow(true, func() {
-					leadState.AffixIcon(o.Icon)
-					leadState.AffixText(o.Prefix, s.Attr{})
-				})
+				mountAffixRow(leadState, true, affixCapPct, o.Icon, prefixFn)
 			})
 		}
 
@@ -170,8 +238,11 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			if o.ReadOnly != nil {
 				editor.ReadOnly(readOnly.Get)
 			}
-			if o.Invalid != nil {
+			if o.Invalid != nil || rowScope != nil {
 				editor.Element.Invalid(invalid.Get)
+			}
+			if rowScope != nil {
+				rowScope.editor = editor.Element
 			}
 			if o.Password {
 				if o.Reveal != nil {
@@ -185,6 +256,9 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			}
 
 			edDisabled = paintutil.EffectiveDisabled(editor.Element)
+			if cfg.needDisabledSync || (o.Password && o.Reveal != nil) {
+				edDisProbe = paintutil.DisabledProbe(editor.Element)
+			}
 			if leadingDis != nil {
 				leadingDis.Bind(edDisabled, &alive)
 			}
@@ -208,6 +282,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			rtl:        rtlReader,
 			value:      value,
 			editor:     editor,
+			edDisProbe: edDisProbe,
 		}
 		if cfg.onEditor != nil {
 			cfg.onEditor(editor, slotCtx)
@@ -215,24 +290,26 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 
 		if needTrailing {
 			ui.Show(hasTrailing, func() {
-				state.AffixRow(false, func() {
-					state.AffixText(o.Suffix, s.Attr{})
-					state.AffixIcon(o.EndIcon)
-				})
+				mountAffixRow(state, false, affixCapPct, o.EndIcon, suffixFn)
 			})
 		}
 		if o.Password && o.Reveal != nil {
 			side, margin := inputframe.FieldActionGeometry(o.Size)
-			inputframe.BindReveal(o.Reveal, edDisabled, func(label func() string, _ func() *ui.SVG) ui.Element {
-				return button.Button(label, button.Options{
-					Content: func() { revealGlyph(o.Size.IconSize(), o.Reveal, edDisabled, tokens) },
-					Style: button.Style{
-						Variant:  button.Quiet,
-						Size:     o.Size,
-						IconOnly: true,
-					},
-				})
-			}).Style(
+			labelFn := func() string {
+				key := "passwordShow"
+				if o.Reveal.Get() {
+					key = "passwordHide"
+				}
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
+			}
+			revealBtn := button.Button(labelFn, button.Options{
+				Content: func() { revealGlyph(o.Size.IconSize(), o.Reveal, edDisabled, tokens) },
+				Style: button.Style{
+					Variant:  button.Quiet,
+					Size:     o.Size,
+					IconOnly: true,
+				},
+			}).Disabled(edDisabled.Get).DimDisabled(false).Style(
 				s.Size(side),
 				s.Margin(margin),
 				s.BorderWidth(0),
@@ -241,6 +318,11 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 					return theme.NestedRadius(inputframe.EffectiveControlRadius(tokens.Get(), o.Size, app, cfg.pill), 2)
 				}),
 			)
+			mount.BindGuardedClick(revealBtn, nil, func() {
+				if !slotCtx.disabledNow() {
+					o.Reveal.Set(!o.Reveal.Peek())
+				}
+			})
 		}
 		if cfg.after != nil {
 			cfg.after(slotCtx)

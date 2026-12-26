@@ -1,6 +1,8 @@
 package input
 
 import (
+	"sync"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
@@ -10,6 +12,64 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type fieldRowScope struct {
+	c          *ui.Context
+	errInvalid ui.Reader[bool]
+	editor     ui.Element
+	prev       *fieldRowScope
+}
+
+var (
+	mergeFieldRowInvalid func(*ui.Context, ui.Reader[bool], bool) (ui.Reader[bool], *fieldRowScope)
+	fieldRowMu           sync.Mutex
+	fieldRowHead         *fieldRowScope
+)
+
+func pushFieldRowScope(sc *fieldRowScope) func() {
+	if sc == nil || sc.c == nil {
+		return func() {}
+	}
+	fieldRowMu.Lock()
+	mergeFieldRowInvalid = resolveFieldRowInvalid
+	sc.prev = fieldRowHead
+	fieldRowHead = sc
+	fieldRowMu.Unlock()
+	return func() {
+		fieldRowMu.Lock()
+		for cur := &fieldRowHead; *cur != nil; cur = &(*cur).prev {
+			if *cur == sc {
+				*cur = sc.prev
+				sc.prev = nil
+				break
+			}
+		}
+		fieldRowMu.Unlock()
+	}
+}
+
+func resolveFieldRowInvalid(c *ui.Context, own ui.Reader[bool], hasOwn bool) (ui.Reader[bool], *fieldRowScope) {
+	if c == nil {
+		return own, nil
+	}
+	fieldRowMu.Lock()
+	var sc *fieldRowScope
+	for cur := fieldRowHead; cur != nil; cur = cur.prev {
+		if cur.c == c {
+			sc = cur
+			break
+		}
+	}
+	fieldRowMu.Unlock()
+	if sc == nil || sc.errInvalid == nil {
+		return own, nil
+	}
+	if !hasOwn {
+		return sc.errInvalid, sc
+	}
+	rowInv := sc.errInvalid
+	return ui.NewMemo(func() bool { return own.Get() || rowInv.Get() }), sc
+}
 
 // FieldOptions describes one labelled control. Stacked and FullWidth always
 // place the label above the control. Otherwise the label and control share a
@@ -62,42 +122,58 @@ func SettingRow(o FieldOptions, build func() ui.Element) ui.Element {
 			pick(s.Attr{}, s.Of(s.Basis(controlBasis), s.MaxWidth(s.Percent(100)))))
 
 		field.Children(func() {
+			var (
+				errFn    func() string
+				hasErr   *ui.Memo[bool]
+				rowScope *fieldRowScope
+			)
+			if o.Error != nil {
+				errFn, _, _ = readers.InitialString("", o.Error)
+				hasErr = ui.NewMemo(func() bool { return errFn() != "" })
+				rowScope = &fieldRowScope{c: ui.Current(), errInvalid: hasErr}
+			}
 			var control ui.Element
 			if build != nil {
-				control = build()
+				func() {
+					pop := pushFieldRowScope(rowScope)
+					defer pop()
+					control = build()
+				}()
 			}
 			if control.Valid() {
 				control.LabelledBy(caption)
 			}
 
 			if o.Error != nil {
-				hasErr := func() bool { return o.Error() != "" }
-				errText := ui.Text(o.Error).Hidden(func() bool { return o.Error() == "" }).
+				errText := ui.Text(errFn).Hidden(func() bool { return !hasErr.Get() }).
 					Style(paintutil.DangerCaption(tokens), s.LineHeight(1.55))
 				if control.Valid() {
 					control.ErrorMessage(errText)
-					control.Invalid(hasErr)
-					control.Style(s.Dynamic(func() s.Attr {
-						if o.Error() == "" {
-							return s.Attr{}
-						}
-						return s.BorderColor(tokens.Get().Status.Danger.Mark)
-					}))
-					readers.WatchAny(func() any {
-						tok := tokens.Get()
-						if o.Error() != "" {
-							return tok.Focus.InvalidRing
-						}
-						return tok.Focus.Ring
-					}, func(next, _ any) {
-						if control.Valid() {
-							control.FocusRingColor(next.(s.Color))
-						}
-					})
+					if rowScope == nil || rowScope.editor != control {
+						control.Invalid(hasErr.Get)
+						control.Style(s.Dynamic(func() s.Attr {
+							if !hasErr.Get() {
+								return s.Attr{}
+							}
+							return s.BorderColor(tokens.Get().Status.Danger.Mark)
+						}))
+						readers.WatchAny(func() any {
+							tok := tokens.Get()
+							if hasErr.Get() {
+								return tok.Focus.InvalidRing
+							}
+							return tok.Focus.Ring
+						}, func(next, _ any) {
+							if control.Valid() {
+								control.FocusRingColor(next.(s.Color))
+							}
+						})
+					}
 				}
 			}
 			if o.Help != nil {
-				text := ui.Text(o.Help).Hidden(func() bool { return o.Help() == "" }).
+				helpFn, _, _ := readers.InitialString("", o.Help)
+				text := ui.Text(helpFn).Hidden(func() bool { return helpFn() == "" }).
 					Style(paintutil.CaptionSize(tokens), s.LineHeight(1.55), paintutil.MutedText(tokens))
 				if control.Valid() {
 					control.DescribedBy(text)
@@ -216,8 +292,8 @@ func mountStyleFace(raw ui.Element, standardHeight bool) {
 		paintutil.BodySize(tokens),
 		paintutil.EditorInk(tokens),
 	)
-	ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
-		if raw.Valid() && tok != nil {
+	readers.WatchAny(func() any { return tokens.Get() }, func(next, _ any) {
+		if tok, _ := next.(*theme.Tokens); raw.Valid() && tok != nil {
 			raw.FocusRingColor(tok.Focus.Ring).FocusRingOffset(tok.Focus.Offset)
 		}
 	})
