@@ -4,7 +4,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -61,31 +60,11 @@ func renderViewportLayer(
 	body func(),
 ) {
 	box := ui.Box().Key(key).Style(viewportLayerStyle)
-	// InView observes poses and ancestor overflow, but not ClipInset.
-	// Shift a passive sibling so its intersection with the root matches
-	// this pane. It stays measurable when the pane is invisible.
-	probe := ui.Box().IgnoreInput(true).AccessHidden(true).Style(viewportLayerStyle, ui.LivePose(func() s.Transform {
-		in := readLayer().Insets
-		return s.Transform{XPercent: in.Left - in.Right}
-	}))
-	visible := probe.InView(ui.InViewOptions{})
-	size := probe.Size()
-	hidden := ui.NewMemo(func() bool {
-		// Both observations start at zero until the first layout.
-		return readLayer().Invisible || !visible.Get() && size.Get().Width > 0
-	})
+	// Only the split can hide a pane. Leave offscreen content available
+	// for focus traversal to scroll into view.
+	hidden := ui.NewMemo(func() bool { return readLayer().Invisible })
 	if cfg.staticIgnore {
 		box.IgnoreInput(true)
-		// Clear programmatic focus if a caller manually focuses inside a SurfaceDrag layer.
-		readers.WatchBool(box.FocusWithin, func(focused, _ bool) {
-			if focused && box.Valid() {
-				mount.Blur(box)
-				box.IgnoreInput(true)
-				if cfg.onFocusTransfer != nil {
-					cfg.onFocusTransfer()
-				}
-			}
-		})
 	} else {
 		// Watch before binding s.Invisible so FocusWithin is sampled before
 		// MyGo drops focus on the invisible transition.

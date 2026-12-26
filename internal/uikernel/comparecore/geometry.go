@@ -212,10 +212,14 @@ func ComputeDividerLayout(in DividerLayoutInput) DividerLayout {
 
 	var out DividerLayout
 	if in.Edge == EdgeHide {
-		if in.HandleOnly && in.RailHidden {
-			return out
+		vis := 1 - edgeT
+		if in.HandleOnly {
+			if in.RailHidden {
+				return out
+			}
+			// Keep the handle visible while its rail still takes input.
+			vis = max(vis, edgeHideMinVisibleAlpha)
 		}
-		vis := edgeHideVisibility(shown, !in.HandleOnly && ExactEdge(float64(shown)))
 		if vis <= 0 {
 			if in.Focused {
 				out.FrameFocus = computeFrameFocusRing(r, radius, focusWidth, in.HighContrast && in.FocusHasHalo)
@@ -269,20 +273,6 @@ func computeDividerLine(r Rect, divX, caseW, coreW, vis float32) DividerLineLayo
 		CoreRect: coreRect,
 		Alpha:    clamp01(vis),
 	}
-}
-
-func edgeHideVisibility(shown float32, logicalEdge bool) float32 {
-	vis := 1 - edgeProximity(shown)
-	if logicalEdge {
-		if vis <= 0.001 {
-			return 0
-		}
-		return vis
-	}
-	if vis < edgeHideMinVisibleAlpha {
-		return edgeHideMinVisibleAlpha
-	}
-	return vis
 }
 
 func centerHandleBox(r Rect, divX, hover, press float32) Rect {

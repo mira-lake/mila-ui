@@ -1,9 +1,6 @@
 package designcore
 
-import (
-	"math"
-	"sort"
-)
+import "math"
 
 // Backdrop holds a painted surface and its precomputed relative luminance.
 type Backdrop struct {
@@ -148,48 +145,32 @@ func bestGrayInk(ink RGBA, backdrops []Backdrop, floor float64) RGBA {
 	return best
 }
 
-// A feasible band between two backdrops starts just above a darker
-// backdrop's contrast threshold. Try RGB values nearest neutral first.
+// nearGrayInk searches a small cube around the best gray, preferring
+// the least channel spread. Test contrast directly: inverting its ratio
+// can round a passing boundary color out of a narrow luminance band.
 func nearGrayInk(center int, bases []Backdrop, floor float64) (RGBA, bool) {
-	for _, base := range bases {
-		lo := (base.luminance+.05)*floor - .05
-		hi := 1.0
-		for _, other := range bases {
-			if other.luminance > base.luminance {
-				hi = min(hi, (other.luminance+.05)/floor-.05)
-			}
-		}
-		if lo > hi {
-			continue
-		}
-		// Visit expanding square perimeters in red and green, solving for
-		// the smallest blue channel that reaches the lower bound.
-		for radius := 0; radius <= max(center, 255-center); radius++ {
-			for r := max(0, center-radius); r <= min(255, center+radius); r++ {
-				step := 1
-				if r > center-radius && r < center+radius {
-					step = 2 * radius
+	const radius, maxSpread = 5, 8
+	lo, hi := max(0, center-radius), min(255, center+radius)
+	var best RGBA
+	bestSpread := maxSpread + 1
+	for r := lo; r <= hi; r++ {
+		for g := lo; g <= hi; g++ {
+			for b := lo; b <= hi; b++ {
+				spread := max(r, g, b) - min(r, g, b)
+				if spread == 0 || spread >= bestSpread {
+					continue
 				}
-				for g := center - radius; g <= center+radius; g += step {
-					if g < 0 || g > 255 {
-						continue
-					}
-					rg := .2126*srgbLuminance[r] + .7152*srgbLuminance[g]
-					if rg > hi || rg+.0722 < lo {
-						continue
-					}
-					b := sort.Search(256, func(i int) bool { return rg+.0722*srgbLuminance[i] >= lo })
-					if b < 256 {
-						cand := RGBA{uint8(r), uint8(g), uint8(b), 255}
-						if MeetsContrast(cand, bases, floor) {
-							return cand, true
-						}
+				candidate := RGBA{uint8(r), uint8(g), uint8(b), 255}
+				if MeetsContrast(candidate, bases, floor) {
+					best, bestSpread = candidate, spread
+					if spread == 1 {
+						return best, true
 					}
 				}
 			}
 		}
 	}
-	return RGBA{}, false
+	return best, bestSpread <= maxSpread
 }
 
 // WashOpacity returns the greatest opacity multiplier that keeps ink legible

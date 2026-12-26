@@ -70,6 +70,10 @@ func TestCompareHandleOnlyHiddenPaneExitFocusAndTransfer(t *testing.T) {
 	if !h.Focused("Split") {
 		t.Fatal("focus did not transfer to divider rail when Before layer became invisible")
 	}
+	// The rail is private, so check what FocusVisible paints on the edge tab.
+	if h.CountColorIn(ui.Rect{W: 24, Y: 60, H: 80}, h.Tokens().Peek().Focus.Ring, 8) == 0 {
+		t.Fatal("focus transfer did not paint the keyboard focus ring")
+	}
 	h.Key(0, ui.KeyEnter)
 	h.Key(0, ui.KeySpace)
 	for _, mods := range []ui.Modifiers{0, ui.Shift} {
@@ -811,35 +815,60 @@ func TestCompareReleaseAfterLayoutChange(t *testing.T) {
 	}
 }
 
-func TestComparePaneOutsideAncestorClip(t *testing.T) {
-	left := ui.NewSignal(float32(0))
-	var first, second ui.Element
-	h := testkit.New(t, func() {
-		ui.Box().Style(s.Size(180, 160), s.Overflow(s.Clip)).Children(func() {
-			compare.Compare(ui.NewSignal(.5), compare.Options{Interaction: compare.HandleOnly}, func() {
-				first = ui.Button("First").Style(s.Position(s.Absolute), s.Left(20), s.Size(100, 40))
-			}, func() {
-				second = ui.Button("Second").Style(s.Position(s.Absolute), s.Left(240), s.Size(100, 40))
-			}).Style(s.Position(s.Absolute), s.Left(left), s.Size(400, 160))
-		})
-	}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
-	for _, x := range []float32{0, -220, 0} {
-		left.Set(x)
-		h.SettleFrames(2)
-		shown, hidden := first, second
-		if x != 0 {
-			shown, hidden = second, first
-		}
-		seen := false
-		for range 5 {
-			h.Key(0, ui.KeyTab)
-			if hidden.Focused() {
-				t.Fatalf("offscreen pane took focus at x=%v", x)
+func TestViewportReentryFirstFrame(t *testing.T) {
+	for _, component := range []string{"compare", "wipe"} {
+		t.Run(component, func(t *testing.T) {
+			scroll := ui.NewScrollState()
+			hidden := ui.NewSignal(false)
+			var action ui.Element
+			h := testkit.New(t, func() {
+				ui.ScrollView().Style(s.Size(400, 160)).TrackScroll(scroll).Scrollbars(false).Children(func() {
+					ui.Box().Style(s.Height(320), s.NoShrink(true))
+					ui.Box().Style(s.Size(400, 160), s.NoShrink(true)).Hidden(hidden).Children(func() {
+						pane := func() {
+							ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 100, 200))).Children(func() {
+								action = ui.Button("Action").Style(s.Size(100, 40))
+							})
+						}
+						if component == "compare" {
+							compare.Compare(ui.NewSignal(1.0), compare.Options{Interaction: compare.HandleOnly, Edge: compare.EdgeHide}, pane, nil).Style(s.Size(400, 160))
+						} else {
+							compare.Wipe(compare.Before, compare.WipeOptions{}, pane, nil).Style(s.Size(400, 160))
+						}
+					})
+				})
+			}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
+			h.Frame()
+			if _, ok := h.AccessByRole(ui.RoleButton, "Action"); !ok {
+				t.Error("offscreen action missing from accessibility tree")
 			}
-			seen = seen || shown.Focused()
-		}
-		if !seen {
-			t.Fatalf("visible pane unreachable at x=%v", x)
-		}
+			h.Key(0, ui.KeyTab)
+			if !action.Focused() || scroll.Y() == 0 {
+				t.Errorf("Tab failed to reveal action: focused=%v scroll=%v", action.Focused(), scroll.Y())
+			}
+			scroll.ScrollTo(0, 0)
+			h.SettleFrames(2)
+			if !action.Focused() {
+				t.Error("scrolling out took focus from action")
+			}
+			if _, ok := h.AccessByRole(ui.RoleButton, "Action"); !ok {
+				t.Error("scrolling out removed action from accessibility tree")
+			}
+			checkPaint := func(stage string) {
+				t.Helper()
+				h.Frame()
+				if got := h.Image().RGBAAt(200, 80); !colorNear(got, color.RGBA{20, 100, 200, 255}, 4) {
+					t.Errorf("%s first frame pixel %v, want blue", stage, got)
+				}
+			}
+			scroll.ScrollTo(0, scroll.MaxY())
+			checkPaint("scroll in")
+			h.Frame()
+			hidden.Set(true)
+			h.SettleFrames(2)
+			hidden.Set(false)
+			scroll.ScrollTo(0, 320)
+			checkPaint("unhide")
+		})
 	}
 }

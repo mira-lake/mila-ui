@@ -635,6 +635,7 @@ func TestEdgeHideVisualAndHitConsistency(t *testing.T) {
 			})
 			lay := comparecore.ComputeDividerLayout(comparecore.DividerLayoutInput{
 				Bounds: r, Shown: vis.Shown, RTL: rtl, Edge: comparecore.EdgeHide,
+				HandleOnly: true, RailHidden: vis.RailHidden,
 			})
 			if !vis.RailHidden || st.HitTest(5, 50, r) || st.HitTest(395, 50, r) {
 				t.Fatalf("rtl=%v edgePos=%v expected RailHidden and pass-through, vis=%+v", rtl, edgePos, vis)
@@ -655,6 +656,7 @@ func TestEdgeHideVisualAndHitConsistency(t *testing.T) {
 			})
 			lay := comparecore.ComputeDividerLayout(comparecore.DividerLayoutInput{
 				Bounds: r, Shown: vis.Shown, RTL: rtl, Edge: comparecore.EdgeHide,
+				HandleOnly: true, RailHidden: vis.RailHidden,
 			})
 			visuallyHidden := !lay.Line.Visible && !lay.Handle.Visible
 			hit := st.HitTest(5, 50, r) || st.HitTest(395, 50, r)
@@ -694,6 +696,15 @@ func TestReleaseDiscardsVelocityFromOldCoordinates(t *testing.T) {
 		release := st.ResolvePointer(comparecore.PointerStepInput{RawPos: drag.NextPos, Current: drag.NextPos, Width: width, RTL: rtl, DragVX: 1800, DragEnded: true, Interaction: comparecore.HandleOnly})
 		if release.WriteValue || !release.FireCommit || release.NextPos != .7 {
 			t.Errorf("width=%v RTL=%v release=%+v", width, rtl, release)
+		}
+	}
+}
+
+func TestSurfaceDragEdgeHideFades(t *testing.T) {
+	for _, shown := range []float32{.005, .995} {
+		lay := comparecore.ComputeDividerLayout(comparecore.DividerLayoutInput{Bounds: comparecore.Rect{W: 400, H: 160}, Shown: shown, Edge: comparecore.EdgeHide})
+		if alpha := lay.Line.Alpha; alpha <= 0 || alpha >= .25 || alpha != lay.Handle.Alpha {
+			t.Errorf("shown %v: line alpha %v, handle alpha %v", shown, alpha, lay.Handle.Alpha)
 		}
 	}
 }

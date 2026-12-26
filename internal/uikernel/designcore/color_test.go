@@ -223,3 +223,39 @@ func TestNarrowInkBand(t *testing.T) {
 		t.Errorf("ink %v misses reachable contrast", got)
 	}
 }
+
+func TestNearGrayInkChroma(t *testing.T) {
+	bases := AppendBackdrop(AppendBackdrop(nil, RGBA{}, gray(0)), RGBA{}, RGBA{251, 251, 248, 255})
+	got := srgb.FitInk(gray(255), bases, true, 4.5)
+	if !MeetsContrast(got, bases, 4.5) || max(got.R, got.G, got.B)-min(got.R, got.G, got.B) > 8 {
+		t.Errorf("want passing neutral ink, got %v", got)
+	}
+}
+
+func BenchmarkNearGrayUnreachable(b *testing.B) {
+	bases := []Backdrop{{luminance: 0}, {luminance: .962500000000001}}
+	for b.Loop() {
+		bestGrayInk(gray(255), bases, 4.5)
+	}
+}
+
+func TestNearGrayContrastBoundary(t *testing.T) {
+	// Construct a narrow band whose lower boundary is exactly a
+	// representable color. Inverting the ratio can move it by one ULP.
+	for v := uint8(93); v <= 115; v++ {
+		candidate := RGBA{v, v, v + 1, 255}
+		l := Luminance(candidate)
+		floor := luminanceContrast(l, 0)
+		bases := []Backdrop{{luminance: 0}, {luminance: (l+.05)*floor - .05 + 1e-12}}
+		if got := bestGrayInk(gray(255), bases, floor); got != candidate {
+			t.Errorf("got %v, want boundary color %v", got, candidate)
+		}
+	}
+}
+
+func TestUnreachableNearGrayKeepsBestGray(t *testing.T) {
+	bases := []Backdrop{{luminance: 0}, {luminance: .962500000000001}}
+	if got := bestGrayInk(gray(255), bases, 4.5); got != gray(116) {
+		t.Errorf("got %v, want gray 116", got)
+	}
+}
