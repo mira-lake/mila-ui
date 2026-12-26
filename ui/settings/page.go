@@ -104,7 +104,7 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 	}
 
 	var dirReader ui.Reader[ui.Direction]
-	if o.BackLabel != nil || o.OnBack != nil {
+	if o.OnBack != nil {
 		dirReader = mount.WatchDirection(c, root)
 	}
 
@@ -133,15 +133,12 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 				Size:    button.Small,
 			},
 		})
-		if o.OnBack != nil {
-			blocked := mount.GuardSelfRelease(backBtn)
-			backBtn.OnClick(func() {
-				if blocked() {
-					return
-				}
+		blocked := mount.GuardSelfRelease(backBtn)
+		backBtn.OnClick(func() {
+			if !blocked() {
 				o.OnBack()
-			})
-		}
+			}
+		})
 		if hasTitle != nil {
 			ui.Show(hasTitle, func() {
 				ui.Text("/").AccessHidden(true).Style(
@@ -174,11 +171,7 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 			).Children(func() {
 				if o.OnBack != nil {
 					mountBack()
-				} else if o.BackLabel != nil {
-					hasBack := ui.NewMemo(func() bool { return o.BackLabel() != "" })
-					ui.Show(hasBack, mountBack)
 				}
-
 				if hasTitle != nil {
 					ui.Show(hasTitle, func() {
 						ui.Text(o.Title).Style(
@@ -273,11 +266,6 @@ type PinnedStageOptions struct {
 	OnPinChange func(pinned bool)
 }
 
-const (
-	stagePinned = 1
-	stageFlow   = 2
-)
-
 // PinnedStage pairs a compact live preview with a settings body and a built-in
 // pin/unpin toggle. Pass a caller-owned pinned *ui.Signal[bool] (defaulting to
 // true keeps the preview fixed at the top until the user clicks to release it).
@@ -288,9 +276,6 @@ const (
 func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body func()) ui.Element {
 	c := ui.Current()
 	cWeak := weak.Make(c)
-
-	cardHost, hasCardHost := activeCardPanelHost(c)
-	inBoundedCard := hasCardHost && cardHost.bounded
 
 	bounded := preview != nil && (o.ViewportHeight > 0 || o.FillHeight)
 	canToggle := bounded && pinned != nil
@@ -306,13 +291,15 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 	if !bounded {
 		root.Style(s.Gap(gap), s.Height(s.Auto), s.MaxHeight(s.Auto), s.Shrink(0), s.MinHeight(s.Auto))
 		return root.Children(func() {
-			renderStageCard(stageCardConfig{
-				cWeak:        cWeak,
-				tokens:       tokens,
-				hostDisabled: hostDisabled,
-				o:            o,
-				preview:      preview,
-			})
+			if preview != nil || o.HeaderExtra != nil || o.Title != nil || o.Status != nil {
+				renderStageCard(stageCardConfig{
+					cWeak:        cWeak,
+					tokens:       tokens,
+					hostDisabled: hostDisabled,
+					o:            o,
+					preview:      preview,
+				})
+			}
 			if body != nil {
 				body()
 			}
@@ -324,7 +311,12 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 		scrollState = ui.NewScrollState()
 	}
 
-	root.Style(s.Gap(0), stageRootBoundStyle(o, inBoundedCard, cardHost))
+	panel := stagePanel(cWeak, root)
+	inBoundedCard := func() bool {
+		host := panel()
+		return host != nil && host.maxPanelH != nil
+	}
+	root.Style(s.Gap(0), stageRootBoundStyle(o, panel))
 
 	rootSize := root.Size()
 	cardHeightSig := ui.NewSignal[float32](0).OwnedWrite()
@@ -351,17 +343,10 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 		// fit-height card, only evaluate this fallback when the panel actually
 		// overflows (scrollState.MaxY() > 0.5) so short unclamped content never feeds
 		// its own branch height back into the pin threshold.
-		if (!inBoundedCard || scrollState.MaxY() > 0.5) && availH > 0 && cardH > 0 && (availH-cardH-14 < 180 || cardH > availH*0.58) {
+		if (!inBoundedCard() || scrollState.MaxY() > 0.5) && availH > 0 && cardH > 0 && (availH-cardH-14 < 180 || cardH > availH*0.58) {
 			return false
 		}
 		return true
-	})
-
-	modeMemo := ui.NewMemo(func() int {
-		if effectivePinnedMemo.Get() {
-			return stagePinned
-		}
-		return stageFlow
 	})
 
 	elevatedMemo := ui.NewMemo(func() bool {
@@ -377,23 +362,17 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 	})
 
 	// Preserve keyboard focus across automatic pinned <-> flow resize transitions.
-	prevMode := modeMemo.Peek()
-	readers.WatchInt(modeMemo.Get, func(next, _ int) {
-		if next != prevMode {
-			if curPinBtn.Valid() && ui.Untrack(curPinBtn.Focused) {
-				refocusPin = true
-			}
-			prevMode = next
+	ui.Watch(effectivePinnedMemo.Get, func(next, prev bool) {
+		if next != prev {
+			refocusPin = curPinBtn.Valid() && ui.Untrack(curPinBtn.Focused)
 		}
 	})
 
-	insetH, bottomPad := float32(2), float32(16)
-	if inBoundedCard {
-		insetH, bottomPad = cardHost.insetH, cardHost.insetH
-	}
-	scrollFlex := s.Of(s.Grow(1), s.Shrink(1))
-	if inBoundedCard && o.FillHeight {
-		scrollFlex = s.Of(s.Grow(0), s.Shrink(1))
+	insetH := func() float32 {
+		if inBoundedCard() {
+			return cardSubNavInsetH
+		}
+		return 2
 	}
 
 	mountCard := func(allowElevated bool) {
@@ -414,7 +393,6 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 					return
 				}
 				next := !pinned.Peek()
-				refocusPin = true
 				if !next {
 					scrollState.ScrollTo(0, 0)
 				}
@@ -442,123 +420,112 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 	}
 
 	return root.Children(func() {
-		mount.KeyedInt(modeMemo.Get, func(mode int) {
-			if mode == stagePinned {
-				ui.Column().Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.NoShrink(true),
-					s.ZIndex(1),
-					s.Padding(0, insetH, 8, insetH),
-				).Children(func() {
-					mountCard(true)
-				})
-
-				bodyScroll := ui.ScrollView().
-					TrackScroll(scrollState).
-					Style(
-						s.Width(s.Fill),
-						s.MinWidth(0),
-						s.MinHeight(0),
-						scrollFlex,
-					)
-				ui.Watch(elevatedMemo.Get, func(_, _ bool) {
-					if bodyScroll.Valid() {
-						bodyScroll.Repaint()
+		ui.Show(effectivePinnedMemo, func() {
+			ui.Column().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.NoShrink(true),
+				s.ZIndex(1),
+				s.PaddingX(insetH), s.PaddingBottom(8),
+			).Children(func() {
+				mountCard(true)
+			})
+		})
+		// Keep the scroll host and body mounted when only the preview changes parent.
+		bodyScroll := ui.ScrollView().
+			TrackScroll(scrollState).
+			Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.MinHeight(0),
+				s.Shrink(1),
+				s.Grow(func() float32 {
+					if o.FillHeight && inBoundedCard() {
+						return 0
 					}
-				})
-				ui.OnCleanup(func() {
-					bodyScroll = ui.Element{}
-				})
-				bodyScroll.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-					if r.W <= 0 || r.H <= 0 || !elevatedMemo.Peek() {
-						return
-					}
-					fadeH := min(float32(22), r.H*0.28)
-					if fadeH <= 0 {
-						return
-					}
-					var fadeBg s.Color
-					if hasCardHost && cardHost.sheetBg != nil {
-						fadeBg = paintutil.Color(pt.Theme(), cardHost.sheetBg.Peek())
-					} else {
-						fadeBg = paintutil.Color(pt.Theme(), paintutil.PainterTokens(pt.Theme(), tokens.Peek()).Surface.Canvas)
-					}
-					pt.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}, ui.LinearGradient{
-						From:  fadeBg,
-						To:    paintutil.TransparentOf(fadeBg),
-						Angle: 180,
-						Start: 0.22,
-					}, 0)
-				})
-				bodyScroll.Children(func() {
-					ui.Column().Style(
-						s.Width(s.Fill),
-						s.MinWidth(0),
-						s.Gap(gap),
-						s.Padding(8, insetH, bottomPad, insetH),
-					).Children(func() {
-						if body != nil {
-							body()
-						}
-					})
-				})
+					return 1
+				}),
+			)
+		ui.Watch(elevatedMemo.Get, func(_, _ bool) {
+			if bodyScroll.Valid() {
+				bodyScroll.Repaint()
+			}
+		})
+		ui.OnCleanup(func() {
+			bodyScroll = ui.Element{}
+		})
+		bodyScroll.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			if r.W <= 0 || r.H <= 0 || !elevatedMemo.Peek() {
 				return
 			}
-
-			flowTopPad := float32(2)
-			if inBoundedCard && o.FillHeight {
-				// Ensure flow overhead (flowTopPad + gap) is never smaller than pinned
-				// overhead (8 + 8 = 16) so an overflowing pinned stage cannot become
-				// non-overflowing in flow mode and oscillate back.
-				flowTopPad = max(flowTopPad, 16-gap)
+			fadeH := min(float32(22), r.H*0.28)
+			if fadeH <= 0 {
+				return
 			}
-			ui.ScrollView().
-				TrackScroll(scrollState).
-				Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.MinHeight(0),
-					scrollFlex,
-				).Children(func() {
-				ui.Column().Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.Gap(gap),
-					s.Padding(flowTopPad, insetH, bottomPad, insetH),
-				).Children(func() {
-					mountCard(false)
-					if body != nil {
-						body()
+			var fadeBg s.Color
+			if cardHost := panel(); cardHost != nil && cardHost.sheetBg != nil {
+				fadeBg = paintutil.Color(pt.Theme(), cardHost.sheetBg.Peek())
+			} else {
+				fadeBg = paintutil.Color(pt.Theme(), paintutil.PainterTokens(pt.Theme(), tokens.Peek()).Surface.Canvas)
+			}
+			pt.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}, ui.LinearGradient{
+				From:  fadeBg,
+				To:    paintutil.TransparentOf(fadeBg),
+				Angle: 180,
+				Start: 0.22,
+			}, 0)
+		})
+		bodyScroll.Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(gap), s.PaddingX(insetH),
+				s.PaddingBottom(func() float32 {
+					if inBoundedCard() {
+						return cardSubNavInsetH
 					}
-				})
+					return 16
+				}),
+				s.PaddingTop(func() float32 {
+					if effectivePinnedMemo.Get() {
+						return 8
+					}
+					// Switching to flow must not eliminate overflow and re-enable pinning.
+					if inBoundedCard() {
+						return max(2, 16-gap)
+					}
+					return 2
+				})).Children(func() {
+				ui.Show(func() bool { return !effectivePinnedMemo.Get() }, func() { mountCard(false) })
+				if body != nil {
+					body()
+				}
 			})
 		})
 	})
 }
 
-func stageRootBoundStyle(o PinnedStageOptions, inBoundedCard bool, cardHost cardPanelHost) s.Attr {
-	if o.FillHeight {
-		if inBoundedCard {
-			// Inside a bounded SubNavStyleCard, fit content tightly up to the card's
-			// remaining height instead of stretching short panels to the floor.
-			return s.Of(
-				s.Height(s.Auto),
-				s.Shrink(1),
-				s.MinHeight(0),
-				s.MaxHeight(func() s.Length {
-					if cardHost.maxPanelH != nil {
-						if h := cardHost.maxPanelH.Get(); h > 0 {
-							return s.Px(max(0, h-14))
-						}
-					}
-					return s.Percent(100)
-				}),
-			)
-		}
-		return s.Of(s.Height(s.Fill), s.MinHeight(0), s.MaxHeight(s.Auto), s.Shrink(1))
+func stageRootBoundStyle(o PinnedStageOptions, panel func() *cardPanelHost) s.Attr {
+	if !o.FillHeight {
+		return s.Of(s.Height(o.ViewportHeight), s.MinHeight(0), s.MaxHeight(s.Auto), s.Shrink(0))
 	}
-	return s.Of(s.Height(o.ViewportHeight), s.MinHeight(0), s.MaxHeight(s.Auto), s.Shrink(0))
+	// Fit short content to a bounded card and clamp it to the space below
+	// the panel's top padding. Standalone stages fill their parent.
+	return s.Of(s.MinHeight(0), s.Shrink(1),
+		s.Height(func() s.Length {
+			if host := panel(); host != nil && host.maxPanelH != nil {
+				return s.Auto
+			}
+			return s.Fill
+		}),
+		s.MaxHeight(func() s.Length {
+			host := panel()
+			if host == nil || host.maxPanelH == nil {
+				return s.Auto
+			}
+			if h := host.maxPanelH.Get(); h > 0 {
+				return s.Px(max(0, h-14))
+			}
+			return s.Percent(100)
+		}),
+	)
 }
 
 type stageCardConfig struct {

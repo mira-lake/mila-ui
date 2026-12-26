@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -35,37 +36,90 @@ const (
 )
 
 type cardPanelHost struct {
-	active    bool
-	bounded   bool
 	maxPanelH ui.Reader[float32]
-	insetH    float32
 	sheetBg   ui.Reader[s.Color]
+}
+
+// A panel's builder and its paint traversal both nest within one window.
+// The latter also reaches descendants mounted later by a caller's ui.Show.
+type cardPanelScope struct {
+	panels             int
+	building, painting *cardPanelHost
 }
 
 var (
 	cardHostMu sync.Mutex
-	cardHosts  = map[*ui.Context]cardPanelHost{}
+	cardHosts  = map[weak.Pointer[ui.Context]]*cardPanelScope{}
 )
 
-// Panel content is built synchronously. Save the enclosing panel on the
-// caller's stack so nested builders restore it even when content panics.
-func swapCardPanelHost(c *ui.Context, next cardPanelHost) cardPanelHost {
+func mountCardPanelContent(c weak.Pointer[ui.Context], col ui.Element, host *cardPanelHost, observe func(ui.Element), content func()) {
 	cardHostMu.Lock()
-	defer cardHostMu.Unlock()
-	prev := cardHosts[c]
-	if next.active {
-		cardHosts[c] = next
-	} else {
-		delete(cardHosts, c)
+	scope := cardHosts[c]
+	if scope == nil {
+		scope = &cardPanelScope{}
+		cardHosts[c] = scope
 	}
-	return prev
+	scope.panels++
+	cardHostMu.Unlock()
+	ui.OnCleanup(func() {
+		col = ui.Element{}
+		cardHostMu.Lock()
+		scope.panels--
+		if scope.panels == 0 {
+			delete(cardHosts, c)
+		}
+		cardHostMu.Unlock()
+	})
+
+	var enclosing *cardPanelHost
+	col.Draw(func(*ui.Painter, ui.Rect) {
+		enclosing, scope.painting = scope.painting, host
+	}).DrawOver(func(*ui.Painter, ui.Rect) {
+		scope.painting, enclosing = enclosing, nil
+		if observe != nil {
+			observe(col)
+		}
+	})
+
+	prev := scope.building
+	scope.building = host
+	defer func() { scope.building = prev }()
+	col.Children(content)
 }
 
-func activeCardPanelHost(c *ui.Context) (cardPanelHost, bool) {
+// stagePanel returns the synchronous layout scope when available. A delayed
+// mount samples the nearest panel on its first paint and applies the layout
+// after the frame, without replacing the stage or its body.
+func stagePanel(c weak.Pointer[ui.Context], root ui.Element) func() *cardPanelHost {
 	cardHostMu.Lock()
-	defer cardHostMu.Unlock()
-	host, ok := cardHosts[c]
-	return host, ok
+	scope := cardHosts[c]
+	cardHostMu.Unlock()
+	if scope == nil {
+		return func() *cardPanelHost { return nil }
+	}
+	if host := scope.building; host != nil {
+		return func() *cardPanelHost { return host }
+	}
+
+	var host *cardPanelHost
+	ready := ui.NewSignal(false).OwnedWrite()
+	probe, _ := paintutil.PassiveCanvas(root, paintutil.ProbeStyle)
+	probe.Draw(func(*ui.Painter, ui.Rect) {
+		host = scope.painting
+	})
+	ui.AfterFrame(func() {
+		if host != nil && !ready.Peek() {
+			ready.Set(true)
+			probe.Remove()
+			probe = ui.Element{}
+		}
+	})
+	return func() *cardPanelHost {
+		if ready.Get() {
+			return host
+		}
+		return nil
+	}
 }
 
 func renderCardSubNav(
@@ -112,24 +166,32 @@ func renderCardSubNav(
 
 	selectedProxy := ui.NewSignal(resolvedIDMemo.Peek()).OwnedWrite()
 
+	// Tabs publishes a tentative selection before OnSelect. Mount the body
+	// from the accepted ID so a rejection also keeps local state and scroll.
+	panelID := ui.NewSignal(resolvedIDMemo.Peek()).OwnedWrite()
+	selecting := false
 	lastTabID := resolvedIDMemo.Peek()
-	readers.WatchString(resolvedIDMemo.Get, func(curID, _ string) {
-		if curID != "" && lastTabID != "" && lastTabID != curID && o.Scroll == nil {
+	syncSelected := func(curID string) {
+		if curID != "" && lastTabID != "" && lastTabID != curID && wrapPanelScroll && o.Scroll == nil {
 			panelScroll.ScrollTo(0, 0)
 		}
 		if curID != "" {
 			lastTabID = curID
 		}
+		panelID.Set(curID)
 		if selectedProxy.Peek() != curID {
 			selectedProxy.Set(curID)
 		}
+	}
+	readers.WatchString(resolvedIDMemo.Get, func(id, _ string) {
+		if !selecting {
+			syncSelected(id)
+		}
 	})
 
-	// Build tabs.Item slice reactively; each item captures its own id so
-	// MountActiveOnly mounts the exact active panel without cross-tab closure churn.
 	tabItems := func() []tabs.Item {
 		items := snapMemo.Get().items
-		modifiedTip := i18nui.TextFor(i18nui.ResolveLocaleIn(cWeak.Value()), "settingsModified", nil)
+		var modifiedTip string
 		out := make([]tabs.Item, len(items))
 		for i, item := range items {
 			label := item.Label
@@ -138,6 +200,9 @@ func renderCardSubNav(
 			}
 			attention := ""
 			if item.Modified {
+				if modifiedTip == "" {
+					modifiedTip = i18nui.TextFor(i18nui.ResolveLocaleIn(cWeak.Value()), "settingsModified", nil)
+				}
 				attention = modifiedTip
 			}
 			itemID := item.ID
@@ -148,7 +213,9 @@ func renderCardSubNav(
 				Disabled:  item.Disabled,
 				Attention: attention,
 				Content: func() {
-					renderCardSubNavPanel(cWeak, root, itemID, bounded, wrapPanelScroll, panelScroll, sheetBg, content)
+					ui.Show(func() bool { return panelID.Get() == itemID }, func() {
+						renderCardSubNavPanel(cWeak, root, itemID, bounded, wrapPanelScroll, panelScroll, sheetBg, content)
+					})
 				},
 			}
 		}
@@ -157,28 +224,21 @@ func renderCardSubNav(
 
 	root.Children(func() {
 		tabs.Tabs(selectedProxy, tabItems, tabs.Options{
-			Label:           o.Label,
-			Variant:         tabs.Plucked,
-			StripInset:      cardSubNavStripInset,
-			MountActiveOnly: true,
-			FillContent:     false,
+			Label:       o.Label,
+			Variant:     tabs.Plucked,
+			StripInset:  cardSubNavStripInset,
+			FillContent: false,
 			OnSelect: func(next string) {
-				if hostDisabled.syncNow() {
-					if cur := resolvedIDMemo.Peek(); selectedProxy.Peek() != cur {
-						selectedProxy.Set(cur)
-					}
-					return
-				}
-				if activeSig.Peek() != next {
-					if o.Scroll == nil {
-						panelScroll.ScrollTo(0, 0)
-					}
-					lastTabID = next
+				if !hostDisabled.syncNow() && activeSig.Peek() != next {
+					selecting = true
 					activeSig.Set(next)
 					if o.OnChange != nil {
 						o.OnChange(next)
 					}
+					selecting = false
 				}
+				// A rejected selection can leave the resolved memo unchanged.
+				syncSelected(resolvedIDMemo.Peek())
 			},
 		}).Style(s.Gap(0), shrinkStyle)
 	})
@@ -194,8 +254,13 @@ func renderCardSubNavPanel(
 	sheetBg ui.Reader[s.Color],
 	content func(activeID string),
 ) {
+	mountContent := func() {
+		if content != nil && currentID != "" {
+			content(currentID)
+		}
+	}
 	if !bounded {
-		ui.Column().Style(
+		col := ui.Column().Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
 			s.Gap(22),
@@ -204,16 +269,8 @@ func renderCardSubNavPanel(
 			s.MinHeight(s.Auto),
 			s.MaxHeight(s.Auto),
 			s.Padding(14, cardSubNavInsetH, cardSubNavInsetH, cardSubNavInsetH),
-		).Children(func() {
-			if content != nil && currentID != "" {
-				mountCardPanelContent(cWeak.Value(), cardPanelHost{
-					active:  true,
-					bounded: false,
-					insetH:  cardSubNavInsetH,
-					sheetBg: sheetBg,
-				}, currentID, content)
-			}
-		})
+		)
+		mountCardPanelContent(cWeak, col, &cardPanelHost{sheetBg: sheetBg}, nil, mountContent)
 		return
 	}
 
@@ -242,16 +299,13 @@ func renderCardSubNavPanel(
 			)
 		bindPanelFade(sc, panelScroll, observeOverflow, func(*ui.Painter) s.Color { return sheetBg.Peek() })
 		sc.Children(func() {
-			ui.Column().Style(
+			col := ui.Column().Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
 				s.Padding(14, cardSubNavInsetH, cardSubNavInsetH, cardSubNavInsetH),
 				s.Gap(22),
-			).Children(func() {
-				if content != nil && currentID != "" {
-					content(currentID)
-				}
-			})
+			)
+			mountCardPanelContent(cWeak, col, &cardPanelHost{}, nil, mountContent)
 		})
 		return
 	}
@@ -270,33 +324,10 @@ func renderCardSubNavPanel(
 		s.Padding(14, 0, 0, 0),
 		maxHeightAttr,
 	)
-	col.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-		observeOverflow(col)
-	})
-	ui.OnCleanup(func() {
-		col = ui.Element{}
-	})
-	col.Children(func() {
-		if content != nil && currentID != "" {
-			mountCardPanelContent(cWeak.Value(), cardPanelHost{
-				active:    true,
-				bounded:   true,
-				maxPanelH: panelClampH,
-				insetH:    cardSubNavInsetH,
-				sheetBg:   sheetBg,
-			}, currentID, content)
-		}
-	})
-}
-
-func mountCardPanelContent(c *ui.Context, host cardPanelHost, currentID string, content func(string)) {
-	if c == nil {
-		content(currentID)
-		return
-	}
-	prev := swapCardPanelHost(c, host)
-	defer swapCardPanelHost(c, prev)
-	content(currentID)
+	mountCardPanelContent(cWeak, col, &cardPanelHost{
+		maxPanelH: panelClampH,
+		sheetBg:   sheetBg,
+	}, observeOverflow, mountContent)
 }
 
 func bindCardPanelClamp(cWeak weak.Pointer[ui.Context], cardLayout ui.Element) (*ui.Signal[float32], func(ui.Element)) {
