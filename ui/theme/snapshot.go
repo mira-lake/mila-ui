@@ -5,10 +5,10 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
-// Value reads can miss without allocating. Only a pointer reader publishes a
-// separate immutable copy, which remains valid when its cache entry is reused.
+// Pointer readers get an immutable copy that survives reuse of its cache entry.
 type tokenSnapshot[K comparable] struct {
 	key   K
 	value Tokens
@@ -58,6 +58,17 @@ func (c *snapshotCache[K]) snapshot(key *K, resolve func(*K) Tokens) *tokenSnaps
 	return e.frozen
 }
 
+// Non-finite values are invalid layout metrics, and NaN cannot match a cache key.
+func nativeSnapshotKey(t *ui.Theme) ui.Theme {
+	key := *t
+	for _, v := range [...]*float32{&key.Radius, &key.FontSize, &key.Spacing, &key.ScrollbarWidth, &key.DisabledOpacity, &key.FocusRingWidth, &key.FocusRingOffset} {
+		if !uimath.IsFinite(*v) {
+			*v = 0
+		}
+	}
+	return key
+}
+
 type nativeKey struct {
 	theme              ui.Theme
 	forceHighContrast  bool
@@ -84,32 +95,45 @@ type appearanceKey struct {
 	reduceTransparency bool
 }
 
+// Promote only palette defaults, preserving independently customized host roles.
+func promoteContrast(t *ui.Theme, spec *paletteSpec, promoteAction bool) {
+	if t.Text == spec.native.Text {
+		t.Text = spec.hcText
+	}
+	if t.TextMuted == spec.native.TextMuted {
+		t.TextMuted = spec.hcMuted
+	}
+	if t.Border == spec.native.Border {
+		t.Border = spec.hcBorder
+	}
+	if !t.BorderStrong.IsSet() || t.BorderStrong == spec.native.BorderStrong {
+		t.BorderStrong = spec.roles[1].border.Control
+	}
+	if t.Scrollbar == spec.native.Scrollbar {
+		t.Scrollbar = t.TextMuted
+	}
+	if t.FocusRingWidth < 3 {
+		t.FocusRingWidth = 3
+	}
+	if promoteAction && t.Accent == spec.native.Accent && t.AccentHover == spec.native.AccentHover && t.AccentPressed == spec.native.AccentPressed && t.AccentText == spec.native.AccentText {
+		inactive := t.InactiveAccent
+		spec.highContrastAction.apply(t)
+		if inactive != spec.native.InactiveAccent {
+			t.InactiveAccent = inactive
+		}
+	}
+}
+
 func (a *Appearance) snapshotKey(forceHighContrast, reduceTransparency bool) appearanceKey {
-	t := *a.Theme
+	t := nativeSnapshotKey(a.Theme)
 	overlay := a.Overlay
 	o := a.Options
+	o.Typography = o.Typography.normalizedSizes()
 	o.ReduceMotion = a.ReduceMotion
 	if forceHighContrast && !o.HighContrast {
 		mode := ModeOf(&t)
 		spec := o.preset(mode)
-		if t.Text == spec.native.Text {
-			t.Text = spec.hcText
-		}
-		if t.TextMuted == spec.native.TextMuted {
-			t.TextMuted = spec.hcMuted
-		}
-		if t.Border == spec.native.Border {
-			t.Border = spec.hcBorder
-		}
-		if !t.BorderStrong.IsSet() || t.BorderStrong == spec.native.BorderStrong {
-			t.BorderStrong = spec.roles[1].border.Control
-		}
-		if t.Scrollbar == spec.native.Scrollbar {
-			t.Scrollbar = t.TextMuted
-		}
-		if t.FocusRingWidth < 3 {
-			t.FocusRingWidth = 3
-		}
+		promoteContrast(&t, spec, o.Accent.A == 0)
 		if mode == AppearanceDark && o.PanelMaterial == PanelTranslucent && overlay == overlaySurfaceColor(&t).Alpha(spec.translucentAlpha) {
 			overlay = overlaySurfaceColor(&t).Alpha(.96)
 		}
@@ -140,12 +164,6 @@ func (a *Appearance) snapshotKey(forceHighContrast, reduceTransparency bool) app
 			if t.Selection == orig.Selection {
 				t.Selection = hc.Selection
 			}
-		} else if t.Accent == spec.native.Accent && t.AccentHover == spec.native.AccentHover && t.AccentPressed == spec.native.AccentPressed && t.AccentText == spec.native.AccentText {
-			inactive := t.InactiveAccent
-			spec.highContrastAction.apply(&t)
-			if inactive != spec.native.InactiveAccent {
-				t.InactiveAccent = inactive
-			}
 		}
 		o.HighContrast = true
 	}
@@ -171,10 +189,37 @@ func (key *appearanceKey) resolve() Tokens {
 	return buildTokens(t, o.preset(mode), mode, o.HighContrast, key.reduceTransparency, key.overlay, key.editor, o)
 }
 
+// Keep expensive font parsing off resident reads, while equivalent font stacks
+// still resolve to the same canonical options key.
+var fontStacks struct {
+	sync.Mutex
+	entries [16]struct{ raw, canonical TypographyOptions }
+	next    int
+}
+
+func normalizedTypography(o TypographyOptions) TypographyOptions {
+	o = o.normalizedSizes()
+	if o.UIFont == "" && o.MonoFont == "" && o.ReadingFont == "" {
+		return o
+	}
+	fontStacks.Lock()
+	defer fontStacks.Unlock()
+	for i := range fontStacks.entries {
+		entry := &fontStacks.entries[i]
+		if entry.raw == o {
+			return entry.canonical
+		}
+	}
+	entry := &fontStacks.entries[fontStacks.next]
+	fontStacks.next = (fontStacks.next + 1) % len(fontStacks.entries)
+	entry.raw, entry.canonical = o, o.normalized()
+	return entry.canonical
+}
+
 func normalizeOptions(o AppearanceOptions) AppearanceOptions {
 	o.Mode = o.Mode.normalized()
 	o.Radius = RadiusTokensFor(o.Radius).Style
-	o.Typography = o.Typography.normalized()
+	o.Typography = normalizedTypography(o.Typography)
 	if o.Accent.A != 0 {
 		o.Accent = s.RGB(o.Accent.R, o.Accent.G, o.Accent.B)
 	} else {

@@ -38,8 +38,7 @@ func (sc *windowScope) empty() bool {
 // adoption via AdoptTokens (or clearing it via AdoptTokens(nil)) updates every
 // previously mounted subscriber without writing any signal during mount.
 type rootTokensReader struct {
-	c  *ui.Context
-	sc *windowScope
+	c *ui.Context
 }
 
 // A host can replace the native theme after adopting tokens. Use its new
@@ -48,8 +47,16 @@ type rootTokensReader struct {
 // native window and may carry a different overlay despite equal colors.
 func (r *rootTokensReader) source(native *ui.Theme) ui.Reader[*Tokens] {
 	scopesMu.Lock()
-	src, adopted, matchPalette := r.sc.root, r.sc.rootNative, r.sc.matchPalette
+	sc := scopes[r.c]
+	if sc == nil {
+		scopesMu.Unlock()
+		return nil
+	}
+	src, adopted, matchPalette := sc.root, sc.rootNative, sc.matchPalette
 	scopesMu.Unlock()
+	if root, ok := src.(*rootTokensReader); ok && root.c == r.c {
+		return nil
+	}
 	if native != nil && adopted != nil && native != adopted && (!matchPalette || *native != *adopted) {
 		return nil
 	}
@@ -131,7 +138,7 @@ func getOrCreateScope(c *ui.Context) *windowScope {
 	sc := scopes[c]
 	if sc == nil {
 		sc = &windowScope{}
-		sc.rootReader = rootTokensReader{c: c, sc: sc}
+		sc.rootReader = rootTokensReader{c: c}
 		scopes[c] = sc
 	}
 	return sc
@@ -305,8 +312,12 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 		return
 	}
 
-	sc := getOrCreateScope(c)
+	// Reinstalling TokensOf would make the root reader its own source.
+	if root, ok := norm.(*rootTokensReader); ok && root.c == c {
+		return
+	}
 	initial := norm.Peek()
+	sc := getOrCreateScope(c)
 	cp := *nativeOf(initial)
 	rootNative := &cp
 
@@ -330,6 +341,27 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 	sc.rootNative = rootNative
 	scopesMu.Unlock()
 
+	ui.OnCleanup(func() {
+		var restore, adopted *ui.Theme
+		scopesMu.Lock()
+		if sc.rootGen == gen {
+			restore, adopted = sc.initialNative, sc.rootNative
+			sc.root = nil
+			sc.rootNative = nil
+			sc.rootGen++
+			if sc.empty() {
+				delete(scopes, c)
+			}
+		}
+		scopesMu.Unlock()
+		// Do not overwrite a host replacement or a successor's palette.
+		if adopted != nil && ui.Untrack(c.Theme) == adopted {
+			if restore != nil {
+				c.SetTheme(restore)
+			}
+			c.SetTheme(nil)
+		}
+	})
 	c.SetTheme(rootNative)
 
 	readers.WatchSnapshot(func() *Tokens {
@@ -367,19 +399,6 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 		scopesMu.Unlock()
 		c.SetTheme(cloned)
 	})
-
-	ui.OnCleanup(func() {
-		scopesMu.Lock()
-		if sc.rootGen == gen {
-			sc.root = nil
-			sc.rootNative = nil
-			sc.rootGen++
-			if sc.empty() {
-				delete(scopes, c)
-			}
-		}
-		scopesMu.Unlock()
-	})
 }
 
 // WithTokens mounts a scoped subtree under tokens (for example, an OLED Pure
@@ -393,10 +412,6 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 // Dynamic subtree theme overrides must use WithTokens, WithAppearance, or
 // WithOptions; raw ui.Themed provides static mount-time inheritance only.
 func WithTokens(tokens ui.Reader[*Tokens], build func()) ui.Element {
-	return withTokens(tokens, build, nil)
-}
-
-func withTokens(tokens ui.Reader[*Tokens], build func(), onClone func(*ui.Theme)) ui.Element {
 	norm := normalizeTokensReader(tokens)
 	if norm == nil {
 		el := ui.Column()
@@ -414,11 +429,18 @@ func withTokens(tokens ui.Reader[*Tokens], build func(), onClone func(*ui.Theme)
 		return el
 	}
 
-	sc := getOrCreateScope(c)
+	var sc *windowScope
 	var lastClone *ui.Theme
 	el := ui.Themed(func() *ui.Theme {
 		tok := norm.Get()
-		cp := *nativeOf(tok)
+		native := nativeOf(tok)
+		if lastClone != nil && *lastClone == *native {
+			return lastClone
+		}
+		if sc == nil {
+			sc = getOrCreateScope(c)
+		}
+		cp := *native
 		next := &cp
 		scopesMu.Lock()
 		if lastClone != nil {
@@ -430,9 +452,6 @@ func withTokens(tokens ui.Reader[*Tokens], build func(), onClone func(*ui.Theme)
 		sc.byNative[next] = norm
 		lastClone = next
 		scopesMu.Unlock()
-		if onClone != nil {
-			onClone(next)
-		}
 		return next
 	})
 	ui.OnCleanup(func() {
@@ -441,13 +460,10 @@ func withTokens(tokens ui.Reader[*Tokens], build func(), onClone func(*ui.Theme)
 			delete(sc.byNative, lastClone)
 			lastClone = nil
 		}
-		if sc.empty() {
+		if sc != nil && sc.empty() {
 			delete(scopes, c)
 		}
 		scopesMu.Unlock()
-		if onClone != nil {
-			onClone(nil)
-		}
 	})
 	if build != nil {
 		el.Children(build)
@@ -506,15 +522,19 @@ func WithOptions(opts ui.Reader[AppearanceOptions], build func()) ui.Element {
 // false, the parent *Tokens pointer is reused without copying. Inside a raw
 // ui.Themed subtree (not registered via Adopt/WithTokens/WithAppearance), live
 // native theme updates are observed and forwarded into the inner scope so
-// dynamic native overrides keep propagating. A nil (or typed-nil) local reader
-// inherits the enclosing scope cleanly.
+// the first frame after a raw theme change keeps the previous palette. The
+// next frame applies native and semantic colors together. A nil (or typed-nil)
+// local reader inherits the enclosing scope cleanly.
 func WithReducedMotion(local ui.Reader[bool], build func()) ui.Element {
 	if readers.IsNil(local) {
 		return WithTokens(nil, build)
 	}
 	c := ui.Current()
 	enclosing, pinned := enclosingRegisteredReader(c)
-	if enclosing != nil {
+	if enclosing != nil || pinned == nil {
+		if enclosing == nil {
+			enclosing = TokensOf()
+		}
 		derived := ui.NewMemo(func() *Tokens {
 			t := enclosing.Get()
 			if t == nil {
@@ -529,35 +549,12 @@ func WithReducedMotion(local ui.Reader[bool], build func()) ui.Element {
 		})
 		return WithTokens(derived, build).Style(s.Background(s.Transparent))
 	}
-	if pinned == nil {
-		parent := TokensOf()
-		derived := ui.NewMemo(func() *Tokens {
-			t := parent.Get()
-			if t == nil {
-				t = fallbackTokensPtr
-			}
-			if t.ReduceMotion || !local.Get() {
-				return t
-			}
-			next := *t
-			next.ReduceMotion = true
-			return &next
-		})
-		return WithTokens(derived, build).Style(s.Background(s.Transparent))
-	}
-	// Inside a raw ui.Themed subtree: observe live native theme updates on an
-	// outer wrapper (above the inner ui.Themed boundary). Sync palette fields
-	// onto the private inner clone for zero-lag Frame-1 symbolic colors while
-	// preserving layout metrics (Font, FontSize, Spacing, Radius) so the posted
-	// rawNative update still allocates a fresh clone and triggers restyle/relayout.
+	// Observe the raw theme outside the derived boundary. Post a single
+	// snapshot so both palettes and layout metrics change in the same frame.
 	initSnap := *pinned
 	rawNative := ui.NewSignal(&initSnap).OwnedWrite()
 	alive := true
-	var (
-		pending     *ui.Theme
-		activeClone *ui.Theme
-		queued      bool
-	)
+	var pending *ui.Theme
 	derived := ui.NewMemo(func() *Tokens {
 		native := rawNative.Get()
 		prefs := c.Preferences()
@@ -592,36 +589,27 @@ func WithReducedMotion(local ui.Reader[bool], build func()) ui.Element {
 					return
 				}
 				cur := pending
-				if !queued {
+				if cur == nil {
 					cur = rawNative.Peek()
 				}
 				if cur != nil && *pt == *cur {
 					return
 				}
-				if activeClone != nil {
-					nextPaint := *pt
-					nextPaint.Font = activeClone.Font
-					nextPaint.FontSize = activeClone.FontSize
-					nextPaint.Spacing = activeClone.Spacing
-					nextPaint.Radius = activeClone.Radius
-					*activeClone = nextPaint
+				if pending != nil {
+					*pending = *pt
+					return
 				}
 				cp := *pt
 				pending = &cp
-				if !queued {
-					queued = true
-					c.Post(func() {
-						next := pending
-						pending, queued = nil, false
-						if alive && next != nil {
-							if prev := rawNative.Peek(); prev == nil || *prev != *next {
-								rawNative.Set(next)
-							}
-						}
-					})
-				}
+				c.Post(func() {
+					next := pending
+					pending = nil
+					if alive && *rawNative.Peek() != *next {
+						rawNative.Set(next)
+					}
+				})
 			})
-		withTokens(derived, build, func(next *ui.Theme) { activeClone = next }).Style(s.Background(s.Transparent), s.MinWidth(0))
+		WithTokens(derived, build).Style(s.Background(s.Transparent), s.MinWidth(0))
 	})
 	return wrap
 }

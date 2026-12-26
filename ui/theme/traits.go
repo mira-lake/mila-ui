@@ -25,7 +25,7 @@ func TraitsFor(mode AppearanceMode, highContrast bool) AppearanceTraits {
 
 // A caller can construct Tokens by hand or change Mode or HighContrast on a
 // value copy. Keep those recipes live while sharing traits on resolved reads.
-func (t Tokens) appearanceTraits() AppearanceTraits {
+func (t *Tokens) appearanceTraits() AppearanceTraits {
 	if t.Mode == t.traitsMode && t.HighContrast == t.traitsHighContrast {
 		return t.Traits
 	}

@@ -3,6 +3,7 @@ package theme
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/designcore"
 )
 
 func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast, reduceTransparency bool, overlay s.Color, ed diffPalette, o AppearanceOptions) Tokens {
@@ -18,6 +19,7 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	border := roles.border
 	if border.Base != t.Border {
 		border = buildBorderTokens(t, spec, mode, highContrast)
+		border.Strong = roles.border.Strong
 	}
 	text := roles.text
 	text.Primary = t.Text
@@ -41,6 +43,11 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		status.Neutral.Surface, status.Neutral.SurfaceHover, status.Neutral.SurfacePressed, status.Neutral.Border = t.Surface, t.SurfaceHover, t.SurfacePressed, t.Border
 	}
 	ref := surface.inkContrastReference(t.Dark)
+	customSurface := surface.Canvas != spec.canvas || surface.Base != spec.base || WithAlpha8(surface.Overlay, 255) != spec.overlay
+	if customSurface {
+		border.Control = adjustContrast(border.Control, ref, controlBoundaryFloor(highContrast), t.Dark)
+		border.Strong = adjustContrast(border.Strong, ref, controlBoundaryFloor(highContrast), t.Dark)
+	}
 	if t.Danger.A != 0 && t.Danger != spec.native.Danger {
 		status.Danger = toneFromSeed(t.Danger, mode, highContrast, ref)
 	}
@@ -60,6 +67,13 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	action := buildActionTokens(t, spec, mode, highContrast, o.Accent.A != 0, surface, border, text, status)
 	text.OnAccent = action.OnPrimary
 	focus := buildFocusTokens(t, spec, traits, highContrast)
+	if customSurface || t.Focus != spec.focus {
+		var faces [1]designcore.Backdrop
+		focus.Ring = nativeFitter.FitInk(focus.Ring, appendTextBackdrops(faces[:0], ref, ref), t.Dark, ContrastNonText)
+		if traits.FocusHalo {
+			focus.Halo = focus.Ring.Alpha(.22)
+		}
+	}
 	selection := buildSelectionTokens(t, mode, highContrast, surface, text, action.Primary)
 	// A seed matching the preset fill can still move an independent focus color
 	// onto that fill, as on palettes with a distinct default selection.
@@ -81,12 +95,11 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		resolveAccentInks(t, surface, &action, &selection, highContrast)
 	}
 	diff := diffTokensFor(surface.Canvas, surface.Base, mode, ed)
-	for _, bg := range surface.resting() {
-		diff.AddedText = adjustContrast(diff.AddedText, Composite(diff.AddedSurface, bg), ContrastNormalText, t.Dark)
-		diff.DeletedText = adjustContrast(diff.DeletedText, Composite(diff.DeletedSurface, bg), ContrastNormalText, t.Dark)
-		diff.ModifiedText = adjustContrast(diff.ModifiedText, Composite(diff.ModifiedSurface, bg), ContrastNormalText, t.Dark)
+	if !customSurface && (ed.background.A == 0 || ed.background == surface.Canvas) {
+		diff.AddedText = adjustContrast(diff.AddedText, Composite(diff.AddedSurface, ref), ContrastNormalText, t.Dark)
+		diff.DeletedText = adjustContrast(diff.DeletedText, Composite(diff.DeletedSurface, ref), ContrastNormalText, t.Dark)
+		diff.ModifiedText = adjustContrast(diff.ModifiedText, Composite(diff.ModifiedSurface, ref), ContrastNormalText, t.Dark)
 	}
-
 	typ := o.Typography
 	typ.UIFont, typ.BaseSize = t.Font, t.FontSize
 	tokens := Tokens{
@@ -121,9 +134,17 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		Diff:               diff,
 		Progress:           roles.progress,
 	}
-	tokens.adjustNeutralText()
+	hotMuted, selectedMuted := tokens.adjustNeutralText(customSurface)
+	if customSurface {
+		tokens.Focus.InvalidRing = adjustContrast(tokens.Focus.InvalidRing, ref, ContrastNonText, t.Dark)
+	}
+	if customSurface || surface.Overlay.A < 255 {
+		for _, ink := range [...]*s.Color{&tokens.Progress.Active, &tokens.Progress.ActiveDim, &tokens.Progress.Complete} {
+			*ink = adjustContrast(*ink, ref, ContrastNonText, t.Dark)
+		}
+	}
 	tokens.Chart = roles.chart
-	tokens.Chart.Axis, tokens.Chart.Live, tokens.Chart.Threshold = tokens.Text.Tertiary, status.Success.Mark, status.Warning.Mark
+	tokens.Chart.Axis, tokens.Chart.Live, tokens.Chart.Threshold = tokens.Text.Tertiary, tokens.Status.Success.Mark, tokens.Status.Warning.Mark
 	populateDerivedRoles(&tokens)
 	nativeCopy := *t
 	nativeCopy.DisableAutoDimming = true
@@ -131,6 +152,6 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		nativeCopy.BorderStrong = tokens.Border.Control
 	}
 	tokens.Native = &nativeCopy
-	tokens.Recipes = buildRecipes(&tokens)
+	tokens.Recipes = buildRecipes(&tokens, hotMuted, selectedMuted)
 	return tokens
 }

@@ -80,7 +80,7 @@ func AppearancePrefsFrom(o AppearanceOptions) AppearancePrefs {
 		Radius:           o.Radius,
 		Tint:             o.Tint,
 		PanelMaterial:    o.PanelMaterial,
-		Typography:       o.Typography,
+		Typography:       o.Typography.normalizedSizes(),
 		HighContrast:     o.HighContrast,
 		HighContrastDiff: o.HighContrastDiff,
 		ReduceMotion:     o.ReduceMotion,
