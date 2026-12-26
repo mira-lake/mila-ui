@@ -158,6 +158,10 @@ transition to an existing `ui.Text`, use `motion.ApplyNumeric`. Both support
 `NumericOptions.Animation` (`*ui.Animation`; nil uses `Tempo`, negative
 `Duration` updates immediately).
 
+`ApplyNumeric` installs its own `Draw` handler on the element, so a later
+`Draw` call replaces its disabled-state and format handling. Use
+`motion.NumericText` when you need a custom `Draw`.
+
 ```go
 func renderMetric(count *ui.Signal[int]) {
 	text := func() string { return strconv.Itoa(count.Get()) }
