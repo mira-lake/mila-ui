@@ -223,11 +223,7 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 	// Keep a little headroom for highlighting and 8-bit compositing.
 	const syntaxContrast = theme.ContrastNormalText + 0.45
 	fit := func(ink s.Color) s.Color {
-		bg := code.Background
-		if theme.ContrastRatio(ink, activeBg) < theme.ContrastRatio(ink, bg) {
-			bg = activeBg
-		}
-		return paintutil.FitInk(ink, bg, syntaxContrast, face.Text)
+		return fitCodeInkDual(ink, code.Background, activeBg, syntaxContrast, face.Text)
 	}
 	code.Cursor = paintutil.FitInk(code.Cursor, activeBg, theme.ContrastNormalText, face.Text)
 	code.LineNumber = fit(codeReadable(face.TextMuted, code.Background, face.Text))
@@ -238,6 +234,81 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 		}
 	}
 	return code
+}
+
+func dualCodeContrast(ink, bg1, bg2 s.Color) float64 {
+	return min(theme.ContrastRatio(ink, bg1), theme.ContrastRatio(ink, bg2))
+}
+
+func fitCodeInkDual(preferred, bg1, bg2 s.Color, minContrast float64, fallback s.Color) s.Color {
+	if bg1 == bg2 {
+		return paintutil.FitInk(preferred, bg1, minContrast, fallback)
+	}
+	primaryBg, otherBg := bg1, bg2
+	if theme.ContrastRatio(preferred, bg2) < theme.ContrastRatio(preferred, bg1) {
+		primaryBg, otherBg = bg2, bg1
+	}
+	cand1 := paintutil.FitInk(preferred, primaryBg, minContrast, fallback)
+	if dualCodeContrast(cand1, bg1, bg2) >= minContrast {
+		return cand1
+	}
+	cand2 := paintutil.FitInk(preferred, otherBg, minContrast, fallback)
+	if dualCodeContrast(cand2, bg1, bg2) >= minContrast {
+		return cand2
+	}
+	poleA := theme.ContrastPole(primaryBg)
+	poleB := theme.ContrastPole(poleA)
+	bestPole := poleA
+	bestPoleR := dualCodeContrast(poleA, bg1, bg2)
+	if r := dualCodeContrast(poleB, bg1, bg2); r > bestPoleR {
+		bestPole, bestPoleR = poleB, r
+	}
+	fitToward := func(target float64) (s.Color, bool) {
+		if bestPoleR < target {
+			return s.Color{}, false
+		}
+		opaque := theme.WithAlpha8(preferred, 255)
+		if dualCodeContrast(opaque, bg1, bg2) >= target {
+			return opaque, true
+		}
+		end := bestPole
+		if fallback.A == 255 && dualCodeContrast(fallback, bg1, bg2) >= target {
+			poleBright := theme.RelativeLuminance(bestPole) > 0.5
+			maxL := max(theme.RelativeLuminance(bg1), theme.RelativeLuminance(bg2))
+			minL := min(theme.RelativeLuminance(bg1), theme.RelativeLuminance(bg2))
+			fbL := theme.RelativeLuminance(fallback)
+			if (poleBright && fbL >= maxL) || (!poleBright && fbL <= minL) {
+				end = fallback
+			}
+		}
+		lo, hi := float32(0), float32(1)
+		best := end
+		for range 12 {
+			mid := (lo + hi) * .5
+			if c := opaque.Mix(end, mid); dualCodeContrast(c, bg1, bg2) >= target {
+				best, hi = c, mid
+			} else {
+				lo = mid
+			}
+		}
+		return best, true
+	}
+	if c, ok := fitToward(minContrast); ok {
+		return c
+	}
+	if minContrast > theme.ContrastNormalText {
+		if c, ok := fitToward(theme.ContrastNormalText); ok {
+			return c
+		}
+	}
+	best, bestR := bestPole, bestPoleR
+	if r := dualCodeContrast(cand1, bg1, bg2); r > bestR {
+		best, bestR = cand1, r
+	}
+	if r := dualCodeContrast(cand2, bg1, bg2); r > bestR {
+		best, bestR = cand2, r
+	}
+	return best
 }
 
 func codeReadable(c, background, ink s.Color) s.Color {

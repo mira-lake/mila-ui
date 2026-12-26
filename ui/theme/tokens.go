@@ -437,6 +437,8 @@ type Tokens struct {
 	ReduceMotion       bool
 	traitsMode         AppearanceMode
 	traitsHighContrast bool
+	lightPreset        PresetID
+	darkPreset         PresetID
 	hasAccentSeed      bool
 	accentSeed         s.Color
 	// Surface holds the neutral ground, container, hover, press, and overlay fills.
@@ -482,6 +484,8 @@ func (t Tokens) EqualValues(other Tokens) bool {
 	sameNative := (t.Native == nil && other.Native == nil) || (t.Native != nil && other.Native != nil && *t.Native == *other.Native)
 	t.Native, other.Native = nil, nil
 	t.Recipes, other.Recipes = Recipes{}, Recipes{}
+	t.lightPreset, t.darkPreset = "", ""
+	other.lightPreset, other.darkPreset = "", ""
 	return sameNative && t == other
 }
 

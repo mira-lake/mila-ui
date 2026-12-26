@@ -319,3 +319,62 @@ func TestColorPrimitivesAndEdgeCases(t *testing.T) {
 		t.Fatalf("GutterNumberInk pole cascade = %v", got)
 	}
 }
+
+func TestResolveSyntaxColorsDualBackdropReadability(t *testing.T) {
+	t.Run("dark-active-line-crossing", func(t *testing.T) {
+		code := SyntaxColors{
+			Background:       rgb(0x32, 0x32, 0x32),
+			Text:             rgb(0x32, 0x32, 0x32),
+			LineNumber:       rgb(0x32, 0x32, 0x32),
+			ActiveLineNumber: whiteInk,
+			ActiveLine:       color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 11},
+			Cursor:           rgb(0x32, 0x32, 0x32),
+		}
+		code.Tokens[TokenKeyword] = rgb(0x32, 0x32, 0x32)
+		ResolveSyntaxColors(&code, styleMila, true, false, whiteInk, whiteInk, whiteInk)
+		activeBg := Composite(code.ActiveLine, code.Background)
+		for _, check := range []struct {
+			name string
+			ink  color.RGBA
+		}{
+			{"text", code.Text},
+			{"keyword", code.Tokens[TokenKeyword]},
+			{"lineNumber", code.LineNumber},
+		} {
+			rBg := contrastRatio(check.ink, code.Background)
+			rAct := contrastRatio(check.ink, activeBg)
+			if rBg < contrastNormalText || rAct < contrastNormalText {
+				t.Fatalf("%s=%v contrast bg=%.5f activeBg=%.5f, want >= %.1f on both",
+					check.name, check.ink, rBg, rAct, contrastNormalText)
+			}
+		}
+	})
+
+	t.Run("opposite-extreme-backdrops-use-common-feasible-ink", func(t *testing.T) {
+		code := SyntaxColors{
+			Background:       blackInk,
+			Text:             rgb(0x20, 0x20, 0x20),
+			LineNumber:       rgb(0x20, 0x20, 0x20),
+			ActiveLineNumber: whiteInk,
+			ActiveLine:       whiteInk,
+			Cursor:           whiteInk,
+		}
+		code.Tokens[TokenKeyword] = rgb(0x20, 0x20, 0x20)
+		ResolveSyntaxColors(&code, styleMila, true, false, whiteInk, whiteInk, whiteInk)
+		activeBg := Composite(code.ActiveLine, code.Background)
+		for _, check := range []struct {
+			name string
+			ink  color.RGBA
+		}{
+			{"text", code.Text},
+			{"keyword", code.Tokens[TokenKeyword]},
+		} {
+			rBg := contrastRatio(check.ink, code.Background)
+			rAct := contrastRatio(check.ink, activeBg)
+			if rBg < contrastNormalText || rAct < contrastNormalText {
+				t.Fatalf("%s=%v contrast bg=%.5f activeBg=%.5f, want >= %.1f on both",
+					check.name, check.ink, rBg, rAct, contrastNormalText)
+			}
+		}
+	})
+}

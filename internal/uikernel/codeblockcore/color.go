@@ -138,6 +138,115 @@ func fitInk(preferred, backdrop color.RGBA, minContrast float64, fallback color.
 	return best
 }
 
+func dualContrast(ink, bg1, bg2 color.RGBA) float64 {
+	return min(contrastRatio(ink, bg1), contrastRatio(ink, bg2))
+}
+
+// bestGrayDual maximizes min(contrastRatio(c, bg1), contrastRatio(c, bg2))
+// across opaque sRGB grays, returning the optimal color and its minimum ratio.
+func bestGrayDual(bg1, bg2 color.RGBA) (color.RGBA, float64) {
+	darkBg, lightBg := bg1, bg2
+	if relativeLuminance(darkBg) > relativeLuminance(lightBg) {
+		darkBg, lightBg = lightBg, darkBg
+	}
+	bestC := blackInk
+	bestR := dualContrast(blackInk, darkBg, lightBg)
+	if r := dualContrast(whiteInk, darkBg, lightBg); r > bestR {
+		bestC, bestR = whiteInk, r
+	}
+	lo, hi := 0, 255
+	for lo <= hi {
+		mid := int(uint(lo+hi) >> 1)
+		c := rgb(uint8(mid), uint8(mid), uint8(mid))
+		rDark := contrastRatio(c, darkBg)
+		rLight := contrastRatio(c, lightBg)
+		if r := min(rDark, rLight); r > bestR {
+			bestC, bestR = c, r
+		}
+		if rDark < rLight {
+			lo = mid + 1
+		} else {
+			hi = mid - 1
+		}
+	}
+	return bestC, bestR
+}
+
+// fitInkDual fits preferred so it remains readable on both bg1 and bg2.
+// Existing passing results from the initially weaker backdrop are preserved
+// unchanged; if fitting crossed past the other backdrop's luminance, the other
+// backdrop, common feasible poles, and the optimal dual-contrast fallback are
+// evaluated in order.
+func fitInkDual(preferred, bg1, bg2 color.RGBA, minContrast float64, fallback color.RGBA) color.RGBA {
+	if math.IsNaN(minContrast) || bg1 == bg2 {
+		return fitInk(preferred, bg1, minContrast, fallback)
+	}
+	primaryBg, otherBg := bg1, bg2
+	if contrastRatio(preferred, bg2) < contrastRatio(preferred, bg1) {
+		primaryBg, otherBg = bg2, bg1
+	}
+	cand1 := fitInk(preferred, primaryBg, minContrast, fallback)
+	if dualContrast(cand1, bg1, bg2) >= minContrast {
+		return cand1
+	}
+	cand2 := fitInk(preferred, otherBg, minContrast, fallback)
+	if dualContrast(cand2, bg1, bg2) >= minContrast {
+		return cand2
+	}
+	bestPole := whiteInk
+	bestPoleR := dualContrast(whiteInk, bg1, bg2)
+	if r := dualContrast(blackInk, bg1, bg2); r > bestPoleR || (r == bestPoleR && contrastInk(primaryBg) == blackInk) {
+		bestPole, bestPoleR = blackInk, r
+	}
+	fitToward := func(target float64) (color.RGBA, bool) {
+		if bestPoleR < target {
+			return color.RGBA{}, false
+		}
+		opaque := preferred
+		opaque.A = 255
+		if dualContrast(opaque, bg1, bg2) >= target {
+			return opaque, true
+		}
+		end := bestPole
+		if fallback.A == 255 && dualContrast(fallback, bg1, bg2) >= target {
+			poleBright := bestPole == whiteInk
+			maxL := max(relativeLuminance(bg1), relativeLuminance(bg2))
+			minL := min(relativeLuminance(bg1), relativeLuminance(bg2))
+			fbL := relativeLuminance(fallback)
+			if (poleBright && fbL >= maxL) || (!poleBright && fbL <= minL) {
+				end = fallback
+			}
+		}
+		lo, hi := float32(0), float32(1)
+		best := end
+		for range 12 {
+			mid := (lo + hi) * .5
+			if c := mixRGBA(opaque, end, mid); dualContrast(c, bg1, bg2) >= target {
+				best, hi = c, mid
+			} else {
+				lo = mid
+			}
+		}
+		return best, true
+	}
+	if c, ok := fitToward(minContrast); ok {
+		return c
+	}
+	if minContrast > contrastNormalText {
+		if c, ok := fitToward(contrastNormalText); ok {
+			return c
+		}
+	}
+	best, bestR := bestGrayDual(bg1, bg2)
+	if r := dualContrast(cand1, bg1, bg2); r > bestR {
+		best, bestR = cand1, r
+	}
+	if r := dualContrast(cand2, bg1, bg2); r > bestR {
+		best, bestR = cand2, r
+	}
+	return best
+}
+
 // DeriveDiffHunkInk adjusts diff @@ hunk headers in calm cool metadata ink so
 // red stays reserved for deleted lines and failure semantics.
 func DeriveDiffHunkInk(hunkInk, activeLine, background, text color.RGBA) color.RGBA {
