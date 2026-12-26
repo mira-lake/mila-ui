@@ -297,7 +297,14 @@ func (insp *Inspection) setLegendFocus(owner uint64, id StatusID) {
 }
 
 func (insp *Inspection) releaseOwner(owner uint64) {
-	if insp != nil && insp.inspection.ReleaseOwner(owner) {
+	if insp == nil {
+		return
+	}
+	if insp.pinOwner == owner {
+		// Keep the pin until the next legend validates its dictionary.
+		insp.pinOwner = 0
+	}
+	if insp.inspection.ReleaseOwner(owner) {
 		insp.bump()
 	}
 }

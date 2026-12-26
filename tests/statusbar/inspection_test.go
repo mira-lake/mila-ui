@@ -221,6 +221,37 @@ func TestInspectionIndependentLegend(t *testing.T) {
 	}
 }
 
+func TestInspectionReconcilesPinAfterLegendRemount(t *testing.T) {
+	var insp statusbar.Inspection
+	visible := ui.NewSignal(true)
+	statuses := []statusbar.Status{{ID: "canary", Label: "Canary"}}
+	tt := testkit.New(t, func() {
+		ui.Show(visible, func() {
+			statusbar.Legend(statuses, statusbar.LegendOptions{Inspection: &insp})
+		})
+	}, testkit.WithSize(320, 100))
+	tt.SettleFrames(2)
+	tt.MustClick("Canary")
+	tt.Frame()
+	if got := insp.Pinned(); got != "canary" {
+		t.Fatalf("pin after click = %q, want canary", got)
+	}
+
+	visible.Set(false)
+	tt.Frame()
+	if got := insp.Pinned(); got != "canary" {
+		t.Fatalf("unmount changed pin to %q before reconciliation", got)
+	}
+
+	statuses = []statusbar.Status{{ID: "stable", Label: "Stable"}}
+	visible.Set(true)
+	tt.SettleFrames(2)
+	tt.MustAccessByRole(ui.RoleToggleButton, "Stable")
+	if got := insp.Pinned(); got != "" {
+		t.Fatalf("replacement legend retained missing status %q", got)
+	}
+}
+
 func BenchmarkHistory(b *testing.B) {
 	for _, mode := range []string{"hover", "refresh", "reduced"} {
 		b.Run(mode, func(b *testing.B) {
