@@ -348,3 +348,230 @@ func TestPathPickerStatusCardsLocaleSwitchPreservesWindow(t *testing.T) {
 		})
 	}
 }
+
+func TestBrowserHelpTipSurvivesLocalizedPlacesAndHeaderChanges(t *testing.T) {
+	fs := newFakeFS()
+	state := pathpicker.NewState("~/workspaces")
+	defer state.Close()
+
+	title := ui.NewSignal("Choose Folder")
+	subtitle := ui.NewSignal("")
+	extraFav := ui.NewSignal(false)
+	rootMounts := 0
+	tt := testkit.New(t, func() {
+		rootMounts++
+		c := ui.Current()
+		pathpicker.Browser(state, pathpicker.Options{
+			HomePath:        prop.Str("~"),
+			Title:           title.Get,
+			ContextSubtitle: subtitle.Get,
+			Favorites: func() []pathpicker.Place {
+				label := "Workspace"
+				if c.Locale() == "zh-Hans" {
+					label = "工作区"
+				}
+				items := []pathpicker.Place{{Label: label, Path: "~/workspaces/mila-ui"}}
+				if extraFav.Get() {
+					items = append(items, pathpicker.Place{Label: "API", Path: "~/workspaces/backend-api"})
+				}
+				return items
+			},
+			OnLoadDirectory:   fs.load(state),
+			OnCreateDirectory: func(pathpicker.CreateRequest) {},
+		})
+	}, testkit.WithSize(780, 540), testkit.WithoutTheme()).Tester
+
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	if err := tt.Click("Navigation & Shortcuts"); err != nil {
+		t.Fatalf("open English help tip: %v", err)
+	}
+	if !tt.HasText("Move selection") {
+		t.Fatalf("help tip did not open: %v", tt.Texts())
+	}
+
+	// 1. Favorite label changes with locale while path remains unchanged.
+	madeBefore := tt.Stats().Made
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if rootMounts != 1 {
+		t.Fatalf("locale switch rebuilt root: rootMounts=%d, want 1", rootMounts)
+	}
+	if got := tt.Stats().Made; got != madeBefore {
+		t.Fatalf("localized favorite label + open help switch rebuilt nodes: made %d -> %d", madeBefore, got)
+	}
+	if !tt.HasText("工作区") {
+		t.Fatalf("favorite label did not update on locale switch: %v", tt.Texts())
+	}
+	if !tt.HasText("移动高亮项") {
+		t.Fatalf("help tip closed when favorite label changed on locale switch: %v", tt.Texts())
+	}
+
+	// 1b. Structural places list update (adding a favorite) also keeps help open.
+	extraFav.Set(true)
+	tt.Frame()
+	if !tt.HasText("API") || !tt.HasText("移动高亮项") {
+		t.Fatalf("help tip closed when favorites list changed: %v", tt.Texts())
+	}
+
+	// 2. Subtitle transitions from empty to non-empty and back to empty.
+	subtitle.Set("远程工作区")
+	tt.Frame()
+	if !tt.HasText("远程工作区") || !tt.HasText("移动高亮项") {
+		t.Fatalf("help tip closed when subtitle became non-empty: %v", tt.Texts())
+	}
+	subtitle.Set("")
+	tt.Frame()
+	if tt.HasText("远程工作区") || !tt.HasText("移动高亮项") {
+		t.Fatalf("help tip closed when subtitle cleared: %v", tt.Texts())
+	}
+
+	// 3. Title transitions from non-empty to empty (moving help button from
+	// header row to omnibar row) and back to non-empty.
+	title.Set("")
+	tt.Frame()
+	if tt.HasText("Choose Folder") {
+		t.Fatalf("stale title remained after clearing: %v", tt.Texts())
+	}
+	if !tt.HasText("移动高亮项") {
+		t.Fatalf("help tip closed when title cleared and trigger moved to omnibar: %v", tt.Texts())
+	}
+	title.Set("选择文件夹")
+	tt.Frame()
+	if !tt.HasText("选择文件夹") || !tt.HasText("移动高亮项") {
+		t.Fatalf("help tip closed when title returned: %v", tt.Texts())
+	}
+
+	// 4. Explicit Escape dismissal still closes the help bubble cleanly.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if tt.HasText("移动高亮项") {
+		t.Fatalf("Escape did not dismiss help tip after header transitions: %v", tt.Texts())
+	}
+}
+
+func TestCreateFolderSubmittedValidationErrorUpdatesOnLocaleSwitch(t *testing.T) {
+	fs := newFakeFS()
+	state := pathpicker.NewState("~/workspaces")
+	defer state.Close()
+	var reqs []pathpicker.CreateRequest
+
+	rootMounts := 0
+	tt := testkit.New(t, func() {
+		rootMounts++
+		pathpicker.Browser(state, pathpicker.Options{
+			HomePath:          prop.Str("~"),
+			OnLoadDirectory:   fs.load(state),
+			OnCreateDirectory: func(req pathpicker.CreateRequest) { reqs = append(reqs, req) },
+		})
+	}, testkit.WithSize(780, 540), testkit.WithoutTheme()).Tester
+
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	if err := tt.Click("New Folder"); err != nil {
+		t.Fatalf("open create row: %v", err)
+	}
+	tt.Frame()
+
+	// 1. Submitting empty name translates dynamically across locale switches.
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !tt.HasText("Folder name cannot be empty") {
+		t.Fatalf("missing English empty-name alert: %v", tt.Texts())
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if rootMounts != 1 {
+		t.Fatalf("locale switch rebuilt root: rootMounts=%d, want 1", rootMounts)
+	}
+	if !tt.HasText("文件夹名称不能为空") {
+		t.Fatalf("submitted empty-name alert stayed in old locale: %v", tt.Texts())
+	}
+
+	// 2. Submitting an existing name translates dynamically across locale switches.
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Type("mila-ui")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !tt.HasText("An entry with this name already exists") {
+		t.Fatalf("missing English duplicate-name alert: %v", tt.Texts())
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasText("当前目录已存在同名条目") {
+		t.Fatalf("submitted duplicate-name alert stayed in old locale: %v", tt.Texts())
+	}
+
+	// 3. Host-supplied ErrorMessage stays literal across locale switches.
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("brand-new")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if len(reqs) != 1 {
+		t.Fatalf("expected 1 create request, got %d", len(reqs))
+	}
+	state.ApplyCreateResult(pathpicker.CreateResult{
+		RequestID:    reqs[0].RequestID,
+		ParentPath:   reqs[0].ParentPath,
+		ErrorMessage: "disk full",
+	})
+	tt.Frame()
+	if !tt.HasText("disk full") {
+		t.Fatalf("missing host error message: %v", tt.Texts())
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+	if !tt.HasText("disk full") {
+		t.Fatalf("host error message lost on locale switch: %v", tt.Texts())
+	}
+}
+
+func TestOpenHelpTipLocaleSwitchAvoidsBodyRebuild(t *testing.T) {
+	fs := newFakeFS()
+	state := pathpicker.NewState("~/workspaces")
+	defer state.Close()
+
+	rootMounts := 0
+	tt := testkit.New(t, func() {
+		rootMounts++
+		pathpicker.Browser(state, pathpicker.Options{
+			HomePath:          prop.Str("~"),
+			Title:             prop.Str("Workspace"),
+			OnLoadDirectory:   fs.load(state),
+			OnCreateDirectory: func(pathpicker.CreateRequest) {},
+		})
+	}, testkit.WithSize(780, 540), testkit.WithoutTheme()).Tester
+
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	if err := tt.Click("Navigation & Shortcuts"); err != nil {
+		t.Fatalf("open English help tip: %v", err)
+	}
+	if !tt.HasText("Move selection") || !tt.HasText("Type leading") {
+		t.Fatalf("missing English help body: %v", tt.Texts())
+	}
+	madeBefore := tt.Stats().Made
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if rootMounts != 1 {
+		t.Fatalf("locale switch rebuilt root: rootMounts=%d, want 1", rootMounts)
+	}
+	if got := tt.Stats().Made; got != madeBefore {
+		t.Fatalf("locale switch with open help tip rebuilt body nodes: made %d -> %d", madeBefore, got)
+	}
+	for _, want := range []string{"路径导航与快捷键", "左右方向键", "浏览导航", "移动高亮项", "输入前导"} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing localized help text %q after locale switch: %v", want, tt.Texts())
+		}
+	}
+}

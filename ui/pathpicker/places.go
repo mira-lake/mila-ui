@@ -1,6 +1,8 @@
 package pathpicker
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
@@ -8,44 +10,105 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type resolvedPlace struct {
-	place       Place
+type placeSectionKind uint8
+
+const (
+	placeShortcuts placeSectionKind = iota
+	placeFavorites
+	placeRecent
+)
+
+type placeSlot struct {
+	path        string
+	icon        *ui.SVG
 	defaultHome bool
 }
 
-func hasPlaces(v *view) bool {
-	return len(v.shortcuts) > 0 || len(v.favorites) > 0 || len(v.recent) > 0 || v.homePath != ""
+type placesSnapshot struct {
+	style     pathcore.Style
+	shortcuts []placeSlot
+	favorites []placeSlot
+	recent    []placeSlot
 }
 
-func resolvedShortcuts(v *view) []resolvedPlace {
-	if len(v.shortcuts) > 0 {
-		out := make([]resolvedPlace, len(v.shortcuts))
-		for i, p := range v.shortcuts {
-			out[i] = resolvedPlace{place: p}
-		}
-		return out
-	}
-	if v.homePath != "" {
-		return []resolvedPlace{{place: Place{Path: v.homePath, Icon: icons.Home()}, defaultHome: true}}
-	}
-	return nil
+func (p *placesSnapshot) hasPlaces() bool {
+	return p != nil && (len(p.shortcuts) > 0 || len(p.favorites) > 0 || len(p.recent) > 0)
 }
 
-func wrapPlaces(places []Place) []resolvedPlace {
-	out := make([]resolvedPlace, len(places))
+func placeSlotsOf(places []Place) []placeSlot {
+	if len(places) == 0 {
+		return nil
+	}
+	out := make([]placeSlot, len(places))
 	for i, p := range places {
-		out[i] = resolvedPlace{place: p}
+		out[i] = placeSlot{path: p.Path, icon: p.Icon}
 	}
 	return out
 }
 
-func renderPlacesRail(h *binding, v *view, kind listingKind) {
+func shortcutSlotsOf(v *view) []placeSlot {
+	if len(v.shortcuts) > 0 {
+		return placeSlotsOf(v.shortcuts)
+	}
+	if v.homePath != "" {
+		return []placeSlot{{path: v.homePath, icon: icons.Home(), defaultHome: true}}
+	}
+	return nil
+}
+
+// Track only structural place slots (path and icon) so localized Label updates
+// refresh button text in place without remounting the rail or outer controls.
+func browserPlaces(h *binding) ui.Reader[*placesSnapshot] {
+	var previous *placesSnapshot
+	return ui.NewMemo(func() *placesSnapshot {
+		v := h.view.Get()
+		shortcuts := shortcutSlotsOf(v)
+		favorites := placeSlotsOf(v.favorites)
+		recent := placeSlotsOf(v.recent)
+		if previous != nil && previous.style == v.sess.style &&
+			slices.Equal(previous.shortcuts, shortcuts) &&
+			slices.Equal(previous.favorites, favorites) &&
+			slices.Equal(previous.recent, recent) {
+			return previous
+		}
+		previous = &placesSnapshot{
+			style:     v.sess.style,
+			shortcuts: shortcuts,
+			favorites: favorites,
+			recent:    recent,
+		}
+		return previous
+	})
+}
+
+func placeLabelGetter(h *binding, section placeSectionKind, idx int, slot placeSlot, style pathcore.Style) func() string {
+	if slot.defaultHome {
+		return i18n.Live(h.c, "pathPickerHome")
+	}
+	fallback := pathcore.BaseName(slot.path, style)
+	return func() string {
+		v := h.view.Get()
+		var list []Place
+		switch section {
+		case placeShortcuts:
+			list = v.shortcuts
+		case placeFavorites:
+			list = v.favorites
+		case placeRecent:
+			list = v.recent
+		}
+		if idx < len(list) && list[idx].Label != "" {
+			return list[idx].Label
+		}
+		return fallback
+	}
+}
+
+func renderPlacesRail(h *binding, p *placesSnapshot, kind listingKind) {
 	tokens := h.gate.tokens
-	shortcuts := resolvedShortcuts(v)
 
 	rail := ui.ScrollView().Style(s.Width(placesRailWidth), s.Shrink(0), s.Height(s.Fill), s.MinHeight(0)).
 		TrackScroll(h.places).Style(
@@ -57,53 +120,47 @@ func renderPlacesRail(h *binding, v *view, kind listingKind) {
 		rail.Style(s.Width(s.Percent(24)), s.MaxWidth(182), s.MinWidth(0), s.Padding(4, 6), s.Gap(3))
 	}
 	rail.Children(func() {
-		if len(shortcuts) > 0 {
-			renderPlacesSection(h, v, kind, "pathPickerSectionQuick", shortcuts, icons.Home(), 0)
+		if len(p.shortcuts) > 0 {
+			renderPlacesSection(h, p.style, kind, "pathPickerSectionQuick", placeShortcuts, p.shortcuts, icons.Home(), 0)
 		}
-		if len(v.favorites) > 0 {
-			renderPlacesSection(h, v, kind, "pathPickerSectionFavorites", wrapPlaces(v.favorites), icons.Star(), 1)
+		if len(p.favorites) > 0 {
+			renderPlacesSection(h, p.style, kind, "pathPickerSectionFavorites", placeFavorites, p.favorites, icons.Star(), 1)
 		}
-		if len(v.recent) > 0 {
-			renderPlacesSection(h, v, kind, "pathPickerSectionRecent", wrapPlaces(v.recent), icons.Clock(), 2)
+		if len(p.recent) > 0 {
+			renderPlacesSection(h, p.style, kind, "pathPickerSectionRecent", placeRecent, p.recent, icons.Clock(), 2)
 		}
 	})
 }
 
-func renderPlacesSection(h *binding, v *view, kind listingKind, titleKey string, places []resolvedPlace, defaultIcon *ui.SVG, tone uint8) {
+func renderPlacesSection(h *binding, style pathcore.Style, kind listingKind, titleKey string, section placeSectionKind, places []placeSlot, defaultIcon *ui.SVG, tone uint8) {
 	tokens := h.gate.tokens
-	sess := &v.sess
+	disabled := func() bool { return h.view.Get().disabled }
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
 		heading := ui.Text(i18n.Live(h.c, titleKey)).Style(paintutil.MicroSize(tokens), s.FontWeight(600), paintutil.MutedText(tokens), s.Padding(2, 8, 2, 8), s.SingleLine(true))
 		if kind == browserList {
 			heading.Style(paintutil.CaptionSize(tokens), s.FontWeight(500), s.Padding(2, 8))
 		}
-		for _, item := range places {
-			place := item.place
-			active := pathcore.EqualPath(sess.parts.Dir, place.Path, sess.style) && sess.parts.Query == ""
+		for i, item := range places {
+			slot := item
+			active := ui.NewMemo(func() bool {
+				v := h.view.Get()
+				return pathcore.EqualPath(v.sess.parts.Dir, slot.path, v.sess.style) && v.sess.parts.Query == ""
+			})
 
-			glyph := place.Icon
+			glyph := slot.icon
 			if glyph == nil {
 				glyph = defaultIcon
 			}
 			opts := button.Options{Icon: func() *ui.SVG { return glyph }, Style: button.Style{
-				Variant: button.Quiet, Size: button.Small, Selected: prop.Flag(active), NoTabStop: true,
+				Variant: button.Quiet, Size: button.Small, Selected: active.Get, NoTabStop: true,
 			}}
-			var btn ui.Element
-			if item.defaultHome {
-				btn = button.Button(i18n.Live(h.c, "pathPickerHome"), opts)
-			} else {
-				label := place.Label
-				if label == "" {
-					label = pathcore.BaseName(place.Path, sess.style)
-				}
-				btn = button.Button(label, opts)
-			}
-			btn.Disabled(v.disabled).AccessSelected(active).Tooltip(place.Path).KeepFocus().
+			btn := button.Button(placeLabelGetter(h, section, i, slot, style), opts)
+			btn.Disabled(disabled).AccessSelected(active).Tooltip(slot.path).KeepFocus().
 				Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.Start), paintutil.CaptionSize(tokens))
 			if kind == browserList {
 				btn.Style(s.Gap(8), paintutil.LabelSize(tokens), s.TextColor(func() s.Color {
 					tok := tokens.Get()
-					if active {
+					if active.Get() {
 						return tok.Accent.Blue.Text
 					}
 					switch tone {
@@ -117,32 +174,34 @@ func renderPlacesSection(h *binding, v *view, kind listingKind, titleKey string,
 				}), s.Overflow(s.Clip))
 			}
 			h.click(btn, func() {
-				h.state.navigateTo(place.Path, sess.style, true, false, h.opts.OnLoadDirectory)
+				v := h.view.Peek()
+				h.state.navigateTo(slot.path, v.sess.style, true, false, h.opts.OnLoadDirectory)
 				h.focus()
 			})
 		}
 	})
 }
 
-func renderPlacesStrip(h *binding, v *view) {
+func renderPlacesStrip(h *binding, p *placesSnapshot) {
 	state := h.state
 	tokens := h.gate.tokens
-	sess := &v.sess
-	shortcuts := resolvedShortcuts(v)
+	disabled := func() bool { return h.view.Get().disabled }
 
 	type chipItem struct {
-		item resolvedPlace
-		icon *ui.SVG
+		section placeSectionKind
+		idx     int
+		slot    placeSlot
+		icon    *ui.SVG
 	}
-	var all []chipItem
-	for _, p := range shortcuts {
-		all = append(all, chipItem{p, icons.Home()})
+	all := make([]chipItem, 0, len(p.shortcuts)+len(p.favorites)+len(p.recent))
+	for i, s := range p.shortcuts {
+		all = append(all, chipItem{placeShortcuts, i, s, icons.Home()})
 	}
-	for _, p := range v.favorites {
-		all = append(all, chipItem{resolvedPlace{place: p}, icons.Star()})
+	for i, f := range p.favorites {
+		all = append(all, chipItem{placeFavorites, i, f, icons.Star()})
 	}
-	for _, p := range v.recent {
-		all = append(all, chipItem{resolvedPlace{place: p}, icons.Clock()})
+	for i, r := range p.recent {
+		all = append(all, chipItem{placeRecent, i, r, icons.Clock()})
 	}
 	if len(all) == 0 {
 		return
@@ -156,29 +215,24 @@ func renderPlacesStrip(h *binding, v *view) {
 	).Scrollbars(false).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 			for _, entry := range all {
-				place := entry.item.place
-				active := pathcore.EqualPath(sess.parts.Dir, place.Path, sess.style) && sess.parts.Query == ""
+				slot := entry.slot
+				active := ui.NewMemo(func() bool {
+					v := h.view.Get()
+					return pathcore.EqualPath(v.sess.parts.Dir, slot.path, v.sess.style) && v.sess.parts.Query == ""
+				})
 
-				glyph := place.Icon
+				glyph := slot.icon
 				if glyph == nil {
 					glyph = entry.icon
 				}
 				opts := button.Options{Icon: func() *ui.SVG { return glyph }, Style: button.Style{
-					Variant: button.Quiet, Size: button.Compact, Selected: prop.Flag(active), NoTabStop: true,
+					Variant: button.Quiet, Size: button.Compact, Selected: active.Get, NoTabStop: true,
 				}}
-				var chip ui.Element
-				if entry.item.defaultHome {
-					chip = button.Button(i18n.Live(h.c, "pathPickerHome"), opts)
-				} else {
-					label := place.Label
-					if label == "" {
-						label = pathcore.BaseName(place.Path, sess.style)
-					}
-					chip = button.Button(label, opts)
-				}
-				chip.Disabled(v.disabled).AccessSelected(active).Tooltip(place.Path).KeepFocus()
+				chip := button.Button(placeLabelGetter(h, entry.section, entry.idx, slot, p.style), opts)
+				chip.Disabled(disabled).AccessSelected(active).Tooltip(slot.path).KeepFocus()
 				h.click(chip, func() {
-					state.navigateTo(place.Path, sess.style, true, false, h.opts.OnLoadDirectory)
+					v := h.view.Peek()
+					state.navigateTo(slot.path, v.sess.style, true, false, h.opts.OnLoadDirectory)
 					h.focus()
 				})
 			}

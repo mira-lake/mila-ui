@@ -104,7 +104,7 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 						}
 					})
 					ui.DynamicOn(dotKey.Get, func(k popoverDotKey) {
-						dotBtn := renderDotfilesToggle(h, k.autoDot, false, true)
+						dotBtn := renderDotfilesToggle(h, k.autoDot, nil, true)
 						h.click(dotBtn, func() {
 							if !popupAvailable() {
 								return

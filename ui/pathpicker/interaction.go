@@ -185,6 +185,7 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 	}
 	ui.OnCleanup(func() {
 		h.alive = false
+		h.help.Set(false)
 		h.activePress = nil
 		h.pressOwner = 0
 		if h.editor != nil && h.editor.Valid() {

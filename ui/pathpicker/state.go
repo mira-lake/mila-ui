@@ -49,7 +49,8 @@ type State struct {
 	scrollToActive    bool
 
 	// Inline new-folder draft state.
-	create pathcore.CreateTracker
+	create        pathcore.CreateTracker
+	createProblem pathcore.NameProblem
 
 	// Popover, dialog, and contextual help coordination.
 	dialogOpen bool
