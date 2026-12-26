@@ -180,6 +180,39 @@ func TestInsideStrokeStylePaintsInsideBounds(t *testing.T) {
 	}
 }
 
+func TestLeadingSelectionMarkStylePaintsLeadingEdgeOnly(t *testing.T) {
+	ui.TakeTurn(t)
+	markColor := s.RGB(0x00, 0xCC, 0x66)
+	bgColor := s.RGB(0x00, 0x00, 0x00)
+	var ltrEl, rtlEl, noopEl ui.Element
+	tt := ui.NewTester(func() {
+		ui.Row().Style(s.Size(s.Fill), s.Background(bgColor), s.Padding(8), s.Gap(8), s.Align(s.Start)).Children(func() {
+			ltrEl = ui.Box().Style(s.Size(24), s.Background(bgColor), LeadingSelectionMarkStyle(3, markColor, false))
+			rtlEl = ui.Box().Style(s.Size(24), s.Background(bgColor), LeadingSelectionMarkStyle(3, markColor, true))
+			noopEl = ui.Box().Style(s.Size(24), s.Background(bgColor), LeadingSelectionMarkStyle(0, markColor, false))
+		})
+	}, 100, 48)
+	t.Cleanup(tt.Close)
+	img := tt.Image()
+	ltrB, rtlB, noopB := ltrEl.Bounds(), rtlEl.Bounds(), noopEl.Bounds()
+	midY := int(ltrB.Y + ltrB.H/2)
+	if got := img.RGBAAt(int(ltrB.X+1), midY); got.G < 180 {
+		t.Fatalf("expected LTR leading bar on left edge, got %+v", got)
+	}
+	if got := img.RGBAAt(int(ltrB.X+ltrB.W/2), int(ltrB.Y)); got.G > 10 {
+		t.Fatalf("expected LTR top edge to remain background, got %+v", got)
+	}
+	if got := img.RGBAAt(int(rtlB.X+rtlB.W-2), midY); got.G < 180 {
+		t.Fatalf("expected RTL leading bar on right edge, got %+v", got)
+	}
+	if got := img.RGBAAt(int(rtlB.X+1), midY); got.G > 10 {
+		t.Fatalf("expected RTL left edge to remain background, got %+v", got)
+	}
+	if got := img.RGBAAt(int(noopB.X+1), midY); got.G > 10 {
+		t.Fatalf("expected noop LeadingSelectionMarkStyle to remain background, got %+v", got)
+	}
+}
+
 func TestStrokeArcSweepsClockwiseAndIgnoresNonPositiveSpan(t *testing.T) {
 	ui.TakeTurn(t)
 	arcInk := s.RGB(0xFF, 0x00, 0x00)
