@@ -48,9 +48,9 @@ func (l *blockLine) quote() bool {
 	return true
 }
 
-// match consumes only previously opened containers. Further markers inside
-// fenced code or raw HTML are literal content.
-func (c *containers) match(l *blockLine) bool {
+// match consumes existing prefixes and returns the matched depth. Keep the
+// stack intact until the caller has ruled out a lazy paragraph continuation.
+func (c *containers) match(l *blockLine) int {
 	for i, w := range c.width[:c.depth] {
 		if w == 0 {
 			if l.quote() {
@@ -68,10 +68,9 @@ func (c *containers) match(l *blockLine) bool {
 				continue
 			}
 		}
-		c.depth = i
-		return false
+		return i
 	}
-	return true
+	return c.depth
 }
 
 func (c *containers) open(l *blockLine, paragraph bool) (overflow bool) {

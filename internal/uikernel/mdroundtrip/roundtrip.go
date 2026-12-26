@@ -146,7 +146,12 @@ func scanBlocks(body string) Report {
 			line.text, body = body, ""
 		}
 
-		if !parents.match(&line) {
+		if matched := parents.match(&line); matched < parents.depth {
+			if inParagraph && line.lazyContinuation() {
+				header = strings.TrimSpace(line.text)
+				continue
+			}
+			parents.depth = matched
 			fence = fenceState{}
 			html = htmlNone
 			inParagraph = false
@@ -214,6 +219,24 @@ func scanBlocks(body string) Report {
 		inParagraph, header = true, strings.TrimSpace(rest)
 	}
 	return res
+}
+
+// A missing prefix is allowed for paragraph text, including type 7 tags.
+// Setext underlines and table delimiters require matching container prefixes.
+func (l *blockLine) lazyContinuation() bool {
+	l.readIndent(4)
+	s := l.text
+	if isBlankLine(s) {
+		return false
+	}
+	if l.indent >= 4 {
+		return true
+	}
+	if s[0] == '>' || listMarker(s, false) != 0 || isATXHeading(s) || isThematicBreak(s) {
+		return false
+	}
+	_, _, fence := parseFenceOpen(s)
+	return !fence && matchHTMLBlockStart(s, true) == htmlNone
 }
 
 func isMermaidInfo(info string) bool {
