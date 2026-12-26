@@ -480,3 +480,50 @@ func BenchmarkFilterCache10k(b *testing.B) {
 		check(b, &cache, curDir, false, opts.Query, rows, hidden)
 	})
 }
+
+func TestAutoIndexStyle(t *testing.T) {
+	const path = "C:/AA"
+	if CanonicalPathKey(path, StyleAuto) != CanonicalPathKey("c:/aa", StyleAuto) {
+		t.Error("inconsistent drive keys")
+	}
+	var c FilterCache
+	read := func(i int) EntryDescriptor {
+		return []EntryDescriptor{{Name: "BB", Path: "BB", IsDir: true}, {Name: "AA", Path: path, IsDir: true}}[i]
+	}
+	c.SetEntries(2, StyleAuto, read)
+	rows, _ := c.Filter("C:/", FilterOptions{}, StyleAuto, 1, func(int) string { return "c:/aa" }, read)
+	for _, target := range []string{"c:/aa", "bb"} {
+		if i, ok := c.FindIndexedRow(target, StyleAuto, len(rows)); !ok || i < 0 || target == "c:/aa" && !rows[i].Favorite {
+			t.Errorf("%q: row %d, indexed %t, rows %+v", target, i, ok, rows)
+		}
+	}
+	if _, ok := c.FindIndexedRow(path, StylePOSIX, len(rows)); ok {
+		t.Error("incompatible lookup did not fall back")
+	}
+}
+
+func TestExtensionWhitespace(t *testing.T) {
+	var c FilterCache
+	names := []string{"x.go ", " .go", ".go", "x.Go"}
+	read := func(i int) EntryDescriptor { return EntryDescriptor{Name: names[i]} }
+	c.SetEntries(len(names), StylePOSIX, read)
+	rows, _ := c.Filter("/work", FilterOptions{FileMode: true, ShowHidden: true, AllowedExtensions: []string{" go "}}, StylePOSIX, 0, nil, read)
+	if len(rows) != 2 || rows[0].Index != 1 || rows[1].Index != 3 {
+		t.Errorf("filtered %+v", rows)
+	}
+	for _, ext := range []string{"", "  "} {
+		if !prepareExtensions([]string{"go", ext}).match("a.exe") {
+			t.Errorf("blank extension %q did not allow all files", ext)
+		}
+	}
+}
+
+func TestWindowsSearchAndSiblingCase(t *testing.T) {
+	var c FilterCache
+	read := func(int) EntryDescriptor { return EntryDescriptor{Name: "Σ", IsDir: true} }
+	c.SetEntries(1, StyleWindows, read)
+	rows, _ := c.Filter("C:/", FilterOptions{Query: "ς"}, StyleWindows, 0, nil, read)
+	if len(rows) != 0 || c.FindSiblingIndex("ς", StyleWindows) != 0 {
+		t.Error("expected lowercase search and case-folded sibling lookup")
+	}
+}

@@ -19,6 +19,7 @@ type preparedQuery struct {
 	ascii         bool
 	lowASCII      string
 	lowQueryRunes []rune
+	failure       []int
 }
 
 const unicodeQueryStackCap = 32
@@ -40,11 +41,60 @@ func prepareQuery(query string) preparedQuery {
 			ascii:         true,
 			lowASCII:      low,
 			lowQueryRunes: lowRunes,
+			failure:       queryFailure(lowRunes),
 		}
 	}
-	return preparedQuery{
-		lowQueryRunes: lowerRunes(query),
+	low := lowerRunes(query)
+	return preparedQuery{lowQueryRunes: low, failure: queryFailure(low)}
+}
+
+// Long queries share a KMP failure table across the listing. Short
+// queries use bounded comparisons without allocating a table.
+func queryFailure(q []rune) []int {
+	if len(q) <= unicodeQueryStackCap {
+		return nil
 	}
+	table := make([]int, len(q))
+	j := 0
+	for i := 1; i < len(q); i++ {
+		for j > 0 && q[j] != q[i] {
+			j = table[j-1]
+		}
+		if q[j] == q[i] {
+			j++
+		}
+		table[i] = j
+	}
+	return table
+}
+
+// contiguous finds the first word boundary match, falling back to the
+// first interior match. The caller has already checked the prefix.
+func (pq preparedQuery) contiguous(n int, at func(int) rune, boundary func(int) bool) (pos, base int) {
+	q := pq.lowQueryRunes
+	pos = -1
+	j := 0
+	for i := range n {
+		r := at(i)
+		for j > 0 && q[j] != r {
+			j = pq.failure[j-1]
+		}
+		if q[j] != r {
+			continue
+		}
+		j++
+		if j == len(q) {
+			start := i + 1 - j
+			if boundary(start) {
+				return start, 680
+			}
+			if pos < 0 {
+				pos = start
+			}
+			j = pq.failure[j-1]
+		}
+	}
+	return pos, 500
 }
 
 func runesEqual(a, b []rune) bool {
@@ -87,12 +137,13 @@ func fuzzyMatchPreparedInto(name, lowerName string, pq preparedQuery, dst []Matc
 		return 0, dst, false
 	}
 	if pq.ascii && kernelbase.IsASCII(name) {
-		return fuzzyMatchASCIIInto(name, lowerName, pq.lowASCII, dst)
+		return fuzzyMatchASCIIInto(name, lowerName, pq, dst)
 	}
 	return fuzzyMatchUnicodeInto(name, lowerName, pq, dst)
 }
 
-func fuzzyMatchASCIIInto(name, lowerName, lowQuery string, dst []MatchSpan) (int, []MatchSpan, bool) {
+func fuzzyMatchASCIIInto(name, lowerName string, pq preparedQuery, dst []MatchSpan) (int, []MatchSpan, bool) {
+	lowQuery := pq.lowASCII
 	n := len(name)
 	m := len(lowQuery)
 	if n < m {
@@ -153,33 +204,17 @@ func fuzzyMatchASCIIInto(name, lowerName, lowQuery string, dst []MatchSpan) (int
 		return score, append(dst, MatchSpan{Start: 0, End: m}), true
 	}
 
-	// 3. Word/segment boundary contiguous match.
-	limit := n - m
-	for i := 1; i <= limit; i++ {
-		if !isWordBoundaryASCII(name, i) {
-			continue
-		}
-		ok := true
-		for j := 0; j < m; j++ {
-			if byteAt(i+j) != lowQuery[j] {
-				ok = false
-				break
-			}
-		}
-		if ok {
-			score := 680 - min(i*3, 120)
-			return score, append(dst, MatchSpan{Start: i, End: i + m}), true
-		}
-	}
-
-	// 4. Contiguous substring match.
-	if hasLower {
-		if pos := strings.Index(lowerName, lowQuery); pos >= 0 {
-			score := 500 - min(pos*3, 120)
-			return score, append(dst, MatchSpan{Start: pos, End: pos + m}), true
+	if pq.failure != nil {
+		if pos, base := pq.contiguous(n, func(i int) rune { return rune(byteAt(i)) }, func(i int) bool { return isWordBoundaryASCII(name, i) }); pos >= 0 {
+			return base - min(pos*3, 120), append(dst, MatchSpan{Start: pos, End: pos + len(pq.lowQueryRunes)}), true
 		}
 	} else {
-		for i := 0; i <= limit; i++ {
+		// 3. Word/segment boundary contiguous match.
+		limit := n - m
+		for i := 1; i <= limit; i++ {
+			if !isWordBoundaryASCII(name, i) {
+				continue
+			}
 			ok := true
 			for j := 0; j < m; j++ {
 				if byteAt(i+j) != lowQuery[j] {
@@ -188,12 +223,34 @@ func fuzzyMatchASCIIInto(name, lowerName, lowQuery string, dst []MatchSpan) (int
 				}
 			}
 			if ok {
-				score := 500 - min(i*3, 120)
+				score := 680 - min(i*3, 120)
 				return score, append(dst, MatchSpan{Start: i, End: i + m}), true
 			}
 		}
-	}
 
+		// 4. Contiguous substring match.
+		if hasLower {
+			if pos := strings.Index(lowerName, lowQuery); pos >= 0 {
+				score := 500 - min(pos*3, 120)
+				return score, append(dst, MatchSpan{Start: pos, End: pos + m}), true
+			}
+		} else {
+			for i := 0; i <= limit; i++ {
+				ok := true
+				for j := 0; j < m; j++ {
+					if byteAt(i+j) != lowQuery[j] {
+						ok = false
+						break
+					}
+				}
+				if ok {
+					score := 500 - min(i*3, 120)
+					return score, append(dst, MatchSpan{Start: i, End: i + m}), true
+				}
+			}
+		}
+
+	}
 	// 5. Ordered fuzzy subsequence favoring word boundaries and consecutive runs.
 	var posBuf [32]int
 	var bestBuf [32]int
@@ -359,18 +416,24 @@ func fuzzyMatchUnicodeInto(name, lowerName string, pq preparedQuery, dst []Match
 		return score, append(dst, MatchSpan{Start: 0, End: len(lowQueryRunes)}), true
 	}
 
-	// 3. Word/segment boundary contiguous match
-	if pos := findBoundarySubstring(rawRunes, lowNameRunes, lowQueryRunes); pos >= 0 {
-		score := 680 - min(pos*3, 120)
-		return score, append(dst, MatchSpan{Start: pos, End: pos + len(lowQueryRunes)}), true
-	}
+	if pq.failure != nil {
+		if pos, base := pq.contiguous(len(rawRunes), func(i int) rune { return lowNameRunes[i] }, func(i int) bool { return isWordBoundary(rawRunes, i) }); pos >= 0 {
+			return base - min(pos*3, 120), append(dst, MatchSpan{Start: pos, End: pos + len(pq.lowQueryRunes)}), true
+		}
+	} else {
+		// 3. Word/segment boundary contiguous match
+		if pos := findBoundarySubstring(rawRunes, lowNameRunes, lowQueryRunes); pos >= 0 {
+			score := 680 - min(pos*3, 120)
+			return score, append(dst, MatchSpan{Start: pos, End: pos + len(lowQueryRunes)}), true
+		}
 
-	// 4. Contiguous substring match
-	if pos := findSubstringRunes(lowNameRunes, lowQueryRunes); pos >= 0 {
-		score := 500 - min(pos*3, 120)
-		return score, append(dst, MatchSpan{Start: pos, End: pos + len(lowQueryRunes)}), true
-	}
+		// 4. Contiguous substring match
+		if pos := findSubstringRunes(lowNameRunes, lowQueryRunes); pos >= 0 {
+			score := 500 - min(pos*3, 120)
+			return score, append(dst, MatchSpan{Start: pos, End: pos + len(lowQueryRunes)}), true
+		}
 
+	}
 	// 5. Ordered fuzzy subsequence favoring word boundaries and consecutive runs.
 	return fuzzySubsequenceInto(rawRunes, lowNameRunes, lowQueryRunes, dst)
 }
@@ -551,12 +614,8 @@ func (p preparedExtensions) match(lowerName string) bool {
 	if p.allowAll {
 		return true
 	}
-	trimmed := strings.TrimSpace(lowerName)
-	if trimmed == "" {
-		return false
-	}
 	for _, e := range p.exts {
-		if strings.HasSuffix(trimmed, e) && len(trimmed) > len(e) {
+		if strings.HasSuffix(lowerName, e) && len(lowerName) > len(e) {
 			return true
 		}
 	}
@@ -693,8 +752,14 @@ func filterIndex(
 		if contextRow && !opts.ShowFilesInDirectoryMode {
 			continue
 		}
-		if !desc.IsDir && !exts.match(lower) {
-			continue
+		if !desc.IsDir && !exts.allowAll {
+			name := lower
+			if style == StyleWindows {
+				name = windowsSegment(name)
+			}
+			if !exts.match(name) {
+				continue
+			}
 		}
 
 		spanStart := len(spanBuf)

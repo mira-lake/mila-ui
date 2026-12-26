@@ -69,15 +69,17 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 		}
 	}
 
-	entryName := ""
+	var entryName, entryPath string
 	if res.Entry != nil {
 		entryName = res.Entry.Name
+		entryPath = res.Entry.Path
 	}
 	outcome := s.create.ApplyResult(pathcore.CreateResultInput{
 		RequestID:    res.RequestID,
 		ParentPath:   res.ParentPath,
 		CreatedPath:  res.CreatedPath,
 		EntryName:    entryName,
+		EntryPath:    entryPath,
 		ErrorMessage: res.ErrorMessage,
 	}, &s.dir, s.currentDir, s.style)
 

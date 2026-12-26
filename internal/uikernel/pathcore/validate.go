@@ -43,10 +43,7 @@ func ValidateEntryName(raw string, existing []string, style Style) NameProblem {
 		return NameEmpty
 	}
 	resolved := ResolveStyle(style)
-	name := raw
-	if resolved == StyleWindows {
-		name = strings.TrimSpace(raw)
-	}
+	name := CreationName(raw, resolved)
 	if name == "." || name == ".." {
 		return NameDotSegment
 	}
@@ -61,37 +58,13 @@ func ValidateEntryName(raw string, existing []string, style Style) NameProblem {
 			}
 		}
 	}
-	if resolved == StyleWindows {
-		if strings.HasSuffix(name, ".") || strings.HasSuffix(raw, " ") {
-			return NameReserved
-		}
-		base := name
-		if dot := strings.IndexByte(base, '.'); dot >= 0 {
-			base = base[:dot]
-		}
-		if isWindowsReservedDevice(base) {
-			return NameReserved
-		}
+	if resolved == StyleWindows && (windowsReserved(name) || strings.HasSuffix(raw, " ")) {
+		return NameReserved
 	}
 	for _, ex := range existing {
-		if resolved == StyleWindows {
-			if strings.EqualFold(ex, name) {
-				return NameDuplicate
-			}
-		} else if ex == name {
+		if equalName(ex, name, resolved) {
 			return NameDuplicate
 		}
 	}
 	return NameOK
-}
-
-func isWindowsReservedDevice(base string) bool {
-	switch strings.ToUpper(base) {
-	case "CON", "PRN", "AUX", "NUL",
-		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
-		return true
-	default:
-		return false
-	}
 }

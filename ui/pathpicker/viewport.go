@@ -309,7 +309,7 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 			spec.detail = prop.Str(state.dir.ErrorMessage)
 		}
 		switch {
-		case o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto:
+		case sess.target.WillCreate:
 			spec.icon = icons.FolderPlus()
 			spec.tone = statusToneInfo
 			spec.detail = i18n.Live(c, "pathPickerWillCreateHint")

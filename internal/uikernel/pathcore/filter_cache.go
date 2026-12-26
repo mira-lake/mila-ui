@@ -2,7 +2,6 @@ package pathcore
 
 import (
 	"strings"
-	"unicode"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
@@ -47,8 +46,15 @@ func BuildEntryIndex(count int, style Style, read func(int) EntryDescriptor) Ent
 		idx.names[i] = desc.Name
 		idx.meta[i] = entryIndexMeta{
 			lowerName: strings.ToLower(desc.Name),
-			pathKey:   CanonicalPathKey(desc.Path, style),
+			pathKey:   desc.Path,
 		}
+		if idx.style == StyleAuto && DetectStyle(desc.Path) == StyleWindows {
+			idx.style = StyleWindows
+		}
+	}
+	idx.style = ResolveStyle(idx.style)
+	for i := range idx.meta {
+		idx.meta[i].pathKey = CanonicalPathKey(idx.meta[i].pathKey, idx.style)
 	}
 	return idx
 }
@@ -57,21 +63,10 @@ func BuildEntryIndex(count int, style Style, read func(int) EntryDescriptor) Ent
 // Windows so map keys agree with EqualPath semantics without collapsing
 // distinct non-equivalent characters.
 func CanonicalPathKey(path string, style Style) string {
+	style = ResolveStyle(style, path)
 	norm := Normalize(path, style)
 	if style == StyleWindows {
-		return strings.Map(func(r rune) rune {
-			if r > unicode.MaxASCII {
-				first := r
-				for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
-					first = min(first, next)
-				}
-				r = first
-			}
-			if r >= 'A' && r <= 'Z' {
-				return r + ('a' - 'A')
-			}
-			return r
-		}, norm)
+		return foldWindows(norm)
 	}
 	return norm
 }
@@ -215,7 +210,8 @@ func (c *FilterCache) SetEntries(count int, style Style, read func(int) EntryDes
 	c.UseIndex(BuildEntryIndex(count, style, read))
 }
 
-// UseIndex installs an existing immutable EntryIndex and invalidates derived caches.
+// UseIndex installs an immutable listing snapshot and invalidates derived caches.
+// Rebuild the index whenever any descriptor field or the entry order changes.
 func (c *FilterCache) UseIndex(idx EntryIndex) {
 	if c == nil {
 		return
@@ -279,6 +275,9 @@ func (c *FilterCache) ValidateCreateName(name string, style Style) NameProblem {
 	if c == nil {
 		return ValidateEntryName(name, nil, style)
 	}
+	if style == StyleAuto {
+		style = c.index.style
+	}
 	cached := &c.createValidation
 	if !cached.valid || cached.name != name || cached.style != style {
 		*cached = nameValidationCache{
@@ -296,7 +295,14 @@ func (c *FilterCache) FindSiblingIndex(name string, style Style) int {
 	if c == nil || len(c.index.meta) == 0 {
 		return -1
 	}
-	target := CreationName(name, style)
+	if style == StyleAuto {
+		style = c.index.style
+	}
+	target := name
+	// A trailing space is invalid in a Windows entry, but may be present in a draft.
+	if style == StyleWindows && windowsSegment(name) != name {
+		target = CreationName(name, style)
+	}
 	if target == "" {
 		return -1
 	}
@@ -322,6 +328,8 @@ func (c *FilterCache) FindSiblingIndex(name string, style Style) int {
 
 // Filter returns the cached ranked rows and hidden count for opts, recomputing
 // only when the index, filter key, extensions, or favorites set changes.
+// read must refer to the indexed snapshot. Rows and their Spans are borrowed
+// read-only slices. Copy them before editing.
 func (c *FilterCache) Filter(
 	loadedDir string,
 	opts FilterOptions,
@@ -332,6 +340,12 @@ func (c *FilterCache) Filter(
 ) ([]CachedRow, int) {
 	if c == nil || len(c.index.meta) == 0 || read == nil {
 		return nil, 0
+	}
+	if style == StyleAuto {
+		style = c.index.style
+		if DetectStyle(loadedDir) == StyleWindows {
+			style = StyleWindows
+		}
 	}
 	c.favorites.Sync(favCount, favPathAt, style)
 	key := filterCacheKey{
@@ -369,6 +383,12 @@ func (c *FilterCache) FindIndexedRow(target string, style Style, rowCount int) (
 		return -1, true
 	}
 	if c == nil || len(c.cachedIndexByPath) == 0 {
+		return -1, false
+	}
+	if style == StyleAuto {
+		style = c.cachedFilterKey.style
+	}
+	if style != c.cachedFilterKey.style {
 		return -1, false
 	}
 	if idx, ok := c.cachedIndexByPath[CanonicalPathKey(target, style)]; ok && idx < rowCount {

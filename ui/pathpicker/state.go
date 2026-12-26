@@ -292,8 +292,7 @@ func (s *State) navigateTo(dir string, style pathcore.Style, updateInput bool, f
 		s.setCaretToEnd(next)
 	}
 	needHidden := s.showHidden
-	loadedCovers := s.dir.LoadedCovers(norm, style, needHidden)
-	if load != nil && (forceReload || !sameDir || !loadedCovers) {
+	if load != nil && (forceReload || !sameDir || s.dir.NeedsLoad(norm, style, needHidden)) {
 		s.requestDirectory(norm, style, needHidden, forceReload, load)
 	}
 }
