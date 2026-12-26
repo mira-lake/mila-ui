@@ -119,13 +119,10 @@ func itemStylePalette(tok *theme.Tokens) menucore.ItemStylePalette {
 		SelectionSurface:   toRGBA8(tok.Selection.Surface),
 		SelectionHover:     toRGBA8(tok.Selection.SurfaceHover),
 		SelectionPressed:   toRGBA8(tok.Selection.SurfacePressed),
-		SelectionBorder:    toRGBA8(tok.Selection.Border),
-		BorderStrong:       toRGBA8(tok.Border.Strong),
 		TextPrimary:        toRGBA8(tok.Text.Primary),
 		TextMuted:          toRGBA8(tok.Text.Muted),
 		DisabledText:       toRGBA8(tok.Disabled.Text),
 		DisabledIcon:       toRGBA8(tok.Disabled.Icon),
-		StrokeElevation:    tok.Traits.StrokeElevation,
 		FlatRestingSurface: tok.Traits.FlatRestingSurfaces,
 	}
 }
@@ -271,8 +268,6 @@ func styleMenuItemReactive(
 			if nextSnap.width <= 0 {
 				nextSnap.width = theme.BorderWidthStrong
 			}
-		} else if res.DrawStroke {
-			nextSnap.edge, nextSnap.width = fromRGBA8(res.StrokeEdge), theme.BorderWidthBase
 		}
 		if nextSnap != drawSnap {
 			drawSnap = nextSnap

@@ -781,10 +781,11 @@ func tabSurfaceAttr(v Variant, tok theme.Tokens, accent s.Color, on, hovered, pr
 			ink = accent
 		}
 		weight = s.Semibold
+		flat := tok.Traits.FlatRestingSurfaces
 		switch {
 		case v == Plucked:
 			bg = s.Transparent
-		case v == Line && tok.Traits.FlatRestingSurfaces:
+		case v == Line && flat:
 			switch {
 			case pressed:
 				bg = tok.Surface.Pressed
@@ -797,7 +798,7 @@ func tabSurfaceAttr(v Variant, tok theme.Tokens, accent s.Color, on, hovered, pr
 			bg = tok.Selection.SurfacePressed
 		case hovered:
 			bg = tok.Selection.SurfaceHover
-		case tok.Traits.FlatRestingSurfaces:
+		case flat:
 			bg = tok.Selection.Surface
 		case v != Line:
 			bg = tok.Surface.Raised
@@ -821,8 +822,12 @@ func tabVariantChromeAttr(v Variant, tok theme.Tokens, accent s.Color, on, hover
 		case on:
 			edge = selectedTabEdge(tok, accent)
 			shadow = tok.Shadow.Subtle.Attr()
-		case hovered || pressed:
+		case tok.Traits.StrokeElevation && (hovered || pressed):
 			edge = buttonface.ResolveActionFace(&tok, buttonface.Quiet, false, false, disabled, hovered, pressed).Border
+		case pressed:
+			edge = tok.Action.GhostBorderPressed
+		case hovered && tok.Selection.Outline.A != 0:
+			edge = tok.Action.GhostBorderHover
 		}
 		return s.Of(
 			s.Radius(radius),

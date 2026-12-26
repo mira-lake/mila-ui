@@ -70,13 +70,10 @@ func sampleHoldPalette(dark, oled, translucent bool) HoldPalette {
 					SelectionSurface:   testRGB(30, 30, 34, 255),
 					SelectionHover:     testRGB(40, 40, 46, 255),
 					SelectionPressed:   testRGB(52, 52, 58, 255),
-					SelectionBorder:    testRGB(255, 255, 255, 255),
-					BorderStrong:       testRGB(160, 160, 168, 255),
 					TextPrimary:        testRGB(255, 255, 255, 255),
 					TextMuted:          testRGB(152, 152, 160, 255),
 					DisabledText:       testRGB(110, 110, 118, 255),
 					DisabledIcon:       testRGB(110, 110, 118, 255),
-					StrokeElevation:    true,
 					FlatRestingSurface: true,
 				},
 				TextSecondary:            testRGB(200, 200, 208, 255),
@@ -111,8 +108,6 @@ func sampleHoldPalette(dark, oled, translucent bool) HoldPalette {
 					SelectionSurface: testRGB(59, 130, 246, 48),
 					SelectionHover:   testRGB(59, 130, 246, 68),
 					SelectionPressed: testRGB(59, 130, 246, 88),
-					SelectionBorder:  testRGB(96, 165, 250, 255),
-					BorderStrong:     testRGB(120, 128, 140, 255),
 					TextPrimary:      testRGB(242, 244, 248, 255),
 					TextMuted:        testRGB(154, 162, 174, 255),
 					DisabledText:     testRGB(110, 118, 130, 255),
@@ -149,8 +144,6 @@ func sampleHoldPalette(dark, oled, translucent bool) HoldPalette {
 				SelectionSurface: testRGB(37, 99, 235, 28),
 				SelectionHover:   testRGB(37, 99, 235, 42),
 				SelectionPressed: testRGB(37, 99, 235, 58),
-				SelectionBorder:  testRGB(37, 99, 235, 255),
-				BorderStrong:     testRGB(100, 116, 139, 255),
 				TextPrimary:      testRGB(15, 23, 42, 255),
 				TextMuted:        testRGB(100, 116, 139, 255),
 				DisabledText:     testRGB(148, 163, 184, 255),
@@ -587,9 +580,6 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 				for _, pr := range []bool{false, true} {
 					for _, dis := range []bool{false, true} {
 						st := ResolveItemStyle(&pal.ItemStylePalette, sel, hi, pr, dis)
-						if st.DrawStroke {
-							t.Fatalf("%s: unexpected stroke border on menu item", cfg.name)
-						}
 						if cfg.oled && !sel && (dis || (!hi && !pr)) && st.Fill != pal.SurfaceCanvas {
 							t.Fatalf("%s: OLED resting/disabled fill must stay pure canvas, got %+v", cfg.name, st.Fill)
 						}
@@ -675,11 +665,11 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 		t.Fatal("OLED danger low-contrast mark should fall back to holdEdgeColor")
 	}
 
-	// FlatRestingSurface without StrokeElevation uses SurfaceCanvas on resting item.
-	flatNoStroke := sampleHoldPalette(false, false, false)
-	flatNoStroke.FlatRestingSurface = true
-	if st := ResolveItemStyle(&flatNoStroke.ItemStylePalette, false, false, false, false); st.Fill != flatNoStroke.SurfaceCanvas {
-		t.Fatalf("flat resting without stroke = %+v, want SurfaceCanvas", st.Fill)
+	// FlatRestingSurface uses SurfaceCanvas on resting item.
+	flatRest := sampleHoldPalette(false, false, false)
+	flatRest.FlatRestingSurface = true
+	if st := ResolveItemStyle(&flatRest.ItemStylePalette, false, false, false, false); st.Fill != flatRest.SurfaceCanvas {
+		t.Fatalf("flat resting fill = %+v, want SurfaceCanvas", st.Fill)
 	}
 
 	// Very translucent overlay + translucent highlight forces dual-tone >= 9:1 edge

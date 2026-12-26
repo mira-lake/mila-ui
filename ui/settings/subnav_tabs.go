@@ -632,7 +632,7 @@ func bindSubNavTabOverlay(
 		}
 
 		var perimeter s.Color
-		if !dis && (vert || !active) {
+		if !dis && tok.Traits.StrokeElevation && (vert || !active) {
 			perimeter = buttonface.ResolveActionFace(tok, buttonface.Quiet, false, false, dis, tabHovered.Peek(), pressed.Peek()).Border
 		}
 		if perimeter.A != 0 {

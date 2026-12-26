@@ -237,7 +237,9 @@ func TestSettingsSemanticAppearance(t *testing.T) {
 					}
 					assertPixel("unselected OLED hover face", tabX, tabY+5, tok.Surface.Hover)
 				} else {
-					assertPixel("unselected tab hover face", tabX, tabY+5, theme.Composite(tok.Surface.Hover, tok.Surface.Base))
+					wantHover := theme.Composite(tok.Surface.Hover, tok.Surface.Base)
+					assertPixel("unselected non-OLED borderless hover top edge", tabX, tabY, wantHover)
+					assertPixel("unselected tab hover face", tabX, tabY+5, wantHover)
 				}
 
 				scroll.ScrollTo(0, 40)
@@ -249,6 +251,70 @@ func TestSettingsSemanticAppearance(t *testing.T) {
 				if mode == theme.AppearanceBlack {
 					assertPixel("outside elevated OLED card", int(previewBounds.X)-21, py, host)
 				}
+			})
+		}
+	}
+}
+
+func TestSubNavNonOLEDHighContrastOmitsHoverPressPerimeter(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		for _, ori := range []struct {
+			name string
+			dir  settings.SubNavOrientation
+		}{
+			{"horizontal", settings.SubNavHorizontal},
+			{"vertical", settings.SubNavVertical},
+		} {
+			t.Run(fmt.Sprintf("%s/%s", mode, ori.name), func(t *testing.T) {
+				active := ui.NewSignal("general")
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+						settings.SubNavLayout(active, []settings.SubNavItem{
+							{ID: "general", Label: "General"},
+							{ID: "account", Label: "Account"},
+						}, settings.SubNavOptions{Orientation: ori.dir}, nil)
+					})
+				}, testkit.WithSize(520, 260), testkit.WithMode(mode), testkit.WithHighContrast(true), testkit.WithReduceMotion(true))
+				h.SettleFrames(2)
+
+				tok := h.Tokens().Peek()
+				tab := h.MustAccessByRole(ui.RoleTab, "Account").Bounds
+				midX, topY := int(tab.X+tab.W/2), int(tab.Y)
+				center := ui.Point{X: tab.X + tab.W/2, Y: tab.Y + tab.H/2}
+				backdrop := tok.Surface.Base
+				hoverFill, pressFill := tok.Surface.Hover, tok.Surface.Pressed
+				if ori.dir == settings.SubNavVertical {
+					backdrop = tok.Surface.Canvas
+					hoverFill, pressFill = tok.Action.GhostHover, tok.Action.GhostPressed
+				}
+				wantHover := theme.Composite(hoverFill, backdrop)
+				wantPress := theme.Composite(pressFill, backdrop)
+				wantHoverEdge := theme.Composite(tok.Action.GhostBorderHover, backdrop)
+				wantPressEdge := theme.Composite(tok.Action.GhostBorderPressed, backdrop)
+
+				assertNear := func(label string, got color.RGBA, want s.Color) {
+					t.Helper()
+					if !testkit.RGBANear(got, color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}, 1) {
+						t.Errorf("%s top edge = %v, want borderless fill %v", label, got, want)
+					}
+				}
+
+				h.MoveTo(center)
+				h.Frame()
+				gotHover := h.Image().RGBAAt(midX, topY)
+				assertNear("hover", gotHover, wantHover)
+				if testkit.RGBANear(gotHover, color.RGBA{R: wantHoverEdge.R, G: wantHoverEdge.G, B: wantHoverEdge.B, A: 255}, 1) {
+					t.Errorf("non-OLED HC hover unexpectedly painted GhostBorderHover %v", gotHover)
+				}
+
+				h.Press(center, 0)
+				h.Frame()
+				gotPress := h.Image().RGBAAt(midX, topY)
+				assertNear("press", gotPress, wantPress)
+				if testkit.RGBANear(gotPress, color.RGBA{R: wantPressEdge.R, G: wantPressEdge.G, B: wantPressEdge.B, A: 255}, 1) {
+					t.Errorf("non-OLED HC press unexpectedly painted GhostBorderPressed %v", gotPress)
+				}
+				h.Release(ui.Point{X: 2, Y: 2})
 			})
 		}
 	}

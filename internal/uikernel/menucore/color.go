@@ -131,7 +131,7 @@ func resolveDisabledDescriptionInk(textMuted, textPrimary, surfaceOverlay, surfa
 	return rgbaFitInk(textMuted, backdrop, contrastNormalText, textPrimary)
 }
 
-// ItemStylePalette carries the theme surface/text/border colors needed to style
+// ItemStylePalette carries the theme surface/text colors needed to style
 // a native menu item row and compute its cutout backdrop.
 type ItemStylePalette struct {
 	SurfaceCanvas      colorcore.RGBA8
@@ -141,24 +141,19 @@ type ItemStylePalette struct {
 	SelectionSurface   colorcore.RGBA8
 	SelectionHover     colorcore.RGBA8
 	SelectionPressed   colorcore.RGBA8
-	SelectionBorder    colorcore.RGBA8
-	BorderStrong       colorcore.RGBA8
 	TextPrimary        colorcore.RGBA8
 	TextMuted          colorcore.RGBA8
 	DisabledText       colorcore.RGBA8
 	DisabledIcon       colorcore.RGBA8
-	StrokeElevation    bool
 	FlatRestingSurface bool
 }
 
 // ItemStyleResult holds the resolved surface fill, avatar/badge cutout surface,
-// base text color, and optional OLED highlight stroke for one menu item.
+// base text color, and border clearing flag for one menu item.
 type ItemStyleResult struct {
 	Fill        colorcore.RGBA8
 	Cutout      colorcore.RGBA8
 	TextColor   colorcore.RGBA8
-	StrokeEdge  colorcore.RGBA8
-	DrawStroke  bool
 	ClearBorder bool
 }
 
