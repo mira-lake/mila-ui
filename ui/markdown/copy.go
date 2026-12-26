@@ -204,48 +204,7 @@ func buildSourceCopyTool(
 		Icon: func() *ui.SVG { return copyGlyph(statusSig.Get()) },
 	}).KeepFocus()
 
-	blocked := mount.GuardTargetRelease(b, func() func() bool {
-		if (isDisabled != nil && isDisabled()) || (isInactiveNow != nil && isInactiveNow()) {
-			return readers.False
-		}
-		if snapStamp == nil {
-			return nil
-		}
-		stamp := snapStamp()
-		return func() bool {
-			return (isDisabled == nil || !isDisabled()) && stamp == snapStamp()
-		}
-	})
-
-	status := clipboard.Bind(b, func() string {
-		if readText == nil {
-			return ""
-		}
-		return ui.Untrack(readText)
-	}, clipboard.Options[uint64]{
-		Source:   retireKey,
-		Duration: 2 * time.Second,
-		Allow: func() bool {
-			return !blocked() &&
-				(isDisabled == nil || !isDisabled()) &&
-				(isInactiveNow == nil || !isInactiveNow())
-		},
-	})
-	readers.WatchInt(func() int { return int(status.Get()) }, func(raw, _ int) {
-		next := clipboard.Status(raw)
-		if next != clipboard.Idle &&
-			((isInactiveNow != nil && isInactiveNow()) ||
-				(isDisabled != nil && isDisabled())) {
-			retireCopy()
-			if statusSig.Peek() != clipboard.Idle {
-				statusSig.Set(clipboard.Idle)
-			}
-			return
-		}
-		if statusSig.Peek() != next {
-			statusSig.Set(next)
-		}
-	})
+	status := bindReaderCopy(b, statusSig, retireKey, retireCopy, readText, nil, isDisabled, isInactiveNow, snapStamp)
 	return b, status
 }
 
@@ -261,6 +220,13 @@ func buildFenceCopyButton(
 	reduced ui.Reader[bool],
 ) ui.Element {
 	retireKey, retireCopy := bindCopyRetireKey(st, code, hostInactive, reduced)
+	if open != nil {
+		ui.Watch(open, func(v, prev bool) {
+			if v && !prev {
+				retireCopy()
+			}
+		})
+	}
 	statusSig := ui.NewSignal(clipboard.Idle).OwnedWrite()
 
 	label := func() string { return fenceCopyText(c, "copyCode") }
@@ -297,57 +263,50 @@ func buildFenceCopyButton(
 		}),
 	).KeepFocus()
 
+	bindReaderCopy(btn, statusSig, retireKey, retireCopy, code, open, isDisabled, isInactiveNow, snapStamp)
+	return btn
+}
+
+func bindReaderCopy(btn ui.Element, statusSig *ui.Signal[clipboard.Status], retireKey ui.Reader[uint64], retireCopy func(), text func() string, open, isDisabled, isInactiveNow func() bool, snapStamp func() uint64) ui.Reader[clipboard.Status] {
+	// The reader's live inactivity check already includes inherited Disabled.
+	unavailable := func() bool {
+		if isInactiveNow != nil {
+			return isInactiveNow()
+		}
+		return isDisabled != nil && isDisabled()
+	}
 	blocked := mount.GuardTargetRelease(btn, func() func() bool {
-		if (open != nil && ui.Untrack(open)) ||
-			(isDisabled != nil && isDisabled()) ||
-			(isInactiveNow != nil && isInactiveNow()) {
+		if (open != nil && ui.Untrack(open)) || unavailable() {
 			return readers.False
 		}
 		if snapStamp == nil {
 			return nil
 		}
 		stamp := snapStamp()
-		return func() bool {
-			return (isDisabled == nil || !isDisabled()) &&
-				(open == nil || !ui.Untrack(open)) &&
-				stamp == snapStamp()
-		}
+		return func() bool { return stamp == snapStamp() }
 	})
-
-	var disReader ui.Reader[bool]
+	var disabled ui.Reader[bool]
 	if open != nil {
-		disReader = readers.FlagOf(open)
+		disabled = readers.FlagOf(open)
 	}
 	status := clipboard.Bind(btn, func() string {
-		if code == nil {
+		if text == nil {
 			return ""
 		}
-		return ui.Untrack(code)
+		return ui.Untrack(text)
 	}, clipboard.Options[uint64]{
-		Source:   retireKey,
-		Duration: 2 * time.Second,
-		Disabled: disReader,
-		Allow: func() bool {
-			return !blocked() &&
-				(open == nil || !ui.Untrack(open)) &&
-				(isDisabled == nil || !isDisabled()) &&
-				(isInactiveNow == nil || !isInactiveNow())
-		},
+		Source: retireKey, Duration: 2 * time.Second, Disabled: disabled,
+		Allow: func() bool { return !blocked() && (open == nil || !ui.Untrack(open)) && !unavailable() },
 	})
 	readers.WatchInt(func() int { return int(status.Get()) }, func(raw, _ int) {
 		next := clipboard.Status(raw)
-		if next != clipboard.Idle &&
-			((isInactiveNow != nil && isInactiveNow()) ||
-				(isDisabled != nil && isDisabled())) {
+		if next != clipboard.Idle && unavailable() {
 			retireCopy()
-			if statusSig.Peek() != clipboard.Idle {
-				statusSig.Set(clipboard.Idle)
-			}
-			return
+			next = clipboard.Idle
 		}
 		if statusSig.Peek() != next {
 			statusSig.Set(next)
 		}
 	})
-	return btn
+	return status
 }
