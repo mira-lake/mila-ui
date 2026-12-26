@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -303,8 +304,6 @@ func syncSwitchAnim(anim *ui.Animated, travelAnim ui.Animation, next, prev uint6
 // stretch and levitation run strictly in the paint pass with zero layout churn.
 func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 	c := ui.Current()
-	hidden := c.WindowHidden()
-	active := c.WindowActive()
 	reduced := reduceReader(o.ReduceMotion, o.ReduceMotionReader)
 	paintDisabled := ui.NewSignal(false)
 
@@ -317,7 +316,7 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 	if !inViewTarget.Valid() {
 		inViewTarget = track
 	}
-	inView := inViewTarget.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(inViewTarget, nil, nil)
 
 	effectiveDisabled := ui.NewMemo(func() bool {
 		dis := readBool(o.Disabled, o.DisabledReader)
@@ -340,10 +339,8 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 
 	initialized := false
 	readers.WatchUint64(func() uint64 {
-		hid := hidden.Get()
-		act := active.Get()
+		a := gate.Get()
 		red := reduced.Get()
-		iv := inView.Get()
 		dis := effectiveDisabled.Get()
 		on := readBool(o.On, o.OnReader)
 		drg := readBool(o.Dragging, o.DraggingReader)
@@ -363,10 +360,10 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		if busy {
 			bits |= swBitBusy
 		}
-		if red || dis || hid || !act || !iv {
+		if red || dis || a.Hidden || a.Inactive || !a.InView {
 			bits |= swBitSnap
 		}
-		if drg && !dis && !busy && !hid && act && iv {
+		if drg && !dis && !busy && !a.Hidden && !a.Inactive && a.InView {
 			bits |= swBitDragSnapOK
 		}
 		return bits
@@ -378,10 +375,8 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 	})
 
 	readers.WatchInt(func() int {
-		hid := hidden.Get()
-		act := active.Get()
+		a := gate.Get()
 		red := reduced.Get()
-		iv := inView.Get()
 		dis := effectiveDisabled.Get()
 		busy := readBool(o.Busy, o.BusyReader)
 		prs := readBool(o.Pressed, o.PressedReader)
@@ -389,7 +384,7 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		on := readBool(o.On, o.OnReader)
 		settled := posAnim.Settled()
 
-		if red || dis || busy || hid || !act || !iv {
+		if red || dis || busy || a.Hidden || a.Inactive || !a.InView {
 			return 2
 		}
 		if prs || drg {
