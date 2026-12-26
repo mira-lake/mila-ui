@@ -288,7 +288,7 @@ func FuzzReelScrollSnapAndSlots(f *testing.F) {
 			flingSlot := st.Cols[i].ComputeFlingTarget(flingVY, rowH, true, false, func(pos, vel float32) float32 {
 				return pos + vel*0.3
 			})
-			st.ApplySlot(i, specs, flingSlot, true, dom)
+			st.ReleaseDrag(i, specs, flingSlot, dom)
 
 			st.StepColumn(i, specs, stepDelta, dom)
 			st.ApplySlot(i, specs, HomeEndSlot(sp, st.Draft, st.Cols[i].Target, true), true, dom)
@@ -431,10 +431,10 @@ func FuzzCalendarNavAndSelection(f *testing.F) {
 
 		var nav CalendarNav
 		var val Value
-		nav.Sync(val, seed, mode)
+		nav.Sync(val, seed, mode, 1)
 
 		// Exercise keyboard day step: when StepDayKey succeeds, cursor must be allowed and civil.
-		if nav.StepDayKey(nav.Cursor, navKey, first, rtl, mode, val, cons) {
+		if nav.StepDayKey(nav.Cursor, navKey, first, rtl, mode, val, cons, nil) {
 			if !Civil(nav.Cursor).Equal(nav.Cursor) {
 				t.Fatalf("StepDayKey cursor %v not civil", nav.Cursor)
 			}

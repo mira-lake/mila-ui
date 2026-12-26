@@ -1,6 +1,7 @@
 package calendar
 
 import (
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/i18n"
@@ -64,9 +65,11 @@ func bindReelDrumInput(
 	}
 
 	ctrl.dragAborters[colKey] = abortDrag
+	ctrl.dragRetirers[colKey] = func() { dragActive = false }
 	ui.OnCleanup(func() {
 		abortDrag()
 		delete(ctrl.dragAborters, colKey)
+		delete(ctrl.dragRetirers, colKey)
 	})
 
 	drum.OnPressOutside(func() {
@@ -75,7 +78,9 @@ func bindReelDrumInput(
 
 	drum.OnFocusLeave(func() {
 		marked = false
-		abortDrag()
+		if !ctrl.committing {
+			abortDrag()
+		}
 		sn := ctrl.snapMemo.Peek()
 		if sn == nil || sn.state == nil {
 			return
@@ -90,7 +95,8 @@ func bindReelDrumInput(
 	bindReelDrumScroll(drum, colKey, ctrl, motion, 260*time.Millisecond)
 	bindReelDrumPointer(drum, colKey, ctrl, motion, &tracker, &dragActive, abortDrag)
 
-	// Clear preedit, typeahead, and any active drag on unavailable/readOnly transitions.
+	// Clear preedit, typeahead, wheel remainder, and active drags on
+	// unavailable or readOnly transitions.
 	readers.WatchInt(func() int {
 		sn := ctrl.snapMemo.Get()
 		if sn == nil {
@@ -105,15 +111,9 @@ func bindReelDrumInput(
 		}
 		return bits
 	}, func(next, _ int) {
-		unavail := next&1 != 0
-		ro := next&2 != 0
-		if unavail || ro {
+		if next != 0 {
 			abortDrag()
-		}
-		if unavail {
 			marked = false
-		}
-		if unavail || ro {
 			if sn := ctrl.snapMemo.Peek(); sn != nil && sn.state != nil {
 				if idx, _, ok := sn.columnByKey(colKey); ok {
 					sn.state.core.Cols[idx].ClearTypeahead()
@@ -144,6 +144,10 @@ func bindReelDrumTypeahead(
 		}
 		switch ev.Kind {
 		case ui.InputCompose:
+			if sn.readOnly {
+				*marked = false
+				return
+			}
 			*marked = ev.Text != ""
 		case ui.InputText:
 			*marked = false
@@ -169,7 +173,11 @@ func bindReelDrumTypeahead(
 					return i18n.FormatDate(locale, day, i18n.DateOptions{Skeleton: "MMMEd"})
 				},
 			}
-			if matched, ok := calendarcore.MatchTypeahead(spec, string(col.TypeBuf), sn.state.core.Draft, sn.domain, labels); ok {
+			draft := sn.state.core.Draft
+			if spec.Kind == calendarcore.ReelColRelativeDay {
+				draft = col.TypeaheadDraft(draft)
+			}
+			if matched, ok := calendarcore.MatchTypeahead(spec, string(col.TypeBuf), draft, sn.domain, labels); ok {
 				col.Shown = motion.anim.Peek()
 				anchor := sn.state.core.InputAnchor(idx, sn.domain, spec)
 				sn.state.core.ApplySlot(idx, sn.specs, calendarcore.NearestReelSlot(anchor, matched, spec), true, sn.domain)
@@ -285,6 +293,9 @@ func bindReelDrumPointer(
 	dragActive *bool,
 	abortDrag func() bool,
 ) {
+	var pressX float32
+	var tapOutOfRange bool
+
 	drum.OnPointer(func(ev ui.PointerEvent) {
 		sn := ctrl.snapMemo.Peek()
 		c := ctrl.ctx.Value()
@@ -296,9 +307,9 @@ func bindReelDrumPointer(
 			return
 		}
 		col := &sn.state.core.Cols[idx]
-		_, ly, mapped := drum.WindowToLocal(ev.Window.X, ev.Window.Y)
+		lx, ly, mapped := drum.WindowToLocal(ev.Window.X, ev.Window.Y)
 		if !mapped {
-			ly = ev.Y
+			lx, ly = ev.X, ev.Y
 		}
 
 		switch ev.Kind {
@@ -316,6 +327,8 @@ func bindReelDrumPointer(
 			col.Shown = motion.anim.Peek()
 			if !sn.readOnly {
 				*dragActive = true
+				pressX = lx
+				tapOutOfRange = false
 				tracker.reset(c.Now(), ly)
 				sn.state.core.BeginDrag(idx, ly, sn.domain)
 			}
@@ -326,12 +339,22 @@ func bindReelDrumPointer(
 			if !*dragActive || !col.Dragging || sn.unavailable || sn.readOnly || ctrl.effDis.Peek() {
 				return
 			}
-			dy := tracker.push(c.Now(), ly)
-			if rawSlot, apply := col.UpdateDrag(dy, sn.rowH); apply {
-				sn.state.core.ApplySlot(idx, sn.specs, rawSlot, false, sn.domain)
+			if !col.DragMoved && !tapOutOfRange {
+				dx, dyTotal := lx-pressX, ly-col.PressY
+				if dx*dx+dyTotal*dyTotal > calendarcore.ReelDragThreshold*calendarcore.ReelDragThreshold {
+					tapOutOfRange = true
+				}
 			}
-			motion.sync(col, sn.domain, spec, sn.state.core.Draft, sn.reduced, false)
-			sn.state.bump()
+			dy := tracker.push(c.Now(), ly)
+			prevDraft := sn.state.core.Draft
+			if rawSlot, apply := col.UpdateDrag(dy, sn.rowH); apply {
+				sn.state.core.PreviewSlot(idx, sn.specs, rawSlot, sn.domain, ctrl.resolvePreview)
+			}
+			if !calendarcore.SameWallMoment(prevDraft, sn.state.core.Draft) {
+				sn.state.bump()
+			} else if col.DragMoved {
+				motion.sync(col, sn.domain, spec, sn.state.core.Draft, sn.reduced, false)
+			}
 
 		case ui.PointerRelease:
 			if !*dragActive {
@@ -348,22 +371,30 @@ func bindReelDrumPointer(
 				return
 			}
 			if !col.DragMoved {
-				if col.ShouldTapRelease(ly) {
-					col.Dragging = false
+				col.Dragging = false
+				lb := drum.LayoutBounds()
+				inDrum := lx >= 0 && ly >= 0 && lx <= lb.W && ly <= lb.H
+				inX := math.Abs(float64(lx-pressX)) <= float64(calendarcore.ReelDragThreshold)
+				if !tapOutOfRange && inDrum && inX && col.ShouldTapRelease(ly) {
 					if slot, tapOK := calendarcore.TapReelSlot(motion.anim.Peek(), sn.radius, sn.rowH, ly-sn.stageH/2, spec); tapOK {
 						sn.state.core.ApplySlot(idx, sn.specs, slot, true, sn.domain)
 						sn.state.bump()
 					}
-				} else {
-					col.Dragging = false
 				}
 				return
 			}
-			col.Dragging = false
+			prevDraft := sn.state.core.Draft
 			vy, ended := tracker.velocity(c.Now())
 			slot := col.ComputeFlingTarget(vy, sn.rowH, ended, sn.reduced, ui.Project)
-			sn.state.core.ApplySlot(idx, sn.specs, slot, true, sn.domain)
-			sn.state.bump()
+			sn.state.core.ReleaseDrag(idx, sn.specs, slot, sn.domain)
+			if !calendarcore.SameWallMoment(prevDraft, sn.state.core.Draft) {
+				sn.state.bump()
+			} else {
+				motion.sync(col, sn.domain, spec, sn.state.core.Draft, sn.reduced, false)
+				if motion.settledSig.Peek() {
+					ctrl.tryAnnounce()
+				}
+			}
 
 		case ui.PointerCancel:
 			abortDrag()
