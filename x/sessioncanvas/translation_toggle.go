@@ -75,21 +75,22 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 		return o.View == nil || o.View() == TranslationViewTranslated
 	}
 
-	status := ui.NewMemo(func() string {
-		if isTranslated() {
+	status := func(translated bool) string {
+		if translated {
 			return resolveLocalizedPropText(o.Labels.Translated, locale(), "translationTranslatedShort")
 		}
 		return resolveLocalizedPropText(o.Labels.Original, locale(), "translationOriginalShort")
-	})
-	toggleLabel := func() string {
-		return resolveLocalizedPropText(o.Labels.Control, locale(), "translationToggleControl") + ": " + status.Get()
 	}
-	toggleTooltip := ui.NewMemo(func() string {
-		if isTranslated() {
-			return status.Get() + " · " + resolveLocalizedPropText(o.Labels.ShowOriginal, locale(), "translationShowOriginal")
+	toggleLabel := func() string {
+		return resolveLocalizedPropText(o.Labels.Control, locale(), "translationToggleControl") + ": " + status(isTranslated())
+	}
+	toggleTooltip := func() string {
+		translated := isTranslated()
+		if translated {
+			return status(translated) + " · " + resolveLocalizedPropText(o.Labels.ShowOriginal, locale(), "translationShowOriginal")
 		}
-		return status.Get() + " · " + resolveLocalizedPropText(o.Labels.ShowTranslated, locale(), "translationShowTranslated")
-	})
+		return status(translated) + " · " + resolveLocalizedPropText(o.Labels.ShowTranslated, locale(), "translationShowTranslated")
+	}
 
 	btn := button.Button(toggleLabel, button.Options{
 		Style: button.Style{
@@ -99,7 +100,7 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 			Pill:     true,
 		},
 		Icon: icons.Languages,
-	}).Tooltip(toggleTooltip.Get)
+	}).Tooltip(toggleTooltip)
 	buttonface.BindToggle(btn, isTranslated)
 
 	tokens := paintutil.ObserveTheme(btn)

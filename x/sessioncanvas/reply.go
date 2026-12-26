@@ -3,6 +3,7 @@ package sessioncanvas
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/markdown"
@@ -104,18 +105,33 @@ func renderReply(state *markdown.State, readOriginal func() string, o ReplyOptio
 			}).Key("reply-translation-toggle")
 		})
 	}
-	if o.Actions == nil && o.Metadata == nil {
-		// Keep the reader mounted and let the gap appear only with the toggle.
-		return ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.Gap(theme.SpaceTight)).Children(func() {
-			replyBubble(state, activeSource, &o, nil)
+	if o.Actions != nil {
+		return replyBubble(state, activeSource, &o, func() {
+			o.Actions()
 			toggle()
 		})
 	}
-	return replyBubble(state, activeSource, &o, func() {
-		if o.Actions != nil {
-			o.Actions()
+
+	// Keep the reader mounted while the caption and translation arrive independently.
+	metadata := o.Metadata
+	o.Metadata = nil
+	return ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.Gap(theme.SpaceTight)).Children(func() {
+		replyBubble(state, activeSource, &o, nil)
+		if metadata == nil {
+			toggle()
+			return
 		}
-		toggle()
+		caption := ui.NewMemo(metadata)
+		ui.Show(func() bool { return caption.Get() != "" || translated.Get() != "" }, func() {
+			ui.Row().Style(
+				style.MinWidth(0), style.Wrap(true), style.Align(style.Center),
+				style.Gap(theme.SpaceTight), style.GapY(theme.SpaceMicro),
+			).Children(func() {
+				ui.Text(caption.Get).Style(style.MinWidth(0), paintutil.MutedCaption(theme.TokensOf())).
+					Hidden(func() bool { return caption.Get() == "" })
+				toggle()
+			})
+		})
 	})
 }
 
