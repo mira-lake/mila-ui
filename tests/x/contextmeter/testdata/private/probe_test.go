@@ -5,7 +5,9 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/metertrack"
 )
 
 func referenceCompactionTargetAmount(key metercore.ItemKey, itemValue float64, targets []metercore.CompactionTarget) float64 {
@@ -107,6 +109,43 @@ func TestCompactionTargetIndexLinearScalingAndParity(t *testing.T) {
 		})
 		if allocs != 0 {
 			t.Fatalf("N=%d: amountFor allocated %.1f times per call, want 0", n, allocs)
+		}
+	}
+}
+
+func TestClippedThresholdDashesBoundedAndExact(t *testing.T) {
+	smallVis := ui.Rect{X: 0, Y: 0, W: 320, H: 200}
+	// Ultra-wide full-row threshold divider (Right = 2^28) inside 320px viewport.
+	m := metercore.WindowThresholdMarker{
+		Kind:  metercore.ThresholdMarkerRowDivider,
+		Y:     50,
+		Left:  0,
+		Right: float32(1 << 28),
+	}
+	dashes := clippedThresholdDashes(nil, m, smallVis)
+	if len(dashes) == 0 || len(dashes) > 80 {
+		t.Fatalf("ultra-wide threshold dashes produced %d rects (want 1..80)", len(dashes))
+	}
+
+	nan := float32(math.NaN())
+	posInf := float32(math.Inf(1))
+	negInf := float32(math.Inf(-1))
+	for _, tc := range []struct {
+		name string
+		m    metercore.WindowThresholdMarker
+		v    ui.Rect
+	}{
+		{"huge_pos", metercore.WindowThresholdMarker{Kind: metercore.ThresholdMarkerRowDivider, Y: 10, Left: 1e20, Right: 2e20}, ui.Rect{X: 1e20, Y: 0, W: 320, H: 20}},
+		{"huge_neg", metercore.WindowThresholdMarker{Kind: metercore.ThresholdMarkerRowDivider, Y: 10, Left: -2e20, Right: -1e20}, ui.Rect{X: -2e20, Y: 0, W: 320, H: 20}},
+		{"nan_right", metercore.WindowThresholdMarker{Kind: metercore.ThresholdMarkerRowDivider, Y: 10, Left: 0, Right: nan}, smallVis},
+		{"inf_right", metercore.WindowThresholdMarker{Kind: metercore.ThresholdMarkerRowDivider, Y: 10, Left: 0, Right: posInf}, smallVis},
+		{"neg_inf_left", metercore.WindowThresholdMarker{Kind: metercore.ThresholdMarkerRowDivider, Y: 10, Left: negInf, Right: 100}, smallVis},
+		{"offscreen_y", metercore.WindowThresholdMarker{Kind: metercore.ThresholdMarkerRowDivider, Y: 500, Left: 0, Right: 300}, smallVis},
+		{"huge_viewport", m, ui.Rect{X: 0, Y: 0, W: float32(1 << 28), H: 200}},
+	} {
+		out := clippedThresholdDashes(nil, tc.m, tc.v)
+		if len(out) > metertrack.MaxPatternSteps+4 {
+			t.Fatalf("%s exceeded cap: got %d", tc.name, len(out))
 		}
 	}
 }

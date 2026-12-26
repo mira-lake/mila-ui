@@ -97,6 +97,8 @@ func TestUsageMeterCompactOverageAndOverflowingSegments(t *testing.T) {
 	}
 }
 
+// BenchmarkUsageMeterCompactWarmFrame measures steady-state warm frames for the
+// compact UsageMeter presentation.
 func BenchmarkUsageMeterCompactWarmFrame(b *testing.B) {
 	o := usageMotionOptions()
 	o.Compact = true

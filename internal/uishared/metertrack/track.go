@@ -30,12 +30,6 @@ func EmptyColor(tok theme.Tokens, subtle bool) s.Color {
 	return tok.Border.Base
 }
 
-func PaintUnknownTrack(p *ui.Painter, r ui.Rect, ink s.Color, radius float32) {
-	if paintutil.VisibleOverlap(r, p.Visible()) {
-		p.StrokeDashed(r, ink, metercore.TrackRadius(r.H, radius), 1)
-	}
-}
-
 func CapacityReference(p *ui.Painter, rail ui.Rect, share float64, markHeight float32, background, ink s.Color) {
 	cutout, mark, ok := metercore.ComputeReferenceMark(ToCoreRect(rail), share, markHeight, p.Scale())
 	if !ok {

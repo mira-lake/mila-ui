@@ -1,6 +1,7 @@
 package contextmeter
 
 import (
+	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -378,7 +379,7 @@ func mountContextWindowGrid(
 		switch m := tr.grid.ThresholdMarker(metertrack.ToCoreRect(r), threshold); m.Kind {
 		case metercore.ThresholdMarkerRowDivider:
 			var dashBuf [64]ui.Rect
-			for _, seg := range metertrack.ClippedThresholdDashes(dashBuf[:0], m, visible) {
+			for _, seg := range clippedThresholdDashes(dashBuf[:0], m, visible) {
 				p.Fill(seg, borderCol, 0)
 			}
 		case metercore.ThresholdMarkerCellTick:
@@ -402,4 +403,56 @@ func (cc *compactionController) phaseAtRead() time.Time {
 
 func (cc *compactionController) phaseAtPeek() time.Time {
 	return cc.phaseAt
+}
+
+// clippedThresholdDashes projects threshold row-divider dashes and end caps
+// intersected with visible using a bounded integer step count in float64.
+func clippedThresholdDashes(dst []ui.Rect, m metercore.WindowThresholdMarker, visible ui.Rect) []ui.Rect {
+	dst = dst[:0]
+	if !metertrack.IsFiniteRect(visible) || visible.W <= 0 || visible.H <= 0 {
+		return dst
+	}
+	left, right, y := float64(m.Left), float64(m.Right), float64(m.Y)
+	if !metercore.IsFinite(left) || !metercore.IsFinite(right) || !metercore.IsFinite(y) || right <= left {
+		return dst
+	}
+	if y+1 <= float64(visible.Y) || y >= float64(visible.Y)+float64(visible.H) {
+		return dst
+	}
+	visLeft := max(left, float64(visible.X))
+	visRight := min(right, float64(visible.X)+float64(visible.W))
+	if !metercore.IsFinite(visLeft) || !metercore.IsFinite(visRight) || visRight <= visLeft {
+		return dst
+	}
+	const spacing = 5.0
+	const dashW = 2.0
+	kStart := math.Floor((visLeft - left - dashW) / spacing)
+	if kStart < 0 {
+		kStart = 0
+	}
+	kEnd := math.Ceil((visRight - left) / spacing)
+	if metercore.IsFinite(kStart) && metercore.IsFinite(kEnd) && kEnd >= kStart && (kEnd-kStart) <= metertrack.MaxPatternSteps {
+		steps := int(kEnd - kStart)
+		for step := 0; step <= steps; step++ {
+			x := left + spacing*(kStart+float64(step))
+			if x >= right {
+				break
+			}
+			x0 := max(visLeft, x)
+			x1 := min(visRight, min(right, x+dashW))
+			if x1 > x0 {
+				dst = append(dst, ui.Rect{X: float32(x0), Y: m.Y, W: float32(x1 - x0), H: 1})
+			}
+		}
+	}
+	// Clipped start and end caps (4 DIP each).
+	capW := min(4.0, right-left)
+	if c0, c1 := max(visLeft, left), min(visRight, left+capW); c1 > c0 {
+		dst = append(dst, ui.Rect{X: float32(c0), Y: m.Y, W: float32(c1 - c0), H: 1})
+	}
+	endStart := max(left, right-4.0)
+	if c0, c1 := max(visLeft, endStart), min(visRight, endStart+capW); c1 > c0 {
+		dst = append(dst, ui.Rect{X: float32(c0), Y: m.Y, W: float32(c1 - c0), H: 1})
+	}
+	return dst
 }

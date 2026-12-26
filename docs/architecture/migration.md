@@ -746,36 +746,37 @@ kinds of meter. Update aliases, dot imports and local name collisions manually.
 gofmt -w ./*.go &&
 perl -0777 -pi -e '
   my $base = "github.com/mira-lake/mila-ui";
-  my $old = qr#^[ \t]*(?:import[ \t]+)?"\Q$base\E/x/meter"[ \t]*$#m;
-  my $status = qr#^[ \t]*(?:import[ \t]+)?"\Q$base\E/ui/status"[ \t]*$#m;
-  my $literal = qr#//[^\n]*|/\*.*?\*/|`[^`]*`|"(?:\\.|[^"\\])*"#s;
-  my ($general, $context, $keep);
-  if (/$old/ || /$status/) {
-    my ($has_old, $has_status) = (scalar(/$old/), scalar(/$status/));
-    s#$literal(*SKIP)(*F)|\b(meter|status)\.([A-Z]\w*)#
-      my ($pkg, $name) = ($1, $2);
-      if ($pkg eq "meter" && $has_old) {
-        if ($name =~ /^(?:New)?Context/) { $context = 1; $pkg = "contextmeter" }
-        else { $general = 1 }
-      } elsif ($pkg eq "status" && $has_status) {
-        if ($name =~ /^Composition(?:Track|Options|Part)$/) { $general = 1; $pkg = "meter" }
-        else { $keep = 1 }
-      }
-      "$pkg.$name"
-    #ge;
-    my @add;
-    push @add, "ui/meter" if $general && !m#"\Q$base\E/ui/meter"#;
-    push @add, "x/contextmeter" if $context && !m#"\Q$base\E/x/contextmeter"#;
-    my $imports = join "\n", map { qq{"$base/$_"} } @add;
-    my $replace = sub {
-      my ($line, $retain) = @_;
-      my $single = $line =~ s#^\s*import\s+##;
-      my $result = join "\n", grep { length } ($retain ? $line : "", $imports);
-      $imports = "";
-      return $single && length($result) ? "import (\n$result\n)" : $result;
-    };
-    s#$old#$replace->($&, 0)#e if $has_old;
-    s#$status#$replace->($&, $keep)#e if $has_status && $general;
-  }
+  my $import = qr{^([ \t]*(?:import[ \t]+)?)"\Q$base\E/(x/meter|ui/status|ui/meter|x/contextmeter)"([ \t]*(?://[^\n]*|/\*[^\n]*?\*/[ \t]*)?)$}m;
+  my $literal = qr{//[^\n]*|/\*.*?\*/|\x60[^\x60]*\x60|"(?:\\.|[^"\\])*"|\x27(?:\\.|[^\x27\\])*\x27}sx;
+  my %have;
+  while (/$import|$literal/g) { $have{$2} = 1 if defined $2 }
+  my ($general, $context, $composition, $keep);
+  s#$literal(*SKIP)(*F)|(?<![.\w])(meter|status)\.([A-Z]\w*)#
+    my ($pkg, $name) = ($1, $2);
+    if ($pkg eq "meter" && $have{"x/meter"}) {
+      if ($name =~ /^(?:New)?Context/) { $context = 1; $pkg = "contextmeter" }
+      else { $general = 1 }
+    } elsif ($pkg eq "status" && $have{"ui/status"}) {
+      if ($name =~ /^Composition(?:Track|Options|Part)$/) { $composition = 1; $pkg = "meter" }
+      else { $keep = 1 }
+    }
+    "$pkg.$name"
+  #ge;
+  my $update = sub {
+    my ($line, $prefix, $path, $comment) = @_;
+    my @paths;
+    if ($path eq "x/meter") {
+      push @paths, "ui/meter" if $general && !$have{"ui/meter"}++;
+      push @paths, "x/contextmeter" if $context && !$have{"x/contextmeter"}++;
+    } elsif ($path eq "ui/status" && $composition) {
+      push @paths, "ui/status" if $keep;
+      push @paths, "ui/meter" unless $have{"ui/meter"}++;
+    } else { return $line }
+    return $comment unless @paths;
+    my @lines = map { qq{$prefix"$base/$_"} } @paths;
+    $lines[0] .= $comment;
+    return join "\n", @lines;
+  };
+  s#$import|$literal#defined($2) ? $update->($&, $1, $2, $3) : $&#ge;
 ' ./*.go && gofmt -w ./*.go
 ```

@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -144,4 +145,22 @@ func TestMeterTrackHitDuringReflow(t *testing.T) {
 			testkit.RequireMeterIdle(t, tt, "settled hit target")
 		})
 	}
+}
+
+func TestMeterRollStop(t *testing.T) {
+	testkit.AssertMeterRollStop(t, motion.SpringNumericMetric.Spring.SettleTime(), func(used *ui.Signal[float64]) ui.Element {
+		return meter.UsageMeter(used, 100.0, meter.UsageMeterOptions{})
+	})
+}
+
+func TestMeterStaticReadingChanges(t *testing.T) {
+	t.Run("track", func(t *testing.T) {
+		label := ui.NewSignal("First")
+		h := testkit.New(t, func() { meter.UsageMeter(20.0, 100.0, meter.UsageMeterOptions{Label: label.Get}) })
+		tt := h.Tester
+		tt.Frame()
+		label.Set("Second")
+		tt.Frame()
+		testkit.RequireMeterIdle(t, tt, "label only")
+	})
 }

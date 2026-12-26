@@ -69,3 +69,69 @@ func TestMeterUsageEscapeBubblesToOuterExpandableCardBothLayouts(t *testing.T) {
 		})
 	}
 }
+
+func TestMeterDynamicThemedAndSymbolicColors(t *testing.T) {
+	symSegs := []meter.UsageSegment{{ID: "a", Label: "A", Value: 10, Color: s.Palette.Accent}}
+
+	testkit.AssertMeterThemeSwitch(t, func() {
+		meter.CapacityBar(100.0, 100.0, meter.CapacityBarOptions{
+			Label: prop.Str("SymbolicBar"),
+			Color: func() s.Color { return s.Palette.Accent },
+		})
+		meter.UsageMeter(10.0, 10.0, meter.UsageMeterOptions{
+			Label:    prop.Str("SymbolicUsage"),
+			Compact:  true,
+			Segments: func() []meter.UsageSegment { return symSegs },
+		})
+	}, func(tt *ui.Tester, stage string, _ *ui.Theme, want s.Color) {
+		bar, ok := tt.AccessByRole(ui.RoleMeter, "SymbolicBar · 100.0%")
+		if !ok {
+			t.Fatalf("%s: missing SymbolicBar", stage)
+		}
+		testkit.AssertMeterPixel(t, tt, stage, "CapacityBar", int(bar.Bounds.X+bar.Bounds.W/2), int(bar.Bounds.Y+bar.Bounds.H/2), want)
+
+		usage, ok := tt.AccessByRole(ui.RoleMeter, "SymbolicUsage · 100.0% · Approaching the limit")
+		if !ok {
+			t.Fatalf("%s: missing SymbolicUsage", stage)
+		}
+		testkit.AssertMeterPixel(t, tt, stage, "UsageMeter", int(usage.Bounds.X+usage.Bounds.W/2), int(usage.Bounds.Y+usage.Bounds.H/2), want)
+	})
+}
+
+func TestMeterExternalSliceCloningConstantFuncsAndRTL(t *testing.T) {
+	segs := []meter.UsageSegment{{ID: "docs", Label: "Documents", Value: 6}}
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(380), s.Gap(8)).Children(func() {
+			meter.ReadingRow(func() float64 { return 60 }, func() float64 { return 100 }, meter.ReadingRowOptions{
+				Label:     func() string { return "Quota" },
+				ValueText: func() string { return "60%" },
+			})
+			meter.UsageMeter(func() float64 { return 6 }, func() float64 { return 10 }, meter.UsageMeterOptions{
+				Label:    func() string { return "Storage" },
+				Segments: func() []meter.UsageSegment { return segs },
+			})
+		})
+	}, testkit.WithSize(420, 760), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt := h.Tester
+
+	// Mutating caller slices after mount must not corrupt cloned snapshots.
+	segs[0].Label = "MutatedSegment"
+	tt.Frame()
+	if tt.HasText("MutatedSegment") {
+		t.Fatal("mutating caller-owned slices corrupted rendered meter state")
+	}
+
+	// RTL mirroring flips leading label and trailing value order.
+	lblLTR, ok1 := tt.Find("Quota")
+	valLTR, ok2 := tt.Find("60%")
+	if !ok1 || !ok2 || lblLTR.X >= valLTR.X {
+		t.Fatalf("LTR ReadingRow layout invalid: lbl=%+v val=%+v", lblLTR, valLTR)
+	}
+	tt.SetDirection(ui.RightToLeft)
+	tt.Frame()
+	lblRTL, _ := tt.Find("Quota")
+	valRTL, _ := tt.Find("60%")
+	if lblRTL.X <= valRTL.X {
+		t.Fatalf("RTL ReadingRow did not mirror leading/trailing order: lbl=%+v val=%+v", lblRTL, valRTL)
+	}
+}

@@ -70,3 +70,41 @@ func TestCompositionInPlaceSliceMutation(t *testing.T) {
 		t.Fatalf("in-place composition slice mutation did not propagate to CompositionTrack: %v", tt.Texts())
 	}
 }
+
+func TestCompositionTrackTypedNilAndConstantClosures(t *testing.T) {
+	var (
+		nilFloatSig *ui.Signal[float64]
+		nilPartsSig *ui.Signal[[]meter.CompositionPart]
+		nilPartsFn  func() []meter.CompositionPart
+	)
+	staticParts := []meter.CompositionPart{{Amount: 50, Color: s.Palette.Accent, Text: "Half"}}
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+			meter.CompositionTrack(nilFloatSig, nilPartsSig, meter.CompositionOptions{Fallback: prop.Str("Missing total")})
+			meter.CompositionTrack(100.0, nilPartsFn, meter.CompositionOptions{Fallback: prop.Str("Fallback")})
+			meter.CompositionTrack(
+				func() float64 { return 100 },
+				func() []meter.CompositionPart { return staticParts },
+				meter.CompositionOptions{Fallback: prop.Str("None")},
+			)
+		})
+	}, testkit.WithReduceMotion(true))
+	h.Frame()
+	if !h.HasText("Missing total") || h.HasText("Fallback") || h.HasText("None") {
+		t.Fatalf("unexpected composition fallback: %v", h.Texts())
+	}
+}
+
+func TestCompositionTrackSymbolicColors(t *testing.T) {
+	var track ui.Element
+	testkit.AssertMeterThemeSwitch(t, func() {
+		track = meter.CompositionTrack(100.0, []meter.CompositionPart{
+			{Amount: 40, Color: s.Palette.Accent, Text: "Used 40%"},
+			{Amount: 20, Color: s.Palette.Danger, Text: "Error 20%"},
+		}, meter.CompositionOptions{Fallback: prop.Str("Invalid")})
+	}, func(tt *ui.Tester, stage string, _ *ui.Theme, want s.Color) {
+		r := track.Bounds()
+		testkit.AssertMeterPixel(t, tt, stage, "CompositionTrack", int(r.X+r.W*.2), int(r.Y+r.H/2), want)
+	})
+}

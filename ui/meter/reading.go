@@ -395,7 +395,7 @@ func mountCapacityBar(
 				return
 			}
 			dashed := paintutil.PainterColor(p, tok, tok.Border.Control)
-			metertrack.PaintUnknownTrack(p, r, dashed, tok.Radius.Control)
+			paintUnknownTrack(p, r, dashed, tok.Radius.Control)
 		})
 		type trackSnap struct {
 			known bool

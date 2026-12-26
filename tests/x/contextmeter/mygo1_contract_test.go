@@ -9,8 +9,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
@@ -131,9 +129,6 @@ func TestMeterWindowFreeSafetyAndFirstReadDependencies(t *testing.T) {
 	if col := contextmeter.ContextPercentColor(theme.TokensPtrFor(nil), snap); !col.IsSet() {
 		t.Fatal("ContextPercentColor(tokens) outside window returned unset color")
 	}
-	if !meter.UsageColor(nil, 0).IsSet() || !meter.UsageColor(theme.TokensPtrFor(nil), 2).IsSet() {
-		t.Fatal("UsageColor outside window returned unset color")
-	}
 
 	// Public state getters must register reactive dependencies on their very first read.
 	var (
@@ -179,85 +174,6 @@ func TestMeterWindowFreeSafetyAndFirstReadDependencies(t *testing.T) {
 }
 
 func TestMeterDisabledContractAcrossWidgets(t *testing.T) {
-	t.Run("CapacityBar", func(t *testing.T) {
-		val := ui.NewSignal(40.0)
-		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
-			Build: func() ui.Element {
-				return meter.CapacityBar(val, 100.0, meter.CapacityBarOptions{Label: prop.Str("Bar")})
-			},
-			ChurnInternal: func(h *testkit.Harness) {
-				val.Set(70)
-				h.Frame()
-				val.Set(40)
-				h.Frame()
-			},
-		})
-	})
-
-	t.Run("ReadingRow", func(t *testing.T) {
-		val := ui.NewSignal(40.0)
-		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
-			Build: func() ui.Element {
-				return meter.ReadingRow(val, 100.0, meter.ReadingRowOptions{
-					Label:     prop.Str("Row"),
-					ValueText: prop.Str("40%"),
-				})
-			},
-			ChurnInternal: func(h *testkit.Harness) {
-				val.Set(70)
-				h.Frame()
-				val.Set(40)
-				h.Frame()
-			},
-		})
-	})
-
-	t.Run("CapacityReading", func(t *testing.T) {
-		val := ui.NewSignal(40.0)
-		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
-			Build: func() ui.Element {
-				return meter.CapacityReading(val, 100.0, meter.CapacityReadingOptions{
-					Label:     prop.Str("CapRead"),
-					ValueText: prop.Str("40%"),
-				})
-			},
-			ChurnInternal: func(h *testkit.Harness) {
-				val.Set(70)
-				h.Frame()
-				val.Set(40)
-				h.Frame()
-			},
-		})
-	})
-
-	t.Run("UsageMeter", func(t *testing.T) {
-		used := ui.NewSignal(6.0)
-		segs := []meter.UsageSegment{
-			{ID: "docs", Label: "Docs", Value: 4},
-			{ID: "cache", Label: "Cache", Value: 2},
-		}
-		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
-			Build: func() ui.Element {
-				return meter.UsageMeter(used, 10.0, meter.UsageMeterOptions{
-					Label:    prop.Str("Storage"),
-					Segments: func() []meter.UsageSegment { return segs },
-				})
-			},
-			ChurnInternal: func(h *testkit.Harness) {
-				used.Set(8.0)
-				h.Frame()
-				used.Set(6.0)
-				h.Frame()
-			},
-			Trigger: func(h *testkit.Harness) {
-				if b, ok := h.AccessByRole(ui.RoleToggleButton, "Docs, 4.0"); ok {
-					h.ClickAt(testkit.AccessCenter(b))
-					h.MoveTo(ui.Point{X: 355, Y: 175})
-				}
-			},
-		})
-	})
-
 	t.Run("ContextUsage", func(t *testing.T) {
 		var open *ui.Signal[bool]
 		toggles := 0
@@ -598,10 +514,6 @@ func TestMeterOuterDynamicRemountAndNilSafety(t *testing.T) {
 				contextmeter.ContextPercent(nil)
 				contextmeter.ContextUsage(nil, nil)
 				contextmeter.ContextCapacityTrack(nil)
-				meter.CapacityBar(40.0, 100.0, meter.CapacityBarOptions{})
-				meter.ReadingRow(40.0, 100.0, meter.ReadingRowOptions{})
-				meter.CapacityReading(40.0, 100.0, meter.CapacityReadingOptions{})
-				meter.UsageMeter(40.0, 100.0, meter.UsageMeterOptions{})
 			})
 		}, testkit.WithSize(420, 600), testkit.WithMode(theme.AppearanceLight))
 		h.Frame()

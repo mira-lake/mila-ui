@@ -9,25 +9,11 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
 
 func TestMeterDynamicThemedAndSymbolicColors(t *testing.T) {
-	redAccent := s.RGB(220, 38, 38)
-	greenAccent := s.RGB(22, 163, 74)
-	blueAccent := s.RGB(37, 99, 235)
-
-	lightTheme := *theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Theme
-	lightTheme.Accent = redAccent
-	darkTheme := *theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Theme
-	darkTheme.Accent = greenAccent
-	oledTheme := *theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
-	oledTheme.Accent = blueAccent
-	subTheme := ui.NewSignal(&lightTheme)
-
 	snapTrack := contextmeter.ContextSnapshot{
 		Used:                 contextmeter.ContextAmount{Known: true, Amount: 100},
 		Window:               contextmeter.ContextAmount{Known: true, Amount: 100},
@@ -40,97 +26,52 @@ func TestMeterDynamicThemedAndSymbolicColors(t *testing.T) {
 		Used:   contextmeter.ContextAmount{Known: true, Amount: 50},
 		Window: contextmeter.ContextAmount{Known: true, Amount: 100},
 	}
-	symSegs := []meter.UsageSegment{{ID: "a", Label: "A", Value: 10, Color: s.Palette.Accent}}
-
 	var trackHost, ringHost ui.Element
-	h := testkit.New(t, func() {
-		ui.Themed(subTheme).Children(func() {
-			ui.Column().Style(s.Width(320), s.Gap(8), s.Padding(8)).Children(func() {
-				meter.CapacityBar(100.0, 100.0, meter.CapacityBarOptions{
-					Label: prop.Str("SymbolicBar"),
-					Color: func() s.Color { return s.Palette.Accent },
-				})
-				meter.UsageMeter(10.0, 10.0, meter.UsageMeterOptions{
-					Label:    prop.Str("SymbolicUsage"),
-					Compact:  true,
-					Segments: func() []meter.UsageSegment { return symSegs },
-				})
-				trackHost = ui.Box().Style(s.Width(s.Fill)).Children(func() {
-					contextmeter.ContextCapacityTrack(snapConst(snapTrack))
-				})
-				ringHost = ui.Box().Children(func() {
-					contextmeter.ContextRing(snapConst(snapRing))
-				})
-			})
+	testkit.AssertMeterThemeSwitch(t, func() {
+		trackHost = ui.Box().Style(s.Width(s.Fill)).Children(func() {
+			contextmeter.ContextCapacityTrack(snapConst(snapTrack))
 		})
-	}, testkit.WithSize(360, 300), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
-	tt := h.Tester
-	tt.SetLocale("en")
-	tt.Frame()
-
-	checkPixel := func(stage, what string, x, y int, want s.Color) {
-		t.Helper()
-		px := tt.Image().RGBAAt(x, y)
-		if px.R == 0 && px.G == 0 && px.B == 0 {
-			t.Fatalf("%s %s: symbolic s.Palette.Accent quantized to black", stage, what)
-		}
-		if px.R != want.R || px.G != want.G || px.B != want.B {
-			t.Fatalf("%s %s: pixel(%d,%d) = %v, want %v", stage, what, x, y, px, want)
-		}
-	}
-
-	checkRingHue := func(stage string, r ui.Rect, want s.Color) {
-		t.Helper()
-		img := tt.Image()
-		b := img.Bounds()
-		x0 := max(b.Min.X, int(r.X))
-		y0 := max(b.Min.Y, int(r.Y))
-		x1 := min(b.Max.X, int(r.X+r.W))
-		y1 := min(b.Max.Y, int(r.Y+r.H))
-		bestDiff := 1 << 30
-		for y := y0; y < y1; y++ {
-			for x := x0; x < x1; x++ {
-				px := img.RGBAAt(x, y)
-				dr := int(px.R) - int(want.R)
-				dg := int(px.G) - int(want.G)
-				db := int(px.B) - int(want.B)
-				if dr < 0 {
-					dr = -dr
-				}
-				if dg < 0 {
-					dg = -dg
-				}
-				if db < 0 {
-					db = -db
-				}
-				if d := dr + dg + db; d < bestDiff {
-					bestDiff = d
+		ringHost = ui.Box().Children(func() {
+			contextmeter.ContextRing(snapConst(snapRing))
+		})
+	}, func(tt *ui.Tester, stage string, active *ui.Theme, want s.Color) {
+		checkRingHue := func(stage string, r ui.Rect, want s.Color) {
+			t.Helper()
+			img := tt.Image()
+			b := img.Bounds()
+			x0 := max(b.Min.X, int(r.X))
+			y0 := max(b.Min.Y, int(r.Y))
+			x1 := min(b.Max.X, int(r.X+r.W))
+			y1 := min(b.Max.Y, int(r.Y+r.H))
+			bestDiff := 1 << 30
+			for y := y0; y < y1; y++ {
+				for x := x0; x < x1; x++ {
+					px := img.RGBAAt(x, y)
+					dr := int(px.R) - int(want.R)
+					dg := int(px.G) - int(want.G)
+					db := int(px.B) - int(want.B)
+					if dr < 0 {
+						dr = -dr
+					}
+					if dg < 0 {
+						dg = -dg
+					}
+					if db < 0 {
+						db = -db
+					}
+					if d := dr + dg + db; d < bestDiff {
+						bestDiff = d
+					}
 				}
 			}
+			// Antialiased 2px ring stroke pixels must match the active live Accent closely.
+			if bestDiff > 40 {
+				t.Fatalf("%s ContextRing: no ring arc pixel matched live Accent %v (best L1 diff=%d) in %+v", stage, want, bestDiff, r)
+			}
 		}
-		// Antialiased 2px ring stroke pixels must match the active live Accent closely.
-		if bestDiff > 40 {
-			t.Fatalf("%s ContextRing: no ring arc pixel matched live Accent %v (best L1 diff=%d) in %+v", stage, want, bestDiff, r)
-		}
-	}
-
-	checkAll := func(stage string, active *ui.Theme, want s.Color) {
-		t.Helper()
-		bar, ok := tt.AccessByRole(ui.RoleMeter, "SymbolicBar · 100.0%")
-		if !ok {
-			t.Fatalf("%s: missing SymbolicBar", stage)
-		}
-		checkPixel(stage, "CapacityBar", int(bar.Bounds.X+bar.Bounds.W/2), int(bar.Bounds.Y+bar.Bounds.H/2), want)
-
-		usage, ok := tt.AccessByRole(ui.RoleMeter, "SymbolicUsage · 100.0% · Approaching the limit")
-		if !ok {
-			t.Fatalf("%s: missing SymbolicUsage", stage)
-		}
-		checkPixel(stage, "UsageMeter", int(usage.Bounds.X+usage.Bounds.W/2), int(usage.Bounds.Y+usage.Bounds.H/2), want)
-
 		if trackHost.Valid() {
 			tr := trackHost.Bounds()
-			checkPixel(stage, "ContextCapacityTrack", int(tr.X+tr.W/2), int(tr.Y+tr.H/2), want)
+			testkit.AssertMeterPixel(t, tt, stage, "ContextCapacityTrack", int(tr.X+tr.W/2), int(tr.Y+tr.H/2), want)
 		}
 		if ringHost.Valid() {
 			rr := ringHost.Bounds()
@@ -140,33 +81,10 @@ func TestMeterDynamicThemedAndSymbolicColors(t *testing.T) {
 			ringWant := active.Resolve(theme.TokensPtrFor(active).Status.Success.Mark)
 			checkRingHue(stage, rr, ringWant)
 		}
-	}
-
-	// Initial light red Accent.
-	checkAll("light-initial", &lightTheme, redAccent)
-
-	// Switch to dark green Accent: assert exact Accent on Frame 1, then Frame 2 stability.
-	subTheme.Set(&darkTheme)
-	tt.Frame()
-	checkAll("dark-frame-1", &darkTheme, greenAccent)
-	tt.Frame()
-	checkAll("dark-frame-2", &darkTheme, greenAccent)
-
-	// Switch to OLED blue Accent: assert exact Accent on Frame 1, then Frame 2 stability.
-	subTheme.Set(&oledTheme)
-	tt.Frame()
-	checkAll("oled-frame-1", &oledTheme, blueAccent)
-	tt.Frame()
-	checkAll("oled-frame-2", &oledTheme, blueAccent)
-
-	// Round-trip A -> B -> A back to light red Accent on Frame 1.
-	subTheme.Set(&lightTheme)
-	tt.Frame()
-	checkAll("light-return-frame-1", &lightTheme, redAccent)
+	})
 }
 
-func TestMeterExternalSliceCloningConstantFuncsRTLAndLiveLocale(t *testing.T) {
-	segs := []meter.UsageSegment{{ID: "docs", Label: "Documents", Value: 6}}
+func TestContextMeterExternalSliceCloningAndLiveLocale(t *testing.T) {
 	snap := contextPanelSnapshot()
 	targets := []contextmeter.ContextCompactionTarget{{CategoryID: "tools", Amount: 10}}
 	snap.Compaction = contextmeter.ContextCompaction{Phase: contextmeter.ContextCompactionRunning, Targets: targets}
@@ -175,14 +93,6 @@ func TestMeterExternalSliceCloningConstantFuncsRTLAndLiveLocale(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(380), s.Gap(8)).Children(func() {
-			meter.ReadingRow(func() float64 { return 60 }, func() float64 { return 100 }, meter.ReadingRowOptions{
-				Label:     func() string { return "Quota" },
-				ValueText: func() string { return "60%" },
-			})
-			meter.UsageMeter(func() float64 { return 6 }, func() float64 { return 10 }, meter.UsageMeterOptions{
-				Label:    func() string { return "Storage" },
-				Segments: func() []meter.UsageSegment { return segs },
-			})
 			contextmeter.ContextWindow(winSt, contextmeter.ContextWindowOptions{})
 			contextmeter.ContextCapacity(st, contextmeter.ContextCapacityOptions{})
 		})
@@ -190,27 +100,15 @@ func TestMeterExternalSliceCloningConstantFuncsRTLAndLiveLocale(t *testing.T) {
 	tt := h.Tester
 
 	// Mutating caller slices after mount must not corrupt cloned snapshots.
-	segs[0].Label = "MutatedSegment"
 	snap.Categories[0].Name = "MutatedCategory"
 	targets[0].CategoryID = "mutated"
 	tt.Frame()
-	if tt.HasText("MutatedSegment") || tt.HasText("MutatedCategory") {
+	if tt.HasText("MutatedCategory") {
 		t.Fatal("mutating caller-owned slices corrupted rendered meter state")
 	}
 
-	// RTL mirroring flips leading label and trailing value order.
-	lblLTR, ok1 := tt.Find("Quota")
-	valLTR, ok2 := tt.Find("60%")
-	if !ok1 || !ok2 || lblLTR.X >= valLTR.X {
-		t.Fatalf("LTR ReadingRow layout invalid: lbl=%+v val=%+v", lblLTR, valLTR)
-	}
 	tt.SetDirection(ui.RightToLeft)
 	tt.Frame()
-	lblRTL, _ := tt.Find("Quota")
-	valRTL, _ := tt.Find("60%")
-	if lblRTL.X <= valRTL.X {
-		t.Fatalf("RTL ReadingRow did not mirror leading/trailing order: lbl=%+v val=%+v", lblRTL, valRTL)
-	}
 
 	// Live locale switching updates built-in copy dynamically.
 	if !tt.HasText("上下文") {

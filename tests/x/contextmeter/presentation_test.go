@@ -164,6 +164,3 @@ func BenchmarkContextUsagePresentation(b *testing.B) {
 		})
 	}
 }
-
-// BenchmarkUsageMeterCompactWarmFrame measures steady-state warm frames for the
-// compact UsageMeter presentation.

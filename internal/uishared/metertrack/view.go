@@ -13,12 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Gutters use room inside measured spans, never inflate their quantities.
-const (
-	Gap                float32 = 2
-	Height                     = theme.CapacityTrackHeight
-	usageHoverDuration         = 160 * time.Millisecond
-)
+const usageHoverDuration = 160 * time.Millisecond
 
 type Data struct {
 	Items       []metercore.TrackItem
@@ -576,13 +571,15 @@ func Mount(
 	return root
 }
 
-const maxPatternSteps = 4096
+// MaxPatternSteps bounds the work for a clipped row of dashes or hatches.
+const MaxPatternSteps = 4096
 
 func isFinite64(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
-func isFiniteRect(r ui.Rect) bool {
+// IsFiniteRect reports whether all four rectangle components are finite.
+func IsFiniteRect(r ui.Rect) bool {
 	return isFinite64(float64(r.X)) && isFinite64(float64(r.Y)) &&
 		isFinite64(float64(r.W)) && isFinite64(float64(r.H))
 }
@@ -597,7 +594,7 @@ func clippedReserveHatchLines(dst [][2][2]float32, r, visible ui.Rect) [][2][2]f
 
 func ClippedHatchLines(dst [][2][2]float32, r, visible ui.Rect, spacing float64) [][2][2]float32 {
 	dst = dst[:0]
-	if !isFiniteRect(r) || !isFiniteRect(visible) || r.W <= 0 || r.H <= 0 || visible.W <= 0 || visible.H <= 0 {
+	if !IsFiniteRect(r) || !IsFiniteRect(visible) || r.W <= 0 || r.H <= 0 || visible.W <= 0 || visible.H <= 0 {
 		return dst
 	}
 	left := float64(r.X) + 1
@@ -629,7 +626,7 @@ func ClippedHatchLines(dst [][2][2]float32, r, visible ui.Rect, spacing float64)
 		kStart = 0
 	}
 	kEnd := math.Ceil((visRight - tMin - origin) / spacing)
-	if !isFinite64(kStart) || !isFinite64(kEnd) || kEnd < kStart || (kEnd-kStart) > maxPatternSteps {
+	if !isFinite64(kStart) || !isFinite64(kEnd) || kEnd < kStart || (kEnd-kStart) > MaxPatternSteps {
 		return dst
 	}
 	steps := int(kEnd - kStart)
@@ -647,58 +644,6 @@ func ClippedHatchLines(dst [][2][2]float32, r, visible ui.Rect, spacing float64)
 				dst = append(dst, [2][2]float32{{x0, y0}, {x1, y1}})
 			}
 		}
-	}
-	return dst
-}
-
-// clippedThresholdDashes projects threshold row-divider dashes and end caps
-// intersected with visible using a bounded integer step count in float64.
-func ClippedThresholdDashes(dst []ui.Rect, m metercore.WindowThresholdMarker, visible ui.Rect) []ui.Rect {
-	dst = dst[:0]
-	if !isFiniteRect(visible) || visible.W <= 0 || visible.H <= 0 {
-		return dst
-	}
-	left, right, y := float64(m.Left), float64(m.Right), float64(m.Y)
-	if !isFinite64(left) || !isFinite64(right) || !isFinite64(y) || right <= left {
-		return dst
-	}
-	if y+1 <= float64(visible.Y) || y >= float64(visible.Y)+float64(visible.H) {
-		return dst
-	}
-	visLeft := max(left, float64(visible.X))
-	visRight := min(right, float64(visible.X)+float64(visible.W))
-	if !isFinite64(visLeft) || !isFinite64(visRight) || visRight <= visLeft {
-		return dst
-	}
-	const spacing = 5.0
-	const dashW = 2.0
-	kStart := math.Floor((visLeft - left - dashW) / spacing)
-	if kStart < 0 {
-		kStart = 0
-	}
-	kEnd := math.Ceil((visRight - left) / spacing)
-	if isFinite64(kStart) && isFinite64(kEnd) && kEnd >= kStart && (kEnd-kStart) <= maxPatternSteps {
-		steps := int(kEnd - kStart)
-		for step := 0; step <= steps; step++ {
-			x := left + spacing*(kStart+float64(step))
-			if x >= right {
-				break
-			}
-			x0 := max(visLeft, x)
-			x1 := min(visRight, min(right, x+dashW))
-			if x1 > x0 {
-				dst = append(dst, ui.Rect{X: float32(x0), Y: m.Y, W: float32(x1 - x0), H: 1})
-			}
-		}
-	}
-	// Clipped start and end caps (4 DIP each).
-	capW := min(4.0, right-left)
-	if c0, c1 := max(visLeft, left), min(visRight, left+capW); c1 > c0 {
-		dst = append(dst, ui.Rect{X: float32(c0), Y: m.Y, W: float32(c1 - c0), H: 1})
-	}
-	endStart := max(left, right-4.0)
-	if c0, c1 := max(visLeft, endStart), min(visRight, endStart+capW); c1 > c0 {
-		dst = append(dst, ui.Rect{X: float32(c0), Y: m.Y, W: float32(c1 - c0), H: 1})
 	}
 	return dst
 }

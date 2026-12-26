@@ -41,10 +41,11 @@ func (rows *LegendRows) Add(e LegendEntry, colors []s.Color, i int) {
 	rows.byKey[k] = e
 }
 
-type legendLayout uint8
+// LegendLayout selects the arrangement of rows in a legend.
+type LegendLayout uint8
 
 const (
-	PanelLegend legendLayout = iota
+	PanelLegend LegendLayout = iota
 	WindowLegend
 	QuantityLegend
 )
@@ -55,7 +56,6 @@ type LegendView struct {
 	Tokens       ui.Reader[*theme.Tokens]
 	Availability HostAvailability
 	Instant      ui.Reader[bool] // optional override (e.g. category disclosure in-view)
-	unavailable  func() bool     // optional override for input checks
 }
 
 func (v LegendView) instantReader() ui.Reader[bool] {
@@ -65,14 +65,7 @@ func (v LegendView) instantReader() ui.Reader[bool] {
 	return v.Availability.Instant
 }
 
-func (v LegendView) unavailFn() func() bool {
-	if v.unavailable != nil {
-		return v.unavailable
-	}
-	return v.Availability.InputUnavailable
-}
-
-func (v LegendView) Mount(layout legendLayout, read func() LegendRows) {
+func (v LegendView) Mount(layout LegendLayout, read func() LegendRows) {
 	rows := readers.MemoFunc(func() *LegendRows { r := read(); return &r }, nil)
 
 	var group ui.Element
@@ -81,7 +74,7 @@ func (v LegendView) Mount(layout legendLayout, read func() LegendRows) {
 	} else {
 		group = ui.Column().Style(s.Gap(2))
 	}
-	group.Style(s.Width(s.Fill), s.MinWidth(0)).FocusGroup(ui.Horizontal | ui.Vertical).OnKey(v.Inspection.Escape(v.unavailFn()))
+	group.Style(s.Width(s.Fill), s.MinWidth(0)).FocusGroup(ui.Horizontal | ui.Vertical).OnKey(v.Inspection.Escape(v.Availability.InputUnavailable))
 	group.Children(func() {
 		ForRows(func() []string { return rows.Get().keys }, func(k string) {
 			entry := readers.MemoFunc(func() *LegendEntry {
@@ -93,7 +86,7 @@ func (v LegendView) Mount(layout legendLayout, read func() LegendRows) {
 	})
 }
 
-func (v LegendView) row(layout legendLayout, entry ui.Reader[*LegendEntry]) {
+func (v LegendView) row(layout LegendLayout, entry ui.Reader[*LegendEntry]) {
 	initial := entry.Peek()
 	key := initial.Key
 	interactive := initial.Index >= 0
@@ -115,8 +108,8 @@ func (v LegendView) row(layout legendLayout, entry ui.Reader[*LegendEntry]) {
 	}
 
 	instReader := v.instantReader()
-	unavail := v.unavailFn()
-	var fade *rowFade
+	unavail := v.Availability.InputUnavailable
+	var fade *RowFade
 	if interactive {
 		alive := true
 		ui.OnCleanup(func() {
@@ -199,11 +192,11 @@ func LegendMark(key metercore.ItemKey, color func() s.Color, tokens ui.Reader[*t
 }
 
 type RowHighlight struct {
-	dim, Active, Instant bool
+	Dim, Active, Instant bool
 }
 
 func TrackHighlight(index, active int, instant bool) RowHighlight {
-	return RowHighlight{dim: index >= 0 && active >= 0 && active != index, Active: index >= 0 && active == index, Instant: instant}
+	return RowHighlight{Dim: index >= 0 && active >= 0 && active != index, Active: index >= 0 && active == index, Instant: instant}
 }
 
 type rowOpacity struct {
@@ -214,15 +207,15 @@ type rowTransition struct {
 	from, to rowOpacity
 }
 
-// Both opacities run on the same clock. Keep independent endpoints so a
-// direct move between two rows can dim one while its background fades out.
-type rowFade struct {
+// RowFade animates two opacities on one clock. Independent endpoints let a
+// direct move between two rows dim one while its background fades out.
+type RowFade struct {
 	transition rowTransition
 	rev        *ui.Signal[uint64]
 	progress   *ui.Animated
 }
 
-func (f *rowFade) setTransition(next rowTransition) {
+func (f *RowFade) setTransition(next rowTransition) {
 	if f.transition == next {
 		return
 	}
@@ -230,8 +223,8 @@ func (f *rowFade) setTransition(next rowTransition) {
 	f.rev.Set(f.rev.Peek() + 1)
 }
 
-func WatchRowFade(alive *bool, syncDis func() bool, read func() RowHighlight) *rowFade {
-	f := &rowFade{
+func WatchRowFade(alive *bool, syncDis func() bool, read func() RowHighlight) *RowFade {
+	f := &RowFade{
 		rev:      ui.NewSignal[uint64](0).OwnedWrite(),
 		progress: ui.NewAnimated(1, ui.Animation{Duration: usageHoverDuration}),
 	}
@@ -240,7 +233,7 @@ func WatchRowFade(alive *bool, syncDis func() bool, read func() RowHighlight) *r
 	readers.WatchUint64(func() uint64 {
 		h := read()
 		var bits uint64
-		if h.dim {
+		if h.Dim {
 			bits |= 1 << 0
 		}
 		if h.Active {
@@ -277,7 +270,7 @@ func WatchRowFade(alive *bool, syncDis func() bool, read func() RowHighlight) *r
 	return f
 }
 
-func (f *rowFade) current() rowOpacity {
+func (f *RowFade) current() rowOpacity {
 	f.rev.Get()
 	t, p := f.transition, f.progress.Get()
 	return rowOpacity{
@@ -286,11 +279,11 @@ func (f *rowFade) current() rowOpacity {
 	}
 }
 
-func (f *rowFade) rowOpacity() float32 { return 1 - .72*f.current().dim }
+func (f *RowFade) rowOpacity() float32 { return 1 - .72*f.current().dim }
 
-func (f *rowFade) MarkOpacity() float32 { return 1 - .45*f.current().dim }
+func (f *RowFade) MarkOpacity() float32 { return 1 - .45*f.current().dim }
 
-func (f *rowFade) Background(tokens ui.Reader[*theme.Tokens]) {
+func (f *RowFade) Background(tokens ui.Reader[*theme.Tokens]) {
 	ui.Box().Style(
 		s.Position(s.Absolute),
 		s.Insets(0),

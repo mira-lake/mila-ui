@@ -6,8 +6,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
 
@@ -30,21 +28,11 @@ func TestMeterZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	})
 	t.Cleanup(st.Dismiss)
 
-	segments := []meter.UsageSegment{
-		{ID: "code", Label: "Code", Value: 42},
-		{ID: "docs", Label: "Docs", Value: 18},
-	}
-
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(420), s.Gap(16), s.Padding(16)).Children(func() {
 			ui.Show(mounted, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
 					contextmeter.ContextCapacity(st, contextmeter.ContextCapacityOptions{}).Key("context-capacity-idle")
-					meter.UsageMeter(60.0, 100.0, meter.UsageMeterOptions{
-						Label:    prop.Str("Storage usage"),
-						Unit:     prop.Str("GB"),
-						Segments: func() []meter.UsageSegment { return segments },
-					}).Key("usage-meter-idle")
 				})
 			})
 		})

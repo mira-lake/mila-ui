@@ -13,6 +13,12 @@ func capacityGeometry(size CapacityBarSize) metercore.CapacityBarGeometry {
 	return metercore.BarGeometry(size == CapacityBarCompact, theme.CapacityTrackCompactHeight, theme.CapacityTrackHeight)
 }
 
+func paintUnknownTrack(p *ui.Painter, r ui.Rect, ink s.Color, radius float32) {
+	if paintutil.VisibleOverlap(r, p.Visible()) {
+		p.StrokeDashed(r, ink, metercore.TrackRadius(r.H, radius), 1)
+	}
+}
+
 func resolveProjection(v *float64, capacity, value float64, known bool) projectionState {
 	if v == nil {
 		return projectionState{}

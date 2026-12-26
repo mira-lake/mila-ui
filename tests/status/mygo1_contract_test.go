@@ -1,7 +1,6 @@
 package status_test
 
 import (
-	"github.com/mira-lake/mila-ui/ui/meter"
 	"testing"
 	"time"
 
@@ -33,10 +32,6 @@ func TestStatusDynamicThemedAndSymbolicColors(t *testing.T) {
 				status.Symbol(symHost, func() status.State { return status.Done }, status.SymbolOptions{
 					Color: func() s.Color { return s.Palette.Accent },
 				})
-				meter.CompositionTrack(100.0, []meter.CompositionPart{
-					{Amount: 40, Color: s.Palette.Accent, Text: "Used 40%"},
-					{Amount: 20, Color: s.Palette.Danger, Text: "Error 20%"},
-				}, meter.CompositionOptions{Fallback: prop.Str("Invalid")})
 			})
 		})
 	}, testkit.WithSize(460, 360))
@@ -68,14 +63,10 @@ func TestStatusDynamicThemedAndSymbolicColors(t *testing.T) {
 
 func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 	var (
-		nilSaveFn   func() status.SaveState
-		nilStrSig   *ui.Signal[string]
-		nilFloatSig *ui.Signal[float64]
-		nilPartsSig *ui.Signal[[]meter.CompositionPart]
-		nilStateFn  func() status.State
-		nilPartsFn  func() []meter.CompositionPart
+		nilSaveFn  func() status.SaveState
+		nilStrSig  *ui.Signal[string]
+		nilStateFn func() status.State
 	)
-	staticParts := []meter.CompositionPart{{Amount: 50, Color: s.Palette.Accent, Text: "Half"}}
 	reduced := ui.NewSignal(true)
 
 	h := testkit.New(t, func() {
@@ -83,8 +74,6 @@ func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(4)).Children(func() {
 				// Typed-nil and nil generic sources must never panic or report StaticEffects.
 				status.SaveFeedback(nilSaveFn, nilStrSig)
-				meter.CompositionTrack(nilFloatSig, nilPartsSig, meter.CompositionOptions{})
-				meter.CompositionTrack(100.0, nilPartsFn, meter.CompositionOptions{Fallback: prop.Str("Fallback")})
 
 				markerHost := ui.Box().Style(s.Size(20, 20))
 				status.Symbol(markerHost, nilStateFn, status.SymbolOptions{Size: 16})
@@ -102,11 +91,6 @@ func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 				status.TaskMarker(func() status.State { return status.Done }, status.TaskMarkerOptions{
 					Text: prop.Str("2"),
 				})
-				meter.CompositionTrack(
-					func() float64 { return 100 },
-					func() []meter.CompositionPart { return staticParts },
-					meter.CompositionOptions{Fallback: prop.Str("None")},
-				)
 			})
 		})
 	}, testkit.WithSize(460, 640))

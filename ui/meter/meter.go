@@ -15,6 +15,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// Gutters fit inside measured spans without inflating their quantities.
+const usageTrackGap float32 = 2
+
 // UsageSegment is a non-overlapping part in the same unit as used and limit.
 // Give each segment a unique, nonempty ID and keep it stable when reordering.
 // A transparent Color uses the shared sequence.
@@ -208,8 +211,8 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 			})
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
 				metertrack.Mount(c, &alive, trackDataMemo, ic, activeIdxMemo, tokens, avail, metertrack.Config{
-					Height:     metertrack.Height,
-					Gap:        metertrack.Gap,
+					Height:     theme.CapacityTrackHeight,
+					Gap:        usageTrackGap,
 					WatchWidth: true,
 					DimFade:    .72,
 				})
@@ -268,10 +271,10 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 					)
 				})
 			})
-			unkTrack := metertrack.CapacityTrack(metertrack.Height, tokens, nil)
+			unkTrack := metertrack.CapacityTrack(theme.CapacityTrackHeight, tokens, nil)
 			unkTrack.Draw(func(p *ui.Painter, r ui.Rect) {
 				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-				metertrack.PaintUnknownTrack(p, r, paintutil.PainterColor(p, tok, tok.Border.Control), tok.Radius.Control)
+				paintUnknownTrack(p, r, paintutil.PainterColor(p, tok, tok.Border.Control), tok.Radius.Control)
 			})
 			unkWatchInit := false
 			readers.WatchUint64(func() uint64 { return paintutil.TokenStamp(tokens.Get()) }, func(_, _ uint64) {

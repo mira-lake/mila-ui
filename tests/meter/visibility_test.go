@@ -54,3 +54,29 @@ func TestUsageMeterPinnedHighlightSurvivesClipping(t *testing.T) {
 		t.Fatal("pinned highlight did not return at its settled opacity")
 	}
 }
+
+func TestMeterUpdatesSettleWhileUnavailable(t *testing.T) {
+	for _, form := range []string{"usage", "bar", "reading", "capacity reading"} {
+		t.Run(form, func(t *testing.T) {
+			used := ui.NewSignal(318400.0)
+			testkit.AssertMeterAvailability(t, func() {
+				switch form {
+				case "usage":
+					meter.UsageMeter(used, 475000.0, meter.UsageMeterOptions{})
+				case "reading":
+					meter.ReadingRow(used, 475000.0, meter.ReadingRowOptions{})
+				case "bar":
+					meter.CapacityBar(used, 475000.0, meter.CapacityBarOptions{})
+				case "capacity reading":
+					meter.CapacityReading(used, 475000.0, meter.CapacityReadingOptions{})
+				}
+			}, func() {
+				if used.Peek() == 318400 {
+					used.Set(122000)
+				} else {
+					used.Set(318400)
+				}
+			})
+		})
+	}
+}

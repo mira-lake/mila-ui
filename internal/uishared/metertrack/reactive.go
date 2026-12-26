@@ -66,7 +66,6 @@ type HostAvailability struct {
 	Reduced          ui.Reader[bool]
 	Disabled         ui.Reader[bool]
 	DisabledNow      func() bool
-	paused           ui.Reader[bool]
 	Instant          ui.Reader[bool]
 	Unavailable      func() bool
 	InputUnavailable func() bool
@@ -113,7 +112,6 @@ func buildAvailability(c *ui.Context, root ui.Element, reduced, hostDis ui.Reade
 		Reduced:          reduced,
 		Disabled:         hostDis,
 		DisabledNow:      syncDis,
-		paused:           paused,
 		Instant:          instant,
 		Unavailable:      unavailable,
 		InputUnavailable: inputUnavailable,
