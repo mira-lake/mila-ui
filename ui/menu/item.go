@@ -238,8 +238,10 @@ func menuEntryContent(
 				}),
 			).Children(func() {
 				ui.Show(func() bool { return snap.Get().entry.Prefix != "" }, func() {
+					// Keep the measured column independent of label length. Reserve
+					// a quarter of the available line for the gap and label.
 					ui.Row().Style(
-						s.MinWidth(0), s.MaxWidth(s.Percent(60)),
+						s.NoShrink(true), s.MinWidth(0), s.MaxWidth(s.Percent(75)),
 						s.Align(s.Center),
 						s.Width(func() float32 { return snap.Get().prefixWidth }),
 					).AccessHidden(true).Children(func() {

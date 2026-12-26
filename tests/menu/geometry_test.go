@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -189,6 +190,46 @@ func TestMenuSecondaryColumnsFit(t *testing.T) {
 	for _, name := range []string{"/this is a very long string in a narrow menu", "Ctrl+this is a very long string in a narrow menu"} {
 		if v := h.MustFind(name); v.W > r.W/2 || v.X+v.W > r.X+r.W {
 			t.Errorf("secondary text %v exceeds row %v", v, r)
+		}
+	}
+}
+
+func TestActionMenuCommandColumnAfterResize(t *testing.T) {
+	const command = "project sync --full"
+	items := []menu.ActionItem{
+		{
+			ID: "sync", Label: "Synchronize project", Command: command,
+			Icon: icons.Pencil(), TrailingIcon: icons.AppWindow(),
+			ConfirmLabel: "Confirm synchronization", OnInvoke: func(string) {},
+		},
+		{ID: "more", Label: "More", Children: []menu.ActionItem{{ID: "run", Label: "Run", OnInvoke: func(string) {}}}},
+	}
+	var state menu.ActionMenuState
+	h := testkit.New(t, func() {
+		menu.ActionMenu(&state, menu.ActionMenuOptions{
+			ObjectID: prop.Str("project"), TriggerLabel: prop.Str("Actions"),
+			Actions: func() []menu.ActionItem { return items },
+		}, ui.Element{})
+	}, testkit.WithSize(900, 400), testkit.WithReduceMotion(true))
+	tt := h.Tester
+	menuClick(t, tt, "Actions")
+	full := h.MustFind(command)
+	wide := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
+	for _, width := range []float32{360, 220, 900} {
+		tt.Resize(width, 400)
+		tt.Frame()
+		tt.Frame()
+		panel := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
+		cmd := h.MustFind(command)
+		if width < 900 && panel.W >= wide.W {
+			t.Errorf("width %g: panel did not adapt: got %+v, wide %+v", width, panel, wide)
+		}
+		if width == 220 {
+			if cmd.W >= full.W || cmd.X+cmd.W >= panel.X+panel.W {
+				t.Errorf("command must yield space in a constrained panel: %+v in %+v", cmd, panel)
+			}
+		} else if cmd.W != full.W {
+			t.Errorf("width %g: compressed command %+v, want width %g in panel %+v", width, cmd, full.W, panel)
 		}
 	}
 }
