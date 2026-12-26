@@ -132,7 +132,7 @@ func FuzzShellSkeletonAndTitleBarPlatforms(f *testing.F) {
 			t.Fatalf("absent Header had non-zero height %v", ltr.HeaderHeight)
 		}
 
-		place := PlanShellPlacement(ltr.Target, ltr.HeaderHeight, pane)
+		place := PlanShellPlacement(ltr.Bounded.Alloc, ltr.HeaderHeight, pane)
 		if !isFinite32(place.C2Start) || !isFinite32(place.NavTop) || !isFinite32(place.BWidth) || place.BWidth < 0 {
 			t.Fatalf("invalid ShellPlacement: %+v", place)
 		}
@@ -260,24 +260,10 @@ func FuzzRevealChoreographyAndSidePane(f *testing.F) {
 				ShowC:        wb.ShowC,
 				ReduceMotion: reduce,
 				ForceSnap:    forceSnap,
-				Target:       wb.Target,
+				Target:       wb.Bounded.Alloc,
 			})
 			navP := float32(b&0x0f) / 15.0
 			toolP := float32((b>>4)&0x0f) / 15.0
-			if p.GlobalSnap {
-				navActive, toolActive = false, false
-				if wb.ShowA {
-					navP = 1
-				} else {
-					navP = 0
-				}
-				if wb.ShowC {
-					toolP = 1
-				} else {
-					toolP = 0
-				}
-			}
-
 			step := st.Finish(p, RevealFinishInput{
 				NavActive:    navActive,
 				NavProgress:  navP,
@@ -285,6 +271,12 @@ func FuzzRevealChoreographyAndSidePane(f *testing.F) {
 				ToolProgress: toolP,
 			})
 			c := step.Cur
+			if p.GlobalSnap && (c != p.target || step.HideNavVisual || step.HideToolVisual) {
+				t.Fatalf("step %d failed to snap: %+v", i, step)
+			}
+			if step.ABodyW < c.AW || step.CBodyW < c.CW {
+				t.Fatalf("step %d uncovered slot: %+v", i, step)
+			}
 			for name, v := range map[string]float32{
 				"AW": c.AW, "AGap": c.AGap, "BW": c.BW, "CGap": c.CGap, "CW": c.CW,
 				"ABodyW": step.ABodyW, "CBodyW": step.CBodyW,

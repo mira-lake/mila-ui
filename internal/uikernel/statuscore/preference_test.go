@@ -101,3 +101,22 @@ func TestCloseDropsInFlightValue(t *testing.T) {
 		t.Error("closed receipt accepted")
 	}
 }
+
+func TestSavesUnknownSurvivesCallerState(t *testing.T) {
+	var s Saves
+	ref := PreferenceRef{Target: "owner"}
+	r, _ := s.Begin(ref, "field", "save", 1, "draft", Unsaved)
+	s.Receive(r, ref, "field", 1, SaveUnknown)
+	if _, ok := s.Begin(ref, "field", "save", 1, "draft", unchanged); ok || s.Pending() != r {
+		t.Fatal("caller state replaced uncertain request")
+	}
+	if state, _ := s.Edit(unchanged); state != SaveUnknown {
+		t.Fatal("edit cleared unknown lock")
+	}
+	if _, ok := s.Receive(r, ref, "field", 1, SaveFailed); !ok {
+		t.Fatal("reconciliation rejected")
+	}
+	if _, ok := s.Begin(ref, "field", "save", 1, "draft", Unsaved); !ok {
+		t.Fatal("reconciliation did not release lock")
+	}
+}

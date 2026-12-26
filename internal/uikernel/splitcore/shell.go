@@ -59,7 +59,6 @@ type ShellPlan struct {
 	ShowC          bool
 	Bounds         WorkbenchBounds
 	Bounded        BoundedAlloc
-	Target         WorkbenchAlloc
 }
 
 // PlanShell normalizes all ShellLayout skeleton dimensions (title bar, A1 rail,
@@ -145,7 +144,6 @@ func PlanShell(in ShellInput) ShellPlan {
 		ShowC:          showC,
 		Bounds:         bounds,
 		Bounded:        bAlloc,
-		Target:         bAlloc.Alloc,
 	}
 }
 
