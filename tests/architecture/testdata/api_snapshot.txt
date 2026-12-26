@@ -8115,6 +8115,7 @@ pkg x/composer
     method (*State) ReplaceDraft(text string)
     method (*State) ReplaceDraftWithReferences(text string, refs []Reference)
     method (*State) RestorePastedSnippet(id string) bool
+    method (*State) RevealBlock(blockID string)
     method (*State) SelectDraftSlot(index int) bool
     method (*State) SetDockCollapsed(collapsed bool)
     method (*State) SetExpanded(expanded bool)

@@ -15,7 +15,9 @@ const (
 	ExecutionWorking
 	// ExecutionThinking indicates active reasoning or planning.
 	ExecutionThinking
-	// ExecutionWaiting indicates waiting for an external response.
+	// ExecutionWaiting indicates waiting for an external response. Activity
+	// marks render a static resting frame while the adjacent status copy
+	// distinguishes waiting from active loading.
 	ExecutionWaiting
 	// ExecutionPaused indicates a real resumable suspension.
 	ExecutionPaused

@@ -428,6 +428,10 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey, observed time.Time) []qu
 			{"claude-2", "claude", "Claude", "Studio", "ST", brands.Claude(), 63, 48, true},
 			{"oc-alt", "opencode", "OpenCode", "Lab", "LB", brands.OpenCode(), 12, 34, true},
 			{"volc", "volc", "Volcengine", "Coding", "VC", brands.Volcengine(), 77, 66, true},
+			{"deepseek", "agy", "DeepSeek", "Pro", "DS", brands.DeepSeek(), 82, 74, true},
+			{"minimax", "kimi", "MiniMax", "Coding", "MM", brands.MiniMax(), 64, 51, true},
+			{"zhipu", "opencode", "Zhipu", "Max", "ZP", brands.Zhipu(), 37, 29, true},
+			{"stepfun", "codex", "StepFun", "Lab", "SF", brands.StepFun(), 95, 88, true},
 		}
 		for _, ex := range extras {
 			cTint := tint(ex.colorKey)

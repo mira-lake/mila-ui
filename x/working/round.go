@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -163,14 +164,22 @@ func roundReadings(c *ui.Context, t theme.TypographyTokens, snap MetricsSnapshot
 	return result
 }
 
-// Reserve the actions' resting width. During hover or focus, an expanding
-// caption floats over the readings and stops short of the Details button.
-func roundActions(actions func()) *ui.Signal[float32] {
+const (
+	roundBaseHeight  float32 = 36
+	roundPushHeight  float32 = 28
+	roundReadingTop  float32 = 3
+	roundReadingPush float32 = 31
+)
+
+// Track the actions' real-time width and keep readings pushed onto a second
+// line while any action remains widened past its resting width.
+func roundActions(actions func(), expanded *ui.Signal[bool]) *ui.Signal[float32] {
 	if actions == nil {
 		return nil
 	}
 	c := ui.Current()
-	rest := ui.NewSignal(float32(0))
+	var rest float32
+	live := ui.NewSignal(float32(0))
 	var cancelSettle func()
 	stopSettle := func() {
 		if cancelSettle != nil {
@@ -179,16 +188,10 @@ func roundActions(actions func()) *ui.Signal[float32] {
 		}
 	}
 	ui.OnCleanup(stopSettle)
-	ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.InsetStart(0), s.InsetEnd(compactDetailButtonSize+theme.SpaceInline), s.Overflow(s.ClipX), s.ZIndex(2), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Height(roundBaseHeight-1), s.InsetStart(0), s.InsetEnd(compactDetailButtonSize+theme.SpaceInline), s.Overflow(s.ClipX), s.ZIndex(2), s.Align(s.Center)).Children(func() {
 		over := ui.NewSignal(false).OwnedWrite()
 		row := ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceHairline)).OnHover(over.Set).Children(actions)
 		size := row.Size()
-		row.Style(theme.Style(func(t *theme.Tokens) s.Attr {
-			if w := rest.Get(); w > 0 && size.Get().Width > w+1 {
-				return s.Of(s.Background(t.Surface.Canvas), s.Radius(t.Radius.Control))
-			}
-			return s.Attr{}
-		}))
 		var settle time.Time
 		readers.WatchUint64(func() uint64 {
 			bits := uint64(math.Float32bits(size.Get().Width)) << 1
@@ -199,35 +202,45 @@ func roundActions(actions func()) *ui.Signal[float32] {
 		}, func(nowBits, prevBits uint64) {
 			nowInteracting := nowBits&1 != 0
 			prevInteracting := prevBits&1 != 0
+			w := math.Float32frombits(uint32(nowBits >> 1))
+			live.Set(w)
 			if prevInteracting && !nowInteracting {
 				settle = c.Now().Add(theme.DurationNormal)
 			}
-			w := math.Float32frombits(uint32(nowBits >> 1))
 			switch {
-			case w == 0 || rest.Peek() == 0 || w <= rest.Peek():
+			case w == 0 || rest == 0 || w <= rest:
 				stopSettle()
-				rest.Set(w)
+				settle = time.Time{}
+				rest = w
 			case nowInteracting:
-				return
+				stopSettle()
+				settle = time.Time{}
+			case expanded.Peek():
+				stopSettle()
 			case c.Now().Before(settle):
 				stopSettle()
 				cancelSettle = c.After(settle.Sub(c.Now()), func() {
 					cancelSettle = nil
-					rest.Set(w)
+					if !expanded.Peek() {
+						rest = live.Peek()
+					}
 				})
 			default:
 				stopSettle()
-				rest.Set(w)
+				rest = w
 			}
+			expanded.Set(rest > 0 && w > rest+1)
 		})
 	})
-	return rest
+	return live
 }
 
 // RoundMetrics renders only a caller-confirmed ending in the matching original
-// slot. Readings stay on one line, with flagged readings prioritized when
-// space is limited. An observation for another round dismisses open details.
-// Nil snapshot or slot functions default to their zero values.
+// slot. Readings stay on one line at rest, with flagged readings prioritized
+// when space is limited, and push onto a second line without overlap while an
+// expanding leading action is hovered or focused. An observation for another
+// round dismisses open details. Nil snapshot or slot functions default to
+// their zero values.
 func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o MetricsOptions) ui.Element {
 	o.IDs = slices.Clone(o.IDs)
 	o.DetailIDs = slices.Clone(o.DetailIDs)
@@ -255,7 +268,7 @@ func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o Met
 		d := obs.Get()
 		return &roundSlot{ref: d.snapshot.Ref, show: d.snapshot.Terminal && d.snapshot.Ref == d.slot}
 	}, func(a, b *roundSlot) bool { return *a == *b })
-	root := ui.Box().Style(s.Height(36), s.Width(s.Fill), s.MinWidth(0), s.BorderWidth(1, 0, 0, 0)).
+	root := ui.Box().Style(s.MinHeight(roundBaseHeight), s.Width(s.Fill), s.MinWidth(0), s.BorderWidth(1, 0, 0, 0)).
 		Hidden(func() bool { return !slotState.Get().show })
 	tokens := paintutil.ObserveTheme(root)
 	return root.Children(func() {
@@ -265,21 +278,57 @@ func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o Met
 				return
 			}
 			c := ui.Current()
+			expanded := ui.NewSignal(false)
+			pushAnim := motion.TrackedAnimated(0, ui.Animation{Duration: theme.DurationNormal}, func() float32 {
+				if expanded.Get() {
+					return 1
+				}
+				return 0
+			})
 			theme.WithTokens(tokens, func() {
 				open := ui.NewSignal(false)
-				rest := roundActions(o.Actions)
+				live := roundActions(o.Actions, expanded)
 				width := root.Size()
+				separated := ui.NewMemo(func() bool {
+					return pushAnim.Get() >= 1
+				})
 
-				if rest != nil {
-					ui.Show(func() bool { return rest.Get() > 0 }, func() {
-						ui.Box().Style(s.Width(rest), s.Height(1), s.NoShrink(true)).AccessHidden(true)
-					})
-				}
-				ui.Row().Style(s.Basis(0), s.Grow(1), s.MinWidth(0), s.Height(30), s.Gap(roundReadingSepGap), s.Align(s.Center), s.Justify(s.End), s.Overflow(s.Clip)).Children(func() {
+				ui.Row().Style(
+					s.Position(s.Absolute),
+					s.Top(0),
+					s.InsetStart(0),
+					s.InsetEnd(0),
+					s.Height(roundBaseHeight-1),
+					s.Align(s.Center),
+				).Children(func() {
+					ui.Spacer()
+					anchor := metricsRoundDetailButton(open, src)
+					metricDetails(anchor, open, src, "round")
+				})
+
+				ui.Row().Style(
+					s.Position(s.Absolute),
+					s.Top(func() float32 { return roundReadingTop + roundReadingPush*pushAnim.Get() }),
+					s.InsetStart(func() float32 {
+						if separated.Get() || live == nil {
+							return 0
+						}
+						if w := live.Get(); w > 0 {
+							return w + theme.SpaceInline
+						}
+						return 0
+					}),
+					s.InsetEnd(compactDetailButtonSize+theme.SpaceInline),
+					s.Height(30),
+					s.Gap(roundReadingSepGap),
+					s.Align(s.Center),
+					s.Justify(s.End),
+					s.Overflow(s.Clip),
+				).Children(func() {
 					items := observeReadings(func() []reading {
 						budget := width.Get().Width - compactDetailButtonSize - theme.SpaceInline
-						if rest != nil {
-							if w := rest.Get(); w > 0 {
+						if !separated.Get() && live != nil {
+							if w := live.Get(); w > 0 {
 								budget -= w + theme.SpaceInline
 							}
 						}
@@ -288,9 +337,12 @@ func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o Met
 					})
 					renderReadings(items, true, func() bool { return false })
 				})
-				anchor := metricsRoundDetailButton(open, src)
-				metricDetails(anchor, open, src, "round")
-			}).Style(s.Background(s.Transparent), s.Direction(s.Horizontal), s.Size(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center))
+			}).Style(
+				s.Background(s.Transparent),
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Height(func() float32 { return roundBaseHeight - 1 + roundPushHeight*pushAnim.Get() }),
+			)
 		})
 	})
 }
