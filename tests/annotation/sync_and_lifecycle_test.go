@@ -1,11 +1,13 @@
 package annotation_test
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"runtime"
 	"strings"
 	"testing"
+	"unsafe"
 	"weak"
 
 	s "github.com/egoist/mygo/style"
@@ -53,9 +55,14 @@ func TestFormattingMismatchResetDoesNotPanicOrMisstyle(t *testing.T) {
 			}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
+			beforeReset := bytes.Clone(tt.Image().Pix)
 
 			st.Reset(tc.resetTo)
 			tt.Frame()
+			afterReset := bytes.Clone(tt.Image().Pix)
+			if !bytes.Equal(beforeReset, afterReset) {
+				t.Fatalf("%s: Reset to same-text document with shifted spans altered displayed styling", tc.name)
+			}
 			if _, err := st.Add(selected("p1", 0, 5), "Prefix note"); err != nil {
 				t.Fatal(err)
 			}
@@ -65,6 +72,42 @@ func TestFormattingMismatchResetDoesNotPanicOrMisstyle(t *testing.T) {
 			}
 		})
 	}
+
+	// Verify distinct span colors stay anchored to displayed span boundaries
+	// even when Reset installs a same-count shifted-boundary snapshot.
+	t.Run("same_count_shifted_boundary_preserves_displayed_style_pixels", func(t *testing.T) {
+		displayed, err := annotation.NewDocument("doc-color", "v1", []annotation.Paragraph{
+			{ID: "p1", Spans: []ui.Span{
+				{Text: "AAAAAAAA", Style: s.TextColor(s.RGB(210, 20, 20))},
+				{Text: "BBBBBBBB", Style: s.TextColor(s.RGB(20, 90, 210))},
+			}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		shifted, err := annotation.NewDocument("doc-color", "v1", []annotation.Paragraph{
+			{ID: "p1", Spans: []ui.Span{
+				{Text: "AA", Style: s.TextColor(s.RGB(20, 180, 20))},
+				{Text: "AAAAAABBBBBBBB", Style: s.TextColor(s.RGB(180, 20, 180))},
+			}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var st annotation.State
+		tt := testkit.New(t, func() {
+			annotation.Reader(&st, displayed, annotation.ReaderOptions{Embedded: true})
+		}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+		wantPixels := bytes.Clone(tt.Image().Pix)
+
+		st.Reset(shifted)
+		tt.Frame()
+		if !bytes.Equal(wantPixels, tt.Image().Pix) {
+			t.Fatal("same-count shifted-boundary Reset painted wrong span styles on displayed document")
+		}
+	})
 }
 
 func TestReviewBeforeReaderUnlocksSubmitOnFirstBinding(t *testing.T) {
@@ -574,15 +617,28 @@ func TestResetPublishesConsistentFinalState(t *testing.T) {
 	st.SetMessage("Overall message")
 
 	type snap struct {
-		msg       string
-		noteCount int
-		err       error
+		draft  string
+		msg    string
+		notes  int
+		d1Err  error
+		d2Fb   annotation.Feedback
+		d2Err  error
+		hasSel bool
 	}
 	var observed []snap
 	tt := testkit.New(t, func() {
 		ui.Effect(func() {
-			fb, err := st.Feedback(d1)
-			observed = append(observed, snap{msg: st.Message(), noteCount: len(fb.Notes), err: err})
+			_, err1 := st.Feedback(d1)
+			fb2, err2 := st.Feedback(d2)
+			observed = append(observed, snap{
+				draft:  st.Draft(),
+				msg:    st.Message(),
+				notes:  len(st.Notes()),
+				d1Err:  err1,
+				d2Fb:   fb2,
+				d2Err:  err2,
+				hasSel: st.HasSelection(),
+			})
 		})
 		ui.Column().Style(s.Width(420), s.Gap(12)).Children(func() {
 			annotation.Reader(&st, d1, annotation.ReaderOptions{Embedded: true})
@@ -594,13 +650,18 @@ func TestResetPublishesConsistentFinalState(t *testing.T) {
 
 	observed = observed[:0]
 	st.Reset(d2)
-	for i, o := range observed {
-		if !errors.Is(o.err, annotation.ErrDocumentChanged) || o.noteCount != 0 || o.msg != "" {
-			t.Fatalf("Reset published inconsistent intermediate state at flush %d: %+v (all=%+v)", i, o, observed)
-		}
+	if len(observed) != 1 {
+		t.Fatalf("Reset caused %d effect flushes, want exactly 1 (observed=%+v)", len(observed), observed)
 	}
-	if len(observed) > 2 {
-		t.Fatalf("Reset caused %d feedback effect flushes, want <= 2", len(observed))
+	o := observed[0]
+	if o.draft != "" || o.msg != "" || o.notes != 0 || o.hasSel {
+		t.Fatalf("Reset published non-empty committed state: %+v", o)
+	}
+	if !errors.Is(o.d1Err, annotation.ErrDocumentChanged) {
+		t.Fatalf("Reset did not reject old document feedback: %+v", o)
+	}
+	if o.d2Err == nil || o.d2Fb.Message != "" {
+		t.Fatalf("Reset exposed new document with stale message: %+v", o)
 	}
 }
 
@@ -631,16 +692,65 @@ func TestMultipleReviewsSharingStatePreserveActiveEditingAcrossSiblingUnmount(t 
 	}, testkit.WithSize(720, 520), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
-	// Start editing in Review A (first matching "Annotation 1" button).
-	if err := tt.Click("Annotation 1"); err != nil {
+	countRoleName := func(role ui.AccessRole, name string) int {
+		n := 0
+		for _, node := range tt.AccessAll() {
+			if node.Role == role && node.Name == name && !node.Offscreen {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Start editing in Review A (left column).
+	var reviewABtn, reviewBBtn ui.AccessInfo
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleButton && node.Name == "Annotation 1" {
+			if node.Bounds.X < 320 {
+				reviewABtn = node
+			} else {
+				reviewBBtn = node
+			}
+		}
+	}
+	if reviewABtn.Bounds.W == 0 || reviewBBtn.Bounds.W == 0 {
+		t.Fatalf("missing both Review buttons: A=%+v B=%+v", reviewABtn, reviewBBtn)
+	}
+
+	tt.ClickAt(ui.Point{X: reviewABtn.Bounds.X + reviewABtn.Bounds.W/2, Y: reviewABtn.Bounds.Y + reviewABtn.Bounds.H/2})
+	tt.Frame()
+	if got := countRoleName(ui.RoleButton, "Done"); got != 1 {
+		t.Fatalf("editing in Review A opened %d Done buttons, want 1", got)
+	}
+	if got := countRoleName(ui.RoleTextField, "Annotation 1"); got != 1 {
+		t.Fatalf("editing in Review A opened %d comment editors, want 1", got)
+	}
+	// The focused editor must be inside Review A (left half), not Review B.
+	var focusedEditor ui.AccessInfo
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleTextField && node.Name == "Annotation 1" && node.Focused {
+			focusedEditor = node
+		}
+	}
+	if focusedEditor.Bounds.W == 0 || focusedEditor.Bounds.X >= 320 {
+		t.Fatalf("Review A editing did not focus Review A's editor: %+v", focusedEditor)
+	}
+
+	// Done in Review A must finish cleanly even while writable Review B is mounted.
+	if err := tt.Click("Done"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("Done") {
-		t.Fatal("precondition: failed to enter inline editing")
+	if tt.HasText("Done") {
+		t.Fatal("Done in Review A did not finish inline editing while Review B was mounted")
 	}
 
-	// Unmounting sibling Review B must not cancel Review A's active inline editing.
+	// Re-open in Review A; unmounting sibling Review B must not cancel Review A's editing.
+	tt.ClickAt(ui.Point{X: reviewABtn.Bounds.X + reviewABtn.Bounds.W/2, Y: reviewABtn.Bounds.Y + reviewABtn.Bounds.H/2})
+	tt.Frame()
+	if got := countRoleName(ui.RoleButton, "Done"); got != 1 {
+		t.Fatalf("re-opening Review A opened %d Done buttons, want 1", got)
+	}
 	showB.Set(false)
 	tt.Frame()
 	if !tt.HasText("Done") {
@@ -660,11 +770,185 @@ func TestMultipleReviewsSharingStatePreserveActiveEditingAcrossSiblingUnmount(t 
 	}
 }
 
-func TestLargeRevisionDiffProgressesCleanlyAndReusesUnchangedRows(t *testing.T) {
-	v1, v2, v3 := makeLargeDiffDocuments(t, 48)
+func TestTwoReadersSharingStateAdvanceRevisionDiffsIndependently(t *testing.T) {
+	makeDualDoc := func(rev, prefix, tailTag string) *annotation.Document {
+		paras := make([]annotation.Paragraph, 24)
+		for i := range paras {
+			var b strings.Builder
+			for j := range 24 {
+				fmt.Fprintf(&b, "%s%d节%d记录审核细则与发布前验证记录以及上线前检查项。", prefix, i, j)
+			}
+			if i == 23 && tailTag != "" {
+				b.WriteString(" ")
+				b.WriteString(tailTag)
+			}
+			paras[i] = annotation.Paragraph{ID: fmt.Sprintf("p-%d", i), Spans: []ui.Span{{Text: b.String()}}}
+		}
+		d, err := annotation.NewDocument("dual-diff", rev, paras)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+
+	v1 := makeDualDoc("v1", "旧版段", "ZXQOLDDUAL")
+	v2 := makeDualDoc("v2", "新版条", "MRKREADERA")
+	v3Distinct := makeDualDoc("v3", "三版项", "PLMREADERB")
+
 	var st annotation.State
 	st.Reset(v1)
-	docSig := ui.NewSignal(v2)
+	docA := ui.NewSignal(v2)
+	docB := ui.NewSignal(v3Distinct)
+
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
+			ui.ScrollView().Style(s.Width(340), s.Height(480)).Children(func() {
+				annotation.Reader(&st, docA.Get, annotation.ReaderOptions{}).Key("reader-a")
+			})
+			ui.ScrollView().Style(s.Width(340), s.Height(480)).Children(func() {
+				annotation.Reader(&st, docB.Get, annotation.ReaderOptions{}).Key("reader-b")
+			})
+		})
+	}, testkit.WithSize(720, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Switch to diff mode via Reader A; both Readers share State's diff view mode.
+	if err := tt.Click("Compare changes"); err != nil {
+		t.Fatal(err)
+	}
+	for range 120 {
+		if !tt.FrameRequested() {
+			break
+		}
+		tt.Frame()
+	}
+	if tt.FrameRequested() {
+		t.Fatal("shared-State dual-Reader diffs did not settle")
+	}
+
+	// Both Readers must finish through their tail paragraph (p-23) independently.
+	leftTailDel, rightTailDel, foundV2Tail, foundV3Tail := false, false, false, false
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleDeletion && strings.Contains(node.Name, "ZXQOLDDUAL") {
+			if node.Bounds.X < 350 {
+				leftTailDel = true
+			} else {
+				rightTailDel = true
+			}
+		}
+		if node.Role == ui.RoleInsertion && strings.Contains(node.Name, "MRKREADERA") {
+			foundV2Tail = true
+		}
+		if node.Role == ui.RoleInsertion && strings.Contains(node.Name, "PLMREADERB") {
+			foundV3Tail = true
+		}
+	}
+	if !leftTailDel || !rightTailDel || !foundV2Tail || !foundV3Tail {
+		t.Fatalf("dual Readers did not finish independently: leftDel=%t rightDel=%t v2=%t v3=%t",
+			leftTailDel, rightTailDel, foundV2Tail, foundV3Tail)
+	}
+}
+
+func TestLocateScrollsOffscreenTargetInSharedScrollViewBeforeFocusing(t *testing.T) {
+	paras := make([]annotation.Paragraph, 32)
+	for i := range paras {
+		paras[i] = annotation.Paragraph{
+			ID:    fmt.Sprintf("p-%d", i),
+			Spans: []ui.Span{{Text: fmt.Sprintf("Paragraph %d text to push review well below the scroll fold.", i)}},
+		}
+	}
+	d, err := annotation.NewDocument("scroll-locate", "v1", paras)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st annotation.State
+	st.Reset(d)
+	note, err := st.Add(selected("p-0", 0, 9), "Top paragraph comment")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tt := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Width(420), s.Height(260)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(16), s.Padding(12)).Children(func() {
+				annotation.Reader(&st, d, annotation.ReaderOptions{}).Key("reader")
+				annotation.Review(&st, d, annotation.ReviewOptions{}).Key("review")
+			})
+		})
+	}, testkit.WithSize(460, 300), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Confirm Review quote is initially completely offscreen.
+	quoteInfo, ok := tt.AccessByRole(ui.RoleButton, "Locate source for annotation 1")
+	if !ok || !quoteInfo.Offscreen {
+		t.Fatalf("precondition: expected Review quote to start offscreen, got ok=%v info=%+v", ok, quoteInfo)
+	}
+
+	// Click marker 1 in Reader (LocateNote) -> must scroll Review into view and focus quote.
+	if err := tt.Click("Open annotation 1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if !tt.Focused("Locate source for annotation 1") {
+		t.Fatal("LocateNote did not scroll offscreen Review into view and focus its quote")
+	}
+
+	// Now Reader marker 1 is scrolled offscreen above; LocateSource must scroll back up and focus it.
+	if !st.LocateSource(note.ID) {
+		t.Fatal("LocateSource returned false")
+	}
+	tt.Frame()
+	tt.Frame()
+	if !tt.Focused("Open annotation 1") {
+		t.Fatal("LocateSource did not scroll offscreen Reader back into view and focus marker 1")
+	}
+}
+
+func TestRevisionDiffRowReuseDoesNotPinSupersededDocuments(t *testing.T) {
+	makeDoc := func(rev string, changedIdx int, marker string) *annotation.Document {
+		paras := make([]annotation.Paragraph, 12)
+		for i := range paras {
+			var b strings.Builder
+			for j := range 16 {
+				if i == changedIdx {
+					fmt.Fprintf(&b, "修订%s段落%d条目%d记录新的变更内容与发布核对要点。", marker, i, j)
+				} else {
+					fmt.Fprintf(&b, "固定段落%d条目%d记录跨版本保持一致的变更对比文本。", i, j)
+				}
+			}
+			paras[i] = annotation.Paragraph{ID: fmt.Sprintf("p-%d", i), Spans: []ui.Span{{Text: b.String()}}}
+		}
+		d, err := annotation.NewDocument("gc-diff", rev, paras)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+
+	v1 := makeDoc("v1", -1, "base")
+	// Modify v1 base text so every paragraph is DiffChanged against v2..v6.
+	baseParas := make([]annotation.Paragraph, 12)
+	for i := range baseParas {
+		var b strings.Builder
+		for j := range 16 {
+			fmt.Fprintf(&b, "原始基线段落%d条目%d保留旧版待替换审核说明内容。", i, j)
+		}
+		baseParas[i] = annotation.Paragraph{ID: fmt.Sprintf("p-%d", i), Spans: []ui.Span{{Text: b.String()}}}
+	}
+	var err error
+	v1, err = annotation.NewDocument("gc-diff", "v1", baseParas)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	firstNext := makeDoc("v2", 0, "v2")
+	docSig := ui.NewSignal(firstNext)
+	var st annotation.State
+	st.Reset(v1)
+
 	tt := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Width(680), s.Height(480)).Children(func() {
 			annotation.Reader(&st, docSig.Get, annotation.ReaderOptions{})
@@ -676,6 +960,114 @@ func TestLargeRevisionDiffProgressesCleanlyAndReusesUnchangedRows(t *testing.T) 
 	if err := tt.Click("Compare changes"); err != nil {
 		t.Fatal(err)
 	}
+	settleDiff := func() {
+		for range 80 {
+			if !tt.FrameRequested() {
+				break
+			}
+			tt.Frame()
+		}
+	}
+	settleDiff()
+
+	// Track the heap backing bytes of v2's p-0 text (which is replaced in v3
+	// while v2's originally-pending tail rows p-6..p-11 remain reused across v3..v6).
+	v2P0Quote, err := firstNext.Quote(selected("p-0", 0, 4))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2P0Weak := weak.Make(unsafe.StringData(v2P0Quote))
+	v2P0Quote = ""
+	firstNext = nil
+
+	for step := 1; step <= 5; step++ {
+		next := makeDoc(fmt.Sprintf("v%d", step+2), 0, fmt.Sprintf("v%d", step+2))
+		docSig.Set(next)
+		tt.Frame()
+		settleDiff()
+		next = nil
+	}
+
+	for range 6 {
+		runtime.GC()
+	}
+	runtime.KeepAlive(tt)
+	runtime.KeepAlive(&st)
+	if v2P0Weak.Value() != nil {
+		t.Fatal("superseded v2 row data / span buffer remained pinned by retained diff row closures")
+	}
+}
+
+func TestLargeRevisionDiffProgressesCleanlyAndReusesUnchangedRows(t *testing.T) {
+	makeDoc := func(rev, prefix, headTag, tailTag string) *annotation.Document {
+		paras := make([]annotation.Paragraph, 48)
+		for i := range paras {
+			var b strings.Builder
+			for j := range 24 {
+				fmt.Fprintf(&b, "%s%d节%d记录审核细则与发布排期安排以及灰度验收核对项。", prefix, i, j)
+			}
+			if i == 0 && headTag != "" {
+				b.WriteString(" ")
+				b.WriteString(headTag)
+			}
+			if i == 47 && tailTag != "" {
+				b.WriteString(" ")
+				b.WriteString(tailTag)
+			}
+			paras[i] = annotation.Paragraph{ID: fmt.Sprintf("p-%d", i), Spans: []ui.Span{{Text: b.String()}}}
+		}
+		d, err := annotation.NewDocument("large-diff", rev, paras)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+
+	v1 := makeDoc("v1", "旧版段", "ZXQOLDHEAD", "ZXQOLDTAIL")
+	v2 := makeDoc("v2", "新版条", "MRKNEWHEAD", "MRKTAILTWO")
+	v3Tail := makeDoc("v3", "新版条", "MRKNEWHEAD", "PLMTAILTHREE")
+	v4SameHead := makeDoc("v4", "新版条", "MRKNEWHEAD", "WVNTAILFOUR")
+
+	var st annotation.State
+	st.Reset(v1)
+	docSig := ui.NewSignal(v2)
+	tt := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Width(680), s.Height(480)).Children(func() {
+			annotation.Reader(&st, docSig.Get, annotation.ReaderOptions{})
+		})
+	}, testkit.WithSize(720, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	hasRoleContaining := func(role ui.AccessRole, substr string) bool {
+		for _, node := range tt.AccessAll() {
+			if node.Role == role && strings.Contains(node.Name, substr) {
+				return true
+			}
+		}
+		return false
+	}
+
+	if err := tt.Click("Compare changes"); err != nil {
+		t.Fatal(err)
+	}
+	// Frame 1 must compute only the initial chunk: head row is compared while tail stays pending.
+	if !hasRoleContaining(ui.RoleDeletion, "ZXQOLDHEAD") {
+		t.Fatal("Frame 1 did not compare head paragraph p-0")
+	}
+	if hasRoleContaining(ui.RoleDeletion, "ZXQOLDTAIL") {
+		t.Fatal("Frame 1 synchronously compared tail paragraph p-47 instead of deferring")
+	}
+	if !tt.FrameRequested() {
+		t.Fatal("Frame 1 did not schedule subsequent frames for pending diff rows")
+	}
+
+	// Mid-flight revision switch: advance only 2 frames, then switch to v3Tail.
+	tt.Frame()
+	tt.Frame()
+	docSig.Set(v3Tail)
+	tt.Frame()
+
 	// Advance until all incremental diff chunks settle.
 	frames := 0
 	for range 120 {
@@ -689,9 +1081,38 @@ func TestLargeRevisionDiffProgressesCleanlyAndReusesUnchangedRows(t *testing.T) 
 		t.Fatalf("large revision diff did not settle after %d frames", frames)
 	}
 	tt.AssertZeroIdleRepaints(6)
+	if !hasRoleContaining(ui.RoleDeletion, "ZXQOLDTAIL") || !hasRoleContaining(ui.RoleInsertion, "PLMTAILTHREE") {
+		t.Fatal("tail paragraph p-47 did not finish diffing with v3 update")
+	}
 
-	// Switching to v3 with identical paragraph texts must settle immediately without redoing work.
-	docSig.Set(v3)
+	// Record mounted identity of unchanged changed-row p-0, then switch to v4SameHead.
+	findNodeID := func(substr string) uint64 {
+		for _, node := range tt.Access().Nodes {
+			if node.Role == ui.RoleDeletion && strings.Contains(node.Label, substr) {
+				return node.ID
+			}
+		}
+		return 0
+	}
+	p0BeforeID := findNodeID("ZXQOLDHEAD")
+	if p0BeforeID == 0 {
+		t.Fatal("missing p-0 deletion node before revision reuse check")
+	}
+
+	docSig.Set(v4SameHead)
 	tt.Frame()
+	for range 20 {
+		if !tt.FrameRequested() {
+			break
+		}
+		tt.Frame()
+	}
 	tt.AssertZeroIdleRepaints(6)
+	p0AfterID := findNodeID("ZXQOLDHEAD")
+	if p0AfterID != p0BeforeID {
+		t.Fatalf("unchanged diff row p-0 was remounted across revision reuse: ID %d -> %d", p0BeforeID, p0AfterID)
+	}
+	if !hasRoleContaining(ui.RoleInsertion, "WVNTAILFOUR") {
+		t.Fatal("updated tail paragraph p-47 did not reflect v4 text")
+	}
 }

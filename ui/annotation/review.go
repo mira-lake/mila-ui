@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -116,6 +117,7 @@ func mountReviewState(d reviewStateDeps) {
 	versionSig := st.versionSignal()
 	locSeqSig := st.locSeqSignal()
 	commentVerSig := st.commentVerSignal()
+	messageVerSig := st.messageVerSignal()
 	messageSig := st.messageSignal()
 
 	st.reviewMount++
@@ -267,14 +269,25 @@ func mountReviewState(d reviewStateDeps) {
 				MaxLines:    5,
 			})
 			overallTA.Element.Key("ann-overall")
+			msgInit := false
+			ui.Watch(messageSig.Get, func(next, _ string) {
+				if !msgInit {
+					msgInit = true
+					return
+				}
+				if !alive {
+					return
+				}
+				st.applyMessage(next)
+			})
 		})
 
 	// Explicit submission button (hidden when ReadOnly).
 	eligibleMemo := ui.NewMemo(func() bool {
 		_ = versionSig.Get()
 		_ = commentVerSig.Get()
-		msg := messageSig.Get()
-		return st.core.HasSubmittableFeedback(msg)
+		_ = messageVerSig.Get()
+		return st.core.HasSubmittableFeedback(st.message)
 	})
 	submitDisMemo := ui.NewMemo(func() bool {
 		return d.onSubmit == nil || !validMemo.Get() || !eligibleMemo.Get()
@@ -314,9 +327,13 @@ func mountReviewCard(
 	c := d.c
 	st := d.st
 	alive := true
-	ui.OnCleanup(func() { alive = false })
+	var editorSlot, readingSlot handlepool.Slot
+	ui.OnCleanup(func() {
+		alive = false
+		editorSlot.Release()
+		readingSlot.Release()
+	})
 
-	u := st.noteUIFor(noteID)
 	var initialComment string
 	if live, _, ok := st.noteLookup(noteID); ok {
 		initialComment = live.Comment
@@ -369,10 +386,16 @@ func mountReviewCard(
 	})
 	editingMemo := ui.NewMemo(func() bool {
 		_ = versionSig.Get()
-		return st.core.EditingID() == noteID && !prop.ReadBool(d.readOnly)
+		return st.isEditingFor(noteID, mountID) && !prop.ReadBool(d.readOnly)
 	})
 	notEditingMemo := ui.NewMemo(func() bool {
 		return !editingMemo.Get()
+	})
+	readers.WatchBool(editingMemo.Get, func(editing, _ bool) {
+		if !alive || editing {
+			return
+		}
+		editorSlot.CancelFocus()
 	})
 	var fullQuote, previewQuote string
 	if rec, _, ok := st.noteLookup(noteID); ok {
@@ -616,7 +639,7 @@ func mountReviewCard(
 		editWrap.Style(s.Width(s.Fill), s.MinWidth(0)).Hidden(notEditingMemo.Get)
 
 		if ta != nil && ta.Valid() {
-			u.editor.Bind(ta.Element)
+			editorSlot.Bind(ta.Element)
 			editSyncInit := false
 			ui.Watch(commentSig.Get, func(next, _ string) {
 				if !editSyncInit {
@@ -639,15 +662,13 @@ func mountReviewCard(
 		}).Key("done").Style(s.AlignSelf(s.End)).Hidden(notEditingMemo.Get)
 
 		editAvailable := func() bool {
-			return alive && d.gate.Peek().CanAct() && !d.disabledNow() && !peekBool(d.readOnly) && st.core.EditingID() == noteID
+			return alive && d.gate.Peek().CanAct() && !d.disabledNow() && !peekBool(d.readOnly) && st.isEditingFor(noteID, mountID)
 		}
 		done := func() {
-			if st.core.EditingID() == noteID {
+			if st.isEditingFor(noteID, mountID) {
 				st.finishEditingFor(mountID)
 				ui.Flush()
-				if curUI := st.noteUI[noteID]; curUI != nil {
-					curUI.reading.Focus()
-				}
+				readingSlot.Focus()
 			}
 		}
 		attachCommentActions(ta, hub, doneBtn, done, done, editAvailable, nil)
@@ -704,15 +725,13 @@ func mountReviewCard(
 					s.Justify(s.Start),
 					s.Align(s.Start),
 				)
-			u.reading.Bind(reading)
+			readingSlot.Bind(reading)
 			attachGuardedClick(reading, func() bool {
 				return alive && d.gate.Peek().CanAct() && !d.disabledNow() && !peekBool(d.readOnly)
 			}, func() {
 				if st.beginEditingFor(noteID, mountID) {
 					ui.Flush()
-					if curUI := st.noteUI[noteID]; curUI != nil {
-						curUI.editor.Focus()
-					}
+					editorSlot.Focus()
 				}
 			})
 		})

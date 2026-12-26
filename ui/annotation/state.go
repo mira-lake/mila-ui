@@ -51,8 +51,6 @@ type Feedback struct {
 
 type noteUIState struct {
 	marker     handlepool.Slot
-	editor     handlepool.Slot
-	reading    handlepool.Slot
 	commentSig *ui.Signal[string]
 }
 
@@ -61,8 +59,6 @@ func (u *noteUIState) release() {
 		return
 	}
 	u.marker.Release()
-	u.editor.Release()
-	u.reading.Release()
 	u.commentSig = nil
 }
 
@@ -79,8 +75,6 @@ type State struct {
 	core            annotationcore.State
 	doc             *Document
 	selectedScratch []annotationcore.SelectedSpan
-	diff            revisionDiff
-	diffScratch     []annotationcore.DiffRow
 	noteUI          map[uint64]*noteUIState
 	noteListVer     uint64
 	noteIndexVer    uint64
@@ -90,6 +84,8 @@ type State struct {
 	editorSlot      handlepool.Slot
 
 	version      uint64
+	draftVer     uint64
+	messageVer   uint64
 	draftGen     uint64
 	locSeq       uint64
 	commentVer   uint64
@@ -98,7 +94,12 @@ type State struct {
 	editingMount uint64
 
 	// Lazily initialized reactive signals (off-window safe).
+	// Public read methods observe the committed snapshot via versionSig
+	// (plus fine-grained draftVerSig/messageVerSig/commentVerSig for text edits),
+	// while draftSig and messageSig synchronize mounted native editors.
 	versionSig    *ui.Signal[uint64]
+	draftVerSig   *ui.Signal[uint64]
+	messageVerSig *ui.Signal[uint64]
 	draftSig      *ui.Signal[string]
 	messageSig    *ui.Signal[string]
 	draftGenSig   *ui.Signal[uint64]
@@ -177,6 +178,20 @@ func (s *State) versionSignal() *ui.Signal[uint64] {
 		s.versionSig = ui.NewSignal(s.version)
 	}
 	return s.versionSig
+}
+
+func (s *State) draftVerSignal() *ui.Signal[uint64] {
+	if s.draftVerSig == nil {
+		s.draftVerSig = ui.NewSignal(s.draftVer)
+	}
+	return s.draftVerSig
+}
+
+func (s *State) messageVerSignal() *ui.Signal[uint64] {
+	if s.messageVerSig == nil {
+		s.messageVerSig = ui.NewSignal(s.messageVer)
+	}
+	return s.messageVerSig
 }
 
 func (s *State) draftSignal() *ui.Signal[string] {
@@ -264,13 +279,23 @@ func (s *State) bumpVersion() {
 	}
 }
 
-func (s *State) bumpDraftGen() {
+func (s *State) bumpDraftVer() {
 	if s == nil {
 		return
 	}
-	s.draftGen++
-	if s.draftGenSig != nil {
-		s.draftGenSig.Set(s.draftGen)
+	s.draftVer++
+	if s.draftVerSig != nil {
+		s.draftVerSig.Set(s.draftVer)
+	}
+}
+
+func (s *State) bumpMessageVer() {
+	if s == nil {
+		return
+	}
+	s.messageVer++
+	if s.messageVerSig != nil {
+		s.messageVerSig.Set(s.messageVer)
 	}
 }
 
@@ -294,44 +319,42 @@ func (s *State) bumpCommentVer() {
 	}
 }
 
-func (s *State) draftValue() string {
-	if s == nil {
-		return ""
+func (s *State) syncEditorDraft(text string) {
+	if s.draftSig != nil && s.draftSig.Peek() != text {
+		s.draftSig.Set(text)
 	}
-	if s.draftSig != nil {
-		return s.draftSig.Peek()
-	}
-	return s.draft
 }
 
-func (s *State) setDraftInternal(text string) {
-	if s.draftSig != nil {
-		if s.draftSig.Peek() != text {
-			s.draftSig.Set(text)
-		}
+func (s *State) syncEditorMessage(text string) {
+	if s.messageSig != nil && s.messageSig.Peek() != text {
+		s.messageSig.Set(text)
+	}
+}
+
+func (s *State) applyDraft(text string) {
+	if s == nil {
+		return
+	}
+	if s.draft == text {
+		s.syncEditorDraft(text)
 		return
 	}
 	s.draft = text
+	s.syncEditorDraft(text)
+	s.bumpDraftVer()
 }
 
-func (s *State) messageValue() string {
+func (s *State) applyMessage(text string) {
 	if s == nil {
-		return ""
+		return
 	}
-	if s.messageSig != nil {
-		return s.messageSig.Peek()
-	}
-	return s.message
-}
-
-func (s *State) setMessageInternal(text string) {
-	if s.messageSig != nil {
-		if s.messageSig.Peek() != text {
-			s.messageSig.Set(text)
-		}
+	if s.message == text {
+		s.syncEditorMessage(text)
 		return
 	}
 	s.message = text
+	s.syncEditorMessage(text)
+	s.bumpMessageVer()
 }
 
 func (s *State) noteUIFor(id uint64) *noteUIState {
@@ -359,15 +382,14 @@ func (s *State) Draft() string {
 	if s == nil {
 		return ""
 	}
-	return s.draftSignal().Get()
+	_ = s.versionSignal().Get()
+	_ = s.draftVerSignal().Get()
+	return s.draft
 }
 
 // SetDraft replaces the current uncollected selection comment text.
 func (s *State) SetDraft(text string) {
-	if s == nil {
-		return
-	}
-	s.setDraftInternal(text)
+	s.applyDraft(text)
 }
 
 // Message returns the current overall feedback message.
@@ -375,15 +397,14 @@ func (s *State) Message() string {
 	if s == nil {
 		return ""
 	}
-	return s.messageSignal().Get()
+	_ = s.versionSignal().Get()
+	_ = s.messageVerSignal().Get()
+	return s.message
 }
 
 // SetMessage replaces the current overall feedback message.
 func (s *State) SetMessage(text string) {
-	if s == nil || s.messageValue() == text {
-		return
-	}
-	s.setMessageInternal(text)
+	s.applyMessage(text)
 }
 
 // SelectedID returns the currently selected note ID, or zero when none.
@@ -427,7 +448,6 @@ func (s *State) Reset(d *Document) {
 	s.editingMount = 0
 	clear(s.selectedScratch[:cap(s.selectedScratch)])
 	s.selectedScratch = s.selectedScratch[:0]
-	s.clearDiff()
 	s.core.Reset(d.coreDoc())
 	s.draftGen++
 	s.version++
@@ -435,12 +455,8 @@ func (s *State) Reset(d *Document) {
 	if s.diffViewSig != nil && s.diffViewSig.Peek() != annotationcore.DiffViewDocument {
 		s.diffViewSig.Set(annotationcore.DiffViewDocument)
 	}
-	if s.draftSig != nil && s.draftSig.Peek() != "" {
-		s.draftSig.Set("")
-	}
-	if s.messageSig != nil && s.messageSig.Peek() != "" {
-		s.messageSig.Set("")
-	}
+	s.syncEditorDraft("")
+	s.syncEditorMessage("")
 	if s.draftGenSig != nil {
 		s.draftGenSig.Set(s.draftGen)
 	}
@@ -480,9 +496,16 @@ func (s *State) Select(d *Document, r Range) error {
 	if s.doc == nil {
 		s.doc = d
 	}
-	s.setDraftInternal("")
-	s.bumpDraftGen()
-	s.bumpVersion()
+	s.draft = ""
+	s.draftGen++
+	s.version++
+	s.syncEditorDraft("")
+	if s.draftGenSig != nil {
+		s.draftGenSig.Set(s.draftGen)
+	}
+	if s.versionSig != nil {
+		s.versionSig.Set(s.version)
+	}
 	return nil
 }
 
@@ -493,12 +516,19 @@ func (s *State) Cancel() {
 		return
 	}
 	wasOpen := s.core.HasOpenSelection()
-	hadDraft := s.draftValue() != ""
-	s.setDraftInternal("")
+	hadDraft := s.draft != ""
+	s.draft = ""
 	s.core.Cancel()
 	if wasOpen || hadDraft {
-		s.bumpDraftGen()
-		s.bumpVersion()
+		s.draftGen++
+		s.version++
+		s.syncEditorDraft("")
+		if s.draftGenSig != nil {
+			s.draftGenSig.Set(s.draftGen)
+		}
+		if s.versionSig != nil {
+			s.versionSig.Set(s.version)
+		}
 	}
 }
 
@@ -524,7 +554,7 @@ func (s *State) Collect() (Note, error) {
 	if s == nil {
 		return Note{}, errors.New("annotation: state is required")
 	}
-	note, err := s.core.Collect(s.draftValue())
+	note, err := s.core.Collect(s.draft)
 	if err != nil {
 		return Note{}, err
 	}
@@ -532,9 +562,7 @@ func (s *State) Collect() (Note, error) {
 	s.draft = ""
 	s.draftGen++
 	s.version++
-	if s.draftSig != nil && s.draftSig.Peek() != "" {
-		s.draftSig.Set("")
-	}
+	s.syncEditorDraft("")
 	if s.draftGenSig != nil {
 		s.draftGenSig.Set(s.draftGen)
 	}
@@ -629,6 +657,10 @@ func (s *State) toggleExpanded(id uint64) bool {
 	return true
 }
 
+func (s *State) isEditingFor(noteID, mountID uint64) bool {
+	return s != nil && s.core.EditingID() == noteID && (s.editingMount == 0 || s.editingMount == mountID)
+}
+
 func (s *State) beginEditingFor(id, mountID uint64) bool {
 	if s == nil || !s.core.BeginEditing(id) {
 		return false
@@ -651,9 +683,6 @@ func (s *State) finishEditingFor(mountID uint64) {
 	}
 	if prev := s.core.FinishEditing(); prev != 0 {
 		s.editingMount = 0
-		if u := s.noteUI[prev]; u != nil {
-			u.editor.CancelFocus()
-		}
 		s.bumpVersion()
 	}
 }
@@ -663,19 +692,14 @@ func (s *State) syncReaderDocument(next *Document) bool {
 		return false
 	}
 	if !next.valid() {
-		hadDiff := len(s.diff.rows) > 0
 		s.core.UnmountReader()
-		s.clearDiff()
-		return hadDiff
+		return false
 	}
 	prevBound := s.core.HasDocument()
 	prevDoc := s.doc
 	cur := s.core.SyncDocument(next.coreDoc())
 	if cur && s.doc != next {
 		s.doc = next
-	}
-	if cur || (!s.core.IsDiffView() && s.diff.to != next) {
-		s.clearDiff()
 	}
 	return (!prevBound && cur) || prevDoc != s.doc
 }
@@ -689,8 +713,8 @@ func (s *State) Feedback(current *Document) (Feedback, error) {
 	}
 	_ = s.versionSignal().Get()
 	_ = s.commentVerSignal().Get()
-	msg := s.messageSignal().Get()
-	f, err := s.core.Feedback(current.coreDoc(), msg)
+	_ = s.messageVerSignal().Get()
+	f, err := s.core.Feedback(current.coreDoc(), s.message)
 	if err != nil {
 		return Feedback{}, mapCoreErr(err)
 	}
@@ -703,6 +727,5 @@ func (s *State) unmountReader() {
 	}
 	s.setReaderNoticeVisible(false)
 	s.core.UnmountReader()
-	s.clearDiff()
 	s.bumpVersion()
 }

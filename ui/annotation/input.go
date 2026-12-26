@@ -144,6 +144,15 @@ func renderSelectionInput(
 			ta.AutoFocus()
 			ta.Focus()
 		}
+		// Route direct editor edits through State's unified draft commit path.
+		syncInit := false
+		ui.Watch(draftSig.Get, func(next, _ string) {
+			if !syncInit {
+				syncInit = true
+				return
+			}
+			st.applyDraft(next)
+		})
 		// Re-focus cleanly when a repeated selection replaces an open draft,
 		// clearing any stale IME preedit from the previous empty draft.
 		genInit := false

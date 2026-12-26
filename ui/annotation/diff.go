@@ -16,7 +16,9 @@ import (
 
 const diffChunkByteBudget = 8 << 10
 
-type diffParagraph struct {
+// diffRow holds one independent paragraph diff row so retained For closures
+// never pin an entire revision's row slice or superseded span buffers.
+type diffRow struct {
 	key        string
 	paraID     string
 	rev        uint64
@@ -29,29 +31,31 @@ type diffParagraph struct {
 	pending    bool
 }
 
-type revisionDiff struct {
+type readerDiffState struct {
 	from, to     *Document
 	gen          uint64
-	rows         []diffParagraph
+	rows         []*diffRow
+	scratch      []annotationcore.DiffRow
 	nextRow      int
 	justPrepared bool
 }
 
-func (st *State) clearDiff() {
-	if st == nil {
-		return
-	}
-	nextGen := st.diff.gen + 1
-	st.diff = revisionDiff{gen: nextGen}
-	clear(st.diffScratch[:cap(st.diffScratch)])
-	st.diffScratch = st.diffScratch[:0]
+func (rd *readerDiffState) clear() {
+	rd.gen++
+	rd.from = nil
+	rd.to = nil
+	rd.rows = nil
+	rd.nextRow = 0
+	rd.justPrepared = false
+	clear(rd.scratch[:cap(rd.scratch)])
+	rd.scratch = rd.scratch[:0]
 }
 
-func (st *State) hasPendingDiff() bool {
-	return st != nil && st.diff.nextRow < len(st.diff.rows)
+func (rd *readerDiffState) hasPending() bool {
+	return rd.nextRow < len(rd.rows)
 }
 
-func computeRowComparison(row *diffParagraph) {
+func computeRowComparison(row *diffRow) {
 	switch row.kind {
 	case annotationcore.DiffChanged:
 		if cmp, err := textdiff.Compare(row.oldText, row.newText, textdiff.Words); err == nil {
@@ -62,17 +66,19 @@ func computeRowComparison(row *diffParagraph) {
 	case annotationcore.DiffRemoved:
 		row.comparison, _ = textdiff.Compare(row.oldText, "", textdiff.Words)
 	}
+	if row.comparison != nil {
+		// Release placeholder spans once the immutable comparison is ready so
+		// retained rows never keep superseded document span buffers alive.
+		row.spans = nil
+	}
 }
 
-func (st *State) advanceDiffChunk(budget int) (progressed, more bool) {
-	if st == nil {
-		return false, false
-	}
-	rows := st.diff.rows
-	i := st.diff.nextRow
+func (rd *readerDiffState) advanceChunk(budget int) (progressed, more bool) {
+	rows := rd.rows
+	i := rd.nextRow
 	spent := 0
 	for i < len(rows) {
-		row := &rows[i]
+		row := rows[i]
 		if row.kind == annotationcore.DiffUnchanged || row.comparison != nil {
 			i++
 			continue
@@ -89,37 +95,46 @@ func (st *State) advanceDiffChunk(budget int) (progressed, more bool) {
 	for i < len(rows) && (rows[i].kind == annotationcore.DiffUnchanged || rows[i].comparison != nil) {
 		i++
 	}
-	st.diff.nextRow = i
+	rd.nextRow = i
 	more = i < len(rows)
 	if !more {
-		st.diff.justPrepared = false
+		rd.justPrepared = false
 	}
 	return progressed, more
 }
 
-func (st *State) ensureDiff(next *Document) ([]diffParagraph, uint64) {
-	if st == nil || !st.doc.valid() || !next.valid() {
-		st.clearDiff()
-		return nil, 0
+func (rd *readerDiffState) ensure(old, next *Document) []*diffRow {
+	if !old.valid() || !next.valid() {
+		rd.clear()
+		return nil
 	}
-	if st.diff.from == st.doc && st.diff.to == next {
-		return st.diff.rows, st.diff.gen
+	if rd.from == old && rd.to == next {
+		return rd.rows
 	}
-	old := st.doc
-	var prevByID map[string]*diffParagraph
-	if st.diff.from == old && len(st.diff.rows) > 0 {
-		prevByID = make(map[string]*diffParagraph, len(st.diff.rows))
-		for i := range st.diff.rows {
-			if st.diff.rows[i].comparison != nil {
-				prevByID[st.diff.rows[i].paraID] = &st.diff.rows[i]
+	var prevByID map[string]*diffRow
+	if rd.from == old && len(rd.rows) > 0 {
+		prevByID = make(map[string]*diffRow, len(rd.rows))
+		for _, prev := range rd.rows {
+			if prev.comparison != nil {
+				prevByID[prev.paraID] = prev
 			}
 		}
 	}
 
-	nextGen := st.diff.gen + 1
-	aligned := annotationcore.AlignRevision(old.coreDoc(), next.coreDoc(), st.diffScratch)
-	rows := make([]diffParagraph, len(aligned))
+	nextGen := rd.gen + 1
+	aligned := annotationcore.AlignRevision(old.coreDoc(), next.coreDoc(), rd.scratch)
+	rows := make([]*diffRow, len(aligned))
 	for i, row := range aligned {
+		if row.Kind != annotationcore.DiffUnchanged && prevByID != nil {
+			if prev, ok := prevByID[row.ParagraphID]; ok &&
+				prev.kind == row.Kind &&
+				prev.heading == row.Heading &&
+				prev.oldText == row.OldText &&
+				prev.newText == row.NewText {
+				rows[i] = prev
+				continue
+			}
+		}
 		var prefix string
 		var spans []ui.Span
 		switch row.Kind {
@@ -136,7 +151,7 @@ func (st *State) ensureDiff(next *Document) ([]diffParagraph, uint64) {
 			prefix = "ann-rem-"
 			spans = old.spans[row.OldIndex]
 		}
-		dp := diffParagraph{
+		rows[i] = &diffRow{
 			key:     annotationSafeKey(prefix, row.ParagraphID),
 			paraID:  row.ParagraphID,
 			rev:     nextGen,
@@ -146,37 +161,27 @@ func (st *State) ensureDiff(next *Document) ([]diffParagraph, uint64) {
 			newText: row.NewText,
 			spans:   spans,
 		}
-		if row.Kind != annotationcore.DiffUnchanged && prevByID != nil {
-			if prev, ok := prevByID[row.ParagraphID]; ok &&
-				prev.kind == row.Kind &&
-				prev.heading == row.Heading &&
-				prev.oldText == row.OldText &&
-				prev.newText == row.NewText {
-				dp.comparison = prev.comparison
-				dp.rev = prev.rev
-			}
-		}
-		rows[i] = dp
 	}
 	clear(aligned)
-	st.diffScratch = aligned[:0]
+	rd.scratch = aligned[:0]
 
-	st.diff = revisionDiff{
-		from: old,
-		to:   next,
-		gen:  nextGen,
-		rows: rows,
-	}
-	_, more := st.advanceDiffChunk(diffChunkByteBudget)
+	rd.from = old
+	rd.to = next
+	rd.gen = nextGen
+	rd.rows = rows
+	rd.nextRow = 0
+	rd.justPrepared = false
+
+	_, more := rd.advanceChunk(diffChunkByteBudget)
 	if more {
-		for i := st.diff.nextRow; i < len(st.diff.rows); i++ {
-			if st.diff.rows[i].kind != annotationcore.DiffUnchanged && st.diff.rows[i].comparison == nil {
-				st.diff.rows[i].pending = true
+		for i := rd.nextRow; i < len(rd.rows); i++ {
+			if rd.rows[i].kind != annotationcore.DiffUnchanged && rd.rows[i].comparison == nil {
+				rd.rows[i].pending = true
 			}
 		}
-		st.diff.justPrepared = true
+		rd.justPrepared = true
 	}
-	return st.diff.rows, nextGen
+	return rd.rows
 }
 
 func sourceChangedNotice(c *ui.Context) ui.Element {
@@ -221,7 +226,7 @@ func renderRevisionBar(c *ui.Context, st *State) {
 }
 
 func renderDiffParagraphBody(
-	row *diffParagraph,
+	row *diffRow,
 	progressSig *ui.Signal[uint64],
 	fontSize, lineHeight float32,
 	tokens ui.Reader[*theme.Tokens],
@@ -277,20 +282,25 @@ func renderRevisionDiff(
 	tokens ui.Reader[*theme.Tokens],
 ) {
 	alive := true
-	ui.OnCleanup(func() { alive = false })
+	var rd readerDiffState
+	ui.OnCleanup(func() {
+		alive = false
+		rd.clear()
+	})
 	progressSig := ui.NewSignal[uint64](0)
 
 	type revisionRows struct {
 		paragraphIndex
-		rows []diffParagraph
+		rows []*diffRow
 	}
 	snapshot := ui.NewMemoFunc(func() *revisionRows {
 		_ = versionSig.Get()
 		d := docMemo.Get()
-		if !d.valid() {
+		if !d.valid() || !st.doc.valid() {
+			rd.clear()
 			return &revisionRows{}
 		}
-		rows, _ := st.ensureDiff(d)
+		rows := rd.ensure(st.doc, d)
 		idx := indexParagraphs(len(rows), "annotation-diff-", func(i int) string {
 			return rows[i].key + "-" + strconv.FormatUint(rows[i].rev, 36)
 		})
@@ -298,17 +308,17 @@ func renderRevisionDiff(
 	}, nil)
 
 	ui.AfterFrame(func() {
-		if !alive || !st.hasPendingDiff() {
+		if !alive || !rd.hasPending() {
 			return
 		}
-		if st.diff.justPrepared {
-			st.diff.justPrepared = false
+		if rd.justPrepared {
+			rd.justPrepared = false
 			if scope.Valid() {
 				scope.Repaint()
 			}
 			return
 		}
-		progressed, more := st.advanceDiffChunk(diffChunkByteBudget)
+		progressed, more := rd.advanceChunk(diffChunkByteBudget)
 		if progressed {
 			progressSig.Set(progressSig.Peek() + 1)
 		}
@@ -323,6 +333,7 @@ func renderRevisionDiff(
 		if !ok {
 			return
 		}
-		renderDiffParagraphBody(&snap.rows[i], progressSig, fontSize, lineHeight, tokens)
+		row := snap.rows[i]
+		renderDiffParagraphBody(row, progressSig, fontSize, lineHeight, tokens)
 	})
 }

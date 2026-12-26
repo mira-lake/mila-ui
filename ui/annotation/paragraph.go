@@ -767,7 +767,7 @@ func attachLocationReveal(
 		return validReader == nil || validReader.Peek()
 	}
 
-	canRevealPeek := func(initialMount bool) bool {
+	canFocusPeek := func(initialMount bool) bool {
 		a := gate.Peek()
 		ok := a.CanAct()
 		if initialMount {
@@ -776,31 +776,44 @@ func attachLocationReveal(
 		return ok && !disabledNow() && isValidPeek()
 	}
 
+	// Offscreen targets inside a scroll container cannot satisfy CanAct until
+	// scrolled into view; permit scrolling laid-out, enabled, unhidden targets
+	// first and defer focus + consumption until CanAct becomes true.
+	canScrollPeek := func() bool {
+		a := gate.Peek()
+		return !a.Hidden && !a.Inactive && !a.Disabled && !a.IgnoreInput && !disabledNow() && isValidPeek()
+	}
+
 	tryReveal := func(initialMount bool) {
 		if !alive || !target.Valid() || !st.core.MatchesLocation(noteID, source) {
 			return
 		}
-		if !canRevealPeek(initialMount) {
+		if canFocusPeek(initialMount) {
+			if initialMount {
+				// On fresh mount (for example when Reader remounts after being hidden),
+				// AutoFocus executes during beforeLayout in the same frame if visible.
+				target.AutoFocus()
+			}
+			if target.Bounds().H > 0 {
+				target.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				target.Focus()
+				if ui.Untrack(target.Focused) {
+					pending := st.core.BeginLocationPlacement()
+					if st.core.MarkLocationPlaced(pending) {
+						st.core.ConsumeLocationIfPlaced(noteID, source, true)
+					}
+					return
+				}
+			}
+			st.core.BeginLocationPlacement()
+			target.Repaint()
 			return
 		}
-		if initialMount {
-			// On fresh mount (for example when Reader remounts after being hidden),
-			// AutoFocus executes during beforeLayout in the same frame if visible.
-			target.AutoFocus()
-		}
-		if target.Bounds().H > 0 {
+		if !initialMount && canScrollPeek() && target.Bounds().H > 0 {
 			target.ScrollIntoView(ui.ScrollIntoViewOptions{})
-			target.Focus()
-			if ui.Untrack(target.Focused) {
-				pending := st.core.BeginLocationPlacement()
-				if st.core.MarkLocationPlaced(pending) {
-					st.core.ConsumeLocationIfPlaced(noteID, source, true)
-				}
-				return
-			}
+			st.core.BeginLocationPlacement()
+			target.Repaint()
 		}
-		st.core.BeginLocationPlacement()
-		target.Repaint()
 	}
 
 	// Handle a location request that was already pending before this target mounted.
@@ -809,14 +822,18 @@ func attachLocationReveal(
 	// React whenever a new LocateSource/LocateNote arrives or availability changes.
 	watchInit := false
 	readers.WatchUint64(func() uint64 {
+		a := gate.Get()
 		var bits uint64
-		if gate.Get().CanAct() {
+		if a.CanAct() {
 			bits |= 1
 		}
-		if validReader == nil || validReader.Get() {
+		if !a.Hidden && !a.Inactive && !a.Disabled && !a.IgnoreInput {
 			bits |= 2
 		}
-		return (locSeqSig.Get() << 2) | bits
+		if validReader == nil || validReader.Get() {
+			bits |= 4
+		}
+		return (locSeqSig.Get() << 3) | bits
 	}, func(_, _ uint64) {
 		if !watchInit {
 			watchInit = true
@@ -832,7 +849,7 @@ func attachLocationReveal(
 		if !alive || bounds.H <= 0 || !st.core.MatchesLocation(noteID, source) {
 			return
 		}
-		if !canRevealPeek(false) {
+		if !canFocusPeek(false) {
 			return
 		}
 		expected := annotationcore.LocationRequest{ID: noteID, Source: source}
@@ -842,7 +859,7 @@ func attachLocationReveal(
 			if !alive || gen != postGen || !target.Valid() {
 				return
 			}
-			if !canRevealPeek(false) {
+			if !canFocusPeek(false) {
 				return
 			}
 			if !st.core.MarkLocationPlaced(expected) {
