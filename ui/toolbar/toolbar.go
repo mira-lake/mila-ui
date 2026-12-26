@@ -278,6 +278,7 @@ type toolbarMount struct {
 	availability *overlay.AvailabilityGate
 	winSize      ui.Reader[ui.Size]
 	rootSize     ui.Reader[ui.Size]
+	firstContent ui.Reader[bool]
 
 	barDisabled ui.Reader[bool]
 
@@ -448,6 +449,9 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 		})
 	}
 
+	if dynamic && toolbarcore.SanitizePositiveWidth(o.Width) == 0 {
+		m.bindFirstContentFrame()
+	}
 	m.layoutMemo = ui.NewMemoFunc(func() *layoutSnapshot { return m.computeLayoutSnapshot() }, nil)
 	m.applyRootStyle()
 	m.bindDismissWatch()

@@ -2,7 +2,9 @@ package toolbar
 
 import (
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -50,17 +52,39 @@ type layoutSnapshot struct {
 	foldedItemByKey  map[string]*foldedItemSnap
 }
 
+// Size reports the last frame. If the parent hides or collapses an empty
+// toolbar, mount new items before its first expanded layout. Retire the
+// estimate even when the measured width stays zero and Size never changes.
+func (m *toolbarMount) bindFirstContentFrame() {
+	pending := ui.NewSignal(false).OwnedWrite()
+	m.firstContent = pending
+	ui.Watch(func() bool {
+		for _, group := range m.readGroups() {
+			if len(group.Items) != 0 {
+				return true
+			}
+		}
+		return false
+	}, func(populated, _ bool) {
+		pending.Set(populated && m.rootSize.Peek().Width <= 0 && !m.availability.Peek().BeforeLayout)
+	})
+	ui.Watch(pending.Get, func(active, _ bool) {
+		if active {
+			ui.AfterFrame(func() { pending.Set(false) })
+		}
+	})
+}
+
 func (m *toolbarMount) computeLayoutSnapshot() *layoutSnapshot {
 	tok := m.tokens.Get()
 	grps := m.readGroups()
 	explicitW := toolbarcore.SanitizePositiveWidth(m.opts.Width)
-	var boundsW float32
+	var boundsW, wW float32
 	if explicitW <= 0 {
 		boundsW = m.rootSize.Get().Width
-	}
-	var wW float32
-	if explicitW <= 0 && boundsW <= 0 && m.availability.Get().BeforeLayout {
-		wW = m.winSize.Get().Width
+		if boundsW <= 0 && (readers.Flag(m.firstContent) || m.availability.Get().BeforeLayout) {
+			wW = m.winSize.Get().Width
+		}
 	}
 	sz := m.opts.Size
 	chrome := m.opts.Chrome

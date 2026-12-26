@@ -2,6 +2,7 @@ package toolbar_test
 
 import (
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -12,6 +13,65 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
+
+func TestToolbarFirstFrameAfterEmpty(t *testing.T) {
+	for _, hidden := range []bool{true, false} {
+		t.Run(fmt.Sprintf("hidden=%t", hidden), func(t *testing.T) {
+			groups := ui.NewSignalFunc([]toolbar.Group(nil), nil)
+			empty := func() bool { return len(groups.Get()) == 0 }
+			h := testkit.New(t, func() {
+				parent := ui.Column()
+				if hidden {
+					parent.Style(s.Width(360)).Hidden(empty)
+				} else {
+					parent.Style(s.Dynamic(func() s.Attr {
+						if empty() {
+							return s.Width(0)
+						}
+						return s.Width(360)
+					}))
+				}
+				parent.Children(func() {
+					toolbar.Toolbar(nil, groups, toolbar.Options{Align: toolbar.AlignEnd, Label: prop.Str("Actions")})
+				})
+			}, testkit.WithSize(640, 180), testkit.WithReduceMotion(true))
+			items := []toolbar.Item{{ID: "open", Label: "Open"}, {ID: "save", Label: "Save"}}
+			for i := range 2 {
+				groups.Set([]toolbar.Group{{Items: items}})
+				h.Frame()
+				bar := h.MustAccessByRole(ui.RoleToolbar, "Actions").Bounds
+				first := h.MustAccessByRole(ui.RoleButton, "Open").Bounds
+				last := h.MustAccessByRole(ui.RoleButton, "Save").Bounds
+				if bar.W != 360 || first.W <= 0 || first.H <= 0 || last.W <= 0 || last.H != first.H ||
+					first.X < bar.X || first.X+first.W > last.X || math.Abs(float64(last.X+last.W-bar.X-bar.W)) > 0.1 ||
+					first.Y != last.Y || first.Y < bar.Y || last.Y+last.H > bar.Y+bar.H {
+					t.Errorf("show %d: bar=%v open=%v save=%v", i+1, bar, first, last)
+				}
+				groups.Set([]toolbar.Group{})
+				h.Frame()
+				if _, ok := h.AccessByRole(ui.RoleButton, ""); ok {
+					t.Fatal("empty toolbar retained a button")
+				}
+			}
+		})
+	}
+}
+
+func TestToolbarPopulatedAtZeroWidth(t *testing.T) {
+	groups := ui.NewSignalFunc([]toolbar.Group(nil), nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(0)).Children(func() {
+			// Keep both measured dimensions unchanged when items arrive.
+			toolbar.Toolbar(nil, groups, toolbar.Options{}).Style(s.Height(36))
+		})
+	}, testkit.WithSize(640, 180), testkit.WithReduceMotion(true))
+	groups.Set([]toolbar.Group{{Items: []toolbar.Item{{Label: "Open"}}}})
+	h.Frame()
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleButton, "Open"); ok || h.Tester.FrameRequested() {
+		t.Fatal("zero-width toolbar retained provisional content or kept scheduling frames")
+	}
+}
 
 // TestToolbarExplicitParentWidth checks the host-controlled static budget.
 func TestToolbarExplicitParentWidth(t *testing.T) {
