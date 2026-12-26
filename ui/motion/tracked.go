@@ -9,24 +9,31 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
-// TrackedAnimated returns a *ui.Animated initialized to init that smoothly
-// animates toward target() using anim while motion is active, and snaps
-// immediately (stopping any in-flight motion) whenever scoped reduced motion
-// holds or the window is hidden. It stops any active animation on owner cleanup.
+// TrackedAnimated creates an animation in the current UI scope. The first
+// target sample applies immediately. Later samples animate, with non-finite
+// samples falling back to init (zero if init itself is non-finite).
+//
+// With a nil target the caller drives the animation with Set, starting at
+// init. In either mode scoped reduced motion or a hidden window settles the
+// animation at its target on the reactive flush, including new manual starts.
+// Owner cleanup stops the animation.
 func TrackedAnimated(init float32, anim ui.Animation, target func() float32) *ui.Animated {
 	if !uimath.IsFinite(init) {
 		init = 0
 	}
 	x := ui.NewAnimated(init, anim)
+	reduced := Reduced()
+	hidden := ui.Current().WindowHidden()
 	if target == nil {
 		ui.OnCleanup(x.Stop)
+		readers.WatchBool(func() bool {
+			return !x.Settled() && (reduced.Get() || hidden.Get() || extremeRange(x.Peek(), x.Target()))
+		}, func(stop, _ bool) {
+			if stop {
+				paintutil.Snap(x, x.Target())
+			}
+		})
 		return x
-	}
-	c := ui.Current()
-	reduced := Reduced()
-	var hidden ui.Reader[bool]
-	if c != nil {
-		hidden = c.WindowHidden()
 	}
 	alive := true
 	ui.OnCleanup(func() {
@@ -39,7 +46,7 @@ func TrackedAnimated(init float32, anim ui.Animation, target func() float32) *ui
 		if !uimath.IsFinite(v) {
 			v = init
 		}
-		instant := reduced.Get() || (hidden != nil && hidden.Get())
+		instant := reduced.Get() || hidden.Get()
 		bits := uint64(math.Float32bits(v)) << 1
 		if instant {
 			bits |= 1
@@ -51,7 +58,7 @@ func TrackedAnimated(init float32, anim ui.Animation, target func() float32) *ui
 		}
 		v := math.Float32frombits(uint32(next >> 1))
 		instant := next&1 != 0
-		if !initialized || instant {
+		if !initialized || instant || extremeRange(x.Peek(), v) {
 			initialized = true
 			paintutil.Snap(x, v)
 			return
@@ -60,4 +67,11 @@ func TrackedAnimated(init float32, anim ui.Animation, target func() float32) *ui
 		x.Animate(v, anim)
 	})
 	return x
+}
+
+// Leave headroom for the span between opposite endpoints and spring overshoot
+// when the native trajectory is sampled back into a float32.
+func extremeRange(from, to float32) bool {
+	const limit = math.MaxFloat32 / 4
+	return from > limit || from < -limit || to > limit || to < -limit
 }

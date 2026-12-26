@@ -1,6 +1,8 @@
 package taginput
 
 import (
+	"unicode"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
@@ -129,14 +131,21 @@ func (kb *tagKeyboard) textClient(chip ui.Element, edits *tagEdits) *chipTextCli
 			if ime.chipComposing(id) || !edits.canEdit() || !acceptsText(c, chip) {
 				return false
 			}
-			typed := singleLineText(c.Clipboard().Text())
+			raw := c.Clipboard().Text()
+			if !run {
+				for _, r := range raw {
+					if !unicode.IsControl(r) {
+						return true
+					}
+				}
+				return false
+			}
+			typed := singleLineText(raw)
 			if typed == "" {
 				return false
 			}
-			if run {
-				ime.clearChipIME()
-				kb.insertFromChip(edits, typed, false)
-			}
+			ime.clearChipIME()
+			kb.insertFromChip(edits, typed, false)
 			return true
 		},
 	}

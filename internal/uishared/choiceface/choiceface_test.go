@@ -70,6 +70,7 @@ func TestCheckboxBoxPressSwellAndReleaseSettle(t *testing.T) {
 		tt.Close()
 	})
 
+	tt.Frame()
 	restImg := bytes.Clone(tt.Image().Pix)
 	if swellVal.Peek() != 0 || tt.Animating() || tt.FrameRequested() {
 		t.Fatalf("initial mount should rest cleanly: swell=%v anim=%v frameReq=%v",
@@ -400,6 +401,11 @@ func TestCheckboxBoxLiveThemeAncestorDisabledAndNilReaders(t *testing.T) {
 	if tt.Animating() || tt.FrameRequested() {
 		t.Fatalf("ancestor disable left animation running: anim=%v frameReq=%v", tt.Animating(), tt.FrameRequested())
 	}
+	painted := tt.Stats().Painted
+	tt.Advance(time.Second)
+	if tt.Stats().Painted != painted || tt.Animating() || tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatal("disabled checkbox kept scheduling work")
+	}
 	if len(seenDisabled) == 0 || !seenDisabled[len(seenDisabled)-1] {
 		t.Fatalf("Colors callback did not receive ancestor disabled=true: %v", seenDisabled)
 	}
@@ -487,6 +493,7 @@ func TestSwitchTrackTravelDragRTLAndZeroLayout(t *testing.T) {
 		tt.Close()
 	})
 
+	tt.Frame()
 	offImg := bytes.Clone(tt.Image().Pix)
 	if tt.Animating() || tt.FrameRequested() {
 		t.Fatalf("resting switch should be idle: anim=%v frameReq=%v", tt.Animating(), tt.FrameRequested())

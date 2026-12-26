@@ -306,3 +306,14 @@ func TestSpinAndLinkDecorAvoidPerFrameToneRecompute(t *testing.T) {
 		}
 	})
 }
+
+func TestSpinUnrepresentableInterval(t *testing.T) {
+	h := testkit.New(t, func() {
+		motion.Adopt(ui.NewSignal(motion.Policy{MaxFPS: 1e-15}))
+		tag.Tag("Slow", tag.Options{Spin: prop.True, Icon: icons.Layers})
+	})
+	h.SettleFrames(2)
+	if h.Timers() != 0 {
+		t.Fatal("unrepresentable interval restored normal cadence")
+	}
+}

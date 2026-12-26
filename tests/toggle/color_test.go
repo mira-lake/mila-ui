@@ -197,13 +197,14 @@ func TestOLEDSettingSwitchKeyboardRingStaysOnTrack(t *testing.T) {
 			t.Run(fmt.Sprintf("rtl=%t/invalid=%t", rtl, invalid), func(t *testing.T) {
 				on := ui.NewSignal(false)
 				changes := 0
+				validation := ui.NewSignal(!invalid)
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 						toggle.SwitchRow(on, toggle.SwitchRowOptions{
 							Title:       prop.Str("Notifications"),
 							Description: prop.Str("Receive task updates"),
 							Card:        true,
-							Switch:      toggle.SwitchOptions{Invalid: prop.Flag(invalid)},
+							Switch:      toggle.SwitchOptions{Invalid: validation.Get},
 						}).OnChange(func() { changes++ })
 						ui.Button("Next")
 					})
@@ -211,6 +212,8 @@ func TestOLEDSettingSwitchKeyboardRingStaysOnTrack(t *testing.T) {
 				if rtl {
 					h.SetDirection(ui.RightToLeft)
 				}
+				validation.Set(invalid)
+				h.Frame()
 				tok := h.Tokens().Peek()
 				info := switchAccess(t, h, "Notifications")
 				if info.Invalid != invalid || info.Description != "Receive task updates" {

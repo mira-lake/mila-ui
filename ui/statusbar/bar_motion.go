@@ -1,6 +1,7 @@
 package statusbar
 
 import (
+	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -22,9 +23,7 @@ type barColorMotion struct {
 }
 
 func (m *barColorMotion) snap() {
-	if len(m.from) == len(m.to) {
-		copy(m.from, m.to)
-	}
+	m.from = m.to
 	m.started = time.Time{}
 }
 
@@ -42,86 +41,67 @@ func (m *barColorMotion) progress(now time.Time, reduced bool) float32 {
 	return ui.EaseOut(float32(elapsed) / float32(theme.DurationNormal))
 }
 
-func (m *barColorMotion) adopt(segments []Segment, targets []s.Color, now time.Time, reduced bool) {
-	n := len(segments)
-	if n == 0 {
-		m.keys = m.keys[:0]
-		m.from = m.from[:0]
-		m.to = m.to[:0]
-		m.initialized = false
-		m.started = time.Time{}
+func (m *barColorMotion) adopt(keys []barSegmentKey, targets []s.Color, now time.Time, reduced bool) {
+	if len(keys) == 0 {
+		*m = barColorMotion{}
 		return
 	}
-
-	// Fast unchanged path: zero allocations when segment count, keys, and
-	// target colors match the committed slice.
-	if m.initialized && len(m.keys) == n && len(m.to) == n {
-		same := true
-		for i, seg := range segments {
-			if m.keys[i].id != seg.ID || m.to[i] != targets[i] {
-				same = false
-				break
-			}
-		}
-		if same {
-			if reduced {
-				copy(m.from, m.to)
-				m.started = time.Time{}
-			}
-			return
-		}
-	}
-
-	if !m.initialized || reduced {
-		m.keys = fillSegmentKeys(m.keys[:0], segments)
-		m.from = append(m.from[:0], targets...)
-		m.to = append(m.to[:0], targets...)
-		m.initialized = true
-		m.started = time.Time{}
+	// Prepared keys and targets are immutable. Only an active transition needs
+	// a separate slice of source colors.
+	if reduced || !m.initialized {
+		*m = barColorMotion{initialized: true, keys: keys, from: targets, to: targets}
 		return
 	}
-
-	prevProgress := m.progress(now, false)
-	prevByKey := make(map[barSegmentKey]s.Color, len(m.keys))
-	for i, k := range m.keys {
-		prevByKey[k] = m.from[i].Mix(m.to[i], prevProgress)
+	sameKeys := slices.Equal(m.keys, keys)
+	if sameKeys && slices.Equal(m.to, targets) {
+		return
 	}
-
-	newKeys := fillSegmentKeys(make([]barSegmentKey, 0, n), segments)
-	newFrom := make([]s.Color, n)
-	newTo := make([]s.Color, n)
+	progress := m.progress(now, false)
+	var prev map[barSegmentKey]s.Color
+	if !sameKeys {
+		prev = make(map[barSegmentKey]s.Color, len(m.keys))
+		for i, k := range m.keys {
+			prev[k] = m.colorAt(i, progress)
+		}
+	}
+	from := slices.Clone(targets)
 	changed := false
-	for i, k := range newKeys {
-		target := targets[i]
-		newTo[i] = target
-		if old, ok := prevByKey[k]; ok {
-			newFrom[i] = old
-			if old != target {
-				changed = true
-			}
+	for i, k := range keys {
+		var old s.Color
+		if sameKeys {
+			old = m.colorAt(i, progress)
 		} else {
-			newFrom[i] = target
+			var ok bool
+			old, ok = prev[k]
+			if !ok {
+				continue
+			}
+		}
+		if old != targets[i] {
+			from[i] = old
+			changed = true
 		}
 	}
-
-	m.keys = newKeys
-	m.from = newFrom
-	m.to = newTo
+	m.keys, m.from, m.to = keys, from, targets
 	if changed {
 		m.started = now
 	} else {
-		m.started = time.Time{}
+		m.snap()
 	}
 }
 
-func fillSegmentKeys(dst []barSegmentKey, segments []Segment) []barSegmentKey {
-	seen := make(map[string]int, len(segments))
-	for _, seg := range segments {
-		occ := seen[seg.ID]
-		seen[seg.ID] = occ + 1
-		dst = append(dst, barSegmentKey{id: seg.ID, occurrence: occ})
+func segmentKeys(segments []Segment) ([]barSegmentKey, []bool) {
+	keys := make([]barSegmentKey, len(segments))
+	counts := make(map[string]int, len(segments))
+	for i, seg := range segments {
+		keys[i] = barSegmentKey{seg.ID, counts[seg.ID]}
+		counts[seg.ID]++
 	}
-	return dst
+	ambiguous := make([]bool, len(keys))
+	for i, key := range keys {
+		ambiguous[i] = key.id == "" || counts[key.id] > 1
+	}
+	return keys, ambiguous
 }
 
 func (m *barColorMotion) colorAt(i int, p float32) s.Color {

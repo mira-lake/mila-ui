@@ -3,6 +3,8 @@ package button
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // BindClick binds a single action to a mounted button. Supply capture to take
@@ -15,29 +17,26 @@ func BindClick(b ui.Element, capture func() func() bool, action func()) {
 	if !b.Valid() || action == nil {
 		return
 	}
-	c := ui.Current()
-	if c == nil {
-		return
-	}
-	hidden := c.WindowHidden()
-	ui.OnCleanup(func() { b = ui.Element{} })
-	if capture == nil {
-		mount.BindFocusedClick(b, func() bool { return b.Valid() && !hidden.Peek() }, action)
-		return
-	}
-	blocked := mount.GuardTargetRelease(b, capture)
+	gate := overlay.TrackAvailability(b, nil, nil)
+	var focusLosses uint64
+	readers.WatchBool(b.Focused, func(focused, wasFocused bool) {
+		if wasFocused && !focused {
+			focusLosses++
+		}
+	})
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
+		start := focusLosses
+		var valid func() bool
+		if capture != nil {
+			valid = capture()
+		}
+		return func() bool {
+			return start == focusLosses && (valid == nil || valid())
+		}
+	})
 	b.OnClick(func() {
-		if !blocked() && b.Valid() && !hidden.Peek() {
+		if !blocked() && b.Valid() && !gate.Peek().Hidden {
 			action()
 		}
 	})
-}
-
-// bindClickFocusCheck guards clicks on el using mount.GuardSelfRelease and
-// returns a predicate reporting whether the current activation is permitted.
-func bindClickFocusCheck(el ui.Element) func() bool {
-	blocked := mount.GuardSelfRelease(el)
-	return func() bool {
-		return !blocked()
-	}
 }
