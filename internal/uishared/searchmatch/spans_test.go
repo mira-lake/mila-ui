@@ -195,3 +195,22 @@ func TestSpansForRangesRendersAcrossModes(t *testing.T) {
 		}
 	}
 }
+
+func TestHighlightChoosesHighestPassingOpacity(t *testing.T) {
+	tok := *theme.Resolve(theme.AppearanceDark, false)
+	tok.Surface.Canvas = s.RGB(150, 41, 46)
+	tok.Surface.Hover = s.RGB(249, 64, 95)
+	tok.Selection.SurfacePressed = tok.Surface.Hover
+	tok.Selection.MatchSurface = theme.WithAlpha8(s.RGB(24, 153, 195), 160)
+	bg, ink := resolveRangeHighlight(&tok, tok.Text.Primary, tok.Surface.Canvas)
+	bgs, n := collectHighlightBackdrops(&tok, bg, tok.Surface.Canvas)
+	if !clearsContrast(ink, theme.ContrastNormalText, bgs[:n]...) {
+		t.Fatalf("alpha %d contrast %f", bg.A, minContrast(ink, bgs[:n]...))
+	}
+	for a := int(bg.A) + 1; a <= int(tok.Selection.MatchSurface.A); a++ {
+		bgs, n := collectHighlightBackdrops(&tok, theme.WithAlpha8(bg, uint8(a)), tok.Surface.Canvas)
+		if clearsContrast(selectHighlightInk(&tok, tok.Text.Primary, bgs[:n]), theme.ContrastNormalText, bgs[:n]...) {
+			t.Fatalf("alpha %d also passes", a)
+		}
+	}
+}

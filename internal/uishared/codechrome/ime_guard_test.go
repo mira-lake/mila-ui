@@ -280,3 +280,105 @@ func TestCompositionEndComparesEqualLengthSnapshots(t *testing.T) {
 		}
 	}
 }
+
+func TestCompositionGuardOnStartReentrancy(t *testing.T) {
+	t.Run("clear-composition", func(t *testing.T) {
+		st := editor.State{Buffer: editor.NewBuffer("hello")}
+		var guard CompositionGuard
+		guard.Reset(st.Buffer)
+		var editorEl ui.Element
+		tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+			editorEl = editor.View(&st).Style(s.Size(s.Fill))
+			guard.WatchCode(&st, editorEl, guard.ClearComposition, nil)
+		})
+		tt.Frame()
+		tt.ClickAt(editorEl.Bounds().Center())
+		tt.Frame()
+		tt.Compose("n", 1)
+		tt.Frame()
+		if guard.Active() {
+			t.Fatal("expected ClearComposition inside onStart to keep mark cleared")
+		}
+	})
+
+	t.Run("reset-in-onstart", func(t *testing.T) {
+		st := editor.State{Buffer: editor.NewBuffer("hello")}
+		other := editor.NewBuffer("other")
+		var guard CompositionGuard
+		guard.Reset(st.Buffer)
+		var changes int
+		var editorEl ui.Element
+		tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+			editorEl = editor.View(&st).Style(s.Size(s.Fill))
+			guard.WatchCode(&st, editorEl, func() {
+				st.Buffer = other
+				guard.Reset(other)
+			}, func(_ *editor.Buffer, _ bool) {
+				changes++
+			})
+		})
+		tt.Frame()
+		tt.ClickAt(editorEl.Bounds().Center())
+		tt.Frame()
+		tt.Compose("n", 1)
+		tt.Frame()
+		if guard.Active() || guard.Buffer() != other || changes != 0 {
+			t.Fatalf("after Reset in onStart: active=%v buf=%p changes=%d want false %p 0", guard.Active(), guard.Buffer(), changes, other)
+		}
+	})
+
+	t.Run("swap-buffer-in-onstart", func(t *testing.T) {
+		orig := editor.NewBuffer("hello")
+		origVer := orig.Version()
+		other := editor.NewBuffer("other")
+		for range 5 {
+			other.Edit(editor.Edit{Start: 0, End: 0, Text: "x"})
+		}
+		if other.Version() == origVer {
+			t.Fatal("expected distinct buffer versions")
+		}
+		st := editor.State{Buffer: orig}
+		var guard CompositionGuard
+		guard.Reset(orig)
+		var editorEl ui.Element
+		tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+			editorEl = editor.View(&st).Style(s.Size(s.Fill))
+			guard.WatchComposition(&st, editorEl, func() {
+				st.Buffer = other
+			}, nil)
+		})
+		tt.Frame()
+		tt.ClickAt(editorEl.Bounds().Center())
+		tt.Frame()
+		tt.Compose("n", 1)
+		tt.Frame()
+		if guard.marked == nil || guard.marked.buffer != orig {
+			t.Fatalf("marked = %+v, want orig buffer", guard.marked)
+		}
+		if guard.marked.version != origVer {
+			t.Fatalf("cross-buffer version writeback: got %d, want orig version %d (other=%d)", guard.marked.version, origVer, other.Version())
+		}
+	})
+
+	t.Run("nil-buffer-in-onstart", func(t *testing.T) {
+		orig := editor.NewBuffer("hello")
+		st := editor.State{Buffer: orig}
+		var guard CompositionGuard
+		guard.Reset(orig)
+		var editorEl ui.Element
+		tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+			editorEl = editor.View(&st).Style(s.Size(s.Fill))
+			guard.WatchComposition(&st, editorEl, func() {
+				st.Buffer = nil
+			}, nil)
+		})
+		tt.Frame()
+		tt.ClickAt(editorEl.Bounds().Center())
+		tt.Frame()
+		tt.Compose("n", 1)
+		tt.Frame()
+		if guard.marked == nil || guard.marked.buffer != orig {
+			t.Fatalf("marked = %+v, want orig buffer", guard.marked)
+		}
+	})
+}

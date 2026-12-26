@@ -144,24 +144,30 @@ func renderSelectionInput(
 			ta.AutoFocus()
 			ta.Focus()
 		}
-		// Keep State.draft mirrored if user edits directly through draftSig.
+		// Route direct editor edits through State's unified draft commit path.
 		syncInit := false
 		ui.Watch(draftSig.Get, func(next, _ string) {
 			if !syncInit {
 				syncInit = true
 				return
 			}
-			st.draft = next
+			st.applyDraft(next)
 		})
-		// Re-focus cleanly when a repeated selection replaces an open draft.
+		// Re-focus cleanly when a repeated selection replaces an open draft,
+		// clearing any stale IME preedit from the previous empty draft.
 		genInit := false
 		ui.Watch(draftGenSig.Get, func(_, _ uint64) {
 			if !genInit {
 				genInit = true
 				return
 			}
-			if ta.Valid() && st.core.ConsumeFocusInput() {
-				ta.Focus()
+			if ta.Valid() {
+				if ui.Untrack(ta.Composing) {
+					ta.ReplaceText(0, 0, "")
+				}
+				if st.core.ConsumeFocusInput() {
+					ta.Focus()
+				}
 			}
 		})
 	}

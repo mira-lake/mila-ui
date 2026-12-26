@@ -5,6 +5,7 @@ package searchmatch
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
@@ -45,20 +46,45 @@ func Compile(query string, mode MatchMode) Query {
 		fields = strings.Fields(query)
 	}
 	q := Query{tokens: make([]kernelbase.FoldQuery, 0, len(fields))}
+	var seen map[string]bool
+	if len(fields) > 8 {
+		seen = make(map[string]bool, len(fields))
+	}
 next:
 	for _, field := range fields {
+		if seen != nil {
+			key := strings.Map(foldKey, field)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+		}
 		token := kernelbase.CompileFoldQuery(field)
 		if token.Empty() {
 			continue
 		}
-		for _, prev := range q.tokens {
-			if prev.Equal(token) {
-				continue next
+		if seen == nil {
+			for _, prev := range q.tokens {
+				if prev.Equal(token) {
+					continue next
+				}
 			}
 		}
 		q.tokens = append(q.tokens, token)
 	}
 	return q
+}
+
+// Match FoldQuery's dotted I rule and the smallest rune in each SimpleFold cycle.
+func foldKey(r rune) rune {
+	if r == 'İ' {
+		return 'I'
+	}
+	next := unicode.SimpleFold(r)
+	for next > r {
+		next = unicode.SimpleFold(next)
+	}
+	return next
 }
 
 // Empty reports whether q contains no searchable tokens.
@@ -101,8 +127,8 @@ func (q Query) MatchAllFields(fields ...string) bool {
 
 // Spans partitions text into contiguous, non-overlapping spans marking all
 // case-insensitive occurrences of q's tokens. Adjacent spans with the same
-// Matched state are coalesced. An empty text returns nil; an empty query or a
-// non-matching query returns one unmatched span covering all of text.
+// Matched state are coalesced. An empty text returns nil; a query with
+// no matching tokens returns one unmatched span covering all of text.
 func (q Query) Spans(text string) []Span {
 	if text == "" {
 		return nil

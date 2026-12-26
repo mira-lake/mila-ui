@@ -91,8 +91,12 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 	anim.bindText(box, env, state, colors, displayStatus, singleCall)
 
 	layout.styleFace(face, radius)
+	iconHovered := ui.NewMemo(func() bool {
+		hs := state.Get()
+		return rowHovered.Get() && (hs.Disclose || hs.InteractiveSummary || hs.HasTrailing || o.Actions != nil || p.hasFilters || hs.VisualBusy)
+	})
 	face.Children(func() {
-		icon := layout.mountIcon(o.Icon, colors, paintIconInk, visualBusy, rowHovered, env)
+		icon := layout.mountIcon(o.Icon, colors, paintIconInk, visualBusy, iconHovered, env)
 		layout.mountName(o.Name, o.NameWidth, colors, env)
 		if singleCall {
 			layout.mountCallSummary(colors, anim.summary, actions, p.failureText, env)

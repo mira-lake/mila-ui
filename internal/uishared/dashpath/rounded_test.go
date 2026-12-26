@@ -102,3 +102,57 @@ func TestRoundedRectUnusableGeometry(t *testing.T) {
 		})
 	}
 }
+
+func TestRoundedRectLargeCoordinateControlBounds(t *testing.T) {
+	// At X = 2^24, ULP above X is 2 while ULP below X is 1; control points
+	// must never escape [x, right] x [y, bottom].
+	r := ui.Rect{X: 1 << 24, Y: 0, W: 10, H: 10}
+	var p ui.Path
+	seg := RoundedRect(&p, r, 1, 7, ui.ButtCap)
+	if seg <= 0 {
+		t.Fatalf("expected positive half-period, got %v", seg)
+	}
+	b := p.Bounds()
+	wantRight := r.X + r.W
+	wantBottom := r.Y + r.H
+	if b.X < r.X || b.Y < r.Y || b.X+b.W > wantRight || b.Y+b.H > wantBottom {
+		t.Fatalf("path bounds %+v escaped [%v,%v] x [%v,%v]", b, r.X, wantRight, r.Y, wantBottom)
+	}
+}
+
+func TestRoundedRectLargeCoordinateTangentOrder(t *testing.T) {
+	cases := []struct {
+		name   string
+		rect   ui.Rect
+		radius float32
+		period float64
+	}{
+		{"large-x-inverted-tangents", ui.Rect{X: 1 << 24, Y: 0, W: 10.9, H: 10.9}, 6, 7},
+		{"large-y-inverted-tangents", ui.Rect{X: 0, Y: 1 << 24, W: 10.9, H: 10.9}, 6, 7},
+		{"large-xy-narrow-pill", ui.Rect{X: 1 << 24, Y: 1 << 24, W: 2.1, H: 10.9}, 6, 7},
+		{"large-x-small-radius", ui.Rect{X: 1 << 24, Y: 0, W: 10, H: 10}, 1, 7},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g, ok := roundedGeometry(tc.rect, tc.radius, tc.period)
+			if !ok || !(g.seg > 0) {
+				t.Fatalf("roundedGeometry(%+v, %v) failed: ok=%v seg=%v", tc.rect, tc.radius, ok, g.seg)
+			}
+			if !(g.x <= g.cx0 && g.cx0 <= g.x0 && g.x0 <= g.x1 && g.x1 <= g.cx1 && g.cx1 <= g.right) {
+				t.Fatalf("non-monotonic X tangents/controls: x=%v cx0=%v x0=%v x1=%v cx1=%v right=%v", g.x, g.cx0, g.x0, g.x1, g.cx1, g.right)
+			}
+			if !(g.y <= g.cy0 && g.cy0 <= g.y0 && g.y0 <= g.y1 && g.y1 <= g.cy1 && g.cy1 <= g.bottom) {
+				t.Fatalf("non-monotonic Y tangents/controls: y=%v cy0=%v y0=%v y1=%v cy1=%v bottom=%v", g.y, g.cy0, g.y0, g.y1, g.cy1, g.bottom)
+			}
+			var p ui.Path
+			seg := RoundedRect(&p, tc.rect, tc.radius, tc.period, ui.ButtCap)
+			if seg != g.seg {
+				t.Fatalf("RoundedRect seg=%v, want %v", seg, g.seg)
+			}
+			b := p.Bounds()
+			if b.X < g.x || b.Y < g.y || b.X+b.W > g.right || b.Y+b.H > g.bottom {
+				t.Fatalf("path bounds %+v escaped [%v,%v] x [%v,%v]", b, g.x, g.right, g.y, g.bottom)
+			}
+		})
+	}
+}

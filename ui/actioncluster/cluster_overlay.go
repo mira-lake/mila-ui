@@ -39,10 +39,11 @@ func mountClusterOverlay(ctrl *clusterControl, tr *clusterTransition, look *clus
 						ctrl.transferFocusBeforeOverflow(placed)
 					}
 				})
-				eachClusterItem(ctrl.items, func(key string) {
-					ui.Show(func() bool { return layout.itemPlaced(key) }, func() {
-						ctrl.mountItem(key, shortcutHost, tr, look, layout)
-					})
+				forKeys(layout.placedIDs, func(key string) {
+					ctrl.mountItem(key, tr, look, layout)
+				})
+				forKeys(layout.placedShortcutIDs, func(key string) {
+					ctrl.mountItemShortcutAndBadge(key, shortcutHost, tr.animating, look, layout)
 				})
 			})
 		})
@@ -99,10 +100,8 @@ func mountClusterShadows(open, animating *ui.Signal[bool], look *clusterAppearan
 		ui.Show(func() bool {
 			return open.Get() && !animating.Get()
 		}, func() {
-			eachClusterItem(layout.items, func(key string) {
-				ui.Show(func() bool { return layout.itemPlaced(key) }, func() {
-					shadow(layout.itemCircle(key))
-				})
+			forKeys(layout.placedIDs, func(key string) {
+				shadow(layout.itemCircle(key))
 			})
 		})
 	})
@@ -139,9 +138,10 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 	})
 	paintutil.BindFocusRing(btn, look.tokens, nil)
 
-	suppressTip := ui.NewSignal(ctrl.st.suppressCloseTip)
+	suppressTip := ctrl.suppressCloseTip
+	leftWhileSuppressed := false
 	releaseTip := func() {
-		ctrl.st.suppressCloseTip = false
+		leftWhileSuppressed = false
 		suppressTip.Set(false)
 	}
 	btn.OnHover(func(in bool) {
@@ -149,9 +149,15 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 		hovered.Set(in)
 		if !in {
 			pressed.Set(false)
-			if suppressTip.Peek() && !ui.Untrack(btn.Focused) {
-				releaseTip()
+			if suppressTip.Peek() {
+				if !ui.Untrack(btn.Focused) {
+					releaseTip()
+				} else {
+					leftWhileSuppressed = true
+				}
 			}
+		} else if leftWhileSuppressed && suppressTip.Peek() {
+			releaseTip()
 		}
 		ctrl.syncHoverLeave()
 	})
@@ -165,7 +171,7 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 			return ""
 		}
 		return look.closeLabel()
-	}, look.tokens)
+	}, look.tipTokens)
 	bindOverlayClick(btn, pressed, func() {
 		if ctrl.checkOpenTrigger() {
 			ctrl.armHoverSuppress()

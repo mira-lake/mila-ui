@@ -130,21 +130,16 @@ func resolveRangeHighlight(tok *theme.Tokens, baseInk, rowFill s.Color) (bg, ink
 	// leaves even pure white/black below AA, dial down only the wash alpha to
 	// the highest opacity that satisfies AA across all checked backdrops.
 	if bg.A > 0 && bg.A < 255 {
-		lo, hi := 0, int(bg.A)-1
-		bestBg, bestInk := bg, ink
-		for lo <= hi {
-			mid := (lo + hi) / 2
-			candBg := theme.WithAlpha8(bg, uint8(mid))
+		// Changing the foreground across multiple backdrops makes the
+		// passing opacities non-monotonic.
+		for a := bg.A; a > 0; a-- {
+			candBg := theme.WithAlpha8(bg, a-1)
 			candBgs, cn := collectHighlightBackdrops(tok, candBg, rowFill)
 			candInk := selectHighlightInk(tok, baseInk, candBgs[:cn])
 			if clearsContrast(candInk, theme.ContrastNormalText, candBgs[:cn]...) {
-				bestBg, bestInk = candBg, candInk
-				lo = mid + 1
-			} else {
-				hi = mid - 1
+				return candBg, candInk
 			}
 		}
-		return bestBg, bestInk
 	}
 	return bg, ink
 }

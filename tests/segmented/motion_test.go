@@ -89,8 +89,12 @@ func TestSegmentedFaceTravelRetargetResizeAndReduction(t *testing.T) {
 	b := radioMotionBounds(t, tt, "Longer week")
 	labelInk := segmentedLabelInk(tt, a)
 	start := segmentedFaceCenter(t, tt)
-	if math.Abs(start-float64(a.X+a.W/2)) > 2 || tt.FrameRequested() {
-		t.Fatalf("initial face does not rest on selection: start=%.1f want=%.1f pending=%v", start, float64(a.X+a.W/2), tt.FrameRequested())
+	if math.Abs(start-float64(a.X+a.W/2)) > 2 || tt.Animating() {
+		t.Fatalf("initial face does not rest on selection: start=%.1f want=%.1f animating=%v", start, float64(a.X+a.W/2), tt.Animating())
+	}
+	tt.Frame()
+	if tt.FrameRequested() {
+		t.Fatalf("initial face did not settle to zero pending frames")
 	}
 	tt.MustClick("Longer week")
 	afterClick := segmentedFaceCenter(t, tt)
@@ -443,13 +447,17 @@ func TestSegmentedStillGateWindowBackgroundHiddenAndAncestorDisabled(t *testing.
 
 	// 4. Ancestor disabled: mutating selected schedules zero frames; re-enabling schedules zero frames and lands at target.
 	ancestorDisabled.Set(true)
-	tt.Frame()
+	tt.SettleFrames(2)
 	selected.Set("b")
 	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("selection change under disabled ancestor must not schedule frames")
 	}
 	ancestorDisabled.Set(false)
+	tt.Frame()
+	if tt.Animating() {
+		t.Fatal("re-enabling ancestor after disabled selection change must not animate")
+	}
 	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("re-enabling ancestor after disabled selection change must not schedule frames")
@@ -477,6 +485,10 @@ func TestSegmentedLateDisabledStillGateAndRecovery(t *testing.T) {
 	aBox := radioMotionBounds(t, tt, "Day")
 	bBox := radioMotionBounds(t, tt, "Week")
 	cBox := radioMotionBounds(t, tt, "Month")
+	if tt.Animating() {
+		t.Fatal("initial late-disabled mount must not animate")
+	}
+	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("initial late-disabled mount must settle without pending frames")
 	}
@@ -493,6 +505,10 @@ func TestSegmentedLateDisabledStillGateAndRecovery(t *testing.T) {
 
 	// 2. Lift late disabled: settles with zero pending frames and restores normal sliding animation.
 	lateDisabled.Set(false)
+	tt.Frame()
+	if tt.Animating() {
+		t.Fatal("lifting late-disabled must not animate")
+	}
 	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("lifting late-disabled must settle without pending frames")
@@ -511,6 +527,10 @@ func TestSegmentedLateDisabledStillGateAndRecovery(t *testing.T) {
 	// 3. Apply late disabled mid-flight: must immediately halt motion and settle at target.
 	lateDisabled.Set(true)
 	tt.Frame()
+	if tt.Animating() {
+		t.Fatal("mid-flight late-disabled must halt animation immediately")
+	}
+	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("mid-flight late-disabled must halt pending animation frames")
 	}
@@ -520,6 +540,10 @@ func TestSegmentedLateDisabledStillGateAndRecovery(t *testing.T) {
 
 	// 4. Lift late disabled again: normal sliding resumes cleanly.
 	lateDisabled.Set(false)
+	tt.Frame()
+	if tt.Animating() {
+		t.Fatal("re-enabling after mid-flight late-disabled must not animate")
+	}
 	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("re-enabling after mid-flight late-disabled must settle cleanly")
@@ -543,10 +567,18 @@ func TestSegmentedLateDisabledStillGateAndRecovery(t *testing.T) {
 	// 5. Disabled(true) -> Disabled(false) transition must settle cleanly with zero idle frames.
 	lateDisabled.Set(true)
 	tt.Frame()
+	if tt.Animating() {
+		t.Fatal("Disabled(true) must not animate")
+	}
+	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("Disabled(true) must settle without pending frames")
 	}
 	lateDisabled.Set(false)
+	tt.Frame()
+	if tt.Animating() {
+		t.Fatal("Disabled(true) -> Disabled(false) must not animate")
+	}
 	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("Disabled(true) -> Disabled(false) must settle without pending frames")

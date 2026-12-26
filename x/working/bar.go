@@ -80,7 +80,8 @@ type BarData struct {
 	// Execution is an explicit observed task state. Zero uses Status,
 	// AnimateActivity and OrbPhase. Explicit execution determines phase
 	// and running state instead of OrbPhase. AnimateActivity still gates motion.
-	// Waiting uses OrbResting.
+	// Waiting uses static OrbResting to represent awaiting external input, with
+	// the companion status text distinguishing it from active loading.
 	Execution ExecutionState
 	// Disconnected interrupts presentation without changing Execution or
 	// Snapshot. Reconnection supplies a new authoritative host observation.

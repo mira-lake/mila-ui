@@ -155,8 +155,10 @@ and passing receipts under `mila-checks/` in the shared Git directory.
 
 - The default pre-push check (`scripts/check.sh pre-push`) runs the script
   tests (when applicable), locale and hygiene (`--strict`) checks, formatting
-  and SDK verification, generated-file checks, Wasm probe size gate
-  (`size_gate.py --profile probe`), Go vet, package tests, Gallery catalog
+  and SDK verification, generated-file checks, Wasm probe size report
+  (`size_gate.py --profile probe`; growth beyond a profile's review threshold
+  prints a warning for reviewers, while forbidden dependency paths fail), Go
+  vet, package tests, Gallery catalog
   tests (when applicable), `go tool mygo vet .`, and a native Gallery build.
 - The full check (`scripts/check.sh full` or `MILA_FULL_VERIFY=1 git push`)
   also runs the documentation examples, visual regression tests, full sharded

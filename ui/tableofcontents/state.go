@@ -18,6 +18,7 @@ type Item struct {
 
 // Reading describes the actual article viewport. Offset is the same inset used
 // for navigation. Height and Max are the committed viewport and scroll extent.
+// Non-finite or negative metrics normalize to zero and Offset clamps to Height.
 type Reading struct {
 	// Y is the current vertical scroll offset in DIPs.
 	Y float32
@@ -31,19 +32,30 @@ type Reading struct {
 	ActiveID string
 }
 
+func finiteNonNeg(v float32) float32 {
+	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) || v <= 0 {
+		return 0
+	}
+	return v
+}
+
 // Progress returns the active item and its section fraction. Before the first
 // heading it returns -1. Near the bottom the reading line moves down through the
 // viewport so short final sections remain reachable. Empty documents return -1.
+// Non-finite or negative Reading metrics normalize to zero and Offset clamps
+// to [0, Height].
 func Progress(items []Item, r Reading) (int, float32) {
 	if len(items) == 0 {
 		return -1, 0
 	}
-	y := max(0, min(r.Y, r.Max))
-	offset := max(0, r.Offset)
+	maxY := finiteNonNeg(r.Max)
+	height := finiteNonNeg(r.Height)
+	y := min(finiteNonNeg(r.Y), maxY)
+	offset := min(finiteNonNeg(r.Offset), height)
 	// The last viewport gradually reads to its bottom, continuously in both directions.
-	tail := max(float32(1), r.Height-offset)
-	blend := max(float32(0), 1-(r.Max-y)/tail)
-	at := y + offset + blend*(r.Height-offset)
+	tail := max(float32(1), height-offset)
+	blend := min(float32(1), max(float32(0), 1-(maxY-y)/tail))
+	at := y + offset + blend*(height-offset)
 	i := -1
 	for n, h := range items {
 		if h.Position <= at {
@@ -55,7 +67,7 @@ func Progress(items []Item, r Reading) (int, float32) {
 	if i < 0 {
 		return -1, 0
 	}
-	end := r.Max + r.Height
+	end := maxY + height
 	if i+1 < len(items) {
 		end = items[i+1].Position
 	}
@@ -63,7 +75,7 @@ func Progress(items []Item, r Reading) (int, float32) {
 	if end > items[i].Position {
 		f = max(0, min(float32(1), (at-items[i].Position)/(end-items[i].Position)))
 	}
-	if math.IsNaN(float64(f)) {
+	if math.IsNaN(float64(f)) || math.IsInf(float64(f), 0) {
 		f = 0
 	}
 	return i, f

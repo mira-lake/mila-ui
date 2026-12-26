@@ -8,6 +8,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -64,8 +66,14 @@ func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
 		usable := innerWidth() - 2*gridRingExtent(f.tokens.Get())
 		return max(1, int((usable+gridCellGap)/(gridCellSize+gridCellGap)))
 	})
+	query := readers.MemoFunc(func() searchmatch.Query {
+		return searchmatch.Compile(st.Query.Get(), searchmatch.ModeTokens)
+	}, nil)
+	filtered := readers.Memo(func() *candidates {
+		return filterIcons(catalog.Get(), query.Get(), st.Category.Get())
+	})
 	p.data = ui.NewMemo(func() *gridData {
-		return project(catalog.Get(), st.Query.Get(), st.Category.Get(), cols.Get())
+		return filtered.Get().layout(cols.Get())
 	})
 	empty := ui.NewMemo(func() bool { return len(p.data.Get().names) == 0 })
 	missing := ui.NewMemo(func() bool {
@@ -74,12 +82,15 @@ func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
 		return v != "" && !ok
 	})
 	notice := labelProp(o.UnavailableText, "iconPickerUnavailable")
+	noticeHeight := ui.NewMemo(func() float32 {
+		if !missing.Get() {
+			return 0
+		}
+		return c.ShapeText(notice(), s.FontSize(f.tokens.Get().Typography.Micro), max(1, innerWidth())).Height
+	})
 	metrics := ui.NewMemoFunc(func() *panelMetrics {
 		tok := f.tokens.Get()
-		var h float32
-		if missing.Get() {
-			h = c.ShapeText(notice(), s.FontSize(tok.Typography.Micro), max(1, innerWidth())).Height
-		}
+		h := noticeHeight.Get()
 		_ = bounds.Get()
 		m := measurePanel(win.Get().Height, f.trigger.Bounds(), gridRowHeightFor(tok), h, empty.Get())
 		return &m
@@ -112,7 +123,7 @@ func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
 		p.act()
 	})
 	panel.OnFocusLeave(func() {
-		if panel.Valid() && f.panel == panel && !f.pressing && f.visible.Peek() {
+		if panel.Valid() && f.panel == panel && !f.pressing && f.gate.Peek().CanAct() {
 			st.dismiss()
 		}
 	})
@@ -153,7 +164,9 @@ func measurePanel(window float32, bounds ui.Rect, rowHeight, notice float32, emp
 		room = window - 2*edgeMargin
 	}
 	height := max(0, min(panelMaxHeight, room))
-	notice = min(notice, max(0, height-chrome-body))
+	// Keep one line readable even if the grid has to show a partial row.
+	available := max(0, height-chrome)
+	notice = min(notice, available, max(theme.ControlHeightSmall/2, available-body))
 	if empty {
 		height = min(height, chrome+notice+emptyHeight)
 	} else if avail := height - chrome - notice; avail >= body {
@@ -216,7 +229,7 @@ func (p *popup) mountSearch() {
 		ui.Show(func() bool { return query.Get() != "" }, func() {
 			clear := labelProp(o.ClearSearchLabel, "iconPickerClearSearch")
 			b := button.IconButton(clear, icons.X(), button.Style{Size: button.Small, Variant: button.Quiet}).KeepFocus()
-			p.bindClick(b, &p.revision, func() {
+			p.bindButton(b, &p.revision, func() {
 				if p.act() {
 					query.Set("")
 					p.search.Focus()
@@ -245,7 +258,7 @@ func (p *popup) mountFooter() {
 			ui.Show(func() bool { return p.value.Get() != "" }, func() {
 				clear := labelProp(o.ClearLabel, "iconPickerClear")
 				b := button.Button(clear, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
-				p.bindClick(b, &p.revision, func() { p.confirm("") })
+				p.bindButton(b, &p.revision, func() { p.confirm("") })
 			})
 		}
 	})
@@ -256,7 +269,7 @@ func (p *popup) act() bool {
 	if !p.root.Valid() || p.panel != p.root || !p.state.Open.Peek() {
 		return false
 	}
-	if !enabled || !p.visible.Peek() {
+	if !enabled {
 		p.releaseFocus()
 		p.state.dismiss()
 		return false

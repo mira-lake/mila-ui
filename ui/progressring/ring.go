@@ -3,6 +3,7 @@ package progressring
 import (
 	"math"
 	"time"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -71,7 +72,7 @@ type ringCounts struct {
 }
 
 type ringTrack struct {
-	from, to    float32
+	from, to    float64
 	requestedAt time.Time
 	startAt     time.Time
 	lastAt      time.Time
@@ -80,26 +81,13 @@ type ringTrack struct {
 	started     bool
 }
 
-func (tr *ringTrack) snap(v float32) {
-	tr.from = v
-	tr.to = v
-	tr.requestedAt = time.Time{}
-	tr.startAt = time.Time{}
-	tr.lastAt = time.Time{}
-	tr.dur = 0
-	tr.active = false
-	tr.started = false
+func (tr *ringTrack) snap(v float64) {
+	tr.from, tr.to = v, v
+	tr.requestedAt, tr.startAt, tr.lastAt = time.Time{}, time.Time{}, time.Time{}
+	tr.dur, tr.active, tr.started = 0, false, false
 }
 
-func (tr *ringTrack) sampleTime(now time.Time) time.Time {
-	if !tr.lastAt.IsZero() && now.Before(tr.lastAt) {
-		return tr.lastAt
-	}
-	tr.lastAt = now
-	return now
-}
-
-func (tr *ringTrack) sample(now time.Time) (float32, bool) {
+func (tr *ringTrack) sample(now time.Time) (float64, bool) {
 	if !tr.active || tr.dur <= 0 {
 		return tr.to, false
 	}
@@ -108,8 +96,12 @@ func (tr *ringTrack) sample(now time.Time) (float32, bool) {
 		tr.startAt = motion.RetargetOrigin(tr.requestedAt, now)
 		tr.lastAt = now
 	}
-	at := tr.sampleTime(now)
-	elapsed := at.Sub(tr.startAt)
+	if !tr.lastAt.IsZero() && now.Before(tr.lastAt) {
+		now = tr.lastAt
+	} else {
+		tr.lastAt = now
+	}
+	elapsed := now.Sub(tr.startAt)
 	if elapsed <= 0 {
 		return tr.from, true
 	}
@@ -117,18 +109,16 @@ func (tr *ringTrack) sample(now time.Time) (float32, bool) {
 		tr.snap(tr.to)
 		return tr.to, false
 	}
-	u := float32(float64(elapsed) / float64(tr.dur))
-	t := ui.EaseOut(u)
-	return tr.from + (tr.to-tr.from)*t, true
+	return tr.from + (tr.to-tr.from)*float64(ui.EaseOut(float32(float64(elapsed)/float64(tr.dur)))), true
 }
 
-func (tr *ringTrack) animateTo(now time.Time, target float32, dur time.Duration, instant bool) {
-	if instant || dur <= 0 {
+func (tr *ringTrack) animateTo(now time.Time, target float64, dur time.Duration) {
+	if dur <= 0 {
 		tr.snap(target)
 		return
 	}
 	// Preserve an in-flight interpolation when unrelated reactive inputs
-	// (such as color or locale) trigger a Watch pass for the same goal.
+	// (such as color or locale) trigger an update for the same goal.
 	if tr.active && tr.to == target {
 		return
 	}
@@ -144,14 +134,9 @@ func (tr *ringTrack) animateTo(now time.Time, target float32, dur time.Duration,
 		tr.snap(target)
 		return
 	}
-	tr.from = cur
-	tr.to = target
-	tr.requestedAt = now
-	tr.startAt = time.Time{}
-	tr.lastAt = time.Time{}
-	tr.dur = dur
-	tr.active = true
-	tr.started = false
+	tr.from, tr.to = cur, target
+	tr.requestedAt, tr.startAt, tr.lastAt = now, time.Time{}, time.Time{}
+	tr.dur, tr.active, tr.started = dur, true, false
 }
 
 type ringMotion struct {
@@ -161,14 +146,26 @@ type ringMotion struct {
 	gap              float64
 	color            s.Color
 	lastSegmentCount int
-	lastDone         float32
-	lastEnd          float32
+	lastDone         float64
+	lastEnd          float64
 	lastWave         float32
 	disabled         bool
 	segTracks        []ringTrack
-	segLevels        []float32
+	segLevels        []float64
 	doneTrack        ringTrack
 	endTrack         ringTrack
+
+	// Cached steady-state segment batches avoid per-frame trigonometry and
+	// collapse same-color segments into at most three StrokePolyline calls.
+	geomCX, geomCY, geomR float32
+	geomTotal             int
+	geomGap               float64
+	batchDone             int
+	batchInProg           int
+	batchValid            bool
+	trackPts              [][2]float32
+	activePts             [][2]float32
+	donePts               [][2]float32
 }
 
 func (st *ringMotion) resizeSegments(n int) {
@@ -178,7 +175,7 @@ func (st *ringMotion) resizeSegments(n int) {
 		st.segTracks = st.segTracks[:n]
 	}
 	if cap(st.segLevels) < n {
-		st.segLevels = make([]float32, n)
+		st.segLevels = make([]float64, n)
 	} else {
 		st.segLevels = st.segLevels[:n]
 	}
@@ -204,19 +201,128 @@ func (st *ringMotion) anyActive() bool {
 	return st.doneTrack.active || st.endTrack.active
 }
 
+func (st *ringMotion) commit(now time.Time, cnt ringCounts, gap float64, col s.Color, instant bool) {
+	var doneTarget, endTarget float64
+	if cnt.total > 0 {
+		doneTarget = float64(cnt.completed) / float64(cnt.total)
+		endTarget = float64(cnt.completed+cnt.inProgress) / float64(cnt.total)
+	}
+	st.total, st.completed, st.inProgress, st.gap, st.color = cnt.total, cnt.completed, cnt.inProgress, gap, col
+
+	if gap > 0 {
+		animate := !instant && st.lastSegmentCount == cnt.total
+		st.resizeSegments(cnt.total)
+		for i := range cnt.total {
+			target := segmentTarget(i, cnt.completed, cnt.inProgress)
+			if animate {
+				st.segTracks[i].animateTo(now, target, segmentDuration)
+			} else {
+				st.segTracks[i].snap(target)
+			}
+		}
+		st.lastSegmentCount = cnt.total
+	} else {
+		if instant || cnt.total == 0 {
+			st.doneTrack.snap(doneTarget)
+			st.endTrack.snap(endTarget)
+		} else {
+			if st.lastSegmentCount > 0 {
+				// Start from the preceding segmented ring's ratios.
+				st.doneTrack.snap(st.lastDone)
+				st.endTrack.snap(st.lastEnd)
+			}
+			st.doneTrack.animateTo(now, doneTarget, arcDuration)
+			st.endTrack.animateTo(now, endTarget, arcDuration)
+		}
+		st.lastSegmentCount = 0
+	}
+	st.lastDone, st.lastEnd = doneTarget, endTarget
+	if instant || (cnt.inProgress == 0 && !st.anyActive()) {
+		st.lastWave = 0
+	}
+}
+
+func appendArcPts(dst [][2]float32, cx, cy, radius float32, startAngle, endAngle float64) [][2]float32 {
+	span := endAngle - startAngle
+	if len(dst) > 0 {
+		nan := float32(math.NaN())
+		dst = append(dst, [2]float32{nan, nan})
+	}
+	steps := min(128, max(3, int(math.Ceil(span/(2*math.Pi)*128))))
+	for i := 0; i <= steps; i++ {
+		angle := startAngle + span*float64(i)/float64(steps)
+		dst = append(dst, [2]float32{cx + radius*float32(math.Cos(angle)), cy + radius*float32(math.Sin(angle))})
+	}
+	return dst
+}
+
+func (st *ringMotion) strokeSegments(
+	p *ui.Painter,
+	cx, cy, radius, stroke float32,
+	track, activePaint, complete s.Color,
+	transitioning bool,
+) {
+	step := 2 * math.Pi / float64(st.total)
+	if transitioning {
+		st.batchValid = false
+		for i := range st.segTracks {
+			start := -math.Pi/2 + float64(i)*step + st.gap/2
+			end := -math.Pi/2 + float64(i+1)*step - st.gap/2
+			paintutil.StrokeArc(p, cx, cy, radius, stroke, start, end, blendArcColor(st.segLevels[i], track, activePaint, complete))
+		}
+		return
+	}
+	if !st.batchValid || st.geomCX != cx || st.geomCY != cy || st.geomR != radius ||
+		st.geomTotal != st.total || st.geomGap != st.gap ||
+		st.batchDone != st.completed || st.batchInProg != st.inProgress {
+		st.geomCX, st.geomCY, st.geomR, st.geomTotal, st.geomGap = cx, cy, radius, st.total, st.gap
+		st.batchDone, st.batchInProg, st.batchValid = st.completed, st.inProgress, true
+		st.trackPts, st.activePts, st.donePts = st.trackPts[:0], st.activePts[:0], st.donePts[:0]
+		for i := range st.segTracks {
+			start := -math.Pi/2 + float64(i)*step + st.gap/2
+			end := -math.Pi/2 + float64(i+1)*step - st.gap/2
+			if i < st.completed {
+				st.donePts = appendArcPts(st.donePts, cx, cy, radius, start, end)
+			} else if i < st.completed+st.inProgress {
+				st.activePts = appendArcPts(st.activePts, cx, cy, radius, start, end)
+			} else {
+				st.trackPts = appendArcPts(st.trackPts, cx, cy, radius, start, end)
+			}
+		}
+	}
+	if len(st.trackPts) > 0 {
+		p.StrokePolyline(st.trackPts, stroke, track)
+	}
+	if len(st.activePts) > 0 {
+		p.StrokePolyline(st.activePts, stroke, activePaint)
+	}
+	if len(st.donePts) > 0 {
+		p.StrokePolyline(st.donePts, stroke, complete)
+	}
+}
+
+func blendArcColor(level float64, track, activePaint, complete s.Color) s.Color {
+	if level <= activeLevel {
+		return track.Mix(activePaint, float32(level/activeLevel))
+	}
+	return activePaint.Mix(complete, float32((level-activeLevel)/(1-activeLevel)))
+}
+
+func resolveStroke(diameter, strokeWidth float32) float32 {
+	stroke := strokeWidth
+	if stroke <= 0 || math.IsNaN(float64(stroke)) || math.IsInf(float64(stroke), 0) {
+		stroke = max(2, min(4, diameter*.105))
+	}
+	return min(stroke, diameter*.25)
+}
+
 func resolveGeometry(size, strokeWidth float32) (diameter, stroke float32) {
 	diameter = size
 	if diameter <= 0 || math.IsNaN(float64(diameter)) || math.IsInf(float64(diameter), 0) {
 		diameter = Large
 	}
 	diameter = min(max(diameter, 16), 64)
-
-	stroke = strokeWidth
-	if stroke <= 0 || math.IsNaN(float64(stroke)) || math.IsInf(float64(stroke), 0) {
-		stroke = max(2, min(4, diameter*.105))
-	}
-	stroke = min(stroke, diameter*.25)
-	return diameter, stroke
+	return diameter, resolveStroke(diameter, strokeWidth)
 }
 
 func resolveCounts(rawTotal, rawCompleted, rawInProgress int) (total, completed, inProgress int) {
@@ -236,7 +342,7 @@ func resolveMaxSegments(raw int, diameter float32) int {
 	return defaultMaxSegments
 }
 
-func segmentTarget(i, completed, inProgress int) float32 {
+func segmentTarget(i, completed, inProgress int) float64 {
 	if i < completed {
 		return 1
 	}
@@ -277,133 +383,133 @@ func normalizeInt[V prop.IntValue](v V) (func() int, bool) {
 	}
 }
 
+type ringView struct {
+	c               *ui.Context
+	o               Options
+	initDia         float32
+	tokens          ui.Reader[*theme.Tokens]
+	reduced         ui.Reader[bool]
+	ambientPace     ui.Reader[motion.FramePace]
+	interactivePace ui.Reader[motion.FramePace]
+	winActive       ui.Reader[bool]
+	winHidden       ui.Reader[bool]
+	inView          ui.Reader[bool]
+	boxSize         ui.Reader[ui.Size]
+	countsVer       *ui.Memo[uint64]
+	curCounts       ringCounts
+	hasCounts       bool
+	curDia          float32
+	diaVer          *ui.Memo[uint64]
+	st              ringMotion
+	canvas          ui.Element
+	center          centerTheme
+	alive           bool
+	initialized     bool
+	cancelFrame     func()
+	pendingFPS      float32
+}
+
+func (v *ringView) stopFrame() {
+	if v.cancelFrame != nil {
+		v.cancelFrame()
+		v.cancelFrame = nil
+	}
+}
+
+func (v *ringView) diameter() float32 {
+	v.diaVer.Get()
+	return v.curDia
+}
+
 func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() int, completedLive bool, o Options) ui.Element {
 	c := ui.Current()
-	diameter, stroke := resolveGeometry(o.Size, o.StrokeWidth)
-	maxSegs := resolveMaxSegments(o.MaxSegments, diameter)
-	tokens := theme.TokensOf()
-	reduced := motion.Reduced()
-	ambientPace := motion.PaceOf(motion.CadenceAmbient)
-	interactivePace := motion.PaceOf(motion.CadenceInteractive)
-	winActive := c.WindowActive()
-	winHidden := c.WindowHidden()
-
-	readRawInProgress := func() int {
-		if o.InProgress != nil {
-			return o.InProgress()
-		}
-		return 0
+	initDiameter, initStroke := resolveGeometry(o.Size, o.StrokeWidth)
+	v := &ringView{
+		c:               c,
+		o:               o,
+		initDia:         initDiameter,
+		curDia:          initDiameter,
+		tokens:          theme.TokensOf(),
+		reduced:         motion.Reduced(),
+		ambientPace:     motion.PaceOf(motion.CadenceAmbient),
+		interactivePace: motion.PaceOf(motion.CadenceInteractive),
+		winActive:       c.WindowActive(),
+		winHidden:       c.WindowHidden(),
+		alive:           true,
 	}
-	readColor := func() s.Color {
-		if o.Color != nil {
-			return o.Color()
-		}
-		return s.Color{}
-	}
-
-	var curCounts ringCounts
-	var hasCounts bool
-	countsVer := readers.VersionMemo(func() bool {
-		total, completed, inProgress := resolveCounts(readRawTotal(), readRawCompleted(), readRawInProgress())
+	v.countsVer = readers.VersionMemo(func() bool {
+		total, completed, inProgress := resolveCounts(readRawTotal(), readRawCompleted(), prop.ReadInt(v.o.InProgress))
 		next := ringCounts{total: total, completed: completed, inProgress: inProgress}
-		if !hasCounts || next != curCounts {
-			curCounts = next
-			hasCounts = true
+		if !v.hasCounts || next != v.curCounts {
+			v.curCounts = next
+			v.hasCounts = true
 			return true
 		}
 		return false
 	})
-	readCounts := func() ringCounts {
-		countsVer.Get()
-		return curCounts
-	}
-	peekCounts := func() ringCounts {
-		countsVer.Peek()
-		return curCounts
-	}
 
 	box := ui.Box().Style(
-		s.Width(diameter),
-		s.Height(diameter),
+		s.Width(initDiameter),
+		s.Height(initDiameter),
 		s.NoShrink(true),
 		s.Align(s.Center),
 		s.Justify(s.Center),
 	)
-
-	applyLabel := func(el ui.Element) {
-		if o.Label != nil {
-			labelFn := o.Label
-			el.Label(func() string {
-				if v := labelFn(); v != "" {
-					return v
-				}
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "progressRingLabel", nil)
-			})
-			return
+	v.boxSize = box.Size()
+	v.diaVer = readers.VersionMemo(func() bool {
+		sz := v.boxSize.Get()
+		next := min(sz.Width, sz.Height)
+		if !(next > 0) || math.IsNaN(float64(next)) || math.IsInf(float64(next), 0) {
+			next = v.initDia
 		}
-		el.Label(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "progressRingLabel", nil)
-		})
-	}
+		if next != v.curDia {
+			v.curDia = next
+			return true
+		}
+		return false
+	})
+	v.inView = box.InView(ui.InViewOptions{})
 
-	initCounts := peekCounts()
-	initGap := segmentGap(initCounts.total, maxSegs, diameter, stroke)
-	var initDone, initEnd float32
-	if initCounts.total > 0 {
-		initDone = float32(float64(initCounts.completed) / float64(initCounts.total))
-		initEnd = float32(float64(initCounts.completed+initCounts.inProgress) / float64(initCounts.total))
-	}
-
+	v.countsVer.Peek()
+	initGap := segmentGap(v.curCounts.total, resolveMaxSegments(o.MaxSegments, initDiameter), initDiameter, initStroke)
 	var initColor s.Color
-	readers.Untrack(func() { initColor = readColor() })
-	st := &ringMotion{
-		total:      initCounts.total,
-		completed:  initCounts.completed,
-		inProgress: initCounts.inProgress,
-		gap:        initGap,
-		color:      initColor,
-		lastDone:   initDone,
-		lastEnd:    initEnd,
+	if o.Color != nil {
+		readers.Untrack(func() { initColor = o.Color() })
 	}
-	if initGap > 0 {
-		st.resizeSegments(initCounts.total)
-		for i := range initCounts.total {
-			st.segTracks[i].snap(segmentTarget(i, initCounts.completed, initCounts.inProgress))
-		}
-		st.lastSegmentCount = initCounts.total
-	} else {
-		st.doneTrack.snap(initDone)
-		st.endTrack.snap(initEnd)
-	}
+	v.st.commit(time.Time{}, v.curCounts, initGap, initColor, true)
 
-	alive := true
-	hasCenter := diameter >= 22 && o.Center != nil
-	var center centerTheme
-	inView := box.InView(ui.InViewOptions{})
-	if hasCenter {
-		center.overrideRev = ui.NewSignal[uint64](0)
-		center.post = c.Post
+	if o.Center != nil {
+		v.center.overrideRev = ui.NewSignal[uint64](0)
+		v.center.post = c.Post
 	}
 	ui.OnCleanup(func() {
-		alive = false
-		center.post = nil
+		v.alive = false
+		v.center.post = nil
+		v.stopFrame()
 	})
 
-	var canvas ui.Element
+	labelText := func() string {
+		if lbl := prop.ReadText(v.o.Label); lbl != "" {
+			return lbl
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "progressRingLabel", nil)
+	}
+
 	box.Children(func() {
 		// Internal paint surface keeps caller Draw/DrawOver on box untouched.
-		canvas = ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		v.canvas = ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 
 		// Dedicated semantic child swaps cleanly between RoleMeter (with Range)
 		// and RoleGroup (with no Range property ever written) when Total toggles
 		// across zero.
 		mountMeter := func() {
 			meter := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).Role(ui.RoleMeter)
-			applyLabel(meter)
+			meter.Label(labelText)
 			ui.Effect(func() {
-				cnt := readCounts()
-				locale := i18n.ResolveLocaleIn(c)
-				if !alive || !meter.Valid() || cnt.total <= 0 {
+				v.countsVer.Get()
+				cnt := v.curCounts
+				locale := i18n.ResolveLocaleIn(v.c)
+				if !v.alive || !meter.Valid() || cnt.total <= 0 {
 					return
 				}
 				meter.Range(0, float64(cnt.total), float64(cnt.completed)).
@@ -412,216 +518,175 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 		}
 		mountGroup := func() {
 			grp := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).Role(ui.RoleGroup).Value("0")
-			applyLabel(grp)
+			grp.Label(labelText)
 		}
 		if totalLive {
-			ui.Show(func() bool { return readCounts().total > 0 }, mountMeter, mountGroup)
-		} else if initCounts.total > 0 {
+			ui.Show(func() bool {
+				v.countsVer.Get()
+				return v.curCounts.total > 0
+			}, mountMeter, mountGroup)
+		} else if v.curCounts.total > 0 {
 			mountMeter()
 		} else {
 			mountGroup()
 		}
 
-		if hasCenter {
-			fontSize := max(10, min(16, diameter*.41))
-			numOpts := motion.NumericOptions{
-				Animation: &centerAnimation,
-			}
-			var num ui.Element
-			if totalLive || completedLive || o.InProgress != nil {
-				num = motion.NumericText(o.Center, func() float64 {
-					return float64(readCounts().completed)
-				}, numOpts)
-			} else {
-				num = motion.NumericText(o.Center, float64(initCounts.completed), numOpts)
-			}
-			num.Style(
-				s.FontSize(fontSize),
-				s.FontWeight(s.Semibold),
-				s.TextColor(func() s.Color {
-					if ink := center.get(); ink.IsSet() {
-						return ink
-					}
-					return tokens.Get().Text.Primary
-				}),
-				s.SingleLine(true),
-			).AccessHidden(true)
+		if v.o.Center != nil {
+			centerLive := totalLive || completedLive || v.o.InProgress != nil
+			ui.Show(func() bool { return v.diameter() >= 22 }, func() {
+				numOpts := motion.NumericOptions{Animation: &centerAnimation}
+				var num ui.Element
+				if centerLive {
+					num = motion.NumericText(v.o.Center, func() float64 {
+						v.countsVer.Get()
+						return float64(v.curCounts.completed)
+					}, numOpts)
+				} else {
+					num = motion.NumericText(v.o.Center, float64(v.curCounts.completed), numOpts)
+				}
+				num.Style(
+					s.Dynamic(func() s.Attr {
+						dia := v.diameter()
+						inner := max(0, dia-2*resolveStroke(dia, v.o.StrokeWidth)-2)
+						fontSize := max(10, min(16, dia*.41))
+						if n := utf8.RuneCountInString(v.o.Center()); n > 2 && inner > 0 {
+							fontSize = min(fontSize, max(8, inner/(float32(n)*.65)))
+						}
+						return s.Of(s.FontSize(fontSize), s.MaxWidth(inner))
+					}),
+					s.Overflow(s.Clip),
+					s.NoWrap(true),
+					s.FontWeight(s.Semibold),
+					s.TextColor(func() s.Color {
+						if ink := v.center.get(); ink.IsSet() {
+							return ink
+						}
+						return v.tokens.Get().Text.Primary
+					}),
+					s.SingleLine(true),
+				).AccessHidden(true)
+			})
 		}
 	})
 
-	paintutil.RepaintOnWindowState(canvas)
-
+	paintutil.RepaintOnWindowState(v.canvas)
 	// A clipped or hidden canvas may not receive Draw at all.
-	var cancelFrame func()
-	var pendingFPS float32
-	stopFrame := func() {
-		if cancelFrame != nil {
-			cancelFrame()
-			cancelFrame = nil
-		}
-	}
-	ui.OnCleanup(stopFrame)
-	ui.Watch(func() bool {
-		return inView.Get() && winActive.Get() && !winHidden.Get()
+	readers.WatchBool(func() bool {
+		return v.inView.Get() && v.winActive.Get() && !v.winHidden.Get()
 	}, func(visible, _ bool) {
-		if !visible {
-			stopFrame()
+		if !v.alive || visible {
+			return
+		}
+		v.stopFrame()
+		if v.st.anyActive() {
+			v.st.snapAll()
+			v.st.lastWave = 0
+			if v.canvas.Valid() {
+				v.canvas.Repaint()
+			}
 		}
 	})
 	repaint := func() {
-		cancelFrame = nil
-		if alive && canvas.Valid() {
-			canvas.Repaint()
+		v.cancelFrame = nil
+		if v.alive && v.canvas.Valid() && v.inView.Peek() && v.winActive.Peek() && !v.winHidden.Peek() {
+			v.canvas.Repaint()
 		}
 	}
-	requestFrame := func(p *ui.Painter, pace motion.FramePace) {
-		fps := pace.EffectiveFPS(p.Accelerated())
-		if cancelFrame != nil && pendingFPS == fps {
-			return
-		}
-		stopFrame()
-		if fps <= 0 {
-			p.AnimationFrame()
-			return
-		}
-		pendingFPS = fps
-		cancelFrame = c.After(motion.BoundedFrameDelay(fps, 0), repaint)
-	}
-
-	initialized := false
 	ui.Effect(func() {
-		cnt := readCounts()
-		col := readColor()
-		isRed := reduced.Get()
-		_ = i18n.ResolveLocaleIn(c)
-		_ = paintutil.TokenStamp(tokens.Get())
-		_ = c.Theme()
-		_ = ambientPace.Get()
-		_ = interactivePace.Get()
-		if !alive {
+		v.countsVer.Get()
+		cnt := v.curCounts
+		var col s.Color
+		if v.o.Color != nil {
+			col = v.o.Color()
+		}
+		isRed := v.reduced.Get()
+		dia := v.diameter()
+		_ = i18n.ResolveLocaleIn(v.c)
+		_ = paintutil.TokenStamp(v.tokens.Get())
+		_ = v.c.Theme()
+		_ = v.ambientPace.Get()
+		_ = v.interactivePace.Get()
+		if !v.alive {
 			return
 		}
-		if !initialized {
-			initialized = true
+		if !v.initialized {
+			v.initialized = true
 			return
 		}
 
-		gap := segmentGap(cnt.total, maxSegs, diameter, stroke)
-		var doneTarget, endTarget float32
-		if cnt.total > 0 {
-			doneTarget = float32(float64(cnt.completed) / float64(cnt.total))
-			endTarget = float32(float64(cnt.completed+cnt.inProgress) / float64(cnt.total))
-		}
-
-		instant := isRed || st.disabled || c.Instant() || winHidden.Peek()
-		now := c.Now()
-
-		st.total = cnt.total
-		st.completed = cnt.completed
-		st.inProgress = cnt.inProgress
-		st.gap = gap
-		st.color = col
-
-		if gap > 0 {
-			animate := !instant && st.lastSegmentCount == cnt.total
-			st.resizeSegments(cnt.total)
-			for i := range cnt.total {
-				target := segmentTarget(i, cnt.completed, cnt.inProgress)
-				if animate {
-					st.segTracks[i].animateTo(now, target, segmentDuration, false)
-				} else {
-					st.segTracks[i].snap(target)
-				}
-			}
-			st.lastSegmentCount = cnt.total
-		} else {
-			if instant || cnt.total == 0 {
-				st.doneTrack.snap(doneTarget)
-				st.endTrack.snap(endTarget)
-			} else {
-				if st.lastSegmentCount > 0 {
-					// Start from the preceding segmented ring's ratios.
-					st.doneTrack.snap(st.lastDone)
-					st.endTrack.snap(st.lastEnd)
-				}
-				st.doneTrack.animateTo(now, doneTarget, arcDuration, false)
-				st.endTrack.animateTo(now, endTarget, arcDuration, false)
-			}
-			st.lastSegmentCount = 0
-		}
-		st.lastDone, st.lastEnd = doneTarget, endTarget
-		if instant || (cnt.inProgress == 0 && !st.anyActive()) {
-			st.lastWave = 0
-		}
-		if canvas.Valid() {
-			canvas.Repaint()
+		stroke := resolveStroke(dia, v.o.StrokeWidth)
+		gap := segmentGap(cnt.total, resolveMaxSegments(v.o.MaxSegments, dia), dia, stroke)
+		canAnim := v.inView.Peek() && v.winActive.Peek() && !v.winHidden.Peek()
+		instant := isRed || v.st.disabled || v.c.Instant() || !canAnim
+		v.st.commit(v.c.Now(), cnt, gap, col, instant)
+		if v.canvas.Valid() {
+			v.canvas.Repaint()
 		}
 	})
 
-	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+	v.canvas.Draw(func(p *ui.Painter, r ui.Rect) {
 		disabled := p.Disabled()
-		st.disabled = disabled
+		v.st.disabled = disabled
 
 		clip := p.Visible()
-		if !alive || !paintutil.VisibleOverlap(r, clip) {
-			stopFrame()
+		if !v.alive || !paintutil.VisibleOverlap(r, clip) {
+			v.stopFrame()
 			return
 		}
 
 		side := min(r.W, r.H)
+		stroke := resolveStroke(side, v.o.StrokeWidth)
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
 		radius := (side - stroke) / 2
 		if radius <= 0 {
-			stopFrame()
+			v.stopFrame()
 			return
 		}
 
-		isReduced := reduced.Peek() || p.ReduceMotion() || disabled || c.Instant()
-		if isReduced {
-			st.snapAll()
-			st.lastWave = 0
+		isReduced := v.reduced.Peek() || p.ReduceMotion() || disabled || v.c.Instant()
+		paintActive := paintutil.PaintActive(v.c, r, clip)
+		canAnimate := !isReduced && paintActive
+		if !canAnimate {
+			v.st.snapAll()
+			v.st.lastWave = 0
 		}
 
 		now := p.Now()
 		transitioning := false
-		var doneFrac, endFrac float32
-		if st.gap > 0 {
-			n := len(st.segTracks)
-			if len(st.segLevels) < n {
-				st.segLevels = make([]float32, n)
-			}
-			for i := range st.segTracks {
-				lv, act := st.segTracks[i].sample(now)
-				st.segLevels[i] = lv
+		var doneFrac, endFrac float64
+		if v.st.gap > 0 {
+			for i := range v.st.segTracks {
+				lv, act := v.st.segTracks[i].sample(now)
+				v.st.segLevels[i] = lv
 				if act {
 					transitioning = true
 				}
 			}
 		} else {
 			var actDone, actEnd bool
-			doneFrac, actDone = st.doneTrack.sample(now)
-			endFrac, actEnd = st.endTrack.sample(now)
+			doneFrac, actDone = v.st.doneTrack.sample(now)
+			endFrac, actEnd = v.st.endTrack.sample(now)
 			transitioning = actDone || actEnd
 		}
-		if st.inProgress == 0 && !transitioning {
-			st.lastWave = 0
+		if v.st.inProgress == 0 && !transitioning {
+			v.st.lastWave = 0
 		}
 
-		baseTok := tokens.Peek()
+		baseTok := v.tokens.Peek()
 		nt := p.Theme()
 		tok := paintutil.PaintTokens(baseTok, nt)
-		if hasCenter {
+		if v.o.Center != nil && side >= 22 {
 			if tok != baseTok {
-				center.sample(tok.Text.Primary)
+				v.center.sample(tok.Text.Primary)
 			} else {
-				center.sample(s.Color{})
+				v.center.sample(s.Color{})
 			}
 		}
 
 		// Reserve the strongest shade for completed steps. The current step
 		// pulses between the two intermediate shades above the track.
 		track, complete, active, activeDim := tok.Progress.Track, tok.Progress.Active, tok.Progress.ActiveDim, tok.Progress.Complete
-		customColor := st.color
+		customColor := v.st.color
 		if customColor.IsSet() && nt != nil {
 			customColor = nt.Resolve(customColor)
 		}
@@ -631,46 +696,46 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 			activeDim = track.Mix(complete, customActiveTrough)
 		}
 
-		breathing := !isReduced && st.inProgress > 0
-		paintActive := paintutil.PaintActive(c, r, clip)
+		activeVisible := true
+		if v.st.gap == 0 && v.st.total > 1 {
+			activeVisible = endFrac > doneFrac && (doneFrac == 0 ||
+				((endFrac-doneFrac)*2*math.Pi*float64(radius) >= 0.5 && (1-doneFrac)*2*math.Pi*float64(radius) >= 0.5))
+		}
+		breathing := !isReduced && v.st.inProgress > 0 && activeVisible
 		activePaint := active
 		if breathing {
 			if paintActive {
 				wave := paintutil.CosinePulse(now, breathPeriod)
-				st.lastWave = wave
+				v.st.lastWave = wave
 				activePaint = active.Mix(activeDim, wave)
 			}
-		} else if !isReduced && transitioning && st.lastWave > 0 {
+		} else if !isReduced && transitioning && v.st.lastWave > 0 {
 			// Hold the last painted breathing shade while settling out of
 			// InProgress so transitions start smoothly from the visible tone.
-			activePaint = active.Mix(activeDim, st.lastWave)
+			activePaint = active.Mix(activeDim, v.st.lastWave)
 		}
 
-		if !isReduced && paintActive && (transitioning || breathing) {
+		if canAnimate && (transitioning || breathing) {
+			pace := v.ambientPace.Peek()
 			if transitioning {
-				requestFrame(p, interactivePace.Peek())
-			} else {
-				requestFrame(p, ambientPace.Peek())
+				pace = v.interactivePace.Peek()
+			}
+			fps := pace.EffectiveFPS(p.Accelerated())
+			if v.cancelFrame == nil || v.pendingFPS != fps {
+				v.stopFrame()
+				if fps <= 0 {
+					p.AnimationFrame()
+				} else {
+					v.pendingFPS = fps
+					v.cancelFrame = v.c.After(motion.BoundedFrameDelay(fps, 0), repaint)
+				}
 			}
 		} else {
-			stopFrame()
+			v.stopFrame()
 		}
 
-		arcColor := func(level float32) s.Color {
-			if level <= activeLevel {
-				return track.Mix(activePaint, level/activeLevel)
-			}
-			return activePaint.Mix(complete, (level-activeLevel)/(1-activeLevel))
-		}
-
-		if st.gap > 0 {
-			step := 2 * math.Pi / float64(st.total)
-			for i := range st.segTracks {
-				level := st.segLevels[i]
-				start := -math.Pi/2 + float64(i)*step + st.gap/2
-				end := -math.Pi/2 + float64(i+1)*step - st.gap/2
-				paintutil.StrokeArc(p, cx, cy, radius, stroke, start, end, arcColor(level))
-			}
+		if v.st.gap > 0 {
+			v.st.strokeSegments(p, cx, cy, radius, stroke, track, activePaint, complete, transitioning)
 			return
 		}
 
@@ -678,20 +743,19 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 		// centerline-stroked arcs, including at the last frame of a fill.
 		circle := ui.Rect{X: cx - side/2, Y: cy - side/2, W: side, H: side}
 
-		if st.total == 1 {
+		if v.st.total == 1 {
 			level := doneFrac + max(0, endFrac-doneFrac)*activeLevel
-			p.Border(circle, arcColor(level), stroke, side/2)
+			p.Border(circle, blendArcColor(level, track, activePaint, complete), stroke, side/2)
 			return
 		}
 
 		p.Border(circle, track, stroke, side/2)
 		const start = -math.Pi / 2
-		doneAngle := start + 2*math.Pi*float64(doneFrac)
+		doneAngle := start + 2*math.Pi*doneFrac
 		if endFrac > doneFrac {
-			endAngle := start + 2*math.Pi*float64(endFrac)
-			paintutil.StrokeArc(p, cx, cy, radius, stroke, doneAngle, endAngle, activePaint)
+			paintutil.StrokeArc(p, cx, cy, radius, stroke, doneAngle, start+2*math.Pi*endFrac, activePaint)
 		}
-		if doneFrac == 1 {
+		if doneFrac >= 1 && v.st.total > 0 && v.st.completed >= v.st.total {
 			p.Border(circle, complete, stroke, side/2)
 		} else if doneFrac > 0 {
 			paintutil.StrokeArc(p, cx, cy, radius, stroke, start, doneAngle, complete)

@@ -98,7 +98,7 @@ func TestSharedBufferPeerSyncScansMountedOncePerEdit(t *testing.T) {
 	peer := mounted[&states[1]]
 	checkPeer := func(modified bool) {
 		t.Helper()
-		src := peer.version.Peek()
+		src := ui.Untrack(peer.source)
 		if src.buffer != otherBuf || src.version != otherBuf.Version() || peer.modified.Peek() != modified || peer.syncedVer != src.version {
 			t.Fatalf("peer version=%d sync=%d modified=%v, want version=%d modified=%v", src.version, peer.syncedVer, peer.modified.Peek(), otherBuf.Version(), modified)
 		}

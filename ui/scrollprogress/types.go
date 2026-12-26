@@ -83,10 +83,13 @@ const (
 // focus. When Progress is nil and both Scroll and OnSeek are non-nil, scrubbing
 // invokes Scroll.ScrollTo immediately and also invokes OnSeek(fraction). When
 // Progress is non-nil, Scrub requires a non-nil OnSeek (otherwise Scrub has no
-// seek target and stays passive). Set NoSpring to snap directly to the current
-// scroll ratio without spring damping. Chain Element.Disabled on the returned
-// element or an ancestor to disable scrubbing, and scope reduced motion via
-// theme.WithReducedMotion or motion.Adopt.
+// seek target and stays passive). When reusing a single virtual-list Bar across
+// distinct documents, key or remount the Bar by document ID (for example with
+// ui.DynamicOn) or validate the active target inside OnSeek so an in-flight
+// scrub started on one document does not seek the next. Set NoSpring to snap
+// directly to the current scroll ratio without spring damping. Chain
+// Element.Disabled on the returned element or an ancestor to disable scrubbing,
+// and scope reduced motion via theme.WithReducedMotion or motion.Adopt.
 type BarOptions struct {
 	// Scroll supplies a *ui.ScrollState whose Y/MaxY drives progress when Progress is nil.
 	Scroll *ui.ScrollState
@@ -151,7 +154,11 @@ type RingOptions struct {
 // Zero values render a clipped scrollable container bound to the supplied
 // *ui.ScrollState with MyGo's native vertical scrollbar intact and a default
 // Top Bar. Set HideScrollbar to hide MyGo's native vertical scrollbar while
-// keeping wheel, trackpad, keyboard, and programmatic scrolling active.
+// keeping wheel, trackpad, keyboard, and programmatic scrolling active. When
+// HideScrollbar is false and an interactive Scrub Bar shares an edge with the
+// native scrollbar, Scroll applies ScrollbarInsets for the 10 DIP scrub strip
+// so both remain independently draggable; hiding the native scrollbar or
+// placing Bar on another edge avoids sharing the edge altogether.
 //
 // Set NoBar to omit Bar, or ShowRing to mount a compact Ring inset inside the
 // top-trailing corner (top-right in LTR, top-left in RTL). RingInset defaults

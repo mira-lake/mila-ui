@@ -277,20 +277,20 @@ func TestQuotaPoolBrowseFromEachGalleryRail(t *testing.T) {
 	}
 }
 
-func TestQuotaPoolWorkbenchDefaultExpandToTwelveYieldsTwelvePools(t *testing.T) {
+func TestQuotaPoolWorkbenchDefaultExpandToSixteenYieldsSixteenPoolsAndOverflowsAt900(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 
-	tt := newGalleryTester(t, s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	tt.SetLocale("en")
 	s.RestoreBrowserLocation("#components/QuotaPool-04")
 	tt.Frame()
 
-	// From default settings (ShowQwen=false), toggling "Expand to 12 pools" must yield exactly 12 pools.
+	// From default settings (ShowQwen=false), toggling "Expand to 16 pools" must yield 16 pools.
 	s.QuotaPools.WorkbenchForm.SettingsScroll.ScrollTo(0, 340)
 	tt.Frame()
-	clickSwitchByLabel(t, tt, "Expand to 12 pools")
+	clickSwitchByLabel(t, tt, "Expand to 16 pools")
 	for range 4 {
 		tt.Advance(16 * time.Millisecond)
 	}
@@ -300,13 +300,21 @@ func TestQuotaPoolWorkbenchDefaultExpandToTwelveYieldsTwelvePools(t *testing.T) 
 		"kimi": d.ShowKimi.Peek(), "claude": d.ShowClaude.Peek(), "qwen": d.ShowQwen.Peek(),
 	}
 	pools := quotaPoolRailDataset("en", d.SplitAGYSecondary.Peek(), d.colorKey.Peek() == "custom", d.ExpandTwelve.Peek(), d.AGYPrimary.Peek(), d.CodexPrimary.Peek(), d.CodexSecondary.Peek(), show)
-	if len(pools) != 12 {
-		t.Fatalf("default workbench settings + ExpandTwelve must produce exactly 12 pools, got %d", len(pools))
+	if len(pools) != 16 {
+		t.Fatalf("default workbench settings + ExpandTwelve must produce exactly 16 pools, got %d", len(pools))
 	}
-	for _, want := range []string{"Qwen", "Volcengine · VC"} {
+	for _, want := range []string{"Qwen", "Volcengine · VC", "DeepSeek · DS", "StepFun · SF"} {
 		if _, ok := tt.AccessByRole(ui.RoleButton, want); !ok {
-			t.Fatalf("expanded 12-pool rail missing expected pool %q", want)
+			t.Fatalf("expanded 16-pool rail missing expected pool %q", want)
 		}
+	}
+	// Open Original-size preview at 1440x900 and verify the 16-pool rail overflows and scrolls.
+	d.SettingsScroll.ScrollTo(0, 0)
+	tt.Frame()
+	clickOriginalSize(t, tt, "Original-size preview")
+	tt.Frame()
+	if d.Rail.Scroll().MaxY() <= 0 {
+		t.Fatalf("expected 16 pools to overflow in 1440x900 original-size preview, got MaxY=%v", d.Rail.Scroll().MaxY())
 	}
 }
 
@@ -340,9 +348,9 @@ func TestQuotaPoolWorkbenchSettingsAndOriginalSize(t *testing.T) {
 		t.Fatal("splitting Antigravity bucket should mount the standalone Op pool in A1 rail")
 	}
 
-	clickSwitchByLabel(t, tt, "Expand to 12 pools")
+	clickSwitchByLabel(t, tt, "Expand to 16 pools")
 	if !s.QuotaPools.WorkbenchForm.ExpandTwelve.Peek() || s.QuotaPools.WorkbenchForm.Rail.Scroll().MaxY() <= 0 {
-		t.Fatalf("expected 12 pools to overflow and scroll in A1 rail: expand=%v maxY=%v",
+		t.Fatalf("expected 16 pools to overflow and scroll in A1 rail: expand=%v maxY=%v",
 			s.QuotaPools.WorkbenchForm.ExpandTwelve.Peek(), s.QuotaPools.WorkbenchForm.Rail.Scroll().MaxY())
 	}
 
@@ -439,13 +447,13 @@ func TestQuotaPoolRealSchemasBottomAlignAndAutoRefresh(t *testing.T) {
 	}
 }
 
-func TestQuotaPoolTwelvePoolsCustomTintAppliesToAll(t *testing.T) {
+func TestQuotaPoolSixteenPoolsCustomTintAppliesToAll(t *testing.T) {
 	show := map[string]bool{
 		"agy": true, "codex": true, "opencode": true, "kimi": true, "claude": true, "qwen": true,
 	}
 	pools := quotaPoolRailDataset("en", false, true, true, 85, 8, 39, show)
-	if len(pools) != 12 {
-		t.Fatalf("expected 12 pools, got %d", len(pools))
+	if len(pools) != 16 {
+		t.Fatalf("expected 16 pools, got %d", len(pools))
 	}
 	for _, p := range pools {
 		if p.PrimaryUnknown {
@@ -817,8 +825,8 @@ func TestQuotaPoolWorkbenchLiveSettingsAndEmptyRail(t *testing.T) {
 	}
 	d.SettingsScroll.ScrollTo(0, 340)
 	tt.Frame()
-	clickSwitchByLabel(t, tt, "Expand to 12 pools")
-	if !tt.HasText("A1 Rail · 12") || d.Rail.Scroll().MaxY() <= 0 {
+	clickSwitchByLabel(t, tt, "Expand to 16 pools")
+	if !tt.HasText("A1 Rail · 16") || d.Rail.Scroll().MaxY() <= 0 {
 		t.Fatalf("rail did not expand: %v", tt.Texts())
 	}
 	d.Rail.Scroll().ScrollTo(0, 80)

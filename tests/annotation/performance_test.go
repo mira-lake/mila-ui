@@ -2,6 +2,7 @@ package annotation_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -119,5 +120,172 @@ func BenchmarkAnnotationSelection(b *testing.B) {
 				}
 			})
 		})
+	}
+}
+
+func makeLargeDiffDocuments(tb testing.TB, nParas int) (v1, v2, v3 *annotation.Document) {
+	tb.Helper()
+	p1 := make([]annotation.Paragraph, nParas)
+	p2 := make([]annotation.Paragraph, nParas)
+	p3 := make([]annotation.Paragraph, nParas)
+	for i := range nParas {
+		var b1, b2 strings.Builder
+		for j := range 24 {
+			fmt.Fprintf(&b1, "段落%d第%d句记录旧版本审核细则与发布前验证记录以及上线前检查项。", i, j)
+			fmt.Fprintf(&b2, "条目%d序号%d改为全新发布排期安排与灰度验收说明并补充回滚预案。", i, j)
+		}
+		id := fmt.Sprintf("p-%d", i)
+		p1[i] = annotation.Paragraph{ID: id, Spans: []ui.Span{{Text: b1.String()}}}
+		p2[i] = annotation.Paragraph{ID: id, Spans: []ui.Span{{Text: b2.String()}}}
+		p3[i] = annotation.Paragraph{ID: id, Spans: []ui.Span{{Text: b2.String()}}}
+	}
+	var err error
+	if v1, err = annotation.NewDocument("large-diff", "v1", p1); err != nil {
+		tb.Fatal(err)
+	}
+	if v2, err = annotation.NewDocument("large-diff", "v2", p2); err != nil {
+		tb.Fatal(err)
+	}
+	if v3, err = annotation.NewDocument("large-diff", "v3", p3); err != nil {
+		tb.Fatal(err)
+	}
+	return v1, v2, v3
+}
+
+func BenchmarkAnnotationLargeRevisionDiff(b *testing.B) {
+	v1, v2, v3 := makeLargeDiffDocuments(b, 112)
+
+	b.Run("InitialSwitchFirstFrame", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			b.StopTimer()
+			var st annotation.State
+			st.Reset(v1)
+			docSig := ui.NewSignal(v2)
+			tt := ui.NewTester(func() {
+				ui.ScrollView().Style(s.Width(680), s.Height(480)).Children(func() {
+					annotation.Reader(&st, docSig.Get, annotation.ReaderOptions{})
+				})
+			}, 720, 520)
+			tt.SetLocale("en")
+			tt.Frame()
+			b.StartTimer()
+			if err := tt.Click("Compare changes"); err != nil {
+				b.Fatal(err)
+			}
+			b.StopTimer()
+			tt.Close()
+			b.StartTimer()
+		}
+	})
+
+	b.Run("SameTextNextRevision", func(b *testing.B) {
+		var st annotation.State
+		st.Reset(v1)
+		docSig := ui.NewSignal(v2)
+		tt := ui.NewTester(func() {
+			ui.ScrollView().Style(s.Width(680), s.Height(480)).Children(func() {
+				annotation.Reader(&st, docSig.Get, annotation.ReaderOptions{})
+			})
+		}, 720, 520)
+		defer tt.Close()
+		tt.SetLocale("en")
+		tt.Frame()
+		if err := tt.Click("Compare changes"); err != nil {
+			b.Fatal(err)
+		}
+		for range 80 {
+			if !tt.FrameRequested() {
+				break
+			}
+			tt.Frame()
+		}
+		cur := v2
+		next := v3
+		b.ReportAllocs()
+		for b.Loop() {
+			docSig.Set(next)
+			tt.Frame()
+			cur, next = next, cur
+		}
+	})
+}
+
+func BenchmarkAnnotationHighlightClickManySpans(b *testing.B) {
+	spans := make([]ui.Span, 2000)
+	for i := range spans {
+		spans[i] = ui.Span{Text: "a"}
+	}
+	d, err := annotation.NewDocument("many-spans", "v1", []annotation.Paragraph{
+		{ID: "p0", Spans: spans},
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+	var st annotation.State
+	st.Reset(d)
+	if _, err := st.Add(selected("p0", 0, 2000), "Whole paragraph note"); err != nil {
+		b.Fatal(err)
+	}
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Width(640)).Children(func() {
+			annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true})
+		})
+	}, 680, 900)
+	defer tt.Close()
+	tt.SetLocale("en")
+	tt.Frame()
+	rect, ok := tt.Find(strings.Repeat("a", 2000))
+	if !ok {
+		b.Fatal("paragraph missing")
+	}
+	pt := ui.Point{X: rect.X + rect.W - 4, Y: rect.Y + rect.H - 4}
+	// Warm up layout cache.
+	tt.ClickAt(pt)
+	tt.Frame()
+	b.ReportAllocs()
+	for b.Loop() {
+		tt.ClickAt(pt)
+		tt.Frame()
+	}
+}
+
+func BenchmarkAnnotationEmbeddedMultiParagraphResize(b *testing.B) {
+	paras := make([]annotation.Paragraph, 64)
+	for i := range paras {
+		paras[i] = annotation.Paragraph{
+			ID:    fmt.Sprintf("p-%d", i),
+			Spans: []ui.Span{{Text: fmt.Sprintf("Paragraph %d body text for embedded layout resizing measurement.", i)}},
+		}
+	}
+	d, err := annotation.NewDocument("embedded-resize", "v1", paras)
+	if err != nil {
+		b.Fatal(err)
+	}
+	var st annotation.State
+	st.Reset(d)
+	if err := st.Select(d, annotation.Range{
+		Start: annotation.Position{Paragraph: "p-0", Offset: 0},
+		End:   annotation.Position{Paragraph: "p-63", Offset: 20},
+	}); err != nil {
+		b.Fatal(err)
+	}
+	colW := ui.NewSignal[float32](520)
+	tt := ui.NewTester(func() {
+		ui.ScrollView().Style(s.Width(640), s.Height(480)).Children(func() {
+			ui.Column().Style(s.Width(colW.Get)).Children(func() {
+				annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true})
+			})
+		})
+	}, 680, 520)
+	defer tt.Close()
+	tt.SetLocale("en")
+	tt.Frame()
+	w1, w2 := float32(520), float32(600)
+	b.ReportAllocs()
+	for b.Loop() {
+		colW.Set(w1)
+		tt.Frame()
+		w1, w2 = w2, w1
 	}
 }

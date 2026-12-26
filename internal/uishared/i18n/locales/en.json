@@ -455,6 +455,7 @@
   "codeBlockRegex": "Regular expression",
   "codeBlockWholeWord": "Whole word",
   "codeBlockWrap": "Soft wrap",
+  "codeEditorCloseGoToLine": "Close go to line",
   "codeEditorContent": "Code editor",
   "codeEditorCopied": "Edited text copied",
   "codeEditorCopy": "Copy edited text",
@@ -2029,6 +2030,28 @@
   },
   "composerOrchSummaryWithBatches": "{turns}t · {batches}b",
   "@composerOrchSummaryWithBatches": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "batches": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSummaryTooltip": "{turns, plural, one {# queued turn} other {# queued turns}} · {messages, plural, one {# message} other {# messages}}",
+  "@composerOrchSummaryTooltip": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "messages": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSummaryWithBatchesTooltip": "{turns, plural, one {# queued turn} other {# queued turns}} · {batches, plural, one {# work batch} other {# work batches}}",
+  "@composerOrchSummaryWithBatchesTooltip": {
     "placeholders": {
       "turns": {
         "type": "int"

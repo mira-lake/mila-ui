@@ -347,6 +347,14 @@ func (h *scopeKeyHub) dispatch(k ui.KeyEvent) bool {
 	return false
 }
 
+// RegisterKey attaches fn to scope's shared OnKey multiplexer for the active
+// reactive owner without growing beforeKey chains across repeated mount/unmount
+// cycles, preserving native bubbling and host OnKey ordering. The returned
+// callback removes the listener early and is safe to call more than once.
+func RegisterKey(c *ui.Context, scope ui.Element, fn func(ui.KeyEvent) bool) (unregister func()) {
+	return registerScopeKey(c, scope, fn)
+}
+
 func registerScopeKey(c *ui.Context, scope ui.Element, fn func(ui.KeyEvent) bool) (unregister func()) {
 	if c == nil || !scope.Valid() || fn == nil {
 		return func() {}

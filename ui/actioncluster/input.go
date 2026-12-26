@@ -30,7 +30,7 @@ func bindTriggerClick(target ui.Element, a *clusterAnchor, click func()) {
 		}
 	})
 	mount.BindRootGuardedClick(target, func() bool {
-		return !a.hidden.Peek() && !mount.DisabledSync(target, a.disProbe)
+		return a.canAct()
 	}, click)
 }
 
@@ -51,44 +51,63 @@ type resolvedItem struct {
 	hasShortcut bool
 }
 
+var emptyPreparedItems preparedItems
+
 // prepareItems resolves unique stable identity keys, deduplicated single-key
 // shortcuts, and an O(1) key->index table so shortcut registration, visible
 // keycap badges, and item layout/paint lookups stay synchronized and linear.
-func prepareItems(items []Item) ([]resolvedItem, []string, map[string]int) {
+func prepareItems(items []Item) *preparedItems {
+	if len(items) == 0 {
+		return &emptyPreparedItems
+	}
 	out := make([]resolvedItem, len(items))
 	ids := make([]string, len(items))
 	index := make(map[string]int, len(items))
-	owner := make(map[string]int, len(items))
 	for i, it := range items {
-		if _, exists := owner[it.ID]; it.ID != "" && !exists {
-			owner[it.ID] = i
+		if it.ID != "" {
+			if _, exists := index[it.ID]; !exists {
+				index[it.ID] = i
+			}
 		}
 	}
-	suffix := make(map[string]int)
-	usedKeys := make(map[ui.Key]bool, len(items))
+	var suffix map[string]int
+	var usedKeys map[ui.Key]bool
+	hasShortcuts := false
 
 	for i, it := range items {
-		base := it.ID
-		if base == "" {
-			base = "#" + strconv.Itoa(i)
-		}
-		key := base
-		for {
-			if j, exists := owner[key]; !exists || j == i {
-				break
+		key := it.ID
+		if key == "" || index[key] != i {
+			base := it.ID
+			if base == "" {
+				base = "#" + strconv.Itoa(i)
 			}
-			suffix[base]++
-			key = base + "#" + strconv.Itoa(suffix[base])
+			key = base
+			for {
+				if j, exists := index[key]; !exists || j == i {
+					break
+				}
+				if suffix == nil {
+					suffix = make(map[string]int)
+				}
+				suffix[base]++
+				key = base + "#" + strconv.Itoa(suffix[base])
+			}
+			index[key] = i
 		}
-		owner[key] = i
 
 		var sk ui.Key
 		var badge string
 		granted := false
-		if !it.Disabled {
-			if parsedKey, capText, ok := parseShortcutKey(it.Shortcut); ok && !usedKeys[parsedKey] {
-				usedKeys[parsedKey] = true
-				sk, badge, granted = parsedKey, capText, true
+		if !it.Disabled && it.Shortcut != "" {
+			if parsedKey, capText, ok := parseShortcutKey(it.Shortcut); ok {
+				if usedKeys == nil {
+					usedKeys = make(map[ui.Key]bool, 4)
+				}
+				if !usedKeys[parsedKey] {
+					usedKeys[parsedKey] = true
+					sk, badge, granted = parsedKey, capText, true
+					hasShortcuts = true
+				}
 			}
 		}
 
@@ -100,9 +119,13 @@ func prepareItems(items []Item) ([]resolvedItem, []string, map[string]int) {
 			hasShortcut: granted,
 		}
 		ids[i] = key
-		index[key] = i
 	}
-	return out, ids, index
+	return &preparedItems{
+		items:        out,
+		ids:          ids,
+		index:        index,
+		hasShortcuts: hasShortcuts,
+	}
 }
 
 // parseShortcutKey maps a single ASCII letter or digit into its MyGo Key and
