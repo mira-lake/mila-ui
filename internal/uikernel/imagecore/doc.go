@@ -5,7 +5,6 @@
 // overflow and availability logic, thumbnail trigger metrics, and keyboard and
 // numpad command resolution.
 //
-// This package belongs to Layer 0 (internal/uikernel) and depends solely on
-// the Go standard library so host applications and UI layers can reuse image
-// viewer algorithms without UI runtime dependencies.
+// The package uses the standard library and kernelbase. It has no UI runtime
+// dependency.
 package imagecore

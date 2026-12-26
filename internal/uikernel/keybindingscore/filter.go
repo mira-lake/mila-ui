@@ -1,21 +1,21 @@
 package keybindingscore
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
-// RowSlotKey uniquely identifies a per-row slot even when an item has an empty
-// or duplicate ID (which falls back to its slice index).
+// RowSlotKey identifies a row by ID or by its index in the current snapshot.
 type RowSlotKey struct {
 	ID          string
 	FallbackIdx int
 }
 
-// ResolveRowSlots assigns stable RowSlotKeys and flags empty or duplicate-ID
-// rows as invalid so callers can render them read-only without key collisions.
+// ResolveRowSlots keeps the first occurrence of each non-empty ID. Empty
+// IDs and later duplicates get snapshot-local indices and are read-only.
 func ResolveRowSlots(n int, idAt func(int) string) ([]RowSlotKey, []bool) {
 	slotKeys := make([]RowSlotKey, n)
 	invalidRow := make([]bool, n)
@@ -67,7 +67,9 @@ func containsLowerRunes(candidate, lowerNeedle string, skipCompact bool) bool {
 	if lowerNeedle == "" {
 		return true
 	}
-	if candidate == "" {
+	// The needle is already lowercase. Compacting an ASCII candidate
+	// only removes bytes. For Unicode, bound the number of possible runes.
+	if len(lowerNeedle) > len(candidate) && (len(lowerNeedle)/utf8.UTFMax > len(candidate) || kernelbase.IsASCII(candidate)) {
 		return false
 	}
 	if !skipCompact {
@@ -140,7 +142,8 @@ func containsLowerRunes(candidate, lowerNeedle string, skipCompact bool) bool {
 }
 
 // MatchesCandidate reports whether candidate contains q directly or after
-// stripping spaces and "+" separators.
+// stripping spaces and "+" separators. Callers must pass the lowercase
+// query forms q and compactQ returned by [NormalizeQuery].
 func MatchesCandidate(candidate, q, compactQ string) bool {
 	if candidate == "" {
 		return false
@@ -186,12 +189,13 @@ type GroupIndex struct {
 	grouped map[string][]int
 }
 
-// Indices returns the matched item indices for groupID from the latest pass.
+// Indices returns a read-only slice of matched item indices for groupID.
+// Clone it to retain the indices across GroupFiltered or Clear calls.
 func (g *GroupIndex) Indices(groupID string) []int {
 	if g == nil {
 		return nil
 	}
-	return g.grouped[groupID]
+	return slices.Clip(g.grouped[groupID])
 }
 
 // Clear releases retained group buckets.
@@ -257,9 +261,19 @@ func (g *GroupIndex) GroupFiltered(
 			matchedTotal++
 		}
 	}
-	for k := range g.grouped {
+	// Allow for slice growth so a search with no matches can reuse the
+	// full snapshot's buckets. Share the budget to bound rotating groups.
+	spare := 2 * itemCount
+	for k, indices := range g.grouped {
 		if _, keep := seen[k]; !keep {
 			delete(g.grouped, k)
+			continue
+		}
+		excess := cap(indices) - max(8, 2*len(indices))
+		if excess > spare {
+			g.grouped[k] = slices.Clone(indices)
+		} else if excess > 0 {
+			spare -= excess
 		}
 	}
 	return order, groupIndex, matchedTotal
