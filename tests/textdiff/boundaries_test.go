@@ -170,3 +170,104 @@ func BenchmarkViewDenseDiffResize(b *testing.B) {
 		h.Frame()
 	}
 }
+
+func TestCollapsedViewClearsMarkers(t *testing.T) {
+	cmp, err := textdiff.Compare("old", "new", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	width := ui.NewSignal(float32(240))
+	var view ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(func() s.Length { return s.Px(width.Get()) }), s.MinWidth(0)).Children(func() { view = textdiff.View(cmp, textdiff.Options{}) })
+	})
+	for _, w := range []float32{240, 0, 240} {
+		width.Set(w)
+		h.Frame()
+		if view.Bounds().W != w {
+			t.Fatalf("view width = %v, want %v", view.Bounds().W, w)
+		}
+		b := h.MustAccessByRole(ui.RoleDeletion, "old").Bounds
+		if (w == 0 && (b.W != 0 || b.H != 0)) || (w > 0 && (b.W <= 0 || b.H <= 0)) {
+			t.Errorf("width %v: marker %+v", w, b)
+		}
+	}
+}
+
+func TestSourceGetterUsesNativeTextKeys(t *testing.T) {
+	cmp, err := textdiff.Compare("old", "new", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []textdiff.Display{textdiff.OriginalOnly, textdiff.ReplacementOnly} {
+		sig := ui.NewSignal(cmp)
+		calls := 0
+		h := testkit.New(t, func() {
+			textdiff.View(sig.Get, textdiff.Options{Display: mode}).OnKey(func(ui.KeyEvent) bool { calls++; return true })
+		})
+		want := "old"
+		if mode == textdiff.ReplacementOnly {
+			want = "new"
+		}
+		h.MustClick(want)
+		h.Key(ui.Cmd, ui.KeyA)
+		h.Key(ui.Cmd, ui.KeyC)
+		if calls != 2 || h.Clipboard() != "" {
+			t.Errorf("display %v: key calls %d, clipboard %q", mode, calls, h.Clipboard())
+		}
+		sig.Set(nil)
+		h.Frame()
+		if h.HasText(want) {
+			t.Fatal("stale source")
+		}
+	}
+}
+
+func TestSelectionDragAcrossSnapshotUpdate(t *testing.T) {
+	const next = "abcdefghijklmnopqrstuvwxyz"
+	a, err := textdiff.Compare("old text for review", "new text for review", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := textdiff.Compare(next, next, textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, move := range []bool{false, true} {
+		sig := ui.NewSignal(a)
+		h := testkit.New(t, func() { textdiff.View(sig.Get, textdiff.Options{}) }, testkit.WithSize(360, 100))
+		h.Press(ui.Point{X: 36, Y: 10}, 0)
+		end := ui.Point{X: 80, Y: 10}
+		h.MoveTo(end)
+		sig.Set(b)
+		h.Frame()
+		if move {
+			end = ui.Point{X: 400, Y: 70}
+			h.MoveTo(end)
+		}
+		h.Release(end)
+		h.Key(ui.Cmd, ui.KeyC)
+		got := h.Clipboard()
+		if !move && got != "" || move && (got == "" || !strings.HasSuffix(next, got)) {
+			t.Errorf("continued drag %t: copied %q", move, got)
+		}
+	}
+}
+
+func TestSnapshotStoresOneSegmentSlice(t *testing.T) {
+	var cmp *textdiff.Comparison
+	allocs := testing.AllocsPerRun(20, func() {
+		var err error
+		cmp, err = textdiff.Compare("same", "same", textdiff.Characters)
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	// One snapshot and one segment array. The public copy is made on demand.
+	if allocs > 2 {
+		t.Errorf("equal snapshot allocated %.1f objects", allocs)
+	}
+	if got := cmp.Segments(); len(got) != 1 || got[0].Kind != textdiff.Unchanged {
+		t.Fatalf("equal snapshot: %+v", got)
+	}
+}

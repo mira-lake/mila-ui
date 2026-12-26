@@ -354,3 +354,21 @@ func TestCSSScopeHeaderAllocFree(t *testing.T) {
 		t.Fatalf("scope check allocated %v times", n)
 	}
 }
+
+func TestCSSScopeBeforeFirstDeclaration(t *testing.T) {
+	for _, header := range []string{"#main {", "* {", "@media (min-width: 900px) {", "@supports (display: grid) {"} {
+		if got := FindEnclosingScope([]string{header, "  color: red;"}, 1); got != header {
+			t.Errorf("%q: got %q", header, got)
+		}
+	}
+}
+
+func TestScopeIgnoresCommentDelimitersInText(t *testing.T) {
+	const header = "func real() {"
+	for _, body := range []string{"  // cleanup */", `  s := "*/"`, "  /*\nfunc fake() {", `  s := "/*"` + "\n  // */", "  /*\n  // */\n  func inner() {\n  }"} {
+		lines := strings.Split(header+"\n"+body, "\n")
+		if got := FindEnclosingScope(lines, len(lines)); got != header {
+			t.Errorf("body %q: got %q", body, got)
+		}
+	}
+}

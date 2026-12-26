@@ -98,7 +98,7 @@ func TestBatchedMarkerPlacerMatchesSelectionGeometry(t *testing.T) {
 				font = winCtx.Theme().Font
 			}
 			attr := paragraphAttr(font, tok.Typography.Body, 1.7)
-			spans, markers := diffspans.BuildSpans(cmp.coreSegs, toDiffSpansDisplay(Combined), tok, s.Attr{})
+			spans, markers := diffspans.BuildSpans(cmp.coreSegs, diffspans.Combined, tok, s.Attr{})
 			if len(markers) == 0 {
 				t.Fatal("expected markers")
 			}
@@ -145,5 +145,26 @@ func TestBatchedMarkerPlacerMatchesSelectionGeometry(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMarkerPlacerReusesRecentWidths(t *testing.T) {
+	ui.TakeTurn(t)
+	cmp, err := Compare("old one old two", "new one new two", Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p diffMarkerPlacer
+	tt := ui.NewTester(func() {
+		p.c = ui.Current()
+		tok := theme.Resolve(theme.AppearanceLight, false)
+		spans, markers := diffspans.BuildSpans(cmp.coreSegs, diffspans.Combined, tok, s.Attr{})
+		p.state = ui.NewMemoFunc(func() *diffRenderState {
+			return &diffRenderState{spans: spans, markers: markers, paraAttr: paragraphAttr(p.c.Theme().Font, tok.Typography.Body, 1.7), key: diffLayoutKey{fontSize: tok.Typography.Body}}
+		}, nil)
+	}, 320, 160)
+	defer tt.Close()
+	if n := testing.AllocsPerRun(10, func() { p.Place(120, 100); p.Place(240, 100) }); n > 0 {
+		t.Errorf("revisiting two widths allocated %.1f objects", n)
 	}
 }

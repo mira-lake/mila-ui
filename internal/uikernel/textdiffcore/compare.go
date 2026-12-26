@@ -87,6 +87,8 @@ func Compare(old, next string, words bool) (Result, error) {
 		result.Coarse = true
 		add(Delete, old[prefix:len(old)-suffix])
 		add(Insert, next[prefix:len(next)-suffix])
+	} else if words && sameWordSequence(a, b) {
+		alignWordGaps(a, b, old[prefix:len(old)-suffix], next[prefix:len(next)-suffix], add)
 	} else {
 		diffEncodedTokens(a, b, add)
 	}
@@ -101,6 +103,68 @@ const (
 
 func exceedsFineBudget(a, b []string) bool {
 	return len(a)+len(b) > maxFineTokenSum || int64(len(a))*int64(len(b)) > maxFineTokenProduct
+}
+
+type wordCursor struct {
+	tokens   []string
+	trailing int
+}
+
+// advance skips complete whitespace tokens and detaches only spaces and
+// tabs added by tokenize. A space with a combining mark stays intact.
+func (c *wordCursor) advance() (word string, gap int) {
+	gap = c.trailing
+	for len(c.tokens) > 0 {
+		t := c.tokens[0]
+		c.tokens = c.tokens[1:]
+		if strings.TrimSpace(t) == "" {
+			gap += len(t)
+			continue
+		}
+		word = strings.TrimRight(t, " \t")
+		// A Unicode prepend character can join a space to its cluster.
+		if len(word) < len(t) && t[len(word)-1] >= utf8.RuneSelf && t[len(word)] == ' ' {
+			word = tokenize(t[:len(word)+1], true, false)[0]
+		}
+		c.trailing = len(t) - len(word)
+		return word, gap
+	}
+	return "", gap
+}
+
+func sameWordSequence(a, b []string) bool {
+	left, right := wordCursor{tokens: a}, wordCursor{tokens: b}
+	for {
+		x, _ := left.advance()
+		y, _ := right.advance()
+		if x != y {
+			return false
+		}
+		if x == "" {
+			return true
+		}
+	}
+}
+
+// Match repeated words by occurrence before attached whitespace can
+// shift an anchor. The refinement pass compares each changed gap.
+func alignWordGaps(a, b []string, old, next string, add func(Kind, string)) {
+	left, right := wordCursor{tokens: a}, wordCursor{tokens: b}
+	for {
+		word, i := left.advance()
+		_, j := right.advance()
+		if old[:i] == next[:j] {
+			add(Equal, old[:i])
+		} else {
+			add(Delete, old[:i])
+			add(Insert, next[:j])
+		}
+		if word == "" {
+			return
+		}
+		add(Equal, word)
+		old, next = old[i+len(word):], next[j+len(word):]
+	}
 }
 
 func diffEncodedTokens(a, b []string, emit func(Kind, string)) {

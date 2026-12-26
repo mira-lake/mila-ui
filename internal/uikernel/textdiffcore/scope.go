@@ -8,7 +8,7 @@ import (
 
 const maxScopeRunes = 64
 
-// FindEnclosingScope performs a lightweight, zero-regex O(N) backward scan over
+// FindEnclosingScope performs a lightweight, zero-regex O(N) scan over
 // lines starting before the 0-based exclusive index beforeLine and returns the
 // nearest enclosing function, method, type, class, CSS rule, or Markdown
 // heading line, trimmed to at most 64 runes. It skips blank lines, comments,
@@ -24,34 +24,18 @@ func FindEnclosingScope(lines []string, beforeLine int) string {
 
 	haveIndent := false
 	minIndent := 0
-	inBlockComment := false
+	blocks := blockCommentLines(lines[:beforeLine])
 	mdFallback := ""
 
 	for i := beforeLine - 1; i >= 0; i-- {
-		raw := strings.TrimRight(lines[i], "\r\n")
+		if n := len(blocks); n > 0 && i < blocks[n-1][1] {
+			i = blocks[n-1][0]
+			blocks = blocks[:n-1]
+			continue
+		}
+		raw := lines[i]
 		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" {
-			continue
-		}
-
-		if inBlockComment {
-			if strings.Contains(trimmed, "/*") {
-				inBlockComment = false
-			}
-			continue
-		}
-		if closeIdx := strings.LastIndex(trimmed, "*/"); closeIdx >= 0 {
-			openIdx := strings.Index(trimmed, "/*")
-			if openIdx < 0 || openIdx > closeIdx {
-				inBlockComment = true
-				continue
-			}
-			if openIdx == 0 && strings.TrimSpace(trimmed[closeIdx+2:]) == "" {
-				continue
-			}
-		}
-
-		if isCommentLine(trimmed) {
+		if trimmed == "" || isCommentLine(trimmed) {
 			continue
 		}
 
@@ -65,7 +49,7 @@ func FindEnclosingScope(lines []string, beforeLine int) string {
 			}
 			continue
 		}
-		if strings.HasPrefix(trimmed, "#") {
+		if strings.HasPrefix(trimmed, "#") && !isCSSScopeHeader(stripInlineComment(trimmed)) {
 			continue
 		}
 
@@ -86,6 +70,61 @@ func FindEnclosingScope(lines []string, beforeLine int) string {
 	return mdFallback
 }
 
+// blockCommentLines records half-open ranges of lines that start inside
+// a block comment. Scanning forward also handles a lookup inside an open block.
+func blockCommentLines(lines []string) [][2]int {
+	var blocks [][2]int
+	start := -1
+scan:
+	for i, line := range lines {
+		if start >= 0 {
+			end := strings.Index(line, "*/")
+			if end < 0 {
+				continue
+			}
+			blocks = append(blocks, [2]int{start, i + 1})
+			start = -1
+			line = line[end+2:]
+		}
+		if !strings.Contains(line, "/*") || strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
+		var quote byte
+		for j := 0; j+1 < len(line); j++ {
+			ch := line[j]
+			if quote != 0 {
+				if ch == quote {
+					quote = 0
+				} else if ch == '\\' && quote != '`' {
+					j++
+				}
+				continue
+			}
+			switch ch {
+			case '"', '\'', '`':
+				quote = ch
+			case '/':
+				if line[j+1] == '/' {
+					continue scan
+				}
+				if line[j+1] != '*' {
+					continue
+				}
+				end := strings.Index(line[j+2:], "*/")
+				if end < 0 {
+					start = i + 1
+					continue scan
+				}
+				j += end + 3
+			}
+		}
+	}
+	if start >= 0 && start < len(lines) {
+		blocks = append(blocks, [2]int{start, len(lines)})
+	}
+	return blocks
+}
+
 func indentWidth(line string) int {
 	width := 0
 	for i := 0; i < len(line); i++ {
@@ -102,12 +141,13 @@ func indentWidth(line string) int {
 }
 
 func isCommentLine(trimmed string) bool {
+	if strings.HasPrefix(trimmed, "* ") || strings.HasPrefix(trimmed, "*\t") {
+		return !isCSSScopeHeader(stripInlineComment(trimmed))
+	}
 	return strings.HasPrefix(trimmed, "//") ||
 		strings.HasPrefix(trimmed, "/*") ||
 		strings.HasPrefix(trimmed, "*/") ||
 		trimmed == "*" ||
-		strings.HasPrefix(trimmed, "* ") ||
-		strings.HasPrefix(trimmed, "*\t") ||
 		strings.HasPrefix(trimmed, "<!--") ||
 		strings.HasPrefix(trimmed, "#!")
 }
@@ -358,6 +398,12 @@ func isCSSScopeHeader(code string) bool {
 		return false
 	}
 	switch sel[0] {
+	case '#':
+		if len(sel) == 1 || sel[1] == ' ' || sel[1] == '\t' || sel[1] == '!' {
+			return false
+		}
+	case '@':
+		return len(sel) > 1 && isIdentStart(sel[1:])
 	case '{', '}', ')', ']', ',', ';', '"', '\'', '`', '$', '(', '!':
 		return false
 	}
@@ -387,10 +433,6 @@ func isCSSScopeHeader(code string) bool {
 	}
 	if isControlKeyword(firstWord(sel)) {
 		return false
-	}
-	// At-rules (@media, @supports, @keyframes, @layer) may contain parens.
-	if sel[0] == '@' {
-		return true
 	}
 	// Reject generic function/call headers such as "foo(bar) {" while keeping
 	// pseudo-class selectors like ":not(.disabled) {" or "a:is(.x, .y) {".

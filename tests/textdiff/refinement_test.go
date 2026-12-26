@@ -251,3 +251,64 @@ func TestWordDiffRefinementBudgetReportsCoarse(t *testing.T) {
 	}
 	assertExactRuneRanges(t, before, after, cmp.Segments())
 }
+
+func TestRepeatedTokensKeepTheirWhitespaceGaps(t *testing.T) {
+	for _, tc := range []struct{ before, after string }{
+		{"go go", "go  go "}, {"! !", "!  ! "}, {"go go\t", "go\tgo "}, {"界 界", "界\n界 "}, {"go\u00a0go", "go go\u00a0"},
+	} {
+		cmp, err := textdiff.Compare(tc.before, tc.after, textdiff.Words)
+		if err != nil {
+			t.Fatal(err)
+		}
+		segs := cmp.Segments()
+		assertExactRuneRanges(t, tc.before, tc.after, segs)
+		for _, seg := range segs {
+			if seg.Kind != textdiff.Unchanged && strings.TrimSpace(seg.Text) != "" {
+				t.Errorf("%q to %q changed a shared token: %+v", tc.before, tc.after, segs)
+				break
+			}
+		}
+	}
+}
+
+func TestCombinedCopyKeepsRepeatedWords(t *testing.T) {
+	cmp, err := textdiff.Compare("go go", "go  go ", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := testkit.New(t, func() { textdiff.View(cmp, textdiff.Options{}) })
+	h.MustClick("go ·go·")
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Key(ui.Cmd, ui.KeyC)
+	if got := h.Clipboard(); got != "go ·go·" {
+		t.Fatalf("combined copy = %q", got)
+	}
+}
+
+func TestWordRefinementSharesBudgetAcrossLines(t *testing.T) {
+	for _, n := range []int{1, 2} {
+		old, next := longWhitespaceLines(n)
+		cmp, err := textdiff.Compare(old, next, textdiff.Words)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cmp.Coarse() != (n > 1) {
+			t.Errorf("%d lines: coarse = %t", n, cmp.Coarse())
+		}
+		assertExactRuneRanges(t, old, next, cmp.Segments())
+	}
+}
+
+func longWhitespaceLines(n int) (string, string) {
+	return strings.Repeat("A"+strings.Repeat(" ", 1023)+"\n", n), strings.Repeat("B"+strings.Repeat("\t", 1023)+"\n", n)
+}
+
+func BenchmarkWordRefinementAcrossLines(b *testing.B) {
+	old, next := longWhitespaceLines(255)
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := textdiff.Compare(old, next, textdiff.Words); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

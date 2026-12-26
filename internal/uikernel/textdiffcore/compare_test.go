@@ -47,6 +47,7 @@ func verifySegments(t *testing.T, a, b string, segs []Segment) {
 func FuzzCompareAndRefine(f *testing.F) {
 	f.Add("e\u0301\r\n🇨🇳", "é\n🇨🇦", false)
 	f.Add("👩‍💻.", "👩‍💻. More.", true)
+	f.Add("\u0600  !", "\u0600   !", true)
 	f.Fuzz(func(t *testing.T, old, next string, words bool) {
 		if len(old)+len(next) > 1024 {
 			return

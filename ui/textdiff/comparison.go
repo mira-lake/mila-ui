@@ -2,7 +2,6 @@ package textdiff
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
 )
@@ -53,7 +52,6 @@ type Segment struct {
 // Its zero value compares two empty strings. Construct outside the render loop.
 type Comparison struct {
 	original, replacement string
-	segments              []Segment
 	coreSegs              []textdiffcore.Segment
 	coarse                bool
 }
@@ -71,21 +69,10 @@ func Compare(original, replacement string, granularity Granularity) (*Comparison
 	if err != nil {
 		return nil, err
 	}
-	c := &Comparison{original: original, replacement: replacement, coarse: r.Coarse}
-	if len(r.Segments) > 0 {
-		raw := r.Segments
-		if granularity == Words && !r.Coarse {
-			refined := textdiffcore.RefineWordSegments(raw)
-			raw = refined.Segments
-			c.coarse = r.Coarse || refined.Coarse
-		}
-		c.coreSegs = raw
-		c.segments = make([]Segment, len(raw))
-		for i, s := range raw {
-			c.segments[i] = Segment{Kind: Kind(s.Kind), Text: s.Text, OldStart: s.OldStart, OldEnd: s.OldEnd, NewStart: s.NewStart, NewEnd: s.NewEnd}
-		}
+	if granularity == Words && !r.Coarse && len(r.Segments) > 0 {
+		r = textdiffcore.RefineWordSegments(r.Segments)
 	}
-	return c, nil
+	return &Comparison{original: original, replacement: replacement, coreSegs: r.Segments, coarse: r.Coarse}, nil
 }
 
 // Original returns the original input verbatim, including whitespace.
@@ -95,7 +82,23 @@ func (c *Comparison) Original() string { return c.original }
 func (c *Comparison) Replacement() string { return c.replacement }
 
 // Segments returns a detached, ordered copy of the comparison's segments.
-func (c *Comparison) Segments() []Segment { return slices.Clone(c.segments) }
+func (c *Comparison) Segments() []Segment {
+	if len(c.coreSegs) == 0 {
+		return nil
+	}
+	out := make([]Segment, len(c.coreSegs))
+	for i, s := range c.coreSegs {
+		kind := Unchanged
+		switch s.Kind {
+		case textdiffcore.Delete:
+			kind = Deleted
+		case textdiffcore.Insert:
+			kind = Inserted
+		}
+		out[i] = Segment{Kind: kind, Text: s.Text, OldStart: s.OldStart, OldEnd: s.OldEnd, NewStart: s.NewStart, NewEnd: s.NewEnd}
+	}
+	return out
+}
 
 // Coarse reports whether the changed region exceeded the fine-comparison budget.
 func (c *Comparison) Coarse() bool { return c.coarse }

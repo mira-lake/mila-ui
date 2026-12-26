@@ -589,6 +589,15 @@ func TestInheritedParentTypographyAlignsWashesWithRenderedInk(t *testing.T) {
 					t.Fatalf("%s missing painted pixels: wash=%v ink=%v", label, wash, ink)
 				}
 				const padTol = 6
+				if tc.plainPill {
+					marker := h.MustAccessByRole(ui.RoleDeletion, "OLD").Bounds
+					if label == "insertion" {
+						marker = h.MustAccessByRole(ui.RoleInsertion, "NEW").Bounds
+					}
+					if math.Abs(float64(marker.X)-float64(wash.Min.X)) > padTol || math.Abs(float64(marker.X+marker.W)-float64(wash.Max.X)) > padTol {
+						t.Errorf("%s marker %+v does not match wash %v", label, marker, wash)
+					}
+				}
 				if wash.Min.X > ink.Min.X+2 || wash.Max.X < ink.Max.X-2 || ink.Min.X-wash.Min.X > padTol || wash.Max.X-ink.Max.X > padTol {
 					t.Fatalf("%s wash %v drifted from ink %v", label, wash, ink)
 				}
