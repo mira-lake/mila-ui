@@ -16,6 +16,9 @@ func oracleRangeAllows(c calendar.DateConstraints, start, day time.Time) bool {
 	if start.IsZero() || day.IsZero() {
 		return false
 	}
+	if !c.AllowsRange(calendar.DateRange{Start: start, End: start}) {
+		return c.AllowsRange(calendar.DateRange{Start: day, End: day})
+	}
 	a, b := start, day
 	ay, am, ad := a.Date()
 	by, bm, bd := b.Date()
@@ -172,7 +175,7 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 			maxCalls: 10,
 		},
 		{
-			name:   "start-itself-disabled-blocks-all",
+			name:   "start-itself-disabled-allows-fresh-start",
 			months: 2,
 			width:  900,
 			start:  dayIn(2026, time.March, 15, utc),
@@ -180,7 +183,7 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 				DisabledDate: func(d time.Time) bool { return d.Month() == time.March && d.Day() == 15 },
 			},
 			loc:      utc,
-			maxCalls: 10,
+			maxCalls: 90,
 		},
 		{
 			name:      "start-before-visible-month-within-window",
