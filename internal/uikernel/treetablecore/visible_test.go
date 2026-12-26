@@ -586,6 +586,73 @@ func TestVisibleProjectionMultiBranchApplyPreservesPreviousSlice(t *testing.T) {
 	}
 	assertProjectionMatchesBruteForce(t, tr, &open, &vp, "multi-branch-expand")
 
+	// Changed -> unchanged -> changed in one batch: collapsing A hides nested
+	// open child a, so ApplyBranch(a) is a no-op and must not advance the pin
+	// before ApplyBranch(B) writes its next buffer.
+	nested, err := newTree([]row{
+		{ID: "A", Label: "A", Children: []row{
+			{ID: "a", Label: "a", Children: []row{{ID: "a1", Label: "a1"}}},
+		}},
+		{ID: "B", Label: "B", Children: []row{{ID: "b1", Label: "b1"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nested.PrepareOrder(SortOrder{}, nil, nil)
+	var nestedOpen KeySet
+	nestedOpen.Add(RowKey("A"))
+	nestedOpen.Add(RowKey("a"))
+	nestedOpen.Add(RowKey("B"))
+
+	var nvp VisibleProjection
+	prevNested := nvp.Rebuild(nested, &nestedOpen)
+	wantPrevNested := []Key{"row:A", "row:a", "row:a1", "row:B", "row:b1"}
+	if !slices.Equal(prevNested, wantPrevNested) {
+		t.Fatalf("nested Rebuild = %v, want %v", prevNested, wantPrevNested)
+	}
+	nestedOpen.Clear()
+	if _, ch := nvp.ApplyBranch(nested, &nestedOpen, "A"); !ch {
+		t.Fatal("ApplyBranch(A) should report changed=true")
+	}
+	if _, ch := nvp.ApplyBranch(nested, &nestedOpen, "a"); ch {
+		t.Fatal("ApplyBranch(a) hidden under collapsed A should report changed=false")
+	}
+	gotNested, ch := nvp.ApplyBranch(nested, &nestedOpen, "B")
+	if !ch {
+		t.Fatal("ApplyBranch(B) should report changed=true")
+	}
+	if !slices.Equal(prevNested, wantPrevNested) {
+		t.Fatalf("changed->unchanged->changed batch clobbered previous slice: got %v, want %v", prevNested, wantPrevNested)
+	}
+	wantNested := []Key{"row:A", "row:B"}
+	if !slices.Equal(gotNested, wantNested) {
+		t.Fatalf("changed->unchanged->changed result = %v, want %v", gotNested, wantNested)
+	}
+	assertProjectionMatchesBruteForce(t, nested, &nestedOpen, &nvp, "changed-unchanged-changed")
+
+	// Also verify internal fallback rebuild inside ApplyBranch and copying
+	// StampKeys preserve the previously pinned slice.
+	prevFallback := nvp.Keys()
+	wantPrevFallback := slices.Clone(prevFallback)
+	nestedOpen.Add(RowKey("A"))
+	if _, ch := nvp.ApplyBranch(nested, &nestedOpen, "A"); !ch {
+		t.Fatal("ApplyBranch(A) expand should change")
+	}
+	// Trigger defensive internal rebuild via empty branch ID; prevFallback must stay intact.
+	if _, ch := nvp.ApplyBranch(nested, &nestedOpen, ""); !ch {
+		t.Fatal("ApplyBranch(\"\") should trigger fallback rebuild")
+	}
+	if !slices.Equal(prevFallback, wantPrevFallback) {
+		t.Fatalf("internal fallback rebuild clobbered pinned slice: got %v, want %v", prevFallback, wantPrevFallback)
+	}
+	// StampKeys with needsCopy=true after ApplyBranch must preserve prevFallback too.
+	if _, stamped := nvp.StampKeys(nested, "v1\x00", func(yield func(Key) bool) { yield(RowKey("A")) }, true); !stamped {
+		t.Fatal("StampKeys should stamp row:A")
+	}
+	if !slices.Equal(prevFallback, wantPrevFallback) {
+		t.Fatalf("StampKeys copy clobbered pinned slice: got %v, want %v", prevFallback, wantPrevFallback)
+	}
+
 	// Also verify zero-eligible tri-state oracle parity (all rows disabled).
 	disabledTree, err := newTree([]row{
 		{ID: "d", Disabled: true, Children: []row{{ID: "d1", Disabled: true}}},

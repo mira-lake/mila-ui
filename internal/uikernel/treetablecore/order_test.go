@@ -347,20 +347,15 @@ func TestParentChildSameBatchRequestResortsSiblings(t *testing.T) {
 			tr.PrepareOrder(sortOrder, nil, cmp(tr))
 			assertPublishedPlaces(t, tr)
 
-			var reqA Request
 			if order == "parent-then-child" {
 				if _, ok := tr.RequestChildren("P"); !ok {
 					t.Fatal("RequestChildren(P) failed")
 				}
-				var ok bool
-				reqA, ok = tr.RequestChildren("A")
-				if !ok {
+				if _, ok := tr.RequestChildren("A"); !ok {
 					t.Fatal("RequestChildren(A) failed")
 				}
 			} else {
-				var ok bool
-				reqA, ok = tr.RequestChildren("A")
-				if !ok {
+				if _, ok := tr.RequestChildren("A"); !ok {
 					t.Fatal("RequestChildren(A) failed")
 				}
 				if _, ok := tr.RequestChildren("P"); !ok {
@@ -383,17 +378,46 @@ func TestParentChildSameBatchRequestResortsSiblings(t *testing.T) {
 			}
 			assertPublishedPlaces(t, tr)
 
-			// Child failure in same batch as another parent request restores A before B.
-			if err := receiveChildren(tr, reqA, nil, errors.New("offline")); err != nil {
-				t.Fatal(err)
+			// Child failure in the same batch as a fresh parent request must
+			// re-sort P's children (A back before B) rather than taking the
+			// notice-only shortcut on P.
+			trFail := makeTree()
+			trFail.PrepareOrder(sortOrder, nil, cmp(trFail))
+			reqAFail, ok := trFail.RequestChildren("A")
+			if !ok {
+				t.Fatal("RequestChildren(A) failed")
 			}
-			tr.PrepareOrder(sortOrder, nil, cmp(tr))
-			gotAfterFail := slices.Clone(tr.ChildrenOrder(RowKey("P")))
+			trFail.PrepareOrder(sortOrder, nil, cmp(trFail))
+			if gotPre := trFail.ChildrenOrder(RowKey("P")); !slices.Equal(gotPre, []Key{RowKey("B"), RowKey("A")}) {
+				t.Fatalf("%s pre-fail order = %v, want [row:B row:A]", order, gotPre)
+			}
+			if order == "parent-then-child" {
+				if _, ok := trFail.RequestChildren("P"); !ok {
+					t.Fatal("RequestChildren(P) failed")
+				}
+				if err := receiveChildren(trFail, reqAFail, nil, errors.New("offline")); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := receiveChildren(trFail, reqAFail, nil, errors.New("offline")); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := trFail.RequestChildren("P"); !ok {
+					t.Fatal("RequestChildren(P) failed")
+				}
+			}
+			trFail.PrepareOrder(sortOrder, nil, cmp(trFail))
+			gotAfterFail := slices.Clone(trFail.ChildrenOrder(RowKey("P")))
 			wantAfterFail := []Key{RowKey("A"), RowKey("B"), NoticeKey("P")}
 			if !slices.Equal(gotAfterFail, wantAfterFail) {
-				t.Fatalf("%s after fail order = %v, want %v", order, gotAfterFail, wantAfterFail)
+				t.Fatalf("%s same-batch fail+parent order = %v, want %v", order, gotAfterFail, wantAfterFail)
 			}
-			assertPublishedPlaces(t, tr)
+			assertPublishedPlaces(t, trFail)
+			trFail.InvalidateOrder()
+			if changed := trFail.PrepareOrder(sortOrder, nil, cmp(trFail)); changed {
+				t.Fatalf("%s same-batch fail+parent full recomputation differed: %v", order, trFail.ChildrenOrder(RowKey("P")))
+			}
+			assertPublishedPlaces(t, trFail)
 		})
 	}
 }

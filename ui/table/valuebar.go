@@ -331,7 +331,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		alive = false
 		stopTimers()
 		if colTrack != nil {
-			colTrack.remove(&widthSlot)
+			colTrack.remove(c, &widthSlot)
 		}
 	})
 

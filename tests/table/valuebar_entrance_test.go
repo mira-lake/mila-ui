@@ -3,6 +3,7 @@ package table_test
 import (
 	"fmt"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -573,17 +574,27 @@ func TestValueBarChainedDisabledStopsEntranceAndRatioUpdate(t *testing.T) {
 func TestValueBarCountUpHandoffNoBlankFrame(t *testing.T) {
 	tok := theme.Resolve(theme.AppearanceLight, false)
 	bg := tok.Surface.Canvas
+	keySig := ui.NewSignal("k1")
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(160), s.Padding(8)).Children(func() {
 			table.ValueBarCell(888.0, table.ValueBarOptions{
 				Text:             prop.Str("888"),
 				EntranceDuration: 100 * time.Millisecond,
+				EntranceKey:      keySig.Get,
 			})
 		})
 	}, testkit.WithSize(200, 60), testkit.WithMode(theme.AppearanceLight))
 
-	countInk := func() int {
-		img := h.Image()
+	ref := testkit.New(t, func() {
+		ui.Box().Style(s.Width(160), s.Padding(8)).Children(func() {
+			table.ValueBarCell(888.0, table.ValueBarOptions{
+				Text: prop.Str("888"),
+			})
+		})
+	}, testkit.WithSize(200, 60), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+
+	countInk := func(tt *testkit.Harness) int {
+		img := tt.Image()
 		b := img.Bounds()
 		n := 0
 		for y := b.Min.Y; y < b.Max.Y; y++ {
@@ -609,14 +620,57 @@ func TestValueBarCountUpHandoffNoBlankFrame(t *testing.T) {
 		return n
 	}
 
-	if px := countInk(); px == 0 {
+	diffPixels := func(a, b *testkit.Harness) int {
+		ia, ib := a.Image(), b.Image()
+		bounds := ia.Bounds()
+		diff := 0
+		for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+			for x := bounds.Min.X; x < bounds.Max.X; x++ {
+				if ia.RGBAAt(x, y) != ib.RGBAAt(x, y) {
+					diff++
+				}
+			}
+		}
+		return diff
+	}
+
+	refInk := countInk(ref)
+	if refInk == 0 {
+		t.Fatal("reference 888 rendered zero ink pixels")
+	}
+	if px := countInk(h); px == 0 {
 		t.Fatal("frame 0 rendered blank readout")
 	}
 	for step := 1; step <= 14; step++ {
 		h.Advance(16 * time.Millisecond)
-		if px := countInk(); px == 0 {
+		if px := countInk(h); px == 0 {
 			t.Fatalf("step %d rendered blank readout frame during count-up handoff", step)
 		}
+	}
+	if d := diffPixels(h, ref); d != 0 {
+		t.Fatalf("settled handoff differed from static reference by %d pixels (double-draw or stale overlay)", d)
+	}
+
+	// Trigger immediate replay right after handoff: frame 0 paints "0" while
+	// native "888" must remain hidden (strictly fewer ink pixels than "888",
+	// proving no ghosting of native text behind the overlay).
+	keySig.Set("k2")
+	h.Frame()
+	replayStartInk := countInk(h)
+	if replayStartInk == 0 {
+		t.Fatal("replay frame 0 rendered blank readout")
+	}
+	if replayStartInk >= refInk {
+		t.Fatalf("replay frame 0 ink=%d >= static 888 ink=%d (native text ghosted behind overlay)", replayStartInk, refInk)
+	}
+	for step := 1; step <= 14; step++ {
+		h.Advance(16 * time.Millisecond)
+		if px := countInk(h); px == 0 {
+			t.Fatalf("replay step %d rendered blank readout frame during handoff", step)
+		}
+	}
+	if d := diffPixels(h, ref); d != 0 {
+		t.Fatalf("replay settled handoff differed from static reference by %d pixels", d)
 	}
 }
 
@@ -906,11 +960,12 @@ func TestValueBarEntranceBatchEnableAndKeyOrder(t *testing.T) {
 	}
 }
 
-func TestValueBarFormatValueNotCalledWhenSettled(t *testing.T) {
+func TestValueBarFormatValueNotCalledBeforeDraw(t *testing.T) {
 	calls := 0
+	hidden := ui.NewSignal(true)
 	val := ui.NewSignal(42.0)
 	h := testkit.New(t, func() {
-		ui.Box().Style(s.Width(200)).Children(func() {
+		ui.Box().Style(s.Width(200)).Hidden(hidden).Children(func() {
 			table.ValueBarCell(val, table.ValueBarOptions{
 				Scale: func() float64 { return 100 },
 				Text:  prop.Str("42.0"),
@@ -920,14 +975,147 @@ func TestValueBarFormatValueNotCalledWhenSettled(t *testing.T) {
 				},
 			})
 		})
-	}, testkit.WithSize(240, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	}, testkit.WithSize(240, 80), testkit.WithMode(theme.AppearanceLight))
 
 	if calls != 0 {
-		t.Fatalf("reduced-motion settled cell called FormatValue %d times, want 0", calls)
+		t.Fatalf("hidden animated cell called FormatValue %d times on mount, want 0", calls)
 	}
 	val.Set(84)
 	h.Frame()
 	if calls != 0 {
-		t.Fatalf("settled value update called FormatValue %d times, want 0", calls)
+		t.Fatalf("hidden animated cell called FormatValue %d times on value update, want 0", calls)
 	}
+	hidden.Set(false)
+	h.Frame()
+	if calls == 0 {
+		t.Fatal("revealed animated cell did not call FormatValue during entrance draw")
+	}
+}
+
+func TestValueBarColumnWidthRescansAfterRemovingMaxScaleOrWidestUnscaled(t *testing.T) {
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	bg := tok.Surface.Canvas
+
+	t.Run("unique-max-scale-removed", func(t *testing.T) {
+		type row struct {
+			id    string
+			val   float64
+			scale float64
+			text  string
+		}
+		rows := ui.NewSignalFunc([]row{
+			{id: "a", val: 100000, scale: 100000, text: "100,000"},
+			{id: "b", val: 5, scale: 10, text: "5"},
+		}, slices.Equal)
+		cols := []ui.TableColumn{{ID: "m", Title: "Metric", Width: 220}}
+		var bCell ui.Element
+		h := testkit.New(t, func() {
+			table.Table(rows, func(r row) string { return r.id }, cols, func(r row, _ int) {
+				el := table.ValueBarCell(r.val, table.ValueBarOptions{
+					Scale: func() float64 { return r.scale },
+					Text:  prop.Str(r.text),
+				})
+				if r.id == "b" {
+					bCell = el
+				}
+			}, table.Options{}).Style(s.Size(s.Fill))
+		}, testkit.WithSize(260, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+
+		wideBarPx := countTintedPixels(h, bCell.LayoutBounds(), bg)
+		// Remove the unique row carrying scale=100000 and add a smaller-scale row:
+		// rescan must drop stale high-water so row b's bar lane widens.
+		rows.Set([]row{
+			{id: "b", val: 5, scale: 10, text: "5"},
+			{id: "c", val: 8, scale: 10, text: "8"},
+		})
+		h.Frame()
+		h.Frame()
+		narrowBarPx := countTintedPixels(h, bCell.LayoutBounds(), bg)
+		if !(narrowBarPx > wideBarPx) {
+			t.Fatalf("readout column kept stale high-water after unique max-scale slot removed: bar px before=%d after=%d", wideBarPx, narrowBarPx)
+		}
+	})
+
+	t.Run("same-scale-high-water-preserved", func(t *testing.T) {
+		type row struct {
+			id    string
+			val   float64
+			scale float64
+			text  string
+		}
+		rows := ui.NewSignalFunc([]row{
+			{id: "a", val: 100000, scale: 100000, text: "100,000"},
+			{id: "b", val: 50000, scale: 100000, text: "50"},
+		}, slices.Equal)
+		cols := []ui.TableColumn{{ID: "m", Title: "Metric", Width: 220}}
+		var bCell ui.Element
+		h := testkit.New(t, func() {
+			table.Table(rows, func(r row) string { return r.id }, cols, func(r row, _ int) {
+				el := table.ValueBarCell(r.val, table.ValueBarOptions{
+					Scale: func() float64 { return r.scale },
+					Text:  prop.Str(r.text),
+				})
+				if r.id == "b" {
+					bCell = el
+				}
+			}, table.Options{}).Style(s.Size(s.Fill))
+		}, testkit.WithSize(260, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+
+		wideBarPx := countTintedPixels(h, bCell.LayoutBounds(), bg)
+		// Removing one row while another mounted row keeps scale=100000 must
+		// preserve the column high-water width (bar width unchanged).
+		rows.Set([]row{
+			{id: "b", val: 50000, scale: 100000, text: "50"},
+			{id: "c", val: 80000, scale: 100000, text: "80"},
+		})
+		h.Frame()
+		afterBarPx := countTintedPixels(h, bCell.LayoutBounds(), bg)
+		if afterBarPx != wideBarPx {
+			t.Fatalf("same-scale high-water did not hold: bar px before=%d after=%d", wideBarPx, afterBarPx)
+		}
+	})
+
+	t.Run("widest-unscaled-removed", func(t *testing.T) {
+		type row struct {
+			id   string
+			val  float64
+			text string
+		}
+		rows := ui.NewSignalFunc([]row{
+			{id: "a", val: 100000000, text: "100,000,000"},
+			{id: "b", val: 5, text: "5"},
+		}, slices.Equal)
+		cols := []ui.TableColumn{
+			{ID: "m", Title: "M", Width: 220},
+			{ID: "pad", Title: "Pad", Width: 80},
+		}
+		h := testkit.New(t, func() {
+			table.Table(rows, func(r row) string { return r.id }, cols, func(r row, col int) {
+				if col == 0 {
+					table.ValueBarCell(r.val, table.ValueBarOptions{
+						Text: prop.Str(r.text),
+					})
+				}
+			}, table.Options{}).Style(s.Size(s.Fill))
+		}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+
+		fitWidth := func() float32 {
+			hb := h.MustAccessByRole(ui.RoleColumnHeader, "M").Bounds
+			edge := ui.Point{X: hb.X + hb.W - 1, Y: hb.Y + hb.H/2}
+			h.ClickCount(edge, 2)
+			return h.MustAccessByRole(ui.RoleColumnHeader, "M").Bounds.W
+		}
+
+		wideFitW := fitWidth()
+		rows.Set([]row{
+			{id: "b", val: 5, text: "5"},
+			{id: "c", val: 8, text: "8"},
+		})
+		h.Frame()
+		h.Frame()
+		narrowFitW := fitWidth()
+		if !(narrowFitW < wideFitW) {
+			t.Fatalf("unscaled readout column kept stale width after widest slot removed: fit W before=%v after=%v", wideFitW, narrowFitW)
+		}
+	})
 }

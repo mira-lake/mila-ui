@@ -489,109 +489,48 @@ func TestTableLayoutInPlaceWidthsAndOrderNotify(t *testing.T) {
 	}
 }
 
-func TestTableHostLayoutReplacementDuringResizeDragPreserved(t *testing.T) {
-	cols := []ui.TableColumn{
-		{ID: "A", Title: "A", Width: 100},
-		{ID: "B", Title: "B", Width: 100, Sortable: true},
-		{ID: "C", Title: "C", Width: 100},
-	}
-	layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
-	sortSig := ui.NewSignal(ui.SortOrder{})
-	h := testkit.New(t, func() {
-		table.Table([]int{0}, strconv.Itoa, cols, func(_, col int) {
-			ui.Text(cols[col].ID)
-		}, table.Options{
-			Label:  prop.Str("ResizeHostReplace"),
-			Layout: layout,
-			Sort:   sortSig,
-		}).Style(s.Size(s.Fill))
-	}, testkit.WithSize(420, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
-
-	header := func(title string) ui.Rect {
-		t.Helper()
-		return h.MustAccessByRole(ui.RoleColumnHeader, title).Bounds
-	}
-
-	// Start resizing column A from 100 to ~166.
-	a0 := header("A")
-	gx, gy := a0.X+a0.W-1, a0.Y+a0.H/2
-	h.Press(pt(gx, gy), 0)
-	h.MoveTo(pt(gx+66, gy))
-	if w := header("A").W; w < 150 {
-		t.Fatalf("resize preview did not widen A: w=%v", w)
-	}
-
-	// While still holding the pointer, host replaces layout completely.
-	hostLay := ui.TableLayout{
-		Order:  []string{"B", "C", "A"},
-		Widths: map[string]float32{"B": 130},
-	}
-	layout.Set(hostLay)
-	h.Frame()
-
-	// Release in place and let frames settle.
-	h.Release(pt(gx+66, gy))
-	for range 4 {
-		h.Frame()
-	}
-
-	hb, hc, ha := header("B"), header("C"), header("A")
-	if !(hb.X < hc.X && hc.X < ha.X) {
-		t.Fatalf("host order reverted after resize release: B=%+v C=%+v A=%+v", hb, hc, ha)
-	}
-	if hb.W != 130 {
-		t.Fatalf("host width for B reverted after resize release: got %v, want 130", hb.W)
-	}
-	if !layout.Peek().Equal(hostLay) {
-		t.Fatalf("host layout signal mutated on stale resize release: got %+v, want %+v", layout.Peek(), hostLay)
-	}
-
-	// Clicking B still sorts properly and does not corrupt layout.
-	h.ClickAt(hb.Center())
-	if sortSig.Peek().Column != "B" {
-		t.Fatalf("clicking B did not sort B: %+v", sortSig.Peek())
-	}
-
-	// Subsequent resize of B by +18 must preserve host's Order [B C A] and update B to 148.
-	hb = header("B")
-	bgx, bgy := hb.X+hb.W-1, hb.Y+hb.H/2
-	h.Press(pt(bgx, bgy), 0)
-	h.MoveTo(pt(bgx+18, bgy))
-	h.Release(pt(bgx+18, bgy))
-
-	gotLay := layout.Peek()
-	if !slices.Equal(gotLay.Order, []string{"B", "C", "A"}) {
-		t.Fatalf("next resize clobbered host Order: got %+v", gotLay)
-	}
-	if gotLay.Widths["B"] != 148 {
-		t.Fatalf("next resize B width = %v, want 148 (layout=%+v)", gotLay.Widths["B"], gotLay)
-	}
-}
-
-func TestTableHeaderDragCancelNoLayoutCustomOnPressAndDisabled(t *testing.T) {
-	t.Run("nil-layout-cancel", func(t *testing.T) {
+func TestTableNilLayoutNativeReorderAndChainedColumns(t *testing.T) {
+	t.Run("single-move-crosses-one-neighbor", func(t *testing.T) {
 		cols := []ui.TableColumn{{Title: "A", Width: 100}, {Title: "B", Width: 100}, {Title: "C", Width: 100}}
-		changes := 0
 		h := testkit.New(t, func() {
 			table.Table([]int{0}, strconv.Itoa, cols, func(int, int) {}, table.Options{}).
-				Style(s.Size(s.Fill)).
-				OnChange(func() { changes++ })
+				Style(s.Size(s.Fill))
 		}, testkit.WithSize(380, 160), testkit.WithReduceMotion(true))
 
 		center := func(name string) ui.Point { return h.MustAccessByRole(ui.RoleColumnHeader, name).Bounds.Center() }
-		a0, b0, c0 := center("A").X, center("B").X, center("C").X
-		h.Press(center("A"), 0)
-		h.MoveTo(center("C"))
-		h.CancelPress()
-		if center("A").X != a0 || center("B").X != b0 || center("C").X != c0 {
-			t.Fatalf("nil-Layout canceled drag changed header positions: A=%v B=%v C=%v (want %v %v %v)",
-				center("A").X, center("B").X, center("C").X, a0, b0, c0)
-		}
-		if changes != 0 {
-			t.Fatalf("nil-Layout canceled drag emitted %d OnChange events, want 0", changes)
+		a0, c0 := center("A"), center("C")
+		h.Press(a0, 0)
+		h.MoveTo(c0)
+		h.Release(c0)
+		// Native single-sample Move crosses at most one neighbor: [B, A, C].
+		ax, bx, cx := center("A").X, center("B").X, center("C").X
+		if !(bx < ax && ax < cx) {
+			t.Fatalf("nil-Layout single Move did not preserve native single-neighbor reorder: B=%v A=%v C=%v", bx, ax, cx)
 		}
 	})
 
+	t.Run("chained-columns-no-double-binding", func(t *testing.T) {
+		cols := []ui.TableColumn{{ID: "A", Title: "A", Width: 100}, {ID: "B", Title: "B", Width: 100}, {ID: "C", Title: "C", Width: 100}}
+		ext := ui.NewSignalFunc(ui.TableLayout{Order: []string{"C", "B", "A"}}, ui.TableLayout.Equal)
+		h := testkit.New(t, func() {
+			table.Table([]int{0}, strconv.Itoa, cols, func(int, int) {}, table.Options{}).
+				Columns(ext).
+				Style(s.Size(s.Fill))
+		}, testkit.WithSize(380, 160), testkit.WithReduceMotion(true))
+
+		center := func(name string) ui.Point { return h.MustAccessByRole(ui.RoleColumnHeader, name).Bounds.Center() }
+		if !(center("C").X < center("B").X && center("B").X < center("A").X) {
+			t.Fatalf("chained Columns initial order ignored: C=%v B=%v A=%v", center("C").X, center("B").X, center("A").X)
+		}
+		// Dragging C across B and releasing updates ext cleanly without private interference.
+		h.Drag(center("C"), center("B"))
+		if got := ext.Peek().Order; !slices.Equal(got, []string{"B", "C", "A"}) {
+			t.Fatalf("chained Columns drag result = %v, want [B C A]", got)
+		}
+	})
+}
+
+func TestTableHeaderDragCancelCustomOnPressAndDisabled(t *testing.T) {
 	t.Run("custom-header-onpress-cancel-and-return", func(t *testing.T) {
 		cols := []ui.TableColumn{{Title: "A", Width: 100}, {Title: "B", Width: 100}, {Title: "C", Width: 100}}
 		layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
@@ -632,11 +571,10 @@ func TestTableHeaderDragCancelNoLayoutCustomOnPressAndDisabled(t *testing.T) {
 		cols := []ui.TableColumn{{Title: "A", Width: 100}, {Title: "B", Width: 100}, {Title: "C", Width: 100}}
 		layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
 		disabled := ui.NewSignal(false)
-		changes := 0
 		h := testkit.New(t, func() {
 			table.Table([]int{0}, strconv.Itoa, cols, func(int, int) {}, table.Options{
 				Layout: layout,
-			}).Disabled(disabled).Style(s.Size(s.Fill)).OnChange(func() { changes++ })
+			}).Disabled(disabled).Style(s.Size(s.Fill))
 		}, testkit.WithSize(380, 160), testkit.WithReduceMotion(true))
 
 		center := func(name string) ui.Point { return h.MustAccessByRole(ui.RoleColumnHeader, name).Bounds.Center() }
@@ -654,6 +592,5 @@ func TestTableHeaderDragCancelNoLayoutCustomOnPressAndDisabled(t *testing.T) {
 			t.Fatalf("disabled mid-drag release left reordered headers: A=%v B=%v C=%v (want %v %v %v)",
 				center("A").X, center("B").X, center("C").X, a0, b0, c0)
 		}
-		_ = changes
 	})
 }

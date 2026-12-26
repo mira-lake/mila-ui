@@ -59,6 +59,13 @@ func (vp *VisibleProjection) nextSlot() int {
 	return (vp.active + 1) % len(vp.buf)
 }
 
+func (vp *VisibleProjection) activeKeys() []Key {
+	if vp == nil || !vp.valid || len(vp.buf[vp.active]) == 0 {
+		return nil
+	}
+	return vp.buf[vp.active]
+}
+
 // Keys returns the currently published flattened visible keys, or nil when empty.
 // The returned slice is borrowed and read-only. Calling Keys pins the current
 // buffer so any number of subsequent ApplyBranch calls before the next Keys or
@@ -68,10 +75,7 @@ func (vp *VisibleProjection) Keys() []Key {
 		return nil
 	}
 	vp.pinned = vp.active
-	if len(vp.buf[vp.active]) == 0 {
-		return nil
-	}
-	return vp.buf[vp.active]
+	return vp.activeKeys()
 }
 
 // Reset discards cached projections and clears all buffers so removed keys
@@ -174,6 +178,10 @@ func (vp *VisibleProjection) appendSubtree(t *Tree, open Set, parentID string, k
 // Rebuild flattens the entire visible tree into the alternate buffer and
 // refreshes all branch descendant counts.
 func (vp *VisibleProjection) Rebuild(t *Tree, open Set) []Key {
+	return vp.rebuild(t, open, true)
+}
+
+func (vp *VisibleProjection) rebuild(t *Tree, open Set, pin bool) []Key {
 	if vp == nil {
 		return nil
 	}
@@ -197,7 +205,9 @@ func (vp *VisibleProjection) Rebuild(t *Tree, open Set) []Key {
 	}
 	vp.buf[nextIdx] = dst
 	vp.active = nextIdx
-	vp.pinned = nextIdx
+	if pin {
+		vp.pinned = nextIdx
+	}
 	vp.valid = true
 	if len(dst) == 0 {
 		return nil
@@ -211,29 +221,29 @@ func (vp *VisibleProjection) Rebuild(t *Tree, open Set) []Key {
 // Keys or Rebuild leave the previously published slice untouched.
 func (vp *VisibleProjection) ApplyBranch(t *Tree, open Set, id string) ([]Key, bool) {
 	if vp == nil || !vp.valid || t == nil || id == "" {
-		return vp.Rebuild(t, open), true
+		return vp.rebuild(t, open, false), true
 	}
 	old := vp.buf[vp.active]
 	oldDelCount := vp.visDesc[id]
 	rowKey := RowKey(id)
 	wantOpen := open != nil && open.Has(rowKey) && len(t.order[id]) > 0
 	if oldDelCount == 0 && !wantOpen {
-		return vp.Keys(), false
+		return vp.activeKeys(), false
 	}
 	n := t.nodes[id]
 	if n == nil {
-		return vp.Rebuild(t, open), true
+		return vp.rebuild(t, open, false), true
 	}
 	idx := vp.IndexOf(t, rowKey)
 	if idx < 0 || idx >= len(old) || StripTokenPrefix(old[idx]) != rowKey {
 		// Hidden inside a collapsed ancestor (or out of sync).
 		if oldDelCount == 0 {
-			return vp.Keys(), false
+			return vp.activeKeys(), false
 		}
-		return vp.Rebuild(t, open), true
+		return vp.rebuild(t, open, false), true
 	}
 	if oldDelCount < 0 || idx+1+oldDelCount > len(old) {
-		return vp.Rebuild(t, open), true
+		return vp.rebuild(t, open, false), true
 	}
 
 	vp.clearSubtreeDesc(n.Parent, id)
@@ -249,7 +259,7 @@ func (vp *VisibleProjection) ApplyBranch(t *Tree, open Set, id string) ([]Key, b
 	if delta == 0 && tokensEqualKeys(old[idx+1:idx+1+oldDelCount], inserted) {
 		clear(inserted)
 		vp.scratch = inserted[:0]
-		return vp.Keys(), false
+		return vp.activeKeys(), false
 	}
 
 	// Preserve existing volatile snapshot prefixes on unchanged leading
@@ -310,7 +320,7 @@ func (vp *VisibleProjection) ApplyBranch(t *Tree, open Set, id string) ([]Key, b
 // slice and whether any entry was updated.
 func (vp *VisibleProjection) StampKeys(t *Tree, prefix string, keys func(yield func(Key) bool), needsCopy bool) ([]Key, bool) {
 	if vp == nil || !vp.valid || t == nil || prefix == "" || keys == nil {
-		return vp.Keys(), false
+		return vp.activeKeys(), false
 	}
 	active := vp.buf[vp.active]
 	if len(active) == 0 {
@@ -324,7 +334,6 @@ func (vp *VisibleProjection) StampKeys(t *Tree, prefix string, keys func(yield f
 			continue
 		}
 		if !copied {
-			vp.pinned = vp.active
 			nextIdx := vp.nextSlot()
 			prevNextLen := len(vp.buf[nextIdx])
 			next := vp.buf[nextIdx]
