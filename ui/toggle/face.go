@@ -338,7 +338,9 @@ func mountSwitchTrackText(
 	ink ui.Reader[s.Color],
 	currentText *ui.Memo[string],
 ) {
+	c := ui.Current()
 	var (
+		cachedLocale string
 		cachedText   string
 		cachedFont   string
 		cachedSize   float32
@@ -372,13 +374,16 @@ func mountSwitchTrackText(
 		}
 		size := tok.Typography.Caption
 		scale := p.Scale()
-		if cachedLayout == nil || cachedText != txt || cachedFont != font || cachedSize != size || cachedScale != scale {
+		locale := c.Locale()
+		if cachedLayout == nil || cachedText != txt || cachedFont != font ||
+			cachedSize != size || cachedScale != scale || cachedLocale != locale {
 			attrs := s.Of(s.SingleLine(true), s.FontSize(size))
 			if font != "" {
 				attrs = s.Of(s.Font(font), attrs)
 			}
 			cachedLayout = p.ShapeText(txt, attrs, 0)
-			cachedText, cachedFont, cachedSize, cachedScale = txt, font, size, scale
+			cachedText, cachedFont, cachedLocale = txt, font, locale
+			cachedSize, cachedScale = size, scale
 		}
 		if cachedLayout != nil {
 			p.Text(cachedLayout, r.X, r.Y+(r.H-cachedLayout.Height)/2, paintutil.PainterColor(p, nil, col))

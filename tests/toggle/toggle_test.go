@@ -284,20 +284,31 @@ func TestTrackWidthUsesWidestState(t *testing.T) {
 }
 
 func TestTrackTextLocaleChangeMatchesFreshMount(t *testing.T) {
-	render := func(change bool) []byte {
-		show := ui.NewSignal(change)
-		h := testkit.New(t, func() {
-			ui.Show(show.Get, func() {
-				toggle.Switch(ui.NewSignal(true), toggle.SwitchOptions{OnText: prop.Str("骨直")})
+	show := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Show(show.Get, func() {
+			toggle.Switch(ui.NewSignal(true), toggle.SwitchOptions{
+				Label:  prop.Str("Setting"),
+				OnText: prop.Str("骨直"),
+				// Keep the reserved width stable across shaping changes.
+				OffText: prop.Str("Disabled"),
 			})
-		}, testkit.WithSize(130, 50), testkit.WithReduceMotion(true))
-		h.SetLocale("ja")
-		show.Set(true)
-		h.Frame()
-		h.Frame()
-		return h.Image().Pix
+		})
+	}, testkit.WithSize(130, 50), testkit.WithReduceMotion(true))
+	h.SetLocale("zh-Hans")
+	show.Set(true)
+	h.Frame()
+	before := switchAccess(t, h, "Setting").Bounds
+	h.SetLocale("ja")
+	if got := switchAccess(t, h, "Setting").Bounds; got != before {
+		t.Fatalf("locale change resized the track: %v to %v", before, got)
 	}
-	if !bytes.Equal(render(true), render(false)) {
+	switched := h.Image()
+	show.Set(false)
+	h.Frame()
+	show.Set(true)
+	h.Frame()
+	if !bytes.Equal(switched.Pix, h.Image().Pix) {
 		t.Fatal("locale change left stale track text")
 	}
 }
