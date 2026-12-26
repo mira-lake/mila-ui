@@ -344,3 +344,13 @@ func TestFindEnclosingScope(t *testing.T) {
 		}
 	})
 }
+
+func TestCSSScopeHeaderAllocFree(t *testing.T) {
+	if n := testing.AllocsPerRun(100, func() {
+		if !isCSSScopeHeader("button[aria-pressed=true]:hover {") || isCSSScopeHeader("a || b {") {
+			t.Fatal("expected only the attribute selector to match")
+		}
+	}); n != 0 {
+		t.Fatalf("scope check allocated %v times", n)
+	}
+}

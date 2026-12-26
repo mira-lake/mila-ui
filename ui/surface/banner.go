@@ -92,11 +92,11 @@ func resolveBannerRole(explicit ui.AccessRole, tone BannerTone) ui.AccessRole {
 // Banner renders an inline semantic notice, warning, or error banner with an
 // icon, wrapping message text, optional title, and optional trailing actions.
 func Banner(o BannerOptions) ui.Element {
-	var toneMemo *ui.Memo[BannerTone]
+	var toneMemo ui.Reader[BannerTone]
 	initTone := BannerNeutral
 	readTone := func() BannerTone { return BannerNeutral }
 	if o.Tone != nil {
-		toneMemo = ui.NewMemo(o.Tone)
+		toneMemo = readers.MemoFunc(o.Tone, func(a, b BannerTone) bool { return a == b })
 		initTone = toneMemo.Peek()
 		readTone = toneMemo.Get
 	}
