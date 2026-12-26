@@ -45,7 +45,7 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 	openSig := st.ensureOpen()
 	scrollState := st.ensureScroll()
 
-	snapMemo := todoData(src)
+	snapMemo := todoData(src, openSig)
 	titleMemo := todoTitleMemo(c, o.Title, snapMemo)
 
 	countText := ui.NewMemo(func() string {
@@ -78,12 +78,7 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 	})
 	hasItems := ui.NewMemo(func() bool { return snapMemo.Get().total > 0 })
 
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
-	effDisSig := ui.NewSignal(false).OwnedWrite()
-	triggerRingStatic := ui.NewMemo(func() bool {
-		return effDisSig.Get() || winHidden.Get() || !winActive.Get()
-	})
+	triggerRingStatic := ui.NewSignal(false).OwnedWrite()
 
 	ringSize := float32(18)
 	emptyIconSize := button.Small.IconSize()
@@ -129,9 +124,13 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 	triggerDis := paintutil.DisabledProbe(trigger)
 	overlay.BindAnchorLifecycle(trigger)
 
-	readers.WatchBool(effDis.Get, func(next, _ bool) {
+	gate := overlay.TrackAvailability(trigger, effDis, nil)
+	readers.WatchBool(func() bool {
+		a := gate.Get()
+		return a.Disabled || a.Hidden || a.Inactive
+	}, func(next, _ bool) {
 		if alive {
-			effDisSig.Set(next)
+			triggerRingStatic.Set(next)
 		}
 	})
 
@@ -251,8 +250,22 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 		}
 	}
 
+	body := popoverBody{
+		open: openSig, scroll: scrollState, snapshot: snapMemo, title: titleMemo,
+		count: countText, value: countVal, summary: summaryText, hasItems: hasItems,
+		loading: o.Loading, tokens: tokens, ringStatic: triggerRingStatic,
+		scrollMaxH: func() float32 { return layoutMemo.Get().scrollMaxH },
+		available:  available, restoreTriggerFocus: restoreTriggerFocus,
+	}
+	var closeBtn ui.Element
+	var refocus bool
 	paintutil.InertOwner().Disabled(effDis.Get).Children(func() {
-		mount.KeyedInt(func() int { return int(layoutMemo.Get().placement) }, func(pl int) {
+		// Placement is fixed at mount. Sample focus before replacing the panel.
+		mount.KeyedInt(func() int {
+			refocus = openSig.Peek() && ui.Untrack(closeBtn.Focused)
+			return int(layoutMemo.Get().placement)
+		}, func(pl int) {
+			restoreClose := refocus
 			surface.PopoverWith(trigger, openSig, surface.PopoverOptions{
 				Placement: surface.Placement(pl),
 				Width:     388,
@@ -271,7 +284,11 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 					})
 				},
 			}, func() {
-				mountPopoverBody(c, &alive, openSig, scrollState, snapMemo, titleMemo, countText, countVal, summaryText, hasItems, o.Loading, tokens, effDis, winHidden, winActive, func() float32 { return layoutMemo.Get().scrollMaxH }, available, restoreTriggerFocus)
+				closeBtn = body.mount(c)
+				if restoreClose && openSig.Peek() && available() {
+					closeBtn.AutoFocus(ui.FocusOptions{PreventScroll: true})
+				}
+				restoreClose = false
 			})
 		})
 	})
@@ -279,23 +296,24 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 	return trigger
 }
 
-func mountPopoverBody(
-	c *ui.Context,
-	alive *bool,
-	openSig *ui.Signal[bool],
-	scrollState *ui.ScrollState,
-	snapMemo *ui.Memo[*todoSnapshot],
-	titleMemo, countText *ui.Memo[string],
-	countVal *ui.Memo[float64],
-	summaryText *ui.Memo[string],
-	hasItems *ui.Memo[bool],
-	loading prop.Bool,
-	tokens ui.Reader[*theme.Tokens],
-	effDis, winHidden, winActive ui.Reader[bool],
-	scrollMaxH func() float32,
-	available func() bool,
-	restoreTriggerFocus func(),
-) {
+type popoverBody struct {
+	open                  *ui.Signal[bool]
+	scroll                *ui.ScrollState
+	snapshot              *ui.Memo[*todoSnapshot]
+	title, count, summary *ui.Memo[string]
+	value                 *ui.Memo[float64]
+	hasItems              *ui.Memo[bool]
+	loading               prop.Bool
+	tokens                ui.Reader[*theme.Tokens]
+	ringStatic            ui.Reader[bool]
+	scrollMaxH            func() float32
+	available             func() bool
+	restoreTriggerFocus   func()
+}
+
+func (b *popoverBody) mount(c *ui.Context) ui.Element {
+	var closeBtn ui.Element
+	tokens := b.tokens
 	ui.Column().Style(
 		s.Width(s.Fill),
 		s.NoShrink(true),
@@ -312,33 +330,35 @@ func mountPopoverBody(
 			s.Align(s.Center),
 			s.Gap(10),
 		).Children(func() {
-			ui.Show(hasItems, func() {
+			ui.Show(b.hasItems, func() {
 				panelRingStatic := ui.NewMemo(func() bool {
-					return effDis.Get() || winHidden.Get() || !winActive.Get() || !openSig.Get()
+					return b.ringStatic.Get() || !b.open.Get()
 				})
 				theme.WithReducedMotion(panelRingStatic, func() {
 					progressring.Ring(
-						func() int { return snapMemo.Get().total },
-						func() int { return snapMemo.Get().done },
+						func() int { return b.snapshot.Get().total },
+						func() int { return b.snapshot.Get().done },
 						progressring.Options{
-							InProgress: func() int { return snapMemo.Get().active },
+							InProgress: func() int { return b.snapshot.Get().active },
 							Size:       progressring.Medium,
-							Center:     func() string { return fmt.Sprint(snapMemo.Get().done) },
+							Center:     func() string { return fmt.Sprint(b.snapshot.Get().done) },
 						},
 					).AccessHidden(true)
 				}).Style(s.NoShrink(true))
 			})
-			ui.Text(titleMemo.Get).Style(
+			ui.Text(b.title.Get).Style(
 				s.Grow(1),
 				s.MinWidth(0),
+				s.SingleLine(true),
+				s.Ellipsis("…"),
 				s.FontWeight(600),
 				paintutil.PrimaryBody(tokens),
-			)
-			motion.NumericText(countText.Get, countVal.Get, motion.NumericOptions{
+			).TooltipTruncated()
+			motion.NumericText(b.count.Get, b.value.Get, motion.NumericOptions{
 				Tempo: motion.NumericDefault,
-			}).Style(paintutil.Caption(tokens)).Description(summaryText.Get)
+			}).Style(s.NoShrink(true), s.SingleLine(true), paintutil.Caption(tokens)).Description(b.summary.Get)
 
-			closeBtn := button.IconButton(
+			closeBtn = button.IconButton(
 				i18n.Live(c, "todoClose"),
 				icons.X(),
 				button.Style{
@@ -346,11 +366,10 @@ func mountPopoverBody(
 					Size:    button.Compact,
 				},
 			)
-			mount.BindGuardedClick(closeBtn, func() bool {
-				return available != nil && available()
-			}, func() {
-				openSig.Set(false)
-				restoreTriggerFocus()
+			closeBtn.Style(s.NoShrink(true))
+			mount.BindGuardedClick(closeBtn, b.available, func() {
+				b.open.Set(false)
+				b.restoreTriggerFocus()
 			})
 		})
 	})
@@ -358,13 +377,14 @@ func mountPopoverBody(
 	ui.ScrollView().Style(
 		s.Width(s.Fill),
 		s.MinHeight(0),
-		s.MaxHeight(scrollMaxH),
-	).TrackScroll(scrollState).Scrollbars(true).Children(func() {
-		buildListWithTokens(c, snapMemo, titleMemo.Get, loading, tokens, 9).Style(
+		s.MaxHeight(b.scrollMaxH),
+	).TrackScroll(b.scroll).Scrollbars(true).Children(func() {
+		buildListWithTokens(c, b.snapshot, b.title.Get, b.loading, tokens, 9).Style(
 			s.PaddingTop(8),
 			s.PaddingRight(18),
 			s.PaddingBottom(18),
 			s.PaddingLeft(18),
 		)
 	})
+	return closeBtn
 }

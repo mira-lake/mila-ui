@@ -115,9 +115,10 @@ func TestPopoverHideCountGeometryAndSemantics(t *testing.T) {
 		{ID: "2", Title: "Next", Status: todo.Pending},
 	}
 
+	compact := ui.NewSignalFunc([]todo.Item{{ID: "task", Title: "Review"}}, nil)
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(16), s.Gap(12)).Children(func() {
-			todo.Popover(st, items, todo.Options{
+			todo.Popover(st, compact, todo.Options{
 				Title:     prop.Str("CompactTasks"),
 				HideCount: true,
 			})
@@ -127,6 +128,7 @@ func TestPopoverHideCountGeometryAndSemantics(t *testing.T) {
 		})
 	}, testkit.WithSize(320, 240), testkit.WithReduceMotion(true))
 
+	h.SetLocale("en")
 	compactBounds := h.MustAccessByRole(ui.RoleButton, "CompactTasks").Bounds
 	if compactBounds.W < 23.5 || compactBounds.W > 24.5 || compactBounds.H < 23.5 || compactBounds.H > 24.5 {
 		t.Fatalf("HideCount=true did not size trigger to 24x24: %+v", compactBounds)
@@ -134,6 +136,18 @@ func TestPopoverHideCountGeometryAndSemantics(t *testing.T) {
 	fullBounds := h.MustAccessByRole(ui.RoleButton, "FullTasks").Bounds
 	if !slices.Contains(h.Texts(), "1 / 2") || fullBounds.W <= 26 || fullBounds.H < 27 {
 		t.Fatalf("full trigger unexpected: bounds=%+v texts=%v", fullBounds, h.Texts())
+	}
+	h.MoveTo(compactBounds.Center())
+	for done := 0; done <= 1; done++ {
+		if done == 1 {
+			compact.Set([]todo.Item{{ID: "task", Title: "Review", Status: todo.Completed}})
+		}
+		h.Advance(time.Second)
+		summary := fmt.Sprintf("%d of 1 completed", done)
+		if desc := h.MustAccessByRole(ui.RoleButton, "CompactTasks").Description; desc != summary || h.HasText(fmt.Sprintf("%d / 1", done)) {
+			t.Fatalf("compact description=%q texts=%v", desc, h.Texts())
+		}
+		h.MustAccessByRole(ui.RoleTooltip, "CompactTasks · "+summary)
 	}
 	if err := h.Click("CompactTasks"); err != nil {
 		t.Fatal(err)
