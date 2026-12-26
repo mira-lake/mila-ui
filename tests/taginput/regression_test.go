@@ -1,6 +1,7 @@
 package taginput_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -240,5 +241,132 @@ func TestSuggestionsPressAcrossDraftReplaceCurrentBehavior(t *testing.T) {
 		f.Release(pt)
 		f.Frame()
 		f.check(t, "b", 0, "alpha")
+	})
+}
+
+func TestSuggestionsStationaryPointerEmptyQueryAndReorder(t *testing.T) {
+	t.Run("stationary_pointer_backspace_to_empty", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{
+			Suggestions: func() []string { return []string{"apple", "beta"} },
+		}, true)
+		f.Type("b")
+		f.Frame()
+		betaRow := f.MustAccessByRole(ui.RoleListItem, "beta")
+		pt := betaRow.Bounds.Center()
+		f.MoveTo(pt)
+		f.Frame()
+
+		// Backspace to empty shifts "apple" under the stationary pointer.
+		f.Key(0, ui.KeyBackspace)
+		f.SettleFrames(2)
+		if row, ok := f.AccessByRole(ui.RoleListItem, "apple"); ok && row.Focused {
+			t.Fatal("stationary pointer re-activated shifted row after clearing query")
+		}
+		f.Key(0, ui.KeyEnter)
+		f.check(t, "", 0, "alpha")
+
+		// Real pointer movement over "apple" still activates it.
+		f.MoveTo(ui.Point{X: pt.X + 4, Y: pt.Y})
+		f.Frame()
+		if row := f.MustAccessByRole(ui.RoleListItem, "apple"); !row.Focused {
+			t.Fatal("real pointer movement did not activate hovered suggestion")
+		}
+		f.Key(0, ui.KeyEnter)
+		f.check(t, "", 1, "alpha", "apple")
+	})
+
+	t.Run("stationary_pointer_does_not_steal_reorder_scroll", func(t *testing.T) {
+		initial := make([]string, 40)
+		for i := range initial {
+			initial[i] = fmt.Sprintf("Choice %02d", i)
+		}
+		options := ui.NewSignalFunc(initial, slices.Equal)
+		state := taginput.NewState("")
+		values := ui.NewSignalFunc([]string{"web"}, slices.Equal)
+		h := testkit.New(t, func() {
+			taginput.Input(state, values, taginput.Options{
+				Label:       prop.Str("Tags"),
+				Suggestions: options.Get,
+			})
+		}, testkit.WithSize(420, 240), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.MustClick("Tags")
+
+		h.Type("Ch")
+		h.Frame()
+		firstPt := h.MustAccessByRole(ui.RoleListItem, "Choice 00").Bounds.Center()
+		h.MoveTo(firstPt)
+		h.Key(0, ui.KeyDown)
+		h.Frame()
+		if row := h.MustAccessByRole(ui.RoleListItem, "Choice 01"); !row.Focused {
+			t.Fatal("Down arrow did not focus Choice 01")
+		}
+
+		// Reorder Choice 00 and Choice 01 to the end while pointer sits stationary at top row.
+		reordered := append(slices.Clone(initial[2:]), initial[0], initial[1])
+		options.Set(reordered)
+		h.SettleFrames(3)
+
+		row := h.MustAccessByRole(ui.RoleListItem, "Choice 01")
+		if !row.Focused || row.Offscreen {
+			t.Fatalf("stationary pointer broke reorder highlight/scroll: focused=%t offscreen=%t bounds=%v", row.Focused, row.Offscreen, row.Bounds)
+		}
+		h.Key(0, ui.KeyEnter)
+		if !slices.Equal(values.Peek(), []string{"web", "Choice 01"}) {
+			t.Fatalf("committed tags = %q, want [web Choice 01]", values.Peek())
+		}
+	})
+}
+
+func TestSuggestionsTouchSwipeCancelsClickAndTapCommits(t *testing.T) {
+	options := make([]string, 40)
+	for i := range options {
+		options[i] = fmt.Sprintf("Choice %02d", i)
+	}
+
+	t.Run("horizontal_swipe_past_slop_inside_wide_row_cancels", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{
+			Suggestions: func() []string { return options },
+		}, true)
+		f.Key(0, ui.KeyDown)
+		f.Frame()
+		b := f.MustAccessByRole(ui.RoleListItem, "Choice 01").Bounds
+		start := ui.Point{X: b.X + b.W*0.35, Y: b.Y + b.H/2}
+		end := ui.Point{X: start.X + 48, Y: start.Y}
+		if !b.Contains(start) || !b.Contains(end) {
+			t.Fatalf("swipe endpoints not inside wide row %v: start=%v end=%v", b, start, end)
+		}
+		f.FingerDown(start)
+		f.FingerMove(end)
+		f.FingerUp(end)
+		f.Frame()
+		f.check(t, "", 0, "alpha")
+	})
+
+	t.Run("clean_touch_tap_commits", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{
+			Suggestions: func() []string { return options },
+		}, true)
+		f.Key(0, ui.KeyDown)
+		f.Frame()
+		pt := f.MustAccessByRole(ui.RoleListItem, "Choice 01").Bounds.Center()
+		f.FingerDown(pt)
+		f.FingerUp(pt)
+		f.Frame()
+		f.check(t, "", 1, "alpha", "Choice 01")
+	})
+
+	t.Run("touch_tap_across_draft_replace_cancels", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{
+			Suggestions: func() []string { return []string{"beta", "best"} },
+		}, true)
+		f.Type("b")
+		f.Frame()
+		pt := f.MustAccessByRole(ui.RoleListItem, "beta").Bounds.Center()
+		f.FingerDown(pt)
+		f.setDraft("eta")
+		f.FingerUp(pt)
+		f.Frame()
+		f.check(t, "eta", 0, "alpha")
 	})
 }

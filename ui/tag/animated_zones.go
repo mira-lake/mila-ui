@@ -114,10 +114,9 @@ type clearTargetEntry struct {
 
 func clearTargetGeneration(rt *animatedTagsRuntime) func() uint64 {
 	var (
-		gen      uint64 = 1
-		prevSnap []clearTargetEntry
-		nextSnap []clearTargetEntry
-		hasSnap  bool
+		gen     uint64 = 1
+		snap    []clearTargetEntry
+		hasSnap bool
 	)
 	readers.Watch(func() bool {
 		p := rt.part.Get()
@@ -125,22 +124,35 @@ func clearTargetGeneration(rt *animatedTagsRuntime) func() uint64 {
 		if rt.selected != nil {
 			sel = rt.selected.Get()
 		}
-		nextSnap = nextSnap[:0]
-		for _, id := range sel {
-			it, ok := p.byID[id]
-			nextSnap = append(nextSnap, clearTargetEntry{id: id, present: ok, locked: ok && it.item.Disabled})
-		}
-		if !hasSnap || len(prevSnap) != len(nextSnap) {
+		if !hasSnap || len(snap) != len(sel) {
 			return false
 		}
-		for i := range prevSnap {
-			if prevSnap[i] != nextSnap[i] {
+		for i, id := range sel {
+			it, ok := p.byID[id]
+			if snap[i] != (clearTargetEntry{id: id, present: ok, locked: ok && it.item.Disabled}) {
 				return false
 			}
 		}
 		return true
 	}, func() {
-		prevSnap = append(prevSnap[:0], nextSnap...)
+		p := rt.part.Peek()
+		var sel []string
+		if rt.selected != nil {
+			sel = rt.selected.Peek()
+		}
+		oldLen := len(snap)
+		if cap(snap) < len(sel) {
+			snap = make([]clearTargetEntry, len(sel))
+		} else {
+			snap = snap[:len(sel)]
+		}
+		for i, id := range sel {
+			it, ok := p.byID[id]
+			snap[i] = clearTargetEntry{id: id, present: ok, locked: ok && it.item.Disabled}
+		}
+		if len(sel) < oldLen {
+			clear(snap[len(sel):oldLen])
+		}
 		hasSnap = true
 		gen++
 	})

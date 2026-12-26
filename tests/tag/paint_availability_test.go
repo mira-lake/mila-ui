@@ -1,6 +1,7 @@
 package tag_test
 
 import (
+	"image"
 	"testing"
 	"time"
 
@@ -218,32 +219,90 @@ func TestSpinAndLinkDecorAvoidPerFrameToneRecompute(t *testing.T) {
 		dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Theme
 		light := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Theme
 		scoped := ui.NewSignal(light)
-		var tagEl, linkEl ui.Element
+		checkedDyn := ui.NewSignal(true)
+		checkedRef := ui.NewSignal(true)
+		var dynTag, dynCheck, dynLink ui.Element
+		var refTag, refCheck, refLink ui.Element
+
+		mountChildren := func(checked *ui.Signal[bool], outTag, outCheck, outLink *ui.Element) {
+			*outTag = tag.Tag("Spin", tag.Options{
+				Tone:    func() tag.Tone { return tag.Brand },
+				Variant: tag.Outline,
+				Icon:    icons.Check,
+				Spin:    prop.True,
+			})
+			*outCheck = tag.CheckableTag(checked, "Filter", tag.Options{
+				Tone:    func() tag.Tone { return tag.Brand },
+				Variant: tag.Outline,
+				Icon:    icons.Check,
+				Spin:    prop.True,
+			})
+			*outLink = tag.LinkTag("Docs", "https://example.com", tag.LinkTagOptions{
+				Tone:     func() tag.Tone { return tag.Brand },
+				Variant:  tag.Outline,
+				Icon:     icons.Check,
+				External: true,
+			})
+		}
+
 		tt := testkit.New(t, func() {
-			ui.Themed(scoped).Style(s.Padding(12), s.Gap(8)).Children(func() {
-				tagEl = tag.Tag("Spin", tag.Options{
-					Tone:    func() tag.Tone { return tag.Brand },
-					Variant: tag.Outline,
-					Icon:    icons.Check,
-					Spin:    prop.True,
+			ui.Row().Style(s.Gap(16)).Children(func() {
+				ui.Themed(scoped).Style(s.Padding(12), s.Gap(8)).Children(func() {
+					mountChildren(checkedDyn, &dynTag, &dynCheck, &dynLink)
 				})
-				linkEl = tag.LinkTag("Docs", "https://example.com", tag.LinkTagOptions{
-					Tone:     func() tag.Tone { return tag.Brand },
-					Variant:  tag.Outline,
-					Icon:     icons.Check,
-					External: true,
+				ui.Themed(dark).Style(s.Padding(12), s.Gap(8)).Children(func() {
+					mountChildren(checkedRef, &refTag, &refCheck, &refLink)
 				})
 			})
-		}, testkit.WithSize(260, 120), testkit.WithReduceMotion(true))
+		}, testkit.WithSize(420, 160), testkit.WithReduceMotion(true))
 
-		beforeTag := tt.Image().RGBAAt(int(tagEl.Bounds().X+12), int(tagEl.Bounds().Y+12))
-		beforeLink := tt.Image().RGBAAt(int(linkEl.Bounds().X+12), int(linkEl.Bounds().Y+12))
+		snapshot := func(src *image.RGBA) *image.RGBA {
+			cp := image.NewRGBA(src.Bounds())
+			copy(cp.Pix, src.Pix)
+			return cp
+		}
+		diffRegion := func(a, b *image.RGBA, ra, rb ui.Rect) int {
+			w, h := int(min(ra.W, rb.W)), int(min(ra.H, rb.H))
+			diff := 0
+			for dy := range h {
+				for dx := range w {
+					if a.RGBAAt(int(ra.X)+dx, int(ra.Y)+dy) != b.RGBAAt(int(rb.X)+dx, int(rb.Y)+dy) {
+						diff++
+					}
+				}
+			}
+			return diff
+		}
+		leadingRect := func(el ui.Element) ui.Rect {
+			b := el.Bounds()
+			return ui.Rect{X: b.X + 4, Y: b.Y + 4, W: 18, H: b.H - 8}
+		}
+		trailingRect := func(el ui.Element) ui.Rect {
+			b := el.Bounds()
+			return ui.Rect{X: b.X + b.W - 22, Y: b.Y + 4, W: 18, H: b.H - 8}
+		}
+
+		before := snapshot(tt.Image())
 		scoped.Set(dark)
 		tt.Frame()
-		afterTag := tt.Image().RGBAAt(int(tagEl.Bounds().X+12), int(tagEl.Bounds().Y+12))
-		afterLink := tt.Image().RGBAAt(int(linkEl.Bounds().X+12), int(linkEl.Bounds().Y+12))
-		if beforeTag == afterTag && beforeLink == afterLink {
-			t.Fatalf("scoped theme switch did not repaint icon pixels")
+		after := tt.Image()
+
+		for _, tc := range []struct {
+			name string
+			dyn  ui.Rect
+			ref  ui.Rect
+		}{
+			{"tag_leading", leadingRect(dynTag), leadingRect(refTag)},
+			{"checkable_leading", leadingRect(dynCheck), leadingRect(refCheck)},
+			{"link_leading", leadingRect(dynLink), leadingRect(refLink)},
+			{"link_external", trailingRect(dynLink), trailingRect(refLink)},
+		} {
+			if d := diffRegion(before, after, tc.dyn, tc.dyn); d == 0 {
+				t.Errorf("%s icon region did not change after scoped theme switch", tc.name)
+			}
+			if d := diffRegion(after, after, tc.dyn, tc.ref); d != 0 {
+				t.Errorf("%s icon region had %d mismatched pixels vs static dark reference", tc.name, d)
+			}
 		}
 	})
 }

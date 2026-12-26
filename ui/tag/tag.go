@@ -97,7 +97,10 @@ type Options struct {
 	// Color returns an optional custom seed color that overrides Tone when alpha is nonzero.
 	Color func() s.Color
 	// Borderless suppresses the outer 1-DIP border on Solid tags and on Subtle
-	// tags whose surface differs from the canvas; Outline tags always keep a border.
+	// base surfaces whose resolved fill is neither transparent nor equal to
+	// Surface.Canvas; Outline tags always keep a border. On CheckableTag,
+	// unchecked Solid tags use the Subtle base surface, and checked Subtle tags
+	// evaluate Borderless on the base Subtle surface before any OLED wash fill.
 	Borderless bool
 	// Icon returns an optional decorative leading SVG glyph.
 	Icon func() *ui.SVG
@@ -122,8 +125,8 @@ type LinkTagOptions struct {
 	// Color returns an optional custom seed color that overrides Tone when alpha is nonzero.
 	Color func() s.Color
 	// Borderless suppresses the outer 1-DIP border on Solid link tags and on
-	// Subtle link tags whose surface differs from the canvas; Outline link tags
-	// always keep a border.
+	// Subtle link tags whose resolved base fill is neither transparent nor
+	// equal to Surface.Canvas; Outline link tags always keep a border.
 	Borderless bool
 	// Icon returns an optional decorative leading SVG glyph.
 	Icon func() *ui.SVG

@@ -52,6 +52,8 @@ type suggestionBox struct {
 	scrollKey string
 	scrollRow ui.Element
 	draftGen  uint64
+	lastPtr   ui.Point
+	hasPtr    bool
 }
 
 func bindSuggestions(in *ui.TextInputElement, draft, text *ui.Signal[string]) *suggestionBox {
@@ -484,6 +486,7 @@ func wireSuggestionPopup(
 					if cb.panel == panel {
 						cb.panel = ui.Element{}
 						cb.rowEls = nil
+						cb.hasPtr = false
 						if cb.input.Valid() {
 							cb.input.ActiveDescendant(ui.Element{})
 						}
@@ -491,6 +494,11 @@ func wireSuggestionPopup(
 				})
 
 				panel.Role(ui.RoleListBox).KeepFocus()
+				panel.OnHover(func(in bool) {
+					if !in && cb.panel == panel {
+						cb.hasPtr = false
+					}
+				})
 				mount.MirrorDirection(panel, dirReader)
 				paintutil.FloatingSurface(panel, tokens).
 					Style(
@@ -551,28 +559,33 @@ func wireSuggestionPopup(
 								delete(cb.rowEls, key)
 							}
 						})
-						item.OnHover(func(in bool) {
-							if in && editableMemo.Peek() {
-								cb.start = 0
-								cb.scrollKey = ""
-								cb.scrollRow = ui.Element{}
-								cb.activeKey.Set(key)
+						item.OnPointerMove(func(x, y float32) {
+							if !editableMemo.Peek() {
+								return
 							}
+							wx, wy := item.LocalToWindow(x, y)
+							if cb.hasPtr && !overlay.PointerMoved(wx, wy, cb.lastPtr.X, cb.lastPtr.Y, 0.001) {
+								return
+							}
+							cb.lastPtr, cb.hasPtr = ui.Point{X: wx, Y: wy}, true
+							cb.start = 0
+							cb.scrollKey = ""
+							cb.scrollRow = ui.Element{}
+							cb.activeKey.Set(key)
 						})
-						var pressDraftGen uint64
-						item.OnPointer(func(ev ui.PointerEvent) {
-							switch ev.Kind {
-							case ui.PointerPress:
-								if ev.Button == 0 {
-									pressDraftGen = cb.draftGen
-								}
-							case ui.PointerRelease:
-								if ev.Button == 0 {
-									c.Post(func() { pressDraftGen = 0 })
-								}
-							case ui.PointerCancel:
-								pressDraftGen = 0
+						var pressDraftGen, pressSeq uint64
+						item.OnPress(func(down bool) {
+							if down {
+								pressSeq++
+								pressDraftGen = cb.draftGen
+								return
 							}
+							seq := pressSeq
+							c.Post(func() {
+								if pressSeq == seq {
+									pressDraftGen = 0
+								}
+							})
 						})
 						item.OnClick(func() {
 							gen := pressDraftGen

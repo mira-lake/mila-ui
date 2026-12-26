@@ -310,3 +310,62 @@ func TestBarActionKeyCollisionAcrossSuffixedIDs(t *testing.T) {
 		})
 	}
 }
+
+func TestBarDynamicActionSwapDuringPressDoesNotMisrouteSuffixedKey(t *testing.T) {
+	t.Run("reordered_with_duplicate_x_before_x_hash_1", func(t *testing.T) {
+		count := ui.NewSignal(2)
+		var hitX1, hitX2, hitB int
+		actions := ui.NewSignalFunc([]selectionbar.Action{
+			{ID: "x", Label: "Item 1", OnClick: func() { hitX1++ }},
+			{ID: "x#1", Label: "Item 2", OnClick: func() { hitB++ }},
+			{ID: "y", Label: "Item 3", OnClick: func() {}},
+		}, nil)
+		h := testkit.New(t, func() {
+			selectionbar.Bar(count, actions, selectionbar.Options{OnClear: func() {}})
+		}, testkit.WithSize(640, 140), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		// Press the second button ("x#1"), then swap to [x, x, x#1] while pressed.
+		pt := testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Item 2"))
+		h.Press(pt, 0)
+		actions.Set([]selectionbar.Action{
+			{ID: "x", Label: "Item 1", OnClick: func() { hitX1++ }},
+			{ID: "x", Label: "Item 2", OnClick: func() { hitX2++ }},
+			{ID: "x#1", Label: "Item 3", OnClick: func() { hitB++ }},
+		})
+		h.Frame()
+		h.Release(pt)
+		if hitX2 != 0 || hitX1 != 0 {
+			t.Fatalf("press on x#1 misrouted to duplicate x action: hitX1=%d hitX2=%d hitB=%d", hitX1, hitX2, hitB)
+		}
+	})
+
+	t.Run("removed_x_hash_1_replaced_by_duplicate_x", func(t *testing.T) {
+		count := ui.NewSignal(2)
+		var hitX1, hitX2, hitB int
+		actions := ui.NewSignalFunc([]selectionbar.Action{
+			{ID: "x", Label: "Item 1", OnClick: func() { hitX1++ }},
+			{ID: "x#1", Label: "Item 2", OnClick: func() { hitB++ }},
+			{ID: "y", Label: "Item 3", OnClick: func() {}},
+		}, nil)
+		h := testkit.New(t, func() {
+			selectionbar.Bar(count, actions, selectionbar.Options{OnClear: func() {}})
+		}, testkit.WithSize(640, 140), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		pt := testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Item 2"))
+		h.Press(pt, 0)
+		actions.Set([]selectionbar.Action{
+			{ID: "x", Label: "Item 1", OnClick: func() { hitX1++ }},
+			{ID: "x", Label: "Item 2", OnClick: func() { hitX2++ }},
+			{ID: "y", Label: "Item 3", OnClick: func() {}},
+		})
+		h.Frame()
+		h.Release(pt)
+		if hitX2 != 0 || hitX1 != 0 || hitB != 0 {
+			t.Fatalf("press on removed x#1 fired replacement duplicate x: hitX1=%d hitX2=%d hitB=%d", hitX1, hitX2, hitB)
+		}
+	})
+}
