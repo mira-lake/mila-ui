@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"fmt"
+	"slices"
 	"time"
 	"weak"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -26,7 +28,6 @@ type reelCardSnap struct {
 	draft         time.Time
 	specs         []calendarcore.ReelColSpec
 	cardMaxW      float32
-	estW          float32
 	pad           float32
 	contentW      float32
 	compact       bool
@@ -47,7 +48,6 @@ type reelCardSnap struct {
 	headline      string
 	detail        string
 	accent        s.Color
-	presets       []DateReelPreset
 }
 
 func (sn *reelCardSnap) columnByKey(key string) (int, calendarcore.ReelColSpec, bool) {
@@ -64,27 +64,38 @@ type reelCardCtrl struct {
 	alive           *bool
 	root            ui.Element
 	tokens          ui.Reader[*theme.Tokens]
-	rtlReader       ui.Reader[bool]
-	reduceRead      ui.Reader[bool]
 	state           *DateReelState
 	valueSig        *ui.Signal[time.Time]
 	effDis          ui.Reader[bool]
+	readOnlyProp    prop.Bool
 	popupAction     func() bool
 	popupCommit     func() bool
+	committing      bool
 	onConfirm       func(time.Time)
 	onCancel        func()
 	titleProp       prop.Text
 	labelMemo       *ui.Memo[string]
 	confirmTextMemo *ui.Memo[string]
 	cancelTextMemo  *ui.Memo[string]
+	presetsSource   *ui.Memo[*[]DateReelPreset]
+	footerTextCache textmeasure.Table
 	colSlots        handlepool.Slots[string]
 	motions         map[string]*reelColumnMotion
 	dragAborters    map[string]func() bool
+	dragRetirers    map[string]func()
 	snapMemo        ui.Reader[*reelCardSnap]
 }
 
 func (ctrl *reelCardCtrl) abortAllDrags() {
 	for _, fn := range ctrl.dragAborters {
+		if fn != nil {
+			fn()
+		}
+	}
+}
+
+func (ctrl *reelCardCtrl) retireAllDrags() {
+	for _, fn := range ctrl.dragRetirers {
 		if fn != nil {
 			fn()
 		}
@@ -126,6 +137,10 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 	if state == nil {
 		state = &DateReelState{}
 	}
+	callerSig := value
+	if value == nil {
+		value = ui.NewSignal(time.Time{}).OwnedWrite()
+	}
 
 	root := ui.Column().Role(ui.RoleGroup)
 	tokens := paintutil.ObserveTheme(root)
@@ -139,34 +154,56 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 	winSize := c.Size()
 	alive := mount.Alive()
 
-	ctrl := &reelCardCtrl{
-		ctx:          ctx,
-		alive:        alive,
-		root:         root,
-		tokens:       tokens,
-		rtlReader:    rtlReader,
-		reduceRead:   reduceReader,
-		state:        state,
-		valueSig:     value,
-		effDis:       effDis,
-		popupAction:  popupAction,
-		popupCommit:  popupCommit,
-		onConfirm:    o.OnConfirm,
-		onCancel:     o.OnCancel,
-		titleProp:    o.Title,
-		motions:      make(map[string]*reelColumnMotion, calendarcore.MaxReelColumns),
-		dragAborters: make(map[string]func() bool, calendarcore.MaxReelColumns),
+	var presetsSource *ui.Memo[*[]DateReelPreset]
+	if o.Presets != nil {
+		presetsSource = ui.NewMemoFunc(func() *[]DateReelPreset {
+			return new(slices.Clone(o.Presets()))
+		}, nil)
 	}
 
-	// Claim ownership of state; on DynamicOn remounts sharing state with a new
-	// binding, retire the previous mount cleanly and reset the draft so the new
-	// mount re-seeds even when initial wall moments are equal.
+	ctrl := &reelCardCtrl{
+		ctx:             ctx,
+		alive:           alive,
+		root:            root,
+		tokens:          tokens,
+		state:           state,
+		valueSig:        value,
+		effDis:          effDis,
+		readOnlyProp:    o.ReadOnly,
+		popupAction:     popupAction,
+		popupCommit:     popupCommit,
+		onConfirm:       o.OnConfirm,
+		onCancel:        o.OnCancel,
+		titleProp:       o.Title,
+		presetsSource:   presetsSource,
+		footerTextCache: textmeasure.Table{Cap: 64},
+		motions:         make(map[string]*reelColumnMotion, calendarcore.MaxReelColumns),
+		dragAborters:    make(map[string]func() bool, calendarcore.MaxReelColumns),
+		dragRetirers:    make(map[string]func(), calendarcore.MaxReelColumns),
+	}
+
+	// Claim ownership of state and track binding identity separately from the
+	// live controller so rebinding across unmount frames re-seeds cleanly while
+	// remounting the same signal preserves the uncommitted draft.
 	if prev := state.owner; prev != nil && prev != ctrl {
 		prev.abortAllDrags()
 		mount.Blur(prev.root)
+	}
+	sameBinding := false
+	if state.boundInit && callerSig != nil {
+		sameBinding = state.boundHasSig && state.boundSig.Value() == callerSig
+	}
+	if state.boundInit && !sameBinding {
 		reqFocus := state.core.RequestFocus
 		state.core = calendarcore.ReelState{RequestFocus: reqFocus}
 		state.bump()
+	}
+	state.boundInit = true
+	state.boundHasSig = callerSig != nil
+	if callerSig != nil {
+		state.boundSig = weak.Make(callerSig)
+	} else {
+		state.boundSig = weak.Pointer[ui.Signal[time.Time]]{}
 	}
 	state.owner = ctrl
 
@@ -174,8 +211,10 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		ctrl.abortAllDrags()
 		mount.Blur(ctrl.root)
 		ctrl.colSlots.Clear()
+		ctrl.footerTextCache.Clear()
 		clear(ctrl.motions)
 		clear(ctrl.dragAborters)
+		clear(ctrl.dragRetirers)
 		ctrl.root = ui.Element{}
 		if state.owner == ctrl {
 			state.owner = nil
@@ -194,7 +233,7 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		compact       bool
 		shortViewport bool
 	}
-	cardMetricsMemo := ui.NewMemoFunc(func() *cardMetricsSnap {
+	cardMetricsMemo := ui.NewMemo(func() cardMetricsSnap {
 		ws := winSize.Get()
 		rs := rootSize.Get()
 		var fw float32
@@ -204,14 +243,14 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		cardMaxW, estW, pad, compact, shortViewport := calendarcore.CardLayoutMetrics(
 			calendarcore.ReelLayout(o.Layout), ws.Width, ws.Height, rs.Width, fw,
 		)
-		return &cardMetricsSnap{
+		return cardMetricsSnap{
 			cardMaxW:      cardMaxW,
 			estW:          estW,
 			pad:           pad,
 			compact:       compact,
 			shortViewport: shortViewport,
 		}
-	}, func(a, b *cardMetricsSnap) bool { return *a == *b })
+	})
 
 	ctrl.snapMemo = ui.NewMemoFunc(func() *reelCardSnap {
 		curCtx := ctrl.ctx.Value()
@@ -220,19 +259,12 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		}
 		_ = state.version()
 		tok := tokens.Get()
-		var val time.Time
-		if value != nil {
-			val = value.Get()
+		val := value.Get()
+		var cons DateConstraints
+		if o.Layout != DateReelTime {
+			cons = readConstraints(o.Constraints)
 		}
-		cons := readConstraints(o.Constraints)
 		today := readToday(o.Today)
-		var presets []DateReelPreset
-		if o.Presets != nil {
-			if raw := o.Presets(); len(raw) > 0 {
-				presets = make([]DateReelPreset, len(raw))
-				copy(presets, raw)
-			}
-		}
 		var accent s.Color
 		if o.Accent != nil {
 			accent = o.Accent()
@@ -297,7 +329,6 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 			draft:         state.core.Draft,
 			specs:         specs,
 			cardMaxW:      cardMaxW,
-			estW:          estW,
 			pad:           pad,
 			contentW:      contentW,
 			compact:       compact,
@@ -318,7 +349,6 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 			headline:      headline,
 			detail:        detail,
 			accent:        accent,
-			presets:       presets,
 		}
 	}, nil)
 
@@ -396,42 +426,46 @@ func (ctrl *reelCardCtrl) summary(c *ui.Context, sn *reelCardSnap, moment time.T
 	return formatReelHeadline(c, moment, sn.domain.Today, sn.domain.TwentyFour)
 }
 
-func (ctrl *reelCardCtrl) beginAction(requireConfirm bool) (*reelCardSnap, *ui.Context, bool) {
-	if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() {
-		return nil, nil, false
-	}
-	sn := ctrl.snapMemo.Peek()
-	if sn == nil || sn.state != ctrl.state {
-		return nil, nil, false
-	}
-	if requireConfirm {
-		if !sn.canConfirm {
-			return nil, nil, false
-		}
-	} else if sn.disabled {
-		return nil, nil, false
-	}
-	if ctrl.popupCommit != nil {
-		if !ctrl.popupCommit() {
-			return nil, nil, false
-		}
-	} else if ctrl.popupAction != nil && !ctrl.popupAction() {
-		return nil, nil, false
-	}
-	return sn, ctrl.ctx.Value(), true
-}
-
 func (ctrl *reelCardCtrl) commit(confirmed time.Time) {
-	sn, c, ok := ctrl.beginAction(true)
-	if !ok || !sn.domain.Allowed(confirmed) {
+	if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() || readers.PeekBool(ctrl.readOnlyProp) {
 		return
 	}
+	sn := ctrl.snapMemo.Peek()
+	if sn == nil || sn.state != ctrl.state || !sn.canConfirm || !sn.domain.Allowed(confirmed) {
+		return
+	}
+	if ctrl.popupCommit != nil {
+		ctrl.committing = true
+		ok := ctrl.popupCommit()
+		ctrl.committing = false
+		if !ok {
+			if *ctrl.alive && ctrl.state.owner == ctrl {
+				ctrl.abortAllDrags()
+			}
+			return
+		}
+		if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() || readers.PeekBool(ctrl.readOnlyProp) {
+			if *ctrl.alive && ctrl.state.owner == ctrl {
+				ctrl.abortAllDrags()
+			}
+			return
+		}
+		sn = ctrl.snapMemo.Peek()
+		if sn == nil || sn.state != ctrl.state || !sn.canConfirm || !sn.domain.Allowed(confirmed) {
+			ctrl.abortAllDrags()
+			return
+		}
+	} else if ctrl.popupAction != nil && !ctrl.popupAction() {
+		return
+	}
+
+	ctrl.retireAllDrags()
 	sn.state.core.Commit(confirmed, sn.domain)
 	if ctrl.valueSig != nil {
 		ctrl.valueSig.Set(confirmed)
 	}
 	sn.state.bump()
-	if c != nil {
+	if c := ctrl.ctx.Value(); c != nil {
 		c.Announce(fmt.Sprintf("%s — %s", ctrl.confirmTextMemo.Peek(), ctrl.summary(c, sn, confirmed)))
 	}
 	if ctrl.onConfirm != nil {
@@ -439,9 +473,27 @@ func (ctrl *reelCardCtrl) commit(confirmed time.Time) {
 	}
 }
 
-func (ctrl *reelCardCtrl) resetSession() {
-	sn, _, ok := ctrl.beginAction(false)
-	if !ok {
+func (ctrl *reelCardCtrl) cancelOrReset() {
+	if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() {
+		return
+	}
+	sn := ctrl.snapMemo.Peek()
+	if sn == nil || sn.state != ctrl.state || sn.disabled {
+		return
+	}
+	if ctrl.popupAction != nil {
+		// Popover Cancel closes the session without overwriting the last edited
+		// Draft (matching Escape, outside click, and SetOpen(false)).
+		if !ctrl.popupAction() {
+			return
+		}
+		ctrl.abortAllDrags()
+		if ctrl.onCancel != nil {
+			ctrl.onCancel()
+		}
+		return
+	}
+	if sn.readOnly || readers.PeekBool(ctrl.readOnlyProp) {
 		return
 	}
 	var val time.Time

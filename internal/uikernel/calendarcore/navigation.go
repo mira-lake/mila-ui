@@ -108,9 +108,10 @@ func (n *CalendarNav) ConsumeUnitFocus(index int) bool {
 }
 
 // Sync aligns the browsed month, cursor, and location with caller value v,
-// fallback seed day, and active mode while preserving browsed dates across
-// location-only changes.
-func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode) {
+// fallback seed day, active mode, and visible month count while preserving
+// browsed dates across location-only changes and keeping multi-month windows
+// stable when the new day already falls inside the visible span.
+func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode, months int) {
 	day := DateNumber(v.Start)
 	d := v.Start
 	if d.IsZero() {
@@ -118,12 +119,23 @@ func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode) {
 	}
 	loc := d.Location()
 	if n.ObservedLocation == nil || n.ObservedDay != day || n.Mode != mode {
+		sameModeVisible := n.ObservedLocation != nil &&
+			n.Mode == mode &&
+			!n.Zoom &&
+			months > 1 &&
+			!n.Month.IsZero() &&
+			DateNumber(d) >= DateNumber(n.Month) &&
+			DateNumber(d) < DateNumber(ShiftMonth(n.Month, months))
 		if n.Mode != mode {
 			n.ClearTransient()
 		}
 		n.ObservedDay = day
 		n.Cursor = Civil(d)
-		n.Month = MonthStart(d)
+		if !sameModeVisible {
+			n.Month = MonthStart(d)
+		} else if loc != n.ObservedLocation {
+			n.Month = CivilIn(n.Month, loc)
+		}
 		n.Mode = mode
 		n.Zoom = false
 		n.UnitCursor = UnitIndex(d, mode)
@@ -138,7 +150,7 @@ func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode) {
 func (n *CalendarNav) ResetForDraft(v Value, today time.Time, mode Mode) {
 	n.ObservedLocation = nil
 	n.ClearTransient()
-	n.Sync(v, today, mode)
+	n.Sync(v, today, mode, 1)
 	n.UnitFocus = false
 	n.Focus = true
 }
@@ -159,11 +171,8 @@ func (n *CalendarNav) RecoverFocusCursor(mode Mode, val Value, cons Constraints,
 	}
 	var startSerial, maxDelta int64
 	hasRangeUpper := false
-	if mode == ModeRange && !val.Start.IsZero() && val.End.IsZero() {
+	if mode == ModeRange && HasActiveRangeStart(val, cons) {
 		start := Civil(val.Start)
-		if !cons.Allows(start) {
-			return false
-		}
 		if cons.MaxDays > 0 || cons.DisabledDate != nil {
 			maxSpan := MaxPredicateRangeDays
 			if cons.MaxDays > 0 && (cons.DisabledDate == nil || cons.MaxDays < maxSpan) {
@@ -324,15 +333,48 @@ func MoveDay(origin, target time.Time, mode Mode, val Value, cons Constraints, f
 }
 
 // StepDayKey applies a day-grid keyboard command from day to n, skipping
-// disabled days in the direction of travel.
-func (n *CalendarNav) StepDayKey(day time.Time, key DayNavKey, first time.Weekday, rtl bool, mode Mode, val Value, cons Constraints) bool {
+// disabled days in the direction of travel. When grid is non-nil, cached slot
+// allow flags avoid redundant constraint scans and multi-month windows stay
+// stable while the destination remains visible.
+func (n *CalendarNav) StepDayKey(day time.Time, key DayNavKey, first time.Weekday, rtl bool, mode Mode, val Value, cons Constraints, grid *DayGrid) bool {
 	target := DayKeyTarget(day, key, first, rtl)
-	next, ok := MoveDay(day, target, mode, val, cons, first)
+	var next time.Time
+	var ok bool
+	if grid != nil && grid.Months > 0 {
+		total := min(grid.Months*SlotsPerMonth, MaxDaySlots)
+		for slot := range total {
+			if !grid.Hidden[slot] && SameDate(grid.Days[slot], target) {
+				if grid.Allowed[slot] {
+					next, ok = Civil(grid.Days[slot]), true
+				}
+				break
+			}
+		}
+	}
 	if !ok {
-		return false
+		next, ok = MoveDay(day, target, mode, val, cons, first)
+		if !ok {
+			return false
+		}
 	}
 	n.Cursor = next
-	n.Month = MonthStart(next)
+	months := 1
+	if grid != nil && grid.Months > 1 {
+		months = grid.Months
+	}
+	if months > 1 && !n.Month.IsZero() {
+		end := ShiftMonth(n.Month, months)
+		nn := DateNumber(next)
+		if nn >= DateNumber(n.Month) && nn < DateNumber(end) {
+			// Keep the multi-month window stable when next is already visible.
+		} else if nn >= DateNumber(end) && nn < DateNumber(ShiftMonth(n.Month, months+1)) {
+			n.Month = ShiftMonth(n.Month, 1)
+		} else {
+			n.Month = MonthStart(next)
+		}
+	} else {
+		n.Month = MonthStart(next)
+	}
 	n.Focus = true
 	n.EnterKeyNav()
 	return true

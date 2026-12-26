@@ -56,7 +56,10 @@ func BuildDayGrid(month time.Time, months int, mode Mode, val Value, cons Constr
 		months = MaxVisibleMonths
 	}
 	out.Months = months
-	rangeScan := mode == ModeRange && !val.Start.IsZero() && val.End.IsZero() && cons.DisabledDate != nil
+	activeRangeStart := mode == ModeRange && HasActiveRangeStart(val, cons)
+	rangeScan := activeRangeStart && cons.DisabledDate != nil
+	var lastWeekStart, lastWeekEnd int
+	var hasLastWeek, lastWeekAllowed bool
 	for m := range months {
 		curMonth := ShiftMonth(month, m)
 		start := AddCivilDays(curMonth, -WeekOffset(curMonth, first))
@@ -69,9 +72,30 @@ func BuildDayGrid(month time.Time, months int, mode Mode, val Value, cons Constr
 					out.Hidden[slot] = true
 					continue
 				}
-				if !rangeScan {
-					out.Allowed[slot] = AllowsDay(mode, val, cons, first, day)
+				if rangeScan {
+					continue
 				}
+				if mode == ModeRange && !activeRangeStart {
+					out.Allowed[slot] = cons.Allows(day)
+					continue
+				}
+				if mode == ModeWeek {
+					dn := DateNumber(day)
+					if hasLastWeek && dn >= lastWeekStart && dn <= lastWeekEnd {
+						out.Allowed[slot] = lastWeekAllowed
+						continue
+					}
+					unit := DateUnit(day, ModeWeek, first)
+					ws, we := DateNumber(unit.Start), DateNumber(unit.End)
+					if dn >= ws && dn <= we {
+						lastWeekAllowed = cons.AllowsRange(unit)
+						lastWeekStart, lastWeekEnd = ws, we
+						hasLastWeek = true
+						out.Allowed[slot] = lastWeekAllowed
+						continue
+					}
+				}
+				out.Allowed[slot] = AllowsDay(mode, val, cons, first, day)
 			}
 		}
 	}
@@ -266,7 +290,7 @@ func IsPickingRangeEnd(dayGrid bool, mode Mode, disabled, readOnly bool, val Val
 // optional candidate end day.
 func ResolvePreview(val Value, candidate time.Time) PreviewState {
 	st := PreviewState{
-		ConfirmedSpan: !val.End.IsZero() && DateNumber(val.Start) < DateNumber(val.End),
+		ConfirmedSpan: !val.Start.IsZero() && !val.End.IsZero() && DateNumber(val.Start) < DateNumber(val.End),
 	}
 	if !candidate.IsZero() && !val.Start.IsZero() && !SameDate(candidate, val.Start) {
 		st.End = candidate

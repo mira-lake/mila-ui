@@ -225,7 +225,7 @@ func TestDayGridUnitGridAndCellRoles(t *testing.T) {
 func TestCalendarNavAndKeyboard(t *testing.T) {
 	var nav CalendarNav
 	seed := utcDay(2026, time.May, 12)
-	nav.Sync(Value{}, seed, ModeDay)
+	nav.Sync(Value{}, seed, ModeDay, 1)
 	if DateNumber(nav.Cursor) != 20260512 || DateNumber(nav.Month) != 20260501 {
 		t.Fatalf("initial Sync = %+v", nav)
 	}
@@ -235,13 +235,13 @@ func TestCalendarNavAndKeyboard(t *testing.T) {
 		t.Fatalf("StepPage(+1) = %v", nav.Month)
 	}
 	east := time.FixedZone("UTC+09", 9*3600)
-	nav.Sync(Value{}, time.Date(2026, time.May, 12, 0, 0, 0, 0, east), ModeDay)
+	nav.Sync(Value{}, time.Date(2026, time.May, 12, 0, 0, 0, 0, east), ModeDay, 1)
 	if DateNumber(nav.Month) != 20260601 || nav.Month.Location() != east {
 		t.Fatalf("location-only Sync = %v (%v)", nav.Month, nav.Month.Location())
 	}
 	// Mode change clears transient keyNav.
 	nav.EnterKeyNav()
-	nav.Sync(Value{}, seed, ModeRange)
+	nav.Sync(Value{}, seed, ModeRange, 1)
 	if nav.KeyNav {
 		t.Fatal("mode change must clear KeyNav")
 	}
@@ -341,18 +341,18 @@ func TestCalendarNavAndKeyboard(t *testing.T) {
 		}
 	}
 	// StepDayKey skips disabled day 14 -> 15.
-	if !nav.StepDayKey(wed, NavRight, time.Sunday, false, ModeDay, Value{}, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 14 }}) || DateNumber(nav.Cursor) != 20260515 {
+	if !nav.StepDayKey(wed, NavRight, time.Sunday, false, ModeDay, Value{}, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 14 }}, nil) || DateNumber(nav.Cursor) != 20260515 {
 		t.Fatalf("StepDayKey skip disabled = %v", nav.Cursor)
 	}
 	// StepDayKey returns false when all days disabled.
-	if nav.StepDayKey(wed, NavRight, time.Sunday, false, ModeDay, Value{}, Constraints{DisabledDate: func(time.Time) bool { return true }}) {
+	if nav.StepDayKey(wed, NavRight, time.Sunday, false, ModeDay, Value{}, Constraints{DisabledDate: func(time.Time) bool { return true }}, nil) {
 		t.Fatal("StepDayKey all disabled should fail")
 	}
 	// StepDayKey in Range mode uses FindRangeStep.
-	if !nav.StepDayKey(utcDay(2026, time.May, 10), NavRight, time.Sunday, false, ModeRange, rangeVal, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 15 }}) || DateNumber(nav.Cursor) != 20260511 {
+	if !nav.StepDayKey(utcDay(2026, time.May, 10), NavRight, time.Sunday, false, ModeRange, rangeVal, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 15 }}, nil) || DateNumber(nav.Cursor) != 20260511 {
 		t.Fatalf("StepDayKey range = %v", nav.Cursor)
 	}
-	if nav.StepDayKey(utcDay(2026, time.May, 10), NavRight, time.Sunday, false, ModeRange, rangeVal, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 11 }}) {
+	if nav.StepDayKey(utcDay(2026, time.May, 10), NavRight, time.Sunday, false, ModeRange, rangeVal, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 11 }}, nil) {
 		t.Fatal("StepDayKey range blocked forward should fail")
 	}
 

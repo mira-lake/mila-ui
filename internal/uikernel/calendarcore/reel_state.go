@@ -36,6 +36,8 @@ type ReelColumnState struct {
 	DragAccum        float32
 	DragRaw          float32
 	DragOriginTarget float32
+	LastDragRawSlot  int
+	HasDragRawSlot   bool
 	WheelAcc         float32
 	WheelAt          time.Time
 	TypeBuf          []rune
@@ -81,6 +83,7 @@ func (c *ReelColumnState) RetireInput() {
 	c.Dragging = false
 	c.DragMoved = false
 	c.DragAccum = 0
+	c.HasDragRawSlot = false
 	c.WheelAcc = 0
 	c.ClearTypeahead()
 }
@@ -385,6 +388,10 @@ func (s *ReelState) BeginDrag(colIdx int, y float32, p ReelDomain) {
 	col.DragAccum = 0
 	col.DragRaw = col.Shown
 	col.WheelAcc = 0
+	shownSlot := int(math.Round(float64(col.Shown)))
+	targetSlot := int(math.Round(float64(col.Target)))
+	col.HasDragRawSlot = shownSlot == targetSlot
+	col.LastDragRawSlot = shownSlot
 }
 
 // RestoreDrag rolls back an active drag to its saved origin snapshot.
@@ -437,8 +444,28 @@ func (s *ReelState) ApplySlot(colIdx int, specs []ReelColSpec, rawSlot int, snap
 	}
 	sp := specs[colIdx]
 	col := &s.Cols[colIdx]
+	if !snapActive {
+		if col.HasDragRawSlot && col.LastDragRawSlot == rawSlot {
+			return
+		}
+		col.HasDragRawSlot = true
+		col.LastDragRawSlot = rawSlot
+	}
 	candidate, clampedRaw := p.CandidateForSlot(s.Draft, sp, rawSlot)
-	resolved, _ := p.Resolve(candidate)
+	if SameWallMoment(candidate, s.Draft) {
+		if snapActive {
+			col.Target = float32(clampedRaw)
+		}
+		return
+	}
+	resolved, ok := p.Resolve(candidate)
+	if !ok {
+		if snapActive {
+			want := p.IndexFor(s.Draft, sp.Kind)
+			col.Target = float32(NearestReelSlot(col.Target, want, sp))
+		}
+		return
+	}
 	changed := !SameWallMoment(s.Draft, resolved)
 	if snapActive {
 		for i := range specs {
@@ -502,13 +529,15 @@ func (s *ReelState) ApplyPreset(target time.Time, p ReelDomain, reduced bool) {
 	s.SyncColumns(p, reduced)
 }
 
-// Commit updates Observed and retires input when confirmed is committed.
+// Commit updates Draft, Observed, and column targets while retiring input when
+// confirmed is committed.
 func (s *ReelState) Commit(confirmed time.Time, p ReelDomain) {
 	s.RetireInput()
 	s.Announced = ""
 	if SameWallMoment(s.Draft, confirmed) {
 		s.PendingSpeak = false
 	}
+	s.Draft = confirmed
 	s.SyncColumns(p, true)
 	s.Observed = confirmed
 }

@@ -25,42 +25,41 @@ const (
 	reelFooterCompactOnly
 )
 
-func (ctrl *reelCardCtrl) footerFits(sn *reelCardSnap, tok *theme.Tokens, showReset bool) bool {
+func (ctrl *reelCardCtrl) footerFits(contentW float32, presets []DateReelPreset, tok *theme.Tokens, showReset bool) bool {
 	c := ctrl.ctx.Value()
 	if c == nil || tok == nil {
 		return true
 	}
 	font := reelFontFamily(tok)
-	confirmW := measureReelTextWidth(c, font, ctrl.confirmTextMemo.Get(), tok.Typography.Body, s.Medium, false)
+	confirmW := measureReelTextWidth(c, &ctrl.footerTextCache, font, ctrl.confirmTextMemo.Get(), tok.Typography.Body, s.Medium, false)
 	var cancelW float32
 	if showReset {
-		cancelW = measureReelTextWidth(c, font, ctrl.cancelTextMemo.Get(), tok.Typography.Body, s.Medium, false)
+		cancelW = measureReelTextWidth(c, &ctrl.footerTextCache, font, ctrl.cancelTextMemo.Get(), tok.Typography.Body, s.Medium, false)
 	}
-	remaining := calendarcore.ReelFooterRemainingWidth(sn.contentW, confirmW, cancelW, showReset, len(sn.presets))
-	for _, preset := range sn.presets {
+	remaining := calendarcore.ReelFooterRemainingWidth(contentW, confirmW, cancelW, showReset, len(presets))
+	for _, preset := range presets {
 		if remaining < 0 {
 			return false
 		}
-		remaining -= measureReelTextWidth(c, font, preset.Label, tok.Typography.Caption, s.Medium, false)
+		remaining -= measureReelTextWidth(c, &ctrl.footerTextCache, font, preset.Label, tok.Typography.Caption, s.Medium, false)
 	}
 	return remaining >= 0
 }
 
 func (ctrl *reelCardCtrl) renderFooter() {
-	type footerSpec struct {
-		kind       reelFooterLayoutKind
-		hasPresets bool
-		showReset  bool
-		stretch    bool
+	inPopover := ctrl.popupAction != nil
+
+	type footerBaseSpec struct {
+		contentW  float32
+		compact   bool
+		showReset bool
+		stretch   bool
 	}
-	footerMemo := ui.NewMemoFunc(func() *footerSpec {
+	footerBaseMemo := ui.NewMemo(func() footerBaseSpec {
 		sn := ctrl.snapMemo.Get()
-		tok := ctrl.tokens.Get()
 		if sn == nil {
-			return &footerSpec{}
+			return footerBaseSpec{}
 		}
-		inPopover := ctrl.popupAction != nil
-		hasPresets := len(sn.presets) > 0
 		_, showReset, stretch := calendarcore.ReelFooterFlags(
 			sn.draft,
 			sn.value,
@@ -73,36 +72,60 @@ func (ctrl *reelCardCtrl) renderFooter() {
 			sn.domain.Layout,
 			sn.domain.MinuteStep,
 		)
-		kind := reelFooterDefault
-		switch {
-		case hasPresets && (sn.compact || !ctrl.footerFits(sn, tok, showReset)):
-			kind = reelFooterStackedPresets
-		case sn.compact:
-			kind = reelFooterCompactOnly
+		return footerBaseSpec{
+			contentW:  sn.contentW,
+			compact:   sn.compact,
+			showReset: showReset,
+			stretch:   stretch,
 		}
-		return &footerSpec{
-			kind:       kind,
-			hasPresets: hasPresets,
-			showReset:  showReset,
-			stretch:    stretch,
-		}
-	}, func(a, b *footerSpec) bool { return *a == *b })
+	})
 
 	presetIdxMemo := ui.NewMemoFunc(func() *reelPresetIndex {
-		sn := ctrl.snapMemo.Get()
-		if sn == nil || len(sn.presets) == 0 {
+		if ctrl.presetsSource == nil {
 			return &reelPresetIndex{}
 		}
-		seen := make(presetOccurrences, len(sn.presets))
-		keys := make([]string, len(sn.presets))
-		byKey := make(map[string]DateReelPreset, len(sn.presets))
-		for i, p := range sn.presets {
+		ps := *ctrl.presetsSource.Get()
+		if len(ps) == 0 {
+			return &reelPresetIndex{}
+		}
+		seen := make(presetOccurrences, len(ps))
+		keys := make([]string, len(ps))
+		byKey := make(map[string]DateReelPreset, len(ps))
+		for i, p := range ps {
 			k := seen.key(p.ID, i)
 			keys[i] = k
 			byKey[k] = p
 		}
 		return &reelPresetIndex{keys: keys, byKey: byKey}
 	}, nil)
+
+	type footerSpec struct {
+		kind       reelFooterLayoutKind
+		hasPresets bool
+		showReset  bool
+		stretch    bool
+	}
+	footerMemo := ui.NewMemo(func() footerSpec {
+		base := footerBaseMemo.Get()
+		var presets []DateReelPreset
+		if ctrl.presetsSource != nil {
+			presets = *ctrl.presetsSource.Get()
+		}
+		hasPresets := len(presets) > 0
+		kind := reelFooterDefault
+		switch {
+		case hasPresets && (base.compact || !ctrl.footerFits(base.contentW, presets, ctrl.tokens.Get(), base.showReset)):
+			kind = reelFooterStackedPresets
+		case base.compact:
+			kind = reelFooterCompactOnly
+		}
+		return footerSpec{
+			kind:       kind,
+			hasPresets: hasPresets,
+			showReset:  base.showReset,
+			stretch:    base.stretch,
+		}
+	})
 
 	renderPresets := func() {
 		group := ui.Row().
@@ -131,16 +154,16 @@ func (ctrl *reelCardCtrl) renderFooter() {
 					disabled bool
 					accent   s.Color
 				}
-				chipMemo := ui.NewMemoFunc(func() *chipSnap {
+				chipMemo := ui.NewMemoFunc(func() chipSnap {
 					sn := ctrl.snapMemo.Get()
 					p, ok := presetIdxMemo.Get().byKey[key]
 					if sn == nil || !ok {
-						return &chipSnap{disabled: true}
+						return chipSnap{disabled: true}
 					}
 					target := calendarcore.ReelPresetTarget(p.Time, sn.now, sn.draft, sn.domain.Layout, sn.domain.MinuteStep)
 					allowed := sn.domain.Allowed(target)
 					active := calendarcore.SameWallMoment(sn.draft, target)
-					return &chipSnap{
+					return chipSnap{
 						label:    p.Label,
 						target:   target,
 						allowed:  allowed,
@@ -148,7 +171,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 						disabled: sn.disabled || sn.readOnly || !allowed,
 						accent:   sn.accent,
 					}
-				}, func(a, b *chipSnap) bool { return *a == *b })
+				}, func(a, b chipSnap) bool { return a == b })
 
 				chip := button.Button(
 					func() string { return chipMemo.Get().label },
@@ -209,7 +232,6 @@ func (ctrl *reelCardCtrl) renderFooter() {
 	}
 
 	renderActions := func() {
-		inPopover := ctrl.popupAction != nil
 		showResetMemo := ui.NewMemo(func() bool { return footerMemo.Get().showReset })
 		row := ui.Row().Style(s.Dynamic(func() s.Attr {
 			base := s.Of(s.NoShrink(true), s.Gap(8), s.Align(s.Center))
@@ -231,7 +253,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 					},
 				).Disabled(func() bool {
 					sn := ctrl.snapMemo.Get()
-					return sn == nil || sn.disabled || (!inPopover && sn.readOnly && ctrl.onCancel == nil)
+					return sn == nil || sn.disabled || (!inPopover && sn.readOnly)
 				})
 				cancelBtn.Style(s.Dynamic(func() s.Attr {
 					if footerMemo.Get().stretch && !inPopover {
@@ -240,7 +262,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 					return s.Attr{}
 				}))
 				ctrl.bindFooterClick(cancelBtn, func(_ *reelCardSnap) {
-					ctrl.resetSession()
+					ctrl.cancelOrReset()
 				})
 			})
 

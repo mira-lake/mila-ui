@@ -312,9 +312,9 @@ func TestRangeReachableBoundsAndStepEdgeCases(t *testing.T) {
 	if _, found, handled := FindRangeStep(ModeRange, val, cons, utcDay(2026, time.June, 18), -1, 2); !handled || found {
 		t.Fatalf("FindRangeStep backward short window = found:%v handled:%v", found, handled)
 	}
-	// Disabled start returns handled=true, found=false.
+	// Disabled start falls back (handled=false) so navigation can recover with a fresh start.
 	disStart := Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 10 }}
-	if _, found, handled := FindRangeStep(ModeRange, val, disStart, start, 1, 10); !handled || found {
+	if _, found, handled := FindRangeStep(ModeRange, val, disStart, start, 1, 10); handled || found {
 		t.Fatalf("disabled start = found:%v handled:%v", found, handled)
 	}
 	// MaxDays = math.MaxInt does not overflow.

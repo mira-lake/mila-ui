@@ -63,6 +63,9 @@ func EstimateDatePresetsHeight(count int, labelAt func(int) string, innerW float
 	rows := 1
 	rowW := float32(0)
 	for i := range count {
+		if m.PresetsMaxHeight > 0 && float32(rows)*m.ControlHeightSmall+float32(rows-1)*m.SpaceMicro >= m.PresetsMaxHeight {
+			break
+		}
 		itemW := max(float32(36), 16+float32(utf8.RuneCountInString(labelAt(i)))*7.5)
 		if rowW > 0 && rowW+m.SpaceMicro+itemW > innerW {
 			rows++

@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"math"
+	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -32,7 +33,41 @@ var (
 		s.Align(s.Center),
 		s.Justify(s.Center),
 	)
+	reelKeysRelative24    = []string{"day", "hour", "minute"}
+	reelKeysRelative12    = []string{"day", "hour", "minute", "period"}
+	reelKeysCalendarMDY24 = []string{"month", "day", "year", "hour", "minute"}
+	reelKeysCalendarMDY12 = []string{"month", "day", "year", "hour", "minute", "period"}
+	reelKeysCalendarYMD24 = []string{"year", "month", "day", "hour", "minute"}
+	reelKeysCalendarYMD12 = []string{"year", "month", "day", "hour", "minute", "period"}
+	reelKeysTime24        = []string{"hour", "minute"}
+	reelKeysTime12        = []string{"hour", "minute", "period"}
 )
+
+func reelColumnKeysFor(d calendarcore.ReelDomain) []string {
+	switch d.Layout {
+	case calendarcore.ReelCalendar:
+		if d.YMDOrder {
+			if d.TwentyFour {
+				return reelKeysCalendarYMD24
+			}
+			return reelKeysCalendarYMD12
+		}
+		if d.TwentyFour {
+			return reelKeysCalendarMDY24
+		}
+		return reelKeysCalendarMDY12
+	case calendarcore.ReelTime:
+		if d.TwentyFour {
+			return reelKeysTime24
+		}
+		return reelKeysTime12
+	default:
+		if d.TwentyFour {
+			return reelKeysRelative24
+		}
+		return reelKeysRelative12
+	}
+}
 
 type reelDrumMeta struct {
 	label    string
@@ -41,6 +76,7 @@ type reelDrumMeta struct {
 	height   float32
 	lo, hi   float64
 	idx      int
+	paintSig uint64
 	disabled bool
 	readOnly bool
 	unavail  bool
@@ -49,16 +85,56 @@ type reelDrumMeta struct {
 }
 
 func reelStamp(vals ...uint64) uint64 {
-	const (
-		offset64 = 14695981039346656037
-		prime64  = 1099511628211
-	)
-	h := uint64(offset64)
+	h := stampInit()
 	for _, v := range vals {
-		h ^= v
-		h *= prime64
+		h = stampUint64(h, v)
 	}
 	return h
+}
+
+func dateColumnPaintSig(sn *reelCardSnap, spec calendarcore.ReelColSpec, entryIdx int) uint64 {
+	switch spec.Kind {
+	case calendarcore.ReelColRelativeDay, calendarcore.ReelColMonth, calendarcore.ReelColCalendarDay, calendarcore.ReelColYear:
+	default:
+		return 0
+	}
+	p := sn.domain
+	var dimMask uint64
+	if spec.Kind != calendarcore.ReelColYear && spec.Count > 0 {
+		for k := -5; k <= 5; k++ {
+			slot := entryIdx + k
+			var idx int
+			if spec.Cyclic {
+				idx = calendarcore.ModFloor(slot, spec.Count)
+			} else {
+				if slot < 0 || slot >= spec.Count {
+					continue
+				}
+				idx = slot
+			}
+			var dimmed bool
+			switch spec.Kind {
+			case calendarcore.ReelColRelativeDay:
+				day := calendarcore.AddCivilDays(p.MinDay, idx)
+				dimmed = !calendarcore.DayAllowed(day, p.MinDay, p.MaxDay, p.Constraints)
+			case calendarcore.ReelColMonth:
+				dimmed = p.MonthDimmed(sn.draft, idx)
+			case calendarcore.ReelColCalendarDay:
+				_, dimmed = p.CalendarDayEntry(sn.draft, idx)
+			}
+			if dimmed {
+				dimMask |= 1 << uint(k+5)
+			}
+		}
+	}
+	return reelStamp(
+		uint64(calendarcore.DateNumber(p.Today)),
+		uint64(calendarcore.DateNumber(p.MinDay)),
+		uint64(calendarcore.DateNumber(p.MaxDay)),
+		uint64(calendarcore.DateNumber(p.Constraints.Min)),
+		uint64(calendarcore.DateNumber(p.Constraints.Max)),
+		dimMask,
+	)
 }
 
 func (ctrl *reelCardCtrl) renderStage() {
@@ -85,21 +161,17 @@ func (ctrl *reelCardCtrl) renderStage() {
 		stageInit = true
 	})
 
-	columnKeys := func() []string {
+	columnKeysMemo := ui.NewMemoFunc(func() []string {
 		sn := ctrl.snapMemo.Get()
 		if sn == nil || len(sn.specs) == 0 {
 			return nil
 		}
-		keys := make([]string, len(sn.specs))
-		for i, sp := range sn.specs {
-			keys[i] = sp.Key
-		}
-		return keys
-	}
+		return reelColumnKeysFor(sn.domain)
+	}, slices.Equal)
 
 	stage.Children(func() {
 		ui.Row().BaseStyle(reelReelsRowBase).Children(func() {
-			mount.ForStrings(columnKeys, func(k string) { ctrl.renderColumnItem(k) })
+			mount.ForStrings(columnKeysMemo.Get, func(k string) { ctrl.renderColumnItem(k) })
 		})
 	})
 }
@@ -137,22 +209,22 @@ func (ctrl *reelCardCtrl) mountColumnMotion(colKey string) *reelColumnMotion {
 	return m
 }
 
-func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string) *ui.Memo[*reelDrumMeta] {
-	return ui.NewMemoFunc(func() *reelDrumMeta {
+func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string) *ui.Memo[reelDrumMeta] {
+	return ui.NewMemo(func() reelDrumMeta {
 		sn := ctrl.snapMemo.Get()
 		tok := ctrl.tokens.Get()
 		c := ctrl.ctx.Value()
 		if sn == nil || sn.state == nil || c == nil {
-			return &reelDrumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
+			return reelDrumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
 		}
 		_, spec, ok := sn.columnByKey(colKey)
 		if !ok {
-			return &reelDrumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
+			return reelDrumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
 		}
 		entryIdx := sn.domain.IndexFor(sn.draft, spec.Kind)
 		val, _ := reelEntry(c, sn.domain, spec, &sn.state.metrics, sn.draft, entryIdx)
 		lo, hi := calendarcore.ColumnBoundsRange(spec, sn.draft)
-		return &reelDrumMeta{
+		return reelDrumMeta{
 			label:    spec.Label,
 			value:    val,
 			width:    spec.Width,
@@ -160,13 +232,14 @@ func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string) *ui.Memo[*reelDrumMet
 			lo:       float64(lo),
 			hi:       float64(hi),
 			idx:      entryIdx,
+			paintSig: dateColumnPaintSig(sn, spec, entryIdx),
 			disabled: sn.disabled,
 			readOnly: sn.readOnly,
 			unavail:  sn.unavailable,
 			radius:   tok.Radius.Control,
 			hasCol:   true,
 		}
-	}, func(a, b *reelDrumMeta) bool { return *a == *b })
+	})
 }
 
 func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
@@ -260,58 +333,56 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 	ctrl.renderColumnColon(colKey)
 }
 
-func (ctrl *reelCardCtrl) watchDrumRepaint(drum ui.Element, metaMemo *ui.Memo[*reelDrumMeta], colMotion *reelColumnMotion) {
-	// Pure-paint repaint trigger: steady animation frames only update colMotion.anim,
-	// triggering drum.Repaint() with zero layout or element churn.
-	paintutil.RepaintOn(func() any {
+func (ctrl *reelCardCtrl) watchDrumRepaint(drum ui.Element, metaMemo *ui.Memo[reelDrumMeta], colMotion *reelColumnMotion) {
+	// Split high-frequency animation position from lower-frequency metadata and
+	// theme state using typed watchers to keep animation frames allocation-free.
+	animReady := false
+	readers.WatchUint64(func() uint64 {
+		return uint64(canonicalFloat32Bits(colMotion.anim.Get()))
+	}, func(_, _ uint64) {
+		if !animReady {
+			animReady = true
+			return
+		}
+		if drum.Valid() {
+			drum.Repaint()
+		}
+	})
+
+	staticReady := false
+	readers.WatchUint64(func() uint64 {
 		sn := ctrl.snapMemo.Get()
 		m := metaMemo.Get()
-		var locale string
+		h := stampInit()
+		h = stampUint64(h, paintutil.TokenStamp(ctrl.tokens.Get()))
 		if c := ctrl.ctx.Value(); c != nil {
-			locale = c.Locale()
+			h = stampString(h, c.Locale())
 		}
-		var rtl bool
-		var acc s.Color
-		var draftUnix int64
 		if sn != nil {
-			rtl = sn.rtl
-			acc = sn.accent
-			draftUnix = sn.draft.Unix()
+			h = stampBool(h, sn.rtl)
+			h = stampUint64(h, uint64(sn.accent.R)|uint64(sn.accent.G)<<8|uint64(sn.accent.B)<<16|uint64(sn.accent.A)<<24)
+			h = stampUint64(h, uint64(sn.draft.Unix()))
 		}
-		return struct {
-			anim      uint32
-			tokStamp  uint64
-			locale    string
-			rtl       bool
-			focusVis  bool
-			disabled  bool
-			readOnly  bool
-			unavail   bool
-			hasCol    bool
-			acc       s.Color
-			draftUnix int64
-			idx       int
-			width     uint32
-			height    uint32
-			radius    uint32
-		}{
-			anim:      canonicalFloat32Bits(colMotion.anim.Get()),
-			tokStamp:  paintutil.TokenStamp(ctrl.tokens.Get()),
-			locale:    locale,
-			rtl:       rtl,
-			focusVis:  drum.FocusVisible(),
-			disabled:  m.disabled,
-			readOnly:  m.readOnly,
-			unavail:   m.unavail,
-			hasCol:    m.hasCol,
-			acc:       acc,
-			draftUnix: draftUnix,
-			idx:       m.idx,
-			width:     canonicalFloat32Bits(m.width),
-			height:    canonicalFloat32Bits(m.height),
-			radius:    canonicalFloat32Bits(m.radius),
+		h = stampBool(h, drum.FocusVisible())
+		h = stampBool(h, m.disabled)
+		h = stampBool(h, m.readOnly)
+		h = stampBool(h, m.unavail)
+		h = stampBool(h, m.hasCol)
+		h = stampUint64(h, uint64(m.idx))
+		h = stampUint64(h, m.paintSig)
+		h = stampUint64(h, uint64(canonicalFloat32Bits(m.width)))
+		h = stampUint64(h, uint64(canonicalFloat32Bits(m.height)))
+		h = stampUint64(h, uint64(canonicalFloat32Bits(m.radius)))
+		return h
+	}, func(_, _ uint64) {
+		if !staticReady {
+			staticReady = true
+			return
 		}
-	}, drum)
+		if drum.Valid() {
+			drum.Repaint()
+		}
+	})
 }
 
 func (ctrl *reelCardCtrl) renderColumnColon(colKey string) {

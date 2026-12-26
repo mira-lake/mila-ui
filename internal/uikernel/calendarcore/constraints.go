@@ -59,13 +59,19 @@ func (c Constraints) AllowsRange(r DateRange) bool {
 	return true
 }
 
+// HasActiveRangeStart reports whether val is awaiting a second range endpoint
+// anchored on a start day that is still allowed by cons.
+func HasActiveRangeStart(val Value, cons Constraints) bool {
+	return !val.Start.IsZero() && val.End.IsZero() && cons.Allows(Civil(val.Start))
+}
+
 // AllowsDay reports whether day is selectable under mode, current selection val,
 // constraints cons, and week start first.
 func AllowsDay(mode Mode, val Value, cons Constraints, first time.Weekday, day time.Time) bool {
 	if !cons.Allows(day) {
 		return false
 	}
-	if mode == ModeRange && !val.Start.IsZero() && val.End.IsZero() {
+	if mode == ModeRange && HasActiveRangeStart(val, cons) {
 		return cons.AllowsRange(OrderedRange(val.Start, day))
 	}
 	if mode == ModeWeek {
@@ -92,32 +98,60 @@ func NextValue(v Value, d time.Time, mode Mode, first time.Weekday) Value {
 	d = Civil(d)
 	switch mode {
 	case ModeMultiple:
-		var days []time.Time
-		if v.Days != nil {
-			days = make([]time.Time, len(v.Days))
-			copy(days, v.Days)
-		}
+		dn := DateNumber(d)
+		n := len(v.Days)
+		sorted := true
 		found := -1
-		for i, x := range days {
-			if SameDate(x, d) {
+		insertAt := n
+		prevNum := 0
+		for i, x := range v.Days {
+			xn := DateNumber(x)
+			if i > 0 && xn < prevNum {
+				sorted = false
+			}
+			prevNum = xn
+			if found < 0 && xn == dn {
 				found = i
-				break
+			}
+			if sorted && insertAt == n && xn > dn {
+				insertAt = i
 			}
 		}
-		if found >= 0 {
-			copy(days[found:], days[found+1:])
-			days[len(days)-1] = time.Time{}
-			days = days[:len(days)-1]
-			if len(days) == 0 {
-				days = nil
+		if sorted {
+			if found >= 0 {
+				if n == 1 {
+					v.Days = nil
+				} else {
+					days := make([]time.Time, n-1)
+					copy(days[:found], v.Days[:found])
+					copy(days[found:], v.Days[found+1:])
+					v.Days = days
+				}
+			} else {
+				days := make([]time.Time, n+1)
+				copy(days[:insertAt], v.Days[:insertAt])
+				days[insertAt] = d
+				copy(days[insertAt+1:], v.Days[insertAt:])
+				v.Days = days
 			}
 		} else {
-			days = append(days, d)
+			days := make([]time.Time, n)
+			copy(days, v.Days)
+			if found >= 0 {
+				copy(days[found:], days[found+1:])
+				days[n-1] = time.Time{}
+				days = days[:n-1]
+				if len(days) == 0 {
+					days = nil
+				}
+			} else {
+				days = append(days, d)
+			}
+			sort.Slice(days, func(i, j int) bool {
+				return DateNumber(days[i]) < DateNumber(days[j])
+			})
+			v.Days = days
 		}
-		sort.Slice(days, func(i, j int) bool {
-			return DateNumber(days[i]) < DateNumber(days[j])
-		})
-		v.Days = days
 	case ModeRange:
 		if v.Start.IsZero() || !v.End.IsZero() {
 			v.DateRange = DateRange{Start: d}
@@ -133,6 +167,13 @@ func NextValue(v Value, d time.Time, mode Mode, first time.Weekday) Value {
 // TryPick validates picking d under mode and constraints, returning the next
 // value and true when the pick is permitted.
 func TryPick(v Value, d time.Time, mode Mode, cons Constraints, first time.Weekday) (Value, bool) {
+	if mode == ModeRange && !v.Start.IsZero() && v.End.IsZero() && !cons.Allows(Civil(v.Start)) {
+		d = Civil(d)
+		if !cons.Allows(d) {
+			return Value{}, false
+		}
+		return Value{DateRange: DateRange{Start: d}}, true
+	}
 	next := NextValue(v, d, mode, first)
 	valid := cons.Allows(d)
 	if mode != ModeMultiple && !next.End.IsZero() {
@@ -261,6 +302,7 @@ func FillRangeAllowed(
 
 	start := Civil(val.Start)
 	if !cons.Allows(start) {
+		fallback()
 		return
 	}
 
@@ -328,7 +370,7 @@ func FindRangeStep(mode Mode, val Value, cons Constraints, d time.Time, directio
 	}
 	start := Civil(val.Start)
 	if !cons.Allows(start) {
-		return time.Time{}, false, true
+		return time.Time{}, false, false
 	}
 	if d.IsZero() || d.Location() != start.Location() || !Civil(d).Equal(d) {
 		return time.Time{}, false, false

@@ -22,6 +22,7 @@ type triggerOptions struct {
 	clearLabel   prop.Text
 	clearable    bool
 	hasValue     func() bool
+	captureClear func() func() bool
 	readOnly     prop.Bool
 }
 
@@ -110,6 +111,13 @@ func mountDateTrigger(
 			}
 			anchor = button.Button(btnLabel, opts).
 				Role(ui.RolePopUpButton).
+				Value(func() string {
+					dm := display.Get()
+					if dm.placeholder {
+						return ""
+					}
+					return dm.text
+				}).
 				Style(o.triggerStyle)
 
 			anchorDis = paintutil.EffectiveDisabled(anchor)
@@ -129,10 +137,11 @@ func mountDateTrigger(
 				})
 			}
 
-			mount.BindRootGuardedClick(anchor, func() bool {
+			triggerEnabled := func() bool {
 				ui.Flush()
 				return !effDis.Peek()
-			}, func() {
+			}
+			mount.BindRootGuardedClick(anchor, triggerEnabled, func() {
 				if onToggle != nil {
 					onToggle()
 				}
@@ -141,9 +150,8 @@ func mountDateTrigger(
 			if o.clearable {
 				ui.Show(showClearMemo, func() {
 					clearDis := func() bool { return disSig.Get() || prop.ReadBool(o.readOnly) }
-					attachInlineClearButton(tokens, o.clearLabel, clearDis, func() {
-						ui.Flush()
-						if effDis.Peek() || readers.PeekBool(o.readOnly) {
+					attachInlineClearButton(tokens, anchor, alive, effDis, o.clearLabel, clearDis, o.readOnly, o.captureClear, func() {
+						if !triggerEnabled() || readers.PeekBool(o.readOnly) {
 							return
 						}
 						if onClear != nil {
@@ -170,8 +178,13 @@ func mountDateTrigger(
 
 func attachInlineClearButton(
 	tokens ui.Reader[*theme.Tokens],
+	anchor ui.Element,
+	alive *bool,
+	effDis ui.Reader[bool],
 	label prop.Text,
 	disabled func() bool,
+	readOnly prop.Bool,
+	captureClear func() func() bool,
 	onClick func(),
 ) {
 	ui.Box().
@@ -189,7 +202,52 @@ func attachInlineClearButton(
 				s.Height(22),
 				s.Radius(func() float32 { return tokens.Get().Radius.Small }),
 			)
-			mount.BindGuardedClick(clearBtn, func() bool { return !ui.Untrack(disabled) }, onClick)
+			var roEpoch uint64
+			if readOnly != nil {
+				readers.WatchInt(func() int {
+					flags := 0
+					if effDis.Get() {
+						flags |= 1
+					}
+					if prop.ReadBool(readOnly) {
+						flags |= 2
+					}
+					return flags
+				}, func(next, prev int) {
+					if next&2 != 0 && prev&2 == 0 {
+						roEpoch++
+					}
+				})
+			}
+			blocked := mount.GuardTargetRelease(clearBtn, func() func() bool {
+				if ui.Untrack(disabled) || effDis.Peek() || readers.PeekBool(readOnly) {
+					return func() bool { return false }
+				}
+				epoch := roEpoch
+				var checkTarget func() bool
+				if captureClear != nil {
+					checkTarget = captureClear()
+				}
+				return func() bool {
+					if roEpoch != epoch || ui.Untrack(disabled) || effDis.Peek() || readers.PeekBool(readOnly) {
+						return false
+					}
+					return checkTarget == nil || checkTarget()
+				}
+			})
+			clearBtn.OnClick(func() {
+				if blocked() || ui.Untrack(disabled) {
+					return
+				}
+				hadFocus := ui.Untrack(clearBtn.Focused)
+				hadVis := ui.Untrack(clearBtn.FocusVisible)
+				if onClick != nil {
+					onClick()
+				}
+				if hadFocus && *alive && anchor.Valid() && !effDis.Peek() {
+					anchor.Focus(ui.FocusOptions{FocusVisible: hadVis, PreventScroll: true})
+				}
+			})
 		})
 }
 
@@ -204,6 +262,7 @@ type popupBinding struct {
 type popupLifecycle struct {
 	openSig     *ui.Signal[bool]
 	openSeq     *ui.Signal[uint64]
+	closeEpoch  func() uint64
 	isPresented func() bool
 	onBegin     func()
 	onClose     func()
@@ -217,21 +276,26 @@ func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycl
 	sessionSig := ui.NewSignal(uint64(0)).OwnedWrite()
 	var activeGen uint64
 	var sessionSeq uint64
+	var openedClosed uint64
 	alive := mount.Alive()
 
 	readers.WatchUint64(func() uint64 {
-		op := lc.openSig.Get()
+		open := lc.openSig.Get()
 		seq := lc.openSeq.Get()
-		v := seq << 1
-		if op {
-			v |= 1
+		var closed uint64
+		if lc.closeEpoch != nil {
+			closed = lc.closeEpoch()
 		}
-		return v
-	}, func(next, _ uint64) {
+		h := stampInit()
+		h = stampBool(h, open)
+		h = stampUint64(h, seq)
+		h = stampUint64(h, closed)
+		return h
+	}, func(_, _ uint64) {
 		if !*alive {
 			return
 		}
-		if next&1 == 0 {
+		if !lc.openSig.Peek() {
 			activeGen = 0
 			lc.onClose()
 			popupOpenSig.Set(false)
@@ -244,7 +308,12 @@ func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycl
 			popupOpenSig.Set(false)
 			return
 		}
-		if !lc.isPresented() || activeGen == 0 {
+		var closed uint64
+		if lc.closeEpoch != nil {
+			closed = lc.closeEpoch()
+		}
+		if !lc.isPresented() || activeGen == 0 || closed != openedClosed {
+			openedClosed = closed
 			sessionSeq++
 			activeGen = sessionSeq
 			lc.onBegin()
