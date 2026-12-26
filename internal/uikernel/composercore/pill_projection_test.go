@@ -369,3 +369,54 @@ func TestDecodeOverBudgetEditOfAdjacentPill(t *testing.T) {
 		})
 	}
 }
+
+func TestReplaceWholePillBetweenCharacters(t *testing.T) {
+	const text = "甲@x乙"
+	refs := []TrackedRef{{Token: "@x", Trigger: TriggerAttachment, ByteStart: 3, ByteEnd: 5}}
+	p := ProjectInlinePills(text, ComputeHighlights(text, refs, nil))
+	lo, hi := p.CanonSelectionToDisplay(1, 3, refs)
+	display := []rune(p.Display)
+	for _, insert := range []string{"z", "你好", " ", "a\u00a0b"} {
+		n := utf8.RuneCountInString(insert)
+		edited := string(display[:lo]) + insert + string(display[hi:])
+		for _, sel := range []int{-1, lo + n} {
+			if got, a, b := p.DecodeDisplayEdit(edited, sel, sel); got != "甲"+insert+"乙" || a != 1+n || b != a {
+				t.Errorf("%q at %d = %q [%d,%d]", insert, sel, got, a, b)
+			}
+		}
+	}
+	// A lone surviving wrapper edge and a pasted NBSP produce identical displays.
+	if got, _, _ := p.DecodeDisplayEdit(string(display[:lo])+"\u00a0"+string(display[hi:]), -1, -1); got != "甲乙" {
+		t.Errorf("orphan pad: %q", got)
+	}
+}
+
+func TestPlainProjectionClamps(t *testing.T) {
+	p := ProjectInlinePills("", nil)
+	if p.DisplayToCanon(10) != 0 || p.CanonToDisplay(10) != 0 {
+		t.Error("empty draft accepts stale position")
+	}
+	if a, b := ProjectInlinePills("界", nil).CanonSelectionToDisplay(8, -1, nil); a != 1 || b != 0 {
+		t.Errorf("selection = %d,%d", a, b)
+	}
+}
+
+func TestDecodeLargeReplacementKeepsLateWrapper(t *testing.T) {
+	const count = 1000
+	text := strings.Repeat("@x ", count) + "@y"
+	refs := make([]TrackedRef, count+1)
+	for i := range refs {
+		start := 3 * i
+		refs[i] = TrackedRef{Trigger: TriggerMention, Token: text[start : start+2], ByteStart: start, ByteEnd: start + 2}
+	}
+	p := ProjectInlinePills(text, ComputeHighlights(text, refs, nil))
+	prefix := strings.Repeat("Y", count*5) + "\u00a0 "
+	for _, tc := range []struct{ display, want string }{
+		{prefix, prefix},
+		{prefix + "\u00a0@y\u00a0!", prefix + "@y!"},
+	} {
+		if got, _, _ := p.DecodeDisplayEdit(tc.display, -1, -1); got != tc.want {
+			t.Errorf("unexpected ending %q", got[max(0, len(got)-20):])
+		}
+	}
+}

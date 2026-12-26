@@ -160,21 +160,19 @@ func NewParser(cfg ParserConfig) *Parser {
 		categoryPrefixes:        resolveCategoryPrefixes(cfg.CategoryPrefixes, DefaultCategoryPrefixes),
 		mentionCategoryPrefixes: resolveCategoryPrefixes(cfg.MentionCategoryPrefixes, DefaultMentionCategoryPrefixes),
 	}
-	addSpec := func(s TriggerSpec) {
-		if s.Rune == 0 || s.Kind == TriggerNone {
-			return
-		}
-		p.byRune[s.Rune] = s
-		p.byKind[s.Kind] = s
-		if s.AllowSpaceInQuery {
-			p.hasAllowSpace = true
+	// Build reverse lookups from the final registrations only. For multiple
+	// active runes of one kind, the last registration wins.
+	all := append(specs[:len(specs):len(specs)], cfg.ExtraTriggers...)
+	for _, spec := range all {
+		if spec.Rune != 0 && spec.Kind != TriggerNone {
+			p.byRune[spec.Rune] = spec
 		}
 	}
-	for _, s := range specs {
-		addSpec(s)
-	}
-	for _, s := range cfg.ExtraTriggers {
-		addSpec(s)
+	for _, spec := range all {
+		if active, ok := p.byRune[spec.Rune]; ok && spec == active {
+			p.byKind[spec.Kind] = spec
+			p.hasAllowSpace = p.hasAllowSpace || spec.AllowSpaceInQuery
+		}
 	}
 	return p
 }
@@ -184,10 +182,14 @@ func resolveCategoryPrefixes(custom map[string]string, defaults func() map[strin
 		return defaults()
 	}
 	prefixes := make(map[string]string, len(custom))
+	// Prefer the canonical spelling, then the lexicographically first alias.
+	spelling := make(map[string]string, len(custom))
 	for k, v := range custom {
 		key := strings.ToLower(strings.TrimSpace(k))
 		val := strings.TrimSpace(v)
-		if key != "" && val != "" {
+		orig, exists := spelling[key]
+		if key != "" && val != "" && (!exists || k == key || orig != key && k < orig) {
+			spelling[key] = k
 			prefixes[key] = val
 		}
 	}
@@ -221,11 +223,24 @@ func (p *Parser) ParseTriggerWithRefs(text string, caretRune int, refs []Tracked
 		return ActiveTrigger{}, false
 	}
 
+	// Both the query and its forward replacement must stay in the same
+	// uncommitted interval, even when references arrive out of order.
+	floor, limit := 0, len(text)
+	for _, ref := range refs {
+		if ref.ByteStart < 0 || ref.ByteEnd > len(text) || ref.ByteEnd <= ref.ByteStart {
+			continue
+		}
+		if ref.ByteStart >= caretByte {
+			limit = min(limit, ref.ByteStart)
+		} else {
+			floor = max(floor, ref.ByteEnd)
+		}
+	}
 	pos := caretByte
 	curRune := clampedRune
 	sawSpace := false
 
-	for pos > 0 {
+	for pos > floor {
 		r, size := utf8.DecodeLastRuneInString(text[:pos])
 		if r == '\n' || r == '\r' {
 			break
@@ -236,37 +251,39 @@ func (p *Parser) ParseTriggerWithRefs(text string, caretRune int, refs []Tracked
 		if spec, ok := p.byRune[r]; ok {
 			if (!sawSpace || spec.AllowSpaceInQuery) && p.validTriggerAt(text, startByte, pos, spec) {
 				rawQuery := text[pos:caretByte]
-				if !triggerOwnedByTrackedRef(startByte, refs) && (!sawSpace || validSpaceQuery(rawQuery)) {
-					query := rawQuery
-					categoryFilter := ""
-					variantHint := ""
-					switch spec.Kind {
-					case TriggerEntity:
-						categoryFilter, query, variantHint = parseEntityQuery(rawQuery, p.categoryPrefixes)
-					case TriggerMention:
-						if len(rawQuery) < 3 || !IsDrivePrefix(rawQuery[:2]) || (rawQuery[2] != '/' && rawQuery[2] != '\\') {
-							head, rest, found := strings.Cut(rawQuery, ":")
-							if category, ok := p.mentionCategoryPrefixes[strings.ToLower(head)]; found && ok {
-								categoryFilter, query = category, rest
-							}
+				// An earlier query would contain the same invalid whitespace.
+				if sawSpace && !validSpaceQuery(rawQuery) {
+					break
+				}
+				query := rawQuery
+				categoryFilter := ""
+				variantHint := ""
+				switch spec.Kind {
+				case TriggerEntity:
+					categoryFilter, query, variantHint = parseEntityQuery(rawQuery, p.categoryPrefixes)
+				case TriggerMention:
+					if len(rawQuery) < 3 || !IsDrivePrefix(rawQuery[:2]) || (rawQuery[2] != '/' && rawQuery[2] != '\\') {
+						head, rest, found := strings.Cut(rawQuery, ":")
+						if category, ok := p.mentionCategoryPrefixes[strings.ToLower(head)]; found && ok {
+							categoryFilter, query = category, rest
 						}
 					}
-					replaceByteEnd, replaceRuneEnd := p.scanReplaceEnd(text, pos, caretByte, clampedRune, spec.Kind)
-					return ActiveTrigger{
-						Kind:           spec.Kind,
-						Rune:           spec.Rune,
-						RawQuery:       rawQuery,
-						Query:          query,
-						CategoryFilter: categoryFilter,
-						VariantHint:    variantHint,
-						ByteStart:      startByte,
-						ByteEnd:        caretByte,
-						RuneStart:      startRune,
-						RuneEnd:        clampedRune,
-						ReplaceByteEnd: replaceByteEnd,
-						ReplaceRuneEnd: replaceRuneEnd,
-					}, true
 				}
+				replaceByteEnd, replaceRuneEnd := p.scanReplaceEnd(text[:limit], pos, caretByte, clampedRune, spec.Kind)
+				return ActiveTrigger{
+					Kind:           spec.Kind,
+					Rune:           spec.Rune,
+					RawQuery:       rawQuery,
+					Query:          query,
+					CategoryFilter: categoryFilter,
+					VariantHint:    variantHint,
+					ByteStart:      startByte,
+					ByteEnd:        caretByte,
+					RuneStart:      startRune,
+					RuneEnd:        clampedRune,
+					ReplaceByteEnd: replaceByteEnd,
+					ReplaceRuneEnd: replaceRuneEnd,
+				}, true
 			}
 		}
 
@@ -317,15 +334,6 @@ func ValidateTrigger(text string, trig ActiveTrigger) bool {
 	return true
 }
 
-func triggerOwnedByTrackedRef(startByte int, refs []TrackedRef) bool {
-	for _, ref := range refs {
-		if ref.ByteEnd > ref.ByteStart && startByte >= ref.ByteStart && startByte < ref.ByteEnd {
-			return true
-		}
-	}
-	return false
-}
-
 // validSpaceQuery rejects obvious prose continuations when a trigger allows
 // multi-token space queries (such as double whitespace, tabs, completed
 // "#token(variant) prose", or clause punctuation followed by space).
@@ -353,20 +361,41 @@ func validSpaceQuery(rawQuery string) bool {
 }
 
 func (p *Parser) scanReplaceEnd(text string, queryStart, caretByte, caretRune int, kind TriggerKind) (int, int) {
-	end, runeEnd := scanReplaceBody(text, caretByte, caretRune, kind)
-	if kind != TriggerMention || end+1 >= len(text) || text[end] != ':' {
-		return end, runeEnd
+	if kind == TriggerMention {
+		end := p.mentionEnd(text, queryStart)
+		if end >= caretByte {
+			return end, caretRune + utf8.RuneCountInString(text[caretByte:end])
+		}
 	}
-	head := text[queryStart:end]
-	drive := IsDrivePrefix(text[queryStart:end+1]) && (text[end+1] == '/' || text[end+1] == '\\')
-	if !drive && (strings.Contains(head, ":") || p.mentionCategoryPrefixes[strings.ToLower(head)] == "") {
-		return end, runeEnd
+	return scanReplaceBody(text, caretByte, caretRune, kind)
+}
+
+// mentionEnd accepts one optional category and a drive-qualified path.
+// A drive immediately after the sigil takes precedence over a category.
+func (p *Parser) mentionEnd(text string, start int) int {
+	end, _ := scanReplaceBody(text, start, 0, TriggerMention)
+	if end+1 >= len(text) || text[end] != ':' {
+		return end
 	}
-	// A prefix colon belongs to the replacement only together with its body.
-	if tail, runeTail := scanReplaceBody(text, end+1, runeEnd+1, kind); tail > end+1 {
-		return tail, runeTail
+	if !driveAt(text, start, end) {
+		if p.mentionCategoryPrefixes[strings.ToLower(text[start:end])] == "" {
+			return end
+		}
+		start = end + 1
+		body, _ := scanReplaceBody(text, start, 0, TriggerMention)
+		if body == start {
+			return end
+		}
+		end = body
 	}
-	return end, runeEnd
+	if driveAt(text, start, end) {
+		end, _ = scanReplaceBody(text, end+1, 0, TriggerMention)
+	}
+	return end
+}
+
+func driveAt(text string, start, end int) bool {
+	return end+1 < len(text) && IsDrivePrefix(text[start:end+1]) && (text[end+1] == '/' || text[end+1] == '\\')
 }
 
 func scanReplaceBody(text string, caretByte, caretRune int, kind TriggerKind) (int, int) {

@@ -192,7 +192,7 @@ func FormatShortTokens(refs []TrackedRef) []string {
 // their shortest unambiguous inline forms (shortMode=true) or their canonical
 // full tokens (shortMode=false), remapping rune selection bounds across every
 // changed span. When no token changes, it returns the original inputs with
-// changed=false.
+// changed=false. The unchanged refs and metadata are shared and read-only.
 func RewriteRefTokens(
 	text string,
 	refs []TrackedRef,
@@ -225,7 +225,7 @@ func RewriteRefTokens(
 		}
 	}
 	if !anyChange {
-		return text, valid, selStart, selEnd, false
+		return text, refs, selStart, selEnd, false
 	}
 
 	mapPos := func(pos int) int {

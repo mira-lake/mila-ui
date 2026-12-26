@@ -244,7 +244,7 @@ func (p PillProjection) DisplayToCanon(d int) int {
 		if d < 0 {
 			return 0
 		}
-		if p.canonLen > 0 && d > p.canonLen {
+		if d > p.canonLen {
 			return p.canonLen
 		}
 		return d
@@ -265,7 +265,7 @@ func (p PillProjection) CanonToDisplay(c int) int {
 		if c < 0 {
 			return 0
 		}
-		if p.canonLen > 0 && c > p.canonLen {
+		if c > p.canonLen {
 			return p.canonLen
 		}
 		return c
@@ -293,7 +293,7 @@ func (p PillProjection) DisplaySelectionToCanon(start, end int) (int, int) {
 // single-reference selection across its full padded pill.
 func (p PillProjection) CanonSelectionToDisplay(anchor, caret int, refs []TrackedRef) (int, int) {
 	if !p.HasPads {
-		return anchor, caret
+		return p.CanonToDisplay(anchor), p.CanonToDisplay(caret)
 	}
 	lo, hi := anchor, caret
 	reversed := false

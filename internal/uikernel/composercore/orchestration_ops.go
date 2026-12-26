@@ -1,19 +1,9 @@
 package composercore
 
-import "strings"
-
-func insertTurnBlock(blocks []TurnBlock, idx int, block TurnBlock) []TurnBlock {
-	blocks = append(blocks, TurnBlock{})
-	copy(blocks[idx+1:], blocks[idx:])
-	blocks[idx] = block
-	return blocks
-}
-
-func deleteTurnBlock(blocks []TurnBlock, idx int) []TurnBlock {
-	copy(blocks[idx:], blocks[idx+1:])
-	blocks[len(blocks)-1] = TurnBlock{}
-	return blocks[:len(blocks)-1]
-}
+import (
+	"slices"
+	"strings"
+)
 
 func deleteTurnBlocksFunc(blocks []TurnBlock, del func(TurnBlock) bool) []TurnBlock {
 	out := blocks[:0]
@@ -28,10 +18,6 @@ func deleteTurnBlocksFunc(blocks []TurnBlock, del func(TurnBlock) bool) []TurnBl
 
 func replaceTurnBlock(blocks []TurnBlock, idx int, repl []TurnBlock) []TurnBlock {
 	extra := len(repl) - 1
-	if extra == 0 {
-		blocks[idx] = repl[0]
-		return blocks
-	}
 	out := make([]TurnBlock, len(blocks)+extra)
 	copy(out, blocks[:idx])
 	copy(out[idx:], repl)
@@ -85,11 +71,12 @@ func (q *OrchestrationQueue) EnqueueMessageWithPolicy(
 		}
 	case QueuePriorityUserFirst:
 		if source == TurnSourceUser {
-			for i := barrierFloor; i < len(q.Blocks); i++ {
-				if q.Blocks[i].Kind == TurnBlockMessage && q.Blocks[i].Source == TurnSourceAgentCallback {
-					insertIdx = i
+			for insertIdx > barrierFloor {
+				prev := q.Blocks[insertIdx-1]
+				if prev.Kind != TurnBlockMessage || prev.Source != TurnSourceAgentCallback {
 					break
 				}
+				insertIdx--
 			}
 		}
 	}
@@ -115,7 +102,7 @@ func (q *OrchestrationQueue) EnqueueMessageWithPolicy(
 		Source:   source,
 		Messages: []QueuedMessage{msgCopy},
 	}
-	q.Blocks = insertTurnBlock(q.Blocks, insertIdx, block)
+	q.Blocks = slices.Insert(q.Blocks, insertIdx, block)
 	return CloneTurnBlock(block)
 }
 
@@ -209,7 +196,7 @@ func (q *OrchestrationQueue) Merge(srcID, dstID string) bool {
 	}
 	src, dst := q.IndexOf(srcID), q.IndexOf(dstID)
 	q.Blocks[dst].Messages = append(q.Blocks[dst].Messages, q.Blocks[src].Messages...)
-	q.Blocks = deleteTurnBlock(q.Blocks, src)
+	q.Blocks = slices.Delete(q.Blocks, src, src+1)
 	return true
 }
 
@@ -257,8 +244,19 @@ func (q *OrchestrationQueue) Split(blockID string) ([]TurnBlock, bool) {
 	split := make([]TurnBlock, len(block.Messages))
 	split[0] = block
 	split[0].Messages = []QueuedMessage{block.Messages[0]}
+	// Index only for this split. Callers can replace Blocks between operations.
+	used := make(map[string]bool, len(block.Messages))
+	for _, b := range q.Blocks {
+		used[b.ID] = true
+		for _, msg := range b.Messages {
+			used[msg.ID] = true
+		}
+	}
+	taken := func(id string) bool { return used[id] }
 	for i, msg := range block.Messages[1:] {
-		split[i+1] = q.singleMessageTurn(msg)
+		id := q.nextAvailableID("tb-", "", taken)
+		used[id] = true
+		split[i+1] = TurnBlock{ID: id, Kind: TurnBlockMessage, Messages: []QueuedMessage{msg}}
 	}
 	q.Blocks = replaceTurnBlock(q.Blocks, idx, split)
 	return cloneTurnBlocks(split), true
@@ -276,14 +274,6 @@ func (q *OrchestrationQueue) splittableIndex(blockID string) int {
 	return idx
 }
 
-func (q *OrchestrationQueue) singleMessageTurn(msg QueuedMessage) TurnBlock {
-	return TurnBlock{
-		ID:       q.nextID("tb-", ""),
-		Kind:     TurnBlockMessage,
-		Messages: []QueuedMessage{msg},
-	}
-}
-
 // Reorder moves a block to an insertion boundary in the pre-move queue.
 // Insertion boundaries are clamped to the queue's start and end.
 func (q *OrchestrationQueue) Reorder(blockID string, insertIdx int) bool {
@@ -299,8 +289,8 @@ func (q *OrchestrationQueue) Reorder(blockID string, insertIdx int) bool {
 		return false
 	}
 	block := q.Blocks[from]
-	q.Blocks = deleteTurnBlock(q.Blocks, from)
-	q.Blocks = insertTurnBlock(q.Blocks, insertIdx, block)
+	q.Blocks = slices.Delete(q.Blocks, from, from+1)
+	q.Blocks = slices.Insert(q.Blocks, insertIdx, block)
 	return true
 }
 
@@ -313,7 +303,7 @@ func (q *OrchestrationQueue) Remove(blockID string) (TurnBlock, bool) {
 		return TurnBlock{}, false
 	}
 	block := CloneTurnBlock(q.Blocks[idx])
-	q.Blocks = deleteTurnBlock(q.Blocks, idx)
+	q.Blocks = slices.Delete(q.Blocks, idx, idx+1)
 	if q.IsCheckedOut(blockID) {
 		q.Checkout = nil
 	}
@@ -395,6 +385,6 @@ func (q *OrchestrationQueue) PopNext() (TurnBlock, bool) {
 		return TurnBlock{}, false
 	}
 	block := CloneTurnBlock(q.Blocks[idx])
-	q.Blocks = deleteTurnBlock(q.Blocks, idx)
+	q.Blocks = slices.Delete(q.Blocks, idx, idx+1)
 	return block, true
 }

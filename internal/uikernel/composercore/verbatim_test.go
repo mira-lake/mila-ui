@@ -1,6 +1,9 @@
 package composercore
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestScanAndExtractVerbatimSpans(t *testing.T) {
 	t.Run("mixed CJK and ASCII blocks", func(t *testing.T) {
@@ -189,5 +192,27 @@ func TestProjectInlinePillsPadsVerbatimLikeTags(t *testing.T) {
 	if lo != proj.Spans[0].PillDisplayRuneStart || hi != proj.Spans[0].PillDisplayRuneEnd {
 		t.Fatalf("CanonSelectionToDisplay = (%d, %d), want (%d, %d)",
 			lo, hi, proj.Spans[0].PillDisplayRuneStart, proj.Spans[0].PillDisplayRuneEnd)
+	}
+}
+
+func TestAutoPairRepeatedOpeningUsesLongestPrefix(t *testing.T) {
+	if got, caret, ok := ApplyVerbatimAutoPair("[abc]", "[[abc]"); !ok || got != "[[]]abc]" || caret != 2 {
+		t.Errorf("pair = %q at %d", got, caret)
+	}
+}
+
+func TestVerbatimHighlightsRespectEarlierClaims(t *testing.T) {
+	text := "/run [[]] [[@x]]【【】】"
+	i := strings.Index(text, "@x")
+	refs := []TrackedRef{{Trigger: TriggerMention, Token: "@x", ByteStart: i, ByteEnd: i + 2}}
+	spans := ComputeHighlightsWithOptions(text, refs, func(name string) bool { return name == "run" }, true)
+	want := []TriggerKind{TriggerCommand, TriggerVerbatim, TriggerMention, TriggerVerbatim}
+	if len(spans) != len(want) {
+		t.Fatalf("highlights = %+v", spans)
+	}
+	for i, kind := range want {
+		if spans[i].Kind != kind {
+			t.Errorf("span %d = %+v", i, spans[i])
+		}
 	}
 }
