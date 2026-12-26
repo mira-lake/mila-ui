@@ -97,14 +97,13 @@ type DateReelOptions struct {
 // DateReelState retains uncommitted draft and per-column motion state for one
 // DateReel instance. The zero value is ready. Give each instance its own state.
 type DateReelState struct {
-	core        calendarcore.ReelState
-	metrics     reelMetricsCache
-	rev         *ui.Signal[uint64]
-	draftSig    *ui.Signal[time.Time]
-	owner       *reelCardCtrl
-	boundSig    weak.Pointer[ui.Signal[time.Time]]
-	boundHasSig bool
-	boundInit   bool
+	core      calendarcore.ReelState
+	metrics   reelMetricsCache
+	rev       *ui.Signal[uint64]
+	draftSig  *ui.Signal[time.Time]
+	owner     *reelCardCtrl
+	boundSig  weak.Pointer[ui.Signal[time.Time]]
+	boundInit bool
 }
 
 // Draft returns the current uncommitted date-time candidate reactively, or zero

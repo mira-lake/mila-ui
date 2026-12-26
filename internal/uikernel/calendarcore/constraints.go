@@ -34,14 +34,16 @@ func (c Constraints) AllowsRange(r DateRange) bool {
 		return false
 	}
 	if c.MaxDays > 0 || c.DisabledDate != nil {
-		days := DateDays(r.Start, r.End)
-		if c.MaxDays > 0 && days > c.MaxDays || c.DisabledDate != nil && days > MaxPredicateRangeDays {
+		days := dateDays64(r.Start, r.End)
+		if days <= 0 || (c.MaxDays > 0 && days > int64(c.MaxDays)) || (c.DisabledDate != nil && days > MaxPredicateRangeDays) {
 			return false
 		}
 	}
 	if c.DisabledDate != nil {
+		steps := 0
 		for d := AddCivilDays(r.Start, 1); DateNumber(d) < DateNumber(r.End); {
-			if DateNumber(d) <= DateNumber(r.Start) {
+			steps++
+			if steps > MaxPredicateRangeDays || DateNumber(d) <= DateNumber(r.Start) {
 				return false
 			}
 			if c.DisabledDate(d) {
@@ -100,24 +102,24 @@ func NextValue(v Value, d time.Time, mode Mode, first time.Weekday) Value {
 	case ModeMultiple:
 		dn := DateNumber(d)
 		n := len(v.Days)
-		sorted := true
+		strictlySorted := true
 		found := -1
 		insertAt := n
 		prevNum := 0
 		for i, x := range v.Days {
 			xn := DateNumber(x)
-			if i > 0 && xn < prevNum {
-				sorted = false
+			if i > 0 && xn <= prevNum {
+				strictlySorted = false
 			}
 			prevNum = xn
 			if found < 0 && xn == dn {
 				found = i
 			}
-			if sorted && insertAt == n && xn > dn {
+			if strictlySorted && insertAt == n && xn > dn {
 				insertAt = i
 			}
 		}
-		if sorted {
+		if strictlySorted {
 			if found >= 0 {
 				if n == 1 {
 					v.Days = nil
@@ -135,22 +137,35 @@ func NextValue(v Value, d time.Time, mode Mode, first time.Weekday) Value {
 				v.Days = days
 			}
 		} else {
-			days := make([]time.Time, n)
-			copy(days, v.Days)
+			days := make([]time.Time, 0, n+1)
 			if found >= 0 {
-				copy(days[found:], days[found+1:])
-				days[n-1] = time.Time{}
-				days = days[:n-1]
-				if len(days) == 0 {
-					days = nil
+				for _, x := range v.Days {
+					if DateNumber(x) != dn {
+						days = append(days, x)
+					}
 				}
 			} else {
+				days = append(days, v.Days...)
 				days = append(days, d)
 			}
 			sort.Slice(days, func(i, j int) bool {
 				return DateNumber(days[i]) < DateNumber(days[j])
 			})
-			v.Days = days
+			// Deduplicate identical civil dates while preserving first entry.
+			w := 0
+			for _, x := range days {
+				if w > 0 && DateNumber(x) == DateNumber(days[w-1]) {
+					continue
+				}
+				days[w] = x
+				w++
+			}
+			days = days[:w]
+			if len(days) == 0 {
+				v.Days = nil
+			} else {
+				v.Days = days
+			}
 		}
 	case ModeRange:
 		if v.Start.IsZero() || !v.End.IsZero() {
@@ -345,6 +360,11 @@ func FillRangeAllowed(
 		return
 	}
 	if empty {
+		for slot := range total {
+			if !slotHidden[slot] {
+				slotAllowed[slot] = false
+			}
+		}
 		return
 	}
 
@@ -376,10 +396,23 @@ func FindRangeStep(mode Mode, val Value, cons Constraints, d time.Time, directio
 		return time.Time{}, false, false
 	}
 	loc := start.Location()
+	startSerial := CivilSerial(start)
 	dSerial := CivilSerial(d)
-	winMin, winMax := dSerial, dSerial+int64(maxTries-1)
-	if direction < 0 {
-		winMin, winMax = dSerial-int64(maxTries-1), dSerial
+	var winMin, winMax int64
+	if direction > 0 {
+		if dSerial >= startSerial {
+			winMin, winMax = dSerial, dSerial
+		} else {
+			winMin = dSerial
+			winMax = min(startSerial, dSerial+int64(maxTries-1))
+		}
+	} else {
+		if dSerial <= startSerial {
+			winMin, winMax = dSerial, dSerial
+		} else {
+			winMin = max(startSerial, dSerial-int64(maxTries-1))
+			winMax = dSerial
+		}
 	}
 	minReachable, maxReachable, empty, ok := RangeReachableBounds(cons, start, winMin, winMax, loc)
 	if !ok {

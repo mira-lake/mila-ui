@@ -718,3 +718,359 @@ func TestDateReelPickerCommitRevalidatesAfterAnchorFocusCallback(t *testing.T) {
 		})
 	}
 }
+
+func TestDateReelPickerSetOpenIdempotentAndResponsive(t *testing.T) {
+	t10 := time.Date(2026, time.June, 15, 10, 0, 0, 0, time.UTC)
+
+	t.Run("direct-set-open-allows-confirm", func(t *testing.T) {
+		val := ui.NewSignal(t10)
+		var field calendar.DateReelFieldState
+		tt := testkit.New(t, func() {
+			calendar.DateReelPicker(&field, val, calendar.DateReelPickerOptions{
+				DateReelOptions: calendar.DateReelOptions{
+					Label:  prop.Str("Schedule"),
+					Layout: calendar.DateReelTime,
+					Clock:  calendar.DateReelClock24,
+					Today:  constTime(t10),
+				},
+			})
+		}, testkit.WithSize(560, 620), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		field.SetOpen(true)
+		tt.Frame()
+		calClick(t, tt.Tester, "Hour")
+		tt.Key(0, ui.KeyDown) // 11:00
+		calClick(t, tt.Tester, "Confirm")
+		tt.Frame()
+		if field.Open() || val.Peek().Hour() != 11 {
+			t.Fatalf("direct DateReelPicker SetOpen(true) failed Confirm: open=%v val=%v", field.Open(), val.Peek())
+		}
+	})
+
+	t.Run("repeated-set-open-while-open-allows-cancel-and-confirm", func(t *testing.T) {
+		val := ui.NewSignal(t10)
+		var field calendar.DateReelFieldState
+		tt := testkit.New(t, func() {
+			calendar.DateReelPicker(&field, val, calendar.DateReelPickerOptions{
+				DateReelOptions: calendar.DateReelOptions{
+					Label:  prop.Str("Schedule"),
+					Layout: calendar.DateReelTime,
+					Clock:  calendar.DateReelClock24,
+					Today:  constTime(t10),
+				},
+			})
+		}, testkit.WithSize(560, 620), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		clickDateField(t, tt.Tester, "Schedule")
+		field.SetOpen(true)
+		tt.Frame()
+		calClick(t, tt.Tester, "Cancel")
+		tt.Frame()
+		if field.Open() {
+			t.Fatal("repeated DateReelPicker SetOpen(true) broke Cancel")
+		}
+	})
+}
+
+func TestDateReelCommitGuardsHostValueUpdates(t *testing.T) {
+	t10 := time.Date(2026, time.June, 15, 10, 0, 0, 0, time.UTC)
+	t14 := time.Date(2026, time.June, 15, 14, 0, 0, 0, time.UTC)
+	t1402 := time.Date(2026, time.June, 15, 14, 2, 0, 0, time.UTC)
+
+	t.Run("popover-focus-callback-updates-host-value", func(t *testing.T) {
+		val := ui.NewSignal(t10)
+		var field calendar.DateReelFieldState
+		confirms := 0
+		armed := false
+
+		tt := testkit.New(t, func() {
+			trig := calendar.DateReelPicker(&field, val, calendar.DateReelPickerOptions{
+				DateReelOptions: calendar.DateReelOptions{
+					Label:     prop.Str("Schedule"),
+					Layout:    calendar.DateReelTime,
+					Clock:     calendar.DateReelClock24,
+					Today:     constTime(t10),
+					OnConfirm: func(time.Time) { confirms++ },
+				},
+			})
+			trig.OnFocus(func(focused bool) {
+				if focused && armed {
+					armed = false
+					val.Set(t14)
+				}
+			})
+		}, testkit.WithSize(560, 620), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		clickDateField(t, tt.Tester, "Schedule")
+		calClick(t, tt.Tester, "Hour")
+		tt.Key(0, ui.KeyDown) // draft 11:00
+		armed = true
+		calClick(t, tt.Tester, "Confirm")
+		tt.Frame()
+		if confirms != 0 || !val.Peek().Equal(t14) {
+			t.Fatalf("stale popover Confirm overwrote host value updated in OnFocus: confirms=%d val=%v want=%v", confirms, val.Peek(), t14)
+		}
+	})
+
+	t.Run("inline-confirm-hold-host-updates-value", func(t *testing.T) {
+		val := ui.NewSignal(t10)
+		var state calendar.DateReelState
+		confirms := 0
+
+		tt := testkit.New(t, func() {
+			calendar.DateReel(&state, val, calendar.DateReelOptions{
+				Label:      prop.Str("Schedule"),
+				Layout:     calendar.DateReelTime,
+				Clock:      calendar.DateReelClock24,
+				MinuteStep: 5,
+				Today:      constTime(t10),
+				OnConfirm:  func(time.Time) { confirms++ },
+			})
+		}, testkit.WithSize(460, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		btn := tt.MustAccessByRole(ui.RoleButton, "Confirm")
+		pt := btn.Bounds.Center()
+		tt.Press(pt, 0)
+		val.Set(t1402)
+		tt.Frame()
+		tt.Release(pt)
+		tt.Frame()
+		if confirms != 0 || !val.Peek().Equal(t1402) {
+			t.Fatalf("inline Confirm release overwrote newly written host value: confirms=%d val=%v want=%v", confirms, val.Peek(), t1402)
+		}
+	})
+}
+
+func TestDateReelDragSameSlotReevaluatesOnConstraintChange(t *testing.T) {
+	june24 := time.Date(2026, time.June, 24, 10, 0, 0, 0, time.UTC)
+	june24Day := time.Date(2026, time.June, 24, 0, 0, 0, 0, time.UTC)
+	val := ui.NewSignal(june24)
+	blockBefore24 := ui.NewSignal(true)
+	var state calendar.DateReelState
+
+	tt := testkit.New(t, func() {
+		calendar.DateReel(&state, val, calendar.DateReelOptions{
+			Label:  prop.Str("Date"),
+			Layout: calendar.DateReelRelative,
+			Clock:  calendar.DateReelClock24,
+			Today:  constTime(june24),
+			Constraints: func() calendar.DateConstraints {
+				block := blockBefore24.Get()
+				return calendar.DateConstraints{
+					DisabledDate: func(d time.Time) bool {
+						return block && d.Before(june24Day)
+					},
+				}
+			},
+		})
+	}, testkit.WithSize(520, 440), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	dayCol := tt.MustAccessByRole(ui.RoleStepper, "Day")
+	pt := dayCol.Bounds.Center()
+	// Drag down 1 row (to June 23, which is currently disabled -> draft stays June 24).
+	tt.Press(pt, 0)
+	tt.MoveTo(ui.Point{X: pt.X, Y: pt.Y + 42})
+	tt.Frame()
+	if state.Draft().Day() != 24 {
+		t.Fatalf("expected blocked June 23 drag to clamp draft to 24, got %v", state.Draft())
+	}
+
+	// Unblock June 23 while holding pointer in the same slot, then nudge 1px.
+	blockBefore24.Set(false)
+	tt.Frame()
+	tt.MoveTo(ui.Point{X: pt.X, Y: pt.Y + 43})
+	tt.Frame()
+	if state.Draft().Day() != 23 {
+		t.Fatalf("unblocking slot during same-slot drag left stale draft %v, want June 23", state.Draft())
+	}
+	tt.Release(ui.Point{X: pt.X, Y: pt.Y + 43})
+	tt.Frame()
+}
+
+func TestDateReelDateColumnRepaintsFarDraggedSlotOnConstraintChange(t *testing.T) {
+	june24 := time.Date(2026, time.June, 24, 10, 0, 0, 0, time.UTC)
+	june24Day := time.Date(2026, time.June, 24, 0, 0, 0, 0, time.UTC)
+	val := ui.NewSignal(june24)
+	block17 := ui.NewSignal(true)
+	var state calendar.DateReelState
+
+	tt := testkit.New(t, func() {
+		calendar.DateReel(&state, val, calendar.DateReelOptions{
+			Label:  prop.Str("Date"),
+			Layout: calendar.DateReelRelative,
+			Clock:  calendar.DateReelClock24,
+			Today:  constTime(june24),
+			Constraints: func() calendar.DateConstraints {
+				b17 := block17.Get()
+				return calendar.DateConstraints{
+					DisabledDate: func(d time.Time) bool {
+						if d.Day() == 17 {
+							return b17
+						}
+						return d.Before(june24Day)
+					},
+				}
+			},
+		})
+	}, testkit.WithSize(520, 440), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	dayCol := tt.MustAccessByRole(ui.RoleStepper, "Day")
+	pt := dayCol.Bounds.Center()
+	// Drag 7 rows (>5 rows from draft June 24) to June 17 and hold still.
+	tt.Press(pt, 0)
+	tt.MoveTo(ui.Point{X: pt.X, Y: pt.Y + 7*42})
+	tt.Frame()
+
+	before := captureRectPixels(t, tt, dayCol.Bounds)
+	block17.Set(false)
+	tt.Frame()
+	after := captureRectPixels(t, tt, dayCol.Bounds)
+	tt.Release(ui.Point{X: pt.X, Y: pt.Y + 7*42})
+	tt.Frame()
+	if bytes.Equal(before, after) {
+		t.Fatal("Relative day drum did not repaint displayed slot >5 rows from draft when constraints changed")
+	}
+}
+
+func TestDateReelReducedMotionDragReleaseAnnouncesDraft(t *testing.T) {
+	initial := time.Date(2026, time.June, 15, 10, 0, 0, 0, time.UTC)
+	val := ui.NewSignal(initial)
+	var state calendar.DateReelState
+
+	tt := testkit.New(t, func() {
+		calendar.DateReel(&state, val, calendar.DateReelOptions{
+			Label:  prop.Str("Time"),
+			Layout: calendar.DateReelTime,
+			Clock:  calendar.DateReelClock24,
+			Today:  constTime(initial),
+		})
+	}, testkit.WithSize(460, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	hour := tt.MustAccessByRole(ui.RoleStepper, "Hour")
+	pt := hour.Bounds.Center()
+	tt.Press(pt, 0)
+	tt.MoveTo(ui.Point{X: pt.X, Y: pt.Y - 42}) // 11:00
+	tt.Frame()
+	if state.Draft().Hour() != 11 {
+		t.Fatalf("expected 11:00 during drag, got %v", state.Draft())
+	}
+	tt.Advance(250 * time.Millisecond)
+	tt.Release(ui.Point{X: pt.X, Y: pt.Y - 42})
+	tt.Frame()
+	if len(tt.Announcements()) == 0 {
+		t.Fatal("reduced-motion drag release dropped accessibility announcement")
+	}
+}
+
+func TestDateReelPresetButtonGuardsTargetChangeWhilePressed(t *testing.T) {
+	initial := time.Date(2026, time.June, 15, 10, 0, 0, 0, time.UTC)
+	t12 := time.Date(2026, time.June, 15, 12, 0, 0, 0, time.UTC)
+	t18 := time.Date(2026, time.June, 15, 18, 0, 0, 0, time.UTC)
+	val := ui.NewSignal(initial)
+	presetTime := ui.NewSignal(t12)
+	presetLabel := ui.NewSignal("Noon")
+	var state calendar.DateReelState
+
+	tt := testkit.New(t, func() {
+		calendar.DateReel(&state, val, calendar.DateReelOptions{
+			Label:  prop.Str("Time"),
+			Layout: calendar.DateReelTime,
+			Clock:  calendar.DateReelClock24,
+			Today:  constTime(initial),
+			Presets: func() []calendar.DateReelPreset {
+				return []calendar.DateReelPreset{
+					{ID: "slot", Label: presetLabel.Get(), Time: presetTime.Get()},
+				}
+			},
+		})
+	}, testkit.WithSize(460, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	btn := tt.MustAccessByRole(ui.RoleButton, "Noon")
+	pt := btn.Bounds.Center()
+	tt.Press(pt, 0)
+	presetLabel.Set("Evening")
+	presetTime.Set(t18)
+	tt.Frame()
+	tt.Release(pt)
+	tt.Frame()
+	if state.Draft().Hour() != 10 {
+		t.Fatalf("preset release adopted changed target while held: got %v, want 10:00", state.Draft())
+	}
+}
+
+func TestDateReelPickerClearGuardsPopupSessionChange(t *testing.T) {
+	t10 := time.Date(2026, time.June, 15, 10, 0, 0, 0, time.UTC)
+	val := ui.NewSignal(t10)
+	var field calendar.DateReelFieldState
+	changes := 0
+
+	tt := testkit.New(t, func() {
+		calendar.DateReelPicker(&field, val, calendar.DateReelPickerOptions{
+			DateReelOptions: calendar.DateReelOptions{
+				Label:  prop.Str("Schedule"),
+				Layout: calendar.DateReelTime,
+				Clock:  calendar.DateReelClock24,
+				Today:  constTime(t10),
+			},
+			Clearable: true,
+			OnChange:  func(time.Time) { changes++ },
+		})
+	}, testkit.WithSize(560, 620), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	clearBtn := tt.MustAccessByRole(ui.RoleButton, "Clear time")
+	pt := clearBtn.Bounds.Center()
+	tt.Press(pt, 0)
+	// Host opens popup while Clear is held.
+	field.OpenSignal().Set(true)
+	tt.Frame()
+	tt.Release(pt)
+	tt.Frame()
+	if changes != 0 || !val.Peek().Equal(t10) || !field.Open() {
+		t.Fatalf("Clear release cleared value or closed newly opened popover: changes=%d val=%v open=%v", changes, val.Peek(), field.Open())
+	}
+}
+
+func TestDateReelRelativeDefaultClockRefreshesAcrossMidnight(t *testing.T) {
+	start := time.Date(2026, time.November, 12, 23, 0, 0, 0, time.UTC)
+	val := ui.NewSignal(time.Date(2026, time.November, 12, 10, 0, 0, 0, time.UTC))
+	var state calendar.DateReelState
+
+	tt := testkit.New(t, func() {
+		calendar.DateReel(&state, val, calendar.DateReelOptions{
+			Label:  prop.Str("Schedule"),
+			Layout: calendar.DateReelRelative,
+			Clock:  calendar.DateReelClock24,
+		})
+	}, testkit.WithSize(520, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true), testkit.WithNow(start))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	dayCol := tt.MustAccessByRole(ui.RoleStepper, "Day")
+	if dayCol.Value != "Today" {
+		t.Fatalf("before midnight expected Day drum value Today, got %q", dayCol.Value)
+	}
+	tt.Advance(24 * time.Hour)
+	tt.Frame()
+	dayColAfter := tt.MustAccessByRole(ui.RoleStepper, "Day")
+	if dayColAfter.Value == "Today" {
+		t.Fatalf("after crossing midnight relative DateReel Day drum still showed Today")
+	}
+}

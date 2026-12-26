@@ -220,6 +220,12 @@ func DatePicker(state *DateFieldState, value *ui.Signal[time.Time], o DatePicker
 		showToday:    o.ShowToday,
 		months:       1,
 		seedAnchor:   func() time.Time { return calendarcore.Civil(value.Peek()) },
+		captureRawClear: func() func() bool {
+			rawNum := calendarcore.DateNumber(value.Peek())
+			return func() bool {
+				return calendarcore.DateNumber(value.Peek()) == rawNum
+			}
+		},
 	}
 	return dateField(state, readCalValue, cfg, func(v CalendarValue) {
 		value.Set(v.Start)
@@ -265,19 +271,20 @@ func DateRangePicker(state *DateFieldState, value *ui.Signal[DateRange], o DateR
 }
 
 type dateFieldConfig struct {
-	label        prop.Text
-	placeholder  prop.Text
-	mode         CalendarMode
-	constraints  func() DateConstraints
-	today        func() time.Time
-	weekStartsOn *time.Weekday
-	readOnly     prop.Bool
-	clearable    bool
-	confirm      bool
-	showToday    bool
-	presets      func() []DateRangePreset
-	months       int
-	seedAnchor   func() time.Time
+	label           prop.Text
+	placeholder     prop.Text
+	mode            CalendarMode
+	constraints     func() DateConstraints
+	today           func() time.Time
+	weekStartsOn    *time.Weekday
+	readOnly        prop.Bool
+	clearable       bool
+	confirm         bool
+	showToday       bool
+	presets         func() []DateRangePreset
+	months          int
+	seedAnchor      func() time.Time
+	captureRawClear func() func() bool
 }
 
 type datePresetIndex struct {
@@ -371,9 +378,21 @@ func dateField(
 	captureClear := func() func() bool {
 		snap := *valueMemo.Peek()
 		startNum, endNum := calendarcore.DateNumber(snap.Start), calendarcore.DateNumber(snap.End)
+		wasOpen := state.openPeek()
+		closed := state.closeEpoch
+		var rawCheck func() bool
+		if cfg.captureRawClear != nil {
+			rawCheck = cfg.captureRawClear()
+		}
 		return func() bool {
+			if state.openPeek() != wasOpen || state.closeEpoch != closed {
+				return false
+			}
 			cur := *valueMemo.Peek()
-			return calendarcore.DateNumber(cur.Start) == startNum && calendarcore.DateNumber(cur.End) == endNum
+			if calendarcore.DateNumber(cur.Start) != startNum || calendarcore.DateNumber(cur.End) != endNum {
+				return false
+			}
+			return rawCheck == nil || rawCheck()
 		}
 	}
 
@@ -409,7 +428,6 @@ func dateField(
 	}
 	pop := bindDatePopup(trig.anchor, trig.disabled, popupLifecycle{
 		openSig:     state.openSig,
-		openSeq:     state.openSeq,
 		closeEpoch:  func() uint64 { return state.closeEpoch },
 		isPresented: func() bool { return state.presented },
 		onBegin: func() {
@@ -456,13 +474,11 @@ func dateField(
 			gen := pop.sessionSig.Get()
 			return gen, gen != 0
 		}, func(openedGen uint64) {
-			openedSeq := state.openSeq.Peek()
 			openedClosed := state.closeEpoch
 			sameSession := func() bool {
 				return state.owner == ownerToken &&
 					openedGen != 0 &&
 					openedGen == pop.activeGen() &&
-					state.openSeq.Peek() == openedSeq &&
 					state.closeEpoch == openedClosed &&
 					state.openPeek()
 			}
@@ -507,6 +523,7 @@ func dateField(
 				if _, ok := resolve(); !ok {
 					return
 				}
+				beforeVal := *valueMemo.Peek()
 				live := verifyAnchorLiveForClose(trig.anchor)
 				if !sameSession() {
 					return
@@ -515,7 +532,7 @@ func dateField(
 					state.dismiss()
 					return
 				}
-				if !edit() {
+				if !edit() || !calendarValueEqual(*valueMemo.Peek(), beforeVal) {
 					return
 				}
 				v, ok := resolve()
@@ -542,26 +559,27 @@ func dateField(
 						Months:       cfg.months,
 						ReadOnly:     cfg.readOnly,
 						ShowToday:    cfg.showToday,
-					}, true, func(v CalendarValue, pickedDay time.Time) {
+					}, true, func(v CalendarValue, pickedDay time.Time) bool {
 						if !edit() {
-							return
+							return false
 						}
 						if cfg.confirm {
 							state.setDraftWithAnchor(v, pickedDay)
-						} else {
-							day := calendarcore.Civil(pickedDay)
-							commitClose(func() (CalendarValue, bool) {
-								first := calendarcore.FirstWeekday(cfg.weekStartsOn, time.Sunday)
-								if cur := ctx.Value(); cur != nil {
-									first = calendarcore.FirstWeekday(cfg.weekStartsOn, cur.Region().Peek().FirstWeekday)
-								}
-								r := fromCoreRange(calendarcore.DateUnit(day, calendarcore.Mode(cfg.mode), first))
-								if !peekConstraints(cfg.constraints).AllowsRange(r) {
-									return CalendarValue{}, false
-								}
-								return CalendarValue{DateRange: r}, true
-							})
+							return sameSession()
 						}
+						day := calendarcore.Civil(pickedDay)
+						commitClose(func() (CalendarValue, bool) {
+							first := calendarcore.FirstWeekday(cfg.weekStartsOn, time.Sunday)
+							if cur := ctx.Value(); cur != nil {
+								first = calendarcore.FirstWeekday(cfg.weekStartsOn, cur.Region().Peek().FirstWeekday)
+							}
+							r := fromCoreRange(calendarcore.DateUnit(day, calendarcore.Mode(cfg.mode), first))
+							if !peekConstraints(cfg.constraints).AllowsRange(r) {
+								return CalendarValue{}, false
+							}
+							return CalendarValue{DateRange: r}, true
+						})
+						return false
 					})
 					mount.BindLabel(cal, cfg.label)
 				})
@@ -592,7 +610,7 @@ func buildDatePanelLayoutMemo(
 		edge, panelW, padH, innerW float32
 		wideFooter                 bool
 		zoom                       bool
-		vw, vh                     float32
+		vh                         float32
 	}
 	widthMemo := ui.NewMemo(func() panelWidthMetrics {
 		c := ctx.Value()
@@ -613,7 +631,6 @@ func buildDatePanelLayoutMemo(
 			innerW:     innerW,
 			wideFooter: wideFooter,
 			zoom:       zoom,
-			vw:         ws.Width,
 			vh:         ws.Height,
 		}
 	})
@@ -723,15 +740,33 @@ func mountDateRangePresets(
 							}
 							return prop.ReadBool(cfg.readOnly) || !readConstraints(cfg.constraints).AllowsRange(p.Range)
 						})
-						mount.BindGuardedClick(presetBtn, nil, func() {
+						presetBlocked := mount.GuardTargetRelease(presetBtn, func() func() bool {
 							if !edit() {
+								return func() bool { return false }
+							}
+							p, ok := presetIndexMemo.Peek().byKey[key]
+							if !ok || !peekConstraints(cfg.constraints).AllowsRange(p.Range) {
+								return func() bool { return false }
+							}
+							label := p.Label
+							return func() bool {
+								if !edit() {
+									return false
+								}
+								cur, ok := presetIndexMemo.Peek().byKey[key]
+								return ok && cur.Label == label &&
+									peekConstraints(cfg.constraints).AllowsRange(cur.Range)
+							}
+						})
+						presetBtn.OnClick(func() {
+							if presetBlocked() || !edit() {
 								return
 							}
 							if p, ok := presetIndexMemo.Peek().byKey[key]; ok {
 								if !peekConstraints(cfg.constraints).AllowsRange(p.Range) {
 									return
 								}
-								state.setDraft(CalendarValue{DateRange: p.Range})
+								state.applyPresetRange(p.Range)
 							}
 						})
 					})
@@ -782,7 +817,29 @@ func mountDateFieldFooter(
 			).Disabled(func() bool {
 				return prop.ReadBool(cfg.readOnly) || !readConstraints(cfg.constraints).AllowsRange(resolveDraft().DateRange)
 			})
-			mount.BindGuardedClick(applyBtn, nil, func() {
+			applyBlocked := mount.GuardTargetRelease(applyBtn, func() func() bool {
+				if !edit() {
+					return func() bool { return false }
+				}
+				draft := peekResolvedDraft()
+				if !peekConstraints(cfg.constraints).AllowsRange(draft.DateRange) {
+					return func() bool { return false }
+				}
+				startNum, endNum := calendarcore.DateNumber(draft.Start), calendarcore.DateNumber(draft.End)
+				return func() bool {
+					if !edit() {
+						return false
+					}
+					cur := peekResolvedDraft()
+					return calendarcore.DateNumber(cur.Start) == startNum &&
+						calendarcore.DateNumber(cur.End) == endNum &&
+						peekConstraints(cfg.constraints).AllowsRange(cur.DateRange)
+				}
+			})
+			applyBtn.OnClick(func() {
+				if applyBlocked() {
+					return
+				}
 				commitClose(func() (CalendarValue, bool) {
 					v := peekResolvedDraft()
 					if !peekConstraints(cfg.constraints).AllowsRange(v.DateRange) {

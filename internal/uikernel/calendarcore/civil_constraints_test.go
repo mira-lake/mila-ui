@@ -348,3 +348,92 @@ func TestRangeReachableBoundsAndStepEdgeCases(t *testing.T) {
 		t.Fatal("crossing 0001-01-01 zero time should disallow all Nov year-0 slots")
 	}
 }
+
+func TestExtremeYearDateSpanDoesNotOverflowConstraints(t *testing.T) {
+	a := time.Date(-200000000000, time.January, 1, 0, 0, 0, 0, time.UTC)
+	b := time.Date(200000000000, time.January, 1, 0, 0, 0, 0, time.UTC)
+	if d := DateDays(a, b); d <= 0 {
+		t.Fatalf("DateDays extreme span overflowed to %d", d)
+	}
+	if (Constraints{MaxDays: 1}).AllowsRange(DateRange{Start: a, End: b}) {
+		t.Fatal("MaxDays=1 allowed extreme year span due to DateDays overflow")
+	}
+	calls := 0
+	if (Constraints{DisabledDate: func(time.Time) bool {
+		calls++
+		return calls > MaxPredicateRangeDays
+	}}).AllowsRange(DateRange{Start: a, End: b}) {
+		t.Fatal("DisabledDate allowed extreme year span")
+	}
+	if calls > MaxPredicateRangeDays {
+		t.Fatalf("DisabledDate exceeded MaxPredicateRangeDays budget: calls=%d", calls)
+	}
+}
+
+func TestCivilDateFallBackMidnightPreservesEarliestInstant(t *testing.T) {
+	amman, err := time.LoadLocation("Asia/Amman")
+	if err != nil {
+		t.Skipf("Asia/Amman tzdata unavailable: %v", err)
+	}
+	// Asia/Amman 2021-10-29 had two 00:00 instants (+0300 then +0200).
+	got := CivilDate(2021, time.October, 29, amman)
+	earlier := got.Add(-time.Hour)
+	if SameDate(earlier, got) {
+		t.Fatalf("CivilDate(2021-10-29 Asia/Amman) = %v, missed earlier same-day instant %v", got, earlier)
+	}
+}
+
+func TestFindRangeStepAdjacentStepAvoidsFullYearScan(t *testing.T) {
+	start := utcDay(2026, time.June, 10)
+	val := Value{DateRange: DateRange{Start: start}}
+	calls := 0
+	cons := Constraints{
+		DisabledDate: func(time.Time) bool {
+			calls++
+			return false
+		},
+	}
+	target, ok := MoveDay(start, utcDay(2026, time.June, 11), ModeRange, val, cons, time.Sunday)
+	if !ok || DateNumber(target) != 20260611 {
+		t.Fatalf("MoveDay adjacent = %v ok=%v", target, ok)
+	}
+	if calls > 4 {
+		t.Fatalf("adjacent MoveDay called DisabledDate %d times, want <= 4", calls)
+	}
+}
+
+func TestNextValueMultipleDeduplicatesRepeatedCivilDay(t *testing.T) {
+	d1 := time.Date(2026, time.June, 15, 8, 0, 0, 0, time.UTC)
+	d2 := time.Date(2026, time.June, 15, 16, 0, 0, 0, time.UTC)
+	d3 := utcDay(2026, time.June, 20)
+	v := Value{Days: []time.Time{d1, d2, d3}}
+	next := NextValue(v, d1, ModeMultiple, time.Sunday)
+	if ChosenDate(next, d1, ModeMultiple) {
+		t.Fatalf("toggling duplicated civil day left it selected: %v", next.Days)
+	}
+	if len(next.Days) != 1 || !SameDate(next.Days[0], d3) {
+		t.Fatalf("expected only June 20 remaining, got %v", next.Days)
+	}
+}
+
+func TestFillRangeAllowedClearsStaleSlotsOnEmptyReachable(t *testing.T) {
+	start := utcDay(2026, time.June, 10)
+	val := Value{DateRange: DateRange{Start: start}}
+	cons := Constraints{
+		Min:          utcDay(2026, time.June, 1),
+		Max:          utcDay(2026, time.June, 20),
+		DisabledDate: func(time.Time) bool { return false },
+	}
+	var days [MaxDaySlots]time.Time
+	var hidden, allowed [MaxDaySlots]bool
+	for i := range SlotsPerMonth {
+		days[i] = AddCivilDays(utcDay(2026, time.August, 1), i)
+		allowed[i] = true // stale true from prior call
+	}
+	FillRangeAllowed(ModeRange, val, cons, time.Sunday, 1, &days, &hidden, &allowed)
+	for i := range SlotsPerMonth {
+		if allowed[i] {
+			t.Fatalf("FillRangeAllowed kept stale allowed[%d]=true when visible window is unreachable", i)
+		}
+	}
+}

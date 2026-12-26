@@ -19,11 +19,14 @@ import (
 )
 
 func nextLocalDayDelay(now time.Time) time.Duration {
-	nextDay := calendarcore.AddCivilDays(calendarcore.Civil(now), 1)
-	if d := nextDay.Sub(now); d > 0 {
-		return d
+	base := calendarcore.Civil(now)
+	for step := 1; step <= 7; step++ {
+		nextDay := calendarcore.AddCivilDays(base, step)
+		if d := nextDay.Sub(now); d > 0 {
+			return d
+		}
 	}
-	return time.Second
+	return time.Hour
 }
 
 func setupCalendarTodaySource(
@@ -32,14 +35,6 @@ func setupCalendarTodaySource(
 	effDis ui.Reader[bool],
 	winHidden ui.Reader[bool],
 ) (readTodayDay func() time.Time, sampleLiveToday func() time.Time) {
-	if todayFn != nil {
-		return func() time.Time {
-				return calendarToday(ctx.Value(), readToday(todayFn))
-			}, func() time.Time {
-				return calendarToday(ctx.Value(), peekToday(todayFn))
-			}
-	}
-
 	c := ctx.Value()
 	clockDaySig := ui.NewSignal(calendarToday(c, time.Time{})).OwnedWrite()
 	alive := mount.Alive()
@@ -49,6 +44,9 @@ func setupCalendarTodaySource(
 			cancelTimer()
 			cancelTimer = nil
 		}
+	}
+	usesClockNow := func() bool {
+		return todayFn == nil || peekToday(todayFn).IsZero()
 	}
 	syncDay := func() time.Time {
 		cur := ctx.Value()
@@ -65,7 +63,7 @@ func setupCalendarTodaySource(
 	arm = func() {
 		stopTimer()
 		cur := ctx.Value()
-		if !*alive || cur == nil || effDis.Peek() || winHidden.Peek() {
+		if !*alive || cur == nil || effDis.Peek() || winHidden.Peek() || !usesClockNow() {
 			return
 		}
 		now := cur.Now()
@@ -79,7 +77,10 @@ func setupCalendarTodaySource(
 		})
 	}
 	readers.WatchBool(func() bool {
-		return effDis.Get() || winHidden.Get()
+		dis := effDis.Get()
+		hid := winHidden.Get()
+		fixed := todayFn != nil && !readToday(todayFn).IsZero()
+		return dis || hid || fixed
 	}, func(paused, _ bool) {
 		if paused {
 			stopTimer()
@@ -87,9 +88,49 @@ func setupCalendarTodaySource(
 			arm()
 		}
 	})
+	if c != nil {
+		winActive := c.WindowActive()
+		readers.WatchBool(winActive.Get, func(active, prev bool) {
+			if active && !prev {
+				arm()
+			}
+		})
+		region := c.Region()
+		regionReady := false
+		readers.WatchUint64(func() uint64 {
+			r := region.Get()
+			h := stampInit()
+			h = stampString(h, r.Locale)
+			h = stampUint64(h, uint64(r.FirstWeekday))
+			h = stampUint64(h, uint64(r.HourCycle))
+			return h
+		}, func(_, _ uint64) {
+			if !regionReady {
+				regionReady = true
+				return
+			}
+			arm()
+		})
+	}
 	ui.OnCleanup(stopTimer)
 
-	return clockDaySig.Get, syncDay
+	readTodayDay = func() time.Time {
+		if todayFn != nil {
+			if d := readToday(todayFn); !d.IsZero() {
+				return calendarcore.Civil(d)
+			}
+		}
+		return clockDaySig.Get()
+	}
+	sampleLiveToday = func() time.Time {
+		if todayFn != nil {
+			if d := peekToday(todayFn); !d.IsZero() {
+				return calendarcore.Civil(d)
+			}
+		}
+		return syncDay()
+	}
+	return readTodayDay, sampleLiveToday
 }
 
 func buildCalendarHeader(
@@ -102,7 +143,7 @@ func buildCalendarHeader(
 	constraintsFn func() DateConstraints,
 	fixedFirst *time.Weekday,
 	readOnlyProp prop.Bool,
-	pick func(time.Time),
+	pick func(time.Time) bool,
 ) {
 	isUnitMode := ui.NewMemo(func() bool {
 		g := gridMemo.Get()
@@ -263,11 +304,10 @@ func buildCalendarCurrentAction(
 	constraintsFn func() DateConstraints,
 	fixedFirst *time.Weekday,
 	readOnlyProp prop.Bool,
-	pick func(time.Time),
+	pick func(time.Time) bool,
 ) {
 	type currentSpec struct {
 		key      string
-		navigate bool
 		disabled bool
 	}
 	specMemo := ui.NewMemo(func() currentSpec {
@@ -276,7 +316,7 @@ func buildCalendarCurrentAction(
 		if g == nil || g.state == nil {
 			return currentSpec{key: "Today", disabled: true}
 		}
-		k, nav, dis := calendarcore.CurrentActionSpec(
+		k, _, dis := calendarcore.CurrentActionSpec(
 			calendarcore.Mode(g.mode),
 			g.zoom,
 			g.navMonth,
@@ -287,7 +327,7 @@ func buildCalendarCurrentAction(
 			g.disabled,
 			sn.readOnly,
 		)
-		return currentSpec{key: k, navigate: nav, disabled: dis}
+		return currentSpec{key: k, disabled: dis}
 	})
 
 	action := button.Button(
@@ -330,8 +370,8 @@ func buildCalendarCurrentAction(
 		if dis {
 			return
 		}
-		if !nav {
-			pick(liveToday)
+		if !nav && !pick(liveToday) {
+			return
 		}
 		g.state.nav.JumpToToday(liveToday, calendarcore.Mode(g.mode), g.val, cons, first)
 		g.state.bump()

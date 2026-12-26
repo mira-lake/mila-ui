@@ -62,13 +62,19 @@ func BuildDayGrid(month time.Time, months int, mode Mode, val Value, cons Constr
 	var hasLastWeek, lastWeekAllowed bool
 	for m := range months {
 		curMonth := ShiftMonth(month, m)
-		start := AddCivilDays(curMonth, -WeekOffset(curMonth, first))
+		curYear, curMon := curMonth.Year(), curMonth.Month()
+		loc := curMonth.Location()
+		startOffset := 1 - WeekOffset(curMonth, first)
 		for row := range DayRows {
 			for col := range 7 {
 				slot := m*SlotsPerMonth + row*7 + col
-				day := AddCivilDays(start, row*7+col)
+				day, exists := civilDateExact(curYear, curMon, startOffset+row*7+col, loc)
+				if !exists {
+					out.Hidden[slot] = true
+					continue
+				}
 				out.Days[slot] = day
-				if months == 2 && day.Month() != curMonth.Month() {
+				if months == 2 && day.Month() != curMon {
 					out.Hidden[slot] = true
 					continue
 				}

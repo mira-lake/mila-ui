@@ -156,7 +156,6 @@ type DateFieldState struct {
 	draftAnchor    time.Time
 	calendar       State
 	openSig        *ui.Signal[bool]
-	openSeq        *ui.Signal[uint64]
 	closeEpoch     uint64
 	draftSig       *ui.Signal[CalendarValue]
 	draftAnchorSig *ui.Signal[time.Time]
@@ -174,7 +173,6 @@ func (st *DateFieldState) ensureSignals() {
 			}
 			return false
 		}).OwnedWrite()
-		st.openSeq = ui.NewSignal(uint64(0)).OwnedWrite()
 		st.draftSig = ui.NewSignalFunc(st.draft, calendarValueEqual).OwnedWrite()
 		st.draftAnchorSig = ui.NewSignal(st.draftAnchor).OwnedWrite()
 	}
@@ -205,7 +203,8 @@ func (st *DateFieldState) OpenSignal() *ui.Signal[bool] {
 }
 
 // SetOpen opens or closes the picker popover. Closing discards any uncommitted
-// draft. Opening seeds a fresh draft from the caller's current value.
+// draft. Opening from a closed state seeds a fresh draft from the caller's
+// current value; calling SetOpen(true) while already open is a no-op.
 func (st *DateFieldState) SetOpen(open bool) {
 	if st == nil {
 		return
@@ -215,12 +214,31 @@ func (st *DateFieldState) SetOpen(open bool) {
 		return
 	}
 	st.ensureSignals()
+	if st.openSig.Peek() {
+		return
+	}
 	st.openSig.Set(true)
-	st.openSeq.Set(st.openSeq.Peek() + 1)
 }
 
 func (st *DateFieldState) setDraft(value CalendarValue) {
 	st.setDraftWithAnchor(value, value.Start)
+}
+
+func (st *DateFieldState) applyPresetRange(r DateRange) {
+	if st == nil {
+		return
+	}
+	st.setDraft(CalendarValue{DateRange: r})
+	if st.calendar.nav.Zoom {
+		st.calendar.nav.Zoom = false
+		if !r.Start.IsZero() {
+			d := calendarcore.Civil(r.Start)
+			st.calendar.nav.Cursor = d
+			st.calendar.nav.Month = calendarcore.MonthStart(d)
+		}
+		st.calendar.syncZoom()
+		st.calendar.bump()
+	}
 }
 
 func (st *DateFieldState) setDraftWithAnchor(value CalendarValue, anchor time.Time) {
@@ -234,10 +252,6 @@ func (st *DateFieldState) setDraftWithAnchor(value CalendarValue, anchor time.Ti
 	st.ensureSignals()
 	st.draftSig.Set(value)
 	st.draftAnchorSig.Set(anchor)
-	if st.calendar.nav.Zoom && !value.Start.IsZero() && calendarcore.DateNumber(value.Start) != st.calendar.nav.ObservedDay {
-		st.calendar.nav.Zoom = false
-		st.calendar.syncZoom()
-	}
 }
 
 func (st *DateFieldState) draftGet() CalendarValue {

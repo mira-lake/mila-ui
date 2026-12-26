@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"time"
 	"weak"
@@ -21,10 +22,10 @@ import (
 
 type reelCardSnap struct {
 	state         *DateReelState
-	valueSig      *ui.Signal[time.Time]
 	value         time.Time
 	now           time.Time
 	domain        calendarcore.ReelDomain
+	consGen       uint64
 	draft         time.Time
 	specs         []calendarcore.ReelColSpec
 	cardMaxW      float32
@@ -68,6 +69,7 @@ type reelCardCtrl struct {
 	valueSig        *ui.Signal[time.Time]
 	effDis          ui.Reader[bool]
 	readOnlyProp    prop.Bool
+	readOnlyEpoch   uint64
 	popupAction     func() bool
 	popupCommit     func() bool
 	committing      bool
@@ -189,23 +191,61 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		prev.abortAllDrags()
 		mount.Blur(prev.root)
 	}
-	sameBinding := false
-	if state.boundInit && callerSig != nil {
-		sameBinding = state.boundHasSig && state.boundSig.Value() == callerSig
-	}
+	sameBinding := state.boundInit && callerSig != nil && state.boundSig.Value() == callerSig
 	if state.boundInit && !sameBinding {
 		reqFocus := state.core.RequestFocus
 		state.core = calendarcore.ReelState{RequestFocus: reqFocus}
 		state.bump()
 	}
 	state.boundInit = true
-	state.boundHasSig = callerSig != nil
 	if callerSig != nil {
 		state.boundSig = weak.Make(callerSig)
 	} else {
 		state.boundSig = weak.Pointer[ui.Signal[time.Time]]{}
 	}
 	state.owner = ctrl
+
+	if o.ReadOnly != nil {
+		readers.WatchInt(func() int {
+			flags := 0
+			if effDis.Get() {
+				flags |= 1
+			}
+			if prop.ReadBool(o.ReadOnly) {
+				flags |= 2
+			}
+			return flags
+		}, func(next, prev int) {
+			if next&2 != 0 && prev&2 == 0 {
+				ctrl.readOnlyEpoch++
+			}
+		})
+	}
+
+	var readClockDay func() time.Time
+	if o.Layout != DateReelTime {
+		readClockDay, _ = setupCalendarTodaySource(ctx, o.Today, effDis, winHidden)
+	}
+
+	type reelConstraintSnap struct {
+		gen   uint64
+		cons  DateConstraints
+		today time.Time
+	}
+	var consGen uint64
+	constraintsMemo := ui.NewMemoFunc(func() *reelConstraintSnap {
+		consGen++
+		_ = value.Get()
+		var cons DateConstraints
+		if o.Layout != DateReelTime {
+			cons = readConstraints(o.Constraints)
+		}
+		today := readToday(o.Today)
+		if today.IsZero() && readClockDay != nil {
+			_ = readClockDay()
+		}
+		return &reelConstraintSnap{gen: consGen, cons: cons, today: today}
+	}, nil)
 
 	ui.OnCleanup(func() {
 		ctrl.abortAllDrags()
@@ -260,11 +300,9 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		_ = state.version()
 		tok := tokens.Get()
 		val := value.Get()
-		var cons DateConstraints
-		if o.Layout != DateReelTime {
-			cons = readConstraints(o.Constraints)
-		}
-		today := readToday(o.Today)
+		cs := constraintsMemo.Get()
+		cons := cs.cons
+		today := cs.today
 		var accent s.Color
 		if o.Accent != nil {
 			accent = o.Accent()
@@ -296,6 +334,8 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 			}
 			return -1
 		}
+		consChanged := state.core.ConstraintGen != cs.gen
+		state.core.ConstraintGen = cs.gen
 		valid := false
 		if popupAction == nil || ui.Untrack(popupAction) {
 			valid = state.update(val, now, domain, unavailable, readOnly, reduced, focusedCol)
@@ -311,6 +351,20 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		specs := make([]calendarcore.ReelColSpec, len(specsSlice))
 		copy(specs, specsSlice)
 
+		if consChanged && !unavailable && !readOnly {
+			for i := range specs {
+				if i >= calendarcore.MaxReelColumns {
+					break
+				}
+				col := &state.core.Cols[i]
+				if col.Dragging && col.DragMoved {
+					state.core.ApplySlot(i, specs, int(math.Round(float64(col.DragRaw))), false, domain)
+					valid = domain.Allowed(state.core.Draft)
+					break
+				}
+			}
+		}
+
 		headline := ""
 		detail := ""
 		if domain.Layout == calendarcore.ReelTime {
@@ -322,10 +376,10 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 
 		return &reelCardSnap{
 			state:         state,
-			valueSig:      value,
 			value:         val,
 			now:           now,
 			domain:        domain,
+			consGen:       cs.gen,
 			draft:         state.core.Draft,
 			specs:         specs,
 			cardMaxW:      cardMaxW,
@@ -434,6 +488,8 @@ func (ctrl *reelCardCtrl) commit(confirmed time.Time) {
 	if sn == nil || sn.state != ctrl.state || !sn.canConfirm || !sn.domain.Allowed(confirmed) {
 		return
 	}
+	beforeVal := ctrl.valueSig.Peek()
+	beforeDraft := sn.state.core.Draft
 	if ctrl.popupCommit != nil {
 		ctrl.committing = true
 		ok := ctrl.popupCommit()
@@ -450,8 +506,14 @@ func (ctrl *reelCardCtrl) commit(confirmed time.Time) {
 			}
 			return
 		}
+		if !calendarcore.SameWallMoment(ctrl.valueSig.Peek(), beforeVal) {
+			ctrl.abortAllDrags()
+			return
+		}
 		sn = ctrl.snapMemo.Peek()
-		if sn == nil || sn.state != ctrl.state || !sn.canConfirm || !sn.domain.Allowed(confirmed) {
+		if sn == nil || sn.state != ctrl.state || !sn.canConfirm ||
+			!calendarcore.SameWallMoment(sn.state.core.Draft, beforeDraft) ||
+			!sn.domain.Allowed(confirmed) {
 			ctrl.abortAllDrags()
 			return
 		}
@@ -461,9 +523,7 @@ func (ctrl *reelCardCtrl) commit(confirmed time.Time) {
 
 	ctrl.retireAllDrags()
 	sn.state.core.Commit(confirmed, sn.domain)
-	if ctrl.valueSig != nil {
-		ctrl.valueSig.Set(confirmed)
-	}
+	ctrl.valueSig.Set(confirmed)
 	sn.state.bump()
 	if c := ctrl.ctx.Value(); c != nil {
 		c.Announce(fmt.Sprintf("%s — %s", ctrl.confirmTextMemo.Peek(), ctrl.summary(c, sn, confirmed)))
@@ -496,11 +556,7 @@ func (ctrl *reelCardCtrl) cancelOrReset() {
 	if sn.readOnly || readers.PeekBool(ctrl.readOnlyProp) {
 		return
 	}
-	var val time.Time
-	if ctrl.valueSig != nil {
-		val = ctrl.valueSig.Peek()
-	}
-	sn.state.reset(val, sn.now, sn.domain, sn.reduced)
+	sn.state.reset(ctrl.valueSig.Peek(), sn.now, sn.domain, sn.reduced)
 	if ctrl.onCancel != nil {
 		ctrl.onCancel()
 	}

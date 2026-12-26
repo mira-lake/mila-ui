@@ -1016,8 +1016,458 @@ func TestDatePickerOpenSignalBatchedBounceResetsDraft(t *testing.T) {
 	tt.Frame()
 	calClick(t, tt.Tester, "Apply")
 	tt.Frame()
+	if state.Open() {
+		t.Fatal("Apply after OpenSignal batched bounce left popup open (unresponsive session)")
+	}
 	if !day.Peek().Equal(nov12) {
 		t.Fatalf("OpenSignal batched bounce kept stale draft: got %v want %v", day.Peek(), nov12)
+	}
+}
+
+func TestDatePickerSetOpenIdempotentAndResponsive(t *testing.T) {
+	nov12 := calDay(2026, time.November, 12)
+	nov16 := calDay(2026, time.November, 16)
+	nov18 := calDay(2026, time.November, 18)
+
+	t.Run("direct-set-open-allows-apply", func(t *testing.T) {
+		day := ui.NewSignal(nov12)
+		var state calendar.DateFieldState
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(16)).Children(func() {
+				calendar.DatePicker(&state, day, calendar.DatePickerOptions{
+					Label:   prop.Str("Due"),
+					Today:   constTime(nov12),
+					Confirm: true,
+				})
+			})
+		}, testkit.WithSize(500, 620), testkit.WithMode(theme.AppearanceLight))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		state.SetOpen(true)
+		tt.Frame()
+		calClick(t, tt.Tester, "November 16, 2026")
+		calClick(t, tt.Tester, "Apply")
+		tt.Frame()
+		if state.Open() || !day.Peek().Equal(nov16) {
+			t.Fatalf("direct SetOpen(true) session failed Apply: open=%v day=%v want=%v", state.Open(), day.Peek(), nov16)
+		}
+	})
+
+	t.Run("direct-set-open-allows-cancel", func(t *testing.T) {
+		day := ui.NewSignal(nov12)
+		var state calendar.DateFieldState
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(16)).Children(func() {
+				calendar.DatePicker(&state, day, calendar.DatePickerOptions{
+					Label:   prop.Str("Due"),
+					Today:   constTime(nov12),
+					Confirm: true,
+				})
+			})
+		}, testkit.WithSize(500, 620), testkit.WithMode(theme.AppearanceLight))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		state.SetOpen(true)
+		tt.Frame()
+		calClick(t, tt.Tester, "Cancel")
+		tt.Frame()
+		if state.Open() {
+			t.Fatal("direct SetOpen(true) session failed Cancel")
+		}
+	})
+
+	t.Run("repeated-set-open-while-open-stays-responsive", func(t *testing.T) {
+		day := ui.NewSignal(nov12)
+		var state calendar.DateFieldState
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(16)).Children(func() {
+				calendar.DatePicker(&state, day, calendar.DatePickerOptions{
+					Label:   prop.Str("Due"),
+					Today:   constTime(nov12),
+					Confirm: true,
+				})
+			})
+		}, testkit.WithSize(500, 620), testkit.WithMode(theme.AppearanceLight))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		clickDateField(t, tt.Tester, "Due")
+		state.SetOpen(true)
+		tt.Frame()
+		calClick(t, tt.Tester, "November 18, 2026")
+		calClick(t, tt.Tester, "Apply")
+		tt.Frame()
+		if state.Open() || !day.Peek().Equal(nov18) {
+			t.Fatalf("repeated SetOpen(true) broke open session: open=%v day=%v want=%v", state.Open(), day.Peek(), nov18)
+		}
+	})
+}
+
+func TestCalendarDaySlotTargetReleaseGuardsSelectionOperation(t *testing.T) {
+	nov12 := calDay(2026, time.November, 12)
+	nov16 := calDay(2026, time.November, 16)
+	nov20 := calDay(2026, time.November, 20)
+
+	for _, viaSpace := range []bool{false, true} {
+		inputName := "pointer"
+		if viaSpace {
+			inputName = "space"
+		}
+
+		t.Run("multiple-"+inputName, func(t *testing.T) {
+			val := newCalValue(calendar.CalendarValue{Days: []time.Time{nov12}})
+			var state calendar.State
+			picks := 0
+			tt := testkit.New(t, func() {
+				calendar.Calendar(&state, val, calendar.Options{
+					Mode:     calendar.Multiple,
+					Today:    constTime(nov16),
+					OnChange: func(calendar.CalendarValue) { picks++ },
+				})
+			}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			btn := tt.MustAccessByRole(ui.RoleButton, "November 16, 2026")
+			pt := btn.Bounds.Center()
+			if viaSpace {
+				if err := tt.Focus("November 16, 2026"); err != nil {
+					t.Fatal(err)
+				}
+				tt.KeyPress(0, ui.KeySpace)
+			} else {
+				tt.Press(pt, 0)
+			}
+			// Host adds Nov 16 while user holds it expecting to select it.
+			val.Set(calendar.CalendarValue{Days: []time.Time{nov12, nov16}})
+			tt.Frame()
+			if viaSpace {
+				tt.KeyRelease(0, ui.KeySpace)
+			} else {
+				tt.Release(pt)
+			}
+			tt.Frame()
+			if picks != 0 || len(val.Peek().Days) != 2 {
+				t.Fatalf("Multiple %s release inverted host-added day: picks=%d days=%v", inputName, picks, val.Peek().Days)
+			}
+		})
+
+		t.Run("range-"+inputName, func(t *testing.T) {
+			val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: nov16}})
+			var state calendar.State
+			picks := 0
+			tt := testkit.New(t, func() {
+				calendar.Calendar(&state, val, calendar.Options{
+					Mode:     calendar.Range,
+					Today:    constTime(nov12),
+					OnChange: func(calendar.CalendarValue) { picks++ },
+				})
+			}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			btn := tt.MustAccessByRole(ui.RoleButton, "November 16, 2026")
+			pt := btn.Bounds.Center()
+			if viaSpace {
+				if err := tt.Focus("November 16, 2026"); err != nil {
+					t.Fatal(err)
+				}
+				tt.KeyPress(0, ui.KeySpace)
+			} else {
+				tt.Press(pt, 0)
+			}
+			// Host completes End=Nov 20 while user holds Nov 16 expecting to close single-day range.
+			val.Set(calendar.CalendarValue{DateRange: calendar.DateRange{Start: nov16, End: nov20}})
+			tt.Frame()
+			if viaSpace {
+				tt.KeyRelease(0, ui.KeySpace)
+			} else {
+				tt.Release(pt)
+			}
+			tt.Frame()
+			if picks != 0 || !val.Peek().Start.Equal(nov16) || !val.Peek().End.Equal(nov20) {
+				t.Fatalf("Range %s release cleared host-completed end: picks=%d val=%+v", inputName, picks, val.Peek())
+			}
+		})
+	}
+}
+
+func TestDatePickerTodayActionDoesNotPolluteReopenedSession(t *testing.T) {
+	nov12 := calDay(2026, time.November, 12)
+	dec12 := calDay(2026, time.December, 12)
+	day := ui.NewSignal(nov12)
+	var state calendar.DateFieldState
+	changes := 0
+	armed := false
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16)).Children(func() {
+			trig := calendar.DatePicker(&state, day, calendar.DatePickerOptions{
+				Label:     prop.Str("Due"),
+				Today:     constTime(dec12),
+				ShowToday: true,
+				OnChange:  func(time.Time) { changes++ },
+			})
+			trig.OnFocus(func(focused bool) {
+				if !focused || !armed {
+					return
+				}
+				armed = false
+				state.SetOpen(false)
+				state.SetOpen(true)
+			})
+		})
+	}, testkit.WithSize(500, 620), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	clickDateField(t, tt.Tester, "Due")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "November 2026"); !ok {
+		t.Fatal("expected November 2026 header before clicking Today")
+	}
+	armed = true
+	calClick(t, tt.Tester, "Today")
+	tt.Frame()
+
+	if changes != 0 || !day.Peek().Equal(nov12) || !state.Open() {
+		t.Fatalf("reopened session state mismatch: changes=%d day=%v open=%v", changes, day.Peek(), state.Open())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "November 2026"); !ok {
+		t.Fatalf("stale Today click jumped reopened popover away from November 2026; texts=%v", tt.Texts())
+	}
+}
+
+func TestCalendarZeroTodayCallbackRefreshesAcrossMidnight(t *testing.T) {
+	t.Run("always-zero-today-callback", func(t *testing.T) {
+		start := time.Date(2026, time.November, 12, 23, 0, 0, 0, time.UTC)
+		nov13 := time.Date(2026, time.November, 13, 0, 0, 0, 0, time.UTC)
+		val := newCalValue(calendar.CalendarValue{})
+		var state calendar.State
+		tt := testkit.New(t, func() {
+			calendar.Calendar(&state, val, calendar.Options{
+				ShowToday: true,
+				Today:     func() time.Time { return time.Time{} },
+				Constraints: constConstraints(calendar.DateConstraints{
+					Min: nov13,
+				}),
+			})
+		}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithNow(start))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		btn, ok := tt.AccessByRole(ui.RoleButton, "Today")
+		if !ok || !btn.Disabled {
+			t.Fatalf("before midnight Today should be disabled: ok=%v disabled=%v", ok, btn.Disabled)
+		}
+		tt.Advance(24 * time.Hour)
+		tt.Frame()
+		btn, ok = tt.AccessByRole(ui.RoleButton, "Today")
+		if !ok || btn.Disabled {
+			t.Fatalf("zero Today callback did not refresh across midnight: ok=%v disabled=%v", ok, btn.Disabled)
+		}
+	})
+
+	t.Run("dynamic-zero-to-fixed-toggles-timer", func(t *testing.T) {
+		start := time.Date(2026, time.November, 12, 23, 0, 0, 0, time.UTC)
+		fixed := time.Date(2026, time.November, 12, 0, 0, 0, 0, time.UTC)
+		todaySig := ui.NewSignal(fixed)
+		val := newCalValue(calendar.CalendarValue{})
+		var state calendar.State
+		tt := testkit.New(t, func() {
+			calendar.Calendar(&state, val, calendar.Options{
+				ShowToday: true,
+				Today:     todaySig.Get,
+			})
+		}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithNow(start))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		if n := tt.Timers(); n != 0 {
+			t.Fatalf("non-zero Today callback should not arm midnight timer: timers=%d", n)
+		}
+		todaySig.Set(time.Time{})
+		tt.Frame()
+		if n := tt.Timers(); n != 1 {
+			t.Fatalf("switching Today callback to zero did not arm midnight timer: timers=%d", n)
+		}
+		todaySig.Set(fixed)
+		tt.Frame()
+		if n := tt.Timers(); n != 0 {
+			t.Fatalf("restoring non-zero Today callback did not cancel midnight timer: timers=%d", n)
+		}
+	})
+}
+
+func TestCalendarReadOnlyOutsideMonthClickKeepsGridTabStop(t *testing.T) {
+	nov12 := calDay(2026, time.November, 12)
+	val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: nov12, End: nov12}})
+	var state calendar.State
+	first := time.Sunday
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16), s.Gap(8)).Children(func() {
+			calendar.Calendar(&state, val, calendar.Options{
+				Today:        constTime(nov12),
+				WeekStartsOn: &first,
+				ReadOnly:     prop.Flag(true),
+			})
+			ui.ButtonBase().Label("After").Style(s.Width(80), s.Height(28))
+		})
+	}, testkit.WithSize(420, 500), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	calClick(t, tt.Tester, "December 1, 2026")
+	tt.Frame()
+	if !val.Peek().Start.Equal(nov12) {
+		t.Fatalf("ReadOnly outside-month click mutated value: %v", val.Peek().Start)
+	}
+	if err := tt.Focus("After"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Frame()
+	if !tt.Focused("December 1, 2026") {
+		t.Fatalf("Shift+Tab from After missed day grid after ReadOnly outside-month click")
+	}
+}
+
+func TestDateRangePickerPresetSameStartFromMonthZoomRestoresTwoMonthWidth(t *testing.T) {
+	today := calDay(2026, time.November, 12)
+	val := ui.NewSignal(calendar.DateRange{Start: today, End: today})
+	var state calendar.DateFieldState
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16)).Children(func() {
+			calendar.DateRangePicker(&state, val, calendar.DateRangePickerOptions{
+				Label:  prop.Str("Period"),
+				Today:  constTime(today),
+				Months: 2,
+				Presets: constRangePresets([]calendar.DateRangePreset{
+					{ID: "three-days", Label: "3 Days", Range: calendar.DateRange{Start: today, End: calDay(2026, time.November, 14)}},
+				}),
+			})
+		})
+	}, testkit.WithSize(930, 720), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("en")
+
+	clickDateField(t, tt.Tester, "Period")
+	popupWide, _ := tt.AccessByRole(ui.RolePopup, "Period")
+	calClick(t, tt.Tester, "November 2026")
+	tt.Frame()
+	calClick(t, tt.Tester, "3 Days")
+	tt.Frame()
+	popupRestored, _ := tt.AccessByRole(ui.RolePopup, "Period")
+	nov14, ok := tt.AccessByRole(ui.RoleButton, "November 14, 2026")
+	if !ok {
+		t.Fatal("day grid did not return after same-start preset from month zoom")
+	}
+	if popupRestored.Bounds.W < popupWide.Bounds.W-2 || nov14.Bounds.W < 36 {
+		t.Fatalf("two-month width not restored on same-start preset: wide=%.1f restored=%.1f cellW=%.1f",
+			popupWide.Bounds.W, popupRestored.Bounds.W, nov14.Bounds.W)
+	}
+}
+
+func TestCalendarMidnightTimerSkipsNonexistentCivilDay(t *testing.T) {
+	apia, err := time.LoadLocation("Pacific/Apia")
+	if err != nil {
+		t.Skipf("Pacific/Apia tzdata unavailable: %v", err)
+	}
+	// Pacific/Apia skipped 2011-12-30 completely (2011-12-29 23:59:59 -10 -> 2011-12-31 00:00:00 +14).
+	start := time.Date(2011, time.December, 29, 12, 0, 0, 0, apia)
+	val := newCalValue(calendar.CalendarValue{})
+	var state calendar.State
+	tt := testkit.New(t, func() {
+		calendar.Calendar(&state, val, calendar.Options{
+			ShowToday: true,
+		})
+	}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithNow(start))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	delay, ok := tt.NextTimer()
+	if !ok {
+		t.Fatal("expected midnight timer to be armed")
+	}
+	if delay < 11*time.Hour || delay > 13*time.Hour {
+		t.Fatalf("midnight timer degraded on skipped civil day: got %v, want ~12h", delay)
+	}
+	tt.Advance(13 * time.Hour)
+	tt.Frame()
+	calClick(t, tt.Tester, "Today")
+	tt.Frame()
+	if val.Peek().Start.Year() != 2011 || val.Peek().Start.Month() != time.December || val.Peek().Start.Day() != 31 {
+		t.Fatalf("Today after skipped civil day selected %v, want 2011-12-31", val.Peek().Start)
+	}
+}
+
+func TestDatePickerMonthClearGuardsRawHostDateChange(t *testing.T) {
+	nov12 := calDay(2026, time.November, 12)
+	nov18 := calDay(2026, time.November, 18)
+	day := ui.NewSignal(nov12)
+	var state calendar.DateFieldState
+	changes := 0
+	tt := testkit.New(t, func() {
+		calendar.DatePicker(&state, day, calendar.DatePickerOptions{
+			Label:     prop.Str("Month"),
+			Mode:      calendar.Month,
+			Today:     constTime(nov12),
+			Clearable: true,
+			OnChange:  func(time.Time) { changes++ },
+		})
+	}, testkit.WithSize(420, 260), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	clearBtn := tt.MustAccessByRole(ui.RoleButton, "Clear date")
+	pt := clearBtn.Bounds.Center()
+	tt.Press(pt, 0)
+	// Host updates to another day inside the same month while Clear is held.
+	day.Set(nov18)
+	tt.Frame()
+	tt.Release(pt)
+	tt.Frame()
+	if changes != 0 || !day.Peek().Equal(nov18) {
+		t.Fatalf("Month Clear wiped newly written host date within same month: changes=%d day=%v", changes, day.Peek())
+	}
+}
+
+func TestCalendarClockRecalibratesOnWindowResumeAndActivation(t *testing.T) {
+	start := time.Date(2026, time.November, 12, 23, 0, 0, 0, time.UTC)
+	val := newCalValue(calendar.CalendarValue{})
+	var state calendar.State
+	tt := testkit.New(t, func() {
+		calendar.Calendar(&state, val, calendar.Options{
+			ShowToday: true,
+		})
+	}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithNow(start))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	if n := tt.Timers(); n != 1 {
+		t.Fatalf("expected 1 midnight timer on mount, got %d", n)
+	}
+	// Deactivating a visible window keeps the midnight timer armed; reactivating re-arms cleanly without duplicating timers.
+	tt.SetWindowActive(false)
+	tt.Frame()
+	if n := tt.Timers(); n != 1 {
+		t.Fatalf("visible inactive window dropped midnight timer: %d", n)
+	}
+	tt.SetWindowActive(true)
+	tt.Frame()
+	if n := tt.Timers(); n != 1 {
+		t.Fatalf("window reactivation leaked or dropped midnight timer: %d", n)
+	}
+	// Hiding pauses timer; unhiding re-arms exactly one timer.
+	tt.SetWindowHidden(true)
+	tt.Frame()
+	if n := tt.Timers(); n != 0 {
+		t.Fatalf("hidden window kept midnight timer: %d", n)
+	}
+	tt.SetWindowHidden(false)
+	tt.Frame()
+	if n := tt.Timers(); n != 1 {
+		t.Fatalf("unhidden window did not re-arm midnight timer: %d", n)
 	}
 }
 

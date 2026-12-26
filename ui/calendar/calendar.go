@@ -135,11 +135,12 @@ func Calendar(state *State, value *ui.Signal[CalendarValue], o Options) ui.Eleme
 	if state == nil || value == nil {
 		return ui.Element{}
 	}
-	return calendarView(state, value.Get, o, false, func(next CalendarValue, _ time.Time) {
+	return calendarView(state, value.Get, o, false, func(next CalendarValue, _ time.Time) bool {
 		value.Set(next)
 		if o.OnChange != nil {
 			o.OnChange(cloneCalendarValue(next))
 		}
+		return true
 	})
 }
 
@@ -195,10 +196,11 @@ func calendarView(
 	readValue func() CalendarValue,
 	o Options,
 	stickyHeader bool,
-	onPick func(CalendarValue, time.Time),
+	onPick func(CalendarValue, time.Time) bool,
 ) ui.Element {
 	c := ui.Current()
 	ctx := weak.Make(c)
+	alive := mount.Alive()
 	fixedFirst := copyWeekdayPtr(o.WeekStartsOn)
 	valueMemo := calendarValueMemo(readValue)
 
@@ -268,7 +270,6 @@ func calendarView(
 
 	hoverSlotSig := ui.NewSignal(-1).OwnedWrite()
 	focusedDaySlotSig := ui.NewSignal(-1).OwnedWrite()
-	focusedUnitSlotSig := ui.NewSignal(-1).OwnedWrite()
 	var lastWX, lastWY float32
 	var lastOver bool
 
@@ -313,27 +314,42 @@ func calendarView(
 	calMemo := buildCalendarNavMemo(gridMemo, state, o.ReadOnly, rtlReader, body)
 	previewMemo := buildCalendarPreviewMemo(calMemo, hoverSlotSig, focusedDaySlotSig)
 
-	pick := func(d time.Time) {
+	pick := func(d time.Time) bool {
 		sn := calMemo.Peek()
 		g := sn.grid
 		if g == nil || g.state == nil || g.disabled {
-			return
+			return false
 		}
 		civil := calendarcore.Civil(d)
-		g.state.nav.SetCursor(civil)
+		outsideWindow := g.dayGrid &&
+			(calendarcore.DateNumber(civil) < calendarcore.DateNumber(g.navMonth) ||
+				calendarcore.DateNumber(civil) >= calendarcore.DateNumber(calendarcore.ShiftMonth(g.navMonth, g.months)))
+		applyCursor := func() {
+			g.state.nav.SetCursor(civil)
+			if outsideWindow {
+				g.state.nav.Month = calendarcore.MonthStart(civil)
+				g.state.nav.Focus = true
+				g.state.bump()
+			} else {
+				g.state.bumpNav()
+			}
+		}
 		if sn.readOnly || effDis.Peek() || readers.PeekBool(o.ReadOnly) {
-			g.state.bumpNav()
-			return
+			applyCursor()
+			return false
 		}
 		next, ok := calendarcore.TryPick(g.val, civil, calendarcore.Mode(g.mode), g.cons, g.first)
 		if !ok {
-			g.state.bumpNav()
-			return
+			applyCursor()
+			return false
 		}
-		g.state.bumpNav()
 		if onPick != nil {
-			onPick(fromCoreValue(next), civil)
+			if !onPick(fromCoreValue(next), civil) || !*alive {
+				return false
+			}
 		}
+		applyCursor()
+		return *alive
 	}
 
 	mountCalendarMonths(
@@ -346,7 +362,6 @@ func calendarView(
 		previewMemo,
 		hoverSlotSig,
 		focusedDaySlotSig,
-		focusedUnitSlotSig,
 		&daySlots,
 		&unitSlots,
 		stickyHeader,
@@ -580,7 +595,6 @@ func mountCalendarMonths(
 	previewMemo ui.Reader[calendarcore.PreviewState],
 	hoverSlotSig *ui.Signal[int],
 	focusedDaySlotSig *ui.Signal[int],
-	focusedUnitSlotSig *ui.Signal[int],
 	daySlots *[calendarcore.MaxDaySlots]handlepool.Slot,
 	unitSlots *[calendarcore.MaxUnitCells]handlepool.Slot,
 	stickyHeader bool,
@@ -589,7 +603,7 @@ func mountCalendarMonths(
 	sampleLiveToday func() time.Time,
 	constraintsFn func() DateConstraints,
 	fixedFirst *time.Weekday,
-	pick func(time.Time),
+	pick func(time.Time) bool,
 	anchorPointer func(*State),
 ) {
 	monthIndices := ui.NewMemoFunc(func() []int {
@@ -651,7 +665,7 @@ func mountCalendarMonths(
 						mountCalendarDayGrid(pulse, styleCache, tokens, calMemo, previewMemo, hoverSlotSig, focusedDaySlotSig, daySlots, monthIdx, readOnlyProp, readOnlyEpoch, pick, anchorPointer)
 					}, func() {
 						if monthIdx == 0 {
-							buildCalendarUnits(tokens, calMemo, unitSlots, focusedUnitSlotSig, readOnlyProp, readOnlyEpoch, pick, anchorPointer)
+							buildCalendarUnits(tokens, calMemo, unitSlots, readOnlyProp, readOnlyEpoch, pick, anchorPointer)
 						}
 					})
 				})
@@ -672,7 +686,7 @@ func mountCalendarDayGrid(
 	monthIdx int,
 	readOnlyProp prop.Bool,
 	readOnlyEpoch func() uint64,
-	pick func(time.Time),
+	pick func(time.Time) bool,
 	anchorPointer func(*State),
 ) {
 	ui.Column().BaseStyle(calendarWeeksColBase).Children(func() {
@@ -721,6 +735,11 @@ func mountCalendarDayGrid(
 						}
 						dayNum := calendarcore.DateNumber(g.grid.Days[slot])
 						mode := g.mode
+						first := g.first
+						wasSelected := g.selected[slot]
+						startNum := calendarcore.DateNumber(g.val.Start)
+						endNum := calendarcore.DateNumber(g.val.End)
+						rangeStartAllowed := g.rangeStartAllowed
 						pressedRO := sn.readOnly || readers.PeekBool(readOnlyProp)
 						epoch := readOnlyEpoch()
 						return func() bool {
@@ -731,6 +750,22 @@ func mountCalendarDayGrid(
 							}
 							if cg.mode != mode || calendarcore.DateNumber(cg.grid.Days[slot]) != dayNum {
 								return false
+							}
+							switch mode {
+							case Multiple:
+								if cg.selected[slot] != wasSelected {
+									return false
+								}
+							case Range:
+								if calendarcore.DateNumber(cg.val.Start) != startNum ||
+									calendarcore.DateNumber(cg.val.End) != endNum ||
+									cg.rangeStartAllowed != rangeStartAllowed {
+									return false
+								}
+							case Week:
+								if cg.first != first {
+									return false
+								}
 							}
 							curRO := cur.readOnly || readers.PeekBool(readOnlyProp)
 							if pressedRO {

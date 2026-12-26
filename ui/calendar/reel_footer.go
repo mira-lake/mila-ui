@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -63,7 +64,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 		_, showReset, stretch := calendarcore.ReelFooterFlags(
 			sn.draft,
 			sn.value,
-			sn.valueSig != nil,
+			true,
 			inPopover,
 			sn.showCancel,
 			ctrl.onCancel != nil,
@@ -216,7 +217,32 @@ func (ctrl *reelCardCtrl) renderFooter() {
 					)
 				}))
 
-				ctrl.bindFooterClick(chip, func(sn *reelCardSnap) {
+				ctrl.bindGuardedFooterClick(chip, func() func() bool {
+					sn := ctrl.snapMemo.Peek()
+					cm := chipMemo.Peek()
+					if sn == nil || sn.state != ctrl.state || cm.disabled || !cm.allowed || sn.readOnly || readers.PeekBool(ctrl.readOnlyProp) {
+						return func() bool { return false }
+					}
+					if ctrl.popupAction != nil && !ctrl.popupAction() {
+						return func() bool { return false }
+					}
+					label := cm.label
+					epoch := ctrl.readOnlyEpoch
+					return func() bool {
+						curSn := ctrl.snapMemo.Peek()
+						curCm := chipMemo.Peek()
+						if curSn == nil || curSn.state != ctrl.state || curCm.disabled || !curCm.allowed {
+							return false
+						}
+						if curSn.readOnly || readers.PeekBool(ctrl.readOnlyProp) || ctrl.readOnlyEpoch != epoch {
+							return false
+						}
+						if ctrl.popupAction != nil && !ctrl.popupAction() {
+							return false
+						}
+						return curCm.label == label
+					}
+				}, func(sn *reelCardSnap) {
 					cm := chipMemo.Peek()
 					if sn == nil || sn.state == nil || cm.disabled || !cm.allowed || ctrl.effDis.Peek() {
 						return
@@ -261,7 +287,27 @@ func (ctrl *reelCardCtrl) renderFooter() {
 					}
 					return s.Attr{}
 				}))
-				ctrl.bindFooterClick(cancelBtn, func(_ *reelCardSnap) {
+				ctrl.bindGuardedFooterClick(cancelBtn, func() func() bool {
+					sn := ctrl.snapMemo.Peek()
+					if sn == nil || sn.state != ctrl.state || sn.disabled {
+						return func() bool { return false }
+					}
+					if inPopover {
+						if !ctrl.popupAction() {
+							return func() bool { return false }
+						}
+						return func() bool { return ctrl.popupAction() }
+					}
+					if sn.readOnly || readers.PeekBool(ctrl.readOnlyProp) {
+						return func() bool { return false }
+					}
+					epoch := ctrl.readOnlyEpoch
+					return func() bool {
+						curSn := ctrl.snapMemo.Peek()
+						return curSn != nil && curSn.state == ctrl.state && !curSn.disabled &&
+							!curSn.readOnly && !readers.PeekBool(ctrl.readOnlyProp) && ctrl.readOnlyEpoch == epoch
+					}
+				}, func(_ *reelCardSnap) {
 					ctrl.cancelOrReset()
 				})
 			})
@@ -281,7 +327,32 @@ func (ctrl *reelCardCtrl) renderFooter() {
 				}
 				return s.MinWidth(88)
 			}))
-			ctrl.bindFooterClick(confirmBtn, func(sn *reelCardSnap) {
+			ctrl.bindGuardedFooterClick(confirmBtn, func() func() bool {
+				sn := ctrl.snapMemo.Peek()
+				if sn == nil || sn.state != ctrl.state || !sn.canConfirm || sn.readOnly || readers.PeekBool(ctrl.readOnlyProp) {
+					return func() bool { return false }
+				}
+				if ctrl.popupAction != nil && !ctrl.popupAction() {
+					return func() bool { return false }
+				}
+				boundVal := ctrl.valueSig.Peek()
+				draft := sn.state.core.Draft
+				epoch := ctrl.readOnlyEpoch
+				return func() bool {
+					curSn := ctrl.snapMemo.Peek()
+					if curSn == nil || curSn.state != ctrl.state || !curSn.canConfirm {
+						return false
+					}
+					if curSn.readOnly || readers.PeekBool(ctrl.readOnlyProp) || ctrl.readOnlyEpoch != epoch {
+						return false
+					}
+					if ctrl.popupAction != nil && !ctrl.popupAction() {
+						return false
+					}
+					return calendarcore.SameWallMoment(ctrl.valueSig.Peek(), boundVal) &&
+						calendarcore.SameWallMoment(curSn.state.core.Draft, draft)
+				}
+			}, func(sn *reelCardSnap) {
 				ctrl.commit(sn.state.core.Draft)
 			})
 		})
@@ -311,10 +382,26 @@ func (ctrl *reelCardCtrl) renderFooter() {
 	})
 }
 
-func (ctrl *reelCardCtrl) bindFooterClick(btn ui.Element, run func(*reelCardSnap)) {
-	mount.BindGuardedClick(btn, func() bool {
-		return *ctrl.alive && ctrl.state.owner == ctrl && !ctrl.effDis.Peek()
-	}, func() {
+func (ctrl *reelCardCtrl) bindGuardedFooterClick(btn ui.Element, capture func() func() bool, run func(*reelCardSnap)) {
+	blocked := mount.GuardTargetRelease(btn, func() func() bool {
+		if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() {
+			return func() bool { return false }
+		}
+		var check func() bool
+		if capture != nil {
+			check = capture()
+		}
+		return func() bool {
+			if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() {
+				return false
+			}
+			return check == nil || check()
+		}
+	})
+	btn.OnClick(func() {
+		if blocked() || !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() {
+			return
+		}
 		sn := ctrl.snapMemo.Peek()
 		if sn != nil && sn.state == ctrl.state {
 			run(sn)

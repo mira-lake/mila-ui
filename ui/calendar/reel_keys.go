@@ -388,6 +388,9 @@ func bindReelDrumPointer(
 				sn.state.bump()
 			} else {
 				motion.sync(col, sn.domain, spec, sn.state.core.Draft, sn.reduced, false)
+				if motion.settledSig.Peek() {
+					ctrl.tryAnnounce()
+				}
 			}
 
 		case ui.PointerCancel:

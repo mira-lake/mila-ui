@@ -261,7 +261,6 @@ type popupBinding struct {
 
 type popupLifecycle struct {
 	openSig     *ui.Signal[bool]
-	openSeq     *ui.Signal[uint64]
 	closeEpoch  func() uint64
 	isPresented func() bool
 	onBegin     func()
@@ -281,14 +280,12 @@ func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycl
 
 	readers.WatchUint64(func() uint64 {
 		open := lc.openSig.Get()
-		seq := lc.openSeq.Get()
 		var closed uint64
 		if lc.closeEpoch != nil {
 			closed = lc.closeEpoch()
 		}
 		h := stampInit()
 		h = stampBool(h, open)
-		h = stampUint64(h, seq)
 		h = stampUint64(h, closed)
 		return h
 	}, func(_, _ uint64) {

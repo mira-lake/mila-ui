@@ -92,7 +92,7 @@ func reelStamp(vals ...uint64) uint64 {
 	return h
 }
 
-func dateColumnPaintSig(sn *reelCardSnap, spec calendarcore.ReelColSpec, entryIdx int) uint64 {
+func dateColumnPaintSig(sn *reelCardSnap, spec calendarcore.ReelColSpec, centerSlot int) uint64 {
 	switch spec.Kind {
 	case calendarcore.ReelColRelativeDay, calendarcore.ReelColMonth, calendarcore.ReelColCalendarDay, calendarcore.ReelColYear:
 	default:
@@ -102,7 +102,7 @@ func dateColumnPaintSig(sn *reelCardSnap, spec calendarcore.ReelColSpec, entryId
 	var dimMask uint64
 	if spec.Kind != calendarcore.ReelColYear && spec.Count > 0 {
 		for k := -5; k <= 5; k++ {
-			slot := entryIdx + k
+			slot := centerSlot + k
 			var idx int
 			if spec.Cyclic {
 				idx = calendarcore.ModFloor(slot, spec.Count)
@@ -128,6 +128,7 @@ func dateColumnPaintSig(sn *reelCardSnap, spec calendarcore.ReelColSpec, entryId
 		}
 	}
 	return reelStamp(
+		sn.consGen,
 		uint64(calendarcore.DateNumber(p.Today)),
 		uint64(calendarcore.DateNumber(p.MinDay)),
 		uint64(calendarcore.DateNumber(p.MaxDay)),
@@ -209,7 +210,7 @@ func (ctrl *reelCardCtrl) mountColumnMotion(colKey string) *reelColumnMotion {
 	return m
 }
 
-func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string) *ui.Memo[reelDrumMeta] {
+func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string, colMotion *reelColumnMotion) *ui.Memo[reelDrumMeta] {
 	return ui.NewMemo(func() reelDrumMeta {
 		sn := ctrl.snapMemo.Get()
 		tok := ctrl.tokens.Get()
@@ -222,6 +223,10 @@ func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string) *ui.Memo[reelDrumMeta
 			return reelDrumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
 		}
 		entryIdx := sn.domain.IndexFor(sn.draft, spec.Kind)
+		centerSlot := entryIdx
+		if colMotion != nil {
+			centerSlot = int(math.Round(float64(colMotion.anim.Peek())))
+		}
 		val, _ := reelEntry(c, sn.domain, spec, &sn.state.metrics, sn.draft, entryIdx)
 		lo, hi := calendarcore.ColumnBoundsRange(spec, sn.draft)
 		return reelDrumMeta{
@@ -232,7 +237,7 @@ func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string) *ui.Memo[reelDrumMeta
 			lo:       float64(lo),
 			hi:       float64(hi),
 			idx:      entryIdx,
-			paintSig: dateColumnPaintSig(sn, spec, entryIdx),
+			paintSig: dateColumnPaintSig(sn, spec, centerSlot),
 			disabled: sn.disabled,
 			readOnly: sn.readOnly,
 			unavail:  sn.unavailable,
@@ -264,7 +269,7 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 		}))
 	})
 
-	metaMemo := ctrl.buildDrumMetaMemo(colKey)
+	metaMemo := ctrl.buildDrumMetaMemo(colKey, colMotion)
 
 	drum := ui.Box().
 		BaseStyle(reelDrumBase).

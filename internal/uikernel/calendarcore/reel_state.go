@@ -37,6 +37,7 @@ type ReelColumnState struct {
 	DragRaw          float32
 	DragOriginTarget float32
 	LastDragRawSlot  int
+	LastDragConsGen  uint64
 	HasDragRawSlot   bool
 	WheelAcc         float32
 	WheelAt          time.Time
@@ -237,6 +238,7 @@ type ReelState struct {
 	LastTodayNum    int
 	LastMinDayNum   int
 	LastMaxDayNum   int
+	ConstraintGen   uint64
 }
 
 // SeedFrom initializes Draft from value (or now when value is zero), snapped
@@ -267,17 +269,29 @@ func (s *ReelState) Update(value, now time.Time, p ReelDomain, unavailable, read
 		s.Observed = value
 		s.SyncColumns(p, !s.Initialized || reduced)
 		s.Initialized = true
-	} else if s.LastLayout != p.Layout || s.LastTwentyFour != p.TwentyFour || s.LastYMDOrder != p.YMDOrder || s.LastStep != p.MinuteStep || boundsChanged {
-		layoutChanged = true
-		if focusedCol != nil {
-			if fc := focusedCol(); fc >= 0 && fc < s.LastColCount {
-				s.FocusCol = fc
-				s.RequestFocus = true
+	} else {
+		if !value.IsZero() && value.Location() != s.Observed.Location() {
+			s.Observed = value
+			if !s.Draft.IsZero() && s.Draft.Location() != value.Location() {
+				if cand, ok := momentOnCivilDay(s.Draft, s.Draft.Hour(), s.Draft.Minute(), p.MinuteStep, value.Location()); ok {
+					s.Draft = cand
+				} else {
+					s.Draft = s.Draft.In(value.Location())
+				}
 			}
 		}
-		if !s.AbortDrag(p) {
-			s.Draft, _ = p.Resolve(SnapMomentToStep(s.Draft, p.MinuteStep))
-			s.SyncColumns(p, reduced || boundsChanged)
+		if s.LastLayout != p.Layout || s.LastTwentyFour != p.TwentyFour || s.LastYMDOrder != p.YMDOrder || s.LastStep != p.MinuteStep || boundsChanged {
+			layoutChanged = true
+			if focusedCol != nil {
+				if fc := focusedCol(); fc >= 0 && fc < s.LastColCount {
+					s.FocusCol = fc
+					s.RequestFocus = true
+				}
+			}
+			if !s.AbortDrag(p) {
+				s.Draft, _ = p.Resolve(SnapMomentToStep(s.Draft, p.MinuteStep))
+				s.SyncColumns(p, reduced || boundsChanged)
+			}
 		}
 	}
 	if unavailable {
@@ -392,6 +406,7 @@ func (s *ReelState) BeginDrag(colIdx int, y float32, p ReelDomain) {
 	targetSlot := int(math.Round(float64(col.Target)))
 	col.HasDragRawSlot = shownSlot == targetSlot
 	col.LastDragRawSlot = shownSlot
+	col.LastDragConsGen = s.ConstraintGen
 }
 
 // RestoreDrag rolls back an active drag to its saved origin snapshot.
@@ -445,16 +460,18 @@ func (s *ReelState) ApplySlot(colIdx int, specs []ReelColSpec, rawSlot int, snap
 	sp := specs[colIdx]
 	col := &s.Cols[colIdx]
 	if !snapActive {
-		if col.HasDragRawSlot && col.LastDragRawSlot == rawSlot {
+		if col.HasDragRawSlot && col.LastDragRawSlot == rawSlot && col.LastDragConsGen == s.ConstraintGen {
 			return
 		}
 		col.HasDragRawSlot = true
 		col.LastDragRawSlot = rawSlot
+		col.LastDragConsGen = s.ConstraintGen
 	}
-	candidate, clampedRaw := p.CandidateForSlot(s.Draft, sp, rawSlot)
+	candidate, _ := p.CandidateForSlot(s.Draft, sp, rawSlot)
 	if SameWallMoment(candidate, s.Draft) {
 		if snapActive {
-			col.Target = float32(clampedRaw)
+			want := p.IndexFor(s.Draft, sp.Kind)
+			col.Target = float32(NearestReelSlot(col.Target, want, sp))
 		}
 		return
 	}
@@ -484,7 +501,8 @@ func (s *ReelState) ApplySlot(colIdx int, specs []ReelColSpec, rawSlot int, snap
 			active.Dragging, active.DragMoved, active.UseFlingVel = false, false, false
 			break
 		}
-		col.Target = float32(clampedRaw)
+		want := p.IndexFor(resolved, sp.Kind)
+		col.Target = float32(NearestReelSlot(col.Target, want, sp))
 	}
 	s.Draft = resolved
 	if changed {

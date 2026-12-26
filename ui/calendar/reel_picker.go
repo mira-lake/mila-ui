@@ -35,7 +35,6 @@ type DateReelFieldState struct {
 	wasOpen    bool
 	reel       DateReelState
 	openSig    *ui.Signal[bool]
-	openSeq    *ui.Signal[uint64]
 	closeEpoch uint64
 	owner      any
 }
@@ -51,7 +50,6 @@ func (st *DateReelFieldState) ensureSignals() {
 			}
 			return false
 		}).OwnedWrite()
-		st.openSeq = ui.NewSignal(uint64(0)).OwnedWrite()
 	}
 }
 
@@ -85,7 +83,8 @@ func (st *DateReelFieldState) OpenSignal() *ui.Signal[bool] {
 // SetOpen opens or closes the reel picker popover. Closing via SetOpen(false)
 // ends and detaches the active popover session without mutating value; Draft
 // retains the last edited moment until the next open re-seeds from value or
-// unavailability discards it to zero.
+// unavailability discards it to zero. Calling SetOpen(true) while already open
+// is a no-op.
 func (st *DateReelFieldState) SetOpen(open bool) {
 	if st == nil {
 		return
@@ -95,8 +94,10 @@ func (st *DateReelFieldState) SetOpen(open bool) {
 		return
 	}
 	st.ensureSignals()
+	if st.openSig.Peek() {
+		return
+	}
 	st.openSig.Set(true)
-	st.openSeq.Set(st.openSeq.Peek() + 1)
 }
 
 // Draft returns the candidate held by the popover reactively. It is zero before
@@ -228,8 +229,12 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 			hasValue:  func() bool { return !currentValue().IsZero() },
 			captureClear: func() func() bool {
 				snap := value.Peek()
+				wasOpen := state.openPeek()
+				closed := state.closeEpoch
 				return func() bool {
-					return calendarcore.SameWallMoment(value.Peek(), snap)
+					return calendarcore.SameWallMoment(value.Peek(), snap) &&
+						state.openPeek() == wasOpen &&
+						state.closeEpoch == closed
 				}
 			},
 			readOnly: o.ReadOnly,
@@ -254,7 +259,6 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 
 	pop := bindDatePopup(trig.anchor, trig.disabled, popupLifecycle{
 		openSig:     state.openSig,
-		openSeq:     state.openSeq,
 		closeEpoch:  func() uint64 { return state.closeEpoch },
 		isPresented: func() bool { return state.wasOpen },
 		onBegin: func() {
@@ -314,7 +318,6 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 			gen := pop.sessionSig.Get()
 			return gen, gen != 0
 		}, func(gen uint64) {
-			openedSeq := state.openSeq.Peek()
 			openedClosed := state.closeEpoch
 			innerOpts := o.DateReelOptions
 			innerOpts.ShowCancel = true
@@ -346,7 +349,6 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 			sameSession := func() bool {
 				return gen == pop.activeGen() &&
 					state.owner == ownerToken &&
-					state.openSeq.Peek() == openedSeq &&
 					state.closeEpoch == openedClosed &&
 					state.openPeek()
 			}

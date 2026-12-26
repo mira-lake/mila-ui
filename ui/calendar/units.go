@@ -67,10 +67,9 @@ func buildCalendarUnits(
 	tokens ui.Reader[*theme.Tokens],
 	calMemo ui.Reader[calendarViewSnap],
 	unitSlots *[calendarcore.MaxUnitCells]handlepool.Slot,
-	focusedUnitSig *ui.Signal[int],
 	readOnlyProp prop.Bool,
 	readOnlyEpoch func() uint64,
-	pick func(time.Time),
+	pick func(time.Time) bool,
 	anchorPointer func(*State),
 ) {
 	isQuarter := ui.NewMemo(func() bool {
@@ -110,7 +109,7 @@ func buildCalendarUnits(
 							}
 						})
 
-						b := mountCalendarUnitButton(tokens, unitSnap, calMemo, focusedUnitSig, readOnlyProp, readOnlyEpoch, idx, cellW, pick, anchorPointer)
+						b := mountCalendarUnitButton(tokens, unitSnap, calMemo, readOnlyProp, readOnlyEpoch, idx, cellW, pick, anchorPointer)
 						unitSlots[idx].Bind(b)
 					}
 				})
@@ -129,12 +128,11 @@ func mountCalendarUnitButton(
 	tokens ui.Reader[*theme.Tokens],
 	unitSnap ui.Reader[calendarUnitSnap],
 	calMemo ui.Reader[calendarViewSnap],
-	focusedUnitSig *ui.Signal[int],
 	readOnlyProp prop.Bool,
 	readOnlyEpoch func() uint64,
 	idx int,
 	cellW float32,
-	pick func(time.Time),
+	pick func(time.Time) bool,
 	anchorPointer func(*State),
 ) ui.Element {
 	b := button.Button(
@@ -156,19 +154,14 @@ func mountCalendarUnitButton(
 	})
 
 	b.OnFocus(func(focused bool) {
-		if focused {
-			focusedUnitSig.Set(idx)
-			if ui.Untrack(b.FocusVisible) {
-				if g := calMemo.Peek().grid; g != nil && g.state != nil && !g.state.nav.KeyNav {
-					g.state.nav.EnterKeyNav()
-					if anchorPointer != nil {
-						anchorPointer(g.state)
-					}
-					g.state.bumpNav()
+		if focused && ui.Untrack(b.FocusVisible) {
+			if g := calMemo.Peek().grid; g != nil && g.state != nil && !g.state.nav.KeyNav {
+				g.state.nav.EnterKeyNav()
+				if anchorPointer != nil {
+					anchorPointer(g.state)
 				}
+				g.state.bumpNav()
 			}
-		} else if focusedUnitSig.Peek() == idx {
-			focusedUnitSig.Set(-1)
 		}
 	})
 
